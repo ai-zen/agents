@@ -1,4 +1,5 @@
-import { basename, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 
 import { HostError } from "../../infra/errors.js";
 import type { Translator } from "../i18n/index.js";
@@ -7,6 +8,22 @@ import type { WorkspaceRecord } from "./types.js";
 
 /** `SQLITE_CONSTRAINT_UNIQUE`：`node:sqlite` 只报这个数，没有具名的错误类型 */
 const UNIQUE_VIOLATION = 2067;
+
+/**
+ * 把开头的 `~` 换成宿主自己的家目录。
+ *
+ * 用户手填目录时 `~` 是常见写法，而在到达这里之前没有人展开过：`resolve("~/proj")` 会把它当成一个
+ * 叫 `~` 的子目录、挂在宿主进程的当前目录下，库里于是记下一个不存在的路径。
+ *
+ * 认三种写法：`~` 本身、`~/…`、`~\…`（Windows 的写法）。`~root/…` 那种要查用户名，这里不认，原样
+ * 交回下面的 `resolve`。
+ */
+export function expandHome(target: string): string {
+  const home = homedir();
+  if (target === "~") return home;
+  if (target.startsWith("~/") || target.startsWith("~\\")) return join(home, target.slice(2));
+  return target;
+}
 
 /**
  * 一个目录的默认项目名：目录自己的名字。
@@ -18,7 +35,7 @@ const UNIQUE_VIOLATION = 2067;
  * 在这类路径上的唯一取值 —— 根目录没有「名字」这回事，它只有路径。
  */
 export function defaultWorkspaceName(cwd: string): string {
-  const absolute = resolve(cwd);
+  const absolute = resolve(expandHome(cwd));
   const name = basename(absolute);
   return name === "" ? absolute : name;
 }
@@ -35,12 +52,14 @@ export interface WorkspaceDeps {
 export class WorkspaceService {
   constructor(private readonly deps: WorkspaceDeps) {}
 
-  /** `cwd` 在这一步归一化一次，此后库里那一格就是绝对路径，读写都拿它当身份 */
+  /**
+   * `cwd` 在这一步归一化一次（先展开开头的 `~`），此后库里那一格就是绝对路径，读写都拿它当身份
+   */
   create(name: string, cwd: string): WorkspaceRecord {
     const workspace: WorkspaceRecord = {
       id: crypto.randomUUID(),
       name,
-      cwd: resolve(cwd),
+      cwd: resolve(expandHome(cwd)),
       createdAt: Date.now(),
     };
 
