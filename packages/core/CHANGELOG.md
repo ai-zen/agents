@@ -1,5 +1,33 @@
 # Changelog
 
+## [5.0.0-alpha.4] - 2026-11-30
+
+> A release about what goes on the wire. The tool definitions this package asks providers to
+> enforce in strict mode were not valid strict schemas, and the history it replays carried a field
+> two vendors reject outright. Both showed up as a tool round that never finished.
+
+### Added
+
+- **`send()`, `sendAndWait()` and `runOnce()` take the message content directly** — a string or an
+  array of content blocks, without the `{ content }` wrapper. The wrapper still works; it was the
+  only thing callers ever wrote by hand.
+
+- **`messageChanged`** — emitted when a message that already had a version is rewritten: the `omit`
+  decision after a crash, a history edit, a fix-up of an aborted round. Clients previously listened
+  to `messageFinished` alone, so a partial message left by a crash kept its "excluded" mark
+  everywhere, because that event had already fired for the older version.
+
+### Changed
+
+- **A tool result no longer carries `name` in the history.** `tool_call_id` already says which call
+  the result belongs to, and the Anthropic and Google translation layers reject the extra field
+  with a 400.
+
+- **Strict tool definitions can now be honoured.** `tools[].function.strict` is sent as `true` on
+  every request, which obliges each schema to carry `additionalProperties: false` at every object
+  level and to list every declared property in `required`. The schemas themselves live in
+  `@ai-zen/agents-sdk` and were fixed there; this package's side of the fix is the one field above.
+
 ## [5.0.0-alpha.3] - 2026-11-23
 
 > The engine was rewritten against `dev-docs/trd/engine.md`, its own requirement doc. Up to `4.5.5`

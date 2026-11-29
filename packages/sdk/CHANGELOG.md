@@ -1,3 +1,102 @@
+## [2.0.0-alpha.3] - 2026-11-30
+
+> Two protocol layers moved under this package and one provider was added on top of it. MCP went to
+> v2, which deleted the 1.x task side-channel and left tasks on the extension track; MCP also
+> learned to ask the user a question mid-call. OpenCode Go arrived as an endpoint with nineteen
+> models. The rest is a long tail of wire correctness: schemas that strict mode rejects, images
+> larger than any provider accepts, a session identifier that some providers require.
+
+### Added
+
+- **MCP client v2** — `@modelcontextprotocol/client` and `@modelcontextprotocol/core` at `2.4.x` in
+  place of `@modelcontextprotocol/sdk` `1.29.0`.
+
+- **MCP tasks on the official extension** — `io.modelcontextprotocol/tasks` (beta, headed for the
+  core spec) through `@modelcontextprotocol/ext-tasks`, one task session per connection
+  (`McpTaskBridge`). `call_mcp_tool` lost its `task` parameter: the preference now comes from the
+  catalog's `execution.taskSupport` (`required` proposes, `optional` prefers, `forbidden` does not
+  ask), and the server decides in its own reply whether to answer or hand back a handle.
+  `get_mcp_task_result` waits for it, `cancel_mcp_task` lets the server decide whether it can stop,
+  and a terminal state is delivered to the session that asked through `McpTaskNoticePort` —
+  intermediate states are not. A handle lives in the process: after a restart an old task id
+  answers "no such task".
+
+- **MCP elicitation** — a server can ask the user for a table in the middle of a tool call.
+  Connections declare `capabilities.elicitation.form` (only the form kind: the `url` kind needs a
+  browser surface that does not exist yet) and `elicitation/create` is translated into the host's
+  own question, answered with the same three states. With nobody able to answer — a one-shot agent,
+  a sub-agent, `runOnce` — or for the `url` kind, the answer is `cancel`; an asker that throws also
+  yields `cancel`, so the call is not left hanging. The 2026-07-28 era settles `input_required`
+  inside this package (collect, then resend with `requestState`), so `client.callTool()` still
+  returns an ordinary result.
+
+- **MCP skills in the manifest** — `@modelcontextprotocol/client` ships `ext/skills` (SEP-2640), so
+  `load_mcp` now lists the skills a server publishes (uri, frontmatter, attached files). Reading
+  them needs no new tool: the bodies are `resources/read` and `read_mcp_resource` already does that.
+  A malformed entry is skipped with one warning instead of hiding the whole server's skills.
+
+- **OpenCode Go** — the subscription endpoint (`opencode.ai/inference/go/v1`) with nineteen models,
+  collected by hand from `GET /models` and kept only where a real tool round completes. It needs a
+  stable `x-opencode-session` on every request, which the endpoint now declares through
+  `providerSessionHeader`. Each model carries its own reasoning preset; the two Luna models also ask
+  for a reasoning summary, without which the endpoint returns encrypted reasoning only and no client
+  can show anything.
+
+- **`providerSessionId`** — one per live agent, sent in the header an endpoint names. Some providers
+  route and cache on a stable conversation identifier. `createModel` / `createAgent` accept it and
+  mint `az-<uuid>` when absent, `useModel()` keeps it across a model switch, `AgentRuntime.wake`
+  passes the session id (stable across restarts), and both sub-agent paths get their own rather
+  than sharing the parent's. `shared/clientInfo.ts` holds this client's own name, version and user
+  agent.
+
+- **`ModelDefinition.primary`** — the model an endpoint lands on when only the provider was chosen.
+
+- **An image size floor** — neither side may exceed 8192 px. `shared/imageSize.ts` reads only the
+  file header (PNG `IHDR`, JPEG `SOFn`, GIF screen descriptor, the three WebP variants) and
+  `fileToContentSection()` refuses before the image leaves the process, naming the file and the
+  size. Rejecting rather than scaling keeps this to a few bytes: scaling needs an encoder, and the
+  decision point stays the same one if that ever arrives.
+
+### Changed
+
+- **All twenty-two builtin tool schemas are strict-compliant.** Hosting `strict: true` obliges every
+  object level to carry `additionalProperties: false` and every declared property to be `required`.
+  Twelve of them did not, and the whole request failed: `gpt-5.6-luna` / `gpt-6-luna` could not
+  finish a single tool round and `claude-haiku-5-5` answered 400. Optional parameters are now
+  "required but nullable" and the implementations treat `null` as absent; `call_mcp_tool.arguments`
+  became JSON text, since strict mode cannot declare an object with arbitrary keys. A guard test
+  (`strictSchemas.test.ts`) turns red when a new tool misses either rule.
+
+- **Factory thresholds follow the window**: handoff at 40%, guard at 80%.
+
+- **Internal deliveries are `high`** — background tool results and the "go read the document"
+  instruction after a handoff no longer queue behind a chain of tool calls. `low` is kept for
+  external notifications that do not exist yet.
+
+- **Tool descriptions describe only their own tool** — no "use X instead", no "call Y first". The
+  tool list is disclosed per agent, so naming a tool the reader does not have sends it down a path
+  that cannot work.
+
+- **The one-shot tool list lives in one place** (`scope/plugins/oneShotTools.ts`). `createAgent` and
+  the sub-agent path build from it; the skill sub-agent strips with the same list. It used to
+  inherit the parent's tools untouched, which is how `async_*` ended up in an agent that closes
+  before their results can arrive.
+
+- **Factory config declares `language: "en"`**, the same language the client's factory value uses.
+
+- **Handoff posts an instruction after the swap** — the new session is told to read the handoff
+  document, instead of relying on the user to say it.
+
+- **MCP connections negotiate the protocol version on connect**, so the 2026-07-28 features
+  (elicitation, skills) are only used where the server announced them.
+
+### Removed
+
+- **`allowed-tools` in skill frontmatter** — it never took effect. The tools a skill sub-agent gets
+  are decided by the assembly step, not by the skill's own declaration.
+
+- **`@ai-zen/agents-testing`** — it only forwarded to the packages it re-exported.
+
 ## [2.0.0-alpha.2] - 2026-11-23
 
 > Follows `@ai-zen/agents-core` `5.0.0-alpha.2`, and it is a major bump for the same reason the

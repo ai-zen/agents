@@ -20,7 +20,7 @@ import { ensureHost } from "@ai-zen/agents-client";
 const { client, target, started } = await ensureHost({
   dataRoot: "/home/me/.ai-zen",
   launchLog: "/home/me/.ai-zen/logs/cli/host-launch.log",
-  versionRange: "^0.2.0-alpha.1",
+  versionRange: "^0.2.0-alpha.2",
 });
 
 const sessions = await client.api.session.list.query({ workspaceId });

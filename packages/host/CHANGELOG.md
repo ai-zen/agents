@@ -3,6 +3,70 @@
 All notable changes to `@ai-zen/agents-host` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions use SemVer.
 
+## [0.2.0-alpha.2] - 2026-11-30
+
+> The question every interactive path goes through changed shape: `Question` — one line plus some
+> candidates — became `FormRequest`, copied field for field from MCP elicitation. A server can now
+> raise one mid-call, the handoff flow raises one, and both are answered in three states rather than
+> by picking a candidate that happens to mean "no".
+
+### Added
+
+- **`FormRequest`** — `message` plus `requestedSchema` (a flat object of string / number / integer
+  / boolean / single-choice / multi-choice fields) plus `blocking`. The answer is
+  `{ action: "accept" | "decline" | "cancel", content? }`, one to one with MCP's elicitation, so a
+  server's table needs no translation. Accepted content is validated against the asker's own schema
+  — missing required fields, a value outside the enum, a wrong type or range is `invalid_params`.
+
+- **`buttons` on a question** — which actions the panel should draw. An asker may offer fewer: the
+  handoff question offers only "accept", because "decline" and "cancel" mean the same thing there.
+
+- **`session.autoTitle`** — ask the model for a name on demand, instead of waiting for the name
+  endpoint to be called by whoever happens to own it.
+
+- **MCP elicitation on the same board** — `McpElicitationPlugin` is installed per session (it needs
+  the session row, which `materialsFor` has), and an elicitation lands on the question registry,
+  with the same three states as everything else. When there is no one to ask, the answer is
+  `cancel`.
+
+- **`providerSessionId`** reaches the wire for every woken agent, from the session id, so it stays
+  the same across restarts.
+
+- **`~` in a workspace path** — `workspace.create` expands a leading `~` (also `~/…`, `~\…`) against
+  the host's own home directory before normalising. The path is the host's, so the expansion has to
+  happen here and not in whatever client typed it.
+
+### Changed
+
+- **Sessions are listed by `updatedAt`**, which now follows actual activity instead of being
+  written once at creation.
+
+- **`workspace.create` without a name uses the directory's own name.** The millisecond timestamp it
+  used to fall back to made every project in `/ws`, in a session row and in a notice read the same
+  way.
+
+- **The handoff question lives in the host.** The two manual commands and a threshold hit share one
+  question, one set of states and one place that decides what "no" means.
+
+- **Guard and handoff thresholds are read from the config at each check.** Raising a threshold
+  after a block and then sending one more message used to be ignored until restart; a model edited
+  this way is marked `custom`, so the next start does not put the factory number back.
+
+- **Inbox entries dropped during a swap delete their rows too**, so a message discarded in the
+  middle of a handoff does not reappear in the next process.
+
+- **MCP task notices use the extension's shape** (`mcp-task-notice`), delivered only on a terminal
+  state.
+
+### Renamed
+
+- `Question` → `FormRequest`, with `cancelValue` gone: closing the panel is `cancel`, and what that
+  means is the consumer's call.
+- `FormRequest.actions` → `buttons`, and it now names what a panel draws rather than what a sender
+  may answer.
+- `nameIsAuto` → `nameSource` — a session name records where it came from, not whether a flag was
+  set.
+
 ## [0.2.0-alpha.1] - 2026-11-23
 
 > Not `0.1.0-alpha.9`: `0.1.0` is already published, and every `0.1.0-alpha.*` sorts below it, so

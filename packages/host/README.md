@@ -21,7 +21,7 @@ database and a factory configuration, prints the address it listens on, and reco
 
 ```
 Listening on ws://127.0.0.1:8790
-Version: 0.2.0-alpha.1
+Version: 0.2.0-alpha.2
 Discovery file: /home/you/.ai-zen/run/host.json
 Logs: /home/you/.ai-zen/logs
 Credential file: /home/you/.ai-zen/run/token
