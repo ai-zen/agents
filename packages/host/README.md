@@ -3,7 +3,7 @@
 ## What it is
 
 A local, resident service. It keeps sessions in one SQLite file, serves them over one WebSocket, and
-does the client side of the work: notices, questions, uploaded files, search, credentials.
+does the client side of the work: notices, forms, uploaded files, search, credentials.
 
 It is the half of the product that survives a restart. Agents themselves are not its business — it
 starts them through `@ai-zen/agents-sdk` and remembers nothing about which of them is alive. The
@@ -76,7 +76,7 @@ and `data.hostCode` mapped back to an error code.
 | `workspace`                                | Project rows — one working directory each — plus the file list a client needs for `@` mentions                   |
 | `agent`                                    | The procedures that reach the live object: wake, deliver, the two switches, abort, kill, clear the inbox            |
 | `connection` / `credential`                | Every connection needs a credential; credentials are hashed in the database and can be revoked                   |
-| `notice` / `question` / `asset` / `search` | Client odds and ends: notices with a lifetime, questions waiting for an answer, uploaded files, full-text search |
+| `notice` / `form` / `asset` / `search` | Client odds and ends: notices with a lifetime, forms waiting to be filled in, uploaded files, full-text search |
 | `handoff`                                  | Starting and cancelling a handoff, and the state a client reads while one runs                                   |
 | `config` / `mcp` / `agentDefinition`       | The editable files on disk: endpoints, models, image models, presets, MCP entries, agent definitions             |
 | `i18n`                                     | User-visible text, rendered where it is produced                                                                 |
@@ -105,7 +105,7 @@ domain in `src/modules/api/`:
 | `runtime.scope`   | `reload`                                                                                                                                                         |
 | `asset`           | `get` `upload` `list`                                                                                                                                            |
 | `notice`          | `list` `delete` `deleteAll`                                                                                                                                      |
-| `question`        | `list` `answer`                                                                                                                                                  |
+| `form`            | `list` `answer`                                                                                                                                                  |
 | `handoff`         | `start` `cancel`                                                                                                                                                 |
 | `search`          | `messages` `sessions`                                                                                                                                            |
 | `config`          | `get` `update` `defaults.update`, plus `endpoints.*` `models.*` `imageModels.*` `presets.update` and the nested `agents.*` `mcp.*`                                |
@@ -135,8 +135,8 @@ a stage:
 | `session.handoff`   | A handoff started or finished for a session                                      |
 | `notice`            | A notice was published, with its scope and its level                             |
 | `notice.cleared`    | Notices were cleared: optionally one by id, optionally limited to a session      |
-| `question.asked`    | A question is waiting for the user                                               |
-| `question.answered` | A question was answered, and is gone                                             |
+| `form.requested`    | A form is waiting for the user to fill it in                                     |
+| `form.answered`     | A form was answered, and is gone                                                |
 
 ### The contract surface does not fill in for clients
 
@@ -146,7 +146,7 @@ an input box is the client's state, not the host's. There is no wake-then-delive
 with no live agent answers `not_found` on `runtime.agent.send`, and calling `runtime.agent.wake` first is the client's
 orchestration. There is no confirmation step in `shutdown`, and no cost calculation in
 `session.delete` — the counts are already in `session.open`, so the client counts, asks, then calls.
-Deciding whether an unanswered blocking question should hold back the send button is likewise the
+Deciding whether an unanswered blocking form should hold back the send button is likewise the
 client's, since only it knows what the user is doing.
 
 ## Details
