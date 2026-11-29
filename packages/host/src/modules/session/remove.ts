@@ -4,7 +4,7 @@ import type { Bus } from "../../infra/bus.js";
 import type { AssetService } from "../asset/service.js";
 import type { HostEvent } from "../events.js";
 import type { HandoffService } from "../handoff/service.js";
-import type { QuestionRegistry } from "../question/registry.js";
+import type { FormRegistry } from "../form/registry.js";
 
 /**
  * 让会话消失要经过的四个域。都是域服务而不是表：这条路的每一步都要先读出事实、再动库。
@@ -13,12 +13,12 @@ export interface RemoveSessionsDeps {
   readonly assets: AssetService;
   readonly runtime: AgentRuntime;
   /**
-   * 这几段上挂着的题。题没有表，它只活在内存里、挂到被答了或这一段没了为止 —— 那一段没了，
+   * 这几段上挂着的表单。表单没有表，它只活在内存里、挂到被答了或这一段没了为止 —— 那一段没了，
    * 就得由删那一段的这个人去收。
    */
-  readonly questions: QuestionRegistry;
+  readonly forms: FormRegistry;
   /**
-   * 交接那一侧按会话记的两格：「此刻挂着的那道题」与「这一段答过不交接、不再问」。两格都是按
+   * 交接那一侧按会话记的两格：「此刻挂着的那张表单」与「这一段答过不交接、不再问」。两格都是按
    * 会话 id 存的内存格，会话行没了不会自己消失。
    */
   readonly handoff: HandoffService;
@@ -36,7 +36,7 @@ export interface RemoveSessionsDeps {
  *
  * `removeRows` 是「删那几行」本身，由调用方递进来：删一段会话删的是它那一行，删一个项目删的是
  * 项目那一行（会话行随外键跟着走）。两条路的差别只有这一句，其余收尾完全一样 —— 复制成两份的话，
- * 迟早有一份漏掉收题或扫 Asset，而那种漏法不报错也不显形。
+ * 迟早有一份漏掉收表单或扫 Asset，而那种漏法不报错也不显形。
  *
  * 返回这一次跟着一起删掉的 Asset id：Asset 是按引用归零才删的，所以这一份可能比传进来的少。
  */
@@ -50,12 +50,12 @@ export function removeSessions(
   // 是空操作，所以不必先问它在不在。
   for (const sessionId of sessionIds) deps.runtime.kill(sessionId);
 
-  // 题跟着它那一段一起消失。题没有表，不会随会话行被外键级联掉 —— 不在这里收，这几段上挂着的
-  // 题就再没人认得。等题的人拿到的是 `undefined`（没人答它了），不是「用户说了不」。
-  for (const sessionId of sessionIds) deps.questions.forget(sessionId);
+  // 表单跟着它那一段一起消失。表单没有表，不会随会话行被外键级联掉 —— 不在这里收，这几段上挂着的
+  // 表单就再没人认得。等表单的人拿到的是 `undefined`（没人答它了），不是「用户说了不」。
+  for (const sessionId of sessionIds) deps.forms.forget(sessionId);
 
   // 交接那一侧的记忆也跟着忘：`declined` 是「这一段答过不交接、不再问」，`asking` 是此刻挂着的
-  // 那道题。两格都按会话 id 存，这一段都没了，留着它们只会一直长大。
+  // 那张表单。两格都按会话 id 存，这一段都没了，留着它们只会一直长大。
   for (const sessionId of sessionIds) deps.handoff.forget(sessionId);
 
   // Asset id 必须在删之前收：消息行与 Asset 关联行会随外键一起消失，删完再问「这几段引用过什么」

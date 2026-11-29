@@ -307,7 +307,7 @@ export function sessionRouter(deps: HostApiDeps, api: Trpc) {
      * 出参就只有这两个数：删掉了几条消息，以及跟着一起删掉的那几份 Asset（引用归零才删，所以它
      * 可能少于这一段引用过的份数）。会话本身没了，不必再回一行。
      *
-     * 收尾与删项目那一条共用一个实现：杀 Agent、收题、忘掉交接那一侧的记忆、收 Asset 引用、删行、
+     * 收尾与删项目那一条共用一个实现：杀 Agent、收表单、忘掉交接那一侧的记忆、收 Asset 引用、删行、
      * 按引用归零扫 Asset。这里的范围只有这一段。
      */
     delete: api.procedure

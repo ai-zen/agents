@@ -460,7 +460,7 @@ export function createCallMcpTool(
         // 用不用任务不在这里说：此处只按工具声明的那一档提个偏好，最终由服务器在应答里定
         //
         // 这一趟包在「谁在问」里：服务器中途可能发 `elicitation/create` 回来，那一刻得知道该把
-        // 题挂到哪一段会话上（见 `elicitation.ts` 的文件头）。
+        // 表单挂到哪一段会话上（见 `elicitation.ts` 的文件头）。
         const call = await withElicitationOwner(
           mcpManager.getClient(serverName),
           elicitationOwnerOf(ctx?.agent),

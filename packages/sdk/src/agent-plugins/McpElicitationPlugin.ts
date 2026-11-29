@@ -1,8 +1,8 @@
 /**
- * MCP elicitation 的答题通道安装器 — McpElicitationPlugin
+ * MCP elicitation 的表单通道安装器 — McpElicitationPlugin
  *
- * 为什么是插件：题必须挂在某一段会话下（`QuestionRegistry` 按会话列），而这件事只有宿主知道
- * （`materialsFor` 手里有那一段的会话行）。插件由宿主按会话装上，装的时候把那一段的 id 与题板
+ * 为什么是插件：表单必须挂在某一段会话下（`FormRegistry` 按会话列），而这件事只有宿主知道
+ * （`materialsFor` 手里有那一段的会话行）。插件由宿主按会话装上，装的时候把那一段的 id 与登记表
  * 一起交进来；之后 `call_mcp_tool` 发起调用时按 Agent 把这条通道压进 MCP 那一侧的栈
  * （`scope/plugins/mcp/elicitation.ts`），服务器发回来的 `elicitation/create` 就知道该问谁。
  *
@@ -10,7 +10,7 @@
  * 会话共用同一条连接 —— 那是刻意的（连接有进程、有握手、有清单）。于是「哪段会话」只能靠记账，
  * 不能靠连接本身。
  *
- * 一次性 Agent（子 agent、`runOnce`）不装这一层：它们没有题板，手上也就没有能答题的人。
+ * 一次性 Agent（子 agent、`runOnce`）不装这一层：它们没有登记表，手上也就没有能填表的人。
  */
 import type { AgentPlugin, LifecycleContext } from "@ai-zen/agents-core";
 

@@ -6,7 +6,7 @@ import { eventsProcedure } from "./events.js";
 import { handoffRouter } from "./handoff.js";
 import { hostRouter } from "./host.js";
 import { noticeRouter } from "./notice.js";
-import { questionRouter } from "./question.js";
+import { formRouter } from "./form.js";
 import { scopeRouter } from "./scope.js";
 import { searchRouter } from "./search.js";
 import { sessionRouter } from "./session.js";
@@ -34,7 +34,7 @@ export function createAppRouter(deps: HostApiDeps) {
     }),
     asset: assetRouter(deps, api),
     notice: noticeRouter(deps, api),
-    question: questionRouter(deps, api),
+    form: formRouter(deps, api),
     handoff: handoffRouter(deps, api),
     search: searchRouter(deps, api),
     config: configRouter(deps, api),

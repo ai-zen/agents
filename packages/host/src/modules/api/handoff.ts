@@ -41,7 +41,7 @@ export function handoffRouter(deps: HostApiDeps, api: Trpc) {
      * （另起一个一次性 Agent 去写）本来就由用户说了算。
      *
      * 不给 `mode` 就先问一次（{@link HandoffService.startAsked}）：手动两条命令都不再自带一
-     * 套三选一，出题只有宿主这一处 —— 与阈值撞线时那一道是同一份题、同一套文案。题一出来这一
+     * 套三选一，出表单只有宿主这一处 —— 与阈值撞线时那一张是同一份、同一套文案。表单一出来这一
      * 条就回去：用户点完选项之后那一趟才真正开跑，回执等的是「开始了」，不是「人选完了」。
      *
      * `kind` 分两档：只写文档那一档做完之后会话里什么都没变（记忆、存档会话、Agent 身份都不动），
@@ -59,7 +59,7 @@ export function handoffRouter(deps: HostApiDeps, api: Trpc) {
       .mutation(({ input }) => {
         if (input.mode === undefined) {
           // 判据先在请求里判一遍：这一段跑不了（还在回答 / 已经在交接 / 没有活 Agent）就当场
-          // 拒，题还没出，客户端拿得到理由。之后那一趟不等结果 —— 等人答是界面上的事
+          // 拒，表单还没出，客户端拿得到理由。之后那一趟不等结果 —— 等人答是界面上的事
           deps.handoff.assertStartable(input.sessionId);
           void deps.handoff.startAsked(input.sessionId, { kind: input.kind });
         } else {

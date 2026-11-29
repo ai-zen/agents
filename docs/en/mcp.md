@@ -85,7 +85,7 @@ During `tools/call` a server may send `elicitation/create` asking for a form. Th
 
 - The host installs `McpElicitationPlugin` on sessions; before asking, it records who can answer and under which session
 - `call_mcp_tool` pushes that record before sending the request and pops it afterwards
-- With no record — a one-shot agent, `runOnce`, a call with no question board — the answer is always `cancel`: nobody makes the decision, which is what that means. `decline` is reserved for a user's explicit refusal
+- With no record — a one-shot agent, `runOnce`, a call with no form board — the answer is always `cancel`: nobody makes the decision, which is what that means. `decline` is reserved for a user's explicit refusal
 
 Tool calls within one batch run in parallel, so with two `call_mcp_tool` calls in flight the record holds the one pushed last. Parallel calls within one session are unaffected (the same session answers); parallelism across sessions is what may land on the other one.
 

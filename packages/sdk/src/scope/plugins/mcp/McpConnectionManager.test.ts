@@ -406,7 +406,7 @@ describe("McpConnectionManager：技能清单", () => {
  *
  * 「这次调用属于哪段会话」不在载荷里，得靠 `call_mcp_tool` 在发请求之前压进那本账
  * （`elicitation.ts`）。这一组把注册进来的处理器拿出来直接调，钉住四件事：
- * 有账就问、没账回 cancel、url 那档回 cancel、出题自己炸了回 cancel；decline 只来自用户。
+ * 有账就问、没账回 cancel、url 那档回 cancel、出表单自己炸了回 cancel；decline 只来自用户。
  */
 describe("McpConnectionManager：elicitation", () => {
   /** 建连之后把注册进来的那个处理器拿出来 */
@@ -446,7 +446,7 @@ describe("McpConnectionManager：elicitation", () => {
     mockClient.listResources.mockResolvedValue({ resources: [] });
   });
 
-  it("没有人在飞（一次性 Agent / 没有题板）：回 cancel（不是「拒绝」，是没人做决定）", async () => {
+  it("没有人在（一次性 Agent / 没有表单登记表）：回 cancel（不是「拒绝」，是没人做决定）", async () => {
     const manager = newManager();
     const handler = await handlerOf(manager);
 
@@ -535,7 +535,7 @@ describe("McpConnectionManager：elicitation", () => {
 /**
  * 那本账本身（`elicitation.ts`）：压栈、弹栈、嵌套、没有账。
  *
- * 为什么单独钉：它是「题挂在哪一段会话」唯一的依据，压漏一次就串到别段去了。
+ * 为什么单独钉：它是「表单挂在哪一段会话」唯一的依据，压漏一次就串到别段去了。
  */
 describe("elicitation 记账", () => {
   it("压进去才看得到，出来就没了（嵌套时只弹自己那一格）", async () => {

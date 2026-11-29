@@ -230,7 +230,7 @@ export class McpConnectionManager {
     // `elicit` 参数）。两种问法、一个「谁在问」的账。
     //
     // 三态各归各的来处：`accept` / `decline` 只可能来自用户（面板上的 `[同意]` / `[拒绝]`）；
-    // 没人能答就是 `cancel` —— 一次性 Agent 手上没有题板、那一段会话没了、`url` 那一档本仓
+    // 没人能答就是 `cancel` —— 一次性 Agent 手上没有表单登记表、那一段会话没了、`url` 那一档本仓
     // 没声明，都是「没有做决定」，不是「用户拒绝了」。按 spec 的语义，`decline` 是明确的「不」
     // （服务器该收手），`cancel` 才是「没做决定」（服务器可以稍后再问）。
     //
@@ -255,7 +255,7 @@ export class McpConnectionManager {
         this.logger.error(
           `[McpConnectionManager] elicitation for "${name}" failed: ${(err as Error)?.message ?? err}`,
         );
-        // 出题这一路自己抛错：告诉服务器「没答」，别让一条工具调用挂在那里
+        // 出表单这一路自己抛错：告诉服务器「没答」，别让一条工具调用挂在那里
         return { action: "cancel" };
       }
     };

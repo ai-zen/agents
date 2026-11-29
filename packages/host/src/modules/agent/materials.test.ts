@@ -44,7 +44,7 @@ import { materialsFor } from "./materials.js";
 import type { MaterialsDeps } from "./materials.js";
 import { inboxTable } from "./inbox.js";
 import { messageTable } from "../session/messages.js";
-import { QuestionRegistry } from "../question/registry.js";
+import { FormRegistry } from "../form/registry.js";
 
 const input: NewSession = {
   workspaceId: "ws-1",
@@ -82,7 +82,7 @@ function newHost() {
    * 交接那一格给的是不碰的替身：这条用例问的是插件装没装上、阈值是不是现读的，交接不参与。
    */
   const deps = {
-    questions: new QuestionRegistry({ events, t }),
+    forms: new FormRegistry({ events, t }),
     workspaces: new WorkspaceService({ workspaces: workspaceTable(db), t }),
     definitions: {
       get: async (): Promise<AgentDefinition> => ({
@@ -139,7 +139,7 @@ function pluginOf<T>(materials: WakeMaterials, type: new (...args: never[]) => T
 }
 
 describe("装到Agent上的插件", () => {
-  it("五颗插件都装上了（含 MCP elicitation 的答题通道），阈值是取值函数", async () => {
+  it("五颗插件都装上了（含 MCP elicitation 的表单通道），阈值是取值函数", async () => {
     const host = newHost();
     const session: SessionRecord = host.sessions.create(input);
 

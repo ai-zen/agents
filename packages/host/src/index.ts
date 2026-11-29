@@ -22,14 +22,14 @@ export type { AssetRecord } from "./modules/asset/types.js";
 export { CredentialService } from "./modules/credential/service.js";
 export { NoticeService } from "./modules/notice/service.js";
 export type { NoticeRecord, NoticeLevel } from "./modules/notice/types.js";
-export { QuestionRegistry } from "./modules/question/registry.js";
+export { FormRegistry } from "./modules/form/registry.js";
 export type {
   FormAction,
   FormAnswer,
   FormField,
   FormRequest,
   FormSchema,
-} from "./modules/question/types.js";
+} from "./modules/form/types.js";
 export { inboxTable } from "./modules/agent/inbox.js";
 export { AgentDefinitionService } from "./modules/config/agents.js";
 export type { AgentDefinitionDeps } from "./modules/config/agents.js";

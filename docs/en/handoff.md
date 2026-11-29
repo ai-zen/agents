@@ -36,7 +36,7 @@ There is no automatic transition between them: whichever is requested is execute
 ## The sequence
 
 1. **Trigger**: the soft line is crossed, or the user invokes handoff explicitly
-2. **Ask once** (only when no executor was given): a three-way choice — `self`, `summary`, or no handoff. One session holds at most one pending question; if one is already waiting, later callers wait for the same answer. "No handoff" is remembered and that session keeps the same disposition without being asked again; this record is in memory only, so a restart asks again
+2. **Ask once** (only when no executor was given): a three-way choice — `self`, `summary`, or no handoff. One session holds at most one pending form; if one is already waiting, later callers wait for the same answer. "No handoff" is remembered and that session keeps the same disposition without being asked again; this record is in memory only, so a restart asks again
 3. **Enter the handoff state**: the session is marked as handing off, and the interface offers only abort
 4. **Write the document**: the agent stops the unfinished work, verifies the real state, then writes
 5. **Replace the memory** (`swap`): the old messages leave, and the new memory is "the original template plus one breakpoint message"
@@ -97,7 +97,7 @@ So "when the handoff happened, where the original session is, where the document
 ## Cancellation and failure
 
 - The user aborts: `HandoffAbortedError` is thrown, the whole handoff round is cut from the messages, the document created by this run is not kept, and the session leaves the handoff state. Once the document has been written and validated, cancellation no longer applies. There is no retry and no downgrade to `summary` — treating "the user aborted" as "the model failed to write" would burn an extra full-input request
-- The handoff cannot start (this session is already handing off, there is no live agent, no model is reachable, a question is pending): one notice is emitted. The command returned long ago, so a notice is the only way the user learns why
+- The handoff cannot start (this session is already handing off, there is no live agent, no model is reachable, a form is pending): one notice is emitted. The command returned long ago, so a notice is the only way the user learns why
 - Writing fails, or the document is too short: reported as failure, and the memory is not replaced
 
 ## Continuing in any tool

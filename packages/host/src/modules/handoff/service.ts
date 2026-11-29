@@ -17,8 +17,8 @@ import { HostError } from "../../infra/errors.js";
 import type { HostEvent } from "../events.js";
 import type { Translator } from "../i18n/index.js";
 import type { NoticeService } from "../notice/service.js";
-import type { QuestionRegistry } from "../question/registry.js";
-import type { FormAnswer } from "../question/types.js";
+import type { FormRegistry } from "../form/registry.js";
+import type { FormAnswer } from "../form/types.js";
 import { replaceMemory } from "../session/memory.js";
 import type { messageTable } from "../session/messages.js";
 import type { SessionService } from "../session/service.js";
@@ -28,11 +28,11 @@ import type { WorkspaceService } from "../workspace/service.js";
 /**
  * 一次作答 → 交接看得懂的那四种原样：`self` / `summary` / `no` / `undefined`（没人答它了）。
  *
- * 拒绝与关掉都算「不交接」：这一题没有“不作答”这个去处 —— 题一挂着，这一段就一直等在它上面
- * （自动那条路也不再问第二次）。三态里的 `decline` 与 `cancel` 在这里落到同一个去处，是这一题的
+ * 拒绝与关掉都算「不交接」：这张表单没有“不作答”这个去处 —— 表单挂着，这一段就一直等在它上面
+ * （自动那条路也不再问第二次）。三态里的 `decline` 与 `cancel` 在这里落到同一个去处，是这张表单的
  * 口径，不是通用的。
  *
- * `content.mode` 那一格不再判一次：登记表已经按表校验过 enum（`QuestionRegistry.answer` 的
+ * `content.mode` 那一格不再判一次：登记表已经按表校验过 enum（`FormRegistry.answer` 的
  * `normalize`），走到这里的值只能是那三个之一。
  */
 function handoffModeOf(answer: FormAnswer | undefined): HandoffMode | "no" | undefined {
@@ -156,11 +156,11 @@ export interface HandoffDeps {
   /** 失败那条路上没有别的出口：`start` 早就返回了，用户只能从通知里知道 */
   readonly notices: NoticeService;
   /**
-   * 软线越线时的那道三选题：装着问出去、并等一个答复（`askAwaitable`）。
+   * 软线越线时的那张三选一表单：装着问出去、并等一个答复（`askAwaitable`）。
    *
-   * 题只做实时、不落库：没有第二张表，等的就是内存里那一格。
+   * 表单只做实时、不落库：没有第二张表，等的就是内存里那一格。
    */
-  readonly questions: QuestionRegistry;
+  readonly forms: FormRegistry;
   readonly events: Bus<HostEvent>;
   readonly t: Translator;
   readonly createSdk: CreateSdkHandoff;
@@ -192,19 +192,19 @@ export class HandoffService {
   /**
    * 答过「不交接」的那几段：这段会话就按这个处置策略走，不再问。
    *
-   * 内存里的一格，不落库：题只做实时、答案也不持久化（「谁建的会话，自动交接开不开」）——
+   * 内存里的一格，不落库：表单只做实时、答案也不持久化（「谁建的会话，自动交接开不开」）——
    * 重启之后还会问一次，这是认下的代价。
    */
   private readonly declined = new Set<string>();
   /**
-   * 这一段此刻挂着、正在等答复的那道交接题。
+   * 这一段此刻挂着、正在等答复的那张交接表单。
    *
-   * 一段会话上同时只该有一道待答的交接题：撞线是可能连着来的 —— 题问出去用户不答、接着
-   * 说话，agent 又闲下来又撞上软线 —— 每撞一次问一道，同一段上就叠着两道一模一样的题，那是
-   * 缺陷，不是「只问一次」的口径。所以这里有这一格：已经有一道在等，后来的人等的是同一句。
+   * 一段会话上同时只该有一张待答的交接表单：撞线是可能连着来的 —— 表单问出去用户不答、接着
+   * 说话，agent 又闲下来又撞上软线 —— 每撞一次问一张，同一段上就叠着两张一模一样的表单，那是
+   * 缺陷，不是「只问一次」的口径。所以这里有这一格：已经有一张在等，后来的人等的是同一句。
    *
-   * 与 `declined` 一样只在内存里：题只做实时。
-   * 答复到手（含 `undefined`：那一段没了、或题被收掉）就把这一格摘掉，下一道题才有位置。
+   * 与 `declined` 一样只在内存里：表单只做实时。
+   * 答复到手（含 `undefined`：那一段没了、或表单被收掉）就把这一格摘掉，下一张表单才有位置。
    */
   private readonly asking = new Map<string, Promise<HandoffMode | "no" | undefined>>();
 
@@ -251,21 +251,21 @@ export class HandoffService {
    *
    * 与 {@link start} 分成两条，是因为这一条要等（等人答），而那一格是同步的：进交接态、把
    * 真跑的那一趟交给后台。所以调用方（`handoff.start` 那条 procedure）叫它是「不等结果地叫起来」
-   * —— 题一出来那条 RPC 就该回去，否则界面上按一下回车要等用户点完选项才见到回执。
+   * —— 表单一出来那条 RPC 就该回去，否则界面上按一下回车要等用户填完才见到回执。
    *
-   * 与阈值那条（{@link automaticMode}）共用同一道题：手动敲命令与撞线是两件事，但「用哪种方式
-   * 交接」只有一个答案，两处各写一份题就会各说一套措辞。
+   * 与阈值那条（{@link automaticMode}）共用同一张表单：手动敲命令与撞线是两件事，但「用哪种方式
+   * 交接」只有一个答案，两处各写一份表单就会各说一套措辞。
    *
    * 判据在问之前先跑一遍：能问的必须是真能交的，别让人答完才被告知「还在回答」。
    */
   async startAsked(sessionId: string, options: HandoffStartOptions = {}): Promise<void> {
-    // 显式挑了执行者就不问：选择题只是「没指定时」的那一问
+    // 显式挑了执行者就不问：三选一表单只是「没指定时」的那一问
     if (options.mode !== undefined) {
       this.start(sessionId, options);
       return;
     }
 
-    // 这条路没有人在等结果（题一出来那条 RPC 就回去了），所以判据的拒绝只能收成一条通知 ——
+    // 这条路没有人在等结果（表单一出来那条 RPC 就回去了），所以判据的拒绝只能收成一条通知 ——
     // 让它在后台变成一个没人接的 rejection，用户看到的就是「敲了命令，什么都没发生」
     try {
       this.assertStartable(sessionId);
@@ -309,7 +309,7 @@ export class HandoffService {
    * 原因是「已经在交接了」。
    *
    * 两条路（{@link start} 直接开跑、{@link startAsked} 问之前先判）共用它：判据只有一份，多写
-   * 一遍就一定会有一条路少判一格。`handoff.start` 那条 procedure 也会先调它一次 —— 题还没出，
+   * 一遍就一定会有一条路少判一格。`handoff.start` 那条 procedure 也会先调它一次 —— 表单还没出，
    * 这一段跑不了就当场拒，客户端拿得到理由。
    */
   assertStartable(sessionId: string): { session: SessionRecord; agent: SdkAgent } {
@@ -527,13 +527,13 @@ export class HandoffService {
    *   1. 会话行不在 → `null`（这一段没了，没什么可交的）；
    *   2. 开着自动交接（平级会话默认开，或用户自己打开）→ `"self"`，不问；
    *   3. 这一段答过「不交接」→ `null`，不再问；
-   *   4. 否则出那道题（{@link askHandoffMode}），等一个答复。
+   *   4. 否则出那张表单（{@link askHandoffMode}），等一个答复。
    *
    * 判据只有开关那一格，与「谁建的」无关：开着自动交班，关着问一次。开关的初值才与谁建的
    * 有关（用户建的默认关、平级会话默认开），那是建会话那一侧的事。
    *
-   * 判据也与有没有客户端连着无关：题只活在内存里，客户端断开再连回来照样看得到它，
-   * 进程没了才没 —— 没有客户端照样问，题挂着等人答。不拿「有没有人在场」替用户做「要不要交接」
+   * 判据也与有没有客户端连着无关：表单只活在内存里，客户端断开再连回来照样看得到它，
+   * 进程没了才没 —— 没有客户端照样问，表单挂着等人答。不拿「有没有人在场」替用户做「要不要交接」
    * 的决定。
    *
    * 答复是 `undefined` 的意思是「没人答它了」（那段没了、或被 `forget` 掉），不是「用户说了不」——
@@ -560,16 +560,16 @@ export class HandoffService {
   }
 
   /**
-   * 出那道交接三选题（自交接 / 独立交接 / 不交接），等一个答复。
+   * 出那张交接三选一表单（自交接 / 独立交接 / 不交接），等一个答复。
    *
    * 手动与阈值两条路共用这一份：一条是用户敲了命令，一条是撞线了，两件事不一样，但「用哪种
-   * 方式交接」只有一个答案 —— 各写一份题，用户看到的就是两套措辞、两个形状。
+   * 方式交接」只有一个答案 —— 各写一份表单，用户看到的就是两套措辞、两个形状。
    *
-   * 同一段上只挂一道（{@link asking}）：撞线是可能连着来的，用户没答时后来的人等的是同一道，
-   * 不再新问一道 —— 同一段上摞着两道一模一样的题是缺陷，不是「只问一次」的口径。
+   * 同一段上只挂一张（{@link asking}）：撞线是可能连着来的，用户没答时后来的人等的是同一张，
+   * 不再新问一张 —— 同一段上摞着两张一模一样的表单是缺陷，不是「只问一次」的口径。
    *
-   * 题是 `blocking: false`：「题挂着时不挡发送」——要不要因为一道没答的题把发送按住是
-   * 客户端的事，它手上就有那道题，而宿主只知道有这么一道题（`blocking` 仍进载荷）。
+   * 表单是 `blocking: false`：「表单挂着时不挡发送」——要不要因为一张没答的表单把发送按住是
+   * 客户端的事，它手上就有那张表单，而宿主只知道有这么一张（`blocking` 仍进载荷）。
    *
    * 返回值是宿主看得懂的那四种原样：`self` / `summary` / `no` / `undefined`（没人答它了）。怎么
    * 处置是调用方的事 —— 「不交接」在阈值那条路上要记成这一段不再问，在手动那条路上只是这一次不交。
@@ -577,11 +577,11 @@ export class HandoffService {
   private async askHandoffMode(sessionId: string): Promise<HandoffMode | "no" | undefined> {
     let answer = this.asking.get(sessionId);
     if (answer === undefined) {
-      const asked = this.deps.questions
+      const asked = this.deps.forms
         .askAwaitable({
           sessionId,
           message: this.deps.t("用哪种方式交接？"),
-          // 一个单选枚举字段 —— 题就是一张表单（形状见 `question/types.ts`），三选一只是它最常见的
+          // 一个单选枚举字段 —— 交接那张表单就是一张表（形状见 `form/types.ts`），三选一只是它最常见的
           // 那一格。候选顺序即展示顺序
           requestedSchema: {
             type: "object",
@@ -599,7 +599,7 @@ export class HandoffService {
             },
             required: ["mode"],
           },
-          // 题挂着不挡发送：按不按发送是客户端拿着这一格自己决定的事
+          // 表单挂着不挡发送：按不按发送是客户端拿着这一格自己决定的事
           blocking: false,
           // 一格枚举：回车选一项就走、Esc 关掉，面板上不画任何按钮
           buttons: [],
@@ -608,9 +608,9 @@ export class HandoffService {
 
       answer = asked;
       this.asking.set(sessionId, asked);
-      // 答复到手就摘掉这一格 —— 拿到 `undefined`（那一段没了、或题被 `forget` 掉）也算答复，
-      // 抛错也摘：留着它，这一段从此永远在等一个已经结束的答复，下一道题再也问不出去。
-      // 摘之前认一次身份：这一格可能已经被 `forget` 清掉、又被下一道题填上。
+      // 答复到手就摘掉这一格 —— 拿到 `undefined`（那一段没了、或表单被 `forget` 掉）也算答复，
+      // 抛错也摘：留着它，这一段从此永远在等一个已经结束的答复，下一张表单再也问不出去。
+      // 摘之前认一次身份：这一格可能已经被 `forget` 清掉、又被下一张表单填上。
       void asked.finally(() => {
         if (this.asking.get(sessionId) === asked) this.asking.delete(sessionId);
       });
@@ -623,10 +623,10 @@ export class HandoffService {
    * 这一段没了：把交接这一侧按会话记的两格一起忘掉。
    *
    * 两格都是「按会话 id 记住这件事」的内存格（`declined` 是「答过不交接、这一段不再问」，
-   * `asking` 是此刻挂着的那道题），会话行被删掉时它们不会跟着消失 —— 留着只会一直长大，而同一段
+   * `asking` 是此刻挂着的那张表单），会话行被删掉时它们不会跟着消失 —— 留着只会一直长大，而同一段
    * id 万一再出现，它会带着上一段的答案接着不说话：一撞线就不问，而那段其实从没被问过。
    *
-   * 题本身由 `QuestionRegistry.forget` 收（还等在那里的那一句解出 `undefined`）；这里只管交接
+   * 表单本身由 `FormRegistry.forget` 收（还等在那里的那一句解出 `undefined`）；这里只管交接
    * 这一侧记的事。
    */
   forget(sessionId: string): void {

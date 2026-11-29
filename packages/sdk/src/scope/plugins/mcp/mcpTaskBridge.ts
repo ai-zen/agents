@@ -51,7 +51,7 @@ export class McpTaskBridge {
      *
      * 为什么得由外面递进来：这一层的 session 发 `tools/call` 时带着 `allowInputRequired`，意思是
      * 「那份 input_required 原样给我」—— SDK 自己那套「拿注册的处理器自动履行」因此被关掉了，
-     * 轮次归调用方接。而「谁能答题」只有调用方知道（宿主的题板、挂在哪一段会话下）。
+     * 轮次归调用方接。而「谁能填表」只有调用方知道（宿主的表单登记表、挂在哪一段会话下）。
      */
     private readonly elicit?: (
       params: Record<string, unknown>,

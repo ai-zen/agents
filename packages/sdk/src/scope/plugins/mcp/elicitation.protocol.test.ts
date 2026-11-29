@@ -79,11 +79,11 @@ interface Harness {
   /**
    * 走 `call_mcp_tool` 跑一次工具，回它给模型的那段文本。
    *
-   * 传了 `agent` 就给这个 Agent 装答题通道 —— 宿主建会话时干的就是这件事
-   * （`McpElicitationPlugin`）；不传就是「手上没有题板的一次性 Agent」，账本压不进去。
+   * 传了 `agent` 就给这个 Agent 装表单通道 —— 宿主建会话时干的就是这件事
+   * （`McpElicitationPlugin`）；不传就是「手上没有表单登记表的一次性 Agent」，账本压不进去。
    */
   call: (options?: { tool?: string; agent?: object }) => Promise<string>;
-  /** 服务器问过来的题都落在这儿 */
+  /** 服务器发过来的表单都落在这儿 */
   asked: ElicitRequest[];
   close: () => Promise<void>;
 }
@@ -174,7 +174,7 @@ describe("MCP elicitation：真协议往返", () => {
     try {
       const text = await h.call({ agent: {} });
 
-      // 题到了人这一侧，形状一格里都没少
+      // 表单到了人这一侧，形状一格里都没少
       expect(h.asked).toEqual([{ message: "deploy to prod?", requestedSchema: FORM_SCHEMA }]);
       // 服务器真的收到了 accept 与那两格内容（这段文本是它在工具里拼出来的）
       expect(text).toContain("action=accept");
@@ -200,7 +200,7 @@ describe("MCP elicitation：真协议往返", () => {
     }
   });
 
-  it("没人能答（一次性 Agent 手上没有题板）：服务器收到 cancel，调用不挂在半路", async () => {
+  it("没人能答（一次性 Agent 手上没有表单登记表）：服务器收到 cancel，调用不挂在半路", async () => {
     const h = await setup(async () => ({ action: "accept", content: { confirm: true } }));
     try {
       const text = await h.call();

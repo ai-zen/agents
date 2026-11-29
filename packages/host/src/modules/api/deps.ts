@@ -15,7 +15,7 @@ import type { HostEvent } from "../events.js";
 import type { HandoffService } from "../handoff/service.js";
 import type { Translator } from "../i18n/index.js";
 import type { NoticeService } from "../notice/service.js";
-import type { QuestionRegistry } from "../question/registry.js";
+import type { FormRegistry } from "../form/registry.js";
 import type { SearchService } from "../search/service.js";
 import type { AutoNamer } from "../session/auto-name.js";
 import type { messageTable } from "../session/messages.js";
@@ -69,7 +69,7 @@ export interface HostApiDeps {
    */
   readonly assetPort: ToolEnvDeps;
   readonly notices: NoticeService;
-  readonly questions: QuestionRegistry;
+  readonly forms: FormRegistry;
   readonly search: SearchService;
   readonly handoff: HandoffService;
   /**

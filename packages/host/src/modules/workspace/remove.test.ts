@@ -1,6 +1,6 @@
 /**
  * 六条验收：删项目连带删掉名下的会话（连消息与 inbox 行）、活着的 Agent 先被杀掉再删行、
- * Asset 只扫这几段会话引用过的那些、项目不存在时是 `not_found`、那几段上挂着的题跟着一起收。
+ * Asset 只扫这几段会话引用过的那些、项目不存在时是 `not_found`、那几段上挂着的表单跟着一起收。
  * 第六条是交接那一侧按会话记的两格（「这一段答过不交接、不再问」）跟着一起忘。
  *
  * 第一条与第三条都是「不报错也不工作」的那种错：外键没级联时，界面上只会剩下几段挂在不存在的
@@ -8,8 +8,8 @@
  *
  * 第二条的理由是次序而不是结果：杀晚一步，那段会话的行已经没了，Agent 还在往它上面写。
  *
- * 第五条是题的第二条去处（题挂到「被答了」或
- * 「这段会话没了」为止）：题没有表、不随外键级联，所以「这一段没了」这件事只能由删它的人去说。
+ * 第五条是表单的第二条去处（表单挂到「被答了」或
+ * 「这段会话没了」为止）：表单没有表、不随外键级联，所以「这一段没了」这件事只能由删它的人去说。
  * 等那个答复的人拿到的 `undefined` 是「没人答它了」，不是「用户说了不」。
  *
  * 第六条跟第五条是同一件事的两半：「不再问」那一格也在交接那一侧的内存里，会话行没了它不会自己
@@ -33,7 +33,7 @@ import { assetTable, sessionAssetTable } from "../asset/table.js";
 import type { HostEvent } from "../events.js";
 import { HandoffService } from "../handoff/service.js";
 import { createTranslator } from "../i18n/index.js";
-import { QuestionRegistry } from "../question/registry.js";
+import { FormRegistry } from "../form/registry.js";
 import { messageTable } from "../session/messages.js";
 import { SessionService } from "../session/service.js";
 import { sessionTable } from "../session/table.js";
@@ -67,7 +67,7 @@ function newHost() {
     events,
     t,
   });
-  const questions = new QuestionRegistry({ events, t });
+  const forms = new FormRegistry({ events, t });
   const messages = messageTable(db);
   const inbox = inboxTable(db);
   const assets = new AssetService({
@@ -92,7 +92,7 @@ function newHost() {
     workspaces,
     runtime,
     notices: {} as never,
-    questions,
+    forms,
     events,
     t,
     createSdk: () => {
@@ -105,7 +105,7 @@ function newHost() {
     sessions,
     assets,
     runtime,
-    questions,
+    forms,
     handoff,
     events,
     t,
@@ -118,7 +118,7 @@ function newHost() {
     messages,
     inbox,
     assets,
-    questions,
+    forms,
     handoff,
     events,
     dataRoot,
@@ -251,11 +251,11 @@ describe("删项目", () => {
     expect((thrown as HostError).code).toBe("not_found");
   });
 
-  it("那几段上挂着的题跟着一起收：等它的人拿到 undefined", async () => {
+  it("那几段上挂着的表单跟着一起收：等它的人拿到 undefined", async () => {
     const host = newHost();
-    const workspace = host.workspaces.create("项目一", "/tmp/题跟着收");
+    const workspace = host.workspaces.create("项目一", "/tmp/表单跟着收");
     const session = newSession(host, workspace.id);
-    const { answer } = host.questions.askAwaitable({
+    const { answer } = host.forms.askAwaitable({
       sessionId: session.id,
       message: "这段会话装不下时，用哪种方式交接？",
       requestedSchema: {
@@ -270,9 +270,9 @@ describe("删项目", () => {
 
     removeWorkspace(host.deps, workspace.id);
 
-    // 题没有表，不会随会话行被级联掉：不在这里收，这道题就再没人认得
+    // 表单没有表，不会随会话行被级联掉：不在这里收，这张表单就再没人认得
     await expect(answer).resolves.toBeUndefined();
-    expect(host.questions.list(session.id)).toEqual([]);
+    expect(host.forms.list(session.id)).toEqual([]);
   });
 
   it("交接那侧的「不再问」也跟着忘：同一段 id 再撞线会重新问", async () => {
@@ -280,15 +280,15 @@ describe("删项目", () => {
     const workspace = host.workspaces.create("项目一", "/tmp/不再问跟着忘");
     const session = newSession(host, workspace.id);
 
-    // 先答一次「不交接」：这一段被记进「不再问」那一格，再撞线一道题都不出
+    // 先答一次「不交接」：这一段被记进「不再问」那一格，再撞线一张表单都不出
     const asked = host.handoff.automaticMode(session.id);
-    host.questions.answer(host.questions.list(session.id)[0].id, {
+    host.forms.answer(host.forms.list(session.id)[0].id, {
       action: "accept",
       content: { mode: "no" },
     });
     await expect(asked).resolves.toBeNull();
     await expect(host.handoff.automaticMode(session.id)).resolves.toBeNull();
-    expect(host.questions.list(session.id)).toEqual([]);
+    expect(host.forms.list(session.id)).toEqual([]);
 
     removeWorkspace(host.deps, workspace.id);
 
@@ -298,9 +298,9 @@ describe("删项目", () => {
     host.sessionRows.put({ ...session, workspaceId: again.id, autoHandoff: false });
 
     const reopened = host.handoff.automaticMode(session.id);
-    const question = host.questions.list(session.id)[0];
-    expect(question).toBeDefined();
-    host.questions.answer(question.id, { action: "accept", content: { mode: "self" } });
+    const request = host.forms.list(session.id)[0];
+    expect(request).toBeDefined();
+    host.forms.answer(request.id, { action: "accept", content: { mode: "self" } });
     await expect(reopened).resolves.toBe("self");
   });
 });

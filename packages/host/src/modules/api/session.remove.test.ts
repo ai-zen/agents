@@ -15,7 +15,7 @@
  *
  * 「先杀后删」那一条问的是次序而不是结果：杀晚一步，那一段的行已经没了，Agent 还在往它上面写。
  *
- * 台架照 `runtime.agent.clearInbox.test.ts`：真内存库、真 `SessionService` / `AssetService` / `QuestionRegistry`，
+ * 台架照 `runtime.agent.clearInbox.test.ts`：真内存库、真 `SessionService` / `AssetService` / `FormRegistry`，
  * 消息、排队区、通知都是真表；Agent 与交接只给这一条路用到的那一格（`kill` / `forget`）——
  * 真 `AgentRuntime` 与真交接要起 Agent、跑编排，而这些用例要证的是「删完之后少了什么」。
  */
@@ -39,7 +39,7 @@ import type { HandoffService } from "../handoff/service.js";
 import { createTranslator } from "../i18n/index.js";
 import type { NoticeRecord } from "../notice/types.js";
 import { noticeTable } from "../notice/table.js";
-import { QuestionRegistry } from "../question/registry.js";
+import { FormRegistry } from "../form/registry.js";
 import { messageTable } from "../session/messages.js";
 import { SessionService } from "../session/service.js";
 import { sessionTable } from "../session/table.js";
@@ -87,7 +87,7 @@ function setup() {
     dataRoot,
     t,
   });
-  const questions = new QuestionRegistry({ events, t });
+  const forms = new FormRegistry({ events, t });
 
   /** 这一路做过的事按发生次序记一笔：次序本身就是「先杀后删」那一条的结论 */
   const log: string[] = [];
@@ -105,7 +105,7 @@ function setup() {
     forget: (sessionId: string) => void forgotten.push(sessionId),
   } as unknown as HandoffService;
 
-  // 这一条 procedure 只用这几格，其余域整份转成 `HostApiDeps`：补齐它们得先编出七八个与本题
+  // 这一条 procedure 只用这几格，其余域整份转成 `HostApiDeps`：补齐它们得先编出七八个与本表单
   // 无关的替身，那些替身一格都不会被走到。
   const deps = {
     sessions,
@@ -114,7 +114,7 @@ function setup() {
     notices,
     assets,
     runtime,
-    questions,
+    forms,
     handoff,
     events,
     t,
@@ -143,7 +143,7 @@ function setup() {
     inbox,
     notices,
     assets,
-    questions,
+    forms,
     log,
     forgotten,
     pushed,
@@ -268,10 +268,10 @@ describe("删一段会话", () => {
     expect(host.log).toEqual([`kill ${session.id}`, "remove row"]);
   });
 
-  it("这一段上挂着的题跟着收、交接那一侧的记忆跟着忘", async () => {
+  it("这一段上挂着的表单跟着收、交接那一侧的记忆跟着忘", async () => {
     const host = setup();
     const session = host.newSession();
-    const { answer } = host.questions.askAwaitable({
+    const { answer } = host.forms.askAwaitable({
       sessionId: session.id,
       message: "这段会话装不下时，用哪种方式交接？",
       requestedSchema: {
@@ -286,10 +286,10 @@ describe("删一段会话", () => {
 
     await host.caller.session.delete({ sessionId: session.id });
 
-    // 题没有表，不随会话行被级联掉：等它的人拿到的是「没人答它了」，不是「用户说了不」
+    // 表单没有表，不随会话行被级联掉：等它的人拿到的是「没人答它了」，不是「用户说了不」
     await expect(answer).resolves.toBeUndefined();
-    expect(host.questions.list(session.id)).toEqual([]);
-    // 「答过不交接」与「此刻挂着的那道题」两格都按会话 id 存，那一段没了就得忘
+    expect(host.forms.list(session.id)).toEqual([]);
+    // 「答过不交接」与「此刻挂着的那张表单」两格都按会话 id 存，那一段没了就得忘
     expect(host.forgotten).toEqual([session.id]);
   });
 

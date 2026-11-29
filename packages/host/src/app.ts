@@ -53,7 +53,7 @@ import { HandoffService, createSdkHandoff } from "./modules/handoff/service.js";
 import { createTranslator } from "./modules/i18n/index.js";
 import { NoticeService } from "./modules/notice/service.js";
 import { noticeTable } from "./modules/notice/table.js";
-import { QuestionRegistry } from "./modules/question/registry.js";
+import { FormRegistry } from "./modules/form/registry.js";
 import { SearchService } from "./modules/search/service.js";
 import { searchTable } from "./modules/search/table.js";
 import { AutoNamer } from "./modules/session/auto-name.js";
@@ -307,7 +307,7 @@ export class HostApp {
     if (this.local && attached === undefined) {
       ensureLocalToken(this.credentials, this.paths.tokenFile);
     }
-    const questions = new QuestionRegistry({ events, t });
+    const forms = new FormRegistry({ events, t });
     // 全文索引的触发器指向 `messages`，所以只能在它之后建
     const search = new SearchService({ search: searchTable(this.db) });
 
@@ -432,8 +432,8 @@ export class HostApp {
               handoff,
               assetPort,
               notices,
-              // MCP elicitation 出题要它：题挂在会话下，那一处只有题板认得出
-              questions,
+              // MCP elicitation 出表单要它：表单挂在会话下，那一处只有登记表认得出
+              forms,
               t,
               onError,
             },
@@ -456,7 +456,7 @@ export class HostApp {
       workspaces,
       runtime: this.runtime,
       notices,
-      questions,
+      forms,
       events,
       t,
       createSdk: createSdkHandoff,
@@ -547,7 +547,7 @@ export class HostApp {
       assets,
       assetPort,
       notices,
-      questions,
+      forms,
       search,
       handoff,
       updates,
