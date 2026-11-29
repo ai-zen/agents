@@ -62,6 +62,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 - `Question` → `FormRequest`, with `cancelValue` gone: closing the panel is `cancel`, and what that
   means is the consumer's call.
+- **The whole `question` surface became `form`**, so the wire and the type say the same word: the
+  procedures are `form.list` / `form.answer` (argument `formId`), the events are `form.requested`
+  (payload `request`) and `form.answered` (payload `formId`), and `QuestionRegistry` is
+  `FormRegistry`. The legacy `question.*` types in the client-side contract mirror are gone with it.
 - `FormRequest.actions` → `buttons`, and it now names what a panel draws rather than what a sender
   may answer.
 - `nameIsAuto` → `nameSource` — a session name records where it came from, not whether a flag was
