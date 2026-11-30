@@ -82,6 +82,7 @@ function harness(config: {
   /** 宿主入口：给一个字符串就是「入口那条路」；`null` 是没给入口（走 npx） */
   hostEntry?: string | null;
   timeoutMs?: number;
+  installTimeoutMs?: number;
   retryIntervalMs?: number;
 }): HarnessResult {
   const files = new Map<string, ScheduledFile>(Object.entries(config.files ?? {}));
@@ -110,6 +111,8 @@ function harness(config: {
     ...(config.settings ? { settings: config.settings } : {}),
     ...(config.hostEntry === null ? {} : { hostEntry: config.hostEntry ?? "/host/dist/cli.js" }),
     timeoutMs: config.timeoutMs ?? 1_000,
+    // 缺省与握手那一段同数：除非用例要说「下包慢」，两段就是同一套时间
+    installTimeoutMs: config.installTimeoutMs ?? config.timeoutMs ?? 1_000,
     retryIntervalMs: config.retryIntervalMs ?? 100,
     readTextFile: async (path) => {
       const file = files.get(path);
@@ -296,6 +299,46 @@ describe("本机：没有就拉一个", () => {
       logFile: `${DATA_ROOT}/logs/host/host.log`,
     });
     expect(test.spawned).toHaveLength(1);
+  });
+
+  it("下包慢：等发现文件的时限与等握手的时限分开算", async () => {
+    const test = harness({
+      settings: { mode: "local" },
+      // 握手那一段只给 300ms，而宿主要到第 40 秒才写下发现文件（冷缓存第一次拉就是这个形状）
+      timeoutMs: 300,
+      installTimeoutMs: 60_000,
+      hostFile: { pid: 4321, host: "127.0.0.1", port: 54321, fromTick: 400 },
+    });
+
+    const result = await ensureHost(test.options);
+
+    expect(result.started).toBe(true);
+    expect(result.target).toEqual({ host: "127.0.0.1", port: 54321 });
+  });
+
+  it("发现文件出现之后握不上手：按等握手那一段的数报，不等满装包那一段", async () => {
+    const test = harness({
+      settings: { mode: "local" },
+      timeoutMs: 300,
+      installTimeoutMs: 60_000,
+      onSpawn: (_context, files) => {
+        files.set(HOST_FILE, {
+          content: JSON.stringify({ pid: 4321, host: "127.0.0.1", port: 54321 }),
+          fromTick: 1,
+        });
+      },
+      // 宿主在、但一直握不上手（凭证不对 / 还在装它自己的东西）
+      onConnect: () => ({ ok: false, code: "host_unavailable" }),
+    });
+
+    const error = (await ensureHost(test.options).catch(
+      (caught: unknown) => caught,
+    )) as ClientError;
+
+    expect(error.code).toBe("host_did_not_start");
+    // 报出来的是当时在用的那一段，不是装包那一段
+    expect(error.detail).toMatchObject({ timeoutMs: 300 });
+    expect(test.tick()).toBeLessThan(20);
   });
 });
 
@@ -587,7 +630,7 @@ describe("拉起失败：拿子进程最后一行输出当原因", () => {
     });
   });
 
-  it("宿主进程提前退出 → 当场报 host_launch_failed（不必等满 15 秒），原话上屏", async () => {
+  it("宿主进程提前退出 → 当场报 host_launch_failed（不必等满时限），原话上屏", async () => {
     const test = harness({ settings: { mode: "local" }, timeoutMs: 60_000 });
     const options: EnsureHostOptions = {
       ...test.options,

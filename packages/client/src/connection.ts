@@ -185,8 +185,20 @@ export interface EnsureHostOptions {
   sleep?: (ms: number) => Promise<void>;
   /** 现在几点（缺省 `Date.now`；与 `sleep` 一起注入，轮询的时限才可测） */
   now?: () => number;
-  /** 拉起之后多久还连不上就放弃 */
+  /**
+   * 发现文件出现之后多久还握不上手就放弃。
+   *
+   * 只管后一段：那之前是 npx 在解析与下包，慢的是网络而不是宿主，时限另由
+   * {@link EnsureHostOptions.installTimeoutMs} 给。
+   */
   timeoutMs?: number;
+  /**
+   * 下包那一段的时限：从拉起子进程到发现文件出现（npx 解析版本、下 tarball、装、起进程）。
+   *
+   * 冷缓存第一次拉宿主真的慢（几十 MB 的包，慢网一两分钟），所以这一段给足；它不给「等握手」
+   * 兜底 —— 那一段由 {@link EnsureHostOptions.timeoutMs} 管。
+   */
+  installTimeoutMs?: number;
   /** 轮询间隔 */
   retryIntervalMs?: number;
   /** 单次建连 + 第一次调通的时限 */
@@ -205,6 +217,13 @@ export interface EnsureHostResult {
   dataRoot: string;
 }
 
+/**
+ * 两段时限：下包（等发现文件）与等握手，分开给数。
+ *
+ * 合成一个数只能取两难里的一个：按握手取（十几秒）会让冷缓存第一次拉宿主必然失败，按装包取
+ * （几分钟）会让「宿主起来了但握不上手」那种错等上几分钟才报出来。
+ */
+const DEFAULT_INSTALL_TIMEOUT_MS = 300_000;
 const DEFAULT_START_TIMEOUT_MS = 15_000;
 const DEFAULT_RETRY_INTERVAL_MS = 100;
 
@@ -339,6 +358,7 @@ export async function ensureHost(options: EnsureHostOptions): Promise<EnsureHost
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? DEFAULT_START_TIMEOUT_MS;
+  const installTimeoutMs = options.installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS;
   const retryIntervalMs = options.retryIntervalMs ?? DEFAULT_RETRY_INTERVAL_MS;
   const connect = options.connect ?? connectToHost;
   const settings = options.settings ?? { mode: "local" as const };
@@ -457,7 +477,9 @@ export async function ensureHost(options: EnsureHostOptions): Promise<EnsureHost
 
     /** `starting` 只报一次：同一个宿主起来只该占用一行字一遍 */
     let announcedStarting = false;
-    const deadline = now() + timeoutMs;
+    // 发现文件还没出来 = 还在下包，按装包那一段的时限；它一出来就换成等握手那一段
+    let activeTimeoutMs = installTimeoutMs;
+    let deadline = now() + activeTimeoutMs;
     while (now() < deadline) {
       throwIfCancelled();
       if (launchFailure) return onExit(launchFailure);
@@ -467,6 +489,8 @@ export async function ensureHost(options: EnsureHostOptions): Promise<EnsureHost
         // 发现文件出现即宿主进程真的起来了，剩下的只是握手
         if (!announcedStarting) {
           announcedStarting = true;
+          activeTimeoutMs = timeoutMs;
+          deadline = now() + activeTimeoutMs;
           onStage("starting");
         }
         const target: HostTarget = { host: facts.host, port: facts.port };
@@ -483,10 +507,10 @@ export async function ensureHost(options: EnsureHostOptions): Promise<EnsureHost
     if (launchFailure) return onExit(launchFailure);
     throw localError("host_did_not_start", {
       language,
-      params: { timeoutMs, dataRoot, log: join(dataRoot, HOST_LOG_FILE) },
+      params: { timeoutMs: activeTimeoutMs, dataRoot, log: join(dataRoot, HOST_LOG_FILE) },
       detail: {
         dataRoot,
-        timeoutMs,
+        timeoutMs: activeTimeoutMs,
         discoveredPid: before?.pid ?? null,
         logFile: join(dataRoot, HOST_LOG_FILE),
       },
