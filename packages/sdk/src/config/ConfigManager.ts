@@ -501,7 +501,9 @@ export class ConfigManager {
  * 删掉一个出厂端点之后它下次启动会回来：端点表里没有哪一格记着「用户删过这个 id」。
  * 要记住那件事得另加一格（比如 `removedEndpoints`），而那是另一种决定。
  */
-export function withFactoryEndpoints(existing: readonly EndpointDefinition[]): EndpointDefinition[] {
+export function withFactoryEndpoints(
+  existing: readonly EndpointDefinition[],
+): EndpointDefinition[] {
   const present = new Set(existing.map((endpoint) => endpoint.id));
   const appended = (DEFAULT_APP_CONFIG.endpoints ?? [])
     .filter((endpoint) => !present.has(endpoint.id))

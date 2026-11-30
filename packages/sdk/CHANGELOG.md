@@ -1,3 +1,17 @@
+## [2.0.0-alpha.5] - 2026-11-30
+
+> Follows the kernel's event rename: the runtime forwards kernel events under their own names, so the
+> forwarding table and every `event.type === …` check moved with it.
+
+### Changed
+
+- **The forwarded event list is the kernel's** — this package relays `start`, `stop`, `kill`,
+  `abort`, `idle`, `working`, the four `inbox-*` switches, `outer-loop-*`, `inner-loop-*`, `tool-*`,
+  `unknown-tool`, `sub-agent-*`, `inbox-*`, `message-*`, `delta`, `request-ready`, `request-open`,
+  `response-finished`, `denied`, `failed` and `observer-failed` under those names.
+- **The queue switches are `pauseInboxOutput` / `resumeInboxOutput` / `isInboxOutputPaused`** — the
+  handoff and guard plugins call the renamed methods.
+
 ## [2.0.0-alpha.4] - 2026-11-30
 
 > One gap closed: a factory endpoint missing from `config.json` is now added back at startup. The

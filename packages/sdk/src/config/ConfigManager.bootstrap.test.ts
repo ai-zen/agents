@@ -304,7 +304,12 @@ describe("ConfigManager.ensureDefaultConfig", () => {
           apiKey: "sk-mine",
           headers: { "x-tenant": "a" },
         },
-        { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-ds" },
+        {
+          id: "deepseek",
+          name: "DeepSeek",
+          baseUrl: "https://api.deepseek.com/v1",
+          apiKey: "sk-ds",
+        },
       ],
       models: [],
     });

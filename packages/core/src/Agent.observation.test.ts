@@ -211,7 +211,12 @@ describe("一趟请求的边界", () => {
         name === "response-finished" ||
         name === "inner-loop-end",
     );
-    expect(boundary).toEqual(["inner-loop-start", "request-ready", "response-finished", "inner-loop-end"]);
+    expect(boundary).toEqual([
+      "inner-loop-start",
+      "request-ready",
+      "response-finished",
+      "inner-loop-end",
+    ]);
 
     // `turnStarted` 排在 `runTurn` 之前：占位先进历史，它才说话
     expect(names.indexOf("message-added")).toBeLessThan(names.indexOf("inner-loop-start"));
@@ -259,12 +264,9 @@ describe("一趟请求的边界", () => {
     expect(names.indexOf("tool-end")).toBeLessThan(names.indexOf("inner-loop-end"));
 
     // 模型要了两次答复（第一趟带工具调用、第二趟收尾），所以头与尾各两条，而且成对先后
-    expect(names.filter((name) => name === "inner-loop-start" || name === "inner-loop-end")).toEqual([
-      "inner-loop-start",
-      "inner-loop-end",
-      "inner-loop-start",
-      "inner-loop-end",
-    ]);
+    expect(
+      names.filter((name) => name === "inner-loop-start" || name === "inner-loop-end"),
+    ).toEqual(["inner-loop-start", "inner-loop-end", "inner-loop-start", "inner-loop-end"]);
 
     agent.stop();
     await agent.start();

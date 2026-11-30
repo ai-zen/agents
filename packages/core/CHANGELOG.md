@@ -1,5 +1,47 @@
 # Changelog
 
+## [5.0.0-alpha.5] - 2026-11-30
+
+> The event names had drifted into three dialects (camel case, `state:idle` style, and a third set
+> that disagreed with the hook for the same boundary: `onInnerLoopStart` against `turnStarted`). They
+> are now one vocabulary: every event is kebab case, and an event that has a hook carries the same
+> name with `on` dropped.
+
+### Renamed
+
+- Every event, in kebab case: `start` / `stop` / `kill` / `abort`, `idle` / `working`, the four
+  `inbox-*` switches, `outer-loop-start` / `outer-loop-end`, `inner-loop-start` / `inner-loop-end`
+  (formerly `turnStarted` / `turnFinished`), `tool-start` / `tool-end`, `sub-agent-start` /
+  `sub-agent-end`, `inbox-added` / `inbox-taken` / `inbox-cleared`, `message-added` /
+  `message-changed` / `message-removed` / `message-finished`, `request-ready` (formerly
+  `requestSent`), `response-finished`, `unknown-tool`, `observer-failed`. `delta` / `denied` /
+  `failed` keep their names.
+- The six queue switches on `Agent` name the inbox they belong to: `pauseInboxInput` /
+  `resumeInboxInput` / `isInboxInputPaused` / `pauseInboxOutput` / `resumeInboxOutput` /
+  `isInboxOutputPaused`, with `onInboxOutputPaused` / `onInboxOutputResumed` as their hooks.
+
+### Added
+
+- **`outer-loop-start` / `outer-loop-end`** — one batch's boundaries. `inbox-taken` could not stand
+  in for the start (it also fires mid-batch when high-priority entries land) and nothing reported the
+  end at all.
+- **`request-open`** — the request was accepted and the stream is open (`create()` resolved). It is
+  emitted next to `Assistant.status = Writing`; `request-ready` keeps the old place, before
+  `create()`. Without it a client cannot tell "still connecting" from "accepted, waiting for the
+  first token".
+- **`unknown-tool`** — the model called a tool that does not exist. It fires before the
+  `onUnknownTool` gate, so it is reported whether or not a plugin takes the call over.
+- **`onInboxInputPaused` / `onInboxInputResumed`** — the input gate now has hooks too, so all four
+  queue switches are symmetric. `stop()` / `kill()` close the input gate, so a plugin sees
+  `onInboxInputPaused` just before `onStop` / `onKill`.
+
+### Changed
+
+- **`dispatch(hook, ctx, { before, allowed })` is the only place a hook and its event are emitted.**
+  The order lives there, `denied` is filled there (with `detail` chosen per gate), and a denied gate
+  emits no event at all. `tool-start` now comes only after the gate passes: a denied call never ran,
+  so it no longer reports a start/end pair either.
+
 ## [5.0.0-alpha.4] - 2026-11-30
 
 > A release about what goes on the wire. The tool definitions this package asks providers to

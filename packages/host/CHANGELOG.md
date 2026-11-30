@@ -3,6 +3,38 @@
 All notable changes to `@ai-zen/agents-host` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions use SemVer.
 
+## [0.2.0-alpha.3] - 2026-11-30
+
+> Follows the kernel's event rename, and forwards one more fact: whether the request has been
+> accepted yet.
+
+### Added
+
+- **`agent.request-open`** — the request went out and the response headers are in. Forwarded only so
+  a client can tell "still connecting" from "accepted, waiting for the first token"; the assistant
+  message is empty in both.
+
+### Renamed
+
+- `runtime.agent.pauseOutput` / `resumeOutput` → **`runtime.agent.pauseInboxOutput`** /
+  **`resumeInboxOutput`**, matching the kernel's names for the same two switches.
+
+## [0.2.0-alpha.3] - 2026-11-30
+
+> Follows the kernel's event rename, and forwards one more fact: whether the request has been
+> accepted yet.
+
+### Added
+
+- **`agent.request-open`** — the request went out and the response headers are in. Forwarded only so
+  a client can tell "still connecting" from "accepted, waiting for the first token"; the assistant
+  message is empty in both.
+
+### Renamed
+
+- `runtime.agent.pauseOutput` / `resumeOutput` → **`runtime.agent.pauseInboxOutput`** /
+  **`resumeInboxOutput`**, matching the kernel's names for the same two switches.
+
 ## [0.2.0-alpha.2] - 2026-11-30
 
 > The question every interactive path goes through changed shape: `Question` — one line plus some
