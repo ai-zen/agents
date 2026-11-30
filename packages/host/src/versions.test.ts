@@ -13,9 +13,7 @@ import { describe, expect, it } from "vitest";
 
 /** 读一个包的 `version`（路径相对本文件，只在用例里用） */
 function packageVersion(relative: string): string {
-  const parsed: unknown = JSON.parse(
-    readFileSync(new URL(relative, import.meta.url), "utf8"),
-  );
+  const parsed: unknown = JSON.parse(readFileSync(new URL(relative, import.meta.url), "utf8"));
   const version = (parsed as { version?: unknown }).version;
   if (typeof version !== "string") throw new Error(`${relative} 里没有 version`);
   return version;
