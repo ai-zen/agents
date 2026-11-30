@@ -296,11 +296,11 @@ describe("起名：写回", () => {
     ]);
 
     // 不是那一拍就不动手：忙起来那一片事实进来，一个请求都不该发
-    emit({ type: "state:working", sessionId: naming.id });
+    emit({ type: "working", sessionId: naming.id });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(requests).toHaveLength(0);
 
-    emit({ type: "state:idle", sessionId: naming.id });
+    emit({ type: "idle", sessionId: naming.id });
 
     await vi.waitFor(() => expect(requests).toHaveLength(1), { interval: 5 });
     await vi.waitFor(() => expect(sessions.get(naming.id)?.name).toBe("把宿主的交接写出来"), {
@@ -332,9 +332,9 @@ describe("起名：失败", () => {
     const next = assistantMessage("m-3", "用例也补上了");
 
     // 记忆由观察者从事实写进库：与生产里那条路同一个次序（先落消息，最后才是闲下来那一拍）
-    emit({ type: "messageAdded", sessionId: naming.id, message: user });
-    emit({ type: "messageChanged", sessionId: naming.id, message: reply });
-    emit({ type: "state:idle", sessionId: naming.id });
+    emit({ type: "message-added", sessionId: naming.id, message: user });
+    emit({ type: "message-changed", sessionId: naming.id, message: reply });
+    emit({ type: "idle", sessionId: naming.id });
 
     const notice = await vi.waitFor(
       () => {
@@ -360,7 +360,7 @@ describe("起名：失败", () => {
     expect(sessions.get(naming.id)).toMatchObject({ name: CREATED_AT_NAME, nameSource: "default" });
 
     // 这一段照旧接着收消息：起名失败之后落进来的那条一样进库
-    emit({ type: "messageAdded", sessionId: naming.id, message: next });
+    emit({ type: "message-added", sessionId: naming.id, message: next });
     expect(messages.listBySession(naming.id).map((message) => message.id)).toContain("m-3");
   });
 });

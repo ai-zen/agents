@@ -117,7 +117,7 @@ export class AgentToolLazy implements Tool {
 
     // 转发是一次新的发出：载荷里带着子 Agent 的 `seq` / `at`，父的 `emit` 会用父自己的号与时刻
     // 覆盖掉。
-    for (const type of ["messageAdded", "messageChanged", "messageRemoved"] as const) {
+    for (const type of ["message-added", "message-changed", "message-removed"] as const) {
       offs.push(
         sub.on(type, (payload) => host.emit(type, { ...payload, agent: host, subAgent: sub, via })),
       );
@@ -125,7 +125,7 @@ export class AgentToolLazy implements Tool {
 
     // 工具那两条（`toolStarted` / `toolFinished`）同样：转发是一次新的发出，序号与时刻记的是父
     // Agent 自己的。
-    for (const type of ["toolStarted", "toolFinished"] as const) {
+    for (const type of ["tool-start", "tool-end"] as const) {
       offs.push(
         sub.on(type, (payload) => host.emit(type, { ...payload, agent: host, subAgent: sub, via })),
       );
@@ -140,8 +140,8 @@ export class AgentToolLazy implements Tool {
     // 消息本身，不是 id —— 接收方读它就把收尾三格一起拿到了，与 `messageChanged` 同理。
     // 序号与时刻同样换成父自己的：转发是一次新的发出。
     offs.push(
-      sub.on("responseFinished", (payload) =>
-        host.emit("responseFinished", { ...payload, agent: host, subAgent: sub, via }),
+      sub.on("response-finished", (payload) =>
+        host.emit("response-finished", { ...payload, agent: host, subAgent: sub, via }),
       ),
     );
 

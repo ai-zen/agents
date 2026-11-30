@@ -202,7 +202,7 @@ export interface MigrateParams extends HandoffParams {
 
 /** 交接这一趟的三格事实：开始了、成了、没成。只发给订阅者，交接流程本身不读它 */
 export type HandoffFact =
-  | { type: "started"; mode: HandoffMode }
+  | { type: "start"; mode: HandoffMode }
   | { type: "finished"; mode: HandoffMode }
   | { type: "failed"; mode: HandoffMode; error: Error };
 
@@ -545,7 +545,7 @@ export class HandoffService {
     this._handingOff = true;
 
     try {
-      this.emit({ type: "started", mode });
+      this.emit({ type: "start", mode });
 
       let result: T;
       try {
@@ -669,7 +669,7 @@ export class HandoffService {
 
       if (mode === "summary") {
         // 这一档不投指令、不进队列，所以没有别处替它关开关，生成摘要之前自己关
-        if (!agent.isOutputPaused) agent.pauseOutput();
+        if (!agent.isInboxOutputPaused) agent.pauseInboxOutput();
         historyText = HandoffService.serializeMessages(agent.messages.filter((m) => !m.omit));
         handoffDoc = await this.generateSummary(agent, historyText, handoffPath, signal);
         await this.writeHandoffFile(handoffPath, handoffDoc);
@@ -799,7 +799,7 @@ export class HandoffService {
     // 已经不收件了（用户让它停）：此刻投进去只会排在队里，等放行之后突然自己跑起来 —— 这一趟没
     // 跑成。报的是「会话不收件」而不是笼统的一句失败：那一种处置是「让用户放开开关再试」，而
     // 「会话已不存在」那一种是「这段会话得重开」
-    if (agent.isOutputPaused) {
+    if (agent.isInboxOutputPaused) {
       throw new Error(
         "Cannot write the handoff document with this session: it is not taking new work right now (its output is paused), so an instruction pushed into it would only queue up and start by itself after the resume. No other writer was swapped in.",
       );

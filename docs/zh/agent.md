@@ -79,21 +79,22 @@ agent.send();                                       // 不带正文：只唤醒�
 
 ## 事件流
 
-`agent.on(name, handler)` 返回退订函数。订阅是旁路：订阅者抛错不会打断 agent，错误本身会作为 `observerFailed` 报出来。
+`agent.on(name, handler)` 返回退订函数。订阅是旁路：订阅者抛错不会打断 agent，错误本身会作为 `observer-failed` 报出来。
 
 | 分组 | 事件 |
 |---|---|
-| 生命周期 | `started`、`stopped`、`killed`、`state:working`、`state:idle` |
-| 开关与中断 | `output:paused`、`output:resumed`、`input:paused`、`input:resumed`、`aborted` |
-| 队列 | `inboxAdded`、`inboxTaken`、`inboxCleared` |
-| 消息与流 | `messageAdded`、`messageChanged`、`messageRemoved`、`messageFinished`、`delta` |
-| 一次请求 | `turnStarted`、`requestSent`、`responseFinished`、`turnFinished` |
-| 工具与委派 | `toolStarted`、`toolFinished`、`subAgentStarted`、`subAgentFinished` |
-| 失败 | `denied`、`failed`、`observerFailed` |
+| 生命周期 | `start`、`stop`、`kill`、`working`、`idle` |
+| 两道开关 | `inbox-output-paused`、`inbox-output-resumed`、`inbox-input-paused`、`inbox-input-resumed`、`abort` |
+| 队列 | `inbox-added`、`inbox-taken`、`inbox-cleared` |
+| 消息与流 | `message-added`、`message-changed`、`message-removed`、`message-finished`、`delta` |
+| 一次请求 | `inner-loop-start`、`request-ready`、`request-open`、`response-finished`、`inner-loop-end` |
+| 一批 | `outer-loop-start`、`outer-loop-end` |
+| 工具与委派 | `tool-start`、`tool-end`、`unknown-tool`、`sub-agent-start`、`sub-agent-end` |
+| 失败 | `denied`、`failed`、`observer-failed` |
 
 每条事件都带三格：`agent`、`seq`（这个 agent 自己的单调序号，从 1 开始）、`at`（ISO 8601 时刻）。`seq` 用来判断重复与缺口，也用来回答「从哪接着写」。
 
-载荷里带的是活对象本身，不是拷贝：拿到 `messageAdded` 的那条消息，之后它的 `status`、`content` 会随流式响应一起变。要一份此刻的快照，读 `agent.messages`。
+载荷里带的是活对象本身，不是拷贝：拿到 `message-added` 的那条消息，之后它的 `status`、`content` 会随流式响应一起变。要一份此刻的快照，读 `agent.messages`。
 
 ## 异步结果回投
 

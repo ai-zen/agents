@@ -170,7 +170,7 @@ export class HandoffGuardPlugin implements AgentPlugin {
     if (this.handoffPath == null) return;
     if (!entries.some((entry) => isHandoffEntry(entry))) return;
     this.carrying = true;
-    agent.pauseOutput();
+    agent.pauseInboxOutput();
   }
 
   /**

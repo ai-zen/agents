@@ -347,7 +347,7 @@ export class HandoffService {
       );
     }
 
-    if (agent.isOutputPaused) {
+    if (agent.isInboxOutputPaused) {
       throw new HostError(
         "conflict",
         this.deps.t("会话 {sessionId} 的输出已暂停，先恢复再交接", { sessionId }),
@@ -376,7 +376,7 @@ export class HandoffService {
     const wasHandingOff = this.handingOff.delete(sessionId);
     this.swapping.delete(sessionId);
     if (!wasHandingOff) return;
-    this.deps.runtime.get(sessionId)?.resumeOutput();
+    this.deps.runtime.get(sessionId)?.resumeInboxOutput();
     this.deps.events.emit({ type: "session.handoff", sessionId, handingOff: false });
 
     // 会话可能已经被删掉（这一趟正好撞上）：那条通知挂在它名下会撞外键，而那段会话已经不在了，
@@ -438,7 +438,7 @@ export class HandoffService {
   cancel(sessionId: string): void {
     this.aborters.get(sessionId)?.abort();
     if (!this.handingOff.has(sessionId)) return;
-    this.deps.runtime.get(sessionId)?.pauseOutput();
+    this.deps.runtime.get(sessionId)?.pauseInboxOutput();
     this.handingOff.delete(sessionId);
     this.swapping.delete(sessionId);
     this.deps.events.emit({ type: "session.handoff", sessionId, handingOff: false });

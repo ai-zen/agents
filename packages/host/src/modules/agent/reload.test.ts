@@ -65,10 +65,10 @@ function newHost() {
 
   /** 一段会话的 Agent 替身：开关的现读跟着 `paused` 走，与背后是哪一份对象无关 */
   const agentOf = (sessionId: string) => ({
-    get isOutputPaused(): boolean {
+    get isInboxOutputPaused(): boolean {
       return paused.has(sessionId);
     },
-    pauseOutput: () => {
+    pauseInboxOutput: () => {
       log.push(`pause ${sessionId}`);
       paused.add(sessionId);
     },
@@ -189,9 +189,9 @@ describe("改完定义之后重装", () => {
       ),
     );
     // 开关跟着会话留下来：新装起来的 Agent 上它仍然是关的
-    expect(host.deps.runtime.get(held.id)?.isOutputPaused).toBe(true);
+    expect(host.deps.runtime.get(held.id)?.isInboxOutputPaused).toBe(true);
     // 本来开着的那一段不受牵连
-    expect(host.deps.runtime.get(open.id)?.isOutputPaused).toBe(false);
+    expect(host.deps.runtime.get(open.id)?.isInboxOutputPaused).toBe(false);
     expect(host.errors).toEqual([]);
   });
 
@@ -239,6 +239,6 @@ describe("改完定义之后重装", () => {
     expect(host.deps.runtime.get(doomed.id)).toBeUndefined();
     expect(host.log.filter((entry) => entry === `pause ${doomed.id}`)).toEqual([]);
     // 其余那一段会话照旧装上、照旧是暂停
-    expect(host.deps.runtime.get(held.id)?.isOutputPaused).toBe(true);
+    expect(host.deps.runtime.get(held.id)?.isInboxOutputPaused).toBe(true);
   });
 });

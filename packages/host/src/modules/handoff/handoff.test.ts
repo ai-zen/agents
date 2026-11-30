@@ -82,8 +82,8 @@ function fakeAgent() {
     messages: [] as AgentNS.Message[],
     /** 换记忆那一路要数「开头有几条是 AgentDefinition 带来的系统提示」，假件也得有这一格 */
     definition: { messages: [] as AgentNS.Message[] },
-    isInputPaused: false,
-    isOutputPaused: false,
+    isInboxInputPaused: false,
+    isInboxOutputPaused: false,
     inboxPending: [],
     subAgents: [],
     start: () => Promise.resolve(),
@@ -92,11 +92,11 @@ function fakeAgent() {
       listeners.set(event, listener);
       return () => listeners.delete(event);
     },
-    pauseOutput: () => {
-      agent.isOutputPaused = true;
+    pauseInboxOutput: () => {
+      agent.isInboxOutputPaused = true;
     },
-    resumeOutput: () => {
-      agent.isOutputPaused = false;
+    resumeInboxOutput: () => {
+      agent.isInboxOutputPaused = false;
     },
     fire(event: string, payload: unknown): void {
       listeners.get(event)?.(payload);
@@ -337,7 +337,7 @@ function setup(dbFile = ":memory:") {
     added: AgentNS.Message,
   ): void {
     fake.emit({
-      type: "messageAdded",
+      type: "message-added",
       sessionId,
       agent: agent as unknown as Agent,
       seq: 1,
@@ -430,8 +430,8 @@ describe("交接态", () => {
     expect(handoff.isHandingOff(second.id)).toBe(false);
     // 开关不归 `start` 管：关开关是 `HandoffGuardPlugin.onOuterLoopStart` 在指令被取走那一拍做的。
     // 这里先关上，`runSelfHandoff` 第一句就判「会话不收件」—— 那一趟整个失败（不会换成摘要）
-    expect(runtime.get(first.id)?.isOutputPaused).toBe(false);
-    expect(runtime.get(second.id)?.isOutputPaused).toBe(false);
+    expect(runtime.get(first.id)?.isInboxOutputPaused).toBe(false);
+    expect(runtime.get(second.id)?.isInboxOutputPaused).toBe(false);
     // 交接文档落在这一段所属项目里，不是宿主的 cwd：多项目共用一个目录，文档就跟代码分家了
     expect(handoffs.runs[0].options.handoffDir).toBe(join(cwd, ".ai-zen", "handoffs"));
     expect(handoffs.runs[0].options.strategy).toBe("prune");
@@ -446,7 +446,7 @@ describe("交接态", () => {
     handoffs.runs[0].succeed();
     await settle();
     expect(handoff.isHandingOff(first.id)).toBe(false);
-    expect(runtime.get(first.id)?.isOutputPaused).toBe(false);
+    expect(runtime.get(first.id)?.isInboxOutputPaused).toBe(false);
 
     // 用户按了停：开关关上、退出交接态 —— 取消之后这一段保持暂停（回滚了就不该再取走）。
     // 这一下是取消自己关的：取消可能发生在批头关开关之前，那时开关还开着
@@ -454,7 +454,7 @@ describe("交接态", () => {
     handoff.cancel(first.id);
     await settle();
     expect(handoff.isHandingOff(first.id)).toBe(false);
-    expect(runtime.get(first.id)?.isOutputPaused).toBe(true);
+    expect(runtime.get(first.id)?.isInboxOutputPaused).toBe(true);
 
     expect(handoffEvents(seen)).toEqual([
       { type: "session.handoff", sessionId: first.id, handingOff: true },
@@ -493,7 +493,7 @@ describe("交接的执行者", () => {
     handoffs.runs[0].succeed();
     await settle();
     expect(handoff.isHandingOff(session.id)).toBe(false);
-    expect(runtime.get(session.id)?.isOutputPaused).toBe(false);
+    expect(runtime.get(session.id)?.isInboxOutputPaused).toBe(false);
   });
 });
 
@@ -621,7 +621,7 @@ describe("后台那一趟失败", () => {
     handoffs.runs[0].fail(new Error("端点 4xx"));
     await settle();
 
-    expect(runtime.get(session.id)?.isOutputPaused).toBe(false);
+    expect(runtime.get(session.id)?.isInboxOutputPaused).toBe(false);
     expect(handoff.isHandingOff(session.id)).toBe(false);
 
     const pushed = notices.listBySession(session.id);
@@ -646,7 +646,7 @@ describe("后台那一趟失败", () => {
     handoff.cancel(session.id);
     await settle();
 
-    expect(runtime.get(session.id)?.isOutputPaused).toBe(true);
+    expect(runtime.get(session.id)?.isInboxOutputPaused).toBe(true);
     expect(notices.listBySession(session.id)).toEqual([]);
     expect(handoffs.runs[0].signal.aborted).toBe(true);
   });
@@ -713,7 +713,7 @@ describe("两档", () => {
 
     // 收口与换手那一档同一份：交接态退掉、开关开回来
     expect(handoff.isHandingOff(session.id)).toBe(false);
-    expect(agent.isOutputPaused).toBe(false);
+    expect(agent.isInboxOutputPaused).toBe(false);
   });
 
   /**
@@ -764,7 +764,7 @@ describe("两档", () => {
     expect(pushed[0].level).toBe("error");
     expect(pushed[0].code).toBe("handoff_failed");
     expect(pushed[0].message).toContain("Cannot write the handoff document");
-    expect(agent.isOutputPaused).toBe(false);
+    expect(agent.isInboxOutputPaused).toBe(false);
     expect(handoff.isHandingOff(session.id)).toBe(false);
     // 记忆一个字节都没动，也没有多出一段存档会话
     expect(messages.listBySession(session.id).map((item) => item.id)).toEqual(["m-1"]);
@@ -817,13 +817,13 @@ describe("两档", () => {
 
       // 交接态退掉、开关留在关着的那一边（回滚之后就该停在那一段），也没有任何通知
       expect(handoff.isHandingOff(session.id)).toBe(false);
-      expect(agent.isOutputPaused).toBe(true);
+      expect(agent.isInboxOutputPaused).toBe(true);
       expect(notices.listBySession(session.id)).toEqual([]);
       // 取消口就是那一格 `signal`：它响了，SDK 的那一趟才会把半截文档删掉
       expect(handoffs.runs.at(-1)?.signal.aborted).toBe(true);
 
       // 下一档接着用同一段：取消留下的暂停要先开回来，不然第二条起不来
-      agent.resumeOutput();
+      agent.resumeInboxOutput();
     }
   });
 
@@ -854,7 +854,7 @@ describe("两档", () => {
 
     expect(agent.messages.map((item) => item.id)).toEqual([old.id]);
     expect(messages.listBySession(session.id).map((item) => item.id)).toEqual([old.id]);
-    agent.resumeOutput();
+    agent.resumeInboxOutput();
 
     // 换手那一档：交接回合一条都没进库，取消之后两边也是同一份
     handoff.start(session.id, { kind: "swap" });
@@ -887,7 +887,7 @@ describe("收口", () => {
     await settle();
 
     expect(notices.listBySession(session.id)).toEqual([]);
-    expect(runtime.get(session.id)?.isOutputPaused).toBe(false);
+    expect(runtime.get(session.id)?.isInboxOutputPaused).toBe(false);
     expect(handoff.isHandingOff(session.id)).toBe(false);
   });
 
@@ -915,7 +915,7 @@ describe("收口", () => {
     expect(pushed[0].message).toContain("it no longer exists");
     expect(pushed[0].durationMs).toBeNull();
     // 失败也开开关、也退交接态 —— 两者是失败那条路的一部分，不是降级
-    expect(runtime.get(session.id)?.isOutputPaused).toBe(false);
+    expect(runtime.get(session.id)?.isInboxOutputPaused).toBe(false);
     expect(handoff.isHandingOff(session.id)).toBe(false);
   });
 });
@@ -1108,12 +1108,12 @@ describe("自动交接", () => {
     expect(messages.get("m-1")).toBeUndefined();
 
     // 关开关那一半在 SDK 的 `HandoffGuardPlugin`（指令被取走那一拍）：这里照那一拍按住
-    agent.pauseOutput();
+    agent.pauseInboxOutput();
     handoffs.runs[0].succeed();
     await idle;
 
     expect(handoff.isHandingOff(session.id)).toBe(false);
-    expect(agent.isOutputPaused).toBe(false);
+    expect(agent.isInboxOutputPaused).toBe(false);
 
     messageAdded(session.id, agent, "m-2", "收口之后说的");
     expect(messages.get("m-2")?.content).toBe("收口之后说的");

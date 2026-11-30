@@ -79,21 +79,22 @@ The three termination actions:
 
 ## Event stream
 
-`agent.on(name, handler)` returns an unsubscribe function. Subscription is a side channel: a throwing subscriber never interrupts the agent, and the error itself is reported as `observerFailed`.
+`agent.on(name, handler)` returns an unsubscribe function. Subscription is a side channel: a throwing subscriber never interrupts the agent, and the error itself is reported as `observer-failed`.
 
 | Group | Events |
 |---|---|
-| Lifecycle | `started`, `stopped`, `killed`, `state:working`, `state:idle` |
-| Switches and interruption | `output:paused`, `output:resumed`, `input:paused`, `input:resumed`, `aborted` |
-| Queue | `inboxAdded`, `inboxTaken`, `inboxCleared` |
-| Messages and stream | `messageAdded`, `messageChanged`, `messageRemoved`, `messageFinished`, `delta` |
-| One request | `turnStarted`, `requestSent`, `responseFinished`, `turnFinished` |
-| Tools and delegation | `toolStarted`, `toolFinished`, `subAgentStarted`, `subAgentFinished` |
-| Failures | `denied`, `failed`, `observerFailed` |
+| Lifecycle | `start`, `stop`, `kill`, `working`, `idle` |
+| Two switches | `inbox-output-paused`, `inbox-output-resumed`, `inbox-input-paused`, `inbox-input-resumed`, `abort` |
+| Queue | `inbox-added`, `inbox-taken`, `inbox-cleared` |
+| Messages and stream | `message-added`, `message-changed`, `message-removed`, `message-finished`, `delta` |
+| One request | `inner-loop-start`, `request-ready`, `request-open`, `response-finished`, `inner-loop-end` |
+| One batch | `outer-loop-start`, `outer-loop-end` |
+| Tools and delegation | `tool-start`, `tool-end`, `unknown-tool`, `sub-agent-start`, `sub-agent-end` |
+| Failures | `denied`, `failed`, `observer-failed` |
 
 Every event carries three fields: `agent`, `seq` (this agent's monotonic counter, starting at 1) and `at` (ISO 8601). `seq` is how a subscriber detects duplicates and gaps, and how it answers "resume from where".
 
-Payloads carry live objects, not copies: a message received through `messageAdded` keeps changing its `status` and `content` as the stream arrives. For a snapshot of this moment, read `agent.messages`.
+Payloads carry live objects, not copies: a message received through `message-added` keeps changing its `status` and `content` as the stream arrives. For a snapshot of this moment, read `agent.messages`.
 
 ## Async results coming back
 

@@ -104,7 +104,7 @@ interface Resident {
  *   只额外带上它属于哪一段会话。
  *
  * 内核那一支为什么用映射类型拼、而不是手抄一份成员：手抄的那一份与内核的事件表迟早漂开，而漂开
- * 的后果是订阅者按 `fact.type === "messageAdded"` 收窄不出载荷的形状。映射之后，每一个成员都是
+ * 的后果是订阅者按 `fact.type === "message-added"` 收窄不出载荷的形状。映射之后，每一个成员都是
  * 「事件名 + 同一个名字的载荷 + 会话身份」的交叉，订阅者按名字判别就取得到那一格。
  *
  * 载荷里带出去的是活对象本身（内核原样），不是拷贝：收到事实的人手里攥着的就是那条消息。
@@ -132,35 +132,39 @@ export type RuntimeFact =
  * 报缺属性；表里多写一个内核没有的名字同样过不了编译。转发那一处从这张表取名字，不另抄第二份。
  */
 const AGENT_EVENT_NAMES: { readonly [K in keyof AgentEvents]: K } = {
-  started: "started",
-  stopped: "stopped",
-  killed: "killed",
-  "state:idle": "state:idle",
-  "state:working": "state:working",
-  "output:paused": "output:paused",
-  "output:resumed": "output:resumed",
-  "input:paused": "input:paused",
-  "input:resumed": "input:resumed",
-  aborted: "aborted",
-  inboxAdded: "inboxAdded",
-  inboxTaken: "inboxTaken",
-  inboxCleared: "inboxCleared",
-  messageAdded: "messageAdded",
-  messageChanged: "messageChanged",
-  messageRemoved: "messageRemoved",
-  messageFinished: "messageFinished",
+  start: "start",
+  stop: "stop",
+  kill: "kill",
+  abort: "abort",
+  idle: "idle",
+  working: "working",
+  "inbox-output-paused": "inbox-output-paused",
+  "inbox-output-resumed": "inbox-output-resumed",
+  "inbox-input-paused": "inbox-input-paused",
+  "inbox-input-resumed": "inbox-input-resumed",
+  "outer-loop-start": "outer-loop-start",
+  "outer-loop-end": "outer-loop-end",
+  "inner-loop-start": "inner-loop-start",
+  "inner-loop-end": "inner-loop-end",
+  "tool-start": "tool-start",
+  "tool-end": "tool-end",
+  "unknown-tool": "unknown-tool",
+  "sub-agent-start": "sub-agent-start",
+  "sub-agent-end": "sub-agent-end",
+  "inbox-added": "inbox-added",
+  "inbox-taken": "inbox-taken",
+  "inbox-cleared": "inbox-cleared",
+  "message-added": "message-added",
+  "message-changed": "message-changed",
+  "message-removed": "message-removed",
+  "message-finished": "message-finished",
   delta: "delta",
-  requestSent: "requestSent",
-  responseFinished: "responseFinished",
-  turnStarted: "turnStarted",
-  turnFinished: "turnFinished",
-  toolStarted: "toolStarted",
-  toolFinished: "toolFinished",
-  subAgentStarted: "subAgentStarted",
-  subAgentFinished: "subAgentFinished",
+  "request-ready": "request-ready",
+  "request-open": "request-open",
+  "response-finished": "response-finished",
   denied: "denied",
   failed: "failed",
-  observerFailed: "observerFailed",
+  "observer-failed": "observer-failed",
 };
 
 /** 上面那张表的值：挂转发要按名字逐个挂，键与值是同一个字，取哪一边都一样 */
@@ -505,7 +509,7 @@ export class AgentRuntime {
     // - 为什么必须报：宿主是这个库唯一的写者，它靠事实写库 —— 不报，那一行就停在上一个进程
     //   写它的那一刻（`writing`），而这一段其实已经归成 `aborted`；
     // - 为什么排在 `resident:appeared` 之后：先有「这一段回来了」，才有「它里面有一条变了」。
-    for (const message of normalized) agent.emit("messageChanged", { agent, message });
+    for (const message of normalized) agent.emit("message-changed", { agent, message });
 
     void agent.start();
 

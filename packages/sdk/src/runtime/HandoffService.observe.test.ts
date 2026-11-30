@@ -52,8 +52,8 @@ type Listener = (payload: any) => void;
  *     钩子在前（还能拒）、跑在中间、钩子在后（能看结果）。
  *
  * `state` 的转移必须走 `setState`（同值不发），否则订阅方会被同一次转移喂两次。
- * `state` 与 `isOutputPaused` 是两处状态（与 core 同口径）：`state` 只说循环的位置，
- * `isOutputPaused` 只管「从下一批起还收不收件」。
+ * `state` 与 `isInboxOutputPaused` 是两处状态（与 core 同口径）：`state` 只说循环的位置，
+ * `isInboxOutputPaused` 只管「从下一批起还收不收件」。
  */
 class FakeAgent {
   messages: any[];
@@ -72,30 +72,30 @@ class FakeAgent {
   /** 还取不取走（另一处状态，不影响 `state`） */
   private outputPaused = false;
 
-  get isOutputPaused(): boolean {
+  get isInboxOutputPaused(): boolean {
     return this.outputPaused;
   }
 
   /** 关输出开关（与 core 同口径：发事件 + 跑钩子） */
-  pauseOutput(): void {
+  pauseInboxOutput(): void {
     if (this.outputPaused) return;
     this.outputPaused = true;
-    this.emit("output:paused", { agent: this });
-    void this.dispatch("onOutputPaused", { agent: this });
+    this.emit("inbox-output-paused", { agent: this });
+    void this.dispatch("onInboxOutputPaused", { agent: this });
   }
 
   /** 用户按了停（与 core 同口径：关开关 + 报「有人按了停」） */
   abort(): void {
-    this.pauseOutput();
+    this.pauseInboxOutput();
     void this.dispatch("onAbort", { agent: this });
   }
 
   /** 开输出开关 */
-  resumeOutput(): void {
+  resumeInboxOutput(): void {
     if (!this.outputPaused) return;
     this.outputPaused = false;
-    this.emit("output:resumed", { agent: this });
-    void this.dispatch("onOutputResumed", { agent: this });
+    this.emit("inbox-output-resumed", { agent: this });
+    void this.dispatch("onInboxOutputResumed", { agent: this });
   }
 
   private listeners = new Map<string, Set<Listener>>();
@@ -204,7 +204,7 @@ class FakeAgent {
 
   stop(): void {
     this.closed = true;
-    this.emit("stopped", { agent: this });
+    this.emit("stop", { agent: this });
     // 与 core 同口径：事件给订阅方，钩子给插件（守卫就靠 `onStop` 认「这一段已经不在了」）
     void this.dispatch("onStop", { agent: this });
     this.resolveDeath?.();
@@ -212,7 +212,7 @@ class FakeAgent {
 
   kill(): void {
     this.closed = true;
-    this.emit("killed", { agent: this });
+    this.emit("kill", { agent: this });
     void this.dispatch("onKill", { agent: this });
     this.resolveDeath?.();
   }
@@ -277,12 +277,12 @@ describe("交接的事实：开始、结束与失败", () => {
     );
 
     // 开始一条、失败一条，各一条、顺序如此
-    expect(facts.map((fact) => fact.type)).toEqual(["started", "failed"]);
+    expect(facts.map((fact) => fact.type)).toEqual(["start", "failed"]);
 
     // 失败那一格带得上原因：收成 `Error`，正文就是端点给的那句
-    const started = facts[0] as Extract<HandoffFact, { type: "started" }>;
+    const started = facts[0] as Extract<HandoffFact, { type: "start" }>;
     const failed = facts[1] as Extract<HandoffFact, { type: "failed" }>;
-    expect(started).toEqual({ type: "started", mode: "summary" });
+    expect(started).toEqual({ type: "start", mode: "summary" });
     expect(failed.mode).toBe("summary");
     expect(failed.error).toBeInstanceOf(Error);
     expect(failed.error.message).toContain("端点 500");
@@ -298,8 +298,8 @@ describe("交接的事实：开始、结束与失败", () => {
     const ctx = await service.handoff({ agent: asAgent(agent) });
 
     expect(ctx.mode).toBe("self");
-    expect(facts.map((fact) => fact.type)).toEqual(["started", "finished"]);
-    expect(facts[0]).toEqual({ type: "started", mode: "self" });
+    expect(facts.map((fact) => fact.type)).toEqual(["start", "finished"]);
+    expect(facts[0]).toEqual({ type: "start", mode: "self" });
     expect(facts[1]).toEqual({ type: "finished", mode: "self" });
   });
 
@@ -308,7 +308,7 @@ describe("交接的事实：开始、结束与失败", () => {
     const facts: HandoffFact[] = [];
     // 第一个订阅者：在 `started` 那一下抛
     service.observe((fact) => {
-      if (fact.type === "started") throw new Error("旁路炸了");
+      if (fact.type === "start") throw new Error("旁路炸了");
     });
     // 第二个订阅者：照常记
     service.observe((fact) => facts.push(fact));
@@ -322,7 +322,7 @@ describe("交接的事实：开始、结束与失败", () => {
 
     // 而且它跑的是成功那一趟：`started` 之后没有 `failed`
     const types = facts.map((fact) => fact.type);
-    const startedAt = types.indexOf("started");
+    const startedAt = types.indexOf("start");
     expect(startedAt).toBeGreaterThanOrEqual(0);
     expect(types.slice(startedAt + 1)).not.toContain("failed");
     expect(types.slice(startedAt + 1)).toContain("finished");

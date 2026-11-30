@@ -95,8 +95,8 @@ describe("AgentToolLazy subagent 委派边界", () => {
     host.use({ onSubAgentStart: () => "任务上下文不完整", onSubAgentEnd: endHook });
     const startEvent = vi.fn();
     const endEvent = vi.fn();
-    host.on("subAgentStarted", startEvent);
-    host.on("subAgentFinished", endEvent);
+    host.on("sub-agent-start", startEvent);
+    host.on("sub-agent-end", endEvent);
 
     const deniedEvents: any[] = [];
     host.on("denied", (payload) => deniedEvents.push(payload));
@@ -132,7 +132,7 @@ describe("AgentToolLazy subagent 委派边界", () => {
     const endHook = vi.fn(() => "结束提示");
     host.use({ onSubAgentEnd: endHook });
     const endEvent = vi.fn();
-    host.on("subAgentFinished", endEvent);
+    host.on("sub-agent-end", endEvent);
 
     const result = await tool.exec(buildCtx(host));
 
@@ -204,7 +204,7 @@ describe("AgentToolLazy subagent 委派边界", () => {
 
     let names = -1;
     let endedAtDuring = "未读到";
-    host.on("subAgentStarted", () => {
+    host.on("sub-agent-start", () => {
       names = host.subAgents.length;
       endedAtDuring = String(host.subAgents[0]!.endedAt);
     });
@@ -236,7 +236,7 @@ describe("AgentToolLazy subagent 委派边界", () => {
     const deltas: any[] = [];
     const added: any[] = [];
     host.on("delta", (payload) => deltas.push(payload));
-    host.on("messageAdded", (payload) => added.push(payload));
+    host.on("message-added", (payload) => added.push(payload));
 
     await buildTool(child).exec(buildCtx(host));
 
@@ -507,7 +507,7 @@ describe("AgentToolLazy 收口转发", () => {
     host.on("delta", ({ source }) => {
       if ("subAgent" in source) seenAtDelta.push(source.subAgent.messages.at(-1)?.content);
     });
-    host.on("responseFinished", (payload) => finished.push(payload));
+    host.on("response-finished", (payload) => finished.push(payload));
 
     await tool.exec(ctx);
 

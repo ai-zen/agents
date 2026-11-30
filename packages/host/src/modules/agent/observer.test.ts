@@ -162,7 +162,7 @@ function presetInbox(inbox: ReturnType<typeof inboxTable>): void {
 /** `kill` 清空队列时 core 报的那一条 */
 function inboxClearedFact(): RuntimeFact {
   return {
-    type: "inboxCleared",
+    type: "inbox-cleared",
     sessionId: "s-1",
     agent,
     seq: 1,
@@ -177,7 +177,7 @@ describe("观察者登记Asset引用", () => {
     const message = messageWithAssets("m-1", [first.id, second.id]);
 
     emit({
-      type: "messageAdded",
+      type: "message-added",
       sessionId: "s-1",
       agent,
       seq: 1,
@@ -191,7 +191,7 @@ describe("观察者登记Asset引用", () => {
     expect(messages.get("m-1")?.content).toEqual(message.content);
 
     emit({
-      type: "messageChanged",
+      type: "message-changed",
       sessionId: "s-1",
       agent,
       seq: 2,
@@ -273,7 +273,7 @@ function pendingEntry(messageId: string, content: string) {
 /** 一段有正文的 InboxEntry 进队时 core 报的那一条 */
 function inboxAddedFact(sessionId: string, entry: ReturnType<typeof pendingEntry>): RuntimeFact {
   return {
-    type: "inboxAdded",
+    type: "inbox-added",
     sessionId,
     agent,
     seq: 1,

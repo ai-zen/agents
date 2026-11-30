@@ -32,6 +32,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 
 import { HostApp, UPGRADE_EXIT_CODE } from "./app.js";
+
 import { openDatabase } from "./infra/db.js";
 import { readVersionPin, writeVersionPin } from "./infra/versionPin.js";
 import { inboxTable } from "./modules/agent/inbox.js";

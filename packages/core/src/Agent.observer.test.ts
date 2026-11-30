@@ -141,10 +141,10 @@ describe("Agent 观察隔离", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const observed: ObserverFailedEvent[] = [];
-    agent.on("observerFailed", (payload) => observed.push(payload));
+    agent.on("observer-failed", (payload) => observed.push(payload));
 
     const marker = "推送失败了：连接断了 marker-7f3a";
-    agent.on("state:working", () => {
+    agent.on("working", () => {
       throw new Error(marker);
     });
 
@@ -154,7 +154,7 @@ describe("Agent 观察隔离", () => {
 
     expect(observed.length).toBeGreaterThan(0);
     const first = observed[0]!;
-    expect(first.event).toBe("state:working");
+    expect(first.event).toBe("working");
     expect(first.error).toBeInstanceOf(Error);
     expect(first.error.message).toBe(marker);
     // 报的是「同一个 Agent 上的事」，不是别处转来的
@@ -170,7 +170,7 @@ describe("Agent 观察隔离", () => {
 
     // 记日志的那一个自己也坏：它会被叫起来（有人炸了），然后自己也炸
     let failedObserverCalled = 0;
-    agent.on("observerFailed", () => {
+    agent.on("observer-failed", () => {
       failedObserverCalled++;
       throw new Error("记日志也炸了");
     });

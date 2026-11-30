@@ -63,8 +63,8 @@ type Listener = (payload: any) => void;
  *     钩子在前（还能拒）、跑在中间、钩子在后（能看结果）。
  *
  * `state` 的转移必须走 `setState`（同值不发），否则订阅方会被同一次转移喂两次。
- * `state` 与 `isOutputPaused` 是两处状态（与 core 同口径）：`state` 只说循环的位置，
- * `isOutputPaused` 只管「从下一批起还收不收件」。
+ * `state` 与 `isInboxOutputPaused` 是两处状态（与 core 同口径）：`state` 只说循环的位置，
+ * `isInboxOutputPaused` 只管「从下一批起还收不收件」。
  */
 class FakeAgent {
   messages: any[];
@@ -83,30 +83,30 @@ class FakeAgent {
   /** 还取不取走（另一处状态，不影响 `state`） */
   private outputPaused = false;
 
-  get isOutputPaused(): boolean {
+  get isInboxOutputPaused(): boolean {
     return this.outputPaused;
   }
 
   /** 关输出开关（与 core 同口径：发事件 + 跑钩子） */
-  pauseOutput(): void {
+  pauseInboxOutput(): void {
     if (this.outputPaused) return;
     this.outputPaused = true;
-    this.emit("output:paused", { agent: this });
-    void this.dispatch("onOutputPaused", { agent: this });
+    this.emit("inbox-output-paused", { agent: this });
+    void this.dispatch("onInboxOutputPaused", { agent: this });
   }
 
   /** 用户按了停（与 core 同口径：关开关 + 报「有人按了停」） */
   abort(): void {
-    this.pauseOutput();
+    this.pauseInboxOutput();
     void this.dispatch("onAbort", { agent: this });
   }
 
   /** 开输出开关 */
-  resumeOutput(): void {
+  resumeInboxOutput(): void {
     if (!this.outputPaused) return;
     this.outputPaused = false;
-    this.emit("output:resumed", { agent: this });
-    void this.dispatch("onOutputResumed", { agent: this });
+    this.emit("inbox-output-resumed", { agent: this });
+    void this.dispatch("onInboxOutputResumed", { agent: this });
   }
 
   private listeners = new Map<string, Set<Listener>>();
@@ -215,7 +215,7 @@ class FakeAgent {
 
   stop(): void {
     this.closed = true;
-    this.emit("stopped", { agent: this });
+    this.emit("stop", { agent: this });
     // 与 core 同口径：事件给订阅方，钩子给插件（守卫就靠 `onStop` 认「这一段已经不在了」）
     void this.dispatch("onStop", { agent: this });
     this.resolveDeath?.();
@@ -223,7 +223,7 @@ class FakeAgent {
 
   kill(): void {
     this.closed = true;
-    this.emit("killed", { agent: this });
+    this.emit("kill", { agent: this });
     void this.dispatch("onKill", { agent: this });
     this.resolveDeath?.();
   }
@@ -406,11 +406,11 @@ describe("handoff", () => {
     const { service } = await makeService({
       onHandoff: (ctx) => {
         // 宿主换记忆就发生在这一钩子里：此刻开关必须是关的，否则这期间落进来的话会被一起挪进存档
-        pausedAtCommit = (ctx.agent as any).isOutputPaused;
+        pausedAtCommit = (ctx.agent as any).isInboxOutputPaused;
       },
     });
     const agent = new FakeAgent({ onSend: writeScript() });
-    const resume = vi.spyOn(agent, "resumeOutput");
+    const resume = vi.spyOn(agent, "resumeInboxOutput");
 
     const ctx = await service.handoff({ agent: asAgent(agent) });
 
@@ -418,7 +418,7 @@ describe("handoff", () => {
     expect(pausedAtCommit).toBe(true);
     // 拿到写文档结果时换记忆还没发生：此刻开开关会让这期间落进来的话落进旧记忆
     expect(resume).not.toHaveBeenCalled();
-    expect(agent.isOutputPaused).toBe(true);
+    expect(agent.isInboxOutputPaused).toBe(true);
   });
 
   it("summary 那一档也一样：自己关开关，也不开回来", async () => {
@@ -426,19 +426,19 @@ describe("handoff", () => {
     const { service } = await makeService({
       mode: "summary",
       onHandoff: (ctx) => {
-        pausedAtCommit = (ctx.agent as any).isOutputPaused;
+        pausedAtCommit = (ctx.agent as any).isInboxOutputPaused;
       },
     });
     // 摘要是这一段申请的执行者（构造时 `mode: "summary"`），不是替谁降级的
     const agent = new FakeAgent({ writeTool: false });
-    const resume = vi.spyOn(agent, "resumeOutput");
+    const resume = vi.spyOn(agent, "resumeInboxOutput");
 
     const ctx = await service.handoff({ agent: asAgent(agent) });
 
     expect(ctx.mode).toBe("summary");
     expect(pausedAtCommit).toBe(true);
     expect(resume).not.toHaveBeenCalled();
-    expect(agent.isOutputPaused).toBe(true);
+    expect(agent.isInboxOutputPaused).toBe(true);
   });
 
   it("取消（用户按了停）之后不替他把开关开回来", async () => {
@@ -453,7 +453,7 @@ describe("handoff", () => {
     await expect(service.handoff({ agent: asAgent(agent) })).rejects.toThrow(HandoffAbortedError);
 
     // 停是他的意愿：交接收尾不许把它开回来
-    expect(agent.isOutputPaused).toBe(true);
+    expect(agent.isInboxOutputPaused).toBe(true);
   });
 
   it("agent 无 write 工具时这一趟失败（报「没有写文件的工具」）", async () => {
@@ -520,7 +520,7 @@ describe("handoff", () => {
     const guard = agent.plugins.find((p) => p instanceof HandoffGuardPlugin)!;
     expect(guard.armed).toBe(false);
     // 开关还关着（开开关归宿主）：不开回来，下一趟的第一句就是「会话不收件」
-    agent.resumeOutput();
+    agent.resumeInboxOutput();
     // 同一 agent 反复交接不重复注册守卫
     await service.handoff({ agent: asAgent(agent) });
     expect(agent.plugins.filter((p) => p instanceof HandoffGuardPlugin)).toHaveLength(1);
@@ -539,12 +539,12 @@ describe("handoff", () => {
   });
 
   it("agent 不收件时这一趟失败，报的是「会话不收件」", async () => {
-    // 不收件时 `push` 只会排队，等 resumeOutput 之后突然自己跑起来 —— 那是「用户让它停却看见
+    // 不收件时 `push` 只会排队，等 resumeInboxOutput 之后突然自己跑起来 —— 那是「用户让它停却看见
     // 它又开口」。这一趟就此失败：既不投递，也不换一个执行者接着做。
     // 与「会话已不存在」分开报：那一种是这段会话得重开，这一种是让用户放开开关再试。
     const { service, dir } = await makeService();
     const agent = new FakeAgent();
-    agent.pauseOutput();
+    agent.pauseInboxOutput();
 
     await expect(service.handoff({ agent: asAgent(agent) })).rejects.toThrow(/output is paused/);
 

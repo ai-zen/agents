@@ -85,7 +85,7 @@ export class AutoNamer {
    */
   watch(runtime: AgentRuntime): () => void {
     return runtime.observe((fact) => {
-      if (fact.type !== "state:idle") return;
+      if (fact.type !== "idle") return;
       void this.name(fact.sessionId);
     });
   }

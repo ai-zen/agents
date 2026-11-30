@@ -425,7 +425,7 @@ describe("read_session_status：忙不忙 + 死活 + 「没有这一段」，只
     expect(description).toContain("alive");
     expect(description).not.toContain("paused");
     expect(description).not.toContain("failed");
-    expect(description).not.toContain("aborted");
+    expect(description).not.toContain("abort");
     // 摘要只是摘要：给了原文模型就会当上下文搬运（需求：只给「忙不忙 + 最近一句摘要」）
     expect(description).toContain("never the full transcript");
     expect(description).toContain("never its history");

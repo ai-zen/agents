@@ -237,10 +237,10 @@ describe("Agent 投递", () => {
     void agent.start();
 
     // 暂时不收：等一等还能投
-    agent.pauseInput();
+    agent.pauseInboxInput();
     expect(codeOf(() => agent.send(user("一")))).toBe("input_paused");
 
-    agent.resumeInput();
+    agent.resumeInboxInput();
     expect(codeOf(() => agent.send(user("二")))).toBeUndefined();
 
     // 已经终结：再等也不会有人来取
@@ -314,21 +314,21 @@ describe("Agent 死亡事件", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const seen: string[] = [];
-    agent.on("stopped", () => seen.push("stopped"));
-    agent.on("killed", () => seen.push("killed"));
+    agent.on("stop", () => seen.push("stop"));
+    agent.on("kill", () => seen.push("kill"));
 
     agent.stop();
     agent.stop();
-    expect(seen).toEqual(["stopped"]);
+    expect(seen).toEqual(["stop"]);
 
     // kill() 之后不再补发 stopped：一个 agent 只有一条「死」
     agent.kill();
     agent.kill();
-    expect(seen).toEqual(["stopped"]);
+    expect(seen).toEqual(["stop"]);
 
     // 之后才 start()：外循环立刻跑到出口，但不会再报第二条
     await agent.start();
-    expect(seen).toEqual(["stopped"]);
+    expect(seen).toEqual(["stop"]);
   });
 
   it("没 start() 过就 kill()：只发一条 killed", async () => {
@@ -336,15 +336,15 @@ describe("Agent 死亡事件", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const seen: string[] = [];
-    agent.on("stopped", () => seen.push("stopped"));
-    agent.on("killed", () => seen.push("killed"));
+    agent.on("stop", () => seen.push("stop"));
+    agent.on("kill", () => seen.push("kill"));
 
     agent.kill();
-    expect(seen).toEqual(["killed"]);
+    expect(seen).toEqual(["kill"]);
 
     await agent.start();
     agent.stop();
-    expect(seen).toEqual(["killed"]);
+    expect(seen).toEqual(["kill"]);
   });
 
   it("先关门、后 start()：存量跑完后 state 仍然是 idle（不会卡在 working 上）", async () => {
@@ -352,19 +352,19 @@ describe("Agent 死亡事件", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const seen: string[] = [];
-    agent.on("stopped", () => seen.push("stopped"));
+    agent.on("stop", () => seen.push("stop"));
 
     agent.send(user("这一条还在队里"));
     agent.stop();
     // 没 start 过：`stopped` 只能由 `stop()` 当场报出
-    expect(seen).toEqual(["stopped"]);
+    expect(seen).toEqual(["stop"]);
 
     // start() 之后存量照样跑：关门只表示以后不再收，不表示排队中的不跑
     await agent.start();
 
     expect(agent.messages.at(-1)!.content).toBe("还是答了");
     expect(agent.state).toBe("idle");
-    expect(seen).toEqual(["stopped"]);
+    expect(seen).toEqual(["stop"]);
   });
 
   it("死在干活的中途：`killed` 回调里 state 已经是 idle，之后不再有 state:idle", async () => {
@@ -378,11 +378,11 @@ describe("Agent 死亡事件", () => {
     let stateAtDeath: string | undefined;
     let idleAfterDeath = 0;
     let dead = false;
-    agent.on("killed", () => {
+    agent.on("kill", () => {
       stateAtDeath = agent.state;
       dead = true;
     });
-    agent.on("state:idle", () => {
+    agent.on("idle", () => {
       if (dead) idleAfterDeath += 1;
     });
 
@@ -415,11 +415,11 @@ describe("Agent 死亡事件", () => {
     let stateAtDeath: string | undefined;
     let idleAfterDeath = 0;
     let dead = false;
-    agent.on("stopped", () => {
+    agent.on("stop", () => {
       stateAtDeath = agent.state;
       dead = true;
     });
-    agent.on("state:idle", () => {
+    agent.on("idle", () => {
       if (dead) idleAfterDeath += 1;
     });
 
@@ -447,15 +447,15 @@ describe("Agent 中断", () => {
     void agent.start();
 
     const seen: string[] = [];
-    agent.on("aborted", () => seen.push("aborted"));
-    agent.on("output:paused", () => seen.push("output:paused"));
+    agent.on("abort", () => seen.push("abort"));
+    agent.on("inbox-output-paused", () => seen.push("inbox-output-paused"));
 
-    agent.pauseOutput();
+    agent.pauseInboxOutput();
     agent.abort();
     agent.abort();
 
     // 开关只有第一次翻得动，而 abort 发生两次就是两条事实
-    expect(seen).toEqual(["output:paused", "aborted", "aborted"]);
+    expect(seen).toEqual(["inbox-output-paused", "abort", "abort"]);
 
     agent.kill();
     await agent.start();
@@ -463,26 +463,26 @@ describe("Agent 中断", () => {
 });
 
 describe("Agent 关输入", () => {
-  it("pauseInput 之后投递进不来；resumeInput 之后又进得来", async () => {
+  it("pauseInboxInput 之后投递进不来；resumeInboxInput 之后又进得来", async () => {
     const { client } = createMockClient([]);
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
     void agent.start();
 
     let paused = 0;
     let resumed = 0;
-    agent.on("input:paused", () => (paused += 1));
-    agent.on("input:resumed", () => (resumed += 1));
+    agent.on("inbox-input-paused", () => (paused += 1));
+    agent.on("inbox-input-resumed", () => (resumed += 1));
 
-    agent.pauseInput();
+    agent.pauseInboxInput();
     // 幂等：再关一次不再发事件
-    agent.pauseInput();
-    expect(agent.isInputPaused).toBe(true);
+    agent.pauseInboxInput();
+    expect(agent.isInboxInputPaused).toBe(true);
     expect(paused).toBe(1);
     expect(() => agent.send(user("进不来"))).toThrow(AgentError);
 
-    agent.resumeInput();
-    agent.resumeInput();
-    expect(agent.isInputPaused).toBe(false);
+    agent.resumeInboxInput();
+    agent.resumeInboxInput();
+    expect(agent.isInboxInputPaused).toBe(false);
     expect(resumed).toBe(1);
     expect(() => agent.send(user("又进来了"))).not.toThrow();
 
@@ -498,14 +498,14 @@ describe("Agent 关输入", () => {
     agent.send(user("一"));
     agent.send(user("二"));
 
-    agent.pauseInput();
+    agent.pauseInboxInput();
     // 关的是「还收不收」，不是「取不取」：排队区一件不动，输出开关也没翻
     expect(agent.inboxSize).toBe(2);
-    expect(agent.isOutputPaused).toBe(false);
+    expect(agent.isInboxOutputPaused).toBe(false);
 
-    agent.pauseOutput();
-    agent.resumeInput();
-    expect(agent.isOutputPaused).toBe(true);
+    agent.pauseInboxOutput();
+    agent.resumeInboxInput();
+    expect(agent.isInboxOutputPaused).toBe(true);
     expect(() => agent.send(user("三"))).not.toThrow();
 
     agent.kill();
@@ -518,16 +518,16 @@ describe("Agent 关输入", () => {
 
     let paused = 0;
     let resumed = 0;
-    agent.on("input:paused", () => (paused += 1));
-    agent.on("input:resumed", () => (resumed += 1));
+    agent.on("inbox-input-paused", () => (paused += 1));
+    agent.on("inbox-input-resumed", () => (resumed += 1));
 
     agent.stop();
     // 关门本来就走过这道开关，于是事件也只有这一条（不多发）
-    expect(agent.isInputPaused).toBe(true);
+    expect(agent.isInboxInputPaused).toBe(true);
     expect(paused).toBe(1);
 
-    agent.resumeInput();
-    expect(agent.isInputPaused).toBe(true);
+    agent.resumeInboxInput();
+    expect(agent.isInboxInputPaused).toBe(true);
     expect(resumed).toBe(0);
 
     await agent.start();
@@ -535,7 +535,7 @@ describe("Agent 关输入", () => {
 });
 
 describe("Agent 不取走", () => {
-  it("abort 掐在途、从此不收件；resumeOutput 之后接着跑", async () => {
+  it("abort 掐在途、从此不收件；resumeInboxOutput 之后接着跑", async () => {
     let signal: AbortSignal | undefined;
     const create = vi.fn(async (_body: any, options: any) => {
       signal = options?.signal;
@@ -554,14 +554,14 @@ describe("Agent 不取走", () => {
 
     agent.abort();
     // 输出开关已关，`state` 仍停在 `working`：两处状态不一致，这批跑完才回到 `idle`
-    expect(agent.isOutputPaused).toBe(true);
+    expect(agent.isInboxOutputPaused).toBe(true);
     expect(agent.state).toBe("working");
     expect(signal!.aborted).toBe(true);
 
     // 被掐断的那一条定型为 aborted，不是 error
     await until(() => agent.messages.some((m) => m.status === AgentNS.MessageStatus.Aborted));
 
-    agent.resumeOutput();
+    agent.resumeInboxOutput();
     await settled(agent);
 
     agent.stop();
@@ -619,7 +619,7 @@ describe("Agent 修复", () => {
     });
 
     const removed: AgentNS.Message[] = [];
-    agent.on("messageRemoved", ({ message }) => removed.push(message));
+    agent.on("message-removed", ({ message }) => removed.push(message));
 
     void agent.start();
     agent.send(user("接着问"));
@@ -740,7 +740,7 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(messages.at(-1)!.content).toBe("一次性结果");
     // 不关门：输入开关还在、循环还在等下一件事（与 `runOnce` 那一步差的就是这个）
-    expect(agent.isInputPaused).toBe(false);
+    expect(agent.isInboxInputPaused).toBe(false);
     expect(agent.started).toBe(true);
     expect(agent.state).toBe("idle");
 
@@ -837,14 +837,14 @@ describe("Agent runOnce", () => {
     await until(() => agent.state === "working");
     await until(() => create.mock.calls.length === 1);
     // ……而 `runOnce` 还在等它跑完：门没关（还在等闲，不是一 push 完就一步通过）
-    expect(agent.isInputPaused).toBe(false);
+    expect(agent.isInboxInputPaused).toBe(false);
 
     release();
     const messages = await done;
 
     expect(messages.at(-1)!.content).toBe("一次性结果");
     // 跑完才关门
-    expect(agent.isInputPaused).toBe(true);
+    expect(agent.isInboxInputPaused).toBe(true);
   });
 
   it("跑一次就死，把消息交回来", async () => {
@@ -1178,7 +1178,7 @@ describe("Agent runOnce", () => {
     });
 
     const started: string[] = [];
-    agent.on("toolStarted", (payload) => started.push(payload.toolCall.function?.name ?? "?"));
+    agent.on("tool-start", (payload) => started.push(payload.toolCall.function?.name ?? "?"));
 
     void agent.start();
     agent.send(user("跑两下"));
@@ -1298,7 +1298,7 @@ describe("Agent runOnce", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const added: any[] = [];
-    agent.on("inboxAdded", (payload) => added.push(payload));
+    agent.on("inbox-added", (payload) => added.push(payload));
 
     agent.send(user("一句"));
     agent.send(); // 钥匙：没有正文
@@ -1318,7 +1318,7 @@ describe("Agent runOnce", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const cleared: any[] = [];
-    agent.on("inboxCleared", (payload) => cleared.push(payload));
+    agent.on("inbox-cleared", (payload) => cleared.push(payload));
 
     expect(agent.clearInbox()).toEqual([]);
     expect(cleared).toHaveLength(0);
@@ -1344,12 +1344,12 @@ describe("Agent runOnce", () => {
     const taken: any[] = [];
     const addedBefore: number[] = [];
     const order: string[] = [];
-    agent.on("messageAdded", (payload) => {
+    agent.on("message-added", (payload) => {
       const message = (payload as { message?: AgentNS.Message }).message;
-      if (message?.role === AgentNS.Role.User) order.push("messageAdded");
+      if (message?.role === AgentNS.Role.User) order.push("message-added");
     });
-    agent.on("inboxTaken", (payload) => {
-      order.push("inboxTaken");
+    agent.on("inbox-taken", (payload) => {
+      order.push("inbox-taken");
       taken.push(payload);
       // 写进 messages 必须先发生：报这一刻，消息已经在了
       addedBefore.push(agent.messages.filter((m) => m.role === AgentNS.Role.User).length);
@@ -1366,7 +1366,7 @@ describe("Agent runOnce", () => {
     expect(taken[0].entries).toHaveLength(2);
     expect(taken[0].entries[1].content).toBeUndefined();
     expect(addedBefore[0]).toBe(1);
-    expect(order).toEqual(["messageAdded", "inboxTaken"]);
+    expect(order).toEqual(["message-added", "inbox-taken"]);
     expect(agent.inboxPending).toHaveLength(0);
 
     agent.stop();
@@ -1394,7 +1394,7 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
 
     const added: any[] = [];
-    agent.on("inboxAdded", (payload) => added.push(payload));
+    agent.on("inbox-added", (payload) => added.push(payload));
 
     agent.restore([stored]);
 
@@ -1485,7 +1485,7 @@ describe("send 的三种写法", () => {
     const { client } = createMockClient([]);
     const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
     const added: any[] = [];
-    agent.on("inboxAdded", (payload) => added.push(payload));
+    agent.on("inbox-added", (payload) => added.push(payload));
     agent.send(input);
     agent.kill();
     return added[0]?.entry;
@@ -1554,7 +1554,7 @@ describe("修历史：改判的那几条要报 messageChanged", () => {
     });
 
     const changed: AgentNS.Message[] = [];
-    agent.on("messageChanged", ({ message }) => changed.push(message));
+    agent.on("message-changed", ({ message }) => changed.push(message));
 
     void agent.start();
     agent.send(user("继续"));
@@ -1579,7 +1579,7 @@ describe("修历史：改判的那几条要报 messageChanged", () => {
     });
 
     const removed: string[] = [];
-    agent.on("messageRemoved", ({ message }) => removed.push(message.id));
+    agent.on("message-removed", ({ message }) => removed.push(message.id));
 
     void agent.start();
     agent.send(user("继续"));

@@ -61,7 +61,7 @@ function fakeAgent(sessionId: string, emit: (fact: RuntimeFact) => void) {
       if (cleared.length) {
         // 与运行时转发时造的那一条同形：内核事件那三格（谁发的、第几条、什么时候）原样带上
         emit({
-          type: "inboxCleared",
+          type: "inbox-cleared",
           sessionId,
           agent: agent as unknown as Agent,
           seq: 1,

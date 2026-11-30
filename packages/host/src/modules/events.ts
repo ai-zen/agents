@@ -33,6 +33,17 @@ export type HostEvent =
       readonly toolCallId: string;
       readonly message: AgentNS.Message;
     }
+  /**
+   * 这一轮请求已经出去了、响应头到了（流已建立）。
+   *
+   * 客户端拿它分开「还在建连」与「服务端已受理、等第一个 token」—— 两件事在别的格子上长得
+   * 一模一样（那条 assistant 消息都还是空的）。
+   */
+  | {
+      readonly type: "agent.request-open";
+      readonly sessionId: string;
+      readonly messageId: string;
+    }
   | {
       readonly type: "agent.status";
       readonly sessionId: string;

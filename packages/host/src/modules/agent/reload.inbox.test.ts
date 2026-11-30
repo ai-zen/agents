@@ -59,14 +59,14 @@ const MODEL = {
  */
 function fakeAgent(waiting: readonly AgentNS.InboxEntry[]): {
   inboxPending: AgentNS.InboxEntry[];
-  isOutputPaused: boolean;
-  pauseOutput: () => void;
+  isInboxOutputPaused: boolean;
+  pauseInboxOutput: () => void;
 } {
   const agent = {
     inboxPending: [...waiting],
-    isOutputPaused: false,
-    pauseOutput: () => {
-      agent.isOutputPaused = true;
+    isInboxOutputPaused: false,
+    pauseInboxOutput: () => {
+      agent.isInboxOutputPaused = true;
     },
   };
   return agent;
@@ -139,7 +139,7 @@ function newHost() {
       // 内核那一条：清空是作废，所以报 `inboxCleared`（带被丢掉的那几条）
       const cleared = agent.inboxPending.splice(0, agent.inboxPending.length);
       const fact: RuntimeFact = {
-        type: "inboxCleared",
+        type: "inbox-cleared",
         sessionId,
         agent: agent as unknown as Agent,
         seq: 1,
@@ -237,7 +237,7 @@ describe("重装前后排队区对得上", () => {
     host.inbox.insert(session.id, second);
     // 这段会话正关着输出开关（用户按过中断）：放回队列的 InboxEntry 不会立刻被取走
     const before = fakeAgent([first, second]);
-    before.pauseOutput();
+    before.pauseInboxOutput();
     host.alive.set(session.id, before);
 
     const reloaded = await reloadDefinition(host.deps, "agent-1");

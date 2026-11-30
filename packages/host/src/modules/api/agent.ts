@@ -66,7 +66,8 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
       .mutation(async ({ input }) => {
         const session = existingSession(deps, input.sessionId);
         if (deps.runtime.get(session.id) === undefined) {
-          await deps.runtime.wake(session.id, await materialsFor(deps, session));
+          const materials = await materialsFor(deps, session);
+          await deps.runtime.wake(session.id, materials);
         }
 
         return { sessionId: session.id };
@@ -106,19 +107,19 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
      * `pause` / `resume` 两道开关缺一不可：`cancel` 交接时宿主会关掉输出开关且不自己开回来，
      * 没有 `resume` 的话那一段会话从此不取走，界面上表现为「它不理会输入」而没有任何报错。
      */
-    pauseOutput: api.procedure
+    pauseInboxOutput: api.procedure
       .input(controlInput)
       .output(controlOutput)
       .mutation(({ input }) => {
-        deps.runtime.get(input.sessionId)?.pauseOutput();
+        deps.runtime.get(input.sessionId)?.pauseInboxOutput();
         return { sessionId: input.sessionId };
       }),
 
-    resumeOutput: api.procedure
+    resumeInboxOutput: api.procedure
       .input(controlInput)
       .output(controlOutput)
       .mutation(({ input }) => {
-        deps.runtime.get(input.sessionId)?.resumeOutput();
+        deps.runtime.get(input.sessionId)?.resumeInboxOutput();
         return { sessionId: input.sessionId };
       }),
 

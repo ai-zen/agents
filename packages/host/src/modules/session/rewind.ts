@@ -48,7 +48,7 @@ export interface RewindDeps {
  * 7. 删掉的每一条推一条 `message.removed`，客户端据此把行去掉；
  * 8. 返回目标那条的 `content` 原样（可能是字符串，也可能是内容块数组），客户端拿它回填输入框。
  *
- * 不通过 agent 的 `emit("messageRemoved")` 报这件事：观察者收到那条会去删库、并推一条
+ * 不通过 agent 的 `emit("message-removed")` 报这件事：观察者收到那条会去删库、并推一条
  * `message.removed` 给客户端，而这里已经删过、也会自己推 —— 两条路一起走就是删两次、推两条。
  */
 export function rewindTo(

@@ -38,9 +38,9 @@ export async function runRound(
   const idle = new Promise<void>((resolve) => {
     let sawWorking = false;
     const offs: Array<() => void> = [];
-    offs.push(agent.on("state:working", () => void (sawWorking = true)));
+    offs.push(agent.on("working", () => void (sawWorking = true)));
     offs.push(
-      agent.on("state:idle", () => {
+      agent.on("idle", () => {
         if (!sawWorking) return;
         for (const off of offs.splice(0)) off();
         resolve();

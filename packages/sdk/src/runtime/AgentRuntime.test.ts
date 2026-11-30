@@ -207,9 +207,9 @@ function toolOf(agent: Agent, name: string): Tool {
 /** 一条事实收窄之后的那一支：只按名字判别，不另造形状 */
 type Appeared = Extract<RuntimeFact, { type: "resident:appeared" }>;
 type Gone = Extract<RuntimeFact, { type: "resident:gone" }>;
-type Added = Extract<RuntimeFact, { type: "inboxAdded" }>;
-type AddedMessage = Extract<RuntimeFact, { type: "messageAdded" }>;
-type Finished = Extract<RuntimeFact, { type: "responseFinished" }>;
+type Added = Extract<RuntimeFact, { type: "inbox-added" }>;
+type AddedMessage = Extract<RuntimeFact, { type: "message-added" }>;
+type Finished = Extract<RuntimeFact, { type: "response-finished" }>;
 type ScopeAppeared = Extract<RuntimeFact, { type: "scope:appeared" }>;
 type ScopeRefreshed = Extract<RuntimeFact, { type: "scope:refreshed" }>;
 type ScopeGone = Extract<RuntimeFact, { type: "scope:gone" }>;
@@ -468,7 +468,7 @@ describe("运行时：观察面（只订阅、不介入）", () => {
     const seen: RuntimeFact[] = [];
     h.runtime.observe((fact) => {
       seen.push(fact);
-      if (fact.type === "messageChanged") {
+      if (fact.type === "message-changed") {
         reported.push({ id: fact.message.id, status: fact.message.status });
       }
     });
@@ -489,7 +489,7 @@ describe("运行时：观察面（只订阅、不介入）", () => {
 
     // 装载不是新增：这一条从来没以 `messageAdded` 的身份重推给订阅者
     const added = factsOf(seen, "a").filter(
-      (fact): fact is AddedMessage => fact.type === "messageAdded",
+      (fact): fact is AddedMessage => fact.type === "message-added",
     );
     expect(added.map((fact) => fact.message.id)).not.toContain("m-writing");
     // 对照：这一段确实在报事实（否则上面那条断言可能只是因为整条流都是空的）
@@ -527,17 +527,17 @@ describe("运行时：观察面（只订阅、不介入）", () => {
     await until(() => b.state === "idle" && words(b, "假端点说的那句").length > 0, 5000);
 
     const ofB = factsOf(seen, "b");
-    expect(ofB.map((fact) => fact.type)).toContain("state:working");
-    expect(ofB.map((fact) => fact.type)).toContain("state:idle");
+    expect(ofB.map((fact) => fact.type)).toContain("working");
+    expect(ofB.map((fact) => fact.type)).toContain("idle");
 
     // 入队那一条的载荷就是寄过去的那句话本身（内核那一侧的形状，原样转出来的）
-    const added = ofB.filter((fact): fact is Added => fact.type === "inboxAdded");
+    const added = ofB.filter((fact): fact is Added => fact.type === "inbox-added");
     expect(added.length).toBeGreaterThan(0);
     expect(added[0]!.entry.content).toBe("把测试跑一遍");
     expect(added[0]!.entry).toMatchObject({ source: { kind: "agent", label: "会话甲" } });
 
     // 跑完那一条里的消息正文就是假端点给的那句
-    const finished = ofB.filter((fact): fact is Finished => fact.type === "responseFinished");
+    const finished = ofB.filter((fact): fact is Finished => fact.type === "response-finished");
     expect(finished).toHaveLength(1);
     expect(text(finished[0]!.message)).toBe("假端点说的那句");
 
@@ -588,8 +588,8 @@ describe("运行时：观察面（只订阅、不介入）", () => {
     await until(() => b.state === "idle" && words(b, "收到").length > 0, 5000);
 
     const ofB = factsOf(seen.slice(marked), "b").map((fact) => fact.type);
-    expect(ofB).toContain("state:working");
-    expect(ofB).toContain("state:idle");
+    expect(ofB).toContain("working");
+    expect(ofB).toContain("idle");
   });
 
   it("订阅者抛错不影响叫醒，也不影响别的订阅者", async () => {

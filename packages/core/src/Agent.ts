@@ -89,33 +89,48 @@ export interface SubAgentEntry {
 /**
  * 插件接口。
  *
- * | 钩子 | 能不能拒 | 说明 |
- * |---|---|---|
- * | `onInit` | 不能 | 注册后初始化（`init()`），与生命周期无关 |
- * | `onStart` / `onOutputPaused` / `onOutputResumed` / `onIdle` / `onStop` / `onKill` | 不能 | 生命周期与状态的边界 |
- * | `onAbort` | 不能 | 有人按了停（开关本来关着也照发） |
- * | `onOuterLoopStart` / `onOuterLoopEnd` | 不能 | 本批的开始 / 结束 |
- * | `onInnerLoopStart` | 能拒 | 排在造 assistant 占位之前，拒了历史里一个字都不多 |
- * | `onInnerLoopEnd` | 不能 | 这一次请求结束 |
- * | `onToolStart` | 能拒 | 工具存在，问「是否开始跑」。拒了就是「这个工具没给出有效结果」，原因作为 tool 消息回给模型 |
- * | `onUnknownTool` | 能拒 | 工具不存在，问「怎么回应模型」。拒（返回 string）= 那条 tool 消息的正文；不管（`undefined`）= 走默认的「未知工具: X」 |
- * | `onToolEnd` | 不能 | 工具跑完了（只对存在的工具：未知工具没跑过，不发这一下） |
- * | `onSubAgentStart` | 能拒 | 拒了这次委派不跑 |
- * | `onSubAgentEnd` | 不能 | 委派结束（subagent 已经跑完，撤不回来了） |
+ * 每个钩子至多一条同名事件（名字 = 钩子名去掉 `on`，全中划线）；跑钩子与发事件都走同一个
+ * 入口 `dispatch(hook, ctx, { before?, allowed? })`，先后不在调用点决定。
+ *
+ * | 钩子 | 能不能拒 | 事件 | 说明 |
+ * |---|---|---|---|
+ * | `onInit` | 不能 | 无 | 注册后初始化（`init()`），与生命周期无关 |
+ * | `onStart` | 不能 | `start` | 起来了。事件先说：循环已经在跑，插件才被通知 |
+ * | `onInboxOutputPaused` / `onInboxOutputResumed` | 不能 | `inbox-output-paused` / `inbox-output-resumed` | 取走那道开关翻了 |
+ * | `onInboxInputPaused` / `onInboxInputResumed` | 不能 | `inbox-input-paused` / `inbox-input-resumed` | 收投递那道开关翻了（`stop` / `kill` 会先关它） |
+ * | `onAbort` | 不能 | `abort` | 有人按了停（开关本来关着也照发） |
+ * | `onIdle` | 不能 | `idle` | 队列真空、本批跑完（`working` 是它的对偶格，没有钩子） |
+ * | `onStop` / `onKill` | 不能 | `stop` / `kill` | 终结。事件由 `markDead()` 发，那是「已终结」的唯一出口 |
+ * | `onOuterLoopStart` / `onOuterLoopEnd` | 不能 | `outer-loop-start` / `outer-loop-end` | 一批的开始 / 结束 |
+ * | `onInnerLoopStart` | 能拒 | `inner-loop-start` | 排在造 assistant 占位之前，拒了历史里一个字都不多 |
+ * | `onInnerLoopEnd` | 不能 | `inner-loop-end` | 这一次请求结束 |
+ * | `onToolStart` | 能拒 | `tool-start` | 工具存在，问「是否开始跑」。拒了就没有 `tool-start`（它没跑过） |
+ * | `onUnknownTool` | 能拒 | `unknown-tool` | 工具不存在，问「怎么回应模型」。`unknown-tool` 在门之前就发：模型调了个不存在的东西是既成事实 |
+ * | `onToolEnd` | 不能 | `tool-end` | 工具跑完了（只对真跑过的：被拒的与未知工具都不发） |
+ * | `onSubAgentStart` | 能拒 | `sub-agent-start` | 拒了这次委派不跑 |
+ * | `onSubAgentEnd` | 不能 | `sub-agent-end` | 委派结束（subagent 已经跑完，撤不回来了） |
  *
  * `onOuterLoopStart` 不能拒：钩子跑到这里时，本批已经从队列里取出，拒绝会让这批失去执行者。
  * 「是否处理本批」的判断发生在投递之前，一旦投递就有人跑。
  *
  * `onToolStart` 与 `onUnknownTool` 是两个正交的钩子，按「工具存不存在」二选一派发，一次工具
  * 调用只发其中一个。并成一个的话，插件得自己判断「工具在不在」才知道这次钩子的含义。
+ *
+ * 没有钩子的事件（`inbox-added` / `inbox-taken` / `inbox-cleared` / `message-*` / `delta` /
+ * `request-ready` / `request-open` / `response-finished` / `denied` / `failed` /
+ * `observer-failed`）报的都是已经定下来的事实，插件没有插话的位置。
  */
 export interface AgentPlugin {
   onInit?(): HookResult;
   onStart?(ctx: LifecycleContext): HookResult;
   /** 不取走开关翻上（从此不取走，已取出的那批照跑） */
-  onOutputPaused?(ctx: LifecycleContext): HookResult;
+  onInboxOutputPaused?(ctx: LifecycleContext): HookResult;
   /** 不取走开关翻回（又开始取走） */
-  onOutputResumed?(ctx: LifecycleContext): HookResult;
+  onInboxOutputResumed?(ctx: LifecycleContext): HookResult;
+  /** 输入门关上（此后投不进；`stop` / `kill` 会先关它） */
+  onInboxInputPaused?(ctx: LifecycleContext): HookResult;
+  /** 输入门打开（又接投递） */
+  onInboxInputResumed?(ctx: LifecycleContext): HookResult;
   /** 有人按了停（`abort()`）；开关本来关着也照发 */
   onAbort?(ctx: LifecycleContext): HookResult;
   onIdle?(ctx: LifecycleContext): HookResult;
@@ -157,7 +172,7 @@ export interface StateEvent extends EventBase {
 /**
  * 输出开关动了：翻上（`output:paused`）/ 翻回（`output:resumed`）。
  *
- * 载荷只带 agent 与每条的 `seq` / `at`：「此刻是否取走」现读 `agent.isOutputPaused`，不在这里
+ * 载荷只带 agent 与每条的 `seq` / `at`：「此刻是否取走」现读 `agent.isInboxOutputPaused`，不在这里
  * 再报一份。
  * 它与「在干 / 闲」是两处状态，所以它的变化不冒充「到了哪一格」：它只说自己动了。
  */
@@ -166,7 +181,7 @@ export interface OutputEvent extends EventBase {}
 /**
  * 输入开关动了：关上（`input:paused`）/ 打开（`input:resumed`）。
  *
- * 载荷同样只带 agent 与每条的 `seq` / `at`（现读 `agent.isInputPaused`）。它与输出开关是两道
+ * 载荷同样只带 agent 与每条的 `seq` / `at`（现读 `agent.isInboxInputPaused`）。它与输出开关是两道
  * 开关，两条事件不互相冒充。
  */
 export interface InputEvent extends EventBase {}
@@ -243,9 +258,22 @@ export interface DeltaEvent extends EventBase {
 export interface MessageFinishedEvent extends EventBase {
   message: AgentNS.Message;
 }
-export interface RequestSentEvent extends EventBase {
+export interface RequestReadyEvent extends EventBase {
   /** 要发出去的那份请求体（一次性的，不是 `agent.messages`） */
   body: Record<string, unknown>;
+}
+/** 请求已经交给 `client`、响应头到了（流对象到手）：服务端受理了这一次请求 */
+export interface RequestOpenEvent extends EventBase {
+  /** 这一轮那条 assistant 消息（与 `delta` 的 `source.message` 是同一个实例） */
+  message: AgentNS.Message;
+}
+/** 一批（外循环一轮）的起止：载荷是本批从队列取到的那些条目 */
+export interface OuterLoopEvent extends EventBase {
+  entries: AgentNS.InboxEntry[];
+}
+/** 模型调用了一个不存在的工具（不进 `onToolStart`，走 `onUnknownTool` 那道门） */
+export interface UnknownToolEvent extends EventBase {
+  toolCall: AgentNS.ToolCall;
 }
 export interface ResponseFinishedEvent extends EventBase {
   message: AgentNS.Message;
@@ -337,36 +365,42 @@ export interface ObserverFailedEvent extends EventBase {
  * 事件只是通知，不是唯一信息源：晚到、重复、丢一条都不影响正确性，读活对象即可恢复一致。
  */
 export interface AgentEvents {
-  started: LifecycleEvent;
-  stopped: LifecycleEvent;
-  killed: LifecycleEvent;
-  "state:idle": StateEvent;
-  "state:working": StateEvent;
-  "output:paused": OutputEvent;
-  "output:resumed": OutputEvent;
-  "input:paused": InputEvent;
-  "input:resumed": InputEvent;
-  aborted: AbortedEvent;
-  inboxAdded: InboxAddedEvent;
-  inboxTaken: InboxTakenEvent;
-  inboxCleared: InboxClearedEvent;
-  messageAdded: MessageEvent;
-  messageChanged: MessageEvent;
-  messageRemoved: MessageEvent;
-  messageFinished: MessageFinishedEvent;
+  // 与钩子同名的那些：名字就是钩子名去掉 `on`（`onStart` ↔ `start`）
+  start: LifecycleEvent;
+  stop: LifecycleEvent;
+  kill: LifecycleEvent;
+  abort: AbortedEvent;
+  idle: StateEvent;
+  working: StateEvent;
+  "inbox-output-paused": OutputEvent;
+  "inbox-output-resumed": OutputEvent;
+  "inbox-input-paused": InputEvent;
+  "inbox-input-resumed": InputEvent;
+  "outer-loop-start": OuterLoopEvent;
+  "outer-loop-end": OuterLoopEvent;
+  "inner-loop-start": TurnStartedEvent;
+  "inner-loop-end": TurnFinishedEvent;
+  "tool-start": ToolStartedEvent;
+  "tool-end": ToolFinishedEvent;
+  "unknown-tool": UnknownToolEvent;
+  "sub-agent-start": SubAgentEvent;
+  "sub-agent-end": SubAgentEvent;
+  // 没有钩子的那些：报的是已经定下来的事实
+  "inbox-added": InboxAddedEvent;
+  "inbox-taken": InboxTakenEvent;
+  "inbox-cleared": InboxClearedEvent;
+  "message-added": MessageEvent;
+  "message-changed": MessageEvent;
+  "message-removed": MessageEvent;
+  "message-finished": MessageFinishedEvent;
   delta: DeltaEvent;
-  requestSent: RequestSentEvent;
-  responseFinished: ResponseFinishedEvent;
-  turnStarted: TurnStartedEvent;
-  turnFinished: TurnFinishedEvent;
-  toolStarted: ToolStartedEvent;
-  toolFinished: ToolFinishedEvent;
-  subAgentStarted: SubAgentEvent;
-  subAgentFinished: SubAgentEvent;
+  "request-ready": RequestReadyEvent;
+  "request-open": RequestOpenEvent;
+  "response-finished": ResponseFinishedEvent;
   denied: DeniedEvent;
   failed: FailedEvent;
   /** 订阅者自己抛的错（报的是订阅者那一侧出错，不是 Agent 失败） */
-  observerFailed: ObserverFailedEvent;
+  "observer-failed": ObserverFailedEvent;
 }
 
 /**
@@ -468,6 +502,44 @@ const DENIABLE_HOOKS = new Set<string>([
   "onSubAgentStart",
 ]);
 
+/** 钩子的上下文并集（各钩子各有自己那一份，见各自的接口） */
+export type HookContext =
+  | LifecycleContext
+  | OuterLoopContext
+  | InnerLoopContext
+  | ToolHookContext
+  | UnknownToolContext
+  | SubAgentHookContext;
+
+/**
+ * 被拒时 `denied` 载荷里那格结构化事实：按钩子取，取不到的就不带。
+ *
+ * 放在这里而不是每个拒绝点各写一遍：`denied` 的 `hook` / `reason` / `detail` 三个字段一起构成
+ * 「哪一道门、为什么、针对谁」，三处各填一次必然有一处漏。
+ */
+function denialDetailOf(hook: keyof AgentPlugin, ctx: HookContext): { detail?: unknown } {
+  switch (hook) {
+    case "onToolStart": {
+      // 这道门的上下文里 `toolCall` 是 `ToolCallContext`，真正的调用在它里面那一格
+      if (!("toolCall" in ctx)) return {};
+      return { detail: { toolCall: (ctx as ToolHookContext).toolCall.tool_call } };
+    }
+    case "onUnknownTool": {
+      // 这一道的上下文里 `toolCall` 就是那个调用本身
+      if (!("toolCall" in ctx)) return {};
+      return { detail: { toolCall: (ctx as UnknownToolContext).toolCall } };
+    }
+    case "onSubAgentStart": {
+      if ("subAgent" in ctx) {
+        return { detail: { toolCall: ctx.toolCallContext.tool_call, subAgent: ctx.subAgent } };
+      }
+      return {};
+    }
+    default:
+      return {};
+  }
+}
+
 /** 在途的那一次请求（含它引出的工具）：寿命只到这一次，下一次是全新的 */
 interface Inflight {
   controller: AbortController;
@@ -488,7 +560,7 @@ export class Agent extends AgentContext {
   /**
    * 对外那一格：在干 / 闲，只由循环的位置决定（语义见 `AgentNS.AgentState`）。
    *
-   * 取不取走（{@link isOutputPaused}）不参与它的判断：暂停取走期间投进来的那批照跑，跑完照样
+   * 取不取走（{@link isInboxOutputPaused}）不参与它的判断：暂停取走期间投进来的那批照跑，跑完照样
    * 报闲。
    */
   get state(): AgentNS.AgentState {
@@ -510,14 +582,14 @@ export class Agent extends AgentContext {
    *
    * 它的三个开关就是 core 的那三处状态，core 不另存一份（存两份就得在两处同时改，迟早漂出一份
    * 「以为还在收件、其实开关早关了」）：
-   * - 收不收投递 = `isInputPaused` —— `stop()` / `kill()` 各自 `pauseInput()`；
+   * - 收不收投递 = `isInboxInputPaused` —— `stop()` / `kill()` 各自 `pauseInboxInput()`；
    * - 以后还有没有新条目 = `isDone` —— `stop()` / `kill()` 各自 `done()`（关门就是「不再有条目」，
    *   不是另一处状态）；
-   * - 此刻是否取走 = `isOutputPaused` —— {@link isOutputPaused} 直接读它。
+   * - 此刻是否取走 = `isInboxOutputPaused` —— {@link isInboxOutputPaused} 直接读它。
    */
   private inbox = new AsyncQueue<AgentNS.InboxEntry>();
 
-  /** `kill()` 调过：硬着陆，存量作废。只管 `kill()` 这个动作做过没有（是否收新条目问队列的 `isInputPaused`） */
+  /** `kill()` 调过：硬着陆，存量作废。只管 `kill()` 这个动作做过没有（是否收新条目问队列的 `isInboxInputPaused`） */
   private killed = false;
   /**
    * `stop()` 调过 —— 自己的判重，不借队列的 `isDone`。
@@ -618,7 +690,7 @@ export class Agent extends AgentContext {
     this.reportingObserverFailure = true;
     try {
       const error = thrown instanceof Error ? thrown : new Error(String(thrown));
-      this.emit("observerFailed", { agent: this, event, error });
+      this.emit("observer-failed", { agent: this, event, error });
     } finally {
       this.reportingObserverFailure = false;
     }
@@ -675,16 +747,7 @@ export class Agent extends AgentContext {
    *
    * 钩子只管插件，事件不从这里发：事件说「发生了什么事」，钩子说「缝在哪儿」。
    */
-  async dispatchHook(
-    hook: keyof AgentPlugin,
-    ctx?:
-      | LifecycleContext
-      | OuterLoopContext
-      | InnerLoopContext
-      | ToolHookContext
-      | UnknownToolContext
-      | SubAgentHookContext,
-  ): Promise<string | undefined> {
+  async dispatchHook(hook: keyof AgentPlugin, ctx?: HookContext): Promise<string | undefined> {
     const deniable = DENIABLE_HOOKS.has(hook as string);
 
     for (const plugin of this._plugins) {
@@ -706,6 +769,37 @@ export class Agent extends AgentContext {
         if (deniable) return `插件 ${String(hook)} 抛错：${wrapped.message}`;
       }
     }
+    return undefined;
+  }
+
+  /**
+   * 一对钩子与事件的唯一派发口。core 自己的十几对全走这里，先后不在调用点决定。
+   *
+   * - `before`：事实先成立、事件得先说（`start` 与开关那几条：状态已经翻了，插件是被通知的一方）；
+   * - 门拒了 → 发 `denied`（`hook` 与 `detail` 在这里填），一条事件都不发，把理由交回去；
+   * - 放行 → 跑 `allowed`：那里的「放行之后还要做的事」与事件一起写（有的要造占位、有的要记账）。
+   *
+   * 为什么用回调而不是一张「钩子 → 事件」的表：事件的载荷各不相同（有的要 `from`、有的要那条
+   * assistant 消息、有的要结果消息、有的要本批 entries），塞进表就得在表里强转上下文；而先后与
+   * `denied` 的填充才是这里收掉的东西。
+   */
+  private async dispatch(
+    hook: keyof AgentPlugin,
+    ctx?: HookContext,
+    options: { before?: () => void; allowed?: () => void } = {},
+  ): Promise<string | undefined> {
+    options.before?.();
+    const denied = await this.dispatchHook(hook, ctx);
+    if (denied !== undefined) {
+      this.emit("denied", {
+        agent: this,
+        hook,
+        reason: denied,
+        ...denialDetailOf(hook, ctx ?? ({ agent: this } as LifecycleContext)),
+      });
+      return denied;
+    }
+    options.allowed?.();
     return undefined;
   }
 
@@ -744,7 +838,7 @@ export class Agent extends AgentContext {
           startedAt: new Date().toISOString(),
           endedAt: null,
         });
-        this.emit("subAgentStarted", payload);
+        this.emit("sub-agent-start", payload);
       } else {
         // 另外两道门（`onInnerLoopStart` / `onToolStart`）被拒时都发 `denied`，这里也发：
         // 「这次委派没跑」是订阅方听得见的一格事实，而理由（那个字符串）也正是那条工具消息的正文。
@@ -760,7 +854,7 @@ export class Agent extends AgentContext {
       // 找不到对应的那一项说明派遣那一拍没有记（被拒了），没什么可标的。
       const entry = this.findSubAgentEntry(ctx.toolCallContext.tool_call.id ?? "", ctx.subAgent);
       if (entry && entry.endedAt === null) entry.endedAt = new Date().toISOString();
-      this.emit("subAgentFinished", payload);
+      this.emit("sub-agent-end", payload);
     }
 
     return denied;
@@ -785,8 +879,14 @@ export class Agent extends AgentContext {
         this.inflight = undefined;
       });
 
-    this.emit("started", { agent: this });
-    void this.dispatchHook("onStart", { agent: this });
+    // 这一对是「事实先说」：循环已经在跑了（`runPromise` 已建），插件随后才被通知
+    void this.dispatch(
+      "onStart",
+      { agent: this },
+      {
+        before: () => this.emit("start", { agent: this }),
+      },
+    );
     return this.runPromise;
   }
 
@@ -794,14 +894,14 @@ export class Agent extends AgentContext {
    * 关门：不再接输入，存量走完，排空之后才终结。
    *
    * 三件事全交给队列的三个口，core 自己不记状态：
-   * - `pauseInput()`：此后 `send()` 由队列抛 `QueueInputPausedError`，core 翻成
+   * - `pauseInboxInput()`：此后 `send()` 由队列抛 `QueueInputPausedError`，core 翻成
    *   `AgentError("closed")`（这个 agent 已经终结）；
-   * - `resumeOutput()`：这一句省不掉。`done()` 只是「以后没有新条目」这个信号，它不突破输出
+   * - `resumeInboxOutput()`：这一句省不掉。`done()` 只是「以后没有新条目」这个信号，它不突破输出
    *   开关：暂停取走期间调 `stop()` 时，消费者正等在该开关上，不翻回来它就永久停在那里，存量没有
    *   人取，`stopped` 也发不出来；
    * - `done()`：宣告没有新条目，迭代器取空存量后自行收尾。
    *
-   * 暂停取走（{@link isOutputPaused}）期间调它不作废存量：暂停取走说的是「现在不跑」，stop 说的
+   * 暂停取走（{@link isInboxOutputPaused}）期间调它不作废存量：暂停取走说的是「现在不跑」，stop 说的
    * 是「以后也不跑」，两句叠加的含义是「把已取出的那批跑完为止」。
    *
    * 次序固定：先翻开关与关门，再跑钩子，最后才报「已终结」（{@link markDead}）。「已经终结」这个
@@ -814,9 +914,10 @@ export class Agent extends AgentContext {
   stop(): void {
     if (this.stopRequested) return;
     this.stopRequested = true;
-    this.pauseInput();
+    this.pauseInboxInput();
     this.inbox.resumeOutput();
     this.inbox.done();
+    // 事件在 `markDead()` 里发：它才是「已终结」这一格的唯一出口（这里还只是请求停下）
     void this.dispatchHook("onStop", { agent: this });
     if (!this.started) this.markDead();
   }
@@ -826,7 +927,7 @@ export class Agent extends AgentContext {
    *
    * 与 `stop()` 只差两处：主动作废存量（`clearInbox()`）与中断在途（`abortTurn()`）。
    *
-   * 翻输出开关（`resumeOutput()`）与清空是两件事，都要，但理由不同：
+   * 翻输出开关（`resumeInboxOutput()`）与清空是两件事，都要，但理由不同：
    * - 清空不走取走口（作废与取走是两个口，见 {@link clearInbox}）：开关关着也照样清得掉；
    * - 翻开关是为等在该开关上的循环：不翻回来，迭代器永远停在开关上，收尾走不完、`killed` 发不
    *   出来。清空是同步的，消费者在微任务里才被唤到，所以队列里的内容一定是先被清掉，再轮到它看见
@@ -838,11 +939,12 @@ export class Agent extends AgentContext {
   kill(): void {
     if (this.killed) return;
     this.killed = true;
-    this.pauseInput();
+    this.pauseInboxInput();
     this.inbox.resumeOutput();
     this.clearInbox();
     this.inbox.done();
     this.abortTurn();
+    // 同上：`kill` 事件由 `markDead()` 发
     void this.dispatchHook("onKill", { agent: this });
     if (!this.started) this.markDead();
   }
@@ -851,23 +953,29 @@ export class Agent extends AgentContext {
    * 此刻是否还接投递 —— 输入开关的现读（`inbox.isInputPaused`）。
    *
    * `true` 说的是「这道门关了」：此后 `send()` 抛 `AgentError("closed")`。与
-   * {@link isOutputPaused} 是两道互不相干的开关：那道管取走，这道管收。关门（`stop` / `kill`）是
+   * {@link isInboxOutputPaused} 是两道互不相干的开关：那道管取走，这道管收。关门（`stop` / `kill`）是
    * 这道开关唯一的生产者。
    */
-  get isInputPaused(): boolean {
+  get isInboxInputPaused(): boolean {
     return this.inbox.isInputPaused;
   }
 
   /**
    * 关上输入开关：此后投递进不来，正在跑的那批与排队区一件不动。
    *
-   * 与 {@link pauseOutput} 的区别：这道开关拦的是投递，那道开关拦的是取走。事件 `input:paused`
+   * 与 {@link pauseInboxOutput} 的区别：这道开关拦的是投递，那道开关拦的是取走。事件 `input:paused`
    * 由 agent 发（队列不认识事件），与 `output:paused` 对称。幂等；已经关门或已经终结时是空动作。
    */
-  pauseInput(): void {
+  pauseInboxInput(): void {
     if (this.inbox.isInputPaused) return;
     this.inbox.pauseInput();
-    this.emit("input:paused", { agent: this });
+    void this.dispatch(
+      "onInboxInputPaused",
+      { agent: this },
+      {
+        before: () => this.emit("inbox-input-paused", { agent: this }),
+      },
+    );
   }
 
   /**
@@ -876,10 +984,16 @@ export class Agent extends AgentContext {
    * 关门之后（`stop` / `kill` 动过）它不再开（代码里就拦在那里）：那时队列已经宣告不再有新条目，
    * 再打开等于把 InboxEntry 投给一个不会再有人取走的队列。
    */
-  resumeInput(): void {
+  resumeInboxInput(): void {
     if (this.inbox.isDone || !this.inbox.isInputPaused) return;
     this.inbox.resumeInput();
-    this.emit("input:resumed", { agent: this });
+    void this.dispatch(
+      "onInboxInputResumed",
+      { agent: this },
+      {
+        before: () => this.emit("inbox-input-resumed", { agent: this }),
+      },
+    );
   }
 
   /**
@@ -891,7 +1005,7 @@ export class Agent extends AgentContext {
    * 它是队列那个输出开关的现读（`inbox.isOutputPaused`），core 不另存一份：本方法在 core 里没有
    * 对应的字段，权威在队列。
    */
-  get isOutputPaused(): boolean {
+  get isInboxOutputPaused(): boolean {
     return this.inbox.isOutputPaused;
   }
 
@@ -902,20 +1016,25 @@ export class Agent extends AgentContext {
    * 开关：{@link state} 一个字节都不变（跑完该报闲就报闲，开关仍是关着）。事件 `output:paused`
    * 仍由 agent 发，那是给外面的通知，队列不认识事件。幂等；已经关门或已经终结时是空动作。
    */
-  pauseOutput(): void {
+  pauseInboxOutput(): void {
     // `isDone` = 已经在收尾路上了（stop / kill 动过）。那时再关输出开关，收尾就要等一个
     // 没有人翻回来的开关（`done()` 不突破输出开关），所以在这里拦住。
     if (this.inbox.isDone || this.inbox.isOutputPaused) return;
     this.inbox.pauseOutput();
-    this.emit("output:paused", { agent: this });
-    void this.dispatchHook("onOutputPaused", { agent: this });
+    void this.dispatch(
+      "onInboxOutputPaused",
+      { agent: this },
+      {
+        before: () => this.emit("inbox-output-paused", { agent: this }),
+      },
+    );
   }
 
   /**
    * 强制中断：中断在途的请求与工具。
    *
-   * 它就是「中断在途 + {@link pauseOutput}」：本批中断之后不能再往下走，所以同时把不取走开关
-   * 一并翻上。反过来不成立：`pauseOutput()` 只翻开关、不碰在途的那批，中断在途一定伴随不取走，
+   * 它就是「中断在途 + {@link pauseInboxOutput}」：本批中断之后不能再往下走，所以同时把不取走开关
+   * 一并翻上。反过来不成立：`pauseInboxOutput()` 只翻开关、不碰在途的那批，中断在途一定伴随不取走，
    * 不取走不必中断在途。
    */
   abort(): void {
@@ -923,9 +1042,14 @@ export class Agent extends AgentContext {
     // 先中断在途，再翻开关（翻开关那一步会发 `output:paused`），最后才报「有人按了停」——
     // 三件的顺序就是因果顺序：中断 → 从此不取 → 这个事实
     this.abortTurn();
-    this.pauseOutput();
-    this.emit("aborted", { agent: this });
-    void this.dispatchHook("onAbort", { agent: this });
+    this.pauseInboxOutput();
+    void this.dispatch(
+      "onAbort",
+      { agent: this },
+      {
+        before: () => this.emit("abort", { agent: this }),
+      },
+    );
   }
 
   /**
@@ -933,14 +1057,19 @@ export class Agent extends AgentContext {
    *
    * 开的是队列的输出开关：等在该开关上的消费者被一次性全部放行，按原顺序接着取。队列里有条目
    * 的话，外循环一被放行就自己取走、自己报 `working`，那件事归它报，这里不替它说。这里也不取走：
-   * 用户连续快速调用 `abort` / `resumeOutput` 时，这一次请求还没收尾完，此刻去取走会让两处同时
+   * 用户连续快速调用 `abort` / `resumeInboxOutput` 时，这一次请求还没收尾完，此刻去取走会让两处同时
    * 写 `messages`。
    */
-  resumeOutput(): void {
+  resumeInboxOutput(): void {
     if (!this.inbox.isOutputPaused) return;
     this.inbox.resumeOutput();
-    this.emit("output:resumed", { agent: this });
-    void this.dispatchHook("onOutputResumed", { agent: this });
+    void this.dispatch(
+      "onInboxOutputResumed",
+      { agent: this },
+      {
+        before: () => this.emit("inbox-output-resumed", { agent: this }),
+      },
+    );
   }
 
   /**
@@ -950,7 +1079,7 @@ export class Agent extends AgentContext {
    * 改投（宿主接住这个错，就去执行「新建一个再投」）。而「投不进去」有两种，调用方要能分开，
    * 它们要做的事完全不同：
    * - `closed`：这个 agent 已经终结（`stop()` / `kill()` 动过），再等也不会有人来取；
-   * - `input_paused`：只是输入开关暂时关着（有人 `pauseInput()`），`resumeInput()` 之后还能投。
+   * - `input_paused`：只是输入开关暂时关着（有人 `pauseInboxInput()`），`resumeInboxInput()` 之后还能投。
    *
    * 两个码都由 core 定，判断依据是队列自己的两格（`QueueInputPausedError` 只说「不收」，`isDone`
    * 才分得出是哪一种）。队列不认识 agent 的码，这里也不去猜队列的内部状态。
@@ -975,7 +1104,7 @@ export class Agent extends AgentContext {
     try {
       this.inbox.push(entry);
     } catch (error) {
-      // 不收是队列判的（`pauseInput()` 之后它一个都不收），但那一个错误码盖着两件事：
+      // 不收是队列判的（`pauseInboxInput()` 之后它一个都不收），但那一个错误码盖着两件事：
       // 这个 agent 已经终结（`isDone`）还是只是输入开关暂时关着。别的异常原样往上抛，
       // 那不是「不收」，不该冒充一个业务码。
       if (error instanceof QueueInputPausedError) {
@@ -988,7 +1117,7 @@ export class Agent extends AgentContext {
     }
 
     // 进队就是一次变化：持久化接在 `inboxAdded` 上。抛出去的那两种不是变化
-    this.emit("inboxAdded", { agent: this, entry });
+    this.emit("inbox-added", { agent: this, entry });
   }
 
   /**
@@ -1134,7 +1263,7 @@ export class Agent extends AgentContext {
    * InboxEntry 不再执行）。
    *
    * 走的是队列的 `clear()`，不是 `takeAll()`：清空是作废，不是取走。取走要看输出开关（暂停取走时
-   * 一件都不给，那是暂时的、InboxEntry 还在排队），作废不看，所以 {@link pauseOutput} 期间调它
+   * 一件都不给，那是暂时的、InboxEntry 还在排队），作废不看，所以 {@link pauseInboxOutput} 期间调它
    * 照样清得掉，宿主那条 `/free` 才不会在暂停中失效。
    *
    * 清空也是变化，所以报 `inboxCleared`（持久化接在它上面）。事件仍由 agent 发：队列不认识事件。
@@ -1142,7 +1271,7 @@ export class Agent extends AgentContext {
    */
   clearInbox(): AgentNS.InboxEntry[] {
     const entries = this.inbox.clear();
-    if (entries.length) this.emit("inboxCleared", { agent: this, entries });
+    if (entries.length) this.emit("inbox-cleared", { agent: this, entries });
     return entries;
   }
 
@@ -1208,15 +1337,15 @@ export class Agent extends AgentContext {
    * 暂停取走的等待有两处（进来之前一次、每批尾部一次）：于是批与批之间不取走，暂停取走期间到达的
    * InboxEntry 就留在队列里，界面看得见条数、能持久化、恢复时能取回。
    *
-   * 这两处等待不用 core 自己写：暂停取走就是把队列的输出开关关上（`pauseOutput()`），
+   * 这两处等待不用 core 自己写：暂停取走就是把队列的输出开关关上（`pauseInboxOutput()`），
    * `asTakeAll()` 自己会停在开关上，一件不取、不退出，开关一开就按原顺序接着取。core 只负责翻
-   * 开关（{@link pauseOutput} / {@link resumeOutput}），不养第二个唤醒器。
+   * 开关（{@link pauseInboxOutput} / {@link resumeInboxOutput}），不养第二个唤醒器。
    *
-   * `state` 那一格不由 `isOutputPaused` 决定：取到一批就是 `working`，本批跑完且队列真空就是
+   * `state` 那一格不由 `isInboxOutputPaused` 决定：取到一批就是 `working`，本批跑完且队列真空就是
    * `idle`，哪怕那个开关还开着。两处状态各报各的，于是「暂停取走期间投进来的那批跑完了」和「仍旧
    * 暂停取走」两件事都报得出来。
    *
-   * 已取出的那批算已经开始：`pauseOutput()` 从下一批生效，不把它收回。它可能已经落了消息、跑了
+   * 已取出的那批算已经开始：`pauseInboxOutput()` 从下一批生效，不把它收回。它可能已经落了消息、跑了
    * 一半工具，放回队头只会造成重复写进 messages。要立刻停就用 `abort`。
    */
   private async outerLoop(): Promise<void> {
@@ -1237,16 +1366,20 @@ export class Agent extends AgentContext {
         if (message) this.append(message);
       }
       // 写进 messages 完了才报「这些已经离开队列」：宁可重，不可丢。
-      this.emit("inboxTaken", { agent: this, entries });
+      this.emit("inbox-taken", { agent: this, entries });
 
       // 内循环
       const ctx: OuterLoopContext = { agent: this, entries };
-      await this.dispatchHook("onOuterLoopStart", ctx);
+      await this.dispatch("onOuterLoopStart", ctx, {
+        allowed: () => this.emit("outer-loop-start", { agent: this, entries }),
+      });
       await this.innerLoops();
-      await this.dispatchHook("onOuterLoopEnd", ctx);
+      await this.dispatch("onOuterLoopEnd", ctx, {
+        allowed: () => this.emit("outer-loop-end", { agent: this, entries }),
+      });
 
       // 只有真的空了才叫「闲」：没在跑但队列里还压着不算。
-      // isOutputPaused 不参与这一判：暂停取走期间跑完本批就是闲，那个开关该关着还关着。
+      // isInboxOutputPaused 不参与这一判：暂停取走期间跑完本批就是闲，那个开关该关着还关着。
       // `isDone`（stop / kill 动过）也不报闲：这已经在收尾路上了，报闲等于告诉外面「还能接着投」。
       if (this.inbox.size === 0 && !this.inbox.isDone) {
         this.setState("idle");
@@ -1254,7 +1387,7 @@ export class Agent extends AgentContext {
     }
 
     // 走到这里就是终结完成：不再有 InboxEntry，本批也都跑完了。
-    // 只走 {@link markDead}：它先把 `state` 直接置成 `idle`（不发 `state:idle`）再报事件。终结
+    // 只走 {@link markDead}：它先把 `state` 直接置成 `idle`（不发 `idle`）再报事件。终结
     // 之后的 agent 不该再发出状态变化，而订阅方在 `stopped` / `killed` 那一刻就该读到 `idle`。
     this.markDead();
   }
@@ -1286,7 +1419,7 @@ export class Agent extends AgentContext {
       ),
       ...reconcileAbortedMessages(this.messages, this.abortedMessageStrategy),
     ];
-    for (const message of removed) this.emit("messageRemoved", { agent: this, message });
+    for (const message of removed) this.emit("message-removed", { agent: this, message });
 
     for (const message of this.messages) {
       if (before.get(message) !== undefined && before.get(message) !== markOf(message)) {
@@ -1317,39 +1450,40 @@ export class Agent extends AgentContext {
       const ctx = this.buildInnerLoopContext();
 
       // 钩子排在造 assistant 占位之前：拒了就不会留下一条永远停在 Pending 的消息
-      const denied = await this.dispatchHook("onInnerLoopStart", ctx);
-      if (denied !== undefined) {
-        this.emit("denied", { agent: this, hook: "onInnerLoopStart", reason: denied });
-        return;
-      }
+      // 放行之后才造占位、才发 `inner-loop-start`：被拒的那一趟连占位都没有，
+      // 这一对事件也就没有要报的东西（`denied` 由入口发）
+      let assistant: Message | undefined;
+      const denied = await this.dispatch("onInnerLoopStart", ctx, {
+        allowed: () => {
+          assistant = new Message({
+            id: this.newMessageId(),
+            role: AgentNS.Role.Assistant,
+            status: AgentNS.MessageStatus.Pending,
+          });
+          this.append(assistant);
+          this.emit("inner-loop-start", { agent: this, message: assistant });
+        },
+      });
+      if (denied !== undefined) return;
+      if (assistant === undefined) return;
       if (this.killed) return;
 
-      const assistant = new Message({
-        id: this.newMessageId(),
-        role: AgentNS.Role.Assistant,
-        status: AgentNS.MessageStatus.Pending,
-      });
-      this.append(assistant);
-
-      // 这一趟从这里算起：`turnStarted` 排在 `runTurn` 之前，于是这一趟里所有事实
-      //（`requestSent`、`delta`、工具的、`responseFinished`）都落在这一对之间。
-      //
-      // 被 `onInnerLoopStart` 拒掉的那一趟不算开始：上面已经 `return` 了，那时还没有 assistant
-      // 占位，没有事实可说，所以一对事件都不发。
-      this.emit("turnStarted", { agent: this, message: assistant });
-
+      // 这一趟从这里算起：`inner-loop-start` 排在 `runTurn` 之前，于是这一趟里所有事实
+      //（`request-ready`、`delta`、工具的、`response-finished`）都落在这一对之间。
       const hadTools = await this.runTurn(assistant, ctx);
 
-      await this.dispatchHook("onInnerLoopEnd", ctx);
+      // `assistant` 在这一刻一定有了（上面 `denied === undefined` 且非 `undefined` 已 return）
+      const message = assistant;
+      await this.dispatch("onInnerLoopEnd", ctx, {
+        allowed: () => this.emit("inner-loop-end", { agent: this, message }),
+      });
 
-      // `turnFinished` 排在 `onInnerLoopEnd` 之后（与 `toolFinished` 排在 `onToolEnd` 之后同一个
-      // 口径：钩子在前、事件在后），并排在 `landHigh()` 之前，下一次取走不属于这一趟。
+      // `inner-loop-end` 由上面那次 `dispatch` 在钩子之后发，并排在 `landHigh()` 之前：
+      // 下一次取走不属于这一趟。
       //
       // 中断与出错的那一趟照样走到这里：`runTurn` 自己接住一切（错误落到那条消息上再返回）、
       // `dispatchHook` 自己接住一切，两个都不抛，所以这一条一定发得出去，订阅者靠它结算用量、冲刷
-      // 那一笔。也正因为如此，这里没有 try/finally：为一个不会发生的路径加 finally，是给不存在的
-      // 处境兜底。
-      this.emit("turnFinished", { agent: this, message: assistant });
+      // 那一笔。
 
       if (!hadTools) return;
       // 唯一的取走点：这一次请求刚收尾（工具结果已进 messages）、下一次还没开始。
@@ -1380,12 +1514,15 @@ export class Agent extends AgentContext {
     this.inflight = inflight;
 
     try {
-      this.emit("requestSent", { agent: this, body: ctx.body });
+      this.emit("request-ready", { agent: this, body: ctx.body });
 
       // 厂商的 chunk 类型只描述这层外壳：真正被拼进消息的是它里面的那一片增量
       // （`choices[0].delta`，形状就是 core 的 `AgentNS.Delta`）。
       let stream: AsyncIterable<ChatCompletionChunk>;
       try {
+        // `create()` resolve 的那一刻就是「响应头到了、流已建立」：SDK 这个 promise 要等到服务端
+        // 受理之后才兑现。不换成 `withResponse()` —— 它多给的状态码这一层用不上，却会把
+        // 「什么样的 client 才算 client」收紧成「必须有 `withResponse`」。
         stream = (await this.client.chat.completions.create(ctx.body as any, {
           signal: inflight.controller.signal,
         })) as unknown as AsyncIterable<ChatCompletionChunk>;
@@ -1394,6 +1531,8 @@ export class Agent extends AgentContext {
       }
 
       assistant.status = AgentNS.MessageStatus.Writing;
+      // 它只说「服务端受理了、流开了」，不说「模型在想」：推理模型冷启动排几十秒是常事。
+      this.emit("request-open", { agent: this, message: assistant });
 
       try {
         for await (const chunk of stream) {
@@ -1432,7 +1571,7 @@ export class Agent extends AgentContext {
       }
 
       assistant.status = AgentNS.MessageStatus.Completed;
-      this.emit("responseFinished", { agent: this, message: assistant });
+      this.emit("response-finished", { agent: this, message: assistant });
       this.settle(assistant);
 
       const hadTools = await this.runTools(assistant, inflight);
@@ -1524,10 +1663,9 @@ export class Agent extends AgentContext {
       (tool) => tool.function.name === call.function?.name && tool.type === "function",
     );
 
-    // 事件侧与 `onToolStart` 同一道门：只有存在的工具才有「开跑」可言。
-    // 未知工具从来没有执行过（它连实现都没有），为它发这一条等于让订阅方多出一张「工具调用卡片」，
-    // 而且那张卡片永远等不到对应的 `toolFinished`。
-    if (matched) this.emit("toolStarted", { agent: this, toolCall: call });
+    // 未知工具是一条独立的事实：模型调了个不存在的东西。它属于「已经发生」，不取决于门怎么判，
+    // 所以在门之前就报（被接管、没被接管都有这一条）。
+    if (!matched) this.emit("unknown-tool", { agent: this, toolCall: call });
 
     const ctx = new ToolCallContext({
       agent: this,
@@ -1545,6 +1683,8 @@ export class Agent extends AgentContext {
       this.settle(result);
     };
 
+    /** 门的判决（`undefined` = 放行）；出了 try 还要判，所以提到外面 */
+    let denied: string | undefined;
     try {
       // 门 —— 按工具在不在二选一，一次调用只发一个钩子：
       //    - 有实现 → `onToolStart`：问「这个工具是否开始跑」；
@@ -1554,24 +1694,20 @@ export class Agent extends AgentContext {
       //
       //    返回的字符串就是这条 tool 消息的正文：拒绝理由与「未知工具提示」都要能直接写给模型读，
       //    core 不再在前面加自己的前缀。
-      const gate: "onToolStart" | "onUnknownTool" = matched ? "onToolStart" : "onUnknownTool";
-      const denied = matched
-        ? await this.dispatchHook("onToolStart", { agent: this, toolCall: ctx })
-        : await this.dispatchHook("onUnknownTool", {
-            toolCall: call,
-            availableTools: this.tools,
-          });
+      // `tool-start` 只在放行之后发：被拒的调用从来没有跑过，也就没有「开始」可言。
+      // `unknown-tool` 已经在上面发过（那条事实在门之前就成立）。
+      denied = matched
+        ? await this.dispatch(
+            "onToolStart",
+            { agent: this, toolCall: ctx },
+            {
+              allowed: () => this.emit("tool-start", { agent: this, toolCall: call }),
+            },
+          )
+        : await this.dispatch("onUnknownTool", { toolCall: call, availableTools: this.tools });
       if (denied !== undefined) {
         result.content = denied;
         finalize(AgentNS.MessageStatus.Completed);
-        // 如实报是哪一道门拒的：下游可能按这个字段统计（「未知工具被接管了几次」），报错钩子名
-        // 会把排查引到另一边。
-        this.emit("denied", {
-          agent: this,
-          hook: gate,
-          reason: denied,
-          detail: { toolCall: call },
-        });
       } else if (!matched) {
         // 工具不存在 = 没给出有效结果。`onUnknownTool` 若没接管（返回 undefined），走这条默认文案。
         // 判在参数之前：参数解析只对存在的工具有意义 —— 未知工具连实现都没有，告诉模型「参数格式
@@ -1596,29 +1732,35 @@ export class Agent extends AgentContext {
       finalize(AgentNS.MessageStatus.Completed);
     }
 
-    // 同位置：钩子在前（还能看一眼结果），事件在后（已经定了）。
-    // `onToolEnd` 只对存在的工具发：它的语义是「工具跑完了」，未知工具没有跑过（连实现都没有），
-    // 给成对注册 `onToolStart` / `onToolEnd` 的插件（计时、配对计数、工具卡片）发一个「没有 start
-    // 的 end」，等于让它拿 `ctx.tool === undefined` 去收尾一件没开始的事。
-    if (matched) await this.dispatchHook("onToolEnd", { agent: this, toolCall: ctx });
-    this.emit("toolFinished", { agent: this, toolCall: call, result });
+    // `onToolEnd` / `tool-end` 只对「真的跑过」的工具发：被门拒掉的与未知工具都没有跑过，
+    // 给成对注册的插件发一个「没有 start 的 end」，等于让它去收尾一件没开始的事。
+    if (matched && denied === undefined) {
+      await this.dispatch(
+        "onToolEnd",
+        { agent: this, toolCall: ctx },
+        {
+          allowed: () => this.emit("tool-end", { agent: this, toolCall: call, result }),
+        },
+      );
+    }
   }
 
   /**
    * 换一格（只换 `state` 这一处；取不取走走 `output:paused` / `output:resumed`，不从这里过）。
    *
    * 没有「重算状态」这一步，置位只有三处：字段初值就是 `idle`、外循环头（取到一批）是
-   * `working`、外循环尾（队列真空了）是 `idle`。`pauseOutput` / `resumeOutput` / `abort` 一格
+   * `working`、外循环尾（队列真空了）是 `idle`。`pauseInboxOutput` / `resumeInboxOutput` / `abort` 一格
    * 都不置，它们只翻那个开关。
    *
-   * 事件按到达值分名（`state:idle` / `state:working`），于是「等到某一格」就是订 `state:idle`
+   * 事件按到达值分名（`idle` / `working`），于是「等到某一格」就是订 `idle`
    * 那一类事件，不需要再维护一套条件变量。
    */
   private setState(next: AgentNS.AgentState): void {
     const from = this.state;
     if (from === next) return;
     this.state = next;
-    this.emit(`state:${next}` as const, { agent: this, from });
+    // 事件名与钩子同一套词：`idle` 对应 `onIdle`，`working` 是它的对偶格（没有钩子）
+    this.emit(next === "idle" ? "idle" : "working", { agent: this, from });
     if (next === "idle") void this.dispatchHook("onIdle", { agent: this });
   }
 
@@ -1632,7 +1774,7 @@ export class Agent extends AgentContext {
    * 应当已经是终结之后的取值。反过来的话，它读到的是 `working`，会有调用方对一个已经终结的 agent
    * 去做「等它闲下来」这类决定，而那个空闲永远不会到来。
    *
-   * 这里绕开 `setState` 是有意的：`setState` 会再发一条 `state:idle`，而「已终结」已经由下面那条
+   * 这里绕开 `setState` 是有意的：`setState` 会再发一条 `idle`，而「已终结」已经由下面那条
    * 事件说了，一个已经终结的 agent 不该再发出状态变化。
    *
    * 「事件只发一条」与「状态落到 `idle`」是两件事：门关在 `start()` 之前、后来才 `start()` 的那种
@@ -1645,7 +1787,7 @@ export class Agent extends AgentContext {
     this.state = "idle";
     if (this.deathSaid) return;
     this.deathSaid = true;
-    this.emit(this.killed ? "killed" : "stopped", { agent: this });
+    this.emit(this.killed ? "kill" : "stop", { agent: this });
     // 顺序不能反：先发出「已终结」这一条，再把门关上。反过来连那一条都发不出去。
     this.gone = true;
   }
@@ -1687,7 +1829,7 @@ export class Agent extends AgentContext {
         if (reached()) finish();
       };
 
-      for (const type of ["state:working", "state:idle", "stopped", "killed"] as const) {
+      for (const type of ["working", "idle", "stop", "kill"] as const) {
         disposables.push(this.bus.on(type, check));
       }
 
@@ -1712,13 +1854,13 @@ export class Agent extends AgentContext {
     }
     if (this.settled.has(message)) return;
     this.settled.add(message);
-    this.emit("messageFinished", { agent: this, message });
+    this.emit("message-finished", { agent: this, message });
   }
 
   /** 追加一条消息并广播 `messageAdded`：广播点放在唯一的追加口上 */
   append(message: AgentNS.Message): AgentNS.Message {
     const appended = super.append(message);
-    this.emit("messageAdded", { agent: this, message: appended });
+    this.emit("message-added", { agent: this, message: appended });
     // 出生就是终版的那几条（用户说的话、系统注入的）从这里走：出现之后紧接着就是「定稿」
     this.settle(appended);
     return appended;
@@ -1726,7 +1868,7 @@ export class Agent extends AgentContext {
 
   /** 就地改完之后重发同一条（同 id）：只靠「新增」事件，订阅方会永远停在 `pending` 上 */
   private touch(message: AgentNS.Message): void {
-    this.emit("messageChanged", { agent: this, message });
+    this.emit("message-changed", { agent: this, message });
   }
 
   /** 取走 inbox 里的 high InboxEntry 并落成 user 消息（内循环唯一的取走点） */
@@ -1738,7 +1880,7 @@ export class Agent extends AgentContext {
       if (message) this.append(message);
     }
     // 与外循环那处同一口径：写进 messages 之后才报「这些被取走了」
-    this.emit("inboxTaken", { agent: this, entries });
+    this.emit("inbox-taken", { agent: this, entries });
   }
 
   formatTools() {

@@ -111,7 +111,19 @@ export class HostObserver {
       // 一条消息的三条事件说的是同一种事（新增 / 变了 / 没了），差别只在属于谁：带 `subAgent`
       // 的是被派出去那个 Agent 的消息 —— 那些从不入库（随它一起消失），也不属于这段会话的转录，
       // 走 `subagent.message` 按那次工具调用分栏。
-      case "messageAdded":
+      /**
+       * 这一轮请求已经出去了（响应头到了）。转发给客户端只为一件事：阶段行要分开「还在建连」
+       * 与「服务端已受理、等第一个 token」，而那条 assistant 消息在这两段里都是空的。
+       */
+      case "request-open":
+        this.emitEvent({
+          type: "agent.request-open",
+          sessionId: fact.sessionId,
+          messageId: fact.message.id,
+        });
+        return;
+
+      case "message-added":
         if (fact.subAgent !== undefined) {
           return this.subAgentMessage(
             fact.sessionId,
@@ -129,7 +141,7 @@ export class HostObserver {
         });
         return;
 
-      case "messageChanged":
+      case "message-changed":
         if (fact.subAgent !== undefined) {
           return this.subAgentMessage(
             fact.sessionId,
@@ -158,12 +170,12 @@ export class HostObserver {
        *
        * 走 `writeMessage` 而不是直接写库：换手那一档交接期间不落库这条判断只有一处。
        */
-      case "messageFinished":
+      case "message-finished":
         this.writeMessage(fact.sessionId, fact.message);
         return;
 
       // 库里那一行也要消失：留着它，用户会看见一条模型那边已经不存在的消息
-      case "messageRemoved":
+      case "message-removed":
         // subagent 那些一条都没进过库，没有可删的；客户端那边它跟着那次工具调用一起收场
         if (fact.subAgent !== undefined) return;
         this.removeMessage(fact.sessionId, fact.message);
@@ -218,7 +230,7 @@ export class HostObserver {
        * 早于它们，上面那条写不出这三格。core 只在这里给出定型的那条消息，而单条 `usage`
        * 是要跟着消息落库的。
        */
-      case "responseFinished":
+      case "response-finished":
         // subagent 的收口也会转发上来，而它的话从不入库：不分这一支的话，落库那一处会把
         // subagent 的回复写进这段会话的主转录，客户端还会收到一条自己从没 `message.added`
         // 过的 id。
@@ -234,10 +246,10 @@ export class HostObserver {
         this.changedMessage(fact.sessionId, fact.message);
         return;
 
-      case "state:idle":
+      case "idle":
         this.emitEvent(this.statusEvent(fact.sessionId, fact.agent));
         return;
-      case "state:working":
+      case "working":
         // 这一段开始干活 = 它刚动过：把会话行上的 `updatedAt` 推一下，`/sessions` 就按它排。
         // 挂在这一拍而不是每条消息上：一轮下来的消息可能有上百条（流式一片一条），这里一批只
         // 来一次。
@@ -246,16 +258,16 @@ export class HostObserver {
         return;
 
       // 载荷只带 agent，两道开关各读各的现读值：一条事件名说明它动了，值不在这里另报一份
-      case "output:paused":
+      case "inbox-output-paused":
         this.emitEvent(this.pausedEvent(fact.sessionId, fact.agent, "output"));
         return;
-      case "output:resumed":
+      case "inbox-output-resumed":
         this.emitEvent(this.pausedEvent(fact.sessionId, fact.agent, "output"));
         return;
-      case "input:paused":
+      case "inbox-input-paused":
         this.emitEvent(this.pausedEvent(fact.sessionId, fact.agent, "input"));
         return;
-      case "input:resumed":
+      case "inbox-input-resumed":
         this.emitEvent(this.pausedEvent(fact.sessionId, fact.agent, "input"));
         return;
 
@@ -266,7 +278,7 @@ export class HostObserver {
        * 各带的那几条：`inboxTaken` 说「这些离开了」，客户端要的是「还剩哪些」，两者拼起来
        * 才是界面；在宿主里维护一份队列副本去算剩下的，那份副本迟早与 core 的队列对不上。
        */
-      case "inboxAdded":
+      case "inbox-added":
         // 钥匙没有正文也没有 `messageId`：它说的是「输入已经在 `messages` 里了」，
         // 重启之后没有可恢复的东西。
         //
@@ -296,7 +308,7 @@ export class HostObserver {
        * 这条 InboxEntry 还没落到任何地方，删掉它就是那句话凭空消失 —— 留着，重启时放回队列再落一次。
        * 钥匙没进过这张表（它没有 `messageId`），所以先按有没有正文分一次。
        */
-      case "inboxTaken": {
+      case "inbox-taken": {
         const landed: string[] = [];
         for (const entry of fact.entries) {
           if (entry.content === undefined || entry.messageId === undefined) continue;
@@ -322,7 +334,7 @@ export class HostObserver {
       // `materialsFor` 刚把它们交给重装，装回来时会被原样放回队列（「换模型不是杀死」）。
       // 删掉就再也回不来：放回队列那一步刻意不报 `inboxAdded`，库行没有第二个写点。
       // 客户端那一句一并不发：它们排着的顺序没变，推一条空的就成了一句假话。
-      case "inboxCleared":
+      case "inbox-cleared":
         if (this.goingDown) return;
         if (this.deps.isReloading(fact.sessionId)) return;
         try {
@@ -342,14 +354,14 @@ export class HostObserver {
        * 订阅者自身抛出异常 —— 这一条就是「让宿主记一句」：订阅者只是看，被观察的 Agent 照常跑。
        * 运行时那一侧已经在自己的记录里说过一次，宿主这一侧的出口是同一个 `onError`。
        */
-      case "observerFailed":
+      case "observer-failed":
         this.deps.onError(fact.error, "observer-failed");
         return;
 
       /**
-       * 其余带 `sessionId` 的事实这一版不推：`turnStarted` / `turnFinished` / `toolStarted` /
-       * `toolFinished` / `subAgentStarted` / `subAgentFinished` / `requestSent` / `denied` /
-       * `started` / `stopped` / `killed` / `aborted`。老行为里它们不收（客户端看的是状态、开关、
+       * 其余带 `sessionId` 的事实这一版不推：`inner-loop-*` / `outer-loop-*` / `tool-*` /
+       * `unknown-tool` / `sub-agent-*` / `request-ready` / `request-open` / `denied` /
+       * `start` / `stop` / `kill` / `abort`。老行为里它们不收（客户端看的是状态、开关、
        * 消息与队列那几格），这一段只搬老行为，没人在用的不新接。
        */
       default:
@@ -366,7 +378,7 @@ export class HostObserver {
       type: "agent.paused",
       sessionId,
       side,
-      paused: side === "input" ? agent.isInputPaused : agent.isOutputPaused,
+      paused: side === "input" ? agent.isInboxInputPaused : agent.isInboxOutputPaused,
     };
   }
 

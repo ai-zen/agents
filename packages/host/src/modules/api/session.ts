@@ -126,8 +126,8 @@ export function sessionRouter(deps: HostApiDeps, api: Trpc) {
           session,
           live: {
             state: agent.state,
-            inputPaused: agent.isInputPaused,
-            outputPaused: agent.isOutputPaused,
+            inputPaused: agent.isInboxInputPaused,
+            outputPaused: agent.isInboxOutputPaused,
             handingOff: deps.handoff.isHandingOff(session.id),
           },
           messages: [...agent.messages],

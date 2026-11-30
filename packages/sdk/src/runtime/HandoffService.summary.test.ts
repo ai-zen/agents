@@ -70,13 +70,13 @@ function makeAgent(client: OpenAI) {
     modelConfig: { temperature: 0.3 },
     client,
     use() {},
-    // 开关的最小表面：summary 那一档会自己关开关；开开关归宿主，SDK 不再调 `resumeOutput`
-    isOutputPaused: false,
-    pauseOutput() {
-      this.isOutputPaused = true;
+    // 开关的最小表面：summary 那一档会自己关开关；开开关归宿主，SDK 不再调 `resumeInboxOutput`
+    isInboxOutputPaused: false,
+    pauseInboxOutput() {
+      this.isInboxOutputPaused = true;
     },
-    resumeOutput() {
-      this.isOutputPaused = false;
+    resumeInboxOutput() {
+      this.isInboxOutputPaused = false;
     },
   };
 }

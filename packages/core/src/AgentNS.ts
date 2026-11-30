@@ -19,7 +19,7 @@ export namespace AgentNS {
     Pending = "pending",
     Completed = "completed",
     Error = "error",
-    Aborted = "aborted",
+    Aborted = "abort",
     Writing = "writing",
   }
 
@@ -196,7 +196,7 @@ export namespace AgentNS {
    * - `idle`：队列真空，且没有正在跑的那一批。中间那一拍（队列里还压着条目、但尚未取走）不报
    *   闲，否则等在外面的 subagent 会在半截处收走结果。
    *
-   * 「从下一批起还收不投递」不在这一格里，它是另一处状态（`Agent.isOutputPaused`）。两件事压在
+   * 「从下一批起还收不投递」不在这一格里，它是另一处状态（`Agent.isInboxOutputPaused`）。两件事压在
    * 同一格上必然有一格报不出来：暂停取走期间投进来的那批照跑，跑完就该报闲，而那个开关仍是
    * true；压成一格的话，这一拍报不出两个取值，另一个必然丢。
    *

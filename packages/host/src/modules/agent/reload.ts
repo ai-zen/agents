@@ -63,7 +63,7 @@ export async function reloadDefinition(
       try {
         const materials = await deps.materials(session);
         // 现读输出开关，读在杀之前：它长在旧 Agent 的队列上，杀完就一并没了
-        const outputPaused = running.isOutputPaused;
+        const outputPaused = running.isInboxOutputPaused;
         // 窗口只罩住杀与装：取材料那一步要删掉的是「已经落过地」的 InboxEntry（`materialsFor` 做的），
         // 那几条本来就该没了，与这一次清空无关
         deps.reloads.enter(session.id);
@@ -71,7 +71,7 @@ export async function reloadDefinition(
           deps.runtime.kill(session.id);
           const agent = await deps.runtime.wake(session.id, materials);
           // 只关输出开关：新 Agent 的输入开关与忙闲是它自己的观测值，不替用户改
-          if (outputPaused) agent.pauseOutput();
+          if (outputPaused) agent.pauseInboxOutput();
         } finally {
           // 装不起来也要退出去：窗口留着关不掉的话，这段会话此后每一次真的被杀死都不再作废
           // 库里那几行

@@ -275,7 +275,7 @@ describe("后台任务的结果投不回那段会话时，宿主日志里有那�
     // 先投成功，那验到的就是「投递成功」而不是「投不回去」
     app.runtime.kill(sessionId);
     // 队列这一刻已经关了 —— 此后每一次投递都被它挡回来
-    expect(agent.isInputPaused).toBe(true);
+    expect(agent.isInboxInputPaused).toBe(true);
 
     // 工具调用本身照常给出回执：丢的是将来才回来的那份结果
     expect((await started).started).toBe(true);

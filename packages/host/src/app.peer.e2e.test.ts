@@ -376,7 +376,7 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
     const lead = agentOf(leadId);
 
     // 关掉它的输出开关：这句话就停在排队区里，看得见（开着的时候它一取就走）
-    await client.mutation("runtime.agent.pauseOutput", { sessionId: peerId });
+    await client.mutation("runtime.agent.pauseInboxOutput", { sessionId: peerId });
     expect((await opened(peerId)).live?.outputPaused).toBe(true);
 
     const accepted = await callTool(toolOf(lead, POST_MESSAGE_TOOL), lead, {
@@ -391,7 +391,7 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
     const paused = await opened(peerId);
     expect(paused.inbox.map(entryText)).toContain(TO_PEER);
 
-    await client.mutation("runtime.agent.resumeOutput", { sessionId: peerId });
+    await client.mutation("runtime.agent.resumeInboxOutput", { sessionId: peerId });
 
     // 开开关之后它取走，这句话成了它自己记忆里的一条用户消息，署名是发起方那一格现读的名字
     await until(async () => {
@@ -408,7 +408,7 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
   }, 60_000);
 
   it("反向：那一段会话也能投回开它的那一段", async () => {
-    await client.mutation("runtime.agent.pauseOutput", { sessionId: leadId });
+    await client.mutation("runtime.agent.pauseInboxOutput", { sessionId: leadId });
     expect((await opened(leadId)).live?.outputPaused).toBe(true);
 
     const peer = agentOf(peerId);
@@ -421,7 +421,7 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
     const paused = await opened(leadId);
     expect(paused.inbox.map(entryText)).toContain(TO_LEAD);
 
-    await client.mutation("runtime.agent.resumeOutput", { sessionId: leadId });
+    await client.mutation("runtime.agent.resumeInboxOutput", { sessionId: leadId });
 
     await until(async () => {
       const view = await opened(leadId);

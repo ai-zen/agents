@@ -130,35 +130,39 @@ const user = (content: string): AgentNS.InboxInput => ({
  * —— 「一条事实都没漏听」是第五个用例的前提，漏听一条，那条断言就不再成立。
  */
 const ALL_EVENTS: { readonly [K in keyof AgentEvents]: K } = {
-  started: "started",
-  stopped: "stopped",
-  killed: "killed",
-  "state:idle": "state:idle",
-  "state:working": "state:working",
-  "output:paused": "output:paused",
-  "output:resumed": "output:resumed",
-  "input:paused": "input:paused",
-  "input:resumed": "input:resumed",
-  aborted: "aborted",
-  inboxAdded: "inboxAdded",
-  inboxTaken: "inboxTaken",
-  inboxCleared: "inboxCleared",
-  messageAdded: "messageAdded",
-  messageChanged: "messageChanged",
-  messageRemoved: "messageRemoved",
-  messageFinished: "messageFinished",
+  start: "start",
+  stop: "stop",
+  kill: "kill",
+  abort: "abort",
+  idle: "idle",
+  working: "working",
+  "inbox-output-paused": "inbox-output-paused",
+  "inbox-output-resumed": "inbox-output-resumed",
+  "inbox-input-paused": "inbox-input-paused",
+  "inbox-input-resumed": "inbox-input-resumed",
+  "outer-loop-start": "outer-loop-start",
+  "outer-loop-end": "outer-loop-end",
+  "inner-loop-start": "inner-loop-start",
+  "inner-loop-end": "inner-loop-end",
+  "tool-start": "tool-start",
+  "tool-end": "tool-end",
+  "unknown-tool": "unknown-tool",
+  "sub-agent-start": "sub-agent-start",
+  "sub-agent-end": "sub-agent-end",
+  "inbox-added": "inbox-added",
+  "inbox-taken": "inbox-taken",
+  "inbox-cleared": "inbox-cleared",
+  "message-added": "message-added",
+  "message-changed": "message-changed",
+  "message-removed": "message-removed",
+  "message-finished": "message-finished",
   delta: "delta",
-  requestSent: "requestSent",
-  responseFinished: "responseFinished",
-  turnStarted: "turnStarted",
-  turnFinished: "turnFinished",
-  toolStarted: "toolStarted",
-  toolFinished: "toolFinished",
-  subAgentStarted: "subAgentStarted",
-  subAgentFinished: "subAgentFinished",
+  "request-ready": "request-ready",
+  "request-open": "request-open",
+  "response-finished": "response-finished",
   denied: "denied",
   failed: "failed",
-  observerFailed: "observerFailed",
+  "observer-failed": "observer-failed",
 };
 
 /** 全部名字，按表里的顺序 */
@@ -188,10 +192,10 @@ describe("一趟请求的边界", () => {
       message: AgentNS.Message;
       status?: AgentNS.MessageStatus;
     }> = [];
-    agent.on("turnStarted", (payload) =>
+    agent.on("inner-loop-start", (payload) =>
       boundaries.push({ at: "开始", message: payload.message, status: payload.message.status }),
     );
-    agent.on("turnFinished", (payload) =>
+    agent.on("inner-loop-end", (payload) =>
       boundaries.push({ at: "结束", message: payload.message, status: payload.message.status }),
     );
 
@@ -202,17 +206,17 @@ describe("一趟请求的边界", () => {
     // 一条占位（`messageAdded`）+ 四条边界事实：这一趟从「有了那条占位」到「它定型」的全程
     const boundary = names.filter(
       (name) =>
-        name === "turnStarted" ||
-        name === "requestSent" ||
-        name === "responseFinished" ||
-        name === "turnFinished",
+        name === "inner-loop-start" ||
+        name === "request-ready" ||
+        name === "response-finished" ||
+        name === "inner-loop-end",
     );
-    expect(boundary).toEqual(["turnStarted", "requestSent", "responseFinished", "turnFinished"]);
+    expect(boundary).toEqual(["inner-loop-start", "request-ready", "response-finished", "inner-loop-end"]);
 
     // `turnStarted` 排在 `runTurn` 之前：占位先进历史，它才说话
-    expect(names.indexOf("messageAdded")).toBeLessThan(names.indexOf("turnStarted"));
+    expect(names.indexOf("message-added")).toBeLessThan(names.indexOf("inner-loop-start"));
     // 收流结束在 `turnFinished` 之前：那一趟的全部事实都落在这一对之间
-    expect(names.indexOf("responseFinished")).toBeLessThan(names.indexOf("turnFinished"));
+    expect(names.indexOf("response-finished")).toBeLessThan(names.indexOf("inner-loop-end"));
 
     // 开始那一刻它还是 `pending`，结束那一刻它已经定型；
     // 两下交的是同一个实例、也就是历史里那一条
@@ -251,15 +255,15 @@ describe("一趟请求的边界", () => {
     await settled(agent);
 
     // 第一趟的尾巴排在它引出的工具之后：工具跑完、钩子跑完，才说「这一趟结束」
-    expect(names.indexOf("toolFinished")).toBeGreaterThanOrEqual(0);
-    expect(names.indexOf("toolFinished")).toBeLessThan(names.indexOf("turnFinished"));
+    expect(names.indexOf("tool-end")).toBeGreaterThanOrEqual(0);
+    expect(names.indexOf("tool-end")).toBeLessThan(names.indexOf("inner-loop-end"));
 
     // 模型要了两次答复（第一趟带工具调用、第二趟收尾），所以头与尾各两条，而且成对先后
-    expect(names.filter((name) => name === "turnStarted" || name === "turnFinished")).toEqual([
-      "turnStarted",
-      "turnFinished",
-      "turnStarted",
-      "turnFinished",
+    expect(names.filter((name) => name === "inner-loop-start" || name === "inner-loop-end")).toEqual([
+      "inner-loop-start",
+      "inner-loop-end",
+      "inner-loop-start",
+      "inner-loop-end",
     ]);
 
     agent.stop();
@@ -280,8 +284,8 @@ describe("一趟请求的边界", () => {
     await settled(agent);
 
     // 拒在造 assistant 占位之前：没有占位就是没有事实，一对事件都不发
-    expect(names).not.toContain("turnStarted");
-    expect(names).not.toContain("turnFinished");
+    expect(names).not.toContain("inner-loop-start");
+    expect(names).not.toContain("inner-loop-end");
     expect(agent.messages.some((message) => message.role === AgentNS.Role.Assistant)).toBe(false);
     expect(create).not.toHaveBeenCalled();
 
@@ -314,9 +318,9 @@ describe("一趟请求的边界", () => {
     gated.release();
     await settled(agent);
 
-    expect(names).toContain("turnStarted");
+    expect(names).toContain("inner-loop-start");
     // 中断的那一趟一定有尾巴：订阅者要靠它结算用量、冲刷这一笔
-    expect(names.filter((name) => name === "turnFinished")).toHaveLength(1);
+    expect(names.filter((name) => name === "inner-loop-end")).toHaveLength(1);
 
     const assistant = agent.messages.find((message) => message.role === AgentNS.Role.Assistant)!;
     expect(assistant.status).toBe(AgentNS.MessageStatus.Aborted);
@@ -332,7 +336,7 @@ describe("定稿", () => {
     agent: Agent,
   ): Array<{ message: AgentNS.Message; status?: AgentNS.MessageStatus }> {
     const finished: Array<{ message: AgentNS.Message; status?: AgentNS.MessageStatus }> = [];
-    agent.on("messageFinished", (payload) =>
+    agent.on("message-finished", (payload) =>
       finished.push({ message: payload.message, status: payload.message.status }),
     );
     return finished;
@@ -360,9 +364,9 @@ describe("定稿", () => {
     expect(finished[0]!.status).toBe(AgentNS.MessageStatus.Completed);
 
     // 位置：最后一片 delta 之后，`responseFinished` 之后（「到此为止」排在「现在变成了这样」之后）
-    const at = names.indexOf("messageFinished");
+    const at = names.indexOf("message-finished");
     expect(at).toBeGreaterThan(names.lastIndexOf("delta"));
-    expect(at).toBeGreaterThan(names.indexOf("responseFinished"));
+    expect(at).toBeGreaterThan(names.indexOf("response-finished"));
 
     agent.stop();
     await agent.start();
@@ -382,7 +386,7 @@ describe("定稿", () => {
     const said = agent.messages.find((message) => message.role === AgentNS.Role.User)!;
 
     // 出生就是终版：`messageAdded` 之后紧接着就是它（同一次 `append` 里发出去的两条）
-    expect(names.indexOf("messageFinished")).toBe(names.indexOf("messageAdded") + 1);
+    expect(names.indexOf("message-finished")).toBe(names.indexOf("message-added") + 1);
     // 同一条消息恰一条：后面（修尾、收尾）不会再报一次
     expect(finished.filter((entry) => entry.message === said)).toHaveLength(1);
     expect(finished.find((entry) => entry.message === said)!.status).toBe(
@@ -460,7 +464,7 @@ describe("序号与时刻", () => {
     await settled(agent);
 
     // 工具那一趟真的发生了（不然这一条问的事件太少）
-    expect(facts.some((fact) => fact.name === "toolFinished")).toBe(true);
+    expect(facts.some((fact) => fact.name === "tool-end")).toBe(true);
 
     // 序号是这个 Agent 自己的那一条链：1、2、3……不重、不掉、不跳
     const seqs = facts.map((fact) => fact.seq);
@@ -496,7 +500,7 @@ describe("序号与时刻", () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     const last = facts.at(-1)!;
-    expect(last.name).toBe("killed");
+    expect(last.name).toBe("kill");
     // 号 = 收到的条数：门后面的那几条一条都没发出来，号也没被偷偷加
     expect(last.seq).toBe(facts.length);
   });
@@ -532,8 +536,8 @@ describe("死了之后不再有事实", () => {
     await death;
 
     // 「我要没了」恰有一条，而且它是最后一条 —— 之后一条事实都没有
-    expect(names.filter((name) => name === "killed")).toHaveLength(1);
-    expect(names.indexOf("killed")).toBe(names.length - 1);
+    expect(names.filter((name) => name === "kill")).toHaveLength(1);
+    expect(names.indexOf("kill")).toBe(names.length - 1);
 
     // 内存里照样定型了，只是没往外说
     const assistant = agent.messages.find((message) => message.role === AgentNS.Role.Assistant)!;
@@ -571,8 +575,8 @@ describe("死了之后不再有事实", () => {
     //
     // 为什么这一条分得出来：迟到的失败是在 `killed` 之后才炸的，它只可能排在那一条后头，
     // 所以门不在就一定会多出一条 `failed` —— 上一条在门去掉之后照样绿，这一条不行。
-    expect(names.filter((name) => name === "killed")).toHaveLength(1);
+    expect(names.filter((name) => name === "kill")).toHaveLength(1);
     expect(names.indexOf("failed")).toBe(-1);
-    expect(names.indexOf("killed")).toBe(names.length - 1);
+    expect(names.indexOf("kill")).toBe(names.length - 1);
   });
 });

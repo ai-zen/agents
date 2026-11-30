@@ -241,7 +241,7 @@ describe("createCallSkillSubAgentTool", () => {
       },
     });
     const startEvent = vi.fn();
-    host.on("subAgentStarted", startEvent);
+    host.on("sub-agent-start", startEvent);
 
     const result = await tool.exec(
       buildCtx(host, { skill_id: "git", task: "commit these changes" }),
