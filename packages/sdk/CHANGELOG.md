@@ -1,3 +1,11 @@
+## [2.0.0-alpha.6] - 2026-11-30
+
+### Added
+
+- **`SDK_VERSION`** — the package version as a constant, exported from the package root, for the same
+  reason `CORE_VERSION` exists: this package is inlined into client bundles and has no
+  `package.json` to read at runtime. A test in `@ai-zen/agents-host` asserts it matches the real one.
+
 ## [2.0.0-alpha.5] - 2026-11-30
 
 > Follows the kernel's event rename: the runtime forwards kernel events under their own names, so the

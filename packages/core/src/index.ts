@@ -1,3 +1,4 @@
+export { CORE_VERSION } from "./version.js";
 export * from "./AgentNS.js";
 export * from "./Common.js";
 export * from "./Tools/index.js";

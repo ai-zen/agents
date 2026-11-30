@@ -1,5 +1,15 @@
 # Changelog
 
+## [5.0.0-alpha.6] - 2026-11-30
+
+### Added
+
+- **`CORE_VERSION`** — the package version as a constant, exported from the package root. It is
+  written into the source rather than read from `package.json` at runtime, because this package gets
+  inlined into client bundles where no `package.json` of its own exists. `@ai-zen/agents-host` keeps
+  a test asserting it matches this package's `package.json`, so a forgotten bump is red rather than
+  silent.
+
 ## [5.0.0-alpha.5] - 2026-11-30
 
 > The event names had drifted into three dialects (camel case, `state:idle` style, and a third set

@@ -3,6 +3,22 @@
 All notable changes to `@ai-zen/agents-host` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions use SemVer.
 
+## [0.2.0-alpha.4] - 2026-11-30
+
+### Changed
+
+- **`host.version` reports which `core` and `sdk` it is running** — the reply is now
+  `{ version, deps: { core, sdk } }`. Only the host can say this: a remote host runs its own set of
+  packages, unrelated to whatever a client has inlined into its bundle, so a client that wants to
+  answer "what is actually running over there" has no other source. The first reader is the CLI's
+  `/version`.
+
+### Added
+
+- **`versions.test.ts`** — the two version constants exported by `core` and `sdk` are checked
+  against their `package.json` files here, since that is the one package in the release with node
+  types and no bundling.
+
 ## [0.2.0-alpha.3] - 2026-11-30
 
 > Follows the kernel's event rename, and forwards one more fact: whether the request has been

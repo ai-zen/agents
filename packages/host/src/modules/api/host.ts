@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { CORE_VERSION } from "@ai-zen/agents-core";
+import { SDK_VERSION } from "@ai-zen/agents-sdk";
+
 import type { HostApiDeps } from "./deps.js";
 import type { Trpc } from "./trpc.js";
 
@@ -11,9 +14,23 @@ import type { Trpc } from "./trpc.js";
  */
 export function hostRouter(deps: HostApiDeps, api: Trpc) {
   return api.router({
+    /**
+     * 宿主是哪一版，以及它这一份里跑的 `core` / `sdk` 是哪两版。
+     *
+     * 后者只能由宿主自己说：远端宿主跑的是另一套包，客户端内联的那份与它无关。客户端拿这三格
+     * 回答「现在这套到底在跑什么」—— `/version` 就是它的第一个读者。
+     */
     version: api.procedure
-      .output(z.object({ version: z.string() }))
-      .query(() => ({ version: deps.updates.version() })),
+      .output(
+        z.object({
+          version: z.string(),
+          deps: z.object({ core: z.string(), sdk: z.string() }),
+        }),
+      )
+      .query(() => ({
+        version: deps.updates.version(),
+        deps: { core: CORE_VERSION, sdk: SDK_VERSION },
+      })),
 
     upgrade: api.procedure
       .input(z.object({ version: z.string().min(1) }))
