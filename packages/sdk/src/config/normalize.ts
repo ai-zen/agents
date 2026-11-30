@@ -158,9 +158,9 @@ export function normalizeAbortStrategies(config: AppConfig): boolean {
  *
  * `capabilities.filesApi` 是能力位里的一项 —— 它把 `view_image` 的判定从「端点 id
  * 是不是 `deepseek`」改成「看这一位」，而出厂只有 deepseek 打了 `true`。
- * 但端点不参与出厂托管（`ConfigManager.syncManagedModels` 明写「保持用户配置」），
- * 这一格也就没有别的路径会补 —— 只要配置里它是空的，这个 deepseek 端点的
- * `supportsFilesApi()` 就恒为 `false`：
+ * 端点本身只补缺不覆盖（`ConfigManager.withFactoryEndpoints`：缺的同 id 端点整条补上，已在配置里的
+ * 一个字段都不改），于是「端点还在、但缺这一块」的情形没有别的路径会补 —— 只要这一格是空的，
+ * 这个 deepseek 端点的 `supportsFilesApi()` 就恒为 `false`：
  *
  *   · 出厂承诺的「deepseek 走 Files API」对这些配置从未生效；
  *   · 而且全程静默 —— 「未声明能力位」和「缺 apiKey」两个分支都不发 warning，

@@ -542,7 +542,7 @@ describe("配置面：默认项", () => {
 /**
  * 改过的模型必须活过下一次启动。
  *
- * `ensureDefaultConfig()` 每次启动都跑一遍出厂同步（`syncManagedModels`），而那条规则是
+ * `ensureDefaultConfig()` 每次启动都跑一遍出厂同步（`syncManagedConfig`），而那条规则是
  * 「没标 `custom: true` 的一律整条换成出厂定义」。所以写入这一侧必须把用户改过的那一条转成
  * 自有 —— 否则表现就是「改完当场生效、重启之后全变回出厂值」，而且界面上一点线索都没有。
  */

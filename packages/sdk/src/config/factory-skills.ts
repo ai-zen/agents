@@ -5,7 +5,7 @@
  * SDK 用 `tsc` 直接编译，不拷贝非 TS 资源；内容内联后 `dist/` 天然携带，
  * 无需额外打包步骤，也不依赖包内相对资源路径。
  *
- * 覆盖策略（与 `syncManagedModels` 同构）：
+ * 覆盖策略（与 `syncManagedConfig` 同构）：
  *   - 磁盘上的 SKILL.md frontmatter 里写了 `custom: "true"` → 视为用户自有，永不被覆盖；
  *   - 否则每次 `ConfigManager.bootstrap()` 同步为当前版本内容（模板属于产品行为，
  *     改进了就要让老用户吃到）。

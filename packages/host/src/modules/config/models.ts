@@ -32,7 +32,7 @@ export class ModelService {
       );
     }
 
-    // 新建的就是用户自有的：不打这一位，下次启动的出厂同步（`syncManagedModels`）
+    // 新建的就是用户自有的：不打这一位，下次启动的出厂同步（`syncManagedConfig`）
     // 会把它当成「出厂清单里已经没有的那一条」直接丢掉 —— 用户刚加的模型一夜之间没了
     const next: ModelDefinition = { ...model, custom: true };
     await this.assertWritable(next, current);
@@ -47,7 +47,7 @@ export class ModelService {
     /**
      * 改过的那一条从出厂托管转成用户自有。
      *
-     * 不转的后果是「改完当场生效、下次启动又变回去」：`syncManagedModels` 只保留 `custom === true`
+     * 不转的后果是「改完当场生效、下次启动又变回去」：`syncManagedConfig` 只保留 `custom === true`
      * 的条目，其余一律替换成出厂定义 —— 用户把阈值从 400K 调到 600K、把特性开关打开，重启之后
      * 全被抹回出厂值，而且界面上看不出是为什么。
      *

@@ -278,17 +278,60 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     await expect(fs.access(join(testDir, "config.json"))).resolves.toBeUndefined();
   });
 
-  it("文件已存在 → 保留用户端点，模型清单同步为出厂最新", async () => {
+  it("文件已存在 → 缺的出厂端点补上，模型清单同步为出厂最新", async () => {
     testDir = await tempDir();
     const mgr = makeManager(testDir);
     await mgr.write({ endpoints: [], models: [] });
 
     const cfg = await mgr.ensureDefaultConfig();
 
-    // 端点不属于托管范围，原样保留
-    expect(cfg.endpoints).toEqual([]);
+    // 端点只补缺：出厂那几条按出厂顺序补上，密钥留空等用户填
+    expect(cfg.endpoints.map((e) => e.id)).toEqual(DEFAULT_APP_CONFIG.endpoints.map((e) => e.id));
+    expect(cfg.endpoints.every((e) => e.apiKey === "")).toBe(true);
     // 空模型清单被补齐为出厂最新定义
     expect(cfg.models.map((m) => m.id)).toEqual(DEFAULT_APP_CONFIG.models.map((m) => m.id));
+  });
+
+  it("已有的端点一个字段都不动：旧端点在后、用户自建的在前", async () => {
+    testDir = await tempDir();
+    const mgr = makeManager(testDir);
+    await mgr.write({
+      endpoints: [
+        {
+          id: "my-gateway",
+          name: "自建网关",
+          baseUrl: "https://gw.example/v1",
+          apiKey: "sk-mine",
+          headers: { "x-tenant": "a" },
+        },
+        { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", apiKey: "sk-ds" },
+      ],
+      models: [],
+    });
+
+    const cfg = await mgr.ensureDefaultConfig();
+
+    const mine = cfg.endpoints.find((e) => e.id === "my-gateway");
+    const ds = cfg.endpoints.find((e) => e.id === "deepseek");
+    expect(mine).toMatchObject({ apiKey: "sk-mine", headers: { "x-tenant": "a" } });
+    expect(ds?.apiKey).toBe("sk-ds");
+    // 用户那两条排在前面，缺的出厂端点按出厂顺序接在后面
+    expect(cfg.endpoints.slice(0, 2).map((e) => e.id)).toEqual(["my-gateway", "deepseek"]);
+    expect(cfg.endpoints.map((e) => e.id)).toEqual([
+      "my-gateway",
+      "deepseek",
+      ...DEFAULT_APP_CONFIG.endpoints.map((e) => e.id).filter((id) => id !== "deepseek"),
+    ]);
+  });
+
+  it("再启动一次：不重复补、也不改写已有端点", async () => {
+    testDir = await tempDir();
+    const mgr = makeManager(testDir);
+    await mgr.write({ endpoints: [], models: [] });
+    const first = await mgr.ensureDefaultConfig();
+    const second = await mgr.ensureDefaultConfig();
+
+    expect(second.endpoints).toEqual(first.endpoints);
   });
 
   it("模型同步：未标 custom 的旧模型被替换为出厂最新定义", async () => {

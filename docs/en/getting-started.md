@@ -49,6 +49,8 @@ The first start writes `<data root>/config.json`. Its four factory endpoints all
 
 Fill in the key of the one you use and it runs. The default agent is bound to `deepseek-flash`, which belongs to the `deepseek` endpoint.
 
+When a factory endpoint is missing from the configuration, startup adds it back in full (with an empty `apiKey`); endpoints that are already there keep every field, keys and custom headers included.
+
 ## Starting a host from source
 
 ```bash

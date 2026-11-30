@@ -1,6 +1,11 @@
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
-import type { AppConfig, AgentDefinition, ReasoningPresets } from "../types/index.js";
+import type {
+  AppConfig,
+  AgentDefinition,
+  EndpointDefinition,
+  ReasoningPresets,
+} from "../types/index.js";
 import { SILENT_LOG, type LogSink } from "../shared/logger.js";
 import {
   DEFAULT_AGENT_ID,
@@ -115,7 +120,7 @@ export class ConfigManager {
   /**
    * 确保 config.json 存在。不存在时写入出厂默认配置 DSL。
    *
-   * 已存在时执行「出厂模型清单同步」（见 syncManagedModels）：
+   * 已存在时执行「出厂清单同步」（见 syncManagedConfig）：
    * models / imageModels 中凡是没有 `custom: true` 的 InboxEntry 一律视为出厂托管，
    * 会被移除并替换为 DEFAULT_APP_CONFIG 中的最新定义；标了 `custom: true` 的
    * InboxEntry 视为用户自有，原样保留。同步结果与磁盘内容一致时不写盘。
@@ -130,7 +135,7 @@ export class ConfigManager {
 
     // 先把缺的字段补成出厂值，再同步出厂模型清单；两者结果与磁盘原文不同才写盘
     const normalized = normalizeConfig(onDisk).config;
-    const synced = syncManagedModels(normalized);
+    const synced = syncManagedConfig(normalized);
     if (JSON.stringify(synced) !== JSON.stringify(onDisk)) {
       await this.write(synced);
     }
@@ -315,7 +320,7 @@ export class ConfigManager {
   /**
    * 释放 / 同步出厂思考策略。
    *
-   * 覆盖策略与 `syncManagedModels` 同构，按策略逐个判断（粒度到单个策略）：
+   * 覆盖策略与 `syncManagedConfig` 同构，按策略逐个判断（粒度到单个策略）：
    *   - 文件不存在 → 写入出厂种子；
    *   - 某策略标了 `custom: true` → 用户自有，原样保留；
    *   - 某策略未标 → 用出厂版覆盖该策略（内容相同则不写盘）；
@@ -369,7 +374,7 @@ export class ConfigManager {
   /**
    * 释放 / 同步出厂 Skill。
    *
-   * 覆盖策略与 `syncManagedModels` 同构：
+   * 覆盖策略与 `syncManagedConfig` 同构：
    *   - 磁盘上不存在 → 写入出厂内容；
    *   - 存在且 frontmatter 标了 `custom: "true"` → 用户自有，原样保留；
    *   - 存在但未标 → 视为出厂托管，同步为当前版本内容（内容相同则不写盘）。
@@ -487,9 +492,27 @@ export class ConfigManager {
 }
 
 /**
- * 同步出厂托管的模型清单（与默认 Agent 的 custom 机制一致）。
+ * 出厂清单里有、配置里没有的端点补上，返回新数组。
  *
- * 规则：
+ * `apiKey` 显式留空：出厂定义里的那一格是占位，不是凭证 —— 即便哪天出厂文件里写了什么，
+ * 也不该被当成用户的密钥灌进配置里。已有端点一个都不动（同一份对象原样带出），用户自己建的
+ * 端点也原样留在前面，补上来的按出厂顺序追加在末尾。
+ *
+ * 删掉一个出厂端点之后它下次启动会回来：端点表里没有哪一格记着「用户删过这个 id」。
+ * 要记住那件事得另加一格（比如 `removedEndpoints`），而那是另一种决定。
+ */
+export function withFactoryEndpoints(existing: readonly EndpointDefinition[]): EndpointDefinition[] {
+  const present = new Set(existing.map((endpoint) => endpoint.id));
+  const appended = (DEFAULT_APP_CONFIG.endpoints ?? [])
+    .filter((endpoint) => !present.has(endpoint.id))
+    .map((endpoint) => ({ ...endpoint, apiKey: "" }));
+  return appended.length === 0 ? [...existing] : [...existing, ...appended];
+}
+
+/**
+ * 同步出厂托管的那两份清单：模型（含图片模型）与端点。
+ *
+ * 模型（与默认 Agent 的 custom 机制一致）：
  * - 未标 `custom: true` 的 InboxEntry → 由 SDK 托管，从结果中移除，改用 defaults 中的最新定义；
  * - 标了 `custom: true` 的 InboxEntry → 用户自有，原样保留；与出厂定义同 id 时用户版本优先；
  * - 默认模型 ID（defaultImageModel / defaultMigrationModel）
@@ -499,9 +522,13 @@ export class ConfigManager {
  * 的模型时，`createAgent` 会在真要跑的时候报 `ModelDefinition "x" not found` —— 那时用户看得见自己
  * 刚删了什么；而在这里默默换成别的模型，只会让「我明明没改它」变成一宗悬案。
  *
- * 端点（endpoints）不参与托管，始终保持用户配置。
+ * 端点：只补缺，不动已有的。出厂清单里有、配置里没有同 id 的那一条追加到末尾（`apiKey` 留空，
+ * 等用户自己填）；同 id 已经在那儿的，`apiKey`、`capabilities`、用户加的 `headers` 一个字段都不改。
+ * 补这一手的原因：模型清单是整份托管的，出厂新增一个端点往往伴随一批模型；端点不补的话那些模型
+ * 就指着一条不存在的端点 —— 选择器里看得见、跑起来 `createModel` 报「端点没配」，而客户端
+ * 没有任何一处能把那条端点变出来。
  */
-export function syncManagedModels(config: AppConfig): AppConfig {
+export function syncManagedConfig(config: AppConfig): AppConfig {
   const pick = <T extends { id: string; custom?: boolean }>(
     existing: T[] | undefined,
     defaults: T[],
@@ -514,6 +541,7 @@ export function syncManagedModels(config: AppConfig): AppConfig {
 
   const models = pick(config.models, DEFAULT_APP_CONFIG.models);
   const imageModels = pick(config.imageModels, DEFAULT_APP_CONFIG.imageModels ?? []);
+  const endpoints = withFactoryEndpoints(config.endpoints ?? []);
 
   const modelIds = new Set(models.map((m) => m.id));
   const imageIds = new Set(imageModels.map((m) => m.id));
@@ -525,6 +553,7 @@ export function syncManagedModels(config: AppConfig): AppConfig {
 
   return {
     ...config,
+    endpoints,
     models,
     imageModels,
     defaultImageModel: resolve(

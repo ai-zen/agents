@@ -118,7 +118,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   // 更新策略：本清单为「出厂托管」清单。用户 config.json 中凡未标 `custom: true`
   // 的模型（含 imageModels）在初始化时一律被移除并替换为本清单中的最新定义；
   // 标了 `custom: true` 的 InboxEntry 视为用户自有，原样保留。实现见
-  // ConfigManager.syncManagedModels。
+  // ConfigManager.syncManagedConfig。
   //
   // tokenThresholds 的两条线：handoff（软线，交接触发）与 guard（硬线，请求前强行阻断）。
   // 出厂口径是窗口的 40% / 80%：40% 处开始劝交接（留足换手的余量），80% 处不许再发
@@ -128,7 +128,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   // reasoningPreset：应用层元数据，SDK 不解释（既不参与请求参数生成，也不影响运行行为）。
   // 它由客户端（如 CLI）自己定义含义：指向哪张思考档位表、`/think` 能选哪几档。
   // 之所以留在出厂定义里：字段声明与行为消费是两件事，出厂模型需要把它带上，
-  // 否则 `syncManagedModels` 会用出厂定义整块覆盖并抹掉应用声明的值。
+  // 否则 `syncManagedConfig` 会用出厂定义整块覆盖并抹掉应用声明的值。
   // 不写这个字段 = 应用层视作「不可调档」（如 GLM-4.7 强制思考且无 reasoning_effort 参数）。
   models: [
     {
