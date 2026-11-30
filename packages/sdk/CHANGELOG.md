@@ -1,3 +1,22 @@
+## [2.0.0-alpha.4] - 2026-11-30
+
+> One gap closed: a factory endpoint missing from `config.json` is now added back at startup. The
+> model list was always managed as a whole, so a factory release that brought new models could leave
+> them pointing at an endpoint that was never in the file — visible in every picker, failing only
+> when a request was actually made.
+
+### Added
+
+- **`withFactoryEndpoints()`** — every factory endpoint whose id is absent from the configuration is
+  appended in factory order with an empty `apiKey`, while endpoints that are already there keep every
+  field: keys, `capabilities`, user-added `headers`. A user-created endpoint stays where it was, in
+  front of the ones added back.
+
+### Changed
+
+- **`syncManagedModels()` → `syncManagedConfig()`** — it now looks after two managed lists, models
+  (with image models) and endpoints, so the old name had stopped describing it.
+
 ## [2.0.0-alpha.3] - 2026-11-30
 
 > Two protocol layers moved under this package and one provider was added on top of it. MCP went to
