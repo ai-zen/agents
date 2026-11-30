@@ -88,8 +88,8 @@
 | `stopped` | `onStop` | `stop` |
 | `killed` | `onKill` | `kill` |
 | `aborted` | `onAbort` | `abort` |
-| `output:paused` | `onOutputPaused` | `output-paused` |
-| `output:resumed` | `onOutputResumed` | `output-resumed` |
+| `output:paused` | `onInboxOutputPaused` | `inbox-output-paused` |
+| `output:resumed` | `onInboxOutputResumed` | `inbox-output-resumed` |
 | `state:idle` | `onIdle` | `idle` |
 | `turnStarted` | `onInnerLoopStart` | `inner-loop-start` |
 | `turnFinished` | `onInnerLoopEnd` | `inner-loop-end` |
@@ -102,7 +102,21 @@
 （2026-11-30 定）：前者正好与 `onIdle` 同名，后者没有钩子但对偶的 `working` 是同一个概念的另一格；
 带着 `state-` 前缀反而像是另开了一套命名。
 
-没有钩子、只做中划线的：`input:paused` / `input:resumed` → `input-paused` / `input-resumed`、`inboxAdded` / `inboxTaken` / `inboxCleared` → `inbox-added` /
+**四道闸门统一带 `inbox` 前缀**（2026-11-30 定）：它们管的是队列那两道开关，`inbox` 说的就是这个。
+钩子与事件成对，四道齐全：
+
+| 闸门 | 钩子 | 事件 |
+|---|---|---|
+| 输出门关上 | `onInboxOutputPaused` | `inbox-output-paused` |
+| 输出门打开 | `onInboxOutputResumed` | `inbox-output-resumed` |
+| 输入门关上 | `onInboxInputPaused`（新补） | `inbox-input-paused` |
+| 输入门打开 | `onInboxInputResumed`（新补） | `inbox-input-resumed` |
+
+补输入那两个钩子是这一轮的**新增行为**，两处要注意：`stop()` / `kill()` 各自 `pauseInput()`，
+所以插件在收到 `onStop` / `onKill` 之前会先收到 `onInboxInputPaused`；`resumeInput()` 现在除了
+用例没人调，`onInboxInputResumed` 因此暂时只在被人显式打开输入门时出现。
+
+没有钩子、只做中划线的：`inboxAdded` / `inboxTaken` / `inboxCleared` → `inbox-added` /
 `inbox-taken` / `inbox-cleared`、`messageAdded` / `messageChanged` / `messageRemoved` /
 `messageFinished` → `message-added` / `message-changed` / `message-removed` / `message-finished`、
 `responseFinished` → `response-finished`、`observerFailed` → `observer-failed`。
@@ -111,9 +125,10 @@
 请求那一带拆成两条（2026-11-30 讨论过，`openai@7.5.0` 没有事件口子，只能这样拿事实）：
 
 - `requestSent` → **`request-ready`**：位置不动（`runTurn()` 里、`create()` 之前），带 `body`；
-- 新增 **`request-open`**：`create(...).withResponse()` resolve 之后发，带 `status` 与 `requestId`
-  —— 对流式请求这就是「服务器已接受、流已打开」。core 那处取值要改成先拿 `{ data, response }`
-  再取 `data`；
+- 新增 **`request-open`**：`create()` **resolve 那一刻**发（响应头到、流对象到手），位置跟
+  `Assistant.status = Writing` 那一步并列 —— 上个正式版（core `4.5.5`）的 `open` 事件就是这么判的，
+  不必换成 `withResponse()`；载荷带 `message`（哪一轮的 assistant 消息，供 CLI 阶段行用）与
+  `status`。要 `requestId` / 响应头明细再换 `withResponse()`（那时取值改成先拿 `{ data, response }`）；
 - 可选的 **`request-failed`**：现在 `create()` 抛错只落到 `failed`（带那条消息），拆出来才分得清
   「请求没发出去」与「跑的途中失败」。
 - 中间的重试仍然看不见（SDK 默认 `maxRetries: 2`）—— 要看见只能自定义 `fetch`，那是另一档。
