@@ -115,12 +115,24 @@
   「请求没发出去」与「跑的途中失败」。
 - 中间的重试仍然看不见（SDK 默认 `maxRetries: 2`）—— 要看见只能自定义 `fetch`，那是另一档。
 
-**明确不补的**：`unknown-tool`（`onUnknownTool` 拒了现在只发 `denied`）、
-`outer-loop-start` / `outer-loop-end`（这两个钩子没有对应事件，现状够用）。
+补两条批边界的事件（2026-11-30 决定）：
+
+- 新增 **`outer-loop-start` / `outer-loop-end`**：现在「一批开始」只能拿 `inboxTaken` 顶
+  —— 而它在 `landHigh()` 里也发（内循环每跑完一轮工具、批中途取走高优先级条目时各发一次），
+  「一次 `inboxTaken` = 一批开始」不成立；「一批结束」则**一个事件都没有**，只能靠下一批的
+  `inboxTaken` 反推、或拿 `state-idle` 猜「这是最后一批」。
+- 位置与非门钩子同一条口径（钩子在前、事件在后）：`onOuterLoopStart` 跑完发
+  `outer-loop-start`，`onOuterLoopEnd` 跑完发 `outer-loop-end`。
+- 补完之后三层各说一层：`state-*` 说整轮（在跑 / 闲下来），`outer-loop-*` 说一批，
+  `inner-loop-*` 说一次请求，`inner-loop-*` 天然被 `outer-loop-*` 包住。
+
+**明确不补的**：`unknown-tool`（`onUnknownTool` 拒了现在只发 `denied`）。
 
 **怎么算做完了**：
 
 1. `core` 的 `AgentEvents` 只剩中划线名字，`AgentPlugin` 上方那张表加一列「对应事件」；
+   补出来的三条（`outer-loop-start` / `outer-loop-end` / `request-open`）都由 core 自己发，
+   位置按上面写的口径钉进用例；
 2. `sdk` / `host` / `cli` 里所有 `event.type === …` 的判据跟着改（`host` 的 `observer.ts` 最集中），
    镜像与 `legacy-contract` 里如果抄过名字也一起改；
 3. 四仓 `tsc -p tsconfig.test.json` 与全量用例绿；
