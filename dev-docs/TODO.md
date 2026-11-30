@@ -90,7 +90,7 @@
 | `aborted` | `onAbort` | `abort` |
 | `output:paused` | `onOutputPaused` | `output-paused` |
 | `output:resumed` | `onOutputResumed` | `output-resumed` |
-| `state:idle` | `onIdle` | `state-idle` |
+| `state:idle` | `onIdle` | `idle` |
 | `turnStarted` | `onInnerLoopStart` | `inner-loop-start` |
 | `turnFinished` | `onInnerLoopEnd` | `inner-loop-end` |
 | `toolStarted` | `onToolStart` | `tool-start` |
@@ -98,8 +98,11 @@
 | `subAgentStarted` | `onSubAgentStart` | `sub-agent-start` |
 | `subAgentFinished` | `onSubAgentEnd` | `sub-agent-end` |
 
-没有钩子、只做中划线的：`state:working` → `state-working`、`input:paused` / `input:resumed` →
-`input-paused` / `input-resumed`、`inboxAdded` / `inboxTaken` / `inboxCleared` → `inbox-added` /
+`state:idle` / `state:working` 也去掉 `state` 前缀，直接叫 **`idle` / `working`**
+（2026-11-30 定）：前者正好与 `onIdle` 同名，后者没有钩子但对偶的 `working` 是同一个概念的另一格；
+带着 `state-` 前缀反而像是另开了一套命名。
+
+没有钩子、只做中划线的：`input:paused` / `input:resumed` → `input-paused` / `input-resumed`、`inboxAdded` / `inboxTaken` / `inboxCleared` → `inbox-added` /
 `inbox-taken` / `inbox-cleared`、`messageAdded` / `messageChanged` / `messageRemoved` /
 `messageFinished` → `message-added` / `message-changed` / `message-removed` / `message-finished`、
 `responseFinished` → `response-finished`、`observerFailed` → `observer-failed`。
@@ -120,10 +123,10 @@
 - 新增 **`outer-loop-start` / `outer-loop-end`**：现在「一批开始」只能拿 `inboxTaken` 顶
   —— 而它在 `landHigh()` 里也发（内循环每跑完一轮工具、批中途取走高优先级条目时各发一次），
   「一次 `inboxTaken` = 一批开始」不成立；「一批结束」则**一个事件都没有**，只能靠下一批的
-  `inboxTaken` 反推、或拿 `state-idle` 猜「这是最后一批」。
+  `inboxTaken` 反推、或拿 `idle` 猜「这是最后一批」。
 - 位置与非门钩子同一条口径（钩子在前、事件在后）：`onOuterLoopStart` 跑完发
   `outer-loop-start`，`onOuterLoopEnd` 跑完发 `outer-loop-end`。
-- 补完之后三层各说一层：`state-*` 说整轮（在跑 / 闲下来），`outer-loop-*` 说一批，
+- 补完之后三层各说一层：`working` / `idle` 说整轮（在跑 / 闲下来），`outer-loop-*` 说一批，
   `inner-loop-*` 说一次请求，`inner-loop-*` 天然被 `outer-loop-*` 包住。
 
 补 `unknown-tool`（2026-11-30 改主意，理由见下）：
@@ -177,7 +180,7 @@
 
 1. `request-open` 的载荷带上 `message`（哪条 assistant 消息的那一轮），与 `delta` 的
    `source.message` 同一口径；
-2. `cli/src/session.ts` 记一格「这一轮已 open 的 message id」，`request-open` 写、`state-idle`
+2. `cli/src/session.ts` 记一格「这一轮已 open 的 message id」，`request-open` 写、`idle`
    与新一轮占位时清；
 3. `PhaseFacts` 加一格（已 open 的消息 id 集合），`phaseLine()` 用它选句 —— 它仍是纯函数，
    事实从外面递进去；
