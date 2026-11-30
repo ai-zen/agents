@@ -219,18 +219,19 @@
    `denied` 的填充只剩一处实现；`dispatchSubAgentHook` 并进去；
 1c. CLI 阶段行分开「连接中」与「等待首字」（见上），文案不动；
 1d. Agent 那六个开关方法改成 `pauseInboxInput` / `resumeInboxInput` / `isInboxInputPaused` /
-   `pauseInboxOutput` / `resumeInboxOutput` / `isInboxOutputPaused`；host 的
-   `runtime.agent.pauseOutput` / `resumeOutput` 与 cli 的包装是否跟着改，待定（见下）；
+   `pauseInboxOutput` / `resumeInboxOutput` / `isInboxOutputPaused`；host 的两条 procedure 与
+   cli 的包装一起改成 `pauseInboxOutput` / `resumeInboxOutput`（wire 名也改）；
 2. `sdk` / `host` / `cli` 里所有 `event.type === …` 的判据跟着改（`host` 的 `observer.ts` 最集中），
    镜像与 `legacy-contract` 里如果抄过名字也一起改；
 3. 四仓 `tsc -p tsconfig.test.json` 与全量用例绿；
 4. 文档同步：`agents/docs/zh|en`（`agent.md` 的事件表）、`cli/docs`，然后 `website` 跑 `docs:sync`；
 5. 发版：`core` / `sdk` / `host` / `cli` 各抬一版，`--tag alpha`。
 
-**待定（要用户拍）**：宿主那两条 procedure（`runtime.agent.pauseOutput` / `resumeOutput`）与
-cli 侧的同名包装要不要一起改成 `pauseInboxOutput` / `resumeInboxOutput`。它们是 wire 名字，
-改了要连带 client 与 cli，和事件改名同一批走最省事；不改则「宿主说 pauseOutput、agent 说
-pauseInboxOutput」，同一个动作两个词。
+**宿主与 cli 跟着改**（2026-11-30 定）：`runtime.agent.pauseOutput` / `resumeOutput` 两条
+procedure 改成 `pauseInboxOutput` / `resumeInboxOutput`（`host/src/modules/api/agent.ts`），
+`cli` 侧的同名包装与 `session/types.ts` 的接口一起改（`session.pauseInboxOutput()` 等）。
+理由：这是同一个动作，wire 与 agent 用两个词只会让人多跳一层。输入那两道没有 procedure，
+不上 wire。
 
 **交付时要提醒的一件事**：桌面端订阅的就是宿主转发过去的这些事件名，改名会让它失配。
 按用户口径不碰桌面端，所以这一条要单独告诉用户，由桌面端自己跟。
