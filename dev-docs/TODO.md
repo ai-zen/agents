@@ -116,6 +116,14 @@
 所以插件在收到 `onStop` / `onKill` 之前会先收到 `onInboxInputPaused`；`resumeInput()` 现在除了
 用例没人调，`onInboxInputResumed` 因此暂时只在被人显式打开输入门时出现。
 
+**Agent 上那六个开关方法也加 `inbox`**（2026-11-30 定）：现在 `pauseInput` / `resumeInput` /
+`isInputPaused` / `pauseOutput` / `resumeOutput` / `isOutputPaused` 读起来像是「把 agent 暂停了」，
+实际动的只是队列那两道开关（`abort()` / `stop()` / `kill()` 才是动 agent 的）。改成
+`pauseInboxInput` / `resumeInboxInput` / `isInboxInputPaused` / `pauseInboxOutput` /
+`resumeInboxOutput` / `isInboxOutputPaused`，与 `onInboxOutputPaused`、`inbox-output-paused`
+同一套词。队列自己的同名方法（`@ai-zen/async-queue` 的 `pauseInput` / `pauseOutput`）不动 ——
+那个包是通用队列，它的 `input` / `output` 没有第二层歧义。
+
 没有钩子、只做中划线的：`inboxAdded` / `inboxTaken` / `inboxCleared` → `inbox-added` /
 `inbox-taken` / `inbox-cleared`、`messageAdded` / `messageChanged` / `messageRemoved` /
 `messageFinished` → `message-added` / `message-changed` / `message-removed` / `message-finished`、
@@ -210,11 +218,19 @@
 1b. 13 对钩子/事件全部改走 `dispatch(hook, ctx, events?)` 这一个入口，「钩子 → 事件」的顺序与
    `denied` 的填充只剩一处实现；`dispatchSubAgentHook` 并进去；
 1c. CLI 阶段行分开「连接中」与「等待首字」（见上），文案不动；
+1d. Agent 那六个开关方法改成 `pauseInboxInput` / `resumeInboxInput` / `isInboxInputPaused` /
+   `pauseInboxOutput` / `resumeInboxOutput` / `isInboxOutputPaused`；host 的
+   `runtime.agent.pauseOutput` / `resumeOutput` 与 cli 的包装是否跟着改，待定（见下）；
 2. `sdk` / `host` / `cli` 里所有 `event.type === …` 的判据跟着改（`host` 的 `observer.ts` 最集中），
    镜像与 `legacy-contract` 里如果抄过名字也一起改；
 3. 四仓 `tsc -p tsconfig.test.json` 与全量用例绿；
 4. 文档同步：`agents/docs/zh|en`（`agent.md` 的事件表）、`cli/docs`，然后 `website` 跑 `docs:sync`；
 5. 发版：`core` / `sdk` / `host` / `cli` 各抬一版，`--tag alpha`。
+
+**待定（要用户拍）**：宿主那两条 procedure（`runtime.agent.pauseOutput` / `resumeOutput`）与
+cli 侧的同名包装要不要一起改成 `pauseInboxOutput` / `resumeInboxOutput`。它们是 wire 名字，
+改了要连带 client 与 cli，和事件改名同一批走最省事；不改则「宿主说 pauseOutput、agent 说
+pauseInboxOutput」，同一个动作两个词。
 
 **交付时要提醒的一件事**：桌面端订阅的就是宿主转发过去的这些事件名，改名会让它失配。
 按用户口径不碰桌面端，所以这一条要单独告诉用户，由桌面端自己跟。
