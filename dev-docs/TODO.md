@@ -126,13 +126,48 @@
 - 补完之后三层各说一层：`state-*` 说整轮（在跑 / 闲下来），`outer-loop-*` 说一批，
   `inner-loop-*` 说一次请求，`inner-loop-*` 天然被 `outer-loop-*` 包住。
 
-**明确不补的**：`unknown-tool`（`onUnknownTool` 拒了现在只发 `denied`）。
+补 `unknown-tool`（2026-11-30 改主意，理由见下）：
+
+- 它是**钩子有、事件没有**的唯一一处。现在同一条事实两种可观测性：有插件接管时发 `denied`
+  （`hook: "onUnknownTool"`），没人接管时只有一条默认文案的 tool 消息 —— 订阅方要自己拿
+  `tool_call` 的名字去比工具清单才推得出「模型幻觉了一个工具」。
+- 「我们内部没人听」不构成理由：这是公开库，事实该不该说出来与有没有消费者无关。
+- 位置：门判定之后、tool 消息定稿之前发，带 `toolCall`；接管与未接管都发（这就是它相对
+  `denied` 多出来的那一格：后者只说「门拒了」）。
+
+## 派发收成一个入口（2026-11-30 定）
+
+现在 13 对里只有委派那两对走统一函数（`dispatchSubAgentHook`：钩子 → 放行才改名册 → 发事件），
+其余全是手写「一行 `dispatchHook` + 一行 `emit`」：`denied` 在三处各写一遍，顺序 7 处事件先行、
+6 处钩子先行，没有任何代码能检查「新加的事件有没有配对、顺序对不对」。
+
+收成**一个**入口（不是两个：能不能拒已经由 `DENIABLE_HOOKS` 那张表表达，不需要再用入口名说一遍），
+再加一张「钩子 → 事件」的对应表，与 `DENIABLE_HOOKS` 放在一起：
+
+- `dispatch(hook, ctx, events?)`：非门钩子跑完按 `events` 发；门钩子按表判断，拒了短路并**由这一处**
+  统一发 `denied`（`detail` 按钩子取：`onToolStart` / `onUnknownTool` → `{ toolCall }`，
+  `onSubAgentStart` → `{ toolCall, subAgent }`，`onInnerLoopStart` → 无），放行再发事件。
+- 顺序写死在函数体里：**事实 → 钩子 → 事件**（门类：门放行 → 事件；门拒绝 → `denied`）。
+- 顺带修 `toolStarted`：它现在在门之前发，被拒的调用也会拿到「开始/结束」一对。
+
+四个口子按下面取法，动手时如无异议就照此实现：
+
+1. **`void` 还是 `await`**：按 `await`。`start` / `pauseOutput` / `abort` / `resumeOutput` 现在用
+   `void` 派发，事件在钩子之后只是名义上的；`void` 保留则这条规则只在「调用顺序」一层成立。
+2. **被拒的工具还发不发 `tool-finished`**：被拒只发 `denied`，不发任何 tool 事件（它没跑过）；
+   要报「这条 tool 消息定稿了」就另起一条 `tool-settled`，不拿 `tool-finished` 顶。
+3. **钩子抛错**：`dispatchHook` 内部发的 `failed` 排在事实事件之后（由入口在 catch 之后补发事件），
+   避免「失败」先于「开始」这种读起来颠倒的顺序。
+4. **`stop()` / `kill()`**：钩子在一处、事件在 `markDead()` 另一处，跨函数；改成 `markDead` 收一个
+   「刚才跑过哪个钩子」的入参，让入口仍然是唯一发事件的地方。
 
 **怎么算做完了**：
 
 1. `core` 的 `AgentEvents` 只剩中划线名字，`AgentPlugin` 上方那张表加一列「对应事件」；
-   补出来的三条（`outer-loop-start` / `outer-loop-end` / `request-open`）都由 core 自己发，
-   位置按上面写的口径钉进用例；
+   补出来的四条（`outer-loop-start` / `outer-loop-end` / `request-open` / `unknown-tool`）都由
+   core 自己发，位置按上面写的口径钉进用例；
+1b. 13 对钩子/事件全部改走 `dispatch(hook, ctx, events?)` 这一个入口，「钩子 → 事件」的顺序与
+   `denied` 的填充只剩一处实现；`dispatchSubAgentHook` 并进去；
 2. `sdk` / `host` / `cli` 里所有 `event.type === …` 的判据跟着改（`host` 的 `observer.ts` 最集中），
    镜像与 `legacy-contract` 里如果抄过名字也一起改；
 3. 四仓 `tsc -p tsconfig.test.json` 与全量用例绿；
