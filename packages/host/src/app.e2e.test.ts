@@ -27,7 +27,8 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import type { AgentNS } from "@ai-zen/agents-core";
-import { Message } from "@ai-zen/agents-core";
+import { CORE_VERSION, Message } from "@ai-zen/agents-core";
+import { SDK_VERSION } from "@ai-zen/agents-sdk";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 
@@ -1140,9 +1141,15 @@ describe("pin 与退出信号", () => {
     );
 
     try {
-      // 客户端要显示的那一格
-      await expect(client.query<{ version: string }>("host.version", undefined)).resolves.toEqual({
+      // `/version` 要的那三格：宿主自己那一版，以及它这一份里跑的 core / sdk
+      await expect(
+        client.query<{ version: string; deps: { core: string; sdk: string } }>(
+          "host.version",
+          undefined,
+        ),
+      ).resolves.toEqual({
         version: app.version,
+        deps: { core: CORE_VERSION, sdk: SDK_VERSION },
       });
 
       // 升到「磁盘上已经是的那一版」：判据 A 成立，这一条不碰网络
