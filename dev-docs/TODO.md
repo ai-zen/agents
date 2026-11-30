@@ -69,3 +69,63 @@
   `createMcpHandler`（HTTP）两个入口 —— 年款由开场那条消息定，Server 是被这两个入口「标记」之后才
   装上 `server/discover` 处理器的。手写 `new McpServer` + `new StdioServerTransport` 的那套只服务 2025
   那一档：同一句 `server/discover` 它回 Method not found，看着像「不支持新版」，其实只是没走对入口。
+
+## 3. 事件名跟钩子名对齐，并统一成中划线
+
+**现在是什么**：`AgentEvents` 里 30 个事件名是三套写法混着 —— 驼峰的（`messageAdded`）、
+带冒号的（`state:idle` / `output:paused`）、以及和钩子叫法打架的（钩子是 `onInnerLoopStart`，
+事件却叫 `turnStarted` / `turnFinished`；`turn` 与 `inner loop` 是同一个东西的两个名字）。
+`requestSent` 的名字也比事实大：它在 `create()` 之前发，报的是「请求体定稿」，
+而 SDK 那层默认还会重试，一次 `requestSent` 底下可能是三次 HTTP 尝试。
+
+**要变成什么**：全部中划线；有钩子对应的事件与钩子同名（去掉 `on`）。
+
+有钩子对应的：
+
+| 现事件名 | 钩子 | 改成 |
+|---|---|---|
+| `started` | `onStart` | `start` |
+| `stopped` | `onStop` | `stop` |
+| `killed` | `onKill` | `kill` |
+| `aborted` | `onAbort` | `abort` |
+| `output:paused` | `onOutputPaused` | `output-paused` |
+| `output:resumed` | `onOutputResumed` | `output-resumed` |
+| `state:idle` | `onIdle` | `state-idle` |
+| `turnStarted` | `onInnerLoopStart` | `inner-loop-start` |
+| `turnFinished` | `onInnerLoopEnd` | `inner-loop-end` |
+| `toolStarted` | `onToolStart` | `tool-start` |
+| `toolFinished` | `onToolEnd` | `tool-end` |
+| `subAgentStarted` | `onSubAgentStart` | `sub-agent-start` |
+| `subAgentFinished` | `onSubAgentEnd` | `sub-agent-end` |
+
+没有钩子、只做中划线的：`state:working` → `state-working`、`input:paused` / `input:resumed` →
+`input-paused` / `input-resumed`、`inboxAdded` / `inboxTaken` / `inboxCleared` → `inbox-added` /
+`inbox-taken` / `inbox-cleared`、`messageAdded` / `messageChanged` / `messageRemoved` /
+`messageFinished` → `message-added` / `message-changed` / `message-removed` / `message-finished`、
+`responseFinished` → `response-finished`、`observerFailed` → `observer-failed`。
+`delta` / `denied` / `failed` 本来就是这个形状，不动。
+
+请求那一带拆成两条（2026-11-30 讨论过，`openai@7.5.0` 没有事件口子，只能这样拿事实）：
+
+- `requestSent` → **`request-ready`**：位置不动（`runTurn()` 里、`create()` 之前），带 `body`；
+- 新增 **`request-open`**：`create(...).withResponse()` resolve 之后发，带 `status` 与 `requestId`
+  —— 对流式请求这就是「服务器已接受、流已打开」。core 那处取值要改成先拿 `{ data, response }`
+  再取 `data`；
+- 可选的 **`request-failed`**：现在 `create()` 抛错只落到 `failed`（带那条消息），拆出来才分得清
+  「请求没发出去」与「跑的途中失败」。
+- 中间的重试仍然看不见（SDK 默认 `maxRetries: 2`）—— 要看见只能自定义 `fetch`，那是另一档。
+
+**明确不补的**：`unknown-tool`（`onUnknownTool` 拒了现在只发 `denied`）、
+`outer-loop-start` / `outer-loop-end`（这两个钩子没有对应事件，现状够用）。
+
+**怎么算做完了**：
+
+1. `core` 的 `AgentEvents` 只剩中划线名字，`AgentPlugin` 上方那张表加一列「对应事件」；
+2. `sdk` / `host` / `cli` 里所有 `event.type === …` 的判据跟着改（`host` 的 `observer.ts` 最集中），
+   镜像与 `legacy-contract` 里如果抄过名字也一起改；
+3. 四仓 `tsc -p tsconfig.test.json` 与全量用例绿；
+4. 文档同步：`agents/docs/zh|en`（`agent.md` 的事件表）、`cli/docs`，然后 `website` 跑 `docs:sync`；
+5. 发版：`core` / `sdk` / `host` / `cli` 各抬一版，`--tag alpha`。
+
+**交付时要提醒的一件事**：桌面端订阅的就是宿主转发过去的这些事件名，改名会让它失配。
+按用户口径不碰桌面端，所以这一条要单独告诉用户，由桌面端自己跟。
