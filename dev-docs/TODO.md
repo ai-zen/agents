@@ -161,6 +161,29 @@
 4. **`stop()` / `kill()`**：钩子在一处、事件在 `markDead()` 另一处，跨函数；改成 `markDead` 收一个
    「刚才跑过哪个钩子」的入参，让入口仍然是唯一发事件的地方。
 
+## CLI 侧：阶段行分开「连接中」与「等待首字」（2026-11-30 定，文案沿用现状）
+
+**现在是什么**：两句文案都在（`phase.connecting`「连接中…」、`phase.waitingFirstToken`
+「等待首字…」），但只有一句落得到。`innerLoops()` 里 assistant 占位建在请求之前
+（建 ctx → `onInnerLoopStart` → `append(assistant)` → `turnStarted` → `runTurn` 才发请求），
+于是「还没发出去、正在建连」与「服务端已受理、等第一个 token」共用一个可观测状态，界面一律说
+「等待首字…」，两段压成一句。
+
+**要变成什么**：占位在、这一轮还没 open → `phase.connecting`；open 了但一个字都没回来 →
+`phase.waitingFirstToken`。**文案不改**：第二句仍叫「等待首字…」，不用「排队中」—— 那个词是
+排队区（`InboxArea`）的，指的是「你的消息还没被取走」，同一句在阶段行再说一次会分不清两者。
+
+**怎么落**：
+
+1. `request-open` 的载荷带上 `message`（哪条 assistant 消息的那一轮），与 `delta` 的
+   `source.message` 同一口径；
+2. `cli/src/session.ts` 记一格「这一轮已 open 的 message id」，`request-open` 写、`state-idle`
+   与新一轮占位时清；
+3. `PhaseFacts` 加一格（已 open 的消息 id 集合），`phaseLine()` 用它选句 —— 它仍是纯函数，
+   事实从外面递进去；
+4. 用例：core 侧钉 `request-open` 的位置（`create()` resolve 之后、`Writing` 置位之后），
+   cli 侧钉 `phaseLine()` 的两个分支。
+
 **怎么算做完了**：
 
 1. `core` 的 `AgentEvents` 只剩中划线名字，`AgentPlugin` 上方那张表加一列「对应事件」；
@@ -168,6 +191,7 @@
    core 自己发，位置按上面写的口径钉进用例；
 1b. 13 对钩子/事件全部改走 `dispatch(hook, ctx, events?)` 这一个入口，「钩子 → 事件」的顺序与
    `denied` 的填充只剩一处实现；`dispatchSubAgentHook` 并进去；
+1c. CLI 阶段行分开「连接中」与「等待首字」（见上），文案不动；
 2. `sdk` / `host` / `cli` 里所有 `event.type === …` 的判据跟着改（`host` 的 `observer.ts` 最集中），
    镜像与 `legacy-contract` 里如果抄过名字也一起改；
 3. 四仓 `tsc -p tsconfig.test.json` 与全量用例绿；
