@@ -106,7 +106,7 @@ importers:
         version: 5.1.0(@types/node@24.13.2)(vite@8.3.5(@types/node@24.13.2))
 
   packages/host:
-    dependencies:
+    devDependencies:
       '@ai-zen/agents-core':
         specifier: workspace:^
         version: link:../core
@@ -116,19 +116,12 @@ importers:
       '@ai-zen/agents-sdk':
         specifier: workspace:^
         version: link:../sdk
-      '@trpc/server':
-        specifier: ^11.29.5
-        version: 11.29.5(@types/ws@8.18.2)(typescript@7.0.2)
-      ws:
-        specifier: ^8.22.2
-        version: 8.22.2
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
       '@ai-zen/fake-llm':
         specifier: workspace:*
         version: link:../fake-llm
+      '@trpc/server':
+        specifier: ^11.29.5
+        version: 11.29.5(@types/ws@8.18.2)(typescript@7.0.2)
       '@types/node':
         specifier: ^24.12.2
         version: 24.13.2
@@ -138,6 +131,9 @@ importers:
       rimraf:
         specifier: ^6.1.4
         version: 6.1.4
+      rolldown:
+        specifier: ^1.2.16
+        version: 1.2.16
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -147,6 +143,12 @@ importers:
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@types/node@24.13.2)(vite@8.3.5(@types/node@24.13.2))
+      ws:
+        specifier: ^8.22.2
+        version: 8.22.2
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/logger:
     devDependencies:

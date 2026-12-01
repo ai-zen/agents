@@ -223,6 +223,26 @@ Failures that cross the wire are a `HostError` with one of eight codes — `not_
 `invalid_params`, `conflict`, `busy`, `unsupported`, `config_invalid`, `not_available`,
 `unauthorized` — carried as `data.hostCode` beside the rendered message and its `details`.
 
+### Build and what ships
+
+The published package is **two bundles**, not a file-per-module `tsc` tree:
+
+```bash
+npm run build   # tsc -p tsconfig.build.json (declarations only) && rolldown -c rolldown.config.mjs
+```
+
+`dist/cli.js` (the `bin`) and `dist/index.js` (the library entry) are rolldown bundles: `openai`,
+`zod`, `@trpc/server`, `ws` and the `@ai-zen/*` packages are compiled in, and only Node builtins stay
+external. `dependencies` is therefore empty, and that is the point of it: `npx -y
+@ai-zen/agents-host@<version>` used to download 126 MB of tarballs (35 MB of `openai`, plus 31 MB of
+TypeScript that npm installs because it is a non-optional peer of `@trpc/server`) and unpack 91 MB;
+that is a cold first launch of ten seconds or more. The bundle is a 1.9 MB tarball that installs in
+about a second. Declarations still come from `tsc`, which is the only job `tsconfig.build.json` has.
+
+The version is injected at build time as `__HOST_VERSION__` (see `src/infra/version.ts`): after
+bundling there is no `dist/<module>/` layout, so `import.meta.url` no longer sits two levels below
+the package root.
+
 ### Tests
 
 ```bash
