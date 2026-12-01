@@ -3,6 +3,19 @@
 All notable changes to `@ai-zen/agents-host` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions use SemVer.
 
+## [0.2.0-alpha.5] - 2026-12-01
+
+### Changed
+
+- **The package is now shipped as two rolldown bundles instead of a `tsc` file tree.** `dist/cli.js`
+  and `dist/index.js` carry `openai`, `zod`, `@trpc/server`, `ws` and the `@ai-zen/*` packages
+  inside them, so `dependencies` is empty and nothing is installed alongside the package. First
+  launch through `npx -y @ai-zen/agents-host@<version>` used to pull 126 MB of tarballs — 35 MB of
+  `openai` plus 31 MB of TypeScript, which npm installs because it is a non-optional peer of
+  `@trpc/server` — and unpack 91 MB; it now pulls a 1.9 MB tarball and installs in roughly a second.
+  Declarations still come from `tsc` (`tsconfig.build.json`), and the version is injected at build
+  time as `__HOST_VERSION__` since a bundle has no `dist/<module>/` layout to walk up from.
+
 ## [0.2.0-alpha.4] - 2026-11-30
 
 ### Changed
