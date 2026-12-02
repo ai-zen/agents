@@ -17,7 +17,7 @@
 | `Tools/CallbackTool` | 用一个回调定义工具 |
 | `Tools/AgentToolLazy` | 把一个 agent 当工具：派出去、把它的事件按同一套名字转发到父级、等它回一句话 |
 | `applyChunk` | 一片增量就地攒进消息 —— 这件事只有这一份实现 |
-| `formatContent` / `Usage` | 内容段过 wire 的字段白名单；用量归因的纯函数 |
+| `formatContent` / `Usage` | 内容段过 wire 的字段白名单；出网那一份按目标投影（纯函数）；用量归因的纯函数 |
 | `AbortedMessages` / `AbortedToolRounds` | 被中断的助手消息怎么处置（保留 / 丢弃）；不完整的工具轮次怎么归一（整组保留并补原因 / 整组出列） |
 | 修尾 | 外循环开头把外面交来的历史修一遍：半截的消息、缺结果的那组工具调用 |
 | `AgentError` | 四个码，每一个描述的是世界里的什么状态（「队列关了」与「输入闸关着」必须分开） |
