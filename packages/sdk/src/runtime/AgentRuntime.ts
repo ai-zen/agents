@@ -179,6 +179,14 @@ export type PostResult = PeerSessionPosted;
 const EXCERPT_LIMIT = 300;
 
 /**
+ * 子会话没了时那条通知的来源标签。
+ *
+ * 用 `system` 而不是 `agent`：那一段会话已经写不出话了，这条是运行时观察到的"它不在了"，
+ * 不是它说的最后一句。署名给错，上级会把它读成对方发来的一条消息。
+ */
+const SESSION_GONE_SOURCE_LABEL = "session-gone";
+
+/**
  * 运行时 —— 让 Agent 活着，并让它们互相说话。
  *
  * 三件事，共用同一份登记：
@@ -214,6 +222,21 @@ export class AgentRuntime {
    */
   private readonly forwarders = new Map<string, Array<() => void>>();
   /**
+   * 每一段子会话「已经报给上级的那一条回答」的消息 id。
+   *
+   * 记账只为一件：`idle` 是一次状态转移，不是一句话 —— 一段会话连着回两次 `idle` 而中间没再
+   * 说话（消息被清空、被中断、被外人叫醒又立刻没活），没有这本账就会把同一段回答报两遍。
+   *
+   * 按会话 id 记，`kill` 时不清：那一段再被叫醒时历史接着用，上次报过的还是同一条消息。
+   */
+  private readonly reported = new Map<string, string>();
+  /**
+   * 正在收工（`close()`）。收工里每一段都会走一遍 `kill()`，那不是「它没了」——
+   * 上层也正要一起停下，往它那儿再报一条死亡通知只是噪音。
+   */
+  private closing = false;
+
+  /**
    * 记日志的地方。缺省 {@link SILENT_LOG}（不注入就什么都不写）。
    *
    * 收成字段而不是在每个方法里现算 `ports.log ?? SILENT_LOG`：缺省值只在一处定，「不注入日志
@@ -230,6 +253,10 @@ export class AgentRuntime {
   constructor(private readonly ports: RuntimePorts) {
     this.log = ports.log ?? SILENT_LOG;
     this.peerSessions = new RuntimePeerSessions(this);
+    // 子会话的上行挂在自己的事实流上：回答报给创建它的那段会话。挂在这里而不是挂在每个
+    // Agent 上，因为要报的东西是「这一段回到 idle」——那是运行时与内核交界处的事实，
+    // 只有这一处同时看得到会话身份与它的血缘。
+    this.observe((fact) => this.route(fact));
     this.scopes = new Scopes({
       openScope: (cwd, peers) => this.ports.openScope(cwd, peers),
       aliveSessions: (cwd) => this.aliveOn(cwd),
@@ -352,7 +379,99 @@ export class AgentRuntime {
       priority: "high",
       source: { kind: "agent", label },
     });
-    return { ok: true };
+    // `owned` 说的是「这一段是不是我开的」：是我开的，它的回答就会自动回来；不是我开的，
+    // 它的回答回的是它自己的上级，这一句话投到了也不会把回音带到我这里
+    return { ok: true, owned: target.lineage === input.from };
+  }
+
+  /**
+   * 子会话那两条上行的分派：这一段回到 `idle` 就把它的回答报给创建它的那段会话。
+   *
+   * 「没了」不走这里：那条事实不带血缘（血缘长在登记项上，而报「没了」的时候登记项已经删掉了），
+   * 所以那一条在 {@link kill} 里报。
+   */
+  private route(fact: RuntimeFact): void {
+    if (fact.type === "idle") this.reportAnswer(fact.sessionId);
+  }
+
+  /**
+   * 把一段子会话刚说完的那段话，报给创建它的那段会话。
+   *
+   * 这是整个模型里唯一一处上行，而它不看这条回答是回谁的：一段会话的每一句话都是对它上级
+   * 说的。于是「记得汇报」不再是加在对方身上的要求 —— 它记不记得，都不影响这一句送不送得到。
+   *
+   * 四种不报：这一段的登记项已经没了；它不是子会话（`lineage === null`，它的收件人是人，
+   * 也就是屏幕）；这一轮没有文本回答（只调了工具）；这条已经报过。
+   *
+   * 转发的是原文，不截断、不加壳：上级要的就是它说了什么，而「谁说的」已经在来源那
+   * （`source: { kind: "agent", label }`）说清了。
+   */
+  private reportAnswer(sessionId: string): void {
+    const resident = this.residents.get(sessionId);
+    if (resident === undefined) return;
+    const owner = resident.lineage;
+    if (owner === null) return;
+
+    const answer = latestAnswer(resident.agent.messages);
+    if (answer === null) return;
+    if (this.reported.get(sessionId) === answer.id) return;
+    // 先记账再投：投是异步的，记在后面会给「两条 idle 挨得很近」留一个报两遍的窗口
+    this.reported.set(sessionId, answer.id);
+
+    void this.post({ from: sessionId, to: owner, content: answer.text })
+      .then((sent) => {
+        if (sent.ok) return;
+        // 投不出去只有一种可能：上级不在（没被叫醒、或者已经没了）。这是全仓唯一允许丢掉
+        // 一条回答的一格 —— 读的人不存在。
+        this.log.warn(
+          `[runtime] an answer of ${sessionId} was not delivered to its owner ${owner}: ${sent.reason}`,
+        );
+      })
+      // 投递本身炸了（例如读名字时库出错）：这一条路没有人等它的结果，不接住就是一个
+      // 未处理的 rejection —— 那是会把进程带走的
+      .catch((error: unknown) => {
+        this.log.warn(`[runtime] an answer of ${sessionId} could not be posted`, error);
+      });
+  }
+
+  /**
+   * 「它没了」报给创建它的那段会话。
+   *
+   * 与回答走同一条上行，但这一条不是回答：那一段再也写不出话了。少了这一条，上级会永远等一
+   * 个不会来的回答 —— 那是「谁创建的会话就回给谁」这个模型自己的缺口，补它的就是这一条。
+   *
+   * 三种不报：正在收工（`close()` 里每一段都会死，上层也正要停下）；它不是子会话；上级不在
+   * （没被叫醒、或者已经没了）—— 与回答那一格同一条规矩，没人可报。
+   */
+  private announceGone(sessionId: string, lineage: string | null): void {
+    if (this.closing || lineage === null) return;
+    const owner = this.residents.get(lineage);
+    if (owner === undefined) return;
+
+    // 名字要现读（会话行可能已经被删掉了，那就退回身份本身）；读完再投，投的时候上级可能
+    // 已经跟着被收掉了，`send` 会抛 —— 那一种在这里接住，报不进去就是报不进去
+    void this.labelOf(sessionId)
+      .then((label) => {
+        try {
+          owner.agent.send({
+            content:
+              `Peer session "${label}" is gone: it was closed or deleted, so no further ` +
+              "answers will arrive from it.",
+            // 高：与用户说的一句话同类 —— 它决定了上级要不要把活重做一遍，等不起
+            priority: "high",
+            source: { kind: "system", label: SESSION_GONE_SOURCE_LABEL },
+          });
+        } catch (error) {
+          this.log.warn(
+            `[runtime] the death of ${sessionId} could not be delivered to its owner ${lineage}`,
+            error,
+          );
+        }
+      })
+      // 读名字那一步也可能炸：这条路没有人等结果，同样得接住
+      .catch((error: unknown) => {
+        this.log.warn(`[runtime] the death of ${sessionId} could not be announced`, error);
+      });
   }
 
   /**
@@ -436,10 +555,14 @@ export class AgentRuntime {
     resident.agent.kill();
     this.broadcast({ type: "resident:gone", sessionId });
     this.detach(sessionId);
+    // 报「没了」排在解订阅之后：那一条要先走完它自己的转发，才轮到与它有关的收尾。
+    // 血缘只能在这一刻读 —— 登记项已经删了，而「它是不是我开的」这件事只有登记项知道。
+    this.announceGone(sessionId, resident.lineage);
   }
 
   /** 收工：杀掉全部 Agent、拆掉全部 Scope。进程退出前那一步；此后再叫醒就要重新给材料 */
   async close(): Promise<void> {
+    this.closing = true;
     for (const sessionId of [...this.residents.keys()]) this.kill(sessionId);
     await this.scopes.disposeAll();
   }
@@ -623,6 +746,23 @@ function lastMessageOf(messages: readonly AgentNS.Message[]): string | null {
     const text = plainText(message.content);
     if (text === undefined) continue;
     return text.length > EXCERPT_LIMIT ? `${text.slice(0, EXCERPT_LIMIT)}…` : text;
+  }
+  return null;
+}
+
+/**
+ * 最近一条 assistant 消息的正文与它的 id（`null` = 它还一句话都没说过）。
+ *
+ * 与 {@link lastMessageOf} 的差别只有两处：不截断（这一条要整段转给它的上级，截断等于替它
+ * 改口），并且要 id（报告是靠 id 对账的，靠正文去重会在两次回答内容相同时失效）。
+ */
+function latestAnswer(messages: readonly AgentNS.Message[]): { id: string; text: string } | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (message.role !== AgentNS.Role.Assistant) continue;
+    const text = plainText(message.content);
+    if (text === undefined) continue;
+    return { id: message.id, text };
   }
   return null;
 }

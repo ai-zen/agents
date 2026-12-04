@@ -5,20 +5,30 @@ import type { Agent, Tool, ToolCallContext } from "@ai-zen/agents-core";
  * PeerSession（peer session）的三个工具 —— 只负责把模型的话翻译成端口调用。
  *
  * 端口（{@link PeerSessionPort}）由宿主实现：开一段会话、把一句话投进去、现读它此刻落在哪一格，
- * 都是宿主的事（会话是宿主的财产，SDK 不认识会话）。SDK 这一侧只有三样东西：参数说明、
- * 给模型看的那几句话（别轮询：目标会话有话说时会自己调 `post_message` 回来；记不住 `sessionId`
- * 就靠 `label`），以及三个工具各自的返回形状。
+ * 都是宿主的事（会话是宿主的财产，SDK 不认识会话）。SDK 这一侧只有三样东西：参数说明、给模型
+ * 看的那几句话，以及三个工具各自的返回形状。
+ *
+ * ## 上行是拓扑，下行靠正文
+ *
+ * 谁开的会话，回答就回给谁：一段子会话每说完一段话，运行时把它报给创建它的那段会话，不看这句
+ * 回答本来是回谁的。于是「对方记得汇报」不再是加在它身上的一个要求 —— 它记不记得，都影响不了
+ * 这一句送不送得到。收件人是它的创建者；最上面那段会话没有创建者，它的收件人是人（屏幕）。
+ *
+ * 反方向没有这层保证：`post_message` 投给一段**不是自己开的**会话时，回答不会回到发件人那里
+ * （它回的是它自己的上级）。要回音，发件人必须在正文里明说要它回话，对方才可能用
+ * `post_message` 发回来 —— 而「可能」就是全部，这一层不承诺任何未来。
  *
  * ## 为什么这几句话必须同时出现在 description 与返回文案两处
  *
  * 模型只读它拿到的东西 —— 第一次只看得到 description，之后每次调用只看得到返回值。少写一处，
- * 模型就会开始轮询（`read_session_status` 一个接一个），而每次轮询都要消耗一次模型调用。
+ * 模型要么开始轮询（`read_session_status` 一个接一个，每次都要消耗一次模型调用），要么反过来
+ * 一直等一句永远不会来的回音。两边都是它**读到的内容**决定的，不是它记得的东西决定的。
  *
  * ## 投递不承诺任何未来
  *
- * `post_message` 的回执只有「收下了」。那边忙不忙、什么时候取走、取走之后会做什么，都不是
- * 这一句话能定下的，写在回执里就是对未来的断言 —— 而未来只能靠观测（`read_session_status`）
- * 与对方自己发来的话去读。所以本文件的回执里没有「把它叫起来了」「排在它手头那批后面」这类话。
+ * `post_message` 的回执只报两件当场定得下的事：这条收下了、那一段是不是我开的。那边忙不忙、
+ * 什么时候取走、取走之后会做什么，都不是这一句话能定下的，写在回执里就是对未来的断言 ——
+ * 而未来只能靠观测（`read_session_status`）与它自己送回来的话去读。
  *
  * ## 投递不看关系
  *
@@ -119,10 +129,14 @@ export type PeerSessionSendRejectReason = "gone" | "dead";
 /**
  * `post_message` 的答案。
  *
- * 成功只有 `ok`，一个字段都不多：投递那一刻能定下的只有「收下了」。那边忙不忙、什么时候取走
- * 都不是回执该说的话（那是对未来的断言）。
+ * 成功只有两格，都是投递那一刻定得下的：`ok`（收下了）与 `owned`（那一段是不是我开的）。
+ * 后者是「回音会不会自己回来」的唯一判据 —— 我开的会话，回答会自己送到我这里；不是我开的，
+ * 它的回答回的是它自己的上级。
+ *
+ * 那边忙不忙、什么时候取走，都不是回执该说的话（那是对未来的断言）。
  */
-export type PeerSessionPosted = { ok: true } | { ok: false; reason: PeerSessionSendRejectReason };
+export type PeerSessionPosted =
+  { ok: true; owned: boolean } | { ok: false; reason: PeerSessionSendRejectReason };
 
 /** `post_message` 的入参（`caller` 由插件从 `ToolCallContext` 取，不由模型给） */
 export interface PeerSessionPostInput {
@@ -163,22 +177,37 @@ export interface PeerSessionPort {
   /**
    * 把一句话投给一段会话（不等结果，也不回状态）。
    *
-   * 与 `create` / `status` 同构：只收 `caller`，不收来源名 / label —— 正文那行
-   * 「来自 会话「…」」由宿主按调用方解析（模型说自己是谁不算数）。
+   * 与 `create` / `status` 同构：只收 `caller`，不收来源名 / label —— 署名那行
+   * 「来自 …」由宿主按调用方解析（模型说自己是谁不算数）。
    *
-   * 收下了就是 `{ ok: true }`；没投出去给原因（{@link PeerSessionSendRejectReason}）。
+   * 收下了就是 `{ ok: true, owned }`：`owned` 说的是「这一段是不是调用方开的」，工具那一侧
+   * 靠它决定回执说「它会自己回来」还是「回音不会来」。没投出去给原因
+   * （{@link PeerSessionSendRejectReason}）。
    */
   post(input: PeerSessionPostInput): Promise<PeerSessionPosted>;
 }
 
 /**
- * 「别轮询」那半句：目标会话有话说时会自己 post_message 回来。
+ * 「别轮询」那半句 —— 我开的会话，回答会自己送到我这里。
  *
- * 这是唯一一句能替模型省下轮询的话：投递不看关系（谁都能给谁投），所以对方真有话要说时不必
- * 等谁去问。
+ * 它替掉的是原来那句「它有话会自己 post_message 回来」：那句把一个义务压在对方身上，而对方
+ * 既不知道、也没有被提醒过。路径改由拓扑保证之后，模型这边要做的只有「别去问」。
  */
-const NO_POLL_HINT =
-  "Do not poll it: when that session has something for me it calls post_message on me itself.";
+const OWNED_REPLY_HINT =
+  "I created that session, so its answers arrive on their own: every reply it gives is delivered " +
+  "to me as a message from it. Nothing is owed by it, and there is nothing to poll.";
+
+/**
+ * 「回音不会自己回来」那半句 —— 投给不是自己开的会话。
+ *
+ * 这一句必须说满三层，缺一层就会出错：不回来（别等）、想让它回来就要在正文里明说、说了也不保证。
+ * 只写前两层，模型会把「我说了请回话」当成契约；只写最后一层，它连问都不问。
+ */
+const UNOWNED_REPLY_HINT =
+  "I did not create that session, so nothing comes back to me on its own: its answers go to the " +
+  "session that created it, not to whoever posted. If I need a reply I have to ask for one in the " +
+  "message itself and ask it to post back to me — only then does it know I am waiting, and even " +
+  "then it may decide not to.";
 
 /** 「靠 label 认会话」那半句：`sessionId` 是 UUID，长会话里记不住 */
 const LABEL_HINT =
@@ -219,7 +248,7 @@ const SEND_REJECT_HINTS: Record<PeerSessionSendRejectReason, string> = {
 /**
  * 「摘要那一格」那半句：答案里另给一格最近一句的摘要 —— 不是全量、不是历史。
  *
- * 写它的理由与 {@link NO_POLL_HINT} 一样：模型会照着自己拿到的那段话理解能力边界，不说清
+ * 写它的理由与 {@link OWNED_REPLY_HINT} 一样：模型会照着自己拿到的那段话理解能力边界，不说清
  * 「这只是摘要」，它下一句就会以为自己在读对方的会话。
  */
 const EXCERPT_HINT =
@@ -228,20 +257,46 @@ const EXCERPT_HINT =
   "no message count — do not use this answer to fetch context.";
 
 /**
- * 「收下了」那半句：只说两件当场能定下的事 —— ① 已进那边的 inbox；② 别轮询。
+ * 「这一问只是此刻」那半句：它是观测，不是等待。
  *
- * 不写「它现在在忙 / 会把它叫起来」，也不写「不会自动推给我」：后者与「目标会话有话说时会自己
- * post_message 回来」相互矛盾，而且两者都是对未来的断言。真正能说的只有
- * {@link NO_POLL_HINT} 那一句（“真要说话时会自己发过来”），它刚好把「别轮询」说清。
+ * 与 {@link OWNED_REPLY_HINT} 的分工：我开的会话，答案会自己送到，这一问只是一个快照；
+ * 不是我开的会话，这一问是我唯一看得到它说了什么的办法 —— 但那也只是当下，不是「等它」。
  */
-const SEND_ACCEPTED_HINT =
+/**
+ * 「回答会去哪」那半句：一段时间只回答创建它的那段会话。
+ *
+ * 它是「要不要去问」的判据：我开的会话，回答自己会到，这一问只是快照；不是我开的，回答去的是
+ * 别人那里，这一问才是我唯一看得到它说了什么的办法。
+ */
+const ROUTING_HINT =
+  "Its replies go to the session that created it, not to whoever asks: if that is me they arrive " +
+  "on their own.";
+
+const NOW_ONLY_HINT =
+  "This is a single check, not a waiting loop: which of those states it is in (or that it is " +
+  "not there any more) is a fact about this moment only, and it does not tell me when anything " +
+  "will happen. Do not poll it.";
+
+/**
+ * 「收下了」那段话（我开的会话）。
+ *
+ * 只说当场定得下的三件事：进了那边的 inbox、它的回答会自己回来、别去问。不写「它现在在忙 /
+ * 会把它叫起来」—— 那是对未来的断言。
+ */
+const SEND_ACCEPTED_OWNED_HINT = `Accepted: the message is in that session's inbox now. ${OWNED_REPLY_HINT} ${LABEL_HINT}`;
+
+/**
+ * 「收下了」那段话（不是我开的会话）。
+ *
+ * 这一支的重点不是「收下了」，而是「回音不会来」：只报收下等于让模型干等。
+ */
+const SEND_ACCEPTED_UNOWNED_HINT =
   "Accepted: the message is in that session's inbox now. That is all this call confirms — " +
-  "whether or when that session acts on it is not promised. This call does not come back. " +
-  `${NO_POLL_HINT} ${LABEL_HINT}`;
+  `whether or when it acts on the message is not promised. ${UNOWNED_REPLY_HINT} ${LABEL_HINT}`;
 
 /**
  * 给模型的一句话：先把「忙不忙 / 还活不活着」说清（两件事，各自一个字段，不合成一格），
- * 再带上「摘要只是摘要」与「靠 label」两句，活着的时候再加「别轮询」。
+ * 再带上「这一问只是此刻」「摘要只是摘要」「靠 label」三句；活着的时候再说清它的回答会回给谁。
  */
 function statusHint(status: PeerSessionActivity, alive: boolean): string {
   if (!alive) {
@@ -250,18 +305,18 @@ function statusHint(status: PeerSessionActivity, alive: boolean): string {
       `there and no answer will arrive. Do the work here instead. ${EXCERPT_HINT} ${LABEL_HINT}`
     );
   }
+  const routing = `${ROUTING_HINT} ${NOW_ONLY_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`;
   if (status === "working") {
-    return `It is working: it has work in hand right now. ${NO_POLL_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`;
+    return `It is working: it has work in hand right now. ${routing}`;
   }
   if (status === "queued") {
     return (
       "It is not running anything right now: messages are stacked up in its inbox and nobody is " +
       "taking them (its output is paused, or it was interrupted mid-turn). It will not answer until " +
-      "it is resumed over there; nobody here can do that for it. " +
-      `${NO_POLL_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`
+      `it is resumed over there; nobody here can do that for it. ${routing}`
     );
   }
-  return `It is idle: it exists and has nothing in hand at this moment. ${NO_POLL_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`;
+  return `It is idle: it exists and has nothing in hand at this moment. ${routing}`;
 }
 
 /** 会话根本找不到（`found: false`）时给模型的一句话：这不是第五格，是「没有这一段」 */
@@ -288,10 +343,10 @@ function createSessionTool(port: PeerSessionPort): Tool {
         "Open a PEER SESSION: a separate session with its own agent that works on `prompt`",
         "alongside this one (own context, own usage, and it stays readable in the session list",
         "afterwards). Use it for work that can happen in parallel with mine instead of blocking me.",
-        "This call returns as soon as the session exists: it does not wait for any answer and no",
-        "answer is delivered to me here.",
-        "Talk to it afterwards with post_message; do not poll it — when that session has something",
-        "for me it calls post_message on me itself.",
+        "This call returns as soon as the session exists: it does not wait for that session's answer.",
+        "The answer comes back on its own: I created this session, so every reply it gives is",
+        "delivered to me as a message from it. There is nothing to watch and nothing to poll —",
+        "and nothing it has to remember to do.",
         "Creating is limited to one level (a peer session cannot open another one); posting a",
         "message is not limited that way — any session may post a message to any other.",
         "Remember the returned `label` as well as `sessionId`: in a long session I may no",
@@ -343,7 +398,7 @@ function createSessionTool(port: PeerSessionPort): Tool {
       return {
         sessionId: created.sessionId,
         label: created.label,
-        hint: `${NO_POLL_HINT} ${LABEL_HINT}`,
+        hint: `${OWNED_REPLY_HINT} ${LABEL_HINT}`,
       };
     },
   });
@@ -365,8 +420,11 @@ function readSessionStatusTool(port: PeerSessionPort): Tool {
         "say what that session is doing — so do not use it to fetch context.",
         "This is a single check, not a waiting loop: which of those states it is in (or that it",
         "is not there any more) is a fact about this moment only, and it does not tell me when",
-        "anything will happen. Do not poll —",
-        "when that session has something for me it calls post_message on me itself.",
+        "anything will happen. Do not poll.",
+        "Use it when I need a snapshot — especially for a session I did not create: its answers go",
+        "to the session that created it, so they never reach me on their own and this check is the",
+        "only way I can see what it said. For a session I created, its answers arrive by themselves",
+        "and this check adds nothing to them.",
         "If I no longer remember the `sessionId`, the `label` returned by create_session is what",
         "identifies the session — it comes back in the answer, so I can tell them apart.",
       ].join(" "),
@@ -410,14 +468,17 @@ function post_messageTool(port: PeerSessionPort): Tool {
       name: POST_MESSAGE_TOOL,
       description: [
         "Post a message to another session (one created by create_session, or any session I know",
-        "the id of) — it is how I talk to that side instead of opening a new one. Whoever it is,",
-        "the message is accepted as long as that session exists and has a live agent: posting",
-        "does not depend on how the two of us are related.",
-        "The call returns whether the message was taken. It does not wait for anything: no answer",
-        "comes back here and nothing is delivered to me automatically — when that side has",
-        "something to tell me it posts a message to me itself.",
-        "Do not poll it: how it acts on the message is its own business, and read_session_status",
-        "only tells me which state it is in at that moment.",
+        "the id of) — it is how I talk to that side instead of opening a new one.",
+        "Posting does not depend on how the two of us are related, but whether an answer comes",
+        "back does, and the two cases are not the same:",
+        "A session I created answers me on its own — every reply it gives is delivered to me as a",
+        "message from it; I do not have to ask for that and nothing needs polling.",
+        "A session I did not create answers the session that created it, not me: nothing comes",
+        "back to me on its own. If I need a reply, I must say so in the message itself and ask it",
+        "to post back to me — only then does it know I am waiting, and it still may not reply.",
+        "The call returns whether the message was taken, plus whether that session is one I",
+        "created (that is what decides whether its answers reach me). It does not wait for anything",
+        "and it does not come back later.",
         "If I no longer remember the `sessionId`, the `label` returned by create_session is how I",
         "identify that session.",
       ].join(" "),
@@ -449,7 +510,12 @@ function post_messageTool(port: PeerSessionPort): Tool {
 
       // 结构化拒绝：模型能按字段分支，不用去读自由文本
       if (!sent.ok) return { rejected: sent.reason, hint: SEND_REJECT_HINTS[sent.reason] };
-      return { accepted: true, hint: SEND_ACCEPTED_HINT };
+      // 两支的差别不是措辞：一支是「它会自己回来」，另一支是「不会」—— 后者不说清，模型会干等
+      return {
+        accepted: true,
+        owned: sent.owned,
+        hint: sent.owned ? SEND_ACCEPTED_OWNED_HINT : SEND_ACCEPTED_UNOWNED_HINT,
+      };
     },
   });
 }

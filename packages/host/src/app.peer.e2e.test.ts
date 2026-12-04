@@ -363,6 +363,23 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
     });
   }, 60_000);
 
+  it("子会话答完，回答自己回到开它的那一段 —— 它没调 post_message", async () => {
+    // 它只是在干自己的活：那句答复就是假端点回的那一句。回到开它的那一段这条路由由运行时做，
+    // 它既不知道、也没有被要求过「记得汇报」
+    await until(async () => {
+      const view = await opened(leadId);
+      const heard = view.messages.filter((message) => message.source?.kind === "agent");
+      expect(heard.some((message) => textOf(message).includes(REPLY))).toBe(true);
+    });
+
+    const view = await opened(leadId);
+    const heard = view.messages.filter((message) => message.source?.kind === "agent");
+    // 署名是它那一格名字，正文就是它那段话本身（没有加壳、没有截断）
+    expect(heard[0]!.source).toEqual({ kind: "agent", label: PEER_LABEL });
+    expect(heard[0]!.role).toBe("user");
+    expect(textOf(heard[0]!)).toContain(REPLY);
+  }, 60_000);
+
   it("agent 开出来的会话手上没有 create_session：投递与问状态那两个还在", async () => {
     const names = toolNamesOf(agentOf(peerId));
 

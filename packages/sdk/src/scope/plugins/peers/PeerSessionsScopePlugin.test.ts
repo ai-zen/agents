@@ -78,7 +78,7 @@ function recordingPort(answers: {
     },
     async post(input) {
       sends.push(input);
-      return answers.sent ?? { ok: true };
+      return answers.sent ?? { ok: true, owned: true };
     },
   };
   return { port, creates, statuses, sends };
@@ -178,19 +178,21 @@ describe("create_session：建完即回，参数原样交给端口", () => {
     expect(creates[0]).toEqual({ caller: fakeAgent, prompt: "跑一下" });
   });
 
-  it("description 与返回文案都写着「别轮询（她会自己 post_message 回来）」与「靠 label」", async () => {
+  it("description 与返回文案都写着「回答会自己回来、别轮询」与「靠 label」", async () => {
     const { port } = recordingPort({});
     const [createTool] = createPeerSessionTools(port);
 
+    // 这是本仓唯一一条对上行的承诺：我开的会话，回答会自己送到。description 与回执各写一遍 ——
+    // 模型第一次只看得到前者，之后每次调用只看得到后者
     const description = createTool.function.description ?? "";
     const lower = description.toLowerCase();
-    expect(lower).toContain("do not poll");
-    expect(description).toContain("post_message");
+    expect(lower).toContain("delivered to me as a message from it");
+    expect(lower).toContain("nothing to poll");
     expect(description).toContain("`label`");
 
     const result = (await call(createTool, { prompt: "x" })) as { hint: string };
-    expect(result.hint.toLowerCase()).toContain("do not poll");
-    expect(result.hint).toContain("post_message");
+    expect(result.hint.toLowerCase()).toContain("delivered to me as a message from it");
+    expect(result.hint.toLowerCase()).toContain("nothing to poll");
     expect(result.hint).toContain("label");
   });
 
@@ -240,7 +242,7 @@ describe("create_session：建完即回，参数原样交给端口", () => {
 });
 
 describe("post_message：只回「收下了」", () => {
-  it("参数原样交给端口（caller 是 ctx.agent），回执只有 accepted 与 hint", async () => {
+  it("参数原样交给端口（caller 是 ctx.agent），回执只有 accepted / owned 与 hint", async () => {
     const { port, sends } = recordingPort({});
     const [, , postTool] = createPeerSessionTools(port);
 
@@ -251,16 +253,29 @@ describe("post_message：只回「收下了」", () => {
 
     expect(sends).toEqual([{ caller: fakeAgent, sessionId: "session-1", content: "再补两个用例" }]);
     expect(result.accepted).toBe(true);
+    // `owned` 原样转出来：它说的是「回音会不会自己回来」，工具那一侧靠它选文案
+    expect(result.owned).toBe(true);
     // 回执里没有那一格（忙 / 闲 / 暂停）：「它现在什么情形」不是投递能定下的事实
     expect("state" in result).toBe(false);
-    expect(typeof result.hint).toBe("string");
-    expect(result.hint).toContain("does not come back");
-    // 不写「不会自动推给我」那种对未来的断言（它与「她会自己 post_message 回来」打脸）：
-    // 收下之后能说的只有「进了那边的 inbox」＋「别轮询」
-    const hint = String(result.hint).toLowerCase();
-    expect(hint).not.toContain("nothing is pushed");
-    expect(hint).not.toContain("automatically");
-    expect(hint).toContain("do not poll");
+    // 我开的会话：回答会自己送到，别去问
+    expect(String(result.hint)).toContain("delivered to me");
+    expect(String(result.hint).toLowerCase()).toContain("nothing to poll");
+  });
+
+  it("投给不是我开的会话：回执说清「回音不会自己回来」，并给出要回话的唯一办法", async () => {
+    const { port } = recordingPort({ sent: { ok: true, owned: false } });
+    const [, , postTool] = createPeerSessionTools(port);
+
+    const result = (await call(postTool, { sessionId: "s", content: "帮我看看这个" })) as {
+      owned: boolean;
+      hint: string;
+    };
+
+    expect(result.owned).toBe(false);
+    // 三层缺一不可：不回来、要回来就得在正文里明说、说了也不保证
+    expect(result.hint).toContain("nothing comes back to me on its own");
+    expect(result.hint).toContain("ask for one in the message itself");
+    expect(result.hint).toContain("may decide not to");
   });
 
   it("两种拒绝都是结构化返回（不抛错）：gone / dead 各带一句下一步", async () => {
@@ -283,13 +298,16 @@ describe("post_message：只回「收下了」", () => {
     expect(deadResult.hint).toContain("no agent behind it");
   });
 
-  it("description 写着「投递不看关系」与「别轮询」，参数不合法时不往端口里塞假值", async () => {
+  it("description 把两种情形分开写，参数不合法时不往端口里塞假值", async () => {
     const { port, sends } = recordingPort({});
     const [, , postTool] = createPeerSessionTools(port);
 
+    // 投递不看关系，回音看关系 —— 两件事必须分开说，否则模型会以为「投进去了就会回」
     const description = postTool.function.description ?? "";
     expect(description).toContain("does not depend on how the two of us are related");
-    expect(description).toContain("Do not poll");
+    expect(description).toContain("A session I created answers me on its own");
+    expect(description).toContain("nothing comes back to me on its own");
+    expect(description).toContain("ask it to post back to me");
     // 描述里不含「把结果投回来」这类对未来的断言
     expect(description.toLowerCase()).not.toContain("pushed back to me");
 
@@ -380,7 +398,7 @@ describe("read_session_status：忙不忙 + 死活 + 「没有这一段」，只
     expect(result.hint.toLowerCase()).toContain("no answer will arrive");
   });
 
-  it("两格各一句 + 死的那一支一句：活着的说「别轮询」，死的说「自己做」", async () => {
+  it("两格各一句 + 死的那一支一句：活着的说「回答归创建者、别轮询」，死的说「自己做」", async () => {
     const live: PeerSessionActivity[] = ["working", "idle"];
     for (const status of live) {
       const { port } = recordingPort({
@@ -394,9 +412,9 @@ describe("read_session_status：忙不忙 + 死活 + 「没有这一段」，只
       };
       expect(result.status).toBe(status);
       expect(result.alive).toBe(true);
-      // 活着 → 她说完会自己 post_message 回来，别轮询
+      // 活着 → 回答会去它的创建者那里（是我开的就自己到），别轮询
       expect(result.hint.toLowerCase()).toContain("do not poll");
-      expect(result.hint).toContain("post_message");
+      expect(result.hint).toContain("Its replies go to the session that created it");
     }
 
     // 死不是第三个状态值：它还是 `status: "idle"`（没有 agent 就没有「在不在干」这回事），

@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Changed
+
+- **A peer session answers the session that created it, not whoever posted.** Every reply a child
+  session gives is delivered to its creator as a message from it — one message per answer, on their
+  own, with nothing for the child to remember and nothing for the creator to poll. `post_message`
+  keeps its freedom, but it no longer implies an answer: posting to a session you did not create
+  means its replies go to *its* creator, so a reply has to be asked for in the message itself. The
+  creator is also told when a child is gone (`session-gone`), so it never waits for an answer that
+  cannot arrive. `post_message`'s result gained `owned` (whether the target is a session the caller
+  created), which is the one fact that decides whether an answer comes back.
+
 ## [2.0.0-alpha.8] - 2026-12-04
 
 ## [2.0.0-alpha.7] - 2026-12-04

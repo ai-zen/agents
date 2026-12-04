@@ -64,8 +64,10 @@ afterEach(async () => {
   for (const dispose of all) await dispose();
 });
 
-async function harness(options: { reply?: FakeLlmOptions["reply"] } = {}): Promise<Harness> {
-  const llm = await startFakeLlm({ reply: options.reply ?? "收到" });
+async function harness(
+  options: { reply?: FakeLlmOptions["reply"]; llm?: Omit<FakeLlmOptions, "reply"> } = {},
+): Promise<Harness> {
+  const llm = await startFakeLlm({ ...options.llm, reply: options.reply ?? "收到" });
   const dir = await mkdtemp(join(tmpdir(), "agent-runtime-"));
   const agentsDir = join(dir, "agents");
   const cwd = join(dir, "project");
@@ -248,8 +250,10 @@ describe("运行时：常驻与互相说话", () => {
     h.name("a", "会话甲");
     h.name("b", "会话乙");
 
+    // `owned: false` —— a 没开过 b，所以 b 的回答不会回到 a 那里（这一格说的是这件事）
     expect(await h.runtime.post({ from: "a", to: "b", content: "把测试跑一遍" })).toEqual({
       ok: true,
+      owned: false,
     });
 
     // 没有人 await，它自己从闲变成忙、跑完回到闲
@@ -263,15 +267,108 @@ describe("运行时：常驻与互相说话", () => {
     // 那句话落在 b 自己的记忆里，a 那边一个字都没多
     expect(words(a, "把测试跑一遍")).toHaveLength(0);
 
-    // 反向：b 回一句，a 收到并回一句 —— 双向都通
+    // 反向：b 显式回一句，a 收到并回一句 —— 这两个谁都没开过谁，回话只有这一条路
     expect(await h.runtime.post({ from: "b", to: "a", content: "跑完了，全绿" })).toEqual({
       ok: true,
+      owned: false,
     });
     await until(() => a.state === "idle" && words(a, "lead 收到").length > 0, 5000);
 
     const back = words(a, "跑完了，全绿");
     expect(back).toHaveLength(1);
     expect(back[0]!.source).toEqual({ kind: "agent", label: "会话乙" });
+  });
+
+  it("子会话答完，回答自己报到创建它的那段会话那里（不管这句本来是回谁的）", async () => {
+    const h = await harness({ reply: bySystem({ lead: "lead 收到", helper: "helper 说完了" }) });
+    const a = await h.wake("a", "lead");
+    h.name("a", "会话甲");
+
+    const opened = await h.runtime.openPeer({
+      from: "a",
+      prompt: "把活干了",
+      agentId: "helper",
+      label: "干活的",
+    });
+    expect(opened).toMatchObject({ ok: true, label: "干活的" });
+    if (!opened.ok) throw new Error("没开成");
+    const child = h.runtime.get(opened.sessionId)!;
+
+    await until(() => child.state === "idle" && words(child, "helper 说完了").length > 0, 5000);
+
+    // 上级那边收到它那段话：原文不动（不截断、不加壳），署名是它的名字
+    await until(() => words(a, "helper 说完了").length === 1, 5000);
+    const heard = words(a, "helper 说完了")[0]!;
+    expect(heard.source).toEqual({ kind: "agent", label: "干活的" });
+    expect(heard.role).toBe(AgentNS.Role.User);
+
+    // 上级自己那句回答没有上级可报：它是人开的那一段（它就是这条上行的尽头）
+    await until(() => a.state === "idle" && words(a, "lead 收到").length > 0, 5000);
+    expect(a.messages.filter((message) => message.source?.kind === "agent")).toHaveLength(1);
+  });
+
+  it("同一段回答只报一次：第二次 `idle` 不再投", async () => {
+    const h = await harness({ reply: bySystem({ lead: "lead 收到", helper: "helper 说完了" }) });
+    const a = await h.wake("a", "lead");
+    const opened = await h.runtime.openPeer({
+      from: "a",
+      prompt: "把活干了",
+      agentId: "helper",
+      label: "干活的",
+    });
+    if (!opened.ok) throw new Error("没开成");
+    const child = h.runtime.get(opened.sessionId)!;
+    await until(() => words(a, "helper 说完了").length === 1, 5000);
+
+    // 再报一次「我到闲了」：这一轮没有再说话，账上那条回答已经报过
+    child.emit("idle", { agent: child, from: "working" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(words(a, "helper 说完了")).toHaveLength(1);
+  });
+
+  it("子会话没了：上级收到一条「它不在了」，署名是系统来源而不是它自己", async () => {
+    const h = await harness({ reply: bySystem({ lead: "lead 收到", helper: "helper 说完了" }) });
+    const a = await h.wake("a", "lead");
+    const opened = await h.runtime.openPeer({
+      from: "a",
+      prompt: "把活干了",
+      agentId: "helper",
+      label: "干活的",
+    });
+    if (!opened.ok) throw new Error("没开成");
+
+    h.runtime.kill(opened.sessionId);
+
+    await until(() => words(a, "is gone").length === 1, 5000);
+    const notice = words(a, "is gone")[0]!;
+    // 那一段已经写不出话了，这条是运行时观察到的「它不在了」，不是它说的最后一句
+    expect(notice.source).toEqual({ kind: "system", label: "session-gone" });
+    expect(text(notice)).toContain("干活的");
+    expect(text(notice)).toContain("no further");
+  });
+
+  it("上级已经不在：回答没有收件人，丢掉就是了（不抛、不搁在那儿）", async () => {
+    // 慢一点答：给「先把上级收掉」留出窗口
+    const h = await harness({
+      reply: bySystem({ lead: "lead 收到", helper: "helper 说完了" }),
+      llm: { chunkDelayMs: 40, chunkSize: 2 },
+    });
+    const a = await h.wake("a", "lead");
+    const opened = await h.runtime.openPeer({
+      from: "a",
+      prompt: "把活干了",
+      agentId: "helper",
+      label: "干活的",
+    });
+    if (!opened.ok) throw new Error("没开成");
+    const child = h.runtime.get(opened.sessionId)!;
+
+    // 上级先没了，子会话还在答
+    h.runtime.kill("a");
+    await until(() => child.state === "idle" && words(child, "helper 说完了").length > 0, 5000);
+    // 投不出去只落一句日志；用例跑到这里不炸、也没有未处理的 rejection，就是这一格该有的样子
+    expect(h.runtime.get("a")).toBeUndefined();
   });
 
   it("三个工具在没有宿主时也能用：投一句、问一句状态", async () => {
@@ -524,6 +621,7 @@ describe("运行时：观察面（只订阅、不介入）", () => {
     h.name("a", "会话甲");
     expect(await h.runtime.post({ from: "a", to: "b", content: "把测试跑一遍" })).toEqual({
       ok: true,
+      owned: false,
     });
     await until(() => b.state === "idle" && words(b, "假端点说的那句").length > 0, 5000);
 

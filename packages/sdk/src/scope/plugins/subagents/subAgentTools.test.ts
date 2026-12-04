@@ -61,7 +61,7 @@ function fakePeerSessionPort(): PeerSessionPort {
       return { found: false, status: null };
     },
     async post() {
-      return { ok: true };
+      return { ok: true, owned: false };
     },
   };
 }
