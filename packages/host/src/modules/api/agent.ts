@@ -91,7 +91,7 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
         if (agent === undefined) {
           throw new HostError(
             "not_found",
-            deps.t("会话 {sessionId} 没有运行中的Agent，先运行它再投递", {
+            deps.t("会话 {sessionId} 没有运行中的 Agent，先运行它再投递", {
               sessionId: session.id,
             }),
             { entity: "agent", sessionId: session.id },
@@ -240,7 +240,7 @@ function assertAssetCount(deps: HostApiDeps, content: SendInput["content"]): voi
   if (count > MAX_ASSETS_PER_MESSAGE) {
     throw new HostError(
       "invalid_params",
-      deps.t("一条消息最多 {max} 张Asset，这一条带了 {count} 张", {
+      deps.t("一条消息最多 {max} 张 Asset，这一条带了 {count} 张", {
         max: MAX_ASSETS_PER_MESSAGE,
         count,
       }),

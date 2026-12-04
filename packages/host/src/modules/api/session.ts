@@ -354,7 +354,7 @@ async function assertLevelAllowed(
   if (resolved === null) {
     throw new HostError(
       "invalid_params",
-      deps.t("这段会话没有生效模型，思考档位只能跟随AgentDefinition"),
+      deps.t("这段会话没有生效模型，思考档位只能跟随 AgentDefinition"),
       { entity: "session", sessionId: session.id, level },
     );
   }
@@ -363,7 +363,9 @@ async function assertLevelAllowed(
   if (levels.length === 0) {
     throw new HostError(
       "invalid_params",
-      deps.t("模型 {modelId} 没有思考档位，只能跟随AgentDefinition", { modelId: resolved.modelId }),
+      deps.t("模型 {modelId} 没有思考档位，只能跟随 AgentDefinition", {
+        modelId: resolved.modelId,
+      }),
       { entity: "session", sessionId: session.id, modelId: resolved.modelId, level },
     );
   }

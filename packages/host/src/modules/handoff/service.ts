@@ -326,7 +326,7 @@ export class HandoffService {
     if (agent === undefined) {
       throw new HostError(
         "conflict",
-        this.deps.t("会话 {sessionId} 没有运行中的Agent，无法交接", { sessionId }),
+        this.deps.t("会话 {sessionId} 没有运行中的 Agent，无法交接", { sessionId }),
         { entity: "session", sessionId, reason: "no_agent" },
       );
     }

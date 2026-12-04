@@ -21,7 +21,9 @@ export interface ModelDeps {
  * 模型的增删改。
  *
  * 三条写入门槛在这一层：SDK 的 `ConfigManager` 只负责读写，判断不了写进去之后还能不能用。
- * 端点不存在、硬线不高于软线、思考档位表不存在，三种组合都必然让请求失败。
+ * 端点不存在、族名不认识、档位越界，三种组合都写不出一份能发出去的请求。两条阈值不在模型上
+ * （它们在 `AgentDefinition.tokenThresholds`），`handoff < guard` 因此由 `config/agents.ts` 的
+ * `validated` 把关。
  */
 export class ModelService {
   constructor(private readonly deps: ModelDeps) {}

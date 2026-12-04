@@ -83,7 +83,9 @@ export function rewindTo(
   if (target.role !== AgentNS.Role.User || target.source?.kind !== "user") {
     throw new HostError(
       "invalid_params",
-      deps.t("只能撤回到自己说过的话之前：AgentDefinition的话与工具结果不是这个意思"),
+      deps.t(
+        "只能撤回到自己说过的话之前：助手的回答、工具结果、AgentDefinition 的话，以及不是你投的那几句，都不是自己说过的话",
+      ),
       { entity: "message", sessionId, messageId, role: target.role },
     );
   }

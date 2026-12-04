@@ -76,7 +76,7 @@ export class AssetService {
     if (asset === undefined) {
       throw new HostError(
         "not_found",
-        this.deps.t("找不到 id 为 {assetId} 的Asset", { assetId: id }),
+        this.deps.t("找不到 id 为 {assetId} 的 Asset", { assetId: id }),
         { entity: "asset", assetId: id },
       );
     }

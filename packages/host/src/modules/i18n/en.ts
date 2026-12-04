@@ -29,12 +29,11 @@ export const en: Record<string, string> = {
     'The function parameters of the subagent "{agentDefinitionId}" are not valid JSON: {reason}',
   "subagent {agentDefinitionId} 的参数结构必须是一个对象：它是一份 JSON Schema":
     'The function parameters of the subagent "{agentDefinitionId}" must be an object: they are a JSON Schema',
-  "「{agentDefinitionId}」不是出厂的那两个之一":
+  "「{agentDefinitionId}」不是出厂的那两个AgentDefinition之一":
     '"{agentDefinitionId}" is not one of the two factory agent definitions',
   "找不到 id 为 {endpointId} 的端点": 'Cannot find the endpoint "{endpointId}"',
-  "交接阈值 {handoff} 必须小于防护阈值 {guard}":
-    "Handoff threshold {handoff} must be less than the guard threshold {guard}",
-  "找不到思考档位表 {preset}": 'Cannot find the reasoning preset "{preset}"',
+  "AgentDefinition {agentDefinitionId} 的交接阈值 {handoff} 必须小于防护阈值 {guard}":
+    'The handoff threshold {handoff} of the agent definition "{agentDefinitionId}" must be less than the guard threshold {guard}',
   "读不出 MCP 配置 {path}": 'Cannot read the MCP config "{path}"',
   "MCP 配置 {path} 不由宿主写入": 'The host does not write the MCP config "{path}"',
   "MCP 配置 {path} 里没有名为 {name} 的服务器":
@@ -87,8 +86,18 @@ export const en: Record<string, string> = {
   "端点 {endpointId} 上还挂着{hanging}，先把它们换走或删掉":
     'The endpoint "{endpointId}" still has {hanging} on it; move them elsewhere or delete them first',
   "已经有 id 为 {modelId} 的模型了": 'A model with id "{modelId}" already exists',
-  "模型 {modelId} 的交接阈值与防护阈值都必须是数字":
-    'The handoff and guard thresholds of the model "{modelId}" must both be numbers',
+  "一条消息最多 {max} 张 Asset，这一条带了 {count} 张":
+    "A message carries at most {max} assets; this one has {count}",
+  "未知的模型族 {family}，可选 {families}":
+    'Unknown model family "{family}"; expected one of {families}',
+  "未知的思考档位 {level}，可选 {levels}":
+    'Unknown reasoning level "{level}"; expected one of {levels}',
+  "端点 {endpointId} 是内置目录，它上面的模型由代码提供，不能{action}":
+    'The endpoint "{endpointId}" is a built-in catalog: its models come from code and cannot be {action}',
+  "会话 {sessionId} 还有排队的消息没取走，等它们跑完再交接":
+    'Session "{sessionId}" still has queued messages that were not taken yet; wait for them before handing off',
+  "AgentDefinition {agentDefinitionId} 的交接阈值与防护阈值都必须是数字":
+    'The handoff and guard thresholds of the agent definition "{agentDefinitionId}" must both be numbers',
   "「{modelId}」不是出厂的那几个模型之一": '"{modelId}" is not one of the factory models',
   "已经有 id 为 {imageModelId} 的图片模型了":
     'An image model with id "{imageModelId}" already exists',
@@ -98,15 +107,7 @@ export const en: Record<string, string> = {
   "配置里没有 id 为 {imageModelId} 的图片模型": 'The config has no image model "{imageModelId}"',
   "「{imageModelId}」不是出厂的那几个图片模型之一":
     '"{imageModelId}" is not one of the factory image models',
-  "思考档位表必须是一张「策略名 → 档位」的表":
-    "The reasoning presets must be a table of preset name → levels",
-  "思考档位表 {preset} 必须是一个对象": 'The reasoning preset "{preset}" must be an object',
-  "思考档位表 {preset} 的 custom 只有 true / false 两种":
-    'The "custom" field of the reasoning preset "{preset}" must be true or false',
-  "思考档位表 {preset} 缺少 levels": 'The reasoning preset "{preset}" has no "levels"',
-  "思考档位表 {preset} 的 {level} 这一档必须是一个对象：一档的补丁是「参数名 → 值」":
-    'Level "{level}" of the reasoning preset "{preset}" must be an object: a level patch is a map of parameter name → value',
-  "只能撤回到自己说过的话之前：assistant 那条消息与工具结果不是这个意思":
+  "只能撤回到自己说过的话之前：助手的回答、工具结果、AgentDefinition 的话，以及不是你投的那几句，都不是自己说过的话":
     "You can only rewind to before something you said yourself; replies and tool results are not yours to unsend",
   "这段会话还在跑，等它停下来再撤回": "This session is still running; rewind once it stops",
   "这段会话还有排队的消息没跑，等它们跑完或清掉排队区再撤回":

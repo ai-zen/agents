@@ -276,7 +276,7 @@ async function assertAgentDefinition(deps: HostApiDeps, id: string): Promise<voi
   if (all.some((definition) => definition.id === id)) return;
   throw new HostError(
     "invalid_params",
-    deps.t("找不到 id 为 {agentDefinitionId} 的AgentDefinition", { agentDefinitionId: id }),
+    deps.t("找不到 id 为 {agentDefinitionId} 的 AgentDefinition", { agentDefinitionId: id }),
     { entity: "agentDefinition", agentDefinitionId: id },
   );
 }

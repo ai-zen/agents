@@ -86,7 +86,7 @@ export class AgentDefinitionService {
     if ((await this.deps.repository.read(created.id)) !== null) {
       throw new HostError(
         "conflict",
-        this.deps.t("已经有 id 为 {agentDefinitionId} 的AgentDefinition了，改它走 update", {
+        this.deps.t("已经有 id 为 {agentDefinitionId} 的 AgentDefinition 了，改它走 update", {
           agentDefinitionId: created.id,
         }),
         { entity: "agentDefinition", agentDefinitionId: created.id },
@@ -204,7 +204,7 @@ export class AgentDefinitionService {
       throw new HostError(
         "invalid_params",
         t(
-          "AgentDefinition标识 {agentDefinitionId} 只能由字母、数字、点、下划线与连字符组成，且不以点、下划线与连字符开头",
+          "AgentDefinition 标识 {agentDefinitionId} 只能由字母、数字、点、下划线与连字符组成，且不以点、下划线与连字符开头",
           { agentDefinitionId: definition.id },
         ),
         { entity: "agentDefinition", agentDefinitionId: definition.id },
@@ -272,6 +272,37 @@ export class AgentDefinitionService {
       );
     }
 
+    // 两条阈值：写进去就一定跑不起来的组合拦在门口。硬线不高于软线时，交接要等上下文最满那一刻
+    // 才触发，而那一刻请求已经被硬线拦掉 —— 这段会话从此只会撞墙，交接永远轮不到
+    const thresholds = definition.tokenThresholds;
+    const handoff = thresholds?.handoff;
+    const guard = thresholds?.guard;
+    if (typeof handoff !== "number" || typeof guard !== "number") {
+      throw new HostError(
+        "invalid_params",
+        t("AgentDefinition {agentDefinitionId} 的交接阈值与防护阈值都必须是数字", {
+          agentDefinitionId: definition.id,
+        }),
+        { entity: "agentDefinition", agentDefinitionId: definition.id },
+      );
+    }
+    if (handoff >= guard) {
+      throw new HostError(
+        "invalid_params",
+        t("AgentDefinition {agentDefinitionId} 的交接阈值 {handoff} 必须小于防护阈值 {guard}", {
+          agentDefinitionId: definition.id,
+          handoff,
+          guard,
+        }),
+        {
+          entity: "agentDefinition",
+          agentDefinitionId: definition.id,
+          handoff,
+          guard,
+        },
+      );
+    }
+
     const fn = definition.function;
     if (fn === undefined) return definition;
 
@@ -322,7 +353,7 @@ export class AgentDefinitionService {
   private notFound(id: string): HostError {
     return new HostError(
       "not_found",
-      this.deps.t("找不到 id 为 {agentDefinitionId} 的AgentDefinition", { agentDefinitionId: id }),
+      this.deps.t("找不到 id 为 {agentDefinitionId} 的 AgentDefinition", { agentDefinitionId: id }),
     );
   }
 }
