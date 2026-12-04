@@ -164,10 +164,8 @@ describe("CrashDump", () => {
       });
     }
 
-    // 修改时间在同一毫秒内可能并列：按文件名里的时间戳断（这也是保留策略实际看到的顺序）
-    const names = readdirSync(dir).sort();
-    expect(names).toHaveLength(2);
-    expect(names).not.toContain(`s-1000-1000.json`);
+    // 三份往往是同一毫秒写下的（修改时间并列），留下的必须是后写的那两份
+    expect(readdirSync(dir).sort()).toEqual([`s-2000-2000.json`, `s-3000-3000.json`]);
   });
 
   it("目录写不进去：交回 null、走 onError，不抛", async () => {

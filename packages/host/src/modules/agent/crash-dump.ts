@@ -182,7 +182,8 @@ export class CrashDump {
   /**
    * 只留最近几份：按修改时间从新到旧排，超份的删掉，再从最老的开始删到总字节封顶。
    *
-   * 按修改时间而不是文件名：文件名前半段是会话 id，字典序与时间无关。
+   * 按修改时间而不是整条文件名：文件名前半段是会话 id，字典序与时间无关。同一毫秒内的几份在修改
+   * 时间上并列，这时才用文件名末尾那一格时刻断开（见 {@link newestFirst}）。
    * 一个文件都删不掉（被占用、目录里混了别的东西）不算转储失败 —— 这一份已经写出去了。
    */
   private async prune(): Promise<void> {
@@ -194,15 +195,15 @@ export class CrashDump {
             const path = join(this.options.dir, name);
             try {
               const info = await stat(path);
-              return { path, at: info.mtimeMs, bytes: info.size };
+              return { path, at: info.mtimeMs, stamp: capturedAtOf(name), bytes: info.size };
             } catch {
               return null;
             }
           }),
         )
       )
-        .filter((item): item is { path: string; at: number; bytes: number } => item !== null)
-        .sort((left, right) => right.at - left.at);
+        .filter((item): item is PruneFile => item !== null)
+        .sort(newestFirst);
 
       const keep = new Set<string>();
       let bytes = 0;
@@ -222,6 +223,41 @@ export class CrashDump {
       this.options.onError(error, "crash-dump-prune");
     }
   }
+}
+
+/** `prune` 排序用的一份：路径、修改时间、文件名里的时刻、字节数 */
+interface PruneFile {
+  readonly path: string;
+  readonly at: number;
+  /** 文件名末尾那一格（毫秒）；不是这个模块写下的名字时为 `null` */
+  readonly stamp: number | null;
+  readonly bytes: number;
+}
+
+/**
+ * 新到旧：先看修改时间，并列时看文件名里的那一格时刻。
+ *
+ * 并列是真实存在的：修改时间由内核按节拍取，同一毫秒内写的几份得到完全相同的值（实测连写三份
+ * 有两份并列）。`sort` 在并列时保留 `readdir` 的顺序，而那是文件在目录里的存放顺序，与写入先后
+ * 无关 —— 于是「最新的」变成随机的，`mustKeep` 保住的就可能不是刚写的那一份。文件名末尾是写下
+ * 这一份的时刻，那里没有这个问题。
+ *
+ * 两格都并列（同一个毫秒里同一段会话出错两次，或者名字不是这个模块写的）时按路径倒序：它不
+ * 承诺先后，只保证这一步的结果与目录顺序无关。
+ */
+function newestFirst(left: PruneFile, right: PruneFile): number {
+  if (right.at !== left.at) return right.at - left.at;
+  if (left.stamp !== null && right.stamp !== null && left.stamp !== right.stamp) {
+    return right.stamp - left.stamp;
+  }
+  if (left.path === right.path) return 0;
+  return left.path < right.path ? 1 : -1;
+}
+
+/** 文件名末尾的那一格：`<会话>-<毫秒>.json` 的后半段 */
+function capturedAtOf(name: string): number | null {
+  const matched = /-(\d+)\.json$/.exec(name);
+  return matched === null ? null : Number(matched[1]);
 }
 
 /**
