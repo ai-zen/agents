@@ -25,6 +25,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
   session is dropped before the new one is pushed. The notice is pushed only when the file was
   really written.
 
+### Dependencies
+
+- `@ai-zen/agents-sdk` `2.0.0-alpha.10`: attachment sections that already carry their bytes are sent
+  as-is, `file_id` is reused per endpoint, and the never-produced `too_many_peers` rejection is gone.
+
 ## [0.2.0-alpha.9] - 2026-12-04
 
 ### Added

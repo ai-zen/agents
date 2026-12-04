@@ -1,5 +1,23 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.10] - 2026-12-04
+
+### Changed
+
+- **An attachment section that already carries its bytes is sent as-is.** The transport step used to
+  read every referenced asset back out of the asset store and re-encode it on every single request;
+  now a section whose `image_url.url` (or `file_data`) is already filled, on an endpoint that does
+  not want a `file_id`, and for a model that accepts images, goes out untouched. Two consequences:
+  what is sent no longer depends on the asset row still existing (the bytes are in the message), and
+  a request no longer re-reads and re-encodes every image in the history. Rebuilding is now what the
+  PRD calls it — a fallback for a shape mismatch (Files API, a non-vision model, an empty url).
+- **`file_id` is reused per endpoint.** The vendor file id is the product of one send, so uploading
+  the same bytes to the same endpoint again only buys a new id — and a new id breaks the prefix that
+  prompt caching depends on. Ids are now remembered per `<assetId>@<endpointId>` and reused; a new
+  endpoint still uploads.
+- **`too_many_peers` is gone.** It was a structured rejection nothing ever produced, and it told the
+  model that a concurrency limit exists when there is none.
+
 ## [2.0.0-alpha.9] - 2026-12-04
 
 ### Added
