@@ -205,7 +205,7 @@ function send(
     priority: "high",
     // 来源不是准入判断（宿主不判来路），它只是让模型知道这句话是谁说的
     source: { kind: "user" },
-    content: input.content,
+    content: withAssetBytes(deps, input.content),
   };
 
   // 先落库再入队。反过来的话，崩在这两步之间时这一条只剩在内存里，进程一没就没发生过；
@@ -218,6 +218,48 @@ function send(
   agent.send(entry);
 
   return { sessionId: session.id, messageId: input.messageId };
+}
+
+/**
+ * 把带 `__asset_id`、而 `url` 还是空的段补成带字节的那一段（data URL）。
+ *
+ * PRD 4.6：内容按原样入库 —— **落库那份就是发给厂商那份，一个字都不清理**。客户端递上来的只是
+ * 引用（`{ url: "" , __asset_id }`），字节在宿主的 Asset 库里；所以落库之前在这里把它们填进去。
+ * 填的是库里那一份字节，与出网时用来兜底重建的是同一批。
+ *
+ * 三种情况原样返回：
+ * - 段上没有 `__asset_id`（普通文本段）；
+ * - `url` 已经有值（客户端已经内联过，或者上游给的就是个网址）；
+ * - 那份 Asset 已经不在。留着引用不假造内容：回显仍靠 `__asset_id`，而发出去时那一侧会把它
+ *   退化成一句说得清的文本（`AssetTransportPlugin`）。
+ */
+function withAssetBytes(deps: HostApiDeps, content: SendInput["content"]): SendInput["content"] {
+  if (!Array.isArray(content)) return content;
+
+  return content.map((section) => {
+    if (typeof section !== "object" || section === null) return section;
+
+    const record = section as unknown as Record<string, unknown>;
+    const assetId = record[ASSET_ID_KEY];
+    if (typeof assetId !== "string") return section;
+
+    const media = record["image_url"] as { url?: unknown } | undefined;
+    if (typeof media?.url === "string" && media.url !== "") return section;
+
+    let asset;
+    let bytes: Buffer;
+    try {
+      asset = deps.assets.get(assetId);
+      bytes = deps.assets.getBytes(assetId);
+    } catch {
+      return section;
+    }
+
+    return {
+      ...(section as object),
+      image_url: { ...(media ?? {}), url: `data:${asset.mime};base64,${bytes.toString("base64")}` },
+    } as SendInput["content"] extends readonly (infer T)[] ? T : never;
+  }) as SendInput["content"];
 }
 
 /**
