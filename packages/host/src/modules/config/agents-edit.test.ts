@@ -173,6 +173,33 @@ describe("AgentDefinition：写之前的校验", () => {
     expect(await filesInAgentsDir()).toEqual([]);
   });
 
+  it("两条阈值必须是数字、且交接阈值小于防护阈值：两种组合都拒在写盘之前", async () => {
+    const host = await newHost();
+
+    // 硬线不高于软线：交接要等上下文最满那一刻才触发，而那时请求已经被硬线拦掉
+    const inverted = await errorOf(
+      host.definitions.add(definition({ tokenThresholds: { handoff: 800, guard: 800 } as never })),
+    );
+    expect(inverted.code).toBe("invalid_params");
+    expect(inverted.message).toContain("800");
+    expect(await filesInAgentsDir()).toEqual([]);
+
+    // 不是数字：发出去一定跑不起来，同样拒在写盘之前
+    const notNumber = await errorOf(
+      host.definitions.add(
+        definition({ tokenThresholds: { handoff: "400" as never, guard: 800 } }),
+      ),
+    );
+    expect(notNumber.code).toBe("invalid_params");
+    expect(await filesInAgentsDir()).toEqual([]);
+
+    // 合法的照旧写得进去
+    const written = await host.definitions.add(
+      definition({ id: "ok-thresholds", tokenThresholds: { handoff: 400, guard: 800 } }),
+    );
+    expect(written.tokenThresholds).toEqual({ handoff: 400, guard: 800 });
+  });
+
   it("模板里没有系统提示就拒：这个AgentDefinition没有身份", async () => {
     const host = await newHost();
 
