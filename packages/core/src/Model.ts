@@ -141,10 +141,7 @@ export abstract class Model {
    * 返回的是「原始流」而不是解好的事件：解析归 `formatStream`，两件事分开才测得动。
    * 出错时抛 `AgentError`（信封在这一层认，因为只有方言知道错误长什么样）。
    */
-  protected abstract post(
-    body: unknown,
-    signal?: AbortSignal,
-  ): Promise<AsyncIterable<unknown>>;
+  protected abstract post(body: unknown, signal?: AbortSignal): Promise<AsyncIterable<unknown>>;
 
   /** 原始流 → 中性事件 */
   protected abstract formatStream(stream: AsyncIterable<unknown>): AsyncIterable<ModelEvent>;

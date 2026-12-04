@@ -90,6 +90,8 @@ export const en: Record<string, string> = {
   "「{modelId}」不是出厂的那几个模型之一": '"{modelId}" is not one of the factory models',
   "已经有 id 为 {imageModelId} 的图片模型了":
     'An image model with id "{imageModelId}" already exists',
+  "「{imageModelId}」是出厂带的那一条，不能删：改它就归你（改完随便删），不想要就别选它":
+    '"{imageModelId}" ships with the app and cannot be deleted: edit it and it becomes yours (then delete freely), or simply do not pick it',
   "找不到 id 为 {imageModelId} 的图片模型": 'Cannot find the image model "{imageModelId}"',
   "配置里没有 id 为 {imageModelId} 的图片模型": 'The config has no image model "{imageModelId}"',
   "「{imageModelId}」不是出厂的那几个图片模型之一":

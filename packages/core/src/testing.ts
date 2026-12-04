@@ -17,7 +17,10 @@ import { Agent } from "./Agent.js";
 export interface ChunkClient {
   chat: {
     completions: {
-      create: (body: unknown, options?: { signal?: AbortSignal }) => Promise<AsyncIterable<unknown>>;
+      create: (
+        body: unknown,
+        options?: { signal?: AbortSignal },
+      ) => Promise<AsyncIterable<unknown>>;
     };
   };
 }
@@ -79,7 +82,11 @@ export class ScriptedChatModel extends Model {
             content?: string | null;
             reasoning_content?: string | null;
             reasoning_details?: AgentNS.ReasoningReceipt[] | null;
-            tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
+            tool_calls?: {
+              index?: number;
+              id?: string;
+              function?: { name?: string; arguments?: string };
+            }[];
           };
         }[];
       };
@@ -122,7 +129,10 @@ export class ScriptedChatModel extends Model {
 }
 
 /** 用例里最常写的那一句：一个 mock 客户端 → 一个模型实例 */
-export function scriptedModel(client: ChunkClient, options: { id?: string } = {}): ScriptedChatModel {
+export function scriptedModel(
+  client: ChunkClient,
+  options: { id?: string } = {},
+): ScriptedChatModel {
   return new ScriptedChatModel(client, options);
 }
 
@@ -139,5 +149,8 @@ export function agentOf(
   >,
 ): Agent {
   const { client, model, ...rest } = options;
-  return new Agent({ ...rest, model: scriptedModel(client, model === undefined ? {} : { id: model }) });
+  return new Agent({
+    ...rest,
+    model: scriptedModel(client, model === undefined ? {} : { id: model }),
+  });
 }

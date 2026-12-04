@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.8] - 2026-12-04
+
 ## [2.0.0-alpha.7] - 2026-12-04
 
 ### Breaking
@@ -18,12 +20,13 @@
 
 ### Changed
 
-- **Image models are the user's, not the code's.** `syncManagedConfig` used to treat `imageModels`
-  exactly like text models: every row on a catalog endpoint was replaced by the factory copy on each
-  load. Image models carry no code-only facts — no family, no window, no level list; the name,
-  endpoint, default size and quality are all things a user can type. So the factory rows are now a
-  one-time seed (written only when the config has no `imageModels` key at all) and nothing is ever
-  taken back: an edited row stays edited, a deleted one stays deleted.
+- **Image models are factory entries the user can take over (`ImageModelDefinition.custom`).**
+  `syncManagedConfig` used to treat `imageModels` exactly like text models: every row on a catalog
+  endpoint was replaced by the factory copy on each load. Image models carry no code-only facts —
+  no family, no window, no level list; the name, endpoint, default size and quality are all things a
+  user can type. So ownership moves onto the row itself, not onto the endpoint: a row the user has
+  touched (`custom: true`) is never replaced again, and until then the factory copy keeps coming
+  from code, so a release can still fix a default size or add a new image model for existing users.
 - **Factory agent definitions no longer pin a model.** `DEFAULT_AGENT_DEFINITION.modelId` is gone and
   `ensureDefaultAgent()` no longer backfills it, so the default agent resolves to
   `AppConfig.defaultModel` — the third level of the resolution chain. Definitions that already carry

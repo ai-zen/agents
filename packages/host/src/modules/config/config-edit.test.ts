@@ -595,6 +595,35 @@ describe("配置面：恢复出厂", () => {
   });
 
   /**
+   * 出厂托管的那条不能删（删了下次启动会整份播回来），但一改就归用户、之后随便删。
+   * `custom` 就是这一格的判据：写的时候置上，`reset` 交还。
+   */
+  it("图片模型：出厂托管的不许删，改过之后（custom）随便删", async () => {
+    const factory = DEFAULT_APP_CONFIG.imageModels!.find((item) => item.id === "cogview-4")!;
+    const config: AppConfig = {
+      ...CONFIG,
+      endpoints: [...CONFIG.endpoints, endpoint("bigmodelcn")],
+      imageModels: [...CONFIG.imageModels!, { ...factory }],
+    };
+    const host = await newHost({ config });
+
+    const refused = await hostErrorOf(host.caller.config.imageModels.delete({ id: "cogview-4" }));
+    expect(refused.code).toBe("invalid_params");
+    expect(refused.message).toContain("不能删");
+
+    // 改一笔：这一条归用户了（`custom: true` 在同一笔里写进去）
+    const edited = await host.caller.config.imageModels.update({
+      id: "cogview-4",
+      change: { name: "我的 CogView" },
+    });
+    expect(edited.config.imageModels!.find((item) => item.id === "cogview-4")!.custom).toBe(true);
+
+    // 现在可以删
+    const after = await host.caller.config.imageModels.delete({ id: "cogview-4" });
+    expect(after.config.imageModels!.some((item) => item.id === "cogview-4")).toBe(false);
+  });
+
+  /**
    * 图片模型归用户，所以「恢复出厂」还有意义：它把这一条整条换回出厂播种时的那份。
    * 不是出厂清单里的那几条则照旧报 not_found（没有可恢复的东西）。
    */

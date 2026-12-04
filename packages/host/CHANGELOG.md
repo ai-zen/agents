@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [0.2.0-alpha.7] - 2026-12-04
+
 ## [0.2.0-alpha.6] - 2026-12-04
 
 ### Breaking
@@ -17,6 +19,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ### Changed
 
+- **Writing an image model takes it over (`custom: true`), and the factory ones can no longer be
+  deleted.** Any create or update marks that row as the user's, so the next load keeps it instead of
+  restoring the factory copy; `config.imageModels.reset` puts the factory copy back and hands the row
+  back to managed (`custom: false`). Deleting a row that still ships with the app is `invalid_params`
+  with the reason spelled out — deleting it would only come back on the next start, which is a lie.
 - **Writing an endpoint's API key for the first time also sets the global default model.** When the
   write carries a key and `defaultModel` is still empty, it becomes that endpoint's primary model
   (`ModelDefinition.primary`). One rule at one place, because there are several ways to enter a key

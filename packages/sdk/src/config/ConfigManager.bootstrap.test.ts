@@ -434,11 +434,11 @@ describe("ConfigManager.ensureDefaultConfig", () => {
   });
 
   /**
-   * 图片模型不归代码：它身上没有「代码才知道的事实」（族、窗口、档位都在文本模型那一侧），
-   * 出厂那几条只是播种，之后归用户 —— 改过的原样留着，也不会因为「这一格已经存在」而把
-   * 其余几条补进来。
+   * 图片模型是「出厂条目 + 用户接管」：没被改过的那条随发版更新（出厂改进了它，用户就拿到新的），
+   * 一旦被接管（`custom: true`）就一个字都不动。它不按端点判 —— 图片模型身上没有「代码才知道的
+   * 事实」，所以归属记在这一行上。
    */
-  it("图片模型不归代码：用户改过的那条原样留着（出厂只播种一次）", async () => {
+  it("图片模型：没接管的那条随发版换成代码那份", async () => {
     testDir = await tempDir();
     const mgr = makeManager(testDir);
     await mgr.write({
@@ -452,8 +452,30 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     const cfg = await mgr.ensureDefaultConfig();
     const cogview = cfg.imageModels!.filter((m) => m.id === "cogview-4");
     expect(cogview.length).toBe(1);
-    expect(cogview[0]!.name).toBe("我自己起的名字");
-    expect(cogview[0]!.modelName).toBe("x");
+    expect(cogview[0]!.name).not.toBe("我自己起的名字");
+  });
+
+  it("图片模型：接管之后（custom）原样留着，发版也不再动它", async () => {
+    testDir = await tempDir();
+    const mgr = makeManager(testDir);
+    await mgr.write({
+      endpoints: [],
+      models: [],
+      imageModels: [
+        {
+          id: "cogview-4",
+          name: "我自己起的名字",
+          endpointId: "bigmodelcn",
+          modelName: "x",
+          custom: true,
+        },
+      ],
+    });
+
+    const cfg = await mgr.ensureDefaultConfig();
+    const cogview = cfg.imageModels!.find((m) => m.id === "cogview-4")!;
+    expect(cogview.name).toBe("我自己起的名字");
+    expect(cogview.modelName).toBe("x");
     // 出厂清单里别的几条不会被补进来：这一格已经由用户管了
     expect(cfg.imageModels!.some((m) => m.id === "glm-image")).toBe(false);
   });

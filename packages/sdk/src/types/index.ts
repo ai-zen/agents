@@ -204,6 +204,17 @@ export interface ImageModelDefinition {
   description?: string;
   defaultSize?: string;
   defaultQuality?: string;
+  /**
+   * 这一条归用户：写了就归你，从此不再被出厂清单覆盖。
+   *
+   * 与文本模型的归属不是一套：文本模型的归属是「这个端点在不在目录里」（族与窗口是代码才知道的
+   * 事实，用户填不出来），而图片模型没有这类事实 —— 它只是一组填得出来的字段，所以归属记在
+   * 这一行自己身上：任何一次写入把它置 `true`，`reset` 把它置回 `false`（重新归入出厂）。
+   *
+   * 缺省（或不写）= 出厂托管：出厂清单里有同 id 的那条就换成代码那份（发版能改进它），
+   * 不在清单里就是用户自己加的。
+   */
+  custom?: boolean;
   version?: number;
 }
 

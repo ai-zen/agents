@@ -33,7 +33,10 @@ export class ImageModelService {
     }
 
     this.assertEndpoint(model, current);
-    return this.write({ ...current, imageModels: [...imageModels, model] });
+    // 写一笔就归用户：新建的这一条不是出厂清单里的（同 id 的已被上面拒掉），但显式标上，
+    // 免得「id 恰好与将来出厂新增的那条撞名」时被静默接管
+    const created: ImageModelDefinition = { ...model, custom: true };
+    return this.write({ ...current, imageModels: [...imageModels, created] });
   }
 
   async update(id: string, change: Partial<Omit<ImageModelDefinition, "id">>): Promise<AppConfig> {
@@ -42,7 +45,8 @@ export class ImageModelService {
     const found = imageModels.find((item) => item.id === id);
     if (found === undefined) throw this.notFound(id);
 
-    const next: ImageModelDefinition = { ...found, ...change };
+    // 改了就是用户的那一条：同一笔里标成 `custom`，之后不再被出厂清单覆盖（`reset` 才交回去）
+    const next: ImageModelDefinition = { ...found, ...change, custom: true };
     this.assertEndpoint(next, current);
     return this.write({
       ...current,
@@ -63,6 +67,7 @@ export class ImageModelService {
     const imageModels = current.imageModels ?? [];
     const removed = imageModels.find((item) => item.id === id);
     if (removed === undefined) throw this.notFound(id);
+    this.assertNotFactoryManaged(removed);
 
     const remaining = imageModels.filter((item) => item.id !== id);
     const replacement = remaining.find((item) => item.endpointId === removed.endpointId)?.id;
@@ -93,7 +98,8 @@ export class ImageModelService {
       );
     }
 
-    const next: ImageModelDefinition = { ...factory };
+    // 整条换回出厂那份，并交还托管（`custom: false` 明确写出来，不留一个「缺省」让人猜）
+    const next: ImageModelDefinition = { ...factory, custom: false };
     this.assertEndpoint(next, current);
     return this.write({
       ...current,
@@ -109,6 +115,27 @@ export class ImageModelService {
    * 图模挂在哪个端点上，与模型是同一条判据（`ModelService.assertWritable` 的第一条）：
    * 端点不在的话，这个图模要到真去生成图片那一刻才失败。
    */
+  /**
+   * 出厂托管的那几条不许删。
+   *
+   * 删了它，`syncManagedConfig` 下一次启动看到「出厂清单里有、配置里没有」会当作「这一格整个
+   * 缺席」把整份清单播回来 —— 用户看到的就是「删了它自己又回来了」。所以出口在这里：想留自己
+   * 那份就改它（改了就归你，随便删），不想要就别选它。
+   */
+  private assertNotFactoryManaged(model: ImageModelDefinition): void {
+    if (model.custom === true) return;
+    if (!(DEFAULT_APP_CONFIG.imageModels ?? []).some((item) => item.id === model.id)) return;
+
+    throw new HostError(
+      "invalid_params",
+      this.deps.t(
+        "「{imageModelId}」是出厂带的那一条，不能删：改它就归你（改完随便删），不想要就别选它",
+        { imageModelId: model.id },
+      ),
+      { entity: "imageModel", imageModelId: model.id },
+    );
+  }
+
   private assertEndpoint(model: ImageModelDefinition, config: AppConfig): void {
     if (config.endpoints.some((endpoint) => endpoint.id === model.endpointId)) return;
     throw new HostError(

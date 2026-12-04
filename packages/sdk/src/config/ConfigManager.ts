@@ -507,17 +507,25 @@ export function syncManagedConfig(config: AppConfig): AppConfig {
 
   const models = pick(config.models, DEFAULT_APP_CONFIG.models);
   /**
-   * 图片模型不走「代码给事实」那一档。
+   * 图片模型不是「归属看端点」那一档，而是「出厂条目 + 用户接管」：
    *
-   * 文本模型的族（请求形状）、窗口、档位是代码才知道的事实 —— 用户填不出来，所以目录端点上的
-   * 文本模型整条由代码给。图片模型没有这类事实：名字、端点、默认尺寸与质量都是填得出来的，
-   * 出厂那几条只是「省得你自己写一遍」。所以它们只做一次播种：配置里根本没有这一格时补上，
-   * 之后一条都不动 —— 用户改过的照留，删掉的也不回来（回来就是骗人）。
+   * - 出厂清单里有同 id、并且这一行没被标成 `custom: true` → 整条换成代码那份（发版能改进它、也能
+   *   给老用户带上新增的那几条）；
+   * - 标了 `custom: true` → 归用户，一个字都不动（写的时候由宿主置上，`reset` 置回）；
+   * - 出厂清单里没有这个 id → 用户自己加的，原样留。
+   *
+   * 为什么不像文本模型那样按端点判：图片模型没有「代码才知道的事实」（族、窗口、档位都在文本
+   * 模型那一侧），名字、端点、默认尺寸与质量都是填得出来的 —— 但它仍然值得由发版维护，所以归
+   * 属记在行上，而不是记在端点上。
    */
-  const imageModels =
-    config.imageModels === undefined
-      ? [...(DEFAULT_APP_CONFIG.imageModels ?? [])]
-      : config.imageModels;
+  const factoryImageModels = new Map(
+    (DEFAULT_APP_CONFIG.imageModels ?? []).map((item) => [item.id, item]),
+  );
+  // 这一格整个缺席（更早的配置）时先播种出厂那几条，再按下面同一套规则过一遍
+  const imageModels = (config.imageModels ?? DEFAULT_APP_CONFIG.imageModels ?? []).map((item) => {
+    if (item.custom === true) return item;
+    return factoryImageModels.get(item.id) ?? item;
+  });
   const endpoints = withFactoryEndpoints(config.endpoints ?? []);
 
   const modelIds = new Set(models.map((m) => m.id));

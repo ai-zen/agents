@@ -1540,7 +1540,9 @@ export class Agent extends AgentContext {
       //
       // 第一片要单独等：请求在第一次 `next()` 时才真发出去（async generator 的语义），而
       // `request-open` 说的是「服务端受理了、流开了」，不能提前报。
-      const events = this.model.run(ctx.request, inflight.controller.signal)[Symbol.asyncIterator]();
+      const events = this.model
+        .run(ctx.request, inflight.controller.signal)
+        [Symbol.asyncIterator]();
 
       let step: IteratorResult<ModelEvent>;
       try {
@@ -1566,7 +1568,9 @@ export class Agent extends AgentContext {
             case "reasoning":
               applyChunk(assistant, {
                 ...(event.text === undefined ? {} : { reasoning: { text: event.text } }),
-                ...(event.receipts === undefined ? {} : { reasoning: { receipts: event.receipts } }),
+                ...(event.receipts === undefined
+                  ? {}
+                  : { reasoning: { receipts: event.receipts } }),
               });
               break;
             case "toolCall":

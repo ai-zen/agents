@@ -6,4 +6,4 @@
  *
  * 与 `package.json` 的一致性由 `@ai-zen/agents-host` 的 `versions.test.ts` 钉着。
  */
-export const SDK_VERSION = "2.0.0-alpha.7";
+export const SDK_VERSION = "2.0.0-alpha.8";
