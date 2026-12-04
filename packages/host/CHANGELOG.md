@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [0.2.0-alpha.10] - 2026-12-04
+
+### Added
+
+- **The crash dump path now reaches the user.** When a dump is written, the host pushes one in-session
+  notice (`code: "crash_dump"`, warning level, kept until the user clears it) whose text carries the
+  absolute path of the file. Before this, the path only went into `logs/host.log`, which no client
+  reads — the user saw "something failed" and nothing about the file on disk.
+  One notice per session: a broken endpoint makes the same sentence fail a dozen times, so the
+  previous dump notice of that session is dropped before the new one is pushed. The notice is pushed
+  only when the file was really written; a failed dump leaves no notice pointing at a path that is
+  not there.
+
+### Fixed
+
+- **The dump retention policy no longer drops the wrong file.** Files written within the same
+  millisecond tie on mtime, and `sort` then keeps `readdir` order — the order files happen to sit in
+  the directory, unrelated to when they were written. The newest dump could be deleted while an older
+  one was kept. Ties now break on the timestamp in the file name (the moment it was written), and on
+  the path if those tie too.
+
 ## [0.2.0-alpha.9] - 2026-12-04
 
 ### Added

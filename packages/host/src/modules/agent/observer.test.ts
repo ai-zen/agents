@@ -61,12 +61,15 @@ import type { HostEvent } from "../events.js";
 import { createTranslator } from "../i18n/index.js";
 import { AssetService } from "../asset/service.js";
 import { assetTable, sessionAssetTable } from "../asset/table.js";
+import { NoticeService } from "../notice/service.js";
+import { noticeTable } from "../notice/table.js";
 import { messageTable } from "../session/messages.js";
 import { sessionTable } from "../session/table.js";
 import { WorkspaceService } from "../workspace/service.js";
 import { workspaceTable } from "../workspace/table.js";
 import { inboxTable } from "./inbox.js";
 import { CrashDump } from "./crash-dump.js";
+import { CrashNotice } from "./crash-notice.js";
 import { HostObserver } from "./observer.js";
 
 const dataRoots: string[] = [];
@@ -113,6 +116,19 @@ function setup() {
   /** 这段会话此刻在不在重装窗口里：用例改它，观察者每次现读 */
   let reloading = false;
 
+  /** 现场落在哪个文件里说给用户听：与装配根同一套接法（真库、真通知服务） */
+  const notices = new NoticeService({
+    notices: noticeTable(db),
+    events,
+    log: { info: () => {}, warn: () => {}, error: () => {} },
+  });
+  const crashNotice = new CrashNotice({
+    notices,
+    t,
+    sessionExists: (sessionId) => sessionId === "s-1",
+    onError: (error, what) => errors.push({ error, what }),
+  });
+
   const listeners: Array<(fact: RuntimeFact) => void> = [];
   const observer = new HostObserver({
     messages,
@@ -123,10 +139,12 @@ function setup() {
     suppressesPersist: () => false,
     isReloading: () => reloading,
     touchSession: () => {},
-    // 现场转储落到这一次用例自己的临时数据根里：只有 `failed` 才会写，别的用例碰不到它
+    // 现场转储落到这一次用例自己的临时数据根里：只有 `failed` 才会写，别的用例碰不到它。
+    // 写成功之后那一句走真通知服务：路径到了用户看得见的地方，这条链接才算完
     crashDump: new CrashDump({
       dir: join(dataRoot, "logs", "crash"),
       onError: (error, what) => errors.push({ error, what }),
+      announce: (input, file) => crashNotice.announce(input.sessionId, file),
     }),
   });
   observer.attach({
@@ -145,6 +163,7 @@ function setup() {
     inbox,
     observer,
     crashDir: join(dataRoot, "logs", "crash"),
+    notices,
     sessionAssets,
     errors,
     seen,
@@ -344,8 +363,8 @@ describe("观察者写 inbox", () => {
 });
 
 describe("失败那一刻的现场转储", () => {
-  it("`request-ready` 那一份与失败那条消息一起落盘，路径进日志", async () => {
-    const { emit, crashDir, errors } = setup();
+  it("`request-ready` 那一份与失败那条消息一起落盘，路径进日志、也进通知", async () => {
+    const { emit, crashDir, errors, notices } = setup();
 
     const asked = new Message({
       id: "m-asked",
@@ -401,5 +420,13 @@ describe("失败那一刻的现场转储", () => {
     expect(dump.failure.message).toMatchObject({ id: "m-broken", status: "writing" });
     // 错误照旧记一句，而转储本身没有出岔子（出了会是另一条 `crash-dump`）
     expect(errors.map((item) => item.what)).toEqual(["agent-failed"]);
+
+    // 文件落地之后才说得上「它在哪」：这一句里是写下去的那个路径
+    await vi.waitFor(() => {
+      expect(notices.listBySession("s-1")).toHaveLength(1);
+    });
+    const [notice] = notices.listBySession("s-1");
+    expect(notice?.sessionId).toBe("s-1");
+    expect(notice?.message).toContain(join(crashDir, name!));
   });
 });

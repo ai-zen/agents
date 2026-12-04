@@ -48,10 +48,19 @@ export interface CrashDumpOptions {
   /**
    * 写一句人话的地方：转储落到哪个文件了。
    *
-   * 它不是界面上的东西（客户端收不到宿主日志），但排查的人得能找到它 —— 所以写进日志。
+   * 这一句给的是排查的人（日志里有时间、有会话 id，能对上别的事实）；说给用户听的那一句在
+   * `CrashNotice`，它拿的是这里写成功之后的路径 —— 两条渠道各自成立，日志这一条不因为界面上
+   * 有了就省掉。
    * 不注入就什么都不写（{@link SILENT_LOG}）：与仓里别的可选日志口一样，缺省值只在一处定。
    */
   readonly log?: LogSink;
+  /**
+   * 一份写下去之后说一句「它在哪」。
+   *
+   * 入口是 `CrashNotice`（会话内通知）；这里只留一个口子 —— 写成功的路径只有这个模块拿得到，
+   * 而「怎么告诉用户」不属于落盘。不注入就只是不说，落盘照旧。
+   */
+  readonly announce?: (input: CrashDumpInput, file: string) => void;
   /** 留几份（缺省 {@link KEEP_FILES}） */
   readonly keepFiles?: number;
   /** 全部加起来不超过多少字节（缺省 {@link KEEP_BYTES}） */
@@ -125,6 +134,8 @@ export class CrashDump {
       const file = join(this.options.dir, `${sessionIdForFile(input.sessionId)}-${input.now}.json`);
       await writeFile(file, body, "utf8");
       this.log.warn(`[crash-dump] ${input.sessionId}: ${file}`);
+      // 先于 `prune`：说出去的那一刻这个文件一定还在（保留策略可能删掉它，那时是下一次的替换）
+      this.options.announce?.(input, file);
       await this.prune();
       return file;
     } catch (error) {

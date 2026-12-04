@@ -71,6 +71,8 @@ export const en: Record<string, string> = {
     "No model available for naming: the config has neither namingModel nor defaultModel",
   "这一次请求没有发出去：上一次请求的输入用了 {used} tokens，超过了防护阈值 {guard}。换模型、调高防护阈值或者新开一段会话之后可以接着试。":
     "This request was not sent: the previous request's input used {used} tokens, above the guard threshold of {guard}. Switch the model, raise the guard threshold, or start a new session, then try again.",
+  "这一段出错了，现场写在了 {path}：里面是这次发出去的请求与失败那一刻的消息。":
+    "This session failed; the state was written to {path}: it holds the request that was sent and the messages at the moment of failure.",
   "配置里没有 id 为 {modelId} 的模型": 'The config has no model "{modelId}"',
   "这段会话没有生效模型，思考档位只能跟随 AgentDefinition":
     "This session has no effective model; the thinking level can only follow the agent definition",

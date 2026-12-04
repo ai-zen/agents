@@ -41,7 +41,8 @@ export interface HostObserverDeps {
    *
    * 它是这一段唯一一处同时看得到「模型真正收到了什么」（`request-ready` 那一拍）与「哪一条失败了」
    * （`failed` 那一拍）的地方，所以转储挂在这一层，而不是挂到运行时或内核上 —— 那两处都没有
-   * 「落到哪个目录、留几份」这种属于进程的事。落到哪个文件由它自己写进日志。
+   * 「落到哪个目录、留几份」这种属于进程的事。落到哪个文件由它自己写进日志，写成功之后说给用户
+   * 听的那一句也由它转给 `CrashNotice`（路径只有它拿得到）。
    */
   readonly crashDump: CrashDump;
 }
@@ -384,7 +385,7 @@ export class HostObserver {
       case "failed": {
         this.deps.onError(fact.error, "agent-failed");
         // 转储是这条派发栈上唯一一件不属于「记一句」的事，而它写盘：不能等它，也不能让它的结果
-        // 影响这一拍的返回值。路径写进日志 —— 它不是界面上的东西，但得能找到
+        // 影响这一拍的返回值。写成之后怎么让人知道（日志那一行、通知那一句）都是它自己的事
         void this.deps.crashDump
           .write({
             sessionId: fact.sessionId,
