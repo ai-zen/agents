@@ -1,5 +1,9 @@
 import { AgentNS, type AgentPlugin, type InnerLoopContext } from "@ai-zen/agents-core";
-import { fileToContentSection, resolveModelAndEndpoint } from "../shared/content-blocks.js";
+import {
+  fileToContentSection,
+  resolveModelAndEndpoint,
+  supportsFilesApi,
+} from "../shared/content-blocks.js";
 import type {
   AppConfig,
   EndpointDefinition,
@@ -48,6 +52,15 @@ export interface AssetTransportOptions {
  * 好（请求照发），也比假装成功好。
  */
 export class AssetTransportPlugin implements AgentPlugin {
+  /**
+   * 已经传上去的厂商 id：`<assetId>@<endpointId>` → `file_id`。
+   *
+   * PRD 2.3 要的是「能复用就复用、换端点才重传」：厂商 id 是「这一次发送的产物」，同一个端点下
+   * 同一份字节再传一遍只是白花钱，而且新 id 会把前后两次请求的前缀打断（prompt caching 要的是
+   * 逐字一致）。失效了也不判：传上去用，端点说它不认识就是一次失败，原样报出去。
+   */
+  private readonly fileIds = new Map<string, string>();
+
   constructor(private readonly options: AssetTransportOptions) {}
 
   async onInnerLoopStart(ctx: InnerLoopContext): Promise<void> {
@@ -107,6 +120,13 @@ export class AssetTransportPlugin implements AgentPlugin {
     if (asset === undefined)
       return [text(`Attachment ${assetId} is gone (it may have been deleted)`)];
 
+    // 这个端点下这份字节已经传过：复用那个 id，不重传
+    const cacheKey = `${assetId}@${endpoint?.id ?? ""}`;
+    const reused = this.fileIds.get(cacheKey);
+    if (reused !== undefined && supportsFilesApi(endpoint)) {
+      return [{ type: "file", file_id: reused }];
+    }
+
     try {
       const result = await fileToContentSection({
         source: { data: asset.bytes, mime: asset.mime, filename: asset.name },
@@ -117,6 +137,10 @@ export class AssetTransportPlugin implements AgentPlugin {
 
       // 退化成文本（模型看不见图）：把原因单独说清 —— 那一段文本本身只说「当前模型不支持图片
       // 输入」，用户还得知道「这张图因此没被发出去」这件事从哪来
+      const uploaded = result.section as { type?: unknown; file_id?: unknown };
+      if (uploaded.type === "file" && typeof uploaded.file_id === "string") {
+        this.fileIds.set(cacheKey, uploaded.file_id);
+      }
       if (result.warning === undefined) return [result.section];
       return [text(`Attachment ${asset.name ?? assetId}: ${result.warning}`), result.section];
     } catch (error) {

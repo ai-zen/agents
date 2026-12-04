@@ -99,6 +99,24 @@ describe("AssetTransportPlugin", () => {
     expect(sentSections(ctx)[0]).toEqual({ type: "text", text: "看图" });
   });
 
+  it("同一个端点再发一次：复用上一次的 `file_id`，不重传（厂商 id 是这次发送的产物）", async () => {
+    const upload = vi.fn(async () => "file-1");
+    const plugin = new AssetTransportPlugin({
+      config: () => configWith({ filesApi: true }),
+      deps: { upload, readAsset: readAssetOf() },
+    });
+
+    const first = buildCtx([assetSection("a-1")]);
+    await plugin.onInnerLoopStart!(first);
+    expect(sentSections(first)[0]).toEqual({ type: "file", file_id: "file-1" });
+
+    const second = buildCtx([assetSection("a-1")]);
+    await plugin.onInnerLoopStart!(second);
+    expect(sentSections(second)[0]).toEqual({ type: "file", file_id: "file-1" });
+    // 传了两条消息，只传了一次字节：新 id 会把前后两次请求的前缀打断
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
   it("端点没声明 Files API：换出来的是 `image_url`，url 是 data URL", async () => {
     const ctx = buildCtx([{ type: "text", text: "看图" }, assetSection("a-1")]);
 
