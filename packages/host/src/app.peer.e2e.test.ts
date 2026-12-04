@@ -219,7 +219,6 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
-              tokenThresholds: { handoff: 250_000, guard: 375_000 },
               custom: true,
             },
           ],
@@ -239,6 +238,7 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
           id: "default",
           name: "Default Assistant",
           modelId: "local-model",
+          tokenThresholds: { handoff: 1000, guard: 2000 },
           messages: [Message.System("You are a test assistant.")],
           permissions: {
             tools: { allow: ["*"] },

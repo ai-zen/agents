@@ -1,11 +1,7 @@
 import { AgentNS } from "@ai-zen/agents-core";
-import {
-  completeOnce,
-  type AgentModel,
-  type AgentRuntime,
-  type AppConfig,
-} from "@ai-zen/agents-sdk";
-import type { createModelFromConfig } from "@ai-zen/agents-sdk";
+import { completeOnce, type AgentRuntime, type AppConfig } from "@ai-zen/agents-sdk";
+import { createClientFromConfig } from "@ai-zen/agents-sdk";
+import type { ChatParams } from "@ai-zen/agents-core";
 
 import { HostError } from "../../infra/errors.js";
 import type { GeneralConfig } from "../config/general.js";
@@ -34,15 +30,14 @@ export interface AutoNamerDeps {
   readonly messages: ReturnType<typeof messageTable>;
   readonly config: GeneralConfig;
   /**
-   * 按配置造一次请求要的客户端（SDK 的 `createModelFromConfig`）。从外面递进来是为了让用例数得清
+   * 按配置造一次请求要的东西（SDK 的 `createClientFromConfig`）。从外面递进来是为了让用例数得清
    * 调用次数：起没起名只有一个可观察的后果，就是有没有发那次请求。
    */
-  readonly createModel: (
+  readonly createClient: (
     config: AppConfig,
     modelId: string,
-    overrides?: Parameters<typeof createModelFromConfig>[2],
-    options?: Parameters<typeof createModelFromConfig>[3],
-  ) => AgentModel;
+    options?: { providerSessionId?: string },
+  ) => { client: unknown; wireName: string; params: ChatParams };
   /** 失败那条路上唯一的用户出口：名字没换成，得有一句话说明（见 `reportFailure`） */
   readonly notices: NoticeService;
   /** 用户可见的那句话在产生处渲染（见 `reportFailure`） */
@@ -197,16 +192,13 @@ export class AutoNamer {
 
     // 起名也是这段会话的事：出网标识带会话 id，与它的 Agent 用同一串 —— 服务方那边看到的是同一段
     // 上下文的附带请求，能命中同一份前缀缓存
-    const { client, model, modelConfig } = this.deps.createModel(
-      this.deps.config.read(),
-      modelId,
-      undefined,
-      { providerSessionId: sessionId },
-    );
+    const { client, wireName, params } = this.deps.createClient(this.deps.config.read(), modelId, {
+      providerSessionId: sessionId,
+    });
     const answer = await completeOnce({
-      client,
-      model,
-      modelConfig,
+      client: client as never,
+      wireName,
+      params,
       system: NAMING_INSTRUCTION,
       user: prompt,
     });

@@ -50,12 +50,46 @@ describe("applyChunk：正文", () => {
 });
 
 describe("applyChunk：推理内容", () => {
-  it("`reasoning_content` 累加到同一个字段", () => {
+  it("明文逐片累加到 `reasoning.text`", () => {
     const message = receiver();
-    applyChunk(message, delta({ reasoning_content: "想一" }));
-    applyChunk(message, delta({ reasoning_content: "想" }));
-    expect(message.reasoning_content).toBe("想一想");
+    applyChunk(message, delta({ reasoning: { text: "想一" } }));
+    applyChunk(message, delta({ reasoning: { text: "想" } }));
+    expect(message.reasoning?.text).toBe("想一想");
     expect(message.content).toBe("");
+  });
+
+  it("只带凭证的一片不凭空造出明文", () => {
+    const message = receiver();
+    applyChunk(message, delta({ reasoning: { receipts: [{ id: "rs_1", data: "AAA" }] } }));
+    expect(message.reasoning).toEqual({ receipts: [{ id: "rs_1", data: "AAA" }] });
+  });
+
+  it("同一项凭证被重发时换上新的那一份，不攒成两项", () => {
+    const message = receiver();
+    applyChunk(message, delta({ reasoning: { receipts: [{ id: "rs_1", data: "旧" }] } }));
+    applyChunk(message, delta({ reasoning: { receipts: [{ id: "rs_1", data: "新" }] } }));
+    expect(message.reasoning?.receipts).toEqual([{ id: "rs_1", data: "新" }]);
+  });
+
+  it("没有 `id` 的凭证按新的一项追加（无从判断是不是同一项）", () => {
+    const message = receiver();
+    applyChunk(message, delta({ reasoning: { receipts: [{ data: "A" }] } }));
+    applyChunk(message, delta({ reasoning: { receipts: [{ data: "B" }] } }));
+    expect(message.reasoning?.receipts).toEqual([{ data: "A" }, { data: "B" }]);
+  });
+
+  it("凭证里的字段一个都不改（原样进、原样出）", () => {
+    const receipt = {
+      format: "openai-responses-v1",
+      id: "rs_1",
+      opencode: { position: 0 },
+      index: 0,
+      type: "reasoning.encrypted",
+      data: "gAAAA",
+    };
+    const message = receiver();
+    applyChunk(message, delta({ reasoning: { receipts: [receipt] } }));
+    expect(message.reasoning?.receipts).toEqual([receipt]);
   });
 });
 

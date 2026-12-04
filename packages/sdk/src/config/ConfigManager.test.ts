@@ -36,6 +36,7 @@ describe("ConfigManager", () => {
           id: "m1",
           name: "GPT-4",
           endpointId: "e1",
+          family: "deepseek-chat",
           tokenThresholds: { handoff: 500000, guard: 750000 },
         },
       ],

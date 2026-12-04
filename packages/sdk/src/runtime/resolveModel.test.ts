@@ -4,6 +4,7 @@
  * 这些用例不碰磁盘、不碰 Scope：解析是纯函数，行为必须能被一眼看懂（顺序即需求）。
  */
 import { describe, expect, it } from "vitest";
+import { stubModel } from "../testing.js";
 import { resolveModel, resolveModelParams } from "./resolveModel.js";
 
 describe("resolveModel：会话级 > Agent 定义 > 全局兜底", () => {
@@ -48,8 +49,8 @@ describe("resolveModel：会话级 > Agent 定义 > 全局兜底", () => {
  * 定义上那份参数不跟过去（旧模型的思考参数发给新模型 = 端点 400）。
  */
 describe("resolveModelParams：参数跟着模型来自哪一级走", () => {
-  const sessionParams = { reasoning_effort: "high" };
-  const agentParams = { thinking: { type: "disabled" } };
+  const sessionParams = { reasoningLevel: "high" as const };
+  const agentParams = { reasoningLevel: "off" as const };
 
   it("模型来自会话级 → 取会话级参数", () => {
     expect(
@@ -69,8 +70,8 @@ describe("resolveModelParams：参数跟着模型来自哪一级走", () => {
     });
 
     expect(params).toEqual(sessionParams);
-    // 旧模型那套 `thinking: disabled` 发给新模型就是 400 —— 它不该出现在结果里
-    expect(params).not.toHaveProperty("thinking");
+    // 那一级没给参数就是没给：不许把另一级的补进来
+    expect(params).toEqual(sessionParams);
   });
 
   it("会话级没设参数 → 不带覆盖（只用模型出厂参数），也不退回去用定义那份", () => {

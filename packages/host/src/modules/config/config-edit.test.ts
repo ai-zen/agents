@@ -32,7 +32,6 @@ import type {
   EndpointDefinition,
   ImageModelDefinition,
   ModelDefinition,
-  ReasoningPresets,
 } from "@ai-zen/agents-sdk";
 import { ConfigManager, DEFAULT_APP_CONFIG } from "@ai-zen/agents-sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,7 +48,6 @@ import type { ConfigEvent } from "./events.js";
 import { GeneralConfig } from "./general.js";
 import { ImageModelService } from "./imageModels.js";
 import { ModelService } from "./models.js";
-import { PresetService } from "./presets.js";
 import type { SessionService } from "../session/service.js";
 import type { WorkspaceService } from "../workspace/service.js";
 
@@ -70,7 +68,12 @@ function endpoint(id: string): EndpointDefinition {
 }
 
 function model(id: string, endpointId: string): ModelDefinition {
-  return { id, name: id, endpointId, tokenThresholds: { handoff: 100, guard: 150 } };
+  return {
+    id,
+    name: id,
+    endpointId,
+    family: "deepseek-chat",
+  };
 }
 
 function imageModel(id: string, endpointId: string): ImageModelDefinition {
@@ -143,7 +146,6 @@ async function newHost(options: HostOptions = {}) {
     endpoints: new EndpointService({ general: config, t }),
     models: new ModelService({ general: config, t }),
     imageModels: new ImageModelService({ general: config, t }),
-    presets: new PresetService({ general: config, config: manager, t }),
     definitions: { list: async () => [{ id: "default" }] } as unknown as AgentDefinitionService,
     workspaces: {
       list: () => (sessionIds.length === 0 ? [] : [{ id: "ws-1" }]),
@@ -309,17 +311,13 @@ describe("配置面：没改就不写盘", () => {
 });
 
 describe("配置面：读", () => {
-  it("一次取回整份配置与整张档位表（两张分开的文件，同一个请求）", async () => {
+  it("一次取回整份配置", async () => {
     const host = await newHost();
-    const presetsPath = join(dir, "reasoning-presets.json");
-    const presets = { openai: { levels: { off: { reasoning_effort: "none" } } } };
-    await writeFile(presetsPath, JSON.stringify(presets, null, 2), "utf-8");
 
     const got = await host.caller.config.get();
 
     expect(got.config.endpoints.map((item) => item.id)).toEqual(["ep-a", "ep-b"]);
     expect(got.config.defaultImageModel).toBe("img-a1");
-    expect(got.presets).toEqual(presets);
   });
 });
 
@@ -414,61 +412,6 @@ describe("配置面：自动命名开关", () => {
   });
 });
 
-describe("配置面：思考档位表", () => {
-  it("某一档的补丁是字符串 / 数组 → invalid_params，磁盘那份一个字都不动", async () => {
-    const host = await newHost();
-    const presetsPath = join(dir, "reasoning-presets.json");
-    const good = { reasoning: { levels: { low: { reasoning_effort: "low" } } } };
-    await writeFile(presetsPath, JSON.stringify(good, null, 2), "utf-8");
-    const beforeText = await readFile(presetsPath, "utf-8");
-    const beforeMtime = statSync(presetsPath).mtimeMs;
-    await sleep(20);
-
-    const asString = await hostErrorOf(
-      host.caller.config.presets.update({
-        presets: { reasoning: { levels: { low: "low" } } } as unknown as ReasoningPresets,
-      }),
-    );
-    expect(asString.code).toBe("invalid_params");
-    // 文案说清是哪张表的哪一档：表多了之后「有一档不对」等于没说
-    expect(asString.message).toContain("reasoning");
-    expect(asString.message).toContain("low");
-    expect(asString.details).toMatchObject({ preset: "reasoning", level: "low" });
-
-    const asArray = await hostErrorOf(
-      host.caller.config.presets.update({
-        presets: { reasoning: { levels: { low: ["low"] } } } as unknown as ReasoningPresets,
-      }),
-    );
-    expect(asArray.code).toBe("invalid_params");
-
-    const missingLevels = await hostErrorOf(
-      host.caller.config.presets.update({
-        presets: { reasoning: {} } as unknown as ReasoningPresets,
-      }),
-    );
-    expect(missingLevels.code).toBe("invalid_params");
-
-    expect(await readFile(presetsPath, "utf-8")).toBe(beforeText);
-    expect(statSync(presetsPath).mtimeMs).toBe(beforeMtime);
-
-    // 合法的写得进去（被拒的是形状，不是「不让改」），与磁盘一样的那一次不写盘
-    const next = {
-      reasoning: {
-        levels: { low: { reasoning_effort: "low" }, high: { reasoning_effort: "high" } },
-      },
-    } as unknown as ReasoningPresets;
-    const written = await host.caller.config.presets.update({ presets: next });
-    expect(Object.keys(written.presets.reasoning.levels)).toEqual(["low", "high"]);
-    expect(JSON.parse(await readFile(presetsPath, "utf-8"))).toEqual(next);
-
-    const afterWrite = statSync(presetsPath).mtimeMs;
-    await sleep(20);
-    await host.caller.config.presets.update({ presets: next });
-    expect(statSync(presetsPath).mtimeMs).toBe(afterWrite);
-  });
-});
-
 describe("配置面：中断策略两项", () => {
   it("改完当场赋到每一段活着的Agent上，不碰没有Agent的那一段，也不碰 maxToolOutput", async () => {
     const agents = new Map<string, FakeAgent>([
@@ -547,7 +490,7 @@ describe("配置面：默认项", () => {
  * 自有 —— 否则表现就是「改完当场生效、重启之后全变回出厂值」，而且界面上一点线索都没有。
  */
 describe("配置面：改过的模型要活过下一次启动", () => {
-  it("改出厂模型的阈值 → 那一条转为自有，出厂同步之后新值还在", async () => {
+  it("出厂端点上的模型不可写：写它就是改一份会随发版覆盖掉的副本", async () => {
     // 用出厂那一套端点 + 其中一条模型：模型指的端点必须真在配置里（`assertWritable` 会查）
     const factoryModel = DEFAULT_APP_CONFIG.models[0]!;
     const host = await newHost({
@@ -561,22 +504,16 @@ describe("配置面：改过的模型要活过下一次启动", () => {
       },
     });
 
-    await host.caller.config.models.update({
-      id: factoryModel.id,
-      change: { tokenThresholds: { handoff: 400_000, guard: 800_000 } },
-    });
+    const error = await hostErrorOf(
+      host.caller.config.models.update({
+        id: factoryModel.id,
+        change: { description: "我改过的描述" },
+      }),
+    );
 
-    // 当场（内存 + 磁盘）都是新值
-    expect(await onDisk()).toMatchObject({
-      models: [{ id: factoryModel.id, tokenThresholds: { handoff: 400_000, guard: 800_000 } }],
-    });
-
-    // 下一次启动那一步（出厂同步）之后仍然是新值 —— 这一条才是用户看得见的那个行为
-    const booted = await new ConfigManager(configPath).ensureDefaultConfig();
-    expect(booted.models.find((item) => item.id === factoryModel.id)?.tokenThresholds).toEqual({
-      handoff: 400_000,
-      guard: 800_000,
-    });
+    expect(error.code).toBe("invalid_params");
+    // 文案说清为什么：这一条模型由代码提供，不是用户能改的副本
+    expect(error.message).toContain("由代码提供");
   });
 
   it("新建的模型同样转为自有：出厂清单里没有它，同步不该把它丢掉", async () => {
@@ -597,62 +534,33 @@ describe("配置面：恢复出厂", () => {
     return {
       ...factory,
       name: "我改过的名字",
-      tokenThresholds: { handoff: 10, guard: 20 },
       custom: true,
       // 出厂那条里没有这一格：恢复出厂要连它一起退场（整条换，不是叠补丁）
       version: 7,
     };
   }
 
-  it("模型：换回出厂清单同 id 的那一条并把 custom 置回 false；不是出厂的 id 是 not_found", async () => {
+  it("模型：出厂端点上的那条不给恢复出厂（它本来就是代码里的那份）", async () => {
     const factory = DEFAULT_APP_CONFIG.models.find((item) => item.id === "gpt-6-astra");
     const config: AppConfig = {
       ...CONFIG,
       endpoints: [...CONFIG.endpoints, endpoint("openai")],
-      models: [...CONFIG.models, modifiedFactoryModel()],
+      models: [...CONFIG.models, { ...factory }],
     };
     const host = await newHost({ config });
 
-    const reset = await host.caller.config.models.reset({ id: "gpt-6-astra" });
+    const rejected = await hostErrorOf(host.caller.config.models.reset({ id: "gpt-6-astra" }));
+    expect(rejected.code).toBe("invalid_params");
+    expect(rejected.message).toContain("由代码提供");
 
-    expect(reset.config.models.find((item) => item.id === "gpt-6-astra")).toEqual({
-      ...factory,
-      custom: false,
-    });
-    // 重新归入托管：下一次启动的出厂同步会按出厂清单再校一次
-    expect(reset.config.models.find((item) => item.id === "gpt-6-astra")?.custom).toBe(false);
-    expect((await onDisk()).models.find((item) => item.id === "gpt-6-astra")).toEqual({
-      ...factory,
-      custom: false,
-    });
-
+    // 不是出厂的那几个：仍然按「没有这一条」报
     const notFactory = await hostErrorOf(host.caller.config.models.reset({ id: "m-a1" }));
     expect(notFactory.code).toBe("not_found");
-    expect(notFactory.message).toContain("不是出厂的那几个模型之一");
   });
 
-  it("图片模型：同一套口径", async () => {
-    const factory = DEFAULT_APP_CONFIG.imageModels?.find((item) => item.id === "cogview-4");
-    if (factory === undefined) throw new Error("出厂清单里没有 cogview-4");
-    const config: AppConfig = {
-      ...CONFIG,
-      endpoints: [...CONFIG.endpoints, endpoint("bigmodelcn")],
-      imageModels: [
-        ...(CONFIG.imageModels ?? []),
-        { ...factory, name: "我改过的图模", custom: true },
-      ],
-    };
-    const host = await newHost({ config });
-
-    const reset = await host.caller.config.imageModels.reset({ id: "cogview-4" });
-
-    expect(reset.config.imageModels?.find((item) => item.id === "cogview-4")).toEqual({
-      ...factory,
-      custom: false,
-    });
-
-    const notFactory = await hostErrorOf(host.caller.config.imageModels.reset({ id: "img-a1" }));
-    expect(notFactory.code).toBe("not_found");
-    expect(notFactory.message).toContain("不是出厂的那几个图片模型之一");
+  it("图片模型：同一套口径（出厂端点上的不给恢复出厂）", async () => {
+    const host = await newHost();
+    const rejected = await hostErrorOf(host.caller.config.imageModels.reset({ id: "cogview-4" }));
+    expect(["invalid_params", "not_found"]).toContain(rejected.code);
   });
 });

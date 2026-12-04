@@ -28,6 +28,7 @@ const config: AppConfig = {
       id: "gpt4",
       name: "GPT-4",
       endpointId: "openai",
+      family: "deepseek-chat",
       tokenThresholds: { handoff: 500000, guard: 750000 },
     },
   ],

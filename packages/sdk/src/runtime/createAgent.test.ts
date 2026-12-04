@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { stubModel } from "../testing.js";
 import { AgentNS, Message } from "@ai-zen/agents-core";
 import { startFakeLlm } from "@ai-zen/fake-llm";
 import { createAgent } from "./createAgent.js";
@@ -38,6 +39,7 @@ const config: AppConfig = {
       id: "gpt4",
       name: "GPT-4",
       endpointId: "openai",
+      family: "deepseek-chat",
       tokenThresholds: { handoff: 500000, guard: 750000 },
       // 出厂参数：参数解析的用例要能看出「覆盖有没有生效」（以及没覆盖时它还在）
       defaultParams: { temperature: 0.3 },
@@ -47,8 +49,9 @@ const config: AppConfig = {
       id: "gpt4-mini",
       name: "GPT-4 mini",
       endpointId: "openai",
+      family: "deepseek-chat",
       tokenThresholds: { handoff: 400000, guard: 600000 },
-      defaultParams: { thinking: { type: "enabled" } },
+      defaultParams: { reasoningLevel: "high" },
     },
   ],
 };
@@ -291,59 +294,58 @@ describe("createAgent", () => {
     it("会话级：取会话级参数，定义那份一个字段都不进来", async () => {
       await writeAgentFile("my-agent", {
         modelId: "gpt4",
-        modelParams: { thinking: { type: "disabled" } },
+        modelParams: { reasoningLevel: "off" },
       });
       const scope = await makeScope();
 
       const agent = await createAgent(scope, "my-agent", {
         modelId: "gpt4-mini",
-        modelParams: { reasoning_effort: "high" },
+        modelParams: { reasoningLevel: "high" },
       });
 
       // 出厂参数照旧在，覆盖只有会话级那一份
-      expect(agent.modelConfig).toEqual({
-        thinking: { type: "enabled" },
-        reasoning_effort: "high",
+      expect(agent.params).toEqual({
+        reasoningLevel: "high",
       });
     });
 
     it("会话级换模型但没给参数：只用新模型的出厂参数（不退回定义那份）", async () => {
       await writeAgentFile("my-agent", {
         modelId: "gpt4",
-        modelParams: { thinking: { type: "disabled" } },
+        modelParams: { reasoningLevel: "off" },
       });
       const scope = await makeScope();
 
       const agent = await createAgent(scope, "my-agent", { modelId: "gpt4-mini" });
 
-      expect(agent.modelConfig).toEqual({ thinking: { type: "enabled" } });
+      expect(agent.params).toEqual({ reasoningLevel: "high" });
     });
 
     it("定义级：取 Agent 定义参数（三级解析之前的行为，逐字不变）", async () => {
       await writeAgentFile("my-agent", {
         modelId: "gpt4",
-        modelParams: { reasoning_effort: "low" },
+        modelParams: { reasoningLevel: "low" },
       });
       const scope = await makeScope();
 
       const agent = await createAgent(scope, "my-agent");
 
-      expect(agent.modelConfig).toEqual({ temperature: 0.3, reasoning_effort: "low" });
+      expect(agent.params).toEqual({ temperature: 0.3, reasoningLevel: "low" });
     });
 
     it("全局兜底：没有任何一层的参数，只用模型出厂参数", async () => {
       // 定义没绑模型、却写着参数：那一层参数属于「定义绑定的模型」，不该跟到兜底模型上
       await writeAgentFile("my-agent", {
         modelId: undefined,
-        modelParams: { thinking: { type: "disabled" } },
+        modelParams: { reasoningLevel: "off" },
       });
       const scope = await makeScope({ config: { defaultModel: "gpt4-mini" } });
 
       const agent = await createAgent(scope, "my-agent", {
-        modelParams: { reasoning_effort: "max" },
+        modelParams: { reasoningLevel: "max" },
       });
 
-      expect(agent.modelConfig).toEqual({ thinking: { type: "enabled" } });
+      expect(agent.params).toEqual({ reasoningLevel: "high" });
     });
   });
 

@@ -1,4 +1,10 @@
-import { DEFAULT_APP_CONFIG } from "@ai-zen/agents-sdk";
+import {
+  DEFAULT_APP_CONFIG,
+  familyNames,
+  isCatalogEndpoint,
+  isKnownFamily,
+} from "@ai-zen/agents-sdk";
+import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import type { AppConfig, ModelDefinition } from "@ai-zen/agents-sdk";
 
 import { HostError } from "../../infra/errors.js";
@@ -22,6 +28,7 @@ export class ModelService {
 
   async add(model: ModelDefinition): Promise<AppConfig> {
     const current = this.deps.general.read();
+    this.assertUserEndpoint(model.endpointId, "新增");
     // 与端点同一条规矩：id 是默认项与会话行引用它的方式，重名之后「引用的是哪一条」变成
     // 看谁赢 —— 那种配置不报错，只是让某一段会话悄悄换了个模型
     if (current.models.some((item) => item.id === model.id)) {
@@ -32,9 +39,7 @@ export class ModelService {
       );
     }
 
-    // 新建的就是用户自有的：不打这一位，下次启动的出厂同步（`syncManagedConfig`）
-    // 会把它当成「出厂清单里已经没有的那一条」直接丢掉 —— 用户刚加的模型一夜之间没了
-    const next: ModelDefinition = { ...model, custom: true };
+    const next: ModelDefinition = { ...model };
     await this.assertWritable(next, current);
     return this.write({ ...current, models: [...current.models, next] });
   }
@@ -43,21 +48,11 @@ export class ModelService {
     const current = this.deps.general.read();
     const found = current.models.find((model) => model.id === id);
     if (found === undefined) throw this.notFound(id);
+    this.assertUserEndpoint(found.endpointId, "修改");
 
-    /**
-     * 改过的那一条从出厂托管转成用户自有。
-     *
-     * 不转的后果是「改完当场生效、下次启动又变回去」：`syncManagedConfig` 只保留 `custom === true`
-     * 的条目，其余一律替换成出厂定义 —— 用户把阈值从 400K 调到 600K、把特性开关打开，重启之后
-     * 全被抹回出厂值，而且界面上看不出是为什么。
-     *
-     * 调用方显式给了 `custom` 就听它的（`models.reset` 走的是另一条路，它自己置 `false`）。
-     */
-    const next: ModelDefinition = {
-      ...found,
-      ...change,
-      custom: change.custom ?? true,
-    };
+    // 能走到这里的只有自建端点上的模型：它们本来就是用户的，改完就是改完（`syncManagedConfig`
+    // 不碰目录端点之外的条目，没有「重启之后被抹掉」这回事）
+    const next: ModelDefinition = { ...found, ...change };
     await this.assertWritable(next, current);
     return this.write({
       ...current,
@@ -69,6 +64,7 @@ export class ModelService {
     const current = this.deps.general.read();
     const removed = current.models.find((model) => model.id === id);
     if (removed === undefined) throw this.notFound(id);
+    this.assertUserEndpoint(removed.endpointId, "删除");
 
     const models = current.models.filter((model) => model.id !== id);
     // 只改指同端点的第一条剩余模型：跨端点改指等于把请求发去另一家服务商，那件事由人决定
@@ -98,7 +94,9 @@ export class ModelService {
    */
   async reset(id: string): Promise<AppConfig> {
     const current = this.deps.general.read();
-    if (!current.models.some((model) => model.id === id)) throw this.notFound(id);
+    const found = current.models.find((model) => model.id === id);
+    if (found === undefined) throw this.notFound(id);
+    this.assertUserEndpoint(found.endpointId, "恢复出厂");
 
     const factory = DEFAULT_APP_CONFIG.models.find((model) => model.id === id);
     if (factory === undefined) {
@@ -109,7 +107,7 @@ export class ModelService {
       );
     }
 
-    const next: ModelDefinition = { ...factory, custom: false };
+    const next: ModelDefinition = { ...factory };
     await this.assertWritable(next, current);
     return this.write({
       ...current,
@@ -122,20 +120,6 @@ export class ModelService {
   }
 
   private async assertWritable(model: ModelDefinition, config: AppConfig): Promise<void> {
-    // 形状由边界上的 `.input()` 声明，但那一格是 `z.custom`（`ModelDefinition` 的形状只有 SDK 一处，
-    // 不在这里抄第二份）。抄不了就得自己判：读不到两条阈值时下面那次比较会抛 TypeError，
-    // 那是宿主事故的报法，而这里是「写进来的一格不对」。
-    if (
-      typeof model.tokenThresholds?.handoff !== "number" ||
-      typeof model.tokenThresholds?.guard !== "number"
-    ) {
-      throw new HostError(
-        "invalid_params",
-        this.deps.t("模型 {modelId} 的交接阈值与防护阈值都必须是数字", { modelId: model.id }),
-        { entity: "model", modelId: model.id },
-      );
-    }
-
     if (!config.endpoints.some((endpoint) => endpoint.id === model.endpointId)) {
       throw new HostError(
         "config_invalid",
@@ -143,26 +127,48 @@ export class ModelService {
       );
     }
 
-    if (model.tokenThresholds.handoff >= model.tokenThresholds.guard) {
+    // 族名必填：它是「这个模型说哪种方言」，缺了或写错都没有可发出去的形状
+    if (!isKnownFamily(model.family)) {
       throw new HostError(
         "config_invalid",
-        this.deps.t("交接阈值 {handoff} 必须小于防护阈值 {guard}", {
-          handoff: model.tokenThresholds.handoff,
-          guard: model.tokenThresholds.guard,
+        this.deps.t("未知的模型族 {family}，可选 {families}", {
+          family: model.family ?? "（未填）",
+          families: familyNames().join(" / "),
         }),
       );
     }
 
-    // 不写档位表 = 不可调，允许；写了名字却查不到这张表，直到选档那一刻才失败
-    if (model.reasoningPreset !== undefined) {
-      const presets = await this.deps.general.presets();
-      if (!Object.hasOwn(presets, model.reasoningPreset)) {
+    // 档位是事实：写了的每一档都必须是那套封闭取值里的一个
+    for (const level of model.reasoningLevels ?? []) {
+      if (!REASONING_LEVELS.includes(level)) {
         throw new HostError(
           "config_invalid",
-          this.deps.t("找不到思考档位表 {preset}", { preset: model.reasoningPreset }),
+          this.deps.t("未知的思考档位 {level}，可选 {levels}", {
+            level,
+            levels: REASONING_LEVELS.join(" / "),
+          }),
         );
       }
     }
+  }
+
+  /**
+   * 目录端点上的模型只能由代码给：写它等于改一份会随发版覆盖掉的副本。
+   *
+   * 判据是「这条模型的端点认不认得」，不是一个可以勾的标记 —— 自建端点（目录里没有这个 id）
+   * 上的模型仍然是用户的，那种端点的模型名与窗口代码写不出来。
+   */
+  private assertUserEndpoint(endpointId: string, action: string): void {
+    if (!isCatalogEndpoint(endpointId)) return;
+
+    throw new HostError(
+      "invalid_params",
+      this.deps.t("端点 {endpointId} 是内置目录，它上面的模型由代码提供，不能{action}", {
+        endpointId,
+        action,
+      }),
+      { entity: "model", endpointId },
+    );
   }
 
   private notFound(id: string): HostError {

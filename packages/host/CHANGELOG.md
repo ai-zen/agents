@@ -3,6 +3,23 @@
 All notable changes to `@ai-zen/agents-host` are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions use SemVer.
 
+## [Unreleased]
+
+### Breaking
+
+- **`config.get` returns `{ config }`.** The reasoning-preset table used to ride along as a second
+  file; it no longer exists, so neither does the second field — nor the `config.presets.update`
+  procedure that wrote it.
+- **`session.setThinking` validates against `ModelDefinition.reasoningLevels`.** A level the model
+  does not declare is `invalid_params` with the accepted list in the message.
+
+### Changed
+
+- **Model writes validate `family`** (unknown → `config_invalid`, with the accepted families in the
+  message) and every declared reasoning level.
+- **Session thinking levels are applied as `{ reasoningLevel }`** instead of expanding a preset patch
+  into provider keys.
+
 ## [0.2.0-alpha.5] - 2026-12-01
 
 ### Changed

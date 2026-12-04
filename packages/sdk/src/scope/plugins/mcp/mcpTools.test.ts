@@ -1,4 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
+import { stubModel } from "../../../testing.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createLoadMcpTool, createCallMcpTool, createReadMcpResourceTool } from "./mcpTools.js";
@@ -29,6 +30,7 @@ function filesApiConfig(): Partial<AppConfig> {
         id: "ds-vision",
         name: "DS Vision",
         endpointId: "deepseek",
+        family: "deepseek-chat",
         modelName: "ds-vision",
         tokenThresholds: { handoff: 1000, guard: 1500 },
         vision: true,
@@ -54,6 +56,7 @@ function textOnlyConfig(): Partial<AppConfig> {
         id: "ds-chat",
         name: "DS Chat",
         endpointId: "deepseek",
+        family: "deepseek-chat",
         modelName: "ds-chat",
         tokenThresholds: { handoff: 1000, guard: 1500 },
       },
@@ -77,8 +80,8 @@ function makeEnv(config: Partial<AppConfig> = {}): ToolEnv {
  * 端点只能按当前模型反查（`file_id` 是端点维度资源，且不拿 `config.defaultModel` 兜底），
  * 所以测试也必须把 ctx 传进去。
  */
-const visionCtx = { agent: { model: "ds-vision" } } as any;
-const chatCtx = { agent: { model: "ds-chat" } } as any;
+const visionCtx = { agent: { model: stubModel({ id: "ds-vision" }) } } as any;
+const chatCtx = { agent: { model: stubModel({ id: "ds-chat" }) } } as any;
 
 /** 测试默认放开全部 server；白名单校验本身另有用例覆盖 */
 const ALL_MCP_IDS = (): string[] => mcps.map((m) => m.id);

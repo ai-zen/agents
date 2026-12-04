@@ -7,6 +7,7 @@
  */
 
 import { promises as fs } from "node:fs";
+import { stubModel } from "../testing.js";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +61,7 @@ class FakeAgent {
   definition: { messages: any[] };
   tools: any[];
   model = "fake-model";
-  modelConfig: Record<string, unknown> = {};
+  params: Record<string, unknown> = {};
   scope = { cwd: process.cwd() };
   /** 投进来的指令正文（`push` 收到的 `entry.content`） */
   sent: string[] = [];

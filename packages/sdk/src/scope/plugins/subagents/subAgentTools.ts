@@ -1,6 +1,11 @@
-import { Agent, AgentToolLazy, type ToolCallContext } from "@ai-zen/agents-core";
+import {
+  Agent,
+  AgentToolLazy,
+  type ChatParams,
+  type Model,
+  type ToolCallContext,
+} from "@ai-zen/agents-core";
 import type { Tool, AgentNS } from "@ai-zen/agents-core";
-import type OpenAI from "openai";
 import type { AgentDefinition } from "../../../types/index.js";
 import type { Scope } from "../../Scope.js";
 import { newProviderSessionId } from "../../../shared/clientInfo.js";
@@ -38,21 +43,19 @@ export function createSubAgentTool(def: AgentDefinition, scope: Scope): Tool {
       const parentDefinition = (parent as { definition?: AgentDefinition }).definition;
       const modelId = def.modelId ?? parentDefinition?.modelId;
 
-      let client: OpenAI;
-      let model: string;
-      let modelConfig: Record<string, unknown> | undefined;
+      let model: Model;
+      let params: ChatParams | undefined;
       if (modelId !== undefined) {
         // 自己的模型声明优先；没有就用父那一个，参数跟父的「生效值」走（`modelConfig` 是
         // 定义参数与会话级覆盖合并后的那一份，不重新拿定义算一遍）
         const m = createModel(
           scope,
           modelId,
-          def.modelId === undefined ? parent.modelConfig : def.modelParams,
+          def.modelId === undefined ? parent.params : def.modelParams,
           { providerSessionId: newProviderSessionId() },
         );
-        client = m.client;
         model = m.model;
-        modelConfig = m.modelConfig;
+        params = m.params;
       } else {
         // 走到这儿说明父 Agent 不是 sdk 造的那种（拿裸 core `Agent` 当父）：问不到模型 id，
         // 只能复用它的 client，出网标识也就跟着父那串
@@ -61,9 +64,8 @@ export function createSubAgentTool(def: AgentDefinition, scope: Scope): Tool {
             `SubAgent "${selfName}" does not specify a modelId, and the parent Agent has no reusable model`,
           );
         }
-        client = parent.client;
         model = parent.model;
-        modelConfig = parent.modelConfig;
+        params = parent.params;
       }
 
       // SubAgent 独立解析自己的工具（排除自身，防止递归）
@@ -81,9 +83,8 @@ export function createSubAgentTool(def: AgentDefinition, scope: Scope): Tool {
       const tools = scope.instantiate(subFiltered);
 
       const subAgent = new Agent({
-        client,
         model,
-        modelConfig,
+        params,
         tools,
         // 委派就是「干一件已经看得见结果的活」：`buildAgent` 造出来的必须是一次性
         // 常驻子节点不能走这条路 —— 它得有人给它定地址、有人负责 stop。

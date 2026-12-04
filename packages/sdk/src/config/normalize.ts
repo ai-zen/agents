@@ -30,25 +30,24 @@
 
 import type { AppConfig, ModelDefinition, TokenThresholds } from "../types/index.js";
 import { DEFAULT_APP_CONFIG } from "./constants.js";
+import { REASONING_LEVELS, type ChatParams } from "@ai-zen/agents-core";
 
 /** `ModelDefinition` 上两条阈值的字段名（当前唯一的形状） */
-const TOKEN_THRESHOLDS_KEY = "tokenThresholds";
-
 /**
  * `handoff` 缺失时的兜底。
  *
- * 与 CLI 新建模型的默认值一致；宁可给一个保守值，也不要让模型缺阈值 ——
- * 缺阈值意味着既没有交接触发、也没有阻断保护。
+ * 只用在**迁移**那一次（老配置里模型行上的阈值 → agent 文件）：宁可给一个保守值，也不要让
+ * agent 缺阈值 —— 缺阈值意味着既没有交接触发、也没有阻断保护。运行期不用它：`AgentDefinition`
+ * 上的 `tokenThresholds` 是必填，缺了就是配置错。
  */
 export const DEFAULT_HANDOFF_THRESHOLD = 128_000;
 
 /**
  * 缺 `guard` 时按 `handoff` 的这个倍数补。
  *
- * 与出厂口径同一套比例：handoff = 窗口的 40%、guard = 窗口的 80%，所以硬线恒在软线的 2 倍
- * 处。窗口未知时（老配置 / 自建模型只写了一条线），这是唯一还能守住的换算。
+ * 与出厂口径同一套比例：handoff = 窗口的 40%、guard = 窗口的 80%，所以硬线恒在软线的 2 倍处。
  */
-const GUARD_RATIO = 2;
+export const GUARD_RATIO = 2;
 
 /** 阈值只认正整数：0、负数、小数、非数字一律视为「这一格没填」 */
 function toPositiveInt(value: unknown): number | undefined {
@@ -56,54 +55,36 @@ function toPositiveInt(value: unknown): number | undefined {
   return Math.floor(value);
 }
 
-function readThresholds(value: unknown): Partial<TokenThresholds> {
-  if (typeof value !== "object" || value === null) return {};
-  const raw = value as Record<string, unknown>;
-  return {
-    handoff: toPositiveInt(raw.handoff),
-    guard: toPositiveInt(raw.guard),
-  };
+/**
+ * 老配置里的模型行 → 两条阈值线（**只在迁移那一次用**）。
+ *
+ * 阈值现在归 agent。上一个版本把它写在模型行上，所以迁移要读的是**未归一化**的那份配置：
+ * 一旦 `normalizeConfig` 跑过，模型行上就没有这一格了。
+ *
+ * 缺失或不合法时的补法：`handoff` 缺 → `DEFAULT_HANDOFF_THRESHOLD`；`guard` 缺 → 软线的两倍。
+ */
+export function thresholdsFromModelRow(
+  models: readonly unknown[],
+  modelId: string | undefined,
+): TokenThresholds {
+  const row =
+    modelId === undefined
+      ? undefined
+      : models.find((item) => (item as { id?: string }).id === modelId);
+  const raw = (row as { tokenThresholds?: Record<string, unknown> } | undefined)?.tokenThresholds;
+
+  const handoff = toPositiveInt(raw?.["handoff"]) ?? DEFAULT_HANDOFF_THRESHOLD;
+  const guard = toPositiveInt(raw?.["guard"]) ?? handoff * GUARD_RATIO;
+
+  return { handoff, guard: Math.max(guard, handoff + 1) };
 }
 
-/**
- * 补齐单个模型缺失的阈值。
- *
- * - 两条都在（都是合法正整数）→ 原样返回，`changed: false` 且连对象引用都不换；
- * - 只有 `handoff` → `guard` 按 `GUARD_RATIO`（2 倍）补；
- * - 只有 `guard` → `handoff` 补 `DEFAULT_HANDOFF_THRESHOLD`（硬线是用户自己的选择，不动）；
- * - 两条都缺，或值不合法 → 两条都补出厂值。
- *
- * `changed` 就是「要不要写盘」的判据；入参对象不被就地修改（调用方手里的旧对象保持原样）。
- */
-export function normalizeModelThresholds(model: ModelDefinition): {
-  model: ModelDefinition;
-  changed: boolean;
-} {
-  const current = readThresholds(
-    (model as unknown as Record<string, unknown>)[TOKEN_THRESHOLDS_KEY],
-  );
-  if (current.handoff !== undefined && current.guard !== undefined) {
-    return { model, changed: false };
-  }
-
-  const handoff = current.handoff ?? DEFAULT_HANDOFF_THRESHOLD;
-  const guard = current.guard ?? Math.round(handoff * GUARD_RATIO);
-
-  return { model: { ...model, tokenThresholds: { handoff, guard } }, changed: true };
-}
-
-/**
- * 收敛整个配置：模型阈值 + 中断策略 + 端点能力位。
- *
- * 只处理会话模型（`models`）—— 图片模型（`imageModels`）既没有上下文阈值、也没有思考概念。
- * 无改动时返回原对象（调用方靠 `changed` / 引用相等判断「不用写盘」）。
- */
 export function normalizeConfig(config: AppConfig): { config: AppConfig; changed: boolean } {
   let changed = false;
   const models = (config.models ?? []).map((model) => {
-    const thresholds = normalizeModelThresholds(model);
-    if (thresholds.changed) changed = true;
-    return thresholds.model;
+    const adopted = adoptFactoryFamily(model);
+    if (adopted !== undefined) changed = true;
+    return adopted ?? model;
   });
 
   const next = {
@@ -123,6 +104,74 @@ export function normalizeConfig(config: AppConfig): { config: AppConfig; changed
 
   if (!changed) return { config, changed };
   return { config: next, changed };
+}
+
+/**
+ * 旧配置里的参数补丁 → 封闭语义（`ChatParams`）。
+ *
+ * 上一版把「思考」写成厂商键（`thinking` / `reasoning_effort`），这一版只收一个档位。迁移是
+ * 一次性、显式的一次换算：
+ *
+ * - `reasoning_effort: "none"` → `reasoningLevel: "off"`，其余取值原样搬（服务方那边的映射归它）；
+ * - 只有开关没有档位（`thinking: { type: "enabled" }`）：按那一家的默认档补上 `high`。
+ *   DeepSeek 官方文档写明「思考模式默认开启、默认档位 high」，所以这等于原请求；
+ * - `thinking: { type: "disabled" }` → `off`；
+ * - `provider_options`（网关用来要摘要的那一格）不再需要：Responses 面用 `include` 要凭证；
+ * - 其余键（`max_tokens` / `temperature` / `stop`）按新名字搬。
+ *
+ * 厂商键在迁移之后不保留 —— 新形状里没有它们的位置：要么被一个档位取代，要么被方言取代。
+ * 留在配置里的只有封闭语义那四格。
+ */
+function normalizeModelParams(params: Record<string, unknown>): ChatParams {
+  const next: ChatParams = {};
+  const thinking = params["thinking"] as { type?: string } | undefined;
+  const effort = params["reasoning_effort"];
+
+  if (typeof effort === "string") {
+    const level = effort === "none" ? "off" : effort;
+    if ((REASONING_LEVELS as readonly string[]).includes(level)) {
+      next.reasoningLevel = level as ChatParams["reasoningLevel"];
+    }
+  } else if (thinking?.type === "enabled") {
+    next.reasoningLevel = "high";
+  } else if (thinking?.type === "disabled") {
+    next.reasoningLevel = "off";
+  }
+
+  if (typeof params["temperature"] === "number") next.temperature = params["temperature"] as number;
+  if (typeof params["max_tokens"] === "number")
+    next.maxOutputTokens = params["max_tokens"] as number;
+  if (Array.isArray(params["stop"])) next.stop = params["stop"] as string[];
+
+  return next;
+}
+
+/**
+ * 旧配置里的模型补上出厂声明里那一格（族名与档位）。
+ *
+ * 只认出厂清单里同 id 的那一条：那是**同一份事实**的另一次抄写，不是替用户猜一个。清单里没有的
+ * （用户自建模型）一个字都不补 —— 它该在写入时把族名带上，缺了就按 `config_invalid` 报出来，
+ * 而不是由这一层挑一个能跑的。
+ *
+ * 为什么需要它：`family` 是这一版才有的必填格，上一版写下的 `config.json` 里没有它。升级之后
+ * 不让出厂那 27 条模型全部报「未知的模型族」，是这一处的全部目的。
+ */
+function adoptFactoryFamily(model: ModelDefinition): ModelDefinition | undefined {
+  if (model.family !== undefined) return undefined;
+
+  const factory = DEFAULT_APP_CONFIG.models.find((item) => item.id === model.id);
+  if (factory?.family === undefined) return undefined;
+
+  return {
+    ...model,
+    family: factory.family,
+    ...(model.reasoningLevels === undefined && factory.reasoningLevels !== undefined
+      ? { reasoningLevels: factory.reasoningLevels }
+      : {}),
+    ...(model.defaultParams === undefined
+      ? {}
+      : { defaultParams: normalizeModelParams(model.defaultParams as Record<string, unknown>) }),
+  };
 }
 
 /** 合法的中断策略取值（与 core 的枚举一致） */

@@ -1,5 +1,5 @@
-import OpenAI from "openai";
 import { AgentNS } from "./AgentNS.js";
+import type { ChatParams, Model } from "./Model.js";
 import { PickRequired } from "./Common.js";
 import { Tool } from "./Tool.js";
 import {
@@ -35,10 +35,13 @@ export class AgentContext {
    * 身份，从外面给。core 只拿它写错误消息与日志，不参与任何逻辑。
    */
   id: string;
-  client: OpenAI;
-  model: string;
-  /** 展开进请求体；可含厂商特有字段（如 DeepSeek `thinking`），故是开放形状而不是固定字段 */
-  modelConfig: Record<string, unknown>;
+  /**
+   * 这次用哪个模型。一个 `Model` 实例 = 一个端点 + 一个请求族 + 一个模型名，请求体怎么拼、
+   * 流怎么解、错误怎么认都在它那一侧（见 `Model.ts`）。
+   */
+  model: Model;
+  /** 这一次请求的可调参数（封闭语义；厂商键由模型翻译） */
+  params: ChatParams;
   messages: AgentNS.Message[];
   tools: Tool[];
   /** 工具轮次被中断（或结果不完整）时的归一策略，默认 `fill` */
@@ -64,15 +67,13 @@ export class AgentContext {
    */
   newMessageId: () => string;
 
-  constructor(options: PickRequired<AgentContext, "client" | "model">) {
-    if (!options.client) throw new Error("AgentContext must have a client");
+  constructor(options: PickRequired<AgentContext, "model">) {
     if (!options.model) throw new Error("AgentContext must have a model");
-    this.client = options.client;
     this.model = options.model;
+    this.params = options.params ?? {};
     this.lifetime = options.lifetime ?? "resident";
     this.newMessageId = options.newMessageId ?? generateMessageId;
     this.id = options.id ?? this.newMessageId();
-    this.modelConfig = options.modelConfig ?? {};
     this.messages = options.messages ?? [];
     this.tools = options.tools ?? [];
     this.abortedToolRoundStrategy = options.abortedToolRoundStrategy ?? "fill";

@@ -109,7 +109,15 @@ export function agentRunOnceProcedure(deps: HostApiDeps, api: Trpc) {
 
       // 插件必须排在 `runOnce` 之前：装晚了的代价不是「晚一点生效」——第一批取走可能已经发生，
       // 这一次就有一段活在「插件还没装」的状态里跑完了。
-      for (const plugin of hostPlugins(deps, null, model)) agent.use(plugin);
+      const definition = await deps.definitions.get(input.agentId);
+      if (definition === undefined) {
+        throw new Error(`指令里的 Agent "${input.agentId}" 不存在`);
+      }
+
+      // 一次性会话没有会话行，两条阈值就是定义上那一条（不随模型变）
+      for (const plugin of hostPlugins(deps, null, model, definition.tokenThresholds)) {
+        agent.use(plugin);
+      }
 
       const messages = await agent.runOnce(
         {

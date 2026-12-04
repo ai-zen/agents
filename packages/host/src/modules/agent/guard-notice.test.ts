@@ -38,12 +38,11 @@ import { materialsFor } from "./materials.js";
 import type { MaterialsDeps } from "./materials.js";
 import { FormRegistry } from "../form/registry.js";
 
-/** 生效模型：硬线 1000。会话行不给 `guardThreshold` 时用的就是它 */
+/** 生效模型（阈值不在它身上了：硬线画在 Agent 定义上，见下面那份定义） */
 const MODEL = {
   id: "model-1",
   name: "模型一",
   endpointId: "ep-1",
-  tokenThresholds: { handoff: 400, guard: 1000 },
 };
 
 function setup() {
@@ -65,6 +64,8 @@ function setup() {
         id: "agent-1",
         name: "AgentDefinition",
         messages: [],
+        // 硬线 1000：会话行不给 `guardThreshold` 时用的就是它
+        tokenThresholds: { handoff: 500, guard: 1000 },
         createdAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
       }),

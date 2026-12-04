@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { scriptedModel } from "./testing.js";
 import { ToolCallContext } from "./ToolCallContext.js";
 import { Agent } from "./Agent.js";
 import { AgentNS } from "./AgentNS.js";
@@ -6,8 +7,7 @@ import { Message } from "./Message.js";
 
 function createMockAgent(): Agent {
   return new Agent({
-    client: {} as any,
-    model: "gpt-4",
+    model: scriptedModel({} as any, { id: "gpt-4" }),
     messages: [Message.System("测试AgentDefinition")],
     tools: [],
   });

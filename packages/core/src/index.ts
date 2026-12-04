@@ -5,7 +5,7 @@ export * from "./Tools/index.js";
 export * from "./Agent.js";
 export * from "./AgentError.js";
 export * from "./applyChunk.js";
-export * from "./formatContent.js";
+export * from "./Model.js";
 export * from "./Inbox.js";
 export * from "./AgentContext.js";
 export * from "./AbortedToolRounds.js";

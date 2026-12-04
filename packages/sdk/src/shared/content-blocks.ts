@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { AgentNS } from "@ai-zen/agents-core";
+import { acceptsImages, declarationOf } from "../models/declaration.js";
 import type {
   AppConfig,
   EndpointDefinition,
@@ -126,16 +127,19 @@ export interface FileToSectionResult {
  */
 export function resolveModelAndEndpoint(
   config: AppConfig,
-  apiModelName?: string,
+  key?: string,
 ): { model?: ModelDefinition; endpoint?: EndpointDefinition | null } {
   const models = config.models ?? [];
   const endpoints = config.endpoints ?? [];
   const findEndpoint = (id?: string) => (id ? (endpoints.find((e) => e.id === id) ?? null) : null);
 
-  const byApiName = apiModelName
-    ? models.find((m) => (m.modelName ?? m.id) === apiModelName)
-    : undefined;
-  if (byApiName) return { model: byApiName, endpoint: findEndpoint(byApiName.endpointId) };
+  // 两种钥匙都认：配置 id（`Model.id`，运行期手里就是它）与发给端点的模型名（配置文件里
+  // 手写的、或老调用方还在用的）。先按 id 找 —— 它是全局唯一的那把。
+  const found =
+    key === undefined
+      ? undefined
+      : (models.find((m) => m.id === key) ?? models.find((m) => (m.modelName ?? m.id) === key));
+  if (found) return { model: found, endpoint: findEndpoint(found.endpointId) };
 
   return { endpoint: null };
 }
@@ -287,7 +291,7 @@ export async function fileToContentSection(
   // 缺省视为不支持（模型未提供 model 时不做判断，交给调用方）。
   // 对任何来源都生效（本地路径给路径，内存来源给文件名）：非视觉模型收到 image_url
   // 可能直接 4xx，宁可退化成一行提示。
-  if (isImage && model && model.vision !== true) {
+  if (isImage && model && !acceptsImages(declarationOf(model, endpoint))) {
     const label = absPath ?? filename;
     return {
       section: textSection(

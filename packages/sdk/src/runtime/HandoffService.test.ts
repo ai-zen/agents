@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { chunkModel, stubModel } from "../testing.js";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -71,7 +72,7 @@ class FakeAgent {
   definition: { messages: any[] };
   tools: any[];
   model = "fake-model";
-  modelConfig: Record<string, unknown> = {};
+  params: Record<string, unknown> = {};
   scope = { cwd: process.cwd() };
   /** 投进来的指令正文（`send` 收到的 `entry.content`） */
   sent: string[] = [];
@@ -632,7 +633,7 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
                 id: "c1",
                 object: "chat.completion.chunk",
                 created: 0,
-                model: "m",
+                model: { id: "m" },
                 choices: [
                   {
                     index: 0,
@@ -660,7 +661,7 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
                 id: "c2",
                 object: "chat.completion.chunk",
                 created: 0,
-                model: "m",
+                model: { id: "m" },
                 choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
               },
             ]
@@ -669,14 +670,14 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
                 id: "c3",
                 object: "chat.completion.chunk",
                 created: 0,
-                model: "m",
+                model: { id: "m" },
                 choices: [{ index: 0, delta: { content: "written" }, finish_reason: null }],
               },
               {
                 id: "c4",
                 object: "chat.completion.chunk",
                 created: 0,
-                model: "m",
+                model: { id: "m" },
                 choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
               },
             ];
@@ -707,7 +708,7 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
     const { client } = makeStreams((body) =>
       /Handoff document absolute path: (.+)/.exec(String(body.messages.at(-1).content))![1]!.trim(),
     );
-    const agent = new Agent({ client, model: "m", tools: [writeTool] });
+    const agent = new Agent({ model: chunkModel(client, "m"), tools: [writeTool] });
 
     const ctx = await service.handoff({ agent: agent as any });
 
@@ -734,7 +735,7 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
         throw new Error("nope");
       },
     });
-    const agent = new Agent({ client, model: "m", tools: [writeTool] });
+    const agent = new Agent({ model: chunkModel(client, "m"), tools: [writeTool] });
 
     // 没写出可用文档，而这一回合里报过的那个错就是真因：原样抛，不换执行者再试一遍
     await expect(service.handoff({ agent: agent as any })).rejects.toThrow(
@@ -761,8 +762,8 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
       callback: async () => "ok",
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      // 4xx 来自传输层：模型要真的去调 `create`，这一行才有东西可抛
+      model: chunkModel({ chat: { completions: { create } } }, "m"),
       tools: [writeTool],
     });
 
@@ -796,7 +797,7 @@ describe("self 模式：真 core（投指令 + 看那次写工具的结果，没
     const { client } = makeStreams((body) =>
       /Handoff document absolute path: (.+)/.exec(String(body.messages.at(-1).content))![1]!.trim(),
     );
-    const agent = new Agent({ client, model: "m", tools: [writeTool] });
+    const agent = new Agent({ model: chunkModel(client, "m"), tools: [writeTool] });
     // 只在第一拍崩这一次：报出去的是一格 `failed`，这一批照旧跑完
     let fired = 0;
     agent.use({

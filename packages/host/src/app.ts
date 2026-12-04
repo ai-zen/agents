@@ -11,7 +11,7 @@ import {
   PeerSessionsScopePlugin,
   Scope,
   allInOne,
-  createModelFromConfig,
+  createClientFromConfig,
   resolveModel,
 } from "@ai-zen/agents-sdk";
 import type { AppConfig, ToolEnvDeps } from "@ai-zen/agents-sdk";
@@ -44,7 +44,6 @@ import { HostSettings } from "./modules/config/hostSettings.js";
 import { ImageModelService } from "./modules/config/imageModels.js";
 import { McpConfig } from "./modules/config/mcp.js";
 import { ModelService } from "./modules/config/models.js";
-import { PresetService } from "./modules/config/presets.js";
 import { ensureLocalToken } from "./modules/credential/local.js";
 import { CredentialService } from "./modules/credential/service.js";
 import { credentialTable } from "./modules/credential/table.js";
@@ -250,7 +249,6 @@ export class HostApp {
     const endpoints = new EndpointService({ general: this.general, t });
     const models = new ModelService({ general: this.general, t });
     const imageModels = new ImageModelService({ general: this.general, t });
-    const presets = new PresetService({ general: this.general, config: deps.manager, t });
     // MCP 的两条路看的是同一批文件、问的是不同的问题：运行期（`openScope` 里的发现）问「这些
     // 服务器怎么连」，配置面（`mcp` 这个 router）问「每条写在哪一层、还能不能改」。
     const mcp = new McpConfig({
@@ -501,7 +499,7 @@ export class HostApp {
       messages,
       config: this.general,
       // 与 Agent 那一侧同一套「模型 → 端点 → client」解析：起名只是不经 Scope 的一次性请求
-      createModel: createModelFromConfig,
+      createClient: createClientFromConfig,
       notices,
       t,
       onError,
@@ -539,7 +537,6 @@ export class HostApp {
       endpoints,
       models,
       imageModels,
-      presets,
       mcp,
       messages,
       inbox,

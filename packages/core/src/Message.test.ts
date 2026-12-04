@@ -43,7 +43,8 @@ describe("Message", () => {
         content: "回复",
         name: "AgentDefinition",
         tool_calls: [{ id: "1", function: { name: "fn1", arguments: "{}" } }],
-        reasoning_content: "思考中...",
+        reasoning: { text: "思考中..." },
+        modelId: "deepseek-flash",
         status: AgentNS.MessageStatus.Pending,
         usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
         subAgentUsage: { prompt_tokens: 20, completion_tokens: 8, total_tokens: 28 },
@@ -52,7 +53,8 @@ describe("Message", () => {
       });
       expect(msg.name).toBe("AgentDefinition");
       expect(msg.tool_calls).toHaveLength(1);
-      expect(msg.reasoning_content).toBe("思考中...");
+      expect(msg.reasoning?.text).toBe("思考中...");
+      expect(msg.modelId).toBe("deepseek-flash");
       expect(msg.status).toBe(AgentNS.MessageStatus.Pending);
       expect(msg.usage).toEqual({
         prompt_tokens: 10,

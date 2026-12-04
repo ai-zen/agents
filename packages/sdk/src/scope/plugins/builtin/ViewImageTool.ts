@@ -2,6 +2,7 @@ import path from "node:path";
 import { promises as fs } from "node:fs";
 import type { AgentNS, ToolCallContext } from "@ai-zen/agents-core";
 import { SdkCallbackTool } from "./SdkCallbackTool.js";
+import { acceptsImages, declarationOf } from "../../../models/declaration.js";
 import type { AgentDefinition, AppConfig, ToolEnv } from "../../../types/index.js";
 import {
   fileToContentSection,
@@ -34,9 +35,12 @@ function isLocalUrl(value: string): boolean {
 export class ViewImageTool extends SdkCallbackTool {
   /** 仅视觉模型可用：从 definition.modelId 解析当前模型，非视觉模型不进候选集 */
   isAvailable(config: AppConfig, definition: AgentDefinition): boolean {
-    const modelId = definition.modelId;
-    const model = (config.models ?? []).find((m) => m.id === modelId);
-    return model?.vision === true;
+    const { model, endpoint } = resolveModelAndEndpoint(
+      config,
+      definition.modelId ?? config.defaultModel,
+    );
+    // 判据与出网那一份是同一个派生（`declarationOf`），不各自去读 `vision`
+    return model === undefined ? false : acceptsImages(declarationOf(model, endpoint));
   }
 
   function: AgentNS.FunctionDefine = {
@@ -78,7 +82,7 @@ export class ViewImageTool extends SdkCallbackTool {
     }
 
     // 按当前模型定位端点：决定走 Files API 上传还是 base64 内联
-    const { model, endpoint } = resolveModelAndEndpoint(this.env.config, ctx?.agent?.model);
+    const { model, endpoint } = resolveModelAndEndpoint(this.env.config, ctx?.agent?.model?.id);
 
     try {
       const isUrl = /^https?:\/\//i.test(value);

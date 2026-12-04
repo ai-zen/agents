@@ -18,6 +18,27 @@ describe("addUsage", () => {
     expect(a).toEqual(usage(1, 2, 3)); // 不修改入参
     expect(b).toEqual(usage(10, 20, 30));
   });
+
+  it("细分项两边都有时相加", () => {
+    const sum = addUsage(
+      { ...usage(10, 4, 14), cached_tokens: 6, reasoning_tokens: 3 },
+      { ...usage(20, 8, 28), cached_tokens: 6, reasoning_tokens: 5 },
+    );
+    expect(sum.cached_tokens).toBe(12);
+    expect(sum.reasoning_tokens).toBe(8);
+  });
+
+  it("只在一边有时保留那一边的数", () => {
+    const sum = addUsage(usage(10, 4, 14), { ...usage(20, 8, 28), cache_write_tokens: 9 });
+    expect(sum.cache_write_tokens).toBe(9);
+    expect("cached_tokens" in sum).toBe(false);
+    expect("reasoning_tokens" in sum).toBe(false);
+  });
+
+  it("两边都没有时不写这一格（「这家不说」不等于零）", () => {
+    const sum = addUsage(usage(1, 2, 3), usage(4, 5, 6));
+    expect(Object.keys(sum)).toEqual(["prompt_tokens", "completion_tokens", "total_tokens"]);
+  });
 });
 
 describe("sumUsage", () => {

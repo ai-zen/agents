@@ -2,6 +2,8 @@ import type {
   AgentNS,
   AbortedMessageStrategy,
   AbortedToolRoundStrategy,
+  ChatParams,
+  ReasoningLevel,
 } from "@ai-zen/agents-core";
 import type { AutoRefreshWhen } from "../agent-plugins/AutoRefreshToolsPlugin.js";
 import type { LogSink } from "../shared/logger.js";
@@ -33,46 +35,11 @@ export interface EndpointCapabilities {
 }
 
 /**
- * 模型请求参数（`defaultParams` / `modelParams` 的形状）。
+ * 模型族名的合法取值见 `models/registry.ts` 的 `MODEL_FAMILIES`。
  *
- * 含厂商特有字段（`thinking` / `reasoning_effort` 等），SDK 原样透传、不解释。
+ * 族名是一次**选择**（这个模型用哪种方言说话），不是对形状的描述：形状在方言类里。
  */
-export type ModelParams = Record<string, unknown>;
-
-/**
- * 单个档位的请求参数补丁。
- *
- * 各家协议差异全部关在补丁里，不硬编码任何键名：
- *   OpenAI   → `{ reasoning_effort: "high" }`（没有 `thinking` 参数）
- *   DeepSeek → `{ thinking: { type: "enabled" }, reasoning_effort: "high" }`
- *   关闭     → `{ reasoning_effort: "none" }` 或 `{ thinking: { type: "disabled" } }`
- */
-export type ReasoningPatch = ModelParams;
-
-/**
- * 一个具名思考策略：档位名 → 参数补丁。
- *
- * `levels` 的键集合就是该策略的全部可选档位 —— 没有单独的「能否关闭思考」字段：
- * 表里有 `off` 键就能关，没有就不能（如智谱 GLM-5.3 系，官方原文「其余输入将报错」）。
- */
-export interface ReasoningPreset {
-  /** 用户改过 → SDK 初始化不再覆盖该策略（与 `ModelDefinition.custom` 同构） */
-  custom?: boolean;
-  levels: Record<string, ReasoningPatch>;
-}
-
-/**
- * 思考策略表 —— `<basePath>/reasoning-presets.json` 的结构，出厂内容见
- * `config/reasoning-presets.ts`。
- *
- * 这份表是 CLI / 桌面端等客户端共享的资产：它定义「有哪些档位、每档写什么参数」，
- * 由 `ModelDefinition.reasoningPreset` 引用。客户端据此限制可选强度、把选中的档位展开成参数
- * 写进 `AgentDefinition.modelParams`。
- *
- * SDK 自身不消费它生成请求参数：参数合并只是 `{...defaultParams, ...modelParams}`
- * 一次浅合并（见 `createModel`）。表在这里只负责「定义 + 出厂默认 + 读写」。
- */
-export type ReasoningPresets = Record<string, ReasoningPreset>;
+export type ModelFamily = string;
 
 export interface EndpointDefinition {
   id: string;
@@ -128,8 +95,6 @@ export interface ModelDefinition {
   endpointId: string;
   /** 发送给 API 的模型名（不填则用 id） */
   modelName?: string;
-  /** 上下文用量阈值（交接软线 + 阻断硬线）。不是模型的真实上下文窗口。 */
-  tokenThresholds: TokenThresholds;
   /**
    * 模型的真实上下文窗口（官方清单里的 `limit.context`，单位 token）。
    *
@@ -139,22 +104,35 @@ export interface ModelDefinition {
   contextWindow?: number;
   /** 单次响应最多能出多少 token（官方清单里的 `limit.output`） */
   maxOutputTokens?: number;
-  defaultParams?: Record<string, unknown>;
   /**
-   * 思考策略名，引用 `reasoning-presets.json` 里的键。
+   * 这个模型说哪种方言 —— 指向 `models/registry.ts` 里的族名（如 `deepseek-chat`）。
    *
-   * 它是跨客户端共享的元数据：CLI / 桌面端据此判断这个模型能选哪几档。
-   * SDK 不拿它去生成请求参数（那条路只有 `defaultParams` + `modelParams` 浅合并），
-   * 只保证该字段能随模型配置一起读写与出厂同步。
+   * 必填，无缺省：缺了就报 `config_invalid`。不归一化、不按端点猜 —— 猜出来的那一份发出去，
+   * 是替用户选了他没选的形状。
    */
-  reasoningPreset?: string;
+  family: string;
+  /**
+   * 这个模型这一行的默认参数（封闭语义）。
+   *
+   * 厂商键（`thinking` / `reasoning_effort` / `provider_options`）不写在这里：那是方言的事。
+   */
+  defaultParams?: ChatParams;
+  /**
+   * 这个模型能选哪几档思考。
+   *
+   * 是事实而不是策略：不在表里的档位就是不能用，没有单独的「能否关闭思考」开关 ——
+   * 表里没有 `off` 就不能关（如智谱 GLM-5.3 系，官方原文「其余输入将报错」）。
+   */
+  reasoningLevels?: ReasoningLevel[];
+  /** 思考以什么形式回到客户端：明文 / 摘要 / 只有凭证 */
+  reasoningVisibility?: "text" | "summary" | "encrypted";
   /** 是否支持图片输入；`view_image` 与本地图片退化为文本提示的判定都看它 */
   vision?: boolean;
   /**
    * 是不是它所在端点的首要模型（一个端点最多一条）。
    *
    * 语义：首次配置只要选服务商（端点）、不必再挑模型 —— 客户端拿这一位把「填完密钥之后该把
-   * 哪个模型设成默认」这件事问出来。与 `reasoningPreset` 同一套口径：跨客户端共享的应用层
+   * 哪个模型设成默认」这件事问出来。与 `reasoningLevels` 同一套口径：跨客户端共享的应用层
    * 元数据，SDK 不解释（既不影响请求参数，也不影响运行行为），只保证它能随模型配置一起
    * 读写与出厂同步。
    *
@@ -164,13 +142,6 @@ export interface ModelDefinition {
   primary?: boolean;
   description?: string;
   version?: number;
-  /**
-   * 是否用户自定义。
-   *
-   * 为 true 时 SDK 初始化不会用出厂定义替换该模型；缺省（或 false）视为出厂托管，
-   * 初始化时会与 DEFAULT_APP_CONFIG.models 同步（出厂清单为准）。
-   */
-  custom?: boolean;
 }
 
 /** Agent 定义，有 function 字段时为 SubAgent */
@@ -190,16 +161,23 @@ export interface AgentDefinition {
    */
   modelId?: string;
   /**
+   * 交接线（软）与守卫线（硬），单位 token。**必填**。
+   *
+   * 它是策略，不是事实：同一个模型可以被一个每轮都要长上下文的 agent 和一个短任务 agent 共用，
+   * 两条线该画在哪里是 agent 的事。模型那一行只声明窗口（`contextWindow`）。
+   *
+   * 必填的意思是「没有缺省」：不写就没有触发线，那不是一个设计意图，是当初没人写。老配置里的
+   * 值由一次显式迁移落到这里（见 `ConfigManager.ensureAgentThresholds`）。
+   */
+  tokenThresholds: TokenThresholds;
+  /**
    * Agent 级模型参数覆盖，浅合并进模型的 `defaultParams`。
    *
-   * SDK 只做 `{ ...model.defaultParams, ...modelParams }`，不解释任何键名、不做
-   * 档位推导、不知道厂商差异。于是「配置即事实」：应用（如 CLI）在写入配置时就把
-   * 档位展开成具体参数存在这里，运行时不再查表。
-   *
-   * 于是同一个模型可以给不同 Agent 配不同强度（编程 Agent `reasoning_effort: "max"`、
-   * 闲聊 Agent `{ thinking: { type: "disabled" } }`），而模型自身的 `defaultParams` 不动。
+   * 两份都是封闭语义（`ChatParams`）：档位是档位、上限是上限，不写厂商键。于是同一个模型可以
+   * 给不同 Agent 配不同强度（编程 Agent `{ reasoningLevel: "max" }`、闲聊 Agent
+   * `{ reasoningLevel: "off" }`），而模型自身的 `defaultParams` 不动。
    */
-  modelParams?: ModelParams;
+  modelParams?: ChatParams;
   permissions?: AgentPermissions;
 
   // 以下有则视为 SubAgent
@@ -227,13 +205,6 @@ export interface ImageModelDefinition {
   defaultSize?: string;
   defaultQuality?: string;
   version?: number;
-  /**
-   * 是否用户自定义。
-   *
-   * 为 true 时 SDK 初始化不会用出厂定义替换该模型；缺省（或 false）视为出厂托管，
-   * 初始化时会与 DEFAULT_APP_CONFIG.imageModels 同步（出厂清单为准）。
-   */
-  custom?: boolean;
 }
 
 /** config.json 结构 */

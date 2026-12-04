@@ -142,7 +142,7 @@ interface MediaContext {
 
 /** 当前这次调用该按哪个端点、哪个模型处理媒体（模型名从 Agent 上现读） */
 function mediaContextOf(env: ToolEnv, ctx?: ToolCallContext): MediaContext {
-  const { model, endpoint } = resolveModelAndEndpoint(env.config, ctx?.agent?.model);
+  const { model, endpoint } = resolveModelAndEndpoint(env.config, ctx?.agent?.model?.id);
   return { endpoint, model, signal: ctx?.signal, deps: env.deps };
 }
 
@@ -538,7 +538,7 @@ export function createReadMcpResourceTool(
         );
 
         const contents: any[] = result?.contents ?? [];
-        const { model, endpoint } = resolveModelAndEndpoint(env.config, ctx?.agent?.model);
+        const { model, endpoint } = resolveModelAndEndpoint(env.config, ctx?.agent?.model?.id);
         const mediaContext: MediaContext = {
           endpoint,
           model,

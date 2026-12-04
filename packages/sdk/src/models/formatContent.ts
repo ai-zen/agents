@@ -1,4 +1,4 @@
-import type { AgentNS } from "./AgentNS.js";
+import type { AgentNS } from "@ai-zen/agents-core";
 
 /**
  * 内容段的字段白名单：类型 → 这一层能出网的键（`index` / `type` 之外的部分）。

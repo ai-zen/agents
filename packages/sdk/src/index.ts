@@ -7,10 +7,6 @@ export type {
   EndpointCapabilities,
   ModelDefinition,
   TokenThresholds,
-  ModelParams,
-  ReasoningPatch,
-  ReasoningPreset,
-  ReasoningPresets,
   ImageModelDefinition,
   AgentDefinition,
   AppConfig,
@@ -26,6 +22,9 @@ export type {
   McpServerDefinition,
   McpConnectionState,
 } from "./types/index.js";
+
+// 模型的事实：配置里那一行 → 声明（出网判据与界面共用同一个派生）
+export { acceptsImages, declarationOf } from "./models/declaration.js";
 
 // 能力管线
 export { PermissionEvaluator } from "./scope/PermissionEvaluator.js";
@@ -97,6 +96,7 @@ export {
   DEFAULT_APP_CONFIG,
   DEFAULT_MCP_CONFIG,
   CONFIG_SUB_DIRS,
+  isCatalogEndpoint,
 } from "./config/ConfigManager.js";
 export type { ConfigRecoveredHandler } from "./config/ConfigManager.js";
 
@@ -107,10 +107,6 @@ export {
   FALLBACK_HANDOFF_TEMPLATE,
   isCustomSkill,
 } from "./config/factory-skills.js";
-
-// 出厂资产 — 思考策略表（随版本释放到 <basePath>/reasoning-presets.json）
-// 表是跨客户端共享的「定义 + 出厂默认」，SDK 不拿它生成请求参数
-export { FACTORY_REASONING_PRESETS, REASONING_PRESETS_FILE } from "./config/reasoning-presets.js";
 
 // CRUD — 实体仓储（仅 Agent 定义等能力实体）
 export { EntityRepository } from "./shared/EntityRepository.js";
@@ -137,7 +133,15 @@ export type {
 } from "./shared/content-blocks.js";
 
 // 运行时
-export { createModel, createModelFromConfig } from "./runtime/createModel.js";
+export {
+  createModel,
+  createModelFromConfig,
+  createClientFromConfig,
+} from "./runtime/createModel.js";
+
+// 模型族：配置里那一格 `family` 的合法取值与校验
+export { MODEL_FAMILIES, buildModel, familyNames, isKnownFamily } from "./models/registry.js";
+export type { ModelBuildInput } from "./models/registry.js";
 export type { AgentModel } from "./runtime/createModel.js";
 // 一次性模型调用（不流式 / 不带工具）：交接摘要、会话自动标题共用这一份请求体形状
 export { completeOnce } from "./runtime/completeOnce.js";

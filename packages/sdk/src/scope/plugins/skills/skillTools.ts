@@ -180,9 +180,8 @@ export function createCallSkillSubAgentTool(
       );
 
       return new Agent({
-        client: parentAgent.client,
         model: parentAgent.model,
-        modelConfig: parentAgent.modelConfig,
+        params: parentAgent.params,
         messages: [Message.System(skill.content), Message.User(task)],
         tools,
         // 一次性委派：跑完即终止，不与父会话共用寿命。

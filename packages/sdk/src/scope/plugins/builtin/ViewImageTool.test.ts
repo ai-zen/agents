@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { stubModel } from "../../../testing.js";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ const uploadDeps = { upload: mockUpload };
  * 工具运行上下文：端点按 `ctx.agent.model` 反查（`file_id` 是端点维度资源）。
  * 反查不拿 `config.defaultModel` 兜底，所以测试必须显式传当前模型名。
  */
-const visionCtx = { agent: { model: "ds-vision" } } as any;
+const visionCtx = { agent: { model: stubModel({ id: "ds-vision" }) } } as any;
 
 const deepseekConfig: AppConfig = {
   endpoints: [
@@ -32,6 +33,7 @@ const deepseekConfig: AppConfig = {
       id: "ds-vision",
       name: "DS Vision",
       endpointId: "deepseek",
+      family: "deepseek-chat",
       modelName: "ds-vision",
       tokenThresholds: { handoff: 1000, guard: 1500 },
       vision: true,
@@ -200,6 +202,7 @@ describe("ViewImageTool", () => {
           id: "v1",
           name: "V",
           endpointId: "deepseek",
+          family: "deepseek-chat",
           modelName: "v1",
           tokenThresholds: { handoff: 1000, guard: 1500 },
           vision: true,
@@ -208,6 +211,7 @@ describe("ViewImageTool", () => {
           id: "m1",
           name: "M",
           endpointId: "deepseek",
+          family: "deepseek-chat",
           modelName: "m1",
           tokenThresholds: { handoff: 1000, guard: 1500 },
         },

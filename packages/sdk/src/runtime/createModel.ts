@@ -1,63 +1,61 @@
+/**
+ * 模型装配 —— 配置里的「模型这一行」变成 core 认的那一个 `Model` 实例。
+ *
+ * 三样东西合成一个实例：端点（地址、鉴权、附加头 → 一个 OpenAI 兼容客户端）、族（`family`，
+ * 决定用哪个方言类）、模型这一行的事实（窗口、输出上限、模态、档位 → `declaration`）。
+ *
+ * 配置在这里只做**选择**：选端点、选族、选模型名。形状不写进配置 —— 形状在方言类里。于是
+ * 「这个端点该怎么说话」这件事只有一处答案，而那一处是代码、可测、可逐字节比对。
+ */
+
 import OpenAI from "openai";
-import type { Scope } from "../scope/Scope.js";
-import type { AppConfig, EndpointDefinition, ModelParams } from "../types/index.js";
+
+import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-zen/agents-core";
+
 import { CLIENT_USER_AGENT } from "../shared/clientInfo.js";
+import { declarationOf } from "../models/declaration.js";
+import { buildModel } from "../models/registry.js";
+import type { ModelDefinition, AppConfig, EndpointDefinition } from "../types/index.js";
 
 /**
- * Agent 模型装配结果：openai SDK client + 模型名 + 模型参数。
- * Agent 构造时直接消费此结构。
+ * 装配结果：模型实例 + 这一次请求的参数。
+ *
+ * 参数与实例分开：同一个模型可以被不同 Agent 用不同档位调用，而实例（客户端、声明、族）不变。
  */
 export interface AgentModel {
-  /** openai SDK 客户端 */
+  model: Model;
+  params: ChatParams;
+  /**
+   * 同一个端点、同一份鉴权的裸客户端。
+   *
+   * 只给「不经过 Agent 的一次性小请求」用（会话起名、交接摘要）：它们不流式、不带工具，
+   * 也不需要 `Model` 那套事件。Agent 自己的请求一律走 `model`。
+   */
   client: OpenAI;
-  /** 发送给 API 的模型名 */
-  model: string;
-  /** 模型参数，透传给 API（可含厂商特有字段，如 DeepSeek thinking） */
-  modelConfig?: ModelParams;
 }
 
 /**
  * 参数覆盖 —— 浅合并，一行。
  *
- * 这是 SDK 对「模型参数」的唯一处理逻辑：不解释键名、不做档位推导、不知道厂商差异。
- * 需要多层次语义（如「思考档位」）的应用，在写配置时就把档位展开成具体参数，存进
- * `ModelDefinition.defaultParams` / `AgentDefinition.modelParams`，运行期这边只做浅合并。
- *
- * 没有覆盖时返回原对象（保持 `undefined` 语义，避免凭空塞一个空对象）。
+ * 合并的两份都是封闭语义（`ChatParams`），不解释键名：档位的翻译在方言里。
  */
-function mergeParams(
-  base: ModelParams | undefined,
-  overrides: ModelParams | undefined,
-): ModelParams | undefined {
-  if (!overrides || Object.keys(overrides).length === 0) return base;
+function mergeParams(base: ChatParams | undefined, overrides: ChatParams | undefined): ChatParams {
+  if (!overrides || Object.keys(overrides).length === 0) return base ?? {};
   return { ...base, ...overrides };
 }
 
-/**
- * 模型工厂 — 根据 modelId 和 Scope 装配 openai SDK client。
- *
- * 端点（baseUrl / apiKey）来自 config.endpoints，发送给 API 的模型名 = modelName || id。
- * 任何 OpenAI 兼容端点（OpenAI / 智谱 BigModel / DeepSeek 等）均可通过 baseURL 接入。
- *
- * `overrides` 是生效档位那一份参数覆盖（`resolveModelParams` 的产物：会话级或 Agent
- * 定义级）：同一个模型可以给不同 Agent 配不同参数，而模型自身的 `defaultParams` 保持不变。
- *
- * 本体在 {@link createModelFromConfig}：有的调用方（宿主的辅助小请求，如会话自动标题）
- * 只拿到配置、没有 Scope，而建一个 Scope 会连带拉起 MCP 连接 —— 为了发一次几十 token
- * 的请求去起一套能力发现，代价与收益完全不成比例。两条路共用同一份「模型 → 端点 → client」
- * 解析，否则「Agent 用的端点」与「辅助请求用的端点」迟早是两份会漂的事实。
- */
+/** 从 Scope 的配置装配（Agent 走这条） */
 export function createModel(
-  scope: Scope,
+  scope: { config: AppConfig },
   modelId: string,
-  overrides?: ModelParams,
+  overrides?: ChatParams,
   options?: { providerSessionId?: string },
 ): AgentModel {
   return createModelFromConfig(scope.config, modelId, overrides, options);
 }
 
 /**
- * 从配置本身装配模型（不需要 Scope）。
+ * 从配置本身装配（不需要 Scope）。
  *
  * 只在「不经过 Agent 的一次性小请求」里用；Agent 走 {@link createModel}（它多一层
  * `scope.config` 的取法，两者最终落到这里）。
@@ -65,39 +63,92 @@ export function createModel(
 export function createModelFromConfig(
   config: AppConfig,
   modelId: string,
-  overrides?: ModelParams,
+  overrides?: ChatParams,
   options?: { providerSessionId?: string },
 ): AgentModel {
-  const modelConfig = config.models.find((m) => m.id === modelId);
-  if (!modelConfig) throw new Error(`Model "${modelId}" not found`);
+  const definition = config.models.find((model) => model.id === modelId);
+  if (!definition) throw new Error(`Model "${modelId}" not found`);
 
-  const endpointConfig = config.endpoints.find((e) => e.id === modelConfig.endpointId);
-  if (!endpointConfig) throw new Error(`Endpoint "${modelConfig.endpointId}" is not configured`);
+  const endpoint = endpointOf(config, definition);
+  const headers = headersOf(endpoint, options?.providerSessionId);
+  const client = clientFor(endpoint, headers);
 
-  if (!endpointConfig.apiKey) {
-    throw new Error(`API key for endpoint "${endpointConfig.name}" is not set`);
-  }
-
-  const client = new OpenAI({
-    apiKey: endpointConfig.apiKey,
-    baseURL: endpointConfig.baseUrl,
-    defaultHeaders: {
-      // 自称：有些服务方要求客户端用自己的名字，而不是通用 SDK 的名字
-      "User-Agent": CLIENT_USER_AGENT,
-      // 端点声明了「上下文标识放哪个头」就填上；`headers` 里同名的（用户显式写的）盖在后面
-      ...providerSessionHeaderOf(endpointConfig, options?.providerSessionId),
-      ...endpointConfig.headers,
-    },
+  const model = buildModel(definition.family, {
+    id: definition.id,
+    wireName: definition.modelName || definition.id,
+    declaration: declarationOf(definition, endpoint),
+    client,
+    headers,
   });
 
-  // 发送给 API 的模型名：modelName > id
-  const apiModelName = modelConfig.modelName || modelConfig.id;
+  return { model, params: mergeParams(definition.defaultParams, overrides), client };
+}
+
+/**
+ * 只要一个客户端的那条路（辅助小请求：会话起名、交接摘要）。
+ *
+ * 它们不流式、不带工具、不需要 `Model` 的那套东西，拿一个配好的客户端就够。
+ */
+export function createClientFromConfig(
+  config: AppConfig,
+  modelId: string,
+  options?: { providerSessionId?: string },
+): { client: OpenAI; wireName: string; params: ChatParams } {
+  const definition = config.models.find((model) => model.id === modelId);
+  if (!definition) throw new Error(`Model "${modelId}" not found`);
+
+  const endpoint = endpointOf(config, definition);
 
   return {
-    client,
-    model: apiModelName,
-    modelConfig: mergeParams(modelConfig.defaultParams, overrides),
+    client: clientFor(endpoint, headersOf(endpoint, options?.providerSessionId)),
+    wireName: definition.modelName || definition.id,
+    params: definition.defaultParams ?? {},
   };
+}
+
+/** 一条模型定义 → 它的端点（缺端点或不带 key 都当场报错，不兜底） */
+function endpointOf(config: AppConfig, definition: ModelDefinition): EndpointDefinition {
+  const endpoint = config.endpoints.find((item) => item.id === definition.endpointId);
+
+  if (!endpoint) {
+    throw new Error(
+      `Endpoint "${definition.endpointId}" of model "${definition.id}" is not configured`,
+    );
+  }
+
+  if (!endpoint.apiKey) {
+    throw new Error(`API key for endpoint "${endpoint.name}" is not set`);
+  }
+
+  return endpoint;
+}
+
+/**
+ * 端点要带的头：自称 + 会话标识 + 用户自己写的。
+ *
+ * 一处造、两处用：客户端拿它发请求，`messages` 那一族（不走 SDK）也拿它 —— 少一个
+ * `x-opencode-session`，网关直接回 MissingSessionID。
+ */
+function headersOf(
+  endpoint: EndpointDefinition,
+  providerSessionId: string | undefined,
+): Record<string, string> {
+  return {
+    // 自称：有些服务方要求客户端用自己的名字，而不是通用 SDK 的名字
+    "User-Agent": CLIENT_USER_AGENT,
+    // 端点声明了「上下文标识放哪个头」就填上；`headers` 里同名的（用户显式写的）盖在后面
+    ...providerSessionHeaderOf(endpoint, providerSessionId),
+    ...endpoint.headers,
+  };
+}
+
+/** 端点 → 一个 OpenAI 兼容客户端（三个族都从这同一个客户端出发） */
+function clientFor(endpoint: EndpointDefinition, headers: Record<string, string>): OpenAI {
+  return new OpenAI({
+    apiKey: endpoint.apiKey,
+    baseURL: endpoint.baseUrl,
+    defaultHeaders: headers,
+  });
 }
 
 /**

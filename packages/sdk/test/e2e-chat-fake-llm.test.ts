@@ -9,6 +9,7 @@
  * 起了一个本地端口的 HTTP 服务，所以不在默认套件里：`npm run test:e2e`。
  */
 import { describe, it, expect, afterEach } from "vitest";
+import { stubModel } from "../src/testing.js";
 import { Message } from "@ai-zen/agents-core";
 import {
   startFakeLlm,
@@ -92,7 +93,7 @@ async function makeAgent(options: {
     definition,
     client: model.client,
     model: model.model,
-    modelConfig: model.modelConfig,
+    params: model.params,
     messages: [Message.System(SYSTEM)],
     tools,
   });

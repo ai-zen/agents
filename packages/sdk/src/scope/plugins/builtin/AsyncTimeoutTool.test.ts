@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { stubModel } from "../../../testing.js";
 import { Agent, AgentNS, Message, ToolCallContext } from "@ai-zen/agents-core";
 import { AsyncTimeoutTool } from "./AsyncTimeoutTool.js";
 import { makeEnv } from "../../../test-support/test-helpers.js";
@@ -6,7 +7,7 @@ import { until, stopAgent } from "../../../test-support/agent-round.js";
 
 /** 收件人：一个真实 Agent；`onInnerLoopStart` 拒掉每一次请求（本文件不跑真实请求） */
 function makeAgent(): Agent {
-  const agent = new Agent({ client: {} as never, model: "test-model", tools: [] });
+  const agent = new Agent({ model: stubModel({ id: "test-model" }), tools: [] });
   agent.use({ onInnerLoopStart: () => "denied by test" });
   return agent;
 }

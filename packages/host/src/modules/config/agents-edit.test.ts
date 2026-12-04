@@ -55,7 +55,7 @@ afterEach(async () => {
 });
 
 function model(id: string): ModelDefinition {
-  return { id, name: id, endpointId: "ep-a", tokenThresholds: { handoff: 100, guard: 150 } };
+  return { id, name: id, endpointId: "ep-a", family: "deepseek-chat" };
 }
 
 /**
@@ -102,6 +102,7 @@ function definition(
     id: "helper",
     name: "Helper",
     messages: [Message.System("你是一个AgentDefinition。")],
+    tokenThresholds: { handoff: 1000, guard: 2000 },
     ...overrides,
   };
 }

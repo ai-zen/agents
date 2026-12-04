@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { AgentError, AgentNS, Message } from "@ai-zen/agents-core";
 import type OpenAI from "openai";
+import type { ChatParams } from "@ai-zen/agents-core";
 import { SILENT_LOG, type LogSink } from "../shared/logger.js";
 import { readSkill } from "../scope/plugins/skills/discover.js";
 import { FALLBACK_HANDOFF_TEMPLATE, HANDOFF_SKILL_ID } from "../config/factory-skills.js";
@@ -127,12 +128,12 @@ export interface HandoffServiceOptions {
   strategy?: MigrationStrategy;
   /** 查找 `handoff` Skill 的目录列表（优先级从高到低）；为空则直接用兜底模板 */
   skillDirs?: string[];
-  /** `summary` 模式所用客户端（可选；未传则回退到 agent.client） */
+  /** `summary` 模式所用客户端（可选；未传则回退到 agent 那一侧的模型） */
   client?: OpenAI;
-  /** `summary` 模式所用模型名（可选；未传则回退到 agent.model） */
-  model?: string;
-  /** `summary` 模式所用模型参数（可选；未传则回退到 agent.modelConfig） */
-  modelConfig?: Record<string, unknown>;
+  /** `summary` 模式所用模型名（可选；未传则用 agent 的模型 id） */
+  wireName?: string;
+  /** `summary` 模式所用模型参数（可选；未传则用 agent 的生效参数） */
+  params?: ChatParams;
   /**
    * 交接文档有效性阈值（字节），默认 400：写出来不到这个字节数算没写出来。
    *
@@ -241,8 +242,8 @@ export class HandoffService {
   private readonly minHandoffBytes: number;
   private readonly skillDirs: string[];
   private readonly client?: OpenAI;
-  private readonly model?: string;
-  private readonly modelConfig?: Record<string, unknown>;
+  private readonly wireName?: string;
+  private readonly params?: ChatParams;
   private readonly onBeforeHandoff?: HandoffServiceOptions["onBeforeHandoff"];
   private readonly onHandoff?: HandoffServiceOptions["onHandoff"];
   private readonly onMigrated?: HandoffServiceOptions["onMigrated"];
@@ -273,8 +274,8 @@ export class HandoffService {
       minHandoffBytes,
       skillDirs,
       client,
-      model,
-      modelConfig,
+      wireName,
+      params,
       onBeforeHandoff,
       onHandoff,
       onMigrated,
@@ -289,8 +290,8 @@ export class HandoffService {
     this.minHandoffBytes = minHandoffBytes ?? 400;
     this.skillDirs = skillDirs ?? [];
     this.client = client;
-    this.model = model;
-    this.modelConfig = modelConfig;
+    this.wireName = wireName;
+    this.params = params;
     this.onBeforeHandoff = onBeforeHandoff;
     this.onHandoff = onHandoff;
     this.onMigrated = onMigrated;
@@ -637,7 +638,7 @@ export class HandoffService {
     const { agent, promptTokens, handoffTokens, signal } = params;
     const requestedMode = this.modeOf(params);
     const handoffPath = join(this.handoffDirPath, HandoffService.createHandoffFileName(new Date()));
-    const model = this.model ?? agent.model;
+    const model = this.wireName ?? agent.model.id;
     const messageCountBefore = agent.messages.length;
     const existedBefore = await this.fileExists(handoffPath);
 
@@ -966,8 +967,8 @@ export class HandoffService {
     signal?: AbortSignal,
   ): Promise<string> {
     const client = this.client ?? agent.client;
-    const model = this.model ?? agent.model;
-    const modelConfig = this.modelConfig ?? agent.modelConfig;
+    const wireName = this.wireName ?? agent.model.id;
+    const params = this.params ?? agent.params;
     const skillContent = await this.readSkillContent();
     this.throwIfAborted(signal);
 
@@ -975,8 +976,8 @@ export class HandoffService {
     // `completeOnce`（会话自动标题那一类小请求也走它）
     const handoffDoc = await completeOnce({
       client,
-      model,
-      modelConfig,
+      wireName,
+      params,
       system: HandoffService.createHandoffInstruction({
         skillContent,
         handoffPath,

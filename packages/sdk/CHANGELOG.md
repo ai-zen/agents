@@ -1,3 +1,44 @@
+## [Unreleased]
+
+### Breaking
+
+- **A model is now an instance of a dialect class plus one row of facts, not a class per model.**
+  `ModelDefinition.family` is required (`openai-chat`, `openai-responses`, `deepseek-chat`,
+  `zhipu-chat`, `opencode-go-chat`, `opencode-go-responses`); a missing or unknown family is a
+  `config_invalid` error rather than a guess from the endpoint.
+- **`ModelDefinition.defaultParams` and `AgentDefinition.modelParams` are `ChatParams`.** Provider
+  keys (`thinking`, `reasoning_effort`, `provider_options`) are no longer written into config: the
+  dialect translates a level into whatever that family spells.
+- **`reasoningPresets` retired** — `reasoning-presets.json`, `PresetService` and the level-to-patch
+  table are gone. A model declares the levels it accepts in `reasoningLevels`; the menu is that list.
+- **`createModel` returns `{ model, params, client }`** (`client` is the bare client for auxiliary,
+  non-streaming requests such as session naming).
+
+### Added
+
+- **Three families.** `MessagesModel` joins the two: same gateway also serves `/messages`
+  (probed: claude / deepseek / glm / gpt all 200), and on that face thinking comes back as a content
+  block whose `signature` must be echoed verbatim — 1124–1284 bytes for claude. `opencode-go:claude-haiku-5-5`
+  now uses it (`anthropic-messages`).
+- **Two families.** `ChatCompletionsModel` (285 of 326 providers speak this shape) and
+  `ResponsesModel`. The second one exists because chat-completions tool messages only accept text
+  parts, while `function_call_output` accepts images and files — so a tool result that carries an
+  image is legal there and would have been a rejected request on the other face.
+- **Media in tool results is projected per face.** The chat face moves it into the following user
+  message tagged with the call id; the Responses face inlines `input_image`.
+- **OpenAI models go through the Responses face** (`openai-responses`, and `opencode-go-responses`
+  for the two Luna models on the gateway, which exposes `/responses` too).
+- **A model row is owned by code if its endpoint is in the built-in catalog.** `custom: true` is
+  gone: ownership is `isCatalogEndpoint(endpointId)`, not a flag a user can set. Catalog models
+  (name, wire name, family, window, limits, modalities, levels) are rebuilt from code on every
+  start; rows on endpoints the catalog does not know (self-hosted gateways) are the user's and are
+  kept. Adding or editing a catalog model is a release, not a config action.
+- **Old configs are upgraded once**: a model that matches a factory model by id adopts the factory
+  family (and levels) during normalization, and its parameters are migrated (`reasoning_effort` →
+  `reasoningLevel`, `thinking: { type: "enabled" }` → `high` — DeepSeek documents thinking as
+  on-by-default at `high`, so that is the same request). User-created models are left alone and fail
+  loudly.
+
 ## [2.0.0-alpha.6] - 2026-11-30
 
 ### Added

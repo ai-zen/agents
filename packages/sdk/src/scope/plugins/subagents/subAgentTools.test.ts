@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { stubModel } from "../../../testing.js";
 import { Agent, AgentNS, CallbackTool, Message, ToolCallContext } from "@ai-zen/agents-core";
 import { createSubAgentTool } from "./subAgentTools.js";
 import { Scope, type FilterOutput } from "../../Scope.js";
@@ -23,6 +24,7 @@ function mockScope(): Scope {
           id: "gpt4",
           name: "GPT-4",
           endpointId: "openai",
+          family: "deepseek-chat",
           modelName: "gpt-4",
           tokenThresholds: { handoff: 128000, guard: 192000 },
         },
@@ -137,7 +139,7 @@ describe("createSubAgentTool", () => {
     def.modelId = "gpt4"; // 有独立模型 → 不必碰父 agent 的 client
 
     const tool = createSubAgentTool(def, scope);
-    const host = new Agent({ client: {} as never, model: "parent-model", tools: [tool] });
+    const host = new Agent({ model: stubModel({ id: "parent-model" }), tools: [tool] });
 
     let captured: Agent | undefined;
     host.use({
@@ -183,7 +185,7 @@ describe("createSubAgentTool", () => {
     def.permissions = { tools: { allow: ["*"] } };
 
     const tool = createSubAgentTool(def, scope);
-    const host = new Agent({ client: {} as never, model: "parent-model", tools: [tool] });
+    const host = new Agent({ model: stubModel({ id: "parent-model" }), tools: [tool] });
 
     let captured: Agent | undefined;
     host.use({

@@ -33,7 +33,7 @@
  * 解析这一层就被排除掉，而不是留给各调用方各自小心。
  */
 
-import type { ModelParams } from "../types/index.js";
+import type { ChatParams } from "@ai-zen/agents-core";
 
 /** 模型从哪一级来（越靠前越优先） */
 export type ModelLevel = "session" | "agent" | "global";
@@ -80,9 +80,9 @@ export interface ModelParamsResolutionInput {
    */
   level: ModelLevel;
   /** 会话级参数覆盖（服务端从会话存档的 `modelParams` 递进来） */
-  sessionModelParams?: ModelParams;
+  sessionModelParams?: ChatParams;
   /** Agent 定义上的参数覆盖（`AgentDefinition.modelParams`） */
-  agentModelParams?: ModelParams;
+  agentModelParams?: ChatParams;
 }
 
 /**
@@ -102,7 +102,7 @@ export interface ModelParamsResolutionInput {
  * 返回 `undefined` 不是「没算出来」，而是一个有意义的答案：不带覆盖，让模型走自己的
  * `defaultParams`（`createModel` 里 `mergeParams` 对此的处理就是不合并）。
  */
-export function resolveModelParams(input: ModelParamsResolutionInput): ModelParams | undefined {
+export function resolveModelParams(input: ModelParamsResolutionInput): ChatParams | undefined {
   switch (input.level) {
     case "session":
       return input.sessionModelParams;

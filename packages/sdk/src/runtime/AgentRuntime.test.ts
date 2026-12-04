@@ -81,6 +81,7 @@ async function harness(options: { reply?: FakeLlmOptions["reply"] } = {}): Promi
         id: "m1",
         name: "fake-model",
         endpointId: "e1",
+        family: "deepseek-chat",
         tokenThresholds: { handoff: 100_000, guard: 200_000 },
       },
     ],

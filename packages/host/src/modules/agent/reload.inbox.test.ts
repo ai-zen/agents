@@ -49,7 +49,6 @@ const MODEL = {
   id: "model-1",
   name: "模型一",
   endpointId: "ep-1",
-  tokenThresholds: { handoff: 100, guard: 400 },
 };
 
 /**
@@ -95,6 +94,7 @@ function newHost() {
         id: "agent-1",
         name: "AgentDefinition",
         messages: [],
+        tokenThresholds: { handoff: 1000, guard: 2000 },
         createdAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
       }),

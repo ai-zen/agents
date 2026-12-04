@@ -69,3 +69,42 @@
   `createMcpHandler`（HTTP）两个入口 —— 年款由开场那条消息定，Server 是被这两个入口「标记」之后才
   装上 `server/discover` 处理器的。手写 `new McpServer` + `new StdioServerTransport` 的那套只服务 2025
   那一档：同一句 `server/discover` 它回 Method not found，看着像「不支持新版」，其实只是没走对入口。
+
+## 3. 供应商与模型适配
+
+**已经做到的**：
+
+- core 只剩一格契约（`core/Model.ts`）：`ChatParams` / `ChatRequest` / `ModelEvent` /
+  `ModelDeclaration`，模板方法 `run` 加三个钩子。五处 wire 知识（`stream` / `stream_options`、
+  `tools[].strict`、`modelConfig` 展开、`reasoning_content` 回传、内容段白名单）全部离开 core。
+- 扩展点长在协议轴上：`ChatCompletionsModel` 与 `ResponsesModel` 两个族，六个方言子类，模型是
+  「方言类的实例 + 一行事实」。OpenAI 系模型走 Responses 面（那里的工具结果能内联图片）。
+- 思考档位从参数补丁表变成模型上的事实（`reasoningLevels`），配置里不再有厂商键。
+
+**还差**：
+
+1. ~~字节不变的门禁~~（已跑）。在改造前的提交上开 worktree，同一段会话两边各投影一次：27 条
+   模型里 21 条的消息与工具逐字节相同。6 条有差异且都说得清 —— 5 条（`gpt-6-astra` /
+   `gpt-6.1-sol` / `gpt-6-luna` / 两条 Luna）换到了 Responses 面（信封、工具形状、`store` 与
+   `include` 都变了，`provider_options` 被 `include` 取代）；`deepseek-flash` 少了一个
+   `thinking: {type: enabled}`，官方文档写明思考默认开启、默认档位 high，请求等价。
+   带图片的那一档：chat 面的工具消息只剩文字、媒体挂到下一条 user 消息；Responses 面内联
+   `input_image`。
+2. ~~`tokenThresholds` 还在模型上~~（已搬）。它现在是 `AgentDefinition` 上的必填项：
+   不写不是一个状态，是当初没人写。老配置里的值由 `ConfigManager.ensureAgentThresholds()`
+   在归一之前读一次，按每个 agent 的生效模型算出来写进它的文件（只补缺的）。
+3. ~~`view_image` 与内容块读配置里的 `vision`~~（已改）。「图片算不算支持」现在只有一处派生
+   （`models/declaration.ts` 的 `declarationOf`），装配模型与工具可用性共读它。模型面板与状态栏
+   仍在读 `vision`，那一处要等面板改读 `declaration` 时一起。
+4. ~~三条首版不支持的显式化~~（已落）。`models/tools.ts` 一道门：非 function 工具与没有 JSON
+   Schema 的 parameters 当场抛；`pause_turn` 落在「认不出的结束原因」那一类里照样抛；
+   `previous_response_id` 从不发，`store` 恒为 false，理由写在 `formatBody` 上。用例在
+   `models/unsupported.test.ts`。
+5. ~~模型行的归属按端点收口~~（已完）。`custom` 标记删掉，判据是 `isCatalogEndpoint(endpointId)`：
+   目录端点上的文本模型与图片模型由代码给（宿主四条写入口一律 `invalid_params`），CLI 的模型屏
+   只读、菜单里不再出现「新建 / 删除 / 恢复出厂」，副标题直说「这些由内置目录提供」。
+
+6. **`messages` 族现在叫 `anthropic-messages`**（名字说的是协议，不是那一家），已在 Go 网关上
+   真端点验过：claude 的 thinking 块带签名（1124–1284 字节）能原样回传，工具往返、两处用量都对。
+   还差的是**目录里没有的 Anthropic 兼容端点**（Anthropic 直连、MiniMax 那类只给这种形状的套餐）：
+   要另配一把 key 才验得动，验过之前不往目录里加。

@@ -361,7 +361,6 @@ describe("宿主跑起来", () => {
           name: "Local",
           endpointId: "local",
           modelName: "local-model",
-          tokenThresholds: { handoff: 250_000, guard: 375_000 },
           // 出厂模型清单是托管清单，不标 custom 的 InboxEntry 会在启动时被替换掉
           custom: true,
         },
@@ -379,6 +378,7 @@ describe("宿主跑起来", () => {
           id: "default",
           name: "Default Assistant",
           modelId: "local-model",
+          tokenThresholds: { handoff: 1000, guard: 2000 },
           messages: [Message.System("You are a test assistant.")],
           permissions: {
             tools: { allow: ["*"] },
@@ -905,7 +905,6 @@ describe("关掉再打开", () => {
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
-              tokenThresholds: { handoff: 250_000, guard: 375_000 },
               // 出厂模型清单是托管清单，不标 custom 的 InboxEntry 会在启动时被替换掉
               custom: true,
             },
@@ -926,6 +925,7 @@ describe("关掉再打开", () => {
           id: "default",
           name: "Default Assistant",
           modelId: "local-model",
+          tokenThresholds: { handoff: 1000, guard: 2000 },
           messages: [Message.System("You are a test assistant.")],
           permissions: {
             tools: { allow: ["*"] },
@@ -1369,7 +1369,6 @@ describe("自动起名", () => {
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
-              tokenThresholds: { handoff: 250_000, guard: 375_000 },
               // 出厂模型清单是托管清单，不标 custom 的 InboxEntry 会在启动时被替换掉
               custom: true,
             },
@@ -1391,6 +1390,7 @@ describe("自动起名", () => {
           id: "default",
           name: "Default Assistant",
           modelId: "local-model",
+          tokenThresholds: { handoff: 1000, guard: 2000 },
           messages: [Message.System("You are a test assistant.")],
           permissions: {
             tools: { allow: ["*"] },

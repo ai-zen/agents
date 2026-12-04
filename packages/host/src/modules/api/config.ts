@@ -5,7 +5,6 @@ import type {
   EndpointDefinition,
   ImageModelDefinition,
   ModelDefinition,
-  ReasoningPresets,
 } from "@ai-zen/agents-sdk";
 
 import { HostError } from "../../infra/errors.js";
@@ -67,16 +66,11 @@ export function configRouter(deps: HostApiDeps, api: Trpc) {
     /**
      * 整份配置 + 整张思考档位表。
      *
-     * 档位表与 `config.json` 是两个文件，但界面要同时看见它们（模型上那一格 `reasoningPreset`
-     * 指的是表里的键），所以一次取回：分两次取，中间可能夹进另一处改动，界面于是显示出自相
-     * 矛盾的两半。
+     * 一次取回整份配置。分几次取，中间可能夹进另一处改动，界面于是显示出自相矛盾的两半。
      */
     get: api.procedure
-      .output(z.object({ config: z.custom<AppConfig>(), presets: z.custom<ReasoningPresets>() }))
-      .query(async () => ({
-        config: deps.config.read(),
-        presets: await deps.config.presets(),
-      })),
+      .output(z.object({ config: z.custom<AppConfig>() }))
+      .query(async () => ({ config: deps.config.read() })),
 
     defaults: api.router({
       /**
@@ -203,18 +197,6 @@ export function configRouter(deps: HostApiDeps, api: Trpc) {
         .input(idInput)
         .output(configResult)
         .mutation(async ({ input }) => ({ config: await deps.imageModels.reset(input.id) })),
-    }),
-
-    presets: api.router({
-      /**
-       * 写整张档位表。形状校验在 `PresetService.write` 里（模型那一层还知道「哪一档」是什么
-       * 意思）；这一格出参是 `presets` 而不是 `config` —— 它写的是另一份文件，回来的自然是
-       * 那一份。
-       */
-      update: api.procedure
-        .input(z.object({ presets: z.custom<ReasoningPresets>() }))
-        .output(z.object({ presets: z.custom<ReasoningPresets>() }))
-        .mutation(async ({ input }) => ({ presets: await deps.presets.write(input.presets) })),
     }),
 
     /**

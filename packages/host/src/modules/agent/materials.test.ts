@@ -17,7 +17,14 @@
 
 import { describe, expect, it } from "vitest";
 
-import { Agent, AgentNS, Message } from "@ai-zen/agents-core";
+import {
+  Agent,
+  AgentError,
+  AgentNS,
+  Message,
+  Model,
+  type ModelDeclaration,
+} from "@ai-zen/agents-core";
 import {
   AssetTransportPlugin,
   AutoMigratePlugin,
@@ -61,12 +68,41 @@ const MODEL = {
   id: "model-1",
   name: "模型一",
   endpointId: "ep-1",
-  tokenThresholds: { handoff: 100, guard: 400 },
 };
 
+/** 不连网的模型桩：这些用例只验插件，一个请求都不发 */
+class IdleModel extends Model {
+  readonly id = "test-model";
+  readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
+
+  async *run(): AsyncIterable<never> {}
+
+  protected formatBody(): unknown {
+    return {};
+  }
+
+  protected async post(): Promise<AsyncIterable<unknown>> {
+    return (async function* () {})();
+  }
+
+  protected async *formatStream(): AsyncIterable<never> {}
+
+  protected formatError(error: unknown): AgentError {
+    return error instanceof AgentError ? error : new AgentError("request-failed", String(error));
+  }
+}
+
 function newHost() {
-  /** 配置里那一条模型的可改副本（改它就是「用户在 /config 里改了阈值」） */
-  const model = { ...MODEL, tokenThresholds: { ...MODEL.tokenThresholds } };
+  const model = { ...MODEL };
+  /** 定义里那两条线（`agentDefinition.update` 改的就是它） */
+  const definition: AgentDefinition = {
+    id: "agent-1",
+    name: "AgentDefinition",
+    messages: [],
+    tokenThresholds: { handoff: 100, guard: 400 },
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
   const db = openDatabase(":memory:");
   workspaceTable(db).put({ id: "ws-1", name: "项目一", cwd: "/tmp/ws-1", createdAt: 1 });
   const t = createTranslator(() => "zh");
@@ -85,13 +121,7 @@ function newHost() {
     forms: new FormRegistry({ events, t }),
     workspaces: new WorkspaceService({ workspaces: workspaceTable(db), t }),
     definitions: {
-      get: async (): Promise<AgentDefinition> => ({
-        id: "agent-1",
-        name: "AgentDefinition",
-        messages: [],
-        createdAt: "2026-01-01T00:00:00.000Z",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-      }),
+      get: async (): Promise<AgentDefinition> => ({ ...definition }),
     } as unknown as MaterialsDeps["definitions"],
     config: {
       // 每次现读：`model` 是可改的那一份 —— 「改配置里的阈值」这条用例靠它模拟 `config.models.update`
@@ -110,7 +140,7 @@ function newHost() {
     onError: () => {},
   } as MaterialsDeps;
 
-  return { deps, sessions, notices, model };
+  return { deps, sessions, notices, model, definition };
 }
 
 /** 一条带用量的 AgentDefinition 消息：护栏只从消息上读用量 */
@@ -155,7 +185,7 @@ describe("装到Agent上的插件", () => {
     // MCP elicitation：服务器中途问过来的表，得知道该挂到哪一段会话下（这一段）
     expect(materials.plugins?.some((plugin) => plugin instanceof McpElicitationPlugin)).toBe(true);
 
-    // 会话行没给 `guardThreshold`：按生效模型的 400 判 —— 500 超线，拒
+    // 会话行没给 `guardThreshold`：按 Agent 定义上的 400 判 —— 500 超线，拒
     const guard = pluginOf(materials, ContextGuardPlugin);
     const agent = fakeAgent(500);
     await expect(guard.onInnerLoopStart(innerLoopCtx(agent))).resolves.toEqual(expect.any(String));
@@ -166,7 +196,7 @@ describe("装到Agent上的插件", () => {
 
     // subagent 那一侧同源：现在才委派，装到它身上的护栏读到的也是 600（装配那一刻是 400）
     const installer = pluginOf(materials, SubAgentGuardInstallerPlugin);
-    const subAgent = new Agent({ client: {} as never, model: "test-model" });
+    const subAgent = new Agent({ model: new IdleModel() });
     installer.onSubAgentStart({ subAgent } as never);
     await expect(
       subAgent.dispatchHook("onInnerLoopStart", innerLoopCtx(fakeAgent(500))),
@@ -178,30 +208,34 @@ describe("装到Agent上的插件", () => {
   });
 
   /**
-   * 改的是配置里那条模型（`/config` 里改阈值），不是会话行。
+   * 阈值是**装配那一刻的定义快照**；会话行上的覆盖才是现读的。
    *
-   * 这条钉住一个真出过的问题：装配时传进来的 `model` 是那一刻的快照，阈值若从它身上读，
-   * 用户把阈值调高之后同一颗护栏仍按旧数拒 —— 而且拒的那条通知因为「同一对数字」被去重吞掉，
-   * 屏上一点反应都没有（「撞线之后调了阈值，再发什么也不动了」）。
+   * 这条钉住语义分工：阈值是 agent 的策略（`AgentDefinition.tokenThresholds`），改它走
+   * `agentDefinition.update` —— 那个写入口会重建这一段会话（`reloadDefinition` →
+   * `materialsFor`），所以快照不会停在旧值上。会话行上的 `guardThreshold` 是这一段的临时覆盖，
+   * 由会话那一侧现读，改完立刻生效。
    */
-  it("改配置里的阈值也当场生效（不重建 Agent）：撞线后调高，同一颗护栏立刻放行", async () => {
+  it("阈值是定义快照（重建后才换），会话行覆盖当场生效", async () => {
     const host = newHost();
     const session: SessionRecord = host.sessions.create(input);
     const materials = await materialsFor(host.deps, session);
     const guard = pluginOf(materials, ContextGuardPlugin);
     const agent = fakeAgent(500);
 
-    // 模型上那条硬线是 400：500 超线，拒
+    // 定义上那条硬线是 400：500 超线，拒
     await expect(guard.onInnerLoopStart(innerLoopCtx(agent))).resolves.toEqual(expect.any(String));
 
-    // 用户在 /config 里把它调到 800（写的是配置里那条模型，会话行那一格始终是 null）
-    host.model.tokenThresholds = { handoff: 100, guard: 800 };
+    // 定义改了但没重建：同一颗插件仍按装配那一刻的 400 判
+    host.definition.tokenThresholds = { handoff: 100, guard: 800 };
+    await expect(guard.onInnerLoopStart(innerLoopCtx(agent))).resolves.toEqual(expect.any(String));
 
-    // 同一颗插件、同一个 Agent：不再超线
-    await expect(guard.onInnerLoopStart(innerLoopCtx(agent))).resolves.toBeUndefined();
+    // 重建（写入口做的就是这件事）：这一颗新的按 800 判，500 不再超线
+    const rebuilt = await materialsFor(host.deps, host.sessions.create(input));
+    const freshGuard = pluginOf(rebuilt, ContextGuardPlugin);
+    await expect(freshGuard.onInnerLoopStart(innerLoopCtx(agent))).resolves.toBeUndefined();
 
-    // 再调回来也一样：现读的是配置，不是打开会话那一刻的快照
-    host.model.tokenThresholds = { handoff: 100, guard: 200 };
+    // 会话行上的覆盖是现读的：调回 200 之后，同一颗插件立刻按新值拒
+    host.sessions.update(session.id, { guardThreshold: 200 });
     await expect(guard.onInnerLoopStart(innerLoopCtx(agent))).resolves.toEqual(expect.any(String));
   });
 });

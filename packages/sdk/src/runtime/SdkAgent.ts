@@ -1,12 +1,14 @@
-import type OpenAI from "openai";
 import { Agent } from "@ai-zen/agents-core";
+import type OpenAI from "openai";
 import type {
   AbortedMessageStrategy,
   AbortedToolRoundStrategy,
   AgentNS,
+  ChatParams,
+  Model,
   Tool,
 } from "@ai-zen/agents-core";
-import type { AgentDefinition, ModelParams } from "../types/index.js";
+import type { AgentDefinition } from "../types/index.js";
 import type { Scope } from "../scope/Scope.js";
 import { createModel } from "./createModel.js";
 
@@ -43,15 +45,21 @@ export class SdkAgent extends Agent {
   /** Agent 定义（模型解析生效之后的那一份：`modelId` 是**实际在用**的模型） */
   readonly definition: AgentDefinition;
 
+  /** 同端点的裸客户端：辅助小请求（起名、摘要）用它，Agent 自己的请求走 `model` */
+  client: OpenAI;
+
   /** 出网标识：换模型时要带同一个（见构造函数里那一格） */
   private readonly providerSessionId?: string;
 
   constructor(params: {
     scope: Scope;
     definition: AgentDefinition;
-    client: OpenAI;
-    model: string;
-    modelConfig?: Record<string, unknown>;
+    /** 生效的模型实例（族、方言、声明、客户端都在它身上） */
+    model: Model;
+    /** 同端点的裸客户端：只给辅助小请求用 */
+    client?: OpenAI;
+    /** 这一次请求的参数（封闭语义） */
+    params?: ChatParams;
     /**
      * 出网标识（一个活 Agent 一个）：换模型时重新建 client 要带上同一个，否则换一次模型
      * 服务方那边就像换了一段上下文，前缀缓存从头攒。
@@ -74,9 +82,8 @@ export class SdkAgent extends Agent {
     lifetime?: AgentNS.AgentLifetime;
   }) {
     super({
-      client: params.client,
       model: params.model,
-      modelConfig: params.modelConfig,
+      params: params.params,
       messages: params.messages,
       tools: params.tools,
       abortedToolRoundStrategy: params.abortedToolRoundStrategy,
@@ -84,6 +91,7 @@ export class SdkAgent extends Agent {
       abortedMessageStrategy: params.abortedMessageStrategy,
       lifetime: params.lifetime,
     });
+    this.client = params.client ?? (params.model as unknown as { client?: OpenAI }).client!;
     this.scope = params.scope;
     this.definition = params.definition;
     this.providerSessionId = params.providerSessionId;
@@ -92,23 +100,23 @@ export class SdkAgent extends Agent {
   /**
    * 就地刷新生效模型：换模型与换思考档位都走它，不杀 Agent。
    *
-   * 记忆、排队区、两道开关、正在跑的那一次请求一处都不动：下一次请求从头读 `client` /
-   * `model` / `modelConfig`，所以下一次就按新的走。定义上的 `modelId` 一并改成生效的那个
+   * 记忆、排队区、两道开关、正在跑的那一次请求一处都不动：下一次请求从头读 `model` /
+   * `params`，所以下一次就按新的走。定义上的 `modelId` 一并改成生效的那个
    * —— 运行期读 `definition.modelId` 的地方（状态栏、上下文阈值）看到的是同一个模型。
    */
-  useModel(modelId: string, modelParams?: ModelParams): void {
-    const { client, model, modelConfig } = createModel(this.scope, modelId, modelParams, {
+  useModel(modelId: string, modelParams?: ChatParams): void {
+    const { model, params, client } = createModel(this.scope, modelId, modelParams, {
       ...(this.providerSessionId === undefined
         ? {}
         : { providerSessionId: this.providerSessionId }),
     });
 
-    // 三格一起换：只换其中一两格，下一次请求就会拿新模型名配旧端点、或者带着上一个模型的
-    // 参数发出去 —— 而请求体是在发请求那一刻从这三格拼出来的。
-    this.client = client;
+    // 两格一起换：只换其中一格，下一次请求就会拿新模型配旧参数 —— 而请求体是在发请求那一刻
+    // 从这两格拼出来的。模型实例本身带着 `id`，历史里上一个模型留下的推理凭证从一个字变成
+    // 不能回传，判断就是靠它（`Message.modelId` 与 `model.id` 比）。
     this.model = model;
-    // 构造函数那边的同一件事是 `params.modelConfig ?? {}`：core 的这一格不吃 `undefined`。
-    this.modelConfig = modelConfig ?? {};
+    this.params = params;
+    this.client = client;
 
     // `definition` 这一格是 `readonly`（指向对象，不换指向），改对象里的字段是允许的。
     this.definition.modelId = modelId;

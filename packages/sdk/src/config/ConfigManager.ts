@@ -1,11 +1,6 @@
 import { promises as fs } from "node:fs";
 import { dirname, join } from "node:path";
-import type {
-  AppConfig,
-  AgentDefinition,
-  EndpointDefinition,
-  ReasoningPresets,
-} from "../types/index.js";
+import type { AppConfig, AgentDefinition, EndpointDefinition } from "../types/index.js";
 import { SILENT_LOG, type LogSink } from "../shared/logger.js";
 import {
   DEFAULT_AGENT_ID,
@@ -17,8 +12,7 @@ import {
   CONFIG_SUB_DIRS,
 } from "./constants.js";
 import { FACTORY_SKILLS, isCustomSkill } from "./factory-skills.js";
-import { FACTORY_REASONING_PRESETS, REASONING_PRESETS_FILE } from "./reasoning-presets.js";
-import { normalizeConfig } from "./normalize.js";
+import { normalizeConfig, thresholdsFromModelRow } from "./normalize.js";
 
 /**
  * 配置坏了、已经按出厂恢复之后的回调（参数是坏掉的那个文件路径）。
@@ -140,6 +134,54 @@ export class ConfigManager {
       await this.write(synced);
     }
     return synced;
+  }
+
+  /**
+   * 把老配置里模型行上的两条阈值线搬到 agent 定义上（一次性）。
+   *
+   * 为什么在这一层做：阈值现在归 agent，而「这个 agent 当初用的模型」只有它能算出来
+   *（定义上的 `modelId` → `config.defaultModel`）。读的值是**未归一**的那份配置 —— 归一之后模型
+   * 行上就没有 `tokenThresholds` 了，所以这一步必须排在 `ensureDefaultConfig()` 之前。
+   *
+   * 只补缺的：已经有 `tokenThresholds` 的 agent 一个字都不动（用户可能已经改过），也不做
+   * 「从模型再算一遍」那种会悄悄覆盖用户选择的动作。
+   *
+   * @returns 实际写入的 agent id 列表
+   */
+  async ensureAgentThresholds(raw: AppConfig): Promise<string[]> {
+    const written: string[] = [];
+
+    for (const dir of [join(this.basePath, "agents"), join(this.basePath, "sub-agents")]) {
+      let files: string[];
+      try {
+        files = (await fs.readdir(dir)).filter((file) => file.endsWith(".json"));
+      } catch (error) {
+        // 目录还没建是首次启动的正常路径
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw error;
+      }
+
+      for (const file of files) {
+        const path = join(dir, file);
+        const definition = JSON.parse(await fs.readFile(path, "utf-8")) as AgentDefinition;
+        if (definition.tokenThresholds !== undefined) continue;
+
+        const modelId = definition.modelId ?? raw.defaultModel;
+        const migrated: AgentDefinition = {
+          ...definition,
+          tokenThresholds: thresholdsFromModelRow(raw.models ?? [], modelId),
+          updatedAt: new Date().toISOString(),
+        };
+
+        await fs.writeFile(path, JSON.stringify(migrated, null, 2), "utf-8");
+        written.push(definition.id);
+        this.logger.info?.(
+          `[ConfigManager] 阈值搬到 agent：${definition.id}（按模型 ${modelId ?? "未知"} 的两条线）`,
+        );
+      }
+    }
+
+    return written;
   }
 
   /**
@@ -279,96 +321,19 @@ export class ConfigManager {
     subAgent: AgentDefinition | null;
   }> {
     await this.ensureDirs();
-    // 先把配置读到当前形状（内含补位），再从里面取 `defaultModel` 去补默认 Agent 的模型
+    // 阈值搬家：把老配置里模型行上的两条线落到 agent 文件里。
+    // 顺序不能反 —— 必须先读**未归一**的那一份，归一之后模型行上就没有这一格了。
+    const raw = await this.readRaw();
+    if (raw) await this.ensureAgentThresholds(raw);
+
+    // 再把配置读到当前形状（内含补位），从里面取 `defaultModel` 去补默认 Agent 的模型
     const config = await this.ensureDefaultConfig();
     this.knownModelIds = new Set((config.models ?? []).map((m) => m.id));
     const agent = await this.ensureDefaultAgent(config.defaultModel);
     const subAgent = await this.ensureDefaultSubAgent();
     await this.ensureDefaultMcpConfig();
     await this.ensureFactorySkills();
-    await this.ensureReasoningPresets();
     return { config, agent, subAgent };
-  }
-
-  get reasoningPresetsPath(): string {
-    return join(this.basePath, REASONING_PRESETS_FILE);
-  }
-
-  /**
-   * 读取思考策略表。
-   *
-   * 文件缺失或无法解析时返回出厂种子（内存值，不写盘）——保证调用方永远拿到可用的表：
-   * 用户误删文件后客户端仍能正常选档位，下次 `ensureReasoningPresets()` 会重新释放。
-   */
-  async readReasoningPresets(): Promise<ReasoningPresets> {
-    try {
-      const parsed: unknown = JSON.parse(await fs.readFile(this.reasoningPresetsPath, "utf-8"));
-      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        return parsed as ReasoningPresets;
-      }
-      this.logger.error("[ConfigManager] 思考策略表不是合法对象，按出厂值提供服务");
-    } catch (error) {
-      // 文件还没释放过是首次启动的正常路径，不吵；其余（读不出来、不是 JSON）要说一声 ——
-      // 交出厂表是调用方要的（它要一张能用的表），但换了一张表不能装成没换
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        this.logger.error(`[ConfigManager] 思考策略表读不出来，按出厂值提供服务：${String(error)}`);
-      }
-    }
-    return { ...FACTORY_REASONING_PRESETS };
-  }
-
-  /**
-   * 释放 / 同步出厂思考策略。
-   *
-   * 覆盖策略与 `syncManagedConfig` 同构，按策略逐个判断（粒度到单个策略）：
-   *   - 文件不存在 → 写入出厂种子；
-   *   - 某策略标了 `custom: true` → 用户自有，原样保留；
-   *   - 某策略未标 → 用出厂版覆盖该策略（内容相同则不写盘）；
-   *   - 用户自建的非出厂策略 → 始终保留。
-   *
-   * @returns 实际写入的策略名列表（未变化 / 用户自有 均不计入）
-   */
-  async ensureReasoningPresets(): Promise<string[]> {
-    let onDisk: ReasoningPresets | null = null;
-    try {
-      onDisk = JSON.parse(
-        await fs.readFile(this.reasoningPresetsPath, "utf-8"),
-      ) as ReasoningPresets;
-    } catch (error) {
-      // 只有「还没有这个文件」可以当成要释放出厂值。文件在却读不出来（不是 JSON、权限不对）
-      // 时不覆盖 —— 那会把用户标了 `custom: true` 的 InboxEntry 一起抹掉，那是「擅自修」
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        this.logger.error(
-          `[ConfigManager] 思考策略表读不出来，本次不写盘（你的表原样留着）：${String(error)}`,
-        );
-        return [];
-      }
-    }
-
-    if (!onDisk || typeof onDisk !== "object" || Array.isArray(onDisk)) {
-      await fs.mkdir(this.basePath, { recursive: true });
-      await fs.writeFile(
-        this.reasoningPresetsPath,
-        JSON.stringify(FACTORY_REASONING_PRESETS, null, 2),
-        "utf-8",
-      );
-      return Object.keys(FACTORY_REASONING_PRESETS);
-    }
-
-    const next: ReasoningPresets = { ...onDisk };
-    const written: string[] = [];
-    for (const [name, preset] of Object.entries(FACTORY_REASONING_PRESETS)) {
-      const existing = onDisk[name];
-      if (existing?.custom === true) continue; // 用户改过 → 冻结
-      if (JSON.stringify(existing) === JSON.stringify(preset)) continue; // 已是最新
-      next[name] = preset;
-      written.push(name);
-    }
-
-    if (written.length > 0) {
-      await fs.writeFile(this.reasoningPresetsPath, JSON.stringify(next, null, 2), "utf-8");
-    }
-    return written;
   }
 
   /**
@@ -530,16 +495,34 @@ export function withFactoryEndpoints(
  * 就指着一条不存在的端点 —— 选择器里看得见、跑起来 `createModel` 报「端点没配」，而客户端
  * 没有任何一处能把那条端点变出来。
  */
+/**
+ * 这个端点是不是目录里的（代码里出厂的那几个）。
+ *
+ * 归它管的意思：端点上那些模型由代码给事实，用户不能增删改 —— 那是发版动作，不是配置动作。
+ * 宿主写模型前问它，客户端画面板前也问它，两边问同一句。
+ */
+export function isCatalogEndpoint(endpointId: string): boolean {
+  return DEFAULT_APP_CONFIG.endpoints.some((endpoint) => endpoint.id === endpointId);
+}
+
 export function syncManagedConfig(config: AppConfig): AppConfig {
-  const pick = <T extends { id: string; custom?: boolean }>(
+  /**
+   * 这一条模型归谁：端点是不是目录里的那一个。
+   *
+   * 目录端点的模型是事实（线上名、族、窗口、上限、模态、档位），全部由代码给，用户那条同 id 的
+   * 旧行一律换成代码里的那份 —— 用户去改它们只会造成与代码漂移。自建端点（目录里没有这个 id）
+   * 上的模型仍然是用户的：那种端点的模型名与窗口代码写不出来。
+   *
+   * 没有 `custom` 这种开关：归属是「端点认不认得」，不是一个用户能改的标记。
+   */
+  const catalogEndpoints = new Set(DEFAULT_APP_CONFIG.endpoints.map((endpoint) => endpoint.id));
+  const pick = <T extends { endpointId: string }>(
     existing: T[] | undefined,
     defaults: T[],
-  ): T[] => {
-    const kept = (existing ?? []).filter((m) => m.custom === true);
-    const keptIds = new Set(kept.map((m) => m.id));
-    // 出厂定义在前，用户自有 InboxEntry 随后；同 id 时用户版本胜出（出厂侧已剔除）
-    return [...defaults.filter((m) => !keptIds.has(m.id)), ...kept];
-  };
+  ): T[] => [
+    ...defaults,
+    ...(existing ?? []).filter((item) => !catalogEndpoints.has(item.endpointId)),
+  ];
 
   const models = pick(config.models, DEFAULT_APP_CONFIG.models);
   const imageModels = pick(config.imageModels, DEFAULT_APP_CONFIG.imageModels ?? []);

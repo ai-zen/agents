@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { stubModel } from "../testing.js";
 import { Agent, AgentNS, Message } from "@ai-zen/agents-core";
 import type { InnerLoopContext, SubAgentHookContext } from "@ai-zen/agents-core";
 import { SubAgentGuardInstallerPlugin } from "./SubAgentGuardInstallerPlugin.js";
@@ -9,7 +10,7 @@ const HARD_LIMIT = MAX_TOKENS;
 
 /** 组装 `onInnerLoopStart` 的 ctx（仅 agent.messages 上的用量参与护栏判定） */
 function createInnerLoopCtx(agent: unknown): InnerLoopContext {
-  return { agent, body: { messages: [] } } as unknown as InnerLoopContext;
+  return { agent, request: { params: {}, messages: [], tools: [] } } as unknown as InnerLoopContext;
 }
 
 /** subagent 桩：只观察安装器向它装了什么 */
@@ -25,7 +26,7 @@ function installedNames(use: ReturnType<typeof vi.fn>): string[] {
 
 /** 真实 Agent 实例（不发起请求，仅用于钩子分发） */
 function createRealAgent(): Agent {
-  return new Agent({ client: {} as never, model: "test-model" });
+  return new Agent({ model: stubModel({ id: "test-model" }) });
 }
 
 /**

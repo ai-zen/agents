@@ -10,11 +10,12 @@ import {
   type AgentDefinition,
   type AgentPlugin,
   type ModelDefinition,
-  type ModelParams,
   type ResolvedModel,
   type ToolEnvDeps,
   type WakeMaterials,
 } from "@ai-zen/agents-sdk";
+import type { ChatParams, ReasoningLevel } from "@ai-zen/agents-core";
+import type { TokenThresholds } from "@ai-zen/agents-sdk";
 
 import type { AgentDefinitionService } from "../config/agents.js";
 import type { GeneralConfig } from "../config/general.js";
@@ -107,6 +108,14 @@ export async function materialsFor(
     );
   }
 
+  const definition = await deps.definitions.get(session.agentId);
+  if (definition === undefined) {
+    throw new Error(
+      `Cannot assemble session "${session.id}": agent "${session.agentId}" is not found`,
+    );
+  }
+  const thresholdValues = definition.tokenThresholds;
+
   // 排队区：已经从库里放回队列的那几条，先在表里删掉。一条 InboxEntry 落过地没有，判据是它那条消息在
   // 不在历史里 —— 判据只有读得到历史的地方成立，所以这件事留在这里，`wake` 那一侧只负责把
   // 剩下的放回队列（它拿得到同一份历史，会再滤一遍）。
@@ -134,7 +143,7 @@ export async function materialsFor(
     lineage: session.lineage,
     history,
     waiting,
-    plugins: hostPlugins(deps, session, model),
+    plugins: hostPlugins(deps, session, model, thresholdValues),
   };
 }
 
@@ -159,6 +168,16 @@ export function hostPlugins(
   deps: MaterialsDeps,
   session: SessionRecord | null,
   model: ModelDefinition,
+  /**
+   * 两条阈值线（`AgentDefinition.tokenThresholds`）。
+   *
+   * 它是装配那一刻的快照，而每一处会改到它的写入口都会重建这一段会话（`agentDefinition.update`
+   * → `reloadDefinition` → `materialsFor`），所以快照不会停在旧值上。
+   *
+   * 会话行上的 `handoffThreshold` / `guardThreshold` 仍然优先：那是一段会话自己的临时覆盖，
+   * 由会话那一侧现读（见下面的取值器）。
+   */
+  thresholds: TokenThresholds,
 ): AgentPlugin[] {
   /**
    * 生效模型当下那一条（每次现读配置）。
@@ -176,15 +195,15 @@ export function hostPlugins(
     deps.config.read().models.find((item) => item.id === model.id) ?? model;
 
   /**
-   * 硬线阈值：会话行上的 `guardThreshold` 优先，否则生效模型的 `tokenThresholds.guard`。
+   * 硬线阈值：会话行上的 `guardThreshold` 优先，否则 Agent 定义上的那一条。
    *
-   * 一次性会话没有行，所以它这一格永远是模型上那一条 —— 不是「跳过判断」，而是「没有更近的
-   * 那个数可说」。
+   * 阈值是 agent 的策略（`AgentDefinition.tokenThresholds`），不是模型的：同一个模型可以被两条
+   * 不同画法的会话共用。一次性会话没有行，所以它这一格永远是定义上那一条。
    */
   const guardThreshold = {
     get guardTokens(): number {
       const fromSession = session === null ? undefined : deps.sessions.get(session.id);
-      return fromSession?.guardThreshold ?? liveModel().tokenThresholds.guard;
+      return fromSession?.guardThreshold ?? thresholds.guard;
     },
   };
 
@@ -224,11 +243,9 @@ export function hostPlugins(
     plugins.push(
       new AutoMigratePlugin({
         service: deps.handoff.automatic(session),
-        // 与硬线同一个口径：模型上那一条每次现读（见 `liveModel`）
+        // 与硬线同一个口径：既然画在 agent 上，那就不随模型换而变
         get handoffTokens(): number {
-          return (
-            deps.sessions.get(session.id)?.handoffThreshold ?? liveModel().tokenThresholds.handoff
-          );
+          return deps.sessions.get(session.id)?.handoffThreshold ?? thresholds.handoff;
         },
         resolveMode: () => deps.handoff.automaticMode(session.id),
         // 开关只在这两拍开：关开关那一半在 SDK 的 `HandoffGuardPlugin`，开开关只有宿主知道什么时候该开
@@ -307,7 +324,7 @@ export interface ModelAndParams {
   /** 配置里对应生效模型的那一行 —— 阈值与档位表名都长在它上面；配置里没有这个模型时 `undefined` */
   readonly model: ModelDefinition | undefined;
   /** 请求参数（`undefined` 表示不带覆盖、让模型走自己的出厂参数） */
-  readonly params: ModelParams | undefined;
+  readonly params: ChatParams | undefined;
 }
 
 /**
@@ -354,18 +371,13 @@ export async function modelAndParamsFor(
     agentModelParams: definition.modelParams,
   });
 
-  // 档位那一份：会话没选档位（`null` 表示跟随定义）、模型没挂档位表、档位名不在表里，这三种
-  // 都一个字段都不叠。
+  // 档位那一份：会话没选档位（`null` 表示跟随定义）就不叠；选了档位而这个模型的声明里没有
+  // 那一档，也不叠（没验过的档位发出去就是替用户选了他没选的深度）。
   const level = source.thinkingLevel;
-  const patch: ModelParams = {};
+  const patch: ChatParams = {};
 
-  if (level !== null) {
-    const presetName = model?.reasoningPreset;
-
-    if (presetName !== undefined) {
-      const levelPatch = (await deps.config.presets())[presetName]?.levels[level];
-      if (levelPatch !== undefined) Object.assign(patch, levelPatch);
-    }
+  if (level !== null && model?.reasoningLevels?.includes(level as ReasoningLevel) === true) {
+    patch.reasoningLevel = level as ReasoningLevel;
   }
 
   return {

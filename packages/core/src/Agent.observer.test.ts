@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { scriptedModel } from "./testing.js";
 import { Agent, type ObserverFailedEvent } from "./Agent.js";
 import { AgentNS } from "./AgentNS.js";
 import type { ChatCompletionChunk } from "openai/resources/chat/completions";
@@ -77,7 +78,7 @@ const user = (content: string): AgentNS.InboxInput => ({
 describe("Agent 观察隔离", () => {
   it("订阅者抛错，Agent照常跑完", async () => {
     const { client } = createMockClient([textStream("第一句答复"), textStream("第二句答复")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     // 每一次 `delta` 都炸：宿主写库满了 / 推送断了，都是这种形状
     let thrown = 0;
@@ -111,7 +112,7 @@ describe("Agent 观察隔离", () => {
 
   it("一个订阅者抛错，同一事件上的另一个订阅者照常收到", async () => {
     const { client } = createMockClient([textStream("答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     let broken = 0;
     const seen: unknown[] = [];
@@ -138,7 +139,7 @@ describe("Agent 观察隔离", () => {
 
   it("炸掉的那一条被报成 observerFailed，带着是哪个事件、哪个错", async () => {
     const { client } = createMockClient([textStream("答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const observed: ObserverFailedEvent[] = [];
     agent.on("observer-failed", (payload) => observed.push(payload));
@@ -166,7 +167,7 @@ describe("Agent 观察隔离", () => {
 
   it("订阅 observerFailed 的自己也炸：不递归、不掀翻", async () => {
     const { client } = createMockClient([textStream("照常答完")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     // 记日志的那一个自己也坏：它会被叫起来（有人炸了），然后自己也炸
     let failedObserverCalled = 0;

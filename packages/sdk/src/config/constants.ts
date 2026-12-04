@@ -23,6 +23,8 @@ export const DEFAULT_AGENT_DEFINITION: Omit<AgentDefinition, "createdAt" | "upda
   // 模型写在 Agent 定义上（三级解析的第二级，也是最常生效的那一级）；
   // 配置层的 `defaultModel` 只是 Agent 没绑模型时的兜底，出厂不预置
   modelId: DEFAULT_MODEL_ID,
+  // 出厂的两条线：窗口的 40% 触发交接、80% 请求前阻断（与 `DEFAULT_HANDOFF_THRESHOLD` 同一口径）
+  tokenThresholds: { handoff: 400_000, guard: 800_000 },
   messages: [
     Message.System(`You are a witty, rigorous and reliable assistant. Always reply in the same language the user writes in. Current operating system: ${process.platform}.
 
@@ -48,6 +50,8 @@ export const DEFAULT_SUBAGENT_DEFINITION: Omit<AgentDefinition, "createdAt" | "u
   name: "General Assistant",
   description:
     "A general-purpose sub-agent that is good at completing all kinds of tasks independently.",
+  // 子 Agent 也会被窗口挡住：两条线同样必填，出厂口径与主 Agent 一致
+  tokenThresholds: { handoff: 400_000, guard: 800_000 },
   messages: [
     Message.System(
       "You are a general-purpose assistant sub-agent, delegated by a parent agent to independently complete a specific task. Based on the given task description, proactively call your tools (file read/write, command execution, search, etc.) to analyze and complete the task. When the task is done, return the result directly; there is no need to explain your thinking process.\n\n⚠️ Mandatory requirements:\n1. If anything in the task description is unclear, vague or missing (including but not limited to the specific goal, file paths, constraints, expected deliverables, etc.), you MUST refuse to execute immediately and explicitly list what is unclear or missing, asking the parent agent to provide more complete task context. Do not assume, guess or make up any information on your own.\n2. If the task description contains contradictory information (such as mutually conflicting requirements, inconsistent file paths, contradictory constraints, etc.), you MUST point out the contradiction promptly and require the parent agent to clarify before executing.",
@@ -120,10 +124,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   // 标了 `custom: true` 的 InboxEntry 视为用户自有，原样保留。实现见
   // ConfigManager.syncManagedConfig。
   //
-  // tokenThresholds 的两条线：handoff（软线，交接触发）与 guard（硬线，请求前强行阻断）。
-  // 出厂口径是窗口的 40% / 80%：40% 处开始劝交接（留足换手的余量），80% 处不许再发
-  // （硬线之后必须换模型 / 调阈值 / 新开一段）。窗口 ≥1M 的模型统一 400K / 800K，
-  // glm-4.7-flash 窗口 200K，取 80K / 160K。
+  // 两条阈值线（`tokenThresholds`）不在这里：它是 agent 的策略，落在 `AgentDefinition` 上。
+  // 出厂口径仍是窗口的 40% / 80% —— 写进 agent 的那一刻按它的生效模型算出来。
   //
   // reasoningPreset：应用层元数据，SDK 不解释（既不参与请求参数生成，也不影响运行行为）。
   // 它由客户端（如 CLI）自己定义含义：指向哪张思考档位表、`/think` 能选哪几档。
@@ -136,10 +138,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GPT-6 Astra",
       endpointId: "openai",
       modelName: "gpt-6-astra",
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: {},
+      family: "openai-responses",
+      reasoningLevels: ["off", "minimal", "low", "medium", "high"],
       vision: true,
-      reasoningPreset: "openai",
       description:
         "OpenAI flagship (2026-09): advanced analysis, software engineering, deep research and scientific work",
     },
@@ -148,12 +149,11 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GPT-6.1 Sol",
       endpointId: "openai",
       modelName: "gpt-6.1-sol",
+      family: "openai-responses",
+      reasoningLevels: ["off", "minimal", "low", "medium", "high"],
       // 本端点的首要模型：首启只选服务商时落的就是它（见 `ModelDefinition.primary`）
       primary: true,
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: {},
       vision: true,
-      reasoningPreset: "openai",
       description:
         "OpenAI latest flagship (2026-09-29): agentic coding, computer operation and document-intensive professional tasks",
     },
@@ -162,10 +162,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GPT-6 Luna",
       endpointId: "openai",
       modelName: "gpt-6-luna",
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: {},
+      family: "openai-responses",
+      reasoningLevels: ["off", "minimal", "low", "medium", "high"],
       vision: true,
-      reasoningPreset: "openai",
       description:
         "OpenAI GPT-6 series fast, low-cost model: suited for high-throughput, low-latency scenarios",
     },
@@ -174,10 +173,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GLM-5.3",
       endpointId: "bigmodelcn",
       modelName: "glm-5.3",
+      family: "zhipu-chat",
+      reasoningLevels: ["low", "high", "max"],
+      defaultParams: { reasoningLevel: "max" },
       primary: true,
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: { thinking: { type: "enabled" }, reasoning_effort: "max" },
-      reasoningPreset: "zhipu-5.3",
       description:
         "Zhipu latest flagship: complex software engineering and long-horizon agent tasks (thinking always on, 1M context)",
     },
@@ -186,10 +185,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GLM-5.3-Flash",
       endpointId: "bigmodelcn",
       modelName: "glm-5.3-flash",
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: { thinking: { type: "enabled" }, reasoning_effort: "max" },
+      family: "zhipu-chat",
+      reasoningLevels: ["low", "high", "max"],
+      defaultParams: { reasoningLevel: "max" },
       vision: true,
-      reasoningPreset: "zhipu-5.3",
       description: "Zhipu native multimodal model (image/video/file): visual coding, 1M context",
     },
     {
@@ -197,10 +196,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GLM-5.3-FlashX",
       endpointId: "bigmodelcn",
       modelName: "glm-5.3-flashx",
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: { thinking: { type: "enabled" }, reasoning_effort: "max" },
+      family: "zhipu-chat",
+      reasoningLevels: ["low", "high", "max"],
+      defaultParams: { reasoningLevel: "max" },
       vision: true,
-      reasoningPreset: "zhipu-5.3",
       description: "GLM-5.3-Flash high-speed edition (200 tokens/s), native multimodal",
     },
     {
@@ -208,9 +207,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "GLM-4.7-Flash",
       endpointId: "bigmodelcn",
       modelName: "glm-4.7-flash",
+      family: "zhipu-chat",
       // 该模型真实窗口仅 200K，阈值下调至 100K（约窗口的 50%），留足 response 空间
-      tokenThresholds: { handoff: 80_000, guard: 160_000 },
-      defaultParams: {},
       description: "Zhipu free text model: 200K context, suited for lightweight tasks",
     },
     {
@@ -218,11 +216,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       name: "DeepSeek-V4.1-Flash",
       endpointId: "deepseek",
       modelName: "deepseek-flash",
+      family: "deepseek-chat",
+      reasoningLevels: ["off", "low", "high", "max"],
       primary: true,
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      defaultParams: { thinking: { type: "enabled" } },
       vision: true,
-      reasoningPreset: "deepseek",
       description:
         "DeepSeek flagship (2026-09-10): 552B MoE asymmetric architecture, native multimodal, 1M context",
     },

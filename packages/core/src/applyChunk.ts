@@ -155,11 +155,29 @@ export function applyChunk(receiver: AgentNS.Message, delta: AgentNS.Delta): voi
     }
   }
 
-  if (delta?.reasoning_content) {
-    if (typeof receiver.reasoning_content != "string") {
-      receiver.reasoning_content = "";
+  if (delta?.reasoning) {
+    if (delta.reasoning.text) {
+      const reasoning = (receiver.reasoning ??= {});
+      // 首片直接赋过去，后面才接：`?? ""` 已经把「此前没有推理」这一种情形归一成空串。
+      reasoning.text = (reasoning.text ?? "") + delta.reasoning.text;
     }
 
-    receiver.reasoning_content += delta.reasoning_content;
+    if (delta.reasoning.receipts?.length) {
+      const reasoning = (receiver.reasoning ??= {});
+      const receipts = (reasoning.receipts ??= []);
+
+      for (const receipt of delta.reasoning.receipts) {
+        // 同一项被重发时换上新的那一份，不攒成两项：凭证的身份是它的 `id`，位置变了也还是同一项。
+        // 没有 `id` 的凭证无从判断是不是同一项，按新的一项追加（重发也就重发，不去猜）。
+        const id = receipt["id"];
+        const at = typeof id == "string" ? receipts.findIndex((item) => item["id"] === id) : -1;
+
+        if (at < 0) {
+          receipts.push(receipt);
+        } else {
+          receipts[at] = receipt;
+        }
+      }
+    }
   }
 }

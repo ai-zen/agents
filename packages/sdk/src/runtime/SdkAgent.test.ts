@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { chunkModel, stubModel } from "../testing.js";
 import { AgentNS, Tool, Message } from "@ai-zen/agents-core";
 import type { AgentPlugin } from "@ai-zen/agents-core";
 import { SdkAgent } from "./SdkAgent.js";
@@ -59,8 +60,9 @@ function createTestAgent(opts?: {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
+    // 用真的 chat 面方言包住 mock 客户端：这些用例要的是「chunk 流 → 消息」这条链
+    model: chunkModel(opts?.client ?? createMockClient(), "test-model"),
     client: opts?.client ?? createMockClient(),
-    model: "test-model",
     messages,
     tools: opts?.tools ?? [],
   });
@@ -78,6 +80,7 @@ function modelScope() {
           id: "model-a",
           name: "模型甲",
           endpointId: "endpoint-1",
+          family: "deepseek-chat",
           modelName: "api-model-a",
           tokenThresholds: { handoff: 100, guard: 150 },
           defaultParams: { temperature: 0.7 },
@@ -86,6 +89,7 @@ function modelScope() {
           id: "model-b",
           name: "模型乙",
           endpointId: "endpoint-1",
+          family: "deepseek-chat",
           modelName: "api-model-b",
           tokenThresholds: { handoff: 200, guard: 300 },
           defaultParams: { temperature: 0.1 },
@@ -111,14 +115,13 @@ describe("SdkAgent", () => {
         createdAt: "",
         updatedAt: "",
       },
-      client: {} as any,
-      model: "m",
+      model: stubModel({ id: "m" }),
     });
 
     expect(agent.scope).toBe(scope);
     expect(agent.definition.id).toBe("t");
     expect(agent.definition.permissions?.tools).toEqual({ allow: ["read"] });
-    expect(agent.model).toBe("m");
+    expect(agent.model.id).toBe("m");
   });
 
   /**
@@ -134,12 +137,12 @@ describe("SdkAgent", () => {
     const previousClient = agent.client;
     const sameDefinition = agent.definition;
 
-    agent.useModel("model-b", { reasoning_effort: "high" });
+    agent.useModel("model-b", { reasoningLevel: "high" });
 
     expect(agent.client).not.toBe(previousClient);
-    expect(agent.model).toBe("api-model-b");
+    expect(agent.model.id).toBe("model-b");
     // 模型出厂参数与传进来的那一份浅合并（与构造时同一个函数）
-    expect(agent.modelConfig).toEqual({ temperature: 0.1, reasoning_effort: "high" });
+    expect(agent.params).toEqual({ temperature: 0.1, reasoningLevel: "high" });
     expect(agent.definition.modelId).toBe("model-b");
     // 改的是对象里的字段，不是那一格本身
     expect(agent.definition).toBe(sameDefinition);
@@ -148,8 +151,8 @@ describe("SdkAgent", () => {
 
     // 不给参数时也不留上一份：`modelConfig` 就是新模型自己的出厂参数
     agent.useModel("model-a");
-    expect(agent.model).toBe("api-model-a");
-    expect(agent.modelConfig).toEqual({ temperature: 0.7 });
+    expect(agent.model.id).toBe("model-a");
+    expect(agent.params).toEqual({ temperature: 0.7 });
     expect(agent.definition.modelId).toBe("model-a");
   });
 
@@ -218,7 +221,7 @@ describe("SdkAgent", () => {
       expect(agent.messages.at(-1)!.status).toBe(AgentNS.MessageStatus.Completed);
     });
 
-    it("onInnerLoopStart 收到 InnerLoopContext（agent / body.messages）", async () => {
+    it("onInnerLoopStart 收到 InnerLoopContext（agent / request.messages）", async () => {
       const agent = createTestAgent();
       const onInnerLoopStart = vi.fn();
       agent.use({ onInnerLoopStart });
@@ -228,9 +231,9 @@ describe("SdkAgent", () => {
       expect(onInnerLoopStart).toHaveBeenCalledTimes(1);
       const ctx = onInnerLoopStart.mock.calls[0]![0] as any;
       expect(ctx.agent).toBe(agent);
-      // body 是这次要发出去的请求体：里面有 model 与已经排好的 messages
-      expect(ctx.body.model).toBe("test-model");
-      expect(Array.isArray(ctx.body.messages)).toBe(true);
+      // request 是这次要发出去的中性请求：消息已经按可见性筛好，模型那一侧再投影
+      expect(Array.isArray(ctx.request.messages)).toBe(true);
+      expect(ctx.request.messages.length).toBeGreaterThan(0);
     });
 
     it("onInnerLoopStart 能改请求体里的 messages（Asset还原走的就是这一缝）", async () => {
@@ -240,7 +243,7 @@ describe("SdkAgent", () => {
       agent.use({
         onInnerLoopStart: (ctx) => {
           // 把「库里的引用」换成真东西：这里只是把它换成一个标记串
-          ctx.body.messages = [{ role: "user", content: "REWRITTEN" }];
+          ctx.request.messages = [Message.User("REWRITTEN")];
         },
       });
 

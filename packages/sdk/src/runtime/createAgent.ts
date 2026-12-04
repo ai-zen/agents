@@ -7,8 +7,12 @@ import { newProviderSessionId } from "../shared/clientInfo.js";
 import { CREATE_SESSION_TOOL } from "../scope/plugins/peers/peerSessionTools.js";
 import { ONE_SHOT_WITHHELD_TOOL_NAMES } from "../scope/plugins/oneShotTools.js";
 import { resolveModel, resolveModelParams } from "./resolveModel.js";
-import type { AgentDefinition, ModelParams } from "../types/index.js";
-import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
+import type { AgentDefinition } from "../types/index.js";
+import type {
+  AbortedMessageStrategy,
+  AbortedToolRoundStrategy,
+  ChatParams,
+} from "@ai-zen/agents-core";
 
 /**
  * `createAgent` 的可选行为开关。
@@ -45,7 +49,7 @@ export interface CreateAgentOptions {
    * 决定（同一处规则）。它不会与 `AgentDefinition.modelParams` 合并：定义那份是配给
    * 定义绑定的模型的，会话把模型换掉之后把旧参数发给新模型就是端点 400。
    */
-  modelParams?: ModelParams;
+  modelParams?: ChatParams;
   /**
    * 寿命：`resident`（缺省）还是 `one-shot`。
    *
@@ -147,7 +151,11 @@ export async function createAgent(
   // 复用）；没给就自己造一个 —— 派出去的 SubAgent、一次性调用都属于这种，它们有自己的上下文。
   const providerSessionId = options.providerSessionId ?? newProviderSessionId();
 
-  const { client, model, modelConfig } = createModel(scope, resolved.modelId, params, {
+  const {
+    model,
+    params: requestParams,
+    client,
+  } = createModel(scope, resolved.modelId, params, {
     providerSessionId,
   });
 
@@ -174,9 +182,9 @@ export async function createAgent(
   const agent = new SdkAgent({
     scope,
     definition,
-    client,
     model,
-    modelConfig,
+    client,
+    params: requestParams,
     providerSessionId,
     // 在 createAgent 层做模板快照（拷贝），隔离 definition.messages 的引用：
     // 运行时的消息数组是可变的，直接传模板进去会让 append() 反向污染 Agent 定义 ——

@@ -51,7 +51,7 @@ export class AssetTransportPlugin implements AgentPlugin {
   constructor(private readonly options: AssetTransportOptions) {}
 
   async onInnerLoopStart(ctx: InnerLoopContext): Promise<void> {
-    const sent = ctx.body.messages;
+    const sent = ctx.request.messages;
     // 一条一条配上它在记忆里的那一份（`__asset_id` 只在那儿，见 `pairWithSources`）
     const sources = pairWithSources(sent, ctx.agent.messages);
 
@@ -59,7 +59,7 @@ export class AssetTransportPlugin implements AgentPlugin {
     if (!sources.some((source) => hasAssetSection(source.content))) return;
 
     // 端点与模型现读：`file_id` 是端点维度资源，传错端点会得到 not found
-    const { model, endpoint } = resolveModelAndEndpoint(this.options.config(), ctx.agent.model);
+    const { model, endpoint } = resolveModelAndEndpoint(this.options.config(), ctx.agent.model.id);
 
     for (let index = 0; index < sources.length; index += 1) {
       const source = sources[index]!;

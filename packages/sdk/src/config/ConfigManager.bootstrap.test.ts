@@ -357,6 +357,7 @@ describe("ConfigManager.ensureDefaultConfig", () => {
           id: "deepseek-v4-flash",
           name: "DeepSeek V4 Flash",
           endpointId: "deepseek",
+          family: "deepseek-chat",
           tokenThresholds: { handoff: 250_000, guard: 375000 },
         },
       ],
@@ -388,6 +389,7 @@ describe("ConfigManager.ensureDefaultConfig", () => {
           id: "my-local-llm",
           name: "Local Model",
           endpointId: "local",
+          family: "deepseek-chat",
           tokenThresholds: { handoff: 32_000, guard: 48000 },
           custom: true,
         },
@@ -403,7 +405,7 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     expect(cfg.models.length).toBe(DEFAULT_APP_CONFIG.models.length + 1);
   });
 
-  it("模型同步：custom: true 与出厂同 id 时用户版本优先且不重复", async () => {
+  it("模型同步：出厂端点上的用户行一律换成代码里那份（归属看端点，不看标记）", async () => {
     testDir = await tempDir();
     const mgr = makeManager(testDir);
     await mgr.write({
@@ -413,38 +415,42 @@ describe("ConfigManager.ensureDefaultConfig", () => {
           id: "glm-5.3",
           name: "My GLM-5.3",
           endpointId: "bigmodelcn",
-          tokenThresholds: { handoff: 999, guard: 1498 },
-          custom: true,
+          family: "deepseek-chat",
+        },
+        // 自建端点上的模型：目录里没有那个端点，这一条归用户
+        {
+          id: "mine",
+          name: "我的模型",
+          endpointId: "my-gateway",
+          family: "openai-chat",
         },
       ],
     });
 
     const cfg = await mgr.ensureDefaultConfig();
 
+    // 同 id 只留一份，而且是代码里的那份
     const glm = cfg.models.filter((m) => m.id === "glm-5.3");
     expect(glm.length).toBe(1);
-    expect(glm[0].name).toBe("My GLM-5.3");
-    expect(glm[0].tokenThresholds.handoff).toBe(999);
+    expect(glm[0]!.name).not.toBe("My GLM-5.3");
+    // 自建端点上的那条原样留着
+    expect(cfg.models.find((m) => m.id === "mine")?.name).toBe("我的模型");
   });
 
-  it("图片模型同步：未标 custom 的旧图片模型被替换", async () => {
+  it("图片模型同步：出厂端点上的旧行被换成代码里那份", async () => {
     testDir = await tempDir();
     const mgr = makeManager(testDir);
     await mgr.write({
       endpoints: [],
-      models: [],
       imageModels: [
-        { id: "old-image-model", name: "Old", endpointId: "x", modelName: "old-image-model" },
+        { id: "cogview-4", name: "我自己起的名字", endpointId: "bigmodelcn", modelName: "x" },
       ],
-      defaultImageModel: "old-image-model",
     });
 
     const cfg = await mgr.ensureDefaultConfig();
-
-    expect(cfg.imageModels!.map((m) => m.id)).toEqual(
-      DEFAULT_APP_CONFIG.imageModels!.map((m) => m.id),
-    );
-    expect(cfg.defaultImageModel).toBe(DEFAULT_APP_CONFIG.defaultImageModel);
+    const cogview = cfg.imageModels!.filter((m) => m.id === "cogview-4");
+    expect(cogview.length).toBe(1);
+    expect(cogview[0]!.name).not.toBe("我自己起的名字");
   });
 
   it("模型同步：重复调用结果稳定（幂等）", async () => {

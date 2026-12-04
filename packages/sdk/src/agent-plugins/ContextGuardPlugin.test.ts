@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { stubModel } from "../testing.js";
 import { AgentNS, Message } from "@ai-zen/agents-core";
 import { ContextGuardPlugin } from "./ContextGuardPlugin.js";
 import type { HandoffService } from "../runtime/HandoffService.js";
@@ -37,7 +38,7 @@ function mockAgent(opts: { promptTokens?: number; olderPromptTokens?: number } =
 }
 
 function buildCtx(agent: any): any {
-  return { agent, body: { messages: [] } };
+  return { agent, request: { params: {}, messages: [], tools: [] } };
 }
 
 describe("ContextGuardPlugin", () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { stubModel } from "../testing.js";
 import type { InnerLoopContext, OuterLoopContext } from "@ai-zen/agents-core";
 import { AutoRefreshToolsPlugin } from "./AutoRefreshToolsPlugin.js";
 import { SdkAgent } from "../runtime/SdkAgent.js";
@@ -23,8 +24,7 @@ function createTestAgent(opts?: { scope?: any; permissions?: any; definition?: a
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
-    client: {} as any,
-    model: "test-model",
+    model: stubModel({ id: "test-model" }),
     messages,
     tools: [],
   });
@@ -42,7 +42,7 @@ describe("AutoRefreshToolsPlugin", () => {
     const scope = mockScope();
     const agent = createTestAgent({ scope });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(scope.refresh).toHaveBeenCalledTimes(1);
@@ -52,7 +52,7 @@ describe("AutoRefreshToolsPlugin", () => {
     const scope = mockScope();
     const agent = createTestAgent({ scope });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(scope.buildTools).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ describe("AutoRefreshToolsPlugin", () => {
     expect(agent.tools).toEqual([]);
 
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(agent.tools).toBe(fakeTools);
@@ -77,7 +77,7 @@ describe("AutoRefreshToolsPlugin", () => {
     const permissions = { tools: { allow: ["read"] } };
     const agent = createTestAgent({ scope, permissions });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(scope.buildTools).toHaveBeenCalledWith(
@@ -90,7 +90,7 @@ describe("AutoRefreshToolsPlugin", () => {
     const scope = mockScope();
     const agent = createTestAgent({ scope, permissions: undefined });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(scope.buildTools).toHaveBeenCalledWith(
@@ -117,7 +117,7 @@ describe("AutoRefreshToolsPlugin", () => {
       },
     });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(scope.buildTools).toHaveBeenCalledWith(expect.any(Object), {
@@ -138,7 +138,7 @@ describe("AutoRefreshToolsPlugin", () => {
       },
     });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     expect(scope.buildTools).toHaveBeenCalledWith(expect.any(Object), {
@@ -154,7 +154,7 @@ describe("AutoRefreshToolsPlugin", () => {
     agent.use(plugin);
     await agent.init();
 
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
     await plugin.onInnerLoopStart!(innerCtx);
 
     expect(scope.refresh).toHaveBeenCalledTimes(1);
@@ -167,7 +167,7 @@ describe("AutoRefreshToolsPlugin", () => {
 
     const agent = createTestAgent({ scope });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
 
     await plugin.onInnerLoopStart!(innerCtx);
     await plugin.onInnerLoopStart!(innerCtx);
@@ -184,7 +184,7 @@ describe("AutoRefreshToolsPlugin", () => {
     const scope = mockScope();
     const agent = createTestAgent({ scope });
     const plugin = new AutoRefreshToolsPlugin({ when: "outer-loop-start" });
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
     const outerCtx: OuterLoopContext = { agent, entries: [] };
 
     await plugin.onInnerLoopStart!(innerCtx);
@@ -198,7 +198,7 @@ describe("AutoRefreshToolsPlugin", () => {
     const scope = mockScope();
     const agent = createTestAgent({ scope });
     const plugin = new AutoRefreshToolsPlugin();
-    const innerCtx: InnerLoopContext = { agent, body: { messages: [] } };
+    const innerCtx: InnerLoopContext = { agent, request: { params: {}, messages: [], tools: [] } };
     const outerCtx: OuterLoopContext = { agent, entries: [] };
 
     await plugin.onOuterLoopStart!(outerCtx);

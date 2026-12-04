@@ -1,5 +1,39 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking
+
+- **`Message.reasoning_content` is gone; reasoning is now `reasoning: { text?, receipts? }`.** The
+  plaintext is one half, and the other half is what the provider insists on getting back verbatim:
+  an OpenCode-gateway `reasoning.encrypted` item is ~2.7 KB of opaque bytes and there is no plaintext
+  at all, so a single string could not hold what the model produced. Receipts are carried as opaque
+  objects (core reads only `id`, to place a re-sent item over the old one) and are echoed back only
+  to the model that produced them.
+- **`Message.modelId` records which model config produced the answer.** A receipt is valid only to
+  its issuer: replaying one to a different model on the same gateway returns
+  `400 Responses continuation requires its original connection and model`. Switching models mid
+  session therefore drops old receipts instead of poisoning the request.
+- **`AgentContext` no longer carries `client` / `model` / `modelConfig`.** It carries `model: Model`
+  and `params: ChatParams`. Wire shapes (`choices[0].delta`, `stream_options`,
+  `prompt_tokens_details`, …) left this package entirely.
+- **`request-ready` now carries the neutral `request` (`params` / `messages` / `tools`) instead of a
+  rebuilt provider body.** Hooks that rewrote the outgoing body now rewrite the neutral request.
+- **`finish_reason` is decoded, not cast.** An unknown provider reason throws instead of becoming an
+  enum value that does not exist.
+
+### Added
+
+- **`Model`** — the one contract for the model side: `id`, `declaration` (facts), and
+  `run(request, signal)`, a template method whose subclasses fill `formatBody` / `post` /
+  `formatStream`.
+- **`ModelEvent`** — text, reasoning (plaintext and/or receipts), tool call, usage, finish.
+- **`ChatParams`** — a closed table (`maxOutputTokens`, `reasoningLevel`, `temperature`, `stop`);
+  provider keys never enter this layer.
+- **`Usage` gained `cached_tokens` / `cache_write_tokens` / `reasoning_tokens`.** All three families
+  report them; the old cast to `Usage` dropped them.
+- **`applyChunk` merges receipts by `id`** — a re-sent item replaces the old one instead of piling up.
+
 ## [5.0.0-alpha.6] - 2026-11-30
 
 ### Added

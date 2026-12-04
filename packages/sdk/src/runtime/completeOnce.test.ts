@@ -8,6 +8,7 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { stubModel } from "../testing.js";
 import OpenAI from "openai";
 import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
 import { completeOnce } from "./completeOnce.js";
@@ -30,8 +31,8 @@ describe("completeOnce：一次不流式、不带工具的调用", () => {
 
     const text = await completeOnce({
       client: realClient(llm.baseUrl),
-      model: "fake-model",
-      modelConfig: { temperature: 0.2 },
+      wireName: "fake-model",
+      params: { temperature: 0.2 },
       system: "你负责起名",
       user: "帮我把这个任务做完",
     });
@@ -55,7 +56,7 @@ describe("completeOnce：一次不流式、不带工具的调用", () => {
 
     const text = await completeOnce({
       client: realClient(llm.baseUrl),
-      model: "fake-model",
+      wireName: "fake-model",
       system: "s",
       user: "u",
     });
@@ -69,7 +70,7 @@ describe("completeOnce：一次不流式、不带工具的调用", () => {
 
     const pending = completeOnce({
       client: realClient(llm.baseUrl),
-      model: "fake-model",
+      wireName: "fake-model",
       system: "s",
       user: "u",
       signal: controller.signal,

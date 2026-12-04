@@ -163,7 +163,6 @@ describe("Scope的刷新", () => {
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
-              tokenThresholds: { handoff: 250_000, guard: 375_000 },
               custom: true,
             },
           ],
@@ -182,6 +181,7 @@ describe("Scope的刷新", () => {
         id: "default",
         name: "Default Assistant",
         modelId: "local-model",
+        tokenThresholds: { handoff: 1000, guard: 2000 },
         messages: [],
         permissions: {
           tools: { allow: ["*"] },

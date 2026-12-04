@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { agentOf, stubModel } from "../testing.js";
 import { UnknownToolHintPlugin } from "./UnknownToolHintPlugin.js";
 import { Agent } from "@ai-zen/agents-core";
 import type { Tool, UnknownToolContext } from "@ai-zen/agents-core";
@@ -138,7 +139,7 @@ describe("UnknownToolHintPlugin", () => {
     const tools = scope.buildTools(definition);
     expect(tools.some((t) => t.function.name === "call_mcp_tool")).toBe(false);
 
-    const agent = new Agent({
+    const agent = agentOf({
       client: createMockClient([
         toolCallStream([{ id: "1", name: "foo", args: "{}" }]),
         textStream("done"),
@@ -179,7 +180,7 @@ describe("UnknownToolHintPlugin", () => {
   it("真跑一轮：模型调不存在的工具时，那条 tool 消息的正文就是本插件的提示", async () => {
     // 这条用例验的是决策本身：`onUnknownTool` 由 core 在「工具不存在」时派发，
     // 且提示真的落到了回给模型的那条 tool 消息里。
-    const agent = new Agent({
+    const agent = agentOf({
       client: createMockClient([
         toolCallStream([{ id: "1", name: "foo", args: "{}" }]),
         textStream("done"),

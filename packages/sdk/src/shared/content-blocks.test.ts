@@ -72,6 +72,7 @@ describe("基础工具函数", () => {
           id: "deepseek-flash",
           name: "DS",
           endpointId: "deepseek",
+          family: "deepseek-chat",
           modelName: "deepseek-flash",
           vision: true,
         },
@@ -170,6 +171,7 @@ describe("fileToContentSection：传输方式选择", () => {
       id: "text-only",
       name: "T",
       endpointId: "openai",
+      family: "deepseek-chat",
       vision: false,
     } as ModelDefinition;
     const r = await fileToContentSection({ source: { path: file }, endpoint: openai, model });
@@ -384,6 +386,7 @@ describe("fileToContentSection：图片宽高的上限", () => {
       id: "text-only",
       name: "T",
       endpointId: "openai",
+      family: "deepseek-chat",
       vision: false,
     } as ModelDefinition;
 

@@ -16,7 +16,7 @@ function abortedAssistant(
     role: AgentNS.Role.Assistant,
     status: AgentNS.MessageStatus.Aborted,
     content: fields.content,
-    reasoning_content: fields.reasoning,
+    reasoning: fields.reasoning === undefined ? undefined : { text: fields.reasoning },
     tool_calls: fields.toolCalls,
     omit: fields.omit,
   });
@@ -53,7 +53,7 @@ describe("reconcileAbortedMessages", () => {
     expect(messages[1]!.status).toBe(AgentNS.MessageStatus.Completed);
     expect(included(messages[1]!)).toBe(true);
     expect(messages[1]!.content).toBe("答案是 4");
-    expect(messages[1]!.reasoning_content).toBe("让我想想…");
+    expect(messages[1]!.reasoning?.text).toBe("让我想想…");
   });
 
   it("keep：只有思考没有正文也保留（思考本身有价值）", () => {
@@ -63,7 +63,7 @@ describe("reconcileAbortedMessages", () => {
 
     expect(included(messages[0]!)).toBe(true);
     expect(messages[0]!.content).toBeUndefined();
-    expect(messages[0]!.reasoning_content).toBe("先分析题意…");
+    expect(messages[0]!.reasoning?.text).toBe("先分析题意…");
   });
 
   it("keep：一个字都没输出就中断 → 仍丢弃，不留空消息", () => {

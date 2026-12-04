@@ -34,7 +34,7 @@ function endpoint(id: string): EndpointDefinition {
 }
 
 function model(id: string, endpointId: string): ModelDefinition {
-  return { id, name: id, endpointId, tokenThresholds: { handoff: 100, guard: 150 } };
+  return { id, name: id, endpointId, family: "deepseek-chat" };
 }
 
 async function writeConfig(config: AppConfig): Promise<void> {

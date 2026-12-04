@@ -1,7 +1,7 @@
 import AsyncQueue, { QueueInputPausedError } from "@ai-zen/async-queue";
 import EventBus from "@ai-zen/event-bus";
-import type { ChatCompletionChunk } from "openai/resources/chat/completions";
 import { AgentNS } from "./AgentNS.js";
+import type { ChatParams, ChatRequest, Model, ModelEvent } from "./Model.js";
 import { AgentContext } from "./AgentContext.js";
 import type { UnknownToolContext } from "./AgentContext.js";
 import { AgentError } from "./AgentError.js";
@@ -12,7 +12,6 @@ import { inboxEntryMessage } from "./Inbox.js";
 import { reconcileAbortedToolRounds } from "./AbortedToolRounds.js";
 import { reconcileAbortedMessages } from "./AbortedMessages.js";
 import { applyChunk } from "./applyChunk.js";
-import { formatContentSection } from "./formatContent.js";
 
 /** 钩子统一返回值：返回 string 即为拒绝（这次请求 / 这次调用不跑），返回 `undefined` / `void` 为放行 */
 export type HookResult = string | void | Promise<string | void>;
@@ -32,7 +31,8 @@ export interface OuterLoopContext {
  */
 export interface InnerLoopContext {
   agent: Agent;
-  body: Record<string, unknown> & { messages: unknown[] };
+  /** 这一次要发出去的中性请求：钩子可以改它（例如把本地附件换成这一次能发的内容段） */
+  request: ChatRequest & { messages: AgentNS.Message[] };
 }
 
 /**
@@ -259,8 +259,8 @@ export interface MessageFinishedEvent extends EventBase {
   message: AgentNS.Message;
 }
 export interface RequestReadyEvent extends EventBase {
-  /** 要发出去的那份请求体（一次性的，不是 `agent.messages`） */
-  body: Record<string, unknown>;
+  /** 这一次要发出去的中性请求（已经是按可见性筛过的那一份，可改） */
+  request: ChatRequest & { messages: AgentNS.Message[] };
 }
 /** 请求已经交给 `client`、响应头到了（流对象到手）：服务端受理了这一次请求 */
 export interface RequestOpenEvent extends EventBase {
@@ -647,7 +647,7 @@ export class Agent extends AgentContext {
   /** 在途的那一次请求（没有正在发请求 / 跑工具时是 `undefined`） */
   private inflight?: Inflight;
 
-  constructor(options: PickRequired<AgentContext, "client" | "model">) {
+  constructor(options: PickRequired<AgentContext, "model">) {
     super(options);
   }
 
@@ -1459,6 +1459,8 @@ export class Agent extends AgentContext {
             id: this.newMessageId(),
             role: AgentNS.Role.Assistant,
             status: AgentNS.MessageStatus.Pending,
+            // 这条回答是哪个模型说的：推理凭证按它判断能不能回传，界面也按它区分前后几句
+            modelId: this.model.id,
           });
           this.append(assistant);
           this.emit("inner-loop-start", { agent: this, message: assistant });
@@ -1492,20 +1494,35 @@ export class Agent extends AgentContext {
     }
   }
 
+  /**
+   * 这一次请求的中性形状：谁、说什么、能调什么。
+   *
+   * 消息是**副本**（消息对象浅拷、内容段数组另拷一份）：钩子会就地改它（附件传输插件把本地的
+   * Asset 引用换成这一次能发的内容段），改到 `agent.messages` 上就等于改了记忆、也等于改了库。
+   *
+   * 筛哪几条是内核的口径（完成了的、没被 `omit` 的），与「怎么发」无关；按目标重排是模型那一侧
+   * 的事。
+   */
   private buildInnerLoopContext(): InnerLoopContext {
-    const body = {
-      // 先铺模型参数（temperature 等；可含厂商特有字段），再写框架契约。顺序不能反：
-      // model / messages / tools / stream / stream_options 是框架自己保证的，
-      // 配置里写同名键也不会改变它们（否则 `stream: false` 会直接让流式解析失败）。
-      ...this.modelConfig,
-      model: this.model,
-      messages: this.formatHistory() as unknown[],
-      tools: this.formatTools(),
-      stream: true,
-      stream_options: { include_usage: true },
-    } as Record<string, unknown> & { messages: unknown[] };
+    const request: ChatRequest & { messages: AgentNS.Message[] } = {
+      params: { ...this.params },
+      messages: this.visibleMessages().map((message) => ({
+        ...message,
+        content: Array.isArray(message.content) ? [...message.content] : message.content,
+      })),
+      tools: this.tools,
+    };
 
-    return { agent: this, body };
+    return { agent: this, request };
+  }
+
+  /** 能进请求的消息：完成了的、没被 `omit` 的（`pending` / `writing` / `error` 那几条不算说过） */
+  private visibleMessages(): AgentNS.Message[] {
+    return this.messages.filter(
+      (message) =>
+        (message.status === undefined || message.status === AgentNS.MessageStatus.Completed) &&
+        !message.omit,
+    );
   }
 
   /** 这一次请求：发请求、收流、跑工具。返回「刚才是否发生工具调用」 */
@@ -1514,18 +1531,18 @@ export class Agent extends AgentContext {
     this.inflight = inflight;
 
     try {
-      this.emit("request-ready", { agent: this, body: ctx.body });
+      this.emit("request-ready", { agent: this, request: ctx.request });
 
-      // 厂商的 chunk 类型只描述这层外壳：真正被拼进消息的是它里面的那一片增量
-      // （`choices[0].delta`，形状就是 core 的 `AgentNS.Delta`）。
-      let stream: AsyncIterable<ChatCompletionChunk>;
+      // 中性事件流：流里的每一样东西都以 `ModelEvent` 的形态回来，厂商的 chunk 形状留在模型
+      // 那一侧（`formatStream` 里）。这里只做「这一片属于消息的哪一格」。
+      //
+      // 第一片要单独等：请求在第一次 `next()` 时才真发出去（async generator 的语义），而
+      // `request-open` 说的是「服务端受理了、流开了」，不能提前报。
+      const events = this.model.run(ctx.request, inflight.controller.signal)[Symbol.asyncIterator]();
+
+      let step: IteratorResult<ModelEvent>;
       try {
-        // `create()` resolve 的那一刻就是「响应头到了、流已建立」：SDK 这个 promise 要等到服务端
-        // 受理之后才兑现。不换成 `withResponse()` —— 它多给的状态码这一层用不上，却会把
-        // 「什么样的 client 才算 client」收紧成「必须有 `withResponse`」。
-        stream = (await this.client.chat.completions.create(ctx.body as any, {
-          signal: inflight.controller.signal,
-        })) as unknown as AsyncIterable<ChatCompletionChunk>;
+        step = await events.next();
       } catch (error) {
         throw this.toAgentError(error, "request-failed", inflight);
       }
@@ -1535,30 +1552,48 @@ export class Agent extends AgentContext {
       this.emit("request-open", { agent: this, message: assistant });
 
       try {
-        for await (const chunk of stream) {
-          this.emit("delta", { agent: this, chunk, source: { message: assistant } });
+        while (!step.done) {
+          const event = step.value;
+          // `delta` 事件的载荷是原始的 `ModelEvent`：客户端只读消息，不读它
+          this.emit("delta", { agent: this, chunk: event, source: { message: assistant } });
 
-          // `usage` 与 `finish_reason` 不是「这一片带来了什么」，它们是这次响应的外层字段：
-          // 不属于增量，也就不进 `applyChunk`，在调用方这一侧写到消息上。
-          //
-          // 流式最后一个 chunk 才带 usage：写在 assistant 消息上随消息持久化，「上一次回答花了
-          // 多少」就是最后一条带 `usage` 的 assistant 消息。
-          if (chunk.usage) {
-            assistant.usage = chunk.usage as unknown as AgentNS.Usage;
+          switch (event.kind) {
+            case "text":
+              applyChunk(assistant, { content: event.text });
+              break;
+            case "reasoning":
+              applyChunk(assistant, {
+                ...(event.text === undefined ? {} : { reasoning: { text: event.text } }),
+                ...(event.receipts === undefined ? {} : { reasoning: { receipts: event.receipts } }),
+              });
+              break;
+            case "toolCall":
+              applyChunk(assistant, {
+                tool_calls: [
+                  {
+                    // 工具调用的类型在这一层只有一个取值：这一族之外没有别的调用形状
+                    type: "function",
+                    index: event.index,
+                    ...(event.id === undefined ? {} : { id: event.id }),
+                    function: {
+                      ...(event.name === undefined ? {} : { name: event.name }),
+                      ...(event.arguments === undefined ? {} : { arguments: event.arguments }),
+                    },
+                  },
+                ],
+              });
+              break;
+            case "usage":
+              // 写在 assistant 消息上随消息持久化：「上一次回答花了多少」就是最后一条带
+              // `usage` 的 assistant 消息
+              assistant.usage = event.usage;
+              break;
+            case "finish":
+              assistant.finish_reason = event.reason;
+              break;
           }
 
-          const choice = chunk.choices?.[0];
-
-          if (choice?.finish_reason) {
-            assistant.finish_reason = choice.finish_reason as AgentNS.FinishReason;
-          }
-
-          // 只带 usage / finish_reason 的收尾片没有增量可拼（形状比 `AgentNS.Delta` 更宽：
-          // 厂商那边 `content` 可以是 `null`、`role` 多一个 `developer`，这里是同一个概念的
-          // 同一个位置，按 `Delta` 收）
-          if (choice?.delta) {
-            applyChunk(assistant, choice.delta as unknown as AgentNS.Delta);
-          }
+          step = await events.next();
         }
       } catch (error) {
         throw this.toAgentError(error, "stream-failed", inflight);
@@ -1881,54 +1916,5 @@ export class Agent extends AgentContext {
     }
     // 与外循环那处同一口径：写进 messages 之后才报「这些被取走了」
     this.emit("inbox-taken", { agent: this, entries });
-  }
-
-  formatTools() {
-    if (this.tools.length === 0) return undefined;
-    return this.tools.map((tool) => ({
-      type: "function",
-      function: {
-        name: tool.function.name,
-        description: tool.function.description,
-        parameters: tool.function.parameters,
-        // 注入 strict: true，模型按 JSON Schema 生成参数
-        strict: true,
-      },
-    }));
-  }
-
-  /** 一条消息内容发给模型的那一份：字符串原样，数组逐段交给 `formatContentSection` */
-  formatContent(content: AgentNS.MessageContent): AgentNS.MessageContent {
-    if (!Array.isArray(content)) return content;
-    return content.map((section) => this.formatContentSection(section));
-  }
-
-  /** 一段内容发给模型的那一份：按段类型取认识的字段重建（内容字段的扩展点） */
-  formatContentSection(section: AgentNS.MessageContentSection): AgentNS.MessageContentSection {
-    return formatContentSection(section);
-  }
-
-  /**
-   * 按白名单重排一份历史（只留模型认识的字段，`__` 开头的键不在白名单里，跟着一起没了）。
-   *
-   * `name` 不在白名单里：工具结果靠 `tool_call_id` 指明是哪一条，名字是多余的；而有些服务方
-   * （anthropic、google 的翻译层）见到工具消息带 `name` 直接 400
-   *（“cannot preserve named conversation participants”）。
-   */
-  formatHistory() {
-    return this.messages
-      .filter(
-        (message) =>
-          (message.status === undefined || message.status === AgentNS.MessageStatus.Completed) &&
-          !message.omit,
-      )
-      .map((message) => ({
-        role: message.role,
-        content: message.content === undefined ? undefined : this.formatContent(message.content),
-        function_call: message.function_call ? message.function_call : undefined,
-        tool_calls: message.tool_calls?.length ? message.tool_calls : undefined,
-        tool_call_id: message.tool_call_id ?? undefined,
-        reasoning_content: message.reasoning_content ?? undefined,
-      }));
   }
 }

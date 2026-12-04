@@ -45,7 +45,7 @@ const config: AppConfig = {
       id: "naming-1",
       name: "naming-1",
       endpointId: "ep-1",
-      tokenThresholds: { handoff: 100, guard: 150 },
+      family: "deepseek-chat",
     },
   ],
   namingModel: "naming-1",
@@ -118,7 +118,7 @@ function setup(
     sessions,
     messages,
     config: general,
-    createModel: () => ({ client, model: "naming-1" }),
+    createClient: () => ({ client, wireName: "naming-1", params: {} }),
     notices,
     t,
     onError: (error) => {

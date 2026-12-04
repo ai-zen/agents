@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { scriptedModel } from "./testing.js";
 import { Agent, type AgentEvents, type DeniedEvent } from "./Agent.js";
 import { AgentNS } from "./AgentNS.js";
 import { CallbackTool } from "./Tools/CallbackTool.js";
@@ -182,7 +183,7 @@ function recordAllEvents(agent: Agent): string[] {
 describe("一趟请求的边界", () => {
   it("一趟里五条事实的次序", async () => {
     const { client } = createMockClient([textStream("答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const names = recordAllEvents(agent);
     // 开始 / 结束那一刻那条 assistant 是什么样：交出来的必须是同一个活对象，不是快照。
@@ -251,7 +252,7 @@ describe("一趟请求的边界", () => {
       toolCallStream([{ id: "c1", name: "echo", args: '{"text":"你好"}' }]),
       textStream("收尾"),
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds(), tools: [echo] });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), tools: [echo] });
 
     const names = recordAllEvents(agent);
 
@@ -274,7 +275,7 @@ describe("一趟请求的边界", () => {
 
   it("被拒的那一趟没有头也没有尾", async () => {
     const { client, create } = createMockClient([textStream("不该跑")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     agent.use({ onInnerLoopStart: () => "这一趟不跑" });
 
     const names = recordAllEvents(agent);
@@ -307,7 +308,7 @@ describe("一趟请求的边界", () => {
       chunk({}, "stop"),
     ]);
     const { client } = createMockClient([gated.stream]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const names = recordAllEvents(agent);
 
@@ -346,7 +347,7 @@ describe("定稿", () => {
 
   it("流式期间一次都不发，收尾发一条", async () => {
     const { client } = createMockClient([textStream("答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const names = recordAllEvents(agent);
     const finished = recordFinished(agent);
@@ -376,7 +377,7 @@ describe("定稿", () => {
 
   it("用户说的话也有一条", async () => {
     const { client } = createMockClient([textStream("答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const names = recordAllEvents(agent);
     const finished = recordFinished(agent);
@@ -406,7 +407,7 @@ describe("定稿", () => {
       chunk({}, "stop"),
     ]);
     const { client } = createMockClient([gated.stream]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const names = recordAllEvents(agent);
     const finished = recordFinished(agent);
@@ -457,7 +458,7 @@ describe("序号与时刻", () => {
       toolCallStream([{ id: "c1", name: "echo", args: '{"text":"你好"}' }]),
       textStream("收尾"),
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds(), tools: [echo] });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), tools: [echo] });
 
     const facts = recordFacts(agent);
 
@@ -486,7 +487,7 @@ describe("序号与时刻", () => {
       chunk({}, "stop"),
     ]);
     const { client } = createMockClient([gated.stream]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const facts = recordFacts(agent);
 
@@ -524,7 +525,7 @@ describe("死了之后不再有事实", () => {
       chunk({}, "stop"),
     ]);
     const { client } = createMockClient([gated.stream]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const names = recordAllEvents(agent);
 
@@ -548,7 +549,7 @@ describe("死了之后不再有事实", () => {
 
   it("死了之后，迟到的失败也听不见", async () => {
     const { client } = createMockClient([textStream("答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     // 只实现 `onKill`，别的钩子一概不挂：这条用例只问死之后那一条钩子的失败。
     //

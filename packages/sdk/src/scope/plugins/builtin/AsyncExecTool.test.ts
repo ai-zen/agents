@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { stubModel } from "../../../testing.js";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -21,7 +22,7 @@ const LONG_COMMAND = process.platform === "win32" ? "ping -n 20 127.0.0.1" : "sl
  * 而这一句拒绝让写进 messages 之后不再往下走（投进来的 InboxEntry 照样落成消息）。
  */
 function makeAgent(): Agent {
-  const agent = new Agent({ client: {} as never, model: "test-model", tools: [] });
+  const agent = new Agent({ model: stubModel({ id: "test-model" }), tools: [] });
   agent.use({ onInnerLoopStart: () => "denied by test" });
   return agent;
 }

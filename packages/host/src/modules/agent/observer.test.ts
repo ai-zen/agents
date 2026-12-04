@@ -22,7 +22,36 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Agent, AgentNS, Message } from "@ai-zen/agents-core";
+import {
+  Agent,
+  AgentError,
+  AgentNS,
+  Message,
+  Model,
+  type ModelDeclaration,
+} from "@ai-zen/agents-core";
+
+/** 不连网的模型桩：这些用例只验观察者，一个请求都不发 */
+class IdleModel extends Model {
+  readonly id = "model-1";
+  readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
+
+  async *run(): AsyncIterable<never> {}
+
+  protected formatBody(): unknown {
+    return {};
+  }
+
+  protected async post(): Promise<AsyncIterable<unknown>> {
+    return (async function* () {})();
+  }
+
+  protected async *formatStream(): AsyncIterable<never> {}
+
+  protected formatError(error: unknown): AgentError {
+    return error instanceof AgentError ? error : new AgentError("request-failed", String(error));
+  }
+}
 import type { AgentRuntime, RuntimeFact } from "@ai-zen/agents-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -139,7 +168,7 @@ function messageWithAssets(id: string, assetIds: readonly string[]): AgentNS.Mes
   });
 }
 
-const agent = new Agent({ client: {} as never, model: "model-1" });
+const agent = new Agent({ model: new IdleModel() });
 
 /** 一段会话预置两条还没被处理的话：它们只活在 core 的队列里就会随进程消失，所以要落库 */
 function presetInbox(inbox: ReturnType<typeof inboxTable>): void {

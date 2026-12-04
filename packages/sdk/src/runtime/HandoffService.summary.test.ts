@@ -18,6 +18,7 @@
  */
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { stubModel } from "../testing.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -66,8 +67,9 @@ function makeAgent(client: OpenAI) {
     ],
     definition: { messages: [{ role: "system", content: "You are a helper." }] },
     tools: [],
-    model: "fake-model",
-    modelConfig: { temperature: 0.3 },
+    // 只用到 id 那一格（辅助请求按它取模型名）
+    model: { id: "fake-model" },
+    params: { temperature: 0.3 },
     client,
     use() {},
     // 开关的最小表面：summary 那一档会自己关开关；开开关归宿主，SDK 不再调 `resumeInboxOutput`

@@ -359,8 +359,8 @@ async function assertLevelAllowed(
     );
   }
 
-  const presetName = model?.reasoningPreset;
-  if (presetName === undefined) {
+  const levels = (model?.reasoningLevels ?? []) as string[];
+  if (levels.length === 0) {
     throw new HostError(
       "invalid_params",
       deps.t("模型 {modelId} 没有思考档位，只能跟随AgentDefinition", { modelId: resolved.modelId }),
@@ -368,7 +368,6 @@ async function assertLevelAllowed(
     );
   }
 
-  const levels = Object.keys((await deps.config.presets())[presetName]?.levels ?? {});
   if (!levels.includes(level)) {
     throw new HostError(
       "invalid_params",

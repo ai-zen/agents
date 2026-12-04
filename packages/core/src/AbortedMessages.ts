@@ -30,7 +30,7 @@ function hasToolCalls(m: AgentNS.Message): boolean {
  * 只处理 `role === assistant && status === Aborted` 的消息，且需同时满足：
  * - 不带工具调用（带了就交给 `reconcileAbortedToolRounds`，此处跳过）；
  * - 未被 `omit`（已被工具轮次策略判定出列的，不复活）；
- * - `keep` 时确有内容：`content` 或 `reasoning_content` 至少一个非空白。一个字都没输出就中断的
+ * - `keep` 时确有内容：`content` 或 `reasoning.text` 至少一个非空白。一个字都没输出就中断的
  *   仍然不留：空 assistant 消息对模型无信息量，部分服务端还会直接报错。
  *
  * 为什么 `drop` 是真删而不是打一个 `omit` 标记：`omit` 的语义是「压缩之后失效」，东西还在，
@@ -56,7 +56,7 @@ export function reconcileAbortedMessages(
     if (m.omit) continue;
 
     if (strategy === "keep") {
-      if (!hasContent(m) && !hasText(m.reasoning_content)) continue;
+      if (!hasContent(m) && !hasText(m.reasoning?.text)) continue;
       // 只有 `Completed` 的消息才进 `formatHistory`
       m.status = AgentNS.MessageStatus.Completed;
       continue;

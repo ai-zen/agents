@@ -179,7 +179,6 @@ describe("后台任务的结果投不回那段会话时，宿主日志里有那�
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
-              tokenThresholds: { handoff: 250_000, guard: 375_000 },
               custom: true,
             },
           ],
@@ -199,6 +198,7 @@ describe("后台任务的结果投不回那段会话时，宿主日志里有那�
           id: "default",
           name: "Default Assistant",
           modelId: "local-model",
+          tokenThresholds: { handoff: 1000, guard: 2000 },
           messages: [Message.System("You are a test assistant.")],
           permissions: {
             tools: { allow: ["*"] },

@@ -58,7 +58,7 @@ export function messageTable(db: DatabaseSync) {
 
     get(id: string): AgentNS.Message | undefined {
       const row = db.prepare("SELECT payload FROM messages WHERE id = ?").get(id);
-      return row === undefined ? undefined : (JSON.parse(String(row.payload)) as AgentNS.Message);
+      return row === undefined ? undefined : restore(String(row.payload));
     },
 
     /**
@@ -74,7 +74,7 @@ export function messageTable(db: DatabaseSync) {
             ORDER BY seq`,
         )
         .all(sessionId, options.after ?? "", sessionId)
-        .map((row) => JSON.parse(String(row.payload)) as AgentNS.Message);
+        .map((row) => restore(String(row.payload)));
     },
 
     /** 侧栏要的「最后一条什么时候说的」：一个聚合，不读任何 `payload` */
@@ -109,6 +109,24 @@ export function messageTable(db: DatabaseSync) {
       ).run(sessionId, messageId, sessionId);
     },
   };
+}
+
+/**
+ * 库里的一行 → 一条消息。
+ *
+ * 只做一处归一：早先的版本把思考放在 `reasoning_content` 这个字符串格上，现在放在
+ * `reasoning.text` 里。旧行里躺的是旧形状，读的时候换成新形状 —— 不换的话，那些会话的
+ * 思考会在界面上凭空消失，而下一次写入时又被新形状盖掉，等于无声地丢掉一段历史。
+ */
+function restore(payload: string): AgentNS.Message {
+  const message = JSON.parse(payload) as AgentNS.Message & { reasoning_content?: string };
+
+  if (typeof message.reasoning_content == "string") {
+    message.reasoning = { ...message.reasoning, text: message.reasoning_content };
+    delete message.reasoning_content;
+  }
+
+  return message;
 }
 
 /**

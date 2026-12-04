@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { agentOf, stubModel } from "../testing.js";
 import { Agent, AgentNS, Message } from "@ai-zen/agents-core";
 import { AutoMigratePlugin } from "./AutoMigratePlugin.js";
 import { HandoffAbortedError } from "../runtime/HandoffService.js";
@@ -354,7 +355,7 @@ describe("AutoMigratePlugin", () => {
         usage: { prompt_tokens: MAX_HANDOFF_TOKENS + 1, completion_tokens: 1, total_tokens: 1 },
       },
     ];
-    const agent = new Agent({
+    const agent = agentOf({
       client: {
         chat: {
           completions: {

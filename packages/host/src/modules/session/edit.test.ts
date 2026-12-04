@@ -13,12 +13,7 @@
  * 叠在它上面。
  */
 
-import type {
-  AgentRuntime,
-  AgentDefinition,
-  AppConfig,
-  ReasoningPresets,
-} from "@ai-zen/agents-sdk";
+import type { AgentRuntime, AgentDefinition, AppConfig } from "@ai-zen/agents-sdk";
 import { describe, expect, it, vi } from "vitest";
 
 import { createBus } from "../../infra/bus.js";
@@ -51,15 +46,15 @@ const CONFIG = {
       id: "model-plain",
       name: "普通",
       endpointId: "endpoint-1",
-      tokenThresholds: { handoff: 100, guard: 150 },
+      family: "deepseek-chat",
       defaultParams: { temperature: 0.3 },
     },
     {
       id: "model-thinking",
       name: "会想",
       endpointId: "endpoint-1",
-      tokenThresholds: { handoff: 200, guard: 300 },
-      reasoningPreset: "reasoning",
+      family: "deepseek-chat",
+      reasoningLevels: ["low", "high"],
     },
   ],
   endpoints: [
@@ -67,16 +62,13 @@ const CONFIG = {
   ],
 } as unknown as AppConfig;
 
-const PRESETS = {
-  reasoning: { levels: { low: { reasoning_effort: "low" }, high: { reasoning_effort: "high" } } },
-} as unknown as ReasoningPresets;
-
 /** AgentDefinition：`modelParams` 是「模型来自定义」那一级的基础参数，换过模型之后它就该整份消失 */
 const DEFINITION: AgentDefinition = {
   id: "agent-1",
   name: "AgentDefinition一",
   messages: [],
   modelId: "model-plain",
+  tokenThresholds: { handoff: 1000, guard: 2000 },
   modelParams: { temperature: 0.5 },
   createdAt: "",
   updatedAt: "",
@@ -124,7 +116,7 @@ function newHost(definition: AgentDefinition = DEFINITION) {
     runtime,
     events: createBus<HostEvent>(),
     t,
-    config: { read: () => CONFIG, presets: async () => PRESETS } as unknown as GeneralConfig,
+    config: { read: () => CONFIG } as unknown as GeneralConfig,
     definitions: { get: async () => definition } as unknown as AgentDefinitionService,
   } as unknown as HostApiDeps;
 
@@ -321,7 +313,7 @@ describe("会话上可改的那几样", () => {
     // 基础参数是定义那一份（模型来自定义），档位补丁叠在它上面
     expect(agent.useModel).toHaveBeenCalledWith("model-thinking", {
       temperature: 0.5,
-      reasoning_effort: "high",
+      reasoningLevel: "high",
     });
   });
 
@@ -341,7 +333,7 @@ describe("会话上可改的那几样", () => {
     expect(host.sessions.get(session.id)?.thinkingLevel).toBe("high");
     // 生效模型是会话行上那个（不是定义上那个）：基础参数取「会话那一级」的那一份 —— 会话行上
     // 没有参数这一格，所以参数里只有档位补丁，定义那份 `temperature` 不跟过来
-    expect(agent.useModel).toHaveBeenCalledWith("model-thinking", { reasoning_effort: "high" });
+    expect(agent.useModel).toHaveBeenCalledWith("model-thinking", { reasoningLevel: "high" });
   });
 
   it("换思考档位：表里没有这一档、或模型根本没挂档位表，都是 `invalid_params`", async () => {

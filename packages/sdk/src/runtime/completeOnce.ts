@@ -25,15 +25,17 @@
  */
 
 import type OpenAI from "openai";
-import type { ModelParams } from "../types/index.js";
+import type { ChatParams } from "@ai-zen/agents-core";
+
+import { formatChatCompletionsParams } from "../models/ChatCompletionsModel.js";
 
 export interface CompleteOnceInput {
   /** 已装配好的客户端（`createModel` / `createModelFromConfig` 的产物） */
   client: OpenAI;
   /** 发给端点的模型名（`modelName || id`） */
-  model: string;
-  /** 模型参数（同 `model.defaultParams` + 覆盖），展开进 body */
-  modelConfig?: ModelParams;
+  wireName: string;
+  /** 封闭语义的参数（与族共用同一张翻译表） */
+  params?: ChatParams;
   /** 一次性指令（角色是 system） */
   system: string;
   /** 这一次要处理的输入（角色是 user） */
@@ -44,12 +46,12 @@ export interface CompleteOnceInput {
 
 /** 发一次非流式请求，返回正文（模型没给正文时是空串，由调用方判成败） */
 export async function completeOnce(input: CompleteOnceInput): Promise<string> {
-  const { client, model, modelConfig, system, user, signal } = input;
+  const { client, wireName, params, system, user, signal } = input;
 
   const response = await client.chat.completions.create(
     {
-      model,
-      ...(modelConfig ?? {}),
+      model: wireName,
+      ...formatChatCompletionsParams(params),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

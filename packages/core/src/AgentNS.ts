@@ -77,6 +77,32 @@ export namespace AgentNS {
 
   export type MessageContent = string | MessageContentSection[];
 
+  /**
+   * 推理：模型思考时说的那一部分。
+   *
+   * 两半各有各的用途，形状上也分开：
+   * - `text` 是明文，界面要显示、界面之外没有别的用；
+   * - `receipts` 是厂商要求原样回传的凭证。有的族只给凭证不给明文（思考被加密，客户端拿到的
+   *   只有一串字节），有的族只给明文不给凭证，所以两半都可以缺。
+   *
+   * 凭证里的每个字段都是厂商的东西，core 不解释：回传时按收到的样子发回去，一个字节都不改。
+   * 唯一读的一处是 `id`（有的话），用来判断「这一项是不是已经收过了」—— 同一项被重发时换上
+   * 新的那一份，而不是攒成两项。
+   */
+  export interface Reasoning {
+    text?: string;
+    receipts?: ReasoningReceipt[];
+  }
+
+  /**
+   * 一项推理凭证：厂商那边一段思考的续跑凭据。
+   *
+   * 它只对产出它的那一份模型配置有效，交给别的模型会被直接拒（实测把一处产出的凭证发给同一
+   * 网关的另一个模型，回 `400 Responses continuation requires its original connection and model`）。
+   * 归属判断由 `Message.modelId` 给出，凭证本身不再带一份。
+   */
+  export type ReasoningReceipt = Record<string, unknown>;
+
   export interface Message {
     /** 消息唯一标识，强制必填：`Message` 构造时自动生成（或由 `newMessageId()` 给）。
      *  `formatHistory` 发出去的那一份没有它 —— 那是按白名单重排的另一个对象，不是这条消息本身 */
@@ -88,7 +114,15 @@ export namespace AgentNS {
     function_call?: FunctionCall;
     tool_call_id?: string;
     tool_calls?: ToolCall[];
-    reasoning_content?: string;
+    /**
+     * 产出这条回答的模型配置 id（`config.models` 的那把钥匙），只有 assistant 消息有值。
+     *
+     * 推理凭证按它判断能不能回传：凭证只对产出它的那一份配置有效。它也是「这条回答是谁说的」
+     * 这一事实本身 —— 一段会话换过模型之后，光看消息内容分不出前几句是哪条模型给的。
+     */
+    modelId?: string;
+    /** 模型的思考；没说、没显示、也没给凭证时为 `undefined` */
+    reasoning?: Reasoning;
     role: Role;
     status?: MessageStatus;
     finish_reason?: FinishReason;
@@ -221,7 +255,11 @@ export namespace AgentNS {
     function_call?: FunctionCall;
     tool_call_id?: string;
     tool_calls?: ToolCall[];
-    reasoning_content?: string;
+    /**
+     * 这一片带来的推理。`text` 是接着往下写的几个字，`receipts` 是这一片新给的凭证项；
+     * 两半都可能缺，缺的那一半不动消息上已有的那一份。
+     */
+    reasoning?: Reasoning;
     role?: Role;
     status?: MessageStatus;
     finish_reason?: FinishReason;
@@ -229,10 +267,22 @@ export namespace AgentNS {
     omit?: boolean;
   }
 
+  /**
+   * 一次响应的 token 用量。
+   *
+   * 三项是三家都报的合计；下面三项是细分，报不报看服务方：报了就是事实，没报就缺着 ——
+   * 缺不是零，「这次没有命中缓存」与「这家不说缓存」在成本上不是一回事。
+   */
   export interface Usage {
     prompt_tokens: number;
     completion_tokens: number;
     total_tokens: number;
+    /** 命中了缓存的输入 token（已含在 `prompt_tokens` 里） */
+    cached_tokens?: number;
+    /** 写进缓存的输入 token（已含在 `prompt_tokens` 里）。Anthropic 那一族的 5 分钟 / 1 小时分档不拆 */
+    cache_write_tokens?: number;
+    /** 思考用掉的输出 token（已含在 `completion_tokens` 里） */
+    reasoning_tokens?: number;
   }
 
   export interface FunctionDefine {

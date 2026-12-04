@@ -68,6 +68,7 @@ const DEFINITION: AgentDefinition = {
   id: AGENT_ID,
   name: "AgentDefinition一",
   modelId: "model-1",
+  tokenThresholds: { handoff: 1000, guard: 2000 },
   messages: [Message.System("你是一次性会话，答完就散。")],
   permissions: {
     tools: { allow: ["*"] },
@@ -102,7 +103,7 @@ function configFor(): AppConfig {
         id: "model-1",
         name: "模型一",
         endpointId: "ep-1",
-        tokenThresholds: { handoff: 100_000, guard: 200_000 },
+        family: "deepseek-chat",
       },
     ],
     endpoints: [{ id: "ep-1", name: "端点一", baseUrl: fake.baseUrl, apiKey: "test" }],

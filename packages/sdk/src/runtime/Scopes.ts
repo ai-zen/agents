@@ -53,6 +53,8 @@ const NO_SESSION_DEFINITION: AgentDefinition = {
   id: "",
   name: "",
   messages: [],
+  // 这一份只给「候选可用性」看，两条阈值不会被读到；给 1 / 2 是为了满足必填而不编造业务数值
+  tokenThresholds: { handoff: 1, guard: 2 },
   createdAt: "",
   updatedAt: "",
 };

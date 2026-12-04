@@ -1,4 +1,5 @@
 import { AgentNS, type Agent, type AgentEvents, type AgentPlugin } from "@ai-zen/agents-core";
+import type { ChatParams } from "@ai-zen/agents-core";
 import type { Scope } from "../scope/Scope.js";
 import type {
   PeerSessionCreated,
@@ -7,7 +8,7 @@ import type {
   PeerSessionStatus,
 } from "../scope/plugins/peers/peerSessionTools.js";
 import { SILENT_LOG, type LogSink } from "../shared/logger.js";
-import type { ModelParams } from "../types/index.js";
+
 import { createAgent } from "./createAgent.js";
 import { RuntimePeerSessions } from "./RuntimePeerSessions.js";
 import { Scopes } from "./Scopes.js";
@@ -27,7 +28,7 @@ export interface WakeMaterials {
   /** 这一段会话的模型覆盖（三级解析的第一级） */
   modelId?: string;
   /** 与 `modelId` 同一级的模型参数覆盖（档位补丁就叠在这一份上） */
-  modelParams?: ModelParams;
+  modelParams?: ChatParams;
   /**
    * 谁开的这一段：`null` = 人建的，否则是开出它的那一段会话的身份。
    *

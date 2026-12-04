@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { scriptedModel } from "./testing.js";
 import { Agent } from "./Agent.js";
 import { AgentError } from "./AgentError.js";
 import { AgentNS } from "./AgentNS.js";
@@ -128,7 +129,7 @@ function codeOf(run: () => void): string | undefined {
 describe("Agent 死活", () => {
   it("start() 的 promise 到死才 resolve", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     let resolved = false;
     const death = agent.start().then(() => (resolved = true));
@@ -144,7 +145,7 @@ describe("Agent 死活", () => {
 
   it("重复 start / stop / kill 是空动作", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const a = agent.start();
     const b = agent.start();
@@ -160,7 +161,7 @@ describe("Agent 死活", () => {
 describe("Agent 投递", () => {
   it("push 落一条 user 消息；跑完之后自己回声（不靠等 promise）", async () => {
     const { client } = createMockClient([textStream("你好")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     agent.send(user("在吗"));
@@ -179,8 +180,7 @@ describe("Agent 投递", () => {
   it("钥匙不写进 messages，只是把这一圈叫起来", async () => {
     const { client, create } = createMockClient([textStream("接着答")]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       messages: [Message.System("sys"), Message.User("已经装好的问题", { kind: "user" })],
     });
@@ -203,7 +203,7 @@ describe("Agent 投递", () => {
 
   it("关门之后 push 抛 closed", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     agent.stop();
     await agent.start();
@@ -218,7 +218,7 @@ describe("Agent 投递", () => {
 
   it("kill 作废存量", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     agent.send(user("一"));
     agent.send(user("二"));
@@ -233,7 +233,7 @@ describe("Agent 投递", () => {
 
   it("push 分得清「输入开关暂时关着」与「agent 已经终结」", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     // 暂时不收：等一等还能投
@@ -263,7 +263,7 @@ describe("Agent 流末的用量与结束原因", () => {
         chunk({}, "stop", { usage: { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 } }),
       ],
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     agent.send(user("问一句"));
@@ -292,7 +292,7 @@ describe("Agent 流末的用量与结束原因", () => {
         },
       ],
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     agent.send(user("问一句"));
@@ -311,7 +311,7 @@ describe("Agent 流末的用量与结束原因", () => {
 describe("Agent 死亡事件", () => {
   it("没 start() 过也不吞事件：stop() 发一条 stopped，kill() 不再补一条", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const seen: string[] = [];
     agent.on("stop", () => seen.push("stop"));
@@ -333,7 +333,7 @@ describe("Agent 死亡事件", () => {
 
   it("没 start() 过就 kill()：只发一条 killed", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const seen: string[] = [];
     agent.on("stop", () => seen.push("stop"));
@@ -349,7 +349,7 @@ describe("Agent 死亡事件", () => {
 
   it("先关门、后 start()：存量跑完后 state 仍然是 idle（不会卡在 working 上）", async () => {
     const { client } = createMockClient([textStream("还是答了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const seen: string[] = [];
     agent.on("stop", () => seen.push("stop"));
@@ -370,8 +370,7 @@ describe("Agent 死亡事件", () => {
   it("死在干活的中途：`killed` 回调里 state 已经是 idle，之后不再有 state:idle", async () => {
     const create = vi.fn(async (_body: any, options: any) => makeHangingStream(options?.signal));
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
     });
 
@@ -407,8 +406,7 @@ describe("Agent 死亡事件", () => {
       return makeStream(textStream("答完了"));
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
     });
 
@@ -443,7 +441,7 @@ describe("Agent 死亡事件", () => {
 describe("Agent 中断", () => {
   it("abort 有自己的事实：开关已经关着也照发（拿开关猜不出「谁按的停」）", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     const seen: string[] = [];
@@ -465,7 +463,7 @@ describe("Agent 中断", () => {
 describe("Agent 关输入", () => {
   it("pauseInboxInput 之后投递进不来；resumeInboxInput 之后又进得来", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     let paused = 0;
@@ -492,7 +490,7 @@ describe("Agent 关输入", () => {
 
   it("两道开关互不相干：关输入不动排队区，关输出不动投递", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     void agent.start();
 
     agent.send(user("一"));
@@ -514,7 +512,7 @@ describe("Agent 关输入", () => {
 
   it("关门之后不许再开输入开关：投进去也没人取了", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     let paused = 0;
     let resumed = 0;
@@ -542,8 +540,7 @@ describe("Agent 不取走", () => {
       return makeHangingStream(options?.signal);
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
     });
     void agent.start();
@@ -575,8 +572,7 @@ describe("Agent 错误", () => {
       throw new Error("ECONNREFUSED");
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
     });
 
@@ -612,8 +608,7 @@ describe("Agent 修复", () => {
       status: AgentNS.MessageStatus.Aborted,
     });
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       messages: [Message.User("问题", { kind: "user" }), half],
     });
@@ -658,8 +653,7 @@ describe("Agent 工具", () => {
     ]);
 
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Slow(), new Fast()],
     });
@@ -700,8 +694,7 @@ describe("Agent 工具段里按中断", () => {
       textStream("接着把话说完"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Hanging()],
     });
@@ -728,8 +721,7 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
   it("跑到空闲就返回，**不关门** —— agent 还站着、还能接着跑下一趟", async () => {
     const { client, create } = createMockClient([textStream("一次性结果")]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
       messages: [Message.System("sys"), Message.User("干件事", { kind: "agent", label: "测试" })],
@@ -756,8 +748,7 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
       return makeStream(textStream("迟到的结果"));
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
       messages: [Message.User("干件事", { kind: "user" })],
@@ -783,7 +774,7 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
 
   it("直接给一句话：不必拼信封，也不触发「没有燃料」那一判", async () => {
     const { client, create } = createMockClient([textStream("收到")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds(), lifetime: "one-shot" });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), lifetime: "one-shot" });
 
     const messages = await agent.sendAndWait("看这句话");
 
@@ -797,7 +788,7 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
 
   it("没有燃料就抛裸 Error（与 runOnce 同一个判据）", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds(), lifetime: "one-shot" });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), lifetime: "one-shot" });
 
     await expect(agent.sendAndWait()).rejects.toThrow(/messages 是空的/);
   });
@@ -805,8 +796,7 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
   it("常驻 agent 不许 send：常驻会话没有「等到跑完」这回事", async () => {
     const { client } = createMockClient([]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       messages: [Message.User("x", { kind: "user" })],
     });
@@ -824,8 +814,7 @@ describe("Agent runOnce", () => {
       return makeStream(textStream("一次性结果"));
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
       messages: [Message.System("sys"), Message.User("干件事", { kind: "agent", label: "测试" })],
@@ -850,8 +839,7 @@ describe("Agent runOnce", () => {
   it("跑一次就死，把消息交回来", async () => {
     const { client, create } = createMockClient([textStream("一次性结果")]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
       messages: [Message.System("sys"), Message.User("干件事", { kind: "agent", label: "测试" })],
@@ -866,7 +854,7 @@ describe("Agent runOnce", () => {
 
   it("没有燃料就抛裸 Error", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds(), lifetime: "one-shot" });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), lifetime: "one-shot" });
 
     await expect(agent.runOnce()).rejects.toThrow(/messages 是空的/);
   });
@@ -874,8 +862,7 @@ describe("Agent runOnce", () => {
   it("已经 start() 过就抛裸 Error", async () => {
     const { client } = createMockClient([]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
       messages: [Message.User("x", { kind: "user" })],
@@ -891,8 +878,7 @@ describe("Agent runOnce", () => {
   it("常驻 agent 不许 runOnce", async () => {
     const { client } = createMockClient([]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       messages: [Message.User("x", { kind: "user" })],
     });
@@ -907,8 +893,7 @@ describe("Agent runOnce", () => {
       return makeHangingStream(options?.signal);
     });
     const agent = new Agent({
-      client: { chat: { completions: { create } } } as any,
-      model: "m",
+      model: scriptedModel({ chat: { completions: { create } } } as any, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
       messages: [Message.User("干件事", { kind: "user" })],
@@ -936,8 +921,7 @@ describe("Agent runOnce", () => {
       textStream("好"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Echo()],
     });
@@ -973,8 +957,7 @@ describe("Agent runOnce", () => {
       textStream("好"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Echo()],
     });
@@ -1017,8 +1000,7 @@ describe("Agent runOnce", () => {
       textStream("好"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Echo()],
     });
@@ -1050,7 +1032,7 @@ describe("Agent runOnce", () => {
       toolCallStream([{ id: "c1", name: "nope" }]),
       textStream("好"),
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const denieds: any[] = [];
     agent.on("denied", (payload) => denieds.push(payload));
@@ -1076,7 +1058,7 @@ describe("Agent runOnce", () => {
       toolCallStream([{ id: "c1", name: "nope" }]),
       textStream("好"),
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const denieds: any[] = [];
     agent.on("denied", (payload) => denieds.push(payload));
@@ -1099,7 +1081,7 @@ describe("Agent runOnce", () => {
       toolCallStream([{ id: "c1", name: "nope", args: "{这不是 JSON" }]),
       textStream("好"),
     ]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     void agent.start();
     agent.send(user("跑一下"));
@@ -1128,8 +1110,7 @@ describe("Agent runOnce", () => {
       textStream("好"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Echo()],
     });
@@ -1171,8 +1152,7 @@ describe("Agent runOnce", () => {
       textStream("好"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Echo()],
     });
@@ -1203,8 +1183,7 @@ describe("Agent runOnce", () => {
       textStream("好"),
     ]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       tools: [new Echo()],
     });
@@ -1231,7 +1210,7 @@ describe("Agent runOnce", () => {
 
   it("非门钩子抛错当它没说话（fail-open），这一圈照跑", async () => {
     const { client } = createMockClient([textStream("依旧正常")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const failed: any[] = [];
     agent.on("failed", (payload) => failed.push(payload));
@@ -1254,7 +1233,7 @@ describe("Agent runOnce", () => {
 
   it("非门钩子返回 string 不短路：后面插件的同名钩子照样跑", async () => {
     const { client } = createMockClient([textStream("正常")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const calls: string[] = [];
     // `onOuterLoopStart` 不是门：它返回的那个字符串没人读，不该把后面的插件跳掉
@@ -1278,7 +1257,7 @@ describe("Agent runOnce", () => {
 
   it("inboxPending 给出还没取走的InboxEntry，且一个都不取走", () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     agent.send(user("一"));
     agent.send(); // 钥匙：没有正文
@@ -1295,7 +1274,7 @@ describe("Agent runOnce", () => {
 
   it("inboxAdded：投进来的每一条都报一次，带的是那一条（含钥匙）", () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const added: any[] = [];
     agent.on("inbox-added", (payload) => added.push(payload));
@@ -1315,7 +1294,7 @@ describe("Agent runOnce", () => {
 
   it("inboxCleared：清空时报一次，带被丢掉的那些；本来就空就什么都不报", () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const cleared: any[] = [];
     agent.on("inbox-cleared", (payload) => cleared.push(payload));
@@ -1339,7 +1318,7 @@ describe("Agent runOnce", () => {
 
   it("inboxTaken 在写进 messages之后报，带的是被取走的那些InboxEntry（含钥匙）", async () => {
     const { client } = createMockClient([textStream("好")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const taken: any[] = [];
     const addedBefore: number[] = [];
@@ -1391,7 +1370,7 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
 
   it("原样放回：四个字段一个不重算，且不发 inboxAdded", () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     const added: any[] = [];
     agent.on("inbox-added", (payload) => added.push(payload));
@@ -1407,7 +1386,7 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
 
   it("放回之后被取走：写进 messages用的是存下来的 messageId 与 createdAt", async () => {
     const { client } = createMockClient([textStream("补好了")]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     void agent.start();
     agent.restore([stored]);
@@ -1428,7 +1407,7 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
 
   it("顺序就是存下来的那个顺序（一条都不挪）", () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
 
     agent.restore([
       { ...stored, messageId: "第一条", content: "第一句" },
@@ -1449,8 +1428,7 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
   it("该拒的三种：一次性 agent / 已经关门 / 形状不全（一条不合格就一条都不放）", () => {
     const { client } = createMockClient([]);
     const oneShot = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       lifetime: "one-shot",
     });
@@ -1458,11 +1436,11 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
     expect(() => oneShot.restore([stored])).toThrow(Error);
     expect(() => oneShot.restore([stored])).not.toThrow(AgentError);
 
-    const closed = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const closed = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     closed.stop();
     expect(codeOf(() => closed.restore([stored]))).toBe("closed");
 
-    const healthy = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const healthy = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     // 半截 InboxEntry：宁可当场炸，也不要把半截数据装进队列
     const broken = [
       { createdAt: "", priority: "low" as const, content: undefined },
@@ -1483,7 +1461,7 @@ describe("send 的三种写法", () => {
   /** 投一句，把落到队列里的那一条取回来看 */
   function entryOf(input: AgentNS.InboxInput | undefined): any {
     const { client } = createMockClient([]);
-    const agent = new Agent({ client, model: "m", newMessageId: makeIds() });
+    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
     const added: any[] = [];
     agent.on("inbox-added", (payload) => added.push(payload));
     agent.send(input);
@@ -1546,8 +1524,7 @@ describe("修历史：改判的那几条要报 messageChanged", () => {
   it("keep：半截回答改回 completed，并补报一条 messageChanged", async () => {
     const { client } = createMockClient([textStream("接着说完了")]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       messages: [partial()],
       abortedMessageStrategy: "keep",
@@ -1571,8 +1548,7 @@ describe("修历史：改判的那几条要报 messageChanged", () => {
   it("drop：半截回答真删并报 messageRemoved（本来就有，钉住不变）", async () => {
     const { client } = createMockClient([textStream("接着说完了")]);
     const agent = new Agent({
-      client,
-      model: "m",
+      model: scriptedModel(client, { id: "m" }),
       newMessageId: makeIds(),
       messages: [partial()],
       abortedMessageStrategy: "drop",

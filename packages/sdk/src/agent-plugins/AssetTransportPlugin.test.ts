@@ -7,12 +7,13 @@
  * 3. 取不到字节 / 重建抛错时换成一段说得清的文本，上传只调用一次（不重试）；
  * 4. 没有 `__asset_id` 的内容一个字都不动。
  *
- * 请求体不用手搓：用真的 `Agent` 造一条消息、拿它自己的 `formatHistory()` 当 `ctx.body.messages`
+ * 请求体不用手搓：用真的 `Agent` 造一条消息、拿它自己的 `formatHistory()` 当 `ctx.request.messages`
  * —— 这正是运行时那一侧的形状（`formatHistory` 会把 `__asset_id` 剥掉，插件必须靠记忆里那一份
  * 才认得出哪一段是 Asset 引用，这一层不能靠用例自己伪造）。
  */
 
 import { Agent, AgentNS, Message } from "@ai-zen/agents-core";
+import { stubModel } from "../testing.js";
 import type { InnerLoopContext } from "@ai-zen/agents-core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -37,6 +38,7 @@ function configWith(patch: { filesApi?: boolean; vision?: boolean } = {}): AppCo
         id: "m-1",
         name: "模型一",
         endpointId: "e-1",
+        family: "deepseek-chat",
         tokenThresholds: { handoff: 100, guard: 200 },
         vision: patch.vision ?? true,
       },
@@ -55,8 +57,7 @@ function assetSection(assetId: string): AgentNS.MessageContentSection {
  */
 function buildCtx(content: AgentNS.MessageContent): InnerLoopContext {
   const agent = new Agent({
-    client: {} as never,
-    model: "m-1",
+    model: stubModel({ id: "m-1" }),
     messages: [
       new Message({
         id: "m-1",
@@ -67,12 +68,15 @@ function buildCtx(content: AgentNS.MessageContent): InnerLoopContext {
     ],
   });
 
-  return { agent, body: { messages: agent.formatHistory() } } as unknown as InnerLoopContext;
+  return {
+    agent,
+    request: { params: {}, messages: [...agent.messages], tools: [] },
+  } as unknown as InnerLoopContext;
 }
 
 /** 出网那一条消息的内容段（用例里读它断言） */
 function sentSections(ctx: InnerLoopContext): AgentNS.MessageContentSection[] {
-  const message = (ctx.body.messages as Array<{ content?: unknown }>)[0];
+  const message = (ctx.request.messages as Array<{ content?: unknown }>)[0];
   return message?.content as AgentNS.MessageContentSection[];
 }
 
@@ -170,6 +174,8 @@ describe("AssetTransportPlugin", () => {
     ).toBeUndefined();
 
     // 同一个数组、同一句话：没有被重建成新的一份
-    expect((ctx.body.messages as Array<{ content?: unknown }>)[0]!.content).toBe("就一句普通的话");
+    expect((ctx.request.messages as Array<{ content?: unknown }>)[0]!.content).toBe(
+      "就一句普通的话",
+    );
   });
 });

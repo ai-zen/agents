@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { chunkModel, stubModel } from "../../../testing.js";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -92,8 +93,7 @@ describe("createLoadSkillTool", () => {
     writeSkill("git", "# Git operations guide\n\n## Committing code\nUse git commit");
     const tool = createLoadSkillTool(skillDirs, skills);
     const agent = new Agent({
-      client: {} as any,
-      model: "test",
+      model: stubModel({ id: "test" }),
       messages: [Message.System("你是一个AgentDefinition")],
       tools: [],
     });
@@ -161,8 +161,8 @@ describe("createCallSkillSubAgentTool", () => {
       callback: () => "ok",
     });
     return new Agent({
-      client: createMockClient(),
-      model: "gpt-4",
+      // 真 chat 面包住 mock 客户端：子 Agent 继承的就是这条会解流的模型
+      model: chunkModel(createMockClient(), "gpt-4"),
       messages: [Message.System("父 Agent")],
       tools: [readFileTool, ...extraTools, tool],
     });
@@ -283,8 +283,7 @@ describe("createCallSkillSubAgentTool", () => {
 
     // 父 Agent 手上有 `read`，也有 PeerSession 那三个
     const host = new Agent({
-      client: createMockClient(),
-      model: "gpt-4",
+      model: chunkModel(createMockClient(), "gpt-4"),
       messages: [Message.System("父 Agent")],
       tools: [stubTool("read"), ...PEER_SESSION_TOOL_NAMES.map(stubTool), tool],
     });

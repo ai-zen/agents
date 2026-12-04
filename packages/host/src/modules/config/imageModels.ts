@@ -1,4 +1,4 @@
-import { DEFAULT_APP_CONFIG } from "@ai-zen/agents-sdk";
+import { DEFAULT_APP_CONFIG, isCatalogEndpoint } from "@ai-zen/agents-sdk";
 import type { AppConfig, ImageModelDefinition } from "@ai-zen/agents-sdk";
 
 import { HostError } from "../../infra/errors.js";
@@ -22,6 +22,7 @@ export class ImageModelService {
   constructor(private readonly deps: ImageModelDeps) {}
 
   async add(model: ImageModelDefinition): Promise<AppConfig> {
+    this.assertUserEndpoint(model.endpointId, "新增");
     const current = this.deps.general.read();
     const imageModels = current.imageModels ?? [];
     if (imageModels.some((item) => item.id === model.id)) {
@@ -41,6 +42,7 @@ export class ImageModelService {
     const imageModels = current.imageModels ?? [];
     const found = imageModels.find((item) => item.id === id);
     if (found === undefined) throw this.notFound(id);
+    this.assertUserEndpoint(found.endpointId, "修改");
 
     const next: ImageModelDefinition = { ...found, ...change };
     this.assertEndpoint(next, current);
@@ -63,6 +65,7 @@ export class ImageModelService {
     const imageModels = current.imageModels ?? [];
     const removed = imageModels.find((item) => item.id === id);
     if (removed === undefined) throw this.notFound(id);
+    this.assertUserEndpoint(removed.endpointId, "删除");
 
     const remaining = imageModels.filter((item) => item.id !== id);
     const replacement = remaining.find((item) => item.endpointId === removed.endpointId)?.id;
@@ -81,7 +84,9 @@ export class ImageModelService {
   async reset(id: string): Promise<AppConfig> {
     const current = this.deps.general.read();
     const imageModels = current.imageModels ?? [];
-    if (!imageModels.some((item) => item.id === id)) throw this.notFound(id);
+    const found = imageModels.find((item) => item.id === id);
+    if (found === undefined) throw this.notFound(id);
+    this.assertUserEndpoint(found.endpointId, "恢复出厂");
 
     const factory = DEFAULT_APP_CONFIG.imageModels?.find((item) => item.id === id);
     if (factory === undefined) {
@@ -92,7 +97,7 @@ export class ImageModelService {
       );
     }
 
-    const next: ImageModelDefinition = { ...factory, custom: false };
+    const next: ImageModelDefinition = { ...factory };
     this.assertEndpoint(next, current);
     return this.write({
       ...current,
@@ -113,6 +118,24 @@ export class ImageModelService {
     throw new HostError(
       "config_invalid",
       this.deps.t("找不到 id 为 {endpointId} 的端点", { endpointId: model.endpointId }),
+    );
+  }
+
+  /**
+   * 与文本模型同一条规矩：目录端点上的图片模型由代码给，用户不能增删改。
+   *
+   * 自建端点（目录里没有那个 id）上的仍然归用户。
+   */
+  private assertUserEndpoint(endpointId: string, action: string): void {
+    if (!isCatalogEndpoint(endpointId)) return;
+
+    throw new HostError(
+      "invalid_params",
+      this.deps.t("端点 {endpointId} 是内置目录，它上面的模型由代码提供，不能{action}", {
+        endpointId,
+        action,
+      }),
+      { entity: "imageModel", endpointId },
     );
   }
 
