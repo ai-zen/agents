@@ -78,7 +78,7 @@ export type PeerSessionActivity = "working" | "queued" | "idle";
  * 三条都是创建的限制：`post_message` 没有「只限一层」「限额」这类判据 —— 投递只看目标
  * 在不在、活不活。
  */
-export type PeerSessionRejectReason = "depth_exceeded" | "model_unresolved" | "too_many_peers";
+export type PeerSessionRejectReason = "depth_exceeded" | "model_unresolved";
 
 /**
  * `create_session` 的答案。
@@ -223,10 +223,6 @@ const REJECT_HINTS: Record<PeerSessionRejectReason, string> = {
     "No model could be resolved for that session (no session override, no modelId on the agent " +
     "definition, no global default model). Pass `modelId`, or pass an `agentId` that has a model " +
     "bound.",
-  too_many_peers:
-    "This session already has the maximum number of peer sessions busy at the same time. " +
-    "Wait until some of them are free (read_session_status tells me which one is idle), or give " +
-    "the work to fewer sessions instead of opening another one.",
 };
 
 /**

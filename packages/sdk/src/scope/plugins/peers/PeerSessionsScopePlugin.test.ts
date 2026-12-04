@@ -224,12 +224,12 @@ describe("create_session：建完即回，参数原样交给端口", () => {
     });
   });
 
-  it("并发满了也是结构化拒绝（too_many_peers，宿主不给 hint 时用插件自带的）", async () => {
-    const h = recordingPort({ created: { ok: false, reason: "too_many_peers" } });
+  it("模型解析不出来也是结构化拒绝（宿主不给 hint 时用插件自带的）", async () => {
+    const h = recordingPort({ created: { ok: false, reason: "model_unresolved" } });
     const [createTool] = createPeerSessionTools(h.port);
     const result = (await call(createTool, { prompt: "x" })) as { rejected: string; hint: string };
-    expect(result.rejected).toBe("too_many_peers");
-    expect(result.hint).toContain("maximum number of peer sessions");
+    expect(result.rejected).toBe("model_unresolved");
+    expect(result.hint).toContain("No model could be resolved");
   });
 
   it("宿主没给 hint 时用插件自带的那一句（模型总能拿到下一步怎么做）", async () => {

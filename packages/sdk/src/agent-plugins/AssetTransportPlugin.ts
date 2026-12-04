@@ -104,7 +104,8 @@ export class AssetTransportPlugin implements AgentPlugin {
     endpoint: EndpointDefinition | null | undefined,
   ): Promise<AgentNS.MessageContentSection[]> {
     const asset = this.options.deps.readAsset?.(assetId);
-    if (asset === undefined) return [text(`附件 ${assetId} 已不在（可能被删了）`)];
+    if (asset === undefined)
+      return [text(`Attachment ${assetId} is gone (it may have been deleted)`)];
 
     try {
       const result = await fileToContentSection({
@@ -117,9 +118,9 @@ export class AssetTransportPlugin implements AgentPlugin {
       // 退化成文本（模型看不见图）：把原因单独说清 —— 那一段文本本身只说「当前模型不支持图片
       // 输入」，用户还得知道「这张图因此没被发出去」这件事从哪来
       if (result.warning === undefined) return [result.section];
-      return [text(`附件 ${asset.name ?? assetId}：${result.warning}`), result.section];
+      return [text(`Attachment ${asset.name ?? assetId}: ${result.warning}`), result.section];
     } catch (error) {
-      return [text(`附件 ${asset.name ?? assetId} 无法发送：${messageOf(error)}`)];
+      return [text(`Attachment ${asset.name ?? assetId} could not be sent: ${messageOf(error)}`)];
     }
   }
 }
