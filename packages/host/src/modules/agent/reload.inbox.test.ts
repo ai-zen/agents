@@ -40,7 +40,6 @@ import { workspaceTable } from "../workspace/table.js";
 import { inboxTable } from "./inbox.js";
 import { materialsFor } from "./materials.js";
 import type { MaterialsDeps } from "./materials.js";
-import { CrashDump } from "../agent/crash-dump.js";
 import { HostObserver } from "./observer.js";
 import { reloadDefinition } from "./reload.js";
 import { ReloadWindow } from "./reload-window.js";
@@ -173,8 +172,8 @@ function newHost() {
     suppressesPersist: () => false,
     isReloading: (sessionId) => reloads.covers(sessionId),
     touchSession: () => {},
-    // 这些用例都不触发 `failed`：落点给一个临时目录下的固定位置，真正写盘的一条在观察者那次用例里
-    crashDump: new CrashDump({ dir: join(tmpdir(), "host-crash-unused"), onError: () => {} }),
+    // 这些用例都不触发 `failed`：写盘那一条在观察者与转储各自的用例里，这里只交一个什么都不做的
+    crashDump: async () => {},
   });
   observer.attach(runtime as never);
 

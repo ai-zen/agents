@@ -18,7 +18,7 @@
  * 事实照旧是作废 —— 杀死就是杀死。
  */
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -61,15 +61,11 @@ import type { HostEvent } from "../events.js";
 import { createTranslator } from "../i18n/index.js";
 import { AssetService } from "../asset/service.js";
 import { assetTable, sessionAssetTable } from "../asset/table.js";
-import { NoticeService } from "../notice/service.js";
-import { noticeTable } from "../notice/table.js";
 import { messageTable } from "../session/messages.js";
 import { sessionTable } from "../session/table.js";
 import { WorkspaceService } from "../workspace/service.js";
 import { workspaceTable } from "../workspace/table.js";
 import { inboxTable } from "./inbox.js";
-import { CrashDump } from "./crash-dump.js";
-import { CrashNotice } from "./crash-notice.js";
 import { HostObserver } from "./observer.js";
 
 const dataRoots: string[] = [];
@@ -78,7 +74,16 @@ afterEach(() => {
   for (const dataRoot of dataRoots.splice(0)) rmSync(dataRoot, { recursive: true, force: true });
 });
 
-function setup() {
+/** 台架：`crashDump` 可以换掉，写盘成不成是 `crash-dump.test.ts` 那边的事 */
+function setup(
+  override: {
+    readonly crashDump?: (input: {
+      readonly sessionId: string;
+      readonly agent: Agent;
+      readonly error: unknown;
+    }) => Promise<void>;
+  } = {},
+) {
   const dataRoot = mkdtempSync(join(tmpdir(), "observer-"));
   dataRoots.push(dataRoot);
 
@@ -116,18 +121,8 @@ function setup() {
   /** 这段会话此刻在不在重装窗口里：用例改它，观察者每次现读 */
   let reloading = false;
 
-  /** 现场落在哪个文件里说给用户听：与装配根同一套接法（真库、真通知服务） */
-  const notices = new NoticeService({
-    notices: noticeTable(db),
-    events,
-    log: { info: () => {}, warn: () => {}, error: () => {} },
-  });
-  const crashNotice = new CrashNotice({
-    notices,
-    t,
-    sessionExists: (sessionId) => sessionId === "s-1",
-    onError: (error, what) => errors.push({ error, what }),
-  });
+  /** 观察者把哪些失败交出去写了：写到哪、写成之后怎么告知用户是装配根的事 */
+  const dumped: Array<{ sessionId: string; agent: Agent; error: unknown }> = [];
 
   const listeners: Array<(fact: RuntimeFact) => void> = [];
   const observer = new HostObserver({
@@ -139,13 +134,12 @@ function setup() {
     suppressesPersist: () => false,
     isReloading: () => reloading,
     touchSession: () => {},
-    // 现场转储落到这一次用例自己的临时数据根里：只有 `failed` 才会写，别的用例碰不到它。
-    // 写成功之后那一句走真通知服务：路径到了用户看得见的地方，这条链接才算完
-    crashDump: new CrashDump({
-      dir: join(dataRoot, "logs", "crash"),
-      onError: (error, what) => errors.push({ error, what }),
-      announce: (input, file) => crashNotice.announce(input.sessionId, file),
-    }),
+    // 这些用例不验写盘（`crash-dump.test.ts` 管那一半），只验「叫起来了」
+    crashDump:
+      override.crashDump ??
+      (async (input) => {
+        dumped.push(input);
+      }),
   });
   observer.attach({
     observe: (listener: (fact: RuntimeFact) => void) => {
@@ -162,8 +156,7 @@ function setup() {
     messages,
     inbox,
     observer,
-    crashDir: join(dataRoot, "logs", "crash"),
-    notices,
+    dumped,
     sessionAssets,
     errors,
     seen,
@@ -363,70 +356,53 @@ describe("观察者写 inbox", () => {
 });
 
 describe("失败那一刻的现场转储", () => {
-  it("`request-ready` 那一份与失败那条消息一起落盘，路径进日志、也进通知", async () => {
-    const { emit, crashDir, errors, notices } = setup();
-
-    const asked = new Message({
-      id: "m-asked",
-      role: AgentNS.Role.User,
-      status: AgentNS.MessageStatus.Completed,
-      content: "把这一步跑一遍",
-    });
-    const broken = new Message({
-      id: "m-broken",
-      role: AgentNS.Role.Assistant,
-      status: AgentNS.MessageStatus.Writing,
-      content: "说到一半",
-    });
-
-    // 模型真正收到的那一份只在这一刻存在过
-    emit({
-      type: "request-ready",
-      sessionId: "s-1",
-      agent,
-      seq: 1,
-      at: "2026-01-01T00:00:01.000Z",
-      request: { params: {}, tools: [], messages: [asked] },
-    } as RuntimeFact);
+  it("`failed` 那一刻把这一段、这个 Agent 与这条错误交出去写，日志那一句照旧", async () => {
+    const { emit, errors, dumped } = setup();
+    const error = new AgentError("stream-failed", "流断了");
 
     emit({
       type: "failed",
       sessionId: "s-1",
       agent,
-      seq: 2,
+      seq: 1,
       at: "2026-01-01T00:00:02.000Z",
-      error: new AgentError("stream-failed", "流断了"),
-      message: broken,
+      error,
+      message: new Message({
+        id: "m-broken",
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Writing,
+        content: "说到一半",
+      }),
     } as RuntimeFact);
 
-    // 异步写：等文件落地
     await vi.waitFor(() => {
-      expect(readdirSync(crashDir).filter((name) => name.endsWith(".json"))).toHaveLength(1);
+      expect(dumped).toHaveLength(1);
     });
-
-    const [name] = readdirSync(crashDir);
-    const dump = JSON.parse(readFileSync(join(crashDir, name!), "utf8")) as {
-      request: { messages: AgentNS.Message[]; tools: string[] };
-      failure: { error: { code: string; message: string }; messageId: string; message: unknown };
-      live: { messages: unknown[] };
-    };
-
-    // 发出去的那一份逐字段相同：这就是「模型收到了什么」的唯一证据
-    expect(dump.request.messages).toEqual([asked]);
-    expect(dump.request.tools).toEqual([]);
-    expect(dump.failure.error).toMatchObject({ code: "stream-failed", message: "流断了" });
-    expect(dump.failure.messageId).toBe("m-broken");
-    // 失败那条从没发出去过，只在现场这一块里
-    expect(dump.failure.message).toMatchObject({ id: "m-broken", status: "writing" });
-    // 错误照旧记一句，而转储本身没有出岔子（出了会是另一条 `crash-dump`）
+    // 写下去的就是这一刻手上的东西：哪一段、哪个 Agent、哪条错误
+    expect(dumped[0]).toMatchObject({ sessionId: "s-1", agent });
+    expect(dumped[0]?.error).toBe(error);
+    // 错误照旧记一句，而写盘本身没有出岔子（出了会是另一条 `crash-dump`）
     expect(errors.map((item) => item.what)).toEqual(["agent-failed"]);
+  });
 
-    // 文件落地之后才说得上「它在哪」：这一句里是写下去的那个路径
-    await vi.waitFor(() => {
-      expect(notices.listBySession("s-1")).toHaveLength(1);
+  it("写盘自己抛错：报一句 `crash-dump`，不往外抛", async () => {
+    const { emit, errors } = setup({
+      crashDump: async () => {
+        throw new Error("盘写不进去");
+      },
     });
-    const [notice] = notices.listBySession("s-1");
-    expect(notice?.sessionId).toBe("s-1");
-    expect(notice?.message).toContain(join(crashDir, name!));
+
+    emit({
+      type: "failed",
+      sessionId: "s-1",
+      agent,
+      seq: 1,
+      at: "2026-01-01T00:00:02.000Z",
+      error: new AgentError("stream-failed", "流断了"),
+    } as RuntimeFact);
+
+    await vi.waitFor(() => {
+      expect(errors.map((item) => item.what)).toEqual(["agent-failed", "crash-dump"]);
+    });
   });
 });

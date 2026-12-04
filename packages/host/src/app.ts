@@ -28,7 +28,7 @@ import { clearVersionPin, readVersionPin } from "./infra/versionPin.js";
 import { inboxTable } from "./modules/agent/inbox.js";
 import { createMcpTaskNoticePort } from "./modules/agent/mcp-task-notice.js";
 import { materialsFor } from "./modules/agent/materials.js";
-import { CrashDump } from "./modules/agent/crash-dump.js";
+import { writeCrashDump } from "./modules/agent/crash-dump.js";
 import { CrashNotice } from "./modules/agent/crash-notice.js";
 import { HostObserver } from "./modules/agent/observer.js";
 import { ReloadWindow } from "./modules/agent/reload-window.js";
@@ -499,15 +499,17 @@ export class HostApp {
       isReloading: (sessionId) => reloads.covers(sessionId),
       // 一批活开始 = 这一段刚动过：`/sessions` 按 `updatedAt` 排序，就靠这一格跟着活动走
       touchSession: (sessionId) => sessions.touch(sessionId),
-      // 出错那一刻的现场：`logs/crash/` 下留最近几份。建在观察者之前、跟着它一起用 ——
-      // 「模型收到了什么」这件事只有观察者那一拍看得到
-      crashDump: new CrashDump({
-        dir: join(paths.logs, "crash"),
-        onError,
-        log: this.log,
-        // 落下去之后把路径说给用户听（客户端收不到宿主日志，界面上没这一句就没人知道有这份东西）
-        announce: (input, file) => crashNotice.announce(input.sessionId, file),
-      }),
+      // 出错那一刻的现场：消息写到 `logs/crash/` 下的一个文件，写成了把路径说给用户听
+      // （客户端收不到宿主日志，界面上没这一句就没人知道有这份东西）
+      crashDump: async ({ sessionId, agent, error }) => {
+        const file = await writeCrashDump({
+          dir: join(paths.logs, "crash"),
+          sessionId,
+          agent,
+          error,
+        });
+        crashNotice.announce(sessionId, file);
+      },
     });
     this.detachObserver = this.observer.attach(this.runtime);
 

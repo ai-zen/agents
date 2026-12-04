@@ -1,15 +1,11 @@
 /**
- * 出错那一刻的现场转储，在真宿主里跑一趟：端点回 500 → 会话出错 → `logs/crash/` 下有一份 JSON。
+ * 出错那一刻的现场，在真宿主里跑一趟：端点回 500 → 会话出错 → `logs/crash/` 下有一份 JSON。
  *
- * 为什么要在真宿主里验：`CrashDump` 与观察者两处各有单测，但「这两个半截真的接上了」只有真跑一次
- * 才说得清 —— 请求现场是 `request-ready` 那一拍记下的，失败是 `failed` 那一拍来的，两者之间隔着
- * 一整趟模型调用。
+ * 为什么要在真宿主里验：`writeCrashDump` 与观察者两处各有单测，但「这两个半截真的接上了」只有
+ * 真跑一次才说得清 —— 写盘是 `failed` 那一拍叫起来的，那之间隔着一整趟模型调用。
  *
- * 断言分四层，缺一层这条链就断在别处：
- * - 文件在 `logs/crash/` 下，且只有一份；
- * - 文件里 `request.messages` 含真正问出去的那句（模型收到了什么，这是唯一证据）；
- * - `failure` 指出是哪条消息出的错、错误码是什么，而那条消息从没发出去过（只在 `live` 里）；
- * - 路径到了客户端能看到的地方（一条会话内通知），并且再撞一次时界面上仍然只有一条、指的是新那份。
+ * 断言四层：文件在 `logs/crash/` 下且只有一份；里面是这一段此刻的消息（含失败的那条）；错误读得
+ * 出来；路径到了客户端（一条会话内通知），且再撞一次时界面上仍只有一条、指新那份。
  */
 
 import { randomUUID } from "node:crypto";
@@ -28,7 +24,7 @@ import { workspaceTable } from "./modules/workspace/table.js";
 
 /** 端点回什么不重要：它一次都没成功过 */
 const FAILURE = { status: 500, message: "端点炸了" };
-/** 问出去的那句话：它必须出现在转储的 `request.messages` 里 */
+/** 问出去的那句话：它必须出现在那份消息里 */
 const ASKED = "跑一句看看。";
 
 /** tRPC over WebSocket 的一帧。协议只有这么几格，`@trpc/client` 不在依赖里 */
@@ -95,26 +91,18 @@ class HostClient {
   }
 }
 
-/** 一份转储里这条用例要读的那几格 */
+/** 一份现场里这条用例要读的那几格 */
 interface CrashDumpFile {
-  readonly session: { readonly sessionId: string; readonly model: { readonly id: string } };
-  readonly failure: {
-    readonly error: { readonly code?: string; readonly message: string };
-    readonly messageId: string | null;
-    readonly message: { readonly id: string; readonly status?: string } | null;
-  };
-  readonly request: {
-    readonly tools: readonly string[];
-    readonly messages: readonly { readonly role: string; readonly content: unknown }[];
-  } | null;
-  readonly live: { readonly messages: readonly { readonly id: string }[] };
+  readonly error: { readonly code?: string; readonly message: string };
+  readonly messages: readonly {
+    readonly id: string;
+    readonly status?: string;
+    readonly content: unknown;
+  }[];
 }
 
 /**
- * 已经写完的那几份转储。
- *
- * 写是异步的：目录里刚出现文件名时内容可能还没落地，这时候读出来是空的。解析不出来的就当「还没
- * 写完」，等下一拍再看 —— 断言的是「写完了几份」，而不是「目录里出现了几个名字」。
+ * 已经写完的那几份。写是异步的：目录里刚出现文件名时内容可能还没落地，解析不出来的就当还没写完。
  */
 function finishedDumps(dir: string): Array<{ name: string; dump: CrashDumpFile }> {
   const files: Array<{ name: string; dump: CrashDumpFile }> = [];
@@ -145,7 +133,7 @@ function crashNotices(notices: readonly NoticeWire[]): NoticeWire[] {
   return notices.filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE);
 }
 
-describe("出错时的现场转储", () => {
+describe("出错时的现场", () => {
   const workspaceId = randomUUID();
   let dataRoot: string;
   let previousHome: string | undefined;
@@ -227,7 +215,7 @@ describe("出错时的现场转储", () => {
     rmSync(dataRoot, { recursive: true, force: true });
   }, 60_000);
 
-  it("端点回 500：logs/crash 下有一份能独立分析的现场，路径进日志、也进通知", async () => {
+  it("端点回 500：logs/crash 下有一份带消息的现场，路径也到了界面", async () => {
     const created = await client.mutation<{ session: { id: string } }>("session.create", {
       workspaceId,
       agentId: "default",
@@ -253,36 +241,20 @@ describe("出错时的现场转储", () => {
 
     const [{ name, dump }] = finishedDumps(crashDir);
     expect(name.startsWith(sessionId)).toBe(true);
+    // 文件里是这一段此刻的消息：问出去的那句在，失败的那条也在
+    expect(dump.messages.some((message) => JSON.stringify(message.content).includes(ASKED))).toBe(
+      true,
+    );
+    expect(dump.messages.some((message) => message.status === "error")).toBe(true);
+    // 错误读得出来（`JSON.stringify` 默认会把它折成 `{}`，这一格是那个 replacer 保住的东西）
+    expect(dump.error.code).toBe("request-failed");
+    expect(dump.error.message).toContain(String(FAILURE.message));
 
-    // 这一份是谁的
-    expect(dump.session).toMatchObject({ sessionId, model: { id: "local-model" } });
-
-    // 模型收到了什么：问出去的那句话在里面，工具清单也留了名
-    expect(dump.request).not.toBeNull();
-    expect(
-      dump.request!.messages.some((message) => JSON.stringify(message.content).includes(ASKED)),
-    ).toBe(true);
-    expect(dump.request!.tools).toContain("exec");
-
-    // 哪一条失败了：那条 assistant 从没发出去过，只在 `live` 里
-    expect(dump.failure.messageId).not.toBeNull();
-    expect(dump.live.messages.some((message) => message.id === dump.failure.messageId)).toBe(true);
-    expect(dump.failure.message?.status).toBe("error");
-    // 错误码归的是「请求失败」那一格（这一趟连响应头都没拿到）
-    expect(dump.failure.error.code).toBe("request-failed");
-    expect(dump.failure.error.message).toContain(String(FAILURE.message));
-
-    // 路径写进宿主日志：排查的人靠它
-    const log = readFileSync(join(dataRoot, "logs", "host.log"), "utf8");
-    expect(log).toContain(name);
-
-    // 路径也到了用户看得见的地方：一条会话内通知，而它指的正是刚写下的那份。
-    // 只看转储那一码：同一段会话上还可能有别的通知（起名失败也是一条）
+    // 路径到了用户看得见的地方：一条会话内通知，而它指的正是刚写下的那份
     const notices = crashNotices(await client.query<NoticeWire[]>("notice.list", { sessionId }));
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({
       level: "warning",
-      code: CRASH_DUMP_NOTICE_CODE,
       sessionId,
       // 永久留到用户自己清：路径是事后才用得到的
       durationMs: null,
@@ -303,7 +275,7 @@ describe("出错时的现场转储", () => {
       },
       { timeout: 20_000, interval: 50 },
     );
-    // 哪一份是新的：文件名末尾就是写下它的时刻（这一格不依赖保留策略怎么排）
+    // 哪一份是新的：文件名末尾就是写下它的时刻
     const newest = finishedDumps(crashDir)
       .map(({ name: file }) => ({ file, at: Number(file.replace(/^.*-(\d+)\.json$/, "$1")) }))
       .sort((left, right) => right.at - left.at)[0]!.file;

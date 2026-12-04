@@ -7,25 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [0.2.0-alpha.10] - 2026-12-04
 
+### Changed
+
+- **The crash dump is now just the messages.** On a failure the host writes
+  `<data root>/logs/crash/<session>-<ms>.json` holding the session's messages at that moment and the
+  error, unfolded (plain `JSON.stringify` turns an `Error` into `{}`, which is the one thing a dump
+  is read for). The four-block payload of `0.2.0-alpha.9` is gone: no request snapshot, no separate
+  failure block, no `keep 10 files / 50 MB` retention — one file per failure, kept until someone
+  deletes it.
+
 ### Added
 
-- **The crash dump path now reaches the user.** When a dump is written, the host pushes one in-session
-  notice (`code: "crash_dump"`, warning level, kept until the user clears it) whose text carries the
-  absolute path of the file. Before this, the path only went into `logs/host.log`, which no client
-  reads — the user saw "something failed" and nothing about the file on disk.
-  One notice per session: a broken endpoint makes the same sentence fail a dozen times, so the
-  previous dump notice of that session is dropped before the new one is pushed. The notice is pushed
-  only when the file was really written; a failed dump leaves no notice pointing at a path that is
-  not there.
-
-### Fixed
-
-- **The dump retention policy no longer drops the wrong file.** Files written within the same
-  millisecond tie on mtime, and `sort` then keeps `readdir` order — the order files happen to sit in
-  the directory, unrelated to when they were written. The newest dump could be deleted while an older
-  one was kept. The file that was just written is now passed to the pruning step instead of being
-  inferred from the sort, so it is always kept; which of two equally old files goes first is left
-  unspecified.
+- **The dump path reaches the user.** The host pushes one in-session notice (`code: "crash_dump"`,
+  warning level, kept until the user clears it) whose text carries the absolute path of the file.
+  Before this the path only went into `logs/host.log`, which no client reads. One notice per session:
+  a broken endpoint fails the same sentence a dozen times, so the previous dump notice of that
+  session is dropped before the new one is pushed. The notice is pushed only when the file was
+  really written.
 
 ## [0.2.0-alpha.9] - 2026-12-04
 
