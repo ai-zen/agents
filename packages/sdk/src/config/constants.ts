@@ -6,23 +6,17 @@ import { OPENCODE_GO_ENDPOINT, OPENCODE_GO_MODELS } from "./opencode-go.js";
 export const DEFAULT_AGENT_ID = "default";
 
 /**
- * 出厂默认模型 id。
+ * 出厂默认 Agent 定义（不含时间戳）。
  *
- * 模型按三级解析（` 会话级覆盖 > AgentDefinition.modelId > AppConfig.defaultModel`，
- * 唯一实现在 `runtime/resolveModel.ts`）。出厂配置里只有默认 Agent 定义绑了模型，
- * `defaultModel` 刻意留空：兜底层是给用户声明「我清空 Agent 的 modelId 之后用哪个」的，
- * 出厂就填上等于替用户做了这个决定。这个常量只用于给出厂默认 Agent 填初始值。
+ * **不预设模型**：模型按三级解析（`会话级覆盖 > AgentDefinition.modelId > AppConfig.defaultModel`，
+ * 唯一实现在 `runtime/resolveModel.ts`）。出厂定义不写 `modelId`，所以默认落到全局那一级 ——
+ * 「用哪个模型」是用户配了密钥之后自己选的事（首配密钥时会把那家端点的首要模型设成全局默认），
+ * 不在出厂时替他定。用户给某个 Agent 定义自己绑了模型，那就走第二级。
  */
-export const DEFAULT_MODEL_ID = "deepseek-flash";
-
-/** 默认 Agent 定义（不含时间戳） */
 export const DEFAULT_AGENT_DEFINITION: Omit<AgentDefinition, "createdAt" | "updatedAt"> = {
   id: DEFAULT_AGENT_ID,
   name: "Default Assistant",
   description: "The default AI assistant, suited for everyday Q&A and task execution.",
-  // 模型写在 Agent 定义上（三级解析的第二级，也是最常生效的那一级）；
-  // 配置层的 `defaultModel` 只是 Agent 没绑模型时的兜底，出厂不预置
-  modelId: DEFAULT_MODEL_ID,
   // 出厂的两条线：窗口的 40% 触发交接、80% 请求前阻断（与 `DEFAULT_HANDOFF_THRESHOLD` 同一口径）
   tokenThresholds: { handoff: 400_000, guard: 800_000 },
   messages: [

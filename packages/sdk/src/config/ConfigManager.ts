@@ -187,55 +187,34 @@ export class ConfigManager {
   /**
    * 确保 basePath/agents/default.json 存在。
    *
-   * - default.json 已存在且 custom === true → 用户声明为自定义，不替换提示词（缺 modelId 仍补）
+   * - default.json 已存在且 custom === true → 用户声明为自定义，不替换提示词
    * - default.json 已存在且 custom !== true → 同步出厂提示词（messages），
-   *   其余字段（name/permissions 等）保留；提示词与 modelId 都一致时不写盘
-   * - agents/ 为空 → 写入默认 Agent（含 modelId）
+   *   其余字段（name/permissions/modelId 等）保留；提示词一致时不写盘
+   * - agents/ 为空 → 写入默认 Agent（不含 modelId，见 `DEFAULT_AGENT_DEFINITION`）
    * - 已有其他 Agent → 返回 null
    *
-   * 模型按三级解析（` 会话级覆盖 > AgentDefinition.modelId > AppConfig.defaultModel`）。
-   * 这里只负责把默认 Agent 的 `modelId` 补齐 —— 老配置里的 Agent 定义可能根本没写
-   * `modelId`（用户的兜底是 `config.defaultModel`），补齐时优先用它，升级才不会改变用户
-   * 实际在用的模型。
-   *
-   * @param defaultModel 配置里的 `defaultModel`（三级解析的兜底那一级）。仅在默认 Agent
-   *   既无 modelId 且该模型仍在模型清单里时用它补齐，让升级不改变用户实际在用的模型。
-   *   注意它不是「永远生效的兜底」：Agent 自己绑了模型就轮不到它（见 `resolveModel`）。
+   * 这里**不碰 `modelId`**，一格都不写：出厂不再预设模型，也不再给老配置补 —— 缺的就是缺的，
+   * 解析时落到 `config.defaultModel` 那一级（三级解析见 `runtime/resolveModel.ts`）。老配置里
+   * 已经绑了模型的照旧留着：那是用户实际在用的，不是我们该悄悄改的东西。
    */
-  async ensureDefaultAgent(defaultModel?: string): Promise<AgentDefinition | null> {
+  async ensureDefaultAgent(): Promise<AgentDefinition | null> {
     const agentsDir = join(this.basePath, "agents");
     const defaultPath = join(agentsDir, `${DEFAULT_AGENT_ID}.json`);
-    const fallbackModelId =
-      defaultModel && this.knownModelIds.has(defaultModel)
-        ? defaultModel
-        : DEFAULT_AGENT_DEFINITION.modelId;
 
     try {
       const existing = JSON.parse(await fs.readFile(defaultPath, "utf-8")) as AgentDefinition;
 
-      // 缺 modelId → 补上（历史配置升级路径）
-      const withModel: AgentDefinition = existing.modelId
-        ? existing
-        : { ...existing, modelId: fallbackModelId };
-      const modelPatched = !existing.modelId;
-
-      // 用户声明为自定义 → 不替换提示词，但补上的 modelId 要落盘
-      if (withModel.custom === true) {
-        if (modelPatched) {
-          await fs.writeFile(defaultPath, JSON.stringify(withModel, null, 2), "utf-8");
-        }
-        return withModel;
-      }
+      // 用户声明为自定义 → 不替换提示词，一个字节都不动
+      if (existing.custom === true) return existing;
 
       // 仅同步提示词；内容一致则不写盘、不动时间戳
       const messages = DEFAULT_AGENT_DEFINITION.messages;
-      const sameMsgs = sameMessages(withModel.messages ?? [], messages);
-      if (sameMsgs && !modelPatched) return withModel;
+      if (sameMessages(existing.messages ?? [], messages)) return existing;
 
       const updated: AgentDefinition = {
-        ...withModel,
+        ...existing,
         messages,
-        updatedAt: sameMsgs ? withModel.updatedAt : new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
       await fs.writeFile(defaultPath, JSON.stringify(updated, null, 2), "utf-8");
       return updated;
@@ -329,7 +308,7 @@ export class ConfigManager {
     // 再把配置读到当前形状（内含补位），从里面取 `defaultModel` 去补默认 Agent 的模型
     const config = await this.ensureDefaultConfig();
     this.knownModelIds = new Set((config.models ?? []).map((m) => m.id));
-    const agent = await this.ensureDefaultAgent(config.defaultModel);
+    const agent = await this.ensureDefaultAgent();
     const subAgent = await this.ensureDefaultSubAgent();
     await this.ensureDefaultMcpConfig();
     await this.ensureFactorySkills();
@@ -513,6 +492,8 @@ export function syncManagedConfig(config: AppConfig): AppConfig {
    * 旧行一律换成代码里的那份 —— 用户去改它们只会造成与代码漂移。自建端点（目录里没有这个 id）
    * 上的模型仍然是用户的：那种端点的模型名与窗口代码写不出来。
    *
+   * 只对文本模型成立：图片模型上没有「代码才知道的事实」，出厂那几条见下面的 `imageModels`。
+   *
    * 没有 `custom` 这种开关：归属是「端点认不认得」，不是一个用户能改的标记。
    */
   const catalogEndpoints = new Set(DEFAULT_APP_CONFIG.endpoints.map((endpoint) => endpoint.id));
@@ -525,7 +506,18 @@ export function syncManagedConfig(config: AppConfig): AppConfig {
   ];
 
   const models = pick(config.models, DEFAULT_APP_CONFIG.models);
-  const imageModels = pick(config.imageModels, DEFAULT_APP_CONFIG.imageModels ?? []);
+  /**
+   * 图片模型不走「代码给事实」那一档。
+   *
+   * 文本模型的族（请求形状）、窗口、档位是代码才知道的事实 —— 用户填不出来，所以目录端点上的
+   * 文本模型整条由代码给。图片模型没有这类事实：名字、端点、默认尺寸与质量都是填得出来的，
+   * 出厂那几条只是「省得你自己写一遍」。所以它们只做一次播种：配置里根本没有这一格时补上，
+   * 之后一条都不动 —— 用户改过的照留，删掉的也不回来（回来就是骗人）。
+   */
+  const imageModels =
+    config.imageModels === undefined
+      ? [...(DEFAULT_APP_CONFIG.imageModels ?? [])]
+      : config.imageModels;
   const endpoints = withFactoryEndpoints(config.endpoints ?? []);
 
   const modelIds = new Set(models.map((m) => m.id));
@@ -572,7 +564,6 @@ function sameMessages(a: AgentDefinition["messages"], b: AgentDefinition["messag
 export {
   DEFAULT_AGENT_ID,
   DEFAULT_AGENT_DEFINITION,
-  DEFAULT_MODEL_ID,
   DEFAULT_SUBAGENT_ID,
   DEFAULT_SUBAGENT_DEFINITION,
   DEFAULT_APP_CONFIG,

@@ -255,6 +255,43 @@ describe("配置面：端点", () => {
     );
     expect(missing.code).toBe("not_found");
   });
+  /**
+   * 「第一次配密钥」顺带定全局默认模型（`EndpointService.firstKeyDefaultModel`）。
+   *
+   * 三条：带密钥且还没有默认模型 → 设成这家端点的首要模型；已经有默认模型 → 一个字不动；
+   * 只改名字（不带密钥）→ 也不算配好了钥匙。
+   */
+  it("第一次写密钥：把这家端点的首要模型设成全局默认；已有默认模型的不动", async () => {
+    // 还没有全局默认模型，ep-b 的那条模型标成首要（一个端点最多一条，见 `normalize`）
+    const bare: AppConfig = {
+      ...CONFIG,
+      defaultModel: undefined,
+      models: CONFIG.models.map((item) => (item.id === "m-b1" ? { ...item, primary: true } : item)),
+    };
+    const host = await newHost({ config: bare });
+
+    const first = await host.caller.config.endpoints.update({
+      id: "ep-b",
+      change: { apiKey: "sk-b" },
+    });
+    expect(first.config.defaultModel).toBe("m-b1");
+    expect((await onDisk()).defaultModel).toBe("m-b1");
+
+    // 已经有默认模型：配第二家的密钥不该把它换掉
+    const second = await host.caller.config.endpoints.update({
+      id: "ep-a",
+      change: { apiKey: "sk-a" },
+    });
+    expect(second.config.defaultModel).toBe("m-b1");
+
+    // 不带密钥的改动不算「配好了钥匙」
+    const untouched = await newHost({ config: bare });
+    const renamed = await untouched.caller.config.endpoints.update({
+      id: "ep-b",
+      change: { name: "只改名字" },
+    });
+    expect(renamed.config.defaultModel).toBeUndefined();
+  });
 });
 
 describe("配置面：图片模型", () => {

@@ -20,6 +20,31 @@ export interface EndpointDeps {
  * 三件都返回写后的整份 `AppConfig`：客户端拿到的是改完之后那一份，不必自己把补丁叠到
  * 手里那份快照上（叠法一旦漏掉一格，界面就安静地显示旧值）。
  */
+/**
+ * 「第一次配密钥」要不要顺带定下全局默认模型。
+ *
+ * 判据两格，两条都成立才动 `defaultModel`：
+ *
+ * 1. 这次写入真的带了密钥（`apiKey` 非空）—— 改个名字、换个 Base URL 不算「配好了钥匙」；
+ * 2. 配置里还没有全局默认模型 —— 已经有默认模型的用户，配第二家的密钥不该把他选好的那个换掉。
+ *
+ * 取哪一条：这个端点上的首要模型（`ModelDefinition.primary`，一个端点最多一条，见 `normalize`）。
+ * 不另抄一份清单：首要模型是模型行上的事实，清单随发版变，抄一份必然漂。
+ *
+ * 放在这一层而不是客户端：配密钥的入口不止一个（首启引导、`/key`、配置中心的端点详情、桌面端），
+ * 每个入口各写一遍「顺带定个默认模型」迟早有一条漏掉，而漏掉的表现是「配了密钥还是没模型可用」。
+ */
+function firstKeyDefaultModel(
+  current: AppConfig,
+  endpointId: string,
+  apiKey: string | undefined,
+): string | undefined {
+  if (apiKey === undefined || apiKey.trim() === "") return undefined;
+  if (current.defaultModel !== undefined && current.defaultModel !== "") return undefined;
+  return current.models.find((model) => model.endpointId === endpointId && model.primary === true)
+    ?.id;
+}
+
 export class EndpointService {
   constructor(private readonly deps: EndpointDeps) {}
 
@@ -46,9 +71,12 @@ export class EndpointService {
     // `id` 不在 `change` 里（入参类型就排掉了）：端点 id 是模型的引用目标，改它等于把所有
     // 指着它的模型一起改指，那不是一次「改个名字」
     const next: EndpointDefinition = { ...found, ...change };
+    // 「第一次配密钥」这一手顺带定全局默认模型（理由见 `firstKeyDefaultModel`）
+    const firstModel = firstKeyDefaultModel(current, id, change.apiKey);
     return this.write({
       ...current,
       endpoints: current.endpoints.map((item) => (item.id === id ? next : item)),
+      ...(firstModel === undefined ? {} : { defaultModel: firstModel }),
     });
   }
 

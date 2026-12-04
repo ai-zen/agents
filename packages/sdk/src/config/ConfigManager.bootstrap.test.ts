@@ -437,7 +437,12 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     expect(cfg.models.find((m) => m.id === "mine")?.name).toBe("我的模型");
   });
 
-  it("图片模型同步：出厂端点上的旧行被换成代码里那份", async () => {
+  /**
+   * 图片模型不归代码：它身上没有「代码才知道的事实」（族、窗口、档位都在文本模型那一侧），
+   * 出厂那几条只是播种，之后归用户 —— 改过的原样留着，也不会因为「这一格已经存在」而把
+   * 其余几条补进来。
+   */
+  it("图片模型不归代码：用户改过的那条原样留着（出厂只播种一次）", async () => {
     testDir = await tempDir();
     const mgr = makeManager(testDir);
     await mgr.write({
@@ -450,7 +455,21 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     const cfg = await mgr.ensureDefaultConfig();
     const cogview = cfg.imageModels!.filter((m) => m.id === "cogview-4");
     expect(cogview.length).toBe(1);
-    expect(cogview[0]!.name).not.toBe("我自己起的名字");
+    expect(cogview[0]!.name).toBe("我自己起的名字");
+    expect(cogview[0]!.modelName).toBe("x");
+    // 出厂清单里别的几条不会被补进来：这一格已经由用户管了
+    expect(cfg.imageModels!.some((m) => m.id === "glm-image")).toBe(false);
+  });
+
+  it("配置里根本没有 imageModels 这一格：播种出厂那几条", async () => {
+    testDir = await tempDir();
+    const mgr = makeManager(testDir);
+    await mgr.write({ endpoints: [], models: [] });
+
+    const cfg = await mgr.ensureDefaultConfig();
+    expect(cfg.imageModels!.map((m) => m.id)).toEqual(
+      DEFAULT_APP_CONFIG.imageModels!.map((m) => m.id),
+    );
   });
 
   it("模型同步：重复调用结果稳定（幂等）", async () => {
@@ -481,15 +500,15 @@ describe("ConfigManager.bootstrap", () => {
     // config
     await expect(fs.access(join(testDir, "config.json"))).resolves.toBeUndefined();
 
-    // agent —— 必须带出厂 modelId（三级解析的第二级；出厂配置不写 defaultModel 兜底）
+    // agent —— 出厂不再预设模型：定义上没有 modelId，解析时落到 `config.defaultModel` 那一级
     expect(result.agent).not.toBeNull();
     expect(result.agent!.id).toBe("default");
-    expect(result.agent!.modelId).toBe(DEFAULT_AGENT_DEFINITION.modelId);
+    expect(result.agent!.modelId).toBeUndefined();
     await expect(fs.access(join(testDir, "agents", "default.json"))).resolves.toBeUndefined();
     const agentOnDisk = JSON.parse(
       await fs.readFile(join(testDir, "agents", "default.json"), "utf-8"),
     );
-    expect(agentOnDisk.modelId).toBe(DEFAULT_AGENT_DEFINITION.modelId);
+    expect(agentOnDisk.modelId).toBeUndefined();
 
     // subAgent
     expect(result.subAgent).not.toBeNull();

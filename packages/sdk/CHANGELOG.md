@@ -14,6 +14,21 @@
 - **`createModel` returns `{ model, params, client }`** (`client` is the bare client for auxiliary,
   non-streaming requests such as session naming).
 
+### Changed
+
+- **Image models are the user's, not the code's.** `syncManagedConfig` used to treat `imageModels`
+  exactly like text models: every row on a catalog endpoint was replaced by the factory copy on each
+  load. Image models carry no code-only facts — no family, no window, no level list; the name,
+  endpoint, default size and quality are all things a user can type. So the factory rows are now a
+  one-time seed (written only when the config has no `imageModels` key at all) and nothing is ever
+  taken back: an edited row stays edited, a deleted one stays deleted.
+- **Factory agent definitions no longer pin a model.** `DEFAULT_AGENT_DEFINITION.modelId` is gone and
+  `ensureDefaultAgent()` no longer backfills it, so the default agent resolves to
+  `AppConfig.defaultModel` — the third level of the resolution chain. Definitions that already carry
+  a `modelId` keep it: that is what the user actually runs, not something we should rewrite.
+- **`opencode-go`'s primary model is `deepseek-v4.1-flash`** (it was `qwen4-max`). Picking that
+  provider in first-run onboarding lands on DeepSeek.
+
 ### Added
 
 - **`PeerSessionActivity` gained `queued`.** `read_session_status` used to answer only "working" or

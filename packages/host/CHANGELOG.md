@@ -15,6 +15,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ### Changed
 
+- **Writing an endpoint's API key for the first time also sets the global default model.** When the
+  write carries a key and `defaultModel` is still empty, it becomes that endpoint's primary model
+  (`ModelDefinition.primary`). One rule at one place, because there are several ways to enter a key
+  (first-run onboarding, `/key`, the endpoint detail screen, the desktop app) and each of them
+  forgets it in its own way. A second key never moves an existing default.
 - **`live.state` / `agent.status` gained `queued`.** It is forwarded from core's new third state:
   the batch finished, entries are still waiting in the inbox. Two places act on it instead of
   treating it as idle — `session.revert` refuses with its own reason (the queued messages would be

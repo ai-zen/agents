@@ -100,11 +100,15 @@ export function rewindTo(
     });
   }
   if (agent?.state === "queued") {
-    throw new HostError("busy", deps.t("这段会话还有排队的消息没跑，等它们跑完或清掉排队区再撤回"), {
-      entity: "session",
-      sessionId,
-      reason: "queued",
-    });
+    throw new HostError(
+      "busy",
+      deps.t("这段会话还有排队的消息没跑，等它们跑完或清掉排队区再撤回"),
+      {
+        entity: "session",
+        sessionId,
+        reason: "queued",
+      },
+    );
   }
 
   // 6 的前半步：Asset id 必须在删之前收。消息行一没，关联行跟着级联消失，删完再问「这一段引用过

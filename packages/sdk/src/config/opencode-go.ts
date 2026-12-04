@@ -80,6 +80,8 @@ export const OPENCODE_GO_MODELS: ModelDefinition[] = [
     modelName: "deepseek-v4.1-flash",
     family: "opencode-go-chat",
     reasoningLevels: ["low", "high", "max"],
+    // 本端点的首要模型：首启只选服务商时落的就是它（见 `ModelDefinition.primary`）
+    primary: true,
     contextWindow: 1000000,
     maxOutputTokens: 384000,
     vision: true,
@@ -236,8 +238,6 @@ export const OPENCODE_GO_MODELS: ModelDefinition[] = [
     modelName: "qwen4-max",
     family: "opencode-go-chat",
     reasoningLevels: ["low", "high", "xhigh"],
-    // 本端点的首要模型：首启只选服务商时落的就是它（见 `ModelDefinition.primary`）
-    primary: true,
     contextWindow: 1000000,
     maxOutputTokens: 262144,
     vision: true,
