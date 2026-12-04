@@ -99,6 +99,45 @@ describe("AssetTransportPlugin", () => {
     expect(sentSections(ctx)[0]).toEqual({ type: "text", text: "看图" });
   });
 
+  it("这一段自己已经带着字节：原样用，不去 Asset 库读、不重新编码", async () => {
+    const readAsset = vi.fn(() => ({ bytes: Uint8Array.from([0x01]), mime: MIME, name: "图.png" }));
+    const dataUrl = `data:${MIME};base64,iVBORw0KGgo=`;
+    const ctx = buildCtx([
+      { type: "image_url", image_url: { url: dataUrl }, __asset_id: "a-1" } as never,
+    ]);
+
+    await new AssetTransportPlugin({
+      config: () => configWith({ filesApi: false }),
+      deps: { readAsset },
+    }).onInnerLoopStart!(ctx);
+
+    // 落库那份就是发出去那份：出网的这一段落就是库里那一份（`__asset_id` 由 core 的字段白名单剥掉）
+    expect(sentSections(ctx)[0]).toMatchObject({ type: "image_url", image_url: { url: dataUrl } });
+    // 一次库都没读：这条路上不重建
+    expect(readAsset).not.toHaveBeenCalled();
+  });
+
+  it("模型看不见图：就算这一段带着字节也退化成文本，不硬发 image_url", async () => {
+    const ctx = buildCtx([
+      {
+        type: "image_url",
+        image_url: { url: `data:${MIME};base64,iVBORw0KGgo=` },
+        __asset_id: "a-1",
+      } as never,
+    ]);
+
+    await new AssetTransportPlugin({
+      // 模型看不见图：`vision: false`
+      config: () => configWith({ filesApi: false, vision: false }),
+      deps: { readAsset: readAssetOf() },
+    }).onInnerLoopStart!(ctx);
+
+    // 非视觉模型收到 image_url 可能直接 4xx，所以这一条仍然走 transport 去退化
+    expect((sentSections(ctx)[0] as { text?: string }).text).toContain(
+      "does not support image input",
+    );
+  });
+
   it("同一个端点再发一次：复用上一次的 `file_id`，不重传（厂商 id 是这次发送的产物）", async () => {
     const upload = vi.fn(async () => "file-1");
     const plugin = new AssetTransportPlugin({

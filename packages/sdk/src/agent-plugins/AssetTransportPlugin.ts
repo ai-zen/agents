@@ -1,4 +1,5 @@
 import { AgentNS, type AgentPlugin, type InnerLoopContext } from "@ai-zen/agents-core";
+import { acceptsImages, declarationOf } from "../models/declaration.js";
 import {
   fileToContentSection,
   resolveModelAndEndpoint,
@@ -96,6 +97,24 @@ export class AssetTransportPlugin implements AgentPlugin {
           sections.push(outgoing);
           continue;
         }
+        // 库里那份就是发出去那份：这一段自己已经带着字节（data URL 或网址），而这个端点不要
+        // `file_id` 时，原样用 —— 不再去 Asset 库读一遍再编码一遍。
+        //
+        // 两条判据缺一不可：端点要 Files API 就得换形状（`file` 段）；模型看不见图时也不能原样
+        // 发出去（非视觉模型收到 image_url 可能直接 4xx），那一条仍然走 `transport` 去退化。
+        const carried = urlOf(outgoing);
+        if (
+          carried !== null &&
+          carried !== "" &&
+          !supportsFilesApi(endpoint) &&
+          (!local.type.includes("image") ||
+            model === undefined ||
+            acceptsImages(declarationOf(model, endpoint)))
+        ) {
+          sections.push(outgoing);
+          continue;
+        }
+
         rebuilt = true;
         sections.push(...(await this.transport(assetId, model, endpoint)));
       }
@@ -147,6 +166,15 @@ export class AssetTransportPlugin implements AgentPlugin {
       return [text(`Attachment ${asset.name ?? assetId} could not be sent: ${messageOf(error)}`)];
     }
   }
+}
+
+/** 这一段自己带的字节/网址：`image_url.url` 或 `file.file_data`，没有就是 `null` */
+function urlOf(section: unknown): string | null {
+  if (typeof section !== "object" || section === null) return null;
+  const record = section as { image_url?: { url?: unknown }; file_data?: unknown };
+  if (typeof record.image_url?.url === "string") return record.image_url.url;
+  if (typeof record.file_data === "string") return record.file_data;
+  return null;
 }
 
 /**
