@@ -66,7 +66,7 @@ importers:
         version: 1.1.0
       openai:
         specifier: ^7.5.0
-        version: 7.5.0(ws@8.22.2)(zod@4.6.7)
+        version: 7.5.0(ws@8.23.1)(zod@4.6.7)
     devDependencies:
       '@types/json-schema':
         specifier: ^7.0.15
@@ -144,8 +144,8 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@types/node@24.13.2)(vite@8.3.5(@types/node@24.13.2))
       ws:
-        specifier: ^8.22.2
-        version: 8.22.2
+        specifier: ^8.23.1
+        version: 8.23.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -184,7 +184,7 @@ importers:
         version: 0.2.3(@modelcontextprotocol/client@2.4.0)
       openai:
         specifier: ^7.5.0
-        version: 7.5.0(ws@8.22.2)(zod@4.6.7)
+        version: 7.5.0(ws@8.23.1)(zod@4.6.7)
     devDependencies:
       '@ai-zen/fake-llm':
         specifier: workspace:*
@@ -555,8 +555,8 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   detect-libc@2.1.2:
@@ -898,8 +898,8 @@ packages:
     engines: {node: '>=20.11'}
     hasBin: true
 
-  ws@8.22.2:
-    resolution: {integrity: sha512-/rEZ2ejown2N5gxVTHUu9bVVC7ttu0/Tgzf5hbTOixR3Fs7mbbXgn2DbdbcKgJOmpQMtrIUWivtYuVMnp/W/yA==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -933,7 +933,7 @@ snapshots:
   '@modelcontextprotocol/client@2.4.0':
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       jose: 6.2.18
@@ -1115,7 +1115,7 @@ snapshots:
 
   chai@6.3.0: {}
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -1222,9 +1222,9 @@ snapshots:
 
   obug@3.0.0: {}
 
-  openai@7.5.0(ws@8.22.2)(zod@4.6.7):
+  openai@7.5.0(ws@8.23.1)(zod@4.6.7):
     optionalDependencies:
-      ws: 8.22.2
+      ws: 8.23.1
       zod: 4.6.7
 
   package-json-from-dist@1.0.1: {}
@@ -1358,6 +1358,6 @@ snapshots:
 
   why-is-node-running@3.2.1: {}
 
-  ws@8.22.2: {}
+  ws@8.23.1: {}
 
   zod@4.6.7: {}
