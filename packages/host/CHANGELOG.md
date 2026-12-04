@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [0.2.0-alpha.8] - 2026-12-04
+
+### Added
+
+- **A session failure leaves a crash dump on disk.** When a request fails (endpoint error, a stream
+  cut in half, a tool that throws), the host now writes one JSON file to `<data root>/logs/crash/`
+  with four things: which session and model it was, the failure (code, message, stack, the message
+  that broke and the tool call behind it if there was one), **the request as the model received it**
+  (assembled messages, params, tool names — captured at `request-ready`, the only moment that
+  exists), and the session's messages at that moment. The database is not a substitute: it is
+  written asynchronously from facts and lags the failure by a few messages. The file name goes into
+  `logs/host.log`; the newest 10 files (and 50 MB total) are kept.
+### Dependencies
+
+- `@ai-zen/agents-sdk` `2.0.0-alpha.9`: a peer session's answers now go to the session that created
+  it (routing is the topology), and `SILENT_LOG` is exported for optional log sinks.
+
 ## [0.2.0-alpha.7] - 2026-12-04
 
 ## [0.2.0-alpha.6] - 2026-12-04

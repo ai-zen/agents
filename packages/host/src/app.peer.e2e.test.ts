@@ -219,6 +219,7 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
+              family: "deepseek-chat",
               custom: true,
             },
           ],

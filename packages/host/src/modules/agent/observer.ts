@@ -2,9 +2,11 @@ import { AgentNS, type Agent } from "@ai-zen/agents-core";
 import type { AgentRuntime, RuntimeFact } from "@ai-zen/agents-sdk";
 
 import type { Bus } from "../../infra/bus.js";
+import { resolveHostVersion } from "../../infra/version.js";
 import type { AssetService } from "../asset/service.js";
 import { ASSET_ID_KEY } from "../asset/types.js";
 import type { HostEvent } from "../events.js";
+import type { CrashDump } from "./crash-dump.js";
 import type { messageTable } from "../session/messages.js";
 import type { inboxTable } from "./inbox.js";
 
@@ -34,6 +36,14 @@ export interface HostObserverDeps {
    * 改会话行的口子。
    */
   readonly touchSession: (sessionId: string) => void;
+  /**
+   * 出错那一刻的现场转储。
+   *
+   * 它是这一段唯一一处同时看得到「模型真正收到了什么」（`request-ready` 那一拍）与「哪一条失败了」
+   * （`failed` 那一拍）的地方，所以转储挂在这一层，而不是挂到运行时或内核上 —— 那两处都没有
+   * 「落到哪个目录、留几份」这种属于进程的事。落到哪个文件由它自己写进日志。
+   */
+  readonly crashDump: CrashDump;
 }
 
 /**
@@ -354,10 +364,41 @@ export class HostObserver {
         this.emitEvent(this.inboxEvent(fact.sessionId, fact.agent));
         return;
 
-      /** 这次请求 / 这次工具失败了：那是 Agent 自己的事，宿主只把它记进日志 */
-      case "failed":
-        this.deps.onError(fact.error, "agent-failed");
+      /**
+       * 这一次请求已经组装好了、正要发出去：留一份现场。
+       *
+       * 它现在是转储唯一的来源 —— 模型真正收到的那一份（`omit` / `hidden` 筛过、附件换成内容段）
+       * 只在这一刻存在过。留的是同一批消息对象，不拷贝：请求发出去之后它们不再变化，而把一段
+       * 长历史再拷一份，等于为一个出错才用得到的文件常驻一份内存。
+       */
+      case "request-ready":
+        this.deps.crashDump.remember(fact.sessionId, fact.request);
         return;
+
+      /**
+       * 这次请求 / 这次工具失败了：那是 Agent 自己的事，宿主记日志，并留一份现场。
+       *
+       * 转储写不成不在这里再抛一次（`CrashDump` 自己接住、走同一个 `onError`）：这一拍已经在
+       * 出错，不能让「转储失败」变成第二个把会话拽下去的东西。
+       */
+      case "failed": {
+        this.deps.onError(fact.error, "agent-failed");
+        // 转储是这条派发栈上唯一一件不属于「记一句」的事，而它写盘：不能等它，也不能让它的结果
+        // 影响这一拍的返回值。路径写进日志 —— 它不是界面上的东西，但得能找到
+        void this.deps.crashDump
+          .write({
+            sessionId: fact.sessionId,
+            agent: fact.agent,
+            error: fact.error,
+            message: fact.message,
+            hostVersion: resolveHostVersion(),
+            now: Date.now(),
+          })
+          // `write` 自己接住了一切并回 `null`；这一层只是不让「连那句话都没写成」变成未处理的
+          // rejection（那条路会把进程带走）
+          .catch((error: unknown) => this.deps.onError(error, "crash-dump"));
+        return;
+      }
 
       /**
        * 订阅者自身抛出异常 —— 这一条就是「让宿主记一句」：订阅者只是看，被观察的 Agent 照常跑。

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.9] - 2026-12-04
+
+### Added
+
+- **`SILENT_LOG` is exported.** Consumers that take an optional `LogSink` used to have to write
+  their own no-op sink for the default; the one this package already uses internally is now public,
+  so there is still exactly one definition of "do not log".
+
 ### Changed
 
 - **A peer session answers the session that created it, not whoever posted.** Every reply a child

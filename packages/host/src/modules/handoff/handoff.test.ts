@@ -43,6 +43,7 @@ import {
 import { createBus } from "../../infra/bus.js";
 import { openDatabase } from "../../infra/db.js";
 import { inboxTable } from "../agent/inbox.js";
+import { CrashDump } from "../agent/crash-dump.js";
 import { HostObserver } from "../agent/observer.js";
 import { AssetService } from "../asset/service.js";
 import { assetTable, sessionAssetTable } from "../asset/table.js";
@@ -318,6 +319,8 @@ function setup(dbFile = ":memory:") {
     // 交接这条路不重装：窗口永远是关的
     isReloading: () => false,
     touchSession: () => {},
+    // 这些用例都不触发 `failed`：落点给一个临时目录下的固定位置，真正写盘的一条在观察者那次用例里
+    crashDump: new CrashDump({ dir: join(tmpdir(), "host-crash-unused"), onError: () => {} }),
   }).attach(fake.runtime);
 
   /** 造一个活着的 Agent，并把它放进运行时那张登记表（`get` 取到的就是它） */

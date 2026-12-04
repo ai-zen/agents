@@ -282,6 +282,8 @@ export {
 export { createSubAgentTool } from "./scope/plugins/subagents/subAgentTools.js";
 
 // 共享
-// 日志口：只有类型（谁要用日志，就从参数收一个 `LogSink` 往下传；不注入就不记）
+// 日志口：谁要用日志，就从参数收一个 `LogSink` 往下传；不注入就不记（那一个「不记」的实现
+// 也发出去：宿主那一侧要给可选依赖填缺省值时，不该自己再写一份空实现）
 export type { LogSink } from "./shared/logger.js";
+export { SILENT_LOG } from "./shared/logger.js";
 export { SdkError, ContextOverflowError } from "./shared/errors.js";

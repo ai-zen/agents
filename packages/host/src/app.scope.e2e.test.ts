@@ -163,6 +163,7 @@ describe("Scope的刷新", () => {
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
+              family: "deepseek-chat",
               custom: true,
             },
           ],

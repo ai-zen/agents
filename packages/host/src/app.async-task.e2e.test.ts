@@ -179,6 +179,7 @@ describe("后台任务的结果投不回那段会话时，宿主日志里有那�
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
+              family: "deepseek-chat",
               custom: true,
             },
           ],

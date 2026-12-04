@@ -28,6 +28,7 @@ import { clearVersionPin, readVersionPin } from "./infra/versionPin.js";
 import { inboxTable } from "./modules/agent/inbox.js";
 import { createMcpTaskNoticePort } from "./modules/agent/mcp-task-notice.js";
 import { materialsFor } from "./modules/agent/materials.js";
+import { CrashDump } from "./modules/agent/crash-dump.js";
 import { HostObserver } from "./modules/agent/observer.js";
 import { ReloadWindow } from "./modules/agent/reload-window.js";
 import type { HostApiDeps } from "./modules/api/deps.js";
@@ -484,6 +485,9 @@ export class HostApp {
       isReloading: (sessionId) => reloads.covers(sessionId),
       // 一批活开始 = 这一段刚动过：`/sessions` 按 `updatedAt` 排序，就靠这一格跟着活动走
       touchSession: (sessionId) => sessions.touch(sessionId),
+      // 出错那一刻的现场：`logs/crash/` 下留最近几份。建在观察者之前、跟着它一起用 ——
+      // 「模型收到了什么」这件事只有观察者那一拍看得到
+      crashDump: new CrashDump({ dir: join(paths.logs, "crash"), onError, log: this.log }),
     });
     this.detachObserver = this.observer.attach(this.runtime);
 

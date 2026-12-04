@@ -361,6 +361,7 @@ describe("宿主跑起来", () => {
           name: "Local",
           endpointId: "local",
           modelName: "local-model",
+          family: "deepseek-chat",
           // 出厂模型清单是托管清单，不标 custom 的 InboxEntry 会在启动时被替换掉
           custom: true,
         },
@@ -905,6 +906,7 @@ describe("关掉再打开", () => {
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
+              family: "deepseek-chat",
               // 出厂模型清单是托管清单，不标 custom 的 InboxEntry 会在启动时被替换掉
               custom: true,
             },
@@ -1369,6 +1371,7 @@ describe("自动起名", () => {
               name: "Local",
               endpointId: "local",
               modelName: "local-model",
+              family: "deepseek-chat",
               // 出厂模型清单是托管清单，不标 custom 的 InboxEntry 会在启动时被替换掉
               custom: true,
             },

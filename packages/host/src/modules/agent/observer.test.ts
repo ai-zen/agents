@@ -18,7 +18,7 @@
  * 事实照旧是作废 —— 杀死就是杀死。
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,7 +53,7 @@ class IdleModel extends Model {
   }
 }
 import type { AgentRuntime, RuntimeFact } from "@ai-zen/agents-sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createBus } from "../../infra/bus.js";
 import { openDatabase } from "../../infra/db.js";
@@ -66,6 +66,7 @@ import { sessionTable } from "../session/table.js";
 import { WorkspaceService } from "../workspace/service.js";
 import { workspaceTable } from "../workspace/table.js";
 import { inboxTable } from "./inbox.js";
+import { CrashDump } from "./crash-dump.js";
 import { HostObserver } from "./observer.js";
 
 const dataRoots: string[] = [];
@@ -122,6 +123,11 @@ function setup() {
     suppressesPersist: () => false,
     isReloading: () => reloading,
     touchSession: () => {},
+    // 现场转储落到这一次用例自己的临时数据根里：只有 `failed` 才会写，别的用例碰不到它
+    crashDump: new CrashDump({
+      dir: join(dataRoot, "logs", "crash"),
+      onError: (error, what) => errors.push({ error, what }),
+    }),
   });
   observer.attach({
     observe: (listener: (fact: RuntimeFact) => void) => {
@@ -138,6 +144,7 @@ function setup() {
     messages,
     inbox,
     observer,
+    crashDir: join(dataRoot, "logs", "crash"),
     sessionAssets,
     errors,
     seen,
@@ -333,5 +340,66 @@ describe("观察者写 inbox", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.what).toBe("inbox-write");
     expect(String(errors[0]?.error)).toMatch(/FOREIGN KEY|constraint/);
+  });
+});
+
+describe("失败那一刻的现场转储", () => {
+  it("`request-ready` 那一份与失败那条消息一起落盘，路径进日志", async () => {
+    const { emit, crashDir, errors } = setup();
+
+    const asked = new Message({
+      id: "m-asked",
+      role: AgentNS.Role.User,
+      status: AgentNS.MessageStatus.Completed,
+      content: "把这一步跑一遍",
+    });
+    const broken = new Message({
+      id: "m-broken",
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Writing,
+      content: "说到一半",
+    });
+
+    // 模型真正收到的那一份只在这一刻存在过
+    emit({
+      type: "request-ready",
+      sessionId: "s-1",
+      agent,
+      seq: 1,
+      at: "2026-01-01T00:00:01.000Z",
+      request: { params: {}, tools: [], messages: [asked] },
+    } as RuntimeFact);
+
+    emit({
+      type: "failed",
+      sessionId: "s-1",
+      agent,
+      seq: 2,
+      at: "2026-01-01T00:00:02.000Z",
+      error: new AgentError("stream-failed", "流断了"),
+      message: broken,
+    } as RuntimeFact);
+
+    // 异步写：等文件落地
+    await vi.waitFor(() => {
+      expect(readdirSync(crashDir).filter((name) => name.endsWith(".json"))).toHaveLength(1);
+    });
+
+    const [name] = readdirSync(crashDir);
+    const dump = JSON.parse(readFileSync(join(crashDir, name!), "utf8")) as {
+      request: { messages: AgentNS.Message[]; tools: string[] };
+      failure: { error: { code: string; message: string }; messageId: string; message: unknown };
+      live: { messages: unknown[] };
+    };
+
+    // 发出去的那一份逐字段相同：这就是「模型收到了什么」的唯一证据
+    expect(dump.request.messages).toEqual([asked]);
+    expect(dump.request.tools).toEqual([]);
+    expect(dump.failure.error).toMatchObject({ code: "stream-failed", message: "流断了" });
+    expect(dump.failure.messageId).toBe("m-broken");
+    // 失败那条从没发出去过，只在现场这一块里
+    expect(dump.failure.message).toMatchObject({ id: "m-broken", status: "writing" });
+    // 错误照旧记一句，而转储本身没有出岔子（出了会是另一条 `crash-dump`）
+    expect(errors.map((item) => item.what)).toEqual(["agent-failed"]);
   });
 });
