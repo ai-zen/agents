@@ -136,7 +136,7 @@ export class CrashDump {
       this.log.warn(`[crash-dump] ${input.sessionId}: ${file}`);
       // 先于 `prune`：说出去的那一刻这个文件一定还在（保留策略可能删掉它，那时是下一次的替换）
       this.options.announce?.(input, file);
-      await this.prune();
+      await this.prune(file);
       return file;
     } catch (error) {
       this.options.onError(error, "crash-dump");
@@ -191,13 +191,16 @@ export class CrashDump {
   }
 
   /**
-   * 只留最近几份：按修改时间从新到旧排，超份的删掉，再从最老的开始删到总字节封顶。
+   * 只留最近几份：刚写下的那一份一定留，其余的按修改时间从新到旧删到份数与总字节封顶。
    *
-   * 按修改时间而不是整条文件名：文件名前半段是会话 id，字典序与时间无关。同一毫秒内的几份在修改
-   * 时间上并列，这时才用文件名末尾那一格时刻断开（见 {@link newestFirst}）。
+   * 刚写的那份直接传进来，不从排序里推：修改时间只到毫秒，同一毫秒内写的几份会并列，而 `sort` 在
+   * 并列时保留的是 `readdir` 的顺序 —— 那种情况下「谁是新的」是随机的，刚写的那份反而可能被删掉。
+   * 这一层写完就知道是哪个文件，就没必要再让它从排序里猜一次。
+   *
+   * 剩下那几份之间谁先删只是近似：修改时间并列时删掉哪一个都行，它们都比刚写的那份老。
    * 一个文件都删不掉（被占用、目录里混了别的东西）不算转储失败 —— 这一份已经写出去了。
    */
-  private async prune(): Promise<void> {
+  private async prune(written: string): Promise<void> {
     try {
       const names = (await readdir(this.options.dir)).filter((name) => name.endsWith(".json"));
       const files = (
@@ -206,23 +209,23 @@ export class CrashDump {
             const path = join(this.options.dir, name);
             try {
               const info = await stat(path);
-              return { path, at: info.mtimeMs, stamp: capturedAtOf(name), bytes: info.size };
+              return { path, at: info.mtimeMs, bytes: info.size };
             } catch {
               return null;
             }
           }),
         )
       )
-        .filter((item): item is PruneFile => item !== null)
-        .sort(newestFirst);
+        .filter((item): item is { path: string; at: number; bytes: number } => item !== null)
+        .sort((left, right) => right.at - left.at);
 
-      const keep = new Set<string>();
-      let bytes = 0;
-      for (const [index, file] of files.entries()) {
-        // 第一份就是刚写的这一份，一定留：它哪怕自己超过总字节上限，也是这次要看的那一份
-        const mustKeep = index === 0;
-        if (!mustKeep && index >= this.keepFiles) continue;
-        if (!mustKeep && bytes + file.bytes > this.keepBytes) continue;
+      // 刚写的这一份哪怕自己就超过总字节上限也留：它才是这次要看的那一份
+      const keep = new Set<string>([written]);
+      let bytes = files.find((file) => file.path === written)?.bytes ?? 0;
+      for (const file of files) {
+        if (file.path === written) continue;
+        if (keep.size >= this.keepFiles) continue;
+        if (bytes + file.bytes > this.keepBytes) continue;
         bytes += file.bytes;
         keep.add(file.path);
       }
@@ -234,41 +237,6 @@ export class CrashDump {
       this.options.onError(error, "crash-dump-prune");
     }
   }
-}
-
-/** `prune` 排序用的一份：路径、修改时间、文件名里的时刻、字节数 */
-interface PruneFile {
-  readonly path: string;
-  readonly at: number;
-  /** 文件名末尾那一格（毫秒）；不是这个模块写下的名字时为 `null` */
-  readonly stamp: number | null;
-  readonly bytes: number;
-}
-
-/**
- * 新到旧：先看修改时间，并列时看文件名里的那一格时刻。
- *
- * 并列是真实存在的：修改时间由内核按节拍取，同一毫秒内写的几份得到完全相同的值（实测连写三份
- * 有两份并列）。`sort` 在并列时保留 `readdir` 的顺序，而那是文件在目录里的存放顺序，与写入先后
- * 无关 —— 于是「最新的」变成随机的，`mustKeep` 保住的就可能不是刚写的那一份。文件名末尾是写下
- * 这一份的时刻，那里没有这个问题。
- *
- * 两格都并列（同一个毫秒里同一段会话出错两次，或者名字不是这个模块写的）时按路径倒序：它不
- * 承诺先后，只保证这一步的结果与目录顺序无关。
- */
-function newestFirst(left: PruneFile, right: PruneFile): number {
-  if (right.at !== left.at) return right.at - left.at;
-  if (left.stamp !== null && right.stamp !== null && left.stamp !== right.stamp) {
-    return right.stamp - left.stamp;
-  }
-  if (left.path === right.path) return 0;
-  return left.path < right.path ? 1 : -1;
-}
-
-/** 文件名末尾的那一格：`<会话>-<毫秒>.json` 的后半段 */
-function capturedAtOf(name: string): number | null {
-  const matched = /-(\d+)\.json$/.exec(name);
-  return matched === null ? null : Number(matched[1]);
 }
 
 /**

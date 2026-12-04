@@ -23,8 +23,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 - **The dump retention policy no longer drops the wrong file.** Files written within the same
   millisecond tie on mtime, and `sort` then keeps `readdir` order — the order files happen to sit in
   the directory, unrelated to when they were written. The newest dump could be deleted while an older
-  one was kept. Ties now break on the timestamp in the file name (the moment it was written), and on
-  the path if those tie too.
+  one was kept. The file that was just written is now passed to the pruning step instead of being
+  inferred from the sort, so it is always kept; which of two equally old files goes first is left
+  unspecified.
 
 ## [0.2.0-alpha.9] - 2026-12-04
 
