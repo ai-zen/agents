@@ -202,6 +202,25 @@ describe("撤回", () => {
     expect(host.pushed).toEqual([]);
   });
 
+  /**
+   * 队列里压着没取走的那几条与「正在跑」是两件事，处置也不同（等它跑完 / 清排队区），
+   * 所以理由分开报；但两条都是 `busy` —— 那一刻撤回去，那几条一被取走就会写进一段刚被删掉
+   * 尾巴的记忆。
+   */
+  it("有活压着但没在跑（state 是 queued）同样不许撤，理由与「正在跑」分开", () => {
+    const host = newHost();
+    const session = newSession(host);
+    host.messages.upsertMany(session.id, [said("m-1", "第一句"), said("m-2", "第二句")]);
+    const memory = host.messages.listBySession(session.id);
+    host.agents.set(session.id, { state: "queued", messages: memory });
+
+    const error = thrownBy(() => rewindTo(host.deps, session.id, "m-2"));
+
+    expect(error.code).toBe("busy");
+    expect(error.message).toContain("排队的消息");
+    expect(memory.map((message) => message.id)).toEqual(["m-1", "m-2"]);
+  });
+
   it("Asset跟着收：没人再引用的行与字节都没了，还被引用的留着", () => {
     const host = newHost();
     const session = newSession(host);

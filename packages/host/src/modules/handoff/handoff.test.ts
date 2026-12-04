@@ -463,6 +463,21 @@ describe("交接态", () => {
       { type: "session.handoff", sessionId: first.id, handingOff: false },
     ]);
   });
+
+  /**
+   * 「有活压着但没在跑」（`queued`）与「正在跑」是两件事，但两者都不能开跑：队列里那几条会在
+   * 交接指令那一批里被一起取走（一次取空），那些话就会进交接回合。理由分开报，是因为处置不同 ——
+   * 一个等它答完，一个等排队区清空。
+   */
+  it("有活压着没跑（state 是 queued）：不开跑，理由与「还在回答」分开", () => {
+    const { handoff, sessions, wake } = setup();
+    const session = sessions.create(input);
+    const agent = wake(session.id);
+    agent.state = "queued";
+
+    expect(() => handoff.start(session.id)).toThrow(/排队的消息/);
+    expect(handoff.isHandingOff(session.id)).toBe(false);
+  });
 });
 
 describe("交接的执行者", () => {

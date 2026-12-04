@@ -4,6 +4,14 @@
 
 ### Breaking
 
+- **`AgentState` is three values: `working` / `queued` / `idle`.** `working` means the batch is in
+  hand, `queued` means this batch has finished while entries are still waiting in the inbox (the take
+  switch is closed, or the turn was interrupted), and `idle` alone still means "nothing left at all".
+  The third value exists because a reader could not otherwise tell "running step 3" from "stopped,
+  with three messages stacked up": after an interrupt with queued entries, `state` stayed `working`
+  forever and clients kept describing a step that had long ended. New event: `queued`.
+  `waitIdle` / `runOnce` are unchanged — `queued` is not `idle`, so "wait until it is really done"
+  still needs exactly one fact.
 - **`Message.reasoning_content` is gone; reasoning is now `reasoning: { text?, receipts? }`.** The
   plaintext is one half, and the other half is what the provider insists on getting back verbatim:
   an OpenCode-gateway `reasoning.encrypted` item is ~2.7 KB of opaque bytes and there is no plaintext

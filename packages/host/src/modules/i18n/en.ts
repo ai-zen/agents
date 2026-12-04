@@ -105,6 +105,8 @@ export const en: Record<string, string> = {
   "只能撤回到自己说过的话之前：assistant 那条消息与工具结果不是这个意思":
     "You can only rewind to before something you said yourself; replies and tool results are not yours to unsend",
   "这段会话还在跑，等它停下来再撤回": "This session is still running; rewind once it stops",
+  "这段会话还有排队的消息没跑，等它们跑完或清掉排队区再撤回":
+    "This session still has messages waiting in its inbox; rewind once they have run or the queue is cleared",
   "用哪种方式交接？": "How should the handoff be written?",
   "自交接：在这段会话里接着写交接文档":
     "Self-handoff: continue in this session and write the handoff document there",

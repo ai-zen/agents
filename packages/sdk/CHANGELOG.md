@@ -16,6 +16,10 @@
 
 ### Added
 
+- **`PeerSessionActivity` gained `queued`.** `read_session_status` used to answer only "working" or
+  "idle" from `agent.state`; with core's third state it can now say "messages are stacked up over
+  there and nobody is taking them" — a different situation for the calling model, because nobody on
+  its side can resume that session and waiting is pointless.
 - **Three families.** `MessagesModel` joins the two: same gateway also serves `/messages`
   (probed: claude / deepseek / glm / gpt all 200), and on that face thinking comes back as a content
   block whose `signature` must be echoed verbatim — 1124–1284 bytes for claude. `opencode-go:claude-haiku-5-5`

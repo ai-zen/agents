@@ -138,6 +138,7 @@ const AGENT_EVENT_NAMES: { readonly [K in keyof AgentEvents]: K } = {
   kill: "kill",
   abort: "abort",
   idle: "idle",
+  queued: "queued",
   working: "working",
   "inbox-output-paused": "inbox-output-paused",
   "inbox-output-resumed": "inbox-output-resumed",

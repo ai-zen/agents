@@ -89,11 +89,21 @@ export function rewindTo(
   }
 
   // 4. 跑着的时候不许撤：那一刻记忆正被内核写。
+  //    队列里压着没取走的那几条也不许撤：它们一被取走就会写进一段刚被删掉尾巴的记忆，
+  //    而撤回那一刻它们只存在于排队区 —— 两种状态分开报，处置也不同（等它跑完 / 清排队区）。
   const agent = deps.runtime.get(sessionId);
   if (agent?.state === "working") {
     throw new HostError("busy", deps.t("这段会话还在跑，等它停下来再撤回"), {
       entity: "session",
       sessionId,
+      reason: "working",
+    });
+  }
+  if (agent?.state === "queued") {
+    throw new HostError("busy", deps.t("这段会话还有排队的消息没跑，等它们跑完或清掉排队区再撤回"), {
+      entity: "session",
+      sessionId,
+      reason: "queued",
     });
   }
 

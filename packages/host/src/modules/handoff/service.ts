@@ -302,9 +302,9 @@ export class HandoffService {
   }
 
   /**
-   * 交接的四条判据，过了才往下走。
+   * 交接的五条判据，过了才往下走。
    *
-   * 顺序不能换。没有活 Agent 时其余三格都无从谈起；已经在这一趟里的那一段，它自己正在写文档、
+   * 顺序不能换。没有活 Agent 时其余四格都无从谈起；已经在这一趟里的那一段，它自己正在写文档、
    * 输出开关也是关着的 —— 把这一条排到后面，用户拿到的就是 `working` 或 `output_paused`，而真实
    * 原因是「已经在交接了」。
    *
@@ -344,6 +344,17 @@ export class HandoffService {
         "conflict",
         this.deps.t("会话 {sessionId} 还在回答，等它答完再交接", { sessionId }),
         { entity: "session", sessionId, reason: "working" },
+      );
+    }
+
+    // 压着活没跑的也不能交：排队的队列在交接指令那一批里会一起被取走（`asTakeAll()` 一次取空），
+    // 那几句话就会进交接回合，随后跟着旧记忆一起被换掉或者被截掉。与「还在回答」分开报：那一条是
+    // 「等它答完」，这一条是「等那几条被取走」。
+    if (agent.state === "queued") {
+      throw new HostError(
+        "conflict",
+        this.deps.t("会话 {sessionId} 还有排队的消息没取走，等它们跑完再交接", { sessionId }),
+        { entity: "session", sessionId, reason: "queued" },
       );
     }
 

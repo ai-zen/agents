@@ -249,6 +249,15 @@ export class HostObserver {
       case "idle":
         this.emitEvent(this.statusEvent(fact.sessionId, fact.agent));
         return;
+      /**
+       * 本批收口了、队列里还剩几条：与 `working` 分开报，客户端才分得清「正在跑」与「有活但没在跑」
+       * （后者是取走开关关着、或者刚被中断）。
+       *
+       * 不推 `touchSession`：这一段这一拍没干活，它刚干完的那一批已经在 `working` 那一拍推过。
+       */
+      case "queued":
+        this.emitEvent(this.statusEvent(fact.sessionId, fact.agent));
+        return;
       case "working":
         // 这一段开始干活 = 它刚动过：把会话行上的 `updatedAt` 推一下，`/sessions` 就按它排。
         // 挂在这一拍而不是每条消息上：一轮下来的消息可能有上百条（流式一片一条），这里一批只

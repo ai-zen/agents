@@ -15,6 +15,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ### Changed
 
+- **`live.state` / `agent.status` gained `queued`.** It is forwarded from core's new third state:
+  the batch finished, entries are still waiting in the inbox. Two places act on it instead of
+  treating it as idle — `session.revert` refuses with its own reason (the queued messages would be
+  written into a memory whose tail was just deleted) and `handoff.start` refuses with its own reason
+  (the queue is taken in one lump, so those messages would land inside the handoff round).
 - **Model writes validate `family`** (unknown → `config_invalid`, with the accepted families in the
   message) and every declared reasoning level.
 - **Session thinking levels are applied as `{ reasoningLevel }`** instead of expanding a preset patch

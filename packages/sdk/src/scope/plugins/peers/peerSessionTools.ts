@@ -42,7 +42,11 @@ export const PEER_SESSION_TOOL_NAMES = [
 ] as const;
 
 /**
- * 忙不忙 —— 只读的观测值，就是 core 的 `agent.state` 那两格，名字不改。
+ * 忙不忙 —— 只读的观测值，就是 core 的 `agent.state` 那三格，名字不改。
+ *
+ * 三格是两件不同的事，不能并：`working` 是「正在跑」，`queued` 是「有活压着、但没在跑」（取走开关
+ * 关着、或刚被中断而队列里还剩几条），`idle` 是「真的没活」。并成一格的话，模型读到「它在跑」会
+ * 等一个其实要自己先去干预（恢复取走）才会到来的回答。
  *
  * 这里没有 `paused`、也没有 `dead`：那两件事不是「忙不忙」—— 一个是输出开关关着（它闲着，
  * 但不会自己动），一个是根本没有 agent 对象。挤进同一格，模型就分不清「它闲着」与「它压根
@@ -52,7 +56,7 @@ export const PEER_SESSION_TOOL_NAMES = [
  * 也没有 `running` / `failed` / `aborted`：失败是某条消息上的事实（那条消息的 `status` /
  * `error`），不是一段会话此刻的状态；也没有 `gone`：会话找不到就是 `found: false`。
  */
-export type PeerSessionActivity = "working" | "idle";
+export type PeerSessionActivity = "working" | "queued" | "idle";
 
 /**
  * `create_session` 被结构化拒绝的原因。
@@ -93,7 +97,7 @@ export type PeerSessionStatus =
   | { found: false; status: null }
   | {
       found: true;
-      /** 忙不忙（两格，见 {@link PeerSessionActivity}） */
+      /** 忙不忙（三格，见 {@link PeerSessionActivity}） */
       status: PeerSessionActivity;
       /** 死活：那一段此刻还有没有 agent 对象（`false` = 死了，投过去也没人取走） */
       alive: boolean;
@@ -248,6 +252,14 @@ function statusHint(status: PeerSessionActivity, alive: boolean): string {
   }
   if (status === "working") {
     return `It is working: it has work in hand right now. ${NO_POLL_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`;
+  }
+  if (status === "queued") {
+    return (
+      "It is not running anything right now: messages are stacked up in its inbox and nobody is " +
+      "taking them (its output is paused, or it was interrupted mid-turn). It will not answer until " +
+      "it is resumed over there; nobody here can do that for it. " +
+      `${NO_POLL_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`
+    );
   }
   return `It is idle: it exists and has nothing in hand at this moment. ${NO_POLL_HINT} ${EXCERPT_HINT} ${LABEL_HINT}`;
 }

@@ -50,7 +50,7 @@ const sessionView = z.object({
   session: sessionSchema,
   live: z
     .object({
-      state: z.enum(["working", "idle"]),
+      state: z.enum(["working", "queued", "idle"]),
       inputPaused: z.boolean(),
       outputPaused: z.boolean(),
       handingOff: z.boolean(),

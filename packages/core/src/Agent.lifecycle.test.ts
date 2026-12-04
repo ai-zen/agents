@@ -458,6 +458,65 @@ describe("Agent 中断", () => {
     agent.kill();
     await agent.start();
   });
+
+  /**
+   * 本批收口了、队列里还压着一条（这里用 abort 造出这个局面：它把输出开关关上，排队的那一条
+   * 因此不会被取走）。
+   *
+   * 这一格必须是 `queued`：报 `working` 等于说「还在跑」（阶段行会永远停在中断那一刻那一步上），
+   * 报 `idle` 等于说「全干完了」（等在这段会话外面的调用方会在半截处收走结果）。
+   */
+  it("本批跑完、队列里还压着：报 queued；放行之后才回到 idle", async () => {
+    let toolStarted = false;
+    class Hanging extends Tool {
+      function = { name: "hang", description: "h", parameters: {} } as any;
+      async exec(ctx: ToolCallContext) {
+        toolStarted = true;
+        const signal = ctx.signal;
+        if (signal === undefined) throw new Error("工具调用上下文里没有 signal");
+        await new Promise<void>((resolve) => {
+          signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        return "不该被用到";
+      }
+    }
+
+    const { client } = createMockClient([
+      toolCallStream([{ id: "c1", name: "hang" }]),
+      textStream("排队那条的回答"),
+    ]);
+    const agent = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+      tools: [new Hanging()],
+    });
+    const states: string[] = [];
+    agent.on("working", () => states.push("working"));
+    agent.on("queued", () => states.push("queued"));
+    agent.on("idle", () => states.push("idle"));
+    void agent.start();
+
+    agent.send(user("跑个会挂住的工具"));
+    await until(() => toolStarted);
+    // 手上有活时又投了一句：它排在队里，等这一批跑完才被取走
+    agent.send(user("排队的那一句"));
+    agent.abort();
+
+    await until(() => agent.state === "queued");
+    expect(states).toEqual(["working", "queued"]);
+    expect(agent.inboxSize).toBe(1);
+    // 压着不等于闲着：队列没空之前不报 idle
+    expect(agent.isInboxOutputPaused).toBe(true);
+
+    // 放行之后它自己接着取走、跑完，最后落到 idle
+    agent.resumeInboxOutput();
+    await settled(agent);
+    expect(states).toEqual(["working", "queued", "working", "idle"]);
+    expect(agent.messages.some((m) => m.content === "排队那条的回答")).toBe(true);
+
+    agent.kill();
+    await agent.start();
+  });
 });
 
 describe("Agent 关输入", () => {

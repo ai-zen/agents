@@ -99,7 +99,7 @@ export interface SubAgentEntry {
  * | `onInboxOutputPaused` / `onInboxOutputResumed` | 不能 | `inbox-output-paused` / `inbox-output-resumed` | 取走那道开关翻了 |
  * | `onInboxInputPaused` / `onInboxInputResumed` | 不能 | `inbox-input-paused` / `inbox-input-resumed` | 收投递那道开关翻了（`stop` / `kill` 会先关它） |
  * | `onAbort` | 不能 | `abort` | 有人按了停（开关本来关着也照发） |
- * | `onIdle` | 不能 | `idle` | 队列真空、本批跑完（`working` 是它的对偶格，没有钩子） |
+ * | `onIdle` | 不能 | `idle` | 队列真空、本批跑完（`working` / `queued` 是另两格，没有钩子） |
  * | `onStop` / `onKill` | 不能 | `stop` / `kill` | 终结。事件由 `markDead()` 发，那是「已终结」的唯一出口 |
  * | `onOuterLoopStart` / `onOuterLoopEnd` | 不能 | `outer-loop-start` / `outer-loop-end` | 一批的开始 / 结束 |
  * | `onInnerLoopStart` | 能拒 | `inner-loop-start` | 排在造 assistant 占位之前，拒了历史里一个字都不多 |
@@ -371,6 +371,7 @@ export interface AgentEvents {
   kill: LifecycleEvent;
   abort: AbortedEvent;
   idle: StateEvent;
+  queued: StateEvent;
   working: StateEvent;
   "inbox-output-paused": OutputEvent;
   "inbox-output-resumed": OutputEvent;
@@ -551,17 +552,17 @@ export class Agent extends AgentContext {
   /**
    * 这一格的存储。外面读不到它、也写不进来，读写两个口在下面。
    *
-   * 为什么不让它是个 public 字段：`state` 是「在干 / 闲」，它一旦与事实不符，没有任何地方会报错
+   * 为什么不让它是个 public 字段：`state` 是「在跑 / 压着 / 闲」，它一旦与事实不符，没有任何地方会报错
    *（订阅方只会安静地按错的那一格做决定）。收成「私有存储 + 私有写入器」之后，「换格」只剩
    * {@link setState} 一条路 —— 它连事件与钩子一起发，不会有人只改值不发通知。
    */
   private _state: AgentNS.AgentState = "idle";
 
   /**
-   * 对外那一格：在干 / 闲，只由循环的位置决定（语义见 `AgentNS.AgentState`）。
+   * 对外那一格：在跑 / 压着 / 闲，只由循环的位置决定（语义见 `AgentNS.AgentState`）。
    *
-   * 取不取走（{@link isInboxOutputPaused}）不参与它的判断：暂停取走期间投进来的那批照跑，跑完照样
-   * 报闲。
+   * 取不收件、取不取走（{@link isInboxOutputPaused}）都不参与它的判断：暂停取走期间投进来的那批
+   * 照跑；跑完队列真空报 `idle`，队列里还剩几条报 `queued`。
    */
   get state(): AgentNS.AgentState {
     return this._state;
@@ -1341,9 +1342,9 @@ export class Agent extends AgentContext {
    * `asTakeAll()` 自己会停在开关上，一件不取、不退出，开关一开就按原顺序接着取。core 只负责翻
    * 开关（{@link pauseInboxOutput} / {@link resumeInboxOutput}），不养第二个唤醒器。
    *
-   * `state` 那一格不由 `isInboxOutputPaused` 决定：取到一批就是 `working`，本批跑完且队列真空就是
-   * `idle`，哪怕那个开关还开着。两处状态各报各的，于是「暂停取走期间投进来的那批跑完了」和「仍旧
-   * 暂停取走」两件事都报得出来。
+   * `state` 那一格不由 `isInboxOutputPaused` 决定：取到一批就是 `working`；本批跑完，队列真空报
+   * `idle`、还剩几条报 `queued` —— 哪怕那个开关还开着。两处状态各报各的，于是「暂停取走期间投进来
+   * 的那批跑完了，但队列里还压着」与「仍旧暂停取走」两件事都报得出来。
    *
    * 已取出的那批算已经开始：`pauseInboxOutput()` 从下一批生效，不把它收回。它可能已经落了消息、跑了
    * 一半工具，放回队头只会造成重复写进 messages。要立刻停就用 `abort`。
@@ -1378,11 +1379,12 @@ export class Agent extends AgentContext {
         allowed: () => this.emit("outer-loop-end", { agent: this, entries }),
       });
 
-      // 只有真的空了才叫「闲」：没在跑但队列里还压着不算。
-      // isInboxOutputPaused 不参与这一判：暂停取走期间跑完本批就是闲，那个开关该关着还关着。
-      // `isDone`（stop / kill 动过）也不报闲：这已经在收尾路上了，报闲等于告诉外面「还能接着投」。
-      if (this.inbox.size === 0 && !this.inbox.isDone) {
-        this.setState("idle");
+      // 只有真的空了才叫「闲」：队列里还压着几条报 `queued`（没在跑、但有活），不并进 `working`
+      // —— 那是「正在跑」那一格，并进去之后界面会把一个已经不存在的阶段一直挂在屏幕上。
+      // isInboxOutputPaused 不参与这一判：开关该关着还关着，它只决定下一批什么时候被取走。
+      // `isDone`（stop / kill 动过）两格都不报：这已经在收尾路上了，报闲等于告诉外面「还能接着投」。
+      if (!this.inbox.isDone) {
+        this.setState(this.inbox.size === 0 ? "idle" : "queued");
       }
     }
 
@@ -1784,18 +1786,18 @@ export class Agent extends AgentContext {
    * 换一格（只换 `state` 这一处；取不取走走 `output:paused` / `output:resumed`，不从这里过）。
    *
    * 没有「重算状态」这一步，置位只有三处：字段初值就是 `idle`、外循环头（取到一批）是
-   * `working`、外循环尾（队列真空了）是 `idle`。`pauseInboxOutput` / `resumeInboxOutput` / `abort` 一格
-   * 都不置，它们只翻那个开关。
+   * `working`、外循环尾（队列空了报 `idle`，还剩几条报 `queued`）。`pauseInboxOutput` /
+   * `resumeInboxOutput` / `abort` 一格都不置，它们只翻那个开关。
    *
-   * 事件按到达值分名（`idle` / `working`），于是「等到某一格」就是订 `idle`
-   * 那一类事件，不需要再维护一套条件变量。
+   * 事件按到达值分名（`idle` / `queued` / `working`），于是「等到某一格」就是订那一类事件，不需要
+   * 再维护一套条件变量。
    */
   private setState(next: AgentNS.AgentState): void {
     const from = this.state;
     if (from === next) return;
     this.state = next;
-    // 事件名与钩子同一套词：`idle` 对应 `onIdle`，`working` 是它的对偶格（没有钩子）
-    this.emit(next === "idle" ? "idle" : "working", { agent: this, from });
+    // 事件名与钩子同一套词：`idle` 对应 `onIdle`；`queued` / `working` 是另两格（没有钩子）
+    this.emit(next, { agent: this, from });
     if (next === "idle") void this.dispatchHook("onIdle", { agent: this });
   }
 
@@ -1836,8 +1838,8 @@ export class Agent extends AgentContext {
    * 没有尚未取走的 InboxEntry；两条同时成立才是「真的闲下来了」。
    *
    * 什么时候重新判：只有「换格」与「终结」这几个时机，批的边界恰好就在它们身上（取到一批 →
-   * `working`；本批跑完 → `idle`；终结 → `stopped` / `killed`）。排队区自己的变化不发事件（它是
-   * 现读的，{@link inboxPending}），所以这里也不订它。
+   * `working`；本批跑完 → `idle` / `queued`；终结 → `stopped` / `killed`）。排队区自己的变化不发
+   * 事件（它是现读的，{@link inboxPending}），所以这里也不订它。
    *
    * 先看当前值再等事件：`once` 型等待在「注册前已经满足」时会永远等不到。`signal` 一响立刻返回，
    * 取消不该被一个可能永远不变的状态卡住。
@@ -1864,7 +1866,7 @@ export class Agent extends AgentContext {
         if (reached()) finish();
       };
 
-      for (const type of ["working", "idle", "stop", "kill"] as const) {
+      for (const type of ["working", "queued", "idle", "stop", "kill"] as const) {
         disposables.push(this.bus.on(type, check));
       }
 
