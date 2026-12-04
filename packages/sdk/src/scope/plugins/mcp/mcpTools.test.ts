@@ -32,7 +32,6 @@ function filesApiConfig(): Partial<AppConfig> {
         endpointId: "deepseek",
         family: "deepseek-chat",
         modelName: "ds-vision",
-        tokenThresholds: { handoff: 1000, guard: 1500 },
         vision: true,
       },
     ] as AppConfig["models"],
@@ -58,7 +57,6 @@ function textOnlyConfig(): Partial<AppConfig> {
         endpointId: "deepseek",
         family: "deepseek-chat",
         modelName: "ds-chat",
-        tokenThresholds: { handoff: 1000, guard: 1500 },
       },
     ] as AppConfig["models"],
   };

@@ -19,6 +19,7 @@ afterEach(() => {
 
 function writeAgentFile(id: string, functionName: string, description = "") {
   const agent: AgentDefinition = {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id,
     name: id,
     messages: [Message.System("You are helpful.")],
@@ -53,6 +54,7 @@ describe("discoverSubAgents", () => {
   it("跳过无 function 字段的普通 Agent", async () => {
     writeAgentFile("agent-a", "sub_agent_default");
     const plain: AgentDefinition = {
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       id: "plain-agent",
       name: "普通 Agent",
       messages: [Message.System("Hi")],
@@ -89,6 +91,7 @@ describe("discoverSubAgents", () => {
     try {
       writeAgentFile("agent-a", "sub_agent_default");
       const agentB: AgentDefinition = {
+        tokenThresholds: { handoff: 400_000, guard: 800_000 },
         id: "agent-b",
         name: "agent-b",
         messages: [Message.System("Hi")],
@@ -115,6 +118,7 @@ describe("discoverSubAgents", () => {
     try {
       writeAgentFile("agent-a", "shared_func", "From dir1 (higher priority)");
       const agentB: AgentDefinition = {
+        tokenThresholds: { handoff: 400_000, guard: 800_000 },
         id: "agent-b",
         name: "agent-b",
         messages: [Message.System("Hi")],

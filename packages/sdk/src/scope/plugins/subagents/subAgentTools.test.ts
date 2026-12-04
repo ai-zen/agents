@@ -37,6 +37,7 @@ function mockScope(): Scope {
 
 function sampleDef(id: string, functionName: string): AgentDefinition {
   return {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id,
     name: id,
     messages: [Message.System("You are a sub-agent."), Message.User("{{task}}")],

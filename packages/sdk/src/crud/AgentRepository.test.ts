@@ -24,6 +24,7 @@ afterEach(async () => {
 
 function sampleAgent(id: string): AgentDefinition {
   return {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id,
     name: `Agent ${id}`,
     messages: [Message.System("You are helpful.")],

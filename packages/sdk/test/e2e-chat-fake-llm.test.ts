@@ -68,7 +68,6 @@ async function makeAgent(options: {
         endpointId: "fake",
         modelName: "fake-model",
         // 阈值给得足够大：这一套不测交接
-        tokenThresholds: { handoff: 1_000_000, guard: 2_000_000 },
         vision: true,
       },
     ] as AppConfig["models"],
@@ -84,6 +83,7 @@ async function makeAgent(options: {
     id: "test",
     name: "Test",
     messages: [Message.System(SYSTEM)],
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

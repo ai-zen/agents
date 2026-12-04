@@ -571,18 +571,17 @@ describe("配置面：恢复出厂", () => {
     return {
       ...factory,
       name: "我改过的名字",
-      custom: true,
       // 出厂那条里没有这一格：恢复出厂要连它一起退场（整条换，不是叠补丁）
       version: 7,
     };
   }
 
   it("模型：出厂端点上的那条不给恢复出厂（它本来就是代码里的那份）", async () => {
-    const factory = DEFAULT_APP_CONFIG.models.find((item) => item.id === "gpt-6-astra");
+    const factory = DEFAULT_APP_CONFIG.models.find((item) => item.id === "gpt-6-astra")!;
     const config: AppConfig = {
       ...CONFIG,
       endpoints: [...CONFIG.endpoints, endpoint("openai")],
-      models: [...CONFIG.models, { ...factory }],
+      models: [...CONFIG.models, factory],
     };
     const host = await newHost({ config });
 
@@ -595,9 +594,26 @@ describe("配置面：恢复出厂", () => {
     expect(notFactory.code).toBe("not_found");
   });
 
-  it("图片模型：同一套口径（出厂端点上的不给恢复出厂）", async () => {
+  /**
+   * 图片模型归用户，所以「恢复出厂」还有意义：它把这一条整条换回出厂播种时的那份。
+   * 不是出厂清单里的那几条则照旧报 not_found（没有可恢复的东西）。
+   */
+  it("图片模型：出厂播种的那条可以恢复出厂，自建的不行", async () => {
     const host = await newHost();
-    const rejected = await hostErrorOf(host.caller.config.imageModels.reset({ id: "cogview-4" }));
-    expect(["invalid_params", "not_found"]).toContain(rejected.code);
+    const factory = DEFAULT_APP_CONFIG.imageModels!.find((item) => item.id === "cogview-4")!;
+    const edited: AppConfig = {
+      ...CONFIG,
+      // 出厂那条挂在 bigmodelcn 上：夹具里没有这个端点，补一条
+      endpoints: [...CONFIG.endpoints, endpoint("bigmodelcn")],
+      imageModels: [...CONFIG.imageModels!, { ...factory, name: "我改过的名字" }],
+    };
+    const editedHost = await newHost({ config: edited });
+
+    const { config } = await editedHost.caller.config.imageModels.reset({ id: "cogview-4" });
+    expect(config.imageModels!.find((item) => item.id === "cogview-4")!.name).toBe(factory.name);
+
+    // 自建的那条没有「出厂」可恢复
+    const mine = await hostErrorOf(host.caller.config.imageModels.reset({ id: "img-a1" }));
+    expect(mine.code).toBe("not_found");
   });
 });

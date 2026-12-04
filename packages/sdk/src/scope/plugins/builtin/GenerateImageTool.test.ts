@@ -34,7 +34,6 @@ const mockConfig: AppConfig = {
       name: "GPT-4",
       endpointId: "bigmodelcn",
       family: "zhipu-chat",
-      tokenThresholds: { handoff: 500000, guard: 750000 },
     },
   ],
   imageModels: [

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { AgentNS } from "@ai-zen/agents-core";
 
+import type { ModelEvent } from "@ai-zen/agents-core";
 import { MessagesModel } from "./MessagesModel.js";
 import { AnthropicMessagesModel } from "./dialects.js";
 
@@ -79,14 +80,14 @@ const events = [
   { type: "message_stop" },
 ];
 
-async function collect(instance: MessagesModel) {
-  const seen = [];
+async function collect(instance: MessagesModel): Promise<ModelEvent[]> {
+  const seen: ModelEvent[] = [];
   for await (const event of asLoose(instance).formatStream(
     (async function* () {
       for (const one of events) yield one;
     })(),
   )) {
-    seen.push(event);
+    seen.push(event as ModelEvent);
   }
   return seen;
 }

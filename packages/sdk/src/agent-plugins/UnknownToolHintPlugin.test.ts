@@ -132,6 +132,7 @@ describe("UnknownToolHintPlugin", () => {
       id: "a",
       name: "a",
       messages: [],
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       createdAt: "",
       updatedAt: "",
       permissions: { tools: { deny: ["call_mcp_tool"] } },

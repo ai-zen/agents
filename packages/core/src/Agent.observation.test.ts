@@ -136,6 +136,7 @@ const ALL_EVENTS: { readonly [K in keyof AgentEvents]: K } = {
   kill: "kill",
   abort: "abort",
   idle: "idle",
+  queued: "queued",
   working: "working",
   "inbox-output-paused": "inbox-output-paused",
   "inbox-output-resumed": "inbox-output-resumed",
@@ -252,7 +253,11 @@ describe("一趟请求的边界", () => {
       toolCallStream([{ id: "c1", name: "echo", args: '{"text":"你好"}' }]),
       textStream("收尾"),
     ]);
-    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), tools: [echo] });
+    const agent = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+      tools: [echo],
+    });
 
     const names = recordAllEvents(agent);
 
@@ -458,7 +463,11 @@ describe("序号与时刻", () => {
       toolCallStream([{ id: "c1", name: "echo", args: '{"text":"你好"}' }]),
       textStream("收尾"),
     ]);
-    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), tools: [echo] });
+    const agent = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+      tools: [echo],
+    });
 
     const facts = recordFacts(agent);
 

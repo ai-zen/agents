@@ -358,7 +358,6 @@ describe("ConfigManager.ensureDefaultConfig", () => {
           name: "DeepSeek V4 Flash",
           endpointId: "deepseek",
           family: "deepseek-chat",
-          tokenThresholds: { handoff: 250_000, guard: 375000 },
         },
       ],
       defaultMigrationModel: "deepseek-v4-flash",
@@ -379,7 +378,7 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     );
   });
 
-  it("模型同步：custom: true 的模型被完整保留", async () => {
+  it("模型同步：自建端点上的模型原样保留（归属看端点，不看标记）", async () => {
     testDir = await tempDir();
     const mgr = makeManager(testDir);
     await mgr.write({
@@ -390,8 +389,6 @@ describe("ConfigManager.ensureDefaultConfig", () => {
           name: "Local Model",
           endpointId: "local",
           family: "deepseek-chat",
-          tokenThresholds: { handoff: 32_000, guard: 48000 },
-          custom: true,
         },
       ],
     });
@@ -400,8 +397,7 @@ describe("ConfigManager.ensureDefaultConfig", () => {
 
     const mine = cfg.models.find((m) => m.id === "my-local-llm")!;
     expect(mine.name).toBe("Local Model");
-    expect(mine.tokenThresholds.handoff).toBe(32_000);
-    // 出厂模型 + 用户自定义模型共存
+    // 出厂模型 + 用户自己的模型共存
     expect(cfg.models.length).toBe(DEFAULT_APP_CONFIG.models.length + 1);
   });
 
@@ -447,6 +443,7 @@ describe("ConfigManager.ensureDefaultConfig", () => {
     const mgr = makeManager(testDir);
     await mgr.write({
       endpoints: [],
+      models: [],
       imageModels: [
         { id: "cogview-4", name: "我自己起的名字", endpointId: "bigmodelcn", modelName: "x" },
       ],

@@ -40,7 +40,6 @@ const config: AppConfig = {
       name: "GPT-4",
       endpointId: "openai",
       family: "deepseek-chat",
-      tokenThresholds: { handoff: 500000, guard: 750000 },
       // 出厂参数：参数解析的用例要能看出「覆盖有没有生效」（以及没覆盖时它还在）
       defaultParams: { temperature: 0.3 },
     },
@@ -50,7 +49,6 @@ const config: AppConfig = {
       name: "GPT-4 mini",
       endpointId: "openai",
       family: "deepseek-chat",
-      tokenThresholds: { handoff: 400000, guard: 600000 },
       defaultParams: { reasoningLevel: "high" },
     },
   ],
@@ -115,6 +113,8 @@ async function writeAgentFile(id: string, def: Partial<AgentDefinition> = {}) {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     ...def,
+    // 阈值是必填的策略字段：`def` 里可能带一个 `undefined`，这里给夹具一个默认
+    tokenThresholds: def.tokenThresholds ?? { handoff: 400_000, guard: 800_000 },
   };
   await fs.writeFile(join(agentsDir, `${id}.json`), JSON.stringify(agent, null, 2));
 }
@@ -123,6 +123,7 @@ async function writeSubAgent(id: string, functionName: string) {
   const subDir = join(dir, "sub-agents");
   await fs.mkdir(subDir, { recursive: true });
   const agent: AgentDefinition = {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id,
     name: id,
     messages: [Message.System("You are a sub-agent."), Message.User("{{task}}")],
@@ -231,6 +232,7 @@ describe("createAgent", () => {
     const agentsDir = join(dir, "agents");
     await fs.mkdir(agentsDir, { recursive: true });
     const def: AgentDefinition = {
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       id: "no-model",
       name: "No Model",
       messages: [Message.System("hi")],

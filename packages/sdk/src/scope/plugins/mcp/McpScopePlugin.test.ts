@@ -138,6 +138,7 @@ describe("McpScopePlugin.discover — 连接跟着发现结果对账", () => {
     expect(ledger.connects()).toBe(0);
     // 候选集按新的发现结果：消失了的不在、新增的在
     const candidates = scope.filter({
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       id: "t",
       name: "t",
       messages: [],

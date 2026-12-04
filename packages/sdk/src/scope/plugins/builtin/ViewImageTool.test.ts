@@ -35,7 +35,6 @@ const deepseekConfig: AppConfig = {
       endpointId: "deepseek",
       family: "deepseek-chat",
       modelName: "ds-vision",
-      tokenThresholds: { handoff: 1000, guard: 1500 },
       vision: true,
     },
   ] as AppConfig["models"],
@@ -204,7 +203,6 @@ describe("ViewImageTool", () => {
           endpointId: "deepseek",
           family: "deepseek-chat",
           modelName: "v1",
-          tokenThresholds: { handoff: 1000, guard: 1500 },
           vision: true,
         },
         {
@@ -213,7 +211,6 @@ describe("ViewImageTool", () => {
           endpointId: "deepseek",
           family: "deepseek-chat",
           modelName: "m1",
-          tokenThresholds: { handoff: 1000, guard: 1500 },
         },
       ],
     };

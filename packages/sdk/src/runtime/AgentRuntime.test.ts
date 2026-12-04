@@ -82,7 +82,6 @@ async function harness(options: { reply?: FakeLlmOptions["reply"] } = {}): Promi
         name: "fake-model",
         endpointId: "e1",
         family: "deepseek-chat",
-        tokenThresholds: { handoff: 100_000, guard: 200_000 },
       },
     ],
     defaultModel: "m1",
@@ -167,6 +166,7 @@ async function writeDefinition(
   system: string,
 ): Promise<void> {
   const definition: AgentDefinition = {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id,
     name,
     messages: [Message.System(system)],

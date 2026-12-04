@@ -833,7 +833,11 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
 
   it("直接给一句话：不必拼信封，也不触发「没有燃料」那一判", async () => {
     const { client, create } = createMockClient([textStream("收到")]);
-    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), lifetime: "one-shot" });
+    const agent = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+      lifetime: "one-shot",
+    });
 
     const messages = await agent.sendAndWait("看这句话");
 
@@ -847,7 +851,11 @@ describe("Agent send：投递并等到空闲，但不关门", () => {
 
   it("没有燃料就抛裸 Error（与 runOnce 同一个判据）", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), lifetime: "one-shot" });
+    const agent = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+      lifetime: "one-shot",
+    });
 
     await expect(agent.sendAndWait()).rejects.toThrow(/messages 是空的/);
   });
@@ -913,7 +921,11 @@ describe("Agent runOnce", () => {
 
   it("没有燃料就抛裸 Error", async () => {
     const { client } = createMockClient([]);
-    const agent = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds(), lifetime: "one-shot" });
+    const agent = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+      lifetime: "one-shot",
+    });
 
     await expect(agent.runOnce()).rejects.toThrow(/messages 是空的/);
   });
@@ -1495,11 +1507,17 @@ describe("Agent 恢复：把旧InboxEntry原样放回", () => {
     expect(() => oneShot.restore([stored])).toThrow(Error);
     expect(() => oneShot.restore([stored])).not.toThrow(AgentError);
 
-    const closed = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
+    const closed = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+    });
     closed.stop();
     expect(codeOf(() => closed.restore([stored]))).toBe("closed");
 
-    const healthy = new Agent({ model: scriptedModel(client, { id: "m" }), newMessageId: makeIds() });
+    const healthy = new Agent({
+      model: scriptedModel(client, { id: "m" }),
+      newMessageId: makeIds(),
+    });
     // 半截 InboxEntry：宁可当场炸，也不要把半截数据装进队列
     const broken = [
       { createdAt: "", priority: "low" as const, content: undefined },

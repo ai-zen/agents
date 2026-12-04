@@ -49,6 +49,7 @@ const DENY_ALL: AgentPermissions = {
 /** 把权限包成 AgentDefinition（filter / buildTools 收的是 definition） */
 function makeDef(permissions?: AgentPermissions, modelId?: string): AgentDefinition {
   return {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id: "t",
     name: "T",
     messages: [Message.System("You are helpful.")],
@@ -99,6 +100,7 @@ function writeSubAgent(id: string, functionName: string) {
   const subDir = join(tmpDir, "sub-agents");
   mkdirSync(subDir, { recursive: true });
   const def: AgentDefinition = {
+    tokenThresholds: { handoff: 400_000, guard: 800_000 },
     id,
     name: id,
     messages: [Message.System("You are a sub-agent."), Message.User("{{task}}")],
@@ -195,6 +197,7 @@ describe("Scope 能力发现与过滤", () => {
       const subDir = join(tmpDir, "sub-agents");
       mkdirSync(subDir, { recursive: true });
       const def: AgentDefinition = {
+        tokenThresholds: { handoff: 400_000, guard: 800_000 },
         id: "normal-agent",
         name: "Normal",
         messages: [Message.System("You are helpful.")],
@@ -550,7 +553,6 @@ describe("Scope 能力发现与过滤", () => {
             endpointId: "ep",
             family: "deepseek-chat",
             modelName: "gpt4",
-            tokenThresholds: { handoff: 100000, guard: 150000 },
           },
           {
             id: "vision",
@@ -558,7 +560,6 @@ describe("Scope 能力发现与过滤", () => {
             endpointId: "ep",
             family: "deepseek-chat",
             modelName: "vision-1",
-            tokenThresholds: { handoff: 100000, guard: 150000 },
             vision: true,
           },
         ],
@@ -600,7 +601,6 @@ describe("Scope 能力发现与过滤", () => {
             name: "GPT-4",
             endpointId: "zhipu",
             family: "deepseek-chat",
-            tokenThresholds: { handoff: 500000, guard: 750000 },
           },
         ],
         imageModels: [

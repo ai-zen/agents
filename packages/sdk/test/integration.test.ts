@@ -29,7 +29,6 @@ const config: AppConfig = {
       name: "GPT-4",
       endpointId: "openai",
       family: "deepseek-chat",
-      tokenThresholds: { handoff: 500000, guard: 750000 },
     },
   ],
 };
@@ -40,6 +39,7 @@ describe("集成：端到端 Agent 组装", () => {
     const agentsDir = join(dir, "agents");
     mkdirSync(agentsDir, { recursive: true });
     const agentDef: AgentDefinition = {
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       id: "my-agent",
       name: "My Agent",
       modelId: "gpt4",
@@ -59,6 +59,7 @@ describe("集成：端到端 Agent 组装", () => {
     const subAgentsDir = join(dir, "sub-agents");
     mkdirSync(subAgentsDir, { recursive: true });
     const saDef: AgentDefinition = {
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       id: "ga",
       name: "ga",
       messages: [Message.System("Hi"), Message.User("{{task}}")],

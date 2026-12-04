@@ -39,7 +39,6 @@ function configWith(patch: { filesApi?: boolean; vision?: boolean } = {}): AppCo
         name: "模型一",
         endpointId: "e-1",
         family: "deepseek-chat",
-        tokenThresholds: { handoff: 100, guard: 200 },
         vision: patch.vision ?? true,
       },
     ],

@@ -54,6 +54,7 @@ function createTestAgent(opts?: {
   return new SdkAgent({
     scope: opts?.scope ?? mockScope(),
     definition: {
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
       id: "test-agent",
       name: "Test Agent",
       messages: [Message.System("You are a helper.")],
@@ -108,6 +109,7 @@ describe("SdkAgent", () => {
     const agent = new SdkAgent({
       scope,
       definition: {
+        tokenThresholds: { handoff: 400_000, guard: 800_000 },
         id: "t",
         name: "T",
         messages: [],

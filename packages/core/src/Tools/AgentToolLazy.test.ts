@@ -55,7 +55,10 @@ describe("AgentToolLazy subagent 委派边界", () => {
 
   it("onSubAgentStart 载荷区分主 agent / subagent，放行后返回 subagent 结果", async () => {
     const childClient = createMockClient("subagent结果");
-    const child = new Agent({ model: scriptedModel(childClient, { id: "gpt-4" }), lifetime: "one-shot" });
+    const child = new Agent({
+      model: scriptedModel(childClient, { id: "gpt-4" }),
+      lifetime: "one-shot",
+    });
     const tool = buildTool(child);
     const host = new Agent({
       model: scriptedModel(createMockClient(), { id: "gpt-4" }),
@@ -82,7 +85,10 @@ describe("AgentToolLazy subagent 委派边界", () => {
 
   it("onSubAgentStart 返回字符串时拒绝委派：subagent 不 run、原因作为工具结果", async () => {
     const childClient = createMockClient("subagent结果");
-    const child = new Agent({ model: scriptedModel(childClient, { id: "gpt-4" }), lifetime: "one-shot" });
+    const child = new Agent({
+      model: scriptedModel(childClient, { id: "gpt-4" }),
+      lifetime: "one-shot",
+    });
     const tool = buildTool(child);
     const host = new Agent({
       model: scriptedModel(createMockClient(), { id: "gpt-4" }),
@@ -171,7 +177,10 @@ describe("AgentToolLazy subagent 委派边界", () => {
       parameters: { type: "object", properties: {}, required: [] },
     };
     const buildAgent = () =>
-      new Agent({ model: scriptedModel(createMockClient(), { id: "gpt-4" }), lifetime: "one-shot" });
+      new Agent({
+        model: scriptedModel(createMockClient(), { id: "gpt-4" }),
+        lifetime: "one-shot",
+      });
 
     expect(() => new AgentToolLazy({ function: fn, buildAgent })).not.toThrow();
     expect(
@@ -351,7 +360,8 @@ describe("AgentToolLazy 委派用量", () => {
 
   it("委派跑完那一拍，把这次委派的全部用量写到结果那条 tool 消息上", async () => {
     const sub = usageOf(100, 20, 120);
-    const child = agentOf({ client:  sequenceClient([usageStream("查到了", sub)]),
+    const child = agentOf({
+      client: sequenceClient([usageStream("查到了", sub)]),
       model: "gpt-4",
       lifetime: "one-shot",
     });
@@ -360,7 +370,8 @@ describe("AgentToolLazy 委派用量", () => {
       messages: [Message.User("{{task}}")],
       buildAgent: () => child,
     });
-    const host = agentOf({ client:  sequenceClient([usageStream("好", usageOf(1, 1, 2))]),
+    const host = agentOf({
+      client: sequenceClient([usageStream("好", usageOf(1, 1, 2))]),
       model: "gpt-4",
       messages: [Message.System("主AgentDefinition")],
       tools: [tool],
@@ -380,7 +391,8 @@ describe("AgentToolLazy 委派用量", () => {
     const grandTotal = usageOf(300, 30, 330);
     const childTotal = usageOf(200, 20, 220);
 
-    const grandchild = agentOf({ client:  sequenceClient([usageStream("孙的结果", grandTotal)]),
+    const grandchild = agentOf({
+      client: sequenceClient([usageStream("孙的结果", grandTotal)]),
       model: "gpt-4",
       lifetime: "one-shot",
     });
@@ -391,7 +403,8 @@ describe("AgentToolLazy 委派用量", () => {
     });
 
     // 子：先委派给孙，再给出结论
-    const child = agentOf({ client:  sequenceClient([
+    const child = agentOf({
+      client: sequenceClient([
         toolCallStream("grand-call", "grandFn", JSON.stringify({ task: "查孙级" })),
         usageStream("子的结论", childTotal),
       ]),
@@ -404,7 +417,8 @@ describe("AgentToolLazy 委派用量", () => {
       messages: [Message.User("{{task}}")],
       buildAgent: () => child,
     });
-    const host = agentOf({ client:  sequenceClient([usageStream("好", usageOf(1, 1, 2))]),
+    const host = agentOf({
+      client: sequenceClient([usageStream("好", usageOf(1, 1, 2))]),
       model: "gpt-4",
       messages: [Message.System("主AgentDefinition")],
       tools: [tool],
@@ -456,7 +470,8 @@ function tailPieceStream(first: string, last: string, usage: AgentNS.Usage): Any
 describe("AgentToolLazy 收口转发", () => {
   it("subagent 跑到收口时，父级收到的 responseFinished 带着完整正文（含最后一片）", async () => {
     const subUsage = usageOf(10, 5, 15);
-    const child = agentOf({ client:  sequenceClient([tailPieceStream("前半", "最后一片", subUsage)]),
+    const child = agentOf({
+      client: sequenceClient([tailPieceStream("前半", "最后一片", subUsage)]),
       model: "gpt-4",
       lifetime: "one-shot",
     });
