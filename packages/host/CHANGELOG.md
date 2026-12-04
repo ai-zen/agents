@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
-## [0.2.0-alpha.10] - 2026-12-04
+## [0.2.0-alpha.11] - 2026-12-04
 
 ### Changed
 
