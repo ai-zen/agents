@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { stat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 import { HostError } from "../../infra/errors.js";
@@ -13,6 +13,15 @@ const LIMIT = 500;
 
 /** 路径最多这么多段（`src/deep/c.ts` 是 3 段） */
 const MAX_DEPTH = 6;
+
+/**
+ * 走一棵树最多花这么久。到点就停，把已经走到的那些交出去 —— 「超时即放弃」要的是别把宿主按在
+ * 一次全盘遍历上，而不是一个字都不给。
+ */
+const SCAN_TIMEOUT_MS = 5_000;
+
+/** 同一棵树这么长时间内只走一遍：`@` 菜单里每敲一个字母都来问一次，筛不筛是另一件事 */
+const CACHE_TTL_MS = 15_000;
 
 /**
  * 这几类目录整棵子树都不进：依赖、版本库、构建产物、覆盖率报告。它们的名字是固定的，藏在里面的
@@ -32,6 +41,23 @@ const SKIPPED_DIRECTORIES = new Set([
   "vendor",
 ]);
 
+/**
+ * 问一次文件清单的两种回答：还在走，或者走完了。
+ *
+ * 第一次问一定是「还在走」：一棵大仓库走完要几秒，而 `@` 菜单等不起 —— 客户端拿到这一格就挂
+ * 「扫描中…」，过一会儿再问，问到 `ready` 为止（轮询在客户端那一侧，见 `chat.tsx`）。
+ */
+export type MentionFiles =
+  { readonly state: "scanning" } | { readonly state: "ready"; readonly files: readonly string[] };
+
+/** 走好的清单：`cwd` 一起记着，项目搬过目录（或换了项目）就不认这一份 */
+const cache = new Map<
+  string,
+  { readonly cwd: string; readonly at: number; readonly files: string[] }
+>();
+/** 正在走的那几棵（键同上）：只走一遍，不排队 */
+const inFlight = new Set<string>();
+
 export interface ListMentionFilesDeps {
   readonly workspaces: WorkspaceService;
   readonly t: Translator;
@@ -50,11 +76,11 @@ export interface ListMentionFilesDeps {
  * 两种 `not_found` 分得开：项目行没有（`{ workspaceId }` 撑得住），与项目行还在、但那台机器上的
  * 目录已经不在了（多带一个 `cwd`，客户端能把那个路径原样说给用户）。
  */
-export function listMentionFiles(
+export async function listMentionFiles(
   deps: ListMentionFilesDeps,
   workspaceId: string,
   query?: string,
-): string[] {
+): Promise<MentionFiles> {
   const workspace = deps.workspaces.get(workspaceId);
   if (workspace === undefined) {
     throw new HostError("not_found", deps.t("找不到 id 为 {workspaceId} 的项目", { workspaceId }), {
@@ -63,18 +89,32 @@ export function listMentionFiles(
     });
   }
 
-  if (!existsSync(workspace.cwd)) {
+  const cwd = workspace.cwd;
+  const hit = cache.get(workspaceId);
+  if (hit !== undefined && hit.cwd === cwd && Date.now() - hit.at < CACHE_TTL_MS) {
+    return { state: "ready", files: filterOf(hit.files, query) };
+  }
+
+  // 目录不在就当场说：这是「项目还在、那台机器上的目录没了」，与「还在扫」是两件事
+  const info = await stat(cwd).catch(() => null);
+  if (info === null || !info.isDirectory()) {
     throw new HostError(
       "not_found",
-      deps.t("项目 {workspaceId} 的目录 {cwd} 已经不在了", {
-        workspaceId,
-        cwd: workspace.cwd,
-      }),
-      { entity: "workspace", workspaceId, cwd: workspace.cwd },
+      deps.t("项目 {workspaceId} 的目录 {cwd} 已经不在了", { workspaceId, cwd }),
+      { entity: "workspace", workspaceId, cwd },
     );
   }
 
-  return listIn(workspace.cwd, query);
+  // 第一次问只回「扫着」，走完落进缓存，下一次问就是 `ready`
+  if (!inFlight.has(workspaceId)) {
+    inFlight.add(workspaceId);
+    void listIn(cwd)
+      .then((files) => cache.set(workspaceId, { cwd, at: Date.now(), files }))
+      .catch(() => undefined)
+      .finally(() => inFlight.delete(workspaceId));
+  }
+
+  return { state: "scanning" };
 }
 
 /**
@@ -92,19 +132,25 @@ export function listMentionFiles(
  * 顺序：整棵树走完，再排序，最后截断。于是截断掉的是字典序的尾巴，而不是「先遇上的那 500 个」
  * —— 后者会随文件系统返回目录项的顺序变，同一棵树问两次能给出两份不一样的清单。
  */
-function listIn(cwd: string, query: string | undefined): string[] {
+async function listIn(cwd: string): Promise<string[]> {
   const found: string[] = [];
+  const deadline = Date.now() + SCAN_TIMEOUT_MS;
 
-  const walk = (directory: string, depth: number): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+  const walk = async (directory: string, depth: number): Promise<void> => {
+    // 到点就停：交出走到哪儿算哪儿，别把宿主按在一次全盘遍历上
+    if (Date.now() > deadline) return;
+
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (Date.now() > deadline) return;
+
       const full = join(directory, entry.name);
-
       if (entry.isDirectory()) {
         // 隐藏目录整棵跳过：`.git` 与 `.next` 之外还有 `.venv`、`.cache` 这些，逐个列名字列不完
         if (entry.name.startsWith(".")) continue;
         if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
         // 目录到了第 5 段就不再往里：它里面的文件是第 7 段，越过了 6 层的上限
-        if (depth < MAX_DEPTH - 1) walk(full, depth + 1);
+        if (depth < MAX_DEPTH - 1) await walk(full, depth + 1);
         continue;
       }
 
@@ -115,11 +161,15 @@ function listIn(cwd: string, query: string | undefined): string[] {
     }
   };
 
-  walk(cwd, 0);
+  await walk(cwd, 0);
+  // 顺序：整棵树走完，再排序，最后截断。于是截断掉的是字典序的尾巴，而不是「先遇上的那 500 个」
+  // —— 后者会随文件系统返回目录项的顺序变，同一棵树问两次能给出两份不一样的清单。
+  return found.sort().slice(0, LIMIT);
+}
 
+/** 缓存那一份按 `query` 现筛：同一个 `@` 词里每敲一个字母都会走到这里，筛不重新扫盘 */
+function filterOf(files: readonly string[], query: string | undefined): readonly string[] {
   const needle = query?.toLowerCase();
-  const matched =
-    needle === undefined ? found : found.filter((path) => path.toLowerCase().includes(needle));
-
-  return matched.sort().slice(0, LIMIT);
+  if (needle === undefined) return files;
+  return files.filter((path) => path.toLowerCase().includes(needle));
 }

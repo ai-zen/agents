@@ -1,5 +1,5 @@
 /**
- * 四条验收：给 `@` 提及用的那份清单是相对项目 `cwd` 的路径、跳掉 `node_modules` 与隐藏目录、
+ * 五条验收：给 `@` 提及用的那份清单是相对项目 `cwd` 的路径、跳掉 `node_modules` 与隐藏目录、
  * 按字典序；超过 500 条就截断（不是报错）；`query` 是大小写不敏感的子串筛；项目行不在与目录不在
  * 都是 `not_found`。
  *
@@ -9,6 +9,10 @@
  *
  * 第三条是给客户端用的那种问法：`@` 后面每敲一个字母问一次，问的永远是「路径里有没有这一串」，
  * 大小写不该影响结果 —— 用户打 `app` 与打 `APP` 要的是同一批文件。
+ *
+ * 第一次问一律回 `scanning`（走一棵树要几秒，`@` 菜单等不起），走完落进宿主那边的缓存，之后再问
+ * 就是 `ready` —— 所以下面每一条都按客户端那套轮询（`filesEventually`），另外单独钉住第一问与
+ * 第二问的形状。
  *
  * 台架照 `workspace/remove.test.ts`：真临时目录、真内存库、真 `WorkspaceService`；调用从
  * `createCaller` 走，与客户端同一入口（`runtime.agent.clearInbox.test.ts` 也是这个搭法）。这一条 procedure
@@ -79,13 +83,30 @@ async function hostErrorOf(call: Promise<unknown>): Promise<HostError> {
   throw new Error("这一次调用没有抛错");
 }
 
+/**
+ * 按客户端那套轮询取清单：第一次问是 `scanning`，走完落进缓存，再问就是 `ready`。
+ *
+ * 上限给得比客户端宽（50 × 20ms）：这里量的是「迟早能拿到」，不是轮询节奏。
+ */
+async function filesEventually(
+  caller: ReturnType<typeof setup>["caller"],
+  input: { workspaceId: string; query?: string },
+): Promise<readonly string[]> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const listed = await caller.workspace.files(input);
+    if (listed.state === "ready") return listed.files;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("五十次问下来都没走到 ready");
+}
+
 describe("项目里的文件清单", () => {
   it("列相对路径、跳过 node_modules 与隐藏目录、按字典序", async () => {
     const { caller, workspaces } = setup();
     const cwd = newTree(["node_modules/x.js", ".git/config", "a.ts", "src/b.ts", "src/deep/c.ts"]);
     const workspace = workspaces.create("项目一", cwd);
 
-    const { files } = await caller.workspace.files({ workspaceId: workspace.id });
+    const files = await filesEventually(caller, { workspaceId: workspace.id });
 
     // 相对 `cwd`、正斜杠（不是绝对路径，也不带 `./`）、字典序
     expect(files).toEqual(["a.ts", "src/b.ts", "src/deep/c.ts"]);
@@ -100,7 +121,7 @@ describe("项目里的文件清单", () => {
     );
     const workspace = workspaces.create("项目一", newTree(names));
 
-    const { files } = await caller.workspace.files({ workspaceId: workspace.id });
+    const files = await filesEventually(caller, { workspaceId: workspace.id });
 
     expect(files).toHaveLength(500);
     expect(files[0]).toBe("f000.ts");
@@ -116,12 +137,28 @@ describe("项目里的文件清单", () => {
     );
 
     // 打大写的一个前缀：小写的文件名照样命中
-    const upper = await caller.workspace.files({ workspaceId: workspace.id, query: "APP" });
-    expect(upper.files).toEqual(["app.ts", "src/AppStore.ts", "src/deep/happy.ts"]);
+    expect(await filesEventually(caller, { workspaceId: workspace.id, query: "APP" })).toEqual([
+      "app.ts",
+      "src/AppStore.ts",
+      "src/deep/happy.ts",
+    ]);
 
     // 打小写的一截路径：命中的还是同一批里与这一串有关的那几个
-    const lower = await caller.workspace.files({ workspaceId: workspace.id, query: "appstore" });
-    expect(lower.files).toEqual(["src/AppStore.ts"]);
+    expect(await filesEventually(caller, { workspaceId: workspace.id, query: "appstore" })).toEqual(
+      ["src/AppStore.ts"],
+    );
+  });
+
+  it("第一次问只回 `scanning`，走完之后再问就是 `ready`：菜单等不起一次全树遍历", async () => {
+    const { caller, workspaces } = setup();
+    const workspace = workspaces.create("项目一", newTree(["a.ts"]));
+
+    const first = await caller.workspace.files({ workspaceId: workspace.id });
+    expect(first.state).toBe("scanning");
+    // 「还在扫」不是「空清单」：两者分得开，屏幕据此挂「扫描中…」而不是「没有可提的文件」
+    expect(first.files).toEqual([]);
+
+    expect(await filesEventually(caller, { workspaceId: workspace.id })).toEqual(["a.ts"]);
   });
 
   it("项目不存在 / 目录不在 → not_found", async () => {

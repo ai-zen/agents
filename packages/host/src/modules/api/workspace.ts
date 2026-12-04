@@ -48,14 +48,26 @@ export function workspaceRouter(deps: HostApiDeps, api: Trpc) {
      * 字典序、最多 500 条），`query` 给了就按子串筛（大小写不敏感，比对相对路径）——
      * 客户端每敲一个字母问一次，筛在这儿省掉的是整份清单过 wire。
      *
+     * 第一次问只回 `{ state: "scanning" }`：走一棵树要几秒，`@` 菜单等不起。走完落进宿主的缓存
+     * （十几秒），这段时间里的问都是 `ready`，筛在缓存那一份上做、不重新扫盘。
+     *
      * 只有路径，没有大小也没有内容：那份清单是给人挑的，挑中之后读哪个文件是下一步的事。
      */
     files: api.procedure
       .input(z.object({ workspaceId: z.string().min(1), query: z.string().optional() }))
-      .output(z.object({ files: z.array(z.string()) }))
-      .query(({ input }) => ({
-        files: listMentionFiles(deps, input.workspaceId, input.query),
-      })),
+      .output(
+        z.object({
+          // 第一次问回 `scanning`：走完落进宿主那边的缓存，下一次问就是 `ready`
+          state: z.enum(["scanning", "ready"]),
+          files: z.array(z.string()),
+        }),
+      )
+      .query(async ({ input }) => {
+        const listed = await listMentionFiles(deps, input.workspaceId, input.query);
+        return listed.state === "scanning"
+          ? { state: "scanning" as const, files: [] }
+          : { state: "ready" as const, files: [...listed.files] };
+      }),
 
     /** 改名。只有名字这一格可改：`cwd` 与 `createdAt` 不在可改的事实里 */
     rename: api.procedure
