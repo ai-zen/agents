@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.7] - 2026-12-04
+
 ### Breaking
 
 - **A model is now an instance of a dialect class plus one row of facts, not a class per model.**

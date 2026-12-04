@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [5.0.0-alpha.7] - 2026-12-04
+
 ### Breaking
 
 - **`AgentState` is three values: `working` / `queued` / `idle`.** `working` means the batch is in

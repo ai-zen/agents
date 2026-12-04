@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [0.2.0-alpha.6] - 2026-12-04
+
 ### Breaking
 
 - **`config.get` returns `{ config }`.** The reasoning-preset table used to ride along as a second
