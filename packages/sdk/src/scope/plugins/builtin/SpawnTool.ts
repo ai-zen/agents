@@ -55,15 +55,6 @@ export class SpawnTool extends SdkCallbackTool {
         windowsHide: true,
       });
 
-      let resolved = false;
-      let timer: NodeJS.Timeout | undefined;
-      const done = (payload: Record<string, unknown>) => {
-        if (resolved) return;
-        resolved = true;
-        if (timer) clearTimeout(timer);
-        resolve(JSON.stringify(payload));
-      };
-
       const startedPayload = () => ({
         started: true,
         pid: child.pid ?? null,
@@ -71,21 +62,17 @@ export class SpawnTool extends SdkCallbackTool {
         note: "This tool only reports that the process was started; it does not track the exit status. Use exec if you need the exit code or the output.",
       });
 
+      // 只有这两种结局：确实起来了发 `spawn`，起不来发 `error`
       child.on("error", (err) => {
-        done({ started: false, pid: null, message: `Failed to start: ${err.message}` });
+        resolve(
+          JSON.stringify({ started: false, pid: null, message: `Failed to start: ${err.message}` }),
+        );
       });
 
       child.on("spawn", () => {
         child.unref();
-        done(startedPayload());
+        resolve(JSON.stringify(startedPayload()));
       });
-
-      // 兜底：`spawn` 事件理论上必然触发，这里保证工具不会挂住
-      timer = setTimeout(() => {
-        child.unref();
-        done(startedPayload());
-      }, 500);
-      timer.unref?.();
     });
   }
 }
