@@ -181,7 +181,7 @@ export class AgentToolLazy implements Tool {
     parsedArgs: any,
     label: string,
   ): AgentNS.Message[] {
-    return JSON.parse(JSON.stringify(messages)).map((message: AgentNS.Message) => ({
+    return structuredClone(messages).map((message: AgentNS.Message) => ({
       ...message,
       content:
         typeof message.content == "string"
