@@ -123,7 +123,10 @@ async function harness(
         },
       };
     },
-    nameOf: async (sessionId) => names.get(sessionId),
+    stored: async (sessionId) => {
+      const name = names.get(sessionId);
+      return name === undefined ? undefined : { name, lastMessage: null };
+    },
   };
 
   const runtime = new AgentRuntime(ports);
@@ -504,9 +507,17 @@ describe("运行时：常驻与互相说话", () => {
       reason: "gone",
     });
 
-    // 说过的话还在，而且杀死之后它不再动
+    // 说过的话还在，而且杀死之后它不再动：会话行还在（`stored` 认得它），所以是「有这一段、
+    // 但没人取话」—— 而不是「没有这一段」。没有 Agent 就没有忙闲这个读数（`status: null`）。
     expect(b.messages).toHaveLength(said);
-    expect(await h.runtime.status("b")).toEqual({ found: false, status: null });
+    expect(await h.runtime.status("b")).toEqual({
+      found: true,
+      status: null,
+      alive: false,
+      label: "会话乙",
+      lastMessage: null,
+    });
+    expect(await h.runtime.status("没这一段")).toEqual({ found: false, status: null });
   });
 
   it("同一个目录上的两段会话共用一个容器；都杀掉之后才拆得掉", async () => {
@@ -776,6 +787,49 @@ describe("运行时的观察面：Scope", () => {
     expect(
       seen.filter((fact): fact is ScopeAppeared => fact.type === "scope:appeared"),
     ).toHaveLength(1);
+  });
+});
+
+describe("运行时：内存里没有这一段时问库", () => {
+  it("库里有这一行 → 有这一段、没 Agent、最近一句从库里来", async () => {
+    const runtime = new AgentRuntime({
+      openScope: () => Promise.reject(new Error("这条用例不造容器")),
+      open: async () => ({ ok: false, reason: "model_unresolved" }),
+      stored: async (sessionId) =>
+        sessionId === "stored-1"
+          ? { name: "缩减代码量专项", lastMessage: "门禁全绿，逐包 tsc 都过" }
+          : undefined,
+    });
+
+    // 没有 Agent 就没有忙闲这个读数，但名字与最近一句还在
+    expect(await runtime.status("stored-1")).toEqual({
+      found: true,
+      status: null,
+      alive: false,
+      label: "缩减代码量专项",
+      lastMessage: "门禁全绿，逐包 tsc 都过",
+    });
+    // 行都不在 → 没有这一段
+    expect(await runtime.status("gone-1")).toEqual({ found: false, status: null });
+
+    // 投一句：行还在 = dead（没人取），行没了 = gone
+    expect(await runtime.post({ from: "x", to: "stored-1", content: "还在吗" })).toEqual({
+      ok: false,
+      reason: "dead",
+    });
+    expect(await runtime.post({ from: "x", to: "gone-1", content: "在吗" })).toEqual({
+      ok: false,
+      reason: "gone",
+    });
+  });
+
+  it("没有注入那一格（只用 SDK 跑）→ 查不到就是没有这一段", async () => {
+    const runtime = new AgentRuntime({
+      openScope: () => Promise.reject(new Error("这条用例不造容器")),
+      open: async () => ({ ok: false, reason: "model_unresolved" }),
+    });
+
+    expect(await runtime.status("任何一段")).toEqual({ found: false, status: null });
   });
 });
 

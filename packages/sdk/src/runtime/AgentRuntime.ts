@@ -68,6 +68,18 @@ export type OpenPeerSession =
   | { ok: false; reason: "model_unresolved" };
 
 /**
+ * 库里的一段会话（宿主现读）：内存里没有它的 Agent 时，名字与「最近说了什么」只能从这里来。
+ *
+ * `undefined` = 库里没有这一段（会话行被删了），不是「有这一行但没有 Agent」。
+ */
+export interface StoredSession {
+  /** 会话行上那个名字 */
+  name: string;
+  /** 最近一条 assistant 消息的正文摘要（已按 300 字截断）；它还没说过话就是 `null` */
+  lastMessage: string | null;
+}
+
+/**
  * 运行时向宿主借的四件事。
  *
  * 它们全是「读写文件、写库」那一类：运行时自己不做这些，但必须有地方做。
@@ -77,8 +89,15 @@ export interface RuntimePorts {
   openScope(cwd: string, peers: PeerSessionPort): Promise<Scope>;
   /** 开一段会话：写行、定身份、把装它的材料交回来 */
   open(input: NewPeerSession): Promise<OpenPeerSession>;
-  /** 一段会话此刻叫什么（宿主从会话行现读）；`undefined` = 库里没有这一段 */
-  nameOf(sessionId: string): Promise<string | undefined>;
+  /**
+   * 库里的一段会话：宿主从会话行现读，`undefined` = 库里没有这一段。
+   *
+   * 这一格是「内存里没有它的 Agent」那支的唯一去处。宿主重启之后登记表全空，而会话行还在库里
+   * —— 那时这一段仍然在，只是没人取它的话（`alive: false`），不是「没有这一段」。
+   *
+   * 可选：只用 SDK 跑（背后没有库）时不注入，那时查不到就照旧回「没有这一段」。
+   */
+  stored?(sessionId: string): Promise<StoredSession | undefined>;
   /** 日志口（可选）：不注入就什么都不记 */
   log?: LogSink;
 }
@@ -199,7 +218,7 @@ const SESSION_GONE_SOURCE_LABEL = "session-gone";
  * 自己答得出，不必问谁。
  *
  * 它自己没有库、连接、凭证、语言与用户可见文案，也不认识会话行：身份是不透明的字符串，
- * 名字要问 `ports.nameOf`。
+ * 名字与「最近说了什么」要问 `ports.stored`。
  */
 export class AgentRuntime {
   /**
@@ -351,7 +370,7 @@ export class AgentRuntime {
    *
    * 投递不创建、也不复活会话：目标没有 Agent 就是没投出去，由发起方自己
    * 决定怎么跟用户说。两条拒绝原因要分得开 —— `gone` 是这段会话不在了（行都没了），`dead`
-   * 是行还在、只是没人取走。判据只有宿主答得出，所以问 `nameOf`。
+   * 是行还在、只是没人取走。判据只有宿主答得出，所以问 `stored`。
    *
    * 优先级取高：这是「另一段会话对我说的话」，与用户敲的一句同属一类 —— 内循环在工具跑完
    * 那个边界就会取它（`Agent.landHigh`，只认 high），于是对方在等我这边干活时不会被我这一批
@@ -368,8 +387,8 @@ export class AgentRuntime {
   }): Promise<PostResult> {
     const target = this.residents.get(input.to);
     if (target === undefined) {
-      const exists = (await this.ports.nameOf(input.to)) !== undefined;
-      return { ok: false, reason: exists ? "dead" : "gone" };
+      const stored = await this.ports.stored?.(input.to);
+      return { ok: false, reason: stored === undefined ? "gone" : "dead" };
     }
 
     // 署名按发起方现读的名字走：名字长在会话行上，这里存一份就等着它过期
@@ -485,15 +504,29 @@ export class AgentRuntime {
    */
   async status(sessionId: string): Promise<PeerSessionStatus> {
     const resident = this.residents.get(sessionId);
-    if (resident === undefined) return { found: false, status: null };
+    if (resident !== undefined) {
+      return {
+        found: true,
+        status: resident.agent.state,
+        // 登记表里只有活着的 Agent（杀死与删会话都会去掉登记项），所以找到就是活着
+        alive: true,
+        label: await this.labelOf(sessionId),
+        lastMessage: lastAssistantExcerpt(resident.agent.messages),
+      };
+    }
+
+    // 内存里没有它的 Agent：问库。宿主重启之后登记表全空，而会话行还在 ——
+    // 那是「这一段在，但没人取它的话」，而不是「没有这一段」。
+    const stored = await this.ports.stored?.(sessionId);
+    if (stored === undefined) return { found: false, status: null };
 
     return {
       found: true,
-      status: resident.agent.state,
-      // 登记表里只有活着的 Agent（杀死与删会话都会去掉登记项），所以找到就是活着
-      alive: true,
-      label: await this.labelOf(sessionId),
-      lastMessage: lastMessageOf(resident.agent.messages),
+      // 没有 Agent 就没有忙闲这个读数：不拿 idle 充数
+      status: null,
+      alive: false,
+      label: stored.name,
+      lastMessage: stored.lastMessage,
     };
   }
 
@@ -700,7 +733,7 @@ export class AgentRuntime {
 
   /** 这一段此刻叫什么；库里已经没有这一段时退回身份本身（说得出是哪一段，不编一个名字） */
   private async labelOf(sessionId: string): Promise<string> {
-    return (await this.ports.nameOf(sessionId)) ?? sessionId;
+    return (await this.ports.stored?.(sessionId))?.name ?? sessionId;
   }
 }
 
@@ -738,8 +771,15 @@ function recovered(history: readonly AgentNS.Message[]): {
   return { history: repaired, normalized };
 }
 
-/** 最近一条 assistant 消息的正文摘要（`null` = 它还没说过话） */
-function lastMessageOf(messages: readonly AgentNS.Message[]): string | null {
+/**
+ * 最近一条 assistant 消息的正文摘要（截到 300 字，超出以省略号收尾；它还没说过话就是 `null`）。
+ *
+ * 纯工具调用与纯图片的那几条跳过：它们没有「说了什么」可言。
+ *
+ * 导出的理由：内存里那一支与库里那一支用同一条口径 —— 宿主读「没有 Agent 的那一段」时直接用
+ * 这一个函数，两处各写一遍迟早在截断与跳过规则上漂开。
+ */
+export function lastAssistantExcerpt(messages: readonly AgentNS.Message[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
     if (message.role !== AgentNS.Role.Assistant) continue;
@@ -753,7 +793,7 @@ function lastMessageOf(messages: readonly AgentNS.Message[]): string | null {
 /**
  * 最近一条 assistant 消息的正文与它的 id（`null` = 它还一句话都没说过）。
  *
- * 与 {@link lastMessageOf} 的差别只有两处：不截断（这一条要整段转给它的上级，截断等于替它
+ * 与 {@link lastAssistantExcerpt} 的差别只有两处：不截断（这一条要整段转给它的上级，截断等于替它
  * 改口），并且要 id（报告是靠 id 对账的，靠正文去重会在两次回答内容相同时失效）。
  */
 function latestAnswer(messages: readonly AgentNS.Message[]): { id: string; text: string } | null {

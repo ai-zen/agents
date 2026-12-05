@@ -152,12 +152,13 @@ export type {
 export { createAgent } from "./runtime/createAgent.js";
 export type { CreateAgentOptions } from "./runtime/createAgent.js";
 // 运行时：让 Agent 活着、让它们互相说话（登记、唤醒、发话）
-export { AgentRuntime } from "./runtime/AgentRuntime.js";
+export { AgentRuntime, lastAssistantExcerpt } from "./runtime/AgentRuntime.js";
 export type {
   WakeMaterials,
   NewPeerSession,
   OpenPeerSession,
   RuntimePorts,
+  StoredSession,
   RuntimeFact,
   PostResult,
 } from "./runtime/AgentRuntime.js";

@@ -12,6 +12,7 @@ import {
   Scope,
   allInOne,
   createClientFromConfig,
+  lastAssistantExcerpt,
   resolveModel,
 } from "@ai-zen/agents-sdk";
 import type { AppConfig, ToolEnvDeps } from "@ai-zen/agents-sdk";
@@ -442,8 +443,16 @@ export class HostApp {
         };
       },
 
-      // 一段会话此刻叫什么：名字长在会话行上，只有宿主认得出它
-      nameOf: async (sessionId) => sessions.get(sessionId)?.name,
+      // 库里的一段会话：内存里没有它的 Agent 时（宿主重启之后全部是这一种），状态与名字从这里读。
+      // `undefined` = 会话行不在，与「在、但没人取」是两件事
+      stored: async (sessionId) => {
+        const session = sessions.get(sessionId);
+        if (session === undefined) return undefined;
+        return {
+          name: session.name,
+          lastMessage: lastAssistantExcerpt(messages.listBySession(sessionId)),
+        };
+      },
       log: this.log,
     });
 

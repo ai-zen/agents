@@ -120,7 +120,7 @@ function fakeRuntime() {
   const runtime = new AgentRuntime({
     openScope: () => Promise.reject(new Error("替身不造容器")),
     open: async () => ({ ok: false, reason: "model_unresolved" }),
-    nameOf: async () => undefined,
+    stored: async () => undefined,
   });
 
   // 两格换成用例喂的：登记表由 `wake` 填、事实流由 `emit` 推

@@ -76,6 +76,7 @@ While assembling the runtime, the host injects the capability behind three tools
 - One level only: the opened session lacks `create_session` alone, so nesting stops there
 - Non-blocking: `post_message` returns once delivered; a busy peer still receives it and picks it up at its next tool boundary
 - `read_session_status` answers busy/idle, name and last sentence only; it never copies history
+- When no agent is alive behind that session (which is every session after a host restart), the answer comes from the session row and its stored messages: the session is there, there is no agent, there is no busy/idle reading (`status` is empty), and the last sentence is still available
 
 Two reasons for a failed delivery: `gone` (the session no longer exists) and `dead` (the row exists but no agent is alive).
 

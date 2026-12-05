@@ -100,6 +100,10 @@ export type PeerSessionCreated =
  * （`lastMessage`：最近一条 assistant 消息的正文摘要，截断到 300 字，超出以省略号收尾；它还没
  * 说过话就是 `null`）—— 这就是「忙不忙 + 最近一句摘要」的全部。
  *
+ * `alive: false` 时 `status` 恒为 `null`：没有 Agent 就没有忙闲这个读数，不拿「空闲」充数。
+ * 那一支照样有 `label` 与 `lastMessage` —— 会话行还在库里（宿主重启之后所有会话都是这一种），
+ * 于是「它最后说了什么」问得出来。
+ *
  * 不给全量消息，也不给历史（没有消息数组、没有条数、没有原文）：给了原文模型就会把它当
  * 上下文搬运，token 用量立刻超出预算，而且绕过了本仓自己的上下文管理。
  */
@@ -107,8 +111,8 @@ export type PeerSessionStatus =
   | { found: false; status: null }
   | {
       found: true;
-      /** 忙不忙（三格，见 {@link PeerSessionActivity}） */
-      status: PeerSessionActivity;
+      /** 忙不忙（三格，见 {@link PeerSessionActivity}）；没有 Agent 时是 `null`（见下） */
+      status: PeerSessionActivity | null;
       /** 死活：那一段此刻还有没有 agent 对象（`false` = 死了，投过去也没人取走） */
       alive: boolean;
       label: string;
@@ -294,7 +298,7 @@ const SEND_ACCEPTED_UNOWNED_HINT =
  * 给模型的一句话：先把「忙不忙 / 还活不活着」说清（两件事，各自一个字段，不合成一格），
  * 再带上「这一问只是此刻」「摘要只是摘要」「靠 label」三句；活着的时候再说清它的回答会回给谁。
  */
-function statusHint(status: PeerSessionActivity, alive: boolean): string {
+function statusHint(status: PeerSessionActivity | null, alive: boolean): string {
   if (!alive) {
     return (
       "There is no agent behind that session any more (it is dead): nothing will be taken in " +
@@ -317,10 +321,8 @@ function statusHint(status: PeerSessionActivity, alive: boolean): string {
 
 /** 会话根本找不到（`found: false`）时给模型的一句话：这不是第五格，是「没有这一段」 */
 const NOT_FOUND_HINT =
-  "There is no record of that session any more: it was deleted, or the host restarted and " +
-  "that in-process record is gone (in that case it is now an ordinary session that " +
-  "still shows up in the session list). No answer will arrive there. If I only remember the " +
-  "`label`, that session can no longer be looked up by it.";
+  "There is no record of that session any more: it was deleted. No answer will arrive there. " +
+  "If I only remember the `label`, that session can no longer be looked up by it.";
 
 /**
  * 造三个工具（顺序即返回顺序）。
@@ -406,8 +408,9 @@ function readSessionStatusTool(port: PeerSessionPort): Tool {
       name: READ_SESSION_STATUS_TOOL,
       description: [
         "Check a session created earlier: whether it is working or idle right now, and whether it",
-        "is still alive (`alive: false` means no agent is behind it any more), or that there is no",
-        "such session at all (found: false).",
+        "is still alive (`alive: false` means no agent is behind it any more — after a restart that",
+        "is every session). With `alive: false` the status is null: there is no agent, so there is",
+        "no busy/idle reading to give. `found: false` means there is no such session at all.",
         "About that session the answer gives exactly two facts: whether it is busy (that one state)",
         "and `lastMessage` — a short excerpt of the last thing it said (cut at 300 characters; null",
         "while it has not said anything yet); the `label` is only the name it was created with.",

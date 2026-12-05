@@ -76,6 +76,7 @@ node packages/host/dist/cli.js serve --ai-zen-dir /srv/ai-zen
 - 单向阻止套娃：被开出来的那一段只少了 `create_session`，只能开一层
 - 不阻塞：`post_message` 投递完成即返回，对方在忙也照投，它在对方下一次工具间隙被取走
 - `read_session_status` 只回答忙闲、名字与最近一句，不搬历史
+- 那一段没有活着的 agent 时（宿主重启之后全部是这一种），答案从会话行与它已存的消息里读：会话还在、没有 agent、忙闲无从谈起（`status` 为空），最近一句仍然给得出
 
 投不进去时返回两种原因：`gone`（这段会话不在了）、`dead`（行还在，只是没有活着的 agent）。
 
