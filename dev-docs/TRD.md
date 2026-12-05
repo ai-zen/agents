@@ -29,5 +29,5 @@
 ## 不在本文件里的
 
 - **用户要什么**：[`PRD.md`](PRD.md)。
-- **还差什么、先做哪块**：[`PLAN.md`](PLAN.md)。
+- **要做什么、还差什么**：[`TODO.md`](TODO.md)。
 - **术语**：[`GLOSSARY.md`](GLOSSARY.md)。

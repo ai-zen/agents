@@ -39,5 +39,5 @@
 - **技术怎么实现**：宿主基础设施在 [`trd/host-infrastructure.md`](trd/host-infrastructure.md)，引擎在
   [`trd/engine.md`](trd/engine.md)，运行时活物的创造与观测在 [`trd/live-objects.md`](trd/live-objects.md)。
   目录见 [`TRD.md`](TRD.md)。
-- **还差什么、先做哪块**：[`PLAN.md`](PLAN.md)。
+- **要做什么、还差什么**：[`TODO.md`](TODO.md)。
 - **术语**：[`GLOSSARY.md`](GLOSSARY.md)。一个概念只有一个名字。
