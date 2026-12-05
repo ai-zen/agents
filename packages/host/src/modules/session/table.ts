@@ -38,33 +38,19 @@ export function sessionTable(db: DatabaseSync) {
 
   const rows = jsonTable<SessionRecord>(db, "sessions");
 
-  /**
-   * 老行没有 `nameSource`：这一格是后加的，当时写下的行没记名字从哪儿来。读的时候补上
-   * `legacy` —— 它不是猜一个来源，意思是「不知道」，显示上按「原样显示名字」处理。
-   * 下一次写这一行时（改名、置顶、`touch`）旧行自然换成了带这一格的新形状。
-   */
-  const withNameSource = (row: SessionRecord): SessionRecord => {
-    const source = (row as { nameSource?: SessionNameSource }).nameSource;
-    return source === undefined ? { ...row, nameSource: "legacy" } : row;
-  };
-
-  const read = (clause: string, params: string[] = []): SessionRecord[] =>
-    rows.query(clause, params).map(withNameSource);
-
   return {
     ...rows,
 
     get(id: string): SessionRecord | undefined {
-      const row = rows.get(id);
-      return row === undefined ? undefined : withNameSource(row);
+      return rows.get(id);
     },
 
     listByWorkspace(workspaceId: string): SessionRecord[] {
-      return read(`WHERE workspaceId = ? ${ORDER}`, [workspaceId]);
+      return rows.query(`WHERE workspaceId = ? ${ORDER}`, [workspaceId]);
     },
 
     list(): SessionRecord[] {
-      return read(ORDER);
+      return rows.query(ORDER);
     },
   };
 }

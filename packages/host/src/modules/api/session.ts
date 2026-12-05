@@ -22,8 +22,8 @@ const sessionSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
   name: z.string(),
-  /** 名字从哪儿来（`default` / `auto` / `user` / `handoff` / `legacy`）—— 形状只有 `session/types.ts` 一处 */
-  nameSource: z.enum(["default", "auto", "user", "handoff", "legacy"]),
+  /** 名字从哪儿来（`default` / `auto` / `user` / `handoff`）—— 形状只有 `session/types.ts` 一处 */
+  nameSource: z.enum(["default", "auto", "user", "handoff"]),
   pinned: z.boolean(),
   agentId: z.string(),
   modelId: z.string().nullable(),

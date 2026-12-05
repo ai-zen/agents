@@ -52,7 +52,7 @@ export interface AutoNamerDeps {
  * 四条判据，缺一条都不发那次请求，顺序就是它们在这里出现的顺序：
  * 1. 这一段闲下来了 —— 由 {@link watch} 接在运行时的事实流上，只有 `state:idle` 那一拍进得来；
  * 2. 名字还归自动 —— 会话行上的 `nameSource` 是 `default`（建行时的占位名）或 `auto`（上一次自动
- *    起的）；用户改过（`user`）、交接存档（`handoff`）与老行（`legacy`）都不碰；
+ *    起的）；用户改过（`user`）与交接存档（`handoff`）都不碰；
  * 3. 第一次答完 —— 这段记忆里由用户本人说的话恰好一条；
  * 4. 开关开着 —— 配置里的 `autoTitle` 不是 `false`（缺省按开着算）。
  *
@@ -272,8 +272,8 @@ function textOf(content: AgentNS.MessageContent | undefined): string {
  * 这一个名字还归自动起名管吗。
  *
  * 只有两格算：`default`（建行时的占位名，还没人给它起过）与 `auto`（上一次自动起的，还能再换
- * 一个）。`user` 是用户自己写的，`handoff` 是存档那一段，`legacy` 是这一格出现之前的老行 ——
- * 这三种名字不是「待定」，而是已经有人认领了。
+ * 一个）。`user` 是用户自己写的，`handoff` 是存档那一段 —— 这两种名字不是「待定」，而是已经
+ * 有人认领了。
  */
 function canAutoName(source: SessionNameSource): boolean {
   return source === "default" || source === "auto";
