@@ -168,4 +168,37 @@ describe("命令行解析", () => {
     expect(parseArgs(["stop", "--yes"])).toEqual({ kind: "stop", yes: true });
     expect(parseArgs(["stop"])).toEqual({ kind: "stop", yes: false });
   });
+
+  it("不带子命令就是 serve；`--public` 与 `--host` / `--port` 各就各位", () => {
+    expect(parseArgs([])).toEqual({ kind: "serve", options: { local: true } });
+    expect(parseArgs(["--port", "0"])).toEqual({
+      kind: "serve",
+      options: { local: true, port: 0 },
+    });
+    expect(parseArgs(["serve", "--port", "8790", "--host", "0.0.0.0", "--public"])).toEqual({
+      kind: "serve",
+      options: { local: false, port: 8790, host: "0.0.0.0" },
+    });
+  });
+
+  it("认不出的东西一律是一句能上屏的错，不是抛", () => {
+    expect(parseArgs(["--port", "abc"])).toMatchObject({ kind: "invalid" });
+    expect(parseArgs(["--port", "70000"])).toMatchObject({ kind: "invalid" });
+    expect(parseArgs(["--nope"])).toMatchObject({ kind: "invalid" });
+    expect(parseArgs(["bogus"])).toMatchObject({ kind: "invalid" });
+    expect(parseArgs(["version", "x"])).toMatchObject({ kind: "invalid" });
+  });
+
+  it("`token revoke` 收一个位置参数做凭证 id，多给一个就报错", () => {
+    expect(parseArgs(["token", "revoke", "cred-1"])).toEqual({
+      kind: "token.revoke",
+      id: "cred-1",
+    });
+    expect(parseArgs(["token", "revoke"])).toMatchObject({ kind: "invalid" });
+    expect(parseArgs(["token", "revoke", "cred-1", "extra"])).toMatchObject({ kind: "invalid" });
+    expect(parseArgs(["token", "create", "--note", "笔记本"])).toEqual({
+      kind: "token.create",
+      note: "笔记本",
+    });
+  });
 });

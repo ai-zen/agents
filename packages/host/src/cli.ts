@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { parseArgs as parseNodeArgs, type ParseArgsConfig } from "node:util";
 
 import { HostApp } from "./app.js";
 import type { HostAppOpenOptions } from "./app.js";
@@ -22,7 +23,7 @@ import { createTranslator } from "./modules/i18n/index.js";
  * 连接管理」，造凭证是宿主自己的管理动作。
  */
 
-const DATA_ROOT_FLAG = "--ai-zen-dir";
+const DATA_ROOT_OPTION = "ai-zen-dir";
 
 const USAGE = [
   "Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir <dir>]",
@@ -51,168 +52,141 @@ function invalid(message: string): ParsedCommand {
   return { kind: "invalid", message };
 }
 
+/**
+ * 每个口子认哪些选项。`--ai-zen-dir` 每条都有：数据根只有 `resolveDataRoot()` 一个读法。
+ */
+const STRING = { type: "string" } as const;
+const BOOLEAN = { type: "boolean" } as const;
+const DATA_ROOT = { [DATA_ROOT_OPTION]: STRING };
+const SERVE_OPTIONS = { port: STRING, host: STRING, public: BOOLEAN, ...DATA_ROOT };
+const STOP_OPTIONS = { yes: BOOLEAN, ...DATA_ROOT };
+const TOKEN_CREATE_OPTIONS = { note: STRING, ...DATA_ROOT };
+const TOKEN_OPTIONS = DATA_ROOT;
+
+/** `parseArgs` 的产物：值按选项各自声明，位置参数原样 */
+interface Words {
+  readonly values: Record<string, string | boolean | undefined>;
+  readonly positionals: readonly string[];
+}
+
+/**
+ * 交给 `node:util` 的 `parseArgs`：认不出的选项、缺值、多余的位置参数都由它当场拒，
+ * 原话折成一句能上屏的错（再跟着整段用法）。
+ */
+function parseWords(
+  options: ParseArgsConfig["options"],
+  words: readonly string[],
+  allowPositionals = false,
+): Words | { readonly message: string } {
+  try {
+    const parsed = parseNodeArgs({ args: [...words], options, strict: true, allowPositionals });
+    return {
+      values: parsed.values as Record<string, string | boolean | undefined>,
+      positionals: parsed.positionals,
+    };
+  } catch (error) {
+    if (error instanceof Error) return { message: error.message };
+    throw error;
+  }
+}
+
+/**
+ * `--ai-zen-dir` 写进环境变量：数据根只有 `resolveDataRoot()` 一个读法，多一条并行路径就多一份
+ * 会与它不一致的地方，`HostApp` 装配时那边读的也是环境变量。
+ */
+function takeDataRoot(values: Words["values"]): void {
+  const dir = values[DATA_ROOT_OPTION];
+  if (typeof dir === "string") process.env.AI_ZEN_DIR = dir;
+}
+
 export function parseArgs(argv: readonly string[]): ParsedCommand {
   const [first, ...rest] = argv;
 
   // 不带子命令就是 `serve`：`agents-host --port 0` 与 `agents-host serve --port 0` 等价
-  if (first === undefined) return { kind: "serve", options: { local: true } };
+  const isWord = first !== undefined && !first.startsWith("-");
+  const word = isWord ? first : "serve";
+  const words = isWord ? rest : argv;
 
-  if (first === "version" || first === "help") {
-    if (rest.length > 0) return invalid(`Unexpected argument "${rest[0]}"`);
-    return first === "version" ? { kind: "version" } : { kind: "help" };
+  switch (word) {
+    case "version":
+    case "help":
+      return words.length === 0 ? { kind: word } : invalid(`Unexpected argument "${words[0]}"`);
+    case "serve":
+      return parseServeCommand(words);
+    case "stop":
+      return parseStopCommand(words);
+    case "token":
+      return parseTokenCommand(words);
+    default:
+      return invalid(`Unknown command "${word}"`);
   }
-
-  if (first === "token") return parseTokenCommand(rest);
-  if (first === "serve") return parseServeOptions(rest);
-  if (first === "stop") return parseStopCommand(rest);
-  if (first.startsWith("-")) return parseServeOptions(argv);
-
-  return invalid(`Unknown command "${first}"`);
 }
 
-function parseTokenCommand(argv: readonly string[]): ParsedCommand {
-  const [sub, ...rest] = argv;
+function parseServeCommand(words: readonly string[]): ParsedCommand {
+  const parsed = parseWords(SERVE_OPTIONS, words);
+  if ("message" in parsed) return invalid(parsed.message);
+  takeDataRoot(parsed.values);
 
-  if (sub === "create") return parseTokenCreate(rest);
-  if (sub === "list") return parseTokenList(rest);
-  if (sub === "revoke") return parseTokenRevoke(rest);
+  const { port: portText, host, public: isPublic } = parsed.values;
+  let port: number | undefined;
+  if (typeof portText === "string") {
+    port = parsePort(portText);
+    if (port === undefined) {
+      return invalid(`Invalid port "${portText}": expected an integer between 0 and 65535`);
+    }
+  }
+
+  return {
+    kind: "serve",
+    options: {
+      local: isPublic !== true,
+      ...(port === undefined ? {} : { port }),
+      ...(typeof host === "string" ? { host } : {}),
+    },
+  };
+}
+
+/** `stop` 只有两个词：`--yes` 与 `--ai-zen-dir`。杀谁由发现文件说，不是参数选的 */
+function parseStopCommand(words: readonly string[]): ParsedCommand {
+  const parsed = parseWords(STOP_OPTIONS, words);
+  if ("message" in parsed) return invalid(parsed.message);
+  takeDataRoot(parsed.values);
+  return { kind: "stop", yes: parsed.values.yes === true };
+}
+
+function parseTokenCommand(words: readonly string[]): ParsedCommand {
+  const [sub, ...rest] = words;
+
+  if (sub === "create") {
+    const parsed = parseWords(TOKEN_CREATE_OPTIONS, rest);
+    if ("message" in parsed) return invalid(parsed.message);
+    takeDataRoot(parsed.values);
+    const note = parsed.values.note;
+    return { kind: "token.create", note: typeof note === "string" ? note : "" };
+  }
+
+  if (sub === "list") {
+    const parsed = parseWords(TOKEN_OPTIONS, rest);
+    if ("message" in parsed) return invalid(parsed.message);
+    takeDataRoot(parsed.values);
+    return { kind: "token.list" };
+  }
+
+  if (sub === "revoke") {
+    const parsed = parseWords(TOKEN_OPTIONS, rest, true);
+    if ("message" in parsed) return invalid(parsed.message);
+    const [id, ...extra] = parsed.positionals;
+    if (id === undefined) return invalid("Missing the credential id to revoke");
+    if (extra.length > 0) return invalid(`Unexpected argument "${extra[0]}"`);
+    takeDataRoot(parsed.values);
+    return { kind: "token.revoke", id };
+  }
+
   if (sub === undefined) {
     return invalid('Missing the token subcommand: expected "create", "list" or "revoke"');
   }
 
   return invalid(`Unknown token subcommand "${sub}"`);
-}
-
-function parseServeOptions(argv: readonly string[]): ParsedCommand {
-  const stripped = takeDataRootOption(argv);
-  if ("message" in stripped) return invalid(stripped.message);
-
-  const options: { port?: number; host?: string; local: boolean } = { local: true };
-
-  for (let index = 0; index < stripped.rest.length; index += 1) {
-    const arg = stripped.rest[index];
-
-    if (arg === "--port") {
-      const value = stripped.rest.at(index + 1);
-      if (value === undefined) return invalid('Missing value for "--port"');
-      const port = parsePort(value);
-      if (port === undefined) {
-        return invalid(`Invalid port "${value}": expected an integer between 0 and 65535`);
-      }
-      options.port = port;
-      index += 1;
-      continue;
-    }
-
-    if (arg === "--host") {
-      const value = stripped.rest.at(index + 1);
-      if (value === undefined) return invalid('Missing value for "--host"');
-      options.host = value;
-      index += 1;
-      continue;
-    }
-
-    if (arg === "--public") {
-      options.local = false;
-      continue;
-    }
-
-    return invalid(`Unknown option "${arg}"`);
-  }
-
-  return { kind: "serve", options };
-}
-
-/**
- * `stop` 只有两个词：`--yes` 与 `--ai-zen-dir`。没有别的选项可给 —— 杀谁由发现文件说，不是
- * 参数选的（不按端口找、也不按进程名找）。
- */
-function parseStopCommand(argv: readonly string[]): ParsedCommand {
-  const stripped = takeDataRootOption(argv);
-  if ("message" in stripped) return invalid(stripped.message);
-
-  let yes = false;
-
-  for (const arg of stripped.rest) {
-    if (arg === "--yes") {
-      yes = true;
-      continue;
-    }
-
-    return invalid(`Unknown option "${arg}"`);
-  }
-
-  return { kind: "stop", yes };
-}
-
-function parseTokenCreate(argv: readonly string[]): ParsedCommand {
-  const stripped = takeDataRootOption(argv);
-  if ("message" in stripped) return invalid(stripped.message);
-
-  let note = "";
-
-  for (let index = 0; index < stripped.rest.length; index += 1) {
-    const arg = stripped.rest[index];
-
-    if (arg === "--note") {
-      const value = stripped.rest.at(index + 1);
-      if (value === undefined) return invalid('Missing value for "--note"');
-      note = value;
-      index += 1;
-      continue;
-    }
-
-    return invalid(`Unknown option "${arg}"`);
-  }
-
-  return { kind: "token.create", note };
-}
-
-function parseTokenList(argv: readonly string[]): ParsedCommand {
-  const stripped = takeDataRootOption(argv);
-  if ("message" in stripped) return invalid(stripped.message);
-
-  const extra = stripped.rest[0];
-  if (extra !== undefined) return invalid(`Unexpected argument "${extra}"`);
-  return { kind: "token.list" };
-}
-
-function parseTokenRevoke(argv: readonly string[]): ParsedCommand {
-  const stripped = takeDataRootOption(argv);
-  if ("message" in stripped) return invalid(stripped.message);
-
-  const [id, ...rest] = stripped.rest;
-  if (id === undefined) return invalid("Missing the credential id to revoke");
-  if (rest.length > 0) return invalid(`Unexpected argument "${rest[0]}"`);
-  return { kind: "token.revoke", id };
-}
-
-/**
- * 把 `--ai-zen-dir` 摘出来写进 `process.env.AI_ZEN_DIR`，其余的词按原序交回。
- *
- * 写进环境变量而不是另带一份值：数据根只有 `resolveDataRoot()` 一个读法，多一条并行路径就多一份
- * 会与它不一致的地方，`HostApp` 装配时那边读的也是环境变量。
- */
-function takeDataRootOption(
-  argv: readonly string[],
-): { readonly rest: readonly string[] } | { readonly message: string } {
-  const rest: string[] = [];
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-
-    if (arg !== DATA_ROOT_FLAG) {
-      rest.push(arg);
-      continue;
-    }
-
-    const value = argv.at(index + 1);
-    if (value === undefined) return { message: `Missing value for "${DATA_ROOT_FLAG}"` };
-    process.env.AI_ZEN_DIR = value;
-    index += 1;
-  }
-
-  return { rest };
 }
 
 /** 只接受纯十进制数字串：`Number("")` 是 `0`，`Number(" 12 ")` 是 `12`，两者都不是用户想要的端口 */
