@@ -1,261 +1,148 @@
 # @ai-zen/agents-host
 
-## What it is
+[![npm version](https://img.shields.io/npm/v/@ai-zen/agents-host/alpha?label=npm)](https://www.npmjs.com/package/@ai-zen/agents-host)
+[![license](https://img.shields.io/npm/l/@ai-zen/agents-host)](https://github.com/ai-zen/agents/blob/main/LICENSE)
+[![unpacked size](https://img.shields.io/npm/unpacked-size/@ai-zen/agents-host)](https://www.npmjs.com/package/@ai-zen/agents-host)
 
-A local, resident service. It keeps sessions in one SQLite file, serves them over one WebSocket, and
-does the client side of the work: notices, forms, uploaded files, search, credentials.
+A resident service for AI-Zen agents: it keeps sessions, workspaces and messages in one SQLite file and serves them to terminal and desktop clients over a single WebSocket, so a client can disconnect, restart or be replaced without losing history. Agents are not its business — it starts them through `@ai-zen/agents-sdk` and keeps no register of which of them is alive.
 
-It is the half of the product that survives a restart. Agents themselves are not its business — it
-starts them through `@ai-zen/agents-sdk` and remembers nothing about which of them is alive. The
-process is a single `HostApp`, assembled once in `src/app.ts`; its command line is `src/cli.ts`.
+## Run it
 
-## How to use
-
-```bash
-npx -y @ai-zen/agents-host@alpha serve
+```console
+$ npx -y @ai-zen/agents-host@alpha serve --ai-zen-dir /tmp/ai-zen-demo --port 0
+Listening on ws://127.0.0.1:43769
+Version: 0.2.0-alpha.11
+Discovery file: /tmp/ai-zen-demo/run/host.json
+Logs: /tmp/ai-zen-demo/logs
+Credential file: /tmp/ai-zen-demo/run/token
 ```
 
-That is the whole startup: it creates the data root (`AI_ZEN_DIR`, default `~/.ai-zen`), writes the
-database and a factory configuration, prints the address it listens on, and records itself in
-`<data root>/run/host.json`:
+That is the whole startup. The data root is `AI_ZEN_DIR`, default `~/.ai-zen`; the first start creates the database, a factory `config.json`, `run/` and the capability directories, then prints the address it listens on and records itself in `run/host.json`. Without `--port` the service listens on 8790.
 
-```
-Listening on ws://127.0.0.1:8790
-Version: 0.2.0-alpha.2
-Discovery file: /home/you/.ai-zen/run/host.json
-Logs: /home/you/.ai-zen/logs
-Credential file: /home/you/.ai-zen/run/token
-```
+The port has three levels: the flag, then `<data root>/host.json`, then 8790. `0` lets the system assign one and is accepted only from the flag; an explicitly given port that is not an integer between 0 and 65535 is rejected, and a port already in use fails startup rather than silently moving to another one.
 
-A local instance also writes one usable credential into `run/token`, so a client on the same machine
-does not have to be handed one. For anything else — a public instance, or a device on another
-machine — mint one and keep the plaintext, because it is printed once:
+A local instance (the default) writes one usable credential into `run/token`, so a client on the same machine does not have to be handed one. `--public` listens on all interfaces instead of the loopback address, writes no token file, and expects credentials to be minted for the devices that connect:
 
-```bash
-agents-host token create --note "laptop"
+```console
+$ npx -y @ai-zen/agents-host@alpha token create --note laptop
+Credential: a89fe7ef-08cc-43ae-9da9-e8e144bdf9d0
+Note: laptop
+
+IdDPHsTS07kIRTx4O_P8qUmwyKsxSd4DjbSNPotBimM
+
+This token is shown only once; the store keeps only its SHA-256 digest
+Hand it to the device that connects, as the token that device presents
 ```
 
-Then talk to it. Every client speaks tRPC over that WebSocket, and the three calls below are the
-whole shape of driving a session: create the row, deliver a message, read the session back.
+## Talk to it
+
+Every client speaks tRPC over that one WebSocket. Nothing more than the public tRPC client (`npm i @trpc/client`) is needed to drive it from Node:
 
 ```ts
-// 1. a session row, and nothing else: no agent is woken, nothing is delivered
-const { session } = await api.session.create.mutate({ workspaceId: "w1", agentId: "default" });
+import { readFile } from "node:fs/promises";
+import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
-// 2. this one needs a live agent on that session; waking it first is the caller's job
-const { messageId } = await api.runtime.agent.send.mutate({
-  workspaceId: "w1",
-  agentId: "default",
-  sessionId: session.id,
-  messageId: "m-1",
-  content: "read the file",
+const root = "/tmp/ai-zen-demo";
+const host = JSON.parse(await readFile(`${root}/run/host.json`, "utf8"));
+const token = (await readFile(`${root}/run/token`, "utf8")).trim();
+
+const socket = createWSClient({
+  url: `ws://${host.host}:${host.port}`,
+  connectionParams: async () => ({ token }),
 });
+const api = createTRPCClient({ links: [wsLink({ client: socket })] });
 
-// 3. the row, the live state, the messages and the inbox in one answer
-const view = await api.session.open.query({ sessionId: session.id });
+const { version } = await api.host.version.query();
+console.log(version); // 0.2.0-alpha.11
 ```
 
-Two pieces of wiring are easy to get wrong. The credential travels in the **handshake frame**
-(`connectionParams` as `{ token }`), never in the query string; a connection that fails that check
-reaches no procedure and is closed. And the facts arrive on one subscription (`events`), not by
-polling — a client that only calls queries will look frozen.
+Two pieces of wiring are easy to get wrong. The credential travels in the handshake frame (`connectionParams` as `{ token }`), never in the query string; a connection that fails that check reaches no procedure and is closed. And the facts arrive on the single `events` subscription (`api.events.subscribe`), not by polling — a client that only calls queries will look frozen.
 
-There is no client in this repository. The terminal client lives in another one, and
-`@ai-zen/agents-client` — the package that builds a typed `TRPCClient<AppRouter>` for you — is
-private (it is inlined into its clients). If you are writing your own, that package is what you are
-re-implementing: one WebSocket, tRPC over it, the token in the handshake, the `events` subscription,
-and `data.hostCode` mapped back to an error code.
+Driving a session is four calls, each doing exactly the one thing it is named for: `session.create` writes a row and nothing else, `runtime.agent.wake` starts an agent on that row, `runtime.agent.send` delivers one message to the live agent, and `session.open` returns the row, the live state, the messages and the inbox in one answer. Nothing on the wire combines two of them; orchestration is the client's.
 
-## How it is put together
+## What it owns
 
-### What the host owns
+Each domain is a router under [`src/modules/`](https://github.com/ai-zen/agents/tree/main/packages/host/src/modules), and every procedure declares its own input and output on the procedure itself.
 
-| Domain                                     | Holds                                                                                                            |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `session`                                  | Session rows, messages, rewind, removal, the one-shot session (`runtime.agent.runOnce`)                          |
-| `workspace`                                | Project rows — one working directory each — plus the file list a client needs for `@` mentions                   |
-| `agent`                                    | The procedures that reach the live object: wake, deliver, the two switches, abort, kill, clear the inbox            |
-| `connection` / `credential`                | Every connection needs a credential; credentials are hashed in the database and can be revoked                   |
-| `notice` / `form` / `asset` / `search` | Client odds and ends: notices with a lifetime, forms waiting to be filled in, uploaded files, full-text search |
-| `handoff`                                  | Starting and cancelling a handoff, and the state a client reads while one runs                                   |
-| `config` / `mcp` / `agentDefinition`       | The editable files on disk: endpoints, models, image models, presets, MCP entries, agent definitions             |
-| `i18n`                                     | User-visible text, rendered where it is produced                                                                 |
-| `infra`                                    | Database, one-row-one-JSON tables, the event bus, errors, files, paths, version, the discovery file              |
+| Domain | Holds |
+|---|---|
+| `session` | Session rows, messages, rewind, removal, the one-shot run (`runtime.agent.runOnce`) |
+| `workspace` | One working directory per row, plus the file list a client needs for `@` mentions |
+| `runtime.agent` | Wake, send, `pauseInboxOutput` / `resumeInboxOutput`, abort, kill, clear the inbox |
+| `credential` | Every connection presents one; credentials are stored as SHA-256 digests and can be revoked |
+| `notice` `form` `asset` `search` `handoff` | Notices with a lifetime, forms waiting to be answered, uploaded bytes, full-text search, handoff state |
+| `config` `mcp` `agentDefinition` | The editable files on disk: endpoints, models, image models, presets, MCP entries, agent definitions |
 
-### What the host does not do
+## What it does not do
 
-It does not install an agent, keep the register of who is alive, decide when an ability container is
-disposed, judge whether a config is valid, merge MCP configuration, or manage connecting and
-reconnecting. Those belong to `@ai-zen/agents-sdk`; the host hands it four ports (how to build a
-container, how to open a session row, what a session is called right now, where to log) and otherwise
-only reads and writes files, tables and events. If a piece of host code starts answering "which
-config is in effect" or "which server should this connect to", it belongs one layer down.
+- It is not a database. One SQLite file, opened by one process on one machine; there is no server, no replication and no concurrent writer on the other side of a network. A deployment that needs several writers puts its own store behind its own service and keeps this one as the local owner.
+- It is not a message queue. A pending inbox survives a restart, but it belongs to one session and one agent: no acknowledgements, no redelivery, no competing consumers. Work that several processes must consume belongs in a broker.
+- It keeps no provider keys. An endpoint's `apiKey` sits in `<data root>/config.json` and comes back through `config.get` like any other field; nothing encrypts, redacts, rotates or audits it. An installation that must keep keys away from clients points `baseUrl` at its own gateway.
+- It is not the agent runtime. It does not install an agent, hold the register of who is alive, decide when a capability scope is disposed, judge whether a config is valid or merge MCP entries: that is `@ai-zen/agents-sdk`, and the host hands it the ports it needs.
 
-### The contract surface
+## Command line
 
-Every client talks to one thing: a tRPC router served over a single WebSocket (`applyWSSHandler` in
-`src/app.ts`), with one subscription for the facts the host publishes. The routers are grouped by
-domain in `src/modules/api/`:
-
-| Router            | Procedures                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session`         | `list` `create` `open` `rename` `autoTitle` `pin` `updateAutoHandoff` `updateThresholds` `updateModel` `updateThinkingLevel` `rewind` `delete`                   |
-| `workspace`       | `list` `create` `files` `rename` `delete`                                                                                                                        |
-| `runtime.agent`   | `wake` `send` `pauseOutput` `resumeOutput` `abort` `kill` `clearInbox` `runOnce`                                                                                  |
-| `runtime.scope`   | `reload`                                                                                                                                                         |
-| `asset`           | `get` `upload` `list`                                                                                                                                            |
-| `notice`          | `list` `delete` `deleteAll`                                                                                                                                      |
-| `form`            | `list` `answer`                                                                                                                                                  |
-| `handoff`         | `start` `cancel`                                                                                                                                                 |
-| `search`          | `messages` `sessions`                                                                                                                                            |
-| `config`          | `get` `update` `defaults.update`, plus `endpoints.*` `models.*` `imageModels.*` `presets.update` and the nested `agents.*` `mcp.*`                                |
-| `host`            | `version` `upgrade` `shutdown`                                                                                                                                   |
-| `events`          | one subscription, not a domain of actions                                                                                                                        |
-
-Each procedure declares its own input and output on the procedure itself; there is no second list of
-shapes anywhere.
-
-### The event stream
-
-`src/modules/events.ts` holds the one union of facts pushed to clients. Every entry is a change, never
-a stage:
-
-| Event               | Says                                                                             |
-| ------------------- | -------------------------------------------------------------------------------- |
-| `message.added`     | A message joined the transcript                                                  |
-| `message.changed`   | A message was updated in place (a stream filling in, a status flipping)          |
-| `message.removed`   | A message was deleted                                                            |
-| `subagent.message`  | A subagent said something; it never reaches the database, so it is its own event |
-| `agent.status`      | The live agent went working or idle                                              |
-| `agent.paused`      | One of the two switches changed, named by `side` (`input` / `output`)            |
-| `agent.alive`       | An agent was woken or killed                                                     |
-| `agent.inbox`       | The pending inbox of a session, whole                                            |
-| `session.changed`   | A session row changed; the whole row is carried                                  |
-| `session.removed`   | A session row is gone                                                            |
-| `session.handoff`   | A handoff started or finished for a session                                      |
-| `notice`            | A notice was published, with its scope and its level                             |
-| `notice.cleared`    | Notices were cleared: optionally one by id, optionally limited to a session      |
-| `form.requested`    | A form is waiting for the user to fill it in                                     |
-| `form.answered`     | A form was answered, and is gone                                                |
-
-### The contract surface does not fill in for clients
-
-Every procedure does exactly the one thing it is named for, and a client that wants two things makes
-two calls. There is no draft session: a session row is created with `session.create`, and the text in
-an input box is the client's state, not the host's. There is no wake-then-deliver shortcut: a session
-with no live agent answers `not_found` on `runtime.agent.send`, and calling `runtime.agent.wake` first is the client's
-orchestration. There is no confirmation step in `shutdown`, and no cost calculation in
-`session.delete` — the counts are already in `session.open`, so the client counts, asks, then calls.
-Deciding whether an unanswered blocking form should hold back the send button is likewise the
-client's, since only it knows what the user is doing.
-
-## Details
-
-### The command line
-
-| Command                         | Does                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| `agents-host serve`             | Start serving. This is also what runs when no subcommand is given         |
-| `agents-host stop`              | Stop the host recorded in `run/host.json`, by pid, after one confirmation |
-| `agents-host token create`      | Mint a credential and print its plaintext once                            |
-| `agents-host token list`        | List credentials with their state                                         |
-| `agents-host token revoke <id>` | Revoke one credential                                                     |
-| `agents-host version`           | Print the package version                                                 |
-| `agents-host help`              | Print usage                                                               |
-
-Options, as parsed in `src/cli.ts`:
-
-| Option               | Command                       | Meaning                                                                                                                                           |
-| -------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--port <n>`         | `serve`                       | Listen on that port. `0` lets the system assign one, and is only accepted here                                                                    |
-| `--host <addr>`      | `serve`                       | Listen on that address, overriding the one `--public` implies. It does not by itself change whether the instance counts as local; `--public` does |
-| `--public`           | `serve`                       | Listen on all interfaces instead of the loopback address                                                                                          |
-| `--ai-zen-dir <dir>` | all except `version` / `help` | Data root, written into `AI_ZEN_DIR` before anything reads it                                                                                     |
-| `--yes`              | `stop`                        | Skip the confirmation, for scripts                                                                                                                |
-| `--note <note>`      | `token create`                | A note stored with the credential, so a human can tell them apart                                                                                 |
-
-The port has three levels: the flag, then `<data root>/host.json`, then `8790`. A port that is
-explicitly given but is not a number between 0 and 65535 is rejected; a port already in use makes
-startup fail rather than silently moving to another one. `token` never starts a service: it opens the
-database, does its work and closes it.
-
-### Data root and the files under `run/`
-
-The data root is `AI_ZEN_DIR`, default `~/.ai-zen`:
-
+```console
+$ npx -y @ai-zen/agents-host@alpha help
+Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir <dir>]
+       agents-host stop [--yes] [--ai-zen-dir <dir>]
+       agents-host token create [--note <note>] [--ai-zen-dir <dir>]
+       agents-host token list [--ai-zen-dir <dir>]
+       agents-host token revoke <credential id> [--ai-zen-dir <dir>]
+       agents-host version
+       agents-host help
 ```
+
+`serve` is also what runs when no subcommand is given. `stop` reads `run/host.json`, asks once, sends `SIGTERM` and waits up to ten seconds; `--yes` skips the question for scripts. The `token` subcommands never start a service: they open the database, do their work and close it.
+
+| Option | Command | Meaning |
+|---|---|---|
+| `--port <n>` | `serve` | Listen on that port; `0` lets the system assign one |
+| `--host <addr>` | `serve` | Listen on that address, overriding the one `--public` implies |
+| `--public` | `serve` | Listen on all interfaces instead of the loopback address; no token file is written |
+| `--ai-zen-dir <dir>` | all except `version` / `help` | Data root, written into `AI_ZEN_DIR` before anything reads it |
+| `--yes` | `stop` | Skip the confirmation |
+
+## Files under the data root
+
+```text
 <data root>/
 ├── ai-zen.db               the whole machine's database
-├── assets/                 uploaded bytes
-├── config.json             user config
-├── host.json               the host's own settings (the port)
-├── reasoning-presets.json  thinking-level presets
+├── config.json             user config: endpoints, models, presets, agent definitions
 ├── mcp.json                user-level MCP entries
 ├── agents/  sub-agents/  skills/  tools/  mcp-oauth/
-├── logs/host.log
+├── assets/                 uploaded bytes, created on the first upload
+├── host.json               the host's own settings (the port), once one is set
+├── logs/host.log           created on the first log line
 └── run/
     ├── host.json           discovery file: who is serving on this machine
     ├── token               local credential delivery file
     └── next-version.json   upgrade pin: which version to launch next
 ```
 
-`run/host.json` is the only answer to "is a host running here, and where": pid, host, port, version,
-local, startedAt. On startup it is read first — if that pid is alive, this process binds nothing and
-reports the existing address; if the pid is gone, or the file is unreadable (in which case it is
-deleted), this process starts its own server and rewrites the file once its port is bound. Liveness
-is `kill(pid, 0)`, nothing else.
+`run/host.json` is the only answer to "is a host running here, and where": pid, host, port, version, local, startedAt. On startup it is read first — if that pid is alive, this process binds nothing and reports the existing address.
 
-`run/token` is written by a local instance, which is the default: it carries one usable credential so
-that a client on the same machine does not have to be handed one. If that credential has been
-revoked or no longer exists, startup mints a new one and writes it back, otherwise the machine could
-not connect to itself. A public instance (`--public`) does not write this file: on that machine
-credentials are minted with `agents-host token create` and handed to the devices that connect.
-Revoking affects only later connections; a connection that already shook hands stays.
+`run/next-version.json` is the upgrade pin, and it is separate from the exit code because the two answer different questions: the pin says which version to launch next, the exit code `75` says this exit was for an upgrade. The host neither installs packages nor re-executes itself; it verifies that the requested version is obtainable, writes the pin and exits.
 
-`run/next-version.json` is the upgrade pin and is separate from the exit signal, because the two
-answer different questions: the pin says which version to launch next, the exit code says whether
-this exit was for an upgrade. The host neither installs packages nor re-executes itself — it
-verifies that the requested version is obtainable, writes the pin, and exits with `75`.
+Failures that cross the wire are a `HostError` with one of eight codes — `not_found`, `invalid_params`, `conflict`, `busy`, `unsupported`, `config_invalid`, `not_available`, `unauthorized` — carried as `data.hostCode` beside the rendered message.
 
-### Errors on the wire
-
-Failures that cross the wire are a `HostError` with one of eight codes — `not_found`,
-`invalid_params`, `conflict`, `busy`, `unsupported`, `config_invalid`, `not_available`,
-`unauthorized` — carried as `data.hostCode` beside the rendered message and its `details`.
-
-### Build and what ships
-
-The published package is **two bundles**, not a file-per-module `tsc` tree:
+## Build and test
 
 ```bash
-npm run build   # tsc -p tsconfig.build.json (declarations only) && rolldown -c rolldown.config.mjs
-```
-
-`dist/cli.js` (the `bin`) and `dist/index.js` (the library entry) are rolldown bundles: `openai`,
-`zod`, `@trpc/server`, `ws` and the `@ai-zen/*` packages are compiled in, and only Node builtins stay
-external. `dependencies` is therefore empty, and that is the point of it: `npx -y
-@ai-zen/agents-host@<version>` used to download 126 MB of tarballs (35 MB of `openai`, plus 31 MB of
-TypeScript that npm installs because it is a non-optional peer of `@trpc/server`) and unpack 91 MB;
-that is a cold first launch of ten seconds or more. The bundle is a 1.9 MB tarball that installs in
-about a second. Declarations still come from `tsc`, which is the only job `tsconfig.build.json` has.
-
-The version is injected at build time as `__HOST_VERSION__` (see `src/infra/version.ts`): after
-bundling there is no `dist/<module>/` layout, so `import.meta.url` no longer sits two levels below
-the package root.
-
-### Tests
-
-```bash
-npm run pretest                                 # tsc --noEmit -p tsconfig.test.json
-npx vitest run                                  # domain tests: no ports, no real disk
+npm run build                                   # tsc (declarations) && rolldown
+npm test                                        # tsc --noEmit, then the domain tests
 npx vitest run --config vitest.e2e.config.ts    # a real host: real port, real disk, real WebSocket
 ```
 
-The default suite runs every `src/**/*.test.ts` and skips the end-to-end files, so it stays a switch
-that only looks at the repository. The end-to-end suite runs only `src/**/*.e2e.test.ts`, each one
-starting a host, connecting a real `ws` client and asking a local OpenAI-compatible endpoint for a
-streamed answer, against a temporary data root. `npm test` runs the type check and the default suite;
-`npm run test:e2e` runs the type check and the end-to-end suite.
+The published package is two rolldown bundles, `dist/cli.js` (the `bin`) and `dist/index.js` (the library entry), with `openai`, `zod`, `@trpc/server`, `ws` and the `@ai-zen/*` packages compiled in and only Node builtins left external. `dependencies` is therefore empty, and that is the point: 1.2 MB unpacked, with no dependency tree for `npx` to resolve before the first line is printed. The version is injected at build time as `__HOST_VERSION__`.
+
+## Documentation
+
+- [Host guide](https://github.com/ai-zen/agents/blob/main/docs/en/host.md) — the service, its files and its lifetime
+- [Getting started](https://github.com/ai-zen/agents/blob/main/docs/en/getting-started.md) — the whole product, from install to a first session
+- [`@ai-zen/agents-client`](https://github.com/ai-zen/agents/blob/main/packages/client/README.md) — the connection layer a terminal or desktop client uses
+- [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) — the runtime this service drives
+- [Issues](https://github.com/ai-zen/agents/issues) — bug reports and feature requests
 
 ## License
 
