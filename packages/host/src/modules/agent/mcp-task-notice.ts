@@ -4,6 +4,8 @@ import type { McpTaskNotice, McpTaskNoticePort, SdkAgent } from "@ai-zen/agents-
 
 import type { LogSink } from "@ai-zen/agents-logger";
 
+import { describeError } from "../../infra/errors.js";
+
 /** 投递这一条要用到的两件事，都由装配根从运行时现取 */
 export interface McpTaskNoticeDeps {
   /**
@@ -57,7 +59,7 @@ export function createMcpTaskNoticePort(deps: McpTaskNoticeDeps): McpTaskNoticeP
         deps.log.warn(
           `MCP task "${notice.taskId}" of "${notice.server}" could not be delivered to session ` +
             `"${sessionId}"; the notice is dropped`,
-          { error },
+          { error: describeError(error) },
         );
         return false;
       }

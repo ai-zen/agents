@@ -1,6 +1,6 @@
 import type { LogSink } from "@ai-zen/agents-sdk";
 
-import { HostError } from "../../infra/errors.js";
+import { HostError, describeError } from "../../infra/errors.js";
 import { writeVersionPin } from "../../infra/versionPin.js";
 import type { Translator } from "../i18n/index.js";
 
@@ -92,7 +92,7 @@ export async function registryHasVersion(version: string, log: LogSink): Promise
     const response = await fetch(url);
     return response.ok;
   } catch (error) {
-    log.warn(`Cannot reach the registry for "${url}"`, { error });
+    log.warn(`Cannot reach the registry for "${url}"`, describeError(error));
     return false;
   }
 }

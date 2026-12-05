@@ -21,7 +21,7 @@ import { WebSocketServer } from "ws";
 
 import { createBus } from "./infra/bus.js";
 import { openDatabase } from "./infra/db.js";
-import { HostError } from "./infra/errors.js";
+import { HostError, describeError } from "./infra/errors.js";
 import { clearHostFile, isProcessAlive, readHostFile, writeHostFile } from "./infra/hostFile.js";
 import { hostPaths, resolveDataRoot, type HostPaths } from "./infra/paths.js";
 import { resolveHostVersion } from "./infra/version.js";
@@ -34,6 +34,7 @@ import { CrashNotice } from "./modules/agent/crash-notice.js";
 import { HostObserver } from "./modules/agent/observer.js";
 import { ReloadWindow } from "./modules/agent/reload-window.js";
 import type { HostApiDeps } from "./modules/api/deps.js";
+import { failureLog } from "./modules/api/errors.js";
 import { createAppRouter } from "./modules/api/router.js";
 import { connectionParams } from "./modules/api/trpc.js";
 import { AssetService } from "./modules/asset/service.js";
@@ -317,8 +318,13 @@ export class HostApp {
      *
      * 定在这里而不是观察者旁边：装配会话的材料（`materialsFor`）也要把插件钩子里的失败交给同一条
      * 出口，而它在造运行时那一处就用得上这一个。
+     *
+     * `describeError` 不是装饰：`Error` 的 `message` / `stack` / `cause` 都不在可枚举属性里，
+     * 直接写 `{ error }` 落盘的是 `{"error":{}}` —— 这一格此前就是这么写的，于是这条出口上的
+     * 每一次失败都只留下了一个空对象。
      */
-    const onError = (error: unknown, what: string): void => this.log.error(what, { error });
+    const onError = (error: unknown, what: string): void =>
+      this.log.error(what, describeError(error));
 
     /**
      * MCP 任务终态通知的投递口（SDK 定形状、这里实现）。
@@ -621,6 +627,17 @@ export class HostApp {
         // 全局设置，不挂在连接上；也没有哪一处 procedure 要问「谁连着」。
         return {};
       },
+      /**
+       * 每一次调用失败都在这里留一行。
+       *
+       * tRPC 只把原始错误交给这一格：客户端拿到的是格式化之后那一帧，里面刻意没有栈（见
+       * `modules/api/errors.ts` 的 `FailureShape`）。这一格此前没接，于是 `/sessions` 那一次
+       * 输出校验失败在 `host.log` 里一个字都没有 —— 「原文进日志」这句话当时没有落点。
+       */
+      onError: (failure) => {
+        const logged = failureLog(failure);
+        this.log[logged.level](logged.message, logged.detail);
+      },
     });
 
     this.listening = { on: "self", server, ready };
@@ -670,7 +687,7 @@ export class HostApp {
         (error: unknown) => {
           // 收尾没做完也要退：pin 已经写上，留着这个进程只会占着端口，而拉起那一侧要的正是
           // 它让开
-          this.log.error("Upgrade shutdown did not complete", { error });
+          this.log.error("Upgrade shutdown did not complete", describeError(error));
           this.exit(UPGRADE_EXIT_CODE);
         },
       );
@@ -695,7 +712,7 @@ export class HostApp {
         () => this.exit(0),
         (error: unknown) => {
           // 收尾没做完也要退：留着这个进程只会占着端口，而它已经不服务了
-          this.log.error("Shutdown did not complete", { error });
+          this.log.error("Shutdown did not complete", describeError(error));
           this.exit(1);
         },
       );

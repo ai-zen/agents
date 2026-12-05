@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import type { Agent } from "@ai-zen/agents-core";
 
+import { describeError } from "../../infra/errors.js";
+
 export interface CrashDumpInput {
   /** 落盘目录（`<数据根>/logs/crash`） */
   readonly dir: string;
@@ -23,7 +25,11 @@ export async function writeCrashDump(input: CrashDumpInput): Promise<string> {
   const body = `${JSON.stringify(
     {
       capturedAt: new Date().toISOString(),
-      error: input.error,
+      // 顶层这一格是这份现场的主角，先摊开再交给 `JSON.stringify`：`AgentError` 自带 `toJSON()`
+      // （履行的是「落库只要 `{code, message}` 能重建」，见 core 的 `AgentError`），而
+      // `JSON.stringify` 先调 `toJSON()` 再调 replacer —— 它落到 replacer 手上时已经不是 `Error`
+      // 了，栈与 `cause` 在这一步之前就没了
+      error: describeError(input.error),
       messages: input.agent.messages,
     },
     errorToPlain,
@@ -38,9 +44,16 @@ function fileNameOf(sessionId: string): string {
   return sessionId.replace(/[^A-Za-z0-9._-]/g, "_");
 }
 
-/** `JSON.stringify` 把 `Error` 折成 `{}`：摊开它，否则文件里最该读的那一格是空的 */
+/**
+ * `JSON.stringify` 把 `Error` 折成 `{}`：摊开它，否则文件里最该读的那一格是空的。
+ *
+ * 摊法就是日志那一套（`describeError`）：`message` / `stack` / 它自己带的 `code`、以及 `cause`
+ * 链。后一条是这份文件的关键：`AgentError` 的那句话常常只是「流断了」，真正说明白原因的是它
+ * `cause` 上那个带着 HTTP 状态与响应体的错误 —— 只留外层一句，这份现场就白存了。
+ *
+ * 走得到这里的是消息数组里那些没有 `toJSON()` 的错误（顶层那个已经在上面摊开过了）。
+ */
 function errorToPlain(_key: string, value: unknown): unknown {
-  if (!(value instanceof Error)) return value;
-  const code = (value as { code?: unknown }).code;
-  return { name: value.name, message: value.message, stack: value.stack, code };
+  return value instanceof Error ? describeError(value) : value;
 }
+

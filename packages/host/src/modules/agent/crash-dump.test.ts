@@ -90,6 +90,27 @@ describe("writeCrashDump", () => {
     expect(written.error).toMatchObject({ code: "stream-failed", message: "流断了" });
   });
 
+  it("`cause` 链也在：外层那句只是「流断了」，说明白原因的是它里面那一层", async () => {
+    const dir = crashDir();
+    // 真实形状：厂商拒了，`AgentError` 包着那个带 HTTP 状态与响应体的错误
+    const caused = Object.assign(new Error("HTTP 500: the endpoint is down"), { status: 500 });
+    const file = await writeCrashDump({
+      dir,
+      sessionId: "s-2",
+      agent: agentWith("m-2"),
+      error: new AgentError("request-failed", "流断了", { cause: caused }),
+    });
+
+    const written = JSON.parse(readFileSync(file, "utf8")) as {
+      error: { name: string; message: string; cause?: { message?: string; status?: number } };
+    };
+    expect(written.error).toMatchObject({ name: "AgentError", message: "流断了" });
+    expect(written.error.cause).toMatchObject({
+      message: "HTTP 500: the endpoint is down",
+      status: 500,
+    });
+  });
+
   it("目录写不进去：抛出去，由调用方那一拍接住", async () => {
     const root = mkdtempSync(join(tmpdir(), "crash-"));
     roots.push(root);

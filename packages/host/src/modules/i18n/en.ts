@@ -40,7 +40,12 @@ export const en: Record<string, string> = {
     'The MCP config "{path}" has no server named "{name}"',
   "会话 {sessionId} 没有运行中的 Agent，先运行它再投递":
     'Session "{sessionId}" has no running agent; start the session before sending',
-  "宿主内部出错，这次调用没有完成": "Internal host failure: the call did not complete",
+  "宿主内部出错，这次调用没有完成：{original}":
+    "Internal host failure: the call did not complete: {original}",
+  "这次调用的入参不合法：{original}": "The input of this call is not valid: {original}",
+  "宿主返回的数据不符合契约，这是宿主自己的问题：{original}":
+    "The host returned data that does not match its own contract (a host bug): {original}",
+  "下游那一步没成：{original}": "A downstream step failed: {original}",
   "{version} 不是一个具体的版本号：挑版本是客户端的事，宿主只认一个号":
     '"{version}" is not a concrete version: picking one is the client\'s job, the host takes a single number',
   "{version} 在 registry 上没有，磁盘上也不是这一版":
