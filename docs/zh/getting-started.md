@@ -117,7 +117,7 @@ const messages = await agent.runOnce("把这段错误日志归个类");
 console.log(messages.at(-1)?.content);
 ```
 
-这里没有数据库、没有常驻进程、没有对外接口。`bootstrap()` 补齐目录、`config.json`、默认 agent、默认子代理与出厂技能，已有文件不覆盖。
+这里没有数据库、没有常驻进程、没有对外接口。`bootstrap()` 补齐目录、`config.json`、默认 agent 与默认子代理，已有文件不覆盖。
 
 ## 下一步
 

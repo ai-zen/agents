@@ -6,7 +6,7 @@ A skill is a guidance document for the model. Unlike a tool it is not a callable
 
 ```
 skills/
-└── handoff/
+└── release-notes/
     ├── SKILL.md
     └── references/
         └── template.md
@@ -20,16 +20,16 @@ A skill is a directory whose name is its id. It must contain `SKILL.md` and may 
 
 ```markdown
 ---
-name: handoff
-description: Write a task handoff document — when you stop work and leave the session…
+name: release-notes
+description: Turn this release's changes into user-facing release notes
 license: MIT
 compatibility: needs the read and write tools
 sub-agent: true
 metadata:
-  custom: "false"
+  owner: platform
 ---
 
-# Handoff Document Writing Standard
+# Release Notes Writing Standard
 …
 ```
 
@@ -40,7 +40,7 @@ metadata:
 | `license` | Optional |
 | `compatibility` | Optional, at most 500 characters |
 | `sub-agent` | When `true`, the skill can run in sub-agent mode; see below |
-| `metadata` | Optional key-value pairs. A factory skill uses `custom: "true"` to mean "user-owned, do not overwrite me" |
+| `metadata` | Optional key-value pairs, passed to the model with the skill |
 
 A file without `name` is not treated as a skill and is skipped during discovery. Validation failures (name too long, name not matching the directory, empty `description`, and so on) write one line to the log sink, and the skill is still collected — validation tells a human what is wrong, it is not an admission gate.
 
@@ -76,13 +76,12 @@ A skill marked `sub-agent: true` can take on a whole task:
 
 The parent model receives only the content of the last message.
 
-## Factory skills
+## The skill used for handoff
 
-`bootstrap()` releases the `handoff` skill to `<data root>/skills/handoff/SKILL.md`. The nine-section format and the writing rules for handoff documents live there.
-
-It is managed by the factory sync: unless `metadata.custom` is `"true"`, every `bootstrap()` overwrites it with the current version. To keep your own edits, set that field to `"true"`.
-
-If the skill cannot be read from disk, writing a handoff falls back to a built-in template — a fuse, not a second source of truth.
+The SDK does not release any skill with a version: writing a handoff document uses the built-in
+template (`FALLBACK_HANDOFF_TEMPLATE`). To have handoff follow a set of rules of your own, put
+`skills/handoff/SKILL.md` in any of the four layers and pass that directory to `HandoffService`
+(`skillDirs`); when nothing is found there, the built-in template is used.
 
 ## Permissions
 

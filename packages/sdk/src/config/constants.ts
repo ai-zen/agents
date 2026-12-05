@@ -17,7 +17,7 @@ export const DEFAULT_AGENT_DEFINITION: Omit<AgentDefinition, "createdAt" | "upda
   id: DEFAULT_AGENT_ID,
   name: "Default Assistant",
   description: "The default AI assistant, suited for everyday Q&A and task execution.",
-  // 出厂的两条线：窗口的 40% 触发交接、80% 请求前阻断（与 `DEFAULT_HANDOFF_THRESHOLD` 同一口径）
+  // 出厂的两条线：窗口的 40% 触发交接、80% 请求前阻断
   tokenThresholds: { handoff: 400_000, guard: 800_000 },
   messages: [
     Message.System(`You are a witty, rigorous and reliable assistant. Always reply in the same language the user writes in. Current operating system: ${process.platform}.

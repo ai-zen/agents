@@ -11,8 +11,7 @@ import {
   DEFAULT_MCP_CONFIG,
   CONFIG_SUB_DIRS,
 } from "./constants.js";
-import { FACTORY_SKILLS, isCustomSkill } from "./factory-skills.js";
-import { normalizeConfig, thresholdsFromModelRow } from "./normalize.js";
+import { normalizeConfig } from "./normalize.js";
 
 /**
  * 配置坏了、已经按出厂恢复之后的回调（参数是坏掉的那个文件路径）。
@@ -137,54 +136,6 @@ export class ConfigManager {
   }
 
   /**
-   * 把老配置里模型行上的两条阈值线搬到 agent 定义上（一次性）。
-   *
-   * 为什么在这一层做：阈值现在归 agent，而「这个 agent 当初用的模型」只有它能算出来
-   *（定义上的 `modelId` → `config.defaultModel`）。读的值是**未归一**的那份配置 —— 归一之后模型
-   * 行上就没有 `tokenThresholds` 了，所以这一步必须排在 `ensureDefaultConfig()` 之前。
-   *
-   * 只补缺的：已经有 `tokenThresholds` 的 agent 一个字都不动（用户可能已经改过），也不做
-   * 「从模型再算一遍」那种会悄悄覆盖用户选择的动作。
-   *
-   * @returns 实际写入的 agent id 列表
-   */
-  async ensureAgentThresholds(raw: AppConfig): Promise<string[]> {
-    const written: string[] = [];
-
-    for (const dir of [join(this.basePath, "agents"), join(this.basePath, "sub-agents")]) {
-      let files: string[];
-      try {
-        files = (await fs.readdir(dir)).filter((file) => file.endsWith(".json"));
-      } catch (error) {
-        // 目录还没建是首次启动的正常路径
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-        throw error;
-      }
-
-      for (const file of files) {
-        const path = join(dir, file);
-        const definition = JSON.parse(await fs.readFile(path, "utf-8")) as AgentDefinition;
-        if (definition.tokenThresholds !== undefined) continue;
-
-        const modelId = definition.modelId ?? raw.defaultModel;
-        const migrated: AgentDefinition = {
-          ...definition,
-          tokenThresholds: thresholdsFromModelRow(raw.models ?? [], modelId),
-          updatedAt: new Date().toISOString(),
-        };
-
-        await fs.writeFile(path, JSON.stringify(migrated, null, 2), "utf-8");
-        written.push(definition.id);
-        this.logger.info?.(
-          `[ConfigManager] 阈值搬到 agent：${definition.id}（按模型 ${modelId ?? "未知"} 的两条线）`,
-        );
-      }
-    }
-
-    return written;
-  }
-
-  /**
    * 确保 basePath/agents/default.json 存在。
    *
    * - default.json 已存在且 custom === true → 用户声明为自定义，不替换提示词
@@ -300,62 +251,12 @@ export class ConfigManager {
     subAgent: AgentDefinition | null;
   }> {
     await this.ensureDirs();
-    // 阈值搬家：把老配置里模型行上的两条线落到 agent 文件里。
-    // 顺序不能反 —— 必须先读**未归一**的那一份，归一之后模型行上就没有这一格了。
-    const raw = await this.readRaw();
-    if (raw) await this.ensureAgentThresholds(raw);
-
-    // 再把配置读到当前形状（内含补位），从里面取 `defaultModel` 去补默认 Agent 的模型
     const config = await this.ensureDefaultConfig();
     this.knownModelIds = new Set((config.models ?? []).map((m) => m.id));
     const agent = await this.ensureDefaultAgent();
     const subAgent = await this.ensureDefaultSubAgent();
     await this.ensureDefaultMcpConfig();
-    await this.ensureFactorySkills();
     return { config, agent, subAgent };
-  }
-
-  /**
-   * 释放 / 同步出厂 Skill。
-   *
-   * 覆盖策略与 `syncManagedConfig` 同构：
-   *   - 磁盘上不存在 → 写入出厂内容；
-   *   - 存在且 frontmatter 标了 `custom: "true"` → 用户自有，原样保留；
-   *   - 存在但未标 → 视为出厂托管，同步为当前版本内容（内容相同则不写盘）。
-   *
-   * @returns 实际写入的 Skill id 列表（内容未变化 / 用户自有 均不计入）
-   */
-  async ensureFactorySkills(): Promise<string[]> {
-    const written: string[] = [];
-
-    for (const skill of FACTORY_SKILLS) {
-      const dir = join(this.basePath, "skills", skill.id);
-      const file = join(dir, "SKILL.md");
-
-      // 读不出来 ≠ 不存在：只有 ENOENT 才能当「还没释放过」，否则下面会拿出厂内容把它盖掉
-      let existing: string | null = null;
-      try {
-        existing = await fs.readFile(file, "utf-8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          this.logger.error(
-            `[ConfigManager] 出厂 Skill「${skill.id}」读不出来，本次不覆盖：${String(error)}`,
-          );
-          continue;
-        }
-      }
-
-      // 用户声明自有 → 永不覆盖
-      if (existing != null && isCustomSkill(existing)) continue;
-      // 内容已一致 → 不重复写盘
-      if (existing === skill.content) continue;
-
-      await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(file, skill.content, "utf-8");
-      written.push(skill.id);
-    }
-
-    return written;
   }
 
   get mcpPath(): string {

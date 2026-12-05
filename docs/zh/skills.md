@@ -6,7 +6,7 @@
 
 ```
 skills/
-└── handoff/
+└── release-notes/
     ├── SKILL.md
     └── references/
         └── template.md
@@ -20,16 +20,16 @@ skills/
 
 ```markdown
 ---
-name: handoff
-description: Write a task handoff document — when you stop work and leave the session…
+name: release-notes
+description: 把这一版的改动写成一份给用户看的发布说明
 license: MIT
 compatibility: 需要 read 与 write 工具
 sub-agent: true
 metadata:
-  custom: "false"
+  owner: platform
 ---
 
-# Handoff Document Writing Standard
+# Release Notes Writing Standard
 …
 ```
 
@@ -40,7 +40,7 @@ metadata:
 | `license` | 可选 |
 | `compatibility` | 可选，最长 500 字符 |
 | `sub-agent` | 写 `true` 时这个技能可以在子代理模式下运行，见下文 |
-| `metadata` | 可选，一组键值对。出厂技能用它标 `custom: "true"` 表示「用户自有，不要覆盖我」 |
+| `metadata` | 可选，一组键值对，随技能一起交给模型 |
 
 没有 `name` 的文件不会被当成技能：发现时直接跳过。校验不合规（名字太长、与目录名不一致、`description` 为空等）只往日志口写一行，技能照样收录——校验是为了告诉人哪里写错了，不是准入。
 
@@ -76,13 +76,11 @@ metadata:
 
 父模型只收到最后一条消息的内容。
 
-## 出厂技能
+## 交接用的技能
 
-`bootstrap()` 会把 `handoff` 技能释放到 `<数据根>/skills/handoff/SKILL.md`。交接文档的九节格式与写作规则都在那一份里。
-
-它受出厂同步管理：`metadata.custom` 不是 `"true"` 时，每次 `bootstrap()` 都用当前版本覆盖它。自己改的版本想留住，就把那一格改成 `"true"`。
-
-磁盘上读不到这份技能时，写交接文档会退回内置的兜底模板——保险丝，不是第二真相源。
+SDK 不随版本释放任何技能：写交接文档时用的是 SDK 里那份内置模板（`FALLBACK_HANDOFF_TEMPLATE`）。
+如果想让交接按自己的一套写，把 `skills/handoff/SKILL.md` 放进四层目录里的任意一层，
+并在构造 `HandoffService` 时把那个目录交给它（`skillDirs`）；读不到就退回内置模板。
 
 ## 权限
 

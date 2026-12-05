@@ -115,7 +115,7 @@ const messages = await agent.runOnce("classify this error log");
 console.log(messages.at(-1)?.content);
 ```
 
-No database, no resident process, no network interface. `bootstrap()` creates the directories, `config.json`, the default agent, the default sub-agent and the factory skills; existing files are never overwritten.
+No database, no resident process, no network interface. `bootstrap()` creates the directories, `config.json`, the default agent and the default sub-agent; existing files are never overwritten.
 
 ## Next
 

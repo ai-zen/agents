@@ -166,8 +166,7 @@ export interface AgentDefinition {
    * 它是策略，不是事实：同一个模型可以被一个每轮都要长上下文的 agent 和一个短任务 agent 共用，
    * 两条线该画在哪里是 agent 的事。模型那一行只声明窗口（`contextWindow`）。
    *
-   * 必填的意思是「没有缺省」：不写就没有触发线，那不是一个设计意图，是当初没人写。老配置里的
-   * 值由一次显式迁移落到这里（见 `ConfigManager.ensureAgentThresholds`）。
+   * 必填的意思是「没有缺省」：不写就没有触发线，那不是一个设计意图，是当初没人写。
    */
   tokenThresholds: TokenThresholds;
   /**

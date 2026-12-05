@@ -46,7 +46,7 @@
 
 ## 交接文档
 
-落在 `<项目>/.ai-zen/handoffs/<时间戳>.md`。写作规则是一条出厂技能（`<数据根>/skills/handoff/SKILL.md`），核心约束：
+落在 `<项目>/.ai-zen/handoffs/<时间戳>.md`。写作规则来自 SDK 里的内置模板（`FALLBACK_HANDOFF_TEMPLATE`），核心约束：
 
 - 停止推进：不实现新功能、不继续未完成的任务、不顺手修 bug、不重构
 - 不许向用户提问、不许讨论方案、不许请求确认

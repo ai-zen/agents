@@ -51,7 +51,7 @@ node packages/host/dist/cli.js serve --ai-zen-dir /srv/ai-zen
 | `modelId` | 这一段用什么模型；`null` 表示当前指不到任何可用模型 |
 | `thinkingLevel` | 思考档位；`null` 表示跟随定义 |
 | `autoHandoff` | 撞上软线时自动交接，还是先问一句 |
-| `handoffThreshold` / `guardThreshold` | 会话级的阈值覆盖；`null` 表示用模型定义上的值 |
+| `handoffThreshold` / `guardThreshold` | 会话级的阈值覆盖；`null` 表示用 AgentDefinition 上的值 |
 | `lineage` | 谁开的这一段；`null` 表示用户建的 |
 | `name`、`nameSource` | 名字，以及它从哪儿来（占位、自动、用户、交接存档） |
 

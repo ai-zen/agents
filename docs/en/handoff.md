@@ -46,7 +46,7 @@ That instruction carries the source label `handoff-resume`, separate from the la
 
 ## The document
 
-It is written to `<project>/.ai-zen/handoffs/<timestamp>.md`. The writing rules are a factory skill (`<data root>/skills/handoff/SKILL.md`); the core constraints:
+It is written to `<project>/.ai-zen/handoffs/<timestamp>.md`. The writing rules come from the built-in template in the SDK (`FALLBACK_HANDOFF_TEMPLATE`); the core constraints:
 
 - Stop advancing: no new features, no unfinished tasks, no drive-by bug fixes, no refactoring
 - No questions to the user, no discussion of approaches, no request for confirmation

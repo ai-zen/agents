@@ -100,13 +100,8 @@ export {
 } from "./config/ConfigManager.js";
 export type { ConfigRecoveredHandler } from "./config/ConfigManager.js";
 
-// 出厂资产 — 出厂 Skill（随版本释放到 <basePath>/skills/）
-export {
-  FACTORY_SKILLS,
-  HANDOFF_SKILL_ID,
-  FALLBACK_HANDOFF_TEMPLATE,
-  isCustomSkill,
-} from "./config/factory-skills.js";
+// 交接文档的模板（出厂不再释放 SKILL.md）
+export { HANDOFF_SKILL_ID, FALLBACK_HANDOFF_TEMPLATE } from "./config/factory-skills.js";
 
 // CRUD — 实体仓储（仅 Agent 定义等能力实体）
 export { EntityRepository } from "./shared/EntityRepository.js";
