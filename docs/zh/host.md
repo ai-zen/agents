@@ -17,7 +17,7 @@ node packages/host/dist/cli.js serve --ai-zen-dir /srv/ai-zen
 
 ```
 ~/.ai-zen/
-├── config.json        端点、模型、默认模型、上下文阈值、刷新时机等
+├── config.json        端点、模型、默认模型、工具输出上限等
 ├── agents/            agent 定义
 ├── sub-agents/        子代理定义
 ├── skills/            技能

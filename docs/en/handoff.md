@@ -4,7 +4,7 @@ When the context fills up, this runtime does not summarise and compress. It stop
 
 ## Two thresholds
 
-Thresholds live on the model definition (`tokenThresholds`) and can be overridden per session:
+Thresholds live on the agent definition (`tokenThresholds`) and can be overridden per session:
 
 | Threshold | Meaning | Who reads it |
 |---|---|---|
@@ -13,7 +13,7 @@ Thresholds live on the model definition (`tokenThresholds`) and can be overridde
 
 The factory values are 40% and 80% of the window. Both are absolute numbers: whatever the configuration says is what applies, with no multiplier arithmetic. Above the hard line no request is sent at all — better an error than paying for a request that cannot succeed.
 
-On the session row, `handoffThreshold` / `guardThreshold` of `null` follow the model definition. `autoHandoff` of `true` hands off with the `self` executor directly; anything else asks first, and an answer of "do not hand off" is remembered for that session so it is not asked again.
+On the session row, `handoffThreshold` / `guardThreshold` of `null` follow the agent definition. `autoHandoff` of `true` hands off with the `self` executor directly; anything else asks first, and an answer of "do not hand off" is remembered for that session so it is not asked again.
 
 ## Two kinds
 

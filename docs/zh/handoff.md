@@ -4,7 +4,7 @@
 
 ## 两条阈值
 
-阈值写在模型定义上（`tokenThresholds`），也可以在会话上覆盖：
+阈值写在 `AgentDefinition` 上（`tokenThresholds`），也可以在会话上覆盖：
 
 | 阈值 | 语义 | 谁在读 |
 |---|---|---|
@@ -13,7 +13,7 @@
 
 出厂口径是窗口的 40% 与 80%。两条都是绝对值，配置里写多少就是多少，不做倍数换算。硬线之上不再发请求：宁可报错，也不为一次注定失败的请求付费。
 
-会话行上的 `handoffThreshold` / `guardThreshold` 为 `null` 时跟随模型定义。`autoHandoff` 为 `true` 时直接以 `self` 方式交接；不为 `true` 时先问一句，答「不交接」就按那个处置策略继续，不再问。
+会话行上的 `handoffThreshold` / `guardThreshold` 为 `null` 时跟随 `AgentDefinition`。`autoHandoff` 为 `true` 时直接以 `self` 方式交接；不为 `true` 时先问一句，答「不交接」就按那个处置策略继续，不再问。
 
 ## 两档
 

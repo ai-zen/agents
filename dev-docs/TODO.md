@@ -91,8 +91,8 @@
    带图片的那一档：chat 面的工具消息只剩文字、媒体挂到下一条 user 消息；Responses 面内联
    `input_image`。
 2. ~~`tokenThresholds` 还在模型上~~（已搬）。它现在是 `AgentDefinition` 上的必填项：
-   不写不是一个状态，是当初没人写。老配置里的值由 `ConfigManager.ensureAgentThresholds()`
-   在归一之前读一次，按每个 agent 的生效模型算出来写进它的文件（只补缺的）。
+   不写不是一个状态，是当初没人写。原先还有一段「按每个 agent 的生效模型算出来、写进它的文件」的补位，
+   后来连同其余配置迁移一起删了 —— 这个项目没有旧版本，缺这一格的配置文件本来就不该存在。
 3. ~~`view_image` 与内容块读配置里的 `vision`~~（已改）。「图片算不算支持」现在只有一处派生
    （`models/declaration.ts` 的 `declarationOf`），装配模型与工具可用性共读它。模型面板与状态栏
    仍在读 `vision`，那一处要等面板改读 `declaration` 时一起。

@@ -52,7 +52,7 @@
 | `scope/plugins/skills/`、`subagents/`、`usertools/` | 三类磁盘来源的发现与派活：技能、subagent 定义、用户自己的脚本工具 |
 | `scope/plugins/mcp/` | MCP 的三件事：五层合并发现、连接与重连管理、把服务器摊成工具与资源 |
 | `scope/plugins/peers/` | 平级会话的**三个工具**：`create_session` / `read_session_status` / `post_message`。它们不自己实现能力，只认一个三方法的端口（`create` 建完立刻回、`status` 现读加最近一句摘要、`send` 投递不等结果） |
-| `config/` | 磁盘配置：读写、出厂托管与对齐、恢复出厂、坏文件修复、思考档位表、出厂技能 |
+| `config/` | 磁盘配置：读写、出厂托管与对齐、恢复出厂、坏文件修复、思考档位表 |
 | `crud/` | 定义仓储：一个实体一个文件（助手、subagent） |
 | `agent-plugins/` | 装到 agent 身上的插件：自动交接、自动刷新工具、硬线防护、把硬线装到 subagent 上、未知工具提示 |
 | `shared/` / `types/` | 日志口、错误、实体仓储基类、内容块小工具；配置与定义的形状 |

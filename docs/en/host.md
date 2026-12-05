@@ -17,7 +17,7 @@ The data root comes from `AI_ZEN_DIR` or `--ai-zen-dir` and defaults to `~/.ai-z
 
 ```
 ~/.ai-zen/
-├── config.json        endpoints, models, default model, context thresholds, refresh timing
+├── config.json        endpoints, models, default model, tool output limit
 ├── agents/            agent definitions
 ├── sub-agents/        sub-agent definitions
 ├── skills/            skills
@@ -51,7 +51,7 @@ A session is one row in the database plus some messages. It exists indefinitely:
 | `modelId` | Which model this session uses; `null` means no usable model is currently reachable |
 | `thinkingLevel` | Thinking level; `null` follows the definition |
 | `autoHandoff` | Whether crossing the soft line hands off automatically or asks first |
-| `handoffThreshold` / `guardThreshold` | Session-level threshold overrides; `null` uses the values on the model definition |
+| `handoffThreshold` / `guardThreshold` | Session-level threshold overrides; `null` uses the values on the agent definition |
 | `lineage` | Which session opened this one; `null` means a user created it |
 | `name`, `nameSource` | The name, and where it came from (placeholder, automatic, user, handoff archive) |
 
