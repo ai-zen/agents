@@ -330,14 +330,27 @@ async function callResultToContent(
   env: ToolEnv,
   media: MediaContext,
 ): Promise<AgentNS.MessageContent> {
-  const result = (raw ?? {}) as { content?: any[]; isError?: boolean };
+  const contents = ((raw ?? {}) as { content?: any[] }).content ?? [];
+  // Promise.all 保序：文本与媒体的相对位置不变
+  const sections = await Promise.all(contents.map((block) => toMessageSection(block, media)));
+  return await contentOf(sections, raw, env);
+}
 
-  // 按 MCP content 原始顺序映射，文本与媒体的相对位置完整保留
-  const contents: any[] = result.content ?? [];
-  const isError = Boolean(result.isError);
+/**
+ * 一批已映射好的内容块 → 回给模型的内容：没有内容时退回原始 JSON，否则把文本拼一份送进输出
+ * 保护（判定用全部文本的字符总数，所以拼接在这里）。
+ *
+ * `read_mcp_resource` 与 `call_mcp_tool` 共用它：两条路拿到的块形状不同（资源那边没有 `type`
+ * 判别字段），拼起来之后的收尾是一样的。
+ */
+async function contentOf(
+  sections: AgentNS.MessageContentSection[],
+  raw: unknown,
+  env: ToolEnv,
+): Promise<AgentNS.MessageContent> {
+  const isError = Boolean((raw as { isError?: boolean } | null)?.isError);
 
-  // 没有 content 时退回原始 JSON（既有兜底）
-  if (contents.length === 0) {
+  if (sections.length === 0) {
     const json = JSON.stringify(raw);
     return await protectCallOutput(
       {
@@ -350,8 +363,6 @@ async function callResultToContent(
     );
   }
 
-  // Promise.all 保序：文本与媒体的相对位置不变
-  const sections = await Promise.all(contents.map((block) => toMessageSection(block, media)));
   const textSections = sections.filter((s): s is AgentNS.TextContentSection => s.type === "text");
   const fullText = textSections.map((s) => s.text).join("\n");
   const chars = textSections.reduce((n, s) => n + s.text.length, 0);
@@ -549,27 +560,7 @@ export function createReadMcpResourceTool(
         const sections = await Promise.all(
           contents.map((content) => resourceToMessageSection(content, mediaContext)),
         );
-
-        // 没有 contents 时退回原始 JSON（与 call_mcp_tool 同一兜底）
-        if (sections.length === 0) {
-          const json = JSON.stringify(result);
-          return await protectCallOutput(
-            {
-              sections: [{ type: "text", text: json }],
-              fullText: json,
-              chars: json.length,
-              isError: false,
-            },
-            env,
-          );
-        }
-
-        const textSections = sections.filter(
-          (section): section is AgentNS.TextContentSection => section.type === "text",
-        );
-        const fullText = textSections.map((section) => section.text).join("\n");
-        const chars = textSections.reduce((n, section) => n + section.text.length, 0);
-        return await protectCallOutput({ sections, fullText, chars, isError: false }, env);
+        return await contentOf(sections, result, env);
       } catch (error: any) {
         return `❌ Failed to read resource "${input.uri}": ${error?.message ?? error}`;
       }
