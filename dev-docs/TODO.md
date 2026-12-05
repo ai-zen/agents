@@ -128,8 +128,10 @@ MCP 服务器有用户级 / 工作区级两层作用域，插件没有这条路�
 
 **指标**：`src/**` 下非用例的 `.ts` / `.tsx` 行数减少量，逐包量、前后各一次，删掉的用例不计。
 起点 **58 545** 行（`cli` 27 715 / `sdk` 15 626 / `host` 10 659 / `core` 3 623 / `fake-llm` 619 /
-`logger` 303），现在 **57 028**（`cli` 26 546 / `sdk` 15 311 / `host` 10 626 / `core` 3 623 /
-`fake-llm` 619 / `logger` 303），已减 **1 517**。
+`logger` 303），现在 **57 092**（`cli` 26 222 / `sdk` 15 311 / `host` 11 014 / `core` 3 623 /
+`fake-llm` 619 / `logger` 303），已减 **1 453**。全仓差额被第 10 条抵了一部分：`host` 那边
+`+388` 是「错误反馈留原文」加进来的（第 10 条，不算这条的账）。只算这条碰过的包：`cli`
+27 715 → 26 222（−1 493）、`sdk` −315、`host` −33（第 10 条开工前）。
 
 **每一处删除都要说得出三件事**：现在多少行、减到多少行、被删的那段在防什么、为什么那件事不会
 发生、谁的哪种行为会变。说不出来的不许删。也不许为了数字好看删用例、删真实需要的分支、为统一
@@ -141,9 +143,12 @@ MCP 服务器有用户级 / 工作区级两层作用域，插件没有这条路�
 `HandoffContext.mode` 与 `requestedMode` 同值、`host` 的命令行解析换 `parseArgs`（350 行手写）、
 `cli` 三处「拿列表第一项当缺省」。
 
-**还没动的**：`cli/src/commands/handlers.ts`（2 286 行）里各命令抄了几十遍的同一段骨架；
-`cli/src/session.ts`（1 254）、`core/src/Agent.ts`（1 926）、`sdk/runtime/HandoffService.ts`（1 038）、
-`sdk/runtime/AgentRuntime.ts`（780）里有没有整段可以换成更短的东西。
+**还没动的**：`cli/src/commands/handlers.ts`（2 156 行）里那 933 行注释（大段「从前是…现在是…」
+的历史与坐标，`STYLE.md` 第三节列为不该写的那一类）；`cli/src/session.ts`（1 222）、
+`core/src/Agent.ts`（1 926）、`sdk/runtime/HandoffService.ts`（1 038）、
+`sdk/runtime/AgentRuntime.ts`（780）里有没有整段可以换成更短的东西；`cli/src/host-version.ts`
+（85 行，写方已退场，现在只读不写——删它会影响「用旧版 CLI 升过宿主」那台机器的版本范围回退，
+属于迁移拍板）。
 
 **怎么算做完**：逐包报数（前后各量一次）、全量绿、每一处删除都说得清上面那三件事。
 
