@@ -161,7 +161,8 @@ describe("消息", () => {
     });
     const messages = messageTable(db);
     const first = message("m-1", "第一句");
-    messages.upsertMany("s-1", [first, message("m-2", "第二句")]);
+    const second = message("m-2", "第二句");
+    messages.upsertMany("s-1", [first, second]);
 
     // 同一条消息再写一次（流式追加）：整条覆盖，seq 不动，所以顺序里它还在原位。
     // 改的是同一个对象，与真实流式一致：`createdAt` 是 core 在构造那一刻给的，
@@ -177,8 +178,8 @@ describe("消息", () => {
     expect(messages.listBySession("s-1", { after: "不存在" })).toHaveLength(2);
     expect(messages.get("m-1")?.content).toBe("第一句改过");
     // `createdAt` 是生成列，值来自 core 构造消息时填的那一格；它如果没落到 payload 里，
-    // 这里会安静地拿到 null —— 那是一个不报错也不工作的功能。
-    expect(messages.lastAt("s-1")).toBe(messages.get("m-2")?.createdAt);
+    // 这里会安静地拿到 undefined —— 那是一个不报错也不工作的功能。
+    expect(messages.get("m-2")?.createdAt).toBe(second.createdAt);
   });
 });
 

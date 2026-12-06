@@ -9,6 +9,7 @@ import type { SessionRecord } from "../session/types.js";
 import { ASSET_ID_KEY } from "../asset/types.js";
 import { agentRunOnceProcedure } from "./agentRunOnce.js";
 import type { HostApiDeps } from "./deps.js";
+import { existingSession } from "./session.js";
 import type { Trpc } from "./trpc.js";
 
 /**
@@ -38,11 +39,9 @@ const sendInput = z.object({
 
 type SendInput = z.infer<typeof sendInput>;
 
-const wakeInput = z.object({ sessionId: z.string() });
-const wakeOutput = z.object({ sessionId: z.string() });
-/** 开关与中止这四个动作只认会话 id；活着才有效，没有活 Agent 时是空操作 */
-const controlInput = z.object({ sessionId: z.string() });
-const controlOutput = z.object({ sessionId: z.string() });
+/** 只认会话 id 的入参与回执：唤醒与开关、中止那几个动作都要这一格 */
+const sessionIdInput = z.object({ sessionId: z.string() });
+const sessionIdOutput = z.object({ sessionId: z.string() });
 /**
  * 清排队区：认会话 id，回的是清掉几条。
  *
@@ -61,8 +60,8 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
      * 已经有 Agent 时是空操作：重建会把一段正在跑的会话换掉，而调用方要的只是「它活着」。
      */
     wake: api.procedure
-      .input(wakeInput)
-      .output(wakeOutput)
+      .input(sessionIdInput)
+      .output(sessionIdOutput)
       .mutation(async ({ input }) => {
         const session = existingSession(deps, input.sessionId);
         if (deps.runtime.get(session.id) === undefined) {
@@ -108,16 +107,16 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
      * 没有 `resume` 的话那一段会话从此不取走，界面上表现为「它不理会输入」而没有任何报错。
      */
     pauseInboxOutput: api.procedure
-      .input(controlInput)
-      .output(controlOutput)
+      .input(sessionIdInput)
+      .output(sessionIdOutput)
       .mutation(({ input }) => {
         deps.runtime.get(input.sessionId)?.pauseInboxOutput();
         return { sessionId: input.sessionId };
       }),
 
     resumeInboxOutput: api.procedure
-      .input(controlInput)
-      .output(controlOutput)
+      .input(sessionIdInput)
+      .output(sessionIdOutput)
       .mutation(({ input }) => {
         deps.runtime.get(input.sessionId)?.resumeInboxOutput();
         return { sessionId: input.sessionId };
@@ -125,8 +124,8 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
 
     /** 中止进行中的请求，但不销毁 Agent：掐完之后那一段是「闲 + 输出开关关」的状态 */
     abort: api.procedure
-      .input(controlInput)
-      .output(controlOutput)
+      .input(sessionIdInput)
+      .output(sessionIdOutput)
       .mutation(({ input }) => {
         deps.runtime.get(input.sessionId)?.abort();
         return { sessionId: input.sessionId };
@@ -134,8 +133,8 @@ export function agentRouter(deps: HostApiDeps, api: Trpc) {
 
     /** 杀死：Agent 销毁，会话行与历史一个字都不动 */
     kill: api.procedure
-      .input(controlInput)
-      .output(controlOutput)
+      .input(sessionIdInput)
+      .output(sessionIdOutput)
       .mutation(({ input }) => {
         deps.runtime.kill(input.sessionId);
         return { sessionId: input.sessionId };
@@ -289,15 +288,4 @@ function assertAssetCount(deps: HostApiDeps, content: SendInput["content"]): voi
       { max: MAX_ASSETS_PER_MESSAGE, count },
     );
   }
-}
-
-function existingSession(deps: HostApiDeps, sessionId: string): SessionRecord {
-  const session = deps.sessions.get(sessionId);
-  if (session === undefined) {
-    throw new HostError("not_found", deps.t("找不到 id 为 {sessionId} 的会话", { sessionId }), {
-      entity: "session",
-      sessionId,
-    });
-  }
-  return session;
 }

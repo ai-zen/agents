@@ -48,9 +48,5 @@ export function sessionTable(db: DatabaseSync) {
     listByWorkspace(workspaceId: string): SessionRecord[] {
       return rows.query(`WHERE workspaceId = ? ${ORDER}`, [workspaceId]);
     },
-
-    list(): SessionRecord[] {
-      return rows.query(ORDER);
-    },
   };
 }

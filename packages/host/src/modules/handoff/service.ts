@@ -657,7 +657,7 @@ export class HandoffService {
   automatic(session: SessionRecord): SdkHandoffService {
     const sessionId = session.id;
     const handoffDir = this.handoffDir(session);
-    const isHandingOff = () => this.isHandingOff(sessionId);
+    const isHandingOff = () => this.handingOff.has(sessionId);
     const facade = {
       // 整趟跑着的时候它必须是 true：交接回合结束、Agent 又变闲那一拍插件会再到这里一次，
       // 那时用量还超着线，不让行就是「交接触发交接」
@@ -728,12 +728,7 @@ export class HandoffService {
     const { sessionId, agent, handoffDir, signal, mode, kind } = run;
 
     try {
-      const sdk = this.deps.createSdk({
-        handoffDir,
-        strategy: "prune",
-        commitMemory: (commit) =>
-          this.commit(sessionId, commit.memory, agent.definition.messages?.length ?? 0),
-      });
+      const sdk = this.sdkFor(sessionId, handoffDir, agent);
       // `mode` 原样递给 SDK：摘要那一档它自己起一个一次性 Agent 去写，这段会话的 agent 只被读
       // 历史（`summary` 不往它的队列里投指令）
       if (kind === "document") {
@@ -799,12 +794,7 @@ export class HandoffService {
     const signal = this.enter(sessionId, "swap");
 
     try {
-      const sdk = this.deps.createSdk({
-        handoffDir,
-        strategy: "prune",
-        commitMemory: (commit) =>
-          this.commit(sessionId, commit.memory, params.agent.definition.messages?.length ?? 0),
-      });
+      const sdk = this.sdkFor(sessionId, handoffDir, params.agent);
       return await sdk.migrate({ agent: params.agent, mode: params.mode, signal });
     } catch (error) {
       if (signal.aborted || error instanceof HandoffAbortedError) {
@@ -819,5 +809,15 @@ export class HandoffService {
     } finally {
       this.aborters.delete(sessionId);
     }
+  }
+
+  /** 造一个只为这一趟服务的 SDK 实例：两条后台路径（手动、自动）用的是同一份装配 */
+  private sdkFor(sessionId: string, handoffDir: string, agent: SdkAgent): SdkHandoff {
+    return this.deps.createSdk({
+      handoffDir,
+      strategy: "prune",
+      commitMemory: (commit) =>
+        this.commit(sessionId, commit.memory, agent.definition.messages?.length ?? 0),
+    });
   }
 }

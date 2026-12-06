@@ -180,21 +180,6 @@ export function hostPlugins(
   thresholds: TokenThresholds,
 ): AgentPlugin[] {
   /**
-   * 生效模型当下那一条（每次现读配置）。
-   *
-   * 为什么不能直接用装配时传进来那个 `model` 对象：它是那一刻的快照。用户改阈值走的是
-   * `config.models.update`（或 `/config` 里那一屏），改完不重建 Agent（「改完当场生效」）——
-   * 于是快照里的阈值会一直停在旧值：撞了硬线、把阈值调高、再发一句，
-   * 护栏仍旧按旧阈值拒，而拒的那条通知又因为「同一对数字」被去重吞掉 —— 用户看到的就是
-   * 「撞线之后调了阈值，再发什么也不动了」。
-   *
-   * 配置里那一条没了（被删）就退回快照：删模型本身有别的收尾（默认项改指、会话换模型），
-   * 这里只负责「还在的时候读到的是新的」。
-   */
-  const liveModel = (): ModelDefinition =>
-    deps.config.read().models.find((item) => item.id === model.id) ?? model;
-
-  /**
    * 硬线阈值：会话行上的 `guardThreshold` 优先，否则 Agent 定义上的那一条。
    *
    * 阈值是 agent 的策略（`AgentDefinition.tokenThresholds`），不是模型的：同一个模型可以被两条

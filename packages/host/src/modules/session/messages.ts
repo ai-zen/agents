@@ -77,14 +77,6 @@ export function messageTable(db: DatabaseSync) {
         .map((row) => restore(String(row.payload)));
     },
 
-    /** 侧栏要的「最后一条什么时候说的」：一个聚合，不读任何 `payload` */
-    lastAt(sessionId: string): number | null {
-      const row = db
-        .prepare("SELECT MAX(createdAt) AS at FROM messages WHERE sessionId = ?")
-        .get(sessionId);
-      return row?.at === null || row?.at === undefined ? null : Number(row.at);
-    },
-
     /**
      * 这一段有几条。删会话要报「这一次删掉了什么」，那个数在删之前数，而数条数不必把每一条的
      * `payload` 读出来再解析一遍。
@@ -98,15 +90,6 @@ export function messageTable(db: DatabaseSync) {
 
     delete(id: string): void {
       db.prepare("DELETE FROM messages WHERE id = ?").run(id);
-    },
-
-    /** `messageId` 在库里找不到时子查询给 NULL，比较不成立，一行都不删 */
-    deleteAfter(sessionId: string, messageId: string): void {
-      db.prepare(
-        `DELETE FROM messages
-          WHERE sessionId = ?
-            AND seq > (SELECT seq FROM messages WHERE id = ? AND sessionId = ?)`,
-      ).run(sessionId, messageId, sessionId);
     },
   };
 }

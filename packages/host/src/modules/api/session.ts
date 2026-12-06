@@ -103,14 +103,7 @@ export function sessionRouter(deps: HostApiDeps, api: Trpc) {
       .input(z.object({ sessionId: z.string() }))
       .output(sessionView)
       .query(({ input }) => {
-        const session = deps.sessions.get(input.sessionId);
-        if (session === undefined) {
-          throw new HostError(
-            "not_found",
-            deps.t("找不到 id 为 {sessionId} 的会话", { sessionId: input.sessionId }),
-            { entity: "session", sessionId: input.sessionId },
-          );
-        }
+        const session = existingSession(deps, input.sessionId);
 
         const agent = deps.runtime.get(session.id);
         if (agent === undefined) {
@@ -219,15 +212,8 @@ export function sessionRouter(deps: HostApiDeps, api: Trpc) {
       .output(sessionResult)
       .mutation(async ({ input }) => {
         // 先认会话，再认模型：一段根本不存在的会话，第一句该说的是「这段会话不存在」，而不是
-        // 「配置里没有这个模型」—— 后者会让客户端以为换个模型名就好了。这一条与 `update` 里
-        // 那一句同词（同一个 `deps.t` 键、同样的 `details`），客户端只认一处文案。
-        if (deps.sessions.get(input.sessionId) === undefined) {
-          throw new HostError(
-            "not_found",
-            deps.t("找不到 id 为 {sessionId} 的会话", { sessionId: input.sessionId }),
-            { entity: "session", sessionId: input.sessionId },
-          );
-        }
+        // 「配置里没有这个模型」—— 后者会让客户端以为换个模型名就好了。
+        existingSession(deps, input.sessionId);
 
         if (!deps.config.read().models.some((model) => model.id === input.modelId)) {
           throw new HostError(
@@ -315,14 +301,8 @@ export function sessionRouter(deps: HostApiDeps, api: Trpc) {
       .output(z.object({ messages: z.number(), assets: z.number() }))
       .mutation(({ input }) => {
         // 与 `open` 同一句话、同一份 `details`：`SessionService.remove` 不看有没有这一行，删一段
-        // 不存在的会话会安静地成功 —— 先 `get` 一次，才分得出「删掉了」与「本来就没有」。
-        if (deps.sessions.get(input.sessionId) === undefined) {
-          throw new HostError(
-            "not_found",
-            deps.t("找不到 id 为 {sessionId} 的会话", { sessionId: input.sessionId }),
-            { entity: "session", sessionId: input.sessionId },
-          );
-        }
+        // 不存在的会话会安静地成功 —— 先认一次，才分得出「删掉了」与「本来就没有」。
+        existingSession(deps, input.sessionId);
 
         // 条数在删之前数：删完之后这一段的消息行就没有了
         const messages = deps.messages.countBySession(input.sessionId);
@@ -387,4 +367,16 @@ async function assertLevelAllowed(
       },
     );
   }
+}
+
+/** 认一段会话行：没有就按 `not_found` 拒（`open` / `updateModel` / `delete` 与 agent 那几条同一个口径） */
+export function existingSession(deps: HostApiDeps, sessionId: string): SessionRecord {
+  const session = deps.sessions.get(sessionId);
+  if (session === undefined) {
+    throw new HostError("not_found", deps.t("找不到 id 为 {sessionId} 的会话", { sessionId }), {
+      entity: "session",
+      sessionId,
+    });
+  }
+  return session;
 }

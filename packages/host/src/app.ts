@@ -682,7 +682,7 @@ export class HostApp {
   requestRestart(version: string): void {
     this.upgrading ??= version;
     setImmediate(() => {
-      void this.stop("upgrade").then(
+      void this.stop().then(
         () => this.exit(UPGRADE_EXIT_CODE),
         (error: unknown) => {
           // 收尾没做完也要退：pin 已经写上，留着这个进程只会占着端口，而拉起那一侧要的正是
@@ -729,21 +729,8 @@ export class HostApp {
    * pin 的去留只听 {@link upgrading} 那一格：正常关闭要把 pin 清掉（留着它，启动方式会在下一次
    * 起来时照着老 pin 把服务重新启动），而升级那一路留下 pin —— 那条 pin 正是要让启动方式读到
    * 的。其余收尾两步都一样，收不干净与为什么收无关。
-   *
-   * `reason` 是「这一趟是升级」的一条来路，只负责把那一格立起来，自己不再决定 pin 的去留。
    */
-  stop(reason?: "upgrade"): Promise<void> {
-    // 两个来源在这里汇成一格，而且只加不减：升级那一路在 `requestRestart` 里已经立好了（pin
-    // 写完之后、请退出那一刻），命令行与信号那一路只递得出 `reason`（它说得出「是升级」、说不出
-    // 哪一版，所以去 pin 上读）。
-    //
-    // 「不删」正是这个窗口的补丁：先到的信号不带理由，它不能把后来的升级请求吞成一次正常关闭 ——
-    // 否则就是「以 75 退出、却没有 pin」，启动方式读到 75 却读不到版本，这一次升级静默失效。
-    if (reason === "upgrade") {
-      // 空串也算「立起来了」：判定只看这一格是不是 `undefined`（见 `shutdown`）
-      this.upgrading ??= readVersionPin(this.paths.versionPinFile)?.version ?? "";
-    }
-
+  stop(): Promise<void> {
     // 收尾只做一次，第二次等第一次。
     //
     // 这不是防御性编程，是一个真实的窗口：客户端点了升级，`stop("upgrade")` 正在收尾
