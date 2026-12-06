@@ -4,13 +4,15 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   ConfigManager,
+} from "./ConfigManager.js";
+import {
   DEFAULT_AGENT_ID,
   DEFAULT_AGENT_DEFINITION,
   DEFAULT_SUBAGENT_ID,
   DEFAULT_SUBAGENT_DEFINITION,
   DEFAULT_APP_CONFIG,
   DEFAULT_MCP_CONFIG,
-} from "./ConfigManager.js";
+} from "./constants.js";
 
 async function tempDir() {
   return await fs.mkdtemp(join(tmpdir(), "ai-zen-bootstrap-"));

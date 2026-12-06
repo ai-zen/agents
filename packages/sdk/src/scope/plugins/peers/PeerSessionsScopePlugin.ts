@@ -37,5 +37,3 @@ export class PeerSessionsScopePlugin implements ScopePlugin {
     return createPeerSessionTools(this.port).filter((tool) => allow.has(tool.function.name));
   }
 }
-
-export type { PeerSessionPort };

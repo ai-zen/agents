@@ -356,7 +356,6 @@ describe("handoff", () => {
     const ctx = await service.handoff({ agent: asAgent(agent) });
 
     expect(ctx.mode).toBe("self");
-    expect(ctx.requestedMode).toBe("self");
     expect(existsSync(ctx.handoffPath)).toBe(true);
     expect(ctx.handoffPath.startsWith(dir)).toBe(true);
     // self 模式不读盘 → handoffDoc 为空

@@ -36,13 +36,6 @@ export class PermissionEvaluator {
     };
   }
 
-  isAllowed(name: string, dimension: keyof CandidateSets): boolean {
-    if (!this.permissions) return false;
-    const policy = this.permissions[dimension as keyof AgentPermissions];
-    if (!policy) return false;
-    return matchPermission(name, policy);
-  }
-
   static match(name: string, policy: PermissionPolicy): boolean {
     return matchPermission(name, policy);
   }

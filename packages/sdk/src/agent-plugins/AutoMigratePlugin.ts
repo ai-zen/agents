@@ -139,7 +139,7 @@ export class AutoMigratePlugin implements AgentPlugin {
         agent,
         promptTokens,
         handoffTokens,
-        mode: mode ?? undefined,
+        mode,
       });
     } catch (err: any) {
       // 用户主动取消不是失败：服务已把会话退回交接前，这里再报错只会在界面上

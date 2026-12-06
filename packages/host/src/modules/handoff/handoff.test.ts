@@ -200,7 +200,6 @@ function fakeHandoffs() {
             resolve({
               agent,
               mode: mode ?? "self",
-              requestedMode: mode ?? "self",
               handoffPath,
               model: "fake-model",
               // 交接回合开始之前的条数：照 SDK 那个形状填，宿主不拿它动记忆（交接回合照常落库）

@@ -57,7 +57,7 @@ export interface McpConnectOptions {
   connectTimeoutMs?: number;
 }
 
-const DEFAULT_IDLE_TIMEOUT: Record<string, number> = {
+const DEFAULT_IDLE_TIMEOUT: Record<McpServerDefinition["transport"], number> = {
   stdio: 30 * 60 * 1000,
   http: 5 * 60 * 1000,
   sse: 5 * 60 * 1000,
@@ -123,11 +123,12 @@ export class McpConnectionManager {
 
     if (existing?.state === "connecting" && existing.pendingPromise) {
       await existing.pendingPromise;
-      return this.servers.get(name)?.manifest ?? this.throwNotConnected(name);
+      const manifest = this.servers.get(name)?.manifest;
+      if (manifest === undefined) throw new Error(`MCP server "${name}" is not connected`);
+      return manifest;
     }
 
-    const timeoutMs =
-      options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT[config.transport] ?? 5 * 60 * 1000;
+    const timeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT[config.transport];
     const pendingPromise = this.doConnect(name, config);
 
     this.servers.set(name, {
@@ -531,9 +532,5 @@ export class McpConnectionManager {
       clearTimeout(entry.timeoutTimer);
       entry.timeoutTimer = undefined;
     }
-  }
-
-  private throwNotConnected(name: string): never {
-    throw new Error(`MCP server "${name}" is not connected`);
   }
 }

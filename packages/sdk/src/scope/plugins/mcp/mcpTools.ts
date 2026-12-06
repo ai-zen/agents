@@ -229,17 +229,8 @@ async function toMessageSection(
       // AgentNS 无独立音频块，以 `file` 块承载（支持上传的端点 → file_id，否则 file_data 内联）
       return await mediaSection(block.data, block.mimeType ?? "audio/wav", media);
 
-    case "resource": {
-      const r = block.resource ?? {};
-      // 内嵌文本资源：本质是纯文本，并入正文（同样受输出保护）
-      if (typeof r.text === "string") return { type: "text", text: r.text };
-      // 内嵌二进制资源：按 mimeType 选块类型，不丢弃
-      if (typeof r.blob === "string") {
-        const mime = r.mimeType ?? "application/octet-stream";
-        return await mediaSection(r.blob, mime, media);
-      }
-      return { type: "text", text: `[resource] ${r.uri ?? "(unknown URI)"}` };
-    }
+    case "resource":
+      return await resourceToMessageSection(block.resource ?? {}, media);
 
     case "resource_link": {
       const parts = [block.name, block.uri, block.mimeType].filter(Boolean);
@@ -472,6 +463,7 @@ export function createCallMcpTool(
         //
         // 这一趟包在「谁在问」里：服务器中途可能发 `elicitation/create` 回来，那一刻得知道该把
         // 表单挂到哪一段会话上（见 `elicitation.ts` 的文件头）。
+        const declaration = declarationOf(mcpManager, serverName, toolName);
         const call = await withElicitationOwner(
           mcpManager.getClient(serverName),
           elicitationOwnerOf(ctx?.agent),
@@ -479,9 +471,7 @@ export function createCallMcpTool(
             bridge.call({
               tool: toolName,
               args,
-              ...(declarationOf(mcpManager, serverName, toolName) === undefined
-                ? {}
-                : { declaration: declarationOf(mcpManager, serverName, toolName)! }),
+              ...(declaration === undefined ? {} : { declaration }),
               ...(ctx?.agent === undefined ? {} : { agent: ctx.agent }),
               ...(ctx?.signal === undefined ? {} : { signal: ctx.signal }),
             }),
@@ -549,13 +539,7 @@ export function createReadMcpResourceTool(
         );
 
         const contents: any[] = result?.contents ?? [];
-        const { model, endpoint } = resolveModelAndEndpoint(env.config, ctx?.agent?.model?.id);
-        const mediaContext: MediaContext = {
-          endpoint,
-          model,
-          signal: ctx?.signal,
-          deps: env.deps,
-        };
+        const mediaContext = mediaContextOf(env, ctx);
         // 与 call_mcp_tool 同一套映射：文本归一为 text 块，媒体按端点能力上传或内联
         const sections = await Promise.all(
           contents.map((content) => resourceToMessageSection(content, mediaContext)),

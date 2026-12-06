@@ -101,9 +101,7 @@ function abortRace<T>(
 export interface HandoffContext {
   /** 当前会话的 agent（这一趟只在它的会话里再投一条指令，不换会话） */
   agent: SdkAgent;
-  /** 这一趟实际用的执行者（不换执行者之后，它恒等于 {@link requestedMode}） */
   mode: HandoffMode;
-  requestedMode: HandoffMode;
   handoffPath: string;
   /** 交接文档正文：仅 `summary` 模式由模型返回；`self` 模式不读盘，故为 undefined */
   handoffDoc?: string;
@@ -233,9 +231,6 @@ export type HandoffFact =
  * 回到交接前的状态（见 {@link HandoffService.restoreBeforeHandoff}）。
  */
 export class HandoffService {
-  /** 交接文档兜底模板（仅在读不到 Skill 时使用） */
-  static readonly FALLBACK_TEMPLATE = FALLBACK_HANDOFF_TEMPLATE;
-
   private readonly handoffDirPath: string;
   private readonly defaultMode: HandoffMode;
   private readonly defaultStrategy: MigrationStrategy;
@@ -302,10 +297,6 @@ export class HandoffService {
   /** 这一趟交接是不是本服务自己在跑（`AutoMigratePlugin` 据此让行，防递归） */
   get handingOff(): boolean {
     return this._handingOff;
-  }
-
-  get handoffDir(): string {
-    return this.handoffDirPath;
   }
 
   /**
@@ -636,7 +627,7 @@ export class HandoffService {
    */
   private async runHandoff(params: HandoffParams): Promise<HandoffContext> {
     const { agent, promptTokens, handoffTokens, signal } = params;
-    const requestedMode = this.modeOf(params);
+    const mode = this.modeOf(params);
     const handoffPath = join(this.handoffDirPath, HandoffService.createHandoffFileName(new Date()));
     const model = this.wireName ?? agent.model.id;
     const messageCountBefore = agent.messages.length;
@@ -645,8 +636,7 @@ export class HandoffService {
     try {
       const beforeCtx: HandoffContext = {
         agent,
-        mode: requestedMode,
-        requestedMode,
+        mode,
         handoffPath,
         model,
         promptTokens,
@@ -659,7 +649,6 @@ export class HandoffService {
 
       // 这里不换执行者：换一个接着做，会让一次失败的交接看起来像成功，而用户以为手里那份
       // 文档是原会话自己写的。做不成就抛，由调用方开开关、退出交接状态、报失败。
-      const mode = requestedMode;
       let handoffDoc: string | undefined;
       let historyText = "";
 
@@ -683,7 +672,6 @@ export class HandoffService {
       const ctx: HandoffContext = {
         agent,
         mode,
-        requestedMode,
         handoffPath,
         handoffDoc,
         model,

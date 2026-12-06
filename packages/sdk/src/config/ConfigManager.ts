@@ -25,9 +25,6 @@ export class ConfigManager {
   readonly configPath: string;
   readonly basePath: string;
 
-  /** 当前配置里的模型 id 集合（bootstrap 时填充，供默认 Agent 校验 modelId） */
-  private knownModelIds: Set<string> = new Set();
-
   /** 配置坏了被恢复出厂之后要通知的那一下（不注入就只是恢复，不告诉任何人） */
   private readonly onRecovered?: ConfigRecoveredHandler;
 
@@ -176,29 +173,12 @@ export class ConfigManager {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 
-    await fs.mkdir(agentsDir, { recursive: true });
-
-    let existing: string[];
-    try {
-      const allFiles = await fs.readdir(agentsDir);
-      existing = allFiles.filter((f) => f.endsWith(".json"));
-    } catch {
-      existing = [];
-    }
-
-    if (existing.length > 0) {
-      return null;
-    }
-
-    const now = new Date().toISOString();
-    const definition: AgentDefinition = {
-      ...DEFAULT_AGENT_DEFINITION,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    await fs.writeFile(defaultPath, JSON.stringify(definition, null, 2), "utf-8");
-    return definition;
+    const wrote = await this.writeDefaultDefinition(
+      agentsDir,
+      defaultPath,
+      DEFAULT_AGENT_DEFINITION,
+    );
+    return wrote ? await this.readDefaultDefinition(defaultPath) : null;
   }
 
   /**
@@ -216,29 +196,38 @@ export class ConfigManager {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 
-    await fs.mkdir(subDir, { recursive: true });
+    const wrote = await this.writeDefaultDefinition(
+      subDir,
+      defaultPath,
+      DEFAULT_SUBAGENT_DEFINITION,
+    );
+    return wrote ? await this.readDefaultDefinition(defaultPath) : null;
+  }
 
-    let existing: string[];
-    try {
-      const allFiles = await fs.readdir(subDir);
-      existing = allFiles.filter((f) => f.endsWith(".json"));
-    } catch {
-      existing = [];
-    }
+  /**
+   * 写一份出厂定义：目录里一个 json 都没有才写，已经有别的定义就不碰。
+   *
+   * 返回是否写了 —— 没写时调用方拿不到默认定义，与「刚建出来」是两件事。
+   */
+  private async writeDefaultDefinition(
+    dir: string,
+    path: string,
+    template: Omit<AgentDefinition, "createdAt" | "updatedAt">,
+  ): Promise<boolean> {
+    await fs.mkdir(dir, { recursive: true });
 
-    if (existing.length > 0) {
-      return null;
-    }
+    const existing = await fs.readdir(dir).catch(() => [] as string[]);
+    if (existing.some((file) => file.endsWith(".json"))) return false;
 
     const now = new Date().toISOString();
-    const definition: AgentDefinition = {
-      ...DEFAULT_SUBAGENT_DEFINITION,
-      createdAt: now,
-      updatedAt: now,
-    };
+    const definition: AgentDefinition = { ...template, createdAt: now, updatedAt: now };
+    await fs.writeFile(path, JSON.stringify(definition, null, 2), "utf-8");
+    return true;
+  }
 
-    await fs.writeFile(defaultPath, JSON.stringify(definition, null, 2), "utf-8");
-    return definition;
+  /** 读回刚写下的那份（写完必读，调用方拿到的是盘上那一份） */
+  private async readDefaultDefinition(path: string): Promise<AgentDefinition> {
+    return JSON.parse(await fs.readFile(path, "utf-8")) as AgentDefinition;
   }
 
   /**
@@ -252,15 +241,10 @@ export class ConfigManager {
   }> {
     await this.ensureDirs();
     const config = await this.ensureDefaultConfig();
-    this.knownModelIds = new Set((config.models ?? []).map((m) => m.id));
     const agent = await this.ensureDefaultAgent();
     const subAgent = await this.ensureDefaultSubAgent();
     await this.ensureDefaultMcpConfig();
     return { config, agent, subAgent };
-  }
-
-  get mcpPath(): string {
-    return join(this.basePath, "mcp.json");
   }
 
   /**
@@ -275,7 +259,7 @@ export class ConfigManager {
    * @returns 当前生效的 MCP 配置原始内容
    */
   async ensureDefaultMcpConfig(): Promise<Record<string, unknown>> {
-    const mcpPath = this.mcpPath;
+    const mcpPath = join(this.basePath, "mcp.json");
     try {
       await fs.access(mcpPath);
     } catch {
@@ -469,13 +453,3 @@ function sameMessages(a: AgentDefinition["messages"], b: AgentDefinition["messag
       JSON.stringify(message.content) === JSON.stringify(b[index].content),
   );
 }
-
-export {
-  DEFAULT_AGENT_ID,
-  DEFAULT_AGENT_DEFINITION,
-  DEFAULT_SUBAGENT_ID,
-  DEFAULT_SUBAGENT_DEFINITION,
-  DEFAULT_APP_CONFIG,
-  DEFAULT_MCP_CONFIG,
-  CONFIG_SUB_DIRS,
-} from "./constants.js";

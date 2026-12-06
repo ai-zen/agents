@@ -114,27 +114,23 @@ export function runCommand(options: RunCommandOptions): CommandRun {
     }
   }
 
+  const abortedResult = (): CommandResult => ({
+    stdout: "",
+    stderr: "Process aborted",
+    exitCode: null,
+    killed: true,
+    terminated: "aborted",
+  });
+
   // 声明成函数而不是常量：`settle` 要摘掉它，而最前面那条「已经 aborted」的收场也走 `settle`
   function onAbort(): void {
     terminated = "aborted";
     killProcessGroup();
-    settle({
-      stdout: "",
-      stderr: "Process aborted",
-      exitCode: null,
-      killed: true,
-      terminated: "aborted",
-    });
+    settle(abortedResult());
   }
 
   if (signal?.aborted) {
-    settle({
-      stdout: "",
-      stderr: "Process aborted",
-      exitCode: null,
-      killed: true,
-      terminated: "aborted",
-    });
+    settle(abortedResult());
     return { child: undefined, kill: killProcessGroup, result };
   }
 

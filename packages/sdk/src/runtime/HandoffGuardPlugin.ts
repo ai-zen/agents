@@ -198,8 +198,7 @@ export class HandoffGuardPlugin implements AgentPlugin {
   }
 
   onKill(): void {
-    if (this.handoffPath == null) return;
-    this.conclude?.("gone");
+    this.onStop();
   }
 
   /** 这一次工具调用写的是哪个路径（不是 `write`、或参数里没有路径 → undefined） */

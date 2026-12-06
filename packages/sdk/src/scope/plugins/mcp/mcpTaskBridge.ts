@@ -13,9 +13,6 @@ import type { Agent } from "@ai-zen/agents-core";
 import { SILENT_LOG, type LogSink } from "../../../shared/logger.js";
 import type { McpTaskNoticePort } from "./mcpTaskNotice.js";
 
-/** 任务跑完之后的三种终态（`tasks/get` 那一份状态里的用词） */
-type TerminalStatus = "completed" | "failed" | "cancelled";
-
 /**
  * 一台服务器上的任务会话。
  *
@@ -183,7 +180,7 @@ export class McpTaskBridge {
       return;
     }
 
-    const status: TerminalStatus = outcome.status;
+    const status = outcome.status;
     // 失败时服务器给的原因在 error 里，其余情况在任务对象上（取消也会带一句）
     const statusMessage =
       outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;

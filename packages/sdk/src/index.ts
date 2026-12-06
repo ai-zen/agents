@@ -87,8 +87,9 @@ export { allInOne } from "./scope/plugins/allInOne.js";
 export type { AllInOneOptions } from "./scope/plugins/allInOne.js";
 
 // 配置 — ConfigManager
+export { ConfigManager, isCatalogEndpoint } from "./config/ConfigManager.js";
+export type { ConfigRecoveredHandler } from "./config/ConfigManager.js";
 export {
-  ConfigManager,
   DEFAULT_AGENT_ID,
   DEFAULT_AGENT_DEFINITION,
   DEFAULT_SUBAGENT_ID,
@@ -96,9 +97,7 @@ export {
   DEFAULT_APP_CONFIG,
   DEFAULT_MCP_CONFIG,
   CONFIG_SUB_DIRS,
-  isCatalogEndpoint,
-} from "./config/ConfigManager.js";
-export type { ConfigRecoveredHandler } from "./config/ConfigManager.js";
+} from "./config/constants.js";
 
 // 交接文档的模板（出厂不再释放 SKILL.md）
 export { HANDOFF_SKILL_ID, FALLBACK_HANDOFF_TEMPLATE } from "./config/factory-skills.js";

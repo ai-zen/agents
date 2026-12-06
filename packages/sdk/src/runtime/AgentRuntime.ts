@@ -275,7 +275,9 @@ export class AgentRuntime {
     // 子会话的上行挂在自己的事实流上：回答报给创建它的那段会话。挂在这里而不是挂在每个
     // Agent 上，因为要报的东西是「这一段回到 idle」——那是运行时与内核交界处的事实，
     // 只有这一处同时看得到会话身份与它的血缘。
-    this.observe((fact) => this.route(fact));
+    this.observe((fact) => {
+      if (fact.type === "idle") this.reportAnswer(fact.sessionId);
+    });
     this.scopes = new Scopes({
       openScope: (cwd, peers) => this.ports.openScope(cwd, peers),
       aliveSessions: (cwd) => this.aliveOn(cwd),
@@ -401,16 +403,6 @@ export class AgentRuntime {
     // `owned` 说的是「这一段是不是我开的」：是我开的，它的回答就会自动回来；不是我开的，
     // 它的回答回的是它自己的上级，这一句话投到了也不会把回音带到我这里
     return { ok: true, owned: target.lineage === input.from };
-  }
-
-  /**
-   * 子会话那两条上行的分派：这一段回到 `idle` 就把它的回答报给创建它的那段会话。
-   *
-   * 「没了」不走这里：那条事实不带血缘（血缘长在登记项上，而报「没了」的时候登记项已经删掉了），
-   * 所以那一条在 {@link kill} 里报。
-   */
-  private route(fact: RuntimeFact): void {
-    if (fact.type === "idle") this.reportAnswer(fact.sessionId);
   }
 
   /**

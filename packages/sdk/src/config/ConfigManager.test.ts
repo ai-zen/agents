@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { ConfigManager, DEFAULT_APP_CONFIG } from "./ConfigManager.js";
+import { ConfigManager } from "./ConfigManager.js";
+import { DEFAULT_APP_CONFIG } from "./constants.js";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";

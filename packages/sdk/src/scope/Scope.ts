@@ -216,12 +216,7 @@ export class Scope {
       subagents: [...subagents].filter((n) => !excludeSubAgents.has(n)),
     });
 
-    return {
-      tools: filtered.tools,
-      subagents: filtered.subagents,
-      skills: filtered.skills,
-      mcps: filtered.mcps,
-    };
+    return filtered;
   }
 
   /**

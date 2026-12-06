@@ -34,13 +34,6 @@ export interface EndpointCapabilities {
   filesApi?: boolean;
 }
 
-/**
- * 模型族名的合法取值见 `models/registry.ts` 的 `MODEL_FAMILIES`。
- *
- * 族名是一次**选择**（这个模型用哪种方言说话），不是对形状的描述：形状在方言类里。
- */
-export type ModelFamily = string;
-
 export interface EndpointDefinition {
   id: string;
   name: string;
