@@ -522,19 +522,15 @@ function denialDetailOf(hook: keyof AgentPlugin, ctx: HookContext): { detail?: u
   switch (hook) {
     case "onToolStart": {
       // 这道门的上下文里 `toolCall` 是 `ToolCallContext`，真正的调用在它里面那一格
-      if (!("toolCall" in ctx)) return {};
       return { detail: { toolCall: (ctx as ToolHookContext).toolCall.tool_call } };
     }
     case "onUnknownTool": {
       // 这一道的上下文里 `toolCall` 就是那个调用本身
-      if (!("toolCall" in ctx)) return {};
       return { detail: { toolCall: (ctx as UnknownToolContext).toolCall } };
     }
     case "onSubAgentStart": {
-      if ("subAgent" in ctx) {
-        return { detail: { toolCall: ctx.toolCallContext.tool_call, subAgent: ctx.subAgent } };
-      }
-      return {};
+      const sub = ctx as SubAgentHookContext;
+      return { detail: { toolCall: sub.toolCallContext.tool_call, subAgent: sub.subAgent } };
     }
     default:
       return {};
@@ -786,7 +782,7 @@ export class Agent extends AgentContext {
    */
   private async dispatch(
     hook: keyof AgentPlugin,
-    ctx?: HookContext,
+    ctx: HookContext,
     options: { before?: () => void; allowed?: () => void } = {},
   ): Promise<string | undefined> {
     options.before?.();
@@ -796,7 +792,7 @@ export class Agent extends AgentContext {
         agent: this,
         hook,
         reason: denied,
-        ...denialDetailOf(hook, ctx ?? ({ agent: this } as LifecycleContext)),
+        ...denialDetailOf(hook, ctx),
       });
       return denied;
     }
@@ -1469,15 +1465,13 @@ export class Agent extends AgentContext {
         },
       });
       if (denied !== undefined) return;
-      if (assistant === undefined) return;
+      const message = assistant!;
       if (this.killed) return;
 
       // 这一趟从这里算起：`inner-loop-start` 排在 `runTurn` 之前，于是这一趟里所有事实
       //（`request-ready`、`delta`、工具的、`response-finished`）都落在这一对之间。
-      const hadTools = await this.runTurn(assistant, ctx);
+      const hadTools = await this.runTurn(message, ctx);
 
-      // `assistant` 在这一刻一定有了（上面 `denied === undefined` 且非 `undefined` 已 return）
-      const message = assistant;
       await this.dispatch("onInnerLoopEnd", ctx, {
         allowed: () => this.emit("inner-loop-end", { agent: this, message }),
       });
