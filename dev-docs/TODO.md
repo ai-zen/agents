@@ -127,46 +127,60 @@ MCP 服务器有用户级 / 工作区级两层作用域，插件没有这条路�
 防御代码。不仅仅是字面上少几行：要抓的是「用一大段复杂代码实现一件本来很简单的事」。
 
 **指标**：`src/**` 下非用例的 `.ts` / `.tsx` 行数减少量，逐包量、前后各一次，删掉的用例不计。
-起点 **58 545** 行（`cli` 27 715 / `sdk` 15 626 / `host` 10 659 / `core` 3 623 / `fake-llm` 619 /
-`logger` 303），现在 **57 092**（`cli` 26 222 / `sdk` 15 311 / `host` 11 014 / `core` 3 623 /
-`fake-llm` 619 / `logger` 303），已减 **1 453**。全仓差额被第 10 条抵了一部分：`host` 那边
-`+388` 是「错误反馈留原文」加进来的（第 10 条，不算这条的账）。只算这条碰过的包：`cli`
-27 715 → 26 222（−1 493）、`sdk` −315、`host` −33（第 10 条开工前）。
+起点 **58 545** 行，现在 **49 125**，已减 **9 420**：
 
-**每一处删除都要说得出三件事**：现在多少行、减到多少行、被删的那段在防什么、为什么那件事不会
-发生、谁的哪种行为会变。说不出来的不许删。也不许为了数字好看删用例、删真实需要的分支、为统一
-两处相似而新加一层抽象。
+| 包 | 起点 | 现在 | 变化 |
+|---|---|---|---|
+| `cli` | 27 715 | 18 457 | −9 258 |
+| `sdk` | 15 626 | 15 191 | −435 |
+| `host` | 10 659 | 10 938 | +279（第 10 条加进来 388，本专项减 109） |
+| `core` | 3 623 | 3 617 | −6 |
+| `fake-llm` / `logger` | 619 / 303 | 619 / 303 | 0 |
 
-**已经清完的**：`cli` 的旧方法名过渡层（`legacy-contract.ts` + `methods.ts`，1 190 行，源码里一个
-调用点都没有）、旧路残留的注释与假件、`TODO` 里两条已收口记录、`sdk` 的出厂技能释放与配置迁移
-（359 行）、`spawn` 的 500ms 兜底定时器、MCP 资源读取那一份重复装配、`discover` 的一个不可达分支、
-`HandoffContext.mode` 与 `requestedMode` 同值、`host` 的命令行解析换 `parseArgs`（350 行手写）、
-`cli` 三处「拿列表第一项当缺省」。
+不许为数字好看删用例、删真实需要的分支，也不许为统一两处相似而新加一层抽象。
 
-**还没动的**：`cli/src/commands/handlers.ts`（2 156 行）里那 933 行注释（大段「从前是…现在是…」
-的历史与坐标，`STYLE.md` 第三节列为不该写的那一类）；`cli/src/session.ts`（1 222）、
-`core/src/Agent.ts`（1 926）、`sdk/runtime/HandoffService.ts`（1 038）、
-`sdk/runtime/AgentRuntime.ts`（780）里有没有整段可以换成更短的东西；`cli/src/host-version.ts`
-（85 行，写方已退场，现在只读不写——删它会影响「用旧版 CLI 升过宿主」那台机器的版本范围回退，
-属于迁移拍板）。
+**已经清完的（按包）**：
 
-**怎么算做完**：逐包报数（前后各量一次）、全量绿、每一处删除都说得清上面那三件事。
+- `cli`：旧方法名过渡层 1 190 行（源码里一个调用点都没有）、面板与列表那几对逐字相同的函数、
+  旧的列表第一项缺省、`host-version.ts`；生产代码的注释从 880 行删到几乎为零（那 933 行历史记叙与
+  坐标是重灾，删完 handlers.ts 2 157 → 1 275）。
+- `sdk`：出厂技能释放与配置迁移 359 行、`spawn` 的 500ms 兜底定时器、MCP 资源读取的第四份装配、
+  `PermissionEvaluator.isAllowed`、`knownModelIds`、一层转手的 getter、`AgentRuntime.route`、
+  `HandoffContext.requestedMode`、`McpConnectionManager` 的位置兜底。
+- `host`：命令行解析换 `parseArgs`（350 行手写）、`materials.ts` 里从没调用的 `liveModel`、
+  零调用的 `setPort` / `deleteAfter` / `list()`、四张一模一样的 zod schema、三处各写的同一句「找不到
+  这段会话」、`stop(reason)` 里那个永远不写的分支。
+- `core`：`Agent.ts` 三处「这一步不可能发生」的判空。
 
-## 10.（专项，未开工）错误反馈保留原始信息
+**还没动的**：
 
-任何一处失败都不许折成一句「…失败：{error}」就完事。
+- `core` / `sdk` / `host` 三个包还有 **9 288 行注释**（`core/Agent.ts` 一个文件 818 行、占 42%）。
+  那批多是「读者会想错的陷阱」与「为什么不那么做」，与 `cli` 里那种历史记叙不同；压掉能再减三到
+  五千行，但要用户拍板。
+- 四对逐字相同的 `formatError` / `plainText` / `instantiate`（方言类与插件类）—— 要共同基类，
+  属于新加一层，没动。
+- `host` 的 `messages.upsertMany`（二十多处用例当夹具）、`rewind.ts` 的 `at !== -1`（该改成显式
+  报错，是另一件事）、`api/handoff.ts` 与 `service.ts` 里同一趟请求跑两遍的 `assertStartable`。
 
-**现在**：`cli` 有四个私有的 `messageOf`（`connection.ts` / `session.ts` / `handlers.ts` /
-`use-wizard-host.ts`），向导一份 `explainFailure`，宿主转储一份 `errorToPlain`；另有 35 处
-`error instanceof Error ? error.message : String(error)` —— 这些位置都只留 `message` 一格，
-`cause`、`code`、状态码、响应体在这一层就没了。宿主 `api/errors.ts` 把非 `HostError` 的原文只留给
-日志，而那一层还没接 logger：`/sessions` 那次「宿主内部出错」就是这条路，`host.log` 里连栈都没有。
+**怎么算做完**：逐包报数、全量绿、每处删除都说得清删了什么。
 
-**要变成**：原始 `message`、错误类型与 `code` / `hostCode`、`cause` 链、HTTP 状态与响应体、请求方法
-与入参、出错的那一步，都要留得住；界面上先给一句能读懂的话，同一处能当场看到原文。
+## 10.（已收口）错误反馈保留原始信息
 
-**怎么算做完**：一张「每类错误留哪几格」的表；上面那些折句处按表改到不再丢字段；宿主日志写全；
-一条闸：折句丢了字段就红。
+**做掉了（2026-12-06）**，两半：
+
+- **宿主**（`0704d30c`）：`applyWSSHandler` 接上 `onError`，每次失败写一行到 `host.log`（procedure
+  路径、类型、入参、`hostCode`、原始错误的 name/message/stack/`cause` 链）；出网那一帧不再吞原文，
+  改成分类 + 原文 + `issues` + `path`，栈不出网。五类 `hostCode`：`HostError` 那八种业务码，加
+  `internal` / `input_invalid` / `output_invalid` / `downstream`。输出校验失败现在认得出。
+  顺带修了 `log.error("…", { error })` 落盘是 `{"error":{}}`（五处，`Error` 的属性不可枚举），
+  以及 crash dump 的 `error` 因为 `AgentError` 自带 `toJSON()` 而一直只有 `{code,message}`。
+- **客户端**（`463d508`）：`src/failure.ts` 成为唯一折算入口（五个 `messageOf` 副本、`explainFailure`、
+  三十几处 `error.message` 全收掉）；按 `data.hostCode` 分类；通知栏一句带分类与哪一步；`/error`
+  看最近 8 次之一，详情浮层逐行打印类型、原文、每条 issue、每层 `cause`；上屏前对 `sk-…`、
+  `Bearer …` 与本机令牌打码，日志留原文。
+
+**还差一处**，不在当时两个会话的边界内：`core/src/Agent.ts` 里 `执行工具 X 时出错: ${error?.message}`
+把工具失败的 `cause` 在那一层就丢了（MCP 超时那类全走这条）。
 
 ## 11.（待走查）客户端能用：从连接屏走一遍九站
 
