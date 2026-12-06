@@ -70,12 +70,13 @@ node packages/host/dist/cli.js serve --ai-zen-dir /srv/ai-zen
 
 ## 会话之间
 
-宿主把运行时装起来时注入三个工具的能力：`create_session`、`post_message`、`read_session_status`。
+宿主把运行时装起来时注入四个工具的能力：`create_session`、`post_message`、`read_session_status`、`wake_session`。
 
 - 平级：开出来的那一段有自己的历史、工具与模型
 - 单向阻止套娃：被开出来的那一段只少了 `create_session`，只能开一层
 - 不阻塞：`post_message` 投递完成即返回，对方在忙也照投，它在对方下一次工具间隙被取走
 - `read_session_status` 只回答忙闲、名字与最近一句，不搬历史
+- `wake_session` 把一段没有 agent 的会话（宿主重启之后全部是这一种）装回来，可以顺带交给它一句话；已经在跑就不重启
 - 那一段没有活着的 agent 时（宿主重启之后全部是这一种），答案从会话行与它已存的消息里读：会话还在、没有 agent、忙闲无从谈起（`status` 为空），最近一句仍然给得出
 
 投不进去时返回两种原因：`gone`（这段会话不在了）、`dead`（行还在，只是没有活着的 agent）。

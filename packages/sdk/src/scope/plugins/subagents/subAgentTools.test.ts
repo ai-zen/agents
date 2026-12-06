@@ -51,7 +51,7 @@ function sampleDef(id: string, functionName: string): AgentDefinition {
   };
 }
 
-/** 假端口：本用例只关心工具名单，三个端口方法都不会被调到 */
+/** 假端口：本用例只关心工具名单，端口方法都不会被调到 */
 function fakePeerSessionPort(): PeerSessionPort {
   return {
     async create() {
@@ -62,6 +62,9 @@ function fakePeerSessionPort(): PeerSessionPort {
     },
     async post() {
       return { ok: true, owned: false };
+    },
+    async wake() {
+      return { found: false };
     },
   };
 }

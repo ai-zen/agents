@@ -17,6 +17,7 @@ import {
   PEER_SESSION_TOOL_NAMES,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
+  WAKE_SESSION_TOOL,
 } from "./peerSessionTools.js";
 import type {
   PeerSessionCreateInput,
@@ -26,6 +27,8 @@ import type {
   PeerSessionPosted,
   PeerSessionStatus,
   PeerSessionActivity,
+  PeerSessionWakeInput,
+  PeerSessionWoken,
 } from "./peerSessionTools.js";
 import type { FilterOutput, Scope } from "../../Scope.js";
 
@@ -48,15 +51,18 @@ function recordingPort(answers: {
   created?: PeerSessionCreated;
   status?: PeerSessionStatus;
   sent?: PeerSessionPosted;
+  woken?: PeerSessionWoken;
 }): {
   port: PeerSessionPort;
   creates: PeerSessionCreateInput[];
   statuses: Array<{ caller: Agent; sessionId: string }>;
   sends: PeerSessionPostInput[];
+  wakes: PeerSessionWakeInput[];
 } {
   const creates: PeerSessionCreateInput[] = [];
   const statuses: Array<{ caller: Agent; sessionId: string }> = [];
   const sends: PeerSessionPostInput[] = [];
+  const wakes: PeerSessionWakeInput[] = [];
   const port: PeerSessionPort = {
     async create(input) {
       creates.push(input);
@@ -80,8 +86,14 @@ function recordingPort(answers: {
       sends.push(input);
       return answers.sent ?? { ok: true, owned: true };
     },
+    async wake(input) {
+      wakes.push(input);
+      return (
+        answers.woken ?? { found: true, label: "会话 1", delivered: input.message !== undefined }
+      );
+    },
   };
-  return { port, creates, statuses, sends };
+  return { port, creates, statuses, sends, wakes };
 }
 
 /** 直接调回调（绕过 core 的 tool_call 解析）：本插件关心的只有「参数 + ctx.agent」 */
@@ -96,7 +108,7 @@ async function call(
 }
 
 describe("PeerSessionsScopePlugin：端口决定能力面", () => {
-  it("不给端口 → candidates 为空、instantiate 空数组（三个工具一个都不产出，老行为一个字不变）", () => {
+  it("不给端口 → candidates 为空、instantiate 空数组（四个工具一个都不产出，老行为一个字不变）", () => {
     const plugin = new PeerSessionsScopePlugin();
     expect(plugin.candidates()).toEqual({});
     expect(plugin.instantiate(fakeScope, filteredWith([...PEER_SESSION_TOOL_NAMES]))).toEqual([]);
@@ -105,15 +117,16 @@ describe("PeerSessionsScopePlugin：端口决定能力面", () => {
       CREATE_SESSION_TOOL,
       READ_SESSION_STATUS_TOOL,
       POST_MESSAGE_TOOL,
+      WAKE_SESSION_TOOL,
     ]);
   });
 
-  it("给了端口 → 三个候选名，按权限过滤结果实例化", () => {
+  it("给了端口 → 四个候选名，按权限过滤结果实例化", () => {
     const { port } = recordingPort({});
     const plugin = new PeerSessionsScopePlugin(port);
 
     expect(plugin.candidates()).toEqual({
-      tools: [CREATE_SESSION_TOOL, READ_SESSION_STATUS_TOOL, POST_MESSAGE_TOOL],
+      tools: [CREATE_SESSION_TOOL, READ_SESSION_STATUS_TOOL, POST_MESSAGE_TOOL, WAKE_SESSION_TOOL],
     });
 
     const all = plugin.instantiate(fakeScope, filteredWith([...PEER_SESSION_TOOL_NAMES]));
@@ -121,6 +134,7 @@ describe("PeerSessionsScopePlugin：端口决定能力面", () => {
       CREATE_SESSION_TOOL,
       READ_SESSION_STATUS_TOOL,
       POST_MESSAGE_TOOL,
+      WAKE_SESSION_TOOL,
     ]);
 
     // `Scope.filter` 只放行一个（权限白名单）→ 就只实例化那一个

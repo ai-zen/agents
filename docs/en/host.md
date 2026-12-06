@@ -70,12 +70,13 @@ Waking is idempotent: if the agent is already alive the same one is returned; if
 
 ## Sessions talking to each other
 
-While assembling the runtime, the host injects the capability behind three tools: `create_session`, `post_message`, `read_session_status`.
+While assembling the runtime, the host injects the capability behind four tools: `create_session`, `post_message`, `read_session_status`, `wake_session`.
 
 - Peers, not children: a session opened from another has its own history, tools and model
 - One level only: the opened session lacks `create_session` alone, so nesting stops there
 - Non-blocking: `post_message` returns once delivered; a busy peer still receives it and picks it up at its next tool boundary
 - `read_session_status` answers busy/idle, name and last sentence only; it never copies history
+- `wake_session` gives a session without an agent (every session after a host restart) its agent back, optionally handing it one message; a session that already has one is not restarted
 - When no agent is alive behind that session (which is every session after a host restart), the answer comes from the session row and its stored messages: the session is there, there is no agent, there is no busy/idle reading (`status` is empty), and the last sentence is still available
 
 Two reasons for a failed delivery: `gone` (the session no longer exists) and `dead` (the row exists but no agent is alive).

@@ -81,7 +81,7 @@ async function makeScope(
   return scope;
 }
 
-/** 假端口：会话级工具的用例只数工具名单，三个端口方法都不会被调到 */
+/** 假端口：会话级工具的用例只数工具名单，端口方法都不会被调到 */
 function fakePeerSessionPort(): PeerSessionPort {
   return {
     async create() {
@@ -92,6 +92,9 @@ function fakePeerSessionPort(): PeerSessionPort {
     },
     async post() {
       return { ok: true, owned: false };
+    },
+    async wake() {
+      return { found: false };
     },
   };
 }

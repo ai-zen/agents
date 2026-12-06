@@ -71,6 +71,7 @@ export {
   CREATE_SESSION_TOOL,
   READ_SESSION_STATUS_TOOL,
   POST_MESSAGE_TOOL,
+  WAKE_SESSION_TOOL,
 } from "./scope/plugins/peers/peerSessionTools.js";
 export type {
   PeerSessionPort,
@@ -82,6 +83,8 @@ export type {
   PeerSessionPosted,
   PeerSessionPostInput,
   PeerSessionSendRejectReason,
+  PeerSessionWakeInput,
+  PeerSessionWoken,
 } from "./scope/plugins/peers/peerSessionTools.js";
 export { allInOne } from "./scope/plugins/allInOne.js";
 export type { AllInOneOptions } from "./scope/plugins/allInOne.js";

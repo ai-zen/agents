@@ -24,6 +24,7 @@ import {
   PEER_SESSION_TOOL_NAMES,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
+  WAKE_SESSION_TOOL,
 } from "@ai-zen/agents-sdk";
 import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -477,5 +478,47 @@ describe("平级会话：工具从容器里出来，话真的投到了对面", (
     const after = await opened(doomedId);
     expect(after.live).toBeNull();
     expect(after.inbox.map(entryText)).not.toContain("还在吗");
+  }, 60_000);
+
+  it("杀掉之后再唤醒：Agent 回来，带的那句话进排队区，投递不再回 dead", async () => {
+    const lead = agentOf(leadId);
+    const wake = toolOf(lead, WAKE_SESSION_TOOL);
+    const post = toolOf(lead, POST_MESSAGE_TOOL);
+
+    const doomed = await callTool(toolOf(lead, CREATE_SESSION_TOOL), lead, {
+      prompt: "这一段会被杀掉再叫起来。",
+      label: "待唤醒",
+    });
+    const doomedId = String(doomed.sessionId);
+    await client.mutation("runtime.agent.kill", { sessionId: doomedId });
+    expect((await opened(doomedId)).live).toBeNull();
+
+    // 没有这一段：唤醒不来
+    const missing = await callTool(wake, lead, { sessionId: randomUUID() });
+    expect(missing).toMatchObject({ found: false });
+
+    // 只唤醒、不带话：它回来了，但手上没有活儿
+    const bare = await callTool(wake, lead, { sessionId: doomedId });
+    expect(bare).toMatchObject({ found: true, delivered: false });
+    expect(bare.label).toBe("待唤醒");
+    expect((await opened(doomedId)).live).not.toBeNull();
+
+    // 关掉输出开关再投：那句话停在排队区里，看得见（开着的时候它一取就走）
+    await client.mutation("runtime.agent.pauseInboxOutput", { sessionId: doomedId });
+    const accepted = await callTool(post, lead, {
+      sessionId: doomedId,
+      content: "叫起来了。路上小心。",
+    });
+    expect(accepted).toMatchObject({ accepted: true });
+    await until(async () => {
+      expect((await opened(doomedId)).inbox.map(entryText)).toContain("叫起来了。路上小心。");
+    });
+
+    // 幂等：已经活着时再唤醒不重启，带的话照样投递
+    const again = await callTool(wake, lead, { sessionId: doomedId, message: "再补一句。" });
+    expect(again).toMatchObject({ found: true, delivered: true });
+    await until(async () => {
+      expect((await opened(doomedId)).inbox.map(entryText)).toContain("再补一句。");
+    });
   }, 60_000);
 });

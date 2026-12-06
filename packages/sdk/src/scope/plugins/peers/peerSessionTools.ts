@@ -2,7 +2,7 @@ import { CallbackTool } from "@ai-zen/agents-core";
 import type { Agent, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 /**
- * PeerSession（peer session）的三个工具 —— 只负责把模型的话翻译成端口调用。
+ * PeerSession（peer session）的四个工具 —— 只负责把模型的话翻译成端口调用。
  *
  * 端口（{@link PeerSessionPort}）由宿主实现：开一段会话、把一句话投进去、现读它此刻落在哪一格，
  * 都是宿主的事（会话是宿主的财产，SDK 不认识会话）。SDK 这一侧只有三样东西：参数说明、给模型
@@ -41,6 +41,9 @@ import type { Agent, Tool, ToolCallContext } from "@ai-zen/agents-core";
 export const CREATE_SESSION_TOOL = "create_session";
 /** `read_session_status`：只问状态 + 一句摘要，绝不返回全量消息 */
 export const READ_SESSION_STATUS_TOOL = "read_session_status";
+
+/** `wake_session`：给一段没有 agent 的会话把 agent 起回来（可选带一句话） */
+export const WAKE_SESSION_TOOL = "wake_session";
 /** `post_message`：给另一段会话投一句话（不等结果，投递不看关系） */
 export const POST_MESSAGE_TOOL = "post_message";
 
@@ -49,6 +52,7 @@ export const PEER_SESSION_TOOL_NAMES = [
   CREATE_SESSION_TOOL,
   READ_SESSION_STATUS_TOOL,
   POST_MESSAGE_TOOL,
+  WAKE_SESSION_TOOL,
 ] as const;
 
 /**
@@ -120,6 +124,23 @@ export type PeerSessionStatus =
       lastMessage: string | null;
     };
 
+/** `wake_session` 的答案：要么「没有这一段」，要么「有这一段」并给出名字与那句话投没投进去 */
+export type PeerSessionWoken =
+  { found: false } | { found: true; label: string; delivered: boolean };
+
+/**
+ * `wake_session` 的入参。
+ *
+ * `message` 可选：唤醒之后要交给它的那一句话。唤醒本身只是把 agent 装回来，一个没事干的 agent
+ * 会立刻回到空闲，所以叫醒它的场合几乎总是「接着说这件事」。
+ */
+export interface PeerSessionWakeInput {
+  /** 发起方。只用来署名：这句话的「来自 …」由宿主按调用方解析 */
+  caller: Agent;
+  sessionId: string;
+  message?: string;
+}
+
 /**
  * `post_message` 被拒绝的两种原因 —— 就是投递的两条判据。
  *
@@ -189,6 +210,13 @@ export interface PeerSessionPort {
    * （{@link PeerSessionSendRejectReason}）。
    */
   post(input: PeerSessionPostInput): Promise<PeerSessionPosted>;
+  /**
+   * 给一段已经存在、但此刻没有 agent 的会话把 agent 装回来，可选带一句话。
+   *
+   * 幂等：已经在跑就不重启，直接回它的现状。会话行不在时回 `found: false`；装不起来（定义被删、
+   * 模型解析不出来）由实现抛错 —— 那时报「已唤醒」就是假话。
+   */
+  wake(input: PeerSessionWakeInput): Promise<PeerSessionWoken>;
 }
 
 /**
@@ -325,13 +353,81 @@ const NOT_FOUND_HINT =
   "If I only remember the `label`, that session can no longer be looked up by it.";
 
 /**
- * 造三个工具（顺序即返回顺序）。
+ * 造四个工具（顺序即返回顺序）。
  *
- * 三个工具都是即时返回的 `CallbackTool`：真正的等待在宿主那一侧（那边的 agent 自己跑）。
+ * 四个工具都是即时返回的 `CallbackTool`：真正的等待在宿主那一侧（那边的 agent 自己跑）。
  */
 export function createPeerSessionTools(port: PeerSessionPort): Tool[] {
-  return [createSessionTool(port), readSessionStatusTool(port), post_messageTool(port)];
+  return [
+    createSessionTool(port),
+    readSessionStatusTool(port),
+    post_messageTool(port),
+    wakeSessionTool(port),
+  ];
 }
+
+function wakeSessionTool(port: PeerSessionPort): Tool {
+  return new CallbackTool({
+    function: {
+      name: WAKE_SESSION_TOOL,
+      description: [
+        "Give a session its agent back. That is the case `read_session_status` reports as",
+        "`found: true` with `alive: false` — after a host restart, every session is in it.",
+        "Waking changes nothing else: the session row, its history and its inbox stay as they were.",
+        "It is idempotent: a session that already has an agent is not restarted.",
+        "Pass `message` when there is something for it to do — an agent with nothing to do goes idle",
+        "immediately, so a wake alone only makes the session addressable again for later",
+        "`post_message` calls.",
+        "The answer carries the `label` and whether the message was taken. If there is no such",
+        "session the answer is `found: false`. Do not poll afterwards: one wake is enough, and how",
+        "its answers reach me is the same question `post_message` answers.",
+      ].join(" "),
+      parameters: {
+        type: "object",
+        properties: {
+          sessionId: {
+            type: "string",
+            description: "The sessionId of the session to wake",
+          },
+          message: {
+            type: "string",
+            description:
+              "Optional: one message to hand it once the agent is up. Write it as a self-contained " +
+              "instruction, the same way post_message asks for it.",
+          },
+        },
+        required: ["sessionId"],
+        additionalProperties: false,
+      },
+    },
+    callback: async (input: Record<string, unknown>, ctx: ToolCallContext) => {
+      const woken = await port.wake({
+        caller: ctx.agent,
+        sessionId: typeof input.sessionId === "string" ? input.sessionId : "",
+        ...(typeof input.message === "string" ? { message: input.message } : {}),
+      });
+
+      if (!woken.found) return { found: false, hint: NOT_FOUND_HINT };
+      return {
+        found: true,
+        label: woken.label,
+        delivered: woken.delivered,
+        hint: woken.delivered ? WAKE_DELIVERED_HINT : WAKE_ONLY_HINT,
+      };
+    },
+  });
+}
+
+/** 那句交接语投进去了：它现在有事干，与 `post_message` 的「它自己会回来」同一套 */
+const WAKE_DELIVERED_HINT =
+  "It is up and the message was taken, so it has work in hand now. Whether an answer reaches " +
+  "me on its own is the question `post_message` answers — nothing is owed here beyond the wake.";
+
+/** 只唤醒、没带话：这一段重新可以被投递，但它不会自己动起来 */
+const WAKE_ONLY_HINT =
+  "It is up with nothing in hand, so it will be idle right away. That was the point — the session " +
+  "is addressable again, and later post_message calls will reach it instead of failing with " +
+  "`dead`.";
 
 function createSessionTool(port: PeerSessionPort): Tool {
   return new CallbackTool({

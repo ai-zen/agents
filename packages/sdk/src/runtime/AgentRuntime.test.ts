@@ -831,6 +831,44 @@ describe("运行时：内存里没有这一段时问库", () => {
 
     expect(await runtime.status("任何一段")).toEqual({ found: false, status: null });
   });
+
+  it("唤醒：宿主编好就回名字，带的那句话走与 post 同一条路", async () => {
+    const runtime = new AgentRuntime({
+      openScope: () => Promise.reject(new Error("这条用例不造容器")),
+      open: async () => ({ ok: false, reason: "model_unresolved" }),
+      stored: async (sessionId) =>
+        sessionId === "stored-1" ? { name: "缩减代码量专项", lastMessage: null } : undefined,
+      wake: async (sessionId) =>
+        sessionId === "stored-1" ? { ok: true, label: "缩减代码量专项" } : { ok: false },
+    });
+
+    // 只唤醒、不带话：投递那格是 false —— 「装起来了」不等于「它收到了」
+    expect(await runtime.wakeSession({ from: "me", sessionId: "stored-1" })).toEqual({
+      found: true,
+      label: "缩减代码量专项",
+      delivered: false,
+    });
+    // 行不在：唤醒不来
+    expect(await runtime.wakeSession({ from: "me", sessionId: "gone-1" })).toEqual({
+      found: false,
+    });
+
+    // 带话：这一段还没有 Agent，投递落不了地 —— 如实回 false，不假装收到
+    expect(
+      await runtime.wakeSession({ from: "me", sessionId: "stored-1", message: "接着干" }),
+    ).toEqual({ found: true, label: "缩减代码量专项", delivered: false });
+  });
+
+  it("没有注入唤醒那一格（只用 SDK 跑）→ 唤醒不来", async () => {
+    const runtime = new AgentRuntime({
+      openScope: () => Promise.reject(new Error("这条用例不造容器")),
+      open: async () => ({ ok: false, reason: "model_unresolved" }),
+    });
+
+    expect(await runtime.wakeSession({ from: "me", sessionId: "任何一段" })).toEqual({
+      found: false,
+    });
+  });
 });
 
 /** 一个子串在文本里出现了几次（判「没有重复投递」用） */

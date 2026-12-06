@@ -28,7 +28,7 @@ import { resolveHostVersion } from "./infra/version.js";
 import { clearVersionPin, readVersionPin } from "./infra/versionPin.js";
 import { inboxTable } from "./modules/agent/inbox.js";
 import { createMcpTaskNoticePort } from "./modules/agent/mcp-task-notice.js";
-import { materialsFor } from "./modules/agent/materials.js";
+import { materialsFor, type MaterialsDeps } from "./modules/agent/materials.js";
 import { writeCrashDump } from "./modules/agent/crash-dump.js";
 import { CrashNotice } from "./modules/agent/crash-notice.js";
 import { HostObserver } from "./modules/agent/observer.js";
@@ -262,6 +262,7 @@ export class HostApp {
       t,
       log: this.log,
     });
+
     const discovery = new Discovery({
       dataRoot: deps.dataRoot,
       homeDir: homedir(),
@@ -428,24 +429,7 @@ export class HostApp {
         return {
           ok: true,
           sessionId: session.id,
-          materials: await materialsFor(
-            {
-              workspaces,
-              definitions,
-              config: this.general,
-              messages,
-              inbox,
-              sessions,
-              handoff,
-              assetPort,
-              notices,
-              // MCP elicitation 出表单要它：表单挂在会话下，那一处只有登记表认得出
-              forms,
-              t,
-              onError,
-            },
-            session,
-          ),
+          materials: await materialsFor(materialsDeps, session),
         };
       },
 
@@ -458,6 +442,18 @@ export class HostApp {
           name: session.name,
           lastMessage: lastAssistantExcerpt(messages.listBySession(sessionId)),
         };
+      },
+      /**
+       * 给一段没有 Agent 的会话把 Agent 装回来（`wake_session` 工具的落点）。材料与 `open` 那一格
+       * 是同一份；已经在跑就不重启。
+       */
+      wake: async (sessionId) => {
+        const session = sessions.get(sessionId);
+        if (session === undefined) return { ok: false };
+        if (this.runtime.get(session.id) === undefined) {
+          await this.runtime.wake(session.id, await materialsFor(materialsDeps, session));
+        }
+        return { ok: true, label: session.name };
       },
       log: this.log,
     });
@@ -476,6 +472,25 @@ export class HostApp {
       t,
       createSdk: createSdkHandoff,
     });
+
+    /**
+     * 装配一段会话所需的材料来源。两处用它：`open`（新开一段会话）与 `wake`（把一段装回来），
+     * 两处必须是同一份。
+     */
+    const materialsDeps: MaterialsDeps = {
+      workspaces,
+      definitions,
+      config: this.general,
+      messages,
+      inbox,
+      sessions,
+      handoff,
+      assetPort,
+      notices,
+      forms,
+      t,
+      onError,
+    };
 
     /**
      * 重装窗口：改完定义之后那次重装写这一份，观察者读这一份。两边必须是同一个对象 —— 一边开的

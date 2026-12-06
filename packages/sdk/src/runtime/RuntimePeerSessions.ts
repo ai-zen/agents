@@ -7,6 +7,8 @@ import type {
   PeerSessionPostInput,
   PeerSessionPosted,
   PeerSessionStatus,
+  PeerSessionWakeInput,
+  PeerSessionWoken,
 } from "../scope/plugins/peers/peerSessionTools.js";
 
 /**
@@ -60,5 +62,22 @@ export class RuntimePeerSessions implements PeerSessionPort {
     }
 
     return this.runtime.post({ from, to: input.sessionId, content: input.content });
+  }
+
+  /** 把 agent 装回来，可选带一句话。"谁在叫"只用于署那句「来自 …」 */
+  async wake(input: PeerSessionWakeInput): Promise<PeerSessionWoken> {
+    const from = this.runtime.sessionOf(input.caller);
+    if (from === undefined) {
+      throw new Error(
+        "wake_session needs an agent of a session: this agent is not one (an agent delegated " +
+          "as a tool speaks through the session that delegated to it)",
+      );
+    }
+
+    return this.runtime.wakeSession({
+      from,
+      sessionId: input.sessionId,
+      ...(input.message === undefined ? {} : { message: input.message }),
+    });
   }
 }

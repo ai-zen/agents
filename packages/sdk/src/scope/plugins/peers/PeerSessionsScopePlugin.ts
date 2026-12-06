@@ -5,7 +5,7 @@ import type { Scope, FilterOutput } from "../../Scope.js";
 import type { ScopeCandidates, ScopePlugin } from "../../ScopePlugin.js";
 
 /**
- * PeerSession 插件 —— 把宿主给的端口装成三个工具（`create_session` / `read_session_status` /
+ * PeerSession 插件 —— 把宿主给的端口装成四个工具（`create_session` / `read_session_status` /
  * `post_message`）。
  *
  * 与 `SubAgentsScopePlugin` 同构（`id` / `candidates` / `instantiate`）：自己不发现任何东西

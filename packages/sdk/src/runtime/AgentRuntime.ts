@@ -6,6 +6,7 @@ import type {
   PeerSessionPort,
   PeerSessionPosted,
   PeerSessionStatus,
+  PeerSessionWoken,
 } from "../scope/plugins/peers/peerSessionTools.js";
 import { SILENT_LOG, type LogSink } from "../shared/logger.js";
 
@@ -98,6 +99,14 @@ export interface RuntimePorts {
    * 可选参数：只用 SDK 运行（背后没有数据库）时不注入，此时查询一律返回「没有这一段」。
    */
   stored?(sessionId: string): Promise<StoredSession | undefined>;
+  /**
+   * 给一段会话把 Agent 装回来：宿主读会话行、准备材料、自己调 `wake()`，回它的名字。
+   *
+   * 已经活着的会话不重建，直接回现状。会话行不在时回 `ok: false`。
+   *
+   * 可选：只用 SDK 运行（背后没有数据库）时不注入，此时 `wake_session` 一律回"没有这一段"。
+   */
+  wake?(sessionId: string): Promise<{ ok: true; label: string } | { ok: false }>;
   /** 日志输出（可选）：不注入时不记录任何日志 */
   log?: LogSink;
 }
@@ -366,6 +375,28 @@ export class AgentRuntime {
     );
     this.waking.set(sessionId, assembling);
     return assembling;
+  }
+
+  /**
+   * 给一段会话把 Agent 装回来，可选带一句交给它的话。
+   *
+   * 幂等由宿主那一格保证（已经在跑就不重启）。带的那句话走与 `post` 同一条投递路径：投不进去时
+   * 如实回 `delivered: false`，不把「装起来了」当成「它收到了」。
+   */
+  async wakeSession(input: {
+    from: string;
+    sessionId: string;
+    message?: string;
+  }): Promise<PeerSessionWoken> {
+    const woken = await this.ports.wake?.(input.sessionId);
+    if (woken === undefined || !woken.ok) return { found: false };
+
+    const delivered =
+      input.message === undefined
+        ? false
+        : (await this.post({ from: input.from, to: input.sessionId, content: input.message })).ok;
+
+    return { found: true, label: woken.label, delivered };
   }
 
   /**
