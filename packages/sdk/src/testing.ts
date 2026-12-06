@@ -85,11 +85,3 @@ export function agentOf(
 export function stubModel(options: { id?: string; events?: ModelEvent[] } = {}): StubModel {
   return new StubModel(options);
 }
-
-/** 一次什么都不做的内循环上下文（插件用例只关心 `agent` 与 `request`） */
-export function stubInnerLoopContext(agent: unknown, params: ChatParams = {}) {
-  return {
-    agent,
-    request: { params, messages: [], tools: [] },
-  } as never;
-}

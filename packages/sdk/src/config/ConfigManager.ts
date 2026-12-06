@@ -173,12 +173,7 @@ export class ConfigManager {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 
-    const wrote = await this.writeDefaultDefinition(
-      agentsDir,
-      defaultPath,
-      DEFAULT_AGENT_DEFINITION,
-    );
-    return wrote ? await this.readDefaultDefinition(defaultPath) : null;
+    return await this.writeDefaultDefinition(agentsDir, defaultPath, DEFAULT_AGENT_DEFINITION);
   }
 
   /**
@@ -196,38 +191,26 @@ export class ConfigManager {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 
-    const wrote = await this.writeDefaultDefinition(
-      subDir,
-      defaultPath,
-      DEFAULT_SUBAGENT_DEFINITION,
-    );
-    return wrote ? await this.readDefaultDefinition(defaultPath) : null;
+    return await this.writeDefaultDefinition(subDir, defaultPath, DEFAULT_SUBAGENT_DEFINITION);
   }
 
   /**
-   * 写一份出厂定义：目录里一个 json 都没有才写，已经有别的定义就不碰。
-   *
-   * 返回是否写了 —— 没写时调用方拿不到默认定义，与「刚建出来」是两件事。
+   * 写一份出厂定义：目录里一个 json 都没有才写，已经有别的定义就不碰（返回 null）。
    */
   private async writeDefaultDefinition(
     dir: string,
     path: string,
     template: Omit<AgentDefinition, "createdAt" | "updatedAt">,
-  ): Promise<boolean> {
+  ): Promise<AgentDefinition | null> {
     await fs.mkdir(dir, { recursive: true });
 
     const existing = await fs.readdir(dir).catch(() => [] as string[]);
-    if (existing.some((file) => file.endsWith(".json"))) return false;
+    if (existing.some((file) => file.endsWith(".json"))) return null;
 
     const now = new Date().toISOString();
     const definition: AgentDefinition = { ...template, createdAt: now, updatedAt: now };
     await fs.writeFile(path, JSON.stringify(definition, null, 2), "utf-8");
-    return true;
-  }
-
-  /** 读回刚写下的那份（写完必读，调用方拿到的是盘上那一份） */
-  private async readDefaultDefinition(path: string): Promise<AgentDefinition> {
-    return JSON.parse(await fs.readFile(path, "utf-8")) as AgentDefinition;
+    return definition;
   }
 
   /**
