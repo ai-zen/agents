@@ -56,4 +56,3 @@ function fileNameOf(sessionId: string): string {
 function errorToPlain(_key: string, value: unknown): unknown {
   return value instanceof Error ? describeError(value) : value;
 }
-

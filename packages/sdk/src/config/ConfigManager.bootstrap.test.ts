@@ -2,9 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import {
-  ConfigManager,
-} from "./ConfigManager.js";
+import { ConfigManager } from "./ConfigManager.js";
 import {
   DEFAULT_AGENT_ID,
   DEFAULT_AGENT_DEFINITION,

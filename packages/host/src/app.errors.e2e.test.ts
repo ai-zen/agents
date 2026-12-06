@@ -89,11 +89,7 @@ class HostClient {
   }
 
   /** 调一次，并在它被拒时把那一帧原样交回来 */
-  async reject(
-    method: "query" | "mutation",
-    path: string,
-    input: unknown,
-  ): Promise<Rejection> {
+  async reject(method: "query" | "mutation", path: string, input: unknown): Promise<Rejection> {
     this.id += 1;
     const id = this.id;
     const answered = new Promise<Envelope>((resolve) => this.waiting.set(id, resolve));
@@ -102,7 +98,8 @@ class HostClient {
     const message = await answered;
     this.waiting.delete(id);
     const failure = message.error;
-    if (failure === undefined) throw new Error(`"${path}" 本该被拒，却回了 ${String(message.result)}`);
+    if (failure === undefined)
+      throw new Error(`"${path}" 本该被拒，却回了 ${String(message.result)}`);
 
     return { message: failure.message ?? "", data: failure.data ?? {} };
   }

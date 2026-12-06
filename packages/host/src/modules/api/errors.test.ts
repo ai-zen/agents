@@ -157,9 +157,7 @@ describe("hostErrorFormatter：不是 HostError 的那几类各长得出来", ()
   });
 
   it("下游没成：core 的 AgentError 与挂着 HTTP 状态的错都归到 downstream", () => {
-    const fromAgent = otherWire(
-      new AgentError("request-failed", "HTTP 500: the endpoint is down"),
-    );
+    const fromAgent = otherWire(new AgentError("request-failed", "HTTP 500: the endpoint is down"));
     expect(fromAgent.data.hostCode).toBe("downstream");
     expect(fromAgent.data.original).toBe("HTTP 500: the endpoint is down");
     expect(fromAgent.message).toBe("下游那一步没成：HTTP 500: the endpoint is down");
@@ -179,19 +177,13 @@ describe("hostErrorFormatter：tRPC 那两道边界（真调用，不手搓）",
     contract: api.procedure
       .output(z.object({ rows: z.array(z.object({ nameSource: z.enum(["default", "auto"]) })) }))
       .query(() => ({ rows: [{ nameSource: "legacy" as "default" }] })),
-    fails: api.procedure
-      .output(z.string())
-      .query(() => {
-        throw new TypeError("boom");
-      }),
+    fails: api.procedure.output(z.string()).query(() => {
+      throw new TypeError("boom");
+    }),
   });
 
   it("输出校验失败认得出来：hostCode 是 output_invalid，不是「宿主内部 bug」", async () => {
-    const frame = await realFrame(
-      router,
-      () => router.createCaller({}).contract(),
-      "session.list",
-    );
+    const frame = await realFrame(router, () => router.createCaller({}).contract(), "session.list");
 
     expect(frame.data.hostCode).toBe("output_invalid");
     expect(frame.data.errorName).toBe("ZodError");
@@ -207,11 +199,7 @@ describe("hostErrorFormatter：tRPC 那两道边界（真调用，不手搓）",
   });
 
   it("一个普通异常不会被认成输出校验失败，它与前者在最外层分得开", async () => {
-    const frame = await realFrame(
-      router,
-      () => router.createCaller({}).fails(),
-      "session.fails",
-    );
+    const frame = await realFrame(router, () => router.createCaller({}).fails(), "session.fails");
 
     expect(frame.data.hostCode).toBe("internal");
     expect(frame.data.original).toBe("boom");
