@@ -13,10 +13,10 @@ import { reconcileAbortedToolRounds } from "./AbortedToolRounds.js";
 import { reconcileAbortedMessages } from "./AbortedMessages.js";
 import { applyChunk } from "./applyChunk.js";
 
-/** 钩子统一返回值：返回 string 即为拒绝（这次请求 / 这次调用不跑），返回 `undefined` / `void` 为放行 */
+/** 钩子的统一返回值：返回 string 表示拒绝，本次请求或本次调用不执行；返回 `undefined` 或 `void` 表示放行 */
 export type HookResult = string | void | Promise<string | void>;
 
-/** 外循环（本批 InboxEntry）的上下文 */
+/** 外循环的上下文：本批从队列取到的 InboxEntry */
 export interface OuterLoopContext {
   agent: Agent;
   /** 本批从队列取到的 InboxEntry（可能含不带正文的条目） */
@@ -24,10 +24,10 @@ export interface OuterLoopContext {
 }
 
 /**
- * 内循环（这一次请求）的上下文。
+ * 内循环的上下文，对应一次请求。
  *
- * `body` 是这次要发出去的请求体，不是 `agent.messages`：它是按白名单重排的一份，一次性的。
- * 钩子可以直接改它（含 `messages`），要发出去的那一份与活着的那一份不是同一个东西。
+ * `request` 是本次要发出的请求体，不是 `agent.messages`：它按可见性重新筛选过，且只用于这一次。
+ * 钩子可以直接修改它（包括其中的 `messages`）。发出去的那一份与 `agent.messages` 不是同一个对象。
  */
 export interface InnerLoopContext {
   agent: Agent;
@@ -38,8 +38,8 @@ export interface InnerLoopContext {
 /**
  * 生命周期与状态类钩子的上下文。
  *
- * 为什么它们也要带 `agent`：插件在这几个时刻通常正需要读或改它（例如「闲下来之后把会话重来
- * 一次」要先拿到 agent）。不带的话，插件得先去别的钩子里认领一个，那是多余的中间态。
+ * 这类钩子同样带 `agent`：插件在这些时刻通常需要读取或修改它，例如在空闲之后重建会话，就要先拿到
+ * agent。若不提供，插件只能在其他钩子中设法取得同一个对象，平白多出一个中间状态。
  */
 export interface LifecycleContext {
   agent: Agent;
@@ -51,7 +51,7 @@ export interface ToolHookContext {
   toolCall: ToolCallContext;
 }
 
-/** 委派边界的上下文（`agent` 是发起委派的宿主，`subAgent` 是被委派的那个） */
+/** 委派边界的上下文：`agent` 发起委派，`subAgent` 是被委派的那一个 */
 export interface SubAgentHookContext {
   agent: Agent;
   subAgent: Agent;
@@ -59,13 +59,13 @@ export interface SubAgentHookContext {
 }
 
 /**
- * 父 agent 名册上的一项：一次委派的记录。
+ * 父 agent 名册中的一项，对应一次委派。
  *
- * 要查 subagent 说过的话，按「名册 → `agent` → 它的 `messages`」取：那些内容只存在 subagent
- * 自己那个对象里。
+ * 要查阅 subagent 说过的话，从名册取到该项，再读它的 `messages`：那些内容只存在 subagent 自己的
+ * 对象里。
  *
- * `agent` 是活引用（与事件里带出去的是同一个东西，不是拷贝），它是那一栏消息的唯一真相。于是
- * 这一项不能序列化、不能进库，与 `source` 里不放 `Agent` 引用是同一条理由。
+ * `agent` 是活引用，与事件中带出去的是同一个对象，不是副本，因此它是该 subagent 消息的唯一来源。
+ * 也正因如此，这一项不能序列化，也不能写入数据库；`source` 中不放 `Agent` 引用是同样的理由。
  */
 export interface SubAgentEntry {
   /** 委派那次工具调用的 id，客户端据此把 subagent 的消息分到那一栏 */
@@ -73,65 +73,65 @@ export interface SubAgentEntry {
   /** 被委派的那个 agent 本身（活引用） */
   agent: Agent;
   /**
-   * 这次委派用的工具名，等于模型调用的那个委派工具的名字。
+   * 这次委派所用的工具名，即模型调用的那个委派工具的名字。
    *
-   * core 只认识这一个名字：subagent 的 AgentDefinition 名在 AgentDefinition 里，那是外部的财产
-   * （由 `buildAgent` 交出），core 不读定义文件。所以这里报的是「哪把工具被调用来干这活」，不是
-   * 「这个 subagent 是谁」。
+   * core 只认识这一个名字。subagent 在 AgentDefinition 中的名字由 `buildAgent` 提供，属于外部的
+   * 定义，core 不读取定义文件。因此这里记录的是「调用了哪个工具来做这件事」，而不是「这个 subagent
+   * 是谁」。
    */
   name: string;
   /** 派遣时刻（ISO 8601） */
   startedAt: string;
-  /** 结束时刻；`null` = 还在跑。结束时只填这一格，不移除整项 */
+  /** 结束时刻；`null` 表示仍在运行。结束时只填入时间，不移除整项 */
   endedAt: string | null;
 }
 
 /**
  * 插件接口。
  *
- * 每个钩子至多一条同名事件（名字 = 钩子名去掉 `on`，全中划线）；跑钩子与发事件都走同一个
- * 入口 `dispatch(hook, ctx, { before?, allowed? })`，先后不在调用点决定。
+ * 每个钩子至多对应一条事件，事件名是把钩子名去掉 `on` 再改为中划线形式。执行钩子与发出事件都经过
+ * 同一个入口 `dispatch(hook, ctx, { before?, allowed? })`，两者的先后不由调用点决定。
  *
- * | 钩子 | 能不能拒 | 事件 | 说明 |
+ * | 钩子 | 能否拒绝 | 事件 | 说明 |
  * |---|---|---|---|
- * | `onInit` | 不能 | 无 | 注册后初始化（`init()`），与生命周期无关 |
- * | `onStart` | 不能 | `start` | 起来了。事件先说：循环已经在跑，插件才被通知 |
- * | `onInboxOutputPaused` / `onInboxOutputResumed` | 不能 | `inbox-output-paused` / `inbox-output-resumed` | 取走那道开关翻了 |
- * | `onInboxInputPaused` / `onInboxInputResumed` | 不能 | `inbox-input-paused` / `inbox-input-resumed` | 收投递那道开关翻了（`stop` / `kill` 会先关它） |
- * | `onAbort` | 不能 | `abort` | 有人按了停（开关本来关着也照发） |
- * | `onIdle` | 不能 | `idle` | 队列真空、本批跑完（`working` / `queued` 是另两格，没有钩子） |
- * | `onStop` / `onKill` | 不能 | `stop` / `kill` | 终结。事件由 `markDead()` 发，那是「已终结」的唯一出口 |
- * | `onOuterLoopStart` / `onOuterLoopEnd` | 不能 | `outer-loop-start` / `outer-loop-end` | 一批的开始 / 结束 |
- * | `onInnerLoopStart` | 能拒 | `inner-loop-start` | 排在造 assistant 占位之前，拒了历史里一个字都不多 |
- * | `onInnerLoopEnd` | 不能 | `inner-loop-end` | 这一次请求结束 |
- * | `onToolStart` | 能拒 | `tool-start` | 工具存在，问「是否开始跑」。拒了就没有 `tool-start`（它没跑过） |
- * | `onUnknownTool` | 能拒 | `unknown-tool` | 工具不存在，问「怎么回应模型」。`unknown-tool` 在门之前就发：模型调了个不存在的东西是既成事实 |
- * | `onToolEnd` | 不能 | `tool-end` | 工具跑完了（只对真跑过的：被拒的与未知工具都不发） |
- * | `onSubAgentStart` | 能拒 | `sub-agent-start` | 拒了这次委派不跑 |
- * | `onSubAgentEnd` | 不能 | `sub-agent-end` | 委派结束（subagent 已经跑完，撤不回来了） |
+ * | `onInit` | 否 | 无 | 注册后初始化（`init()`），与生命周期无关 |
+ * | `onStart` | 否 | `start` | 已启动。事件先发：此时循环已在运行，插件随后才收到通知 |
+ * | `onInboxOutputPaused` / `onInboxOutputResumed` | 否 | `inbox-output-paused` / `inbox-output-resumed` | 取件开关发生变化 |
+ * | `onInboxInputPaused` / `onInboxInputResumed` | 否 | `inbox-input-paused` / `inbox-input-resumed` | 投递开关发生变化（`stop` / `kill` 会先关闭它） |
+ * | `onAbort` | 否 | `abort` | 有人调用 `abort()`（开关原本关闭也会发出） |
+ * | `onIdle` | 否 | `idle` | 队列为空且本批已执行完毕（`working` / `queued` 是另外两种状态，没有钩子） |
+ * | `onStop` / `onKill` | 否 | `stop` / `kill` | 终结。事件由 `markDead()` 发出，那是「已终结」的唯一出口 |
+ * | `onOuterLoopStart` / `onOuterLoopEnd` | 否 | `outer-loop-start` / `outer-loop-end` | 一批的开始与结束 |
+ * | `onInnerLoopStart` | 是 | `inner-loop-start` | 在创建 assistant 占位消息之前执行，拒绝后历史中不会多出内容 |
+ * | `onInnerLoopEnd` | 否 | `inner-loop-end` | 本次请求结束 |
+ * | `onToolStart` | 是 | `tool-start` | 工具存在，询问是否开始执行。拒绝后不发 `tool-start`，因为工具没有执行 |
+ * | `onUnknownTool` | 是 | `unknown-tool` | 工具不存在，询问如何回应模型。`unknown-tool` 在钩子之前发出：模型调用了不存在的工具已是既成事实 |
+ * | `onToolEnd` | 否 | `tool-end` | 工具执行完毕（只对确实执行过的发出；被拒绝的与未知工具都不发） |
+ * | `onSubAgentStart` | 是 | `sub-agent-start` | 拒绝后这次委派不执行 |
+ * | `onSubAgentEnd` | 否 | `sub-agent-end` | 委派结束（subagent 已执行完毕，无法撤回） |
  *
- * `onOuterLoopStart` 不能拒：钩子跑到这里时，本批已经从队列里取出，拒绝会让这批失去执行者。
- * 「是否处理本批」的判断发生在投递之前，一旦投递就有人跑。
+ * `onOuterLoopStart` 不能拒绝：钩子执行到这里时本批已从队列取出，拒绝会使这批无人执行。
+ * 「是否处理本批」的判断发生在投递之前，一旦投递就必然有人执行。
  *
- * `onToolStart` 与 `onUnknownTool` 是两个正交的钩子，按「工具存不存在」二选一派发，一次工具
- * 调用只发其中一个。并成一个的话，插件得自己判断「工具在不在」才知道这次钩子的含义。
+ * `onToolStart` 与 `onUnknownTool` 是两个彼此独立的钩子，按「工具是否存在」二选一，一次工具调用
+ * 只会触发其中一个。若合并为一个，插件必须自行判断工具是否存在，才能确定这次钩子的含义。
  *
- * 没有钩子的事件（`inbox-added` / `inbox-taken` / `inbox-cleared` / `message-*` / `delta` /
+ * 没有对应钩子的事件（`inbox-added` / `inbox-taken` / `inbox-cleared` / `message-*` / `delta` /
  * `request-ready` / `request-open` / `response-finished` / `denied` / `failed` /
- * `observer-failed`）报的都是已经定下来的事实，插件没有插话的位置。
+ * `observer-failed`）报告的都是已经确定的事实，插件无法干预。
  */
 export interface AgentPlugin {
   onInit?(): HookResult;
   onStart?(ctx: LifecycleContext): HookResult;
-  /** 不取走开关翻上（从此不取走，已取出的那批照跑） */
+  /** 取件开关关闭：此后不再取件，已经取出的那批照常执行 */
   onInboxOutputPaused?(ctx: LifecycleContext): HookResult;
-  /** 不取走开关翻回（又开始取走） */
+  /** 取件开关恢复：重新开始取件 */
   onInboxOutputResumed?(ctx: LifecycleContext): HookResult;
-  /** 输入门关上（此后投不进；`stop` / `kill` 会先关它） */
+  /** 投递开关关闭：此后无法投递；`stop` / `kill` 会先关闭它 */
   onInboxInputPaused?(ctx: LifecycleContext): HookResult;
-  /** 输入门打开（又接投递） */
+  /** 投递开关恢复：重新接受投递 */
   onInboxInputResumed?(ctx: LifecycleContext): HookResult;
-  /** 有人按了停（`abort()`）；开关本来关着也照发 */
+  /** 有人调用 `abort()`；开关原本关闭时也会触发 */
   onAbort?(ctx: LifecycleContext): HookResult;
   onIdle?(ctx: LifecycleContext): HookResult;
   onStop?(ctx: LifecycleContext): HookResult;
@@ -141,22 +141,22 @@ export interface AgentPlugin {
   onInnerLoopStart?(ctx: InnerLoopContext): HookResult;
   onInnerLoopEnd?(ctx: InnerLoopContext): HookResult;
   onToolStart?(ctx: ToolHookContext): HookResult;
-  /** 模型调用了一个不存在的工具（此时不派发 `onToolStart`）：返回 string 就是那条 tool 消息的正文 */
+  /** 模型调用了不存在的工具（此时不派发 `onToolStart`）：返回 string 即为该 tool 消息的正文 */
   onUnknownTool?(ctx: UnknownToolContext): HookResult;
-  /** 工具跑完了，只对存在的工具发（与 `onToolStart` 成对；未知工具没跑过，不发） */
+  /** 工具执行完毕。只对存在的工具触发，与 `onToolStart` 成对；未知工具没有执行过，不触发 */
   onToolEnd?(ctx: ToolHookContext): HookResult;
   onSubAgentStart?(ctx: SubAgentHookContext): HookResult;
   onSubAgentEnd?(ctx: SubAgentHookContext): HookResult;
 }
 
 /**
- * 每条事件都带的三格：谁发的、这个 Agent 的第几条、什么时候。
+ * 每条事件都带的三个字段：由谁发出、是这个 Agent 的第几条、在什么时刻发出。
  *
- * `seq` 是这个 Agent 自己的单调序号，从 1 开始，只增不减：订阅者靠它判重复与缺口，也靠它答
- * 「从哪接着写」。它是这个 Agent 的序号，不是全局的：委派时转发上来的那些事件记的是父 Agent
- * 自己的号（转发是一次新的发出）。
+ * `seq` 是这个 Agent 自己的单调序号，从 1 开始，只增不减。订阅者用它判断重复与缺口，也用它确定
+ * 「从哪一条接着写」。它是单个 Agent 的序号，不是全局序号：委派时转发上来的事件记录的是父 Agent
+ * 自己的序号，因为转发是一次新的发出。
  *
- * `at` 是发出这一刻的 ISO 8601 串。
+ * `at` 是发出这一刻的 ISO 8601 时间串。
  */
 export interface EventBase {
   agent: Agent;
@@ -170,145 +170,148 @@ export interface StateEvent extends EventBase {
 }
 
 /**
- * 输出开关动了：翻上（`output:paused`）/ 翻回（`output:resumed`）。
+ * 取件开关发生变化：关闭（`inbox-output-paused`）或恢复（`inbox-output-resumed`）。
  *
- * 载荷只带 agent 与每条的 `seq` / `at`：「此刻是否取走」现读 `agent.isInboxOutputPaused`，不在这里
- * 再报一份。
- * 它与「在干 / 闲」是两处状态，所以它的变化不冒充「到了哪一格」：它只说自己动了。
+ * 载荷只包含 agent 与每条事件的 `seq` / `at`。「此刻是否取件」请直接读
+ * `agent.isInboxOutputPaused`，事件中不再重复携带。
+ *
+ * 它与「运行 / 空闲」是两处独立的状态，因此它的变化不会被当作状态切换：它只表示开关本身变了。
  */
 export interface OutputEvent extends EventBase {}
 
 /**
- * 输入开关动了：关上（`input:paused`）/ 打开（`input:resumed`）。
+ * 投递开关发生变化：关闭（`inbox-input-paused`）或恢复（`inbox-input-resumed`）。
  *
- * 载荷同样只带 agent 与每条的 `seq` / `at`（现读 `agent.isInboxInputPaused`）。它与输出开关是两道
- * 开关，两条事件不互相冒充。
+ * 载荷同样只包含 agent 与每条事件的 `seq` / `at`（现读 `agent.isInboxInputPaused`）。它与取件开关
+ * 相互独立，两条事件不会互相替代。
  */
 export interface InputEvent extends EventBase {}
 
 /**
- * 有人按了停（`abort()`）。
+ * 有人调用了 `abort()`。
  *
- * 它是意图，不是开关的副作用：开关可能本来就是关着的（那样 `output:paused` 一条都不发），但
- * 「这一下停」发生了。要读「是否中断了在途的请求」，看那一条消息的 `status`（`aborted`）。
+ * 它表示一次明确的中断意图，不是开关变化的副作用：取件开关可能原本就是关闭的，此时不会发出
+ * `inbox-output-paused`，但这次中断确实发生了。要判断「在途请求是否被中断」，请读对应消息的
+ * `status`（`aborted`）。
  */
 export interface AbortedEvent extends EventBase {}
 
 /**
- * 队列有三个时刻会报事件：`inboxAdded` / `inboxTaken` / `inboxCleared`。
+ * 队列在三个时刻发出事件：`inbox-added` / `inbox-taken` / `inbox-cleared`。
  *
- * 持久化接在这三条上：inbox 每有变化就入库，不按批累积、不依赖定时快照。三条都是通知而不是
- * 唯一信息源：任何时候都能用 `agent.inboxPending` 重读真队列，与库里的那份对一遍（只留事件、
- * 不留重读的话，事件就成了唯一信息源，而它必定漏项）。
+ * 持久化建立在这三条事件之上：inbox 每次变化都立即入库，不按批累积，也不依赖定时快照。这三条只是
+ * 通知，不是唯一的信息来源：任何时候都可以用 `agent.inboxPending` 重新读取队列，与库中的记录核对。
+ * 若只保留事件而不提供重读，事件便成了唯一来源，而事件必然会漏。
  *
- * 进来一条（`inboxAdded`）。载荷是那一条：带 `messageId` / `createdAt` / `source` 与正文，只唤醒
- * agent 的条目没有正文。
+ * 新增一条（`inbox-added`）。载荷即该条目：包含 `messageId` / `createdAt` / `source` 与正文；只用
+ * 于唤醒 agent 的条目没有正文。
  */
 export interface InboxAddedEvent extends EventBase {
   entry: AgentNS.InboxEntry;
 }
 
-/** 这些 InboxEntry 已经离开队列（被取走了），并且它们该落的消息已经落好了。
+/**
+ * 这些 InboxEntry 已离开队列（被取走），并且它们对应的消息已经写入。
  *
- * 为什么取走也要报：持久化要求「inbox 每有变化就入库」。只报进队、不报取走的话，宿主就得靠快照
- * 覆盖，也就不再实时；靠增量则必然对不上（不带正文的条目被取走时没有任何事件 —— 它不落消息，
- * 取走与从未存在过无法区分）。
+ * 为什么取件也要发出事件：持久化要求 inbox 每次变化都入库。若只报入队、不报取件，宿主只能靠快照
+ * 覆盖，无法保持实时；而仅靠增量则必然对不上：不带正文的条目被取走时没有任何其他事件，因为它不
+ * 产生消息，取件与从未存在过无法区分。
  *
- * 为什么排在写进 messages 之后：崩溃点若落在两者之间，
- * - 「消息已落、InboxEntry 还在」→ 恢复时按 `messageId` 去重就能收拾（可救）；
- * - 反过来「InboxEntry 没了、消息没落」→ 那段内容无处可查（不可救）。
+ * 为什么排在写入 messages 之后：若崩溃发生在两步之间，
+ * - 「消息已写入、InboxEntry 仍在」：恢复时按 `messageId` 去重即可修复，可以挽回；
+ * - 「InboxEntry 已消失、消息未写入」：那段内容无处查证，无法挽回。
  */
 export interface InboxTakenEvent extends EventBase {
   entries: AgentNS.InboxEntry[];
 }
 
-/** 队列被清空（作废，不是取走）：载荷是被丢掉的那些，原顺序。 */
+/** 队列被清空（作废，而非取件）：载荷是被丢弃的条目，保持原有顺序。 */
 export interface InboxClearedEvent extends EventBase {
   entries: AgentNS.InboxEntry[];
 }
 
 export interface MessageEvent extends EventBase {
   message: AgentNS.Message;
-  /** 这条消息属于某个 subagent（委派工具转发上来时才有） */
+  /** 这条消息属于某个 subagent（仅当委派工具转发时才有） */
   subAgent?: Agent;
-  /** 是哪一次委派引起的（与 `subAgent` 同现） */
+  /** 引起这次委派的工具调用（与 `subAgent` 同时出现） */
   via?: AgentNS.ToolCall;
 }
 /**
- * 原始片的来源。三格让接收方直接知道往哪儿放：自己的消息、某个 subagent 的、还是 subagent
- * 某个工具调用里的。
+ * 原始分片的来源。三种取值让接收方直接知道该放到哪里：自己的消息、某个 subagent 的消息，或者
+ * subagent 中某次工具调用的消息。
  */
 export type DeltaSource =
   { message: AgentNS.Message } | { subAgent: Agent; toolCall?: AgentNS.ToolCall };
 
 export interface DeltaEvent extends EventBase {
-  /** 原片本身，一个字节都不动 */
+  /** 分片本身，原样保留，不做任何改动 */
   chunk: unknown;
   source: DeltaSource;
 }
 /**
- * 一条消息定稿：这一版是终版，此后不再变。
+ * 一条消息定稿：当前版本即最终版本，此后不再变化。
  *
- * 与 `messageChanged` 的区别：那一条说的是「现在变成了这样」，这一条说的是「到此为止」。订阅者
- * 靠它做最后一次写、冲刷那一笔；流式期间它一次都不发。
+ * 与 `message-changed` 的区别：后者表示「现在变成了这样」，本条表示「到此为止」。订阅者据此完成
+ * 最后一次写入并冲刷；流式输出期间不会发出本条事件。
  *
- * 每条消息恰一条：`completed` / `error` / `aborted` 三种落定都算，出生就是终版的（用户说的话、
- * 系统注入的）在出现之后紧接着也算。被删掉的那条没有这一条 —— 消失是另一件事。
+ * 每条消息恰好一条：`completed` / `error` / `aborted` 三种终态都算；出生即终态的消息（用户输入、
+ * 系统注入）在出现后也会立即补一条。被删除的消息没有本条事件，删除属于另一件事。
  */
 export interface MessageFinishedEvent extends EventBase {
   message: AgentNS.Message;
 }
 export interface RequestReadyEvent extends EventBase {
-  /** 这一次要发出去的中性请求（已经是按可见性筛过的那一份，可改） */
+  /** 本次要发出的中性请求（已按可见性筛选，钩子可以修改） */
   request: ChatRequest & { messages: AgentNS.Message[] };
 }
-/** 请求已经交给 `client`、响应头到了（流对象到手）：服务端受理了这一次请求 */
+/** 请求已交给 `client` 且响应头已到达（已取得流对象）：服务端受理了本次请求 */
 export interface RequestOpenEvent extends EventBase {
-  /** 这一轮那条 assistant 消息（与 `delta` 的 `source.message` 是同一个实例） */
+  /** 本轮对应的 assistant 消息（与 `delta` 的 `source.message` 是同一个实例） */
   message: AgentNS.Message;
 }
-/** 一批（外循环一轮）的起止：载荷是本批从队列取到的那些条目 */
+/** 一批（外循环一轮）的开始与结束：载荷是本批从队列取到的条目 */
 export interface OuterLoopEvent extends EventBase {
   entries: AgentNS.InboxEntry[];
 }
-/** 模型调用了一个不存在的工具（不进 `onToolStart`，走 `onUnknownTool` 那道门） */
+/** 模型调用了不存在的工具（不触发 `onToolStart`，改由 `onUnknownTool` 处理） */
 export interface UnknownToolEvent extends EventBase {
   toolCall: AgentNS.ToolCall;
 }
 export interface ResponseFinishedEvent extends EventBase {
   message: AgentNS.Message;
-  /** 这条消息属于某个 subagent（委派工具转发上来时才有） */
+  /** 这条消息属于某个 subagent（仅当委派工具转发时才有） */
   subAgent?: Agent;
-  /** 是哪一次委派引起的（与 `subAgent` 同现） */
+  /** 引起这次委派的工具调用（与 `subAgent` 同时出现） */
   via?: AgentNS.ToolCall;
 }
 /**
- * 一趟请求（向模型要一次答复 + 它引出的那些工具）的开始。
+ * 一次请求（向模型要一次答复，以及它引出的工具调用）的开始。
  *
- * `message` 是这一趟那条 assistant 占位，活对象而不是拷贝：这一刻它的 `status` 还是
- * `pending`，收完之后还是同一个实例。订阅者拿它开事务：这一趟里所有事实（`requestSent`、
- * `delta`、工具那两条、`responseFinished`）都落在这一对之间。
+ * `message` 是本轮那条 assistant 占位消息，是活对象而非副本：此刻它的 `status` 仍为 `pending`，
+ * 收完之后也还是同一个实例。订阅者可以据此划定事务范围：本轮的所有事实（`request-ready`、
+ * `delta`、两条工具事件、`response-finished`）都落在这一对事件之间。
  *
- * 被 `onInnerLoopStart` 拒掉的那一趟不算开始：那时连 assistant 占位都没有，没有事实可说，所以
- * 这一条与 {@link TurnFinishedEvent} 都不发。
+ * 被 `onInnerLoopStart` 拒绝的那一轮不算开始：此时连 assistant 占位消息都没有，没有事实可报告，
+ * 因此本条与 {@link TurnFinishedEvent} 都不发出。
  */
 export interface TurnStartedEvent extends EventBase {
   message: AgentNS.Message;
 }
 /**
- * 一趟请求的结束。`message` 与开始那一刻是同一个实例，此刻已经定型（`completed` / `error` /
- * `aborted`），订阅者拿它结算用量、冲刷这一笔。
+ * 一次请求的结束。`message` 与开始那一刻是同一个实例，此时状态已经确定（`completed` / `error` /
+ * `aborted`），订阅者据此结算用量并冲刷。
  *
- * 中断与出错的那一趟照样有这一条：它说的是「这一趟到此为止」，不是「这一趟跑得很好」。
+ * 被中断或出错的那一轮同样会发出本条：它表示「这一轮到此为止」，不表示「这一轮顺利完成」。
  */
 export interface TurnFinishedEvent extends EventBase {
   message: AgentNS.Message;
 }
 export interface ToolStartedEvent extends EventBase {
   toolCall: AgentNS.ToolCall;
-  /** 这个工具跑在某个 subagent 里（委派工具转发上来时才有） */
+  /** 这个工具在某个 subagent 中执行（仅当委派工具转发时才有） */
   subAgent?: Agent;
-  /** 是哪一次委派引起的 */
+  /** 引起这次委派的工具调用 */
   via?: AgentNS.ToolCall;
 }
 export interface ToolFinishedEvent extends EventBase {
@@ -325,10 +328,10 @@ export interface DeniedEvent extends EventBase {
   hook: string;
   reason: string;
   /**
-   * 结构性的事实，给宿主 / 插件用 —— core 自己发的是 `{ toolCall }` 与 `{ toolCall, subAgent }`。
+   * 结构化的事实，供宿主与插件使用。core 自身发出的是 `{ toolCall }` 与 `{ toolCall, subAgent }`。
    *
-   * 为什么不放进 `reason`：那一格是给模型或人读的文案；想按结构化字段判断的调用方，会退化到
-   * 解析字符串。
+   * 为什么不并入 `reason`：`reason` 是给模型或人阅读的文案；需要按结构化字段判断的调用方只能退化
+   * 为解析字符串。
    */
   detail?: unknown;
 }
@@ -339,33 +342,33 @@ export interface FailedEvent extends EventBase {
 }
 
 /**
- * 订阅者自身出错：{@link Agent.on} 注册的那一个订阅者抛了错。
+ * 订阅者自身出错：{@link Agent.on} 注册的某个订阅者抛出了异常。
  *
- * 它与 `failed` 都表示「出错了」，区别是：
- * - `failed` 是这次请求 / 这次工具失败了，那是 Agent 自己的事，这条消息的 `status`、`error` 会
- *   跟着变；
- * - `observerFailed` 是订阅者自身抛错：订阅者只做观察，被观察的 Agent 照常运行，消息、状态、
- *   队列一处都不因此改变。
+ * 它与 `failed` 都表示「出错了」，区别在于：
+ * - `failed` 表示本次请求或本次工具调用失败，属于 Agent 自身的问题，对应消息的 `status` 与
+ *   `error` 会随之变化；
+ * - `observer-failed` 表示订阅者自身抛出异常。订阅者只做观察，被观察的 Agent 照常运行，消息、
+ *   状态与队列都不因此改变。
  *
- * 为什么需要这一条：观察是旁路，不是 Agent 的一部分。宿主写库、推送、运行时转发，任何一处抛错
- * 都只该记在它自己名下，不应顺着 `emit` 走进外循环 / 内循环：磁盘写满不能连带中断推理。收成
- * 事件之后，这条事实仍然对外可见，其他订阅者同样能收到它，用于记录日志。
+ * 单独设置本条事件的原因：观察是旁路，不属于 Agent 的一部分。宿主写库、推送、运行时转发，任何
+ * 一处抛出异常都只应记在该订阅者名下，不应沿着 `emit` 传进外循环或内循环：磁盘写满不应连带中断
+ * 推理。收成事件之后，这一事实仍然对外可见，其他订阅者也能收到它，可用于记录日志。
  */
 export interface ObserverFailedEvent extends EventBase {
-  /** 抛错的那一条事件的名字（即所订阅的事件） */
+  /** 抛错的那条事件名（即该订阅者所订阅的事件） */
   event: keyof AgentEvents;
-  /** 订阅者抛出来的那个错；不是 `Error` 的已经收成 `Error` */
+  /** 订阅者抛出的异常；非 `Error` 的已统一转换为 `Error` */
   error: Error;
 }
 
 /**
- * 事件表。带出去的是活对象本身，不是拷贝：收到事件的一方持有的就是那条消息、那条 InboxEntry、
- * 那片原片。拷贝等于第二份事实，交出去那一刻就开始过期。
+ * 事件表。事件中带出的是活对象本身，不是副本：收到事件的一方持有的就是那条消息、那个 InboxEntry、
+ * 那个分片。副本会成为第二份事实，从交出去的那一刻起就开始过期。
  *
- * 事件只是通知，不是唯一信息源：晚到、重复、丢一条都不影响正确性，读活对象即可恢复一致。
+ * 事件只是通知，不是唯一的信息来源：晚到、重复或丢失一条都不影响正确性，读取活对象即可恢复一致。
  */
 export interface AgentEvents {
-  // 与钩子同名的那些：名字就是钩子名去掉 `on`（`onStart` ↔ `start`）
+  // 与钩子同名的事件：名字为钩子名去掉 `on`（`onStart` 对应 `start`）
   start: LifecycleEvent;
   stop: LifecycleEvent;
   kill: LifecycleEvent;
@@ -386,7 +389,7 @@ export interface AgentEvents {
   "unknown-tool": UnknownToolEvent;
   "sub-agent-start": SubAgentEvent;
   "sub-agent-end": SubAgentEvent;
-  // 没有钩子的那些：报的是已经定下来的事实
+  // 没有对应钩子的事件：报告的都是已经确定的事实
   "inbox-added": InboxAddedEvent;
   "inbox-taken": InboxTakenEvent;
   "inbox-cleared": InboxClearedEvent;
@@ -400,20 +403,21 @@ export interface AgentEvents {
   "response-finished": ResponseFinishedEvent;
   denied: DeniedEvent;
   failed: FailedEvent;
-  /** 订阅者自己抛的错（报的是订阅者那一侧出错，不是 Agent 失败） */
+  /** 订阅者自身抛出的异常（报告订阅者一侧出错，而非 Agent 失败） */
   "observer-failed": ObserverFailedEvent;
 }
 
 /**
- * InboxEntry 的唯一形状：`send()`（新投递）与 `restore()`（把旧 InboxEntry 放回队列）都从这里过。
+ * InboxEntry 的唯一构造函数：`send()`（新投递）与 `restore()`（把旧的 InboxEntry 放回队列）都经过
+ * 这里。
  *
- * 一个概念一种形状：两条路各写一套的话，迟早有一处少一格、或者多一格「反正也没人读」，而
- * InboxEntry 是要落库再读回来的东西，形状漂一次，库里存的和队列里的就不是同一件事了。
+ * 一个概念只保留一种形状。若两条路径各写一套，迟早会有一处少一个字段，或者多出一个「反正也没人
+ * 读」的字段；而 InboxEntry 需要落库再读回，形状一旦偏离，库中保存的与队列中的就不再是同一件事。
  *
- * 它只摆字段、不造值：`createdAt` 与 `messageId` 都由调用方给 —— 新投递给「现在」与一个新生成
- * 的 id，恢复给存下来的那两个。于是同一个形状承担两套语义，而代码只有这一份。
+ * 本函数只排列字段，不生成值：`createdAt` 与 `messageId` 都由调用方提供。新投递给出当前时刻与新
+ * 生成的 id，恢复则给出存档中的那两个值。于是同一种形状承担两套语义，而代码只有这一份。
  *
- * 没有正文就是 `AgentNS.InboxKey`：它不写进 messages 成消息，所以没有 `messageId`、没有
+ * 没有正文的条目即 `AgentNS.InboxKey`：它不会写入 messages 成为消息，因此没有 `messageId`、没有
  * `source`，`priority` 固定为 `low`。
  */
 function toInboxEntry(
@@ -440,14 +444,14 @@ function toInboxEntry(
 }
 
 /**
- * 投递入参 → `toInboxEntry` 要的那份字段。
+ * 把投递入参转换成 `toInboxEntry` 所需的字段。
  *
- * 三种写法走同一条路：一句话、一组内容块、一个信封（要指定优先级与来源时）。裸内容补的缺省是
- * 「有人现在说了一句」：优先级 `high`（内循环在工具跑完那个边界就能取走，不打断正在生成的回答），
- * 来源 `{ kind: "user" }`，与宿主把用户原话投进来时的取值逐格一致。
+ * 三种写法走同一条路径：一句话、一组内容块，或一个信封（需要指定优先级与来源时）。裸内容采用的
+ * 缺省值是「有人在当前时刻说了一句」：优先级 `high`（内循环在工具执行完毕的边界即可取件，不会打断
+ * 正在生成的回答），来源 `{ kind: "user" }`，与宿主投递用户原话时的取值完全一致。
  *
- * 别的来源本来就得说清自己是谁（异步结果 `system` + `low`、另一段会话寄来的话 `agent` +
- * `low`），那些调用方继续给信封，它们要的正是因为不是「有人现在说了一句」。
+ * 其他来源必须自行说明身份（异步结果为 `system` 加 `low`，另一段会话转来的内容为 `agent` 加
+ * `low`），这些调用方继续传入信封，因为它们恰恰不是「有人在当前时刻说了一句」。
  */
 function inboxFieldsOf(
   input: AgentNS.InboxInput | undefined,
@@ -455,10 +459,10 @@ function inboxFieldsOf(
 ): Parameters<typeof toInboxEntry>[0] {
   const createdAt = new Date().toISOString();
 
-  // 什么都不给：只唤醒 agent
+  // 不给入参：仅唤醒 agent
   if (input === undefined) return { createdAt, priority: "low" };
 
-  // 裸内容：一句话，或者一组内容块
+  // 裸内容：一句话，或一组内容块
   if (typeof input === "string" || Array.isArray(input)) {
     return {
       messageId: newMessageId(),
@@ -469,7 +473,7 @@ function inboxFieldsOf(
     };
   }
 
-  // 信封（包括显式不给正文、只唤醒 agent 的写法）
+  // 信封（包括显式不带正文、仅唤醒 agent 的写法）
   if (input.content === undefined) return { createdAt, priority: "low" };
   return {
     messageId: input.messageId ?? newMessageId(),
@@ -481,20 +485,20 @@ function inboxFieldsOf(
 }
 
 /**
- * 一条消息「是否进上下文」的那两格（`status` / `omit`）。
+ * 一条消息「是否进入上下文」所依赖的两个字段（`status` 与 `omit`）。
  *
- * {@link Agent.repair} 靠它认出「这次修历史把哪几条改判了」：两条 reconcile 都是就地改
- * （`aborted` → `completed`、`omit` 抹掉），改完就分不出原样，所以修之前先记一份。
+ * {@link Agent.repair} 靠它识别本次修复改判了哪几条消息：两个 reconcile 函数都是就地修改（把
+ * `aborted` 改为 `completed`、抹掉 `omit`），改完之后无法还原原值，因此在修复之前先记录一份。
  */
 function markOf(message: AgentNS.Message): string {
   return `${message.status ?? ""}|${message.omit === true ? "1" : "0"}`;
 }
 
 /**
- * 能拒的钩子：返回 string 就是判决（这次不跑），只有它们短路后面的插件。
+ * 可以拒绝的钩子：返回 string 即为否决（本次不执行），只有它们会跳过后续插件。
  *
- * 它们抛错时按 fail-closed 处理：出错的校验若放行，等于没有校验。其余位置抛错时按没有返回值
- * 处理（fail-open），目的是不终止 agent。
+ * 这些钩子抛出异常时按 fail-closed 处理：校验本身出错若被放行，等同于没有校验。其他位置抛出异常时
+ * 按未返回值处理（fail-open），目的是不终止 agent。
  */
 const DENIABLE_HOOKS = new Set<string>([
   "onInnerLoopStart",
@@ -503,7 +507,7 @@ const DENIABLE_HOOKS = new Set<string>([
   "onSubAgentStart",
 ]);
 
-/** 钩子的上下文并集（各钩子各有自己那一份，见各自的接口） */
+/** 各类钩子上下文的并集（每个钩子各有一份，见对应的接口） */
 export type HookContext =
   | LifecycleContext
   | OuterLoopContext
@@ -513,19 +517,19 @@ export type HookContext =
   | SubAgentHookContext;
 
 /**
- * 被拒时 `denied` 载荷里那格结构化事实：按钩子取，取不到的就不带。
+ * 被拒绝时 `denied` 载荷中的结构化事实：按钩子取值，取不到则不携带。
  *
- * 放在这里而不是每个拒绝点各写一遍：`denied` 的 `hook` / `reason` / `detail` 三个字段一起构成
- * 「哪一道门、为什么、针对谁」，三处各填一次必然有一处漏。
+ * 集中在这里而不在每个拒绝点各写一遍：`denied` 的 `hook` / `reason` / `detail` 三个字段共同构成
+ * 「哪个钩子、为什么、针对谁」，若分三处填写，必然有一处遗漏。
  */
 function denialDetailOf(hook: keyof AgentPlugin, ctx: HookContext): { detail?: unknown } {
   switch (hook) {
     case "onToolStart": {
-      // 这道门的上下文里 `toolCall` 是 `ToolCallContext`，真正的调用在它里面那一格
+      // 该钩子的上下文中 `toolCall` 是 `ToolCallContext`，工具调用本身在其内部字段
       return { detail: { toolCall: (ctx as ToolHookContext).toolCall.tool_call } };
     }
     case "onUnknownTool": {
-      // 这一道的上下文里 `toolCall` 就是那个调用本身
+      // 该钩子的上下文中 `toolCall` 就是工具调用本身
       return { detail: { toolCall: (ctx as UnknownToolContext).toolCall } };
     }
     case "onSubAgentStart": {
@@ -537,10 +541,10 @@ function denialDetailOf(hook: keyof AgentPlugin, ctx: HookContext): { detail?: u
   }
 }
 
-/** 在途的那一次请求（含它引出的工具）：寿命只到这一次，下一次是全新的 */
+/** 在途的那次请求（含它引出的工具）：只存活到本次请求结束，下一次会重新创建 */
 interface Inflight {
   controller: AbortController;
-  /** `Promise.race` 的伙伴：不管对方是否响应中断，`await` 立刻返回 */
+  /** `Promise.race` 的搭档：无论对方是否响应中断，`await` 都会立即返回 */
   abortRx: Promise<void>;
 }
 
