@@ -5,6 +5,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [0.2.0-alpha.12] - 2026-12-09
+
+### Added
+
+- **`wake_session` reaches the host.** Wired through `RuntimePorts.wake`, prepared with the same
+  materials as the `agent.wake` procedure (the shared part was extracted), so a session left without
+  an agent by a restart can get one back, and a message handed to `wake_session` shows up in that
+  session's inbox.
+
+### Changed
+
+- **A failed call keeps the original text.** Non-`HostError` failures used to be replaced in
+  `errorFormatter` with a fixed "the host failed internally, this call did not complete", and the
+  adapter's `onError` was not wired, so not even a stack reached `host.log` — a `/sessions` output
+  validation failure disappeared that way. Every failed call now writes one line to `host.log`
+  (procedure path, input, hostCode, the original error's name / message / stack and its cause
+  chain), and the frame that goes out carries `hostCode` (`input_invalid` / `output_invalid` /
+  `downstream` / `internal`), `original`, `errorName` and `issues`; the stack still never leaves the
+  host. Crash dumps unroll the cause chain too.
+- **Command-line parsing is `node:util`'s `parseArgs`.** The hand-written version declared the same
+  thing six times: one switch plus five `for` loops, with `--ai-zen-dir` lifted out separately. Each
+  subcommand now declares the options it takes on one line and `parseArgs` does the rest, with
+  `strict` and per-subcommand positionals. All four subcommands behave as before; what changed is
+  the wording of usage errors, which now comes from `parseArgs` (`Unknown option '--nope'`,
+  `Option '--port <value>' argument missing`). The exit code is still 2 and the usage text still
+  follows the message.
+- **`SessionRow.nameSource` no longer has a `legacy` value.** Nothing produced it once naming went
+  through one path, so the column keeps only the values that occur.
+
+### Removed
+
+- **Members nothing called, two duplicated blocks, and three separate copies of "no such session"**
+  collapsed into one.
+
 ## [0.2.0-alpha.11] - 2026-12-04
 
 ### Changed

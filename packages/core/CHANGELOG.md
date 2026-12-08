@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [5.0.0-alpha.8] - 2026-12-09
+
+### Changed
+
+- **A delegated message list is copied with `structuredClone`, not through JSON.** The sub-agent tool
+  made its private copy with `JSON.parse(JSON.stringify(messages))`, so the copy was not quite the
+  original: a field holding `undefined` came back missing, and anything JSON cannot represent came
+  back as text or as `{}`. The copy is structural now.
+- **Three guards for conditions that cannot occur, and one branch that was always `undefined`, are
+  gone from `Agent`.** Nothing observable changed: no state the machine allows reaches them.
+
 ## [5.0.0-alpha.7] - 2026-12-04
 
 ### Breaking

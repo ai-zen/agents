@@ -1,5 +1,41 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.11] - 2026-12-09
+
+### Added
+
+- **`wake_session`: a fourth peer-session tool.** None of the other three could start an agent, so
+  after a host restart every stored session reported `alive: false` and `post_message` could only
+  answer `dead` — work that was finished stayed finished. `wake_session({ sessionId, message? })`
+  reads the session row, prepares the same materials as the host's `agent.wake` procedure and calls
+  `runtime.wake()`. Waking a session that is already running does not restart it; the message that
+  came with the call goes through the same delivery path as `post`, and an agent that came up
+  without accepting that message is reported as `delivered: false`. A session that is not there is
+  `found: false`.
+
+### Changed
+
+- **`read_session_status` reads the store when a session is not in memory.** `AgentRuntime.status()`
+  only looked at the registry of live agents, and a host that has just restarted has an empty
+  registry — so a session whose row and messages were both in the store came back as "no such
+  session", and the `alive: false` value (`the session is there, nothing is picking its messages
+  up`) had never been produced by anything. `RuntimePorts.nameOf` became `stored(sessionId)`, which
+  answers three things at once: the name, an excerpt of the last message, and whether the row
+  exists. `status()` falls back to that port: present → `found: true` with `alive: false` and
+  `status: null` (no agent means no busy/idle reading, and `idle` is not a stand-in for it), absent
+  → `found: false`. `post` and `labelOf` read the same port.
+- **`read_mcp_resource` and `call_mcp_tool` finish in one place.** Both tools repeated the same
+  ending, so the result of one call is assembled once instead of twice.
+- **The `spawn` tool drops its 500 ms fallback timer.** The tool already answers by its result; the
+  timer only added a delay that could outlive the call.
+
+### Removed
+
+- **Two blocks written for situations that no longer exist**: releasing factory skills, and
+  migrating a configuration written by an older release.
+- **Members nothing called, one layer of pure forwarding, and one block duplicated twice**
+  (`ConfigManager`, `testing.ts`).
+
 ## [2.0.0-alpha.10] - 2026-12-04
 
 ### Changed

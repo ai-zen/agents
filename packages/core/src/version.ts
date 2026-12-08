@@ -7,4 +7,4 @@
  * 与 `package.json` 的一致性由 `@ai-zen/agents-host` 的 `versions.test.ts` 钉着：那个包有 node
  * 类型、也在同一次发布里，两边对不上就是红。
  */
-export const CORE_VERSION = "5.0.0-alpha.7";
+export const CORE_VERSION = "5.0.0-alpha.8";
