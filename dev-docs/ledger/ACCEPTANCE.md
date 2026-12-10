@@ -89,7 +89,7 @@
 | 2.22 | 重装之后输出闸保持原样：重装前关着，重装后还是关着（闸是用户的决定，不属于执行体）。 | `reference/agents/packages/host/src/modules/agent/reload.ts:42-44`、`:63-80`（杀之前读、装好之后关回去） | 4.2（「重建之后暂停保留」） | 待落点 |
 | 2.23 | 输入闸关门只发生在终结那一刻（停止 / 杀死），此后往这段会话投话会直接报「已关门」，不是排队等。 | `reference/agents/packages/core/src/Agent.ts:953-980`（`isInboxInputPaused` 唯一生产者是 `stop` / `kill`）；`reference/agents/packages/core/src/Agent.ts:988-998`（关门后不再打开） | 4.1（输入闸「外面的话收不收」开 / 关；死活与两个闸是分开的维） | 待落点 |
 | 2.24 | ⚠️已改口 旧版在 agent 跑着的时候把 `/model`、`/think`、`/back`、`/handoff`、`/migrate` 一律直接拒掉，提示「处理中不可用」。 | `reference/cli/src/commands/registry.ts:17,25-26,33-34`（`needsIdle` 五条）；`reference/cli/src/commands/handlers.ts:1274-1281`；`reference/cli/src/i18n/zh.ts:127-129` | 判词在 4.2「有上游默认、会话可覆盖」那张表：模型与思考深度改成「它忙时二次确认；闲/暂停直接换」，并见 4.5「二次确认要能先给代价、再真做」。不是要搬回去的行为 | 待落点 |
-| 2.25 | ⚠️已改口 旧版对外那三格的第三格叫「待取」（`queued`），显示在状态栏与 `/sessions` 列表里。 | `reference/cli/src/i18n/zh.ts:12,210`；`reference/agents/packages/core/src/AgentNS.ts:246`（`type AgentState = "working" \| "queued" \| "idle"`） | 判词在 `dev-docs/NAMES.md`「`AgentState` 第三格：`queued` → `pending`」 与 `TRD.md` §11（对外三格 `working` / `pending` / `idle`，含义是「还有输入没被取走」）。名字要换，含义不变 | 待落点 |
+| 2.25 | ⚠️已改口 旧版对外那三格的第三格叫「待取」（`queued`），显示在状态栏与 `/sessions` 列表里。 | `reference/cli/src/i18n/zh.ts:12,210`；`reference/agents/packages/core/src/AgentNS.ts:246`（`type AgentState = "working" \| "queued" \| "idle"`） | 判词在 第三格改叫 `pending`（「还有输入没被取走」） 与 `TRD.md` §11（对外三格 `working` / `pending` / `idle`，含义是「还有输入没被取走」）。名字要换，含义不变 | 待落点 |
 
 本节 25 行；`⚠️已改口` 2 行（2.24 忙时拒绝、2.25 `queued` 改名）；盘点时的 PRD 缺口 2 行（2.9 杀死代价文案、2.17 排队区「两条 + 另有 N 条」的摆法）。
 
@@ -346,7 +346,7 @@
 | 行 | 旧实现如此 | 今天的新判词在哪 |
 |---|---|---|
 | 2.24 | agent 跑着的时候 `/model`、`/think`、`/back`、`/handoff`、`/migrate` 一律直接拒，提示「处理中不可用」 | 4.2「有上游默认、会话可覆盖」：模型与思考深度改成「它忙时二次确认；闲/暂停直接换」，确认代价见 4.5 |
-| 2.25 | 对外三格的第三格叫「待取」（`queued`） | `dev-docs/NAMES.md`「`AgentState` 第三格：`queued` → `pending`」；`TRD.md` 第 11 节三格 `working` / `pending` / `idle` |
+| 2.25 | 对外三格的第三格叫「待取」（`queued`） | 第三格改叫 `pending`（「还有输入没被取走」）；`TRD.md` 第 11 节三格 `working` / `pending` / `idle` |
 | 3.10 | 旧口径曾写「交接那一次请求，硬线让路（谁设的限谁让路）」 | 4.2「两条线的口径」：交接那一次请求也不让路；1.4 末段明写「谁设的限谁让路」已作废。reference 本身就是不让路 |
 | 4.26 | 交接那一回合（指令、工具调用、回执）留在记忆里，用户可以接着让它打磨同一份文档 | 4.4：新版交接不进记忆；要打磨就让它读回项目里那份文件再改 |
 | 7.16 | 更早那一版把单张图片上限写成 20MB | 4.6：一张最多 4MB，20MB 是更早那一版的数 |

@@ -18,7 +18,7 @@
 |---|---|---|
 | **需求** | `dev-docs/PRD.md` | 产品需求的唯一来源；正文按主题分册，在 `dev-docs/prd/` |
 | **技术口径** | `dev-docs/TRD.md` | 分层、根、行与活物、插件、契约、存储、失败码；附录 A 是文风与文案 |
-| **台账** | `dev-docs/LEDGER.md` | 四本账：行为账 `ACCEPTANCE.md`、决定账 `NAMES.md`、教训账 `LESSONS.md`（开工前必读）、待办账 `TODO.md`，都在 `dev-docs/ledger/` |
+| **台账** | `dev-docs/LEDGER.md` | 两本账：行为账 `ACCEPTANCE.md`、教训账 `LESSONS.md`（开工前必读）、待办账 `TODO.md`，都在 `dev-docs/ledger/` |
 
 另有两份不在三类里：`GRAVE.md`（上一轮 `grave/v3` 的墓志与索引）与 `dev-docs/ledger/` 之外的可取物。
 
