@@ -1,12 +1,22 @@
 /**
- * 对那台常驻宿主的 ws 客户端：只走 `session.*` 那几条过程与订阅那一条。
+ * 对那台常驻宿主的连接：tRPC 的 ws 那一条，只走 `session.*` 那几个过程与订阅。
  *
- * 线上的形状是 tRPC 的 ws 那一条：发出去 `{ id, jsonrpc, method, params: { path, input } }`，
- * 回来 `{ id, result: { type } }`；订阅先来一片 `started`，之后每片 `data`，退订发
- * `{ id, method: "subscription.stop" }`。
- * 这里会出什么错：把一条订阅的那几片与普通答复混在一张表里，订阅的第一片就会被当成「这一次调用
- * 的答复」，此后那一段会话上的每一次更新都落进没有人读的地方。
+ * 帧的形状、id 的分配、订阅的挂上与摘掉都在 `@trpc/client` 里（`createWSClient` 那一格），
+ * 与宿主那一侧的 `@trpc/server/adapters/ws` 是同一份实现：这一层只剩三个口
+ * （query / mutate / subscribe），以及失败怎么落成 `HostFailure`。
+ * 过程名是运行期才有的字符串（来自 SDK 的过程表），所以走 `getUntypedClient`：带类型的代理
+ * 要求先有一份路由类型，而这一侧手里只有名字。
+ * 这里会出什么错：拿 `query` 去调一条订阅（或反过来），会被对端按「这条路没有这个动词」拒掉。
  */
+import {
+  createTRPCClient,
+  createWSClient,
+  getUntypedClient,
+  isTRPCClientError,
+  wsLink,
+  type TRPCWebSocketClient,
+} from "@trpc/client";
+import type { AnyRouter } from "@trpc/server";
 import WebSocket from "ws";
 
 /** 宿主那一侧答回来的失败：分类、业务码、成品句子、可选细节，与 `HostError` 那四格一一对上 */
@@ -24,6 +34,14 @@ export class HostFailure extends Error {
 
 /** 一条挂着不动的流：`stop` 之后这一段会话上的更新不再往这边来 */
 export interface HostStream {
+  /**
+   * 对端对这条流有过一次答复：挂上了，或者当场拒了。等它不是等成功 —— 失败照旧落到 `onLost`。
+   *
+   * 要等这一格再对外说「这一段接上了」：宿主是收到订阅请求之后才去登记那些监听，这之前发生的
+   * 更新没有人收。实测的顺序是订阅与紧随其后的那一次投递打包成同一帧发出去，宿主把同一帧里的
+   * 几条并发跑 —— 不等这一格，投递里那一片 `user_message` 就在登记之前发掉了，客户端永远收不到。
+   */
+  readonly settled: Promise<void>;
   stop(): void;
 }
 
@@ -40,185 +58,119 @@ export interface HostConnection {
   close(): Promise<void>;
 }
 
-/** 等答复的那一条：交回值或交回失败 */
-interface WaitingCall {
-  deliver(value: unknown): void;
-  fail(cause: unknown): void;
-}
-
-/** 挂着的那一条流：每一片交给谁，断了叫谁 */
-interface StreamHandlers {
-  onFrame(frame: unknown): void;
-  onLost(cause: unknown): void;
-}
-
 export async function connectHost(url: string): Promise<HostConnection> {
-  const socket = new WebSocket(url);
-  await opened(socket);
+  const socket = createWSClient({
+    url,
+    // `ws` 那一份实现：本仓用它起服务，两头的握手因此是同一套
+    WebSocket: WebSocket as unknown as typeof globalThis.WebSocket,
+  });
+  const host = getUntypedClient(
+    createTRPCClient<AnyRouter>({ links: [wsLink({ client: socket })] }),
+  );
+  await connected(socket, url);
 
-  const waiting = new Map<number, WaitingCall>();
-  const streams = new Map<number, StreamHandlers>();
-  let nextId = 1;
-
-  const send = (message: Record<string, unknown>): void => {
-    socket.send(JSON.stringify(message));
-  };
-
-  /** 连接断了：等着的与挂着的都不会再有人来答，逐条按「连不上」收场 */
-  const failAll = (cause: unknown): void => {
-    const calls = [...waiting.values()];
-    const open = [...streams.values()];
-    waiting.clear();
-    streams.clear();
-    for (const call of calls) call.fail(cause);
-    for (const stream of open) stream.onLost(cause);
-  };
-
-  const accept = (raw: unknown): void => {
-    let message: unknown;
-    try {
-      message = JSON.parse(String(raw));
-    } catch (cause) {
-      failAll(new Error("Cannot read a frame from the host: it is not JSON", { cause }));
-      return;
-    }
-    if (typeof message !== "object" || message === null) return;
-    const record = message as Record<string, unknown>;
-    const id = record["id"];
-    // 这一侧发出去的 id 都是数字；别的 id 不属于本进程的任何一次调用
-    if (typeof id !== "number") return;
-
-    const error = record["error"];
-    if (error !== undefined) {
-      const failure = failureOf(error);
-      const stream = streams.get(id);
-      if (stream !== undefined) {
-        streams.delete(id);
-        stream.onLost(failure);
-        return;
-      }
-      waiting.get(id)?.fail(failure);
-      waiting.delete(id);
-      return;
-    }
-
-    const result = record["result"];
-    if (typeof result !== "object" || result === null) return;
-    const envelope = result as Record<string, unknown>;
-    const type = envelope["type"];
-    if (type === "started") {
-      waiting.get(id)?.deliver(undefined);
-      waiting.delete(id);
-      return;
-    }
-    if (type === "stopped") {
-      streams.delete(id);
-      return;
-    }
-    const stream = streams.get(id);
-    if (stream !== undefined) {
-      stream.onFrame(envelope["data"]);
-      return;
-    }
-    waiting.get(id)?.deliver(envelope["data"]);
-    waiting.delete(id);
-  };
-
-  socket.on("message", accept);
-  socket.on("close", () => failAll(new Error("The connection to the host closed")));
-  socket.on("error", (cause) => failAll(cause));
-
-  const call = (method: "query" | "mutation", path: string, input: unknown): Promise<unknown> => {
-    const id = nextId;
-    nextId += 1;
-    return new Promise((deliver, fail) => {
-      waiting.set(id, { deliver, fail });
-      send({ id, jsonrpc: "2.0", method, params: { path, input } });
-    });
-  };
+  /** 挂着的流：`close` 时逐条摘掉，此后这一段会话上的更新不再往这边来 */
+  const streams = new Set<HostStream>();
 
   return {
-    query: (path, input) => call("query", path, input),
-    mutate: (path, input) => call("mutation", path, input),
+    query: (path, input) => ask(() => host.query(path, input)),
+    mutate: (path, input) => ask(() => host.mutation(path, input)),
 
-    /**
-     * 订阅一条流。`started` 那一片也走 `waiting`：对端在挂上之前就拒掉（比如会话不在）时，
-     * 失败要落到 `onLost` 上，而不是消失在一个没有人读的地方。
-     */
     subscribe(path, input, onFrame, onLost): HostStream {
-      const id = nextId;
-      nextId += 1;
-      streams.set(id, { onFrame, onLost });
-      waiting.set(id, {
-        deliver: () => {},
-        fail: (cause) => {
-          streams.delete(id);
+      let settle: () => void = () => {};
+      const settled = new Promise<void>((resolve) => {
+        settle = resolve;
+      });
+      const subscription = host.subscription(path, input, {
+        onStarted: () => settle(),
+        // 第一片也算答复：对端没走 `started` 就直接出数据时，这里不能一直等着
+        onData: (frame) => {
+          settle();
+          onFrame(frame);
+        },
+        // 这一条流断了（比如这一段会话不在了）：库里此后不再往这一条上发
+        onError: (cause) => {
+          settle();
           onLost(cause);
         },
+        onComplete: () => settle(),
       });
-      send({ id, jsonrpc: "2.0", method: "subscription", params: { path, input } });
-
-      return {
+      const stream: HostStream = {
+        settled,
         stop(): void {
-          if (!streams.delete(id)) return;
-          waiting.delete(id);
-          // 退订没有答复：本地这一条当场摘掉，对端此后不再往这边发
-          if (socket.readyState === WebSocket.OPEN) {
-            send({ id, jsonrpc: "2.0", method: "subscription.stop" });
-          }
+          // 先摘表再退订：重复 `stop` 只退一次，对端也就不会收到第二遍 `subscription.stop`
+          if (!streams.delete(stream)) return;
+          settle();
+          subscription.unsubscribe();
         },
       };
+      streams.add(stream);
+      return stream;
     },
 
     async close(): Promise<void> {
-      for (const id of [...streams.keys()]) {
-        streams.delete(id);
-        waiting.delete(id);
-        if (socket.readyState === WebSocket.OPEN) {
-          send({ id, jsonrpc: "2.0", method: "subscription.stop" });
-        }
-      }
-      failAll(new Error("The connection to the host is closing"));
-      await closed(socket);
+      for (const stream of [...streams]) stream.stop();
+      // 关的是那一条 socket：路上还没答的调用随之收场，重连也停在这里
+      await socket.close();
     },
   };
 }
 
-function opened(socket: WebSocket): Promise<void> {
-  if (socket.readyState === WebSocket.OPEN) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    socket.once("open", () => resolve());
-    socket.once("error", (cause) => {
-      reject(new Error(`Cannot reach the host at ${socket.url}`, { cause }));
-    });
-  });
-}
-
-function closed(socket: WebSocket): Promise<void> {
-  if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
-  return new Promise((resolve) => {
-    socket.once("close", () => resolve());
-    socket.close();
-  });
+/** 一次调用：宿主答的失败落成 `HostFailure`，别的一律原样往上抛 */
+async function ask(call: () => Promise<unknown>): Promise<unknown> {
+  try {
+    return await call();
+  } catch (cause) {
+    throw failureOf(cause);
+  }
 }
 
 /**
- * 宿主那一帧里的失败：句子是我们的成品句，业务码与分类在 `data` 下
+ * 那一帧里的失败：句子是我们的成品句，业务码与分类在 `data` 下
  * （`hostCode` / `hostCategory` / `hostDetails`）。
- * 这里会出什么错：拿 `error.code` 去分支 —— 那是 tRPC 自己的数字码，同一件事在这一边就成了
- * 另一个码，会话不在了与宿主炸了分不开。
+ * 连不上、连接断了这一类没有过线的失败原样交回去：它们不是宿主答的，没有分类可挑。
+ * 这里会出什么错：拿 `cause.shape.code` 去分支 —— 那是 tRPC 自己的数字码，同一件事在这一边
+ * 就成了另一个码，会话不在了与宿主炸了分不开。
  */
-function failureOf(error: unknown): HostFailure {
-  const record =
-    typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
-  const data =
-    typeof record["data"] === "object" && record["data"] !== null
-      ? (record["data"] as Record<string, unknown>)
-      : {};
+function failureOf(cause: unknown): unknown {
+  if (!isTRPCClientError(cause)) return cause;
+  const data = (cause.data ?? {}) as Record<string, unknown>;
   return new HostFailure(
     typeof data["hostCategory"] === "string" ? data["hostCategory"] : undefined,
     typeof data["hostCode"] === "string" ? data["hostCode"] : undefined,
-    typeof record["message"] === "string" ? record["message"] : String(record["message"]),
+    cause.message,
     data["hostDetails"],
   );
+}
+
+/**
+ * 等到第一条连接真的挂上：`createWSClient` 自己在后台重试，不等这一下就返回 ——
+ * 此后每一次调用都排进一条可能永远连不上的连接，失败要到很久以后才落下来。
+ * `connectionState` 是 BehaviorSubject：订阅时先放一遍当前状态，所以「早就连上了」那一路
+ * 会在 `subscribe` 返回之前就跑完，那一次 `watch` 还没有值。
+ * 这里会出什么错：第一次就连不上时一直重试、调用方永远等不到答复，`acp` 连「宿主不在」都报不出来。
+ */
+function connected(socket: TRPCWebSocketClient, url: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let watch: { unsubscribe(): void } | undefined;
+    const settle = (outcome: () => void): void => {
+      if (settled) return;
+      settled = true;
+      watch?.unsubscribe();
+      outcome();
+    };
+    watch = socket.connectionState.subscribe({
+      next(state) {
+        if (state.state === "pending") settle(resolve);
+        else if (state.state === "connecting" && state.error !== null) {
+          settle(() =>
+            reject(new Error(`Cannot reach the host at ${url}`, { cause: state.error })),
+          );
+        }
+      },
+    });
+    // 订阅那一刻就已经连上：上面那次回调跑在 subscribe 返回之前，订阅还挂着，这里摘掉
+    if (settled) watch.unsubscribe();
+  });
 }

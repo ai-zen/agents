@@ -241,7 +241,7 @@ export class AcpAgent {
     coreProcedures["session.wake"].output.parse(
       await this.host.mutate("session.wake", { sessionId }),
     );
-    this.attach(sessionId);
+    await this.attach(sessionId);
     return { sessionId };
   }
 
@@ -332,7 +332,7 @@ export class AcpAgent {
     coreProcedures["session.resume"].output.parse(
       await this.host.mutate("session.resume", { sessionId }),
     );
-    this.attach(sessionId);
+    await this.attach(sessionId);
     return {};
   }
 
@@ -348,11 +348,17 @@ export class AcpAgent {
 
   /**
    * 挂上这一段会话的更新：同一条连接上同一段只挂一条，重复来一次不重订。
+   * 等对端确认过这一条流才返回：宿主是收到订阅请求之后才去登记那些监听，而这之前发生的更新
+   * 没有人收 —— `session/new` 一答出去客户端就会投第一句，那一片 `user_message` 正好落在这里。
    * 这里会出什么错：每次 `session/new` 都新挂一条，同一段的每一片在线上出现两遍，编辑器的
    * 界面把它拼成两倍的字。
    */
-  private attach(sessionId: string): void {
-    if (this.streams.has(sessionId)) return;
+  private async attach(sessionId: string): Promise<void> {
+    const attached = this.streams.get(sessionId);
+    if (attached !== undefined) {
+      await attached.settled;
+      return;
+    }
     const stream = this.host.subscribe(
       "session.update",
       { sessionId },
@@ -367,6 +373,7 @@ export class AcpAgent {
       },
     );
     this.streams.set(sessionId, stream);
+    await stream.settled;
   }
 
   private detach(sessionId: string): void {
