@@ -24,16 +24,21 @@ export abstract class Model {
 
   async *run(request: ChatRequest, signal?: AbortSignal): AsyncIterable<AgentNS.Delta> {
     const body = this.formatBody(request);
-    const response = await this.post(body, signal);
-    yield* this.formatStream(response);
+    const stream = await this.post(body, signal);
+    yield* this.formatStream(stream);
   }
 
   /** 请求体这一族怎么摆 */
   protected abstract formatBody(request: ChatRequest): unknown;
 
-  /** 发出去；非 2xx 在这一步变成 `AgentError` */
-  protected abstract post(body: unknown, signal?: AbortSignal): Promise<Response>;
+  /**
+   * 发出去，交回「原始的一片一片」——不是解好的事件，也不是先读完整的正文。
+   * 非 2xx 在这一步变成 `AgentError`；流里读到一半出错是 `stream-failed`，两者由 `run` 的调用方分开看。
+   * 这里会出什么错：把这一格的返回值定成一个响应对象，换一种传输（SSE 库、本地假端点）就要改契约；
+   * 定成 `AsyncIterable` 之后，谁发的不重要，只要交得出片。
+   */
+  protected abstract post(body: unknown, signal?: AbortSignal): Promise<AsyncIterable<unknown>>;
 
   /** 回来的流译成增量；一片一条，收尾帧之后结束 */
-  protected abstract formatStream(response: Response): AsyncIterable<AgentNS.Delta>;
+  protected abstract formatStream(stream: AsyncIterable<unknown>): AsyncIterable<AgentNS.Delta>;
 }

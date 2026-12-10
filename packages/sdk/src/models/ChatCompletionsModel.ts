@@ -7,7 +7,10 @@ import {
   type ModelDeclaration,
 } from "@ai-zen/agents-core";
 
+import { fetchEventSource, type EventSourceMessage } from "@ai-zen/node-fetch-event-source";
+
 import { describe } from "../shared/document.js";
+import { eventsFrom } from "./eventStream.js";
 
 /**
  * 图片块变成出网形状要的那两格，由素材域递进来。
@@ -155,38 +158,25 @@ export class ChatCompletionsModel extends Model {
     };
   }
 
-  protected async post(body: unknown, signal?: AbortSignal): Promise<Response> {
+  protected async post(
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<EventSourceMessage>> {
     /**
      * 传输层失败（连不上、DNS、连接被掐）与「端点回了一个错状态」是两件事，但调用方只关心
      * 「这一次请求没成」：两者都折成 `request-failed`，句子带上端点与原因。
      * 这里会出什么错：不折的话抛上来的是 `TypeError`，落到线上变成 `internal`——
      * 客户端分不出「端点不可达」与「宿主自己的 bug」。
      */
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify(body),
-        ...(signal === undefined ? {} : { signal }),
-      });
-    } catch (cause) {
-      if (signal?.aborted === true) throw cause;
-      throw new AgentError("request-failed", `Cannot reach ${this.baseUrl}: ${describe(cause)}`);
-    }
-
-    if (!response.ok) {
-      // 端点自己那句话通常已经说清是哪个参数不对，压成一行带出来比只报状态码有用
-      const detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 300);
-      throw new AgentError(
-        "request-failed",
-        `Cannot read response: HTTP ${response.status}${detail === "" ? "" : ` ${detail}`}`,
-      );
-    }
-    return response;
+    return eventsFrom(`${this.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
+    });
   }
 
   /**
@@ -194,34 +184,13 @@ export class ChatCompletionsModel extends Model {
    * 这里会出什么错：按数据块边界切分而不是按事件边界，一个事件的 JSON 被拆在两个数据块里时
    * `JSON.parse` 直接抛，而端点那一侧完全正常。
    */
-  protected async *formatStream(response: Response): AsyncIterable<AgentNS.Delta> {
-    const body = response.body;
-    if (body === null) {
-      throw new AgentError("stream-failed", "Cannot read stream: the response has no body");
-    }
-
-    const decoder = new TextDecoder();
-    let buffer = "";
-    try {
-      for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let boundary = buffer.indexOf("\n\n");
-        while (boundary >= 0) {
-          const event = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-          for (const line of event.split("\n")) {
-            const payload = dataPayload(line);
-            if (payload === undefined) continue;
-            if (payload === "[DONE]") return;
-            const delta = readDelta(payload);
-            if (delta !== undefined) yield delta;
-          }
-          boundary = buffer.indexOf("\n\n");
-        }
-      }
-    } catch (cause) {
-      if (cause instanceof AgentError) throw cause;
-      throw new AgentError("stream-failed", `Cannot read stream: ${describe(cause)}`, { cause });
+  protected async *formatStream(stream: AsyncIterable<unknown>): AsyncIterable<AgentNS.Delta> {
+    for await (const raw of stream) {
+      const data = (raw as { readonly data?: unknown }).data;
+      if (typeof data !== "string") continue;
+      if (data === "[DONE]") return;
+      const delta = readDelta(data);
+      if (delta !== undefined) yield delta;
     }
   }
 }
