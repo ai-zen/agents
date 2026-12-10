@@ -10,9 +10,10 @@
  * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端，
  * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰，
  * 第十五段看素材：看图落一份素材、代价上数得出来、引用归零才把字节删掉（别处还指着就不删），
- * 第十六段看状态那一格：一轮跑到一半时投一句，状态仍是「在跑」，新挂的订阅先报「在跑」。
+ * 第十六段看状态那一格：一轮跑到一半时投一句，状态仍是「在跑」，新挂的订阅先报「在跑」，
+ * 第十七段看两道闸：输出闸关着不取新活、输入闸关着不收新话，中断落在「输出闸关」上。
  *
- * 端口从宿主的 stderr 读，不猜时序；十六段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十七段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -1228,6 +1229,8 @@ try {
   await sleep(100);
   fake.hold(false);
 
+  // 取消落在「输出闸关」上（账 2.4）：不按继续的话，再投一句只会排在队列里
+  await clientC["session.continue"].mutate({ sessionId: ninthId });
   await clientC["session.push"].mutate({ sessionId: ninthId, text: AFTER_CANCEL });
   /** 取消之后那一段只看一轮之内的片：投递自己的 `user_message` 不属于这里要查的四样 */
   const afterCancel = () =>
@@ -2453,6 +2456,194 @@ try {
     "no two consecutive state_updates carrying the same state",
     JSON.stringify({ early: seenEarly, late: seenLate }),
   );
+
+  // 17 两道闸：输出闸关着不取新活，输入闸关着不收新话
+  /** 这一段会话在列表里的那一行 */
+  const viewOfK = async () =>
+    (await clientK["session.list"].query({ workspaceId: projectK.workspace.id })).sessions.find(
+      (view) => view.id === sessionK.id,
+    );
+  /** 一次请求里的人话，按历史次序 */
+  const saidIn = (request) =>
+    request.body.messages
+      .filter((message) => message.role === "user")
+      .map((message) => message.content);
+
+  const gatedRequestsBefore = stateFake.requests.length;
+  const closedGates = await clientK["session.gates"].mutate({
+    sessionId: sessionK.id,
+    outputPaused: true,
+  });
+  console.log(`session.gates (outputPaused true) -> ${JSON.stringify(closedGates.outputPaused)}`);
+  check(
+    "17.1 关输出闸：session.gates 交回的那一行 outputPaused true，state 仍是 idle、queued 0（闸不改状态）",
+    closedGates.outputPaused === true &&
+      closedGates.inputPaused === false &&
+      closedGates.state === "idle" &&
+      closedGates.queued === 0,
+    "outputPaused true with state idle and queued 0",
+    JSON.stringify({
+      gates: closedGates.outputPaused,
+      state: closedGates.state,
+      queued: closedGates.queued,
+    }),
+  );
+
+  await clientK["session.push"].mutate({ sessionId: sessionK.id, text: "闸后第一句" });
+  await clientK["session.push"].mutate({ sessionId: sessionK.id, text: "闸后第二句" });
+  await staysQuiet(
+    () => stateFake.requests.length > gatedRequestsBefore,
+    "the gated turn to reach the endpoint",
+    500,
+  );
+  const gatedView = await viewOfK();
+  console.log(
+    `session.list (output gate closed, two queued) -> ${JSON.stringify({ state: gatedView?.state, queued: gatedView?.queued, outputPaused: gatedView?.outputPaused })}`,
+  );
+  check(
+    '17.2 闸关着投两句：假端点 0 请求，列表那一行是 state "idle"、queued 2、outputPaused true',
+    stateFake.requests.length === gatedRequestsBefore &&
+      gatedView?.state === "idle" &&
+      gatedView.queued === 2 &&
+      gatedView.outputPaused === true,
+    "no request, idle with queued 2 and outputPaused true",
+    JSON.stringify({
+      requests: stateFake.requests.length - gatedRequestsBefore,
+      state: gatedView?.state,
+      queued: gatedView?.queued,
+      outputPaused: gatedView?.outputPaused,
+    }),
+  );
+
+  // 闸关着的时候新挂一条订阅：快照仍是 idle（闸不改状态）
+  const gatedStream = subscribeUpdates(clientK, sessionK.id);
+  await gatedStream.until(
+    () => gatedStream.updates.length > 0,
+    "the snapshot frame with the output gate closed",
+  );
+  check(
+    "17.3 闸关着时新挂的订阅：第一片仍是 state_update idle，不是 running",
+    gatedStream.updates[0]?.sessionUpdate === "state_update" &&
+      gatedStream.updates[0].state === "idle",
+    'a first state_update with state "idle"',
+    JSON.stringify(gatedStream.updates[0]),
+  );
+
+  // 继续：开输出闸，压着的两句按原顺序接着跑
+  const openedGate = await clientK["session.continue"].mutate({ sessionId: sessionK.id });
+  check(
+    "17.4 session.continue 开闸：交回的那一行 outputPaused 变回 false，队列里那两句还在（queued 2）",
+    openedGate.outputPaused === false && openedGate.queued === 2 && openedGate.state !== "idle",
+    "outputPaused false with queued 2",
+    JSON.stringify({
+      outputPaused: resumed.outputPaused,
+      queued: resumed.queued,
+      state: resumed.state,
+    }),
+  );
+
+  const resumedFrom = gatedStream.updates.length;
+  await gatedStream.until(
+    () => turnEnd(gatedStream.updates, resumedFrom) !== undefined,
+    "the first gated turn to end",
+  );
+  const gatedFirstEnd = turnEnd(gatedStream.updates, resumedFrom);
+  await gatedStream.until(
+    () => turnEnd(gatedStream.updates, gatedFirstEnd + 1) !== undefined,
+    "the second gated turn to end",
+  );
+  const gatedRequests = stateFake.requests.slice(gatedRequestsBefore);
+  const settledGates = await viewOfK();
+  console.log(`gated turns -> ${JSON.stringify(gatedRequests.map(saidIn))}`);
+  check(
+    '17.5 开闸之后两句按原顺序跑完：两轮请求里的话是「闸后第一句」在前，跑完是 state "idle"、queued 0',
+    gatedRequests.length === 2 &&
+      JSON.stringify(saidIn(gatedRequests[0]).slice(-1)) === JSON.stringify(["闸后第一句"]) &&
+      JSON.stringify(saidIn(gatedRequests[1]).slice(-2)) ===
+        JSON.stringify(["闸后第一句", "闸后第二句"]) &&
+      settledGates?.state === "idle" &&
+      settledGates.queued === 0,
+    "the first sentence then the second, then idle with queued 0",
+    JSON.stringify({
+      requests: gatedRequests.map(saidIn),
+      state: settledGates?.state,
+      queued: settledGates?.queued,
+    }),
+  );
+
+  // 中断 = 掐在途 + 关输出闸（账 2.4）
+  const cancelHistoryBefore = (await clientK["session.history"].query({ sessionId: sessionK.id }))
+    .messages;
+  const gateRepliesBefore = cancelHistoryBefore.filter(
+    (entry) => entry.role === "assistant" && textOf(entry).length > 0,
+  ).length;
+  stateFake.hold(true);
+  const beforeCancelRequests = stateFake.requests.length;
+  await clientK["session.push"].mutate({ sessionId: sessionK.id, text: "要掐掉的那一句" });
+  await waitFor(
+    "the turn to be cancelled to reach the endpoint",
+    () => stateFake.requests.length > beforeCancelRequests || undefined,
+  );
+  const cancelFrom = gatedStream.updates.length;
+  await clientK["session.cancel"].mutate({ sessionId: sessionK.id });
+  await gatedStream.until(
+    () => turnEnd(gatedStream.updates, cancelFrom) !== undefined,
+    "the cancelled turn to end",
+  );
+  await sleep(100);
+  stateFake.hold(false);
+  await sleep(100);
+  const afterCancelView = await viewOfK();
+  const cancelHistoryAfter = (await clientK["session.history"].query({ sessionId: sessionK.id }))
+    .messages;
+  const gateRepliesAfter = cancelHistoryAfter.filter(
+    (entry) => entry.role === "assistant" && textOf(entry).length > 0,
+  ).length;
+  console.log(
+    `session.cancel -> ${JSON.stringify({ outputPaused: afterCancelView?.outputPaused, before: gateRepliesBefore, after: gateRepliesAfter })}`,
+  );
+  check(
+    "17.6 中断之后 outputPaused 是 true，且历史里没有新的回话（被掐那一轮半截除外，queue 里也没有人再跑）",
+    afterCancelView?.outputPaused === true &&
+      gateRepliesAfter === gateRepliesBefore &&
+      afterCancelView.queued === 0 &&
+      afterCancelView.state === "idle",
+    "outputPaused true, no new reply and nothing left queued",
+    JSON.stringify({
+      outputPaused: afterCancelView?.outputPaused,
+      before: gateRepliesBefore,
+      after: gateRepliesAfter,
+      queued: afterCancelView?.queued,
+    }),
+  );
+
+  // 输入闸：关上之后投递被拒，队列一个字节不动
+  const beforeInputView = await viewOfK();
+  const closedInput = await clientK["session.gates"].mutate({
+    sessionId: sessionK.id,
+    inputPaused: true,
+  });
+  const rejected = await failureOf(() =>
+    clientK["session.push"].mutate({ sessionId: sessionK.id, text: "闸关着时投的话" }),
+  );
+  const afterInputView = await viewOfK();
+  console.log(
+    `session.push (input gate closed) -> ${JSON.stringify({ category: rejected?.data?.hostCategory, code: rejected?.data?.hostCode })}`,
+  );
+  check(
+    "17.7 输入闸关着时投递被拒：交回一句成品句子（busy / input-paused），队列条数一个字节不动",
+    closedInput.inputPaused === true &&
+      rejected !== undefined &&
+      rejected.data?.hostCategory === "busy" &&
+      rejected.data?.hostCode === "input-paused" &&
+      afterInputView.queued === beforeInputView.queued,
+    'busy with code "input-paused" and an unchanged queue',
+    JSON.stringify({
+      inputPaused: closedInput.inputPaused,
+      error: rejected?.data,
+      queued: [beforeInputView.queued, afterInputView.queued],
+    }),
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -2479,5 +2670,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all sixteen steps passed");
+  console.log("all seventeen checks passed");
 }

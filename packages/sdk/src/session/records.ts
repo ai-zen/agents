@@ -43,6 +43,10 @@ export const sessionViewSchema = sessionRowSchema.extend({
   state: z.enum(["working", "pending", "idle"]).optional(),
   /** 排队条数；没有活物时是 0（队列在活物里，活物没了队列也没了） */
   queued: z.number(),
+  /** 输入闸关着没有：关着时不收新话；没有活物时这一格不出现（与 `state` 同一处置） */
+  inputPaused: z.boolean().optional(),
+  /** 输出闸关着没有：关着时不取新活，压着的那几句等人按继续 */
+  outputPaused: z.boolean().optional(),
 });
 
 export type SessionNameSource = z.infer<typeof sessionNameSourceSchema>;

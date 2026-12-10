@@ -27,6 +27,26 @@ export interface Paths {
 }
 
 /**
+ * 这一份构建自报的三个版本号：宿主、它捆着的 SDK、SDK 底下的 Core。
+ *
+ * 三个数由产品在构建期定下来，接进根这一格里——任何一层都读不出它：SDK 与 Core 被捆进宿主产物，
+ * 运行期 `node_modules` 里没有它们。
+ * 这里会出什么错：让某一层自己去读盘猜版本，装出来的包里那几格 
+ * 会报成宿主的版本。
+ */
+export interface Versions {
+  readonly host: string;
+  readonly sdk: string;
+  readonly core: string;
+}
+
+/**
+ * 不知道版本时的那一份：嵌进根里没给 `versions` 的宿主（用例、脚本、别人的装配）报的就是它。
+ * 三格都写 `unknown` 而不是留空串：空串在该显示版本的地方看起来像「这一版没有版本号」。
+ */
+export const UNKNOWN_VERSIONS: Versions = { host: "unknown", sdk: "unknown", core: "unknown" };
+
+/**
  * 根的外部依赖：只放外部世界与可替换后端，业务算法一概不进。
  */
 export interface AppDeps {
@@ -35,6 +55,10 @@ export interface AppDeps {
   /** 配置文件的读写口；读进来的那一份由 `App.config` 持有 */
   readonly config: ConfigFile;
   readonly paths: Paths;
+  /**
+   * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
+   */
+  readonly versions?: Versions;
   /**
    * 这台宿主用的模型：只在配置一个键都没有读进来时兜底（指向一份空数据根的宿主就是这样），
    * 不再是主路 —— 有配置时模型由配置里那三级解析出来。
@@ -51,6 +75,8 @@ export class App {
   readonly blobs: Blobs;
   readonly paths: Paths;
   readonly model: Model | undefined;
+  /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
+  readonly versions: Versions;
 
   readonly config: Config;
   readonly definitions: Definitions;
@@ -72,6 +98,7 @@ export class App {
     this.blobs = deps.blobs;
     this.paths = deps.paths;
     this.model = deps.model;
+    this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.config = new Config(deps.config);
     this.definitions = new Definitions({ paths: this.paths });
     this.assets = new Assets(this);

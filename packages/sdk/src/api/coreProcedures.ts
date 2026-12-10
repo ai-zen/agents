@@ -35,6 +35,8 @@ const rejectionSchema = z.union([
 /**
  * 握手那一组：客户端靠它知道这台宿主会哪些过程，免得发一条没人接的名字再等超时。
  * `protocolVersion` 是我们自己这一层的版本；ACP 那边有它自己的协商，两件事各报各的。
+ * `versions` 三格是这一份构建自报的版本（宿主 / SDK / Core）：三个数都在构建期定死，
+ * 因为 SDK 与 Core 被捆进宿主产物，运行期读不到它们的 `package.json`。
  */
 export const hostProcedures = {
   "host.initialize": procedure({
@@ -46,6 +48,8 @@ export const hostProcedures = {
       procedures: z.array(z.string()),
       /** 根上装着的模块名；不装模块时是空数组 */
       modules: z.array(z.string()),
+      /** 这一份构建是哪一版：三格都必填，没给 `versions` 的宿主报三格 `unknown` */
+      versions: z.object({ host: z.string(), sdk: z.string(), core: z.string() }),
     }),
   }),
   "host.diagnostics": procedure({
@@ -81,6 +85,7 @@ function hostHandlers(app: App): HandlersOf<typeof hostProcedures> {
       protocolVersion: 1,
       procedures: procedureNames(app),
       modules: app.modules.names(),
+      versions: app.versions,
     }),
 
     /**

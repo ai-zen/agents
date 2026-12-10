@@ -116,6 +116,16 @@ export class Session {
    * 或者键记在一张不随消息删的表里，消息删了重投还交回一个已经不存在的 id。
    */
   push(input: { text: string; idempotencyKey?: string }): { messageId: string } {
+    // 输入闸关着：不入队、也不写账。先问再写 —— 账写成了才被核心拒掉的话，这一句在库里、
+    // 却不在队列里，下一次唤醒会把它接着跑一遍
+    if (this.agent.inputPaused) {
+      throw new HostError(
+        "busy",
+        "input-paused",
+        `Cannot deliver to session "${this.id}": it is not taking new messages (its input gate is closed)`,
+        { entity: "session", sessionId: this.id, reason: "input-paused" },
+      );
+    }
     const key = input.idempotencyKey;
     if (key !== undefined) {
       const seen = this.keyed(key);

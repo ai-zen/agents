@@ -1,11 +1,11 @@
-/** 会话域的过程与实现：建行、叫醒、接上、列、投、停、关、读历史，以及把活物身上发生的事转出去的订阅。 */
+/** 会话域的过程与实现：建行、叫醒、接上、列、投、停、继续、两道闸、关、读历史，以及把活物身上发生的事转出去的订阅。 */
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
 import { HostError } from "../shared/hostError.js";
-import { sessionRowSchema, sessionViewSchema } from "./records.js";
+import { sessionRowSchema, sessionViewSchema, type SessionView } from "./records.js";
 import type { Session } from "./Session.js";
 import { retitle, titleOutcomeSchema } from "./title.js";
 import {
@@ -34,6 +34,37 @@ function runningSession(app: App, sessionId: string): Promise<Session> {
     );
   }
   return live;
+}
+
+/**
+ * 一段会话的视图：行，加上活物身上那几格（死活、在干什么、排着几条、两道闸）。
+ * 活物不在时后面那几格都不出现 —— 没唤醒的会话不是「闲着」，它没有在执行；`queued` 那一格
+ * 是个例外，它答的是条数，没有活物时就是 0。
+ * 这里会出什么错：几处各拼一遍这几个格，`session.list` 与 `session.gates` 交回的同一段会话
+ * 迟早会不一样。
+ */
+async function viewOf(app: App, sessionId: string): Promise<SessionView> {
+  const row = app.sessions.row(sessionId);
+  if (row === undefined) {
+    throw new HostError(
+      "not-found",
+      "session-missing",
+      `Cannot reach session "${sessionId}": no such session row`,
+      { entity: "session", sessionId },
+    );
+  }
+  // 活物在 `live` 表里是一个已经解开的 promise：等它一下，拿到的就是那一刻的那个对象
+  const live = app.sessions.get(sessionId);
+  const session = live === undefined ? undefined : await live;
+  if (session === undefined) return { ...row, alive: false, queued: 0 };
+  return {
+    ...row,
+    alive: true,
+    state: session.agent.state,
+    queued: session.agent.queued,
+    inputPaused: session.agent.inputPaused,
+    outputPaused: session.agent.outputPaused,
+  };
 }
 
 export const sessionProcedures = {
@@ -119,6 +150,21 @@ export const sessionProcedures = {
     kind: "mutation",
     input: z.object({ sessionId: z.string().min(1) }),
     output: z.object({ ok: z.literal(true) }),
+  }),
+  "session.continue": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: sessionViewSchema,
+  }),
+  "session.gates": procedure({
+    kind: "mutation",
+    input: z.object({
+      sessionId: z.string().min(1),
+      /** 不传的那一道闸不动 */
+      inputPaused: z.boolean().optional(),
+      outputPaused: z.boolean().optional(),
+    }),
+    output: sessionViewSchema,
   }),
   "session.close": procedure({
     kind: "mutation",
@@ -280,17 +326,9 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * `state` 填成 `idle`，列表上分不出「等着下一句」与「还没开始」。
      */
     "session.list": async ({ workspaceId }) => {
-      const sessions = [];
+      const sessions: SessionView[] = [];
       for (const row of app.sessions.list(workspaceId)) {
-        const live = app.sessions.get(row.id);
-        // 活物在 `live` 表里是一个已经解开的 promise：等它一下，拿到的就是那一刻的那个对象
-        const session = live === undefined ? undefined : await live;
-        sessions.push({
-          ...row,
-          alive: session !== undefined,
-          state: session?.agent.state,
-          queued: session === undefined ? 0 : session.agent.queued,
-        });
+        sessions.push(await viewOf(app, row.id));
       }
       return { sessions };
     },
@@ -303,8 +341,41 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      */
     "session.cancel": async ({ sessionId }) => {
       const session = await runningSession(app, sessionId);
+      // 中断 = 掐在途 + 关输出闸（账 2.4）：掐掉这一轮之后不自动往下取，压着的几句等人按继续
       session.agent.abort();
       return { ok: true };
+    },
+
+    /**
+     * 继续：开输出闸。压着的那几句按原顺序接着被取走，客户端不用重发任何东西。
+     * 只翻开关，不替消费者取走 —— 两处同时取会一起写 `messages`；也不碰状态，那件事归外循环报。
+     * 活物不在就是 `not-found`：没有活物就没有闸可开，而那一段本来就什么都没在跑。
+     */
+    "session.continue": async ({ sessionId }) => {
+      const session = await runningSession(app, sessionId);
+      session.agent.setGates({ outputPaused: false });
+      return await viewOf(app, sessionId);
+    },
+
+    /**
+     * 两道闸：输入闸关着时不收新话，输出闸关着时不取新活。
+     * 两格都不给是错请求（与 `session.setModel` 同一个口径）：一次什么都没改的改动不该静默成功。
+     */
+    "session.gates": async ({ sessionId, inputPaused, outputPaused }) => {
+      if (inputPaused === undefined && outputPaused === undefined) {
+        throw new HostError(
+          "invalid-params",
+          "input-invalid",
+          `Cannot change the gates of session "${sessionId}": neither inputPaused nor outputPaused was given`,
+          { entity: "session", sessionId },
+        );
+      }
+      const session = await runningSession(app, sessionId);
+      session.agent.setGates({
+        ...(inputPaused === undefined ? {} : { inputPaused }),
+        ...(outputPaused === undefined ? {} : { outputPaused }),
+      });
+      return await viewOf(app, sessionId);
     },
 
     /**

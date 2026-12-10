@@ -42,6 +42,10 @@ export class Agent {
   private readonly stateListeners = new Set<(state: AgentNS.AgentState) => void>();
   /** 上一次发出去的那个状态：只在值真的变了时才通知订阅方 */
   private reportedState: AgentNS.AgentState = "idle";
+  /** 输入闸：关着时不再收新话（投递被拒，队列一个字节不动） */
+  private inputPausedValue = false;
+  /** 输出闸：关着时不从队列里取新活（手上那一批照常跑完） */
+  private outputPausedValue = false;
   private closed = false;
   /** 空队列时等着下一件投递的那一处；投递、关门都从这一格叫醒它 */
   private arrival: (() => void) | undefined;
@@ -59,12 +63,40 @@ export class Agent {
    * 此刻在干什么：派生出来的，不是另有一个人置位。
    * 一条回话正在跑时它就是 `working`（队列里压着几句也一样：那几句还没轮到，正是「在跑」这个
    * 事实的一部分）；跑完了才按队列分 `pending` / `idle`。
+   * 输出闸关着时一律是 `idle`：那时队列里压着几条也 **不叫待取** —— 没有人会来取它们，取的人
+   * 在闸上等。闸关着而状态写成待取，界面上就分不出「一会儿就跑」与「等你按继续」。
    * 这里会出什么错：让投递去置位 —— 一轮跑到一半时投一句，状态会从 `working` 被盖成 `pending`，
    * 界面上正在出字的那一段显示成「没在跑」，而那正是投递最常发生的一刻。
    */
   get state(): AgentNS.AgentState {
     if (this.turn !== undefined) return "working";
+    if (this.outputPausedValue) return "idle";
     return this.inbox.length > 0 ? "pending" : "idle";
+  }
+
+  /** 输入闸关着没有：关着时 `push` 交回一句拒收的句子，不入队 */
+  get inputPaused(): boolean {
+    return this.inputPausedValue;
+  }
+
+  /** 输出闸关着没有：关着时 `take` 不从队列里取，在闸上等 */
+  get outputPaused(): boolean {
+    return this.outputPausedValue;
+  }
+
+  /**
+   * 两道闸一次设定，给到的才动。
+   *
+   * 只翻开关：输出闸关着时不取新活，已经取在手上的那一批照常跑完（账 2.7）；输入闸关着时不收
+   * 新话。开闸只是叫醒等在闸上的取件，替它取走是另一件事 —— 两处同时取会一起写 `messages`。
+   * 这里会出什么错：把「关闸」做成「清空队列」或「掐掉在途那一轮」—— 前者丢了用户说的话，
+   * 后者把暂停变成了中断；中断是另一件事（`abort`）。
+   */
+  setGates(gates: { readonly inputPaused?: boolean; readonly outputPaused?: boolean }): void {
+    if (gates.inputPaused !== undefined) this.inputPausedValue = gates.inputPaused;
+    if (gates.outputPaused !== undefined) this.outputPausedValue = gates.outputPaused;
+    this.wakeArrival();
+    this.syncState();
   }
 
   /** 还排在队列里、没被取走的条数：界面靠它回答「这一句什么时候轮到我」 */
@@ -96,6 +128,12 @@ export class Agent {
   push(message: AgentNS.Message): string {
     if (this.closed) {
       throw new AgentError("agent-closed", "Cannot accept input: the agent is closed");
+    }
+    if (this.inputPausedValue) {
+      throw new AgentError(
+        "input-paused",
+        "Cannot accept input: this agent is not taking new messages (its input gate is closed)",
+      );
     }
     this.history.push(message);
     // 用户那条的正文不会再变，所以报的是定稿，而且只有这一次；assistant 那条另有新建那一次
@@ -159,12 +197,15 @@ export class Agent {
    * 中止进行中的那一轮：请求带着这个信号发出去，`fetch` 与流的读取都在它上面停。
    * 那一轮的 assistant 消息留在历史里，`finish_reason` 标成 `cancelled`；这一轮照常收尾，
    * 状态按队列空不空落回 `idle` / `pending`，门没有关，下一句照样投得进来。
-   * 没有进行中的那一轮时什么都不做。
+   * 同时关上输出闸（账 2.4：中断 = 掐在途 + 关输出闸）：掐掉这一轮之后不自动往下取，
+   * 队列里压着的那几句等人按继续。
+   * 没有进行中的那一轮时只是关上输出闸。
    * 这里会出什么错：把中止当成一次失败抛给调用方，那一轮在线上就成了 `error` —— 用户点的是停止，
    * 客户端会把一次主动的停止显示成一次事故；或者顺手把门关上，停了之后这一段会话就再也投不进话。
    */
   abort(): void {
     this.turn?.abort();
+    this.setGates({ outputPaused: true });
   }
 
   /**
@@ -288,17 +329,31 @@ export class Agent {
     for (;;) {
       // 关门的判据在取件之前：关掉之后队列里还压着的那几条不再开跑，它们留在账上等下一次装填
       if (this.closed) return undefined;
+      // 输出闸关着：不从队列里取，在闸上等。已经取在手上的那一批不受影响（账 2.7）
+      if (this.outputPausedValue) {
+        await this.waitFor(() => !this.outputPausedValue || this.closed);
+        continue;
+      }
       const messageId = this.inbox.shift();
       if (messageId !== undefined) {
         for (const listener of this.takeListeners) listener(messageId);
         return messageId;
       }
-      await new Promise<void>((resolve) => {
-        this.arrival = resolve;
-        // 挂上等待之后再查一次：投递落在上一轮检查与这一行之间时，它叫醒的那个人还不存在
-        if (this.inbox.length > 0 || this.closed) this.wakeArrival();
-      });
+      await this.waitFor(() => this.inbox.length > 0 || this.closed);
     }
+  }
+
+  /**
+   * 等人叫醒，醒来先看一眼条件成不成立。
+   * 这里会出什么错：只在挂等待之前查一次，事情落在检查与挂等待之间时它叫醒的那个人还不存在，
+   * 这一次等待就永远没人来叫；反过来不做这一查就挂上，条件已经成立时同样等不到。
+   */
+  private async waitFor(ready: () => boolean): Promise<void> {
+    if (ready()) return;
+    await new Promise<void>((resolve) => {
+      this.arrival = resolve;
+      if (ready()) this.wakeArrival();
+    });
   }
 
   /**
