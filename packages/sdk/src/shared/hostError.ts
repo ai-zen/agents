@@ -3,12 +3,13 @@
  *
  * 分类与 ACP v2 的码一一对应：`invalid-params` ↔ -32602、`not-found` ↔ -32002、
  * `unsupported` ↔ -32601、`cancelled` ↔ -32800、`auth` ↔ -32000、`internal` ↔ -32603。
+ * `busy` 是例外：ACP 没有「此刻改不了」这一档，那边落在 -32602（这一次请求不成立，等一等再试）。
  * 分类是给客户端问「这是不是会话不在了」用的；业务码在同一件事上逐个更细。
  */
 import { AgentError } from "@ai-zen/agents-core";
 
 export type HostErrorCategory =
-  "invalid-params" | "not-found" | "unsupported" | "cancelled" | "auth" | "internal";
+  "invalid-params" | "not-found" | "unsupported" | "cancelled" | "auth" | "busy" | "internal";
 
 export class HostError extends Error {
   /**

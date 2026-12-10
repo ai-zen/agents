@@ -254,6 +254,17 @@ export class SqliteStore implements Store {
           )
           .get(sessionId, key),
       ) as MessageRow | undefined,
+    deleteFrom: (sessionId, messageId) => {
+      const found = this.db
+        .prepare("SELECT seq FROM messages WHERE id = ? AND sessionId = ?")
+        .get(messageId, sessionId)?.seq;
+      // 认不出来就不删：别把「这条不在这一段里」当成「从头删到尾」
+      if (typeof found !== "number") return 0;
+      const result = this.db
+        .prepare("DELETE FROM messages WHERE sessionId = ? AND seq >= ?")
+        .run(sessionId, found);
+      return Number(result.changes);
+    },
     deleteBySession: (sessionId) => {
       this.db.prepare("DELETE FROM messages WHERE sessionId = ?").run(sessionId);
     },

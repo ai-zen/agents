@@ -38,6 +38,9 @@ const CODE_OF_CATEGORY: Readonly<Record<string, number>> = {
   unsupported: METHOD_NOT_FOUND,
   cancelled: REQUEST_CANCELLED,
   auth: AUTH_REQUIRED,
+  // ACP 没有「此刻改不了」这一档：折成「这一次请求不成立」是这里能给的最近的那个意思，
+  // 等这一段停下来再发一次就成立。折成 internal 会让对端报一个不存在的宿主 bug。
+  busy: INVALID_PARAMS,
   internal: INTERNAL_ERROR,
 };
 

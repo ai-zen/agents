@@ -6,9 +6,10 @@
  * 停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史，
  * 第十段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行，
  * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条），
- * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程。
+ * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程，
+ * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端。
  *
- * 端口从宿主的 stderr 读，不猜时序；十二段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十三段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -52,6 +53,11 @@ const TITLE_NAME_A = "会话起名的第一版标题";
 const TITLE_ANSWER_B = "「第二个标题」";
 const TITLE_NAME_B = "第二个标题";
 const TITLE_ANSWER_BAD = "……";
+/** 第十三段自己的数据根：撤回要动库里那几行，与前面几段那份库分开放 */
+const REWIND_ROOT = "/tmp/vslice-root-rewind";
+const REWIND_PROJECT_DIR = resolve(REWIND_ROOT, "proj");
+const REWIND_CONFIG_FILE = resolve(REWIND_ROOT, "config.json");
+const REWIND_MODEL = "rewind-model";
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
 const STEP_TIMEOUT_MS = 20000;
 /** 等一片新更新时的探询间隔 */
@@ -259,6 +265,37 @@ async function writeTitleRoot(baseUrl) {
 }
 
 /**
+ * 第十三段的现场：一个端点、一条模型，全局默认指着它。
+ * 这一段的会话在投递之前先自己起个名字，自动起名就不来这一趟，历史与请求都只属于撤回。
+ */
+async function writeRewindRoot(baseUrl) {
+  const endpointId = "vslice-rewind-endpoint";
+  await writeJson(REWIND_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice rewind endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the rewind run",
+      },
+    ],
+    models: [
+      {
+        id: REWIND_MODEL,
+        name: "Rewind Model",
+        endpointId,
+        modelName: "rewind-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: REWIND_MODEL,
+    language: "zh",
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -456,6 +493,7 @@ let hostD;
 let hostE;
 let hostF;
 let hostG;
+let hostH;
 let titleFake;
 
 try {
@@ -1665,6 +1703,223 @@ try {
     `{ name: null, why: "model-gave-nothing" } with the name still "${TITLE_NAME_B}"`,
     `${JSON.stringify(nothing)} with the name ${JSON.stringify(viewStill?.name)}`,
   );
+  // 13 撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删
+  await rm(REWIND_ROOT, { recursive: true, force: true });
+  await writeRewindRoot(fake.url);
+
+  hostH = startHost(fake.url, REWIND_ROOT);
+  const urlH = await hostH.url;
+  console.log(`host H ${urlH} (data root ${REWIND_ROOT})`);
+
+  const wsClientH = createWSClient({ url: urlH });
+  stops.push(() => wsClientH.close());
+  const clientH = createTRPCClient({ links: [wsLink({ client: wsClientH })] });
+
+  await mkdir(REWIND_PROJECT_DIR, { recursive: true });
+  const projectH = await clientH["workspace.ensure"].mutate({ cwd: REWIND_PROJECT_DIR });
+
+  const REWIND_FIRST = "撤回段的第一句";
+  const REWIND_SECOND = "撤回段的第二句";
+  const REWIND_AFTER = "撤回之后重发的一句";
+
+  const bornFirst = await clientH["session.create"].mutate({ workspaceId: projectH.workspace.id });
+  const sessionR = bornFirst.session;
+  // 先自己起个名字：自动起名不来了，这个数据根上的请求与历史只属于撤回这件事
+  await clientH["session.rename"].mutate({ sessionId: sessionR.id, name: "第十三段的那一段" });
+  await clientH["session.wake"].mutate({ sessionId: sessionR.id });
+  const rewindStream = subscribeUpdates(clientH, sessionR.id);
+  await rewindStream.until(
+    () => rewindStream.updates.length > 0,
+    "the snapshot frame of the thirteenth session",
+  );
+  /** 这一段流上已经收尾了几轮 */
+  const rewindTurns = () =>
+    rewindStream.updates.filter((update) => update.stopReason !== undefined).length;
+
+  await clientH["session.push"].mutate({ sessionId: sessionR.id, text: REWIND_FIRST });
+  await rewindStream.until(() => rewindTurns() === 1, "the first turn of the thirteenth session");
+  await clientH["session.push"].mutate({ sessionId: sessionR.id, text: REWIND_SECOND });
+  await rewindStream.until(() => rewindTurns() === 2, "the second turn of the thirteenth session");
+
+  const beforeRewind = await clientH["session.history"].query({ sessionId: sessionR.id });
+  console.log(`session.history (before the rewind) -> ${JSON.stringify(beforeRewind.messages)}`);
+  const askedFirst = beforeRewind.messages[0];
+  check(
+    "13.1 两轮跑完，历史是四条：问、答、问、答",
+    beforeRewind.messages.length === 4 &&
+      beforeRewind.messages[0]?.role === "user" &&
+      textOf(beforeRewind.messages[0]) === REWIND_FIRST &&
+      beforeRewind.messages[1]?.role === "assistant" &&
+      beforeRewind.messages[2]?.role === "user" &&
+      textOf(beforeRewind.messages[2]) === REWIND_SECOND &&
+      beforeRewind.messages[3]?.role === "assistant",
+    `four messages: "${REWIND_FIRST}", a reply, "${REWIND_SECOND}", a reply`,
+    JSON.stringify(beforeRewind.messages),
+  );
+
+  const rewound = await clientH["session.rewind"].mutate({
+    sessionId: sessionR.id,
+    messageId: askedFirst.messageId,
+  });
+  console.log(`session.rewind -> ${JSON.stringify(rewound)}`);
+  const afterRewind = await clientH["session.history"].query({ sessionId: sessionR.id });
+  check(
+    "13.2 撤回到第一句：content 就是那一句的正文块、removed 是 4，之后 session.history 是空的（硬删，没有空壳）",
+    rewound.removed === 4 &&
+      JSON.stringify(rewound.content) === JSON.stringify([{ type: "text", text: REWIND_FIRST }]) &&
+      afterRewind.messages.length === 0,
+    `removed 4, content [{ type: "text", text: "${REWIND_FIRST}" }] and an empty history`,
+    `${JSON.stringify(rewound)} and ${JSON.stringify(afterRewind.messages)}`,
+  );
+
+  const removalFrame = await waitFor("the removal frame", () =>
+    rewindStream.updates.find((update) => update.sessionUpdate === "_message_removed"),
+  );
+  check(
+    '13.3 订阅上收到一片 "_message_removed"，messageId 就是被撤那条，removed 也是 4',
+    removalFrame.messageId === askedFirst.messageId && removalFrame.removed === 4,
+    `a "_message_removed" frame with messageId "${askedFirst.messageId}" and removed 4`,
+    JSON.stringify(removalFrame),
+  );
+
+  await clientH["session.push"].mutate({ sessionId: sessionR.id, text: REWIND_AFTER });
+  await rewindStream.until(() => rewindTurns() === 3, "the turn after the rewind");
+  const afterAgain = await clientH["session.history"].query({ sessionId: sessionR.id });
+  const againTail = rewindStream.updates.at(-1);
+  check(
+    "13.4 撤回之后同一段会话照样投得进、跑得完：收尾是 idle/end_turn，历史重新是一问一答",
+    againTail?.sessionUpdate === "state_update" &&
+      againTail.state === "idle" &&
+      againTail.stopReason === "end_turn" &&
+      afterAgain.messages.length === 2 &&
+      textOf(afterAgain.messages[0]) === REWIND_AFTER &&
+      afterAgain.messages[1]?.role === "assistant",
+    'a last state_update with state "idle" and stopReason "end_turn", and two messages again',
+    `tail ${JSON.stringify(againTail)}, messages ${JSON.stringify(afterAgain.messages)}`,
+  );
+
+  // 另一段：三个拒因各走一次
+  const bornOther = await clientH["session.create"].mutate({ workspaceId: projectH.workspace.id });
+  const sessionS = bornOther.session;
+  await clientH["session.rename"].mutate({ sessionId: sessionS.id, name: "第十三段的另一段" });
+  await clientH["session.wake"].mutate({ sessionId: sessionS.id });
+  const otherStream = subscribeUpdates(clientH, sessionS.id);
+  await otherStream.until(
+    () => otherStream.updates.length > 0,
+    "the snapshot frame of the other session",
+  );
+  /** 这一段流上已经收尾了几轮 */
+  const otherTurns = () =>
+    otherStream.updates.filter((update) => update.stopReason !== undefined).length;
+
+  await clientH["session.push"].mutate({ sessionId: sessionS.id, text: "另一段的一句" });
+  await otherStream.until(() => otherTurns() === 1, "the turn of the other session");
+  const otherHistory = await clientH["session.history"].query({ sessionId: sessionS.id });
+  const askedOther = otherHistory.messages[0];
+  const answeredOther = otherHistory.messages.find((message) => message.role === "assistant");
+
+  const onAssistant = await failureOf(() =>
+    clientH["session.rewind"].mutate({
+      sessionId: sessionS.id,
+      messageId: answeredOther.messageId,
+    }),
+  );
+  const onAssistantData = onAssistant?.data ?? {};
+  check(
+    '13.5 撤回点落在 assistant 那条上被拒：hostCategory "invalid-params"，句子说清只能落在用户自己说过的话上',
+    onAssistant !== undefined &&
+      onAssistantData.hostCategory === "invalid-params" &&
+      typeof onAssistant.message === "string" &&
+      onAssistant.message.includes("user message"),
+    'hostCategory "invalid-params" and a sentence naming the user message',
+    onAssistant === undefined
+      ? "no error, the rewind went through"
+      : `hostCategory ${JSON.stringify(onAssistantData.hostCategory)} message ${JSON.stringify(onAssistant.message)}`,
+  );
+
+  const onGhost = await failureOf(() =>
+    clientH["session.rewind"].mutate({
+      sessionId: sessionS.id,
+      messageId: "00000000-0000-4000-8000-000000000000",
+    }),
+  );
+  const onGhostData = onGhost?.data ?? {};
+  check(
+    '13.6 撤回点落在一条不存在的消息上被拒：hostCategory "not-found"、hostCode "message-missing"',
+    onGhost !== undefined &&
+      onGhostData.hostCategory === "not-found" &&
+      onGhostData.hostCode === "message-missing",
+    'hostCategory "not-found", hostCode "message-missing"',
+    onGhost === undefined
+      ? "no error, the rewind went through"
+      : `hostCategory ${JSON.stringify(onGhostData.hostCategory)} hostCode ${JSON.stringify(onGhostData.hostCode)}`,
+  );
+
+  // 没唤醒的那一段：撤回不叫醒它
+  const asleep = await clientH["session.create"].mutate({ workspaceId: projectH.workspace.id });
+  const onAsleep = await failureOf(() =>
+    clientH["session.rewind"].mutate({
+      sessionId: asleep.session.id,
+      messageId: askedOther.messageId,
+    }),
+  );
+  const onAsleepData = onAsleep?.data ?? {};
+  check(
+    '13.7 指一段没唤醒的会话被拒：hostCategory "not-found"、hostCode "session-missing" —— 撤回不复活会话',
+    onAsleep !== undefined &&
+      onAsleepData.hostCategory === "not-found" &&
+      onAsleepData.hostCode === "session-missing",
+    'hostCategory "not-found", hostCode "session-missing"',
+    onAsleep === undefined
+      ? "no error, the rewind went through"
+      : `hostCategory ${JSON.stringify(onAsleepData.hostCategory)} hostCode ${JSON.stringify(onAsleepData.hostCode)}`,
+  );
+
+  // 跑着：端点卡住那一轮，队列里还是空的
+  fake.hold(true);
+  const requestsBeforeHeld = fake.requests.length;
+  await clientH["session.push"].mutate({ sessionId: sessionS.id, text: "卡住的那一句" });
+  await otherStream.until(
+    () => fake.requests.length > requestsBeforeHeld,
+    "the held turn to reach the endpoint",
+  );
+  const busyWorking = await failureOf(() =>
+    clientH["session.rewind"].mutate({ sessionId: sessionS.id, messageId: askedOther.messageId }),
+  );
+  const busyWorkingData = busyWorking?.data ?? {};
+  check(
+    '13.8 跑着的时候撤回被拒：hostCategory "busy"、hostCode "busy"，details.reason 是 "working"',
+    busyWorking !== undefined &&
+      busyWorkingData.hostCategory === "busy" &&
+      busyWorkingData.hostCode === "busy" &&
+      busyWorkingData.hostDetails?.reason === "working",
+    'hostCategory "busy", hostCode "busy" and details.reason "working"',
+    busyWorking === undefined
+      ? "no error, the rewind went through"
+      : `hostCategory ${JSON.stringify(busyWorkingData.hostCategory)} hostCode ${JSON.stringify(busyWorkingData.hostCode)} details ${JSON.stringify(busyWorkingData.hostDetails)}`,
+  );
+
+  // 排队区压着：这一轮还卡着，再塞一句进队列
+  await clientH["session.push"].mutate({ sessionId: sessionS.id, text: "压在队列里的一句" });
+  const busyPending = await failureOf(() =>
+    clientH["session.rewind"].mutate({ sessionId: sessionS.id, messageId: askedOther.messageId }),
+  );
+  const busyPendingData = busyPending?.data ?? {};
+  check(
+    '13.9 那一轮还跑着、队列里又压了一句时撤回被拒：同样 "busy"，但 details.reason 是 "pending" —— 两种拒因分得开',
+    busyPending !== undefined &&
+      busyPendingData.hostCategory === "busy" &&
+      busyPendingData.hostDetails?.reason === "pending" &&
+      busyPendingData.hostDetails?.reason !== busyWorkingData.hostDetails?.reason,
+    'hostCategory "busy" with details.reason "pending", different from the previous one',
+    busyPending === undefined
+      ? "no error, the rewind went through"
+      : `hostCategory ${JSON.stringify(busyPendingData.hostCategory)} details ${JSON.stringify(busyPendingData.hostDetails)}`,
+  );
+
+  // 放开端点，让卡着的那一轮与压在队列里那句跑完：这一段会话在收尾时不该留一条挂着的连接
+  fake.hold(false);
+  await otherStream.until(() => otherTurns() === 3, "both turns of the other session to end");
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -1677,6 +1932,7 @@ try {
   await stopHost(hostE);
   await stopHost(hostF);
   await stopHost(hostG);
+  await stopHost(hostH);
   if (titleFake !== undefined) await titleFake.close();
   if (fake !== undefined) await fake.close();
 }
@@ -1685,5 +1941,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all twelve steps passed");
+  console.log("all thirteen steps passed");
 }

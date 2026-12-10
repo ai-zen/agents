@@ -75,6 +75,20 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
     /** 只有错着收场的那一片才带：这一条为什么没跑完 */
     error: errorSchema.optional(),
   }),
+  /**
+   * 撤回：那一条与它之后的全部消息已经没了，客户端把那几行去掉。
+   * 名字带下划线前缀是 ACP 给实现自留的扩展位：不认识这个值的对端按自己的规则忽略它，
+   * 而不是把整条流当成坏帧。
+   * 这里会出什么错：用没前缀的名字，那一片在 ACP 那一侧就是一个没定义过的变体，
+   * 对端要么报错、要么整个订阅作废。
+   */
+  z.object({
+    sessionUpdate: z.literal("_message_removed"),
+    /** 被撤的那一条：这些行从哪里开始不要了 */
+    messageId: z.string(),
+    /** 一起没掉的条数：被撤那条与它之后的全部 */
+    removed: z.number(),
+  }),
 ]);
 
 /** 线上每一片：这一段会话的 id，加一条更新 */
@@ -215,6 +229,9 @@ export async function* sessionUpdates(
     wakeUp();
   });
 
+  /** 会话自己报的一片（撤回）：不经过执行体的钩子，直接进这一条流 */
+  const offUpdate = session.onUpdate((update) => send(update));
+
   /**
    * 快照：订阅挂上来的这一刻，这一段会话可能正在跑，也可能刚从一轮里停下来。
    * 不先报一次，客户端要等到下一次状态真的变了才知道现在是 running 还是 idle —— 那一等可能是
@@ -243,5 +260,6 @@ export async function* sessionUpdates(
     offState();
     offTurn();
     offClosed();
+    offUpdate();
   }
 }

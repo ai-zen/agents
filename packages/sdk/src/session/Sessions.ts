@@ -1,7 +1,9 @@
 import { newMessageId } from "@ai-zen/agents-core";
+import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/resolveModel.js";
+import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
@@ -25,6 +27,15 @@ export interface SessionPatch {
   readonly pinned?: boolean;
   readonly modelId?: string;
   readonly thinkingLevel?: string | null;
+}
+
+/**
+ * 撤回交回的那一份：被撤那条的正文块（原样，图也在内），与一起没掉的条数。
+ * 这两个数各自有用：正文拿去回填输入框，条数拿去把那几行从界面上抹掉。
+ */
+export interface Rewound {
+  readonly content: AgentNS.ContentBlock[];
+  readonly removed: number;
 }
 
 export class Sessions {
@@ -201,6 +212,87 @@ export class Sessions {
     const created = Promise.resolve(session);
     this.live.set(id, created);
     return created;
+  }
+
+  /**
+   * 撤回到某一条自己说过的话之前：那一条与它之后的全部消息硬删，交回那一条的正文与删掉的条数。
+   *
+   * 三道门先过：会话不在（或没唤醒）就没什么可撤的，这里不叫醒它；跑着的时候记忆正在被写，等这一轮
+   * 跑完再说；队列里还压着话时那几句还没被取走，撤了之后它们会在一段已经作废的对话上开跑。
+   * 两种忙各自报一个 `reason`：客户端对它们的下一步不一样 —— 一个等这一轮跑完，一个先决定压着的
+   * 那几句要不要。
+   * 内存那一份是权威：先截内存，再划库里的账；账划失败只记一句，绝不把内存回滚成半截 ——
+   * 已经删掉的那几条回不来了，回滚只会让同一条消息在内存与库里各留一半。
+   * 这里会出什么错：先删库再删内存，库删成功而内存抛错时，活着的这一段还在接着答一段库里
+   * 已经没了的对话。
+   */
+  async rewind(id: string, messageId: string): Promise<Rewound> {
+    const live = this.live.get(id);
+    if (this.row(id) === undefined || live === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `Cannot rewind session "${id}": it is not running, wake it first`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    const session = await live;
+    const agent = session.agent;
+    if (agent.queued > 0) {
+      throw new HostError(
+        "busy",
+        "busy",
+        `Cannot rewind session "${id}": ${agent.queued} queued messages are still waiting`,
+        { entity: "session", sessionId: id, reason: "pending" },
+      );
+    }
+    if (agent.state === "working") {
+      throw new HostError(
+        "busy",
+        "busy",
+        `Cannot rewind session "${id}": a turn is still running`,
+        { entity: "session", sessionId: id, reason: "working" },
+      );
+    }
+
+    // 要判「是不是用户说的」，得先在手边找到这一条：所以「不在历史里」这一支实际先发生
+    const at = agent.messages.findIndex((message) => message.id === messageId);
+    const target = at < 0 ? undefined : agent.messages[at];
+    if (target === undefined) {
+      throw new HostError(
+        "not-found",
+        "message-missing",
+        `Cannot rewind session "${id}": message "${messageId}" is not in its history`,
+        { entity: "message", sessionId: id, messageId },
+      );
+    }
+    if (target.role !== "user") {
+      throw new HostError(
+        "invalid-params",
+        "input-invalid",
+        `Cannot rewind session "${id}": message "${messageId}" is a ${target.role} message, a rewind point must be a user message`,
+        { entity: "message", sessionId: id, messageId, field: "messageId" },
+      );
+    }
+
+    // 块数组拷一份：交回去的那一份接下来会被拿去填输入框，与历史里那一份不该是同一个数组
+    const content = [...target.content];
+    const removed = agent.rewind(messageId);
+    try {
+      const deleted = this.app.store.messages.deleteFrom(id, messageId);
+      // 账上删掉的条数与内存里那一段对不上：库里那一份在这一次之前就已经不是内存的影子了
+      if (deleted !== removed) {
+        process.stderr.write(
+          `Session "${id}" rewound ${removed} messages but ${deleted} rows were deleted: the message ledger was already behind\n`,
+        );
+      }
+    } catch (cause) {
+      process.stderr.write(
+        `Cannot delete the messages of session "${id}" from "${messageId}": ${describe(cause)}\n`,
+      );
+    }
+    session.emitUpdate({ sessionUpdate: "_message_removed", messageId, removed });
+    return { content, removed };
   }
 
   /** 改一段不存在的会话不该静默成功：客户端会以为它改的是另一段 */

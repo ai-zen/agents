@@ -112,6 +112,26 @@ export class Agent {
   }
 
   /**
+   * 撤回到某一条之前：这一条与它之后的全部消息都从历史里去掉（含它自己），交回去掉的条数。
+   * 队列与状态一概不动 —— 调用它的那一处已经核过「既没在跑、也没压着条目」，所以这里没有第二条
+   * 线索要收拾。
+   * 这里会出什么错：只去掉这一条而留着它后面的，被撤那一问之前的话还在，下一轮请求会把一段已经
+   * 作废的对话接下去答；或者把这条留在账上，重启之后装回来的还是整段。
+   */
+  rewind(messageId: string): number {
+    const at = this.history.findIndex((message) => message.id === messageId);
+    if (at < 0) {
+      throw new AgentError(
+        "message-missing",
+        `Cannot rewind to message "${messageId}": it is not in the history`,
+      );
+    }
+    const removed = this.history.length - at;
+    this.history.length = at;
+    return removed;
+  }
+
+  /**
    * 中止进行中的那一轮：请求带着这个信号发出去，`fetch` 与流的读取都在它上面停。
    * 那一轮的 assistant 消息留在历史里，`finish_reason` 标成 `cancelled`；这一轮照常收尾，
    * 状态按队列空不空落回 `idle` / `pending`，门没有关，下一句照样投得进来。

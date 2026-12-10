@@ -5,6 +5,7 @@ import type { App } from "../app/App.js";
 import { HostError } from "../shared/hostError.js";
 import type { InboxEntry, MessageRow } from "../store/Store.js";
 import type { SessionRow } from "./records.js";
+import type { SessionUpdate } from "./updates.js";
 
 /**
  * 一段会话的活物：身份、它身上那个 agent，以及把 agent 一条一条跑下去的那一趟外循环。
@@ -20,6 +21,7 @@ export class Session {
 
   private readonly turnListeners = new Set<(failure: unknown) => void>();
   private readonly closeListeners = new Set<() => void>();
+  private readonly updateListeners = new Set<(update: SessionUpdate) => void>();
 
   constructor(
     private readonly app: SessionDeps,
@@ -154,6 +156,23 @@ export class Session {
     return () => {
       this.closeListeners.delete(listener);
     };
+  }
+
+  /**
+   * 不是执行体产生的那些片（今天只有撤回）：会话自己发，订阅方只管收。
+   * 它不走 `Agent` 的钩子，因为那一套讲的是执行体身上发生的事，而「几行消息没了」不是一件事的
+   * 一次阶段，是一条要发出去的事实。
+   */
+  onUpdate(listener: (update: SessionUpdate) => void): () => void {
+    this.updateListeners.add(listener);
+    return () => {
+      this.updateListeners.delete(listener);
+    };
+  }
+
+  /** 把一片交给挂在它上面的每一条流 */
+  emitUpdate(update: SessionUpdate): void {
+    for (const listener of this.updateListeners) listener(update);
   }
 
   /**

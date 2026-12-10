@@ -128,6 +128,16 @@ export class MemoryStore implements Store {
       }
       return undefined;
     },
+    deleteFrom: (sessionId, messageId) => {
+      const seq = this.messageSeq.get(sessionId);
+      if (seq === undefined) return 0;
+      const at = seq.indexOf(messageId);
+      if (at < 0) return 0;
+      const removed = seq.length - at;
+      for (const id of seq.slice(at)) this.messageRows.delete(id);
+      seq.length = at;
+      return removed;
+    },
     deleteBySession: (sessionId) => {
       const seq = this.messageSeq.get(sessionId);
       if (seq === undefined) return;

@@ -1,7 +1,8 @@
 /** 会话域的过程与实现：建行、叫醒、接上、列、投、停、关、读历史，以及把活物身上发生的事转出去的订阅。 */
+import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { procedure, type HandlersOf } from "../api/Procedures.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
 import { HostError } from "../shared/hostError.js";
 import { sessionRowSchema, sessionViewSchema } from "./records.js";
@@ -65,6 +66,15 @@ export const sessionProcedures = {
     kind: "mutation",
     input: z.object({ sessionId: z.string().min(1) }),
     output: titleOutcomeSchema,
+  }),
+  "session.rewind": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1), messageId: z.string().min(1) }),
+    output: z.object({
+      // 正文块原样交回（图也在内），客户端拿去回填输入框；图片块的线上形状归素材域，这里只借用一行
+      content: z.array(borrowedSchema<AgentNS.ContentBlock>()),
+      removed: z.number(),
+    }),
   }),
   "session.wake": procedure({
     kind: "mutation",
@@ -205,6 +215,14 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 这里会出什么错：把「没起成」当成一次失败，客户端只能报「出错了」，而那段会话其实好好的。
      */
     "session.retitle": async ({ sessionId }) => retitle(app, sessionId),
+
+    /**
+     * 撤回到某一条自己说过的话之前：那一条与它之后的全部消息硬删，界面上不留空壳。
+     * 交回的 `content` 是那一条的正文块，客户端拿去回填输入框，改完重发 —— 所以撤回之后这一段
+     * 照样能投递、照样能跑。
+     * 判据的先后见 `Sessions.rewind`：会话不在或没唤醒、队列压着、跑着、不在历史里、不是用户说的。
+     */
+    "session.rewind": async ({ sessionId, messageId }) => app.sessions.rewind(sessionId, messageId),
 
     /**
      * 叫醒：已经醒着的原样交回，两次唤醒只有先到的那一次真的造执行体。

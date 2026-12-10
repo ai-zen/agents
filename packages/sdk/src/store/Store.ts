@@ -58,6 +58,14 @@ export interface MessagesStore {
   listBySession(sessionId: string, options?: { after?: string }): MessageRow[];
   /** 这一段会话里带着这把幂等键的那一条；没有就是 undefined */
   byKey(sessionId: string, key: string): MessageRow | undefined;
+  /**
+   * 从这一条开始往后的全删（含它自己），包括它之后的所有消息；交回删掉的条数。
+   * 「往后」指的是这一段落库的次序，不是 `createdAt`：同一毫秒里落的两条只能靠次序分开。
+   * 这一条不在这一段里就什么都不删，交回 0 —— 调用方不把「没有可删的」当成失败。
+   * 这里会出什么错：只删这条，它之前的话还在、之后的话也还在；下一轮请求会把一段已经作废的
+   * 对话接下去答，而库里那几行永远留着。
+   */
+  deleteFrom(sessionId: string, messageId: string): number;
   deleteBySession(sessionId: string): void;
 }
 
