@@ -14,10 +14,16 @@ import { runAcp } from "./acp/acp.js";
 import { serveHost } from "./api/server.js";
 import { clearHostFile, isProcessAlive, readHostFile, writeHostFile } from "./hostFile.js";
 import { pathsFor, resolveDataRoot } from "./paths.js";
-import { hostVersion } from "./version.js";
+import { hostVersion, hostVersions } from "./version.js";
 
-/** 本机实例只监听回环地址；对外监听要等 --public 那一笔 */
+/** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
 const LOOPBACK = "127.0.0.1";
+/**
+ * `--public` 的地址：所有网卡。
+ * 对外监听只说文明文 WebSocket，**不提供 TLS** —— 要加密就在前面套一层反向代理。这一行就是那条
+ * 约束的全部：这里没有第三个开关，也不会有。
+ */
+const PUBLIC = "0.0.0.0";
 /** 缺省端口：本机实例一直在这里，客户端不问也能找到 */
 const DEFAULT_PORT = 8790;
 
@@ -33,9 +39,13 @@ commands:
 options of serve:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
   --port <number>      listen port; 0 picks a free one; defaults to ${DEFAULT_PORT}
+  --host <address>     listen address; defaults to ${LOOPBACK}
+  --public             listen on every interface (${PUBLIC}); plain WebSocket only, no TLS
+  --help               print this message
 
 options of acp:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --help               print this message
 `;
 
 /** 调用方式用错：参数认不出、端口不是数字、多余的位置参数 */
@@ -54,16 +64,20 @@ function splitCommand(argv: readonly string[]): { command: string; options: read
 
 interface ServeOptions {
   readonly dataRoot: string;
+  readonly host: string;
   readonly port: number;
 }
 
 /**
  * 两个子命令共用的选项。`--ai-zen-dir` 决定它们说的是不是同一份库、同一份发现文件；
- * 端口只有 `serve` 有，`acp` 拿到一台宿主之后按发现文件上的地址连，自己不绑端口。
+ * 监听地址与端口只有 `serve` 有，`acp` 拿到一台宿主之后按发现文件上的地址连，自己不绑端口。
+ * `--public` 与 `--host` 同时给是一次用法错：两个都在定同一件事，按其中一个跑都是猜用户的意思。
  */
-function parseOptions(options: readonly string[], acceptPort: boolean): ServeOptions {
+function parseOptions(options: readonly string[], acceptListen: boolean): ServeOptions {
   let dataRoot = resolveDataRoot();
+  let host = LOOPBACK;
   let port = DEFAULT_PORT;
+  let publicAsked = false;
   for (let at = 0; at < options.length; at += 1) {
     const flag = options[at];
     const value = options[at + 1];
@@ -73,7 +87,24 @@ function parseOptions(options: readonly string[], acceptPort: boolean): ServeOpt
       at += 1;
       continue;
     }
-    if (acceptPort && flag === "--port") {
+    if (acceptListen && flag === "--public") {
+      host = PUBLIC;
+      publicAsked = true;
+      continue;
+    }
+    if (acceptListen && flag === "--host") {
+      if (value === undefined) throw new UsageError("Cannot read --host: no address follows");
+      if (value.trim() === "") throw new UsageError("Cannot read --host: the address is empty");
+      if (publicAsked) {
+        throw new UsageError(
+          "Cannot read command line: --public already picks the listen address, do not give --host as well",
+        );
+      }
+      host = value;
+      at += 1;
+      continue;
+    }
+    if (acceptListen && flag === "--port") {
       if (value === undefined) throw new UsageError("Cannot read --port: no number follows");
       const parsed = Number(value);
       // Number("") 与 Number(" ") 都是 0，端口 0 又是合法值，所以先排除空白串
@@ -86,7 +117,7 @@ function parseOptions(options: readonly string[], acceptPort: boolean): ServeOpt
     }
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
-  return { dataRoot, port };
+  return { dataRoot, host, port };
 }
 
 /**
@@ -166,14 +197,19 @@ async function serve(options: ServeOptions): Promise<number> {
     blobs: new FileBlobs(paths.blobDir),
     config: configFileAt(paths.configFile),
     paths,
+    versions: hostVersions(),
     model: modelFromEnv(),
   });
 
   await app.start();
   // 内置工具是这台宿主的第一个来源：没有它，真会话手上就一把工具都没有
   app.sources.register(builtinSource(app));
-  const serving = await serveHost({ app, host: LOOPBACK, port: options.port, log: writeStderr });
-  writeStderr(`serving ${serving.url} (data root: ${paths.dataRoot})`);
+  const serving = await serveHost({
+    app,
+    host: options.host,
+    port: options.port,
+    log: writeStderr,
+  });
   // 端口真的绑上了才写发现文件：绑不上就抛出去了，磁盘上不会留下一份指着死端口的地址
   writeHostFile(paths.hostFile, {
     pid: process.pid,
@@ -182,6 +218,19 @@ async function serve(options: ServeOptions): Promise<number> {
     dataRoot: paths.dataRoot,
     startedAt: new Date().toISOString(),
   });
+  /*
+   * 启动之后的五行：地址（`serveHost` 已打）、版本、发现文件、日志目录、凭证文件。
+   * 凭证那一行今天只有路径：这个构建里没有凭证域，`run/token` 没有任何写入者 —— 照着打是因为
+   * 那个位置就是将来要用的位置，而假装它已经能用比少一行更坏。
+   * 这里会出什么错：把地址打进日志而把发现文件写成另一个端口 —— `--port 0` 时只有实际绑上的
+   * 那一个数是真地址，两处必须同源（上面那一份 `serving.url`）。
+   */
+  writeStderr(`version: ${hostVersion()}`);
+  writeStderr(`discovery file: ${paths.hostFile}`);
+  writeStderr(`logs: ${paths.logs}`);
+  writeStderr(
+    `credential file: ${paths.tokenFile} (not written yet: this build has no credential store)`,
+  );
 
   await waitForSignal();
   await app.stop();

@@ -1,13 +1,13 @@
 /**
  * ACP 自验：起一台假模型端点，然后直接起 `agents-host acp` —— 事先不起宿主，它自己会拉起一台 ——
- * 在那一对 stdio 上走十步：初始化、相对路径被拒、建会话、投一句、收流、取消、列表、关掉、
- * 未实现的方法、stdin 结束。
+ * 在那一对 stdio 上走十一步：初始化、相对路径被拒、建会话、投一句、收流、取消、列表、关掉、
+ * 未实现的方法、stdin 结束、以及三个版本号与 `--help` 的五个选项。
  *
- * 十步都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 十一步都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 脚本自己是一个最小的 JSON-RPC 复刻客户端：只用 node:child_process 与 readline。
  */
 import { spawn } from "node:child_process";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -56,6 +56,31 @@ async function failureOf(call) {
   } catch (cause) {
     return cause;
   }
+}
+
+/**
+ * 跑一次会自己结束的命令行，把两个流与退出码收下来（`--help`、`version` 这类）。
+ * 等 `exit` 再读，不猜时序：这类命令不会挂着。
+ * `script` 允许换一个可执行入口：判「打包产物挪到别处还能不能报版本」时用的就是它。
+ */
+function runCli(args, script = CLI) {
+  const child = spawn(process.execPath, [script, ...args], {
+    cwd: REPO_ROOT,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk;
+  });
+  return new Promise((resolveRun) => {
+    child.once("exit", (code) => resolveRun({ code, stdout, stderr }));
+  });
 }
 
 /**
@@ -414,6 +439,49 @@ try {
     "no stray bytes on stdout",
     agent.troubles.join(" | "),
   );
+
+  // 11 三个版本号：ACP 那一格、`--help` 的五个选项、打包产物挪走之后仍报得出
+  const recorded = JSON.parse(await readFile(resolve(DATA_ROOT, "run", "host.json"), "utf8"));
+  const versions = hello.info?.versions;
+  check(
+    "11.1 ACP initialize 的 info.versions 三格都在，host 那一格与发现文件逐字相同，SDK 与 Core 不与它相同",
+    versions !== undefined &&
+      versions.host === recorded.version &&
+      typeof versions.sdk === "string" &&
+      versions.sdk !== "" &&
+      versions.sdk !== versions.host &&
+      typeof versions.core === "string" &&
+      versions.core !== "" &&
+      versions.core !== versions.host,
+    `three cells with host "${recorded.version}" and SDK / Core distinct from it`,
+    JSON.stringify(versions),
+  );
+  console.log(`initialize.info -> ${JSON.stringify(hello.info)}`);
+
+  const help = await runCli(["--help"]);
+  const wantedOptions = ["--ai-zen-dir", "--port", "--host", "--public", "--help"];
+  const missingOptions = wantedOptions.filter((name) => !help.stdout.includes(name));
+  check(
+    "11.2 agents-host --help 列出五个选项名",
+    help.code === 0 && missingOptions.length === 0,
+    `exit 0 and ${wantedOptions.join(" ")}`,
+    `exit ${help.code}, missing ${JSON.stringify(missingOptions)}`,
+  );
+
+  // 产物整个拷走：上面再没有 `package.json`，能报出版本的只可能是构建期注入的那一格
+  const copy = resolve("/tmp", `host-dist-${process.pid}`);
+  await cp(resolve(REPO_ROOT, "packages/host/dist"), copy, { recursive: true });
+  const moved = await runCli(["version"], resolve(copy, "cli.js"));
+  await rm(copy, { recursive: true, force: true });
+  const installed = await runCli(["version"]);
+  check(
+    "11.3 打包产物整个拷到临时目录之后 version 仍报得出宿主版本，与装上那一份逐字相同（注入真的接上了，不是碰巧读到了 package.json）",
+    moved.code === 0 &&
+      moved.stdout.trim() === installed.stdout.trim() &&
+      installed.stdout.trim() === recorded.version,
+    `"${recorded.version}" from both copies`,
+    `copy: exit ${moved.code} "${moved.stdout.trim()}" / installed: "${installed.stdout.trim()}"`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -431,5 +499,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all ten steps passed");
+  console.log("all eleven steps passed");
 }

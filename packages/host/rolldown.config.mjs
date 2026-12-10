@@ -27,13 +27,22 @@ import { defineConfig } from "rolldown";
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 
 /**
- * 版本号在构建时定死，注入成 `__HOST_VERSION__`。
+ * 三个版本号都在构建时定死，注入成 `__HOST_VERSION__` / `__SDK_VERSION__` / `__CORE_VERSION__`。
  *
- * 打包之后 `src/infra/version.ts` 里「`import.meta.url` 往上两级读 `package.json`」那条路不再
- * 成立（产物不在 `dist/<模块>/` 那种形状里），而版本是宿主自报事实的一部分（`host.version` 那
- * 一格），不能缺。
+ * 运行期一条都读不出来：SDK 与 Core 被捆进这一份产物，`node_modules` 里没有它们，`import.meta.url`
+ * 往上找也找不到它们的 `package.json`。宿主要报「我是这一版、底下的 SDK 与 Core 是哪一版」，就得
+ * 在这一刻把三个数烘进去。
+ * 这里会出什么错：只在源码树上跑得通、装出来的包里报 ENOENT —— 或者更糟，回落到宿主自己那一份
+ * `package.json`，把 SDK 与 Core 的版本报成宿主的版本。
  */
-const define = { __HOST_VERSION__: JSON.stringify(pkg.version) };
+const corePkg = JSON.parse(readFileSync(new URL("../core/package.json", import.meta.url), "utf-8"));
+const sdkPkg = JSON.parse(readFileSync(new URL("../sdk/package.json", import.meta.url), "utf-8"));
+
+const define = {
+  __HOST_VERSION__: JSON.stringify(pkg.version),
+  __SDK_VERSION__: JSON.stringify(sdkPkg.version),
+  __CORE_VERSION__: JSON.stringify(corePkg.version),
+};
 
 export default defineConfig({
   // 两个入口：命令行（`bin` 指向它）与库（`exports["."]`）

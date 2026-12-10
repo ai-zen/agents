@@ -125,7 +125,7 @@ export class AcpAgent {
   private async call(method: string, params: unknown): Promise<Record<string, unknown>> {
     switch (method) {
       case "initialize":
-        return this.initialize(params);
+        return await this.initialize(params);
       case "session/new":
         return await this.newSession(params);
       case "session/prompt":
@@ -148,8 +148,11 @@ export class AcpAgent {
    * 版本先看：非整数、不在 0..65535 的 `protocolVersion` 是入参不成立，别的参数一概还没读到。
    * 这一版只说 2：对端要更低的版本就是一台说不上话的对端，按不受支持的版本答，并报出这边支持哪几版。
    * 这里会出什么错：对端要 1 也答 2，它以为这边照它的版本说话，此后每一条的字段都对不上。
+   *
+   * `info.versions` 三格问的是身后那台常驻宿主：这一份构建是哪个版本（宿主 / SDK / Core），
+   * 只有它知道 —— `acp` 这个进程可能来自另一份安装。
    */
-  private initialize(params: unknown): Record<string, unknown> {
+  private async initialize(params: unknown): Promise<Record<string, unknown>> {
     const requested = objectParams(params)["protocolVersion"];
     if (
       typeof requested !== "number" ||
@@ -171,12 +174,34 @@ export class AcpAgent {
     }
 
     this.initialized = true;
-    // 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法实现出来
+    /*
+     * 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法实现出来。
+     * 版本那一格多带三格（宿主 / SDK / Core）：编辑器里「这是哪一版」那一眼靠它，
+     * 而宿主自报的那个数（发现文件里同一格）与三格里的 `host` 必须是同一个。
+     */
     return {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { session: {} },
-      info: { name: AGENT_NAME, version: this.version },
+      info: { name: AGENT_NAME, version: this.version, versions: await this.versionsOfHost() },
     };
+  }
+
+  /**
+   * 身后那台宿主的三个版本号：问 `host.initialize` 那一条。
+   * 问不到就只填宿主那一格（来自发现文件，这一格一定有），另两格写 `unknown` —— 那是「这台宿主
+   * 不报这两格」的事实，比把 SDK 与 Core 都填成宿主版本诚实。
+   * 这里会出什么错：问不到就整条 `initialize` 失败，而这一条是编辑器连上来的第一步 —— 老版本
+   * 宿主（它没有 `versions` 那一格）会把整条连接挡在门外。
+   */
+  private async versionsOfHost(): Promise<{ host: string; sdk: string; core: string }> {
+    try {
+      const hello = coreProcedures["host.initialize"].output.parse(
+        await this.host.query("host.initialize", undefined),
+      );
+      return hello.versions;
+    } catch {
+      return { host: this.version, sdk: "unknown", core: "unknown" };
+    }
   }
 
   /**
