@@ -32,11 +32,19 @@
 
 ### 4.（功能）支持 ACP v2，只做合理子集
 
-**现在**：宿主只说自己那一套契约（tRPC over ws，过程表派生），第三方编辑器接不进来。ACP v2 是编辑器与 agent 之间的 JSON-RPC 2.0 协议，两个方向共用同一对消息：Client 侧叫 `initialize` / `session/new` / `session/prompt` / `session/cancel`（通知），Agent 侧回 `session/update`（通知）与 `session/request_permission`，另有可选的 `session/list` / `session/resume` / `session/close` / `session/delete` / `session/set_title` / `session/set_config_option` / `tool_call/cancel` / `terminal/cancel` / `auth/*` / `elicitation/*`。
+**现在**：宿主只说自己那一套契约（tRPC over ws，过程表派生），第三方编辑器接不进来。ACP v2 是编辑器与 agent 之间的 JSON-RPC 2.0 协议，两个方向共用同一对消息：Client 侧叫 `initialize` / `session/new` / `session/prompt` / `session/cancel`（通知），Agent 侧回 `session/update`（通知）与 `session/request_permission`，另有可选的 `session/list` / `session/resume` / `session/close` / `session/delete` / `session/set_title` / `session/set_config_option` / `tool_call/cancel` / `terminal/cancel` / `auth/*` / `elicitation/*`。**协议只有一种传输：stdio**（远端 transport 还在 RFD 里），客户端把 agent 当子进程起。
 
 **要变成**：宿主能作为一个 ACP agent 被第三方客户端起起来（stdio 那一侧），跑完一轮：协商能力 → 开会话 → 发一句话 → 收流式更新 → 要授权时问一句 → 结束时给 stop reason。
 
-**合理子集的判据**（不是照方法表挨个做）：一条，**第三方客户端完整跑一轮对话所需的最小集，且每一格都能一对一映射到我们已有的域动作**。按这条，做 `initialize` / `session/new` / `session/prompt` / `session/update` / `session/cancel` / `session/request_permission` / `session/list` / `session/set_title` / `session/set_config_option`；不做 `auth/*`（本机没有登录这回事）、`terminal/*`、`tool_call/cancel`（单工具取消我们没有这个概念）、plan、slash command 广告、subagent 分栏、压缩、`session/resume` 的历史重放——被叫时回一条明确的 not supported，不假装支持。
+**合理子集的判据**（不是照方法表挨个做）：一条，**第三方客户端完整跑一轮对话所需的最小集，且每一格都能一对一映射到我们已有的域动作**。按这条，做 `initialize` / `session/new` / `session/prompt` / `session/update` / `session/cancel` / `session/list` / `session/resume` / `session/close`；不做 `auth/*`（本机没有登录这回事）、`terminal/*`、`tool_call/cancel`（单工具取消我们没有这个概念）、`session/delete`、`session/set_title`、`session/set_config_option`、plan、slash command 广告、subagent 分栏、压缩、`session/resume` 的历史重放——被叫时回 `-32601`（没实现）或 `-32602`（值不支持），不假装支持。
+
+三条读规范读出来的硬约束，写在这里免得下一个人重犯：
+
+1. **`session` 那七条切不开。** ACP 的 `capabilities.session: {}` 是「七条一起承诺」——广告了 `session` 就必须同时有 `new` / `list` / `resume` / `close` / `prompt` / `cancel` / `update`。所以这个子集里没有「做 list、不做 resume」这种组合，要广告就是七条齐。
+2. **不广告的格不许实现，也不许报成功。** 尤其是 `configOptions`：一旦在会话信息里广告了配置项，`session/set_config_option` 就变成必须实现；而今天我们没有按会话换模型的域动作，做了就是个永远不生效的开关。
+3. **「工具授权走一次审批」这一轮跑不了。** v4 内核还没有工具面（`ChatRequest.tools` 恒空），`session/request_permission` 没有来源。这一格的验收等工具面那一步。
+
+**怎么算做完**：一份映射表（ACP 方法 ↔ 我们的哪一格）+ 一份「不做清单与理由」+ 一次真跑（一个最小的 JSON-RPC 复刻脚本连上来，跑通 `initialize` → `session/new`（绝对 `cwd`）→ `session/prompt` → 收到 `agent_message_chunk` → `state_update(idle, end_turn)`，再跑一次 `session/cancel` 收到 `idle(cancelled)`，`close` 之后这条连接上再没有任何通知）。**必须在 `TRD.md` §14 第 4 步冻结契约之前定下来**：它是第二条线上契约，冻完再加就是重冻一次。它不改 tRPC 那张表——过程表已经把「名字 + 两份 schema + 实现」拆开了，ACP 适配直接从表里取那几格，不经过路由器。
 
 **怎么算做完**：一份映射表（ACP 方法 ↔ 我们的哪一格）+ 一份「不做清单与理由」+ 一次真跑（第三方客户端或它的最小复刻脚本连上来，说一句话收到流，工具要授权时走一次审批）。**必须在 `TRD.md` §14 第 4 步冻结契约之前定下来**：它是第二条线上契约，冻完再加就是重冻一次。它不改 tRPC 那张表——过程表已经把「名字 + 两份 schema + 实现」拆开了，ACP 适配直接从表里取那几格，不经过路由器。
 

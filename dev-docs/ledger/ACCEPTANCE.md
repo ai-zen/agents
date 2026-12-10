@@ -2,7 +2,7 @@
 
 这是旧版实现里用户看得见的行为清单：一行一条行为，每一行带证据与 PRD 落点。重构期间拿它当尺子 —— 一条行为要么在新实现里仍然成立，要么有明确的判词说它不该在（标了 `⚠️已改口` 的那几行）。
 
-证据只认两个基线，路径都相对仓库根：
+证据只认两个基线，路径都相对 `/home/ubuntu/projects/ai-zen`（两个基线是那里面的只读克隆，不在本仓树里）：
 
 - `reference/agents@abd92164`（`agents` 仓 `main` 的发布点），下文写作 `reference/agents/...`
 - `reference/cli@1b45505`（`cli` 仓 `main` 的发布点），下文写作 `reference/cli/...`
