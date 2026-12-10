@@ -22,6 +22,7 @@
   "author": "LZQCN",
   "license": "MIT",
   "devDependencies": {
+    "@trpc/client": "^11.29.5",
     "prettier": "^3.9.5"
   }
 }

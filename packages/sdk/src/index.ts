@@ -1,4 +1,4 @@
-/** SDK 的公开出口：根、域、存储契约、登记表与它们的行形状。 */
+/** SDK 的公开出口：根、域、存储契约、登记表、过程表与它们的行形状。 */
 export type { AppDeps, ConfigFile, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
 export { Modules } from "./app/Modules.js";
@@ -6,8 +6,13 @@ export type { Middleware, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
 export type { RouteTable } from "./app/Routes.js";
 export { Routes } from "./app/Routes.js";
+export { coreHandlers, coreProcedures } from "./api/coreProcedures.js";
+export type { CoreProcedures } from "./api/coreProcedures.js";
+export { procedure } from "./api/Procedures.js";
+export type { HandlerContext, HandlersOf, Procedure, ProcedureTable } from "./api/Procedures.js";
 export type { AppEvent, AppEventName, EventHandler } from "./events.js";
 export { Events } from "./events.js";
+export { sessionNameSourceSchema, sessionRowSchema } from "./session/records.js";
 export type { SessionNameSource, SessionRow } from "./session/records.js";
 export { Session } from "./session/Session.js";
 export { Sessions } from "./session/Sessions.js";
@@ -25,6 +30,8 @@ export type {
   Store,
   WorkspacesStore,
 } from "./store/Store.js";
+export { workspaceHandlers, workspaceProcedures } from "./workspace/procedures.js";
+export { workspaceRowSchema } from "./workspace/records.js";
 export type { WorkspaceRow } from "./workspace/records.js";
 export { Workspace } from "./workspace/Workspace.js";
 export { Workspaces } from "./workspace/Workspaces.js";

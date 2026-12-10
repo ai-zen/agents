@@ -18,6 +18,9 @@ importers:
 
   .:
     devDependencies:
+      '@trpc/client':
+        specifier: ^11.29.5
+        version: 11.29.5(@trpc/server@11.29.5(@types/ws@8.18.2)(typescript@7.0.2))(typescript@7.0.2)
       prettier:
         specifier: ^3.9.5
         version: 3.9.5
@@ -185,6 +188,9 @@ importers:
       openai:
         specifier: ^7.5.0
         version: 7.5.0(ws@8.23.1)(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@ai-zen/fake-llm':
         specifier: workspace:*

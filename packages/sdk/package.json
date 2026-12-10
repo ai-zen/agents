@@ -41,7 +41,8 @@
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/core": "^2.4.0",
     "@modelcontextprotocol/ext-tasks": "^0.2.3",
-    "openai": "^7.5.0"
+    "openai": "^7.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@ai-zen/fake-llm": "workspace:*",

@@ -1,2 +1,167 @@
-/** 宿主的命令行入口尚未开工：打包配置要求这个文件存在。 */
-export {};
+/** 宿主的命令行入口：四个子命令，装配根之后把其余交给 SDK。 */
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+
+import { App, MemoryBlobs, MemoryStore, type ConfigFile } from "@ai-zen/agents-sdk";
+import { serveHost } from "./api/server.js";
+import { pathsFor, resolveDataRoot } from "./paths.js";
+
+/** 本机实例只监听回环地址；对外监听要等 --public 那一笔 */
+const LOOPBACK = "127.0.0.1";
+/** 缺省端口：本机实例一直在这里，客户端不问也能找到 */
+const DEFAULT_PORT = 8790;
+
+const USAGE = `usage: agents-host <command> [options]
+
+commands:
+  serve      run the host until it is told to stop
+  token      manage access tokens
+  version    print the host version
+  --help     print this message
+
+options of serve:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --port <number>      listen port; 0 picks a free one; defaults to ${DEFAULT_PORT}
+`;
+
+/** 调用方式用错：参数认不出、端口不是数字、多余的位置参数 */
+class UsageError extends Error {}
+
+function writeStderr(line: string): void {
+  process.stderr.write(`${line}\n`);
+}
+
+/** 不带子命令、或第一个词就是一个选项时按 serve 走 */
+function splitCommand(argv: readonly string[]): { command: string; options: readonly string[] } {
+  const first = argv[0];
+  if (first === undefined || first.startsWith("-")) return { command: "serve", options: argv };
+  return { command: first, options: argv.slice(1) };
+}
+
+interface ServeOptions {
+  readonly dataRoot: string;
+  readonly port: number;
+}
+
+function parseServeOptions(options: readonly string[]): ServeOptions {
+  let dataRoot = resolveDataRoot();
+  let port = DEFAULT_PORT;
+  for (let at = 0; at < options.length; at += 1) {
+    const flag = options[at];
+    const value = options[at + 1];
+    if (flag === "--ai-zen-dir") {
+      if (value === undefined) throw new UsageError("Cannot read --ai-zen-dir: no path follows");
+      dataRoot = value;
+      at += 1;
+      continue;
+    }
+    if (flag === "--port") {
+      if (value === undefined) throw new UsageError("Cannot read --port: no number follows");
+      const parsed = Number(value);
+      // Number("") 与 Number(" ") 都是 0，端口 0 又是合法值，所以先排除空白串
+      if (value.trim() === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+        throw new UsageError(`Cannot read --port: "${value}" is not a port number`);
+      }
+      port = parsed;
+      at += 1;
+      continue;
+    }
+    throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
+  }
+  return { dataRoot, port };
+}
+
+/**
+ * 配置文件那一份读写口：读文件、写文件，文件不在就给一份空文档。
+ * 归一化与出厂恢复不在这里 —— 那是 ConfigManager 的事，还没搬进来，因此今天读到什么就是什么。
+ * 这里会出什么错：写回去的是调用方给的整份文档，谁少给一格，磁盘上那一格就没了。
+ */
+function configFileAt(path: string): ConfigFile {
+  return {
+    async read(): Promise<unknown> {
+      try {
+        return JSON.parse(await readFile(path, "utf8")) as unknown;
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
+        throw cause;
+      }
+    },
+    async write(document: unknown): Promise<void> {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, `${JSON.stringify(document, null, 2)}\n`, "utf8");
+    },
+  };
+}
+
+/** 挂住到收到一次中断信号；第二次信号走默认处置，不再触发第二遍收尾 */
+async function waitForSignal(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      process.off("SIGINT", finish);
+      process.off("SIGTERM", finish);
+      resolve();
+    };
+    process.on("SIGINT", finish);
+    process.on("SIGTERM", finish);
+  });
+}
+
+async function serve(options: ServeOptions): Promise<number> {
+  const paths = pathsFor(options.dataRoot);
+  const app = new App({
+    // 今天还没有 sqlite 实现：下面的行与字节都只在进程里，宿主一重启它们全部消失
+    store: new MemoryStore(),
+    blobs: new MemoryBlobs(),
+    config: configFileAt(paths.configFile),
+    paths,
+  });
+
+  await app.start();
+  const serving = await serveHost({ app, host: LOOPBACK, port: options.port, log: writeStderr });
+  writeStderr(`serving ${serving.url} (data root: ${paths.dataRoot})`);
+
+  await waitForSignal();
+  await app.stop();
+  await serving.close();
+  return 0;
+}
+
+/**
+ * 版本号从本包的 package.json 读。
+ * 这里会出什么错：相对路径依赖产物落在 dist/cli.js；产物换位置、或由别的包捆进去，读到的就不是本包那一份。
+ */
+async function printVersion(): Promise<number> {
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
+    version: string;
+  };
+  process.stdout.write(`${pkg.version}\n`);
+  return 0;
+}
+
+async function main(argv: readonly string[]): Promise<number> {
+  if (argv.includes("--help")) {
+    process.stdout.write(USAGE);
+    return 0;
+  }
+
+  try {
+    const { command, options } = splitCommand(argv);
+    if (command === "serve") return await serve(parseServeOptions(options));
+    if (command === "version") return await printVersion();
+    if (command === "token") {
+      writeStderr("Cannot run token: it is not implemented yet");
+      return 1;
+    }
+    throw new UsageError(`Cannot read command line: unknown command "${command}"`);
+  } catch (cause) {
+    if (cause instanceof UsageError) {
+      writeStderr(cause.message);
+      process.stderr.write(USAGE);
+      return 2;
+    }
+    writeStderr(cause instanceof Error ? (cause.stack ?? cause.message) : String(cause));
+    return 1;
+  }
+}
+
+process.exitCode = await main(process.argv.slice(2));

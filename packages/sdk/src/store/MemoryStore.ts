@@ -53,8 +53,12 @@ export class MemoryStore implements Store {
       }
       this.workspaceRows.set(row.id, row);
     },
-    // 后建的排在前面；同一毫秒建的两行保持先后插入的次序
-    list: () => [...this.workspaceRows.values()].sort((a, b) => b.createdAt - a.createdAt),
+    // 后建的排在前面；同一毫秒建的两行按 id 定序 —— 不兜这一手，同一批建出来的行每次列出来
+    // 的先后都可能不一样
+    list: () =>
+      [...this.workspaceRows.values()].sort(
+        (a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      ),
     delete: (id) => {
       this.workspaceRows.delete(id);
     },
