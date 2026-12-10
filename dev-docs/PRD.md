@@ -36,8 +36,8 @@
 
 ## 不在本文件里的
 
-- **技术怎么实现**：宿主基础设施在 [`trd/host-infrastructure.md`](trd/host-infrastructure.md)，引擎在
-  [`trd/engine.md`](trd/engine.md)，运行时活物的创造与观测在 [`trd/live-objects.md`](trd/live-objects.md)。
-  目录见 [`TRD.md`](TRD.md)。
-- **要做什么、还差什么**：[`TODO.md`](TODO.md)。
-- **术语**：[`GLOSSARY.md`](GLOSSARY.md)。一个概念只有一个名字。
+- **技术怎么实现**：[`TRD.md`](TRD.md)。
+- **旧版用户看得见的行为清单**：[`ACCEPTANCE.md`](ledger/ACCEPTANCE.md)。重构期间拿它当尺子：一行一条行为，带证据与 PRD 落点，改完一册就照它逐条验收。
+- **每条存量需求的逐条证据**：[`ACCEPTANCE.md`](ledger/ACCEPTANCE.md)。正文里标 `[存量]` 的条目都在那里有证据（2026-12-09 按 `main` 的两个发布点逐条核对）。
+- **要做什么、还差什么**：[`TODO.md`](ledger/TODO.md)。
+- **术语**：[`NAMES.md`](ledger/NAMES.md)。一个概念只有一个名字。

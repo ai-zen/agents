@@ -37,7 +37,7 @@ console.log(messages.at(-1)?.content);
 
 这里不需要宿主——没有数据库、没有常驻进程、没有对外接口，只有一次请求和一个答案。`core` 是 agent 本身（队列、请求与工具的循环、事件流），`sdk` 负责从文件装配它。
 
-不装宿主不影响能力：内置工具、用户工具、技能、子代理、MCP、四维权限、两条阈值与交接全在这两个包里。少的是掉进程之后的那几样——会话与历史落库、多客户端同时连、会话之间互发；这三样需要宿主，或者由自己实现运行时向宿主要的四个端口。
+不装宿主不影响能力：内置工具、用户工具、技能、子代理、MCP、四维权限、两条阈值与交接全在这两个包里，会话与历史的行、工作目录的活物、会话之间互发也已经在 `sdk` 里（`Store`、`Sessions`、`Workspaces`、`PeerSessions`）。少的是进程之外的那一样——多个客户端同时连上来；那需要宿主。
 
 `bootstrap()` 写出的 `config.json` 里有四个出厂端点，`apiKey` 都是空串，填一个就能运行；默认 agent 绑的是 `deepseek-flash`。
 
@@ -48,21 +48,21 @@ console.log(messages.at(-1)?.content);
 ```ts
 const agent = await createAgent(scope, DEFAULT_AGENT_ID);
 
-agent.on("state:idle", () => {
+agent.on("idle", () => {
   console.log(agent.messages.at(-1)?.content);
 });
 
 void agent.start();
-agent.send("看一下这个目录");
-agent.send("检查 package.json 的 scripts"); // 排在后面，不打断前一条
+agent.push("看一下这个目录");
+agent.push("检查 package.json 的 scripts"); // 排在后面，不打断前一条
 ```
 
-`send()` 投递完成即返回。agent 在后台处理，本批结束后回到空闲，事件流中出现 `state:idle`；队列里还有未处理的条目时，不会报空闲。
+`push()` 投递完成即返回。agent 在后台处理，本批结束后回到空闲，事件流中出现 `idle`；队列里还有未处理的条目时，不会报空闲。
 
 - 空闲的 agent 不发请求、不轮询、不占 CPU，只驻留在内存中
 - 投递进入队列，处理过程中投进来的条目不会丢失，按优先级排队：高的在本批工具执行完的间隙取走，低的等本批结束
 - 停止有三种：`abort()` 中断在途请求、本批不再往下取；`stop()` 停止接收新输入、存量处理完再终结；`kill()` 立刻终结并作废排队
-- 事件流是唯一的观察方式：`started`、`messageAdded`、`delta`、`toolStarted`、`state:idle`……每条带这个 agent 自己的递增序号与时刻，界面、日志、另一个 agent 都通过订阅它得知发生了什么
+- 事件流是唯一的观察方式：`start`、`message-added`、`delta`、`tool-start`、`idle`……每条带这个 agent 自己的递增序号与时刻，界面、日志、另一个 agent 都通过订阅它得知发生了什么
 
 `core` 没有 `run()` 这种「传入后等待结果」的入口，也没有轮询接口。一次性调用是常驻之上的封装：`runOnce()` 启动、投递一句、等空闲、关门。
 
@@ -85,13 +85,10 @@ agent.send("检查 package.json 的 scripts"); // 排在后面，不打断前一
 内建 22 个工具，覆盖文件读写、命令执行、搜索、异步命令与图片生成查看。要增加自己的工具，就把文件放进目录：
 
 ```ts
-.use(...allInOne({
-  toolsPaths: [`${base}/tools`],
-  skillsPaths: [`${base}/skills`],
-  subAgentsPaths: [`${base}/sub-agents`],
-  mcpPaths: [`${base}/mcp.json`],
-}))
+.use(...allInOne({ roots: { dataRoot: base, homeDir: homedir() } }))
 ```
+
+`roots` 是分层的两个根：数据根与用户主目录。哪几层、哪一层先、哪几处真的存在，由 SDK 的层表算（`abilityDirs` / `mcpFiles`），调用方不拼目录列表。
 
 一个工具是一个文件，导出一个带 `function` 与 `exec` 的对象：
 
@@ -149,7 +146,7 @@ export default {
 
 ## 换成一台机器上的服务
 
-宿主负责三件进程之外的事：会话与历史落库（进程退出后仍然存在）、多个客户端同时连接、会话之间互相发话。它持有数据库、会话、工作区与凭证，在回环地址上提供接口，按需把会话装配成 agent。
+宿主负责进程之外的那几件事：打开库文件与配置、把插件清单装配成 `App`、在回环地址上提供接口，并让多个客户端同时连上来。行与活物归 `sdk`：`Store` 管行，`Sessions` 与 `Workspaces` 管活物，宿主只决定数据根在哪、用哪个端口、装哪些插件。
 
 ```bash
 pnpm -r --filter '@ai-zen/agents-host...' build
@@ -228,8 +225,8 @@ node packages/host/dist/cli.js stop
 | 包 | 负责什么 |
 |---|---|
 | `@ai-zen/agents-core` | Agent 本身：一条输入队列、请求与工具的循环、一条事件流。不读配置文件，不写磁盘 |
-| `@ai-zen/agents-sdk` | 能力装配与配置：定义文件、工具、技能、子代理、MCP 装配成一个能运行的 agent；常驻运行时、交接也在这层 |
-| `@ai-zen/agents-host` | 常驻进程：数据库、会话、工作区、凭证与资产，回环地址上的接口 |
+| `@ai-zen/agents-sdk` | 业务层：`App` 是唯一上下文，九个域（工作目录、会话、通知、表单、素材、凭证、搜索、定义、配置）、`Store` 的行与 `Blobs` 的字节、会话与工作目录的活物都在这一层；从文件装配 agent、四维权限、两条阈值与交接也在这里 |
+| `@ai-zen/agents-host` | 常驻进程：数据根、端口、插件清单、命令行与信号；打开库文件、装配 `App`，在回环地址上提供接口 |
 | `@ai-zen/cli` | 终端客户端，管道与交互界面两种用法 |
 | `@ai-zen/agents-client` | 连接宿主的客户端库（内部包，`cli` 使用） |
 | `@ai-zen/agents-logger` | 写文件的日志实现 |
@@ -276,14 +273,18 @@ node packages/host/dist/cli.js stop
 
 ### 能力目录的层次
 
-同名以近的为准，由近及远四层：
+能力的目录按项目与用户分层，**近的为准，只认真实存在的目录**（不存在的目录不等于「空配置」—— 它对那个名字没有任何发言权）：
 
-1. `<项目>/.ai-zen/skills`
-2. `<项目>/.agents/{skills,tools,sub-agents}`
-3. `<数据根>/{skills,tools,sub-agents}`
-4. `~/.agents/skills`
+| 能力 | 项目 | 数据根 | 用户主目录 |
+|---|---|---|---|
+| 技能 | `.ai-zen/skills`、`.agents/skills` | `skills/` | `~/.agents/skills` |
+| 用户工具 | `.agents/tools` | `tools/` | — |
+| 子代理定义 | `.agents/sub-agents` | `sub-agents/` | — |
+| MCP | `.mcp.json`、`.ai-zen/mcp.json`、`.agents/mcp.json` | `mcp.json` | `~/.agents/mcp.json` |
 
-MCP 另有五层文件（项目根的 `mcp.json`、`<项目>/.ai-zen/mcp.json`、`<项目>/.agents/mcp.json`、`<数据根>/mcp.json`、`~/.agents/mcp.json`），合并成一份有效清单。
+层表只有一处（SDK 的 `abilityDirs` / `mcpFiles`），四类能力各自从它取自己那一份；`allInOne` 的四组 `*Paths` 退成「额外附加」（排在分层之后，最低优先），宿主一个都不传。
+
+容器刷新之后重装还活着的那几段会话是核心行为，不是插件：工具是装配那一刻从容器里拿的，只刷容器的话，改完的东西只对「下一次唤醒」生效，而正在跑的会话可能永远不会再唤一次。「什么时候自动刷新」才是产品的事。
 
 工具文件是 `.js` / `.mjs`，由 `import()` 求值，因此加载时挡掉 `process.exit` 与 `process.abort`，把 `console` 改指 stderr，单个文件超过 5 秒未加载完成即放弃。
 

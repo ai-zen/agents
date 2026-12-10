@@ -1,6 +1,6 @@
 # AI-Zen Agents
 
-A self-hosted toolkit for LLM agents on Node.js: a kernel that runs one agent's request and tool loop, an assembly layer that builds agents from files on disk, and a host that keeps sessions in SQLite. No cloud service holds the history, and no layer knows which model vendor answers.
+A self-hosted toolkit for LLM agents on Node.js: a kernel that runs one agent's request and tool loop, a business layer that keeps sessions, workspaces and assets as rows and builds agents from files on disk, and a host that opens the database and serves those rows to clients. No cloud service holds the history, and no layer knows which model vendor answers.
 
 [![npm: agents-sdk](https://img.shields.io/npm/v/@ai-zen/agents-sdk.svg)](https://www.npmjs.com/package/@ai-zen/agents-sdk) [![npm: agents-core](https://img.shields.io/npm/v/@ai-zen/agents-core.svg)](https://www.npmjs.com/package/@ai-zen/agents-core) [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ai-zen/agents/blob/main/LICENSE)
 
@@ -15,10 +15,10 @@ Both packages are ESM and run on Node.js 24 or newer. A call also needs one endp
 | Package | Adds | Needs |
 |---|---|---|
 | [`@ai-zen/agents-core`](https://github.com/ai-zen/agents/blob/main/packages/core/README.md) | One agent: an input queue, the request and tool loop, an event stream, plugin hooks. No files, no storage, no permissions, no configuration | a `Model` object and a messages array |
-| [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) | Assembly: `config.json`, agent definitions, three-level model resolution, four permission dimensions, tools, skills, MCP servers and sub-agents read from disk, the resident runtime, handoff | `core` |
-| `@ai-zen/agents-host` | What outlives a process: sessions and messages in `node:sqlite`, workspaces, credentials, assets, a loopback WebSocket interface | `sdk` |
+| [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) | The business layer: `App` as the only context, nine domains (workspaces, sessions, notices, forms, assets, credentials, search, definitions, config), rows in a `Store` and bytes in a `Blobs`, plus assembly from files on disk: agent definitions, three-level model resolution, four permission dimensions, tools, skills, MCP servers, sub-agents, handoff | `core` |
+| `@ai-zen/agents-host` | The product: the data root, the port, the plugin list, the command line and the signals. It opens `ai-zen.db`, builds `App` and serves it over a loopback WebSocket | `sdk` |
 
-The three edges point one way. `core` is handed a model and messages; `sdk` reads and writes files; `host` owns rows and connections. A one-call answer needs the first two. A service needs all three.
+The three edges point one way. `core` is handed a model and messages; `sdk` owns the rows and reads the files; `host` owns the process and the socket. A one-call answer needs the first two. A service needs all three.
 
 ## One call
 
@@ -92,8 +92,7 @@ The data root comes from `AI_ZEN_DIR` and defaults to `~/.ai-zen`; `--port`, `--
 
 - [Getting started](https://github.com/ai-zen/agents/blob/main/docs/en/getting-started.md) and the rest of the [English documentation](https://github.com/ai-zen/agents/blob/main/docs/en/index.md)
 - [TRD](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md): what each layer must and must not do
-- [Engine](https://github.com/ai-zen/agents/blob/main/dev-docs/trd/engine.md): how one agent actually runs
-- [Architecture](https://github.com/ai-zen/agents/blob/main/dev-docs/ARCHITECTURE.md): the host's module layout and its rules
+- [TRD §11, the kernel](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md#11-内核core): The kernel section describes what one agent is made of and what happens to it in one turn.
 
 Bugs and errors belong in [the issue tracker](https://github.com/ai-zen/agents/issues).
 
