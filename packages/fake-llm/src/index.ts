@@ -22,6 +22,13 @@ export interface FakeLlmReply {
 export interface FakeLlmOptions {
   /** 缺省由系统分配 */
   readonly port?: number;
+  /**
+   * 按到达顺序一条一条取：第 n 次请求用第 n 条，取空了就回到 `reply`。
+   * 造「同一段对话里几轮各有各的回法」靠它：起名那一次请求要回的是标题，不是正文。
+   * 这里会出什么错：把队列当成「按会话」分，一条会话的第二轮拿到的仍是第一条，起名那一轮于是收到
+   * 一段正文，清洗之后名字看着像是模型乱答。
+   */
+  readonly replies?: readonly FakeLlmReply[];
   readonly reply?: FakeLlmReply;
 }
 
@@ -50,6 +57,8 @@ const MODEL = "fake-model";
 
 export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLlm> {
   const requests: unknown[] = [];
+  /** 还没发出去的回复，按请求到达顺序取 */
+  const queued = [...(options.replies ?? [])];
   /** 现在收到的请求要不要先卡住；卡着的请求等它放开才写第一行 */
   let holding = false;
   const held: (() => void)[] = [];
@@ -72,6 +81,8 @@ export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLl
 
     const body = parseJson(await readBody(request));
     requests.push({ method: request.method, path: request.url, body });
+    // 回复在到达这一刻就定下来：卡着的几条放开时是同时写的，谁先答不该决定谁拿哪一条
+    const queuedReply = queued.shift();
 
     const wantsStream = (body as { stream?: unknown } | null)?.stream === true;
     if (!wantsStream || request.url?.endsWith("/chat/completions") !== true) {
@@ -84,8 +95,8 @@ export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLl
       return;
     }
 
-    const content = options.reply?.content ?? DEFAULT_CONTENT;
-    const usage = options.reply?.usage ?? DEFAULT_USAGE;
+    const content = queuedReply?.content ?? options.reply?.content ?? DEFAULT_CONTENT;
+    const usage = queuedReply?.usage ?? options.reply?.usage ?? DEFAULT_USAGE;
 
     // 卡住放在写头之前：开着的时候调用方那边连响应头都还没拿到，看起来就是「请求发出去了没动静」
     if (holding) await new Promise<void>((resolve) => held.push(resolve));

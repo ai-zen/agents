@@ -29,6 +29,8 @@ export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
 export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./session/records.js";
 export type { SessionNameSource, SessionRow, SessionView } from "./session/records.js";
 export { Session } from "./session/Session.js";
+export { titleOutcomeSchema } from "./session/title.js";
+export type { TitleOutcome } from "./session/title.js";
 export { Sessions } from "./session/Sessions.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { borrowedSchema } from "./api/Procedures.js";

@@ -5,6 +5,7 @@ import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/r
 import { HostError } from "../shared/hostError.js";
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
+import { autoTitle, type TitleDeps } from "./title.js";
 
 /**
  * 会话那一对表：行永远在，活物有 agent 才有。
@@ -117,6 +118,27 @@ export class Sessions {
       (await live).agent.setModel(resolved.model);
     }
     return row;
+  }
+
+  /**
+   * 一轮跑完之后在后台试一次自动起名：判据不成立就什么都不做。
+   * 不等它 —— 起名慢一点，用户就得多等一次回话；它失败也不会回到那一轮上。
+   */
+  titleInBackground(id: string): void {
+    void autoTitle(this.titleTarget, id);
+  }
+
+  /**
+   * 改名、置顶、换模型、起名四处要的依赖：名字那一件事自己需要哪几格，就在这里一次拼齐。
+   * 这里会出什么错：把整个根递过去，那一处于是能读到它不需要的域，也就能绕过这里的写回路径。
+   */
+  private get titleTarget(): TitleDeps {
+    return {
+      sessions: this,
+      store: this.app.store,
+      config: this.app.config,
+      definitions: this.app.definitions,
+    };
   }
 
   /**

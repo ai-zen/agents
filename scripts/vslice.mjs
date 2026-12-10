@@ -5,9 +5,10 @@
  * 关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑，
  * 停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史，
  * 第十段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行，
- * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条）。
+ * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条），
+ * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程。
  *
- * 端口从宿主的 stderr 读，不猜时序；十一段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十二段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -40,6 +41,17 @@ const EDIT_MODEL_B = "edit-model-b";
 const WIRE_A = "edit-a";
 const WIRE_B = "edit-b";
 const REPLY = "你好，这是第一句。";
+/** 第十二段自己的数据根与假端点：起名那几次请求要按序回不同的东西，共用一台会把队列搅乱 */
+const TITLE_ROOT = "/tmp/vslice-root-title";
+const TITLE_PROJECT_DIR = resolve(TITLE_ROOT, "proj");
+const TITLE_CONFIG_FILE = resolve(TITLE_ROOT, "config.json");
+const TITLE_MODEL = "title-model";
+/** 假端点回的三个标题：一个带引号与句末标点、一个带书名号、一个什么都当不成名字 */
+const TITLE_ANSWER_A = "“会话起名的第一版标题。”";
+const TITLE_NAME_A = "会话起名的第一版标题";
+const TITLE_ANSWER_B = "「第二个标题」";
+const TITLE_NAME_B = "第二个标题";
+const TITLE_ANSWER_BAD = "……";
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
 const STEP_TIMEOUT_MS = 20000;
 /** 等一片新更新时的探询间隔 */
@@ -216,6 +228,37 @@ async function writeEditRoot(baseUrl) {
 }
 
 /**
+ * 第十二段的现场：一个端点、一条模型，全局默认指着它 —— 起名那一趟用行上那台模型，
+ * 行上那台就来自这里。
+ */
+async function writeTitleRoot(baseUrl) {
+  const endpointId = "vslice-title-endpoint";
+  await writeJson(TITLE_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice title endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the titling run",
+      },
+    ],
+    models: [
+      {
+        id: TITLE_MODEL,
+        name: "Title Model",
+        endpointId,
+        modelName: "title-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: TITLE_MODEL,
+    language: "zh",
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -329,6 +372,22 @@ async function staysQuiet(predicate, what, ms = 1000) {
   }
 }
 
+/**
+ * 等到某一件事成立：每次探询现问一次，成立时交回那个值，超时抛。
+ * 起名是宿主自己在后台跑完的，名字什么时候落库不由脚本决定，只能问「现在是什么样」。
+ */
+async function waitFor(what, predicate) {
+  const deadline = Date.now() + STEP_TIMEOUT_MS;
+  for (;;) {
+    const value = await predicate();
+    if (value !== undefined && value !== false) return value;
+    if (Date.now() >= deadline) {
+      throw new Error(`nothing met "${what}" within ${STEP_TIMEOUT_MS}ms`);
+    }
+    await sleep(POLL_MS);
+  }
+}
+
 /** 一条历史里那句话：这一笔的块只有文本块 */
 function textOf(entry) {
   return entry.content.map((block) => block.text).join("");
@@ -396,6 +455,8 @@ let hostC;
 let hostD;
 let hostE;
 let hostF;
+let hostG;
+let titleFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -1210,6 +1271,8 @@ try {
     () => tenthStream.updates.length > 0,
     "the snapshot frame of the tenth session",
   );
+  // 自动起名会在这一轮之后另发一次请求：这一段先自己给它起个名字，请求数才只属于这一轮
+  await clientE["session.rename"].mutate({ sessionId: bound.session.id, name: "第十段的那一段" });
   await clientE["session.push"].mutate({ sessionId: bound.session.id, text: "第十段的一句话" });
   await tenthStream.until(
     () => turnEnd(tenthStream.updates, 0) !== undefined,
@@ -1449,6 +1512,159 @@ try {
     `modelId "${EDIT_MODEL_B}" with alive false and queued 0`,
     `modelId ${JSON.stringify(quietSwap.session.modelId)}, ${JSON.stringify(quietAfter)}`,
   );
+  // 12 自动起名：第一轮答完之后宿主自己起一个短名字，换掉建行那一刻的时刻串
+  await rm(TITLE_ROOT, { recursive: true, force: true });
+  titleFake = await startFakeLlm({
+    port: 0,
+    reply: { content: REPLY },
+    // 按请求到达的顺序：第一句的回话、第一个标题、第二句的回话、另一段会话的回话、第二个标题、用不了的东西
+    replies: [
+      { content: REPLY },
+      { content: TITLE_ANSWER_A },
+      { content: REPLY },
+      { content: REPLY },
+      { content: TITLE_ANSWER_B },
+      { content: TITLE_ANSWER_BAD },
+    ],
+  });
+  await writeTitleRoot(titleFake.url);
+
+  hostG = startHost(titleFake.url, TITLE_ROOT);
+  const urlG = await hostG.url;
+  console.log(`host G ${urlG} (data root ${TITLE_ROOT})`);
+
+  const wsClientG = createWSClient({ url: urlG });
+  stops.push(() => wsClientG.close());
+  const clientG = createTRPCClient({ links: [wsLink({ client: wsClientG })] });
+
+  await mkdir(TITLE_PROJECT_DIR, { recursive: true });
+  const projectG = await clientG["workspace.ensure"].mutate({ cwd: TITLE_PROJECT_DIR });
+
+  /** 这一段在列表上的那一行：名字什么时候落库由宿主决定，所以只问「现在是什么样」 */
+  const viewOf = async (sessionId) => {
+    const listed = await clientG["session.list"].query({ workspaceId: projectG.workspace.id });
+    return listed.sessions.find((view) => view.id === sessionId);
+  };
+
+  const titled = await clientG["session.create"].mutate({ workspaceId: projectG.workspace.id });
+  const sessionT = titled.session;
+  console.log(`session.create (titled) -> ${JSON.stringify(sessionT)}`);
+  await clientG["session.wake"].mutate({ sessionId: sessionT.id });
+  const titleStream = subscribeUpdates(clientG, sessionT.id);
+  await titleStream.until(
+    () => titleStream.updates.length > 0,
+    "the snapshot frame of the twelfth session",
+  );
+  /** 这一段流上已经收尾了几轮 */
+  const titleTurns = () =>
+    titleStream.updates.filter((update) => update.stopReason !== undefined).length;
+
+  const FIRST_SENTENCE = "第十二段的第一句：这段会话在讲自动起名";
+  await clientG["session.push"].mutate({ sessionId: sessionT.id, text: FIRST_SENTENCE });
+  await titleStream.until(() => titleTurns() === 1, "the first turn of the twelfth session");
+
+  // 12.1 第一轮答完之后，宿主自己把时刻串换成了模型给的标题
+  const fromTitle = await waitFor("the session to be titled", async () => {
+    const view = await viewOf(sessionT.id);
+    return view !== undefined && view.nameSource === "auto" ? view : undefined;
+  });
+  console.log(`session.list (titled) -> ${JSON.stringify(fromTitle)}`);
+  check(
+    `12.1 第一轮答完之后名字自己换了：不再是时刻串，nameSource 是 "auto"，name 是标题清完之后的样子 "${TITLE_NAME_A}"`,
+    fromTitle.name === TITLE_NAME_A &&
+      fromTitle.nameSource === "auto" &&
+      fromTitle.name !== sessionT.name,
+    `name "${TITLE_NAME_A}" with nameSource "auto", and not the placeholder "${sessionT.name}"`,
+    `name ${JSON.stringify(fromTitle.name)} nameSource ${JSON.stringify(fromTitle.nameSource)}`,
+  );
+
+  // 12.2 起名那一趟是一次独立的一次性调用：请求里带着指令与那段正文，它自己的消息不进会话历史
+  const titleBody = titleFake.requests[1]?.body ?? {};
+  const titlePrompt = titleBody.messages?.[0]?.content ?? "";
+  const titledHistory = await clientG["session.history"].query({ sessionId: sessionT.id });
+  check(
+    "12.2 起名是一次独立调用：第二个请求带的是指令加那段正文，会话历史仍然只有一问一答两条",
+    titleFake.requests.length === 2 &&
+      titlePrompt.includes(FIRST_SENTENCE) &&
+      titlePrompt.includes("short title") &&
+      titledHistory.messages.length === 2,
+    "two requests, the second carrying the instruction and the excerpt, and two messages in the history",
+    `${titleFake.requests.length} requests, prompt ${JSON.stringify(titlePrompt)}, ${titledHistory.messages.length} messages`,
+  );
+
+  // 12.3 用户说了第二句之后，名字不再变
+  await clientG["session.push"].mutate({ sessionId: sessionT.id, text: "第十二段的第二句" });
+  await titleStream.until(() => titleTurns() === 2, "the second turn of the twelfth session");
+  await staysQuiet(
+    () => titleFake.requests.length > 3,
+    "a titling request after the second sentence",
+    1500,
+  );
+  const afterSecond = await viewOf(sessionT.id);
+  check(
+    '12.3 用户说了第二句之后不再自动改名：名字仍是第一个标题，nameSource 仍是 "auto"，也没有多出一次起名请求',
+    afterSecond?.name === TITLE_NAME_A &&
+      afterSecond.nameSource === "auto" &&
+      titleFake.requests.length === 3,
+    `name "${TITLE_NAME_A}" with three requests in total`,
+    `name ${JSON.stringify(afterSecond?.name)} with ${titleFake.requests.length} requests`,
+  );
+
+  // 12.4 用户自己改过名字的那一段：自动起名不再碰它
+  const MINE = "我自己起的";
+  const mine = await clientG["session.create"].mutate({ workspaceId: projectG.workspace.id });
+  const sessionU = mine.session;
+  await clientG["session.rename"].mutate({ sessionId: sessionU.id, name: MINE });
+  await clientG["session.wake"].mutate({ sessionId: sessionU.id });
+  const mineStream = subscribeUpdates(clientG, sessionU.id);
+  await mineStream.until(
+    () => mineStream.updates.length > 0,
+    "the snapshot frame of the renamed session",
+  );
+  await clientG["session.push"].mutate({ sessionId: sessionU.id, text: "另一段会话的一句话" });
+  await mineStream.until(
+    () => turnEnd(mineStream.updates, 0) !== undefined,
+    "the turn of the renamed session",
+  );
+  await staysQuiet(
+    () => titleFake.requests.length > 4,
+    "a titling request for a session the user named",
+    1500,
+  );
+  const viewMine = await viewOf(sessionU.id);
+  check(
+    '12.4 用户自己改过名字的那一段不再被自动起名碰："我自己起的" 留着，nameSource 仍是 "user"',
+    viewMine?.name === MINE && viewMine.nameSource === "user" && titleFake.requests.length === 4,
+    `name "${MINE}" with nameSource "user" and four requests in total`,
+    `name ${JSON.stringify(viewMine?.name)} nameSource ${JSON.stringify(viewMine?.nameSource)} with ${titleFake.requests.length} requests`,
+  );
+
+  // 12.5 点名重起一次：换成模型给的第二个标题
+  const retitled = await clientG["session.retitle"].mutate({ sessionId: sessionT.id });
+  console.log(`session.retitle -> ${JSON.stringify(retitled)}`);
+  const viewAgain = await viewOf(sessionT.id);
+  check(
+    `12.5 session.retitle 重起一次：交回的名字是第二个标题 "${TITLE_NAME_B}"，nameSource 仍是 "auto"，列表里也换了`,
+    retitled.name === TITLE_NAME_B &&
+      retitled.nameSource === "auto" &&
+      viewAgain?.name === TITLE_NAME_B &&
+      viewAgain.nameSource === "auto",
+    `name "${TITLE_NAME_B}" with nameSource "auto" in the reply and in the list`,
+    `${JSON.stringify(retitled)} and ${JSON.stringify(viewAgain)}`,
+  );
+
+  // 12.6 模型这一轮回了一句用不了的东西：名字原样留着，回执说清为什么
+  const nothing = await clientG["session.retitle"].mutate({ sessionId: sessionT.id });
+  console.log(`session.retitle (unusable answer) -> ${JSON.stringify(nothing)}`);
+  const viewStill = await viewOf(sessionT.id);
+  check(
+    '12.6 模型回了用不了的东西（一串省略号）：retitle 交回 { name: null, why: "model-gave-nothing" }，名字原样留着',
+    nothing.name === null &&
+      nothing.why === "model-gave-nothing" &&
+      viewStill?.name === TITLE_NAME_B,
+    `{ name: null, why: "model-gave-nothing" } with the name still "${TITLE_NAME_B}"`,
+    `${JSON.stringify(nothing)} with the name ${JSON.stringify(viewStill?.name)}`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -1460,6 +1676,8 @@ try {
   await stopHost(hostD);
   await stopHost(hostE);
   await stopHost(hostF);
+  await stopHost(hostG);
+  if (titleFake !== undefined) await titleFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -1467,5 +1685,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all eleven steps passed");
+  console.log("all twelve steps passed");
 }

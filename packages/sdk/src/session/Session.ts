@@ -158,6 +158,8 @@ export class Session {
 
   /**
    * 外循环：一条一条跑到队列空，然后等下一件投递 —— 跑空了也不收工，这一趟要活到会话结束。
+   * 每跑完一条就试一次自动起名（在后台，不等它）：名字该在第一轮答完之后就换掉，而这件事
+   * 不该括进那一轮的回话里。
    * 这里会出什么错：一条抛错就退出循环，这一段会话从此不再取件，下一句话投得进去却永远没人跑。
    */
   private async pump(): Promise<void> {
@@ -169,6 +171,7 @@ export class Session {
         failure = cause;
       }
       for (const listener of this.turnListeners) listener(failure);
+      if (failure === undefined) this.app.sessions.titleInBackground(this.id);
     }
     for (const listener of this.closeListeners) listener();
   }

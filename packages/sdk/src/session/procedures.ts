@@ -6,6 +6,7 @@ import type { App } from "../app/App.js";
 import { HostError } from "../shared/hostError.js";
 import { sessionRowSchema, sessionViewSchema } from "./records.js";
 import type { Session } from "./Session.js";
+import { retitle, titleOutcomeSchema } from "./title.js";
 import {
   onlineBlocks,
   sessionUpdateFrameSchema,
@@ -59,6 +60,11 @@ export const sessionProcedures = {
       thinkingLevel: z.string().min(1).nullable().optional(),
     }),
     output: z.object({ session: sessionRowSchema }),
+  }),
+  "session.retitle": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: titleOutcomeSchema,
   }),
   "session.wake": procedure({
     kind: "mutation",
@@ -192,6 +198,13 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         ),
       };
     },
+
+    /**
+     * 点名重起一次：用户说「重新读一遍再起一个」时走这一条（1.8）。模型没给出能用的名字时
+     * 名字原样留着，回执里 `name` 是 null 并带上原因 —— 客户端据此说那句话，而不是报一次失败。
+     * 这里会出什么错：把「没起成」当成一次失败，客户端只能报「出错了」，而那段会话其实好好的。
+     */
+    "session.retitle": async ({ sessionId }) => retitle(app, sessionId),
 
     /**
      * 叫醒：已经醒着的原样交回，两次唤醒只有先到的那一次真的造执行体。
