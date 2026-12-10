@@ -9,9 +9,10 @@
  * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程，
  * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端，
  * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰，
- * 第十五段看素材：看图落一份素材、代价上数得出来、引用归零才把字节删掉（别处还指着就不删）。
+ * 第十五段看素材：看图落一份素材、代价上数得出来、引用归零才把字节删掉（别处还指着就不删），
+ * 第十六段看状态那一格：一轮跑到一半时投一句，状态仍是「在跑」，新挂的订阅先报「在跑」。
  *
- * 端口从宿主的 stderr 读，不猜时序；十五段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十六段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -80,6 +81,11 @@ const ASSET_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
+/** 第十六段自己的数据根：一轮卡在端点上时再投一句，看状态那一格给的是什么 */
+const STATE_ROOT = "/tmp/vslice-root-state";
+const STATE_PROJECT_DIR = resolve(STATE_ROOT, "proj");
+const STATE_CONFIG_FILE = resolve(STATE_ROOT, "config.json");
+const STATE_MODEL = "state-model";
 /** 项目目录里那个文件：删项目不许把它删掉 */
 const CASCADE_KEPT_FILE = resolve(CASCADE_PROJECT_DIR, "note.txt");
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
@@ -387,6 +393,37 @@ async function writeAssetRoot(baseUrl) {
 }
 
 /**
+ * 第十六段的现场：一个端点、一条模型，全局默认指着它。
+ * 这一段没有定义、也不碰工具，只看「在跑」与「排队」两个事实怎么落在状态那一格上。
+ */
+async function writeStateRoot(baseUrl) {
+  const endpointId = "vslice-state-endpoint";
+  await writeJson(STATE_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice state endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the state run",
+      },
+    ],
+    models: [
+      {
+        id: STATE_MODEL,
+        name: "State Model",
+        endpointId,
+        modelName: "state-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: STATE_MODEL,
+    language: "zh",
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -587,8 +624,10 @@ let hostG;
 let hostH;
 let hostI;
 let hostJ;
+let hostK;
 let titleFake;
 let assetFake;
+let stateFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -1563,22 +1602,22 @@ try {
   );
   await clientF["session.push"].mutate({ sessionId: sessionA.id, text: QUEUED });
 
-  // 11.8 排队那一刻的视图：醒着、在跑、队列里有一条；没唤醒的那一段三格都不是这个样
+  // 11.8 排队那一刻的视图：醒着、在跑（队列里还压着一条），没唤醒的那一段三格都不是这个样
   const busy = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
   const busyView = busy.sessions.find((view) => view.id === sessionA.id);
   const quietView = busy.sessions.find((view) => view.id === sessionB.id);
   check(
-    '11.7 session.list 每一行都有 alive 与 queued：醒着且有排队的那一行 alive true、queued 1、state "pending"（还有一句没被取走）；没唤醒的那一行 alive false、queued 0、没有 state',
+    '11.7 session.list 每一行都有 alive 与 queued：正在跑、队列里还压着一条的那一行 alive true、queued 1、state "working"（在跑压过排队）；没唤醒的那一行 alive false、queued 0、没有 state',
     busy.sessions.every(
       (view) => typeof view.alive === "boolean" && typeof view.queued === "number",
     ) &&
       busyView?.alive === true &&
       busyView.queued === 1 &&
-      busyView.state === "pending" &&
+      busyView.state === "working" &&
       quietView?.alive === false &&
       quietView.queued === 0 &&
       quietView.state === undefined,
-    'every row carrying alive and queued; the busy one alive with queued 1 and state "pending"; the other not alive with queued 0 and no state',
+    'every row carrying alive and queued; the busy one alive with queued 1 and state "working"; the other not alive with queued 0 and no state',
     JSON.stringify(busy.sessions),
   );
 
@@ -2282,6 +2321,138 @@ try {
     "no blob left under the data root",
     `blob=${blobThere()}`,
   );
+
+  // 16 状态那一格：一轮跑到一半时投一句，状态不许被盖成「排队」
+  await rm(STATE_ROOT, { recursive: true, force: true });
+  await mkdir(STATE_PROJECT_DIR, { recursive: true });
+  stateFake = await startFakeLlm({ port: 0, reply: { content: "好" } });
+  await writeStateRoot(stateFake.url);
+
+  hostK = startHost(stateFake.url, STATE_ROOT);
+  const urlK = await hostK.url;
+  console.log(`host K ${urlK} (data root ${STATE_ROOT})`);
+
+  const wsClientK = createWSClient({ url: urlK });
+  stops.push(() => wsClientK.close());
+  const clientK = createTRPCClient({ links: [wsLink({ client: wsClientK })] });
+  const projectK = await clientK["workspace.ensure"].mutate({ cwd: STATE_PROJECT_DIR });
+
+  const bornK = await clientK["session.create"].mutate({ workspaceId: projectK.workspace.id });
+  const sessionK = bornK.session;
+  // 先自己起个名字：自动起名会另发一次请求，把「哪一次是这一轮的请求」搅乱
+  await clientK["session.rename"].mutate({ sessionId: sessionK.id, name: "第十六段的那一段" });
+  await clientK["session.wake"].mutate({ sessionId: sessionK.id });
+  const stateStream = subscribeUpdates(clientK, sessionK.id);
+  await stateStream.until(
+    () => stateStream.updates.length > 0,
+    "the snapshot frame of the idle session",
+  );
+  check(
+    "16.1 空着的会话挂上订阅：第一片是 state_update idle，没有结束原因（快照不是一段的尾）",
+    stateStream.updates[0]?.sessionUpdate === "state_update" &&
+      stateStream.updates[0].state === "idle" &&
+      stateStream.updates[0].stopReason === undefined,
+    'a first state_update with state "idle" and no stopReason',
+    JSON.stringify(stateStream.updates[0]),
+  );
+
+  // 端点先卡住：这一轮停在请求上，一个字都还没吐出来
+  stateFake.hold(true);
+  const stateRequestsBeforeHold = stateFake.requests.length;
+  await clientK["session.push"].mutate({ sessionId: sessionK.id, text: "第十六段第一句" });
+  await stateStream.until(
+    () =>
+      stateFake.requests.length > stateRequestsBeforeHold && runningCount(stateStream.updates) > 0,
+    "the first turn to start and reach the endpoint",
+  );
+  // 就在它跑着的时候投第二句：这一句排在队列里，等这一轮跑完才轮到
+  await clientK["session.push"].mutate({ sessionId: sessionK.id, text: "第十六段第二句" });
+
+  const stateBusyView = (
+    await clientK["session.list"].query({ workspaceId: projectK.workspace.id })
+  ).sessions.find((view) => view.id === sessionK.id);
+  console.log(
+    `session.list (running, one queued) -> ${JSON.stringify(stateBusyView?.state)} / ${stateBusyView?.queued}`,
+  );
+  check(
+    '16.2 一轮跑到一半时投一句：session.list 那一行是 state "working" 与 queued 1（在跑压过排队，不是 pending）',
+    stateBusyView?.alive === true &&
+      stateBusyView.state === "working" &&
+      stateBusyView.queued === 1,
+    'state "working" with queued 1',
+    JSON.stringify({
+      state: stateBusyView?.state,
+      queued: stateBusyView?.queued,
+      alive: stateBusyView?.alive,
+    }),
+  );
+
+  // 同一现场新挂一条订阅：快照必须说「在跑」
+  const lateStream = subscribeUpdates(clientK, sessionK.id);
+  await lateStream.until(
+    () => lateStream.updates.length > 0,
+    "the snapshot frame of the late subscription",
+  );
+  check(
+    "16.3 在跑的现场新挂一条订阅：第一片是 state_update running，不是 idle（界面不会先画「没在跑」再出字）",
+    lateStream.updates[0]?.sessionUpdate === "state_update" &&
+      lateStream.updates[0].state === "running",
+    'a first state_update with state "running"',
+    JSON.stringify(lateStream.updates[0]),
+  );
+
+  // 放流：卡着的那一轮收尾，队列里那一句自己开跑
+  stateFake.hold(false);
+  await stateStream.until(
+    () => turnEnd(stateStream.updates, 0) !== undefined,
+    "the held turn to end",
+  );
+  const heldEnd = turnEnd(stateStream.updates, 0);
+  const afterHeldEnd = () => stateStream.updates.slice(heldEnd + 1);
+  console.log(
+    `frames around the release -> ${JSON.stringify(stateStream.updates.slice(heldEnd, heldEnd + 3))}`,
+  );
+  check(
+    "16.4 放流之后：先一条 state_update idle（stopReason 是 end_turn）收尾，紧接着自动开跑队列里那一句（running）",
+    stateStream.updates[heldEnd].state === "idle" &&
+      stateStream.updates[heldEnd].stopReason === "end_turn" &&
+      afterHeldEnd()[0]?.sessionUpdate === "state_update" &&
+      afterHeldEnd()[0].state === "running",
+    "idle/end_turn followed by running",
+    JSON.stringify(stateStream.updates.slice(heldEnd, heldEnd + 2)),
+  );
+
+  await stateStream.until(() => turnEnd(afterHeldEnd(), 0) !== undefined, "the queued turn to end");
+  const settledView = (
+    await clientK["session.list"].query({ workspaceId: projectK.workspace.id })
+  ).sessions.find((view) => view.id === sessionK.id);
+  check(
+    '16.5 两句都跑完：session.list 给 state "idle" 与 queued 0',
+    settledView?.state === "idle" && settledView.queued === 0,
+    'state "idle" with queued 0',
+    JSON.stringify({ state: settledView?.state, queued: settledView?.queued }),
+  );
+
+  // 整条流上数一遍：同一个状态不许连着报两次
+  const repeats = (updates) => {
+    const frames = updates.filter((update) => update.sessionUpdate === "state_update");
+    const twice = [];
+    for (let at = 1; at < frames.length; at += 1) {
+      if (frames[at].state === frames[at - 1].state) twice.push({ at, state: frames[at].state });
+    }
+    return { frames: frames.length, twice };
+  };
+  const seenEarly = repeats(stateStream.updates);
+  const seenLate = repeats(lateStream.updates);
+  console.log(
+    `state_update frames -> early ${seenEarly.frames}, late ${seenLate.frames}; repeats ${JSON.stringify([seenEarly.twice, seenLate.twice])}`,
+  );
+  check(
+    "16.6 不发重复状态：两条订阅上，state_update 的 state 都没有连着两次同一个值（idle→running→idle→running→idle 各一次）",
+    seenEarly.frames >= 5 && seenEarly.twice.length === 0 && seenLate.twice.length === 0,
+    "no two consecutive state_updates carrying the same state",
+    JSON.stringify({ early: seenEarly, late: seenLate }),
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -2297,8 +2468,10 @@ try {
   await stopHost(hostH);
   await stopHost(hostI);
   await stopHost(hostJ);
+  await stopHost(hostK);
   if (titleFake !== undefined) await titleFake.close();
   if (assetFake !== undefined) await assetFake.close();
+  if (stateFake !== undefined) await stateFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -2306,5 +2479,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all fifteen steps passed");
+  console.log("all sixteen steps passed");
 }

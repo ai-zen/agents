@@ -40,7 +40,8 @@ export class Agent {
   >();
   private readonly takeListeners = new Set<(messageId: string) => void>();
   private readonly stateListeners = new Set<(state: AgentNS.AgentState) => void>();
-  private stateValue: AgentNS.AgentState = "idle";
+  /** 上一次发出去的那个状态：只在值真的变了时才通知订阅方 */
+  private reportedState: AgentNS.AgentState = "idle";
   private closed = false;
   /** 空队列时等着下一件投递的那一处；投递、关门都从这一格叫醒它 */
   private arrival: (() => void) | undefined;
@@ -54,8 +55,16 @@ export class Agent {
     this.lifetime = deps.lifetime ?? "one-shot";
   }
 
+  /**
+   * 此刻在干什么：派生出来的，不是另有一个人置位。
+   * 一条回话正在跑时它就是 `working`（队列里压着几句也一样：那几句还没轮到，正是「在跑」这个
+   * 事实的一部分）；跑完了才按队列分 `pending` / `idle`。
+   * 这里会出什么错：让投递去置位 —— 一轮跑到一半时投一句，状态会从 `working` 被盖成 `pending`，
+   * 界面上正在出字的那一段显示成「没在跑」，而那正是投递最常发生的一刻。
+   */
   get state(): AgentNS.AgentState {
-    return this.stateValue;
+    if (this.turn !== undefined) return "working";
+    return this.inbox.length > 0 ? "pending" : "idle";
   }
 
   /** 还排在队列里、没被取走的条数：界面靠它回答「这一句什么时候轮到我」 */
@@ -92,7 +101,8 @@ export class Agent {
     // 用户那条的正文不会再变，所以报的是定稿，而且只有这一次；assistant 那条另有新建那一次
     for (const listener of this.messageListeners) listener(message, "finished");
     this.inbox.push(message.id);
-    this.setState("pending");
+    // 投递只让状态「可能」变：这一轮在跑时它仍是 working，什么都不会发出去
+    this.syncState();
     this.wakeArrival();
     return message.id;
   }
@@ -121,7 +131,7 @@ export class Agent {
       }
       this.inbox.push(message.id);
     }
-    this.setState(this.inbox.length > 0 ? "pending" : "idle");
+    this.syncState();
     this.wakeArrival();
   }
 
@@ -184,7 +194,8 @@ export class Agent {
     try {
       await this.runTurn(messageId);
     } finally {
-      this.setState(this.inbox.length > 0 ? "pending" : "idle");
+      // 这一条跑完了（成或败）都按队列重新算一遍：不然状态停在 working，之后每一片都被当成「还在跑」
+      this.syncState();
     }
     return true;
   }
@@ -200,7 +211,7 @@ export class Agent {
       while (this.inbox.length > 0) await this.step();
     } finally {
       if (this.lifetime === "one-shot") this.close();
-      this.setState(this.inbox.length > 0 ? "pending" : "idle");
+      this.syncState();
     }
     return this.history;
   }
@@ -254,9 +265,16 @@ export class Agent {
     };
   }
 
-  private setState(state: AgentNS.AgentState): void {
-    if (state === this.stateValue) return;
-    this.stateValue = state;
+  /**
+   * 把此刻的派生状态报出去，值真变了才报。
+   *
+   * 状态由 `get state` 算，写入口只有这一处：投递、装填、一轮开跑与收尾各叫它一次。
+   * 这里会出什么错：每次赋值都发，订阅方按状态变化计数的地方会把一次收工记成两次。
+   */
+  private syncState(): void {
+    const state = this.state;
+    if (state === this.reportedState) return;
+    this.reportedState = state;
     for (const listener of this.stateListeners) listener(state);
   }
 
@@ -300,10 +318,10 @@ export class Agent {
       );
     }
     let body: AgentNS.Message[] = this.history.slice(0, at + 1);
-    // 开关先挂上再改状态：改状态会同步叫到订阅方，那一拍里来的中止要能落在一个已经挂上的开关上
+    // 开关先挂上再报状态：报状态会同步叫到订阅方，那一拍里来的中止要能落在一个已经挂上的开关上
     const turn = new AbortController();
     this.turn = turn;
-    this.setState("working");
+    this.syncState();
     try {
       for (;;) {
         const reply = await this.requestOne(body, turn);
