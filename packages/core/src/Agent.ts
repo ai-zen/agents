@@ -13,7 +13,8 @@ export interface AgentDeps {
 /**
  * 执行体：外循环取件，一次请求把回来的增量一面交给订阅方、一面拼进一条 assistant 消息。
  *
- * 队列在内存里；投递不唤醒也不等它跑，什么时候跑由 `runOnce` 决定。
+ * 队列在内存里；投递不唤醒也不等它跑，什么时候跑由调用方决定：常驻的那一个由会话里的泵
+ * 一条一条调 `step`，只用一次的那一个由 `runOnce` 跑空队列。
  */
 export class Agent {
   private readonly model: Model;
@@ -52,18 +53,33 @@ export class Agent {
   }
 
   /**
-   * 跑空队列：等来第一件、一件一件跑，队列空了收工。
+   * 跑一条：队列空就等着下一件，关门了交回 false。
+   *
+   * 一条跑完把状态收回（排队区还有人就是 `pending`，没人就是 `idle`）；这一条抛了错也照样收，
+   * 不然状态停在 `working`，之后每一片都被当成「还在跑」。
+   * 这里会出什么错：把「队列空」当收工返回，常驻执行体的外循环要一轮一轮重起，
+   * 一段会话于是变成一串互不相干的执行，两条订阅会各跑一趟抢同一个队列。
+   */
+  async step(): Promise<boolean> {
+    const text = await this.take();
+    if (text === undefined) return false;
+    try {
+      await this.runTurn(text);
+    } finally {
+      this.setState(this.inbox.length > 0 ? "pending" : "idle");
+    }
+    return true;
+  }
+
+  /**
+   * 跑空队列：等来第一件、一件一件跑，队列空了收工。给只用一次的执行体用。
    * 第一件要等，是因为投递与订阅是线上两条独立的过程，谁先到不由这里决定 —— 订阅先到时队列
    * 还是空的，直接收工会让随后那句话没人取。
    */
   async runOnce(): Promise<readonly AgentNS.Message[]> {
     try {
-      let text = await this.take();
-      while (text !== undefined) {
-        await this.runTurn(text);
-        if (this.inbox.length === 0) break;
-        text = await this.take();
-      }
+      await this.step();
+      while (this.inbox.length > 0) await this.step();
     } finally {
       if (this.lifetime === "one-shot") this.closed = true;
       this.setState(this.inbox.length > 0 ? "pending" : "idle");

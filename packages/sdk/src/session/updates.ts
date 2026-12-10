@@ -5,7 +5,9 @@
 import { z } from "zod";
 
 import { AgentError } from "@ai-zen/agents-core";
-import type { Agent, AgentNS } from "@ai-zen/agents-core";
+import type { AgentNS } from "@ai-zen/agents-core";
+
+import type { Session } from "./Session.js";
 
 /** 这一轮为什么停下；取值照 ACP。`cancelled` 今天没有来源：这一笔没有取消 */
 export const stopReasonSchema = z.enum([
@@ -20,7 +22,11 @@ export const stopReasonSchema = z.enum([
 /** 一个内容块；这一笔只产文本块 */
 const textBlockSchema = z.object({ type: z.literal("text"), text: z.string() });
 
+/** 失败那一片的两格：码给分支用，句子给人读 */
+const errorSchema = z.object({ code: z.string(), message: z.string() });
+
 type OnlineBlock = z.infer<typeof textBlockSchema>;
+type SessionError = z.infer<typeof errorSchema>;
 
 /**
  * 内核的块换成线上那一片。这一笔线上只有文本块：图片块的线上形状要等素材域那一笔才定得下来。
@@ -56,6 +62,8 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
     sessionUpdate: z.literal("state_update"),
     state: z.enum(["running", "idle"]),
     stopReason: stopReasonSchema.optional(),
+    /** 只有错着收场的那一片才带：这一条为什么没跑完 */
+    error: errorSchema.optional(),
   }),
 ]);
 
@@ -70,14 +78,6 @@ export type SessionUpdate = z.infer<typeof sessionUpdateSchema>;
 export type SessionUpdateFrame = z.infer<typeof sessionUpdateFrameSchema>;
 
 /**
- * 内核那一格报给线上的样子。
- * `pending`（还有输入没被取走）在这里并进 `running`：那是有活没干完，不是闲着。
- */
-function onlineState(state: AgentNS.AgentState): "running" | "idle" {
-  return state === "idle" ? "idle" : "running";
-}
-
-/**
  * 方言回来的结束原因折成 ACP 那六个取值。
  * 这里会出什么错：把 `finish_reason` 原样交出去，客户端认得的只有自己那几格，`length` 落进兜底分支，
  * 「被截断」看起来就与「说完了」一样。
@@ -89,23 +89,41 @@ function stopReasonOf(finishReason: string | undefined): StopReason {
 }
 
 /**
- * 一条 `session.update` 的流：起这一趟执行，把它的每一片交出去，执行体收工即收尾。
- * 内核那三个口到这三个变体的翻译只在这一处。
+ * 跑飞了的这一条交给线上的样子：码给分支，句子给人读。
+ * 这里会出什么错：把原始错误整个塞进去，栈与端点地址跟着出网。
+ */
+function errorOf(cause: unknown): SessionError {
+  if (cause instanceof AgentError) return { code: cause.code, message: cause.message };
+  if (cause instanceof Error) return { code: "internal", message: cause.message };
+  return { code: "internal", message: String(cause) };
+}
+
+/**
+ * 一条 `session.update` 的流：挂在这一段会话的活物上，收它身上发生的每一件，翻成线上的片。
+ *
+ * 订阅本身不起执行：一段会话只有一趟外循环（在活物里），几条订阅挂上去各自收到同一批片。
+ * 收尾只有两种：会话被关掉，或者订阅方断开。
+ * 这里会出什么错：订阅自己起一趟执行，两条订阅就是两趟外循环抢同一个队列，后挂的那条永远
+ * 等不到这一段的尾。
  */
 export async function* sessionUpdates(
-  agent: Agent,
+  session: Session,
   sessionId: string,
 ): AsyncIterable<SessionUpdateFrame> {
+  const agent = session.agent;
   const queue: SessionUpdateFrame[] = [];
   let notify: (() => void) | undefined;
-  let finished = false;
-  let failure: unknown;
-  /** 最近一次定稿给出的结束原因：`idle` 那一片要带上它 */
+  let closed = false;
+  /** 最近一次定稿给出的结束原因：轮与轮之间那一片 `idle` 要带上它 */
   let stopReason: StopReason | undefined;
   /** 已经交出去的那一格状态；undefined 表示还没有交过 */
   let reported: "running" | "idle" | undefined;
-  /** 已经报过新建的消息 id：新建那一次不发，定稿那一次才发 */
-  const drafts = new Set<string>();
+  /**
+   * 已经存在了的消息 id：新建那一次不发，定稿那一次才发。
+   * 挂上来之前就已经在历史里的那些也要算进来：它们的新建发生在订阅之前，此后那一次报是定稿；
+   * 不算进来就把定稿当成新建，那一条消息在这条流上整条不见。
+   */
+  const created = new Set<string>(agent.messages.map((message) => message.id));
 
   const wakeUp = (): void => {
     const once = notify;
@@ -118,15 +136,25 @@ export async function* sessionUpdates(
     wakeUp();
   };
 
-  const sendState = (state: "running" | "idle"): void => {
-    if (state === reported) return;
-    reported = state;
-    // 结束原因只跟 idle 一起发：running 的时候讲「为什么停下来」讲的是另一次的事
-    if (state === "idle" && stopReason !== undefined) {
-      send({ sessionUpdate: "state_update", state, stopReason });
+  const sendRunning = (): void => {
+    if (reported === "running") return;
+    reported = "running";
+    send({ sessionUpdate: "state_update", state: "running" });
+  };
+
+  /**
+   * `idle` 那一片：订阅挂上来时是快照，之后每一条排队条目跑完一次。
+   * 这里会出什么错：两条排队条目连着跑却不在中间发这一片，线上就没有轮与轮的分界，
+   * 客户端把后一段的片拼进前面那条消息。
+   */
+  const sendIdle = (reason: StopReason | undefined, error?: SessionError): void => {
+    if (reported === "idle") return;
+    reported = "idle";
+    if (error !== undefined) {
+      send({ sessionUpdate: "state_update", state: "idle", stopReason: "error", error });
       return;
     }
-    send({ sessionUpdate: "state_update", state });
+    send({ sessionUpdate: "state_update", state: "idle", stopReason: reason });
   };
 
   const offDelta = agent.onDelta((messageId, delta) => {
@@ -140,8 +168,8 @@ export async function* sessionUpdates(
   });
 
   const offMessage = agent.onMessage((message) => {
-    if (!drafts.has(message.id)) {
-      drafts.add(message.id);
+    if (!created.has(message.id)) {
+      created.add(message.id);
       // 新建那一次：正文还是空的，交出去等于让客户端先画一条空消息再被定稿覆盖
       return;
     }
@@ -153,28 +181,35 @@ export async function* sessionUpdates(
     });
   });
 
+  /**
+   * 只有真的开跑才是线上的 `running`：排队区里还压着话不算在跑 —— 那一段的边界要留出一条
+   * `idle` 来，`pending` 若也折成 running，两条排队条目之间就一条边界都没有。
+   */
   const offState = agent.onState((state) => {
-    sendState(onlineState(state));
+    if (state === "working") sendRunning();
+  });
+
+  const offTurn = session.onTurnEnded((failure) => {
+    if (failure === undefined) {
+      sendIdle(stopReason ?? "end_turn");
+      return;
+    }
+    // 错着收场也是这一条跑完了：发一片带原因的 idle，流接着开，等下一句
+    sendIdle("error", errorOf(failure));
+  });
+
+  const offClosed = session.onClosed(() => {
+    closed = true;
+    wakeUp();
   });
 
   /**
-   * 快照：订阅挂上来的这一刻，这一段会话可能已经在跑了，也可能刚跑完一轮。
+   * 快照：订阅挂上来的这一刻，这一段会话可能正在跑，也可能刚从一轮里停下来。
    * 不先报一次，客户端要等到下一次状态真的变了才知道现在是 running 还是 idle —— 那一等可能是
    * 整轮执行，界面上表现为「发出去了，一直没有动静」。
    */
-  sendState(onlineState(agent.state));
-
-  void agent.runOnce().then(
-    () => {
-      finished = true;
-      wakeUp();
-    },
-    (cause: unknown) => {
-      failure = cause;
-      finished = true;
-      wakeUp();
-    },
-  );
+  if (agent.state === "working") sendRunning();
+  else sendIdle(undefined);
 
   try {
     for (;;) {
@@ -183,26 +218,18 @@ export async function* sessionUpdates(
         yield next;
         continue;
       }
-      if (finished) break;
+      if (closed) break;
       await new Promise<void>((resolve) => {
         notify = resolve;
         // 挂上等待之后再查一次：检查与挂等待之间交出来的那一片，叫醒的人是还不存在的
-        if (queue.length > 0 || finished) wakeUp();
+        if (queue.length > 0 || closed) wakeUp();
       });
     }
   } finally {
     offDelta();
     offMessage();
     offState();
-  }
-
-  if (failure !== undefined) {
-    // 收尾片：内核收工时已经把状态报成 idle，这一条带上原因，客户端才知道这一轮是错着停的。
-    // 交出去之后再把错误抛给订阅方，顺序反了客户端就只看得到一个失败，收不到最后那条状态。
-    yield {
-      sessionId,
-      update: { sessionUpdate: "state_update", state: "idle", stopReason: "error" },
-    };
-    throw failure;
+    offTurn();
+    offClosed();
   }
 }

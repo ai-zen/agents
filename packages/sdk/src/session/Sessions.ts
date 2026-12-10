@@ -1,6 +1,7 @@
 import { AgentError, newMessageId } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import { HostError } from "../shared/hostError.js";
 import type { SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 
@@ -58,9 +59,19 @@ export class Sessions {
 
   /**
    * 唤醒：live 表只由这一处写；同一段会话两次唤醒拿到的是同一个 promise。
+   * 行不在就认不出来：给一段不存在的会话造执行体，投递会成功、订阅会空转，客户端因此以为它还在。
    * 模型是唤醒的必需品：没有它就在这一处停下来，不把失败推到第一次投递。
    */
   wake(id: string): Promise<Session> {
+    if (this.row(id) === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `Cannot wake session "${id}": no such session row`,
+        { entity: "session", sessionId: id },
+      );
+    }
+
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
 

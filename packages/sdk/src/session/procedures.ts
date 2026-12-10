@@ -1,4 +1,4 @@
-/** 会话域的过程与实现：建行、投递，以及把执行中的每一个变体转出去的订阅。 */
+/** 会话域的过程与实现：建行、叫醒、投递，以及把活物身上发生的事转出去的订阅。 */
 import { AgentError } from "@ai-zen/agents-core";
 import { z } from "zod";
 
@@ -10,30 +10,21 @@ import type { Session } from "./Session.js";
 import { sessionUpdateFrameSchema, sessionUpdates } from "./updates.js";
 
 /**
- * 唤醒这一段会话，两种失败各有自己的码：行认不出来是 `not-found`，宿主没有模型是 `unsupported`。
- * 这里会出什么错：不先判行就唤醒，执行体会为一行不存在的会话造出来 —— 投递成功、订阅空转，
- * 客户端因此以为这段会话还在。
+ * 活物在不在：不在就是 `not-found` / `session-missing`，句子带 id，并说清下一步是叫醒它。
+ * 这里会出什么错：拿不到活物就顺手造一个，投递于是成了「复活会话」的那一条路 ——
+ * 重启之后所有会话都死了，第一句话却把它们全部叫回来，而这一步该由客户端显式做。
  */
-async function wakeSession(app: App, sessionId: string): Promise<Session> {
-  if (app.sessions.row(sessionId) === undefined) {
+function runningSession(app: App, sessionId: string): Promise<Session> {
+  const live = app.sessions.get(sessionId);
+  if (live === undefined) {
     throw new HostError(
       "not-found",
       "session-missing",
-      `Cannot open session "${sessionId}": no such session row`,
+      `Cannot reach session "${sessionId}": it is not running, wake it first`,
       { entity: "session", sessionId },
     );
   }
-  try {
-    return await app.sessions.wake(sessionId);
-  } catch (cause) {
-    if (cause instanceof AgentError && cause.code === "model-missing") {
-      throw new HostError("unsupported", "model-missing", cause.message, {
-        entity: "model",
-        sessionId,
-      });
-    }
-    throw cause;
-  }
+  return live;
 }
 
 export const sessionProcedures = {
@@ -41,6 +32,11 @@ export const sessionProcedures = {
     kind: "mutation",
     input: z.object({ workspaceId: z.string().min(1) }),
     output: z.object({ session: sessionRowSchema }),
+  }),
+  "session.wake": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: z.object({ sessionId: z.string(), alive: z.literal(true) }),
   }),
   "session.push": procedure({
     kind: "mutation",
@@ -72,21 +68,43 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
       return { session: app.sessions.create({ workspaceId }) };
     },
 
-    // 投递要先把会话唤醒：执行体不在，这句话就没人接
+    /**
+     * 叫醒：已经醒着的原样交回，两次唤醒只有先到的那一次真的造执行体。
+     * 两种失败各有自己的码：行认不出来是 `not-found`，宿主没有模型是 `unsupported`。
+     */
+    "session.wake": async ({ sessionId }) => {
+      try {
+        const session = await app.sessions.wake(sessionId);
+        return { sessionId: session.id, alive: true };
+      } catch (cause) {
+        if (cause instanceof AgentError && cause.code === "model-missing") {
+          throw new HostError("unsupported", "model-missing", cause.message, {
+            entity: "model",
+            sessionId,
+          });
+        }
+        throw cause;
+      }
+    },
+
+    /**
+     * 投递只投递：叫醒是客户端单独的一步（先判死活、再 wake、再 push），这一条不创建会话、
+     * 也不复活会话。判在入队之前：投进去再拒，用户已经看见它发出去了。
+     */
     "session.push": async ({ sessionId, text }) => {
-      const session = await wakeSession(app, sessionId);
+      const session = await runningSession(app, sessionId);
       session.agent.push(text);
       return { ok: true };
     },
 
     /**
-     * 订阅一档：一条流装下这一段会话上先后发生的每一种更新；执行体收工了订阅就收尾。
-     * 这里会出什么错：投递与订阅是线上两条独立的过程，订阅先到时队列还是空的 —— 这一档自己不判
-     * 「有没有话说」，起执行与等第一件都在执行体那一侧，谁先到都不影响。
+     * 订阅一档：一段会话一条长期流，向活物订阅，执行由活物那一趟外循环跑，几条订阅各收每一片。
+     * 这里会出什么错：订阅自己起执行，两条订阅就是两趟外循环抢同一个队列，后挂的那条永远
+     * 等不到这一段的尾。
      */
     "session.update": async function* ({ sessionId }) {
-      const session = await wakeSession(app, sessionId);
-      yield* sessionUpdates(session.agent, sessionId);
+      const session = await runningSession(app, sessionId);
+      yield* sessionUpdates(session, sessionId);
     },
   };
 }
