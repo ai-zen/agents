@@ -3,6 +3,7 @@ import type { AgentNS, Model } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { DENY_ALL } from "../definition/Permissions.js";
+import { guardHooks } from "../guard/Guard.js";
 import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/resolveModel.js";
 import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
@@ -20,7 +21,7 @@ import { autoTitle, type TitleDeps } from "./title.js";
  */
 export type SessionsDeps = Pick<
   App,
-  "store" | "model" | "workspaces" | "config" | "definitions" | "assets"
+  "store" | "model" | "workspaces" | "config" | "definitions" | "assets" | "notices"
 >;
 
 /**
@@ -269,6 +270,8 @@ export class Sessions {
       assembly.tools,
     );
     // 装填在登记进 live 之前跑完：await 拿到这一段的地方看到的一定是装好的那一个
+    // 硬线防护先挂上再装填：装填之后泵就开跑，而那第一轮就要判
+    session.agent.use(guardHooks(this.app, { sessionId: id, agentId: row.agentId }));
     session.restore();
     return session;
   }

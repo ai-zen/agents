@@ -13,9 +13,11 @@
  * 第十六段看状态那一格：一轮跑到一半时投一句，状态仍是「在跑」，新挂的订阅先报「在跑」，
  * 第十七段看两道闸：输出闸关着不取新活、输入闸关着不收新话，中断落在「输出闸关」上，
  * 第十八段看通知：写进去、落库（同一份数据根的第二台宿主读得到）、按会话清，会话级的那一条上流、
- * 全局的那几条不上流。
+ * 全局的那几条不上流，
+ * 第十九段看硬线：用量越过 guard 线的那一次请求根本不发出去（假端点 0 请求、历史里没有回话、
+ * 一条 permanent 的会话内通知上流），把线改大之后同一段会话照常跑完。
  *
- * 端口从宿主的 stderr 读，不猜时序；十八段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十九段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -99,6 +101,16 @@ const NOTICE_PROJECT_DIR = resolve(NOTICE_ROOT, "proj");
 const NOTICE_CONFIG_FILE = resolve(NOTICE_ROOT, "config.json");
 const NOTICE_DATABASE_FILE = resolve(NOTICE_ROOT, "ai-zen.v2.db");
 const NOTICE_MODEL = "notice-model";
+/** 第十九段自己的数据根：硬线要在真宿主里拦一次，与前面几段那些库分开放 */
+const GUARD_ROOT = "/tmp/vslice-root-guard";
+const GUARD_PROJECT_DIR = resolve(GUARD_ROOT, "proj");
+const GUARD_CONFIG_FILE = resolve(GUARD_ROOT, "config.json");
+const GUARD_AGENT_FILE = resolve(GUARD_ROOT, "agents", "guarded-agent.json");
+const GUARD_AGENT_ID = "guarded-agent";
+const GUARD_MODEL = "guard-model";
+/** 定义上那条线：假端点回的用量是 21，这条线压到 10 就撞；改大之后同一段会话照常跑 */
+const GUARD_LINE = 10;
+const GUARD_LINE_RAISED = 1_000_000;
 /** 项目目录里那个文件：删项目不许把它删掉 */
 const CASCADE_KEPT_FILE = resolve(CASCADE_PROJECT_DIR, "note.txt");
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
@@ -492,6 +504,43 @@ function openNoticeApp() {
 }
 
 /**
+ * 第十九段的现场：一个端点、一条模型，全局默认指着它，另加一条定义了硬线的助手。
+ * `guard` 那一条线是这一段的全部戏：假端点回的用量是 21，线在 10 之下就撞。
+ */
+async function writeGuardRoot(baseUrl, guard) {
+  const endpointId = "vslice-guard-endpoint";
+  await writeJson(GUARD_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice guard endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the guard run",
+      },
+    ],
+    models: [
+      {
+        id: GUARD_MODEL,
+        name: "Guard Model",
+        endpointId,
+        modelName: "guard-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: GUARD_MODEL,
+    language: "zh",
+  });
+  await writeJson(GUARD_AGENT_FILE, {
+    id: GUARD_AGENT_ID,
+    name: "Guarded agent",
+    permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+    tokenThresholds: { handoff: 400_000, guard },
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -714,10 +763,14 @@ let hostK;
 /** 第十八段的两台宿主：通知要跨一次重启读回来，第二台读的是同一个数据根 */
 let hostM;
 let hostN;
+/** 第十九段的两台宿主：改完定义上的那条线之后重启，看同一段会话下一轮怎么跑 */
+let hostO;
+let hostP;
 let titleFake;
 let assetFake;
 let stateFake;
 let noticeFake;
+let guardFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -2909,6 +2962,138 @@ try {
   watching.kill();
   await sleep(50);
   reading.store.close();
+
+  // 19 硬线防护：guard 线之上的那一次请求根本不发出去；改完线之后同一段会话照常跑
+  await rm(GUARD_ROOT, { recursive: true, force: true });
+  await mkdir(GUARD_PROJECT_DIR, { recursive: true });
+  guardFake = await startFakeLlm({ port: 0, reply: { content: "好" } });
+  await writeGuardRoot(guardFake.url, GUARD_LINE);
+
+  hostO = startHost(guardFake.url, GUARD_ROOT);
+  const urlO = await hostO.url;
+  console.log(`host O ${urlO} (data root ${GUARD_ROOT})`);
+  const wsClientO = createWSClient({ url: urlO });
+  stops.push(() => wsClientO.close());
+  const clientO = createTRPCClient({ links: [wsLink({ client: wsClientO })] });
+  const projectO = await clientO["workspace.ensure"].mutate({ cwd: GUARD_PROJECT_DIR });
+  const bornO = await clientO["session.create"].mutate({
+    workspaceId: projectO.workspace.id,
+    agentId: GUARD_AGENT_ID,
+  });
+  const sessionO = bornO.session.id;
+  // 先自己起个名字：自动起名会另发一次请求，把「哪一次是这一轮」搅乱
+  await clientO["session.rename"].mutate({ sessionId: sessionO, name: "第十九段的那一段" });
+  await clientO["session.wake"].mutate({ sessionId: sessionO });
+  const guardStream = subscribeUpdates(clientO, sessionO);
+  await guardStream.until(
+    () => guardStream.updates.length > 0,
+    "the snapshot frame of the guarded session",
+  );
+
+  // 第一轮照常跑完：这一轮之后历史里有一条带着用量 21 的回答，硬线才有得判
+  await clientO["session.push"].mutate({ sessionId: sessionO, text: "第一句" });
+  await guardStream.until(
+    () => turnEnd(guardStream.updates, 0) >= 0,
+    "the first turn of the guarded session",
+  );
+  const requestsAfterFirst = guardFake.requests.length;
+  check(
+    "19.0 第一轮照常跑完：假端点收到 1 次请求，这一轮以一个带结束原因的 idle 收尾（硬线要等这一轮的回话才有得判）",
+    requestsAfterFirst === 1 && turnEnd(guardStream.updates, 0) >= 0,
+    "one request and a finished first turn",
+    JSON.stringify({ requests: requestsAfterFirst, end: turnEnd(guardStream.updates, 0) }),
+  );
+
+  const framesBeforeGuard = guardStream.updates.length;
+  await clientO["session.push"].mutate({ sessionId: sessionO, text: "第二句" });
+  await guardStream.until(
+    () =>
+      guardStream.updates
+        .slice(framesBeforeGuard)
+        .some((update) => update.sessionUpdate === "_notice"),
+    "the _notice frame of the crossed line",
+  );
+  const guardFrame = guardStream.updates
+    .slice(framesBeforeGuard)
+    .find((update) => update.sessionUpdate === "_notice");
+  await staysQuiet(
+    () => guardFake.requests.length > requestsAfterFirst,
+    "a request while the guard line is crossed",
+    600,
+  );
+  const guardHistory = (await clientO["session.history"].query({ sessionId: sessionO })).messages;
+  const guardNotices = (await clientO["notice.list"].query({ sessionId: sessionO })).notices;
+  console.log(
+    `guard blocked -> ${JSON.stringify({ requests: guardFake.requests.length, roles: guardHistory.map((entry) => entry.role), notices: guardNotices.map((notice) => notice.code) })}`,
+  );
+  check(
+    "19.1 21 ≥ 10：假端点 0 请求，历史里没有新的回话（最后一条仍是那句 user），notice.list 有一条 permanent 的 guard_blocked",
+    guardFake.requests.length === requestsAfterFirst &&
+      guardHistory.at(-1)?.role === "user" &&
+      textOf(guardHistory.at(-1)) === "第二句" &&
+      guardHistory.filter((entry) => entry.role === "assistant").length === 1 &&
+      guardNotices.length === 1 &&
+      guardNotices[0].code === "guard_blocked" &&
+      guardNotices[0].durationMs === null &&
+      guardNotices[0].sessionId === sessionO &&
+      guardNotices[0].message.includes("输入用了 21 tokens") &&
+      guardNotices[0].message.includes("防护阈值 10"),
+    "no request, no new reply and one permanent guard_blocked notice carrying both numbers",
+    JSON.stringify({
+      requests: guardFake.requests.length,
+      last: guardHistory.at(-1)?.role,
+      notices: guardNotices.map(noticeShape),
+    }),
+  );
+
+  check(
+    "19.2 撞线那条通知从订阅上出去：一片 _notice，载荷与 notice.list 里那一条逐字相同",
+    guardFrame !== undefined &&
+      guardFrame.sessionUpdate === "_notice" &&
+      guardFrame.notice.sessionId === sessionO &&
+      JSON.stringify(noticeShape(guardFrame.notice)) ===
+        JSON.stringify(noticeShape(guardNotices[0])),
+    "a _notice frame carrying the same row notice.list returns",
+    JSON.stringify({ frame: guardFrame, listed: guardNotices.map(noticeShape) }),
+  );
+
+  // 改大那条线：定义文件改完重启，同一段会话再唤醒（判定那一头每次现读，不存快照）
+  await stopHost(hostO);
+  await writeGuardRoot(guardFake.url, GUARD_LINE_RAISED);
+  hostP = startHost(guardFake.url, GUARD_ROOT);
+  const urlP = await hostP.url;
+  console.log(`host P ${urlP} (data root ${GUARD_ROOT})`);
+  const wsClientP = createWSClient({ url: urlP });
+  stops.push(() => wsClientP.close());
+  const clientP = createTRPCClient({ links: [wsLink({ client: wsClientP })] });
+  await clientP["session.wake"].mutate({ sessionId: sessionO });
+  const raisedStream = subscribeUpdates(clientP, sessionO);
+  await raisedStream.until(
+    () => raisedStream.updates.length > 0,
+    "the snapshot frame after the line was raised",
+  );
+
+  const requestsAfterRaised = guardFake.requests.length;
+  await clientP["session.push"].mutate({ sessionId: sessionO, text: "第三句" });
+  await raisedStream.until(
+    () => turnEnd(raisedStream.updates, 0) >= 0,
+    "the turn after the line was raised",
+  );
+  const raisedHistory = (await clientP["session.history"].query({ sessionId: sessionO })).messages;
+  console.log(
+    `guard raised -> ${JSON.stringify({ requests: guardFake.requests.length, last: textOf(raisedHistory.at(-1)) })}`,
+  );
+  check(
+    "19.3 把线调到 1_000_000（用量 21 在线下）之后同一段会话照常跑完：假端点从 1 次变 2 次，回话进了历史",
+    guardFake.requests.length === requestsAfterRaised + 1 &&
+      raisedHistory.at(-1)?.role === "assistant" &&
+      textOf(raisedHistory.at(-1)) === "好",
+    "one more request and the reply in the history",
+    JSON.stringify({
+      requests: guardFake.requests.length,
+      last: textOf(raisedHistory.at(-1)),
+    }),
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -2927,10 +3112,13 @@ try {
   await stopHost(hostK);
   await stopHost(hostM);
   await stopHost(hostN);
+  await stopHost(hostO);
+  await stopHost(hostP);
   if (titleFake !== undefined) await titleFake.close();
   if (assetFake !== undefined) await assetFake.close();
   if (stateFake !== undefined) await stateFake.close();
   if (noticeFake !== undefined) await noticeFake.close();
+  if (guardFake !== undefined) await guardFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -2938,5 +3126,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all eighteen checks passed");
+  console.log("all nineteen checks passed");
 }

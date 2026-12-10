@@ -15,6 +15,10 @@ export type {
 export { Config } from "./config/Config.js";
 export type { AgentDefinition } from "./definition/Definitions.js";
 export { Definitions } from "./definition/Definitions.js";
+export { DEFAULT_THRESHOLDS } from "./definition/Definitions.js";
+export type { TokenThresholds } from "./definition/Definitions.js";
+export { GUARD_BLOCKED_NOTICE_CODE, guardHooks } from "./guard/Guard.js";
+export type { GuardDeps, GuardTarget } from "./guard/Guard.js";
 export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
 export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Modules } from "./app/Modules.js";

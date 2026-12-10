@@ -771,6 +771,13 @@ try {
       name: "Read Only",
       permissions: { allow: { tools: ["read"], skills: [], subagents: [], mcps: [] } },
     },
+    // 第十二段那一条：guard 线压到 10，假端点回一次 21 tokens 的用量就撞线
+    "guarded.json": {
+      id: "guarded",
+      name: "Guarded",
+      permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+      tokenThresholds: { handoff: 400_000, guard: 10 },
+    },
   };
 
   /** 一套「一份配置 + 一个假端点 + 一份定义」：这一段里的每一步各造一套（`vision` 决定这一台模型收不收图） */
@@ -1814,6 +1821,140 @@ try {
     nothing === undefined,
     "undefined",
     JSON.stringify(nothing),
+  );
+
+  // ── 第十二段：硬线防护（guard 线之上的那一次请求根本不发出去）
+  const { app: guardApp, fake: guardFake } = await toolApp("guard", [
+    { content: "第一次回答" },
+    { content: "改过线之后的回答" },
+  ]);
+  const watched = await openSession(guardApp, "guarded");
+  const refusals = [];
+  watched.session.agent.onDenied((denial) => refusals.push(denial));
+  /** 这一段历史里最近一条带用量的回答：护栏读的就是这一个数 */
+  const usageOf = () => lastPromptTokens(watched.session.agent.messages);
+  const rolesOf = (messages) => messages.map((message) => message.role);
+
+  watched.session.push({ text: "第一句" });
+  await until(() => usageOf() !== undefined, "the first reply to come back with a usage");
+  const settledRequests = guardFake.requests.length;
+  console.log(`guard -> usage ${usageOf()}, requests ${settledRequests}`);
+  check(
+    "59 第一轮先把用量说出来：假端点回的是 prompt_tokens 21，历史里那条 assistant 带着它（后面的判定全靠这个数）",
+    usageOf() === 21 && settledRequests === 1,
+    "usage 21 after one request",
+    JSON.stringify({ usage: usageOf(), requests: settledRequests }),
+  );
+
+  watched.session.push({ text: "第二句" });
+  await until(() => refusals.length > 0, "the guarded request to be denied");
+  await until(() => watched.session.agent.state === "idle", "the blocked turn to settle");
+  const blocked = watched.session.agent.messages;
+  console.log(
+    `guard blocked -> ${JSON.stringify({ requests: guardFake.requests.length, roles: rolesOf(blocked), denial: refusals[0] })}`,
+  );
+  check(
+    "60 21 ≥ 10：那一轮 0 请求（假端点的计数一个没动），历史里不留下 assistant 回话，只多出那句 user",
+    guardFake.requests.length === settledRequests &&
+      blocked.length === 3 &&
+      blocked[2].role === "user" &&
+      textOf(blocked[2]) === "第二句" &&
+      blocked.filter((message) => message.role === "assistant").length === 1,
+    "no request and no assistant message",
+    JSON.stringify({ requests: guardFake.requests.length, roles: rolesOf(blocked) }),
+  );
+
+  const blockedNotices = guardApp.notices.list(watched.id);
+  console.log(`guard notice -> ${JSON.stringify(blockedNotices.map((notice) => notice.message))}`);
+  check(
+    "61 撞线留一条会话级的永久通知：码是 guard_blocked、durationMs null，正文里有用量、线、一句出路三样事实",
+    blockedNotices.length === 1 &&
+      blockedNotices[0].code === "guard_blocked" &&
+      blockedNotices[0].durationMs === null &&
+      blockedNotices[0].sessionId === watched.id &&
+      blockedNotices[0].message.includes("输入用了 21 tokens") &&
+      blockedNotices[0].message.includes("防护阈值 10") &&
+      blockedNotices[0].message.includes("换模型"),
+    "one permanent guard_blocked notice carrying both numbers and a way out",
+    JSON.stringify(
+      blockedNotices.map((notice) => ({
+        code: notice.code,
+        durationMs: notice.durationMs,
+        message: notice.message,
+      })),
+    ),
+  );
+
+  watched.session.push({ text: "第三句" });
+  await until(() => refusals.length > 1, "the second denial");
+  await until(() => watched.session.agent.state === "idle", "the second blocked turn to settle");
+  console.log(
+    `guard blocked twice -> ${JSON.stringify({ notices: guardApp.notices.list(watched.id).length, requests: guardFake.requests.length })}`,
+  );
+  check(
+    "62 连着撞同一对数字只说一条：第二次拦下时用量与线都没变，通知仍然只有那一条，假端点也仍然 0 请求",
+    guardApp.notices.list(watched.id).length === 1 && guardFake.requests.length === settledRequests,
+    "still one notice and no request",
+    JSON.stringify({
+      notices: guardApp.notices.list(watched.id).length,
+      requests: guardFake.requests.length,
+    }),
+  );
+
+  await writeJson(resolve(guardApp.paths.agentsDir, "guarded.json"), {
+    id: "guarded",
+    name: "Guarded",
+    permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+    // guard 抬到用量之上；handoff 故意压到 1（远在 21 之下），这一笔只认 guard 那一条
+    tokenThresholds: { handoff: 1, guard: 1_000_000 },
+  });
+  await guardApp.definitions.load();
+  const raised = guardApp.definitions.get("guarded");
+
+  watched.session.push({ text: "第四句" });
+  await until(
+    () => guardFake.requests.length > settledRequests,
+    "the turn after the line was raised",
+  );
+  await until(
+    () => watched.session.agent.messages.at(-1)?.usage !== undefined,
+    "the answer after the line was raised",
+  );
+  const afterRaise = watched.session.agent.messages;
+  console.log(
+    `guard raised -> ${JSON.stringify({ thresholds: raised?.tokenThresholds, requests: guardFake.requests.length, last: textOf(afterRaise.at(-1)) })}`,
+  );
+  check(
+    "63 把线调到用量之上（1_000_000 > 21）之后同一段执行体照常跑完：假端点从 1 次请求变 2 次，那句回话进了历史",
+    raised?.tokenThresholds.guard === 1_000_000 &&
+      guardFake.requests.length === settledRequests + 1 &&
+      afterRaise.at(-1)?.role === "assistant" &&
+      textOf(afterRaise.at(-1)) === "改过线之后的回答",
+    "one more request and the reply in the history",
+    JSON.stringify({
+      guard: raised?.tokenThresholds.guard,
+      requests: guardFake.requests.length,
+      last: textOf(afterRaise.at(-1)),
+    }),
+  );
+  check(
+    "64 handoff 那条线不参与判定：它被压到 1（远在用量 21 之下），这一轮照样跑完 —— 这一笔只读 guard 那一条",
+    raised?.tokenThresholds.handoff === 1 && guardFake.requests.length === settledRequests + 1,
+    "handoff 1 below the usage and the turn still runs",
+    JSON.stringify({
+      handoff: raised?.tokenThresholds.handoff,
+      requests: guardFake.requests.length,
+    }),
+  );
+
+  // 定义上没写这两格的那一条：出厂值 400_000 / 800_000，两格都不是 0
+  const untouched = guardApp.definitions.get("all-tools");
+  console.log(`tokenThresholds (no such field) -> ${JSON.stringify(untouched?.tokenThresholds)}`);
+  check(
+    "65 定义上没写 tokenThresholds 的那一条读出来是出厂的 400_000 / 800_000（不是 0 —— 0 会把每一轮都拒掉）",
+    untouched?.tokenThresholds.handoff === 400_000 && untouched?.tokenThresholds.guard === 800_000,
+    "handoff 400000 and guard 800000",
+    JSON.stringify(untouched?.tokenThresholds),
   );
 } catch (cause) {
   failures.push("the run did not finish");

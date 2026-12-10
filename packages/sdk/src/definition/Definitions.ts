@@ -16,8 +16,21 @@ import { DENY_ALL, type Dimension, type PermissionNames, type Permissions } from
 export type DefinitionsDeps = Pick<App, "paths">;
 
 /**
- * 一条定义里这一笔用得上的那几格：`id`、它绑的模型、以及它准不准用哪几样能力。
- * 提示词与阈值由各自的模块认领，不在这里收：收进来没人用，收错一格反而与模块那一份对不上。
+ * 两条用量线，单位是 token 的绝对值：交接（软）与防护（硬）。
+ * 它是策略不是事实：同一个模型可以被一段每轮都要长上下文的会话与一段短任务共用，两条线画在哪里
+ * 是这条定义的事。所以它落在定义上，不在模型那一行。
+ */
+export interface TokenThresholds {
+  readonly handoff: number;
+  readonly guard: number;
+}
+
+/** 出厂的这两条线：窗口的 40% 触发交接、80% 请求前阻断 */
+export const DEFAULT_THRESHOLDS: TokenThresholds = { handoff: 400_000, guard: 800_000 };
+
+/**
+ * 一条定义里这一笔用得上的那几格：`id`、它绑的模型、它惟不准用哪几样能力，以及那两条用量线。
+ * 提示词由各自的模块认领，不在这里收：收进来没人用，收错一格反而与模块那一份对不上。
  */
 export interface AgentDefinition {
   readonly id: string;
@@ -25,6 +38,8 @@ export interface AgentDefinition {
   readonly modelId: string | null;
   /** 定义上那一格；没写就是 `DENY_ALL`（一个都不放行） */
   readonly permissions: Permissions;
+  /** 两条用量线；没写的那一格取出厂值 */
+  readonly tokenThresholds: TokenThresholds;
 }
 
 export class Definitions {
@@ -90,7 +105,31 @@ async function readOne(file: string): Promise<AgentDefinition | undefined> {
     id,
     modelId: textOf(raw.modelId) ?? null,
     permissions: permissionsOf(raw.permissions, `${file}`),
+    tokenThresholds: thresholdsOf(raw.tokenThresholds, file),
   };
+}
+
+/**
+ * 那两条线：没写的那一格取出厂值，写了但不是非负数的同样取出厂值并记一句。
+ * 一条读坏的线不许变成「没有线」—— 当成 0 会把每一轮都拒掉，当成无穷大则等于把这条线拆了，
+ * 两种都是从一份写错的文档里推出一个新策略。
+ */
+function thresholdsOf(value: unknown, where: string): TokenThresholds {
+  const raw = asRecord(value);
+  return {
+    handoff: lineOf(raw.handoff, "handoff", where),
+    guard: lineOf(raw.guard, "guard", where),
+  };
+}
+
+function lineOf(value: unknown, name: keyof TokenThresholds, where: string): number {
+  const fallback = DEFAULT_THRESHOLDS[name];
+  if (value === undefined) return fallback;
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.floor(value);
+  warn(
+    `Cannot read tokenThresholds.${name} of "${where}": it is not a non-negative number, using ${fallback}`,
+  );
+  return fallback;
 }
 
 /**
