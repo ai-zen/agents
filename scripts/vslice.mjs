@@ -1,12 +1,13 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走十段 —— 空表、建会话、没唤醒就投递被拒、
+ * 纵切自验：起一台假模型端点与一台真宿主，走十一段 —— 空表、建会话、没唤醒就投递被拒、
  * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，关掉宿主再起一台看行还在不在原处，
  * 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条，
  * 关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑，
  * 停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史，
- * 最后一段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行。
+ * 第十段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行，
+ * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条）。
  *
- * 端口从宿主的 stderr 读，不猜时序；十段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十一段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -29,6 +30,15 @@ const MODEL_AGENT_FILE = resolve(MODEL_ROOT, "agents", "agent-a.json");
 /** 第十段的两条模型：不同的 id 才看得出这一行走的是哪一级 */
 const MODEL_A = "vslice-model-a";
 const MODEL_B = "vslice-model-b";
+/** 第十一段自己的数据根：两条 modelName 不同的模型，换模型前后的请求体才分得出来 */
+const EDIT_ROOT = "/tmp/vslice-root-edit";
+const EDIT_PROJECT_DIR = resolve(EDIT_ROOT, "proj");
+const EDIT_CONFIG_FILE = resolve(EDIT_ROOT, "config.json");
+const EDIT_MODEL_A = "edit-model-a";
+const EDIT_MODEL_B = "edit-model-b";
+/** 两条模型出网时用的名字：与配置里的 id 不同，才能证明换的是执行体手里那一台 */
+const WIRE_A = "edit-a";
+const WIRE_B = "edit-b";
 const REPLY = "你好，这是第一句。";
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
 const STEP_TIMEOUT_MS = 20000;
@@ -176,6 +186,32 @@ async function writeModelRoot(baseUrl, options) {
     createdAt: "2026-12-10T00:00:00.000Z",
     updatedAt: "2026-12-10T00:00:00.000Z",
     ...(options.agentModelId === null ? {} : { modelId: options.agentModelId }),
+  });
+}
+
+/**
+ * 第十一段的现场：一个端点、两条 id 与出网名都不同的模型，全局默认指着第一条。
+ * 两条模型的名字不同是必须的：只改行上的 `modelId`、执行体手里仍旧是旧那台时，请求体里那个
+ * `${WIRE_A}` 与 `${WIRE_B}` 不会变，判据就看不出问题在哪。
+ */
+async function writeEditRoot(baseUrl) {
+  const endpointId = "vslice-edit-endpoint";
+  await writeJson(EDIT_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice edit endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of this run",
+      },
+    ],
+    models: [
+      { id: EDIT_MODEL_A, name: "Edit A", endpointId, modelName: WIRE_A },
+      { id: EDIT_MODEL_B, name: "Edit B", endpointId, modelName: WIRE_B },
+    ].map((model) => ({ ...model, family: "chat-completions", vision: false })),
+    defaultModel: EDIT_MODEL_A,
+    language: "zh",
   });
 }
 
@@ -359,6 +395,7 @@ let hostB;
 let hostC;
 let hostD;
 let hostE;
+let hostF;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -1199,6 +1236,219 @@ try {
     .slice(0, tenthEnd + 1)
     .filter((update) => update.sessionUpdate !== "user_message");
   checkSegment(["10.6", "10.7", "10.8", "10.9"], tenthFrames.slice(1), REPLY);
+  // 11 会话行的改写：改名、置顶、换模型，以及列表视图上那两格
+  await rm(EDIT_ROOT, { recursive: true, force: true });
+  await writeEditRoot(fake.url);
+
+  hostF = startHost(fake.url, EDIT_ROOT);
+  const urlF = await hostF.url;
+  console.log(`host F ${urlF} (data root ${EDIT_ROOT})`);
+
+  const wsClientF = createWSClient({ url: urlF });
+  stops.push(() => wsClientF.close());
+  const clientF = createTRPCClient({ links: [wsLink({ client: wsClientF })] });
+
+  await mkdir(EDIT_PROJECT_DIR, { recursive: true });
+  const projectF = await clientF["workspace.ensure"].mutate({ cwd: EDIT_PROJECT_DIR });
+
+  const first = await clientF["session.create"].mutate({ workspaceId: projectF.workspace.id });
+  const sessionA = first.session;
+  console.log(`session.create (A) -> ${JSON.stringify(sessionA)}`);
+
+  // 11.1 改名：交回的行与列表里都是新名字，来源落成 user
+  const RENAMED = "改过的名字";
+  const renamed = await clientF["session.rename"].mutate({ sessionId: sessionA.id, name: RENAMED });
+  console.log(`session.rename -> ${JSON.stringify(renamed.session)}`);
+  const afterRename = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
+  const viewRenamed = afterRename.sessions.find((view) => view.id === sessionA.id);
+  check(
+    '11.1 session.rename 交回的行 name 是新名字、nameSource 是 "user"，session.list 里也是这个新名字',
+    renamed.session.name === RENAMED &&
+      renamed.session.nameSource === "user" &&
+      viewRenamed !== undefined &&
+      viewRenamed.name === RENAMED &&
+      viewRenamed.nameSource === "user",
+    `name "${RENAMED}" with nameSource "user" in the reply and in the list`,
+    `${JSON.stringify(renamed.session)} and ${JSON.stringify(viewRenamed)}`,
+  );
+
+  // 后建的那一段更新：没有置顶时它排在最前，「置顶优先」这一条才有得比
+  await sleep(10);
+  const second = await clientF["session.create"].mutate({ workspaceId: projectF.workspace.id });
+  const sessionB = second.session;
+  const order = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
+  check(
+    "11.2 没有置顶时列表按 updatedAt 倒序：后建的 B 在前，先建的 A 在后",
+    order.sessions[0]?.id === sessionB.id && order.sessions[1]?.id === sessionA.id,
+    "[B, A]",
+    JSON.stringify(order.sessions.map((view) => view.id)),
+  );
+
+  // 11.3 置顶：不给参数就翻转；置顶压过 updatedAt
+  const pinnedOnce = await clientF["session.pin"].mutate({ sessionId: sessionA.id });
+  console.log(`session.pin (no argument) -> ${JSON.stringify(pinnedOnce.session)}`);
+  // A 置顶之后再把 B 的 updatedAt 推到更新：这样第一行是不是 A，只可能因为「置顶优先」
+  await sleep(10);
+  await clientF["session.rename"].mutate({ sessionId: sessionB.id, name: "后改名的 B" });
+  const whilePinned = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
+  const pinnedTwice = await clientF["session.pin"].mutate({ sessionId: sessionA.id });
+  // 取消置顶本身就把 A 的 updatedAt 推到了最新：要看出「次序回到 updatedAt」，得再让 B 动一次
+  await sleep(10);
+  await clientF["session.rename"].mutate({ sessionId: sessionB.id, name: "再改一次名的 B" });
+  const whileUnpinned = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
+  check(
+    "11.3 session.pin 不给 pinned 就翻转：第一次 true、第二次 false；置顶时压过 updatedAt 排在第一行，取消之后次序回到 updatedAt",
+    pinnedOnce.session.pinned === true &&
+      pinnedTwice.session.pinned === false &&
+      whilePinned.sessions[0]?.id === sessionA.id &&
+      whileUnpinned.sessions[0]?.id === sessionB.id,
+    "pinned true then false; A first while pinned, B first again after unpinning",
+    `pinned ${JSON.stringify(pinnedOnce.session.pinned)} then ${JSON.stringify(pinnedTwice.session.pinned)}, ${JSON.stringify(whilePinned.sessions.map((view) => view.id))} then ${JSON.stringify(whileUnpinned.sessions.map((view) => view.id))}`,
+  );
+
+  // 11.4 换模型之前先跑一轮：这一轮走的是全局默认那一条
+  await clientF["session.wake"].mutate({ sessionId: sessionA.id });
+  const editStream = subscribeUpdates(clientF, sessionA.id);
+  await editStream.until(
+    () => editStream.updates.length > 0,
+    "the snapshot frame of the eleventh session",
+  );
+  /** 这一段流上已经收尾了几轮：带结束原因的那一片有几条 */
+  const turnsEnded = () =>
+    editStream.updates.filter((update) => update.stopReason !== undefined).length;
+
+  const requestsBeforeEdit = fake.requests.length;
+  await clientF["session.push"].mutate({ sessionId: sessionA.id, text: "换模型之前的一句" });
+  await editStream.until(() => turnsEnded() === 1, "the turn before the model swap");
+  const bodyBefore = fake.requests.at(-1)?.body ?? {};
+  check(
+    `11.4 换模型之前那一轮请求体里的 model 是 "${WIRE_A}"：这一段起手走的是配置里的 defaultModel`,
+    bodyBefore.model === WIRE_A && fake.requests.length === requestsBeforeEdit + 1,
+    `model "${WIRE_A}" and one new request`,
+    `model ${JSON.stringify(bodyBefore.model)} and ${fake.requests.length - requestsBeforeEdit} new requests`,
+  );
+
+  // 11.5 换模型：行上那一格换掉
+  const swapped = await clientF["session.setModel"].mutate({
+    sessionId: sessionA.id,
+    modelId: EDIT_MODEL_B,
+  });
+  console.log(`session.setModel -> ${JSON.stringify(swapped.session)}`);
+  check(
+    `11.5 session.setModel 交回的行 modelId 换成 "${EDIT_MODEL_B}"`,
+    swapped.session.modelId === EDIT_MODEL_B,
+    `modelId "${EDIT_MODEL_B}"`,
+    `modelId ${JSON.stringify(swapped.session.modelId)}`,
+  );
+
+  // 11.6 换完之后同一段会话接着跑，且这一轮请求体带的是新的那个名字
+  await clientF["session.push"].mutate({ sessionId: sessionA.id, text: "换模型之后的一句" });
+  await editStream.until(() => turnsEnded() === 2, "the turn after the model swap");
+  const bodyAfter = fake.requests.at(-1)?.body ?? {};
+  const swapTail = editStream.updates[editStream.updates.length - 1];
+  check(
+    `11.6 换模型之后投一句仍然跑得通（收尾 idle/end_turn），请求体里的 model 是新的 "${WIRE_B}"：换的是执行体手里那一台`,
+    bodyAfter.model === WIRE_B &&
+      swapTail?.sessionUpdate === "state_update" &&
+      swapTail.state === "idle" &&
+      swapTail.stopReason === "end_turn",
+    `a request carrying model "${WIRE_B}" and a last state_update with state "idle" and stopReason "end_turn"`,
+    `model ${JSON.stringify(bodyAfter.model)}, tail ${JSON.stringify(swapTail)}`,
+  );
+
+  // 让一轮卡在端点上、下一句压在队列里：换模型要发生在这个现场里，队列与历史一个字都不许丢
+  const HELD = "被卡住的那一句";
+  const QUEUED = "压在队列里的那一句";
+  fake.hold(true);
+  const requestsBeforeHold = fake.requests.length;
+  await clientF["session.push"].mutate({ sessionId: sessionA.id, text: HELD });
+  await editStream.until(
+    () => fake.requests.length > requestsBeforeHold,
+    "the held turn to reach the endpoint",
+  );
+  await clientF["session.push"].mutate({ sessionId: sessionA.id, text: QUEUED });
+
+  // 11.8 排队那一刻的视图：醒着、在跑、队列里有一条；没唤醒的那一段三格都不是这个样
+  const busy = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
+  const busyView = busy.sessions.find((view) => view.id === sessionA.id);
+  const quietView = busy.sessions.find((view) => view.id === sessionB.id);
+  check(
+    '11.7 session.list 每一行都有 alive 与 queued：醒着且有排队的那一行 alive true、queued 1、state "pending"（还有一句没被取走）；没唤醒的那一行 alive false、queued 0、没有 state',
+    busy.sessions.every(
+      (view) => typeof view.alive === "boolean" && typeof view.queued === "number",
+    ) &&
+      busyView?.alive === true &&
+      busyView.queued === 1 &&
+      busyView.state === "pending" &&
+      quietView?.alive === false &&
+      quietView.queued === 0 &&
+      quietView.state === undefined,
+    'every row carrying alive and queued; the busy one alive with queued 1 and state "pending"; the other not alive with queued 0 and no state',
+    JSON.stringify(busy.sessions),
+  );
+
+  // 换到另一条模型（换回起手那一条），此刻这一轮还卡着、下一句还压着
+  await clientF["session.setModel"].mutate({ sessionId: sessionA.id, modelId: EDIT_MODEL_A });
+  fake.hold(false);
+  await editStream.until(() => turnsEnded() === 4, "both turns around the swap to end");
+
+  const editHistory = await clientF["session.history"].query({ sessionId: sessionA.id });
+  const sayings = editHistory.messages.map((message) => ({
+    role: message.role,
+    text: textOf(message),
+  }));
+  const saidTimes = (sentence) =>
+    sayings.filter((saying) => saying.role === "user" && saying.text === sentence).length;
+  /** 回话那一条在它那一轮开跑时就进了历史，所以它们落在两句用户消息之后，不与各自那一问相邻 */
+  const repliesAfter = sayings
+    .slice(sayings.findIndex((saying) => saying.text === HELD))
+    .filter((saying) => saying.role === "assistant" && saying.text === REPLY).length;
+  const bodyOfQueued = fake.requests.at(-1)?.body ?? {};
+  check(
+    "11.8 换模型那一拍没有丢掉队列：卡住那一句与压在队列里那一句都跑完了（各出现一次、后面各有一条回话），压着的那一轮用的是换完之后的模型",
+    saidTimes(HELD) === 1 &&
+      saidTimes(QUEUED) === 1 &&
+      repliesAfter === 2 &&
+      turnsEnded() === 4 &&
+      bodyOfQueued.model === WIRE_A,
+    `both sentences present once with two replies carrying "${REPLY}", four turns ended, the queued turn sent with model "${WIRE_A}"`,
+    `${JSON.stringify(sayings)}, ${turnsEnded()} turns ended, the last request carrying ${JSON.stringify(bodyOfQueued.model)}`,
+  );
+
+  // 11.10 空名字：拒在写库之前，名字保持原样
+  const emptyName = await failureOf(() =>
+    clientF["session.rename"].mutate({ sessionId: sessionA.id, name: "   " }),
+  );
+  const emptyNameData = emptyName?.data ?? {};
+  const keptName = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
+  check(
+    '11.9 session.rename 传一个空名字（这里是三个空格）被拒：hostCategory "invalid-params"，行上的名字没有变',
+    emptyName !== undefined &&
+      emptyNameData.hostCategory === "invalid-params" &&
+      keptName.sessions.find((view) => view.id === sessionA.id)?.name === RENAMED,
+    `hostCategory "invalid-params" and the name still "${RENAMED}"`,
+    emptyName === undefined
+      ? "no error, the name was accepted"
+      : `hostCategory ${JSON.stringify(emptyNameData.hostCategory)} hostCode ${JSON.stringify(emptyNameData.hostCode)} message ${JSON.stringify(emptyName.message)}`,
+  );
+
+  // 11.10 没唤醒的那一段：换模型只改行，不叫醒它
+  const quietSwap = await clientF["session.setModel"].mutate({
+    sessionId: sessionB.id,
+    modelId: EDIT_MODEL_B,
+  });
+  const afterQuietSwap = await clientF["session.list"].query({
+    workspaceId: projectF.workspace.id,
+  });
+  const quietAfter = afterQuietSwap.sessions.find((view) => view.id === sessionB.id);
+  check(
+    "11.10 session.setModel 对一段没唤醒的会话只改行：modelId 变了，它仍然 alive false、queued 0",
+    quietSwap.session.modelId === EDIT_MODEL_B &&
+      quietAfter?.alive === false &&
+      quietAfter.queued === 0,
+    `modelId "${EDIT_MODEL_B}" with alive false and queued 0`,
+    `modelId ${JSON.stringify(quietSwap.session.modelId)}, ${JSON.stringify(quietAfter)}`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -1209,6 +1459,7 @@ try {
   await stopHost(hostC);
   await stopHost(hostD);
   await stopHost(hostE);
+  await stopHost(hostF);
   if (fake !== undefined) await fake.close();
 }
 
@@ -1216,5 +1467,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all ten steps passed");
+  console.log("all eleven steps passed");
 }

@@ -181,11 +181,9 @@ export class Session {
     return this.store.messages.byKey(this.id, key);
   }
 
-  /** 把这一行的 `updatedAt` 推到此刻：一轮开跑写一次，一次 `put` */
+  /** 把这一行的时间推到此刻：一轮开跑写一次。行写回只有 `Sessions.patch` 这一条路 */
   private touch(): void {
-    const row = this.row();
-    if (row === undefined) return;
-    this.store.sessions.put({ ...row, updatedAt: Date.now() });
+    this.app.sessions.touch(this.id);
   }
 }
 

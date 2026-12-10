@@ -18,7 +18,7 @@ export interface AgentDeps {
  * 只用一次的那一个由 `runOnce` 跑空队列。
  */
 export class Agent {
-  private readonly model: Model;
+  private model: Model;
   private readonly lifetime: AgentNS.AgentLifetime;
   private readonly inbox: string[] = [];
   private readonly history: AgentNS.Message[] = [];
@@ -42,6 +42,20 @@ export class Agent {
 
   get state(): AgentNS.AgentState {
     return this.stateValue;
+  }
+
+  /** 还排在队列里、没被取走的条数：界面靠它回答「这一句什么时候轮到我」 */
+  get queued(): number {
+    return this.inbox.length;
+  }
+
+  /**
+   * 换一台模型：只换下一轮请求要用的那一台，队列、历史、进行中的那一轮一个字不动。
+   * 已经在跑的那一轮在用开跑那一刻抓住的那一台 —— 换模型不该把一条已经发出去的请求掐掉重发，
+   * 那半截回话会跟着作废，用户看到的是同一句问话答了两遍。
+   */
+  setModel(model: Model): void {
+    this.model = model;
   }
 
   get messages(): readonly AgentNS.Message[] {

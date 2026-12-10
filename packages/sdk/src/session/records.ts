@@ -31,11 +31,19 @@ export const sessionRowSchema = z.object({
 });
 
 /**
- * 线上的一条会话：行加上「此刻有没有活物」这一格。
- * `alive` 由活物表现算，不落库：落进库里的话，重启之后每一条都还是关着的那一个值。
+ * 线上的一条会话：行加上「此刻有没有活物」与「它在干什么」这两件运行时事实。
+ * `alive`、`state`、`queued` 都由活物现算，不落库：落进库里的话，重启之后每一条都还是关着的那一个值。
+ * 存活与状态是两件事，不合成一格：没有活物时 `alive` 是 false 而 `state` 不出现 —— 一段没唤醒的
+ * 会话不是「闲着」，它没有在执行。
  * 这里会出什么错：另写一份字段清单，行上加一格就要改两处，漏改的那一处让新的一格静默地过不了网。
  */
-export const sessionViewSchema = sessionRowSchema.extend({ alive: z.boolean() });
+export const sessionViewSchema = sessionRowSchema.extend({
+  alive: z.boolean(),
+  /** 活物在才有：它此刻在跑、还压着没跑的话，或者两者都没有 */
+  state: z.enum(["working", "pending", "idle"]).optional(),
+  /** 排队条数；没有活物时是 0（队列在活物里，活物没了队列也没了） */
+  queued: z.number(),
+});
 
 export type SessionNameSource = z.infer<typeof sessionNameSourceSchema>;
 export type SessionRow = z.infer<typeof sessionRowSchema>;

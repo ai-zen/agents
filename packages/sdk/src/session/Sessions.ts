@@ -3,7 +3,7 @@ import { newMessageId } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/resolveModel.js";
 import { HostError } from "../shared/hostError.js";
-import type { SessionRow } from "./records.js";
+import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 
 /**
@@ -13,6 +13,18 @@ import { Session } from "./Session.js";
  * 此后既唤不醒也看不出为什么 —— 半成品行比一次失败更难查。
  */
 export type SessionsDeps = Pick<App, "store" | "model" | "config" | "definitions">;
+
+/**
+ * 一次改写要动的那几格。只收用户能改的：项目与助手创建即定，改它们等于新开一段。
+ * `nameSource` 与 `name` 同进同出：改完名字之后自动起名不该再碰这一段。
+ */
+export interface SessionPatch {
+  readonly name?: string;
+  readonly nameSource?: SessionNameSource;
+  readonly pinned?: boolean;
+  readonly modelId?: string;
+  readonly thinkingLevel?: string | null;
+}
 
 export class Sessions {
   private readonly live = new Map<string, Promise<Session>>();
@@ -44,6 +56,67 @@ export class Sessions {
    */
   forget(id: string): void {
     this.live.delete(id);
+  }
+
+  /**
+   * 改写一行：`changes` 里给到的格换掉，`updatedAt` 推到此刻，写回只走这一处。
+   * 改名、置顶、换模型三条过程都从这里出去：各写各的，总有一处忘了推 `updatedAt`，
+   * 那一段于是永远排在建会话那一天的位置上。
+   * 行不在就是 `not-found`：改一段不存在的会话不该静默成功，客户端会以为它改的是另一段。
+   * 这里会出什么错：把 `undefined` 当成一个要写的值 —— 没给的那一格不该被抹掉。
+   */
+  patch(id: string, changes: SessionPatch): SessionRow {
+    const row = this.mustRow(id);
+    const next: SessionRow = {
+      ...row,
+      name: changes.name ?? row.name,
+      nameSource: changes.nameSource ?? row.nameSource,
+      pinned: changes.pinned ?? row.pinned,
+      modelId: changes.modelId ?? row.modelId,
+      // `null` 是一个有意义的值（跟随定义），所以这里不能写成 `??`
+      thinkingLevel:
+        changes.thinkingLevel === undefined ? row.thinkingLevel : changes.thinkingLevel,
+      updatedAt: Date.now(),
+    };
+    this.app.store.sessions.put(next);
+    return next;
+  }
+
+  /**
+   * 只把 `updatedAt` 推到此刻：一轮开跑时写一次，列表靠它回答「哪一段最近动过」。
+   * 行不在了就什么都不做 —— 调用它的是执行体身上的一次回调，那一处不许抛。
+   */
+  touch(id: string): void {
+    if (this.row(id) === undefined) return;
+    this.patch(id, {});
+  }
+
+  /**
+   * 换模型、换思考深度：两格一次写完，行只落一次。
+   * 行改成了才动活物：活物在就把执行体手里那台换成新的，不在就只改行，不叫醒它。
+   * 不重建执行体 —— 队列、历史、闸位一个字不动，压着的那几句接着在原来那一趟外循环里跑。
+   * 这里会出什么错：只改行不换活物里那一台，这一段活着的会话仍旧按旧模型跑；
+   * 或者拆了重建，队列里还没被取走的那几句随内存队列一起没了。
+   */
+  async setModel(
+    id: string,
+    input: { modelId?: string; thinkingLevel?: string | null },
+  ): Promise<SessionRow> {
+    // 先认这一段在不在：认不出来时说「模型用不了」会把人引到配置上去改一个没坏的文件
+    this.mustRow(id);
+    const resolved =
+      input.modelId === undefined
+        ? undefined
+        : resolveModel(this.app, { sessionModelId: input.modelId });
+    const row = this.patch(id, {
+      ...(resolved === undefined ? {} : { modelId: resolved.modelId }),
+      ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
+    });
+    const live = this.live.get(id);
+    if (resolved !== undefined && live !== undefined) {
+      (await live).agent.setModel(resolved.model);
+    }
+    return row;
   }
 
   /**
@@ -106,6 +179,20 @@ export class Sessions {
     const created = Promise.resolve(session);
     this.live.set(id, created);
     return created;
+  }
+
+  /** 改一段不存在的会话不该静默成功：客户端会以为它改的是另一段 */
+  private mustRow(id: string): SessionRow {
+    const row = this.row(id);
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `Cannot change session "${id}": no such session row`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    return row;
   }
 
   /**

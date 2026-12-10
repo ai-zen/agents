@@ -40,6 +40,26 @@ export const sessionProcedures = {
     input: z.object({ workspaceId: z.string().min(1), agentId: z.string().min(1).optional() }),
     output: z.object({ session: sessionRowSchema }),
   }),
+  "session.rename": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1), name: z.string() }),
+    output: z.object({ session: sessionRowSchema }),
+  }),
+  "session.pin": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1), pinned: z.boolean().optional() }),
+    output: z.object({ session: sessionRowSchema }),
+  }),
+  "session.setModel": procedure({
+    kind: "mutation",
+    input: z.object({
+      sessionId: z.string().min(1),
+      modelId: z.string().min(1).optional(),
+      /** null 表示跟随定义上的档位 */
+      thinkingLevel: z.string().min(1).nullable().optional(),
+    }),
+    output: z.object({ session: sessionRowSchema }),
+  }),
   "session.wake": procedure({
     kind: "mutation",
     input: z.object({ sessionId: z.string().min(1) }),
@@ -122,6 +142,58 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     },
 
     /**
+     * 改名：`nameSource` 跟着落成 `user`，此后自动起名不再碰这一段（那是 1.6 那一行）。
+     * 空名字拒在写库之前：一段没有名字的会话在列表里就是一行看不见的东西。空白串同样算空。
+     * 这里会出什么错：只改 `name` 不改 `nameSource`，下一次自动起名又把用户起的名字盖回去。
+     */
+    "session.rename": ({ sessionId, name }) => {
+      const trimmed = name.trim();
+      if (trimmed === "") {
+        throw new HostError(
+          "invalid-params",
+          "input-invalid",
+          `Cannot rename session "${sessionId}": the name is empty`,
+          { entity: "session", sessionId, field: "name", value: name },
+        );
+      }
+      return { session: app.sessions.patch(sessionId, { name: trimmed, nameSource: "user" }) };
+    },
+
+    /**
+     * 置顶：不给 `pinned` 就翻转当前那一格 —— 界面上那个开关就是这一条调用。
+     * 行不在时不必先报错：`patch` 会以同一句 `not-found` 拒掉这次改写。
+     * 这里会出什么错：把「没给」当成 `false`，第二次点开关不再动，用户点两下只看见一次变化。
+     */
+    "session.pin": ({ sessionId, pinned }) => {
+      const row = app.sessions.row(sessionId);
+      return {
+        session: app.sessions.patch(sessionId, { pinned: pinned ?? !(row?.pinned ?? false) }),
+      };
+    },
+
+    /**
+     * 换模型、换思考深度：两格都不给是一次无意义的调用，拒在改行之前。
+     * 换的只是下一轮请求要用的那一台，执行体不重建：队列、历史、闸位一个字不动 —— 见
+     * `Sessions.setModel`。活物不在就只改行，不叫醒。
+     */
+    "session.setModel": async ({ sessionId, modelId, thinkingLevel }) => {
+      if (modelId === undefined && thinkingLevel === undefined) {
+        throw new HostError(
+          "invalid-params",
+          "input-invalid",
+          `Cannot change the model of session "${sessionId}": neither modelId nor thinkingLevel was given`,
+          { entity: "session", sessionId },
+        );
+      }
+      return {
+        session: await app.sessions.setModel(
+          sessionId,
+          modelId === undefined ? { thinkingLevel } : { modelId, thinkingLevel },
+        ),
+      };
+    },
+
+    /**
      * 叫醒：已经醒着的原样交回，两次唤醒只有先到的那一次真的造执行体。
      * 两种失败各有自己的码：行认不出来是 `not-found`，行上那个模型这时用不了是 `invalid-params`。
      */
@@ -142,15 +214,28 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     },
 
     /**
-     * 列会话：一次给完，没有游标。`alive` 是活物表现在有没有它，现取，不落库。
+     * 列会话：一次给完，没有游标。`alive` 是活物表现在有没有它；`state` 与 `queued` 是它此刻
+     * 在干什么，三格都现取，不落库。活物不在时 `state` 不出现、`queued` 是 0 —— 没唤醒的会话
+     * 不是「闲着」，它没有在执行。
      * 不给 `workspaceId` 就是全仓；次序由行那一层定（置顶优先、最后一次动过的在前）。
-     * 这里会出什么错：活物那一格按「行在不在」算，关掉的会话看起来永远在跑。
+     * 这里会出什么错：活物那一格按「行在不在」算，关掉的会话看起来永远在跑；或者没活物时把
+     * `state` 填成 `idle`，列表上分不出「等着下一句」与「还没开始」。
      */
-    "session.list": ({ workspaceId }) => ({
-      sessions: app.sessions
-        .list(workspaceId)
-        .map((row) => ({ ...row, alive: app.sessions.get(row.id) !== undefined })),
-    }),
+    "session.list": async ({ workspaceId }) => {
+      const sessions = [];
+      for (const row of app.sessions.list(workspaceId)) {
+        const live = app.sessions.get(row.id);
+        // 活物在 `live` 表里是一个已经解开的 promise：等它一下，拿到的就是那一刻的那个对象
+        const session = live === undefined ? undefined : await live;
+        sessions.push({
+          ...row,
+          alive: session !== undefined,
+          state: session?.agent.state,
+          queued: session === undefined ? 0 : session.agent.queued,
+        });
+      }
+      return { sessions };
+    },
 
     /**
      * 停：中止进行中的那一轮。已经吐出去的那几片照旧，收尾那一片的 `stopReason` 是 `cancelled`，
