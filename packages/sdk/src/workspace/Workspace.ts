@@ -10,6 +10,7 @@ import type { ModelDeclaration } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import type { Permissions } from "../definition/Permissions.js";
 import { HostError } from "../shared/hostError.js";
+import { describe } from "../shared/document.js";
 import { type Assembly, type AssemblyShape, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 
@@ -39,14 +40,23 @@ export class Workspace {
   /**
    * 发现：每个来源各自去连、去读目录。跑完之后 `assembly` 才拿得到它们的候选。
    * 第二次调用什么都不做 —— 这一笔不做刷新。
-   * 这里会出什么错：一个来源抛错就整趟放弃，后面几个来源的候选一个都报不上来；
-   * 一次失败的发现被记成「发现过了」，这个目录此后永远空着。
+   * 一个来源抛错时只跳过它：坏掉的往往是一个可选的来源（用户工具目录里某个文件的顶层就抛），
+   * 其余来源照跑 —— 否则这一段会话唤醒不了，连内置工具都跟着一起没了。整趟不算白跑：
+   * 跳过的那个来源这一趟没有候选，下一次唤醒还会再问它一次。
    */
   async discover(): Promise<void> {
     if (this.discovered) return;
     const row = this.row();
     if (row === undefined) return;
-    for (const source of this.app.sources.list()) await source.discover(row.cwd);
+    for (const source of this.app.sources.list()) {
+      try {
+        await source.discover(row.cwd);
+      } catch (cause) {
+        process.stderr.write(
+          `Source "${source.id}" failed to discover "${row.cwd}": ${describe(cause)}; skipped\n`,
+        );
+      }
+    }
     this.discovered = true;
   }
 

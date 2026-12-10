@@ -1,4 +1,4 @@
-/** `glob`：按模式递归找文件。 */
+/** `glob`：按模式递归找文件（`find_text` 用同一套基目录与排除口径）。 */
 import { glob } from "node:fs/promises";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
@@ -8,7 +8,7 @@ import { describe } from "../shared/document.js";
 import { objectArg, stringArg } from "./args.js";
 import { guardOutput, headPreview } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
-import { checkBaseDirectory } from "./searchBase.js";
+import { checkBaseDirectory, excludePatterns } from "./searchBase.js";
 
 /** 递归找文件；基目录不在时明确报错，结果超限时落盘成 `result.json` 并只交回头部 */
 export class GlobTool implements Tool {
@@ -50,7 +50,10 @@ export class GlobTool implements Tool {
       if (baseError !== null) return baseError;
 
       const files: string[] = [];
-      for await (const file of glob(pattern, { exclude: excludeOf(args.exclude), cwd: base })) {
+      for await (const file of glob(pattern, {
+        exclude: excludePatterns(args.exclude),
+        cwd: base,
+      })) {
         if (ctx.signal.aborted) return await this.protect(JSON.stringify({ aborted: true, files }));
         files.push(file);
       }
@@ -83,10 +86,4 @@ export class GlobTool implements Tool {
       },
     });
   }
-}
-
-/** `exclude` 不给（或不写成数组）就是排掉 node_modules；给了一个空数组是「什么都不排」 */
-function excludeOf(value: unknown): readonly string[] {
-  if (!Array.isArray(value)) return ["**/node_modules/**"];
-  return value.filter((item): item is string => typeof item === "string");
 }

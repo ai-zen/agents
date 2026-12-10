@@ -25,6 +25,12 @@ export function positiveArg(args: Record<string, unknown>, key: string): number 
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
+/** 取一格数；`null`、缺格、非数字都算没给（零与负数算给了，由调用方自己判） */
+export function numberArg(args: Record<string, unknown>, key: string): number | undefined {
+  const value = args[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
 /** 一个来路不明的值是个什么东西：这一句要进模型看得见的正文 */
 function kindOf(value: unknown): string {
   if (value === null) return "null";

@@ -1,5 +1,5 @@
 /**
- * `builtin` 来源：这十把内置工具无条件登记，能不能用由装配那三道筛说。
+ * `builtin` 来源：内置工具无条件登记，能不能用由装配那三道筛说。
  *
  * 一个类一份实例：这些工具没有按目录的状态，目录每次调用现取（`ToolCallContext.cwd`），
  * 所以一台宿主上一份实例就够，几个项目并行也不会串。
@@ -11,15 +11,23 @@ import type { Tool } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import type { Config } from "../config/Config.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
+import { BatchEditTool } from "./BatchEditTool.js";
+import { CopyTool } from "./CopyTool.js";
 import { CwdTool } from "./CwdTool.js";
+import { DownloadFileTool } from "./DownloadFileTool.js";
+import { EditTool } from "./EditTool.js";
 import { ExecTool } from "./ExecTool.js";
 import { ExistTool } from "./ExistTool.js";
+import { FindTextTool } from "./FindTextTool.js";
 import { GlobTool } from "./GlobTool.js";
 import { InspectFileTool } from "./InspectFileTool.js";
 import { LsTool } from "./LsTool.js";
 import { MkdirTool } from "./MkdirTool.js";
 import { ReadTool } from "./ReadTool.js";
+import { RenameTool } from "./RenameTool.js";
 import { RmTool } from "./RmTool.js";
+import { SleepTool } from "./SleepTool.js";
+import { SpawnTool } from "./SpawnTool.js";
 import { WriteTool } from "./WriteTool.js";
 
 /** 注册表：这里的顺序就是它们出现在模型面前的那个次序 */
@@ -34,6 +42,14 @@ const TOOL_CLASSES: readonly (new (config: Config) => Tool)[] = [
   GlobTool,
   LsTool,
   ExistTool,
+  FindTextTool,
+  DownloadFileTool,
+  RenameTool,
+  CopyTool,
+  BatchEditTool,
+  EditTool,
+  SpawnTool,
+  SleepTool,
 ];
 
 /** 一台宿主一份：来源按目录登记一次，实例在第一次被问到候选时才造 */
@@ -47,7 +63,7 @@ class BuiltinSource implements Source {
 
   constructor(private readonly app: Pick<App, "config">) {}
 
-  /** 这十把是静态的：不连服务器、不读目录，发现这一步没有事可做 */
+  /** 这一批是静态的：不连服务器、不读目录，发现这一步没有事可做 */
   async discover(): Promise<void> {}
 
   candidates(): Candidates {
