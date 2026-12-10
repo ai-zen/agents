@@ -62,15 +62,27 @@ export class ChatCompletionsModel extends Model {
   }
 
   protected async post(body: unknown, signal?: AbortSignal): Promise<Response> {
-    const response = await fetch(`${this.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify(body),
-      ...(signal === undefined ? {} : { signal }),
-    });
+    /**
+     * 传输层失败（连不上、DNS、连接被掐）与「端点回了一个错状态」是两件事，但调用方只关心
+     * 「这一次请求没成」：两者都折成 `request-failed`，句子带上端点与原因。
+     * 这里会出什么错：不折的话抛上来的是 `TypeError`，落到线上变成 `internal`——
+     * 客户端分不出「端点不可达」与「宿主自己的 bug」。
+     */
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${this.apiKey}`,
+        },
+        body: JSON.stringify(body),
+        ...(signal === undefined ? {} : { signal }),
+      });
+    } catch (cause) {
+      if (signal?.aborted === true) throw cause;
+      throw new AgentError("request-failed", `Cannot reach ${this.baseUrl}: ${describe(cause)}`);
+    }
 
     if (!response.ok) {
       // 端点自己那句话通常已经说清是哪个参数不对，压成一行带出来比只报状态码有用
