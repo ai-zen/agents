@@ -76,6 +76,20 @@ export const sessionProcedures = {
       removed: z.number(),
     }),
   }),
+  "session.cost": procedure({
+    kind: "query",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: z.object({
+      messages: z.number(),
+      // 素材域还没搬：这一格恒 0，是「数不出来」，不是「没有」
+      assets: z.number(),
+    }),
+  }),
+  "session.delete": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: z.object({ messages: z.number(), inbox: z.number(), sessions: z.number() }),
+  }),
   "session.wake": procedure({
     kind: "mutation",
     input: z.object({ sessionId: z.string().min(1) }),
@@ -223,6 +237,19 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 判据的先后见 `Sessions.rewind`：会话不在或没唤醒、队列压着、跑着、不在历史里、不是用户说的。
      */
     "session.rewind": async ({ sessionId, messageId }) => app.sessions.rewind(sessionId, messageId),
+
+    /**
+     * 删之前把代价说清：几条消息、几份素材。素材域还没搬，`assets` 恒 0 —— 报一个猜出来的数
+     * 比不报更坏：用户看到「3 份素材」而删的时候那三份根本不存在。
+     */
+    "session.cost": ({ sessionId }) => app.sessions.cost(sessionId),
+
+    /**
+     * 硬删一段会话：先杀活物，再划排队与消息那两本账，最后删行。
+     * 会话不存在也算成功（三个计数都是 0）：与删除的幂等口径一致，重试一次不会变成一次失败。
+     * 磁盘上的目录、素材字节都不在这一条里：段落没了，素材引用归零之后由素材域自己扫。
+     */
+    "session.delete": async ({ sessionId }) => app.sessions.delete(sessionId),
 
     /**
      * 叫醒：已经醒着的原样交回，两次唤醒只有先到的那一次真的造执行体。

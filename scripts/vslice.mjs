@@ -7,12 +7,14 @@
  * 第十段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行，
  * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条），
  * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程，
- * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端。
+ * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端，
+ * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰。
  *
- * 端口从宿主的 stderr 读，不猜时序；十三段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十四段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,6 +60,13 @@ const REWIND_ROOT = "/tmp/vslice-root-rewind";
 const REWIND_PROJECT_DIR = resolve(REWIND_ROOT, "proj");
 const REWIND_CONFIG_FILE = resolve(REWIND_ROOT, "config.json");
 const REWIND_MODEL = "rewind-model";
+/** 第十四段自己的数据根：删项目要连带删它名下的会话，与前面几段那份库分开放 */
+const CASCADE_ROOT = "/tmp/vslice-root-cascade";
+const CASCADE_PROJECT_DIR = resolve(CASCADE_ROOT, "proj");
+const CASCADE_CONFIG_FILE = resolve(CASCADE_ROOT, "config.json");
+const CASCADE_MODEL = "cascade-model";
+/** 项目目录里那个文件：删项目不许把它删掉 */
+const CASCADE_KEPT_FILE = resolve(CASCADE_PROJECT_DIR, "note.txt");
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
 const STEP_TIMEOUT_MS = 20000;
 /** 等一片新更新时的探询间隔 */
@@ -296,6 +305,37 @@ async function writeRewindRoot(baseUrl) {
 }
 
 /**
+ * 第十四段的现场：一个端点、一条模型，全局默认指着它。
+ * 这一段的会话在投递之前先自己起个名字，自动起名就不来这一趟。
+ */
+async function writeCascadeRoot(baseUrl) {
+  const endpointId = "vslice-cascade-endpoint";
+  await writeJson(CASCADE_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice cascade endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the delete run",
+      },
+    ],
+    models: [
+      {
+        id: CASCADE_MODEL,
+        name: "Cascade Model",
+        endpointId,
+        modelName: "cascade-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: CASCADE_MODEL,
+    language: "zh",
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -494,6 +534,7 @@ let hostE;
 let hostF;
 let hostG;
 let hostH;
+let hostI;
 let titleFake;
 
 try {
@@ -1920,6 +1961,164 @@ try {
   // 放开端点，让卡着的那一轮与压在队列里那句跑完：这一段会话在收尾时不该留一条挂着的连接
   fake.hold(false);
   await otherStream.until(() => otherTurns() === 3, "both turns of the other session to end");
+  // 14 删除级联：先读代价，再删会话与项目，磁盘一个字节不碰
+  await rm(CASCADE_ROOT, { recursive: true, force: true });
+  await writeCascadeRoot(fake.url);
+
+  hostI = startHost(fake.url, CASCADE_ROOT);
+  const urlI = await hostI.url;
+  console.log(`host I ${urlI} (data root ${CASCADE_ROOT})`);
+
+  const wsClientI = createWSClient({ url: urlI });
+  stops.push(() => wsClientI.close());
+  const clientI = createTRPCClient({ links: [wsLink({ client: wsClientI })] });
+
+  await mkdir(CASCADE_PROJECT_DIR, { recursive: true });
+  const KEPT_TEXT = "删项目不该碰这个文件";
+  await writeFile(CASCADE_KEPT_FILE, `${KEPT_TEXT}\n`, "utf8");
+  const projectI = await clientI["workspace.ensure"].mutate({ cwd: CASCADE_PROJECT_DIR });
+
+  // 第一段：跑完一轮就删掉
+  const doomedBorn = await clientI["session.create"].mutate({ workspaceId: projectI.workspace.id });
+  const doomed = doomedBorn.session;
+  // 先自己起个名字：自动起名不来了，这一段的消息账只属于这几轮
+  await clientI["session.rename"].mutate({ sessionId: doomed.id, name: "第十四段被删掉的那一段" });
+  await clientI["session.wake"].mutate({ sessionId: doomed.id });
+  const doomedStream = subscribeUpdates(clientI, doomed.id);
+  await doomedStream.until(
+    () => doomedStream.updates.length > 0,
+    "the snapshot frame of the doomed session",
+  );
+  await clientI["session.push"].mutate({ sessionId: doomed.id, text: "被删掉那一段的一句话" });
+  await doomedStream.until(
+    () => turnEnd(doomedStream.updates, 0) !== undefined,
+    "the turn of the doomed session",
+  );
+
+  // 第二段：跑完一轮，再让它有一句压在队列里，最后随项目一起删掉
+  const cascadedBorn = await clientI["session.create"].mutate({
+    workspaceId: projectI.workspace.id,
+  });
+  const cascaded = cascadedBorn.session;
+  await clientI["session.rename"].mutate({
+    sessionId: cascaded.id,
+    name: "随项目一起删掉的那一段",
+  });
+  await clientI["session.wake"].mutate({ sessionId: cascaded.id });
+  const cascadedStream = subscribeUpdates(clientI, cascaded.id);
+  await cascadedStream.until(
+    () => cascadedStream.updates.length > 0,
+    "the snapshot frame of the kept session",
+  );
+  await clientI["session.push"].mutate({
+    sessionId: cascaded.id,
+    text: "随项目删掉那一段的第一句",
+  });
+  await cascadedStream.until(
+    () => turnEnd(cascadedStream.updates, 0) !== undefined,
+    "the first turn of the kept session",
+  );
+
+  // 端点先卡住：这一句被取走、那一句才压得进队列
+  fake.hold(true);
+  const requestsBeforeQueued = fake.requests.length;
+  await clientI["session.push"].mutate({ sessionId: cascaded.id, text: "卡在端点上的那一句" });
+  await cascadedStream.until(
+    () => fake.requests.length > requestsBeforeQueued,
+    "the held turn of the kept session",
+  );
+  await clientI["session.push"].mutate({ sessionId: cascaded.id, text: "压在队列里的那一句" });
+
+  const doomedCost = await clientI["session.cost"].query({ sessionId: doomed.id });
+  console.log(`session.cost (doomed) -> ${JSON.stringify(doomedCost)}`);
+  check(
+    "14.1 session.cost 交回这一段真实的消息条数 2（一问一答），assets 是 0：素材域没搬，这一格不猜",
+    doomedCost.messages === 2 && doomedCost.assets === 0,
+    "messages 2 and assets 0",
+    JSON.stringify(doomedCost),
+  );
+
+  const cascadedCost = await clientI["session.cost"].query({ sessionId: cascaded.id });
+  console.log(`session.cost (the second session) -> ${JSON.stringify(cascadedCost)}`);
+  check(
+    "14.2 还没跑完那两句也算在代价里：第二段 messages 是 4（一问一答 + 卡住那一句 + 压着那一句），assets 是 0",
+    cascadedCost.messages === 4 && cascadedCost.assets === 0,
+    "messages 4 and assets 0",
+    JSON.stringify(cascadedCost),
+  );
+
+  const deletedDoomed = await clientI["session.delete"].mutate({ sessionId: doomed.id });
+  console.log(`session.delete -> ${JSON.stringify(deletedDoomed)}`);
+  check(
+    "14.3 session.delete 交回的计数与代价对得上：messages 是 2、inbox 0、sessions 1",
+    deletedDoomed.messages === doomedCost.messages &&
+      deletedDoomed.inbox === 0 &&
+      deletedDoomed.sessions === 1,
+    `messages ${doomedCost.messages}, inbox 0 and sessions 1`,
+    JSON.stringify(deletedDoomed),
+  );
+
+  const streamEnded = await waitFor(
+    "the subscription of the deleted session to end",
+    () => doomedStream.completed,
+  );
+  const listedAfterDelete = await clientI["session.list"].query({
+    workspaceId: projectI.workspace.id,
+  });
+  const historyAfterDelete = await failureOf(() =>
+    clientI["session.history"].query({ sessionId: doomed.id }),
+  );
+  const againDeleted = await clientI["session.delete"].mutate({ sessionId: doomed.id });
+  console.log(`session.delete (again) -> ${JSON.stringify(againDeleted)}`);
+  check(
+    "14.4 删完之后 session.list 里没有它、session.history 回 not-found、再删一次仍成功且三个计数都是 0（活物也真的杀了：那一段的订阅收了尾）",
+    streamEnded === true &&
+      !listedAfterDelete.sessions.some((view) => view.id === doomed.id) &&
+      historyAfterDelete?.data?.hostCategory === "not-found" &&
+      againDeleted.messages === 0 &&
+      againDeleted.inbox === 0 &&
+      againDeleted.sessions === 0,
+    "the subscription ended, no row in the list, not-found from the history and zeroes from the second delete",
+    `ended=${String(streamEnded)}, list=${JSON.stringify(listedAfterDelete.sessions.map((view) => view.id))}, history=${JSON.stringify(historyAfterDelete?.data?.hostCategory)}, again=${JSON.stringify(againDeleted)}`,
+  );
+
+  const removedProject = await clientI["workspace.remove"].mutate({
+    workspaceId: projectI.workspace.id,
+  });
+  console.log(`workspace.remove -> ${JSON.stringify(removedProject)}`);
+  const workspacesAfter = await clientI["workspace.list"].query();
+  const sessionsAfter = await clientI["session.list"].query({});
+  check(
+    "14.5 workspace.remove 交回的计数与那一段的代价一致：sessions 1、messages 4、inbox 1",
+    removedProject.sessions === 1 &&
+      removedProject.messages === cascadedCost.messages &&
+      removedProject.inbox === 1,
+    `sessions 1, messages ${cascadedCost.messages} and inbox 1`,
+    JSON.stringify(removedProject),
+  );
+
+  check(
+    "14.6 删完之后 workspace.list 里没有这个项目，session.list 里也没有它名下的那一段",
+    !workspacesAfter.some((row) => row.id === projectI.workspace.id) &&
+      !sessionsAfter.sessions.some((view) => view.id === cascaded.id),
+    "neither the workspace nor its session is listed",
+    `workspaces ${JSON.stringify(workspacesAfter.map((row) => row.id))}, sessions ${JSON.stringify(sessionsAfter.sessions.map((view) => view.id))}`,
+  );
+
+  const dirOnDisk = statSync(CASCADE_PROJECT_DIR, { throwIfNoEntry: false });
+  const fileOnDisk = statSync(CASCADE_KEPT_FILE, { throwIfNoEntry: false });
+  const keptText = fileOnDisk?.isFile() === true ? readFileSync(CASCADE_KEPT_FILE, "utf8") : "";
+  check(
+    "14.7 磁盘上那个目录还在、里面那个文件还在、内容一字不差：删项目不碰盘",
+    dirOnDisk?.isDirectory() === true &&
+      fileOnDisk?.isFile() === true &&
+      keptText.trim() === KEPT_TEXT,
+    `the directory "${CASCADE_PROJECT_DIR}" with "${CASCADE_KEPT_FILE}" still holding "${KEPT_TEXT}"`,
+    `dir=${String(dirOnDisk?.isDirectory())} file=${String(fileOnDisk?.isFile())} text=${JSON.stringify(keptText)}`,
+  );
+
+  // 放开端点：那一段已被删掉，卡着的连接随它一起去
+  fake.hold(false);
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -1933,6 +2132,7 @@ try {
   await stopHost(hostF);
   await stopHost(hostG);
   await stopHost(hostH);
+  await stopHost(hostI);
   if (titleFake !== undefined) await titleFake.close();
   if (fake !== undefined) await fake.close();
 }
@@ -1941,5 +2141,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all thirteen steps passed");
+  console.log("all fourteen steps passed");
 }

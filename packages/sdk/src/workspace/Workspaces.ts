@@ -11,7 +11,14 @@ import { Workspace } from "./Workspace.js";
  * 这里会出什么错：今天没有任何一处往 live 里写 —— 活物的创建者要等按目录发现那一步；
  * get() 因此一律给 undefined，调用方必须处理这个分支。
  */
-export type WorkspacesDeps = Pick<App, "store">;
+export type WorkspacesDeps = Pick<App, "store" | "sessions">;
+
+/** 删一个项目连带没掉的东西：会话几段、消息几条、排队几条 */
+export interface RemovedWorkspace {
+  readonly sessions: number;
+  readonly messages: number;
+  readonly inbox: number;
+}
 
 export class Workspaces {
   private readonly live = new Map<string, Promise<Workspace>>();
@@ -50,5 +57,27 @@ export class Workspaces {
   /** 活物可能不在；在的时候只造一份 */
   get(id: string): Promise<Workspace> | undefined {
     return this.live.get(id);
+  }
+
+  /**
+   * 删一个项目：它名下的会话逐段走同一条删除路径（`Sessions.delete`），最后才删项目行。
+   * 磁盘上那个目录一个字节都不碰：项目行说的是「哪个目录被当成一个项目」，删掉行不等于删目录 ——
+   * 那里面是用户的东西。
+   * 项目不存在也算成功，三个计数都是 0。
+   * 这里会出什么错：只删项目行，指望库的外键把会话带下去 —— `messages` 与 `inbox` 没有外键，
+   * 那几行会留成孤儿；或者自己另写一份会话删除，两处对「先杀活物再划账」的顺序迟早不一样。
+   */
+  async remove(id: string): Promise<RemovedWorkspace> {
+    let sessions = 0;
+    let messages = 0;
+    let inbox = 0;
+    for (const row of this.app.store.sessions.listByWorkspace(id)) {
+      const removed = await this.app.sessions.delete(row.id);
+      sessions += removed.sessions;
+      messages += removed.messages;
+      inbox += removed.inbox;
+    }
+    this.app.store.workspaces.delete(id);
+    return { sessions, messages, inbox };
   }
 }

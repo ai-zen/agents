@@ -68,13 +68,14 @@ export class App {
     this.model = deps.model;
     this.config = new Config(deps.config);
     this.definitions = new Definitions({ paths: this.paths });
-    this.workspaces = new Workspaces({ store: this.store });
+    // 会话先装配：删项目要把会话逐段删掉，那一条路在会话域里
     this.sessions = new Sessions({
       store: this.store,
       model: this.model,
       config: this.config,
       definitions: this.definitions,
     });
+    this.workspaces = new Workspaces({ store: this.store, sessions: this.sessions });
   }
 
   /**

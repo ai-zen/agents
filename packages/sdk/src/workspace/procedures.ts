@@ -21,6 +21,11 @@ export const workspaceProcedures = {
     input: z.object({ cwd: z.string().min(1), name: z.string().min(1).optional() }),
     output: z.object({ workspace: workspaceRowSchema }),
   }),
+  "workspace.remove": procedure({
+    kind: "mutation",
+    input: z.object({ workspaceId: z.string().min(1) }),
+    output: z.object({ sessions: z.number(), messages: z.number(), inbox: z.number() }),
+  }),
 } as const;
 
 export function workspaceHandlers(app: App): HandlersOf<typeof workspaceProcedures> {
@@ -45,5 +50,12 @@ export function workspaceHandlers(app: App): HandlersOf<typeof workspaceProcedur
       }
       return { workspace: app.workspaces.ensure(absolute, name) };
     },
+
+    /**
+     * 删一个项目：它名下的会话逐段删掉（走会话域那一条），再删项目行。
+     * 磁盘上那个目录一个字节都不碰 —— 删的是「这个目录被当成一个项目」这件事，不是目录本身。
+     * 项目不存在也算成功，三个计数都是 0。
+     */
+    "workspace.remove": async ({ workspaceId }) => app.workspaces.remove(workspaceId),
   };
 }

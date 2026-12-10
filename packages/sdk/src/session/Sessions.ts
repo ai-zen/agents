@@ -38,6 +38,23 @@ export interface Rewound {
   readonly removed: number;
 }
 
+/**
+ * 删掉一段会话会没掉的东西，以及真删掉时各自去了几条。
+ * 计的是账上那几行（`session.history` 与列表读的也是这一份）：客户端先拿 `cost` 给人看，
+ * 删完拿 `delete` 的数字把那几行抹掉，两处读同一份才不会对不上。
+ */
+export interface SessionCost {
+  readonly messages: number;
+  /** 素材数。素材域还没搬，这一格恒 0 —— 是「数不出来」，不是「没有」 */
+  readonly assets: number;
+}
+
+export interface DeletedSession {
+  readonly messages: number;
+  readonly inbox: number;
+  readonly sessions: number;
+}
+
 export class Sessions {
   private readonly live = new Map<string, Promise<Session>>();
 
@@ -293,6 +310,44 @@ export class Sessions {
     }
     session.emitUpdate({ sessionUpdate: "_message_removed", messageId, removed });
     return { content, removed };
+  }
+
+  /**
+   * 删之前先读代价：几条消息、几份素材。会话不在就是 `not-found` —— 没有哪一段能算出代价。
+   * 这里会出什么错：拿内存那一份算，正在跑的那一轮多一条还没定稿的回话；或者猜一个素材数，
+   * 用户在确认框上看到的数字与删完对不上。
+   */
+  cost(id: string): SessionCost {
+    const row = this.row(id);
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `Cannot read the cost of session "${id}": no such session row`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    return { messages: this.app.store.messages.listBySession(id).length, assets: 0 };
+  }
+
+  /**
+   * 硬删一段会话：先杀活物，再把三本账划掉。会话不存在也算成功，三个计数都是 0 —— 重试一次
+   * 与真的删掉一次在调用方眼里是同一件事。
+   * 计数在动手之前取：排队账一清就数不出来了。
+   * 这里会出什么错：先删行再杀活物，那一段执行还在跑、库里已经没有它的行，投递与收尾都找不到
+   * 自己；或者只删行不删账，那几行消息成了永远查不到的孤儿。删字节不在这里：素材引用归零之后
+   * 由素材域自己扫，行与账先没了也不影响它。
+   */
+  async delete(id: string): Promise<DeletedSession> {
+    const messages = this.app.store.messages.listBySession(id).length;
+    const inbox = this.app.store.inbox.listBySession(id).length;
+    const live = this.live.get(id);
+    if (live !== undefined) (await live).kill();
+    this.app.store.inbox.clear(id);
+    this.app.store.messages.deleteBySession(id);
+    const sessions = this.row(id) === undefined ? 0 : 1;
+    this.app.store.sessions.delete(id);
+    return { messages, inbox, sessions };
   }
 
   /** 改一段不存在的会话不该静默成功：客户端会以为它改的是另一段 */
