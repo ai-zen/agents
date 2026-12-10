@@ -7,6 +7,7 @@ import {
   ChatCompletionsModel,
   MemoryBlobs,
   SqliteStore,
+  builtinSource,
   type ConfigFile,
 } from "@ai-zen/agents-sdk";
 import { runAcp } from "./acp/acp.js";
@@ -169,6 +170,8 @@ async function serve(options: ServeOptions): Promise<number> {
   });
 
   await app.start();
+  // 内置工具是这台宿主的第一个来源：没有它，真会话手上就一把工具都没有
+  app.sources.register(builtinSource(app));
   const serving = await serveHost({ app, host: LOOPBACK, port: options.port, log: writeStderr });
   writeStderr(`serving ${serving.url} (data root: ${paths.dataRoot})`);
   // 端口真的绑上了才写发现文件：绑不上就抛出去了，磁盘上不会留下一份指着死端口的地址

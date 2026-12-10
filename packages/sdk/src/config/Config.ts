@@ -49,11 +49,20 @@ export interface ConfigModelWithEndpoint {
   readonly endpoint: ConfigEndpoint;
 }
 
+/**
+ * 工具输出上限的出厂值（字符数）。
+ *
+ * 它是全局一项，不是工具参数、也不按助手分别设：模型在哪个会话里都一样，而按助手放开这一格
+ * 只会让同一台宿主上的几段会话对「多少算多」各有一套说法。
+ */
+const DEFAULT_MAX_TOOL_OUTPUT = 32_768;
+
 export class Config {
   private models = new Map<string, ConfigModel>();
   private endpoints = new Map<string, ConfigEndpoint>();
   private defaultModelId: string | null = null;
   private languageName = "";
+  private maxToolOutputValue = DEFAULT_MAX_TOOL_OUTPUT;
   private blank = true;
 
   constructor(private readonly file: ConfigFile) {}
@@ -81,6 +90,7 @@ export class Config {
     this.endpoints = endpoints;
     this.defaultModelId = textOf(document.defaultModel) ?? null;
     this.languageName = textOf(document.language) ?? "";
+    this.maxToolOutputValue = positiveOf(document.maxToolOutput) ?? DEFAULT_MAX_TOOL_OUTPUT;
     this.blank = Object.keys(document).length === 0;
   }
 
@@ -100,6 +110,14 @@ export class Config {
   /** 当前语言的标签；没配时是空串，取文案的那一处按缺省语言回落 */
   get language(): string {
     return this.languageName;
+  }
+
+  /**
+   * 一次工具调用交回给模型的正文上限（字符数）；没配就是出厂值。
+   * 写坏了（负数、零、不是数）也按出厂值走：上限为零会让每一把工具都只剩一句警告。
+   */
+  get maxToolOutput(): number {
+    return this.maxToolOutputValue;
   }
 
   /**
@@ -136,6 +154,12 @@ function readModel(value: unknown): ConfigModel | undefined {
       (level): level is string => typeof level === "string",
     ),
   };
+}
+
+/** 一格正数；不是正数就是没给 */
+function positiveOf(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  return value;
 }
 
 /** 一个端点条目；`apiKey` 允许是空串（本机端点常常不要钥匙），`baseUrl` 不行 */

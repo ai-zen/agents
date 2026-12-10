@@ -1,6 +1,7 @@
 /** SDK 的公开出口：根、域、存储契约、登记表、过程表与它们的行形状。 */
 export type { AppDeps, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
+export { builtinSource } from "./builtin/BuiltinSource.js";
 export type {
   ConfigEndpoint,
   ConfigFile,

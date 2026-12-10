@@ -11,6 +11,7 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { type Dimension, type Permissions, verdictOf } from "../definition/Permissions.js";
+import { describe } from "../shared/document.js";
 import type { Candidate, Source } from "./Sources.js";
 
 /**
@@ -87,11 +88,22 @@ function shapeOfBy(
  */
 export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: string }): Assembly {
   const sources = app.sources.list();
-  // 候选只问一次：来源那一侧可能每次问都重新算一遍，问两次就可能在两处给出不同的东西
-  const listed: { source: Source; candidates: readonly Candidate[] }[] = sources.map((source) => ({
-    source,
-    candidates: source.candidates({ cwd: request.cwd, model: request.model }),
-  }));
+  // 候选只问一次：来源那一侧可能每次问都重新算一遍，问两次就可能在两处给出不同的东西。
+  // 一个来源在候选里抛错时只跳过它：坏掉的往往是一个可选的来源（用户工具目录里某个文件的顶层
+  // 就抛），而其余来源照常装配 —— 否则这一段会话一把工具都没有，且看不出是谁的问题
+  const listed: { source: Source; candidates: readonly Candidate[] }[] = [];
+  for (const source of sources) {
+    try {
+      listed.push({
+        source,
+        candidates: source.candidates({ cwd: request.cwd, model: request.model }),
+      });
+    } catch (cause) {
+      process.stderr.write(
+        `Source "${source.id}" failed to report its candidates for "${request.cwd}": ${describe(cause)}; skipped\n`,
+      );
+    }
+  }
 
   // 名字最后归谁：后注册者胜，先注册的那一份让出来（同一次注册里后报的也一样）
   const owner = new Map<string, Source>();

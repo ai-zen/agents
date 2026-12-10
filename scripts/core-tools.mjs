@@ -5,7 +5,7 @@
  * 工具结果、以及工具拿到的 `cwd`；第二段让工具抛错，看错误折成一条工具结果、循环照样往下走。
  * 期望与实际都打出来，任何一条不过退出码 1。
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import { Agent, Message } from "../packages/core/dist/index.js";
@@ -15,6 +15,7 @@ import {
   ChatCompletionsModel,
   MemoryBlobs,
   MemoryStore,
+  builtinSource,
   coreHandlers,
 } from "../packages/sdk/dist/index.js";
 
@@ -737,6 +738,296 @@ try {
       notAllowed: notAllowed.length,
       unavailable: unavailable.length,
     }),
+  );
+
+  // ── 第七段：内置来源（builtin）与它的第一批十把工具
+  // 现场：一个真项目目录（三行的 README、一个子目录、一个 400 KiB 的大文件），十把工具从来源进来，
+  // 每一段各造一套根与一个假端点，互不干扰
+  const PROJECT = resolve(TOOLS_ROOT, "project");
+  const README_TEXT = "# 项目说明\n\n第三行：这一份会被改写\n";
+  const WRITTEN_TEXT = "改写后的第一行\n第二行\n第三行\n";
+  await mkdir(resolve(PROJECT, "src"), { recursive: true });
+  await writeFile(resolve(PROJECT, "README.md"), README_TEXT, "utf8");
+  await writeFile(resolve(PROJECT, "src", "inner.txt"), "子目录里的一个文件\n", "utf8");
+  // 四千行、每行一百来字节：字节数落在 400 KiB 那一档，任何一行都不该出现在警告里
+  const bigLines = Array.from({ length: 4_000 }, (_, index) => `line ${index} `.padEnd(100, "x"));
+  const bigFile = resolve(PROJECT, "big.txt");
+  await writeFile(bigFile, bigLines.join("\n"), "utf8");
+  const bigBytes = (await stat(bigFile)).size;
+
+  const TOOL_DEFINITIONS = {
+    "all-tools.json": {
+      id: "all-tools",
+      name: "All Tools",
+      permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+    },
+    "read-only.json": {
+      id: "read-only",
+      name: "Read Only",
+      permissions: { allow: { tools: ["read"], skills: [], subagents: [], mcps: [] } },
+    },
+  };
+
+  /** 一套「一份配置 + 一个假端点 + 一份定义」：这一段里的每一步各造一套 */
+  async function toolApp(label, replies) {
+    const fake = await startFakeLlm({ port: 0, replies });
+    fakes.push(fake);
+    const agentsDir = resolve(TOOLS_ROOT, `agents-${label}`);
+    for (const [file, document] of Object.entries(TOOL_DEFINITIONS)) {
+      await writeJson(resolve(agentsDir, file), document);
+    }
+    const app = new App({
+      store: new MemoryStore(),
+      blobs: new MemoryBlobs(),
+      config: {
+        read: async () => ({
+          endpoints: [
+            {
+              id: "tools-endpoint",
+              name: "Tools",
+              apiKey: "k",
+              baseUrl: fake.url,
+              description: "",
+            },
+          ],
+          models: [
+            {
+              id: "tools-model",
+              name: "Tools",
+              endpointId: "tools-endpoint",
+              modelName: "fake-model",
+              family: "chat-completions",
+            },
+          ],
+          defaultModel: "tools-model",
+        }),
+        write: async () => {},
+      },
+      paths: {
+        dataRoot: TOOLS_ROOT,
+        databaseFile: resolve(TOOLS_ROOT, "unused.db"),
+        blobDir: resolve(TOOLS_ROOT, "assets"),
+        configFile: resolve(TOOLS_ROOT, "config.json"),
+        agentsDir,
+      },
+    });
+    await app.start();
+    app.sources.register(builtinSource(app));
+    return { app, fake };
+  }
+
+  /** 一段挂在这个项目上的会话：名字自己起，别让自动起名多花一次请求把按序回复搅乱 */
+  async function openSession(app, agentId) {
+    const workspace = app.workspaces.ensure(PROJECT);
+    const row = app.sessions.create({ workspaceId: workspace.id, agentId });
+    app.sessions.patch(row.id, { name: `第七段 ${agentId}`, nameSource: "user" });
+    return { id: row.id, session: await app.sessions.wake(row.id) };
+  }
+
+  /** 一次回话里要调的那几把：`[id, 工具名, 参数]` */
+  const calling = (...calls) => ({
+    toolCalls: calls.map(([id, name, args]) => ({
+      id,
+      name,
+      arguments: JSON.stringify(args),
+    })),
+  });
+
+  /**
+   * 投一句、等历史长到该有的条数，交回模型在下一次请求里看到的那几条工具结果。
+   * 只取最后一次用户消息之后的那几条：请求体带的是整段历史，前几轮的工具结果也在里面。
+   */
+  async function turn(fake, session, text, wantMessages) {
+    session.push({ text });
+    await until(
+      () => session.agent.messages.length === wantMessages,
+      `a turn of ${wantMessages} messages`,
+    );
+    const messages = fake.requests.at(-1)?.body?.messages ?? [];
+    const from = messages.map((message) => message.role).lastIndexOf("user");
+    return messages
+      .slice(from + 1)
+      .filter((message) => message.role === "tool")
+      .map((message) => message.content);
+  }
+
+  // 第 1 条：`read` 拿到的正文与文件逐字相同，`cwd` 是那一段会话挂的项目目录
+  const { app: readApp, fake: readFake } = await toolApp("read", [
+    calling(["r-1", "read", { path: "README.md", range: null }], ["c-1", "cwd", {}]),
+    { content: "读完了" },
+  ]);
+  const readRun = await openSession(readApp, "all-tools");
+  const readOutputs = await turn(readFake, readRun.session, "把 README 读一遍", 5);
+  check(
+    "25 经一段真会话调 read：交回给模型的正文逐字等于文件内容；同一轮里 cwd 交回的是这个项目目录",
+    readOutputs[0] === README_TEXT && readOutputs[1] === PROJECT && PROJECT !== process.cwd(),
+    JSON.stringify({ read: README_TEXT, cwd: PROJECT }),
+    JSON.stringify(readOutputs),
+  );
+
+  // 第 2 条：超过 300 KiB 只警告、不截断，并指路 range
+  const { app: bigApp, fake: bigFake } = await toolApp("big", [
+    calling(["b-1", "read", { path: "big.txt", range: null }]),
+    { content: "太大了" },
+  ]);
+  const bigRun = await openSession(bigApp, "all-tools");
+  const bigOutputs = await turn(bigFake, bigRun.session, "读那个大文件", 4);
+  const bigAnswer = bigOutputs[0] ?? "";
+  console.log(`read (400 KiB) -> ${JSON.stringify(bigAnswer)}`);
+  check(
+    "26 超过 300 KiB 只警告不截断：正文说清是多少字节、指路 range，且一份 400 KiB 的正文没有灌回上下文",
+    bigAnswer.includes("too large") &&
+      bigAnswer.includes(String(bigBytes)) &&
+      bigAnswer.includes("range") &&
+      bigAnswer.includes("inspect_file") &&
+      !bigAnswer.includes("line 0 ") &&
+      bigAnswer.length < 1_024,
+    `a warning naming ${bigBytes} bytes and range, under 1024 characters`,
+    `${bigAnswer.length} characters: ${JSON.stringify(bigAnswer.slice(0, 200))}`,
+  );
+
+  // 第 3 条：`ls` 列得出子目录；`glob` 的基目录不存在时报错，不回一个空表
+  const { app: listApp, fake: listFake } = await toolApp("list", [
+    calling(
+      ["l-1", "ls", { path: "." }],
+      ["g-1", "glob", { pattern: "**/*.txt", path: "no-such-dir", exclude: null }],
+    ),
+    { content: "列完了" },
+  ]);
+  const listRun = await openSession(listApp, "all-tools");
+  const listOutputs = await turn(listFake, listRun.session, "看看目录里有什么", 5);
+  const listedEntries = JSON.parse(listOutputs[0] ?? "null");
+  check(
+    "27 ls 列得出子目录；glob 的基目录不存在时交回一句错误（不是空表）",
+    Array.isArray(listedEntries) &&
+      listedEntries.includes("src") &&
+      listedEntries.includes("README.md") &&
+      (listOutputs[1] ?? "").startsWith("Path does not exist:") &&
+      !(listOutputs[1] ?? "").startsWith("["),
+    '["src", "README.md", ...] and "Path does not exist: …"',
+    JSON.stringify(listOutputs),
+  );
+
+  // 第 4 条：`write` 改了第一行，再 `read` 一遍内容真的变了
+  const { app: writeApp, fake: writeFake } = await toolApp("write", [
+    calling(["w-1", "write", { path: "README.md", content: WRITTEN_TEXT }]),
+    { content: "写好了" },
+    calling(["r-2", "read", { path: "README.md", range: null }]),
+    { content: "再读一遍" },
+  ]);
+  const writeRun = await openSession(writeApp, "all-tools");
+  const wrote = await turn(writeFake, writeRun.session, "改写第一行", 4);
+  const reread = await turn(writeFake, writeRun.session, "再读一遍确认", 8);
+  check(
+    "28 write 改写 README 的第一行：工具回 success，再 read 一遍交回的是新内容（盘上也真的变了）",
+    wrote[0] === "success" &&
+      reread[0] === WRITTEN_TEXT &&
+      (await readFile(resolve(PROJECT, "README.md"), "utf8")) === WRITTEN_TEXT,
+    JSON.stringify({ wrote: "success", reread: WRITTEN_TEXT }),
+    JSON.stringify({ wrote, reread }),
+  );
+
+  // 第 5 条：`exec` 跑得出输出；跑一条 30 秒的命令再中止，1 秒内收场（杀的是进程组）
+  const { app: execApp, fake: execFake } = await toolApp("exec", [
+    calling(["e-1", "exec", { command: "echo hi", timeout: 10_000 }]),
+    { content: "跑完了" },
+    calling(["e-2", "exec", { command: "sleep 30", timeout: 60_000 }]),
+    { content: "这一句不会来" },
+  ]);
+  const execRun = await openSession(execApp, "all-tools");
+  const echoed = await turn(execFake, execRun.session, "跑一句 echo hi", 4);
+  const echoResult = JSON.parse(echoed[0] ?? "null");
+  check(
+    "29 exec 跑 echo hi：交回的结果里 stdout 是 hi，退出码 0",
+    echoResult?.stdout === "hi\n" && echoResult?.exitCode === 0 && echoResult?.killed === false,
+    JSON.stringify({ stdout: "hi\n", exitCode: 0, killed: false }),
+    JSON.stringify(echoResult),
+  );
+
+  execRun.session.push({ text: "跑一条三十秒的" });
+  // 等模型那一条带工具调用的回话落地，再给进程组一点时间起来
+  await until(() => execRun.session.agent.messages.length === 6, "the tool call to be taken");
+  await new Promise((resolveLater) => setTimeout(resolveLater, 300));
+  const cancelledAt = Date.now();
+  await coreHandlers(execApp)["session.cancel"]({ sessionId: execRun.id }, { app: execApp });
+  await until(
+    () => execRun.session.agent.messages.length === 7,
+    "the aborted turn to finish",
+    5_000,
+  );
+  const stoppedAfter = Date.now() - cancelledAt;
+  // 被中止的那一条结果不会进任何请求体（这一轮到此为止），从历史最后一条读
+  const stoppedResult = JSON.parse(textOf(execRun.session.agent.messages.at(-1)));
+  console.log(`exec (cancelled) -> ${stoppedAfter}ms, ${JSON.stringify(stoppedResult)}`);
+  check(
+    "30 sleep 30 跑到一半被 session.cancel 中止：1 秒内收场，结果里写明因中止而终止（杀的是进程组，不是等它自己跑完）",
+    stoppedAfter < 1_000 &&
+      stoppedResult?.terminated === "aborted" &&
+      stoppedResult?.killed === true,
+    'under 1000ms and terminated "aborted"',
+    JSON.stringify({ stoppedAfter, stoppedResult }),
+  );
+
+  // 第 6 条：定义只 allow read 时，write 既不在工具表里、也点名也点不到
+  const { app: narrowApp, fake: narrowFake } = await toolApp("narrow", [
+    calling(
+      ["w-2", "write", { path: "README.md", content: "不许写" }],
+      ["r-3", "read", { path: "README.md", range: null }],
+    ),
+    { content: "试过了" },
+  ]);
+  const narrowRun = await openSession(narrowApp, "read-only");
+  const narrowOutputs = await turn(narrowFake, narrowRun.session, "试着写一下再读一下", 5);
+  const onDisk = await readFile(resolve(PROJECT, "README.md"), "utf8");
+  const narrowReport = await coreHandlers(narrowApp)["host.diagnostics"](
+    { sessionId: narrowRun.id },
+    { app: narrowApp },
+  );
+  const writeRejection = narrowReport.report.find((entry) => entry.name === "write");
+  console.log(`host.diagnostics (read-only) -> ${JSON.stringify(narrowReport.report)}`);
+  check(
+    "31 权限那一趟在真会话上成立：只 allow read 时 write 点名点不到（no such tool），报告里它是 not-allowed，而 read 照常读得到",
+    (narrowOutputs[0] ?? "").includes("no such tool") &&
+      writeRejection?.why === "not-allowed" &&
+      writeRejection.dimension === "tools" &&
+      narrowReport.report.every((entry) => entry.name !== "read") &&
+      narrowOutputs[1] === onDisk,
+    "no such tool for write, not-allowed in the report, and read still working",
+    JSON.stringify({ toolOutput: narrowOutputs, writeRejection }),
+  );
+
+  // 第 7 条：一个在 candidates 里抛错的来源不拖垮整趟装配
+  const { app: brokenApp, fake: brokenFake } = await toolApp("broken", [
+    calling(["c-2", "cwd", {}]),
+    { content: "知道了" },
+  ]);
+  brokenApp.sources.register({
+    id: "broken",
+    discover: async () => {},
+    candidates: () => {
+      throw new Error("this source is broken on purpose");
+    },
+    instantiate: () => [],
+  });
+  const stderrLines = [];
+  const writeStderr = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk) => {
+    stderrLines.push(String(chunk));
+    return true;
+  };
+  let brokenRun;
+  try {
+    brokenRun = await openSession(brokenApp, "all-tools");
+  } finally {
+    process.stderr.write = writeStderr;
+  }
+  const brokenOutputs = await turn(brokenFake, brokenRun.session, "你在哪个目录", 4);
+  check(
+    "32 一个在 candidates 里抛错的来源只让自己出局：另一段会话照常拿到 read / cwd，stderr 里有一句说清是谁坏了",
+    brokenOutputs[0] === PROJECT &&
+      stderrLines.some((line) => line.includes("broken") && line.includes("skipped")),
+    `cwd "${PROJECT}" and a stderr line naming "broken"`,
+    JSON.stringify({ outputs: brokenOutputs, stderr: stderrLines }),
   );
 } catch (cause) {
   failures.push("the run did not finish");

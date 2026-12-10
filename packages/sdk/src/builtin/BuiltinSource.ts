@@ -1,0 +1,72 @@
+/**
+ * `builtin` 来源：这十把内置工具无条件登记，能不能用由装配那三道筛说。
+ *
+ * 一个类一份实例：这些工具没有按目录的状态，目录每次调用现取（`ToolCallContext.cwd`），
+ * 所以一台宿主上一份实例就够，几个项目并行也不会串。
+ * 这里会出什么错：在 `candidates` 里现造工具，一次装配会把没放行的那几个也造一遍；
+ * 或者把配置值抄进实例（上限在构造时读一次），配置改了之后工具还在按旧数走。
+ */
+import type { Tool } from "@ai-zen/agents-core";
+
+import type { App } from "../app/App.js";
+import type { Config } from "../config/Config.js";
+import type { Candidates, Source } from "../workspace/Sources.js";
+import { CwdTool } from "./CwdTool.js";
+import { ExecTool } from "./ExecTool.js";
+import { ExistTool } from "./ExistTool.js";
+import { GlobTool } from "./GlobTool.js";
+import { InspectFileTool } from "./InspectFileTool.js";
+import { LsTool } from "./LsTool.js";
+import { MkdirTool } from "./MkdirTool.js";
+import { ReadTool } from "./ReadTool.js";
+import { RmTool } from "./RmTool.js";
+import { WriteTool } from "./WriteTool.js";
+
+/** 注册表：这里的顺序就是它们出现在模型面前的那个次序 */
+const TOOL_CLASSES: readonly (new (config: Config) => Tool)[] = [
+  CwdTool,
+  ReadTool,
+  InspectFileTool,
+  WriteTool,
+  ExecTool,
+  MkdirTool,
+  RmTool,
+  GlobTool,
+  LsTool,
+  ExistTool,
+];
+
+/** 一台宿主一份：来源按目录登记一次，实例在第一次被问到候选时才造 */
+export function builtinSource(app: Pick<App, "config">): Source {
+  return new BuiltinSource(app);
+}
+
+class BuiltinSource implements Source {
+  readonly id = "builtin";
+  private instances: readonly Tool[] | undefined;
+
+  constructor(private readonly app: Pick<App, "config">) {}
+
+  /** 这十把是静态的：不连服务器、不读目录，发现这一步没有事可做 */
+  async discover(): Promise<void> {}
+
+  candidates(): Candidates {
+    return this.list.map((tool) => ({ name: tool.name, dimension: "tools", tool }));
+  }
+
+  /** 只造过了三道筛的那几个，按 `names` 的次序交回 */
+  instantiate(ctx: { readonly names: readonly string[] }): readonly Tool[] {
+    const byName = new Map(this.list.map((tool) => [tool.name, tool]));
+    const chosen: Tool[] = [];
+    for (const name of ctx.names) {
+      const tool = byName.get(name);
+      if (tool !== undefined) chosen.push(tool);
+    }
+    return chosen;
+  }
+
+  private get list(): readonly Tool[] {
+    this.instances ??= TOOL_CLASSES.map((Cls) => new Cls(this.app.config));
+    return this.instances;
+  }
+}
