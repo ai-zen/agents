@@ -11,7 +11,9 @@ import { workspaceRowSchema, type WorkspaceRow } from "../workspace/records.js";
 import type {
   AssetsStore,
   CredentialsStore,
+  InboxEntry,
   InboxStore,
+  MessageRow,
   MessagesStore,
   NoticesStore,
   SearchStore,
@@ -224,17 +226,30 @@ export class SqliteStore implements Store {
         )
         .run(id, sessionId, sessionId, JSON.stringify(message));
     },
-    get: (id) => jsonOfRow(this.db.prepare("SELECT payload FROM messages WHERE id = ?").get(id)),
+    get: (id) =>
+      jsonOfRow(this.db.prepare("SELECT payload FROM messages WHERE id = ?").get(id)) as
+        MessageRow | undefined,
     listBySession: (sessionId, options) => {
       const after = options?.after;
-      if (after === undefined) return this.payloadsBySession("messages", sessionId, -1);
+      if (after === undefined) return this.payloadsBySession<MessageRow>("messages", sessionId, -1);
       const found = this.db
         .prepare("SELECT seq FROM messages WHERE id = ? AND sessionId = ?")
         .get(after, sessionId)?.seq;
       // `after` 那条认不出来时退回整段历史
       const from = typeof found === "number" ? found : -1;
-      return this.payloadsBySession("messages", sessionId, from);
+      return this.payloadsBySession<MessageRow>("messages", sessionId, from);
     },
+    /** `key` 在载荷里，不在真列上：它只在重投那一查用得上，而这一查本来就是一段会话之内的 */
+    byKey: (sessionId, key) =>
+      jsonOfRow(
+        this.db
+          .prepare(
+            `SELECT payload FROM messages
+             WHERE sessionId = ? AND json_extract(payload, '$.key') = ?
+             ORDER BY seq LIMIT 1`,
+          )
+          .get(sessionId, key),
+      ) as MessageRow | undefined,
     deleteBySession: (sessionId) => {
       this.db.prepare("DELETE FROM messages WHERE sessionId = ?").run(sessionId);
     },
@@ -252,7 +267,7 @@ export class SqliteStore implements Store {
         )
         .run(id, sessionId, sessionId, JSON.stringify(entry));
     },
-    listBySession: (sessionId) => this.payloadsBySession("inbox", sessionId, -1),
+    listBySession: (sessionId) => this.payloadsBySession<InboxEntry>("inbox", sessionId, -1),
     delete: (id) => {
       this.db.prepare("DELETE FROM inbox WHERE id = ?").run(id);
     },
@@ -318,15 +333,16 @@ export class SqliteStore implements Store {
   /**
    * 一段会话里 `seq` 大于 `afterSeq` 的那些条，按插入序。`messages` 与 `inbox` 两张表同形，
    * 表名只在这一个地方拼进来，不从外部带。
+   * 载荷在这里不逐格验：这两组的形状由写它的那一拍保证，这里只是原样读回来。
    */
-  private payloadsBySession(
+  private payloadsBySession<T>(
     table: "messages" | "inbox",
     sessionId: string,
     afterSeq: number,
-  ): unknown[] {
+  ): T[] {
     return this.db
       .prepare(`SELECT payload FROM ${table} WHERE sessionId = ? AND seq > ? ORDER BY seq`)
       .all(sessionId, afterSeq)
-      .map(jsonOf);
+      .map((row) => jsonOf(row) as T);
   }
 }

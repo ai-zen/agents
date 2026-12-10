@@ -1,9 +1,10 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走六段 —— 空表、建会话、没唤醒就投递被拒、
- * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，最后关掉宿主再起一台，看行还在不在原处。
+ * 纵切自验：起一台假模型端点与一台真宿主，走七段 —— 空表、建会话、没唤醒就投递被拒、
+ * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，关掉宿主再起一台看行还在不在原处，
+ * 最后一段看投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条。
  *
- * 端口从宿主的 stderr 读，不猜时序；六段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
- * 全程只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
+ * 端口从宿主的 stderr 读，不猜时序；七段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
@@ -186,6 +187,30 @@ function turnEnd(updates, from) {
   return undefined;
 }
 
+/** 这一条流上「这一轮开跑」那一片出现过几次 */
+function runningCount(frames) {
+  return frames.filter(
+    (update) => update.sessionUpdate === "state_update" && update.state === "running",
+  ).length;
+}
+
+/**
+ * 等着看某件事不发生：`ms` 之内那个判断始终不成立就算过。重投那一句若真的进了队列，下一轮会在
+ * 这一段时间里打出 running，并再打一次端点。
+ */
+async function staysQuiet(predicate, what, ms = 1000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (predicate()) throw new Error(`"${what}" happened while it should not have`);
+    await sleep(POLL_MS);
+  }
+}
+
+/** 一条历史里那句话：这一笔的块只有文本块 */
+function textOf(entry) {
+  return entry.content.map((block) => block.text).join("");
+}
+
 /**
  * 一段流该有的四样，逐条打印。`numbers` 是这四条检查各自编号，两段流各有自己的编号。
  */
@@ -355,10 +380,16 @@ try {
   );
 
   const stream = subscribeUpdates(client, session.id);
+  /**
+   * 第四、五段只看一轮之内的片：投递那一句自己的 `user_message` 落在 running 之前，它属于第七段
+   * 要查的那件事，不属于这里「一段流该有的四样」。
+   */
+  const turnFrames = () =>
+    stream.updates.filter((update) => update.sessionUpdate !== "user_message");
   // 订阅挂稳（快照到了）再投：流是「快照加变化」，挂上来之前发生的那一段不会重放
   await stream.until(() => stream.updates.length > 0, "the snapshot frame");
   await client["session.push"].mutate({ sessionId: session.id, text: "说一句话" });
-  await stream.until(() => turnEnd(stream.updates, 0) !== undefined, "the first turn to end");
+  await stream.until(() => turnEnd(turnFrames(), 0) !== undefined, "the first turn to end");
 
   const snapshot = stream.updates[0];
   check(
@@ -371,18 +402,18 @@ try {
     JSON.stringify(snapshot),
   );
 
-  const firstEnd = turnEnd(stream.updates, 0);
-  checkSegment(["4.3", "4.4", "4.5", "4.6"], stream.updates.slice(1, firstEnd + 1), REPLY);
+  const firstEnd = turnEnd(turnFrames(), 0);
+  checkSegment(["4.3", "4.4", "4.5", "4.6"], turnFrames().slice(1, firstEnd + 1), REPLY);
 
   // 5 同一段会话再投一句：同一条订阅上再收一段完整的流，中间隔着上一段的 idle
   await client["session.push"].mutate({ sessionId: session.id, text: "再说一句" });
   await stream.until(
-    () => turnEnd(stream.updates, firstEnd + 1) !== undefined,
+    () => turnEnd(turnFrames(), firstEnd + 1) !== undefined,
     "the second turn to end",
   );
 
-  const beforeSecond = stream.updates[firstEnd];
-  const headOfSecond = stream.updates[firstEnd + 1];
+  const beforeSecond = turnFrames()[firstEnd];
+  const headOfSecond = turnFrames()[firstEnd + 1];
   check(
     "5.1 第二段紧接在上一段收尾之后：前一条是 idle，这一段第一条是 running —— 轮与轮之间的边界就在这一对",
     beforeSecond !== undefined &&
@@ -395,10 +426,10 @@ try {
     `${JSON.stringify(beforeSecond)} then ${JSON.stringify(headOfSecond)}`,
   );
 
-  const secondEnd = turnEnd(stream.updates, firstEnd + 1);
+  const secondEnd = turnEnd(turnFrames(), firstEnd + 1);
   checkSegment(
     ["5.2", "5.3", "5.4", "5.5"],
-    stream.updates.slice(firstEnd + 1, secondEnd + 1),
+    turnFrames().slice(firstEnd + 1, secondEnd + 1),
     REPLY,
   );
 
@@ -471,6 +502,135 @@ try {
     `id ${bornA.workspace.id} and ${before.length} rows`,
     `id ${again.workspace.id} and ${afterEnsure.length} rows`,
   );
+
+  // 7 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条
+  const seventh = await clientB["session.create"].mutate({ workspaceId: ensured.workspace.id });
+  const seventhId = seventh.session.id;
+  await clientB["session.wake"].mutate({ sessionId: seventhId });
+  const seventhStream = subscribeUpdates(clientB, seventhId);
+  await seventhStream.until(
+    () => seventhStream.updates.length > 0,
+    "the snapshot frame of the seventh session",
+  );
+
+  const KEY = "vslice-idempotency-key";
+  const SENTENCE = "落库这一句";
+  const sent = await clientB["session.push"].mutate({
+    sessionId: seventhId,
+    text: SENTENCE,
+    idempotencyKey: KEY,
+  });
+  console.log(`session.push -> ${JSON.stringify(sent)}`);
+  check(
+    "7.1 session.push 交回这条用户消息的 messageId",
+    typeof sent.messageId === "string" && sent.messageId.length > 0,
+    "a non-empty messageId",
+    JSON.stringify(sent),
+  );
+
+  await seventhStream.until(
+    () => turnEnd(seventhStream.updates, 0) !== undefined,
+    "the seventh turn to end",
+  );
+
+  const userAt = seventhStream.updates.findIndex(
+    (update) => update.sessionUpdate === "user_message",
+  );
+  const said = userAt < 0 ? undefined : seventhStream.updates[userAt];
+  const chunkAt = seventhStream.updates.findIndex(
+    (update) => update.sessionUpdate === "agent_message_chunk",
+  );
+  check(
+    "7.2 订阅上收到一条 user_message，messageId 与投递交回的那个相同",
+    said !== undefined && said.messageId === sent.messageId,
+    `one user_message with messageId "${sent.messageId}"`,
+    `${JSON.stringify(said)}`,
+  );
+  check(
+    "7.3 那条 user_message 的 content 就是那一句话：一个 text 块",
+    said !== undefined &&
+      Array.isArray(said.content) &&
+      said.content.length === 1 &&
+      said.content[0].type === "text" &&
+      said.content[0].text === SENTENCE,
+    `one text block with "${SENTENCE}"`,
+    JSON.stringify(said?.content),
+  );
+  check(
+    "7.4 那条 user_message 在第一条 agent_message_chunk 之前",
+    userAt >= 0 && chunkAt >= 0 && userAt < chunkAt,
+    "the user_message before the first chunk",
+    `user_message at ${userAt}, first chunk at ${chunkAt}`,
+  );
+
+  const history = await clientB["session.history"].query({ sessionId: seventhId });
+  console.log(`session.history -> ${JSON.stringify(history.messages)}`);
+  const asked = history.messages[0];
+  const answered = history.messages[1];
+  check(
+    "7.5 history 至少两条：第一条是用户说的那句话，第二条是假端点的回复",
+    history.messages.length >= 2 &&
+      asked !== undefined &&
+      asked.role === "user" &&
+      textOf(asked) === SENTENCE &&
+      answered !== undefined &&
+      answered.role === "assistant" &&
+      textOf(answered) === REPLY,
+    `two or more messages: a user one with "${SENTENCE}" then an assistant one with "${REPLY}"`,
+    `${history.messages.length} messages: ${JSON.stringify(history.messages)}`,
+  );
+
+  const requestsBefore = fake.requests.length;
+  const runningBefore = runningCount(seventhStream.updates);
+  const repeated = await clientB["session.push"].mutate({
+    sessionId: seventhId,
+    text: SENTENCE,
+    idempotencyKey: KEY,
+  });
+  console.log(`session.push (same key) -> ${JSON.stringify(repeated)}`);
+  check(
+    "7.6 同一把幂等键重投同一句话，交回同一个 messageId",
+    repeated.messageId === sent.messageId,
+    `messageId "${sent.messageId}"`,
+    `messageId "${repeated.messageId}"`,
+  );
+
+  await staysQuiet(
+    () => runningCount(seventhStream.updates) > runningBefore,
+    "a new turn after the repeated delivery",
+  );
+  const historyAfter = await clientB["session.history"].query({ sessionId: seventhId });
+  check(
+    "7.7 重投之后 history 的条数不变",
+    historyAfter.messages.length === history.messages.length,
+    `${history.messages.length} messages`,
+    `${historyAfter.messages.length} messages`,
+  );
+  check(
+    "7.8 重投没有让假端点多收一次请求：那一句没有第二次入队",
+    fake.requests.length === requestsBefore,
+    `${requestsBefore} requests`,
+    `${fake.requests.length} requests`,
+  );
+
+  const different = await failureOf(() =>
+    clientB["session.push"].mutate({
+      sessionId: seventhId,
+      text: "同一把键换了一句话",
+      idempotencyKey: KEY,
+    }),
+  );
+  const differentData = different?.data ?? {};
+  check(
+    '7.9 同一把幂等键换了内容被拒，hostCategory "invalid-params"、hostCode "idempotency-key-mismatch"',
+    different !== undefined &&
+      differentData.hostCategory === "invalid-params" &&
+      differentData.hostCode === "idempotency-key-mismatch",
+    `hostCategory "invalid-params", hostCode "idempotency-key-mismatch"`,
+    different === undefined
+      ? "no error, the delivery went through"
+      : `hostCategory ${JSON.stringify(differentData.hostCategory)} hostCode ${JSON.stringify(differentData.hostCode)} message ${JSON.stringify(different.message)}`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -485,5 +645,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all six steps passed");
+  console.log("all seven steps passed");
 }

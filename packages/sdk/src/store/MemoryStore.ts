@@ -3,7 +3,9 @@ import type { SessionRow } from "../session/records.js";
 import type {
   AssetsStore,
   CredentialsStore,
+  InboxEntry,
   InboxStore,
+  MessageRow,
   MessagesStore,
   NoticesStore,
   SearchStore,
@@ -16,13 +18,13 @@ import type { WorkspaceRow } from "../workspace/records.js";
 /** 一条消息在内存里的落脚处：它属于哪段会话，以及那一整条载荷。 */
 interface MessageSlot {
   sessionId: string;
-  message: unknown;
+  message: MessageRow;
 }
 
 /** 一条待取件在内存里的落脚处：它的 id 与那一整条载荷。 */
 interface InboxSlot {
   id: string;
-  entry: unknown;
+  entry: InboxEntry;
 }
 
 /**
@@ -86,20 +88,16 @@ export class MemoryStore implements Store {
 
   readonly messages: MessagesStore = {
     upsert: (sessionId, message) => {
-      const id = (message as { id?: unknown } | null | undefined)?.id;
-      if (typeof id !== "string") {
-        throw new Error(`消息载荷没有字符串 id，内存实现按 id 建键：${sessionId}`);
-      }
-      const known = this.messageRows.has(id);
-      this.messageRows.set(id, { sessionId, message });
+      const known = this.messageRows.has(message.id);
+      this.messageRows.set(message.id, { sessionId, message });
       // 同一条 id 反复写只换载荷，不动它在会话里的位置
       if (known) return;
       const seq = this.messageSeq.get(sessionId);
       if (seq === undefined) {
-        this.messageSeq.set(sessionId, [id]);
+        this.messageSeq.set(sessionId, [message.id]);
         return;
       }
-      seq.push(id);
+      seq.push(message.id);
     },
     get: (id) => this.messageRows.get(id)?.message,
     listBySession: (sessionId, options) => {
@@ -108,12 +106,21 @@ export class MemoryStore implements Store {
       const after = options?.after;
       const at = after === undefined ? -1 : seq.indexOf(after);
       const ids = at < 0 ? seq : seq.slice(at + 1);
-      const out: unknown[] = [];
+      const out: MessageRow[] = [];
       for (const id of ids) {
         const slot = this.messageRows.get(id);
         if (slot !== undefined) out.push(slot.message);
       }
       return out;
+    },
+    byKey: (sessionId, key) => {
+      const seq = this.messageSeq.get(sessionId);
+      if (seq === undefined) return undefined;
+      for (const id of seq) {
+        const message = this.messageRows.get(id)?.message;
+        if (message?.key === key) return message;
+      }
+      return undefined;
     },
     deleteBySession: (sessionId) => {
       const seq = this.messageSeq.get(sessionId);
@@ -125,16 +132,12 @@ export class MemoryStore implements Store {
 
   readonly inbox: InboxStore = {
     insert: (sessionId, entry) => {
-      const id = (entry as { id?: unknown } | null | undefined)?.id;
-      if (typeof id !== "string") {
-        throw new Error(`待取件没有字符串 id，内存实现按 id 删除：${sessionId}`);
-      }
       const list = this.inboxRows.get(sessionId);
       if (list === undefined) {
-        this.inboxRows.set(sessionId, [{ id, entry }]);
+        this.inboxRows.set(sessionId, [{ id: entry.id, entry }]);
         return;
       }
-      list.push({ id, entry });
+      list.push({ id: entry.id, entry });
     },
     listBySession: (sessionId) => {
       const list = this.inboxRows.get(sessionId);

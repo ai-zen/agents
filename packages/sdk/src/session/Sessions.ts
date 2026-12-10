@@ -80,7 +80,9 @@ export class Sessions {
       throw new AgentError("model-missing", `Cannot wake session "${id}": the host has no model`);
     }
 
-    const created = Promise.resolve(new Session({ sessions: this }, id, model));
+    const created = Promise.resolve(
+      new Session({ sessions: this, store: this.app.store }, id, model),
+    );
     this.live.set(id, created);
     return created;
   }

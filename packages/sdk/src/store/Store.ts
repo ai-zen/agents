@@ -1,4 +1,6 @@
 /** 存储契约：八个问题组加一个事务口与一个关闭口，另加按内容寻址的字节通道。 */
+import type { AgentNS } from "@ai-zen/agents-core";
+
 import type { SessionRow } from "../session/records.js";
 import type { WorkspaceRow } from "../workspace/records.js";
 
@@ -22,20 +24,45 @@ export interface SessionsStore {
   delete(id: string): void;
 }
 
-/** 消息那一组。载荷是内核对外的消息形状，内核还没搬，先一律 unknown */
+/**
+ * 一行消息：内核那条消息，加上投递那一次带进来的幂等键。
+ * 键跟着这条消息一起活着：它在，同一个键重投就不该多出第二条。
+ * 这里会出什么错：把键另存一处（一个不随消息删的索引、一张永不清理的表），消息删了而键留着，
+ * 重投会拿到一个已经不存在的 messageId，客户端就此以为那一句还在。
+ */
+export interface MessageRow extends AgentNS.Message {
+  readonly key?: string;
+}
+
+/**
+ * 队列里的一条待取件：还没被取走的那一句话。
+ * 它在这一行就是队列的账：取件那一刻这一行删掉，队列里不再有它。
+ */
+export interface InboxEntry {
+  /** 就是那条用户消息的 id：库里这一行的键，取件时按它删 */
+  readonly id: string;
+  readonly content: AgentNS.ContentBlock[];
+  readonly createdAt: number;
+  /** 投递那一次带的幂等键。这一行活不过取件，所以认得这把键的不在这里 */
+  readonly key?: string;
+}
+
+/** 消息那一组 */
 export interface MessagesStore {
   /** 同一个 id 会反复写：流式那条边生成边落库，每次整条覆盖 */
-  upsert(sessionId: string, message: unknown): void;
-  get(id: string): unknown;
+  upsert(sessionId: string, message: MessageRow): void;
+  get(id: string): MessageRow | undefined;
   /** after 那条认不出来时退回整段历史 */
-  listBySession(sessionId: string, options?: { after?: string }): unknown[];
+  listBySession(sessionId: string, options?: { after?: string }): MessageRow[];
+  /** 这一段会话里带着这把幂等键的那一条；没有就是 undefined */
+  byKey(sessionId: string, key: string): MessageRow | undefined;
   deleteBySession(sessionId: string): void;
 }
 
 /** 还没被取走的那几条话：进程重启之后它们还在等 */
 export interface InboxStore {
-  insert(sessionId: string, entry: unknown): void;
-  listBySession(sessionId: string): unknown[];
+  insert(sessionId: string, entry: InboxEntry): void;
+  listBySession(sessionId: string): InboxEntry[];
   delete(id: string): void;
   clear(sessionId: string): void;
 }

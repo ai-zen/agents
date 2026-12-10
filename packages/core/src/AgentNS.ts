@@ -63,6 +63,14 @@ export namespace AgentNS {
   /** 对外报的那一格：`pending` 是「还有输入没被取走」，`working` 是正在跑这一轮 */
   export type AgentState = "working" | "pending" | "idle";
 
+  /**
+   * 一条消息报给订阅方的两个时刻。用户那条插进去正文就定了，所以只报 `finished` 一次；
+   * assistant 那条先报 `created`（正文还空）、定稿时再报一次。
+   * 这里会出什么错：只给消息不给相位，订阅方要靠「这个 id 见过没有」自己猜哪一次是定稿，
+   * 而订阅是半路挂上来的，见过没见过取决于挂上来的时刻，不在消息身上。
+   */
+  export type MessagePhase = "created" | "finished";
+
   /** 常驻（再来一次还用同一个执行体）还是只用一次（跑完就关门） */
   export type AgentLifetime = "resident" | "one-shot";
 }

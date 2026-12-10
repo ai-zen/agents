@@ -21,12 +21,14 @@ export class Message implements AgentNS.Message {
   usage?: AgentNS.Usage;
 
   constructor(init: {
+    /** 交上来就用它当 id：投递口拿到外面给的 id 时，要的是「这条消息就是那一条」 */
+    id?: string;
     role: AgentNS.Role;
     content: AgentNS.ContentBlock[];
     finish_reason?: string;
     usage?: AgentNS.Usage;
   }) {
-    this.id = newMessageId();
+    this.id = init.id ?? newMessageId();
     this.createdAt = Date.now();
     this.role = init.role;
     this.content = init.content;

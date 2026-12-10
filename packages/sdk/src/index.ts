@@ -29,7 +29,9 @@ export type {
   AssetsStore,
   Blobs,
   CredentialsStore,
+  InboxEntry,
   InboxStore,
+  MessageRow,
   MessagesStore,
   NoticesStore,
   SearchStore,
@@ -44,7 +46,9 @@ export { Workspace } from "./workspace/Workspace.js";
 export { Workspaces } from "./workspace/Workspaces.js";
 export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./session/updates.js";
 export {
+  onlineBlocks,
   sessionUpdateFrameSchema,
   sessionUpdateSchema,
   stopReasonSchema,
+  textBlockSchema,
 } from "./session/updates.js";

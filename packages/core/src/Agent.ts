@@ -13,8 +13,9 @@ export interface AgentDeps {
 /**
  * 执行体：外循环取件，一次请求把回来的增量一面交给订阅方、一面拼进一条 assistant 消息。
  *
- * 队列在内存里；投递不唤醒也不等它跑，什么时候跑由调用方决定：常驻的那一个由会话里的泵
- * 一条一条调 `step`，只用一次的那一个由 `runOnce` 跑空队列。
+ * 队列在内存里，里面放的是消息 id：投递那一刻那条用户消息就进了历史，队列只是排着等它轮到。
+ * 投递不唤醒也不等它跑，什么时候跑由调用方决定：常驻的那一个由会话里的泵一条一条调 `step`，
+ * 只用一次的那一个由 `runOnce` 跑空队列。
  */
 export class Agent {
   private readonly model: Model;
@@ -22,7 +23,10 @@ export class Agent {
   private readonly inbox: string[] = [];
   private readonly history: AgentNS.Message[] = [];
   private readonly deltaListeners = new Set<(messageId: string, delta: AgentNS.Delta) => void>();
-  private readonly messageListeners = new Set<(message: AgentNS.Message) => void>();
+  private readonly messageListeners = new Set<
+    (message: AgentNS.Message, phase: AgentNS.MessagePhase) => void
+  >();
+  private readonly takeListeners = new Set<(messageId: string) => void>();
   private readonly stateListeners = new Set<(state: AgentNS.AgentState) => void>();
   private stateValue: AgentNS.AgentState = "idle";
   private closed = false;
@@ -42,14 +46,29 @@ export class Agent {
     return this.history;
   }
 
-  /** 投递就返回 */
-  push(text: string): void {
+  /**
+   * 投递一句话，交回这条用户消息的 id（没给就现造一个）。
+   * 消息在这里就进历史，并且订阅方已经为它报过一次：接受即插入，`push` 返回之后读到的历史里
+   * 已经有这一句。
+   * 这里会出什么错：把建消息推到取件那一拍，客户端拿着交回的 id 去读历史、或者去比对刚刚收到
+   * 的那条更新，两边都还没有它。
+   */
+  push(text: string, messageId?: string): string {
     if (this.closed) {
       throw new AgentError("agent-closed", "Cannot accept input: the agent is closed");
     }
-    this.inbox.push(text);
+    const message = new Message({
+      id: messageId,
+      role: "user",
+      content: [{ type: "text", text }],
+    });
+    this.history.push(message);
+    // 用户那条的正文不会再变，所以报的是定稿，而且只有这一次；assistant 那条另有新建那一次
+    for (const listener of this.messageListeners) listener(message, "finished");
+    this.inbox.push(message.id);
     this.setState("pending");
     this.wakeArrival();
+    return message.id;
   }
 
   /**
@@ -61,10 +80,10 @@ export class Agent {
    * 一段会话于是变成一串互不相干的执行，两条订阅会各跑一趟抢同一个队列。
    */
   async step(): Promise<boolean> {
-    const text = await this.take();
-    if (text === undefined) return false;
+    const messageId = await this.take();
+    if (messageId === undefined) return false;
     try {
-      await this.runTurn(text);
+      await this.runTurn(messageId);
     } finally {
       this.setState(this.inbox.length > 0 ? "pending" : "idle");
     }
@@ -100,15 +119,28 @@ export class Agent {
   }
 
   /**
-   * 一条 assistant 消息报两次：新建时一次、定稿时一次，两次给的是同一个对象。
+   * 一条 assistant 消息报两次：新建时一次、定稿时一次，两次给的是同一个对象，靠 `phase` 分开。
    * 定稿是这一轮 `model.run` 收完那一刻，此时 `applyChunk` 已经把 `finish_reason` 与 `usage` 落在
-   * 这条消息上；这一轮抛了错就没有定稿这一次。
+   * 这条消息上；这一轮抛了错就没有定稿这一次。用户那条只报一次，相位是 `finished`。
    * 这里会出什么错：只在定稿时报，订阅方在流走完之前一个字都看不到；只报新建，收到的那条正文永远是空的。
    */
-  onMessage(listener: (message: AgentNS.Message) => void): () => void {
+  onMessage(listener: (message: AgentNS.Message, phase: AgentNS.MessagePhase) => void): () => void {
     this.messageListeners.add(listener);
     return () => {
       this.messageListeners.delete(listener);
+    };
+  }
+
+  /**
+   * 一条排队条目被取走的那一刻报到这一处，给的是那条用户消息的 id；交回的那个函数把这一处订阅摘掉。
+   * 取走之后它就不再排队了 —— 队列的账要在这一拍划掉，而不是等到这一轮跑完。
+   * 这里会出什么错：等到跑完再报，中途崩掉的那一轮回来时队列里已经没有它、账上却还有，
+   * 库里那一行就成了永远删不掉的一条。
+   */
+  onTake(listener: (messageId: string) => void): () => void {
+    this.takeListeners.add(listener);
+    return () => {
+      this.takeListeners.delete(listener);
     };
   }
 
@@ -137,8 +169,11 @@ export class Agent {
 
   private async take(): Promise<string | undefined> {
     for (;;) {
-      const text = this.inbox.shift();
-      if (text !== undefined) return text;
+      const messageId = this.inbox.shift();
+      if (messageId !== undefined) {
+        for (const listener of this.takeListeners) listener(messageId);
+        return messageId;
+      }
       if (this.closed) return undefined;
       await new Promise<void>((resolve) => {
         this.arrival = resolve;
@@ -148,14 +183,21 @@ export class Agent {
     }
   }
 
-  private async runTurn(text: string): Promise<void> {
-    this.history.push(new Message({ role: "user", content: [{ type: "text", text }] }));
-    // 请求体拿的是此刻的整段历史：回话那条消息随后才进 history，它不该出现在这次请求里
-    const request: ChatRequest = { messages: [...this.history], tools: [] };
+  private async runTurn(messageId: string): Promise<void> {
+    const at = this.history.findIndex((message) => message.id === messageId);
+    if (at < 0) {
+      throw new AgentError(
+        "message-missing",
+        `Cannot run the turn: message "${messageId}" is not in the history`,
+      );
+    }
+    // 请求体拿到这一句为止：取走它之后到开跑之前可能又投了几句，那几句各有自己的一轮，
+    // 混进这一次请求，模型会在一条回话里答两个问题
+    const request: ChatRequest = { messages: this.history.slice(0, at + 1), tools: [] };
     const reply = new Message({ role: "assistant", content: [] });
     this.history.push(reply);
     // 新建：此刻正文还是空的，要等定稿那一次才有内容
-    for (const listener of this.messageListeners) listener(reply);
+    for (const listener of this.messageListeners) listener(reply, "created");
     this.setState("working");
 
     for await (const delta of this.model.run(request)) {
@@ -165,6 +207,6 @@ export class Agent {
       applyChunk(reply, delta);
     }
     // 定稿：这一轮的流收完了，上面那条循环已经把每一片拼进了同一条消息
-    for (const listener of this.messageListeners) listener(reply);
+    for (const listener of this.messageListeners) listener(reply, "finished");
   }
 }

@@ -20,12 +20,12 @@ export const stopReasonSchema = z.enum([
 ]);
 
 /** 一个内容块；这一笔只产文本块 */
-const textBlockSchema = z.object({ type: z.literal("text"), text: z.string() });
+export const textBlockSchema = z.object({ type: z.literal("text"), text: z.string() });
 
 /** 失败那一片的两格：码给分支用，句子给人读 */
 const errorSchema = z.object({ code: z.string(), message: z.string() });
 
-type OnlineBlock = z.infer<typeof textBlockSchema>;
+export type OnlineBlock = z.infer<typeof textBlockSchema>;
 type SessionError = z.infer<typeof errorSchema>;
 
 /**
@@ -42,12 +42,22 @@ function onlineBlock(block: AgentNS.ContentBlock): OnlineBlock {
   return { type: "text", text: block.text };
 }
 
+/** 一整条消息的正文换成线上的那一片：读历史与发更新走的是同一份换算 */
+export function onlineBlocks(blocks: readonly AgentNS.ContentBlock[]): OnlineBlock[] {
+  return blocks.map(onlineBlock);
+}
+
 /**
  * 一条更新：`sessionUpdate` 那一格是变体的标识。
  * 这里会出什么错：三个变体各发一条过程，客户端就按三张表分派；再加一个变体要再加一条订阅，
  * 而它们讲的本来是同一段会话上先后发生的事，先后顺序在三条流之间拼不回来。
  */
 export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
+  z.object({
+    sessionUpdate: z.literal("user_message"),
+    messageId: z.string(),
+    content: z.array(textBlockSchema),
+  }),
   z.object({
     sessionUpdate: z.literal("agent_message_chunk"),
     messageId: z.string(),
@@ -118,12 +128,6 @@ export async function* sessionUpdates(
   let stopReason: StopReason | undefined;
   /** 已经交出去的那一格状态；undefined 表示还没有交过 */
   let reported: "running" | "idle" | undefined;
-  /**
-   * 已经存在了的消息 id：新建那一次不发，定稿那一次才发。
-   * 挂上来之前就已经在历史里的那些也要算进来：它们的新建发生在订阅之前，此后那一次报是定稿；
-   * 不算进来就把定稿当成新建，那一条消息在这条流上整条不见。
-   */
-  const created = new Set<string>(agent.messages.map((message) => message.id));
 
   const wakeUp = (): void => {
     const once = notify;
@@ -167,17 +171,23 @@ export async function* sessionUpdates(
     });
   });
 
-  const offMessage = agent.onMessage((message) => {
-    if (!created.has(message.id)) {
-      created.add(message.id);
-      // 新建那一次：正文还是空的，交出去等于让客户端先画一条空消息再被定稿覆盖
+  const offMessage = agent.onMessage((message, phase) => {
+    // 新建那一次正文还是空的：交出去等于让客户端先画一条空消息再被定稿覆盖
+    if (phase === "created") return;
+    // 用户说的那一句插进历史就定稿，它的变体与回话靠 `sessionUpdate` 的值分开
+    if (message.role === "user") {
+      send({
+        sessionUpdate: "user_message",
+        messageId: message.id,
+        content: onlineBlocks(message.content),
+      });
       return;
     }
     stopReason = stopReasonOf(message.finish_reason);
     send({
       sessionUpdate: "agent_message",
       messageId: message.id,
-      content: message.content.map(onlineBlock),
+      content: onlineBlocks(message.content),
     });
   });
 
