@@ -92,8 +92,9 @@ function at(app: ModelDeps, source: string, modelId: string): ResolvedModel {
 /**
  * 一名模型的事实。配置里只有一个 `vision` 是「收不收图」的判据；`reasoningLevels` 那一格对应的
  * 声明还没有落（`ModelDeclaration` 今天只有输入模态与工具两项）。
- * `tools` 恒 false：工具声明这一笔还没搬，写 true 会让 core 以为可以发工具调用，请求体里却没有那一格。
+ * `tools` 先一律 true：配置里没有一格说「这条模型不会发工具调用」，要真值得让定义域多读一格。
+ * 这里会出什么错：把它写成 false，工具面上那几把在每一段会话里都不出现，而配置里明明能用。
  */
 function declarationOf(model: ConfigModel): ModelDeclaration {
-  return { input: model.vision ? ["text", "image"] : ["text"], tools: false };
+  return { input: model.vision ? ["text", "image"] : ["text"], tools: true };
 }

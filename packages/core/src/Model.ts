@@ -6,10 +6,11 @@ export interface ModelDeclaration {
   readonly tools: boolean;
 }
 
-/** 一次请求：整段历史交给模型；工具声明这一笔恒为空，工具面那一步才填得上 */
+/** 一次请求：整段历史交给模型，外加这一段执行体手上那几把工具 */
 export interface ChatRequest {
   readonly messages: readonly AgentNS.Message[];
-  readonly tools: readonly unknown[];
+  /** 这一轮要用哪几把工具；没有工具时是空数组，方言那边因此不带 `tools` 那一格 */
+  readonly tools: readonly AgentNS.ToolDefine[];
 }
 
 /**

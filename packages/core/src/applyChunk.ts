@@ -17,8 +17,36 @@ export function applyChunk(message: AgentNS.Message, delta: AgentNS.Delta): Agen
       message.content.push({ ...block });
     }
   }
+  if (delta.tool_calls !== undefined) applyToolCalls(message, delta.tool_calls);
   if (delta.role !== undefined) message.role = delta.role;
   if (delta.finish_reason !== undefined) message.finish_reason = delta.finish_reason;
   if (delta.usage !== undefined) message.usage = delta.usage;
   return message;
+}
+
+/**
+ * 工具调用的分片按 `index` 归位：一片里可以带多个调用（并行调用就是这么发的）。
+ * 只看 `[0]` 会把同片里其余调用整条丢掉 —— 模型说要调三把工具，这里只拼出一把。
+ * 这里会出什么错：把 `arguments` 按覆盖写，流到一半时前面的参数就没了，`JSON.parse` 当场失败，
+ * 而端点那一侧一直是正常的。
+ */
+function applyToolCalls(message: AgentNS.Message, pieces: readonly AgentNS.ToolCall[]): void {
+  const calls = message.tool_calls ?? (message.tool_calls = []);
+  for (const piece of pieces) {
+    // 缺 `index` 的片当成一段新调用的开头：宁可按调用计错，也不把它的参数拼到别人身上
+    const index = piece.index ?? calls.length;
+    const current =
+      calls[index] ?? (calls[index] = { index, function: { name: "", arguments: "" } });
+    if (piece.id !== undefined) current.id = piece.id;
+    if (piece.type !== undefined) current.type = piece.type;
+    const name = piece.function?.name;
+    if (name !== undefined && name !== "") current.function = { ...current.function, name };
+    const argument = piece.function?.arguments;
+    if (argument !== undefined) {
+      const accumulated = current.function?.arguments ?? "";
+      // 两种厂商行为都要认：有的把「到目前为止的整串」重发，有的只发新增那一段
+      const joined = argument.startsWith(accumulated) ? argument : accumulated + argument;
+      current.function = { ...current.function, arguments: joined };
+    }
+  }
 }

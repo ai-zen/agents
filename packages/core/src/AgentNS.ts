@@ -39,10 +39,50 @@ export namespace AgentNS {
     role: Role;
     /** 内容块按顺序摆开，空内容是空数组 */
     content: ContentBlock[];
+    /** assistant 那条说要调哪几把工具；没有工具调用时这一格不出现 */
+    tool_calls?: ToolCall[];
+    /** `role: "tool"` 那条回答的是哪一次调用：填 `tool_calls` 里那个 `id` */
+    tool_call_id?: string;
     /** 这一轮请求为什么停下；流还没走到末帧时这一格不出现 */
     finish_reason?: string;
     /** 这一轮请求花了多少 token；端点只在末帧给 */
     usage?: Usage;
+  }
+
+  /**
+   * 一次工具调用里那个函数的两格：叫什么、参数是什么。
+   * 参数是一段 JSON 字符串而不是对象：流式回来的就是一段一段的字符串，`applyChunk` 把它们拼成
+   * 一整串之后才谈得上解析。
+   */
+  export interface FunctionCall {
+    name?: string;
+    arguments?: string;
+  }
+
+  /**
+   * 一次工具调用。`index` 只在拼的过程中有意义：流里那几段靠它归位，出网时要去掉。
+   * 这里会出什么错：把 `index` 当成调用本身的身份发出去，同一段对话重发一次请求体就变了 ——
+   * 前缀缓存再也命不中，而这一层看不出任何异常。
+   */
+  export interface ToolCall {
+    index?: number;
+    id?: string;
+    type?: string;
+    function?: FunctionCall;
+  }
+
+  /** 一个工具声明里那两格：名字、参数 schema；`description` 也是给模型看的，放在外面 */
+  export interface FunctionDefine {
+    name: string;
+    description: string;
+    /** JSON Schema，形状由工具自己拥有，内核与方言都只把它原样转手 */
+    parameters: unknown;
+  }
+
+  /** 交给模型的一份工具声明：这一族的中性写法，`type` 那一层要不要由方言决定 */
+  export interface ToolDefine {
+    type: "function";
+    function: FunctionDefine;
   }
 
   /** 流里的一片：这一片带来的一段内容、角色与结束原因，以及末帧的用量 */
@@ -50,6 +90,8 @@ export namespace AgentNS {
     /** 一片一个块，不是块数组 */
     content?: ContentBlock;
     role?: Role;
+    /** 这一片带来的工具调用分片：按 `index` 归位，`function.arguments` 逐段拼 */
+    tool_calls?: ToolCall[];
     finish_reason?: string;
     usage?: Usage;
   }

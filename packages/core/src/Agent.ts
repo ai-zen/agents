@@ -1,11 +1,14 @@
 import { AgentError } from "./AgentError.js";
 import type { AgentNS } from "./AgentNS.js";
 import { Message } from "./Message.js";
-import { applyChunk } from "./applyChunk.js";
 import type { ChatRequest, Model } from "./Model.js";
+import type { Tool } from "./Tool.js";
+import { applyChunk } from "./applyChunk.js";
 
 export interface AgentDeps {
   readonly model: Model;
+  /** 这一段执行体手上那几把工具；缺省一把没有 */
+  readonly tools?: readonly Tool[];
   /** 缺省 one-shot */
   readonly lifetime?: AgentNS.AgentLifetime;
 }
@@ -19,6 +22,7 @@ export interface AgentDeps {
  */
 export class Agent {
   private model: Model;
+  private readonly tools: readonly Tool[];
   private readonly lifetime: AgentNS.AgentLifetime;
   private readonly inbox: string[] = [];
   private readonly history: AgentNS.Message[] = [];
@@ -37,6 +41,7 @@ export class Agent {
 
   constructor(deps: AgentDeps) {
     this.model = deps.model;
+    this.tools = deps.tools ?? [];
     this.lifetime = deps.lifetime ?? "one-shot";
   }
 
@@ -269,6 +274,14 @@ export class Agent {
     }
   }
 
+  /**
+   * 一轮：请求、看回来的那条带不带工具调用，带就逐把执行、把结果接进历史再请求一次。
+   * 续行判据只有一条 —— 刚才那条回话带了工具调用；没有就收尾。
+   * 请求体从「取走的那一句」开始且只接这一轮自己追加的那几条：开跑之后新投进来的几句属于
+   * 后面那一轮，混进这次请求会让模型在一条回话里答两个问题。
+   * 这里会出什么错：把工具调用当成收尾，模型说要调的那几把没人跑，用户在界面上只看到一条空回话；
+   * 或者把工具的结果插在别的消息后面，下一轮请求变成一条对不上号的工具消息。
+   */
   private async runTurn(messageId: string): Promise<void> {
     const at = this.history.findIndex((message) => message.id === messageId);
     if (at < 0) {
@@ -277,18 +290,39 @@ export class Agent {
         `Cannot run the turn: message "${messageId}" is not in the history`,
       );
     }
-    // 请求体拿到这一句为止：取走它之后到开跑之前可能又投了几句，那几句各有自己的一轮，
-    // 混进这一次请求，模型会在一条回话里答两个问题
-    const request: ChatRequest = { messages: this.history.slice(0, at + 1), tools: [] };
-    const reply = new Message({ role: "assistant", content: [] });
-    this.history.push(reply);
-    // 新建：此刻正文还是空的，要等定稿那一次才有内容
-    for (const listener of this.messageListeners) listener(reply, "created");
+    let body: AgentNS.Message[] = this.history.slice(0, at + 1);
     // 开关先挂上再改状态：改状态会同步叫到订阅方，那一拍里来的中止要能落在一个已经挂上的开关上
     const turn = new AbortController();
     this.turn = turn;
     this.setState("working");
+    try {
+      for (;;) {
+        const reply = await this.requestOne(body, turn);
+        if (turn.signal.aborted) break;
+        const calls = reply.tool_calls ?? [];
+        if (calls.length === 0) break;
+        body = [...body, reply, ...(await this.runTools(calls, turn.signal))];
+        if (turn.signal.aborted) break;
+      }
+    } finally {
+      if (this.turn === turn) this.turn = undefined;
+    }
+  }
 
+  /**
+   * 一条 assistant 消息的完整一生：进历史、逐片拼、定稿，交回拼好的那一条。
+   * 中止不是失败：请求是这一侧掐掉的，`fetch` 与流的读取会以各自的样子抛，所以判据是信号本身，
+   * 不是抛出来的那个错误的形状；那一轮的回话标成 `cancelled` 照常定稿。
+   */
+  private async requestOne(
+    body: readonly AgentNS.Message[],
+    turn: AbortController,
+  ): Promise<AgentNS.Message> {
+    const reply = new Message({ role: "assistant", content: [] });
+    this.history.push(reply);
+    // 新建：此刻正文还是空的，要等定稿那一次才有内容
+    for (const listener of this.messageListeners) listener(reply, "created");
+    const request: ChatRequest = { messages: body, tools: this.toolDefs() };
     try {
       for await (const delta of this.model.run(request, turn.signal)) {
         // 订阅方先拿到这一片原件，再有人把它拼进消息：反过来，订阅方看到的是拼过之后的拷贝，
@@ -297,14 +331,71 @@ export class Agent {
         applyChunk(reply, delta);
       }
     } catch (cause) {
-      // 中止不是失败：请求是这一侧掐掉的，`fetch` 与流的读取会以各自的样子抛，所以判据是信号
-      // 本身，不是抛出来的那个错误的形状
       if (!turn.signal.aborted) throw cause;
       reply.finish_reason = "cancelled";
-    } finally {
-      if (this.turn === turn) this.turn = undefined;
     }
-    // 定稿：这一轮的流收完了，上面那条循环已经把每一片拼进了同一条消息
+    // 定稿：这一条消息的流收完了，上面那条循环已经把每一片拼进了同一条消息
     for (const listener of this.messageListeners) listener(reply, "finished");
+    return reply;
   }
+
+  /**
+   * 一条回话里的几把工具：一起发出去（它们互不依赖），写回历史按 `tool_calls` 的顺序。
+   * 这里会出什么错：按完成先后写回，模型拿到的几段参数与它说出口的顺序对不上，
+   * 下一轮请求里 `tool_call_id` 与内容各自错位。
+   */
+  private async runTools(
+    calls: readonly AgentNS.ToolCall[],
+    signal: AbortSignal,
+  ): Promise<AgentNS.Message[]> {
+    const results = await Promise.all(calls.map((call) => this.runTool(call, signal)));
+    for (const message of results) this.history.push(message);
+    return results;
+  }
+
+  /** 一次调用交回一条 `role: "tool"` 的消息：无论出什么事，正文都是一句能读懂的话 */
+  private async runTool(call: AgentNS.ToolCall, signal: AbortSignal): Promise<AgentNS.Message> {
+    const text = await this.invokeTool(call, signal);
+    const message = new Message({ role: "tool", content: [{ type: "text", text }] });
+    if (call.id !== undefined) message.tool_call_id = call.id;
+    return message;
+  }
+
+  /**
+   * 一次调用的结果正文：名字不认识、参数不是 JSON、工具自己抛了，都折成一句话交回去。
+   * 工具的错误不该停这一轮 —— 模型要能看见它错了，并且自己决定是换一个参数还是换一条路。
+   */
+  private async invokeTool(call: AgentNS.ToolCall, signal: AbortSignal): Promise<string> {
+    const name = call.function?.name ?? "";
+    const tool = this.tools.find((candidate) => candidate.name === name);
+    if (tool === undefined) return `Cannot call "${name}": no such tool`;
+    const raw = call.function?.arguments;
+    let input: unknown = {};
+    if (raw !== undefined && raw !== "") {
+      try {
+        input = JSON.parse(raw) as unknown;
+      } catch (cause) {
+        return `Cannot call "${name}": the arguments are not JSON (${describe(cause)})`;
+      }
+    }
+    try {
+      // 目录今天报的是进程的工作目录：会话身份与项目目录要等会话域接进来那一笔
+      return await tool.call(input, { cwd: process.cwd(), signal });
+    } catch (cause) {
+      return `Cannot call "${name}": ${describe(cause)}`;
+    }
+  }
+
+  /** 交给方言的工具声明：名字、一句说明、一份参数 schema */
+  private toolDefs(): readonly AgentNS.ToolDefine[] {
+    return this.tools.map((tool) => ({
+      type: "function",
+      function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+    }));
+  }
+}
+
+/** 一句话说清一个来路不明的失败；不是 `Error` 时按字面转，交回给模型的那一条因此不会空着 */
+function describe(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
 }

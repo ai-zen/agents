@@ -17,6 +17,8 @@ export class Message implements AgentNS.Message {
   readonly createdAt: number;
   role: AgentNS.Role;
   content: AgentNS.ContentBlock[];
+  tool_calls?: AgentNS.ToolCall[];
+  tool_call_id?: string;
   finish_reason?: string;
   usage?: AgentNS.Usage;
 
@@ -25,6 +27,8 @@ export class Message implements AgentNS.Message {
     id?: string;
     role: AgentNS.Role;
     content: AgentNS.ContentBlock[];
+    tool_calls?: AgentNS.ToolCall[];
+    tool_call_id?: string;
     finish_reason?: string;
     usage?: AgentNS.Usage;
   }) {
@@ -33,6 +37,8 @@ export class Message implements AgentNS.Message {
     this.role = init.role;
     this.content = init.content;
     // 缺的格不落成 undefined 键：这条消息要进 JSON 时，多出来的空格会跟着出网
+    if (init.tool_calls !== undefined) this.tool_calls = init.tool_calls;
+    if (init.tool_call_id !== undefined) this.tool_call_id = init.tool_call_id;
     if (init.finish_reason !== undefined) this.finish_reason = init.finish_reason;
     if (init.usage !== undefined) this.usage = init.usage;
   }

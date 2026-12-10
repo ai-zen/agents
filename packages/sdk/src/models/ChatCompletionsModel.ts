@@ -17,10 +17,22 @@ export interface ChatCompletionsModelOptions {
   readonly apiKey: string;
 }
 
+/** 流里的一片工具调用：`index` 归位，`function.arguments` 一段一段拼 */
+interface WireToolCall {
+  index?: number;
+  id?: string;
+  type?: string;
+  function?: { name?: string; arguments?: string };
+}
+
 /** 端点回来的一个 chunk：只认这一趟用得上的那几格 */
 interface WireChunk {
   choices?: {
-    delta?: { content?: string | null; role?: string | null };
+    delta?: {
+      content?: string | null;
+      role?: string | null;
+      tool_calls?: WireToolCall[];
+    };
     finish_reason?: string | null;
   }[];
   usage?: {
@@ -45,7 +57,7 @@ export class ChatCompletionsModel extends Model {
   }
 
   /**
-   * 消息按字段白名单重建：出网的只有 `role` 与 `content`。
+   * 消息按字段白名单重建：出网的只有 `role`、`content`，以及工具那一对（`tool_calls` / `tool_call_id`）。
    * 这里会出什么错：整条消息铺进请求体，本地的 `id` 与 `createdAt` 会跟着出去，同一段历史每次
    * 请求体都不一样 —— 前缀缓存再也命不中，而这一层看不出任何异常。
    */
@@ -55,11 +67,9 @@ export class ChatCompletionsModel extends Model {
       stream: true,
       // 末帧的 `usage` 只有端点被要求时才发；少了这一格，用量永远记不上
       stream_options: { include_usage: true },
-      messages: request.messages.map((message) => ({
-        role: message.role,
-        content: textOf(message.content),
-      })),
-      // 工具声明的翻译不属于这一笔：`request.tools` 恒为空，请求体里没有这一格
+      messages: request.messages.map((message) => wireMessage(message)),
+      // 一把工具都没有时不带这一格：带上一个空数组，有的端点会当成「声明了零个工具」而拒绝
+      ...(request.tools.length === 0 ? {} : { tools: request.tools }),
     };
   }
 
@@ -134,6 +144,61 @@ export class ChatCompletionsModel extends Model {
   }
 }
 
+/**
+ * 一条消息出网时的样子。白名单只放这一族认得的格：本地的消息 id、时间、用量一概不出去。
+ * `index` 那一格也不出去：它只在拼的过程中有用，发出去会让同一段历史的请求体随拼法而变。
+ */
+function wireMessage(message: AgentNS.Message): Record<string, unknown> {
+  const wire: Record<string, unknown> = {
+    role: message.role,
+    content: textOf(message.content),
+  };
+  if (message.tool_calls !== undefined && message.tool_calls.length > 0) {
+    wire.tool_calls = message.tool_calls.map(wireToolCall);
+  }
+  // `role: "tool"` 那一条必须带这一格：少了它，端点分不清这条结果答的是哪一次调用
+  if (message.tool_call_id !== undefined) wire.tool_call_id = message.tool_call_id;
+  return wire;
+}
+
+function wireToolCall(call: AgentNS.ToolCall): Record<string, unknown> {
+  return {
+    id: call.id ?? "",
+    type: call.type ?? "function",
+    function: {
+      name: call.function?.name ?? "",
+      arguments: call.function?.arguments ?? "",
+    },
+  };
+}
+
+/**
+ * 一片里的工具调用分片：只搬这一族给得出的那几格，缺的格不落成 `undefined` 键。
+ * 交回 `undefined` 表示这一片没带工具调用。
+ */
+function readToolCalls(
+  pieces: readonly WireToolCall[] | undefined,
+): AgentNS.ToolCall[] | undefined {
+  if (!Array.isArray(pieces) || pieces.length === 0) return undefined;
+  const calls: AgentNS.ToolCall[] = [];
+  for (const piece of pieces) {
+    const call: AgentNS.ToolCall = {};
+    if (typeof piece.index === "number") call.index = piece.index;
+    if (typeof piece.id === "string" && piece.id !== "") call.id = piece.id;
+    if (typeof piece.type === "string" && piece.type !== "") call.type = piece.type;
+    const name = piece.function?.name;
+    const argument = piece.function?.arguments;
+    if (name !== undefined || argument !== undefined) {
+      call.function = {
+        ...(name === undefined ? {} : { name }),
+        ...(argument === undefined ? {} : { arguments: argument }),
+      };
+    }
+    calls.push(call);
+  }
+  return calls;
+}
+
 /** 一行里 `data:` 之后的那一段；不是 data 行给 undefined。行尾的 `\r` 属于行分隔符，不属于载荷 */
 function dataPayload(line: string): string | undefined {
   const bare = line.endsWith("\r") ? line.slice(0, -1) : line;
@@ -161,6 +226,9 @@ function readDelta(payload: string): AgentNS.Delta | undefined {
 
   const role = choice?.delta?.role;
   if (typeof role === "string" && isRole(role)) delta.role = role;
+
+  const pieces = readToolCalls(choice?.delta?.tool_calls);
+  if (pieces !== undefined) delta.tool_calls = pieces;
 
   const finishReason = choice?.finish_reason;
   if (typeof finishReason === "string" && finishReason !== "") delta.finish_reason = finishReason;

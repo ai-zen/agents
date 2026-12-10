@@ -13,10 +13,23 @@ export interface FakeLlmUsage {
   readonly total_tokens: number;
 }
 
-/** 回什么：正文与用量 */
+/** 一次工具调用：名字与一段 JSON 参数，`id` 是这条结果要回指的那把钥匙 */
+export interface FakeLlmToolCall {
+  readonly id: string;
+  readonly name: string;
+  /** 参数按 JSON 字符串给：流里的 `arguments` 就是一段一段的字符串 */
+  readonly arguments: string;
+}
+
+/**
+ * 回什么：正文与用量，或者一组工具调用。
+ * `toolCalls` 非空时这一轮回的就是工具调用，`content` 不再发：模型的「我要调工具」与「我说完了」
+ * 是两种回话，混在一条里会让调用方分不清这一轮到底该接工具还是该收尾。
+ */
 export interface FakeLlmReply {
   readonly content?: string;
   readonly usage?: FakeLlmUsage;
+  readonly toolCalls?: readonly FakeLlmToolCall[];
 }
 
 export interface FakeLlmOptions {
@@ -95,8 +108,10 @@ export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLl
       return;
     }
 
-    const content = queuedReply?.content ?? options.reply?.content ?? DEFAULT_CONTENT;
-    const usage = queuedReply?.usage ?? options.reply?.usage ?? DEFAULT_USAGE;
+    const reply = queuedReply ?? options.reply;
+    const content = reply?.content ?? DEFAULT_CONTENT;
+    const usage = reply?.usage ?? DEFAULT_USAGE;
+    const toolCalls = reply?.toolCalls ?? [];
 
     // 卡住放在写头之前：开着的时候调用方那边连响应头都还没拿到，看起来就是「请求发出去了没动静」
     if (holding) await new Promise<void>((resolve) => held.push(resolve));
@@ -124,6 +139,49 @@ export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLl
     send({
       choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }],
     });
+
+    if (toolCalls.length > 0) {
+      // 每把工具的调用分三片发：名字与空参数、参数的前半、参数的后半。
+      // 拼装规则要能把这几片拼回原来那一串，一片发完就证明不了这件事
+      for (const [index, call] of toolCalls.entries()) {
+        send({
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index,
+                    id: call.id,
+                    type: "function",
+                    function: { name: call.name, arguments: "" },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        });
+        const half = Math.ceil(call.arguments.length / 2);
+        for (const piece of [call.arguments.slice(0, half), call.arguments.slice(half)]) {
+          if (piece === "") continue;
+          send({
+            choices: [
+              {
+                index: 0,
+                delta: { tool_calls: [{ index, function: { arguments: piece } }] },
+                finish_reason: null,
+              },
+            ],
+          });
+        }
+      }
+      send({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage });
+      response.write("data: [DONE]\n\n");
+      response.end();
+      return;
+    }
+
     for (const piece of splitPieces(content)) {
       send({ choices: [{ index: 0, delta: { content: piece }, finish_reason: null }] });
     }
