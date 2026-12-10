@@ -6,7 +6,17 @@ import type { AgentNS } from "./AgentNS.js";
  * 会一直看着不再更新的旧对象；正文按覆盖而不是追加，流到一半时前面的字就没了。
  */
 export function applyChunk(message: AgentNS.Message, delta: AgentNS.Delta): AgentNS.Message {
-  if (delta.content !== undefined) message.content += delta.content;
+  const block = delta.content;
+  if (block !== undefined) {
+    const last = message.content.at(-1);
+    if (block.type === "text" && last?.type === "text") {
+      last.text += block.text;
+    } else {
+      // 存进去的是拷贝：片里那个块已经交到订阅方手上，之后几片往历史这一块上追加时，
+      // 早先交出去的那一片会跟着一起变长
+      message.content.push({ ...block });
+    }
+  }
   if (delta.role !== undefined) message.role = delta.role;
   if (delta.finish_reason !== undefined) message.finish_reason = delta.finish_reason;
   if (delta.usage !== undefined) message.usage = delta.usage;

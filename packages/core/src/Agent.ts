@@ -133,10 +133,10 @@ export class Agent {
   }
 
   private async runTurn(text: string): Promise<void> {
-    this.history.push(new Message({ role: "user", content: text }));
+    this.history.push(new Message({ role: "user", content: [{ type: "text", text }] }));
     // 请求体拿的是此刻的整段历史：回话那条消息随后才进 history，它不该出现在这次请求里
     const request: ChatRequest = { messages: [...this.history], tools: [] };
-    const reply = new Message({ role: "assistant", content: "" });
+    const reply = new Message({ role: "assistant", content: [] });
     this.history.push(reply);
     // 新建：此刻正文还是空的，要等定稿那一次才有内容
     for (const listener of this.messageListeners) listener(reply);

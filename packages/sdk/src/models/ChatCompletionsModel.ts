@@ -55,7 +55,7 @@ export class ChatCompletionsModel extends Model {
       stream_options: { include_usage: true },
       messages: request.messages.map((message) => ({
         role: message.role,
-        content: message.content,
+        content: textOf(message.content),
       })),
       // 工具声明的翻译不属于这一笔：`request.tools` 恒为空，请求体里没有这一格
     };
@@ -141,7 +141,9 @@ function readDelta(payload: string): AgentNS.Delta | undefined {
   const choice = chunk.choices?.[0];
 
   const content = choice?.delta?.content;
-  if (typeof content === "string" && content !== "") delta.content = content;
+  if (typeof content === "string" && content !== "") {
+    delta.content = { type: "text", text: content };
+  }
 
   const role = choice?.delta?.role;
   if (typeof role === "string" && isRole(role)) delta.role = role;
@@ -169,6 +171,25 @@ function readDelta(payload: string): AgentNS.Delta | undefined {
 
 function isRole(value: string): value is AgentNS.Role {
   return value === "system" || value === "user" || value === "assistant" || value === "tool";
+}
+
+/**
+ * 一条消息出网时的正文：它的文本块按顺序直接相连，不加分隔符。
+ * 这里会出什么错：遇到图片块跳过不发，模型看不见那张图却照常回答，读起来像它看过 —— 出错的一方
+ * 是产出侧，症状却只出现在回答里。
+ */
+function textOf(blocks: readonly AgentNS.ContentBlock[]): string {
+  let text = "";
+  for (const block of blocks) {
+    if (block.type !== "text") {
+      throw new AgentError(
+        "asset-unsupported",
+        `Cannot send ${block.type} content: the asset domain is not moved, this dialect sends text only`,
+      );
+    }
+    text += block.text;
+  }
+  return text;
 }
 
 function describe(cause: unknown): string {

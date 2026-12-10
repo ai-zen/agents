@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 
+import { AgentError } from "@ai-zen/agents-core";
 import type { Agent, AgentNS } from "@ai-zen/agents-core";
 
 /** 这一轮为什么停下；取值照 ACP。`cancelled` 今天没有来源：这一笔没有取消 */
@@ -18,6 +19,22 @@ export const stopReasonSchema = z.enum([
 
 /** 一个内容块；这一笔只产文本块 */
 const textBlockSchema = z.object({ type: z.literal("text"), text: z.string() });
+
+type OnlineBlock = z.infer<typeof textBlockSchema>;
+
+/**
+ * 内核的块换成线上那一片。这一笔线上只有文本块：图片块的线上形状要等素材域那一笔才定得下来。
+ * 这里会出什么错：不认得的块直接滤掉，客户端收到的流看着完整，那一张图却一个字都没有。
+ */
+function onlineBlock(block: AgentNS.ContentBlock): OnlineBlock {
+  if (block.type !== "text") {
+    throw new AgentError(
+      "asset-unsupported",
+      `Cannot send ${block.type} content online: the asset domain is not moved, this stream carries text blocks only`,
+    );
+  }
+  return { type: "text", text: block.text };
+}
 
 /**
  * 一条更新：`sessionUpdate` 那一格是变体的标识。
@@ -118,7 +135,7 @@ export async function* sessionUpdates(
     send({
       sessionUpdate: "agent_message_chunk",
       messageId,
-      content: { type: "text", text: delta.content },
+      content: onlineBlock(delta.content),
     });
   });
 
@@ -132,7 +149,7 @@ export async function* sessionUpdates(
     send({
       sessionUpdate: "agent_message",
       messageId: message.id,
-      content: [{ type: "text", text: message.content }],
+      content: message.content.map(onlineBlock),
     });
   });
 

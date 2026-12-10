@@ -3,24 +3,52 @@ export namespace AgentNS {
   export type Role = "system" | "user" | "assistant" | "tool";
 
   /**
+   * 一段内容。`type` 的取值与结构照 MCP 的 ContentBlock，只立这一笔真需要的两种：
+   * 文本块，与「本机素材引用」。
+   */
+  export type ContentBlock = TextBlock | ImageBlock;
+
+  export interface TextBlock {
+    type: "text";
+    text: string;
+  }
+
+  /**
+   * 图片块。载荷是本机素材的 id，不是字节：一份字节只该在素材域里存一份，出网前才由方言换成
+   * 厂商要的形状。
+   * 这里会出什么错：把 base64 塞进历史，同一张图会随每一轮请求重发一次，前缀缓存再也命不中，
+   * 库里那一份也跟着涨。
+   */
+  export interface ImageBlock {
+    type: "image";
+    assetId: string;
+    mimeType?: string;
+    width?: number;
+    height?: number;
+    label?: string;
+  }
+
+  /**
    * 一段会话里的一条内容。
-   * 这里会出什么错：`finish_reason` 与 `usage` 说的是那一轮请求，不是这段文字 —— 谁把它们当成
+   * 这里会出什么错：`finish_reason` 与 `usage` 说的是那一轮请求，不是这段内容 —— 谁把它们当成
    * 正文的一部分去拼或去比对，拼出来的历史就会随端点改口而变。
    */
   export interface Message {
     id: string;
     createdAt: number;
     role: Role;
-    content: string;
+    /** 内容块按顺序摆开，空内容是空数组 */
+    content: ContentBlock[];
     /** 这一轮请求为什么停下；流还没走到末帧时这一格不出现 */
     finish_reason?: string;
     /** 这一轮请求花了多少 token；端点只在末帧给 */
     usage?: Usage;
   }
 
-  /** 流里的一片：这一段正文、这一片带来的角色与结束原因，以及末帧的用量 */
+  /** 流里的一片：这一片带来的一段内容、角色与结束原因，以及末帧的用量 */
   export interface Delta {
-    content?: string;
+    /** 一片一个块，不是块数组 */
+    content?: ContentBlock;
     role?: Role;
     finish_reason?: string;
     usage?: Usage;

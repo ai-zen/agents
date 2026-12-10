@@ -16,13 +16,13 @@ export class Message implements AgentNS.Message {
   readonly id: string;
   readonly createdAt: number;
   role: AgentNS.Role;
-  content: string;
+  content: AgentNS.ContentBlock[];
   finish_reason?: string;
   usage?: AgentNS.Usage;
 
   constructor(init: {
     role: AgentNS.Role;
-    content: string;
+    content: AgentNS.ContentBlock[];
     finish_reason?: string;
     usage?: AgentNS.Usage;
   }) {
