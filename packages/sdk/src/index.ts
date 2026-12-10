@@ -10,6 +10,8 @@ export type {
 export { Config } from "./config/Config.js";
 export type { AgentDefinition } from "./definition/Definitions.js";
 export { Definitions } from "./definition/Definitions.js";
+export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
+export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Modules } from "./app/Modules.js";
 export type { Middleware, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
@@ -55,6 +57,10 @@ export type {
 export { workspaceHandlers, workspaceProcedures } from "./workspace/procedures.js";
 export { workspaceRowSchema } from "./workspace/records.js";
 export type { WorkspaceRow } from "./workspace/records.js";
+export type { Assembly, AssemblyRequest, AssemblyShape, Rejection } from "./workspace/Assembly.js";
+export { assemble } from "./workspace/Assembly.js";
+export type { Candidate, Candidates, Source } from "./workspace/Sources.js";
+export { Sources } from "./workspace/Sources.js";
 export { Workspace } from "./workspace/Workspace.js";
 export { Workspaces } from "./workspace/Workspaces.js";
 export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./session/updates.js";

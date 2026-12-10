@@ -1,0 +1,180 @@
+/**
+ * 装配：一次唤醒现算的一个值 —— 哪些工具装上、四维放行了哪些名字、以及每个没装上的为什么没装上。
+ *
+ * 改动这个文件要守的顺序：**候选 → 可用性 → 权限 → 形态 → 实例化**。
+ * 每个候选只出**一条**拒因，先撞上的那一道说它为什么不在，所以两条判据同时成立时只报前一条。
+ * `allowed` 与 `tools` 同一趟算出：不缓存、不持有、不跨会话共用。
+ * 这里会出什么错：`allowed` 由另一次计算给出，放行了却没人装上 —— 「目录里明明有这个技能，
+ * 为什么模型看不见」这个问题就答不出来了。
+ */
+import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
+
+import type { App } from "../app/App.js";
+import { type Dimension, type Permissions, verdictOf } from "../definition/Permissions.js";
+import type { Candidate, Source } from "./Sources.js";
+
+/**
+ * 装配路径的形态：谁在用它。`child` 是由另一段会话开出来的会话（看会话行的血缘）。
+ * 这一笔只实现 `human` 与 `one-shot` 两支的名单，`child` / `subagent` 的形状在这儿，名单随后补。
+ */
+export type AssemblyShape = "human" | "child" | "one-shot" | "subagent";
+
+/**
+ * 一个候选为什么没被装上。四种来路各自能回答一句不同的话，客户端据此说四句不同的解释。
+ * `excluded` 的 `by` 与形态名不同：`child` 那一支在线上叫 `child-session`（说的是「别人开的会话」）。
+ */
+export type Rejection =
+  | { readonly name: string; readonly why: "missing-domain"; readonly domain: string }
+  | { readonly name: string; readonly why: "model-input"; readonly needs: "image" | "file" }
+  | {
+      readonly name: string;
+      readonly why: "not-allowed" | "denied";
+      readonly dimension: Dimension;
+    }
+  | {
+      readonly name: string;
+      readonly why: "excluded";
+      readonly by: "one-shot" | "subagent" | "child-session";
+    };
+
+/** 装配的结果：装上哪几把、放行了哪几个名字、没装上的各自为什么 */
+export interface Assembly {
+  readonly tools: readonly Tool[];
+  readonly allowed: Permissions;
+  readonly report: readonly Rejection[];
+}
+
+/** 一次装配要什么：模型的事实、定义上那两列、走的是哪条路 */
+export interface AssemblyRequest {
+  readonly model: ModelDeclaration;
+  readonly permissions: Permissions;
+  readonly shape: AssemblyShape;
+}
+
+export type AssemblyDeps = Pick<App, "sources" | "has">;
+
+/**
+ * 形态不该有的那几把。名单是事实，不是策略：一次性 Agent 的寿命在调用栈里，与别的会话说话、
+ * 起一个回来再收结果的后台任务，在它手上只有必错的路。
+ * `child` / `subagent` 两支的名单与它们的工具一起来，今天先空着。
+ */
+const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
+  human: [],
+  // child 这一支要摘 create_session：再开一层就是套娃；它要的那把工具与它一起补
+  child: [],
+  "one-shot": [
+    "create_session",
+    "read_session_status",
+    "wake_session",
+    "post_message",
+    "async_exec",
+    "async_timeout",
+  ],
+  // subagent 这一支要摘它自己：名字取决于定义，等子代理那一笔
+  subagent: [],
+};
+
+/** 形态在拒因里的那个名字；`human` 那一支一个名字都不摘，走不到这儿 */
+function shapeOfBy(
+  shape: Exclude<AssemblyShape, "human">,
+): "one-shot" | "subagent" | "child-session" {
+  return shape === "child" ? "child-session" : shape;
+}
+
+/**
+ * 装一遍。`cwd` 由调用方给（项目行的那一格），来源在根上按注册顺序排开。
+ * 这里会出什么错：把 `instantiate` 挪到筛之前，被禁掉的候选也被造一遍，那一次连接与读盘就白花了。
+ */
+export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: string }): Assembly {
+  const sources = app.sources.list();
+  // 候选只问一次：来源那一侧可能每次问都重新算一遍，问两次就可能在两处给出不同的东西
+  const listed: { source: Source; candidates: readonly Candidate[] }[] = sources.map((source) => ({
+    source,
+    candidates: source.candidates({ cwd: request.cwd, model: request.model }),
+  }));
+
+  // 名字最后归谁：后注册者胜，先注册的那一份让出来（同一次注册里后报的也一样）
+  const owner = new Map<string, Source>();
+  for (const { source, candidates } of listed) {
+    for (const candidate of candidates) owner.set(candidate.name, source);
+  }
+
+  const report: Rejection[] = [];
+  const allowed: Record<Dimension, string[]> = { tools: [], skills: [], subagents: [], mcps: [] };
+  const kept: { source: Source; names: string[] }[] = [];
+
+  for (const { source, candidates } of listed) {
+    const names: string[] = [];
+    for (const candidate of candidates) {
+      // 这个名字归别人：它不是被谁拒掉，只是同一个名字由后注册的那一份说了算
+      if (owner.get(candidate.name) !== source) continue;
+
+      const available = availabilityOf(candidate);
+      if (available.requires !== undefined && !app.has(available.requires)) {
+        report.push({ name: candidate.name, why: "missing-domain", domain: available.requires });
+        continue;
+      }
+      if (
+        available.requiresModelInput !== undefined &&
+        !request.model.input.includes(available.requiresModelInput)
+      ) {
+        report.push({
+          name: candidate.name,
+          why: "model-input",
+          needs: available.requiresModelInput,
+        });
+        continue;
+      }
+
+      const verdict = verdictOf(request.permissions, candidate.dimension, candidate.name);
+      if (verdict !== undefined) {
+        report.push({ name: candidate.name, why: verdict, dimension: candidate.dimension });
+        continue;
+      }
+
+      if (request.shape !== "human" && EXCLUDED[request.shape].includes(candidate.name)) {
+        report.push({ name: candidate.name, why: "excluded", by: shapeOfBy(request.shape) });
+        continue;
+      }
+
+      names.push(candidate.name);
+      allowed[candidate.dimension].push(candidate.name);
+    }
+    if (names.length > 0) kept.push({ source, names });
+  }
+
+  // 实例化放在最后：这时候四维放行名单已经定了，来源拿到的是最终那一份
+  const assembled: Permissions = { allow: allowed };
+  const tools: Tool[] = [];
+  for (const { source, names } of kept) {
+    tools.push(
+      ...source.instantiate({
+        cwd: request.cwd,
+        model: request.model,
+        allowed: assembled,
+        names,
+      }),
+    );
+  }
+
+  return { tools, allowed: assembled, report };
+}
+
+/** 一个候选声明的两项可用性：候选上写了就用它的，否则问工具自己 */
+function availabilityOf(candidate: Candidate): {
+  requires?: string;
+  requiresModelInput?: "image" | "file";
+} {
+  if (typeof candidate.tool === "function") {
+    return {
+      ...(candidate.requires === undefined ? {} : { requires: candidate.requires }),
+      ...(candidate.requiresModelInput === undefined
+        ? {}
+        : { requiresModelInput: candidate.requiresModelInput }),
+    };
+  }
+  return {
+    requires: candidate.requires ?? candidate.tool.requires,
+    requiresModelInput: candidate.requiresModelInput ?? candidate.tool.requiresModelInput,
+  };
+}

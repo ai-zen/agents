@@ -1,10 +1,31 @@
+/**
+ * 一个目录的活物：这个目录发现过没有，以及从它这儿按一份定义装一次能力。
+ *
+ * 发现按目录一次：各来源的异步准备在 `discover` 里跑完，之后 `assembly` 才是同步的。
+ * 这一笔只有「第一次发现」，刷新（`workspace.refresh`）留给后面那一笔。
+ * 这里会出什么错：每个会话各发现一遍，同一个目录的目录扫描与连接就跟着会话数翻倍。
+ */
+import type { ModelDeclaration } from "@ai-zen/agents-core";
+
 import type { App } from "../app/App.js";
+import type { Permissions } from "../definition/Permissions.js";
+import { HostError } from "../shared/hostError.js";
+import { type Assembly, type AssemblyShape, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 
-/** 一个目录的活物：装配引擎与它持有的那些连接属于后面几步，今天这里只有身份。 */
-export type WorkspaceDeps = Pick<App, "workspaces">;
+export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has">;
+
+/** 一处目录装一次要什么 */
+export interface WorkspaceAssemblyRequest {
+  readonly model: ModelDeclaration;
+  readonly permissions: Permissions;
+  readonly shape: AssemblyShape;
+}
 
 export class Workspace {
+  /** 这个目录发现过没有：第一次要它的时候跑一遍，之后不再跑 */
+  private discovered = false;
+
   constructor(
     private readonly app: WorkspaceDeps,
     readonly id: string,
@@ -13,5 +34,42 @@ export class Workspace {
   /** 行每次现取，不存第二份 */
   row(): WorkspaceRow | undefined {
     return this.app.workspaces.row(this.id);
+  }
+
+  /**
+   * 发现：每个来源各自去连、去读目录。跑完之后 `assembly` 才拿得到它们的候选。
+   * 第二次调用什么都不做 —— 这一笔不做刷新。
+   * 这里会出什么错：一个来源抛错就整趟放弃，后面几个来源的候选一个都报不上来；
+   * 一次失败的发现被记成「发现过了」，这个目录此后永远空着。
+   */
+  async discover(): Promise<void> {
+    if (this.discovered) return;
+    const row = this.row();
+    if (row === undefined) return;
+    for (const source of this.app.sources.list()) await source.discover(row.cwd);
+    this.discovered = true;
+  }
+
+  /**
+   * 装一次：每次现算，不缓存、不持有、不跨会话共用。
+   * 这里会出什么错：把结果存成字段，下一个会话拿到的是上一个会话那一刻的名单 ——
+   * 装了什么与声明了什么从此对不上。
+   */
+  assembly(request: WorkspaceAssemblyRequest): Assembly {
+    const row = this.row();
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "workspace-missing",
+        `Cannot assemble the capabilities of workspace "${this.id}": no such workspace row`,
+        { entity: "workspace", workspaceId: this.id },
+      );
+    }
+    return assemble(this.app, {
+      cwd: row.cwd,
+      model: request.model,
+      permissions: request.permissions,
+      shape: request.shape,
+    });
   }
 }

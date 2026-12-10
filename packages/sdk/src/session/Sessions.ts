@@ -1,10 +1,12 @@
 import { newMessageId } from "@ai-zen/agents-core";
-import type { AgentNS, Tool } from "@ai-zen/agents-core";
+import type { AgentNS, Model } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import { DENY_ALL } from "../definition/Permissions.js";
 import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/resolveModel.js";
 import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
+import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 import { autoTitle, type TitleDeps } from "./title.js";
@@ -15,7 +17,7 @@ import { autoTitle, type TitleDeps } from "./title.js";
  * 这里会出什么错：建行之前不解析模型，行上会留下一个指不到任何模型的 `modelId`，这一段会话
  * 此后既唤不醒也看不出为什么 —— 半成品行比一次失败更难查。
  */
-export type SessionsDeps = Pick<App, "store" | "model" | "tools" | "config" | "definitions">;
+export type SessionsDeps = Pick<App, "store" | "model" | "workspaces" | "config" | "definitions">;
 
 /**
  * 一次改写要动的那几格。只收用户能改的：项目与助手创建即定，改它们等于新开一段。
@@ -221,18 +223,66 @@ export class Sessions {
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
 
-    const resolved = this.pickModel({ sessionModelId: row.modelId });
-
-    const session = new Session(
-      { sessions: this, store: this.app.store, tools: this.app.tools },
-      id,
-      resolved.model,
-    );
-    // 装填在造出执行体之后、登记进 live 之前：别处还拿不到这一段，装到一半的状态不会被谁看见
-    session.restore();
-    const created = Promise.resolve(session);
+    // 先登记再等：装配要等一次发现，两个要同一段会话的地方在那段等待里都会走到这一行
+    const created = this.bootstrap(id, row).catch((cause: unknown) => {
+      // 这一段没造出来：把这一条从活物表里摘掉，下一次唤醒照行重来一次
+      this.forget(id);
+      throw cause;
+    });
     this.live.set(id, created);
     return created;
+  }
+
+  /**
+   * 造一个活物：解析模型、把这个目录装一遍、造执行体、装回历史。
+   * 装配是每次唤醒现算的一个值：模型的事实、定义上那两列、形态看血缘。
+   */
+  private async bootstrap(id: string, row: SessionRow): Promise<Session> {
+    const resolved = this.pickModel({ sessionModelId: row.modelId });
+    const workspace = await this.app.workspaces.open(row.workspaceId);
+    const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
+    const session = new Session(
+      { sessions: this, store: this.app.store },
+      id,
+      resolved.model,
+      assembly.tools,
+    );
+    // 装填在登记进 live 之前跑完：await 拿到这一段的地方看到的一定是装好的那一个
+    session.restore();
+    return session;
+  }
+
+  /**
+   * 这一段会话该按什么装配：模型的事实、定义上写的那两列、形态看血缘。
+   * 定义认不出来时按一个都不放行（`DENY_ALL`）—— 一段没有助手的会话不该带着别人的能力。
+   */
+  private assemblyRequest(row: SessionRow, model: Model): AssemblyRequest {
+    const definition = this.app.definitions.get(row.agentId);
+    return {
+      model: model.declaration,
+      permissions: definition?.permissions ?? DENY_ALL,
+      shape: row.lineage === null ? "human" : "child",
+    };
+  }
+
+  /**
+   * 这一段会话的能力报告：同一段会话装配一遍，把没装上的那些拒因交出去。
+   * 它是给「我放了技能为什么看不见」这一个问题用的，不进打开会话时那份快照。
+   * 这里会出什么错：另写一遍筛法，报告说的跟真正装上的那份不是同一件东西。
+   */
+  async diagnostics(id: string): Promise<readonly Rejection[]> {
+    const row = this.row(id);
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `Cannot read the capabilities of session "${id}": no such session row`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    const model = this.pickModel({ sessionModelId: row.modelId }).model;
+    const workspace = await this.app.workspaces.open(row.workspaceId);
+    return workspace.assembly(this.assemblyRequest(row, model)).report;
   }
 
   /**

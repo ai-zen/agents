@@ -8,9 +8,29 @@
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
+import { dimensionSchema } from "../definition/Permissions.js";
 import { sessionHandlers, sessionProcedures } from "../session/procedures.js";
 import { workspaceHandlers, workspaceProcedures } from "../workspace/procedures.js";
 import { procedure, type HandlersOf } from "./Procedures.js";
+
+/**
+ * 一个候选为什么没被装上，过线那一份。四种来路各自能回答一句不同的话。
+ * 形状与 `workspace/Assembly.ts` 的 `Rejection` 是同一件事：那边是算出来的值，这里是它的校验。
+ */
+const rejectionSchema = z.union([
+  z.object({ name: z.string(), why: z.literal("missing-domain"), domain: z.string() }),
+  z.object({ name: z.string(), why: z.literal("model-input"), needs: z.enum(["image", "file"]) }),
+  z.object({
+    name: z.string(),
+    why: z.enum(["not-allowed", "denied"]),
+    dimension: dimensionSchema,
+  }),
+  z.object({
+    name: z.string(),
+    why: z.literal("excluded"),
+    by: z.enum(["one-shot", "subagent", "child-session"]),
+  }),
+]);
 
 /**
  * 握手那一组：客户端靠它知道这台宿主会哪些过程，免得发一条没人接的名字再等超时。
@@ -27,6 +47,11 @@ export const hostProcedures = {
       /** 根上装着的模块名；不装模块时是空数组 */
       modules: z.array(z.string()),
     }),
+  }),
+  "host.diagnostics": procedure({
+    kind: "query",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: z.object({ report: z.array(rejectionSchema) }),
   }),
 } as const;
 
@@ -56,6 +81,15 @@ function hostHandlers(app: App): HandlersOf<typeof hostProcedures> {
       protocolVersion: 1,
       procedures: procedureNames(app),
       modules: app.modules.names(),
+    }),
+
+    /**
+     * 那一段会话的能力报告：目录里明明有这个技能、模型却看不见时问这一条。
+     * 按需问，不塞进打开会话时那份快照 —— 它不是每开一段就要的东西，而快照是。
+     */
+    "host.diagnostics": async ({ sessionId }) => ({
+      // 过程表那份出参是一个普通数组：装配结果交回的是只读的一份，这里拷一次
+      report: [...(await app.sessions.diagnostics(sessionId))],
     }),
   };
 }

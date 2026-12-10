@@ -1,11 +1,12 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
-import type { Model, Tool } from "@ai-zen/agents-core";
+import type { Model } from "@ai-zen/agents-core";
 
 import { Config, type ConfigFile } from "../config/Config.js";
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "../events.js";
 import { Sessions } from "../session/Sessions.js";
 import type { Blobs, Store } from "../store/Store.js";
+import { Sources } from "../workspace/Sources.js";
 import { Workspaces } from "../workspace/Workspaces.js";
 import { Modules } from "./Modules.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
@@ -38,12 +39,6 @@ export interface AppDeps {
    * 不再是主路 —— 有配置时模型由配置里那三级解析出来。
    */
   readonly model?: Model;
-  /**
-   * 每一段会话手上那几把工具。
-   * 这是装配那一笔之前的临时缝：来源发现、候选与三道筛还没搬，今天这一段宿主里的工具全部一样；
-   * 搬完之后它是各人各一份算出来的，而不是根上这一个数组。
-   */
-  readonly tools?: readonly Tool[];
 }
 
 /**
@@ -55,7 +50,6 @@ export class App {
   readonly blobs: Blobs;
   readonly paths: Paths;
   readonly model: Model | undefined;
-  readonly tools: readonly Tool[];
 
   readonly config: Config;
   readonly definitions: Definitions;
@@ -67,24 +61,19 @@ export class App {
   readonly pipelines = new Pipelines();
   readonly modules = new Modules();
   readonly routes = new Routes();
+  /** 能力的来源：按注册顺序，不排序；装配时逐个问过去 */
+  readonly sources = new Sources();
 
   constructor(deps: AppDeps) {
     this.store = deps.store;
     this.blobs = deps.blobs;
     this.paths = deps.paths;
     this.model = deps.model;
-    this.tools = deps.tools ?? [];
     this.config = new Config(deps.config);
     this.definitions = new Definitions({ paths: this.paths });
-    // 会话先装配：删项目要把会话逐段删掉，那一条路在会话域里
-    this.sessions = new Sessions({
-      store: this.store,
-      model: this.model,
-      tools: this.tools,
-      config: this.config,
-      definitions: this.definitions,
-    });
-    this.workspaces = new Workspaces({ store: this.store, sessions: this.sessions });
+    // 会话与项目互相要对方（装配要项目的活物，删项目要删会话）：把根递过去，各自在调用那一刻才取那一格
+    this.sessions = new Sessions(this);
+    this.workspaces = new Workspaces(this);
   }
 
   /**
@@ -99,6 +88,16 @@ export class App {
 
   /** 停：今天没有要拉起的后端 */
   async stop(): Promise<void> {}
+
+  /**
+   * 根上有没有这一格：域、模块、登记表都算，方法不算。
+   * 「这个工具需要素材域，这台宿主有没有」那一条判据问的就是它 —— 另列一份已知域名的表，
+   * 那一份与根上真实的成员迟早会漂。
+   */
+  has(name: string): boolean {
+    const value = (this as unknown as Record<string, unknown>)[name];
+    return value !== undefined && typeof value !== "function";
+  }
 
   /** 干预：进这一阶段的动作都可以改入参、拒、短路、包裹前后 */
   pipeline(stage: StageName): { use(middleware: Middleware): void } {

@@ -2,16 +2,17 @@ import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 
 import type { App } from "../app/App.js";
+import { HostError } from "../shared/hostError.js";
 import type { WorkspaceRow } from "./records.js";
 import { Workspace } from "./Workspace.js";
 
 /**
  * 项目那一对表：行永远在，活物有人在用才有。
  *
- * 这里会出什么错：今天没有任何一处往 live 里写 —— 活物的创建者要等按目录发现那一步；
- * get() 因此一律给 undefined，调用方必须处理这个分支。
+ * 活物由 `open` 造：第一次要它的时候把这个目录发现一遍，同一段只造一份。
+ * 这里会出什么错：两处各造一个活物，同一个目录被发现两遍，两个活物手上的候选也不是同一份。
  */
-export type WorkspacesDeps = Pick<App, "store" | "sessions">;
+export type WorkspacesDeps = Pick<App, "store" | "sessions" | "sources" | "has" | "workspaces">;
 
 /** 删一个项目连带没掉的东西：会话几段、消息几条、排队几条 */
 export interface RemovedWorkspace {
@@ -60,6 +61,37 @@ export class Workspaces {
   }
 
   /**
+   * 要这个目录的活物：没造过就造一份并把发现跑完，造过就交回同一个 promise。
+   * 同一段两次 `open` 拿到的是同一个活物：发现只跑一次，候选也只有一份。
+   * 行不在就是 `not-found`：给一个没有行的地方造活物，发现出来的能力无处可装。
+   * 这里会出什么错：把活物先推进表再跑发现，另一处拿到的是一个还没发现完的活物，
+   * 那一刻的装配结果里一把工具都没有。
+   */
+  open(id: string): Promise<Workspace> {
+    const existing = this.live.get(id);
+    if (existing !== undefined) return existing;
+    if (this.row(id) === undefined) {
+      throw new HostError(
+        "not-found",
+        "workspace-missing",
+        `Cannot open workspace "${id}": no such workspace row`,
+        { entity: "workspace", workspaceId: id },
+      );
+    }
+    const workspace = new Workspace(this.app, id);
+    const opened = workspace.discover().then(
+      () => workspace,
+      (cause: unknown) => {
+        // 发现失败不留一条半成品活物：下一次 `open` 重来一次
+        this.live.delete(id);
+        throw cause;
+      },
+    );
+    this.live.set(id, opened);
+    return opened;
+  }
+
+  /**
    * 删一个项目：它名下的会话逐段走同一条删除路径（`Sessions.delete`），最后才删项目行。
    * 磁盘上那个目录一个字节都不碰：项目行说的是「哪个目录被当成一个项目」，删掉行不等于删目录 ——
    * 那里面是用户的东西。
@@ -78,6 +110,8 @@ export class Workspaces {
       inbox += removed.inbox;
     }
     this.app.store.workspaces.delete(id);
+    // 项目没了，它那个活物也不该留着：下一次同名目录被认回来时是另一段
+    this.live.delete(id);
     return { sessions, messages, inbox };
   }
 }
