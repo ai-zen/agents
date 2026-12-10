@@ -47,21 +47,17 @@ export class Agent {
   }
 
   /**
-   * 投递一句话，交回这条用户消息的 id（没给就现造一个）。
+   * 投递一条用户消息，交回它的 id。消息由投递方造好交进来：它的账要在进历史之前先写下来，
+   * 而账上那一行与内存里这一条必须是同一个 `id`、同一个 `createdAt`。
    * 消息在这里就进历史，并且订阅方已经为它报过一次：接受即插入，`push` 返回之后读到的历史里
    * 已经有这一句。
    * 这里会出什么错：把建消息推到取件那一拍，客户端拿着交回的 id 去读历史、或者去比对刚刚收到
    * 的那条更新，两边都还没有它。
    */
-  push(text: string, messageId?: string): string {
+  push(message: AgentNS.Message): string {
     if (this.closed) {
       throw new AgentError("agent-closed", "Cannot accept input: the agent is closed");
     }
-    const message = new Message({
-      id: messageId,
-      role: "user",
-      content: [{ type: "text", text }],
-    });
     this.history.push(message);
     // 用户那条的正文不会再变，所以报的是定稿，而且只有这一次；assistant 那条另有新建那一次
     for (const listener of this.messageListeners) listener(message, "finished");
@@ -69,6 +65,34 @@ export class Agent {
     this.setState("pending");
     this.wakeArrival();
     return message.id;
+  }
+
+  /**
+   * 唤醒时一次性装填：库里那一份历史整段按序放进来，还没被取走的那几条紧接着排进队列。
+   * 装填只在这一刻做一次，装完状态落在队列非空就是 `pending`、空了就是 `idle`。
+   * `pending` 交上来的是整条消息而不是只有 id：队列那一行带着正文，历史里缺了那一条时按它补回最末，
+   * 取件那一拍才找得到这一句。
+   * 这里会出什么错：装完不叫醒等在那里的取件，队列里那几条要等下一句投递才动；或者状态停在
+   * `idle`，订阅挂上来先报一句「没在跑、也没有在等」，客户端把还压着的那几句当成已经跑完了。
+   */
+  restore(history: readonly AgentNS.Message[], pending: readonly AgentNS.Message[]): void {
+    if (this.history.length > 0 || this.inbox.length > 0) {
+      throw new AgentError(
+        "agent-restored",
+        `Cannot restore: the agent already holds ${this.history.length} messages and ${this.inbox.length} queued entries`,
+      );
+    }
+    for (const message of history) this.history.push(message);
+    const known = new Set(this.history.map((message) => message.id));
+    for (const message of pending) {
+      if (!known.has(message.id)) {
+        this.history.push(message);
+        known.add(message.id);
+      }
+      this.inbox.push(message.id);
+    }
+    this.setState(this.inbox.length > 0 ? "pending" : "idle");
+    this.wakeArrival();
   }
 
   /**

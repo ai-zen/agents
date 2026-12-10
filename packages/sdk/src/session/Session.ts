@@ -1,9 +1,9 @@
-import { Agent, AgentError, newMessageId } from "@ai-zen/agents-core";
+import { Agent, Message, newMessageId } from "@ai-zen/agents-core";
 import type { AgentNS, Model } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { HostError } from "../shared/hostError.js";
-import type { InboxEntry } from "../store/Store.js";
+import type { InboxEntry, MessageRow } from "../store/Store.js";
 import type { SessionRow } from "./records.js";
 
 /**
@@ -36,6 +36,11 @@ export class Session {
       if (message.role !== "assistant" || phase !== "finished") return;
       this.store.messages.upsert(this.id, message);
     });
+    // 每一轮真的开跑在这一拍把行的时刻推到当下：列表按 `updatedAt` 回答「哪一段最近动过」，
+    // 只在建行那一刻写一次的话，重启之后列表还按建会话那天的先后排
+    this.agent.onState((state) => {
+      if (state === "working") this.touch();
+    });
     void this.pump();
   }
 
@@ -49,9 +54,32 @@ export class Session {
   }
 
   /**
+   * 把这段会话装回内存：库里那一份历史整段按序放进执行体，还没被取走的那几条重新排队。
+   * 装完以后权威份就是内存那一份，库退回账的位置。历史与队列都空着时照常装（装出来的就是一段空的），
+   * 不报错。
+   * 队列账里已经跑过的那几条不入队，并从账上删掉：同一句话第二次跑一遍，用户看见的是回话出现两条。
+   * 这里会出什么错：只装历史不装队列，重启之后那几句话还在账上等着、却永远没有一轮去取；
+   * 只装队列不装历史，回来的那一轮请求体里没有前言，模型把接话当成一个新话题。
+   */
+  restore(): void {
+    const history = this.store.messages.listBySession(this.id);
+    const entries = this.store.inbox.listBySession(this.id);
+    const pending = entries.filter((entry) => !answeredAlready(history, entry.id));
+    const stale = entries.filter((entry) => !pending.includes(entry));
+    if (stale.length > 0) {
+      // 一段会话的队列账整段都过期了就一次清空；还剩着要跑的就只划掉过期那几行
+      if (pending.length === 0) this.store.inbox.clear(this.id);
+      else for (const entry of stale) this.store.inbox.delete(entry.id);
+    }
+    this.agent.restore(history, pending.map(queuedMessage));
+  }
+
+  /**
    * 投递一句话：交回那条用户消息的 id，插入先于返回。
    * 幂等键先看队列账（那几条而已），再看消息账：取件会把 inbox 那一行删掉，而键要说的是「这一句
    * 还在」，所以它跟着消息那一行活到最后。
+   * 两行账先写、写成了才进内存：库写失败时客户端收到失败，而这一句也没有留在历史与队列里 ——
+   * 反过来先写内存，失败的那一句照样会被跑掉，客户端却以为没发出去，于是重投一次就成了两遍。
    * 这里会出什么错：只在队列里记一把键，同一条消息重投就多出一条用户消息、端点再为它跑一轮；
    * 或者键记在一张不随消息删的表里，消息删了重投还交回一个已经不存在的 id。
    */
@@ -72,25 +100,25 @@ export class Session {
       }
     }
 
-    const messageId = newMessageId();
-    this.agent.push(input.text, messageId);
-    // 刚投进去的那一句此刻在历史末尾：库里那一行写的就是它，不另造一份形状
-    const message = this.agent.messages.at(-1);
-    if (message === undefined || message.id !== messageId) {
-      throw new AgentError(
-        "message-missing",
-        `Cannot record message "${messageId}": the agent did not keep it`,
-      );
-    }
-    const entry: InboxEntry = {
-      id: messageId,
-      content: message.content,
-      createdAt: message.createdAt,
-      ...(key === undefined ? {} : { key }),
-    };
-    this.store.inbox.insert(this.id, entry);
-    this.store.messages.upsert(this.id, key === undefined ? message : { ...message, key });
-    return { messageId };
+    const message = new Message({
+      id: newMessageId(),
+      role: "user",
+      content: [{ type: "text", text: input.text }],
+    });
+    // 两行账在同一个事务里走：只落下一行的时候，重启之后要么那一句在队列里没人取、
+    // 要么队列里那一条在历史里找不到它自己
+    this.store.batch(() => {
+      this.store.messages.upsert(this.id, key === undefined ? message : { ...message, key });
+      this.store.inbox.insert(this.id, {
+        id: message.id,
+        content: message.content,
+        createdAt: message.createdAt,
+        ...(key === undefined ? {} : { key }),
+      });
+    });
+    // 账成之后才进内存：内存里这一条与账上那一行是同一个 id、同一个 createdAt
+    this.agent.push(message);
+    return { messageId: message.id };
   }
 
   /**
@@ -137,6 +165,37 @@ export class Session {
     }
     return this.store.messages.byKey(this.id, key);
   }
+
+  /** 把这一行的 `updatedAt` 推到此刻：一轮开跑写一次，一次 `put` */
+  private touch(): void {
+    const row = this.row();
+    if (row === undefined) return;
+    this.store.sessions.put({ ...row, updatedAt: Date.now() });
+  }
+}
+
+/**
+ * 队列账里的那一行换回一条消息。历史里缺了它时按这一份补回最末：
+ * 投递的两行账只落下一半时，队里这一句就没有自己的历史可依。
+ */
+function queuedMessage(entry: InboxEntry): AgentNS.Message {
+  return { id: entry.id, role: "user", content: entry.content, createdAt: entry.createdAt };
+}
+
+/**
+ * 这一问是不是已经跑过了：它后面、下一条用户消息之前已经有一条 assistant。
+ * 只按「id 在不在历史里」判不行 —— 投递那一刻这一问就进了历史，照那个判据，队列账里每一条都会
+ * 被当成已经落地而扔掉，重启之后一句都不会接着跑。
+ */
+function answeredAlready(history: readonly MessageRow[], id: string): boolean {
+  const at = history.findIndex((message) => message.id === id);
+  if (at < 0) return false;
+  for (let next = at + 1; next < history.length; next += 1) {
+    const role = history[next].role;
+    if (role === "user") return false;
+    if (role === "assistant") return true;
+  }
+  return false;
 }
 
 /** 这条消息的正文是不是那一句话：一块文本，逐字相等 */

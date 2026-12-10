@@ -31,6 +31,14 @@ export interface FakeLlm {
   readonly port: number;
   /** 收到的请求，按到达顺序 */
   readonly requests: unknown[];
+  /**
+   * 卡住开关：开着的时候到达的请求先收下、不应答，关掉之后它们按到达顺序接着答。
+   * 造两种现场靠它：一是「上一句还在跑、下一句还压在调用方的队列里没人取」，
+   * 二是「订阅方挂上来了再放流，不用去赌那几片会不会先发完」。
+   * 这里会出什么错：把卡住的请求算成没收到，调用方等一个永远不会出现的请求数；
+   * 或者放开的时候不把卡着的那几次交回去，那几轮就一直停在调用方眼里。
+   */
+  hold(value: boolean): void;
   close(): Promise<void>;
 }
 
@@ -42,6 +50,14 @@ const MODEL = "fake-model";
 
 export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLlm> {
   const requests: unknown[] = [];
+  /** 现在收到的请求要不要先卡住；卡着的请求等它放开才写第一行 */
+  let holding = false;
+  const held: (() => void)[] = [];
+  const release = (): void => {
+    holding = false;
+    // 卡着的那几次一起放：谁先到谁先答
+    while (held.length > 0) held.shift()?.();
+  };
   const server = createServer((request, response) => {
     void handle(request, response);
   });
@@ -70,6 +86,11 @@ export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLl
 
     const content = options.reply?.content ?? DEFAULT_CONTENT;
     const usage = options.reply?.usage ?? DEFAULT_USAGE;
+
+    // 卡住放在写头之前：开着的时候调用方那边连响应头都还没拿到，看起来就是「请求发出去了没动静」
+    if (holding) await new Promise<void>((resolve) => held.push(resolve));
+    // 卡着的时候调用方可能已经挂断（那一轮随宿主一起没了）：对着一条断掉的连接再写会抛
+    if (response.destroyed) return;
 
     response.writeHead(200, {
       "content-type": "text/event-stream",
@@ -104,7 +125,15 @@ export async function startFakeLlm(options: FakeLlmOptions = {}): Promise<FakeLl
     url: `http://127.0.0.1:${port}/v1`,
     port,
     requests,
-    close: () => closeServer(server),
+    hold: (value) => {
+      if (value) holding = true;
+      else release();
+    },
+    // 收尾时也放一次：卡着的请求不放开，那些连接不会自己走到头
+    close: () => {
+      release();
+      return closeServer(server);
+    },
   };
 }
 

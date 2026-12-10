@@ -1,9 +1,10 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走七段 —— 空表、建会话、没唤醒就投递被拒、
+ * 纵切自验：起一台假模型端点与一台真宿主，走八段 —— 空表、建会话、没唤醒就投递被拒、
  * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，关掉宿主再起一台看行还在不在原处，
- * 最后一段看投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条。
+ * 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条，
+ * 最后一段关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑。
  *
- * 端口从宿主的 stderr 读，不猜时序；七段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；八段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -118,6 +119,24 @@ async function stopHost(target) {
   if (target === undefined) return;
   if (target.child.exitCode !== null || target.child.signalCode !== null) return;
   target.child.kill("SIGTERM");
+  await new Promise((resolveExit) => target.child.once("exit", resolveExit));
+}
+
+/**
+ * 关掉一台宿主，等不到干净收尾就硬杀。
+ * 第八段要的那个现场里有一轮永远跑不完（它的请求被假端点卡着），SIGTERM 之后那一轮仍然守着一条
+ * 不会应答的连接，进程不退出 —— 而这一笔要的本来就是「进程突然没了」，行早已提交在库里。
+ */
+async function stopHostHard(target) {
+  if (target === undefined) return;
+  if (target.child.exitCode !== null || target.child.signalCode !== null) return;
+  target.child.kill("SIGTERM");
+  const exited = await Promise.race([
+    new Promise((resolveExit) => target.child.once("exit", () => resolveExit(true))),
+    sleep(2000).then(() => false),
+  ]);
+  if (exited) return;
+  target.child.kill("SIGKILL");
   await new Promise((resolveExit) => target.child.once("exit", resolveExit));
 }
 
@@ -269,6 +288,7 @@ function checkSegment(numbers, frames, reply) {
 let fake;
 let host;
 let hostB;
+let hostC;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -631,6 +651,149 @@ try {
       ? "no error, the delivery went through"
       : `hostCategory ${JSON.stringify(differentData.hostCategory)} hostCode ${JSON.stringify(differentData.hostCode)} message ${JSON.stringify(different.message)}`,
   );
+
+  // 8 关掉再打开：记忆与还没被取走的排队条目都要回来
+  const eighth = await clientB["session.create"].mutate({ workspaceId: ensured.workspace.id });
+  const eighthId = eighth.session.id;
+  await clientB["session.wake"].mutate({ sessionId: eighthId });
+  const eighthStream = subscribeUpdates(clientB, eighthId);
+  await eighthStream.until(
+    () => eighthStream.updates.length > 0,
+    "the snapshot frame of the eighth session",
+  );
+
+  const FIRST = "第八段第一句";
+  const RUNNING = "第八段第二句";
+  const WAITING = "第八段第三句";
+
+  await clientB["session.push"].mutate({ sessionId: eighthId, text: FIRST });
+  await eighthStream.until(
+    () => turnEnd(eighthStream.updates, 0) !== undefined,
+    "the first turn of the eighth session",
+  );
+
+  /**
+   * 第二句要造的就是「已经被取走、还在跑」：端点先卡住不应答，它那一轮就不会跑完，
+   * 跟着投的第三句于是只能压在队列账上等 —— 这一句才是第八段要验的那一条。
+   * 不等它跑完就关宿主做不到同一个现场：投递一到，那一句当场就被取走了。
+   */
+  fake.hold(true);
+  await clientB["session.push"].mutate({ sessionId: eighthId, text: RUNNING });
+  await eighthStream.until(
+    () => runningCount(eighthStream.updates) > 1,
+    "the second turn to start",
+  );
+  await clientB["session.push"].mutate({ sessionId: eighthId, text: WAITING });
+  const runningBeforeKill = runningCount(eighthStream.updates);
+  await sleep(300);
+  check(
+    "8.1 关宿主之前：第二句那一轮卡在端点那里没跑完，第三句因此压在队列里没被取走（这 300ms 里没有第三轮开跑）",
+    runningBeforeKill === 2 && runningCount(eighthStream.updates) === 2,
+    "two started turns, the second one still running",
+    `running=${runningBeforeKill} then running=${runningCount(eighthStream.updates)}`,
+  );
+
+  await stopHostHard(hostB);
+  console.log(`host B stopped (the second turn never came back: the endpoint was holding it)`);
+
+  hostC = startHost(fake.url);
+  const urlC = await hostC.url;
+  console.log(`host C ${urlC} (same data root)`);
+
+  const wsClientC = createWSClient({ url: urlC });
+  stops.push(() => wsClientC.close());
+  const clientC = createTRPCClient({ links: [wsLink({ client: wsClientC })] });
+
+  // 唤醒之前先读一次历史：跑完的那几条与压着没取走的那一问都该在账上
+  const kept = await clientC["session.history"].query({ sessionId: eighthId });
+  console.log(`session.history (host C, before wake) -> ${JSON.stringify(kept.messages)}`);
+  const keptTexts = kept.messages.map(textOf);
+  check(
+    "8.2 重启之后还没唤醒：历史交出四条 —— 第一问、第一答、还在跑的第二问、压着没取走的第三问，正文逐字相等",
+    kept.messages.length === 4 &&
+      kept.messages[0]?.role === "user" &&
+      keptTexts[0] === FIRST &&
+      kept.messages[1]?.role === "assistant" &&
+      keptTexts[1] === REPLY &&
+      kept.messages[2]?.role === "user" &&
+      keptTexts[2] === RUNNING &&
+      kept.messages[3]?.role === "user" &&
+      keptTexts[3] === WAITING,
+    `four messages: "${FIRST}", "${REPLY}", "${RUNNING}", "${WAITING}"`,
+    `${kept.messages.length} messages: ${JSON.stringify(kept.messages)}`,
+  );
+
+  // 端点还卡着：装回来的那一句一开跑，请求就停在端点那里，订阅来得及挂上去再放流
+  const requestsBeforeWake = fake.requests.length;
+  await clientC["session.wake"].mutate({ sessionId: eighthId });
+  const restoredStream = subscribeUpdates(clientC, eighthId);
+  await restoredStream.until(
+    () => restoredStream.updates.length > 0,
+    "the snapshot frame of the restored session",
+  );
+
+  const restoredSnapshot = restoredStream.updates[0];
+  check(
+    '8.3 唤醒之后先给一片快照，state 是 "running"：队列里那一句已经开跑，不是停在收工上',
+    restoredSnapshot?.sessionUpdate === "state_update" &&
+      restoredSnapshot.state === "running" &&
+      restoredSnapshot.stopReason === undefined,
+    'a snapshot state_update with state "running" and no stopReason',
+    JSON.stringify(restoredSnapshot),
+  );
+
+  await restoredStream.until(
+    () => fake.requests.length > requestsBeforeWake,
+    "the endpoint to take the request of the restored turn",
+  );
+  fake.hold(false);
+  await restoredStream.until(
+    () => turnEnd(restoredStream.updates, 0) !== undefined,
+    "the restored turn to end",
+  );
+
+  const restoredEnd = turnEnd(restoredStream.updates, 0);
+  checkSegment(
+    ["8.4", "8.5", "8.6", "8.7"],
+    restoredStream.updates.slice(0, restoredEnd + 1),
+    REPLY,
+  );
+
+  const afterRestore = await clientC["session.history"].query({ sessionId: eighthId });
+  console.log(
+    `session.history (host C, after the restored turn) -> ${JSON.stringify(afterRestore.messages)}`,
+  );
+  const last = afterRestore.messages.at(-1);
+  check(
+    "8.8 历史比第 8.2 步多一条，末条是那一问的回话（那一问自己那一行在投递那一刻就落了库，因此只多一条）",
+    afterRestore.messages.length === kept.messages.length + 1 &&
+      last !== undefined &&
+      last.role === "assistant" &&
+      textOf(last) === REPLY,
+    `${kept.messages.length + 1} messages ending with an assistant one carrying "${REPLY}"`,
+    `${afterRestore.messages.length} messages ending with ${JSON.stringify(last)}`,
+  );
+
+  const waitingAsked = afterRestore.messages.filter(
+    (message) => message.role === "user" && textOf(message) === WAITING,
+  );
+  check(
+    "8.9 没有重复的 user 消息：第三句在历史里只出现一次",
+    waitingAsked.length === 1,
+    `one user message carrying "${WAITING}"`,
+    `${waitingAsked.length} user messages carrying "${WAITING}"`,
+  );
+
+  const sentBody = fake.requests.at(-1)?.body?.messages ?? [];
+  const askedTwice = sentBody.filter(
+    (message) => message.role === "user" && message.content === WAITING,
+  );
+  check(
+    "8.10 那一轮只向端点请求了一次，请求体里第三句也只出现一次：同一句话没有跑两遍",
+    fake.requests.length === requestsBeforeWake + 1 && askedTwice.length === 1,
+    `one new request carrying "${WAITING}" once`,
+    `${fake.requests.length - requestsBeforeWake} new requests, ${askedTwice.length} occurrences in the last body`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -638,6 +801,7 @@ try {
   for (const stop of stops) stop();
   await stopHost(host);
   await stopHost(hostB);
+  await stopHost(hostC);
   if (fake !== undefined) await fake.close();
 }
 
@@ -645,5 +809,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all seven steps passed");
+  console.log("all eight steps passed");
 }

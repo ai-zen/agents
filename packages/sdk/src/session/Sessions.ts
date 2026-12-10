@@ -61,6 +61,8 @@ export class Sessions {
    * 唤醒：live 表只由这一处写；同一段会话两次唤醒拿到的是同一个 promise。
    * 行不在就认不出来：给一段不存在的会话造执行体，投递会成功、订阅会空转，客户端因此以为它还在。
    * 模型是唤醒的必需品：没有它就在这一处停下来，不把失败推到第一次投递。
+   * 造出执行体之后把这段会话装回内存（历史整段、还没被取走的那几条排队）：库在那之前是它唯一的
+   * 一份，装完就不再是 —— 重启之后打开还是上次的样子，靠的就是这一步。
    */
   wake(id: string): Promise<Session> {
     if (this.row(id) === undefined) {
@@ -80,9 +82,10 @@ export class Sessions {
       throw new AgentError("model-missing", `Cannot wake session "${id}": the host has no model`);
     }
 
-    const created = Promise.resolve(
-      new Session({ sessions: this, store: this.app.store }, id, model),
-    );
+    const session = new Session({ sessions: this, store: this.app.store }, id, model);
+    // 装填在造出执行体之后、登记进 live 之前：别处还拿不到这一段，装到一半的状态不会被谁看见
+    session.restore();
+    const created = Promise.resolve(session);
     this.live.set(id, created);
     return created;
   }
