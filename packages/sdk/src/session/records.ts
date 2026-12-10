@@ -30,5 +30,13 @@ export const sessionRowSchema = z.object({
   ext: z.record(z.string(), z.unknown()),
 });
 
+/**
+ * 线上的一条会话：行加上「此刻有没有活物」这一格。
+ * `alive` 由活物表现算，不落库：落进库里的话，重启之后每一条都还是关着的那一个值。
+ * 这里会出什么错：另写一份字段清单，行上加一格就要改两处，漏改的那一处让新的一格静默地过不了网。
+ */
+export const sessionViewSchema = sessionRowSchema.extend({ alive: z.boolean() });
+
 export type SessionNameSource = z.infer<typeof sessionNameSourceSchema>;
 export type SessionRow = z.infer<typeof sessionRowSchema>;
+export type SessionView = z.infer<typeof sessionViewSchema>;

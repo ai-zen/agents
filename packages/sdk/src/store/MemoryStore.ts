@@ -28,6 +28,16 @@ interface InboxSlot {
 }
 
 /**
+ * 会话行的次序：置顶优先、updatedAt 倒序；updatedAt 撞在同一毫秒时用 createdAt 兜底，
+ * 否则同一批建出来的两段会话每次列出来的先后都可能不一样。
+ */
+function byPinnedThenUpdated(a: SessionRow, b: SessionRow): number {
+  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+  if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
+  return b.createdAt - a.createdAt;
+}
+
+/**
  * 内存实现：重启即丢，库里那一份账在进程退出时一并消失。
  * 这里会出什么错：有人拿它跑真实使用，重启之后会话与消息一条都不剩。
  */
@@ -71,16 +81,12 @@ export class MemoryStore implements Store {
     put: (row) => {
       this.sessionRows.set(row.id, row);
     },
-    // 置顶优先、updatedAt 倒序；updatedAt 撞在同一毫秒时用 createdAt 兜底，
-    // 否则同一批建出来的两段会话每次列出来的先后都可能不一样
+    // 置顶优先、updatedAt 倒序，与列表的次序同一份判据
+    list: () => [...this.sessionRows.values()].sort(byPinnedThenUpdated),
     listByWorkspace: (workspaceId) =>
       [...this.sessionRows.values()]
         .filter((row) => row.workspaceId === workspaceId)
-        .sort((a, b) => {
-          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-          if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
-          return b.createdAt - a.createdAt;
-        }),
+        .sort(byPinnedThenUpdated),
     delete: (id) => {
       this.sessionRows.delete(id);
     },

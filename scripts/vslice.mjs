@@ -1,10 +1,11 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走八段 —— 空表、建会话、没唤醒就投递被拒、
+ * 纵切自验：起一台假模型端点与一台真宿主，走九段 —— 空表、建会话、没唤醒就投递被拒、
  * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，关掉宿主再起一台看行还在不在原处，
  * 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条，
- * 最后一段关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑。
+ * 关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑，
+ * 最后一段停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史。
  *
- * 端口从宿主的 stderr 读，不猜时序；八段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；九段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -794,6 +795,210 @@ try {
     `one new request carrying "${WAITING}" once`,
     `${fake.requests.length - requestsBeforeWake} new requests, ${askedTwice.length} occurrences in the last body`,
   );
+
+  // 9 停与关：取消一轮、关掉一段会话，之后的列表、订阅收尾与历史
+  const ninth = await clientC["session.create"].mutate({ workspaceId: ensured.workspace.id });
+  const ninthId = ninth.session.id;
+
+  const listedBefore = await clientC["session.list"].query({ workspaceId: ensured.workspace.id });
+  const viewBefore = listedBefore.sessions.find((view) => view.id === ninthId);
+  check(
+    "9.1 刚建好的会话在 session.list 里，alive 是 false（还没唤醒），行那几格与建行那一次相同",
+    viewBefore !== undefined &&
+      viewBefore.alive === false &&
+      viewBefore.name === ninth.session.name &&
+      viewBefore.workspaceId === ensured.workspace.id,
+    `one session in the list with alive false, name "${ninth.session.name}" and workspaceId "${ensured.workspace.id}"`,
+    JSON.stringify(viewBefore),
+  );
+
+  const listedEverywhere = await clientC["session.list"].query({});
+  check(
+    "9.2 不给 workspaceId 时这一条是全仓的那一份，它里面也有这一段",
+    listedEverywhere.sessions.some((view) => view.id === ninthId),
+    `a list containing session "${ninthId}"`,
+    `${listedEverywhere.sessions.length} sessions: ${JSON.stringify(listedEverywhere.sessions.map((view) => view.id))}`,
+  );
+
+  await clientC["session.wake"].mutate({ sessionId: ninthId });
+  const listedAfterWake = await clientC["session.list"].query({
+    workspaceId: ensured.workspace.id,
+  });
+  const viewAfterWake = listedAfterWake.sessions.find((view) => view.id === ninthId);
+  check(
+    "9.3 唤醒之后再列，同一段会话的 alive 是 true",
+    viewAfterWake !== undefined && viewAfterWake.alive === true,
+    "the same session with alive true",
+    JSON.stringify(viewAfterWake),
+  );
+
+  const ninthStream = subscribeUpdates(clientC, ninthId);
+  await ninthStream.until(
+    () => ninthStream.updates.length > 0,
+    "the snapshot frame of the ninth session",
+  );
+
+  const CANCELLED = "第九段被取消的那一句";
+  const AFTER_CANCEL = "第九段取消之后再投的一句";
+  const requestsBeforeCancel = fake.requests.length;
+
+  // 端点先卡住：取消到达的那一刻这一轮正停在请求上，一个字都还没吐出来
+  fake.hold(true);
+  await clientC["session.push"].mutate({ sessionId: ninthId, text: CANCELLED });
+  await ninthStream.until(
+    () => fake.requests.length > requestsBeforeCancel && runningCount(ninthStream.updates) > 0,
+    "the cancelled turn to start and reach the endpoint",
+  );
+
+  const cancelled = await clientC["session.cancel"].mutate({ sessionId: ninthId });
+  check(
+    "9.4 session.cancel 交回 { ok: true }",
+    cancelled.ok === true,
+    "{ ok: true }",
+    JSON.stringify(cancelled),
+  );
+
+  await ninthStream.until(
+    () => turnEnd(ninthStream.updates, 0) !== undefined,
+    "the cancelled turn to end",
+  );
+  const cancelEnd = turnEnd(ninthStream.updates, 0);
+  const cancelTail = ninthStream.updates[cancelEnd];
+  check(
+    '9.5 取消的收尾是这一段最后一片：state_update，state 是 "idle"，stopReason 是 "cancelled"',
+    cancelEnd === ninthStream.updates.length - 1 &&
+      cancelTail !== undefined &&
+      cancelTail.sessionUpdate === "state_update" &&
+      cancelTail.state === "idle" &&
+      cancelTail.stopReason === "cancelled",
+    'a last state_update with state "idle" and stopReason "cancelled"',
+    `the tail at ${cancelEnd} of ${ninthStream.updates.length}: ${JSON.stringify(cancelTail)}`,
+  );
+  const beforeCancelTail = ninthStream.updates.slice(0, cancelEnd);
+  check(
+    '9.6 前面那几片照旧：快照、那一句 user_message、开跑那一片 running 都在收尾之前；全程没有 stopReason "error"',
+    beforeCancelTail.some(
+      (update) => update.sessionUpdate === "state_update" && update.state === "running",
+    ) &&
+      beforeCancelTail.some((update) => update.sessionUpdate === "user_message") &&
+      !ninthStream.updates.some((update) => update.stopReason === "error"),
+    'a snapshot, one user_message and one running before the tail, and no stopReason "error" anywhere',
+    JSON.stringify(ninthStream.updates),
+  );
+
+  // 被掐掉的那条连接，端点那一侧要先看到它断了再放行：不然它把字节写进一条已经断掉的连接
+  await sleep(100);
+  fake.hold(false);
+
+  await clientC["session.push"].mutate({ sessionId: ninthId, text: AFTER_CANCEL });
+  /** 取消之后那一段只看一轮之内的片：投递自己的 `user_message` 不属于这里要查的四样 */
+  const afterCancel = () =>
+    ninthStream.updates
+      .slice(cancelEnd + 1)
+      .filter((update) => update.sessionUpdate !== "user_message");
+  await ninthStream.until(
+    () => turnEnd(afterCancel(), 0) !== undefined,
+    "the turn after the cancel to end",
+  );
+  checkSegment(
+    ["9.7", "9.8", "9.9", "9.10"],
+    afterCancel().slice(0, turnEnd(afterCancel(), 0) + 1),
+    REPLY,
+  );
+
+  const closed = await clientC["session.close"].mutate({ sessionId: ninthId });
+  check(
+    "9.11 session.close 交回一个空对象",
+    JSON.stringify(closed) === "{}",
+    "{}",
+    JSON.stringify(closed),
+  );
+
+  const listedClosed = await clientC["session.list"].query({ workspaceId: ensured.workspace.id });
+  const viewClosed = listedClosed.sessions.find((view) => view.id === ninthId);
+  check(
+    "9.12 关掉之后这一段还在列表里，alive 是 false：行留着，活物没了",
+    viewClosed !== undefined && viewClosed.alive === false,
+    "the session still listed with alive false",
+    JSON.stringify(viewClosed),
+  );
+
+  const pushedAfterClose = await failureOf(() =>
+    clientC["session.push"].mutate({ sessionId: ninthId, text: "关掉之后再说一句" }),
+  );
+  const closedPushData = pushedAfterClose?.data ?? {};
+  check(
+    '9.13 关掉之后 session.push 被拒：hostCategory "not-found"、hostCode "session-missing"，投递不复活会话',
+    pushedAfterClose !== undefined &&
+      closedPushData.hostCategory === "not-found" &&
+      closedPushData.hostCode === "session-missing",
+    `hostCategory "not-found", hostCode "session-missing"`,
+    pushedAfterClose === undefined
+      ? "no error, the delivery went through"
+      : `hostCategory ${JSON.stringify(closedPushData.hostCategory)} hostCode ${JSON.stringify(closedPushData.hostCode)} message ${JSON.stringify(pushedAfterClose.message)}`,
+  );
+
+  const closedHistory = await clientC["session.history"].query({ sessionId: ninthId });
+  console.log(`session.history (closed session) -> ${JSON.stringify(closedHistory.messages)}`);
+  const closedSayings = closedHistory.messages.map((message) => ({
+    role: message.role,
+    text: textOf(message),
+  }));
+  const cancelledAt = closedSayings.findIndex(
+    (saying) => saying.role === "user" && saying.text === CANCELLED,
+  );
+  check(
+    "9.14 关掉之后 session.history 照样读得到：取消那一句与它后面那条 assistant 都在（请求卡在端点上，正文是空串）",
+    cancelledAt >= 0 &&
+      closedSayings[cancelledAt + 1]?.role === "assistant" &&
+      closedSayings[cancelledAt + 1]?.text === "",
+    `a user message "${CANCELLED}" followed by an assistant message with no text`,
+    JSON.stringify(closedSayings),
+  );
+  const afterCancelAt = closedSayings.findIndex(
+    (saying) => saying.role === "user" && saying.text === AFTER_CANCEL,
+  );
+  check(
+    "9.15 取消之后再投的那一句与它的回话也在历史里",
+    afterCancelAt >= 0 &&
+      closedSayings[afterCancelAt + 1]?.role === "assistant" &&
+      closedSayings[afterCancelAt + 1]?.text === REPLY,
+    `a user message "${AFTER_CANCEL}" followed by an assistant message carrying "${REPLY}"`,
+    JSON.stringify(closedSayings),
+  );
+
+  const closedGhost = await clientC["session.close"].mutate({ sessionId: ghostId });
+  check(
+    "9.16 session.close 一段不存在的会话也回一个空对象：幂等",
+    JSON.stringify(closedGhost) === "{}",
+    "{}",
+    JSON.stringify(closedGhost),
+  );
+
+  const resumed = await clientC["session.resume"].mutate({ sessionId: ninthId });
+  const listedResumed = await clientC["session.list"].query({ workspaceId: ensured.workspace.id });
+  const viewResumed = listedResumed.sessions.find((view) => view.id === ninthId);
+  check(
+    "9.17 session.resume 接上刚关掉的那一段：交回同一个 sessionId，列表里它又活着了",
+    resumed.sessionId === ninthId && viewResumed !== undefined && viewResumed.alive === true,
+    `sessionId "${ninthId}" with alive true`,
+    `${JSON.stringify(resumed)} with ${JSON.stringify(viewResumed)}`,
+  );
+
+  const resumedGhost = await failureOf(() =>
+    clientC["session.resume"].mutate({ sessionId: ghostId }),
+  );
+  const resumedGhostData = resumedGhost?.data ?? {};
+  check(
+    '9.18 session.resume 指一段不存在的会话被拒：hostCategory "not-found"、hostCode "session-missing"',
+    resumedGhost !== undefined &&
+      resumedGhostData.hostCategory === "not-found" &&
+      resumedGhostData.hostCode === "session-missing",
+    `hostCategory "not-found", hostCode "session-missing"`,
+    resumedGhost === undefined
+      ? "no error, a session was created for it"
+      : `hostCategory ${JSON.stringify(resumedGhostData.hostCategory)} hostCode ${JSON.stringify(resumedGhostData.hostCode)} message ${JSON.stringify(resumedGhost.message)}`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -809,5 +1014,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all eight steps passed");
+  console.log("all nine steps passed");
 }

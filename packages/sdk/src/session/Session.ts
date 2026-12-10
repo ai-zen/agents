@@ -44,6 +44,21 @@ export class Session {
     void this.pump();
   }
 
+  /**
+   * 拆掉这一段会话：进行中的那一轮中止、外循环收工，这一条从活物表里删掉，**没被取走的那几句作废**
+   * （内存队列随执行体一起丢，库里那几行排队也一并删掉）。行与历史留在原处：下一次唤醒照那一份装回来。
+   * 这里会出什么错：只删活物表里那一条而不叫停外循环，那一趟执行永远等在下一件投递上，
+   * 它握着的订阅、请求与历史也没有谁解得开；只叫停不删，`get` 还会交回一个已经拆掉的活物；
+   * 不划掉排队账，下一次唤醒会把「用户已经放弃的那几句」接着跑一遍。
+   */
+  kill(): void {
+    // 先掐断进行中的那一轮：不掐的话，这一条从活物表里消失之后那个请求还挂在端点上
+    this.agent.abort();
+    this.agent.close();
+    this.store.inbox.clear(this.id);
+    this.app.sessions.forget(this.id);
+  }
+
   private get store() {
     return this.app.store;
   }

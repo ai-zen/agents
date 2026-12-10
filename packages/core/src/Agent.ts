@@ -32,6 +32,8 @@ export class Agent {
   private closed = false;
   /** 空队列时等着下一件投递的那一处；投递、关门都从这一格叫醒它 */
   private arrival: (() => void) | undefined;
+  /** 正在进行的那一轮的中止开关；没有进行中的那一轮时为空 */
+  private turn: AbortController | undefined;
 
   constructor(deps: AgentDeps) {
     this.model = deps.model;
@@ -96,6 +98,31 @@ export class Agent {
   }
 
   /**
+   * 中止进行中的那一轮：请求带着这个信号发出去，`fetch` 与流的读取都在它上面停。
+   * 那一轮的 assistant 消息留在历史里，`finish_reason` 标成 `cancelled`；这一轮照常收尾，
+   * 状态按队列空不空落回 `idle` / `pending`，门没有关，下一句照样投得进来。
+   * 没有进行中的那一轮时什么都不做。
+   * 这里会出什么错：把中止当成一次失败抛给调用方，那一轮在线上就成了 `error` —— 用户点的是停止，
+   * 客户端会把一次主动的停止显示成一次事故；或者顺手把门关上，停了之后这一段会话就再也投不进话。
+   */
+  abort(): void {
+    this.turn?.abort();
+  }
+
+  /**
+   * 关门：不再取件。正等着下一件的那一处在这一拍醒来，`step` 交回 false，外循环于是收工；
+   * 队列里还压着的那几条留在队列里，之后由装填它的那一方按账交回来。
+   * 关掉之后 `push` 报 `agent-closed`：这一段执行已经没有谁接着跑它。
+   * 这里会出什么错：只置一个标记而不叫醒等在那里的取件，那一趟执行就永远等在下一件投递上，
+   * 它握住的历史与订阅也没有谁解得开。
+   */
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.wakeArrival();
+  }
+
+  /**
    * 跑一条：队列空就等着下一件，关门了交回 false。
    *
    * 一条跑完把状态收回（排队区还有人就是 `pending`，没人就是 `idle`）；这一条抛了错也照样收，
@@ -124,7 +151,7 @@ export class Agent {
       await this.step();
       while (this.inbox.length > 0) await this.step();
     } finally {
-      if (this.lifetime === "one-shot") this.closed = true;
+      if (this.lifetime === "one-shot") this.close();
       this.setState(this.inbox.length > 0 ? "pending" : "idle");
     }
     return this.history;
@@ -193,12 +220,13 @@ export class Agent {
 
   private async take(): Promise<string | undefined> {
     for (;;) {
+      // 关门的判据在取件之前：关掉之后队列里还压着的那几条不再开跑，它们留在账上等下一次装填
+      if (this.closed) return undefined;
       const messageId = this.inbox.shift();
       if (messageId !== undefined) {
         for (const listener of this.takeListeners) listener(messageId);
         return messageId;
       }
-      if (this.closed) return undefined;
       await new Promise<void>((resolve) => {
         this.arrival = resolve;
         // 挂上等待之后再查一次：投递落在上一轮检查与这一行之间时，它叫醒的那个人还不存在
@@ -222,13 +250,25 @@ export class Agent {
     this.history.push(reply);
     // 新建：此刻正文还是空的，要等定稿那一次才有内容
     for (const listener of this.messageListeners) listener(reply, "created");
+    // 开关先挂上再改状态：改状态会同步叫到订阅方，那一拍里来的中止要能落在一个已经挂上的开关上
+    const turn = new AbortController();
+    this.turn = turn;
     this.setState("working");
 
-    for await (const delta of this.model.run(request)) {
-      // 订阅方先拿到这一片原件，再有人把它拼进消息：反过来，订阅方看到的是拼过之后的拷贝，
-      // 与 `applyChunk` 的规则脱钩
-      for (const listener of this.deltaListeners) listener(reply.id, delta);
-      applyChunk(reply, delta);
+    try {
+      for await (const delta of this.model.run(request, turn.signal)) {
+        // 订阅方先拿到这一片原件，再有人把它拼进消息：反过来，订阅方看到的是拼过之后的拷贝，
+        // 与 `applyChunk` 的规则脱钩
+        for (const listener of this.deltaListeners) listener(reply.id, delta);
+        applyChunk(reply, delta);
+      }
+    } catch (cause) {
+      // 中止不是失败：请求是这一侧掐掉的，`fetch` 与流的读取会以各自的样子抛，所以判据是信号
+      // 本身，不是抛出来的那个错误的形状
+      if (!turn.signal.aborted) throw cause;
+      reply.finish_reason = "cancelled";
+    } finally {
+      if (this.turn === turn) this.turn = undefined;
     }
     // 定稿：这一轮的流收完了，上面那条循环已经把每一片拼进了同一条消息
     for (const listener of this.messageListeners) listener(reply, "finished");

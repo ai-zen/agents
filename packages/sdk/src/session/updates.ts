@@ -9,7 +9,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { Session } from "./Session.js";
 
-/** 这一轮为什么停下；取值照 ACP。`cancelled` 今天没有来源：这一笔没有取消 */
+/** 这一轮为什么停下；取值照 ACP。`cancelled` 来自被中止的那一轮：它的 `finish_reason` 就是这一格 */
 export const stopReasonSchema = z.enum([
   "end_turn",
   "max_tokens",
@@ -90,11 +90,13 @@ export type SessionUpdateFrame = z.infer<typeof sessionUpdateFrameSchema>;
 /**
  * 方言回来的结束原因折成 ACP 那六个取值。
  * 这里会出什么错：把 `finish_reason` 原样交出去，客户端认得的只有自己那几格，`length` 落进兜底分支，
- * 「被截断」看起来就与「说完了」一样。
+ * 「被截断」看起来就与「说完了」一样；中止那一轮若不认 `cancelled`，用户点了停止而线上报的是
+ * 「说完了」。
  */
 function stopReasonOf(finishReason: string | undefined): StopReason {
   if (finishReason === "length") return "max_tokens";
   if (finishReason === "content_filter") return "refusal";
+  if (finishReason === "cancelled") return "cancelled";
   return "end_turn";
 }
 

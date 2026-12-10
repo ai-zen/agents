@@ -23,14 +23,26 @@ export class Sessions {
     return this.app.store.sessions.get(id);
   }
 
-  /** 置顶优先，再按最后一次动过的时刻倒序 */
-  listByWorkspace(workspaceId: string): SessionRow[] {
-    return this.app.store.sessions.listByWorkspace(workspaceId);
+  /** 置顶优先，再按最后一次动过的时刻倒序；不给 `workspaceId` 就是全仓 */
+  list(workspaceId?: string): SessionRow[] {
+    return workspaceId === undefined
+      ? this.app.store.sessions.list()
+      : this.app.store.sessions.listByWorkspace(workspaceId);
   }
 
   /** 活物可能不在 */
   get(id: string): Promise<Session> | undefined {
     return this.live.get(id);
+  }
+
+  /**
+   * 把这一条从活物表里清掉：之后 `get` 拿不到，`wake` 会照着行与账重新造一个。
+   * 只由活物自己拆自己的那一趟（`Session.kill`）调用，行与历史一律不动。
+   * 这里会出什么错：顺手把行也删了，那一段的历史与队列账跟着成了查不到的孤儿；
+   * 或者不删而只叫停，`get` 还会交回一个已经没有谁在跑它的活物。
+   */
+  forget(id: string): void {
+    this.live.delete(id);
   }
 
   /**

@@ -19,6 +19,8 @@ export interface WorkspacesStore {
 export interface SessionsStore {
   get(id: string): SessionRow | undefined;
   put(row: SessionRow): void;
+  /** 全部项目的会话；置顶优先，再按 updatedAt 倒序 */
+  list(): SessionRow[];
   /** 置顶优先，再按 updatedAt 倒序 */
   listByWorkspace(workspaceId: string): SessionRow[];
   delete(id: string): void;

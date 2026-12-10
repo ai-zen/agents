@@ -203,6 +203,10 @@ export class SqliteStore implements Store {
         .run(row.id, JSON.stringify(row));
     },
     // 置顶优先、updatedAt 倒序；updatedAt 撞在同一毫秒时用 createdAt 兜底
+    list: () =>
+      this.sessionRows(
+        `SELECT payload FROM sessions ORDER BY pinned DESC, updatedAt DESC, createdAt DESC`,
+      ),
     listByWorkspace: (workspaceId) =>
       this.sessionRows(
         `SELECT payload FROM sessions WHERE workspaceId = ?
