@@ -1,56 +1,64 @@
-/** ACP 的那几个方法：入参怎么校验、翻成宿主的哪一条过程、失败怎么过线。 */
-import { isAbsolute, resolve } from "node:path";
+/**
+ * ACP 的那几个方法：入参怎么翻成宿主的那一条过程、失败怎么过线。
+ *
+ * 帧的读写（一行一条、坏帧答 -32700、批量答 -32600）、方法的派发（没有那一条就 -32601）、
+ * 初始化的先后（第一次必须是 `initialize`，之后重复一次只在没发过别的请求时允许）、版本协商
+ * 全在 `@agentclientprotocol/sdk` 那一侧：这一层只剩方法名到过程名的映射与失败分类。
+ */
+import { resolve } from "node:path";
 
 import { coreProcedures } from "@ai-zen/agents-sdk";
-
 import {
-  answer,
-  answerError,
-  AUTH_REQUIRED,
-  Failure,
-  INTERNAL_ERROR,
-  INVALID_PARAMS,
-  INVALID_REQUEST,
-  METHOD_NOT_FOUND,
-  notify,
-  REQUEST_CANCELLED,
-  RESOURCE_NOT_FOUND,
-  UNSUPPORTED_VERSION,
-  type Frame,
-  type FrameId,
-} from "./jsonrpc.js";
+  agent,
+  methods,
+  PROTOCOL_VERSION,
+  RequestError,
+  type AgentApp,
+  type AgentConnection,
+  type CancelSessionNotification,
+  type CloseSessionRequest,
+  type CloseSessionResponse,
+  type Implementation,
+  type InitializeRequest,
+  type InitializeResponse,
+  type ListSessionsRequest,
+  type ListSessionsResponse,
+  type NewSessionRequest,
+  type NewSessionResponse,
+  type PromptRequest,
+  type PromptResponse,
+  type ResumeSessionRequest,
+  type ResumeSessionResponse,
+  type Stream,
+  type UpdateSessionNotification,
+} from "@agentclientprotocol/sdk/experimental/v2";
+
+import { failureOfCategory, invalidParams } from "./failures.js";
 import { HostFailure, type HostConnection, type HostStream } from "./hostClient.js";
 import { promptText } from "./promptText.js";
 
-/** 这一条连接上说的协议版本：只有 2 */
-const PROTOCOL_VERSION = 2;
 /** 报给编辑器的实现名 */
 const AGENT_NAME = "ai-zen";
 
+/** 这一份构建的三个版本号：宿主 / SDK / Core */
+export interface Versions {
+  readonly host: string;
+  readonly sdk: string;
+  readonly core: string;
+}
+
 /**
- * 失败分类到码：一一对上，别的分类（含没有分类的）一律按内部错误。
- * 这里会出什么错：全都答 `-32603`，对端于是把「这一段会话不在了」当成宿主自己炸了，
- * 既不重开会话，也不告诉用户该做什么。
+ * `info` 里多带的那一格：三格版本号是我们的加料，SDK 的 `Implementation` 不认识它。
+ * 线上照样带着（`initialize` 的答复校验只挑它认识的格，不认识的原样发出去），编辑器里
+ * 「这是哪一版」那一眼靠它。这一格只许加，已冻结。
  */
-const CODE_OF_CATEGORY: Readonly<Record<string, number>> = {
-  "invalid-params": INVALID_PARAMS,
-  "not-found": RESOURCE_NOT_FOUND,
-  unsupported: METHOD_NOT_FOUND,
-  cancelled: REQUEST_CANCELLED,
-  auth: AUTH_REQUIRED,
-  // ACP 没有「此刻改不了」这一档：折成「这一次请求不成立」是这里能给的最近的那个意思，
-  // 等这一段停下来再发一次就成立。折成 internal 会让对端报一个不存在的宿主 bug。
-  busy: INVALID_PARAMS,
-  internal: INTERNAL_ERROR,
-};
+type VersionedInfo = Implementation & { versions: Versions };
 
 export class AcpAgent {
   /** 这条连接上已经挂上订阅的那几段会话：同一段只挂一条，EOF 与关会话时逐条退订 */
   private readonly streams = new Map<string, HostStream>();
-  /** 成功答过一次 `initialize` 之后为真 */
-  private initialized = false;
-  /** `initialize` 之外还收到过别的请求：此后再来 `initialize` 就是一次多余的初始化 */
-  private pastInitialize = false;
+  /** 连上之后才有：一段会话的更新从这里发回编辑器 */
+  private connection: AgentConnection | undefined;
 
   constructor(
     private readonly host: HostConnection,
@@ -58,132 +66,84 @@ export class AcpAgent {
     private readonly version: string,
   ) {}
 
-  async handle(frame: Frame): Promise<void> {
-    if (frame.kind === "answer") return;
-    if (frame.kind === "unreadable") {
-      answerError(null, frame.failure);
-      return;
-    }
-    if (frame.kind === "notification") {
-      // 初始化之前的通知一律不接：那时对端还不知道这一边会什么
-      if (this.initialized) await this.accept(frame.method, frame.params);
-      return;
-    }
-    await this.request(frame.id, frame.method, frame.params);
+  /**
+   * 把这一条 stdio 连接交给 SDK，走到对端离开为止。
+   * 这里会出什么错：不等 `closed` 就返回，进程会在最后一条答复写出去之前退出 —— 编辑器那边
+   * 只看到一条莫名的断开。
+   */
+  async serve(stream: Stream): Promise<void> {
+    const app: AgentApp = agent({ name: AGENT_NAME })
+      .onRequest(
+        methods.agent.initialize,
+        this.handled((params: InitializeRequest) => this.initialize(params)),
+      )
+      .onRequest(
+        methods.agent.session.new,
+        this.handled((params: NewSessionRequest) => this.newSession(params)),
+      )
+      .onRequest(
+        methods.agent.session.prompt,
+        this.handled((params: PromptRequest) => this.prompt(params)),
+      )
+      .onRequest(
+        methods.agent.session.list,
+        this.handled((params: ListSessionsRequest) => this.list(params)),
+      )
+      .onRequest(
+        methods.agent.session.resume,
+        this.handled((params: ResumeSessionRequest) => this.resume(params)),
+      )
+      .onRequest(
+        methods.agent.session.close,
+        this.handled((params: CloseSessionRequest) => this.closeSession(params)),
+      )
+      // 取消是一条通知：没有答复可给，失败只能留在 stderr 上
+      .onNotification(methods.agent.session.cancel, ({ params }) => this.cancel(params));
+
+    const connection = app.connect(stream);
+    this.connection = connection;
+    await connection.closed;
+    this.close();
   }
 
-  /** stdin 那一头结束了：逐条退订，活跃表清空 */
+  /** 对端走了（或者 stdin 结束了）：逐条退订，活跃表清空 */
   close(): void {
     for (const stream of this.streams.values()) stream.stop();
     this.streams.clear();
   }
 
-  private async request(id: FrameId, method: string, params: unknown): Promise<void> {
-    if (!this.initialized && method !== "initialize") {
-      // 初始化之前来的请求一律按「不是合法请求」答：对端此刻说的那句话还没有一份协商过的含义
-      answerError(
-        id,
-        new Failure(INVALID_REQUEST, `Cannot call "${method}": this connection is not initialized`),
-      );
-      return;
-    }
-    if (this.initialized && this.pastInitialize && method === "initialize") {
-      answerError(
-        id,
-        new Failure(
-          INVALID_REQUEST,
-          "Cannot initialize again: this connection is past initialization",
-        ),
-      );
-      return;
-    }
-    if (method !== "initialize") this.pastInitialize = true;
-
-    try {
-      answer(id, await this.call(method, params));
-    } catch (cause) {
-      answerError(id, failureOf(cause, params));
-    }
-  }
-
-  /** 通知那一档：今天只有取消，别的没有答复可给，丢掉 */
-  private async accept(method: string, params: unknown): Promise<void> {
-    if (method !== "session/cancel") return;
-    const sessionId = objectParams(params)["sessionId"];
-    if (typeof sessionId !== "string" || sessionId === "") {
-      writeStderr(`acp: cannot cancel: sessionId is not a string in ${JSON.stringify(params)}`);
-      return;
-    }
-    try {
-      await this.host.mutate("session.cancel", { sessionId });
-    } catch (cause) {
-      // 取消是一条通知：这一次失败没有地方答，只能留在 stderr 上
-      writeStderr(`acp: cannot cancel session "${sessionId}": ${describe(cause)}`);
-    }
-  }
-
-  private async call(method: string, params: unknown): Promise<Record<string, unknown>> {
-    switch (method) {
-      case "initialize":
-        return await this.initialize(params);
-      case "session/new":
-        return await this.newSession(params);
-      case "session/prompt":
-        return await this.prompt(params);
-      case "session/list":
-        return await this.list(params);
-      case "session/resume":
-        return await this.resume(params);
-      case "session/close":
-        return await this.closeSession(params);
-      default:
-        throw new Failure(
-          METHOD_NOT_FOUND,
-          `Cannot call "${method}": this agent does not implement it`,
-        );
-    }
+  /**
+   * 一条方法外面那一层：宿主的失败在这一处过线 —— 分类挑码，句子原样放上去，别的按内部错误。
+   * 这里会出什么错：不在这里翻，SDK 把每一次宿主失败都按内部错误答（-32603），
+   * 「这一段会话不在了」与「宿主自己炸了」在对端就成了同一件事。
+   */
+  private handled<Params, Response>(
+    handler: (params: Params) => Promise<Response>,
+  ): (context: { params: Params }) => Promise<Response> {
+    return async ({ params }) => {
+      try {
+        return await handler(params);
+      } catch (cause) {
+        throw failureOf(cause, params);
+      }
+    };
   }
 
   /**
-   * 版本先看：非整数、不在 0..65535 的 `protocolVersion` 是入参不成立，别的参数一概还没读到。
-   * 这一版只说 2：对端要更低的版本就是一台说不上话的对端，按不受支持的版本答，并报出这边支持哪几版。
-   * 这里会出什么错：对端要 1 也答 2，它以为这边照它的版本说话，此后每一条的字段都对不上。
+   * 这一份实现是谁。版本那一格 SDK 已经看过：非整数、低于 2 的 `protocolVersion` 都到不了这里
+   * （前者 -32602，后者 -32022 并带出这边支持哪几版）。
    *
-   * `info.versions` 三格问的是身后那台常驻宿主：这一份构建是哪个版本（宿主 / SDK / Core），
-   * 只有它知道 —— `acp` 这个进程可能来自另一份安装。
+   * 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法
+   * 实现出来。
    */
-  private async initialize(params: unknown): Promise<Record<string, unknown>> {
-    const requested = objectParams(params)["protocolVersion"];
-    if (
-      typeof requested !== "number" ||
-      !Number.isInteger(requested) ||
-      requested < 0 ||
-      requested > 65535
-    ) {
-      throw new Failure(
-        INVALID_PARAMS,
-        `Cannot initialize: protocolVersion must be an integer from 0 to 65535, got ${JSON.stringify(requested)}`,
-      );
-    }
-    if (requested < PROTOCOL_VERSION) {
-      throw new Failure(
-        UNSUPPORTED_VERSION,
-        `Cannot initialize: protocol ${requested} is not supported, this agent speaks ${PROTOCOL_VERSION}`,
-        { requested, supported: [PROTOCOL_VERSION] },
-      );
-    }
-
-    this.initialized = true;
-    /*
-     * 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法实现出来。
-     * 版本那一格多带三格（宿主 / SDK / Core）：编辑器里「这是哪一版」那一眼靠它，
-     * 而宿主自报的那个数（发现文件里同一格）与三格里的 `host` 必须是同一个。
-     */
-    return {
-      protocolVersion: PROTOCOL_VERSION,
-      capabilities: { session: {} },
-      info: { name: AGENT_NAME, version: this.version, versions: await this.versionsOfHost() },
+  private async initialize(params: InitializeRequest): Promise<InitializeResponse> {
+    void params;
+    const info: VersionedInfo = {
+      name: AGENT_NAME,
+      version: this.version,
+      versions: await this.versionsOfHost(),
     };
+    return { protocolVersion: PROTOCOL_VERSION, capabilities: { session: {} }, info };
   }
 
   /**
@@ -193,7 +153,7 @@ export class AcpAgent {
    * 这里会出什么错：问不到就整条 `initialize` 失败，而这一条是编辑器连上来的第一步 —— 老版本
    * 宿主（它没有 `versions` 那一格）会把整条连接挡在门外。
    */
-  private async versionsOfHost(): Promise<{ host: string; sdk: string; core: string }> {
+  private async versionsOfHost(): Promise<Versions> {
     try {
       const hello = coreProcedures["host.initialize"].output.parse(
         await this.host.query("host.initialize", undefined),
@@ -206,30 +166,22 @@ export class AcpAgent {
 
   /**
    * 建一段会话：先把目录认成项目行，再在它下面建会话，最后挂上这一段的更新。
-   * 订阅挂在答之前：答完之后才挂，这两步之间那几片就没有人收。
+   * 订阅挂在答之前、并且等它真的挂上才答：答完之后才挂，这两步之间那几片就没有人收。
+   * `cwd` 是不是绝对路径由 schema 先卡过；这里只剩这一层自己的两条：不接 MCP 服务器、
+   * 不接 systemPrompt。`additionalDirectories` 不看 —— 一段会话只属于这一个目录。
    */
-  private async newSession(params: unknown): Promise<Record<string, unknown>> {
-    const input = objectParams(params);
-
-    const cwd = input["cwd"];
-    if (typeof cwd !== "string" || !isAbsolute(cwd)) {
-      throw new Failure(
-        INVALID_PARAMS,
-        `Cannot create a session: cwd must be an absolute path, got ${JSON.stringify(cwd)}`,
-      );
-    }
-    const servers = input["mcpServers"];
-    if (Array.isArray(servers) && servers.length > 0) {
-      throw new Failure(
-        INVALID_PARAMS,
+  private async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
+    const servers = params.mcpServers ?? [];
+    if (servers.length > 0) {
+      throw invalidParams(
         `Cannot create a session: this host connects to no MCP servers, it cannot take the ${servers.length} it was given`,
       );
     }
-    if (input["systemPrompt"] !== undefined && input["systemPrompt"] !== null) {
-      throw new Failure(INVALID_PARAMS, "Cannot create a session: this host takes no systemPrompt");
+    if (params.systemPrompt !== undefined && params.systemPrompt !== null) {
+      throw invalidParams("Cannot create a session: this host takes no systemPrompt");
     }
-    // additionalDirectories 不看：一段会话只属于这一个目录
 
+    const cwd = params.cwd;
     const workspace = coreProcedures["workspace.ensure"].output.parse(
       await this.host.mutate("workspace.ensure", { cwd }),
     );
@@ -249,15 +201,10 @@ export class AcpAgent {
    * 投一句：内容块折成一句话，幂等键原样带过去。
    * 这一步只到「插进去了」为止：后面的流从订阅上走，答里没有它。
    */
-  private async prompt(params: unknown): Promise<Record<string, unknown>> {
-    const input = objectParams(params);
-    const sessionId = sessionIdOf(input);
-    const text = promptText(input["prompt"]);
-    const key = input["idempotencyKey"];
-    if (key !== undefined && key !== null && typeof key !== "string") {
-      throw new Failure(INVALID_PARAMS, "Cannot send this prompt: idempotencyKey must be a string");
-    }
-
+  private async prompt(params: PromptRequest): Promise<PromptResponse> {
+    const sessionId = params.sessionId;
+    const text = promptText(params.prompt);
+    const key = params.idempotencyKey;
     const pushed = coreProcedures["session.push"].output.parse(
       await this.host.mutate("session.push", {
         sessionId,
@@ -273,20 +220,12 @@ export class AcpAgent {
    * 行上只有 `workspaceId` 与毫秒：要按 `cwd` 挑，得先在项目表上把目录认成 id；
    * 反过来，答里的 `cwd` 也要 join 一次项目表才有。
    */
-  private async list(params: unknown): Promise<Record<string, unknown>> {
-    const input = objectParams(params);
-    const cwd = input["cwd"];
-    if (cwd !== undefined && cwd !== null && (typeof cwd !== "string" || !isAbsolute(cwd))) {
-      throw new Failure(
-        INVALID_PARAMS,
-        `Cannot list sessions: cwd must be an absolute path, got ${JSON.stringify(cwd)}`,
-      );
-    }
+  private async list(params: ListSessionsRequest): Promise<ListSessionsResponse> {
+    const wanted = typeof params.cwd === "string" ? resolve(params.cwd) : undefined;
 
     const spaces = coreProcedures["workspace.list"].output.parse(
       await this.host.query("workspace.list", undefined),
     );
-    const wanted = typeof cwd === "string" ? resolve(cwd) : undefined;
     const workspaceId =
       wanted === undefined ? undefined : spaces.find((row) => row.cwd === wanted)?.id;
     // 这个目录还没被认成项目：它名下一段会话都没有
@@ -319,16 +258,13 @@ export class AcpAgent {
    * 带 `replayFrom` 的对端要的是把历史补回来，把它当成「不重放」接下来，它那边的界面就以为
    * 已经补齐了，于是空着；所以带了就按入参不成立拒掉。
    */
-  private async resume(params: unknown): Promise<Record<string, unknown>> {
-    const input = objectParams(params);
-    const sessionId = sessionIdOf(input);
-    const replayFrom = input["replayFrom"];
-    if (replayFrom !== undefined && replayFrom !== null) {
-      throw new Failure(
-        INVALID_PARAMS,
+  private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
+    if (params.replayFrom !== undefined && params.replayFrom !== null) {
+      throw invalidParams(
         "Cannot resume this session: history replay is not implemented, drop replayFrom",
       );
     }
+    const sessionId = params.sessionId;
     coreProcedures["session.resume"].output.parse(
       await this.host.mutate("session.resume", { sessionId }),
     );
@@ -337,13 +273,23 @@ export class AcpAgent {
   }
 
   /** 关掉一段：宿主那一条是幂等的，不存在的也回空对象 */
-  private async closeSession(params: unknown): Promise<Record<string, unknown>> {
-    const sessionId = sessionIdOf(objectParams(params));
+  private async closeSession(params: CloseSessionRequest): Promise<CloseSessionResponse> {
+    const sessionId = params.sessionId;
     coreProcedures["session.close"].output.parse(
       await this.host.mutate("session.close", { sessionId }),
     );
     this.detach(sessionId);
     return {};
+  }
+
+  /** 取消这一轮：对端收回的是一条通知，失败只能留在 stderr 上 */
+  private async cancel(params: CancelSessionNotification): Promise<void> {
+    const sessionId = params.sessionId;
+    try {
+      await this.host.mutate("session.cancel", { sessionId });
+    } catch (cause) {
+      writeStderr(`acp: cannot cancel session "${sessionId}": ${describe(cause)}`);
+    }
   }
 
   /**
@@ -362,10 +308,7 @@ export class AcpAgent {
     const stream = this.host.subscribe(
       "session.update",
       { sessionId },
-      (frame) => {
-        // 宿主那一帧本来就是 `{ sessionId, update }`：原样转出去，不另造一张映射表
-        notify("session/update", frame);
-      },
+      (frame) => this.forward(frame),
       (cause) => {
         // 流断了：这条 ACP 连接上没有地方答这一次失败，只留一行；下一次 new/resume 会重挂
         this.streams.delete(sessionId);
@@ -380,46 +323,32 @@ export class AcpAgent {
     this.streams.get(sessionId)?.stop();
     this.streams.delete(sessionId);
   }
+
+  /**
+   * 宿主那一帧就是 `{ sessionId, update }`，与 ACP 的 `session/update` 是同一个形状：
+   * 原样转出去，不另造一张映射表。
+   * 这里会出什么错：连接已经断了还往里写，写失败只能落在这里 —— 没有别的地方收它。
+   */
+  private forward(frame: unknown): void {
+    const client = this.connection?.client;
+    if (client === undefined) return;
+    void client
+      .notify(methods.client.session.update, frame as UpdateSessionNotification)
+      .catch((cause: unknown) => writeStderr(`acp: cannot send an update: ${describe(cause)}`));
+  }
 }
 
 /**
- * 那条失败过线是什么：句子用我们的成品句原样放上去，码按分类一一对上。
- * `-32002` 带 `data.sessionId`：对端要靠它知道是哪一段会话不在了。
+ * 那条失败过线是什么：句子用我们的成品句原样放上去，码按分类一一对上（表在 `failures.ts`）。
+ * 已经是 `RequestError` 的（入参、能力那几条）原样交回去，别把码换掉。
  */
-function failureOf(cause: unknown, params: unknown): Failure {
-  if (cause instanceof Failure) return cause;
-  if (cause instanceof HostFailure) {
-    const code =
-      cause.category === undefined
-        ? INTERNAL_ERROR
-        : (CODE_OF_CATEGORY[cause.category] ?? INTERNAL_ERROR);
-    const sessionId = sessionIdIn(objectParams(params)) ?? sessionIdIn(cause.details);
-    return new Failure(
-      code,
-      cause.message,
-      code === RESOURCE_NOT_FOUND && sessionId !== undefined ? { sessionId } : undefined,
-    );
+function failureOf(cause: unknown, params: unknown): RequestError {
+  if (cause instanceof RequestError) return cause;
+  if (!(cause instanceof HostFailure)) {
+    return failureOfCategory("internal", describe(cause), undefined);
   }
-  return new Failure(INTERNAL_ERROR, describe(cause));
-}
-
-/** 入参那一格：不是一个对象就当成一份空的，各方法自己缺什么就报什么 */
-function objectParams(params: unknown): Record<string, unknown> {
-  return typeof params === "object" && params !== null && !Array.isArray(params)
-    ? (params as Record<string, unknown>)
-    : {};
-}
-
-/** 请求里点的那一段会话；缺了或不是一个非空串就是入参不成立 */
-function sessionIdOf(input: Record<string, unknown>): string {
-  const sessionId = input["sessionId"];
-  if (typeof sessionId !== "string" || sessionId === "") {
-    throw new Failure(
-      INVALID_PARAMS,
-      `Cannot name a session: sessionId must be a non-empty string, got ${JSON.stringify(sessionId)}`,
-    );
-  }
-  return sessionId;
+  const sessionId = sessionIdIn(params) ?? sessionIdIn(cause.details);
+  return failureOfCategory(cause.category, cause.message, sessionId);
 }
 
 /** 某个值里带的那一格会话 id：入参与失败细节都用这一份读法 */
