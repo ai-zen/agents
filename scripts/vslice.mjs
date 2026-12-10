@@ -1,15 +1,16 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走九段 —— 空表、建会话、没唤醒就投递被拒、
+ * 纵切自验：起一台假模型端点与一台真宿主，走十段 —— 空表、建会话、没唤醒就投递被拒、
  * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，关掉宿主再起一台看行还在不在原处，
  * 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条，
  * 关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑，
- * 最后一段停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史。
+ * 停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史，
+ * 最后一段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行。
  *
- * 端口从宿主的 stderr 读，不猜时序；九段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -21,6 +22,13 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_ROOT = "/tmp/vslice-root";
 const PROJECT_DIR = resolve(DATA_ROOT, "proj");
 const DATABASE_FILE = resolve(DATA_ROOT, "ai-zen.v2.db");
+/** 第十段自己的一份数据根：它的配置与定义不能与前九段那份库混在一起 */
+const MODEL_ROOT = "/tmp/vslice-root-model";
+const MODEL_CONFIG_FILE = resolve(MODEL_ROOT, "config.json");
+const MODEL_AGENT_FILE = resolve(MODEL_ROOT, "agents", "agent-a.json");
+/** 第十段的两条模型：不同的 id 才看得出这一行走的是哪一级 */
+const MODEL_A = "vslice-model-a";
+const MODEL_B = "vslice-model-b";
 const REPLY = "你好，这是第一句。";
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
 const STEP_TIMEOUT_MS = 20000;
@@ -60,21 +68,30 @@ async function failureOf(call) {
 
 /**
  * 起宿主并等它报出地址。地址那一行是它自己写出来的，脚本按那一行取端口。
+ * 数据根与模型两样都由参数给：第十段要用另一份数据根，其中一台宿主刻意不接假端点。
  */
-function startHost(baseUrl) {
+function startHost(baseUrl, dataRoot = DATA_ROOT) {
+  const env = { ...process.env };
+  // 继承来的那两格先删掉：留着它，上一条命令跑过一次之后这台宿主就多了一台不该用的模型
+  delete env.FAKE_LLM_URL;
+  delete env.FAKE_LLM_KEY;
+  if (baseUrl !== undefined) {
+    env.FAKE_LLM_URL = baseUrl;
+    env.FAKE_LLM_KEY = "vslice";
+  }
   const child = spawn(
     process.execPath,
     [
       resolve(REPO_ROOT, "packages/host/dist/cli.js"),
       "serve",
       "--ai-zen-dir",
-      DATA_ROOT,
+      dataRoot,
       "--port",
       "0",
     ],
     {
       cwd: REPO_ROOT,
-      env: { ...process.env, FAKE_LLM_URL: baseUrl, FAKE_LLM_KEY: "vslice" },
+      env,
       stdio: ["ignore", "inherit", "pipe"],
     },
   );
@@ -110,6 +127,56 @@ async function resetDatabase() {
   for (const suffix of ["", "-wal", "-shm"]) {
     await rm(`${DATABASE_FILE}${suffix}`, { force: true });
   }
+}
+
+/** 往一个文件写一份 JSON：目录不在就一起建出来 */
+async function writeJson(file, value) {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+}
+
+/**
+ * 第十段的现场：一个指向假端点的端点、两条指向它的模型、一条绑了第二台模型的定义。
+ * 两条模型是故意的：两个 id 相同的话，第 2 步看不出这一行走的是定义那一级还是全局默认那一级。
+ * 传 null 的那一层就不写进文件：盘上真实的缺口正是少一格，而不是写一个 null。
+ */
+async function writeModelRoot(baseUrl, options) {
+  const endpointId = "vslice-endpoint";
+  await writeJson(MODEL_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice fake endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of this run",
+      },
+    ],
+    models: [MODEL_A, MODEL_B].map((id) => ({
+      id,
+      name: id,
+      endpointId,
+      modelName: "fake-model",
+      family: "chat-completions",
+      vision: false,
+    })),
+    ...(options.defaultModel === null ? {} : { defaultModel: options.defaultModel }),
+    language: "zh",
+  });
+  await writeJson(MODEL_AGENT_FILE, {
+    id: "agent-a",
+    name: "Agent A",
+    description: "An agent bound to its own model",
+    permissions: {
+      tools: { allow: ["*"] },
+      skills: { allow: ["*"] },
+      mcps: { allow: ["*"] },
+      subagents: { allow: ["*"] },
+    },
+    createdAt: "2026-12-10T00:00:00.000Z",
+    updatedAt: "2026-12-10T00:00:00.000Z",
+    ...(options.agentModelId === null ? {} : { modelId: options.agentModelId }),
+  });
 }
 
 /**
@@ -290,6 +357,8 @@ let fake;
 let host;
 let hostB;
 let hostC;
+let hostD;
+let hostE;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -999,6 +1068,137 @@ try {
       ? "no error, a session was created for it"
       : `hostCategory ${JSON.stringify(resumedGhostData.hostCategory)} hostCode ${JSON.stringify(resumedGhostData.hostCode)} message ${JSON.stringify(resumedGhost.message)}`,
   );
+
+  // 10 这段会话用哪个模型：三级解析只有一处，建会话不再落半成品
+  await rm(MODEL_ROOT, { recursive: true, force: true });
+  await writeModelRoot(fake.url, { defaultModel: MODEL_A, agentModelId: MODEL_B });
+
+  hostD = startHost(fake.url, MODEL_ROOT);
+  const urlD = await hostD.url;
+  console.log(`host D ${urlD} (data root ${MODEL_ROOT})`);
+
+  const wsClientD = createWSClient({ url: urlD });
+  stops.push(() => wsClientD.close());
+  const clientD = createTRPCClient({ links: [wsLink({ client: wsClientD })] });
+
+  const modelProject = resolve(MODEL_ROOT, "proj");
+  await mkdir(modelProject, { recursive: true });
+  const projectD = await clientD["workspace.ensure"].mutate({ cwd: modelProject });
+
+  // 10.1 会话没有覆盖、也没有指名定义：落在配置里的 defaultModel 上
+  const plain = await clientD["session.create"].mutate({ workspaceId: projectD.workspace.id });
+  console.log(`session.create (no agentId) -> ${JSON.stringify(plain.session)}`);
+  check(
+    `10.1 不带 agentId：行上的 modelId 是配置里的 defaultModel "${MODEL_A}"`,
+    plain.session.modelId === MODEL_A,
+    `modelId "${MODEL_A}"`,
+    `modelId ${JSON.stringify(plain.session.modelId)}`,
+  );
+
+  // 10.2 指名一条绑了模型的定义：定义那一级压过全局默认
+  const bound = await clientD["session.create"].mutate({
+    workspaceId: projectD.workspace.id,
+    agentId: "agent-a",
+  });
+  console.log(`session.create (agentId "agent-a") -> ${JSON.stringify(bound.session)}`);
+  check(
+    `10.2 带 agentId "agent-a"：行上的 modelId 是定义里的 "${MODEL_B}"（不是 defaultModel），agentId 也是它`,
+    bound.session.modelId === MODEL_B && bound.session.agentId === "agent-a",
+    `modelId "${MODEL_B}" and agentId "agent-a"`,
+    `modelId ${JSON.stringify(bound.session.modelId)} and agentId ${JSON.stringify(bound.session.agentId)}`,
+  );
+
+  // 10.3 指名一条不存在的定义：被拒，且一行都不落
+  const rowsBefore = await clientD["session.list"].query({ workspaceId: projectD.workspace.id });
+  const noAgent = await failureOf(() =>
+    clientD["session.create"].mutate({
+      workspaceId: projectD.workspace.id,
+      agentId: "agent-missing",
+    }),
+  );
+  const noAgentData = noAgent?.data ?? {};
+  const rowsAfter = await clientD["session.list"].query({ workspaceId: projectD.workspace.id });
+  check(
+    '10.3 带一个不存在的 agentId 被拒：hostCategory "invalid-params"、hostCode "agent-missing"，session.list 的行数没有增加（没落半成品）',
+    noAgent !== undefined &&
+      noAgentData.hostCategory === "invalid-params" &&
+      noAgentData.hostCode === "agent-missing" &&
+      rowsBefore.sessions.length === 2 &&
+      rowsAfter.sessions.length === rowsBefore.sessions.length,
+    `hostCategory "invalid-params", hostCode "agent-missing" and 2 rows`,
+    noAgent === undefined
+      ? "no error, the session was created"
+      : `hostCategory ${JSON.stringify(noAgentData.hostCategory)} hostCode ${JSON.stringify(noAgentData.hostCode)} and ${rowsAfter.sessions.length} rows`,
+  );
+
+  // 10.4 全局默认与定义上的模型都拿掉：建不出来，句子点名缺的是哪一级
+  await writeModelRoot(fake.url, { defaultModel: null, agentModelId: null });
+  await stopHost(hostD);
+  console.log(
+    "host D stopped (same data root, now without defaultModel and without the agent's modelId)",
+  );
+
+  hostE = startHost(undefined, MODEL_ROOT);
+  const urlE = await hostE.url;
+  console.log(`host E ${urlE} (same data root, no model in the environment)`);
+
+  const wsClientE = createWSClient({ url: urlE });
+  stops.push(() => wsClientE.close());
+  const clientE = createTRPCClient({ links: [wsLink({ client: wsClientE })] });
+
+  const projectE = await clientE["workspace.ensure"].mutate({ cwd: modelProject });
+  const unresolved = await failureOf(() =>
+    clientE["session.create"].mutate({ workspaceId: projectE.workspace.id, agentId: "agent-a" }),
+  );
+  const unresolvedData = unresolved?.data ?? {};
+  const unresolvedSentence = unresolved?.message ?? "";
+  check(
+    '10.4 定义与全局默认都没有模型时 session.create 被拒：hostCategory "invalid-params"、hostCode "model-missing"，句子点名缺的是哪一级',
+    unresolved !== undefined &&
+      unresolvedData.hostCategory === "invalid-params" &&
+      unresolvedData.hostCode === "model-missing" &&
+      unresolvedSentence.includes('agent "agent-a" has no modelId') &&
+      unresolvedSentence.includes("no defaultModel"),
+    'a rejected create with hostCode "model-missing" and a sentence naming the agent and the defaultModel',
+    unresolved === undefined
+      ? "no error, the session was created"
+      : `hostCategory ${JSON.stringify(unresolvedData.hostCategory)} hostCode ${JSON.stringify(unresolvedData.hostCode)} message ${JSON.stringify(unresolvedSentence)}`,
+  );
+
+  // 10.5 唤醒走的是行上的模型：配置里已经没有 defaultModel，这一段的行上还写着 MODEL_B
+  const requestsBeforeTenth = fake.requests.length;
+  const wokeBound = await clientE["session.wake"].mutate({ sessionId: bound.session.id });
+  const tenthStream = subscribeUpdates(clientE, bound.session.id);
+  await tenthStream.until(
+    () => tenthStream.updates.length > 0,
+    "the snapshot frame of the tenth session",
+  );
+  await clientE["session.push"].mutate({ sessionId: bound.session.id, text: "第十段的一句话" });
+  await tenthStream.until(
+    () => turnEnd(tenthStream.updates, 0) !== undefined,
+    "the tenth turn to end",
+  );
+  const tenthEnd = turnEnd(tenthStream.updates, 0);
+  const tenthTail = tenthStream.updates[tenthEnd];
+  check(
+    "10.5 唤醒之后投一句，收尾是 idle 且 stopReason 是 end_turn，假端点只多收了一次请求：这一轮只可能走行上那台模型",
+    wokeBound.sessionId === bound.session.id &&
+      tenthTail !== undefined &&
+      tenthTail.sessionUpdate === "state_update" &&
+      tenthTail.state === "idle" &&
+      tenthTail.stopReason === "end_turn" &&
+      fake.requests.length === requestsBeforeTenth + 1,
+    'sessionId back, a last state_update with state "idle" and stopReason "end_turn", one more request',
+    `${JSON.stringify(wokeBound)}, tail ${JSON.stringify(tenthTail)}, ${fake.requests.length - requestsBeforeTenth} new requests`,
+  );
+  /**
+   * 这一段只看一轮之内的片：最前面那一条是快照，投递那一句自己的 `user_message` 落在 running
+   * 之前，两者都不属于「一段流该有的四样」。
+   */
+  const tenthFrames = tenthStream.updates
+    .slice(0, tenthEnd + 1)
+    .filter((update) => update.sessionUpdate !== "user_message");
+  checkSegment(["10.6", "10.7", "10.8", "10.9"], tenthFrames.slice(1), REPLY);
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -1007,6 +1207,8 @@ try {
   await stopHost(host);
   await stopHost(hostB);
   await stopHost(hostC);
+  await stopHost(hostD);
+  await stopHost(hostE);
   if (fake !== undefined) await fake.close();
 }
 
@@ -1014,5 +1216,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all nine steps passed");
+  console.log("all ten steps passed");
 }

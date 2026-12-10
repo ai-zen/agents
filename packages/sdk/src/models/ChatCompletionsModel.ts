@@ -7,6 +7,8 @@ import {
   type ModelDeclaration,
 } from "@ai-zen/agents-core";
 
+import { describe } from "../shared/document.js";
+
 export interface ChatCompletionsModelOptions {
   readonly id: string;
   readonly declaration: ModelDeclaration;
@@ -202,8 +204,4 @@ function textOf(blocks: readonly AgentNS.ContentBlock[]): string {
     text += block.text;
   }
   return text;
-}
-
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

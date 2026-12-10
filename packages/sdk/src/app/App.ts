@@ -1,6 +1,8 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
 import type { Model } from "@ai-zen/agents-core";
 
+import { Config, type ConfigFile } from "../config/Config.js";
+import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "../events.js";
 import { Sessions } from "../session/Sessions.js";
 import type { Blobs, Store } from "../store/Store.js";
@@ -18,15 +20,8 @@ export interface Paths {
   readonly blobDir: string;
   /** 用户可编辑的那份配置 */
   readonly configFile: string;
-}
-
-/**
- * 配置文件那一份读写口：启动读一次，之后显式读与写。
- * 这里会出什么错：磁盘上的改动不会自己进来，要有人显式再读一次。
- */
-export interface ConfigFile {
-  read(): Promise<unknown>;
-  write(document: unknown): Promise<void>;
+  /** Agent 定义的目录：一份文件一条定义 */
+  readonly agentsDir: string;
 }
 
 /**
@@ -35,9 +30,13 @@ export interface ConfigFile {
 export interface AppDeps {
   readonly store: Store;
   readonly blobs: Blobs;
+  /** 配置文件的读写口；读进来的那一份由 `App.config` 持有 */
   readonly config: ConfigFile;
   readonly paths: Paths;
-  /** 这台宿主用的模型；没有模型的宿主照样起得来，唤醒会话时才会报错 */
+  /**
+   * 这台宿主用的模型：只在配置一个键都没有读进来时兜底（指向一份空数据根的宿主就是这样），
+   * 不再是主路 —— 有配置时模型由配置里那三级解析出来。
+   */
   readonly model?: Model;
 }
 
@@ -48,9 +47,11 @@ export interface AppDeps {
 export class App {
   readonly store: Store;
   readonly blobs: Blobs;
-  readonly config: ConfigFile;
   readonly paths: Paths;
   readonly model: Model | undefined;
+
+  readonly config: Config;
+  readonly definitions: Definitions;
 
   readonly workspaces: Workspaces;
   readonly sessions: Sessions;
@@ -63,12 +64,31 @@ export class App {
   constructor(deps: AppDeps) {
     this.store = deps.store;
     this.blobs = deps.blobs;
-    this.config = deps.config;
     this.paths = deps.paths;
     this.model = deps.model;
+    this.config = new Config(deps.config);
+    this.definitions = new Definitions({ paths: this.paths });
     this.workspaces = new Workspaces({ store: this.store });
-    this.sessions = new Sessions({ store: this.store, model: this.model });
+    this.sessions = new Sessions({
+      store: this.store,
+      model: this.model,
+      config: this.config,
+      definitions: this.definitions,
+    });
   }
+
+  /**
+   * 起来：把盘上那份配置与那一份定义读进来。
+   * 这里会出什么错：漏掉这一步，配置在内存里是空的，于是每次建会话都报「没有可用模型」——
+   * 而盘上那一条明明写着。
+   */
+  async start(): Promise<void> {
+    await this.config.reload();
+    await this.definitions.load();
+  }
+
+  /** 停：今天没有要拉起的后端 */
+  async stop(): Promise<void> {}
 
   /** 干预：进这一阶段的动作都可以改入参、拒、短路、包裹前后 */
   pipeline(stage: StageName): { use(middleware: Middleware): void } {
@@ -87,10 +107,4 @@ export class App {
     this.modules.set(name, value);
     (this as unknown as Record<string, unknown>)[name] = value;
   }
-
-  /** 起来：今天没有要拉起的后端 */
-  async start(): Promise<void> {}
-
-  /** 停：同上 */
-  async stop(): Promise<void> {}
 }

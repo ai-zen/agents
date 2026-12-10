@@ -31,6 +31,7 @@ export function pathsFor(dataRoot: string): HostPaths {
     databaseFile: join(dataRoot, "ai-zen.v2.db"),
     blobDir: join(dataRoot, "assets"),
     configFile: join(dataRoot, "config.json"),
+    agentsDir: join(dataRoot, "agents"),
     logs: join(dataRoot, "logs"),
     hostFile: join(run, "host.json"),
     tokenFile: join(run, "token"),

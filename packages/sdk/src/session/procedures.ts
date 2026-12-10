@@ -1,5 +1,4 @@
 /** 会话域的过程与实现：建行、叫醒、接上、列、投、停、关、读历史，以及把活物身上发生的事转出去的订阅。 */
-import { AgentError } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import { procedure, type HandlersOf } from "../api/Procedures.js";
@@ -35,28 +34,10 @@ function runningSession(app: App, sessionId: string): Promise<Session> {
   return live;
 }
 
-/**
- * 叫醒，宿主没有模型时折成 `unsupported`：那是这一台宿主没有那一面，不是会话不在了。
- * 这里会出什么错：把它落进 `not-found`，客户端会照「这一段不在了」去重开会话，而重开也还是会失败。
- */
-async function wokeSession(app: App, sessionId: string): Promise<Session> {
-  try {
-    return await app.sessions.wake(sessionId);
-  } catch (cause) {
-    if (cause instanceof AgentError && cause.code === "model-missing") {
-      throw new HostError("unsupported", "model-missing", cause.message, {
-        entity: "model",
-        sessionId,
-      });
-    }
-    throw cause;
-  }
-}
-
 export const sessionProcedures = {
   "session.create": procedure({
     kind: "mutation",
-    input: z.object({ workspaceId: z.string().min(1) }),
+    input: z.object({ workspaceId: z.string().min(1), agentId: z.string().min(1).optional() }),
     output: z.object({ session: sessionRowSchema }),
   }),
   "session.wake": procedure({
@@ -119,9 +100,12 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
   return {
     /**
      * 建行之前先认项目行：认不出来就建出来的会话挂在一个指不到的项目上。
-     * 这里会出什么错：不判这一格，列表按 workspaceId 分组时这一行永远查不出来。
+     * 模型由 `Sessions.create` 解析：解析不出（会话没覆盖、指名的那条定义没有模型、配置也没有全局默认）
+     * 就在那里抛错，库里一行都不留 —— 这一段调用方收到的是一次失败，而不是一段点不开的会话。
+     * 这里会出什么错：不判项目那一格，列表按 workspaceId 分组时这一行永远查不出来；
+     * 先建行再解析模型，失败之后那半行留在库里重试就成了两段。
      */
-    "session.create": ({ workspaceId }) => {
+    "session.create": ({ workspaceId, agentId }) => {
       if (app.workspaces.row(workspaceId) === undefined) {
         throw new HostError(
           "not-found",
@@ -130,15 +114,19 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
           { entity: "workspace", workspaceId },
         );
       }
-      return { session: app.sessions.create({ workspaceId }) };
+      return {
+        session: app.sessions.create(
+          agentId === undefined ? { workspaceId } : { workspaceId, agentId },
+        ),
+      };
     },
 
     /**
      * 叫醒：已经醒着的原样交回，两次唤醒只有先到的那一次真的造执行体。
-     * 两种失败各有自己的码：行认不出来是 `not-found`，宿主没有模型是 `unsupported`。
+     * 两种失败各有自己的码：行认不出来是 `not-found`，行上那个模型这时用不了是 `invalid-params`。
      */
     "session.wake": async ({ sessionId }) => {
-      const session = await wokeSession(app, sessionId);
+      const session = await app.sessions.wake(sessionId);
       return { sessionId: session.id, alive: true };
     },
 
@@ -149,7 +137,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 行不在就是 `not-found`：没有哪一份历史可以接上来。
      */
     "session.resume": async ({ sessionId }) => {
-      const session = await wokeSession(app, sessionId);
+      const session = await app.sessions.wake(sessionId);
       return { sessionId: session.id };
     },
 

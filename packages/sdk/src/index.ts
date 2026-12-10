@@ -1,6 +1,15 @@
 /** SDK 的公开出口：根、域、存储契约、登记表、过程表与它们的行形状。 */
-export type { AppDeps, ConfigFile, Paths } from "./app/App.js";
+export type { AppDeps, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
+export type {
+  ConfigEndpoint,
+  ConfigFile,
+  ConfigModel,
+  ConfigModelWithEndpoint,
+} from "./config/Config.js";
+export { Config } from "./config/Config.js";
+export type { AgentDefinition } from "./definition/Definitions.js";
+export { Definitions } from "./definition/Definitions.js";
 export { Modules } from "./app/Modules.js";
 export type { Middleware, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
@@ -14,6 +23,8 @@ export type { AppEvent, AppEventName, EventHandler } from "./events.js";
 export { Events } from "./events.js";
 export { ChatCompletionsModel } from "./models/ChatCompletionsModel.js";
 export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.js";
+export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";
+export { resolveModel } from "./models/resolveModel.js";
 export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
 export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./session/records.js";
 export type { SessionNameSource, SessionRow, SessionView } from "./session/records.js";
