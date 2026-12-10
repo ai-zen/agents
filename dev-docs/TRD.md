@@ -336,6 +336,10 @@ config.changed     definitions.changed
 
 错误两套：域错误带 `reason`（给分支用），跨线折成 `HostError`（码 + 成品句子 + 可选的 details），客户端折成 `ClientError`。线上那一帧里 `code` 是 tRPC 的码，业务码在 `hostCode`。
 
+**投递是 keyed 的**：`session.push` 收一个可选的 `idempotencyKey`，交回那条用户消息的 `messageId`。同一个键在「那条消息还在」的期间必须一直认得——重投不新增行、不新增队列条目、模型也不会多跑一次；同一个键换了内容报 `invalid-params` / `idempotency-key-mismatch`。键跟着消息那一行活，不是永久键。
+
+**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在表上是 27 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）。
+
 ---
 
 ## 11. 内核（core）
@@ -411,6 +415,40 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 - 不做多装配根、服务容器、依赖注入容器。
 - 不在核心代码里出现任何模块的名字。
 - 不在代码注释里立规矩：注释只写这里会出什么错。
+
+---
+
+## 17. ACP 入口
+
+第三方编辑器（Zed 那一类）接进来走的是另一条协议，不是我们的 tRPC。这一节记它的形态与边界。
+
+### 17.1 形态
+
+`agents-host acp` 是一个**翻译进程**：对外在 stdio 上说 ACP v2（JSON-RPC 2.0，一行一条），对内是那台常驻宿主的一个 ws 客户端，只调过程表里的那几格。**它不持业务状态**：不存会话、不存消息、不起执行，所有状态在常驻宿主里。它自己只有三样：ACP 连接状态（初始化前后）、`sessionId` 直通（我们的行 id 就是 ACP 的 sessionId，不另造映射表）、以及「本连接上哪些会话活跃」那一张表。
+
+发现与拉起：先读 `<数据根>/run/host.json` 再 `kill(pid, 0)` 探活；没有或不活就自己后台拉起一台 `serve`（stdout 与 stderr 一起重定向到 `<数据根>/logs/acp-spawn.log`），等发现文件出现再连。
+
+两条 stdio 纪律：**`stdout` 只有 ACP 帧**（日志一律 `stderr`）；客户端那一侧实现纯 stdio 时**不许继承宿主的 stdout**，否则两种输出会混进同一条流。
+
+### 17.2 合理子集
+
+判据只有一条：**第三方客户端完整跑一轮对话所需的最小集，且每一格能一对一映射到已有的域动作**。
+
+做的：`initialize` / `session/new` / `session/prompt` / `session/cancel` / `session/update`（通知）/ `session/list` / `session/resume` / `session/close`。这七条是 ACP 的 `capabilities.session` 那一组——**它们切不开**：广告了 `session` 就必须七条齐。
+
+不做的：`auth/*`（本机回环、单用户，没有登录这回事）、`terminal/*`、`tool_call/cancel`（单工具取消我们没有这个概念）、`session/delete`、`session/set_title`、`session/set_config_option`、plan、slash command 广告、subagent 分栏、压缩、`session/resume` 的历史重放。被叫一律 `-32601`（没实现）或 `-32602`（值不支持），**不假装支持**；也不广告 `configOptions`（一广告 `set_config_option` 就成必须实现）。
+
+### 17.3 用官方 SDK，不手写协议
+
+协议那一侧用 `@agentclientprotocol/sdk`（`experimental/v2` 入口，v2 的 schema）：帧、坏帧、批量、`id` 类型、未知方法、初始化先后的两道闸、版本协商都归它。留在这层的只有方法映射、三个版本号、分类到 ACP 码的映射、`-32601`/`-32600` 那两条、以及 `session.list` 的 cwd join。
+
+**错误句子分两类，不许记成一件**：宿主来的失败过线时是我们的成品句子（`HostError.message`，只借 SDK 的码数）；「请求本身不成立」那几类（`-32601` 找不到方法、`-32600` 初始化前后、`-32602` 的 schema 拒绝）由 SDK 的英文原句接管——它们不经过我们的翻译层。
+
+三件 SDK 里没有对应物的：`session/resume` 要求 `cwd`（v2 schema 必填，比我们原来的口头协议严）；协议层句子是英文原句（见上）；通知派发是「一条一个事件循环任务、不 await」，**顺序不由我们保证**。
+
+### 17.4 不动的两条线
+
+ACP 不改 tRPC 那张表：过程表已经把「名字 + 两份 schema + 实现」拆开了，适配层直接从表里取，不经过路由器。也不拿 ACP 那条通道给命令行客户端下发提示——`session/prompt` 的响应会混进答案流。
 
 ---
 

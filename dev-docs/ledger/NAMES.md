@@ -163,6 +163,46 @@
 其余关于中文的规矩都不存在：中文词照用，不必换成标识符，也没有哪几个中文词因为「不够精确」
 而被禁。
 
+## 六、线上的名字（冻结）
+
+v4 冻结的那一批：名字与形状此后只许加、不许改。新域往表上加名字；改已有名字的入参与出参形状要先问人。
+
+**27 条过程**
+
+```
+host.initialize      host.diagnostics
+workspace.list       workspace.ensure   workspace.remove
+session.create       session.rename     session.pin      session.setModel
+session.retitle      session.rewind     session.cost     session.delete
+session.wake         session.resume     session.list     session.push
+session.inbox        session.clearInbox session.cancel   session.continue
+session.gates        session.close      session.history
+notice.list          notice.clear
+```
+
+**一条订阅**
+
+```
+session.update
+```
+
+**六个变体**（`sessionUpdate` 那一格的值）
+
+| 值 | 说什么 |
+|---|---|
+| `user_message` | 用户那一句落地，带 `messageId` 与内容块 |
+| `agent_message_chunk` | 回话的一片增量 |
+| `agent_message` | 回话定稿（按 `messageId` 建或改） |
+| `state_update` | 前台状态快照：`running` / `idle`，`idle` 带 `stopReason`，失败带 `error` |
+| `_message_removed` | 撤回删掉的那几条（`_` 前缀是 ACP 给实现自定义留的位置） |
+| `_notice` | 会话级通知的那一条 |
+
+**视图与行**：`SessionView = sessionRowSchema.extend({ alive, state?, queued, inputPaused?, outputPaused? })`——视图只派生，不重抄字段清单。
+
+**错误过线**：一律 `HostError`（分类 + 业务码 + 成品句子 + 可选 `details`），帧里落 `hostCode` / `hostCategory` / `hostDetails`。
+
+---
+
 ## 注意区分（不是禁令）
 
 下面这些是**两个不同的东西**，区分它们是因为它们真的不同，不是因为哪个词不准：
