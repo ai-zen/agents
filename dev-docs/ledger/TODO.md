@@ -30,7 +30,14 @@
 
 **怎么算做完**：先出一份协调设计（上面五格各定一条，含部署与密钥怎么给），按它实现，并跑通「客户端 → 中转 → 宿主」一轮真实对话与一次断线重连。**边界**：那是新的部署形态，不是把本机那一条换成远程；本机直连必须照旧能用。
 
-### 4.（功能）支持 ACP v2，只做合理子集
+### 4.（已做）支持 ACP v2，只做合理子集
+
+**做完了**（2026-12-10）：`agents-host acp` 是一个 stdio 上的翻译进程，用官方 `@agentclientprotocol/sdk`，
+做的那七条与不做的清单、错误句子分两类、SDK 里没有对应物的三件，全部写进了 `TRD.md §17`。
+判据是 `scripts/acp-smoke.mjs` 十一阶（两次换实现——先换 tRPC 客户端、再换协议 SDK——那个脚本都是**一个字未改**）。
+
+留下的口子：`session/resume` 不收 `replayFrom`（历史重放不做），ACP 那一侧看不到历史；`session/delete` 与
+两条设置过程仍「不做」。要不要开，等真有人用编辑器接进来再说。
 
 **现在**：宿主只说自己那一套契约（tRPC over ws，过程表派生），第三方编辑器接不进来。ACP v2 是编辑器与 agent 之间的 JSON-RPC 2.0 协议，两个方向共用同一对消息：Client 侧叫 `initialize` / `session/new` / `session/prompt` / `session/cancel`（通知），Agent 侧回 `session/update`（通知）与 `session/request_permission`，另有可选的 `session/list` / `session/resume` / `session/close` / `session/delete` / `session/set_title` / `session/set_config_option` / `tool_call/cancel` / `terminal/cancel` / `auth/*` / `elicitation/*`。**协议只有一种传输：stdio**（远端 transport 还在 RFD 里），客户端把 agent 当子进程起。
 
@@ -192,8 +199,11 @@
 
 ---
 
-## 五、下一轮开工的三件事
+## 五、本轮进度（原来叫「下一轮开工的三件事」）
 
-1. **立骨架**（`TRD.md` §14 第 2 步）：`App` + `AppDeps` + `Workspaces` / `Sessions` 两张 `rows` 与 `live` 表 + 插件四个口 + `Store` 契约，全部最小假实现，`build` 绿，业务零行。
-2. **一条纵切跑通**（第 3 步）：`workspaces` 域 + `workspace.list` 一条过程 + 客户端一次调用 + 真宿主说一句话。
-3. **建总账**（硬规则 2）：把 `ACCEPTANCE.md` 的 238 行逐行改成「待落点」，之后每搬一块回填一行。
+三件事都落地了：骨架（`App` + 两张平行表 + 插件四口 + `Store` 契约）、纵切（起宿主 → 空表 → 说一句话收流，
+现在是 `scripts/vslice.mjs` 二十一段）、总账（238 行各行有「新落点」一格，登记率见 `ACCEPTANCE.md`）。
+
+当前还剩的七块（按依赖排）：§七 附件入口与上限、§四 交接（五笔）、模块与插件骨架、能力三来源
+（技能 / 用户工具 / MCP）、表单三态、宿主运维剩余（凭证 / 升级 / 关闭命令）、线上再补几格（`usage` /
+`tool_calls` / 图片块过线）。§八 客户端 29 行的大头在 `cli` 仓，本轮不动。
