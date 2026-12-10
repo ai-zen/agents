@@ -30,13 +30,15 @@
 
 **怎么算做完**：先出一份协调设计（上面五格各定一条，含部署与密钥怎么给），按它实现，并跑通「客户端 → 中转 → 宿主」一轮真实对话与一次断线重连。**边界**：那是新的部署形态，不是把本机那一条换成远程；本机直连必须照旧能用。
 
-### 4.（调研）要不要对齐 ACP
+### 4.（功能）支持 ACP v2，只做合理子集
 
-**现在**：我们是一套超集方言（族 + 方言，族给信封、方言改形状），ACP 是它的子集。
+**现在**：宿主只说自己那一套契约（tRPC over ws，过程表派生），第三方编辑器接不进来。ACP v2 是编辑器与 agent 之间的 JSON-RPC 2.0 协议，两个方向共用同一对消息：Client 侧叫 `initialize` / `session/new` / `session/prompt` / `session/cancel`（通知），Agent 侧回 `session/update`（通知）与 `session/request_permission`，另有可选的 `session/list` / `session/resume` / `session/close` / `session/delete` / `session/set_title` / `session/set_config_option` / `tool_call/cancel` / `terminal/cancel` / `auth/*` / `elicitation/*`。
 
-**要变成**：一份结论——对齐（做兼容层或双协议并存）还是不对齐（只在文档里写清差异），连同代价。
+**要变成**：宿主能作为一个 ACP agent 被第三方客户端起起来（stdio 那一侧），跑完一轮：协商能力 → 开会话 → 发一句话 → 收流式更新 → 要授权时问一句 → 结束时给 stop reason。
 
-**怎么算做完**：读一遍 ACP 规范，列一张差异表（工具调用、流式增量、审批与表单、会话与记忆、错误形状、能力协商），对每一格说清「我们现在长什么样、ACP 要求什么、对齐要改哪一层」，最后给出建议与最小工作量估算。**这一条不写实现代码。**
+**合理子集的判据**（不是照方法表挨个做）：一条，**第三方客户端完整跑一轮对话所需的最小集，且每一格都能一对一映射到我们已有的域动作**。按这条，做 `initialize` / `session/new` / `session/prompt` / `session/update` / `session/cancel` / `session/request_permission` / `session/list` / `session/set_title` / `session/set_config_option`；不做 `auth/*`（本机没有登录这回事）、`terminal/*`、`tool_call/cancel`（单工具取消我们没有这个概念）、plan、slash command 广告、subagent 分栏、压缩、`session/resume` 的历史重放——被叫时回一条明确的 not supported，不假装支持。
+
+**怎么算做完**：一份映射表（ACP 方法 ↔ 我们的哪一格）+ 一份「不做清单与理由」+ 一次真跑（第三方客户端或它的最小复刻脚本连上来，说一句话收到流，工具要授权时走一次审批）。**必须在 `TRD.md` §14 第 4 步冻结契约之前定下来**：它是第二条线上契约，冻完再加就是重冻一次。它不改 tRPC 那张表——过程表已经把「名字 + 两份 schema + 实现」拆开了，ACP 适配直接从表里取那几格，不经过路由器。
 
 ### 5.（功能）用户级记忆
 
