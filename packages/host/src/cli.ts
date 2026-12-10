@@ -6,7 +6,7 @@ import {
   App,
   ChatCompletionsModel,
   MemoryBlobs,
-  MemoryStore,
+  SqliteStore,
   type ConfigFile,
 } from "@ai-zen/agents-sdk";
 import { serveHost } from "./api/server.js";
@@ -131,9 +131,11 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
 
 async function serve(options: ServeOptions): Promise<number> {
   const paths = pathsFor(options.dataRoot);
+  // 行落在数据根下那份库上：宿主重启之后会话与项目还在原处。字节通道今天仍是内存的那一份，
+  // 重启之后素材本身丢，行还在 —— 这两笔分开算
+  const store = new SqliteStore(paths.databaseFile);
   const app = new App({
-    // 今天还没有 sqlite 实现：下面的行与字节都只在进程里，宿主一重启它们全部消失
-    store: new MemoryStore(),
+    store,
     blobs: new MemoryBlobs(),
     config: configFileAt(paths.configFile),
     paths,
@@ -147,6 +149,9 @@ async function serve(options: ServeOptions): Promise<number> {
   await waitForSignal();
   await app.stop();
   await serving.close();
+  // 库要在服务收完之后关：这时没有谁还在往里写。开着 WAL 的时候磁盘上会多出
+  // ai-zen.v2.db-wal 与 ai-zen.v2.db-shm 两个文件，那是正常的；正常收尾时它们会被合回主库文件
+  store.close();
   return 0;
 }
 

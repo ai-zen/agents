@@ -24,6 +24,7 @@ export { borrowedSchema } from "./api/Procedures.js";
 export { HostError, internalError } from "./shared/hostError.js";
 export type { HostErrorCategory } from "./shared/hostError.js";
 export { MemoryStore } from "./store/MemoryStore.js";
+export { SqliteStore } from "./store/SqliteStore.js";
 export type {
   AssetsStore,
   Blobs,

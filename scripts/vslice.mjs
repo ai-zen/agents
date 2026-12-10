@@ -1,12 +1,12 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走五段 —— 空表、建会话、没唤醒就投递被拒、
- * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流。
+ * 纵切自验：起一台假模型端点与一台真宿主，走六段 —— 空表、建会话、没唤醒就投递被拒、
+ * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，最后关掉宿主再起一台，看行还在不在原处。
  *
- * 端口从宿主的 stderr 读，不猜时序；五段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；六段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 全程只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,7 @@ import { startFakeLlm } from "../packages/fake-llm/dist/index.js";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_ROOT = "/tmp/vslice-root";
 const PROJECT_DIR = resolve(DATA_ROOT, "proj");
+const DATABASE_FILE = resolve(DATA_ROOT, "ai-zen.v2.db");
 const REPLY = "你好，这是第一句。";
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
 const STEP_TIMEOUT_MS = 20000;
@@ -96,6 +97,27 @@ function startHost(baseUrl) {
   });
 
   return { child, url };
+}
+
+/**
+ * 数据根上那一份库：行落了盘之后重跑，第 1 段会看到上一次留下的行。
+ * 每次从一份空库开始，第 1 段那句「空表」才是真的空表。
+ */
+async function resetDatabase() {
+  for (const suffix of ["", "-wal", "-shm"]) {
+    await rm(`${DATABASE_FILE}${suffix}`, { force: true });
+  }
+}
+
+/**
+ * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
+ * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
+ */
+async function stopHost(target) {
+  if (target === undefined) return;
+  if (target.child.exitCode !== null || target.child.signalCode !== null) return;
+  target.child.kill("SIGTERM");
+  await new Promise((resolveExit) => target.child.once("exit", resolveExit));
 }
 
 /**
@@ -221,8 +243,12 @@ function checkSegment(numbers, frames, reply) {
 
 let fake;
 let host;
+let hostB;
 
 try {
+  // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
+  await resetDatabase();
+
   fake = await startFakeLlm({ port: 0, reply: { content: REPLY } });
   console.log(`fake endpoint ${fake.url}`);
 
@@ -389,17 +415,69 @@ try {
     "two requests",
     `${fake.requests.length} requests`,
   );
+
+  // 6 重启之后还在：同一个数据根上再起一台宿主，行必须还是原处那一份
+  const dirA = resolve(DATA_ROOT, "proj-a");
+  const dirB = resolve(DATA_ROOT, "proj-b");
+  await mkdir(dirA, { recursive: true });
+  await mkdir(dirB, { recursive: true });
+
+  const bornA = await client["workspace.ensure"].mutate({ cwd: dirA });
+  const bornB = await client["workspace.ensure"].mutate({ cwd: dirB });
+  const before = await client["workspace.list"].query();
+  console.log(`workspace.list (host A) -> ${JSON.stringify(before)}`);
+
+  const atA = before.findIndex((row) => row.cwd === dirA);
+  const atB = before.findIndex((row) => row.cwd === dirB);
+  check(
+    "6.1 认两个目录各建一行，两行都在列表里，id 不相同",
+    atA >= 0 && atB >= 0 && bornA.workspace.id !== bornB.workspace.id,
+    `both rows listed with distinct ids`,
+    `proj-a at ${atA}, proj-b at ${atB}, ids ${bornA.workspace.id} / ${bornB.workspace.id}`,
+  );
+
+  await stopHost(host);
+  console.log(`host A stopped (data root ${DATA_ROOT})`);
+
+  hostB = startHost(fake.url);
+  const urlB = await hostB.url;
+  console.log(`host B ${urlB} (same data root)`);
+
+  const wsClientB = createWSClient({ url: urlB });
+  stops.push(() => wsClientB.close());
+  const clientB = createTRPCClient({ links: [wsLink({ client: wsClientB })] });
+
+  const after = await clientB["workspace.list"].query();
+  console.log(`workspace.list (host B) -> ${JSON.stringify(after)}`);
+  check(
+    "6.2 换了宿主进程，workspace.list 还是那几行",
+    after.length === before.length,
+    `${before.length} rows`,
+    `${after.length} rows: ${JSON.stringify(after)}`,
+  );
+
+  check(
+    "6.3 顺序与重启前逐行一致，id 一个不差",
+    JSON.stringify(after) === JSON.stringify(before),
+    JSON.stringify(before),
+    JSON.stringify(after),
+  );
+
+  const again = await clientB["workspace.ensure"].mutate({ cwd: dirA });
+  const afterEnsure = await clientB["workspace.list"].query();
+  check(
+    "6.4 重启之后再认一次 proj-a，交回原来那个 id，列表没有多出一行",
+    again.workspace.id === bornA.workspace.id && afterEnsure.length === before.length,
+    `id ${bornA.workspace.id} and ${before.length} rows`,
+    `id ${again.workspace.id} and ${afterEnsure.length} rows`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
 } finally {
   for (const stop of stops) stop();
-  if (host !== undefined) {
-    host.child.kill("SIGTERM");
-    if (host.child.exitCode === null) {
-      await new Promise((resolveExit) => host.child.once("exit", resolveExit));
-    }
-  }
+  await stopHost(host);
+  await stopHost(hostB);
   if (fake !== undefined) await fake.close();
 }
 
@@ -407,5 +485,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all five steps passed");
+  console.log("all six steps passed");
 }
