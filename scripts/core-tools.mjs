@@ -5,9 +5,15 @@
  * 工具结果、以及工具拿到的 `cwd`；第二段让工具抛错，看错误折成一条工具结果、循环照样往下走。
  * 期望与实际都打出来，任何一条不过退出码 1。
  */
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+
 import { Agent, Message } from "../packages/core/dist/index.js";
 import { startFakeLlm } from "../packages/fake-llm/dist/index.js";
-import { ChatCompletionsModel } from "../packages/sdk/dist/index.js";
+import { App, ChatCompletionsModel, MemoryBlobs, MemoryStore } from "../packages/sdk/dist/index.js";
+
+/** 经会话那几组自己的一份数据根：路径只要是个绝对目录，库在内存里，不落盘 */
+const TOOLS_ROOT = "/tmp/core-tools-root";
 
 const failures = [];
 let checked = 0;
@@ -46,6 +52,16 @@ function shapeOf(request) {
 }
 
 const fakes = [];
+
+/** 等某一件事成立：每次探询现问一次，超时抛 */
+async function until(predicate, what, ms = 15000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    if (predicate()) return;
+    if (Date.now() >= deadline) throw new Error(`nothing met "${what}" within ${ms}ms`);
+    await new Promise((resolveLater) => setTimeout(resolveLater, 20));
+  }
+}
 
 try {
   // ── 第一段：模型要调一次工具，工具照做，模型再接着说
@@ -118,7 +134,7 @@ try {
   );
 
   check(
-    "4 假工具收到的 ctx.cwd 是进程的工作目录（会话身份要等会话域接进来那一笔）",
+    "4 不经会话造出来的执行体（不传 `context`）：假工具收到的 cwd 仍是进程 cwd —— 这是兜底那一条",
     calls.length === 1 && calls[0].cwd === process.cwd(),
     `cwd "${process.cwd()}"`,
     JSON.stringify(calls),
@@ -312,6 +328,141 @@ try {
       Array.isArray(plainFake.requests[0]?.body?.tools),
     "one request and two messages",
     `${plainFake.requests.length} requests, ${plainHistory.length} messages`,
+  );
+  // ── 第五段：经会话造出来的执行体，工具拿到的目录是项目行的那一个
+  const toolCall = (id) => ({
+    toolCalls: [{ id, name: "where_am_i", arguments: "{}" }],
+  });
+  const fakeA = await startFakeLlm({
+    port: 0,
+    replies: [
+      toolCall("x-1"),
+      { content: "在 x 里跑完了" },
+      toolCall("z-1"),
+      { content: "在兜底目录里跑完了" },
+    ],
+  });
+  const fakeB = await startFakeLlm({
+    port: 0,
+    replies: [toolCall("y-1"), { content: "在 y 里跑完了" }],
+  });
+  fakes.push(fakeA, fakeB);
+
+  const DIR_X = resolve(TOOLS_ROOT, "proj-x");
+  const DIR_Y = resolve(TOOLS_ROOT, "proj-y");
+  await mkdir(DIR_X, { recursive: true });
+  await mkdir(DIR_Y, { recursive: true });
+
+  const seen = [];
+  const whereAmI = {
+    name: "where_am_i",
+    description: "Report the working directory and the session this tool was handed",
+    parameters: { type: "object", properties: {} },
+    call: async (_input, ctx) => {
+      seen.push({ cwd: ctx.cwd, sessionId: ctx.sessionId ?? null });
+      return `here ${ctx.cwd}`;
+    },
+  };
+
+  const app = new App({
+    store: new MemoryStore(),
+    blobs: new MemoryBlobs(),
+    config: {
+      read: async () => ({
+        endpoints: [
+          { id: "endpoint-a", name: "A", apiKey: "k", baseUrl: fakeA.url, description: "" },
+          { id: "endpoint-b", name: "B", apiKey: "k", baseUrl: fakeB.url, description: "" },
+        ],
+        models: [
+          {
+            id: "model-a",
+            name: "A",
+            endpointId: "endpoint-a",
+            modelName: "fake-model",
+            family: "chat-completions",
+          },
+          {
+            id: "model-b",
+            name: "B",
+            endpointId: "endpoint-b",
+            modelName: "fake-model",
+            family: "chat-completions",
+          },
+        ],
+        defaultModel: "model-a",
+      }),
+      write: async () => {},
+    },
+    paths: {
+      dataRoot: TOOLS_ROOT,
+      databaseFile: resolve(TOOLS_ROOT, "unused.db"),
+      blobDir: resolve(TOOLS_ROOT, "assets"),
+      configFile: resolve(TOOLS_ROOT, "config.json"),
+      agentsDir: resolve(TOOLS_ROOT, "agents"),
+    },
+    tools: [whereAmI],
+  });
+  await app.start();
+
+  const workspaceX = app.workspaces.ensure(DIR_X);
+  const workspaceY = app.workspaces.ensure(DIR_Y);
+
+  // 自己起个名字：自动起名会在第一轮之后另发一次请求，按序回复的那几个假端点会被搅乱
+  const bornX = app.sessions.create({ workspaceId: workspaceX.id });
+  app.sessions.patch(bornX.id, { name: "proj-x 的那一段", nameSource: "user" });
+  const sessionX = await app.sessions.wake(bornX.id);
+
+  const bornY = app.sessions.create({ workspaceId: workspaceY.id });
+  await app.sessions.setModel(bornY.id, { modelId: "model-b" });
+  app.sessions.patch(bornY.id, { name: "proj-y 的那一段", nameSource: "user" });
+  const sessionY = await app.sessions.wake(bornY.id);
+
+  // 两段同时投：目录要是按会话取的，这两把工具就该各拿各的
+  sessionX.push({ text: "你在哪个目录" });
+  sessionY.push({ text: "你在哪个目录" });
+  await until(
+    () => sessionX.agent.messages.length === 4 && sessionY.agent.messages.length === 4,
+    "both sessions to finish their tool round",
+  );
+  console.log(`tool calls by session -> ${JSON.stringify(seen)}`);
+
+  const bySession = new Map(seen.map((call) => [call.sessionId, call]));
+  check(
+    "13 经会话造出来的执行体：工具拿到的 cwd 是它挂的那个项目行的绝对路径，不是进程 cwd",
+    bySession.get(bornX.id)?.cwd === DIR_X && DIR_X !== process.cwd(),
+    `cwd "${DIR_X}"`,
+    JSON.stringify(seen),
+  );
+
+  check(
+    "14 两段会话挂在两个项目上、同时投递：各自拿到各自的目录（这一格按会话取，不是进程级）",
+    bySession.get(bornX.id)?.cwd === DIR_X && bySession.get(bornY.id)?.cwd === DIR_Y,
+    `"${DIR_X}" and "${DIR_Y}"`,
+    JSON.stringify(seen),
+  );
+
+  check(
+    "15 sessionId 也一并进了上下文：与建会话交回的那个 id 逐字相同",
+    bySession.get(bornX.id)?.sessionId === bornX.id &&
+      bySession.get(bornY.id)?.sessionId === bornY.id,
+    `"${bornX.id}" and "${bornY.id}"`,
+    JSON.stringify(seen),
+  );
+
+  // 项目行认不出来：退回宿主进程的 cwd，工具照跑，不报错
+  const orphan = app.sessions.create({ workspaceId: workspaceX.id });
+  app.store.sessions.put({ ...orphan, workspaceId: "00000000-0000-4000-8000-000000000000" });
+  app.sessions.patch(orphan.id, { name: "指不到项目的那一段", nameSource: "user" });
+  const sessionZ = await app.sessions.wake(orphan.id);
+  sessionZ.push({ text: "你在哪个目录" });
+  await until(() => seen.length === 3, "the orphan session to finish its tool round");
+  const orphanCall = seen.find((call) => call.sessionId === orphan.id);
+  check(
+    "16 项目行认不出来时退回宿主进程的 cwd：工具照跑、不报错（失败的话模型看到的是「读不到文件」）",
+    orphanCall?.cwd === process.cwd() &&
+      sessionZ.agent.messages.some((message) => message.role === "tool"),
+    `cwd "${process.cwd()}" and a tool message in the history`,
+    JSON.stringify(orphanCall),
   );
 } catch (cause) {
   failures.push("the run did not finish");

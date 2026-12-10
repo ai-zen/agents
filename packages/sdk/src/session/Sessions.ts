@@ -1,5 +1,5 @@
 import { newMessageId } from "@ai-zen/agents-core";
-import type { AgentNS } from "@ai-zen/agents-core";
+import type { AgentNS, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/resolveModel.js";
@@ -15,7 +15,7 @@ import { autoTitle, type TitleDeps } from "./title.js";
  * 这里会出什么错：建行之前不解析模型，行上会留下一个指不到任何模型的 `modelId`，这一段会话
  * 此后既唤不醒也看不出为什么 —— 半成品行比一次失败更难查。
  */
-export type SessionsDeps = Pick<App, "store" | "model" | "config" | "definitions">;
+export type SessionsDeps = Pick<App, "store" | "model" | "tools" | "config" | "definitions">;
 
 /**
  * 一次改写要动的那几格。只收用户能改的：项目与助手创建即定，改它们等于新开一段。
@@ -223,7 +223,11 @@ export class Sessions {
 
     const resolved = this.pickModel({ sessionModelId: row.modelId });
 
-    const session = new Session({ sessions: this, store: this.app.store }, id, resolved.model);
+    const session = new Session(
+      { sessions: this, store: this.app.store, tools: this.app.tools },
+      id,
+      resolved.model,
+    );
     // 装填在造出执行体之后、登记进 live 之前：别处还拿不到这一段，装到一半的状态不会被谁看见
     session.restore();
     const created = Promise.resolve(session);

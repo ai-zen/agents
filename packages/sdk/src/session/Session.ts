@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import { Agent, Message, newMessageId } from "@ai-zen/agents-core";
 import type { AgentNS, Model } from "@ai-zen/agents-core";
 
@@ -13,7 +15,7 @@ import type { SessionUpdate } from "./updates.js";
  * 这里会出什么错：行每次现取，谁想让会话出现在某处却只把行递过去，那一处就永远看不到 agent 的
  * 状态与正在拼的那条消息。
  */
-export type SessionDeps = Pick<App, "sessions" | "store">;
+export type SessionDeps = Pick<App, "sessions" | "store" | "tools">;
 
 export class Session {
   /** 唤醒时造一次，之后一直是同一个：会话还没结束，它手里的历史与订阅都指着它 */
@@ -28,7 +30,13 @@ export class Session {
     readonly id: string,
     model: Model,
   ) {
-    this.agent = new Agent({ model, lifetime: "resident" });
+    // 工具调用那一刻的现场从这一段会话现取：目录是它挂的那个项目的行，身份是它自己
+    this.agent = new Agent({
+      model,
+      tools: this.app.tools,
+      lifetime: "resident",
+      context: () => this.toolContext(),
+    });
     // 取件那一拍队列里已经少了一条，库里那一行跟着删：账与队列说的是同一件事
     this.agent.onTake((messageId) => {
       this.store.inbox.delete(messageId);
@@ -201,6 +209,25 @@ export class Session {
       if (entry.key === key) return entry;
     }
     return this.store.messages.byKey(this.id, key);
+  }
+
+  /**
+   * 工具调用那一刻的现场：目录从这一段会话挂的那个项目行现取，身份就是这一段会话。
+   * 每次调用现取而不是造执行体时算一次：调用点只有这一处，也就不必维护第二份缓存。
+   * 项目行认不出来时退回宿主进程的工作目录并记一句 —— 工具因为这一格失败的话，模型看到的是
+   * 「读不到文件」，方向就错了。
+   * 这里会出什么错：从会话名或进程目录去推，工具在一台同时开着好几个项目的宿主里读到别人的文件。
+   */
+  private toolContext(): { cwd: string; sessionId: string } {
+    const row = this.row();
+    const workspace = row === undefined ? undefined : this.store.workspaces.get(row.workspaceId);
+    if (workspace === undefined) {
+      process.stderr.write(
+        `Cannot resolve the workspace directory of session "${this.id}": its row points at no workspace, tools run in "${process.cwd()}"\n`,
+      );
+      return { cwd: process.cwd(), sessionId: this.id };
+    }
+    return { cwd: resolve(workspace.cwd), sessionId: this.id };
   }
 
   /** 把这一行的时间推到此刻：一轮开跑写一次。行写回只有 `Sessions.patch` 这一条路 */

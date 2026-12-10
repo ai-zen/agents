@@ -1,5 +1,5 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
-import type { Model } from "@ai-zen/agents-core";
+import type { Model, Tool } from "@ai-zen/agents-core";
 
 import { Config, type ConfigFile } from "../config/Config.js";
 import { Definitions } from "../definition/Definitions.js";
@@ -38,6 +38,12 @@ export interface AppDeps {
    * 不再是主路 —— 有配置时模型由配置里那三级解析出来。
    */
   readonly model?: Model;
+  /**
+   * 每一段会话手上那几把工具。
+   * 这是装配那一笔之前的临时缝：来源发现、候选与三道筛还没搬，今天这一段宿主里的工具全部一样；
+   * 搬完之后它是各人各一份算出来的，而不是根上这一个数组。
+   */
+  readonly tools?: readonly Tool[];
 }
 
 /**
@@ -49,6 +55,7 @@ export class App {
   readonly blobs: Blobs;
   readonly paths: Paths;
   readonly model: Model | undefined;
+  readonly tools: readonly Tool[];
 
   readonly config: Config;
   readonly definitions: Definitions;
@@ -66,12 +73,14 @@ export class App {
     this.blobs = deps.blobs;
     this.paths = deps.paths;
     this.model = deps.model;
+    this.tools = deps.tools ?? [];
     this.config = new Config(deps.config);
     this.definitions = new Definitions({ paths: this.paths });
     // 会话先装配：删项目要把会话逐段删掉，那一条路在会话域里
     this.sessions = new Sessions({
       store: this.store,
       model: this.model,
+      tools: this.tools,
       config: this.config,
       definitions: this.definitions,
     });

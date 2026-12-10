@@ -7,5 +7,5 @@ export { Message, newMessageId } from "./Message.js";
 export { Model } from "./Model.js";
 export type { ChatRequest, ModelDeclaration } from "./Model.js";
 export type { Tool } from "./Tool.js";
-export type { ToolCallContext } from "./ToolCallContext.js";
+export type { AgentContext, ToolCallContext } from "./ToolCallContext.js";
 export { applyChunk } from "./applyChunk.js";

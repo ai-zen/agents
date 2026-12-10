@@ -1,6 +1,7 @@
 import { AgentError } from "./AgentError.js";
 import type { AgentNS } from "./AgentNS.js";
 import { Message } from "./Message.js";
+import type { AgentContext, ToolCallContext } from "./ToolCallContext.js";
 import type { ChatRequest, Model } from "./Model.js";
 import type { Tool } from "./Tool.js";
 import { applyChunk } from "./applyChunk.js";
@@ -9,6 +10,12 @@ export interface AgentDeps {
   readonly model: Model;
   /** 这一段执行体手上那几把工具；缺省一把没有 */
   readonly tools?: readonly Tool[];
+  /**
+   * 工具调用那一刻的现场从哪儿来：目录与会话身份。缺省时按进程的工作目录兜底。
+   * 这里会出什么错：把它当成一个值在造执行体时算一次，换目录的那一天要重建执行体，
+   * 而重建会把队列与历史一起丢掉。
+   */
+  readonly context?: () => AgentContext;
   /** 缺省 one-shot */
   readonly lifetime?: AgentNS.AgentLifetime;
 }
@@ -23,6 +30,7 @@ export interface AgentDeps {
 export class Agent {
   private model: Model;
   private readonly tools: readonly Tool[];
+  private readonly context: (() => AgentContext) | undefined;
   private readonly lifetime: AgentNS.AgentLifetime;
   private readonly inbox: string[] = [];
   private readonly history: AgentNS.Message[] = [];
@@ -42,6 +50,7 @@ export class Agent {
   constructor(deps: AgentDeps) {
     this.model = deps.model;
     this.tools = deps.tools ?? [];
+    this.context = deps.context;
     this.lifetime = deps.lifetime ?? "one-shot";
   }
 
@@ -379,11 +388,21 @@ export class Agent {
       }
     }
     try {
-      // 目录今天报的是进程的工作目录：会话身份与项目目录要等会话域接进来那一笔
-      return await tool.call(input, { cwd: process.cwd(), signal });
+      // 现场在调用那一刻现取：同一段执行体换了目录之后，下一把工具拿到的是新目录
+      return await tool.call(input, this.callContext(signal));
     } catch (cause) {
       return `Cannot call "${name}": ${describe(cause)}`;
     }
+  }
+
+  /**
+   * 工具调用那一刻的现场：有来源就现取，没有就按进程工作目录兜底。
+   * 不经会话造出来的执行体（测试、一次性调用）走的就是兜底那一条。
+   */
+  private callContext(signal: AbortSignal): ToolCallContext {
+    const context = this.context?.();
+    if (context === undefined) return { cwd: process.cwd(), signal };
+    return { cwd: context.cwd, signal, sessionId: context.sessionId };
   }
 
   /** 交给方言的工具声明：名字、一句说明、一份参数 schema */
