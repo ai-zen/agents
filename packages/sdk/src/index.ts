@@ -39,3 +39,9 @@ export { workspaceRowSchema } from "./workspace/records.js";
 export type { WorkspaceRow } from "./workspace/records.js";
 export { Workspace } from "./workspace/Workspace.js";
 export { Workspaces } from "./workspace/Workspaces.js";
+export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./session/updates.js";
+export {
+  sessionUpdateFrameSchema,
+  sessionUpdateSchema,
+  stopReasonSchema,
+} from "./session/updates.js";

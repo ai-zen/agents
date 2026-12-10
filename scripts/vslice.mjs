@@ -81,9 +81,9 @@ function startHost(baseUrl) {
   return { child, url };
 }
 
-/** 订阅开始之后收集每一片，直到末帧或流收尾；两者都没来就按时限判不过 */
-function collectDeltas(client, sessionId) {
-  const deltas = [];
+/** 订阅开始之后收集每一片更新，直到流收尾；一直没动静就按时限判不过 */
+function collectUpdates(client, sessionId) {
+  const updates = [];
   let timer;
   let subscription;
 
@@ -95,12 +95,11 @@ function collectDeltas(client, sessionId) {
       clearTimeout(timer);
       resolveDone(value);
     };
-    subscription = client["message.delta"].subscribe(
+    subscription = client["session.update"].subscribe(
       { sessionId },
       {
-        onData: (value) => {
-          deltas.push(value);
-          if (value.delta.finish_reason !== undefined) finish("finish_reason");
+        onData: (frame) => {
+          updates.push(frame.update);
         },
         onError: (cause) => {
           clearTimeout(timer);
@@ -112,7 +111,7 @@ function collectDeltas(client, sessionId) {
   });
 
   stops.push(() => subscription.unsubscribe());
-  return { deltas, done };
+  return { updates, done };
 }
 
 let fake;
@@ -150,17 +149,72 @@ try {
     `nameSource "${session.nameSource}" and workspaceId "${session.workspaceId}"`,
   );
 
-  const { deltas, done } = collectDeltas(client, session.id);
+  const { updates, done } = collectUpdates(client, session.id);
   await client["session.push"].mutate({ sessionId: session.id, text: "说一句话" });
   const ending = await done;
+  console.log(`updates (${ending}) -> ${JSON.stringify(updates)}`);
 
-  const text = deltas.map((item) => item.delta.content ?? "").join("");
-  console.log(`deltas (${ending}) -> ${JSON.stringify(deltas.map((item) => item.delta))}`);
+  // 3.1 正文片：至少两条，按序拼起来等于假端点给的正文
+  const chunks = updates.filter((update) => update.sessionUpdate === "agent_message_chunk");
+  const streamed = chunks.map((update) => update.content.text).join("");
   check(
-    "3 message.delta 收到多片，拼起来与假端点的正文逐字相等",
-    deltas.length > 1 && text === REPLY,
-    `more than one delta and text "${REPLY}"`,
-    `${deltas.length} deltas and text "${text}"`,
+    "3.1 至少两条 agent_message_chunk，按序拼起来与假端点的正文逐字相等",
+    chunks.length >= 2 && streamed === REPLY,
+    `two or more agent_message_chunk joining to "${REPLY}"`,
+    `${chunks.length} chunks joining to "${streamed}"`,
+  );
+
+  // 3.2 定稿：恰好一条 agent_message，messageId 与那些片同一个，content 只有一个 text 块
+  const messages = updates.filter((update) => update.sessionUpdate === "agent_message");
+  const sole = messages.length === 1 ? messages[0] : undefined;
+  const blocks = Array.isArray(sole?.content) ? sole.content : [];
+  const oneTextBlock = blocks.length === 1 && blocks[0].type === "text";
+  const sameMessageId =
+    sole !== undefined &&
+    chunks.length > 0 &&
+    chunks.every((item) => item.messageId === sole.messageId);
+  check(
+    "3.2 恰好一条 agent_message，messageId 与那些片相同，content 是一个只有一个 text 块的数组，正文等于同一串",
+    sole !== undefined && sameMessageId && oneTextBlock && blocks[0].text === REPLY,
+    `one agent_message, the chunks' messageId, one text block with "${REPLY}"`,
+    `${messages.length} agent_message, sameMessageId=${sameMessageId}, content=${JSON.stringify(sole?.content)}`,
+  );
+
+  // 3.3 第一片是快照：订阅挂上来的那一刻报一次状态，running 与 idle 都算，按当时实况
+  const first = updates[0];
+  check(
+    '3.3 第一片是 state_update，state 是 "running" 或 "idle" 之一',
+    first !== undefined &&
+      first.sessionUpdate === "state_update" &&
+      (first.state === "running" || first.state === "idle"),
+    'a state_update with state "running" or "idle"',
+    JSON.stringify(first),
+  );
+
+  // 3.4 最后一条是收尾状态：idle 加 end_turn
+  const last = updates[updates.length - 1];
+  check(
+    '3.4 最后一条是 state_update，state 是 "idle"，stopReason 是 "end_turn"',
+    last !== undefined &&
+      last.sessionUpdate === "state_update" &&
+      last.state === "idle" &&
+      last.stopReason === "end_turn",
+    'a state_update with state "idle" and stopReason "end_turn"',
+    JSON.stringify(last),
+  );
+
+  // 3.5 不上线的那两样：pending 这个状态，以及 usage 与 finish_reason 这两个字段
+  const leaked = updates.filter(
+    (update) =>
+      update.state === "pending" ||
+      Object.hasOwn(update, "usage") ||
+      Object.hasOwn(update, "finish_reason"),
+  );
+  check(
+    '3.5 片里不出现 "pending" 这个 state，也不出现 usage 与 finish_reason 这两个字段',
+    updates.length > 0 && leaked.length === 0,
+    'no state "pending", no usage and no finish_reason',
+    leaked.length === 0 ? "nothing leaked" : JSON.stringify(leaked),
   );
 } catch (cause) {
   failures.push("the run did not finish");

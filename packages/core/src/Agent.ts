@@ -20,7 +20,9 @@ export class Agent {
   private readonly lifetime: AgentNS.AgentLifetime;
   private readonly inbox: string[] = [];
   private readonly history: AgentNS.Message[] = [];
-  private readonly listeners = new Set<(delta: AgentNS.Delta) => void>();
+  private readonly deltaListeners = new Set<(messageId: string, delta: AgentNS.Delta) => void>();
+  private readonly messageListeners = new Set<(message: AgentNS.Message) => void>();
+  private readonly stateListeners = new Set<(state: AgentNS.AgentState) => void>();
   private stateValue: AgentNS.AgentState = "idle";
   private closed = false;
   /** 空队列时等着下一件投递的那一处；投递、关门都从这一格叫醒它 */
@@ -45,7 +47,7 @@ export class Agent {
       throw new AgentError("agent-closed", "Cannot accept input: the agent is closed");
     }
     this.inbox.push(text);
-    this.stateValue = "pending";
+    this.setState("pending");
     this.wakeArrival();
   }
 
@@ -64,17 +66,51 @@ export class Agent {
       }
     } finally {
       if (this.lifetime === "one-shot") this.closed = true;
-      this.stateValue = this.inbox.length > 0 ? "pending" : "idle";
+      this.setState(this.inbox.length > 0 ? "pending" : "idle");
     }
     return this.history;
   }
 
-  /** 每片增量交给订阅方；交回的那个函数把这一处订阅摘掉 */
-  onDelta(listener: (delta: AgentNS.Delta) => void): () => void {
-    this.listeners.add(listener);
+  /**
+   * 每片增量交给订阅方，连同它要拼进去的那条消息的 id；交回的那个函数把这一处订阅摘掉。
+   * 这里会出什么错：只给增量不给 id，订阅方在多轮对话里分不出哪几片属于同一条消息，只能自己按
+   * 「换了一轮」去猜，猜错就把上一轮的片拼进这一条消息。
+   */
+  onDelta(listener: (messageId: string, delta: AgentNS.Delta) => void): () => void {
+    this.deltaListeners.add(listener);
     return () => {
-      this.listeners.delete(listener);
+      this.deltaListeners.delete(listener);
     };
+  }
+
+  /**
+   * 一条 assistant 消息报两次：新建时一次、定稿时一次，两次给的是同一个对象。
+   * 定稿是这一轮 `model.run` 收完那一刻，此时 `applyChunk` 已经把 `finish_reason` 与 `usage` 落在
+   * 这条消息上；这一轮抛了错就没有定稿这一次。
+   * 这里会出什么错：只在定稿时报，订阅方在流走完之前一个字都看不到；只报新建，收到的那条正文永远是空的。
+   */
+  onMessage(listener: (message: AgentNS.Message) => void): () => void {
+    this.messageListeners.add(listener);
+    return () => {
+      this.messageListeners.delete(listener);
+    };
+  }
+
+  /**
+   * 状态真的变了才发，同一个值连着两次不发；交回的那个函数把这一处订阅摘掉。
+   * 这里会出什么错：每次赋值都发，订阅方按状态变化计数的地方会把一次收工记成两次。
+   */
+  onState(listener: (state: AgentNS.AgentState) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  private setState(state: AgentNS.AgentState): void {
+    if (state === this.stateValue) return;
+    this.stateValue = state;
+    for (const listener of this.stateListeners) listener(state);
   }
 
   private wakeArrival(): void {
@@ -102,13 +138,17 @@ export class Agent {
     const request: ChatRequest = { messages: [...this.history], tools: [] };
     const reply = new Message({ role: "assistant", content: "" });
     this.history.push(reply);
-    this.stateValue = "working";
+    // 新建：此刻正文还是空的，要等定稿那一次才有内容
+    for (const listener of this.messageListeners) listener(reply);
+    this.setState("working");
 
     for await (const delta of this.model.run(request)) {
       // 订阅方先拿到这一片原件，再有人把它拼进消息：反过来，订阅方看到的是拼过之后的拷贝，
       // 与 `applyChunk` 的规则脱钩
-      for (const listener of this.listeners) listener(delta);
+      for (const listener of this.deltaListeners) listener(reply.id, delta);
       applyChunk(reply, delta);
     }
+    // 定稿：这一轮的流收完了，上面那条循环已经把每一片拼进了同一条消息
+    for (const listener of this.messageListeners) listener(reply);
   }
 }
