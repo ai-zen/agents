@@ -1611,6 +1611,178 @@ try {
     'Cannot send image "asset-that-is-gone": its bytes are not loaded',
     imageFailure === undefined ? "no error" : JSON.stringify(imageFailure.message),
   );
+
+  // ── 第十段：钩子（能拒的那四档、顺序、闲的那一拍）
+  // 这里的执行体都不经会话造：钩子挂在执行体这一层，与宿主、账、装配都无关
+  const hookModel = async (label, replies) => {
+    const fake = await startFakeLlm({ port: 0, replies });
+    fakes.push(fake);
+    return {
+      fake,
+      model: new ChatCompletionsModel({
+        id: "fake-model",
+        declaration: { input: ["text"], tools: true },
+        baseUrl: fake.url,
+        apiKey: "core-tools",
+      }),
+    };
+  };
+  const sentence = (text) => new Message({ role: "user", content: [{ type: "text", text }] });
+
+  // 内循环开跑那一格：拒了就是这一次请求根本不发生
+  const inner = await hookModel("hooks-inner", [{ content: "这一句照常跑" }]);
+  const denials = [];
+  let refusing = true;
+  const gated = new Agent({ model: inner.model, lifetime: "resident" });
+  gated.use({ onInnerLoopStart: () => (refusing ? "这一次请求先不跑" : undefined) });
+  gated.onDenied((denial) => denials.push(denial));
+  gated.push(sentence("被拒的那一句"));
+  const firstStep = await gated.step();
+  console.log(
+    `innerLoopStart refused -> requests ${inner.fake.requests.length}, history ${JSON.stringify(gated.messages.map((message) => message.role))}, denials ${JSON.stringify(denials)}`,
+  );
+  check(
+    "51 onInnerLoopStart 拒绝：假端点一次请求都没有，历史里只有那句 user、一条 assistant 都没留下，理由报到了 onDenied",
+    firstStep === true &&
+      inner.fake.requests.length === 0 &&
+      gated.messages.length === 1 &&
+      gated.messages[0].role === "user" &&
+      textOf(gated.messages[0]) === "被拒的那一句" &&
+      denials.length === 1 &&
+      denials[0].hook === "onInnerLoopStart" &&
+      denials[0].reason === "这一次请求先不跑",
+    "no request, one user message, one denial carrying the reason",
+    JSON.stringify({
+      requests: inner.fake.requests.length,
+      roles: gated.messages.map((message) => message.role),
+      denials,
+    }),
+  );
+
+  refusing = false;
+  gated.push(sentence("这一句不拒"));
+  const secondStep = await gated.step();
+  check(
+    "52 拒绝之后这一轮收尾、循环还活着：再投一句照常跑完，那句话后面跟着模型的回话",
+    secondStep === true &&
+      inner.fake.requests.length === 1 &&
+      gated.messages.length === 3 &&
+      gated.messages[2].role === "assistant" &&
+      textOf(gated.messages[2]) === "这一句照常跑",
+    "one request and a trailing assistant message",
+    JSON.stringify({
+      requests: inner.fake.requests.length,
+      roles: gated.messages.map((message) => message.role),
+    }),
+  );
+  gated.close();
+
+  // 一次调用那一格：拒了就是这一次调用根本不发生，理由交给模型读
+  const counted = { calls: 0 };
+  const refusedTool = {
+    name: "read_nothing",
+    description: "Report how many times it was really asked to run",
+    parameters: { type: "object", properties: {} },
+    call: async () => {
+      counted.calls += 1;
+      return "工具真的跑了";
+    },
+  };
+  const tool = await hookModel("hooks-tool", [
+    { toolCalls: [{ id: "d-1", name: "read_nothing", arguments: "{}" }] },
+    { content: "那就先不动" },
+  ]);
+  const guarded = new Agent({ model: tool.model, tools: [refusedTool], lifetime: "one-shot" });
+  guarded.use({
+    onToolStart: () => 'Refused "read_nothing": 这一段会话不许动这个工具',
+  });
+  guarded.push(sentence("动一下那个工具"));
+  const guardedHistory = await guarded.runOnce();
+  const refusalMessage = guardedHistory.find((message) => message.role === "tool");
+  console.log(
+    `onToolStart refused -> ${JSON.stringify({ calls: counted.calls, tool: refusalMessage && textOf(refusalMessage), last: textOf(guardedHistory.at(-1)) })}`,
+  );
+  check(
+    "53 onToolStart 拒绝：工具一次都没跑（自己的计数是 0），历史里那条 role: tool 的正文就是那句拒因、tool_call_id 对得上，模型照常接着说",
+    counted.calls === 0 &&
+      refusalMessage !== undefined &&
+      textOf(refusalMessage).includes("这一段会话不许动这个工具") &&
+      refusalMessage.tool_call_id === "d-1" &&
+      guardedHistory.at(-1)?.role === "assistant" &&
+      textOf(guardedHistory.at(-1)) === "那就先不动",
+    "zero tool calls and a tool message carrying the refusal",
+    JSON.stringify({
+      calls: counted.calls,
+      toolText: refusalMessage === undefined ? null : textOf(refusalMessage),
+    }),
+  );
+
+  // 闲的那一拍：连投两句，只在最后一句之后报一次
+  const idles = [];
+  const trail = [];
+  const idle = await hookModel("hooks-idle", [
+    { content: "第一句答完了" },
+    { content: "第二句答完了" },
+  ]);
+  const drained = new Agent({ model: idle.model, lifetime: "resident" });
+  drained.use({ onIdle: () => idles.push("idle") });
+  drained.use({
+    onStart: () => trail.push("start"),
+    outerLoopStart: () => trail.push("outerStart"),
+    onInnerLoopStart: () => trail.push("innerStart"),
+    onInnerLoopEnd: () => trail.push("innerEnd"),
+    outerLoopEnd: () => trail.push("outerEnd"),
+  });
+  drained.push(sentence("第一句"));
+  drained.push(sentence("第二句"));
+  await drained.step();
+  const idlesAfterFirst = idles.length;
+  await drained.step();
+  console.log(
+    `onIdle -> after first ${idlesAfterFirst}, after both ${idles.length}, trail ${trail.join(",")}`,
+  );
+  check(
+    "54 连投两句：跑第一句的那一拍 onIdle 一次都没有，两句都跑完之后恰好一次",
+    idlesAfterFirst === 0 && idles.length === 1,
+    "0 while the first turn runs, 1 after both",
+    JSON.stringify({ first: idlesAfterFirst, both: idles.length }),
+  );
+
+  check(
+    "55 onStart 只报一次，外循环的两头一句一轮：两句跑完是 start 加两遍 outerStart … outerEnd",
+    trail.join(",") ===
+      "start,outerStart,innerStart,innerEnd,outerEnd,outerStart,innerStart,innerEnd,outerEnd",
+    "start once and two full outer loops",
+    trail.join(","),
+  );
+  drained.close();
+
+  // 挂两组的顺序：第二个看到的是第一个跑完之后的现场
+  const ordered = await hookModel("hooks-order", [{ content: "顺序看完了" }]);
+  const observed = [];
+  const stamp = { at: "还没有人动过" };
+  const sequenced = new Agent({ model: ordered.model, lifetime: "resident" });
+  sequenced.use({
+    onStart: async () => {
+      // 真的等一下：第二个钩子要是没等它就报，看到的是上一格
+      await new Promise((resolveLater) => setTimeout(resolveLater, 20));
+      stamp.at = "第一个跑完了";
+      observed.push(`first:${stamp.at}`);
+    },
+  });
+  sequenced.use({ onStart: () => observed.push(`second:${stamp.at}`) });
+  sequenced.push(sentence("看看顺序"));
+  await sequenced.step();
+  sequenced.close();
+  console.log(`use order -> ${JSON.stringify(observed)}`);
+  check(
+    "56 use(hooks) 按挂上的顺序跑、前一个收完才问下一个：第二个钩子看到的是第一个改过之后的现场",
+    observed.length === 2 &&
+      observed[0] === "first:第一个跑完了" &&
+      observed[1] === "second:第一个跑完了",
+    '["first:第一个跑完了","second:第一个跑完了"]',
+    JSON.stringify(seen),
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);

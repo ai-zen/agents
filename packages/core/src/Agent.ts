@@ -5,6 +5,8 @@ import type { AgentContext, ToolCallContext } from "./ToolCallContext.js";
 import type { ChatRequest, Model } from "./Model.js";
 import type { Tool } from "./Tool.js";
 import { applyChunk } from "./applyChunk.js";
+import { DENIABLE_HOOKS } from "./Hooks.js";
+import type { AgentHooks, HookContext, HookDenial, HookName, HookResult } from "./Hooks.js";
 
 export interface AgentDeps {
   readonly model: Model;
@@ -22,6 +24,7 @@ export interface AgentDeps {
 
 /**
  * 执行体：外循环取件，一次请求把回来的增量一面交给订阅方、一面拼进一条 assistant 消息。
+ * 每一处接缝上都挂着钩子：`use` 之后按挂上的顺序问一遍，能拒的那四档有判决权。
  *
  * 队列在内存里，里面放的是消息 id：投递那一刻那条用户消息就进了历史，队列只是排着等它轮到。
  * 投递不唤醒也不等它跑，什么时候跑由调用方决定：常驻的那一个由会话里的泵一条一条调 `step`，
@@ -40,6 +43,10 @@ export class Agent {
   >();
   private readonly takeListeners = new Set<(messageId: string) => void>();
   private readonly stateListeners = new Set<(state: AgentNS.AgentState) => void>();
+  private readonly hooks: AgentHooks[] = [];
+  private readonly denialListeners = new Set<(denial: HookDenial) => void>();
+  /** `onStart` 只报一次：第一次开跑之前 */
+  private reportedStart = false;
   /** 上一次发出去的那个状态：只在值真的变了时才通知订阅方 */
   private reportedState: AgentNS.AgentState = "idle";
   /** 输入闸：关着时不再收新话（投递被拒，队列一个字节不动） */
@@ -57,6 +64,16 @@ export class Agent {
     this.tools = deps.tools ?? [];
     this.context = deps.context;
     this.lifetime = deps.lifetime ?? "one-shot";
+  }
+
+  /**
+   * 挂一组钩子：按挂上的顺序跑，能拒的那四档里第一个拒绝就短路。
+   * 同一组挂两次就是跑两遍 —— 这里不去重，钩子归谁管由挂它的那一方负责。
+   * 挂上之前已经过去的那几档不补问，`onStart` 尤其：那一段执行已经开跑，再问一次「开跑了没有」
+   * 没有意义。
+   */
+  use(hooks: AgentHooks): void {
+    this.hooks.push(hooks);
   }
 
   /**
@@ -238,6 +255,7 @@ export class Agent {
       // 这一条跑完了（成或败）都按队列重新算一遍：不然状态停在 working，之后每一片都被当成「还在跑」
       this.syncState();
     }
+    await this.reportIdle();
     return true;
   }
 
@@ -296,6 +314,18 @@ export class Agent {
   }
 
   /**
+   * 钩子拒了一次请求或一次调用时报到这一处，交回的那个函数把这一处订阅摘掉。
+   * 被拒的调用那句理由还会交给模型当正文；被拒的请求什么痕迹都不留，所以这一处是它唯一能被
+   * 看见的地方。
+   */
+  onDenied(listener: (denial: HookDenial) => void): () => void {
+    this.denialListeners.add(listener);
+    return () => {
+      this.denialListeners.delete(listener);
+    };
+  }
+
+  /**
    * 状态真的变了才发，同一个值连着两次不发；交回的那个函数把这一处订阅摘掉。
    * 这里会出什么错：每次赋值都发，订阅方按状态变化计数的地方会把一次收工记成两次。
    */
@@ -323,6 +353,43 @@ export class Agent {
     const notify = this.arrival;
     this.arrival = undefined;
     notify?.();
+  }
+
+  /**
+   * 手上没活、队列也空的那一拍：报一次闲。
+   * 只在一条真的跑完之后问，所以连投几句只在最后一句之后报一次；队列里还压着的属于下一轮，
+   * 不并进这一拍。抛错收场的那一轮不问：那一轮没有收口，这时报闲等于把一个失败盖成一个可以
+   * 交接的时点。
+   * 这里会出什么错：每跑完一条就报，连投三句报三次，挂在闲上的交接会连着发起三次。
+   */
+  private async reportIdle(): Promise<void> {
+    if (this.closed || this.turn !== undefined || this.inbox.length > 0) return;
+    await this.dispatch("onIdle", { agent: this });
+  }
+
+  /**
+   * 一档钩子问一遍：按挂上的顺序，前一个收完再问下一个。
+   * 能拒的那四档里，第一句字符串就是判决 —— 交回去，后面的钩子不再问；其余档位交回什么都丢掉，
+   * 让它们短路等于「一个只是返回了字符串的钩子把后面所有钩子都跳过」。
+   * 这里会出什么错：判决排到循环外面才看，后面的钩子已经跑过一遍；或者把不能拒的那几档也短路了，
+   * 而它们的返回值本来就没有读者。
+   */
+  private async dispatch(name: HookName, ctx: HookContext): Promise<string | undefined> {
+    const deniable = DENIABLE_HOOKS.has(name);
+    for (const hooks of this.hooks) {
+      const hook = hooks[name] as ((ctx: HookContext) => HookResult) | undefined;
+      if (typeof hook !== "function") continue;
+      const result = await hook.call(hooks, ctx);
+      // 判决只认一句字符串：函数体写了 `() => list.push(…)` 的地方交回的是数组长度，那不是拒绝
+      if (typeof result !== "string" || !deniable) continue;
+      this.reportDenial({ hook: name, reason: result });
+      return result;
+    }
+    return undefined;
+  }
+
+  private reportDenial(denial: HookDenial): void {
+    for (const listener of this.denialListeners) listener(denial);
   }
 
   private async take(): Promise<string | undefined> {
@@ -357,10 +424,11 @@ export class Agent {
   }
 
   /**
-   * 一轮：请求、看回来的那条带不带工具调用，带就逐把执行、把结果接进历史再请求一次。
+   * 一轮：请求、看回来的那条带不带工具调用，带就逐把执行、把结果接进这一轮的请求体再问一次。
    * 续行判据只有一条 —— 刚才那条回话带了工具调用；没有就收尾。
    * 请求体从「取走的那一句」开始且只接这一轮自己追加的那几条：开跑之后新投进来的几句属于
    * 后面那一轮，混进这次请求会让模型在一条回话里答两个问题。
+   * 内循环开跑那一格是门：拒了就是这一次请求根本不发生，这一轮就此收尾，一条 assistant 都不留。
    * 这里会出什么错：把工具调用当成收尾，模型说要调的那几把没人跑，用户在界面上只看到一条空回话；
    * 或者把工具的结果插在别的消息后面，下一轮请求变成一条对不上号的工具消息。
    */
@@ -372,19 +440,36 @@ export class Agent {
         `Cannot run the turn: message "${messageId}" is not in the history`,
       );
     }
-    let body: AgentNS.Message[] = this.history.slice(0, at + 1);
+    // 出网的那一份是拷贝：钩子改它、工具结果接在它后面，都不落在历史里
+    const body: AgentNS.Message[] = this.history.slice(0, at + 1);
     // 开关先挂上再报状态：报状态会同步叫到订阅方，那一拍里来的中止要能落在一个已经挂上的开关上
     const turn = new AbortController();
     this.turn = turn;
     this.syncState();
     try {
-      for (;;) {
-        const reply = await this.requestOne(body, turn);
-        if (turn.signal.aborted) break;
-        const calls = reply.tool_calls ?? [];
-        if (calls.length === 0) break;
-        body = [...body, reply, ...(await this.runTools(calls, turn.signal))];
-        if (turn.signal.aborted) break;
+      if (!this.reportedStart) {
+        this.reportedStart = true;
+        await this.dispatch("onStart", { agent: this });
+      }
+      await this.dispatch("outerLoopStart", { agent: this });
+      try {
+        for (;;) {
+          const request: ChatRequest & { messages: AgentNS.Message[] } = {
+            messages: body,
+            tools: this.toolDefs(),
+          };
+          // 门排在造回话之前：被拒的那一趟连一条空的 assistant 都不留
+          if ((await this.dispatch("onInnerLoopStart", { agent: this, request })) !== undefined) {
+            return;
+          }
+          const reply = await this.requestOne(request, turn);
+          const calls = turn.signal.aborted ? [] : (reply.tool_calls ?? []);
+          body.push(reply, ...(await this.runTools(calls, turn.signal)));
+          await this.dispatch("onInnerLoopEnd", { agent: this, request });
+          if (turn.signal.aborted || calls.length === 0) break;
+        }
+      } finally {
+        await this.dispatch("outerLoopEnd", { agent: this });
       }
     } finally {
       if (this.turn === turn) this.turn = undefined;
@@ -393,18 +478,15 @@ export class Agent {
 
   /**
    * 一条 assistant 消息的完整一生：进历史、逐片拼、定稿，交回拼好的那一条。
+   * 请求体由调用方递进来（钩子可能已经改过它），这里只管发出去。
    * 中止不是失败：请求是这一侧掐掉的，`fetch` 与流的读取会以各自的样子抛，所以判据是信号本身，
    * 不是抛出来的那个错误的形状；那一轮的回话标成 `cancelled` 照常定稿。
    */
-  private async requestOne(
-    body: readonly AgentNS.Message[],
-    turn: AbortController,
-  ): Promise<AgentNS.Message> {
+  private async requestOne(request: ChatRequest, turn: AbortController): Promise<AgentNS.Message> {
     const reply = new Message({ role: "assistant", content: [] });
     this.history.push(reply);
     // 新建：此刻正文还是空的，要等定稿那一次才有内容
     for (const listener of this.messageListeners) listener(reply, "created");
-    const request: ChatRequest = { messages: body, tools: this.toolDefs() };
     try {
       for await (const delta of this.model.run(request, turn.signal)) {
         // 订阅方先拿到这一片原件，再有人把它拼进消息：反过来，订阅方看到的是拼过之后的拷贝，
@@ -423,6 +505,8 @@ export class Agent {
 
   /**
    * 一条回话里的几把工具：一起发出去（它们互不依赖），写回历史按 `tool_calls` 的顺序。
+   * 「跑完了」报在整批写回之后：报在写回之前，钩子抛错会在历史里留下一次没有回答的调用，下一轮
+   * 请求带着它出去，端点会整段拒掉。
    * 这里会出什么错：按完成先后写回，模型拿到的几段参数与它说出口的顺序对不上，
    * 下一轮请求里 `tool_call_id` 与内容各自错位。
    */
@@ -430,47 +514,65 @@ export class Agent {
     calls: readonly AgentNS.ToolCall[],
     signal: AbortSignal,
   ): Promise<AgentNS.Message[]> {
-    const results = await Promise.all(calls.map((call) => this.runTool(call, signal)));
-    for (const message of results) this.history.push(message);
-    return results;
+    const outcomes = await Promise.all(calls.map((call) => this.runTool(call, signal)));
+    for (const outcome of outcomes) this.history.push(outcome.message);
+    for (const outcome of outcomes) {
+      if (outcome.ran) await this.dispatch("onToolEnd", { agent: this, call: outcome.call });
+    }
+    return outcomes.map((outcome) => outcome.message);
   }
 
-  /** 一次调用交回一条 `role: "tool"` 的消息：无论出什么事，正文都是模型读得懂的东西 */
-  private async runTool(call: AgentNS.ToolCall, signal: AbortSignal): Promise<AgentNS.Message> {
-    const output = await this.invokeTool(call, signal);
+  /** 一次调用交回的那条消息、那次调用本身，以及它是不是真的碰上了工具 */
+  private async runTool(
+    call: AgentNS.ToolCall,
+    signal: AbortSignal,
+  ): Promise<{ call: AgentNS.ToolCall; message: AgentNS.Message; ran: boolean }> {
+    const { output, ran } = await this.invokeTool(call, signal);
     // 一段文字折成一个文本块；工具交回来的块（看图的图片块）原样摆进正文
     const content =
       typeof output === "string" ? [{ type: "text" as const, text: output }] : [...output];
     const message = new Message({ role: "tool", content });
     if (call.id !== undefined) message.tool_call_id = call.id;
-    return message;
+    return { call, message, ran };
   }
 
   /**
-   * 一次调用的结果：名字不认识、参数不是 JSON、工具自己抛了，都折成一句话交回去。
+   * 一次调用的结果：名字不认识、被钩子拒了、参数不是 JSON、工具自己抛了，都折成一句话交回去。
    * 工具的错误不该停这一轮 —— 模型要能看见它错了，并且自己决定是换一个参数还是换一条路。
+   * `ran` 说的是这一次真的碰上了工具：被拒的与不认识的那两种都没有跑过，`onToolEnd` 因此不发。
+   * 这里会出什么错：把拒绝也当成跑过了往下问，收尾那一头拿到一次没有开头的结束。
    */
   private async invokeTool(
     call: AgentNS.ToolCall,
     signal: AbortSignal,
-  ): Promise<string | readonly AgentNS.ContentBlock[]> {
+  ): Promise<{ output: string | readonly AgentNS.ContentBlock[]; ran: boolean }> {
     const name = call.function?.name ?? "";
     const tool = this.tools.find((candidate) => candidate.name === name);
-    if (tool === undefined) return `Cannot call "${name}": no such tool`;
-    const raw = call.function?.arguments;
-    let input: unknown = {};
-    if (raw !== undefined && raw !== "") {
-      try {
-        input = JSON.parse(raw) as unknown;
-      } catch (cause) {
-        return `Cannot call "${name}": the arguments are not JSON (${describe(cause)})`;
-      }
-    }
     try {
+      if (tool === undefined) {
+        // 拒绝句就是给模型的那条正文：点名了一个手上没有的工具，回什么话由钩子说
+        const refused = await this.dispatch("onUnknownTool", { agent: this, call });
+        return { output: refused ?? `Cannot call "${name}": no such tool`, ran: false };
+      }
+      const refused = await this.dispatch("onToolStart", { agent: this, call });
+      if (refused !== undefined) return { output: refused, ran: false };
+      const raw = call.function?.arguments;
+      let input: unknown = {};
+      if (raw !== undefined && raw !== "") {
+        try {
+          input = JSON.parse(raw) as unknown;
+        } catch (cause) {
+          return {
+            output: `Cannot call "${name}": the arguments are not JSON (${describe(cause)})`,
+            ran: false,
+          };
+        }
+      }
       // 现场在调用那一刻现取：同一段执行体换了目录之后，下一把工具拿到的是新目录
-      return await tool.call(input, this.callContext(signal));
+      return { output: await tool.call(input, this.callContext(signal)), ran: true };
     } catch (cause) {
-      return `Cannot call "${name}": ${describe(cause)}`;
+      // 钩子抛了也走这里：那一次调用少一条回答，下一轮请求里它就没有配对的结果
+      return { output: `Cannot call "${name}": ${describe(cause)}`, ran: false };
     }
   }
 

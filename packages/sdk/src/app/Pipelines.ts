@@ -1,10 +1,7 @@
 /** 中间件登记表：按阶段挂中间件链，安装期定下、运行期只读。 */
+import type { StageName } from "@ai-zen/agents-core";
 
-/**
- * 阶段名。核心的钩子落地之后这一格收窄成钩子名去掉 on；在那之前谁都不许在这里加名字。
- * 这里会出什么错：今天它宽成任意字符串，写错一个阶段名不会有任何提示。
- */
-export type StageName = string;
+export type { StageName };
 
 /** 一道中间件：next() 之前是进入，之后是退出；返回结果且不调 next() 即短路 */
 export type Middleware = (input: unknown, next: () => Promise<unknown>) => Promise<unknown>;

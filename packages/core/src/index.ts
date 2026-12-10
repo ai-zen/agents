@@ -3,6 +3,19 @@ export { Agent } from "./Agent.js";
 export type { AgentDeps } from "./Agent.js";
 export { AgentError } from "./AgentError.js";
 export { AgentNS } from "./AgentNS.js";
+export { DENIABLE_HOOKS } from "./Hooks.js";
+export type {
+  AgentHooks,
+  HookContext,
+  HookDenial,
+  HookName,
+  HookResult,
+  InnerLoopHookContext,
+  LifecycleHookContext,
+  StageName,
+  SubAgentHookContext,
+  ToolHookContext,
+} from "./Hooks.js";
 export { Message, newMessageId } from "./Message.js";
 export { Model } from "./Model.js";
 export type { ChatRequest, ModelDeclaration } from "./Model.js";
