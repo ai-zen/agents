@@ -36,6 +36,13 @@ export class AgentContext {
    */
   id: string;
   /**
+   * 这一段在哪个目录里干活：工具拿到的 `cwd` 就是它。
+   * 不给就是进程的当前目录 —— 那是「没绑项目的执行体」的正确读数，不是一个需要报错的缺格。
+   */
+  cwd: string;
+  /** 这一段会话的 id；一次性执行体（与某一段会话无关）没有这一格 */
+  sessionId?: string;
+  /**
    * 这次用哪个模型。一个 `Model` 实例 = 一个端点 + 一个请求族 + 一个模型名，请求体怎么拼、
    * 流怎么解、错误怎么认都在它那一侧（见 `Model.ts`）。
    */
@@ -74,6 +81,8 @@ export class AgentContext {
     this.lifetime = options.lifetime ?? "resident";
     this.newMessageId = options.newMessageId ?? generateMessageId;
     this.id = options.id ?? this.newMessageId();
+    this.cwd = options.cwd ?? process.cwd();
+    this.sessionId = options.sessionId;
     this.messages = options.messages ?? [];
     this.tools = options.tools ?? [];
     this.abortedToolRoundStrategy = options.abortedToolRoundStrategy ?? "fill";

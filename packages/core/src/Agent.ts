@@ -1,7 +1,7 @@
 import AsyncQueue, { QueueInputPausedError } from "@ai-zen/async-queue";
 import EventBus from "@ai-zen/event-bus";
 import { AgentNS } from "./AgentNS.js";
-import type { ChatParams, ChatRequest, Model, ModelEvent } from "./Model.js";
+import type { ChatParams, ChatRequest, Model } from "./Model.js";
 import { AgentContext } from "./AgentContext.js";
 import type { UnknownToolContext } from "./AgentContext.js";
 import { AgentError } from "./AgentError.js";
@@ -99,7 +99,7 @@ export interface SubAgentEntry {
  * | `onInboxOutputPaused` / `onInboxOutputResumed` | 否 | `inbox-output-paused` / `inbox-output-resumed` | 取件开关发生变化 |
  * | `onInboxInputPaused` / `onInboxInputResumed` | 否 | `inbox-input-paused` / `inbox-input-resumed` | 投递开关发生变化（`stop` / `kill` 会先关闭它） |
  * | `onAbort` | 否 | `abort` | 有人调用 `abort()`（开关原本关闭也会发出） |
- * | `onIdle` | 否 | `idle` | 队列为空且本批已执行完毕（`working` / `queued` 是另外两种状态，没有钩子） |
+ * | `onIdle` | 否 | `idle` | 队列为空且本批已执行完毕（`working` / `pending` 是另外两种状态，没有钩子） |
  * | `onStop` / `onKill` | 否 | `stop` / `kill` | 终结。事件由 `markDead()` 发出，那是「已终结」的唯一出口 |
  * | `onOuterLoopStart` / `onOuterLoopEnd` | 否 | `outer-loop-start` / `outer-loop-end` | 一批的开始与结束 |
  * | `onInnerLoopStart` | 是 | `inner-loop-start` | 在创建 assistant 占位消息之前执行，拒绝后历史中不会多出内容 |
@@ -374,7 +374,7 @@ export interface AgentEvents {
   kill: LifecycleEvent;
   abort: AbortedEvent;
   idle: StateEvent;
-  queued: StateEvent;
+  pending: StateEvent;
   working: StateEvent;
   "inbox-output-paused": OutputEvent;
   "inbox-output-resumed": OutputEvent;
@@ -500,7 +500,7 @@ function markOf(message: AgentNS.Message): string {
  * 这些钩子抛出异常时按 fail-closed 处理：校验本身出错若被放行，等同于没有校验。其他位置抛出异常时
  * 按未返回值处理（fail-open），目的是不终止 agent。
  */
-const DENIABLE_HOOKS = new Set<string>([
+export const DENIABLE_HOOKS = new Set<string>([
   "onInnerLoopStart",
   "onToolStart",
   "onUnknownTool",
@@ -562,7 +562,7 @@ export class Agent extends AgentContext {
    * 对外那一格：在跑 / 压着 / 闲，只由循环的位置决定（语义见 `AgentNS.AgentState`）。
    *
    * 取不收件、取不取走（{@link isInboxOutputPaused}）都不参与它的判断：暂停取走期间投进来的那批
-   * 照跑；跑完队列真空报 `idle`，队列里还剩几条报 `queued`。
+   * 照跑；跑完队列真空报 `idle`，队列里还剩几条报 `pending`。
    */
   get state(): AgentNS.AgentState {
     return this._state;
@@ -576,7 +576,7 @@ export class Agent extends AgentContext {
     this._state = next;
   }
 
-  private _plugins: AgentPlugin[] = [];
+  private _hooks: AgentPlugin[] = [];
   private bus = new EventBus();
   /**
    * 唯一的一条队列。不带正文的 InboxEntry 也在里面。
@@ -727,14 +727,14 @@ export class Agent extends AgentContext {
   }
 
   /** 注册一个插件 */
-  use(plugin: AgentPlugin): void {
-    this._plugins.push(plugin);
+  use(hooks: AgentPlugin): void {
+    this._hooks.push(hooks);
   }
 
   /** 初始化所有已注册插件 */
   async init(): Promise<void> {
-    for (const plugin of this._plugins) {
-      await plugin.onInit?.();
+    for (const hooks of this._hooks) {
+      await hooks.onInit?.();
     }
   }
 
@@ -751,12 +751,12 @@ export class Agent extends AgentContext {
   async dispatchHook(hook: keyof AgentPlugin, ctx?: HookContext): Promise<string | undefined> {
     const deniable = DENIABLE_HOOKS.has(hook as string);
 
-    for (const plugin of this._plugins) {
-      const fn = (plugin as Record<string, unknown>)[hook as string];
+    for (const hooks of this._hooks) {
+      const fn = (hooks as Record<string, unknown>)[hook as string];
       if (typeof fn !== "function") continue;
 
       try {
-        const r = await (fn as (ctx?: unknown) => HookResult).call(plugin, ctx);
+        const r = await (fn as (ctx?: unknown) => HookResult).call(hooks, ctx);
         // 门：一个字就是判决。非门：返回值没人读，丢掉，接着问下一个插件。
         if (deniable && r !== undefined) return r;
       } catch (error) {
@@ -833,9 +833,7 @@ export class Agent extends AgentContext {
           toolCallId: ctx.toolCallContext.tool_call.id ?? "",
           agent: ctx.subAgent,
           name:
-            ctx.toolCallContext.tool_call.function?.name ??
-            ctx.toolCallContext.tool?.function.name ??
-            "",
+            ctx.toolCallContext.tool_call.function?.name ?? ctx.toolCallContext.tool?.name ?? "",
           startedAt: new Date().toISOString(),
           endedAt: null,
         });
@@ -1343,7 +1341,7 @@ export class Agent extends AgentContext {
    * 开关（{@link pauseInboxOutput} / {@link resumeInboxOutput}），不养第二个唤醒器。
    *
    * `state` 那一格不由 `isInboxOutputPaused` 决定：取到一批就是 `working`；本批跑完，队列真空报
-   * `idle`、还剩几条报 `queued` —— 哪怕那个开关还开着。两处状态各报各的，于是「暂停取走期间投进来
+   * `idle`、还剩几条报 `pending` —— 哪怕那个开关还开着。两处状态各报各的，于是「暂停取走期间投进来
    * 的那批跑完了，但队列里还压着」与「仍旧暂停取走」两件事都报得出来。
    *
    * 已取出的那批算已经开始：`pauseInboxOutput()` 从下一批生效，不把它收回。它可能已经落了消息、跑了
@@ -1379,12 +1377,12 @@ export class Agent extends AgentContext {
         allowed: () => this.emit("outer-loop-end", { agent: this, entries }),
       });
 
-      // 只有真的空了才叫「闲」：队列里还压着几条报 `queued`（没在跑、但有活），不并进 `working`
+      // 只有真的空了才叫「闲」：队列里还压着几条报 `pending`（没在跑、但有活），不并进 `working`
       // —— 那是「正在跑」那一格，并进去之后界面会把一个已经不存在的阶段一直挂在屏幕上。
       // isInboxOutputPaused 不参与这一判：开关该关着还关着，它只决定下一批什么时候被取走。
       // `isDone`（stop / kill 动过）两格都不报：这已经在收尾路上了，报闲等于告诉外面「还能接着投」。
       if (!this.inbox.isDone) {
-        this.setState(this.inbox.size === 0 ? "idle" : "queued");
+        this.setState(this.inbox.size === 0 ? "idle" : "pending");
       }
     }
 
@@ -1510,7 +1508,15 @@ export class Agent extends AgentContext {
         ...message,
         content: Array.isArray(message.content) ? [...message.content] : message.content,
       })),
-      tools: this.tools,
+      tools: this.tools.map((tool) => ({
+        type: "function" as const,
+        function: {
+          name: tool.name,
+          description: tool.description,
+          // 工具声明的那一段 schema 原样转给模型：内核不解释它的形状
+          parameters: tool.parameters,
+        },
+      })),
     };
 
     return { agent: this, request };
@@ -1533,8 +1539,8 @@ export class Agent extends AgentContext {
     try {
       this.emit("request-ready", { agent: this, request: ctx.request });
 
-      // 中性事件流：流里的每一样东西都以 `ModelEvent` 的形态回来，厂商的 chunk 形状留在模型
-      // 那一侧（`formatStream` 里）。这里只做「这一片属于消息的哪一格」。
+      // 流里交回的就是增量原件（`AgentNS.Delta`），厂商的 chunk 形状留在模型那一侧
+      // （`formatStream` 里）。拼进消息的规则只有一份：`applyChunk`。
       //
       // 第一片要单独等：请求在第一次 `next()` 时才真发出去（async generator 的语义），而
       // `request-open` 说的是「服务端受理了、流开了」，不能提前报。
@@ -1542,7 +1548,7 @@ export class Agent extends AgentContext {
         .run(ctx.request, inflight.controller.signal)
         [Symbol.asyncIterator]();
 
-      let step: IteratorResult<ModelEvent>;
+      let step: IteratorResult<AgentNS.Delta>;
       try {
         step = await events.next();
       } catch (error) {
@@ -1555,47 +1561,10 @@ export class Agent extends AgentContext {
 
       try {
         while (!step.done) {
-          const event = step.value;
-          // `delta` 事件的载荷是原始的 `ModelEvent`：客户端只读消息，不读它
-          this.emit("delta", { agent: this, chunk: event, source: { message: assistant } });
-
-          switch (event.kind) {
-            case "text":
-              applyChunk(assistant, { content: event.text });
-              break;
-            case "reasoning":
-              applyChunk(assistant, {
-                ...(event.text === undefined ? {} : { reasoning: { text: event.text } }),
-                ...(event.receipts === undefined
-                  ? {}
-                  : { reasoning: { receipts: event.receipts } }),
-              });
-              break;
-            case "toolCall":
-              applyChunk(assistant, {
-                tool_calls: [
-                  {
-                    // 工具调用的类型在这一层只有一个取值：这一族之外没有别的调用形状
-                    type: "function",
-                    index: event.index,
-                    ...(event.id === undefined ? {} : { id: event.id }),
-                    function: {
-                      ...(event.name === undefined ? {} : { name: event.name }),
-                      ...(event.arguments === undefined ? {} : { arguments: event.arguments }),
-                    },
-                  },
-                ],
-              });
-              break;
-            case "usage":
-              // 写在 assistant 消息上随消息持久化：「上一次回答花了多少」就是最后一条带
-              // `usage` 的 assistant 消息
-              assistant.usage = event.usage;
-              break;
-            case "finish":
-              assistant.finish_reason = event.reason;
-              break;
-          }
+          const delta = step.value;
+          // `delta` 事件的载荷就是这一片原件：客户端只读消息，不读它
+          this.emit("delta", { agent: this, chunk: delta, source: { message: assistant } });
+          applyChunk(assistant, delta);
 
           step = await events.next();
         }
@@ -1698,9 +1667,7 @@ export class Agent extends AgentContext {
     result: Message,
     inflight: Inflight,
   ): Promise<void> {
-    const matched = this.tools.find(
-      (tool) => tool.function.name === call.function?.name && tool.type === "function",
-    );
+    const matched = this.tools.find((tool) => tool.name === call.function?.name);
 
     // 未知工具是一条独立的事实：模型调了个不存在的东西。它属于「已经发生」，不取决于门怎么判，
     // 所以在门之前就报（被接管、没被接管都有这一条）。
@@ -1708,6 +1675,8 @@ export class Agent extends AgentContext {
 
     const ctx = new ToolCallContext({
       agent: this,
+      cwd: this.cwd,
+      sessionId: this.sessionId,
       tool_call: call,
       tool: matched,
       resultMessage: result,
@@ -1759,10 +1728,13 @@ export class Agent extends AgentContext {
         finalize(AgentNS.MessageStatus.Completed);
       } else {
         // 真跑：与 `abortRx` 赛跑，不管工具是否响应中断，`await` 立刻能返回
-        result.content = (await Promise.race([
-          matched.exec(ctx),
+        const outcome: AgentNS.ToolResult | undefined = await Promise.race([
+          matched.call(ctx.parsedArgs ?? {}, ctx),
           inflight.abortRx.then(() => undefined),
-        ])) as AgentNS.MessageContent | undefined;
+        ]);
+        // 交回来的可能是一组内容块：那一条消息里存的是数组，拷一份 —— 工具手上那一份不该被后续改动
+        result.content =
+          typeof outcome === "string" || outcome === undefined ? outcome : [...outcome];
         finalize(AgentNS.MessageStatus.Completed);
       }
     } catch (error: any) {
@@ -1788,17 +1760,17 @@ export class Agent extends AgentContext {
    * 换一格（只换 `state` 这一处；取不取走走 `output:paused` / `output:resumed`，不从这里过）。
    *
    * 没有「重算状态」这一步，置位只有三处：字段初值就是 `idle`、外循环头（取到一批）是
-   * `working`、外循环尾（队列空了报 `idle`，还剩几条报 `queued`）。`pauseInboxOutput` /
+   * `working`、外循环尾（队列空了报 `idle`，还剩几条报 `pending`）。`pauseInboxOutput` /
    * `resumeInboxOutput` / `abort` 一格都不置，它们只翻那个开关。
    *
-   * 事件按到达值分名（`idle` / `queued` / `working`），于是「等到某一格」就是订那一类事件，不需要
+   * 事件按到达值分名（`idle` / `pending` / `working`），于是「等到某一格」就是订那一类事件，不需要
    * 再维护一套条件变量。
    */
   private setState(next: AgentNS.AgentState): void {
     const from = this.state;
     if (from === next) return;
     this.state = next;
-    // 事件名与钩子同一套词：`idle` 对应 `onIdle`；`queued` / `working` 是另两格（没有钩子）
+    // 事件名与钩子同一套词：`idle` 对应 `onIdle`；`pending` / `working` 是另两格（没有钩子）
     this.emit(next, { agent: this, from });
     if (next === "idle") void this.dispatchHook("onIdle", { agent: this });
   }
@@ -1840,7 +1812,7 @@ export class Agent extends AgentContext {
    * 没有尚未取走的 InboxEntry；两条同时成立才是「真的闲下来了」。
    *
    * 什么时候重新判：只有「换格」与「终结」这几个时机，批的边界恰好就在它们身上（取到一批 →
-   * `working`；本批跑完 → `idle` / `queued`；终结 → `stopped` / `killed`）。排队区自己的变化不发
+   * `working`；本批跑完 → `idle` / `pending`；终结 → `stopped` / `killed`）。排队区自己的变化不发
    * 事件（它是现读的，{@link inboxPending}），所以这里也不订它。
    *
    * 先看当前值再等事件：`once` 型等待在「注册前已经满足」时会永远等不到。`signal` 一响立刻返回，
@@ -1868,7 +1840,7 @@ export class Agent extends AgentContext {
         if (reached()) finish();
       };
 
-      for (const type of ["working", "queued", "idle", "stop", "kill"] as const) {
+      for (const type of ["working", "pending", "idle", "stop", "kill"] as const) {
         disposables.push(this.bus.on(type, check));
       }
 

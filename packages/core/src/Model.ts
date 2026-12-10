@@ -17,7 +17,7 @@
  * ## 内核不知道的东西
  *
  * 一周前的实现里，内核知道 `choices[0].delta`、知道 `stream_options.include_usage`、知道
- * `prompt_tokens_details`。现在这些都在族里：内核只看到 `ModelEvent`。
+ * `prompt_tokens_details`。现在这些都在族里：内核只看到 `AgentNS.Delta`。
  */
 
 import { AgentError } from "./AgentError.js";
@@ -70,27 +70,6 @@ export interface ChatRequest {
  * 五种事件覆盖了三族的全部产出：正文、思考（明文与凭证两半）、工具调用、用量、结束原因。
  * 一片一行，不攒成「响应」：内核那边也是就地往消息上拼，中间多一层转述对象只会让两边漂。
  */
-export type ModelEvent =
-  | { kind: "text"; text: string }
-  | {
-      kind: "reasoning";
-      /** 明文思考的这一片（有的族只给凭证，那就只有 `receipts`） */
-      text?: string;
-      /** 厂商要求原样回传的凭证；内核不解释里面任何字段 */
-      receipts?: AgentNS.ReasoningReceipt[];
-    }
-  | {
-      kind: "toolCall";
-      /** 同一次响应里的第几个调用（并行调用靠它归位） */
-      index: number;
-      id?: string;
-      name?: string;
-      /** 参数是流式的，一片一段；拼起来才是完整的 JSON */
-      arguments?: string;
-    }
-  | { kind: "usage"; usage: AgentNS.Usage }
-  | { kind: "finish"; reason: AgentNS.FinishReason };
-
 /**
  * 模型的数值与能力。
  *
@@ -127,7 +106,7 @@ export abstract class Model {
    * 错误分两类，由「有没有交出过事件」区分：第一片之前出错是请求失败（连不上、被拒、401），
    * 之后出错是流失败（断了、解析不了）。调用方据此把错误落到那条消息上，不必知道是哪一步。
    */
-  async *run(request: ChatRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
+  async *run(request: ChatRequest, signal?: AbortSignal): AsyncIterable<AgentNS.Delta> {
     const stream = await this.post(this.formatBody(request), signal);
     yield* this.formatStream(stream);
   }
@@ -144,7 +123,7 @@ export abstract class Model {
   protected abstract post(body: unknown, signal?: AbortSignal): Promise<AsyncIterable<unknown>>;
 
   /** 原始流 → 中性事件 */
-  protected abstract formatStream(stream: AsyncIterable<unknown>): AsyncIterable<ModelEvent>;
+  protected abstract formatStream(stream: AsyncIterable<unknown>): AsyncIterable<AgentNS.Delta>;
 
   /** 把任意来路的错误收成 `AgentError`（方言自己认信封） */
   protected abstract formatError(error: unknown, code: "request-failed"): AgentError;

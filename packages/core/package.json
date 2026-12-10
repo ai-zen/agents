@@ -31,7 +31,6 @@
   },
   "dependencies": {
     "@ai-zen/async-queue": "^1.7.0-alpha.0",
-    "@ai-zen/event-bus": "^1.1.0",
-    "openai": "^7.5.0"
+    "@ai-zen/event-bus": "^1.1.0"
   }
 }

@@ -4,7 +4,7 @@ import type { Tool } from "./Tool.js";
 
 /**
  * 工具调用上下文：一个类贯穿「拦截决策 → 执行」，同一个实例既传给 `onToolStart` 钩子（执行前
- * 拦截），也传给 `Tool.exec(ctx)`。
+ * 拦截），也传给 `Tool.call(ctx)`。
  *
  * 工具停不掉循环：它返回什么，就只是一条 tool 消息回给模型，引擎接着跑。停循环的两条路（钩子
  * 拒、用户 `abort`）都不在工具手里。
@@ -16,6 +16,12 @@ import type { Tool } from "./Tool.js";
 export class ToolCallContext {
   /** 当前 agent（可读权限、上下文、模型等；subagent 工具可借此访问父 Agent） */
   agent: Agent;
+
+  /** 这一段会话在哪个目录里干活：工具的相对路径一律按它解析，不按宿主进程的当前目录 */
+  cwd: string;
+
+  /** 这一段会话的 id；一次性执行体没有这一段，为空 */
+  sessionId?: string;
 
   /**
    * 统一形状的工具调用：`{ id?, type?, function: { name, arguments } }`。
@@ -41,16 +47,20 @@ export class ToolCallContext {
   parseError?: string;
 
   /** 工具执行的中止信号：`abort()` 会中断它，工具实现可监听以真正中断执行 */
-  signal?: AbortSignal;
+  signal: AbortSignal;
 
   constructor(options: {
     agent: Agent;
+    cwd: string;
+    sessionId?: string;
     tool_call: AgentNS.ToolCall;
     tool?: Tool;
     resultMessage: AgentNS.Message;
-    signal?: AbortSignal;
+    signal: AbortSignal;
   }) {
     this.agent = options.agent;
+    this.cwd = options.cwd;
+    this.sessionId = options.sessionId;
     this.tool_call = options.tool_call;
     this.tool = options.tool;
     this.resultMessage = options.resultMessage;

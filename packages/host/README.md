@@ -138,10 +138,6 @@ The published package is two rolldown bundles, `dist/cli.js` (the `bin`) and `di
 
 ## Documentation
 
-- [Host guide](https://github.com/ai-zen/agents/blob/main/docs/en/host.md) — the service, its files and its lifetime
-- [Getting started](https://github.com/ai-zen/agents/blob/main/docs/en/getting-started.md) — the whole product, from install to a first session
-- [`@ai-zen/agents-client`](https://github.com/ai-zen/agents/blob/main/packages/client/README.md) — the connection layer a terminal or desktop client uses
-- [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) — the runtime this service drives
 - [Issues](https://github.com/ai-zen/agents/issues) — bug reports and feature requests
 
 ## License

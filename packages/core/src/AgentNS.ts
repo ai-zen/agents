@@ -1,4 +1,3 @@
-import type { JSONSchema7 } from "json-schema";
 import type { AgentError } from "./AgentError.js";
 
 /**
@@ -61,6 +60,22 @@ export namespace AgentNS {
     text: string;
   }
 
+  /**
+   * 本机素材块：一份字节存在宿主的素材域里，历史里只带它的 id。
+   *
+   * 它不是厂商的形状：`image_url` 那一份要出网之前才由模型那一侧换出来（字节从素材域取）。
+   * 这样历史与库里存的始终是「哪一份素材」，而不是一串 base64 —— 同一张图被两段会话引用时，
+   * 磁盘上也只有一份。
+   */
+  export interface AssetImageSection {
+    /** 一片正文的下标：流式拼装时按它把几片接在同一块上 */
+    index?: number;
+    type: "image";
+    /** 素材域里那一份的 id；字节按它在宿主的字节通道上取 */
+    assetId: string;
+    mimeType?: string;
+  }
+
   /** Files API 引用内容块（如 DeepSeek Files API）：
    *  file_id 引用已上传文件；file_data 以 base64 data URL 内联（与 file_id 互斥）；
    *  filename 仅 file_data 时可带，不能与 file_id 同现 */
@@ -73,9 +88,21 @@ export namespace AgentNS {
   }
 
   export type MessageContentSection =
-    ImageUrlContentSection | TextContentSection | FileContentSection;
+    ImageUrlContentSection | TextContentSection | FileContentSection | AssetImageSection;
 
   export type MessageContent = string | MessageContentSection[];
+
+  /**
+   * 一条消息里的一个内容块：今天只有「一段文字」与「一张本机素材图」两样。
+   * 宿主要遍历历史里的正文时读它；`image_url` / 文件那两段是出网那一刻才有的形状，不在这里。
+   */
+  export type ContentBlock = TextContentSection | AssetImageSection;
+
+  /**
+   * 工具交回给模型的东西：一句文本，或者一组内容块。
+   * 只读数组：工具把手里那一份直接交回来，这里不改它的形状；内核把它当正文时自己拷一份。
+   */
+  export type ToolResult = string | readonly MessageContentSection[];
 
   /**
    * 推理：模型思考时说的那一部分。
@@ -243,7 +270,7 @@ export namespace AgentNS {
    * 不报「出过错」：出过错是事实，不是状态（读那条消息的 `status` / `error`）。其余的「是否正在
    * 推理」「在等哪几个工具」全部读活消息与 delta 流推断，不存第二份状态。
    */
-  export type AgentState = "working" | "queued" | "idle";
+  export type AgentState = "working" | "pending" | "idle";
 
   /**
    * 寿命：常驻还是只用一次，构造期定下。
@@ -271,6 +298,8 @@ export namespace AgentNS {
     finish_reason?: FinishReason;
     hidden?: boolean;
     omit?: boolean;
+    /** 这一片带来的用量；服务方在收尾片报，报不报看它，缺不是零 */
+    usage?: Usage;
   }
 
   /**
@@ -295,8 +324,14 @@ export namespace AgentNS {
     name: string;
     description: string;
     strict?: boolean;
-    parameters: JSONSchema7;
+    parameters: ToolParameters;
   }
+
+  /**
+   * 工具声明的参数结构：一段 JSON Schema，模型照着它填 `arguments`。
+   * 形状由工具自己写，内核不解释它 —— 只原样转给模型那一侧，所以这里收的是一段任意的 JSON 对象。
+   */
+  export type ToolParameters = Record<string, unknown>;
 
   export interface ToolDefine {
     type: "function";

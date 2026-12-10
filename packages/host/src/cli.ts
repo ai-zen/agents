@@ -1,533 +1,279 @@
-#!/usr/bin/env node
-import { realpathSync } from "node:fs";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
-import { parseArgs as parseNodeArgs, type ParseArgsConfig } from "node:util";
+/** 宿主的命令行入口：五个子命令，装配根之后把其余交给 SDK。 */
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
-import { HostApp } from "./app.js";
-import type { HostAppOpenOptions } from "./app.js";
-import { openDatabase } from "./infra/db.js";
-import { HostError } from "./infra/errors.js";
-import { isProcessAlive, readHostFile } from "./infra/hostFile.js";
-import { hostPaths, resolveDataRoot } from "./infra/paths.js";
-import { resolveHostVersion } from "./infra/version.js";
-import { CredentialService } from "./modules/credential/service.js";
-import { credentialTable } from "./modules/credential/table.js";
-import { createTranslator } from "./modules/i18n/index.js";
+import {
+  App,
+  ChatCompletionsModel,
+  FileBlobs,
+  SqliteStore,
+  builtinSource,
+  type ConfigFile,
+} from "@ai-zen/agents-sdk";
+import { runAcp } from "./acp/acp.js";
+import { serveHost } from "./api/server.js";
+import { clearHostFile, isProcessAlive, readHostFile, writeHostFile } from "./hostFile.js";
+import { pathsFor, resolveDataRoot } from "./paths.js";
+import { hostVersion, hostVersions } from "./version.js";
 
+/** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
+const LOOPBACK = "127.0.0.1";
 /**
- * 命令行的全部入口。
- *
- * 凭证的创建 / 列出 / 吊销只有这里：`credential.*` 已经从 wire 契约上撤掉，客户端只做「记住明文 +
- * 连接管理」，造凭证是宿主自己的管理动作。
+ * `--public` 的地址：所有网卡。
+ * 对外监听只说文明文 WebSocket，**不提供 TLS** —— 要加密就在前面套一层反向代理。这一行就是那条
+ * 约束的全部：这里没有第三个开关，也不会有。
  */
+const PUBLIC = "0.0.0.0";
+/** 缺省端口：本机实例一直在这里，客户端不问也能找到 */
+const DEFAULT_PORT = 8790;
 
-const DATA_ROOT_OPTION = "ai-zen-dir";
+const USAGE = `usage: agents-host <command> [options]
 
-const USAGE = [
-  "Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir <dir>]",
-  "       agents-host stop [--yes] [--ai-zen-dir <dir>]",
-  "       agents-host token create [--note <note>] [--ai-zen-dir <dir>]",
-  "       agents-host token list [--ai-zen-dir <dir>]",
-  "       agents-host token revoke <credential id> [--ai-zen-dir <dir>]",
-  "       agents-host version",
-  "       agents-host help",
-].join("\n");
+commands:
+  serve      run the host until it is told to stop
+  acp        speak ACP on stdio, through the host of this data root
+  token      manage access tokens
+  version    print the host version
+  --help     print this message
 
-/** 出域的凭证行；类型从 `CredentialService` 推论，不为它去引 `types.ts` */
-type ListedCredential = ReturnType<CredentialService["list"]>[number];
+options of serve:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --port <number>      listen port; 0 picks a free one; defaults to ${DEFAULT_PORT}
+  --host <address>     listen address; defaults to ${LOOPBACK}
+  --public             listen on every interface (${PUBLIC}); plain WebSocket only, no TLS
+  --help               print this message
 
-type ParsedCommand =
-  | { readonly kind: "serve"; readonly options: HostAppOpenOptions }
-  | { readonly kind: "stop"; readonly yes: boolean }
-  | { readonly kind: "token.create"; readonly note: string }
-  | { readonly kind: "token.list" }
-  | { readonly kind: "token.revoke"; readonly id: string }
-  | { readonly kind: "version" }
-  | { readonly kind: "help" }
-  | { readonly kind: "invalid"; readonly message: string };
+options of acp:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --help               print this message
+`;
 
-function invalid(message: string): ParsedCommand {
-  return { kind: "invalid", message };
+/** 调用方式用错：参数认不出、端口不是数字、多余的位置参数 */
+class UsageError extends Error {}
+
+function writeStderr(line: string): void {
+  process.stderr.write(`${line}\n`);
 }
 
-/**
- * 每个口子认哪些选项。`--ai-zen-dir` 每条都有：数据根只有 `resolveDataRoot()` 一个读法。
- */
-const STRING = { type: "string" } as const;
-const BOOLEAN = { type: "boolean" } as const;
-const DATA_ROOT = { [DATA_ROOT_OPTION]: STRING };
-const SERVE_OPTIONS = { port: STRING, host: STRING, public: BOOLEAN, ...DATA_ROOT };
-const STOP_OPTIONS = { yes: BOOLEAN, ...DATA_ROOT };
-const TOKEN_CREATE_OPTIONS = { note: STRING, ...DATA_ROOT };
-const TOKEN_OPTIONS = DATA_ROOT;
-
-/** `parseArgs` 的产物：值按选项各自声明，位置参数原样 */
-interface Words {
-  readonly values: Record<string, string | boolean | undefined>;
-  readonly positionals: readonly string[];
+/** 不带子命令、或第一个词就是一个选项时按 serve 走 */
+function splitCommand(argv: readonly string[]): { command: string; options: readonly string[] } {
+  const first = argv[0];
+  if (first === undefined || first.startsWith("-")) return { command: "serve", options: argv };
+  return { command: first, options: argv.slice(1) };
 }
 
-/**
- * 交给 `node:util` 的 `parseArgs`：认不出的选项、缺值、多余的位置参数都由它当场拒，
- * 原话折成一句能上屏的错（再跟着整段用法）。
- */
-function parseWords(
-  options: ParseArgsConfig["options"],
-  words: readonly string[],
-  allowPositionals = false,
-): Words | { readonly message: string } {
-  try {
-    const parsed = parseNodeArgs({ args: [...words], options, strict: true, allowPositionals });
-    return {
-      values: parsed.values as Record<string, string | boolean | undefined>,
-      positionals: parsed.positionals,
-    };
-  } catch (error) {
-    if (error instanceof Error) return { message: error.message };
-    throw error;
-  }
+interface ServeOptions {
+  readonly dataRoot: string;
+  readonly host: string;
+  readonly port: number;
 }
 
 /**
- * `--ai-zen-dir` 写进环境变量：数据根只有 `resolveDataRoot()` 一个读法，多一条并行路径就多一份
- * 会与它不一致的地方，`HostApp` 装配时那边读的也是环境变量。
+ * 两个子命令共用的选项。`--ai-zen-dir` 决定它们说的是不是同一份库、同一份发现文件；
+ * 监听地址与端口只有 `serve` 有，`acp` 拿到一台宿主之后按发现文件上的地址连，自己不绑端口。
+ * `--public` 与 `--host` 同时给是一次用法错：两个都在定同一件事，按其中一个跑都是猜用户的意思。
  */
-function takeDataRoot(values: Words["values"]): void {
-  const dir = values[DATA_ROOT_OPTION];
-  if (typeof dir === "string") process.env.AI_ZEN_DIR = dir;
-}
-
-export function parseArgs(argv: readonly string[]): ParsedCommand {
-  const [first, ...rest] = argv;
-
-  // 不带子命令就是 `serve`：`agents-host --port 0` 与 `agents-host serve --port 0` 等价
-  const isWord = first !== undefined && !first.startsWith("-");
-  const word = isWord ? first : "serve";
-  const words = isWord ? rest : argv;
-
-  switch (word) {
-    case "version":
-    case "help":
-      return words.length === 0 ? { kind: word } : invalid(`Unexpected argument "${words[0]}"`);
-    case "serve":
-      return parseServeCommand(words);
-    case "stop":
-      return parseStopCommand(words);
-    case "token":
-      return parseTokenCommand(words);
-    default:
-      return invalid(`Unknown command "${word}"`);
-  }
-}
-
-function parseServeCommand(words: readonly string[]): ParsedCommand {
-  const parsed = parseWords(SERVE_OPTIONS, words);
-  if ("message" in parsed) return invalid(parsed.message);
-  takeDataRoot(parsed.values);
-
-  const { port: portText, host, public: isPublic } = parsed.values;
-  let port: number | undefined;
-  if (typeof portText === "string") {
-    port = parsePort(portText);
-    if (port === undefined) {
-      return invalid(`Invalid port "${portText}": expected an integer between 0 and 65535`);
+function parseOptions(options: readonly string[], acceptListen: boolean): ServeOptions {
+  let dataRoot = resolveDataRoot();
+  let host = LOOPBACK;
+  let port = DEFAULT_PORT;
+  let publicAsked = false;
+  for (let at = 0; at < options.length; at += 1) {
+    const flag = options[at];
+    const value = options[at + 1];
+    if (flag === "--ai-zen-dir") {
+      if (value === undefined) throw new UsageError("Cannot read --ai-zen-dir: no path follows");
+      dataRoot = value;
+      at += 1;
+      continue;
     }
+    if (acceptListen && flag === "--public") {
+      host = PUBLIC;
+      publicAsked = true;
+      continue;
+    }
+    if (acceptListen && flag === "--host") {
+      if (value === undefined) throw new UsageError("Cannot read --host: no address follows");
+      if (value.trim() === "") throw new UsageError("Cannot read --host: the address is empty");
+      if (publicAsked) {
+        throw new UsageError(
+          "Cannot read command line: --public already picks the listen address, do not give --host as well",
+        );
+      }
+      host = value;
+      at += 1;
+      continue;
+    }
+    if (acceptListen && flag === "--port") {
+      if (value === undefined) throw new UsageError("Cannot read --port: no number follows");
+      const parsed = Number(value);
+      // Number("") 与 Number(" ") 都是 0，端口 0 又是合法值，所以先排除空白串
+      if (value.trim() === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+        throw new UsageError(`Cannot read --port: "${value}" is not a port number`);
+      }
+      port = parsed;
+      at += 1;
+      continue;
+    }
+    throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
+  return { dataRoot, host, port };
+}
 
+/**
+ * 配置文件那一份读写口：读文件、写文件，文件不在就给一份空文档。
+ * 归一化与出厂恢复不在这里 —— 那是 ConfigManager 的事，还没搬进来，因此今天读到什么就是什么。
+ * 这里会出什么错：写回去的是调用方给的整份文档，谁少给一格，磁盘上那一格就没了。
+ */
+function configFileAt(path: string): ConfigFile {
   return {
-    kind: "serve",
-    options: {
-      local: isPublic !== true,
-      ...(port === undefined ? {} : { port }),
-      ...(typeof host === "string" ? { host } : {}),
+    async read(): Promise<unknown> {
+      try {
+        return JSON.parse(await readFile(path, "utf8")) as unknown;
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
+        throw cause;
+      }
+    },
+    async write(document: unknown): Promise<void> {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, `${JSON.stringify(document, null, 2)}\n`, "utf8");
     },
   };
 }
 
-/** `stop` 只有两个词：`--yes` 与 `--ai-zen-dir`。杀谁由发现文件说，不是参数选的 */
-function parseStopCommand(words: readonly string[]): ParsedCommand {
-  const parsed = parseWords(STOP_OPTIONS, words);
-  if ("message" in parsed) return invalid(parsed.message);
-  takeDataRoot(parsed.values);
-  return { kind: "stop", yes: parsed.values.yes === true };
+/** 挂住到收到一次中断信号；第二次信号走默认处置，不再触发第二遍收尾 */
+async function waitForSignal(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      process.off("SIGINT", finish);
+      process.off("SIGTERM", finish);
+      resolve();
+    };
+    process.on("SIGINT", finish);
+    process.on("SIGTERM", finish);
+  });
 }
 
-function parseTokenCommand(words: readonly string[]): ParsedCommand {
-  const [sub, ...rest] = words;
-
-  if (sub === "create") {
-    const parsed = parseWords(TOKEN_CREATE_OPTIONS, rest);
-    if ("message" in parsed) return invalid(parsed.message);
-    takeDataRoot(parsed.values);
-    const note = parsed.values.note;
-    return { kind: "token.create", note: typeof note === "string" ? note : "" };
-  }
-
-  if (sub === "list") {
-    const parsed = parseWords(TOKEN_OPTIONS, rest);
-    if ("message" in parsed) return invalid(parsed.message);
-    takeDataRoot(parsed.values);
-    return { kind: "token.list" };
-  }
-
-  if (sub === "revoke") {
-    const parsed = parseWords(TOKEN_OPTIONS, rest, true);
-    if ("message" in parsed) return invalid(parsed.message);
-    const [id, ...extra] = parsed.positionals;
-    if (id === undefined) return invalid("Missing the credential id to revoke");
-    if (extra.length > 0) return invalid(`Unexpected argument "${extra[0]}"`);
-    takeDataRoot(parsed.values);
-    return { kind: "token.revoke", id };
-  }
-
-  if (sub === undefined) {
-    return invalid('Missing the token subcommand: expected "create", "list" or "revoke"');
-  }
-
-  return invalid(`Unknown token subcommand "${sub}"`);
+/**
+ * 这台宿主用的模型：地址与钥匙从环境变量读，两样都在才有模型。
+ * 只在数据根里那份配置一个键都没有时兜底：那种宿主没有 `models` 可解析，环境变量是唯一还知道
+ * 该连哪儿的东西。有配置时走配置里的三级解析，这一台不参与。
+ * 这里会出什么错：只给了一半就当模型可用，请求会打到空地址上，失败句子说的是「连接被拒」，
+ * 与真正的原因（端点没配）隔了一层。
+ */
+function modelFromEnv(): ChatCompletionsModel | undefined {
+  const baseUrl = process.env.FAKE_LLM_URL;
+  const apiKey = process.env.FAKE_LLM_KEY;
+  if (baseUrl === undefined || baseUrl === "" || apiKey === undefined) return undefined;
+  return new ChatCompletionsModel({
+    id: "fake-model",
+    declaration: { input: ["text"], tools: false },
+    baseUrl,
+    apiKey,
+  });
 }
 
-/** 只接受纯十进制数字串：`Number("")` 是 `0`，`Number(" 12 ")` 是 `12`，两者都不是用户想要的端口 */
-function parsePort(text: string): number | undefined {
-  if (!/^\d+$/.test(text)) return undefined;
-  const port = Number(text);
-  return port <= 65535 ? port : undefined;
-}
-
-async function runServe(options: HostAppOpenOptions): Promise<void> {
-  const app = await HostApp.open(options);
-
-  try {
-    await app.start();
-  } catch (error) {
-    // 库与日志在装配时就打开了（绑端口发生在构造器里）。这里不先关掉它们，进程会因为还剩这些
-    // 句柄而停在半路上，而端口没绑上时它本来没有别的事可做
-    await app.stop().catch(() => undefined);
-    throw error;
+/**
+ * 起来一台宿主，一直服务到收到一次中断信号。
+ * 第一件事是问「这台机器上已经有宿主在服务吗」：活着的那一台占着端口与库，本进程再起一台只会
+ * 两边写同一份库。那是一个正常结果：报出地址就以 0 收场，端口与发现文件一概不碰。
+ */
+async function serve(options: ServeOptions): Promise<number> {
+  const paths = pathsFor(options.dataRoot);
+  const found = readHostFile(paths.hostFile);
+  if (found !== undefined && isProcessAlive(found.pid)) {
+    writeStderr(
+      `already serving at ${found.url} (pid ${found.pid}, data root: ${found.dataRoot}): nothing to do`,
+    );
+    return 0;
   }
 
-  // 已有宿主在服务：这是正常结果 —— 那个进程还活着，本进程没有端口可绑，也没有凭证要交付
-  if (!app.serving) {
-    const { host, port } = app.address;
-    process.stdout.write(`A host is already serving on ws://${host}:${port}\n`);
-    await app.stop();
-    return;
-  }
+  // 行落在数据根下那份库上：宿主重启之后会话与项目还在原处。字节落在数据根下的 `assets/`：
+  // 一份字节一份文件，文件名就是它的内容摘要 —— 重启之后素材本身也还在
+  const store = new SqliteStore(paths.databaseFile);
+  const app = new App({
+    store,
+    blobs: new FileBlobs(paths.blobDir),
+    config: configFileAt(paths.configFile),
+    paths,
+    versions: hostVersions(),
+    model: modelFromEnv(),
+  });
 
-  printServeReport(app);
-  closeOnSignals(app);
-}
-
-/** 启动之后的报告：地址、版本、发现文件、日志目录，本机实例另给凭证交付文件 */
-function printServeReport(app: HostApp): void {
-  const paths = hostPaths(resolveDataRoot());
-  const { host, port } = app.address;
-
-  const lines = [
-    `Listening on ws://${host}:${port}`,
-    `Version: ${app.version}`,
-    `Discovery file: ${paths.hostFile}`,
-    `Logs: ${paths.logs}`,
-  ];
-
-  // 对外实例不写 `run/token`：那台机器的凭证只能由人当场造出来再分发给设备
-  lines.push(
-    app.local
-      ? `Credential file: ${paths.tokenFile}`
-      : 'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
+  await app.start();
+  // 内置工具是这台宿主的第一个来源：没有它，真会话手上就一把工具都没有
+  app.sources.register(builtinSource(app));
+  const serving = await serveHost({
+    app,
+    host: options.host,
+    port: options.port,
+    log: writeStderr,
+  });
+  // 端口真的绑上了才写发现文件：绑不上就抛出去了，磁盘上不会留下一份指着死端口的地址
+  writeHostFile(paths.hostFile, {
+    pid: process.pid,
+    url: serving.url,
+    version: hostVersion(),
+    dataRoot: paths.dataRoot,
+    startedAt: new Date().toISOString(),
+  });
+  /*
+   * 启动之后的五行：地址（`serveHost` 已打）、版本、发现文件、日志目录、凭证文件。
+   * 凭证那一行今天只有路径：这个构建里没有凭证域，`run/token` 没有任何写入者 —— 照着打是因为
+   * 那个位置就是将来要用的位置，而假装它已经能用比少一行更坏。
+   * 这里会出什么错：把地址打进日志而把发现文件写成另一个端口 —— `--port 0` 时只有实际绑上的
+   * 那一个数是真地址，两处必须同源（上面那一份 `serving.url`）。
+   */
+  writeStderr(`version: ${hostVersion()}`);
+  writeStderr(`discovery file: ${paths.hostFile}`);
+  writeStderr(`logs: ${paths.logs}`);
+  writeStderr(
+    `credential file: ${paths.tokenFile} (not written yet: this build has no credential store)`,
   );
 
-  process.stdout.write(`${lines.join("\n")}\n`);
+  await waitForSignal();
+  await app.stop();
+  await serving.close();
+  // 库要在服务收完之后关：这时没有谁还在往里写。开着 WAL 的时候磁盘上会多出
+  // ai-zen.v2.db-wal 与 ai-zen.v2.db-shm 两个文件，那是正常的；正常收尾时它们会被合回主库文件
+  store.close();
+  // 收尾要把发现文件删掉：留着它，下一个进程会以为这一台还在服务，于是谁也不起
+  clearHostFile(paths.hostFile);
+  return 0;
 }
 
-/**
- * `SIGINT` / `SIGTERM`：收尾之后再退出。
- *
- * 收尾之后仍然显式 `process.exit()`：`stop()` 关的是它自己开的那几样，进程里若还留着别的句柄，
- * 事件循环会继续空转，而这时已经没有任何要等的事。第二次信号不再触发第二遍收尾。
- */
-function closeOnSignals(app: HostApp): void {
-  let closing = false;
-
-  const close = (): void => {
-    if (closing) return;
-    closing = true;
-    void app.stop().then(
-      () => process.exit(0),
-      (error: unknown) => {
-        process.stderr.write(`${describeFailure(error)}\n`);
-        process.exit(1);
-      },
-    );
-  };
-
-  process.on("SIGINT", close);
-  process.on("SIGTERM", close);
+/** `version` 子命令报的那一行；它与发现文件里 `version` 那一格是同一个数 */
+async function printVersion(): Promise<number> {
+  process.stdout.write(`${hostVersion()}\n`);
+  return 0;
 }
 
-/** 等它退出的看法：50ms 一次，最多 10 秒 */
-const STOP_POLL_MS = 50;
-const STOP_TIMEOUT_MS = 10_000;
-
-/**
- * `stop` 的副作用全部从外面给：读发现文件、发信号、探活、等、问人。
- *
- * 所以用例能把「发现文件在不在 → 那个 pid 还在不在 → 问不问 → 发不发信号 → 等不等得到退出」这
- * 一条路走完，而不用真的起一个宿主、也不用真去杀一个进程。
- */
-export interface StopDeps {
-  /** 数据根：发现文件在它下面的 `run/host.json` */
-  readonly dataRoot: string;
-  /** `--yes`：不问了，直接动（给脚本用） */
-  readonly yes: boolean;
-  /** stdin 是不是终端。二次确认不能在一个没人能回答的地方问，这一格就是判据 */
-  readonly interactive: boolean;
-  /** 读一行答案；`undefined` 表示没读到（stdin 已经关了） */
-  readonly ask: () => Promise<string | undefined>;
-  readonly kill: (pid: number, signal: NodeJS.Signals) => void;
-  readonly isAlive: (pid: number) => boolean;
-  readonly sleep: (ms: number) => Promise<void>;
-  readonly out: (text: string) => void;
-  readonly err: (text: string) => void;
-}
-
-/**
- * 关掉这台机器上正在服务的那个宿主：读发现文件找到它、问一次、发 `SIGTERM`、等它真的退出。
- *
- * 命令行这条路走信号而不过 wire：它不需要凭证（那一串令牌是给客户端连进来用的），也不必先连上
- * 那个宿主就已经能关它。客户端那条命令走的是 `host.shutdown` —— 它本来就连着，关的是同一次收尾。
- *
- * 只认发现文件里那个 pid：不按端口找、不按进程名找 —— 找错一次就是关掉别人的东西。
- */
-export async function runStop(deps: StopDeps): Promise<number> {
-  const { hostFile } = hostPaths(deps.dataRoot);
-  const found = readHostFile(hostFile);
-
-  if (found === undefined) {
-    deps.err("No host is serving (missing run/host.json)\n");
-    return 1;
+async function main(argv: readonly string[]): Promise<number> {
+  if (argv.includes("--help")) {
+    process.stdout.write(USAGE);
+    return 0;
   }
 
-  // 文件在、进程不在：那是上一次没收干净留下的，发现文件里没有可关的东西
-  if (!deps.isAlive(found.pid)) {
-    deps.err(`The host recorded in run/host.json (pid ${found.pid}) is not running\n`);
-    return 1;
-  }
-
-  if (!deps.yes) {
-    if (!deps.interactive) {
-      deps.err(
-        "Refusing to stop the host without confirmation: pass --yes in a non-interactive shell\n",
-      );
+  try {
+    const { command, options } = splitCommand(argv);
+    if (command === "serve") return await serve(parseOptions(options, true));
+    if (command === "acp") return await runAcp({ dataRoot: parseOptions(options, false).dataRoot });
+    if (command === "version") return await printVersion();
+    if (command === "token") {
+      writeStderr("Cannot run token: it is not implemented yet");
       return 1;
     }
-
-    deps.out(`Stop the host at ws://${found.host}:${found.port} (pid ${found.pid})? [y/N] `);
-    const answer = await deps.ask();
-    // 没关成就是没关成：答案不是 `y` / `yes`（包括直接回车、只按了 Ctrl-D）都算不答应
-    if (!isYes(answer)) {
-      deps.err("Cancelled\n");
-      return 1;
+    throw new UsageError(`Cannot read command line: unknown command "${command}"`);
+  } catch (cause) {
+    if (cause instanceof UsageError) {
+      writeStderr(cause.message);
+      process.stderr.write(USAGE);
+      return 2;
     }
-  }
-
-  deps.kill(found.pid, "SIGTERM");
-
-  // 等它真的退出：`kill` 只把信号交出去，而宿主那一边收到之后还要关库、关日志、断连接
-  // （`SIGTERM` → `stop()`）。没退干净的 pid 随时会被系统回收给别的进程，那时说「已经关了」
-  // 就是一句假话。
-  for (let waited = 0; waited < STOP_TIMEOUT_MS; waited += STOP_POLL_MS) {
-    await deps.sleep(STOP_POLL_MS);
-    if (!deps.isAlive(found.pid)) {
-      deps.out("The host has stopped\n");
-      return 0;
-    }
-  }
-
-  deps.err(`The host did not stop within 10s (pid ${found.pid} is still alive)\n`);
-  return 1;
-}
-
-/** 只有 `y` / `yes` 算答应（大小写不敏感）；回车、`n`、EOF 都是不答应 */
-function isYes(answer: string | undefined): boolean {
-  if (answer === undefined) return false;
-  return /^y(es)?$/i.test(answer.trim());
-}
-
-/**
- * 从 stdin 读一行。
- *
- * 调用方已经判过「stdin 是终端」：这里只负责读，读不到一行（EOF）就给 `undefined`，不替它决定
- * 「没回答」算不算「关」。
- */
-function readAnswerFromStdin(): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    const reader = createInterface({ input: process.stdin });
-    let answered = false;
-
-    reader.once("line", (line) => {
-      answered = true;
-      reader.close();
-      resolve(line);
-    });
-    reader.once("close", () => {
-      if (!answered) resolve(undefined);
-    });
-  });
-}
-
-function runTokenCreate(note: string): void {
-  withCredentials((credentials) => {
-    const { credential, token } = credentials.create(note);
-
-    const head = [`Credential: ${credential.id}`];
-    if (note !== "") head.push(`Note: ${note}`);
-
-    process.stdout.write(`${head.join("\n")}\n\n${token}\n\n`);
-    process.stdout.write(
-      "This token is shown only once; the store keeps only its SHA-256 digest\n",
-    );
-    process.stdout.write(
-      "Hand it to the device that connects, as the token that device presents\n",
-    );
-  });
-}
-
-function runTokenList(): void {
-  withCredentials((credentials) => {
-    const rows = credentials.list();
-
-    if (rows.length === 0) {
-      process.stdout.write(
-        'No credentials yet. Create one with "agents-host token create --note <note>"\n',
-      );
-      return;
-    }
-
-    process.stdout.write(`${rows.map(formatCredentialRow).join("\n")}\n`);
-  });
-}
-
-function runTokenRevoke(id: string): void {
-  withCredentials((credentials) => {
-    // `revoke()` 的回值分不出这一次是不是头一次（重复吊销不刷新时间），要先看一眼之前的状态
-    const before = credentials.list().find((row) => row.id === id);
-    const revoked = credentials.revoke(id);
-
-    process.stdout.write(`Revoked ${revoked.id}\n`);
-    if (before !== undefined && before.revokedAt !== null) {
-      process.stdout.write(`Already revoked at ${isoTime(before.revokedAt)}\n`);
-    }
-  });
-}
-
-function formatCredentialRow(row: ListedCredential): string {
-  const status = row.revokedAt === null ? "valid" : `revoked (${isoTime(row.revokedAt)})`;
-  return row.note === "" ? `${row.id}  ${status}` : `${row.id}  ${status}  ${row.note}`;
-}
-
-function isoTime(ms: number): string {
-  return new Date(ms).toISOString();
-}
-
-/**
- * 三条 `token` 子命令共用的一次开库：它们不开服务、不绑端口，做完就关库。
- *
- * 语言写死英文：命令行输出面向运维，凭证那几句失败文案跟着同一档走。
- */
-function withCredentials<T>(work: (credentials: CredentialService) => T): T {
-  const db = openDatabase(hostPaths(resolveDataRoot()).databaseFile);
-
-  try {
-    const credentials = new CredentialService({
-      credentials: credentialTable(db),
-      t: createTranslator(() => "en"),
-    });
-    return work(credentials);
-  } finally {
-    db.close();
+    writeStderr(cause instanceof Error ? (cause.stack ?? cause.message) : String(cause));
+    return 1;
   }
 }
 
-/** `HostError` 的 `message` 已经是按语言渲染好的成品句子，不再包一层 */
-function describeFailure(error: unknown): string {
-  if (error instanceof HostError) return error.message;
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
-
-async function main(): Promise<void> {
-  const parsed = parseArgs(process.argv.slice(2));
-
-  if (parsed.kind === "invalid") {
-    process.stderr.write(`${parsed.message}\n\n${USAGE}\n`);
-    process.exitCode = 2;
-    return;
-  }
-
-  if (parsed.kind === "help") {
-    process.stdout.write(`${USAGE}\n`);
-    return;
-  }
-
-  if (parsed.kind === "version") {
-    process.stdout.write(`@ai-zen/agents-host ${resolveHostVersion()}\n`);
-    return;
-  }
-
-  try {
-    switch (parsed.kind) {
-      case "serve":
-        await runServe(parsed.options);
-        break;
-      case "stop":
-        process.exitCode = await runStop({
-          dataRoot: resolveDataRoot(),
-          yes: parsed.yes,
-          // 非终端就是「没人能回答」：那一路上只有 `--yes` 能走
-          interactive: process.stdin.isTTY === true,
-          ask: readAnswerFromStdin,
-          kill: (pid, signal) => process.kill(pid, signal),
-          isAlive: isProcessAlive,
-          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-          out: (text) => process.stdout.write(text),
-          err: (text) => process.stderr.write(text),
-        });
-        break;
-      case "token.create":
-        runTokenCreate(parsed.note);
-        break;
-      case "token.list":
-        runTokenList();
-        break;
-      case "token.revoke":
-        runTokenRevoke(parsed.id);
-        break;
-    }
-  } catch (error) {
-    process.stderr.write(`${describeFailure(error)}\n`);
-    process.exitCode = 1;
-  }
-}
-
-/**
- * 这个文件是不是被直接跑起来的那一个。
- *
- * 以前这里没有这一道：「没有别的模块 import 它」是那时的事实。现在有了 —— `cli.stop.test.ts`
- * 要 import 这里的 `parseArgs` 与 `runStop`，而 bin 的副作用（起服务、读 stdin）不能跟着跑到用例
- * 进程里。按真实路径比（软链起来的 bin 也一样）。
- */
-function isEntryModule(): boolean {
-  const entry = process.argv[1];
-  if (entry === undefined) return false;
-
-  try {
-    return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (isEntryModule()) void main();
+process.exitCode = await main(process.argv.slice(2));
