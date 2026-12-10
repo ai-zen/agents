@@ -147,6 +147,8 @@ export class Sessions {
    * 换模型、换思考深度：两格一次写完，行只落一次。
    * 行改成了才动活物：活物在就把执行体手里那台换成新的，不在就只改行，不叫醒它。
    * 不重建执行体 —— 队列、历史、闸位一个字不动，压着的那几句接着在原来那一趟外循环里跑。
+   * 换了模型而没在同一次里给档位时，那一格清成 `null`：旧档位是上一台模型的事实，带到新模型上
+   * 就变成了一个没人声明过的值。
    * 这里会出什么错：只改行不换活物里那一台，这一段活着的会话仍旧按旧模型跑；
    * 或者拆了重建，队列里还没被取走的那几句随内存队列一起没了。
    */
@@ -155,20 +157,61 @@ export class Sessions {
     input: { modelId?: string; thinkingLevel?: string | null },
   ): Promise<SessionRow> {
     // 先认这一段在不在：认不出来时说「模型用不了」会把人引到配置上去改一个没坏的文件
-    this.mustRow(id);
+    const row = this.mustRow(id);
     const resolved =
       input.modelId === undefined
         ? undefined
         : resolveModel(this.app, { sessionModelId: input.modelId });
-    const row = this.patch(id, {
+    // 档位对着「改完之后的这台模型」核：换模型与换档位在同一次调用里给的时候，核的是新那一台
+    const thinkingLevel =
+      input.thinkingLevel === undefined
+        ? resolved === undefined
+          ? row.thinkingLevel
+          : null
+        : this.checkedLevel(id, resolved?.modelId ?? row.modelId, input.thinkingLevel);
+    const next = this.patch(id, {
       ...(resolved === undefined ? {} : { modelId: resolved.modelId }),
-      ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
+      thinkingLevel,
     });
     const live = this.live.get(id);
     if (resolved !== undefined && live !== undefined) {
       (await live).agent.setModel(resolved.model);
     }
-    return row;
+    return next;
+  }
+
+  /**
+   * 一个思考档位能不能落在这台模型上：`null` 是「清掉」，任何字符都要在那台模型声明的表里。
+   * 表是空的（模型没声明过档位）就一个都不收 —— 收下就是给界面留一个永远不生效的档位。
+   * 这里会出什么错：不核就写，用户选了一个这个模型没有的档，请求照发，而那个档位在出网那一层
+   * 早就被丢掉了，前端按行上的值画出来的东西与真正跑的不是一回事。
+   */
+  private checkedLevel(
+    sessionId: string,
+    modelId: string | null,
+    level: string | null,
+  ): string | null {
+    if (level === null) return null;
+    // 行上没有模型（schema 允许）时与「模型没声明档位」同一条路：一个都不收
+    const levels =
+      modelId === null ? [] : (this.app.config.model(modelId)?.model.reasoningLevels ?? []);
+    if (levels.length === 0) {
+      throw new HostError(
+        "invalid-params",
+        "thinking-level-unavailable",
+        `Cannot set thinkingLevel "${level}" on session "${sessionId}": model "${modelId}" declares no thinking levels`,
+        { entity: "session", sessionId, field: "thinkingLevel", value: level, modelId, levels },
+      );
+    }
+    if (!levels.includes(level)) {
+      throw new HostError(
+        "invalid-params",
+        "thinking-level-invalid",
+        `Cannot set thinkingLevel "${level}" on session "${sessionId}": model "${modelId}" takes ${levels.join(", ")}`,
+        { entity: "session", sessionId, field: "thinkingLevel", value: level, modelId, levels },
+      );
+    }
+    return level;
   }
 
   /**

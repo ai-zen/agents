@@ -17,9 +17,11 @@
  * 第十九段看硬线：用量越过 guard 线的那一次请求根本不发出去（假端点 0 请求、历史里没有回话、
  * 一条 permanent 的会话内通知上流），把线改大之后同一段会话照常跑完，
  * 第二十段看队列里的一条投递：急缓两档都看得见（`session.inbox`）、急档先跑、`session.clearInbox`
- * 清得掉（活着与死着都清），重启之后那几行带着档位回来。
+ * 清得掉（活着与死着都清），重启之后那几行带着档位回来，
+ * 第二十一段看会话控制那三处：思考档位只能落在那台模型声明的表里、换模型把旧档位清空、
+ * 关闭之前那两个数（在跑没有、排队几条）从列表那一行读得到。
  *
- * 端口从宿主的 stderr 读，不猜时序；二十段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；二十一段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -115,6 +117,14 @@ const INBOX_ROOT = "/tmp/vslice-root-inbox";
 const INBOX_PROJECT_DIR = resolve(INBOX_ROOT, "proj");
 const INBOX_CONFIG_FILE = resolve(INBOX_ROOT, "config.json");
 const INBOX_MODEL = "inbox-model";
+/** 第二十一段自己的数据根：一条声明了档位表的模型，与一条一条都没声明的 */
+const LEVELS_ROOT = "/tmp/vslice-root-levels";
+const LEVELS_PROJECT_DIR = resolve(LEVELS_ROOT, "proj");
+const LEVELS_CONFIG_FILE = resolve(LEVELS_ROOT, "config.json");
+const LEVELS_MODEL = "levels-model";
+const PLAIN_MODEL = "plain-model";
+/** 那条模型声明的三档：合法值报一个，非法值拿一个它没有的 */
+const LEVELS = ["off", "low", "high"];
 /** 定义上那条线：假端点回的用量是 21，这条线压到 10 就撞；改大之后同一段会话照常跑 */
 const GUARD_LINE = 10;
 const GUARD_LINE_RAISED = 1_000_000;
@@ -579,6 +589,46 @@ async function writeInboxRoot(baseUrl) {
 }
 
 /**
+ * 第二十一段的现场：两条模型指向同一个端点，一条声明了三档思考深度，一条一档都没声明。
+ * 档位表写在配置里（`reasoningLevels`），会话行上的那一格是用户选的那个值。
+ */
+async function writeLevelsRoot(baseUrl) {
+  const endpointId = "vslice-levels-endpoint";
+  await writeJson(LEVELS_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice levels endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the levels run",
+      },
+    ],
+    models: [
+      {
+        id: LEVELS_MODEL,
+        name: "Levels Model",
+        endpointId,
+        modelName: "levels-model-name",
+        family: "chat-completions",
+        vision: false,
+        reasoningLevels: LEVELS,
+      },
+      {
+        id: PLAIN_MODEL,
+        name: "Plain Model",
+        endpointId,
+        modelName: "plain-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: LEVELS_MODEL,
+    language: "zh",
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -807,12 +857,15 @@ let hostP;
 /** 第二十段的两台宿主：队列的账要跨重启读回来，第二台读的是同一个数据根 */
 let hostQ;
 let hostR;
+/** 第二十一段那一台 */
+let hostS;
 let titleFake;
 let assetFake;
 let stateFake;
 let noticeFake;
 let guardFake;
 let inboxFake;
+let levelsFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -3317,6 +3370,146 @@ try {
     "{cleared: 2} and an empty inbox without a live session",
     JSON.stringify({ cleared: clearedDead.cleared, left: afterDead.entries.length }),
   );
+
+  // 21 会话控制那三处：思考档位、换模型清档位、关闭前那两个数
+  await rm(LEVELS_ROOT, { recursive: true, force: true });
+  await mkdir(LEVELS_PROJECT_DIR, { recursive: true });
+  levelsFake = await startFakeLlm({ port: 0, reply: { content: "好" } });
+  await writeLevelsRoot(levelsFake.url);
+
+  hostS = startHost(levelsFake.url, LEVELS_ROOT);
+  const urlS = await hostS.url;
+  console.log(`host S ${urlS} (data root ${LEVELS_ROOT})`);
+  const wsClientS = createWSClient({ url: urlS });
+  stops.push(() => wsClientS.close());
+  const clientS = createTRPCClient({ links: [wsLink({ client: wsClientS })] });
+  const projectS = await clientS["workspace.ensure"].mutate({ cwd: LEVELS_PROJECT_DIR });
+  const bornV = await clientS["session.create"].mutate({ workspaceId: projectS.workspace.id });
+  const sessionV = bornV.session.id;
+  await clientS["session.rename"].mutate({ sessionId: sessionV, name: "第二十一段的那一段" });
+  await clientS["session.wake"].mutate({ sessionId: sessionV });
+  /** 这一段在列表上的那一行：关闭前那两个数就从这一格里读 */
+  const rowOfS = async () =>
+    (await clientS["session.list"].query({ workspaceId: projectS.workspace.id })).sessions.find(
+      (view) => view.id === sessionV,
+    );
+
+  const taken = await clientS["session.setModel"].mutate({
+    sessionId: sessionV,
+    modelId: LEVELS_MODEL,
+    thinkingLevel: "high",
+  });
+  console.log(
+    `session.setModel (legal level) -> ${JSON.stringify({ modelId: taken.session.modelId, thinkingLevel: taken.session.thinkingLevel })}`,
+  );
+  check(
+    "21.1 合法的思考档位就地落行：modelId 与新档位一起写进那一行（不重建执行体）",
+    taken.session.modelId === LEVELS_MODEL && taken.session.thinkingLevel === "high",
+    'modelId "levels-model" with thinkingLevel "high"',
+    JSON.stringify({ modelId: taken.session.modelId, thinkingLevel: taken.session.thinkingLevel }),
+  );
+
+  const refusedLevel = await failureOf(() =>
+    clientS["session.setModel"].mutate({
+      sessionId: sessionV,
+      modelId: LEVELS_MODEL,
+      thinkingLevel: "max",
+    }),
+  );
+  const rowAfterRefusal = await rowOfS();
+  console.log(
+    `session.setModel (illegal level) -> ${JSON.stringify({ code: refusedLevel?.data?.hostCode, message: refusedLevel?.data?.hostMessage ?? refusedLevel?.message })}`,
+  );
+  const refusalSentence = refusedLevel?.data?.hostMessage ?? refusedLevel?.message ?? "";
+  check(
+    "21.2 这台模型没有的档位当场拒：invalid-params，句子把这个模型可选的几档列出来，那一行一个字没改",
+    refusedLevel !== undefined &&
+      refusedLevel.data?.hostCategory === "invalid-params" &&
+      refusedLevel.data?.hostCode === "thinking-level-invalid" &&
+      LEVELS.every((level) => refusalSentence.includes(level)) &&
+      rowAfterRefusal?.thinkingLevel === "high",
+    "invalid-params with the three legal levels listed and an unchanged row",
+    JSON.stringify({ code: refusedLevel?.data?.hostCode, sentence: refusalSentence }),
+  );
+
+  const refusedPlain = await failureOf(() =>
+    clientS["session.setModel"].mutate({
+      sessionId: sessionV,
+      modelId: PLAIN_MODEL,
+      thinkingLevel: "low",
+    }),
+  );
+  const rowAfterPlain = await rowOfS();
+  console.log(
+    `session.setModel (a model with no levels) -> ${JSON.stringify({ code: refusedPlain?.data?.hostCode, message: refusedPlain?.data?.hostMessage ?? refusedPlain?.message })}`,
+  );
+  check(
+    "21.3 模型一档都没声明时任何档位都拒（不是静默收下）：invalid-params，那一行仍指着上一台模型",
+    refusedPlain !== undefined &&
+      refusedPlain.data?.hostCategory === "invalid-params" &&
+      refusedPlain.data?.hostCode === "thinking-level-unavailable" &&
+      (refusedPlain.data?.hostMessage ?? refusedPlain.message).includes(
+        "declares no thinking levels",
+      ) &&
+      rowAfterPlain?.modelId === LEVELS_MODEL &&
+      rowAfterPlain.thinkingLevel === "high",
+    "invalid-params and the row still on the previous model",
+    JSON.stringify({ code: refusedPlain?.data?.hostCode, row: rowAfterPlain?.modelId }),
+  );
+
+  const switched = await clientS["session.setModel"].mutate({
+    sessionId: sessionV,
+    modelId: PLAIN_MODEL,
+  });
+  console.log(
+    `session.setModel (a new model, no level) -> ${JSON.stringify({ modelId: switched.session.modelId, thinkingLevel: switched.session.thinkingLevel })}`,
+  );
+  check(
+    "21.4 换模型而没在同一次里给档位：那一格清成 null（旧档位是上一台模型的事实，不带到新模型上）",
+    switched.session.modelId === PLAIN_MODEL && switched.session.thinkingLevel === null,
+    'modelId "plain-model" with thinkingLevel null',
+    JSON.stringify({
+      modelId: switched.session.modelId,
+      thinkingLevel: switched.session.thinkingLevel,
+    }),
+  );
+
+  // 关闭前那两个数：这一段在跑没有、排队几条
+  levelsFake.hold(true);
+  const heldBeforeS = levelsFake.requests.length;
+  await clientS["session.push"].mutate({ sessionId: sessionV, text: "要关掉时正在跑的那一句" });
+  await waitFor(
+    "the turn to be held at the endpoint",
+    () => levelsFake.requests.length > heldBeforeS || undefined,
+  );
+  await clientS["session.push"].mutate({ sessionId: sessionV, text: "排着的第一句" });
+  await clientS["session.push"].mutate({ sessionId: sessionV, text: "排着的第二句" });
+  const closingRow = await rowOfS();
+  console.log(
+    `session.list (a turn is held, two queued) -> ${JSON.stringify({ alive: closingRow?.alive, state: closingRow?.state, queued: closingRow?.queued })}`,
+  );
+  check(
+    '21.5 关闭前的代价答得出来：列表那一行说 alive true、state "working"、queued 2（一条在途会被掐、排队那两句会作废）',
+    closingRow?.alive === true && closingRow?.state === "working" && closingRow?.queued === 2,
+    'alive true, state "working" and queued 2',
+    JSON.stringify({
+      alive: closingRow?.alive,
+      state: closingRow?.state,
+      queued: closingRow?.queued,
+    }),
+  );
+
+  await clientS["session.close"].mutate({ sessionId: sessionV });
+  const closedRow = await rowOfS();
+  console.log(
+    `session.list (after close) -> ${JSON.stringify({ alive: closedRow?.alive, state: closedRow?.state, queued: closedRow?.queued })}`,
+  );
+  check(
+    "21.6 关掉之后那一行还在：alive 变 false、queued 归 0，state 那一格不出现（没活物不是「闲着」）",
+    closedRow?.alive === false && closedRow?.queued === 0 && closedRow?.state === undefined,
+    "alive false, queued 0 and no state",
+    JSON.stringify({ alive: closedRow?.alive, state: closedRow?.state, queued: closedRow?.queued }),
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -3339,12 +3532,14 @@ try {
   await stopHost(hostP);
   await stopHost(hostQ);
   await stopHost(hostR);
+  await stopHost(hostS);
   if (titleFake !== undefined) await titleFake.close();
   if (assetFake !== undefined) await assetFake.close();
   if (stateFake !== undefined) await stateFake.close();
   if (noticeFake !== undefined) await noticeFake.close();
   if (guardFake !== undefined) await guardFake.close();
   if (inboxFake !== undefined) await inboxFake.close();
+  if (levelsFake !== undefined) await levelsFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -3352,5 +3547,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all twenty checks passed");
+  console.log("all twenty-one checks passed");
 }
