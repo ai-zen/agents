@@ -1,4 +1,4 @@
-/** 宿主的命令行入口：四个子命令，装配根之后把其余交给 SDK。 */
+/** 宿主的命令行入口：五个子命令，装配根之后把其余交给 SDK。 */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -9,8 +9,11 @@ import {
   SqliteStore,
   type ConfigFile,
 } from "@ai-zen/agents-sdk";
+import { runAcp } from "./acp/acp.js";
 import { serveHost } from "./api/server.js";
+import { clearHostFile, isProcessAlive, readHostFile, writeHostFile } from "./hostFile.js";
 import { pathsFor, resolveDataRoot } from "./paths.js";
+import { hostVersion } from "./version.js";
 
 /** 本机实例只监听回环地址；对外监听要等 --public 那一笔 */
 const LOOPBACK = "127.0.0.1";
@@ -21,6 +24,7 @@ const USAGE = `usage: agents-host <command> [options]
 
 commands:
   serve      run the host until it is told to stop
+  acp        speak ACP on stdio, through the host of this data root
   token      manage access tokens
   version    print the host version
   --help     print this message
@@ -28,6 +32,9 @@ commands:
 options of serve:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
   --port <number>      listen port; 0 picks a free one; defaults to ${DEFAULT_PORT}
+
+options of acp:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
 `;
 
 /** 调用方式用错：参数认不出、端口不是数字、多余的位置参数 */
@@ -49,7 +56,11 @@ interface ServeOptions {
   readonly port: number;
 }
 
-function parseServeOptions(options: readonly string[]): ServeOptions {
+/**
+ * 两个子命令共用的选项。`--ai-zen-dir` 决定它们说的是不是同一份库、同一份发现文件；
+ * 端口只有 `serve` 有，`acp` 拿到一台宿主之后按发现文件上的地址连，自己不绑端口。
+ */
+function parseOptions(options: readonly string[], acceptPort: boolean): ServeOptions {
   let dataRoot = resolveDataRoot();
   let port = DEFAULT_PORT;
   for (let at = 0; at < options.length; at += 1) {
@@ -61,7 +72,7 @@ function parseServeOptions(options: readonly string[]): ServeOptions {
       at += 1;
       continue;
     }
-    if (flag === "--port") {
+    if (acceptPort && flag === "--port") {
       if (value === undefined) throw new UsageError("Cannot read --port: no number follows");
       const parsed = Number(value);
       // Number("") 与 Number(" ") 都是 0，端口 0 又是合法值，所以先排除空白串
@@ -129,8 +140,21 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
   });
 }
 
+/**
+ * 起来一台宿主，一直服务到收到一次中断信号。
+ * 第一件事是问「这台机器上已经有宿主在服务吗」：活着的那一台占着端口与库，本进程再起一台只会
+ * 两边写同一份库。那是一个正常结果：报出地址就以 0 收场，端口与发现文件一概不碰。
+ */
 async function serve(options: ServeOptions): Promise<number> {
   const paths = pathsFor(options.dataRoot);
+  const found = readHostFile(paths.hostFile);
+  if (found !== undefined && isProcessAlive(found.pid)) {
+    writeStderr(
+      `already serving at ${found.url} (pid ${found.pid}, data root: ${found.dataRoot}): nothing to do`,
+    );
+    return 0;
+  }
+
   // 行落在数据根下那份库上：宿主重启之后会话与项目还在原处。字节通道今天仍是内存的那一份，
   // 重启之后素材本身丢，行还在 —— 这两笔分开算
   const store = new SqliteStore(paths.databaseFile);
@@ -145,6 +169,14 @@ async function serve(options: ServeOptions): Promise<number> {
   await app.start();
   const serving = await serveHost({ app, host: LOOPBACK, port: options.port, log: writeStderr });
   writeStderr(`serving ${serving.url} (data root: ${paths.dataRoot})`);
+  // 端口真的绑上了才写发现文件：绑不上就抛出去了，磁盘上不会留下一份指着死端口的地址
+  writeHostFile(paths.hostFile, {
+    pid: process.pid,
+    url: serving.url,
+    version: hostVersion(),
+    dataRoot: paths.dataRoot,
+    startedAt: new Date().toISOString(),
+  });
 
   await waitForSignal();
   await app.stop();
@@ -152,18 +184,14 @@ async function serve(options: ServeOptions): Promise<number> {
   // 库要在服务收完之后关：这时没有谁还在往里写。开着 WAL 的时候磁盘上会多出
   // ai-zen.v2.db-wal 与 ai-zen.v2.db-shm 两个文件，那是正常的；正常收尾时它们会被合回主库文件
   store.close();
+  // 收尾要把发现文件删掉：留着它，下一个进程会以为这一台还在服务，于是谁也不起
+  clearHostFile(paths.hostFile);
   return 0;
 }
 
-/**
- * 版本号从本包的 package.json 读。
- * 这里会出什么错：相对路径依赖产物落在 dist/cli.js；产物换位置、或由别的包捆进去，读到的就不是本包那一份。
- */
+/** `version` 子命令报的那一行；它与发现文件里 `version` 那一格是同一个数 */
 async function printVersion(): Promise<number> {
-  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
-    version: string;
-  };
-  process.stdout.write(`${pkg.version}\n`);
+  process.stdout.write(`${hostVersion()}\n`);
   return 0;
 }
 
@@ -175,7 +203,8 @@ async function main(argv: readonly string[]): Promise<number> {
 
   try {
     const { command, options } = splitCommand(argv);
-    if (command === "serve") return await serve(parseServeOptions(options));
+    if (command === "serve") return await serve(parseOptions(options, true));
+    if (command === "acp") return await runAcp({ dataRoot: parseOptions(options, false).dataRoot });
     if (command === "version") return await printVersion();
     if (command === "token") {
       writeStderr("Cannot run token: it is not implemented yet");
