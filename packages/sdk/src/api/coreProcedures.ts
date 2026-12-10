@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import type { App } from "../app/App.js";
 import { dimensionSchema } from "../definition/Permissions.js";
+import { noticeHandlers, noticeProcedures } from "../notice/procedures.js";
 import { sessionHandlers, sessionProcedures } from "../session/procedures.js";
 import { workspaceHandlers, workspaceProcedures } from "../workspace/procedures.js";
 import { procedure, type HandlersOf } from "./Procedures.js";
@@ -62,6 +63,7 @@ export const hostProcedures = {
 export const coreProcedures = {
   ...workspaceProcedures,
   ...sessionProcedures,
+  ...noticeProcedures,
   ...hostProcedures,
 } as const;
 
@@ -107,6 +109,7 @@ export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
   return {
     ...workspaceHandlers(app),
     ...sessionHandlers(app),
+    ...noticeHandlers(app),
     ...hostHandlers(app),
   } satisfies HandlersOf<CoreProcedures>;
 }

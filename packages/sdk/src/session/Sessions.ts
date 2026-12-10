@@ -445,6 +445,8 @@ export class Sessions {
     if (live !== undefined) (await live).kill();
     this.app.store.inbox.clear(id);
     this.app.store.messages.deleteBySession(id);
+    // 通知跟行一起没：那几条挂在这一段名下，段没了就再没有谁读得到它们，也没法按会话清
+    this.app.store.notices.clearBySession(id);
     const sessions = this.row(id) === undefined ? 0 : 1;
     this.app.store.sessions.delete(id);
     // 这一批消息引用过的素材：别处还有一条指着它就不能删 —— 同一张图可能被另一段会话用着

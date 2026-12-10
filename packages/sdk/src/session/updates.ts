@@ -7,6 +7,7 @@ import { z } from "zod";
 import { AgentError } from "@ai-zen/agents-core";
 import type { AgentNS } from "@ai-zen/agents-core";
 
+import { noticeRowSchema } from "../notice/records.js";
 import type { Session } from "./Session.js";
 
 /** 这一轮为什么停下；取值照 ACP。`cancelled` 来自被中止的那一轮：它的 `finish_reason` 就是这一格 */
@@ -88,6 +89,14 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
     messageId: z.string(),
     /** 一起没掉的条数：被撤那条与它之后的全部 */
     removed: z.number(),
+  }),
+  /**
+   * 一段会话上新写下的一条通知：不进历史、不占上下文，只是给用户看的一句话。
+   * 只有挂在这一段名下的通知上流；全局的那几条不发 —— 它不属于任何一段。
+   */
+  z.object({
+    sessionUpdate: z.literal("_notice"),
+    notice: noticeRowSchema,
   }),
 ]);
 

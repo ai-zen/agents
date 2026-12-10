@@ -33,6 +33,12 @@ export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.
 export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";
 export { resolveModel } from "./models/resolveModel.js";
 export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
+export { Notices } from "./notice/Notices.js";
+export type { NewNotice, NoticeDeps } from "./notice/Notices.js";
+export { noticeProcedures, noticeHandlers } from "./notice/procedures.js";
+export { noticeRowSchema } from "./notice/records.js";
+export type { NoticeLevel, NoticeRow } from "./notice/records.js";
+export { lastPromptTokens } from "./session/usage.js";
 export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./session/records.js";
 export type { SessionNameSource, SessionRow, SessionView } from "./session/records.js";
 export { Session } from "./session/Session.js";

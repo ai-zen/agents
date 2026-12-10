@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import { assetRowSchema } from "../asset/records.js";
+import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
 import { workspaceRowSchema, type WorkspaceRow } from "../workspace/records.js";
 import type {
@@ -31,7 +32,7 @@ const IN_MEMORY = ":memory:";
  * 这里会出什么错：改成「缺什么补什么」式的增量迁移，两种旧形状同时在野外时总会漏掉一种，
  * 漏掉的那一种不报错，它只是把某几列读成 null。
  */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** 库文件与它旁边那两个 WAL 边写日志：删库要三个一起删，留下的那一份还是旧账 */
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
@@ -89,6 +90,15 @@ const SCHEMA = `
     fileId     TEXT NOT NULL,
     PRIMARY KEY (assetId, endpointId)
   );
+
+  CREATE TABLE IF NOT EXISTS notices (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    sessionId TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.sessionId')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE INDEX IF NOT EXISTS notices_order ON notices (createdAt DESC, id);
+  CREATE INDEX IF NOT EXISTS notices_session ON notices (sessionId, createdAt DESC, id);
 `;
 
 /** 一行的 payload 那一格读成 JSON。列声明成 TEXT NOT NULL，读回来不是字符串只有一种来路：库被人改过 */
@@ -307,8 +317,29 @@ export class SqliteStore implements Store {
     },
   };
 
-  // 三组的方法还没定，各自先是一个空对象
-  readonly notices: NoticesStore = {};
+  // 两组的方法还没定，各自先是一个空对象
+  readonly notices: NoticesStore = {
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO notices (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    list: () => this.noticeRows("SELECT payload FROM notices ORDER BY createdAt DESC, id"),
+    listBySession: (sessionId) =>
+      this.noticeRows(
+        "SELECT payload FROM notices WHERE sessionId = ? ORDER BY createdAt DESC, id",
+        sessionId,
+      ),
+    clear: () => {
+      this.db.prepare("DELETE FROM notices").run();
+    },
+    clearBySession: (sessionId) => {
+      this.db.prepare("DELETE FROM notices WHERE sessionId = ?").run(sessionId);
+    },
+  };
   readonly credentials: CredentialsStore = {};
   readonly search: SearchStore = {};
 
@@ -398,6 +429,14 @@ export class SqliteStore implements Store {
       .prepare(sql)
       .all(...bind)
       .map((row) => sessionRowSchema.parse(jsonOf(row)));
+  }
+
+  /** 同上，装着一行通知 */
+  private noticeRows(sql: string, ...bind: string[]): NoticeRow[] {
+    return this.db
+      .prepare(sql)
+      .all(...bind)
+      .map((row) => noticeRowSchema.parse(jsonOf(row)));
   }
 
   /**

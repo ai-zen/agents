@@ -97,7 +97,7 @@
 
 | 编号 | 行为 | 证据 | PRD 落点 | 新落点 |
 |---|---|---|---|---|
-| 3.1 | 量的东西是「这一次请求将要带上去的输入用量」（上一次回答回来的 `prompt_tokens`），不是记忆有多长、也不是百分比。 | `reference/agents/packages/sdk/src/runtime/lastPromptTokens.ts`（全仓唯一读法：最近一条带用量的回答）；`reference/agents/packages/sdk/src/agent-plugins/ContextGuardPlugin.ts:61-64`；`reference/agents/packages/sdk/src/agent-plugins/AutoMigratePlugin.ts:124-126` | 4.2「两条线的口径」（「量的都是请求前的输入用量（绝对值）」） | 待落点 |
+| 3.1 | 量的东西是「这一次请求将要带上去的输入用量」（上一次回答回来的 `prompt_tokens`），不是记忆有多长、也不是百分比。 | `reference/agents/packages/sdk/src/runtime/lastPromptTokens.ts`（全仓唯一读法：最近一条带用量的回答）；`reference/agents/packages/sdk/src/agent-plugins/ContextGuardPlugin.ts:61-64`；`reference/agents/packages/sdk/src/agent-plugins/AutoMigratePlugin.ts:124-126` | 4.2「两条线的口径」（「量的都是请求前的输入用量（绝对值）」） | `packages/sdk/src/session/usage.ts` 的 `lastPromptTokens(messages)`：倒着找最近一条带 `usage` 的 assistant，交回 `prompt_tokens`；历史里没有就 `undefined`（不是 0）。**不另存计数**——同一条事实一个读法。判据 `core-tools` 57/58 |
 | 3.2 | 软线（交接阈值）到了就触发交接：这一段自己接着往下走，用户不用敲任何命令。 | `reference/agents/packages/sdk/src/agent-plugins/AutoMigratePlugin.ts:124-143`（`promptTokens > handoffTokens` → `service.migrate(...)`） | 4.2（「到了怎么办：触发交接 —— 原地交接，接着往下走」） | 待落点 |
 | 3.3 | 硬线（防护阈值）到了就不发这一次请求：请求压根没出去，历史里一个字都不多。 | `reference/agents/packages/sdk/src/agent-plugins/ContextGuardPlugin.ts:56-71`（返回字符串＝拒，注释写明「这一次请求压根没发出去」） | 4.2（「到了怎么办：这次请求不发，中断」） | 待落点 |
 | 3.4 | 出厂的两个数是上下文窗口的 40%（交接线）与 80%（防护线），落到具体模型上是绝对值，写多少就是多少，不做倍数换算。 | `reference/agents/packages/sdk/src/config/constants.ts:20-21`（主 agent：`{ handoff: 400_000, guard: 800_000 }`）、`:47-48`（subagent 同口径）；`reference/agents/docs/zh/handoff.md:14`（「出厂口径是窗口的 40% 与 80%…不做倍数换算」）；`reference/cli/docs/zh/configuration.md:57` | 4.2（「出厂值：窗口的 40%（交接线）与 80%（防护线）—— 这一对的比例是 2」） | 待落点 |

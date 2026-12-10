@@ -11,9 +11,11 @@
  * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰，
  * 第十五段看素材：看图落一份素材、代价上数得出来、引用归零才把字节删掉（别处还指着就不删），
  * 第十六段看状态那一格：一轮跑到一半时投一句，状态仍是「在跑」，新挂的订阅先报「在跑」，
- * 第十七段看两道闸：输出闸关着不取新活、输入闸关着不收新话，中断落在「输出闸关」上。
+ * 第十七段看两道闸：输出闸关着不取新活、输入闸关着不收新话，中断落在「输出闸关」上，
+ * 第十八段看通知：写进去、落库（同一份数据根的第二台宿主读得到）、按会话清，会话级的那一条上流、
+ * 全局的那几条不上流。
  *
- * 端口从宿主的 stderr 读，不猜时序；十七段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十八段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -26,6 +28,10 @@ import { fileURLToPath } from "node:url";
 import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
 import { startFakeLlm } from "../packages/fake-llm/dist/index.js";
+import { App, MemoryBlobs, SqliteStore } from "../packages/sdk/dist/index.js";
+// 订阅那一条流不经过宿主：这一段要看的那一片只在这个进程里发生，走的是与 `session.update`
+// 同一条生成器与同一份帧校验
+import { sessionUpdateFrameSchema, sessionUpdates } from "../packages/sdk/dist/session/updates.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_ROOT = "/tmp/vslice-root";
@@ -87,6 +93,12 @@ const STATE_ROOT = "/tmp/vslice-root-state";
 const STATE_PROJECT_DIR = resolve(STATE_ROOT, "proj");
 const STATE_CONFIG_FILE = resolve(STATE_ROOT, "config.json");
 const STATE_MODEL = "state-model";
+/** 第十八段自己的数据根：通知要跨一次宿主重启读回来，与前面几段那些库分开放 */
+const NOTICE_ROOT = "/tmp/vslice-root-notice";
+const NOTICE_PROJECT_DIR = resolve(NOTICE_ROOT, "proj");
+const NOTICE_CONFIG_FILE = resolve(NOTICE_ROOT, "config.json");
+const NOTICE_DATABASE_FILE = resolve(NOTICE_ROOT, "ai-zen.v2.db");
+const NOTICE_MODEL = "notice-model";
 /** 项目目录里那个文件：删项目不许把它删掉 */
 const CASCADE_KEPT_FILE = resolve(CASCADE_PROJECT_DIR, "note.txt");
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
@@ -425,6 +437,61 @@ async function writeStateRoot(baseUrl) {
 }
 
 /**
+ * 第十八段的现场：一个端点、一条模型，全局默认指着它。通知本身不花请求，这一段只要行与配置
+ * 都在同一份数据根上。
+ */
+async function writeNoticeRoot(baseUrl) {
+  const endpointId = "vslice-notice-endpoint";
+  await writeJson(NOTICE_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice notice endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the notice run",
+      },
+    ],
+    models: [
+      {
+        id: NOTICE_MODEL,
+        name: "Notice Model",
+        endpointId,
+        modelName: "notice-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: NOTICE_MODEL,
+    language: "zh",
+  });
+}
+
+/**
+ * 第十八段就地起的那一份根：写入通知的一方是宿主自己，线上没有哪条过程能替客户端写一条，
+ * 所以这一段用同一份数据根（同一份库、同一份配置）自己写。它读到与写到的是宿主读到与写到的
+ * 那几行 —— 库是同一个文件，不是另一份副本。
+ */
+function openNoticeApp() {
+  return new App({
+    store: new SqliteStore(NOTICE_DATABASE_FILE),
+    blobs: new MemoryBlobs(),
+    config: {
+      // 读的就是宿主读的那一份文件：两边的模型解析因此不可能对不上
+      read: async () => JSON.parse(readFileSync(NOTICE_CONFIG_FILE, "utf8")),
+      write: async () => {},
+    },
+    paths: {
+      dataRoot: NOTICE_ROOT,
+      databaseFile: NOTICE_DATABASE_FILE,
+      blobDir: resolve(NOTICE_ROOT, "assets"),
+      configFile: NOTICE_CONFIG_FILE,
+      agentsDir: resolve(NOTICE_ROOT, "agents"),
+    },
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -560,6 +627,24 @@ function textOf(entry) {
 }
 
 /**
+ * 一条通知的那七格，按固定次序取。
+ * 逐格比而不是直接 `JSON.stringify`：写进去的那一行与过线回来的那一份键序不同（校验 schema
+ * 按自己的次序重建对象），键序不同不等于两条通知不同。
+ */
+function noticeShape(notice) {
+  if (notice === undefined) return undefined;
+  return {
+    id: notice.id,
+    level: notice.level,
+    code: notice.code,
+    sessionId: notice.sessionId,
+    message: notice.message,
+    durationMs: notice.durationMs,
+    createdAt: notice.createdAt,
+  };
+}
+
+/**
  * 一段流该有的四样，逐条打印。`numbers` 是这四条检查各自编号，两段流各有自己的编号。
  */
 function checkSegment(numbers, frames, reply) {
@@ -626,9 +711,13 @@ let hostH;
 let hostI;
 let hostJ;
 let hostK;
+/** 第十八段的两台宿主：通知要跨一次重启读回来，第二台读的是同一个数据根 */
+let hostM;
+let hostN;
 let titleFake;
 let assetFake;
 let stateFake;
+let noticeFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -2644,6 +2733,182 @@ try {
       queued: [beforeInputView.queued, afterInputView.queued],
     }),
   );
+
+  // 18 通知：写进去、落库、按会话清，会话级的那一条从订阅上出去
+  await rm(NOTICE_ROOT, { recursive: true, force: true });
+  await mkdir(NOTICE_PROJECT_DIR, { recursive: true });
+  noticeFake = await startFakeLlm({ port: 0, reply: { content: "好" } });
+  await writeNoticeRoot(noticeFake.url);
+
+  // 写入：通知的写入方是宿主自己，线上没有哪条过程替客户端写一条
+  const writing = openNoticeApp();
+  await writing.start();
+  const projectL = writing.workspaces.ensure(NOTICE_PROJECT_DIR);
+  const sessionL = writing.sessions.create({ workspaceId: projectL.id }).id;
+  const sessionNotice = writing.notices.push({
+    level: "warning",
+    code: "context_guard",
+    message: "输入用了 12000 tokens，超过了防护阈值 10000",
+    durationMs: null,
+    sessionId: sessionL,
+  });
+  const globalNotice = writing.notices.push({
+    level: "info",
+    code: "update_available",
+    message: "有新版本可以装了",
+    durationMs: null,
+  });
+  writing.store.close();
+
+  hostM = startHost(noticeFake.url, NOTICE_ROOT);
+  const urlM = await hostM.url;
+  console.log(`host M ${urlM} (data root ${NOTICE_ROOT})`);
+  const wsClientM = createWSClient({ url: urlM });
+  stops.push(() => wsClientM.close());
+  const clientM = createTRPCClient({ links: [wsLink({ client: wsClientM })] });
+
+  const scoped = await clientM["notice.list"].query({ sessionId: sessionL });
+  const everything = await clientM["notice.list"].query({});
+  console.log(`notice.list -> ${JSON.stringify(scoped.notices.map(noticeShape))}`);
+  check(
+    "18.1 写进去的那一条（durationMs: null）：notice.list 按会话读得到它，七格逐字相同（level / code / message / createdAt 都在）",
+    scoped.notices.length === 1 &&
+      JSON.stringify(noticeShape(scoped.notices[0])) ===
+        JSON.stringify(noticeShape(sessionNotice)) &&
+      scoped.notices[0].durationMs === null &&
+      everything.notices.length === 2,
+    "one session notice matching the written row, two notices overall",
+    JSON.stringify({ scoped: scoped.notices.map(noticeShape), all: everything.notices.length }),
+  );
+
+  // 同一份数据根起第二台宿主：它落库了，不是留在上一台进程的内存里
+  await stopHost(hostM);
+  hostN = startHost(noticeFake.url, NOTICE_ROOT);
+  const urlN = await hostN.url;
+  console.log(`host N ${urlN} (data root ${NOTICE_ROOT})`);
+  const wsClientN = createWSClient({ url: urlN });
+  stops.push(() => wsClientN.close());
+  const clientN = createTRPCClient({ links: [wsLink({ client: wsClientN })] });
+
+  const reopened = await clientN["notice.list"].query({ sessionId: sessionL });
+  check(
+    "18.2 重启之后还在：同一份数据根的第二台宿主读到的是同一条（id 与 createdAt 都一样）",
+    reopened.notices.length === 1 &&
+      reopened.notices[0].id === sessionNotice.id &&
+      reopened.notices[0].createdAt === sessionNotice.createdAt,
+    "the same row read by a second host",
+    JSON.stringify(reopened.notices.map(noticeShape)),
+  );
+
+  const cleared = await clientN["notice.clear"].mutate({ sessionId: sessionL });
+  const scopedAfterClear = await clientN["notice.list"].query({ sessionId: sessionL });
+  const allAfterClear = await clientN["notice.list"].query({});
+  console.log(
+    `notice.clear (by session) -> ${JSON.stringify({ cleared, scoped: scopedAfterClear.notices.length, all: allAfterClear.notices.map((notice) => notice.code) })}`,
+  );
+  check(
+    "18.3 notice.clear 按会话清：那一段读空了，另一条全局的还在（清一段不连坐全局那几条）",
+    Object.keys(cleared).length === 0 &&
+      scopedAfterClear.notices.length === 0 &&
+      allAfterClear.notices.length === 1 &&
+      allAfterClear.notices[0].id === globalNotice.id,
+    "the session scope empty and the global notice still there",
+    JSON.stringify({
+      scoped: scopedAfterClear.notices.length,
+      all: allAfterClear.notices.map((notice) => notice.code),
+    }),
+  );
+
+  await stopHost(hostN);
+
+  // 会话级的那一条上流：载荷与 notice.list 读到的逐字相同；全局的不上流
+  const reading = openNoticeApp();
+  await reading.start();
+  const watching = await reading.sessions.wake(sessionL);
+  const frames = [];
+  void (async () => {
+    for await (const frame of sessionUpdates(watching, sessionL)) {
+      frames.push(sessionUpdateFrameSchema.parse(frame));
+    }
+  })();
+  await waitFor("the snapshot frame of the notice session", () => frames.length > 0);
+
+  const streamed = reading.notices.push({
+    level: "error",
+    code: "handoff_failed",
+    message: "交接失败了：原因见日志",
+    durationMs: null,
+    sessionId: sessionL,
+  });
+  await waitFor("the _notice frame on the session subscription", () =>
+    frames.find((frame) => frame.update.sessionUpdate === "_notice"),
+  );
+  const noticeFrame = frames.find((frame) => frame.update.sessionUpdate === "_notice");
+  const listedNow = reading.notices.list(sessionL);
+  console.log(`session.update (_notice) -> ${JSON.stringify(noticeFrame)}`);
+  check(
+    "18.4 会话级通知从订阅上出去：那一片是 _notice，载荷与 notice.list 里那一条逐字相同，片上的 sessionId 就是这一段",
+    noticeFrame !== undefined &&
+      noticeFrame.sessionId === sessionL &&
+      noticeFrame.update.sessionUpdate === "_notice" &&
+      listedNow[0]?.id === streamed.id &&
+      JSON.stringify(noticeShape(noticeFrame.update.notice)) ===
+        JSON.stringify(noticeShape(listedNow[0])),
+    "a _notice frame carrying the row notice.list returns",
+    JSON.stringify({ frame: noticeFrame, listed: listedNow.map(noticeShape) }),
+  );
+
+  const beforeGlobal = frames.length;
+  const globalAgain = reading.notices.push({
+    level: "info",
+    code: "update_available",
+    message: "全局的那一条不上流",
+    durationMs: null,
+  });
+  await staysQuiet(() => frames.length > beforeGlobal, "a frame for a global notice", 400);
+  const listedGlobals = reading.notices.list();
+  console.log(
+    `global notice -> ${JSON.stringify({ extraFrames: frames.length - beforeGlobal, listed: listedGlobals.map((notice) => notice.code) })}`,
+  );
+  check(
+    "18.5 全局通知（没有 sessionId）不上流：订阅上一片都没多，而 notice.list 读得到它",
+    frames.length === beforeGlobal && listedGlobals.some((notice) => notice.id === globalAgain.id),
+    "no extra frame and the notice readable",
+    JSON.stringify({
+      extraFrames: frames.length - beforeGlobal,
+      codes: listedGlobals.map((notice) => notice.code),
+    }),
+  );
+
+  // 删会话：挂在它名下的那几条通知跟着没，全局的那几条一条不少
+  const leaving = reading.notices.push({
+    level: "info",
+    code: "session_gone_probe",
+    message: "这一条跟着会话一起没",
+    durationMs: null,
+    sessionId: sessionL,
+  });
+  await reading.sessions.delete(sessionL);
+  const afterDelete = reading.notices.list(sessionL);
+  const globalsLeft = reading.notices.list();
+  console.log(
+    `session.delete -> ${JSON.stringify({ scoped: afterDelete.length, global: globalsLeft.map((notice) => notice.code) })}`,
+  );
+  check(
+    "18.6 删掉这一段会话：挂在它名下的通知跟着没，全局的那几条一条不少（它们是两件不同的事）",
+    afterDelete.length === 0 &&
+      globalsLeft.length === 2 &&
+      !globalsLeft.some((notice) => notice.id === leaving.id),
+    "no session notice left and both global ones still there",
+    JSON.stringify({
+      scoped: afterDelete.length,
+      global: globalsLeft.map((notice) => notice.code),
+    }),
+  );
+
+  watching.kill();
+  await sleep(50);
+  reading.store.close();
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -2660,9 +2925,12 @@ try {
   await stopHost(hostI);
   await stopHost(hostJ);
   await stopHost(hostK);
+  await stopHost(hostM);
+  await stopHost(hostN);
   if (titleFake !== undefined) await titleFake.close();
   if (assetFake !== undefined) await assetFake.close();
   if (stateFake !== undefined) await stateFake.close();
+  if (noticeFake !== undefined) await noticeFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -2670,5 +2938,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all seventeen checks passed");
+  console.log("all eighteen checks passed");
 }

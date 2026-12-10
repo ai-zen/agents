@@ -5,6 +5,7 @@ import { Assets } from "../asset/Assets.js";
 import { Config, type ConfigFile } from "../config/Config.js";
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "../events.js";
+import { Notices } from "../notice/Notices.js";
 import { Sessions } from "../session/Sessions.js";
 import type { Blobs, Store } from "../store/Store.js";
 import { Sources } from "../workspace/Sources.js";
@@ -82,6 +83,8 @@ export class App {
   readonly definitions: Definitions;
   /** 素材域：一份字节一行，字节按内容摘要落在 `blobs` 上 */
   readonly assets: Assets;
+  /** 通知域：给用户看的短句子，与消息那条通道分开 */
+  readonly notices: Notices;
 
   readonly workspaces: Workspaces;
   readonly sessions: Sessions;
@@ -105,6 +108,8 @@ export class App {
     // 会话与项目互相要对方（装配要项目的活物，删项目要删会话）：把根递过去，各自在调用那一刻才取那一格
     this.sessions = new Sessions(this);
     this.workspaces = new Workspaces(this);
+    // 通知挂在会话的订阅上：它也要到推那一片的那一刻才取到活物，所以放在会话之后
+    this.notices = new Notices(this);
   }
 
   /**

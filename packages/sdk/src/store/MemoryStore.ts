@@ -1,5 +1,6 @@
 /** 存储契约的内存实现：八组都用 Map 撑着，进程一重启全部消失。 */
 import type { AssetRow } from "../asset/records.js";
+import type { NoticeRow } from "../notice/records.js";
 import type { SessionRow } from "../session/records.js";
 import type {
   AssetsStore,
@@ -39,6 +40,15 @@ function byPinnedThenUpdated(a: SessionRow, b: SessionRow): number {
 }
 
 /**
+ * 通知行的次序：后落的在前，同一毫秒按 id 定序。
+ * 这里会出什么错：只按 `createdAt` 排，同一次里连写的两条通知每次列出来的先后都可能不一样。
+ */
+function byNewestThenId(a: NoticeRow, b: NoticeRow): number {
+  if (a.createdAt !== b.createdAt) return b.createdAt - a.createdAt;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
  * 内存实现：重启即丢，库里那一份账在进程退出时一并消失。
  * 这里会出什么错：有人拿它跑真实使用，重启之后会话与消息一条都不剩。
  */
@@ -50,6 +60,7 @@ export class MemoryStore implements Store {
   private readonly messageSeq = new Map<string, string[]>();
   private readonly inboxRows = new Map<string, InboxSlot[]>();
   private readonly assetRows = new Map<string, AssetRow>();
+  private readonly noticeRows = new Map<string, NoticeRow>();
   /** (assetId, endpointId) → fileId：内存里没存源那段索引，两张 Map 就够了 */
   private readonly assetFiles = new Map<string, Map<string, string>>();
 
@@ -178,8 +189,26 @@ export class MemoryStore implements Store {
     },
   };
 
-  // 三组的方法还没定，各自先是一个空对象
-  readonly notices: NoticesStore = {};
+  // 两组的方法还没定，各自先是一个空对象
+  readonly notices: NoticesStore = {
+    put: (row) => {
+      this.noticeRows.set(row.id, row);
+    },
+    // 后落的排在前面；同一毫秒落的两行按 id 定序，否则两张先后来到同一毫秒的通知次序会飘
+    list: () => [...this.noticeRows.values()].sort(byNewestThenId),
+    listBySession: (sessionId) =>
+      [...this.noticeRows.values()]
+        .filter((row) => row.sessionId === sessionId)
+        .sort(byNewestThenId),
+    clear: () => {
+      this.noticeRows.clear();
+    },
+    clearBySession: (sessionId) => {
+      for (const [id, row] of this.noticeRows) {
+        if (row.sessionId === sessionId) this.noticeRows.delete(id);
+      }
+    },
+  };
   readonly credentials: CredentialsStore = {};
   readonly search: SearchStore = {};
 
@@ -215,6 +244,7 @@ export class MemoryStore implements Store {
     this.messageSeq.clear();
     this.inboxRows.clear();
     this.assetRows.clear();
+    this.noticeRows.clear();
     this.assetFiles.clear();
   }
 }

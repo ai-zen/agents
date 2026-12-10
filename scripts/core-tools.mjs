@@ -18,6 +18,7 @@ import {
   MemoryStore,
   builtinSource,
   coreHandlers,
+  lastPromptTokens,
 } from "../packages/sdk/dist/index.js";
 
 /** 经会话那几组自己的一份数据根：路径只要是个绝对目录，库在内存里，不落盘 */
@@ -1781,7 +1782,38 @@ try {
       observed[0] === "first:第一个跑完了" &&
       observed[1] === "second:第一个跑完了",
     '["first:第一个跑完了","second:第一个跑完了"]',
-    JSON.stringify(seen),
+    JSON.stringify(observed),
+  );
+
+  // ── 第十一段：用量的唯一读法（最近一条带用量的回答，不是求和、也不是存下来的第二份）
+  const withUsage = [
+    sentence("第一句"),
+    new Message({
+      role: "assistant",
+      content: [{ type: "text", text: "第一次回答" }],
+      usage: { prompt_tokens: 1234, completion_tokens: 56, total_tokens: 1290 },
+    }),
+    new Message({
+      role: "assistant",
+      content: [{ type: "text", text: "第二次回答" }],
+      usage: { prompt_tokens: 4321, completion_tokens: 7, total_tokens: 4328 },
+    }),
+    sentence("第二句"),
+  ];
+  const measured = lastPromptTokens(withUsage);
+  const nothing = lastPromptTokens([sentence("还没有回答过"), sentence("再说一句")]);
+  console.log(`lastPromptTokens -> ${JSON.stringify({ measured, nothing })}`);
+  check(
+    "57 lastPromptTokens 取的是历史里最近一条带 usage 的 assistant 的 prompt_tokens（4321，不是求和 5555、也不是第一条的 1234）",
+    measured === 4321,
+    "4321",
+    JSON.stringify(measured),
+  );
+  check(
+    "58 历史里一条 usage 都没有时交回 undefined（不是 0）：那是「数不出来」，不是「输入是空的」",
+    nothing === undefined,
+    "undefined",
+    JSON.stringify(nothing),
   );
 } catch (cause) {
   failures.push("the run did not finish");

@@ -2,6 +2,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { AssetRow } from "../asset/records.js";
+import type { NoticeRow } from "../notice/records.js";
 import type { SessionRow } from "../session/records.js";
 import type { WorkspaceRow } from "../workspace/records.js";
 
@@ -78,8 +79,20 @@ export interface InboxStore {
   clear(sessionId: string): void;
 }
 
-/** 通知行那一组。本域搬用时才填方法 */
-export interface NoticesStore {}
+/**
+ * 通知行那一组。
+ * 全局的那几条（没有 `sessionId`）与某一段的通知在同一张表里：`list` 全都给，`listBySession`
+ * 只给那一段自己的 —— 全局通知不属于任何一段，按会话清的时候不该被连坐。
+ */
+export interface NoticesStore {
+  put(row: NoticeRow): void;
+  /** 全部，后落的排在前面 */
+  list(): NoticeRow[];
+  /** 这一段自己的那几条；全局的不在里面 */
+  listBySession(sessionId: string): NoticeRow[];
+  clear(): void;
+  clearBySession(sessionId: string): void;
+}
 
 /**
  * 素材行那一组，另加两格「素材与端点的关联」。
