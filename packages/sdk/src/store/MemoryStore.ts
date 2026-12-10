@@ -1,4 +1,5 @@
 /** 存储契约的内存实现：八组都用 Map 撑着，进程一重启全部消失。 */
+import type { AssetRow } from "../asset/records.js";
 import type { SessionRow } from "../session/records.js";
 import type {
   AssetsStore,
@@ -48,6 +49,9 @@ export class MemoryStore implements Store {
   /** 每段会话里消息 id 的插入顺序：listBySession 的次序就是这一份 */
   private readonly messageSeq = new Map<string, string[]>();
   private readonly inboxRows = new Map<string, InboxSlot[]>();
+  private readonly assetRows = new Map<string, AssetRow>();
+  /** (assetId, endpointId) → fileId：内存里没存源那段索引，两张 Map 就够了 */
+  private readonly assetFiles = new Map<string, Map<string, string>>();
 
   readonly workspaces: WorkspacesStore = {
     get: (id) => this.workspaceRows.get(id),
@@ -174,11 +178,30 @@ export class MemoryStore implements Store {
     },
   };
 
-  // 四组的方法还没定，各自先是一个空对象
+  // 三组的方法还没定，各自先是一个空对象
   readonly notices: NoticesStore = {};
-  readonly assets: AssetsStore = {};
   readonly credentials: CredentialsStore = {};
   readonly search: SearchStore = {};
+
+  readonly assets: AssetsStore = {
+    get: (id) => this.assetRows.get(id),
+    put: (row) => {
+      this.assetRows.set(row.id, row);
+    },
+    delete: (id) => {
+      // 行没了，关联也跟着没了：否则那一对会成为指不到素材的孤儿
+      this.assetFiles.delete(id);
+      this.assetRows.delete(id);
+    },
+    // 后落的排在前面：一份刚落下的素材在列表里先看得见
+    list: () => [...this.assetRows.values()].sort((a, b) => b.createdAt - a.createdAt),
+    putFile: (assetId, endpointId, fileId) => {
+      const byEndpoint = this.assetFiles.get(assetId);
+      if (byEndpoint === undefined) this.assetFiles.set(assetId, new Map([[endpointId, fileId]]));
+      else byEndpoint.set(endpointId, fileId);
+    },
+    fileIdOf: (assetId, endpointId) => this.assetFiles.get(assetId)?.get(endpointId),
+  };
 
   /** 内存实现没有事务可言：work 跑完就算，中途抛错也没有东西要回滚 */
   batch<T>(work: () => T): T {
@@ -191,5 +214,7 @@ export class MemoryStore implements Store {
     this.messageRows.clear();
     this.messageSeq.clear();
     this.inboxRows.clear();
+    this.assetRows.clear();
+    this.assetFiles.clear();
   }
 }

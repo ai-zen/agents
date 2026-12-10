@@ -5,8 +5,8 @@ import { StringDecoder } from "node:string_decoder";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Config } from "../config/Config.js";
 import { describe } from "../shared/document.js";
+import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 
@@ -53,7 +53,7 @@ export class InspectFileTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly config: Config) {}
+  constructor(private readonly deps: ToolDeps) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
     const args = objectArg(input);
@@ -84,7 +84,7 @@ export class InspectFileTool implements Tool {
 
       // 明细超限时只交回概况加一句说明，不落盘：文件规模已经超出可处理的范围，
       // 落一份几百万行的明细只是把一份读不完的东西写到另一个地方
-      const limit = this.config.maxToolOutput;
+      const limit = this.deps.config.maxToolOutput;
       const payload = JSON.stringify({ ...summary, colCountMap: result.colCountMap });
       if (payload.length > limit) {
         return JSON.stringify({

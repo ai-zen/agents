@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Config } from "../config/Config.js";
 import { describe } from "../shared/document.js";
+import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, positiveArg, stringArg } from "./args.js";
 import { guardOutput, headPreview } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
@@ -88,7 +88,7 @@ export class FindTextTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly config: Config) {}
+  constructor(private readonly deps: ToolDeps) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
     const args = objectArg(input);
@@ -181,7 +181,7 @@ export class FindTextTool implements Tool {
 
   /** 结果超限时落盘成 `result.json`，正文换成警告 + 头部预览 */
   private async protect(json: string): Promise<string> {
-    const limit = this.config.maxToolOutput;
+    const limit = this.deps.config.maxToolOutput;
     return await guardOutput({
       tool: "find_text",
       content: json,

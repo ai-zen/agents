@@ -6,6 +6,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
+import { assetRowSchema } from "../asset/records.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
 import { workspaceRowSchema, type WorkspaceRow } from "../workspace/records.js";
 import type {
@@ -30,7 +31,7 @@ const IN_MEMORY = ":memory:";
  * 这里会出什么错：改成「缺什么补什么」式的增量迁移，两种旧形状同时在野外时总会漏掉一种，
  * 漏掉的那一种不报错，它只是把某几列读成 null。
  */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** 库文件与它旁边那两个 WAL 边写日志：删库要三个一起删，留下的那一份还是旧账 */
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
@@ -72,6 +73,21 @@ const SCHEMA = `
     sessionId TEXT    NOT NULL,
     seq       INTEGER NOT NULL,
     payload   TEXT    NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS assets (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    sha256    TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.sha256')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS assets_sha256 ON assets (sha256);
+
+  CREATE TABLE IF NOT EXISTS asset_files (
+    assetId    TEXT NOT NULL,
+    endpointId TEXT NOT NULL,
+    fileId     TEXT NOT NULL,
+    PRIMARY KEY (assetId, endpointId)
   );
 `;
 
@@ -291,11 +307,50 @@ export class SqliteStore implements Store {
     },
   };
 
-  // 四组的方法还没定，各自先是一个空对象
+  // 三组的方法还没定，各自先是一个空对象
   readonly notices: NoticesStore = {};
-  readonly assets: AssetsStore = {};
   readonly credentials: CredentialsStore = {};
   readonly search: SearchStore = {};
+
+  readonly assets: AssetsStore = {
+    get: (id) => {
+      const value = jsonOfRow(this.db.prepare("SELECT payload FROM assets WHERE id = ?").get(id));
+      return value === undefined ? undefined : assetRowSchema.parse(value);
+    },
+    /** 同一个 id 反复写只换载荷；摘要相同而 id 不同时，拦下它的是 `assets_sha256` 那条唯一索引 */
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO assets (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    delete: (id) => {
+      /** 行没了，关联也跟着没了：否则那一对会成为指不到素材的孤儿 */
+      this.db.prepare("DELETE FROM asset_files WHERE assetId = ?").run(id);
+      this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
+    },
+    list: () =>
+      this.db
+        .prepare("SELECT payload FROM assets ORDER BY createdAt DESC, id")
+        .all()
+        .map((row) => assetRowSchema.parse(jsonOf(row))),
+    putFile: (assetId, endpointId, fileId) => {
+      this.db
+        .prepare(
+          `INSERT INTO asset_files (assetId, endpointId, fileId) VALUES (?, ?, ?)
+           ON CONFLICT (assetId, endpointId) DO UPDATE SET fileId = excluded.fileId`,
+        )
+        .run(assetId, endpointId, fileId);
+    },
+    fileIdOf: (assetId, endpointId) => {
+      const found = this.db
+        .prepare("SELECT fileId FROM asset_files WHERE assetId = ? AND endpointId = ?")
+        .get(assetId, endpointId)?.fileId;
+      return typeof found === "string" ? found : undefined;
+    },
+  };
 
   /**
    * 事务：BEGIN → work() → COMMIT，抛错就 ROLLBACK。

@@ -12,7 +12,7 @@ import { type ConfigModel } from "../config/Config.js";
 import { ChatCompletionsModel } from "./ChatCompletionsModel.js";
 import { HostError } from "../shared/hostError.js";
 
-export type ModelDeps = Pick<App, "config" | "definitions">;
+export type ModelDeps = Pick<App, "config" | "definitions" | "assets">;
 
 export interface ModelRequest {
   /** 会话行上的覆盖；null 与不传是同一件事 */
@@ -85,6 +85,21 @@ function at(app: ModelDeps, source: string, modelId: string): ResolvedModel {
       declaration: declarationOf(found.model),
       baseUrl: found.endpoint.baseUrl,
       apiKey: found.endpoint.apiKey,
+      // `file_id` 是端点维度的资源：查那一张表要的是这一台端点的 id，不是模型的 id
+      endpointId: found.endpoint.id,
+      /**
+       * 图片块出网要的那两口，直接指向素材域的两处内存状态。两个方法都是同步的：
+       * 方言在拼请求体那一拍里没有 await，出网路上也不做 IO（唤醒时已经装好了）。
+       */
+      assets: {
+        fileIdOf: (assetId, endpointId) => app.assets.fileIdOf(assetId, endpointId),
+        contentOf: (assetId) => {
+          const row = app.assets.get(assetId);
+          if (row === undefined) return undefined;
+          const bytes = app.assets.bytesOf(assetId);
+          return bytes === undefined ? undefined : { bytes, mimeType: row.mime };
+        },
+      },
     }),
   };
 }

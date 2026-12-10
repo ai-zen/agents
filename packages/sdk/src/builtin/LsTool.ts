@@ -3,8 +3,8 @@ import { readdir } from "node:fs/promises";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Config } from "../config/Config.js";
 import { describe } from "../shared/document.js";
+import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { guardOutput, headPreview } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
@@ -22,7 +22,7 @@ export class LsTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly config: Config) {}
+  constructor(private readonly deps: ToolDeps) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
     const args = objectArg(input);
@@ -33,7 +33,7 @@ export class LsTool implements Tool {
     try {
       const entries = await readdir(resolveIn(ctx.cwd, path));
       const json = JSON.stringify(entries);
-      const limit = this.config.maxToolOutput;
+      const limit = this.deps.config.maxToolOutput;
       return await guardOutput({
         tool: "ls",
         content: json,

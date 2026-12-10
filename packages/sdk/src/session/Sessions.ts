@@ -7,6 +7,7 @@ import { resolveModel, type ModelRequest, type ResolvedModel } from "../models/r
 import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
 import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
+import type { MessageRow } from "../store/Store.js";
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 import { autoTitle, type TitleDeps } from "./title.js";
@@ -17,7 +18,10 @@ import { autoTitle, type TitleDeps } from "./title.js";
  * 这里会出什么错：建行之前不解析模型，行上会留下一个指不到任何模型的 `modelId`，这一段会话
  * 此后既唤不醒也看不出为什么 —— 半成品行比一次失败更难查。
  */
-export type SessionsDeps = Pick<App, "store" | "model" | "workspaces" | "config" | "definitions">;
+export type SessionsDeps = Pick<
+  App,
+  "store" | "model" | "workspaces" | "config" | "definitions" | "assets"
+>;
 
 /**
  * 一次改写要动的那几格。只收用户能改的：项目与助手创建即定，改它们等于新开一段。
@@ -47,7 +51,7 @@ export interface Rewound {
  */
 export interface SessionCost {
   readonly messages: number;
-  /** 素材数。素材域还没搬，这一格恒 0 —— 是「数不出来」，不是「没有」 */
+  /** 这一段的消息引用到的素材数（去重）；同一张图用了两次算一份 */
   readonly assets: number;
 }
 
@@ -55,6 +59,22 @@ export interface DeletedSession {
   readonly messages: number;
   readonly inbox: number;
   readonly sessions: number;
+}
+
+/**
+ * 这几条消息引用到的素材 id（去重）。`cost` 数的、删会话时扫的是同一份判据。
+ * 只看正文：图片块是历史里唯一的素材引用处，附件与工具结果都落在这一格上。
+ */
+function assetIdsIn(
+  messages: readonly { content: readonly AgentNS.ContentBlock[] }[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type === "image") ids.add(block.assetId);
+    }
+  }
+  return ids;
 }
 
 export class Sessions {
@@ -168,6 +188,7 @@ export class Sessions {
       store: this.app.store,
       config: this.app.config,
       definitions: this.app.definitions,
+      assets: this.app.assets,
     };
   }
 
@@ -242,7 +263,7 @@ export class Sessions {
     const workspace = await this.app.workspaces.open(row.workspaceId);
     const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
     const session = new Session(
-      { sessions: this, store: this.app.store },
+      { sessions: this, store: this.app.store, assets: this.app.assets },
       id,
       resolved.model,
       assembly.tools,
@@ -371,7 +392,7 @@ export class Sessions {
    * 这里会出什么错：拿内存那一份算，正在跑的那一轮多一条还没定稿的回话；或者猜一个素材数，
    * 用户在确认框上看到的数字与删完对不上。
    */
-  cost(id: string): SessionCost {
+  cost(id: string): Promise<SessionCost> {
     const row = this.row(id);
     if (row === undefined) {
       throw new HostError(
@@ -381,7 +402,30 @@ export class Sessions {
         { entity: "session", sessionId: id },
       );
     }
-    return { messages: this.app.store.messages.listBySession(id).length, assets: 0 };
+    const rows = this.app.store.messages.listBySession(id);
+    // 条数计的是账上那几行；素材要看活物身上那一份 —— 工具结果里的图不入库（见 referencedAssets）
+    return this.referencedAssets(id, rows).then((assets) => ({
+      messages: rows.length,
+      assets: assets.size,
+    }));
+  }
+
+  /**
+   * 这一段引用到的素材 id。有活物时把它身上那一份也算进去：图片块通常落在一条工具结果上，
+   * 而工具消息不入账 —— 只看库的话，「这一段用过哪些素材」永远数成 0。
+   * 没有活物时只有库那一份（重启之后工具结果本来就没了）。
+   */
+  private async referencedAssets(id: string, rows: readonly MessageRow[]): Promise<Set<string>> {
+    const ids = assetIdsIn(rows);
+    const live = this.live.get(id);
+    if (live === undefined) return ids;
+    const session = await live;
+    for (const message of session.agent.messages) {
+      for (const block of message.content) {
+        if (block.type === "image") ids.add(block.assetId);
+      }
+    }
+    return ids;
   }
 
   /**
@@ -393,15 +437,40 @@ export class Sessions {
    * 由素材域自己扫，行与账先没了也不影响它。
    */
   async delete(id: string): Promise<DeletedSession> {
-    const messages = this.app.store.messages.listBySession(id).length;
+    const rows = this.app.store.messages.listBySession(id);
     const inbox = this.app.store.inbox.listBySession(id).length;
+    // 素材要在杀活物之前数：工具结果只活在它身上，杀完就数不出来了
+    const referenced = await this.referencedAssets(id, rows);
     const live = this.live.get(id);
     if (live !== undefined) (await live).kill();
     this.app.store.inbox.clear(id);
     this.app.store.messages.deleteBySession(id);
     const sessions = this.row(id) === undefined ? 0 : 1;
     this.app.store.sessions.delete(id);
-    return { messages, inbox, sessions };
+    // 这一批消息引用过的素材：别处还有一条指着它就不能删 —— 同一张图可能被另一段会话用着
+    this.releaseAssets(referenced);
+    return { messages: rows.length, inbox, sessions };
+  }
+
+  /**
+   * 引用归零的素材才真删（行、字节、两处内存）：这一处是全仓唯一的素材删除路径。
+   * 扫的是所有会话的消息 —— 今天没有「谁引用了这份素材」的反向索引，而账上那几组也就这几个问题；
+   * 真到了扫不动的规模再加索引，那时它有第二个消费者了。
+   * 这里会出什么错：删一段会话就把它的素材全删，同一张图在另一段里还是那一条消息的全部内容。
+   */
+  private async releaseAssets(candidates: ReadonlySet<string>): Promise<void> {
+    if (candidates.size === 0) return;
+    const stillUsed = new Set<string>();
+    for (const session of this.app.store.sessions.list()) {
+      const referenced = await this.referencedAssets(
+        session.id,
+        this.app.store.messages.listBySession(session.id),
+      );
+      for (const assetId of referenced) stillUsed.add(assetId);
+    }
+    for (const assetId of candidates) {
+      if (!stillUsed.has(assetId)) this.app.assets.forget(assetId);
+    }
   }
 
   /** 改一段不存在的会话不该静默成功：客户端会以为它改的是另一段 */

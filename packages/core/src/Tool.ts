@@ -1,3 +1,4 @@
+import type { AgentNS } from "./AgentNS.js";
 import type { ToolCallContext } from "./ToolCallContext.js";
 
 /**
@@ -21,8 +22,10 @@ export interface Tool {
   /** 模型必须能收这类输入；收不了的话这个工具不该出现在它面前。没声明就是不限 */
   readonly requiresModelInput?: "image" | "file";
   /**
-   * 跑一次，交回给模型看的那一段文字。参数是解析好的 JSON 值，形状由 `parameters` 说了算。
+   * 跑一次，交回给模型看的那一段。交一段文字，或者交几块内容（一把看图的工具交的就是一个图片块）。
+   * 交块的那一边只说「是哪份素材」，不把字节塞进来：字节在素材域里只有一份，出网前才由方言换成
+   * 厂商要的形状。
    * 这里会出什么错：工具自己去改历史或去发请求，它能看见的那一份与会话那一份从此各说各的。
    */
-  call(input: unknown, ctx: ToolCallContext): Promise<string>;
+  call(input: unknown, ctx: ToolCallContext): Promise<string | readonly AgentNS.ContentBlock[]>;
 }

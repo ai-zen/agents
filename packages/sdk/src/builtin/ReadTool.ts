@@ -5,8 +5,8 @@ import { StringDecoder } from "node:string_decoder";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Config } from "../config/Config.js";
 import { describe } from "../shared/document.js";
+import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { guardOutput } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
@@ -38,7 +38,7 @@ export class ReadTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly config: Config) {}
+  constructor(private readonly deps: ToolDeps) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
     const args = objectArg(input);
@@ -83,7 +83,7 @@ export class ReadTool implements Tool {
    * 而模型手里已经有 `range` 这一个入口。
    */
   private async guard(text: string, statsLine: string): Promise<string> {
-    const limit = this.config.maxToolOutput;
+    const limit = this.deps.config.maxToolOutput;
     return await guardOutput({
       tool: "read",
       content: text,

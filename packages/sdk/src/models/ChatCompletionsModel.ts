@@ -9,12 +9,30 @@ import {
 
 import { describe } from "../shared/document.js";
 
+/**
+ * 图片块变成出网形状要的那两格，由素材域递进来。
+ *
+ * 两个口都是同步的，因为方言本身是同步的：它在拼请求体的那一拍里没有 await 可用，也不该有 ——
+ * 出网路上做一次 IO，同一段历史重发一次的请求体就与前一次不再逐字节相同，前缀缓存再也命不中。
+ * 字节能同步拿到，是因为唤醒时素材域已经把这一段用到的都装进内存了。
+ */
+export interface ModelAssetSource {
+  /** 这一份素材在这一台端点上已经有 file_id 了没有；有就一定发它（省请求体） */
+  fileIdOf(assetId: string, endpointId: string): string | undefined;
+  /** 素材的字节与类型；内存与库里都没有时给 `undefined`，由方言报一句错而不是静默丢图 */
+  contentOf(assetId: string): { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+}
+
 export interface ChatCompletionsModelOptions {
   readonly id: string;
   readonly declaration: ModelDeclaration;
   /** 端点根地址，形如 `http://host:port/v1`；`/chat/completions` 由这一层拼上 */
   readonly baseUrl: string;
   readonly apiKey: string;
+  /** 这一台模型在配置里的端点 id：`file_id` 是端点维度的资源，查那一张表要用它 */
+  readonly endpointId?: string;
+  /** 图片块怎么变成出网形状；不传就是这一台模型发不出图 */
+  readonly assets?: ModelAssetSource;
 }
 
 /** 流里的一片工具调用：`index` 归位，`function.arguments` 一段一段拼 */
@@ -47,6 +65,8 @@ export class ChatCompletionsModel extends Model {
   readonly declaration: ModelDeclaration;
   private readonly baseUrl: string;
   private readonly apiKey: string;
+  private readonly endpointId: string | undefined;
+  private readonly assets: ModelAssetSource | undefined;
 
   constructor(options: ChatCompletionsModelOptions) {
     super();
@@ -54,6 +74,8 @@ export class ChatCompletionsModel extends Model {
     this.declaration = options.declaration;
     this.baseUrl = options.baseUrl;
     this.apiKey = options.apiKey;
+    this.endpointId = options.endpointId;
+    this.assets = options.assets;
   }
 
   /**
@@ -67,9 +89,69 @@ export class ChatCompletionsModel extends Model {
       stream: true,
       // 末帧的 `usage` 只有端点被要求时才发；少了这一格，用量永远记不上
       stream_options: { include_usage: true },
-      messages: request.messages.map((message) => wireMessage(message)),
+      messages: request.messages.map((message) => this.wireMessage(message)),
       // 一把工具都没有时不带这一格：带上一个空数组，有的端点会当成「声明了零个工具」而拒绝
       ...(request.tools.length === 0 ? {} : { tools: request.tools }),
+    };
+  }
+
+  /**
+   * 一条消息出网时的样子。白名单只放这一族认得的格：本地的消息 id、时间、用量一概不出去。
+   * `index` 那一格也不出去：它只在拼的过程中有用，发出去会让同一段历史的请求体随拼法而变。
+   */
+  private wireMessage(message: AgentNS.Message): Record<string, unknown> {
+    const wire: Record<string, unknown> = {
+      role: message.role,
+      content: this.wireContent(message.content),
+    };
+    if (message.tool_calls !== undefined && message.tool_calls.length > 0) {
+      wire.tool_calls = message.tool_calls.map(wireToolCall);
+    }
+    // `role: "tool"` 那一条必须带这一格：少了它，端点分不清这条结果答的是哪一次调用
+    if (message.tool_call_id !== undefined) wire.tool_call_id = message.tool_call_id;
+    return wire;
+  }
+
+  /**
+   * 正文出网：全是文本就是那一串，带图就换成一块一块的数组。
+   * 这里会出什么错：一律发数组 —— 纯文字的请求体也跟着变，前缀缓存从第一个字就命不中。
+   */
+  private wireContent(blocks: readonly AgentNS.ContentBlock[]): string | unknown[] {
+    if (blocks.every((block) => block.type === "text")) return textOf(blocks);
+
+    const parts: unknown[] = [];
+    for (const block of blocks) {
+      if (block.type === "text") {
+        parts.push({ type: "text", text: block.text });
+        continue;
+      }
+      parts.push(this.wireImage(block));
+    }
+    return parts;
+  }
+
+  /**
+   * 图片块：查得到 `file_id` 就发厂商的文件块，查不到就把字节拼成 base64。
+   * 支持 Files API 的端点同样收 base64，所以这一步永远有解：不补传、不判端点认不认 Files API、
+   * 也没有降级路径 —— 多一条分支就多一种「这台端点上能发、那台发不出」的差别。
+   * 这里会出什么错：字节不在就静默跳过这一块，模型看不见那张图却照常作答，读起来像它看过。
+   */
+  private wireImage(block: AgentNS.ImageBlock): Record<string, unknown> {
+    if (this.endpointId !== undefined) {
+      const fileId = this.assets?.fileIdOf(block.assetId, this.endpointId);
+      if (fileId !== undefined) return { type: "file", file: { file_id: fileId } };
+    }
+    const content = this.assets?.contentOf(block.assetId);
+    if (content === undefined) {
+      throw new AgentError(
+        "asset-unsupported",
+        `Cannot send image "${block.assetId}": its bytes are not loaded`,
+      );
+    }
+    const mime = block.mimeType ?? content.mimeType;
+    return {
+      type: "image_url",
+      image_url: { url: `data:${mime};base64,${Buffer.from(content.bytes).toString("base64")}` },
     };
   }
 
@@ -142,23 +224,6 @@ export class ChatCompletionsModel extends Model {
       throw new AgentError("stream-failed", `Cannot read stream: ${describe(cause)}`, { cause });
     }
   }
-}
-
-/**
- * 一条消息出网时的样子。白名单只放这一族认得的格：本地的消息 id、时间、用量一概不出去。
- * `index` 那一格也不出去：它只在拼的过程中有用，发出去会让同一段历史的请求体随拼法而变。
- */
-function wireMessage(message: AgentNS.Message): Record<string, unknown> {
-  const wire: Record<string, unknown> = {
-    role: message.role,
-    content: textOf(message.content),
-  };
-  if (message.tool_calls !== undefined && message.tool_calls.length > 0) {
-    wire.tool_calls = message.tool_calls.map(wireToolCall);
-  }
-  // `role: "tool"` 那一条必须带这一格：少了它，端点分不清这条结果答的是哪一次调用
-  if (message.tool_call_id !== undefined) wire.tool_call_id = message.tool_call_id;
-  return wire;
 }
 
 function wireToolCall(call: AgentNS.ToolCall): Record<string, unknown> {
@@ -256,20 +321,13 @@ function isRole(value: string): value is AgentNS.Role {
 }
 
 /**
- * 一条消息出网时的正文：它的文本块按顺序直接相连，不加分隔符。
- * 这里会出什么错：遇到图片块跳过不发，模型看不见那张图却照常回答，读起来像它看过 —— 出错的一方
- * 是产出侧，症状却只出现在回答里。
+ * 一条消息的正文全是文本时的那一串：按顺序直接相连，不加分隔符。
+ * 带图的那些走 `wireContent` 的数组那一支，不进这里。
  */
 function textOf(blocks: readonly AgentNS.ContentBlock[]): string {
   let text = "";
   for (const block of blocks) {
-    if (block.type !== "text") {
-      throw new AgentError(
-        "asset-unsupported",
-        `Cannot send ${block.type} content: the asset domain is not moved, this dialect sends text only`,
-      );
-    }
-    text += block.text;
+    if (block.type === "text") text += block.text;
   }
   return text;
 }

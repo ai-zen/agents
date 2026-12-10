@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import {
   App,
   ChatCompletionsModel,
-  MemoryBlobs,
+  FileBlobs,
   SqliteStore,
   builtinSource,
   type ConfigFile,
@@ -158,12 +158,12 @@ async function serve(options: ServeOptions): Promise<number> {
     return 0;
   }
 
-  // 行落在数据根下那份库上：宿主重启之后会话与项目还在原处。字节通道今天仍是内存的那一份，
-  // 重启之后素材本身丢，行还在 —— 这两笔分开算
+  // 行落在数据根下那份库上：宿主重启之后会话与项目还在原处。字节落在数据根下的 `assets/`：
+  // 一份字节一份文件，文件名就是它的内容摘要 —— 重启之后素材本身也还在
   const store = new SqliteStore(paths.databaseFile);
   const app = new App({
     store,
-    blobs: new MemoryBlobs(),
+    blobs: new FileBlobs(paths.blobDir),
     config: configFileAt(paths.configFile),
     paths,
     model: modelFromEnv(),

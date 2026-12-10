@@ -552,10 +552,11 @@ try {
     { name: "alpha.one", dimension: "tools", tool: toolNamed("alpha.one", "from alpha") },
     { name: "alpha.two", dimension: "tools", tool: toolNamed("alpha.two", "from alpha") },
     {
-      name: "alpha.needs-assets",
+      name: "alpha.needs-missing-domain",
       dimension: "tools",
-      tool: toolNamed("alpha.needs-assets", "from alpha"),
-      requires: "assets",
+      tool: toolNamed("alpha.needs-missing-domain", "from alpha"),
+      // `images` 是还没搬进来的那个域：素材域已经在了，拿它当「缺一格」的例子已经不成立
+      requires: "images",
     },
     {
       name: "alpha.needs-image",
@@ -567,7 +568,7 @@ try {
       name: "alpha.both",
       dimension: "tools",
       tool: toolNamed("alpha.both", "from alpha"),
-      requires: "assets",
+      requires: "images",
     },
     { name: "shared", dimension: "tools", tool: toolNamed("shared", "from alpha") },
   ]);
@@ -611,16 +612,16 @@ try {
     `assembly (human) -> ${JSON.stringify({ tools: assembled.tools.map((tool) => tool.name), allowed: assembled.allowed, report: assembled.report })}`,
   );
 
-  const needsAssets = assembled.report.find((entry) => entry.name === "alpha.needs-assets");
+  const needsDomain = assembled.report.find((entry) => entry.name === "alpha.needs-missing-domain");
   const needsImage = assembled.report.find((entry) => entry.name === "alpha.needs-image");
   check(
-    '17 可用性那一趟：缺少素材域的候选是 missing-domain（domain 是 "assets"），模型收不了图的候选是 model-input（needs 是 "image"）',
-    needsAssets?.why === "missing-domain" &&
-      needsAssets.domain === "assets" &&
+    '17 可用性那一趟：要一个这台宿主没有的域（images）的候选是 missing-domain，模型收不了图的候选是 model-input（needs 是 "image"）',
+    needsDomain?.why === "missing-domain" &&
+      needsDomain.domain === "images" &&
       needsImage?.why === "model-input" &&
       needsImage.needs === "image",
-    'missing-domain "assets" and model-input "image"',
-    JSON.stringify({ needsAssets, needsImage }),
+    'missing-domain "images" and model-input "image"',
+    JSON.stringify({ needsDomain, needsImage }),
   );
 
   const allowedOne = assemblyWorkspace.assembly({
@@ -771,8 +772,8 @@ try {
     },
   };
 
-  /** 一套「一份配置 + 一个假端点 + 一份定义」：这一段里的每一步各造一套 */
-  async function toolApp(label, replies) {
+  /** 一套「一份配置 + 一个假端点 + 一份定义」：这一段里的每一步各造一套（`vision` 决定这一台模型收不收图） */
+  async function toolApp(label, replies, options = {}) {
     const fake = await startFakeLlm({ port: 0, replies });
     fakes.push(fake);
     const agentsDir = resolve(TOOLS_ROOT, `agents-${label}`);
@@ -800,6 +801,7 @@ try {
               endpointId: "tools-endpoint",
               modelName: "fake-model",
               family: "chat-completions",
+              ...(options.vision === true ? { vision: true } : {}),
             },
           ],
           defaultModel: "tools-model",
@@ -841,10 +843,19 @@ try {
    * 只取最后一次用户消息之后的那几条：请求体带的是整段历史，前几轮的工具结果也在里面。
    */
   async function turn(fake, session, text, wantMessages) {
+    const before = fake.requests.length;
     session.push({ text });
     await until(
       () => session.agent.messages.length === wantMessages,
       `a turn of ${wantMessages} messages`,
+    );
+    // 那一条 assistant 是先进历史、再发请求的：这一次请求落到假端点上可能还晚一拍。
+    // 不等它，「最后那次请求」就还停在上一条上，读出来的工具结果是上一轮的
+    await until(
+      () =>
+        fake.requests.length > before &&
+        (fake.requests.at(-1)?.body?.messages?.length ?? 0) >= wantMessages - 1,
+      "the last request to reach the fake endpoint",
     );
     const messages = fake.requests.at(-1)?.body?.messages ?? [];
     const from = messages.map((message) => message.role).lastIndexOf("user");
@@ -1471,6 +1482,134 @@ try {
       discoverStderr.some((line) => line.includes("broken-discover") && line.includes("skipped")),
     `cwd "${PROJECT}" and a stderr line naming "broken-discover"`,
     JSON.stringify({ outputs: discoverOutputs, stderr: discoverStderr }),
+  );
+  // ── 第九段：素材域与看图（view_image 交回来的是一个本机素材引用，出网那一刻才变成字节）
+  // 1x1 的 PNG：形状合法，字节几十个，比一眼看得出的假图有用
+  const PNG_BYTES = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  await writeFile(resolve(PROJECT, "picture.png"), PNG_BYTES);
+
+  const { app: visionApp, fake: visionFake } = await toolApp(
+    "vision",
+    [
+      calling(
+        ["v-1", "view_image", { path_or_url: "picture.png" }],
+        ["v-2", "view_image", { path_or_url: "picture.png" }],
+      ),
+      { content: "看到了" },
+    ],
+    { vision: true },
+  );
+  const visionRun = await openSession(visionApp, "all-tools");
+  await turn(visionFake, visionRun.session, "看看这张图", 5);
+  const pictureMessages = visionRun.session.agent.messages.filter(
+    (message) => message.role === "tool",
+  );
+  const picture = pictureMessages[0]?.content?.[0];
+  const pictureJson = JSON.stringify(pictureMessages.map((message) => message.content));
+  console.log(`view_image -> ${pictureJson}`);
+  check(
+    "46 view_image 交回的是一个图片块（assetId + mimeType），历史正文里没有 base64、也没有那份字节",
+    pictureMessages.length === 2 &&
+      picture?.type === "image" &&
+      typeof picture.assetId === "string" &&
+      picture.mimeType === "image/png" &&
+      !pictureJson.includes("base64") &&
+      !pictureJson.includes(PNG_BYTES.toString("base64").slice(0, 24)),
+    '{type: "image", assetId: "…", mimeType: "image/png"} and no base64',
+    pictureJson.slice(0, 200),
+  );
+
+  check(
+    "47 同一张图看两次：素材表里仍只有一行（内容摘要去重），两次交回的是同一个 assetId",
+    visionApp.store.assets.list().length === 1 &&
+      pictureMessages[1]?.content?.[0]?.assetId === picture?.assetId,
+    "one asset row and one shared assetId",
+    JSON.stringify({
+      rows: visionApp.store.assets.list().length,
+      ids: pictureMessages.map((message) => message.content[0]?.assetId),
+    }),
+  );
+
+  // 方言出网那一格：最后那次请求里的工具结果就是图片块变成的厂商形状
+  const wireToolMessage = visionFake.requests
+    .at(-1)
+    .body.messages.filter((message) => message.role === "tool")
+    .at(-1);
+  const picturePart = Array.isArray(wireToolMessage?.content)
+    ? wireToolMessage.content[0]
+    : undefined;
+  const dataUrl = picturePart?.image_url?.url ?? "";
+  const prefix = "data:image/png;base64,";
+  const onTheWire = dataUrl.startsWith(prefix)
+    ? Buffer.from(dataUrl.slice(prefix.length), "base64")
+    : null;
+  console.log(`wire image part -> ${JSON.stringify(picturePart).slice(0, 120)}…`);
+  check(
+    "48 方言出网：那个图片块是 image_url + data:image/png;base64,…，base64 解出来与源字节逐字相同",
+    picturePart?.type === "image_url" &&
+      onTheWire !== null &&
+      Buffer.compare(onTheWire, PNG_BYTES) === 0,
+    "an image_url part whose base64 decodes to the source bytes",
+    JSON.stringify({ type: picturePart?.type, bytes: onTheWire?.length }),
+  );
+
+  // 模型收不了图：装配那一趟把它拒成 model-input（而不是让它调一个注定失败的入口）
+  const { app: blindApp, fake: blindFake } = await toolApp(
+    "blind",
+    [calling(["v-3", "view_image", { path_or_url: "picture.png" }]), { content: "看不了" }],
+    { vision: false },
+  );
+  const blindRun = await openSession(blindApp, "all-tools");
+  const blindOutputs = await turn(blindFake, blindRun.session, "试着看一眼", 4);
+  const blindReport = await coreHandlers(blindApp)["host.diagnostics"](
+    { sessionId: blindRun.id },
+    { app: blindApp },
+  );
+  const blindRejection = blindReport.report.find((entry) => entry.name === "view_image");
+  console.log(`host.diagnostics (text-only model) -> ${JSON.stringify(blindRejection)}`);
+  check(
+    "49 模型 declaration.input 里没有 image：装配把 view_image 拒成 model-input，报告里看得见，会话里点名也点不到",
+    blindRejection?.why === "model-input" &&
+      blindRejection.needs === "image" &&
+      (blindOutputs[0] ?? "").includes("no such tool"),
+    'model-input "image" and "no such tool"',
+    JSON.stringify({ blindRejection, output: blindOutputs[0] }),
+  );
+
+  // 字节既不在缓存也不在库里：抛的是那句成品句子，不静默丢图
+  const blindModel = new ChatCompletionsModel({
+    id: "fake-model",
+    declaration: { input: ["text", "image"], tools: true },
+    baseUrl: blindFake.url,
+    apiKey: "k",
+    endpointId: "tools-endpoint",
+    assets: { fileIdOf: () => undefined, contentOf: () => undefined },
+  });
+  // `run` 是异步生成器：只有真去取第一片，拼请求体那一拍才会执行，句子也才抛得出来
+  const imageFailure = await failureOf(async () => {
+    for await (const chunk of blindModel.run({
+      messages: [
+        {
+          id: "m-image",
+          role: "user",
+          createdAt: Date.now(),
+          content: [{ type: "image", assetId: "asset-that-is-gone", mimeType: "image/png" }],
+        },
+      ],
+      tools: [],
+    })) {
+      void chunk;
+    }
+  });
+  check(
+    "50 字节不在（缓存里没有、库里也没有）时抛的是那句成品句子，不静默丢图",
+    imageFailure !== undefined &&
+      imageFailure.message === 'Cannot send image "asset-that-is-gone": its bytes are not loaded',
+    'Cannot send image "asset-that-is-gone": its bytes are not loaded',
+    imageFailure === undefined ? "no error" : JSON.stringify(imageFailure.message),
   );
 } catch (cause) {
   failures.push("the run did not finish");

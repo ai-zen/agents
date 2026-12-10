@@ -8,13 +8,15 @@
  * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条），
  * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程，
  * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端，
- * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰。
+ * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰，
+ * 第十五段看素材：看图落一份素材、代价上数得出来、引用归零才把字节删掉（别处还指着就不删）。
  *
- * 端口从宿主的 stderr 读，不猜时序；十四段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；十五段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,6 +67,19 @@ const CASCADE_ROOT = "/tmp/vslice-root-cascade";
 const CASCADE_PROJECT_DIR = resolve(CASCADE_ROOT, "proj");
 const CASCADE_CONFIG_FILE = resolve(CASCADE_ROOT, "config.json");
 const CASCADE_MODEL = "cascade-model";
+/** 第十五段自己的数据根：素材与字节的回收，与前面几段那些库分开放 */
+const ASSET_ROOT = "/tmp/vslice-root-asset";
+const ASSET_PROJECT_DIR = resolve(ASSET_ROOT, "proj");
+const ASSET_CONFIG_FILE = resolve(ASSET_ROOT, "config.json");
+const ASSET_AGENT_FILE = resolve(ASSET_ROOT, "agents", "asset-agent.json");
+const ASSET_AGENT_ID = "asset-agent";
+const ASSET_MODEL = "asset-model";
+const ASSET_PICTURE = resolve(ASSET_PROJECT_DIR, "picture.png");
+/** 1×1 的 PNG：形状合法、字节几十个，看图那一把认得出它的类型 */
+const ASSET_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 /** 项目目录里那个文件：删项目不许把它删掉 */
 const CASCADE_KEPT_FILE = resolve(CASCADE_PROJECT_DIR, "note.txt");
 /** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
@@ -336,6 +351,42 @@ async function writeCascadeRoot(baseUrl) {
 }
 
 /**
+ * 第十五段的现场：一个端点、一条收图的模型、一条放行全部工具的定义。
+ * `vision: true` 是必须的：`view_image` 只在收图的模型面前出现（装配那一道判的是这一格）。
+ */
+async function writeAssetRoot(baseUrl) {
+  const endpointId = "vslice-asset-endpoint";
+  await writeJson(ASSET_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice asset endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the asset run",
+      },
+    ],
+    models: [
+      {
+        id: ASSET_MODEL,
+        name: "Asset Model",
+        endpointId,
+        modelName: "asset-model-name",
+        family: "chat-completions",
+        vision: true,
+      },
+    ],
+    defaultModel: ASSET_MODEL,
+    language: "zh",
+  });
+  await writeJson(ASSET_AGENT_FILE, {
+    id: ASSET_AGENT_ID,
+    name: "Asset agent",
+    permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -535,7 +586,9 @@ let hostF;
 let hostG;
 let hostH;
 let hostI;
+let hostJ;
 let titleFake;
+let assetFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -2119,6 +2172,116 @@ try {
 
   // 放开端点：那一段已被删掉，卡着的连接随它一起去
   fake.hold(false);
+
+  // 15 素材域：看图落一份素材，代价上数得出来，引用归零才把字节删掉
+  await rm(ASSET_ROOT, { recursive: true, force: true });
+  await mkdir(ASSET_PROJECT_DIR, { recursive: true });
+  await writeFile(ASSET_PICTURE, ASSET_PNG);
+  // 三段会话各看一眼同一张图：三把工具调用、三句收尾，按序回
+  const viewing = {
+    toolCalls: [
+      {
+        id: "view-1",
+        name: "view_image",
+        arguments: JSON.stringify({ path_or_url: "picture.png" }),
+      },
+    ],
+  };
+  assetFake = await startFakeLlm({
+    port: 0,
+    replies: [
+      viewing,
+      { content: "看到了" },
+      viewing,
+      { content: "看到了" },
+      viewing,
+      { content: "看到了" },
+    ],
+  });
+  await writeAssetRoot(assetFake.url);
+
+  hostJ = startHost(assetFake.url, ASSET_ROOT);
+  const urlJ = await hostJ.url;
+  console.log(`host J ${urlJ} (data root ${ASSET_ROOT})`);
+
+  const wsClientJ = createWSClient({ url: urlJ });
+  stops.push(() => wsClientJ.close());
+  const clientJ = createTRPCClient({ links: [wsLink({ client: wsClientJ })] });
+  const projectJ = await clientJ["workspace.ensure"].mutate({ cwd: ASSET_PROJECT_DIR });
+  const blobFile = resolve(
+    ASSET_ROOT,
+    "assets",
+    createHash("sha256").update(ASSET_PNG).digest("hex"),
+  );
+  const blobThere = () => statSync(blobFile, { throwIfNoEntry: false }) !== undefined;
+
+  /** 一段会话：看一眼那张图，交回它自己那两回读到的代价 */
+  async function viewingSession(name) {
+    const born = await clientJ["session.create"].mutate({
+      workspaceId: projectJ.workspace.id,
+      agentId: ASSET_AGENT_ID,
+    });
+    // 先自己起个名字：自动起名会另发一次请求，把按序回复的那几个假端点搅乱
+    await clientJ["session.rename"].mutate({ sessionId: born.session.id, name });
+    const before = await clientJ["session.cost"].query({ sessionId: born.session.id });
+    await clientJ["session.wake"].mutate({ sessionId: born.session.id });
+    const stream = subscribeUpdates(clientJ, born.session.id);
+    await stream.until(
+      () => stream.updates.length > 0,
+      "the snapshot frame of the viewing session",
+    );
+    await clientJ["session.push"].mutate({ sessionId: born.session.id, text: "看看这张图" });
+    await stream.until(
+      () => turnEnd(stream.updates, 0) !== undefined,
+      "the turn of the viewing session",
+    );
+    const after = await clientJ["session.cost"].query({ sessionId: born.session.id });
+    return { id: born.session.id, before, after };
+  }
+
+  const alone = await viewingSession("一个人看图的那一段");
+  console.log(`session.cost (after view_image) -> ${JSON.stringify(alone.after)}`);
+  check(
+    "15.1 一段会话 view_image 一次：session.cost 的 assets 从 0 变成 1，数据根的 assets 目录里落了一份字节",
+    alone.before.assets === 0 && alone.after.assets === 1 && blobThere(),
+    "assets 0 then 1, and one blob on disk",
+    JSON.stringify({ before: alone.before, after: alone.after, blob: blobThere() }),
+  );
+
+  const aloneDeleted = await clientJ["session.delete"].mutate({ sessionId: alone.id });
+  console.log(`session.delete (the only user of the image) -> ${JSON.stringify(aloneDeleted)}`);
+  check(
+    "15.2 那一段是这份素材唯一的引用者：删掉之后 blobs 里那个文件跟着没了",
+    !blobThere(),
+    "no blob left under the data root",
+    `deleted=${JSON.stringify(aloneDeleted)} blob=${blobThere()}`,
+  );
+
+  const keeper = await viewingSession("还留着的那一段");
+  const sharer = await viewingSession("另一个也在看同一张图的那一段");
+  const blobCount = readdirSync(resolve(ASSET_ROOT, "assets")).length;
+  check(
+    "15.3 两段会话看的是同一张图：字节只落一份（内容摘要去重），两段的代价都是 1",
+    keeper.after.assets === 1 && sharer.after.assets === 1 && blobCount === 1,
+    "one blob on disk and assets 1 for both",
+    JSON.stringify({ keeper: keeper.after, sharer: sharer.after, blobCount }),
+  );
+
+  await clientJ["session.delete"].mutate({ sessionId: keeper.id });
+  check(
+    "15.4 另一段还指着同一张图：删掉其中一段之后，那个文件还在",
+    blobThere(),
+    "the blob is still there",
+    `blob=${blobThere()}`,
+  );
+
+  await clientJ["session.delete"].mutate({ sessionId: sharer.id });
+  check(
+    "15.5 最后一段也删掉：引用归零的那一刻，那个文件才没了",
+    !blobThere(),
+    "no blob left under the data root",
+    `blob=${blobThere()}`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -2133,7 +2296,9 @@ try {
   await stopHost(hostG);
   await stopHost(hostH);
   await stopHost(hostI);
+  await stopHost(hostJ);
   if (titleFake !== undefined) await titleFake.close();
+  if (assetFake !== undefined) await assetFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -2141,5 +2306,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all fourteen steps passed");
+  console.log("all fifteen steps passed");
 }

@@ -4,6 +4,7 @@ import { Agent, Message, newMessageId } from "@ai-zen/agents-core";
 import type { AgentNS, Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import { assetIdsOf } from "../asset/Assets.js";
 import { HostError } from "../shared/hostError.js";
 import type { InboxEntry, MessageRow } from "../store/Store.js";
 import type { SessionRow } from "./records.js";
@@ -15,7 +16,7 @@ import type { SessionUpdate } from "./updates.js";
  * 这里会出什么错：行每次现取，谁想让会话出现在某处却只把行递过去，那一处就永远看不到 agent 的
  * 状态与正在拼的那条消息。
  */
-export type SessionDeps = Pick<App, "sessions" | "store">;
+export type SessionDeps = Pick<App, "sessions" | "store" | "assets">;
 
 export class Session {
   /** 唤醒时造一次，之后一直是同一个：会话还没结束，它手里的历史与订阅都指着它 */
@@ -99,6 +100,10 @@ export class Session {
       else for (const entry of stale) this.store.inbox.delete(entry.id);
     }
     this.agent.restore(history, pending.map(queuedMessage));
+    // 历史里引用到的素材一并装进内存：之后拼请求体那一拍不碰盘，同一段历史重发一次也逐字节相同
+    for (const message of history) {
+      for (const assetId of assetIdsOf(message.content)) this.app.assets.remember(assetId);
+    }
   }
 
   /**

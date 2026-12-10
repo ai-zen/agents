@@ -18,7 +18,7 @@ import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
 import type { SessionRow } from "./records.js";
 
-export type TitleDeps = Pick<App, "sessions" | "store" | "config" | "definitions">;
+export type TitleDeps = Pick<App, "sessions" | "store" | "config" | "definitions" | "assets">;
 
 /** 交给模型的是最近这么多个字符的正文 */
 const EXCERPT_CHARS = 2000;

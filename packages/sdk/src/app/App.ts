@@ -1,6 +1,7 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
 import type { Model } from "@ai-zen/agents-core";
 
+import { Assets } from "../asset/Assets.js";
 import { Config, type ConfigFile } from "../config/Config.js";
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "../events.js";
@@ -53,6 +54,8 @@ export class App {
 
   readonly config: Config;
   readonly definitions: Definitions;
+  /** 素材域：一份字节一行，字节按内容摘要落在 `blobs` 上 */
+  readonly assets: Assets;
 
   readonly workspaces: Workspaces;
   readonly sessions: Sessions;
@@ -71,6 +74,7 @@ export class App {
     this.model = deps.model;
     this.config = new Config(deps.config);
     this.definitions = new Definitions({ paths: this.paths });
+    this.assets = new Assets(this);
     // 会话与项目互相要对方（装配要项目的活物，删项目要删会话）：把根递过去，各自在调用那一刻才取那一格
     this.sessions = new Sessions(this);
     this.workspaces = new Workspaces(this);

@@ -1,6 +1,7 @@
 /** 存储契约：八个问题组加一个事务口与一个关闭口，另加按内容寻址的字节通道。 */
 import type { AgentNS } from "@ai-zen/agents-core";
 
+import type { AssetRow } from "../asset/records.js";
 import type { SessionRow } from "../session/records.js";
 import type { WorkspaceRow } from "../workspace/records.js";
 
@@ -80,8 +81,22 @@ export interface InboxStore {
 /** 通知行那一组。本域搬用时才填方法 */
 export interface NoticesStore {}
 
-/** 素材行那一组。本域搬用时才填方法 */
-export interface AssetsStore {}
+/**
+ * 素材行那一组，另加两格「素材与端点的关联」。
+ * 关联不另开一组：唯一键是 `(assetId, endpointId)`，它答的问题是「这份素材在这台端点上叫什么」，
+ * 与素材行本身是同一件事的两面。
+ * 这里会出什么错：把关联表做成素材行上的一格对象 —— 一台宿主连着几个端点时，每次写都会把别人
+ * 刚记下的那一格覆盖掉。
+ */
+export interface AssetsStore {
+  get(id: string): AssetRow | undefined;
+  put(row: AssetRow): void;
+  delete(id: string): void;
+  list(): AssetRow[];
+  /** 这一对已经有结论就换掉它，同一对只留一行 */
+  putFile(assetId: string, endpointId: string, fileId: string): void;
+  fileIdOf(assetId: string, endpointId: string): string | undefined;
+}
 
 /** 令牌行那一组。本域搬用时才填方法 */
 export interface CredentialsStore {}

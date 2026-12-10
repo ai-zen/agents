@@ -1,7 +1,7 @@
 /** `exec`：跑一条 shell 命令。 */
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Config } from "../config/Config.js";
+import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, positiveArg, stringArg } from "./args.js";
 import { commandOutputContent } from "./commandOutput.js";
 import { runCommand } from "./commandRun.js";
@@ -27,7 +27,7 @@ export class ExecTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly config: Config) {}
+  constructor(private readonly deps: ToolDeps) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
     const args = objectArg(input);
@@ -49,7 +49,7 @@ export class ExecTool implements Tool {
     return await commandOutputContent({
       tool: "exec",
       result,
-      limit: this.config.maxToolOutput,
+      limit: this.deps.config.maxToolOutput,
     });
   }
 }

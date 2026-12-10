@@ -362,19 +362,25 @@ export class Agent {
     return results;
   }
 
-  /** 一次调用交回一条 `role: "tool"` 的消息：无论出什么事，正文都是一句能读懂的话 */
+  /** 一次调用交回一条 `role: "tool"` 的消息：无论出什么事，正文都是模型读得懂的东西 */
   private async runTool(call: AgentNS.ToolCall, signal: AbortSignal): Promise<AgentNS.Message> {
-    const text = await this.invokeTool(call, signal);
-    const message = new Message({ role: "tool", content: [{ type: "text", text }] });
+    const output = await this.invokeTool(call, signal);
+    // 一段文字折成一个文本块；工具交回来的块（看图的图片块）原样摆进正文
+    const content =
+      typeof output === "string" ? [{ type: "text" as const, text: output }] : [...output];
+    const message = new Message({ role: "tool", content });
     if (call.id !== undefined) message.tool_call_id = call.id;
     return message;
   }
 
   /**
-   * 一次调用的结果正文：名字不认识、参数不是 JSON、工具自己抛了，都折成一句话交回去。
+   * 一次调用的结果：名字不认识、参数不是 JSON、工具自己抛了，都折成一句话交回去。
    * 工具的错误不该停这一轮 —— 模型要能看见它错了，并且自己决定是换一个参数还是换一条路。
    */
-  private async invokeTool(call: AgentNS.ToolCall, signal: AbortSignal): Promise<string> {
+  private async invokeTool(
+    call: AgentNS.ToolCall,
+    signal: AbortSignal,
+  ): Promise<string | readonly AgentNS.ContentBlock[]> {
     const name = call.function?.name ?? "";
     const tool = this.tools.find((candidate) => candidate.name === name);
     if (tool === undefined) return `Cannot call "${name}": no such tool`;

@@ -1,4 +1,8 @@
 /** SDK 的公开出口：根、域、存储契约、登记表、过程表与它们的行形状。 */
+export { Assets, assetIdsOf } from "./asset/Assets.js";
+export type { AssetDeps, NewAsset } from "./asset/Assets.js";
+export { assetRowSchema } from "./asset/records.js";
+export type { AssetRow } from "./asset/records.js";
 export type { AppDeps, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
 export { builtinSource } from "./builtin/BuiltinSource.js";
@@ -36,6 +40,7 @@ export { titleOutcomeSchema } from "./session/title.js";
 export type { TitleOutcome } from "./session/title.js";
 export { Sessions } from "./session/Sessions.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
+export { FileBlobs } from "./store/FileBlobs.js";
 export { borrowedSchema } from "./api/Procedures.js";
 export { HostError, internalError } from "./shared/hostError.js";
 export type { HostErrorCategory } from "./shared/hostError.js";

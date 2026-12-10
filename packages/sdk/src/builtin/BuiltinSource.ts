@@ -9,7 +9,6 @@
 import type { Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
-import type { Config } from "../config/Config.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { BatchEditTool } from "./BatchEditTool.js";
 import { CopyTool } from "./CopyTool.js";
@@ -28,10 +27,14 @@ import { RenameTool } from "./RenameTool.js";
 import { RmTool } from "./RmTool.js";
 import { SleepTool } from "./SleepTool.js";
 import { SpawnTool } from "./SpawnTool.js";
+import { ViewImageTool } from "./ViewImageTool.js";
 import { WriteTool } from "./WriteTool.js";
 
+/** 内置工具从根上拿的那几格：输出上限、以及 "看图" 要落进去的素材域 */
+export type ToolDeps = Pick<App, "config" | "assets">;
+
 /** 注册表：这里的顺序就是它们出现在模型面前的那个次序 */
-const TOOL_CLASSES: readonly (new (config: Config) => Tool)[] = [
+const TOOL_CLASSES: readonly (new (deps: ToolDeps) => Tool)[] = [
   CwdTool,
   ReadTool,
   InspectFileTool,
@@ -50,10 +53,11 @@ const TOOL_CLASSES: readonly (new (config: Config) => Tool)[] = [
   EditTool,
   SpawnTool,
   SleepTool,
+  ViewImageTool,
 ];
 
 /** 一台宿主一份：来源按目录登记一次，实例在第一次被问到候选时才造 */
-export function builtinSource(app: Pick<App, "config">): Source {
+export function builtinSource(app: ToolDeps): Source {
   return new BuiltinSource(app);
 }
 
@@ -61,7 +65,7 @@ class BuiltinSource implements Source {
   readonly id = "builtin";
   private instances: readonly Tool[] | undefined;
 
-  constructor(private readonly app: Pick<App, "config">) {}
+  constructor(private readonly app: ToolDeps) {}
 
   /** 这一批是静态的：不连服务器、不读目录，发现这一步没有事可做 */
   async discover(): Promise<void> {}
@@ -82,7 +86,7 @@ class BuiltinSource implements Source {
   }
 
   private get list(): readonly Tool[] {
-    this.instances ??= TOOL_CLASSES.map((Cls) => new Cls(this.app.config));
+    this.instances ??= TOOL_CLASSES.map((Cls) => new Cls(this.app));
     return this.instances;
   }
 }
