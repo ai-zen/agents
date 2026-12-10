@@ -1,7 +1,7 @@
 /**
- * 纵切自验：起一台假模型端点与一台真宿主，走三段 —— 空表、建会话、收到一条流。
+ * 纵切自验：起一台假模型端点与一台真宿主，走四段 —— 空表、建会话、收到一条流、握手与拒绝。
  *
- * 端口从宿主的 stderr 读，不猜时序；三段都过退出码 0，任何一段不过退出码 1 并说清期望与实际。
+ * 端口从宿主的 stderr 读，不猜时序；四段都过退出码 0，任何一段不过退出码 1 并说清期望与实际。
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
@@ -216,6 +216,68 @@ try {
     'no state "pending", no usage and no finish_reason',
     leaked.length === 0 ? "nothing leaked" : JSON.stringify(leaked),
   );
+
+  // 4.1 握手：协议版本、过程名、模块名
+  const hello = await client["host.initialize"].query();
+  const wanted = [
+    "workspace.list",
+    "session.create",
+    "session.push",
+    "session.update",
+    "host.initialize",
+  ];
+  const absent = wanted.filter((name) => !hello.procedures.includes(name));
+  check(
+    "4.1 host.initialize 报 protocolVersion 1，过程名里含那五条，modules 是空数组",
+    hello.protocolVersion === 1 &&
+      absent.length === 0 &&
+      Array.isArray(hello.modules) &&
+      hello.modules.length === 0,
+    `protocolVersion 1, procedures containing ${wanted.join(", ")}, modules []`,
+    `protocolVersion ${hello.protocolVersion}, absent ${JSON.stringify(absent)}, modules ${JSON.stringify(hello.modules)}`,
+  );
+
+  // 4.2 表上没有的名字：宿主必须回一条带分类的错误，不是静默等超时
+  let unknown;
+  try {
+    await client["nope.nothing"].query();
+  } catch (cause) {
+    unknown = cause;
+  }
+  const unknownData = unknown?.data ?? {};
+  check(
+    '4.2 叫一个表上没有的名字收到一条错误，hostCategory 是 "not-found" 或 "unsupported"，message 非空',
+    unknown !== undefined &&
+      (unknownData.hostCategory === "not-found" || unknownData.hostCategory === "unsupported") &&
+      typeof unknown.message === "string" &&
+      unknown.message !== "",
+    'an error with hostCategory "not-found" or "unsupported" and a non-empty message',
+    unknown === undefined
+      ? "no error"
+      : `hostCategory ${JSON.stringify(unknownData.hostCategory)} message ${JSON.stringify(unknown.message)}`,
+  );
+
+  // 4.3 指名一段不存在的会话：码与分类都要落到线上，句子里带那个 id
+  const ghostId = "00000000-0000-4000-8000-000000000000";
+  let ghost;
+  try {
+    await client["session.push"].mutate({ sessionId: ghostId, text: "说一句话" });
+  } catch (cause) {
+    ghost = cause;
+  }
+  const ghostData = ghost?.data ?? {};
+  check(
+    "4.3 session.push 指一段不存在的会话收到 not-found / session-missing，句子里带那个 id",
+    ghost !== undefined &&
+      ghostData.hostCategory === "not-found" &&
+      ghostData.hostCode === "session-missing" &&
+      typeof ghost.message === "string" &&
+      ghost.message.includes(ghostId),
+    `hostCategory "not-found", hostCode "session-missing", message containing "${ghostId}"`,
+    ghost === undefined
+      ? "no error"
+      : `hostCategory ${JSON.stringify(ghostData.hostCategory)} hostCode ${JSON.stringify(ghostData.hostCode)} message ${JSON.stringify(ghost.message)}`,
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -234,5 +296,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all three steps passed");
+  console.log("all four steps passed");
 }

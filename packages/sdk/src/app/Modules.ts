@@ -11,6 +11,11 @@ export class Modules {
     return this.values.has(name);
   }
 
+  /** 挂着的模块名，按挂上去的先后；握手那一格靠它报「这台宿主装了哪些模块」 */
+  names(): string[] {
+    return [...this.values.keys()];
+  }
+
   set(name: string, value: unknown): void {
     if (this.values.has(name)) throw new Error(`模块重名：${name}`);
     this.values.set(name, value);

@@ -21,6 +21,8 @@ export { Session } from "./session/Session.js";
 export { Sessions } from "./session/Sessions.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { borrowedSchema } from "./api/Procedures.js";
+export { HostError, internalError } from "./shared/hostError.js";
+export type { HostErrorCategory } from "./shared/hostError.js";
 export { MemoryStore } from "./store/MemoryStore.js";
 export type {
   AssetsStore,
