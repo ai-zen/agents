@@ -1,0 +1,30 @@
+/** SDK 的公开出口：根、域、存储契约、登记表与它们的行形状。 */
+export type { AppDeps, ConfigFile, Paths } from "./app/App.js";
+export { App } from "./app/App.js";
+export { Modules } from "./app/Modules.js";
+export type { Middleware, StageName } from "./app/Pipelines.js";
+export { Pipelines } from "./app/Pipelines.js";
+export type { RouteTable } from "./app/Routes.js";
+export { Routes } from "./app/Routes.js";
+export type { AppEvent, AppEventName, EventHandler } from "./events.js";
+export { Events } from "./events.js";
+export type { SessionNameSource, SessionRow } from "./session/records.js";
+export { Session } from "./session/Session.js";
+export { Sessions } from "./session/Sessions.js";
+export { MemoryBlobs } from "./store/MemoryBlobs.js";
+export { MemoryStore } from "./store/MemoryStore.js";
+export type {
+  AssetsStore,
+  Blobs,
+  CredentialsStore,
+  InboxStore,
+  MessagesStore,
+  NoticesStore,
+  SearchStore,
+  SessionsStore,
+  Store,
+  WorkspacesStore,
+} from "./store/Store.js";
+export type { WorkspaceRow } from "./workspace/records.js";
+export { Workspace } from "./workspace/Workspace.js";
+export { Workspaces } from "./workspace/Workspaces.js";

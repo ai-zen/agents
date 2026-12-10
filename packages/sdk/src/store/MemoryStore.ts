@@ -1,0 +1,172 @@
+/** 存储契约的内存实现：八组都用 Map 撑着，进程一重启全部消失。 */
+import type { SessionRow } from "../session/records.js";
+import type {
+  AssetsStore,
+  CredentialsStore,
+  InboxStore,
+  MessagesStore,
+  NoticesStore,
+  SearchStore,
+  SessionsStore,
+  Store,
+  WorkspacesStore,
+} from "./Store.js";
+import type { WorkspaceRow } from "../workspace/records.js";
+
+/** 一条消息在内存里的落脚处：它属于哪段会话，以及那一整条载荷。 */
+interface MessageSlot {
+  sessionId: string;
+  message: unknown;
+}
+
+/** 一条待取件在内存里的落脚处：它的 id 与那一整条载荷。 */
+interface InboxSlot {
+  id: string;
+  entry: unknown;
+}
+
+/**
+ * 内存实现：重启即丢，库里那一份账在进程退出时一并消失。
+ * 这里会出什么错：有人拿它跑真实使用，重启之后会话与消息一条都不剩。
+ */
+export class MemoryStore implements Store {
+  private readonly workspaceRows = new Map<string, WorkspaceRow>();
+  private readonly sessionRows = new Map<string, SessionRow>();
+  private readonly messageRows = new Map<string, MessageSlot>();
+  /** 每段会话里消息 id 的插入顺序：listBySession 的次序就是这一份 */
+  private readonly messageSeq = new Map<string, string[]>();
+  private readonly inboxRows = new Map<string, InboxSlot[]>();
+
+  readonly workspaces: WorkspacesStore = {
+    get: (id) => this.workspaceRows.get(id),
+    byCwd: (cwd) => {
+      for (const row of this.workspaceRows.values()) {
+        if (row.cwd === cwd) return row;
+      }
+      return undefined;
+    },
+    put: (row) => {
+      for (const existing of this.workspaceRows.values()) {
+        if (existing.id !== row.id && existing.cwd === row.cwd) {
+          throw new Error(`这个目录已经有一行项目了：${row.cwd}`);
+        }
+      }
+      this.workspaceRows.set(row.id, row);
+    },
+    // 后建的排在前面；同一毫秒建的两行保持先后插入的次序
+    list: () => [...this.workspaceRows.values()].sort((a, b) => b.createdAt - a.createdAt),
+    delete: (id) => {
+      this.workspaceRows.delete(id);
+    },
+  };
+
+  readonly sessions: SessionsStore = {
+    get: (id) => this.sessionRows.get(id),
+    put: (row) => {
+      this.sessionRows.set(row.id, row);
+    },
+    // 置顶优先、updatedAt 倒序；updatedAt 撞在同一毫秒时用 createdAt 兜底，
+    // 否则同一批建出来的两段会话每次列出来的先后都可能不一样
+    listByWorkspace: (workspaceId) =>
+      [...this.sessionRows.values()]
+        .filter((row) => row.workspaceId === workspaceId)
+        .sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
+          return b.createdAt - a.createdAt;
+        }),
+    delete: (id) => {
+      this.sessionRows.delete(id);
+    },
+  };
+
+  readonly messages: MessagesStore = {
+    upsert: (sessionId, message) => {
+      const id = (message as { id?: unknown } | null | undefined)?.id;
+      if (typeof id !== "string") {
+        throw new Error(`消息载荷没有字符串 id，内存实现按 id 建键：${sessionId}`);
+      }
+      const known = this.messageRows.has(id);
+      this.messageRows.set(id, { sessionId, message });
+      // 同一条 id 反复写只换载荷，不动它在会话里的位置
+      if (known) return;
+      const seq = this.messageSeq.get(sessionId);
+      if (seq === undefined) {
+        this.messageSeq.set(sessionId, [id]);
+        return;
+      }
+      seq.push(id);
+    },
+    get: (id) => this.messageRows.get(id)?.message,
+    listBySession: (sessionId, options) => {
+      const seq = this.messageSeq.get(sessionId);
+      if (seq === undefined) return [];
+      const after = options?.after;
+      const at = after === undefined ? -1 : seq.indexOf(after);
+      const ids = at < 0 ? seq : seq.slice(at + 1);
+      const out: unknown[] = [];
+      for (const id of ids) {
+        const slot = this.messageRows.get(id);
+        if (slot !== undefined) out.push(slot.message);
+      }
+      return out;
+    },
+    deleteBySession: (sessionId) => {
+      const seq = this.messageSeq.get(sessionId);
+      if (seq === undefined) return;
+      for (const id of seq) this.messageRows.delete(id);
+      this.messageSeq.delete(sessionId);
+    },
+  };
+
+  readonly inbox: InboxStore = {
+    insert: (sessionId, entry) => {
+      const id = (entry as { id?: unknown } | null | undefined)?.id;
+      if (typeof id !== "string") {
+        throw new Error(`待取件没有字符串 id，内存实现按 id 删除：${sessionId}`);
+      }
+      const list = this.inboxRows.get(sessionId);
+      if (list === undefined) {
+        this.inboxRows.set(sessionId, [{ id, entry }]);
+        return;
+      }
+      list.push({ id, entry });
+    },
+    listBySession: (sessionId) => {
+      const list = this.inboxRows.get(sessionId);
+      if (list === undefined) return [];
+      return list.map((slot) => slot.entry);
+    },
+    delete: (id) => {
+      for (const [sessionId, list] of this.inboxRows) {
+        const at = list.findIndex((slot) => slot.id === id);
+        if (at < 0) continue;
+        list.splice(at, 1);
+        if (list.length === 0) this.inboxRows.delete(sessionId);
+        return;
+      }
+    },
+    clear: (sessionId) => {
+      this.inboxRows.delete(sessionId);
+    },
+  };
+
+  // 四组的方法还没定，各自先是一个空对象
+  readonly notices: NoticesStore = {};
+  readonly assets: AssetsStore = {};
+  readonly credentials: CredentialsStore = {};
+  readonly search: SearchStore = {};
+
+  /** 内存实现没有事务可言：work 跑完就算，中途抛错也没有东西要回滚 */
+  batch<T>(work: () => T): T {
+    return work();
+  }
+
+  close(): void {
+    this.workspaceRows.clear();
+    this.sessionRows.clear();
+    this.messageRows.clear();
+    this.messageSeq.clear();
+    this.inboxRows.clear();
+  }
+}
