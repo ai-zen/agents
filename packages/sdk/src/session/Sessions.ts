@@ -1,3 +1,5 @@
+import { AgentError, newMessageId } from "@ai-zen/agents-core";
+
 import type { App } from "../app/App.js";
 import type { SessionRow } from "./records.js";
 import { Session } from "./Session.js";
@@ -5,10 +7,10 @@ import { Session } from "./Session.js";
 /**
  * 会话那一对表：行永远在，活物有 agent 才有。
  *
- * 这里会出什么错：wake() 造出来的活物今天没有 agent（内核还没搬），
- * 它只能用来读行；拿它去跑一轮之前必须先装配。
+ * 这里会出什么错：唤醒要一个模型，而宿主可以没有模型（端点没配）；那一处不报错而是造一个空
+ * 执行体，失败会推迟到第一次投递，句子就从「没有模型」变成「连接被拒」。
  */
-export type SessionsDeps = Pick<App, "store">;
+export type SessionsDeps = Pick<App, "store" | "model">;
 
 export class Sessions {
   private readonly live = new Map<string, Promise<Session>>();
@@ -30,11 +32,44 @@ export class Sessions {
     return this.live.get(id);
   }
 
-  /** 唤醒：live 表只由这一处写；同一段会话两次唤醒拿到的是同一个 promise */
+  /**
+   * 建一行并落库。名字取当前时刻的 ISO 串：用户还没给它起名，这一格要有个能读的占位。
+   * 这里会出什么错：`updatedAt` 不给成 `createdAt`，列表的倒序会把这行排到别处去。
+   */
+  create(input: { workspaceId: string }): SessionRow {
+    const at = Date.now();
+    const row: SessionRow = {
+      id: newMessageId(),
+      workspaceId: input.workspaceId,
+      name: new Date(at).toISOString(),
+      nameSource: "default",
+      pinned: false,
+      agentId: newMessageId(),
+      modelId: null,
+      thinkingLevel: null,
+      lineage: null,
+      createdAt: at,
+      updatedAt: at,
+      ext: {},
+    };
+    this.app.store.sessions.put(row);
+    return row;
+  }
+
+  /**
+   * 唤醒：live 表只由这一处写；同一段会话两次唤醒拿到的是同一个 promise。
+   * 模型是唤醒的必需品：没有它就在这一处停下来，不把失败推到第一次投递。
+   */
   wake(id: string): Promise<Session> {
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
-    const created = Promise.resolve(new Session({ sessions: this }, id));
+
+    const model = this.app.model;
+    if (model === undefined) {
+      throw new AgentError("model-missing", `Cannot wake session "${id}": the host has no model`);
+    }
+
+    const created = Promise.resolve(new Session({ sessions: this }, id, model));
     this.live.set(id, created);
     return created;
   }

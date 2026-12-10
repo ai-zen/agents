@@ -1,0 +1,38 @@
+import type { AgentNS } from "./AgentNS.js";
+
+/** 一名模型的事实：能收哪些模态、会不会发工具调用 */
+export interface ModelDeclaration {
+  readonly input: readonly ("text" | "image" | "file")[];
+  readonly tools: boolean;
+}
+
+/** 一次请求：整段历史交给模型；工具声明这一笔恒为空，工具面那一步才填得上 */
+export interface ChatRequest {
+  readonly messages: readonly AgentNS.Message[];
+  readonly tools: readonly unknown[];
+}
+
+/**
+ * 模型适配的契约。一趟请求由三个钩子串成：拼请求体、发出去、把回来的流译成增量。
+ * 这里会出什么错：`post` 的返回值若被先整体读完再交给 `formatStream`，流式就退化成一次性返回 ——
+ * 症状只是界面上「字一次性跳出来」，没有任何一处报错。
+ */
+export abstract class Model {
+  abstract readonly id: string;
+  abstract readonly declaration: ModelDeclaration;
+
+  async *run(request: ChatRequest, signal?: AbortSignal): AsyncIterable<AgentNS.Delta> {
+    const body = this.formatBody(request);
+    const response = await this.post(body, signal);
+    yield* this.formatStream(response);
+  }
+
+  /** 请求体这一族怎么摆 */
+  protected abstract formatBody(request: ChatRequest): unknown;
+
+  /** 发出去；非 2xx 在这一步变成 `AgentError` */
+  protected abstract post(body: unknown, signal?: AbortSignal): Promise<Response>;
+
+  /** 回来的流译成增量；一片一条，收尾帧之后结束 */
+  protected abstract formatStream(response: Response): AsyncIterable<AgentNS.Delta>;
+}

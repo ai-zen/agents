@@ -12,11 +12,15 @@ export { procedure } from "./api/Procedures.js";
 export type { HandlerContext, HandlersOf, Procedure, ProcedureTable } from "./api/Procedures.js";
 export type { AppEvent, AppEventName, EventHandler } from "./events.js";
 export { Events } from "./events.js";
+export { ChatCompletionsModel } from "./models/ChatCompletionsModel.js";
+export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.js";
+export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
 export { sessionNameSourceSchema, sessionRowSchema } from "./session/records.js";
 export type { SessionNameSource, SessionRow } from "./session/records.js";
 export { Session } from "./session/Session.js";
 export { Sessions } from "./session/Sessions.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
+export { borrowedSchema } from "./api/Procedures.js";
 export { MemoryStore } from "./store/MemoryStore.js";
 export type {
   AssetsStore,

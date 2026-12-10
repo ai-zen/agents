@@ -1,0 +1,14 @@
+import type { AgentNS } from "./AgentNS.js";
+
+/**
+ * 一片增量拼进整条消息，就地改并交回同一个对象。
+ * 这里会出什么错：换一个新对象交回去，已经握住这条消息的引用（订阅方、事件载荷、界面上的那一份）
+ * 会一直看着不再更新的旧对象；正文按覆盖而不是追加，流到一半时前面的字就没了。
+ */
+export function applyChunk(message: AgentNS.Message, delta: AgentNS.Delta): AgentNS.Message {
+  if (delta.content !== undefined) message.content += delta.content;
+  if (delta.role !== undefined) message.role = delta.role;
+  if (delta.finish_reason !== undefined) message.finish_reason = delta.finish_reason;
+  if (delta.usage !== undefined) message.usage = delta.usage;
+  return message;
+}

@@ -1,4 +1,6 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
+import type { Model } from "@ai-zen/agents-core";
+
 import { Events, type AppEventName, type EventHandler } from "../events.js";
 import { Sessions } from "../session/Sessions.js";
 import type { Blobs, Store } from "../store/Store.js";
@@ -35,6 +37,8 @@ export interface AppDeps {
   readonly blobs: Blobs;
   readonly config: ConfigFile;
   readonly paths: Paths;
+  /** 这台宿主用的模型；没有模型的宿主照样起得来，唤醒会话时才会报错 */
+  readonly model?: Model;
 }
 
 /**
@@ -46,6 +50,7 @@ export class App {
   readonly blobs: Blobs;
   readonly config: ConfigFile;
   readonly paths: Paths;
+  readonly model: Model | undefined;
 
   readonly workspaces: Workspaces;
   readonly sessions: Sessions;
@@ -60,8 +65,9 @@ export class App {
     this.blobs = deps.blobs;
     this.config = deps.config;
     this.paths = deps.paths;
+    this.model = deps.model;
     this.workspaces = new Workspaces({ store: this.store });
-    this.sessions = new Sessions({ store: this.store });
+    this.sessions = new Sessions({ store: this.store, model: this.model });
   }
 
   /** 干预：进这一阶段的动作都可以改入参、拒、短路、包裹前后 */

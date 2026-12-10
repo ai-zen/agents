@@ -2,7 +2,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { App, MemoryBlobs, MemoryStore, type ConfigFile } from "@ai-zen/agents-sdk";
+import {
+  App,
+  ChatCompletionsModel,
+  MemoryBlobs,
+  MemoryStore,
+  type ConfigFile,
+} from "@ai-zen/agents-sdk";
 import { serveHost } from "./api/server.js";
 import { pathsFor, resolveDataRoot } from "./paths.js";
 
@@ -106,6 +112,23 @@ async function waitForSignal(): Promise<void> {
   });
 }
 
+/**
+ * 这台宿主用的模型：地址与钥匙从环境变量读，两样都在才有模型。
+ * 这里会出什么错：只给了一半就当模型可用，请求会打到空地址上，失败句子说的是「连接被拒」，
+ * 与真正的原因（端点没配）隔了一层。
+ */
+function modelFromEnv(): ChatCompletionsModel | undefined {
+  const baseUrl = process.env.FAKE_LLM_URL;
+  const apiKey = process.env.FAKE_LLM_KEY;
+  if (baseUrl === undefined || baseUrl === "" || apiKey === undefined) return undefined;
+  return new ChatCompletionsModel({
+    id: "fake-model",
+    declaration: { input: ["text"], tools: false },
+    baseUrl,
+    apiKey,
+  });
+}
+
 async function serve(options: ServeOptions): Promise<number> {
   const paths = pathsFor(options.dataRoot);
   const app = new App({
@@ -114,6 +137,7 @@ async function serve(options: ServeOptions): Promise<number> {
     blobs: new MemoryBlobs(),
     config: configFileAt(paths.configFile),
     paths,
+    model: modelFromEnv(),
   });
 
   await app.start();
