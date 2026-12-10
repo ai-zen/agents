@@ -187,19 +187,19 @@
 | 编号 | 行为 | 证据 | PRD 落点 | 新落点 |
 |---|---|---|---|---|
 | 6.1 | 22 把内置工具无条件注册，能不能用由工具自己声明（不是用户决定）；工具名与分组就是这 22 个。 | `reference/agents/packages/sdk/src/scope/plugins/builtin/index.ts:27-53`（`BUILTIN_TOOL_CLASSES` 22 项）；`reference/agents/docs/zh/capabilities.md:138-146`（22 个，分三组） | 3.1（「22 种内置工具无条件注册」＋三组清单） | 待落点 |
-| 6.2 | `cwd` 零参数，回答的是这段会话所在的那个目录，不是宿主进程的当前目录。 | `builtin/CwdTool.ts:7`（`name: "cwd"`）、`:21-23`（`return this.env.cwd`） | 3.1（「`cwd`（在哪）」） | 待落点 |
-| 6.3 | `read` 按范围分批读；文件超过 300 KiB 直接拒绝读取（这条尺子与工具输出上限无关），拒绝时说清是多少字节。 | `builtin/ReadTool.ts:42-44`（`stats.size > 300 * 1024` 抛错）；`:9`（工具名） | 3.1（「`read`（能按范围分批读）」）；300 KiB 这条数缺，见 `dev-docs/TOOLS.md` 判据表 | 待落点 |
-| 6.4 | `read` 读出来的正文超过输出上限时只警告、不落盘，并告诉模型这个文件多少行多少字符、该用 `range` 怎么分批。 | `builtin/ReadTool.ts:58-68` | 3.1（「只警告不落盘：`read` 超限提示改用 `range` 分批读」） | 待落点 |
-| 6.5 | `inspect_file` 只勘察结构（行数、字符数、最长行的列数与行号、平均列宽、行尾风格），流式扫、不把整份读进内存，所以不受 `read` 那条 300 KiB 限制。 | `builtin/InspectFileTool.ts:36-38`（描述里那句承诺）；`:39-54`（参数表） | 3.1（「`inspect_file`（勘察结构…不读内容）」） | 待落点 |
-| 6.6 | `inspect_file` 的逐行列宽明细超限时只回概况加一句「明细太大、没落盘」，并指路 `find_text` + `range`。 | `builtin/InspectFileTool.ts:86-99` | 3.1（「`inspect_file` 明细超限只给概况」） | 待落点 |
-| 6.7 | `write` 写盘前自动建中间目录；成功只说 `success`，失败把原始错误句子交回去。 | `builtin/WriteTool.ts:40-48` | 3.1（「`write`」） | 待落点 |
-| 6.8 | `exec` 的超时必填；超时或中断时把整组子进程收干净，结果里写明因何终止。 | `builtin/ExecTool.ts:11-24`（参数表，`timeout` 必填且不可空）、`:42-50`（跑 + 交输出）；`builtin/commandRun.ts:103-115`（`killProcessGroup`：杀的是进程组，不是只杀 shell） | 3.1（「`exec`（超时必填；超时或中断要把整组子进程收干净）」） | 待落点 |
-| 6.9 | `exec` 的 stdout 与 stderr 合计超过上限时全文分文件落盘，正文换成警告 + 头尾预览。 | `builtin/ExecTool.ts:47-50`；`builtin/outputGuard.ts:57-75`（落盘骨架：每次调用一个独立目录） | 3.1（「落盘 + 警告 + 预览：`exec`（stdout / stderr 分文件落）」） | 待落点 |
-| 6.10 | `mkdir` 不递归时建嵌套目录会报错，不静默建一半。 | `builtin/MkdirTool.ts:31-40`（`recursive ?? false`，失败回原始错误） | 3.1（「`mkdir`」） | 待落点 |
-| 6.11 | `rm` 不递归时删非空目录会报错，不静默。 | `builtin/RmTool.ts:31-40` | 3.1（「`rm`」） | 待落点 |
-| 6.12 | `glob` 的基目录不存在、或基路径是个文件时明确报错，不回一个空数组；`exclude` 没给时默认排掉 `**/node_modules/**`。 | `builtin/GlobTool.ts:49-51`（`checkBaseDirectory` 明确报错）、`:55`（缺省排除项） | 3.1（「`glob`（基目录不存在要报错，不静默返回空）」） | 待落点 |
+| 6.2 | `cwd` 零参数，回答的是这段会话所在的那个目录，不是宿主进程的当前目录。 | `builtin/CwdTool.ts:7`（`name: "cwd"`）、`:21-23`（`return this.env.cwd`） | 3.1（「`cwd`（在哪）」） | `packages/sdk/src/builtin/CwdTool.ts`（零参数，回的是 `ctx.cwd`）、`packages/sdk/src/session/Session.ts` 的 `toolContext()`（cwd 只从项目行取）。判据 `core-tools` 25 |
+| 6.3 | `read` 按范围分批读；文件超过 300 KiB 直接拒绝读取（这条尺子与工具输出上限无关），拒绝时说清是多少字节。 | `builtin/ReadTool.ts:42-44`（`stats.size > 300 * 1024` 抛错）；`:9`（工具名） | 3.1（「`read`（能按范围分批读）」）；300 KiB 这条数缺，见 `dev-docs/TOOLS.md` 判据表 | `packages/sdk/src/builtin/ReadTool.ts`：整份读先看 `stat`，超过 300 KiB 拒读并说清多少字节、指路 `range`。**换形状一处**：带 `range` 的读不受这条尺子限制——旧版连 `range` 一起拒，可它那句警告写的正是「用 `range` 分批读」，两句话自相矛盾。判据 `core-tools` 26 |
+| 6.4 | `read` 读出来的正文超过输出上限时只警告、不落盘，并告诉模型这个文件多少行多少字符、该用 `range` 怎么分批。 | `builtin/ReadTool.ts:58-68` | 3.1（「只警告不落盘：`read` 超限提示改用 `range` 分批读」） | `packages/sdk/src/builtin/ReadTool.ts`：读出正文超上限只警告、不落盘，并告诉模型这个文件有多大。判据 `core-tools` 26 |
+| 6.5 | `inspect_file` 只勘察结构（行数、字符数、最长行的列数与行号、平均列宽、行尾风格），流式扫、不把整份读进内存，所以不受 `read` 那条 300 KiB 限制。 | `builtin/InspectFileTool.ts:36-38`（描述里那句承诺）；`:39-54`（参数表） | 3.1（「`inspect_file`（勘察结构…不读内容）」） | `packages/sdk/src/builtin/InspectFileTool.ts`：只勘察结构（行数、字符数、最长行列数与行号、平均列宽、行尾），流式扫。判据 `core-tools` 27 |
+| 6.6 | `inspect_file` 的逐行列宽明细超限时只回概况加一句「明细太大、没落盘」，并指路 `find_text` + `range`。 | `builtin/InspectFileTool.ts:86-99` | 3.1（「`inspect_file` 明细超限只给概况」） | `packages/sdk/src/builtin/InspectFileTool.ts`：逐行列宽明细太大时只回概况加一句「明细太大、没落盘」 |
+| 6.7 | `write` 写盘前自动建中间目录；成功只说 `success`，失败把原始错误句子交回去。 | `builtin/WriteTool.ts:40-48` | 3.1（「`write`」） | `packages/sdk/src/builtin/WriteTool.ts`：写盘前自动建中间目录；成功只说 `success`，失败把原始错误句子交回去。判据 `core-tools` 28 |
+| 6.8 | `exec` 的超时必填；超时或中断时把整组子进程收干净，结果里写明因何终止。 | `builtin/ExecTool.ts:11-24`（参数表，`timeout` 必填且不可空）、`:42-50`（跑 + 交输出）；`builtin/commandRun.ts:103-115`（`killProcessGroup`：杀的是进程组，不是只杀 shell） | 3.1（「`exec`（超时必填；超时或中断要把整组子进程收干净）」） | `packages/sdk/src/builtin/ExecTool.ts` + `commandRun.ts`：超时必填（判不过交回一句话，不抛）；超时或中断时把整组子进程收干净（`detached` + 杀进程组），结果里写明因何终止。判据 `core-tools` 29/30 |
+| 6.9 | `exec` 的 stdout 与 stderr 合计超过上限时全文分文件落盘，正文换成警告 + 头尾预览。 | `builtin/ExecTool.ts:47-50`；`builtin/outputGuard.ts:57-75`（落盘骨架：每次调用一个独立目录） | 3.1（「落盘 + 警告 + 预览：`exec`（stdout / stderr 分文件落）」） | `packages/sdk/src/builtin/commandOutput.ts`：stdout 与 stderr 合计超上限时全文分文件落盘、正文换成警告 + 头尾预览。探针验过（未进判据） |
+| 6.10 | `mkdir` 不递归时建嵌套目录会报错，不静默建一半。 | `builtin/MkdirTool.ts:31-40`（`recursive ?? false`，失败回原始错误） | 3.1（「`mkdir`」） | `packages/sdk/src/builtin/MkdirTool.ts`：不递归时建嵌套目录报错、不静默建一半。探针验过 |
+| 6.11 | `rm` 不递归时删非空目录会报错，不静默。 | `builtin/RmTool.ts:31-40` | 3.1（「`rm`」） | `packages/sdk/src/builtin/RmTool.ts`：不递归时删非空目录报错、不静默。探针验过 |
+| 6.12 | `glob` 的基目录不存在、或基路径是个文件时明确报错，不回一个空数组；`exclude` 没给时默认排掉 `**/node_modules/**`。 | `builtin/GlobTool.ts:49-51`（`checkBaseDirectory` 明确报错）、`:55`（缺省排除项） | 3.1（「`glob`（基目录不存在要报错，不静默返回空）」） | `packages/sdk/src/builtin/GlobTool.ts` + `searchBase.ts`：基目录不存在或基路径是文件时明确报错，不回空数组。判据 `core-tools` 27 |
 | 6.13 | `glob` / `ls` / `find_text` 的结果超限时落盘成 `result.json`，正文只留头部（或头尾）预览加统计与「怎么缩小范围」。 | `builtin/GlobTool.ts:74-93`；`builtin/LsTool.ts:33-50`；`builtin/FindTextTool.ts:202-217` | 3.1（「落盘 + 警告 + 预览：`find_text`、`glob`、`ls`」） | 待落点 |
-| 6.14 | `exist` 只回 `true` / `false`：路径不在是 `false`，不是抛错。 | `builtin/ExistTool.ts:27-32` | 3.1（「`exist`」） | 待落点 |
+| 6.14 | `exist` 只回 `true` / `false`：路径不在是 `false`，不是抛错。 | `builtin/ExistTool.ts:27-32` | 3.1（「`exist`」） | `packages/sdk/src/builtin/ExistTool.ts`：路径不在回 `false`，不是抛错 |
 | 6.15 | `find_text` 的 `text` 与 `regex` 二选一，两个都没给时只回一句「给其中一个」，不扫全盘。 | `builtin/FindTextTool.ts:112-116` | 3.1（「`find_text`」）；这条兜底缺，见 `dev-docs/TOOLS.md` | 待落点 |
 | 6.16 | `find_text` 的三个缺省是 200 条匹配、300 KiB 文件、每行最多 200 字符；撞到条数上限时结果里明写「被截断」，不静默少给。 | `builtin/FindTextTool.ts:20-23`（三个缺省）、`:133-135`（撞上限即置 `truncated`）、`:150-156`（另一条路上同样置位） | 3.1（「`find_text`」）；三个数缺，见 `dev-docs/TOOLS.md` | 待落点 |
 | 6.17 | `download_file` 流式写盘、同名文件直接覆盖；HTTP 非 2xx 或响应没有 body 时如实说，不写空文件。 | `builtin/DownloadFileTool.ts:12-43`（参数表）、`:100-113`（成功时交路径、大小、类型） | 3.1（「`download_file`（流式写盘；同名文件直接覆盖）」） | 待落点 |
