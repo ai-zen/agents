@@ -143,8 +143,31 @@ export const sessionProcedures = {
       text: z.string().min(1),
       /** 客户端重投时带同一把键：同一句话不会因此多出一条消息 */
       idempotencyKey: z.string().optional(),
+      /** 急档能在两次请求之间被取走，缓档等手上这一批跑完；不给就是急档 */
+      priority: z.enum(["high", "low"]).optional(),
+      /** 不给就是用户自己说的；别人寄来的那两类才在正文顶上留一行注释 */
+      source: z.enum(["session", "background"]).optional(),
     }),
     output: z.object({ messageId: z.string() }),
+  }),
+  "session.inbox": procedure({
+    kind: "query",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: z.object({
+      entries: z.array(
+        z.object({
+          messageId: z.string(),
+          priority: z.enum(["high", "low"]),
+          source: z.enum(["user", "session", "background"]).optional(),
+          createdAt: z.number(),
+        }),
+      ),
+    }),
+  }),
+  "session.clearInbox": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string().min(1) }),
+    output: z.object({ cleared: z.number() }),
   }),
   "session.cancel": procedure({
     kind: "mutation",
@@ -400,7 +423,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 幂等键先验：长度不在 1..255 的键不是一个可用的键，拿它去查一次重投表反而会让同一件事
      * 在两次调用里表现出两种结果。
      */
-    "session.push": async ({ sessionId, text, idempotencyKey }) => {
+    "session.push": async ({ sessionId, text, idempotencyKey, priority, source }) => {
       if (
         idempotencyKey !== undefined &&
         (idempotencyKey.length === 0 || idempotencyKey.length > IDEMPOTENCY_KEY_MAX)
@@ -413,7 +436,58 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       const session = await runningSession(app, sessionId);
-      return session.push({ text, idempotencyKey });
+      return session.push({
+        text,
+        ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+        ...(priority === undefined ? {} : { priority }),
+        ...(source === undefined ? {} : { source: sourceOf(source) }),
+      });
+    },
+
+    /**
+     * 排队区看得见：读的是库里那几行，不是活物内存里的那一份。
+     * 库里那几行就是用户看到的排队区 —— 会话死了（没有活物）也照样读得到，这正是「重启之后还压在
+     * 那儿的几句」要显示给用户的那一条路。
+     * 次序是入队次序：那几句会按这个次序被取走。
+     */
+    "session.inbox": ({ sessionId }) => {
+      if (app.sessions.row(sessionId) === undefined) {
+        throw new HostError(
+          "not-found",
+          "session-missing",
+          `Cannot read the inbox of session "${sessionId}": no such session row`,
+          { entity: "session", sessionId },
+        );
+      }
+      return {
+        entries: app.store.inbox.listBySession(sessionId).map((entry) => ({
+          messageId: entry.id,
+          priority: entry.priority,
+          source: kindOf(entry.source),
+          createdAt: entry.createdAt,
+        })),
+      };
+    },
+
+    /**
+     * 清排队区（`/free`）：把还没被取走的那几条丢掉，交回条数。
+     * 活物在就两边一起清 —— 只清库，这一趟照样把它们跑掉；只清内存，重启之后那几行又回来了。
+     * 活物不在也真清：库里那几行就是用户看到的排队区，清完回条数（账 2.12）。
+     * 这里会出什么错：拿 `session.close` 顶替这一件事 —— 关掉之后这一段再也投不进话，
+     * 而用户要的只是丢下排着的那几句。
+     */
+    "session.clearInbox": async ({ sessionId }) => {
+      if (app.sessions.row(sessionId) === undefined) {
+        throw new HostError(
+          "not-found",
+          "session-missing",
+          `Cannot clear the inbox of session "${sessionId}": no such session row`,
+          { entity: "session", sessionId },
+        );
+      }
+      const live = app.sessions.get(sessionId);
+      if (live === undefined) return { cleared: app.store.inbox.clear(sessionId) };
+      return { cleared: (await live).clearInbox() };
     },
 
     /**
@@ -456,4 +530,20 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
       yield* sessionUpdates(session, sessionId);
     },
   };
+}
+
+/**
+ * 线上那一个来源标签换回内核的投递来源。
+ * 只带一个类目、不带具体名字：客户端知道「这是另一段会话寄来的」就够了，具体是哪一段要等委派
+ * 那一线把名字带上来。
+ */
+function sourceOf(kind: "session" | "background"): AgentNS.InboxSource {
+  return kind === "session"
+    ? { kind: "session", label: "别的会话" }
+    : { kind: "background", label: "后台任务" };
+}
+
+/** 反过来：内核那三档来源压成线上那一个标签；用户自己说的那一档没有标签，落成 `user` */
+function kindOf(source: AgentNS.InboxSource | undefined): "user" | "session" | "background" {
+  return source === undefined ? "user" : source.kind;
 }

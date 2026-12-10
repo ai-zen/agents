@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { Agent, Message } from "../packages/core/dist/index.js";
+import { Agent, Message, textEntry } from "../packages/core/dist/index.js";
 import { startFakeLlm } from "../packages/fake-llm/dist/index.js";
 import {
   App,
@@ -1955,6 +1955,94 @@ try {
     untouched?.tokenThresholds.handoff === 400_000 && untouched?.tokenThresholds.guard === 800_000,
     "handoff 400000 and guard 800000",
     JSON.stringify(untouched?.tokenThresholds),
+  );
+
+  // ── 第十三段：一条投递的两个档位（急档插在两次请求之间，缓档等这一批跑完）
+  // 工具跑着的时候往队列里推两条：这一拍正是「两次请求之间」，急档该在这里被取走
+  const inboxFake = await startFakeLlm({
+    port: 0,
+    replies: [
+      { toolCalls: [{ id: "p-1", name: "post_notes", arguments: "{}" }] },
+      { content: "第二段请求看完了" },
+      { content: "第三段请求看完了" },
+    ],
+  });
+  fakes.push(inboxFake);
+  const inboxModel = new ChatCompletionsModel({
+    id: "fake-model",
+    declaration: { input: ["text"], tools: true },
+    baseUrl: inboxFake.url,
+    apiKey: "core-tools",
+  });
+
+  let inboxAgent;
+  const poster = {
+    name: "post_notes",
+    description: "Push one urgent and one slow entry back while the tools run",
+    parameters: { type: "object", properties: {} },
+    call: async () => {
+      inboxAgent.push(
+        textEntry({ text: "后台任务回来了", source: { kind: "background", label: "后台结果" } }),
+      );
+      inboxAgent.push(
+        textEntry({
+          text: "排到下一批的那一句",
+          priority: "low",
+          source: { kind: "session", label: "别的会话" },
+        }),
+      );
+      return "推完了";
+    },
+  };
+  inboxAgent = new Agent({ model: inboxModel, tools: [poster], lifetime: "one-shot" });
+  inboxAgent.push(textEntry({ text: "开场那一句" }));
+  const inboxHistory = await inboxAgent.runOnce();
+
+  /** 出网那一份的正文：只有文本块时方言给的是字符串，带别的块时才是分段数组 */
+  const wireText = (content) =>
+    typeof content === "string"
+      ? content
+      : (content ?? []).map((block) => (block?.type === "text" ? block.text : "")).join("");
+  /** 第 n 次请求体里那几条 user 的正文 */
+  const saidInRequest = (at) =>
+    (inboxFake.requests[at]?.body?.messages ?? [])
+      .filter((message) => message.role === "user")
+      .map((message) => wireText(message.content));
+  const firstSaid = saidInRequest(0);
+  const secondSaid = saidInRequest(1);
+  const thirdSaid = saidInRequest(2);
+  console.log(`inbox requests -> ${JSON.stringify([firstSaid, secondSaid, thirdSaid])}`);
+
+  check(
+    "66 急档在两段请求之间被取走：后台那条「在第二段请求体里、不在第一段里」，正文顶上带一行来源注释（谁推的、什么时候推的）",
+    inboxFake.requests.length === 3 &&
+      !firstSaid.some((text) => text.includes("后台任务回来了")) &&
+      secondSaid.some(
+        (text) =>
+          text.startsWith("// 这条消息来自 后台结果 自动推送（") &&
+          text.includes("2026-") &&
+          text.trimEnd().endsWith("后台任务回来了"),
+      ),
+    "the urgent sentence only in the second request, prefixed by the source note",
+    JSON.stringify(secondSaid),
+  );
+
+  check(
+    "67 缓档不插队：那一句第二段请求体里没有，等这一批跑完之后才在第三段请求体里出现",
+    !secondSaid.some((text) => text.includes("排到下一批的那一句")) &&
+      thirdSaid.some((text) => text.includes("排到下一批的那一句")),
+    "the slow sentence only in the third request",
+    JSON.stringify({ second: secondSaid, third: thirdSaid }),
+  );
+
+  check(
+    "68 用户自己说的那句不带来源注释：第一段请求体里那句与投进去的正文逐字相等，历史里也没有第二份",
+    firstSaid.length === 1 &&
+      firstSaid[0] === "开场那一句" &&
+      inboxHistory.filter((message) => message.role === "user" && textOf(message) === "开场那一句")
+        .length === 1,
+    "the user sentence verbatim and only once",
+    JSON.stringify({ first: firstSaid, history: inboxHistory.map((message) => message.role) }),
   );
 } catch (cause) {
   failures.push("the run did not finish");

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { Agent, Message, newMessageId } from "@ai-zen/agents-core";
+import { Agent, inboxMessage, textEntry } from "@ai-zen/agents-core";
 import type { AgentNS, Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
@@ -99,7 +99,7 @@ export class Session {
       if (pending.length === 0) this.store.inbox.clear(this.id);
       else for (const entry of stale) this.store.inbox.delete(entry.id);
     }
-    this.agent.restore(history, pending.map(queuedMessage));
+    this.agent.restore(history, pending.map(queuedEntry));
     // 历史里引用到的素材一并装进内存：之后拼请求体那一拍不碰盘，同一段历史重发一次也逐字节相同
     for (const message of history) {
       for (const assetId of assetIdsOf(message.content)) this.app.assets.remember(assetId);
@@ -107,7 +107,7 @@ export class Session {
   }
 
   /**
-   * 投递一句话：交回那条用户消息的 id，插入先于返回。
+   * 投递一句话：交回那条用户消息的 id，账先落、排队后落。
    * 幂等键先看队列账（那几条而已），再看消息账：取件会把 inbox 那一行删掉，而键要说的是「这一句
    * 还在」，所以它跟着消息那一行活到最后。
    * 两行账先写、写成了才进内存：库写失败时客户端收到失败，而这一句也没有留在历史与队列里 ——
@@ -115,7 +115,14 @@ export class Session {
    * 这里会出什么错：只在队列里记一把键，同一条消息重投就多出一条用户消息、端点再为它跑一轮；
    * 或者键记在一张不随消息删的表里，消息删了重投还交回一个已经不存在的 id。
    */
-  push(input: { text: string; idempotencyKey?: string }): { messageId: string } {
+  push(input: {
+    text: string;
+    idempotencyKey?: string;
+    /** 急档能在两次请求之间被取走，缓档等手上这一批跑完；不给就是急档 */
+    priority?: AgentNS.InboxPriority;
+    /** 不给就是用户自己说的：别人寄来的那几类才在正文顶上留一行注释 */
+    source?: AgentNS.InboxSource;
+  }): { messageId: string } {
     // 输入闸关着：不入队、也不写账。先问再写 —— 账写成了才被核心拒掉的话，这一句在库里、
     // 却不在队列里，下一次唤醒会把它接着跑一遍
     if (this.agent.inputPaused) {
@@ -142,25 +149,41 @@ export class Session {
       }
     }
 
-    const message = new Message({
-      id: newMessageId(),
-      role: "user",
-      content: [{ type: "text", text: input.text }],
+    const entry = textEntry({
+      text: input.text,
+      ...(input.priority === undefined ? {} : { priority: input.priority }),
+      ...(input.source === undefined ? {} : { source: input.source }),
     });
+    // 消息从投递那一行造出来：落账与进历史是同一份内容（那一行来源注释只加一次）
+    const message = inboxMessage(entry);
     // 两行账在同一个事务里走：只落下一行的时候，重启之后要么那一句在队列里没人取、
     // 要么队列里那一条在历史里找不到它自己
     this.store.batch(() => {
       this.store.messages.upsert(this.id, key === undefined ? message : { ...message, key });
       this.store.inbox.insert(this.id, {
-        id: message.id,
-        content: message.content,
-        createdAt: message.createdAt,
+        id: entry.id,
+        content: [...entry.content],
+        createdAt: entry.createdAt,
+        priority: entry.priority,
+        ...(entry.source === undefined ? {} : { source: entry.source }),
         ...(key === undefined ? {} : { key }),
       });
     });
     // 账成之后才进内存：内存里这一条与账上那一行是同一个 id、同一个 createdAt
-    this.agent.push(message);
-    return { messageId: message.id };
+    this.agent.push(entry);
+    return { messageId: entry.messageId };
+  }
+
+  /**
+   * 清掉这段会话里还没被取走的那几条，交回条数。
+   * 内存队列与库里的账一起清：只清一处会分叉 —— 只清账，这一趟照样把它们跑掉；只清内存，重启
+   * 之后那几行又回来了。清完之后状态跟着变（没人排着了就是 `idle`）。
+   * 这里会出什么错：用 `kill()` 顶替这一件事 —— 关掉之后这一段再也投不进话，而用户要的只是
+   * 丢下排着的那几句。
+   */
+  clearInbox(): number {
+    this.agent.clearInbox();
+    return this.store.inbox.clear(this.id);
   }
 
   /**
@@ -257,14 +280,24 @@ export class Session {
  * 队列账里的那一行换回一条消息。历史里缺了它时按这一份补回最末：
  * 投递的两行账只落下一半时，队里这一句就没有自己的历史可依。
  */
-function queuedMessage(entry: InboxEntry): AgentNS.Message {
-  return { id: entry.id, role: "user", content: entry.content, createdAt: entry.createdAt };
+/**
+ * 库里那一行排队换回一条投递。档位与来源原样带回来：重启之后那一句仍是原本的那一档。
+ */
+function queuedEntry(entry: InboxEntry): AgentNS.InboxEntry {
+  return {
+    id: entry.id,
+    messageId: entry.id,
+    priority: entry.priority,
+    ...(entry.source === undefined ? {} : { source: entry.source }),
+    content: entry.content,
+    createdAt: entry.createdAt,
+  };
 }
 
 /**
  * 这一问是不是已经跑过了：它后面、下一条用户消息之前已经有一条 assistant。
- * 只按「id 在不在历史里」判不行 —— 投递那一刻这一问就进了历史，照那个判据，队列账里每一条都会
- * 被当成已经落地而扔掉，重启之后一句都不会接着跑。
+ * 只按「id 在不在历史里」判不行 —— 投递那一刻这一问就进了_queue 账，而重启之后历史里也可能
+ * 已经有它（投递先落账那一半），照那个判据，队列账里每一条都会被当成已经落地而扔掉。
  */
 function answeredAlready(history: readonly MessageRow[], id: string): boolean {
   const at = history.findIndex((message) => message.id === id);

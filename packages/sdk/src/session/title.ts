@@ -8,7 +8,7 @@
  * 这里会出什么错：起名失败被当成那一轮的失败 —— 用户看到一条本该正常的回话变成一次错误，
  * 而真正的原因（模型答了一句不能当名字的东西）谁也查不到。
  */
-import { Agent, Message } from "@ai-zen/agents-core";
+import { Agent, textEntry } from "@ai-zen/agents-core";
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
@@ -109,12 +109,7 @@ function due(app: TitleDeps, row: SessionRow): boolean {
 async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
   const { model } = resolveModel(app, { sessionModelId: row.modelId });
   const agent = new Agent({ model, lifetime: "one-shot" });
-  agent.push(
-    new Message({
-      role: "user",
-      content: [{ type: "text", text: promptFor(excerptOf(app, row.id)) }],
-    }),
-  );
+  agent.push(textEntry({ text: promptFor(excerptOf(app, row.id)) }));
   const history = await agent.runOnce();
   for (let at = history.length - 1; at >= 0; at -= 1) {
     const message = history[at];

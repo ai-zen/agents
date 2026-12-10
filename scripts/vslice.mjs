@@ -15,9 +15,11 @@
  * 第十八段看通知：写进去、落库（同一份数据根的第二台宿主读得到）、按会话清，会话级的那一条上流、
  * 全局的那几条不上流，
  * 第十九段看硬线：用量越过 guard 线的那一次请求根本不发出去（假端点 0 请求、历史里没有回话、
- * 一条 permanent 的会话内通知上流），把线改大之后同一段会话照常跑完。
+ * 一条 permanent 的会话内通知上流），把线改大之后同一段会话照常跑完，
+ * 第二十段看队列里的一条投递：急缓两档都看得见（`session.inbox`）、急档先跑、`session.clearInbox`
+ * 清得掉（活着与死着都清），重启之后那几行带着档位回来。
  *
- * 端口从宿主的 stderr 读，不猜时序；十九段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
+ * 端口从宿主的 stderr 读，不猜时序；二十段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
  * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
  */
 import { spawn } from "node:child_process";
@@ -108,6 +110,11 @@ const GUARD_CONFIG_FILE = resolve(GUARD_ROOT, "config.json");
 const GUARD_AGENT_FILE = resolve(GUARD_ROOT, "agents", "guarded-agent.json");
 const GUARD_AGENT_ID = "guarded-agent";
 const GUARD_MODEL = "guard-model";
+/** 第二十段自己的数据根：队列的账要跨重启读回来 */
+const INBOX_ROOT = "/tmp/vslice-root-inbox";
+const INBOX_PROJECT_DIR = resolve(INBOX_ROOT, "proj");
+const INBOX_CONFIG_FILE = resolve(INBOX_ROOT, "config.json");
+const INBOX_MODEL = "inbox-model";
 /** 定义上那条线：假端点回的用量是 21，这条线压到 10 就撞；改大之后同一段会话照常跑 */
 const GUARD_LINE = 10;
 const GUARD_LINE_RAISED = 1_000_000;
@@ -541,6 +548,37 @@ async function writeGuardRoot(baseUrl, guard) {
 }
 
 /**
+ * 第二十段的现场：一个端点、一条模型，全局默认指着它。这一段看的是队列本身：两条档位、
+ * 排队区看得见、`/free` 清得掉，所以不需要定义与工具。
+ */
+async function writeInboxRoot(baseUrl) {
+  const endpointId = "vslice-inbox-endpoint";
+  await writeJson(INBOX_CONFIG_FILE, {
+    endpoints: [
+      {
+        id: endpointId,
+        name: "Vslice inbox endpoint",
+        apiKey: "vslice",
+        baseUrl,
+        description: "The fake endpoint of the inbox run",
+      },
+    ],
+    models: [
+      {
+        id: INBOX_MODEL,
+        name: "Inbox Model",
+        endpointId,
+        modelName: "inbox-model-name",
+        family: "chat-completions",
+        vision: false,
+      },
+    ],
+    defaultModel: INBOX_MODEL,
+    language: "zh",
+  });
+}
+
+/**
  * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
  * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
  */
@@ -766,11 +804,15 @@ let hostN;
 /** 第十九段的两台宿主：改完定义上的那条线之后重启，看同一段会话下一轮怎么跑 */
 let hostO;
 let hostP;
+/** 第二十段的两台宿主：队列的账要跨重启读回来，第二台读的是同一个数据根 */
+let hostQ;
+let hostR;
 let titleFake;
 let assetFake;
 let stateFake;
 let noticeFake;
 let guardFake;
+let inboxFake;
 
 try {
   // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
@@ -3094,6 +3136,187 @@ try {
       last: textOf(raisedHistory.at(-1)),
     }),
   );
+
+  // 20 队列里的一条投递：急缓两档、排队区看得见、清得掉
+  await rm(INBOX_ROOT, { recursive: true, force: true });
+  await mkdir(INBOX_PROJECT_DIR, { recursive: true });
+  inboxFake = await startFakeLlm({ port: 0, reply: { content: "好" } });
+  await writeInboxRoot(inboxFake.url);
+
+  hostQ = startHost(inboxFake.url, INBOX_ROOT);
+  const urlQ = await hostQ.url;
+  console.log(`host Q ${urlQ} (data root ${INBOX_ROOT})`);
+  const wsClientQ = createWSClient({ url: urlQ });
+  stops.push(() => wsClientQ.close());
+  const clientQ = createTRPCClient({ links: [wsLink({ client: wsClientQ })] });
+  const projectQ = await clientQ["workspace.ensure"].mutate({ cwd: INBOX_PROJECT_DIR });
+  const bornQ = await clientQ["session.create"].mutate({ workspaceId: projectQ.workspace.id });
+  const sessionQ = bornQ.session.id;
+  // 先自己起个名字：自动起名会另发一次请求，把「哪一次是这一轮」搅乱
+  await clientQ["session.rename"].mutate({ sessionId: sessionQ, name: "第二十段的那一段" });
+  await clientQ["session.wake"].mutate({ sessionId: sessionQ });
+  const inboxStream = subscribeUpdates(clientQ, sessionQ);
+  await inboxStream.until(
+    () => inboxStream.updates.length > 0,
+    "the snapshot frame of the inbox session",
+  );
+
+  // 让一轮卡在端点上：这一轮已经取走了它那句，后面投的两句都排在队列里
+  inboxFake.hold(true);
+  const heldBefore = inboxFake.requests.length;
+  await clientQ["session.push"].mutate({ sessionId: sessionQ, text: "卡住的那一句" });
+  await waitFor(
+    "the held turn to reach the endpoint",
+    () => inboxFake.requests.length > heldBefore || undefined,
+  );
+  await clientQ["session.push"].mutate({
+    sessionId: sessionQ,
+    text: "别人寄来的话",
+    priority: "high",
+    source: "session",
+  });
+  await clientQ["session.push"].mutate({
+    sessionId: sessionQ,
+    text: "后台回来的结果",
+    priority: "low",
+    source: "background",
+  });
+
+  const queuedView = await clientQ["session.inbox"].query({ sessionId: sessionQ });
+  console.log(`session.inbox (a turn is held) -> ${JSON.stringify(queuedView.entries)}`);
+  check(
+    "20.1 一轮卡着时投两句：session.inbox 列出两条，priority 分别是 high 与 low，都带着自己的来源标签",
+    queuedView.entries.length === 2 &&
+      queuedView.entries[0].priority === "high" &&
+      queuedView.entries[0].source === "session" &&
+      queuedView.entries[1].priority === "low" &&
+      queuedView.entries[1].source === "background" &&
+      queuedView.entries.every((entry) => typeof entry.createdAt === "number"),
+    "two entries with high/session then low/background",
+    JSON.stringify(queuedView.entries),
+  );
+
+  // 放流：急档那一句先被取走，缓档那一句等在它后面
+  const releaseFrom = inboxStream.updates.length;
+  inboxFake.hold(false);
+  await inboxStream.until(
+    () => turnEnd(inboxStream.updates, releaseFrom) >= 0,
+    "the held turn to end",
+  );
+  await waitFor("both queued turns to run", async () => {
+    const history = (await clientQ["session.history"].query({ sessionId: sessionQ })).messages;
+    return history.at(-1)?.role === "assistant" ? true : undefined;
+  });
+  await waitFor("the queue to drain", async () => {
+    const view = await clientQ["session.inbox"].query({ sessionId: sessionQ });
+    return view.entries.length === 0 ? true : undefined;
+  });
+  const inboxRequests = inboxFake.requests.slice(heldBefore);
+  const wireSaid = (request) =>
+    (request.body?.messages ?? [])
+      .filter((message) => message.role === "user")
+      .map((message) =>
+        typeof message.content === "string"
+          ? message.content
+          : (message.content ?? [])
+              .map((block) => (block?.type === "text" ? block.text : ""))
+              .join(""),
+      );
+  const saidOrders = inboxRequests.map(wireSaid);
+  console.log(`inbox turns -> ${JSON.stringify(saidOrders)}`);
+  const firstSaid = saidOrders[0] ?? [];
+  const secondSaid = saidOrders[1] ?? [];
+  check(
+    "20.2 放流之后按队列次序跑：急档那句在第二次请求体里、缓档那句在第三次里（缓档排在急档后面，不插队）",
+    saidOrders.length === 3 &&
+      firstSaid.length === 1 &&
+      secondSaid.some((text) => text.includes("别人寄来的话")) &&
+      !secondSaid.some((text) => text.includes("后台回来的结果")) &&
+      (saidOrders[2] ?? []).some((text) => text.includes("后台回来的结果")),
+    "the urgent sentence in the second request and the slow one in the third",
+    JSON.stringify(saidOrders),
+  );
+
+  // 清排队区：先把输出闸关上，投两句都排着，再清
+  await clientQ["session.gates"].mutate({ sessionId: sessionQ, outputPaused: true });
+  await clientQ["session.push"].mutate({ sessionId: sessionQ, text: "排着的甲" });
+  await clientQ["session.push"].mutate({ sessionId: sessionQ, text: "排着的乙" });
+  const beforeClear = await clientQ["session.inbox"].query({ sessionId: sessionQ });
+  const clearedLive = await clientQ["session.clearInbox"].mutate({ sessionId: sessionQ });
+  const afterClear = await clientQ["session.inbox"].query({ sessionId: sessionQ });
+  const clearedView = (
+    await clientQ["session.list"].query({ workspaceId: projectQ.workspace.id })
+  ).sessions.find((view) => view.id === sessionQ);
+  console.log(
+    `session.clearInbox -> ${JSON.stringify({ before: beforeClear.entries.length, cleared, after: afterClear.entries.length, state: clearedView?.state, queued: clearedView?.queued })}`,
+  );
+  check(
+    "20.3 session.clearInbox 交回 {cleared: 2}：之后排队区空了，列表那一行的 queued 归 0、state 回到 idle（闸还关着）",
+    beforeClear.entries.length === 2 &&
+      clearedLive.cleared === 2 &&
+      afterClear.entries.length === 0 &&
+      clearedView?.queued === 0 &&
+      clearedView?.state === "idle",
+    "{cleared: 2} then an empty inbox and queued 0",
+    JSON.stringify({
+      before: beforeClear.entries.length,
+      cleared: clearedLive.cleared,
+      after: afterClear.entries.length,
+      queued: clearedView?.queued,
+      state: clearedView?.state,
+    }),
+  );
+  await clientQ["session.continue"].mutate({ sessionId: sessionQ });
+
+  // 重启：库里那几行带着档位回来；没有活物时也真清得掉（账 2.12）
+  await clientQ["session.gates"].mutate({ sessionId: sessionQ, outputPaused: true });
+  await clientQ["session.push"].mutate({
+    sessionId: sessionQ,
+    text: "重启前投的急档",
+    priority: "high",
+    source: "session",
+  });
+  await clientQ["session.push"].mutate({
+    sessionId: sessionQ,
+    text: "重启前投的缓档",
+    priority: "low",
+    source: "background",
+  });
+  await stopHost(hostQ);
+
+  hostR = startHost(inboxFake.url, INBOX_ROOT);
+  const urlR = await hostR.url;
+  console.log(`host R ${urlR} (data root ${INBOX_ROOT})`);
+  const wsClientR = createWSClient({ url: urlR });
+  stops.push(() => wsClientR.close());
+  const clientR = createTRPCClient({ links: [wsLink({ client: wsClientR })] });
+
+  const restored = await clientR["session.inbox"].query({ sessionId: sessionQ });
+  console.log(
+    `session.inbox (after a restart, no live session) -> ${JSON.stringify(restored.entries)}`,
+  );
+  check(
+    "20.4 重启之后排队区还在，档位与来源跟着那一行回来：high/session 在前、low/background 在后，不是一律变回急档",
+    restored.entries.length === 2 &&
+      restored.entries[0].priority === "high" &&
+      restored.entries[0].source === "session" &&
+      restored.entries[1].priority === "low" &&
+      restored.entries[1].source === "background",
+    "high/session then low/background after a restart",
+    JSON.stringify(restored.entries),
+  );
+
+  const clearedDead = await clientR["session.clearInbox"].mutate({ sessionId: sessionQ });
+  const afterDead = await clientR["session.inbox"].query({ sessionId: sessionQ });
+  console.log(
+    `session.clearInbox (no live session) -> ${JSON.stringify({ cleared: clearedDead.cleared, left: afterDead.entries.length })}`,
+  );
+  check(
+    "20.5 死会话上也真清得掉（账 2.12）：没有活物时 session.clearInbox 交回 2 条，排队区跟着空",
+    clearedDead.cleared === 2 && afterDead.entries.length === 0,
+    "{cleared: 2} and an empty inbox without a live session",
+    JSON.stringify({ cleared: clearedDead.cleared, left: afterDead.entries.length }),
+  );
 } catch (cause) {
   failures.push("the run did not finish");
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
@@ -3114,11 +3337,14 @@ try {
   await stopHost(hostN);
   await stopHost(hostO);
   await stopHost(hostP);
+  await stopHost(hostQ);
+  await stopHost(hostR);
   if (titleFake !== undefined) await titleFake.close();
   if (assetFake !== undefined) await assetFake.close();
   if (stateFake !== undefined) await stateFake.close();
   if (noticeFake !== undefined) await noticeFake.close();
   if (guardFake !== undefined) await guardFake.close();
+  if (inboxFake !== undefined) await inboxFake.close();
   if (fake !== undefined) await fake.close();
 }
 
@@ -3126,5 +3352,5 @@ if (failures.length > 0) {
   console.log(`failed: ${failures.join(" | ")}`);
   process.exitCode = 1;
 } else {
-  console.log("all nineteen checks passed");
+  console.log("all twenty checks passed");
 }

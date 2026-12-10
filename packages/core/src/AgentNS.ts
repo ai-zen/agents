@@ -106,6 +106,38 @@ export namespace AgentNS {
   export type AgentState = "working" | "pending" | "idle";
 
   /**
+   * 投递分两档：急的能在两次请求之间被取走，缓的等手上这一批跑完才被看见。
+   * 用户自己说的话、后台结果、别的会话寄来的话都是急档；只有「排到下一批」的那几类才给缓。
+   */
+  export type InboxPriority = "high" | "low";
+
+  /**
+   * 这条话是谁放进来的。
+   * `label` 是给人看的那一个名字（哪一段会话、哪一个后台任务），不参与任何判定；用户自己说的
+   * 没有名字，也因此在记忆里不带那行注释。
+   * 这里会出什么错：按 `label` 去分支——它是文案，改一次文案就变成一次行为改动。
+   */
+  export type InboxSource =
+    { kind: "user" } | { kind: "session"; label: string } | { kind: "background"; label: string };
+
+  /**
+   * 队列里的一条投递。
+   *
+   * `content` 是投递那一刻的原样正文：那行来源注释是落地成消息时才加上的（`inboxMessage`），
+   * 队列里先不动它——同一行队列的重装与重跑因此不会把注释叠上去两遍。
+   * `id` 是队列那一行的键，`messageId` 是它落地那条消息的身份；今天两格是同一个值，
+   * 分开是因为一份是队列的账、一份是消息的身份。
+   */
+  export interface InboxEntry {
+    readonly id: string;
+    readonly messageId: string;
+    readonly priority: InboxPriority;
+    readonly source?: InboxSource;
+    readonly content: readonly ContentBlock[];
+    readonly createdAt: number;
+  }
+
+  /**
    * 一条消息报给订阅方的两个时刻。用户那条插进去正文就定了，所以只报 `finished` 一次；
    * assistant 那条先报 `created`（正文还空）、定稿时再报一次。
    * 这里会出什么错：只给消息不给相位，订阅方要靠「这个 id 见过没有」自己猜哪一次是定稿，

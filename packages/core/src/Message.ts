@@ -25,6 +25,11 @@ export class Message implements AgentNS.Message {
   constructor(init: {
     /** 交上来就用它当 id：投递口拿到外面给的 id 时，要的是「这条消息就是那一条」 */
     id?: string;
+    /**
+     * 交上来就用它当时刻：一条投递的那条消息要与队列那一行、账上那一行同一个时刻，
+     * 而在三处各造一次就会差几毫秒。
+     */
+    createdAt?: number;
     role: AgentNS.Role;
     content: AgentNS.ContentBlock[];
     tool_calls?: AgentNS.ToolCall[];
@@ -33,7 +38,7 @@ export class Message implements AgentNS.Message {
     usage?: AgentNS.Usage;
   }) {
     this.id = init.id ?? newMessageId();
-    this.createdAt = Date.now();
+    this.createdAt = init.createdAt ?? Date.now();
     this.role = init.role;
     this.content = init.content;
     // 缺的格不落成 undefined 键：这条消息要进 JSON 时，多出来的空格会跟着出网

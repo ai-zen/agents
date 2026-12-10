@@ -185,7 +185,9 @@ export class MemoryStore implements Store {
       }
     },
     clear: (sessionId) => {
+      const cleared = this.inboxRows.get(sessionId)?.length ?? 0;
       this.inboxRows.delete(sessionId);
+      return cleared;
     },
   };
 

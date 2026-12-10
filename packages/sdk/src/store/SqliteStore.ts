@@ -32,7 +32,7 @@ const IN_MEMORY = ":memory:";
  * 这里会出什么错：改成「缺什么补什么」式的增量迁移，两种旧形状同时在野外时总会漏掉一种，
  * 漏掉的那一种不报错，它只是把某几列读成 null。
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** 库文件与它旁边那两个 WAL 边写日志：删库要三个一起删，留下的那一份还是旧账 */
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
@@ -73,7 +73,8 @@ const SCHEMA = `
     id        TEXT    PRIMARY KEY,
     sessionId TEXT    NOT NULL,
     seq       INTEGER NOT NULL,
-    payload   TEXT    NOT NULL
+    payload   TEXT    NOT NULL,
+    priority  TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.priority')) STORED
   );
 
   CREATE TABLE IF NOT EXISTS assets (
@@ -313,7 +314,8 @@ export class SqliteStore implements Store {
       this.db.prepare("DELETE FROM inbox WHERE id = ?").run(id);
     },
     clear: (sessionId) => {
-      this.db.prepare("DELETE FROM inbox WHERE sessionId = ?").run(sessionId);
+      const result = this.db.prepare("DELETE FROM inbox WHERE sessionId = ?").run(sessionId);
+      return Number(result.changes);
     },
   };
 

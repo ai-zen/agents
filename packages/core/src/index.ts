@@ -17,6 +17,7 @@ export type {
   ToolHookContext,
 } from "./Hooks.js";
 export { Message, newMessageId } from "./Message.js";
+export { inboxMessage, inboxNote, textEntry } from "./Inbox.js";
 export { Model } from "./Model.js";
 export type { ChatRequest, ModelDeclaration } from "./Model.js";
 export type { Tool } from "./Tool.js";

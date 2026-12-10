@@ -41,12 +41,16 @@ export interface MessageRow extends AgentNS.Message {
 /**
  * 队列里的一条待取件：还没被取走的那一句话。
  * 它在这一行就是队列的账：取件那一刻这一行删掉，队列里不再有它。
+ * `content` 是投递那一刻的原样正文：那行来源注释是落地成消息时才加的，这一行不存它。
  */
 export interface InboxEntry {
   /** 就是那条用户消息的 id：库里这一行的键，取件时按它删 */
   readonly id: string;
   readonly content: AgentNS.ContentBlock[];
   readonly createdAt: number;
+  /** 急档还是缓档：重启之后按原档装回去，缓档不会因为重起一次就成了急档 */
+  readonly priority: AgentNS.InboxPriority;
+  readonly source?: AgentNS.InboxSource;
   /** 投递那一次带的幂等键。这一行活不过取件，所以认得这把键的不在这里 */
   readonly key?: string;
 }
@@ -76,7 +80,8 @@ export interface InboxStore {
   insert(sessionId: string, entry: InboxEntry): void;
   listBySession(sessionId: string): InboxEntry[];
   delete(id: string): void;
-  clear(sessionId: string): void;
+  /** 清掉这一段里排着的全部，交回条数：清完客户端要说「已清空 N 条」 */
+  clear(sessionId: string): number;
 }
 
 /**

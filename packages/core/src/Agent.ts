@@ -7,6 +7,7 @@ import type { Tool } from "./Tool.js";
 import { applyChunk } from "./applyChunk.js";
 import { DENIABLE_HOOKS } from "./Hooks.js";
 import type { AgentHooks, HookContext, HookDenial, HookName, HookResult } from "./Hooks.js";
+import { inboxMessage } from "./Inbox.js";
 
 export interface AgentDeps {
   readonly model: Model;
@@ -35,7 +36,7 @@ export class Agent {
   private readonly tools: readonly Tool[];
   private readonly context: (() => AgentContext) | undefined;
   private readonly lifetime: AgentNS.AgentLifetime;
-  private readonly inbox: string[] = [];
+  private readonly inbox: AgentNS.InboxEntry[] = [];
   private readonly history: AgentNS.Message[] = [];
   private readonly deltaListeners = new Set<(messageId: string, delta: AgentNS.Delta) => void>();
   private readonly messageListeners = new Set<
@@ -135,14 +136,14 @@ export class Agent {
   }
 
   /**
-   * 投递一条用户消息，交回它的 id。消息由投递方造好交进来：它的账要在进历史之前先写下来，
-   * 而账上那一行与内存里这一条必须是同一个 `id`、同一个 `createdAt`。
-   * 消息在这里就进历史，并且订阅方已经为它报过一次：接受即插入，`push` 返回之后读到的历史里
-   * 已经有这一句。
-   * 这里会出什么错：把建消息推到取件那一拍，客户端拿着交回的 id 去读历史、或者去比对刚刚收到
-   * 的那条更新，两边都还没有它。
+   * 投递一条，交回那条消息的 id。
+   * 投递只排队：这一句要等到被取走那一刻才进历史，订阅方也到那一拍才收到它。中间隔着的是「排在
+   * 前头的那几步」——队列里排着的话，历史里还没有它，这一点让急档能在两次请求之间插进来
+   * 而不把上一轮的工具结果撞散（那些结果必须紧跟在请求它们的那条回话后面）。
+   * 这里会出什么错：投递那一刻就插进历史，它落在工具结果之前，下一次请求里一次工具调用与它的
+   * 结果中间夹了一句别人的话，端点会把整段请求拒掉。
    */
-  push(message: AgentNS.Message): string {
+  push(entry: AgentNS.InboxEntry): string {
     if (this.closed) {
       throw new AgentError("agent-closed", "Cannot accept input: the agent is closed");
     }
@@ -152,14 +153,28 @@ export class Agent {
         "Cannot accept input: this agent is not taking new messages (its input gate is closed)",
       );
     }
-    this.history.push(message);
-    // 用户那条的正文不会再变，所以报的是定稿，而且只有这一次；assistant 那条另有新建那一次
+    this.inbox.push(entry);
+    // 投递这一刻就报一次：用户按下回车时客户端要看见自己那句，而不是等轮到它跑
+    // （排队区里排着的时候它还没进历史，所以这一条报的是「说了」，不是「落地了」）
+    const message = inboxMessage(entry);
     for (const listener of this.messageListeners) listener(message, "finished");
-    this.inbox.push(message.id);
     // 投递只让状态「可能」变：这一轮在跑时它仍是 working，什么都不会发出去
     this.syncState();
     this.wakeArrival();
-    return message.id;
+    return entry.messageId;
+  }
+
+  /**
+   * 清掉还没被取走的那几条，交回条数。清的是内存队列，库里的账由调用方跟着划。
+   * 只清一处会分叉：只清账，这一趟照样把它们跑掉；只清内存，重启之后那几行又回来了。
+   * 这里会出什么错：把清队列做成「关门」——关掉之后这一段再也投不进话，而用户要的只是丢掉
+   * 排着的那几句。
+   */
+  clearInbox(): number {
+    const cleared = this.inbox.length;
+    this.inbox.length = 0;
+    this.syncState();
+    return cleared;
   }
 
   /**
@@ -170,7 +185,7 @@ export class Agent {
    * 这里会出什么错：装完不叫醒等在那里的取件，队列里那几条要等下一句投递才动；或者状态停在
    * `idle`，订阅挂上来先报一句「没在跑、也没有在等」，客户端把还压着的那几句当成已经跑完了。
    */
-  restore(history: readonly AgentNS.Message[], pending: readonly AgentNS.Message[]): void {
+  restore(history: readonly AgentNS.Message[], pending: readonly AgentNS.InboxEntry[]): void {
     if (this.history.length > 0 || this.inbox.length > 0) {
       throw new AgentError(
         "agent-restored",
@@ -179,12 +194,13 @@ export class Agent {
     }
     for (const message of history) this.history.push(message);
     const known = new Set(this.history.map((message) => message.id));
-    for (const message of pending) {
-      if (!known.has(message.id)) {
-        this.history.push(message);
-        known.add(message.id);
+    for (const entry of pending) {
+      if (!known.has(entry.messageId)) {
+        this.history.push(inboxMessage(entry));
+        known.add(entry.messageId);
       }
-      this.inbox.push(message.id);
+      // 档位跟着那一行一起装回来：重启之后急档还是急档
+      this.inbox.push(entry);
     }
     this.syncState();
     this.wakeArrival();
@@ -247,10 +263,10 @@ export class Agent {
    * 一段会话于是变成一串互不相干的执行，两条订阅会各跑一趟抢同一个队列。
    */
   async step(): Promise<boolean> {
-    const messageId = await this.take();
-    if (messageId === undefined) return false;
+    const entry = await this.take();
+    if (entry === undefined) return false;
     try {
-      await this.runTurn(messageId);
+      await this.runTurn(entry);
     } finally {
       // 这一条跑完了（成或败）都按队列重新算一遍：不然状态停在 working，之后每一片都被当成「还在跑」
       this.syncState();
@@ -392,7 +408,7 @@ export class Agent {
     for (const listener of this.denialListeners) listener(denial);
   }
 
-  private async take(): Promise<string | undefined> {
+  private async take(): Promise<AgentNS.InboxEntry | undefined> {
     for (;;) {
       // 关门的判据在取件之前：关掉之后队列里还压着的那几条不再开跑，它们留在账上等下一次装填
       if (this.closed) return undefined;
@@ -401,13 +417,50 @@ export class Agent {
         await this.waitFor(() => !this.outputPausedValue || this.closed);
         continue;
       }
-      const messageId = this.inbox.shift();
-      if (messageId !== undefined) {
-        for (const listener of this.takeListeners) listener(messageId);
-        return messageId;
+      const entry = this.inbox.shift();
+      if (entry !== undefined) {
+        for (const listener of this.takeListeners) listener(entry.messageId);
+        return entry;
       }
       await this.waitFor(() => this.inbox.length > 0 || this.closed);
     }
+  }
+
+  /**
+   * 一条投递落地：那一句进历史（已经在里面的不重复插）。
+   * 队列那一行带着正文，历史里本来就有的那一份算数：重启之后库里两份都在，再插一次会多出一条
+   * 一模一样的话。
+   */
+  private settle(entry: AgentNS.InboxEntry): AgentNS.Message {
+    const known = this.history.find((message) => message.id === entry.messageId);
+    if (known !== undefined) return known;
+    const message = inboxMessage(entry);
+    this.history.push(message);
+    // 这一拍不再报一次：投递那一刻已经报过，同一条消息报两次客户端会画成两条
+    return message;
+  }
+
+  /**
+   * 两次请求之间那一拍：队列里有急档就取走。
+   * 只看急档：缓档属于下一批，等外循环取件（那一头按队列次序取，急档被留在后面，正是「缓」
+   * 该有的样子）。落地的那几句接在这一次请求的最后，下一次请求带着它们。
+   * 这里会出什么错：把这一拍放到请求之前——那几句就与本轮的开场话扤进同一次请求，模型在一条
+   * 回话里答两个问题。
+   */
+  private landHigh(): AgentNS.Message[] {
+    const landed: AgentNS.Message[] = [];
+    for (let at = 0; at < this.inbox.length;) {
+      const entry = this.inbox[at];
+      if (entry === undefined || entry.priority !== "high") {
+        at += 1;
+        continue;
+      }
+      this.inbox.splice(at, 1);
+      landed.push(this.settle(entry));
+      for (const listener of this.takeListeners) listener(entry.messageId);
+    }
+    if (landed.length > 0) this.syncState();
+    return landed;
   }
 
   /**
@@ -432,12 +485,13 @@ export class Agent {
    * 这里会出什么错：把工具调用当成收尾，模型说要调的那几把没人跑，用户在界面上只看到一条空回话；
    * 或者把工具的结果插在别的消息后面，下一轮请求变成一条对不上号的工具消息。
    */
-  private async runTurn(messageId: string): Promise<void> {
-    const at = this.history.findIndex((message) => message.id === messageId);
+  private async runTurn(entry: AgentNS.InboxEntry): Promise<void> {
+    const message = this.settle(entry);
+    const at = this.history.findIndex((candidate) => candidate.id === message.id);
     if (at < 0) {
       throw new AgentError(
         "message-missing",
-        `Cannot run the turn: message "${messageId}" is not in the history`,
+        `Cannot run the turn: message "${message.id}" is not in the history`,
       );
     }
     // 出网的那一份是拷贝：钩子改它、工具结果接在它后面，都不落在历史里
@@ -467,6 +521,8 @@ export class Agent {
           body.push(reply, ...(await this.runTools(calls, turn.signal)));
           await this.dispatch("onInnerLoopEnd", { agent: this, request });
           if (turn.signal.aborted || calls.length === 0) break;
+          // 这一次请求与它带来的工具都跑完了，下一次请求还没开始：急档就在这一拍插进来
+          body.push(...this.landHigh());
         }
       } finally {
         await this.dispatch("outerLoopEnd", { agent: this });
