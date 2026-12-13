@@ -22,6 +22,8 @@
 
 盘点日期 2026-12-09。本册报出的缺口已按 `PRD-GAPS.md` 的 `G` 编号登记，那一份是账，这一份是尺子。
 
+第五格（新落点）是按 `v4.6` 的 `74eb27ba` 那一棵树核的（代码那一侧读到 `c7c5d26a`）；树再往前走，指到被搬走那几处代码的行要跟着改。工作区里另有一个会话正在把交接的门与自动交接搬进 `plugins/handoff`（没落库）：落库之后指到交接那几处代码（`handoff/Gate.ts` / `Auto.ts` / `Document.ts` / `Sessions.bootstrap`）的那几行（2.22、3.16、4.17、4.20、4.21）要复核。
+
 第三列写的是**盘点当时**的 PRD 落点。同一轮盘点之后，这 31 条缺口已经逐条写进 PRD：编号见 `PRD-GAPS.md`，新盘的从 `G32` 起，另 6 条并进了旧条目，写进了哪一册哪一节也记在那里。下面各节的「盘点时的 PRD 缺口」是当时的读数，不是 PRD 的现状。
 
 | 节 | 行数 | 其中 `⚠️已改口` | 盘点时的 PRD 缺口 |
@@ -157,7 +159,7 @@
 | 4.27 | 交接的发起有四条判据，拒因各说各的：没有 agent（`no_agent`）、手上有活（`working`）、还有排队没取走（`queued`）、输出闸关着（`output_paused`）、已经在交接（`handoff_in_progress`）。 | `reference/agents/packages/host/src/modules/handoff/service.ts:304-370`（五条判据，顺序固定） | 4.4（「判据四条，拒因各说各的」—— 实为五条，PRD 少了「还有排队没取走」这一条）；建议补进 4.4 | `packages/sdk/src/handoff/Document.ts:631`（`no-agent`）、`:843-861`（`handoff-busy`：`working` 与 `queued` 各一句）、紧接其后那条 `handoff-output-paused`（`reason: "output-paused"`）；「已经在交接」由 `handoff.start` 前的 `Sessions.beginHandoff()` 与 `handoff.status` 上的 `handingOff` 说 |
 | 4.28 | 没有交互通道就不问（管道、脚本、重定向）：这条口径在 PRD 里写着「按默认执行者直接走」，但 reference 里没有「非交互」这个判据 —— 交接一律出表，表挂在会话上等人答。 | 未核实（`reference/agents/packages/host/src/modules/handoff/service.ts` 全文没有 `isTTY` / 非交互判断，见 `:556-571` 与 `:588-631` 两条路都无条件出表） | 3.6（「没有交互通道就不问…按默认执行者直接走，不阻塞等输入」）——这一条与 reference 对不上，建议标为待定而不是存量 | 判词：reference 里没有「非交互」这条判据，本仓也照 reference 实现 —— 交接一律出表、表挂在会话上等人答（`packages/sdk/src/handoff/Ask.ts` + `packages/sdk/src/form/registry.ts`）；「没有交互通道就不问」不做，客户端拿 `blocking` 自己决定按不按发送（`form/types.ts` 那一格注释） |
 
-本节 28 行；`⚠️已改口` 1 行（4.26 交接回合留在记忆里）；「未核实」1 行（4.28 非交互不问）；盘点时的 盘点时的 PRD 缺口 2 行（4.4 同时只挂一张表、4.27 第五条判据）。
+本节 28 行；`⚠️已改口` 1 行（4.26 交接回合留在记忆里）；「未核实」1 行（4.28 非交互不问）；盘点时的 PRD 缺口 2 行（4.4 同时只挂一张表、4.27 第五条判据）。
 
 ## 五、能力：MCP 五层链、停用与删除、连接按目录、表单三态、技能四层、用户工具、刷新时机
 
