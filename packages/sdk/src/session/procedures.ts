@@ -161,27 +161,6 @@ export const sessionProcedures = {
     output: z.object({ session: sessionWireRowSchema }),
   }),
   /**
-   * 两条阈值线。形状照旧版（`reference/.../modules/api/session.ts:183-199`）：两格都是
-   * `number | null`，**两格都必填** —— `null` 是「跟随定义/出厂」这个有意义的取值，而入参上「没给」
-   * 与「给了 `null`」在实现里分不开（`z.number().nullable()` 收到 `undefined` 只会当成没给），
-   * 分开处理就会把「清空」读成「不改」。
-   *
-   * 不做「硬线必须大于软线」这类校验，照旧版（`session.ts:178-182`：需求给的是建议，不是约束；
-   * 硬绑起来之后，用户想先把软线调到硬线之上试一下都做不到）。负数也不拒 —— 这一条写的是
-   * 「用户自己的临时覆盖」，与定义那一层的口径不同：定义是长期策略，写盘时校验颠倒
-   * （`definition/edits.ts:257-275`，`agent-thresholds-inverted`），而这一段的行只影响这一段，
-   * 让人先试一下是它的用处。
-   */
-  "session.updateThresholds": procedure({
-    kind: "mutation",
-    input: z.object({
-      sessionId: z.string(),
-      handoffThreshold: z.number().nullable(),
-      guardThreshold: z.number().nullable(),
-    }),
-    output: z.object({ session: sessionWireRowSchema }),
-  }),
-  /**
    * 换模型、换思考档位。旧版是两条：`session.updateModel` 与 `session.updateThinkingLevel`
    * （`reference/agents/packages/host/src/modules/api/session.ts:210`、`:251`），第二注入参里那一格
    * 叫 `level`。本仓合成一条，那一格改叫 `thinkingLevel` —— 两个名字都收，同一件事。
@@ -449,17 +428,6 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      */
     "session.updateAutoHandoff": ({ sessionId, autoHandoff }) => ({
       session: sessionWireRowOf(app.rows.claims("session"), app.sessions.patch(sessionId, { handoff: { autoHandoff } })),
-    }),
-
-    /**
-     * 两条阈值：两格一次写完，行只落一次。`null` 原样写进那一格（= 跟随定义/出厂），
-     * 而不是当成「没改」—— 那正是「把这一段自己的覆盖清掉」这个动作本身。
-     * 顺序与颠倒都不拒，照旧版：见过程表上那一段话。
-     */
-    "session.updateThresholds": ({ sessionId, handoffThreshold, guardThreshold }) => ({
-      session: sessionWireRowOf(app.rows.claims("session"), 
-        app.sessions.patch(sessionId, { handoff: { handoffThreshold, guardThreshold } }),
-      ),
     }),
 
     /**

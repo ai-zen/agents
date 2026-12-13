@@ -54,8 +54,7 @@ export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./definition/
 export type { ReloadDeps } from "./definition/reload.js";
 export { DEFAULT_THRESHOLDS } from "./definition/Definitions.js";
 export type { TokenThresholds } from "./definition/Definitions.js";
-export { GUARD_BLOCKED_NOTICE_CODE, guardHooks } from "./guard/Guard.js";
-export type { GuardDeps, GuardTarget } from "./guard/Guard.js";
+export { GUARD_BLOCKED_NOTICE_CODE } from "./plugins/guard/Guard.js";
 export {
   DEFAULT_HANDOFF_CELLS,
   HANDOFF_EXT_KEY,
@@ -133,6 +132,7 @@ export type { Dimension, PermissionNames, Permissions } from "./definition/Permi
 export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";
 export { handoff } from "./plugins/handoff/index.js";
+export { guard } from "./plugins/guard/index.js";
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
 export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";

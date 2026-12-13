@@ -4,7 +4,6 @@ import type { AgentNS, Model } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import { DENY_ALL } from "../definition/Permissions.js";
-import { guardHooks } from "../guard/Guard.js";
 import { autoHandoffHooks } from "../handoff/Auto.js";
 import { forgetHandoffAsk } from "../handoff/Ask.js";
 import { extWithHandoff, type HandoffCells } from "../handoff/cells.js";
@@ -1413,15 +1412,6 @@ export class Sessions {
        * 读到请求体里那七个字符的人。
        */
       definition?.messages ?? [],
-    );
-    // ① 硬线防护：它判的是每一轮请求，晚挂一步就等于第一批请求没判。
-    // 阈值那三处（行上 > 定义 > 出厂）由 `thresholdsOf` 一处折出来：这里给的是「读一行」与「读定义」
-    // 两个入口，`rows: this` 就是会话域自己（按 id 现读那一行，改完阈值下一次判定就按新的）
-    session.agent.use(
-      guardHooks(
-        { definitions: this.app.definitions, notices: this.app.notices, rows: this },
-        { sessionId: id, agentId: row.agentId },
-      ),
     );
     // ① 之二 素材出网：每一轮请求发出去之前，把历史里的素材块换成本轮模型认的形状。
     // 排在硬线**之后**：两个钩子同在 `onInnerLoopStart` 那一档，而硬线是能拒的那一个 —— 排在它

@@ -15,6 +15,7 @@ import {
   SqliteStore,
   builtinTools,
   handoff,
+  guard,
   mcpServers,
   peerSessions,
   skills,
@@ -56,6 +57,9 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
  * - `builtinTools` 出厂那批工具；`userTools` 项目里 `tools/` 下的；`skills` 四层 `SKILL.md`；
  * - `mcpServers` 五层 `mcp.json`；`subAgents` 可委派的那几条；`peerSessions` agent 之间通信那四把；
  * - `handoff` 交接模块：认领会话行上那三格（`app.rows.claim`）；
+ * - `guard` 防护模块：排在 `handoff` **之后**（它 `requires: ["handoff"]`，装配期核）：两条阈值线怎么从
+ *   行上 > 定义 > 出厂三层折出来只有一处（`handoff/thresholds.ts` 的 `thresholdsOf`），它写的那两格也落在
+ *   交接认领的同一袋 `ext.handoff` 里 —— 交接没装，这一条线没有可依的数、写进去的那两格也抬不到线上；
  * - `unknownToolHint` 模型调了不存在的工具时按环境给一句引导。
  */
 const PRODUCT_PLUGINS = [
@@ -66,6 +70,7 @@ const PRODUCT_PLUGINS = [
   subAgents,
   peerSessions,
   handoff,
+  guard,
   unknownToolHint,
 ] as const;
 
