@@ -14,6 +14,7 @@ import {
   FileBlobs,
   SqliteStore,
   asyncTasks,
+  autoRefresh,
   builtinTools,
   crash,
   handoff,
@@ -67,9 +68,13 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
  *   行上 > 定义 > 出厂三层折出来只有一处（`handoff/thresholds.ts` 的 `thresholdsOf`），它写的那两格也落在
  *   交接认领的同一袋 `ext.handoff` 里 —— 交接没装，这一条线没有可依的数、写进去的那两格也抬不到线上；
  * - `unknownToolHint` 模型调了不存在的工具时按环境给一句引导；
- * - `crash` 崩溃现场：排在最后，因为它只订一个事件（`agent.failed`）、不 `provide`、不注册路由、没有
- *   `requires` —— 它既不参与「同名时谁说话」那条次序（不登记来源），也不影响任何一颗拿到的根，
- *   所以放在哪里都不改别人的行为，放在末尾读起来就是「其余都装完了，最后挂一个旁观的」。
+ * - `crash` 崩溃现场：只订一个事件（`agent.failed`）、不 `provide`、不注册路由、没有 `requires` ——
+ *   它既不参与「同名时谁说话」那条次序（不登记来源），也不影响任何一颗拿到的根，所以放在哪里都不改
+ *   别人的行为；
+ * - `autoRefresh` 刷新的时机（`ACCEPTANCE.md` 5.19 的三档）：排在最后。它只往 `app.pipelines` 上挂
+ *   中间件，不登记来源、不 `provide`、不注册路由，同样不参与「同名时谁说话」；摆在末尾是因为它刷的
+ *   是**前面那几颗发现出来的东西**（工具、技能、MCP）—— 「其余都装完了，最后定什么时候刷新」这个读法
+ *   与它做的事是同一件。它与 `crash` 谁先谁后都不改行为（两颗都不登记来源、不提供判决）。
  */
 const PRODUCT_PLUGINS = [
   builtinTools,
@@ -87,6 +92,9 @@ const PRODUCT_PLUGINS = [
   guard,
   unknownToolHint,
   crash,
+  // 刷新的时机排在最后：它刷的是上面那几颗发现出来的东西，自己既不登记来源也不挂服务，
+  // 所以这一行不改任何一颗的行为 —— 放在末尾读起来就是「其余都装完了，最后定什么时候刷新」
+  autoRefresh,
 ] as const;
 
 process.exitCode = await runHostCli(process.argv.slice(2), {
@@ -98,12 +106,12 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
   assemble: ({ paths, versions }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
-        store,
-        blobs: new FileBlobs(paths.blobDir),
-        config: configFileAt(paths.configFile),
-        paths,
-        versions,
-        model: modelFromEnv(),
+      store,
+      blobs: new FileBlobs(paths.blobDir),
+      config: configFileAt(paths.configFile),
+      paths,
+      versions,
+      model: modelFromEnv(),
     });
     // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序
     for (const plugin of PRODUCT_PLUGINS) app.install(plugin);

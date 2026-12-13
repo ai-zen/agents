@@ -134,6 +134,12 @@ export type { CredentialRow } from "./credential/records.js";
 export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";
 export { asyncTasks } from "./plugins/async-tasks/index.js";
+/**
+ * 刷新的时机（`ACCEPTANCE.md` 5.19 的三档）：这一颗只决定「什么时候叫一次 `reloadWorkspace`」，
+ * 读盘与重装活着的会话都在 `workspace/reload.ts` 那一处（`TRD.md` §5.4 把这两件事分开）。
+ */
+export { AUTO_REFRESH_TIERS, autoRefresh } from "./plugins/auto-refresh/index.js";
+export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
 export { handoff } from "./plugins/handoff/index.js";
 export { guard } from "./plugins/guard/index.js";
 export { crash } from "./plugins/crash/index.js";
