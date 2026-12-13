@@ -4,6 +4,7 @@ import type { Model } from "@ai-zen/agents-core";
 import { Assets } from "../asset/Assets.js";
 import { Images } from "../asset/Images.js";
 import { Config, type ConfigFile } from "../config/Config.js";
+import { Credentials } from "../credential/Credentials.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../config/bootstrap.js";
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "../events.js";
@@ -116,6 +117,11 @@ export class App {
   readonly mcpConnections: McpConnections;
   /** 素材域：一份字节一行，字节按内容摘要落在 `blobs` 上 */
   readonly assets: Assets;
+  /**
+   * 凭证域（`TRD.md` §3.1 的域表）：本机那一串与分发给别的设备的那几串。
+   * 明文只交一次、库里只存 SHA-256 —— 那一半在域的 `create` / `verify` 里，根这一格只是入口。
+   */
+  readonly credentials: Credentials;
   /** `app.images` 背后那一份：只读配置，配置一换它跟着换 */
   private readonly imageModels: Images;
   /**
@@ -173,6 +179,8 @@ export class App {
     this.mcp = new McpConfig({ paths: this.paths });
     this.mcpConnections = new McpConnections(this);
     this.assets = new Assets(this);
+    // 凭证只读库（不读盘、不读配置），所以在库之后、会话之前造就够了
+    this.credentials = new Credentials(this);
     // 会话与项目互相要对方（装配要项目的活物，删项目要删会话）：把根递过去，各自在调用那一刻才取那一格
     this.sessions = new Sessions(this);
     this.workspaces = new Workspaces(this);

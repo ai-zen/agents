@@ -4,6 +4,7 @@ import type { AgentNS, Model } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import { DENY_ALL } from "../definition/Permissions.js";
+import { emitFact } from "../events.js";
 import { autoHandoffHooks } from "../handoff/Auto.js";
 import { forgetHandoffAsk } from "../handoff/Ask.js";
 import { extWithHandoff, type HandoffCells } from "../handoff/cells.js";
@@ -51,6 +52,7 @@ export type SessionsDeps = Pick<
   | "forms"
   | "pipelines"
   | "rows"
+  | "events"
 >;
 
 /**
@@ -567,7 +569,17 @@ export class Sessions {
     // 行上真的有一格变了才叫一声：`touch()`（一轮开跑时那一次）也走这条写路，而它只推 `updatedAt`
     // —— 那一格没有谁盯着看，替它发一片只会让每一轮多一片「什么都没变」的行，还插在「这一轮开跑」
     // 那一片前面（`Session.attach()` 里那个 `working` 回调挂在流那一条之前）。
-    if (rowChanged(row, next)) this.announce(next.id, next);
+    // 总线那一条与它同一个判据、同一刻：片说的是「整行现在是这样」（给订了这一段的人），事实说的是
+    // 「哪几格变了」（给进程内的观察者）—— 两件事两个载体，取值来自同一处算式
+    const changed = changedCellsOf(row, next);
+    if (changed.length > 0) {
+      this.announce(next.id, next);
+      emitFact(this.app.events, {
+        name: "session.changed",
+        sessionId: next.id,
+        changed: [...changed],
+      });
+    }
     return next;
   }
 
@@ -808,7 +820,15 @@ export class Sessions {
     // 新建的一行由 `register` 入库并叫一声：列表页靠这一声实时看见「多了一段」。这一段的那条
     // `session.update` 流此刻还不存在（没有活物），`_session` 那一片因此发不到任何地方 —— 听见这件事
     // 的只能是不盯某一段的那几位（`session.watch` 那条流）。
-    return this.register(row);
+    const created = this.register(row);
+    // 一条事实：多了一段会话（总线上那一下，与上面那一串片是两件事的两个载体）。
+    // 叫在入库之后：听见这一声的人现读这一行，读到的是刚建好的那一份
+    emitFact(this.app.events, {
+      name: "session.created",
+      sessionId: created.id,
+      workspaceId: created.workspaceId,
+    });
+    return created;
   }
 
   /**
@@ -1385,6 +1405,8 @@ export class Sessions {
         config: this.app.config,
         // 行过线时要抬的那几格由模块认领（`app/rows`）：这一格给的是登记表本身，不是算好的结果
         rows: this.app.rows,
+        // 总线：这一段身上发生的事由 `attach()` 那几折翻成根上的名字
+        events: this.app.events,
       },
       id,
       resolved.model,
@@ -1419,7 +1441,7 @@ export class Sessions {
     // ①之五 才装上来 —— 于是**素材出网先跑、硬线后判**（旧版相反：护栏先挂、`AssetTransportPlugin`
     // 最后）。行为没有差别：硬线判的是阈值与 `agent.messages` 上的用量，素材出网改的是本轮请求体的
     // 副本，两者不互相影响；代价只有一条 —— 撞线那一轮会白读一遍字节、白编一遍 base64
-    //（写在 `plugins/plugins/guard/Guard.ts` 的文件头）。反方向没有对称的代价：这一颗永远不返回判决，
+    //（写在 `plugins/guard/Guard.ts` 的文件头）。反方向没有对称的代价：这一颗永远不返回判决，
     // 挂在硬线前面也挡不住它
     session.agent.use(assetTransportHooks(this.app));
     // ① 之三 自动交接：挂在 `onIdle` 那一档（这一批跑完了、队列也空了）。
@@ -1772,7 +1794,12 @@ export class Sessions {
     // 「这一行没了」两个出口各说各的一件：这一段自己那条流的收尾片（`endingFrame`，`session: null`）
     // 说给订了这一段的人，这一声说给看着整张表、没订任何一段的那几位（`session.watch` 那条流）。
     // 落在删之后：听众读一次 `row(id)` 的答案必须已经是「没有这一行」。
-    if (sessions === 1) this.announce(id, null);
+    if (sessions === 1) {
+      this.announce(id, null);
+      // 一条事实：这一段没了。叫在删之后（与上面那一句同一条次序）：听见这一声的人再读 `row(id)`
+      // 得到的就是「没有这一行」
+      emitFact(this.app.events, { name: "session.removed", sessionId: id });
+    }
     // 这一批消息引用过的素材：别处还有一条指着它就不能删 —— 同一张图可能被另一段会话用着
     const assets = await this.releaseAssets(referenced);
     return { messages: rows.length, assets, inbox, sessions };
@@ -1844,27 +1871,32 @@ export class Sessions {
 }
 
 /**
- * 这一行上有没有哪一格（`updatedAt` 不算）真的变了。
+ * 这一行上哪几格（`updatedAt` 不算）真的变了。
  *
  * 判这一格是因为 `touch()` 走同一条写路：一轮真的开跑时它只把 `updatedAt` 推到此刻，行上别的格子
- * 一个字不动。那一格不进任何一份视图的语义（列表排序读它，而它自己的变化不单独发片），替它发一片就是
- * 每一轮多一片「什么都没变」的行。
+ * 一个字不动。那一格不进任何一份视图的语义（列表排序读它，而它自己的变化不单独发片），替它发一片、
+ * 报一条就是每一轮多一次「什么都没变」。
+ *
+ * 交回格名而不是一个布尔：片那一侧（`Sessions.announce`）只要「变了没有」，事实那一侧
+ * （`session.changed`）要说清「改了哪几格」—— 订阅方据此决定重读哪一段，而不必从事件里再拿一份
+ * 整行（那是同一件事的第二个形状）。两处问的是同一个算式。
  *
  * `ext` 那一袋按 JSON 比：它是一袋标量（交接那三格），两个袋子的写法由 `extWithHandoff` 一处给，
- * 键的次序稳定。比出来「其实没变」时报错了方向也只是多一片，收方按整行替换，值一个字不差。
+ * 键的次序稳定。比出来「其实没变」时报错了方向也只是多一片、多一条，收方按整行 / 按格名去读，
+ * 值一个字不差。
  */
-function rowChanged(before: SessionRow, after: SessionRow): boolean {
-  return (
-    before.name !== after.name ||
-    before.nameSource !== after.nameSource ||
-    before.pinned !== after.pinned ||
-    before.modelId !== after.modelId ||
-    before.thinkingLevel !== after.thinkingLevel ||
-    before.workspaceId !== after.workspaceId ||
-    before.agentId !== after.agentId ||
-    before.lineage !== after.lineage ||
-    JSON.stringify(before.ext) !== JSON.stringify(after.ext)
-  );
+function changedCellsOf(before: SessionRow, after: SessionRow): string[] {
+  const changed: string[] = [];
+  if (before.name !== after.name) changed.push("name");
+  if (before.nameSource !== after.nameSource) changed.push("nameSource");
+  if (before.pinned !== after.pinned) changed.push("pinned");
+  if (before.modelId !== after.modelId) changed.push("modelId");
+  if (before.thinkingLevel !== after.thinkingLevel) changed.push("thinkingLevel");
+  if (before.workspaceId !== after.workspaceId) changed.push("workspaceId");
+  if (before.agentId !== after.agentId) changed.push("agentId");
+  if (before.lineage !== after.lineage) changed.push("lineage");
+  if (JSON.stringify(before.ext) !== JSON.stringify(after.ext)) changed.push("ext");
+  return changed;
 }
 
 /**
