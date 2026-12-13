@@ -1,10 +1,11 @@
 import { resolve } from "node:path";
 
-import { Agent, generateMessageId, inboxEntryMessage } from "@ai-zen/agents-core";
+import { Agent, AgentError, generateMessageId, inboxEntryMessage } from "@ai-zen/agents-core";
 import type { AgentNS, ChatParams, Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
+import { emitFact } from "../events.js";
 import type { HandoffGate } from "../handoff/Gate.js";
 import { HostError } from "../shared/hostError.js";
 import type { InboxEntry, MessageRow } from "../store/Store.js";
@@ -26,7 +27,7 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
  * 一次（`interruptStrategies()`），此后由 `Sessions.applyInterruptStrategies()` 在写配置那一刻就地
  * 赋到活物身上 —— 两处读的都是配置那一份，这里不存第二份快照。
  */
-export type SessionDeps = Pick<App, "sessions" | "store" | "assets" | "config" | "rows">;
+export type SessionDeps = Pick<App, "sessions" | "store" | "assets" | "config" | "rows" | "events">;
 
 /**
  * {@link Session.kill} 的那一格开关：这一段拆掉的时候，库里那几行**还没被取走**的排队条目怎么处置。
@@ -551,6 +552,8 @@ export class Session {
     const buried = (): void => {
       if (this.dead) return;
       this.dead = true;
+      // 一条事实：这一段没有执行体了（`stop` / `kill` 两条内核事件合成这一条，与下面的听众同一份判据）
+      emitFact(this.app.events, { name: "agent.removed", sessionId: this.id });
       for (const listener of this.closeListeners) listener();
       // 死活这一格（视图上的 `alive`）跟着上一声一起变：活物从表里摘掉那一刻，看整张表的那几位要
       // 看见这一行变成「没在跑」。摘表在 `Session.kill()` 里（`Sessions.forget`），而这一声跑在它
@@ -559,6 +562,151 @@ export class Session {
     };
     this.agent.on("stop", buried);
     this.agent.on("kill", buried);
+
+    /*
+     * 总线那一折（`TRD.md` §6.1 与 §6.4）：内核把「发生了什么」已经说全了，这里只把它翻成根上的
+     * 名字。同一个内核事件因此有两个订阅 —— 上面那几折写账、发片，这一折只报事实；混进同一个回调，
+     * 「那一行写进去了没有」与「有没有谁听见」就搅成一件事。
+     *
+     * 载荷只放 id 与那几格标量：正文不搬上总线。线上那一份带的是整条消息（`updates.ts`），总线上
+     * 再来一份就是同一件事的第二个形状（§1.2）；要正文的订阅方按 id 现取（`agent.messages` 或库）。
+     *
+     * 每一次都过 `emitFact`：这几条跑在内核的派发栈上，订阅者是观察者，它抛错不许改已发生的事实。
+     */
+    // 执行体出现 / 消失：`start` 那一条与「已终结」那一条各一次。换定义重装（`Sessions.restart`）
+    // 造的是新执行体，所以同一段会话上这两个名字可以来回出现，它们说的是执行体，不是会话
+    this.agent.on("start", () => {
+      emitFact(this.app.events, { name: "agent.created", sessionId: this.id });
+    });
+    // 状态三格：内核 `setState` 只在真的换格时发一条，这三条合起来就是 `agent.state` 的全部时刻
+    for (const state of ["working", "pending", "idle"] as const) {
+      this.agent.on(state, () => {
+        emitFact(this.app.events, { name: "agent.state", sessionId: this.id, state });
+      });
+    }
+    /**
+     * 两道闸各翻一次。`side` / `paused` 两格与线上 `_paused` 那一片同名（`updates.ts`）：同一组词
+     * 在两处说同一件事，读的人不必先翻译一次。
+     * 翻成什么现读执行体（内核在翻完开关之后才发这四条），不在这里替它记一份。
+     */
+    const notePaused = (side: "input" | "output"): void => {
+      emitFact(this.app.events, {
+        name: "agent.paused",
+        sessionId: this.id,
+        side,
+        paused: side === "input" ? this.agent.isInboxInputPaused : this.agent.isInboxOutputPaused,
+      });
+    };
+    this.agent.on("inbox-input-paused", () => notePaused("input"));
+    this.agent.on("inbox-input-resumed", () => notePaused("input"));
+    this.agent.on("inbox-output-paused", () => notePaused("output"));
+    this.agent.on("inbox-output-resumed", () => notePaused("output"));
+    /**
+     * 这一次请求 / 这一次工具失败。载荷是错误那几格：码取内核的 `AgentError.code`（不是
+     * `AgentError` 的错误没有那一格，落 `null`），原文原样带上。错的那条消息如果存在，id 一并给 ——
+     * 它身上挂着同一个错误实例，要更多细节的人按 id 去取。
+     */
+    this.agent.on("failed", ({ error, message }) => {
+      emitFact(this.app.events, {
+        name: "agent.failed",
+        sessionId: this.id,
+        messageId: message?.id ?? null,
+        code: error instanceof AgentError ? error.code : null,
+        reason: error.message,
+      });
+    });
+    /**
+     * 子代理说的话走它自己的名字：那些消息不进这段会话的主转录（`AgentToolLazy.forward` 把子代理的
+     * 消息事件转发到父身上，多带 `subAgent` / `via` 两格），混进 `message.created` 会让人以为主转录
+     * 里多了一句。`toolCallId` 是它挂在哪一次委派上（`via` 那一格，线上 `_subagent` 那片同名）。
+     */
+    const noteSubAgentMessage = (message: AgentNS.Message, via?: AgentNS.ToolCall): void => {
+      emitFact(this.app.events, {
+        name: "agent.subagent.message",
+        sessionId: this.id,
+        messageId: message.id,
+        role: message.role,
+        toolCallId: via?.id ?? null,
+      });
+    };
+    this.agent.on("message-added", ({ message, subAgent, via }) => {
+      if (subAgent !== undefined) {
+        noteSubAgentMessage(message, via);
+        return;
+      }
+      emitFact(this.app.events, {
+        name: "message.created",
+        sessionId: this.id,
+        messageId: message.id,
+        role: message.role,
+      });
+    });
+    // 「现在变成了这样」：定稿之后不再发，所以这一条与下面的 `message.finished` 不重复
+    this.agent.on("message-changed", ({ message, subAgent, via }) => {
+      if (subAgent !== undefined) {
+        noteSubAgentMessage(message, via);
+        return;
+      }
+      emitFact(this.app.events, {
+        name: "message.changed",
+        sessionId: this.id,
+        messageId: message.id,
+        status: message.status,
+      });
+    });
+    // 「到此为止」：它与 `message.changed` 说的是两件事（§6.4 那一段话），名字因此不合并
+    this.agent.on("message-finished", ({ message }) => {
+      emitFact(this.app.events, {
+        name: "message.finished",
+        sessionId: this.id,
+        messageId: message.id,
+        status: message.status,
+      });
+    });
+    this.agent.on("message-removed", ({ message, subAgent }) => {
+      // 子代理那几条本来就不在这段会话的账上，它们没了不是这一段的事
+      if (subAgent !== undefined) return;
+      emitFact(this.app.events, {
+        name: "message.removed",
+        sessionId: this.id,
+        messageId: message.id,
+      });
+    });
+    /**
+     * 原始片：只说「哪条消息又在写」。`chunk` 是厂商的原件（`unknown`，可能很大），不搬上总线 ——
+     * 拼好的正文由 `message.changed` / `message.finished` 兜，拼装规则只有一份（`TRD.md` §11），
+     * 总线这一侧再拼一遍就是第二条。
+     * 委派上来的片 `source` 是 `{ subAgent }`：那是子代理的正文，归 `agent.subagent.message`。
+     */
+    this.agent.on("delta", ({ source }) => {
+      if (!("message" in source)) return;
+      emitFact(this.app.events, {
+        name: "message.delta",
+        sessionId: this.id,
+        messageId: source.message.id,
+      });
+    });
+    // 排队区变了：三档动法（多一条 / 被取走 / 被清空）报同一个名字同一份形状，「现在压着几条」
+    // 在发的那一刻现读执行体 —— 它就是那个数，不在这里替它记一份
+    const noteInbox = (): void => {
+      emitFact(this.app.events, {
+        name: "inbox.changed",
+        sessionId: this.id,
+        queued: this.agent.inboxSize,
+      });
+    };
+    this.agent.on("inbox-added", noteInbox);
+    this.agent.on("inbox-taken", noteInbox);
+    this.agent.on("inbox-cleared", noteInbox);
+    /**
+     * 有人把一次动作拒了。名字说的是请求，所以只认内循环开始那一档（`onInnerLoopStart`）：守卫撞线
+     * 拦下的正是「这一次请求没有发出去」（`shared/hardLine.ts` 的 `blockedSentence()`）。
+     * 拦工具调用、拦未知工具、拦起子代理那三档拦的不是请求，名字表里没有它们的位置（§6.4）。
+     */
+    this.agent.on("denied", ({ hook, reason }) => {
+      if (hook !== "onInnerLoopStart") return;
+      emitFact(this.app.events, { name: "request.blocked", sessionId: this.id, reason });
+    });
   }
 
   /**

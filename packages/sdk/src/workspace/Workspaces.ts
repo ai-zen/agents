@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 
 import type { App } from "../app/App.js";
+import { emitFact } from "../events.js";
 import { HostError } from "../shared/hostError.js";
 import type { WorkspaceRow } from "./records.js";
 import { Workspace } from "./Workspace.js";
@@ -12,7 +13,10 @@ import { Workspace } from "./Workspace.js";
  * 活物由 `open` 造：第一次要它的时候把这个目录发现一遍，同一段只造一份。
  * 这里会出什么错：两处各造一个活物，同一个目录被发现两遍，两个活物手上的候选也不是同一份。
  */
-export type WorkspacesDeps = Pick<App, "store" | "sessions" | "sources" | "has" | "workspaces">;
+export type WorkspacesDeps = Pick<
+  App,
+  "store" | "sessions" | "sources" | "has" | "workspaces" | "events"
+>;
 
 /**
  * 删一个项目连带没掉的东西：**被连带删掉的会话 id 清单**（旧版 `workspace.ts:84-86` 就只回这一格），
@@ -60,6 +64,9 @@ export class Workspaces {
       createdAt: Date.now(),
     };
     this.app.store.workspaces.put(row);
+    // 一条事实：多了一个项目。叫在入库之后（与 `Sessions.create` 那一处同一条次序）：听见这一声的
+    // 人现读那一行，读到的是刚建好的那一份。已经认过的目录不报 —— 那一次没有多出任何东西
+    emitFact(this.app.events, { name: "workspace.created", workspaceId: row.id, cwd: row.cwd });
     return row;
   }
 
@@ -147,6 +154,13 @@ export class Workspaces {
     this.app.store.workspaces.delete(id);
     // 项目没了，它那个活物也不该留着：下一次同名目录被认回来时是另一段
     this.live.delete(id);
+    // 一条事实：一个项目没了，连带没掉几段会话。叫在删之后：听见这一声的人再读 `row(id)` 得到的是
+    // 「没有这一行」，而那几段会话各自已经报过 `session.removed`
+    emitFact(this.app.events, {
+      name: "workspace.removed",
+      workspaceId: id,
+      sessions: sessions.length,
+    });
     return { sessions, messages, inbox };
   }
 }
