@@ -23,7 +23,7 @@
  *   会话域上垫过一格「自动交接办过一次了」（`document` 那一档不动记忆，不垫就是每轮写一份文档）；
  *   这一片改成换手之后那格拐杖撤掉了 —— 判线仍然只有 `lastPromptTokens` 那一个数。
  */
-import type { AgentHooks, LifecycleContext } from "@ai-zen/agents-core";
+import type { LifecycleContext } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { lastPromptTokens } from "../session/usage.js";
@@ -31,6 +31,7 @@ import { describe } from "../shared/document.js";
 import { askThenHandoff, hasDeclinedHandoff } from "./Ask.js";
 import { handoffCellsOf } from "./cells.js";
 import { HANDOFF_FAILED_NOTICE_CODE, startDocument } from "./Document.js";
+import { sessionIdOf } from "./Gate.js";
 import { thresholdsOf } from "./thresholds.js";
 
 /**
@@ -42,15 +43,21 @@ export type AutoHandoffDeps = Pick<
   "sessions" | "store" | "definitions" | "notices" | "forms" | "paths"
 >;
 
-/** 这一组钩子挂在哪一段会话上：行按这一段现读，阈值按这一段现算 */
+/**
+ * 这一组钩子判的是哪一段：行按这一段现读，阈值按这一段现算。
+ *
+ * 真正交出去的只有这一档钩子（`onIdle`），它从 `ctx.agent` 现认这一段 —— 所以这一格不是一个构造参数，
+ * 而是每次判定的一个中间值。
+ */
 export interface AutoHandoffTarget {
   readonly sessionId: string;
   readonly agentId: string;
 }
 
 /**
- * 一段会话该挂的那一个钩子。只挂 `onIdle`：这一条路的判据全部发生在「彻底停下来」那一刻，别的钩子
- * 上判一次就是另一个时刻。
+ * 自动交接的那一档钩子（只有 `onIdle` 一格，`plugins/handoff` 在 `install` 里把它挂成 `idle`
+ * 那一档的中间件）。**「按哪一段判」不再是构造参数**：中间件是安装期定下的**一份**（`§6.2`），
+ * 那一段从 `ctx.agent` 现认（{@link sessionIdOf}）。
  *
  * 命中之后起的是**换手**（`kind: "swap"`，执行者 `self`：这一段自己写文档，上下文完整）—— 旧版自动
  * 那一条走的也是换手（`AutoMigratePlugin.onIdle` 调 `service.migrate(...)`：写文档 + 换记忆）。换手
@@ -65,12 +72,29 @@ export interface AutoHandoffTarget {
  * 一条「接着干」的系统指令（`Document.pushResumeInstruction`）：
  * 触发与产出之间因此可能多一个 `idle`，但那个 `idle` 上「正在交接」还立着（`endHandoff` 在收口最后一步），
  * 这一处不会再触发一次。
+ * 这一处不再返回一整个 `AgentHooks`：只交这一档（`onIdle`），挂法由 `plugins/handoff` 在 `install` 里
+ * 定（`app.pipeline("idle").use(...)`，`§6.1` 的第一个口）。形态上它仍是 `AgentHooks` 的一份
+ * （`onIdle(ctx): void` 就是那一格），所以除了中间件这条路，把它直接交给 `agent.use` 同样成立。
  */
-export function autoHandoffHooks(app: AutoHandoffDeps, target: AutoHandoffTarget): AgentHooks {
+export interface AutoHandoffHooks {
+  onIdle(ctx: LifecycleContext): void;
+}
+
+export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
   return {
     onIdle: ({ agent }: LifecycleContext) => {
+      // 认不出「这一段」的执行体（一次性执行体）：交接判的全是某一段会话身上的事，没有这一段可判 ——
+      // 也没有哪一条路会把它挂到那种执行体上（`app.pipelines.hooks()` 只给会话执行体，见 `sessionIdOf`）
+      const sessionId = sessionIdOf(agent);
+      if (sessionId === undefined) return;
+      // ⓪ 这一段的行没了：没有可判的策略（两条线看行上那一格，也看行上名下那条定义）。这种时候段
+      //    正在被删，起一趟交接也只会落在「库上没有这一行」上；不是失败，不必推一条通知
+      const row = app.sessions.row(sessionId);
+      if (row === undefined) return undefined;
+      const target: AutoHandoffTarget = { sessionId, agentId: row.agentId };
+
       // ① 这一段正在交接：让行。交接回合跑完这一段还会再闲一次，此处不挡就是无限递归
-      if (app.sessions.isHandingOff(target.sessionId)) return undefined;
+      if (app.sessions.isHandingOff(sessionId)) return undefined;
 
       // ② 上一次回答的输入用量：只从消息上读（与硬线同一个读法、同一份事实）。一条都没回来过就是
       //    「数不出来」，不判 —— 当成 0 会让每一次 idle 都当成越线
@@ -95,9 +119,9 @@ export function autoHandoffHooks(app: AutoHandoffDeps, target: AutoHandoffTarget
       //    按选的那一档开跑，或者记成这一段不再问（4.3 / 4.4 / 4.5）。
       //    `hasDeclinedHandoff` 那一句在问之前：这一段答过「不交接」就不再问第二次 —— 它在 `Ask.ts`
       //    里也判一次，这里先判是为了连一次「问」的开销（建表、推片）都不起
-      if (!handoffCellsOf(app.sessions.row(target.sessionId)).autoHandoff) {
-        if (!hasDeclinedHandoff(app, target.sessionId)) {
-          void askThenHandoff(app, target).catch(failure(app, target.sessionId));
+      if (!handoffCellsOf(row).autoHandoff) {
+        if (!hasDeclinedHandoff(app, sessionId)) {
+          void askThenHandoff(app, target).catch(failure(app, sessionId));
         }
         return undefined;
       }
@@ -106,10 +130,10 @@ export function autoHandoffHooks(app: AutoHandoffDeps, target: AutoHandoffTarget
       //    —— 这一条路上没有人等结果，收成一行日志等于什么都没说。
       //    去重不在这里：换手把用量归零，下一次 `idle` 自然判在线下（见文件头最后一条口径）
       void startDocument(app, {
-        sessionId: target.sessionId,
+        sessionId,
         mode: "self",
         kind: "swap",
-      }).catch(failure(app, target.sessionId));
+      }).catch(failure(app, sessionId));
       return undefined;
     },
   };

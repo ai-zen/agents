@@ -10,9 +10,10 @@
  * 同一件事）。这一批同样只是表上多了几个名字，已有那几条的入参与出参一格没动。
  * 再往后是配置面的写口：`config.get` / `config.update` / `config.defaults.update` 与端点的三条
  * （`config/procedures.ts`）。这一组同样是「表上多了几个名字」—— 旧版线上就挂着这六个，形状照它。
- * 再往后是交接域的三条：`handoff.start` / `handoff.cancel` / `handoff.status`（`handoff/procedures.ts`）。
- * 前两条旧版线上就有（`reference/agents/.../modules/api/handoff.ts:47-83`），第三条是本仓加的读态。这一组
- * 同样只是表上多了几个名字，已有那几条的入参与出参一格没动。
+ * 再往后是交接这一域那一段的账：那几条过程（`start` / `cancel` / `status` 与设置自动交接开关那一条）
+ * 与两条阈值那一条**不在这一张表上** —— 它们归各自那一模块的过程表（`TRD.md` §10：交接与防护那四条
+ * 在模块表里，由插件在 `routes.register` 那一口登记，运行期再并进路由器）。所以这一段没有往下面那张
+ * 表上加名字：不装那一颗，它们连同 `app.<name>` 一起不存在，而这一张表上一个模块名都没有（§9 末句）。
  * 再往后是定义面的六条：`config.agents.list` / `.get` / `.create` / `.update` / `.delete` /
  * `.reset`（`definition/procedures.ts`）。域在 `definition/`，名字在 `config.` 下面 —— 旧版就是那么
  * 挂的（`reference/agents/.../modules/api/config.ts:210`），与 `config.mcp.*` 同一条。这一组同样只是

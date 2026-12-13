@@ -39,7 +39,7 @@ import type { SessionRow } from "../session/records.js";
 import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
 import type { Store } from "../store/Store.js";
-import type { SelfHandoffOutcome, SelfHandoffWatch } from "./Gate.js";
+import { gatesOf, type SelfHandoffOutcome, type SelfHandoffWatch } from "./Gate.js";
 import {
   commitSwap,
   createResumeInstruction,
@@ -497,8 +497,8 @@ async function summarize(
  *
  * **这一回合只许写这份文档**：投递之前把门 `arm` 上（只放行写 `handoffPath` 的那一次 `write`，其余
  * 改工作区的工具软拒），这一趟结束（成了、没成、取消、会话没了）在 `finally` 里 `disarm`。门是这一段
- * 会话上那一个实例（`Session.handoffGate`，`Sessions.bootstrap` 里 `agent.use` 一次）—— `Agent.use`
- * 没有移除 API，一趟交接装一个的话，插件数组会随趟数无限增长（`Gate.ts` 文件头最后一段）。
+ * 会话上那一份（`app.handoff` 按会话记的那一张表：{@link gatesOf}，「一段一份、开关进出」，
+ * 见 `Gate.ts` 文件头最后一段）。
  * **`cwd` 取 `agent.cwd`**：它就是 `ToolCallContext.cwd` 携带的那一格（`Session` 造执行体时给的是
  * `workspaceCwd()`），门因此与 `write` 工具按同一个基准归一；用 `process.cwd()` 会踩 `Gate.ts` 文件头
  * 第 ① 条那个坑。
@@ -552,9 +552,11 @@ async function writeBySelf(
   /**
    * 门：这一趟只放行「写这份文档」的那一次工具调用，别的写操作一律软拒（`Gate.ts` 的三条判决）。
    * 臂在这一处、在两件事之间：投递之前（这一回合的第一拍起就有约束），盘上那一判之前。
+   * `arm` / `disarm` 走模块服务那一格（`app.handoff`，{@link gatesOf}）：门与中间件那一侧说的
+   * 必须是同一份，两处各造一份就是两道门各判各的。
    */
-  const gate = session.handoffGate;
-  const watch = gate.arm(handoffPath, agent.cwd);
+  const gates = gatesOf(app);
+  const watch = gates.arm(request.sessionId, handoffPath, agent.cwd);
   /**
    * 这一回合里内核报过的硬线拒（`denied`，只有 {@link HARD_LINE_HOOK} 那一格收）。
    *
@@ -623,7 +625,7 @@ async function writeBySelf(
     stopWatchingDenials();
     // 门在这一趟结束（成了 / 没成 / 取消 / 会话没了）就完全让开：下一趟由下一个 `arm` 重新划界。
     // 与撤回合同一个 `finally`：漏一条路，下一趟交接就带着上一趟那份文档的路径当门限
-    gate.disarm();
+    gates.disarm(request.sessionId);
     if (!kept && pushed !== undefined) agent.rewind(pushed.messageId);
   }
 }

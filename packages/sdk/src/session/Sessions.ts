@@ -2,13 +2,10 @@ import { AgentError, generateMessageId } from "@ai-zen/agents-core";
 import type { AgentNS, Model } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import type { RowCells } from "../app/Rows.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import { DENY_ALL } from "../definition/Permissions.js";
 import { emitFact } from "../events.js";
-import { autoHandoffHooks } from "../handoff/Auto.js";
-import { forgetHandoffAsk } from "../handoff/Ask.js";
-import { extWithHandoff, type HandoffCells } from "../handoff/cells.js";
-import { HandoffGate } from "../handoff/Gate.js";
 import {
   paramsOf,
   resolveModel,
@@ -113,7 +110,7 @@ export interface RowChange {
  * 一次改写要动的那几格。只收用户能改的：项目与助手创建即定，改它们等于新开一段。
  * `nameSource` 与 `name` 同进同出：改完名字之后自动起名不该再碰这一段。
  *
- * `handoff` 是交接模块认领的那三格（`ext.handoff`）：开关与两条阈值线都是用户能改的，改完下一次
+ * `handoff` 是交接那一模块认领的那三格（`ext.handoff`）：开关与两条阈值线都是用户能改的，改完下一次
  * 越线就按新的（判线那一侧每次现读，见 `handoff/thresholds.ts`）。只写到这里给了的格，没给的
  * 保持现在的值 —— 两条线里 `null` 是有意义的取值（跟随定义），所以「没给」与「给 `null`」在这一格
  * 上必须分得开，`null` 因此要一路写到那一格上，不能被当成「没给」。
@@ -124,8 +121,73 @@ export interface SessionPatch {
   readonly pinned?: boolean;
   readonly modelId?: string;
   readonly thinkingLevel?: string | null;
-  /** 交接那一模块认领的三格：只改给到的，其余原样 */
-  readonly handoff?: Partial<HandoffCells>;
+  /** 交接那一模块认领的那三格（`ext.handoff`）：只改给到的，其余原样 */
+  readonly handoff?: HandoffCellWrites;
+}
+
+/**
+ * 行上那三格的**写法**（交接这一模块认领的，`ext.handoff`）。
+ *
+ * 为什么这三格的形状写在这里、而不是借模块的类型：核心文件不 import 模块（`§9` 末句），而这三格同时
+ * 是**线上行**的顶格（`session/records.ts` 的 `sessionWireRowSchema`：`autoHandoff` /
+ * `handoffThreshold` / `guardThreshold`）—— 字段的宽窄本来就不是模块的内部形状，核心只说「哪三格可以
+ * 单独改」。谁拥有它们由 `app.rows.claim` 那一口说（交接那一颗插件）。
+ */
+export type HandoffCellWrites = {
+  readonly autoHandoff?: boolean;
+  readonly handoffThreshold?: number | null;
+  readonly guardThreshold?: number | null;
+};
+
+/**
+ * 交接这一模块认领的那一袋扩展格（`ext.handoff`）。
+ *
+ * 这不是模块的名字，是**行上那一格**的名字：`SessionPatch` 里那三格就落在它里面（账 1.23），写口只有
+ * {@link Sessions.patch} 一处。谁认领它、里面哪几格、读坏了取出厂值，都在认领方那一侧
+ *（`handoff/cells.ts`）；核心只借出那一袋。
+ */
+const HANDOFF_CELLS_BAG = "handoff";
+
+/**
+ * 把「那一袋里要改的几格」叠上去，交回新的一袋。
+ *
+ * 袋里的**现有取值**问认领表（`app/Rows.ts`）：认领方的 `fold` 按行折出来的就是完整那一份（缺省也在
+ * 里面），所以写下去的永远是一整袋，与它过线时折出来的那一份逐格同形。
+ *
+ * 找不着认领方就是装配错了：这一袋没有主人，写进去的格没有谁抬得上线 —— 报出来，不悄悄写一半。
+ * 这一段算式不借认领方那一侧的实现：核心不 import 模块（`§9` 末句），而 `SessionPatch` 上那三格是
+ * 用户能改的行格，写口只能在这一处。
+ */
+function extBagWith(
+  claims: readonly RowCells[],
+  row: { readonly ext: Record<string, unknown> },
+  bag: string,
+  cells: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const claim = claims.find((one) => one.key === bag);
+  if (claim === undefined) {
+    throw new Error(`行扩展格「${bag}」没有认领方：这一袋没有主人，写进去的格抬不到线上`);
+  }
+  return { ...row.ext, [bag]: { ...claim.fold(row), ...cells } };
+}
+
+/**
+ * 新行那一刻的扩展格：认领了的袋各写一整袋出厂值，再叠上 `seed` 里给的那几格。
+ *
+ * 没认领的袋一个字都不写（§4.2：不装哪个模块，行上就没有它那几格）—— 所以这个函数不报错，
+ * 「这台宿主没装那一颗」在这里是一件正常的事。
+ */
+function seededExt(
+  claims: readonly RowCells[],
+  seed: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+): Record<string, unknown> {
+  const ext: Record<string, unknown> = {};
+  for (const [bag, cells] of Object.entries(seed)) {
+    const claim = claims.find((one) => one.key === bag);
+    if (claim === undefined) continue;
+    ext[bag] = { ...claim.fold({ ext: {} }), ...cells };
+  }
+  return ext;
 }
 
 /**
@@ -563,7 +625,10 @@ export class Sessions {
       thinkingLevel:
         changes.thinkingLevel === undefined ? row.thinkingLevel : changes.thinkingLevel,
       // 扩展格按认领的模块逐袋叠：整袋替换会把别的模块认领的那几个键一起清掉
-      ext: changes.handoff === undefined ? row.ext : extWithHandoff(row.ext, changes.handoff),
+      ext:
+        changes.handoff === undefined
+          ? row.ext
+          : extBagWith(this.app.rows.claims("session"), row, HANDOFF_CELLS_BAG, changes.handoff),
       updatedAt: Date.now(),
     };
     this.app.store.sessions.put(next);
@@ -815,8 +880,14 @@ export class Sessions {
        * 「人建的会话默认不自动交接」），而一段对等会话（PeerSession）反过来默认开
        * （`reference/.../host/src/app.ts:422-425`：「撞线之后自动交班，不询问用户」）。
        * 两处写死两个值，在这里折成一条判据：有 `lineage` 就是别人开的子会话，默认自动交接。
+       *
+       * 写下去的是**那一袋的出厂份**（前两格由认领方的 `fold` 给，开关是这里的那一格）：造行这一刻
+       * 就把它写好，与旧版建行时一次写齐同一手。没装交接这一模块时这一袋不出现（§4.2）——
+       * 过线那边也就叠不出那三格
        */
-      ext: extWithHandoff({}, { autoHandoff: input.autoHandoff ?? input.lineage != null }),
+      ext: seededExt(this.app.rows.claims("session"), {
+        [HANDOFF_CELLS_BAG]: { autoHandoff: input.autoHandoff ?? input.lineage != null },
+      }),
     };
     // 新建的一行由 `register` 入库并叫一声：列表页靠这一声实时看见「多了一段」。这一段的那条
     // `session.update` 流此刻还不存在（没有活物），`_session` 那一片因此发不到任何地方 —— 听见这件事
@@ -1345,7 +1416,8 @@ export class Sessions {
    * 装配是每次唤醒现算的一个值：模型的事实、定义上那两列、形态看血缘。
    *
    * 六步的先后是这一段的全部要点，换一步都会错：
-   * ① 两个插件先装上（硬线防护、素材出网）—— 晚于起跑的话，第一批取件已经在没有插件的状态下跑完了；
+   * ① 两种东西先装上：核心路径那几颗（素材出网，见下面）与插件中间件那一折（`app.pipelines` 里
+   *    按阶段登记的链）—— 晚于起跑的话，第一批取件已经在没有钩子的状态下跑完了；
    * ② 历史逐条 `append`、③ 还没被取走的那几条 `restore` 回队列 —— 记忆先就位，不会有一批在
    *    「历史的权威份还在库里」的时候被取走；模板（定义里那几条提示词）在造执行体那一刻就铺在记忆
    *    最前面，② 装上去的历史因此接在它后面；
@@ -1357,6 +1429,9 @@ export class Sessions {
    *    等它等于把唤醒堵在整段会话上。
    *
    * 插件只有这一处装（`agent.use`）：装第二个地方，同一个 agent 上就有两套钩子各判各的。
+   * 这里装的两样是两种东西：素材出网是**核心路径**（`§6.5`：不装就坏），插件那一折是插件们登记的
+   * 中间件（`§6.1` 的第一个口）。插件中间件不在这里逐个列——它们是各自 `install` 里登记上去的，
+   * 这一页只负责把那一折挂上（见下面 ① 之二、① 之三）。
    * 装填在登记进 live 之前跑完：await 拿到这一段的地方看到的一定是装好的那一个。
    *
    * **模板铺在 ② 之前**：这条定义的 `messages` 在造执行体那一刻当初始记忆交进去（上面那次
@@ -1394,10 +1469,6 @@ export class Sessions {
     });
     const workspace = await this.app.workspaces.open(row.workspaceId);
     const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
-    // 交接那一趟的门（`handoff/Gate.ts`）：**一段会话造一个、下面只 `use` 一次**。
-    // 造在装配这一处（而不是交接那一趟现造）只为一条：`Agent.use()` 没有移除 API，一趟交接注册一个，
-    // 插件数组就随趟数无限增长。每一趟交接自己开关它（`arm` / `disarm`，见 `Document.writeBySelf`）
-    const handoffGate = new HandoffGate();
     const session = new Session(
       {
         sessions: this,
@@ -1414,7 +1485,6 @@ export class Sessions {
       // 参数与模型同一次解析、同一个出口：解析出来什么，执行体第一轮请求就带什么
       resolved.params,
       assembly.tools,
-      handoffGate,
       /*
        * 模板：这一段定义里的提示词（`definitions.refresh` 现读那一条时一并交回，已经是一份拷贝），
        * 铺在 ② 那批历史之前（次序与「为什么不进库」见上面那一段）。
@@ -1439,41 +1509,21 @@ export class Sessions {
     // ① 之二 素材出网：每一轮请求发出去之前，把历史里的素材块换成本轮模型认的形状。
     // 它是**核心路径**（`§6.5`：不装就坏的那一档），所以直接挂在执行体上，不进插件那一折。
     // 与硬线的次序：硬线今天是插件（`plugins/guard`）挂进 `app.pipelines` 的那一道，而这一折在
-    // ①之五 才装上来 —— 于是**素材出网先跑、硬线后判**（旧版相反：护栏先挂、`AssetTransportPlugin`
+    // ① 之三 才装上来 —— 于是**素材出网先跑、硬线后判**（旧版相反：护栏先挂、`AssetTransportPlugin`
     // 最后）。行为没有差别：硬线判的是阈值与 `agent.messages` 上的用量，素材出网改的是本轮请求体的
     // 副本，两者不互相影响；代价只有一条 —— 撞线那一轮会白读一遍字节、白编一遍 base64
     //（写在 `plugins/guard/Guard.ts` 的文件头）。反方向没有对称的代价：这一颗永远不返回判决，
     // 挂在硬线前面也挡不住它
     session.agent.use(assetTransportHooks(this.app));
-    // ① 之三 自动交接：挂在 `onIdle` 那一档（这一批跑完了、队列也空了）。
-    // 阈值与「这一段在不在交接」都是**判定那一刻现读**的（`thresholdsOf` 与 `Sessions.isHandingOff`），
-    // 所以这里给的只是「按哪一段会话读」这一格；在这里算一个数存下来的话，用户改完软线要等下一次
-    // 唤醒才生效。它排在硬线之后：两个钩子不在同一格（`onInnerLoopStart` 与 `onIdle`），次序没有代价，
-    // 排在后面读起来仍是「先拦、后交」那一条。
-    session.agent.use(
-      autoHandoffHooks(
-        {
-          sessions: this,
-          store: this.app.store,
-          definitions: this.app.definitions,
-          notices: this.app.notices,
-          forms: this.app.forms,
-          // 交接模板要从技能那四层目录里读（账 4.15），所以这一份 deps 多一格路径
-          paths: this.app.paths,
-        },
-        { sessionId: id, agentId: row.agentId },
-      ),
-    );
-    // ① 之四 交接门：软拒交接回合里「写别的路径」的那几次工具调用，并报出那一趟的四格结局。
-    // **一段会话只这一行、只这一次**：`Agent.use()` 没有移除 API，而交接是反复发生的事 —— 每一趟装一个，
-    // 钩子数组就随趟数无限增长（`Gate.ts` 文件头最后一段 —— 那一份实例靠 `arm` / `disarm` 开关自己）。
-    // 它排在自动交接之后：两者不在同一格（`onIdle` 与 `onToolStart` / `onOuterLoopStart`），次序没有代价
-    session.agent.use(handoffGate);
-    // ① 之五 插件中间件：`app.pipelines` 里按阶段登记的链折成一份内核钩子（`TRD.md` §6.2，
+    // ① 之三 插件中间件：`app.pipelines` 里按阶段登记的链折成一份内核钩子（`TRD.md` §6.2，
     // 折法在 `app/Pipelines.ts` 的 `hooks()`）。它排在核心那几颗**之后**：`dispatchHook` 遇到第一次
     // 拒绝就停，所以核心那几道（素材出网这类「不装就坏」的步骤）先跑完，插件那一折再进来 ——
     // 排序的判据是「谁不许被谁绕过」，不是「谁更重要」。
-    // 硬线（`plugins/guard`）就在这一折里：它是能拒的那一个，返回一句拒因就把这一档截住
+    //
+    // 硬线（`plugins/guard`）、自动交接（`plugins/handoff` 的 `idle` 那一档）与交接门（同一颗的
+    // `toolStart` 等几档）都在这一折里，**同一折内的先后由插件 `install` 里 `use` 的次序定**。
+    // 交接这一模块的三个口（行扩展格、模块服务、四条过程）也是那一颗装的 —— 这一页里一个交接的名字
+    // 都不出现（§9 末句），把这一模块拿掉，这一段照样装配、只是不长那三格、也没有门与自动交接
     session.agent.use(this.app.pipelines.hooks());
     // ② 历史整段按序装回，③ 还没被取走的那几条放回队列
     //（重装那一条路只装历史：队列由 `restart()` 自己按手里那一份放回）
@@ -1757,10 +1807,11 @@ export class Sessions {
     // 收尾时会去叫一段已经不存在的会话。中止之后它的收尾自己会出交接态。
     this.cancelHandoff(id);
     // 挂在它上面的表单跟着没：表活在这一段名下，段没了就没有谁能答它（等答复的那一句解出
-    // `undefined`，交接那一条路据此按「没人做决定」处置）。交接那一侧按会话记的三格（问过没有、
-    // 现在挂着哪一问、这一趟跑到哪）同样一起忘掉 —— 两处都是按会话 id 存的内存格，行没了就得摘
+    // `undefined`，交接那一条路据此按「没人做决定」处置）。
+    // 交接那一侧按会话记的那几格（问过没有、现在挂着哪一问、这一趟跑到哪）不在这里摘：那几格归交接
+    // 这一模块（§9 的表格），它们跟着下面那一条 `session.removed` 走（`plugins/handoff` 的订阅）——
+    // 这一页里不出现那一模块的名字（§9 末句）
     this.app.forms.forget(id);
-    forgetHandoffAsk(this.app, id);
     // 活物在这一处等一次，两个用途共用这一份：素材要在杀活物之前数（工具结果只活在它身上），
     // 杀也在它身上。
     // 装不起来的那一段没有活物可杀，这一趟照删：一次装配失败只该让那一次装配失败，不该让这次删除
@@ -1884,9 +1935,9 @@ export class Sessions {
  * （`session.changed`）要说清「改了哪几格」—— 订阅方据此决定重读哪一段，而不必从事件里再拿一份
  * 整行（那是同一件事的第二个形状）。两处问的是同一个算式。
  *
- * `ext` 那一袋按 JSON 比：它是一袋标量（交接那三格），两个袋子的写法由 `extWithHandoff` 一处给，
- * 键的次序稳定。比出来「其实没变」时报错了方向也只是多一片、多一条，收方按整行 / 按格名去读，
- * 值一个字不差。
+ * `ext` 那一袋按 JSON 比：它是一袋标量（交接那三格），两个袋子的写法都由认领方的 `fold` 给（这一侧
+ * 写下去的就是「折出来那一份 + 要改的那几格」，`extBagWith`），键的次序稳定。比出来「其实没变」时报错
+ * 了方向也只是多一片、多一条，收方按整行 / 按格名去读，值一个字不差。
  */
 function changedCellsOf(before: SessionRow, after: SessionRow): string[] {
   const changed: string[] = [];

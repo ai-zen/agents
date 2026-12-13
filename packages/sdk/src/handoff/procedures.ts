@@ -1,10 +1,15 @@
 /**
- * 交接域的两条过程（+ 一条读态）：`handoff.start` 与 `handoff.cancel`。
+ * 交接域的三条过程（+ 一条读态）：`handoff.start` 与 `handoff.cancel`，以及写行上那一条
+ * `session.updateAutoHandoff`。
  *
  * 名字与入参照旧版（`reference/agents/packages/host/src/modules/api/handoff.ts:47-83`）：`start` 收
  * `{ sessionId, mode?, kind? }`、交回 `{ sessionId }`；`cancel` 收 `{ sessionId }`。两者分成两条过程、
  * 不合成一条「切换交接态」：它们碰的东西方向相反（取消要中止、开跑什么开关都不碰），合并之后调用方
  * 必须再告诉宿主「这一次是哪种」，那等于把两件事放进一个参数（旧版那一处注释）。
+ *
+ * `session.updateAutoHandoff` 从核心表搬到这里（`TRD.md` §10：设置交接线那一条在**模块表**里，不在
+ * 核心表里）—— **线上名字、入参、出参一格没改**，变的只是这条名字由谁登记：不装 `handoff` 这一颗
+ * 插件，这条过程就真的不存在（`§9` 末句），而客户端那一侧一个字都不用动。
  *
  * 这一档两档都在：`document` 只写文档（片一那一路），`swap` 写完再把记忆换掉（`handoff/Swap.ts`）。
  * 两档的入参、判据、交接态、取消口完全一样 —— 分岔只在写完之后那一步，所以这里也不分成两条过程：
@@ -18,6 +23,8 @@ import { z } from "zod";
 
 import { procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
+import { sessionWireRowSchema } from "../session/records.js";
+import { Handoff } from "../plugins/handoff/Handoff.js";
 import { cancelDocument, startDocument } from "./Document.js";
 
 /**
@@ -61,6 +68,22 @@ export const handoffProcedures = {
     input: z.object({ sessionId: z.string() }),
     output: z.object({ sessionId: z.string(), handingOff: z.boolean() }),
   }),
+  /**
+   * 自动交接开关。形状照旧版（`reference/agents/packages/host/src/modules/api/session.ts:169-176`：
+   * 入参 `{ sessionId, autoHandoff: z.boolean() }`，出参 `{ session }`）。`autoHandoff` 是**必填**的
+   * 布尔：两态各有各的意思，省掉的那一次只能猜。
+   *
+   * 出参是那一行**过线**的形状（{@link sessionWireRowSchema}）：那三格在顶格，名字照旧版 —— 客户端改完
+   * 拿回的是改完之后的那一行，不必自己把补丁叠到手里那份快照上。
+   *
+   * 这一条与那三条 `handoff.*` 不是一组（名字沿用 `session.` 那一族：客户端读的就是这个名），但它是
+   * 同一个模块的过程 —— 它写的那一格是交接这一模块认领的 `ext.handoff.autoHandoff`。
+   */
+  "session.updateAutoHandoff": procedure({
+    kind: "mutation",
+    input: z.object({ sessionId: z.string(), autoHandoff: z.boolean() }),
+    output: z.object({ session: sessionWireRowSchema }),
+  }),
 } as const;
 
 /**
@@ -88,6 +111,15 @@ export function handoffHandlers(app: App): HandlersOf<typeof handoffProcedures> 
     "handoff.status": ({ sessionId }) => ({
       sessionId,
       handingOff: app.sessions.isHandingOff(sessionId),
+    }),
+
+    /**
+     * 写那一格、抬那一行都在服务上一处（`Handoff.updateAutoHandoff`）：写进哪几格、抬到线上那一份
+     * 长什么样都是这一颗的事，这一层只把入参递过去。服务从根上取（`Handoff.of`）—— 这一颗的过程表是
+     * 这一颗自己登记的，所以取不到它只可能是装配错了。
+     */
+    "session.updateAutoHandoff": ({ sessionId, autoHandoff }) => ({
+      session: Handoff.of(app).updateAutoHandoff(sessionId, autoHandoff),
     }),
   };
 }

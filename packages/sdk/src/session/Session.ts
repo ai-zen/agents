@@ -6,7 +6,6 @@ import type { AgentNS, ChatParams, Model, Tool } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
 import { emitFact } from "../events.js";
-import type { HandoffGate } from "../handoff/Gate.js";
 import { HostError } from "../shared/hostError.js";
 import type { InboxEntry, MessageRow } from "../store/Store.js";
 import type { SessionRow } from "./records.js";
@@ -58,17 +57,6 @@ export class Session {
   readonly agent: Agent;
 
   /**
-   * 交接那一趟的门 + 四格结局（`handoff/Gate.ts`）。
-   *
-   * 一段会话只有这一个实例，`Sessions.bootstrap` 里 `agent.use` 装一次，此后每一趟交接由
-   * `handoff/Document.writeBySelf` 自己 `arm()` / `disarm()`（同一实例 + 开关）。
-   * **为什么不在交接那一趟现造一个**：`Agent.use()` 没有移除 API，一趟装一个，钩子数组就随趟数无限
-   * 增长 —— 每一份此后都还在被调用，哪怕早就让行了（`Gate.ts` 文件头最后一段）。
-   * 它与会话同生共死：重新唤醒造的是新会话、新执行体，那也就是新的一份，不存在「上一段的门还挂着」。
-   */
-  readonly handoffGate: HandoffGate;
-
-  /**
    * 这一次唤醒铺在记忆最前面那几条模板的条数（`agent.messages` 的开头就是这个数）。
    *
    * 只有一处读者：换手（`handoff/Swap.commitSwap`）换记忆时从这一条之后开始换 —— 模板是这条定义的
@@ -114,13 +102,6 @@ export class Session {
     /** 这一次唤醒现算出来的那几把工具（装配的结果），不是根上的一份全局名单 */
     tools: readonly Tool[],
     /**
-     * 交接那一趟的门（一段会话一个，`Sessions.bootstrap` 造、并在那里 `agent.use` 一次）。
-     * 由装配那一处交进来、在这里存成字段：交接那一趟（`handoff/Document.writeBySelf`）要拿到**同一个**
-     * 实例去 `arm` / `disarm`，而 `Agent.use()` 没有移除 API —— 现场再 new 一个装上去，插件数组就会
-     * 随趟数增长。
-     */
-    handoffGate: HandoffGate,
-    /**
      * 这条定义里的提示词（`agents/<id>.json` 的 `messages`），由 `Sessions.bootstrap` 每次唤醒现读一次、
      * 交进来铺在记忆最前面。
      *
@@ -161,7 +142,6 @@ export class Session {
       abortedToolRoundStrategy: strategies.toolRound,
       abortedToolRoundReason: strategies.toolRoundReason,
     });
-    this.handoffGate = handoffGate;
     /**
      * 这一行改了就发一片 `_session`（整行，与 `session.list` 那一行逐格同形）。
      *

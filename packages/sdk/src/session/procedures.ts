@@ -148,19 +148,6 @@ export const sessionProcedures = {
     output: z.object({ session: sessionWireRowSchema }),
   }),
   /**
-   * 自动交接开关。形状照旧版（`reference/agents/packages/host/src/modules/api/session.ts:169-176`：
-   * 入参 `{ sessionId, autoHandoff: z.boolean() }`，出参 `{ session }`）。`autoHandoff` 是**必填**的
-   * 布尔：两态各有各的意思，省掉的那一次只能猜。
-   *
-   * 出参是那一行过线的形状（{@link sessionWireRowSchema}）：三格在顶格，名字照旧版 —— 客户端改完
-   * 拿回的是改完之后的那一行，不必自己把补丁叠到手里那份快照上。
-   */
-  "session.updateAutoHandoff": procedure({
-    kind: "mutation",
-    input: z.object({ sessionId: z.string(), autoHandoff: z.boolean() }),
-    output: z.object({ session: sessionWireRowSchema }),
-  }),
-  /**
    * 换模型、换思考档位。旧版是两条：`session.updateModel` 与 `session.updateThinkingLevel`
    * （`reference/agents/packages/host/src/modules/api/session.ts:210`、`:251`），第二注入参里那一格
    * 叫 `level`。本仓合成一条，那一格改叫 `thinkingLevel` —— 两个名字都收，同一件事。
@@ -419,16 +406,6 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         ),
       };
     },
-
-    /**
-     * 自动交接开关：只写那一格，别的格子一个字不动。行不在就是 `not-found`（`patch` 抛的那一条，
-     * 这一层不另造一句）—— 与旧版 `deps.sessions.update` 同一个口径。
-     * 这里会出什么错：顺手把这一段叫醒或者重装一遍 —— 开关是判线那一刻现读的
-     * （`handoff/thresholds.ts`），写进行里就够了，下一次越线自然按新的。
-     */
-    "session.updateAutoHandoff": ({ sessionId, autoHandoff }) => ({
-      session: sessionWireRowOf(app.rows.claims("session"), app.sessions.patch(sessionId, { handoff: { autoHandoff } })),
-    }),
 
     /**
      * 换模型、换思考深度：两格都不给是一次无意义的调用，拒在改行之前。
