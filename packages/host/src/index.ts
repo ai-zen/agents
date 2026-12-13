@@ -8,7 +8,20 @@
  * 这里会出什么错：把子命令或收尾也搬回来，就又有两处各自解释「Ctrl-C 该做什么」；搬空之后这个包只剩
  * `package.json` 与 `rolldown.config.mjs`（打成一个文件、`tsc` 只出声明）。
  */
-import { App, ChatCompletionsModel, FileBlobs, SqliteStore } from "@ai-zen/agents-sdk";
+import {
+  App,
+  ChatCompletionsModel,
+  FileBlobs,
+  SqliteStore,
+  builtinTools,
+  handoff,
+  mcpServers,
+  peerSessions,
+  skills,
+  subAgents,
+  unknownToolHint,
+  userTools,
+} from "@ai-zen/agents-sdk";
 import { configFileAt, runHostCli } from "@ai-zen/agents-sdk/host";
 
 /**
@@ -33,6 +46,29 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
   });
 }
 
+/**
+ * 这一台装哪些插件，按优先级从弱到强排（`TRD.md` §12：插件清单是产品决定）。
+ *
+ * 次序是**产品次序**，不是审美：`Sources` 去重是后注册者胜，所以同名时后装的那一颗说话 ——
+ * 「内置最弱，用户自己写一把 `rm` 就是真会被用到的那个」（`ACCEPTANCE.md` 5.15）就靠这一行。
+ * 挪动这里任何两项，先想清楚同名时该谁赢。
+ *
+ * - `builtinTools` 出厂那批工具；`userTools` 项目里 `tools/` 下的；`skills` 四层 `SKILL.md`；
+ * - `mcpServers` 五层 `mcp.json`；`subAgents` 可委派的那几条；`peerSessions` agent 之间通信那四把；
+ * - `handoff` 交接模块：认领会话行上那三格（`app.rows.claim`）；
+ * - `unknownToolHint` 模型调了不存在的工具时按环境给一句引导。
+ */
+const PRODUCT_PLUGINS = [
+  builtinTools,
+  userTools,
+  skills,
+  mcpServers,
+  subAgents,
+  peerSessions,
+  handoff,
+  unknownToolHint,
+] as const;
+
 process.exitCode = await runHostCli(process.argv.slice(2), {
   /**
    * 装配根。行落在数据根下那份库上：宿主重启之后会话与项目还在原处；字节落在数据根下的 `assets/`：
@@ -41,16 +77,16 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    */
   assemble: ({ paths, versions }) => {
     const store = new SqliteStore(paths.databaseFile);
-    return {
-      app: new App({
+    const app = new App({
         store,
         blobs: new FileBlobs(paths.blobDir),
         config: configFileAt(paths.configFile),
         paths,
         versions,
         model: modelFromEnv(),
-      }),
-      closeStore: () => store.close(),
-    };
+    });
+    // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序
+    for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
+    return { app, closeStore: () => store.close() };
   },
 });

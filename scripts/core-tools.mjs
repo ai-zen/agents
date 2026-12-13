@@ -16,9 +16,31 @@ import {
   ChatCompletionsModel,
   MemoryBlobs,
   MemoryStore,
+  builtinTools,
   coreHandlers,
+  handoff,
   lastPromptTokens,
+  mcpServers,
+  peerSessions,
+  skills,
+  subAgents,
+  userTools,
 } from "../packages/sdk/dist/index.js";
+
+
+/**
+ * 这一次运行装哪些插件：与 `packages/host` 那一份清单同一组、同一序。
+ * `App` 一个插件都不装（`TRD.md` §12：插件清单是产品决定），所以每一台宿主都得自己装。
+ */
+const HOST_PLUGINS = [
+  builtinTools,
+  userTools,
+  skills,
+  mcpServers,
+  subAgents,
+  peerSessions,
+  handoff,
+];
 
 /** 经会话那几组自己的一份数据根：路径只要是个绝对目录，库在内存里，不落盘 */
 const TOOLS_ROOT = "/tmp/core-tools-root";
@@ -503,6 +525,7 @@ try {
       subAgentsDir: resolve(TOOLS_ROOT, "sub-agents"),
     },
   });
+  for (const plugin of HOST_PLUGINS) app.install(plugin);
   const whereSource = makeSource("where", [
     { name: "where_am_i", dimension: "tools", tool: whereAmI },
   ]);
@@ -620,6 +643,7 @@ try {
       subAgentsDir: resolve(TOOLS_ROOT, "assembly-sub-agents"),
     },
   });
+  for (const plugin of HOST_PLUGINS) assemblyApp.install(plugin);
   assemblyApp.sources.register(alpha);
   assemblyApp.sources.register(beta);
   await assemblyApp.start();
@@ -883,6 +907,7 @@ try {
         subAgentsDir: resolve(TOOLS_ROOT, `sub-agents-${label}`),
       },
     });
+  for (const plugin of HOST_PLUGINS) app.install(plugin);
     await app.start();
     // 内置工具由 `App` 构造第一个登记（`App.ts` 里 `this.sources.register(builtinSource(this))`），
     // 这里再登记一次会撞「来源重名：builtin」当场抛。

@@ -10,17 +10,10 @@ import { Events, type AppEventName, type EventHandler } from "../events.js";
 import { Forms } from "../form/registry.js";
 import { McpConfig } from "../mcp/McpConfig.js";
 import { McpConnections } from "../mcp/McpConnections.js";
-import { mcpSource } from "../mcp/McpSource.js";
-import { subAgentSource } from "../subagents/SubAgentSource.js";
 import { Notices } from "../notice/Notices.js";
-import { builtinTools } from "../plugins/builtin-tools/index.js";
-import { handoff } from "../plugins/handoff/index.js";
-import { peerSessionSource } from "../session/peers/PeerSessionSource.js";
 import { Sessions } from "../session/Sessions.js";
-import { skillSource } from "../skills/SkillSource.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import type { Blobs, Store } from "../store/Store.js";
-import { userToolSource } from "../usertools/UserToolSource.js";
 import { Sources } from "../workspace/Sources.js";
 import { Workspaces } from "../workspace/Workspaces.js";
 import { Modules } from "./Modules.js";
@@ -187,39 +180,12 @@ export class App {
     this.notices = new Notices(this);
     // 表单也挂在会话的订阅上（`_form` 那一片），理由同上；它要的第三格是通知域那一句翻译口
     this.forms = new Forms(this);
-    // 能力的来源按「弱的先登记、强的后登记」排：`Sources` 去重是**后注册者胜**，所以同名时后到的
-    // 说话。这一行次序就是产品次序（旧版 `allInOne.ts:28-48` 的同一张表）：内置最弱 —— 用户自己写
-    // 一把 `rm` 就是真会被用到的那个（`ACCEPTANCE.md` 5.15）。内置工具是 sdk 自己的代码、必装，
-    // 它不应当是宿主接线时的一句可选动作：漏接一次，这台宿主一把出厂工具都没有
+    // 能力来源与插件**不在这里登记**：`TRD.md` §12 说插件清单是宿主的产品决定，
+    // 而来源的先后就是产品次序（`Sources` 去重是后注册者胜，账 5.15 的「内置最弱」靠的就是这一条）。
+    // 所以 `App` 一个插件都不装 —— 谁装配这颗根，谁在自己的清单里按次序装（`packages/host/src/index.ts`）。
     //
-    // 它今天是一颗插件（`plugins/builtin-tools`），装在最前面：装的位置就是这一次登记在次序里的
-    // 位置 —— 挪到 `start()` 里去装的话，内置会排到用户工具之后，同名时变成内置盖掉用户那把，
-    // 5.15 那条行为就反过来了
-    this.install(builtinTools);
-    // 交接模块：它认领会话行上那三格（`app.rows.claim`，插件第五个口）。装在这里是暂时的 ——
-    // `TRD.md` §12 说插件清单是宿主的产品决定，整张清单搬到 `packages/host` 是下一笔
-    this.install(handoff);
-    // 用户工具：两层 `tools/` 目录里的 `.js` / `.mjs`，一个文件一把工具。它们是从盘上加载的**可执行
-    // 内容**（`import()` 求值，旧版同一件事），而 `import()` 是异步的、装配那一步是同步的，所以发现
-    // 排在这个目录第一次被要的时候（`Workspace.discover`），候选只有一个名字。坏文件只记一句、
-    // 跳过它自己。排在内置之后：同名的内置工具让位给用户自己写的那个
-    this.sources.register(userToolSource(this));
-    // 技能：四层目录里的那些 `SKILL.md`，装配上只贡献一把 `load_skill`。它按目录读写盘，
-    // 所以发现排在这个目录第一次被要的时候（`Workspace.discover`），候选只有一份
-    this.sources.register(skillSource(this));
-    // MCP：五层 `mcp.json` 里的服务器，装配上贡献两台入口工具（`load_mcp` / `call_mcp_tool`）与
-    // `mcps` 维的候选。排在技能之后、会话域之前 —— 次序照旧版那张表（`allInOne.ts:28-48`）：
-    // 内置 → 用户工具 → 技能 → MCP → subagent。它与技能同一档（都要按目录读盘、发现时才连），
-    // 而会话域那四把是必装的出厂能力、与盘上有什么无关，排最后
-    this.sources.register(mcpSource(this));
-    // 子代理：`sub-agents/` 里带 `function` 的那几条定义，一条一把可被委派的工具。排在 MCP 之后 ——
-    // 次序照旧版那张表（`allInOne.ts:28-48`）：内置 → 用户工具 → 技能 → MCP → subagent。
-    // 它在数据根那一层读的是 `definitions`（已经读进来的那几份），只有项目层才自己读盘
-    this.sources.register(subAgentSource(this));
-    // agent 之间通信那四把（开一段对等会话 / 投一句话 / 看状态 / 唤醒）属于会话域，必装：
-    // 它们在根上登记，而不是在宿主的 `builtinSource` 里 —— 后者说的才是「这台宿主装了哪些
-    // 出厂工具」。四个名字只在 `session/peers` 定一次，装配那一侧的字面量也从那里来
-    this.sources.register(peerSessionSource(this));
+    // 这里会出什么错：为了让用例或脚本方便，在这里补一句 `install(某颗)`。那一句会让「这台宿主有哪些
+    // 能力」重新变成 sdk 的暗决定，而产品清单上少装一颗也不会有人发现。
   }
 
   /**
@@ -344,8 +310,14 @@ export class App {
     return value !== undefined && typeof value !== "function";
   }
 
-  /** 干预：进这一阶段的动作都可以改入参、拒、短路、包裹前后 */
-  pipeline(stage: StageName): { use(middleware: Middleware): void } {
+  /**
+   * 干预：进这一阶段的动作都可以改入参、拒、短路、包裹前后。
+   *
+   * `stage` 是泛型的那一格，中间件的入参类型跟着它走：写 `pipeline("innerLoopStart")` 拿到的就是
+   * `InnerLoopContext`，不必自己标一次、也不必转型。选错阶段时编译期就红 —— 这与「中间件挂错档、
+   * 运行期一声不响」是两件事。
+   */
+  pipeline<K extends StageName>(stage: K): { use(middleware: Middleware<K>): void } {
     return { use: (middleware) => this.pipelines.use(stage, middleware) };
   }
 

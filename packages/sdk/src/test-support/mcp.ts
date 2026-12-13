@@ -20,6 +20,14 @@ import { fileURLToPath } from "node:url";
 
 import type { ToolCallContext } from "@ai-zen/agents-core";
 
+import { builtinTools } from "../plugins/builtin-tools/index.js";
+import { handoff } from "../plugins/handoff/index.js";
+import { mcpServers } from "../plugins/mcp/index.js";
+import { peerSessions } from "../plugins/peer-sessions/index.js";
+import { skills } from "../plugins/skills/index.js";
+import { subAgents } from "../plugins/subagents/index.js";
+import { userTools } from "../plugins/user-tools/index.js";
+
 import { App, type Paths } from "../app/App.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
@@ -100,6 +108,11 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     config: { read: async () => ({}), write: async () => {} },
     paths,
   });
+  // 用例台面本身就是一台宿主：清单与 `packages/host` 那一份同一组、同一序（`App` 一个插件都不装）。
+  // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子
+  for (const plugin of [builtinTools, userTools, skills, mcpServers, subAgents, peerSessions, handoff]) {
+    app.install(plugin);
+  }
   return {
     root,
     cwd,

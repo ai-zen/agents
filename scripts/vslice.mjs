@@ -34,7 +34,18 @@ import { fileURLToPath } from "node:url";
 import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
 import { startFake } from "./fake.mjs";
-import { App, MemoryBlobs, SqliteStore } from "../packages/sdk/dist/index.js";
+import {
+  App,
+  MemoryBlobs,
+  SqliteStore,
+  builtinTools,
+  handoff,
+  mcpServers,
+  peerSessions,
+  skills,
+  subAgents,
+  userTools,
+} from "../packages/sdk/dist/index.js";
 // 订阅那一条流不经过宿主：这一段要看的那一片只在这个进程里发生，走的是与 `session.update`
 // 同一条生成器与同一份帧校验
 import { sessionUpdateFrameSchema, sessionUpdates } from "../packages/sdk/dist/session/updates.js";
@@ -43,6 +54,21 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_ROOT = "/tmp/vslice-root";
 const PROJECT_DIR = resolve(DATA_ROOT, "proj");
 const DATABASE_FILE = resolve(DATA_ROOT, "ai-zen.v2.db");
+
+/**
+ * 这一次运行装哪些插件：与 `packages/host` 那一份清单同一组、同一序。
+ * `App` 一个插件都不装（`TRD.md` §12：插件清单是产品决定），所以每一台宿主都得自己装。
+ */
+const HOST_PLUGINS = [
+  builtinTools,
+  userTools,
+  skills,
+  mcpServers,
+  subAgents,
+  peerSessions,
+  handoff,
+];
+
 /** 第十段自己的一份数据根：它的配置与定义不能与前九段那份库混在一起 */
 const MODEL_ROOT = "/tmp/vslice-root-model";
 const MODEL_CONFIG_FILE = resolve(MODEL_ROOT, "config.json");
@@ -522,7 +548,7 @@ async function writeNoticeRoot(baseUrl) {
  * 那几行 —— 库是同一个文件，不是另一份副本。
  */
 function openNoticeApp() {
-  return new App({
+  const app = new App({
     store: new SqliteStore(NOTICE_DATABASE_FILE),
     blobs: new MemoryBlobs(),
     config: {
@@ -539,6 +565,8 @@ function openNoticeApp() {
       subAgentsDir: resolve(NOTICE_ROOT, "sub-agents"),
     },
   });
+  for (const plugin of HOST_PLUGINS) app.install(plugin);
+  return app;
 }
 
 /**

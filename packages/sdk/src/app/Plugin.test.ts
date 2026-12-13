@@ -91,9 +91,11 @@ describe("插件那条口", () => {
     // 重名：同一个 id 装第二遍不许悄悄顶掉
     expect(() => bed.app.install(probe)).toThrow("插件重名：probe");
     // 根上先装的是那颗真插件（`plugins/builtin-tools`）：插件口上至少有一颗真来源，不是只有用例里的假货
-    // 根上先装的是两颗真插件（`plugins/builtin-tools` 与 `plugins/handoff`）：插件口上不止用例里的假货。
-    // 交接那一颗是第一个认领行扩展格的模块（`app.rows.claim`），装在最前面
-    expect(bed.app.installed()).toEqual(["builtin-tools", "handoff", "probe-base", "probe"]);
+    // 根上先装的是出厂那几颗（清单在宿主那一侧，`App` 一个插件都不装）：插件口上不止用例里的假货。
+    // 头两格的次序是**产品次序**：`Sources` 去重是后注册者胜，内置最弱（`ACCEPTANCE.md` 5.15）
+    const installed = bed.app.installed();
+    expect(installed.slice(0, 2)).toEqual(["builtin-tools", "user-tools"]);
+    expect(installed.slice(-2)).toEqual(["probe-base", "probe"]);
   }, 30_000);
 
   it("provide / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {
