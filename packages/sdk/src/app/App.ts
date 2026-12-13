@@ -215,10 +215,11 @@ export class App {
   }
 
   /**
-   * 起来：先把数据根收拾到「起得来」，再把盘上那份配置与那一份定义读进来。
+   * 起来：先把数据根收拾到「起得来」，再把盘上那份配置与那一份定义读进来，最后让各模块自己准备。
    *
-   * 模块自己那几份盘上的文件**不在这里**：要出网、要读盘的准备归来源的 `discover`
-   * （`app/Plugin.ts` 文件头那一句），模块自己的清单则按需现读。
+   * 模块那一档排在最后：`Modules.start()` 把「服务上写着 `start()`」的那几个按挂上去的次序等一遍。
+   * 模块自己的准备归模块自己 —— 今天只有一件：不依赖项目的那两层配置文件先读一遍，写坏的那份在启动
+   * 那一刻就说出来。与 `stop()` 那一头的 `Modules.close()` 是一条轴的两头。
    *
    * 次序是 `bootstrapDataRoot()` → `config.reload()`，不能倒过来，两条理由都很实：
    *
@@ -251,6 +252,8 @@ export class App {
     }
     await this.config.reload();
     await this.definitions.load();
+    // 模块那一档最后：它们读的是刚播下、刚读好的这一份世界（例如不依赖项目的那两层配置）
+    await this.modules.start();
   }
 
   /**
@@ -344,8 +347,9 @@ export class App {
    * 贡献：给根挂一个模块，读作 app.<名字>。
    *
    * 两处一起写：模块表（握手那一格报的就是它）与根上那一格（`has("<名字>")` 与 `app.<名字>` 读它）。
-   * 服务上写着 `close()` 的，`stop()` 的最后一步会等它跑完（`Modules.close`）—— 收尾归模块自己，
-   * 核心只负责在那一刻叫它一下。
+   * 服务上写着 `close()` 的，`stop()` 的最后一步会等它跑完（`Modules.close`）；写着 `start()` 的，
+   * `start()` 的最后一步会等它跑完（`Modules.start`）—— 准备与收尾都归模块自己，核心只负责在那一刻
+   * 叫它一下。
    */
   provide(name: string, factory: (app: App) => unknown): void {
     if (this.modules.has(name)) throw new Error(`模块重名：${name}`);

@@ -1,9 +1,11 @@
 /**
  * 宿主自己那两件事：关掉这台进程（`host.shutdown`），以及「以升级为理由」关掉它（`host.upgrade`）。
  *
- * 两条都在这一层，不在 SDK：SDK 不知道「进程」是什么，它只有 `app.stop()`（今天它会
- * `mcpConnections.disconnectAll()`）。真正要收尾的东西在宿主手里 —— ws 服务、发现文件、升级 pin、
- * 库，以及 `process.exit`。旧版的同一件事在 `reference/agents/packages/host/src/app.ts:679-800`
+ * 两条都在这一层，不在 SDK：SDK 不知道「进程」是什么，它只有 `app.stop()`（那一趟是
+ * `sessions.closeAll()` → `modules.close()`：先把每一段活着的会话收尾，再让各模块收自己的尾 —— 断 MCP
+ * 连接是 `mcp` 那一模块的 `close()` 做的事，核心不认识它的名字）。真正要收尾的东西在宿主手里 ——
+ * ws 服务、发现文件、升级 pin、库，以及 `process.exit`。旧版的同一件事在
+ * `reference/agents/packages/host/src/app.ts:679-800`
  * （`requestRestart` / `requestShutdown` / `stop` / `shutdown`）。
  *
  * 升级只有一段，就是旧版的「第 ② 段」（`reference/agents/packages/host/src/modules/update/service.ts:26-41`
@@ -93,8 +95,8 @@ export class HostLifecycle {
    * 收尾：先停监听、再让根收尾、然后清运行期文件、最后关库。
    *
    * 次序的理由：停监听排在最前，是为了「关掉」这件事一开始就不再接新连接；`app.stop()` 排在清文件
-   * 之前，是为了库还开着的时候把该断的（今天只有 MCP 连接）断掉；库排在最后关，退出那一刻没有谁
-   * 还在往里写。
+   * 之前，是为了库还开着的时候把该收的收完（会话收尾与各模块的 `close()`，那里面包括 MCP 的连接与
+   * 它起的子进程）；库排在最后关，退出那一刻没有谁还在往里写。
    *
    * 库与配置只关不删：`host.shutdown` 不顺手删任何东西。
    */
@@ -209,8 +211,9 @@ export class HostLifecycle {
 
     // ① 停监听：不再接新连接，连着的这几条也断掉
     await this.deps.stopListening();
-    // ② 根收尾：今天它把 MCP 的连接全断掉（`App.stop` 的唯一一句）。这一步不许绕过 ——
-    // 留着不断，stdio 起的那几个子进程与 HTTP 的长连接就没人收
+    // ② 根收尾（`App.settle()`）：先把每一段活着的会话收尾（`Sessions.closeAll`），再让各模块收自己
+    // 的尾（`Modules.close`）—— MCP 的连接就是 `mcp` 那一模块的 `close()` 断的。这一步不许绕过：
+    // 留着不断，stdio 起的那几个子进程与 HTTP 的长连接就没人收，而那半截回答也没落库
     await app.stop();
     // ③ 清发现文件：留着它，下一个进程会以为这一台还在服务，于是谁也不起
     clearHostFile(paths.hostFile);

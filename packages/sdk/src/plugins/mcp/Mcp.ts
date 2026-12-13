@@ -14,11 +14,12 @@
  * 「`app.mcp` 在不在」与「这台宿主有没有 MCP」是同一件事：没装这一颗，两件都不存在，那五把工具与
  * 那一条来源也不在（来源那一颗 `requires: [\"mcp\"]`）。
  *
- * 还有两件挂在它身上，因为它们都是「这一模块自己的事」，别处插不上手：
+ * 还有三件挂在它身上，因为它们都是「这一模块自己的事」，别处插不上手：
  *
+ * - {@link Mcp.start}：根起来之后先读一遍不依赖项目的那两层 `mcp.json`（写坏的那份在启动那一刻就说
+ *   出来）。由 `App.start()` 的最后一步（`Modules.start()`）叫，核心不认识 `mcp` 这个名字；
  * - {@link Mcp.close}：收尾时把所有连接断掉。**由模块自己做**，因为「有哪些连接、怎么断」只有它知道；
- *   `App.stop()` 只按 `Modules.close()` 把服务上写着 `close()` 的那几个等一遍，核心不认识 `mcp`
- *   这个名字；
+ *   `App.stop()` 的最后一步（`Modules.close()`）把那几个写着 `close()` 的服务等一遍；
  * - {@link Mcp.of}：模块内部（`mcp/` 那几份、`plugins/unknown-tool-hint`、`workspace/reload.ts`）
  *   从根上取这一份服务的唯一写法。取的人是「按名字取」而不是「读根上一格」，所以 `App` 上不必有
  *   `readonly mcp` 那样一格。
@@ -58,6 +59,20 @@ export class Mcp {
   constructor(app: McpDeps) {
     this.config = new McpConfig(app);
     this.connections = new McpConnections(app);
+  }
+
+  /**
+   * 起来：把不依赖项目的那两层 `mcp.json`（数据根与用户主目录）先读一遍。
+   *
+   * 读到的内容不留下（`McpConfig` 不留缓存，见它文件头第 1 条），所以这一趟唯一的产物是「哪一份读不
+   * 出来」那一行 stderr —— 它在启动那一刻就说出来，不必等第一个项目问起清单才发现。项目那三层要一个
+   * 目录，不在这一趟里：那两处是 `workspace.open` 的发现与 `workspace.reload`（`McpConfig.reload(cwd)`）。
+   *
+   * 名一格，由 `App.start()` 的最后一步（`Modules.start()`）叫：模块自己的准备归模块自己，核心不认识
+   * `mcp` 这个名字（§9 末句）。
+   */
+  async start(): Promise<void> {
+    await this.config.reload();
   }
 
   /**

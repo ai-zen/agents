@@ -13,7 +13,7 @@
  * 这里起的是真的 `node` 子进程（`test/fixtures/` 那一台用官方 `@modelcontextprotocol/server` 搭的
  * 服务器），不 mock 协议层 —— 收尾要断的正是那一条真连接。
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   pidsOf,
@@ -59,6 +59,45 @@ describe("mcp 这一模块", () => {
     expect(bed.mcp.connections.manifestOf(bed.cwd, NAME)).toBeUndefined();
     // 真的子进程跟着走了：只看连接表那一格的话，「断了」与「进程还在」是分得开的
     await until(() => pidsOf(tag).length === 0, "停宿主之后那条子进程退出");
+  }, 30_000);
+
+  it("起来与收尾两头各一格：起来按装序、收尾按反序，一个抛错其余照做", async () => {
+    const bed = await testbed("agents-mcp-module-");
+    beds.push(bed);
+    const trail: string[] = [];
+    // 真的 `mcp` 那一颗也记一笔：它自己那两格是 `Mcp.start` / `Mcp.close`，不推 trail
+    vi.spyOn(bed.mcp, "start").mockImplementation(async () => {
+      trail.push("mcp.start");
+    });
+    vi.spyOn(bed.mcp, "close").mockImplementation(async () => {
+      trail.push("mcp.close");
+    });
+    /** 一个只有这两格的服务；`boom` 那一颗在起来的路上抛 */
+    const cell = (name: string, boom = false) => ({
+      start: () => {
+        trail.push(`${name}.start`);
+        if (boom) throw new Error(`${name} 起不来`);
+      },
+      close: () => {
+        trail.push(`${name}.close`);
+      },
+    });
+    for (const [id, name, boom] of [
+      ["probe-one", "one", false],
+      ["probe-two", "two", true],
+      ["probe-three", "three", false],
+    ] as const) {
+      bed.app.install({ id, install: (app) => app.provide(id, () => cell(name, boom)) });
+    }
+
+    // 起来：抛错不停在第一个 —— 排在它后面的那一颗照样起了；失败的折成一句点名的话
+    await expect(bed.app.modules.start()).rejects.toThrow("这几个模块没起来：probe-two");
+    expect(trail).toEqual(["mcp.start", "one.start", "two.start", "three.start"]);
+
+    // 收尾：同一个次序反过来（后挂上的先收），`mcp` 那一颗排在最后
+    trail.length = 0;
+    await bed.app.modules.close();
+    expect(trail).toEqual(["three.close", "two.close", "one.close", "mcp.close"]);
   }, 30_000);
 
   it("服务只有一份：`app.mcp` 与 `Mcp.of(app)` 拿到的是同一个对象", async () => {

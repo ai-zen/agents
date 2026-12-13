@@ -80,6 +80,12 @@ export type ReloadStage = "config" | "definitions" | "mcp";
  *
  * `module` 那一格是为了取 `mcp` 那一模块的服务（清单与连接表都在它身上）。`App` 不为哪个模块开字段
  * （`TRD.md` §9 末句），所以这里按名字取；名字与类型都是那个模块自己导出的。
+ *
+ * **这一处按名字取 `mcp` 是冻结形状带来的，不是这一层想认识模块名。** 回执里有两格是 `mcp` 专属的：
+ * `reread.mcp`（哪一份文件读成了没有）与 `disconnected`（这一趟断掉的那几条连接）。那两格属于
+ * `workspace.reload` 的出参 —— 冻结的线上契约，改一个字要仓主点头。真要把它摘干净，这一层得换成
+ * 「每个模块自己重读自己那几份 + 回执里一个通用的 `reread` 数组与 `disconnected`」，而那是一次线上
+ * 形状的改动；在那之前，认识 `mcp` 这件事就压在这一处，且只压在这一处。
  */
 export type WorkspaceReloadDeps = Pick<
   App,
