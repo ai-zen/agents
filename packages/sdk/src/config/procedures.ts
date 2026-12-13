@@ -295,7 +295,10 @@ type DefaultsInput = z.infer<typeof defaultsInput>;
 
 /**
  * 写一次配置：落盘仍然只有 `Config.patch()` 那一处，这一句是它外面那层包装 —— 写完报一条
- * `config.changed`。上面十四条写口都从这里出去，于是「配置变了」只有一处发点（`§1.2`）。
+ * `config.changed`。这一层那十四条写口、以及 `definition/procedures.ts` 里「删掉的那条定义正是默认
+ * 助手、顺手清 `defaultAgent`」那一条，都从这里出去，于是「配置变了」只有一处发点（`§1.2`）。
+ *
+ * 判据是「同一份 `config.json` 被改了」，不是「从哪个域发起」：定义面那一笔改的是同一份文件。
  *
  * 为什么不放在 `Config.patch()` 里：`Config` 构造时只拿得到那一份文件（`new Config(file)`），根上
  * 这几格（路径、总线）它一个都没有，也不该为了这一声把根塞进去 —— 那是把「谁在观察」塞进
@@ -305,7 +308,7 @@ type DefaultsInput = z.infer<typeof defaultsInput>;
  * 几格的（`config.update`），映回「哪几格变了」要另读一次改动前后的两份，而真正要新值的人走
  * `config.get`（它交回的永远是改完之后的整份）。
  */
-async function writeConfig(
+export async function writeConfig(
   app: App,
   change: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {

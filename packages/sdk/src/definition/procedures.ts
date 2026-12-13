@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
+import { writeConfig } from "../config/procedures.js";
 import { textOf } from "../shared/document.js";
 import {
   definitionOrThrow,
@@ -136,8 +137,12 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
       await app.definitions.write(agentId, undefined);
       // `undefined` 落进补丁是「抹掉这一格」：文件里那一格于是消失（`Config.patch` 的同一套口径，
       // 与默认项那五格清空时走的是同一条）
+      //
+      // 这一笔改的是 `config.json` 那一份，所以它走配置那一侧同一个写口（`config/procedures.ts` 的
+      // `writeConfig`）：`config.changed` 说的是「那一份文件被改了」，与从哪个域发起无关。
+      // 这也正是同一件事只有一处实现 —— 自己在这里补一句 `config.patch` 加一句 emit，就是第二种写法
       if (textOf(app.config.read().defaultAgent) === agentId) {
-        await app.config.patch({ defaultAgent: undefined });
+        await writeConfig(app, { defaultAgent: undefined });
       }
       return { agentId };
     },
