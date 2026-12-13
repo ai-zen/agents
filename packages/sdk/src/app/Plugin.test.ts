@@ -37,13 +37,13 @@ afterEach(async () => {
 });
 
 /** `probe` 交回的那几条过程：一条查，入参出参都短 */
-const probeProcedures: ProcedureTable = {
+const probeProcedures = {
   "probe.ping": procedure({
     kind: "query",
     input: z.object({ text: z.string() }),
     output: z.object({ echoed: z.string(), stages: z.array(z.string()) }),
   }),
-};
+} satisfies ProcedureTable;
 
 /**
  * 一颗最小的插件：四样口各用一次。`stages` 与插件实例放在模块顶层 —— 中间件记的那几笔要在断言那一侧
@@ -56,7 +56,10 @@ const probe: Plugin = {
   requires: ["probe-base"],
   install(app: App): void {
     app.provide("probe", () => ({ ping: () => "pong" }));
-    app.routes.register(probeProcedures);
+    // 表与实现一处登记：只登记表的话路由器会抛「有名字没有对应的实现」，这个口就白开
+    app.routes.register(probeProcedures, {
+      "probe.ping": ({ text }) => ({ echoed: text, stages: [...stages] }),
+    });
     app.pipeline("innerLoopStart").use(async (_input, next) => {
       // 进入：记一笔，再往下走 —— 洋葱模型里这一笔在下一个中间件之前
       stages.push("enter");
@@ -114,13 +117,9 @@ describe("插件那条口", () => {
       host: "127.0.0.1",
       port: 0,
       procedures: coreProcedures,
-      handlers: {
-        ...coreHandlers(bed.app),
-        "probe.ping": (input: { text: string }) => ({
-          echoed: input.text,
-          stages: [...stages],
-        }),
-      },
+      // 只给核心那一份实现：插件那一份由 `listen` 从 `app.routes.handlers()` 并进来
+      //（这一条就是「`routes.register` 真的带得上实现」的判据）
+      handlers: coreHandlers(bed.app),
       discoveryFile: `${bed.paths.databaseFile}.host.json`,
       version: "0.0.0-test",
       dataRoot: bed.root,

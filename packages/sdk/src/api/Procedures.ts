@@ -73,6 +73,14 @@ export type HandlersOf<T extends ProcedureTable> = {
 };
 
 /**
+ * 一份实现表里任意一条的形状：入参按具体那条推，所以这里用 `never` 接（协变那一侧是安全的），
+ * 出参交回什么都行 —— 真正约束它的是 {@link HandlersOf}，那里一格都少不得。
+ *
+ * 它只为一件事存在：登记表要能把「一张表 + 它的实现」放在一起，而表与实现的类型在登记那一刻才配对。
+ */
+export type AnyHandler = (input: never, ctx: HandlerContext) => unknown;
+
+/**
  * 一条过程在**调用方**那一眼里的样子：实现表那一侧是 {@link HandlersOf}，这一侧是下面这一组。
  * 两边都从同一张表推，谁都不手写过程名，也不手写某一格的类型。
  */

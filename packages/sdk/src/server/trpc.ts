@@ -266,7 +266,10 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     procedures: options.procedures,
     // 插件登记的过程（`app.routes.register`）与核心表合成一张：这一层只多读一格，不认任何一个模块名
     routes: app.routes.list(),
-    handlers: options.handlers,
+    // 插件登记的过程带着实现一起来（`app.routes.register(table, handlers)`）：并在这里，而不是交给每个
+    // 装配方自己记得并一次 —— 漏并的那一处只会表现为「过程表上有名字没有对应的实现」，而那句话说的是
+    // 症状，不是「你忘了合并插件那一份」
+    handlers: { ...options.handlers, ...app.routes.handlers() },
   });
 
   const wss = new WebSocketServer({ host, port });
