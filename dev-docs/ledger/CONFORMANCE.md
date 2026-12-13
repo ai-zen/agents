@@ -4,7 +4,7 @@
 
 这一版按**现本** `dev-docs/TRD.md`（604 行，只读）逐节重做。上一版读的是回退前那一份（748 行、附录 B 另算），其中 §3.1 的九格域、§6.1 的四个口、§9 的五个模块、§10 的两张表、§12 的插件清单那几行已经不是今天的代码，这一版全部重判；那一版里「写手正在改」的格子一律作废，改成对 `HEAD` 的读数。
 
-盘点那一刻的树：分支 `v4.6`，`HEAD` = `64a84e5c`（补上后台任务那颗插件）。这一册读了两遍：第一遍停在 `973a0ad9`（交接三条进模块表），第二遍停在 `64a84e5c`，中间落的 `8a46acbc`（防护做成第一个完整模块）与 `64a84e5c` 已经把上一遍判「未实现 / 真缺」的几行翻掉了，主表按 `64a84e5c` 记。工作区里还有没收的几笔（凭证域那一包、`store/` 与 `handoff/` 的改动），那几笔不算（见第六节）。这一趟**不跑** `pnpm -r build` / `pnpm test` / 三套尺子，只读代码、`grep -rn`、必要时 `node -e` 数数；行号按这棵树，符号比行号稳。
+盘点那一刻的树：分支 `v4.6`，`HEAD` = `15e8348f`。这一册读了两遍：第一遍停在 `973a0ad9`（交接三条进模块表），第二遍读到这里，中间落的 `8a46acbc`（防护做成第一个完整模块）、`64a84e5c`（后台任务那颗插件）、`d0121ea7`（通知那三档接上发点）、`920fdb0b`（两颗新插件进产品清单与包根）、`15e8348f`（注释对齐）已经把上一遍判「未实现 / 真缺」的几行翻掉了，主表按 `15e8348f` 记。工作区里还有没收的几笔（`packages/sdk/src/credential/` 那一包与 `store/`、`host/cli.ts`、`host/paths.ts` 的改动），那几笔不算（见第六节）。这一趟**不跑** `pnpm -r build` / `pnpm test` / 三套尺子，只读代码、`grep -rn`、必要时 `node -e` 数数；行号按这棵树，符号比行号稳。
 
 状态五档：**符合**（TRD 那一句在代码里成立）、**部分**（一半在，差的那一半写在第五列）、**不符**（代码做的是另一件事）、**未实现**（那一句要的东西一样都没有）、**已作废**（TRD 自己押后或已被后一条裁定取代，不算缺口）。
 
@@ -121,7 +121,7 @@
 | §6-1 三个词各有落点 | 插件 = 装配单位、模块 = `app.<name>`、插件包 = `plugins/<name>/` | `app/Plugin.ts` 的 `Plugin`；`app/Modules.ts` 的 `Modules` + `App.provide()`；`plugins/` 下八颗 | 符合 | — |
 | §6.1-1 `Plugin { id, requires?, install(app) }` | 只有这三格 | `packages/sdk/src/app/Plugin.ts`；`App.install()`（`App.ts:207` 一带）核重名与 `requires` | 符合 | — |
 | §6.1-2 口一 `app.pipeline(stage).use(mw)` | 干预 | `App.pipeline()`（`App.ts:320-322`）→ `Pipelines.use()`；折成钩子的是 `Pipelines.hooks()`，交执行体在 `Sessions.bootstrap`（`Sessions.ts:1458`） | 符合 | 消费者两处：`plugins/unknown-tool-hint/index.ts:36`（`unknownTool` 那一档）与上面那一折 |
-| §6.1-3 口二 `app.on(event, handler)` | 观察 | `App.on()` → `Events.on()`（`packages/sdk/src/events.ts`） | 部分 | 口在，今天零订阅者（`app.on(` 全仓零调用）；发者只有三处（`workspace/reload.ts:239`、`form/registry.ts:134` 与 `:197`、`definition/reload.ts:93`） |
+| §6.1-3 口二 `app.on(event, handler)` | 观察 | `App.on()` → `Events.on()`（`packages/sdk/src/events.ts`） | 部分 | 口在，今天零订阅者（`app.on(` 只有 `App.ts:326` 那一处定义，没有调用者）；发者七处：`workspace/reload.ts:240`（`workspace.refreshed`）、`form/registry.ts:135`（`form.answered`）与 `:198`（`form.requested`）、`definition/reload.ts:94`（`definitions.changed`）、`notice/Notices.ts:63` / `:88` / `:105`（`notice.changed` 一次、`notice.cleared` 两次：按会话一次、全局一次） |
 | §6.1-4 口三 `app.provide(name, factory)` | 贡献一个模块 `app.<name>` | `App.provide()`（`App.ts:330-335`，重名即抛，挂进 `modules` 与 `this` 两处）；消费者三颗：`handoff`（`plugins/handoff/index.ts:54`）、`guard`（`plugins/guard/index.ts:39`）、`async-tasks`（`plugins/async-tasks/index.ts:30` 的 `app.provide("tasks", …)`） | 部分 | `provide` 长期零消费者，这一轮才接上；表里那五个模块还差 `mcp` / `upgrades` / `crash` 三个（§9-2） |
 | §6.1-5 口四 `app.routes.register(table)` | 贡献一组过程 | `app/Routes.ts` 的 `register(table, handlers)`（这一轮把「表 + 实现」收在同一次调用里，少登记一半会在路由器那一处核不上）；读者是 `server/trpc.ts:267` 的 `mergeProcedures` 与 `api/coreProcedures.ts` 的 `procedureNames()` | 符合 | 长期零消费者，这一轮才接上第一个真消费者（`plugins/handoff/index.ts:57` 登记那三条）；用例里那颗 `probe` 也在用（`app/Plugin.test.ts:59`） |
 | §6.1-6 第五个口 `app.rows.claim(entity, cells)` | （§4.2 要的那条语义：行扩展格由模块认领） | `app/Rows.ts` 的 `claim()` / `claims()` / `foldRowCells()`；第一个消费者 `plugins/handoff/index.ts:53` | 部分 | 口与消费者都在，TRD §6.1 那张口表上还没有这一行（第四节第 3 条） |
