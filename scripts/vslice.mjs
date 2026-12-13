@@ -38,7 +38,9 @@ import {
   App,
   MemoryBlobs,
   SqliteStore,
+  asyncTasks,
   builtinTools,
+  guard,
   handoff,
   mcpServers,
   peerSessions,
@@ -61,12 +63,14 @@ const DATABASE_FILE = resolve(DATA_ROOT, "ai-zen.v2.db");
  */
 const HOST_PLUGINS = [
   builtinTools,
+  asyncTasks,
   userTools,
   skills,
   mcpServers,
   subAgents,
   peerSessions,
   handoff,
+  guard,
 ];
 
 /** 第十段自己的一份数据根：它的配置与定义不能与前九段那份库混在一起 */

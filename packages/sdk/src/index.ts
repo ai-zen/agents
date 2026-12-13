@@ -131,6 +131,7 @@ export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.j
 export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";
+export { asyncTasks } from "./plugins/async-tasks/index.js";
 export { handoff } from "./plugins/handoff/index.js";
 export { guard } from "./plugins/guard/index.js";
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";

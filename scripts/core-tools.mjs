@@ -18,6 +18,7 @@ import {
   MemoryStore,
   builtinTools,
   coreHandlers,
+  guard,
   handoff,
   lastPromptTokens,
   mcpServers,
@@ -40,6 +41,7 @@ const HOST_PLUGINS = [
   subAgents,
   peerSessions,
   handoff,
+  guard,
 ];
 
 /** 经会话那几组自己的一份数据根：路径只要是个绝对目录，库在内存里，不落盘 */

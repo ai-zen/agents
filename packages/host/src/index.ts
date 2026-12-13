@@ -13,6 +13,7 @@ import {
   ChatCompletionsModel,
   FileBlobs,
   SqliteStore,
+  asyncTasks,
   builtinTools,
   handoff,
   guard,
@@ -64,6 +65,8 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
  */
 const PRODUCT_PLUGINS = [
   builtinTools,
+  // 后台任务那两把排在出厂之后、用户工具之前：同名时用户自己写的 `async_exec` 说话（账 5.15）
+  asyncTasks,
   userTools,
   skills,
   mcpServers,
