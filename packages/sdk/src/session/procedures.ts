@@ -117,7 +117,7 @@ async function viewOf(app: App, sessionId: string): Promise<SessionView> {
       { entity: "session", sessionId },
     );
   }
-  return sessionViewOf(resolved.row, resolved.session);
+  return sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session);
 }
 
 /**
@@ -399,7 +399,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionWireRowOf(
+        session: sessionWireRowOf(app.rows.claims("session"), 
           app.sessions.create(agentId === undefined ? { workspaceId } : { workspaceId, agentId }),
         ),
       };
@@ -421,7 +421,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionWireRowOf(
+        session: sessionWireRowOf(app.rows.claims("session"), 
           app.sessions.patch(sessionId, { name: trimmed, nameSource: "user" }),
         ),
       };
@@ -435,7 +435,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     "session.pin": ({ sessionId, pinned }) => {
       const row = app.sessions.row(sessionId);
       return {
-        session: sessionWireRowOf(
+        session: sessionWireRowOf(app.rows.claims("session"), 
           app.sessions.patch(sessionId, { pinned: pinned ?? !(row?.pinned ?? false) }),
         ),
       };
@@ -448,7 +448,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * （`handoff/thresholds.ts`），写进行里就够了，下一次越线自然按新的。
      */
     "session.updateAutoHandoff": ({ sessionId, autoHandoff }) => ({
-      session: sessionWireRowOf(app.sessions.patch(sessionId, { handoff: { autoHandoff } })),
+      session: sessionWireRowOf(app.rows.claims("session"), app.sessions.patch(sessionId, { handoff: { autoHandoff } })),
     }),
 
     /**
@@ -457,7 +457,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 顺序与颠倒都不拒，照旧版：见过程表上那一段话。
      */
     "session.updateThresholds": ({ sessionId, handoffThreshold, guardThreshold }) => ({
-      session: sessionWireRowOf(
+      session: sessionWireRowOf(app.rows.claims("session"), 
         app.sessions.patch(sessionId, { handoff: { handoffThreshold, guardThreshold } }),
       ),
     }),
@@ -480,7 +480,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionWireRowOf(
+        session: sessionWireRowOf(app.rows.claims("session"), 
           await app.sessions.setModel(
             sessionId,
             modelId === undefined ? { thinkingLevel: wanted } : { modelId, thinkingLevel: wanted },
@@ -755,7 +755,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionViewOf(resolved.row, resolved.session),
+        session: sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session),
         messages: historyOf(app, sessionId, resolved.session),
         inbox: inboxEntriesOf(app.store.inbox.listBySession(sessionId)),
       };
@@ -768,7 +768,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      */
     "session.update": async function* ({ sessionId }) {
       const session = await runningSession(app, sessionId);
-      yield* sessionUpdates(session, sessionId);
+      yield* sessionUpdates(session, sessionId, app.rows.claims("session"));
     },
 
     /**

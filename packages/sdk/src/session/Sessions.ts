@@ -51,6 +51,7 @@ export type SessionsDeps = Pick<
   | "notices"
   | "forms"
   | "pipelines"
+  | "rows"
 >;
 
 /**
@@ -1378,7 +1379,14 @@ export class Sessions {
     // 插件数组就随趟数无限增长。每一趟交接自己开关它（`arm` / `disarm`，见 `Document.writeBySelf`）
     const handoffGate = new HandoffGate();
     const session = new Session(
-      { sessions: this, store: this.app.store, assets: this.app.assets, config: this.app.config },
+      {
+        sessions: this,
+        store: this.app.store,
+        assets: this.app.assets,
+        config: this.app.config,
+        // 行过线时要抬的那几格由模块认领（`app/rows`）：这一格给的是登记表本身，不是算好的结果
+        rows: this.app.rows,
+      },
       id,
       resolved.model,
       // 参数与模型同一次解析、同一个出口：解析出来什么，执行体第一轮请求就带什么

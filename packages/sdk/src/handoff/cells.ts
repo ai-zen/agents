@@ -18,6 +18,8 @@
  */
 import { z } from "zod";
 
+import type { RowCells } from "../app/Rows.js";
+
 /** 这一袋 JSON 里由交接认领的那一个键（`ext.handoff`） */
 export const HANDOFF_EXT_KEY = "handoff";
 
@@ -90,4 +92,26 @@ export function extWithHandoff(
     ...ext,
     [HANDOFF_EXT_KEY]: { ...handoffCellsOf({ ext }), ...changes },
   };
+}
+
+/**
+ * 交接这一模块认领的那几格（`app/Rows.ts` 的 `claim` 那一口）：`ext` 的键是 `handoff`，抬到线上的是旧版
+ * 那三个顶格的名字。
+ *
+ * 认领与挂模块是同一句（`plugins/handoff/index.ts` 的 `provide`）：拿得到 `app.handoff` 就说明这三格
+ * 已经有人认领。不装这个模块，会话行上就没有这三格（§4.2），`session/records.ts` 也不会去折它。
+ */
+export const handoffRowCells: RowCells = {
+  key: HANDOFF_EXT_KEY,
+  fold: (row) => handoffCellsOf(row),
+};
+
+/**
+ * 类型那一半：那三格在会话行**过线之后**的形状上（`session/records.ts` 的 `SessionWireCells`）。
+ *
+ * 用声明合并而不是让 `records.ts` import 这里：核心文件不许出现模块名（§9 末句），而客户端读的
+ * `row.autoHandoff` 这一格又必须留在类型里。合并让这两条同时成立 —— 谁认领谁自己写上去。
+ */
+declare module "../session/records.js" {
+  interface SessionWireCells extends HandoffCells {}
 }

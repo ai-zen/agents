@@ -91,7 +91,9 @@ describe("插件那条口", () => {
     // 重名：同一个 id 装第二遍不许悄悄顶掉
     expect(() => bed.app.install(probe)).toThrow("插件重名：probe");
     // 根上先装的是那颗真插件（`plugins/builtin-tools`）：插件口上至少有一颗真来源，不是只有用例里的假货
-    expect(bed.app.installed()).toEqual(["builtin-tools", "probe-base", "probe"]);
+    // 根上先装的是两颗真插件（`plugins/builtin-tools` 与 `plugins/handoff`）：插件口上不止用例里的假货。
+    // 交接那一颗是第一个认领行扩展格的模块（`app.rows.claim`），装在最前面
+    expect(bed.app.installed()).toEqual(["builtin-tools", "handoff", "probe-base", "probe"]);
   }, 30_000);
 
   it("provide / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {
@@ -102,7 +104,7 @@ describe("插件那条口", () => {
     bed.app.install(probe);
 
     // 根上挂着的模块名：`modules` 那一格报的就是它（插件 id 不进握手）
-    expect(bed.app.modules.names()).toEqual(["probe-base", "probe"]);
+    expect(bed.app.modules.names()).toEqual(["handoff", "probe-base", "probe"]);
 
     // 起一条真 ws：过程表是核心表 + 插件登记的那一张，实现表多一格 `probe.ping`
     const listening = await listen({
@@ -132,7 +134,7 @@ describe("插件那条口", () => {
       modules: string[];
       procedures: string[];
     };
-    expect(hello.modules).toEqual(["probe-base", "probe"]);
+    expect(hello.modules).toEqual(["handoff", "probe-base", "probe"]);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 

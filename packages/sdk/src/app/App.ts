@@ -14,6 +14,7 @@ import { mcpSource } from "../mcp/McpSource.js";
 import { subAgentSource } from "../subagents/SubAgentSource.js";
 import { Notices } from "../notice/Notices.js";
 import { builtinTools } from "../plugins/builtin-tools/index.js";
+import { handoff } from "../plugins/handoff/index.js";
 import { peerSessionSource } from "../session/peers/PeerSessionSource.js";
 import { Sessions } from "../session/Sessions.js";
 import { skillSource } from "../skills/SkillSource.js";
@@ -25,6 +26,7 @@ import { Workspaces } from "../workspace/Workspaces.js";
 import { Modules } from "./Modules.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import type { Plugin } from "./Plugin.js";
+import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
@@ -150,6 +152,11 @@ export class App {
   readonly routes = new Routes();
   /** 能力的来源：按注册顺序，不排序；装配时逐个问过去 */
   readonly sources = new Sources();
+  /**
+   * 模块认领的行扩展格（`TRD.md` §4.2）：插件第五个口，`rows.claim(entity, cells)`。
+   * 行过线时由 `session/records.ts` 按这里的认领把 `ext` 里那几格抬到顶格。
+   */
+  readonly rows = new Rows();
   /** 装上的插件：按装上的先后，`id` 唯一（{@link install}） */
   private readonly plugins = new Map<string, Plugin>();
 
@@ -189,6 +196,9 @@ export class App {
     // 位置 —— 挪到 `start()` 里去装的话，内置会排到用户工具之后，同名时变成内置盖掉用户那把，
     // 5.15 那条行为就反过来了
     this.install(builtinTools);
+    // 交接模块：它认领会话行上那三格（`app.rows.claim`，插件第五个口）。装在这里是暂时的 ——
+    // `TRD.md` §12 说插件清单是宿主的产品决定，整张清单搬到 `packages/host` 是下一笔
+    this.install(handoff);
     // 用户工具：两层 `tools/` 目录里的 `.js` / `.mjs`，一个文件一把工具。它们是从盘上加载的**可执行
     // 内容**（`import()` 求值，旧版同一件事），而 `import()` 是异步的、装配那一步是同步的，所以发现
     // 排在这个目录第一次被要的时候（`Workspace.discover`），候选只有一个名字。坏文件只记一句、

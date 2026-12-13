@@ -1,0 +1,78 @@
+/**
+ * 行扩展格的登记表：模块在装配期认领它那几格（`TRD.md` §4.2）。
+ *
+ * 这是插件第五个口，与另外四个同形：`provide` 挂模块、`routes.register` 挂过程、`pipeline(stage).use`
+ * 挂中间件、`on` 订阅事实，`rows.claim` 认领一行的格子。**认领是一个动作，不是一份声明** —— 与
+ * 「把扩展点写成一份描述符挂在模块对象上」是两件不同的事：描述符让插件退化成配置条目，而这一格是
+ * 插件在 `install(app)` 里依次调用的一步，与其余四个口一样能被漏、被改、被看懂。
+ *
+ * 行的形状分两半：核心那几格（身份与会话自身的事实，`session/records.ts` 的 `sessionRowSchema`）与
+ * 模块认领的几格（落在行上那一袋 `ext` 里，键由认领方给）。不认领，行上就没有那几格 —— 这就是 §4.2
+ * 那句「不装哪个模块，它那几格就不存在」在代码里的样子。
+ *
+ * 这里会出什么错：两个模块认领同一行上的同一个键。那样抬上来的那一格取决于谁的 `fold` 后跑（后跑的
+ * 赢），先跑的那个模块的格静默失效 —— 所以重键在装配期抛，句子点名两个认领方。
+ */
+import type { SessionRow } from "../session/records.js";
+
+/** 行有哪几种。今天只有会话行与定义；认领按这个维度分开，两边的键互不相干 */
+export type RowEntity = "session" | "definition";
+
+/**
+ * 一格认领：`ext` 里的哪一个键、以及「行 → 这一格的键值」怎么折。
+ *
+ * `fold` 必须**不抛**且给出完整的一份：那几格读不出来时交出厂值（口径与读一份写坏的配置相同）。
+ * 它跑在每一次行过线的时候（`session.list` 一行一次），所以只许读、不许写、不许 await。
+ */
+export interface RowCells {
+  /** `ext` 那一袋里的键（交接那一模块认领的是 `ext.handoff`） */
+  readonly key: string;
+  /**
+   * 行 → 抬到线上的那几格。入参只要求「有一袋 `ext`」（库里的行、过线的行都收），认领方可以拿自己
+   * 那一份 `ExtBag` 类型去接。
+   */
+  readonly fold: (row: { readonly ext: Record<string, unknown> }) => Record<string, unknown>;
+}
+
+/**
+ * 认领表。挂模块的先后就是认领的先后，抬格按这个顺序叠（同一行上不同键之间没有次序依赖，
+ * 次序只让 `fold` 的副作用可预期 —— 而 `fold` 本来就不许有副作用）。
+ */
+export class Rows {
+  private readonly byEntity = new Map<RowEntity, Map<string, RowCells>>();
+
+  /**
+   * 认领一行上的几格。`entity` 说的是**哪一种行**：会话行与定义上的扩展各有各的认领方，
+   * 同一个键在两边不冲突（`ext.handoff` 与定义文档里的 `tokenThresholds` 是两件事）。
+   */
+  claim(entity: RowEntity, cells: RowCells): void {
+    let table = this.byEntity.get(entity);
+    if (table === undefined) {
+      table = new Map();
+      this.byEntity.set(entity, table);
+    }
+    const taken = table.get(cells.key);
+    if (taken !== undefined) {
+      throw new Error(
+        `行扩展格「${cells.key}」（${entity}）被两个模块同时认领：一格只有一个认领方，` +
+          `要么换个键，要么两处合成一个模块`,
+      );
+    }
+    table.set(cells.key, cells);
+  }
+
+  /** 这一种行上认领着的全部格子，按认领的先后（行过线时按这个顺序叠） */
+  claims(entity: RowEntity): readonly RowCells[] {
+    return [...(this.byEntity.get(entity)?.values() ?? [])];
+  }
+}
+
+/** 折一行的扩展格：按认领顺序叠上去（重键在装配期已经拦掉了，这里不再判） */
+export function foldRowCells(
+  claims: readonly RowCells[],
+  row: { readonly ext: Record<string, unknown> },
+): Record<string, unknown> {
+  let wire: Record<string, unknown> = { ...row };
+  for (const one of claims) wire = { ...wire, ...one.fold(row) };
+  return wire;
+}

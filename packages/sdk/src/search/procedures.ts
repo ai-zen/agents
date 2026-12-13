@@ -68,7 +68,7 @@ export function searchHandlers(app: App): HandlersOf<typeof searchProcedures> {
       if (searched === undefined) return [];
       return app.store.search
         .sessions(searched, workspaceId, limit)
-        .map((row) => sessionWireRowOf(row));
+        .map((row) => sessionWireRowOf(app.rows.claims("session"), row));
     },
   };
 }

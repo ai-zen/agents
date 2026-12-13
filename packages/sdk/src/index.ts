@@ -131,7 +131,10 @@ export type { ThresholdTarget, ThresholdsDeps } from "./handoff/thresholds.js";
 export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
 export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Modules } from "./app/Modules.js";
-export type { Middleware, StageName } from "./app/Pipelines.js";
+export type { Plugin } from "./app/Plugin.js";
+export { Rows, foldRowCells } from "./app/Rows.js";
+export type { RowCells, RowEntity } from "./app/Rows.js";
+export type { Middleware, StageContext, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
 // 登记进 `Routes` 的那种表只有一处定义（下面 `api/Procedures.js` 那一组里的 `ProcedureTable`），
 // 这里不再另起一个名字

@@ -10,6 +10,8 @@ import { borrowedSchema } from "../api/Procedures.js";
 import { formRequestSchema } from "../form/types.js";
 import { noticeRowSchema } from "../notice/records.js";
 import type { InboxEntry } from "../store/Store.js";
+import type { RowCells } from "../app/Rows.js";
+
 import { sessionViewSchema, sessionViewOf } from "./records.js";
 import type { Session } from "./Session.js";
 
@@ -474,6 +476,8 @@ function carriesWholeMessage(chunk: unknown): boolean {
 export async function* sessionUpdates(
   session: Session,
   sessionId: string,
+  /** 这一行过线时要抬上去的那几格（`app.rows.claims("session")`）：流那一侧不持有根，由调用方交进来 */
+  claims: readonly RowCells[],
 ): AsyncIterable<SessionUpdateFrame> {
   const agent = session.agent;
   const queue: SessionUpdateFrame[] = [];
@@ -813,7 +817,7 @@ export async function* sessionUpdates(
         sessionId,
         update: {
           sessionUpdate: "_session",
-          session: row === undefined ? null : sessionViewOf(row),
+          session: row === undefined ? null : sessionViewOf(claims, row),
         },
       };
     } catch (cause) {

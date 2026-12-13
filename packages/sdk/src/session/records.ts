@@ -1,7 +1,7 @@
 /** 会话行的形状：身份、会话自身的事实，以及模块认领的那一格扩展。 */
 import { z } from "zod";
 
-import { handoffCellsOf, handoffCellsSchema, type HandoffCells } from "../handoff/cells.js";
+import { foldRowCells, type RowCells } from "../app/Rows.js";
 import type { Session } from "./Session.js";
 
 /** 这个名字是从哪儿来的：占位名、自动起的、用户改的、交接存档 */
@@ -36,7 +36,12 @@ export const sessionRowSchema = z.object({
 });
 
 /**
- * 一行会话**过线**的那一份：行上那几格，加上交接那一模块认领的三格抬到顶格。
+ * 一行会话**过线**的那一份：行上那几格，加上模块认领的那几格抬到顶格（`TRD.md` §4.2）。
+ *
+ * 为什么是 `.passthrough()` 而不是把认领的形状并进来：认领发生在装配期（模块挂上去那一刻），而这份
+ * schema 在模块求值时就已经定型了 —— 那时还不知道这台宿主装了哪些模块。`passthrough` 让「已知的那几格
+ * 照旧校验、模块抬上来的那几格原样过线」，校验强度只少了那几格，而那几格的值由认领方自己的 `fold`
+ * 归一（读坏了交出厂值），不靠 schema 拦。
  *
  * 抬上来的理由只有一个：旧版这三格是行上的正式字段，客户端读的就是 `row.autoHandoff` /
  * `row.handoffThreshold` / `row.guardThreshold`（`reference/agents/packages/host/src/modules/session/types.ts:35-39`，
@@ -47,11 +52,27 @@ export const sessionRowSchema = z.object({
  * 三格都是**必填**（与旧版同）：它们一定能算出来 —— 没写过就是出厂那三格（`handoff/cells.ts` 的
  * `handoffCellsOf`）。给成可选就等于允许某条路漏填，而漏填的那一条在客户端看着像「这一段没有开关」。
  */
-export const sessionWireRowSchema = sessionRowSchema.extend(handoffCellsSchema.shape);
+const wireRowShape = sessionRowSchema;
 
-/** 行的三格从 `ext` 里抬到顶格：库里那一份不动，只换交出去的那一份。取值处仍是 `handoffCellsOf` */
-export function sessionWireRowOf(row: SessionRow): SessionRow & HandoffCells {
-  return { ...row, ...handoffCellsOf(row) };
+/**
+ * 一行会话过线时的出参形状（{@link SessionWireRow}）。
+ *
+ * 对外是 `z.custom` 而不是把模块认领的格并进 schema：认领发生在装配期，而这份 schema 在模块求值时
+ * 就定型了 —— 那时还不知道这台宿主装了哪些模块。校验仍走核心那一份（`sessionRowSchema`），
+ * 抬上来的那几格原样过线（`z.custom` 不改值），而它们的归一是认领方 `fold` 的职责。
+ */
+export const sessionWireRowSchema: z.ZodType<SessionWireRow> = z.custom<SessionWireRow>(
+  (value) => wireRowShape.safeParse(value).success,
+);
+
+/**
+ * 行过线之前把模块认领的那几格抬到顶格：库里那一份不动，只换交出去的那一份。
+ *
+ * `claims` 从根上取（`app.modules.claims()`）：核心只知道「哪一袋键该被抬上来」，不知道是谁认领的。
+ * 没装那个模块，这里就没有那一格 —— 与 §4.2 是同一句话。
+ */
+export function sessionWireRowOf(claims: readonly RowCells[], row: SessionRow): SessionWireRow {
+  return foldRowCells(claims, row) as unknown as SessionWireRow;
 }
 
 /**
@@ -61,7 +82,7 @@ export function sessionWireRowOf(row: SessionRow): SessionRow & HandoffCells {
  * 会话不是「闲着」，它没有在执行。
  * 这里会出什么错：另写一份字段清单，行上加一格就要改两处，漏改的那一处让新的一格静默地过不了网。
  */
-export const sessionViewSchema = sessionWireRowSchema.extend({
+const viewShape = sessionRowSchema.extend({
   /**
    * 旧版那几个动作的回执是 `{ sessionId }`（`reference/agents/packages/host/src/modules/api/agent.ts:44`
    * 的 `sessionIdOutput`：`wake` / `pauseInboxOutput` / `resumeInboxOutput` / `abort` / `kill` 五条
@@ -92,6 +113,11 @@ export const sessionViewSchema = sessionWireRowSchema.extend({
   handingOff: z.boolean(),
 });
 
+/** 一条会话的视图（{@link SessionView}）：校验走核心那一份，模块认领的格原样过线 */
+export const sessionViewSchema: z.ZodType<SessionView> = z.custom<SessionView>(
+  (value) => viewShape.safeParse(value).success,
+);
+
 /**
  * 一行的整份视图：行上那几格，加上由活物现算的那几格（{@link sessionViewSchema}）。
  *
@@ -107,9 +133,13 @@ export const sessionViewSchema = sessionWireRowSchema.extend({
  * 过程那一侧是 `await` 过活物表，流那一侧就是活物自己。在这一处再查一次，一条流每改一次行就要
  * 多一次「活物表里有没有它」的读，而那一次读的答案与调用方手上那一份永远相同。
  */
-export function sessionViewOf(row: SessionRow, session?: Session): SessionView {
-  // 交接那三格从 `ext` 里抬到顶格（旧版的名字）：整份视图由这一处拼，别处不另拼一遍
-  const wire = sessionWireRowOf(row);
+export function sessionViewOf(
+  claims: readonly RowCells[],
+  row: SessionRow,
+  session?: Session,
+): SessionView {
+  // 模块认领的那几格从 `ext` 里抬到顶格（旧版的名字）：整份视图由这一处拼，别处不另拼一遍
+  const wire = sessionWireRowOf(claims, row);
   // `sessionId` 是旧版那一格的名字（见 `sessionViewSchema`），与这一行的 `id` 是同一个值。
   // 没有活物时 `handingOff` 是 false：交接态问的是会话域那一格，而不是活物身上那一格（见 `sessionViewSchema`）
   if (session === undefined) {
@@ -130,5 +160,18 @@ export function sessionViewOf(row: SessionRow, session?: Session): SessionView {
 
 export type SessionNameSource = z.infer<typeof sessionNameSourceSchema>;
 export type SessionRow = z.infer<typeof sessionRowSchema>;
-export type SessionWireRow = z.infer<typeof sessionWireRowSchema>;
-export type SessionView = z.infer<typeof sessionViewSchema>;
+
+/**
+ * 模块认领的那几格在**类型上**的那一半：这里是一个空接口，认领方用 `declare module` 合并进来
+ * （`handoff/cells.ts` 就是这么把那三格长上去的）。
+ *
+ * 为什么用声明合并：线上那几格必须留在类型里（客户端照旧版直接读 `row.autoHandoff` 这一类），而核心
+ * 文件又不许 import 任何模块 —— 合并是这两条同时成立的唯一写法：谁认领谁自己写，核心只留一个空壳。
+ *
+ * 一处已知的差：类型说那几格必在，而不装认领它的模块的宿主运行时没有。造这种宿主的只有探针
+ * （`scripts/plugin-probe.mjs`），它也不读那几格；出厂宿主装齐清单（`packages/host`），线上永远成立。
+ */
+export interface SessionWireCells {}
+
+export type SessionWireRow = SessionRow & SessionWireCells;
+export type SessionView = SessionWireRow & z.infer<typeof viewShape>;
