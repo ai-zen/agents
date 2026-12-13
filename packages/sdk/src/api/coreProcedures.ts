@@ -5,9 +5,8 @@
  * 加名字。冻结之前 `cli` 仓一行没动，冻结之后它当轮接。
  * 冻结之后加上的第一组是 `asset.*`（素材上传入口，`asset/AssetProcedures` 那张表并进来）：
  * 表上多了一个名字，已有那几条的形状一格没动。
- * 再往后是这一次的一组：`notice.delete`、`asset.list`、`workspace.rename` 与 `config.mcp.*` 三条
- * （`mcp/procedures.ts`：那三条的域在 `mcp/`，旧版线上名字挂在 `config.` 下面，两个名字说的是
- * 同一件事）。这一批同样只是表上多了几个名字，已有那几条的入参与出参一格没动。
+ * 再往后是这一次的一组：`notice.delete`、`asset.list`、`workspace.rename`（这一批同样只是表上多了
+ * 几个名字，已有那几条的入参与出参一格没动）。
  * 再往后是配置面的写口：`config.get` / `config.update` / `config.defaults.update` 与端点的三条
  * （`config/procedures.ts`）。这一组同样是「表上多了几个名字」—— 旧版线上就挂着这六个，形状照它。
  * 再往后是交接这一域那一段的账：那几条过程（`start` / `cancel` / `status` 与设置自动交接开关那一条）
@@ -16,8 +15,13 @@
  * 表上加名字：不装那一颗，它们连同 `app.<name>` 一起不存在，而这一张表上一个模块名都没有（§9 末句）。
  * 再往后是定义面的六条：`config.agents.list` / `.get` / `.create` / `.update` / `.delete` /
  * `.reset`（`definition/procedures.ts`）。域在 `definition/`，名字在 `config.` 下面 —— 旧版就是那么
- * 挂的（`reference/agents/.../modules/api/config.ts:210`），与 `config.mcp.*` 同一条。这一组同样只是
+ * 挂的（`reference/agents/.../modules/api/config.ts:210`）。这一组同样只是
  * 表上多了六个名字，已有那几条的入参与出参一格没动。
+ *
+ * `config.mcp.*` 那三条**不在这一张表上**（`mcp/procedures.ts`）：它们归 `mcp` 那一模块的过程表，由
+ * 插件在 `routes.register` 那一口登记（`TRD.md` §9 / §10：模块的过程按模块注册，运行期再并进路由器）。
+ * 线上名字、入参、出参一格没改，变的只是这三条名字由谁登记：不装 `mcp` 那一颗，它们连同 `app.mcp`
+ * 一起不存在，而这一张表上一个模块名都没有（§9 末句）。
  * 再往后是搜索域的两条：`search.messages` / `search.sessions`（`search/procedures.ts`）。名字与形状
  * 照旧版（`reference/agents/packages/host/src/modules/api/search.ts:47`、`:56`），两条都是 query，出参
  * 都是数组。这一组同样只是表上多了两个名字，已有那几条一格没动。
@@ -43,7 +47,6 @@ import { configHandlers, configProcedures } from "../config/procedures.js";
 import { definitionHandlers, definitionProcedures } from "../definition/procedures.js";
 import { dimensionSchema } from "../definition/Permissions.js";
 import { formHandlers, formProcedures } from "../form/procedures.js";
-import { mcpHandlers, mcpProcedures } from "../mcp/procedures.js";
 import { noticeHandlers, noticeProcedures } from "../notice/procedures.js";
 import { searchHandlers, searchProcedures } from "../search/procedures.js";
 import { oneShotHandlers, oneShotProcedures } from "../session/oneShot.js";
@@ -141,7 +144,6 @@ export const coreProcedures = {
   ...oneShotProcedures,
   ...noticeProcedures,
   ...assetProcedures,
-  ...mcpProcedures,
   ...searchProcedures,
   ...formProcedures,
   ...hostProcedures,
@@ -233,7 +235,6 @@ export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
     ...oneShotHandlers(app),
     ...noticeHandlers(app),
     ...assetHandlers(app),
-    ...mcpHandlers(app),
     ...searchHandlers(app),
     ...formHandlers(app),
     ...hostHandlers(app),

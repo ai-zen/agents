@@ -135,16 +135,12 @@ describe("McpConnections 连一台真服务器", () => {
     const bed = await bench("official-legacy-elicit-server.mjs", "mcp-connect-half");
 
     expect(
-      await rejectionOf(
-        bed.mcp.connections.connect(bed.cwd, { id: "half", transport: "stdio" }),
-      ),
+      await rejectionOf(bed.mcp.connections.connect(bed.cwd, { id: "half", transport: "stdio" })),
     ).toBe(
       "MCP 服务器「half」配成了 stdio，但没写 command：这一条连不上，往它的配置里补一格「command」",
     );
     expect(
-      await rejectionOf(
-        bed.mcp.connections.connect(bed.cwd, { id: "httpy", transport: "http" }),
-      ),
+      await rejectionOf(bed.mcp.connections.connect(bed.cwd, { id: "httpy", transport: "http" })),
     ).toBe("MCP 服务器「httpy」配成了 http，但没写 url：这一条连不上，往它的配置里补一格「url」");
 
     // 没连成的两台也在账上，状态是 error（`size` 的口径是「连着的、连不上的、正在建的都算」）
