@@ -23,8 +23,9 @@ import { sumUsage } from "../Usage.js";
  * - 省略 `messages`：初始消息由 `buildAgent` 自行决定，本类不接管。
  */
 export class AgentToolLazy implements Tool {
-  type: "function" = "function";
-  function: AgentNS.FunctionDefine;
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: AgentNS.FunctionDefine["parameters"];
 
   /** 模板消息（含 `{{key}}` 占位符），`exec` 时注入参数后替换 `agent.messages` */
   private messages?: AgentNS.Message[];
@@ -40,18 +41,20 @@ export class AgentToolLazy implements Tool {
     if (options.messages && options.messages.at(-1)?.role !== AgentNS.Role.User) {
       throw new Error("AgentToolLazy messages must end with a user message.");
     }
-    this.function = options.function;
+    this.name = options.function.name;
+    this.description = options.function.description;
+    this.parameters = options.function.parameters;
     this.messages = options.messages;
     this.buildAgent = options.buildAgent;
   }
 
-  async exec(ctx: ToolCallContext): Promise<AgentNS.MessageContent> {
-    const agent = await this.buildAgent(ctx.parsedArgs, ctx);
-    const label = this.function.name;
+  async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
+    const agent = await this.buildAgent(input, ctx);
+    const label = this.name;
 
     if (this.messages) {
       // 模板注入：深拷贝后替引用。构造期换引用是合法的：这一刻还没有第二个持有者
-      agent.messages = AgentToolLazy.injectArgs(this.messages, ctx.parsedArgs, label);
+      agent.messages = AgentToolLazy.injectArgs(this.messages, input, label);
     } else {
       // 历史由 buildAgent 自己装：只补 `source` 这一格
       AgentToolLazy.fillSource(agent.messages, label);

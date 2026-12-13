@@ -22,7 +22,9 @@ export type AgentErrorCode =
   /** agent 已经终结（`stop()` / `kill()` 动过）：再等也不会有人来取 */
   | "closed"
   /** 输入开关暂时关着（`pauseInboxInput()` 之后、`resumeInboxInput()` 之前）：等一等还能投 */
-  | "input_paused";
+  | "input_paused"
+  /** 这一份内容送不出去：素材的字节不在，或者这条通道不带这一种块 */
+  | "asset-unsupported";
 
 export class AgentError extends Error {
   readonly code: AgentErrorCode;

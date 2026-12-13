@@ -17,7 +17,7 @@
  * ## 内核不知道的东西
  *
  * 一周前的实现里，内核知道 `choices[0].delta`、知道 `stream_options.include_usage`、知道
- * `prompt_tokens_details`。现在这些都在族里：内核只看到 `ModelEvent`。
+ * `prompt_tokens_details`。现在这些都在族里：内核只看到 `AgentNS.Delta`。
  */
 
 import { AgentError } from "./AgentError.js";
@@ -70,27 +70,6 @@ export interface ChatRequest {
  * 五种事件覆盖了三族的全部产出：正文、思考（明文与凭证两半）、工具调用、用量、结束原因。
  * 一片一行，不攒成「响应」：内核那边也是就地往消息上拼，中间多一层转述对象只会让两边漂。
  */
-export type ModelEvent =
-  | { kind: "text"; text: string }
-  | {
-      kind: "reasoning";
-      /** 明文思考的这一片（有的族只给凭证，那就只有 `receipts`） */
-      text?: string;
-      /** 厂商要求原样回传的凭证；内核不解释里面任何字段 */
-      receipts?: AgentNS.ReasoningReceipt[];
-    }
-  | {
-      kind: "toolCall";
-      /** 同一次响应里的第几个调用（并行调用靠它归位） */
-      index: number;
-      id?: string;
-      name?: string;
-      /** 参数是流式的，一片一段；拼起来才是完整的 JSON */
-      arguments?: string;
-    }
-  | { kind: "usage"; usage: AgentNS.Usage }
-  | { kind: "finish"; reason: AgentNS.FinishReason };
-
 /**
  * 模型的数值与能力。
  *
@@ -114,12 +93,30 @@ export interface ModelDeclaration {
 
 /**
  * 一个模型。子类只填三个钩子，`run` 不重写。
+ *
+ * `Init` 是这一台模型的传输层认的那一份出网入参（本仓是 `fetchEventSource` 的入参）。内核不声明
+ * 它的形状、不拆它、也不重建它，只保证同一个对象从 `run` 原样传到 `post`。写死在核心里就是把
+ * 「传输层认什么」抄进内核一遍。
  */
-export abstract class Model {
-  /** 配置里那把钥匙（`config.models` 的 id）：推理凭证按它判断能不能回传 */
+export abstract class Model<Init = object> {
+  /**
+   * 配置里那条模型的 id（`config.models` 的 id）：推理凭证按它判断能不能回传。
+   *
+   * 出网名不在这一格：请求体里那个 `model` 是另一件事（`sdk` 那边是 `EndpointModel.wireName`），
+   * 两者在配置里本来就是两格（`modelName` 缺了才退回 id）。合并成一格时，两条配置 id 不同、
+   * 出网名相同的模型之间分不出凭证是谁的。
+   */
   abstract readonly id: string;
 
   abstract readonly declaration: ModelDeclaration;
+
+  /**
+   * 这一台模型在配置里指向的端点 id（可选：进程内注入的模型没有配置，也就没有这一格）。
+   *
+   * 出网那一刻有一件事要问它：某份素材在这一台端点上有没有 `file_id`（那张表的键是
+   * `(assetId, endpointId)`）。这一格是那个键的一半，不给就只能一律内联。
+   */
+  readonly endpointId?: string;
 
   /**
    * 发一次请求，把结果一片一片交回来。
@@ -127,8 +124,8 @@ export abstract class Model {
    * 错误分两类，由「有没有交出过事件」区分：第一片之前出错是请求失败（连不上、被拒、401），
    * 之后出错是流失败（断了、解析不了）。调用方据此把错误落到那条消息上，不必知道是哪一步。
    */
-  async *run(request: ChatRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
-    const stream = await this.post(this.formatBody(request), signal);
+  async *run(request: ChatRequest, init?: Init): AsyncIterable<AgentNS.Delta> {
+    const stream = await this.post(this.formatBody(request), init);
     yield* this.formatStream(stream);
   }
 
@@ -141,10 +138,10 @@ export abstract class Model {
    * 返回的是「原始流」而不是解好的事件：解析归 `formatStream`，两件事分开才测得动。
    * 出错时抛 `AgentError`（信封在这一层认，因为只有方言知道错误长什么样）。
    */
-  protected abstract post(body: unknown, signal?: AbortSignal): Promise<AsyncIterable<unknown>>;
+  protected abstract post(body: unknown, init?: Init): Promise<AsyncIterable<unknown>>;
 
   /** 原始流 → 中性事件 */
-  protected abstract formatStream(stream: AsyncIterable<unknown>): AsyncIterable<ModelEvent>;
+  protected abstract formatStream(stream: AsyncIterable<unknown>): AsyncIterable<AgentNS.Delta>;
 
   /** 把任意来路的错误收成 `AgentError`（方言自己认信封） */
   protected abstract formatError(error: unknown, code: "request-failed"): AgentError;

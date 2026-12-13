@@ -1,8 +1,15 @@
 /**
  * OpenCode Go 这个端点与它的模型清单。
  *
- * 单独一个文件，不并进 `constants.ts`：那里面放的是手写维护的少量模型与注释，这里是按官方
- * `/models` 生成的数据，混在一起会把前者淹掉。
+ * 单独一个文件、不并进 `factory.ts`，理由与旧版同一处：那边放的是手写维护的少量模型与注释，
+ * 这里是按官方 `/models` 生成的数据，混在一起会把前者淹掉。
+ *
+ * ## 它属于出厂清单，不是「可选目录」
+ *
+ * 这十九条与端点都是 `FACTORY_CONFIG.models` / `FACTORY_CONFIG.endpoints` 的一部分（在 `factory.ts`
+ * 里用 `...OPENCODE_GO_MODELS` / `OPENCODE_GO_ENDPOINT` 展开进去），所以它们与其余出厂模型同一条
+ * 命运：指向这个端点的模型由发版托管，用户那条同 id 的旧行每启动一次就被换成这里的最新定义。
+ * 没有「另一份可选清单」这一层 —— 出厂清单只有一份。
  *
  * ## 只收对话模型，而且只收「当前这套请求形状能跑通」的那些
  *
@@ -23,33 +30,27 @@
  *
  * ## 逐字段的来源（都是那一份响应里现成的，没有一处凭印象填）
  *
- * - `id`：`opencode-go:` 前缀加官方 id（例如 `opencode-go:glm-5.3`）。模型 id 是全局唯一的那把钥匙
- *   —— `config.models.find((m) => m.id === …)` 只认 id，而这一家有三条模型与出厂其余端点同名
- *   （智谱的 `glm-5.3` / `glm-5.3-flash`、OpenAI 的 `gpt-6-luna`），不前缀就会选到别家的那条；
+ * - `id`：`opencode-go:` 前缀加官方 id。模型 id 是全局唯一的那把钥匙，而这一家有三条模型与出厂
+ *   其余端点同名（智谱的 `glm-5.3` / `glm-5.3-flash`、OpenAI 的 `gpt-6-luna`），不前缀就会选到
+ *   别家的那条；
  * - `modelName`：官方 id，原样发给端点；
  * - `name`：官方 `name`；
  * - `contextWindow`：官方 `limit.context`（真实窗口）；
  * - `maxOutputTokens`：官方 `limit.output`；
  * - `vision`：`modalities.input` 里有没有 `image/*`；
- *   这两条线不是窗口：一个是「什么时候该交接」的产品取值，一个是「什么时候不许再发」；
- *   窗口本身记在 `contextWindow` 里，两者不要互相推导；
  * - `description`：官方 `description`。
+ *
+ * 两条阈值线不在模型上：一个是「什么时候该交接」的产品取值，一个是「什么时候不许再发」，
+ * 它们落在 `AgentDefinition.tokenThresholds` 上。
  *
  * ## 思考档位
  *
- * 挂的是 `reasoning-presets.ts` 里那几张 `opencode-go-*` 表：档位集合抄自 models.dev 各模型的
- * `capabilities.reasoning.effort`（OpenCode 自己的目录就按它生成可选项），请求侧统一写
- * `reasoning_effort`。几张表分开，是因为这一家的档位集合按模型各不相同。
- *
- * 没有挂表的几条：`kimi-k3` 只认 `max` 一档（菜单只有一项）；`kimi-k2.7-code` 的元数据里没有
- * 档位，且上游对 `reasoning_effort: none` 直接报错；`minimax-m3`、`longcat-2.5` 只有开关没有档位；
- * `minimax-m3.1-flash`、`step-5-preview` 元数据里有档位，但实测各档的 `reasoning_tokens` 与明文
- * 思考长度都没有变化。
+ * 档位集合抄自 models.dev 各模型的 `capabilities.reasoning.effort`（OpenCode 自己的目录就按它
+ * 生成可选项），请求侧统一写 `reasoning_effort`。几条没挂档位的，理由写在对应那一行旁边。
  *
  * 更新方式：重新打一次 `/models`，按上面几条重算，并且把「能不能跑通」那一关重过一遍。
  */
-
-import type { EndpointDefinition, ModelDefinition } from "../types/index.js";
+import type { FactoryEndpointDocument, FactoryModelDocument } from "./factory.js";
 
 /** 端点的 id：模型表里每一行的 `endpointId` 都指它 */
 export const OPENCODE_GO_ID = "opencode-go";
@@ -61,7 +62,7 @@ export const OPENCODE_GO_ID = "opencode-go";
  * `400 MissingSessionID`（实测过）。写在这里而不是让用户自己填 `headers`，因为它是这家端点的
  * 恒定事实，不该成为每个用户的配置作业。
  */
-export const OPENCODE_GO_ENDPOINT: EndpointDefinition = {
+export const OPENCODE_GO_ENDPOINT: FactoryEndpointDocument = {
   id: OPENCODE_GO_ID,
   name: "OpenCode Go",
   apiKey: "",
@@ -72,7 +73,7 @@ export const OPENCODE_GO_ENDPOINT: EndpointDefinition = {
 };
 
 /** 19 条对话模型（清单 36 条里能用的那些，见文件头） */
-export const OPENCODE_GO_MODELS: ModelDefinition[] = [
+export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
   {
     id: "opencode-go:deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash 1017",
@@ -80,7 +81,7 @@ export const OPENCODE_GO_MODELS: ModelDefinition[] = [
     modelName: "deepseek-v4.1-flash",
     family: "opencode-go-chat",
     reasoningLevels: ["low", "high", "max"],
-    // 本端点的首要模型：首启只选服务商时落的就是它（见 `ModelDefinition.primary`）
+    // 本端点的首要模型：首启只选服务商时落的就是它
     primary: true,
     contextWindow: 1000000,
     maxOutputTokens: 384000,

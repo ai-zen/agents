@@ -1,0 +1,564 @@
+/**
+ * ACP 的那几个方法：入参怎么翻成宿主的那一条过程、失败怎么过线。
+ *
+ * 帧的读写（一行一条、坏帧答 -32700、批量答 -32600）、方法的派发（没有那一条就 -32601）、
+ * 初始化的先后（第一次必须是 `initialize`，之后重复一次只在没发过别的请求时允许）、版本协商
+ * 全在 `@agentclientprotocol/sdk` 那一侧：这一层只剩方法名到过程名的映射与失败分类。
+ */
+import { resolve } from "node:path";
+
+import { coreProcedures } from "../api/coreProcedures.js";
+import {
+  agent,
+  methods,
+  PROTOCOL_VERSION,
+  RequestError,
+  type AgentApp,
+  type AgentConnection,
+  type CancelSessionNotification,
+  type CloseSessionRequest,
+  type CloseSessionResponse,
+  type Implementation,
+  type InitializeRequest,
+  type InitializeResponse,
+  type ListSessionsRequest,
+  type ListSessionsResponse,
+  type NewSessionRequest,
+  type NewSessionResponse,
+  type PromptRequest,
+  type PromptResponse,
+  type ResumeSessionRequest,
+  type ResumeSessionResponse,
+  type Stream,
+  type UpdateSessionNotification,
+} from "@agentclientprotocol/sdk/experimental/v2";
+
+import { acpMessageUpdateOf, type AcpMessageUpdate } from "./dialect.js";
+import { failureOfCategory, invalidParams } from "./failures.js";
+import {
+  HostFailure,
+  isHostGone,
+  type HostLink,
+  type HostStream,
+  type HostStreamEnd,
+} from "../server-client/index.js";
+import { promptText } from "./promptText.js";
+
+/** 报给编辑器的实现名 */
+const AGENT_NAME = "ai-zen";
+
+/** 这一份构建的三个版本号：宿主 / SDK / Core */
+export interface Versions {
+  readonly host: string;
+  readonly sdk: string;
+  readonly core: string;
+}
+
+/**
+ * `info` 里多带的那一格：三格版本号是我们的加料，SDK 的 `Implementation` 不认识它。
+ * 线上照样带着（`initialize` 的答复校验只挑它认识的格，不认识的原样发出去），编辑器里
+ * 「这是哪一版」那一眼靠它。这一格只许加，已冻结。
+ */
+type VersionedInfo = Implementation & { versions: Versions };
+
+export class AcpAgent {
+  /** 这条连接上已经挂上订阅的那几段会话：同一段只挂一条，EOF 与关会话时逐条退订 */
+  private readonly streams = new Map<string, HostStream>();
+  /** 连上之后才有：一段会话的更新从这里发回编辑器 */
+  private connection: AgentConnection | undefined;
+
+  /**
+   * `host` 是一条**会换 url** 的链接（`hostLink.ts`）：宿主被判死之后它自己重新发现、拉起来再连，
+   * 这一层看到的还是同一份 `HostLink`，所以不用跟着换手里的引用 —— 换的是链接里面那一条 socket。
+   * `version` 是问出来的而不是记下来的：换上的那一台可能不是同一个版本（升级 pin 那一路）。
+   */
+  constructor(
+    private readonly host: HostLink,
+    /** 宿主自报的版本号：发现文件上那一格，与 `agents-host version` 说的是同一件事 */
+    private readonly version: () => string,
+  ) {}
+
+  /**
+   * 把这一条 stdio 连接交给 SDK，走到对端离开为止。
+   * 这里会出什么错：不等 `closed` 就返回，进程会在最后一条答复写出去之前退出 —— 编辑器那边
+   * 只看到一条莫名的断开。
+   */
+  async serve(stream: Stream): Promise<void> {
+    const app: AgentApp = agent({ name: AGENT_NAME })
+      .onRequest(
+        methods.agent.initialize,
+        this.handled((params: InitializeRequest) => this.initialize(params)),
+      )
+      .onRequest(
+        methods.agent.session.new,
+        this.handled((params: NewSessionRequest) => this.newSession(params)),
+      )
+      .onRequest(
+        methods.agent.session.prompt,
+        this.handled((params: PromptRequest) => this.prompt(params)),
+      )
+      .onRequest(
+        methods.agent.session.list,
+        this.handled((params: ListSessionsRequest) => this.list(params)),
+      )
+      .onRequest(
+        methods.agent.session.resume,
+        this.handled((params: ResumeSessionRequest) => this.resume(params)),
+      )
+      .onRequest(
+        methods.agent.session.close,
+        this.handled((params: CloseSessionRequest) => this.closeSession(params)),
+      )
+      // 取消是一条通知：没有答复可给，失败只能留在 stderr 上
+      .onNotification(methods.agent.session.cancel, ({ params }) => this.cancel(params));
+
+    const connection = app.connect(stream);
+    this.connection = connection;
+    await connection.closed;
+    this.close();
+  }
+
+  /** 对端走了（或者 stdin 结束了）：逐条退订，活跃表清空 */
+  close(): void {
+    for (const stream of this.streams.values()) stream.stop();
+    this.streams.clear();
+  }
+
+  /**
+   * 一条方法外面那一层：宿主的失败在这一处过线 —— 分类挑码，句子原样放上去，别的按内部错误。
+   * 这里会出什么错：不在这里翻，SDK 把每一次宿主失败都按内部错误答（-32603），
+   * 「这一段会话不在了」与「宿主自己炸了」在对端就成了同一件事。
+   */
+  private handled<Params, Response>(
+    handler: (params: Params) => Promise<Response>,
+  ): (context: { params: Params }) => Promise<Response> {
+    return async ({ params }) => {
+      try {
+        return await handler(params);
+      } catch (cause) {
+        throw failureOf(cause, params);
+      }
+    };
+  }
+
+  /**
+   * 这一份实现是谁。版本那一格 SDK 已经看过：非整数、低于 2 的 `protocolVersion` 都到不了这里
+   * （前者 -32602，后者 -32022 并带出这边支持哪几版）。
+   *
+   * 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法
+   * 实现出来。
+   */
+  private async initialize(params: InitializeRequest): Promise<InitializeResponse> {
+    void params;
+    const info: VersionedInfo = {
+      name: AGENT_NAME,
+      version: this.version(),
+      versions: await this.versionsOfHost(),
+    };
+    return { protocolVersion: PROTOCOL_VERSION, capabilities: { session: {} }, info };
+  }
+
+  /**
+   * 身后那台宿主的三个版本号：问 `host.initialize` 那一条。
+   * 问不到就只填宿主那一格（来自发现文件，这一格一定有），另两格写 `unknown` —— 那是「这台宿主
+   * 不报这两格」的事实，比把 SDK 与 Core 都填成宿主版本诚实。
+   * 这里会出什么错：问不到就整条 `initialize` 失败，而这一条是编辑器连上来的第一步 —— 老版本
+   * 宿主（它没有 `versions` 那一格）会把整条连接挡在门外。
+   */
+  private async versionsOfHost(): Promise<Versions> {
+    try {
+      const hello = coreProcedures["host.initialize"].output.parse(
+        await this.host.query("host.initialize", undefined),
+      );
+      return hello.versions;
+    } catch {
+      return { host: this.version(), sdk: "unknown", core: "unknown" };
+    }
+  }
+
+  /**
+   * 建一段会话：先把目录认成项目行，再在它下面建会话，最后挂上这一段的更新。
+   * 订阅挂在答之前、并且等它真的挂上才答：答完之后才挂，这两步之间那几片就没有人收。
+   * `cwd` 是不是绝对路径由 schema 先卡过；这里只剩这一层自己的两条：不接 MCP 服务器、
+   * 不接 systemPrompt。`additionalDirectories` 不看 —— 一段会话只属于这一个目录。
+   *
+   * 挂不上就报错，不答一个 `sessionId`：答出去就等于交回一段没有流的会话，而对端要到「怎么等都没有
+   * 更新」时才知道这件事（`unknown` 那一片得排在答复之后才有用，而答复与通知的先后不归这一层管）。
+   * 刚建起来的那一段同时收掉（`session.close` 留行与历史，之后再 `session/resume` 仍接得回来）。
+   * 这里会出什么错：`session.wake` 之后这一段的活物当场没了（另一个客户端把它关了），订阅被拒，
+   * 而这一层照旧答一个 `sessionId` —— 编辑器里一段会话挂着，其实什么都不会再来。
+   */
+  private async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
+    const servers = params.mcpServers ?? [];
+    if (servers.length > 0) {
+      throw invalidParams(
+        `Cannot create a session: this host connects to no MCP servers, it cannot take the ${servers.length} it was given`,
+      );
+    }
+    if (params.systemPrompt !== undefined && params.systemPrompt !== null) {
+      throw invalidParams("Cannot create a session: this host takes no systemPrompt");
+    }
+
+    const cwd = params.cwd;
+    const workspace = coreProcedures["workspace.ensure"].output.parse(
+      await this.host.mutate("workspace.ensure", { cwd }),
+    );
+    const created = coreProcedures["session.create"].output.parse(
+      await this.host.mutate("session.create", { workspaceId: workspace.workspace.id }),
+    );
+    const sessionId = created.session.id;
+    // 建出来的只是一行：投递与订阅都只认活物，不造执行体的话第一句话就会被「这一段没在跑」拒掉
+    coreProcedures["session.wake"].output.parse(
+      await this.host.mutate("session.wake", { sessionId }),
+    );
+    try {
+      await this.attach(sessionId);
+    } catch (cause) {
+      await this.closeUnattached(sessionId);
+      throw cause;
+    }
+    return { sessionId };
+  }
+
+  /**
+   * 投一句：内容块折成一句话（`promptText`），那句折出来的话就是这一条投递的 `content`；
+   * 幂等键原样带过去。
+   * 这一步只到「插进去了」为止：后面的流从订阅上走，答里没有它。
+   */
+  private async prompt(params: PromptRequest): Promise<PromptResponse> {
+    const sessionId = params.sessionId;
+    const content = promptText(params.prompt);
+    const key = params.idempotencyKey;
+    const pushed = coreProcedures["session.push"].output.parse(
+      await this.host.mutate("session.push", {
+        sessionId,
+        content,
+        ...(typeof key === "string" ? { idempotencyKey: key } : {}),
+      }),
+    );
+    return { messageId: pushed.messageId };
+  }
+
+  /**
+   * 列会话：一次给完，`cursor` 不看，答里也就没有 `nextCursor`。
+   * 行上只有 `workspaceId` 与毫秒：要按 `cwd` 挑，得先在项目表上把目录认成 id；
+   * 反过来，答里的 `cwd` 也要 join 一次项目表才有。
+   */
+  private async list(params: ListSessionsRequest): Promise<ListSessionsResponse> {
+    const wanted = typeof params.cwd === "string" ? resolve(params.cwd) : undefined;
+
+    const spaces = coreProcedures["workspace.list"].output.parse(
+      await this.host.query("workspace.list", undefined),
+    );
+    const workspaceId =
+      wanted === undefined ? undefined : spaces.find((row) => row.cwd === wanted)?.id;
+    // 这个目录还没被认成项目：它名下一段会话都没有
+    if (wanted !== undefined && workspaceId === undefined) return { sessions: [] };
+
+    const listed = coreProcedures["session.list"].output.parse(
+      await this.host.query("session.list", workspaceId === undefined ? {} : { workspaceId }),
+    );
+    const cwdOf = new Map(spaces.map((row) => [row.id, row.cwd]));
+
+    const sessions = listed.sessions.flatMap((row) => {
+      const rowCwd = cwdOf.get(row.workspaceId);
+      // 项目行认不出来的一行报不出 cwd，而那一格是必填：这一行索性不出现，别造一个空串
+      if (rowCwd === undefined) return [];
+      return [
+        {
+          sessionId: row.id,
+          cwd: rowCwd,
+          title: row.name,
+          // 行上是 epoch 毫秒，这一格要的是 RFC 3339
+          updatedAt: new Date(row.updatedAt).toISOString(),
+        },
+      ];
+    });
+    return { sessions };
+  }
+
+  /**
+   * 接上已经存在的一段：这一路不做历史重放。
+   * 带 `replayFrom` 的对端要的是把历史补回来，把它当成「不重放」接下来，它那边的界面就以为
+   * 已经补齐了，于是空着；所以带了就按入参不成立拒掉。
+   *
+   * `cwd` 与 `new` 那一侧同一个口径：一段会话只属于它那一行的项目目录。`new` 是把 `cwd` 认成项目行
+   * 再在它下面建会话，所以那一侧「入参的 cwd 就是这一段的家」是建出来的事实；这一侧的会话早就存在，
+   * 于是反过来校一遍（见 {@link assertCwd}）。schema 不动：那一格本来就在，只是实现从此看它。
+   */
+  private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
+    if (params.replayFrom !== undefined && params.replayFrom !== null) {
+      throw invalidParams(
+        "Cannot resume this session: history replay is not implemented, drop replayFrom",
+      );
+    }
+    const sessionId = params.sessionId;
+    await this.assertCwd(sessionId, params.cwd);
+    coreProcedures["session.resume"].output.parse(
+      await this.host.mutate("session.resume", { sessionId }),
+    );
+    await this.attach(sessionId);
+    return {};
+  }
+
+  /**
+   * 这一段是不是就住在 `cwd` 那个目录里：会话行上只有 `workspaceId`，`cwd` 要 join 一次项目表，
+   * 与 `list()` 同一个读法（两张表各查一次）。
+   * 行认不出来时不在这里拒：`session.resume` 那一条自己会答 `not-found`，说什么都不如它准 ——
+   * 这里插一句就成了同一件事的第二种说法。
+   * 这里会出什么错：不校就接上，对端拿着 A 目录的 `cwd` 接到 B 目录的一段会话上，编辑器里那一段
+   * 从此显示在错的目录下（它就是按 `session/list` 的 `cwd` 分组显示的）。
+   */
+  private async assertCwd(sessionId: string, cwd: string): Promise<void> {
+    const wanted = resolve(cwd);
+    const listed = coreProcedures["session.list"].output.parse(
+      await this.host.query("session.list", {}),
+    );
+    const row = listed.sessions.find((session) => session.sessionId === sessionId);
+    if (row === undefined) return;
+    const spaces = coreProcedures["workspace.list"].output.parse(
+      await this.host.query("workspace.list", undefined),
+    );
+    const home = spaces.find((space) => space.id === row.workspaceId)?.cwd;
+    // 项目行认不出来时也放过去：这一段在不在、能不能接上，由 `session.resume` 自己说
+    if (home === undefined || home === wanted) return;
+    throw invalidParams(
+      `Cannot resume session "${sessionId}": it belongs to ${home}, not ${wanted}`,
+    );
+  }
+
+  /**
+   * 关掉一段：先退订，再让宿主拆这一段。
+   *
+   * 次序是这一步的要点：宿主那一关一拆，这一段的更新流就会**正常跑完**（`sessionUpdates` 的
+   * `onClosed` 那一支），那一条走的是 `streamEnded` —— 对端刚说完「关掉这一段」，紧接着再收到
+   * 一片 `unknown` 与一行「lost its update stream」，说的是它自己已经知道的事（这一条连接上从此
+   * 也不会有谁还等着这一段的片）。退订排在前，`stop()` 那一次收场不叫 `streamEnded`。
+   *
+   * 宿主那一条是幂等的（不存在的也成功），回执是 `{ sessionId }`；这一层不读它，给对端回 `{}`。
+   * 这里会出什么错：退订排在后面 —— 自家关掉的路上也会发出那一片与那一行，对端把一次正常收工
+   * 看成一次事故；反过来说，宿主这一关如果失败，这一段还在，而这一条连接上它已经没有流了
+   *（对端拿到的是失败，再 `session/resume` 就重挂回来）。
+   */
+  private async closeSession(params: CloseSessionRequest): Promise<CloseSessionResponse> {
+    const sessionId = params.sessionId;
+    this.detach(sessionId);
+    coreProcedures["session.close"].output.parse(
+      await this.host.mutate("session.close", { sessionId }),
+    );
+    return {};
+  }
+
+  /** 取消这一轮：对端收回的是一条通知，失败只能留在 stderr 上 */
+  private async cancel(params: CancelSessionNotification): Promise<void> {
+    const sessionId = params.sessionId;
+    try {
+      await this.host.mutate("session.cancel", { sessionId });
+    } catch (cause) {
+      writeStderr(`acp: cannot cancel session "${sessionId}": ${describe(cause)}`);
+    }
+  }
+
+  /**
+   * 挂上这一段会话的更新：同一条连接上同一段只挂一条，重复来一次不重订。
+   * 等对端确认过这一条流才返回：宿主是收到订阅请求之后才去登记那些监听，而这之前发生的更新
+   * 没有人收 —— `session/new` 一答出去客户端就会投第一句，那一片 `user_message` 正好落在这里。
+   * 这里会出什么错：每次 `session/new` 都新挂一条，同一段的每一片在线上出现两遍，编辑器的
+   * 界面把它拼成两倍的字。
+   *
+   * 表里那一条**已经收场**（`ended`）时重挂。今天这里把已结束的那一条当成活着的：`await settled`
+   * 那一等什么都不做（它的 `settled` 早就 resolve 了），表里留着的却是一条死流。这一段被别的路径
+   * 关掉时正是这条路（另一个客户端 `session.close`、`handoff` 换手把它换了、宿主重启之后行还在但
+   * 活物没了）：不重挂的话，同一条连接上再 `session/resume` 一片更新都收不到，界面上会话还在，
+   * 其实什么都不会再来。
+   *
+   * 等回来的是一条**已经收场**的流（订阅当场被拒、或者宿主没了）就上抛：这一条连接上没有流可挂，
+   * 不能装作挂上了。抛什么见 {@link attachFailure}。
+   */
+  private async attach(sessionId: string): Promise<void> {
+    const attached = this.streams.get(sessionId);
+    if (attached !== undefined && !attached.ended) {
+      await attached.settled;
+      return;
+    }
+    // 已收场的那一条先摘掉：表里这一格从此刻起只说「现在挂着的那一条」
+    this.streams.delete(sessionId);
+    /**
+     * 这一条流在收场之前有没有真的挂上过：它决定要不要把「看不到了」告给对端。
+     * 没挂上的那一次，请求本身已经以失败告终（`attach` 上抛），再补一片 `unknown` 说的是一个对端
+     * 还没拿到的会话 —— 那一片只能落在它的「不认识的 sessionId」那一格里。
+     */
+    let alive = false;
+    let outcome: HostStreamEnd | undefined;
+    // 订阅是异步的：判死之后正在重新发现时，它等到「落在哪一条连接上」定下来 —— 那一段挂在旧 url
+    // 上等于什么都不会再来。链接已经收场、或者手上那一条判死了又没能换掉，这里当场失败，`attach`
+    // 把「这一段没能接上」上抛，对端下一次 `session/resume` 再来。
+    const stream = await this.host.subscribe(
+      "session.update",
+      { sessionId },
+      (frame) => this.forward(frame),
+      (end) => {
+        outcome = end;
+        this.streamEnded(sessionId, end, alive);
+      },
+    );
+    this.streams.set(sessionId, stream);
+    await stream.settled;
+    alive = !stream.ended;
+    if (!alive) throw attachFailure(sessionId, outcome);
+  }
+
+  /**
+   * 刚建起来就挂不上的那一段收掉：这一层已经没有谁会用它的活物了。
+   * `session.close` 留行与历史，所以对端之后仍能 `session/resume` 接回来；失败只记一行，
+   * 不盖住原来那条 —— 对端要知道的是「这一段没能接上」，不是收尾那一步又出了什么。
+   */
+  private async closeUnattached(sessionId: string): Promise<void> {
+    try {
+      coreProcedures["session.close"].output.parse(
+        await this.host.mutate("session.close", { sessionId }),
+      );
+    } catch (cause) {
+      writeStderr(`acp: cannot close session "${sessionId}" it never attached: ${describe(cause)}`);
+    }
+  }
+
+  /**
+   * 那一条流在这一条 ACP 连接上收场了：摘表、记一行、把这件事告诉对端。
+   *
+   * 三种收场走同一处，日志措辞要分得开：`host gone` 是宿主本身连不上/没了（`HostGoneError`，
+   * 这一条路上什么都没有了）、`broke` 是对端报的失败（这一段不在了）、`ended` 是对端把流正常
+   * 跑完了（这一段被拆掉）。分不出来的话，查问题时就只能猜是宿主死了还是这一段没了 —— 两件事要
+   * 找的东西完全不同。
+   *
+   * 为什么要告诉对端：这一段此后在这一条连接上一片更新都不会有，而这条连接自己什么都没做。
+   * 我们广告过的能力只有 `capabilities.session = {}` 那几条基线方法（`initialize` 那一格），
+   * 「这一段结束了」在 ACP 里没有一条方法 —— 能用的只有 `session/update`，它里面的 `state_update`
+   * 有一格说的正是这件事：`state: "unknown"`（SDK 的 `UnknownStateUpdate`：Agent 再也观察不到这一
+   * 段的前台活动时，报的就是它；对端据此不再把先前那个状态当成「此刻正在发生」）。`idle` 不行：
+   * 那是在说这一段闲下来了、等下一句，而它已经不在这条连接上了。旧版同一件事推的是事件总线上的
+   * `agent.alive { alive: false }`（`reference/agents/packages/host/src/modules/agent/observer.ts:110-112`），
+   * 那一条在本仓不做（本仓的这条流自己就是收尾，ACP 这一侧正是那个收尾的出口）。
+   *
+   * `alive` 是「这一条流收场之前真的挂上过没有」：没挂上过的不补这一片，那一次请求（`session/new` /
+   * `session/resume`）已经以失败告终，对端手里没有这个 `sessionId`。
+   *
+   * 不自动重挂：`session.update` 那一条订阅先要有一段活物（`procedures.ts` 的 `runningSession`），
+   * 一段被别人关掉的会话重挂只会立刻再失败一次、再报一片 `unknown`，对端一圈都没动就换来一串来回。
+   * 重挂留给对端下一次 `session/new` / `session/resume`。宿主被判死之后那一条也一样：`hostLink.ts`
+   * 重新发现、连上新的一台之后不会替这一段重挂（新宿主上的活物早跟着旧那台没了），下一片更新要等
+   * 对端在同一条 ACP 连接上 `session/resume` 这一段。
+   */
+  private streamEnded(sessionId: string, end: HostStreamEnd, alive: boolean): void {
+    const attached = this.streams.get(sessionId);
+    // 只摘已经收场的那一条：这一段可能已经被 `attach()` 换成了新的一条
+    if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
+    writeStderr(
+      end.kind === "completed"
+        ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
+        : isHostGone(end.cause)
+          ? `acp: session "${sessionId}" lost its update stream (host gone): ${describe(end.cause)}`
+          : `acp: session "${sessionId}" lost its update stream (broke): ${describe(end.cause)}`,
+    );
+    if (!alive) return;
+    this.forward({
+      sessionId,
+      update: { sessionUpdate: "state_update", state: "unknown" },
+    } satisfies UpdateSessionNotification);
+  }
+
+  /**
+   * 关掉这一段：退订并摘表。`stop()` 要求的那一次收场不叫 `streamEnded` —— 那是这边要的收场
+   *（`session/close` 已经先说过了），再补一片 `unknown` 与一行「lost」说的是一个已经不存在的问题。
+   */
+  private detach(sessionId: string): void {
+    this.streams.get(sessionId)?.stop();
+    this.streams.delete(sessionId);
+  }
+
+  /**
+   * 宿主那一帧是 `{ sessionId, update }`，外层与 ACP 的 `session/update` 同形；`update` 里面只有
+   * 那两条消息变体不同形（宿主这一侧是内核整条消息，ACP 那一侧是正文块数组），折算见
+   * {@link translated}。其余十二个变体原样转：`agent_message_chunk` / `agent_thought_chunk` 本来
+   * 就是 ACP 的名字与形状，`_` 前缀那几个是 ACP 给实现自留的扩展位。
+   * 这里会出什么错：连接已经断了还往里写，写失败只能落在这里 —— 没有别的地方收它。
+   */
+  private forward(frame: unknown): void {
+    const client = this.connection?.client;
+    if (client === undefined) return;
+    void client
+      .notify(methods.client.session.update, translated(frame))
+      .catch((cause: unknown) => writeStderr(`acp: cannot send an update: ${describe(cause)}`));
+  }
+}
+
+/**
+ * 宿主那一帧换成 ACP 那一帧：两条消息变体按 ACP 的正文块重新摆一遍（`dialect.ts`），别的原样
+ * 交回。原样交回也是坏帧的处置 —— 没有 `update` 那一格、`update` 上没有 `sessionUpdate`、
+ * `message` 不是对象、或者折算当场失手，都把手上这一帧发出去。
+ *
+ * 为什么坏帧不在这里抛：这一处跑在连接的通知回调栈上，抛出去只能落在 stderr，对端一个字节都收
+ * 不到 —— 原样那一份至少让读的人看见坏在哪一格。折算失手另记一句 stderr：那说明这一层的折算有
+ * 一档认漏了，而帧本身没坏。
+ */
+function translated(frame: unknown): UpdateSessionNotification {
+  const update = updateIn(frame);
+  if (update === undefined) return frame as UpdateSessionNotification;
+  let folded: AcpMessageUpdate | undefined;
+  try {
+    folded = acpMessageUpdateOf(update);
+  } catch (cause) {
+    writeStderr(`acp: cannot translate an update: ${describe(cause)}`);
+    return frame as UpdateSessionNotification;
+  }
+  if (folded === undefined) return frame as UpdateSessionNotification;
+  // `{ sessionId, update }` 外层整份留着：`sessionId` 是这一条通知落在哪一段上，别的格是扩展位
+  const carrier = frame as Record<string, unknown>;
+  return { ...carrier, update: folded } as unknown as UpdateSessionNotification;
+}
+
+/** 帧里那一条更新：帧不是对象、或者没有 `update` 那一格时交回 `undefined` */
+function updateIn(frame: unknown): unknown {
+  if (typeof frame !== "object" || frame === null) return undefined;
+  return (frame as Record<string, unknown>)["update"];
+}
+
+/**
+ * 订阅当场就收场了（`attach` 里那一次上抛）：这一段在宿主那一侧已经不在了，或者连宿主都没了。
+ *
+ * 一律按内部错误过线（`failures.ts` 那一档），句子照旧是成品句，宿主那一句原样接在后面。不把宿主的
+ * `not-found` 直接放过去：那一档带着 `sessionId`、说的是「这一段不在了」，对端收到会去把这一段从
+ * 界面上删掉 —— 而这里是「刚建出来的一段没能接上」，要修的是这一层，不是那一段。也没有新码。
+ */
+function attachFailure(sessionId: string, outcome: HostStreamEnd | undefined): unknown {
+  const why = outcome?.kind === "lost" ? describe(outcome.cause) : "它在交出任何一片之前就关了";
+  return new Error(`接不上会话「${sessionId}」的更新流：${why}`);
+}
+
+/**
+ * 那条失败过线是什么：句子用我们的成品句原样放上去，码按分类一一对上（表在 `failures.ts`）。
+ * 已经是 `RequestError` 的（入参、能力那几条）原样交回去，别把码换掉。
+ */
+function failureOf(cause: unknown, params: unknown): RequestError {
+  if (cause instanceof RequestError) return cause;
+  if (!(cause instanceof HostFailure)) {
+    return failureOfCategory("internal", describe(cause), undefined);
+  }
+  const sessionId = sessionIdIn(params) ?? sessionIdIn(cause.details);
+  return failureOfCategory(cause.category, cause.message, sessionId);
+}
+
+/** 某个值里带的那一格会话 id：入参与失败细节都用这一份读法 */
+function sessionIdIn(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const sessionId = (value as Record<string, unknown>)["sessionId"];
+  return typeof sessionId === "string" && sessionId !== "" ? sessionId : undefined;
+}
+
+function describe(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+function writeStderr(line: string): void {
+  process.stderr.write(`${line}\n`);
+}

@@ -8,8 +8,9 @@
  * 某一类增量（数组内容段、半截工具参数）上显形。那几条规则各有各的边界情形，抄一遍就是漏掉
  * 一处。
  *
- * 流末的 `usage` 与 `finish_reason` 不属于这一片增量（它们说的是「这次响应花了多少」「为什么
- * 停下」）：core 那边由 `runTurn` 从 chunk 的外层取，客户端那边由 `message.changed` 整条回来。
+ * 流末的 `usage` 与 `finish_reason` 也走这条路：它们说的是「这次响应花了多少」「为什么停下」，
+ * 服务方在收尾那一片里报，`Delta` 就是它们的载体 —— 没有 chunk 的外层可取了，所以这里照样拼进
+ * `receiver` 的两格。
  *
  * 没有返回值：要「这一片新增了什么」读原始片（`Delta` 本身就在描述它），要「到目前为止有什么」
  * 读 `receiver`，它就地更新，不需要中间的转述对象。
@@ -180,4 +181,9 @@ export function applyChunk(receiver: AgentNS.Message, delta: AgentNS.Delta): voi
       }
     }
   }
+
+  // 这两格说的是这一次响应的用量与停因，服务方在收尾片报；`Delta` 就是它们的载体，所以拼装
+  // 规则仍然只有这一份。
+  if (delta?.usage) receiver.usage = delta.usage;
+  if (delta?.finish_reason) receiver.finish_reason = delta.finish_reason;
 }

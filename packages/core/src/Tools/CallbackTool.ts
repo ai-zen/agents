@@ -1,28 +1,31 @@
 import { AgentNS } from "../AgentNS.js";
-import { PickRequired } from "../Common.js";
 import { Tool } from "../Tool.js";
 import { ToolCallContext } from "../ToolCallContext.js";
 
-export class CallbackTool extends Tool {
+/**
+ * 用函数拼一把工具：声明那三格原样收下，执行交给 `callback`。
+ * 回调拿到的是解析好的参数与完整 ctx（要 agent / signal / 那条工具调用都不必另存闭包）。
+ */
+export class CallbackTool implements Tool {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: AgentNS.FunctionDefine["parameters"];
   callback?: (parsedArgs: any, ctx: ToolCallContext) => any;
 
-  constructor(options: PickRequired<CallbackTool, "function" | "callback">) {
-    super();
-    this.function = options.function;
-    this.type = options.type ?? "function";
+  constructor(options: {
+    function: AgentNS.FunctionDefine;
+    callback: (parsedArgs: any, ctx: ToolCallContext) => any;
+  }) {
+    this.name = options.function.name;
+    this.description = options.function.description;
+    this.parameters = options.function.parameters;
     this.callback = options.callback;
   }
 
-  async exec(ctx: ToolCallContext): Promise<AgentNS.MessageContent> {
-    let result;
-
-    if (this.callback) {
-      // 回调拿到解析后的参数与完整 ctx：要 agent / signal / 那条工具调用都不必另存闭包
-      result = await this.callback(ctx.parsedArgs, ctx);
-    }
-
+  async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
+    const result = this.callback === undefined ? undefined : await this.callback(input, ctx);
     if (typeof result === "string") return result;
-    if (Array.isArray(result)) return result as AgentNS.MessageContentSection[];
+    if (Array.isArray(result)) return result as AgentNS.ContentBlock[];
     return JSON.stringify(result) ?? "";
   }
 }

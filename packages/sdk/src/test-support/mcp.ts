@@ -1,0 +1,191 @@
+/**
+ * MCP 这一域的用例共用的台面：一份临时数据根、一个真装配起来的根，以及「那台子进程还在不在」。
+ *
+ * 为什么要有这一份：五个用例文件要的是同一件事 —— 一份盘上的 `mcp.json`、一个 `App`、一条真的
+ * 子进程。抄五遍的话，改一处（比如收尾）要改五处，而漏掉的那一处会让 vitest 跑完之后挂在那里等一个
+ * 没人收的子进程。
+ *
+ * 这里不替 MCP 协议说话：写进盘的是**配置**，起的是真的 `node` 子进程（`test/fixtures/` 里那两台
+ * 用官方 `@modelcontextprotocol/server` 搭的服务器），断言读的是它真回的话。替身只有一处 ——
+ * {@link toolContext} 造的工具上下文（那一格是内核递进来的，这五个文件都不跑内核）。
+ *
+ * 这一份从生产构建里排除（`tsconfig.json` 的 `exclude` 里有 `src/test-support`），`tsconfig.test.json`
+ * 覆盖了 `exclude`，所以用例这边照旧参与类型检查。
+ */
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { ToolCallContext } from "@ai-zen/agents-core";
+
+import { App, type Paths } from "../app/App.js";
+import { MemoryBlobs } from "../store/MemoryBlobs.js";
+import { MemoryStore } from "../store/MemoryStore.js";
+
+/** 那两台假服务器：都是官方 server SDK 搭的 stdio 服务器，工具与年款不同 */
+export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-server.mjs";
+
+/**
+ * 夹具的绝对路径：按这个文件自己的位置算，不按 `process.cwd()` —— cwd 是跑测试的人站在哪儿，
+ * 而夹具跟着仓库走。
+ */
+export function fixturePath(name: McpFixture): string {
+  return fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url));
+}
+
+/**
+ * 一条 stdio 服务器的配置（`mcp.json` 里那一格）。
+ *
+ * 命令用 `process.execPath`（跑用例的那个 node），参数是夹具。`tag` 只服务一件事：用例要把这一台
+ * 子进程**杀掉**，得先找得到它 —— 几条用例之间命令行长得一模一样，多带一个独一无二的参数，
+ * `pgrep -f` 才分得清哪一条是自己的。夹具不读多余的 argv。
+ */
+export function stdioServer(
+  name: McpFixture,
+  tag: string,
+): {
+  readonly command: string;
+  readonly args: readonly string[];
+} {
+  return { command: process.execPath, args: [fixturePath(name), `--tag=${tag}`] };
+}
+
+/** 一份数据根：五个路径都落在一个临时目录里（`homeDir` 也另起，不去碰真的用户主目录） */
+export function pathsUnder(root: string): Paths {
+  return {
+    dataRoot: join(root, "data"),
+    databaseFile: join(root, "data", "db.sqlite"),
+    blobDir: join(root, "data", "blobs"),
+    configFile: join(root, "data", "config.json"),
+    agentsDir: join(root, "data", "agents"),
+    subAgentsDir: join(root, "data", "sub-agents"),
+    homeDir: join(root, "home"),
+  };
+}
+
+/** 一个临时目录：用例各用各的，`afterEach` 里删掉 */
+export async function tempDir(prefix = "agents-mcp-"): Promise<string> {
+  return await mkdtemp(join(tmpdir(), prefix));
+}
+
+export interface McpTestbed {
+  readonly root: string;
+  /** 这一段会话干活的目录：项目那三层 `mcp.json` 都拼在它下面 */
+  readonly cwd: string;
+  readonly paths: Paths;
+  readonly app: App;
+  /** 收干净：先断连接（子进程跟着走），再删这一份临时目录 */
+  dispose(): Promise<void>;
+}
+
+/**
+ * 一份台面：临时数据根 + 一个真装配起来的 `App`。
+ *
+ * `App` 用内存库与内存字节：这一域不碰历史也不碰素材字节，落一份真 sqlite 只会让每个用例多几十毫秒。
+ * 配置读写口给一份空文档（`McpToolDeps` 只在输出保护那一条上读 `config.maxToolOutput`，它有出厂值）。
+ *
+ * 不调 `App.start()`：那一步会播种数据根、读配置、读定义；这一域要的只是「根造好了、连接表与配置面
+ * 都在手上」，播种那几件事由它们自己的用例盯着。
+ */
+export async function testbed(prefix?: string): Promise<McpTestbed> {
+  const root = await tempDir(prefix);
+  const cwd = join(root, "project");
+  await mkdir(cwd, { recursive: true });
+  const paths = pathsUnder(root);
+  const app = new App({
+    store: new MemoryStore(),
+    blobs: new MemoryBlobs(),
+    config: { read: async () => ({}), write: async () => {} },
+    paths,
+  });
+  return {
+    root,
+    cwd,
+    paths,
+    app,
+    async dispose() {
+      await app.mcpConnections.disconnectAll();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** 往一个文件写一份 JSON（目录不在就一起建出来）：配置面的用例要的正是「盘上那一份」 */
+export async function writeJson(file: string, value: unknown): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(value, null, 2)}\n`, "utf-8");
+}
+
+/** 读回一份文件：写回那几条断言判的是盘上的字节，不是内存里的对象 */
+export async function readJson(file: string): Promise<Record<string, unknown>> {
+  return JSON.parse(await readFile(file, "utf-8")) as Record<string, unknown>;
+}
+
+/** 往某一层的 `mcp.json` 里写这几台（`servers` 就是文件里 `mcpServers` 那一格） */
+export async function writeServers(file: string, servers: Record<string, unknown>): Promise<void> {
+  await writeJson(file, { mcpServers: servers });
+}
+
+/**
+ * 命令行里带这个 `tag` 的那几台子进程。`pgrep -f` 认的是完整命令行；一条都没有时它退出码是 1，
+ * 这里折成空数组 —— 「没有」是正常答案，不是失败。
+ */
+export function pidsOf(tag: string): number[] {
+  const listed = spawnSync("pgrep", ["-f", tag], { encoding: "utf-8" });
+  // `pgrep` 不在（没有 procps）时当场说清：否则这条用例会等满 10 秒再说「没等到子进程」，
+  // 而真正的原因在这台机器上根本没有能按命令行找进程的工具
+  if (listed.error !== undefined) {
+    throw new Error(`这一格要 \`pgrep\` 才找得到那台子进程：${String(listed.error)}`);
+  }
+  // 一条都没有时它退出码是 1：「没有」是正常答案，不是失败
+  if (listed.status !== 0 || typeof listed.stdout !== "string") return [];
+  return listed.stdout
+    .split("\n")
+    .map((line) => Number(line.trim()))
+    .filter((pid) => Number.isInteger(pid) && pid > 0);
+}
+
+/**
+ * 等到这一格成立。到点还没成立就抛一句说清「等的是什么」——载荷是一条还在路上的事实（子进程退出、
+ * 断线回调落到表上），不能靠一次 `expect` 的时序碰运气，也不能静默地放过。
+ */
+export async function until(check: () => boolean, what: string, timeoutMs = 10_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (check()) return;
+    if (Date.now() > deadline) throw new Error(`等了 ${timeoutMs}ms 还没有：${what}`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+/**
+ * 把这一台子进程真的杀掉（`SIGKILL`，不给它自己收尾的机会）：「服务器自己没了」那条路的起点。
+ *
+ * 先等它起来：连接刚建立时进程已经在了（建连要等它握手），但 pid 落到 `pgrep` 眼里是下一拍的事。
+ */
+export async function killServer(tag: string): Promise<void> {
+  await until(() => pidsOf(tag).length > 0, `子进程「${tag}」起来`);
+  for (const pid of pidsOf(tag)) process.kill(pid, "SIGKILL");
+  await until(() => pidsOf(tag).length === 0, `子进程「${tag}」被收掉`);
+}
+
+/**
+ * 一份工具上下文。
+ *
+ * 工具读的只有四格：`cwd`、`signal`、`sessionId`、`agent.model.declaration`（媒体那一支）。这五个
+ * 文件都不跑内核，造不起一段真 agent（那要模型、队列、钩子），所以这里给一份只有这几格的替身 ——
+ * 它不进过网络，也不替 MCP 协议说话：被测的那一段拿它当只读上下文用。
+ */
+export function toolContext(options: {
+  readonly cwd: string;
+  readonly sessionId?: string;
+  readonly signal?: AbortSignal;
+}): ToolCallContext {
+  return {
+    cwd: options.cwd,
+    sessionId: options.sessionId,
+    signal: options.signal ?? new AbortController().signal,
+  } as unknown as ToolCallContext;
+}

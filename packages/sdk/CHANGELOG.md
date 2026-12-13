@@ -209,6 +209,14 @@
   inside this package (collect, then resend with `requestState`), so `client.callTool()` still
   returns an ordinary result.
 
+  Correction, 2026-12-13: this release does not implement elicitation, and the entry above
+  describes a capability the code does not have. The file header of
+  `packages/sdk/src/mcp/McpConnections.ts` states that this layer does not do elicitation: no
+  `elicitation` capability is declared and `elicitation/create` is not handled. The handshake
+  stays at the 2025-11-25 generation (`packages/sdk/src/mcp/McpTaskBridge.ts:50`), and a server
+  that asks for a table in the middle of a tool call is answered `cancel` by the client library's
+  own fallback.
+
 - **MCP skills in the manifest** — `@modelcontextprotocol/client` ships `ext/skills` (SEP-2640), so
   `load_mcp` now lists the skills a server publishes (uri, frontmatter, attached files). Reading
   them needs no new tool: the bodies are `resources/read` and `read_mcp_resource` already does that.
@@ -268,6 +276,13 @@
 
 - **MCP connections negotiate the protocol version on connect**, so the 2026-07-28 features
   (elicitation, skills) are only used where the server announced them.
+
+  Correction, 2026-12-13: connections do not negotiate. `McpConnections.ts` passes no second
+  argument to `new Client` (`packages/sdk/src/mcp/McpConnections.ts:410`), so the client library's
+  default `versionNegotiation: 'legacy'` applies: the handshake is the `initialize` exchange and
+  `getProtocolEra()` always answers `'legacy'`. A server that speaks only the 2026-07-28 generation
+  answers `-32601` and cannot be connected at all, and the task capabilities of a modern-era
+  server are read from the 2025-era `capabilities.tasks`.
 
 ### Removed
 

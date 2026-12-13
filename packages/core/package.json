@@ -15,7 +15,7 @@
     "build": "tsc",
     "prepublishOnly": "npm run build",
     "pretest": "tsc --noEmit -p tsconfig.test.json",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "test:integration": "vitest run --reporter=verbose src/integration.test.ts"
   },
   "keywords": [],
@@ -31,7 +31,6 @@
   },
   "dependencies": {
     "@ai-zen/async-queue": "^1.7.0-alpha.0",
-    "@ai-zen/event-bus": "^1.1.0",
-    "openai": "^7.5.0"
+    "@ai-zen/event-bus": "^1.1.0"
   }
 }

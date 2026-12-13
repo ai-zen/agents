@@ -12,14 +12,14 @@ A resident service for AI-Zen agents: it keeps sessions, workspaces and messages
 $ npx -y @ai-zen/agents-host@alpha serve --ai-zen-dir /tmp/ai-zen-demo --port 0
 Listening on ws://127.0.0.1:43769
 Version: 0.2.0-alpha.11
-Discovery file: /tmp/ai-zen-demo/run/host.json
+Discovery file: /tmp/ai-zen-demo/run/host.v2.json
 Logs: /tmp/ai-zen-demo/logs
 Credential file: /tmp/ai-zen-demo/run/token
 ```
 
-That is the whole startup. The data root is `AI_ZEN_DIR`, default `~/.ai-zen`; the first start creates the database, a factory `config.json`, `run/` and the capability directories, then prints the address it listens on and records itself in `run/host.json`. Without `--port` the service listens on 8790.
+That is the whole startup. The data root is `AI_ZEN_DIR`, default `~/.ai-zen`; the first start creates the database, a factory `config.json`, `run/` and the capability directories, then prints the address it listens on and records itself in `run/host.v2.json`. Without `--port` the service listens on 8790.
 
-The port has three levels: the flag, then `<data root>/host.json`, then 8790. `0` lets the system assign one and is accepted only from the flag; an explicitly given port that is not an integer between 0 and 65535 is rejected, and a port already in use fails startup rather than silently moving to another one.
+The port has three levels: the flag, then `<data root>/host.v2.json`, then 8790. `0` lets the system assign one and is accepted only from the flag; an explicitly given port that is not an integer between 0 and 65535 is rejected, and a port already in use fails startup rather than silently moving to another one.
 
 A local instance (the default) writes one usable credential into `run/token`, so a client on the same machine does not have to be handed one. `--public` listens on all interfaces instead of the loopback address, writes no token file, and expects credentials to be minted for the devices that connect:
 
@@ -43,7 +43,7 @@ import { readFile } from "node:fs/promises";
 import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
 const root = "/tmp/ai-zen-demo";
-const host = JSON.parse(await readFile(`${root}/run/host.json`, "utf8"));
+const host = JSON.parse(await readFile(`${root}/run/host.v2.json`, "utf8"));
 const token = (await readFile(`${root}/run/token`, "utf8")).trim();
 
 const socket = createWSClient({
@@ -93,7 +93,7 @@ Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir
        agents-host help
 ```
 
-`serve` is also what runs when no subcommand is given. `stop` reads `run/host.json`, asks once, sends `SIGTERM` and waits up to ten seconds; `--yes` skips the question for scripts. The `token` subcommands never start a service: they open the database, do their work and close it.
+`serve` is also what runs when no subcommand is given. `stop` reads `run/host.v2.json`, asks once, sends `SIGTERM` and waits up to ten seconds; `--yes` skips the question for scripts. The `token` subcommands never start a service: they open the database, do their work and close it.
 
 | Option | Command | Meaning |
 |---|---|---|
@@ -120,7 +120,7 @@ Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir
     └── next-version.json   upgrade pin: which version to launch next
 ```
 
-`run/host.json` is the only answer to "is a host running here, and where": pid, host, port, version, local, startedAt. On startup it is read first — if that pid is alive, this process binds nothing and reports the existing address.
+`run/host.v2.json` is the only answer to "is a host running here, and where": pid, host, port, version, local, startedAt. On startup it is read first — if that pid is alive, this process binds nothing and reports the existing address.
 
 `run/next-version.json` is the upgrade pin, and it is separate from the exit code because the two answer different questions: the pin says which version to launch next, the exit code `75` says this exit was for an upgrade. The host neither installs packages nor re-executes itself; it verifies that the requested version is obtainable, writes the pin and exits.
 
@@ -138,10 +138,6 @@ The published package is two rolldown bundles, `dist/cli.js` (the `bin`) and `di
 
 ## Documentation
 
-- [Host guide](https://github.com/ai-zen/agents/blob/main/docs/en/host.md) — the service, its files and its lifetime
-- [Getting started](https://github.com/ai-zen/agents/blob/main/docs/en/getting-started.md) — the whole product, from install to a first session
-- [`@ai-zen/agents-client`](https://github.com/ai-zen/agents/blob/main/packages/client/README.md) — the connection layer a terminal or desktop client uses
-- [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) — the runtime this service drives
 - [Issues](https://github.com/ai-zen/agents/issues) — bug reports and feature requests
 
 ## License

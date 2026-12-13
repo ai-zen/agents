@@ -24,8 +24,8 @@
 | [`prd/07-handoff.md`](prd/07-handoff.md) | 交接 | 原地换人、旧记忆成为存档会话、谁建的会话自动交接开不开、交接期间输入往哪走、谁算记忆谁落库 |
 | [`prd/08-client.md`](prd/08-client.md) | 客户端看见什么 | 通知（两档作用域、四档语气）、问题（三道选项、没有跳过）、入口与连接（拉起、升级、关闭、搜索与置顶） |
 | [`prd/09-attachments.md`](prd/09-attachments.md) | 附件 | 上限、宿主上传入口、原样入库、按实发模型重建、素材什么时候真被删 |
-| [`prd/10-observation.md`](prd/10-observation.md) | 观测与错误 | 不为字段加接口、消息变化要有观测点、内存优先、错误两路、契约三格 |
-| [`prd/11-text.md`](prd/11-text.md) | 文案与语言 | 两边各一份语言（宿主的 `t(..)` 与客户端的 `app.lang`）、产生处就渲染、宿主自己的错与日志一律英文 |
+| [`prd/10-observation.md`](prd/10-observation.md) | 观测与错误 | 不为字段加接口、消息变化要有观测点、内存优先、错误两路、错的时候一句话加一个分类与一个业务码 |
+| [`prd/11-text.md`](prd/11-text.md) | 文案与语言 | 两边各一份语言（宿主的 `t(..)` 与客户端的 `app.lang`）、产生处就渲染；跨 wire 的成品句是中文，只有进程日志与内部事故留英文（2026-12-13 重定） |
 | [`prd/12-nongoals.md`](prd/12-nongoals.md) | 明确不做与待定 | 用户拍过不做的事；还没拍的事与现状 |
 
 ## 附
@@ -36,8 +36,7 @@
 
 ## 不在本文件里的
 
-- **技术怎么实现**：宿主基础设施在 [`trd/host-infrastructure.md`](trd/host-infrastructure.md)，引擎在
-  [`trd/engine.md`](trd/engine.md)，运行时活物的创造与观测在 [`trd/live-objects.md`](trd/live-objects.md)。
-  目录见 [`TRD.md`](TRD.md)。
-- **要做什么、还差什么**：[`TODO.md`](TODO.md)。
-- **术语**：[`GLOSSARY.md`](GLOSSARY.md)。一个概念只有一个名字。
+- **技术怎么实现**：[`TRD.md`](TRD.md)。
+- **旧版用户看得见的行为清单，也是每条存量需求的证据**：[`ACCEPTANCE.md`](ledger/ACCEPTANCE.md)。一行一条行为，带证据与 PRD 落点；正文里标 `[存量]` 的条目都在那里有证据（2026-12-09 按 `main` 的两个发布点逐条核对）。重构期间拿它当尺子：改完一册就照它逐条验收。
+- **要做什么、还差什么**：[`TODO.md`](ledger/TODO.md)。
+- **线上契约与旧版还差哪几处（给客户端仓看的）**：[`CONTRACT-GAPS.md`](ledger/CONTRACT-GAPS.md)。

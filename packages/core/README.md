@@ -49,7 +49,7 @@ pong
 
 `runOnce()` takes one delivery, waits until the batch is done, closes the agent and returns the messages. It exists only on an agent whose `lifetime` is `"one-shot"`, and that lifetime is a capability difference, not a duration: a one-shot agent has no receiver left when a tool result arrives later, so it cannot host one.
 
-A resident agent is the same object without `lifetime`: `start()` waits for deliveries, `send()` puts one in the queue at any time, `stop()` drains and ends it, and the `idle` event reports that a batch finished. Assembly from files and the resident runtime belong to [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md).
+A resident agent is the same object without `lifetime`: `start()` waits for deliveries, `send()` puts one in the queue at any time, `stop()` drains and ends it, and the `idle` event reports that a batch finished. Assembly from files and the resident runtime belong to `@ai-zen/agents-sdk`.
 
 ## The shape
 
@@ -96,9 +96,9 @@ Hooks are positions in the loop, mounted with `use(plugin)`. Four may refuse and
 
 | Not here | Alternative |
 |---|---|
-| A model adapter. Concrete dialects (OpenAI chat and Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) are in the SDK's `MODEL_FAMILIES`; implement `Model` or use that registry | [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) |
+| A model adapter. Concrete dialects (OpenAI chat and Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) are in the SDK's `MODEL_FAMILIES`; implement `Model` or use that registry | `@ai-zen/agents-sdk` |
 | Retrying, backoff, classifying an error as retryable, turning a 401 into "wrong key" | A wrapper above the agent; the kernel reports the failure and waits for the next entry |
-| Persistence, sessions, configuration files, capability discovery | [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/blob/main/packages/sdk/README.md) for assembly, the host for rows |
+| Persistence, sessions, configuration files, capability discovery | `@ai-zen/agents-sdk` for assembly, the host for rows |
 | Translations or user-facing copy. Engine text is English | The layer that renders for a person |
 | Idle collection, reference counting, timers. The agent lives until `stop()` or `kill()` ends it | The caller's registry |
 

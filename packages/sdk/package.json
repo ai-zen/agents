@@ -5,6 +5,29 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./acp": {
+      "types": "./dist/acp/index.d.ts",
+      "default": "./dist/acp/index.js"
+    },
+    "./server-client": {
+      "types": "./dist/server-client/index.d.ts",
+      "default": "./dist/server-client/index.js"
+    },
+    "./host": {
+      "types": "./dist/host/index.d.ts",
+      "default": "./dist/host/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ai-zen/agents.git",
@@ -38,15 +61,23 @@
   "license": "MIT",
   "dependencies": {
     "@ai-zen/agents-core": "workspace:^",
+    "@agentclientprotocol/sdk": "^2.14.0",
+    "@ai-zen/async-queue": "^1.7.0-alpha.0",
+    "@ai-zen/node-fetch-event-source": "^2.3.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/core": "^2.4.0",
     "@modelcontextprotocol/ext-tasks": "^0.2.3",
-    "openai": "^7.5.0"
+    "@trpc/client": "^11.29.5",
+    "@trpc/server": "^11.29.5",
+    "image-size": "^2.3.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@ai-zen/fake-llm": "workspace:*",
+    "@ai-zen/fake-llm": "^0.0.1",
     "@modelcontextprotocol/server": "^2.4.0",
     "@types/node": "^24.12.2",
+    "@types/ws": "^8.18.2",
     "dotenv": "^17.4.2",
     "prettier": "^3.9.5",
     "rimraf": "^6.1.4",

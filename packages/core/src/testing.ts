@@ -10,7 +10,7 @@
 
 import { AgentError } from "./AgentError.js";
 import { AgentNS } from "./AgentNS.js";
-import { Model, type ChatRequest, type ModelDeclaration, type ModelEvent } from "./Model.js";
+import { Model, type ChatRequest, type ModelDeclaration } from "./Model.js";
 import { Agent } from "./Agent.js";
 
 /** 够用的 mock 客户端形状：只有 `chat.completions.create` */
@@ -25,7 +25,13 @@ export interface ChunkClient {
   };
 }
 
-export class ScriptedChatModel extends Model {
+/** 这个替身认的那一份入参：与真实传输层同样的两格（取消信号、头到手那一拍） */
+interface ScriptedInit {
+  readonly signal?: AbortSignal;
+  readonly onopen?: () => void;
+}
+
+export class ScriptedChatModel extends Model<ScriptedInit> {
   readonly id: string;
   readonly declaration: ModelDeclaration = { input: ["text", "image"], tools: true };
 
@@ -64,15 +70,17 @@ export class ScriptedChatModel extends Model {
     return this.lastBody;
   }
 
-  protected async post(body: unknown, signal?: AbortSignal): Promise<AsyncIterable<unknown>> {
+  protected async post(body: unknown, init?: ScriptedInit): Promise<AsyncIterable<unknown>> {
+    // 替身没有真实的响应头：头到手那一刻就是这里，先报再去要数据
+    init?.onopen?.();
     try {
-      return await this.client.chat.completions.create(body, { signal });
+      return await this.client.chat.completions.create(body, { signal: init?.signal });
     } catch (error) {
       return Promise.reject(this.formatError(error, "request-failed"));
     }
   }
 
-  protected async *formatStream(stream: AsyncIterable<unknown>): AsyncIterable<ModelEvent> {
+  protected async *formatStream(stream: AsyncIterable<unknown>): AsyncIterable<AgentNS.Delta> {
     for await (const raw of stream) {
       const chunk = raw as {
         usage?: AgentNS.Usage;
@@ -91,32 +99,40 @@ export class ScriptedChatModel extends Model {
         }[];
       };
 
-      if (chunk.usage) yield { kind: "usage", usage: chunk.usage };
+      if (chunk.usage) yield { usage: chunk.usage };
 
       const choice = chunk.choices?.[0];
       if (choice?.finish_reason) {
-        yield { kind: "finish", reason: choice.finish_reason as AgentNS.FinishReason };
+        yield { finish_reason: choice.finish_reason as AgentNS.FinishReason };
       }
 
       const delta = choice?.delta;
       if (!delta) continue;
 
       if (typeof delta.reasoning_content == "string" && delta.reasoning_content !== "") {
-        yield { kind: "reasoning", text: delta.reasoning_content };
+        yield { reasoning: { text: delta.reasoning_content } };
       }
       if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length > 0) {
-        yield { kind: "reasoning", receipts: delta.reasoning_details };
+        yield { reasoning: { receipts: delta.reasoning_details } };
       }
       if (typeof delta.content == "string" && delta.content !== "") {
-        yield { kind: "text", text: delta.content };
+        yield { content: delta.content };
       }
       for (const call of delta.tool_calls ?? []) {
         yield {
-          kind: "toolCall",
-          index: call.index ?? 0,
-          ...(call.id === undefined ? {} : { id: call.id }),
-          ...(call.function?.name === undefined ? {} : { name: call.function.name }),
-          ...(call.function?.arguments === undefined ? {} : { arguments: call.function.arguments }),
+          tool_calls: [
+            {
+              type: "function" as const,
+              index: call.index ?? 0,
+              ...(call.id === undefined ? {} : { id: call.id }),
+              function: {
+                ...(call.function?.name === undefined ? {} : { name: call.function.name }),
+                ...(call.function?.arguments === undefined
+                  ? {}
+                  : { arguments: call.function.arguments }),
+              },
+            },
+          ],
         };
       }
     }

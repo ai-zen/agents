@@ -1,287 +1,346 @@
-export { SDK_VERSION } from "./version.js";
-// 类型
+/** SDK 的公开出口：根、域、存储契约、登记表、过程表与它们的行形状。 */
+export { Assets, assetIdsOf } from "./asset/Assets.js";
+export type { AssetDeps, NewAsset } from "./asset/Assets.js";
+export { assetRowSchema } from "./asset/records.js";
+export type { AssetRow } from "./asset/records.js";
+export type { AppDeps, Paths } from "./app/App.js";
+export { App } from "./app/App.js";
+export { builtinSource } from "./builtin/BuiltinSource.js";
 export type {
-  PermissionPolicy,
-  AgentPermissions,
-  EndpointDefinition,
-  EndpointCapabilities,
-  ModelDefinition,
-  TokenThresholds,
-  ImageModelDefinition,
-  AgentDefinition,
-  AppConfig,
-  ToolEnv,
-  ToolEnvDeps,
-  GenerateImageFn,
-  McpIcon,
-  McpAnnotations,
-  McpToolDef,
-  McpResourceDef,
-  McpPromptDef,
-  McpServerManifest,
-  McpServerDefinition,
-  McpConnectionState,
-} from "./types/index.js";
-
-// 模型的事实：配置里那一行 → 声明（出网判据与界面共用同一个派生）
-export { acceptsImages, declarationOf } from "./models/declaration.js";
-
-// 能力管线
-export { PermissionEvaluator } from "./scope/PermissionEvaluator.js";
-export type { CandidateSets } from "./scope/PermissionEvaluator.js";
-
-export { createDisclosureParam } from "./scope/disclosure.js";
-export type { DisclosureParam } from "./scope/disclosure.js";
-
-// 发现
-export { discoverBuiltinTools } from "./scope/plugins/builtin/discover.js";
-export { discoverSubAgents } from "./scope/plugins/subagents/discover.js";
-export type { DiscoverSubAgentsOptions } from "./scope/plugins/subagents/discover.js";
-export { discoverSkills, readSkill } from "./scope/plugins/skills/discover.js";
-export type {
-  SkillInfo,
-  Frontmatter,
-  DiscoverSkillsOptions,
-} from "./scope/plugins/skills/discover.js";
-export { discoverMcpServers } from "./scope/plugins/mcp/discover.js";
-export type { DiscoverMcpServersOptions } from "./scope/plugins/mcp/discover.js";
-export { discoverUserTools, discoverUserToolFiles } from "./scope/plugins/usertools/discover.js";
-export type { UserToolFile, DiscoverUserToolsOptions } from "./scope/plugins/usertools/discover.js";
-
-// Scope — 全局上下文 + 能力装配编排容器
-export { Scope } from "./scope/Scope.js";
-export type {
-  FilterOutput,
-  ExcludeOptions,
-  FilterOptions,
-  ScopeConfigSource,
-} from "./scope/Scope.js";
-
-// ScopePlugin — 能力插件契约 + 标准插件
-export type { ScopePlugin, ScopeCandidates } from "./scope/ScopePlugin.js";
-export { BuiltinToolsScopePlugin } from "./scope/plugins/builtin/BuiltinToolsScopePlugin.js";
-export { UserToolsScopePlugin } from "./scope/plugins/usertools/UserToolsScopePlugin.js";
-export { SkillsScopePlugin } from "./scope/plugins/skills/SkillsScopePlugin.js";
-export { McpScopePlugin } from "./scope/plugins/mcp/McpScopePlugin.js";
-export { SubAgentsScopePlugin } from "./scope/plugins/subagents/SubAgentsScopePlugin.js";
-// PeerSession：能力来自宿主注入的端口，不给端口就不产出任何工具
-export { PeerSessionsScopePlugin } from "./scope/plugins/peers/PeerSessionsScopePlugin.js";
-export {
-  PEER_SESSION_TOOL_NAMES,
-  CREATE_SESSION_TOOL,
-  READ_SESSION_STATUS_TOOL,
-  POST_MESSAGE_TOOL,
-  WAKE_SESSION_TOOL,
-} from "./scope/plugins/peers/peerSessionTools.js";
-export type {
-  PeerSessionPort,
-  PeerSessionCreated,
-  PeerSessionStatus,
-  PeerSessionActivity,
-  PeerSessionRejectReason,
-  PeerSessionCreateInput,
-  PeerSessionPosted,
-  PeerSessionPostInput,
-  PeerSessionSendRejectReason,
-  PeerSessionWakeInput,
-  PeerSessionWoken,
-} from "./scope/plugins/peers/peerSessionTools.js";
-export { allInOne } from "./scope/plugins/allInOne.js";
-export type { AllInOneOptions } from "./scope/plugins/allInOne.js";
-
-// 配置 — ConfigManager
-export { ConfigManager, isCatalogEndpoint } from "./config/ConfigManager.js";
-export type { ConfigRecoveredHandler } from "./config/ConfigManager.js";
+  ConfigEndpoint,
+  ConfigFile,
+  ConfigImageModel,
+  ConfigModel,
+  ConfigModelWithEndpoint,
+} from "./config/Config.js";
+export { Config } from "./config/Config.js";
+export { writeJsonFile } from "./config/bootstrap.js";
+export { configHandlers, configProcedures } from "./config/procedures.js";
+/**
+ * 出厂清单的那一份（只读）。
+ *
+ * 客户端要它：「恢复出厂」是把一条端点 / 模型 / 图片模型 / Agent 定义整条换回出厂那份、然后重新归入
+ * 托管 —— 换回什么得看得见。要用一份能改的，拿 `factoryXxxDocument()` 要副本；直接改下面这些常量
+ * 会把同一进程里下一次播种也改坏。
+ */
 export {
   DEFAULT_AGENT_ID,
-  DEFAULT_AGENT_DEFINITION,
   DEFAULT_SUBAGENT_ID,
-  DEFAULT_SUBAGENT_DEFINITION,
-  DEFAULT_APP_CONFIG,
-  DEFAULT_MCP_CONFIG,
-  CONFIG_SUB_DIRS,
-} from "./config/constants.js";
-
-// 交接文档的模板（出厂不再释放 SKILL.md）
-export { HANDOFF_SKILL_ID, FALLBACK_HANDOFF_TEMPLATE } from "./config/factory-skills.js";
-
-// CRUD — 实体仓储（仅 Agent 定义等能力实体）
-export { EntityRepository } from "./shared/EntityRepository.js";
-export { AgentRepository } from "./crud/AgentRepository.js";
-
-// 文件 → 内容块（统一入口）：走上传、内联还是直接引用 URL，由它判断
+  FACTORY_AGENT_DEFINITION,
+  FACTORY_CONFIG,
+  FACTORY_ENDPOINTS,
+  FACTORY_IMAGE_MODELS,
+  FACTORY_MCP_CONFIG,
+  FACTORY_MODELS,
+  FACTORY_SUBAGENT_DEFINITION,
+  factoryAgentDocument,
+  factoryConfigDocument,
+  factoryMcpDocument,
+  factorySubAgentDocument,
+} from "./config/factory.js";
+export type {
+  FactoryAgentDefinitionDocument,
+  FactoryConfigDocument,
+  FactoryEndpointDocument,
+  FactoryImageModelDocument,
+  FactoryMcpConfigDocument,
+  FactoryMessageDocument,
+  FactoryModelDocument,
+  FactorySubAgentDefinitionDocument,
+} from "./config/factory.js";
+export type { AgentDefinition } from "./definition/Definitions.js";
+export { Definitions } from "./definition/Definitions.js";
+export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./definition/reload.js";
+export type { ReloadDeps } from "./definition/reload.js";
+export { DEFAULT_THRESHOLDS } from "./definition/Definitions.js";
+export type { TokenThresholds } from "./definition/Definitions.js";
+export { GUARD_BLOCKED_NOTICE_CODE, guardHooks } from "./guard/Guard.js";
+export type { GuardDeps, GuardTarget } from "./guard/Guard.js";
 export {
-  fileToContentSection,
-  resolveModelAndEndpoint,
-  supportsFilesApi,
-  mimeOf,
-  toDataUrl,
-  base64ByteLength,
-  contentHash,
-  MIME_BY_EXT,
-  DEFAULT_MAX_INLINE_BYTES,
-} from "./shared/content-blocks.js";
-export type {
-  FileSource,
-  FileToSectionInput,
-  FileToSectionResult,
-  ContentTransport,
-  UploadFn,
-} from "./shared/content-blocks.js";
-
-// 运行时
+  DEFAULT_HANDOFF_CELLS,
+  HANDOFF_EXT_KEY,
+  handoffCellsOf,
+  handoffCellsSchema,
+} from "./handoff/cells.js";
+export type { HandoffCells } from "./handoff/cells.js";
+export { autoHandoffHooks } from "./handoff/Auto.js";
+export type { AutoHandoffDeps, AutoHandoffTarget } from "./handoff/Auto.js";
+/**
+ * 交接那一趟的门（门 + 结果两件事 + 四格结局）：`arm` / `disarm` 用同一实例 + 开关，不给插件数组添
+ * 第二份（关闸不在这里，归 `Document.runDocument`）。
+ */
+export { HandoffGate } from "./handoff/Gate.js";
+export type { SelfHandoffOutcome, SelfHandoffWatch } from "./handoff/Gate.js";
 export {
-  createModel,
-  createModelFromConfig,
-  createClientFromConfig,
-} from "./runtime/createModel.js";
-
-// 模型族：配置里那一格 `family` 的合法取值与校验
-export { MODEL_FAMILIES, buildModel, familyNames, isKnownFamily } from "./models/registry.js";
-export type { ModelBuildInput } from "./models/registry.js";
-export type { AgentModel } from "./runtime/createModel.js";
-// 一次性模型调用（不流式 / 不带工具）：交接摘要、会话自动标题共用这一份请求体形状
-export { completeOnce } from "./runtime/completeOnce.js";
-export type { CompleteOnceInput } from "./runtime/completeOnce.js";
-export { SdkAgent } from "./runtime/SdkAgent.js";
+  cancelDocument,
+  createHandoffFileName,
+  createHandoffInstruction,
+  HANDOFF_CANCELLED_NOTICE_CODE,
+  HandoffCancelledError,
+  HANDOFF_DOCUMENT_NOTICE_CODE,
+  HANDOFF_FAILED_NOTICE_CODE,
+  HandoffGoneError,
+  HandoffNotWrittenError,
+  handoffDir,
+  handoffPlan,
+  isCancelled,
+  isHandoffEntry,
+  MIN_HANDOFF_BYTES,
+  serializeMessages,
+  startDocument,
+  writeDocument,
+} from "./handoff/Document.js";
 export type {
-  AgentPlugin,
-  InnerLoopContext,
-  OuterLoopContext,
-  SubAgentHookContext,
-  ToolHookContext,
-} from "./runtime/SdkAgent.js";
-export { createAgent } from "./runtime/createAgent.js";
-export type { CreateAgentOptions } from "./runtime/createAgent.js";
-// 运行时：让 Agent 活着、让它们互相说话（登记、唤醒、发话）
-export { AgentRuntime, lastAssistantExcerpt } from "./runtime/AgentRuntime.js";
-export type {
-  WakeMaterials,
-  NewPeerSession,
-  OpenPeerSession,
-  RuntimePorts,
-  StoredSession,
-  RuntimeFact,
-  PostResult,
-} from "./runtime/AgentRuntime.js";
-// Scope 按目录存活：什么时候造、什么时候拆
-export { Scopes } from "./runtime/Scopes.js";
-export type {
-  ScopesDeps,
-  ScopeCapabilities,
-  ScopeEvent,
-  ScopeRefreshFailure,
-  ScopeRefreshReport,
-} from "./runtime/Scopes.js";
-// 模型三级解析（唯一实现）：档位类型也导出，宿主与客户端按它渲染「当前生效档」
-export { resolveModel, resolveModelParams } from "./runtime/resolveModel.js";
-export type {
-  ModelLevel,
-  ModelResolutionInput,
-  ModelParamsResolutionInput,
-  ResolvedModel,
-} from "./runtime/resolveModel.js";
-export { McpConnectionManager } from "./scope/plugins/mcp/McpConnectionManager.js";
-export type { McpConnectOptions } from "./scope/plugins/mcp/McpConnectionManager.js";
-export { SdkCallbackTool } from "./scope/plugins/builtin/SdkCallbackTool.js";
-export type { SdkCallbackToolOptions } from "./scope/plugins/builtin/SdkCallbackTool.js";
-export {
-  HandoffAbortedError,
-  HandoffService,
-  HANDOFF_RESUME_SOURCE_LABEL,
-} from "./runtime/HandoffService.js";
-export type {
-  HandoffContext,
-  HandoffFact,
+  DocumentDeps,
+  DocumentOutcome,
+  DocumentRequest,
+  HandoffKind,
   HandoffMode,
-  HandoffParams,
-  HandoffServiceOptions,
-  MemoryCommit,
-  MigrateParams,
-  MigrationStrategy,
-} from "./runtime/HandoffService.js";
-export { HandoffGuardPlugin } from "./runtime/HandoffGuardPlugin.js";
+} from "./handoff/Document.js";
+export { handoffHandlers, handoffProcedures } from "./handoff/procedures.js";
+/**
+ * 换手那一档（`kind: "swap"`）落库那一段：存档行、改挂、新记忆、那一批示人的两件事。
+ * 换记忆只有这一个出口 —— 别处再写一遍 `messages.splice` / `reassign`，两处的次序迟早会不一样。
+ */
+export {
+  breakpointMessage,
+  buildArchiveRow,
+  commitSwap,
+  createResumeInstruction,
+  HANDOFF_RESUME_SOURCE_LABEL,
+  rollbackSwap,
+  traceBeforeSwap,
+} from "./handoff/Swap.js";
+export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./handoff/Swap.js";
+/** 子代理那一域：一条带 `function` 的定义就是一把可被委派的工具（见 `subagents/SubAgent.ts`） */
+export { subAgentSource } from "./subagents/SubAgentSource.js";
+export type { SubAgentDeps } from "./subagents/SubAgentSource.js";
+export { subAgentOf, type SubAgent } from "./subagents/SubAgent.js";
+export type { SubAgentFunction } from "./definition/fields.js";
+export { modelById } from "./models/resolveModel.js";
+export { hardLineOf } from "./shared/hardLine.js";
+/**
+ * 文案域：`t()` 在产生文案的那一处包一次，之后一路是 `string`。语言在调用那一刻从配置现读，
+ * 所以客户端改完 `language` 之后落库的下一条通知就是新语言。
+ */
+export { configTranslator, createTranslator, languageOf } from "./i18n/index.js";
+export type { Language, Translator } from "./i18n/index.js";
 
-// 插件
-export { AutoMigratePlugin } from "./agent-plugins/AutoMigratePlugin.js";
+export { thresholdsOf } from "./handoff/thresholds.js";
+export type { ThresholdTarget, ThresholdsDeps } from "./handoff/thresholds.js";
+export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
+export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
+export { Modules } from "./app/Modules.js";
+export type { Middleware, StageName } from "./app/Pipelines.js";
+export { Pipelines } from "./app/Pipelines.js";
+// 登记进 `Routes` 的那种表只有一处定义（下面 `api/Procedures.js` 那一组里的 `ProcedureTable`），
+// 这里不再另起一个名字
+export { Routes } from "./app/Routes.js";
+export { coreHandlers, coreProcedures } from "./api/coreProcedures.js";
+export type { CoreProcedureName, CoreProcedures } from "./api/coreProcedures.js";
+export { procedure } from "./api/Procedures.js";
 export type {
-  AutoMigrateOptions,
-  AutoMigrateTriggerInfo,
-  AutoMigrateModeResolver,
-} from "./agent-plugins/AutoMigratePlugin.js";
-export {
-  AutoRefreshToolsPlugin,
-  type AutoRefreshWhen,
-} from "./agent-plugins/AutoRefreshToolsPlugin.js";
-export { ContextGuardPlugin } from "./agent-plugins/ContextGuardPlugin.js";
-export type { ContextGuardOptions } from "./agent-plugins/ContextGuardPlugin.js";
-export { UnknownToolHintPlugin } from "./agent-plugins/UnknownToolHintPlugin.js";
-export { AssetTransportPlugin } from "./agent-plugins/AssetTransportPlugin.js";
-export type { AssetTransportOptions } from "./agent-plugins/AssetTransportPlugin.js";
-export { SubAgentGuardInstallerPlugin } from "./agent-plugins/SubAgentGuardInstallerPlugin.js";
-export type { SubAgentGuardOptions } from "./agent-plugins/SubAgentGuardInstallerPlugin.js";
-/** MCP elicitation 的表单通道：宿主按会话装上它，`call_mcp_tool` 发起调用时就能找到「该问谁」 */
-export { McpElicitationPlugin } from "./agent-plugins/McpElicitationPlugin.js";
+  CallerOf,
+  CallersOf,
+  HandlerContext,
+  HandlersOf,
+  InputOf,
+  MisusedVerb,
+  OutputOf,
+  Procedure,
+  ProcedureTable,
+  StreamHand,
+  Subscribed,
+  UnaryHand,
+} from "./api/Procedures.js";
+/**
+ * 客户端那一侧的调用口（`TRD.md` §10）：过程表折成「按名字索引、按 `kind` 分档」的调用表，
+ * 入参与出参在客户端这一侧按表上那两份 schema 各验一次。这一层只认 `HostTransport`，
+ * ws / 发现文件 / 拉起 / 重连是 `server-client/` 的其余几处（`connectHostApi` 站在这一层上）。
+ */
+export { hostApiOf, HostApiMismatch } from "./server-client/hostApi.js";
+export type { HostApi, HostTransport } from "./server-client/hostApi.js";
+export type { AppEvent, AppEventName, EventHandler } from "./events.js";
+export { Events } from "./events.js";
+export { McpConfig } from "./mcp/McpConfig.js";
+export type { McpConfigDeps } from "./mcp/McpConfig.js";
+export { McpConnections } from "./mcp/McpConnections.js";
 export type {
-  ElicitAnswer,
-  ElicitContent,
-  ElicitRequest,
-  ElicitationOwner,
-} from "./scope/plugins/mcp/elicitation.js";
-
-// 工具 — 内置工具类 + 动态工具工厂
-export { BUILTIN_TOOL_CLASSES } from "./scope/plugins/builtin/index.js";
+  McpConnectionDeps,
+  McpConnectionState,
+  McpResourceDef,
+  McpServerManifest,
+  McpSkillDef,
+  McpSkillFileDef,
+  McpToolDef,
+} from "./mcp/McpConnections.js";
+export { mcpSource } from "./mcp/McpSource.js";
+export type { McpSourceDeps } from "./mcp/McpSource.js";
+export { CALL_MCP_TOOL, LOAD_MCP_TOOL, READ_MCP_RESOURCE_TOOL } from "./mcp/mcpTools.js";
+export { MCP_LAYERS, MCP_WRITABLE_LAYERS } from "./mcp/records.js";
+export type {
+  McpConnectable,
+  McpEntry,
+  McpLayer,
+  McpRejectReason,
+  McpServer,
+  McpTransport,
+  McpWriteResult,
+} from "./mcp/records.js";
+export type { McpFile } from "./mcp/discover.js";
+export { ChatCompletionsModel } from "./models/ChatCompletionsModel.js";
+export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.js";
+export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";
+export { resolveModel } from "./models/resolveModel.js";
+export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
+export { searchHandlers, searchProcedures } from "./search/procedures.js";
+export { searchHitSchema } from "./search/records.js";
+export type { MessageSearchScope, SearchHit } from "./search/records.js";
+export { Notices } from "./notice/Notices.js";
+export type { NewNotice, NoticeDeps } from "./notice/Notices.js";
+/**
+ * 表单域：挂在一段会话上的那几张等人填的表（只活在内存里）。
+ * 两条过程并进 `coreProcedures` 之后，这里放出来是给「不起宿主、直接调这一条」的地方
+ * （自验脚本）与要读这张表的宿主用的。
+ */
+export { Forms } from "./form/registry.js";
+export type { AskedForm, FormDeps } from "./form/registry.js";
+export { formHandlers, formProcedures } from "./form/procedures.js";
 export {
-  CwdTool,
-  ReadTool,
-  InspectFileTool,
-  WriteTool,
-  ExecTool,
-  MkdirTool,
-  RmTool,
-  GlobTool,
-  LsTool,
-  ExistTool,
-  FindTextTool,
-  DownloadFileTool,
-  RenameTool,
-  CopyTool,
-  BatchEditTool,
-  EditTool,
-  SpawnTool,
-  SleepTool,
-  AsyncExecTool,
-  AsyncTimeoutTool,
-} from "./scope/plugins/builtin/index.js";
-// 两个后台工具的名字：一次性 Agent 手上没有它们（装配期按这份名单剔除）
+  formAnswerSchema,
+  formFieldSchema,
+  formRequestSchema,
+  formSchemaSchema,
+} from "./form/types.js";
+export type {
+  AskInput,
+  FormAction,
+  FormAnswer,
+  FormField,
+  FormRequest,
+  FormSchema,
+} from "./form/types.js";
+export { noticeProcedures, noticeHandlers } from "./notice/procedures.js";
+export { noticeRowSchema } from "./notice/records.js";
+export type { NoticeLevel, NoticeRow } from "./notice/records.js";
+export { lastPromptTokens } from "./session/usage.js";
+export { EXCERPT_CHARS, lastAssistantAnswer, lastAssistantExcerpt } from "./session/excerpt.js";
 export {
-  ASYNC_TASK_TOOL_NAMES,
-  ASYNC_EXEC_TOOL,
-  ASYNC_TIMEOUT_TOOL,
-} from "./scope/plugins/builtin/asyncTasks.js";
-export { GenerateImageTool } from "./scope/plugins/builtin/GenerateImageTool.js";
-export { ViewImageTool } from "./scope/plugins/builtin/ViewImageTool.js";
+  CREATE_SESSION_TOOL,
+  PEER_SESSION_TOOL_NAMES,
+  POST_MESSAGE_TOOL,
+  READ_SESSION_STATUS_TOOL,
+  WAKE_SESSION_TOOL,
+  createPeerSessionTools,
+} from "./session/peers/peerSessionTools.js";
+export type {
+  PeerSessionActivity,
+  PeerSessionCreated,
+  PeerSessionPosted,
+  PeerSessionRejectReason,
+  PeerSessionSendRejectReason,
+  PeerSessionStatus,
+  PeerSessionWoken,
+} from "./session/peers/peerSessionTools.js";
+export { peerSessionSource } from "./session/peers/PeerSessionSource.js";
+export type { PeerSessionDeps } from "./session/peers/PeerSessionSource.js";
+export { skillSource } from "./skills/SkillSource.js";
+export type { SkillDeps } from "./skills/SkillSource.js";
+export { userToolSource } from "./usertools/UserToolSource.js";
+export type { UserToolDeps } from "./usertools/UserToolSource.js";
+export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./session/records.js";
+export { sessionWireRowOf, sessionWireRowSchema } from "./session/records.js";
+export type {
+  SessionNameSource,
+  SessionRow,
+  SessionView,
+  SessionWireRow,
+} from "./session/records.js";
+export { Session } from "./session/Session.js";
+export { titleOutcomeSchema } from "./session/title.js";
+export type { TitleOutcome } from "./session/title.js";
+export { Sessions } from "./session/Sessions.js";
+export type { RowChange } from "./session/Sessions.js";
+/**
+ * 一次性会话那一条过程与它的实现（`runtime.agent.runOnce`）：表已经并进 `coreProcedures`，这里放出
+ * 来是给「不起宿主、直接调这一条」的地方（自验脚本、将来的纯 stdio 入口）用的。
+ */
+export { oneShotHandlers, oneShotProcedures, runOneShot } from "./session/oneShot.js";
+export type { OneShotRequest } from "./session/oneShot.js";
+export { MemoryBlobs } from "./store/MemoryBlobs.js";
+export { FileBlobs } from "./store/FileBlobs.js";
+export { borrowedSchema } from "./api/Procedures.js";
+export { HostError, internalError } from "./shared/hostError.js";
+export type { HostErrorCategory } from "./shared/hostError.js";
+/**
+ * 码表：业务码与它的分类、边界上那两档（`link/errors.ts`，那一处是唯一声明）。
+ * 放出来是给两边的读者用的 —— 写客户端的人要判「这个码是不是我认得的那一个」、写实现的人要查
+ * 「这件事该用哪一档」，两边都该看同一份。分类的类型仍只有 `shared/hostError.ts` 一处。
+ */
 export {
-  createLoadSkillTool,
-  createCallSkillSubAgentTool,
-} from "./scope/plugins/skills/skillTools.js";
+  BORROWED_CODES,
+  BOUNDARY_CODES,
+  HOST_ERROR_CODES,
+  SECOND_CATEGORY_OF,
+} from "./link/errors.js";
+export type { BoundaryCode, HostErrorCode } from "./link/errors.js";
+/**
+ * 客户端这一侧的失败（`TRD.md` 附录五）：宿主那一帧、连接断开、裸错误都折成一个 `ClientError`。
+ *
+ * 只放**类型与错误**，不放传输：这一份的依赖链（`server-client/errors.ts` → `failures.ts`）一格 `ws`
+ * 都没有，包根因此还是那个「不起连接也引得起」的包。`connectHostApi` 与 `connectHost` 在
+ * `@ai-zen/agents-sdk/server-client` 那一条子路径上（见 `server-client/index.ts`）。
+ */
 export {
-  createLoadMcpTool,
-  createCallMcpTool,
-  createReadMcpResourceTool,
-  createGetMcpTaskResultTool,
-  createCancelMcpTaskTool,
-} from "./scope/plugins/mcp/mcpTools.js";
-export type { McpTaskNotice, McpTaskNoticePort } from "./scope/plugins/mcp/mcpTaskNotice.js";
+  CONNECTION_LOST_CODE,
+  ClientError,
+  clientErrorOf,
+  isClientError,
+} from "./server-client/errors.js";
+export { MemoryStore } from "./store/MemoryStore.js";
+export { SqliteStore } from "./store/SqliteStore.js";
+/** 「旧格式的库被留档了」这条事实与它折成的那条通知（根在起来那一刻推它） */
+export { DATABASE_ARCHIVED_NOTICE_CODE, databaseArchivedNotice } from "./store/archived.js";
+export type { ArchivedDatabase } from "./store/archived.js";
+export type {
+  AssetsStore,
+  Blobs,
+  CredentialsStore,
+  InboxEntry,
+  InboxStore,
+  MessageRow,
+  MessagesStore,
+  NoticesStore,
+  SearchStore,
+  SessionsStore,
+  Store,
+  WorkspacesStore,
+} from "./store/Store.js";
+export { workspaceHandlers, workspaceProcedures } from "./workspace/procedures.js";
+export { workspaceRowSchema } from "./workspace/records.js";
+export type { WorkspaceRow } from "./workspace/records.js";
+export type { Assembly, AssemblyRequest, AssemblyShape, Rejection } from "./workspace/Assembly.js";
+export { assemble } from "./workspace/Assembly.js";
+export type { Candidate, Candidates, Source } from "./workspace/Sources.js";
+export { Sources } from "./workspace/Sources.js";
+export { Workspace } from "./workspace/Workspace.js";
+export { Workspaces } from "./workspace/Workspaces.js";
+export { reloadWorkspace } from "./workspace/reload.js";
+export type {
+  ReloadCounts,
+  ReloadedSource,
+  ReloadStage,
+  WorkspaceReloadDeps,
+  WorkspaceReloadReport,
+} from "./workspace/reload.js";
+export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./session/updates.js";
 export {
-  GET_MCP_TASK_RESULT_TOOL,
-  CANCEL_MCP_TASK_TOOL,
-} from "./scope/plugins/mcp/mcpTaskNotice.js";
-export { createSubAgentTool } from "./scope/plugins/subagents/subAgentTools.js";
-
-// 共享
-// 日志口：谁要用日志，就从参数收一个 `LogSink` 往下传；不注入就不记（那一个「不记」的实现
-// 也发出去：宿主那一侧要给可选依赖填缺省值时，不该自己再写一份空实现）
-export type { LogSink } from "./shared/logger.js";
-export { SILENT_LOG } from "./shared/logger.js";
-export { SdkError, ContextOverflowError } from "./shared/errors.js";
+  inboxEntrySchema,
+  messageContentSchema,
+  sessionUpdateFrameSchema,
+  sessionUpdateSchema,
+  stopReasonSchema,
+  textBlockSchema,
+} from "./session/updates.js";
+export { sessionWatch, sessionWatchFrameSchema } from "./session/watch.js";
+export type { SessionWatchFrame } from "./session/watch.js";
