@@ -11,27 +11,57 @@ export type StageName = {
   [K in keyof AgentHooks]: K extends `on${infer Rest}` ? Uncapitalize<Rest> : K;
 }[keyof AgentHooks];
 
-/** 一道中间件：next() 之前是进入，之后是退出；返回结果且不调 next() 即短路 */
-export type Middleware = (input: unknown, next: () => Promise<unknown>) => Promise<unknown>;
+/**
+ * 某一档钩子的入参类型：从内核那一份钩子签名里取，不另写第二份清单。
+ *
+ * `AgentHooks` 里每一档都是 `(ctx: X) => HookResult`，所以「这一档的中间件拿到什么」只有一个答案。
+ * 这里会出什么错：把入参写成 `unknown`，插件作者于是要在自己那一侧转型 —— 而转错了要到真跑一轮才发现，
+ * 那时错误表现成「我的中间件拿到的字段是 undefined」，与「这一档钩子没被调用」长得一样。
+ */
+export type StageContext<K extends StageName> =
+  NonNullable<AgentHooks[`on${Capitalize<K & string>}` & keyof AgentHooks]> extends (
+    ctx: infer C,
+    ...rest: never[]
+  ) => unknown
+    ? C
+    : never;
+
+/**
+ * 一道中间件：`next()` 之前是进入，之后是退出；返回结果且不调 `next()` 即短路。
+ *
+ * 入参是**这一档钩子的上下文**（{@link StageContext}），返回值是内核认的那一份（`string` 是拒绝，
+ * `undefined` 是没意见）—— 与 `AgentHooks` 的返回值同形，插件作者不必在两套形状之间翻译。
+ */
+export type Middleware<K extends StageName = StageName> = (
+  input: StageContext<K>,
+  next: () => Promise<string | void>,
+) => Promise<string | void>;
 
 /** 按阶段的中间件链。列表在安装期定下，运行期不变 */
 export class Pipelines {
   private readonly chains = new Map<StageName, Middleware[]>();
 
-  use(stage: StageName, middleware: Middleware): void {
+  /**
+   * 挂一道中间件。`stage` 与中间件的入参是同一件事的两面：选错了阶段，入参的类型就跟着不对，编译期就红。
+   *
+   * 这里那次转型只发生在**表里**：表按阶段存，而阶段之间只有「入参不同」这一个区别 —— 存进表之后就不再区分，
+   * 取出来交给内核时本来也要按钩子名分派。转型写在登记这一处，读的一侧（{@link hooks}）不必再转第二次。
+   */
+  use<K extends StageName>(stage: K, middleware: Middleware<K>): void {
+    const one = middleware as Middleware;
     const chain = this.chains.get(stage);
     if (chain === undefined) {
-      this.chains.set(stage, [middleware]);
+      this.chains.set(stage, [one]);
       return;
     }
-    chain.push(middleware);
+    chain.push(one);
   }
 
   /** 这一段链的快照：跑一次动作的人拿的是这一份 */
-  of(stage: StageName): readonly Middleware[] {
+  of<K extends StageName>(stage: K): readonly Middleware<K>[] {
     const chain = this.chains.get(stage);
     if (chain === undefined) return [];
-    return [...chain];
+    return [...chain] as readonly Middleware<K>[];
   }
 
   /**
@@ -58,7 +88,10 @@ export class Pipelines {
     const hooks: Record<string, (ctx?: unknown) => Promise<unknown>> = {};
     for (const [stage, registered] of this.chains) {
       const chain = [...registered];
-      hooks[hookNameOf(stage)] = (ctx?: unknown) => runChain(chain, 0, ctx);
+      // 这一处转型是「按钩子名分派」的代价，也是全仓唯一那一处：表按阶段存，内核按钩子名调，
+      // 而两者的对应关系由 {@link StageName} 定住 —— 上面那一处转型（`use`）已经把每一条链钉在它自己
+      // 那一档上，这里只是在出口处把「哪一档」这件事告诉类型系统一次
+      hooks[hookNameOf(stage)] = (ctx?: unknown) => runChain(chain, 0, ctx as StageContext<StageName>);
     }
     return hooks as AgentHooks;
   }
@@ -76,7 +109,11 @@ function hookNameOf(stage: StageName): string {
 }
 
 /** 跑链：第 `index` 道中间件的 `next()` 就是下一道，链底交出 `undefined`（见 {@link Pipelines.hooks}） */
-function runChain(chain: readonly Middleware[], index: number, input: unknown): Promise<unknown> {
+function runChain(
+  chain: readonly Middleware[],
+  index: number,
+  input: StageContext<StageName>,
+): Promise<string | void> {
   const middleware = chain[index];
   if (middleware === undefined) return Promise.resolve(undefined);
   return middleware(input, () => runChain(chain, index + 1, input));
