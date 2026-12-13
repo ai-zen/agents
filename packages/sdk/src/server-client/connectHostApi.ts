@@ -20,8 +20,7 @@
  * `subscribe` 的原始形状），不是按过程表派生的调用表。
  */
 import { clientErrorOf } from "./errors.js";
-import type { HostApi } from "./hostApi.js";
-import { hostApiOf } from "./hostApi.js";
+import { hostApiOf, type HostApiOf, type HostApiRoutes } from "./hostApi.js";
 import { connectHost, hostTransportOf } from "./hostClient.js";
 import type { HostClientOptions, HostConnection } from "./hostClient.js";
 
@@ -32,9 +31,9 @@ import type { HostClientOptions, HostConnection } from "./hostClient.js";
  * 那一个地址（日志与「重连到哪儿去了」要说得出它），`connection` 留给人看判死与重连状态
  * （`gone` / `onGone`）—— 那些是连接自己的事，不该挤进调用口。
  */
-export interface ConnectedHostApi {
+export interface ConnectedHostApi<Routes extends HostApiRoutes = readonly []> {
   /** 过程表派生的调用口：`api["session.open"].query({ sessionId })` 那样叫 */
-  readonly api: HostApi;
+  readonly api: HostApiOf<Routes>;
   /** 这条连接连的地址（`ws://127.0.0.1:PORT` 这一种，来自发现文件或调用方） */
   readonly url: string;
   /** 底下那条连接：判死（`gone`）、判死那一下要叫的人（`onGone`）、原始的三格都在这上面 */
@@ -58,10 +57,20 @@ export interface ConnectedHostApi {
  * 这里会出什么错：拿 `connection` 绕开 `api` 直接发请求，失败就不会折成 `ClientError`（它折的是
  * `HostFailure`）—— 要按分类与码分支的那一侧，走 `api`。
  */
-export async function connectHostApi(
+export async function connectHostApi<Routes extends HostApiRoutes = readonly []>(
   url: string,
   options?: HostClientOptions,
-): Promise<ConnectedHostApi> {
+  /**
+   * 客户端声明自己认哪几张模块过程表（`TRD.md` §10：核心表之外的名字按模块登记）。
+   *
+   * 不给就是「只懂核心表」（缺省空元组，与从前逐格相同）。给了哪几张，那几张上的过程名才在 `api` 的
+   * 类型里 —— 与「宿主要装那颗插件才有那几条」是同一件事的两端：客户端不认识的模块，它当然也不该调。
+   *
+   * 它**不**改变线上行为：宿主认不认这个名字由它自己的过程表决定，传多了只会在调用时拿到
+   * `not-found` / `procedure-missing` 那一类答复。
+   */
+  routes?: Routes,
+): Promise<ConnectedHostApi<Routes>> {
   let connection: HostConnection;
   try {
     connection = await connectHost(url, options);
@@ -79,7 +88,7 @@ export async function connectHostApi(
         throw clientErrorOf(cause);
       }
     },
-  });
+  }, routes);
   return { api, url, connection, close: () => connection.close() };
 }
 

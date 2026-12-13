@@ -16,7 +16,7 @@
  * 早做的一件事，不该为了它引 `@ai-zen/agents-sdk/server`（那一份带 `@trpc/server` 与 `ws`）。
  */
 export { HostApiMismatch, hostApiOf } from "./hostApi.js";
-export type { HostApi, HostTransport } from "./hostApi.js";
+export type { HostApi, HostApiOf, HostApiRoutes, HostTransport } from "./hostApi.js";
 export { HostFailure, HostGoneError, isHostGone } from "./failures.js";
 export { connectHost, hostTransportOf } from "./hostClient.js";
 export type { HostClientOptions, HostConnection, HostStream, HostStreamEnd } from "./hostClient.js";

@@ -31,7 +31,33 @@ import type {
  * 客户端于是写 `api["session.history"].query({ sessionId })`、`api["session.update"].subscribe(...)`，
  * 抄错一个名字、给错一格、拿错动词，都在编译期红。
  */
-export type HostApi = CallersOf<CoreProcedures>;
+/**
+ * 客户端声明「我懂哪些模块」的那一份：一个元组，每项是一张模块过程表（`handoffProcedures` 这类）。
+ *
+ * 为什么要它：核心表是静态的那一份，而模块那几条过程**不在核心表里**（`TRD.md` §10）—— 客户端要能
+ * 调 `handoff.start`，就得像宿主装插件那样，显式说清自己认哪几张模块表。这一格就是那句话的类型。
+ */
+export type HostApiRoutes = readonly ProcedureTable[];
+
+type Intersect<T extends readonly ProcedureTable[]> = T extends readonly [
+  infer Head extends ProcedureTable,
+  ...infer Rest extends readonly ProcedureTable[],
+]
+  ? Head & Intersect<Rest>
+  : unknown;
+
+/**
+ * 一张调用口的类型：核心表 + 客户端声明的那几张模块表。
+ *
+ * 不传模块表时与从前逐格相同（`HostApiOf` 的缺省参数就是空元组）；传了哪几张，那几张上的名字就在
+ * 类型里 —— 调一个没声明的模块过程编译期就红，与「宿主上没装那个模块」是同一个事实的两面。
+ */
+export type HostApiOf<Routes extends HostApiRoutes = readonly []> = CallersOf<
+  CoreProcedures & Intersect<Routes>
+>;
+
+/** 核心表这一份调用口（不声明任何模块时的形状） */
+export type HostApi = HostApiOf;
 
 /**
  * 一条连接上能做的三件事：查、改、订。名字与形状由过程表给，传输只认字符串路径。
@@ -104,12 +130,12 @@ const CELL = { input: "入参", output: "出参" } as const;
  * 拦、由运行期 {@link onlyVerb} 再拦一道。两边各拦一次不是重复：类型那一层遇到动态名字已经退化成
  * 三档的并集，拦不住了。
  */
-export function hostApiOf(
+export function hostApiOf<Routes extends HostApiRoutes = readonly []>(
   transport: HostTransport,
-  routes: readonly ProcedureTable[] = [],
-): HostApi {
+  routes?: Routes,
+): HostApiOf<Routes> {
   const api: Record<string, CallerOf<Procedure>> = {};
-  for (const [name, spec] of Object.entries(mergeProcedures(coreProcedures, routes))) {
+  for (const [name, spec] of Object.entries(mergeProcedures(coreProcedures, routes ?? []))) {
     api[name] = {
       kind: spec.kind,
       query: (input: unknown) => unary(transport, name, spec, "query", input),
@@ -121,7 +147,7 @@ export function hostApiOf(
       ) => streaming(transport, name, spec, input, onFrame, onEnd),
     } as unknown as CallerOf<Procedure>;
   }
-  return api as unknown as HostApi;
+  return api as unknown as HostApiOf<Routes>;
 }
 
 /**
