@@ -490,11 +490,23 @@ export function factoryMcpDocument(): FactoryMcpConfigDocument {
  * 没有人配过，先用我这台」。播种之前那条判据是「文档一个键都没有」；播种之后这个状态再也不出现
  * 了（首启就有一份出厂清单），于是判据改成「文档与出厂那份逐字相同」—— 同一件事的另一种说法。
  *
- * 逐字比，不按语义比：键的次序不同就算不一样（保守方向：认不出来就当用户配过，宁可让人自己选
- * 模型，也不悄悄换成装配者那台）。
+ * **缺键不算改过**：这份文档在这个键表**后来变长**过（出厂那一份加了新格子）。老数据根上那份
+ * `config.json` 是在旧版出厂文档上播种的，它缺后加的那几格 —— 那说明的是「它比这一版老」，不是
+ * 「有人配过它」。所以判据是「盘上有的每一个键，出厂那份都有、且值相同」：多出来的键（用户自己加的）
+ * 与改过的值都算「配过」，唯独缺键（这一版新加的）不算。
+ *
+ * 键的次序不看（逐键比、不比整串）：JSON 键序是写盘时的顺序，不是谁的决定。
+ * 保守方向没变：认不出来就当用户配过，宁可让人自己选模型，也不悄悄换成装配者那台。
  */
 export function isFactorySeed(document: unknown): boolean {
-  return JSON.stringify(document) === JSON.stringify(FACTORY_CONFIG);
+  if (typeof document !== "object" || document === null || Array.isArray(document)) return false;
+  const factory = FACTORY_CONFIG as unknown as Record<string, unknown>;
+  const actual = document as Record<string, unknown>;
+  return Object.entries(actual).every(
+    (entry) =>
+      Object.hasOwn(factory, entry[0]) &&
+      JSON.stringify(entry[1]) === JSON.stringify(factory[entry[0]]),
+  );
 }
 
 /**
