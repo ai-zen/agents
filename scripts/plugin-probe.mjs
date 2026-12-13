@@ -135,6 +135,7 @@ try {
     "config.mcp.list",
     "config.mcp.update",
     "config.mcp.delete",
+    "host.upgrade",
   ];
   const leaked = moduleProcedures.filter((name) => Object.hasOwn(coreProcedures, name));
   ok(
