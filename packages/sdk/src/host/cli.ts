@@ -18,11 +18,11 @@ import type { ConfigFile } from "../config/Config.js";
 import { Credentials } from "../credential/Credentials.js";
 import { ensureLocalToken } from "../credential/local.js";
 import type { CredentialRow } from "../credential/records.js";
+import { upgrades } from "../plugins/upgrades/index.js";
 import { isProcessAlive, listen, readHostFile, type Listening } from "../server/index.js";
-import { createHostLifecycle, lifecycleHandlers, registryHasVersion } from "./lifecycle.js";
+import { createHostLifecycle, lifecycleHandlers } from "./lifecycle.js";
 import { pathsFor, resolveDataRoot, type HostPaths } from "./paths.js";
 import { hostVersion, hostVersions, type Versions } from "./version.js";
-import { clearVersionPin, readVersionPin } from "./versionPin.js";
 
 /** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
 const LOOPBACK = "127.0.0.1";
@@ -367,6 +367,32 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
     log: writeStderr,
   });
 
+  /**
+   * 停监听那一下只有 `listen` 交还之后才拿得到，而收尾要它、路由器又要收尾那一条过程的实现 ——
+   * 于是这一格晚绑。服务起来之前不可能有人叫收尾：`host.shutdown` 得先有一条连接，信号处理在下面。
+   */
+  let listening: Listening | undefined;
+  const lifecycle = createHostLifecycle({
+    app,
+    paths,
+    log: writeStderr,
+    stopListening: async () => {
+      await listening?.close();
+    },
+    closeStore,
+    exit: (code) => process.exit(code),
+  });
+
+  /*
+   * 升级那一颗装在这里，不装在产品清单里（`packages/host` 的 `PRODUCT_PLUGINS`）：它要的是**这个进程**
+   * 的退出能力 —— 模块只说「请以这个码退」，`process.exit` 只有宿主做得到，所以它是 `runHostCli` 装的那
+   * 一颗，不是「这一份产品预装什么」那条决定（§12 那条决定是插件清单，这一颗要的是装配现场才拿得到的
+   * 一样东西）。
+   * 装在最前一拍（`app.start()` 之前）：模块的 `start()` 要在起来那一趟里清掉「正跑着的这一版就是 pin 上
+   * 那一版」的老 pin。
+   */
+  app.install(upgrades({ requestExit: (code) => lifecycle.requestUpgradeExit(code) }));
+
   await app.start();
   // 内置工具不在这里登记：`App` 构造里已经第一个登记过了（`sources` 的来源次序就是产品次序，
   // 内置最弱、用户工具顶掉它）。宿主再接一次会撞「来源重名」当场抛
@@ -383,31 +409,14 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   const local = options.host === LOOPBACK;
   if (local) ensureLocalToken(new Credentials(app), paths.tokenFile);
 
-  /**
-   * 停监听那一下只有 `listen` 交还之后才拿得到，而收尾要它、路由器又要收尾那两条过程的实现 ——
-   * 于是这一格晚绑。服务起来之前不可能有人叫收尾：`host.shutdown` 得先有一条连接，信号处理在下面。
-   */
-  let listening: Listening | undefined;
-  const lifecycle = createHostLifecycle({
-    app,
-    paths,
-    installedVersion: hostVersion,
-    log: writeStderr,
-    stopListening: async () => {
-      await listening?.close();
-    },
-    closeStore,
-    registryHas: (version) => registryHasVersion(version, writeStderr),
-    exit: (code) => process.exit(code),
-  });
-
   listening = await listen({
     app,
     host: options.host,
     port: options.port,
     procedures: coreProcedures,
-    // 核心表的实现，再盖上宿主自己那两格：`host.shutdown` / `host.upgrade` 要停的是这台进程，
-    // 它们做得到的事 SDK 一件也做不到（见 `lifecycle.ts` 的头一段）
+    // 核心表的实现，再盖上宿主自己那一格：`host.shutdown` 要停的是这台进程，它做得到的事 SDK 一件也
+    // 做不到（见 `lifecycle.ts` 的头一段）。`host.upgrade` 不在这张表上：它归 `upgrades` 那一颗，由
+    // 插件登记进 `app.routes`，`listen` 那一处并进来
     handlers: { ...coreHandlers(app), ...lifecycleHandlers(lifecycle) },
     // 发现文件的位置与那两格产品事实：端口真的绑上了 `listen` 才写，绑不上磁盘上不会留下
     // 一份指着死端口的地址
@@ -416,13 +425,6 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
     dataRoot: paths.dataRoot,
     log: writeStderr,
   });
-  /*
-   * 升级已经完成的判据：正跑着的这一份就是 pin 上写的那一版。
-   * 不清的话，这条 pin 会在下一次启动时误导启动方式 —— 它会照着它把同一版再拉一遍。
-   * 这一条只在「跑起来之后」判：上面那一支（别的宿主在服务）本进程没在跑任何一版。
-   */
-  const pin = readVersionPin(paths.versionPinFile);
-  if (pin?.version === hostVersion()) clearVersionPin(paths.versionPinFile);
   /*
    * 启动之后的五行：地址（`listen` 已打）、版本、发现文件、日志目录、凭证。
    * 凭证那一行说两种事实：本机实例报那个文件的路径（`ensureLocalToken` 刚才确实写过），对外实例报

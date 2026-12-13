@@ -25,10 +25,15 @@
  * 再往后是搜索域的两条：`search.messages` / `search.sessions`（`search/procedures.ts`）。名字与形状
  * 照旧版（`reference/agents/packages/host/src/modules/api/search.ts:47`、`:56`），两条都是 query，出参
  * 都是数组。这一组同样只是表上多了两个名字，已有那几条一格没动。
- * 再往后是宿主自己的那两条：`host.upgrade` / `host.shutdown`（旧版同一组，`reference/agents/packages/
+ * 再往后是宿主自己的两条：`host.upgrade` / `host.shutdown`（旧版同一组，`reference/agents/packages/
  * host/src/modules/api/host.ts:35`、`:50`）。名字与形状照旧版；实现在宿主那一层（停这台进程不是 SDK
  * 的事），表上这两格只是名字，SDK 给出的默认答复是 `unsupported` / `lifecycle-missing`。这一次同样
  * 只是表上多了两个名字，已有那几条的入参与出参一格没动。
+ * 再往后是 `upgrades` 那一颗：**`host.upgrade` 从这一张表搬进了模块表**（`plugins/upgrades/`，`TRD.md`
+ * §9 那张模块表把它记在 `upgrades` 那一行，与「版本 pin、registry 询问、退出码」一起）。**搬的是它由谁
+ * 登记，名字、入参、出参一格没动**：客户端调 `host.upgrade` 照样调得到，只是它现在来自模块表 —— 不装
+ * 那一颗，这个名字与 `app.upgrades` 一起不存在，而这一张表上一个模块名都没有（§9 末句）。所以下面那张
+ * 表上少了一个名字，别处一个名字也没改。
  * 再往后是一次性会话那一条：`runtime.agent.runOnce`（`session/oneShot.ts`；旧版同一处，
  * `reference/agents/packages/host/src/modules/api/agentRunOnce.ts:55-66`）。名字与入参、出参照旧版：
  * 一个 `cwd`、一条 `agentId`、一句话，回 `{ messages }`。它不在 `session.` 下面，因为这条路上不建
@@ -110,19 +115,6 @@ export const hostProcedures = {
     output: z.object({ report: z.array(rejectionSchema) }),
   }),
   /**
-   * 升级（旧版 `reference/agents/packages/host/src/modules/api/host.ts:35-38`）。
-   *
-   * 入参只有一个版本号，schema 只判「非空」：范围、tag、`latest` 是不是一个具体的号由宿主那一侧判
-   * （`packages/sdk/src/host/lifecycle.ts` 的 `HostLifecycle.upgrade`），那一句带着 `invalid-params`
-   * 与 `details`。出参那一格 `restarting: true` 是字面量：交回它就等于说「这台进程随后就退」，
-   * 调用方别指望这条连接还活着。
-   */
-  "host.upgrade": procedure({
-    kind: "mutation",
-    input: z.object({ version: z.string().min(1) }),
-    output: z.object({ version: z.string(), restarting: z.literal(true) }),
-  }),
-  /**
    * 关掉宿主（旧版 `reference/agents/packages/host/src/modules/api/host.ts:50-54`）。
    *
    * 入参是空的：「关掉」没有可选项 —— 关哪个宿主由这条连接决定（它就是连着的那一个），确认在客户端
@@ -191,17 +183,18 @@ function hostHandlers(app: App): HandlersOf<typeof hostProcedures> {
     }),
 
     /**
-     * 这两格的实现在宿主那一层（`packages/sdk/src/host/lifecycle.ts`）：停这台进程、以升级为理由退出、
-     * 写升级 pin —— 三件事 SDK 一件也做不了，它连「自己是不是一个进程」都不知道。
+     * 这一格的实现在宿主那一层（`packages/sdk/src/host/lifecycle.ts`）：停这台进程、清发现文件、关库 ——
+     * 三件事 SDK 一件也做不了，它连「自己是不是一个进程」都不知道。
      *
      * 这里给的是「装了生命周期端口的宿主」之外的默认答复：一条结构化的 `unsupported`，不是抛。
-     * 真宿主在处理器表里用同名两格把这两条盖掉（`packages/sdk/src/host/cli.ts` 的那一张表）；
-     * 没盖的宿主（用例、脚本、别人的装配）收到这条调用时，该看到的正是「这台宿主不会停/不会升」，
+     * 真宿主在处理器表里用同名那一格把这条盖掉（`packages/sdk/src/host/cli.ts` 的那一张表）；
+     * 没盖的宿主（用例、脚本、别人的装配）收到这条调用时，该看到的正是「这台宿主不会停」，
      * 而不是一个 `internal`。
+     *
+     * `host.upgrade` 不在这张表上（`upgrades` 那一模块的过程表，`plugins/upgrades/procedures.ts`）：它的
+     * 默认答复与这一条是同一个分类（`unsupported` / `lifecycle-missing`），只是话要说得准，所以跟着那一
+     * 颗一起搬走了 —— 不装那一颗时线上根本没有这个名字，也就没有「默认答复」可言。
      */
-    "host.upgrade": () => {
-      throw lifecycleMissing("host.upgrade");
-    },
     "host.shutdown": () => {
       throw lifecycleMissing("host.shutdown");
     },
@@ -209,9 +202,8 @@ function hostHandlers(app: App): HandlersOf<typeof hostProcedures> {
 }
 
 /**
- * 「这台宿主没有生命周期端口」那一句：同一个意思，两句不同的原文，各自点名是哪一条过程。
- * 分类是 `unsupported`（这条路这一台宿主没有），业务码 `lifecycle-missing` —— 客户端据此把
- * 「关闭宿主」「升级」两个入口关掉，与「宿主自己炸了」分开。
+ * 「这台宿主没有生命周期端口」那一句。分类是 `unsupported`（这条路这一台宿主没有），业务码
+ * `lifecycle-missing` —— 客户端据此把「关闭宿主」那一个入口关掉，与「宿主自己炸了」分开。
  */
 function lifecycleMissing(name: string): HostError {
   return new HostError(

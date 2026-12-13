@@ -143,6 +143,17 @@ export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
 export { handoff } from "./plugins/handoff/index.js";
 export { guard } from "./plugins/guard/index.js";
 export { crash } from "./plugins/crash/index.js";
+/**
+ * 升级那一颗（`TRD.md` §9 的 `upgrades` 那一行）：`app.upgrades` 与 `host.upgrade` 一起装、一起消失。
+ *
+ * 它是**工厂**、不是现成的常量，与别的那几颗不同：它要宿主交一样东西 —— 退出能力（模块只说「请以 75
+ * 退」，`process.exit` 只有宿主做得到）。装它的那一处是 `host/cli.ts` 的 `serve`（它手上才有那个进程）。
+ */
+export { upgrades } from "./plugins/upgrades/index.js";
+export type { UpgradesOptions } from "./plugins/upgrades/index.js";
+export { Upgrades } from "./plugins/upgrades/Upgrades.js";
+export type { UpgradesDeps } from "./plugins/upgrades/Upgrades.js";
+export { upgradesHandlers, upgradesProcedures } from "./plugins/upgrades/procedures.js";
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
 export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";
