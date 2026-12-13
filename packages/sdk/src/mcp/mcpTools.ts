@@ -42,7 +42,8 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 import type { App } from "../app/App.js";
 import { describe } from "../shared/document.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin/outputGuard.js";
-import type { McpServerManifest } from "./McpConnections.js";
+import { Mcp } from "../plugins/mcp/Mcp.js";
+import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 import type { McpConnectable } from "./records.js";
 
@@ -59,10 +60,23 @@ export const READ_MCP_RESOURCE_TOOL = "read_mcp_resource";
 const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
 
 /**
- * 本域从根上拿的四格：上限、清单（现读）、连接表（现取）、素材域（媒体字节落在这儿）。
- * 四格都是「用时现取」的对象本身，不是它们的快照。
+ * 本域从根上拿的那几格：上限、素材域（媒体字节落在这儿），以及模块容器（连接表从它那儿取）。
+ * 三格都是「用时现取」的对象本身，不是它们的快照。
+ *
+ * 没有 `mcp` 这一格：`App` 不为哪个模块开字段（`TRD.md` §9 末句），连接表按名字取（{@link connectionsOf}）。
  */
-export type McpToolDeps = Pick<App, "config" | "mcp" | "mcpConnections" | "assets">;
+export type McpToolDeps = Pick<App, "config" | "assets" | "module">;
+
+/**
+ * 本模块那一份连接表（`app.mcp` 的 `connections`）：**每次用的时候从根上现取**，不抄进工具实例。
+ *
+ * 装配一次造一把工具，工具活多久不确定，而连接是「按目录一次」的 —— 抄一份进构造参数就有第二份真话，
+ * 配置改了、连接断了都不同步（`McpConnections.ts` 文件头最后一段）。取不到只可能是装配错了
+ * （工具是这一模块的，服务不在就是说这一颗没装上），`Mcp.of` 会报出来而不是交回 `undefined`。
+ */
+function connectionsOf(deps: McpToolDeps): McpConnections {
+  return Mcp.of(deps).connections;
+}
 
 /**
  * `load_mcp`：连上指定的那台服务器，交回它暴露的工具 / 资源 / 技能清单。
@@ -97,12 +111,12 @@ export class LoadMcpTool implements Tool {
     const includeManifest = args.include_manifest !== false;
 
     // 清单与连接都是现取的：连着就续期复用，没连着就现连（旧版 `:88-100`）
-    let manifest = this.deps.mcpConnections.manifestOf(ctx.cwd, serverName);
+    let manifest = connectionsOf(this.deps).manifestOf(ctx.cwd, serverName);
     if (manifest !== undefined) {
-      this.deps.mcpConnections.touch(ctx.cwd, serverName);
+      connectionsOf(this.deps).touch(ctx.cwd, serverName);
     } else {
       try {
-        manifest = await this.deps.mcpConnections.connect(ctx.cwd, config);
+        manifest = await connectionsOf(this.deps).connect(ctx.cwd, config);
       } catch (cause) {
         return `Failed to connect to "${serverName}": ${describe(cause)}`;
       }
@@ -216,11 +230,11 @@ export class CallMcpTool implements Tool {
       return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
     }
 
-    if (this.deps.mcpConnections.state(ctx.cwd, serverName) !== "connected") {
+    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
       return `Call load_mcp to connect "${serverName}" first`;
     }
     // 客户端每次现取：连接可能刚好断了、也可能被超时收走了
-    const client = this.deps.mcpConnections.clientOf(ctx.cwd, serverName);
+    const client = connectionsOf(this.deps).clientOf(ctx.cwd, serverName);
     if (client === undefined) return `MCP server "${serverName}" client is not available`;
 
     const toolName = typeof args.tool === "string" ? args.tool : "";
@@ -228,9 +242,9 @@ export class CallMcpTool implements Tool {
     if (typeof toolArguments === "string") return toolArguments;
 
     try {
-      this.deps.mcpConnections.touch(ctx.cwd, serverName);
+      connectionsOf(this.deps).touch(ctx.cwd, serverName);
       const media = mediaOf(ctx);
-      const bridge = this.deps.mcpConnections.taskBridgeOf(ctx.cwd, serverName);
+      const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
       // 桥建不起来（这一条连接担不起任务，见 `McpConnections.taskBridgeOf`）：照旧一次调用，
       // 服务器把结果当场交回来 —— 慢调用会卡住会话，但这台服务器的工具至少还能用
       if (bridge === undefined) {
@@ -245,7 +259,7 @@ export class CallMcpTool implements Tool {
       const call = await bridge.call({
         tool: toolName,
         args: toolArguments,
-        ...declarationOf(this.deps.mcpConnections.manifestOf(ctx.cwd, serverName), toolName),
+        ...declarationOf(connectionsOf(this.deps).manifestOf(ctx.cwd, serverName), toolName),
         ...(ctx.sessionId === undefined ? {} : { sessionId: ctx.sessionId }),
         ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
       });
@@ -305,15 +319,15 @@ export class GetMcpTaskResultTool implements Tool {
     if (!this.allowed.has(serverName)) {
       return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
     }
-    if (this.deps.mcpConnections.state(ctx.cwd, serverName) !== "connected") {
+    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
       return `Call load_mcp to connect "${serverName}" first`;
     }
-    const bridge = this.deps.mcpConnections.taskBridgeOf(ctx.cwd, serverName);
+    const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
     if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
 
     const taskId = String(args.task_id ?? "");
     try {
-      this.deps.mcpConnections.touch(ctx.cwd, serverName);
+      connectionsOf(this.deps).touch(ctx.cwd, serverName);
       const outcome = await bridge.getResult(taskId);
       return await outcomeToContent(outcome, this.deps, mediaOf(ctx));
     } catch (cause) {
@@ -365,15 +379,15 @@ export class CancelMcpTaskTool implements Tool {
     if (!this.allowed.has(serverName)) {
       return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
     }
-    if (this.deps.mcpConnections.state(ctx.cwd, serverName) !== "connected") {
+    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
       return `Call load_mcp to connect "${serverName}" first`;
     }
-    const bridge = this.deps.mcpConnections.taskBridgeOf(ctx.cwd, serverName);
+    const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
     if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
 
     const taskId = String(args.task_id ?? "");
     try {
-      this.deps.mcpConnections.touch(ctx.cwd, serverName);
+      connectionsOf(this.deps).touch(ctx.cwd, serverName);
       await bridge.cancel(taskId);
       return JSON.stringify({ taskId, cancelled: true });
     } catch (cause) {
@@ -492,16 +506,16 @@ export class ReadMcpResourceTool implements Tool {
       return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
     }
 
-    if (this.deps.mcpConnections.state(ctx.cwd, serverName) !== "connected") {
+    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
       return `Call load_mcp to connect "${serverName}" first`;
     }
-    const client = this.deps.mcpConnections.clientOf(ctx.cwd, serverName);
+    const client = connectionsOf(this.deps).clientOf(ctx.cwd, serverName);
     if (client === undefined) return `MCP server "${serverName}" client is not available`;
 
     const uri = typeof args.uri === "string" ? args.uri : "";
 
     try {
-      this.deps.mcpConnections.touch(ctx.cwd, serverName);
+      connectionsOf(this.deps).touch(ctx.cwd, serverName);
       const result = await client.readResource({ uri }, { signal: ctx.signal });
 
       const contents: readonly unknown[] = result?.contents ?? [];

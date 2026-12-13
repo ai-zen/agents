@@ -26,7 +26,7 @@
  * 那正是客户端想要的效果。
  *
  * 连接与清单一样都不进这个来源的构造参数：`discover` 只把**定义**（配置）留在按目录的那张表里，
- * 连接与清单每次都从根上的 `mcpConnections` 现取 —— 前者是配置的快照，后者是会变的事实。
+ * 连接与清单每次都从模块那一份服务现取（`app.mcp` 的 `connections`，两者是会变的事实）。
  *
  * 这里会出什么错：把 `connect` 或者「造工具」挪进 `candidates`。前者会连上没被允许的服务器，
  * 后者让枚举里带着几个被禁的名字，而界面上看不出是谁装进去的。
@@ -35,6 +35,7 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { Permissions } from "../definition/Permissions.js";
+import { Mcp } from "../plugins/mcp/Mcp.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import type { McpConnectable } from "./records.js";
 import {
@@ -50,13 +51,15 @@ import {
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 
 /**
- * 这个来源从根上拿的四格：清单（现读五层）、连接表（发现时不连、`load_mcp` 懒建、调用时现取）、
- * 上限与素材域（那三台工具要用）。
- * 它不声明 `requires`：这四格都是根的构造参数造出来的，一台宿主不可能「没有某一格」。
+ * 这个来源从根上拿的三格：上限与素材域（那五把工具要用）、模块容器（清单与连接表从它那儿取）。
+ * 它不声明 `requires`：这三格都是根的构造参数造出来的，一台宿主不可能「没有某一格」。
+ *
+ * 清单与连接表没有单独的格子：它们是本模块那一份服务上的两件（`app.mcp` 的 `config` 与
+ * `connections`），按名字取（`Mcp.of`）—— `App` 不为哪个模块开字段（§9 末句）。
  */
-export type McpSourceDeps = Pick<App, "config" | "mcp" | "mcpConnections" | "assets">;
+export type McpSourceDeps = Pick<App, "config" | "assets" | "module">;
 
-/** 一台宿主一份：它在 `App` 构造里登记一次 */
+/** 一台宿主一份：它由来源那一颗插件（`plugins/mcp/McpServers.ts`）在安装时登记一次 */
 export function mcpSource(app: McpSourceDeps): Source {
   return new McpSource(app);
 }
@@ -84,13 +87,14 @@ class McpSource implements Source {
    */
   async discover(cwd: string): Promise<void> {
     // 五层的合并与停用语义全在 `McpConfig` 里（这一片一个字都不改）：这里只拿「现在能用哪些」
-    const available = await this.app.mcp.servers(cwd);
+    const { config, connections } = Mcp.of(this.app);
+    const available = await config.servers(cwd);
     // 对账（只断不连）：配置里删掉的、新近被停用的（两者都不在 `available` 里）、以及定义变了的，
     // 那几条连接不能再按旧的口径用；新增的一台都不连，保持懒连接
     const stale = staleMcpConnections(this.servers.get(cwd) ?? [], available);
     this.servers.set(cwd, available);
     if (stale.length === 0) return;
-    await Promise.all(stale.map((name) => this.app.mcpConnections.disconnect(cwd, name)));
+    await Promise.all(stale.map((name) => connections.disconnect(cwd, name)));
   }
 
   /**

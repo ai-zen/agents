@@ -8,8 +8,9 @@
  *
  * 三件事，一次调用全做完（次序照旧版 `Scope.refresh` 的那一段注释：先把世界换成新的，再让来源看它）：
  *
- * 1. **重读盘上那几份**：`config.reload()` / `definitions.load()` / `mcp.reload(cwd)`。三份各自成句、
- *    各自收口：一份读不动，其余照做，那个项目此后仍按旧的那一份跑，回执里说得出来是哪一份。
+ * 1. **重读盘上那几份**：`config.reload()` / `definitions.load()`，以及 `mcp` 那一模块自己那份清单
+ *    （`McpConfig.reload(cwd)`，经那一模块的服务取）。三份各自成句、各自收口：一份读不动，其余照做，
+ *    那个项目此后仍按旧的那一份跑，回执里说得出来是哪一份。
  * 2. **重新发现这个项目的来源**：**先忘掉、再读** —— 对这个 `cwd` 的每个来源先 `forget(cwd)`（契约
  *    `Source.forget`，只有这一处调），再跑 `discover(cwd)`（技能四层、用户工具两层、`mcp.json` 五层
  *    都在里面）。不先忘掉，有按目录缓存的来源就会把这一趟当成「这个目录发现过了」（`discover` 的契约
@@ -48,6 +49,7 @@ import type { ModelDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { Dimension } from "../definition/Permissions.js";
+import { MCP_MODULE, type Mcp } from "../plugins/mcp/Mcp.js";
 import { describe } from "../shared/document.js";
 import { HostError } from "../shared/hostError.js";
 import type { Candidates } from "./Sources.js";
@@ -73,10 +75,15 @@ const COUNTING_DECLARATION: ModelDeclaration = { input: ["text", "image", "file"
 /** 三份盘上的文件，各自成一个「读成了没有」 */
 export type ReloadStage = "config" | "definitions" | "mcp";
 
-/** 这一片从根上拿的那几格：项目那一对表、三份盘上的文件、来源登记表、连接表、事件总线 */
+/**
+ * 这一片从根上拿的那几格：项目那一对表、两份盘上的文件、来源登记表、模块容器、事件总线。
+ *
+ * `module` 那一格是为了取 `mcp` 那一模块的服务（清单与连接表都在它身上）。`App` 不为哪个模块开字段
+ * （`TRD.md` §9 末句），所以这里按名字取；名字与类型都是那个模块自己导出的。
+ */
 export type WorkspaceReloadDeps = Pick<
   App,
-  "workspaces" | "config" | "definitions" | "mcp" | "mcpConnections" | "sources" | "events"
+  "workspaces" | "config" | "definitions" | "sources" | "events" | "module"
 >;
 
 /** 一个来源这一趟报上来几条候选（按维计），以及这一趟它的发现抛错了没有 */
@@ -171,10 +178,18 @@ export async function reloadWorkspace(
   const live = liveWorkspace !== undefined;
 
   // ① 刷新之前的读数。来源报的候选、连接表里每一条的状态、配置与定义两份内容 —— 都在动手之前取，
-  // 「变了什么」才有得比
+  // 「变了什么」才有得比。
+  //
+  // `mcp` 那一模块没装（`undefined`）时一条连接都没有：模块是清单与连接表的唯一持有者（§9），
+  // 这台宿主既没有 MCP 清单可重读，也没有连接可断。两件事都在回执里说得出来（`reread.mcp` 与
+  // `errors` 那一格），不是默默当它没发生。
+  const mcp = app.module<Mcp>(MCP_MODULE);
   const before = readingsOf(app, cwd, new Set<string>());
   const connectionsBefore = new Map(
-    before.servers.map((name) => [name, app.mcpConnections.state(cwd, name)] as const),
+    before.servers.map(
+      (name) =>
+        [name, mcp === undefined ? "disconnected" : mcp.connections.state(cwd, name)] as const,
+    ),
   );
   const configBefore = snapshot(app.config.read());
   const definitionsBefore = snapshot(app.definitions.documents());
@@ -185,7 +200,7 @@ export async function reloadWorkspace(
     config: await rereadStage("config", () => app.config.reload(), errors),
     definitions: await rereadStage("definitions", () => app.definitions.load(), errors),
     // 带上目录：项目那三层也读一遍，写坏的那几份在这一趟就说出来（不给目录只读不依赖项目的那两层）
-    mcp: await rereadStage("mcp", () => app.mcp.reload(cwd), errors),
+    mcp: await rereadStage("mcp", () => mcpReload(mcp, cwd), errors),
   };
 
   // ③ 重新发现这个项目的来源。**先忘掉再读**：有按目录缓存的来源（技能四层、用户工具两层）会把
@@ -229,7 +244,7 @@ export async function reloadWorkspace(
   const disconnected = before.servers.filter(
     (name) =>
       connectionsBefore.get(name) !== "disconnected" &&
-      app.mcpConnections.state(cwd, name) === "disconnected",
+      (mcp === undefined || mcp.connections.state(cwd, name) === "disconnected"),
   );
 
   const changes = describeChanges(before.counts, after.counts, disconnected, contents);
@@ -307,6 +322,19 @@ function readingsOf(app: WorkspaceReloadDeps, cwd: string, failed: ReadonlySet<s
   }
 
   return { sources, counts: { skills, userTools, mcps }, servers };
+}
+
+/**
+ * 重读 MCP 那一模块的清单（`McpConfig.reload(cwd)`）。
+ *
+ * 模块没装时抛一句而不是当它读成了：这台宿主没有 MCP，于是「重读它的清单」这件事没有发生 ——
+ * 回执上要说得出来（`reread.mcp: false` + 一条 `errors`），不是一个看起来成了的 `true`。
+ */
+async function mcpReload(mcp: Mcp | undefined, cwd: string): Promise<void> {
+  if (mcp === undefined) {
+    throw new Error("这台宿主没有装 mcp 模块：这个项目没有 MCP 清单可重读");
+  }
+  await mcp.config.reload(cwd);
 }
 
 /**

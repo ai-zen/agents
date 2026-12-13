@@ -173,15 +173,16 @@ interface ConnectionEntry {
 /**
  * 本域从根上拿的那两格：握手时自报的版本号，以及会话域（任务终态要投进发起那次调用的那段会话）。
  *
- * `sessions` 只在这里的 {@link McpConnections.taskBridgeOf} 里现读：根是先造连接表（`App.ts:150`）、
- * 后造会话域（`App.ts:153`），构造那一刻它还不在。
+ * `sessions` 只在这里的 {@link McpConnections.taskBridgeOf} 里现读：服务是安装时造的，而会话域
+ * 存在得更早（`App` 的构造里），两件事不冲突 —— 取的是对象本身，不是它的快照。
  */
 export type McpConnectionDeps = Pick<App, "versions" | "sessions">;
 
 /**
  * 连接表：一台服务器一个目录一条连接。
  *
- * 只有根持有一份（`App.mcpConnections`）。这一段没有任何「谁在用」的概念 —— 谁要连接就问它，
+ * 只有模块那份服务持有一份（`app.mcp` 的 `connections`，`plugins/mcp/Mcp.ts`）。这一段没有任何
+ * 「谁在用」的概念 —— 谁要连接就问它，
  * 它按「(目录, 服务器名)」找到那一条或者现建一条。两次装配要的是同一条连接，靠的就是这一个。
  */
 export class McpConnections {
@@ -362,7 +363,7 @@ export class McpConnections {
     await this.disconnectKey(keyOf(cwd, name));
   }
 
-  /** 全断：`App.stop()` 里做的那一件（旧版 `McpScopePlugin.dispose()` → `disconnectAll()`） */
+  /** 全断：模块服务那一格 `close()` 做的事（旧版 `McpScopePlugin.dispose()` → `disconnectAll()`） */
   async disconnectAll(): Promise<void> {
     await Promise.all([...this.entries.keys()].map((key) => this.disconnectKey(key)));
   }

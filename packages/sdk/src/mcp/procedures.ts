@@ -17,11 +17,16 @@
  * `not-found`、读不出来的那一份不写）—— 这一层只做三件事：把 `workspaceId` 换成目录、把
  * {@link McpEntry} 摊成线上那一份、把 `McpConfig` 交回的那种「拒」折成跨线的 `HostError`
  * （它自己的立身之本是「拒是一种结果，不是异常」，而线上只认一个值或一次失败）。
+ *
+ * 这一张表在**模块表**里（`TRD.md` §9 / §10）：由 `plugins/mcp/index.ts` 的 `app.routes.register`
+ * 登记，不装那一颗这三条名字就真的不在线上。实现要的那一份服务从根上取（`Mcp.of`）—— 这一份文件
+ * 属于那个模块，它知道自己挂在哪个名字上（`App` 不知道）。
  */
 import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
+import { Mcp } from "../plugins/mcp/Mcp.js";
 import { HostError } from "../shared/hostError.js";
 import type { McpEntry, McpServer, McpWriteResult } from "./records.js";
 
@@ -82,14 +87,22 @@ export const mcpProcedures = {
   }),
 } as const;
 
-export function mcpHandlers(app: App): HandlersOf<typeof mcpProcedures> {
+/**
+ * 这三条要的那两格：项目行（把 `workspaceId` 换成目录）与模块容器（取本模块的服务）。
+ *
+ * 挑这两格而不是整个根：`Pick<App, …>` 同时是「根上有没有这一格」的判据。没有 `mcp` 这一格是因为
+ * `App` 不为哪个模块开字段（§9 末句）—— 服务按名字取（`Mcp.of`），名字与类型都归模块自己。
+ */
+export type McpProcedureDeps = Pick<App, "workspaces" | "module">;
+
+export function mcpHandlers(app: McpProcedureDeps): HandlersOf<typeof mcpProcedures> {
   return {
     /**
      * 列：五层读一遍，近层先占住名字（`discover.ts` 的认领），每条带着它在哪一层。
      * 每次问都是现读：这几份文件用户随时会手改（`McpConfig.ts:8-10` 的第 1 条）。
      */
     "config.mcp.list": async ({ workspaceId }) =>
-      listed(await app.mcp.entries(cwdOf(app, workspaceId))),
+      listed(await Mcp.of(app).config.entries(cwdOf(app, workspaceId))),
 
     /**
      * 写一条：`McpConfig.save` 只动被点名的那一条，文件里其他键原样留着。
@@ -97,9 +110,10 @@ export function mcpHandlers(app: App): HandlersOf<typeof mcpProcedures> {
      * 折成 `HostError` 之后客户端拿到的是一次失败，而不是一个看起来写成了的清单。
      */
     "config.mcp.update": async ({ workspaceId, scope, server }) => {
+      const { config } = Mcp.of(app);
       const cwd = cwdOf(app, workspaceId);
-      accept(await app.mcp.save(cwd, scope, server));
-      return listed(await app.mcp.entries(cwd));
+      accept(await config.save(cwd, scope, server));
+      return listed(await config.entries(cwd));
     },
 
     /**
@@ -108,9 +122,10 @@ export function mcpHandlers(app: App): HandlersOf<typeof mcpProcedures> {
      * 想停一台服务器要用 `update` 一份 `disabled: true` 的，不是删。
      */
     "config.mcp.delete": async ({ workspaceId, scope, name }) => {
+      const { config } = Mcp.of(app);
       const cwd = cwdOf(app, workspaceId);
-      accept(await app.mcp.remove(cwd, scope, name));
-      return listed(await app.mcp.entries(cwd));
+      accept(await config.remove(cwd, scope, name));
+      return listed(await config.entries(cwd));
     },
   };
 }
@@ -123,7 +138,7 @@ export function mcpHandlers(app: App): HandlersOf<typeof mcpProcedures> {
  * 「这个项目一条 MCP 服务器都没有」，而事实是这个项目不存在（客户端按 id 传错了，或者项目
  * 刚被删掉）。
  */
-function cwdOf(app: App, workspaceId: string): string {
+function cwdOf(app: McpProcedureDeps, workspaceId: string): string {
   const row = app.workspaces.row(workspaceId);
   if (row === undefined) {
     throw new HostError(

@@ -109,7 +109,7 @@ describe("插件那条口", () => {
     bed.app.install(probe);
 
     // 根上挂着的模块名：`modules` 那一格报的就是它（插件 id 不进握手）
-    expect(bed.app.modules.names()).toEqual(["handoff", "probe-base", "probe"]);
+    expect(bed.app.modules.names()).toEqual(["mcp", "handoff", "probe-base", "probe"]);
 
     // 起一条真 ws：过程表是核心表 + 插件登记的那一张，实现表多一格 `probe.ping`
     const listening = await listen({
@@ -135,7 +135,7 @@ describe("插件那条口", () => {
       modules: string[];
       procedures: string[];
     };
-    expect(hello.modules).toEqual(["handoff", "probe-base", "probe"]);
+    expect(hello.modules).toEqual(["mcp", "handoff", "probe-base", "probe"]);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 

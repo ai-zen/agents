@@ -22,7 +22,7 @@ import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { builtinTools } from "../plugins/builtin-tools/index.js";
 import { handoff } from "../plugins/handoff/index.js";
-import { mcpServers } from "../plugins/mcp/index.js";
+import { mcpServers, mcp, Mcp } from "../plugins/mcp/index.js";
 import { peerSessions } from "../plugins/peer-sessions/index.js";
 import { skills } from "../plugins/skills/index.js";
 import { subAgents } from "../plugins/subagents/index.js";
@@ -84,6 +84,8 @@ export interface McpTestbed {
   readonly cwd: string;
   readonly paths: Paths;
   readonly app: App;
+  /** `mcp` 那一模块的服务（`app.mcp`）：清单与连接表都在它身上，用例逐格看的就是这两件 */
+  readonly mcp: Mcp;
   /** 收干净：先断连接（子进程跟着走），再删这一份临时目录 */
   dispose(): Promise<void>;
 }
@@ -109,8 +111,18 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     paths,
   });
   // 用例台面本身就是一台宿主：清单与 `packages/host` 那一份同一组、同一序（`App` 一个插件都不装）。
-  // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子
-  for (const plugin of [builtinTools, userTools, skills, mcpServers, subAgents, peerSessions, handoff]) {
+  // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子。
+  // `mcp` 是模块那一颗（`provide` 出 `app.mcp`），`mcpServers` 是来源那一颗，后者 `requires` 前者。
+  for (const plugin of [
+    builtinTools,
+    userTools,
+    skills,
+    mcp,
+    mcpServers,
+    subAgents,
+    peerSessions,
+    handoff,
+  ]) {
     app.install(plugin);
   }
   return {
@@ -118,8 +130,9 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     cwd,
     paths,
     app,
+    mcp: Mcp.of(app),
     async dispose() {
-      await app.mcpConnections.disconnectAll();
+      await Mcp.of(app).close();
       await rm(root, { recursive: true, force: true });
     },
   };

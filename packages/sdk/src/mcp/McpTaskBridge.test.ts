@@ -36,10 +36,10 @@ async function connected(): Promise<{
   await writeServers(mcpFilePath("workspace", bed.cwd, bed.paths), {
     [NAME]: stdioServer("official-legacy-elicit-server.mjs", "mcp-tasks"),
   });
-  const [config] = await bed.app.mcp.servers(bed.cwd);
+  const [config] = await bed.mcp.config.servers(bed.cwd);
   if (config === undefined) throw new Error("盘上那一条没有读出来");
-  await bed.app.mcpConnections.connect(bed.cwd, config);
-  const client = bed.app.mcpConnections.clientOf(bed.cwd, NAME);
+  await bed.mcp.connections.connect(bed.cwd, config);
+  const client = bed.mcp.connections.clientOf(bed.cwd, NAME);
   if (client === undefined) throw new Error("连上了却没有 client");
   return { bed, client, config };
 }
@@ -52,13 +52,13 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
     // 服务器只声明了 tools，没有任何任务能力
     expect(client.getServerCapabilities()).toEqual({ tools: { listChanged: true } });
 
-    const bridge = bed.app.mcpConnections.taskBridgeOf(bed.cwd, NAME);
+    const bridge = bed.mcp.connections.taskBridgeOf(bed.cwd, NAME);
     expect(bridge?.generation).toBe("none");
   });
 
   it("generation 是 none 时一次调用当场回结果：不交任务句柄，也不在这条路上等", async () => {
     const { bed } = await connected();
-    const bridge = bed.app.mcpConnections.taskBridgeOf(bed.cwd, NAME);
+    const bridge = bed.mcp.connections.taskBridgeOf(bed.cwd, NAME);
     if (bridge === undefined) throw new Error("这一条连接上应该建得起任务桥");
 
     const call = await bridge.call({ tool: "quiet", args: {} });
@@ -73,7 +73,7 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
 
   it("按任务 id 取一个从没发起过的任务：交回一句说清「这里没有这个任务」的句子，不是空结果", async () => {
     const { bed } = await connected();
-    const bridge = bed.app.mcpConnections.taskBridgeOf(bed.cwd, NAME);
+    const bridge = bed.mcp.connections.taskBridgeOf(bed.cwd, NAME);
     if (bridge === undefined) throw new Error("这一条连接上应该建得起任务桥");
 
     await expect(bridge.getResult("task-never-started")).rejects.toThrow(

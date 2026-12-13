@@ -215,12 +215,12 @@ describe("config.mcp.delete", () => {
     await writeServers(fileOf("workspaceAiZen"), {
       [NAME]: stdioServer("official-legacy-elicit-server.mjs", "mcp-procedures-delete"),
     });
-    const connections = bed.app.mcpConnections;
+    const connections = bed.mcp.connections;
     // 发现那一拍记下「上一次有哪几台」，对账才有可比的东西
     const source = mcpSource(bed.app);
     await source.discover(bed.cwd);
 
-    const [config] = await bed.app.mcp.servers(bed.cwd);
+    const [config] = await bed.mcp.config.servers(bed.cwd);
     if (config === undefined) throw new Error("盘上那一条没有读出来");
     await new LoadMcpTool(bed.app, [config]).call(
       { server: NAME, include_manifest: false },

@@ -9,8 +9,6 @@ import { bootstrapDataRoot, configRecoveredNotice } from "../config/bootstrap.js
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "../events.js";
 import { Forms } from "../form/registry.js";
-import { McpConfig } from "../mcp/McpConfig.js";
-import { McpConnections } from "../mcp/McpConnections.js";
 import { Notices } from "../notice/Notices.js";
 import { Sessions } from "../session/Sessions.js";
 import { databaseArchivedNotice } from "../store/archived.js";
@@ -103,18 +101,6 @@ export class App {
 
   readonly config: Config;
   readonly definitions: Definitions;
-  /**
-   * MCP 服务器的清单：五层 `mcp.json` 合成一份，谁写在哪一层、哪一层能写。
-   * 这一格没有快照（每次问都是现读），所以它是「按目录问的服务」而不是「一份配置」——
-   * 五层里三层是某个项目的，根上没有目录这一格。
-   */
-  readonly mcp: McpConfig;
-  /**
-   * MCP 的连接：一台服务器在一个目录里一条，整个宿主共用这一份。
-   * 它与上面那一格是两件事：那一格回答「盘上写着哪些」（每次现读），这一格回答「这会儿连着哪些」
-   * （按 (目录, 服务器名) 记账，`App.stop()` 里断开）。装配两次拿到的必须是同一条连接，所以它在根上。
-   */
-  readonly mcpConnections: McpConnections;
   /** 素材域：一份字节一行，字节按内容摘要落在 `blobs` 上 */
   readonly assets: Assets;
   /**
@@ -176,8 +162,6 @@ export class App {
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
     this.imageModels = new Images(this.config);
     this.definitions = new Definitions({ paths: this.paths });
-    this.mcp = new McpConfig({ paths: this.paths });
-    this.mcpConnections = new McpConnections(this);
     this.assets = new Assets(this);
     // 凭证只读库（不读盘、不读配置），所以在库之后、会话之前造就够了
     this.credentials = new Credentials(this);
@@ -231,7 +215,10 @@ export class App {
   }
 
   /**
-   * 起来：先把数据根收拾到「起得来」，再把盘上那份配置、那一份定义与 MCP 那几份清单读进来。
+   * 起来：先把数据根收拾到「起得来」，再把盘上那份配置与那一份定义读进来。
+   *
+   * 模块自己那几份盘上的文件**不在这里**：要出网、要读盘的准备归来源的 `discover`
+   * （`app/Plugin.ts` 文件头那一句），模块自己的清单则按需现读。
    *
    * 次序是 `bootstrapDataRoot()` → `config.reload()`，不能倒过来，两条理由都很实：
    *
@@ -241,9 +228,6 @@ export class App {
    * 2. **先读会读到「还没有配置」。** 一份全新的数据根没有 `config.json`：先读一遍拿到的是空表，
    *    那一份就成了这一趟运行的内存事实（首启看不到出厂端点、默认模型缺一级），要到下一次重启
    *    才对上 —— 而用户第一次打开配置界面看到的正是这个时候。
-   *
-   * `mcp.reload()` 排在播种之后也有一层意思：它读到的是刚播下的那份 `mcp.json`，写坏的那一份在
-   * 这之前已经被改名留档，不必等第一个项目问起清单才发现。
    *
    * 播种交回的那一份里，被改名留档的坏文件折成一条全局通知推出去（见下面那一处）：恢复出厂是
    * 用户盘上的配置被换掉，stderr 那一句他看不见。
@@ -267,11 +251,10 @@ export class App {
     }
     await this.config.reload();
     await this.definitions.load();
-    await this.mcp.reload();
   }
 
   /**
-   * 停：先把每一段活着的会话收尾，再把 MCP 的连接都断掉。
+   * 停：先把每一段活着的会话收尾，再让每个模块收自己的尾。
    *
    * 这个次序就是旧版 `stop()` 的次序（`reference/agents/packages/host/src/app.ts:748-800`：
    * `runtime.close()` 把**每一段活着的 Agent 都 kill 掉** → 断连接 → `server.close()` → 清发现
@@ -281,10 +264,13 @@ export class App {
    *    （`Session.attach()` 的 `message-finished`）：进程一退，库里那条 assistant 还是空的/旧的，
    *    重启之后用户看到的是「那半截回答丢了」。本仓此前这里只有一句 `disconnectAll()`，一段会话
    *    都不碰 —— 那半截就是那样丢的。
-   * 2. **MCP 排在最后。** 收尾要中止的是执行体手上的那一轮，而那一轮正跑着的工具可能就挂在这些
-   *    连接上（`call_mcp_tool`）。先断连接，那些工具收到的是「连接没了」而不是「这一轮被中止了」，
-   *    收尾那一句于是写不成一条 `abort`。留着不断，stdio 起的那几个子进程与 HTTP 的长连接也没有
-   *    人收 —— 宿主进程退不退得干净，看的就是最后这一行。
+   * 2. **模块排在最后。** 收尾要中止的是执行体手上的那一轮，而那一轮正跑着的工具可能就挂在这些
+   *    模块握着的东西上（一条连接、一个子进程）。先收模块的话，那些工具收到的是「连接没了」而不是
+   *    「这一轮被中止了」，收尾那一句于是写不成一条 `abort`；反过来，模块不收，它起的那些子进程与
+   *    长连接就没有人收 —— 宿主进程退不退得干净，看的就是最后这一行。
+   *
+   * 收模块那一步走 `Modules.close()`：核心不认识任何一个模块名（§9 末句），它只把「服务上写着
+   * `close()`」的那几个按反序等一遍，要收什么由模块自己决定。
    *
    * 会话那一步走 `Sessions.closeAll()`（`abort` → `kill`，与 `session.close` 同一手，有上界）。
    * 幂等：收尾只做一次，第二次调用拿到的是同一句 promise（见 {@link stopping}）。
@@ -301,11 +287,11 @@ export class App {
   /**
    * {@link stop} 的那一遍收尾：只有它调这里，于是它一辈子只跑一次。
    * ① 每一段活着的会话按 `abort` → `kill` 收尾（`Sessions.closeAll`，有上界）；
-   * ② 最后断 MCP（理由见 {@link stop} 的第 2 条）。
+   * ② 最后让各模块收自己的尾（理由见 {@link stop} 的第 2 条）。
    */
   private async settle(): Promise<void> {
     await this.sessions.closeAll();
-    await this.mcpConnections.disconnectAll();
+    await this.modules.close();
   }
 
   /**
@@ -334,7 +320,33 @@ export class App {
     this.events.on(name, handler);
   }
 
-  /** 贡献：给根挂一个模块，读作 app.<名字> */
+  /**
+   * 取一个模块的服务：装上了就是那一个对象，没装上就是 `undefined`。
+   *
+   * 这是模块之间互相取服务的**唯一**口，也是核心取模块的唯一口（`TRD.md` §9：挂模块只有一个口
+   * `app.provide`，模块的类型由模块自己导出，核心只认这个容器）。三件事写在这里：
+   *
+   * - **名字是一串字符，不是根上的一格**：`App` 不为哪个模块开字段。开一个 `readonly mcp: …` 那样
+   *   的格子，等于把「这台宿主装了哪些能力」重新变成 sdk 的暗决定 —— 没装那一颗的宿主也带着那一格，
+   *   而它身后没有任何东西；
+   * - **`T` 由取的一方填**，填的必须是模块自己导出的那个类型（插件包里 `plugins/<名字>/`）。核心不
+   *   `import` 任何模块的类型，也不替谁说那个对象长什么样；
+   * - **`undefined` 就是一个答案**：这台宿主没装那一颗，于是它的服务、它那组路由都不存在（§9 末句）。
+   *   取的一方要按这个事实回答（「这个目录没有 MCP」），不许把它当成「装了但没准备好」接着等。
+   *
+   * 真正的服务对象指向同一份：`provide` 挂上去的那一个就是这里取回来的那一个，两处不是两份。
+   */
+  module<T>(name: string): T | undefined {
+    return this.modules.get<T>(name);
+  }
+
+  /**
+   * 贡献：给根挂一个模块，读作 app.<名字>。
+   *
+   * 两处一起写：模块表（握手那一格报的就是它）与根上那一格（`has("<名字>")` 与 `app.<名字>` 读它）。
+   * 服务上写着 `close()` 的，`stop()` 的最后一步会等它跑完（`Modules.close`）—— 收尾归模块自己，
+   * 核心只负责在那一刻叫它一下。
+   */
   provide(name: string, factory: (app: App) => unknown): void {
     if (this.modules.has(name)) throw new Error(`模块重名：${name}`);
     const value = factory(this);

@@ -52,7 +52,7 @@ async function bench(fixture: McpFixture, tag: string): Promise<McpTestbed> {
 
 /** 盘上那一条现在长什么样（读的是 `McpConfig.servers`，也就是连接真正吃进去的那一份） */
 async function configOf(bed: McpTestbed): Promise<McpConnectable> {
-  const [config] = await bed.app.mcp.servers(bed.cwd);
+  const [config] = await bed.mcp.config.servers(bed.cwd);
   if (config === undefined) throw new Error("盘上那一条没有读出来");
   return config;
 }
@@ -79,8 +79,8 @@ describe("McpConnections 连一台真服务器", () => {
       args: [expect.any(String), "--tag=mcp-connect-manifest"],
     });
 
-    const manifest = await bed.app.mcpConnections.connect(bed.cwd, config);
-    expect(bed.app.mcpConnections.state(bed.cwd, NAME)).toBe("connected");
+    const manifest = await bed.mcp.connections.connect(bed.cwd, config);
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
     expect(manifest).toEqual({
       tools: [
         {
@@ -103,7 +103,7 @@ describe("McpConnections 连一台真服务器", () => {
       skills: [],
     });
     // 清单与连接同生共死：连着的时候 `manifestOf` 交回的就是刚才那一份
-    expect(bed.app.mcpConnections.manifestOf(bed.cwd, NAME)).toBe(manifest);
+    expect(bed.mcp.connections.manifestOf(bed.cwd, NAME)).toBe(manifest);
     expect(pidsOf("mcp-connect-manifest")).toHaveLength(1);
   });
 
@@ -111,12 +111,12 @@ describe("McpConnections 连一台真服务器", () => {
     const bed = await bench("official-legacy-elicit-server.mjs", "mcp-connect-once");
     const config = await configOf(bed);
 
-    const first = await bed.app.mcpConnections.connect(bed.cwd, config);
-    const second = await bed.app.mcpConnections.connect(bed.cwd, config);
+    const first = await bed.mcp.connections.connect(bed.cwd, config);
+    const second = await bed.mcp.connections.connect(bed.cwd, config);
 
     expect(second).toBe(first);
     // 账上只有一条，子进程也只有一台
-    expect(bed.app.mcpConnections.size).toBe(1);
+    expect(bed.mcp.connections.size).toBe(1);
     expect(pidsOf("mcp-connect-once")).toHaveLength(1);
   });
 
@@ -124,11 +124,11 @@ describe("McpConnections 连一台真服务器", () => {
     const bed = await bench("official-legacy-elicit-server.mjs", "mcp-connect-key");
     const config = await configOf(bed);
 
-    await bed.app.mcpConnections.connect(bed.cwd, config);
+    await bed.mcp.connections.connect(bed.cwd, config);
 
     // 结尾多一个斜杠不是另一个目录
-    expect(bed.app.mcpConnections.state(`${bed.cwd}/`, NAME)).toBe("connected");
-    expect(bed.app.mcpConnections.size).toBe(1);
+    expect(bed.mcp.connections.state(`${bed.cwd}/`, NAME)).toBe("connected");
+    expect(bed.mcp.connections.size).toBe(1);
   });
 
   it("stdio 没写 command、http 没写 url：建链之前就把话说清，失败的账留在表上是 error", async () => {
@@ -136,21 +136,21 @@ describe("McpConnections 连一台真服务器", () => {
 
     expect(
       await rejectionOf(
-        bed.app.mcpConnections.connect(bed.cwd, { id: "half", transport: "stdio" }),
+        bed.mcp.connections.connect(bed.cwd, { id: "half", transport: "stdio" }),
       ),
     ).toBe(
       "MCP 服务器「half」配成了 stdio，但没写 command：这一条连不上，往它的配置里补一格「command」",
     );
     expect(
       await rejectionOf(
-        bed.app.mcpConnections.connect(bed.cwd, { id: "httpy", transport: "http" }),
+        bed.mcp.connections.connect(bed.cwd, { id: "httpy", transport: "http" }),
       ),
     ).toBe("MCP 服务器「httpy」配成了 http，但没写 url：这一条连不上，往它的配置里补一格「url」");
 
     // 没连成的两台也在账上，状态是 error（`size` 的口径是「连着的、连不上的、正在建的都算」）
-    expect(bed.app.mcpConnections.state(bed.cwd, "half")).toBe("error");
-    expect(bed.app.mcpConnections.state(bed.cwd, "httpy")).toBe("error");
-    expect(bed.app.mcpConnections.size).toBe(2);
+    expect(bed.mcp.connections.state(bed.cwd, "half")).toBe("error");
+    expect(bed.mcp.connections.state(bed.cwd, "httpy")).toBe("error");
+    expect(bed.mcp.connections.size).toBe(2);
   });
 });
 
@@ -158,7 +158,7 @@ describe("McpConnections 断连与对账", () => {
   it("服务器子进程被杀掉：这一条回到 disconnected、清单一起失效；`discover` 只对账不重连，再 `load_mcp` 才起新的一条", async () => {
     const bed = await bench("official-legacy-elicit-server.mjs", "mcp-connect-kill");
     const config = await configOf(bed);
-    const connections = bed.app.mcpConnections;
+    const connections = bed.mcp.connections;
 
     await connections.connect(bed.cwd, config);
     expect(pidsOf("mcp-connect-kill")).toHaveLength(1);
@@ -199,7 +199,7 @@ describe("McpConnections 断连与对账", () => {
   it("断开一台之后状态回到 disconnected、清单跟着没了，账上那一行仍在（同一个目录还能再连）", async () => {
     const bed = await bench("official-legacy-elicit-server.mjs", "mcp-connect-disconnect");
     const config = await configOf(bed);
-    const connections = bed.app.mcpConnections;
+    const connections = bed.mcp.connections;
 
     await connections.connect(bed.cwd, config);
     await connections.disconnect(bed.cwd, NAME);

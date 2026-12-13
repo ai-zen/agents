@@ -1,20 +1,34 @@
 /**
- * MCP：五层 `mcp.json` 里的服务器，装配上贡献两台入口工具（`load_mcp` / `call_mcp_tool`）与 `mcps` 维的候选。
- * 它与技能同一档（都要按目录读盘、发现时才连），而会话域那四把是必装的出厂能力、与盘上有什么无关。
+ * MCP 模块的插件入口（`TRD.md` §6.1 / §9）。
  *
- * 一个插件只做一件事：把这一份来源登记到根上（`app.sources.register`）。来源的先后次序由宿主装插件的
- * 次序决定 —— 宿主的清单就是产品次序（`TRD.md` §5.3、§12）。
+ * 模块表上这一格写着：`mcp` 提供 `app.mcp`、路由组 `mcp.*`、自带「连接表、任务表、能力来源」。这一笔先落
+ * 第一件 —— `app.provide("mcp", …)`：根上那份服务（读作 `app.mcp`，`./Mcp.ts`），清单与连接表都在它
+ * 身上，握手那一格（`host.initialize` 的 `modules`）报的就是这个名字。`config.mcp.*` 那三条过程这一笔
+ * 仍在核心表里（`api/coreProcedures.ts`），下一笔把它们搬进模块表（`app.routes.register`）。
  *
- * 这里会出什么错：把这份登记搬回 `App` 的构造器里。那样「这台宿主有哪些来源」就不再是产品决定，
- * 而没有插件的宿主也会带着一堆它用不上的来源去读盘。
+ * 「能力来源」不在这一颗里：它由同目录的 `./McpServers.ts`（`mcpServers`，`id: "mcp-servers"`）登记，
+ * 那一颗 `requires: ["mcp"]`。两颗分开是因为它们答的不是同一个问题 —— 模块是「这台宿主有没有 MCP
+ * 这个服务」，来源是「这个目录里配了哪几台服务器、报几把工具」。装不装来源，`app.mcp` 都在。
+ *
+ * 收尾不在 `install` 里：服务上有 `close()`，`App.stop()` 的最后一步（`Modules.close()`）会等它跑完
+ * —— 核心不认识 `mcp` 这个名字，它只认得「服务上写着 `close()`」这一格（§9 末句）。
+ *
+ * 次序：服务先造好，挂上去的那一个与用它的那几处拿到的是**同一个对象**。两处各造一份就是两张连接表
+ * （理由写在 `./Mcp.ts` 文件头最后一段）。
  */
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { mcpSource } from "../../mcp/McpSource.js";
+import { MCP_MODULE, Mcp } from "./Mcp.js";
 
-export const mcpServers: Plugin = {
+export { MCP_MODULE, Mcp } from "./Mcp.js";
+export type { McpDeps } from "./Mcp.js";
+export { mcpServers } from "./McpServers.js";
+
+export const mcp: Plugin = {
   id: "mcp",
   install(app: App): void {
-    app.sources.register(mcpSource(app));
+    const service = new Mcp(app);
+    // 挂模块：读作 `app.mcp`。交回的就是上面那一个对象（`provide` 只把它记进模块表并挂到根上）
+    app.provide(MCP_MODULE, () => service);
   },
 };

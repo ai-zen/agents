@@ -39,7 +39,7 @@ async function bench(fixture: "official-legacy-elicit-server.mjs"): Promise<{
   await writeServers(mcpFilePath("workspace", bed.cwd, bed.paths), {
     [NAME]: stdioServer(fixture, "mcp-tools"),
   });
-  const [config] = await bed.app.mcp.servers(bed.cwd);
+  const [config] = await bed.mcp.config.servers(bed.cwd);
   if (config === undefined) throw new Error("盘上那一条没有读出来");
   return { bed, config };
 }
@@ -73,7 +73,7 @@ describe("load_mcp", () => {
       resources: [],
     });
     // 这一把工具真的把连接建起来了（清单与连接同生共死）
-    expect(bed.app.mcpConnections.state(bed.cwd, NAME)).toBe("connected");
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
   });
 
   it("清单已经在手上时再 load 一次不重连：回到的是同一份清单，账上还是一条", async () => {
@@ -85,7 +85,7 @@ describe("load_mcp", () => {
     const second = await tool.call({ server: NAME, include_manifest: true }, ctx);
 
     expect(second).toBe(first);
-    expect(bed.app.mcpConnections.size).toBe(1);
+    expect(bed.mcp.connections.size).toBe(1);
   });
 
   it("点名一台不在放行名单里的服务器：回「没有配置这一台」，一台都不去连", async () => {
@@ -98,7 +98,7 @@ describe("load_mcp", () => {
 
     // 白名单先判：盘上没这一台，也不去连盘上有的那一台
     expect(loaded).toBe('❌ MCP server "ghost" is not configured');
-    expect(bed.app.mcpConnections.size).toBe(0);
+    expect(bed.mcp.connections.size).toBe(0);
   });
 });
 
@@ -118,7 +118,7 @@ describe("没连上的那几句", () => {
     ).toBe(`Call load_mcp to connect "${NAME}" first`);
 
     // 这两把都不建连接（连是 `load_mcp` 的事）
-    expect(bed.app.mcpConnections.size).toBe(0);
+    expect(bed.mcp.connections.size).toBe(0);
     expect(config.id).toBe(NAME);
   });
 
@@ -131,7 +131,7 @@ describe("没连上的那几句", () => {
         toolContext({ cwd: bed.cwd }),
       ),
     ).toBe(`❌ MCP server "${NAME}" is not available here. Available servers: (none)`);
-    expect(bed.app.mcpConnections.size).toBe(0);
+    expect(bed.mcp.connections.size).toBe(0);
   });
 });
 
@@ -139,7 +139,7 @@ describe("call_mcp_tool 真调一次", () => {
   it("夹具上那把不用填表的工具：结果正文与服务器回的那句逐字相等", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
     const ctx = toolContext({ cwd: bed.cwd });
-    await bed.app.mcpConnections.connect(bed.cwd, config);
+    await bed.mcp.connections.connect(bed.cwd, config);
 
     const result = await new CallMcpTool(bed.app, [NAME]).call(
       { server: NAME, tool: "quiet", arguments: "{}" },
@@ -148,13 +148,13 @@ describe("call_mcp_tool 真调一次", () => {
 
     // 只有文本 → 一句字符串（不带任何包装）
     expect(result).toBe("nothing asked");
-    expect(bed.app.mcpConnections.state(bed.cwd, NAME)).toBe("connected");
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
   });
 
   it("夹具上那把中途要人填表的工具：本仓不接 elicitation，调用以服务器答的 isError 收场，连接仍在", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
     const ctx = toolContext({ cwd: bed.cwd });
-    await bed.app.mcpConnections.connect(bed.cwd, config);
+    await bed.mcp.connections.connect(bed.cwd, config);
     const tool = new CallMcpTool(bed.app, [NAME]);
 
     const result = await tool.call(
@@ -171,7 +171,7 @@ describe("call_mcp_tool 真调一次", () => {
     expect(text).toContain("did not declare the required capability");
 
     // 失败的是这一次调用，不是这条连接：它还连着，下一把工具照常调得通
-    expect(bed.app.mcpConnections.state(bed.cwd, NAME)).toBe("connected");
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
     expect(await tool.call({ server: NAME, tool: "quiet", arguments: "{}" }, ctx)).toBe(
       "nothing asked",
     );
@@ -180,7 +180,7 @@ describe("call_mcp_tool 真调一次", () => {
   it("arguments 解不开、或者不是对象串：把原因交回给模型，不去打服务器", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
     const ctx = toolContext({ cwd: bed.cwd });
-    await bed.app.mcpConnections.connect(bed.cwd, config);
+    await bed.mcp.connections.connect(bed.cwd, config);
     const tool = new CallMcpTool(bed.app, [NAME]);
 
     const broken = await tool.call({ server: NAME, tool: "quiet", arguments: "{not json" }, ctx);
@@ -192,7 +192,7 @@ describe("call_mcp_tool 真调一次", () => {
     );
 
     // 两次都没走到服务器：连接与清单原样在
-    expect(bed.app.mcpConnections.state(bed.cwd, NAME)).toBe("connected");
-    expect(bed.app.mcpConnections.manifestOf(bed.cwd, NAME)?.tools).toHaveLength(2);
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
+    expect(bed.mcp.connections.manifestOf(bed.cwd, NAME)?.tools).toHaveLength(2);
   });
 });

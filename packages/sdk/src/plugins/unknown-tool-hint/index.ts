@@ -18,6 +18,11 @@
  * `routes.register`、不 `on` —— 它没有模块服务、没有线上过程，也不观察任何事实。装上之后
  * `app.modules.names()` 里没有它，这是对的（§9：模块是具名服务，它不提供任何服务）。
  *
+ * 它要问的那一件事（这个目录有没有配 MCP）在 `mcp` 那一模块手上，而从根上取它的写法只有一处：
+ * `app.module<Mcp>(MCP_MODULE)`（`TRD.md` §9：模块的类型由模块自己导出，核心只认这个容器）。这一颗
+ * 不 `requires: ["mcp"]`：没装那一颗的宿主上「一条服务器都没有」是**事实**而不是缺依赖 —— 它照旧回
+ * 第 3 档那句话，那一句在那种宿主上正是对的。
+ *
  * 阶段名从 `keyof AgentHooks` 派生（`app/Pipelines.ts` 的 `StageName`：`onUnknownTool` →
  * `unknownTool`），中间件的入参就是内核那一档的上下文（`UnknownToolContext`），不必转型。
  */
@@ -26,9 +31,10 @@ import type { UnknownToolContext } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { CALL_MCP_TOOL } from "../../mcp/mcpTools.js";
+import { MCP_MODULE, type Mcp } from "../mcp/Mcp.js";
 
 /** 这一颗只有「按目录问一句 MCP 配了什么」这一个依赖，别的都从上下文里来 */
-export type UnknownToolHintDeps = Pick<App, "mcp">;
+type UnknownToolHintDeps = Pick<App, "module">;
 
 export const unknownToolHint: Plugin = {
   id: "unknown-tool-hint",
@@ -68,9 +74,13 @@ export const unknownToolHint: Plugin = {
  *   读不出来的那一层在 `mcp/discover.ts` 的 `readLayer` 里已经记了一句 stderr 之后当空层，于是
  *   「配置坏了」在这一档上看起来与「没配」相同，都回第 3 档。这一档只回答「工具为什么不在」，
  *   配置错误的去处是配置面自己的（`host.diagnostics`），不在这里造第二套判据。
+ * - **模块没装时回 `false`**：这台宿主没有 `mcp` 那一颗，于是它一条服务器都没有 —— 那是事实，
+ *   不是兜底（清单与连接表只有那一模块才有，§9）。
  */
 async function hasMcpServers(app: UnknownToolHintDeps, cwd: string): Promise<boolean> {
-  const entries = await app.mcp.entries(cwd);
+  const mcp = app.module<Mcp>(MCP_MODULE);
+  if (mcp === undefined) return false;
+  const entries = await mcp.config.entries(cwd);
   // `disabled` 在 `McpEntry.server` 上（条目本身只有 `server` / `layer` / `path` 三格）
   return entries.some((entry) => entry.server.disabled !== true);
 }
