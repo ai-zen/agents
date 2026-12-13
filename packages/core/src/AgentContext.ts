@@ -2,6 +2,8 @@ import { AgentNS } from "./AgentNS.js";
 import type { ChatParams, Model } from "./Model.js";
 import { PickRequired } from "./Common.js";
 import { Tool } from "./Tool.js";
+// 只进类型：`Agent` 继承下面那个 `AgentContext`，运行时这条边不存在（`import type` 编译后整行消失）
+import type { Agent } from "./Agent.js";
 import {
   DEFAULT_ABORTED_TOOL_ROUND_REASON,
   type AbortedToolRoundStrategy,
@@ -16,14 +18,21 @@ import { generateMessageId } from "./Message.js";
  * 实现」，而这里恰恰没有。`availableTools` 是这个 agent 当时全部可用的工具 —— 插件靠它判断
  * 「某个工具在不在」（例如 `call_mcp_tool` 是否被权限禁掉），从而决定怎么引导模型。
  *
- * 为什么不给 `agent` 让插件自己去 `agent.tools` 里取：这个钩子要读的就这两样，而「可用工具」
- * 在派发那一刻就是已知答案，让每个插件各取一次只会多出一条「忘了取」的路径。
+ * **`agent` 这一格为什么也在**：其余几档钩子的上下文（`LifecycleContext` / `InnerLoopContext` /
+ * `OuterLoopContext` / `ToolHookContext`）都带 `agent`，这一档曾经是唯一的例外。插件要按目录问一句
+ *（「这个目录配了 MCP 吗」）时，目录在 `agent.cwd` 上；不把 `agent` 递过来的话，插件只能自己另找一条
+ * 路拿到同一件事，而那条路与内核读到的那一份迟早不是同一个。
+ *
+ * 只给 `agent`、不另抄 `cwd` / `sessionId` 两格：那两格本来就是 `agent` 上的字段，抄进来就是同一件事
+ * 的第二份形状（§1.1「自取」）—— 两份形状里先被改的那一份会让另一份悄悄地过期。
  */
 export interface UnknownToolContext {
   /** 模型发起的那一次工具调用（`function.name` 是它要的、却不存在的那把工具） */
   toolCall: AgentNS.ToolCall;
   /** 当时全部可用的工具（与 `agent.tools` 同源，派发时取值） */
   availableTools: Tool[];
+  /** 发起这一次调用的执行体：目录、会话、模型都从它读，不在这里另抄一格 */
+  agent: Agent;
 }
 
 /**

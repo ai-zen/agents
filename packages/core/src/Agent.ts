@@ -1750,7 +1750,11 @@ export class Agent extends AgentContext {
               allowed: () => this.emit("tool-start", { agent: this, toolCall: call }),
             },
           )
-        : await this.dispatch("onUnknownTool", { toolCall: call, availableTools: this.tools });
+        : await this.dispatch("onUnknownTool", {
+            agent: this,
+            toolCall: call,
+            availableTools: this.tools,
+          });
       if (denied !== undefined) {
         result.content = denied;
         finalize(AgentNS.MessageStatus.Completed);
