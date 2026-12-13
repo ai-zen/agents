@@ -161,7 +161,7 @@ class SkillSource implements Source {
  *
  * 交给 `discoverSkills` 的次序就是优先级：先到先得，近层那一份说了算。
  */
-function skillDirs(cwd: string, paths: Paths): readonly string[] {
+export function skillDirs(cwd: string, paths: Paths): readonly string[] {
   const dirs = [
     join(cwd, ".ai-zen", "skills"),
     join(cwd, ".agents", "skills"),

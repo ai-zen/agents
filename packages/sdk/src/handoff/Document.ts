@@ -32,6 +32,8 @@ import { AgentNS, generateMessageId } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { WriteTool } from "../builtin/WriteTool.js";
 import { EndpointModel } from "../models/EndpointModel.js";
+import { discoverSkills } from "../skills/discover.js";
+import { skillDirs } from "../skills/SkillSource.js";
 import type { Session } from "../session/Session.js";
 import type { SessionRow } from "../session/records.js";
 import { describe } from "../shared/document.js";
@@ -137,12 +139,14 @@ const WRITE_TOOL = new WriteTool();
  */
 const HARD_LINE_HOOK = "onInnerLoopStart";
 
+/** 交接模板那个技能的身份：目录名 `handoff`（旧版同一个约定） */
+const HANDOFF_SKILL_ID = "handoff";
+
 /**
  * 内置的交接模板（旧版 `packages/sdk/src/config/factory-skills.ts:9-26` 的 `FALLBACK_HANDOFF_TEMPLATE`）。
  *
- * 旧版先去找 `handoff` 那个 Skill 的 `SKILL.md`、找不到才用它；本仓这一层还没有「按目录读 Skill」的
- * 接缝（技能域那一份是装配期用的，`skills/` 不归交接管），所以这一片直接用这份模板 —— 差的那一格
- * 记在交接报告的「仍与旧版有差」里，不在这一片里顺手造第二套 Skill 发现。
+ * 它是**兜底的那一份**，不是主路：主路去读 `handoff` 那个技能的 `SKILL.md`（{@link handoffTemplateOf}），
+ * 读不到才用它（账 4.15）。两种情况都是正常结果 —— 一个没装那个技能的项目照样能交接。
  */
 export const FALLBACK_HANDOFF_TEMPLATE = [
   "# Handoff Document",
@@ -162,6 +166,24 @@ export const FALLBACK_HANDOFF_TEMPLATE = [
   "",
   'For anything you cannot verify, write "⚠️ Unverified"; speculation is forbidden.',
 ].join("\n");
+
+/**
+ * 本次交接用哪一份正文：项目里 `handoff` 那个技能的 `SKILL.md`，读不到就是内置那一份（账 4.15）。
+ *
+ * 技能按那四层目录找（`skills/SkillSource.ts` 的 `skillDirs`，近层优先），目录取这一段所属项目的
+ * `cwd` —— 与交接文档落在同一处（{@link handoffDir}）。项目行认不出来时不抛：模板上面还有内置那一份，
+ * 而「项目没了」这件事由 `handoffDir` 在更早一步报出来（那里才是真正写不下去的地方）。
+ *
+ * 为什么不缓存：交接是人为触发的低频动作，一次读四个目录换「改了技能立刻生效」，这笔账划算；
+ * 缓存一份的话，用户改完技能要先重启宿主才看得到，而界面上没有任何地方会说这件事。
+ */
+async function handoffTemplateOf(app: DocumentDeps, sessionId: string): Promise<string> {
+  const row: SessionRow | undefined = app.sessions.row(sessionId);
+  const cwd = row === undefined ? undefined : app.store.workspaces.get(row.workspaceId)?.cwd;
+  if (cwd === undefined) return FALLBACK_HANDOFF_TEMPLATE;
+  const skills = await discoverSkills(skillDirs(cwd, app.paths));
+  return skills.find((one) => one.id === HANDOFF_SKILL_ID)?.content ?? FALLBACK_HANDOFF_TEMPLATE;
+}
 
 /**
  * 交接文件名：`<YYYYMMDD-HHmmss>.md`，本地时间，便于人工归档（旧版 `HandoffService.ts:333-344`）。
@@ -297,7 +319,7 @@ export class HandoffCancelledError extends Error {
 }
 
 /** 这一趟要的那几格：会话域（读行、拿活物、进/出交接态）与存储（项目目录）、通知 */
-export type DocumentDeps = Pick<App, "sessions" | "store" | "notices">;
+export type DocumentDeps = Pick<App, "sessions" | "store" | "notices" | "paths">;
 
 /** 写一份交接文档要的现场 */
 export interface DocumentRequest {
@@ -420,7 +442,8 @@ async function summarize(
 ): Promise<string> {
   const session = await liveSession(app, request.sessionId);
   const instruction = createHandoffInstruction({
-    skillContent: FALLBACK_HANDOFF_TEMPLATE,
+    // 技能里那一份模板优先，读不到才是内置那份（账 4.15）
+    skillContent: await handoffTemplateOf(app, request.sessionId),
     handoffPath,
     // 这一档没有工具：指令最后那一段因此是「直接把正文给我」
     toolsAvailable: false,
@@ -520,7 +543,8 @@ async function writeBySelf(
   throwIfCancelled(request.signal);
 
   const instruction = createHandoffInstruction({
-    skillContent: FALLBACK_HANDOFF_TEMPLATE,
+    // 技能里那一份模板优先，读不到才是内置那份（账 4.15）
+    skillContent: await handoffTemplateOf(app, request.sessionId),
     handoffPath,
     toolsAvailable: true,
   });

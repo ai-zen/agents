@@ -53,6 +53,7 @@ export type SessionsDeps = Pick<
   | "pipelines"
   | "rows"
   | "events"
+  | "paths"
 >;
 
 /**
@@ -1457,6 +1458,8 @@ export class Sessions {
           definitions: this.app.definitions,
           notices: this.app.notices,
           forms: this.app.forms,
+          // 交接模板要从技能那四层目录里读（账 4.15），所以这一份 deps 多一格路径
+          paths: this.app.paths,
         },
         { sessionId: id, agentId: row.agentId },
       ),
