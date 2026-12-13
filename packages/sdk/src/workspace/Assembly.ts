@@ -19,6 +19,7 @@ import {
   permissionsIn,
   verdictOf,
 } from "../definition/Permissions.js";
+import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "../plugins/async-tasks/names.js";
 import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -96,8 +97,11 @@ const ONE_SHOT_EXCLUDED = [
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
-  "async_exec",
-  "async_timeout",
+  // 后台任务那两把（`plugins/async-tasks`）：它们的结果在将来某个时刻才回来，那时一次性执行体的
+  // 调用栈已经退了，没有收件人。名字从那一颗插件借（`names.ts`）：摘除与登记共用一个字面量，
+  // 改一处不会在另一处静默失效
+  ASYNC_EXEC_TOOL,
+  ASYNC_TIMEOUT_TOOL,
 ] as const;
 
 const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
