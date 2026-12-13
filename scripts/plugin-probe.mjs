@@ -125,6 +125,11 @@ try {
   // ④ 不装的模块，它那组过程不在线上：拿下面那颗探针模块当判据（装配前后各看一次）
   const beforeInstall = mergeProcedures(coreProcedures, app.routes.list());
   ok(
+    "④ 之一 交接那三条过程不在核心表里（`TRD.md` §10：它们归模块表；`session.updateAutoHandoff` 还在核心里，等它一起搬）",
+    !Object.keys(coreProcedures).some((name) => name.startsWith("handoff.")),
+    Object.keys(coreProcedures).filter((n) => n.startsWith("handoff.")).join(","),
+  );
+  ok(
     "④ 没装的模块，它那组过程不在合并表里",
     !("probe.echo" in beforeInstall),
     Object.keys(beforeInstall).filter((n) => n.startsWith("probe.")).join(","),

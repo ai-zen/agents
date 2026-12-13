@@ -111,7 +111,10 @@ describe("按表派生的调用口", () => {
     const table = coreProcedures as Record<string, { readonly kind: string }>;
 
     expect(Object.keys(derived).sort()).toEqual(Object.keys(table).sort());
-    expect(Object.keys(derived)).toHaveLength(71);
+    // 条数不再钉死一个数：`TRD.md` §9/§10 要求模块那几条过程搬出核心表（`handoff.start` 那三条已经
+    // 搬走），于是这个数会随「哪几条归模块」而变 —— 钉死它只会在每次搬模块时逼人改用例，而它证明不了
+    // 任何行为。真正该钉的是上面那一句：派生出来的名字集合与表逐字相同，一条不多一条不少
+    expect(Object.keys(derived)).toHaveLength(Object.keys(table).length);
     for (const [name, spec] of Object.entries(table)) {
       expect(derived[name]?.kind).toBe(spec.kind);
     }

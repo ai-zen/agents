@@ -42,7 +42,6 @@ import { configHandlers, configProcedures } from "../config/procedures.js";
 import { definitionHandlers, definitionProcedures } from "../definition/procedures.js";
 import { dimensionSchema } from "../definition/Permissions.js";
 import { formHandlers, formProcedures } from "../form/procedures.js";
-import { handoffHandlers, handoffProcedures } from "../handoff/procedures.js";
 import { mcpHandlers, mcpProcedures } from "../mcp/procedures.js";
 import { noticeHandlers, noticeProcedures } from "../notice/procedures.js";
 import { searchHandlers, searchProcedures } from "../search/procedures.js";
@@ -139,7 +138,6 @@ export const coreProcedures = {
   ...workspaceProcedures,
   ...sessionProcedures,
   ...oneShotProcedures,
-  ...handoffProcedures,
   ...noticeProcedures,
   ...assetProcedures,
   ...mcpProcedures,
@@ -232,7 +230,6 @@ export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
     ...workspaceHandlers(app),
     ...sessionHandlers(app),
     ...oneShotHandlers(app),
-    ...handoffHandlers(app),
     ...noticeHandlers(app),
     ...assetHandlers(app),
     ...mcpHandlers(app),

@@ -10,9 +10,10 @@
  * 插件的 `install` 认领，行过线时 `session/records.ts` 按认领把那一袋折到顶格 —— 于是「装不上这个
  * 模块，行上就没有这三格」（§4.2）在代码里是结构性的，不是一句口头约定。
  *
- * 还没搬进来的：交接那四条过程（`handoff.start` / `handoff.cancel` / `handoff.status` /
- * `session.updateAutoHandoff`，今天在核心表 `session/procedures.ts` 里）、自动交接与交接门那两颗钩子
- * （今天硬挂在 `session/Sessions.ts` 的 `bootstrap`）。它们与这一颗是同一个模块，搬进来之后
+ * 已经搬进来的：三条过程（`handoff.start` / `handoff.cancel` / `handoff.status`，走 `routes.register`）。
+ *
+ * 还没搬进来的：`session.updateAutoHandoff` 那一条（今天在核心表 `session/procedures.ts` 里）、自动交接与
+ * 交接门那两颗钩子（今天硬挂在 `session/Sessions.ts` 的 `bootstrap`）。它们与这一颗是同一个模块，搬进来之后
  * `Sessions` 里不再出现交接的名字（§9 末句）。
  */
 import type { App } from "../../app/App.js";
@@ -24,6 +25,7 @@ import {
   type ExtBag,
   type HandoffCells,
 } from "../../handoff/cells.js";
+import { handoffHandlers, handoffProcedures } from "../../handoff/procedures.js";
 
 /**
  * 交接模块挂在根上的那份服务（读作 `app.handoff`）。
@@ -50,5 +52,8 @@ export const handoff: Plugin = {
     // 认领在前：`app.handoff` 一挂上就说明这三格有人认领，行过线时才折得上
     app.rows.claim("session", handoffRowCells);
     app.provide("handoff", () => new Handoff());
+    // 交接那三条过程进**模块表**（`TRD.md` §10：它们不在核心表里）。表与实现一起登记，
+    // `listen` 那一处会把实现并进核心实现表 —— 不装这一颗，线上就没有这三个名字
+    app.routes.register(handoffProcedures, handoffHandlers(app));
   },
 };
