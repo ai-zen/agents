@@ -15,6 +15,7 @@ import {
   SqliteStore,
   asyncTasks,
   builtinTools,
+  crash,
   handoff,
   guard,
   mcpServers,
@@ -61,7 +62,10 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
  * - `guard` 防护模块：排在 `handoff` **之后**（它 `requires: ["handoff"]`，装配期核）：两条阈值线怎么从
  *   行上 > 定义 > 出厂三层折出来只有一处（`handoff/thresholds.ts` 的 `thresholdsOf`），它写的那两格也落在
  *   交接认领的同一袋 `ext.handoff` 里 —— 交接没装，这一条线没有可依的数、写进去的那两格也抬不到线上；
- * - `unknownToolHint` 模型调了不存在的工具时按环境给一句引导。
+ * - `unknownToolHint` 模型调了不存在的工具时按环境给一句引导；
+ * - `crash` 崩溃现场：排在最后，因为它只订一个事件（`agent.failed`）、不 `provide`、不注册路由、没有
+ *   `requires` —— 它既不参与「同名时谁说话」那条次序（不登记来源），也不影响任何一颗拿到的根，
+ *   所以放在哪里都不改别人的行为，放在末尾读起来就是「其余都装完了，最后挂一个旁观的」。
  */
 const PRODUCT_PLUGINS = [
   builtinTools,
@@ -75,6 +79,7 @@ const PRODUCT_PLUGINS = [
   handoff,
   guard,
   unknownToolHint,
+  crash,
 ] as const;
 
 process.exitCode = await runHostCli(process.argv.slice(2), {

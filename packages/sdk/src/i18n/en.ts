@@ -56,4 +56,8 @@ export const en: Record<string, string> = {
     'No form with id "{formId}" is waiting for an answer (it may have been answered already)',
   "表单 {formId} 的答案不合这张表：{reason}":
     'The answer to form "{formId}" does not fit the form: {reason}',
+
+  // 崩溃现场那一条通知（`plugins/crash/index.ts`）：那个路径是用户事后才用得到的东西
+  "这一段出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。":
+    'This session failed; the capture is at {path}: it holds the messages at the moment of the failure and the error.',
 };
