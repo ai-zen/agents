@@ -80,7 +80,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps, target: AutoHandoffTarget
       // **严格大于**（旧版 `:125` 的 `promptTokens <= handoffTokens` 就返回）：等于线不算越线
       if (used <= lines.handoff) return undefined;
 
-      // ④ 硬线已经越过了：那一次请求护栏当场拒了（`guard/Guard.ts` 同一个 `used >= guard` 的判据），
+      // ④ 硬线已经越过了：那一次请求护栏当场拒了（`plugins/guard/Guard.ts` 同一个 `used >= guard` 的判据），
       //    已经明确说了一次「这一次没发出去」。硬线不提问 —— 提问是软线那一格的事
       //    （`prd/01-decisions.md:111`「越过防护阈值就是直接报错，跟提问无关」）。
       //    不挡这一句的后果：撞硬线那一刻弹出一张「用哪种方式交接」，看起来像在替用户找退路，

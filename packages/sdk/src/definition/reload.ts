@@ -27,7 +27,7 @@ export type ReloadDeps = Pick<App, "sessions" | "notices" | "events" | "definiti
 
 /**
  * 通知上那一格码：文案怎么改这一格都不动（客户端按它做条件判断、日志按它分类）。
- * 命名与撞线那一条同一个口径（`guard_blocked`，见 `guard/Guard.ts:17`）。
+ * 命名与撞线那一条同一个口径（`guard_blocked`，见 `plugins/guard/Guard.ts:17`）。
  */
 export const DEFINITION_RELOADED_NOTICE_CODE = "definition_reloaded";
 
@@ -60,7 +60,7 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
         level: "warning",
         code: DEFINITION_RELOADED_NOTICE_CODE,
         sessionId: row.id,
-        // 留到用户自己清：与撞线那一档同一条（`guard/Guard.ts:57-64`），它说的是这一次重装，
+        // 留到用户自己清：与撞线那一档同一条（`plugins/guard/Guard.ts:57-64`），它说的是这一次重装，
         // 用户读到之后自己知道该收起
         durationMs: null,
         message: sentence,

@@ -9,7 +9,7 @@
  * 拒的理由就是这里交回去的字符串：这一次请求不发、历史里一个字都不多。
  *
  * 那一句话本身只有一份（{@link blockedSentence}）：旧版两处各写一句、措辞不同（本仓的
- * `guard/Guard.ts` 与这一份此前也是两句），同一件事在两处对用户说的不是同一句话。
+ * `plugins/guard/Guard.ts` 与这一份此前也是两句），同一件事在两处对用户说的不是同一句话。
  */
 import type { AgentHooks } from "@ai-zen/agents-core";
 

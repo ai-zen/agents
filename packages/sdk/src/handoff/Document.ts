@@ -129,7 +129,7 @@ const WRITE_TOOL = new WriteTool();
  * 内核里「钩子拒」的哪一格算这一趟的失败原因（`DeniedEvent.hook`，`packages/core/src/Agent.ts:327-337`）。
  *
  * 四道能拒的钩子里只有 `onInnerLoopStart` 是**请求级**的：它拒的是这一拍的那一次请求（根本不发出去）。
- * 硬线（`guard/Guard.ts` 的 `onInnerLoopStart`）就挂在那一格上，它拒了，模型这一回合一个字都写不了。
+ * 硬线（`plugins/guard/Guard.ts` 的 `onInnerLoopStart`）就挂在那一格上，它拒了，模型这一回合一个字都写不了。
  *
  * 另外三格（`onToolStart` / `onUnknownTool` / `onSubAgentStart`）拒的是一次工具调用，那是软拒：交接门
  * （`Gate.ts`）的软拒就在 `onToolStart` 上 —— 模型读到引导、自己转回正题，然后照样把文档写出来。那是
@@ -678,7 +678,7 @@ function raceSignal<T>(fact: Promise<T>, signal: AbortSignal | undefined, onAbor
  *
  * 为什么非带上不可：硬线拒的那一次请求根本不发出去，模型一个字都写不了 —— 那与「模型没调用 write」
  * 是两件要人做不同动作的事。那一句话里带着两个数（这一次要带上去多少输入、那条线在哪），
- * `guard/Guard.ts` 的 `blockedSentence` 原样接在后面（旧版同一个坑，`runSelfHandoff` 只订 `failed`）。
+ * `plugins/guard/Guard.ts` 的 `blockedSentence` 原样接在后面（旧版同一个坑，`runSelfHandoff` 只订 `failed`）。
  */
 function notWrittenError(
   handoffPath: string,
