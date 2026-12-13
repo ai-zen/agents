@@ -4,7 +4,7 @@
 
 这一版按**现本** `dev-docs/TRD.md`（604 行，只读）逐节重做。上一版读的是回退前那一份（748 行、附录 B 另算），其中 §3.1 的九格域、§6.1 的四个口、§9 的五个模块、§10 的两张表、§12 的插件清单那几行已经不是今天的代码，这一版全部重判；那一版里「写手正在改」的格子一律作废，改成对 `HEAD` 的读数。
 
-盘点那一刻的树：分支 `v4.6`，`HEAD` = `973a0ad9`（交接那三条过程搬进模块表：核心表从此不含 `handoff.*`）。这一轮开头读到的是 `cb8f06d4`，中途又落了四笔（`routes.register` 带上实现、第四套尺子、交接三条进模块表），所以主表按最后的 `973a0ad9` 记；`cb8f06d4` 上能成立而现已改掉的判断（「模块表不存在」「`routes.register` 零产品注册者」）已按新树重写。工作区里另有会话在搬 `guard` 与 `async-tasks` 两颗插件（未提交），那两笔不算（见第六节）。这一趟**不跑** `pnpm -r build` / `pnpm test` / 三套尺子，只读代码、`grep -rn`、必要时 `node -e` 数数；行号按这棵树，符号比行号稳。
+盘点那一刻的树：分支 `v4.6`，`HEAD` = `64a84e5c`（补上后台任务那颗插件）。这一册读了两遍：第一遍停在 `973a0ad9`（交接三条进模块表），第二遍停在 `64a84e5c`，中间落的 `8a46acbc`（防护做成第一个完整模块）与 `64a84e5c` 已经把上一遍判「未实现 / 真缺」的几行翻掉了，主表按 `64a84e5c` 记。工作区里还有没收的几笔（凭证域那一包、`store/` 与 `handoff/` 的改动），那几笔不算（见第六节）。这一趟**不跑** `pnpm -r build` / `pnpm test` / 三套尺子，只读代码、`grep -rn`、必要时 `node -e` 数数；行号按这棵树，符号比行号稳。
 
 状态五档：**符合**（TRD 那一句在代码里成立）、**部分**（一半在，差的那一半写在第五列）、**不符**（代码做的是另一件事）、**未实现**（那一句要的东西一样都没有）、**已作废**（TRD 自己押后或已被后一条裁定取代，不算缺口）。
 
@@ -44,7 +44,7 @@
 | §2-4 `Plugin` 与 `AgentHooks` 是两件事 | 前者是 sdk 的装配单位 `install(app)`，后者是 core 的钩子表 | `packages/sdk/src/app/Plugin.ts` 的 `Plugin`（三格）；`packages/core/src/Agent.ts` 的 `AgentHooks` + `use(hooks)`；`plugins/unknown-tool-hint/index.ts` 装的那一侧与它用的阶段是两回事 | 符合 | — |
 | §2-5 没有 `agents-logger` 这个包，日志由 sdk 导出 | 一个包，一处导出 | `ls packages/` 只有 `core` / `sdk` / `host`，没有 logger 包；但**没有一处导出日志口**：各处自己 `process.stderr.write`（`definition/fields.ts` 的 `warn`、`mcp/discover.ts` 的 `warn`、`host/cli.ts` 的 `writeStderr`） | 部分 | 「由 sdk 导出」那半没有落点；这与 §3.2 的 `log` 那一格是同一笔账（见第四节第 1 条） |
 | §2-6 一域一目录 | 没有 `infra/`、没有 `modules/`、没有 service 层与 DTO 层 | `ls packages/sdk/src`：`app/` `store/` `shared/` `link/` `server/` `server-client/` `acp/` `host/` `plugins/` 是非域目录，TRD 禁的那三类一个都没有 | 符合 | — |
-| §2-7 可选能力进 `plugins/<名字>/` | 一颗插件包 = 一个插件入口 + 它全部配套代码，离开它产品仍能起来 | `packages/sdk/src/plugins/` 下九处：`builtin-tools` / `user-tools` / `skills` / `mcp` / `subagents` / `peer-sessions` / `handoff` / `unknown-tool-hint` 八颗装了，`guard/` 只有一份 `Guard.ts`、没有 `index.ts` | 部分 | 防护与素材出网两件可选能力还不是插件：`guardHooks` 由 `Sessions.bootstrap` 硬挂（`Sessions.ts:1420` 一带）、`assetTransportHooks` 同处（`:1431`）、`autoHandoffHooks` 同处（`:1437`） |
+| §2-7 可选能力进 `plugins/<名字>/` | 一颗插件包 = 一个插件入口 + 它全部配套代码，离开它产品仍能起来 | `packages/sdk/src/plugins/` 下九颗全装了：`builtin-tools` / `user-tools` / `skills` / `mcp` / `subagents` / `peer-sessions` / `handoff` / `guard` / `unknown-tool-hint`（另有 `async-tasks` 一颗只装来源与服务）；`PRODUCT_PLUGINS`（`packages/host/src/index.ts`）里十颗按产品次序排 | 部分 | 还有三颗钩子硬挂在 `Sessions.bootstrap` 而不是由插件装：素材出网 `assetTransportHooks`（`Sessions.ts:1424`）、自动交接 `autoHandoffHooks`（`:1430`）、交接门 `HandoffGate`（`:1446`）。前两颗是「不装就坏」那一档（§6.5 允许），交接门与 `autoHandoffHooks` 仍是交接模块没搬完的那两半 |
 
 ### §3 根（12 条）
 
@@ -60,7 +60,7 @@
 | §3.3-2 内容一律是对 `App` 的类型体操 | 不手写第二份清单 | 同 §1.1-2：29 处 `Pick<App, …>`，2 处整根 | 部分 | 那两处不是类型体操，是整根；「根缺不缺格」在那两处从类型上看不出来 |
 | §3.3-3 域成员是公开只读入口 | `Pick` 挑不出的私有成员说明根关门了 | 域成员都是 `readonly`；`App.provide()`（`App.ts:330-335`）往根上挂新格时写的是 `(this as unknown as Record<string, unknown>)[name] = value` | 部分 | `app.handoff` 这一格在类型上不存在（`Pick<App, "handoff">` 挑不到），读它只能靠 `as` —— 模块挂上去之后类型链不上，这正是 §3.3 那句要防的情形 |
 | §3.3-4 模块的依赖声明 | 三条约定（`<类名>Deps`、对 `App` 的体操、挑不到就往根上补） | 见上三行 | 部分 | 差什么同上三行，不重复 |
-| §3.1-5 跨域动作归活物或模块 | 建会话、跑一次、交接、阈值、自动起名 | `session/Sessions.ts`（建会话、阈值、起名）、`session/oneShot.ts`（跑一次）、`handoff/`（`Document` / `Swap` / `Auto` / `Ask` / `thresholds.ts`）、`guard/Guard.ts`、`session/title.ts` | 部分 | 交接与防护今天不是模块（§9），所以「属于模块」的那一半在代码里表现为「属于会话域的 `bootstrap`」：`Sessions.ts:1420-1458` 里硬挂那几颗钩子 |
+| §3.1-5 跨域动作归活物或模块 | 建会话、跑一次、交接、阈值、自动起名 | `session/Sessions.ts`（建会话、起名）、`session/oneShot.ts`（跑一次）、`handoff/`（`Document` / `Swap` / `Auto` / `Ask` / `thresholds.ts`）、`plugins/guard/Guard.ts`（阈值）、`session/title.ts` | 部分 | 交接那一半仍表现为「属于会话域的 `bootstrap`」：`Sessions.ts:1430` / `:1446` 里硬挂自动交接与交接门两颗钩子；防护那一半已经搬进 `plugins/guard` |
 | §3.1-6 `app.log` 不存在 | （TRD §8 与 §3.1 都提到日志在根上） | `grep -rn "app\.log\b" packages/` 零命中 | 不符 | TRD 指的那一格在根上没有；日志今天各处自己写 stderr（与 §2-5 同一笔账） |
 
 ### §4 行与活物（23 条）
@@ -103,7 +103,7 @@
 | §5.2-2 可用性由工具自己声明 | `requires` 与 `requiresModelInput` | `packages/core/src/Tool.ts` 两格；`Assembly.availabilityOf()` 从候选或工具身上读 | 符合 | — |
 | §5.2-3 权限判据只有一处 | `{ allow }` 或 `{ deny }` 二选一，两列同现是错文档，缺席等于一个都不放行 | `definition/Permissions.ts` 的 `permissionsIn()` / `verdictOf()` / `DENY_ALL`；`definition/edits.ts` 写盘时校验颠倒与同现 | 符合 | — |
 | §5.2-4 形态来自装配路径或会话行 | 四个值；`child` 看 `lineage`，它手上没有 `create_session` | `Sessions.ts:1548` 的 `shape: row.lineage === null ? "human" : "child"`；`Assembly.ts` 的 `EXCLUDED.child = [CREATE_SESSION_TOOL]` | 符合 | — |
-| §5.2-5 形态那几张名单 | 一次性摘六把、subagent 摘自己、child 摘 `create_session` | `Assembly.ts` 的 `EXCLUDED` 四支都在；subagent 自己那一把由 `SubAgentTool.ts` 摘 | 部分 | 一次性那六把里有两把不存在（`Assembly.ts:99-100` 的 `async_exec` / `async_timeout`，见 `ACCEPTANCE.md` 6.24–6.26）；`:31` 的文件头还写着「只实现 human 与 one-shot 两支」 |
+| §5.2-5 形态那几张名单 | 一次性摘六把、subagent 摘自己、child 摘 `create_session` | `Assembly.ts` 的 `EXCLUDED` 四支都在；subagent 自己那一把由 `SubAgentTool.ts` 摘；一次性那六把里的两个后台工具名字从 `plugins/async-tasks/names.ts` 借（`Assembly.ts:22`），与登记共用同一个字面量 | 部分 | 代码六把都在了；`Assembly.ts:31` 的文件头还写着「这一笔只实现 `human` 与 `one-shot` 两支的名单」 |
 | §5.2-6 先筛后造 | 没放行的来源不去连、不去求值 | `assemble()` 最后一段才 `source.instantiate({ names })` | 符合 | — |
 | §5.2-7 被拒的名字既不列出也点不到 | 技能与 MCP 的参数枚举读求交结果 | `mcp/mcpTools.ts` 的 `loadParameters(servers)` 只列 `mcps` 维放行过的那几台；`skills/LoadSkillTool.ts` 的候选同一条路 | 符合 | — |
 | §5.3-1 `Assembly` 三格 | `tools` / `allowed` / `report`，`allowed` 与 `tools` 同一趟算出 | `Assembly.ts` 的 `Assembly` 接口与 `assemble()` 末尾那一处 | 符合 | — |
@@ -122,7 +122,7 @@
 | §6.1-1 `Plugin { id, requires?, install(app) }` | 只有这三格 | `packages/sdk/src/app/Plugin.ts`；`App.install()`（`App.ts:207` 一带）核重名与 `requires` | 符合 | — |
 | §6.1-2 口一 `app.pipeline(stage).use(mw)` | 干预 | `App.pipeline()`（`App.ts:320-322`）→ `Pipelines.use()`；折成钩子的是 `Pipelines.hooks()`，交执行体在 `Sessions.bootstrap`（`Sessions.ts:1458`） | 符合 | 消费者两处：`plugins/unknown-tool-hint/index.ts:36`（`unknownTool` 那一档）与上面那一折 |
 | §6.1-3 口二 `app.on(event, handler)` | 观察 | `App.on()` → `Events.on()`（`packages/sdk/src/events.ts`） | 部分 | 口在，今天零订阅者（`app.on(` 全仓零调用）；发者只有三处（`workspace/reload.ts:239`、`form/registry.ts:134` 与 `:197`、`definition/reload.ts:93`） |
-| §6.1-4 口三 `app.provide(name, factory)` | 贡献一个模块 `app.<name>` | `App.provide()`（`App.ts:330-335`，重名即抛，挂进 `modules` 与 `this` 两处）；第一个真消费者 `plugins/handoff/index.ts:54` | 部分 | 长期零消费者，这一轮才接上第一个；另外四个模块（`guard` / `mcp` / `upgrades` / `crash`）一个都没挂（§9-2） |
+| §6.1-4 口三 `app.provide(name, factory)` | 贡献一个模块 `app.<name>` | `App.provide()`（`App.ts:330-335`，重名即抛，挂进 `modules` 与 `this` 两处）；消费者三颗：`handoff`（`plugins/handoff/index.ts:54`）、`guard`（`plugins/guard/index.ts:39`）、`async-tasks`（`plugins/async-tasks/index.ts:30` 的 `app.provide("tasks", …)`） | 部分 | `provide` 长期零消费者，这一轮才接上；表里那五个模块还差 `mcp` / `upgrades` / `crash` 三个（§9-2） |
 | §6.1-5 口四 `app.routes.register(table)` | 贡献一组过程 | `app/Routes.ts` 的 `register(table, handlers)`（这一轮把「表 + 实现」收在同一次调用里，少登记一半会在路由器那一处核不上）；读者是 `server/trpc.ts:267` 的 `mergeProcedures` 与 `api/coreProcedures.ts` 的 `procedureNames()` | 符合 | 长期零消费者，这一轮才接上第一个真消费者（`plugins/handoff/index.ts:57` 登记那三条）；用例里那颗 `probe` 也在用（`app/Plugin.test.ts:59`） |
 | §6.1-6 第五个口 `app.rows.claim(entity, cells)` | （§4.2 要的那条语义：行扩展格由模块认领） | `app/Rows.ts` 的 `claim()` / `claims()` / `foldRowCells()`；第一个消费者 `plugins/handoff/index.ts:53` | 部分 | 口与消费者都在，TRD §6.1 那张口表上还没有这一行（第四节第 3 条） |
 | §6.1-7 `requires` 装之前就核 | 缺依赖或成环在装配期报错 | `App.install()`：重名抛、`requires` 缺一颗就抛、`install` 自己抛的原样上抛；`app/Plugin.test.ts` 盯着这三件 | 符合 | 缺依赖与成环用同一句话，分不出是哪一种 |
@@ -137,7 +137,7 @@
 | §6.4-1 事件表 25 个名字 | 分隔符一律 `.`，主体叫 `agent` / `workspace` | `packages/sdk/src/events.ts` 的 `AppEventName`：25 个名字，逐条与 TRD 的表对得上 | 符合 | — |
 | §6.4-2 事件是「已经发生」，载荷能 `JSON.stringify` 还原 | 观察不另立钩子 | `events.ts` 的 `AppEvent` / `EventHandler` / `Events.emit()` | 符合 | — |
 | §6.4-3 订阅是快照加变化，事实不重放 | 订阅之后先拿一次快照，再收变化 | `session.watch` 的第一片是 `snapshot`（`session/watch.ts:24`、`:38`）；`session.update` 挂上先发一片 `state_update` | 符合 | — |
-| §6.5 什么不该做成插件 | 核心路径与「将来可能有用」都不做 | 判据有一处落点：`Sessions.bootstrap` 把插件中间件排在核心那几颗钩子**之后**（`Sessions.ts:1458`，注释引 §6.5）；硬线与素材出网直接 `agent.use(...)`、不经插件 | 部分 | 次序有一处落点，但没有一处能拦住「有人把核心路径做成插件」；反面证据是 `guard/` 与 `handoff/` 今天既不在插件包里、又硬挂在会话上 |
+| §6.5 什么不该做成插件 | 核心路径与「将来可能有用」都不做 | 判据有一处落点：`Sessions.bootstrap` 把插件中间件排在核心那几颗钩子**之后**（`Sessions.ts:1452`，注释引 §6.5）；素材出网是核心路径（`Sessions.ts:1417` 的注释：“不装就坏的那一档，所以直接挂在执行体上”），硬线则是插件（`plugins/guard` 挂进 `app.pipelines`） | 部分 | 次序有一处落点，但没有一处能拦住「有人把核心路径做成插件」；仍硬挂的是素材出网与自动交接那两颗钩子（`Sessions.ts:1424` / `:1430`），交接门也在（`:1446`） |
 
 ### §7 模型与出网（8 条）
 
@@ -156,7 +156,7 @@
 
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
-| §8-1 工具是无状态单例 | 一个类一份实例，没有按目录实例化 | `builtin/BuiltinSource.ts:100` 的 `this.instances ??= TOOL_CLASSES.map((Cls) => new Cls(this.app))`（一台宿主一份） | 符合 | 出厂那份名单今天 20 把（`TOOL_CLASSES:38-59`），比账上的 22 把少两把（`async_exec` / `async_timeout`） |
+| §8-1 工具是无状态单例 | 一个类一份实例，没有按目录实例化 | `builtin/BuiltinSource.ts:100` 的 `this.instances ??= TOOL_CLASSES.map((Cls) => new Cls(this.app))`（一台宿主一份） | 符合 | 出厂那份名单今天 20 把（`TOOL_CLASSES:38-59`）；账上那 22 把里剩下的两把（`async_exec` / `async_timeout`）在另一颗来源（`plugins/async-tasks/AsyncTaskSource.ts`），两处合起来才是 22 |
 | §8-2 目录从调用上下文取 | `ToolCallContext`，不从构造参数取 | 工具里读 `ctx.cwd`（`builtin/CwdTool.ts`、`ReadTool.ts` 等）；`packages/core/src/Tool.ts` 的 `ToolCallContext` | 符合 | — |
 | §8-3 其余依赖从根取 | `app.assets` / `app.images` / `app.config` / `app.log` | `builtin/BuiltinSource.ts:32` 的 `ToolDeps = Pick<App, "config" \| "assets" \| "images">` | 不符 | 根上没有 `log`（`grep -rn "app\.log\b" packages/` 零命中）；`images` 有（`App.images` 是 getter，配了图片模型才在）。TRD 这一句里最后一格指错门 |
 | §8-4 可用性由工具自己声明两项 | 那格域在不在、模型收不收那类输入 | `packages/core/src/Tool.ts` 的 `requires` / `requiresModelInput`；`Assembly.availabilityOf()` | 符合 | — |
@@ -166,12 +166,12 @@
 
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
-| §9-1 模块是挂在根上的具名服务 | 插件包是它的载体；没装它的宿主里这个名字不存在 | `app/Modules.ts` + `App.provide()`；今天只有一个模块：`handoff`（`plugins/handoff/index.ts:54` 挂 `app.handoff`） | 部分 | 表里五个模块只挂上一个，而且它的服务面只有「读/写会话行那三格」这一半（`Handoff.cellsOf` / `withCells`） |
-| §9-2 表里五个模块 | `handoff` / `guard` / `mcp` / `upgrades` / `crash` | `app.modules.names()` 这一轮之前恒为空，今天只有 `handoff` | 部分 | `guard` 的代码在 `plugins/guard/Guard.ts`，但那一颗只有一份文件、没有 `index.ts`，不在 `PRODUCT_PLUGINS` 里；`mcp` 挂在根上（`App.mcp` / `App.mcpConnections`）、`upgrades` 在 `host/lifecycle.ts`、`crash` 全仓没有 |
+| §9-1 模块是挂在根上的具名服务 | 插件包是它的载体；没装它的宿主里这个名字不存在 | `app/Modules.ts` + `App.provide()`；今天两个模块：`handoff`（`plugins/handoff/index.ts:54`）与 `guard`（`plugins/guard/index.ts:39`） | 部分 | 表里五个模块只挂上两个；`handoff` 的服务面只有「读/写会话行那三格」（`Handoff.cellsOf` / `withCells`），`guard` 的服务面是判定 + 簿子 + 写阈值（`Guard.judge` / `updateThresholds`） |
+| §9-2 表里五个模块 | `handoff` / `guard` / `mcp` / `upgrades` / `crash` | `app.modules.names()` 这一轮之前恒为空；今天 `["handoff", "guard"]`。`guard` 三份文件（`Guard.ts` 判定与簿子、`index.ts` 的 `export const guard: Plugin`、`procedures.ts` 的过程表与实现），`requires: ["handoff"]`（真依赖：两层线只走 `handoff/thresholds.ts` 的 `thresholdsOf`，行上那三格也由交接认领），在 `PRODUCT_PLUGINS` 里排在 `handoff` 之后 | 部分 | `mcp` 挂在根上（`App.mcp` / `App.mcpConnections`）、`upgrades` 在 `host/lifecycle.ts`、`crash` 全仓没有 |
 | §9-3 `app.handoff` 的提供面 | 交接模块提供 `app.handoff` | `plugins/handoff/index.ts` 的 `Handoff` 类（`cellsOf` / `withCells`）+ 那三条过程走 `routes.register` | 部分 | 交接那一趟（`handoff/Document.ts` / `Swap.ts`）仍在直接调 `handoff/cells.ts` 那一对函数，没走 `app.handoff`（文件头自己写着「等它整颗搬进来之后会改成走这里」） |
-| §9-4 模块的路由组 | `host.handoff.*`、`mcp.*`、`host.upgrade`、设置阈值那一条 | 模块表这一轮建起来了（`Routes.register` 收「表 + 实现」）；交接那三条在它里面（`plugins/handoff/index.ts:57`）；`host.upgrade` 在核心表（`api/coreProcedures.ts:117`） | 部分 | 模块表只有交接一组；`mcp` 三条与 `session.updateAutoHandoff` / `session.updateThresholds` 仍在核心表（`api/coreProcedures.ts:136-147` 的 `...mcpProcedures` 与 `session/procedures.ts:158` / `:175`） |
-| §9-5 挂模块只有一个口 `app.provide` | 核心只认容器，不 import 任何模块的类型 | `App.provide()` 在；`session/records.ts` 已经不 import 交接（改成 `app.rows.claims("session")`，这一轮做对的） | 部分 | `session/Sessions.ts:7-11` 仍 import `guardHooks` / `autoHandoffHooks` / `HandoffGate` / `extWithHandoff`，`session/Session.ts:8` import `HandoffGate` 的类型 |
-| §9-6 不装某个模块，核心代码里不出现它的名字 | 核心不出现模块名 | 反例同上：`session/Sessions.ts:7-11`、`session/Session.ts:8` | 不符 | 交接与防护的名字长在会话域文件里，卸不掉也就谈不上「不装就没有」 |
+| §9-4 模块的路由组 | `host.handoff.*`、`mcp.*`、`host.upgrade`、设置阈值那一条 | 模块表这一轮建起来了（`Routes.register` 收「表 + 实现」）；里面两组：交接三条（`plugins/handoff/index.ts:57`）与防护一条（`session.updateThresholds`，`plugins/guard/index.ts:48`）；`host.upgrade` 在核心表（`api/coreProcedures.ts:117`） | 部分 | `mcp` 三条与 `session.updateAutoHandoff` 仍在核心表（`api/coreProcedures.ts` 的 `...mcpProcedures` 与 `session/procedures.ts:158`） |
+| §9-5 挂模块只有一个口 `app.provide` | 核心只认容器，不 import 任何模块的类型 | `App.provide()` 在；`session/records.ts` 已经不 import 交接（改成 `app.rows.claims("session")`）；`Sessions.ts` 也不再 import 防护（`guardHooks` 那一颗 `agent.use` 已删，防护搬进 `plugins/guard`） | 部分 | `session/Sessions.ts:8-11` 仍 import `autoHandoffHooks` / `forgetHandoffAsk` / `extWithHandoff` / `HandoffGate`，`session/Session.ts:8` import `HandoffGate` 的类型 |
+| §9-6 不装某个模块，核心代码里不出现它的名字 | 核心不出现模块名 | 反例：`session/Sessions.ts:8-11`（交接那四颗）、`session/Session.ts:8`（`HandoffGate` 的类型） | 不符 | 防护那一半这一轮搬干净了；交接仍然卸不掉：行上那三格、`_handoff` 那一片、网关与自动交接那两颗钩子都长在会话域里 |
 
 ### §10 线上契约（10 条）
 
@@ -180,8 +180,8 @@
 | §10-1 形状声明成 zod，类型从 schema 推 | `HostApi` 那一份 | `api/Procedures.ts` 的 `procedure({ kind, input, output })` + `HandlersOf<T>` 从表推出 | 符合 | — |
 | §10-2 线上名字、入参、出参只写在过程表里 | 路由器与 `connectHostApi` 都从表派生，不各写一遍名字 | `server/trpc.ts` 的 `mergeProcedures`；`server-client/hostApi.ts` 的 `hostApiOf` | 符合 | — |
 | §10-3 客户端是 `server-client` 子路径，没有 `packages/agents-client` | — | `packages/sdk/src/server-client/`（`connectHostApi` / `ClientError` / `ensureHost`）；`ls packages/` 只有三个包 | 符合 | — |
-| §10-4 两张表（核心表 / 模块表） | 交接与防护那四条在模块表里，客户端靠快照知道装了哪些 | 模块表这一轮建起来了：`app/Routes.ts` 的 `register(table, handlers)` + `server/trpc.ts` 的 `mergeProcedures`；交接那三条在它里面（`plugins/handoff/index.ts:57`） | 部分 | 只有交接那一组进了模块表；`session.updateAutoHandoff` 与 `session.updateThresholds` 仍在核心表（`session/procedures.ts:158` / `:175`），`mcp` 那三条也在（`api/coreProcedures.ts` 的 `...mcpProcedures`） |
-| §10-5 核心表的条数 | 27 条过程 + 一条订阅 + 六个变体 | 核心表今天 68 条过程（config 14 + definition 6 + workspace 6 + session 24 + oneShot 1 + notice 3 + asset 3 + mcp 3 + search 2 + form 2 + host 4；含用例里那颗 `probe.ping` 是 69），交接那 3 条已在模块表；订阅两条（`session.update` / `session.watch`）；`_` 变体九个 | 不符 | 三样都对不上：过程 68 对 27、订阅 2 对 1、变体 9 对 6（第四节第 4 条） |
+| §10-4 两张表（核心表 / 模块表） | 交接与防护那四条在模块表里，客户端靠快照知道装了哪些 | 模块表这一轮建起来了：`app/Routes.ts` 的 `register(table, handlers)` + `server/trpc.ts` 的 `mergeProcedures`；里面两组：交接三条（`plugins/handoff/index.ts:57`）与防护一条（`session.updateThresholds`，`plugins/guard/index.ts:48`） | 部分 | 还有两条没进模块表：`session.updateAutoHandoff`（`session/procedures.ts:158`，该归交接那一颗）与 `mcp` 那三条（`api/coreProcedures.ts` 的 `...mcpProcedures`） |
+| §10-5 核心表的条数 | 27 条过程 + 一条订阅 + 六个变体 | 核心表今天 67 条过程（config 14 + definition 6 + workspace 6 + session 23 + oneShot 1 + notice 3 + asset 3 + mcp 3 + search 2 + form 2 + host 4；含用例里那颗 `probe.ping` 是 68）；模块表 4 条（交接 3 + 防护 1）；订阅两条（`session.update` / `session.watch`）；`_` 变体九个 | 不符 | 三样都对不上：过程 67 对 27、订阅 2 对 1、变体 9 对 6（第三节第 4 条） |
 | §10-6 三层分工 | 客户端一直在、`packages/host` 只是预装、`sdk` 用户选装 | `packages/host/src/index.ts:61-70` 的 `PRODUCT_PLUGINS` 八颗 = 预装清单，`:79` 那个 `for` 循环逐颗 `app.install`；`App` 自己一个插件都不装 | 符合 | — |
 | §10-7 过线那一刻的校验只有一处 | 入参与出参的 schema；形状属于别的层时用 `borrowedSchema<T>()` | `api/Procedures.ts` 的 `borrowedSchema`；`mcp/procedures.ts`、`session/procedures.ts` 都用它放行内核那份形状 | 符合 | — |
 | §10-8 错误两套 | 域错误带 `reason`、跨线折成 `HostError`、客户端折成 `ClientError` | `shared/hostError.ts` 的 `HostError(category, code, message, details?)`；`server/trpc.ts` 的 `errorFormatter`；`server-client/errors.ts` 的 `ClientError` | 部分 | 分层这三段都在；分类只有七个（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`），TRD 附录 B 那八个里有四个不在（见附录 B-2） |
@@ -225,7 +225,7 @@
 
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
-| §14-1 没有总账不许开工 | 账的形状是「`ACCEPTANCE.md` 每一行 → 新实现位置，或者判词」 | `dev-docs/ledger/ACCEPTANCE.md`（238 行，2026-12-14 填齐：73 行本仓已有、48 行客户端、9 行真缺、25 行判词，另有此前已填的 83 行） | 符合 | — |
+| §14-1 没有总账不许开工 | 账的形状是「`ACCEPTANCE.md` 每一行 → 新实现位置，或者判词」 | `dev-docs/ledger/ACCEPTANCE.md`（238 行，2026-12-14 填齐：77 行本仓已有、48 行客户端、5 行真缺、25 行判词，另有此前已填的 83 行） | 符合 | — |
 | §14-2 不许把绿灯当进度 | 进度看结构与行为守恒登记率 | 这一册（结构）与 `ACCEPTANCE.md`（行为）就是那两样读数 | 符合 | — |
 | §14-3 第二步骨架的四样 | 四组登记表（`pipelines` / `events` / `modules` / `routes`）、两张表的 `rows`/`live` 签名、`Store` 八组、里面没有业务 | `App` 上有六格登记表（多 `sources` 与 `rows`）；`Workspaces` / `Sessions` 各有 rows 与 live；`Store` 八组（`credentials` 空） | 部分 | `credentials` 那一组没有契约；登记表是六格不是四格（TRD 这一节写四组） |
 | §14-4 用例整理、文档收口排在最后 | 全部搬完再谈 | 账在搬的过程中一直写（`dev-docs/ledger/` 八份），用例也在涨（§13-1） | 部分 | 这一条与「每搬一块登记一次」本来就冲突：前者要等，后者要边搬边写；今天按后者办 |
@@ -287,10 +287,10 @@
 
 只列主表里判「不符」与「未实现」的，按影响排：
 
-1. **§9-2 五个模块只挂上一个 —— 部分。** `app.modules.names()` 这一轮之前恒为空，今天只有 `handoff`；`guard` 只有一份 `plugins/guard/Guard.ts`（没有 `index.ts`、不在 `PRODUCT_PLUGINS` 里，钩子硬挂在 `Sessions.bootstrap`）、`mcp` 挂在根上、`upgrades` 在 `host/lifecycle.ts`、`crash` 没有。
-2. **§10-5 条数与 TRD 差三样 —— 不符。** 核心表 68 条过程（含用例里的 `probe.ping` 是 69）对 27、两条订阅对一条、九个 `_` 变体对六个。
-3. **§10-4 / §9-4 模块表只有一组 —— 部分。** 模块表这一轮建起来了（`Routes.register(table, handlers)`），但里面只有交接那三条；`mcp` 三条与 `session.updateAutoHandoff` / `session.updateThresholds` 仍在核心表。
-4. **§9-6 / §16-3 核心代码里出现模块名 —— 不符。** `session/Sessions.ts:7-11`、`session/Session.ts:8`。
+1. **§9-2 五个模块只挂上两个 —— 部分。** `app.modules.names()` 这一轮之前恒为空，今天 `["handoff", "guard"]`；`mcp` 挂在根上（`App.mcp` / `App.mcpConnections`）、`upgrades` 在 `host/lifecycle.ts`、`crash` 全仓没有。
+2. **§10-5 条数与 TRD 差三样 —— 不符。** 核心表 67 条过程（含用例里的 `probe.ping` 是 68）、模块表 4 条，对 27；两条订阅对一条；九个 `_` 变体对六个。
+3. **§10-4 / §9-4 模块表只有两组 —— 部分。** 模块表这一轮建起来了（`Routes.register(table, handlers)`），里面是交接三条 + 防护一条；`mcp` 三条与 `session.updateAutoHandoff` 仍在核心表。
+4. **§9-6 / §16-3 核心代码里出现模块名 —— 不符。** `session/Sessions.ts:8-11`（交接那四颗）、`session/Session.ts:8`；防护那一半这一轮搬干净了。
 5. **§3.1-1 域表三格不存在、两格挂错层 —— 不符。** `credentials` / `search` / `translator` 没有域对象；`mcp` / `mcpConnections` 该是模块却挂在根上。
 6. **§1.1-4 / §3.2-1 `AppDeps` 与 TRD 的六格白名单不符 —— 不符。** 缺 `clock` / `ids` / `log` / `fetch` / `serve`，多 `paths` / `model`。
 7. **§3.1-6 / §8-3 `app.log` 不存在 —— 不符。** 全仓零命中；TRD 正文一处指它（§8）一处不认它（§3.2）。
@@ -313,7 +313,7 @@
 1. **§1.1 的判据与 §3.2 互斥。** §1.1 说「链不到就是根缺一格」；§3.2 说「没有 `clock`、`ids`、`log`、`fetch`、`serve` 这几格」。两句同时成立不了：要么把那六处 `fetch`、各处的 `Date.now()` 与 `generateMessageId()` 收成根上的格，要么「必须能链到」要收窄。
 2. **§1.2 的奥卡姆与 §6.1 / §14 第二步互斥。** 五个口里 `provide` 这一轮才有第一个消费者、`routes.register` 到今天是零产品注册者、`events` 零订阅者。空的那几个按 §1.2 该删、按 §6.1 该留。
 3. **§6.1 那张口表少一行 `rows.claim`。** 代码里今天有五个口（`pipeline` / `on` / `provide` / `routes.register` / `rows.claim`，`app/Rows.ts:4-7` 自己写着「插件第五个口」），TRD §6.1 的表是四行；`Rows` 那一格也不在 §3.1 的登记表六格里。
-4. **§10「27 条过程 + 一条订阅 + 六个变体」。** 今天核心表 68 条过程（+ 用例里的 `probe.ping`）、模块表 3 条（交接）、两条订阅（`session.update` / `session.watch`）、九个 `_` 变体（`_message_removed` / `_notice` / `_handoff` / `_request_open` / `_subagent` / `_inbox` / `_paused` / `_session` / `_form`）。TRD 后一句「新增的两个变体以 `_` 开头」也已经不是两个。
+4. **§10「27 条过程 + 一条订阅 + 六个变体」。** 今天核心表 67 条过程（+ 用例里的 `probe.ping`）、模块表 4 条（交接 3 + 防护 1）、两条订阅（`session.update` / `session.watch`）、九个 `_` 变体（`_message_removed` / `_notice` / `_handoff` / `_request_open` / `_subagent` / `_inbox` / `_paused` / `_session` / `_form`）。TRD 后一句「新增的两个变体以 `_` 开头」也已经不是两个。
 5. **§5.1 的 `Source` 接口清单少一格。** TRD 列四格；代码有第五格可选 `forget?(cwd)`（`workspace/Sources.ts:35-47`），而 §5.4 正文又要求「先 `forget` 再 `discover`」。仓主 2026-12-14 已裁定「以实际需要为主」，这一格按实际需要留着 —— 这一条按裁定判符合，这里只记清单少一格。
 6. **§4.2 的 `InboxRow` / `CredentialRow`。** 两个类型都不存在：收件箱那一行叫 `InboxEntry`（`store/Store.ts:58`），凭据只有空接口 `CredentialsStore`（`:163`）。
 7. **§7「三个族 × 七个方言名」。** `MODEL_FAMILIES` 今天八个键（`models/registry.ts:44-53`），其中 `opencode-go-chat` 与 `opencode-go-responses` 复用同一对构造器。是 TRD 少数了，还是有一个键该删 —— 要人裁。
@@ -377,4 +377,4 @@
 
 没改代码、没改 `TRD.md`、没改别的册子（只写了 `ACCEPTANCE.md` 的第五列与这一册）；没跑 `pnpm -r build` / `pnpm test` / `core-tools.mjs` / `vslice.mjs` / `acp-smoke.mjs`。核事实只靠读代码、`grep` 与 `node -e` 数数。
 
-工作区里没收的几笔不算进这一册：`packages/sdk/src/plugins/guard/` 缺的那份 `index.ts` 与 `procedures.ts`（把防护搬成插件、把 `session.updateThresholds` 搬进模块表）、`packages/sdk/src/plugins/async-tasks/`（`async_exec` / `async_timeout` 两把工具与 `app.tasks`），以及 `packages/sdk/src/session/procedures.ts` / `Sessions.ts` / `Assembly.ts` / `host/index.ts` / `host/package.json` 的改动。那几笔落地之后要重判的是：§2-7、§6.1-4、§6.1-5、§9-1 至 §9-6、§10-4、§10-5，以及 `ACCEPTANCE.md` 的 2.16 与 6.24–6.26（那三行现在记的是「真缺」）。
+工作区里没收的几笔不算进这一册：`packages/sdk/src/credential/` 那一包（凭证域）、`store/` / `handoff/` / `definition/reload.ts` / `host/cli.ts` / `notice/Notices.ts` / `shared/hardLine.ts` / `config/bootstrap.ts` 与 `scripts/` 的改动。那几笔落地之后要重判的是 `ACCEPTANCE.md` 的 9.7–9.9（凭证域那三行现在记的是「真缺」），以及 `CONFORMANCE.md` 的 §3.1-1（`credentials` 域）、§4.3-1（`credentials` 那一组）、附录 B 的码表（若凭证域带新码）。`guard` 与 `async-tasks` 那两颗已经判完（`8a46acbc`、`64a84e5c`），不在这一份名单里了。
