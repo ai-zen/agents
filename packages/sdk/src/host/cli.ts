@@ -15,6 +15,9 @@ import { coreHandlers, coreProcedures } from "../api/coreProcedures.js";
 import type { App } from "../app/App.js";
 import { writeJsonFile } from "../config/bootstrap.js";
 import type { ConfigFile } from "../config/Config.js";
+import { Credentials } from "../credential/Credentials.js";
+import { ensureLocalToken } from "../credential/local.js";
+import type { CredentialRow } from "../credential/records.js";
 import { isProcessAlive, listen, readHostFile, type Listening } from "../server/index.js";
 import { createHostLifecycle, lifecycleHandlers, registryHasVersion } from "./lifecycle.js";
 import { pathsFor, resolveDataRoot, type HostPaths } from "./paths.js";
@@ -51,6 +54,14 @@ options of serve:
 options of acp:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
   --help               print this message
+
+commands of token:
+  create --note <note>  mint a credential; the token is printed once and only its SHA-256 is kept
+  list                  print the credentials of this data root, with their state
+  revoke <id>           revoke one; a second revoke says that it already was
+
+options of token:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
 `;
 
 /** 调用方式用错：参数认不出、端口不是数字、多余的位置参数 */
@@ -123,6 +134,149 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
   return { dataRoot, host, port };
+}
+
+/** `token` 那三条子命令各自要的几格 */
+type TokenCommand =
+  | { readonly kind: "create"; readonly dataRoot: string; readonly note: string }
+  | { readonly kind: "list"; readonly dataRoot: string }
+  | { readonly kind: "revoke"; readonly dataRoot: string; readonly id: string };
+
+/**
+ * `token` 后面的那一串词。
+ *
+ * 只有 `revoke` 收一个位置参数（凭证 id），只有 `create` 收 `--note`：把别的选项给别的子命令是一次
+ * 用法错 —— `token list --note x` 的意图无处安放，照跑一遍等于悄悄丢掉用户说的话。
+ * 这一条与 `serve` 那两个子命令不共用 `parseOptions`：那边不接受位置参数，这里 `revoke` 必须接受。
+ */
+function parseTokenCommand(words: readonly string[]): TokenCommand {
+  const [sub, ...rest] = words;
+  if (sub === undefined) {
+    throw new UsageError('Cannot run token: expected one of "create", "list" or "revoke"');
+  }
+  if (sub.startsWith("-")) {
+    // 别把它当成「没有这一条子命令」：用户要写的是 `token list --ai-zen-dir <path>`，
+    // 说清了才知道那一句该放前面
+    throw new UsageError(`Cannot run token: the subcommand comes first, and "${sub}" is an option`);
+  }
+  if (sub !== "create" && sub !== "list" && sub !== "revoke") {
+    throw new UsageError(`Cannot run token: unknown subcommand "${sub}"`);
+  }
+
+  let dataRoot = resolveDataRoot();
+  let note = "";
+  const positionals: string[] = [];
+  for (let at = 0; at < rest.length; at += 1) {
+    const word = rest[at];
+    const value = rest[at + 1];
+    if (word === "--ai-zen-dir") {
+      if (value === undefined) throw new UsageError("Cannot read --ai-zen-dir: no path follows");
+      dataRoot = value;
+      at += 1;
+      continue;
+    }
+    if (word === "--note") {
+      if (sub !== "create") {
+        throw new UsageError(`Cannot read command line: --note is not an option of "token ${sub}"`);
+      }
+      if (value === undefined) throw new UsageError("Cannot read --note: no text follows");
+      note = value;
+      at += 1;
+      continue;
+    }
+    if (word.startsWith("-")) {
+      throw new UsageError(`Cannot read command line: unknown option "${word}"`);
+    }
+    positionals.push(word);
+  }
+
+  const [first, ...extra] = positionals;
+  if (extra.length > 0) {
+    throw new UsageError(`Cannot read command line: unexpected argument "${extra[0]}"`);
+  }
+  if (sub === "revoke") {
+    if (first === undefined)
+      throw new UsageError("Cannot run token revoke: missing the credential id");
+    return { kind: "revoke", dataRoot, id: first };
+  }
+  if (first !== undefined) {
+    throw new UsageError(`Cannot read command line: unexpected argument "${first}"`);
+  }
+  return sub === "create" ? { kind: "create", dataRoot, note } : { kind: "list", dataRoot };
+}
+
+/** 毫秒折成 ISO：`list` 与 `revoke` 的输出要用它，两处口径不一致就没法对时间 */
+function isoTime(at: number): string {
+  return new Date(at).toISOString();
+}
+
+/**
+ * `token` 三条子命令。
+ *
+ * 库由产品那一侧装（与 `serve` 同一个 `assemble`）：凭证落在同一份库上，这一层不问那是哪一份库。
+ * 明文只往 stdout 写一次，`create` 那一支的其余几行说的是同一件事（它不会再出现第二次）。
+ * 这里会出什么错：把明文连同别的输出一起拼进一行日志或错误句子 —— 那句一旦落到 stderr，
+ * 库里只存摘要这件事就白做了。
+ */
+async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<number> {
+  const paths = pathsFor(command.dataRoot);
+  const { app, closeStore } = await deps.assemble({
+    paths,
+    versions: hostVersions(),
+    log: writeStderr,
+  });
+
+  try {
+    const credentials = new Credentials(app);
+
+    if (command.kind === "create") {
+      const { credential, token } = credentials.create(command.note);
+      const head = [`Credential: ${credential.id}`];
+      if (command.note !== "") head.push(`Note: ${command.note}`);
+
+      process.stdout.write(`${head.join("\n")}\n\n${token}\n\n`);
+      process.stdout.write(
+        "This token is shown only once; the store keeps only its SHA-256 digest\n",
+      );
+      process.stdout.write(
+        "Hand it to the device that connects, as the token that device presents\n",
+      );
+      return 0;
+    }
+
+    if (command.kind === "list") {
+      const rows = credentials.list();
+      if (rows.length === 0) {
+        process.stdout.write(
+          'No credentials yet. Create one with "agents-host token create --note <note>"\n',
+        );
+        return 0;
+      }
+      process.stdout.write(`${rows.map(formatCredential).join("\n")}\n`);
+      return 0;
+    }
+
+    const revoked = credentials.revoke(command.id);
+    if (revoked === undefined) {
+      writeStderr(`Cannot revoke a credential the store does not have: "${command.id}"`);
+      return 1;
+    }
+    process.stdout.write(`Revoked ${revoked.credential.id}\n`);
+    const revokedAt = revoked.credential.revokedAt;
+    // 第二次吊销不是错误：这一串本来就已失效，句子说的是「什么时候失效的」
+    if (revoked.alreadyRevoked && revokedAt !== null) {
+      process.stdout.write(`Already revoked at ${isoTime(revokedAt)}\n`);
+    }
+    return 0;
+  } finally {
+    closeStore();
+  }
+}
+
+/** `list` 的一行：id、状态，有备注的再带备注（没备注时留一个空列会让人以为那一格丢了） */
+function formatCredential(row: CredentialRow): string {
+  const status = row.revokedAt === null ? "valid" : `revoked (${isoTime(row.revokedAt)})`;
+  return row.note === "" ? `${row.id}  ${status}` : `${row.id}  ${status}  ${row.note}`;
 }
 
 /**
@@ -218,6 +372,18 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   // 内置最弱、用户工具顶掉它）。宿主再接一次会撞「来源重名」当场抛
 
   /**
+   * 本机实例把能用的那一串交付到 `run/token.v2`：客户端从同一个数据根读走它，不必有人手抄令牌。
+   * 对外实例不写这个文件 —— 那台机器上的凭证只能由人现造一串再分发给要连的设备（启动那五行里说的
+   * 就是这一件事）。
+   *
+   * 「本机」按实际监听的地址判，不是按有没有给 `--public`：`--host 127.0.0.1` 交付的是一台只连回环
+   * 的宿主，与缺省那一档是同一件事。
+   * 位置在 `listen` 之前：写不进去就当场失败，不会先占住端口再说。
+   */
+  const local = options.host === LOOPBACK;
+  if (local) ensureLocalToken(new Credentials(app), paths.tokenFile);
+
+  /**
    * 停监听那一下只有 `listen` 交还之后才拿得到，而收尾要它、路由器又要收尾那两条过程的实现 ——
    * 于是这一格晚绑。服务起来之前不可能有人叫收尾：`host.shutdown` 得先有一条连接，信号处理在下面。
    */
@@ -258,9 +424,9 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   const pin = readVersionPin(paths.versionPinFile);
   if (pin?.version === hostVersion()) clearVersionPin(paths.versionPinFile);
   /*
-   * 启动之后的五行：地址（`listen` 已打）、版本、发现文件、日志目录、凭证文件。
-   * 凭证那一行今天只有路径：这个构建里没有凭证域，`run/token.v2` 没有任何写入者 —— 照着打是因为
-   * 那个位置就是将来要用的位置，而假装它已经能用比少一行更坏。
+   * 启动之后的五行：地址（`listen` 已打）、版本、发现文件、日志目录、凭证。
+   * 凭证那一行说两种事实：本机实例报那个文件的路径（`ensureLocalToken` 刚才确实写过），对外实例报
+   * 一句「怎么造一串」—— 对外那台的文件没有人写，报一条永远不出现的路径等于说假话。
    * 这里会出什么错：把地址打进日志而把发现文件写成另一个端口 —— `--port 0` 时只有实际绑上的
    * 那一个数是真地址，两处必须同源（上面那一份 `url`）。
    */
@@ -268,7 +434,9 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   writeStderr(`discovery file: ${paths.hostFile}`);
   writeStderr(`logs: ${paths.logs}`);
   writeStderr(
-    `credential file: ${paths.tokenFile} (not written yet: this build has no credential store)`,
+    local
+      ? `credential file: ${paths.tokenFile}`
+      : 'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
   );
 
   await waitForSignal();
@@ -291,11 +459,11 @@ async function printVersion(): Promise<number> {
 /**
  * 跑一条命令行，交回退出码（调用方把它交给 `process.exitCode`）。
  *
- * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 只在 `serve` 那一支
- * 用得上 —— `version` 与 `acp` 都不装根（`acp` 连的是已经起来的那一台）。
+ * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 只在 `serve` 与
+ * `token` 那两支用得上 —— `version` 与 `acp` 都不装根（`acp` 连的是已经起来的那一台）。
  *
- * 这里会出什么错：用法错（参数认不出、端口不是数字）与运行期失败必须分得开 —— 前者回 2 并打用法，
- * 后者回 1 并把栈打出来。混成一个码，脚本就只能靠句子猜是哪一种。
+ * 这里会出什么错：用法错（参数认不出、端口不是数字、`revoke` 缺 id）与运行期失败必须分得开 ——
+ * 前者回 2 并打用法，后者回 1 并把栈打出来。混成一个码，脚本就只能靠句子猜是哪一种。
  */
 export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Promise<number> {
   if (argv.includes("--help")) {
@@ -308,10 +476,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
     if (command === "serve") return await serve(parseOptions(options, true), deps);
     if (command === "acp") return await runAcp({ dataRoot: parseOptions(options, false).dataRoot });
     if (command === "version") return await printVersion();
-    if (command === "token") {
-      writeStderr("Cannot run token: it is not implemented yet");
-      return 1;
-    }
+    if (command === "token") return await runToken(parseTokenCommand(options), deps);
     throw new UsageError(`Cannot read command line: unknown command "${command}"`);
   } catch (cause) {
     if (cause instanceof UsageError) {

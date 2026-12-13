@@ -1,5 +1,6 @@
 /** 存储契约的内存实现：八组都用 Map 撑着，进程一重启全部消失。 */
 import type { AssetRow } from "../asset/records.js";
+import type { CredentialRow } from "../credential/records.js";
 import type { NoticeRow } from "../notice/records.js";
 import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from "../search/text.js";
 import type { SearchHit } from "../search/records.js";
@@ -42,10 +43,13 @@ function byPinnedThenUpdated(a: SessionRow, b: SessionRow): number {
 }
 
 /**
- * 通知行的次序：后落的在前，同一毫秒按 id 定序。
- * 这里会出什么错：只按 `createdAt` 排，同一次里连写的两条通知每次列出来的先后都可能不一样。
+ * 后落的排在前面，同一毫秒按 id 定序。
+ * 这里会出什么错：只按 `createdAt` 排，同一次里连写的两条行每次列出来的先后都可能不一样。
  */
-function byNewestThenId(a: NoticeRow, b: NoticeRow): number {
+function byNewestThenId(
+  a: { readonly createdAt: number; readonly id: string },
+  b: { readonly createdAt: number; readonly id: string },
+): number {
   if (a.createdAt !== b.createdAt) return b.createdAt - a.createdAt;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -65,6 +69,7 @@ export class MemoryStore implements Store {
   private readonly inboxRows = new Map<string, InboxSlot[]>();
   private readonly assetRows = new Map<string, AssetRow>();
   private readonly noticeRows = new Map<string, NoticeRow>();
+  private readonly credentialRows = new Map<string, CredentialRow>();
   /** (assetId, endpointId) → fileId：内存里没存源那段索引，两张 Map 就够了 */
   private readonly assetFiles = new Map<string, Map<string, string>>();
 
@@ -242,7 +247,21 @@ export class MemoryStore implements Store {
       }
     },
   };
-  readonly credentials: CredentialsStore = {};
+  readonly credentials: CredentialsStore = {
+    put: (row) => {
+      this.credentialRows.set(row.id, row);
+    },
+    get: (id) => this.credentialRows.get(id),
+    // 没有人明说摘要唯一：两行同摘要只可能来自同一串随机明文，而这一层与 sqlite 那一份都不拦它
+    // （那边是一条普通索引，不是唯一索引），两边的行为因此一致
+    byDigest: (digest) => {
+      for (const row of this.credentialRows.values()) {
+        if (row.digest === digest) return row;
+      }
+      return undefined;
+    },
+    list: () => [...this.credentialRows.values()].sort(byNewestThenId),
+  };
 
   /**
    * 搜索：线性扫一遍，判据与 sqlite 那一份逐条对应（那边是 FTS + `LIKE` + SQL 里截片段，
@@ -351,6 +370,7 @@ export class MemoryStore implements Store {
     this.inboxRows.clear();
     this.assetRows.clear();
     this.noticeRows.clear();
+    this.credentialRows.clear();
     this.assetFiles.clear();
   }
 }

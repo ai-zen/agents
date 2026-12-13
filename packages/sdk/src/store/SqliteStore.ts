@@ -9,6 +9,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { assetRowSchema } from "../asset/records.js";
+import { credentialRowSchema, type CredentialRow } from "../credential/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
@@ -39,6 +40,9 @@ const IN_MEMORY = ":memory:";
  * 这一版（4 → 5）加的是搜索：`messages` 上多了 `searchText` / `hidden` / `createdAt` 三列，
  * 以及 `messages_fts` 那份全文索引。加列必须重建，因为 `searchText` 是 JS 写进去的（新写入才有值），
  * 旧行的空串没法在库里补出来。
+ *
+ * 加一整张新表不必加一：`CREATE TABLE IF NOT EXISTS` 在旧库上补得出来，而加一等于把用户手里那份库
+ * 整份改名留档 —— 他打开看到的是一段空白，代价远大于收益。要加一的是「旧行填不出新格」那一类。
  */
 const SCHEMA_VERSION = 5;
 
@@ -138,6 +142,14 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS notices_order ON notices (createdAt DESC, id);
   CREATE INDEX IF NOT EXISTS notices_session ON notices (sessionId, createdAt DESC, id);
+
+  CREATE TABLE IF NOT EXISTS credentials (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    digest    TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.digest')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE INDEX IF NOT EXISTS credentials_digest ON credentials (digest);
 `;
 
 /**
@@ -494,7 +506,29 @@ export class SqliteStore implements Store {
       this.db.prepare("DELETE FROM notices WHERE sessionId = ?").run(sessionId);
     },
   };
-  readonly credentials: CredentialsStore = {};
+  readonly credentials: CredentialsStore = {
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO credentials (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    get: (id) => {
+      const value = jsonOfRow(
+        this.db.prepare("SELECT payload FROM credentials WHERE id = ?").get(id),
+      );
+      return value === undefined ? undefined : credentialRowSchema.parse(value);
+    },
+    byDigest: (digest) => {
+      const value = jsonOfRow(
+        this.db.prepare("SELECT payload FROM credentials WHERE digest = ?").get(digest),
+      );
+      return value === undefined ? undefined : credentialRowSchema.parse(value);
+    },
+    list: () => this.credentialRows("SELECT payload FROM credentials ORDER BY createdAt DESC, id"),
+  };
 
   /**
    * 搜索：与旧版同一套机制（`reference/agents/packages/host/src/modules/search/table.ts:62-137`）。
@@ -677,6 +711,14 @@ export class SqliteStore implements Store {
       .prepare(sql)
       .all(...bind)
       .map((row) => noticeRowSchema.parse(jsonOf(row)));
+  }
+
+  /** 同上，装着一行凭证 */
+  private credentialRows(sql: string, ...bind: string[]): CredentialRow[] {
+    return this.db
+      .prepare(sql)
+      .all(...bind)
+      .map((row) => credentialRowSchema.parse(jsonOf(row)));
   }
 
   /**

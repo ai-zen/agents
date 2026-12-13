@@ -2,6 +2,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { AssetRow } from "../asset/records.js";
+import type { CredentialRow } from "../credential/records.js";
 import type { NoticeRow } from "../notice/records.js";
 import type { MessageSearchScope, SearchHit } from "../search/records.js";
 import type { SessionRow } from "../session/records.js";
@@ -159,8 +160,23 @@ export interface AssetsStore {
   fileIdOf(assetId: string, endpointId: string): string | undefined;
 }
 
-/** 令牌行那一组。本域搬用时才填方法 */
-export interface CredentialsStore {}
+/**
+ * 令牌行那一组。这一组答的问题只有一条：这一串还认不认。
+ *
+ * 明文不进这一组 —— 收进来的行本来就没有明文那一格（`digest` 是它的 SHA-256），`byDigest` 收的也是
+ * 摘要。存储于是连「明文有没有可能写到盘上」这件事都不必判。
+ * 这里会出什么错：为了「认得出是哪一串」在行上补一格明文前缀 —— 那一格落盘之后，库文件就是一份
+ * 能直接拿去连的凭证清单。
+ */
+export interface CredentialsStore {
+  put(row: CredentialRow): void;
+  /** 这一行；id 认不出来就是 `undefined`（「这一条不存在」由调用点说） */
+  get(id: string): CredentialRow | undefined;
+  /** 摘要认出来的那一行；没有这一格就是没有这一串 */
+  byDigest(digest: string): CredentialRow | undefined;
+  /** 全部，后造的排在前面 */
+  list(): CredentialRow[];
+}
 
 /**
  * 搜索那一组：一条答「正文里有这个词的消息」，一条答「名字里有这个词的会话」。
