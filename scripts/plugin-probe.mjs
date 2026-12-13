@@ -130,7 +130,7 @@ try {
     "handoff.start",
     "handoff.cancel",
     "handoff.status",
-    "session.updateHandoff".replace("Handoff", "AutoHandoff"),
+    "session.updateAutoHandoff",
     "session.updateThresholds",
     "config.mcp.list",
     "config.mcp.update",
