@@ -1319,6 +1319,41 @@ export class Sessions {
   }
 
   /**
+   * 把一个项目里**活着的**会话按盘上现状重装一遍：换掉它们手上那几把工具，别的一动都不动。
+   *
+   * 这是 `TRD.md` §5.4 那一句的核心那一半：「刷新之后重装活着的会话是核心行为，不是插件：否则 `reload`
+   * 只对『下一次唤醒』有效，而那一次可能永远不来。」刷新（`workspace.reload`）换掉的是这个项目的
+   * 发现结果，而活着的执行体手上还握着上一次装配出来的那几把 —— 不重装，用户在 `tools/` 里新写的脚本
+   * 对一段长会话永远看不见。
+   *
+   * 换的方式是**原地更新那个数组**（`splice`），不是换一个新的执行体：
+   * - 身份不动：会话 id、历史、队列、两道闸、门与簿子都还长在同一个对象上；
+   * - 正在跑的那一轮不受影响：内核在发请求那一刻把 `tools` 映射成线上一份，在调工具那一刻按名字现查
+   *   —— 这一拍之后的下一次请求/下一次工具调用看到的是新的那一份，这就是「刷新」该有的粒度；
+   * - 装配失败的那一段跳过（它本来就没有 agent），不因为一段坏掉连累其余几段。
+   *
+   * 交回重装了几段：调用方（`workspace.reload` 与自动刷新那一档）拿它写进自己的那份账里 —— 线上
+   * `workspace.reload` 的出参是冻结的，所以那个数只进事件与日志，不进回执。
+   */
+  async reassemble(workspaceId?: string): Promise<number> {
+    let seated = 0;
+    for (const [id, live] of this.live) {
+      const row = this.row(id);
+      // 行没了（刚被删）或不是这个项目的：这一趟与它无关
+      if (row === undefined) continue;
+      if (workspaceId !== undefined && row.workspaceId !== workspaceId) continue;
+      const session = await this.liveIfAssembled(id, live);
+      if (session === undefined) continue;
+      const workspace = await this.app.workspaces.open(row.workspaceId);
+      // 模型用执行体上正握着的那一台：重装工具不该顺手把模型也换掉（换模型是 `setModel` 那一条）
+      const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
+      session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
+      seated += 1;
+    }
+    return seated;
+  }
+
+  /**
    * 停宿主那一刻：把**每一段活着**的会话收尾（`abort` → `kill`），有上界，交回没等到的那几段 id。
    *
    * 补的是旧版 `stop()` 里那一步（`reference/agents/packages/host/src/app.ts:748-800`：先

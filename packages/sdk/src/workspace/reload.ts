@@ -89,7 +89,7 @@ export type ReloadStage = "config" | "definitions" | "mcp";
  */
 export type WorkspaceReloadDeps = Pick<
   App,
-  "workspaces" | "config" | "definitions" | "sources" | "events" | "module"
+  "workspaces" | "config" | "definitions" | "sources" | "events" | "module" | "sessions"
 >;
 
 /** 一个来源这一趟报上来几条候选（按维计），以及这一趟它的发现抛错了没有 */
@@ -256,6 +256,16 @@ export async function reloadWorkspace(
   const changes = describeChanges(before.counts, after.counts, disconnected, contents);
   const changed = changes.length > 0;
 
+  /**
+   * ⑤ 把这个项目里**活着**的会话按新发现重装一遍（`TRD.md` §5.4：「刷新之后重装活着的会话是核心行为，
+   * 不是插件」——否则刷新只对「下一次唤醒」有效，而那一次可能永远不来）。
+   *
+   * 它落在这一趟的最后、读数之后：读数要说的是「盘上变成了什么」，而重装是「谁的手上跟着换」。
+   * 回执里**不**多一格：`workspace.reload` 的出参是冻结形状（§10），这个数只进下面那条事件与调用方
+   * 自己那份账。一段会话装不上只跳过他，不连累其余几段。
+   */
+  const seated = await app.sessions.reassemble(workspaceId);
+
   // 一条事实：这一段刷新完了（名字是 `events.ts` 里本来就有的那一个，此前没有谁发过它）
   app.events.emit({
     name: "workspace.refreshed",
@@ -265,6 +275,8 @@ export async function reloadWorkspace(
     changed,
     available: { ...after.counts },
     disconnected: [...disconnected],
+    // 这一趟重装了几段活着的会话（`0` 与「没有活物」是两件事：前者可能是有活物但都装不上）
+    seated,
   });
 
   return {
