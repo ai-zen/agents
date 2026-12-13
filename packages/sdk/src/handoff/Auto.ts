@@ -57,8 +57,9 @@ export interface AutoHandoffTarget {
  * 今天的前提，判不过就报一句失败通知，不退化成另一种执行者（旧版同一句：换一个接着写会把一次失败的
  * 交接显示成成功）。
  *
- * 换手那一趟会在交接那一批被取走那一拍关掉输出闸、收口时再开回来（`Document.closeGateForTrip` 与
- * `runDocument` 的收口），并且换完往新记忆里投一条「接着干」的系统指令（`Document.pushResumeInstruction`）：
+ * 换手那一趟会在交接那一批被取走那一拍关掉输出闸、收口时按收场处置它（`Document.closeGateForTrip` 与
+ * `runDocument` 的收口：成与失败开回来，用户按中断那一路停在关着，见账 4.11），并且换完往新记忆里投
+ * 一条「接着干」的系统指令（`Document.pushResumeInstruction`）：
  * 触发与产出之间因此可能多一个 `idle`，但那个 `idle` 上「正在交接」还立着（`endHandoff` 在收口最后一步），
  * 这一处不会再触发一次。
  */

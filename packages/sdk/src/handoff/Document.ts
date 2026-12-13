@@ -872,19 +872,25 @@ async function assertStartable(
  * 分岔只有一步：`document` 写完文档就收（片一那一路，一个字节都没动）；`swap` 写完再把记忆换掉
  *（`Swap.commitSwap`：存档行 → 改挂 → 新记忆 → 碰 `updatedAt` → 发一片 `_message_removed`）。
  *
- * 三条收场都要走收口：**闸开回来**（这一趟关过的那一道）、退出交接态、发一片
- * `_handoff { handingOff: false }`。留在交接态里的会话此后每一拍 `idle` 都会被自动交接跳过 —— 那不是
- * 「安静」，是这一段从此不再自动交接。
+ * 三条收场都要走同一处收口：退出交接态、发一片 `_handoff { handingOff: false }`，以及处置这一趟关过的
+ * 那道输出闸 —— **闸怎么处置三档不一**（判据在 `finally` 那一段）：成与失败把它开回来，被用户中断那一路
+ * 保持关着（账 4.11 的裁定）。留在交接态里的会话此后每一拍 `idle` 都会被自动交接跳过 —— 那不是「安静」，
+ * 是这一段从此不再自动交接。
  */
 async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise<void> {
   const kind = kindOf(request);
   /**
-   * 这一趟把输出闸关过没有。收口照这一格开回来，而**判据是「这一趟关的」，不是「此刻还在不在交接态」**：
-   * 取消会抢先把这一段从交接态里摘掉（`cancelHandoff` 先摘牌再中止），而闸是这一趟关的，也就只有这一趟
-   * 会开。旧版那个缝正在这儿 —— `cancel()` 关了闸，`finish()` 却因为「已经不在交接态」直接返回，那一段
-   * 此后永远不取新活，界面上只表现为「它不回复」（`reference/.../modules/handoff/service.ts:387-390`）。
+   * 这一趟把输出闸关过没有。判据是「这一趟关的」，不是「此刻还在不在交接态」：取消会抢先把这一段从
+   * 交接态里摘掉（`cancelHandoff` 先摘牌再中止），而闸是这一趟关的，于是也只有这一趟说得清该不该动它。
+   * 收口拿它与 `ending` 一起决定开不开（`finally` 那一段）。
    */
   let closedGate = false;
+  /**
+   * 这一趟的收场：成 / 被用户中断 / 失败。输出闸的处置按它分岔，三档里只有**被用户中断**那一档停在
+   * 暂停（账 4.11）。它只在这两处写：`try` 的最后一句记「成」，`catch` 里按取消判据分另外两档。
+   * 初值取「失败」的口径 —— 除了认得出的用户中断，其余一律按 4.25 把闸开回来。
+   */
+  let ending: "done" | "cancelled" | "failed" = "failed";
   /** 关闸那一处订的东西（`self` 那一档是一个 `outer-loop-start` 订阅）：收口时摘掉 */
   let stopWatchingRound: (() => void) | undefined;
   /** 换手那一档的现场：取消或失败要照它退回交接前（只写文档那一档没有这一格） */
@@ -924,6 +930,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
               sessionId: swapped.archivedSessionId,
             }),
     });
+    // 走完这一趟没出岔子：只写文档那一档写完就成，换手那一档换成了才算成（`swapped` 有值）
+    ending = "done";
   } catch (cause) {
     // 换手那一档：记忆没换成就是「退回交接前」。截掉这一趟多出来的消息（`self` 那一档的交接回合），
     // 取消连这份文档一起丢掉（旧版 `discardPartialFile`）；失败留下文档 —— 它是一份真写成了的东西
@@ -939,6 +947,10 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       });
     }
     if (isCancelled(cause, request.signal)) {
+      // 用户按了中断：这一趟的闸停在关着那一边（账 4.11 的裁定），收口不再碰它。
+      // 例外只有一种：记忆已经换掉了 —— 那一路没有可回滚的东西（`Swap.ts`：换完之后取消不再回滚，
+      // 改成把闸开回来），按成功那一档处置。
+      ending = swapped === undefined ? "cancelled" : "done";
       // 两档各是一整句字面量：没有原因的那一档不拼一个空括号
       const reason = cancelledReason(cause);
       app.notices.push({
@@ -953,6 +965,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       });
       return;
     }
+    // 不是用户按的停：这一档照 4.25 把闸开回来（只有中断回滚才停在暂停）
+    ending = "failed";
     app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
@@ -965,9 +979,20 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
     // 先摘关闸那一处订阅：此后这一段的 `outer-loop-start` 与这一趟无关（尤其要排在开闸与投那条
     // 「接着干」之前 —— 那一条不是交接指令，也不该被当成一次交接关闸）
     stopWatchingRound?.();
-    // 开闸排在出交接态之前：这两件事的先后对客户端没有意义（那一片在最后发），但对「此刻还在不在
-    // 交接态」的读者有意义 —— 闸开着、交接态还没摘的那一小段，正是「这一趟还在收尾」
-    if (closedGate) await openOutputGate(app, request.sessionId);
+    /**
+     * 输出闸只在「成」与「失败」两档开回来，**被用户中断那一路保持关着**（账 4.11、4.25）。
+     *
+     * 裁定原文（2026-12-14 仓主）：「回滚一定是用户行为；如果回滚之后又因为其他事件造成继续运行，
+     * 那才是真 BUG。」回滚只发生在人按中断的时候，所以按停之后这一段停在暂停状态、不替用户按「继续」。
+     * 这一档因此一件事都不做：闸本来就是关着的，`session.gates` 与列表那一行的 `outputPaused` 照实
+     * 读得到 —— 用户自己按的停，他知道，不必再为此发一条通知。
+     *
+     * 另外两档开回来是账 4.25：交接完这一段接着取新活；失败那一档同理，只有中断回滚才停在暂停。
+     *
+     * 开闸排在出交接态之前：这两件事的先后对客户端没有意义（那一片在最后发），但对「此刻还在不在
+     * 交接态」的读者有意义 —— 闸开着、交接态还没摘的那一小段，正是「这一趟还在收尾」
+     */
+    if (closedGate && ending !== "cancelled") await openOutputGate(app, request.sessionId);
     app.sessions.endHandoff(request.sessionId);
     // 换手成了：往新记忆里投一条「接着干」（旧版 `HandoffService.migrate` 里那一步，`:483-484`）。
     // **排在出交接态之后**：这一条要落库，而落库口（`Session.push`）在「换手期间不落库」那一格还在时
@@ -1123,8 +1148,9 @@ function closeOutputGate(session: Session): boolean {
 }
 
 /**
- * 把闸开回来：这一段接着取新活。收口时只要「这一趟关过」就调一次，**不看此刻还在不在交接态**
- * （旧版那个缝就是在这儿漏的，见 `runDocument` 里 `closedGate` 那一段）。
+ * 把闸开回来：这一段接着取新活。只有「这一趟关过」且收场是成或失败时才调，**不看此刻还在不在交接态**
+ *（取消会先把交接态摘掉）；被用户中断那一趟不调它，闸停在关着那一边（账 4.11，判据在 `runDocument`
+ * 的 `finally` 里）。
  *
  * 活物不在就什么都不做：用户在这一趟里删了会话、或者那一段被拆了，没有闸可开。
  */
