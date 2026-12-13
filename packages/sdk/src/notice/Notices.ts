@@ -11,7 +11,7 @@ import type { App } from "../app/App.js";
 import { configTranslator, type Translator } from "../i18n/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
-export type NoticeDeps = Pick<App, "store" | "sessions" | "config">;
+export type NoticeDeps = Pick<App, "store" | "sessions" | "config" | "events">;
 
 /** 写一条通知要给的几格：`durationMs: null` 是永久，`sessionId` 不给就是全局 */
 export interface NewNotice {
@@ -28,7 +28,7 @@ export class Notices {
    * `config.language` 那一格），所以 `config.update` 写完之后落库的下一条就是新语言，不必重启。
    *
    * 造在这里而不是让每个产生点自己造：产生点手里有的就是 `app.notices` 这一格
-   * （`guard/Guard.ts:58`、`definition/reload.ts:58`、`handoff/Document.ts:860` 这几处都是）。
+   * （`plugins/guard/Guard.ts:58`、`definition/reload.ts:58`、`handoff/Document.ts:860` 这几处都是）。
    * 这里会出什么错：把 `app.config.language` 的**值**在构造器里抄成一个字段传给 `createTranslator`。
    * 这个字段在构造器里造出来是安全的，正是因为它里面没有值 —— 只有一句「到时候问谁」。
    */
@@ -57,6 +57,15 @@ export class Notices {
     };
     this.app.store.notices.put(row);
     this.emit(row);
+    // 一条事实：通知栏变了（`events.ts` 里本来就有这个名字，此前没有谁发过它）。载荷是那几格
+    // 按 id 与档位分得开的东西，不带正文 —— 正文要读的人去 `notice.list`，两处各抄一份迟早对不上
+    this.app.events.emit({
+      name: "notice.changed",
+      noticeId: row.id,
+      level: row.level,
+      code: row.code,
+      sessionId: row.sessionId ?? null,
+    });
     return row;
   }
 
@@ -74,6 +83,9 @@ export class Notices {
   clear(sessionId?: string): void {
     if (sessionId === undefined) this.app.store.notices.clear();
     else this.app.store.notices.clearBySession(sessionId);
+    // 清这件事也有人要观察（例如「清完之后重读一次」）。`sessionId: null` 说的是「全部」，
+    // 与 `push` 那一格用同一个约定
+    this.app.events.emit({ name: "notice.cleared", sessionId: sessionId ?? null });
   }
 
   /**
@@ -88,6 +100,12 @@ export class Notices {
     const row = this.app.store.notices.get(id);
     if (row === undefined) return undefined;
     this.app.store.notices.delete(id);
+    // 同一件事的另一个粒度：一条被清掉了。带了 id，订阅者能分清是「这一条没了」还是「一片都空了」
+    this.app.events.emit({
+      name: "notice.cleared",
+      sessionId: row.sessionId ?? null,
+      noticeId: id,
+    });
     return row;
   }
 
