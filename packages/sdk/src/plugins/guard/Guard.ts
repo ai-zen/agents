@@ -148,7 +148,12 @@ export class Guard {
    */
   updateThresholds(sessionId: string, writes: ThresholdWrites): SessionWireRow {
     const row = this.app.sessions.patch(sessionId, {
-      handoff: { handoffThreshold: writes.handoffThreshold, guardThreshold: writes.guardThreshold },
+      // 袋子叫什么由这一侧给（核心不认识它，§9 末句）：`guard` 写的是交接那一袋里的两格 —— 它
+      // `requires: ["handoff"]`，认领方一定在
+      ext: {
+        key: "handoff",
+        changes: { handoffThreshold: writes.handoffThreshold, guardThreshold: writes.guardThreshold },
+      },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);
   }

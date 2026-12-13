@@ -104,6 +104,19 @@ export function extWithHandoff(
 export const handoffRowCells: RowCells = {
   key: HANDOFF_EXT_KEY,
   fold: (row) => handoffCellsOf(row),
+  /**
+   * 建行那一刻这三格写什么（`TRD.md` §4.2 的「模块声明自己的扩展字段」那一半）。
+   *
+   * 两条线落 `null`（跟随定义/出厂）；**开关按「谁建的这一段」**——旧版是两处各自写死的：人建的会话
+   * `autoHandoff: false`（`reference/.../modules/session/create.ts:63`：「人建的会话默认不自动交接」），
+   * 而对等会话反过来默认开（`reference/.../host/src/app.ts:422-425`：「撞线之后自动交班，不询问用户」）。
+   * 两处写死两个值，在这里折成一条判据：有 `lineage` 就是别人开的子会话，默认自动交接。
+   */
+  defaults: ({ lineage }) => ({
+    autoHandoff: lineage !== null,
+    handoffThreshold: null,
+    guardThreshold: null,
+  }),
 };
 
 /**

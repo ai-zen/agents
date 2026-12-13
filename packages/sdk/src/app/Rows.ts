@@ -18,6 +18,11 @@ import type { SessionRow } from "../session/records.js";
 /** 行有哪几种。今天只有会话行与定义；认领按这个维度分开，两边的键互不相干 */
 export type RowEntity = "session" | "definition";
 
+/** 建行那一刻认领方拿得到的事实：今天只有血缘（`null` = 人建的这段会话） */
+export interface RowCreationFacts {
+  readonly lineage: string | null;
+}
+
 /**
  * 一格认领：`ext` 里的哪一个键、以及「行 → 这一格的键值」怎么折。
  *
@@ -32,6 +37,14 @@ export interface RowCells {
    * 那一份 `ExtBag` 类型去接。
    */
   readonly fold: (row: { readonly ext: Record<string, unknown> }) => Record<string, unknown>;
+  /**
+   * 建行那一刻这一袋该有什么（不给就是「一袋空」）。
+   *
+   * 为什么缺省也归认领方：某一格的出厂值取决于建行时的那几个事实（例如「是不是另一段会话开出来的」
+   * 决定某个开关默认开不开），而那些事实只有把它建出来的那一处手里有。让核心自己算，就等于核心得
+   * 知道这一袋里每一格是什么意思 —— 那正是 `§9` 末句不许的那件事。
+   */
+  readonly defaults?: (created: RowCreationFacts) => Record<string, unknown>;
 }
 
 /**

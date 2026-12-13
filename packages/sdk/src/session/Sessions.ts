@@ -2,7 +2,7 @@ import { AgentError, generateMessageId } from "@ai-zen/agents-core";
 import type { AgentNS, Model } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
-import type { RowCells } from "../app/Rows.js";
+import type { RowCells, RowCreationFacts } from "../app/Rows.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import { DENY_ALL } from "../definition/Permissions.js";
 import { emitFact } from "../events.js";
@@ -121,32 +121,18 @@ export interface SessionPatch {
   readonly pinned?: boolean;
   readonly modelId?: string;
   readonly thinkingLevel?: string | null;
-  /** 交接那一模块认领的那三格（`ext.handoff`）：只改给到的，其余原样 */
-  readonly handoff?: HandoffCellWrites;
+  /**
+   * 写行上**模块认领的那几格**：`key` 是 `ext` 里那一袋的名字、`changes` 是那一袋里要改的格。
+   *
+   * 核心不知道任何一袋叫什么（`§9` 末句）：袋名由调用方给（今天调它的两处都在模块里），哪一袋归谁
+   * 认领由 `app.rows.claim` 那一口定。这一格从前叫 `handoff`、形状写死在核心，于是「袋子叫什么」
+   * 这件事被抄进了会话域 —— 与「不装那个模块就没有那几格」是同一条规矩的两半。
+   */
+  readonly ext?: {
+    readonly key: string;
+    readonly changes: Readonly<Record<string, unknown>>;
+  };
 }
-
-/**
- * 行上那三格的**写法**（交接这一模块认领的，`ext.handoff`）。
- *
- * 为什么这三格的形状写在这里、而不是借模块的类型：核心文件不 import 模块（`§9` 末句），而这三格同时
- * 是**线上行**的顶格（`session/records.ts` 的 `sessionWireRowSchema`：`autoHandoff` /
- * `handoffThreshold` / `guardThreshold`）—— 字段的宽窄本来就不是模块的内部形状，核心只说「哪三格可以
- * 单独改」。谁拥有它们由 `app.rows.claim` 那一口说（交接那一颗插件）。
- */
-export type HandoffCellWrites = {
-  readonly autoHandoff?: boolean;
-  readonly handoffThreshold?: number | null;
-  readonly guardThreshold?: number | null;
-};
-
-/**
- * 交接这一模块认领的那一袋扩展格（`ext.handoff`）。
- *
- * 这不是模块的名字，是**行上那一格**的名字：`SessionPatch` 里那三格就落在它里面（账 1.23），写口只有
- * {@link Sessions.patch} 一处。谁认领它、里面哪几格、读坏了取出厂值，都在认领方那一侧
- *（`handoff/cells.ts`）；核心只借出那一袋。
- */
-const HANDOFF_CELLS_BAG = "handoff";
 
 /**
  * 把「那一袋里要改的几格」叠上去，交回新的一袋。
@@ -172,20 +158,24 @@ function extBagWith(
 }
 
 /**
- * 新行那一刻的扩展格：认领了的袋各写一整袋出厂值，再叠上 `seed` 里给的那几格。
+ * 新行那一刻的扩展格：**每一个认领了的袋**都写一整袋出厂值，再叠上 `seed` 里给的那几格。
+ *
+ * 缺省由认领方给（`RowCells.defaults`），不由这里按袋名分派：某一格的出厂值取决于建行时的那几个事实
+ * （今天只有血缘），而那些事实只有这一处手里有 —— 所以这里把事实递过去，算式留在认领方那一侧
+ * （`§9` 末句：核心不知道任何一袋里每一格是什么意思）。
  *
  * 没认领的袋一个字都不写（§4.2：不装哪个模块，行上就没有它那几格）—— 所以这个函数不报错，
  * 「这台宿主没装那一颗」在这里是一件正常的事。
  */
 function seededExt(
   claims: readonly RowCells[],
+  created: RowCreationFacts,
   seed: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
 ): Record<string, unknown> {
   const ext: Record<string, unknown> = {};
-  for (const [bag, cells] of Object.entries(seed)) {
-    const claim = claims.find((one) => one.key === bag);
-    if (claim === undefined) continue;
-    ext[bag] = { ...claim.fold({ ext: {} }), ...cells };
+  for (const claim of claims) {
+    const fromClaim = claim.defaults?.(created) ?? claim.fold({ ext: {} });
+    ext[claim.key] = { ...fromClaim, ...(seed[claim.key] ?? {}) };
   }
   return ext;
 }
@@ -626,9 +616,9 @@ export class Sessions {
         changes.thinkingLevel === undefined ? row.thinkingLevel : changes.thinkingLevel,
       // 扩展格按认领的模块逐袋叠：整袋替换会把别的模块认领的那几个键一起清掉
       ext:
-        changes.handoff === undefined
+        changes.ext === undefined
           ? row.ext
-          : extBagWith(this.app.rows.claims("session"), row, HANDOFF_CELLS_BAG, changes.handoff),
+          : extBagWith(this.app.rows.claims("session"), row, changes.ext.key, changes.ext.changes),
       updatedAt: Date.now(),
     };
     this.app.store.sessions.put(next);
@@ -832,7 +822,9 @@ export class Sessions {
    *   在才算，见 {@link agentOf}）；那一格空着、或者它指的那条定义不在（手改 `config.json` 才
    *   会出现，写面已经校过）时退回占位 id，建会话不因此失败 —— 占位 id 在盘上没有文件，唤醒时按
    *   「定义不在」处置：空提示词、权限 `DENY_ALL`；
-   * - `autoHandoff`：这一段越线之后自动交接还是先问用户；不给就按血缘取（见下面 `ext` 那一格）。
+   * 模块认领的那几格**不在这里的参数里**：建行时按认领方给的缺省各写一整袋（{@link seededExt}），
+   * 认领方拿得到的事实只有 `lineage` 这一格 —— 「越线之后自动交接还是先问」这类出厂值归模块自己判
+   * （`§9` 末句：核心不知道任何一袋里每一格是什么意思）。
    *
    * 这里会出什么错：`updatedAt` 不给成 `createdAt`，列表的倒序会把这行排到别处去；
    * 先 `put` 再解析，失败之后那半行留在库里，重试一次就成了两段；或者给建子会话另写一条
@@ -843,8 +835,6 @@ export class Sessions {
     agentId?: string;
     modelId?: string;
     lineage?: string | null;
-    /** 自动交接开关：不给就按「谁建的这一段」（人建的关、对等会话开，见下面 `ext` 那一格） */
-    autoHandoff?: boolean;
   }): SessionRow {
     // 这一格先定下来：模型解析的第二级就是「这条定义绑的那台」，两处要是各取一次，行上那个 id
     // 与解析用的是哪条定义会分家
@@ -881,13 +871,11 @@ export class Sessions {
        * （`reference/.../host/src/app.ts:422-425`：「撞线之后自动交班，不询问用户」）。
        * 两处写死两个值，在这里折成一条判据：有 `lineage` 就是别人开的子会话，默认自动交接。
        *
-       * 写下去的是**那一袋的出厂份**（前两格由认领方的 `fold` 给，开关是这里的那一格）：造行这一刻
-       * 就把它写好，与旧版建行时一次写齐同一手。没装交接这一模块时这一袋不出现（§4.2）——
-       * 过线那边也就叠不出那三格
+       * 写下去的是**每一袋的出厂份**：算式在认领方那一侧（`RowCells.defaults`），这一处只把建行那一刻
+       * 的事实（`lineage`）递过去 —— 于是「开关按谁建的这段取」这条判据仍然只有一处实现，而核心不必
+       * 知道那一袋叫什么。没装那个模块时那一袋不出现（§4.2），过线那边也就叠不出它那几格
        */
-      ext: seededExt(this.app.rows.claims("session"), {
-        [HANDOFF_CELLS_BAG]: { autoHandoff: input.autoHandoff ?? input.lineage != null },
-      }),
+      ext: seededExt(this.app.rows.claims("session"), { lineage: input.lineage ?? null }, {}),
     };
     // 新建的一行由 `register` 入库并叫一声：列表页靠这一声实时看见「多了一段」。这一段的那条
     // `session.update` 流此刻还不存在（没有活物），`_session` 那一片因此发不到任何地方 —— 听见这件事

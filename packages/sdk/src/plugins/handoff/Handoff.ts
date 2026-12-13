@@ -81,7 +81,7 @@ export class Handoff implements HandoffGates {
    */
   updateAutoHandoff(sessionId: string, autoHandoff: boolean): SessionWireRow {
     const row = this.app.sessions.patch(sessionId, {
-      handoff: { autoHandoff },
+      ext: { key: "handoff", changes: { autoHandoff } },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);
   }

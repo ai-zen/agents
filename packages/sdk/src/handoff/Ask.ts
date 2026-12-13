@@ -39,6 +39,7 @@
  */
 import type { App } from "../app/App.js";
 import type { FormAnswer, FormSchema } from "../form/types.js";
+import { HANDOFF_EXT_KEY } from "./cells.js";
 import { startDocument, type HandoffMode } from "./Document.js";
 
 /**
@@ -175,7 +176,7 @@ function ask(app: AskDeps, book: AskBook, sessionId: string): Promise<HandoffCho
 export function noteDeclined(app: AskDeps, sessionId: string): void {
   bookOf(app).declined.add(sessionId);
   if (app.sessions.row(sessionId) === undefined) return;
-  app.sessions.patch(sessionId, { handoff: { autoHandoff: false } });
+  app.sessions.patch(sessionId, { ext: { key: HANDOFF_EXT_KEY, changes: { autoHandoff: false } } });
 }
 
 /**

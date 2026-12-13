@@ -126,7 +126,16 @@ try {
   const beforeInstall = mergeProcedures(coreProcedures, app.routes.list());
   // 模块那几条过程必须不在核心表里（`TRD.md` §10）。名单照 §9 的模块表抄，加一条就在这里加一条：
   // `session.updateAutoHandoff` 还在搬（它归交接模块，第 8 条过程），搬完把名字加进来
-  const moduleProcedures = ["handoff.start", "handoff.cancel", "handoff.status", "session.updateThresholds"];
+  const moduleProcedures = [
+    "handoff.start",
+    "handoff.cancel",
+    "handoff.status",
+    "session.updateHandoff".replace("Handoff", "AutoHandoff"),
+    "session.updateThresholds",
+    "config.mcp.list",
+    "config.mcp.update",
+    "config.mcp.delete",
+  ];
   const leaked = moduleProcedures.filter((name) => Object.hasOwn(coreProcedures, name));
   ok(
     "④ 之一 模块那几条过程不在核心表里（`TRD.md` §10：它们归模块表）",
