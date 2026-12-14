@@ -24,6 +24,8 @@ import type { Agent, ChatRequest, ModelDeclaration, Tool } from "@ai-zen/agents-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../app/App.js";
+import type { EndpointModelOptions } from "../../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
@@ -168,15 +170,41 @@ const slowSource: Source = {
 };
 
 /**
+ * 用例登记的那一族（`models[].family` 指到这里）：`resolveModel` 按名字查表造模型，这是用例唯一一条
+ * 「让这一段用某台指定的模型」的合法缝 —— 根上没有第二个口子（`AppDeps.model` 已经删了）。
+ *
+ * 造出来的是**用例手里那一台**：这一块有几条判据读它身上的 `requests`（「第二次请求里有什么」），
+ * 换一个实例就什么都读不到。所以这一族是个构造器，把交进来的实例原样交回去。
+ */
+const POLLING_FAMILY = "test-polling";
+
+function useModel(model: Model): void {
+  MODEL_FAMILIES[POLLING_FAMILY] = function () {
+    return model;
+  } as unknown as new (input: EndpointModelOptions) => Model;
+}
+
+/** 一份配置：一条端点 + 一条模型 + 全局默认，三级里第三级指着这一族 */
+const POLLING_CONFIG = {
+  endpoints: [{ id: "polling", baseUrl: "http://127.0.0.1:1/v1", apiKey: "async-tasks-test" }],
+  models: [
+    { id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY },
+  ],
+  defaultModel: "polling",
+};
+
+/**
  * 一份台面：临时数据根 + 真装配起来的根，外加一条写好的定义。
  *
  * 定义里四维一律 `allow: ["*"]`：这一段会话要能看见后台任务那两把（权限那一道不过，模型手上就没有
- * 它们，这一块就什么都验不到）。模型是注入的那一台 —— `config` 一份键都没有时，`Sessions.pickModel`
- * 用的就是 `AppDeps.model` 这一格。
+ * 它们，这一块就什么都验不到）。模型由 `resolveModel` 按配置里那个 `family` 造，造出来的就是交进
+ * 来的那一台替身。
  */
 async function testbed(
   model: Model,
 ): Promise<{ readonly root: string; readonly app: App; readonly cwd: string }> {
+  // 先把这一族登记上：`testbed` 建完会话就要解析模型，登记得在 `wake` 之前
+  useModel(model);
   const root = await tempDir("agents-async-tasks-");
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
@@ -204,15 +232,18 @@ async function testbed(
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({}), write: async () => {} },
+    config: { read: async () => POLLING_CONFIG, write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
-    model,
   });
   // 插件清单：这一块只装它自己，外加用例自己那把 `slow`（出厂的其余几颗与这一块无关）
   app.install(asyncTasks);
   app.sources.register(slowSource);
+  // 配置与定义要读进来：模型走三级解析（第一、二级都在这一份里）。不调 `App.start()`：
+  // 那一趟会顺着出厂清单把上面刚写好的定义重写一遍（`ensureDefaultAgent`）
+  await app.config.reload();
+  await app.definitions.load();
   opened.push({ root, app });
   return { root, app, cwd };
 }

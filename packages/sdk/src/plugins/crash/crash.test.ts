@@ -22,6 +22,8 @@ import type { AgentNS, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
+import type { EndpointModelOptions } from "../../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
@@ -40,6 +42,7 @@ afterEach(async () => {
 /** 那个连不上的地址：替身不真的发请求，它只是把同一句话放进错误里 */
 const BROKEN_URL = "http://127.0.0.1:1/v1";
 
+
 /**
  * 一台一定失败的模型：`run` 一被调到就抛 `AgentError("request-failed")`，与真端点连不上时内核收到
  * 的那一类错误同一个码、同一句话的形状。
@@ -50,6 +53,14 @@ const BROKEN_URL = "http://127.0.0.1:1/v1";
 class BrokenModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly id = "broken";
   readonly declaration: ModelDeclaration = { input: ["text"], tools: false };
+
+  /**
+   * 造它的那一格（`id` / `baseUrl` / 钥匙 / 声明）一格都不用：这台不连网，失败由它自己给。
+   * 收下这一格是因为 `resolveModel` 按族造模型时就是这么造的（`EndpointModelOptions`）。
+   */
+  constructor(readonly options: EndpointModelOptions) {
+    super();
+  }
 
   async *run(): AsyncIterable<AgentNS.Delta> {
     throw new AgentError("request-failed", `连不上「${BROKEN_URL}/chat/completions」：fetch failed`);
@@ -69,6 +80,23 @@ class BrokenModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
     throw error;
   }
 }
+
+/**
+ * 用例登记的那一族（`models[].family` 指到这里）：`resolveModel` 按名字查表造模型，这是用例唯一
+ * 一条「让这一段用某台指定的模型」的合法缝 —— 根上没有第二个口子（`AppDeps.model` 已经删了）。
+ * 表是进程里那一张，用例文件之间各自隔离（vitest 按文件起 worker）。
+ */
+const BROKEN_FAMILY = "test-broken";
+
+/** 一条模型的族名是唯一要写下的形状知识：表里没有这个名字，解析那一刻就报「这一版没有它的实现」 */
+MODEL_FAMILIES[BROKEN_FAMILY] = BrokenModel;
+
+/** 一份配置：一条端点 + 一条模型 + 全局默认，三级里第三级指着上面那台替身 */
+const BROKEN_CONFIG = {
+  endpoints: [{ id: "broken", baseUrl: BROKEN_URL, apiKey: "crash-test" }],
+  models: [{ id: "broken", endpointId: "broken", modelName: "broken", family: BROKEN_FAMILY }],
+  defaultModel: "broken",
+};
 
 /**
  * 一份台面：临时数据根（含一条定义）+ 真装配起来的根，只装 `crash` 这一颗。
@@ -101,14 +129,18 @@ async function testbed(): Promise<{
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    // 一份键都没有的配置：`Sessions.pickModel` 于是用 `AppDeps.model` 那一格（就是上面那台替身）
-    config: { read: async () => ({}), write: async () => {} },
+    // 一条配置里真有这条模型（端点、模型、默认三级都指它）：模型由 `resolveModel` 按 `family` 造，
+    // 造出来的就是上面那台一定失败的替身。根上没有任何「没有配置就换一台」的口子
+    config: { read: async () => BROKEN_CONFIG, write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
-    model: new BrokenModel(),
   });
   app.install(crash);
+  // 配置与定义要读进来：模型走三级解析（第一、二级都在这一份里），那三处读的是内存里这一份。
+  // 不调 `App.start()`：那一趟会顺着出厂清单把上面刚写好的定义重写一遍（`ensureDefaultAgent`）
+  await app.config.reload();
+  await app.definitions.load();
   opened.push({ root, app });
   return { root, app, cwd, dataRoot: paths.dataRoot };
 }
