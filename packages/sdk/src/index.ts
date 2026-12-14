@@ -261,7 +261,6 @@ export { lastPromptTokens } from "./session/usage.js";
 export { EXCERPT_CHARS, lastAssistantAnswer, lastAssistantExcerpt } from "./session/excerpt.js";
 export {
   CREATE_SESSION_TOOL,
-  PEER_SESSION_TOOL_NAMES,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,

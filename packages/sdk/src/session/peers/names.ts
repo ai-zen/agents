@@ -29,14 +29,6 @@ export const POST_MESSAGE_TOOL = "post_message";
 /** `wake_session`：给一段没有 agent 的会话把 agent 起回来（可选带一句话） */
 export const WAKE_SESSION_TOOL = "wake_session";
 
-/** 本层贡献的候选名（顺序即展示顺序） */
-export const PEER_SESSION_TOOL_NAMES = [
-  CREATE_SESSION_TOOL,
-  READ_SESSION_STATUS_TOOL,
-  POST_MESSAGE_TOOL,
-  WAKE_SESSION_TOOL,
-] as const;
-
 /**
  * 忙不忙 —— 只读的观测值，就是 core 的 `agent.state` 那三格，名字不改：`working` / `pending` / `idle`。
  *
