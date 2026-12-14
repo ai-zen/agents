@@ -187,7 +187,8 @@ function hostHandlers(app: App): HandlersOf<typeof hostProcedures> {
      * 三件事 SDK 一件也做不了，它连「自己是不是一个进程」都不知道。
      *
      * 这里给的是「装了生命周期端口的宿主」之外的默认答复：一条结构化的 `unsupported`，不是抛。
-     * 真宿主在处理器表里用同名那一格把这条盖掉（`packages/sdk/src/host/cli.ts` 的那一张表）；
+     * 真宿主在处理器表里用同名那一格把这条盖掉（`packages/host/src/cli.ts` 的 `serve` 交给 `listen` 的
+     * 那一张表）；
      * 没盖的宿主（用例、脚本、别人的装配）收到这条调用时，该看到的正是「这台宿主不会停」，
      * 而不是一个 `internal`。
      *

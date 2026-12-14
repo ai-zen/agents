@@ -130,6 +130,11 @@ export type { ThresholdTarget, ThresholdsDeps } from "./plugins/handoff/threshol
 export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
 export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Credentials } from "./credential/Credentials.js";
+/**
+ * 本机实例那一串凭证的交付（写进数据根下的 `run/`）：起服务的那一侧（`packages/host/src/cli.ts` 的
+ * `serve`）要用它 —— 「本机实例交付、对外实例不写」这条业务在这一层，命令行只决定该不该调。
+ */
+export { ensureLocalToken } from "./credential/local.js";
 export type { CredentialRow } from "./credential/records.js";
 export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";
@@ -147,7 +152,8 @@ export { crash } from "./plugins/crash/index.js";
  * 升级那一颗（`TRD.md` §9 的 `upgrades` 那一行）：`app.upgrades` 与 `host.upgrade` 一起装、一起消失。
  *
  * 它是**工厂**、不是现成的常量，与别的那几颗不同：它要宿主交一样东西 —— 退出能力（模块只说「请以 75
- * 退」，`process.exit` 只有宿主做得到）。装它的那一处是 `host/cli.ts` 的 `serve`（它手上才有那个进程）。
+ * 退」，`process.exit` 只有宿主做得到）。装它的那一处是宿主的命令行（`packages/host/src/cli.ts` 的
+ * `serve`，它手上才有那个进程）。
  */
 export { upgrades } from "./plugins/upgrades/index.js";
 export type { UpgradesOptions } from "./plugins/upgrades/index.js";

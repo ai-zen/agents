@@ -1,28 +1,36 @@
 /**
  * 宿主的命令行：五个子命令、数据根与端口的解析、起服务、信号、收尾。
  *
- * 这一层在 SDK 里，因为它与「这一份产品叫什么、装哪些过程」无关：换一个产品（另一套装法、另一组
- * 缺省值）走的还是同一串子命令与同一条收尾路。产品那一侧只剩一件它说得出来的事 —— 这一台的根怎么
- * 装配（哪一份库、哪一份字节、哪一份配置、哪个缺省模型），由 {@link HostCliDeps.assemble} 交进来。
+ * 这一层在宿主包里，因为它是**这一台产品的命令行**：用法串、子命令分派、启动那五行、信号与退出码都
+ * 是产品对外的样子。业务与默认实现那一侧在 SDK（`@ai-zen/agents-sdk/host` 的数据根、版本、pin 与停机
+ * 次序，`@ai-zen/agents-sdk` 的根与会话）：换一个产品（另一套装法、另一组缺省值）走的还是同一串子命令
+ * 与同一条收尾路。产品那一侧只剩一件它说得出来的事 —— 这一台的根怎么装配（哪一份库、哪一份字节、
+ * 哪一份配置、哪个缺省模型），由 {@link HostCliDeps.assemble} 交进来，实现在同包的 `index.ts`。
  *
- * 这里会出什么错：把「装配根」也搬进来，SDK 就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
- * 那是 `packages/host` 的决定，搬过来之后两边只能靠猜。
+ * 这里会出什么错：把「装配根」也搬进来，命令行就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
+ * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
-import { readFile } from "node:fs/promises";
-
-import { runAcp } from "../acp/index.js";
-import { coreHandlers, coreProcedures } from "../api/coreProcedures.js";
-import type { App } from "../app/App.js";
-import { writeJsonFile } from "../config/bootstrap.js";
-import type { ConfigFile } from "../config/Config.js";
-import { Credentials } from "../credential/Credentials.js";
-import { ensureLocalToken } from "../credential/local.js";
-import type { CredentialRow } from "../credential/records.js";
-import { upgrades } from "../plugins/upgrades/index.js";
-import { isProcessAlive, listen, readHostFile, type Listening } from "../server/index.js";
-import { createHostLifecycle, lifecycleHandlers } from "./lifecycle.js";
-import { pathsFor, resolveDataRoot, type HostPaths } from "./paths.js";
-import { hostVersion, hostVersions, type Versions } from "./version.js";
+import { runAcp } from "@ai-zen/agents-sdk/acp";
+import {
+  Credentials,
+  coreHandlers,
+  coreProcedures,
+  ensureLocalToken,
+  upgrades,
+  type App,
+  type CredentialRow,
+} from "@ai-zen/agents-sdk";
+import {
+  createHostLifecycle,
+  hostVersion,
+  hostVersions,
+  lifecycleHandlers,
+  pathsFor,
+  resolveDataRoot,
+  type HostPaths,
+  type Versions,
+} from "@ai-zen/agents-sdk/host";
+import { isProcessAlive, listen, readHostFile, type Listening } from "@ai-zen/agents-sdk/server";
 
 /** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
 const LOOPBACK = "127.0.0.1";
@@ -279,34 +287,6 @@ function formatCredential(row: CredentialRow): string {
   return row.note === "" ? `${row.id}  ${status}` : `${row.id}  ${status}  ${row.note}`;
 }
 
-/**
- * 配置文件那一份读写口：读文件、写文件，文件不在就给一份空文档。
- * 归一化、出厂恢复与托管同步不在这里 —— 那是 `config/bootstrap.ts` 的事，`App.start()` 在第一次
- * 读之前已经跑过那一趟，所以这里读到的是已经播种与同步过的那一份。
- *
- * 落盘用 SDK 的 `writeJsonFile`（同一份「临时文件 + rename」）：配置面现在有写口了
- * （`config.endpoints.create` 那一组 → `Config.patch()` → 这一处），半份 `config.json` 落盘就是
- * 一份读不出来的配置，下一次启动会被当成坏文件改名留档。写它这一步不该由宿主另写一份。
- *
- * 这里会出什么错：写回去的是调用方给的整份文档，谁少给一格，磁盘上那一格就没了 —— 所以 `Config.patch`
- * 先现读磁盘、只盖补丁给出来的那几格（`config/Config.ts` 的 `patch`）。
- */
-export function configFileAt(path: string): ConfigFile {
-  return {
-    async read(): Promise<unknown> {
-      try {
-        return JSON.parse(await readFile(path, "utf8")) as unknown;
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
-        throw cause;
-      }
-    },
-    async write(document: unknown): Promise<void> {
-      await writeJsonFile(path, document);
-    },
-  };
-}
-
 /** 挂住到收到一次中断信号；第二次信号走默认处置，不再触发第二遍收尾 */
 async function waitForSignal(): Promise<void> {
   await new Promise<void>((resolve) => {
@@ -323,7 +303,7 @@ async function waitForSignal(): Promise<void> {
 /**
  * 产品那一侧交进来的那一样：怎么装配这一台的根。
  *
- * 只有这一件 SDK 说不出来 —— 其余（子命令、端口、信号、收尾、ACP、出网）都在这一层里。
+ * 只有这一件命令行说不出来 —— 其余（子命令、端口、信号、收尾、ACP、出网）都在这一层里。
  */
 export interface HostCliDeps {
   readonly assemble: (at: AssembleAt) => AssembledApp | Promise<AssembledApp>;
@@ -384,7 +364,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   });
 
   /*
-   * 升级那一颗装在这里，不装在产品清单里（`packages/host` 的 `PRODUCT_PLUGINS`）：它要的是**这个进程**
+   * 升级那一颗装在这里，不装在产品清单里（同包 `index.ts` 的 `PRODUCT_PLUGINS`）：它要的是**这个进程**
    * 的退出能力 —— 模块只说「请以这个码退」，`process.exit` 只有宿主做得到，所以它是 `runHostCli` 装的那
    * 一颗，不是「这一份产品预装什么」那条决定（§12 那条决定是插件清单，这一颗要的是装配现场才拿得到的
    * 一样东西）。

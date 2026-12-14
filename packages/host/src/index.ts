@@ -1,13 +1,21 @@
 /**
  * 宿主的入口：这一台跑哪个数据根、听哪个端口、装哪些过程 —— 产品决定全在这几行。
  *
- * 子命令、数据根与端口的解析、信号、收尾、升级、出网、ACP 都在 SDK 里（`@ai-zen/agents-sdk/host` 的
- * `runHostCli`）。这一份只回答一件 SDK 说不出来的事：这一台的根怎么装配 —— 哪一份库、哪一份字节、
- * 哪一份配置、没有配置时用哪个模型。
+ * 同包有两个文件，各自回答一个问题：
  *
- * 这里会出什么错：把子命令或收尾也搬回来，就又有两处各自解释「Ctrl-C 该做什么」；搬空之后这个包只剩
- * `package.json` 与 `rolldown.config.mjs`（打成一个文件、`tsc` 只出声明）。
+ * - `cli.ts` —— 「命令行这一句怎么解释、起来之后怎么跑完」：用法串、参数解析、子命令分派、起服务与
+ *   启动那五行、信号、退出码映射。它从 `argv` 走到一个退出码，不知道这一台装的是什么。
+ * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份配置、没有配置时用哪个模型、装哪些
+ *   插件。它只交给 `cli.ts` 一样东西：`assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
+ *
+ * 分开的判据是改动方向：换一套装法（桌面端、另一个发行版）改这一份，一行 `cli.ts` 也不用动；改子命令
+ * 或退出码改 `cli.ts`，一行产品决定也不用动。合成一个文件的话，两者会在同一个 `serve()` 里接上，
+ * 「哪一行是产品、哪一行是用法」就只能靠读。
+ *
+ * 这里会出什么错：把子命令或收尾也搬回来，就又有两处各自解释「Ctrl-C 该做什么」。
  */
+import { readFile } from "node:fs/promises";
+
 import {
   App,
   ChatCompletionsModel,
@@ -25,8 +33,41 @@ import {
   subAgents,
   unknownToolHint,
   userTools,
+  writeJsonFile,
+  type ConfigFile,
 } from "@ai-zen/agents-sdk";
-import { configFileAt, runHostCli } from "@ai-zen/agents-sdk/host";
+import { runHostCli } from "./cli.js";
+
+/**
+ * 配置文件那一份读写口：读文件、写文件，文件不在就给一份空文档。
+ * 归一化、出厂恢复与托管同步不在这里 —— 那是 SDK `config/bootstrap.ts` 的事，`App.start()` 在第一次
+ * 读之前已经跑过那一趟，所以这里读到的是已经播种与同步过的那一份。
+ *
+ * 它在宿主的入口这一份而不是 `cli.ts`：交的是「这一台的配置在哪个文件」（`paths.configFile`），属于
+ * 装配这一步；命令行只用结果（把 `ConfigFile` 交给 `App`），从不问文件在哪。
+ *
+ * 落盘用 SDK 的 `writeJsonFile`（同一份「临时文件 + rename」）：配置面现在有写口了
+ * （`config.endpoints.create` 那一组 → `Config.patch()` → 这一处），半份 `config.json` 落盘就是
+ * 一份读不出来的配置，下一次启动会被当成坏文件改名留档。写它这一步不该由宿主另写一份。
+ *
+ * 这里会出什么错：写回去的是调用方给的整份文档，谁少给一格，磁盘上那一格就没了 —— 所以 `Config.patch`
+ * 先现读磁盘、只盖补丁给出来的那几格（`config/Config.ts` 的 `patch`）。
+ */
+function configFileAt(path: string): ConfigFile {
+  return {
+    async read(): Promise<unknown> {
+      try {
+        return JSON.parse(await readFile(path, "utf8")) as unknown;
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
+        throw cause;
+      }
+    },
+    async write(document: unknown): Promise<void> {
+      await writeJsonFile(path, document);
+    },
+  };
+}
 
 /**
  * 这一台用的模型：地址与钥匙从环境变量读，两样都在才有模型。
