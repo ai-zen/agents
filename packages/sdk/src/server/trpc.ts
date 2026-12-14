@@ -17,12 +17,10 @@ import type {
   TRPCError,
   TRPC_ERROR_CODE_KEY,
 } from "@trpc/server";
-import { applyWSSHandler } from "@trpc/server/adapters/ws";
 import {
   TRPC_ERROR_CODES_BY_KEY,
   getStatusCodeFromKey,
 } from "@trpc/server/unstable-core-do-not-import";
-import { WebSocketServer } from "ws";
 
 import type { ProcedureTable, HandlerContext } from "../link/Procedures.js";
 import { mergeProcedures } from "../link/Procedures.js";
@@ -272,46 +270,22 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     handlers: { ...options.handlers, ...app.routes.handlers() },
   });
 
-  const wss = new WebSocketServer({ host, port });
-  await new Promise<void>((resolve, reject) => {
-    wss.once("listening", () => resolve());
-    wss.once("error", reject);
-  });
-
-  const address = wss.address();
-  if (address === null || typeof address === "string") {
-    wss.close();
-    throw new Error(`WebSocket 服务没有交回一个端口：${String(address)}`);
+  // ws 那一层从根上取（`AppDeps.serve`）：这一层只交「听哪儿、挂哪条路由、一条连接的现场是什么」，
+  // 不认识 `WebSocketServer`，也不认识 tRPC 的 ws 适配器 —— 换一个 ws 实现改的是那一格。
+  // 缺这一格在这里报：只有真的要起服务的地方才需要它，而在别处猜一个实现就是替产品决定用哪个 ws
+  const serve = app.serve;
+  if (serve === undefined) {
+    throw new Error(
+      "起不了服务：这颗根上没有 serve 那一格（`AppDeps.serve`）。装配方交 ws 那一台（`wsServe()`）或自己那份",
+    );
   }
-  const actualPort = address.port;
-
-  /**
-   * 停监听：先断连接再关服务（关服务那一步只等自己，不等对端），且只做一次 —— 收尾那一路与
-   * `close()` 都可能走到这里。
-   */
-  let closing: Promise<void> | undefined;
-  const closeListening = (): Promise<void> => {
-    closing ??= (async () => {
-      for (const client of wss.clients) client.terminate();
-      await new Promise<void>((resolve, reject) => {
-        wss.close((cause) => (cause === undefined ? resolve() : reject(cause)));
-      });
-    })();
-    return closing;
-  };
-
-  applyWSSHandler({
-    wss,
+  const serving = await serve.listen({
+    host,
+    port,
     router,
-    /**
-     * 现场两格：根，以及「这条连接还在不在」。
-     *
-     * 那个信号取 `info.signal`，也就是 ws 适配器在**连接**上那一个：它随 socket 关闭而中止。tRPC 交给
-     * resolver 的那一格（`opts.signal`）是每条消息一个的，只有 `subscription.stop` 会中止它 —— 一个正在
-     * 跑的 mutation 客户端断开时它不会响，所以不能用那一格。
-     */
-    createContext: ({ info }): HostApiContext => ({ app, signal: info.signal }),
+    contextOf: ({ signal }): HostApiContext => ({ app, signal }),
   });
+  const actualPort = serving.port;
 
   const url = `ws://${host}:${actualPort}`;
   say(`listening on ${url}`);
@@ -330,7 +304,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
       startedAt: new Date().toISOString(),
     });
   } catch (cause) {
-    await closeListening();
+    await serving.close();
     throw cause;
   }
 
@@ -338,6 +312,6 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     url,
     port: actualPort,
     router,
-    close: closeListening,
+    close: serving.close,
   };
 }

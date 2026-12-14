@@ -11,6 +11,12 @@ export { App } from "./app/App.js";
  */
 export { coreIds, globalFetch, stderrLog, systemClock } from "./app/ports.js";
 export type { Clock, Fetch, Ids, Log } from "./app/ports.js";
+/**
+ * 监听那一格（`TRD.md §3.2`）：形状在 `app/serve.ts`，默认实现是 `ws` 那一台（`server/ws.ts`）。
+ * 装配方交的是实现，不是形状 —— `packages/host` 的 `assemble` 交 `wsServe()`。
+ */
+export { wsServe } from "./server/ws.js";
+export type { Serve, ServeListen, Serving } from "./app/serve.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type {
   ConfigEndpoint,

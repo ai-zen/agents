@@ -24,6 +24,7 @@ import type { ProcedureTable } from "../link/Procedures.js";
 import type { Handler, Listening } from "../server/trpc.js";
 import { listen } from "../server/trpc.js";
 import { Routes } from "../app/Routes.js";
+import { wsServe } from "../server/ws.js";
 import { HostError } from "../link/hostError.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
 import { connectHostApi } from "./connectHostApi.js";
@@ -98,9 +99,10 @@ async function startHost(): Promise<{ listening: Listening; dir: string }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-connect-host-"));
   const listening = await listen({
     // 这两条过程的实现一格根都不用：用例要看的是过线那一趟，不是业务（与 `server/trpc.test.ts` 同一个口径）。
-    // 根上只摆 `listen` 真会读的那一格：插件登记的过程表（`app.routes`）—— 一块不用的根也得是真的，
-    // 摆一个空对象进去，`listen` 会在读这一格时当场炸，而那与这一份用例要验的事无关
-    app: { routes: new Routes() } as unknown as App,
+    // 根上只摆 `listen` 真会读的那两格：插件登记的过程表（`app.routes`）与 ws 那一层（`app.serve`）——
+    // 一块不用的根也得是真的，摆一个空对象进去，`listen` 会在读这几格时当场炸，而那与这一份用例要
+    // 验的事无关。`serve` 交的是产品那一份（`wsServe`）：这条用例要看的就是一条真 ws
+    app: { routes: new Routes(), serve: wsServe() } as unknown as App,
     host: "127.0.0.1",
     port: 0,
     procedures,

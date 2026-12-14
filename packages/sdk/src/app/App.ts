@@ -31,6 +31,7 @@ import {
   type Ids,
   type Log,
 } from "./ports.js";
+import type { Serve } from "./serve.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
 export interface Paths {
@@ -117,6 +118,15 @@ export interface AppDeps {
    */
   readonly fetch?: Fetch;
   /**
+   * 监听那一格（`TRD.md §3.2`）：起一条 ws 服务、把路由挂上去。
+   *
+   * 与上五格不同的是 **sdk 不内置默认实现**：别的几格一句话就能给（系统钟、内核那串 id、stderr、
+   * 进程里那个 `fetch`），而 ws 那一台要把 `ws` 拖进包根 —— 那正是包根不该有的依赖（`server-client`
+   * 那一份注释说的同一件事）。所以它是 `ws` 实现自己的选择：`packages/host` 交 `wsServe()`，
+   * 只在进程里跑、从不起服务的根（用例、自验脚本）不交，`listen()` 那一刻报缺格。
+   */
+  readonly serve?: Serve;
+  /**
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
@@ -186,6 +196,11 @@ export class App {
    * 搬进根之前它们是直接的全局 `fetch`。
    */
   readonly fetch: Fetch;
+  /**
+   * ws 那一层（`TRD.md §3.2`）：`server/trpc.ts` 的 `listen()` 只问它，不认识 ws 实现。
+   * 装配方不交就没有这一格 —— 起服务那一刻报「缺这一格」，不是在这里替谁造一台。
+   */
+  readonly serve: Serve | undefined;
   readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
@@ -263,6 +278,7 @@ export class App {
     this.ids = deps.ids ?? coreIds;
     this.log = deps.log ?? stderrLog;
     this.fetch = deps.fetch ?? globalFetch;
+    this.serve = deps.serve;
     this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.events = new Events(this.log);

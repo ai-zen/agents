@@ -30,6 +30,7 @@ import { subAgents } from "../src/plugins/subagents/index.js";
 import { userTools } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
+import { wsServe } from "../src/server/ws.js";
 import type { FactoryDocuments } from "../src/app/seed.js";
 import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
 import { MemoryStore } from "../src/store/MemoryStore.js";
@@ -196,6 +197,8 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     config: { read: async () => ({}), write: async () => {} },
     paths,
     seed: testSeed(),
+    // 用例台面要能起服务（`server-client`、`app/Plugin` 那两条用例真的绑一个端口）：交的是产品那一份
+    serve: wsServe(),
   });
   // 用例台面本身就是一台宿主：清单与 `packages/host` 那一份同一组、同一序（`App` 一个插件都不装）。
   // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子。
