@@ -9,7 +9,7 @@
 
 只报用户看得见的行为。内部类名、表结构、方法签名不进这张表；「怎么实现」在 `TRD.md`。
 
-第三列是 PRD 落点（第几册第几节），不是代码路径。重构期间每搬完一块，在这一行末尾追加「新落点」。全表 238 行在 2026-12-14 这一轮填齐，第五格只有四种写法，四档按 A / B / C / D 记：
+第三列是 PRD 落点（第几册第几节），不是代码路径。重构期间每搬完一块，在这一行末尾追加「新落点」。全表 239 行（2026-12-14 那一轮填齐 238 行，2026-12-15 审计按旧版代码补 5.24 一行），第五格只有四种写法，四档按 A / B / C / D 记：
 
 - **A 本仓已有**：写文件与函数（`packages/sdk/src/...ts` 的 `xxx`），要能手点到；判据落在哪一套尺子上写得下的，补一句。
 - **B 客户端**：写「由 `cli` 仓承担：本仓给 `<过程名>` 或 `<流上的那一片>`」。过程名必须是本仓真有的那一条（`packages/sdk/src/**/procedures.ts`），流上的片必须是 `session/updates.ts` 里真发的那一片。
@@ -32,13 +32,13 @@
 | 二、agent | 25 | 2 | 2 |
 | 三、两条阈值 | 17 | 1 | 0 |
 | 四、交接 | 28 | 1 | 2 |
-| 五、能力 | 23 | 0 | 2 |
+| 五、能力 | 24 | 0 | 2 |
 | 六、内置工具 | 35 | 0 | 5 |
 | 七、附件 | 17 | 1 | 1 |
 | 八、客户端 | 29 | 0 | 2 |
 | 九、宿主运维 | 21 | 0 | 5 |
 | 十、stdio 与钩子 | 20 | 0 | 4 |
-| 合计 | 238 | 5 | 31 |
+| 合计 | 239 | 5 | 31 |
 
 ## 一、会话：建立、命名、置顶、撤回、删除、重启后的样子
 
@@ -188,8 +188,9 @@
 | 5.21 | 服务器若声明了 MCP 的技能扩展，`load_mcp` 的清单里会多一份技能列表；技能正文仍走资源读，附属文件给 uri。 | `reference/agents/packages/sdk/src/scope/plugins/mcp/mcpTools.ts:53`（描述里明写「tools, resources and skills」）、`:107,116`（清单里带 `skills`）、`:506-512`（`read_mcp_resource` 的说明含「a skill's SKILL.md and its files」） | 3.3 补记（「服务器若声明了 MCP 的技能扩展…」） | `packages/sdk/src/mcp/mcpTools.ts:118`、`:126`（清单里多一份 `skills`，没声明技能的服务器不占那一格）+ `read_resource`（`:461`：技能正文与附属文件走资源读，附属文件给 uri） |
 | 5.22 | 一台服务器还没连上时，界面上照样列出它、标出它写在哪一层、是不是被停用了；「重新启用一条」读的是它所在的那层文件，不是合并后的清单。 | `reference/agents/packages/host/src/modules/config/mcp.ts:67-105`（`describe` 与 `effective` 是两个问题，注释说明为什么不能共用一份清单） | 缺（PRD 3.3 只讲合并与可写层）；建议进 3.3 或 4.5 的配置面 | `packages/sdk/src/mcp/procedures.ts:92`、`:102`（`config.mcp.list` / `config.mcp.update` 回的是带 `scope` 的整份清单：停用的、没连上的都在，每条标着写在哪一层）+ `McpConfig.entries()`；重新启用读的是它所在那一层那份文件 |
 | 5.23 | 需要登录授权的服务器（OAuth）字段留着，但配了也连不上 —— 不假装支持。 | `reference/agents/packages/sdk/src/scope/plugins/mcp/discover.ts:27-31`（`oauth` 原样带上）；`reference/agents/packages/host/src/modules/config/mcp.ts:262-266`（同一判据） | 3.3（「需要登录授权的服务器（OAuth）还没做：字段留着，配了也连不上，别假装支持」） | `packages/sdk/src/mcp/records.ts` 的 `McpServer.oauth`（原样带着）+ `packages/sdk/src/mcp/discover.ts:203`、`:214`（`oauth` 读进来、不解释内容，配了也连不上） |
+| 5.24 | 模型调用一个不存在的工具时，宿主回给它一句引导，不交回内核那句默认文案：配了 MCP 且 `call_mcp_tool` 可用就引向它、配了 MCP 但那把工具被权限关了就说清是权限的事、没配 MCP 只说这个工具不存在。 | `reference/agents/packages/sdk/src/agent-plugins/UnknownToolHintPlugin.ts:1-53` | 缺（PRD 全册没有这一条）；出处只有旧版代码，按 `prd/00-frame.md` 硬规矩 1「代码里真跑」算存量 | `packages/sdk/src/plugins/unknown-tool-hint/index.ts`（挂 `app.pipeline("unknownTool")`，装在 `packages/host/src/index.ts` 的 `PRODUCT_PLUGINS` 里）。判词：存量行为，本轮补记 —— 这一行原先漏了，审计时按旧版代码补回来 |
 
-本节 23 行；`⚠️已改口` 0 行；盘点时的 PRD 缺口 2 行（5.22 未连接服务器的展示与「重新启用读哪一层」、5.11 交接表单与 MCP 表单同形）；另有 2 处 PRD 与 reference 相反（5.7 退避重连、5.10 的「题只由宿主内部产生」措辞），建议订正而不是当存量搬。
+本节 24 行（2026-12-14 那一轮数的是 23 行，2026-12-15 审计补 5.24 一行 —— 它在那之前整行漏了）；`⚠️已改口` 0 行；盘点时的 PRD 缺口 2 行（5.22 未连接服务器的展示与「重新启用读哪一层」、5.11 交接表单与 MCP 表单同形）；另有 2 处 PRD 与 reference 相反（5.7 退避重连、5.10 的「题只由宿主内部产生」措辞），建议订正而不是当存量搬。
 
 ## 六、二十二把内置工具：逐条语义、输出上限、媒体、投递优先级
 

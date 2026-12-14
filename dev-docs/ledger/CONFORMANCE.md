@@ -392,6 +392,7 @@
 8. **`workspace.reload` 回执里那三处模块名（本轮新裁）**：仓主一句「reload 的其实有没有回执根本不重要」定了方向 —— **不为回执设计任何东西**。做法是让 MCP 自己订阅 `workspace.refreshed`（§6.1 的 `on` 口）重读自己那几份，`reload.ts` 不再按名字取模块、回执里 `reread.mcp` / `disconnected` / `errors[].stage` 的 `mcp` 那一档一并去掉，客户端那两句文案跟着删。判据不是回执长什么样，而是**核心不再认识模块名**，且刷新之后 MCP 清单照样重读、连接表照样对账。
 9. **§1.1 与 §3.2 的互斥（原第 1 条）**：**今天不互斥了，代码即答案** —— §3.2 那五格（`clock` / `ids` / `log` / `fetch` / `serve`）都在 `AppDeps` 上（可选 + 各自的默认实现在 `app/ports.ts`），调用点全走根（`asset/filesApi.ts`、三个工具、`plugins/upgrades` 拿的都是注入的那一份）。§3.2 那句「`fetch` 在上一轮没有落地」是**冻结时刻的记录**：落它要改的三处那时确实还在直接调全局，今天改完了。全局调用只剩一处：`server-client/hostClient.ts:308` 的 `lostAt = Date.now()` —— 客户端那一侧不持 `App`、拿不到 `AppDeps`，要落它得给客户端开一格钟（记在 `TODO.md` 第二节，本轮不动）。
 10. **§4.2 定义上两条阈值（原第 7 条）**：**判「该改」，但不在本轮动。** TRD `§4.2` 说得清楚：`AgentDefinition` 那两条阈值属于扩展字段、由模块声明、不装模块那几格就不存在；今天它们是定义上的核心格（`definition/Definitions.ts` 的 `TokenThresholds`、`definition/fields.ts` 的校验、`definition/edits.ts` 的写口都当它是必填）。改它要同时动：定义读写、`handoff` / `guard` 两颗模块的认领、盘上老 `agents/*.json` 的读时迁移、以及「两条阈值必填」那条判据（改成「装了模块才要求」）。这一轮的价值已经落在「插件机制按 TRD 做出来 + 客户端全链路打通」上，再改用户盘上的形状会把收尾搅浑；**记在 `TODO.md` 第二节作为下一轮的第一件**。
+11. **`plugins/unknown-tool-hint` 不进 §9 那张表**：它是**插件不是模块** —— 只挂 `app.pipeline("unknownTool")`，不 `provide`、不 `routes.register`、不 `on`，根上没有 `app.<名字>` 这一格，而 §9 收的是具名服务。它算不算存量也不由那张表说了算：旧版真跑过（`reference/agents/packages/sdk/src/agent-plugins/UnknownToolHintPlugin.ts:1-53`），按 `prd/00-frame.md` 硬规矩 1 是存量行为，出处已经补进行为账（`ACCEPTANCE.md` 5.24），代码一行未动。
 
 ---
 
