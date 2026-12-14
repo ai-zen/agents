@@ -23,6 +23,11 @@ export interface AcpOptions {
  * 一台、连上新地址（`hostLink.ts`）。这一层因此只认「一条链接」这一件事：换 url 换几次都不关它，
  * 手里那份引用不变，`finally` 里收掉的也还是这一份。
  *
+ * 令牌也在那一层交：这个进程是宿主的一个 ws 客户端，而宿主对每一条连接上的每一次调用都要令牌
+ *（`server/trpc.ts` 的 `gate`）。它拉起来的那一台会把本机那一串写进同一个数据根的 `run/token.v2`，
+ * `linkHost` 从那里读走它、放进握手那一帧（`hostLink.ts` 的 `localTokenOf`）。这一层不自己读，也
+ * 从不把它写进 stdout —— stdout 上只有 ACP 帧（`TRD.md` §17.1）。
+ *
  * 那几句话的去处在这里定：`linkHost` 默认一句都不写（它也要跑在 TUI 底下），这一侧的 stderr 本来就是
  * 给人看日志的地方，于是显式给它一个去处 —— 拉起、判死、重新发现、接回来，与从前一样逐行落在这里。
  *

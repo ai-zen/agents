@@ -126,7 +126,9 @@ describe("插件那条口", () => {
     });
     one.listening = listening;
 
-    const connection = await connectHost(listening.url);
+    // 连上去要交令牌：这一条本来就拿着根（`bed.app`），凭证域造一串就用它 —— 闸问的就是这一串
+    const { token } = bed.app.credentials.create("test");
+    const connection = await connectHost(listening.url, { token });
     one.close = () => connection.close();
     const transport = hostTransportOf(connection);
 

@@ -125,10 +125,11 @@ export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.j
 export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Credentials } from "./credential/Credentials.js";
 /**
- * 本机实例那一串凭证的交付（写进数据根下的 `run/`）：起服务的那一侧（`packages/host/src/cli.ts` 的
- * `serve`）要用它 —— 「本机实例交付、对外实例不写」这条业务在这一层，命令行只决定该不该调。
+ * 本机实例那一串凭证的交付（写进数据根下的 `run/`）与它的读数：起服务的那一侧（`packages/host/src/cli.ts`
+ * 的 `serve`）写它、本机客户端读它 —— 「本机实例交付、对外实例不写」这条业务在这一层，命令行只决定
+ * 该不该调；拿它去连的那一侧走 `server-client` 那一格（`hostLink.ts`），不自己拼一次。
  */
-export { ensureLocalToken } from "./credential/local.js";
+export { ensureLocalToken, localToken } from "./credential/local.js";
 export type { CredentialRow } from "./credential/records.js";
 export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";

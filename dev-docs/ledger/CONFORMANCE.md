@@ -184,7 +184,7 @@
 | §10-5 核心表的条数 | 27 条过程 + 一条订阅 + 六个变体 | 核心表 62 条过程（config 14 + definition 6 + workspace 6 + session 22 + oneShot 1 + notice 3 + asset 3 + search 2 + form 2 + host 3；含用例里那颗 `probe.ping` 是 63）；模块表 5 + 3 + 1 条（交接 4：`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`；防护 1：`session.updateThresholds`；MCP 3：`config.mcp.list` / `config.mcp.update` / `config.mcp.delete`；升级 1：`host.upgrade`）；订阅两条（`session.update` / `session.watch`，`session/procedures.ts:326` 与 `:343`）；`_` 变体九个 | 不符 | 三样都对不上：过程 62 对 27、订阅 2 对 1、变体 9 对 6（第三节第 4 条） |
 | §10-6 三层分工 | 客户端一直在、`packages/host` 只是预装、`sdk` 用户选装 | `packages/host/src/index.ts:79-98` 的 `PRODUCT_PLUGINS` 是十二颗插件包（十三项装配 —— `plugins/mcp/` 那一颗拆成 `mcp` 模块与 `mcpServers` 来源），`:117` 那个 `for` 循环逐颗 `app.install`；`App` 自己一个插件都不装。第十三颗 `upgrades` 不在清单里，由 `runHostCli` 在装配现场装（`packages/host/src/cli.ts:394` 的 `app.install(upgrades({ requestExit: … }))`）—— 它要的是**这个进程**的退出能力（`process.exit`），那一样东西不是「这一份产品预装什么」那条决定，只在装配现场拿得到 | 符合 | — |
 | §10-7 过线那一刻的校验只有一处 | 入参与出参的 schema；形状属于别的层时用 `borrowedSchema<T>()` | `api/Procedures.ts` 的 `borrowedSchema`；`mcp/procedures.ts`、`session/procedures.ts` 都用它放行内核那份形状 | 符合 | — |
-| §10-8 错误两套 | 域错误带 `reason`、跨线折成 `HostError`、客户端折成 `ClientError` | `shared/hostError.ts` 的 `HostError(category, code, message, details?)`；`server/trpc.ts` 的 `errorFormatter`；`server-client/errors.ts` 的 `ClientError` | 部分 | 分层这三段都在；分类只有七个（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`），TRD 附录 B 那八个里有四个不在（见附录 B-2） |
+| §10-8 错误两套 | 域错误带 `reason`、跨线折成 `HostError`、客户端折成 `ClientError` | `link/hostError.ts` 的 `HostError(category, code, message, details?)`；`server/trpc.ts` 的 `errorFormatter` 与「每一条过程都挂」的 `gate`；`server-client/errors.ts` 的 `ClientError` | 部分 | 分层这三段都在；分类只有七个（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`），TRD 附录 B 那八个里还剩三个不在（见附录 B-2）；`auth` 这一分类现在有来路了（`unauthorized`，见 B-2） |
 | §10-9 投递是 keyed 的 | `idempotencyKey`；同键重投不新增行、不新增队列条目、不多跑一次；换内容报 `idempotency-key-mismatch`；键跟着消息那一行活 | `session/procedures.ts:270` 与 `:644-652`（长度 1..`IDEMPOTENCY_KEY_MAX`）；`session/Session.ts:600-612` 的判重与 `idempotency-key-mismatch`；`link/errors.ts:57` | 符合 | — |
 | §10-10 契约冻结与「只许加名字」 | 19 条起、只许加名字、不许改已有形状 | 无机制：核心表就是一份 `as const` 对象，没有冻结的判据，也没有一条用例盯「已有名字的入参出参没变」 | 未实现 | 这一条今天靠人记；`scripts/` 里没有盯契约的尺子 |
 
@@ -272,8 +272,8 @@
 
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
-| B-1 码表只在两处声明 | `link/errors.ts` 的 `HOST_ERROR_CODES` 与 `BOUNDARY_CODES`；出网与消费两侧按它翻译 | `packages/sdk/src/link/errors.ts:33`（`HOST_ERROR_CODES`）、`:180`（`BOUNDARY_CODES`）；`server/trpc.ts` 的 `errorFormatter`、`server-client/errors.ts` 的 `ClientError` | 符合 | — |
-| B-2 八个业务码 | `not_found` / `invalid_params` / `conflict` / `busy` / `unsupported` / `config_invalid` / `not_available` / `unauthorized` | `shared/hostError.ts:13-14` 的 `HostErrorCategory`：七个 —— `invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal` | 不符 | 四格不在（`conflict` / `config_invalid` / `not_available` / `unauthorized`），多一格 `cancelled`；写法也不同（kebab 对 snake）。「八个」这个数今天不成立 |
+| B-1 码表只在两处声明 | `link/errors.ts` 的 `HOST_ERROR_CODES` 与 `BOUNDARY_CODES`；出网与消费两侧按它翻译 | `packages/sdk/src/link/errors.ts:33`（`HOST_ERROR_CODES`）、`:187`（`BOUNDARY_CODES`）；`server/trpc.ts` 的 `errorFormatter`、`server-client/errors.ts` 的 `ClientError` | 符合 | — |
+| B-2 八个业务码 | `not_found` / `invalid_params` / `conflict` / `busy` / `unsupported` / `config_invalid` / `not_available` / `unauthorized` | `packages/sdk/src/link/errors.ts` 的 `HOST_ERROR_CODES`（今天 72 个键，按分类分组）；分类七个见 `packages/sdk/src/link/hostError.ts` 的 `HostErrorCategory`：`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`。`unauthorized` 这一档这一版已经有了：`HOST_ERROR_CODES.unauthorized` → `auth`，抛点只有一处 —— `packages/sdk/src/server/trpc.ts` 的 `gate`（每一档过程都挂它） | 不符 | 还剩三格不在（`conflict` / `config_invalid` / `not_available`），多一格 `cancelled`；写法也不同（kebab 对 snake）。「八个」这个数今天不成立；`unauthorized` 那一格已按附录 B 补上了（令牌不对 → 重新取一次令牌 → 不带 details，线上帧的 `data.hostCode` / `hostCategory` 就是这两格） |
 | B-3 四个边界码 | `input_invalid` / `output_invalid` / `downstream` / `internal` | `link/errors.ts:180-183` 的 `BOUNDARY_CODES` 只有两条（`procedure-missing` → `not-found`、`input-invalid` → `invalid-params`）；另两类由 `internalError()`（`shared/hostError.ts:42` 一带）与 `server/trpc.ts` 的映射认 | 部分 | 四个变成「两条声明 + 两条由层认出来」，名字也不同（kebab 对 snake） |
 | B-4 线上那一帧 | `hostCode` / `code` / `path` / `details` / `original` / `errorName` / `issues` | `server/trpc.ts` 的 `errorFormatter` 与 `internalError()` | 符合 | — |
 | B-5 栈不出网 | 栈说的是实现，不是「发生了什么」 | `internalError()` 只交分类与码；`errorFormatter` 里没有 `stack` | 符合 | — |
@@ -367,7 +367,7 @@
 1. **§1.1 判据与 §3.2 谁让路**（见第三节第 1 条）。
 2. **§1.2 与 §6.1 / §14 的登记表**：`events` 一个订阅者（`crash`）、`routes.register` 一个产品消费者（`handoff` 那三条）、`provide` 三颗 —— 一个够不够算「有人在用」，删还是留。
 3. **§10 的条数怎么记**：把「核心表」这个词收窄到那 27 条（域那几张表算别处），还是把 TRD 的数改掉 —— 改数要人点头。今天核心表 67 条（含用例里的 `probe.ping` 是 68）、模块表 4 条。
-4. **附录 B 的码名与码数**：kebab 与 snake 哪一边改；`conflict` / `config_invalid` / `not_available` / `unauthorized` 四格补回代码还是从 TRD 删掉。
+4. **附录 B 的码名与码数**：kebab 与 snake 哪一边改；`conflict` / `config_invalid` / `not_available` 三格补回代码还是从 TRD 删掉。（`unauthorized` 那一格已按附录 B 补上了：`HOST_ERROR_CODES.unauthorized` → `auth`，同轮把服务端校验接上了 —— `server/trpc.ts` 的 `gate` 每一次调用都问 `app.credentials.verify()`，客户端的 `server-client/hostClient.ts` 与 `hostLink.ts` 在握手帧里交令牌。）
 5. **§7 的八个族名**：多出来的那一个删不删。
 6. **§12 的四个子命令**：`acp` 要不要写进这一节（§17 已经把它写全了）。
 7. **§4.2-3 定义上两条阈值要不要挪进 `ext`**：挪就是改用户盘上 `agents/*.json` 的形状（要迁移、要兼容读），不挪就是 §4.2 那一句在定义这一侧作废。
@@ -381,4 +381,4 @@
 
 没改代码、没改 `TRD.md`、没改别的册子（只写了 `ACCEPTANCE.md` 的第五列与这一册）；没跑 `pnpm -r build` / `pnpm test` / `core-tools.mjs` / `vslice.mjs` / `acp-smoke.mjs`。核事实只靠读代码、`grep` 与 `node -e` 数数。
 
-工作区里不在这一册账上的：一个会话正在搬交接（见卷首那一段，没落库），其余是 `.ai-zen/` 下的临时脚本。凭证域那一包（`ef09b020` + `d203c65d`）已经落库，`ACCEPTANCE.md` 的 9.3 / 9.7–9.10 与这一册的 §3.1-1、§4.3-1、§4.2-1、§12-2 都已按新树改过；附录 B 的码表没有新码（`link/errors.ts` 里没有 credential / token 的码，分类仍是那七个）。
+工作区里不在这一册账上的：一个会话正在搬交接（见卷首那一段，没落库），其余是 `.ai-zen/` 下的临时脚本。凭证域那一包（`ef09b020` + `d203c65d`）已经落库，`ACCEPTANCE.md` 的 9.3 / 9.7–9.10 与这一册的 §3.1-1、§4.3-1、§4.2-1、§12-2 都已按新树改过。附录 B 的码表后来只动了一格：`unauthorized`（分类 `auth`）补进 `HOST_ERROR_CODES`，同轮接上服务端鉴权（`server/trpc.ts` 的 `gate`）与客户端交令牌（`server-client/hostClient.ts` / `hostLink.ts`），所以 B-2 那行从「四格不在」变成「三格不在」，其余三格（`conflict` / `config_invalid` / `not_available`）仍未落。

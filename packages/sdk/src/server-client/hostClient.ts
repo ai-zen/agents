@@ -27,6 +27,10 @@
  * （{@link HostConnection.onGone}），那是 `hostLink.ts` 重新读发现文件的起点。连接再回到 `pending`
  * 那一下把窗口关掉：此时还没有任何一条流被判死过的话，它们照旧活着（tRPC 已经把订阅搬过去了），
  * 判死过的话，此后新挂的订阅照常接上 —— 宿主被重新拉起在同一端口上走的就是这一条。
+ *
+ * 第三件事是交令牌（{@link HostClientOptions.token}）：宿主对这条连接上的每一次调用都要它，交的是
+ * 哪一串由调用方给。交错了不会让这一层连不上 —— 宿主答的是 `auth` / `unauthorized` 那一帧，调用方
+ * 拿到的是 `ClientError`，与别的失败同一条路。
  */
 import {
   createTRPCClient,
@@ -226,16 +230,29 @@ export interface HostClientOptions {
    * 给它一个数不会让它提前判、也不会让它晚判，换的只是那个界。
    */
   readonly goneAfterMs?: number;
+  /**
+   * 连上去要交的那一串令牌（明文）。宿主对每一条连接上的每一次调用都要它，所以这一格必给。
+   *
+   * 这一层不猜它从哪儿来：本机那一串在 `<数据根>/run/token.v2`（`credential/local.ts` 的
+   * `localToken`，`hostLink.ts` 那个本机客户端就把它读进来了），远端那一串是调用方记着的那个
+   *（客户端仓的「记住密码」）。不在这里读文件的话：一条链到远端的连接会去读自己这台机器的数据根，
+   * 而那一个与它要连的那一台无关。
+   */
+  readonly token: string;
 }
 
 export async function connectHost(
   url: string,
-  options?: HostClientOptions,
+  options: HostClientOptions,
 ): Promise<HostConnection> {
   /** 这一条连接的判死上界：调用方给的，或者 {@link HOST_GONE_AFTER_MS} */
-  const goneAfterMs = options?.goneAfterMs ?? HOST_GONE_AFTER_MS;
+  const goneAfterMs = options.goneAfterMs ?? HOST_GONE_AFTER_MS;
   const socket = createWSClient({
     url,
+    // 令牌走握手那一帧（tRPC 的 `connectionParams`），不走 URL：查询串会进访问日志与代理日志，
+    // 而这一格只在连接建立那一刻出现一次。宿主那一侧从同一个地方读它（`server/trpc.ts` 的
+    // `tokenOf`）。
+    connectionParams: { token: options.token },
     // `ws` 那一份实现：本仓用它起服务，两头的握手因此是同一套。子类只是为了压那两个 30 秒的超时
     // （见 {@link WatchingWebSocket}）
     WebSocket: WatchingWebSocket as unknown as typeof globalThis.WebSocket,

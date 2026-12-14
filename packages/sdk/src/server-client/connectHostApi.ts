@@ -2,7 +2,7 @@
  * 客户端那条路的入口：给一个地址，交回一张按过程表派生的调用口、那条连接本身，以及一个关得掉的把手。
  *
  * 这一层只做三件已经存在的事之间的接线，一件新的都不发明：
- * - `connectHost(url)`（`hostClient.ts`）：连上去、探活、判死、重连，ws 与 tRPC 都在那一层；
+ * - `connectHost(url, options)`（`hostClient.ts`）：连上去（交令牌）、探活、判死、重连，ws 与 tRPC 都在那一层；
  * - `hostTransportOf(connection)`（同一个文件）：把那条连接摆成过程表派生的调用口要的三格；
  * - `hostApiOf(transport)`（`hostApi.ts`）：按表把三格折成 `api["session.push"].mutate(…)` 那样的口，
  *   并在客户端这一侧按表上那两份 schema 各验一次。
@@ -51,15 +51,22 @@ export interface ConnectedHostApi<Routes extends HostApiRoutes = readonly []> {
  * 连不上就抛 `ClientError`（`code` 是 `internal` / `internal`，句子是那一句中文的「连不上宿主…」）——
  * 与调用期的失败同一个形状，调用方不必为握手单写一条 `try`。
  *
- * `options` 原样交给 `connectHost`：今天只有一格「断多久算判死」（`goneAfterMs`），缺省五秒 ——
- * 线上那条路不传，行为与从前一样；用例传一个几百毫秒的值，于是不必为了演一次判死真等五秒。
+ * `options` 原样交给 `connectHost`：两格 —— 「断多久算判死」（`goneAfterMs`，缺省五秒，用例传一个
+ * 几百毫秒的值），以及这一条连接要交的那一串令牌（`token`，必给，见下面那一段）。
  *
  * 这里会出什么错：拿 `connection` 绕开 `api` 直接发请求，失败就不会折成 `ClientError`（它折的是
  * `HostFailure`）—— 要按分类与码分支的那一侧，走 `api`。
  */
 export async function connectHostApi<Routes extends HostApiRoutes = readonly []>(
   url: string,
-  options?: HostClientOptions,
+  /**
+   * 连这一条要交的两样：断多久算判死（可缺，缺省五秒），以及这一条连接要交的那一串令牌（必给）。
+   *
+   * 令牌由调用方给，这一层不读盘：`url` 指的那一台可能跑在另一台机器上，而本机的
+   * `<数据根>/run/token.v2` 与它无关。本机那一串是客户端仓从同一个数据根里读出来交进来的
+   *（`credential/local.ts` 的 `localToken`）。
+   */
+  options: HostClientOptions,
   /**
    * 客户端声明自己认哪几张模块过程表（`TRD.md` §10：核心表之外的名字按模块登记）。
    *

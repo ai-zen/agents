@@ -29,8 +29,13 @@
  * 信号根本不出现；第二个只有这一层知道（换 url 是这里做的），界面要更新「连的是哪一台」只能从这里拿；
  * 第三个是「此刻」那一问：前两格说的是**变化**，界面渲染那一行要的是**现在**。日志同理：那几句原来写死
  * stderr，TUI 一起来就冲屏，现在交给调用方（{@link HostLinkOptions.log}），前缀也由调用方定。
+ *
+ * 这一条链接的令牌在这一层交：它手上就是数据根（`paths`），而本机那一串就在同一个数据根里
+ * （`run/token.v2`）。ACP 那个进程走的就是这一条 —— 拉到宿主之后从同一个数据根读走那一串交上去，
+ * 自己不造、也不把它写进 stdout（`TRD.md` §17.1：stdout 上只有 ACP 帧）。
  */
 import type { HostPaths } from "../host/index.js";
+import { localToken } from "../credential/local.js";
 import { readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import {
@@ -308,7 +313,8 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
 }
 
 /**
- * 一趟：读发现文件、探活，不在就拉起一台（全是 `ensureHost` 的活），再连上它写下的那个地址。
+ * 一趟：读发现文件、探活，不在就拉起一台（全是 `ensureHost` 的活），再连上它写下的那个地址 ——
+ * 连的时候把这一台本机的令牌一起交上（{@link localTokenOf}）。
  *
  * 连这一下失败就重新发现一次：`ensureHost` 判活与真正连上之间隔着读文件、探端口、建 socket
  * 这几步，那一段里宿主被关掉（或者它写下的那个地址已经没人听了）时，这一趟就落空 —— 而
@@ -329,21 +335,48 @@ async function dialOnce(
 ): Promise<Dialed> {
   const at = await ensureHost(paths, { log });
   try {
-    return { connection: await connectHost(at.info.url, { goneAfterMs }), info: at.info };
-  } catch (cause) {
-    log(
-      `${at.info.url} did not take a connection (${describe(cause)}), re-reading ${paths.hostFile}`,
-    );
+    const token = localTokenOf(paths);
+    try {
+      return { connection: await connectHost(at.info.url, { goneAfterMs, token }), info: at.info };
+    } catch (cause) {
+      log(
+        `${at.info.url} did not take a connection (${describe(cause)}), re-reading ${paths.hostFile}`,
+      );
+    }
   } finally {
     at.spawned?.unref();
   }
 
   const again = await ensureHost(paths, { log });
   try {
-    return { connection: await connectHost(again.info.url, { goneAfterMs }), info: again.info };
+    const token = localTokenOf(paths);
+    return {
+      connection: await connectHost(again.info.url, { goneAfterMs, token }),
+      info: again.info,
+    };
   } finally {
     again.spawned?.unref();
   }
+}
+
+/**
+ * 这一台本机的令牌：`<数据根>/run/token.v2` 里那一串明文。ACP 那一侧就是这样交令牌的 —— 它拉的
+ * 那一台宿主在起来那一趟里把这一串写进 `run/`（`packages/host/src/cli.ts` 的 `ensureLocalToken`），
+ * 同一个数据根上它读得到，不必有人手抄。
+ *
+ * 读在 `ensureHost` **之后**：宿主是被这一趟拉起来的话，文件是它写出来的，在那之前读只会读到空。
+ * 读出来是空（文件不在、或者被清空了）就当场抛：拿空串去连只会换来宿主一句「令牌无效」，而事实是
+ * 这台机器的数据根上还没有谁交付过一串 —— 两件事的处置不同，一句英文的错误比一个误导的答复有用。
+ *
+ * 令牌不进日志，也不进 stdout：ACP 那一侧的 stdout 上只有 ACP 帧（`TRD.md` §17.1），日志一律
+ * 走调用方给的那个去处。
+ */
+function localTokenOf(paths: HostPaths): string {
+  const token = localToken(paths.tokenFile);
+  if (token === "") {
+    throw new Error(`Cannot present the host token: "${paths.tokenFile}" holds none`);
+  }
+  return token;
 }
 
 /**

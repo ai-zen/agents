@@ -19,7 +19,7 @@ import type { Credentials } from "./Credentials.js";
 export function ensureLocalToken(credentials: Credentials, file: string): void {
   // 写进去的内容带一个换行，读回来必须先 `trim`：拿带换行的原样去 `verify` 永远查不到，
   // 于是每次启动都会新造一串
-  const delivered = readDelivered(file);
+  const delivered = localToken(file);
   if (delivered !== "" && credentials.verify(delivered) !== undefined) return;
 
   const { token } = credentials.create("local");
@@ -29,8 +29,14 @@ export function ensureLocalToken(credentials: Credentials, file: string): void {
   writeFileSync(file, `${token}\n`, { mode: 0o600 });
 }
 
-/** 文件里那一串（去掉换行）；文件不在就是空串 —— 首次启动与「被删掉了」同一个处置 */
-function readDelivered(file: string): string {
+/**
+ * 文件里那一串明文（去掉换行）；文件不在、或者那一行是空的，都是空串。
+ *
+ * 空串由调用方判：交付那一侧（{@link ensureLocalToken}）拿它当「库里那串不在了，得再造一次」，
+ * 连接那一侧拿它当「这台机器的数据根上还没有谁交付过令牌」。两种处置相反，所以这一格只读文件，
+ * 不自己抛也不自己造。
+ */
+export function localToken(file: string): string {
   try {
     return readFileSync(file, "utf8").trim();
   } catch (cause) {

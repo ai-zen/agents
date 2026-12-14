@@ -15,12 +15,25 @@ import { z } from "zod";
 import type { Procedure, ProcedureTable } from "../link/Procedures.js";
 import { procedure } from "../link/Procedures.js";
 import { HostError } from "../link/hostError.js";
-import { createHostApiRouter, type Handler, type HostApiContext } from "./trpc.js";
+import { systemClock } from "../app/ports.js";
+import { Credentials } from "../credential/Credentials.js";
+import { MemoryStore } from "../store/MemoryStore.js";
+import { createHostApiRouter, type ConnectionContext, type Handler } from "./trpc.js";
 
 type Router = ReturnType<typeof createHostApiRouter>;
 
-/** 现场那两格：这一层的过程没有一条真的用到根，于是给它一个空壳 —— 用例要看的是失败帧，不是业务 */
-const context: HostApiContext = { app: {} as HostApiContext["app"] };
+/**
+ * 现场那两格：这一层的过程没有一条真的用到根，于是给它一个空壳 —— 用例要看的是失败帧，不是业务。
+ *
+ * 令牌那一格给的是一串**真的**：路由器上那道闸在每一次调用上都问凭证域，而 `Credentials` 只认自己
+ * 造过的那一串的摘要（造一串就会让它认得自己）。假的那一格答不出「认」这个字，下面三条就会全部
+ * 落在 `auth` / `unauthorized` 上，验不到它们要验的事。
+ */
+const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
+const context: ConnectionContext = {
+  app: { credentials } as unknown as ConnectionContext["app"],
+  token: credentials.create("test").token,
+};
 
 /** 一条查过程：入参只要一个 `sessionId`，出参这里不关心 */
 const history: Procedure = procedure({

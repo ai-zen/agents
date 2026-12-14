@@ -93,6 +93,13 @@ export const HOST_ERROR_CODES = {
   "workspace-cwd-missing": "not-found",
   "workspace-missing": "not-found",
 
+  // ---- auth：连上来的那一条连接交的令牌不成立（七个分类里 `auth` 一直在，码是这一次才补的） ----
+  /**
+   * 令牌不对：带上来的那一串在凭证域里查不到（没带、空串、造不出来过、吊销了，四种处境同一个码）。
+   * 客户端据此重新取一次令牌，不带 details —— 「为什么不对」在客户端那一侧没有可做的动作可分。
+   */
+  unauthorized: "auth",
+
   // ---- unsupported：这台宿主没有这一面，或者这一处不由宿主写 ----
   "handoff-no-write-tool": "unsupported",
   "lifecycle-missing": "unsupported",

@@ -6,6 +6,11 @@
  * 几格」三件事与产品无关 —— 换一批过程、换一个端口，这一层一个字都不用改。放在 SDK 里，宿主与将来
  * 的进程内调用共用同一份实现，不会各自手写一遍失败帧。
  *
+ * 进来的人要带令牌：每条连接在握手那一帧交一串（`connectionParams` 的 `token` 那一格），路由器
+ * 上那一道闸拿它去 `app.credentials.verify()` 问，问不到就把这一次调用答成 `auth` / `unauthorized`
+ *（见 `createHostApiRouter` 里的 `gate`）。这一层定的是「令牌从哪一格进来、不成立时那一帧长什么样」；
+ * 哪一串算有效是凭证域的事（`credential/`），这一层不存也不判。
+ *
  * 产品决定从这里进来，不在这里判：端口与地址、写不写发现文件、发现文件在哪儿、这台是哪一版、服务的是
  * 哪个数据根，全部是 {@link ListenOptions} 上的入参。
  */
@@ -37,6 +42,28 @@ import { writeHostFile } from "./HostFile.js";
  * 就是这几格。另立一份形状的话，两处迟早对不上，而编译器只会拦住其中一处。
  */
 export type HostApiContext = HandlerContext;
+
+/**
+ * 路由器那一边的现场：交给过程看的 {@link HostApiContext} 那两格，再加这一条连接在握手时交上来的
+ * 令牌。
+ *
+ * 令牌那一格只给下面那道闸用：它不进 `HandlerContext`（过程实现拿不到它），这一层也不把它写进
+ * 任何一句日志、任何一帧失败。为什么不在这里验完就把明文丢掉、改留一个「验过了」的结论：
+ * `token revoke` 的用处就是让那一串当场作废，留结论的话，已经连着的那一条在它自己断掉之前一直好使
+ * —— 吊销与行上 `revokedAt` 那一格（「什么时候失效」）就对不上了。
+ */
+export interface ConnectionContext extends HostApiContext {
+  /** 客户端在握手那一帧里交上来的那一串明文；没交是 `null`。**只给闸用** */
+  readonly token: string | null;
+}
+
+/**
+ * 令牌在凭证域里查不到时那一句。客户端拿到就上屏（`TRD.md` 附录 A.5），所以是成品句、不是模板。
+ *
+ * 不区分「没带」「带错了」「已吊销」：客户端对那几种处境的动作是同一个（重新取一次令牌），而把那
+ * 一串是什么写进句子，等于把它写进日志。
+ */
+const TOKEN_REJECTED = "宿主访问令牌无效";
 
 /**
  * 一条过程的实现。
@@ -148,7 +175,7 @@ export function createHostApiRouter(options: HostApiRouterOptions): AnyRouter {
    * 这里会出什么错：句子照 tRPC 的缺省留着（它只是原错误的 `message`，比如一句「Unexpected
    * error」），客户端只能自己按码再拼一句话，同一件事在命令行与桌面端就成了两句不同的话。
    */
-  const t = initTRPC.context<HostApiContext>().create({
+  const t = initTRPC.context<ConnectionContext>().create({
     errorFormatter: ({ shape, error }) => {
       const host = foldFailure(shape, error);
       const code = CODE_OF_CATEGORY[host.category];
@@ -168,13 +195,33 @@ export function createHostApiRouter(options: HostApiRouterOptions): AnyRouter {
       };
     },
   });
+
+  /**
+   * 每一档过程共用的一道闸：这一条连接交的令牌在凭证域里查不到，这条路上的每一次调用都以
+   * `HostError("auth", "unauthorized", …)` 失败。
+   *
+   * 判据只有一条 —— `app.credentials.verify()` 认不认那一串：没带、空串、从没造过、已吊销，四种
+   * 处境的结论相同，所以不各写一支。**没有「本机回环就放行」那一支**：同一台机器上的另一个进程
+   * 一样能把这一串读走，回环在人家旁边不构成任何保证，拿它当旁路等于这一层根本没有鉴权。
+   *
+   * 为什么是一次调用问一次、而不是建连接时问一次：`token revoke` 要的是这一串当场作废（见
+   * {@link ConnectionContext}）；一次问就是一次摘要索引上的查一行（`credentials_digest`）。
+   */
+  const gate = t.middleware(({ ctx, next }) => {
+    const token = ctx.token;
+    if (token === null || ctx.app.credentials.verify(token) === undefined) {
+      throw new HostError("auth", "unauthorized", TOKEN_REJECTED);
+    }
+    return next();
+  });
   const record: Record<string, AnyProcedure> = {};
 
   for (const [name, spec] of Object.entries(procedures)) {
     // 入参已经按 spec.input 校验过，这里把它交给实现；handlers[name] 的入参类型只有它自己知道
     const run = ({ input, ctx }: { input: unknown; ctx: HostApiContext }) =>
       handlers[name](input as never, ctx);
-    const validated = t.procedure.input(spec.input);
+    // 闸装在入参校验之前：连令牌都不对的调用，没必要先告诉它哪一格入参不对
+    const validated = t.procedure.use(gate).input(spec.input);
 
     if (spec.kind === "subscription") {
       const output = spec.output;
@@ -280,7 +327,11 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     host,
     port,
     router,
-    contextOf: ({ signal }): HostApiContext => ({ app, signal }),
+    contextOf: ({ signal, connectionParams }): ConnectionContext => ({
+      app,
+      signal,
+      token: tokenOf(connectionParams),
+    }),
   });
   const actualPort = serving.port;
 
@@ -313,4 +364,19 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     router,
     close: serving.close,
   };
+}
+
+/**
+ * 握手那一帧里那一串令牌。
+ *
+ * 交上来的那一份已经被 tRPC 的 ws 适配器收窄过（值是字符串的对象，或者 `null`），这一层只取
+ * `token` 那一格：没有那一格、或者那一格不是字符串，都是「没带」。不把「没带」折成空串再往下走：
+ * 空串与没带在闸那里的结论相同，两支成一支只会让「交了一个空串」看不出是哪一种。
+ *
+ * 为什么不自己造一个令牌、也不从环境变量里取一个：这一层不知道哪一串是这一台的有效凭证，
+ * 猜一个就是替产品的凭证域说话（凭证域在 `credential/`）。
+ */
+function tokenOf(params: Readonly<Record<string, string | undefined>> | null): string | null {
+  const token = params?.["token"];
+  return typeof token === "string" ? token : null;
 }

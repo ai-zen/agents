@@ -9,7 +9,7 @@
  * 服务（`applyWSSHandler({ wss, ... })`），把它留在外面的话，换实现时外面那一层也得跟着改 —— 那就不
  * 是「换一格」了。
  */
-import type { HostApiContext, HostApiRouter } from "../server/trpc.js";
+import type { ConnectionContext, HostApiRouter } from "../server/trpc.js";
 
 /** 起一条服务要的那几样：听哪儿由产品决定，挂什么由过程表决定 */
 export interface ServeListen {
@@ -20,10 +20,15 @@ export interface ServeListen {
   /** 挂上去的那条路由（过程表折出来的那一张） */
   readonly router: HostApiRouter;
   /**
-   * 一条连接的现场：根，以及「这条连接还在不在」。
-   * 由 `server/` 那一侧给 —— 这一格不知道根上有哪些域，也不需要知道。
+   * 一条连接的现场：根、「这条连接还在不在」，以及客户端在握手时交上来的那一格令牌。
+   * 由 `server/` 那一侧给 —— 这一格不知道根上有哪些域，也不需要知道；它只把 ws 客户端开会时说
+   * 的那几格原样抬上来，那一串认不认由 `server/` 那一层判。
    */
-  contextOf(connection: { readonly signal: AbortSignal }): HostApiContext;
+  contextOf(connection: {
+    readonly signal: AbortSignal;
+    /** 握手那一帧里客户端交的几格（值是字符串）；没交是 `null` */
+    readonly connectionParams: Readonly<Record<string, string | undefined>> | null;
+  }): ConnectionContext;
 }
 
 /** 一条起来了的服务。停它由 {@link Serving.close}，重复调用是同一趟 */

@@ -45,13 +45,18 @@ export function wsServe(): Serve {
         wss,
         router: options.router,
         /**
-         * 现场两格：根，以及「这条连接还在不在」。
+         * 现场三格：根、「这条连接还在不在」，以及客户端在握手那一帧里交上来的令牌。
          *
          * 那个信号取 `info.signal`，也就是 ws 适配器在**连接**上那一个：它随 socket 关闭而中止。tRPC 交给
          * resolver 的那一格（`opts.signal`）是每条消息一个的，只有 `subscription.stop` 会中止它 —— 一个正在
          * 跑的 mutation 客户端断开时它不会响，所以不能用那一格。
+         *
+         * 令牌那一格也取连接上那一份（`info.connectionParams`）：客户端把它放在握手帧里（`connectionParams`
+         * 那一格，值是字符串），一次连接交一次，此后这条连接上的每一条消息都用它。**不走 URL 查询串**：
+         * 查询串会进访问日志与代理的日志，而这一格只需要在连接建立那一刻出现一次。
          */
-        createContext: ({ info }) => options.contextOf({ signal: info.signal }),
+        createContext: ({ info }) =>
+          options.contextOf({ signal: info.signal, connectionParams: info.connectionParams }),
       });
 
       return { port: address.port, close };

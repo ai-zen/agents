@@ -319,6 +319,20 @@ function startHost(baseUrl, dataRoot = DATA_ROOT) {
 }
 
 /**
+ * 连一台宿主的那一条客户端：这一版每一条连接、每一次调用都要带令牌（`TRD.md` 附录 B 的
+ * `unauthorized`）。本机实例的令牌由宿主自己在起来那一趟写进 `<数据根>/run/token.v2`
+ * （`packages/host/src/cli.ts` 的 `ensureLocalToken`），客户端从同一个数据根读走它 —— 这个脚本
+ * 站在客户端那一侧，读法就与 ACP 那一侧相同（一样是 `readFileSync` 之后 `trim`）。
+ *
+ * 哪一个数据根由调用方给：这台机器上同时开着十几台宿主，各自一份数据根、各自一串令牌，读错了那一份
+ * 换来的是「令牌无效」，而那与这一串本身不对长得一模一样。
+ */
+function wsClientOf(url, dataRoot = DATA_ROOT) {
+  const token = readFileSync(resolve(dataRoot, "run", "token.v2"), "utf8").trim();
+  return createWSClient({ url, connectionParams: { token } });
+}
+
+/**
  * 数据根上那一份库：行落了盘之后重跑，第 1 段会看到上一次留下的行。
  * 每次从一份空库开始，第 1 段那句「空表」才是真的空表。
  */
@@ -1086,7 +1100,7 @@ try {
   const url = await host.url;
   console.log(`host ${url}`);
 
-  const wsClient = createWSClient({ url });
+  const wsClient = wsClientOf(url);
   stops.push(() => wsClient.close());
   const client = createTRPCClient({ links: [wsLink({ client: wsClient })] });
 
@@ -1279,7 +1293,7 @@ try {
   const urlB = await hostB.url;
   console.log(`host B ${urlB} (same data root)`);
 
-  const wsClientB = createWSClient({ url: urlB });
+  const wsClientB = wsClientOf(urlB);
   stops.push(() => wsClientB.close());
   const clientB = createTRPCClient({ links: [wsLink({ client: wsClientB })] });
 
@@ -1482,7 +1496,7 @@ try {
   const urlC = await hostC.url;
   console.log(`host C ${urlC} (same data root)`);
 
-  const wsClientC = createWSClient({ url: urlC });
+  const wsClientC = wsClientOf(urlC);
   stops.push(() => wsClientC.close());
   const clientC = createTRPCClient({ links: [wsLink({ client: wsClientC })] });
 
@@ -1835,7 +1849,7 @@ try {
   const urlD = await hostD.url;
   console.log(`host D ${urlD} (data root ${MODEL_ROOT})`);
 
-  const wsClientD = createWSClient({ url: urlD });
+  const wsClientD = wsClientOf(urlD, MODEL_ROOT);
   stops.push(() => wsClientD.close());
   const clientD = createTRPCClient({ links: [wsLink({ client: wsClientD })] });
 
@@ -1900,7 +1914,7 @@ try {
   const urlE = await hostE.url;
   console.log(`host E ${urlE} (same data root, no model in the environment)`);
 
-  const wsClientE = createWSClient({ url: urlE });
+  const wsClientE = wsClientOf(urlE, MODEL_ROOT);
   stops.push(() => wsClientE.close());
   const clientE = createTRPCClient({ links: [wsLink({ client: wsClientE })] });
 
@@ -1975,7 +1989,7 @@ try {
   const urlF = await hostF.url;
   console.log(`host F ${urlF} (data root ${EDIT_ROOT})`);
 
-  const wsClientF = createWSClient({ url: urlF });
+  const wsClientF = wsClientOf(urlF, EDIT_ROOT);
   stops.push(() => wsClientF.close());
   const clientF = createTRPCClient({ links: [wsLink({ client: wsClientF })] });
 
@@ -2201,7 +2215,7 @@ try {
   const urlG = await hostG.url;
   console.log(`host G ${urlG} (data root ${TITLE_ROOT})`);
 
-  const wsClientG = createWSClient({ url: urlG });
+  const wsClientG = wsClientOf(urlG, TITLE_ROOT);
   stops.push(() => wsClientG.close());
   const clientG = createTRPCClient({ links: [wsLink({ client: wsClientG })] });
 
@@ -2341,7 +2355,7 @@ try {
   const urlH = await hostH.url;
   console.log(`host H ${urlH} (data root ${REWIND_ROOT})`);
 
-  const wsClientH = createWSClient({ url: urlH });
+  const wsClientH = wsClientOf(urlH, REWIND_ROOT);
   stops.push(() => wsClientH.close());
   const clientH = createTRPCClient({ links: [wsLink({ client: wsClientH })] });
 
@@ -2560,7 +2574,7 @@ try {
   const urlI = await hostI.url;
   console.log(`host I ${urlI} (data root ${CASCADE_ROOT})`);
 
-  const wsClientI = createWSClient({ url: urlI });
+  const wsClientI = wsClientOf(urlI, CASCADE_ROOT);
   stops.push(() => wsClientI.close());
   const clientI = createTRPCClient({ links: [wsLink({ client: wsClientI })] });
 
@@ -2745,7 +2759,7 @@ try {
   const urlJ = await hostJ.url;
   console.log(`host J ${urlJ} (data root ${ASSET_ROOT})`);
 
-  const wsClientJ = createWSClient({ url: urlJ });
+  const wsClientJ = wsClientOf(urlJ, ASSET_ROOT);
   stops.push(() => wsClientJ.close());
   const clientJ = createTRPCClient({ links: [wsLink({ client: wsClientJ })] });
   const projectJ = await clientJ["workspace.ensure"].mutate({ cwd: ASSET_PROJECT_DIR });
@@ -2834,7 +2848,7 @@ try {
   const urlK = await hostK.url;
   console.log(`host K ${urlK} (data root ${STATE_ROOT})`);
 
-  const wsClientK = createWSClient({ url: urlK });
+  const wsClientK = wsClientOf(urlK, STATE_ROOT);
   stops.push(() => wsClientK.close());
   const clientK = createTRPCClient({ links: [wsLink({ client: wsClientK })] });
   const projectK = await clientK["workspace.ensure"].mutate({ cwd: STATE_PROJECT_DIR });
@@ -3201,7 +3215,7 @@ try {
   hostM = startHost(noticeFake.url, NOTICE_ROOT);
   const urlM = await hostM.url;
   console.log(`host M ${urlM} (data root ${NOTICE_ROOT})`);
-  const wsClientM = createWSClient({ url: urlM });
+  const wsClientM = wsClientOf(urlM, NOTICE_ROOT);
   stops.push(() => wsClientM.close());
   const clientM = createTRPCClient({ links: [wsLink({ client: wsClientM })] });
 
@@ -3224,7 +3238,7 @@ try {
   hostN = startHost(noticeFake.url, NOTICE_ROOT);
   const urlN = await hostN.url;
   console.log(`host N ${urlN} (data root ${NOTICE_ROOT})`);
-  const wsClientN = createWSClient({ url: urlN });
+  const wsClientN = wsClientOf(urlN, NOTICE_ROOT);
   stops.push(() => wsClientN.close());
   const clientN = createTRPCClient({ links: [wsLink({ client: wsClientN })] });
 
@@ -3357,7 +3371,7 @@ try {
   hostO = startHost(guardFake.url, GUARD_ROOT);
   const urlO = await hostO.url;
   console.log(`host O ${urlO} (data root ${GUARD_ROOT})`);
-  const wsClientO = createWSClient({ url: urlO });
+  const wsClientO = wsClientOf(urlO, GUARD_ROOT);
   stops.push(() => wsClientO.close());
   const clientO = createTRPCClient({ links: [wsLink({ client: wsClientO })] });
   const projectO = await clientO["workspace.ensure"].mutate({ cwd: GUARD_PROJECT_DIR });
@@ -3448,7 +3462,7 @@ try {
   hostP = startHost(guardFake.url, GUARD_ROOT);
   const urlP = await hostP.url;
   console.log(`host P ${urlP} (data root ${GUARD_ROOT})`);
-  const wsClientP = createWSClient({ url: urlP });
+  const wsClientP = wsClientOf(urlP, GUARD_ROOT);
   stops.push(() => wsClientP.close());
   const clientP = createTRPCClient({ links: [wsLink({ client: wsClientP })] });
   await clientP["session.wake"].mutate({ sessionId: sessionO });
@@ -3489,7 +3503,7 @@ try {
   hostQ = startHost(inboxFake.url, INBOX_ROOT);
   const urlQ = await hostQ.url;
   console.log(`host Q ${urlQ} (data root ${INBOX_ROOT})`);
-  const wsClientQ = createWSClient({ url: urlQ });
+  const wsClientQ = wsClientOf(urlQ, INBOX_ROOT);
   stops.push(() => wsClientQ.close());
   const clientQ = createTRPCClient({ links: [wsLink({ client: wsClientQ })] });
   const projectQ = await clientQ["workspace.ensure"].mutate({ cwd: INBOX_PROJECT_DIR });
@@ -3636,7 +3650,7 @@ try {
   hostR = startHost(inboxFake.url, INBOX_ROOT);
   const urlR = await hostR.url;
   console.log(`host R ${urlR} (data root ${INBOX_ROOT})`);
-  const wsClientR = createWSClient({ url: urlR });
+  const wsClientR = wsClientOf(urlR, INBOX_ROOT);
   stops.push(() => wsClientR.close());
   const clientR = createTRPCClient({ links: [wsLink({ client: wsClientR })] });
 
@@ -3677,7 +3691,7 @@ try {
   hostS = startHost(levelsFake.url, LEVELS_ROOT);
   const urlS = await hostS.url;
   console.log(`host S ${urlS} (data root ${LEVELS_ROOT})`);
-  const wsClientS = createWSClient({ url: urlS });
+  const wsClientS = wsClientOf(urlS, LEVELS_ROOT);
   stops.push(() => wsClientS.close());
   const clientS = createTRPCClient({ links: [wsLink({ client: wsClientS })] });
   const projectS = await clientS["workspace.ensure"].mutate({ cwd: LEVELS_PROJECT_DIR });
@@ -3837,7 +3851,7 @@ try {
   hostT = startHost(wholeFake.url, WHOLE_ROOT);
   const urlT = await hostT.url;
   console.log(`host T ${urlT} (data root ${WHOLE_ROOT})`);
-  const wsClientT = createWSClient({ url: urlT });
+  const wsClientT = wsClientOf(urlT, WHOLE_ROOT);
   stops.push(() => wsClientT.close());
   const clientT = createTRPCClient({ links: [wsLink({ client: wsClientT })] });
   const projectT = await clientT["workspace.ensure"].mutate({ cwd: WHOLE_PROJECT_DIR });
@@ -3951,7 +3965,7 @@ try {
    * 后面那六条（23.5–23.10）验的是这条流的另一半：行上那几格之外，还有「这一段在跑 / 压着几条 /
    * 活着还是没了 / 两道闸关着没有 / 在不在交接」这六格运行态，以及换手换出来的存档行。
    */
-  const watchClient = createWSClient({ url: urlT });
+  const watchClient = wsClientOf(urlT, WHOLE_ROOT);
   stops.push(() => watchClient.close());
   const clientW = createTRPCClient({ links: [wsLink({ client: watchClient })] });
   const bornW = await clientW["session.create"].mutate({ workspaceId: projectT.workspace.id });
@@ -4055,7 +4069,7 @@ try {
 
   // 叫醒之后再订阅：快照里那一行必须带着活物。另起一条连接，与 `rows` 那条各收各的
   await clientT["session.wake"].mutate({ sessionId: rtSession });
-  const wokenClient = createWSClient({ url: urlT });
+  const wokenClient = wsClientOf(urlT, WHOLE_ROOT);
   stops.push(() => wokenClient.close());
   const clientW2 = createTRPCClient({ links: [wsLink({ client: wokenClient })] });
   const wokenRows = subscribeRows(clientW2);
@@ -4363,7 +4377,7 @@ try {
   hostT = startHost(wholeFake.url, WHOLE_ROOT);
   const urlT2 = await hostT.url;
   console.log(`host T restarted ${urlT2} (same data root ${WHOLE_ROOT})`);
-  const wsClientU = createWSClient({ url: urlT2 });
+  const wsClientU = wsClientOf(urlT2, WHOLE_ROOT);
   stops.push(() => wsClientU.close());
   const clientU = createTRPCClient({ links: [wsLink({ client: wsClientU })] });
   const afterRestart = await clientU["session.history"].query({ sessionId: wholeSession });

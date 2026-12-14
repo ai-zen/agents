@@ -19,11 +19,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { App } from "../app/App.js";
+import { systemClock } from "../app/ports.js";
+import { Credentials } from "../credential/Credentials.js";
 import { coreProcedures } from "../link/coreProcedures.js";
 import type { ProcedureTable } from "../link/Procedures.js";
 import type { Handler, Listening } from "../server/trpc.js";
 import { listen } from "../server/trpc.js";
 import { Routes } from "../app/Routes.js";
+import { MemoryStore } from "../store/MemoryStore.js";
 import { wsServe } from "../server/ws.js";
 import { HostError } from "../link/hostError.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
@@ -94,18 +97,22 @@ afterEach(async () => {
   }
 });
 
-/** 起一台真宿主，交回它今天该听的那个地址（端口由系统挑） */
-async function startHost(): Promise<{ listening: Listening; dir: string }> {
+/** 起一台真宿主，交回它今天该听的那个地址（端口由系统挑）与它认得的那一串令牌 */
+async function startHost(): Promise<{ listening: Listening; dir: string; token: string }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-connect-host-"));
+  /** 凭证域：这一版每一条连接上的每一次调用都要过那道闸，而闸问的就是它 */
+  const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
+  const { token } = credentials.create("test");
   const listening = await listen({
     // 这两条过程的实现一格根都不用：用例要看的是过线那一趟，不是业务（与 `server/trpc.test.ts` 同一个口径）。
-    // 根上只摆 `listen` 真会读的那三格：插件登记的过程表（`app.routes`）、ws 那一层（`app.serve`）
-    // 与日志那一格（「listening on ...」落在它上面）—— 一块不用的根也得是真的，摆一个空对象进去，
-    // `listen` 会在读这几格时当场炸，而那与这一份用例要验的事无关。`serve` 交的是产品那一份
-    // （`wsServe`）：这条用例要看的就是一条真 ws；日志交一个不写的，用例输出里不要那几行
+    // 根上只摆 `listen` 真会读的那四格：插件登记的过程表（`app.routes`）、ws 那一层（`app.serve`）、
+    // 凭证域（闸问它）与日志那一格（「listening on ...」落在它上面）—— 一块不用的根也得是真的，
+    // 摆一个空对象进去，`listen` 会在读这几格时当场炸，而那与这一份用例要验的事无关。
+    // `serve` 交的是产品那一份（`wsServe`）：这条用例要看的就是一条真 ws；日志交一个不写的，用例输出里不要那几行
     app: {
       routes: new Routes(),
       serve: wsServe(),
+      credentials,
       log: { warn: () => undefined, error: () => undefined },
     } as unknown as App,
     host: "127.0.0.1",
@@ -117,13 +124,13 @@ async function startHost(): Promise<{ listening: Listening; dir: string }> {
     dataRoot: dir,
   });
   running.push({ listening, dir });
-  return { listening, dir };
+  return { listening, dir, token };
 }
 
 /** 连上去，并把这一条记进要收的那一份 */
 async function connect(
   listening: Listening,
-  options?: HostClientOptions,
+  options: HostClientOptions,
 ): Promise<ConnectedHostApi> {
   const client = await connectHostApi(listening.url, options);
   running.at(-1)!.client = client;
@@ -133,8 +140,8 @@ async function connect(
 describe("客户端那条路", () => {
   it("连上就能调：调用口交回的那一格与宿主实现交回的逐格相同", async () => {
     sound.answer = () => ({ report: [REJECTION] });
-    const { listening } = await startHost();
-    const host = await connect(listening);
+    const { listening, token } = await startHost();
+    const host = await connect(listening, { token });
 
     await expect(host.api["host.diagnostics"].query({ sessionId: "s-1" })).resolves.toEqual({
       report: [REJECTION],
@@ -149,8 +156,8 @@ describe("客户端那条路", () => {
       { kind: "removed", sessionId: "c" },
     ];
     sound.holdOpen = false;
-    const { listening } = await startHost();
-    const host = await connect(listening);
+    const { listening, token } = await startHost();
+    const host = await connect(listening, { token });
 
     const frames: unknown[] = [];
     let resolveEnd: (end: unknown) => void = () => {};
@@ -174,8 +181,8 @@ describe("客户端那条路", () => {
     sound.answer = () => {
       throw new HostError("not-found", "session-missing", SENTENCE);
     };
-    const { listening } = await startHost();
-    const host = await connect(listening);
+    const { listening, token } = await startHost();
+    const host = await connect(listening, { token });
 
     const error = await host.api["host.diagnostics"].query({ sessionId: "s-1" }).then(
       () => undefined,
@@ -198,8 +205,8 @@ describe("客户端那条路", () => {
       arrived();
       return new Promise<never>(() => {});
     };
-    const { listening } = await startHost();
-    const host = await connect(listening);
+    const { listening, token } = await startHost();
+    const host = await connect(listening, { token });
 
     // 先把拒绝那一支接上：等在飞的那一条时它先落地，没人接就是一条未处理的拒绝
     const call = host.api["host.diagnostics"].query({ sessionId: "hang" }).then(
@@ -222,8 +229,8 @@ describe("客户端那条路", () => {
   it("宿主那头断了：挂着的订阅以 lost 收场，此后调用按 connection_lost 失败", async () => {
     sound.frames = [];
     sound.holdOpen = true;
-    const { listening } = await startHost();
-    const host = await connect(listening, { goneAfterMs: GONE_AFTER_MS });
+    const { listening, token } = await startHost();
+    const host = await connect(listening, { token, goneAfterMs: GONE_AFTER_MS });
 
     let resolveEnd: (end: unknown) => void = () => {};
     const ended = new Promise<unknown>((resolve) => {

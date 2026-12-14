@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsFor, type HostPaths } from "../host/paths.js";
+import { localToken } from "../credential/local.js";
 import { isProcessAlive, readHostFile } from "../server/HostFile.js";
 import type { HostAt } from "./ensureHost.js";
 import { ensureHost } from "./ensureHost.js";
@@ -135,8 +136,9 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     expect(readHostFile(paths.hostFile)).toEqual(at.info);
     expect(isProcessAlive(at.info.pid)).toBe(true);
 
-    // 连得上：握手那一条 query 是 `host.initialize`（入参 void，宿主答得出自己的过程表与三个版本号）
-    const connection = await connectHost(at.info.url);
+    // 连得上：握手那一条 query 是 `host.initialize`（入参 void，宿主答得出自己的过程表与三个版本号）。
+    // 令牌就是它自己写进 `run/token.v2` 的那一串（本机实例起来那一趟写的，客户端不手抄）
+    const connection = await connectHost(at.info.url, { token: localToken(paths.tokenFile) });
     try {
       await expect(connection.query("host.initialize", undefined)).resolves.toHaveProperty(
         "protocolVersion",
