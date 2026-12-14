@@ -7,7 +7,9 @@ import { bootstrapDataRoot, configRecoveredNotice } from "../config/bootstrap.js
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
 import { Forms } from "../form/registry.js";
+import { Translations } from "./i18n/Translations.js";
 import { Notices } from "../notice/Notices.js";
+import { Search } from "../search/Search.js";
 import { Sessions } from "../session/Sessions.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import type { Blobs, Store } from "../store/Store.js";
@@ -205,6 +207,15 @@ export class App {
   readonly seed: FactoryDocuments;
 
   readonly config: Config;
+  /**
+   * 文案域（`TRD.md` §3.1 的域表）：`app.translator.t(中文, params?)` 是全仓唯一的那一句翻译口。
+   *
+   * 语言在**每一次调用**时从 `config.language` 现读（`app/i18n/Translations.ts`），所以配置里改完
+   * 语言之后落库的下一句就是新语言 —— 这一格不是快照，不许包成静态的。
+   *
+   * 造在配置之后：它只读配置那一格（与一个日志去处），不碰库、不碰盘。
+   */
+  readonly translator: Translations;
   readonly definitions: Definitions;
   /** 素材域：一份字节一行，字节按内容摘要落在 `blobs` 上 */
   readonly assets: Assets;
@@ -213,6 +224,15 @@ export class App {
    * 明文只交一次、库里只存 SHA-256 —— 那一半在域的 `create` / `verify` 里，根这一格只是入口。
    */
   readonly credentials: Credentials;
+  /**
+   * 搜索域（`TRD.md` §3.1 的域表）：两条读过程（`search.messages` / `search.sessions`）的实现就在这一格
+   * 后面（`search/Search.ts`），过程那一侧只剩形状与过线的那一次折叠。
+   *
+   * 它只认存储那一组（`store.search`），所以造在库之后、会话之前就够了。放在根上而不是过程表里：
+   * 想搜库的不止线上那两条（脚本、将来的 MCP 工具），它们该问同一格，而不是各抄一遍 `keywordOf`
+   * 与空关键词的判据。
+   */
+  readonly search: Search;
   /** `app.images` 背后那一份：只读配置，配置一换它跟着换 */
   private readonly imageModels: Images;
   /**
@@ -276,18 +296,24 @@ export class App {
     // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
     // 都来自交进来的那一份，不是一个常量
     this.config = new Config(deps.config, this.seed.config, this.log);
+    // 文案那一格只读配置与日志：造在配置之后、通知与表单之前（那两处的翻译口都从这一格取）。
+    // 构造器里只装一句「到时候问谁」，不含任何一处语言的值
+    this.translator = new Translations(this);
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
     this.imageModels = new Images(this.config);
     this.definitions = new Definitions({ paths: this.paths, log: this.log });
     this.assets = new Assets(this);
     // 凭证只读库（不读盘、不读配置），所以在库之后、会话之前造就够了
     this.credentials = new Credentials(this);
+    // 搜索只读库（不读配置、不读盘），所以在库之后、会话之前造就够了
+    this.search = new Search(this);
     // 会话与项目互相要对方（装配要项目的活物，删项目要删会话）：把根递过去，各自在调用那一刻才取那一格
     this.sessions = new Sessions(this);
     this.workspaces = new Workspaces(this);
-    // 通知挂在会话的订阅上：它也要到推那一片的那一刻才取到活物，所以放在会话之后
+    // 通知挂在会话的订阅上：它也要到推那一片的那一刻才取到活物，所以放在会话之后。
+    // 它的翻译口从根上那一格取（`app.translator`），那一格造在配置之后、这里之前
     this.notices = new Notices(this);
-    // 表单也挂在会话的订阅上（`_form` 那一片），理由同上；它要的第三格是通知域那一句翻译口
+    // 表单也挂在会话的订阅上（`_form` 那一片），理由同上；它的翻译口也从根上那一格取
     this.forms = new Forms(this);
     // 能力来源与插件**不在这里登记**：`TRD.md` §12 说插件清单是宿主的产品决定，
     // 而来源的先后就是产品次序（`Sources` 去重是后注册者胜，账 5.15 的「内置最弱」靠的就是这一条）。
@@ -356,7 +382,7 @@ export class App {
     // 它不依赖盘上任何文件，所以排在播种之前：先把「换过库了」说清楚，再说配置那几件
     const archivedDatabase = this.store.archivedDatabase;
     if (archivedDatabase !== undefined) {
-      this.notices.push(databaseArchivedNotice(archivedDatabase, this.notices.t));
+      this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
     }
     const bootstrap = await bootstrapDataRoot(this.paths, this.seed, {
       clock: this.clock,
@@ -368,7 +394,7 @@ export class App {
     // `store`，这里（`start()` 里）已经就位。
     // 只有真的改了名的坏文件才说：首启播种与出厂同步是每一次启动的常态，不为它们推通知
     if (bootstrap.archived.length > 0) {
-      this.notices.push(configRecoveredNotice(bootstrap.archived, this.notices.t));
+      this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
     }
     await this.config.reload();
     await this.definitions.load();

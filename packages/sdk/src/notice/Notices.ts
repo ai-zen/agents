@@ -7,12 +7,12 @@
  */
 
 import type { App } from "../app/App.js";
-import { configTranslator, type Translator } from "../app/i18n/index.js";
+import type { Translator } from "../app/i18n/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
 export type NoticeDeps = Pick<
   App,
-  "store" | "sessions" | "config" | "events" | "clock" | "ids" | "log"
+  "store" | "sessions" | "translator" | "events" | "clock" | "ids"
 >;
 
 /** 写一条通知要给的几格：`durationMs: null` 是永久，`sessionId` 不给就是全局 */
@@ -26,18 +26,21 @@ export interface NewNotice {
 
 export class Notices {
   /**
-   * 产生通知那一句话用的翻译口：语言在每一次调用时从配置现读（`configTranslator` 的闭包里问的是
-   * `config.language` 那一格），所以 `config.update` 写完之后落库的下一条就是新语言，不必重启。
+   * 产生通知那一句话用的翻译口：**就是根上那一格里的同一个函数**（`app.translator.t`），语言在每一次
+   * 调用时从配置现读 —— `config.update` 写完之后落库的下一条就是新语言，不必重启。
    *
-   * 造在这里而不是让每个产生点自己造：产生点手里有的就是 `app.notices` 这一格
-   * （`plugins/guard/Guard.ts:58`、`definition/reload.ts:58`、`handoff/Document.ts:860` 这几处都是）。
-   * 这里会出什么错：把 `app.config.language` 的**值**在构造器里抄成一个字段传给 `createTranslator`。
-   * 这个字段在构造器里造出来是安全的，正是因为它里面没有值 —— 只有一句「到时候问谁」。
+   * 为什么这里还留一个短名字：产生点手里有的就是 `app.notices` 这一格（`plugins/guard/Guard.ts:122`、
+   * `plugins/handoff/Document.ts:956`、`session/oneShot.ts:161` 这几处都是 `app.notices.t(…)`），
+   * 一域一个 `t` 让那几处读起来就是「这一域说人话的那一句」。值不是抄来的：它就是
+   * `app.translator.t` 那一个函数本身，改语言之后两处一起换。
+   *
+   * 这里会出什么错：把 `app.config.language` 的**值**在构造器里抄成一个字段再交给 `createTranslator`
+   * —— 那份快照要到重启才换。这一格在构造器里取是安全的，正因为它取到的是函数，不是值。
    */
   readonly t: Translator;
 
   constructor(private readonly app: NoticeDeps) {
-    this.t = configTranslator(app.config, app.log);
+    this.t = app.translator.t;
   }
 
   /**

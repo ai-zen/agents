@@ -22,8 +22,14 @@ import type { App } from "../app/App.js";
 import type { Translator } from "../app/i18n/index.js";
 import { describe, textOf } from "../app/document.js";
 
-/** 这一段重装要用到的那几格：会话（拆与造）、通知（说代价）、事件（说事实）、定义（取名字写句子） */
-export type ReloadDeps = Pick<App, "sessions" | "notices" | "events" | "definitions" | "log">;
+/**
+ * 这一段重装要用到的那几格：会话（拆与造）、通知（说代价）、事件（说事实）、定义（取名字写句子）、
+ * 日志（逐段接住的那一句），以及文案那一格（那句代价怎么说）。
+ */
+export type ReloadDeps = Pick<
+  App,
+  "sessions" | "notices" | "events" | "definitions" | "log" | "translator"
+>;
 
 /**
  * 通知上那一格码：文案怎么改这一格都不动（客户端按它做条件判断、日志按它分类）。
@@ -47,7 +53,7 @@ export const DEFINITION_RELOADED_NOTICE_CODE = "definition_reloaded";
  */
 export async function reloadDefinition(app: ReloadDeps, agentId: string): Promise<string[]> {
   const reloaded: string[] = [];
-  const sentence = reloadNoticeText(app.definitions.document(agentId), app.notices.t);
+  const sentence = reloadNoticeText(app.definitions.document(agentId), app.translator.t);
 
   for (const row of app.sessions.list()) {
     if (row.agentId !== agentId) continue;

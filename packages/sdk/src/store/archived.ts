@@ -28,7 +28,8 @@ export interface ArchivedDatabase {
  * 句子写成成品，客户端拿到就上屏 —— 不说「格式不兼容」这类只有开发者看得懂的话，只说三件事：
  * 换过了、旧的在哪儿、新的今天是空的。
  *
- * 翻译口由调用方递进来（根在起来那一刻递的是 `app.notices.t`）：这一份是纯函数，不自己去问配置。
+ * 翻译口由调用方递进来（根在起来那一刻递的是 `app.translator.t`，`TRD.md` §3.1 那一格）：这一份是
+ * 纯函数，不自己去问配置，也不认识根。
  */
 export function databaseArchivedNotice(archived: ArchivedDatabase, t: Translator): NewNotice {
   return {

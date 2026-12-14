@@ -32,7 +32,7 @@ import type { Translator } from "../app/i18n/index.js";
 import { HostError } from "../link/hostError.js";
 import type { AskInput, FormAnswer, FormField, FormRequest } from "./types.js";
 
-export type FormDeps = Pick<App, "events" | "sessions" | "notices" | "clock" | "ids">;
+export type FormDeps = Pick<App, "events" | "sessions" | "translator" | "clock" | "ids">;
 
 /** 一份表出得成不成：`created` 是这一次新出的，`false` 是这一段已经挂着一张（交回那一张） */
 export interface AskedForm {
@@ -127,7 +127,7 @@ export class Forms {
       throw this.missing(id);
     }
 
-    const normalized = normalize(request, answer, this.deps.notices.t);
+    const normalized = normalize(request, answer, this.deps.translator.t);
 
     this.take(request);
     this.deps.events.emit({
@@ -232,7 +232,9 @@ export class Forms {
     return new HostError(
       "not-found",
       "form-missing",
-      this.deps.notices.t("没有一张 id 为 {formId} 的表在等答复（可能已经答过了）", { formId: id }),
+      this.deps.translator.t("没有一张 id 为 {formId} 的表在等答复（可能已经答过了）", {
+        formId: id,
+      }),
       { entity: "form", formId: id },
     );
   }

@@ -6,6 +6,10 @@
  * `z.number().int().positive()`），本仓照抄，不在这里另加一个上限。
  *
  * 出参两条都是**数组**：报「排第几」「一共几条」由客户端按手里那一批算，不另加一层包装。
+ *
+ * 实现都在根上那一格（`app.search`，`TRD.md` §3.1 的域表）：这一份只留形状与过线的那一次折叠 ——
+ * `search.sessions` 交回的是行，模块认领的那几格从 `ext` 抬到顶格由这里做（那一格是根上的 `rows`，
+ * 搜索域自己不认它）。
  */
 import { z } from "zod";
 
@@ -13,7 +17,6 @@ import { procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { sessionWireRowOf, sessionWireRowSchema } from "../session/records.js";
 import { searchHitSchema } from "./records.js";
-import { keywordOf } from "./text.js";
 
 /**
  * `scope` 不给就是全库。两个分支写成联合而不是两个可选字段：两个都能省略时，类型上分不出
@@ -50,25 +53,17 @@ export const searchProcedures = {
 
 export function searchHandlers(app: App): HandlersOf<typeof searchProcedures> {
   return {
-    /**
-     * 空关键词不查，直接回空：与旧版 `SearchService.messages` 同一处置
-     * （`reference/.../modules/search/service.ts:16-19`）。
-     */
-    "search.messages": ({ keyword, scope, limit }) => {
-      const searched = keywordOf(keyword);
-      return searched === undefined ? [] : app.store.search.messages(searched, scope, limit);
-    },
+    /** 空关键词的处置在域里（`Search.messages`）：回空，不查 */
+    "search.messages": ({ keyword, scope, limit }) =>
+      app.search.messages(keyword, { scope, limit }),
 
     /**
      * 同上。会话行交出去之前把那三格从 `ext` 里抬到顶格（{@link sessionWireRowOf}）：旧版这三格是
      * 行上的正式字段，读的一方按旧版那一格取。
      */
-    "search.sessions": ({ keyword, workspaceId, limit }) => {
-      const searched = keywordOf(keyword);
-      if (searched === undefined) return [];
-      return app.store.search
-        .sessions(searched, workspaceId, limit)
-        .map((row) => sessionWireRowOf(app.rows.claims("session"), row));
-    },
+    "search.sessions": ({ keyword, workspaceId, limit }) =>
+      app.search
+        .sessions(keyword, { workspaceId, limit })
+        .map((row) => sessionWireRowOf(app.rows.claims("session"), row)),
   };
 }

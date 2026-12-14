@@ -108,9 +108,14 @@ export type { SubAgentFunction } from "./definition/fields.js";
 export { modelById } from "./models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 /**
- * 文案域：`t()` 在产生文案的那一处包一次，之后一路是 `string`。语言在调用那一刻从配置现读，
- * 所以客户端改完 `language` 之后落库的下一条通知就是新语言。
+ * 文案域（`TRD.md` §3.1 的域表）：根上那一格是 `app.translator.t(中文, params?)`，实现是
+ * `app/i18n/Translations.ts`（`Translations.t` 每次现读配置，谁都不许包成快照）。
+ *
+ * 下面那两个函数是这一域的**默认实现**（`TRD.md` §12 那一档）：不接根的地方（装配方、脚本、用例）
+ * 与要自己造一个翻译口的宿主用它。`t()` 在产生文案的那一处包一次，之后一路是 `string`。
  */
+export { Translations } from "./app/i18n/Translations.js";
+export type { TranslationsDeps } from "./app/i18n/Translations.js";
 export { configTranslator, createTranslator, languageOf } from "./app/i18n/index.js";
 export type { Language, Translator } from "./app/i18n/index.js";
 
@@ -223,6 +228,13 @@ export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";
 export { resolveModel } from "./models/resolveModel.js";
 export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
 export { searchHandlers, searchProcedures } from "./search/procedures.js";
+/**
+ * 搜索域（`TRD.md` §3.1 的域表）：`app.search.messages` / `app.search.sessions` 的那份实现。
+ * 两条过程只是它的线上皮，放出来是给「不起宿主、直接搜库」的地方（自验脚本、将来的 MCP 工具）与要
+ * 看这一域形状的人用的。
+ */
+export { Search } from "./search/Search.js";
+export type { MessageSearchOptions, SearchDeps, SessionSearchOptions } from "./search/Search.js";
 export { searchHitSchema } from "./search/records.js";
 export type { MessageSearchScope, SearchHit } from "./search/records.js";
 export { Notices } from "./notice/Notices.js";
