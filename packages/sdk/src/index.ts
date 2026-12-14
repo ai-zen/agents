@@ -142,6 +142,13 @@ export { AUTO_REFRESH_TIERS, autoRefresh } from "./plugins/auto-refresh/index.js
 export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
 export { handoff } from "./plugins/handoff/index.js";
 export { guard } from "./plugins/guard/index.js";
+/**
+ * 防护那一模块的过程表与它的实现（那 1 条：设置防护线与两条阈值）。
+ *
+ * 客户端那一侧要把它交给 `connectHostApi` 的第三格才能按表派生调用口（`TRD.md` §10：核心表之外的名字按模块登记）
+ * —— 不转出去的话，那一颗装了也调不到：不装是「宿主上没有这一组路由」，装了却调不到是另一件事。
+ */
+export { guardHandlers, guardProcedures } from "./plugins/guard/procedures.js";
 export { crash } from "./plugins/crash/index.js";
 /**
  * 升级那一颗（`TRD.md` §9 的 `upgrades` 那一行）：`app.upgrades` 与 `host.upgrade` 一起装、一起消失。
@@ -159,6 +166,8 @@ export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
 export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";
 export { mcp } from "./plugins/mcp/index.js";
+/** MCP 那一模块的过程表（`config.mcp.*` 那 3 条）与它的实现；转出的理由与 `guardProcedures` 那一格同一句 */
+export { mcpHandlers, mcpProcedures } from "./plugins/mcp/procedures.js";
 export { MCP_MODULE, Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
 export { subAgents } from "./plugins/subagents/index.js";
@@ -227,6 +236,11 @@ export { ChatCompletionsModel } from "./models/ChatCompletionsModel.js";
 export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.js";
 export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";
 export { resolveModel } from "./models/resolveModel.js";
+/**
+ * 这一版认哪几个族名（错句里的那一串也是它）：给要拼「写了一个不存在的族名」那句话的调用方 ——
+ * 客户端那一侧只能列出厂清单里出现过的那几个，列不全。
+ */
+export { familyNames } from "./models/registry.js";
 export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
 export { searchHandlers, searchProcedures } from "./search/procedures.js";
 /**
