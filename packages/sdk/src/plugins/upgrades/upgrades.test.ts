@@ -27,7 +27,7 @@ import { pathsFor, type HostPaths } from "../../host/paths.js";
 import { readVersionPin, writeVersionPin } from "../../host/versionPin.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { testSeed } from "../../../test/mcp.js";
+import { testSeed } from "../../../test/bed.js";
 import { Upgrades } from "./Upgrades.js";
 import { upgrades } from "./index.js";
 import { upgradesHandlers } from "./procedures.js";

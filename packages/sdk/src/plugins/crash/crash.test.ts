@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until } from "../../../test/mcp.js";
+import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
 import { CRASH_DUMP_NOTICE_CODE, crash } from "./index.js";
 
 /** 起过的那几台：`afterEach` 逐个收干净（先收会话再删目录，收尾那一步还要往数据根上写） */

@@ -26,7 +26,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until } from "../../../test/mcp.js";
+import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
 import type { Candidates, Source } from "../../workspace/Sources.js";
 import { asyncTasks } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";

@@ -13,7 +13,7 @@
  */
 import type { AgentHooks } from "@ai-zen/agents-core";
 
-import type { Translator } from "../../i18n/index.js";
+import type { Translator } from "../../app/i18n/index.js";
 import { lastPromptTokens } from "../../session/usage.js";
 
 /**

@@ -29,7 +29,7 @@ import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/pro
 import { dirname, join } from "node:path";
 
 import type { Paths } from "../app/App.js";
-import type { Translator } from "../i18n/index.js";
+import type { Translator } from "../app/i18n/index.js";
 import { describe } from "../app/document.js";
 import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../app/seed.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";

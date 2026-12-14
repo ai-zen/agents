@@ -16,7 +16,7 @@ import {
   toolContext,
   writeServers,
   type McpTestbed,
-} from "../../../test/mcp.js";
+} from "../../../test/bed.js";
 import { mcpFilePath } from "./discover.js";
 import { CallMcpTool, LoadMcpTool, ReadMcpResourceTool } from "./mcpTools.js";
 import type { McpConnectable } from "./records.js";

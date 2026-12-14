@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 import { factoryDocuments } from "../factory/index.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
-import { testSeed } from "../../test/mcp.js";
+import { testSeed } from "../../test/bed.js";
 import { App } from "./App.js";
 import { Config } from "../config/Config.js";
 import { isSeedOf } from "./seed.js";

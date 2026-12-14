@@ -8,7 +8,7 @@
 import { generateMessageId } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
-import { configTranslator, type Translator } from "../i18n/index.js";
+import { configTranslator, type Translator } from "../app/i18n/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
 export type NoticeDeps = Pick<App, "store" | "sessions" | "config" | "events">;

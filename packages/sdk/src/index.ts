@@ -99,8 +99,8 @@ export { hardLineOf } from "./plugins/guard/hardLine.js";
  * 文案域：`t()` 在产生文案的那一处包一次，之后一路是 `string`。语言在调用那一刻从配置现读，
  * 所以客户端改完 `language` 之后落库的下一条通知就是新语言。
  */
-export { configTranslator, createTranslator, languageOf } from "./i18n/index.js";
-export type { Language, Translator } from "./i18n/index.js";
+export { configTranslator, createTranslator, languageOf } from "./app/i18n/index.js";
+export type { Language, Translator } from "./app/i18n/index.js";
 
 export { thresholdsOf } from "./plugins/handoff/thresholds.js";
 export type { ThresholdTarget, ThresholdsDeps } from "./plugins/handoff/thresholds.js";

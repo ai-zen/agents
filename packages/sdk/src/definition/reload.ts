@@ -19,7 +19,7 @@
  * 什么不会丢。通知是唯一留得住的那条路（它落库，客户端连不上的时候也还在）。
  */
 import type { App } from "../app/App.js";
-import type { Translator } from "../i18n/index.js";
+import type { Translator } from "../app/i18n/index.js";
 import { describe, textOf } from "../app/document.js";
 
 /** 这一段重装要用到的那几格：会话（拆与造）、通知（说代价）、事件（说事实）、定义（取名字写句子） */
