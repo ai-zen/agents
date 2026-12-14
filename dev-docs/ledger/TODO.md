@@ -97,3 +97,8 @@
 
 ---
 
+## 二、客户端仓（`cli`）的开口项
+
+- **`dict-guard.test.ts` 暂缓搬运**：旧仓那道守卫扫全仓找「每条词条有没有人取」，而今天 679 条里只有一小半有消费者（`/` 命令面与 TUI 刚刚落地），搬进来早就是必红的假红。判词：**等工包 E 落地后原样搬**；不许为了让它绿而删词条。
+- **启动进度那一屏（`host-download.tsx`）不建**：它要「解析版本 → 下载 → 安装 → 起进程 → 连上」那五档进度，而 SDK 的 `ensureHost(paths, options?)` 只回 `HostAt`（`EnsureHostOptions` 里 `onStage` 零命中）。判词：**不给落点**；进度那件事要等 SDK 交出来 —— 这与 `workspace-pick` / `connect.tsx` 那三样等 `--server` 是一类，但原因不同：那三样等远端，这一样等 SDK 的一格。
+
