@@ -5,17 +5,18 @@
  * 那一刻它只会把错抛给启动那一步。放在读之前，坏文件先被改名留档再写回出厂那份，于是宿主总能
  * 起得来，而用户原来那份还在（`<名字>.broken`）。
  *
- * 三件事，各一条口径：
+ * 三件事，各一条口径。四份文件的正文都不是这里的：它们由装配方交进根里（`AppDeps.seed`，`TRD.md §12`
+ * 的那一份默认实现），这一层只负责「把交进来的那一份落到盘上、向它对齐」。
  *
- * 1. **播种（缺就写一份出厂默认）**：`config.json`、`agents/default.json`、`mcp.json` 不在就写。
+ * 1. **播种（缺就写一份出厂默认）**：`config.json`、`agents/<出厂那条的 id>.json`、`mcp.json` 不在就写。
  *    定义那一份还多一条旧版的规矩 —— 目录里已经有别的 `.json` 时不写，一份自己整理过的定义目录
- *    不该被塞进一条出厂助手。`sub-agents/` 那一份不播：那一格今天没有读者，播了没人读。
+ *    不该被塞进一条出厂助手。
  * 2. **恢复（坏文件改名留档，再写回出厂那份，记一句，再让上层推一条通知）**：读不出来、解析不了、
  *    解析出来不是对象（含数组）都算「坏」。留档不是为了兜底，是为了数据：一份 `config.json` 一恢复，
  *    用户的端点与密钥就全没了，残骸是唯一能查回「我原来配了什么」的地方。同名残骸已经在就带上时间戳
  *    （同一毫秒再撞上就补序号），不许把上一份残骸覆盖掉。
- * 3. **同步（托管的那几格对齐出厂）**：`config.json` 走 `normalize.ts` 的两趟；`agents/default.json`
- *    只同步提示词（`messages`），其余字段一个不动，标了 `custom: true` 的一个字节都不碰。
+ * 3. **同步（托管的那几格对齐出厂）**：`config.json` 走 `normalize.ts` 的两趟；`agents/<出厂那条的
+ *    id>.json` 只同步提示词（`messages`），其余字段一个不动，标了 `custom: true` 的一个字节都不碰。
  *
  * **幂等**是硬要求：反复启动不许产生重复行、不许反复改名。所以写盘只在「内容真的要变」时发生 ——
  * 同步结果与磁盘原文逐字相同就不写（时间戳也就不漂），残骸只在这一趟真的读到坏文件时才改一次名
@@ -30,17 +31,9 @@ import { dirname, join } from "node:path";
 import type { Paths } from "../app/App.js";
 import type { Translator } from "../i18n/index.js";
 import { describe } from "../app/document.js";
+import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../app/seed.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import type { NewNotice } from "../notice/Notices.js";
-import {
-  DEFAULT_AGENT_ID,
-  DEFAULT_SUBAGENT_ID,
-  factoryAgentDocument,
-  factoryConfigDocument,
-  factoryMcpDocument,
-  factorySubAgentDocument,
-  type FactoryAgentDefinitionDocument,
-} from "./factory.js";
 import { normalizeConfig, syncManagedConfig } from "./normalize.js";
 
 /**
@@ -113,18 +106,27 @@ type ReadOutcome =
 /**
  * 把一份数据根收拾到「起得来」：目录、`config.json`、默认 Agent、`mcp.json`。
  *
- * 次序不敏感（这三份文件互不读对方），但全部做完才交回 —— 调用方要的是「这一趟都收拾完了」。
+ * `seed` 是装配方交进来的那一份出厂清单（`App.seed`）：播的就是它那四份，sdk 自己不内置一份。
+ *
+ * 次序不敏感（这四份文件互不读对方），但全部做完才交回 —— 调用方要的是「这一趟都收拾完了」。
  */
-export async function bootstrapDataRoot(paths: Paths): Promise<BootstrapReport> {
+export async function bootstrapDataRoot(
+  paths: Paths,
+  seed: FactoryDocuments,
+): Promise<BootstrapReport> {
   const archived: { path: string; archived: string }[] = [];
 
   await ensureDirs(paths);
 
-  const config = await ensureConfig(paths, archived);
-  const agent = await ensureDefaultAgent(paths.agentsDir, archived);
-  const subAgent = await ensureDefaultSubAgent(paths.subAgentsDir, archived);
+  const config = await ensureConfig(paths, seed, archived);
+  const agent = await ensureDefaultAgent(paths.agentsDir, seed, archived);
+  const subAgent = await ensureDefaultSubAgent(paths.subAgentsDir, seed, archived);
   // 数据根那一层 `mcp.json`：路径从读那一侧取（`discover.ts` 的同一张表），播种写的与读的必然是同一处
-  const mcp = await ensureDefaultMcpConfig(mcpFilePath("user", paths.dataRoot, paths), archived);
+  const mcp = await ensureDefaultMcpConfig(
+    mcpFilePath("user", paths.dataRoot, paths),
+    seed,
+    archived,
+  );
 
   return { config, agent, subAgent, mcp, archived };
 }
@@ -151,19 +153,21 @@ async function ensureDirs(paths: Paths): Promise<void> {
  */
 async function ensureDefaultSubAgent(
   subAgentsDir: string,
+  seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
 ): Promise<BootstrapOutcome> {
-  const path = join(subAgentsDir, `${DEFAULT_SUBAGENT_ID}.json`);
+  // 文件名就是 id：交进来的那份子代理定义自己带着它（不在 sdk 里另写一个常量）
+  const path = join(subAgentsDir, `${seed.subAgent.id}.json`);
   const read = await readJsonFile(path);
 
-  if (read.kind === "missing") return seedDefinition(subAgentsDir, path, factorySubAgentDocument());
+  if (read.kind === "missing") return seedDefinition(subAgentsDir, path, seed.subAgent);
   if (read.kind === "broken") {
     const kept = await archiveBroken(path);
     archived.push({ path, archived: kept });
     warn(
       `Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default sub-agent`,
     );
-    await writeDefinition(path, factorySubAgentDocument());
+    await writeDefinition(path, seed.subAgent);
     return "recovered";
   }
   return "kept";
@@ -180,26 +184,29 @@ async function ensureDefaultSubAgent(
  */
 async function ensureConfig(
   paths: Paths,
+  seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
 ): Promise<BootstrapOutcome> {
   const path = paths.configFile;
   const read = await readJsonFile(path);
 
   if (read.kind === "missing") {
-    await writeJsonFile(path, factoryConfigDocument());
+    await writeJsonFile(path, seed.config);
     return "seeded";
   }
   if (read.kind === "broken") {
     const kept = await archiveBroken(path);
     archived.push({ path, archived: kept });
     warn(`Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`);
-    await writeJsonFile(path, factoryConfigDocument());
+    await writeJsonFile(path, seed.config);
     return "recovered";
   }
 
-  const synced = syncManagedConfig(normalizeConfig(read.document), {
-    factoryAgentPresent: await exists(join(paths.agentsDir, `${DEFAULT_AGENT_ID}.json`)),
-  });
+  const synced = syncManagedConfig(
+    normalizeConfig(read.document, seed.config),
+    { factoryAgentPresent: await exists(join(paths.agentsDir, `${seed.agent.id}.json`)) },
+    seed.config,
+  );
   if (JSON.stringify(synced) === JSON.stringify(read.document)) return "kept";
   await writeJsonFile(path, synced);
   return "synced";
@@ -216,25 +223,27 @@ async function ensureConfig(
  */
 async function ensureDefaultAgent(
   agentsDir: string,
+  seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
 ): Promise<BootstrapOutcome> {
-  const path = join(agentsDir, `${DEFAULT_AGENT_ID}.json`);
+  // 文件名就是 id：交进来的那份定义自己带着它
+  const path = join(agentsDir, `${seed.agent.id}.json`);
   const read = await readJsonFile(path);
 
-  if (read.kind === "missing") return seedDefinition(agentsDir, path, factoryAgentDocument());
+  if (read.kind === "missing") return seedDefinition(agentsDir, path, seed.agent);
   if (read.kind === "broken") {
     const kept = await archiveBroken(path);
     archived.push({ path, archived: kept });
     warn(
       `Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default agent`,
     );
-    await writeDefinition(path, factoryAgentDocument());
+    await writeDefinition(path, seed.agent);
     return "recovered";
   }
 
   if (read.document.custom === true) return "kept";
 
-  const messages = factoryAgentDocument().messages;
+  const messages = seed.agent.messages;
   if (sameMessages(read.document.messages, messages)) return "kept";
   await writeJsonFile(path, {
     ...read.document,
@@ -258,19 +267,20 @@ async function ensureDefaultAgent(
  */
 async function ensureDefaultMcpConfig(
   path: string,
+  seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
 ): Promise<BootstrapOutcome> {
   const read = await readJsonFile(path);
 
   if (read.kind === "missing") {
-    await writeJsonFile(path, factoryMcpDocument());
+    await writeJsonFile(path, seed.mcp);
     return "seeded";
   }
   if (read.kind === "broken") {
     const kept = await archiveBroken(path);
     archived.push({ path, archived: kept });
     warn(`Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`);
-    await writeJsonFile(path, factoryMcpDocument());
+    await writeJsonFile(path, seed.mcp);
     return "recovered";
   }
   return "kept";

@@ -47,8 +47,8 @@ import {
 /**
  * 出参一律是这一格，与 `get` 里那一格同名同形：改完之后的整份 `config.json`。
  *
- * 形状用借来的（`borrowedSchema`）：文档的字段在 `config/factory.ts` 的 `FactoryConfigDocument`
- * 那一处声明，这里不抄第二份 —— 抄一份的代价是抄漏一格不报错，只让客户端安静地少一个字段
+ * 形状用借来的（`borrowedSchema`）：文档的字段在 `app/seed.ts` 的 `FactoryConfigDocument` 那一处声明，
+ * 这里不抄第二份 —— 抄一份的代价是抄漏一格不报错，只让客户端安静地少一个字段
  * （旧版 `config.ts:23` 的 `z.custom<AppConfig>()` 是同一个先例）。
  */
 const configResult = z.object({ config: borrowedSchema<Record<string, unknown>>() });
@@ -58,7 +58,7 @@ const idInput = z.object({ id: z.string() });
 
 /**
  * 新建一条模型时入参就是那一条本身（旧版 `config.ts:146` 的 `z.custom<ModelDefinition>()`）。
- * 形状借给文档那一处声明（`config/factory.ts` 的 `FactoryModelDocument` / `FactoryImageModelDocument`），
+ * 形状借给文档那一处声明（`app/seed.ts` 的 `FactoryModelDocument` / `FactoryImageModelDocument`），
  * 这里不抄第二份 —— 抄一份的代价是抄漏一格不报错，只让人以为那一格不合法。
  *
  * 字段级校验在 `config/models.ts` 里：id 必须给且非空、端点得是用户自己的、档位得内核认得。
@@ -257,20 +257,22 @@ export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
 
     // 模型那八笔：补丁由 `config/models.ts` 算，写盘仍然只有 `Config.patch()` 那一处。
     // 每一次都现读一份文档当基（`app.config.read()` 交回的是副本），与端点那三笔同一条口径。
+    // 其中六笔还要出厂那一份（目录端点、出厂图片模型、几处默认项回落）：那一格从注入的
+    // `app.seed.config` 取 —— 恢复出厂换回去的就是它，不是 sdk 里某个常量。新建与改那两笔不要它。
     "config.models.create": async ({ model }) => ({
-      config: await writeConfig(app, createModel(app.config.read(), model)),
+      config: await writeConfig(app, createModel(app.seed.config, app.config.read(), model)),
     }),
 
     "config.models.update": async ({ id, change }) => ({
-      config: await writeConfig(app, updateModel(app.config.read(), id, change)),
+      config: await writeConfig(app, updateModel(app.seed.config, app.config.read(), id, change)),
     }),
 
     "config.models.delete": async ({ id }) => ({
-      config: await writeConfig(app, removeModel(app.config.read(), id)),
+      config: await writeConfig(app, removeModel(app.seed.config, app.config.read(), id)),
     }),
 
     "config.models.reset": async ({ id }) => ({
-      config: await writeConfig(app, resetModel(app.config.read(), id)),
+      config: await writeConfig(app, resetModel(app.seed.config, app.config.read(), id)),
     }),
 
     "config.imageModels.create": async ({ model }) => ({
@@ -282,11 +284,11 @@ export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
     }),
 
     "config.imageModels.delete": async ({ id }) => ({
-      config: await writeConfig(app, removeImageModel(app.config.read(), id)),
+      config: await writeConfig(app, removeImageModel(app.seed.config, app.config.read(), id)),
     }),
 
     "config.imageModels.reset": async ({ id }) => ({
-      config: await writeConfig(app, resetImageModel(app.config.read(), id)),
+      config: await writeConfig(app, resetImageModel(app.seed.config, app.config.read(), id)),
     }),
   };
 }

@@ -1,13 +1,13 @@
 /**
  * OpenCode Go 这个端点与它的模型清单。
  *
- * 单独一个文件、不并进 `factory.ts`，理由与旧版同一处：那边放的是手写维护的少量模型与注释，
+ * 单独一个文件、不并进同目录的 `index.ts`，理由与旧版同一处：那边放的是手写维护的少量模型与注释，
  * 这里是按官方 `/models` 生成的数据，混在一起会把前者淹掉。
  *
  * ## 它属于出厂清单，不是「可选目录」
  *
- * 这十九条与端点都是 `FACTORY_CONFIG.models` / `FACTORY_CONFIG.endpoints` 的一部分（在 `factory.ts`
- * 里用 `...OPENCODE_GO_MODELS` / `OPENCODE_GO_ENDPOINT` 展开进去），所以它们与其余出厂模型同一条
+ * 这十九条与端点都是出厂 `config.json` 那两份表（`FACTORY_CONFIG.models` / `.endpoints`）的一部分
+ * （在同目录 `index.ts` 里用 `...OPENCODE_GO_MODELS` / `OPENCODE_GO_ENDPOINT` 展开进去），所以它们与其余出厂模型同一条
  * 命运：指向这个端点的模型由发版托管，用户那条同 id 的旧行每启动一次就被换成这里的最新定义。
  * 没有「另一份可选清单」这一层 —— 出厂清单只有一份。
  *
@@ -50,7 +50,7 @@
  *
  * 更新方式：重新打一次 `/models`，按上面几条重算，并且把「能不能跑通」那一关重过一遍。
  */
-import type { FactoryEndpointDocument, FactoryModelDocument } from "./factory.js";
+import type { FactoryEndpointDocument, FactoryModelDocument } from "../app/seed.js";
 
 /** 端点的 id：模型表里每一行的 `endpointId` 都指它 */
 export const OPENCODE_GO_ID = "opencode-go";

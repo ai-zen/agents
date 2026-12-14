@@ -21,8 +21,8 @@ import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, describe, textOf } from "../app/document.js";
+import { isSeedOf, type FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
-import { FACTORY_CONFIG, isFactorySeed } from "./factory.js";
 import { normalizeConfig } from "./normalize.js";
 
 /**
@@ -99,7 +99,7 @@ export interface ConfigModel {
    * （`models/resolveModel.ts` 的 `defaultsOf`），配置域只负责把文件里那一块原样带过来。
    * 旧版同一格由 `createModel` 的 `mergeParams` 合进这一次请求
    * （`reference/agents/packages/sdk/src/runtime/createModel.ts:42`、`:84`）；出厂给 glm 那三条写的是
-   * `{ reasoningLevel: "max" }`（`config/factory.ts:229`、`:241`、`:252`）。
+   * `{ reasoningLevel: "max" }`（出厂清单里那三条模型各自的 `defaultParams`）。
    * 这里会出什么错：这一格没有读者时，出厂写着档位、请求体里不带档位 —— 同一个模型答出来的东西
    * 与旧版不同，而界面上看不出任何差别。
    */
@@ -137,7 +137,7 @@ export interface ConfigEndpoint {
    * 把这一段上下文的标识放进哪个请求头；没写就是不带（一个字节都不多带）。
    *
    * 出厂 `opencode-go` 写了 `x-opencode-session`：不带那个头，这家服务方直接回
-   * `400 MissingSessionID`（`config/opencode-go.ts:60-71`）。值是 `resolveModel` 交给模型的那一串
+   * `400 MissingSessionID`（那个端点在出厂清单里的 `providerSessionHeader` 那一格）。值是 `resolveModel` 交给模型的那一串
    * （一段会话一串，跨重启不变），拼头的判据照旧版 `createModel.ts:160-167` 的
    * `providerSessionHeaderOf`。
    */
@@ -200,7 +200,17 @@ export class Config {
    */
   private document: Record<string, unknown> = {};
 
-  constructor(private readonly file: ConfigFile) {}
+  /**
+   * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）。
+   *
+   * 这一格只有两个用处，两个都是「向出厂对齐」的判据：`empty` 拿它当基线（盘上那份与它逐字相同就是
+   * 「没有人配过」），`interruptStrategies` 拿它当缺格时的回落。基线与回落值都来自**注入的那一份**，
+   * 不是一个常量 —— 换一套出厂清单的宿主，这两条跟着它换。
+   */
+  constructor(
+    private readonly file: ConfigFile,
+    private readonly seed: FactoryConfigDocument,
+  ) {}
 
   /**
    * 把盘上那一份读进来，整份替换上一次的：解析途中失败时上一份原样留着，不会只换掉一半。
@@ -232,7 +242,7 @@ export class Config {
     this.languageName = textOf(document.language) ?? "";
     this.maxToolOutputValue = positiveOf(document.maxToolOutput) ?? DEFAULT_MAX_TOOL_OUTPUT;
     // 「没有人配过」包含了「盘上只有首启播下去的那份出厂清单」，见 `empty`
-    this.blank = Object.keys(document).length === 0 || isFactorySeed(document);
+    this.blank = Object.keys(document).length === 0 || isSeedOf(document, this.seed);
   }
 
   /**
@@ -276,7 +286,7 @@ export class Config {
    */
   async patch(changes: Partial<Record<string, unknown>>): Promise<Record<string, unknown>> {
     const onDisk = await this.diskDocument();
-    const next = normalizeConfig({ ...onDisk, ...changes });
+    const next = normalizeConfig({ ...onDisk, ...changes }, this.seed);
     // 与盘上那份逐字相同：这一笔什么都没改（比如把同一格又存一次），不写盘，但内存要跟上盘
     if (JSON.stringify(next) !== JSON.stringify(onDisk)) await this.file.write(next);
     await this.reload();
@@ -440,7 +450,7 @@ export class Config {
    * 为什么读的这一侧还要再补一次缺格（`normalizeConfig` 已经在写盘那一路补过）：手改文件而宿主还
    * 没 `reload()` 的那一份、以及将来别的写口写下的那一份，都可能是少这一格的。而**内核的缺省与出厂
    * 值不是一回事** —— `AgentContext` 那两个缺省是 `drop` / `fill`（`AgentContext.ts:88`、`:91`），
-   * 出厂是 `keep` / `fill`（`config/factory.ts` 的 `FACTORY_CONFIG`）。读口少补这一次，「配置写着
+   * 出厂是 `keep` / `fill`（交进来的那一份 `seed` 里那两格）。读口少补这一次，「配置写着
    * 保留、跑起来丢掉」就又回来了：这一片修的正是它。
    *
    * `abortedToolRoundReason` 出厂清单与旧版 `DEFAULT_APP_CONFIG`（`reference/agents/packages/sdk/src/
@@ -452,12 +462,12 @@ export class Config {
       message: strategyOf(
         this.document.abortedMessageStrategy,
         MESSAGE_STRATEGIES,
-        FACTORY_CONFIG.abortedMessageStrategy,
+        this.seed.abortedMessageStrategy,
       ),
       toolRound: strategyOf(
         this.document.abortedToolRoundStrategy,
         TOOL_ROUND_STRATEGIES,
-        FACTORY_CONFIG.abortedToolRoundStrategy,
+        this.seed.abortedToolRoundStrategy,
       ),
       toolRoundReason:
         textOf(this.document.abortedToolRoundReason) ?? DEFAULT_ABORTED_TOOL_ROUND_REASON,
@@ -653,7 +663,7 @@ function defaultParamsOf(value: unknown, modelId: string): Readonly<Record<strin
 /**
  * 深拷贝一份文档：`read()` 交出去的那份不许被改动（改它不会写盘，只会让内存那一份与盘上那份
  * 悄悄分家）。走 JSON 一圈而不是 `structuredClone`：配置就是「要写进 JSON 的形状」，没有 `Date`、
- * 没有函数、没有循环引用 —— 与 `factory.ts` 的 `copyOf` 同一个手法。
+ * 没有函数、没有循环引用 —— 与出厂清单那一块把文档交给装配方时是同一个手法。
  */
 function copyOf<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

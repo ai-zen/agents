@@ -27,6 +27,7 @@ import { pathsFor, type HostPaths } from "../../host/paths.js";
 import { readVersionPin, writeVersionPin } from "../../host/versionPin.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
+import { testSeed } from "../../../test/mcp.js";
 import { Upgrades } from "./Upgrades.js";
 import { upgrades } from "./index.js";
 import { upgradesHandlers } from "./procedures.js";
@@ -66,6 +67,8 @@ async function testbed(available = true): Promise<Testbed> {
     blobs: new MemoryBlobs(),
     config: { read: async () => ({}), write: async () => {} },
     paths,
+    // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
+    seed: testSeed(),
     versions: { host: RUNNING, sdk: "test", core: "test" },
   });
   const exits: number[] = [];

@@ -27,7 +27,7 @@ import { App } from "../../app/App.js";
 import type { Session } from "../../session/Session.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir } from "../../../test/mcp.js";
+import { pathsUnder, tempDir, testSeed } from "../../../test/mcp.js";
 import { reloadWorkspace } from "../../workspace/reload.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { mcp } from "../mcp/index.js";
@@ -100,6 +100,8 @@ async function testbed(cell?: unknown): Promise<Testbed> {
     blobs: new MemoryBlobs(),
     config: { read: async () => document, write: async () => {} },
     paths,
+    // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
+    seed: testSeed(),
   });
   // 装的是「发现得出来源的那几颗 + 被测的这一颗」：用户工具那两层目录必须有来源读，否则刷多少遍也
   // 看不见新文件。`mcp` 那一颗也装着（模块与它那条来源在同一颗里）：`reloadWorkspace` 的读数里有它那两格，

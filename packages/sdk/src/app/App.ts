@@ -20,6 +20,7 @@ import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import type { Plugin } from "./Plugin.js";
 import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
+import type { FactoryDocuments } from "./seed.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
 export interface Paths {
@@ -77,6 +78,19 @@ export interface AppDeps {
   readonly config: ConfigFile;
   readonly paths: Paths;
   /**
+   * 出厂清单：这一套「一份全新数据根该长成什么样」的四份文件（端点 / 模型 / 图片模型 / 出厂定义 /
+   * 出厂 `mcp.json` / 出厂 `config.json` 文档）。
+   *
+   * `TRD.md §12`：它是**默认实现**，与业务隔离 —— 只能在构造时注入，不得直接引用。于是交进来的这一份
+   * 就是唯一的来源：播种写它（`config/bootstrap.ts`）、托管同步向它对齐（`config/normalize.ts`）、
+   * 恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）、`Config.empty` 拿它当基线。
+   *
+   * **必给**（与其余几格一样，只有 `versions` 可选）：SDK 不内置一份「空出厂」顶上 —— 少交这一格是
+   * 装配错了，构造那一刻就报（见 `App` 的构造器），而不是让一台没有出厂清单的宿主起来、等到首启
+   * 播种时才表现成「用户没配过任何东西」。
+   */
+  readonly seed: FactoryDocuments;
+  /**
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
@@ -85,6 +99,35 @@ export interface AppDeps {
    * 不再是主路 —— 有配置时模型由配置里那三级解析出来。
    */
   readonly model?: Model;
+}
+
+/**
+ * 出厂清单那四份文件的名字。必给的四格写在一处，缺哪一格的那一句错因此在同一个地方说得清。
+ */
+const SEED_PARTS = ["config", "agent", "subAgent", "mcp"] as const;
+
+/**
+ * 核一遍交进来的那一格：四份文件必须都在。
+ *
+ * 这一步故意放在构造那一刻：TS 那一侧由类型挡，而 JS 调用方（脚本、别人装配的根）绕过类型 —— 让它
+ * 等到首启播种才发现「没有出厂清单」，那时的表象是「这台宿主什么都没播」，而真正的原因是装配少了
+ * 一格。错就要报在装配那一刻，而不是在它造成的第一个现象里。
+ */
+function seedOf(deps: AppDeps): FactoryDocuments {
+  const seed = deps.seed as FactoryDocuments | undefined;
+  if (seed === undefined || seed === null) {
+    throw new Error(
+      "AppDeps.seed 必给：出厂清单是装配方交进来的（TRD.md §12），sdk 不内置一份空的顶上",
+    );
+  }
+  for (const part of SEED_PARTS) {
+    if (seed[part] === undefined || seed[part] === null) {
+      throw new Error(
+        `AppDeps.seed.${part} 必给：出厂清单是四份文件一起交的（config / agent / subAgent / mcp），这一格缺了`,
+      );
+    }
+  }
+  return seed;
 }
 
 /**
@@ -98,6 +141,13 @@ export class App {
   readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
+  /**
+   * 交进来的那一份出厂清单（`TRD.md §12` 的默认实现）。
+   *
+   * 业务那几处（`config/`、`definition/`）只从这一格取，一行都不 import 出厂清单的正文 —— 换一套出厂
+   * 清单改的是装配方交进来的那一份，业务代码一格不动。这一格在构造那一刻就核过（`seedOf`）。
+   */
+  readonly seed: FactoryDocuments;
 
   readonly config: Config;
   readonly definitions: Definitions;
@@ -153,12 +203,15 @@ export class App {
   private stopping?: Promise<void>;
 
   constructor(deps: AppDeps) {
+    this.seed = seedOf(deps);
     this.store = deps.store;
     this.blobs = deps.blobs;
     this.paths = deps.paths;
     this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
-    this.config = new Config(deps.config);
+    // 配置域要那一份出厂 `config.json`：`Config.empty` 的基线（「盘上那份与出厂逐字相同」）与中断策略
+    // 两项的回落都看它 —— 基线来自交进来的那一份，不是一个常量
+    this.config = new Config(deps.config, this.seed.config);
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
     this.imageModels = new Images(this.config);
     this.definitions = new Definitions({ paths: this.paths });
@@ -241,7 +294,7 @@ export class App {
     if (archivedDatabase !== undefined) {
       this.notices.push(databaseArchivedNotice(archivedDatabase, this.notices.t));
     }
-    const bootstrap = await bootstrapDataRoot(this.paths);
+    const bootstrap = await bootstrapDataRoot(this.paths, this.seed);
     // 播种那一趟自己只写 stderr（那是给开发者看的）；这一条是给用户的：哪一份文件读不出来、
     // 残骸叫什么 —— 旧版在恢复出厂之后回调上层去说这件事（`reference/.../ConfigManager.ts:56-58`、
     // `:96`），新仓的出口是通知域（落库、重启之后还在）。`notices` 在构造时就挂好了，它只用到

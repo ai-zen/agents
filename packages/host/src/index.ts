@@ -5,8 +5,9 @@
  *
  * - `cli.ts` —— 「命令行这一句怎么解释、起来之后怎么跑完」：用法串、参数解析、子命令分派、起服务与
  *   启动那五行、信号、退出码映射。它从 `argv` 走到一个退出码，不知道这一台装的是什么。
- * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份配置、没有配置时用哪个模型、装哪些
- *   插件。它只交给 `cli.ts` 一样东西：`assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
+ * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份配置、哪一份出厂清单（SDK 的默认实现，
+ *   也是别的发行版能换的那一格）、没有配置时用哪个模型、装哪些插件。它只交给 `cli.ts` 一样东西：
+ *   `assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
  *
  * 分开的判据是改动方向：换一套装法（桌面端、另一个发行版）改这一份，一行 `cli.ts` 也不用动；改子命令
  * 或退出码改 `cli.ts`，一行产品决定也不用动。合成一个文件的话，两者会在同一个 `serve()` 里接上，
@@ -25,6 +26,7 @@ import {
   autoRefresh,
   builtinTools,
   crash,
+  factoryDocuments,
   handoff,
   guard,
   mcp,
@@ -141,6 +143,9 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    * 装配根。行落在数据根下那份库上：宿主重启之后会话与项目还在原处；字节落在数据根下的 `assets/`：
    * 一份字节一份文件，文件名就是它的内容摘要 —— 重启之后素材本身也还在。
    * `closeStore` 与库一起交回去：收尾第 ⑤ 步关的必须是这里开的那个库。
+   *
+   * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种、托管同步与
+   * 「恢复出厂」三条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
    */
   assemble: ({ paths, versions }) => {
     const store = new SqliteStore(paths.databaseFile);
@@ -149,6 +154,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       blobs: new FileBlobs(paths.blobDir),
       config: configFileAt(paths.configFile),
       paths,
+      seed: factoryDocuments(),
       versions,
       model: modelFromEnv(),
     });

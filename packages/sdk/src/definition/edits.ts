@@ -23,7 +23,8 @@
  * 4. **写进去之后必须还能用**：模板里要有一条 system 消息、四维权限每维只能是 `allow` / `deny` 其一、
  *    绑的模型要在配置里、两条用量线要成对且交接线低于防护线。写进去的那几格坏了，失败会发生在很久
  *    之后那一句请求里（取工具那一刻、模型开始乱答的那一刻），那时已经看不清是谁写的。
- * 5. **恢复出厂只认出厂有的那一条**：出厂这一版只带 `default`（见 `definitionToReset`）。
+ * 5. **恢复出厂只认交进来的那一份里的那一条**：出厂这一版只带一条主 Agent 定义，`reset` 认的就是它
+ *    （见 `definitionToReset`）—— 换一套出厂清单的宿主，可恢复的那一条跟着它换。
  *
  * ## 旧版有、这一版没有的两判
  *
@@ -39,12 +40,14 @@ import { AgentNS } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { asArray, asRecord, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
-import { DEFAULT_AGENT_ID, factoryAgentDocument } from "../config/factory.js";
 import { dimensionSchema } from "./Permissions.js";
 import { isAgentId } from "./Definitions.js";
 
-/** 这一域写之前要读的那两格：目录里那几份定义，与「绑的模型在不在配置里」要看的那份配置 */
-export type DefinitionEditDeps = Pick<App, "definitions" | "config">;
+/**
+ * 这一域写之前要读的那三格：目录里那几份定义、「绑的模型在不在配置里」要看的那份配置，以及
+ * 恢复出厂要换回去的那一份出厂清单（`app.seed`：注入进来的那一份，不是 sdk 里某个常量）。
+ */
+export type DefinitionEditDeps = Pick<App, "definitions" | "config" | "seed">;
 
 /**
  * 一笔写好、等落盘的那一份：`id` 是文件名，`document` 是文件内容。
@@ -147,16 +150,17 @@ export function definitionToUpdate(
  * 用户自建的那一条没有「出厂」可言 → 拒（`agent-not-in-catalog`，旧版同一处 `not_found`）：想删就删，
  * 想改就改，谈不上恢复。
  *
- * **不跑 `validated`**（旧版同一条）：出厂那一份是常量，形状由 `factory.ts` 保证；而它绑的模型可能
- * 已经被用户删掉了 —— 要求「绑的模型在配置里」才能恢复出厂，等于让这个动作在最需要的时候失败。
+ * **不跑 `validated`**（旧版同一条）：出厂那一份是装配方交进来的文档，形状由 `app/seed.ts` 的类型
+ * 保证；而它绑的模型可能已经被用户删掉了 —— 要求「绑的模型在配置里」才能恢复出厂，等于让这个动作在
+ * 最需要的时候失败。
  *
- * 文件不在（删过、手改坏了读不出来）照样恢复：写进去的是整条常量，与旧文件里剩了什么无关，而恢复
+ * 文件不在（删过、手改坏了读不出来）照样恢复：写进去的是整条文档，与旧文件里剩了什么无关，而恢复
  * 出厂正是那种处境下的出路。
  */
 export function definitionToReset(app: DefinitionEditDeps, id: string): PendingDefinition {
-  // 出厂这一版只有主 Agent 那一条：定义表读的是 `agents/`，而默认子代理住在 `sub-agents/`
+  // 可恢复的那一条就是交进来的那一份主定义：定义表读的是 `agents/`，而默认子代理住在 `sub-agents/`
   // （那一层归子代理域，`bootstrap.ts` 只负责在缺的时候写一份，恢复出厂这条路碰不到它）
-  const factory = id === DEFAULT_AGENT_ID ? factoryAgentDocument() : undefined;
+  const factory = id === app.seed.agent.id ? app.seed.agent : undefined;
   if (factory === undefined) throw agentNotInCatalog(id);
 
   const current = app.definitions.document(id);

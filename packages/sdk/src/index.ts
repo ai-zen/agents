@@ -17,37 +17,14 @@ export { Config } from "./config/Config.js";
 export { writeJsonFile } from "./config/bootstrap.js";
 export { configHandlers, configProcedures } from "./config/procedures.js";
 /**
- * 出厂清单的那一份（只读）。
+ * 出厂清单的**默认实现**（`TRD.md §12`）：只给装配方用 —— `packages/host` 的 `assemble` 把它交给
+ * `new App({ seed })`；用例与脚本各自写自己最小的一份（于是它们不依赖产品这几百行）。
  *
- * 客户端要它：「恢复出厂」是把一条端点 / 模型 / 图片模型 / Agent 定义整条换回出厂那份、然后重新归入
- * 托管 —— 换回什么得看得见。要用一份能改的，拿 `factoryXxxDocument()` 要副本；直接改下面这些常量
- * 会把同一进程里下一次播种也改坏。
+ * 业务代码一个字节都不引用它（`config/`、`definition/` 只从 `app.seed` 取注入的那一份）：换一套出厂
+ * 清单就是交别的一份，这一块一行不用动。交出来的是深拷贝 —— 同一进程里两个 `App` 各改各的。
  */
-export {
-  DEFAULT_AGENT_ID,
-  DEFAULT_SUBAGENT_ID,
-  FACTORY_AGENT_DEFINITION,
-  FACTORY_CONFIG,
-  FACTORY_ENDPOINTS,
-  FACTORY_IMAGE_MODELS,
-  FACTORY_MCP_CONFIG,
-  FACTORY_MODELS,
-  FACTORY_SUBAGENT_DEFINITION,
-  factoryAgentDocument,
-  factoryConfigDocument,
-  factoryMcpDocument,
-  factorySubAgentDocument,
-} from "./config/factory.js";
-export type {
-  FactoryAgentDefinitionDocument,
-  FactoryConfigDocument,
-  FactoryEndpointDocument,
-  FactoryImageModelDocument,
-  FactoryMcpConfigDocument,
-  FactoryMessageDocument,
-  FactoryModelDocument,
-  FactorySubAgentDefinitionDocument,
-} from "./config/factory.js";
+export { factoryDocuments } from "./factory/index.js";
+export type { FactoryDocuments } from "./app/seed.js";
 export type { AgentDefinition } from "./definition/Definitions.js";
 export { Definitions } from "./definition/Definitions.js";
 export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./definition/reload.js";

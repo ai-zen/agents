@@ -36,14 +36,13 @@
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, textOf } from "../app/document.js";
+import type { FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
 import type { ConfigPatch } from "./endpoints.js";
-import {
-  FACTORY_CONFIG,
-  FACTORY_ENDPOINTS,
-  FACTORY_IMAGE_MODELS,
-  FACTORY_MODELS,
-} from "./factory.js";
+
+// 六笔记账要先看出厂清单（`AppDeps.seed.config`，参数名统一叫 `factory`）：归属判据（哪几个端点是目录、
+// 哪几条图片模型是出厂带的）与几处默认项回落都向**注入的那一份**对齐，不是向某个常量对齐。新建与改
+// 这两笔不看它（图片模型的归属记在行上的 `custom`，不看目录），它们也就不收这一格。
 
 /**
  * `models` / `imageModels` 那一格，按行读成对象。不是数组时按空表算（`Config.reload()` 与
@@ -69,9 +68,12 @@ function endpointIdOf(row: Record<string, unknown>): string | undefined {
  *
  * 判据是「出厂清单里有没有这个 id」，不是一个可以勾的标记：自建端点上的文本模型是用户的。
  */
-function isCatalogEndpoint(endpointId: string | undefined): boolean {
+function isCatalogEndpoint(
+  factory: FactoryConfigDocument,
+  endpointId: string | undefined,
+): boolean {
   if (endpointId === undefined) return false;
-  return FACTORY_ENDPOINTS.some((endpoint) => endpoint.id === endpointId);
+  return factory.endpoints.some((endpoint) => endpoint.id === endpointId);
 }
 
 /** 端点在这一份配置里登记过没有（有 id 没地址也算登记过：地址是另一件事，`Config.model` 管） */
@@ -99,6 +101,7 @@ function hasEndpoint(document: Record<string, unknown>, endpointId: string | und
  * 安静地失掉这一位 —— 旧版同样如此（只是那一次发生在读的一侧），两处不由这里另立一套。
  */
 export function createModel(
+  factory: FactoryConfigDocument,
   document: Record<string, unknown>,
   model: Record<string, unknown>,
 ): ConfigPatch {
@@ -113,7 +116,7 @@ export function createModel(
   }
 
   const endpointId = endpointIdOf(model);
-  assertUserEndpoint(endpointId, "新增");
+  assertUserEndpoint(factory, endpointId, "新增");
 
   const models = rowsOf(document.models);
   if (models.some((row) => idOf(row) === id)) {
@@ -142,6 +145,7 @@ export function createModel(
  * 会话行一起改指，那不是一次「改个名字」。
  */
 export function updateModel(
+  factory: FactoryConfigDocument,
   document: Record<string, unknown>,
   id: string,
   change: Record<string, unknown>,
@@ -157,9 +161,9 @@ export function updateModel(
   }
 
   // 旧的端点与新的端点各问一遍：前者是旧版那一句「出厂端点上的模型不许改」，后者见上面那段
-  assertUserEndpoint(endpointIdOf(found), "修改");
+  assertUserEndpoint(factory, endpointIdOf(found), "修改");
   const next = { ...found, ...patch };
-  assertUserEndpoint(endpointIdOf(next), "改指到出厂端点上");
+  assertUserEndpoint(factory, endpointIdOf(next), "改指到出厂端点上");
 
   assertTextModelWritable(document, next);
   return { models: models.map((row) => (idOf(row) === id ? next : row)) };
@@ -180,11 +184,15 @@ export function updateModel(
  *   （`normalize.ts` 的 `resolveDefault`），于是「清掉」在盘上活不过一次重启。这里直接写出厂默认，
  *   写进去的就是同步之后的样子（旧版写的是空，重启之后变成出厂默认 —— 同一个终点，晚一步）。
  */
-export function removeModel(document: Record<string, unknown>, id: string): ConfigPatch {
+export function removeModel(
+  factory: FactoryConfigDocument,
+  document: Record<string, unknown>,
+  id: string,
+): ConfigPatch {
   const models = rowsOf(document.models);
   const removed = models.find((row) => idOf(row) === id);
   if (removed === undefined) throw modelNotFound(id);
-  assertUserEndpoint(endpointIdOf(removed), "删除");
+  assertUserEndpoint(factory, endpointIdOf(removed), "删除");
 
   const removedEndpointId = endpointIdOf(removed);
   const remaining = models.filter((row) => idOf(row) !== id);
@@ -197,7 +205,7 @@ export function removeModel(document: Record<string, unknown>, id: string): Conf
     if (textOf(document[field]) === id) patch[field] = replacementId;
   }
   if (textOf(document.defaultMigrationModel) === id) {
-    patch.defaultMigrationModel = replacementId ?? FACTORY_CONFIG.defaultMigrationModel;
+    patch.defaultMigrationModel = replacementId ?? factory.defaultMigrationModel;
   }
   return patch;
 }
@@ -221,13 +229,17 @@ export function removeModel(document: Record<string, unknown>, id: string): Conf
  * - **这一条不在出厂清单里**（用户自己加的那条）→ 拒（`model-not-in-catalog`）。旧版同一条口径
  *   （`models.ts:112-119` 的 `not_found`）：没有「出厂」可言的东西谈不上恢复；想删就删，想改就改。
  */
-export function resetModel(document: Record<string, unknown>, id: string): ConfigPatch {
+export function resetModel(
+  factory: FactoryConfigDocument,
+  document: Record<string, unknown>,
+  id: string,
+): ConfigPatch {
   const models = rowsOf(document.models);
   const found = models.find((row) => idOf(row) === id);
   if (found === undefined) throw modelNotFound(id);
 
-  const factory = FACTORY_MODELS.find((row) => row.id === id);
-  if (factory === undefined) {
+  const definition = factory.models.find((row) => row.id === id);
+  if (definition === undefined) {
     throw new HostError(
       "not-found",
       "model-not-in-catalog",
@@ -236,18 +248,18 @@ export function resetModel(document: Record<string, unknown>, id: string): Confi
     );
   }
 
-  if (endpointIdOf(found) !== factory.endpointId) {
+  if (endpointIdOf(found) !== definition.endpointId) {
     throw new HostError(
       "invalid-params",
       "model-reset-endpoint-mismatch",
-      `模型「${id}」现在挂在端点「${endpointIdOf(found) ?? ""}」上，出厂定义把它放在「${String(factory.endpointId)}」：恢复会把它挪到一个模型由代码提供的端点上，下一次启动会再把它丢掉`,
+      `模型「${id}」现在挂在端点「${endpointIdOf(found) ?? ""}」上，出厂定义把它放在「${String(definition.endpointId)}」：恢复会把它挪到一个模型由代码提供的端点上，下一次启动会再把它丢掉`,
       { entity: "model", modelId: id, endpointId: endpointIdOf(found) },
     );
   }
 
-  // 整条换：出厂那一份是一份常量，拷一份再写（谁也不许拿配置去就地改出厂清单）
-  const next: Record<string, unknown> = { ...factory };
-  assertEndpointExists(document, factory.endpointId);
+  // 整条换：出厂那一份是交进来的文档，拷一份再写（谁也不许拿配置去就地改它）
+  const next: Record<string, unknown> = { ...definition };
+  assertEndpointExists(document, definition.endpointId);
   return { models: models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
@@ -334,11 +346,15 @@ export function updateImageModel(
  * 清空）：`syncManagedConfig` 下一次启动会给这一格补上出厂默认（同上 `resolveDefault`），写空的活
  * 不过一次重启 —— 写进去的就是同步之后的样子。
  */
-export function removeImageModel(document: Record<string, unknown>, id: string): ConfigPatch {
+export function removeImageModel(
+  factory: FactoryConfigDocument,
+  document: Record<string, unknown>,
+  id: string,
+): ConfigPatch {
   const imageModels = rowsOf(document.imageModels);
   const removed = imageModels.find((row) => idOf(row) === id);
   if (removed === undefined) throw imageModelNotFound(id);
-  assertNotFactoryManaged(removed);
+  assertNotFactoryManaged(factory, removed);
 
   const removedEndpointId = endpointIdOf(removed);
   const remaining = imageModels.filter((row) => idOf(row) !== id);
@@ -347,7 +363,7 @@ export function removeImageModel(document: Record<string, unknown>, id: string):
   const patch: Record<string, unknown> = { imageModels: remaining };
   if (textOf(document.defaultImageModel) === id) {
     patch.defaultImageModel =
-      replacement === undefined ? FACTORY_CONFIG.defaultImageModel : idOf(replacement);
+      replacement === undefined ? factory.defaultImageModel : idOf(replacement);
   }
   return patch;
 }
@@ -360,13 +376,17 @@ export function removeImageModel(document: Record<string, unknown>, id: string):
  * （出厂清单里没有这个 id）没有出厂可言 → 拒（`image-model-not-in-catalog`，旧版同一条口径
  * `imageModels.ts:86-93`）。
  */
-export function resetImageModel(document: Record<string, unknown>, id: string): ConfigPatch {
+export function resetImageModel(
+  factory: FactoryConfigDocument,
+  document: Record<string, unknown>,
+  id: string,
+): ConfigPatch {
   const imageModels = rowsOf(document.imageModels);
   const found = imageModels.find((row) => idOf(row) === id);
   if (found === undefined) throw imageModelNotFound(id);
 
-  const factory = FACTORY_IMAGE_MODELS.find((row) => row.id === id);
-  if (factory === undefined) {
+  const definition = factory.imageModels.find((row) => row.id === id);
+  if (definition === undefined) {
     throw new HostError(
       "not-found",
       "image-model-not-in-catalog",
@@ -375,7 +395,7 @@ export function resetImageModel(document: Record<string, unknown>, id: string): 
     );
   }
 
-  const next: Record<string, unknown> = { ...factory, custom: false };
+  const next: Record<string, unknown> = { ...definition, custom: false };
   assertImageEndpoint(document, next);
   return { imageModels: imageModels.map((row) => (idOf(row) === id ? next : row)) };
 }
@@ -388,8 +408,12 @@ export function resetImageModel(document: Record<string, unknown>, id: string): 
  * 判据是「这个端点认不认得」，不是一个可以勾的标记（旧版 `models.ts:158-175` 的
  * `assertUserEndpoint`）：自建端点（出厂清单里没有这个 id）上的模型仍然是用户的。
  */
-function assertUserEndpoint(endpointId: string | undefined, action: string): void {
-  if (!isCatalogEndpoint(endpointId)) return;
+function assertUserEndpoint(
+  factory: FactoryConfigDocument,
+  endpointId: string | undefined,
+  action: string,
+): void {
+  if (!isCatalogEndpoint(factory, endpointId)) return;
 
   throw new HostError(
     "invalid-params",
@@ -465,11 +489,14 @@ function assertImageEndpoint(
   );
 }
 
-/** 出厂带的那一条不许删（`custom: true` 的已经归用户，随便删；出厂清单里没有这个 id 的也随便删） */
-function assertNotFactoryManaged(model: Record<string, unknown>): void {
+/** 出厂带的那一条不许删（`custom: true` 的已经归用户，随便删；交进来的清单里没有这个 id 的也随便删） */
+function assertNotFactoryManaged(
+  factory: FactoryConfigDocument,
+  model: Record<string, unknown>,
+): void {
   if (model.custom === true) return;
   const id = idOf(model);
-  if (!FACTORY_IMAGE_MODELS.some((row) => row.id === id)) return;
+  if (!factory.imageModels.some((row) => row.id === id)) return;
 
   throw new HostError(
     "invalid-params",

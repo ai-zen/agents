@@ -30,6 +30,7 @@ import { subAgents } from "../src/plugins/subagents/index.js";
 import { userTools } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
+import type { FactoryDocuments } from "../src/app/seed.js";
 import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
 import { MemoryStore } from "../src/store/MemoryStore.js";
 
@@ -92,6 +93,90 @@ export interface McpTestbed {
 }
 
 /**
+ * 用例自己那一份出厂清单（`AppDeps.seed`）：五个台面共用，一行产品占位也不带。
+ *
+ * 用例不该依赖产品那份（`packages/sdk/src/factory` 那几百行是给装配方交的默认实现）：它一变，用例就
+ * 跟着红或绿，而用例判的不是「这一版出厂带哪几条模型」。所以这里自己写一份最小的：一条端点、一条模型、
+ * 一条主定义、一条子代理定义、一份空 `mcp.json`。
+ *
+ * 两格故意与旧行为一致：中断策略写 `keep` / `fill`（`Config.interruptStrategies` 缺格时回落的就是
+ * 这一份，内核缺省是 `drop` / `fill`，与出厂值不是一回事），工具输出上限写 `32_768`（与
+ * `Config.ts` 那个缺省同一个数）。
+ */
+export function testSeed(): FactoryDocuments {
+  return {
+    config: {
+      // 端点指着一个没人听的地址：这几份用例不发请求
+      endpoints: [
+        {
+          id: "test-endpoint",
+          name: "Test endpoint",
+          apiKey: "",
+          baseUrl: "http://127.0.0.1:1/v1",
+          description: "Test endpoint (nothing listens here)",
+        },
+      ],
+      models: [
+        {
+          id: "test-model",
+          name: "Test model",
+          endpointId: "test-endpoint",
+          modelName: "test-model",
+          family: "chat-completions",
+        },
+      ],
+      imageModels: [],
+      defaultImageModel: "",
+      defaultAgent: "default",
+      defaultMigrationModel: "test-model",
+      autoTitle: true,
+      autoRefreshTools: "inner-loop-start",
+      maxToolOutput: 32_768,
+      abortedMessageStrategy: "keep",
+      abortedToolRoundStrategy: "fill",
+      language: "en",
+    },
+    agent: {
+      id: "default",
+      name: "Test assistant",
+      description: "The assistant the tests boot a data root with.",
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
+      messages: [{ role: "system", content: "You are a testbed assistant." }],
+      custom: false,
+      permissions: {
+        tools: { allow: ["*"] },
+        skills: { allow: ["*"] },
+        mcps: { allow: ["*"] },
+        subagents: { allow: ["*"] },
+      },
+    },
+    subAgent: {
+      id: "sub-agent-default",
+      name: "Test sub agent",
+      description: "The sub-agent the tests boot a data root with.",
+      tokenThresholds: { handoff: 400_000, guard: 800_000 },
+      messages: [{ role: "system", content: "You are a testbed sub-agent." }],
+      permissions: {
+        tools: { allow: ["*"] },
+        skills: { allow: ["*"] },
+        mcps: { allow: ["*"] },
+        subagents: { deny: ["*"] },
+      },
+      function: {
+        name: "sub_agent_default",
+        description: "Test sub-agent.",
+        parameters: {
+          type: "object",
+          properties: { task: { type: "string" } },
+          required: ["task"],
+        },
+      },
+    },
+    mcp: { mcpServers: {} },
+  };
+}
+
+/**
  * 一份台面：临时数据根 + 一个真装配起来的 `App`。
  *
  * `App` 用内存库与内存字节：这一域不碰历史也不碰素材字节，落一份真 sqlite 只会让每个用例多几十毫秒。
@@ -110,6 +195,7 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     blobs: new MemoryBlobs(),
     config: { read: async () => ({}), write: async () => {} },
     paths,
+    seed: testSeed(),
   });
   // 用例台面本身就是一台宿主：清单与 `packages/host` 那一份同一组、同一序（`App` 一个插件都不装）。
   // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子。

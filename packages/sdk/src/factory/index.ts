@@ -1,153 +1,57 @@
 /**
- * 出厂清单：一份全新数据根本该长成的样子。
+ * 出厂清单：一份全新数据根本该长成的样子 —— 这一版的**默认实现**（`TRD.md §12`）。
  *
  * 六样东西在这里定一次：端点、文本模型、图片模型、默认 Agent 定义、默认 Sub-Agent 定义、
  * 默认 MCP 配置。它们逐条搬自旧版
- * `reference/agents/packages/sdk/src/config/constants.ts`（订阅读端点与那 19 条模型在同目录的
+ * `reference/agents/packages/sdk/src/config/constants.ts`（订阅读端点与那 19 条模型在同一目录的
  * `opencode-go.ts`，此处再导一次）—— **id、名字、模型名、地址、能力声明一个都没有改**：
  * 那是产品出厂设置，不是这一层能拍的事。
  *
- * 三条规矩，改这份文件之前先读：
+ * ## 谁碰这一块
+ *
+ * 只有两处：根的那一格依赖（`AppDeps.seed` 的类型，`app/seed.ts` 里只有类型与一条判据）与 SDK
+ * 包根（`index.ts` 把 {@link factoryDocuments} 导给装配方）。业务那几处 —— `config/`、
+ * `definition/` —— **一行都不 import 这里**：它们读的永远是注入到 `App.seed` 上的那一份
+ * （播种、托管同步、`Config.empty` 的基线、恢复出厂那三条过程，几处共一个来源）。用例与脚本各自写
+ * 自己最小的一份交进去，于是它们不依赖产品这几百行。
+ *
+ * 换一套出厂清单（另一个发行版、桌面端自己那一套）改的是**交进来的那一份**，这一块一行都不用动；
+ * 反过来，业务代码里出现一处 import 这一块，就又有第二个「出厂清单从哪儿来」的答案。
+ *
+ * ## 三条规矩
  *
  * 1. **这里只有文档，没有运行时对象。** 每一份都是「将要落进 JSON 的那个对象」本身：播种把它写进
  *    数据根，托管同步拿它去合并，客户端「恢复出厂」拿它去比对。所以字段名与形状照**文件**那一版
  *    写（`endpointId`、`modelName`、`capabilities.filesApi` 这些），不是内存里 `Config` 读出来的
  *    那几格。只有一处按旧版的写法写：定义的 `permissions`（四维各一格），本仓的 `permissionsOf`
  *    认这一种，见下面那一处的注释。
- * 2. **谁也不许就地改这些常量。** 要拿去写盘的，一律先 `factoryXxxDocument()` 要一份副本 —— 同步那
- *    一路会往合并结果里塞东西，改坏了下一台宿主就跟着坏。
+ * 2. **谁也不许就地改这些常量。** 要拿去用的，一律先 `factoryDocuments()` 要一份副本 —— 同步那
+ *    一路会往合并结果里塞东西，改坏了同一进程里下一台宿主就跟着坏。
  * 3. **不预设模型。** 出厂清单里没有 `defaultModel`，默认 Agent 定义里也没有 `modelId`：三级解析
  *    （会话覆盖 > 定义 > 全局默认）落到哪一级是用户配了密钥之后自己选的事。这里替他挑一台，
  *    就是把「我没选过这台」变成一个查不出来的既成事实。
+ *
+ * 形状（那几个 `Factory*Document`）在前一段：`app/seed.ts` 定义「交进来的那一份长什么样」，
+ * 这里只放正文。业务代码 import 的是前一段，于是它 import 不到这几百行。
  */
 // 数据往这边流：订阅读的那份清单在 `opencode-go.ts` 里，形状（只有类型，运行时没有环）从这边过去
+import {
+  type FactoryAgentDefinitionDocument,
+  type FactoryConfigDocument,
+  type FactoryDocuments,
+  type FactoryEndpointDocument,
+  type FactoryImageModelDocument,
+  type FactoryMcpConfigDocument,
+  type FactoryModelDocument,
+  type FactorySubAgentDefinitionDocument,
+} from "../app/seed.js";
 import { OPENCODE_GO_ENDPOINT, OPENCODE_GO_MODELS } from "./opencode-go.js";
 
 /** 默认 Agent 的 id，也是它在 `agents/` 下的文件名 */
-export const DEFAULT_AGENT_ID = "default";
+const DEFAULT_AGENT_ID = "default";
 
 /** 默认 Sub-Agent 的 id（子代理域搬进来之后，它会是那份定义在 `sub-agents/` 下的文件名） */
-export const DEFAULT_SUBAGENT_ID = "sub-agent-default";
-
-/**
- * 出厂清单里一条端点。
- *
- * `capabilities` 这一格 `ConfigEndpoint` 读（`ConfigEndpoint.capabilities.filesApi`：「这家端点认
- * Files API」的判据，出厂只有 deepseek 打了 `true`）；`providerSessionHeader` 也读
- * （`ConfigEndpoint.providerSessionHeader`：这一段上下文的标识进哪个头，不带它 OpenCode Go 那家直接
- * 回 400，见 `opencode-go.ts` 文件头）。
- */
-export interface FactoryEndpointDocument {
-  readonly id: string;
-  readonly name: string;
-  readonly apiKey: string;
-  readonly baseUrl: string;
-  readonly description: string;
-  /** 端点能力位；出厂只有 deepseek 声明了 Files API */
-  readonly capabilities?: { readonly filesApi: boolean };
-  /** 恒定要带的那个 HTTP 头（不是可选项，见 `opencode-go.ts` 文件头） */
-  readonly providerSessionHeader?: string;
-}
-
-/**
- * 出厂清单里一条文本模型。字段沿用旧版 `ModelDefinition`：新仓 `Config` 读其中几格
- * （`id` / `name` / `endpointId` / `modelName` / `family` / `vision` / `reasoningLevels` /
- * `defaultParams`），其余几格（`contextWindow`、`maxOutputTokens`、`primary`、`description`）
- * 这里照旧版写着，因为它们是同一个文件的事实，丢了就补不回来了。
- */
-export interface FactoryModelDocument {
-  readonly id: string;
-  readonly name: string;
-  readonly endpointId: string;
-  readonly modelName: string;
-  readonly family: string;
-  readonly reasoningLevels?: readonly string[];
-  /**
-   * 这一行出网时默认带的参数（内核那份封闭语义里认得的那几格，出厂写的是思考档）。
-   * 运行期由 `models/resolveModel.ts` 的 `paramsOf` 叠上会话行上的思考档，后者压过它
-   * （旧版 `createModel.ts:84` 的 `mergeParams`，同一个方向）。
-   */
-  readonly defaultParams?: Readonly<Record<string, string>>;
-  /** 本端点的首要模型：首启只选服务商时落的就是它 */
-  readonly primary?: boolean;
-  readonly contextWindow?: number;
-  readonly maxOutputTokens?: number;
-  readonly vision?: boolean;
-  readonly description?: string;
-}
-
-/** 出厂清单里一条图片模型 */
-export interface FactoryImageModelDocument {
-  readonly id: string;
-  readonly name: string;
-  readonly endpointId: string;
-  readonly modelName: string;
-  readonly defaultSize: string;
-  readonly defaultQuality?: string;
-  /** 用户接管这一条（`reset` 置回）：同步不再覆盖它 */
-  readonly custom?: boolean;
-}
-
-/** 一条出厂提示词：文件里存的就是这两格（旧版序列化的是 `Message` 对象，`id` 每次生成都不同） */
-export interface FactoryMessageDocument {
-  readonly role: string;
-  readonly content: string;
-}
-
-/**
- * 一条出厂 Agent 定义（不含 `createdAt` / `updatedAt`：那两格是写盘那一刻的事实）。
- *
- * `permissions` 是**旧版文件的形状**：四维各一格，每格 `{ allow: [...] }` 或 `{ deny: [...] }`
- * （`reference/agents/packages/sdk/src/config/constants.ts:30-35` 就是这一份）。本仓
- * `definition/Definitions.ts` 的 `permissionsOf` 认这一种形状（它不是旧版独占的，是两种读法都认的
- * 那一种），所以出厂文件只写一遍就够 —— 同一件事不写两处，见下面 `FACTORY_AGENT_DEFINITION` 的注释。
- */
-export interface FactoryAgentDefinitionDocument {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string;
-  /** 两条用量线（窗口的 40% 触发交接、80% 请求前阻断） */
-  readonly tokenThresholds: { readonly handoff: number; readonly guard: number };
-  readonly messages: readonly FactoryMessageDocument[];
-  /** `true` 表示用户自己声明过这一条：提示词不再同步，一个字节都不动 */
-  readonly custom?: boolean;
-  readonly permissions: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
-}
-
-/** 一条出厂 Sub-Agent 定义：多一格「怎么被调用」（函数名 / 说明 / 参数结构） */
-export interface FactorySubAgentDefinitionDocument extends FactoryAgentDefinitionDocument {
-  readonly function: Readonly<Record<string, unknown>>;
-}
-
-/** 出厂那一份 `config.json` */
-export interface FactoryConfigDocument {
-  readonly endpoints: readonly FactoryEndpointDocument[];
-  readonly models: readonly FactoryModelDocument[];
-  readonly imageModels: readonly FactoryImageModelDocument[];
-  readonly defaultImageModel: string;
-  readonly defaultAgent: string;
-  readonly defaultMigrationModel: string;
-  /** 自动起名：缺省开启（关掉只省一次几十 token 的请求） */
-  readonly autoTitle: boolean;
-  /**
-   * 什么时候自动刷新能力（`ACCEPTANCE.md` 5.19 的三档）：`inner-loop-start`（每次请求之前）/ ——
-   * `outer-loop-start`（每处理完一批输入）/ `off`（只有人点了「重新加载」才生效）。
-   * 出厂写第一档：旧版那一颗的 `when` 缺省也是它（`reference/agents/packages/sdk/src/agent-plugins/`）。
-   */
-  readonly autoRefreshTools: string;
-  /** 工具输出上限（字符数），与 `Config.ts` 的 `DEFAULT_MAX_TOOL_OUTPUT` 同一个数 */
-  readonly maxToolOutput: number;
-  /** 中断策略两项：出厂「保留已输出的内容」+ 工具轮次整轮进出 */
-  readonly abortedMessageStrategy: string;
-  readonly abortedToolRoundStrategy: string;
-  /** 宿主那一份语言：出厂英文，之后由客户端连上来时同步（方向只有一个：客户端 → 宿主） */
-  readonly language: string;
-}
-
-/** 出厂那一份 `mcp.json`：业界标准格式，一个键 `mcpServers` */
-export interface FactoryMcpConfigDocument {
-  readonly mcpServers: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-}
+const DEFAULT_SUBAGENT_ID = "sub-agent-default";
 
 /**
  * 出厂端点四条：OpenAI、BigModelCN（智谱）、DeepSeek、OpenCode Go（订阅式）。
@@ -155,7 +59,7 @@ export interface FactoryMcpConfigDocument {
  * 每一条都**不带密钥**：出厂那一格是占位，不是凭证。首启只把这个地址摆出来，
  * 钥匙要用户自己填（填完才有一台能跑的模型）。
  */
-export const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
+const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
   {
     id: "openai",
     name: "OpenAI",
@@ -193,7 +97,7 @@ export const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
  * 一条都不动 —— 那种端点的模型名与窗口代码写不出来。规则实现在 `normalize.ts` 的
  * `syncManagedConfig`。
  */
-export const FACTORY_MODELS: readonly FactoryModelDocument[] = [
+const FACTORY_MODELS: readonly FactoryModelDocument[] = [
   {
     id: "gpt-6-astra",
     name: "GPT-6 Astra",
@@ -294,7 +198,7 @@ export const FACTORY_MODELS: readonly FactoryModelDocument[] = [
  * （`custom: true`）。图片模型上没有「代码才知道的事实」（族、窗口、档位都在文本模型那一侧），
  * 但它仍然值得由发版维护 —— 所以归属记在行上。
  */
-export const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
+const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
   {
     id: "cogview-4",
     name: "CogView-4",
@@ -320,7 +224,7 @@ export const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
 ];
 
 /** 出厂那一份 `config.json`：四条端点 / 二十七条文本模型 / 三条图片模型 / 各项缺省 */
-export const FACTORY_CONFIG: FactoryConfigDocument = {
+const FACTORY_CONFIG: FactoryConfigDocument = {
   endpoints: FACTORY_ENDPOINTS,
   models: FACTORY_MODELS,
   imageModels: FACTORY_IMAGE_MODELS,
@@ -352,7 +256,7 @@ export const FACTORY_CONFIG: FactoryConfigDocument = {
  * 提示词这一份是**出厂托管**的：`agents/default.json` 里没有 `custom: true` 时，每次启动把
  * `messages` 同步成这一份（其余字段一个不动）；标了 `custom: true` 就一个字节都不碰。
  */
-export const FACTORY_AGENT_DEFINITION: FactoryAgentDefinitionDocument = {
+const FACTORY_AGENT_DEFINITION: FactoryAgentDefinitionDocument = {
   id: DEFAULT_AGENT_ID,
   name: "Default Assistant",
   description: "The default AI assistant, suited for everyday Q&A and task execution.",
@@ -395,7 +299,7 @@ export const FACTORY_AGENT_DEFINITION: FactoryAgentDefinitionDocument = {
  * `permissions` 与主 Agent 那一份同一口径：四维各一格，只写一遍。`subagents` 那一格是旧版原文
  * 的 `deny` 写法（与空 allow 同一件事），`permissionsOf` 折得进本仓那一份。
  */
-export const FACTORY_SUBAGENT_DEFINITION: FactorySubAgentDefinitionDocument = {
+const FACTORY_SUBAGENT_DEFINITION: FactorySubAgentDefinitionDocument = {
   id: DEFAULT_SUBAGENT_ID,
   name: "General Assistant",
   description:
@@ -442,7 +346,7 @@ export const FACTORY_SUBAGENT_DEFINITION: FactorySubAgentDefinitionDocument = {
  *
  * 文件已存在时不覆盖（尊重用户已有配置）；读不出来时先把坏的改名留档，再写回这一份。
  */
-export const FACTORY_MCP_CONFIG: FactoryMcpConfigDocument = {
+const FACTORY_MCP_CONFIG: FactoryMcpConfigDocument = {
   mcpServers: {
     "socket-pty": {
       type: "stdio",
@@ -461,52 +365,21 @@ export const FACTORY_MCP_CONFIG: FactoryMcpConfigDocument = {
 };
 
 /**
- * 要落盘的那一份 `config.json`：每次调用现算一份副本。
- * 谁也不许把这里交回的那一份留着当常量用 —— 播种写盘、同步合并都会改自己手里的那份。
+ * 这一版的出厂清单：装配方交给根的那一份（`AppDeps.seed`），每次调用现算一份深拷贝。
+ *
+ * 四份文件一起交（`FactoryDocuments` 的四格）：一份全新数据根要的就是这四样，分开交的话「哪一份
+ * 产地是产品」会重新落到业务那几处各自判。
+ *
+ * 谁也不许把这里交回的那一份留着当常量用 —— 播种写盘、同步合并、恢复出厂都会改自己手里的那份；
+ * 同一进程里两个 `App`（用例里常见）各拿一份，也各改各的。
  */
-export function factoryConfigDocument(): FactoryConfigDocument {
-  return copyOf(FACTORY_CONFIG);
-}
-
-/** 要落盘的那一份默认 Agent 定义（不含时间戳：那两格由写盘那一处补） */
-export function factoryAgentDocument(): FactoryAgentDefinitionDocument {
-  return copyOf(FACTORY_AGENT_DEFINITION);
-}
-
-/** 要落盘的那一份默认 Sub-Agent 定义（不含时间戳） */
-export function factorySubAgentDocument(): FactorySubAgentDefinitionDocument {
-  return copyOf(FACTORY_SUBAGENT_DEFINITION);
-}
-
-/** 要落盘的那一份 `mcp.json` */
-export function factoryMcpDocument(): FactoryMcpConfigDocument {
-  return copyOf(FACTORY_MCP_CONFIG);
-}
-
-/**
- * 这份文档是不是「只有出厂那份，没有人配过」：首启播种刚写完的文件就是它。
- *
- * 用途只有一个，见 `Config.empty`：装配者在 `AppDeps.model` 里交一台模型，意思是「这份数据根
- * 没有人配过，先用我这台」。播种之前那条判据是「文档一个键都没有」；播种之后这个状态再也不出现
- * 了（首启就有一份出厂清单），于是判据改成「文档与出厂那份逐字相同」—— 同一件事的另一种说法。
- *
- * **缺键不算改过**：这份文档在这个键表**后来变长**过（出厂那一份加了新格子）。老数据根上那份
- * `config.json` 是在旧版出厂文档上播种的，它缺后加的那几格 —— 那说明的是「它比这一版老」，不是
- * 「有人配过它」。所以判据是「盘上有的每一个键，出厂那份都有、且值相同」：多出来的键（用户自己加的）
- * 与改过的值都算「配过」，唯独缺键（这一版新加的）不算。
- *
- * 键的次序不看（逐键比、不比整串）：JSON 键序是写盘时的顺序，不是谁的决定。
- * 保守方向没变：认不出来就当用户配过，宁可让人自己选模型，也不悄悄换成装配者那台。
- */
-export function isFactorySeed(document: unknown): boolean {
-  if (typeof document !== "object" || document === null || Array.isArray(document)) return false;
-  const factory = FACTORY_CONFIG as unknown as Record<string, unknown>;
-  const actual = document as Record<string, unknown>;
-  return Object.entries(actual).every(
-    (entry) =>
-      Object.hasOwn(factory, entry[0]) &&
-      JSON.stringify(entry[1]) === JSON.stringify(factory[entry[0]]),
-  );
+export function factoryDocuments(): FactoryDocuments {
+  return copyOf({
+    config: FACTORY_CONFIG,
+    agent: FACTORY_AGENT_DEFINITION,
+    subAgent: FACTORY_SUBAGENT_DEFINITION,
+    mcp: FACTORY_MCP_CONFIG,
+  });
 }
 
 /**

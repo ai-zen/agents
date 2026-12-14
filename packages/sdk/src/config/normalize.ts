@@ -60,13 +60,16 @@
  * `Config.reload()` 那边把它当空表读出来（读不出模型，界面会说「没有可用的模型」）。
  */
 import { asRecord, textOf } from "../app/document.js";
-import {
-  FACTORY_CONFIG,
-  FACTORY_ENDPOINTS,
-  FACTORY_IMAGE_MODELS,
-  FACTORY_MODELS,
-} from "./factory.js";
-import type { FactoryEndpointDocument, FactoryImageModelDocument } from "./factory.js";
+import type {
+  FactoryConfigDocument,
+  FactoryEndpointDocument,
+  FactoryImageModelDocument,
+} from "../app/seed.js";
+
+/**
+ * 这一层的两趟都向**注入的那一份**出厂 `config.json`（`AppDeps.seed.config`）对齐：缺格补成它那几格、
+ * 托管的那几格换成它那几条。参数名统一叫 `factory`，意思就是「交进来的那一份」，不是某个常量。
+ */
 
 /** 合法的中断策略取值（与 core 的枚举一致） */
 const ABORTED_MESSAGE_STRATEGIES = ["keep", "drop"] as const;
@@ -76,17 +79,20 @@ const ABORTED_TOOL_ROUND_STRATEGIES = ["fill", "drop"] as const;
  * 补齐缺格与非法值，交回要落盘的那一份。没有改动时交回**同一个对象**（调用方按引用相等就能
  * 判断「这一趟什么都没做」）。
  */
-export function normalizeConfig(document: Record<string, unknown>): Record<string, unknown> {
+export function normalizeConfig(
+  document: Record<string, unknown>,
+  factory: FactoryConfigDocument,
+): Record<string, unknown> {
   const next: Record<string, unknown> = { ...document };
 
-  const endpoints = normalizedEndpoints(document.endpoints);
+  const endpoints = normalizedEndpoints(document.endpoints, factory);
   if (endpoints !== undefined) next.endpoints = endpoints;
 
   if (!isOneOf(next.abortedMessageStrategy, ABORTED_MESSAGE_STRATEGIES)) {
-    next.abortedMessageStrategy = FACTORY_CONFIG.abortedMessageStrategy;
+    next.abortedMessageStrategy = factory.abortedMessageStrategy;
   }
   if (!isOneOf(next.abortedToolRoundStrategy, ABORTED_TOOL_ROUND_STRATEGIES)) {
-    next.abortedToolRoundStrategy = FACTORY_CONFIG.abortedToolRoundStrategy;
+    next.abortedToolRoundStrategy = factory.abortedToolRoundStrategy;
   }
 
   const models = convergedPrimaries(document.models);
@@ -107,7 +113,10 @@ export function normalizeConfig(document: Record<string, unknown>): Record<strin
  * 只有 deepseek 打了 `true`。端点本身只补缺不覆盖，于是「端点还在、但缺这一块」没有别的路径会补 ——
  * 只要这一格是空的，这个端点就永远走 base64 内联，请求体随历史膨胀，而且全程静默。
  */
-function normalizedEndpoints(value: unknown): readonly unknown[] | undefined {
+function normalizedEndpoints(
+  value: unknown,
+  factory: FactoryConfigDocument,
+): readonly unknown[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) return undefined;
   let changed = false;
@@ -115,9 +124,9 @@ function normalizedEndpoints(value: unknown): readonly unknown[] | undefined {
     if (typeof row !== "object" || row === null || Array.isArray(row)) return row;
     const endpoint = { ...(row as Record<string, unknown>) };
     if (endpoint.capabilities === undefined || endpoint.capabilities === null) {
-      const factory = FACTORY_ENDPOINTS.find((item) => item.id === textOf(endpoint.id));
-      if (factory?.capabilities !== undefined) {
-        endpoint.capabilities = { ...factory.capabilities };
+      const known = factory.endpoints.find((item) => item.id === textOf(endpoint.id));
+      if (known?.capabilities !== undefined) {
+        endpoint.capabilities = { ...known.capabilities };
         changed = true;
       }
     }
@@ -169,13 +178,14 @@ export interface ManagedSyncFacts {
 export function syncManagedConfig(
   document: Record<string, unknown>,
   facts: ManagedSyncFacts,
+  factory: FactoryConfigDocument,
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...document };
-  next.endpoints = withFactoryEndpoints(document.endpoints);
+  next.endpoints = withFactoryEndpoints(document.endpoints, factory);
 
-  const models = syncedModels(document.models);
+  const models = syncedModels(document.models, factory);
   if (models !== undefined) next.models = models;
-  const imageModels = syncedImageModels(document.imageModels);
+  const imageModels = syncedImageModels(document.imageModels, factory);
   if (imageModels !== undefined) next.imageModels = imageModels;
 
   // 合并之后那两条默认项各指哪一格：写坏成非数组的那一份已经由上面跳过，这里按「还在的那一份」判
@@ -190,18 +200,18 @@ export function syncManagedConfig(
   next.defaultImageModel = resolveDefault(
     document.defaultImageModel,
     imageIds,
-    FACTORY_CONFIG.defaultImageModel,
+    factory.defaultImageModel,
   );
   next.defaultMigrationModel = resolveDefault(
     document.defaultMigrationModel,
     modelIds,
-    FACTORY_CONFIG.defaultMigrationModel,
+    factory.defaultMigrationModel,
   );
   // 只补「那一格不在」（`undefined`），且出厂那一条定义真的在盘上。写着 `""` 的照旧保留：
   // 空串是用户写下的选择，启动时把它改回出厂 id 就是替人改一次他没改过的事；
   // 定义被删掉之后这一格保持清空，那一步由 `definition/procedures.ts` 管，不在这里给它填回去
   if (document.defaultAgent === undefined && facts.factoryAgentPresent) {
-    next.defaultAgent = FACTORY_CONFIG.defaultAgent;
+    next.defaultAgent = factory.defaultAgent;
   }
   return next;
 }
@@ -213,12 +223,15 @@ export function syncManagedConfig(
  * 当成用户的密钥灌进配置里。已有端点一条都不动（同一份对象原样带出），用户自己建的端点原样留在
  * 前面，补上来的按出厂顺序追加在末尾。
  */
-export function withFactoryEndpoints(value: unknown): readonly unknown[] {
+export function withFactoryEndpoints(
+  value: unknown,
+  factory: FactoryConfigDocument,
+): readonly unknown[] {
   const existing = Array.isArray(value) ? value : [];
   const present = new Set(existing.map((row) => textOf(asRecord(row).id) ?? ""));
-  const appended = FACTORY_ENDPOINTS.filter((endpoint) => !present.has(endpoint.id)).map(
-    (endpoint: FactoryEndpointDocument) => ({ ...endpoint, apiKey: "" }),
-  );
+  const appended = factory.endpoints
+    .filter((endpoint) => !present.has(endpoint.id))
+    .map((endpoint: FactoryEndpointDocument) => ({ ...endpoint, apiKey: "" }));
   return appended.length === 0 ? existing : [...existing, ...appended];
 }
 
@@ -229,15 +242,18 @@ export function withFactoryEndpoints(value: unknown): readonly unknown[] {
  * 归属不是一个用户能改的标记。`models` 整格缺席时按空表算（于是整份出厂清单落下来）；
  * 在但不是数组时交回 `undefined`（不碰它，见文件头）。
  */
-function syncedModels(value: unknown): readonly unknown[] | undefined {
+function syncedModels(
+  value: unknown,
+  factory: FactoryConfigDocument,
+): readonly unknown[] | undefined {
   if (value !== undefined && value !== null && !Array.isArray(value)) return undefined;
   const existing = Array.isArray(value) ? value : [];
-  const catalogEndpoints = new Set(FACTORY_ENDPOINTS.map((endpoint) => endpoint.id));
+  const catalogEndpoints = new Set(factory.endpoints.map((endpoint) => endpoint.id));
   const own = existing.filter((row) => {
     const endpointId = textOf(asRecord(row).endpointId);
     return endpointId === undefined || !catalogEndpoints.has(endpointId);
   });
-  return [...FACTORY_MODELS, ...own];
+  return [...factory.models, ...own];
 }
 
 /**
@@ -246,14 +262,17 @@ function syncedModels(value: unknown): readonly unknown[] | undefined {
  * `imageModels` 整格缺席时先落在出厂那三条上，再按同一套规则过一遍；在但不是数组时交回
  * `undefined`（不碰它）。
  */
-function syncedImageModels(value: unknown): readonly unknown[] | undefined {
+function syncedImageModels(
+  value: unknown,
+  factory: FactoryConfigDocument,
+): readonly unknown[] | undefined {
   if (value !== undefined && value !== null && !Array.isArray(value)) return undefined;
-  const source = Array.isArray(value) ? value : FACTORY_IMAGE_MODELS;
-  const factory = new Map(FACTORY_IMAGE_MODELS.map((row) => [row.id, row]));
+  const source = Array.isArray(value) ? value : factory.imageModels;
+  const catalog = new Map(factory.imageModels.map((row) => [row.id, row]));
   return source.map((row) => {
     const item = asRecord(row);
     if (item.custom === true) return row;
-    const replacement: FactoryImageModelDocument | undefined = factory.get(textOf(item.id) ?? "");
+    const replacement: FactoryImageModelDocument | undefined = catalog.get(textOf(item.id) ?? "");
     return replacement ?? row;
   });
 }

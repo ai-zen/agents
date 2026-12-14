@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, until } from "../../../test/mcp.js";
+import { pathsUnder, tempDir, testSeed, until } from "../../../test/mcp.js";
 import { CRASH_DUMP_NOTICE_CODE, crash } from "./index.js";
 
 /** 起过的那几台：`afterEach` 逐个收干净（先收会话再删目录，收尾那一步还要往数据根上写） */
@@ -104,6 +104,8 @@ async function testbed(): Promise<{
     // 一份键都没有的配置：`Sessions.pickModel` 于是用 `AppDeps.model` 那一格（就是上面那台替身）
     config: { read: async () => ({}), write: async () => {} },
     paths,
+    // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
+    seed: testSeed(),
     model: new BrokenModel(),
   });
   app.install(crash);
