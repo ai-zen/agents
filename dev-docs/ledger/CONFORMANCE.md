@@ -8,7 +8,7 @@
 
 状态五档：**符合**（TRD 那一句在代码里成立）、**部分**（一半在，差的那一半写在第五列）、**不符**（代码做的是另一件事）、**未实现**（那一句要的东西一样都没有）、**已作废**（TRD 自己押后或已被后一条裁定取代，不算缺口）。
 
-今天的读数：主表 166 行 —— 符合 113、部分 36、不符 15、未实现 2、已作废 0。
+今天的读数：主表 166 行 —— 符合 114、部分 35、不符 15、未实现 2、已作废 0。
 
 与另外几册的分工：
 
@@ -108,7 +108,7 @@
 | §5.2-7 被拒的名字既不列出也点不到 | 技能与 MCP 的参数枚举读求交结果 | `mcp/mcpTools.ts` 的 `loadParameters(servers)` 只列 `mcps` 维放行过的那几台；`skills/LoadSkillTool.ts` 的候选同一条路 | 符合 | — |
 | §5.3-1 `Assembly` 三格 | `tools` / `allowed` / `report`，`allowed` 与 `tools` 同一趟算出 | `Assembly.ts` 的 `Assembly` 接口与 `assemble()` 末尾那一处 | 符合 | — |
 | §5.3-2 每次唤醒现算，不缓存 | 不持有、不跨会话共用 | `Sessions.bootstrap()` 每次 `workspace.assembly(...)`；`Workspace` 只转发给 `assemble` | 符合 | — |
-| §5.3-3 `report` 四种拒因 + 同时写一条日志 + `host.diagnostics` | 四种变体、一条日志、一条按需查询 | 四种变体在 `Assembly.ts` 的 `Rejection`；`api/coreProcedures.ts:103` 的 `host.diagnostics` → `Sessions.diagnostics()` | 部分 | 「同时写一条日志」那半不在：拒因本身不落 stderr（只有「同名被后注册者顶掉」与「来源报候选抛错」两处写） |
+| §5.3-3 `report` 四种拒因 + 同时写一条日志 + `host.diagnostics` | 四种变体、一条日志、一条按需查询 | 四种变体在 `Assembly.ts` 的 `Rejection`；日志那一半在 `assemble()` 算完 `report` 之后那五行（一条拒因一行 `app.log.warn`，空报告一行不写）；按需查询是 `link/coreProcedures.ts:112` / `:180` 的 `host.diagnostics` → `Sessions.diagnostics()`（`:1658`）。用例：`workspace/Assembly.test.ts` 两条（被权限拒那一条日志里有名字与那一维；空报告一行不写） | 符合 | — |
 | §5.4-1 发现按目录一次，两个时机 | `workspace.open` 与 `workspace.refresh` | `Workspace.discover()`（`workspace/Workspace.ts:49`，由 `Workspaces.open` 在 `Workspaces.ts:116` 调）、`workspace/reload.ts` 的 `reloadWorkspace()`、`session/oneShot.ts` 的 `discoverSources()` | 部分 | 时机是三个不是两个（多一次性会话那一条）；`workspace.refresh` 这个名字今天叫 `workspace.reload` |
 | §5.4-2 刷新之后重装活着的会话是核心行为 | 否则 `reload` 只对下一次唤醒有效，而那一次可能永远不来 | `session/Sessions.ts:1338` 的 `reassemble(workspaceId?)`：遍历 `live`，跳过行没了的、别的项目的、装配不上的，按执行体上正握着那台模型现算一次装配，再 `session.agent.tools.splice(0, len, ...assembly.tools)` 原地换掉那一格数组（不换执行体、不碰历史 / 队列 / 两道闸、不换模型）；`workspace/reload.ts:267` 在读数之后调它，重装段数进 `workspace.refreshed` 的 `seated` 一格（`workspace.reload` 的出参是冻结形状，不多一格） | 符合 | — |
 | §5.4-3 「什么时候自动刷新」归插件 | 自动刷新是插件的事 | `plugins/auto-refresh/index.ts` 的 `autoRefresh`：`innerLoopStart` 与 `outerLoopStart` 两条中间件，档位每趟现读 `config.json` 的 `autoRefreshTools`（`inner-loop-start` 出厂 / `outer-loop-start` / `off`），缺省与写坏都按出厂档（写坏另写一行 stderr、同一个坏值只说一次），按 `workspaceId` 去重（同一项目同时只刷一趟）；它自己不写发现逻辑，只叫 `reloadWorkspace`；装在 `PRODUCT_PLUGINS` 末尾（`packages/host/src/index.ts:97`）；用例 `plugins/auto-refresh/autoRefresh.test.ts` 五条 | 符合 | 备注（行为等价、形状不等价）：`off` 档不是「一行都不挂」—— 两条中间件都挂着，档位在派发那一刻现读。理由是时序：`install(app)` 跑在 `App.start()` 之前，那一刻 `config.read()` 还是一张空表，按字面在 `install` 里定档等于让用户写的档永不生效。TRD 那一句说的是「归插件」，所以这一行按行为判符合；形状（安装期定档 vs 派发期现读）留在这一格里 |

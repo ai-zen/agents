@@ -208,6 +208,14 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
     if (names.length > 0) kept.push({ source, names });
   }
 
+  // `report` 同时写一条日志（`TRD.md` §5.3）：这一行是「目录里明明有这个技能，为什么模型看不见」
+  // 事后唯一的出口 —— 另一条是 `host.diagnostics`，它要人在场才问得出来。一条拒因一行；空报告一行
+  // 都不写，没有东西被拒的时候写日志只是噪音。写在这里而不是返回之后：来源造工具时抛错，那几条拒因
+  // 已经算出来了，不该跟着一起没
+  for (const rejection of report) {
+    app.log.warn(`Assembly rejected "${rejection.name}": ${reasonOf(rejection)}`);
+  }
+
   // 实例化放在最后：这时候四维放行名单已经定了，来源拿到的是最终那一份。
   // 交给来源的是 `Permissions`（四维各一格：这一维放行了谁），与交出去那一格 `allowed`
   // （`{ allow: 四维 }`，旧版线上的读法）是同一份名单的两种拼法，同一趟算出来，不存第二份。
@@ -232,6 +240,28 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   return { tools, allowed: { allow: allowed }, report };
 }
 
+
+/**
+ * 一条拒因写成日志里那一句话：五种来路各自说清是哪一格说了不许。
+ *
+ * 与线上那一格（`Rejection`）说的是同一件事，只是给不同的读者看 —— 客户端拿它说四句给用户听的
+ * 解释，日志拿它回答「为什么这个技能不在」那一问。`not-allowed` 与 `denied` 分开：前者是名单里
+ * 没写、后者是名单里明写了不许，说出是哪一句才找得到该改的那一格。
+ */
+function reasonOf(rejection: Rejection): string {
+  switch (rejection.why) {
+    case "missing-domain":
+      return `the "${rejection.domain}" domain is not installed`;
+    case "model-input":
+      return `the model does not take "${rejection.needs}" input`;
+    case "not-allowed":
+      return `not listed in the "${rejection.dimension}" permission allow list`;
+    case "denied":
+      return `listed in the "${rejection.dimension}" permission deny list`;
+    case "excluded":
+      return `never given to a "${rejection.by}" assembly`;
+  }
+}
 
 /** 一个候选声明的两项可用性：候选上写了就用它的，否则问工具自己 */
 function availabilityOf(candidate: Candidate): {
