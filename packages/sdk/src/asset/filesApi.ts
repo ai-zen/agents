@@ -26,7 +26,7 @@ const FILE_ID = /"id"\s*:\s*"([^"]+)"/;
  *
  * `options.providerSessionId`：这一段上下文在服务方那一侧的那一串。端点声明了
  * `providerSessionHeader` 时必须交进来 —— 出厂 `opencode-go` 不带那个头就回 `400 MissingSessionID`
- * （`config/opencode-go.ts:60-71`）。
+ * （出厂清单里那个端点的 `providerSessionHeader` 那一格（`factory/opencode-go.ts`））。
  */
 export async function uploadFile(
   endpoint: ConfigEndpoint,

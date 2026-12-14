@@ -17,6 +17,7 @@ import {
   MemoryBlobs,
   MemoryStore,
   builtinTools,
+  factoryDocuments,
   coreHandlers,
   guard,
   handoff,
@@ -514,6 +515,8 @@ try {
   };
 
   const app = new App({
+    // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
+    seed: factoryDocuments(),
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => configDocument, write: async () => {} },
@@ -633,6 +636,8 @@ try {
   ]);
 
   const assemblyApp = new App({
+    // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
+    seed: factoryDocuments(),
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => configDocument, write: async () => {} },
@@ -873,6 +878,8 @@ try {
       await writeJson(resolve(agentsDir, file), document);
     }
     const app = new App({
+    // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
+    seed: factoryDocuments(),
       store: new MemoryStore(),
       blobs: new MemoryBlobs(),
       config: {

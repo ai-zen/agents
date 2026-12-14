@@ -60,7 +60,7 @@ const CELL = "autoRefreshTools";
  * 没有这一格（或者老配置里根本没有它）时按哪一档算：出厂那一档。
  *
  * 旧版同一处的注释写着「缺省（`undefined`）按 `inner-loop-start` 算 —— 装配方读它时不要写
- * 「undefined 就不装」」；出厂 `config.json` 里这一格也写着它（`config/factory.ts`），
+ * 「undefined 就不装」」；出厂 `config.json` 里这一格也写着它（出厂清单那一份 `config.json`（`factory/index.ts`）），
  * 这一份常量是「盘上那份被删掉一格」时的同一个答案。
  */
 const FACTORY_TIER: AutoRefreshTier = "inner-loop-start";

@@ -262,7 +262,7 @@ export function selectableLevelsOf(app: ModelDeps, modelId: string | null): Sele
  * 模型默认先铺、调用方那一份后盖）。
  *
  * 会话这一格压过模型默认，是因为它是用户这一刻的选择：出厂给 glm 那三条写过 `reasoningLevel: "max"`
- * （`config/factory.ts:229`），用户在行上选 `low` 就是 `low`。
+ * （出厂清单里 glm 那三条各自的 `defaultParams`（`factory/index.ts`）），用户在行上选 `low` 就是 `low`。
  *
  * `null` 是「跟随定义」：档位一那一格不进 `params`，模型默认值原样带着。编一个缺省档会让每一段会话
  * 都发一个用户没选过的档，比不发更坏。
