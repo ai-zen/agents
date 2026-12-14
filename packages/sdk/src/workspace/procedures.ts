@@ -5,11 +5,20 @@ import { resolve } from "node:path";
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
+import { dimensionSchema } from "../definition/Permissions.js";
 import { procedure, type HandlersOf } from "../link/Procedures.js";
 import { HostError } from "../link/hostError.js";
 import { listMentionFiles } from "./mentions.js";
 import { workspaceRowSchema } from "./records.js";
-import { reloadWorkspace } from "./reload.js";
+import { REREAD_STAGES, reloadWorkspace } from "./reload.js";
+
+/**
+ * 按维记的一串数（`ReloadCounts`）：键就是权限那四维（`dimensionSchema`），一维一个数。
+ *
+ * 不四格各写一个 `z.number()`：那要把维名抄一遍，而抄的那一份与权限那一份迟早分家 —— 分家之后
+ * `counts` 里多出来或少了的那一维，过线那一刻的校验看不出来（§10：schema 是唯一的校验）。
+ */
+const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());
 
 /**
  * 刷新一个项目的回执（账 5.20 的口径）：「这一次刷新实际看见什么」。
@@ -18,13 +27,15 @@ import { reloadWorkspace } from "./reload.js";
  * `{ total, refreshed, failed: [{ cwd, reason }] }`），报的是一**批**容器的账；这里只有一个项目，
  * 于是三格换成这个项目看见了什么：
  *
- * - `reread`：「重读盘上那三份」各自成了没有，没成的各带一句原因（旧版 `failed[]` 的那一格）；
- * - `sources` / `available` / `before`：逐来源的候选数，以及技能 / 用户工具 / MCP 服务器三档读数；
- *   `before` 是刷新之前那一刻的同样三个数 —— 两个数一比就是「这三档变没变」；
- * - `disconnected`：照 MCP 来源既有对账被断掉的连接（只断不连，名单即那几个服务器名）；
+ * - `reread`：「重读核心自己那两份」各自成了没有，没成的各带一句原因（旧版 `failed[]` 的那一格）；
+ * - `sources` / `available` / `before`：逐来源的候选数按维记，以及按维的合计；`before` 是刷新之前
+ *   那一刻的同样那几个数 —— 两个数一比就是「这几维变没变」；
  * - `contents`：配置与定义那两份的内容变没变（改一声名字、改一格配置都在这里分得开）；
  * - `changed` / `changes`：「变了什么」，一句一条。只回一个 `{}` 的话，调用方没法回答这个问题 —
  *   而「刷新完到底变了什么」正是这一条过程存在的理由。
+ *
+ * 这里没有一格是某个模块的：模块自己那几份读成没读成、它自己那一份东西断没断，归模块自己说
+ * （订阅 `workspace.refreshed` 或写日志）—— 核心过程里不出现模块名（`TRD.md` §9 末句）。
  */
 const workspaceReloadOutput = z.object({
   workspaceId: z.string(),
@@ -32,34 +43,28 @@ const workspaceReloadOutput = z.object({
   cwd: z.string(),
   /** 刷新之前这个项目有没有活物；`false` 时没有东西需要重装，下面的读数仍是盘上现状 */
   live: z.boolean(),
-  /** 三份盘上的文件各读成了没有；`false` 的那一份这个项目仍在用旧的（原因在 `errors` 里） */
-  reread: z.object({ config: z.boolean(), definitions: z.boolean(), mcp: z.boolean() }),
-  errors: z.array(
-    z.object({ stage: z.enum(["config", "definitions", "mcp"]), reason: z.string() }),
-  ),
+  /** 核心自己那两份盘上的文件各读成了没有；`false` 的那一份这个项目仍在用旧的（原因在 `errors` 里） */
+  reread: z.object({ config: z.boolean(), definitions: z.boolean() }),
+  /** 没读成的那几份：`stage` 与 `reread` 的键同一套名字，两份文件不会漂成两格 */
+  errors: z.array(z.object({ stage: z.enum(REREAD_STAGES), reason: z.string() })),
   /** 逐来源：这一趟它报上来几条候选，按维一个数 */
   sources: z.array(
     z.object({
       id: z.string(),
-      tools: z.number(),
-      skills: z.number(),
-      subagents: z.number(),
-      mcps: z.number(),
+      counts: dimensionCounts,
       /** 这一趟它的发现抛错、被跳过：它报的是上一趟留下的那几条 */
       failed: z.boolean(),
     }),
   ),
-  /** 账 5.20 要看的三档：技能几条、用户工具几条、MCP 服务器几条 */
-  available: z.object({ skills: z.number(), userTools: z.number(), mcps: z.number() }),
-  /** 刷新之前那一刻的同样三个数（同一口径，所以可比） */
-  before: z.object({ skills: z.number(), userTools: z.number(), mcps: z.number() }),
-  /** 被断掉的连接：这一趟之前它在连接表里、发现之后成了 `disconnected` 的那几个服务器名 */
-  disconnected: z.array(z.string()),
+  /** 账 5.20 要看的那几维读数：技能几条、工具几条、子代理几条、……（维名就是权限那四维） */
+  available: dimensionCounts,
+  /** 刷新之前那一刻的同样那几个数（同一口径，所以可比） */
+  before: dimensionCounts,
   contents: z.object({
     config: z.boolean(),
     definitions: z.object({ count: z.number(), changed: z.boolean() }),
   }),
-  /** 这一趟前后有没有变化（四个数、两份内容、断掉的连接，任一变了就是 `true`） */
+  /** 这一趟前后有没有变化（四维的读数、两份内容，任一变了就是 `true`） */
   changed: z.boolean(),
   /** 变了什么，一句一条；没变就是空数组 */
   changes: z.array(z.string()),
@@ -132,15 +137,16 @@ export const workspaceProcedures = {
   /**
    * 刷新一个项目：按磁盘现状把这个项目的能力重读一遍，并把「这一趟实际看见什么」交回来。
    *
-   * 三件事一次做完：重读盘上那三份（配置、定义、`mcp.json` 那几层）、对这个 `cwd` 跑一遍每个来源的
-   * `discover`（技能四层、用户工具两层、`mcp.json` 五层）、交账。**MCP 那一侧只断不连**：那是
-   * `McpSource.discover` 里既有的对账，这一层不另写一份。
+   * 三件事一次做完：重读核心自己那两份（配置、定义）、对这个 `cwd` 跑一遍每个来源的 `discover`
+   * （各来源自己那几层盘上的名单都在里面）、交账。模块自己那几份盘上的东西不在这三件里：它们订阅
+   * `workspace.refreshed`，自己重读自己那几份（这一条过程发的就是那一条事实）。连接该断的那几条也
+   * 不在这里：那是握着连接的那个来源自己 `discover` 里的对账，这一层不另写一份。
    *
    * 它**不**重建会话、**不**中断在途那一轮、**不**叫醒没唤醒的会话：装配是每次唤醒现算的，所以
    * 「下一次装配看到新的东西」自动成立 —— 这正是新树比旧版省的那一层。也不为了刷一次而先造一个活物
    * （没人用过的目录，`live: false` 说清没有东西需要重装）。
    *
-   * 是 `mutation` 而不是 `query`：它真的会断连接、真的会换掉内存里那三份。
+   * 是 `mutation` 而不是 `query`：它真的会断连接、真的会换掉内存里那两份。
    */
   "workspace.reload": procedure({
     kind: "mutation",
@@ -198,9 +204,10 @@ export function workspaceHandlers(app: App): HandlersOf<typeof workspaceProcedur
     },
 
     /**
-     * 刷新：三件事（重读那三份、重新发现、交账）全在 `reload.ts`，这一层只把它的回执折成线上那一份。
-     * 出参是普通数组（同 `workspace.files` 那一处）：领域那一侧交回来的是只读的一份，这里逐个拷一次。
-     * 项目不存在就是 `not-found`：刷新一个不存在的项目等于替它凭空造一份能力。
+     * 刷新：三件事（重读核心自己那两份、重新发现、交账）全在 `reload.ts`，这一层只把它的回执折成
+     * 线上那一份。出参是普通数组（同 `workspace.files` 那一处）：领域那一侧交回来的是只读的一份，
+     * 这里逐个拷一次。模块自己那几份的账不在这张回执里（它们订阅 `workspace.refreshed` 自己重读、
+     * 自己记）。项目不存在就是 `not-found`：刷新一个不存在的项目等于替它凭空造一份能力。
      */
     "workspace.reload": async ({ workspaceId }) => {
       const report = await reloadWorkspace(app, workspaceId);
@@ -208,7 +215,6 @@ export function workspaceHandlers(app: App): HandlersOf<typeof workspaceProcedur
         ...report,
         errors: [...report.errors],
         sources: [...report.sources],
-        disconnected: [...report.disconnected],
         changes: [...report.changes],
       };
     },

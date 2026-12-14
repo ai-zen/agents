@@ -9,6 +9,10 @@
  *   所以这一条从外面看：`App.stop()` 之后连接表回到 `disconnected`，那台子进程真的没了。
  * - **同一台服务器只连一条。** 服务在根上只有一份（`app.mcp`），两次取到的必须是同一份；两份的话断开
  *   与空闲超时各看各的那一半，子进程于是没人收。
+ * - **刷新之后盘上那一份归模块自己重读。** `workspace.refreshed` 是核心发的（`workspace/reload.ts`），
+ *   这一模块订阅它自己重读自己那三层 `mcp.json`（`§6.1` 的 `on` 那一口）—— 核心不认识 `mcp`
+ *   这个名字（`§9` 末句），所以那张回执里也没有它一格。这一条从外面看：真宿主、真刷新，回执是
+ *   核心那两份的账，而清单确实被这一模块重读过、对账断掉的那一条记了一行日志。
  *
  * 这里起的是真的 `node` 子进程（`test/fixtures/` 那一台用官方 `@modelcontextprotocol/server` 搭的
  * 服务器），不 mock 协议层 —— 收尾要断的正是那一条真连接。
@@ -26,6 +30,7 @@ import {
 import { Mcp } from "./Mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { mcpSource } from "./McpSource.js";
+import { reloadWorkspace } from "../../workspace/reload.js";
 
 /** 每一条用例一份台面（自己的临时目录、自己的连接表）；跑完一起收 */
 const beds: McpTestbed[] = [];
@@ -106,5 +111,58 @@ describe("mcp 这一模块", () => {
     // 两次取到两份的话：连接表是两张在途表，断开与空闲超时各看各的那一半
     expect(Mcp.of(bed.app)).toBe(bed.mcp);
     expect(Mcp.of(bed.app)).toBe(bed.app.module<Mcp>("mcp"));
+  }, 30_000);
+
+  it("项目刷新：这一模块自己重读自己那份清单，回执里没有它一格（核心不认识 `mcp`）", async () => {
+    const tag = "mcp-module-refresh";
+    const bed = await testbed("agents-mcp-module-");
+    beds.push(bed);
+    const file = mcpFilePath("workspace", bed.cwd, bed.paths);
+    await writeServers(file, { [NAME]: stdioServer("official-legacy-elicit-server.mjs", tag) });
+    // 走**装上那一颗**的来源（不是另造一个）：刷新对账要比的就是它手上那一份「上一次」
+    const source = bed.app.sources.list().find((one) => one.id === "mcp");
+    if (source === undefined) throw new Error("这一份台面的根上没有装上 mcp 那一条来源");
+    await source.discover(bed.cwd);
+    const [config] = await bed.mcp.config.servers(bed.cwd);
+    if (config === undefined) throw new Error("盘上那一条没有读出来");
+    await bed.mcp.connections.connect(bed.cwd, config);
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
+
+    // 盘上把那一条删掉：这一趟刷新之后，连接必须断，而「重读清单」是这一模块自己做的
+    await writeServers(file, {});
+    const row = bed.app.workspaces.ensure(bed.cwd);
+    const reread = vi.spyOn(bed.mcp.config, "reload");
+    const warned = vi.spyOn(bed.app.log, "warn");
+    try {
+      const report = await reloadWorkspace(bed.app, row.id);
+
+      // 回执是核心自己那两份的账：里面没有这一模块的一格（字段就那几格，一格不多）
+      expect(report.reread).toEqual({ config: true, definitions: true });
+      expect(report.errors).toEqual([]);
+      expect(Object.keys(report).sort()).toEqual(
+        [
+          "available",
+          "before",
+          "changed",
+          "changes",
+          "contents",
+          "cwd",
+          "errors",
+          "live",
+          "reread",
+          "sources",
+          "workspaceId",
+        ].sort(),
+      );
+      // 清单是这一模块自己重读的：订阅那一头走的是同一个目录，不是核心按名字找到这里来
+      expect(reread).toHaveBeenCalledWith(bed.cwd);
+      // 对账照旧：断掉的那一条回到 `disconnected`，而且这一趟说得出是哪一条
+      expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("disconnected");
+      const dropped = warned.mock.calls.map(([line]) => String(line));
+      expect(dropped.some((line) => line.includes("Dropped") && line.includes(NAME))).toBe(true);
+    } finally {
+      reread.mockRestore();
+      warned.mockRestore();
+    }
   }, 30_000);
 });

@@ -51,13 +51,14 @@ import {
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 
 /**
- * 这个来源从根上拿的三格：上限与素材域（那五把工具要用）、模块容器（清单与连接表从它那儿取）。
- * 它不声明 `requires`：这三格都是根的构造参数造出来的，一台宿主不可能「没有某一格」。
+ * 这个来源从根上拿的那几格：上限与素材域（那五把工具要用）、模块容器（清单与连接表从它那儿取）、
+ * 日志（对账断掉的那几条在这里记一句）。
+ * 它不声明 `requires`：这几格都是根的构造参数造出来的，一台宿主不可能「没有某一格」。
  *
  * 清单与连接表没有单独的格子：它们是本模块那一份服务上的两件（`app.mcp` 的 `config` 与
  * `connections`），按名字取（`Mcp.of`）—— `App` 不为哪个模块开字段（§9 末句）。
  */
-export type McpSourceDeps = Pick<App, "config" | "assets" | "module" | "clock">;
+export type McpSourceDeps = Pick<App, "config" | "assets" | "module" | "clock" | "log">;
 
 /** 一台宿主一份：它由来源那一颗插件（`plugins/mcp/McpServers.ts`）在安装时登记一次 */
 export function mcpSource(app: McpSourceDeps): Source {
@@ -95,6 +96,11 @@ class McpSource implements Source {
     this.servers.set(cwd, available);
     if (stale.length === 0) return;
     await Promise.all(stale.map((name) => connections.disconnect(cwd, name)));
+    // 断掉的那几条得有人说出来：刷新那张回执里没有这一格（它是核心的账，不记模块的事），
+    // 不说的话就成了「几条连接悄无声息地没了」
+    this.app.log.warn(
+      `[mcp] Dropped ${stale.length} connection(s) in "${cwd}": ${stale.join(", ")}`,
+    );
   }
 
   /**

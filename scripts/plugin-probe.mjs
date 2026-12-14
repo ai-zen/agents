@@ -9,7 +9,9 @@
  * 3. 没装的模块，它那组过程也不在线上（§9）；
  * 4. 装上之后，模块服务、行扩展、过程表、实现表四处一起出现 —— 四处是一颗插件的一次安装，不是四件事；
  * 5. 认领重键在装配期抛（两格认领同一格，抬上来的那一格归属就不确定）；
- * 6. 一行上有几个模块就折几组格，谁也不覆盖谁。
+ * 6. 一行上有几个模块就折几组格，谁也不覆盖谁；
+ * 7. **没装的模块，刷新那条路上也不出声**：裸根上 `workspace.reload` 照样成立，回执只有核心
+ *    自己那两份的账（`TRD.md` §9 末句：核心不认识任何模块名，所以它不按名字去问谁）。
  *
  * 它跑的是一个**裸根**（只有库、字节、配置），不起 WS、不连端点：这一套要判的是装配期的事。
  */
@@ -24,6 +26,7 @@ import {
   MemoryStore,
   coreProcedures,
   handoff,
+  reloadWorkspace,
   sessionWireRowOf,
 } from "../packages/sdk/dist/index.js";
 import {
@@ -42,7 +45,9 @@ function ok(name, condition, detail) {
     return;
   }
   failures += 1;
-  console.log(`not ok ${String(total).padStart(2)} ${name}${detail === undefined ? "" : `\n     ${detail}`}`);
+  console.log(
+    `not ok ${String(total).padStart(2)} ${name}${detail === undefined ? "" : `\n     ${detail}`}`,
+  );
 }
 
 /** 一行会话：直接把库里的形状写出来（这一套不造会话，只折这一行） */
@@ -97,13 +102,12 @@ try {
   const bareRow = sessionWireRowOf(bare.rows.claims("session"), rowOf());
   ok(
     "② 没装交接模块的根上，会话行没有 autoHandoff / handoffThreshold / guardThreshold 三格",
-    !("autoHandoff" in bareRow) && !("handoffThreshold" in bareRow) && !("guardThreshold" in bareRow),
+    !("autoHandoff" in bareRow) &&
+      !("handoffThreshold" in bareRow) &&
+      !("guardThreshold" in bareRow),
     `折出来的行是 ${JSON.stringify(Object.keys(bareRow))}`,
   );
-  ok(
-    "② 之二 根上也没有 app.handoff 这个模块服务",
-    bare.has("handoff") === false,
-  );
+  ok("② 之二 根上也没有 app.handoff 这个模块服务", bare.has("handoff") === false);
 
   // ③ 装上交接：服务、认领、抬格三样一起出现
   const app = bareApp();
@@ -149,7 +153,9 @@ try {
   ok(
     "④ 没装的模块，它那组过程不在合并表里",
     !("probe.echo" in beforeInstall),
-    Object.keys(beforeInstall).filter((n) => n.startsWith("probe.")).join(","),
+    Object.keys(beforeInstall)
+      .filter((n) => n.startsWith("probe."))
+      .join(","),
   );
 
   // ⑤ 一颗插件登记一组过程：表与实现同一处，路由器要核得出实现
@@ -212,13 +218,50 @@ try {
     typeof duplicate === "string" && duplicate.includes("一格只有一个认领方"),
     duplicate,
   );
+
+  // ⑧ 没装任何模块的根上，刷新那条路也照常成立：核心不按名字去问谁，所以「没装」不是一边搭出来的根
+  // 才有的形状。这一条与 ① 是同一个裸根（一个插件都没有），不另造台面
+  const bareWorkspace = bare.workspaces.ensure(root);
+  const receipt = await reloadWorkspace(bare, bareWorkspace.id);
+  const expectedKeys = [
+    "available",
+    "before",
+    "changed",
+    "changes",
+    "contents",
+    "cwd",
+    "errors",
+    "live",
+    "reread",
+    "sources",
+    "workspaceId",
+  ];
+  ok(
+    "⑧ 裸根上刷新照常成立：回执就那几格（没有一格是某个模块的）",
+    JSON.stringify(Object.keys(receipt).sort()) === JSON.stringify(expectedKeys.sort()),
+    JSON.stringify(Object.keys(receipt)),
+  );
+  ok(
+    "⑧ 之二 没有活物、没有来源那两份是空账，不是报错",
+    receipt.live === false &&
+      receipt.sources.length === 0 &&
+      receipt.reread.config === true &&
+      receipt.reread.definitions === true &&
+      receipt.errors.length === 0,
+    JSON.stringify({ live: receipt.live, sources: receipt.sources, errors: receipt.errors }),
+  );
+  ok(
+    "⑧ 之三 四个维的读数都在（维名是核心自己的字表，与装上什么无关）",
+    ["tools", "skills", "subagents", "mcps"].every(
+      (dimension) => typeof receipt.available[dimension] === "number",
+    ),
+    JSON.stringify(receipt.available),
+  );
 } finally {
   await rm(root, { recursive: true, force: true });
 }
 
 console.log(
-  failures === 0
-    ? `all ${total} checks passed`
-    : `${failures} of ${total} checks failed`,
+  failures === 0 ? `all ${total} checks passed` : `${failures} of ${total} checks failed`,
 );
 process.exitCode = failures === 0 ? 0 : 1;
