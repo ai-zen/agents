@@ -14,7 +14,7 @@
  */
 import { CORE_VERSION } from "@ai-zen/agents-core";
 
-import { SDK_VERSION } from "../version.js";
+import { SDK_VERSION } from "../app/version.js";
 
 declare const __HOST_VERSION__: string;
 

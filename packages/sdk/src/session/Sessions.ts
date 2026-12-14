@@ -5,7 +5,7 @@ import type { App } from "../app/App.js";
 import type { RowCells, RowCreationFacts } from "../app/Rows.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import { DENY_ALL } from "../definition/Permissions.js";
-import { emitFact } from "../events.js";
+import { emitFact } from "../app/events.js";
 import {
   paramsOf,
   resolveModel,

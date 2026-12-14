@@ -8,7 +8,7 @@
  * `images/generations`）与素材上传（`asset/filesApi.ts`）都走这里 —— 各写一份的话，用户在手写端点上
  * 配的头、端点声明要的那条会话标识、以及那个自称，会在其中一条路上静默缺席，而配置里写得明明白白。
  */
-import { CLIENT_USER_AGENT } from "../version.js";
+import { CLIENT_USER_AGENT } from "../app/version.js";
 
 /** 拼头要的那几格：一把钥匙，加上端点与这一次请求各自带来的那几项 */
 export interface WireHeaderOptions {

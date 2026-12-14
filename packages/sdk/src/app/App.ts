@@ -7,7 +7,7 @@ import { Config, type ConfigFile } from "../config/Config.js";
 import { Credentials } from "../credential/Credentials.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../config/bootstrap.js";
 import { Definitions } from "../definition/Definitions.js";
-import { Events, type AppEventName, type EventHandler } from "../events.js";
+import { Events, type AppEventName, type EventHandler } from "./events.js";
 import { Forms } from "../form/registry.js";
 import { Notices } from "../notice/Notices.js";
 import { Sessions } from "../session/Sessions.js";

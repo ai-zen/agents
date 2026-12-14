@@ -29,7 +29,7 @@ import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
-import { emitFact } from "../events.js";
+import { emitFact } from "../app/events.js";
 import { asArray, asRecord, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
 import { createEndpoint, removeEndpoint, updateEndpoint } from "./endpoints.js";

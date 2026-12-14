@@ -194,8 +194,8 @@ export type {
  */
 export { hostApiOf, HostApiMismatch } from "./server-client/hostApi.js";
 export type { HostApi, HostTransport } from "./server-client/hostApi.js";
-export type { AppEvent, AppEventName, EventHandler } from "./events.js";
-export { Events } from "./events.js";
+export type { AppEvent, AppEventName, EventHandler } from "./app/events.js";
+export { Events } from "./app/events.js";
 export { McpConfig } from "./plugins/mcp/McpConfig.js";
 export type { McpConfigDeps } from "./plugins/mcp/McpConfig.js";
 export { McpConnections } from "./plugins/mcp/McpConnections.js";

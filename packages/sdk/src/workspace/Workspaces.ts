@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { basename, resolve } from "node:path";
 
 import type { App } from "../app/App.js";
-import { emitFact } from "../events.js";
+import { emitFact } from "../app/events.js";
 import { HostError } from "../link/hostError.js";
 import type { WorkspaceRow } from "./records.js";
 import { Workspace } from "./Workspace.js";

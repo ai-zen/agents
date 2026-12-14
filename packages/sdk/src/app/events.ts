@@ -1,5 +1,5 @@
 /** 事件名与事件总线：名字是「已经发生」那件事的标识，总线只做观察。 */
-import { describe } from "./app/document.js";
+import { describe } from "./document.js";
 
 /** 根上发的那一条事实的名字。分隔符一律 .；名字按语义各用其名 */
 export type AppEventName =
