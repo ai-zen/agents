@@ -11,6 +11,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { asRecord, textOf } from "../app/document.js";
+import type { Log } from "../app/ports.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
 
 /**
@@ -43,19 +44,24 @@ export interface SubAgentFunction {
  * 一条读坏的线不许变成「没有线」—— 当成 0 会把每一轮都拒掉，当成无穷大则等于把这条线拆了，
  * 两种都是从一份写错的文档里推出一个新策略。
  */
-export function thresholdsOf(value: unknown, where: string): TokenThresholds {
+export function thresholdsOf(value: unknown, where: string, log: Log): TokenThresholds {
   const raw = asRecord(value);
   return {
-    handoff: lineOf(raw.handoff, "handoff", where),
-    guard: lineOf(raw.guard, "guard", where),
+    handoff: lineOf(raw.handoff, "handoff", where, log),
+    guard: lineOf(raw.guard, "guard", where, log),
   };
 }
 
-function lineOf(value: unknown, name: keyof TokenThresholds, where: string): number {
+function lineOf(
+  value: unknown,
+  name: keyof TokenThresholds,
+  where: string,
+  log: Log,
+): number {
   const fallback = DEFAULT_THRESHOLDS[name];
   if (value === undefined) return fallback;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.floor(value);
-  warn(
+  log.warn(
     `Cannot read tokenThresholds.${name} of "${where}": it is not a non-negative number, using ${fallback}`,
   );
   return fallback;
@@ -68,9 +74,9 @@ function lineOf(value: unknown, name: keyof TokenThresholds, where: string): num
  * 折同一份代码 —— 两处若各写一套读法，「盘上读得出、脚本交进来的读不出」这类分叉就没人能查。
  * `permissions` 整格没写是 `DENY_ALL`（文档上写明的「没写就是不放行」），不记错。
  */
-export function permissionsOf(value: unknown, where: string): Permissions {
+export function permissionsOf(value: unknown, where: string, log: Log): Permissions {
   if (value === undefined || value === null) return DENY_ALL;
-  return permissionsIn(value, where, warn);
+  return permissionsIn(value, where, log);
 }
 
 /**
@@ -83,10 +89,14 @@ export function permissionsOf(value: unknown, where: string): Permissions {
  * 文本形态的 `parameters` 在这里也认：手写的 JSON 文件里两种都可能出现，而「写盘之前解析成对象」
  * 只约束经过 `config.agents.*` 的那条路。
  */
-export function subAgentFunctionOf(value: unknown, where: string): SubAgentFunction | null {
+export function subAgentFunctionOf(
+  value: unknown,
+  where: string,
+  log: Log,
+): SubAgentFunction | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object" || Array.isArray(value)) {
-    warn(
+    log.warn(
       `Cannot read function of "${where}": it is not an object, so this definition is not a tool`,
     );
     return null;
@@ -94,7 +104,7 @@ export function subAgentFunctionOf(value: unknown, where: string): SubAgentFunct
   const raw = asRecord(value);
   const name = textOf(raw.name);
   if (name === undefined || name === "") {
-    warn(`Cannot read function of "${where}": it has no name, so this definition is not a tool`);
+    log.warn(`Cannot read function of "${where}": it has no name, so this definition is not a tool`);
     return null;
   }
 
@@ -103,14 +113,14 @@ export function subAgentFunctionOf(value: unknown, where: string): SubAgentFunct
     try {
       parameters = JSON.parse(parameters);
     } catch (cause) {
-      warn(
+      log.warn(
         `Cannot read function.parameters of "${where}": it is not legal JSON (${describe(cause)}), so this definition is not a tool`,
       );
       return null;
     }
   }
   if (typeof parameters !== "object" || parameters === null || Array.isArray(parameters)) {
-    warn(
+    log.warn(
       `Cannot read function.parameters of "${where}": it is not an object (it is a JSON Schema), so this definition is not a tool`,
     );
     return null;
@@ -129,10 +139,6 @@ export function messagesOf(value: unknown): AgentNS.Message[] {
   return Array.isArray(value) ? (value as AgentNS.Message[]) : [];
 }
 
-/** 日志那一格还没搬进根：这一句直接写 stderr，宿主与命令行读的是同一处 */
-export function warn(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
 
 function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);

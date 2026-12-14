@@ -11,6 +11,7 @@ import { formRequestSchema } from "../form/types.js";
 import { noticeRowSchema } from "../notice/records.js";
 import type { InboxEntry } from "../store/Store.js";
 import type { RowCells } from "../app/Rows.js";
+import type { Log } from "../app/ports.js";
 
 import { sessionViewSchema, sessionViewOf } from "./records.js";
 import type { Session } from "./Session.js";
@@ -478,6 +479,8 @@ export async function* sessionUpdates(
   sessionId: string,
   /** 这一行过线时要抬上去的那几格（`app.rows.claims("session")`）：流那一侧不持有根，由调用方交进来 */
   claims: readonly RowCells[],
+  /** 日志那一格：与 `claims` 同一个理由 —— 这一侧不持有根，写到哪儿由调用方交进来 */
+  log: Log,
 ): AsyncIterable<SessionUpdateFrame> {
   const agent = session.agent;
   const queue: SessionUpdateFrame[] = [];
@@ -821,10 +824,10 @@ export async function* sessionUpdates(
         },
       };
     } catch (cause) {
-      process.stderr.write(
+      log.warn(
         `Cannot announce the end of the update stream of session "${sessionId}": ${
           cause instanceof Error ? cause.message : String(cause)
-        }\n`,
+        }`,
       );
       return undefined;
     }

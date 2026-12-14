@@ -205,9 +205,7 @@ async function discoverSources(app: App, cwd: string): Promise<void> {
     try {
       await source.discover(cwd);
     } catch (cause) {
-      process.stderr.write(
-        `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped\n`,
-      );
+      app.log.warn(`Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`);
     }
   }
 }

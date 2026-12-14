@@ -57,7 +57,7 @@ class SkillSource implements Source {
 
   async discover(cwd: string): Promise<void> {
     if (this.skills.has(cwd)) return;
-    this.skills.set(cwd, await discoverSkills(skillDirs(cwd, this.app.paths)));
+    this.skills.set(cwd, await discoverSkills(skillDirs(cwd, this.app.paths), this.app.log));
   }
 
   /**

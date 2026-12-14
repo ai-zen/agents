@@ -7,6 +7,7 @@
  */
 import { resolve } from "node:path";
 
+import { stderrLog } from "../app/ports.js";
 import { coreProcedures } from "../link/coreProcedures.js";
 import {
   agent,
@@ -559,6 +560,7 @@ function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+/** 理由同上（`acp.ts` 的 `writeStderr`）：ACP 这一侧不持根，去处就是 sdk 那一份默认实现 */
 function writeStderr(line: string): void {
-  process.stderr.write(`${line}\n`);
+  stderrLog.warn(line);
 }

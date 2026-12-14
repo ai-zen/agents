@@ -18,7 +18,7 @@ import { uploadFile } from "./filesApi.js";
 import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids">;
+export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids" | "log">;
 
 /** 存一份字节时要一起给出的那两格；`name` 是可选的，贴进来的图常常没有文件名 */
 export interface NewAsset {
@@ -191,8 +191,8 @@ export class Assets {
         );
         this.putFileId(assetId, endpoint.id, fileId);
       } catch (cause) {
-        process.stderr.write(
-          `Cannot upload asset "${assetId}" to "${endpoint.baseUrl}": ${cause instanceof Error ? cause.message : String(cause)}\n`,
+        this.app.log.warn(
+          `Cannot upload asset "${assetId}" to "${endpoint.baseUrl}": ${cause instanceof Error ? cause.message : String(cause)}`,
         );
       }
     }

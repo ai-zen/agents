@@ -29,7 +29,7 @@ import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/pro
 import { dirname, join } from "node:path";
 
 import type { Paths } from "../app/App.js";
-import type { Clock } from "../app/ports.js";
+import type { Clock, Log } from "../app/ports.js";
 import type { Translator } from "../app/i18n/index.js";
 import { describe } from "../app/document.js";
 import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../app/seed.js";
@@ -113,6 +113,8 @@ type ReadOutcome =
  */
 export interface BootstrapDeps {
   readonly clock: Clock;
+  /** 日志那一格：残骸留档、读不懂的那份文件都记在这里 */
+  readonly log: Log;
 }
 
 /**
@@ -179,8 +181,8 @@ async function ensureDefaultSubAgent(
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
-    warn(
-      `Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default sub-agent`,
+    deps.log.warn(
+      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default sub-agent`,
     );
     await writeDefinition(path, seed.subAgent);
     return "recovered";
@@ -213,7 +215,9 @@ async function ensureConfig(
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
-    warn(`Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`);
+    deps.log.warn(
+      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`,
+    );
     await writeJsonFile(path, seed.config);
     return "recovered";
   }
@@ -251,8 +255,8 @@ async function ensureDefaultAgent(
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
-    warn(
-      `Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default agent`,
+    deps.log.warn(
+      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default agent`,
     );
     await writeDefinition(path, seed.agent);
     return "recovered";
@@ -297,7 +301,9 @@ async function ensureDefaultMcpConfig(
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
-    warn(`Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`);
+    deps.log.warn(
+      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`,
+    );
     await writeJsonFile(path, seed.mcp);
     return "recovered";
   }
@@ -412,11 +418,3 @@ function isMissing(cause: unknown): boolean {
   return (cause as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 }
 
-/**
- * 记一句：恢复出厂这件事必须留下痕迹 —— 用户的配置在某一次启动里被换掉了，界面上不说，
- * 至少 stderr 上要说。新仓 SDK 没有日志口，写法与 `mcp/discover.ts`、`definition/Definitions.ts`
- * 的 `warn` 同一处口径。
- */
-function warn(line: string): void {
-  process.stderr.write(`[config] ${line}\n`);
-}

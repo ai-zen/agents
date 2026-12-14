@@ -8,6 +8,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
+import { stderrLog, type Log } from "../app/ports.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credential/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
@@ -262,7 +263,7 @@ function archiveDatabase(file: string): string {
  * 这里会出什么错：数据根那一层目录还没建出来时，`DatabaseSync` 报的是「打不开这个文件」，
  * 与真正的原因（父目录不在）隔了一层。
  */
-function openSchema(file: string): {
+function openSchema(file: string, log: Log): {
   readonly db: DatabaseSync;
   readonly archived: ArchivedDatabase | undefined;
 } {
@@ -292,9 +293,9 @@ function openSchema(file: string): {
       const kept = archiveDatabase(file);
       archived = { file, archived: kept };
       // 给开发者那一句：用户在通知域里看见的是同一件事（`databaseArchivedNotice`）
-      process.stderr.write(
+      log.warn(
         `Cannot use "${file}": database schema version ${version} is not ${SCHEMA_VERSION}; ` +
-          `archived as "${kept}" and created an empty one\n`,
+          `archived as "${kept}" and created an empty one`,
       );
     } else {
       // 空文件 / 刚建出来的这一份：没有历史可留，直接重来
@@ -327,8 +328,15 @@ export class SqliteStore implements Store {
   private inBatch = false;
 
   /** 收库文件路径；`:memory:` 也认，用例拿它省掉一次落盘 */
-  constructor(file: string) {
-    const opened = openSchema(file);
+  /**
+   * `log` 是那一格日志去处：库在根之前就开好了，所以它拿不到根，由装配方交一份（`AppDeps.log` 的
+   * 那一份值）。换库这件事必须留下痕迹 —— 用户手里的会话全在不在了。
+   */
+  constructor(
+    file: string,
+    log: Log = stderrLog,
+  ) {
+    const opened = openSchema(file, log);
     this.db = opened.db;
     this.archivedDatabase = opened.archived;
   }

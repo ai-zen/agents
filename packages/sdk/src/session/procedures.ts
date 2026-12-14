@@ -713,7 +713,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      */
     "session.update": async function* ({ sessionId }) {
       const session = await runningSession(app, sessionId);
-      yield* sessionUpdates(session, sessionId, app.rows.claims("session"));
+      yield* sessionUpdates(session, sessionId, app.rows.claims("session"), app.log);
     },
 
     /**

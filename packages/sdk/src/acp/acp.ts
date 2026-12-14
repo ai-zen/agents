@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 
 import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 
+import { stderrLog } from "../app/ports.js";
 import { pathsFor } from "../host/index.js";
 import { linkHost } from "../server-client/index.js";
 import { AcpAgent } from "./agent.js";
@@ -57,9 +58,14 @@ export async function runAcp(options: AcpOptions): Promise<number> {
 /**
  * ACP 这一侧的日志去处：一行一条，写到 stderr。stdout 上只有 ACP 帧（上面那段注释说的是同一件事），
  * 日志一律走这一条 —— 对端解析的是那一整条流，混进一行别的东西它整条都读不动了。
+ *
+ * 取的是 sdk 那一份默认实现（`stderrLog`）：这个进程不持根 —— 它只有一条到宿主的过程链接，
+ * 没有域、没有存储，`AppDeps` 那七格在这里一格都不成立。去处因此是这一层自己的决定，与默认实现
+ * 同一份（一处定义，两个用户），不是「没有根就退回 stderr」那件事。
  */
+const acpLogOf = stderrLog;
 function writeStderr(line: string): void {
-  process.stderr.write(`${line}\n`);
+  acpLogOf.warn(line);
 }
 
 /**

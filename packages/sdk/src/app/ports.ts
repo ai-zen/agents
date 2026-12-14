@@ -35,3 +35,31 @@ export interface Ids {
 
 /** 默认 id：与内核造消息 id 那一串同形（`msg_` + 时间 + 随机）—— 换一个来源是装配方的选择 */
 export const coreIds: Ids = { next: generateMessageId };
+
+/**
+ * 日志：一条一行，两档。
+ *
+ * 一条就是一个完整的事件，带不带换行由 sink 补（调用方交的是那一行本身）；分两档是因为读日志的人
+ * 先看 `error`：它是「这一件事没成」，`warn` 是「跳过了一格、一个人坏了、这一趟还是走完了」。
+ *
+ * 行里写的是英文（`TRD.md A.3`：宿主的错误与日志给开发者与日志聚合看）。写到哪里是产品决定 ——
+ * 默认实现是 stderr，也就是搬进根之前那几十处逐句写 stderr 的行为。
+ *
+ * 这里会出什么错：把用户那句话、消息正文或者凭据写进来。日志里只记「哪件事、哪一格」，内容在它自
+ * 己那一处（`TRD.md A.5` 末句）。
+ */
+export interface Log {
+  warn(line: string): void;
+  error(line: string): void;
+}
+
+/**
+ * 默认日志：一条一行写到 stderr。两档共用一个去处 —— 默认实现不区分，分档是给换一个 sink 的人用的。
+ *
+ * 全仓只有这一处调 `process.stderr.write`：搬进根之前那几十处逐句写的，现在都落到这里。
+ */
+const stderrLine = (line: string): void => {
+  process.stderr.write(`${line}\n`);
+};
+
+export const stderrLog: Log = { warn: stderrLine, error: stderrLine };

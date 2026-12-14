@@ -16,7 +16,7 @@ import { describe } from "../app/document.js";
 import { type Assembly, type AssemblyShape, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 
-export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has">;
+export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has" | "log">;
 
 /** 一处目录装一次要什么 */
 export interface WorkspaceAssemblyRequest {
@@ -54,9 +54,7 @@ export class Workspace {
       try {
         await source.discover(row.cwd);
       } catch (cause) {
-        process.stderr.write(
-          `Source "${source.id}" failed to discover "${row.cwd}": ${describe(cause)}; skipped\n`,
-        );
+        this.app.log.warn(`Source "${source.id}" failed to discover "${row.cwd}": ${describe(cause)}; skipped`);
       }
     }
     this.discovered = true;

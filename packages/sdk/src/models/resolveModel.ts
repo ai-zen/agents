@@ -17,12 +17,13 @@ import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import type { Log } from "../app/ports.js";
 import { type ConfigEndpoint, type ConfigModel } from "../config/Config.js";
 import { newProviderSessionId } from "./clientInfo.js";
 import { HostError } from "../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 
-export type ModelDeps = Pick<App, "config" | "definitions" | "assets">;
+export type ModelDeps = Pick<App, "config" | "definitions" | "assets" | "log">;
 
 export interface ModelRequest {
   /** 会话行上的覆盖；null 与不传是同一件事 */
@@ -160,7 +161,7 @@ function at(
   }
   // 参数是「这一行写在配置里的默认值」与「行上那两格」合出来的那一份
   //（表外的键在 `defaultsOf`、表外的档位在 `paramsOf` 各自跳过并记一行，唤醒不因为一格写坏就停在这里）
-  const params = paramsOf(thinkingLevel, found.model);
+  const params = paramsOf(thinkingLevel, found.model, app.log);
   // 出网标识：调用方给了就用它（会话域给的是会话 id，重启后不变，服务方那一侧才认得出是同一段
   // 上下文）；没给就现造一串 —— 一次性会话与自己绑了模型的子代理都是这一支
   //（旧版 `createAgent.ts:152` 的 `options.providerSessionId ?? newProviderSessionId()`）
@@ -275,12 +276,16 @@ export function selectableLevelsOf(app: ModelDeps, modelId: string | null): Sele
  * 跳过不等于静默丢弃：那一行 stderr 是两者的全部差别 —— 行上写着什么、内核认哪几个，都留在
  * 那里。不写这一行，界面按行上那一格画、请求里什么也没有，那正是这一格当初那个谎。
  */
-export function paramsOf(thinkingLevel: string | null, found: ConfigModel | undefined): ChatParams {
-  const defaults = defaultsOf(found);
+export function paramsOf(
+  thinkingLevel: string | null,
+  found: ConfigModel | undefined,
+  log: Log,
+): ChatParams {
+  const defaults = defaultsOf(found, log);
   if (thinkingLevel === null) return defaults;
   if (!isReasoningLevel(thinkingLevel)) {
-    process.stderr.write(
-      `Cannot apply thinkingLevel "${thinkingLevel}" on session model "${found?.id ?? "none"}": the kernel takes ${REASONING_LEVELS.join(", ")}, so this request goes without reasoningLevel\n`,
+    log.warn(
+      `Cannot apply thinkingLevel "${thinkingLevel}" on session model "${found?.id ?? "none"}": the kernel takes ${REASONING_LEVELS.join(", ")}, so this request goes without reasoningLevel`,
     );
     return defaults;
   }
@@ -301,7 +306,7 @@ export function paramsOf(thinkingLevel: string | null, found: ConfigModel | unde
  * 这里会出什么错：不拦表外的键时，一个手写的 `provider_options` 会原样进请求体，而这一层看不出
  * 它到底有没有被端点收下。
  */
-function defaultsOf(found: ConfigModel | undefined): ChatParams {
+function defaultsOf(found: ConfigModel | undefined, log: Log): ChatParams {
   if (found === undefined) return {};
   const params: ChatParams = {};
   for (const [key, value] of Object.entries(found.defaultParams)) {
@@ -309,22 +314,22 @@ function defaultsOf(found: ConfigModel | undefined): ChatParams {
       if (typeof value === "number" && Number.isFinite(value)) {
         if (key === "maxOutputTokens") params.maxOutputTokens = value;
         else params.temperature = value;
-      } else ignoredParam(found, key, value);
+      } else ignoredParam(found, key, value, log);
       continue;
     }
     if (key === "reasoningLevel") {
       if (typeof value === "string" && isReasoningLevel(value)) params.reasoningLevel = value;
-      else ignoredParam(found, key, value);
+      else ignoredParam(found, key, value, log);
       continue;
     }
     if (key === "stop") {
       const stops = stringsOf(value);
       if (stops !== undefined) params.stop = stops;
-      else ignoredParam(found, key, value);
+      else ignoredParam(found, key, value, log);
       continue;
     }
     // 表外的键：不认，不进出网体
-    ignoredParam(found, key, value);
+    ignoredParam(found, key, value, log);
   }
   return params;
 }
@@ -333,9 +338,9 @@ function defaultsOf(found: ConfigModel | undefined): ChatParams {
  * 一格默认参数没被采纳时的那一行：说的是哪个模型、哪一格、写了什么，以及内核认哪几格。
  * 不写这一行，「`defaultParams` 写了没效果」在界面上看不出来；写了这一行，查的人至少知道去改哪一格。
  */
-function ignoredParam(found: ConfigModel, key: string, value: unknown): void {
-  process.stderr.write(
-    `Cannot apply defaultParams.${key} of model "${found.id}": the kernel takes maxOutputTokens (number), reasoningLevel (${REASONING_LEVELS.join(", ")}), temperature (number) and stop (string[]), so this request goes without it (wrote ${describeValue(value)})\n`,
+function ignoredParam(found: ConfigModel, key: string, value: unknown, log: Log): void {
+  log.warn(
+    `Cannot apply defaultParams.${key} of model "${found.id}": the kernel takes maxOutputTokens (number), reasoningLevel (${REASONING_LEVELS.join(", ")}), temperature (number) and stop (string[]), so this request goes without it (wrote ${describeValue(value)})`,
   );
 }
 

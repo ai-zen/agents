@@ -24,6 +24,7 @@ import { MemoryStore } from "../store/MemoryStore.js";
 import { testSeed } from "../../test/bed.js";
 import { App } from "./App.js";
 import { Config } from "../config/Config.js";
+import { stderrLog } from "./ports.js";
 import { isSeedOf } from "./seed.js";
 
 /** 一份能造根的 deps：只有 `paths` 落在临时目录里，库与字节都在内存 */
@@ -126,11 +127,16 @@ describe("isSeedOf：基线是注入的那一份", () => {
     const configured: Config = new Config(
       { read: async () => document, write: async () => {} },
       { ...other.config, language: "zh" },
+      stderrLog,
     );
     await configured.reload();
     expect(configured.empty).toBe(false);
 
-    const plain = new Config({ read: async () => document, write: async () => {} }, other.config);
+    const plain = new Config(
+      { read: async () => document, write: async () => {} },
+      other.config,
+      stderrLog,
+    );
     await plain.reload();
     expect(plain.empty).toBe(true);
   });

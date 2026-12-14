@@ -23,6 +23,7 @@ import {
 } from "../../definition/fields.js";
 import type { Permissions } from "../../definition/Permissions.js";
 import { asRecord, textOf } from "../../app/document.js";
+import type { Log } from "../../app/ports.js";
 
 /** 一条可被委派的子代理：造工具要的那几样，一次折好 */
 export interface SubAgent {
@@ -46,8 +47,12 @@ export interface SubAgent {
  * 不是一把工具）。模板那两格缺了也算读不出来：`AgentToolLazy` 要求最后一条是 user，
  * 而「最后一条是 user」这件事只能由模板本身保证。
  */
-export function subAgentOf(document: Record<string, unknown>, from: string): SubAgent | null {
-  const fn = subAgentFunctionOf(document.function, from);
+export function subAgentOf(
+  document: Record<string, unknown>,
+  from: string,
+  log: Log,
+): SubAgent | null {
+  const fn = subAgentFunctionOf(document.function, from, log);
   if (fn === null) return null;
 
   const messages = messagesOf(document.messages);
@@ -61,8 +66,8 @@ export function subAgentOf(document: Record<string, unknown>, from: string): Sub
     id: textOf(asRecord(document).id) ?? from,
     function: fn,
     modelId: textOf(document.modelId) ?? null,
-    permissions: permissionsOf(document.permissions, from),
-    tokenThresholds: thresholdsOf(document.tokenThresholds, from),
+    permissions: permissionsOf(document.permissions, from, log),
+    tokenThresholds: thresholdsOf(document.tokenThresholds, from, log),
     messages,
     from,
   };

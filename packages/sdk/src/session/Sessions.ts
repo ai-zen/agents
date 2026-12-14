@@ -42,6 +42,7 @@ export type SessionsDeps = Pick<
   | "store"
   | "clock"
   | "ids"
+  | "log"
   | "model"
   | "workspaces"
   | "config"
@@ -420,7 +421,7 @@ export class Sessions {
       return await live;
     } catch (cause) {
       if (what !== undefined) {
-        process.stderr.write(`Session "${id}" was not assembled, so ${what}: ${describe(cause)}\n`);
+        this.app.log.warn(`Session "${id}" was not assembled, so ${what}: ${describe(cause)}`);
       }
       return undefined;
     }
@@ -512,10 +513,10 @@ export class Sessions {
         try {
           listener(row);
         } catch (cause) {
-          process.stderr.write(
+          this.app.log.warn(
             `Cannot announce the row of session "${sessionId}" to one of its listeners: ${
               cause instanceof Error ? cause.message : String(cause)
-            }\n`,
+            }`,
           );
         }
       }
@@ -589,10 +590,10 @@ export class Sessions {
         // 每一次现造一份：一个听众改了手里那一个，不该让下一个听见别的样子
         listener({ sessionId, row });
       } catch (cause) {
-        process.stderr.write(
+        this.app.log.warn(
           `Cannot announce ${what} of session "${sessionId}" to the watchers of the whole table: ${
             cause instanceof Error ? cause.message : String(cause)
-          }\n`,
+          }`,
         );
       }
     }
@@ -709,6 +710,7 @@ export class Sessions {
       session.agent.params = paramsOf(
         next.thinkingLevel,
         next.modelId === null ? undefined : this.app.config.model(next.modelId)?.model,
+        this.app.log,
       );
     }
     return next;
@@ -810,6 +812,7 @@ export class Sessions {
       assets: this.app.assets,
       clock: this.app.clock,
       ids: this.app.ids,
+      log: this.app.log,
     };
   }
 
@@ -944,10 +947,10 @@ export class Sessions {
     }
 
     const placeholder = this.app.ids.next();
-    process.stderr.write(
+    this.app.log.warn(
       configured === null
-        ? `A session was created without an agent: the configuration has no "defaultAgent", so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions. Set one with config.update { defaultAgent } and sessions created afterwards use it\n`
-        : `A session was created without an agent: the configuration's "defaultAgent" is "${configured}" but no agent definition has that id, so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions\n`,
+        ? `A session was created without an agent: the configuration has no "defaultAgent", so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions. Set one with config.update { defaultAgent } and sessions created afterwards use it`
+        : `A session was created without an agent: the configuration's "defaultAgent" is "${configured}" but no agent definition has that id, so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions`,
     );
     return { agentId: placeholder, placeholder: true };
   }
@@ -1034,8 +1037,8 @@ export class Sessions {
     await this.wake(row.id);
     const sent = await this.post({ from: input.from, to: row.id, content: input.prompt });
     if (!sent.ok) {
-      process.stderr.write(
-        `Peer session "${row.id}" was created but its prompt was not delivered: ${sent.reason}\n`,
+      this.app.log.warn(
+        `Peer session "${row.id}" was created but its prompt was not delivered: ${sent.reason}`,
       );
     }
 
@@ -1396,7 +1399,7 @@ export class Sessions {
           await this.settleOne(id);
         } catch (cause) {
           // 一段收不干净不许把别的几段一起拖下水：这一条说的是「这一段没成」，不是「这一趟没成」
-          process.stderr.write(`Session "${id}" did not settle on shutdown: ${describe(cause)}\n`);
+          this.app.log.error(`Session "${id}" did not settle on shutdown: ${describe(cause)}`);
         } finally {
           finished.add(id);
         }
@@ -1405,8 +1408,8 @@ export class Sessions {
     if (await within(closing, SESSION_SETTLE_BOUND_MS)) return [];
 
     const abandoned = ids.filter((id) => !finished.has(id));
-    process.stderr.write(
-      `[shutdown] ${abandoned.length} live session(s) did not settle within ${SESSION_SETTLE_BOUND_MS} ms, abandoning them so that the host can exit: ${abandoned.join(", ")}\n`,
+    this.app.log.error(
+      `[shutdown] ${abandoned.length} live session(s) did not settle within ${SESSION_SETTLE_BOUND_MS} ms, abandoning them so that the host can exit: ${abandoned.join(", ")}`,
     );
     return abandoned;
   }
@@ -1508,6 +1511,7 @@ export class Sessions {
         events: this.app.events,
         clock: this.app.clock,
         ids: this.app.ids,
+        log: this.app.log,
       },
       id,
       resolved.model,
@@ -1621,16 +1625,14 @@ export class Sessions {
         if (sent.ok) return;
         // 投不出去只有一种：上级不在（没被唤醒，或者已经销毁）。这是唯一允许丢弃一条回答的
         // 情况，因为读它的人不存在
-        process.stderr.write(
-          `An answer of session "${session.id}" was not delivered to its owner "${owner}": ${sent.reason}\n`,
+        this.app.log.warn(
+          `An answer of session "${session.id}" was not delivered to its owner "${owner}": ${sent.reason}`,
         );
       })
       // 投递过程本身出错（比如读名字时存储报错）：这条路径没有人等结果，不接住会成为一个未处理的
       // rejection，进而把进程带走
       .catch((cause: unknown) => {
-        process.stderr.write(
-          `An answer of session "${session.id}" could not be posted: ${describe(cause)}\n`,
-        );
+        this.app.log.warn(`An answer of session "${session.id}" could not be posted: ${describe(cause)}`);
       });
   }
 
@@ -1946,7 +1948,7 @@ export class Sessions {
         model: injected,
         // 参数不走这条旁路：它不认模型，只认行上那一格（同一处实现）。注入的那一台模型没有配置行，
         // 也就没有 `defaultParams` 可带（`undefined` 就是「这一支没有那一行」）
-        params: paramsOf(request.sessionThinkingLevel ?? null, undefined),
+        params: paramsOf(request.sessionThinkingLevel ?? null, undefined, this.app.log),
       };
     }
     return resolveModel(this.app, request);

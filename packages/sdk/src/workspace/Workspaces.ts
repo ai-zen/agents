@@ -15,7 +15,7 @@ import { Workspace } from "./Workspace.js";
  */
 export type WorkspacesDeps = Pick<
   App,
-  "store" | "sessions" | "sources" | "has" | "workspaces" | "events" | "clock"
+  "store" | "sessions" | "sources" | "has" | "workspaces" | "events" | "clock" | "log"
 >;
 
 /**

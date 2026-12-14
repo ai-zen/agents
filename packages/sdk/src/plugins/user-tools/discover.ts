@@ -27,7 +27,7 @@ import { pathToFileURL } from "node:url";
 import { type AgentNS, CallbackTool, type Tool, type ToolCallContext } from "@ai-zen/agents-core";
 
 import { asRecord, describe } from "../../app/document.js";
-import type { Clock } from "../../app/ports.js";
+import type { Clock, Log } from "../../app/ports.js";
 
 /** 单个文件 import 的超时（毫秒）；`0` 表示不限。旧版同一个数（`ACCEPTANCE.md` 5.16） */
 const DEFAULT_IMPORT_TIMEOUT_MS = 5000;
@@ -39,6 +39,8 @@ export interface DiscoverUserToolsOptions {
    * 而「现在几点」与仓里别处是同一只钟。
    */
   readonly clock: Clock;
+  /** 日志那一格：坏文件与重复导出各记一句，写到哪儿由根上的那一格定 */
+  readonly log: Log;
   /** 单文件求值的超时（毫秒），缺省 {@link DEFAULT_IMPORT_TIMEOUT_MS}；`0` 表示不限 */
   readonly importTimeoutMs?: number;
 }
@@ -90,7 +92,9 @@ export async function discoverUserTools(
 
       const taken = byToolName.get(tool.name);
       if (taken !== undefined) {
-        warn(`${path} — tool name "${tool.name}" is already exported by ${taken}; skipped`);
+        options.log.warn(
+          `[usertools] ${path} — tool name "${tool.name}" is already exported by ${taken}; skipped`,
+        );
         continue;
       }
       byToolName.set(tool.name, path);
@@ -135,7 +139,9 @@ async function loadToolFile(
   options: DiscoverUserToolsOptions,
 ): Promise<Tool | undefined> {
   if (!(await mayExportTool(filepath))) {
-    warn(`${filepath} — no \`export\` in source — not a tool module, skipped without evaluating`);
+    options.log.warn(
+      `[usertools] ${filepath} — no \`export\` in source — not a tool module, skipped without evaluating`,
+    );
     return undefined;
   }
 
@@ -146,9 +152,9 @@ async function loadToolFile(
     // 时间戳防止模块缓存：同一趟里两次发现要拿到盘上那一份最新的
     const url = `${pathToFileURL(filepath).href}?t=${options.clock.now()}`;
     const mod = await importWithTimeout(url, options.importTimeoutMs ?? DEFAULT_IMPORT_TIMEOUT_MS);
-    return adaptExport(mod, filepath);
+    return adaptExport(mod, filepath, options);
   } catch (cause) {
-    warn(`${filepath} — failed to load — ${describe(cause)}`);
+    options.log.warn(`[usertools] ${filepath} — failed to load — ${describe(cause)}`);
     return undefined;
   } finally {
     importingFile = outerImporting;
@@ -253,7 +259,11 @@ async function importWithTimeout(url: string, timeoutMs: number): Promise<unknow
  * 空导出（`export default {}`）不记也不收：那一份什么都没交，与「这个目录里没有工具」是同一件事，
  * 不是写错了（旧版同一个判断，静默）。
  */
-function adaptExport(mod: unknown, filepath: string): Tool | undefined {
+function adaptExport(
+  mod: unknown,
+  filepath: string,
+  options: DiscoverUserToolsOptions,
+): Tool | undefined {
   const shell = asRecord(mod);
   const exported = shell.default === undefined ? mod : shell.default;
 
@@ -278,7 +288,7 @@ function adaptExport(mod: unknown, filepath: string): Tool | undefined {
     }
   }
 
-  warn(`${filepath} — Unrecognized tool format`);
+  options.log.warn(`[usertools] ${filepath} — Unrecognized tool format`);
   return undefined;
 }
 
@@ -325,10 +335,3 @@ function functionDefineOf(value: unknown): AgentNS.FunctionDefine | undefined {
   };
 }
 
-/**
- * 记一句：坏文件与丢了名字的重复导出，这一行是它们唯一的去处。
- * 新仓 SDK 没有日志口，写法与 `skills/discover.ts` 的 `warn` 同一处口径（stderr，一行一句）。
- */
-function warn(line: string): void {
-  process.stderr.write(`[usertools] ${line}\n`);
-}

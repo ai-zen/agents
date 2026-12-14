@@ -24,7 +24,7 @@ import { blocksOf } from "./updates.js";
 
 export type TitleDeps = Pick<
   App,
-  "sessions" | "store" | "config" | "definitions" | "assets" | "clock" | "ids"
+  "sessions" | "store" | "config" | "definitions" | "assets" | "clock" | "ids" | "log"
 >;
 
 /** 交给模型的是最近这么多个字符的正文 */
@@ -61,10 +61,10 @@ export async function autoTitle(app: TitleDeps, sessionId: string): Promise<void
     if (row === undefined || !due(app, row)) return;
     const outcome = await retitle(app, sessionId);
     if (outcome.name === null) {
-      process.stderr.write(`Cannot title session "${sessionId}": ${outcome.why}\n`);
+      app.log.warn(`Cannot title session "${sessionId}": ${outcome.why}`);
     }
   } catch (cause) {
-    process.stderr.write(`Cannot title session "${sessionId}": ${describe(cause)}\n`);
+    app.log.warn(`Cannot title session "${sessionId}": ${describe(cause)}`);
   }
 }
 

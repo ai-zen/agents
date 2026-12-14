@@ -10,6 +10,7 @@
  * 正是因为「多一份要同步的快照」是这一域唯一会犯的错。
  */
 import { en } from "./en.js";
+import { stderrLog, type Log } from "../ports.js";
 
 /** 认得的两种语言：`zh` 是原文那一档，`en` 是唯一有字典的那一档 */
 export type Language = "zh" | "en";
@@ -26,11 +27,11 @@ export type Translator = (text: string, params?: Record<string, string | number>
  * 其余写法（`fr`）也落回原文，并记一行：我们没有法文字典，而「英文界面」只对想要英文的人才成立；
  * 原文永远是那份写得出的事实。这一档只记一次（同一个标签），用户改错这一格时界面上没有第二处痕迹。
  */
-export function languageOf(tag: string): Language {
+export function languageOf(tag: string, log: Log = stderrLog): Language {
   const primary = tag.trim().toLowerCase().split("-")[0] ?? "";
   if (primary === "en") return "en";
   if (primary === "" || primary === "zh") return "zh";
-  warnOnce(`tag:${primary}`, `unknown language "${tag}"; the source text is used`);
+  warnOnce(`tag:${primary}`, `unknown language "${tag}"; the source text is used`, log);
   return "zh";
 }
 
@@ -41,9 +42,12 @@ export function languageOf(tag: string): Language {
  * 用在产生文案的地方：把字符串字面量包一次。不要在出口遍历对象替换文本 —— 那会变成一层谁也
  * 说不清行为的递归（旧版同一句）。
  */
-export function createTranslator(readLanguage: () => Language): Translator {
+export function createTranslator(
+  readLanguage: () => Language,
+  log: Log = stderrLog,
+): Translator {
   return (text, params) => {
-    const template = readLanguage() === "en" ? englishOf(text) : text;
+    const template = readLanguage() === "en" ? englishOf(text, log) : text;
     return params === undefined ? template : fill(template, params);
   };
 }
@@ -55,8 +59,11 @@ export function createTranslator(readLanguage: () => Language): Translator {
  * 也就不跟着配置域一起动。留成这一格之后，`config.update` 写完的下一句话就走新语言 —— 调用点在
  * 每一次渲染时都重新问这一格。
  */
-export function configTranslator(config: { readonly language: string }): Translator {
-  return createTranslator(() => languageOf(config.language));
+export function configTranslator(
+  config: { readonly language: string },
+  log: Log,
+): Translator {
+  return createTranslator(() => languageOf(config.language, log), log);
 }
 
 /**
@@ -66,10 +73,10 @@ export function configTranslator(config: { readonly language: string }): Transla
  * 这些格，`en["toString"]` 会交回一个函数，接下来 `fill` 拿它去 `.replace` 就是一次崩溃
  * （旧版是 `en[text] ?? text`，同样的洞只是还没有一句原文长成那样子）。
  */
-function englishOf(text: string): string {
+function englishOf(text: string, log: Log): string {
   const translated = Object.hasOwn(en, text) ? en[text] : undefined;
   if (translated !== undefined) return translated;
-  warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`);
+  warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`, log);
   return text;
 }
 
@@ -89,8 +96,8 @@ function fill(template: string, params: Record<string, string | number>): string
 const reported = new Set<string>();
 
 /** 一行，不铺栈；`[i18n]` 前缀让它与 `[mcp]` 那些日志分开 */
-function warnOnce(key: string, line: string): void {
+function warnOnce(key: string, line: string, log: Log): void {
   if (reported.has(key)) return;
   reported.add(key);
-  process.stderr.write(`[i18n] ${line}\n`);
+  log.warn(`[i18n] ${line}`);
 }

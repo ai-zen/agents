@@ -13,23 +13,26 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { describe } from "../../app/document.js";
-import { warn } from "../../definition/fields.js";
+import type { Log } from "../../app/ports.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
 
-export async function scanSubAgentDir(dirs: readonly string[]): Promise<readonly SubAgent[]> {
+export async function scanSubAgentDir(
+  dirs: readonly string[],
+  log: Log,
+): Promise<readonly SubAgent[]> {
   const subs: SubAgent[] = [];
-  for (const dir of dirs) subs.push(...(await scanOneDir(dir)));
+  for (const dir of dirs) subs.push(...(await scanOneDir(dir, log)));
   return subs;
 }
 
-async function scanOneDir(dir: string): Promise<readonly SubAgent[]> {
+async function scanOneDir(dir: string, log: Log): Promise<readonly SubAgent[]> {
   let names: string[];
   try {
     names = await readdir(dir);
   } catch (cause) {
     // 目录不在是正常情形：绝大多数项目没有自己的子代理
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
-    warn(`Cannot read sub-agent directory "${dir}": ${describe(cause)}`);
+    log.warn(`Cannot read sub-agent directory "${dir}": ${describe(cause)}`);
     return [];
   }
 
@@ -41,14 +44,14 @@ async function scanOneDir(dir: string): Promise<readonly SubAgent[]> {
     try {
       parsed = JSON.parse(await readFile(file, "utf8"));
     } catch (cause) {
-      warn(`Cannot read sub-agent "${file}": ${describe(cause)}; skipped`);
+      log.warn(`Cannot read sub-agent "${file}": ${describe(cause)}; skipped`);
       continue;
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      warn(`Cannot read sub-agent "${file}": it is not a JSON object; skipped`);
+      log.warn(`Cannot read sub-agent "${file}": it is not a JSON object; skipped`);
       continue;
     }
-    const sub = subAgentOf(parsed as Record<string, unknown>, file);
+    const sub = subAgentOf(parsed as Record<string, unknown>, file, log);
     if (sub !== null) subs.push(sub);
   }
   return subs;

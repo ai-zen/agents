@@ -27,16 +27,17 @@ import { basename, join } from "node:path";
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import type { Log } from "../app/ports.js";
 import { writeJsonFile } from "../config/bootstrap.js";
 import { asRecord, describe, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
-import { type TokenThresholds, messagesOf, permissionsOf, thresholdsOf, warn } from "./fields.js";
+import { type TokenThresholds, messagesOf, permissionsOf, thresholdsOf } from "./fields.js";
 import type { Permissions } from "./Permissions.js";
 
 /** 两条用量线的形状与出厂值只有一份（`fields.ts`），这里只把它转出去：读定义的人一直从这一处拿 */
 export { DEFAULT_THRESHOLDS, type TokenThresholds } from "./fields.js";
 
-export type DefinitionsDeps = Pick<App, "paths">;
+export type DefinitionsDeps = Pick<App, "paths" | "log">;
 
 /**
  * 标识就是磁盘上的文件名（`<数据根>/agents/<id>.json`）。这条判据在本仓只有这一处：写盘前那一判
@@ -109,7 +110,7 @@ export class Definitions {
    * 这里会出什么错：把目录读失败当成空目录，权限不对时定义会静默地一条都没有。
    */
   async load(): Promise<void> {
-    const reads = await readDir(this.app.paths.agentsDir);
+    const reads = await readDir(this.app.paths.agentsDir, this.app.log);
     const entries = new Map<string, DefinitionEntry>();
     for (const read of reads) entries.set(read.definition.id, read);
     this.entries = entries;
@@ -141,7 +142,7 @@ export class Definitions {
     // 名字不成立就谈不上「这一条」：也不拿它去拼路径（`isAgentId` 与写口同一份判据，`..` 会走出目录）
     if (!isAgentId(id)) return undefined;
     // 文件不在不记那一句：会话行指着一个已经被删掉或从没建过的 id 是常态。坏文件照记（见 `readOne`）
-    const read = await readOne(join(this.app.paths.agentsDir, `${id}.json`), true);
+    const read = await readOne(join(this.app.paths.agentsDir, `${id}.json`), this.app.log, true);
     if (read === undefined) {
       this.entries.delete(id);
       return undefined;
@@ -282,7 +283,7 @@ function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
  * 读一个目录，按文件名排一遍（同一份目录两次读进来给出同一个次序，`list()` 的结果因此可比）。
  * 目录不在就是「这个目录里没有定义」，不是错：一份新建的数据根本来就没有 `sub-agents/`。
  */
-async function readDir(dir: string): Promise<DefinitionEntry[]> {
+async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -294,7 +295,7 @@ async function readDir(dir: string): Promise<DefinitionEntry[]> {
   const reads: DefinitionEntry[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(".json")) continue;
-    const read = await readOne(join(dir, name));
+    const read = await readOne(join(dir, name), log);
     if (read !== undefined) reads.push(read);
   }
   return reads;
@@ -324,6 +325,7 @@ async function readDir(dir: string): Promise<DefinitionEntry[]> {
  */
 async function readOne(
   file: string,
+  log: Log,
   missingIsSilent = false,
 ): Promise<DefinitionEntry | undefined> {
   let parsed: unknown;
@@ -331,11 +333,11 @@ async function readOne(
     parsed = JSON.parse(await readFile(file, "utf8"));
   } catch (cause) {
     const silent = missingIsSilent && (cause as NodeJS.ErrnoException).code === "ENOENT";
-    if (!silent) warn(`Cannot read agent definition "${file}": ${describe(cause)}`);
+    if (!silent) log.warn(`Cannot read agent definition "${file}": ${describe(cause)}`);
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    warn(`Cannot read agent definition "${file}": it is not a JSON object`);
+    log.warn(`Cannot read agent definition "${file}": it is not a JSON object`);
     return undefined;
   }
 
@@ -354,7 +356,7 @@ async function readOne(
    * 少了 `id` 那一格是另一件事：文件名顶上。盘上那一份没写名字，不等于它自称另一个名字。
    */
   if (self !== undefined && self !== name) {
-    warn(
+    log.warn(
       `Cannot read agent definition "${file}": it calls itself "${self}", while a definition's id is its file name "${name}" (agents/<id>.json)`,
     );
     return undefined;
@@ -364,8 +366,8 @@ async function readOne(
     definition: {
       id,
       modelId: textOf(raw.modelId) ?? null,
-      permissions: permissionsOf(raw.permissions, `${file}`),
-      tokenThresholds: thresholdsOf(raw.tokenThresholds, file),
+      permissions: permissionsOf(raw.permissions, `${file}`, log),
+      tokenThresholds: thresholdsOf(raw.tokenThresholds, file, log),
     },
     // `id` 已经补在文档上（盘上那一份没写名字）：这就是上面那一段说的「文件名顶上」—— 读出来的
     // 一份与写回去的那一份是同一个 id，`write()` 那条判据（它是防「改了文件名而没改 id」的）因此

@@ -1,5 +1,6 @@
 /** 事件名与事件总线：名字是「已经发生」那件事的标识，总线只做观察。 */
 import { describe } from "./document.js";
+import { stderrLog, type Log } from "./ports.js";
 
 /** 根上发的那一条事实的名字。分隔符一律 .；名字按语义各用其名 */
 export type AppEventName =
@@ -37,9 +38,14 @@ export type EventHandler = (event: AppEvent) => void;
 /**
  * 事件总线：只有观察，没有干预。
  * 这里会出什么错：订阅之后先该拿一次快照再收变化，事实不重放 —— 这一趟今天还没人写。
+ *
+ * 它拿着日志那一格：一个观察者抛错时那一行（{@link emitFact}）要有去处，而“写到哪儿”是根上的决定。
+ * 把 `Log` 传进来而不是让 `emitFact` 自己拿一个 —— 那一格是 `AppDeps.log` 那一份，同一件事不两处。
  */
 export class Events {
   private readonly handlers = new Map<AppEventName, Set<EventHandler>>();
+
+  constructor(readonly log: Log = stderrLog) {}
 
   on(name: AppEventName, handler: EventHandler): void {
     const set = this.handlers.get(name);
@@ -75,6 +81,6 @@ export function emitFact(events: Events, event: AppEvent): void {
   try {
     events.emit(event);
   } catch (cause) {
-    process.stderr.write(`A subscriber of "${event.name}" threw: ${describe(cause)}\n`);
+    events.log.warn(`A subscriber of "${event.name}" threw: ${describe(cause)}`);
   }
 }

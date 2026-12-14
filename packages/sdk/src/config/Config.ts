@@ -21,6 +21,7 @@ import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, describe, textOf } from "../app/document.js";
+import type { Log } from "../app/ports.js";
 import { isSeedOf, type FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
 import { normalizeConfig } from "./normalize.js";
@@ -210,6 +211,11 @@ export class Config {
   constructor(
     private readonly file: ConfigFile,
     private readonly seed: FactoryConfigDocument,
+    /**
+     * 日志那一格：配置读进来的那几行「写了却没效果」写在这里。
+     * 由构造方交（`App` 交的是根上那一份），不在这一层另取一处 —— 写到哪儿是根的决定。
+     */
+    private readonly log: Log,
   ) {}
 
   /**
@@ -221,13 +227,13 @@ export class Config {
 
     const models = new Map<string, ConfigModel>();
     for (const item of asArray(document.models)) {
-      const model = readModel(item);
+      const model = readModel(item, this.log);
       if (model !== undefined) models.set(model.id, model);
     }
 
     const endpoints = new Map<string, ConfigEndpoint>();
     for (const item of asArray(document.endpoints)) {
-      const endpoint = readEndpoint(item);
+      const endpoint = readEndpoint(item, this.log);
       if (endpoint !== undefined) endpoints.set(endpoint.id, endpoint);
     }
 
@@ -235,7 +241,7 @@ export class Config {
     this.endpoints = endpoints;
     this.document = document;
     this.imageModelsValue = asArray(document.imageModels)
-      .map((item) => readImageModel(item))
+      .map((item) => readImageModel(item, this.log))
       .filter((model): model is ConfigImageModel => model !== undefined);
     this.defaultModelId = textOf(document.defaultModel) ?? null;
     this.defaultImageModelId = textOf(document.defaultImageModel) ?? null;
@@ -493,13 +499,13 @@ export class Config {
  * 一条模型条目：`id` 是配置里的键，`modelName` 是出网时写在请求体里的那个名字（缺了就用 id，
  * 少了它请求体会带一个空串，端点那边报的是参数错而不是配置错）。
  */
-function readModel(value: unknown): ConfigModel | undefined {
+function readModel(value: unknown, log: Log): ConfigModel | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
   const contextWindow = positiveOf(raw.contextWindow);
   const maxOutputTokens = positiveOf(raw.maxOutputTokens);
-  const reasoningVisibility = visibilityOf(raw.reasoningVisibility, id);
+  const reasoningVisibility = visibilityOf(raw.reasoningVisibility, id, log);
   return {
     id,
     name: textOf(raw.name) ?? id,
@@ -513,7 +519,7 @@ function readModel(value: unknown): ConfigModel | undefined {
     ...(contextWindow === undefined ? {} : { contextWindow }),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
     ...(reasoningVisibility === undefined ? {} : { reasoningVisibility }),
-    defaultParams: defaultParamsOf(raw.defaultParams, id),
+    defaultParams: defaultParamsOf(raw.defaultParams, id, log),
   };
 }
 
@@ -524,7 +530,7 @@ function readModel(value: unknown): ConfigModel | undefined {
  * 没有 `id` 的那一行整条丢掉：图片模型是按 id 点名的（`defaultImageModel` 与工具的 `model` 参数都指它），
  * 没 id 的一行谁也点不到。
  */
-function readImageModel(value: unknown): ConfigImageModel | undefined {
+function readImageModel(value: unknown, log: Log): ConfigImageModel | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
@@ -550,11 +556,12 @@ const REASONING_VISIBILITIES = ["text", "summary", "encrypted"] as const;
 function visibilityOf(
   value: unknown,
   modelId: string,
+  log: Log,
 ): "text" | "summary" | "encrypted" | undefined {
   if (value === undefined || value === null) return undefined;
   if (isOneOf(value, REASONING_VISIBILITIES)) return value;
-  process.stderr.write(
-    `Cannot use "reasoningVisibility" of model "${modelId}": it takes ${REASONING_VISIBILITIES.join(", ")}, so the model's declaration carries no visibility (wrote ${JSON.stringify(value)})\n`,
+  log.warn(
+    `Cannot use "reasoningVisibility" of model "${modelId}": it takes ${REASONING_VISIBILITIES.join(", ")}, so the model's declaration carries no visibility (wrote ${JSON.stringify(value)})`,
   );
   return undefined;
 }
@@ -582,11 +589,11 @@ function positiveOf(value: unknown): number | undefined {
 }
 
 /** 一个端点条目；`apiKey` 允许是空串（本机端点常常不要钥匙），`baseUrl` 不行 */
-function readEndpoint(value: unknown): ConfigEndpoint | undefined {
+function readEndpoint(value: unknown, log: Log): ConfigEndpoint | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
-  const providerSessionHeader = endpointSessionHeaderOf(raw.providerSessionHeader, id);
+  const providerSessionHeader = endpointSessionHeaderOf(raw.providerSessionHeader, id, log);
   return {
     id,
     name: textOf(raw.name) ?? id,
@@ -594,7 +601,7 @@ function readEndpoint(value: unknown): ConfigEndpoint | undefined {
     baseUrl: textOf(raw.baseUrl) ?? "",
     description: textOf(raw.description) ?? "",
     capabilities: { filesApi: asRecord(raw.capabilities).filesApi === true },
-    headers: endpointHeadersOf(raw.headers, id),
+    headers: endpointHeadersOf(raw.headers, id, log),
     ...(providerSessionHeader === undefined ? {} : { providerSessionHeader }),
   };
 }
@@ -606,19 +613,23 @@ function readEndpoint(value: unknown): ConfigEndpoint | undefined {
  * 一份写坏的 `headers` 不该让整台宿主起不来，少带一个头远好于没有模型可用。记那一行是因为
  * 「配了却没效果」这件事在界面上看不出来。
  */
-function endpointHeadersOf(value: unknown, endpointId: string): Readonly<Record<string, string>> {
+function endpointHeadersOf(
+  value: unknown,
+  endpointId: string,
+  log: Log,
+): Readonly<Record<string, string>> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) {
-    process.stderr.write(
-      `Cannot use "headers" of endpoint "${endpointId}": the configuration writes something that is not an object, so this endpoint's requests go without those headers\n`,
+    log.warn(
+      `Cannot use "headers" of endpoint "${endpointId}": the configuration writes something that is not an object, so this endpoint's requests go without those headers`,
     );
     return {};
   }
   const headers: Record<string, string> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (typeof entry !== "string") {
-      process.stderr.write(
-        `Cannot use header "${key}" of endpoint "${endpointId}": its value is not a string, so that header is not sent\n`,
+      log.warn(
+        `Cannot use header "${key}" of endpoint "${endpointId}": its value is not a string, so that header is not sent`,
       );
       continue;
     }
@@ -634,11 +645,15 @@ function endpointHeadersOf(value: unknown, endpointId: string): Readonly<Record<
  * 现取 —— 写坏的时候宁可一个字节都不多带，也不要拿 `"true"`/`"x-opencode-session"` 这种半截
  * 名字去当请求头的键（fetch 会当场抛，而错误句子与配置毫无关系）。
  */
-function endpointSessionHeaderOf(value: unknown, endpointId: string): string | undefined {
+function endpointSessionHeaderOf(
+  value: unknown,
+  endpointId: string,
+  log: Log,
+): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value === "" ? undefined : value;
-  process.stderr.write(
-    `Cannot use "providerSessionHeader" of endpoint "${endpointId}": the configuration writes a ${typeof value} instead of a header name, so no session header is sent\n`,
+  log.warn(
+    `Cannot use "providerSessionHeader" of endpoint "${endpointId}": the configuration writes a ${typeof value} instead of a header name, so no session header is sent`,
   );
   return undefined;
 }
@@ -649,11 +664,15 @@ function endpointSessionHeaderOf(value: unknown, endpointId: string): string | u
  * 整格写成别的东西（数组、字符串、数字）当没有并记一行：出网那一侧看到的是 `{}`，与「没写」同一条
  * 路。留着那一行日志，是因为「`defaultParams` 写了却没生效」在界面上同样看不出来。
  */
-function defaultParamsOf(value: unknown, modelId: string): Readonly<Record<string, unknown>> {
+function defaultParamsOf(
+  value: unknown,
+  modelId: string,
+  log: Log,
+): Readonly<Record<string, unknown>> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) {
-    process.stderr.write(
-      `Cannot use "defaultParams" of model "${modelId}": the configuration writes something that is not an object, so this model's requests go without those defaults\n`,
+    log.warn(
+      `Cannot use "defaultParams" of model "${modelId}": the configuration writes something that is not an object, so this model's requests go without those defaults`,
     );
     return {};
   }

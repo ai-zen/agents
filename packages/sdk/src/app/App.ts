@@ -21,7 +21,7 @@ import type { Plugin } from "./Plugin.js";
 import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
 import type { FactoryDocuments } from "./seed.js";
-import { coreIds, systemClock, type Clock, type Ids } from "./ports.js";
+import { coreIds, stderrLog, systemClock, type Clock, type Ids, type Log } from "./ports.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
 export interface Paths {
@@ -100,6 +100,10 @@ export interface AppDeps {
    */
   readonly ids?: Ids;
   /**
+   * 日志（`TRD.md §3.2`）：一条一行、两档。不给就写 stderr（`stderrLog`）—— 那是搬进根之前的行为。
+   */
+  readonly log?: Log;
+  /**
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
@@ -157,6 +161,13 @@ export class App {
    * 内核自己造的那几个（执行体的 id、投递时没给 id 的收信箱条目）不归这里 —— 那是 core 自己的一格。
    */
   readonly ids: Ids;
+  /**
+   * 日志的唯一出口（`TRD.md §3.2`、`§8` 的工具那一格）：诊断那一行只从这里出去。
+   *
+   * 搬进根之前它是几十处 `process.stderr.write`，散在各个域里；现在每一处都是 `app.log.warn` /
+   * `app.log.error`，写到哪儿由装配方决定（默认 stderr）。
+   */
+  readonly log: Log;
   readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
@@ -200,7 +211,11 @@ export class App {
   readonly workspaces: Workspaces;
   readonly sessions: Sessions;
 
-  readonly events = new Events();
+  /**
+   * 事实总线（`§5`）：观察用，订阅本身就是订阅。造在构造器里而不是字段初始化处 —— 它要一个日志去处
+   * （观察者抛错时那一行），而字段初始化跑在构造器体之前，那时 `this.log` 还没定下来。
+   */
+  readonly events: Events;
   readonly pipelines = new Pipelines();
   readonly modules = new Modules();
   readonly routes = new Routes();
@@ -228,14 +243,16 @@ export class App {
     this.paths = deps.paths;
     this.clock = deps.clock ?? systemClock;
     this.ids = deps.ids ?? coreIds;
+    this.log = deps.log ?? stderrLog;
     this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
+    this.events = new Events(this.log);
     // 配置域要那一份出厂 `config.json`：`Config.empty` 的基线（「盘上那份与出厂逐字相同」）与中断策略
     // 两项的回落都看它 —— 基线来自交进来的那一份，不是一个常量
-    this.config = new Config(deps.config, this.seed.config);
+    this.config = new Config(deps.config, this.seed.config, this.log);
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
     this.imageModels = new Images(this.config);
-    this.definitions = new Definitions({ paths: this.paths });
+    this.definitions = new Definitions({ paths: this.paths, log: this.log });
     this.assets = new Assets(this);
     // 凭证只读库（不读盘、不读配置），所以在库之后、会话之前造就够了
     this.credentials = new Credentials(this);
@@ -315,7 +332,10 @@ export class App {
     if (archivedDatabase !== undefined) {
       this.notices.push(databaseArchivedNotice(archivedDatabase, this.notices.t));
     }
-    const bootstrap = await bootstrapDataRoot(this.paths, this.seed, { clock: this.clock });
+    const bootstrap = await bootstrapDataRoot(this.paths, this.seed, {
+      clock: this.clock,
+      log: this.log,
+    });
     // 播种那一趟自己只写 stderr（那是给开发者看的）；这一条是给用户的：哪一份文件读不出来、
     // 残骸叫什么 —— 旧版在恢复出厂之后回调上层去说这件事（`reference/.../ConfigManager.ts:56-58`、
     // `:96`），新仓的出口是通知域（落库、重启之后还在）。`notices` 在构造时就挂好了，它只用到

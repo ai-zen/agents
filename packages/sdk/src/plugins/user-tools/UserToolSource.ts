@@ -32,7 +32,7 @@ import { type UserToolFile, discoverUserTools } from "./discover.js";
  * 这个来源需要根上的那一格：`paths`（两层目录里远那一层 `<数据根>/tools` 在它身上）。
  * 它不声明 `requires`：`paths` 是根的构造参数，一台宿主不可能「没有它」—— 没有那一格造不出根。
  */
-export type UserToolDeps = Pick<App, "paths" | "clock">;
+export type UserToolDeps = Pick<App, "paths" | "clock" | "log">;
 
 /** 一台宿主一份：它在 `App` 构造里登记一次 */
 export function userToolSource(app: UserToolDeps): Source {
@@ -48,7 +48,13 @@ class UserToolSource implements Source {
 
   async discover(cwd: string): Promise<void> {
     if (this.tools.has(cwd)) return;
-    this.tools.set(cwd, await discoverUserTools(toolDirs(cwd, this.app.paths), { clock: this.app.clock }));
+    this.tools.set(
+      cwd,
+      await discoverUserTools(toolDirs(cwd, this.app.paths), {
+        clock: this.app.clock,
+        log: this.app.log,
+      }),
+    );
   }
 
   /**

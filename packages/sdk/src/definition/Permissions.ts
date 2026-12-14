@@ -18,6 +18,7 @@
 import { z } from "zod";
 
 import { asArray, asRecord } from "../app/document.js";
+import type { Log } from "../app/ports.js";
 
 /** 权限那四维。装配结果、拒绝理由里的 `dimension` 也是这四个名字 */
 export const dimensionSchema = z.enum(["tools", "skills", "subagents", "mcps"]);
@@ -96,18 +97,14 @@ export function verdictOf(
  * 这里会出什么错：一格写坏就把整份作废 —— 用户只改了一格，另外三维跟着静默失效，且界面上看不出
  * 是哪一格的事。
  */
-export function permissionsIn(
-  value: unknown,
-  where: string,
-  warn: (line: string) => void,
-): Permissions {
+export function permissionsIn(value: unknown, where: string, log: Log): Permissions {
   const given = asRecord(value);
   const topAllow = given.allow === undefined ? undefined : asRecord(given.allow);
   const topDeny = given.deny === undefined ? undefined : asRecord(given.deny);
 
   // 顶层两列同现：整份没有一对一的读法（同一维既「只写了的才放行」又「写了的才不放行」）
   if (topAllow !== undefined && topDeny !== undefined) {
-    warn(
+    log.warn(
       `Cannot read the permissions of "${where}": allow and deny are both present at the top level, nothing is allowed`,
     );
     return DENY_ALL;
@@ -124,7 +121,7 @@ export function permissionsIn(
       const allow = raw.allow === undefined ? undefined : namesIn(raw.allow);
       const deny = raw.deny === undefined ? undefined : namesIn(raw.deny);
       if ((allow === undefined) === (deny === undefined)) {
-        warn(
+        log.warn(
           `Cannot read permissions.${dimension} of "${where}": exactly one of { allow } or { deny } is required, nothing is allowed in that dimension`,
         );
         rules[dimension] = { allow: [] };
@@ -146,7 +143,7 @@ export function permissionsIn(
   }
 
   if (cells === 0 && topAllow === undefined && topDeny === undefined && value !== undefined) {
-    warn(
+    log.warn(
       `Cannot read the permissions of "${where}": neither a cell per dimension nor a top-level allow/deny, nothing is allowed`,
     );
   }

@@ -48,6 +48,7 @@
 import type { ModelDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
+import type { Log } from "../app/ports.js";
 import type { Dimension } from "../definition/Permissions.js";
 import { MCP_MODULE, type Mcp } from "../plugins/mcp/Mcp.js";
 import { describe } from "../app/document.js";
@@ -89,7 +90,7 @@ export type ReloadStage = "config" | "definitions" | "mcp";
  */
 export type WorkspaceReloadDeps = Pick<
   App,
-  "workspaces" | "config" | "definitions" | "sources" | "events" | "module" | "sessions"
+  "workspaces" | "config" | "definitions" | "sources" | "events" | "module" | "sessions" | "log"
 >;
 
 /** 一个来源这一趟报上来几条候选（按维计），以及这一趟它的发现抛错了没有 */
@@ -203,10 +204,10 @@ export async function reloadWorkspace(
   // ② 重读盘上的那三份，各自成句：一份读不动，其余照做（旧版 `Scopes.refreshAll` 也是逐个收口）
   const errors: { stage: ReloadStage; reason: string }[] = [];
   const reread = {
-    config: await rereadStage("config", () => app.config.reload(), errors),
-    definitions: await rereadStage("definitions", () => app.definitions.load(), errors),
+    config: await rereadStage("config", () => app.config.reload(), errors, app.log),
+    definitions: await rereadStage("definitions", () => app.definitions.load(), errors, app.log),
     // 带上目录：项目那三层也读一遍，写坏的那几份在这一趟就说出来（不给目录只读不依赖项目的那两层）
-    mcp: await rereadStage("mcp", () => mcpReload(mcp, cwd), errors),
+    mcp: await rereadStage("mcp", () => mcpReload(mcp, cwd), errors, app.log),
   };
 
   // ③ 重新发现这个项目的来源。**先忘掉再读**：有按目录缓存的来源（技能四层、用户工具两层）会把
@@ -222,9 +223,7 @@ export async function reloadWorkspace(
       await source.discover(cwd);
     } catch (cause) {
       failed.add(source.id);
-      process.stderr.write(
-        `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped\n`,
-      );
+      app.log.warn(`Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`);
     }
   }
 
@@ -318,8 +317,8 @@ function readingsOf(app: WorkspaceReloadDeps, cwd: string, failed: ReadonlySet<s
     try {
       listed = source.candidates({ cwd, model: COUNTING_DECLARATION });
     } catch (cause) {
-      process.stderr.write(
-        `Source "${source.id}" failed to report its candidates for "${cwd}": ${describe(cause)}; skipped\n`,
+      app.log.warn(
+        `Source "${source.id}" failed to report its candidates for "${cwd}": ${describe(cause)}; skipped`,
       );
       sources.push({ id: source.id, tools: 0, skills: 0, subagents: 0, mcps: 0, failed: true });
       continue;
@@ -364,15 +363,14 @@ async function rereadStage(
   stage: ReloadStage,
   run: () => Promise<void>,
   errors: { stage: ReloadStage; reason: string }[],
+  log: Log,
 ): Promise<boolean> {
   try {
     await run();
     return true;
   } catch (cause) {
     const reason = describe(cause);
-    process.stderr.write(
-      `Reloading "${stage}" failed: ${reason}; this project keeps running on the previous one\n`,
-    );
+    log.warn(`Reloading "${stage}" failed: ${reason}; this project keeps running on the previous one`);
     errors.push({ stage, reason });
     return false;
   }

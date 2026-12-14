@@ -23,7 +23,7 @@ import type { Translator } from "../app/i18n/index.js";
 import { describe, textOf } from "../app/document.js";
 
 /** 这一段重装要用到的那几格：会话（拆与造）、通知（说代价）、事件（说事实）、定义（取名字写句子） */
-export type ReloadDeps = Pick<App, "sessions" | "notices" | "events" | "definitions">;
+export type ReloadDeps = Pick<App, "sessions" | "notices" | "events" | "definitions" | "log">;
 
 /**
  * 通知上那一格码：文案怎么改这一格都不动（客户端按它做条件判断、日志按它分类）。
@@ -68,8 +68,8 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
       const restarted = await app.sessions.restart(row.id);
       if (restarted !== undefined) reloaded.push(row.id);
     } catch (cause) {
-      process.stderr.write(
-        `Cannot reload the definition "${agentId}" for session "${row.id}": ${describe(cause)}\n`,
+      app.log.warn(
+        `Cannot reload the definition "${agentId}" for session "${row.id}": ${describe(cause)}`,
       );
     }
   }
@@ -97,7 +97,7 @@ function announce(app: ReloadDeps, agentId: string, reloaded: readonly string[])
       sessionIds: [...reloaded],
     });
   } catch (cause) {
-    process.stderr.write(`A subscriber of "definitions.changed" threw: ${describe(cause)}\n`);
+    app.log.warn(`A subscriber of "definitions.changed" threw: ${describe(cause)}`);
   }
 }
 

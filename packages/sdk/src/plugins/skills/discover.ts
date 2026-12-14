@@ -18,6 +18,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { stderrLog, type Log } from "../../app/ports.js";
+
 /** `SKILL.md` 开头那段 YAML 里本仓认的那几格；其余格一律原样不解析 */
 export interface SkillFrontmatter {
   readonly name?: string;
@@ -64,7 +66,14 @@ export interface SkillInfo {
  * 不存在的目录、读不出 `SKILL.md` 的目录、没有 `name` 的那一份都只是「这里没有技能」：一个新建的
  * 数据根本来就没有 `skills/`，那不是错。一个目录在同一趟里最多贡献一个技能。
  */
-export async function discoverSkills(dirs: readonly string[]): Promise<SkillInfo[]> {
+export async function discoverSkills(
+  dirs: readonly string[],
+  /**
+   * 日志那一格。缺省是 sdk 那一份默认实现（stderr）—— `plugins/handoff/` 那一处调用点还没跟着换，
+   * 它换过去之后这一格就该必给。
+   */
+  log: Log = stderrLog,
+): Promise<SkillInfo[]> {
   const seen = new Set<string>();
   const skills: SkillInfo[] = [];
 
@@ -73,7 +82,7 @@ export async function discoverSkills(dirs: readonly string[]): Promise<SkillInfo
     for (const id of (await skillDirsIn(dir)).sort()) {
       // 近层那份读成功了才占住名字：远层同名的这一份连 `SKILL.md` 都不读
       if (seen.has(id)) continue;
-      const skill = await readSkill(dir, id);
+      const skill = await readSkill(dir, id, log);
       if (skill === undefined) continue;
       seen.add(id);
       skills.push(skill);
@@ -98,7 +107,7 @@ async function skillDirsIn(dir: string): Promise<string[]> {
  * 读不到就交回 `undefined`（这个目录不算占了 `id` 这个名字）；读到了就校验并记一句，
  * 收录与否最后只看有没有 `name`。
  */
-async function readSkill(root: string, id: string): Promise<SkillInfo | undefined> {
+async function readSkill(root: string, id: string, log: Log): Promise<SkillInfo | undefined> {
   const dirPath = join(root, id);
   let content: string;
   try {
@@ -112,7 +121,7 @@ async function readSkill(root: string, id: string): Promise<SkillInfo | undefine
   // 「目录在那儿、技能不在」的空白
   const problems = validateSkill(id, frontmatter);
   for (const problem of problems) {
-    warn(`${id}: ${problem.field} — ${problem.message}`);
+    log.warn(`[skills] ${id}: ${problem.field} — ${problem.message}`);
   }
   const name = frontmatter.name;
   if (name === undefined || name === "") return undefined;
@@ -266,10 +275,3 @@ export function validateSkill(id: string, frontmatter: SkillFrontmatter): SkillP
   return problems;
 }
 
-/**
- * 记一句：合规问题只记不拦，这一行是它唯一的去处。
- * 新仓 SDK 没有日志口，写法与 `definition/Definitions.ts` 的 `warn` 同一处口径（stderr，一行一句）。
- */
-function warn(line: string): void {
-  process.stderr.write(`[skills] ${line}\n`);
-}

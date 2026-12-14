@@ -28,7 +28,7 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
  */
 export type SessionDeps = Pick<
   App,
-  "sessions" | "store" | "assets" | "config" | "rows" | "events" | "clock" | "ids"
+  "sessions" | "store" | "assets" | "config" | "rows" | "events" | "clock" | "ids" | "log"
 >;
 
 /**
@@ -343,10 +343,10 @@ export class Session {
           this.store.inbox.delete(entry.messageId);
         }
       } catch (cause) {
-        process.stderr.write(
+        this.app.log.error(
           `Cannot drop the taken inbox rows of session "${this.id}" from the ledger: ${
             cause instanceof Error ? cause.message : String(cause)
-          }\n`,
+          }`,
         );
       }
       // 排着几条那一格跟着变（视图上的 `queued`）：取走几条就从几降到几。它与下面那两条订阅说的是
@@ -429,10 +429,10 @@ export class Session {
             : { ...message, key: landing.key },
         );
       } catch (cause) {
-        process.stderr.write(
+        this.app.log.error(
           `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger: ${
             cause instanceof Error ? cause.message : String(cause)
-          }\n`,
+          }`,
         );
       }
     });
@@ -455,10 +455,10 @@ export class Session {
       } catch (cause) {
         // 删库失败：库里那一行留着，而记忆里已经没了。记一句，这一片也不发 —— 发了客户端会更少一行，
         // 三处（记忆、库、界面）就对不上了；下一步由重放那一次装载把它救回来
-        process.stderr.write(
+        this.app.log.error(
           `Cannot delete message "${message.id}" of session "${this.id}" from the ledger: ${
             cause instanceof Error ? cause.message : String(cause)
-          }\n`,
+          }`,
         );
         return;
       }
@@ -952,8 +952,8 @@ export class Session {
     const row = this.row();
     const workspace = row === undefined ? undefined : this.store.workspaces.get(row.workspaceId);
     if (workspace === undefined) {
-      process.stderr.write(
-        `Cannot resolve the workspace directory of session "${this.id}": its row points at no workspace, tools run in "${process.cwd()}"\n`,
+      this.app.log.warn(
+        `Cannot resolve the workspace directory of session "${this.id}": its row points at no workspace, tools run in "${process.cwd()}"`,
       );
       return process.cwd();
     }

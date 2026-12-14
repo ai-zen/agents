@@ -79,7 +79,7 @@ export interface AssemblyRequest {
   readonly shape: AssemblyShape;
 }
 
-export type AssemblyDeps = Pick<App, "sources" | "has">;
+export type AssemblyDeps = Pick<App, "sources" | "has" | "log">;
 
 /**
  * 形态不该有的那几把。名单是事实，不是策略：一次性 Agent 的寿命在调用栈里，与别的会话说话、
@@ -130,7 +130,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   const permissions = permissionsIn(
     request.permissions,
     `the assembly request of "${request.cwd}"`,
-    warn,
+    app.log,
   );
   const sources = app.sources.list();
   // 候选只问一次：来源那一侧可能每次问都重新算一遍，问两次就可能在两处给出不同的东西。
@@ -144,8 +144,8 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
         candidates: source.candidates({ cwd: request.cwd, model: request.model }),
       });
     } catch (cause) {
-      process.stderr.write(
-        `Source "${source.id}" failed to report its candidates for "${request.cwd}": ${describe(cause)}; skipped\n`,
+      app.log.warn(
+        `Source "${source.id}" failed to report its candidates for "${request.cwd}": ${describe(cause)}; skipped`,
       );
     }
   }
@@ -168,8 +168,8 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       // 于是「我自己写的那个 `rm` 怎么不见了」只有这一行能回答
       const winner = owner.get(candidate.name);
       if (winner !== source) {
-        process.stderr.write(
-          `Source "${source.id}": "${candidate.name}" is taken by source "${winner?.id ?? "unknown"}" (later registration wins); dropped\n`,
+        app.log.warn(
+          `Source "${source.id}": "${candidate.name}" is taken by source "${winner?.id ?? "unknown"}" (later registration wins); dropped`,
         );
         continue;
       }
@@ -232,10 +232,6 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   return { tools, allowed: { allow: allowed }, report };
 }
 
-/** 折权限那一道的报错口：一格写坏时说清是哪个目录、哪一维 */
-function warn(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
 
 /** 一个候选声明的两项可用性：候选上写了就用它的，否则问工具自己 */
 function availabilityOf(candidate: Candidate): {
