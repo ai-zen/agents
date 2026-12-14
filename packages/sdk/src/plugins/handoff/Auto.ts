@@ -40,7 +40,7 @@ import { thresholdsOf } from "./thresholds.js";
  */
 export type AutoHandoffDeps = Pick<
   App,
-  "sessions" | "store" | "definitions" | "notices" | "forms" | "paths"
+  "sessions" | "store" | "definitions" | "notices" | "forms" | "paths" | "log" | "clock" | "ids"
 >;
 
 /**

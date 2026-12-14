@@ -17,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Paths } from "../../app/App.js";
+import type { Log } from "../../app/ports.js";
 import { asArray, asRecord, describe, textOf } from "../../app/document.js";
 import {
   MCP_LAYERS,
@@ -83,13 +84,16 @@ export function mcpFilePath(layer: McpLayer, cwd: string, paths: Paths): string 
 }
 
 /** 按给定次序读这几个文件，一个文件一条（读失败也在，空表） */
-export async function scanMcpFiles(files: readonly McpFile[]): Promise<readonly ScannedLayer[]> {
+export async function scanMcpFiles(
+  files: readonly McpFile[],
+  log: Log,
+): Promise<readonly ScannedLayer[]> {
   const scanned: ScannedLayer[] = [];
-  for (const file of files) scanned.push(await readLayer(file));
+  for (const file of files) scanned.push(await readLayer(file, log));
   return scanned;
 }
 
-async function readLayer(file: McpFile): Promise<ScannedLayer> {
+async function readLayer(file: McpFile, log: Log): Promise<ScannedLayer> {
   const empty: ScannedLayer = { ...file, servers: {} };
 
   let text: string;
@@ -99,7 +103,7 @@ async function readLayer(file: McpFile): Promise<ScannedLayer> {
     // 文件不在是安静的空层；读不动（权限、是个目录）要说一句 —— 那两种在这一层看起来是一样的，
     // 只是前一种是正常，后一种是「本来有东西却没读到」
     if (isMissing(cause)) return empty;
-    warn(`Cannot read "${file.path}": ${describe(cause)}; this layer contributes nothing`);
+    log.warn(`[mcp] Cannot read "${file.path}": ${describe(cause)}; this layer contributes nothing`);
     return empty;
   }
 
@@ -107,11 +111,11 @@ async function readLayer(file: McpFile): Promise<ScannedLayer> {
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    warn(`Cannot parse "${file.path}": ${describe(cause)}; this layer contributes nothing`);
+    log.warn(`[mcp] Cannot parse "${file.path}": ${describe(cause)}; this layer contributes nothing`);
     return empty;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    warn(`Cannot read "${file.path}": it is not a JSON object; this layer contributes nothing`);
+    log.warn(`[mcp] Cannot read "${file.path}": it is not a JSON object; this layer contributes nothing`);
     return empty;
   }
 
@@ -120,8 +124,8 @@ async function readLayer(file: McpFile): Promise<ScannedLayer> {
   // 这一格缺着是正常的：一份还没写服务器的文件就是这样
   if (declared === undefined) return empty;
   if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
-    warn(
-      `Cannot read "${file.path}": its "mcpServers" is not an object; this layer contributes nothing`,
+    log.warn(
+      `[mcp] Cannot read "${file.path}": its "mcpServers" is not an object; this layer contributes nothing`,
     );
     return empty;
   }
@@ -235,10 +239,3 @@ function isMissing(cause: unknown): boolean {
   return (cause as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 }
 
-/**
- * 记一句：坏文件在清单上的表现是「少了几条」，这一行是它唯一的去处。
- * 新仓 SDK 没有日志口，写法与 `skills/discover.ts`、`definition/Definitions.ts` 的 `warn` 同一处口径。
- */
-function warn(line: string): void {
-  process.stderr.write(`[mcp] ${line}\n`);
-}

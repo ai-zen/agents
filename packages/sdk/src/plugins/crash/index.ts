@@ -77,18 +77,19 @@ async function captured(
   const dir = join(app.paths.dataRoot, CRASH_DIR);
   let file: string;
   try {
-    file = await writeCrashDump({
-      dir,
-      sessionId,
-      messages,
-      error: liveErrorOf(messages, event) ?? errorCellsOf(event),
-    });
-  } catch (cause) {
-    // 落盘没成：这一句是这件事唯一的出口（今天没有 `app.log`）。不推那条「文件在 X」的通知 ——
-    // 那条在此时此刻指着一个不存在的文件，比不说更坏
-    process.stderr.write(
-      `Cannot write the crash dump of session "${sessionId}" under "${dir}": ${describe(cause)}\n`,
+    file = await writeCrashDump(
+      {
+        dir,
+        sessionId,
+        messages,
+        error: liveErrorOf(messages, event) ?? errorCellsOf(event),
+      },
+      app.clock,
     );
+  } catch (cause) {
+    // 落盘没成：这一句是这件事唯一的出口。不推那条「文件在 X」的通知 ——
+    // 那条在此时此刻指着一个不存在的文件，比不说更坏
+    app.log.error(`Cannot write the crash dump of session "${sessionId}" under "${dir}": ${describe(cause)}`);
     return;
   }
   announce(app, sessionId, file);
@@ -127,9 +128,7 @@ function announce(app: App, sessionId: string, file: string): void {
     });
   } catch (cause) {
     // 通知写不进库（库写失败、那一段刚好被删）：同样只记一行，别把这一条 promise 的结局改成异常
-    process.stderr.write(
-      `Cannot report the crash dump "${file}" of session "${sessionId}": ${describe(cause)}\n`,
-    );
+    app.log.error(`Cannot report the crash dump "${file}" of session "${sessionId}": ${describe(cause)}`);
   }
 }
 

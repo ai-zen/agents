@@ -14,6 +14,7 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Paths } from "../../app/App.js";
+import type { Log } from "../../app/ports.js";
 import { MCP_LAYERS, type McpLayer, type McpServer } from "./records.js";
 import { mcpFilePath } from "./discover.js";
 import { McpConfig } from "./McpConfig.js";
@@ -30,6 +31,8 @@ interface Bench {
   readonly cwd: string;
   readonly paths: Paths;
   readonly mcp: McpConfig;
+  /** 这一份台面的日志格收进去的那几行（`McpConfig` 只记「文件坏了」这一类） */
+  readonly lines: string[];
   /** 某一层的文件路径：与 `McpConfig` 用的是同一个函数 */
   fileOf(layer: McpLayer): string;
 }
@@ -40,31 +43,29 @@ async function bench(): Promise<Bench> {
   roots.push(root);
   const cwd = `${root}/project`;
   const paths = pathsUnder(root);
+  const captured = captureLog();
   return {
     cwd,
     paths,
-    mcp: new McpConfig({ paths }),
+    lines: captured.lines,
+    mcp: new McpConfig({ paths, log: captured.log }),
     fileOf: (layer) => mcpFilePath(layer, cwd, paths),
   };
 }
 
 /**
- * 截一段 stderr：坏文件在清单上的表现只是「少了几条」，那一句 `[mcp] ...` 是它唯一的去处 ——
+ * 收进数组的日志格：坏文件在清单上的表现只是「少了几条」，那一句 `[mcp] ...` 是它唯一的去处 ——
  * 断言它才是断言「处置方式」：只看清单少了几条，分不出「文件坏了」与「文件里本来就没写」。
+ *
+ * 交的是 `AppDeps.log` 那一格的形状（`McpConfig` 从根上取的就是它），不是把 stderr 换掉：
+ * 日志的去处本来就是装配方决定的那一格，用例换的是那一格。
  */
-function captureStderr(): { lines: string[]; restore(): void } {
+function captureLog(): { lines: string[]; log: Log } {
   const lines: string[] = [];
-  const original = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: unknown) => {
-    lines.push(String(chunk));
-    return true;
-  }) as typeof process.stderr.write;
-  return {
-    lines,
-    restore: () => {
-      process.stderr.write = original;
-    },
+  const push = (line: string): void => {
+    lines.push(line);
   };
+  return { lines, log: { warn: push, error: push } };
 }
 
 /** 盘上那份文件在不在：写回被拒时「一个字节都没写」要看到底有没有这份文件 */
@@ -174,44 +175,32 @@ describe("McpConfig 读五层", () => {
   });
 
   it("文件里 JSON 解不开的那一层当空层并记一句，其余各层照常合并", async () => {
-    const { mcp, cwd, fileOf } = await bench();
+    const { mcp, cwd, fileOf, lines } = await bench();
     await writeServers(fileOf("workspace"), { alpha: { command: "node" } });
     const userFile = fileOf("user");
     await mkdir(`${userFile.slice(0, userFile.lastIndexOf("/"))}`, { recursive: true });
     await writeFile(userFile, '{ "mcpServers": {', "utf-8");
 
-    const captured = captureStderr();
-    let servers: readonly McpServer[];
-    try {
-      servers = await mcp.servers(cwd);
-    } finally {
-      captured.restore();
-    }
+    const servers = await mcp.servers(cwd);
 
     expect(servers.map((server) => server.id)).toEqual(["alpha"]);
-    expect(captured.lines).toHaveLength(1);
-    expect(captured.lines[0]).toContain("[mcp] ");
-    expect(captured.lines[0]).toContain(`Cannot parse "${userFile}"`);
-    expect(captured.lines[0]).toContain("this layer contributes nothing");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("[mcp] ");
+    expect(lines[0]).toContain(`Cannot parse "${userFile}"`);
+    expect(lines[0]).toContain("this layer contributes nothing");
   });
 
   it("mcpServers 不是对象的那一层当空层并记一句，不把整份清单拖坏", async () => {
-    const { mcp, cwd, fileOf } = await bench();
+    const { mcp, cwd, fileOf, lines } = await bench();
     await writeServers(fileOf("workspaceAiZen"), { beta: { command: "node" } });
     const agentsFile = fileOf("workspaceAgents");
     await writeJson(agentsFile, { mcpServers: [{ gamma: { command: "node" } }] });
 
-    const captured = captureStderr();
-    let servers: readonly McpServer[];
-    try {
-      servers = await mcp.servers(cwd);
-    } finally {
-      captured.restore();
-    }
+    const servers = await mcp.servers(cwd);
 
     expect(servers.map((server) => server.id)).toEqual(["beta"]);
-    expect(captured.lines).toHaveLength(1);
-    expect(captured.lines[0]).toContain('its "mcpServers" is not an object');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('its "mcpServers" is not an object');
   });
 
   it("不是对象的那一条连名字都不占（远层同名照旧生效），而数组算对象：占住名字却给不出服务器", async () => {

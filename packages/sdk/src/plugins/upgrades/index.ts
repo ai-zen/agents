@@ -42,11 +42,6 @@ export interface UpgradesOptions {
   readonly requestExit: (code: number) => void;
 }
 
-/** 出网失败那一句（`Upgrades` 的 `log` 那一格）往哪儿写：与宿主自己那几行同一个口径 */
-function writeStderr(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
-
 export function upgrades(options: UpgradesOptions): Plugin {
   return {
     id: "upgrades",
@@ -55,8 +50,9 @@ export function upgrades(options: UpgradesOptions): Plugin {
         versionPinFile: pathsFor(app.paths.dataRoot).versionPinFile,
         installedVersion: () => app.versions.host,
         requestExit: options.requestExit,
-        registryHas: (version) => registryHasVersion(version, writeStderr),
-        log: writeStderr,
+        // registry 那一趟的出网与它那一句日志都从根上取（`Pick<App, "fetch" | "log">`）：
+        // 这一层只把「问哪个号」那一格交下去
+        registryHas: (version) => registryHasVersion(version, app),
       });
       // 挂模块：读作 `app.upgrades`。交回的就是上面那一个对象（`provide` 只把它记进模块表并挂到根上）
       app.provide("upgrades", () => service);

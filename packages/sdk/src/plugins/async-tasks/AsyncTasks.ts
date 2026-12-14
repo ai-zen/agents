@@ -38,7 +38,7 @@ import { describe } from "../../app/document.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 
 /** 这个模块从根上取的那几格：投递要会话域，输出上限与中断策略要配置（每次现读，不在构造时抄一份） */
-export type AsyncTasksDeps = Pick<App, "config" | "sessions">;
+export type AsyncTasksDeps = Pick<App, "config" | "sessions" | "log">;
 
 /**
  * `setTimeout` 能吃下的最大延时（2^31-1 毫秒）。再长它**立刻**触发（溢出成负数），于是一次跨月的定时
@@ -121,7 +121,7 @@ export class AsyncTasks {
       .catch((cause: unknown) => {
         // 结果已经在手上、却没能变成一条消息（落盘失败、正文序列化失败）：这一条要说出来，
         // 否则模型等的是一个永远不会来的结果
-        warn(`task "${taskId}" ended but its result was not delivered: ${describe(cause)}`);
+        this.app.log.warn(`[async-tasks] task "${taskId}" ended but its result was not delivered: ${describe(cause)}`);
       })
       .finally(() => {
         this.inflight.delete(taskId);
@@ -203,8 +203,8 @@ export class AsyncTasks {
     const session =
       live === undefined ? undefined : await this.app.sessions.liveIfAssembled(sessionId, live);
     if (session === undefined) {
-      warn(
-        `[${label}] result could not be delivered to session "${sessionId}" (it has no agent); dropped`,
+      this.app.log.warn(
+        `[async-tasks] [${label}] result could not be delivered to session "${sessionId}" (it has no agent); dropped`,
       );
       return;
     }
@@ -212,8 +212,8 @@ export class AsyncTasks {
       session.push({ content, priority: "high", source: { kind: "system", label } });
     } catch (cause) {
       // 队列已经不收件（这一段正在被收掉、或者输入闸关着）：同样只是一条没有去处的结果
-      warn(
-        `[${label}] result could not be delivered to session "${sessionId}" (${describe(cause)}); dropped`,
+      this.app.log.warn(
+        `[async-tasks] [${label}] result could not be delivered to session "${sessionId}" (${describe(cause)}); dropped`,
       );
     }
   }
@@ -242,7 +242,7 @@ export class AsyncTasks {
         .filter(([, task]) => task.sessionId === sessionId)
         .map(([taskId]) => taskId);
       for (const taskId of mine) this.cancel(taskId);
-      if (mine.length > 0) warn(`session "${sessionId}" ${how}: ${mine.length} task(s) cancelled`);
+      if (mine.length > 0) this.app.log.warn(`[async-tasks] session "${sessionId}" ${how}: ${mine.length} task(s) cancelled`);
     };
     agent.on("stop", () => reap("stopped"));
     agent.on("kill", () => reap("killed"));
@@ -287,7 +287,3 @@ function outcomeMessage(
   return `Command "${command}" finished with exit code ${result.exitCode}.`;
 }
 
-/** 记一句：与 `mcp/McpTaskNotice.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
-function warn(line: string): void {
-  process.stderr.write(`[async-tasks] ${line}\n`);
-}

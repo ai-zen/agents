@@ -21,7 +21,7 @@ import { join } from "node:path";
 
 import { AgentNS, Message, Model, ToolCallContext } from "@ai-zen/agents-core";
 import type { Agent, ChatRequest, ModelDeclaration, Tool } from "@ai-zen/agents-core";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../models/EndpointModel.js";
@@ -202,7 +202,13 @@ const POLLING_CONFIG = {
  */
 async function testbed(
   model: Model,
-): Promise<{ readonly root: string; readonly app: App; readonly cwd: string }> {
+): Promise<{
+  readonly root: string;
+  readonly app: App;
+  readonly cwd: string;
+  /** 这一份台面的日志格收进去的那几行（`AppDeps.log` 那一格交的是收进数组的 sink） */
+  readonly lines: string[];
+}> {
   // 先把这一族登记上：`testbed` 建完会话就要解析模型，登记得在 `wake` 之前
   useModel(model);
   const root = await tempDir("agents-async-tasks-");
@@ -229,10 +235,16 @@ async function testbed(
     "utf-8",
   );
 
+  // 日志去处交一个收进数组的 sink：这一块有一条判据数的是「只记一行」，那一行从这里读
+  const lines: string[] = [];
+  const push = (line: string): void => {
+    lines.push(line);
+  };
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => POLLING_CONFIG, write: async () => {} },
+    log: { warn: push, error: push },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
@@ -245,7 +257,7 @@ async function testbed(
   await app.config.reload();
   await app.definitions.load();
   opened.push({ root, app });
-  return { root, app, cwd };
+  return { root, app, cwd, lines };
 }
 
 /** 建一段会话并把它叫起来：建行、唤醒各一条口（与客户端走的那两条是同一对） */
@@ -333,39 +345,27 @@ describe("后台任务的结果投回会话", () => {
 
   it("会话没了、结果才回来：丢掉并只记一行，不重试", async () => {
     const model = new PollingModel();
-    const { app, cwd } = await testbed(model);
+    const { app, cwd, lines } = await testbed(model);
     const sessionId = await wokenSession(app, cwd);
     const agent = await agentOf(app, sessionId);
     const tool = await toolOf(app, sessionId, ASYNC_EXEC_TOOL);
 
-    // 只收这一处的 stderr：这一段里还有别的几句（起名那一趟、会话收尾）会往上写
-    const lines: string[] = [];
-    const write = process.stderr.write.bind(process.stderr);
-    const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: unknown): boolean => {
-      lines.push(String(chunk));
-      return true;
-    });
-    try {
-      // 起一条会跑很久的命令，然后**在它跑着的时候**把这一段会话收掉：此后没有收件人
-      const receipt = JSON.parse(
-        await callTool(tool, agent, cwd, sessionId, {
-          command: "sleep 5",
-          cwd: null,
-          timeout: null,
-        }),
-      ) as { started: boolean; taskId: string };
-      expect(receipt.started).toBe(true);
-      await (await app.sessions.get(sessionId)!).killAndWait();
+    // 起一条会跑很久的命令，然后**在它跑着的时候**把这一段会话收掉：此后没有收件人
+    const receipt = JSON.parse(
+      await callTool(tool, agent, cwd, sessionId, {
+        command: "sleep 5",
+        cwd: null,
+        timeout: null,
+      }),
+    ) as { started: boolean; taskId: string };
+    expect(receipt.started).toBe(true);
+    await (await app.sessions.get(sessionId)!).killAndWait();
 
-      // 结果回来时投不回去：一行日志，说的是哪一把工具、哪一段会话
-      await until(
-        () => lines.some((line) => line.includes("result could not be delivered")),
-        "stderr 上出现那一行「这条结果没送到」",
-      );
-    } finally {
-      spy.mockRestore();
-      for (const line of lines) write(line);
-    }
+    // 结果回来时投不回去：一行日志，说的是哪一把工具、哪一段会话
+    await until(
+      () => lines.some((line) => line.includes("result could not be delivered")),
+      "日志上出现那一行「这条结果没送到」",
+    );
 
     // 只记一行、不重试：再等一拍，条数还是 1
     await new Promise((done) => setTimeout(done, 200));

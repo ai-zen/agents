@@ -7,6 +7,7 @@
  * （那边要往宿主的会话表里找活物，SDK 手上没有表）。本仓的会话域就在 SDK 里（`App.sessions`），
  * 所以两半都在这一处落，桥只认 {@link McpTaskNoticePort} 这一格形状。
  */
+import type { Log } from "../../app/ports.js";
 import type { Sessions } from "../../session/Sessions.js";
 
 /** 取任务结果那一条工具的名字：通知的正文里要写出它，模型才知道去哪儿取 */
@@ -60,7 +61,10 @@ export interface McpTaskNoticePort {
  * 轮询（`sleep` / `get_mcp_task_result`），内循环只在工具边界取 `high` 那一批
  * （`session/Sessions.ts:621-624` 与旧版 `mcp-task-notice.ts:52-56` 同一个理由）。
  */
-export function createSessionNoticePort(sessions: Sessions): McpTaskNoticePort {
+export function createSessionNoticePort(
+  sessions: Sessions,
+  log: Log,
+): McpTaskNoticePort {
   return {
     async deliver(sessionId, notice) {
       const live = sessions.get(sessionId);
@@ -77,8 +81,8 @@ export function createSessionNoticePort(sessions: Sessions): McpTaskNoticePort {
             );
       // 装配没成的那一段也是「没有 agent」：一条服务器推来的通知不该把一段死会话叫起来，丢掉并留一行
       if (session === undefined) {
-        warn(
-          `MCP task "${notice.taskId}" of "${notice.server}" ended, but session "${sessionId}" ` +
+        log.warn(
+          `[mcp] MCP task "${notice.taskId}" of "${notice.server}" ended, but session "${sessionId}" ` +
             `that started it is gone; the notice is dropped`,
         );
         return false;
@@ -92,8 +96,8 @@ export function createSessionNoticePort(sessions: Sessions): McpTaskNoticePort {
         });
       } catch (cause) {
         // 队列已经不收件（这一段正在被收掉、或者输入闸关着）：同样只是一条没有去处的通知
-        warn(
-          `MCP task "${notice.taskId}" of "${notice.server}" could not be delivered to session ` +
+        log.warn(
+          `[mcp] MCP task "${notice.taskId}" of "${notice.server}" could not be delivered to session ` +
             `"${sessionId}" (${describe(cause)}); the notice is dropped`,
         );
         return false;
@@ -119,11 +123,6 @@ export function noticeText(notice: McpTaskNotice): string {
     `Get the result with ${GET_MCP_TASK_RESULT_TOOL} and the arguments ` +
     `{"server":"${notice.server}","task_id":"${notice.taskId}"}.`
   );
-}
-
-/** 记一句：与 `plugins/mcp/McpConnections.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
-function warn(line: string): void {
-  process.stderr.write(`[mcp] ${line}\n`);
 }
 
 function describe(cause: unknown): string {

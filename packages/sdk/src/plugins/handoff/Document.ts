@@ -27,9 +27,10 @@
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { AgentNS, generateMessageId } from "@ai-zen/agents-core";
+import { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import type { Log } from "../../app/ports.js";
 import { WriteTool } from "../builtin-tools/WriteTool.js";
 import { EndpointModel } from "../../models/EndpointModel.js";
 import { discoverSkills } from "../skills/discover.js";
@@ -181,7 +182,7 @@ async function handoffTemplateOf(app: DocumentDeps, sessionId: string): Promise<
   const row: SessionRow | undefined = app.sessions.row(sessionId);
   const cwd = row === undefined ? undefined : app.store.workspaces.get(row.workspaceId)?.cwd;
   if (cwd === undefined) return FALLBACK_HANDOFF_TEMPLATE;
-  const skills = await discoverSkills(skillDirs(cwd, app.paths));
+  const skills = await discoverSkills(skillDirs(cwd, app.paths), app.log);
   return skills.find((one) => one.id === HANDOFF_SKILL_ID)?.content ?? FALLBACK_HANDOFF_TEMPLATE;
 }
 
@@ -319,7 +320,10 @@ export class HandoffCancelledError extends Error {
 }
 
 /** 这一趟要的那几格：会话域（读行、拿活物、进/出交接态）与存储（项目目录）、通知 */
-export type DocumentDeps = Pick<App, "sessions" | "store" | "notices" | "paths">;
+export type DocumentDeps = Pick<
+  App,
+  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids"
+>;
 
 /** 写一份交接文档要的现场 */
 export interface DocumentRequest {
@@ -466,8 +470,8 @@ async function summarize(
       params: session.agent.params,
       messages: [
         {
-          id: generateMessageId(),
-          createdAt: Date.now(),
+          id: app.ids.next(),
+          createdAt: app.clock.now(),
           role: AgentNS.Role.User,
           content: `${instruction}\n\n---\n\n## Session history\n\n${history}`,
         },
@@ -605,7 +609,7 @@ async function writeBySelf(
     const bytes = await writtenBytes(handoffPath, minBytes).catch(() => undefined);
     if (outcome === "written" && bytes === undefined) {
       // 结局说写了、盘上没有（不到下限或根本不在）：以盘为准
-      noteDisagreement(request.sessionId, "written", bytes, handoffPath);
+      noteDisagreement(app.log, request.sessionId, "written", bytes, handoffPath);
       throw notWrittenError(handoffPath, minBytes, blocked);
     }
     if (outcome === "missing" && bytes === undefined) {
@@ -614,7 +618,7 @@ async function writeBySelf(
     }
     if (outcome === "missing") {
       // 结局说没写、盘上有：以盘为准 —— 文档已经在那儿了，那这一趟就是写成了
-      noteDisagreement(request.sessionId, "missing", bytes, handoffPath);
+      noteDisagreement(app.log, request.sessionId, "missing", bytes, handoffPath);
     }
     // 写成了：换手那一档这一回合先留在记忆里，整段记忆马上被换掉（`keepTurn`）
     kept = request.keepTurn === true;
@@ -729,6 +733,7 @@ function notWrittenError(
  * 只记日志、不改判据：盘上有没有那份文档是外部事实，比任何一回合的经过都硬。
  */
 function noteDisagreement(
+  log: Log,
   sessionId: string,
   outcome: SelfHandoffOutcome,
   bytes: number | undefined,
@@ -738,8 +743,8 @@ function noteDisagreement(
     bytes === undefined
       ? "there is no usable document on disk"
       : `the document on disk is ${bytes} bytes`;
-  process.stderr.write(
-    `Handoff of session "${sessionId}": the gate reported "${outcome}" but ${disk} (${handoffPath}); taking the disk as the truth\n`,
+  log.warn(
+    `Handoff of session "${sessionId}": the gate reported "${outcome}" but ${disk} (${handoffPath}); taking the disk as the truth`,
   );
 }
 
@@ -834,9 +839,7 @@ export async function startDocument(
   };
   void runDocument(app, request).catch((cause: unknown) => {
     // 这一条路上没有人等结果：收不了尾的那一下只记一句，绝不变成一个没人接的 rejection
-    process.stderr.write(
-      `Cannot finish the handoff of session "${input.sessionId}": ${describe(cause)}\n`,
-    );
+    app.log.warn(`Cannot finish the handoff of session "${input.sessionId}": ${describe(cause)}`);
   });
   return { sessionId: input.sessionId, mode, kind };
 }
@@ -967,8 +970,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         discardDocument: isCancelled(cause, request.signal),
       }).catch((failure: unknown) => {
         // 退回本身失败不是第二次错误：记忆里多出来的那几条已经不影响库（那几条本来没落库）
-        process.stderr.write(
-          `Cannot roll back the handoff of session "${request.sessionId}": ${describe(failure)}\n`,
+        app.log.warn(
+          `Cannot roll back the handoff of session "${request.sessionId}": ${describe(failure)}`,
         );
       });
     }
@@ -1071,9 +1074,7 @@ async function pushResumeInstruction(
       source: { kind: "system", label: HANDOFF_RESUME_SOURCE_LABEL },
     });
   } catch (cause) {
-    process.stderr.write(
-      `Cannot push the resume instruction of session "${sessionId}": ${describe(cause)}\n`,
-    );
+    app.log.warn(`Cannot push the resume instruction of session "${sessionId}": ${describe(cause)}`);
   }
 }
 

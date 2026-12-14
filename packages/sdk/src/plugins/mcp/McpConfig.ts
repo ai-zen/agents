@@ -33,7 +33,7 @@ import {
   type McpWriteResult,
 } from "./records.js";
 
-export type McpConfigDeps = Pick<App, "paths">;
+export type McpConfigDeps = Pick<App, "paths" | "log">;
 
 export class McpConfig {
   constructor(private readonly app: McpConfigDeps) {}
@@ -49,7 +49,7 @@ export class McpConfig {
    * 项目那三层没有目录可拼。
    */
   async reload(cwd?: string): Promise<void> {
-    await scanMcpFiles(mcpFiles(cwd, this.app.paths));
+    await scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log);
   }
 
   /**
@@ -115,7 +115,7 @@ export class McpConfig {
 
   /** 一层文件里的那几格：写回要的是解析出来的原始文档，不是归一化之后的那一份 */
   private async scan(cwd?: string) {
-    return scanMcpFiles(mcpFiles(cwd, this.app.paths));
+    return scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log);
   }
 
   /**

@@ -48,7 +48,7 @@ export const MCP_MODULE = "mcp";
  * `McpConnections.taskBridgeOf` 里现读 —— 服务挂在安装那一刻，而会话域在根造好之后才在，两件事
  * 不冲突（取的是对象本身，不是它的快照）。
  */
-export type McpDeps = Pick<App, "paths" | "versions" | "sessions">;
+export type McpDeps = Pick<App, "paths" | "versions" | "sessions" | "log">;
 
 export class Mcp {
   /** 五层 `mcp.json` 那一面：清单、层归属、写回。每次问都是现读 */

@@ -29,7 +29,7 @@
  */
 import { access, unlink } from "node:fs/promises";
 
-import { AgentNS, generateMessageId, Message } from "@ai-zen/agents-core";
+import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Session } from "../../session/Session.js";
@@ -38,7 +38,7 @@ import { HostError } from "../../link/hostError.js";
 import { extWithHandoff } from "./cells.js";
 
 /** 换手这一处要的那几格：会话域（读行、读活物、写行）与存储（三张表的写） */
-export type SwapDeps = Pick<App, "sessions" | "store">;
+export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids">;
 
 /**
  * 存档那一段的会话行：一份死记忆的身份。
@@ -182,10 +182,10 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   // 旧记忆那一份要在改挂之前读：改挂之后它就不在这一段的账上了。
   // 第一条的 id 与条数是 `_message_removed` 那一片的两个数（客户端按「从这一条起往后 N 条」摘行）
   const before = app.store.messages.listBySession(sessionId);
-  const at = input.at ?? Date.now();
-  // 存档那一段的 id 与消息 id 同一个来源（内核那个 `generateMessageId`），不另造一套 —— 两套 id
+  const at = input.at ?? app.clock.now();
+  // 存档那一段的 id 与消息 id 同一个来源（根上 `app.ids` 那一格），不另造一套 —— 两套 id
   // 规则迟早长得不一样，而库里这些串都是不透明的，谁生成的不要紧，要紧的是一个进程只有一种写法
-  const archived = buildArchiveRow(row, at, input.archiveId ?? generateMessageId());
+  const archived = buildArchiveRow(row, at, input.archiveId ?? app.ids.next());
   const breakpoint = breakpointMessage(input.handoffPath);
 
   const moved = app.store.batch(() => {
@@ -237,8 +237,8 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   } catch (cause) {
     // 记忆已经换成了，这两件事失败不改结论（时间戳与那一片都是给人看的），只记一句：
     // 从这里往上抛就成了「事务成了、这一趟算失败」，而调用方照着失败去回滚会把新记忆截掉
-    process.stderr.write(
-      `Cannot announce the memory swap of session "${sessionId}": ${cause instanceof Error ? cause.message : String(cause)}\n`,
+    app.log.warn(
+      `Cannot announce the memory swap of session "${sessionId}": ${cause instanceof Error ? cause.message : String(cause)}`,
     );
   }
   return { archivedSessionId: archived.id, moved };

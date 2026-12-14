@@ -176,7 +176,7 @@ interface ConnectionEntry {
  * `sessions` 只在这里的 {@link McpConnections.taskBridgeOf} 里现读：服务是安装时造的，而会话域
  * 存在得更早（`App` 的构造里），两件事不冲突 —— 取的是对象本身，不是它的快照。
  */
-export type McpConnectionDeps = Pick<App, "versions" | "sessions">;
+export type McpConnectionDeps = Pick<App, "versions" | "sessions" | "log">;
 
 /**
  * 连接表：一台服务器一个目录一条连接。
@@ -249,12 +249,14 @@ export class McpConnections {
       entry.taskBridge = new McpTaskBridge(
         entry.client,
         name,
+        // 桥自己那两行日志与连接表同一个去处（根上那一格）
+        this.app.log,
         // 投递口按会话域现造：它只在投递那一下用到，而会话域是根上的活对象
-        createSessionNoticePort(this.app.sessions),
+        createSessionNoticePort(this.app.sessions, this.app.log),
       );
     } catch (cause) {
-      warn(
-        `"${name}" cannot carry MCP tasks on this connection (${describe(cause)}); ` +
+      this.app.log.warn(
+        `[mcp] "${name}" cannot carry MCP tasks on this connection (${describe(cause)}); ` +
           `its tools are called without task support`,
       );
       return undefined;
@@ -354,7 +356,7 @@ export class McpConnections {
     const results = await Promise.all(attempts);
     for (const failed of results) {
       if (failed === undefined) continue;
-      warn(`"${failed.server.id}" in "${cwd}" did not connect: ${describe(failed.cause)}; skipped`);
+      this.app.log.warn(`[mcp] "${failed.server.id}" in "${cwd}" did not connect: ${describe(failed.cause)}; skipped`);
     }
   }
 
@@ -412,7 +414,7 @@ export class McpConnections {
         // 取消挂着的建连，并清掉它可能建好的资源。清理自己再失败也要留一行：
         // 主错误下面照抛，但「建到一半的东西没清掉」是另一件事
         await this.disconnectKey(entry.key).catch((cleanupCause: unknown) => {
-          warn(`清理超时的那条连接 "${entry.name}" 失败：${describe(cleanupCause)}`);
+          this.app.log.warn(`[mcp] 清理超时的那条连接 "${entry.name}" 失败：${describe(cleanupCause)}`);
         });
       }
       throw cause;
@@ -453,7 +455,7 @@ export class McpConnections {
           });
         }
       } catch (cause) {
-        warn(`Failed to list tools for "${server.id}": ${describe(cause)}`);
+        this.app.log.warn(`[mcp] Failed to list tools for "${server.id}": ${describe(cause)}`);
       }
     }
 
@@ -469,7 +471,7 @@ export class McpConnections {
           });
         }
       } catch (cause) {
-        warn(`Failed to list resources for "${server.id}": ${describe(cause)}`);
+        this.app.log.warn(`[mcp] Failed to list resources for "${server.id}": ${describe(cause)}`);
       }
     }
 
@@ -488,15 +490,15 @@ export class McpConnections {
           });
         }
         if (listing.invalid.length > 0) {
-          warn(
-            `"${server.id}" served ${listing.invalid.length} invalid skill entr(ies): ` +
+          this.app.log.warn(
+            `[mcp] "${server.id}" served ${listing.invalid.length} invalid skill entr(ies): ` +
               listing.invalid
                 .map((item) => `${item.uri ?? `<#${item.index}>`} (${item.reason})`)
                 .join(", "),
           );
         }
       } catch (cause) {
-        warn(`Failed to list skills for "${server.id}": ${describe(cause)}`);
+        this.app.log.warn(`[mcp] Failed to list skills for "${server.id}": ${describe(cause)}`);
       }
     }
 
@@ -519,7 +521,7 @@ export class McpConnections {
     const previousOnError = transport.onerror;
     transport.onerror = (error: Error) => {
       previousOnError?.(error);
-      warn(`Transport error for "${server.id}": ${describe(error)}`);
+      this.app.log.warn(`[mcp] Transport error for "${server.id}": ${describe(error)}`);
     };
 
     entry.client = client;
@@ -533,7 +535,7 @@ export class McpConnections {
   /** 运行期断线：标记 disconnected 并记一句（只在连着的时候处理，避免重复日志） */
   private markDisconnected(entry: ConnectionEntry): void {
     if (entry.state !== "connected") return;
-    warn(`MCP server "${entry.name}" disconnected`);
+    this.app.log.warn(`[mcp] MCP server "${entry.name}" disconnected`);
     this.clearIdle(entry);
     entry.state = "disconnected";
     entry.client = undefined;
@@ -551,7 +553,7 @@ export class McpConnections {
     try {
       await bridge.close();
     } catch (cause) {
-      warn(`关闭 "${entry.name}" 的任务会话失败：${describe(cause)}`);
+      this.app.log.warn(`[mcp] 关闭 "${entry.name}" 的任务会话失败：${describe(cause)}`);
     }
   }
 
@@ -593,12 +595,12 @@ export class McpConnections {
     try {
       await client?.close();
     } catch (cause) {
-      warn(`关闭 MCP client 失败：${describe(cause)}`);
+      this.app.log.warn(`[mcp] 关闭 MCP client 失败：${describe(cause)}`);
     }
     try {
       await transport?.close();
     } catch (cause) {
-      warn(`关闭 MCP transport 失败：${describe(cause)}`);
+      this.app.log.warn(`[mcp] 关闭 MCP transport 失败：${describe(cause)}`);
     }
   }
 
@@ -629,10 +631,3 @@ export function keyOf(cwd: string, name: string): string {
   return `${resolve(cwd)}\u0000${name}`;
 }
 
-/**
- * 记一句：新仓 SDK 没有日志口，写法与 `plugins/mcp/discover.ts`、`skills/discover.ts` 的 `warn` 同一处口径。
- * 连不上、清单没拉到、断线、关不掉都从这里报 —— 一句，不铺栈。
- */
-function warn(line: string): void {
-  process.stderr.write(`[mcp] ${line}\n`);
-}

@@ -147,7 +147,7 @@ async function refreshOne(
  * 失败；但也**不能一声不响**：用户写了 `"off"` 却因为拼错而每请求刷一次盘，那件事在界面上看不出来。
  * 同一个写坏的值只说一次（改过之后再写一次），否则一段长会话会把它刷满屏。
  */
-function tierReader(app: Pick<App, "config">): () => AutoRefreshTier {
+function tierReader(app: Pick<App, "config" | "log">): () => AutoRefreshTier {
   let warned: string | undefined;
 
   return () => {
@@ -159,8 +159,8 @@ function tierReader(app: Pick<App, "config">): () => AutoRefreshTier {
     const shown = JSON.stringify(written) ?? String(written);
     if (shown !== warned) {
       warned = shown;
-      process.stderr.write(
-        `Cannot use "${CELL}": it takes ${AUTO_REFRESH_TIERS.join(", ")}, so this host refreshes before every request (${FACTORY_TIER}) instead (wrote ${shown})\n`,
+      app.log.warn(
+        `Cannot use "${CELL}": it takes ${AUTO_REFRESH_TIERS.join(", ")}, so this host refreshes before every request (${FACTORY_TIER}) instead (wrote ${shown})`,
       );
     }
     return FACTORY_TIER;

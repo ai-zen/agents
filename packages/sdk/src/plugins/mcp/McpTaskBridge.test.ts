@@ -15,9 +15,13 @@ import type { Client } from "@modelcontextprotocol/client";
 import { stdioServer, testbed, writeServers, type McpTestbed } from "../../../test/bed.js";
 import { mcpFilePath } from "./discover.js";
 import { McpTaskBridge, taskPreferenceOf } from "./McpTaskBridge.js";
+import type { Log } from "../../app/ports.js";
 import type { McpConnectable } from "./records.js";
 
 const NAME = "legacy";
+
+/** 桥自己那两行日志在这一份用例里没有人看：交一个收下的 sink，不往 stderr 上写 */
+const quiet: Log = { warn: () => undefined, error: () => undefined };
 
 const beds: McpTestbed[] = [];
 
@@ -83,10 +87,10 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
 
   it("同一个 client 上不许同时挂两个桥：第二个当场抛（适配器是独占的）", async () => {
     const { client } = await connected();
-    const first = new McpTaskBridge(client, NAME);
+    const first = new McpTaskBridge(client, NAME, quiet);
     try {
       // 不摘掉第一个就再建一个，包里的 `adaptedClients` 会当场拦住
-      expect(() => new McpTaskBridge(client, NAME)).toThrow(/already active/);
+      expect(() => new McpTaskBridge(client, NAME, quiet)).toThrow(/already active/);
     } finally {
       await first.close();
     }
@@ -94,11 +98,11 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
 
   it("close 之后适配器从 client 上摘掉：同一个 client 上还能再建一个桥", async () => {
     const { client } = await connected();
-    const first = new McpTaskBridge(client, NAME);
+    const first = new McpTaskBridge(client, NAME, quiet);
     expect(first.generation).toBe("none");
     await first.close();
 
-    const second = new McpTaskBridge(client, NAME);
+    const second = new McpTaskBridge(client, NAME, quiet);
     expect(second.generation).toBe("none");
     await second.close();
   });

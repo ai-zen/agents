@@ -18,7 +18,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { stderrLog, type Log } from "../../app/ports.js";
+import type { Log } from "../../app/ports.js";
 
 /** `SKILL.md` 开头那段 YAML 里本仓认的那几格；其余格一律原样不解析 */
 export interface SkillFrontmatter {
@@ -66,14 +66,7 @@ export interface SkillInfo {
  * 不存在的目录、读不出 `SKILL.md` 的目录、没有 `name` 的那一份都只是「这里没有技能」：一个新建的
  * 数据根本来就没有 `skills/`，那不是错。一个目录在同一趟里最多贡献一个技能。
  */
-export async function discoverSkills(
-  dirs: readonly string[],
-  /**
-   * 日志那一格。缺省是 sdk 那一份默认实现（stderr）—— `plugins/handoff/` 那一处调用点还没跟着换，
-   * 它换过去之后这一格就该必给。
-   */
-  log: Log = stderrLog,
-): Promise<SkillInfo[]> {
+export async function discoverSkills(dirs: readonly string[], log: Log): Promise<SkillInfo[]> {
   const seen = new Set<string>();
   const skills: SkillInfo[] = [];
 

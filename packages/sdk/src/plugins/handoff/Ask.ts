@@ -50,7 +50,10 @@ import { startDocument, type HandoffMode } from "./Document.js";
 export type HandoffChoice = HandoffMode | "no" | undefined;
 
 /** 这一处要的那几格：出表的登记表、推片的会话域、写一句文案的翻译口，以及起一趟交接那三格 */
-export type AskDeps = Pick<App, "forms" | "sessions" | "notices" | "store" | "definitions" | "paths">;
+export type AskDeps = Pick<
+  App,
+  "forms" | "sessions" | "notices" | "store" | "definitions" | "paths" | "log" | "clock" | "ids"
+>;
 
 /** 问的是哪一段：`askThenHandoff` 起交接时只认会话 id，阈值与定义那一侧另有自己的目标格 */
 export interface AskTarget {

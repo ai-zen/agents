@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { AgentError } from "@ai-zen/agents-core";
 import type { AgentNS } from "@ai-zen/agents-core";
 
+import type { Clock } from "../../app/ports.js";
+
 /** 出错那一刻那几格：全是标量，总线上的载荷原样递进来（正文不在里面，正文在 `messages` 里） */
 export interface CrashErrorCells {
   /** `AgentError.code`；不是那一类错误时是 `null` */
@@ -44,9 +46,9 @@ export interface CrashDumpInput {
  * 文件名是 `<会话 id>-<毫秒>.json`：同一段会话的几份现场按时间排得开，而会话 id 留在名字里是为了
  * 一眼看得出这是哪一段（不哈希）。会话 id 里可能有的路径分隔符与非可见字符换成 `_`。
  */
-export async function writeCrashDump(input: CrashDumpInput): Promise<string> {
+export async function writeCrashDump(input: CrashDumpInput, clock: Clock): Promise<string> {
   await mkdir(input.dir, { recursive: true });
-  const file = join(input.dir, `${fileNameOf(input.sessionId)}-${Date.now()}.json`);
+  const file = join(input.dir, `${fileNameOf(input.sessionId)}-${clock.now()}.json`);
   const body = `${JSON.stringify(
     {
       capturedAt: new Date().toISOString(),

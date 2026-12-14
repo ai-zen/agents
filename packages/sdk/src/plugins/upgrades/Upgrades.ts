@@ -19,6 +19,7 @@
  * 装包与拉起都不在这里：宿主不 re-exec 自己，也不碰 npm。那一侧读 pin、按 pin 拉那一版的代码在
  * `server-client/ensureHost.ts`（`agents-host acp` 拉起宿主的那一处）。
  */
+import type { App } from "../../app/App.js";
 import { clearVersionPin, readVersionPin, writeVersionPin } from "../../host/versionPin.js";
 import { HostError } from "../../link/hostError.js";
 
@@ -63,10 +64,12 @@ export interface UpgradesDeps {
    * 是「先收尾、再 `process.exit(75)`」，排在这一次答复之后。
    */
   readonly requestExit: (code: number) => void;
-  /** 问 registry 有没有这个号；网络不通、404 都回 false */
+  /**
+   * 问 registry 有没有这个号；网络不通、404 都回 false。
+   * 那一趟的出网与它那一句日志都由根上那两格给（{@link registryHasVersion} 收的是根的两格），
+   * 所以这里没有第四格「往哪儿写日志」。
+   */
   readonly registryHas: (version: string) => Promise<boolean>;
-  /** 出网失败那一句往哪儿写：不问 registry 就说不出「这一版拿不到」 */
-  readonly log: (line: string) => void;
 }
 
 /**
@@ -164,14 +167,15 @@ export class Upgrades {
  */
 export async function registryHasVersion(
   version: string,
-  log: (line: string) => void,
+  app: Pick<App, "fetch" | "log">,
 ): Promise<boolean> {
   const url = `${REGISTRY}/${version}`;
   try {
-    const response = await fetch(url);
+    const response = await app.fetch(url);
     return response.ok;
   } catch (error) {
-    log(`Cannot reach the registry for "${url}": ${describeFailure(error)}`);
+    // 网络不通与 404 是同一个结论（这一版拿不到），都只记一句、不抛
+    app.log.warn(`Cannot reach the registry for "${url}": ${describeFailure(error)}`);
     return false;
   }
 }

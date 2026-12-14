@@ -28,6 +28,8 @@ import {
 import { toJsonValue, type JsonValue, type TaskId } from "@modelcontextprotocol/ext-tasks/core";
 import type { Client } from "@modelcontextprotocol/client";
 
+import type { Log } from "../../app/ports.js";
+
 import type { McpTaskNotice, McpTaskNoticePort, McpTaskTerminalStatus } from "./McpTaskNotice.js";
 
 /** 一次调用的两种结局：当场有结果，或者交回一个任务句柄 */
@@ -81,6 +83,8 @@ export class McpTaskBridge {
     client: Client,
     /** 服务器名（配置里的那个 id）：清单对账、日志、通知里都用它 */
     private readonly server: string,
+    /** 日志那一格：这条桥上「没落成终态」「终态送不出去」各一行，写到哪儿由根上的那一格定 */
+    private readonly log: Log,
     /** 通知的投递口；不注入就没有人接得住任务终态（测试、一次性装配） */
     private readonly port?: McpTaskNoticePort,
   ) {
@@ -189,7 +193,7 @@ export class McpTaskBridge {
       this.settled.set(taskId, outcome);
       await this.report(taskId, outcome.status, statusMessageOf(outcome), sessionId);
     } catch (cause) {
-      warn(`task "${taskId}" of "${this.server}" ended without an outcome: ${describe(cause)}`);
+      this.log.warn(`[mcp] task "${taskId}" of "${this.server}" ended without an outcome: ${describe(cause)}`);
     } finally {
       this.executions.delete(taskId);
     }
@@ -215,7 +219,7 @@ export class McpTaskBridge {
       await port.deliver(sessionId, notice);
     } catch (cause) {
       // 投递口自己那一侧已经把「会话不在」变成 `false`：走到这里的都是它没料到的错
-      warn(`could not deliver the end of task "${taskId}" of "${this.server}": ${describe(cause)}`);
+      this.log.warn(`[mcp] could not deliver the end of task "${taskId}" of "${this.server}": ${describe(cause)}`);
     }
   }
 }
@@ -263,11 +267,6 @@ function formlessOf(cause: unknown, server: string): Error | undefined {
 /** 终态那句说明：失败时服务器给的原因在 `error` 里，其余情况在任务对象上（取消也会带一句） */
 function statusMessageOf(outcome: TaskOutcome<unknown>): string | undefined {
   return outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;
-}
-
-/** 记一句：与 `plugins/mcp/McpConnections.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
-function warn(line: string): void {
-  process.stderr.write(`[mcp] ${line}\n`);
 }
 
 function describe(cause: unknown): string {

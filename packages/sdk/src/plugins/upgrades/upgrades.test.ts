@@ -91,7 +91,6 @@ function service(
       installedVersion: () => RUNNING,
       requestExit: (code) => exits.push(code),
       registryHas: async () => available,
-      log: () => undefined,
     }),
   };
 }
@@ -111,7 +110,6 @@ describe("upgrades 这一模块", () => {
         exits.push(code);
       },
       registryHas: async () => true,
-      log: () => undefined,
     });
 
     try {
@@ -160,7 +158,6 @@ describe("upgrades 这一模块", () => {
         asked += 1;
         return true;
       },
-      log: () => undefined,
     });
 
     try {
