@@ -231,8 +231,6 @@ export interface ListenOptions {
   /** 写进发现文件的那两格产品事实：这台是哪一版、服务的是哪个数据根 */
   readonly version: string;
   readonly dataRoot: string;
-  /** 服务的运行日志（一行一条，落在哪是产品决定）；不给就不打 */
-  readonly log?: (line: string) => void;
 }
 
 /** 一条起来了的服务。停它由 {@link Listening.close}，收尾那一趟由调 `listen` 的那一侧负责 */
@@ -258,7 +256,6 @@ export interface Listening {
  */
 export async function listen(options: ListenOptions): Promise<Listening> {
   const { app, host, port } = options;
-  const say = options.log ?? ((): void => undefined);
 
   const router = createHostApiRouter({
     procedures: options.procedures,
@@ -288,7 +285,9 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const actualPort = serving.port;
 
   const url = `ws://${host}:${actualPort}`;
-  say(`listening on ${url}`);
+  // 这一行是「服务起来了」唯一的出口，走根上那一格日志（默认 stderr）：命令行的 `serve` 与自验脚本
+  // 都按它取端口，所以它不能是可选的
+  app.log.warn(`listening on ${url}`);
 
   /**
    * 发现文件在这里写：端口真的绑上了才写，绑不上就抛出去了，磁盘上不会留下一份指着死端口的地址。

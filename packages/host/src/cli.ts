@@ -403,7 +403,6 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
     discoveryFile: paths.hostFile,
     version: hostVersion(),
     dataRoot: paths.dataRoot,
-    log: writeStderr,
   });
   /*
    * 启动之后的五行：地址（`listen` 已打）、版本、发现文件、日志目录、凭证。
