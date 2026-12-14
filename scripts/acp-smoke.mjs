@@ -7,7 +7,7 @@
  * 脚本自己是一个最小的 JSON-RPC 复刻客户端：只用 node:child_process 与 readline。
  */
 import { spawn } from "node:child_process";
-import { cp, mkdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -218,6 +218,39 @@ try {
 
   fake = await startFake({ port: 0, reply: { content: REPLY } });
   console.log(`fake endpoint ${fake.url}`);
+
+  // 数据根里先写一份说清端点与默认模型的配置：宿主不再有「环境变量里那台模型」的兜底
+  //（`TRD.md §3.2` 删了 `AppDeps.model`），不写这一步，第一句话就停在「解析不出模型」
+  await writeFile(
+    resolve(DATA_ROOT, "config.json"),
+    `${JSON.stringify(
+      {
+        language: "zh",
+        endpoints: [
+          {
+            id: "acp-smoke-endpoint",
+            name: "ACP smoke fake endpoint",
+            apiKey: "acp-smoke",
+            baseUrl: fake.url,
+            description: "The fake endpoint of this run",
+          },
+        ],
+        models: [
+          {
+            id: "fake-model",
+            name: "fake-model",
+            endpointId: "acp-smoke-endpoint",
+            modelName: "fake-model",
+            family: "chat-completions",
+            vision: false,
+          },
+        ],
+        defaultModel: "fake-model",
+      },
+      null,
+      2,
+    )}\n`,
+  );
 
   agent = startAgent({ FAKE_LLM_URL: fake.url, FAKE_LLM_KEY: "acp-smoke" });
 

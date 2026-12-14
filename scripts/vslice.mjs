@@ -26,7 +26,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -221,7 +221,55 @@ async function failureOf(call) {
  * 起宿主并等它报出地址。地址那一行是它自己写出来的，脚本按那一行取端口。
  * 数据根与模型两样都由参数给：第十段要用另一份数据根，其中一台宿主刻意不接假端点。
  */
+/**
+ * 数据根里那份 `config.json`：宿主不再有「环境变量里那台模型」的兜底（`TRD.md §3.2` 删了
+ * `AppDeps.model`），所以一台宿主解析得出模型的前提是**盘上真的写着端点与默认模型**。
+ *
+ * 只在文件还不存在时写：第十段那几段自己先写了一份（`writeModelRoot` 之类），不能在这里被覆盖。
+ * 不写 `defaultAgent`：出厂播种会把它建出来，`normalize` 按出厂那份补齐。
+ */
+function seedHostConfig(dir, baseUrl) {
+  const file = resolve(dir, "config.json");
+  if (existsSync(file)) return;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    file,
+    `${JSON.stringify(
+      {
+        language: "zh",
+        // 自动起名要单独发一次请求（`session/title.ts`），那会打乱「两句各跑一轮」那几段的请求计数：
+        // 那几段判的是投递与队列，不是命名。命名本身由第十二段用自己那份配置单独验。
+        autoTitle: false,
+        endpoints: [
+          {
+            id: "vslice-endpoint",
+            name: "Vslice fake endpoint",
+            apiKey: "vslice",
+            baseUrl,
+            description: "The fake endpoint of this run",
+          },
+        ],
+        models: [
+          {
+            id: "fake-model",
+            name: "fake-model",
+            endpointId: "vslice-endpoint",
+            modelName: "fake-model",
+            family: "chat-completions",
+            vision: false,
+          },
+        ],
+        defaultModel: "fake-model",
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
 function startHost(baseUrl, dataRoot = DATA_ROOT) {
+  // 有假端点的那一台：先把配置写好（见上面那段）
+  if (baseUrl !== undefined) seedHostConfig(dataRoot, baseUrl);
   const env = { ...process.env };
   // 继承来的那两格先删掉：留着它，上一条命令跑过一次之后这台宿主就多了一台不该用的模型
   delete env.FAKE_LLM_URL;
