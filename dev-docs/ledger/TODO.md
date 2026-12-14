@@ -104,4 +104,5 @@
 - **`ws.title` 删**：它只出现在 `commands/handlers.ts` 的 `t("cmd.ws.title")` 里 —— 那是另一条键，`ws.title` 自己零取用。判词：**属于没建的 `workspace-pick` 那一屏**，与 `ws.*` 那 9 条同一类，等 `--server` 那一轮回来时从 `reference/cli/src/i18n/` 一并搬。
 - **`cmd.agent.unavailable` 删**：它只出现在同文件里 `t("cmd.agent.unavailableReason", …)` 的开头。判词：**被 `cmd.agent.unavailableReason` 取代了**（后者今天有人取）—— 旧的短句被新的长句替掉，不是亏空。
 - **守卫的孤儿检查改判边界**（同日）：一条键「被取」的依据是它在生产码里作为**一个完整的键**出现（前后不能还是键名字符），`t("cmd.ws.title")` 里那段 `ws.title` 不再算 `ws.title` 有人取；键名字符按 Unicode 字母算（键即原文，`这条路上看不到这一段了` 整条就是一条键）。上面这两条就是改判后报出来的，改完只剩它们两条。
+- **客户端本机的 `warn` 不造通知栏那一层**（同日裁定）：进界面之后一句本机告警直接写 stderr，会在全屏上划过一帧。判词：**不造** —— 把本机 `warn` 转成通知的旧做法建在 `@ai-zen/agents-logger`（`LogSink` / `LogRecord`）与 `log-notices` 上，那两份都判「不搬」，而行为账里也没有对应行；为一句告警再造一层通知是反向的。现在这句照旧写 stderr；哪天真出现「本机告警必须留痕」的用例，再从通知域那头接。
 
