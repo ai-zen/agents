@@ -296,7 +296,7 @@
 7. **§3.1-6 / §8-3 `app.log` 不存在 —— 不符。** 全仓零命中；TRD 正文一处指它（§8）一处不认它（§3.2）。
 8. **§6.3-2 阶段名没有命名空间 —— 不符。** 裸钩子名，模块开不了自己的阶段。
 9. **§4.3-5 `sessions` 的 `ext` 列与「核心格是真列」 —— 不符。** `id` + `payload` + 四条生成列。
-10. **§5.4-3 自动刷新 —— 已落（原来判的是「未实现」）。** 三档在 `plugins/auto-refresh/index.ts`（`innerLoopStart` / `outerLoopStart` 两条中间件，档位派发那一刻现读 `config.json` 的 `autoRefreshTools`）；重装那一半在 `session/Sessions.ts` 的 `reassemble()` 与 `workspace/reload.ts:267`。形状上的一处偏差（`off` 档两档中间件仍挂着、不是「一行都不挂」）记在 §5.4-3 那一行的第五格，不写成「符合 TRD 的字面」。
+10. **§5.4-3 自动刷新 —— 已落（原来判的是「未实现」）。** 三档在 `plugins/auto-refresh/index.ts`（`innerLoopStart` / `outerLoopStart` 两条中间件，档位派发那一刻现读 `config.json` 的 `autoRefreshTools`）；重装那一半在 `session/Sessions.ts` 的 `reassemble()` 与 `workspace/reload.ts:229`。形状上的一处偏差（`off` 档两档中间件仍挂着、不是「一行都不挂」）记在 §5.4-3 那一行的第五格，不写成「符合 TRD 的字面」。
 11. **§10-10 契约冻结没有机制 —— 未实现。** 表是一份 `as const`，没有冻结判据、没有盯形状的用例。
 12. **§12-2 子命令五个对四个 —— 不符。** 多 `acp`；`token` 这一支今天三支都真跑（`create` / `list` / `revoke`，`host/cli.ts:221` 的 `runToken`）。
 13. **§12-4 出厂清单在 sdk —— 不符。** 端点、模型、图片模型、出厂定义、重置全在 `sdk/src/config/`。
