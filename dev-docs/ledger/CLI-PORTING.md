@@ -113,7 +113,7 @@
 
 七、「看一眼这一段」有单独一条读口了。`session.open`（`packages/sdk/src/session/procedures.ts:359-367`）一次答完 `{ session, messages, inbox }` 且不叫醒（走 `liveOf`，`:56-58`）。`session.gates` 仍是写口（两格都不给是错请求），`session.resume` 仍会叫醒 —— 但打开会话不再需要它们。
 
-八、`runOnce` 的取消只有断连接一条路（`packages/sdk/src/api/Procedures.ts:55-59`、`packages/host/src/api/server.ts:85-95`），没有单独的取消过程。`reference/cli/src/stdio.ts:160-170` 那条路今天要中途停下只能断开。
+八、`runOnce` 的取消只有断连接一条路（`packages/sdk/src/link/Procedures.ts:55-59`、`packages/host/src/api/server.ts:85-95`），没有单独的取消过程。`reference/cli/src/stdio.ts:160-170` 那条路今天要中途停下只能断开。
 
 九、结果的类型要客户端自己声明。`config.*` 与 `config.agents.*` 的出参在过程表上是 `Record<string, unknown>`（`packages/sdk/src/config/procedures.ts:53`、`packages/sdk/src/definition/procedures.ts:37`），`config.get` 交回的那份文件形状声明在 `packages/sdk/src/config/Config.ts` 与 `packages/sdk/src/config/factory.ts` 的文档类型里。旧版的 `AppConfig`、`acceptsImages`、`declarationOf` 在本仓 `@ai-zen/agents-sdk` 的出口里都没有（`reference/cli/src/session.ts:3` 现在从那里取，`:174-227` 用它算模型名、能不能收图、有几档）。那三样客户端要自己写一份。
 

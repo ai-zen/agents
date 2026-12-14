@@ -109,7 +109,7 @@
 
 这几类在仓里长得像账，逐条写明为什么不算。
 
-1. **过程边界上的 schema 解析**：`packages/sdk/src/api/Procedures.ts` 那一张表与 `server/trpc.ts` 的 `.input()` / `.output()`、`acp/agent.ts` 里每一处 `coreProcedures[...].output.parse(...)`。入参出参按过程表校验是**契约本身**，不是防御 —— 它报的是 `invalid-params`，走的是线上失败那一套。
+1. **过程边界上的 schema 解析**：`packages/sdk/src/link/Procedures.ts` 那一张表与 `server/trpc.ts` 的 `.input()` / `.output()`、`acp/agent.ts` 里每一处 `coreProcedures[...].output.parse(...)`。入参出参按过程表校验是**契约本身**，不是防御 —— 它报的是 `invalid-params`，走的是线上失败那一套。
 2. **三方与 node 的原话**：`ensureHost.ts:236-253` `kill()` 里那两个 `catch {}`（组已经不在了）、`hostClient.ts:560-575` `connected()` 里 `state.error` 的接住与 `describe`、`errors.ts:128-146` `fromFrame` 把不认识的码原样交出去。这些是「接住并翻译成我们的句子」，不是吞。
 3. **观察者隔离**：`packages/core/src/Agent.ts:666-676` 的 `on()` 与 `:756-772` 的 `dispatchHook`。订阅者／插件抛错会打断内核的派发栈，**必须**接住 —— 而且这两处都接住之后走了可观测出口（`observer-failed` 事件、`failed` 事件、可拒钩子按拒绝处理）。这是这一册唯一明确认可的「catch 之后不抛」。
 4. **本来就可以没有的可选配置项**：`language`（语言标签）、`autoTitle`、`maxToolOutput`、两条交接阈值线、`session.create` 的 `agentId?`、`session.pin` 的 `pinned?`（不传就是翻转）、`session.gates` 的两格（不传那一道闸不动）。它们是**patch 语义或两态可推**，不是「怕旧的那种还在」。
