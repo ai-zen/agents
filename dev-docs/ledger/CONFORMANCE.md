@@ -378,7 +378,25 @@
 
 ---
 
+## 五之二、本轮按「不用等签字、怎么正确怎么来」裁掉的（2026-12-15）
+
+仓主在这一轮末尾给了这条授权。下面每一条都只**判了口径**，除非写明，不动代码；判据一律是同一条：**代码与 `TRD.md` 冲突时是代码错**，而 `TRD.md` 里那些「冻结时刻的读数」不是口径，是记录。
+
+1. **§7 八个族名（原第 5 条）**：`models/registry.ts` 的八个键里 `chat-completions` 是**族名**（`DEFAULT_FAMILY`，§7 那句「配置里只写族名」指的是它），去掉它剩下**正好七个方言名**（`openai-chat` / `deepseek-chat` / `zhipu-chat` / `opencode-go-chat` / `opencode-go-responses` / `openai-responses` / `anthropic-messages`）。代码与 §7 一致，**不改**；`familyNames()` 交出八个是同一件事的另一种数法（族名 + 七个方言）。
+2. **§10 的条数（原第 3 条）**：§10 那句「现在表上是 27 条过程」是**冻结那一刻的读数**，而同一节写着「此后新域只许往表上加名字」。今天 67 条是加法的累积，不是改形状；**不改代码**，也不动文档（它是历史读数，不是判据）。
+3. **附录 B 的码名与码数（原第 4 条）**：**保持今天的分档，不再改**。判据是附录 B 自己写的那条理由已经消失：「已经按这些名字写分支的客户端在别的进程里跑着」——今天没有别的客户端（旧客户端是 `reference/` 只读副本）。换成 kebab 细分码之后，一个业务码只属于一个分类、分类与 ACP 的码一一对应（`link/hostError.ts` 文档头），客户端按分类分支、按码处置更细的事；「码表只在两处声明」这条结构要求仍成立（`HOST_ERROR_CODES` + `BOUNDARY_CODES`）。`conflict` / `config_invalid` / `not_available` 三格不补：它们各自的事今天落在 `busy` / `invalid-params` 与更细的码上（`agent-exists`、`config-unreadable`、`version-not-available`），补回去是给同一件事加第二个名字。
+4. **§12 的四个子命令（原第 6 条）**：`acp` 不写进 §12。§12 管的是**产品层**那四个（`serve` / `token` / `version` / `--help`），ACP 是另一条入口、§17 已经写全。不改。
+5. **§6.3 的命名空间（原第 8 条）**：阶段名从 `keyof AgentHooks` 派生这条今天成立（`app/Pipelines.ts`），§6.3 那句要的是「阶段名就是钩子名去掉 `on`」，达到了。**不做改名**：收益只是整齐，代价是把三个插件与全部中间件一起改，而今天没有第二个消费者能证明新名字更好。
+6. **§13 的预算（原第 10 条）**：`mcp` 与 `server-client` 各五个用例文件，落在 §13 那句「装配与连接那两处放宽」的覆盖范围里，**判不砍**（§13 明确写了不设覆盖率门槛，那个数字是描述不是上限）。
+7. **§1.2 与 §6.1 / §14 的登记表（原第 2 条）**：**一个有真消费者就算有人在用** —— `events` 的 `crash`、`routes.register` 的交接那三条、`provide` 的五颗都留着；§6.5 要删的是「没有消费者的将来可能有用」，不是「只有一个消费者的」。
+8. **`workspace.reload` 回执里那三处模块名（本轮新裁）**：仓主一句「reload 的其实有没有回执根本不重要」定了方向 —— **不为回执设计任何东西**。做法是让 MCP 自己订阅 `workspace.refreshed`（§6.1 的 `on` 口）重读自己那几份，`reload.ts` 不再按名字取模块、回执里 `reread.mcp` / `disconnected` / `errors[].stage` 的 `mcp` 那一档一并去掉，客户端那两句文案跟着删。判据不是回执长什么样，而是**核心不再认识模块名**，且刷新之后 MCP 清单照样重读、连接表照样对账。
+9. **§1.1 与 §3.2 的互斥（原第 1 条）**：**今天不互斥了，代码即答案** —— §3.2 那五格（`clock` / `ids` / `log` / `fetch` / `serve`）都在 `AppDeps` 上（可选 + 各自的默认实现在 `app/ports.ts`），调用点全走根（`asset/filesApi.ts`、三个工具、`plugins/upgrades` 拿的都是注入的那一份）。§3.2 那句「`fetch` 在上一轮没有落地」是**冻结时刻的记录**：落它要改的三处那时确实还在直接调全局，今天改完了。全局调用只剩一处：`server-client/hostClient.ts:308` 的 `lostAt = Date.now()` —— 客户端那一侧不持 `App`、拿不到 `AppDeps`，要落它得给客户端开一格钟（记在 `TODO.md` 第二节，本轮不动）。
+10. **§4.2 定义上两条阈值（原第 7 条）**：**判「该改」，但不在本轮动。** TRD `§4.2` 说得清楚：`AgentDefinition` 那两条阈值属于扩展字段、由模块声明、不装模块那几格就不存在；今天它们是定义上的核心格（`definition/Definitions.ts` 的 `TokenThresholds`、`definition/fields.ts` 的校验、`definition/edits.ts` 的写口都当它是必填）。改它要同时动：定义读写、`handoff` / `guard` 两颗模块的认领、盘上老 `agents/*.json` 的读时迁移、以及「两条阈值必填」那条判据（改成「装了模块才要求」）。这一轮的价值已经落在「插件机制按 TRD 做出来 + 客户端全链路打通」上，再改用户盘上的形状会把收尾搅浑；**记在 `TODO.md` 第二节作为下一轮的第一件**。
+
+---
+
 ## 六、这一趟没做什么
+
 
 没改代码、没改 `TRD.md`、没改别的册子（只写了 `ACCEPTANCE.md` 的第五列与这一册）；没跑 `pnpm -r build` / `pnpm test` / `core-tools.mjs` / `vslice.mjs` / `acp-smoke.mjs`。核事实只靠读代码、`grep` 与 `node -e` 数数。
 

@@ -105,4 +105,6 @@
 - **`cmd.agent.unavailable` 删**：它只出现在同文件里 `t("cmd.agent.unavailableReason", …)` 的开头。判词：**被 `cmd.agent.unavailableReason` 取代了**（后者今天有人取）—— 旧的短句被新的长句替掉，不是亏空。
 - **守卫的孤儿检查改判边界**（同日）：一条键「被取」的依据是它在生产码里作为**一个完整的键**出现（前后不能还是键名字符），`t("cmd.ws.title")` 里那段 `ws.title` 不再算 `ws.title` 有人取；键名字符按 Unicode 字母算（键即原文，`这条路上看不到这一段了` 整条就是一条键）。上面这两条就是改判后报出来的，改完只剩它们两条。
 - **客户端本机的 `warn` 不造通知栏那一层**（同日裁定）：进界面之后一句本机告警直接写 stderr，会在全屏上划过一帧。判词：**不造** —— 把本机 `warn` 转成通知的旧做法建在 `@ai-zen/agents-logger`（`LogSink` / `LogRecord`）与 `log-notices` 上，那两份都判「不搬」，而行为账里也没有对应行；为一句告警再造一层通知是反向的。现在这句照旧写 stderr；哪天真出现「本机告警必须留痕」的用例，再从通知域那头接。
+- **客户端那一侧要开一格钟**（下一轮第一件之一）：`packages/sdk/src/server-client/hostClient.ts:308` 的 `lostAt = Date.now()` 仍是全局钟 —— 客户端不持 `App`、拿不到 `AppDeps`，要落它得给 `connectHost` / `hostLink` 那一层开一格 `clock`。同一件事还有一半：用例台面（`sdk/test/bed.ts` 与 `cli` 那几处 `until` 的 deadline）也还在用全局钟，要收得先给台面发一格。
+- **定义上那两条阈值挪进 `ext`**（下一轮第一件）：TRD `§4.2` 说它们是扩展字段、由模块声明、不装模块那几格就不存在；今天它们是定义上的核心格、而且必填。改这一件要连带动：定义读写、`handoff` / `guard` 两颗模块的认领、盘上老 `agents/*.json` 的读时迁移、「两条阈值必填」那条判据改成「装了模块才要求」。判词与理由见 `CONFORMANCE.md` 第五节之二第 10 条。
 
