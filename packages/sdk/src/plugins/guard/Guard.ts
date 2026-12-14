@@ -33,7 +33,7 @@ export const GUARD_BLOCKED_NOTICE_CODE = "guard_blocked";
  * 挑这几格而不是整个根：这一颗只做这三件事，别的域一概不碰（`Pick<App, ...>` 同时是「根上有没有
  * 这一格」的判据，与别的模块同一个写法）。
  */
-export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "definitions">;
+export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "definitions" | "translator">;
 
 /** 一次改写要动的那两格：`null` 是「跟随定义/出厂」这个有意义的取值，不是「没给」 */
 export interface ThresholdWrites {
@@ -119,7 +119,7 @@ export class Guard {
 
     // 这一句两处用：拒这一次请求的理由，与那条通知的正文。字面量在 `shared/hardLine.ts`
     //（与一次性执行体那几路共用那一句），这里只负责按当前语言渲染
-    const sentence = blockedSentence(this.app.notices.t, used, line);
+    const sentence = blockedSentence(this.app.translator.t, used, line);
     // ③ 连着撞同一对数字只留一条：提示栏位有限，逐次刷屏会把别的通知盖掉
     if (book.reported?.used !== used || book.reported.guard !== line) {
       book.reported = { used, guard: line };

@@ -165,7 +165,7 @@ export function callSkillSubAgentTool(
       });
       // 技能这一格不带用量线（它是一条 `SKILL.md`，不是一份定义），所以取出厂那条硬线；
       // 素材出网与一次性会话、子代理共一颗钩子
-      child.use(hardLineOf(DEFAULT_THRESHOLDS.guard, app.notices.t));
+      child.use(hardLineOf(DEFAULT_THRESHOLDS.guard, app.translator.t));
       child.use(assetTransportHooks(app));
       return child;
     },

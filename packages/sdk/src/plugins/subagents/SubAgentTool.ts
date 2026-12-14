@@ -65,7 +65,7 @@ export function subAgentTool(app: App, sub: SubAgent): Tool {
         abortedToolRoundStrategy: strategies.toolRound,
         abortedToolRoundReason: strategies.toolRoundReason,
       });
-      child.use(hardLineOf(sub.tokenThresholds.guard, app.notices.t));
+      child.use(hardLineOf(sub.tokenThresholds.guard, app.translator.t));
       child.use(assetTransportHooks(app));
       return child;
     },

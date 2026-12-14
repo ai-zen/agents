@@ -121,7 +121,7 @@ function announce(app: App, sessionId: string, file: string): void {
       sessionId,
       // 永久留到用户自己清：路径是事后才用得到的，几秒就消失的一条等于没给
       durationMs: null,
-      message: app.notices.t(
+      message: app.translator.t(
         "这一段出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。",
         { path: file },
       ),

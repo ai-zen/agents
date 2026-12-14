@@ -77,7 +77,7 @@ export const CONFIG_RECOVERED_NOTICE_CODE = "config_recovered";
  * 只在**真的有坏文件**时才会被调用（`archived` 非空）；首启播种与出厂同步是每一次启动的常态，
  * 不为它们推通知，于是第二次启动一条都不多推。
  *
- * 翻译口由调用方递进来（根在起来那一刻递的是 `app.notices.t`）：这一份是纯函数，不自己去问配置。
+ * 翻译口由调用方递进来（根在起来那一刻递的是 `app.translator.t`）：这一份是纯函数，不自己去问配置。
  */
 export function configRecoveredNotice(
   archived: readonly { readonly path: string; readonly archived: string }[],

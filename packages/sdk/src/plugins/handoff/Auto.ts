@@ -38,10 +38,7 @@ import { thresholdsOf } from "./thresholds.js";
  * 自动交接这一组钩子要的几格：会话域（读行、读「正在交接」、起一趟）、定义与存储（阈值那条线要的两处
  * 入口）、通知（失败那一句），以及表单登记表（软线撞上而自动交接关着时那一张问表）。
  */
-export type AutoHandoffDeps = Pick<
-  App,
-  "sessions" | "store" | "definitions" | "notices" | "forms" | "paths" | "log" | "clock" | "ids"
->;
+export type AutoHandoffDeps = Pick<App, "sessions" | "store" | "definitions" | "notices" | "forms" | "paths" | "log" | "clock" | "ids" | "translator">;
 
 /**
  * 这一组钩子判的是哪一段：行按这一段现读，阈值按这一段现算。
@@ -150,7 +147,7 @@ function failure(app: AutoHandoffDeps, sessionId: string) {
       code: HANDOFF_FAILED_NOTICE_CODE,
       sessionId,
       durationMs: null,
-      message: app.notices.t("交接失败：{reason}", { reason: describe(cause) }),
+      message: app.translator.t("交接失败：{reason}", { reason: describe(cause) }),
     });
   };
 }

@@ -30,7 +30,7 @@ export class Notices {
    * 调用时从配置现读 —— `config.update` 写完之后落库的下一条就是新语言，不必重启。
    *
    * 为什么这里还留一个短名字：产生点手里有的就是 `app.notices` 这一格（`plugins/guard/Guard.ts:122`、
-   * `plugins/handoff/Document.ts:956`、`session/oneShot.ts:161` 这几处都是 `app.notices.t(…)`），
+   * `plugins/handoff/Document.ts:956`、`session/oneShot.ts:161` 这几处都是 `app.translator.t(…)`），
    * 一域一个 `t` 让那几处读起来就是「这一域说人话的那一句」。值不是抄来的：它就是
    * `app.translator.t` 那一个函数本身，改语言之后两处一起换。
    *

@@ -158,7 +158,7 @@ export async function runOneShot(
 
   // 钩子必须排在 `runOnce` 之前：装晚了的代价不是「晚一点生效」—— 第一批取走可能已经发生，
   // 这一次就有一段活在「钩子还没装」的状态里跑完了
-  agent.use(hardLineOf(definition.tokenThresholds.guard, app.notices.t));
+  agent.use(hardLineOf(definition.tokenThresholds.guard, app.translator.t));
   agent.use(assetTransportHooks(app));
 
   const messages = await agent.runOnce(

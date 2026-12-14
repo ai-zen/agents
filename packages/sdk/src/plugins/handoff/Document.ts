@@ -320,10 +320,7 @@ export class HandoffCancelledError extends Error {
 }
 
 /** 这一趟要的那几格：会话域（读行、拿活物、进/出交接态）与存储（项目目录）、通知 */
-export type DocumentDeps = Pick<
-  App,
-  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids"
->;
+export type DocumentDeps = Pick<App, "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator">;
 
 /** 写一份交接文档要的现场 */
 export interface DocumentRequest {
@@ -953,8 +950,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       // 「记忆换了」，而那份文档仍然是用户要去读的东西
       message:
         swapped === undefined
-          ? app.notices.t("交接文档已写到 {path}", { path: outcome.handoffPath })
-          : app.notices.t("交接文档已写到 {path}；记忆已换手，旧记忆成为存档会话 {sessionId}", {
+          ? app.translator.t("交接文档已写到 {path}", { path: outcome.handoffPath })
+          : app.translator.t("交接文档已写到 {path}；记忆已换手，旧记忆成为存档会话 {sessionId}", {
               path: outcome.handoffPath,
               sessionId: swapped.archivedSessionId,
             }),
@@ -989,8 +986,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         durationMs: null,
         message:
           reason === undefined
-            ? app.notices.t("交接已取消：这一段没有产出文档")
-            : app.notices.t("交接已取消：这一段没有产出文档（{reason}）", { reason }),
+            ? app.translator.t("交接已取消：这一段没有产出文档")
+            : app.translator.t("交接已取消：这一段没有产出文档（{reason}）", { reason }),
       });
       return;
     }
@@ -1002,7 +999,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       sessionId: request.sessionId,
       // 永久：失败的原因得有机会读到，一闪而过的错误档等于没说（旧版同一句）
       durationMs: null,
-      message: app.notices.t("交接失败：{reason}", { reason: describe(cause) }),
+      message: app.translator.t("交接失败：{reason}", { reason: describe(cause) }),
     });
   } finally {
     // 先摘关闸那一处订阅：此后这一段的 `outer-loop-start` 与这一趟无关（尤其要排在开闸与投那条
