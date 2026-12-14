@@ -11,7 +11,7 @@
  * 这里会出什么错：起名失败被当成那一轮的失败 —— 用户看到一条本该正常的回话变成一次错误，
  * 而真正的原因（模型答了一句不能当名字的东西）谁也查不到。
  */
-import { AgentNS, generateMessageId } from "@ai-zen/agents-core";
+import { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
@@ -24,7 +24,7 @@ import { blocksOf } from "./updates.js";
 
 export type TitleDeps = Pick<
   App,
-  "sessions" | "store" | "config" | "definitions" | "assets" | "clock"
+  "sessions" | "store" | "config" | "definitions" | "assets" | "clock" | "ids"
 >;
 
 /** 交给模型的是最近这么多个字符的正文 */
@@ -157,7 +157,7 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
     params: resolved.params,
     messages: [
       {
-        id: generateMessageId(),
+        id: app.ids.next(),
         createdAt: app.clock.now(),
         role: AgentNS.Role.User,
         content: promptFor(excerptOf(app, row.id)),

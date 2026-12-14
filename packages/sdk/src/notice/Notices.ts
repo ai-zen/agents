@@ -5,13 +5,12 @@
  * 崩溃那几处），客户端只读与清 —— 所以这一域没有客户端能调的写入过程。
  * 这里会出什么错：把通知拼进某条 assistant 的正文，模型下一轮会把它当成自己说过的话读回来。
  */
-import { generateMessageId } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { configTranslator, type Translator } from "../app/i18n/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
-export type NoticeDeps = Pick<App, "store" | "sessions" | "config" | "events" | "clock">;
+export type NoticeDeps = Pick<App, "store" | "sessions" | "config" | "events" | "clock" | "ids">;
 
 /** 写一条通知要给的几格：`durationMs: null` 是永久，`sessionId` 不给就是全局 */
 export interface NewNotice {
@@ -47,7 +46,7 @@ export class Notices {
    */
   push(input: NewNotice): NoticeRow {
     const row: NoticeRow = {
-      id: generateMessageId(),
+      id: this.app.ids.next(),
       level: input.level,
       code: input.code,
       message: input.message,

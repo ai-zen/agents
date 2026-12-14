@@ -1,4 +1,4 @@
-import { AgentError, generateMessageId } from "@ai-zen/agents-core";
+import { AgentError } from "@ai-zen/agents-core";
 import type { AgentNS, Model } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
@@ -41,6 +41,7 @@ export type SessionsDeps = Pick<
   App,
   | "store"
   | "clock"
+  | "ids"
   | "model"
   | "workspaces"
   | "config"
@@ -808,6 +809,7 @@ export class Sessions {
       definitions: this.app.definitions,
       assets: this.app.assets,
       clock: this.app.clock,
+      ids: this.app.ids,
     };
   }
 
@@ -854,7 +856,7 @@ export class Sessions {
     });
     const at = this.app.clock.now();
     const row: SessionRow = {
-      id: generateMessageId(),
+      id: this.app.ids.next(),
       workspaceId: input.workspaceId,
       name: new Date(at).toISOString(),
       nameSource: "default",
@@ -941,7 +943,7 @@ export class Sessions {
       return { agentId: configured, placeholder: false };
     }
 
-    const placeholder = generateMessageId();
+    const placeholder = this.app.ids.next();
     process.stderr.write(
       configured === null
         ? `A session was created without an agent: the configuration has no "defaultAgent", so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions. Set one with config.update { defaultAgent } and sessions created afterwards use it\n`
@@ -1505,6 +1507,7 @@ export class Sessions {
         // 总线：这一段身上发生的事由 `attach()` 那几折翻成根上的名字
         events: this.app.events,
         clock: this.app.clock,
+        ids: this.app.ids,
       },
       id,
       resolved.model,

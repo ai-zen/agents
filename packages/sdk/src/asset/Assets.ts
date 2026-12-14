@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { generateMessageId, type AgentNS } from "@ai-zen/agents-core";
+import { type AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { blocksOf } from "../session/updates.js";
@@ -18,7 +18,7 @@ import { uploadFile } from "./filesApi.js";
 import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock">;
+export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids">;
 
 /** 存一份字节时要一起给出的那两格；`name` 是可选的，贴进来的图常常没有文件名 */
 export interface NewAsset {
@@ -60,7 +60,7 @@ export class Assets {
     }
 
     const row: AssetRow = {
-      id: generateMessageId(),
+      id: this.app.ids.next(),
       sha256,
       mime: options.mime,
       ...(options.name === undefined ? {} : { name: options.name }),

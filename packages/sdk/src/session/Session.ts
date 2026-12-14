@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { Agent, AgentError, generateMessageId, inboxEntryMessage } from "@ai-zen/agents-core";
+import { Agent, AgentError, inboxEntryMessage } from "@ai-zen/agents-core";
 import type { AgentNS, ChatParams, Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
@@ -28,7 +28,7 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
  */
 export type SessionDeps = Pick<
   App,
-  "sessions" | "store" | "assets" | "config" | "rows" | "events" | "clock"
+  "sessions" | "store" | "assets" | "config" | "rows" | "events" | "clock" | "ids"
 >;
 
 /**
@@ -745,7 +745,7 @@ export class Session {
     }
 
     // 一条投递就一个 id：内存里那一条与账上那一行是同一个，取件时按它销账
-    const messageId = generateMessageId();
+    const messageId = this.app.ids.next();
     const at = this.app.clock.now();
     const entry: AgentNS.InboxEntryWithContent = {
       messageId,

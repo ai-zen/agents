@@ -26,14 +26,13 @@
  * 它填表，而这张表在这一段时间里一直挂着等答复；或者反过来只推流不发事件 —— 进程内想看「这台宿主
  * 什么时候问过人」的地方（将来的审计、测试）一处也看不到。
  */
-import { generateMessageId } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { Translator } from "../app/i18n/index.js";
 import { HostError } from "../link/hostError.js";
 import type { AskInput, FormAnswer, FormField, FormRequest } from "./types.js";
 
-export type FormDeps = Pick<App, "events" | "sessions" | "notices" | "clock">;
+export type FormDeps = Pick<App, "events" | "sessions" | "notices" | "clock" | "ids">;
 
 /** 一份表出得成不成：`created` 是这一次新出的，`false` 是这一段已经挂着一张（交回那一张） */
 export interface AskedForm {
@@ -175,7 +174,7 @@ export class Forms {
     return {
       created: true,
       request: {
-        id: generateMessageId(),
+        id: this.deps.ids.next(),
         sessionId: input.sessionId,
         message: input.message,
         requestedSchema: input.requestedSchema,

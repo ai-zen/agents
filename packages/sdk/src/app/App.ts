@@ -21,7 +21,7 @@ import type { Plugin } from "./Plugin.js";
 import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
 import type { FactoryDocuments } from "./seed.js";
-import { systemClock, type Clock } from "./ports.js";
+import { coreIds, systemClock, type Clock, type Ids } from "./ports.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
 export interface Paths {
@@ -96,6 +96,10 @@ export interface AppDeps {
    */
   readonly clock?: Clock;
   /**
+   * id 的来源（`TRD.md §3.2`）：行、消息、表单、通知的 id 都问它。不给就用内核那一串（`coreIds`）。
+   */
+  readonly ids?: Ids;
+  /**
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
@@ -148,6 +152,11 @@ export class App {
    * 换成一格而不是就地 `Date.now()`：用例要给定时刻，产品也不必跟着跑它的那台机器的钟走。
    */
   readonly clock: Clock;
+  /**
+   * id 的唯一来源（`TRD.md §3.2`）：新造的行、消息、表单与通知都问它。
+   * 内核自己造的那几个（执行体的 id、投递时没给 id 的收信箱条目）不归这里 —— 那是 core 自己的一格。
+   */
+  readonly ids: Ids;
   readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
@@ -218,6 +227,7 @@ export class App {
     this.blobs = deps.blobs;
     this.paths = deps.paths;
     this.clock = deps.clock ?? systemClock;
+    this.ids = deps.ids ?? coreIds;
     this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     // 配置域要那一份出厂 `config.json`：`Config.empty` 的基线（「盘上那份与出厂逐字相同」）与中断策略
