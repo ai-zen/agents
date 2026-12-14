@@ -99,6 +99,6 @@
 
 ## 二、客户端仓（`cli`）的开口项
 
-- **`dict-guard.test.ts` 暂缓搬运**：旧仓那道守卫扫全仓找「每条词条有没有人取」，而今天 679 条里只有一小半有消费者（`/` 命令面与 TUI 刚刚落地），搬进来早就是必红的假红。判词：**等工包 E 落地后原样搬**；不许为了让它绿而删词条。
-- **启动进度那一屏（`host-download.tsx`）不建**：它要「解析版本 → 下载 → 安装 → 起进程 → 连上」那五档进度，而 SDK 的 `ensureHost(paths, options?)` 只回 `HostAt`（`EnsureHostOptions` 里 `onStage` 零命中）。判词：**不给落点**；进度那件事要等 SDK 交出来 —— 这与 `workspace-pick` / `connect.tsx` 那三样等 `--server` 是一类，但原因不同：那三样等远端，这一样等 SDK 的一格。
+- **`dict-guard.test.ts` 暂缓搬运**：旧仓那道守卫扫全仓找「每条词条有没有人取」，而今天 679 条里只有一小半有消费者（`/` 命令面与 TUI 刚刚落地），搬进来早就是必红的假红。判词：**等工包 E 落地后原样搬**；不许为了让它绿而删词条。那一轮按裁定把没有生产者的词条删了 34 条：`connect.*` 18 / `ws.*` 9 / `download.*` 4 随那三屏一并删（回来时从 `reference/cli/src/i18n/` 原样搬），`notice.startFailed` / `notice.formsReadFailed` / `notice.noticesCatchupFailed` 三条删 —— 新版会话层把失败抛给调用方、不再发通知，那是有意的形状，不是漏搬；`notice.mentionNoWorkspace` 留着，产生处由 E 补。守卫同日收紧：扫生产码时排掉 `*.test.ts(x)`，于是「只被用例当夹具引用」的词条也会报出来。
+- **启动进度那一屏（`host-download.tsx`）不建**：它要「解析版本 → 下载 → 安装 → 起进程 → 连上」那五档进度，而 SDK 的 `ensureHost(paths, options?)` 只回 `HostAt`（`EnsureHostOptions` 里 `onStage` 零命中）。判词：**不给落点**；进度那件事要等 SDK 交出来 —— 这与 `workspace-pick` / `connect.tsx` 那三样等 `--server` 是一类，但原因不同：那三样等远端，这一样等 SDK 的一格。它那一屏的词条（`download.*` 4 条）已随屏幕一并删除，回来时从 `reference/cli/src/i18n/` 搬。
 
