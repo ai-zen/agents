@@ -20,7 +20,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { AgentNS } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
@@ -164,7 +163,7 @@ describe("唤醒那一轮不补传，图照常发出去", () => {
       content: [
         { type: "text", text: "这张图里是什么" },
         { type: "image", assetId: asset.id, mimeType: "image/png" },
-      ] as AgentNS.MessageContent,
+      ],
     });
     await until(
       () =>
