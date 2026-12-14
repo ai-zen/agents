@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
-import { Agent, AgentError, inboxEntryMessage } from "@ai-zen/agents-core";
-import type { AgentNS, ChatParams, Model, Tool } from "@ai-zen/agents-core";
+import { Agent, AgentError, AgentNS, inboxEntryMessage } from "@ai-zen/agents-core";
+import type { ChatParams, Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
@@ -77,6 +77,15 @@ export class Session {
    * 这三条内核事件只在这一处消费，别外溢 —— 外溢之后「批」这件事就有了第二个读者。
    */
   private batchFailure: unknown;
+  /**
+   * 这一批取走的那几句（它们的消息 id）：`inbox-taken` 报几条就记几条，下一批开跑时清空。
+   *
+   * 它与 `message-finished` 那一处合起来写出 `MessageRow.answers`：答案落地那一刻把这一串抄到
+   * 那一行上，于是「这一条排队被谁答过」是一个事实（有一条回答指名道姓），不是时刻先后的巧合。
+   * 清空在 `working` 那一档（内核批头：`setState("working")` 在前、`inbox-taken` 在后），于是
+   * 「上一批取的」不会跟着算到下一批头上。
+   */
+  private batchQuestions: string[] = [];
   /** 「已终结」报过没有：`stop` / `kill` 两条事件合计只报一条，挂在它上面的流收一次尾 */
   private dead = false;
   /**
@@ -247,6 +256,9 @@ export class Session {
    * 接的位置是记忆的**末尾** —— 构造那一刻已经铺好的模板在开头（见构造参数 `template`），于是这一段
    * 发出去的第一条请求是「定义里的系统提示 → 库里那段历史」。模板不进库：它每次唤醒现读现铺。
    * 队列账里已经跑过的那几条不入队，并从账上删掉：同一句话第二次跑一遍，用户看见的是回话出现两条。
+   * 「跑过」的判据是 {@link answeredAlready}：有一条回答在 `answers` 那一格指名答过它 —— 不是
+   * 拿时刻先后猜，也不是看行序（那两个都在这条路上错过：一轮在写、下一句先落库的那一次，没答过
+   * 的那一句会被划掉，于是那一轮永远不开跑）。
    * 队列账上那几条「还没被取走、而正文已经在历史里」的只按唤醒用放回队列（`wakingEntry`）：投递
    * 那一刻消息行就落了库，历史那一份已经把它装进来了，正文不能再落第二遍。
    * 这里会出什么错：只装历史不装队列，重启之后那几句话还在账上等着、却永远没有一轮去取；
@@ -297,7 +309,7 @@ export class Session {
    *   会 append 出第二条同 id 的 user 消息。
    *
    * 「拆那一刻库里那段错位的历史」（被中止的那一轮的回答是在它后面那一句已经落库之后才定稿的）
-   * 不是这里的理由：`answeredAlready` 现在按 `createdAt` 判、不看行的先后，那段次序骗不到它。
+   * 不是这里的理由：`answeredAlready` 判的是「哪条回答点名答过它」那一格，与行的先后无关。
    * 这里不推只是**不必推**。
    *
    * 这里会出什么错：把带正文的条目也按唤醒放回去（那一句于是永远不进记忆，模型只收到一次空唤醒）。
@@ -323,6 +335,11 @@ export class Session {
   attach(): void {
     // 取件那一拍队列里已经少了一条，库里那一行跟着删：账与队列说的是同一件事
     this.agent.on("inbox-taken", ({ entries }) => {
+      // 这一批取走的那几句先记下（`messageId` 那几格就是它们的消息 id）：答案落地那一刻要指名
+      // 「这一条回答答的是哪几句」。不带正文的唤醒条目也记 —— 它领的就是历史里那一条
+      for (const entry of entries) {
+        if (entry.messageId !== undefined) this.batchQuestions.push(entry.messageId);
+      }
       // 销账失败只记一句、不抛：这个回调跑在内核的事件派发里，抛出去那一条派发栈就断在这里 ——
       // 一次写库失手换来的是「这一拍之后再没有人听见内核说什么」。旧版同一处也是这个边界
       // （`reference/agents/packages/host/src/modules/agent/observer.ts:337-341`：整批删除包在一个
@@ -331,8 +348,9 @@ export class Session {
       // 下一次装载按 `answeredAlready` 划掉（旧版 `deleteMany` 一次失败也是整批都不动）。
       try {
         for (const entry of entries) {
-          // 不带正文的条目（只用来唤醒）没有 messageId，销不了哪一行：装载时放回队列的那几条
-          // （`wakingEntry`，正文早就在历史里）下一轮装载按 `answeredAlready` 划掉，其余本来就没有行
+          // 不带正文的条目（只用来唤醒）这一拍不销账：装载时放回队列的那几条（`wakingEntry`，正文早
+          // 就在历史里）库里那一行记的是「这一句还欠一轮」—— 删掉之后宿主再崩一次就再没有人替它开
+          // 那一轮。它那一行由下一轮装载按 `answeredAlready` 划掉（“这一条回答指名答过它”）
           if (entry.content === undefined) continue;
           if (entry.messageId === undefined) continue;
           // 那一条消息在库里吗：写消息那一次失败时（`push` 那两行在一个事务里，整批没落下来）
@@ -385,7 +403,7 @@ export class Session {
       if (this.app.sessions.suppressesPersist(this.id)) return;
       // 库里已经有这一条就不再写一遍：装载历史时内核会给每一条历史补一条定稿事件，那几条已经落过库
       if (this.store.messages.get(message.id) !== undefined) return;
-      this.store.messages.upsert(this.id, message);
+      this.store.messages.upsert(this.id, ledgerRowOf(message, undefined, this.batchQuestions));
     });
     /**
      * 内核就地改判一条已经落过库的消息：`repair()` 在每一批开头按「保留」把那条被中断的 assistant
@@ -420,13 +438,12 @@ export class Session {
       // 换手那一档同一条规矩：交接回合里的那几条一条都不进库
       if (this.app.sessions.suppressesPersist(this.id)) return;
       try {
-        // 幂等键那一格是库这一层的（`MessageRow.key`），内核那条消息上没有它：整条覆盖照着内核
-        // 那一份写，会把「这一句已经收下过」这个事实抹掉
+        // 幂等键与「答了哪几句」那两格是库这一层的（`MessageRow.key` / `MessageRow.answers`），
+        // 内核那条消息上没有它们：整条覆盖照着内核那一份写，会把「这一句已经收下过」与「这一条
+        // 回答答的是哪几句」两个事实抹掉
         this.store.messages.upsert(
           this.id,
-          landing === undefined || landing.key === undefined
-            ? message
-            : { ...message, key: landing.key },
+          ledgerRowOf(message, landing, this.batchQuestions),
         );
       } catch (cause) {
         this.app.log.error(
@@ -479,6 +496,9 @@ export class Session {
      * 真的有一格变了时才叫一声（`Sessions.patch` 末尾那一句），而 `working → idle` 一行都不改行。
      */
     this.agent.on("working", () => {
+      // 上一批取走的那几句不跟着算到这一批头上（内核：批头 `setState("working")` 在先、
+      // `inbox-taken` 在后，所以这里清完下面紧接着那一批自己会记上）
+      this.batchQuestions = [];
       this.touch();
       this.app.sessions.noteRuntime(this.id);
     });
@@ -995,11 +1015,18 @@ function landsInLedger(message: AgentNS.Message): boolean {
  *
  * 档位只能是 `low`：这是内核那一种形状的一部分（唤醒不看急缓，这一刻队列里也没有别的东西跟它抢）。
  * 时间仍取排队那一刻：它说的是「这一句是什么时候排上的」，不是「什么时候被叫醒的」。
+ * `messageId` 带着、且指的就是库里这一行的键：它不拿它写消息（没有正文），只让 `inbox-taken` 那一声
+ * 能指名「这一把唤醒领的是哪一句」—— 于是「哪条回答答了它」落得下来，库里那一行才能在下一轮装载
+ * 按事实划掉，而不是拿时刻先后去猜（划不掉就是每次重启都自己醒一次、没人说话）。
  * 库里那一行不在这里删：它记的是「这一句还欠一轮」，删掉之后宿主再崩一次就再没有人替它开那一轮；
  * 跑过之后由下一次装载按 `answeredAlready` 划掉。
  */
 function wakingEntry(entry: InboxEntry): AgentNS.InboxEntry {
-  return { createdAt: new Date(entry.createdAt).toISOString(), priority: "low" };
+  return {
+    messageId: entry.id,
+    createdAt: new Date(entry.createdAt).toISOString(),
+    priority: "low",
+  };
 }
 
 /**
@@ -1019,44 +1046,57 @@ function queuedEntry(entry: InboxEntry): AgentNS.InboxEntryWithContent {
 }
 
 /**
- * 这一问是不是已经答过了：这一段历史里有没有一条**在它之后才开始写**的 assistant 消息。
+ * 写进库的那一行：内核那条消息，加上账上那两格（`MessageRow.key` / `MessageRow.answers`）。
  *
- * 判的是时间，不是位置。位置法（「这一条往下看第一条，是 user 就当作没答过、是 assistant 就当作
- * 答过」）在**被中断过**的库序上会判错，而且错得没有声音：一条在途的回话要到它定稿那一拍才第一次
- * 进库（`attach()` 里 `message-finished` 那一条），而排队里那一句 user 消息是投递那一刻就进库的。
- * 于是「跑到一半被中断」之后库里排成
+ * 两格都不是消息的一部分（消息的形状归内核 `AgentNS.Message`），所以它们只能在这里补。这里只服务
+ * 「回话落库」那一头（定稿与改判两处）：投递那一头自己写那一行（`push`，它带的是幂等键）。
+ * 三处各摆一份的话，总有一处会把其中一格抹掉 —— 抹掉「答了哪几句」那一格的代价是下一轮装载把已经
+ * 答过的话再跑一遍；抹掉幂等键那一格的代价是同一把键重投就多出第二条。
  *
- *     user1, user2, assistant1(abort)
+ * `answers` 只给助手那一行：判「这一条排队还欠不欠一轮」问的是「有没有一条**回答**指名答过它」，
+ * 工具结果不是回答。`landing` 那一行上已经有答案时沿用它（改判不重答一次）；没有就给这一批取走的
+ * 那几句。
+ */
+function ledgerRowOf(
+  message: AgentNS.Message,
+  landing: MessageRow | undefined,
+  batchQuestions: readonly string[],
+): MessageRow {
+  const answers =
+    landing?.answers ??
+    (message.role === AgentNS.Role.Assistant ? [...batchQuestions] : undefined);
+  return {
+    ...message,
+    ...(landing?.key === undefined ? {} : { key: landing.key }),
+    ...(answers === undefined ? {} : { answers }),
+  };
+}
+
+/**
+ * 这一问是不是已经答过了：这一段历史里有没有一条**指名答过它**的 assistant 消息。
  *
- * 而 `assistant1` 答的是 `user1`（它是在 user2 落库之前就开始写的那一轮）。位置法看到 user2 后面有
- * 一条 assistant，判成「user2 已经答过」、把它从账上划掉 —— 用户投进去的那句话再也没有一轮去取。
+ * 判的是那一格 `answers`（那一条回答落库时记下的「这一批取走的是哪几句」），不是时刻先后、也不是
+ * 位置。拿时刻先后判会在一种现场上错得没有声音：一轮还在写、下一句先落了库——例如端点把那一轮
+ * 卡住、占位消息又晚于下一句才造出来的时候，库里排成
  *
- * 正确的判据只有一条：`createdAt` 不早于这条 user 消息的那条 assistant 才是它的回话（严格更晚的
- * 一律算；同一毫秒的那一种见下一段。`createdAt` 是内核造那条消息的时刻，也就是那一轮**开始写**的
- * 时刻；库里那一行存的是同一个数）。同一个现场里 `assistant1.createdAt` 早于 `user2.createdAt`，
- * 它因此答不到 user2 头上。
+ *     user2, user3, assistant2(abort, createdAt 晚于 user3)
  *
- * 同一毫秒落库的两条：`createdAt` 是毫秒，时刻分不开先后，这一格用库里那一行的**相对次序**当第二
- * 判据 —— 只看「排在这一条之后的行」，于是「同一毫秒、且排在它后面」= 它在之后才开始写。这一手只在
- * 同一毫秒之内用得到，判据本身没有退回到位置法：位置法在 user2 那个现场给出的是相反的答案，而这里
- * 那两条的 `createdAt` 本来就不相等。
+ * 而 `assistant2` 答的是 `user2`。按时刻先后判会把**没答过的** `user3` 判成已答、从账上划掉，
+ * 那一轮于是永远不开跑：用户投进去的那句话重启之后没了，而库里每一条都看着正常。
+ * 位置法同样不行：被中断过的库序里，`assistant1` 答的是 `user1` 而它排在 `user2` 后面。
+ *
+ * 划掉的那一条因此能证明「它真的被答过」：有一条回答在上面指名（那一格是取件那一拍记的，不是算
+ * 出来的）。证明不了就不划 —— 宁可再跑一轮（用户看得见、能取消），不可把话丢了不响。
  *
  * 不看的几样：
  * - 「id 在不在历史里」：投递那一刻消息行就落了库，每条都会被判成已落地而扔掉；
- * - `status`：半截被打断的回答（`abort`）也是一次真的答过 —— 它回答了那一问，只是没说完。
+ * - `status`：半截被打断的回答（`abort`）也是一次真的答过 —— 它回答了那一问，只是没说完；
+ * - `createdAt`：两件事谁先谁后是巧合（上面那一段），不是事实。
  */
 function answeredAlready(history: readonly MessageRow[], entry: InboxEntry): boolean {
-  const at = history.findIndex((message) => message.id === entry.id);
-  if (at < 0) return false;
-  const askedAt = history[at].createdAt;
-  // 只看这一条**之后**的行：它前面那条 assistant 答的是更早的那一问
-  for (let next = at + 1; next < history.length; next += 1) {
-    const answer = history[next];
-    if (answer.role !== "assistant") continue;
-    // `>=` 里那个「相等」就是上面说的第二判据（同一毫秒 + 排在它后面）
-    if (answer.createdAt >= askedAt) return true;
-  }
-  return false;
+  return history.some(
+    (row) => row.role === AgentNS.Role.Assistant && row.answers?.includes(entry.id) === true,
+  );
 }
 
 /**

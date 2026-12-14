@@ -8,7 +8,7 @@
 
 状态五档：**符合**（TRD 那一句在代码里成立）、**部分**（一半在，差的那一半写在第五列）、**不符**（代码做的是另一件事）、**未实现**（那一句要的东西一样都没有）、**已作废**（TRD 自己押后或已被后一条裁定取代，不算缺口）。
 
-今天的读数：主表 166 行 —— 符合 112、部分 37、不符 15、未实现 2、已作废 0。
+今天的读数：主表 166 行 —— 符合 113、部分 36、不符 15、未实现 2、已作废 0。
 
 与另外几册的分工：
 
@@ -194,7 +194,7 @@
 |---|---|---|---|---|
 | §11-1 驱动原理三样 | 外循环、内循环、收信箱 | `packages/core/src/Agent.ts` 的 `for await (const entries of this.inbox.asTakeAll())`（`:1377` 一带）、`runTurn()`（`:1503`）、`Inbox` | 符合 | — |
 | §11-2 `Agent` 常驻 | `start()` 之后不返回；投递是推一条并叫醒；`close()` 关收信箱 | `Agent.start()` / `Agent.runOnce()`（`:1221` 那一带是「start + 等空闲 + stop」的外壳） | 符合 | — |
-| §11-3 状态三格 | `working` / `pending` / `idle`；`pending` 是「还有输入没被取走」 | `AgentNS.AgentState`；`Agent.ts:1411` 的 `setState(this.inbox.size === 0 ? "idle" : "pending")`；`session/records.ts` 的 `state` 三档；`session/updates.ts` 的 `state_update` 三档（取值域这一笔补上 `pending`；报的是内核 `agent.state` 那一格，由内核 `working` / `pending` / `idle` 三条事件与订阅快照取，**不是**拿排队条数现折；`sendState` 那一处去重）；过 ACP 时 `pending` 折成 `_pending`（`acp/dialect.ts` 的 `acpStateUpdateOf`：ACP 的 `state_update` 只有 `running` / `idle` / `requires_action` / `unknown`，不带 `_` 的未知值是它留给将来变体的位子；那一折的守卫是 `acp/dialect.test.ts`，取值域从本仓 schema 上读） | 部分 | 三档都在线上，但「还有输入没被取走」那半句在一种情形上不成立：**输出闸一开始就关着、还没跑过任何一批**时投进来的那几句，内核的 `state` 一直是 `idle`（`setState` 只在批边界上重算：`Agent.ts:1383` 批头、`:1411` 批尾；`pauseInboxOutput` 不置那一格，见 `:1804-1812`），而队列里确实压着几句 —— 按 §11 那半句该是 `pending`。两个出口因此各报各的：流上 `state_update` 是 `idle`，行上 `queued` 是 2（`packages/sdk/src/session/updates.test.ts` 第二条把两件都钉住）。要合一得改内核或改 §11 那半句口径，两样都不是这一笔做得主的（第五节第 11 条） |
+| §11-3 状态三格 | `working` / `pending` / `idle`；`pending` 是「还有输入没被取走」 | `AgentNS.AgentState`；内核那一格是「队列空不空 / 这一批在不在跑」的派生，四条路都调 `Agent.ts` 的 `refreshStateFromInbox`（进了一条 `send()`、放回旧条目 `restore()`、排着的被作废 `clearInbox()`），外循环头尾两处照旧（`:1383` 批头 `working`、`:1411` 批尾 `idle` 或 `pending`）；`session/records.ts` 的 `state` 三档；`session/updates.ts` 的 `state_update` 三档（取值域这一笔补上 `pending`；报的是内核 `agent.state` 那一格，由内核 `working` / `pending` / `idle` 三条事件与订阅快照取，**不是**拿排队条数现折；`sendState` 那一处去重）；过 ACP 时 `pending` 折成 `_pending`（`acp/dialect.ts` 的 `acpStateUpdateOf`：ACP 的 `state_update` 只有 `running` / `idle` / `requires_action` / `unknown`，不带 `_` 的未知值是它留给将来变体的位子；那一折的守卫是 `acp/dialect.test.ts`，取值域从本仓 schema 上读） | 符合 | — （「还有输入没被取走」在输出闸一开始就关着、一趟都没跑过的那一种情形上也不再靠批边界：投进来那一刻内核就落到 `pending`，开闸被取走才是 `working`，跑完队列空了才回 `idle`；清空排队区反过来对——一条不剩了不该还停在 `pending` 上。两处用例：`session/updates.test.ts` 第二条（闸关着 + 队列里一条 → `pending`；开闸跑完 → `idle`）、`vslice` 17.2 / 17.3 / 23.7（闸关着投两句，行与流上报的是 `pending`） |
 | §11-4 core 的四格改动 | `use(hooks)`、`DENIABLE_HOOKS` 导出、`AgentState` 第三格 `pending`、`prepared` 移出 `AgentNS` | `Agent.ts:730` 的 `use(hooks: AgentHooks)`；`:503` 的 `export const DENIABLE_HOOKS`；`pending` 见上一条；`AgentNS` 里没有 `prepared` | 符合 | 四格全在，是 TRD 里唯一一处按清单点过并已全清的段落 |
 | §11-5 流式发增量原件，拼装只有一份 | `AgentNS.Delta`；整条由 `message.changed` / `message.finished` 兜 | `packages/core/src/applyChunk.ts:34` 的 `applyChunk(receiver, delta)`；core 与客户端共用这一处 | 符合 | — |
 | §11-6 钩子分两类 | 能拒的四档：`onInnerLoopStart` / `onToolStart` / `onUnknownTool` / `onSubAgentStart` | `Agent.ts:503` 的 `DENIABLE_HOOKS`（四档）；`dispatchHook` 读它（`:752`） | 符合 | — |
@@ -374,7 +374,7 @@
 8. **§6.3 的命名空间**：今天 `app.pipeline(...)` 的产品消费者只有一个（`unknown-tool-hint`），是改名最便宜的时刻；过了这一刻就要带着全部插件一起改。
 9. **§5.4-2「刷新之后重装活着的会话」**：今天靠「下一次唤醒现算」绕过去了。这一句要么改成那样写，要么补一条真的重装路。
 10. **§13 的预算是不是上限**：`mcp` 与 `server-client` 各五个文件。若「连接那一处放宽」覆盖这两处，§13-1 那一行该改成符合；否则要砍用例。
-11. **§11-3 那半句「还有输入没被取走」与内核的判据对不上一种情形**（见 §11-3 那一行）：输出闸一开始就关着、一趟都没跑过时投进来的输入，内核报 `idle`（它只在批边界重算），TRD 那半句读下来该是 `pending`。两条路：把内核改成「队列非空就重算」（`packages/core`，本仓不许动），或者把那半句口径改成「批尾还剩几条」—— 改哪一条都要仓主点头。宿主这一笔只把两个事实都如实报出去（流上报内核那一格，行上报 `queued`），不在这两层之间另立一个判据。
+11. **§11-3 那半句「还有输入没被取走」与内核的判据对不上一种情形**（见 §11-3 那一行）—— **已裁定、已改完（2026-12-15）**：仓主裁「改内核的派生，不改口径」——`pending` 是「还有输入没被取走」（TRD 那半句本来就写清了），「暂停取件」是另一件事、有它自己的事件，两件事分开是本来的设计；状态是循环位置的派生（§11），派生算错了就改派生。内核因此多了第四条置位路（`Agent.ts` 的 `refreshStateFromInbox`：`send()` / `restore()` / `clearInbox()` 三处调，算式只有一条——队列空不空 / 这一批在不在跑），外循环 / 内循环 / 收信箱一样没动。用例：`packages/sdk/src/session/updates.test.ts` 第二条（闸关着 + 队列里一条 → `pending`；开闸跑完 → `idle`），`vslice` 17.2 / 17.3 / 23.7 的判词跟到事实。
 
 ---
 

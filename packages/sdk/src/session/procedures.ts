@@ -69,7 +69,7 @@ function historyOf(
 ): AgentNS.Message[] {
   if (session === undefined) {
     const options = after === undefined ? undefined : { after };
-    return app.store.messages.listBySession(sessionId, options).map(withoutKey);
+    return app.store.messages.listBySession(sessionId, options).map(wireMessageOf);
   }
   const messages = session.agent.messages;
   if (after === undefined) return [...messages];
@@ -79,14 +79,17 @@ function historyOf(
 }
 
 /**
- * 库里那一行去掉 SDK 自己的幂等键（`MessageRow.key`）。
+ * 库里那一行去掉 SDK 自己那两格（`MessageRow.key` / `MessageRow.answers`）。
  *
- * 那一格是账：它说的是「投递那一刻带着这把键」，不是消息的一部分（消息的形状归内核
- * `AgentNS.Message`）。出网时把它带上，客户端就会多出一个它从没给过的字段，而那一个字段的语义
- * 只在本仓的存储层成立。
+ * 两格都是账：`key` 说的是「投递那一刻带着这把键」，`answers` 说的是「这一条回答答的是哪几句」。
+ * 它们不是消息的一部分（消息的形状归内核 `AgentNS.Message`），语义只在本仓的存储层里成立。
+ * 出网时带上，客户端就会多出两个它从没给过的字段；而客户端拿去转发给下一个阅读者的那一份，
+ * 也会带着它认不得的两样东西。
+ *
+ * 只有这一处摘：出网那份历史只有这一个出口（有活物走内存那一份，内核那条消息上本来就没有这两格）。
  */
-function withoutKey(row: MessageRow): AgentNS.Message {
-  const { key, ...message } = row;
+function wireMessageOf(row: MessageRow): AgentNS.Message {
+  const { key, answers, ...message } = row;
   return message;
 }
 

@@ -1001,6 +1001,13 @@ function noticeShape(notice) {
  * 一段流该有的四样，逐条打印。`numbers` 是这四条检查各自编号，两段流各有自己的编号。
  */
 function checkSegment(numbers, frames, reply) {
+  // 这一段是「一轮跑起来之后」的那四样，而那一轮之前可能先落着一片 `pending`：投进来的那一句
+  // 还没被取走时内核报的就是它（`TRD.md` §11：状态是循环位置的派生），取件那一拍才落 `running`。
+  // 切片从 `running` 那一片起算 —— 判据一个字没松：第一片仍是带 running 的 state_update。
+  const startsAt = frames.findIndex(
+    (update) => update.sessionUpdate === "state_update" && update.state === "running",
+  );
+  frames = startsAt < 0 ? frames : frames.slice(startsAt);
   console.log(`segment -> ${JSON.stringify(frames)}`);
 
   const [headNumber, chunkNumber, messageNumber, tailNumber] = numbers;
@@ -1234,17 +1241,22 @@ try {
   );
 
   const beforeSecond = turnFrames()[firstEnd];
-  const headOfSecond = turnFrames()[firstEnd + 1];
+  /**
+   * 第二段那几片：这一句投下去先落一片 `pending`（它还没被取走），取件那一拍才落 `running`。
+   * 「一轮以内那四样」从 `running` 起算（`checkSegment` 自己会切）。
+   */
+  const secondHead = turnFrames().slice(firstEnd + 1);
   check(
-    "5.1 第二段紧接在上一段收尾之后：前一条是 idle，这一段第一条是 running —— 轮与轮之间的边界就在这一对",
+    "5.1 第二段紧接在上一段收尾之后：前一条是 idle，这一段先落一片 pending（投进去那一句还没被取走），紧接着 running —— 轮与轮之间的边界就在这一对",
     beforeSecond !== undefined &&
       beforeSecond.sessionUpdate === "state_update" &&
       beforeSecond.state === "idle" &&
-      headOfSecond !== undefined &&
-      headOfSecond.sessionUpdate === "state_update" &&
-      headOfSecond.state === "running",
-    "idle then running, two adjacent frames",
-    `${JSON.stringify(beforeSecond)} then ${JSON.stringify(headOfSecond)}`,
+      secondHead[0]?.sessionUpdate === "state_update" &&
+      secondHead[0].state === "pending" &&
+      secondHead[1]?.sessionUpdate === "state_update" &&
+      secondHead[1].state === "running",
+    "idle, then pending, then running",
+    `${JSON.stringify(beforeSecond)} then ${JSON.stringify(secondHead.slice(0, 2))}`,
   );
 
   const secondEnd = turnEnd(turnFrames(), firstEnd + 1);
@@ -2977,7 +2989,7 @@ try {
     `state_update frames -> early ${seenEarly.frames}, late ${seenLate.frames}; repeats ${JSON.stringify([seenEarly.twice, seenLate.twice])}`,
   );
   check(
-    "16.6 不发重复状态：两条订阅上，state_update 的 state 都没有连着两次同一个值（idle→running→idle→pending→running→idle）",
+    "16.6 不发重复状态：两条订阅上，state_update 的 state 都没有连着两次同一个值（idle→pending→running→idle→pending→running→idle）",
     seenEarly.frames >= 5 && seenEarly.twice.length === 0 && seenLate.twice.length === 0,
     "no two consecutive state_updates carrying the same state",
     JSON.stringify({ early: seenEarly, late: seenLate }),
@@ -3027,12 +3039,12 @@ try {
     `session.list (output gate closed, two queued) -> ${JSON.stringify({ state: gatedView?.state, queued: gatedView?.queued, outputPaused: gatedView?.outputPaused })}`,
   );
   check(
-    '17.2 闸关着投两句：假端点 0 请求，列表那一行是 state "idle"、queued 2、outputPaused true',
+    '17.2 闸关着投两句：假端点 0 请求，列表那一行是 state "pending"（队列里压着两句没被取走）、queued 2、outputPaused true',
     stateFake.requests.length === gatedRequestsBefore &&
-      gatedView?.state === "idle" &&
+      gatedView?.state === "pending" &&
       gatedView.queued === 2 &&
       gatedView.outputPaused === true,
-    "no request, idle with queued 2 and outputPaused true",
+    "no request, pending with queued 2 and outputPaused true",
     JSON.stringify({
       requests: stateFake.requests.length - gatedRequestsBefore,
       state: gatedView?.state,
@@ -3041,17 +3053,17 @@ try {
     }),
   );
 
-  // 闸关着的时候新挂一条订阅：快照仍是 idle（闸不改状态）
+  // 闸关着的时候新挂一条订阅：快照仍是 pending（还有输入没被取走；闸不改状态）
   const gatedStream = subscribeUpdates(clientK, sessionK.id);
   await gatedStream.until(
     () => gatedStream.updates.length > 0,
     "the snapshot frame with the output gate closed",
   );
   check(
-    "17.3 闸关着时新挂的订阅：第一片仍是 state_update idle，不是 running",
+    "17.3 闸关着时新挂的订阅：第一片仍是 state_update pending（队列里压着的那两句），不是 running",
     gatedStream.updates[0]?.sessionUpdate === "state_update" &&
-      gatedStream.updates[0].state === "idle",
-    'a first state_update with state "idle"',
+      gatedStream.updates[0].state === "pending",
+    'a first state_update with state "pending"',
     JSON.stringify(gatedStream.updates[0]),
   );
 
@@ -4168,9 +4180,9 @@ try {
     })}`,
   );
   check(
-    "23.7 排队条数上流：输出闸关着时投两句缓档，changed 那一行的 queued 从 0 变成 2（那一格是条数，与 state 的 pending 不是一回事）",
-    queuedRow?.queued === 2 && queuedWasZero && queuedRow.state === "idle",
-    "queued 0 before the two pushes, then a changed frame with queued 2 while the session is idle",
+    "23.7 排队条数上流：输出闸关着时投两句缓档，changed 那一行的 queued 从 0 变成 2（那一格是条数；state 那一格同时也是 pending —— 还有输入没被取走）",
+    queuedRow?.queued === 2 && queuedWasZero && queuedRow.state === "pending",
+    "queued 0 before the two pushes, then a changed frame with queued 2 while the session reports pending",
     JSON.stringify({ queued: queuedRow?.queued, state: queuedRow?.state, queuedWasZero }),
   );
 

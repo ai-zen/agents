@@ -6,11 +6,12 @@
  * 1. **三档都得在同一条流上出现。** 少一档的那些写法都不会报错：订了这一段的人只看得到一声 `running`
  *    与一声 `idle`，中间那一段（还有输入没被取走）得自己拿排队条数折，而折法不同就把同一种情形画成
  *    两个样子。所以判据不是「`pending` 这一个值出现过」，是**整串状态逐格对**：`idle`（快照）→
- *    `running` → `idle`（本轮收尾）→ `pending`（队列里还压着一句）→ `running` → `idle`。
- * 2. **闸一开始就关着的那种情形，流上报的是内核那一格。** 那种情形里内核的 `state` 一直是 `idle`
- *    （它只在批边界上重算，`Agent.ts` 的 `setState`），而队列里确实压着两句 —— 宿主把两个事实各报
- *    各的：流上那一格说 `idle`，行上那两格说 `queued: 2` / `outputPaused: true`。这一条把两件都钉住，
- *    于是「要不要让内核在这种情形报 `pending`」是一个看得见的决定，不是一处静默的差。
+ *    `pending`（投进来的那一句还没被取走）→ `running` → `idle`（本轮收尾）→ `pending`（队列里还压着一句）→
+ *    `running` → `idle`。
+ * 2. **“还有输入没被取走”那一格不靠批边界才能成立。** 输出闸一开始就关着、一趟都没跑过时投进来的
+ *    那一句，内核的 `state` 也必须是 `pending`（`TRD.md` §11 那一句：`pending` 是「还有输入没被取走」）；
+ *    开闸之后它被取走、跑完，那一格才回 `idle`。两个读数（流上一格、行上 `queued`）说的是同一件事，
+ *    不靠谁替谁改口。
  *
  * 台面是真的：真 `App`、真 `Sessions`、真 ws（`listen`）、真客户端（`connectHostApi`，带着令牌）。
  * 只有模型是一台进程内的替身 —— 它能把一趟答复停在半路，于是「这一轮还在跑的时候投下一句」是
@@ -230,7 +231,7 @@ function statesOf(updates: readonly StateUpdate[]): string[] {
 }
 
 describe("session.update 上那三档状态", () => {
-  it("三档都在同一条流上：idle 快照 → running → idle 收尾 → pending → running → idle", async () => {
+  it("三档都在同一条流上：idle 快照 → pending → running → idle 收尾 → pending → running → idle", async () => {
     const { api, sessionId } = await hostWithSession();
     const { updates } = await watch(api, sessionId);
 
@@ -253,7 +254,17 @@ describe("session.update 上那三档状态", () => {
       "两批都收尾",
     );
 
-    expect(statesOf(updates)).toEqual(["idle", "running", "idle", "pending", "running", "idle"]);
+    // 开头的 `pending` 是投进来的那一句：它还没被取走，内核那一格就先落到 pending，下一拍取件才摋
+    // 成 `working`（`TRD.md` §11：状态是循环位置的派生）
+    expect(statesOf(updates)).toEqual([
+      "idle",
+      "pending",
+      "running",
+      "idle",
+      "pending",
+      "running",
+      "idle",
+    ]);
     // 收尾那两片带着本轮为什么停下（快照那一片不带，它是当时那一格，不是一段的尾）
     const idles = updates.filter((update) => update.state === "idle");
     expect(idles[0]?.stopReason).toBeUndefined();
@@ -261,28 +272,37 @@ describe("session.update 上那三档状态", () => {
     expect(idles[2]?.stopReason).toBe("end_turn");
   }, 30_000);
 
-  it("输出闸一开始就关着：流上报的是内核那一格（idle），队列那两句在行上", async () => {
+  it("输出闸一开始就关着：队列里压着一条 → pending；开闸跑完 → idle", async () => {
     const { api, sessionId } = await hostWithSession();
 
-    // 闸先关，再投 —— 这两句因此一句都不会被取走（一趟都没有跑过）
+    // 闸先关，再投 —— 这一句因此不会被取走（一趟都没有跑过）
     await api["session.gates"].mutate({ sessionId, outputPaused: true });
-    await api["session.push"].mutate({ sessionId, content: "压着的第一句" });
-    await api["session.push"].mutate({ sessionId, content: "压着的第二句" });
+    await api["session.push"].mutate({ sessionId, content: "压着的那一句" });
 
     const { updates } = await watch(api, sessionId);
     await until(() => updates.length > 0, "the snapshot frame");
 
-    // 流上那一格：内核只在批边界上重算状态，而一趟都没有跑过，于是它是 idle
-    expect(statesOf(updates)).toEqual(["idle"]);
-    // 行上那两格：队列里确实压着两句，闸也确实关着（两个事实各报各的，谁也不替谁改口）
+    // 流上那一格：队列里压着一句没被取走，所以是 pending —— 「一趟都没跑过」不改这一格，
+    // 因为这一格说的是「还有输入没被取走」（`TRD.md` §11），不是「上一批什么时候跑的」
+    expect(statesOf(updates)).toEqual(["pending"]);
+    // 行上那两格说的是同一件事：排队一条、闸关着、状态 pending
     const openedSession = await api["session.open"].query({ sessionId });
-    expect(openedSession.session.queued).toBe(2);
+    expect(openedSession.session.queued).toBe(1);
     expect(openedSession.session.outputPaused).toBe(true);
-    expect(openedSession.session.state).toBe("idle");
+    expect(openedSession.session.state).toBe("pending");
 
-    // 没有哪一批开跑过，也没有新的状态片来改口
+    // 没有哪一批开跑过（闸关着），也没有新的状态片来改口
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(holding.calls).toBe(0);
-    expect(statesOf(updates)).toEqual(["idle"]);
+    expect(statesOf(updates)).toEqual(["pending"]);
+
+    // 开闸：压着那一句被取走、跑完，这一格才回 idle
+    await api["session.continue"].mutate({ sessionId });
+    await until(() => statesOf(updates).includes("idle"), "开闸之后那一轮跑完");
+    expect(statesOf(updates)).toEqual(["pending", "running", "idle"]);
+    expect(holding.calls).toBe(1);
+    const settled = await api["session.open"].query({ sessionId });
+    expect(settled.session.queued).toBe(0);
+    expect(settled.session.state).toBe("idle");
   }, 30_000);
 });

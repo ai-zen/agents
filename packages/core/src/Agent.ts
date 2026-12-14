@@ -417,12 +417,14 @@ export interface AgentEvents {
  * 本函数只排列字段，不生成值：`createdAt` 与 `messageId` 都由调用方提供。新投递给出当前时刻与新
  * 生成的 id，恢复则给出存档中的那两个值。于是同一种形状承担两套语义，而代码只有这一份。
  *
- * 没有正文的条目即 `AgentNS.InboxKey`：它不会写入 messages 成为消息，因此没有 `messageId`、没有
- * `source`，`priority` 固定为 `low`。
+ * 没有正文的条目即 `AgentNS.InboxKey`：它不会写入 messages 成为消息，因此没有 `source`，`priority`
+ * 固定为 `low`；它身上那一格 `messageId` 指的是「历史里已经有的那一条」—— 不拿它写消息，只让取件
+ * 那一声（`inbox-taken`）能指名「这一把唤醒取的是哪一条」。没有它，宿主就分不出一条唤醒被取走过
+ * 没有，只能拿时刻先后去猜。
  */
 function toInboxEntry(
   fields:
-    | { createdAt: string; priority: "low"; content?: undefined }
+    | { createdAt: string; priority: "low"; content?: undefined; messageId?: string }
     | {
         createdAt: string;
         priority: "high" | "low";
@@ -432,7 +434,12 @@ function toInboxEntry(
       },
 ): AgentNS.InboxEntry {
   if (fields.content === undefined) {
-    return { createdAt: fields.createdAt, priority: "low", content: undefined };
+    return {
+      messageId: fields.messageId,
+      createdAt: fields.createdAt,
+      priority: "low",
+      content: undefined,
+    };
   }
   return {
     messageId: fields.messageId,
@@ -1115,6 +1122,9 @@ export class Agent extends AgentContext {
       throw error;
     }
 
+    // 队列变了，状态那一格是循环位置对队列的派生，跟着重算（报出去的是 `pending`，不是 `idle`）
+    this.refreshStateFromInbox();
+
     // 进队就是一次变化：持久化接在 `inboxAdded` 上。抛出去的那两种不是变化
     this.emit("inbox-added", { agent: this, entry });
   }
@@ -1170,6 +1180,9 @@ export class Agent extends AgentContext {
       }
       throw error;
     }
+
+    // 与 `send()` 同一处派生：放回来的那几条同样是「还没被取走的输入」
+    this.refreshStateFromInbox();
   }
 
   /**
@@ -1270,7 +1283,13 @@ export class Agent extends AgentContext {
    */
   clearInbox(): AgentNS.InboxEntry[] {
     const entries = this.inbox.clear();
-    if (entries.length) this.emit("inbox-cleared", { agent: this, entries });
+    if (entries.length) {
+      // 排着的都作废了，那一格重新算一次（一条不剩就是 `idle`），不留在 `pending` 上。
+      // 硬着陆（`kill()`）里那一批不算：那一段已经在收尾路上，`state` 由 `markDead()` 直接落成
+      // `idle`（绕开 `setState` 的理由写在那里：终结之后不该再发状态变化，更不该再跑 `onIdle`）
+      if (!this.killed) this.refreshStateFromInbox();
+      this.emit("inbox-cleared", { agent: this, entries });
+    }
     return entries;
   }
 
@@ -1369,6 +1388,10 @@ export class Agent extends AgentContext {
    * `state` 那一格不由 `isInboxOutputPaused` 决定：取到一批就是 `working`；本批跑完，队列真空报
    * `idle`、还剩几条报 `pending` —— 哪怕那个开关还开着。两处状态各报各的，于是「暂停取走期间投进来
    * 的那批跑完了，但队列里还压着」与「仍旧暂停取走」两件事都报得出来。
+   *
+   * 批与批之间那一格也不只由这一趟算：队列一变（投进来一条、排着的被作废）就重算一次
+   *（{@link refreshStateFromInbox}），于是输出闸一开始就关着、一趟都没跑过时，投进来的那几句也是
+   * `pending`，不必等一个永远不会来的批边界。
    *
    * 已取出的那批算已经开始：`pauseInboxOutput()` 从下一批生效，不把它收回。它可能已经落了消息、跑了
    * 一半工具，放回队头只会造成重复写进 messages。要立刻停就用 `abort`。
@@ -1818,10 +1841,28 @@ export class Agent extends AgentContext {
   }
 
   /**
+   * 队列变了（进了一条 / 排着的被作废）：`state` 跟着重算 —— `send()` / `restore()` / `clearInbox()` 三处。
+   *
+   * 为什么要有这一步：`state` 是循环位置的派生（`TRD.md` §11），而那一格讲的是「还有输入没被取走」
+   * ——那条队列的变化不止外循环一个地方：进了一条、排着的被作废、外循环取走一批。只在批边界上
+   * 重算的话，输出闸一开始就关着、一趟都没跑过时投进来的那几句永远等不到一个批边界，队列里压着两句
+   * 而这一格说 `idle`；清空之后反过来，一条不剩了而这一格还停在 `pending` 上。
+   *
+   * 跑着的时候不重算（`working`）：那与队列里多了几条、清了没有都无关，本批收尾那一拍由外循环尾
+   * 自己报。翻转取走开关（`pauseInboxOutput` / `resumeInboxOutput`）也不经过这里 ——「暂停取件」与
+   * 「还有输入没被取走」是两件事，各有自己的事件。
+   */
+  private refreshStateFromInbox(): void {
+    if (this.state === "working") return;
+    this.setState(this.inbox.size === 0 ? "idle" : "pending");
+  }
+
+  /**
    * 换一格（只换 `state` 这一处；取不取走走 `output:paused` / `output:resumed`，不从这里过）。
    *
-   * 没有「重算状态」这一步，置位只有三处：字段初值就是 `idle`、外循环头（取到一批）是
-   * `working`、外循环尾（队列空了报 `idle`，还剩几条报 `pending`）。`pauseInboxOutput` /
+   * 置位只有四处，算式只有一条（队列空不空 / 这一批在不在跑）：字段初值就是 `idle`、外循环头
+   * （取到一批）是 `working`、外循环尾（队列空了报 `idle`，还剩几条报 `pending`）、以及队列那一刻的
+   * 变化（{@link refreshStateFromInbox}：进了一条、或者排着的被作废）。`pauseInboxOutput` /
    * `resumeInboxOutput` / `abort` 一格都不置，它们只翻那个开关。
    *
    * 事件按到达值分名（`idle` / `pending` / `working`），于是「等到某一格」就是订那一类事件，不需要
