@@ -8,7 +8,7 @@
 
 状态五档：**符合**（TRD 那一句在代码里成立）、**部分**（一半在，差的那一半写在第五列）、**不符**（代码做的是另一件事）、**未实现**（那一句要的东西一样都没有）、**已作废**（TRD 自己押后或已被后一条裁定取代，不算缺口）。
 
-今天的读数：主表 166 行 —— 符合 114、部分 35、不符 15、未实现 2、已作废 0。
+今天的读数：主表 166 行 —— 符合 113、部分 36、不符 15、未实现 2、已作废 0。
 
 与另外几册的分工：
 
@@ -55,7 +55,7 @@
 | §3.1-3 生命周期 | `start()` / `stop()` | `App.start()`（读配置、定义、MCP）；`App.stop()` 走 `settle()`（`App.ts:292-296`，`settle()` 本体在 `:306-309`：先 `sessions.closeAll()` 再 `mcpConnections.disconnectAll()`），`stopping` 那一格保证第二次拿到同一句 promise | 符合 | — |
 | §3.1-4 不挂匿名订阅、不做跨域编排 | 跨域动作属于各自的活物或模块 | 全仓 `app.on(` / `events.on(` 零调用；但 `App.settle()` 直接编排会话域与 MCP 两个域 | 部分 | 停机那一处的次序是一次跨域编排：要么认它属于生命周期（次序有理由，写在同一处注释），要么把它搬进一个模块 |
 | §3.2-1 `AppDeps` 只放外部世界 | 六格白名单 | 见 §1.1-4 | 不符 | 同 §1.1-4 |
-| §3.2-2 `fetch` 今天三处直接调 | 素材上传、`download_file`、`messages` 方言 | 六个调用点五个文件：`asset/filesApi.ts:60`、`models/EndpointModel.ts:213`、`builtin/GenerateImageTool.ts:160` 与 `:228`、`builtin/DownloadFileTool.ts:75`、`host/lifecycle.ts:259` | 部分 | 数比 TRD 多（升级问 registry 那一处、图片工具的第二处）；性质不变：要落 `fetch` 就得同时改这几处 |
+| §3.2-2 `fetch` 今天三处直接调 | 素材上传、`download_file`、`messages` 方言 | 六个调用点四个文件：`models/EndpointModel.ts:202`（流那一趟）与 `:225`（一问一答）、`builtin/GenerateImageTool.ts:162` 与 `:235`、`builtin/DownloadFileTool.ts:83`、`plugins/upgrades/Upgrades.ts:174` | 部分 | 数比 TRD 多（升级问 registry 那一处、图片工具的第二处）；「素材上传」那一处 v4 不做（`§7`：不补传），`asset/filesApi.ts` 已删；性质不变：要落 `fetch` 就得同时改这几处 |
 | §3.3-1 类型名一律 `<类名>Deps` | 名字与类名一一对上 | 29 处 `Pick<App, …>` 都叫 `<类名>Deps`；两个例外 `SkillDeps`（类叫 `SkillSource`）、`SubAgentDeps`（类叫 `SubAgentSource`） | 部分 | 名字与类名对不上的是那两处 |
 | §3.3-2 内容一律是对 `App` 的类型体操 | 不手写第二份清单 | 同 §1.1-2：29 处 `Pick<App, …>`，2 处整根 | 部分 | 那两处不是类型体操，是整根；「根缺不缺格」在那两处从类型上看不出来 |
 | §3.3-3 域成员是公开只读入口 | `Pick` 挑不出的私有成员说明根关门了 | 域成员都是 `readonly`；`App.provide()`（`App.ts:338-343`）往根上挂新格时写的是 `(this as unknown as Record<string, unknown>)[name] = value` | 部分 | `app.handoff` 这一格在类型上不存在（`Pick<App, "handoff">` 挑不到），读它只能靠 `as` —— 模块挂上去之后类型链不上，这正是 §3.3 那句要防的情形 |
@@ -147,9 +147,9 @@
 | §7-2 `ModelDeclaration` 是一名模型的事实 | 窗口、输出上限、模态、发不发工具调用、思考档位与回来形式 | `packages/core/src/Model.ts` 的 `ModelDeclaration` | 符合 | — |
 | §7-3 三级解析只有一处 | 会话级覆盖 > 定义 > 全局默认 | `models/resolveModel.ts` 的 `resolveModel()` | 符合 | — |
 | §7-4 `AgentNS` 与模型无关 | 产出侧只交 `{ type: "image", assetId, … }` | `packages/core/src/AgentNS.ts` 的 `AssetImageSection`：六格 `type` / `assetId` / `mimeType?` / `width?` / `height?` / `label?`（`TRD §7` 那一串逐格对得上；后三格这一轮才补，之前只有前四格）；builtin 工具与 MCP 那一路交 `AgentNS` 段，不判模型；从一行素材摆出那一段只一处（`asset/records.ts` 的 `imageSectionOf`，生成图 / MCP / `view_image` 三条产出路都走它），量不出来的宽高与没有的名字就不给那两格 | 符合 | — |
-| §7-5 素材与端点一张表 | `(assetId, endpointId) → fileId`；有结论就跳过 | `asset/Assets.ts` 的 `fileIdOf()` / `putFileId()` / `uploadMissing()`（已有的不重传） | 符合 | — |
+| §7-5 素材与端点一张表 | `(assetId, endpointId) → fileId`；有结论就跳过 | `store/Store.ts` 的 `AssetsStore` 两格（`putFile` / `fileIdOf`），两个实现 `MemoryStore` / `SqliteStore`；读口在 `asset/Assets.ts` 的 `fileIdOf()` | 部分 | **写入者一个都没有**：`§7` 不补传，产出侧今天也不上传，于是那一格恒为 `undefined`、出网一律内联 base64（请参见 `ACCEPTANCE.md` 7.9 那一行的判词）。两格与读口照 `§4.3` 留着：将来哪个产出侧真拿到了 `fileId` 就往那里写 |
 | §7-6 请求体由方言转换，没有「出网副本」这个类型 | 方言是同步的，不做 IO | `models/dialects.ts`：只有 `formatParams` / `formatReasoningLevel` 两个覆盖点，没有 `await` | 符合 | — |
-| §7-7 出网那一刻零 IO | 查到 `fileId` 发 `file` 块，查不到拼 base64；模型收不了图换成文本；不补传、不降级 | `asset/transport.ts` 的 `deps.assets.fileIdOf(...)`（只读内存）+ `onInnerLoopStart` 里就地替换那几段 | 符合 | — |
+| §7-7 出网那一刻零 IO | 查到 `fileId` 发 `file` 块，查不到拼 base64；模型收不了图换成文本；不补传、不降级 | `asset/transport.ts` 的 `deps.assets.fileIdOf(...)`（读库里那一格，同步）+ `onInnerLoopStart` 里就地替换那几段；判据 `packages/sdk/src/asset/upload.test.ts` 第一条（盘上带 `capabilities.filesApi: true` 的老配置 → 一个 `/files` 请求都没有、请求体里是 base64 的 `image_url`） | 符合 | — |
 | §7-8 前缀缓存两件事 | 同一 (资产, 端点) 请求体逐字节相同；消息按字段白名单重建 | 白名单在三个族的出网建体那一处（`ChatCompletionsModel.wireSection` / `ResponsesModel.formatContent` / `MessagesModel.wireSection`，本地的消息 id、时间、用量不出去）；图片段上的三格本地字段（`width` / `height` / `label`）同此 —— 一段都是现摆的新对象，不摊原段，三个族各自那一处都写着为什么不（`asset/transport.ts` 的文档头也是同一句），守卫是 `packages/sdk/src/asset/sections.test.ts` 第二条（三个族各发一次真请求、递归扫请求体的键） | 部分 | 白名单仍没有一处共用的「出网字段」表，三个族各自建体（改一处漏两处）；这一轮把那一块补成「三个族都被一条用例扫住」，结构没变 |
 
 ### §8 工具（5 条）
@@ -234,7 +234,7 @@
 
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
-| §15 素材内存缓存的上界与淘汰 | 按活着的会话引用集合算，还是一律不淘汰 —— 待定 | `asset/Assets.ts` 的 `bytes`（按 `assetId`）与 `fileIds`（按「资产 + 端点」）两处缓存，只有 `forget()` 那一处清 | 未实现 | 上界与淘汰策略都还没定；今天取的是「一律不淘汰」，重启之后靠唤醒时的 `uploadMissing()` 重填 |
+| §15 素材内存缓存的上界与淘汰 | 按活着的会话引用集合算，还是一律不淘汰 —— 待定 | `asset/Assets.ts` 的 `bytes`（按 `assetId`）那一处缓存，只有 `forget()` 那一处清 | 未实现 | 上界与淘汰策略都还没定；今天取的是「一律不淘汰」，重启之后靠唤醒时的 `remember()` 填 |
 
 ### §16 非目标（4 条）
 
@@ -296,7 +296,7 @@
 7. **§3.1-6 / §8-3 `app.log` 不存在 —— 不符。** 全仓零命中；TRD 正文一处指它（§8）一处不认它（§3.2）。
 8. **§6.3-2 阶段名没有命名空间 —— 不符。** 裸钩子名，模块开不了自己的阶段。
 9. **§4.3-5 `sessions` 的 `ext` 列与「核心格是真列」 —— 不符。** `id` + `payload` + 四条生成列。
-10. **§5.4-3 自动刷新 —— 已落（原来判的是「未实现」）。** 三档在 `plugins/auto-refresh/index.ts`（`innerLoopStart` / `outerLoopStart` 两条中间件，档位派发那一刻现读 `config.json` 的 `autoRefreshTools`）；重装那一半在 `session/Sessions.ts` 的 `reassemble()` 与 `workspace/reload.ts:229`。形状上的一处偏差（`off` 档两档中间件仍挂着、不是「一行都不挂」）记在 §5.4-3 那一行的第五格，不写成「符合 TRD 的字面」。
+10. **§5.4-3 自动刷新 —— 已落（原来判的是「未实现」）。** 三档在 `plugins/auto-refresh/index.ts`（`innerLoopStart` / `outerLoopStart` 两条中间件，档位派发那一刻现读 `config.json` 的 `autoRefreshTools`）；重装那一半在 `session/Sessions.ts` 的 `reassemble()` 与 `workspace/reload.ts:267`。形状上的一处偏差（`off` 档两档中间件仍挂着、不是「一行都不挂」）记在 §5.4-3 那一行的第五格，不写成「符合 TRD 的字面」。
 11. **§10-10 契约冻结没有机制 —— 未实现。** 表是一份 `as const`，没有冻结判据、没有盯形状的用例。
 12. **§12-2 子命令五个对四个 —— 不符。** 多 `acp`；`token` 这一支今天三支都真跑（`create` / `list` / `revoke`，`host/cli.ts:221` 的 `runToken`）。
 13. **§12-4 出厂清单在 sdk —— 不符。** 端点、模型、图片模型、出厂定义、重置全在 `sdk/src/config/`。
@@ -390,7 +390,7 @@
 6. **§13 的预算（原第 10 条）**：`mcp` 与 `server-client` 各五个用例文件，落在 §13 那句「装配与连接那两处放宽」的覆盖范围里，**判不砍**（§13 明确写了不设覆盖率门槛，那个数字是描述不是上限）。
 7. **§1.2 与 §6.1 / §14 的登记表（原第 2 条）**：**一个有真消费者就算有人在用** —— `events` 的 `crash`、`routes.register` 的交接那三条、`provide` 的五颗都留着；§6.5 要删的是「没有消费者的将来可能有用」，不是「只有一个消费者的」。
 8. **`workspace.reload` 回执里那三处模块名（本轮新裁）**：仓主一句「reload 的其实有没有回执根本不重要」定了方向 —— **不为回执设计任何东西**。做法是让 MCP 自己订阅 `workspace.refreshed`（§6.1 的 `on` 口）重读自己那几份，`reload.ts` 不再按名字取模块、回执里 `reread.mcp` / `disconnected` / `errors[].stage` 的 `mcp` 那一档一并去掉，客户端那两句文案跟着删。判据不是回执长什么样，而是**核心不再认识模块名**，且刷新之后 MCP 清单照样重读、连接表照样对账。
-9. **§1.1 与 §3.2 的互斥（原第 1 条）**：**今天不互斥了，代码即答案** —— §3.2 那五格（`clock` / `ids` / `log` / `fetch` / `serve`）都在 `AppDeps` 上（可选 + 各自的默认实现在 `app/ports.ts`），调用点全走根（`asset/filesApi.ts`、三个工具、`plugins/upgrades` 拿的都是注入的那一份）。§3.2 那句「`fetch` 在上一轮没有落地」是**冻结时刻的记录**：落它要改的三处那时确实还在直接调全局，今天改完了。全局调用只剩一处：`server-client/hostClient.ts:308` 的 `lostAt = Date.now()` —— 客户端那一侧不持 `App`、拿不到 `AppDeps`，要落它得给客户端开一格钟（记在 `TODO.md` 第二节，本轮不动）。
+9. **§1.1 与 §3.2 的互斥（原第 1 条）**：**今天不互斥了，代码即答案** —— §3.2 那五格（`clock` / `ids` / `log` / `fetch` / `serve`）都在 `AppDeps` 上（可选 + 各自的默认实现在 `app/ports.ts`），调用点全走根（三个工具、`plugins/upgrades` 拿的都是注入的那一份）。§3.2 那句「`fetch` 在上一轮没有落地」是**冻结时刻的记录**：落它要改的三处那时确实还在直接调全局，今天改完了。全局调用只剩一处：`server-client/hostClient.ts:308` 的 `lostAt = Date.now()` —— 客户端那一侧不持 `App`、拿不到 `AppDeps`，要落它得给客户端开一格钟（记在 `TODO.md` 第二节，本轮不动）。
 10. **§4.2 定义上两条阈值（原第 7 条）**：**判「该改」，但不在本轮动。** TRD `§4.2` 说得清楚：`AgentDefinition` 那两条阈值属于扩展字段、由模块声明、不装模块那几格就不存在；今天它们是定义上的核心格（`definition/Definitions.ts` 的 `TokenThresholds`、`definition/fields.ts` 的校验、`definition/edits.ts` 的写口都当它是必填）。改它要同时动：定义读写、`handoff` / `guard` 两颗模块的认领、盘上老 `agents/*.json` 的读时迁移、以及「两条阈值必填」那条判据（改成「装了模块才要求」）。这一轮的价值已经落在「插件机制按 TRD 做出来 + 客户端全链路打通」上，再改用户盘上的形状会把收尾搅浑；**记在 `TODO.md` 第二节作为下一轮的第一件**。
 11. **`plugins/unknown-tool-hint` 不进 §9 那张表**：它是**插件不是模块** —— 只挂 `app.pipeline("unknownTool")`，不 `provide`、不 `routes.register`、不 `on`，根上没有 `app.<名字>` 这一格，而 §9 收的是具名服务。它算不算存量也不由那张表说了算：旧版真跑过（`reference/agents/packages/sdk/src/agent-plugins/UnknownToolHintPlugin.ts:1-53`），按 `prd/00-frame.md` 硬规矩 1 是存量行为，出处已经补进行为账（`ACCEPTANCE.md` 5.24），代码一行未动。
 
