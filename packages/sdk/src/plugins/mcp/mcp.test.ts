@@ -24,8 +24,8 @@ import {
   type McpTestbed,
 } from "../../test-support/mcp.js";
 import { Mcp } from "./Mcp.js";
-import { mcpFilePath } from "../../mcp/discover.js";
-import { mcpSource } from "../../mcp/McpSource.js";
+import { mcpFilePath } from "./discover.js";
+import { mcpSource } from "./McpSource.js";
 
 /** 每一条用例一份台面（自己的临时目录、自己的连接表）；跑完一起收 */
 const beds: McpTestbed[] = [];

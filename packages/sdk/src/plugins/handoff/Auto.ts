@@ -25,9 +25,9 @@
  */
 import type { LifecycleContext } from "@ai-zen/agents-core";
 
-import type { App } from "../app/App.js";
-import { lastPromptTokens } from "../session/usage.js";
-import { describe } from "../shared/document.js";
+import type { App } from "../../app/App.js";
+import { lastPromptTokens } from "../../session/usage.js";
+import { describe } from "../../shared/document.js";
 import { askThenHandoff, hasDeclinedHandoff } from "./Ask.js";
 import { handoffCellsOf } from "./cells.js";
 import { HANDOFF_FAILED_NOTICE_CODE, startDocument } from "./Document.js";
@@ -101,7 +101,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const used = lastPromptTokens(agent.messages);
       if (used === undefined) return undefined;
 
-      // ③ 两条线现读：行上 > 定义 > 出厂，唯一那一处（`handoff/thresholds.ts`）。那两处入口就是
+      // ③ 两条线现读：行上 > 定义 > 出厂，唯一那一处（`plugins/handoff/thresholds.ts`）。那两处入口就是
       //    「读定义」与「按 id 读一行」，`rows: app.sessions` 让会话域自己按 id 现读
       const lines = thresholdsOf({ definitions: app.definitions, rows: app.sessions }, target);
       // **严格大于**（旧版 `:125` 的 `promptTokens <= handoffTokens` 就返回）：等于线不算越线

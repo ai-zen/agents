@@ -60,16 +60,16 @@ export {
   HANDOFF_EXT_KEY,
   handoffCellsOf,
   handoffCellsSchema,
-} from "./handoff/cells.js";
-export type { HandoffCells } from "./handoff/cells.js";
-export { autoHandoffHooks } from "./handoff/Auto.js";
-export type { AutoHandoffDeps, AutoHandoffTarget } from "./handoff/Auto.js";
+} from "./plugins/handoff/cells.js";
+export type { HandoffCells } from "./plugins/handoff/cells.js";
+export { autoHandoffHooks } from "./plugins/handoff/Auto.js";
+export type { AutoHandoffDeps, AutoHandoffTarget } from "./plugins/handoff/Auto.js";
 /**
  * 交接那一趟的门（门 + 结果两件事 + 四格结局）：`arm` / `disarm` 用同一实例 + 开关，不给插件数组添
  * 第二份（关闸不在这里，归 `Document.runDocument`）。
  */
-export { HandoffGate } from "./handoff/Gate.js";
-export type { SelfHandoffOutcome, SelfHandoffWatch } from "./handoff/Gate.js";
+export { HandoffGate } from "./plugins/handoff/Gate.js";
+export type { SelfHandoffOutcome, SelfHandoffWatch } from "./plugins/handoff/Gate.js";
 export {
   cancelDocument,
   createHandoffFileName,
@@ -88,15 +88,15 @@ export {
   serializeMessages,
   startDocument,
   writeDocument,
-} from "./handoff/Document.js";
+} from "./plugins/handoff/Document.js";
 export type {
   DocumentDeps,
   DocumentOutcome,
   DocumentRequest,
   HandoffKind,
   HandoffMode,
-} from "./handoff/Document.js";
-export { handoffHandlers, handoffProcedures } from "./handoff/procedures.js";
+} from "./plugins/handoff/Document.js";
+export { handoffHandlers, handoffProcedures } from "./plugins/handoff/procedures.js";
 /**
  * 换手那一档（`kind: "swap"`）落库那一段：存档行、改挂、新记忆、那一批示人的两件事。
  * 换记忆只有这一个出口 —— 别处再写一遍 `messages.splice` / `reassign`，两处的次序迟早会不一样。
@@ -109,8 +109,8 @@ export {
   HANDOFF_RESUME_SOURCE_LABEL,
   rollbackSwap,
   traceBeforeSwap,
-} from "./handoff/Swap.js";
-export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./handoff/Swap.js";
+} from "./plugins/handoff/Swap.js";
+export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./plugins/handoff/Swap.js";
 /** 子代理那一域：一条带 `function` 的定义就是一把可被委派的工具（见 `subagents/SubAgent.ts`） */
 export { subAgentSource } from "./subagents/SubAgentSource.js";
 export type { SubAgentDeps } from "./subagents/SubAgentSource.js";
@@ -125,8 +125,8 @@ export { hardLineOf } from "./shared/hardLine.js";
 export { configTranslator, createTranslator, languageOf } from "./i18n/index.js";
 export type { Language, Translator } from "./i18n/index.js";
 
-export { thresholdsOf } from "./handoff/thresholds.js";
-export type { ThresholdTarget, ThresholdsDeps } from "./handoff/thresholds.js";
+export { thresholdsOf } from "./plugins/handoff/thresholds.js";
+export type { ThresholdTarget, ThresholdsDeps } from "./plugins/handoff/thresholds.js";
 export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
 export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
 export { Credentials } from "./credential/Credentials.js";
@@ -196,9 +196,9 @@ export { hostApiOf, HostApiMismatch } from "./server-client/hostApi.js";
 export type { HostApi, HostTransport } from "./server-client/hostApi.js";
 export type { AppEvent, AppEventName, EventHandler } from "./events.js";
 export { Events } from "./events.js";
-export { McpConfig } from "./mcp/McpConfig.js";
-export type { McpConfigDeps } from "./mcp/McpConfig.js";
-export { McpConnections } from "./mcp/McpConnections.js";
+export { McpConfig } from "./plugins/mcp/McpConfig.js";
+export type { McpConfigDeps } from "./plugins/mcp/McpConfig.js";
+export { McpConnections } from "./plugins/mcp/McpConnections.js";
 export type {
   McpConnectionDeps,
   McpConnectionState,
@@ -207,11 +207,11 @@ export type {
   McpSkillDef,
   McpSkillFileDef,
   McpToolDef,
-} from "./mcp/McpConnections.js";
-export { mcpSource } from "./mcp/McpSource.js";
-export type { McpSourceDeps } from "./mcp/McpSource.js";
-export { CALL_MCP_TOOL, LOAD_MCP_TOOL, READ_MCP_RESOURCE_TOOL } from "./mcp/mcpTools.js";
-export { MCP_LAYERS, MCP_WRITABLE_LAYERS } from "./mcp/records.js";
+} from "./plugins/mcp/McpConnections.js";
+export { mcpSource } from "./plugins/mcp/McpSource.js";
+export type { McpSourceDeps } from "./plugins/mcp/McpSource.js";
+export { CALL_MCP_TOOL, LOAD_MCP_TOOL, READ_MCP_RESOURCE_TOOL } from "./plugins/mcp/mcpTools.js";
+export { MCP_LAYERS, MCP_WRITABLE_LAYERS } from "./plugins/mcp/records.js";
 export type {
   McpConnectable,
   McpEntry,
@@ -220,8 +220,8 @@ export type {
   McpServer,
   McpTransport,
   McpWriteResult,
-} from "./mcp/records.js";
-export type { McpFile } from "./mcp/discover.js";
+} from "./plugins/mcp/records.js";
+export type { McpFile } from "./plugins/mcp/discover.js";
 export { ChatCompletionsModel } from "./models/ChatCompletionsModel.js";
 export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.js";
 export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";

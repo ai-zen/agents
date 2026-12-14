@@ -265,7 +265,7 @@ function statusMessageOf(outcome: TaskOutcome<unknown>): string | undefined {
   return outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;
 }
 
-/** 记一句：与 `mcp/McpConnections.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
+/** 记一句：与 `plugins/mcp/McpConnections.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
 function warn(line: string): void {
   process.stderr.write(`[mcp] ${line}\n`);
 }

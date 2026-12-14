@@ -18,7 +18,7 @@
  */
 import { z } from "zod";
 
-import type { RowCells } from "../app/Rows.js";
+import type { RowCells } from "../../app/Rows.js";
 
 /** 这一袋 JSON 里由交接认领的那一个键（`ext.handoff`） */
 export const HANDOFF_EXT_KEY = "handoff";
@@ -125,6 +125,6 @@ export const handoffRowCells: RowCells = {
  * 用声明合并而不是让 `records.ts` import 这里：核心文件不许出现模块名（§9 末句），而客户端读的
  * `row.autoHandoff` 这一格又必须留在类型里。合并让这两条同时成立 —— 谁认领谁自己写上去。
  */
-declare module "../session/records.js" {
+declare module "../../session/records.js" {
   interface SessionWireCells extends HandoffCells {}
 }

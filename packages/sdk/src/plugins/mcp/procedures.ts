@@ -24,10 +24,10 @@
  */
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
-import type { App } from "../app/App.js";
-import { Mcp } from "../plugins/mcp/Mcp.js";
-import { HostError } from "../shared/hostError.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../../api/Procedures.js";
+import type { App } from "../../app/App.js";
+import { Mcp } from "./Mcp.js";
+import { HostError } from "../../shared/hostError.js";
 import type { McpEntry, McpServer, McpWriteResult } from "./records.js";
 
 /**

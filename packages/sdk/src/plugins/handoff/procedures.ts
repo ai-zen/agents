@@ -11,7 +11,7 @@
  * 核心表里）—— **线上名字、入参、出参一格没改**，变的只是这条名字由谁登记：不装 `handoff` 这一颗
  * 插件，这条过程就真的不存在（`§9` 末句），而客户端那一侧一个字都不用动。
  *
- * 这一档两档都在：`document` 只写文档（片一那一路），`swap` 写完再把记忆换掉（`handoff/Swap.ts`）。
+ * 这一档两档都在：`document` 只写文档（片一那一路），`swap` 写完再把记忆换掉（`plugins/handoff/Swap.ts`）。
  * 两档的入参、判据、交接态、取消口完全一样 —— 分岔只在写完之后那一步，所以这里也不分成两条过程：
  * 调用方挑的是同一件事的两个程度，不是两件事。
  *
@@ -21,10 +21,10 @@
  */
 import { z } from "zod";
 
-import { procedure, type HandlersOf } from "../api/Procedures.js";
-import type { App } from "../app/App.js";
-import { sessionWireRowSchema } from "../session/records.js";
-import { Handoff } from "../plugins/handoff/Handoff.js";
+import { procedure, type HandlersOf } from "../../api/Procedures.js";
+import type { App } from "../../app/App.js";
+import { sessionWireRowSchema } from "../../session/records.js";
+import { Handoff } from "./Handoff.js";
 import { cancelDocument, startDocument } from "./Document.js";
 
 /**

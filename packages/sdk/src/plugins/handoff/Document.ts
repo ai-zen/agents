@@ -2,7 +2,7 @@
  * 交接文档那一档（`kind: "document"`）：只产出一份 `.md`，记忆、存档会话、Agent 身份一个字节都不动。
  *
  * 换手那一档（`kind: "swap"`）写完文档之后还要把记忆换掉 —— 「写文档」那一段与这一档共用（`writeDocument`），
- * 「换记忆」那一段在 `handoff/Swap.ts`（取旧记忆 → 建存档行 → 改挂 → 写新记忆 → 发帧），两档的分岔与
+ * 「换记忆」那一段在 `plugins/handoff/Swap.ts`（取旧记忆 → 建存档行 → 改挂 → 写新记忆 → 发帧），两档的分岔与
  * 整趟的收口在这一处（`startDocument` / `runDocument`）。
  *
  * 两种执行者（旧版 `reference/agents/packages/sdk/src/runtime/HandoffService.ts:17-27` 那段话）：
@@ -29,16 +29,16 @@ import { dirname, join } from "node:path";
 
 import { AgentNS, generateMessageId } from "@ai-zen/agents-core";
 
-import type { App } from "../app/App.js";
-import { WriteTool } from "../builtin/WriteTool.js";
-import { EndpointModel } from "../models/EndpointModel.js";
-import { discoverSkills } from "../skills/discover.js";
-import { skillDirs } from "../skills/SkillSource.js";
-import type { Session } from "../session/Session.js";
-import type { SessionRow } from "../session/records.js";
-import { describe } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
-import type { Store } from "../store/Store.js";
+import type { App } from "../../app/App.js";
+import { WriteTool } from "../../builtin/WriteTool.js";
+import { EndpointModel } from "../../models/EndpointModel.js";
+import { discoverSkills } from "../../skills/discover.js";
+import { skillDirs } from "../../skills/SkillSource.js";
+import type { Session } from "../../session/Session.js";
+import type { SessionRow } from "../../session/records.js";
+import { describe } from "../../shared/document.js";
+import { HostError } from "../../shared/hostError.js";
+import type { Store } from "../../store/Store.js";
 import { gatesOf, type SelfHandoffOutcome, type SelfHandoffWatch } from "./Gate.js";
 import {
   commitSwap,
@@ -489,7 +489,7 @@ async function summarize(
  * `self` 那一档：在原会话里投一条指令，让它自己用 write 把文档写下去（旧版 `runSelfHandoff`，
  * `:840-900` 附近）。
  *
- * 成败以**门报的结局**为主判据（`SelfHandoffOutcome`，`handoff/Gate.ts`）：四格里 `written` 才可能
+ * 成败以**门报的结局**为主判据（`SelfHandoffOutcome`，`plugins/handoff/Gate.ts`）：四格里 `written` 才可能
  * 算写成，盘上那一判（`writtenBytes`，`MIN_HANDOFF_BYTES`）是复核 —— 两者不一致时**以盘为准**，
  * 并记一句 stderr（盘上有没有那份文档是外部事实，门的四格是这一回合的经过）。不看状态、不等定时器：
  * 模型可能只回一句「已写好」而一个字没写，那种情况它连工具都没调，这一批结束就是结论（`missing`，

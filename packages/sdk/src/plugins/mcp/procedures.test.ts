@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../../shared/hostError.js";
 import {
   pidsOf,
   readJson,
@@ -21,7 +21,7 @@ import {
   writeJson,
   writeServers,
   type McpTestbed,
-} from "../test-support/mcp.js";
+} from "../../test-support/mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { LoadMcpTool } from "./mcpTools.js";
 import { mcpSource } from "./McpSource.js";

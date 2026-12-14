@@ -4,12 +4,12 @@
  * 旧版这一整条在 `reference/agents/packages/host/src/modules/handoff/service.ts:556-631`：
  * `automaticMode` 判三道（自动交接开着就不问、这一段答过「不交接」就不再问、否则出表），
  * `askHandoffMode` 出表并等答复。本仓搬到这一处的只有被自动交接那一拍用得上的那一条路
- * （`handoff/Auto.ts` 的 `onIdle`）：手动 `handoff.start` 由客户端点名 `mode`，不问。
+ * （`plugins/handoff/Auto.ts` 的 `onIdle`）：手动 `handoff.start` 由客户端点名 `mode`，不问。
  *
  * 五条口径照旧版：
  *
  * 1. **一个判据**：自动交接开关。关着就问一次（这一次正是因为它关着才走到这里），开着就不问 ——
- *    开关那一格由 `handoff/cells.ts` 认领，判据在调用处（`Auto.ts`）。
+ *    开关那一格由 `plugins/handoff/cells.ts` 认领，判据在调用处（`Auto.ts`）。
  * 2. **一段会话同时只挂一张**：撞线是可能连着来的。表那一侧由登记表保证（`form/registry.ts` 的
  *   「一段一张」），而「两次 `onIdle` 都等到同一个答复、只开一趟交接」由这里的 {@link asking} 保证
  *   —— 两处各管一半：表是「屏幕上只有一张」，这里是「只跑一趟」。
@@ -24,7 +24,7 @@
  *
  * ## 这一格状态放在哪
  *
- * 交接这一域在本仓没有实例对象（`handoff/procedures.ts` 是「根 + 自由函数」，一趟交接现造一个 SDK
+ * 交接这一域在本仓没有实例对象（`plugins/handoff/procedures.ts` 是「根 + 自由函数」，一趟交接现造一个 SDK
  * 侧的实例）。而这里要记的两格是**按会话、跨唤醒活到进程结束**的：
  *
  * - `asking`：此刻挂着的那一趟问（后来的人等同一份答复，旧版 `service.ts:588-628`）；
@@ -37,8 +37,8 @@
  * 这里会出什么错：把 `declined` 落进会话行。旧版与 PRD 都写着「答案不持久化」，落库之后「重启之后再问
  * 一次」这条行为就没了，而它是有意留着的：用户当时拒的是那一次撞线，不是这一段从此不许问。
  */
-import type { App } from "../app/App.js";
-import type { FormAnswer, FormSchema } from "../form/types.js";
+import type { App } from "../../app/App.js";
+import type { FormAnswer, FormSchema } from "../../form/types.js";
 import { HANDOFF_EXT_KEY } from "./cells.js";
 import { startDocument, type HandoffMode } from "./Document.js";
 

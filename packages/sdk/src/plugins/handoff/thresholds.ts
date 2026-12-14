@@ -23,9 +23,9 @@
  * 把这一对数字算在装配那一刻存下来的话说的是另一件事：用户调到线下的那一次仍然被拒，而界面上那条线
  * 明明已经改过了。
  */
-import type { App } from "../app/App.js";
-import { DEFAULT_THRESHOLDS, type TokenThresholds } from "../definition/Definitions.js";
-import type { SessionRow } from "../session/records.js";
+import type { App } from "../../app/App.js";
+import { DEFAULT_THRESHOLDS, type TokenThresholds } from "../../definition/Definitions.js";
+import type { SessionRow } from "../../session/records.js";
 import { handoffCellsOf } from "./cells.js";
 
 /**

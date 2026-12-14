@@ -3,11 +3,11 @@
  *
  * 四件事都在它身上，别处不另存：
  *
- * 1. **行上那三格的读写**（`cellsOf` / `withCells`）：那三格是这一颗认领的（`handoff/cells.ts` 的
+ * 1. **行上那三格的读写**（`cellsOf` / `withCells`）：那三格是这一颗认领的（`plugins/handoff/cells.ts` 的
  *    `handoffRowCells`），读坏了取出厂值、写的时候别的模块认领的键一个字不动；
  * 2. **那一条写行**（`updateAutoHandoff`）：`session.updateAutoHandoff` 的实现，写与抬在一处 ——
  *    与 `Guard.updateThresholds` 同一个形状（写进哪几格、抬到线上那一份长什么样都归模块）；
- * 3. **门那一份按会话记的表**（`arm` / `disarm` / `gateAt`，`handoff/Gate.ts` 的 `HandoffGates`）；
+ * 3. **门那一份按会话记的表**（`arm` / `disarm` / `gateAt`，`plugins/handoff/Gate.ts` 的 `HandoffGates`）；
  * 4. **按会话记的那几本账摘掉**（`forget` / `forgetAgent`）：问过没有、此刻挂着哪一问、这一趟跑到哪、
  *    这一段那一份门。
  *
@@ -23,20 +23,20 @@
  * - **执行体没了**（`agent.removed`）：关掉再唤醒、换定义重装造的是新的一颗，上一颗那一份门（臂过、
  *   也可能还挂着两个没人等的承诺）此后没有谁再读它。摘掉它，下一趟交接按新的一段重新 `arm`；
  * - **这一段没了**（`session.removed`）：问过没有（`declined`）、此刻挂着哪一问（`asking`）、这一趟
- *   跑没跑（`running`）都是按会话 id 存的内存格，行没了就得摘（`handoff/Ask.ts` 的
+ *   跑没跑（`running`）都是按会话 id 存的内存格，行没了就得摘（`plugins/handoff/Ask.ts` 的
  *   `forgetHandoffAsk`）。**不跟着「关掉」摘**：关掉再唤醒的是同一段，旧版与 PRD 都写着「答过不交接
  *   就不再问第二次，答案不持久化」（账 4.5），跟着关掉摘的话，一次关闭就把它忘了。
  */
 import type { App } from "../../app/App.js";
-import { forgetHandoffAsk } from "../../handoff/Ask.js";
+import { forgetHandoffAsk } from "./Ask.js";
 import {
   extWithHandoff,
   handoffCellsOf,
   type ExtBag,
   type HandoffCells,
-} from "../../handoff/cells.js";
-import type { HandoffGates, SelfHandoffWatch } from "../../handoff/Gate.js";
-import { HandoffGate } from "../../handoff/Gate.js";
+} from "./cells.js";
+import type { HandoffGates, SelfHandoffWatch } from "./Gate.js";
+import { HandoffGate } from "./Gate.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../session/records.js";
 
 /**
@@ -59,7 +59,7 @@ export class Handoff implements HandoffGates {
 
   constructor(private readonly app: HandoffDeps) {}
 
-  /** 这一段行上那三格（自动交接开关、两条阈值线）：读坏了取出厂值，见 `handoff/cells.ts` */
+  /** 这一段行上那三格（自动交接开关、两条阈值线）：读坏了取出厂值，见 `plugins/handoff/cells.ts` */
   cellsOf(row: ExtBag | undefined): HandoffCells {
     return handoffCellsOf(row);
   }
@@ -76,7 +76,7 @@ export class Handoff implements HandoffGates {
    * 判据一概不在这里：开关是两态的，`true` 与 `false` 各有各的意思（越线自己交 / 先问一次），
    * 不需要第三条判据。行不在就是 `patch` 抛的那一条 `not-found`，这一层不另造一句。
    *
-   * 写完不叫醒、不重装：开关是判线那一刻现读的（`handoff/Auto.ts` 的 `handoffCellsOf(row)`），
+   * 写完不叫醒、不重装：开关是判线那一刻现读的（`plugins/handoff/Auto.ts` 的 `handoffCellsOf(row)`），
    * 写进行里就够了，下一次越线自然按新的。
    */
   updateAutoHandoff(sessionId: string, autoHandoff: boolean): SessionWireRow {
@@ -89,7 +89,7 @@ export class Handoff implements HandoffGates {
   /**
    * 进入交接：这一段那一份门臂上（一段一份，第一次用的时候造一份），交出这一趟的两个观察点。
    *
-   * 同一实例 + 开关（`handoff/Gate.ts` 文件头最后一段）：`disarm` 不把这一份从表里摘掉，下一趟交接
+   * 同一实例 + 开关（`plugins/handoff/Gate.ts` 文件头最后一段）：`disarm` 不把这一份从表里摘掉，下一趟交接
    * 接着用同一份 —— 一趟造一份的话，这张表会随趟数长下去。
    */
   arm(sessionId: string, handoffPath: string, cwd: string): SelfHandoffWatch {
@@ -118,7 +118,7 @@ export class Handoff implements HandoffGates {
    * 这一段的行没了（`session.removed`）：按会话 id 记的几本账一起摘。
    *
    * 表本身由 `Forms.forget` 收（还等在那里的那一句解出 `undefined`，交接那一条路据此按「没人做决定」
-   * 处置，见 `handoff/Ask.ts` 第 4 条口径）；这里摘的是交接这一侧的三格与门那一份 —— 留着只会一直长大，
+   * 处置，见 `plugins/handoff/Ask.ts` 第 4 条口径）；这里摘的是交接这一侧的三格与门那一份 —— 留着只会一直长大，
    * 而同一段 id 万一再出现，它会带着上一段的答案接着不说话（旧版 `service.ts:633-646` 同一段话）。
    */
   forget(sessionId: string): void {

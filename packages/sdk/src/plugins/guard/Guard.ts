@@ -18,7 +18,7 @@
 import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import { thresholdsOf, type ThresholdsDeps } from "../../handoff/thresholds.js";
+import { thresholdsOf, type ThresholdsDeps } from "../handoff/thresholds.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../session/records.js";
 import { lastPromptTokens } from "../../session/usage.js";
 import { blockedSentence } from "../../shared/hardLine.js";

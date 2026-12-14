@@ -20,7 +20,7 @@
  *    非图片（音频 / PDF / 其它 blob）没有对应的本机块，仍走旧版那一支 `{type:"file", file_data}` 内联。
  *    旧版「模型看不见图时退化为一句提示」照搬（`:294-303`）：非视觉模型收到 `image_url` 会 4xx。
  * 4. **任务那一片照旧版的语义重做**（旧版 `mcpTaskBridge.ts` / `mcpTaskNotice.ts`，本仓在
- *    `mcp/McpTaskBridge.ts` / `mcp/McpTaskNotice.ts`）：一次调用走桥，服务器当场回就还是那个结果，
+ *    `plugins/mcp/McpTaskBridge.ts` / `plugins/mcp/McpTaskNotice.ts`）：一次调用走桥，服务器当场回就还是那个结果，
  *    交回句柄就回一段 JSON 说清「这是任务、id 是多少、用哪把工具带哪两个参数去取」。与旧版的差价
  *    只有两处：elicitation 那一格不接（本仓没有表单域，理由写在 `McpTaskBridge.ts` 文件头），以及
  *    通知直接投进本仓的会话域（旧版那一半在宿主里，因为那边的会话表在宿主手上）。
@@ -39,10 +39,10 @@
 import type { AgentNS, ModelDeclaration, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
 
-import type { App } from "../app/App.js";
-import { describe } from "../shared/document.js";
-import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin/outputGuard.js";
-import { Mcp } from "../plugins/mcp/Mcp.js";
+import type { App } from "../../app/App.js";
+import { describe } from "../../shared/document.js";
+import { guardOutput, headTailPreview, type GuardDumpFile } from "../../builtin/outputGuard.js";
+import { Mcp } from "./Mcp.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 import type { McpConnectable } from "./records.js";

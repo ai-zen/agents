@@ -30,10 +30,10 @@ import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { autoHandoffHooks } from "../../handoff/Auto.js";
-import { handoffRowCells } from "../../handoff/cells.js";
-import { type HandoffGate, sessionIdOf } from "../../handoff/Gate.js";
-import { handoffHandlers, handoffProcedures } from "../../handoff/procedures.js";
+import { autoHandoffHooks } from "./Auto.js";
+import { handoffRowCells } from "./cells.js";
+import { type HandoffGate, sessionIdOf } from "./Gate.js";
+import { handoffHandlers, handoffProcedures } from "./procedures.js";
 import { textOf } from "../../shared/document.js";
 import { Handoff } from "./Handoff.js";
 
@@ -131,7 +131,7 @@ export const handoff: Plugin = {
  * 这一段那一份门（`HandoffGates` 的账）。
  *
  * 认不出「这一段」（执行体上没有会话 id）时没有门可转 —— 那是交接本来就不涉及的那一类执行体，
- * 理由在 `handoff/Gate.ts` 的 `sessionIdOf` 那一段。门自己那几个钩子在没 `arm` 时第一句也是
+ * 理由在 `plugins/handoff/Gate.ts` 的 `sessionIdOf` 那一段。门自己那几个钩子在没 `arm` 时第一句也是
  * 「没在交接就返回」，两道让行说的是同一件事。
  */
 function gateOf(service: Handoff, ctx: { readonly agent?: Agent }): HandoffGate | undefined {

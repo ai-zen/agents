@@ -30,7 +30,7 @@ import type { UnknownToolContext } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { CALL_MCP_TOOL } from "../../mcp/mcpTools.js";
+import { CALL_MCP_TOOL } from "../mcp/mcpTools.js";
 import { MCP_MODULE, type Mcp } from "../mcp/Mcp.js";
 
 /** 这一颗只有「按目录问一句 MCP 配了什么」这一个依赖，别的都从上下文里来 */

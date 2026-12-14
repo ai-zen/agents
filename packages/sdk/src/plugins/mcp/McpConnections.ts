@@ -51,8 +51,8 @@ import {
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
-import type { App } from "../app/App.js";
-import { describe } from "../shared/document.js";
+import type { App } from "../../app/App.js";
+import { describe } from "../../shared/document.js";
 import { McpTaskBridge } from "./McpTaskBridge.js";
 import { createSessionNoticePort } from "./McpTaskNotice.js";
 import type { McpConnectable, McpTransport } from "./records.js";
@@ -630,7 +630,7 @@ export function keyOf(cwd: string, name: string): string {
 }
 
 /**
- * 记一句：新仓 SDK 没有日志口，写法与 `mcp/discover.ts`、`skills/discover.ts` 的 `warn` 同一处口径。
+ * 记一句：新仓 SDK 没有日志口，写法与 `plugins/mcp/discover.ts`、`skills/discover.ts` 的 `warn` 同一处口径。
  * 连不上、清单没拉到、断线、关不掉都从这里报 —— 一句，不铺栈。
  */
 function warn(line: string): void {

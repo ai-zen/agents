@@ -7,7 +7,7 @@
  * （那边要往宿主的会话表里找活物，SDK 手上没有表）。本仓的会话域就在 SDK 里（`App.sessions`），
  * 所以两半都在这一处落，桥只认 {@link McpTaskNoticePort} 这一格形状。
  */
-import type { Sessions } from "../session/Sessions.js";
+import type { Sessions } from "../../session/Sessions.js";
 
 /** 取任务结果那一条工具的名字：通知的正文里要写出它，模型才知道去哪儿取 */
 export const GET_MCP_TASK_RESULT_TOOL = "get_mcp_task_result";
@@ -121,7 +121,7 @@ export function noticeText(notice: McpTaskNotice): string {
   );
 }
 
-/** 记一句：与 `mcp/McpConnections.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
+/** 记一句：与 `plugins/mcp/McpConnections.ts` 末尾那个 `warn` 同一处口径（一句，不铺栈） */
 function warn(line: string): void {
   process.stderr.write(`[mcp] ${line}\n`);
 }

@@ -20,7 +20,7 @@
  *   出来）。由 `App.start()` 的最后一步（`Modules.start()`）叫，核心不认识 `mcp` 这个名字；
  * - {@link Mcp.close}：收尾时把所有连接断掉。**由模块自己做**，因为「有哪些连接、怎么断」只有它知道；
  *   `App.stop()` 的最后一步（`Modules.close()`）把那几个写着 `close()` 的服务等一遍；
- * - {@link Mcp.of}：模块内部（`mcp/` 那几份、`plugins/unknown-tool-hint`、`workspace/reload.ts`）
+ * - {@link Mcp.of}：模块内部（`plugins/mcp/` 那几份、`plugins/unknown-tool-hint`、`workspace/reload.ts`）
  *   从根上取这一份服务的唯一写法。取的人是「按名字取」而不是「读根上一格」，所以 `App` 上不必有
  *   `readonly mcp` 那样一格。
  *
@@ -29,8 +29,8 @@
  * 各的那一半，子进程于是没人收。
  */
 import type { App } from "../../app/App.js";
-import { McpConfig } from "../../mcp/McpConfig.js";
-import { McpConnections } from "../../mcp/McpConnections.js";
+import { McpConfig } from "./McpConfig.js";
+import { McpConnections } from "./McpConnections.js";
 
 /**
  * 这一模块挂在根上的名字（`app.mcp`、握手那格的 `modules`、`app.module<Mcp>(…)` 里那个字符串）。

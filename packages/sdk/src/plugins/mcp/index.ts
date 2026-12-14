@@ -22,8 +22,8 @@
  */
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { mcpHandlers, mcpProcedures } from "../../mcp/procedures.js";
-import { mcpSource } from "../../mcp/McpSource.js";
+import { mcpHandlers, mcpProcedures } from "./procedures.js";
+import { mcpSource } from "./McpSource.js";
 import { MCP_MODULE, Mcp } from "./Mcp.js";
 
 export { MCP_MODULE, Mcp } from "./Mcp.js";

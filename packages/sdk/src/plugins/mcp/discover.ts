@@ -16,8 +16,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Paths } from "../app/App.js";
-import { asArray, asRecord, describe, textOf } from "../shared/document.js";
+import type { Paths } from "../../app/App.js";
+import { asArray, asRecord, describe, textOf } from "../../shared/document.js";
 import {
   MCP_LAYERS,
   type McpConnectable,
