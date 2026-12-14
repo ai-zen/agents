@@ -54,14 +54,14 @@ import type {
 } from "@ai-zen/agents-core";
 import { AgentNS } from "@ai-zen/agents-core";
 
-import { BatchEditTool } from "../../builtin/BatchEditTool.js";
-import { CopyTool } from "../../builtin/CopyTool.js";
-import { EditTool } from "../../builtin/EditTool.js";
-import { MkdirTool } from "../../builtin/MkdirTool.js";
-import { resolveIn } from "../../builtin/resolve.js";
-import { RenameTool } from "../../builtin/RenameTool.js";
-import { RmTool } from "../../builtin/RmTool.js";
-import { WriteTool } from "../../builtin/WriteTool.js";
+import { BatchEditTool } from "../builtin-tools/BatchEditTool.js";
+import { CopyTool } from "../builtin-tools/CopyTool.js";
+import { EditTool } from "../builtin-tools/EditTool.js";
+import { MkdirTool } from "../builtin-tools/MkdirTool.js";
+import { resolveIn } from "../builtin-tools/resolve.js";
+import { RenameTool } from "../builtin-tools/RenameTool.js";
+import { RmTool } from "../builtin-tools/RmTool.js";
+import { WriteTool } from "../builtin-tools/WriteTool.js";
 import { isHandoffEntry } from "./Document.js";
 
 /**

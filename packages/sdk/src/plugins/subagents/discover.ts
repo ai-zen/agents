@@ -12,8 +12,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { describe } from "../shared/document.js";
-import { warn } from "../definition/fields.js";
+import { describe } from "../../shared/document.js";
+import { warn } from "../../definition/fields.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
 
 export async function scanSubAgentDir(dirs: readonly string[]): Promise<readonly SubAgent[]> {

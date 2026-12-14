@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { describe } from "../shared/document.js";
+import { describe } from "../../shared/document.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 import { countOccurrences, replaceText } from "./textEdit.js";

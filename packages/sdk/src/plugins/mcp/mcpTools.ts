@@ -41,7 +41,7 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../shared/document.js";
-import { guardOutput, headTailPreview, type GuardDumpFile } from "../../builtin/outputGuard.js";
+import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { Mcp } from "./Mcp.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";

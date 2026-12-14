@@ -1,8 +1,8 @@
 /** `async_exec`：起一条命令就跑，结果将来投回这一段会话。 */
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { objectArg, positiveArg, stringArg } from "../../builtin/args.js";
-import { resolveIn } from "../../builtin/resolve.js";
+import { objectArg, positiveArg, stringArg } from "../builtin-tools/args.js";
+import { resolveIn } from "../builtin-tools/resolve.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_EXEC_TOOL } from "./names.js";
 

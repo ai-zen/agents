@@ -26,10 +26,10 @@ import { join } from "node:path";
 
 import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
-import type { App } from "../app/App.js";
+import type { App } from "../../app/App.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
 import { subAgentTool } from "./SubAgentTool.js";
-import type { Candidates, Source } from "../workspace/Sources.js";
+import type { Candidates, Source } from "../../workspace/Sources.js";
 import { scanSubAgentDir } from "./discover.js";
 
 /**

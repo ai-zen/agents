@@ -1,7 +1,7 @@
 /** `async_timeout`：定时器，到点投一条消息回来。 */
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { numberArg, objectArg } from "../../builtin/args.js";
+import { numberArg, objectArg } from "../builtin-tools/args.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_TIMEOUT_TOOL } from "./names.js";
 

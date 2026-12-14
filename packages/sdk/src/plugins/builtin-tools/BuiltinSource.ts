@@ -8,8 +8,8 @@
  */
 import type { Tool } from "@ai-zen/agents-core";
 
-import type { App } from "../app/App.js";
-import type { Candidates, Source } from "../workspace/Sources.js";
+import type { App } from "../../app/App.js";
+import type { Candidates, Source } from "../../workspace/Sources.js";
 import { BatchEditTool } from "./BatchEditTool.js";
 import { CopyTool } from "./CopyTool.js";
 import { CwdTool } from "./CwdTool.js";

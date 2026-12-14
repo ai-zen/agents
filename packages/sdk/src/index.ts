@@ -5,7 +5,7 @@ export { assetRowSchema } from "./asset/records.js";
 export type { AssetRow } from "./asset/records.js";
 export type { AppDeps, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
-export { builtinSource } from "./builtin/BuiltinSource.js";
+export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type {
   ConfigEndpoint,
   ConfigFile,
@@ -112,9 +112,9 @@ export {
 } from "./plugins/handoff/Swap.js";
 export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./plugins/handoff/Swap.js";
 /** 子代理那一域：一条带 `function` 的定义就是一把可被委派的工具（见 `subagents/SubAgent.ts`） */
-export { subAgentSource } from "./subagents/SubAgentSource.js";
-export type { SubAgentDeps } from "./subagents/SubAgentSource.js";
-export { subAgentOf, type SubAgent } from "./subagents/SubAgent.js";
+export { subAgentSource } from "./plugins/subagents/SubAgentSource.js";
+export type { SubAgentDeps } from "./plugins/subagents/SubAgentSource.js";
+export { subAgentOf, type SubAgent } from "./plugins/subagents/SubAgent.js";
 export type { SubAgentFunction } from "./definition/fields.js";
 export { modelById } from "./models/resolveModel.js";
 export { hardLineOf } from "./shared/hardLine.js";
@@ -278,10 +278,10 @@ export type {
 } from "./session/peers/peerSessionTools.js";
 export { peerSessionSource } from "./session/peers/PeerSessionSource.js";
 export type { PeerSessionDeps } from "./session/peers/PeerSessionSource.js";
-export { skillSource } from "./skills/SkillSource.js";
-export type { SkillDeps } from "./skills/SkillSource.js";
-export { userToolSource } from "./usertools/UserToolSource.js";
-export type { UserToolDeps } from "./usertools/UserToolSource.js";
+export { skillSource } from "./plugins/skills/SkillSource.js";
+export type { SkillDeps } from "./plugins/skills/SkillSource.js";
+export { userToolSource } from "./plugins/user-tools/UserToolSource.js";
+export type { UserToolDeps } from "./plugins/user-tools/UserToolSource.js";
 export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./session/records.js";
 export { sessionWireRowOf, sessionWireRowSchema } from "./session/records.js";
 export type {

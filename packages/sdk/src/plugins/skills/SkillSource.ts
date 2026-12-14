@@ -29,9 +29,9 @@ import { join } from "node:path";
 
 import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
-import type { App, Paths } from "../app/App.js";
-import { DENY_ALL, type Permissions } from "../definition/Permissions.js";
-import type { Candidates, Source } from "../workspace/Sources.js";
+import type { App, Paths } from "../../app/App.js";
+import { DENY_ALL, type Permissions } from "../../definition/Permissions.js";
+import type { Candidates, Source } from "../../workspace/Sources.js";
 import { CALL_SKILL_SUB_AGENT_TOOL, callSkillSubAgentTool } from "./CallSkillSubAgentTool.js";
 import { LoadSkillTool, LOAD_SKILL_TOOL } from "./LoadSkillTool.js";
 import { type SkillInfo, discoverSkills } from "./discover.js";

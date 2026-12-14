@@ -30,10 +30,10 @@ import { dirname, join } from "node:path";
 import { AgentNS, generateMessageId } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import { WriteTool } from "../../builtin/WriteTool.js";
+import { WriteTool } from "../builtin-tools/WriteTool.js";
 import { EndpointModel } from "../../models/EndpointModel.js";
-import { discoverSkills } from "../../skills/discover.js";
-import { skillDirs } from "../../skills/SkillSource.js";
+import { discoverSkills } from "../skills/discover.js";
+import { skillDirs } from "../skills/SkillSource.js";
 import type { Session } from "../../session/Session.js";
 import type { SessionRow } from "../../session/records.js";
 import { describe } from "../../shared/document.js";

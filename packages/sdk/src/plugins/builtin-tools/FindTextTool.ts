@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { describe } from "../shared/document.js";
+import { describe } from "../../shared/document.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, positiveArg, stringArg } from "./args.js";
 import { guardOutput, headPreview } from "./outputGuard.js";

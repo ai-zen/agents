@@ -32,8 +32,8 @@
 import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import { commandOutputContent } from "../../builtin/commandOutput.js";
-import { type CommandResult, runCommand } from "../../builtin/commandRun.js";
+import { commandOutputContent } from "../builtin-tools/commandOutput.js";
+import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
 import { describe } from "../../shared/document.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 

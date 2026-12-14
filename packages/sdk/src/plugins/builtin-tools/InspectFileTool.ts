@@ -5,7 +5,7 @@ import { StringDecoder } from "node:string_decoder";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { describe } from "../shared/document.js";
+import { describe } from "../../shared/document.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";

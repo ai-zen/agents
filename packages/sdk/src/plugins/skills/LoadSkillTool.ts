@@ -15,7 +15,7 @@ import { readdir } from "node:fs/promises";
 
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { objectArg, stringArg } from "../builtin/args.js";
+import { objectArg, stringArg } from "../builtin-tools/args.js";
 import type { SkillInfo } from "./discover.js";
 
 /** 装配那一侧与这里用的是同一个字面量：名字写两处，改一处另一处就静默失效 */

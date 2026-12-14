@@ -10,7 +10,7 @@
  */
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { subAgentSource } from "../../subagents/SubAgentSource.js";
+import { subAgentSource } from "./SubAgentSource.js";
 
 export const subAgents: Plugin = {
   id: "subagents",

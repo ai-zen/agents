@@ -16,11 +16,11 @@
  */
 import { Agent, AgentToolLazy, type Tool } from "@ai-zen/agents-core";
 
-import type { App } from "../app/App.js";
-import { assetTransportHooks } from "../asset/transport.js";
-import { modelById } from "../models/resolveModel.js";
-import { hardLineOf } from "../shared/hardLine.js";
-import { assemble } from "../workspace/Assembly.js";
+import type { App } from "../../app/App.js";
+import { assetTransportHooks } from "../../asset/transport.js";
+import { modelById } from "../../models/resolveModel.js";
+import { hardLineOf } from "../../shared/hardLine.js";
+import { assemble } from "../../workspace/Assembly.js";
 import type { SubAgent } from "./SubAgent.js";
 
 /** 造这一条子代理的那把工具。`app` 与 `sub` 由来源在装配那一刻定死 */

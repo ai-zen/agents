@@ -32,13 +32,13 @@ import {
   type ToolCallContext,
 } from "@ai-zen/agents-core";
 
-import type { App } from "../app/App.js";
-import { assetTransportHooks } from "../asset/transport.js";
-import { objectArg, stringArg } from "../builtin/args.js";
-import { DEFAULT_THRESHOLDS } from "../definition/fields.js";
-import type { Permissions } from "../definition/Permissions.js";
-import { hardLineOf } from "../shared/hardLine.js";
-import { assemble } from "../workspace/Assembly.js";
+import type { App } from "../../app/App.js";
+import { assetTransportHooks } from "../../asset/transport.js";
+import { objectArg, stringArg } from "../builtin-tools/args.js";
+import { DEFAULT_THRESHOLDS } from "../../definition/fields.js";
+import type { Permissions } from "../../definition/Permissions.js";
+import { hardLineOf } from "../../shared/hardLine.js";
+import { assemble } from "../../workspace/Assembly.js";
 import { type SkillInfo, parseFrontmatter } from "./discover.js";
 
 /** 装配那一侧与这里用的是同一个字面量：名字写两处，改一处另一处就静默失效 */
