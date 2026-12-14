@@ -352,7 +352,7 @@ async function exists(path: string): Promise<boolean> {
  * 末尾补一个换行是给人看的（拿编辑器打开与 diff 都少一桩噪音）。
  *
  * 导出是给**配置写面**用的：`Config.patch()` 走 `AppDeps.config.write`，宿主那个写口
- * （`packages/sdk/src/host/cli.ts` 的 `configFileAt`）落盘时就调这一处 —— 全仓只有一份「临时文件 +
+ * （`packages/host/src/index.ts` 的 `configFileAt`（模块私有））落盘时就调这一处 —— 全仓只有一份「临时文件 +
  * rename」，写配置与写 `mcp.json` / 定义不各写各的。谁要往数据根上写一份 JSON，都用它。
  */
 export async function writeJsonFile(path: string, document: unknown): Promise<void> {

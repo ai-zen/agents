@@ -22,7 +22,7 @@
  *
  * **两档的中间件都挂着，档位在派发那一刻现读**，理由是一条时序事实：`install(app)` 跑在
  * `App.start()` 之前（`packages/host/src/index.ts` 的 `assemble` 装完插件才 `app.start()`，
- * 见 `host/cli.ts` 的 `serve`），而配置是 `App.start()` 里 `config.reload()` 才读进来的 ——
+ * 见 `packages/host/src/cli.ts` 的 `serve`），而配置是 `App.start()` 里 `config.reload()` 才读进来的 ——
  * 装配那一刻 `app.config.read()` 还是一张空表。在 `install` 里定档，等于永远读到「没有这一格」，
  * 用户手写进 `config.json` 的 `off` 会被静默当成出厂档。现读还有第二个好处：`/reload` 与
  * `config.update` 都会把盘上那份重新读进内存，改完档位不必重启宿主。

@@ -10,7 +10,7 @@
  *  （§10：它不在核心表里）。不装这一颗，这条名字与 `app.upgrades` 就真的不存在。
  *
  * **它是工厂、不是现成的常量**，与别的那几颗不同：它要宿主交一样东西 —— 退出能力。模块只说「请以这个码
- * （75）退」，`process.exit` 只有宿主做得到（`packages/sdk/src/host/cli.ts` 的 `serve` 那一处把
+ * （75）退」，`process.exit` 只有宿主做得到（`packages/host/src/cli.ts` 的 `serve` 那一处把
  * `HostLifecycle.requestUpgradeExit` 接进来）。所以这里收一格 `requestExit`，其余几格（pin 落在哪儿、
  * 这一版是哪个号、registry 怎么问、日志往哪儿写）由这一颗自己从根上取或就地定：
  *

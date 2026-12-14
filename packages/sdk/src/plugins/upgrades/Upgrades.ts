@@ -11,7 +11,7 @@
  *   那一刻按理由决定留不留、起来那一刻「正跑着的这一版就是 pin 上那一版」就把过期的清掉；
  * - **退出码** {@link UPGRADE_EXIT_CODE}：以「我要换一版」为理由退出，`sysexits.h` 的 `EX_TEMPFAIL`（75）。
  *
- * **它不自己退进程。** 退出是宿主的动作（`process.exit` 在 `host/cli.ts` 那一侧），这一层只说「请以这个
+ * **它不自己退进程。** 退出是宿主的动作（`process.exit` 在 `packages/host/src/cli.ts` 那一侧），这一层只说「请以这个
  * 码退」—— {@link UpgradesDeps.requestExit} 那一格。旧形状就是这套分工（`runHostCli` 把生命周期的退出
  * 能力交给 `lifecycleHandlers`），搬进来之后一格没变：收尾（停监听、`app.stop()`、清发现文件、关库）仍
  * 归宿主，这一层只管「这一版拿不拿得到、pin 上写什么、退的时候用什么码」。
