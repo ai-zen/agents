@@ -11,7 +11,7 @@
  */
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { peerSessionSource } from "../../session/peers/PeerSessionSource.js";
+import { peerSessionSource } from "./PeerSessionSource.js";
 
 export const peerSessions: Plugin = {
   id: "peer-sessions",

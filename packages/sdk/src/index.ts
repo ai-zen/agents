@@ -265,8 +265,7 @@ export {
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,
-  createPeerSessionTools,
-} from "./session/peers/peerSessionTools.js";
+} from "./session/peers/names.js";
 export type {
   PeerSessionActivity,
   PeerSessionCreated,
@@ -275,9 +274,10 @@ export type {
   PeerSessionSendRejectReason,
   PeerSessionStatus,
   PeerSessionWoken,
-} from "./session/peers/peerSessionTools.js";
-export { peerSessionSource } from "./session/peers/PeerSessionSource.js";
-export type { PeerSessionDeps } from "./session/peers/PeerSessionSource.js";
+} from "./session/peers/names.js";
+export { createPeerSessionTools } from "./plugins/peer-sessions/peerSessionTools.js";
+export { peerSessionSource } from "./plugins/peer-sessions/PeerSessionSource.js";
+export type { PeerSessionDeps } from "./plugins/peer-sessions/PeerSessionSource.js";
 export { skillSource } from "./plugins/skills/SkillSource.js";
 export type { SkillDeps } from "./plugins/skills/SkillSource.js";
 export { userToolSource } from "./plugins/user-tools/UserToolSource.js";

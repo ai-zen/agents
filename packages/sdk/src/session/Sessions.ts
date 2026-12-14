@@ -24,7 +24,7 @@ import type {
   PeerSessionSendRejectReason,
   PeerSessionStatus,
   PeerSessionWoken,
-} from "./peers/peerSessionTools.js";
+} from "./peers/names.js";
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 import { autoTitle, type TitleDeps } from "./title.js";

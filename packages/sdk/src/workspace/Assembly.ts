@@ -25,7 +25,7 @@ import {
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,
-} from "../session/peers/peerSessionTools.js";
+} from "../session/peers/names.js";
 import { describe } from "../app/document.js";
 import type { Candidate, Source } from "./Sources.js";
 
@@ -106,7 +106,7 @@ const ONE_SHOT_EXCLUDED = [
 
 const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
   human: [],
-  // 名字从 `session/peers` 那一处 import：摘除与登记共用一个字面量，改一处不会在另一处静默失效
+  // 名字从 `session/peers/names.ts` 那一处 import：摘除与登记共用一个字面量，改一处不会在另一处静默失效
   child: [CREATE_SESSION_TOOL],
   "one-shot": ONE_SHOT_EXCLUDED,
   subagent: ONE_SHOT_EXCLUDED,
