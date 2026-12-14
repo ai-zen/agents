@@ -16,15 +16,15 @@
  */
 import type { z } from "zod";
 
-import { coreProcedures, type CoreProcedures } from "../api/coreProcedures.js";
-import { mergeProcedures } from "../api/Procedures.js";
+import { coreProcedures, type CoreProcedures } from "../link/coreProcedures.js";
+import { mergeProcedures } from "../link/Procedures.js";
 import type {
   CallerOf,
   CallersOf,
   Procedure,
   ProcedureTable,
   Subscribed,
-} from "../api/Procedures.js";
+} from "../link/Procedures.js";
 
 /**
  * 客户端手里那一张调用表：从核心过程表派生，71 条名字一条都不手抄。

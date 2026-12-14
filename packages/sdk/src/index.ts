@@ -173,12 +173,12 @@ export { Rows, foldRowCells } from "./app/Rows.js";
 export type { RowCells, RowEntity } from "./app/Rows.js";
 export type { Middleware, StageContext, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
-// 登记进 `Routes` 的那种表只有一处定义（下面 `api/Procedures.js` 那一组里的 `ProcedureTable`），
+// 登记进 `Routes` 的那种表只有一处定义（下面 `link/Procedures.js` 那一组里的 `ProcedureTable`），
 // 这里不再另起一个名字
 export { Routes } from "./app/Routes.js";
-export { coreHandlers, coreProcedures } from "./api/coreProcedures.js";
-export type { CoreProcedureName, CoreProcedures } from "./api/coreProcedures.js";
-export { procedure } from "./api/Procedures.js";
+export { coreHandlers, coreProcedures } from "./link/coreProcedures.js";
+export type { CoreProcedureName, CoreProcedures } from "./link/coreProcedures.js";
+export { procedure } from "./link/Procedures.js";
 export type {
   CallerOf,
   CallersOf,
@@ -192,7 +192,7 @@ export type {
   StreamHand,
   Subscribed,
   UnaryHand,
-} from "./api/Procedures.js";
+} from "./link/Procedures.js";
 /**
  * 客户端那一侧的调用口（`TRD.md` §10）：过程表折成「按名字索引、按 `kind` 分档」的调用表，
  * 入参与出参在客户端这一侧按表上那两份 schema 各验一次。这一层只认 `HostTransport`，
@@ -308,7 +308,7 @@ export { oneShotHandlers, oneShotProcedures, runOneShot } from "./session/oneSho
 export type { OneShotRequest } from "./session/oneShot.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { FileBlobs } from "./store/FileBlobs.js";
-export { borrowedSchema } from "./api/Procedures.js";
+export { borrowedSchema } from "./link/Procedures.js";
 export { HostError, internalError } from "./link/hostError.js";
 export type { HostErrorCategory } from "./link/hostError.js";
 /**

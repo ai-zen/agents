@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
-import { procedure, type HandlersOf } from "../api/Procedures.js";
+import { procedure, type HandlersOf } from "../link/Procedures.js";
 import { HostError } from "../link/hostError.js";
 import { listMentionFiles } from "./mentions.js";
 import { workspaceRowSchema } from "./records.js";

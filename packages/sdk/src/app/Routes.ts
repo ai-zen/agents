@@ -1,5 +1,5 @@
 /** 过程表登记：一组过程就是「一张只读表 + 它的实现」，服务器按登记顺序挂上去。 */
-import type { AnyHandler, HandlersOf, ProcedureTable } from "../api/Procedures.js";
+import type { AnyHandler, HandlersOf, ProcedureTable } from "../link/Procedures.js";
 
 /**
  * 插件贡献给服务器的那一组过程（`TRD.md` §9：模块把自己的过程表登记进去）。
@@ -14,7 +14,7 @@ import type { AnyHandler, HandlersOf, ProcedureTable } from "../api/Procedures.j
  * 推出来」就名存实亡了。
  *
  * 表本身仍是只读的、仍按登记顺序挂上去：合并与重名判据在 `mergeProcedures` 一处
- *（`api/Procedures.ts`），这一格只负责把两半一起收下。
+ *（`link/Procedures.ts`），这一格只负责把两半一起收下。
  */
 export class Routes {
   private readonly tables: ProcedureTable[] = [];

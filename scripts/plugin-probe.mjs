@@ -29,7 +29,7 @@ import {
   borrowedSchema,
   mergeProcedures,
   procedure,
-} from "../packages/sdk/dist/api/Procedures.js";
+} from "../packages/sdk/dist/link/Procedures.js";
 
 let failures = 0;
 let total = 0;

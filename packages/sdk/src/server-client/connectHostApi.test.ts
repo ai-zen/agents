@@ -19,8 +19,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { App } from "../app/App.js";
-import { coreProcedures } from "../api/coreProcedures.js";
-import type { ProcedureTable } from "../api/Procedures.js";
+import { coreProcedures } from "../link/coreProcedures.js";
+import type { ProcedureTable } from "../link/Procedures.js";
 import type { Handler, Listening } from "../server/trpc.js";
 import { listen } from "../server/trpc.js";
 import { Routes } from "../app/Routes.js";

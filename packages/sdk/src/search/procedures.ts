@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 
-import { procedure, type HandlersOf } from "../api/Procedures.js";
+import { procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { sessionWireRowOf, sessionWireRowSchema } from "../session/records.js";
 import { searchHitSchema } from "./records.js";

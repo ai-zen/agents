@@ -31,7 +31,7 @@ import { resolve } from "node:path";
 import { Agent, type AgentNS, type AgentHooks } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import type { AgentDefinitionRead } from "../definition/Definitions.js";

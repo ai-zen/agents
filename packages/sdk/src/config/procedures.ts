@@ -27,7 +27,7 @@
  */
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { emitFact } from "../app/events.js";
 import { asArray, asRecord, textOf } from "../app/document.js";

@@ -17,8 +17,8 @@ import { z } from "zod";
 
 import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
-import { procedure, type ProcedureTable } from "../api/Procedures.js";
-import { coreHandlers, coreProcedures } from "../api/coreProcedures.js";
+import { procedure, type ProcedureTable } from "../link/Procedures.js";
+import { coreHandlers, coreProcedures } from "../link/coreProcedures.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { listen, type Listening } from "../server/trpc.js";

@@ -9,7 +9,7 @@
  */
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { coreProcedures } from "../api/coreProcedures.js";
+import { coreProcedures } from "../link/coreProcedures.js";
 import { HostApiMismatch, hostApiOf, type HostTransport } from "./hostApi.js";
 
 /** 传输上收到的一次调用：`input` 原样留着，用来断言「没有额外包装、没有改形状」 */

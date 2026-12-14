@@ -2,7 +2,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { HostError } from "../link/hostError.js";
 import type { MessageRow } from "../store/Store.js";

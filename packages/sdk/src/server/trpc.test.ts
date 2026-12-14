@@ -12,8 +12,8 @@ import { TRPC_ERROR_CODES_BY_KEY, getErrorShape } from "@trpc/server/unstable-co
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import type { Procedure, ProcedureTable } from "../api/Procedures.js";
-import { procedure } from "../api/Procedures.js";
+import type { Procedure, ProcedureTable } from "../link/Procedures.js";
+import { procedure } from "../link/Procedures.js";
 import { HostError } from "../link/hostError.js";
 import { createHostApiRouter, type Handler, type HostApiContext } from "./trpc.js";
 

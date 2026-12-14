@@ -24,7 +24,7 @@
  */
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../../api/Procedures.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../../link/Procedures.js";
 import type { App } from "../../app/App.js";
 import { Mcp } from "./Mcp.js";
 import { HostError } from "../../link/hostError.js";

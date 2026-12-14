@@ -7,7 +7,7 @@
  */
 import { resolve } from "node:path";
 
-import { coreProcedures } from "../api/coreProcedures.js";
+import { coreProcedures } from "../link/coreProcedures.js";
 import {
   agent,
   methods,

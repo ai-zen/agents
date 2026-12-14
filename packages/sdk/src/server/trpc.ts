@@ -24,8 +24,8 @@ import {
 } from "@trpc/server/unstable-core-do-not-import";
 import { WebSocketServer } from "ws";
 
-import type { ProcedureTable, HandlerContext } from "../api/Procedures.js";
-import { mergeProcedures } from "../api/Procedures.js";
+import type { ProcedureTable, HandlerContext } from "../link/Procedures.js";
+import { mergeProcedures } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { HostError, internalError } from "../link/hostError.js";
 import type { HostErrorCategory } from "../link/hostError.js";
@@ -34,7 +34,7 @@ import { writeHostFile } from "./HostFile.js";
 /**
  * 一条连接交进过程的现场：根，以及「这条连接还在不在」。
  *
- * 形状不是这一层定的：它由过程表定（`api/Procedures.ts` 的 `HandlerContext`，实现表按它声明每一格）。
+ * 形状不是这一层定的：它由过程表定（`link/Procedures.ts` 的 `HandlerContext`，实现表按它声明每一格）。
  * 这里只给它一个过线那一层的名字 —— 读这一层的人问的是「连过来的那个客户端能拿到什么」，而那个答案
  * 就是这几格。另立一份形状的话，两处迟早对不上，而编译器只会拦住其中一处。
  */

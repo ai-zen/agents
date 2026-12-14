@@ -61,7 +61,7 @@ function listed(names: readonly string[], name: string): boolean {
  * 这个名字在这一维怎么判：放行给 `undefined`，不放行给那一句判词。**只看这一维那一格**，
  * 别的三维写的是什么与它无关（混用方向不是错）。
  * `allow` 那一格的拒因是 `not-allowed`，`deny` 那一格是 `denied` —— 两种说法不一样：
- * 前者是「名单里没写」，后者是「名单里明写了不许」，客户端要分开讲（`api/coreProcedures.ts:33`）。
+ * 前者是「名单里没写」，后者是「名单里明写了不许」，客户端要分开讲（`link/coreProcedures.ts:33`）。
  *
  * 那一格缺席（形状认不出、或者根本不是 `Permissions` 这个形状的调用方交进来的）按 `{ allow: [] }`
  * 判：缺席是一个都不放行，这条不因为读法而松。

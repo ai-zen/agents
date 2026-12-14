@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 
-import { type HandlersOf, procedure, type ProcedureTable } from "../../api/Procedures.js";
+import { type HandlersOf, procedure, type ProcedureTable } from "../../link/Procedures.js";
 import { sessionWireRowSchema } from "../../session/records.js";
 import type { Guard } from "./Guard.js";
 

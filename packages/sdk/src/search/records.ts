@@ -6,7 +6,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { borrowedSchema } from "../api/Procedures.js";
+import { borrowedSchema } from "../link/Procedures.js";
 
 /**
  * 消息搜索的范围：一段会话内 / 一个项目下 / 什么都不给（全库）。

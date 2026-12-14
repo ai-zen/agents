@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { AgentError, AgentNS, type Agent } from "@ai-zen/agents-core";
 
-import { borrowedSchema } from "../api/Procedures.js";
+import { borrowedSchema } from "../link/Procedures.js";
 import { formRequestSchema } from "../form/types.js";
 import { noticeRowSchema } from "../notice/records.js";
 import type { InboxEntry } from "../store/Store.js";

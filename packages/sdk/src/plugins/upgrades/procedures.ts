@@ -11,7 +11,7 @@
  */
 import { z } from "zod";
 
-import { type HandlersOf, procedure, type ProcedureTable } from "../../api/Procedures.js";
+import { type HandlersOf, procedure, type ProcedureTable } from "../../link/Procedures.js";
 import type { Upgrades } from "./Upgrades.js";
 
 /**

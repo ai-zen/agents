@@ -152,7 +152,7 @@ export function createHostLifecycle(deps: HostLifecycleDeps): HostLifecycle {
  * 这一条过程在宿主这一侧的实现：`host.shutdown` 只递一句「请」（收尾与退出在
  * {@link HostLifecycle.requestShutdown} 里）。
  *
- * 名字与出参形状以 SDK 那张表为准（`packages/sdk/src/api/coreProcedures.ts` 的 `hostProcedures`）：
+ * 名字与出参形状以 SDK 那张表为准（`packages/sdk/src/link/coreProcedures.ts` 的 `hostProcedures`）：
  * 这里盖掉的是同名的那一格，值由路由器的 `.output()` 再校验一遍。
  *
  * 升级那一条不在这张表里：它归 `upgrades` 那一模块（`../plugins/upgrades/procedures.ts`），由那一颗在

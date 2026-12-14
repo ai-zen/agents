@@ -21,7 +21,7 @@
  */
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
+import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { writeConfig } from "../config/procedures.js";
 import { textOf } from "../app/document.js";
