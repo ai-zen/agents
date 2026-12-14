@@ -86,7 +86,6 @@
 | 35 | `packages/sdk/src/models/MessagesModel.ts:626-644` `parseArguments` | 工具参数串解析不出来 → 给一个**空对象**，那一条调用照旧发出去 | 历史里那一条调用带的是半截 JSON；模型/端点看到的是「这个工具被无参调用」 | 折成一次明确的失败（`stream-failed`）太重；把解析失败作为一格交出去（`{ "__unparsed": "…" }` 或工具的 `parseError` 那一格），让模型看见「参数坏了」而不是「没给参数」 | 中 |
 | 36 | `packages/sdk/src/builtin/searchBase.ts:11-16` `checkBaseDirectory` | `stat` 的任何失败都折成「Path does not exist」 | `EACCES`、`ELOOP`、坏挂载全都被说成「路径不存在」，模型据此得出「这些文件不存在」的结论并去别处找 | 只 `ENOENT` 才是「不存在」；其余把原话接上：「读不了这个目录：{reason}」 | 中 |
 | 37 | `packages/sdk/src/builtin/ViewImageTool.ts:69-72` | `stat` 失败 → 「Local image not found」 | 同上：权限／坏链接被说成「没有这个文件」 | 同 36 | 中 |
-| 38 | `packages/sdk/src/asset/Assets.ts:181-201` `uploadFile` 那一趟 | 往端点的 Files API 上传失败 → stderr，之后 `asset/transport.ts:151` 用 `data:` base64 内联兜底 | 这一端点这一趟的 `filesApi` 没用上（请求体大小与计费完全不一样），用户以为图是当文件发出去的 | 进通知域：码 `asset-upload-fell-back`，句「素材「{id}」没能传到「{endpoint}」（{reason}），这一次按内联发出去了」 | 中 |
 
 ### 低
 
@@ -102,6 +101,10 @@
 | 46 | `packages/sdk/src/acp/agent.ts:502-514` `translated` | 折算失手 → 把手上那一帧原样发出去 + stderr | 对端收到的是一帧不是 ACP 形状的东西 | 帧本身坏不在这里抛（注释里那条判据成立），但「折算认漏了一档」该让这一层的错自己显形（通知/日志通道），而不是混在「原样发出」里 | 低 |
 | 47 | `packages/sdk/src/store/SqliteStore.ts:207-215` `hasBytes` | `statSync` 失败 → `false`（= 这一份库「没有内容」） | 一份有内容的库在 `stat` 失败时被当成空的，走到 `removeDatabaseFiles` 那一支 | 只 `ENOENT` 才是空；其余上抛（这一处决定的是一份库删不删） | 低 |
 | 48 | `packages/sdk/src/session/updates.ts:810-828` `endingFrame` | 读库失败 → 这一片不发 + stderr | 客户端拿不到收口那一帧 `_session`，此后按旧快照显示这一段 | 注释里说「抛出去会把一次正常收口变成失败」是对的；换个做法：这一片用「没有活物那一份」（`alive:false`）照发，失败另走通知 | 低 |
+
+> 原来第 38 条（上传失败只记 stderr、退回 base64）随 Files API 那一路一起作废，`65ed6493`：那一趟
+> 上传按 `TRD.md §7` 不做（不补传、不判断端点认不认 Files API、也没有降级路径），于是「上传失败
+> 之后怎么办」这件事今天没有可指的东西。编号留空、不重排（别处引的编号不跟着漂）。
 
 ---
 

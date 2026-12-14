@@ -246,7 +246,7 @@
 | 7.6 | 粘贴时先问剪贴板里有没有图，有图就附加成图片；没有图才把文本粘进草稿。 | `reference/cli/src/tui/screens/chat.tsx:453-483` | 3.5（「客户端粘贴：先问剪贴板里有没有图，没有才粘文本」） | 由 `cli` 仓承担：剪贴板在客户端那一侧；本仓给 `asset.upload` 与 `session.push` 两条，附不附加成图片由客户端判 |
 | 7.7 | 同一张图全机只存一份，按内容认、不看文件名：命中了就返回第一次那一行，不写第二份字节。 | `reference/agents/packages/host/src/modules/asset/service.ts:31-44`（按摘要去重，注释说明「摘要相同就是同一份字节，不该有第二个身份」）；`reference/agents/packages/host/src/modules/api/asset.ts:14-16`（`sha256` 出去就是为了让客户端认出「这是同一份字节」） | 4.6（「同一张图全机只存一份：按内容认，不看文件名」） | `packages/sdk/src/asset/Assets.ts:54-64`（`put()`：先算 sha256，命中已有行就交回第一次那一行，不写第二份字节） |
 | 7.8 | 内容按原样入库：落库那份就是发给厂商那份，一个字都不清理（清理过前缀缓存就全 miss）。 | `reference/agents/packages/host/src/modules/api/agent.ts:222-262`（`withAssetBytes`：只把引用补成库里的字节，不改内容、不重排段） | 4.6（「内容按原样入库…一个字都不清理」） | `packages/sdk/src/asset/Assets.ts:52-70`（字节原样落 `blobs`、`mime` 原样收下，一个字都不清理） |
-| 7.9 | 发出去的那一份按实发模型与端点重建：端点认 Files API 就给 `file` 块，其余端点内联 base64；模型看不见图就换成一段说得清的文本。 | `reference/agents/packages/sdk/src/agent-plugins/AssetTransportPlugin.ts:25-54`（三行对照表 + 为什么永远不拒）、`:67-90`（每次请求前按当下模型与端点重建） | 4.6（「发出去的那一份按实发模型重建」） | 判词：**前半句在 v4 无落点** —— 「上传一次、换 `file_id` 回来」那一路不实现，也不判断端点认不认 Files API，原因是 `TRD.md §7` 那一句原文：「支持 Files API 的端点同样收 base64，所以这一步永远有解：不补传、不判断端点认不认 Files API、也没有降级路径。」（`capabilities.filesApi` 那一格与唤醒时那一趟补传逐处删掉，文件 `asset/filesApi.ts` 整份不在；老配置里多写的那一格读不进运行期。）**后一半照旧成立**：段进历史时只带本机素材引用，出网那一刻按当下模型与端点现摆 —— 查到 `fileId` 就发 `file` 块、查不到就内联 base64（`§7` 要的就是这两条并列），模型看不见图就换成一段说得清的文本，`packages/sdk/src/asset/transport.ts` 与三个族的 `wireImage` 都是它。**那一格今天没有任何写入者**：`(assetId, endpointId) → fileId` 落在 `store/Store.ts` 的 `AssetsStore` 两格上（`§4.3` 明写要留，三个实现都在）与 `asset/Assets.ts` 的 `fileIdOf()` 读口上，而上传那一趟按 `§7` 不做、产出侧也还没人写它 —— 所以 `fileIdOf` 恒为 `undefined`，出网实际上总是内联 base64（不是降级：没有第二条路）。判据 `packages/sdk/src/asset/upload.test.ts` 第一条（盘上留着 `capabilities.filesApi: true` 的老配置，唤醒一轮一个 `/files` 请求都没有，请求体里是 base64 的 `image_url`）；出网那一份里没有本地格（`width` / `height` / `label`）那一半的判据是 `packages/sdk/src/asset/sections.test.ts` 第二条 |
+| 7.9 | 发出去的那一份按实发模型与端点重建：端点认 Files API 就给 `file` 块，其余端点内联 base64；模型看不见图就换成一段说得清的文本。 | `reference/agents/packages/sdk/src/agent-plugins/AssetTransportPlugin.ts:25-54`（三行对照表 + 为什么永远不拒）、`:67-90`（每次请求前按当下模型与端点重建） | 4.6（「发出去的那一份按实发模型重建」） | 判词：**前半句在 v4 无落点** —— 「上传一次、换 `file_id` 回来」那一路不实现，也不判断端点认不认 Files API，原因是 `TRD.md §7` 那一句原文：「支持 Files API 的端点同样收 base64，所以这一步永远有解：不补传、不判断端点认不认 Files API、也没有降级路径。」（`capabilities.filesApi` 那一格与唤醒时那一趟补传逐处删掉，文件 `asset/filesApi.ts` 整份不在；老配置里多写的那一格读不进运行期。）**后一半照旧成立**：段进历史时只带本机素材引用，出网那一刻按当下模型与端点现摆 —— 查到 `fileId` 就发 `file` 块、查不到就内联 base64（`§7` 要的就是这两条并列），模型看不见图就换成一段说得清的文本，`packages/sdk/src/asset/transport.ts` 与三个族的 `wireImage` 都是它。**那一格今天没有任何写入者**：`(assetId, endpointId) → fileId` 在素材域的内存里（`asset/Assets.ts` 的 `fileIds` 与 `fileIdOf()` 读口 —— `§7` 那两份内存状态之一，于是出网路上零 IO），库里那一半是 `store/Store.ts` 的 `AssetsStore` 两格（`§4.3` 明写要留，三个实现都在）；上传那一趟按 `§7` 不做、产出侧也还没人写它 —— 所以 `fileIdOf` 恒为 `undefined`，出网实际上总是内联 base64（不是降级：没有第二条路）。**将来谁拿到了 `fileId`，要写两下：内存 + 库**（只写库里的，出网那一条路上看不到）。判据 `packages/sdk/src/asset/upload.test.ts` 第一条（盘上留着 `capabilities.filesApi: true` 的老配置，唤醒一轮一个 `/files` 请求都没有，请求体里是 base64 的 `image_url`）；出网那一份里没有本地格（`width` / `height` / `label`）那一半的判据是 `packages/sdk/src/asset/sections.test.ts` 第二条 |
 | 7.10 | 重建失败不重试、不判失效、不假成功：一段发不出去就换成一句说明，别的段与这条消息本身照发。 | `reference/agents/packages/sdk/src/agent-plugins/AssetTransportPlugin.ts:44-54`（「失败就报失败、不重试…绝不假成功，全失败就退回纯文本并说清楚」） | 4.6（同上一条的末句） | `packages/sdk/src/asset/transport.ts:112`、`:159`（重建失败的那一段换成一句说得清的 `text` 段，别的段与这条消息照发；不重试、不判失效） |
 | 7.11 | 上传时量一次宽高（只解 PNG/JPEG 的文件头），解不出就是空，不重试、不告警 —— 它只给界面排版用。 | `reference/agents/packages/host/src/modules/asset/service.ts:38-39`（注释）、`:63-64`（`...probeImageSize(bytes)`）；`reference/agents/packages/host/src/modules/asset/types.ts:22-29`（宽高是可选的） | 4.6（「尺寸：上传时量一次宽高…解不出就是空，不重试、不告警」） | `packages/sdk/src/asset/Assets.ts:52-70` 的 `probeImageSize(bytes)`（量不出就不加那两格，不重试、不告警）。量出来的两格随段走：`packages/sdk/src/asset/records.ts` 的 `imageSectionOf(row)` 把行上的宽高与名字摆进 `{ type: "image", assetId, mimeType?, width?, height?, label? }`，生成图 / MCP / `view_image` 三条产出路都走这一处，量不出就不给那一格；判据 `packages/sdk/src/asset/sections.test.ts` 第一条 |
 | 7.12 | 删一条消息、删一段会话只删引用；引用归零才删素材行与磁盘文件。 | `reference/agents/packages/host/src/modules/asset/service.ts:119-129`（`sweepUnreferenced`：`countByAsset > 0` 就跳过，归零才删字节）；`reference/agents/packages/host/src/modules/session/rewind.ts:116-135`（撤回时先收 id、删完再扫）；`reference/agents/packages/host/src/modules/session/remove.ts:61-83`（删会话同一套） | 4.6（「素材什么时候真的被删：删一条消息、删一段会话只删引用；引用归零才删素材与磁盘文件」） | `packages/sdk/src/asset/Assets.ts:218` 的 `forget()`（删行 + 删字节 + 清两处内存）+ `packages/sdk/src/session/Sessions.ts:1793` 的 `releaseAssets()`（扫所有会话现读的引用，归零的才真删） |
@@ -497,7 +497,7 @@
 | ViewImage | 入参：旧版两种（本地路径、http(s) 链接） | `builtin/ViewImageTool.ts:50-62`、`:76-101` | `tool/ViewImageTool.ts:53-73`、`:76-146` | 一致（`asset:<id>` 那一档已拆掉） | `tool/ViewImageTool.test.ts`「`asset:<id>` 这种写法不再接受：如实说清该传路径或链接」 |
 | ViewImage | 本地 URL 与 `file://` 一律拒，理由说清是服务商取不到 | `builtin/ViewImageTool.ts:80-93` | `tool/ViewImageTool.ts:33-38`（含端口那一格）、`:103-106` | 一致（带端口的回环地址旧版也认不出，新版认得出） | `tool/ViewImageTool.test.ts`「带端口的回环地址照旧被拒」「带端口的公网地址照常放行」「本地 URL、不是图片、文件不在：三种都回一句人话」 |
 | ViewImage | 本地路径先 `stat`、再按扩展名判是不是图片；两句话各自说清问题 | `builtin/ViewImageTool.ts:81-101` | `tool/ViewImageTool.ts:118-129` | 一致 | `tool/ViewImageTool.test.ts`「本地 URL、不是图片、文件不在：三种都回一句人话」 |
-| ViewImage | 上传 Files API 还是内联 base64 由当下端点决定（`capabilities.filesApi`） | `builtin/ViewImageTool.ts:106-112`、`shared/content-blocks.ts:320-330` | `packages/sdk/src/image/prepare.ts:39-80`（两档都有了，但宿主还交不出上传那一格，见 `TODO.md` 第 29 条） | 缺（只剩宿主那一格，见 `TODO.md` 第 29 条） | `image/delivery.test.ts`「认 Files API 的端点：段里是 file 块…」 |
+| ViewImage | 上传 Files API 还是内联 base64 由当下端点决定（`capabilities.filesApi`） | `builtin/ViewImageTool.ts:106-112`、`shared/content-blocks.ts:320-330` | 今天**总是内联 base64**：段进历史时只带本机素材引用，出网那一刻由 `packages/sdk/src/asset/transport.ts` 与三个族的 `wireImage` 现摆（查到 `fileId` 就发 `file` 块、查不到内联 —— 而那一格没有写入者） | 变了（判词：v4 不做「上传一次」、也不判断端点认不认 Files API，`TRD.md §7`「不补传、不判断端点认不认 Files API、也没有降级路径」；判据与理由见本册 7.9 那一行的判词） | `packages/sdk/src/asset/upload.test.ts` 第一条（盘上带 `capabilities.filesApi: true` 的老配置：一个 `/files` 请求都没有，请求体里是 base64 的 `image_url`）；`image/delivery.test.ts` 那一组说的是旧版那一档，本仓没有对应实现 |
 | ViewImage | 单边超过 8192 像素的图不发，让调用方缩完再来 | `shared/content-blocks.ts:39`、`:308-316` | 无 | 缺 | 无 |
 | ViewImage | 内联体积上限 8 MiB，超过且端点不支持上传就报错 | `shared/content-blocks.ts:82`、`:331-337` | 无 | 缺 | 无 |
 | ViewImage | 返回形状：一条文本说明加一格图片内容块，顺序固定 | `builtin/ViewImageTool.ts:114-127` | `tool/ViewImageTool.ts:76-146`（交回的是一段 `image`，形状由方言定） | 一致 | `tool/ViewImageTool.test.ts`「本地路径：交出去的是一份素材引用，不是一个已经渲染好的块」「远端链接：交回的引用里就是那个地址，不读盘也不落素材」 |
@@ -541,10 +541,12 @@
    （`tool/GenerateImageTool.ts:39-84`）。旧版那张表把 cogview 与 glm-image 的尺寸抄进了代码，加一台模型
    就得改代码；新版问 `ImageGenerator.options()`，某一台模型不认的那一格由端点自己判。
 4. 一份图交成什么形状分三层，各管一件事：产出侧（工具、附件）只交**引用**（`image/reference.ts`
-   的 `imageReferenceOf`：哪一份素材、叫什么、多大），不判模型；出网前 `AssetsPlugin` 只**备料**
-   （`image/prepare.ts` 按端点现判：试过一次的那一对才落结论 —— 成了给 `file` 块、没成一路内联；
-   端点不认 Files API 或宿主没交上传那一口只是当下的事实，不留结论），也不判模型；**方言**按自己的 `declaration` 决定
+   的 `imageReferenceOf`：哪一份素材、叫什么、多大），不判模型；出网那一刻由素材出网那一钩子
+   （`packages/sdk/src/asset/transport.ts`）按当下模型与端点现摆，不判模型；**方言**按自己的 `declaration` 决定
    最终形状（`image/deliver.ts` 的 `imageSectionFor`，由 `formatContent` / `formatContentSection` 调）。
+   v4 那一层「备料」（`image/prepare.ts`：试过一次的那一对才落结论，成了落 `file`、没成落 `inline`）今天没
+   有独立实现：出网**总是内联 base64**，因为上传那一趟不做、那一格也没有写入者（`TRD.md §7`「不补传、
+   不判断端点认不认 Files API、也没有降级路径」；本册 7.9 那一行的判词）。
    于是同一段历史换过模型之后自动是另一种形状：段没改，方言换了。旧版的等价物是
    `shared/content-blocks.ts` 的 `fileToContentSection`，但它把三件事都塞在一处、也不是方言。
 5. 产物落成真文件：字节写在 `<数据根>/assets/<sha256>.<ext>`（`store/blobs.ts` 的 `FileBlobs`），素材
@@ -554,10 +556,9 @@
 ## 五、本件没动的
 
 `view_image` 那三条上限还剩两条没补：单边 8192 像素、内联 8 MiB —— 交付那一侧没有尺寸与体积判据，仍在
-第二节的表里标着「缺」。Files API 那一档已经有实现（备料只在真的试过一次之后才落结论：成了落 `file`、
-没成落 `inline`，此后不再重试也不改口；端点不认 Files API 与宿主没交上传口两件事实不落库），但宿主还交不
-出上传那一格：配置里没有「这个端点认不认 Files API」，记在
-`TODO.md` 第 29 条。
+第二节的表里标着「缺」。Files API 那一档 v4 **不做**：出网总是内联 base64（上传那一趟按
+`TRD.md §7` 不补传、不判断端点认不认 Files API；那一格没有写入者 —— 见本册 7.9 那一行的判词与
+`packages/sdk/src/asset/upload.test.ts`）。
 
 ## 六、看图与画图这一件（合入时改掉的行）
 
