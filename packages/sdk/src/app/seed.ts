@@ -13,7 +13,7 @@
  *
  * 1. **这里只有文档，没有运行时对象。** 每一份都是「将要落进 JSON 的那个对象」本身：播种把它写进
  *    数据根，托管同步拿它去合并，「恢复出厂」拿它去比对。所以字段名与形状照**文件**那一版写
- *    （`endpointId`、`modelName`、`capabilities.filesApi` 这些），不是内存里 `Config` 读出来的那几格。
+ *    （`endpointId`、`modelName`、`providerSessionHeader` 这些），不是内存里 `Config` 读出来的那几格。
  *    只有一处按旧版的写法写：定义的 `permissions`（四维各一格），本仓的 `permissionsOf` 认这一种。
  * 2. **谁也不许就地改交进来的那一份。** 要拿去写盘的，一律先拷一份（sdk 这一侧在每一处落地前拷，
  *    与 `factory/` 交出来的那一份是深拷贝同一个方向）。改坏了，下一台用同一份的宿主就跟着坏。
@@ -24,9 +24,9 @@
 /**
  * 出厂清单里一条端点。
  *
- * `capabilities` 这一格 `ConfigEndpoint` 读（`capabilities.filesApi`：「这家端点认 Files API」的判据，
- * 出厂只有 deepseek 打了 `true`）；`providerSessionHeader` 也读（这一段上下文的标识进哪个头，不带它
- * OpenCode Go 那家直接回 400）。
+ * `providerSessionHeader` 这一格 `ConfigEndpoint` 读（这一段上下文的标识进哪个头，不带它
+ * OpenCode Go 那家直接回 400）。这一条上没有「能力」那种格：端点认不认 Files API 不由配置
+ * 声明（`TRD.md §7`）。
  */
 export interface FactoryEndpointDocument {
   readonly id: string;
@@ -34,8 +34,6 @@ export interface FactoryEndpointDocument {
   readonly apiKey: string;
   readonly baseUrl: string;
   readonly description: string;
-  /** 端点能力位；出厂只有 deepseek 声明了 Files API */
-  readonly capabilities?: { readonly filesApi: boolean };
   /** 恒定要带的那个 HTTP 头（不是可选项） */
   readonly providerSessionHeader?: string;
 }

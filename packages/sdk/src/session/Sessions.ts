@@ -28,7 +28,6 @@ import type {
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 import { autoTitle, type TitleDeps } from "./title.js";
-import { assetIdsOf } from "../asset/Assets.js";
 import { blocksOf } from "./updates.js";
 
 /**
@@ -1575,19 +1574,7 @@ export class Sessions {
       if (gates.outputPaused) session.agent.pauseInboxOutput();
       if (gates.inputPaused) session.agent.pauseInboxInput();
     }
-    // ⑦ 端点认 Files API 时，把这一段历史里引用到的素材先传上去（换回 `file_id`，之后每条请求
-    // 只带一个 id 而不是整份字节）。**不等它**：出网那条路在没有 `file_id` 时退回 base64，所以
-    // 上传是一次「这一轮省不省得下来」的优化，让唤醒等网络才是把优化做成了门槛。
-    // 历史之后再加进来的素材（工具产出的图）要等下一次唤醒 —— 产出那一刻手上没有端点这一格。
-    const endpoint = resolved.endpoint;
-    if (endpoint.capabilities.filesApi) {
-      const assetIds = session.agent.messages.flatMap((message) =>
-        assetIdsOf(blocksOf(message.content)),
-      );
-      // 会话标识一并交过去：端点声明了 `providerSessionHeader` 时上传那一趟也要带它（不带就 400）
-      void this.app.assets.uploadMissing(assetIds, endpoint, id);
-    }
-    // ⑧ 外循环起一次；返回的 promise 到终结才 resolve，这里不等它
+    // ⑦ 外循环起一次；返回的 promise 到终结才 resolve，这里不等它
     void session.agent.start();
     // 「这一段活着了」也是列表页要看见的一格（视图上的 `alive`）：它从装配成功这一刻起变成 true，而
     // 这一格不经过行写口。叫在这一句之后（`start()` 不等它，起跑是后台那一趟）：那一片的行是发片时

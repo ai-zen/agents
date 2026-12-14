@@ -18,7 +18,7 @@ import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-ze
 
 import type { App } from "../app/App.js";
 import type { Log } from "../app/ports.js";
-import { type ConfigEndpoint, type ConfigModel } from "../config/Config.js";
+import { type ConfigModel } from "../config/Config.js";
 import { newProviderSessionId } from "./clientInfo.js";
 import { HostError } from "../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
@@ -50,12 +50,6 @@ export interface ModelRequest {
 export interface ResolvedModel {
   /** 配置里那一条的 id，落进会话行的那一格 */
   readonly modelId: string;
-  /**
-   * 这一台模型指向的端点。出网那一刻要问它一件事：这台认不认 Files API（`capabilities.filesApi`）。
-   * 不是从配置里另查一次 —— 解析出模型的那一刻端点就在手上，分两处查迟早会问到另一条端点上。
-   * 每一台造出来的模型都有端点（造它用的就是那一格里的地址），所以这一格是必填。
-   */
-  readonly endpoint: ConfigEndpoint;
   readonly model: Model;
   /**
    * 这一次请求该带的参数，交给执行体（`agent.params`）：模型那一行的默认参数（`defaultParams`）
@@ -182,7 +176,6 @@ function at(
   }
   return {
     modelId: found.model.id,
-    endpoint: found.endpoint,
     model: new Constructor({
       /**
        * 两格分开交：`id` 是配置里那条模型的 id（内核写进 `Message.modelId`、凭证归属按它判），

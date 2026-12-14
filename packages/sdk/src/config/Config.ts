@@ -110,9 +110,9 @@ export interface ConfigModel {
 /**
  * `endpoints` 里的一条：地址与钥匙在这里，模型条目只认它的 id。
  *
- * `capabilities` 是端点的能力声明（今天是唯一一格 `filesApi`）：出网那一刻要问「这一份字节该内联还是
- * 先上传再发 `file_id`」，问的就是它。它随配置文档走（`normalize.ts` 只补整体缺失、不覆盖），出厂清单
- * 里该家端点写了 `true`。
+ * 这一条上没有「能力」那种格子：一台上支持什么不由配置声明（`TRD.md §7`：不补传、不判断端点
+ * 认不认 Files API、也没有降级路径）。多写的那几格不报错也不生效（只挑认得的格，见
+ * `readEndpoint`）。
  */
 export interface ConfigEndpoint {
   readonly id: string;
@@ -120,8 +120,6 @@ export interface ConfigEndpoint {
   readonly apiKey: string;
   readonly baseUrl: string;
   readonly description: string;
-  /** 端点能力：认不认 Files API（`POST {baseUrl}/files` 之后发 `file_id`） */
-  readonly capabilities: EndpointCapabilities;
   /**
    * 用户自己写在端点上的那几格请求头（字符串字典）。
    *
@@ -143,10 +141,6 @@ export interface ConfigEndpoint {
    * `providerSessionHeaderOf`。
    */
   readonly providerSessionHeader?: string;
-}
-
-export interface EndpointCapabilities {
-  readonly filesApi: boolean;
 }
 
 /** 一条模型条目连同它指向的那个端点：两者都在才算这一条可用 */
@@ -583,7 +577,6 @@ function readEndpoint(value: unknown, log: Log): ConfigEndpoint | undefined {
     apiKey: typeof raw.apiKey === "string" ? raw.apiKey : "",
     baseUrl: textOf(raw.baseUrl) ?? "",
     description: textOf(raw.description) ?? "",
-    capabilities: { filesApi: asRecord(raw.capabilities).filesApi === true },
     headers: endpointHeadersOf(raw.headers, id, log),
     ...(providerSessionHeader === undefined ? {} : { providerSessionHeader }),
   };

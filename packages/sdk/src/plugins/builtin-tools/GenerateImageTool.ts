@@ -170,7 +170,7 @@ export class GenerateImageTool implements Tool {
         ? "generate_image: aborted before the endpoint answered"
         : `generate_image cannot reach ${url}: ${describe(cause)}`;
     }
-    // 错误信封照 `asset/filesApi.ts` 那一处的同一个读法：状态码带上，再把端点自己的话截一段
+    // 错误信封的读法：状态码带上，再把端点自己的话截一段（端点回了错页时那一句往往就是原因）
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       const said = text.trim() === "" ? "" : `: ${clip(text)}`;

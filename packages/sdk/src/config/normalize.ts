@@ -9,7 +9,6 @@
  * ## 补位
  *
  * - `abortedMessageStrategy` / `abortedToolRoundStrategy`：缺失或非法 → 出厂默认；
- * - `EndpointDefinition.capabilities`：整块缺失 → 同 id 出厂端点的能力位；
  * - `ModelDefinition.primary`：一个端点最多一条，多出来的往后几条去掉。
  *
  * `defaultModel` 在这里不出现，是有意的：模型解析是三级（会话覆盖 > 定义 > 全局默认），
@@ -25,7 +24,7 @@
  *   那份；标了 `custom: true` → 一个字都不动；出厂清单里没有这个 id → 用户自己加的，原样留。
  *   `imageModels` 整格缺席时先播种出厂那三条，再按同一套规则过一遍。
  * - **端点**：只补缺，不动已有的。出厂清单里有、配置里没有同 id 的那一条追加到末尾（`apiKey`
- *   留空等用户自己填）；同 id 已经在的那一条，`apiKey`、地址、`capabilities`、用户加的 `headers`
+ *   留空等用户自己填）；同 id 已经在的那一条，`apiKey`、地址、用户加的 `headers`
  *   一个字段都不改。
  * - **默认项**：`defaultImageModel` / `defaultMigrationModel` 在合并后若已不存在 → 回退到出厂默认，
  *   不留悬空引用。`defaultModel` 不校验、不改写（同上一条）。
@@ -85,9 +84,6 @@ export function normalizeConfig(
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...document };
 
-  const endpoints = normalizedEndpoints(document.endpoints, factory);
-  if (endpoints !== undefined) next.endpoints = endpoints;
-
   if (!isOneOf(next.abortedMessageStrategy, ABORTED_MESSAGE_STRATEGIES)) {
     next.abortedMessageStrategy = factory.abortedMessageStrategy;
   }
@@ -99,40 +95,6 @@ export function normalizeConfig(
   if (models !== undefined) next.models = models;
 
   return next;
-}
-
-/**
- * 端点那一格：每一行浅拷贝一份（补能力位会改元素，不把副作用浇到调用方手里的旧对象上），
- * 缺 `capabilities` 的那一行按同 id 的出厂端点补上整块。
- *
- * 边界：只补**整体缺失**，绝不覆盖 —— `capabilities` 已经在了（哪怕是 `{}`、哪怕写着
- * `filesApi: false`）一个字段都不动：用户已经表过态。端点 id 不在出厂清单里的也不动：
- * 这一层不知道它是否真有 `/files`，猜错会把上传请求打到不存在的接口上。
- *
- * 为什么要补：`capabilities.filesApi` 把「这张图能不能上传」的判定从端点 id 改成看这一位，而出厂
- * 只有 deepseek 打了 `true`。端点本身只补缺不覆盖，于是「端点还在、但缺这一块」没有别的路径会补 ——
- * 只要这一格是空的，这个端点就永远走 base64 内联，请求体随历史膨胀，而且全程静默。
- */
-function normalizedEndpoints(
-  value: unknown,
-  factory: FactoryConfigDocument,
-): readonly unknown[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) return undefined;
-  let changed = false;
-  const rows = value.map((row) => {
-    if (typeof row !== "object" || row === null || Array.isArray(row)) return row;
-    const endpoint = { ...(row as Record<string, unknown>) };
-    if (endpoint.capabilities === undefined || endpoint.capabilities === null) {
-      const known = factory.endpoints.find((item) => item.id === textOf(endpoint.id));
-      if (known?.capabilities !== undefined) {
-        endpoint.capabilities = { ...known.capabilities };
-        changed = true;
-      }
-    }
-    return endpoint;
-  });
-  return changed ? rows : undefined;
 }
 
 /**

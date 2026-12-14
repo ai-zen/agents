@@ -1,9 +1,11 @@
 /**
  * 素材域：一份字节一行，内容相同的只留一行；字节落在按内容寻址的通道上，摘要就是它的键。
  *
- * 两处内存状态是这一域的重点：字节按 `assetId`，`fileId` 按 `(assetId, endpointId)`。
- * 出网那一条路上（方言拼请求体）因此一次 IO 都没有 —— 那是唤醒时 `remember` 与本域写入口
- * 一起铺好的。
+ * 两份状态分两处放：字节按 `assetId` 缓存在内存里（唤醒时 `remember` 铺好，方言拼请求体那一拍
+ * 因此不必读盘）；`(assetId, endpointId) → fileId` 那一格落在库里（`store.assets`，`TRD.md §4.3`
+ * 那两格）。**后者今天没有写入者**：`§7` 不补传、不判断端点认不认 Files API，所以 `fileIdOf` 恒为
+ * `undefined`，出网一律内联 base64。那一格留着是契约：将来哪个产出侧真拿到了 `fileId` 就往那里写，
+ * 这一处读口照旧交给方言。
  * 这里会出什么错：把字节只放在盘上、让方言去读，那么每一轮请求都要为同一张图读一次盘；
  * 或者按 `assetId` 存字节、却按摘要去查，两张内容相同的图会互相看不见。
  */
@@ -13,15 +15,10 @@ import { type AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { blocksOf } from "../session/updates.js";
-import type { ConfigEndpoint } from "../config/Config.js";
-import { uploadFile } from "./filesApi.js";
 import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<
-  App,
-  "store" | "blobs" | "sessions" | "clock" | "ids" | "log" | "fetch"
->;
+export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids">;
 
 /** 存一份字节时要一起给出的那两格；`name` 是可选的，贴进来的图常常没有文件名 */
 export interface NewAsset {
@@ -38,7 +35,6 @@ export interface NewAsset {
  */
 export class Assets {
   private readonly bytes = new Map<string, Uint8Array>();
-  private readonly fileIds = new Map<string, Map<string, string>>();
 
   constructor(private readonly app: AssetDeps) {}
 
@@ -153,72 +149,26 @@ export class Assets {
   }
 
   /**
-   * 这一份素材在这一台端点上已经有 `fileId` 了没有。
-   * 只读内存：出网那一条路上不许有 IO。重启之后这张表是空的，`uploadMissing` 会在下一次唤醒
-   * 重新填；没有那一格时方言一律走 base64（`ChatCompletionsModel.wireImage`）。
+   * 这一份素材在这一台端点上已经有 `fileId` 了没有：读的是库里那一格（`store.assets.fileIdOf`，
+   * `TRD.md §4.3` 那两格的读口）。
+   *
+   * 今天**没有任何写入者**：上传那一趟按 `§7` 不做，产出侧也还没人把这一个结论写进去。于是它
+   * 恒为 `undefined`，方言就拿不到 `fileId`、一律走 base64（`EndpointModel.wireAsset`）。
+   * 这一处只读不写：写入口属于产出侧，不在这里凭空造一个。
+   * 这里会出什么错：调用方拿 `undefined` 当「这一份发不出去」—— 不是，它是「这一趟走内联」。
    */
   fileIdOf(assetId: string, endpointId: string): string | undefined {
-    return this.fileIds.get(assetId)?.get(endpointId);
+    return this.app.store.assets.fileIdOf(assetId, endpointId);
   }
 
   /**
-   * 把这几份素材传到这一台端点上去，换回各自的 `file_id`（端点认 Files API 时才有人调这里）。
-   *
-   * 三件都不做：已有的不重传（`fileIdOf` 说过有就算了）、字节不在的跳过、出错只记一行。理由同一个
-   * —— 这一支是省流量的优化，不是必经之路：拿不到 `file_id` 的那一份退回 base64 仍然发得出去。
-   * 因此这里不抛、不重试：下一次唤醒还会走到这里，网络好的那一次自然就成了。
-   *
-   * `providerSessionId` 由调用方（`Sessions.bootstrap`）给：端点声明了会话头时上传那一趟要带它，
-   * 不带就回 400（见 `uploadFile`）。
-   */
-  async uploadMissing(
-    assetIds: readonly string[],
-    endpoint: ConfigEndpoint,
-    providerSessionId?: string,
-  ): Promise<void> {
-    for (const assetId of assetIds) {
-      if (this.fileIdOf(assetId, endpoint.id) !== undefined) continue;
-      const row = this.get(assetId);
-      const bytes = this.bytesOf(assetId);
-      if (row === undefined || bytes === undefined) continue;
-      try {
-        const fileId = await uploadFile(
-          endpoint,
-          {
-            bytes,
-            mime: row.mime,
-            // 没有文件名时给一个：这一格是给人看的，缺了不该让整趟上传失败
-            name: row.name ?? `${assetId}.bin`,
-          },
-          {
-            fetch: this.app.fetch,
-            ...(providerSessionId === undefined ? {} : { providerSessionId }),
-          },
-        );
-        this.putFileId(assetId, endpoint.id, fileId);
-      } catch (cause) {
-        this.app.log.warn(
-          `Cannot upload asset "${assetId}" to "${endpoint.baseUrl}": ${cause instanceof Error ? cause.message : String(cause)}`,
-        );
-      }
-    }
-  }
-
-  /** 记下「这一份素材在这台端点上叫什么」：内存与库一起写，重启之后那一格还在 */
-  putFileId(assetId: string, endpointId: string, fileId: string): void {
-    const byEndpoint = this.fileIds.get(assetId);
-    if (byEndpoint === undefined) this.fileIds.set(assetId, new Map([[endpointId, fileId]]));
-    else byEndpoint.set(endpointId, fileId);
-    this.app.store.assets.putFile(assetId, endpointId, fileId);
-  }
-
-  /**
-   * 把一份素材整个删掉：行、字节、两处内存。只由「引用归零」那一处调 —— 同一张图可能还被另一段
+   * 把一份素材整个删掉：行、字节、内存。只由「引用归零」那一处调 —— 同一张图可能还被另一段
    * 会话的历史指着，那时删了它，那一段下一次唤醒就发不出那张图。
+   *
+   * 库上那两格（`putFile` / `fileIdOf`）不在这里清：它们跟着 `assets` 那一行走，删行时一起没。
    */
   forget(assetId: string): void {
     const row = this.get(assetId);
-    this.fileIds.delete(assetId);
     this.bytes.delete(assetId);
     this.app.store.assets.delete(assetId);
     if (row !== undefined) this.app.blobs.delete(row.sha256);
