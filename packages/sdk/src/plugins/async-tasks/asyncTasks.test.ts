@@ -14,7 +14,7 @@
  *
  * 台面是真的：真的 `App`、真的 `Sessions`、真的 `Session`（行 + 执行体），只有模型是进程内的
  * 一台替身 —— 它不连网，按「这一轮看见了什么」决定回什么，这正是「堵得住 / 堵不住」的判据所在。
- * 工程的目录与数据根各在临时目录里（`test-support/mcp.ts` 的同一份），收尾一起删。
+ * 工程的目录与数据根各在临时目录里（`test/mcp.ts` 的同一份），收尾一起删。
  */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,7 +26,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, until } from "../../test-support/mcp.js";
+import { pathsUnder, tempDir, until } from "../../../test/mcp.js";
 import type { Candidates, Source } from "../../workspace/Sources.js";
 import { asyncTasks } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";

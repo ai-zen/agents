@@ -20,7 +20,7 @@ import {
   writeServers,
   type McpFixture,
   type McpTestbed,
-} from "../../test-support/mcp.js";
+} from "../../../test/mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { LoadMcpTool } from "./mcpTools.js";
 import { mcpSource } from "./McpSource.js";

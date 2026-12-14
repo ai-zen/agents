@@ -27,7 +27,7 @@ import { App } from "../../app/App.js";
 import type { Session } from "../../session/Session.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir } from "../../test-support/mcp.js";
+import { pathsUnder, tempDir } from "../../../test/mcp.js";
 import { reloadWorkspace } from "../../workspace/reload.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { mcp } from "../mcp/index.js";

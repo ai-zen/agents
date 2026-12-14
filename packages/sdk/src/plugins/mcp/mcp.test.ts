@@ -22,7 +22,7 @@ import {
   until,
   writeServers,
   type McpTestbed,
-} from "../../test-support/mcp.js";
+} from "../../../test/mcp.js";
 import { Mcp } from "./Mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { mcpSource } from "./McpSource.js";

@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Client } from "@modelcontextprotocol/client";
 
-import { stdioServer, testbed, writeServers, type McpTestbed } from "../../test-support/mcp.js";
+import { stdioServer, testbed, writeServers, type McpTestbed } from "../../../test/mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { McpTaskBridge, taskPreferenceOf } from "./McpTaskBridge.js";
 import type { McpConnectable } from "./records.js";

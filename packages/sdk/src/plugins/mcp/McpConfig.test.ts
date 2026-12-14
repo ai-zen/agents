@@ -17,7 +17,7 @@ import type { Paths } from "../../app/App.js";
 import { MCP_LAYERS, type McpLayer, type McpServer } from "./records.js";
 import { mcpFilePath } from "./discover.js";
 import { McpConfig } from "./McpConfig.js";
-import { pathsUnder, readJson, tempDir, writeJson, writeServers } from "../../test-support/mcp.js";
+import { pathsUnder, readJson, tempDir, writeJson, writeServers } from "../../../test/mcp.js";
 
 /** 用例各开一个临时目录；`afterEach` 一个个删掉（不删的话每跑一次就在 /tmp 留几份配置） */
 const roots: string[] = [];

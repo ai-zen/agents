@@ -22,7 +22,7 @@ import { coreHandlers, coreProcedures } from "../api/coreProcedures.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { listen, type Listening } from "../server/trpc.js";
-import { testbed, type McpTestbed } from "../test-support/mcp.js";
+import { testbed, type McpTestbed } from "../../test/mcp.js";
 
 /** 这一份起过的台面与监听：`afterEach` 逐个收掉（先连接后监听，最后删临时目录） */
 const opened: { readonly bed: McpTestbed; listening?: Listening; close?: () => Promise<void> }[] =

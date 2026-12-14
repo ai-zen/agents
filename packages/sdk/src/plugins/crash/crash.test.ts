@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, until } from "../../test-support/mcp.js";
+import { pathsUnder, tempDir, until } from "../../../test/mcp.js";
 import { CRASH_DUMP_NOTICE_CODE, crash } from "./index.js";
 
 /** 起过的那几台：`afterEach` 逐个收干净（先收会话再删目录，收尾那一步还要往数据根上写） */
@@ -117,7 +117,7 @@ async function dumpFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * 等到这一格成立。`test-support/mcp.ts` 的 `until` 只收同步判据，而这里要读盘 —— 读一次目录是异步的，
+ * 等到这一格成立。`test/mcp.ts` 的 `until` 只收同步判据，而这里要读盘 —— 读一次目录是异步的，
  * 拿一个缓存变量绕过去的话，判据会对着上一拍的样子说话。
  */
 async function untilAsync(

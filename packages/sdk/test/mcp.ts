@@ -9,8 +9,9 @@
  * 用官方 `@modelcontextprotocol/server` 搭的服务器），断言读的是它真回的话。替身只有一处 ——
  * {@link toolContext} 造的工具上下文（那一格是内核递进来的，这五个文件都不跑内核）。
  *
- * 这一份从生产构建里排除（`tsconfig.json` 的 `exclude` 里有 `src/test-support`），`tsconfig.test.json`
- * 覆盖了 `exclude`，所以用例这边照旧参与类型检查。
+ * 这一份是**用例台面**，所以它住在 `test/`，不在 `src/`：生产构建（`tsconfig.json`，`include: ["src"]`）
+ * 一个字节都不带它，`dist` 里也就没有它；`tsconfig.test.json` 的 `include` 是 `["src", "test"]`、
+ * `rootDir` 是包根，所以用例这边照旧参与类型检查。
  */
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -20,17 +21,17 @@ import { fileURLToPath } from "node:url";
 
 import type { ToolCallContext } from "@ai-zen/agents-core";
 
-import { builtinTools } from "../plugins/builtin-tools/index.js";
-import { handoff } from "../plugins/handoff/index.js";
-import { mcp, Mcp } from "../plugins/mcp/index.js";
-import { peerSessions } from "../plugins/peer-sessions/index.js";
-import { skills } from "../plugins/skills/index.js";
-import { subAgents } from "../plugins/subagents/index.js";
-import { userTools } from "../plugins/user-tools/index.js";
+import { builtinTools } from "../src/plugins/builtin-tools/index.js";
+import { handoff } from "../src/plugins/handoff/index.js";
+import { mcp, Mcp } from "../src/plugins/mcp/index.js";
+import { peerSessions } from "../src/plugins/peer-sessions/index.js";
+import { skills } from "../src/plugins/skills/index.js";
+import { subAgents } from "../src/plugins/subagents/index.js";
+import { userTools } from "../src/plugins/user-tools/index.js";
 
-import { App, type Paths } from "../app/App.js";
-import { MemoryBlobs } from "../store/MemoryBlobs.js";
-import { MemoryStore } from "../store/MemoryStore.js";
+import { App, type Paths } from "../src/app/App.js";
+import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
+import { MemoryStore } from "../src/store/MemoryStore.js";
 
 /** 那两台假服务器：都是官方 server SDK 搭的 stdio 服务器，工具与年款不同 */
 export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-server.mjs";
@@ -40,7 +41,7 @@ export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-
  * 而夹具跟着仓库走。
  */
 export function fixturePath(name: McpFixture): string {
-  return fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url));
+  return fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 }
 
 /**
