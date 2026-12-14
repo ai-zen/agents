@@ -4,6 +4,8 @@ import { basename, extname } from "node:path";
 
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
+import { imageSectionOf } from "../../asset/records.js";
+
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
@@ -81,7 +83,7 @@ export class ViewImageTool implements Tool {
     try {
       const bytes = await readFile(filePath);
       const row = this.deps.assets.put(bytes, { mime, name: basename(filePath) });
-      return [{ type: "image", assetId: row.id, mimeType: row.mime }];
+      return [imageSectionOf(row)];
     } catch (cause) {
       return describe(cause);
     }

@@ -24,6 +24,8 @@
  */
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
+import { imageSectionOf } from "../../asset/records.js";
+
 import type { ConfigEndpoint, ConfigImageModel } from "../../config/Config.js";
 import { wireHeadersOf } from "../../models/wireHeaders.js";
 import { describe } from "../../app/document.js";
@@ -215,7 +217,7 @@ export class GenerateImageTool implements Tool {
           // 名字只给界面上那一行看（`AssetRow.name`），落域的键是内容摘要
           name: `generated-${imageModel.id}-${index}.${extensionOf(mime)}`,
         });
-        blocks.push({ type: "image", assetId: row.id, mimeType: row.mime });
+        blocks.push(imageSectionOf(row));
       } catch (cause) {
         return `generate_image failed: the image could not be stored as an asset (${describe(cause)})`;
       }

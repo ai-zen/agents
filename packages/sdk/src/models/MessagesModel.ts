@@ -272,7 +272,8 @@ export class MessagesModel extends EndpointModel {
 
   /**
    * 一条消息的正文 → 这一面的内容块：字符串原样（这一族收 `content: "..."` 那种写法），
-   * 段数组逐段按这一面的段名重写。
+   * 段数组逐段按这一面的段名重写。每一段都是现摆的新对象：本机素材块上的尺寸与名字（本地格）
+   * 不跟着出去。
    * 这里会出什么错：把 chat 面的段名（`image_url`）原样发出去，端点回 400 说内容块类型不认识。
    */
   protected formatContent(message: AgentNS.Message): unknown {

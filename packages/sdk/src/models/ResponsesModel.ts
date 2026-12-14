@@ -204,7 +204,7 @@ export class ResponsesModel extends EndpointModel {
    *
    * 四种段的摆法（旧版 `ResponsesModel.ts:232-252`）：`text` → `input_text`、`image_url` →
    * `input_image`、`file` → `input_file`、本机素材块 → 先由 `wireAsset` 折成 `file_id` 或 base64，
-   * 再落到前面两种之一。
+   * 再落到前面两种之一。每一段都是现摆的新对象，本机素材块上的尺寸与名字（本地格）不跟着出去。
    * 这里会出什么错：把 chat 面的段名（`text` / `image_url`）原样发出去，端点回 400 说
    * `input[0].content[0].type` 不认识，而本仓看不出是段名没换。
    */

@@ -125,6 +125,7 @@ export class ChatCompletionsModel extends EndpointModel {
   /**
    * 一条消息出网时的样子。白名单只放这一族认得的格：本地的消息 id、时间、用量一概不出去。
    * `index` 那一格也不出去：它只在拼的过程中有用，发出去会让同一段历史的请求体随拼法而变。
+   * 图片块上的尺寸与名字同此（见 {@link wireSection}）。
    */
   private wireMessage(message: AgentNS.Message): Record<string, unknown> {
     const wire: Record<string, unknown> = {
@@ -227,6 +228,11 @@ export class ChatCompletionsModel extends EndpointModel {
    *
    * 工具结果抬上去的那几张图走的是同一个方法：两条路上摆法只有一份，改一处两边都改
    *（旧版那一条路上过的是 `formatContentSection`，`ChatCompletionsModel.ts:225`）。
+   *
+   * 每一段都是**现摆的新对象**，一个本地格都不带：本机素材块上的尺寸与名字（`width` / `height` /
+   * `label`）是给界面排版用的，服务方那边没有它们的位子（`TRD.md` §7 的字段白名单）。措辞成
+   * `...block` 那样摊一下，这三格就跟着请求体出去了 —— 它们一变（名字换一个、尺寸这次量得出
+   * 下一次量不出），同一个资产的请求体就不再逐字节相同，前缀缓存从那一格起全失效。
    */
   private wireSection(block: AgentNS.MessageContentSection): unknown {
     if (block.type === "text") return { type: "text", text: block.text };

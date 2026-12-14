@@ -5,6 +5,8 @@
  */
 import { z } from "zod";
 
+import type { AgentNS } from "@ai-zen/agents-core";
+
 /**
  * 一行素材。
  *
@@ -36,3 +38,25 @@ export const assetRowSchema = z.object({
 });
 
 export type AssetRow = z.infer<typeof assetRowSchema>;
+
+/**
+ * 一行素材 → 正文里那个本机图片块。
+ *
+ * 产出侧一共有三处把一张图交进历史（生成图、MCP 那一块媒体、`view_image`），三处要交的是同一样
+ * 东西：哪几格跟着块走只该有一处决定。漏掉一格的那一处，界面上那张图就少一个尺寸或一行名字；
+ * 多带一格的那一处，本地字段就可能跟着请求体出去（`TRD.md` §7：消息出网前按白名单重建）。
+ *
+ * 宽、高、名字都是从行上来的：`Assets.put` 落域时已经量过尺寸（`probeImageSize`），名字是产出那
+ * 一方给的那个。量不出来、或者本来就没有名字的，就不给那一格 —— 填 0 或空串是替读的人猜一个
+ * 它必须当真的值（`AgentNS.AssetImageSection` 里写着这三格为什么不出去）。
+ */
+export function imageSectionOf(row: AssetRow): AgentNS.AssetImageSection {
+  return {
+    type: "image",
+    assetId: row.id,
+    mimeType: row.mime,
+    ...(row.width === undefined ? {} : { width: row.width }),
+    ...(row.height === undefined ? {} : { height: row.height }),
+    ...(row.name === undefined || row.name === null || row.name === "" ? {} : { label: row.name }),
+  };
+}

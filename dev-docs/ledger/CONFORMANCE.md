@@ -146,11 +146,11 @@
 | §7-1 三族 × 七个方言名，配置只写族名 | 一个形状知识：族名 | `packages/sdk/src/models/registry.ts:45-52` 的 `MODEL_FAMILIES`：**八个键** —— `chat-completions`（基础族）/ `openai-chat` / `deepseek-chat` / `zhipu-chat` / `openai-responses` / `opencode-go-chat` / `opencode-go-responses` / `anthropic-messages`；`familyOf()`（`:56-58`）空串落缺省族，「配置只写族名」那一半成立 | 不符 | TRD 写「三个族 × 七个方言名」；代码 8 个键，两种读法（「七个别名 + 三个族名」/「一共七个键」）都凑不出 8。按「与 TRD 冲突一律是代码错」，要么删一个键、要么请仓主裁定 TRD 那个数是旧数 —— 差的那一个是谁、要不要删，**待仓主裁定（2026-12-14 提出）**（第四节第 7 条） |
 | §7-2 `ModelDeclaration` 是一名模型的事实 | 窗口、输出上限、模态、发不发工具调用、思考档位与回来形式 | `packages/core/src/Model.ts` 的 `ModelDeclaration` | 符合 | — |
 | §7-3 三级解析只有一处 | 会话级覆盖 > 定义 > 全局默认 | `models/resolveModel.ts` 的 `resolveModel()` | 符合 | — |
-| §7-4 `AgentNS` 与模型无关 | 产出侧只交 `{ type: "image", assetId, … }` | `packages/core/src/AgentNS.ts` 的 `AssetImageSection`；builtin 工具交 `AgentNS` 段，不判模型 | 符合 | — |
+| §7-4 `AgentNS` 与模型无关 | 产出侧只交 `{ type: "image", assetId, … }` | `packages/core/src/AgentNS.ts` 的 `AssetImageSection`：六格 `type` / `assetId` / `mimeType?` / `width?` / `height?` / `label?`（`TRD §7` 那一串逐格对得上；后三格这一轮才补，之前只有前四格）；builtin 工具与 MCP 那一路交 `AgentNS` 段，不判模型；从一行素材摆出那一段只一处（`asset/records.ts` 的 `imageSectionOf`，生成图 / MCP / `view_image` 三条产出路都走它），量不出来的宽高与没有的名字就不给那两格 | 符合 | — |
 | §7-5 素材与端点一张表 | `(assetId, endpointId) → fileId`；有结论就跳过 | `asset/Assets.ts` 的 `fileIdOf()` / `putFileId()` / `uploadMissing()`（已有的不重传） | 符合 | — |
 | §7-6 请求体由方言转换，没有「出网副本」这个类型 | 方言是同步的，不做 IO | `models/dialects.ts`：只有 `formatParams` / `formatReasoningLevel` 两个覆盖点，没有 `await` | 符合 | — |
 | §7-7 出网那一刻零 IO | 查到 `fileId` 发 `file` 块，查不到拼 base64；模型收不了图换成文本；不补传、不降级 | `asset/transport.ts` 的 `deps.assets.fileIdOf(...)`（只读内存）+ `onInnerLoopStart` 里就地替换那几段 | 符合 | — |
-| §7-8 前缀缓存两件事 | 同一 (资产, 端点) 请求体逐字节相同；消息按字段白名单重建 | 白名单在 `models/ChatCompletionsModel.ts` 出网建体那一处（本地的消息 id、时间、用量不出去） | 部分 | 那一份白名单只在 chat 面；`ResponsesModel` / `MessagesModel` 各自建体，没有一处共用的「出网字段」表 —— 改一处漏两处没人报 |
+| §7-8 前缀缓存两件事 | 同一 (资产, 端点) 请求体逐字节相同；消息按字段白名单重建 | 白名单在三个族的出网建体那一处（`ChatCompletionsModel.wireSection` / `ResponsesModel.formatContent` / `MessagesModel.wireSection`，本地的消息 id、时间、用量不出去）；图片段上的三格本地字段（`width` / `height` / `label`）同此 —— 一段都是现摆的新对象，不摊原段，三个族各自那一处都写着为什么不（`asset/transport.ts` 的文档头也是同一句），守卫是 `packages/sdk/src/asset/sections.test.ts` 第二条（三个族各发一次真请求、递归扫请求体的键） | 部分 | 白名单仍没有一处共用的「出网字段」表，三个族各自建体（改一处漏两处）；这一轮把那一块补成「三个族都被一条用例扫住」，结构没变 |
 
 ### §8 工具（5 条）
 

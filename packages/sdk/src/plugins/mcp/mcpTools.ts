@@ -41,6 +41,7 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
+import { imageSectionOf } from "../../asset/records.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { Mcp } from "./Mcp.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
@@ -603,7 +604,7 @@ async function mediaSection(
 
   try {
     const row = deps.assets.put(base64Bytes(data), { mime, name: filename });
-    return { type: "image", assetId: row.id, mimeType: row.mime };
+    return imageSectionOf(row);
   } catch (cause) {
     return { type: "text", text: `[media] Failed to convert (${mime}): ${describe(cause)}` };
   }
