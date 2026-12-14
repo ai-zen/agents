@@ -1,6 +1,4 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
-import type { Model } from "@ai-zen/agents-core";
-
 import { Assets } from "../asset/Assets.js";
 import { Images } from "../asset/Images.js";
 import { Config, type ConfigFile } from "../config/Config.js";
@@ -130,11 +128,6 @@ export interface AppDeps {
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
-  /**
-   * 这台宿主用的模型：只在配置一个键都没有读进来时兜底（指向一份空数据根的宿主就是这样），
-   * 不再是主路 —— 有配置时模型由配置里那三级解析出来。
-   */
-  readonly model?: Model;
 }
 
 /**
@@ -201,7 +194,6 @@ export class App {
    * 装配方不交就没有这一格 —— 起服务那一刻报「缺这一格」，不是在这里替谁造一台。
    */
   readonly serve: Serve | undefined;
-  readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
   /**
@@ -279,7 +271,6 @@ export class App {
     this.log = deps.log ?? stderrLog;
     this.fetch = deps.fetch ?? globalFetch;
     this.serve = deps.serve;
-    this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.events = new Events(this.log);
     // 配置域要那一份出厂 `config.json`：`Config.empty` 的基线（「盘上那份与出厂逐字相同」）与中断策略

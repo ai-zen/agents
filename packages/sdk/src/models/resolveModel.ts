@@ -53,9 +53,9 @@ export interface ResolvedModel {
   /**
    * 这一台模型指向的端点。出网那一刻要问它一件事：这台认不认 Files API（`capabilities.filesApi`）。
    * 不是从配置里另查一次 —— 解析出模型的那一刻端点就在手上，分两处查迟早会问到另一条端点上。
-   * 只有「配置一个键都没读进来、用注入模型兜底」那一支没有端点。
+   * 每一台造出来的模型都有端点（造它用的就是那一格里的地址），所以这一格是必填。
    */
-  readonly endpoint?: ConfigEndpoint;
+  readonly endpoint: ConfigEndpoint;
   readonly model: Model;
   /**
    * 这一次请求该带的参数，交给执行体（`agent.params`）：模型那一行的默认参数（`defaultParams`）

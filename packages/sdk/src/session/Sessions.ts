@@ -44,7 +44,6 @@ export type SessionsDeps = Pick<
   | "ids"
   | "log"
   | "fetch"
-  | "model"
   | "workspaces"
   | "config"
   | "definitions"
@@ -1581,7 +1580,7 @@ export class Sessions {
     // 上传是一次「这一轮省不省得下来」的优化，让唤醒等网络才是把优化做成了门槛。
     // 历史之后再加进来的素材（工具产出的图）要等下一次唤醒 —— 产出那一刻手上没有端点这一格。
     const endpoint = resolved.endpoint;
-    if (endpoint !== undefined && endpoint.capabilities.filesApi) {
+    if (endpoint.capabilities.filesApi) {
       const assetIds = session.agent.messages.flatMap((message) =>
         assetIdsOf(blocksOf(message.content)),
       );
@@ -1937,22 +1936,11 @@ export class Sessions {
 
   /**
    * 这一段该用哪台模型：行上的覆盖 > 定义 > 全局默认，那一处只有 `resolveModel`。
-   * 唯一绕过它的情形是这台宿主的配置一个键都没读进来（数据根是空的），那时装配期注入的那台模型
-   * 是唯一知道自己该连哪儿的东西；两者都没有就照 `resolveModel` 的方式报缺哪一级。
-   * 这里会出什么错：配置空着就静默造一台没有地址的模型，失败会推迟到第一次请求，
-   * 句子从「没有模型」变成「连接被拒」。
+   *
+   * 解析不出来就是一次失败（`HostError` 说清缺的是哪一级）：这里不替任何一台模型说话 ——
+   * 没有配置就报「没有配置」，不拿装配期注入的另一台顶上。
    */
   private pickModel(request: ModelRequest): ResolvedModel {
-    const injected = this.app.model;
-    if (this.app.config.empty && injected !== undefined) {
-      return {
-        modelId: injected.id,
-        model: injected,
-        // 参数不走这条旁路：它不认模型，只认行上那一格（同一处实现）。注入的那一台模型没有配置行，
-        // 也就没有 `defaultParams` 可带（`undefined` 就是「这一支没有那一行」）
-        params: paramsOf(request.sessionThinkingLevel ?? null, undefined, this.app.log),
-      };
-    }
     return resolveModel(this.app, request);
   }
 }

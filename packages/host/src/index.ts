@@ -6,7 +6,7 @@
  * - `cli.ts` —— 「命令行这一句怎么解释、起来之后怎么跑完」：用法串、参数解析、子命令分派、起服务与
  *   启动那五行、信号、退出码映射。它从 `argv` 走到一个退出码，不知道这一台装的是什么。
  * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份配置、哪一份出厂清单（SDK 的默认实现，
- *   也是别的发行版能换的那一格）、没有配置时用哪个模型、装哪些插件。它只交给 `cli.ts` 一样东西：
+ *   也是别的发行版能换的那一格）、那五格后端各交哪一份、装哪些插件。它只交给 `cli.ts` 一样东西：
  *   `assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
  *
  * 分开的判据是改动方向：换一套装法（桌面端、另一个发行版）改这一份，一行 `cli.ts` 也不用动；改子命令
@@ -19,7 +19,6 @@ import { readFile } from "node:fs/promises";
 
 import {
   App,
-  ChatCompletionsModel,
   FileBlobs,
   SqliteStore,
   asyncTasks,
@@ -74,28 +73,6 @@ function configFileAt(path: string): ConfigFile {
       await writeJsonFile(path, document);
     },
   };
-}
-
-/**
- * 这一台用的模型：地址与钥匙从环境变量读，两样都在才有模型。
- * 只在数据根里那份配置一个键都没有时兜底：那种宿主没有 `models` 可解析，环境变量是唯一还知道
- * 该连哪儿的东西。有配置时走配置里的三级解析，这一台不参与。
- * 这里会出什么错：只给了一半就当模型可用，请求会打到空地址上，失败句子说的是「连接被拒」，
- * 与真正的原因（端点没配）隔了一层。
- */
-function modelFromEnv(): ChatCompletionsModel | undefined {
-  const baseUrl = process.env.FAKE_LLM_URL;
-  const apiKey = process.env.FAKE_LLM_KEY;
-  if (baseUrl === undefined || baseUrl === "" || apiKey === undefined) return undefined;
-  return new ChatCompletionsModel({
-    // 这一台没有配置里的那条模型：`id` 与出网名是同一个字符串（凭证归属只在这一台自己身上用得着）。
-    // 有配置的宿主走 `resolveModel`，那里两格分开交（`id` 是配置 id、`wireName` 是 `modelName`）
-    id: "fake-model",
-    wireName: "fake-model",
-    declaration: { input: ["text"], tools: false },
-    baseUrl,
-    apiKey,
-  });
 }
 
 /**
@@ -166,7 +143,6 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       log: stderrLog,
       fetch: globalFetch,
       serve: wsServe(),
-      model: modelFromEnv(),
     });
     // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序
     for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
