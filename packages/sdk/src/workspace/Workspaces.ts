@@ -15,7 +15,7 @@ import { Workspace } from "./Workspace.js";
  */
 export type WorkspacesDeps = Pick<
   App,
-  "store" | "sessions" | "sources" | "has" | "workspaces" | "events"
+  "store" | "sessions" | "sources" | "has" | "workspaces" | "events" | "clock"
 >;
 
 /**
@@ -61,7 +61,7 @@ export class Workspaces {
       id: randomUUID(),
       cwd: absolute,
       name: name === undefined || name === "" ? basename(absolute) : name,
-      createdAt: Date.now(),
+      createdAt: this.app.clock.now(),
     };
     this.app.store.workspaces.put(row);
     // 一条事实：多了一个项目。叫在入库之后（与 `Sessions.create` 那一处同一条次序）：听见这一声的

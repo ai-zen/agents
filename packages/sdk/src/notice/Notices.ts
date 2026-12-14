@@ -11,7 +11,7 @@ import type { App } from "../app/App.js";
 import { configTranslator, type Translator } from "../app/i18n/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
-export type NoticeDeps = Pick<App, "store" | "sessions" | "config" | "events">;
+export type NoticeDeps = Pick<App, "store" | "sessions" | "config" | "events" | "clock">;
 
 /** 写一条通知要给的几格：`durationMs: null` 是永久，`sessionId` 不给就是全局 */
 export interface NewNotice {
@@ -53,7 +53,7 @@ export class Notices {
       message: input.message,
       durationMs: input.durationMs,
       ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
-      createdAt: Date.now(),
+      createdAt: this.app.clock.now(),
     };
     this.app.store.notices.put(row);
     this.emit(row);

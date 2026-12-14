@@ -9,6 +9,8 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
+import type { Clock } from "../../app/ports.js";
+import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, positiveArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 
@@ -19,6 +21,12 @@ import { resolveIn } from "./resolve.js";
  * 可能不完整」，绝不擅自删 —— 那个路径上本来可能有一份好的，删掉就回不来了。
  */
 export class DownloadFileTool implements Tool {
+  /**
+   * 时钟那一格是给「推不出名字时造一个」用的：工具不拿根，构造时收那一格（与 `ViewImageTool`
+   * 同一个写法），于是它与行上那些时刻读的是同一只钟。
+   */
+  constructor(private readonly deps: Pick<ToolDeps, "clock">) {}
+
   readonly name = "download_file";
   readonly description =
     "Download a file from a URL (images, PDFs and other binary files) and save it to the local disk. The file name is inferred from the URL, or you can specify the save path.";
@@ -58,7 +66,7 @@ export class DownloadFileTool implements Tool {
       const given = resolveIn(ctx.cwd, stringArg(args, "outputPath") ?? ".");
       const stats = await stat(given).catch(() => null);
       // 给的是目录（没给时那个就是工作目录）就往里放一个从 URL 推出来的名字，否则当成完整的文件路径
-      const savePath = stats?.isDirectory() === true ? join(given, nameFromUrl(url)) : given;
+      const savePath = stats?.isDirectory() === true ? join(given, nameFromUrl(url, this.deps.clock)) : given;
       await mkdir(dirname(savePath), { recursive: true });
 
       // 总时长上限：`fetch` 只对响应头有兜底，响应体可以无限期地流下去
@@ -114,11 +122,11 @@ export class DownloadFileTool implements Tool {
 }
 
 /** URL 里最后那一段；推不出来就给一个带时间戳的名字（空名字会把目标变成一个目录） */
-function nameFromUrl(url: string): string {
+function nameFromUrl(url: string, clock: Clock): string {
   try {
     const name = basename(new URL(url).pathname);
-    return name === "" || name === "/" ? `download_${Date.now()}` : name;
+    return name === "" || name === "/" ? `download_${clock.now()}` : name;
   } catch {
-    return `download_${Date.now()}`;
+    return `download_${clock.now()}`;
   }
 }

@@ -29,6 +29,7 @@ import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/pro
 import { dirname, join } from "node:path";
 
 import type { Paths } from "../app/App.js";
+import type { Clock } from "../app/ports.js";
 import type { Translator } from "../app/i18n/index.js";
 import { describe } from "../app/document.js";
 import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../app/seed.js";
@@ -104,6 +105,17 @@ type ReadOutcome =
   | { readonly kind: "document"; readonly document: Record<string, unknown> };
 
 /**
+ * 这一趟从根上要的那几格。
+ *
+ * 它们是参数而不是模块级的：播种这一步是根起来之前的第一件事（“谁在服务”还没有），但它依旧是根的
+ * 一个动作，问时刻、记日志都跟根上别处一样从同一处取 —— 两处各读一份系统钟，残骸文件名的唯一性
+ * 与行上的时间戳就不一定是同一只钟了。
+ */
+export interface BootstrapDeps {
+  readonly clock: Clock;
+}
+
+/**
  * 把一份数据根收拾到「起得来」：目录、`config.json`、默认 Agent、`mcp.json`。
  *
  * `seed` 是装配方交进来的那一份出厂清单（`App.seed`）：播的就是它那四份，sdk 自己不内置一份。
@@ -113,19 +125,21 @@ type ReadOutcome =
 export async function bootstrapDataRoot(
   paths: Paths,
   seed: FactoryDocuments,
+  deps: BootstrapDeps,
 ): Promise<BootstrapReport> {
   const archived: { path: string; archived: string }[] = [];
 
   await ensureDirs(paths);
 
-  const config = await ensureConfig(paths, seed, archived);
-  const agent = await ensureDefaultAgent(paths.agentsDir, seed, archived);
-  const subAgent = await ensureDefaultSubAgent(paths.subAgentsDir, seed, archived);
+  const config = await ensureConfig(paths, seed, archived, deps);
+  const agent = await ensureDefaultAgent(paths.agentsDir, seed, archived, deps);
+  const subAgent = await ensureDefaultSubAgent(paths.subAgentsDir, seed, archived, deps);
   // 数据根那一层 `mcp.json`：路径从读那一侧取（`discover.ts` 的同一张表），播种写的与读的必然是同一处
   const mcp = await ensureDefaultMcpConfig(
     mcpFilePath("user", paths.dataRoot, paths),
     seed,
     archived,
+    deps,
   );
 
   return { config, agent, subAgent, mcp, archived };
@@ -155,6 +169,7 @@ async function ensureDefaultSubAgent(
   subAgentsDir: string,
   seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
+  deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
   // 文件名就是 id：交进来的那份子代理定义自己带着它（不在 sdk 里另写一个常量）
   const path = join(subAgentsDir, `${seed.subAgent.id}.json`);
@@ -162,7 +177,7 @@ async function ensureDefaultSubAgent(
 
   if (read.kind === "missing") return seedDefinition(subAgentsDir, path, seed.subAgent);
   if (read.kind === "broken") {
-    const kept = await archiveBroken(path);
+    const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
     warn(
       `Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default sub-agent`,
@@ -186,6 +201,7 @@ async function ensureConfig(
   paths: Paths,
   seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
+  deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
   const path = paths.configFile;
   const read = await readJsonFile(path);
@@ -195,7 +211,7 @@ async function ensureConfig(
     return "seeded";
   }
   if (read.kind === "broken") {
-    const kept = await archiveBroken(path);
+    const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
     warn(`Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`);
     await writeJsonFile(path, seed.config);
@@ -225,6 +241,7 @@ async function ensureDefaultAgent(
   agentsDir: string,
   seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
+  deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
   // 文件名就是 id：交进来的那份定义自己带着它
   const path = join(agentsDir, `${seed.agent.id}.json`);
@@ -232,7 +249,7 @@ async function ensureDefaultAgent(
 
   if (read.kind === "missing") return seedDefinition(agentsDir, path, seed.agent);
   if (read.kind === "broken") {
-    const kept = await archiveBroken(path);
+    const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
     warn(
       `Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default agent`,
@@ -269,6 +286,7 @@ async function ensureDefaultMcpConfig(
   path: string,
   seed: FactoryDocuments,
   archived: { path: string; archived: string }[],
+  deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
   const read = await readJsonFile(path);
 
@@ -277,7 +295,7 @@ async function ensureDefaultMcpConfig(
     return "seeded";
   }
   if (read.kind === "broken") {
-    const kept = await archiveBroken(path);
+    const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
     warn(`Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`);
     await writeJsonFile(path, seed.mcp);
@@ -338,11 +356,11 @@ async function readJsonFile(path: string): Promise<ReadOutcome> {
  * 同一份残骸已经在就带上时间戳（同一毫秒再撞上就补序号），上一份残骸不许被覆盖 ——
  * 残骸是数据，不是垃圾桶。
  */
-async function archiveBroken(path: string): Promise<string> {
+async function archiveBroken(path: string, clock: Clock): Promise<string> {
   const base = `${path}.broken`;
   let target = base;
   for (let index = 0; await exists(target); index += 1) {
-    target = index === 0 ? `${base}.${Date.now()}` : `${base}.${Date.now()}-${index}`;
+    target = index === 0 ? `${base}.${clock.now()}` : `${base}.${clock.now()}-${index}`;
   }
   await rename(path, target);
   return target;

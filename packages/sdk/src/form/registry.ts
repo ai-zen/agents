@@ -33,7 +33,7 @@ import type { Translator } from "../app/i18n/index.js";
 import { HostError } from "../link/hostError.js";
 import type { AskInput, FormAnswer, FormField, FormRequest } from "./types.js";
 
-export type FormDeps = Pick<App, "events" | "sessions" | "notices">;
+export type FormDeps = Pick<App, "events" | "sessions" | "notices" | "clock">;
 
 /** 一份表出得成不成：`created` 是这一次新出的，`false` 是这一段已经挂着一张（交回那一张） */
 export interface AskedForm {
@@ -182,7 +182,7 @@ export class Forms {
         ...(input.buttons === undefined ? {} : { buttons: [...new Set(input.buttons)] }),
         // 缺省挡着：表单就是为「停下来问」而造的，不挡的那一种是调用方显式说出来的
         blocking: input.blocking ?? true,
-        createdAt: Date.now(),
+        createdAt: this.deps.clock.now(),
       },
     };
   }

@@ -18,7 +18,7 @@ import { uploadFile } from "./filesApi.js";
 import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<App, "store" | "blobs" | "sessions">;
+export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock">;
 
 /** 存一份字节时要一起给出的那两格；`name` 是可选的，贴进来的图常常没有文件名 */
 export interface NewAsset {
@@ -65,7 +65,7 @@ export class Assets {
       mime: options.mime,
       ...(options.name === undefined ? {} : { name: options.name }),
       size: bytes.byteLength,
-      createdAt: Date.now(),
+      createdAt: this.app.clock.now(),
       // 解不出时 `probeImageSize` 是 `undefined`，摊开就什么都不加（这两格是可选的）
       ...probeImageSize(bytes),
     };

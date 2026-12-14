@@ -40,6 +40,7 @@ import { blocksOf } from "./updates.js";
 export type SessionsDeps = Pick<
   App,
   | "store"
+  | "clock"
   | "model"
   | "workspaces"
   | "config"
@@ -619,7 +620,7 @@ export class Sessions {
         changes.ext === undefined
           ? row.ext
           : extBagWith(this.app.rows.claims("session"), row, changes.ext.key, changes.ext.changes),
-      updatedAt: Date.now(),
+      updatedAt: this.app.clock.now(),
     };
     this.app.store.sessions.put(next);
     // 行上真的有一格变了才叫一声：`touch()`（一轮开跑时那一次）也走这条写路，而它只推 `updatedAt`
@@ -806,6 +807,7 @@ export class Sessions {
       config: this.app.config,
       definitions: this.app.definitions,
       assets: this.app.assets,
+      clock: this.app.clock,
     };
   }
 
@@ -850,7 +852,7 @@ export class Sessions {
       // 这一行的 id 还没生成，而且交回来的模型实例到这里只用得上 `modelId`（真正出网的那一台在唤醒时造）
       sessionThinkingLevel: null,
     });
-    const at = Date.now();
+    const at = this.app.clock.now();
     const row: SessionRow = {
       id: generateMessageId(),
       workspaceId: input.workspaceId,
@@ -1502,6 +1504,7 @@ export class Sessions {
         rows: this.app.rows,
         // 总线：这一段身上发生的事由 `attach()` 那几折翻成根上的名字
         events: this.app.events,
+        clock: this.app.clock,
       },
       id,
       resolved.model,

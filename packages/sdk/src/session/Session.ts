@@ -26,7 +26,10 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
  * 一次（`interruptStrategies()`），此后由 `Sessions.applyInterruptStrategies()` 在写配置那一刻就地
  * 赋到活物身上 —— 两处读的都是配置那一份，这里不存第二份快照。
  */
-export type SessionDeps = Pick<App, "sessions" | "store" | "assets" | "config" | "rows" | "events">;
+export type SessionDeps = Pick<
+  App,
+  "sessions" | "store" | "assets" | "config" | "rows" | "events" | "clock"
+>;
 
 /**
  * {@link Session.kill} 的那一格开关：这一段拆掉的时候，库里那几行**还没被取走**的排队条目怎么处置。
@@ -743,7 +746,7 @@ export class Session {
 
     // 一条投递就一个 id：内存里那一条与账上那一行是同一个，取件时按它销账
     const messageId = generateMessageId();
-    const at = Date.now();
+    const at = this.app.clock.now();
     const entry: AgentNS.InboxEntryWithContent = {
       messageId,
       // 内核那一格是 ISO 串，库里那一行数的是 epoch 毫秒：两个数说的是同一个时刻

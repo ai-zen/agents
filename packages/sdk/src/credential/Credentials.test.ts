@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../store/SqliteStore.js";
+import { systemClock } from "../app/ports.js";
 import { Credentials } from "./Credentials.js";
 import { ensureLocalToken } from "./local.js";
 
@@ -31,7 +32,7 @@ afterEach(() => {
 /** 一「次」启动：真开一份库，交回域对象与关它那一下。重启就是再走一遍这个函数 */
 function start(dataRoot: string): { credentials: Credentials; close: () => void } {
   const store = new SqliteStore(join(dataRoot, "ai-zen.v2.db"));
-  return { credentials: new Credentials({ store }), close: () => store.close() };
+  return { credentials: new Credentials({ store, clock: systemClock }), close: () => store.close() };
 }
 
 /** 文件里交付的那一串：写进去时带一个换行，读回来按客户端那样去掉 */

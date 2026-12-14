@@ -22,7 +22,10 @@ import { HostError } from "../link/hostError.js";
 import type { SessionRow } from "./records.js";
 import { blocksOf } from "./updates.js";
 
-export type TitleDeps = Pick<App, "sessions" | "store" | "config" | "definitions" | "assets">;
+export type TitleDeps = Pick<
+  App,
+  "sessions" | "store" | "config" | "definitions" | "assets" | "clock"
+>;
 
 /** 交给模型的是最近这么多个字符的正文 */
 const EXCERPT_CHARS = 2000;
@@ -155,7 +158,7 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
     messages: [
       {
         id: generateMessageId(),
-        createdAt: Date.now(),
+        createdAt: app.clock.now(),
         role: AgentNS.Role.User,
         content: promptFor(excerptOf(app, row.id)),
       },

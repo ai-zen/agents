@@ -21,6 +21,7 @@ import type { Plugin } from "./Plugin.js";
 import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
 import type { FactoryDocuments } from "./seed.js";
+import { systemClock, type Clock } from "./ports.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
 export interface Paths {
@@ -91,6 +92,10 @@ export interface AppDeps {
    */
   readonly seed: FactoryDocuments;
   /**
+   * 时钟（`TRD.md §3.2`）：全仓只有这一处读「现在几点」。不给就用系统钟（`systemClock`）。
+   */
+  readonly clock?: Clock;
+  /**
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
@@ -138,6 +143,11 @@ export class App {
   readonly store: Store;
   readonly blobs: Blobs;
   readonly paths: Paths;
+  /**
+   * 时刻的唯一来源（`TRD.md §3.2`）：写进行的那两格、缓存的判据都问它。
+   * 换成一格而不是就地 `Date.now()`：用例要给定时刻，产品也不必跟着跑它的那台机器的钟走。
+   */
+  readonly clock: Clock;
   readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
@@ -207,6 +217,7 @@ export class App {
     this.store = deps.store;
     this.blobs = deps.blobs;
     this.paths = deps.paths;
+    this.clock = deps.clock ?? systemClock;
     this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     // 配置域要那一份出厂 `config.json`：`Config.empty` 的基线（「盘上那份与出厂逐字相同」）与中断策略
@@ -294,7 +305,7 @@ export class App {
     if (archivedDatabase !== undefined) {
       this.notices.push(databaseArchivedNotice(archivedDatabase, this.notices.t));
     }
-    const bootstrap = await bootstrapDataRoot(this.paths, this.seed);
+    const bootstrap = await bootstrapDataRoot(this.paths, this.seed, { clock: this.clock });
     // 播种那一趟自己只写 stderr（那是给开发者看的）；这一条是给用户的：哪一份文件读不出来、
     // 残骸叫什么 —— 旧版在恢复出厂之后回调上层去说这件事（`reference/.../ConfigManager.ts:56-58`、
     // `:96`），新仓的出口是通知域（落库、重启之后还在）。`notices` 在构造时就挂好了，它只用到

@@ -27,12 +27,18 @@ import { pathToFileURL } from "node:url";
 import { type AgentNS, CallbackTool, type Tool, type ToolCallContext } from "@ai-zen/agents-core";
 
 import { asRecord, describe } from "../../app/document.js";
+import type { Clock } from "../../app/ports.js";
 
 /** 单个文件 import 的超时（毫秒）；`0` 表示不限。旧版同一个数（`ACCEPTANCE.md` 5.16） */
 const DEFAULT_IMPORT_TIMEOUT_MS = 5000;
 
 /** 发现这一步的参数 */
 export interface DiscoverUserToolsOptions {
+  /**
+   * 时钟：换模块 URL 上那一格（`?t=`）用的。同一趟里两次发现要拿到盘上那一份最新的，
+   * 而「现在几点」与仓里别处是同一只钟。
+   */
+  readonly clock: Clock;
   /** 单文件求值的超时（毫秒），缺省 {@link DEFAULT_IMPORT_TIMEOUT_MS}；`0` 表示不限 */
   readonly importTimeoutMs?: number;
 }
@@ -64,7 +70,7 @@ type UserToolCallback = (args: unknown, ctx: ToolCallContext) => unknown;
  */
 export async function discoverUserTools(
   dirs: readonly string[],
-  options: DiscoverUserToolsOptions = {},
+  options: DiscoverUserToolsOptions,
 ): Promise<UserToolFile[]> {
   // 文件名的占位跨目录共享：近层那一份先看到就先占住，远层同名的连读都不读
   const seenFiles = new Set<string>();
@@ -138,7 +144,7 @@ async function loadToolFile(
   importingFile = filepath;
   try {
     // 时间戳防止模块缓存：同一趟里两次发现要拿到盘上那一份最新的
-    const url = `${pathToFileURL(filepath).href}?t=${Date.now()}`;
+    const url = `${pathToFileURL(filepath).href}?t=${options.clock.now()}`;
     const mod = await importWithTimeout(url, options.importTimeoutMs ?? DEFAULT_IMPORT_TIMEOUT_MS);
     return adaptExport(mod, filepath);
   } catch (cause) {

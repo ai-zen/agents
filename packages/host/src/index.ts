@@ -36,6 +36,7 @@ import {
   unknownToolHint,
   userTools,
   writeJsonFile,
+  systemClock,
   type ConfigFile,
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
@@ -156,6 +157,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       paths,
       seed: factoryDocuments(),
       versions,
+      clock: systemClock,
       model: modelFromEnv(),
     });
     // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序

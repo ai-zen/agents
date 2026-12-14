@@ -14,6 +14,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 import type { App } from "../app/App.js";
+import type { Clock } from "../app/ports.js";
 import { HostError } from "../link/hostError.js";
 
 /**
@@ -89,8 +90,11 @@ const cache = new Map<
 /** 正在走的那几棵（键同上）：只走一遍，不排队（旧版 `mentions.ts:58-59`） */
 const inFlight = new Set<string>();
 
-/** 这一条要用根的哪几格：只有项目那一张表（`cwd` 从行上读，不另存一份） */
-export type MentionDeps = Pick<App, "workspaces">;
+/**
+ * 这一条要用根的哪几格：项目那一张表（`cwd` 从行上读，不另存一份），与时钟（缓存那一条
+ * 「五分钟内不再扫」的判据与扫描的截止时刻都读它）。
+ */
+export type MentionDeps = Pick<App, "workspaces" | "clock">;
 
 /**
  * 给客户端「`@` 提及」用的文件清单：项目 `cwd` 下的普通文件，相对 `cwd` 的路径，正斜杠，字典序，
@@ -123,7 +127,7 @@ export async function listMentionFiles(
   // `cwd` 从行上现取：这一格是「这个项目在哪个目录」，不是这份清单自己的属性
   const cwd = row.cwd;
   const hit = cache.get(workspaceId);
-  if (hit !== undefined && hit.cwd === cwd && Date.now() - hit.at < CACHE_TTL_MS) {
+  if (hit !== undefined && hit.cwd === cwd && deps.clock.now() - hit.at < CACHE_TTL_MS) {
     return { state: "ready", files: filterOf(hit.files, query) };
   }
 
@@ -141,8 +145,8 @@ export async function listMentionFiles(
   // 第一次问只回「扫着」，走完落进缓存，下一次问就是 `ready`
   if (!inFlight.has(workspaceId)) {
     inFlight.add(workspaceId);
-    void listIn(cwd)
-      .then((files) => cache.set(workspaceId, { cwd, at: Date.now(), files }))
+    void listIn(cwd, deps.clock)
+      .then((files) => cache.set(workspaceId, { cwd, at: deps.clock.now(), files }))
       .catch(() => undefined)
       .finally(() => inFlight.delete(workspaceId));
   }
@@ -168,17 +172,17 @@ export async function listMentionFiles(
  * 这里会出什么错：边走到 `found.length >= LIMIT` 边提前收手 —— 交回的清单随目录项顺序变，
  * 同一棵树两次调用能给出两份不一样的答案，而客户端拿它当「这就是全部候选」。
  */
-async function listIn(cwd: string): Promise<string[]> {
+async function listIn(cwd: string, clock: Clock): Promise<string[]> {
   const found: string[] = [];
-  const deadline = Date.now() + SCAN_TIMEOUT_MS;
+  const deadline = clock.now() + SCAN_TIMEOUT_MS;
 
   const walk = async (directory: string, depth: number): Promise<void> => {
     // 到点就停：交出走到哪儿算哪儿，别把宿主按在一次全盘遍历上
-    if (Date.now() > deadline) return;
+    if (clock.now() > deadline) return;
 
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
-      if (Date.now() > deadline) return;
+      if (clock.now() > deadline) return;
 
       const full = join(directory, entry.name);
       if (entry.isDirectory()) {

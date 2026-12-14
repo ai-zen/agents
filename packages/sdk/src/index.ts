@@ -5,6 +5,12 @@ export { assetRowSchema } from "./asset/records.js";
 export type { AssetRow } from "./asset/records.js";
 export type { AppDeps, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
+/**
+ * 根上那几格可替换后端（`TRD.md §3.2`）的形状与默认实现。默认实现是给装配方用的：
+ * `packages/host` 的 `assemble` 把产品那一份显式交一遍，用例与自验脚本交自己那一份。
+ */
+export { systemClock } from "./app/ports.js";
+export type { Clock } from "./app/ports.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type {
   ConfigEndpoint,
