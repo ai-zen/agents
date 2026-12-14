@@ -30,7 +30,7 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir } from "../../test-support/mcp.js";
 import { reloadWorkspace } from "../../workspace/reload.js";
 import { builtinTools } from "../builtin-tools/index.js";
-import { mcp, mcpServers } from "../mcp/index.js";
+import { mcp } from "../mcp/index.js";
 import { skills } from "../skills/index.js";
 import { userTools } from "../user-tools/index.js";
 import { autoRefresh } from "./index.js";
@@ -102,9 +102,9 @@ async function testbed(cell?: unknown): Promise<Testbed> {
     paths,
   });
   // 装的是「发现得出来源的那几颗 + 被测的这一颗」：用户工具那两层目录必须有来源读，否则刷多少遍也
-  // 看不见新文件。`mcp` 那一模块与它那条来源也装着：`reloadWorkspace` 的读数里有它那两格，没装模块的
-  // 根上每一趟都会写一句「没有 MCP 清单可重读」，而这一条用例判的不是那句话。
-  for (const plugin of [builtinTools, userTools, skills, mcp, mcpServers, autoRefresh]) {
+  // 看不见新文件。`mcp` 那一颗也装着（模块与它那条来源在同一颗里）：`reloadWorkspace` 的读数里有它那两格，
+  // 没装它的根上每一趟都会写一句「没有 MCP 清单可重读」，而这一条用例判的不是那句话。
+  for (const plugin of [builtinTools, userTools, skills, mcp, autoRefresh]) {
     app.install(plugin);
   }
   await app.start();

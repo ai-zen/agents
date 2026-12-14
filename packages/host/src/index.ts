@@ -20,7 +20,6 @@ import {
   handoff,
   guard,
   mcp,
-  mcpServers,
   peerSessions,
   skills,
   subAgents,
@@ -61,7 +60,7 @@ function modelFromEnv(): ChatCompletionsModel | undefined {
  * - `builtinTools` 出厂那批工具；`userTools` 项目里 `tools/` 下的；`skills` 四层 `SKILL.md`；
  * - `mcp` MCP 模块：`provide` 出 `app.mcp`（五层清单与连接表）并把 `config.mcp.*` 三条登记进模块表；
  *   它**不登记来源**，所以排在哪儿不影响「同名时谁说话」；
- * - `mcpServers` 五层 `mcp.json` 那一条来源（`requires: ["mcp"]`，所以必须排在模块之后）；
+ * - `mcp` 五层 `mcp.json` 那一条来源与服务（模块与来源同一颗：`§9` 的表格把它记成「自带」）；
  *   `subAgents` 可委派的那几条；`peerSessions` agent 之间通信那四把；
  * - `handoff` 交接模块：认领会话行上那三格（`app.rows.claim`）；
  * - `guard` 防护模块：排在 `handoff` **之后**（它 `requires: ["handoff"]`，装配期核）：两条阈值线怎么从
@@ -82,10 +81,9 @@ const PRODUCT_PLUGINS = [
   asyncTasks,
   userTools,
   skills,
-  // MCP 模块挨着它那一条来源：模块只 `provide` 服务、不登记来源，所以这一行不影响同名的胜负；
-  // 放在来源之前是因为那一颗 `requires: ["mcp"]`（清单与连接表都在模块手上，装配期就核）
+  // MCP 这一颗同时挂服务与它那一条来源（`§9`：模块自带「能力来源」）。它的位置就是来源的位置 ——
+  // `Sources` 去重是后注册者胜，所以它排在技能之后、子代理之前（账 5.15 的产品次序）
   mcp,
-  mcpServers,
   subAgents,
   peerSessions,
   handoff,

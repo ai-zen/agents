@@ -9,9 +9,10 @@
  * - `app.routes.register(mcpProcedures, mcpHandlers(app))`：`config.mcp.list` / `.update` / `.delete`
  *   进**模块表**（§10：它们不在核心表里）。名字、入参、出参一格没改（旧版线上就挂在 `config.` 下面）；
  *   不装这一颗，这三条名字与 `app.mcp` 就真的不存在，核心表上一个模块名都没有（§9 末句）；
- * - 「能力来源」不在这一颗里：它由同目录的 `./McpServers.ts`（`mcpServers`，`id: "mcp-servers"`）登记，
- *   那一颗 `requires: ["mcp"]`。两颗分开是因为它们答的不是同一个问题 —— 模块是「这台宿主有没有 MCP
- *   这个服务」，来源是「这个目录里配了哪几台服务器、报几把工具」。装不装来源，`app.mcp` 都在。
+ * - `app.sources.register(mcpSource(app))`：五层 `mcp.json` 里那些服务器作为**能力来源**（`§5.1`）。
+ *   它是这一模块自带的东西（`§9` 的表格：`mcp` 自带「连接表、任务表、能力来源」）—— 不拆成第二颗插件：
+ *   拆开唯一的产出是「有服务、没来源」这种谁也没要过的宿主，而 `§16` 明写不为「将来可能有用」留结构。
+ *   次序仍是产品次序（`Sources` 去重是后注册者胜，账 5.15）：这一颗在清单里的位置就是来源的位置。
  *
  * 收尾不在 `install` 里：服务上有 `close()`，`App.stop()` 的最后一步（`Modules.close()`）会等它跑完
  * —— 核心不认识 `mcp` 这个名字，它只认得「服务上写着 `close()`」这一格（§9 末句）。
@@ -22,11 +23,11 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { mcpHandlers, mcpProcedures } from "../../mcp/procedures.js";
+import { mcpSource } from "../../mcp/McpSource.js";
 import { MCP_MODULE, Mcp } from "./Mcp.js";
 
 export { MCP_MODULE, Mcp } from "./Mcp.js";
 export type { McpDeps } from "./Mcp.js";
-export { mcpServers } from "./McpServers.js";
 
 export const mcp: Plugin = {
   id: "mcp",
@@ -36,5 +37,7 @@ export const mcp: Plugin = {
     app.provide(MCP_MODULE, () => service);
     // 表与实现一起登记：`listen` 那一处会把实现并进核心实现表（`server/trpc.ts`），重名在装配期抛
     app.routes.register(mcpProcedures, mcpHandlers(app));
+    // 能力来源：这一模块自带的那一条（`§9` 的表格）。它读的是上面那个服务手上的清单与连接表
+    app.sources.register(mcpSource(app));
   },
 };

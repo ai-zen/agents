@@ -22,7 +22,7 @@ import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { builtinTools } from "../plugins/builtin-tools/index.js";
 import { handoff } from "../plugins/handoff/index.js";
-import { mcpServers, mcp, Mcp } from "../plugins/mcp/index.js";
+import { mcp, Mcp } from "../plugins/mcp/index.js";
 import { peerSessions } from "../plugins/peer-sessions/index.js";
 import { skills } from "../plugins/skills/index.js";
 import { subAgents } from "../plugins/subagents/index.js";
@@ -112,13 +112,12 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   });
   // 用例台面本身就是一台宿主：清单与 `packages/host` 那一份同一组、同一序（`App` 一个插件都不装）。
   // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子。
-  // `mcp` 是模块那一颗（`provide` 出 `app.mcp`），`mcpServers` 是来源那一颗，后者 `requires` 前者。
+  // `mcp` 那一颗同时挂服务（`app.mcp`）与它那一条来源（`§9`：模块自带「能力来源」）。
   for (const plugin of [
     builtinTools,
     userTools,
     skills,
     mcp,
-    mcpServers,
     subAgents,
     peerSessions,
     handoff,

@@ -157,7 +157,7 @@ export { upgradesHandlers, upgradesProcedures } from "./plugins/upgrades/procedu
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
 export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";
-export { mcpServers, mcp } from "./plugins/mcp/index.js";
+export { mcp } from "./plugins/mcp/index.js";
 export { MCP_MODULE, Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
 export { subAgents } from "./plugins/subagents/index.js";
