@@ -45,14 +45,14 @@
  *
  * ## `file_id` 那一支
  *
- * 每一段先查那张表（`Assets.fileIdOf` → `store.assets` 上那两格，`TRD.md §4.3`）：查到就发
+ * 每一段先查那张表（`Assets.fileIdOf`，`§7` 那两份内存状态之一，按 `(资产, 端点)`）：查到就发
  * `{ type: "file", file_id }`，没有就退回 base64。`TRD.md §7` 明写要这两条并列，所以两条都在。
  *
- * **那一格今天没有写入者**：上传那一趟按 `§7` 不做（「不补传、不判断端点认不认 Files API、也没有
+ * **那张表今天没有写入者**：上传那一趟按 `§7` 不做（「不补传、不判断端点认不认 Files API、也没有
  * 降级路径」），产出侧也还没人把结论写进去。于是这里查到的总是 `undefined`，每一段都走 base64。
  * 这不是降级，是没有第二条路：支持 Files API 的端点同样收 base64（同一句 `§7`）。
  *
- * 两个不变量因此保住：**查表是同步的**（出网路上不等任何东西），以及**没有 `file_id` 也发得出**。
+ * 两个不变量因此保住：**查表是同步的**（出网路上一次 IO 都没有），以及**没有 `file_id` 也发得出**。
  */
 import type { AgentNS, AgentHooks, InnerLoopContext } from "@ai-zen/agents-core";
 
@@ -143,8 +143,8 @@ function wireSectionOf(
     );
   }
 
-  // 这一台端点上已经有 `file_id`：发那个 id（省请求体，端点也更快）。查表是同步的（读到的那一格
-  // 在库里，不 await），所以出网这条路上不等任何东西
+  // 这一台端点上已经有 `file_id`：发那个 id（省请求体，端点也更快）。查表是纯内存、同步的
+  //（那张表今天没有写入者，所以下一句总是走不到），出网这条路上因此仍然一次 IO 都没有
   if (endpointId !== undefined) {
     const fileId = deps.assets.fileIdOf(block.assetId, endpointId);
     if (fileId !== undefined) return { type: "file", file_id: fileId };

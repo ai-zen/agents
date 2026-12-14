@@ -1,11 +1,11 @@
 /**
  * 素材域：一份字节一行，内容相同的只留一行；字节落在按内容寻址的通道上，摘要就是它的键。
  *
- * 两份状态分两处放：字节按 `assetId` 缓存在内存里（唤醒时 `remember` 铺好，方言拼请求体那一拍
- * 因此不必读盘）；`(assetId, endpointId) → fileId` 那一格落在库里（`store.assets`，`TRD.md §4.3`
- * 那两格）。**后者今天没有写入者**：`§7` 不补传、不判断端点认不认 Files API，所以 `fileIdOf` 恒为
- * `undefined`，出网一律内联 base64。那一格留着是契约：将来哪个产出侧真拿到了 `fileId` 就往那里写，
- * 这一处读口照旧交给方言。
+ * 两份内存状态是这一域的重点：字节按 `assetId`，`fileId` 按 `(assetId, endpointId)`；出网那一条路上
+ * （方言拼请求体）因此一次 IO 都没有（`TRD.md §7` 那两句）。**第二张表今天没有写入者**：上传那一趟
+ * 按 `§7` 不做（「不补传、不判断端点认不认 Files API、也没有降级路径」），所以 `fileIdOf` 恒为
+ * `undefined`，出网一律内联 base64。留着它是 `§4.3` 那两格在内存里的那一半：将来哪个产出侧真拿到了
+ * `fileId`，那一处要**写两下** —— 内存这张表与库里那两格（`store.assets.putFile`）。
  * 这里会出什么错：把字节只放在盘上、让方言去读，那么每一轮请求都要为同一张图读一次盘；
  * 或者按 `assetId` 存字节、却按摘要去查，两张内容相同的图会互相看不见。
  */
@@ -35,6 +35,7 @@ export interface NewAsset {
  */
 export class Assets {
   private readonly bytes = new Map<string, Uint8Array>();
+  private readonly fileIds = new Map<string, Map<string, string>>();
 
   constructor(private readonly app: AssetDeps) {}
 
@@ -149,26 +150,30 @@ export class Assets {
   }
 
   /**
-   * 这一份素材在这一台端点上已经有 `fileId` 了没有：读的是库里那一格（`store.assets.fileIdOf`，
-   * `TRD.md §4.3` 那两格的读口）。
+   * 这一份素材在这一台端点上已经有 `fileId` 了没有。
+   *
+   * **只读内存：出网那一条路上不许有 IO**（`TRD.md §7`：这两份状态都在素材域的内存里）。去问库
+   * （`store.assets.fileIdOf`）是一次同步读盘，而那些 IO 就是那一句要防的东西。
    *
    * 今天**没有任何写入者**：上传那一趟按 `§7` 不做，产出侧也还没人把这一个结论写进去。于是它
    * 恒为 `undefined`，方言就拿不到 `fileId`、一律走 base64（`EndpointModel.wireAsset`）。
-   * 这一处只读不写：写入口属于产出侧，不在这里凭空造一个。
+   * 将来谁拿到了 `fileId`，要写两下 —— 这张内存表与库里那两格（`§4.3`），只写库里的，出网那一条路
+   * 上还是看不到。
    * 这里会出什么错：调用方拿 `undefined` 当「这一份发不出去」—— 不是，它是「这一趟走内联」。
    */
   fileIdOf(assetId: string, endpointId: string): string | undefined {
-    return this.app.store.assets.fileIdOf(assetId, endpointId);
+    return this.fileIds.get(assetId)?.get(endpointId);
   }
 
   /**
-   * 把一份素材整个删掉：行、字节、内存。只由「引用归零」那一处调 —— 同一张图可能还被另一段
+   * 把一份素材整个删掉：行、字节、两处内存。只由「引用归零」那一处调 —— 同一张图可能还被另一段
    * 会话的历史指着，那时删了它，那一段下一次唤醒就发不出那张图。
    *
-   * 库上那两格（`putFile` / `fileIdOf`）不在这里清：它们跟着 `assets` 那一行走，删行时一起没。
+   * 库里那两格（`putFile` / `fileIdOf`）不在这里清：它们跟着 `assets` 那一行走，删行时一起没。
    */
   forget(assetId: string): void {
     const row = this.get(assetId);
+    this.fileIds.delete(assetId);
     this.bytes.delete(assetId);
     this.app.store.assets.delete(assetId);
     if (row !== undefined) this.app.blobs.delete(row.sha256);

@@ -94,18 +94,24 @@ const OLD_CONFIG = {
   defaultAgent: "default",
 };
 
-/** 一份真台面：盘上那份老配置 + 真的根 + 记请求的假出网 */
-async function testbed(): Promise<{
+/** 一份真台面：盘上那份老配置 + 真的根 + 记请求的假出网 + 记日志那一格 */
+async function testbed(extra: Readonly<Record<string, unknown>> = {}): Promise<{
   readonly app: App;
   readonly cwd: string;
   readonly sent: Recorded[];
+  readonly warns: string[];
 }> {
   const root = await tempDir("agents-asset-upload-");
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
   const paths = pathsUnder(root);
   await mkdir(paths.dataRoot, { recursive: true });
-  await writeFile(paths.configFile, JSON.stringify(OLD_CONFIG, null, 2), "utf-8");
+  // `extra` 盖到第一条端点上：用例自己造多出来的那几个键（老配置里的 `capabilities`，以及别的）
+  const document = {
+    ...OLD_CONFIG,
+    endpoints: [{ ...OLD_CONFIG.endpoints[0]!, ...extra }],
+  };
+  await writeFile(paths.configFile, JSON.stringify(document, null, 2), "utf-8");
 
   const sent: Recorded[] = [];
   const fetch: Fetch = async (input, init) => {
@@ -127,6 +133,8 @@ async function testbed(): Promise<{
     },
   };
 
+  const warns: string[] = [];
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
@@ -134,11 +142,14 @@ async function testbed(): Promise<{
     paths,
     seed: testSeed(),
     fetch,
-    log: { warn: () => undefined, error: () => undefined },
+    log: {
+      warn: (line) => warns.push(line),
+      error: (line) => warns.push(line),
+    },
   });
   await app.start();
   opened.push({ root, app });
-  return { app, cwd, sent };
+  return { app, cwd, sent, warns };
 }
 
 describe("唤醒那一轮不补传，图照常发出去", () => {
@@ -203,15 +214,38 @@ describe("唤醒那一轮不补传，图照常发出去", () => {
 
   /**
    * 老配置里多出来的 `capabilities` 一格：配置域只挑它认得的那几格（`readEndpoint`），多出来的不进
-   * 运行期 —— 于是端点那一格上没有能力位可读，也没有谁会去读它。盘上那份文档一字不改：这一层不
-   * 替人删掉自己写下的键。
+   * 运行期 —— 于是端点那一格上没有能力位可读，也没有谁会去读它；**但也不静默**：那一格被丢掉时记
+   * 一行，点名是哪一条端点、哪一个键（`TRD.md §4.3` 末句那份口径：未知格丢掉并记一句）。
+   * 盘上那份文档一字不改：这一层不替人删掉自己写下的键。
    */
-  it("老配置里那一格读不进运行期：端点对象上没有 `capabilities`，盘上那份文档也没被删格", async () => {
-    const { app } = await testbed();
+  it("老配置里那一格：读不进运行期，但日志里点名了它", async () => {
+    const { app, warns } = await testbed();
     const endpoint = app.config.endpoint("ep");
     expect(endpoint).toBeDefined();
     expect(Object.keys(endpoint ?? {})).not.toContain("capabilities");
+    // 那一行点名了哪一条端点、哪一格（不是一句「有一个未知格」）
+    expect(warns).toContain(
+      'Cannot read endpoints[0].capabilities of "ep": unknown field, ignored',
+    );
     // 读口交回的是整份文档原样（`Config.read()` 的判据：写的人要看见自己写下的那一份）
     expect(JSON.stringify(app.config.read())).toContain('"capabilities"');
+  }, 30_000);
+
+  /**
+   * 未知格不是只有 `capabilities` 那一格：`readEndpoint` 挑不出认得的键，每一格各记一行；
+   * 认得的那几格（`id` / `name` / `apiKey` / `baseUrl` / `description`）一行都不记。
+   * 这一条盯的是「一个键一张表」：把 `capabilities` 写死成特例的话，下一个被人手写进去的键就是静默的。
+   */
+  it("认不出的键都记一行，认得的键一行不记", async () => {
+    const { app, warns } = await testbed({
+      capabilities: { filesApi: true },
+      region: "cn",
+      custom: true,
+    });
+    expect(app.config.endpoint("ep")?.baseUrl).toBe(OLD_CONFIG.endpoints[0]!.baseUrl);
+    const unknown = warns
+      .filter((line) => line.includes("unknown field, ignored"))
+      .map((line) => line.replace(/^Cannot read endpoints\[0\]\./, "").split(" of ")[0]);
+    expect(unknown).toEqual(["capabilities", "region", "custom"]);
   }, 30_000);
 });

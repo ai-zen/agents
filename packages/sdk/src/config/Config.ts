@@ -111,8 +111,8 @@ export interface ConfigModel {
  * `endpoints` 里的一条：地址与钥匙在这里，模型条目只认它的 id。
  *
  * 这一条上没有「能力」那种格子：一台上支持什么不由配置声明（`TRD.md §7`：不补传、不判断端点
- * 认不认 Files API、也没有降级路径）。多写的那几格不报错也不生效（只挑认得的格，见
- * `readEndpoint`）。
+ * 认不认 Files API、也没有降级路径）。多写的那几格不报错也不生效 —— 只挑认得的格，认不出的一格
+ * 记一行（`readEndpoint`）。
  */
 export interface ConfigEndpoint {
   readonly id: string;
@@ -225,8 +225,8 @@ export class Config {
     }
 
     const endpoints = new Map<string, ConfigEndpoint>();
-    for (const item of asArray(document.endpoints)) {
-      const endpoint = readEndpoint(item, this.log);
+    for (const [at, item] of asArray(document.endpoints).entries()) {
+      const endpoint = readEndpoint(item, at, this.log);
       if (endpoint !== undefined) endpoints.set(endpoint.id, endpoint);
     }
 
@@ -565,11 +565,28 @@ function positiveOf(value: unknown): number | undefined {
   return value;
 }
 
+/** 端点那一行认得的那几格：`readEndpoint` 全部读它们；多出来的键是未知格，丢掉并记一行 */
+const ENDPOINT_FIELDS = [
+  "id",
+  "name",
+  "apiKey",
+  "baseUrl",
+  "description",
+  "headers",
+  "providerSessionHeader",
+] as const;
+
 /** 一个端点条目；`apiKey` 允许是空串（本机端点常常不要钥匙），`baseUrl` 不行 */
-function readEndpoint(value: unknown, log: Log): ConfigEndpoint | undefined {
+function readEndpoint(value: unknown, at: number, log: Log): ConfigEndpoint | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
+  // 认不出的键：丢掉并记一行（`TRD.md §4.3` 末句那份口径：未知格不报错也不生效，但要看得见）。
+  // 记的是哪一条哪一格 —— 只写「有一个未知格」的话，用户在一条长端点上找不到它。
+  for (const key of Object.keys(raw)) {
+    if ((ENDPOINT_FIELDS as readonly string[]).includes(key)) continue;
+    log.warn(`Cannot read endpoints[${at}].${key} of "${id}": unknown field, ignored`);
+  }
   const providerSessionHeader = endpointSessionHeaderOf(raw.providerSessionHeader, id, log);
   return {
     id,
