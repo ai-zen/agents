@@ -54,6 +54,20 @@ export interface Log {
 }
 
 /**
+ * 出网：整份网络出口只有这一格。
+ *
+ * 素材上传、模型那一侧的两趟（流式与非流式）、生成图片、`download_file` 都问它。换一个
+ * 「所有请求都经过代理」或者「用例里不连网」的出网，改的是装配方交进来的这一份，出网那几处一行不动。
+ *
+ * 形状就是进程里那个 `fetch`（`(url, init) => Response`）：拿它去替的是「怎么发请求」这件事，
+ * 而不是另造一层带自己形状的客户端。
+ */
+export type Fetch = typeof globalThis.fetch;
+
+/** 默认出网：进程里那个 `fetch`。装配方不交时用它（`packages/host` 显式交的就是这一份） */
+export const globalFetch: Fetch = globalThis.fetch;
+
+/**
  * 默认日志：一条一行写到 stderr。两档共用一个去处 —— 默认实现不区分，分档是给换一个 sink 的人用的。
  *
  * 全仓只有这一处调 `process.stderr.write`：搬进根之前那几十处逐句写的，现在都落到这里。

@@ -25,7 +25,7 @@ export class DownloadFileTool implements Tool {
    * 时钟那一格是给「推不出名字时造一个」用的：工具不拿根，构造时收那一格（与 `ViewImageTool`
    * 同一个写法），于是它与行上那些时刻读的是同一只钟。
    */
-  constructor(private readonly deps: Pick<ToolDeps, "clock">) {}
+  constructor(private readonly deps: Pick<ToolDeps, "clock" | "fetch">) {}
 
   readonly name = "download_file";
   readonly description =
@@ -80,7 +80,7 @@ export class DownloadFileTool implements Tool {
       ctx.signal.addEventListener("abort", onAbort, { once: true });
 
       try {
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await this.deps.fetch(url, { signal: controller.signal });
         if (!response.ok) {
           throw new Error(`下载失败：端点回了 HTTP ${response.status} ${response.statusText}`);
         }

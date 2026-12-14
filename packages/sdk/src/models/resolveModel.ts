@@ -23,7 +23,7 @@ import { newProviderSessionId } from "./clientInfo.js";
 import { HostError } from "../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 
-export type ModelDeps = Pick<App, "config" | "definitions" | "assets" | "log">;
+export type ModelDeps = Pick<App, "config" | "definitions" | "assets" | "log" | "fetch">;
 
 export interface ModelRequest {
   /** 会话行上的覆盖；null 与不传是同一件事 */
@@ -206,6 +206,8 @@ function at(
         ? {}
         : { providerSessionHeader: found.endpoint.providerSessionHeader }),
       providerSessionId: providerSession,
+      // 出网那一格：根上那一份（`AppDeps.fetch`）交给造出来的这一台模型
+      fetch: app.fetch,
       /**
        * 图片块出网要的那两口，直接指向素材域的两处内存状态。两个方法都是同步的：
        * 方言在拼请求体那一拍里没有 await，出网路上也不做 IO（唤醒时已经装好了）。

@@ -37,6 +37,7 @@ import {
   userTools,
   writeJsonFile,
   coreIds,
+  globalFetch,
   stderrLog,
   systemClock,
   type ConfigFile,
@@ -162,6 +163,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       clock: systemClock,
       ids: coreIds,
       log: stderrLog,
+      fetch: globalFetch,
       model: modelFromEnv(),
     });
     // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序

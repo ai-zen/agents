@@ -25,6 +25,7 @@ import {
 import { eventsFrom } from "./eventStream.js";
 import { wireHeadersOf } from "./wireHeaders.js";
 import { describe } from "../app/document.js";
+import { globalFetch, type Fetch } from "../app/ports.js";
 
 /**
  * 图片块变成出网形状要的那两格，由素材域递进来。
@@ -70,6 +71,11 @@ export interface EndpointModelOptions {
   readonly providerSessionId?: string;
   /** 图片块怎么变成出网形状；不传就是这一台模型发不出图 */
   readonly assets?: ModelAssetSource;
+  /**
+   * 出网那一格（`AppDeps.fetch`）：`resolveModel` 造模型时把根上那一份交进来。
+   * 不交就是进程里那个 `fetch` —— 直接造模型的调用方（自验脚本）用它。
+   */
+  readonly fetch?: Fetch;
 }
 
 /**
@@ -104,6 +110,8 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   private readonly providerSessionHeader: string | undefined;
   private readonly providerSessionId: string | undefined;
   protected readonly assets: ModelAssetSource | undefined;
+  /** 出网那一格（{@link EndpointModelOptions.fetch}）：两趟请求都从这里发 */
+  private readonly fetch: Fetch;
 
   constructor(options: EndpointModelOptions) {
     super();
@@ -117,6 +125,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     this.providerSessionHeader = options.providerSessionHeader;
     this.providerSessionId = options.providerSessionId;
     this.assets = options.assets;
+    this.fetch = options.fetch ?? globalFetch;
   }
 
   /**
@@ -188,6 +197,9 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     // 一格不拆、一格不丢。这一层只补它自己该补的三格（方法、头、请求体）
     return eventsFrom(`${this.baseUrl}${this.facePath}`, {
       ...init,
+      // 流式这一趟也从根上那一格发：`init` 里那一格是库自己的缺省（全局 `fetch`），
+      // 不盖过来的话出网就有两条路，而换一个出网只换得动其中一条
+      fetch: this.fetch,
       method: "POST",
       headers: this.wireHeaders(),
       body: JSON.stringify(body),
@@ -210,7 +222,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   async complete(request: ChatRequest, signal?: AbortSignal): Promise<string> {
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl}${this.facePath}`, {
+      response = await this.fetch(`${this.baseUrl}${this.facePath}`, {
         method: "POST",
         headers: this.wireHeaders(),
         body: JSON.stringify(this.formatBody(request, false)),

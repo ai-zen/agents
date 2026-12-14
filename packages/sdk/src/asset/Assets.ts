@@ -18,7 +18,10 @@ import { uploadFile } from "./filesApi.js";
 import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids" | "log">;
+export type AssetDeps = Pick<
+  App,
+  "store" | "blobs" | "sessions" | "clock" | "ids" | "log" | "fetch"
+>;
 
 /** 存一份字节时要一起给出的那两格；`name` 是可选的，贴进来的图常常没有文件名 */
 export interface NewAsset {
@@ -187,7 +190,10 @@ export class Assets {
             // 没有文件名时给一个：这一格是给人看的，缺了不该让整趟上传失败
             name: row.name ?? `${assetId}.bin`,
           },
-          providerSessionId === undefined ? undefined : { providerSessionId },
+          {
+            fetch: this.app.fetch,
+            ...(providerSessionId === undefined ? {} : { providerSessionId }),
+          },
         );
         this.putFileId(assetId, endpoint.id, fileId);
       } catch (cause) {

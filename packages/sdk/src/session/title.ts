@@ -24,7 +24,7 @@ import { blocksOf } from "./updates.js";
 
 export type TitleDeps = Pick<
   App,
-  "sessions" | "store" | "config" | "definitions" | "assets" | "clock" | "ids" | "log"
+  "sessions" | "store" | "config" | "definitions" | "assets" | "clock" | "ids" | "log" | "fetch"
 >;
 
 /** 交给模型的是最近这么多个字符的正文 */

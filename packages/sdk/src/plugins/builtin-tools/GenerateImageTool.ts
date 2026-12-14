@@ -157,7 +157,12 @@ export class GenerateImageTool implements Tool {
     const url = `${endpoint.baseUrl}/images/generations`;
     let response: Response;
     try {
-      response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal });
+      response = await this.deps.fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal,
+      });
     } catch (cause) {
       return signal.aborted
         ? "generate_image: aborted before the endpoint answered"
@@ -225,7 +230,7 @@ export class GenerateImageTool implements Tool {
   /** 只给了链接的那一支：下回来的字节，或者一句说清哪个地址没下来的话 */
   private async download(url: string): Promise<Uint8Array | string> {
     try {
-      const response = await fetch(url);
+      const response = await this.deps.fetch(url);
       if (!response.ok) {
         return `generate_image failed: cannot download the generated image from ${url}: HTTP ${response.status} ${response.statusText}`;
       }

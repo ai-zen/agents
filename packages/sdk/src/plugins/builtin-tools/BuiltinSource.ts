@@ -32,7 +32,7 @@ import { ViewImageTool } from "./ViewImageTool.js";
 import { WriteTool } from "./WriteTool.js";
 
 /** 内置工具从根上拿的那几格：输出上限、"看图" 要落进去的素材域、以及造名字时用的时钟 */
-export type ToolDeps = Pick<App, "config" | "assets" | "images" | "clock">;
+export type ToolDeps = Pick<App, "config" | "assets" | "images" | "clock" | "fetch">;
 
 /** 注册表：这里的顺序就是它们出现在模型面前的那个次序（末两把与旧版同一顺序） */
 const TOOL_CLASSES: readonly (new (deps: ToolDeps) => Tool)[] = [

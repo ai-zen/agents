@@ -21,7 +21,16 @@ import type { Plugin } from "./Plugin.js";
 import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
 import type { FactoryDocuments } from "./seed.js";
-import { coreIds, stderrLog, systemClock, type Clock, type Ids, type Log } from "./ports.js";
+import {
+  coreIds,
+  globalFetch,
+  stderrLog,
+  systemClock,
+  type Clock,
+  type Fetch,
+  type Ids,
+  type Log,
+} from "./ports.js";
 
 /** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
 export interface Paths {
@@ -104,6 +113,10 @@ export interface AppDeps {
    */
   readonly log?: Log;
   /**
+   * 出网（`TRD.md §3.2`）：整份网络出口。不给就是进程里那个 `fetch`（`globalFetch`）。
+   */
+  readonly fetch?: Fetch;
+  /**
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
@@ -168,6 +181,11 @@ export class App {
    * `app.log.error`，写到哪儿由装配方决定（默认 stderr）。
    */
   readonly log: Log;
+  /**
+   * 出网那一格（`TRD.md §3.2`）：素材上传、模型的两趟、生成图片、`download_file` 都从这里发。
+   * 搬进根之前它们是直接的全局 `fetch`。
+   */
+  readonly fetch: Fetch;
   readonly model: Model | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
@@ -244,6 +262,7 @@ export class App {
     this.clock = deps.clock ?? systemClock;
     this.ids = deps.ids ?? coreIds;
     this.log = deps.log ?? stderrLog;
+    this.fetch = deps.fetch ?? globalFetch;
     this.model = deps.model;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.events = new Events(this.log);

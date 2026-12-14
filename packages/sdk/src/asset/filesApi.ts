@@ -12,6 +12,7 @@
  * 一次上传失败只意味着这一轮省不下来，不该让别的事情跟着坏。打一行日志，那一份下一次唤醒再试。
  */
 import type { ConfigEndpoint } from "../config/Config.js";
+import type { Fetch } from "../app/ports.js";
 import { wireHeadersOf } from "../models/wireHeaders.js";
 
 /** 端点回的那一格：OpenAI 兼容的 Files 面回 `{ id, object, ... }` */
@@ -31,7 +32,11 @@ const FILE_ID = /"id"\s*:\s*"([^"]+)"/;
 export async function uploadFile(
   endpoint: ConfigEndpoint,
   file: { readonly bytes: Uint8Array; readonly mime: string; readonly name: string },
-  options?: { readonly providerSessionId?: string },
+  /**
+   * `fetch` 是出网那一格（`app.fetch`）：这一处不取全局的那个，出网只有一处来源。
+   * `providerSessionId` 见下。
+   */
+  options: { readonly fetch: Fetch; readonly providerSessionId?: string },
 ): Promise<string> {
   const form = new FormData();
   form.set("purpose", "user_data");
@@ -48,7 +53,7 @@ export async function uploadFile(
     ...(endpoint.providerSessionHeader === undefined
       ? {}
       : { providerSessionHeader: endpoint.providerSessionHeader }),
-    ...(options?.providerSessionId === undefined
+    ...(options.providerSessionId === undefined
       ? {}
       : { providerSessionId: options.providerSessionId }),
   });
@@ -57,7 +62,7 @@ export async function uploadFile(
   // 手写的 `content-type` 同样摘掉 —— 自己给一个不带 boundary 的类型，这一趟也读不出来
   delete headers["content-type"];
 
-  const response = await fetch(`${endpoint.baseUrl}/files`, {
+  const response = await options.fetch(`${endpoint.baseUrl}/files`, {
     method: "POST",
     headers,
     body: form,

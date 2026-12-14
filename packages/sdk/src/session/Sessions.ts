@@ -43,6 +43,7 @@ export type SessionsDeps = Pick<
   | "clock"
   | "ids"
   | "log"
+  | "fetch"
   | "model"
   | "workspaces"
   | "config"
@@ -813,6 +814,7 @@ export class Sessions {
       clock: this.app.clock,
       ids: this.app.ids,
       log: this.app.log,
+      fetch: this.app.fetch,
     };
   }
 
