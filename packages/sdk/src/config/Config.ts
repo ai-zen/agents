@@ -22,7 +22,7 @@ import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/a
 
 import { asArray, asRecord, describe, textOf } from "../app/document.js";
 import type { Log } from "../app/ports.js";
-import { isSeedOf, type FactoryConfigDocument } from "../app/seed.js";
+import type { FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
 import { normalizeConfig } from "./normalize.js";
 
@@ -194,7 +194,6 @@ export class Config {
   private defaultImageModelId: string | null = null;
   private languageName = "";
   private maxToolOutputValue = DEFAULT_MAX_TOOL_OUTPUT;
-  private blank = true;
   /**
    * 整份文档：`reload()` 读进来的那一份，`patch()` 写完之后重读回来的那一份。
    * 只在这里留一份 —— 配置面读的那一格（`read()`）与写的那一格（`patch()`）都指着它。
@@ -204,9 +203,9 @@ export class Config {
   /**
    * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）。
    *
-   * 这一格只有两个用处，两个都是「向出厂对齐」的判据：`empty` 拿它当基线（盘上那份与它逐字相同就是
-   * 「没有人配过」），`interruptStrategies` 拿它当缺格时的回落。基线与回落值都来自**注入的那一份**，
-   * 不是一个常量 —— 换一套出厂清单的宿主，这两条跟着它换。
+   * 两个用处都是「向出厂对齐」：`normalizeConfig` 拿它补缺格（`patch()` 写盘那一路），
+   * `interruptStrategies` 拿它当缺格时的回落。两处都来自**注入的那一份**，不是一个常量 ——
+   * 换一套出厂清单的宿主，这两条跟着它换。
    */
   constructor(
     private readonly file: ConfigFile,
@@ -247,8 +246,6 @@ export class Config {
     this.defaultImageModelId = textOf(document.defaultImageModel) ?? null;
     this.languageName = textOf(document.language) ?? "";
     this.maxToolOutputValue = positiveOf(document.maxToolOutput) ?? DEFAULT_MAX_TOOL_OUTPUT;
-    // 「没有人配过」包含了「盘上只有首启播下去的那份出厂清单」，见 `empty`
-    this.blank = Object.keys(document).length === 0 || isSeedOf(document, this.seed);
   }
 
   /**
@@ -325,22 +322,6 @@ export class Config {
       );
     }
     return raw as Record<string, unknown>;
-  }
-
-  /**
-   * 这份数据根上**没有人配过任何东西**：文件不在、文件是空对象、文件里只有首启播下去的那份出厂
-   * 清单（与出厂清单逐字相同）。三种情形在这里是同一件事，也不需要分开。
-   *
-   * 第三种是这一版新的：播种之后「一个键都没有」这个状态再也不出现了 —— 一份全新的数据根起完第一
-   * 次就有一份出厂清单。可那时候它仍然是「没有人表过态」：端点全是占位（没有钥匙）、没有
-   * `defaultModel`、定义里也没有 `modelId`。
-   *
-   * 今天**没有业务读这一格**（它此前唯一的消费者是「配置空着就用注入的那台模型」那条旁路，那条已经
-   * 随 `AppDeps.model` 一起删了）。留着它是因为用例还在验这条判据；要不要一起删，由仓主定。
-   * 逐字比，不按语义比：键的次序不同就算不一样（保守方向 —— 认不出来就当用户配过）。
-   */
-  get empty(): boolean {
-    return this.blank;
   }
 
   /** 会话没有覆盖、定义也没有绑定时用它的那一台；没配就是 null */

@@ -92,7 +92,7 @@ export interface AppDeps {
    *
    * `TRD.md §12`：它是**默认实现**，与业务隔离 —— 只能在构造时注入，不得直接引用。于是交进来的这一份
    * 就是唯一的来源：播种写它（`config/bootstrap.ts`）、托管同步向它对齐（`config/normalize.ts`）、
-   * 恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）、`Config.empty` 拿它当基线。
+   * 恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）、写配置时补缺格也拿它当基线。
    *
    * **必给**（与其余几格一样，只有 `versions` 可选）：SDK 不内置一份「空出厂」顶上 —— 少交这一格是
    * 装配错了，构造那一刻就报（见 `App` 的构造器），而不是让一台没有出厂清单的宿主起来、等到首启
@@ -273,8 +273,8 @@ export class App {
     this.serve = deps.serve;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.events = new Events(this.log);
-    // 配置域要那一份出厂 `config.json`：`Config.empty` 的基线（「盘上那份与出厂逐字相同」）与中断策略
-    // 两项的回落都看它 —— 基线来自交进来的那一份，不是一个常量
+    // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
+    // 都来自交进来的那一份，不是一个常量
     this.config = new Config(deps.config, this.seed.config, this.log);
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
     this.imageModels = new Images(this.config);

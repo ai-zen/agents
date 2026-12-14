@@ -1,13 +1,11 @@
 /**
- * 出厂清单那一格依赖的用例：**交进来的那一份**是唯一基线（`TRD.md §12`）。
+ * 出厂清单那一格依赖的用例：**交进来的那一份**是唯一来源（`TRD.md §12`）。
  *
- * 三条判据，各盯着一个具体的错法：
+ * 两条判据，各盯着一个具体的错法：
  *
  * 1. **不交就报**：`AppDeps.seed` 缺一格时，根根本造不出来 —— 不许内置一份「空出厂」顶上。这一条
  *    用 JS 调用方那条路（脚本、别人装配的根）验，因为 TS 那一侧由类型挡，验不到真的会不会兜底。
- * 2. **基线是注入的那一份**：`Config.empty` 认的是交进来的 `seed.config`，不是某个常量 —— 换一份出厂
- *    清单，这条判据跟着换（`isSeedOf` 的四个边角：逐字相同 / 缺键 / 多一格 / 改过值）。
- * 3. **谁也不许就地改**：`factoryDocuments()` 交出来的是深拷贝，两个 `App` 各改各的。
+ * 2. **谁也不许就地改**：`factoryDocuments()` 交出来的是深拷贝，两个 `App` 各改各的。
  *
  * 用例自己写一份最小的出厂清单（`test/mcp.ts` 的 `testSeed`）：这一份不该依赖产品那几百行，否则产品
  * 清单里多一条模型就能让这里红或绿，而这一条用例判的不是「这一版出厂带哪几条模型」。
@@ -23,9 +21,6 @@ import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { testSeed } from "../../test/bed.js";
 import { App } from "./App.js";
-import { Config } from "../config/Config.js";
-import { stderrLog } from "./ports.js";
-import { isSeedOf } from "./seed.js";
 
 /** 一份能造根的 deps：只有 `paths` 落在临时目录里，库与字节都在内存 */
 async function deps() {
@@ -91,53 +86,3 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
   });
 });
 
-describe("isSeedOf：基线是注入的那一份", () => {
-  const seed = testSeed();
-
-  it("逐字相同就是「没有人配过」", () => {
-    expect(isSeedOf({ ...seed.config }, seed.config)).toBe(true);
-    // 键的次序不看：JSON 键序是写盘时的顺序，不是谁的决定
-    expect(isSeedOf(Object.fromEntries(Object.entries(seed.config).reverse()), seed.config)).toBe(
-      true,
-    );
-  });
-
-  it("缺键不算改过：老数据根上是旧版出厂文档播的，它比这一版老", () => {
-    const older: Record<string, unknown> = { ...seed.config };
-    delete older.language;
-
-    expect(isSeedOf(older, seed.config)).toBe(true);
-  });
-
-  it("多一格、改过一格、不是对象：都算「用户配过」，保守方向不变", () => {
-    expect(isSeedOf({ ...seed.config, mine: 1 }, seed.config)).toBe(false);
-    expect(isSeedOf({ ...seed.config, language: "zh" }, seed.config)).toBe(false);
-    expect(isSeedOf([], seed.config)).toBe(false);
-    expect(isSeedOf(null, seed.config)).toBe(false);
-    expect(isSeedOf("config.json", seed.config)).toBe(false);
-  });
-
-  it("换一份出厂清单，判据跟着换：同一份文档对 A 是出厂、对 B 不是", async () => {
-    const other = testSeed();
-    const document: Record<string, unknown> = { ...seed.config };
-
-    // `testSeed()` 两次的形状相同，值也相同 —— 换成另一份「出厂」指的是改了值的合同
-    expect(isSeedOf(document, other.config)).toBe(true);
-
-    const configured: Config = new Config(
-      { read: async () => document, write: async () => {} },
-      { ...other.config, language: "zh" },
-      stderrLog,
-    );
-    await configured.reload();
-    expect(configured.empty).toBe(false);
-
-    const plain = new Config(
-      { read: async () => document, write: async () => {} },
-      other.config,
-      stderrLog,
-    );
-    await plain.reload();
-    expect(plain.empty).toBe(true);
-  });
-});

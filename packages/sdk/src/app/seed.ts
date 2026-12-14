@@ -153,30 +153,3 @@ export interface FactoryDocuments {
   readonly mcp: FactoryMcpConfigDocument;
 }
 
-/**
- * 这份文档是不是「只有交进来的那一份出厂清单，没有人配过」：首启播种刚写完的文件就是它。
- *
- * 用途只有一个，见 `Config.empty`：这条判据回答的是「这份数据根还没有人表过态」。播种之前那条判据是
- * 「文档一个键都没有」；播种之后这个状态再也不出现了（首启就有一份出厂清单），于是判据改成「文档与
- * 交进来的那一份逐字相同」—— 同一件事的另一种说法。
- *
- * 基线是**注入的那一份**，不是某个常量：换一套出厂清单的宿主，这条判据跟着它换。
- *
- * **缺键不算改过**：这份文档在这个键表**后来变长**过（出厂那一份加了新格子）。老数据根上那份
- * `config.json` 是在旧版出厂文档上播种的，它缺后加的那几格 —— 那说明的是「它比这一版老」，不是
- * 「有人配过它」。所以判据是「盘上有的每一个键，出厂那份都有、且值相同」：多出来的键（用户自己加的）
- * 与改过的值都算「配过」，唯独缺键（这一版新加的）不算。
- *
- * 键的次序不看（逐键比、不比整串）：JSON 键序是写盘时的顺序，不是谁的决定。
- * 保守方向没变：认不出来就当用户配过，宁可让人自己选模型，也不悄悄换成装配者那台。
- */
-export function isSeedOf(document: unknown, seed: FactoryConfigDocument): boolean {
-  if (typeof document !== "object" || document === null || Array.isArray(document)) return false;
-  const factory = seed as unknown as Record<string, unknown>;
-  const actual = document as Record<string, unknown>;
-  return Object.entries(actual).every(
-    (entry) =>
-      Object.hasOwn(factory, entry[0]) &&
-      JSON.stringify(entry[1]) === JSON.stringify(factory[entry[0]]),
-  );
-}
