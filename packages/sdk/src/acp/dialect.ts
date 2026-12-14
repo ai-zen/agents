@@ -11,8 +11,9 @@
  * 它；按 ACP 的形状再攒一份，那几格（`status` / `tool_calls` / `usage` / `source`…）就得有第二个
  * 地方补回来。所以换算是出口处的一次单向折算：内核原样进，ACP 方言出。
  *
- * 这里只折算 `user_message` 与 `agent_message` 两条：`agent_message_chunk` /
- * `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀的那几个是 ACP 给实现自留的扩展位。
+ * 这里只折算两处：`user_message` 与 `agent_message` 的正文摆法，以及 `state_update` 里那一档 ACP
+ * 没有对应物的状态（`pending` → `_pending`，见 `acpStateUpdateOf`）。其余一律原样：`agent_message_chunk`
+ * / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀的那几个是 ACP 给实现自留的扩展位。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
@@ -59,6 +60,38 @@ export function acpMessageUpdateOf(update: unknown): AcpMessageUpdate | undefine
   const id = (message as { id?: unknown }).id;
   if (typeof id !== "string" || id === "") return undefined;
   return { sessionUpdate: kind, messageId: id, content: acpContentOf(message as AgentNS.Message) };
+}
+
+/**
+ * 状态那一片折过 ACP 之后的样子：外层那几格（`stopReason` / `error`）原样带着，只换 `state` 那一格。
+ */
+export interface AcpStateUpdate {
+  readonly sessionUpdate: "state_update";
+  readonly state: string;
+}
+
+/**
+ * 这一条更新要不要折状态那一格：只有本仓三档里 ACP 没有对应物的那一档才换名字。
+ *
+ * 本仓的状态三档是内核那三格（`TRD.md` §11：在跑 / 还有输入没被取走 / 闲），而 ACP 的
+ * `state_update` 只定义了 `running` / `idle` / `requires_action` / `unknown` 四档。两个对得上：
+ * `running` 就是「在跑」、`idle` 就是「闲」；`pending` 对不上 —— 没有一批在跑（所以不是 `running`），
+ * 可活也没干完、还压着几句（所以也不是 `idle`）。
+ *
+ * 对不上的那一档不往那两格里塞，也不裸着 `pending` 发出去：ACP 把不带下划线前缀的未知值留给**将来
+ * 的 ACP 变体**（协议原文：`Values beginning with _ are reserved for implementation-specific
+ * extensions. Unknown values that do not begin with _ are reserved for future ACP variants`），
+ * 裸发一个 `pending` 就占了它将来的位子。于是按它给实现自留的那一档交：`_pending`。对端按自己
+ * 不认识的 `_` 值处理它，而不是当成一帧坏数据。
+ *
+ * 其余一律 `undefined`（不折，原样转出去）：能原样过线的就不动它。
+ */
+export function acpStateUpdateOf(update: unknown): AcpStateUpdate | undefined {
+  if (typeof update !== "object" || update === null) return undefined;
+  const record = update as Record<string, unknown>;
+  if (record["sessionUpdate"] !== "state_update") return undefined;
+  if (record["state"] !== "pending") return undefined;
+  return { ...record, sessionUpdate: "state_update", state: "_pending" };
 }
 
 /**

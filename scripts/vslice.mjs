@@ -1212,12 +1212,14 @@ try {
 
   const snapshot = stream.updates[0];
   check(
-    '4.2 订阅挂上来先给一片快照：state_update，state 是 "idle" 或 "running" 之一，不带结束原因',
+    '4.2 订阅挂上来先给一片快照：state_update，state 是 "idle" / "pending" / "running" 之一，不带结束原因',
     snapshot !== undefined &&
       snapshot.sessionUpdate === "state_update" &&
-      (snapshot.state === "idle" || snapshot.state === "running") &&
+      (snapshot.state === "idle" ||
+        snapshot.state === "pending" ||
+        snapshot.state === "running") &&
       snapshot.stopReason === undefined,
-    'a snapshot state_update with state "idle" or "running" and no stopReason',
+    'a snapshot state_update with state "idle", "pending" or "running" and no stopReason',
     JSON.stringify(snapshot),
   );
 
@@ -2919,27 +2921,34 @@ try {
 
   // 放流：卡着的那一轮收尾，队列里那一句自己开跑
   stateFake.hold(false);
-  // 这条判据原先的等待只等到第一片（带 `end_turn` 的 `idle`）就往下读，而紧接着的 `running` 是下一条
-  // WS 消息，偶尔比断言晚到几毫秒 → 偶发红；判据要测的行为一个字没变，只是把「等到两片都在」写成
-  // 同一个等待条件：等到 `idle`/`end_turn` 之后紧跟的那一片 `running` 也落进数组里，再做断言。
+  // 这一条判据原先只等到第一片（带 `end_turn` 的 `idle`）就往下读，而紧接着的片是下一条 WS 消息，
+  // 偶尔比断言晚到几毫秒 → 偶发红；判据要测的行为一个字没变，只是把“等到后面那两片也落进数组”
+  // 写成同一个等待条件：`idle`/`end_turn` 后面跟的是 `pending`（队列里还压着一句）再是 `running`。
   await stateStream.until(() => {
     const end = turnEnd(stateStream.updates, 0);
-    const next = end === undefined ? undefined : stateStream.updates[end + 1];
-    return end !== undefined && next?.sessionUpdate === "state_update" && next.state === "running";
+    const after = end === undefined ? [] : stateStream.updates.slice(end + 1, end + 3);
+    return (
+      after[0]?.sessionUpdate === "state_update" &&
+      after[0].state === "pending" &&
+      after[1]?.sessionUpdate === "state_update" &&
+      after[1].state === "running"
+    );
   }, "the held turn to end");
   const heldEnd = turnEnd(stateStream.updates, 0);
   const afterHeldEnd = () => stateStream.updates.slice(heldEnd + 1);
   console.log(
-    `frames around the release -> ${JSON.stringify(stateStream.updates.slice(heldEnd, heldEnd + 3))}`,
+    `frames around the release -> ${JSON.stringify(stateStream.updates.slice(heldEnd, heldEnd + 4))}`,
   );
   check(
-    "16.4 放流之后：先一条 state_update idle（stopReason 是 end_turn）收尾，紧接着自动开跑队列里那一句（running）",
+    "16.4 放流之后：先一条 state_update idle（stopReason 是 end_turn）收尾，紧接着 pending（队列里那一句还没被取走）再 running（那一句自己开跑）",
     stateStream.updates[heldEnd].state === "idle" &&
       stateStream.updates[heldEnd].stopReason === "end_turn" &&
       afterHeldEnd()[0]?.sessionUpdate === "state_update" &&
-      afterHeldEnd()[0].state === "running",
-    "idle/end_turn followed by running",
-    JSON.stringify(stateStream.updates.slice(heldEnd, heldEnd + 2)),
+      afterHeldEnd()[0].state === "pending" &&
+      afterHeldEnd()[1]?.sessionUpdate === "state_update" &&
+      afterHeldEnd()[1].state === "running",
+    "idle/end_turn followed by pending then running",
+    JSON.stringify(stateStream.updates.slice(heldEnd, heldEnd + 3)),
   );
 
   await stateStream.until(() => turnEnd(afterHeldEnd(), 0) !== undefined, "the queued turn to end");
@@ -2968,7 +2977,7 @@ try {
     `state_update frames -> early ${seenEarly.frames}, late ${seenLate.frames}; repeats ${JSON.stringify([seenEarly.twice, seenLate.twice])}`,
   );
   check(
-    "16.6 不发重复状态：两条订阅上，state_update 的 state 都没有连着两次同一个值（idle→running→idle→running→idle 各一次）",
+    "16.6 不发重复状态：两条订阅上，state_update 的 state 都没有连着两次同一个值（idle→running→idle→pending→running→idle）",
     seenEarly.frames >= 5 && seenEarly.twice.length === 0 && seenLate.twice.length === 0,
     "no two consecutive state_updates carrying the same state",
     JSON.stringify({ early: seenEarly, late: seenLate }),

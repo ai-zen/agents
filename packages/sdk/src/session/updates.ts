@@ -195,24 +195,32 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   z.object({
     sessionUpdate: z.literal("state_update"),
     /**
-     * 三档。前两档是这一段执行体自己的状态，第三档是**观察者与它之间那条路**的状态。
+     * 四档。前三档是这一段执行体自己的状态（内核 `AgentNS.AgentState` 那三格，只有一格换了名字：
+     * 内核叫 `working`，线上叫 `running`，因为 ACP 那一侧就叫这个），第四档是**观察者与它之间
+     * 那条路**的状态。
+     *
+     * `pending` 那一档是「还有输入没被取走」：内核把这件事叫 `pending`（`TRD.md` §11 的三格，旧版
+     * 叫 `queued`），行上那一格（`sessionViewSchema` 的 `state`）用的也是它。流上这一档跟的是内核
+     * `state` 那一格的取值，不是「排着几条」现折的 —— 订这一段的人拿到的是宿主那一句，与整张表
+     * 那一侧同一个事实。
      *
      * `unknown` 出现在这一条连接再也看不到这一段的前台活动时：挂在这一段上的更新流收场了（宿主没了、
-     * 这一段被删掉、流被对端打破），此后不会有下一片，先前那个 `running` / `idle` 也不再能读成
-     * 「此刻正在发生」。发它的是 ACP 入口（`packages/sdk/src/acp/agent.ts` 的 `streamEnded`），
+     * 这一段被删掉、流被对端打破），此后不会有下一片，先前那一格也不再能读成「此刻正在发生」。
+     * 发它的是 ACP 入口（`packages/sdk/src/acp/agent.ts` 的 `streamEnded`），
      * 值本身来自 ACP 的 `UnknownStateUpdate` —— 本文件头那一句「变体的字段照 ACP v2 的 `session/update`」
      * 说的就是这一层关系。
      *
-     * 它不是第三档「状态」：`running` / `idle` 是 agent 的事实（读它的执行体），`unknown` 说的不是
-     * 它怎么样了，是这条路上没有谁再看得到它 —— 把它当成一个运行态，客户端会去找一个叫「不知道」
-     * 的运行态；它是「我看不到」，不是「它不知道」。
+     * `unknown` 不是第四种状态：`running` / `pending` / `idle` 是 agent 的事实（读它的执行体），
+     * `unknown` 说的不是它怎么样了，是这条路上没有谁再看得到它 —— 把它当成一个运行态，客户端会去
+     * 找一个叫「不知道」的运行态；它是「我看不到」，不是「它不知道」。
      *
-     * 这一格补上 `unknown` 是**取值域的加法**：此前这里只收 `running` / `idle`，而 ACP 入口一直在发
-     * `unknown`（`grep -n '"unknown"' packages/sdk/src/acp/agent.ts`），当时靠「ACP 那一侧不 parse」
-     * 躲过去 —— 任何按这一份 schema 校验的消费者会把我们自己发出去的片判成坏帧。
-     * 这里会出什么错：只放宽到「字符串」，坏帧与 `unknown` 一起收进来，客户端拿到一个它分派不到的态。
+     * 这一格补过两次，两次都是**取值域的加法**：先是 `unknown`（ACP 入口一直在发它，而 schema 只收
+     * 两档 —— 任何按这一份 schema 校验的消费者会把我们自己发出去的片判成坏帧），后是 `pending`
+     *（内核一直在报它、行上也一直带着它，而流上只发得出两声 —— 订了这一段的人于是只能拿排队条数
+     * 自己猜，而猜法不同就会把一种情形画成另一个样子）。
+     * 这里会出什么错：只放宽到「字符串」，坏帧与未知值一起收进来，客户端拿到一个它分派不到的态。
      */
-    state: z.enum(["running", "idle", "unknown"]),
+    state: z.enum(["running", "pending", "idle", "unknown"]),
     stopReason: stopReasonSchema.optional(),
     /** 只有错着收场的那一片才带：这一条为什么没跑完 */
     error: errorSchema.optional(),
@@ -417,6 +425,23 @@ export type SessionUpdate = z.infer<typeof sessionUpdateSchema>;
 export type SessionUpdateFrame = z.infer<typeof sessionUpdateFrameSchema>;
 
 /**
+ * 这一条流自己发得出来的那三档状态。
+ *
+ * 与内核 `AgentNS.AgentState` 一一对上，只差一格名字：内核叫 `working`，线上叫 `running`（ACP 那一
+ * 侧就叫这个，而变体的字段照 ACP v2 一路下来）。
+ *
+ * `unknown` 不在里面：那一片只有 ACP 入口会发（`acp/agent.ts` 的 `streamEnded`），它说的是「这条路
+ * 上看不到它了」，不是第四种运行态。
+ */
+type StateOnWire = "running" | "pending" | "idle";
+
+/** `state_update` 去掉变体名之后那一份：状态与那两个只有收尾才带的格，状态收窄到上面那三档 */
+type StateOnWireUpdate = Omit<
+  Extract<SessionUpdate, { sessionUpdate: "state_update" }>,
+  "sessionUpdate" | "state"
+> & { readonly state: StateOnWire };
+
+/**
  * 这一轮为什么停下，折成 ACP 那六个取值。判据是这条回话消息自己的两格，状态在前。
  *
  * 状态为什么排在最前：「被中止」这件事在内核里**只有** `status` 这一格 —— 内核的 `FinishReason`
@@ -493,7 +518,7 @@ export async function* sessionUpdates(
    */
   let stopReason: StopReason | undefined;
   /** 已经交出去的那一格状态；undefined 表示还没有交过 */
-  let reported: "running" | "idle" | undefined;
+  let reported: StateOnWire | undefined;
 
   const wakeUp = (): void => {
     const once = notify;
@@ -506,10 +531,25 @@ export async function* sessionUpdates(
     wakeUp();
   };
 
+  /**
+   * 三档共用的那一处：换格就发一片，同一格连着来不重发。
+   *
+   * 三档各写一份的话，“不重发”这条判据就有三份，而这一条流上真正的事实是“那一格此刻是哪个值”。
+   * 这里会出什么错：不去重的话，一个批与批之间连着报两次同一个状态，客户端每收到一片就要重画一次
+   * 状态那一行。
+   */
+  const sendState = (update: StateOnWireUpdate): void => {
+    if (reported === update.state) return;
+    reported = update.state;
+    send({ sessionUpdate: "state_update", ...update });
+  };
+
   const sendRunning = (): void => {
-    if (reported === "running") return;
-    reported = "running";
-    send({ sessionUpdate: "state_update", state: "running" });
+    sendState({ state: "running" });
+  };
+
+  const sendPending = (): void => {
+    sendState({ state: "pending" });
   };
 
   /**
@@ -526,13 +566,11 @@ export async function* sessionUpdates(
    * 客户端把后一段的片拼进前面那条消息。
    */
   const sendIdle = (reason: StopReason | undefined, error?: SessionError): void => {
-    if (reported === "idle") return;
-    reported = "idle";
     if (error !== undefined) {
-      send({ sessionUpdate: "state_update", state: "idle", stopReason: "error", error });
+      sendState({ state: "idle", stopReason: "error", error });
       return;
     }
-    send({ sessionUpdate: "state_update", state: "idle", stopReason: reason });
+    sendState({ state: "idle", stopReason: reason });
   };
 
   /**
@@ -774,9 +812,17 @@ export async function* sessionUpdates(
     sendMessage(message);
   });
 
-  // 只有真的开跑才是线上的 `running`：`pending` 是「有活压着但没在跑」，也折成 running 的话
-  // 两个批之间就一条边界都没有了（那一格不是 running，宁可报 idle）
+  /**
+   * 状态三档各一声：内核 `setState` 只在真的换格时发事件（`Agent.ts` 的 `setState`），于是这三条订阅
+   * 合起来就是「那一格变了」的全部时刻 —— 订这一段的人拿到的就是三档，不必拿排队条数自己折一个
+   * （折法不同就会把同一种情形画成两个样子）。
+   *
+   * `idle` 那一档的那一声在批尾：`session.onTurnEnded` 那一处先发（带停止原因），这里那一声因此
+   * 被 `reported` 挡下，两处不重发。
+   */
   const offWorking = agent.on("working", () => sendRunning());
+  const offPending = agent.on("pending", () => sendPending());
+  const offIdle = agent.on("idle", () => sendIdle(undefined));
 
   // 轮边界 = 批边界：内核一次取件是一批，一批里的每一条都先落成一条 user 消息、然后才进内循环，
   // 所以「一轮」就是 `outer-loop-end` 那一条（会话层已经把它连同本批出错拼成这一个回调）
@@ -837,15 +883,19 @@ export async function* sessionUpdates(
   const offUpdate = session.onUpdate((update) => send(update));
 
   /**
-   * 快照：订阅挂上来的这一刻，这一段会话可能正在跑，也可能刚从一轮里停下来。
-   * 不先报一次，客户端要等到下一次状态真的变了才知道现在是 running 还是 idle —— 那一等可能是
-   * 整轮执行，界面上表现为「发出去了，一直没有动静」。
+   * 快照：订阅挂上来的这一刻，这一段会话可能正在跑、可能还压着没跑的几句、也可能刚从一轮里停下来。
+   * 不先报一次，客户端要等到下一次状态真的变了才知道现在是什么 —— 那一等可能是整轮执行，界面上
+   * 表现为「发出去了，一直没有动静」。
    *
-   * 快照只有状态这一格。排队区与两道闸不在这里补：打开那一次客户端已经问过 `session.inbox` 与
-   * `session.gates`，同一件事在这一条流上再来一份，两处就有先后之争（哪一份是打开那一刻的，哪一份
-   * 是挂上之后的）；而 `_inbox` / `_paused` 说的是「变了」，没有变化就没有片可发。
+   * 快照只有状态这一格，三档各一种：报的是执行体此刻那一格（内核 `agent.state`），不是「排着几条」
+   * 现折的。
+   *
+   * 排队区与两道闸不在这里补：打开那一次客户端已经问过 `session.inbox` 与 `session.gates`，同一件事
+   * 在这一条流上再来一份，两处就有先后之争（哪一份是打开那一刻的，哪一份是挂上之后的）；而
+   * `_inbox` / `_paused` 说的是「变了」，没有变化就没有片可发。
    */
   if (agent.state === "working") sendRunning();
+  else if (agent.state === "pending") sendPending();
   else sendIdle(undefined);
 
   try {
@@ -885,6 +935,8 @@ export async function* sessionUpdates(
     offMessageFinished();
     offResponseFinished();
     offWorking();
+    offPending();
+    offIdle();
     offBatch();
     offClosed();
     offUpdate();

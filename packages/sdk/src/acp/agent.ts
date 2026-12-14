@@ -34,7 +34,7 @@ import {
   type UpdateSessionNotification,
 } from "@agentclientprotocol/sdk/experimental/v2";
 
-import { acpMessageUpdateOf, type AcpMessageUpdate } from "./dialect.js";
+import { acpMessageUpdateOf, acpStateUpdateOf, type AcpMessageUpdate, type AcpStateUpdate } from "./dialect.js";
 import { failureOfCategory, invalidParams } from "./failures.js";
 import {
   HostFailure,
@@ -494,9 +494,10 @@ export class AcpAgent {
 }
 
 /**
- * 宿主那一帧换成 ACP 那一帧：两条消息变体按 ACP 的正文块重新摆一遍（`dialect.ts`），别的原样
- * 交回。原样交回也是坏帧的处置 —— 没有 `update` 那一格、`update` 上没有 `sessionUpdate`、
- * `message` 不是对象、或者折算当场失手，都把手上这一帧发出去。
+ * 宿主那一帧换成 ACP 那一帧：两条消息变体按 ACP 的正文块重新摆一遍，状态那一片里 ACP 没有对应物的
+ * 那一档换个名字（两件都在 `dialect.ts` 里，那里写着为什么），别的原样交回。原样交回也是坏帧的
+ * 处置 —— 没有 `update` 那一格、`update` 上没有 `sessionUpdate`、`message` 不是对象、或者折算
+ * 当场失手，都把手上这一帧发出去。
  *
  * 为什么坏帧不在这里抛：这一处跑在连接的通知回调栈上，抛出去只能落在 stderr，对端一个字节都收
  * 不到 —— 原样那一份至少让读的人看见坏在哪一格。折算失手另记一句 stderr：那说明这一层的折算有
@@ -505,9 +506,10 @@ export class AcpAgent {
 function translated(frame: unknown): UpdateSessionNotification {
   const update = updateIn(frame);
   if (update === undefined) return frame as UpdateSessionNotification;
-  let folded: AcpMessageUpdate | undefined;
+  let folded: AcpMessageUpdate | AcpStateUpdate | undefined;
   try {
-    folded = acpMessageUpdateOf(update);
+    // 一次只折一片：一帧上只可能是一条更新，两处折算各看自己那一格
+    folded = acpMessageUpdateOf(update) ?? acpStateUpdateOf(update);
   } catch (cause) {
     writeStderr(`acp: cannot translate an update: ${describe(cause)}`);
     return frame as UpdateSessionNotification;
