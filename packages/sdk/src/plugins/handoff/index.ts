@@ -34,7 +34,7 @@ import { autoHandoffHooks } from "./Auto.js";
 import { handoffRowCells } from "./cells.js";
 import { type HandoffGate, sessionIdOf } from "./Gate.js";
 import { handoffHandlers, handoffProcedures } from "./procedures.js";
-import { textOf } from "../../shared/document.js";
+import { textOf } from "../../app/document.js";
 import { Handoff } from "./Handoff.js";
 
 export { Handoff } from "./Handoff.js";

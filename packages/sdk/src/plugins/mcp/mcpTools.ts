@@ -40,7 +40,7 @@ import type { AgentNS, ModelDeclaration, Tool, ToolCallContext } from "@ai-zen/a
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
 
 import type { App } from "../../app/App.js";
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { Mcp } from "./Mcp.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";

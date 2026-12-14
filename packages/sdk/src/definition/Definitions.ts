@@ -28,8 +28,8 @@ import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { writeJsonFile } from "../config/bootstrap.js";
-import { asRecord, describe, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { asRecord, describe, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import { type TokenThresholds, messagesOf, permissionsOf, thresholdsOf, warn } from "./fields.js";
 import type { Permissions } from "./Permissions.js";
 

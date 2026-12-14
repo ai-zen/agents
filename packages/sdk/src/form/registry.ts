@@ -30,7 +30,7 @@ import { generateMessageId } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { Translator } from "../i18n/index.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import type { AskInput, FormAnswer, FormField, FormRequest } from "./types.js";
 
 export type FormDeps = Pick<App, "events" | "sessions" | "notices">;

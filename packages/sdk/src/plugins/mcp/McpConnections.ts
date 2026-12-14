@@ -52,7 +52,7 @@ import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 import type { App } from "../../app/App.js";
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import { McpTaskBridge } from "./McpTaskBridge.js";
 import { createSessionNoticePort } from "./McpTaskNotice.js";
 import type { McpConnectable, McpTransport } from "./records.js";

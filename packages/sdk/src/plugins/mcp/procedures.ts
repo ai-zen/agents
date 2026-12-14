@@ -27,7 +27,7 @@ import { z } from "zod";
 import { borrowedSchema, procedure, type HandlersOf } from "../../api/Procedures.js";
 import type { App } from "../../app/App.js";
 import { Mcp } from "./Mcp.js";
-import { HostError } from "../../shared/hostError.js";
+import { HostError } from "../../link/hostError.js";
 import type { McpEntry, McpServer, McpWriteResult } from "./records.js";
 
 /**

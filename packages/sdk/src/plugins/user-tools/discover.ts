@@ -26,7 +26,7 @@ import { pathToFileURL } from "node:url";
 
 import { type AgentNS, CallbackTool, type Tool, type ToolCallContext } from "@ai-zen/agents-core";
 
-import { asRecord, describe } from "../../shared/document.js";
+import { asRecord, describe } from "../../app/document.js";
 
 /** 单个文件 import 的超时（毫秒）；`0` 表示不限。旧版同一个数（`ACCEPTANCE.md` 5.16） */
 const DEFAULT_IMPORT_TIMEOUT_MS = 5000;

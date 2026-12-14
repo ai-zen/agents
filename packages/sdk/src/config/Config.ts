@@ -20,8 +20,8 @@
 import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
-import { asArray, asRecord, describe, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { asArray, asRecord, describe, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import { FACTORY_CONFIG, isFactorySeed } from "./factory.js";
 import { normalizeConfig } from "./normalize.js";
 

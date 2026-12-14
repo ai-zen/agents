@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import { assetRowSchema } from "./records.js";
 
 /**

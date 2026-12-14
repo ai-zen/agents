@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { App } from "../app/App.js";
 import { procedure, type HandlersOf } from "../api/Procedures.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import { listMentionFiles } from "./mentions.js";
 import { workspaceRowSchema } from "./records.js";
 import { reloadWorkspace } from "./reload.js";

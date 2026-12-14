@@ -13,8 +13,8 @@
  */
 import type { AgentHooks } from "@ai-zen/agents-core";
 
-import type { Translator } from "../i18n/index.js";
-import { lastPromptTokens } from "../session/usage.js";
+import type { Translator } from "../../i18n/index.js";
+import { lastPromptTokens } from "../../session/usage.js";
 
 /**
  * 撞线那一句话：两个数（这一次要带上去的输入、那条线在哪）与三条出路。

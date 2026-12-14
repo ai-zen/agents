@@ -17,7 +17,7 @@
  */
 import { z } from "zod";
 
-import { asArray, asRecord } from "../shared/document.js";
+import { asArray, asRecord } from "../app/document.js";
 
 /** 权限那四维。装配结果、拒绝理由里的 `dimension` 也是这四个名字 */
 export const dimensionSchema = z.enum(["tools", "skills", "subagents", "mcps"]);

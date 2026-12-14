@@ -21,7 +21,7 @@
 import { isTRPCClientError } from "@trpc/client";
 
 import type { BoundaryCode, HostErrorCode } from "../link/errors.js";
-import type { HostErrorCategory } from "../shared/hostError.js";
+import type { HostErrorCategory } from "../link/hostError.js";
 import { HostFailure, HostGoneError } from "./failures.js";
 
 /**

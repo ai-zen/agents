@@ -20,7 +20,7 @@
  */
 import type { App } from "../app/App.js";
 import type { Translator } from "../i18n/index.js";
-import { describe, textOf } from "../shared/document.js";
+import { describe, textOf } from "../app/document.js";
 
 /** 这一段重装要用到的那几格：会话（拆与造）、通知（说代价）、事件（说事实）、定义（取名字写句子） */
 export type ReloadDeps = Pick<App, "sessions" | "notices" | "events" | "definitions">;

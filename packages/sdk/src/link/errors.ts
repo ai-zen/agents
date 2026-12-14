@@ -20,7 +20,7 @@
  * 都是改线上行为，所以第二档单列在 {@link SECOND_CATEGORY_OF}，而表里那一格写的是码名字本身那个意思。
  * 客户端因此不能只凭码判分类，它读那一帧上的 `hostCategory`（本来也该读它）。
  */
-import type { HostErrorCategory } from "../shared/hostError.js";
+import type { HostErrorCategory } from "./hostError.js";
 
 /**
  * 业务码 → 它所属的分类。出处是源码里每一处 `new HostError("分类", "码", 句子, 细节?)` 的第一个与

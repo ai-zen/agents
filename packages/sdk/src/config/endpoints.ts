@@ -20,8 +20,8 @@
  * 这里会出什么错：把「端点没了」与「端点上还挂着东西」混成一次失败 —— 前者是客户端传错了 id，
  * 后者是「先把它们换走或删掉」，两句话对应两个不同的下一步。
  */
-import { asArray, asRecord, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { asArray, asRecord, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 
 /** 补丁：交给 `Config.patch()` 的那几格 */
 export type ConfigPatch = Readonly<Record<string, unknown>>;

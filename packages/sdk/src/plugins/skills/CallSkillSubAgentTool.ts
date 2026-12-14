@@ -37,7 +37,7 @@ import { assetTransportHooks } from "../../asset/transport.js";
 import { objectArg, stringArg } from "../builtin-tools/args.js";
 import { DEFAULT_THRESHOLDS } from "../../definition/fields.js";
 import type { Permissions } from "../../definition/Permissions.js";
-import { hardLineOf } from "../../shared/hardLine.js";
+import { hardLineOf } from "../guard/hardLine.js";
 import { assemble } from "../../workspace/Assembly.js";
 import { type SkillInfo, parseFrontmatter } from "./discover.js";
 

@@ -18,8 +18,8 @@ import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-ze
 
 import type { App } from "../app/App.js";
 import { type ConfigEndpoint, type ConfigModel } from "../config/Config.js";
-import { newProviderSessionId } from "../shared/clientInfo.js";
-import { HostError } from "../shared/hostError.js";
+import { newProviderSessionId } from "./clientInfo.js";
+import { HostError } from "../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 
 export type ModelDeps = Pick<App, "config" | "definitions" | "assets">;

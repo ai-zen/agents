@@ -12,7 +12,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import { warn } from "../../definition/fields.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
 

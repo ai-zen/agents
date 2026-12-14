@@ -26,7 +26,7 @@ import {
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,
 } from "../session/peers/peerSessionTools.js";
-import { describe } from "../shared/document.js";
+import { describe } from "../app/document.js";
 import type { Candidate, Source } from "./Sources.js";
 
 /**

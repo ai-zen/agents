@@ -17,8 +17,8 @@ import { z } from "zod";
 import type { App } from "../app/App.js";
 import { EndpointModel } from "../models/EndpointModel.js";
 import { modelById, resolveModel } from "../models/resolveModel.js";
-import { describe } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { describe } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import type { SessionRow } from "./records.js";
 import { blocksOf } from "./updates.js";
 

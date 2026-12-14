@@ -35,8 +35,8 @@
  */
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 
-import { asArray, asRecord, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { asArray, asRecord, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import type { ConfigPatch } from "./endpoints.js";
 import {
   FACTORY_CONFIG,

@@ -21,7 +21,7 @@ import type { App } from "../../app/App.js";
 import { thresholdsOf, type ThresholdsDeps } from "../handoff/thresholds.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../session/records.js";
 import { lastPromptTokens } from "../../session/usage.js";
-import { blockedSentence } from "../../shared/hardLine.js";
+import { blockedSentence } from "./hardLine.js";
 
 /** 撞线那条通知的码：客户端按它做条件判断，文案改几次这一格不动 */
 export const GUARD_BLOCKED_NOTICE_CODE = "guard_blocked";

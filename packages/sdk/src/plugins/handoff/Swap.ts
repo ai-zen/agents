@@ -34,7 +34,7 @@ import { AgentNS, generateMessageId, Message } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Session } from "../../session/Session.js";
 import type { SessionRow } from "../../session/records.js";
-import { HostError } from "../../shared/hostError.js";
+import { HostError } from "../../link/hostError.js";
 import { extWithHandoff } from "./cells.js";
 
 /** 换手这一处要的那几格：会话域（读行、读活物、写行）与存储（三张表的写） */

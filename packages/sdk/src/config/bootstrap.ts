@@ -29,7 +29,7 @@ import { dirname, join } from "node:path";
 
 import type { Paths } from "../app/App.js";
 import type { Translator } from "../i18n/index.js";
-import { describe } from "../shared/document.js";
+import { describe } from "../app/document.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import type { NewNotice } from "../notice/Notices.js";
 import {

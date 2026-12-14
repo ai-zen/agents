@@ -20,7 +20,7 @@
  * `server-client/ensureHost.ts`（`agents-host acp` 拉起宿主的那一处）。
  */
 import { clearVersionPin, readVersionPin, writeVersionPin } from "../../host/versionPin.js";
-import { HostError } from "../../shared/hostError.js";
+import { HostError } from "../../link/hostError.js";
 
 /**
  * 「我要升级，请按新那一版重拉我」这个退出码，取 `sysexits.h` 的 `EX_TEMPFAIL`（75，「稍后再试」）：

@@ -27,7 +27,7 @@ import type { LifecycleContext } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { lastPromptTokens } from "../../session/usage.js";
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import { askThenHandoff, hasDeclinedHandoff } from "./Ask.js";
 import { handoffCellsOf } from "./cells.js";
 import { HANDOFF_FAILED_NOTICE_CODE, startDocument } from "./Document.js";

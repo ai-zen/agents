@@ -21,7 +21,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import type { App, Paths } from "../../app/App.js";
-import { asRecord, describe } from "../../shared/document.js";
+import { asRecord, describe } from "../../app/document.js";
 import { mcpEntries, mcpFilePath, mcpFiles, mcpServers, scanMcpFiles } from "./discover.js";
 import {
   MCP_WRITABLE_LAYERS,

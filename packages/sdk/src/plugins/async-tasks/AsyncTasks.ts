@@ -34,7 +34,7 @@ import type { Agent } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import { commandOutputContent } from "../builtin-tools/commandOutput.js";
 import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 
 /** 这个模块从根上取的那几格：投递要会话域，输出上限与中断策略要配置（每次现读，不在构造时抄一份） */

@@ -24,7 +24,7 @@ import {
 
 import { eventsFrom } from "./eventStream.js";
 import { wireHeadersOf } from "./wireHeaders.js";
-import { describe } from "../shared/document.js";
+import { describe } from "../app/document.js";
 
 /**
  * 图片块变成出网形状要的那两格，由素材域递进来。

@@ -26,7 +26,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import type { ConfigEndpoint, ConfigImageModel } from "../../config/Config.js";
 import { wireHeadersOf } from "../../models/wireHeaders.js";
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 

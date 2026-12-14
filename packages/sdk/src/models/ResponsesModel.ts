@@ -20,7 +20,7 @@ import {
   type ReasoningLevel,
 } from "@ai-zen/agents-core";
 
-import { describe } from "../shared/document.js";
+import { describe } from "../app/document.js";
 import { EndpointModel } from "./EndpointModel.js";
 
 /** 端点回来的一个流事件：只认这一趟用得上的那几格 */

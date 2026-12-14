@@ -117,7 +117,7 @@ export type { SubAgentDeps } from "./plugins/subagents/SubAgentSource.js";
 export { subAgentOf, type SubAgent } from "./plugins/subagents/SubAgent.js";
 export type { SubAgentFunction } from "./definition/fields.js";
 export { modelById } from "./models/resolveModel.js";
-export { hardLineOf } from "./shared/hardLine.js";
+export { hardLineOf } from "./plugins/guard/hardLine.js";
 /**
  * 文案域：`t()` 在产生文案的那一处包一次，之后一路是 `string`。语言在调用那一刻从配置现读，
  * 所以客户端改完 `language` 之后落库的下一条通知就是新语言。
@@ -304,8 +304,8 @@ export type { OneShotRequest } from "./session/oneShot.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { FileBlobs } from "./store/FileBlobs.js";
 export { borrowedSchema } from "./api/Procedures.js";
-export { HostError, internalError } from "./shared/hostError.js";
-export type { HostErrorCategory } from "./shared/hostError.js";
+export { HostError, internalError } from "./link/hostError.js";
+export type { HostErrorCategory } from "./link/hostError.js";
 /**
  * 码表：业务码与它的分类、边界上那两档（`link/errors.ts`，那一处是唯一声明）。
  * 放出来是给两边的读者用的 —— 写客户端的人要判「这个码是不是我认得的那一个」、写实现的人要查

@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { guardOutput, headPreview } from "./outputGuard.js";

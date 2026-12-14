@@ -27,8 +27,8 @@ import { WebSocketServer } from "ws";
 import type { ProcedureTable, HandlerContext } from "../api/Procedures.js";
 import { mergeProcedures } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
-import { HostError, internalError } from "../shared/hostError.js";
-import type { HostErrorCategory } from "../shared/hostError.js";
+import { HostError, internalError } from "../link/hostError.js";
+import type { HostErrorCategory } from "../link/hostError.js";
 import { writeHostFile } from "./HostFile.js";
 
 /**

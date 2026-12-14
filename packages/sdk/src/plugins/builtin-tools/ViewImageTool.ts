@@ -7,7 +7,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
-import { describe } from "../../shared/document.js";
+import { describe } from "../../app/document.js";
 
 /** 认得的四种；认不出扩展名时一句说清支持哪几种，不给模型猜的机会 */
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {

@@ -8,7 +8,7 @@
  */
 import { AgentError } from "@ai-zen/agents-core";
 
-import type { BoundaryCode, HostErrorCode } from "../link/errors.js";
+import type { BoundaryCode, HostErrorCode } from "./errors.js";
 
 export type HostErrorCategory =
   "invalid-params" | "not-found" | "unsupported" | "cancelled" | "auth" | "busy" | "internal";

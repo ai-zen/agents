@@ -6,7 +6,7 @@ import type { AgentNS, ChatParams, Model, Tool } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
 import { emitFact } from "../events.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import type { InboxEntry, MessageRow } from "../store/Store.js";
 import type { SessionRow } from "./records.js";
 import { sessionViewOf } from "./records.js";

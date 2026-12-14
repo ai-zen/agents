@@ -37,8 +37,8 @@
 import { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
-import { asArray, asRecord, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { asArray, asRecord, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import { DEFAULT_AGENT_ID, factoryAgentDocument } from "../config/factory.js";
 import { dimensionSchema } from "./Permissions.js";
 import { isAgentId } from "./Definitions.js";

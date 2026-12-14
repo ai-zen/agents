@@ -56,7 +56,7 @@ import { noticeHandlers, noticeProcedures } from "../notice/procedures.js";
 import { searchHandlers, searchProcedures } from "../search/procedures.js";
 import { oneShotHandlers, oneShotProcedures } from "../session/oneShot.js";
 import { sessionHandlers, sessionProcedures } from "../session/procedures.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import { workspaceHandlers, workspaceProcedures } from "../workspace/procedures.js";
 import { procedure, type HandlersOf } from "./Procedures.js";
 

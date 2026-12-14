@@ -26,7 +26,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import type { AppEvent } from "../../events.js";
-import { describe, textOf } from "../../shared/document.js";
+import { describe, textOf } from "../../app/document.js";
 import { writeCrashDump, type CrashErrorCells } from "./CrashDump.js";
 
 export type { CrashDumpInput, CrashErrorCells } from "./CrashDump.js";

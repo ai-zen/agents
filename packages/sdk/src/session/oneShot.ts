@@ -36,9 +36,9 @@ import type { App } from "../app/App.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import type { AgentDefinitionRead } from "../definition/Definitions.js";
 import { resolveModel } from "../models/resolveModel.js";
-import { describe } from "../shared/document.js";
-import { hardLineOf } from "../shared/hardLine.js";
-import { HostError } from "../shared/hostError.js";
+import { describe } from "../app/document.js";
+import { hardLineOf } from "../plugins/guard/hardLine.js";
+import { HostError } from "../link/hostError.js";
 import { assemble } from "../workspace/Assembly.js";
 
 /**

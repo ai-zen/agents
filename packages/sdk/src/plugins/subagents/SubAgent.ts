@@ -22,7 +22,7 @@ import {
   thresholdsOf,
 } from "../../definition/fields.js";
 import type { Permissions } from "../../definition/Permissions.js";
-import { asRecord, textOf } from "../../shared/document.js";
+import { asRecord, textOf } from "../../app/document.js";
 
 /** 一条可被委派的子代理：造工具要的那几样，一次折好 */
 export interface SubAgent {

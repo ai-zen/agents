@@ -10,7 +10,7 @@
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { asRecord, textOf } from "../shared/document.js";
+import { asRecord, textOf } from "../app/document.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
 
 /**

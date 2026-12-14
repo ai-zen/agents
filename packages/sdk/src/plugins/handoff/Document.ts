@@ -36,8 +36,8 @@ import { discoverSkills } from "../skills/discover.js";
 import { skillDirs } from "../skills/SkillSource.js";
 import type { Session } from "../../session/Session.js";
 import type { SessionRow } from "../../session/records.js";
-import { describe } from "../../shared/document.js";
-import { HostError } from "../../shared/hostError.js";
+import { describe } from "../../app/document.js";
+import { HostError } from "../../link/hostError.js";
 import type { Store } from "../../store/Store.js";
 import { gatesOf, type SelfHandoffOutcome, type SelfHandoffWatch } from "./Gate.js";
 import {

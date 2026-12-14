@@ -19,7 +19,7 @@ import { Agent, AgentToolLazy, type Tool } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import { assetTransportHooks } from "../../asset/transport.js";
 import { modelById } from "../../models/resolveModel.js";
-import { hardLineOf } from "../../shared/hardLine.js";
+import { hardLineOf } from "../guard/hardLine.js";
 import { assemble } from "../../workspace/Assembly.js";
 import type { SubAgent } from "./SubAgent.js";
 

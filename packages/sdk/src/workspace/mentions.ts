@@ -14,7 +14,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 import type { App } from "../app/App.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 
 /**
  * 一次最多回这么多条。回的是字典序的前 500 条（整棵树走完再排序、再截断），多出来的那截安静地

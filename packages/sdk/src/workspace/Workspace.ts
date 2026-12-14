@@ -11,8 +11,8 @@ import type { ModelDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { Permissions } from "../definition/Permissions.js";
-import { HostError } from "../shared/hostError.js";
-import { describe } from "../shared/document.js";
+import { HostError } from "../link/hostError.js";
+import { describe } from "../app/document.js";
 import { type Assembly, type AssemblyShape, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 

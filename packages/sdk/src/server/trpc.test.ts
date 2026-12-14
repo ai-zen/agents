@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import type { Procedure, ProcedureTable } from "../api/Procedures.js";
 import { procedure } from "../api/Procedures.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import { createHostApiRouter, type Handler, type HostApiContext } from "./trpc.js";
 
 type Router = ReturnType<typeof createHostApiRouter>;

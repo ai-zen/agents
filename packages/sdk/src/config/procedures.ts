@@ -30,8 +30,8 @@ import { z } from "zod";
 import { borrowedSchema, procedure, type HandlersOf } from "../api/Procedures.js";
 import type { App } from "../app/App.js";
 import { emitFact } from "../events.js";
-import { asArray, asRecord, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { asArray, asRecord, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import { createEndpoint, removeEndpoint, updateEndpoint } from "./endpoints.js";
 import {
   createImageModel,

@@ -17,7 +17,7 @@ import {
   type ReasoningLevel,
 } from "@ai-zen/agents-core";
 
-import { describe } from "../shared/document.js";
+import { describe } from "../app/document.js";
 import { EndpointModel, type EndpointModelOptions } from "./EndpointModel.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";

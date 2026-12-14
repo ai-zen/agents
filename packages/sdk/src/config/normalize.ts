@@ -59,7 +59,7 @@
  * 一个字节都不许改（除了 `.broken` 改名与「缺就补」）。写坏的那一格由人自己动手，
  * `Config.reload()` 那边把它当空表读出来（读不出模型，界面会说「没有可用的模型」）。
  */
-import { asRecord, textOf } from "../shared/document.js";
+import { asRecord, textOf } from "../app/document.js";
 import {
   FACTORY_CONFIG,
   FACTORY_ENDPOINTS,

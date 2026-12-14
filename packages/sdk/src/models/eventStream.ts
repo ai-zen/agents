@@ -15,7 +15,7 @@ import {
 
 import { AgentError } from "@ai-zen/agents-core";
 
-import { describe } from "../shared/document.js";
+import { describe } from "../app/document.js";
 
 /**
  * `init` 就是 `fetchEventSource` 认的那一份，原样展开往下递（`headers` / `method` / `body` /

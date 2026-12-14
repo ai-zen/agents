@@ -24,7 +24,7 @@ import type { ProcedureTable } from "../api/Procedures.js";
 import type { Handler, Listening } from "../server/trpc.js";
 import { listen } from "../server/trpc.js";
 import { Routes } from "../app/Routes.js";
-import { HostError } from "../shared/hostError.js";
+import { HostError } from "../link/hostError.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
 import { connectHostApi } from "./connectHostApi.js";
 import { isClientError } from "./errors.js";

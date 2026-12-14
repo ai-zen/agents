@@ -50,8 +50,8 @@ import type { ModelDeclaration } from "@ai-zen/agents-core";
 import type { App } from "../app/App.js";
 import type { Dimension } from "../definition/Permissions.js";
 import { MCP_MODULE, type Mcp } from "../plugins/mcp/Mcp.js";
-import { describe } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { describe } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import type { Candidates } from "./Sources.js";
 
 /**

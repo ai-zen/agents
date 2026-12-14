@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HostError } from "../../shared/hostError.js";
+import { HostError } from "../../link/hostError.js";
 import {
   pidsOf,
   readJson,

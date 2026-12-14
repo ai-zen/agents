@@ -13,8 +13,8 @@ import {
   type ModelRequest,
   type ResolvedModel,
 } from "../models/resolveModel.js";
-import { describe, textOf } from "../shared/document.js";
-import { HostError } from "../shared/hostError.js";
+import { describe, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
