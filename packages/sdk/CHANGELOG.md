@@ -217,6 +217,14 @@
   that asks for a table in the middle of a tool call is answered `cancel` by the client library's
   own fallback.
 
+  Restored, 2026-12-15: elicitation is implemented, so the entry above holds again. The layers are
+  `packages/sdk/src/plugins/mcp/McpConnections.ts` (declares `capabilities.elicitation.form` and
+  answers `elicitation/create`), `McpElicitation.ts` (the server's `requestedSchema` turned into
+  the host's one table, hung on the session behind the call, three states back) and `mcpTools.ts`
+  (which session is in flight). The handshake still stays at the 2025-11-25 generation, so the
+  2026-07-28 `input_required` rounds are wired but not reachable; nobody able to answer — a one-shot
+  agent, a sub-agent, a deleted session — is still answered `cancel`, never `decline`.
+
 - **MCP skills in the manifest** — `@modelcontextprotocol/client` ships `ext/skills` (SEP-2640), so
   `load_mcp` now lists the skills a server publishes (uri, frontmatter, attached files). Reading
   them needs no new tool: the bodies are `resources/read` and `read_mcp_resource` already does that.
