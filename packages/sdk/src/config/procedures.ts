@@ -245,15 +245,15 @@ export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
     },
 
     "config.endpoints.create": async ({ endpoint }) => ({
-      config: await writeConfig(app, createEndpoint(app.config.read(), endpoint)),
+      config: await writeEntity(app, createEndpoint(knownConfig(app), endpoint)),
     }),
 
     "config.endpoints.update": async ({ id, change }) => ({
-      config: await writeConfig(app, updateEndpoint(app.config.read(), id, change)),
+      config: await writeEntity(app, updateEndpoint(knownConfig(app), id, change)),
     }),
 
     "config.endpoints.delete": async ({ id }) => ({
-      config: await writeConfig(app, removeEndpoint(app.config.read(), id)),
+      config: await writeEntity(app, removeEndpoint(knownConfig(app), id)),
     }),
 
     // 模型那八笔：补丁由 `config/models.ts` 算，写盘仍然只有 `Config.patch()` 那一处。
@@ -261,35 +261,35 @@ export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
     // 其中六笔还要出厂那一份（目录端点、出厂图片模型、几处默认项回落）：那一格从注入的
     // `app.seed.config` 取 —— 恢复出厂换回去的就是它，不是 sdk 里某个常量。新建与改那两笔不要它。
     "config.models.create": async ({ model }) => ({
-      config: await writeConfig(app, createModel(app.seed.config, app.config.read(), model)),
+      config: await writeEntity(app, createModel(app.seed.config, knownConfig(app), model)),
     }),
 
     "config.models.update": async ({ id, change }) => ({
-      config: await writeConfig(app, updateModel(app.seed.config, app.config.read(), id, change)),
+      config: await writeEntity(app, updateModel(app.seed.config, knownConfig(app), id, change)),
     }),
 
     "config.models.delete": async ({ id }) => ({
-      config: await writeConfig(app, removeModel(app.seed.config, app.config.read(), id)),
+      config: await writeEntity(app, removeModel(app.seed.config, knownConfig(app), id)),
     }),
 
     "config.models.reset": async ({ id }) => ({
-      config: await writeConfig(app, resetModel(app.seed.config, app.config.read(), id)),
+      config: await writeEntity(app, resetModel(app.seed.config, knownConfig(app), id)),
     }),
 
     "config.imageModels.create": async ({ model }) => ({
-      config: await writeConfig(app, createImageModel(app.config.read(), model)),
+      config: await writeEntity(app, createImageModel(knownConfig(app), model)),
     }),
 
     "config.imageModels.update": async ({ id, change }) => ({
-      config: await writeConfig(app, updateImageModel(app.config.read(), id, change)),
+      config: await writeEntity(app, updateImageModel(knownConfig(app), id, change)),
     }),
 
     "config.imageModels.delete": async ({ id }) => ({
-      config: await writeConfig(app, removeImageModel(app.seed.config, app.config.read(), id)),
+      config: await writeEntity(app, removeImageModel(app.seed.config, knownConfig(app), id)),
     }),
 
     "config.imageModels.reset": async ({ id }) => ({
-      config: await writeConfig(app, resetImageModel(app.seed.config, app.config.read(), id)),
+      config: await writeEntity(app, resetImageModel(app.seed.config, knownConfig(app), id)),
     }),
   };
 }
@@ -332,6 +332,51 @@ function settingsOverlay(app: App): Record<string, unknown> {
     overlay[row.key] = row.value;
   }
   return overlay;
+}
+
+/**
+ * 过渡（施工单第 A 段）：端点与模型那几笔要**看**到的默认项（删一条时顺手清指着它的那一格、
+ * 新端点带上钥匙时把首要模型设成默认）。那几格现在住在设置里，所以看的那一份把设置摊到文档上
+ * —— 与 `config.get` 交回的那一份同一个形状。
+ */
+function knownConfig(app: App): Record<string, unknown> {
+  return { ...app.config.read(), ...settingsOverlay(app) };
+}
+
+/** 那几笔默认项在补丁里的名字：它们现在写在设置里，不在 `config.json` 上 */
+const DEFAULT_KEYS = [
+  "defaultModel",
+  "defaultImageModel",
+  "defaultMigrationModel",
+  "namingModel",
+  "defaultAgent",
+] as const;
+
+/**
+ * 写一笔端点 / 模型的补丁（过渡）：补丁里落在那五个默认项上的那几格改走设置（`string` 是写，其余是清），
+ * 剩下的照旧走 `Config.patch()`。
+ *
+ * 不这么分两头的话，删一条模型顺手写进 `config.json` 的那一格就落在没人读的旧位置上了 —— 设置里那个
+ * 默认项依旧指着一条已经不在的模型，下一次建会话才在解析模型那一步失败。
+ */
+async function writeEntity(app: App, patch: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const rest: Record<string, unknown> = { ...patch };
+  const writes: { readonly key: string; readonly value: unknown }[] = [];
+  for (const key of DEFAULT_KEYS) {
+    if (!(key in rest)) continue;
+    writes.push({ key, value: rest[key] });
+    delete rest[key];
+  }
+
+  if (Object.keys(rest).length > 0) await writeConfig(app, rest);
+  for (const one of writes) {
+    if (typeof one.value === "string") await app.settings.write(one.key, one.value);
+    else await app.settings.reset(one.key);
+  }
+  if (writes.length > 0) {
+    emitFact(app.events, { name: "config.changed", configFile: app.paths.settingsFile });
+  }
+  return knownConfig(app);
 }
 
 /** `config.update` 那五格里给出来的（旧版摊成一笔补丁，如今是一格一笔） */

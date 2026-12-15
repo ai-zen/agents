@@ -231,6 +231,20 @@ describe("过渡：客户端还在调的那两条 config.*", () => {
     expect(app.settings.read<string>("language")).toBe("zh");
   });
 
+  it("删一条模型：指着它的默认项跟着清，而那一格清的是设置（不是 config.json 的旧位置）", async () => {
+    const { app, settingsWrite } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
+      version: 2,
+      endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
+      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
+    });
+
+    await coreHandlers(app)["config.models.delete"]({ id: "m" }, { app });
+
+    expect(settingsWrite).toHaveLength(1);
+    expect(settingsWrite[0]).toBe("{\n}\n");
+    expect(app.settings.read<string | null>("defaultModel")).toBeNull();
+  });
+
   it("config.update 写的那五格落在 settings.json 上，不是 config.json 上", async () => {
     const { app, settingsWrite } = await testbed("", [], { version: 2, language: "en" });
     const config = (await coreHandlers(app)["config.update"]({ language: "zh" }, { app })).config;
