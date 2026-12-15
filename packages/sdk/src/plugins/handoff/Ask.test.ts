@@ -10,13 +10,15 @@
  * 内核递进来的 `LifecycleContext` 在这一档上只被读两格（哪一段、上一次回答带上去多少输入），这一档
  * 连一个执行体都没造 —— 所以它手里那两格就是全部要用到的。
  *
- * 两条各盯一件事：
+ * 三条各盯一件事：
  *
  * 1. **只出一张表**：第二次 `onIdle` 之后 `form.list` 仍是那一条，id 不变（登记表那一侧的 `hanging`）；
  * 2. **只起一趟交接**：答「独立交接」之后这一段只进了一次交接态（`Sessions.beginHandoff` 只被叫一次）。
  *    这一段名下那份配置的端点没人听，所以那一趟写到一半会失败 —— 本用例判的不是它成不成，是它
  *    被起了几次：两趟各自起一次的话，第二趟会落在 `handoff-in-progress` 上（那正是「只挡前一半
- *    等于没挡」的那一种），而这里数到的就是 2。
+ *    等于没挡」的那一种），而这里数到的就是 2；
+ * 3. **一趟失败只报一条**：两次 `onIdle` 拿到的是同一趟，而那一趟起不来时用户只收到一条
+ *    `handoff_failed` 通知 —— 报在那一趟身上，不报在触发它的那一次 `onIdle` 上（`Auto.ts` 的 `reportOnce`）。
  */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -163,6 +165,26 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
     expect(begin).toHaveBeenCalledTimes(1);
     // 答过的那一张离开登记表：这一段上不再有挂着的表
     expect(await list({ sessionId }, ctx)).toEqual([]);
+  }, 30_000);
+
+  it("一趟失败只报一条：两次 `onIdle` 交回的是同一趟", async () => {
+    const { app, sessionId } = await testbed();
+    const ctx = { app };
+    const list = formHandlers(app)["form.list"];
+    const idle = autoHandoffHooks(app);
+
+    idle.onIdle(idleContext(sessionId));
+    idle.onIdle(idleContext(sessionId));
+    const [form] = await list({ sessionId }, ctx);
+    if (form === undefined) throw new Error("这一段上没有挂着表");
+
+    // 答「自交接」：这一段没叫醒，所以那一趟在「能不能交」那一判上就起不来（`assertStartable`）
+    app.forms.answer(form.id, { action: "accept", content: { mode: "self" } });
+    await until(() => app.notices.list(sessionId).length > 0, "这一趟的失败落到通知上");
+    // 两次 `onIdle` 各自挂过一个 `.catch` 的话，第二条通知就在随后几拍里：让它们都跑完再数
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(app.notices.list(sessionId).map((one) => one.code)).toEqual(["handoff_failed"]);
   }, 30_000);
 
   it("答「不交接」之后这一段不再问第二次，行上那一格一个字都不写", async () => {

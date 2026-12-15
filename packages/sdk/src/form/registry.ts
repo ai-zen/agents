@@ -1,5 +1,5 @@
 /**
- * 表单登记表：出表、答表、这一段没了跟着收。
+ * 表单登记表：出表、答表、这一段没了跟着收。**这一域只交 awaitable 那一口**（{@link Forms.askAwaitable}）。
  *
  * 语义照旧版（`reference/agents/packages/host/src/modules/form/registry.ts:1-246`），四处与那一份相同：
  *
@@ -13,6 +13,10 @@
  * 3. **表单只有一次生命**：答过的再答一次落到 `not-found` 上。不留「上次答的是什么」那一格：
  *    留着它就得回答「答过之后还能不能改」，而这个项目里没有改答案这回事。
  * 4. **答了、或者那一段没了，两个去处都不拿「编一个答案」顶**：`forget` 不发事件（见 {@link forget}）。
+ *
+ * 只留 `askAwaitable` 那一口：旧版另有一个「出一张表、谁都不等」的 `ask`，本仓没有这一条路。出表
+ * 的就是交接那张三选一与 MCP elicitation 两处，两处都要等一个答复；而「题只能被答、答完由宿主办掉」
+ * 这两句之下没有「出了不管」的用法（`TRD.md` §1.2）。
  *
  * 出表怎么上线（旧版是全局事件总线，本仓没有那条流）：两件事都发，
  * - 根上那两条事件（`form.requested` / `form.answered`，名字在 `events.ts`）—— 进程内的事实，
@@ -72,18 +76,6 @@ export class Forms {
   private readonly waiting = new Map<string, (answer: FormAnswer | undefined) => void>();
 
   constructor(private readonly deps: FormDeps) {}
-
-  /**
-   * 出一份表单，交回挂着的那一张（新出的，或者这一段原来就有的那一张）。
-   *
-   * 一段会话已经挂着一张时**不再出第二张**，把原来那一张交回去 —— 同一段上摞着两张一模一样的
-   * 表单是缺陷，不是「只问一次」的口径（`ACCEPTANCE.md` 4.4）。
-   */
-  ask(input: AskInput): FormRequest {
-    const { request } = this.create(input);
-    this.publish(request);
-    return request;
-  }
 
   /**
    * 出一份表单并等一个答复。语义与旧版同名方法一致（`registry.ts:170-186`）：
@@ -194,7 +186,7 @@ export class Forms {
     };
   }
 
-  /** 表单进表、两条事实出去：两条路（`ask` 与 `askAwaitable`）共用它，免得有一路发不出事件 */
+  /** 表单进表、两条事实出去（只有 `askAwaitable` 这一条路，所以它只有这一个调用点） */
   private publish(request: FormRequest): void {
     // 已经挂着的那一张（`create` 交回的就是表里那一份）：不重发事件，也不再进一次表
     if (this.requests.get(request.id) === request) return;

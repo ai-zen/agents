@@ -118,10 +118,11 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       //    关着就问一次（旧版 `service.ts:556-571` 的 `automaticMode`）：出那张三选一的表、等答复，
       //    按选的那一档开跑，或者记成这一段不再问（4.3 / 4.4 / 4.5）。
       //    `hasDeclinedHandoff` 那一句在问之前：这一段答过「不交接」就不再问第二次 —— 它在 `Ask.ts`
-      //    里也判一次，这里先判是为了连一次「问」的开销（建表、推片）都不起
+      //    里也判一次，这里先判是为了连一次「问」的开销（建表、推片）都不起。
+      //    失败只报一次：连着来两次 `onIdle` 拿到的是**同一趟**，见 {@link reportOnce}
       if (!handoffCellsOf(row).autoHandoff) {
         if (!hasDeclinedHandoff(app, sessionId)) {
-          void askThenHandoff(app, target).catch(failure(app, sessionId));
+          reportOnce(app, sessionId, askThenHandoff(app, target));
         }
         return undefined;
       }
@@ -140,8 +141,27 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
 }
 
 /**
- * 这一条路上没有人等结果：收成一行日志等于什么都没说，于是报一条永久通知（用户得自己清）。三处共用它
- * —— 自动那一档起不来、问答那一档起不来，说的是同一件事。
+ * 已经报过失败的那几趟。
+ *
+ * 撞软线连着来两次时两次 `onIdle` 都走到第 ⑤ 步，而 `askThenHandoff` 交回的是**同一趟**（同一个
+ * promise）：两处各挂一次 `.catch` 就会把同一个失败报两遍 —— 用户看到两条一模一样的「交接失败」，
+ * 而那一趟只失败了一次。按那一趟认身份：一趟的事只报一条。
+ *
+ * `WeakSet` 而不是一张按会话记的表：键就是那个 promise，一趟收完之后没人再拿着它，这一格自然跟着
+ * 走（同一段会话的下一趟是另一个 promise，因此不会被上一趟挡住）。
+ */
+const reported = new WeakSet<Promise<void>>();
+
+/** 这一趟的失败只报一次（见 {@link reported}）：报在这一趟自己身上，不报在触发它的那一次 `onIdle` 上 */
+function reportOnce(app: AutoHandoffDeps, sessionId: string, trip: Promise<void>): void {
+  if (reported.has(trip)) return;
+  reported.add(trip);
+  void trip.catch(failure(app, sessionId));
+}
+
+/**
+ * 这一条路上没有人等结果：收成一行日志等于什么都没说，于是报一条永久通知（用户得自己清）。两处共用它
+ * —— 自动那一档起不来（第 ⑥ 步）、问答那一趟起不来（第 ⑤ 步），说的是同一件事。
  */
 function failure(app: AutoHandoffDeps, sessionId: string) {
   return (cause: unknown): void => {

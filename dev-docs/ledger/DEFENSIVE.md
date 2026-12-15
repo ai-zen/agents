@@ -125,7 +125,7 @@
 6. **`writtenBytes(...).catch(() => undefined)`**（调用点 `handoff/Document.ts:579`，判据本体 `:745-755`）：那一格 catch 之后的结论是「以盘为准」，并且立刻分三条路给出结果（`notWrittenError` 上抛 / `noteDisagreement` 记一次不一致 / 认定写成了）。它不是把失败折成没有，它是**判据本身**。
 7. **`ensureHost` 的 `--port 0`**（`ensureHost.ts:167-171`）：端口不是用户在这里做的决定，读地址只认发现文件。这是「不猜」的正面样本 —— 同一条线上任何一个「猜一个端口」都会是账，这里没有。
 8. **判死／重连放弃时给的是说得清的错**：`hostClient.ts` 断满 `HOST_GONE_AFTER_MS` 交 `HostGoneError`（带 url 与 `waitedMs`），`hostLink.ts` 第一次连不上让 `dialOnce` 上抛，`ensureHost` 两次都起不来抛带日志路径的句子。**没有一处返回 `undefined`**。这是这一册的对照组。
-9. **`Forms.forget` 里那些 `settle(undefined)`**（`form/registry.ts:157-165`）：调用它的是「这一段会话被删掉了」那一处，等答复的那一方已经没有可报的对象（旧版同一句）。产品上这是「这一段没了」而不是「这一次没答」。
+9. **`Forms.forget` 里那一次 `settle?.(undefined)`**（`form/registry.ts:157-165`，一张表就一个等待者）：调用它的是「这一段会话被删掉了」那一处，等答复的那一方已经没有可报的对象（旧版同一句）。产品上这是「这一段没了」而不是「这一次没答」。
 10. **`.catch(() => undefined)` 出现在 `liveSessionOf` / `liveOf` 这一类「收口不许抛」的地方**（`handoff/Document.ts:1157`、`Swap.ts:321`）：它们要的是「这一段此刻有没有活物」，而「装不起来」与「没有」在这两件事上确实是同一件事 —— 并且失败的那一次已经被 `wake()` 那个 `catch` 报给调用方了。
 
 ---

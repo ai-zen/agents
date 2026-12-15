@@ -10,9 +10,16 @@
   gone, so two soft-line hits still hang one form and start one handoff. Answering "no handoff" no
   longer rewrites `autoHandoff: false` on the session row: the question is only asked while that
   switch is already off.
+- **A handoff trip that fails is reported once.** Two soft-line hits in a row share one trip (they get
+  the same promise back), and each hit used to attach its own `catch`, so a single failure pushed two
+  identical `handoff_failed` notices. The notice is now attached to the trip itself (`reportOnce` in
+  `plugins/handoff/Auto.ts`), keyed on that promise: one trip, one notice.
 
 ### Removed
 
+- **`Forms.ask()`** — the non-awaitable "hang a form, wait for nobody" entry. Both places that ask
+  for a form (the handoff question and MCP elicitation) wait for an answer, so nothing ever called
+  it; `Forms.askAwaitable` is now the only way to hang a form, and that is what the class documents.
 - **The host no longer posts a child session's answer back to the session that created it, and the
   four peer-session tools no longer promise that it will.** Whoever opened a session used to get
   every answer it produced as an incoming message, and `post_message` answered `owned` (whether the
