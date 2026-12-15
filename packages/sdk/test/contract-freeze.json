@@ -300,7 +300,7 @@
       "workspace.reload": {
         "kind": "mutation",
         "input": "object{workspaceId:string[min_length[minimum=1]]}",
-        "output": "object{available:record(enum(mcps|skills|subagents|tools),number),before:record(enum(mcps|skills|subagents|tools),number),changed:boolean,changes:array<string>,contents:object{config:boolean,definitions:object{changed:boolean,count:number}},cwd:string,errors:array<object{reason:string,stage:enum(config|definitions)}>,live:boolean,reread:object{config:boolean,definitions:boolean},sources:array<object{counts:record(enum(mcps|skills|subagents|tools),number),failed:boolean,id:string}>,workspaceId:string}"
+        "output": "object{available:record(enum(mcps|skills|subagents|tools),number),cwd:string,errors:array<object{reason:string,stage:enum(config|definitions)}>,live:boolean,notRefreshed:array<object{cwd:string,live:boolean,workspaceId:string}>,reread:object{config:boolean,definitions:boolean},sources:array<object{counts:record(enum(mcps|skills|subagents|tools),number),failed:boolean,id:string}>,workspaceId:string}"
       },
       "workspace.remove": {
         "kind": "mutation",

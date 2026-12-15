@@ -220,13 +220,10 @@ try {
   const receipt = await reloadWorkspace(bare, bareWorkspace.id);
   const expectedKeys = [
     "available",
-    "before",
-    "changed",
-    "changes",
-    "contents",
     "cwd",
     "errors",
     "live",
+    "notRefreshed",
     "reread",
     "sources",
     "workspaceId",

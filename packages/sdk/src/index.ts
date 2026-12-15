@@ -382,6 +382,7 @@ export { Workspace } from "./workspace/Workspace.js";
 export { Workspaces } from "./workspace/Workspaces.js";
 export { reloadWorkspace } from "./workspace/reload.js";
 export type {
+  NotRefreshedWorkspace,
   ReloadCounts,
   ReloadedSource,
   ReloadStage,

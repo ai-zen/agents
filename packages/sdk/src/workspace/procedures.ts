@@ -21,21 +21,19 @@ import { REREAD_STAGES, reloadWorkspace } from "./reload.js";
 const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());
 
 /**
- * 刷新一个项目的回执（账 5.20 的口径）：「这一次刷新实际看见什么」。
+ * 刷新一个项目的回执（账 5.20 的口径）：「这一趟实际看见什么」。
  *
  * 旧版那一份是三格（`reference/agents/packages/host/src/modules/api/scope.ts:14-18` 的
  * `{ total, refreshed, failed: [{ cwd, reason }] }`），报的是一**批**容器的账；这里只有一个项目，
  * 于是三格换成这个项目看见了什么：
  *
  * - `reread`：「重读核心自己那两份」各自成了没有，没成的各带一句原因（旧版 `failed[]` 的那一格）；
- * - `sources` / `available` / `before`：逐来源的候选数按维记，以及按维的合计；`before` 是刷新之前
- *   那一刻的同样那几个数 —— 两个数一比就是「这几维变没变」；
- * - `contents`：配置与定义那两份的内容变没变（改一声名字、改一格配置都在这里分得开）；
- * - `changed` / `changes`：「变了什么」，一句一条。只回一个 `{}` 的话，调用方没法回答这个问题 —
- *   而「刷新完到底变了什么」正是这一条过程存在的理由。
+ * - `sources` / `available`：逐来源的候选数按维记，以及按维的合计；
+ * - `live`：刷新之前这个项目有没有活物（`false` 时没有东西需要重装）；
+ * - `notRefreshed`：这一趟没刷到的别的项目（拿他们的 `cwd` 与 `live`）—— 它们仍按旧的那一份跑。
  *
- * 这里没有一格是某个模块的：模块自己那几份读成没读成、它自己那一份东西断没断，归模块自己说
- * （订阅 `workspace.refreshed` 或写日志）—— 核心过程里不出现模块名（`TRD.md` §9 末句）。
+ * 模块自己那几份读成没读成、断了哪几条归模块自己说（订阅 `workspace.refreshed` 或写日志）—— 核心
+ * 过程里不出现模块名（`TRD.md` §9 末句）。
  */
 const workspaceReloadOutput = z.object({
   workspaceId: z.string(),
@@ -58,16 +56,13 @@ const workspaceReloadOutput = z.object({
   ),
   /** 账 5.20 要看的那几维读数：技能几条、工具几条、子代理几条、……（维名就是权限那四维） */
   available: dimensionCounts,
-  /** 刷新之前那一刻的同样那几个数（同一口径，所以可比） */
-  before: dimensionCounts,
-  contents: z.object({
-    config: z.boolean(),
-    definitions: z.object({ count: z.number(), changed: z.boolean() }),
-  }),
-  /** 这一趟前后有没有变化（四维的读数、两份内容，任一变了就是 `true`） */
-  changed: z.boolean(),
-  /** 变了什么，一句一条；没变就是空数组 */
-  changes: z.array(z.string()),
+  /**
+   * 这一趟没有刷新的那几个项目：别的项目行，带上它的 `live`（有没有活物）—— 有活物的那几条就是
+   * 「仍按旧配置跑」的（它们的清单还是上一趟那一份）。只从项目行读，不问任何来源。
+   */
+  notRefreshed: z.array(
+    z.object({ workspaceId: z.string(), cwd: z.string(), live: z.boolean() }),
+  ),
 });
 
 /** 入参里没有 id：id 由宿主编，线上带一个进来就能覆盖别人的行 */
@@ -215,7 +210,7 @@ export function workspaceHandlers(app: App): HandlersOf<typeof workspaceProcedur
         ...report,
         errors: [...report.errors],
         sources: [...report.sources],
-        changes: [...report.changes],
+        notRefreshed: [...report.notRefreshed],
       };
     },
   };

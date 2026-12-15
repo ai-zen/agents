@@ -142,13 +142,10 @@ describe("mcp 这一模块", () => {
       expect(Object.keys(report).sort()).toEqual(
         [
           "available",
-          "before",
-          "changed",
-          "changes",
-          "contents",
           "cwd",
           "errors",
           "live",
+          "notRefreshed",
           "reread",
           "sources",
           "workspaceId",

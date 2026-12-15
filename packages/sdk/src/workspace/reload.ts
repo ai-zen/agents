@@ -21,9 +21,9 @@
  *    连接该断的那几条不在这一层算：谁手里握着连接，谁才知道哪些条目指的是它，对账写在那个来源
  *    自己的 `discover` 里，这里一个字的连接逻辑都不写（第二份真相：什么时候断、断谁，两处迟早
  *    不一样）。
- * 3. **交账**：回执要说清这一趟看见了什么 —— 逐来源的候选数（按维）、配置与定义的内容变没变，
- *    以及「变了什么」的那几句。只回一个 `{}` 的话，调用方没法回答「刷新完到底变了什么」
- *    （账 5.20 的那句「`/reload` 会交账」）。
+ * 3. **交账**：回执要说清这一趟看见了什么 —— 逐来源的候选数（按维）、核心自己那两份读成了没有，
+ *    以及**这一趟没刷到的别的项目**（它们的清单仍是上一趟那一份）。「变了什么」不在这张回执里：
+ *    客户端手里刚拿过 `config.get` 与 `config.agents.list`，前后比对是它一行的事。
  *
  * **它不做什么**（这一条与新树比旧版省的那一层是同一件事）：
  *
@@ -64,10 +64,9 @@ import type { Candidates } from "./Sources.js";
  * 数候选时交给 `candidates` 的那一份「模型声明」。**它不是任何一台真模型**：
  *
  * - `candidates` 只报来源手上的名单，可用性那两道筛（域、模型能不能收这类输入）在装配那一趟才判
- *   （`Assembly.ts` 的 `availabilityOf`），所以这里给什么模型都不改变候选**名单**；
- * - 给一份「什么都能收」的而不是配置里默认那台：刷新前后两个读数必须可比，而默认模型恰好在这一趟
- *   被 `config.reload()` 换掉时，读数会为了一个与盘上能力无关的原因而变。冒充一台模型是另一件错事，
- *   所以它也不叫任何真模型的名字。
+ *   （`Assembly.ts` 的 `availabilityOf`），所以这份声明不改变候选**名单**；
+ * - 给一份「什么都能收」的，而不是配置里默认那台：读数答的是「盘上此刻有几条」，不该跟着一台与盘上
+ *   能力无关的模型变。冒充一台模型是另一件错事，所以它也不叫任何真模型的名字。
  */
 const COUNTING_DECLARATION: ModelDeclaration = { input: ["text", "image", "file"], tools: true };
 
@@ -111,15 +110,26 @@ export interface ReloadedSource {
 }
 
 /**
+ * 一个这一趟没有刷新的项目：它手上那份能力清单仍是上一趟那一份。
+ *
+ * `live` 说的是它有没有活物 —— 「仍按旧配置跑」这句话只有活物在意：没有活物的项目没人在用，
+ * 那一份旧名单什么时候被重读都无所谓（下一次唤醒走它们自己那一趟）。
+ */
+export interface NotRefreshedWorkspace {
+  readonly workspaceId: string;
+  readonly cwd: string;
+  readonly live: boolean;
+}
+
+/**
  * 一次刷新的回执。旧版那份是三格（`scope.ts:14-18` 的 `{total, refreshed, failed[cwd,reason]}`），
- * 那是「一批容器」的账；这里只有一个项目，于是三格换成「这个项目看见了什么」：
+ * 那是「一批容器」的账；这里只有一个项目，于是三格换成「这一趟实际看见什么」：
  *
  * - `reread` / `errors`：核心自己那两份盘上的文件各读成了没有，没成的各自一句原因（旧版 `failed[]`
  *   的那一格）；模块自己那几份不在这两格里（理由见文件头「不替模块记它的账」）；
- * - `sources` / `available`：逐来源的候选数与按维的合计，`before` 是刷新之前那一刻的同样那几个数；
- * - `contents`：配置与定义那两份的内容变没变（改一声名字、改一格配置都在这两位上分得开）；
- * - `changed` / `changes`：「变了什么」—— 调用方据此说得出「刷新完到底变了什么」，不是对着一个
- *   `ok` 猜。
+ * - `sources` / `available`：逐来源的候选数与按维的合计；
+ * - `live`：这个项目刷新之前有没有活物。false 时没有东西需要重装，`available` 仍是盘上现状；
+ * - `notRefreshed`：这一趟没刷到的别的项目 —— 它们的清单仍是上一趟那一份。
  */
 export interface WorkspaceReloadReport {
   readonly workspaceId: string;
@@ -130,15 +140,13 @@ export interface WorkspaceReloadReport {
   readonly errors: readonly { readonly stage: ReloadStage; readonly reason: string }[];
   readonly sources: readonly ReloadedSource[];
   readonly available: ReloadCounts;
-  /** 刷新之前那一刻的同样那几个数：与 `available` 同一口径，所以两个数一比就是「变没变」 */
-  readonly before: ReloadCounts;
-  readonly contents: {
-    readonly config: boolean;
-    readonly definitions: { readonly count: number; readonly changed: boolean };
-  };
-  readonly changed: boolean;
-  /** 变了什么，一句一条；没变就是空数组（调用方原样显示得出来，不必自己拼） */
-  readonly changes: readonly string[];
+  /**
+   * 这一趟没有刷新的那几个项目：`app.workspaces` 的行里除这一个之外的那些。
+   *
+   * 这一条只对入参那个 `cwd` 跑了 `forget` + `discover`，别的项目手上那份发现结果一个字没动。
+   * 只读项目行，不问任何来源（一个项目的目录在哪、它有没有活物，本来就写在这一层手上）。
+   */
+  readonly notRefreshed: readonly NotRefreshedWorkspace[];
 }
 
 /**
@@ -162,7 +170,8 @@ export async function reloadWorkspace(
   }
   const cwd = row.cwd;
 
-  // 这个项目的发现还在跑就先等它跑完：来源那几张表按目录记，两趟交错会把「上一次」比对错。
+  // 这个项目的发现还在跑就先等它跑完：不等它，这一趟的 `forget()` + `discover()` 会插进那一趟的
+  // 半路，而来源那几张表按目录记，两趟交错之后写下的那一份是谁的说不准。
   // 打不开的那一个（发现抛错）不算活物 —— 它本来也没有东西可重装，`open` 那边已经清过记录了
   const opened = app.workspaces.get(workspaceId);
   const liveWorkspace =
@@ -174,19 +183,30 @@ export async function reloadWorkspace(
         );
   const live = liveWorkspace !== undefined;
 
-  // ① 刷新之前的读数。来源报的候选、配置与定义两份内容 —— 都在动手之前取，「变了什么」才有得比
-  const before = readingsOf(app, cwd, new Set<string>());
-  const configBefore = snapshot(app.config.read());
-  const definitionsBefore = snapshot(app.definitions.documents());
+  /**
+   * 这一趟没有刷新的那几个项目：`app.workspaces` 的行里除这一个之外的那些，每一条带它的 `live`
+   * （与上面那一格同一个判据：`Workspaces.get` 拿不拿得到活物）。
+   *
+   * 不问任何来源：一个项目的目录在哪、它有没有活物，这两件事本来就写在这一层的行上；而这一条只对
+   * 入参那个 `cwd` 跑了 `forget` + `discover`，别的项目那一份一个字没动。
+   */
+  const notRefreshed = app.workspaces
+    .list()
+    .filter((other) => other.id !== workspaceId)
+    .map((other) => ({
+      workspaceId: other.id,
+      cwd: other.cwd,
+      live: app.workspaces.get(other.id) !== undefined,
+    }));
 
-  // ② 重读核心自己那两份，各自成句：一份读不动，另一份照做（旧版 `Scopes.refreshAll` 也是逐个收口）
+  // ① 重读核心自己那两份，各自成句：一份读不动，另一份照做（旧版 `Scopes.refreshAll` 也是逐个收口）
   const errors: { stage: ReloadStage; reason: string }[] = [];
   const reread = {
     config: await rereadStage("config", () => app.config.reload(), errors, app.log),
     definitions: await rereadStage("definitions", () => app.definitions.load(), errors, app.log),
   };
 
-  // ③ 重新发现这个项目的来源。**先忘掉再读**：有按目录缓存的来源（技能四层、用户工具两层）会把
+  // ② 重新发现这个项目的来源。**先忘掉再读**：有按目录缓存的来源（技能四层、用户工具两层）会把
   // 「这个目录发现过」当成「不用再读」（`Source.forget` 那一格，契约上写着 `discover` 「第二次不再来」），
   // 不先忘掉这一趟对它们就是空转。忘掉只有这一处调 —— 装配那一侧永远不调，所以每次唤醒仍然只发现一次。
   // 活物自己那一格 `discovered` 一并忘掉（`Workspace.forget`），否则它还会说「这个目录发现过了」。
@@ -205,21 +225,11 @@ export async function reloadWorkspace(
     }
   }
 
-  // ④ 刷新之后的读数，与 ① 逐格比
-  const after = readingsOf(app, cwd, failed);
-  const contents = {
-    config: snapshot(app.config.read()) !== configBefore,
-    definitions: {
-      count: app.definitions.documents().length,
-      changed: snapshot(app.definitions.documents()) !== definitionsBefore,
-    },
-  };
-
-  const changes = describeChanges(before.counts, after.counts, contents);
-  const changed = changes.length > 0;
+  // ③ 这一趟的读数：每个来源此刻报上来几条候选（按维），以及四维的合计
+  const readings = readingsOf(app, cwd, failed);
 
   /**
-   * ⑤ 把这个项目里**活着**的会话按新发现重装一遍（`TRD.md` §5.4：「刷新之后重装活着的会话是核心行为，
+   * ④ 把这个项目里**活着**的会话按新发现重装一遍（`TRD.md` §5.4：「刷新之后重装活着的会话是核心行为，
    * 不是插件」——否则刷新只对「下一次唤醒」有效，而那一次可能永远不来）。
    *
    * 它落在这一趟的最后、读数之后：读数要说的是「盘上变成了什么」，而重装是「谁的手上跟着换」。
@@ -237,8 +247,7 @@ export async function reloadWorkspace(
     workspaceId,
     cwd,
     live,
-    changed,
-    available: { ...after.counts },
+    available: { ...readings.counts },
     // 这一趟重装了几段活着的会话（`0` 与「没有活物」是两件事：前者可能是有活物但都装不上）
     seated,
   });
@@ -249,12 +258,9 @@ export async function reloadWorkspace(
     live,
     reread,
     errors,
-    sources: after.sources,
-    available: after.counts,
-    before: before.counts,
-    contents,
-    changed,
-    changes,
+    sources: readings.sources,
+    available: readings.counts,
+    notRefreshed,
   };
 }
 
@@ -325,30 +331,3 @@ async function rereadStage(
   }
 }
 
-/**
- * 内容那一笔账：把这一份值压成一个可以逐字比对的字符串。
- *
- * 不排键名：配置与定义都是从 `JSON.parse` 读进来的（`Config.reload` / `Definitions.load`），
- * 键序就是文件里的键序，所以同一份字节一定给出同一个字符串；改一个字就变，而顺序变了也算变 ——
- * 那确实是文件被重写过。
- */
-function snapshot(value: unknown): string {
-  return JSON.stringify(value) ?? "null";
-}
-
-/** 「变了什么」：四维的读数与两份内容，一句一条（没变的那些一句都不提） */
-function describeChanges(
-  before: ReloadCounts,
-  after: ReloadCounts,
-  contents: { readonly config: boolean; readonly definitions: { readonly changed: boolean } },
-): string[] {
-  const changes: string[] = [];
-  for (const dimension of DIMENSIONS) {
-    if (after[dimension] !== before[dimension]) {
-      changes.push(`${dimension} ${before[dimension]} → ${after[dimension]}`);
-    }
-  }
-  if (contents.config) changes.push("config changed");
-  if (contents.definitions.changed) changes.push("definitions changed");
-  return changes;
-}
