@@ -1,32 +1,34 @@
 /**
- * 停机重开之后，那一句「还没被答过」的输入仍然拿到回执 —— 判据不是时刻先后。
+ * 装载的三条规则：历史按 id 装、账按 id 清、欠不欠一轮看历史末尾。
  *
- * 为什么是这一条（`TRD.md` §13 的「人会做错、且错了没人发现」）：装载时要从排队账上划掉「已经
- * 答过」的那几行（`Session.restore` 的 `answeredAlready`），划错一条的后果是**静默丢话** —— 用户
- * 压在队列里那一句重启之后没了，而库里每一条看着都正常，没有任何地方会报错。
+ * 为什么是这一条（`TRD.md` §13 的「人会做错、且错了没人发现」）：装载那一刻要从库里把「哪几句话还
+ * 欠一轮」装回内存，判错一条的后果是**静默丢话** —— 用户压在队列里那一句重启之后没了，而库里每
+ * 一条看着都正常，没有任何地方会报错。
  *
- * 判据怎么猜都会错一次，而且错得刚好是那一次：
- * - 位置法（「往下看第一条是 user 就没答、是 assistant 就答了」）在被中断过的库序上错；
- * - 时刻法（`assistant.createdAt >= user.createdAt` 就算答过）在两件事先后颠倒时错：一轮还在写、
- *   下一句先落了库，答案的时刻就比那一句晚 —— 那一次会把**没答过**的那一句判成已答、划掉。
+ * 判据今天只有一条：**历史末尾那一条是什么**（`Session` 的 `owesRound`）。它是协议自带的 —— 请求体
+ * 停在最后一条「说完了」的消息上（内核 `visibleMessages()`），于是末尾那一条决定了模型该不该开口。
+ * 旧版不这么判：它在 `MessageRow` 上留了一格 `answers`（「这一条回答答了哪几句」，一条映射表），
+ * 拿它去划「已经答过」的账 —— 而那一格解决的是一个不存在的问题：`messages` 与 `inbox` 两张表以同一
+ * 个 id 为键，同一句话在两张表里是同一条，重复天然被吸收。
  *
- * 这一条用例把那个次序**摆出来**（不是等它碰运气）：`innerLoopStart` 那一档中间件卡在造占位之前
- * （内核的次序是「钩子放行 → 才造 assistant 占位」），于是第二句那一轮已经在跑、而占位还没造出来
- * 的那一瞬，正是「第三句的账先落地、占位的时刻比它晚」那个现场。然后停机（`closeAll()`：中止在途、
- * 排队区一条不删），再唤醒，断言**第三句仍然拿到回执**。
- *
- * 两支都要绿：卡住占位的那一支（占位晚于第三句）与不卡的那一支（占位早于第三句）。前者是把已经
- * 红过的那一次固定下来，后者是「同一件事没有反过来被这个判据误伤」。
+ * 五条用例就是那一笔的判据：
+ * 1. 末尾那一轮一个字都没吐出来就被中断（按 `drop` 处置：半截被删掉，末尾回到用户话）→ 唤醒之后
+ *    那一轮跑起来，那几句话都拿到回执；
+ * 2. 末尾是工具结果 → 唤醒之后接着跑，工具那一轮不重开；
+ * 3. 末尾是 assistant 定稿 → 不开新的一轮（模型请求次数不增）；
+ * 4. 账上正文已在历史里的行被清掉，剩下的放回队列；
+ * 5. 同一句话不会被落两遍：一条 inbox 行与一条同 id 的 message 行摆在一起，装载后历史里只有一条、
+ *    请求体里那一句只出现一次。
  *
  * 台面是真的 `App`（真的 `Sessions`、真的 `Session`、真的 `restore()`、真的停机与唤醒），只有模型是
- * 一台进程内的替身：它能把一趟答复停在半路（于是「这一轮还在跑的时候投下一句」是摆出来的次序），
- * 并把它收到的每一趟请求的正文记下来（回执就是「请求体里有这一句」）。
+ * 一台进程内的替身：它能把一趟答复停在半路、能按用例要求交回一次工具调用，并把它收到的每一趟请求
+ * 记下来（回执就是「请求体里有这一句」）。
  */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Model } from "@ai-zen/agents-core";
-import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
+import { AgentNS, Model } from "@ai-zen/agents-core";
+import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
@@ -40,6 +42,9 @@ import { pathsUnder, tempDir, testSeed, until } from "../../test/bed.js";
 /** 替身回的那句话：从头到尾只有这一句（这一条用例不看正文，只看「有没有人回」） */
 const REPLY = "假答复";
 
+/** 替身交回的那一次工具调用调的哪一把：`exist` 是最省事的那一把（只回答路径在不在，不写任何东西） */
+const TOOL_NAME = "exist";
+
 /**
  * 用例这一侧拿捏那台替身的手柄（与 `updates.test.ts` 同一手：模型由 `resolveModel` 按族名现造，
  * 用例手里没有它的引用）。
@@ -47,15 +52,19 @@ const REPLY = "假答复";
 const holding = {
   /** 下一趟请求停在答复之前，等 `release()` */
   holdNext: false,
+  /** 下一趟请求交回一次工具调用（`exist`）而不是一句正文 */
+  toolNext: false,
   /** 几趟请求进来过 */
   calls: 0,
   /** 每一趟请求体里那几句人话（按请求次序）：回执就是「这一句在里面」 */
   asked: [] as string[][],
+  /** 每一趟请求体的角色序列（按请求次序）：末尾那一格就是「模型接着谁的话说」 */
+  roles: [] as string[][],
   /** 卡着的那一趟要放行时叫它（没人卡着时是一句空话） */
   release: (): void => {},
 };
 
-/** 一台进程内的模型：`holdNext` 立着的时候把答复停住，放行之后吐一句正文 */
+/** 一台进程内的模型：能停住、能交回一次工具调用，并把每一趟请求记下来 */
 class HoldingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly id = "holding";
   readonly declaration: ModelDeclaration = { input: ["text"], tools: false };
@@ -72,6 +81,21 @@ class HoldingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
         .filter((message) => message.role === "user")
         .map((message) => (typeof message.content === "string" ? message.content : "")),
     );
+    holding.roles.push(request.messages.map((message) => message.role));
+    if (holding.toolNext) {
+      holding.toolNext = false;
+      yield {
+        tool_calls: [
+          {
+            index: 0,
+            id: `call-${holding.calls}`,
+            type: "function",
+            function: { name: TOOL_NAME, arguments: JSON.stringify({ path: "nope.txt" }) },
+          },
+        ],
+      };
+      return;
+    }
     if (holding.holdNext) {
       holding.holdNext = false;
       // 与真端点上那一条同一件事：这一趟停在半路，**中止了也会立刻结束**（端点那边是连接被
@@ -119,9 +143,11 @@ const opened: { readonly root: string; readonly app: App }[] = [];
 
 afterEach(async () => {
   holding.holdNext = false;
+  holding.toolNext = false;
   holding.release();
   holding.calls = 0;
   holding.asked = [];
+  holding.roles = [];
   for (const one of opened.splice(0)) {
     await one.app.sessions.closeAll();
     await rm(one.root, { recursive: true, force: true });
@@ -187,11 +213,27 @@ function textOf(row: AgentNS.Message | undefined): string {
   return typeof row?.content === "string" ? row.content : "";
 }
 
+/** 一句话那一行用户消息（直接摆进库的：用它当「正文已经在历史里」的那一条） */
+function userRow(id: string, text: string): MessageRow {
+  return {
+    id,
+    createdAt: 1_700_000_000_000,
+    role: AgentNS.Role.User,
+    content: text,
+    source: { kind: "user" },
+  };
+}
+
 /**
- * 一支流程：说第一句 → 第二句那一轮被端点卡住 → 第三句压在队列里 → 停机 → 唤醒 → 第三句要被答。
+ * 用例 1（那一笔要的那一条）：第一句正常跑完 → 第二句那一轮被端点卡住 → 第三句压在队列里 → 停机 →
+ * 唤醒 → 第三句要被答。
  *
- * `latePlaceholder` 立着时把第二句那一轮的 assistant 占位推到第三句落库之后（那一次就是红过的
- * 那一次）；不立着时占位在第三句之前就造出来了（反过来那一支）。
+ * `latePlaceholder` 立着时把第二句那一轮的 assistant 占位推到第三句落库之后（那一轮在中断之后
+ * 在库里排在第三句后面）；不立着时占位在第三句之前就造出来了。
+ *
+ * 中断处置用出厂那一格（`keep`），可那一轮的字一个都没吐出来（端点把答复卡在 pipe 里）：内核
+ * `repair()` 在下一批批头留不下它（`keepsAbortedAnswer`），末尾于是回到第三句那句用户话 ——
+ * 末尾判据说「欠一轮」。
  */
 async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void> {
   const { app, cwd } = await testbed();
@@ -227,7 +269,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
     gate.armed = true;
     gate.entered = false;
   }
-  const second = live.push({ content: "重启段第二句" });
+  live.push({ content: "重启段第二句" });
   await (latePlaceholder
     ? // 这一批已经开跑（取件完、状态已经是 working），而占位还没造出来
       until(() => gate.entered, "第二句那一批进到 innerLoopStart 那一档钩子")
@@ -250,13 +292,13 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
   expect(abortRow).toBeDefined();
   expect(stoppedThird).toBeDefined();
   // 两支的分界：第三句落库那一刻，占位是已经造出来了（2 条 assistant：第一句那句回话 + 第二句那一轮的
-  // 占位）还是还没造（只有 1 条回话）。占位晚的那一支就是红过的那一次
+  // 占位）还是还没造（只有 1 条回话）。占位晚的那一支就是旧版红过的那一次
   expect(assistantsAtThirdPush).toBe(latePlaceholder ? 1 : 2);
-  // 停机那一刻在途那一轮落成的那一条：它答的是第二句（不是第三句），而它落库的时刻比第三句晚
+  // 停机那一刻在途那一轮落成的那一条：一个字都没吐出来就被中断（出厂 `keep` 也留不下它）
   expect(abortRow?.status).toBe("abort");
-  expect(abortRow?.answers).toEqual([second.messageId]);
+  expect(textOf(abortRow)).toBe("");
 
-  // 唤醒：装回历史、把还欠一轮的那几句放回队列，然后自己开跑
+  // 唤醒：装回历史、账按 id 清干净、末尾欠一轮就在内存里叫一轮
   const callsBeforeWake = holding.calls;
   const woken = await app.sessions.wake(row.id);
   const ended = new Promise<void>((done) => woken.onTurnEnded(() => done()));
@@ -273,67 +315,178 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
     .filter((message) => message.role === "assistant")
     .at(-1);
   expect(textOf(reply)).toBe(REPLY);
-  // 这一条回答指名答的就是第三句：那一格（`MessageRow.answers`）就是下一轮装载划不划掉它的事实
-  expect(reply?.answers).toContain(third.messageId);
+  // 那一行的账：正文已经在 `messages` 里，装载时按 id 销掉 —— 账上不留一行「还欠一轮」
+  expect(app.store.inbox.listBySession(row.id).map((entry) => entry.id)).not.toContain(
+    third.messageId,
+  );
 }
 
-describe("停机重开之后那一句没被答过的输入仍然拿到回执", () => {
-  it("占位晚于第三句落库（红过的那一次）：唤醒之后第三句仍然拿到回执", async () => {
+describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史末尾", () => {
+  it("末尾那一轮没吐出字就被中断：唤醒之后那一轮跑起来，第三句拿到回执（占位晚于第三句落库）", async () => {
     await sentenceStillGetsAnswered(true);
   }, 30_000);
 
-  it("占位早于第三句落库（反过来那一支）：唤醒之后第三句仍然拿到回执", async () => {
+  it("同上，占位早于第三句落库（末尾本来就是用户消息）：第三句照样拿到回执", async () => {
     await sentenceStillGetsAnswered(false);
   }, 30_000);
 
   /**
-   * 另一头：真的答过的那一句要能被划掉，不重跑一遍。
+   * 末尾是工具结果：唤醒之后接着跑，工具那一轮不重开。
    *
-   * 「只唤醒」那一条目（正文早就在历史里）取件时不销账 —— 库里那一行记的是「这一句还欠一轮」，
-   * 它要一直留到有人真的答了为止。于是它下一次装载就只有一条路可走：`answeredAlready` 能证明它
-   * 被答过（有一条回答在 `answers` 那一格指名），那一行才被划掉、那一轮才不再开跑。
-   * 这一条不立着的话，同一句话每重启一次就跑一遍（用户看见回话出现两条）。
+   * 停机停在「工具结果已经落进历史、下一趟请求还没发出去」那一格（`innerLoopStart` 那一档钩子卡住
+   * 第二次请求，内核放行之后头一件事是 `if (this.killed) return;`）。于是库里的末尾就是那条
+   * `role: "tool"` 的消息 —— 判据说欠一轮，唤醒之后那一轮请求体的末尾就是它。
    */
-  it("已经答过的那一句被划掉，不再跑一遍", async () => {
+  it("末尾是工具结果：唤醒之后接着跑，工具那一轮不重开", async () => {
     const { app, cwd } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
-    app.sessions.patch(row.id, { name: "答过的那一句不重跑", nameSource: "user" });
+    app.sessions.patch(row.id, { name: "工具结果那一格", nameSource: "user" });
+
+    // 工具结果已经进历史之后才卡：那一趟请求（第一次进内循环）照跑
+    const held = { armed: false, entered: false, release: (): void => {} };
+    app.pipelines.use("innerLoopStart", async (input, next) => {
+      if (held.armed && input.agent.messages.some((message) => message.role === "tool")) {
+        held.armed = false;
+        held.entered = true;
+        await new Promise<void>((resolve) => {
+          held.release = resolve;
+        });
+        held.release = (): void => {};
+      }
+      return next();
+    });
 
     const live = await app.sessions.wake(row.id);
-    const firstEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "答过段第一句" });
-    await firstEnded;
+    holding.toolNext = true;
+    held.armed = true;
+    live.push({ content: "工具段那一句" });
+    await until(
+      () => live.agent.messages.some((message) => message.role === "tool"),
+      "工具结果落进历史",
+    );
+    await until(() => held.entered, "工具之后那一趟请求进到 innerLoopStart 那一档钩子");
 
-    // 第二句：端点把这一轮卡住；第三句于是只能压在账上（那一行就是这一条用例要追的那一行）
-    holding.holdNext = true;
-    live.push({ content: "答过段第二句" });
-    await until(() => holding.calls === 2, "第二句那一轮请求到了模型那里");
-    const third = live.push({ content: "答过段第三句" });
-    await app.sessions.closeAll();
-    expect(app.store.inbox.listBySession(row.id).map((entry) => entry.id)).toEqual([
-      third.messageId,
-    ]);
+    // 停机：内核对放行之后的头一件事就是看 `killed`，所以这一停不会补出第二条 assistant 占位
+    const closing = app.sessions.closeAll();
+    await until(() => live.agent.isInboxInputPaused, "停机已经把这一段的输入闸关上（硬着陆了）");
+    held.release();
+    await closing;
 
-    // 唤醒一次：那一句被放回队列、跑完 —— 它还没被答过，所以它该跑
+    const afterStop = rowsOf(app, row.id);
+    expect(afterStop.at(-1)?.role).toBe("tool");
+    expect(holding.calls).toBe(1);
+
+    // 唤醒：末尾是工具结果 → 欠一轮 → 内存里叫一轮，不写任何账行
     const woken = await app.sessions.wake(row.id);
     const ended = new Promise<void>((done) => woken.onTurnEnded(() => done()));
-    await until(() => holding.calls === 3, "唤醒之后那一轮请求到了模型那里");
+    await until(() => holding.calls === 2, "唤醒之后那一轮请求到了模型那里");
     await ended;
-    // 答过了：最后那一条回答在 `answers` 那一格指名答的是它
-    const answered = rowsOf(app, row.id)
-      .filter((message) => message.role === "assistant")
-      .at(-1);
-    expect(textOf(answered)).toBe(REPLY);
-    expect(answered?.answers).toContain(third.messageId);
-    await app.sessions.closeAll();
 
-    // 再唤醒：那一行被划掉（有一条回答指名答过它），不再开跑 —— 同一句话不跑第二遍
-    const callsBefore = holding.calls;
+    // 那一趟请求接着那条工具结果说：角色序列末尾就是它，人话只有原来那一句
+    expect(holding.roles.at(-1)?.at(-1)).toBe("tool");
+    expect(holding.asked.at(-1)).toEqual(["工具段那一句"]);
+    expect(textOf(rowsOf(app, row.id).at(-1))).toBe(REPLY);
+    // 工具那一轮不重开：历史里仍只有那一条工具结果
+    expect(rowsOf(app, row.id).filter((message) => message.role === "tool").length).toBe(1);
+  }, 30_000);
+
+  /**
+   * 末尾是 assistant 定稿：唤醒之后不开新的一轮。
+   * 判据是模型请求次数不增 —— 这一格错了，用户每次打开会话都会被白跑一轮。
+   */
+  it("末尾是 assistant 定稿：唤醒之后不开新的一轮", async () => {
+    const { app, cwd } = await testbed();
+    const workspace = app.workspaces.ensure(cwd);
+    const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+    app.sessions.patch(row.id, { name: "答完了就不再开一轮", nameSource: "user" });
+
+    const live = await app.sessions.wake(row.id);
+    const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
+    live.push({ content: "定稿段那一句" });
+    await ended;
+    expect(holding.calls).toBe(1);
+    await app.sessions.closeAll();
+    expect(rowsOf(app, row.id).at(-1)?.status).toBe("completed");
+
     const again = await app.sessions.wake(row.id);
     expect(again.id).toBe(row.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(holding.calls).toBe(callsBefore);
-    expect(app.store.inbox.listBySession(row.id)).toEqual([]);
+    // 不欠：模型一次都没有再被叫到，历史一个字节没多
+    expect(holding.calls).toBe(1);
+    expect(rowsOf(app, row.id).length).toBe(2);
+  }, 30_000);
+
+  /**
+   * 账上那两行的两种结局：正文已经在 `messages` 里的**直接删**，剩下的**全部放回队列**。
+   *
+   * 这两行就是停机那一刻账上的样子：投递时消息与排队行是同一个 id（`push` 一个事务里写的两行），
+   * 于是「正文已在历史」那一行占绝大多数；把它放回队列，取件时 `inboxEntryMessage()` 会 append 出
+   * 第二条同 id 的 user 消息 —— 请求体里那句话出现两次。
+   */
+  it("账上正文已在历史里的行被清掉，剩下的放回队列", async () => {
+    const { app, cwd } = await testbed();
+    const workspace = app.workspaces.ensure(cwd);
+    const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+    app.sessions.patch(row.id, { name: "账按 id 清", nameSource: "user" });
+
+    // 库里摆两行：一行正文已经在历史里（同 id 的消息行就在旁边），一行只有账、历史里没有它
+    app.store.messages.upsert(row.id, userRow("landed-1", "已经在历史里的那一句"));
+    app.store.inbox.insert(row.id, {
+      id: "landed-1",
+      content: "已经在历史里的那一句",
+      createdAt: 1_700_000_000_000,
+      priority: "high",
+      source: { kind: "user" },
+    });
+    app.store.inbox.insert(row.id, {
+      id: "waiting-2",
+      content: "还在账上等的那一句",
+      createdAt: 1_700_000_001_000,
+      priority: "high",
+      source: { kind: "user" },
+    });
+
+    const live = await app.sessions.wake(row.id);
+    const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
+    await ended;
+
+    // 正文已在历史那一行按 id 清掉了（没有重排一遍），剩下那一行放回了队列（这一趟就把它跑了）
+    expect(holding.asked.at(-1)).toEqual(["已经在历史里的那一句", "还在账上等的那一句"]);
+    expect(rowsOf(app, row.id).filter((message) => message.id === "landed-1").length).toBe(1);
+    expect(live.agent.messages.filter((message) => message.id === "waiting-2").length).toBe(1);
+    // 账上那一行不在这里清：它的正文没有落进 `messages`（这一格是 `push` 一个事务写两行造不出来的
+    // 情形），取件那一处按 `landed` 留着它，好让下一次装载再放回队列 —— 那条判据不在这一笔里
+    expect(app.store.inbox.listBySession(row.id).map((entry) => entry.id)).toEqual(["waiting-2"]);
+  }, 30_000);
+
+  /**
+   * 同一句话不会被落两遍：一条 inbox 行与一条同 id 的 message 行摆在一起。
+   * 装载之后历史里只有一条、请求体里那一句只出现一次（账上那一行按 id 销掉了，没有第二次投递）。
+   */
+  it("同一句话不会被落两遍：inbox 行与同 id 的消息行摆在一起，历史里只有一条", async () => {
+    const { app, cwd } = await testbed();
+    const workspace = app.workspaces.ensure(cwd);
+    const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+    app.sessions.patch(row.id, { name: "同一句话不落两遍", nameSource: "user" });
+
+    const sameId = "same-sentence";
+    app.store.messages.upsert(row.id, userRow(sameId, "同一句话就一句"));
+    app.store.inbox.insert(row.id, {
+      id: sameId,
+      content: "同一句话就一句",
+      createdAt: 1_700_000_000_000,
+      priority: "high",
+      source: { kind: "user" },
+    });
+
+    const live = await app.sessions.wake(row.id);
+    const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
+    await ended;
+
+    // 历史里只有一条，请求体里那一句只出现一次
+    expect(rowsOf(app, row.id).filter((message) => message.id === sameId).length).toBe(1);
+    expect(holding.asked.at(-1)).toEqual(["同一句话就一句"]);
+    expect(live.agent.messages.filter((message) => message.id === sameId).length).toBe(1);
   }, 30_000);
 });

@@ -40,23 +40,6 @@ export interface SessionsStore {
  */
 export interface MessageRow extends AgentNS.Message {
   readonly key?: string;
-  /**
-   * 这一条回答回答了哪几句：那几条投递的消息 id（排队账上那几行的键，也是那几句话在历史里的 id）。
-   *
-   * 它是账上的一格，不是消息的一部分 —— 消息的形状归内核 `AgentNS.Message`，内核那条上没有这一格，
-   * 出网前由 `session/procedures.ts` 摘掉（与 `key` 同一处）。
-   *
-   * 为什么非得有它：装载时判「这一条排队还欠不欠一轮」（`Session.restore` 的 `answeredAlready`）
-   * 要的是一个**事实** —— 有一条回答指名道姓答过它。拿时刻先后去猜不是事实，是巧合：一轮还在
-   * 写、下一句话先落了库的那一次，就是「没答过的那一句被划掉、那一轮永远不开跑」。
-   *
-   * 哪一批取走了哪几条只有内核知道（`inbox-taken` 报的就是取走那一刻的那几条），所以这一格在答案
-   * 落地那一刻写到答案那一行上（`Session.attach` 的 `message-finished`）。
-   *
-   * 空的一串与没有这一格是两件事：空的是「这一条谁也没答」（被阅的钩子拒了、或者那一批一条都没取），
-   * 没有的是「不知道它答了谁」（这个字段之前落库的行）。
-   */
-  readonly answers?: readonly string[];
 }
 
 /**

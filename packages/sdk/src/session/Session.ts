@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
-import { Agent, AgentError, AgentNS, inboxEntryMessage } from "@ai-zen/agents-core";
-import type { ChatParams, Model, Tool } from "@ai-zen/agents-core";
+import { Agent, AgentError, AgentNS, inboxEntryMessage, keepsAbortedAnswer } from "@ai-zen/agents-core";
+import type { AbortedMessageStrategy, ChatParams, Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
@@ -77,15 +77,6 @@ export class Session {
    * 这三条内核事件只在这一处消费，别外溢 —— 外溢之后「批」这件事就有了第二个读者。
    */
   private batchFailure: unknown;
-  /**
-   * 这一批取走的那几句（它们的消息 id）：`inbox-taken` 报几条就记几条，下一批开跑时清空。
-   *
-   * 它与 `message-finished` 那一处合起来写出 `MessageRow.answers`：答案落地那一刻把这一串抄到
-   * 那一行上，于是「这一条排队被谁答过」是一个事实（有一条回答指名道姓），不是时刻先后的巧合。
-   * 清空在 `working` 那一档（内核批头：`setState("working")` 在前、`inbox-taken` 在后），于是
-   * 「上一批取的」不会跟着算到下一批头上。
-   */
-  private batchQuestions: string[] = [];
   /** 「已终结」报过没有：`stop` / `kill` 两条事件合计只报一条，挂在它上面的流收一次尾 */
   private dead = false;
   /**
@@ -248,39 +239,40 @@ export class Session {
   }
 
   /**
-   * 把这段会话装回内存：库里那一份历史整段按序放进执行体，还没被取走的那几条重新排队。
-   * 装完以后权威份就是内存那一份，库退回账的位置。历史与队列都空着时照常装（装出来的就是一段空的），
+   * 把这段会话装回内存：历史按 id 整段装进去，账上那几行按 id 清干净，然后按历史的**末尾**判还
+   * 欠不欠一轮。
+   *
+   * **为什么不欠一轮由协议末尾说了算、不是由一张映射表说了算**：`messages` 与 `inbox` 两张表都以
+   * 同一个 id 为键（投递那一刻消息与排队行是同一个 id，见 `push`），同一句话在两张表里是同一条 ——
+   * 重复天然被吸收。旧版为此在 `MessageRow` 上留了一格 `answers`（「这一条回答答了哪几句」），
+   * 判的是一个不存在的问题：两张表一按 id 对上，那一格就只是把 id 又抄了一遍。
+   *
+   * 三件事，次序固定：历史整段装（{@link restoreHistory}）→ 账上正文已经在 `messages` 里的行直接删
+   * （那已经是留言本上的一条，不需要再排）→ 剩下的全部原样放回队列（不分类、不猜、不丢）。
+   * 队列空着而历史末尾还欠一轮时，再在内存里叫一轮 —— **不写任何账行**：那一行账永远销不掉（取件
+   * 不销、正文又在历史里），是这套装载的另一个病根。
+   *
+   * 装完以后权威份就是内存那一份，库退回账的位置。历史与队列都空着时照常装（装出来就是一段空的），
    * 不报错。
    * 历史只有一条装法：内核没有「把历史一次交进去」的口，`agent.append()` 是唯一的那一个（它同时
    * 报 `message-added` 与定稿那一条，库那两格写的是同一份内容，写第二遍也是同一个值）。
    * 接的位置是记忆的**末尾** —— 构造那一刻已经铺好的模板在开头（见构造参数 `template`），于是这一段
    * 发出去的第一条请求是「定义里的系统提示 → 库里那段历史」。模板不进库：它每次唤醒现读现铺。
-   * 队列账里已经跑过的那几条不入队，并从账上删掉：同一句话第二次跑一遍，用户看见的是回话出现两条。
-   * 「跑过」的判据是 {@link answeredAlready}：有一条回答在 `answers` 那一格指名答过它 —— 不是
-   * 拿时刻先后猜，也不是看行序（那两个都在这条路上错过：一轮在写、下一句先落库的那一次，没答过
-   * 的那一句会被划掉，于是那一轮永远不开跑）。
-   * 队列账上那几条「还没被取走、而正文已经在历史里」的只按唤醒用放回队列（`wakingEntry`）：投递
-   * 那一刻消息行就落了库，历史那一份已经把它装进来了，正文不能再落第二遍。
-   * 这里会出什么错：只装历史不装队列，重启之后那几句话还在账上等着、却永远没有一轮去取；
-   * 只装队列不装历史，回来的那一轮请求体里没有前言，模型把接话当成一个新话题。
+   *
+   * 这里会出什么错：只装历史不装队列，重启之后那几句话还在账上等着、却永远没有一轮去取；只装队列
+   * 不装历史，回来的那一轮请求体里没有前言，模型把接话当成一个新话题；把正文已经在历史里的行放回
+   * 队列，取件时 `inboxEntryMessage()` 会 append 出第二条同 id 的 user 消息（请求体里那句话出现
+   * 两次）；按时刻先后或行序猜「这一句答过没有」，猜错的那一次是**静默丢话**。
    */
   restore(): void {
     const history = this.restoreHistory();
-    const entries = this.store.inbox.listBySession(this.id);
-    const pending = entries.filter((entry) => !answeredAlready(history, entry));
-    const stale = entries.filter((entry) => !pending.includes(entry));
-    if (stale.length > 0) {
-      // 一段会话的队列账整段都过期了就一次清空；还剩着要跑的就只划掉过期那几行
-      if (pending.length === 0) this.store.inbox.clear(this.id);
-      else for (const entry of stale) this.store.inbox.delete(entry.id);
-    }
-    this.restoreQueued(pending, history);
+    this.restoreQueued(this.store.inbox.listBySession(this.id), history);
   }
 
   /**
    * `restore()` 的「历史那半」：库里那一份历史整段按序放进执行体（接在模板之后），并把它们引用到的
    * 素材装进内存。
-   * 交回装进去的那一份，给「哪几条还欠一轮」那一判现用 —— 历史只读一次，不为了分两半而重读一遍。
+   * 交回装进去的那一份，给「末尾还欠不欠一轮」那一判现用 —— 历史只读一次，不为了分两半而重读一遍。
    *
    * 为什么它可以单独用：重装那一条路（`Sessions.restart`）的排队区不走库里的账，它手里就有那一份，
    * 所以那一条路只要历史（见 `restoreQueued` 的注释）。
@@ -298,32 +290,44 @@ export class Session {
   }
 
   /**
-   * `restore()` 的「队列那半」：把这几条放回队列，历史一个字节不动。**只给 `Sessions.restart()` 用。**
+   * 装载的「队列那半」：账上这几行按 id 清一遍，剩下的放回队列，然后看末尾要不要开一轮。
+   * 历史一个字节不动。两个调用方给的 `entries` 来路不同，规则同一条：
+   * - `restore()` 给的是库里那几行（平常唤醒）；
+   * - `Sessions.restart()` 给的是**拆之前那一刻队列里还没被取走的那几条**（它手里就有那一份，
+   *   所以不必再从账上推一遍）。
    *
-   * 重装那条路为什么要单独走这一条：它本来就知道答案 —— 手里这一份是**拆之前那一刻队列里还没被
-   * 取走的那几条**，每一条都还没跑过，不必再从账上推一遍（`restore()` 那一步要整段读一次库、再逐条
-   * 判一遍 `answeredAlready`）。两条判据于是分开：
-   * - 「这一条还欠不欠一轮」由调用方给（它手里那一份就是答案）；
-   * - 「正文落不落第二遍」仍在这里判（`landed`）：投递那一刻消息行就落了库、历史那一段已经把它
-   *   `append` 进来了，那就只按唤醒用放回队列（`wakingEntry`），否则取件时 `inboxEntryMessage()`
-   *   会 append 出第二条同 id 的 user 消息。
+   * 判据只有一句：`store.messages.get(entry.id) !== undefined` —— 那一句的正文已经在留言本上了，
+   * 账上这一行就该销（它不需要再排一次，也不需要第二份映射去证明这件事）。**剩下的全部放回队列**：
+   * 不分类、不猜、不丢，因为「这一条还欠不欠一轮」不由账上这几行说了算。
    *
-   * 「拆那一刻库里那段错位的历史」（被中止的那一轮的回答是在它后面那一句已经落库之后才定稿的）
-   * 不是这里的理由：`answeredAlready` 判的是「哪条回答点名答过它」那一格，与行的先后无关。
-   * 这里不推只是**不必推**。
+   * 放回去的每一条都带正文（`queuedEntry`）：正文已在历史里那几条上面已经销掉了，留下的就是不重
+   * 的。旧版在这里还有一支「只按唤醒放回队列」（`wakingEntry`）：那一条目带着一个 `messageId`，
+   * 只为让「哪条回答答了它」落得下来 —— 那是上面那一格的另一半，一并没了。
    *
-   * 这里会出什么错：把带正文的条目也按唤醒放回去（那一句于是永远不进记忆，模型只收到一次空唤醒）。
+   * 队列空着时问 {@link owesRound}：欠一轮就在内存里叫一轮（`agent.send()`，只唤醒、不落消息、
+   * 也不写任何账行）。这一段之所以不写账：唤醒那一行账取件不销（它没有正文可销）、正文又在历史里，
+   * 于是它永远留在账上，而它记的那件事（「这一句还欠一轮」）本来就是由历史末尾回答的。
+   *
+   * 这里会出什么错：把带正文、正文又已在历史里的条目放回队列（那一句落两遍）；队列空着却不再叫那
+   * 一轮（用户压在队列里的那句话重启之后没有人答）；或者空着也一律叫一轮（每次唤醒都白跑一趟，
+   * 模型请求数无端多一次）。
    */
   restoreQueued(
     entries: readonly InboxEntry[],
     history: readonly AgentNS.Message[] = this.store.messages.listBySession(this.id),
   ): void {
-    if (entries.length === 0) return;
-    // 只收条目，且 `createdAt` 要的是 ISO 串（库里存的是 epoch 毫秒，见 `queuedEntry`）
-    const landed = new Set(history.map((message) => message.id));
-    this.agent.restore(
-      entries.map((entry) => (landed.has(entry.id) ? wakingEntry(entry) : queuedEntry(entry))),
-    );
+    // 正文已经在留言本上：那一句不必再排，账上这一行跟着销掉
+    const queued: InboxEntry[] = [];
+    for (const entry of entries) {
+      if (this.store.messages.get(entry.id) === undefined) queued.push(entry);
+      else this.store.inbox.delete(entry.id);
+    }
+    if (queued.length > 0) {
+      // `createdAt` 要的是 ISO 串：库里存的是 epoch 毫秒（见 `queuedEntry`）
+      this.agent.restore(queued.map(queuedEntry));
+      return;
+    }
+    if (owesRound(history, this.agent.abortedMessageStrategy)) this.agent.send();
   }
 
   /**
@@ -335,22 +339,16 @@ export class Session {
   attach(): void {
     // 取件那一拍队列里已经少了一条，库里那一行跟着删：账与队列说的是同一件事
     this.agent.on("inbox-taken", ({ entries }) => {
-      // 这一批取走的那几句先记下（`messageId` 那几格就是它们的消息 id）：答案落地那一刻要指名
-      // 「这一条回答答的是哪几句」。不带正文的唤醒条目也记 —— 它领的就是历史里那一条
-      for (const entry of entries) {
-        if (entry.messageId !== undefined) this.batchQuestions.push(entry.messageId);
-      }
       // 销账失败只记一句、不抛：这个回调跑在内核的事件派发里，抛出去那一条派发栈就断在这里 ——
       // 一次写库失手换来的是「这一拍之后再没有人听见内核说什么」。旧版同一处也是这个边界
       // （`reference/agents/packages/host/src/modules/agent/observer.ts:337-341`：整批删除包在一个
       // try 里，失败走 `onError(error, "inbox-delete")`）。
-      // 代价照说：这一批里排在失败那一条后面的几行这一拍销不掉，库里它们还是「还没被取走」的样子，
-      // 下一次装载按 `answeredAlready` 划掉（旧版 `deleteMany` 一次失败也是整批都不动）。
+      // 代价照说：这一批里排在失败那一条后面的几行这一拍销不掉，库里它们还是「还没被取走」的样子 ——
+      // 下一次装载按 id 把这几行销掉（它们的正文早就在 `messages` 里，见 `restoreQueued`），不会重跑。
       try {
         for (const entry of entries) {
-          // 不带正文的条目（只用来唤醒）这一拍不销账：装载时放回队列的那几条（`wakingEntry`，正文早
-          // 就在历史里）库里那一行记的是「这一句还欠一轮」—— 删掉之后宿主再崩一次就再没有人替它开
-          // 那一轮。它那一行由下一轮装载按 `answeredAlready` 划掉（“这一条回答指名答过它”）
+          // 不带正文的条目（只用来唤醒）账上一行都没有：它不领任何一句话（`AgentNS.InboxKey` 没有
+          // `messageId`），也没有正文可落
           if (entry.content === undefined) continue;
           if (entry.messageId === undefined) continue;
           // 那一条消息在库里吗：写消息那一次失败时（`push` 那两行在一个事务里，整批没落下来）
@@ -403,7 +401,7 @@ export class Session {
       if (this.app.sessions.suppressesPersist(this.id)) return;
       // 库里已经有这一条就不再写一遍：装载历史时内核会给每一条历史补一条定稿事件，那几条已经落过库
       if (this.store.messages.get(message.id) !== undefined) return;
-      this.store.messages.upsert(this.id, ledgerRowOf(message, undefined, this.batchQuestions));
+      this.store.messages.upsert(this.id, ledgerRowOf(message, undefined));
     });
     /**
      * 内核就地改判一条已经落过库的消息：`repair()` 在每一批开头按「保留」把那条被中断的 assistant
@@ -438,13 +436,9 @@ export class Session {
       // 换手那一档同一条规矩：交接回合里的那几条一条都不进库
       if (this.app.sessions.suppressesPersist(this.id)) return;
       try {
-        // 幂等键与「答了哪几句」那两格是库这一层的（`MessageRow.key` / `MessageRow.answers`），
-        // 内核那条消息上没有它们：整条覆盖照着内核那一份写，会把「这一句已经收下过」与「这一条
-        // 回答答的是哪几句」两个事实抹掉
-        this.store.messages.upsert(
-          this.id,
-          ledgerRowOf(message, landing, this.batchQuestions),
-        );
+        // 幂等键那一格是库这一层的（`MessageRow.key`），内核那条消息上没有它：整条覆盖照着内核
+        // 那一份写，会把「这一句已经收下过」那个事实抹掉
+        this.store.messages.upsert(this.id, ledgerRowOf(message, landing));
       } catch (cause) {
         this.app.log.error(
           `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger: ${
@@ -496,9 +490,6 @@ export class Session {
      * 真的有一格变了时才叫一声（`Sessions.patch` 末尾那一句），而 `working → idle` 一行都不改行。
      */
     this.agent.on("working", () => {
-      // 上一批取走的那几句不跟着算到这一批头上（内核：批头 `setState("working")` 在先、
-      // `inbox-taken` 在后，所以这里清完下面紧接着那一批自己会记上）
-      this.batchQuestions = [];
       this.touch();
       this.app.sessions.noteRuntime(this.id);
     });
@@ -1005,31 +996,6 @@ function landsInLedger(message: AgentNS.Message): boolean {
 }
 
 /**
- * 库里那一行排队换回一条「只唤醒、不落消息」的条目：内核 `InboxKey`（`content === undefined`），
- * 它存在的理由正是「输入已经在 `messages` 里了，只差触发一次」。
- *
- * 用在这一条的用户消息已经在装好的历史里的时候。消息行与队列行是投递那一刻在同一个事务里写下的
- * （见 `push`），于是重启之后这一条既在历史里、又在队列账上：把它按带正文的条目放回队列，取件那
- * 一拍 `inboxEntryMessage()` 会 append 出第二条同 id 的 user 消息 —— 内存里两条、库里按 id upsert
- * 成一行，历史对而请求体里那句话出现两次。
- *
- * 档位只能是 `low`：这是内核那一种形状的一部分（唤醒不看急缓，这一刻队列里也没有别的东西跟它抢）。
- * 时间仍取排队那一刻：它说的是「这一句是什么时候排上的」，不是「什么时候被叫醒的」。
- * `messageId` 带着、且指的就是库里这一行的键：它不拿它写消息（没有正文），只让 `inbox-taken` 那一声
- * 能指名「这一把唤醒领的是哪一句」—— 于是「哪条回答答了它」落得下来，库里那一行才能在下一轮装载
- * 按事实划掉，而不是拿时刻先后去猜（划不掉就是每次重启都自己醒一次、没人说话）。
- * 库里那一行不在这里删：它记的是「这一句还欠一轮」，删掉之后宿主再崩一次就再没有人替它开那一轮；
- * 跑过之后由下一次装载按 `answeredAlready` 划掉。
- */
-function wakingEntry(entry: InboxEntry): AgentNS.InboxEntry {
-  return {
-    messageId: entry.id,
-    createdAt: new Date(entry.createdAt).toISOString(),
-    priority: "low",
-  };
-}
-
-/**
  * 库里那一行排队换回一条投递。档位与来源原样带回来：重启之后那一句仍是原本的那一档。
  * 时间要换形状：库里存的是 epoch 毫秒，内核的 `createdAt` 是 ISO 串（`restore()` 会当场校验它）。
  */
@@ -1046,57 +1012,78 @@ function queuedEntry(entry: InboxEntry): AgentNS.InboxEntryWithContent {
 }
 
 /**
- * 写进库的那一行：内核那条消息，加上账上那两格（`MessageRow.key` / `MessageRow.answers`）。
+ * 写进库的那一行：内核那条消息，加上账上那一格（`MessageRow.key`）。
  *
- * 两格都不是消息的一部分（消息的形状归内核 `AgentNS.Message`），所以它们只能在这里补。这里只服务
+ * 那一格不是消息的一部分（消息的形状归内核 `AgentNS.Message`），所以它只能在这里补。这里只服务
  * 「回话落库」那一头（定稿与改判两处）：投递那一头自己写那一行（`push`，它带的是幂等键）。
- * 三处各摆一份的话，总有一处会把其中一格抹掉 —— 抹掉「答了哪几句」那一格的代价是下一轮装载把已经
- * 答过的话再跑一遍；抹掉幂等键那一格的代价是同一把键重投就多出第二条。
+ * 三处各摆一份的话，总有一处会把那一格抹掉 —— 抹掉幂等键那一格的代价是同一把键重投就多出第二条。
  *
- * `answers` 只给助手那一行：判「这一条排队还欠不欠一轮」问的是「有没有一条**回答**指名答过它」，
- * 工具结果不是回答。`landing` 那一行上已经有答案时沿用它（改判不重答一次）；没有就给这一批取走的
- * 那几句。
+ * 旧版这里还有第二格（`answers`：「这一条回答答了哪几句」）。它已经删掉：装载判「还欠不欠一轮」
+ * 看的是历史末尾那一条（{@link owesRound}），而「同一句话会不会落两遍」由两张表共用的那个 id
+ * 回答 —— 那一格解决的是一个不存在的问题。
  */
-function ledgerRowOf(
-  message: AgentNS.Message,
-  landing: MessageRow | undefined,
-  batchQuestions: readonly string[],
-): MessageRow {
-  const answers =
-    landing?.answers ??
-    (message.role === AgentNS.Role.Assistant ? [...batchQuestions] : undefined);
+function ledgerRowOf(message: AgentNS.Message, landing: MessageRow | undefined): MessageRow {
   return {
     ...message,
     ...(landing?.key === undefined ? {} : { key: landing.key }),
-    ...(answers === undefined ? {} : { answers }),
   };
 }
 
 /**
- * 这一问是不是已经答过了：这一段历史里有没有一条**指名答过它**的 assistant 消息。
+ * 这一段历史的**末尾**还欠不欠一轮：欠 = 有一句话还没有人答。
  *
- * 判的是那一格 `answers`（那一条回答落库时记下的「这一批取走的是哪几句」），不是时刻先后、也不是
- * 位置。拿时刻先后判会在一种现场上错得没有声音：一轮还在写、下一句先落了库——例如端点把那一轮
- * 卡住、占位消息又晚于下一句才造出来的时候，库里排成
+ * 判据是协议自带的，不是这一层发明的：请求体停在最后一条「说完了」的消息上（内核
+ * `visibleMessages()` 只放行 `completed` 与状态缺着的那两条、且没被 `omit`），于是末尾那一条是
+ * 什么，就决定了模型接下来该不该开口。
  *
- *     user2, user3, assistant2(abort, createdAt 晚于 user3)
+ * | 末尾 | 判 |
+ * |---|---|
+ * | 空历史 | 不欠 |
+ * | `user` / `tool` / `function` | 欠 —— 一句提问、一份工具结果都在等模型开口 |
+ * | `system` | 不欠 —— 提示是前言，不是提问 |
+ * | assistant `completed` | 不欠 —— 这一轮答完了 |
+ * | assistant `abort` | 按「中断处置」那一格（`Agent.abortedMessageStrategy`，就是内核 `repair()` 读的同一格），问内核那一句 `keepsAbortedAnswer`：那半截留得下来就是这一问的回答 → 不欠（出厂 `keep` 且确有内容的那一档）；留不下来（`drop`，或者 `keep` 但一个字都没吐出来）末尾回到那句还没人答的用户话 → 欠 |
+ * | assistant `writing` / `pending` / `error` / `unknown` | 欠 —— 这四档都不进请求体，请求会停在前一句用户话上 |
+ * | assistant 状态缺着 | 欠 —— 读不出「答完了」的证明，宁可再跑一轮（用户看得见、能取消），不可把话丢了不响 |
+ * | 认不出的角色（今天没有哪一处会写它） | 欠 —— 同上，宁可再跑一轮 |
  *
- * 而 `assistant2` 答的是 `user2`。按时刻先后判会把**没答过的** `user3` 判成已答、从账上划掉，
- * 那一轮于是永远不开跑：用户投进去的那句话重启之后没了，而库里每一条都看着正常。
- * 位置法同样不行：被中断过的库序里，`assistant1` 答的是 `user1` 而它排在 `user2` 后面。
+ * 不看的几样：「这一句有没有一条回答指名答过它」（那要一张映射表，而 `messages` 与 `inbox` 以同一
+ * 个 id 为键，重复天然被吸收）、`createdAt` 的先后、行的位置、队列里排着几条（队列空不空是
+ * {@link Session.restoreQueued} 那一处判的：欠一轮**且**队列空着才由内存叫一轮）。
  *
- * 划掉的那一条因此能证明「它真的被答过」：有一条回答在上面指名（那一格是取件那一拍记的，不是算
- * 出来的）。证明不了就不划 —— 宁可再跑一轮（用户看得见、能取消），不可把话丢了不响。
- *
- * 不看的几样：
- * - 「id 在不在历史里」：投递那一刻消息行就落了库，每条都会被判成已落地而扔掉；
- * - `status`：半截被打断的回答（`abort`）也是一次真的答过 —— 它回答了那一问，只是没说完；
- * - `createdAt`：两件事谁先谁后是巧合（上面那一段），不是事实。
+ * 这里会出什么错：把「读不出来」当成欠（每次唤醒都白跑一轮 —— 旧版那个「只唤醒」的账行永远销不掉，
+ * 每次重启都自己醒一次、没人说话）；或者当成不欠（用户压在队列里的那句话重启之后没了，而库里每
+ * 一条看着都正常）。
  */
-function answeredAlready(history: readonly MessageRow[], entry: InboxEntry): boolean {
-  return history.some(
-    (row) => row.role === AgentNS.Role.Assistant && row.answers?.includes(entry.id) === true,
-  );
+function owesRound(
+  history: readonly AgentNS.Message[],
+  messageStrategy: AbortedMessageStrategy,
+): boolean {
+  const tail = history.at(-1);
+  if (tail === undefined) return false;
+  switch (tail.role) {
+    // 一句提问、一份工具结果：都在等模型开口
+    case AgentNS.Role.User:
+    case AgentNS.Role.Tool:
+    case AgentNS.Role.Function:
+      return true;
+    // 提示是前言、不是提问：末尾一句系统提示没有人欠它一个回答
+    case AgentNS.Role.System:
+      return false;
+    case AgentNS.Role.Assistant:
+      if (tail.status === AgentNS.MessageStatus.Completed) return false;
+      // 被中断的那半截按「中断处置」那一格定，判据问内核那一句（`keepsAbortedAnswer`）：留得下来
+      // 它就是这一问的回答；留不下来（`drop`，或者 `keep` 但一个字都没吐出来）末尾就回到那句用户话
+      if (tail.status === AgentNS.MessageStatus.Aborted) {
+        return !keepsAbortedAnswer(tail, messageStrategy);
+      }
+      // `writing` / `pending` / `error` / `unknown` 四档都不进请求体，请求会停在前一句用户话上；
+      // 状态缺着那一档读不出「答完了」的证明 —— 两条都在这里，是这张表的一部分，不是兜底
+      return true;
+    // 认不出的角色：宁可再跑一轮，不可把话丢了不响
+    case AgentNS.Role.Unknown:
+      return true;
+  }
 }
 
 /**

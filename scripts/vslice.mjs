@@ -3520,24 +3520,55 @@ try {
     "the snapshot frame after the line was raised",
   );
 
-  const requestsAfterRaised = guardFake.requests.length;
+  /**
+   * 唤醒那一轮先跑**上一格被硬线拦下的那一句**：它在投递那一刻就落了库、却没有人答过，历史末尾就是
+   * 它 —— 末尾判据（`Session` 的 `owesRound`）说欠一轮，于是唤醒那一刻自己开跑（`Session.restoreQueued`
+   * 里那一句 `agent.send()`，不写任何账行）。
+   *
+   * 这一笔之前那一轮不跑：上一版拿 `MessageRow.answers` 那张映射表判「这一句答过没有」，而被硬线拦下
+   * 的那一句在那张表里没有回答人 —— 那一版因此把一句没人答过的问话当成「不欠」。
+   */
+  const repliedSince = async (from) => {
+    const requests = guardFake.requests.length;
+    if (requests <= from) return undefined;
+    const history = (await clientP["session.history"].query({ sessionId: sessionO })).messages;
+    return history.at(-1)?.role === "assistant" ? requests : undefined;
+  };
+  const restoredRequests = await waitFor(
+    "the restored turn to answer the sentence the guard had blocked",
+    () => repliedSince(requestsAfterFirst),
+  );
+  const restoredHistory = (await clientP["session.history"].query({ sessionId: sessionO })).messages;
+  check(
+    "19.3 把线调到 1_000_000（用量 21 在线下）之后那一句被拦下的照常跑完：唤醒那一轮就把它答了（假端点从 1 次变 2 次），回话进了历史",
+    restoredRequests === requestsAfterFirst + 1 &&
+      restoredHistory.at(-1)?.role === "assistant" &&
+      textOf(restoredHistory.at(-1)) === "好",
+    "one more request and the reply in the history",
+    JSON.stringify({
+      requests: restoredRequests,
+      last: textOf(restoredHistory.at(-1)),
+    }),
+  );
+
   await clientP["session.push"].mutate({ sessionId: sessionO, content: "第三句" });
-  await raisedStream.until(
-    () => turnEnd(raisedStream.updates, 0) >= 0,
-    "the turn after the line was raised",
+  const raisedRequests = await waitFor("the pushed sentence to be answered", () =>
+    repliedSince(restoredRequests),
   );
   const raisedHistory = (await clientP["session.history"].query({ sessionId: sessionO })).messages;
   console.log(
     `guard raised -> ${JSON.stringify({ requests: guardFake.requests.length, last: textOf(raisedHistory.at(-1)) })}`,
   );
   check(
-    "19.3 把线调到 1_000_000（用量 21 在线下）之后同一段会话照常跑完：假端点从 1 次变 2 次，回话进了历史",
-    guardFake.requests.length === requestsAfterRaised + 1 &&
+    "19.4 同一段会话接着说话照常跑完：第三句也拿到回执（假端点再 +1），历史里只出现一次、末条是那句回话",
+    raisedRequests === restoredRequests + 1 &&
       raisedHistory.at(-1)?.role === "assistant" &&
-      textOf(raisedHistory.at(-1)) === "好",
+      textOf(raisedHistory.at(-1)) === "好" &&
+      raisedHistory.filter((message) => message.role === "user" && textOf(message) === "第三句")
+        .length === 1,
     "one more request and the reply in the history",
     JSON.stringify({
-      requests: guardFake.requests.length,
+      requests: raisedRequests,
       last: textOf(raisedHistory.at(-1)),
     }),
   );

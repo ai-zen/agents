@@ -418,13 +418,11 @@ export interface AgentEvents {
  * 生成的 id，恢复则给出存档中的那两个值。于是同一种形状承担两套语义，而代码只有这一份。
  *
  * 没有正文的条目即 `AgentNS.InboxKey`：它不会写入 messages 成为消息，因此没有 `source`，`priority`
- * 固定为 `low`；它身上那一格 `messageId` 指的是「历史里已经有的那一条」—— 不拿它写消息，只让取件
- * 那一声（`inbox-taken`）能指名「这一把唤醒取的是哪一条」。没有它，宿主就分不出一条唤醒被取走过
- * 没有，只能拿时刻先后去猜。
+ * 固定为 `low`，也没有 `messageId`（它不指任何一条消息：它领的是一次「接着说」，不是一句话）。
  */
 function toInboxEntry(
   fields:
-    | { createdAt: string; priority: "low"; content?: undefined; messageId?: string }
+    | { createdAt: string; priority: "low"; content?: undefined }
     | {
         createdAt: string;
         priority: "high" | "low";
@@ -435,7 +433,6 @@ function toInboxEntry(
 ): AgentNS.InboxEntry {
   if (fields.content === undefined) {
     return {
-      messageId: fields.messageId,
       createdAt: fields.createdAt,
       priority: "low",
       content: undefined,

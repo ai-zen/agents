@@ -77,11 +77,11 @@ export interface SessionGates {
  * 一次唤醒的两个可选：重装那一条路（`restart()`）用得上，平唤醒一样都不给。
  *
  * - `gates`：「造好之后、起跑之前先把哪几道闸关上」（见 `SessionGates`）；
- * - `queue`：排队区由谁放回 ——
- *   `"ledger"`（缺省）是照库里的账推「哪几条还欠一轮」（`Session.restore()`）；
- *   `"caller"` 是调用方自己按手里那一份放回（`Session.restoreQueued()`）。重装那条路用后一种：
- *   它手里就有那一份答案（拆之前那一刻还没被取走的几条），不必再从账上推一遍
- *   （见 `Session.restoreQueued`）。
+ * - `queue`：排队区由谁交出来 ——
+ *   `"ledger"`（缺省）是照库里的账（`Session.restore()`：先装历史，再交库里那几行）；
+ *   `"caller"` 是调用方自己按手里那一份交（`Session.restoreQueued()`）。重装那条路用后一种：
+ *   它手里就有那一份（拆之前那一刻还没被取走的那几条），不必再从库里读一遍
+ *   （按 id 清账与末尾那一判，两条路走的是同一份 `Session.restoreQueued`）。
  */
 export interface WakeOptions {
   readonly gates?: SessionGates;
@@ -1198,7 +1198,8 @@ export class Sessions {
    * - **排队区**：拆之前按库里那几行取一份（`inbox` 表就是「这一句还欠一轮」的唯一凭据 —— 只在内存
    *   里留一份副本，进程一重启就没了），拆完先写回账上（进程这一刻崩了，那几句下一次唤醒还在），
    *   再造、再按手里这一份放回队列（`Session.restoreQueued()`）。不走 `Session.restore()` 那一道：
-   *   它要从库里那几行账推「哪几条还欠一轮」，而这一条手里就有那一份，推是白推一遍。
+   *   那一道要从库里那几行账里读一份，而这一条手里就有那一份，读是白读一遍（按 id 清账、末尾欠不
+   *   欠一轮这两步两条路走的是同一份 `restoreQueued`）。
    *   放回去的时候 `createdAt`（ISO 串）、档位、来源、消息 id 全是原样。
    * - **两道闸**：输出闸与输入闸都是用户的决定、不属于执行体，而它们长在旧执行体的队列上，所以
    *   读在拆之前、关在造好之后**起跑之前**（`SessionGates`：起跑之后的第一拍就会取走第一批，晚一步
@@ -1236,8 +1237,8 @@ export class Sessions {
     for (const entry of queued) this.app.store.inbox.insert(id, entry);
     await closing;
     // ⑤ 造：历史整段装回，**队列那半先空着** —— 交给下面 ⑥ 用手里这一份放回
-    //（`queue: "caller"`）。不让 `restore()` 去照账推断：④ 手里这一份就是答案，再推一遍只是多读
-    // 一次库、多判一遍（见 `Session.restoreQueued` 的注释）。
+    //（`queue: "caller"`）。不让 `restore()` 再读一遍库：④ 手里这一份就是那几行（见
+    // `Session.restoreQueued` 的注释）。
     const next = await this.wake(id, {
       gates: { outputPaused, inputPaused },
       queue: "caller",
@@ -1340,7 +1341,8 @@ export class Sessions {
    * 那一轮并让它落成 `abort`，这不是「这些 InboxEntry 作废」—— 它们一条都没作废，下次打开还要接着等
    * （ACCEPTANCE 1.18：关掉宿主再打开，记忆与还没被取走的排队条目都还在）。用户主动关掉某一段
    * （`session.close`）走的仍是 `kill()` 的默认那一支，那里照旧清空排队区（ACCEPTANCE 2.10）。
-   * 下一次唤醒时那几行由 `Session.restore()` 放回队列（答过了的按 `answeredAlready` 划掉）。
+   * 下一次唤醒时那几行由 `Session.restoreQueued()` 按 id 清一遍：正文已经在历史里的销掉，剩下的放回
+   * 队列，末尾还欠一轮就在内存里叫一轮。
    *
    * 上界是 {@link SESSION_SETTLE_BOUND_MS}：过了就放手、记一句、把那几段的 id 交回去。停机这条路
    * 不许被一段会话拖住 —— 一段执行体卡在「kill 之后仍旧不响应」时，`onClosed` 永远不来，等下去就是

@@ -244,14 +244,13 @@ export namespace AgentNS {
    * 都是这种情形 —— 待处理的输入已就位，只差触发一次。没有正文就没有消息，所以不靠它写消息，
    * 也没有 `source`。
    *
-   * `messageId` 可给：它指历史里已经有的那一条，不是要新写的那一条 —— 取件那一声
-   * （`inbox-taken`）靠它指名「这一把唤醒领的是哪一句」，宿主才能把「哪一条回答回答了它」钉住。
-   * 不给就没有这一格，那时它只是一次没有来处的唤醒。
+   * 它不指任何消息（没有 `messageId`）：它领的不是一句话，是一次「接着说」。历史里那一条的 id
+   * 只有带正文的条目才有 —— 取件那一声（`inbox-taken`）因此不必、也无法拿它去认「这一把唤醒领的是
+   * 哪一句」，那是宿主自己那一套账要问的问题，而那一套账已经由「两张表都以 id 为键」回答了。
    *
    * `priority` 恒为 `low`：内循环只看 high，这种条目天然取不到。
    */
   export interface InboxKey {
-    messageId?: string;
     createdAt: string;
     priority: "low";
     content?: undefined;

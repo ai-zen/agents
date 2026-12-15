@@ -24,6 +24,29 @@ function hasToolCalls(m: AgentNS.Message): boolean {
 }
 
 /**
+ * 这一条被中断的 assistant，处置之后**还留得下来当一句回答吗**。
+ *
+ * 判据与「处置」是同一句，写在这一处是为了让两边问的是同一件事：内核 `repair()` 按它处置，
+ * 宿主装载时问「历史末尾还欠不欠一轮」问的也是它 —— 留得下来，它就是那一问的回答（末尾是答完了
+ * 的一条，不欠）；留不下来，末尾就回到那句还没人答的用户话（欠）。
+ *
+ * 四档判不出来就是要紧的那一档：`drop` 一条都不留；`keep` 只在确有内容时才留 —— 一个字都没吐
+ * 出来的那一条对模型没有信息量，部分服务端还会直接报错（`reconcileAbortedMessages` 那一条）；
+ * 带工具调用的那一条不是「答话」（它那一轮归 `reconcileAbortedToolRounds`）；已经被判出列
+ * （`omit`）的不复活。
+ */
+export function keepsAbortedAnswer(
+  message: AgentNS.Message,
+  strategy: AbortedMessageStrategy,
+): boolean {
+  if (message.role !== AgentNS.Role.Assistant) return false;
+  if (hasToolCalls(message)) return false;
+  if (message.omit === true) return false;
+  if (strategy === "drop") return false;
+  return hasContent(message) || hasText(message.reasoning?.text);
+}
+
+/**
  * 处置「被中断的 assistant 消息」：用户按下中断时已经输出的那半截思考与回答，还要不要留在
  * 上下文里。
  *
