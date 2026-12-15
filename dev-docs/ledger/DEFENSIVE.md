@@ -48,7 +48,7 @@
 | 2 | `packages/sdk/src/session/Session.ts:440-456` `message-changed` 的 `upsert` catch | 定稿那一拍（工具回执、最终回话、状态）改写库里的消息行失败时，只写一行 stderr | 库里那一行还是改写前的样子（半截正文、`pending` 状态）。重启之后历史长得跟用户在屏幕上看到的不一样，而屏幕上没有任何提示 | 进通知域：码 `ledger-write-failed`，句「这一段有一条消息没写进库：重启之后它会是上一次的样子（会话 {sessionId}，消息 {messageId}）」，永久 | 高 |
 | 3 | `packages/sdk/src/session/Session.ts:813-833` `workspaceCwd` | 会话行指着的那条项目行在库里找不到时，退回 `process.cwd()`，只写一行 stderr | 这一段会话的**每一个工具**都在宿主进程自己的当前目录里读盘、写盘。界面上这一段的目录是用户的项目，实际不是 | 在造执行体那一步就抛 `not-found` / `workspace-missing`：「这一段会话挂的项目「{workspaceId}」在库里没有那一行，工具不知道该在哪个目录里干活」，让 `wake` 上抛；不许带着一个别人的目录跑 | 高 |
 | 4 | `packages/sdk/src/workspace/mentions.ts:144-148` `listIn(...).catch(() => undefined)` | `@` 那一份清单的后台扫描失败（读盘、权限、遍历中途抛）时把错误整个吞掉，`inFlight` 照旧摘掉 | 客户端此后每一秒问一次都拿到 `{state:"scanning"}`，问到上限之后拿一份**空清单**。用户以为这个项目里没有文件，实际是扫描根本没成 | 把失败存进那一格缓存，下一次 `listMentionFiles` 直接抛 `internal` / `mentions-scan-failed`：「读不完这个项目的文件清单：{reason}；`@` 这一次说不出有哪些文件」。文件开头那段注释写的正是这条判据，实现没有照它做 | 高 |
-| 5 | `packages/sdk/src/session/Sessions.ts:943-950` `createPeerSession` | 会话建成了、`post` 那一句没投出去（`sent.ok === false`）时只写一行 stderr，回执仍然是 `{ ok: true, sessionId }` | `create_session` 这把工具说「建了并给了它一句话」，后半截没成：那一段会话在等一句永远不会到的话 | 抛（`busy` / `input-paused`，或 `internal` / `peer-prompt-undelivered`）：「会话建出来了（{sessionId}），但这一句没投进去：{reason}」。`post_message` 那条路已经是这么报的 | 高 |
+| 5 | `packages/sdk/src/session/Sessions.ts:1001-1006` `openPeerSession` | 会话建成了、`post` 那一句没投出去（`sent.ok === false`）时只写一行 stderr，回执仍然是 `{ ok: true, sessionId }` | `create_session` 这把工具说「建了并给了它一句话」，后半截没成：那一段会话在等一句永远不会到的话 | 抛（`busy` / `input-paused`，或 `internal` / `peer-prompt-undelivered`）：「会话建出来了（{sessionId}），但这一句没投进去：{reason}」。`post_message` 那条路已经是这么报的 | 高 |
 
 ### 中
 

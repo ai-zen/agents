@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+### Removed
+
+- **The host no longer posts a child session's answer back to the session that created it, and the
+  four peer-session tools no longer promise that it will.** Whoever opened a session used to get
+  every answer it produced as an incoming message, and `post_message` answered `owned` (whether the
+  target is one the caller created) as the test for "the reply comes back to me on its own". Both
+  are gone. Communication is delivery only — post the message and be done with it; a result comes
+  back when the other side posts one (`prd/06-peer.md`), waiting is never part of it
+  (`prd/00-frame.md` rule 5), and lineage is for display, not for routing (`TRD.md`). Affects the
+  four tools (`create_session` / `post_message` / `read_session_status` / `wake_session`):
+  `post_message` now answers `{ accepted: true }` and nothing else on success, and the description
+  plus the result text of all four say what is true — nothing arrives on its own, `read_session_status`
+  is how you see what a session said, and a reply has to be asked for in the message itself.
+  Nothing on the host's procedure surface changes: `owned` only ever lived in a model-facing tool
+  result. What the child session said is still readable — `read_session_status` is a single check.
+
 ## [2.0.0-alpha.11] - 2026-12-09
 
 ### Added
