@@ -550,6 +550,7 @@ interface SettingRow {
   readonly key: string;
   readonly type: "boolean" | "number" | "string";
   readonly values?: readonly string[];
+  readonly range?: { readonly min?: number; readonly max?: number };
   readonly default: unknown;
   readonly label: string;
   readonly value: unknown;  // 覆盖后的值
