@@ -35,9 +35,7 @@ import {
 import type { App } from "../../app/App.js";
 import { assetTransportHooks } from "../../asset/transport.js";
 import { objectArg, stringArg } from "../builtin-tools/args.js";
-import { DEFAULT_GUARD_LINE } from "../guard/cells.js";
 import type { Permissions } from "../../definition/Permissions.js";
-import { hardLineOf } from "../guard/hardLine.js";
 import { assemble } from "../../workspace/Assembly.js";
 import { type SkillInfo, parseFrontmatter } from "./discover.js";
 
@@ -163,10 +161,10 @@ export function callSkillSubAgentTool(
         abortedToolRoundStrategy: strategies.toolRound,
         abortedToolRoundReason: strategies.toolRoundReason,
       });
-      // 技能这一格不读定义（它是一条 `SKILL.md`，没有定义行可读），所以取的是防护那一颗给的缺省硬线
-      // `DEFAULT_GUARD_LINE` —— 那个数归它（§4.2：缺省写清是谁的缺省，核心不再有一份自己的「出厂值」）。
-      // 这一条因此是一个常数，不随哪一份定义变：这一颗委派身上没有可读的定义。
-      child.use(hardLineOf(DEFAULT_GUARD_LINE, app.translator.t));
+      // 这一条没有硬线：技能委派身上没有定义可读（它是一条 `SKILL.md`），而那一格是模块认领的定义扩展
+      // （`TRD.md` §4.2：「不装哪个模块，它那几格就不存在」）。借防护那一颗的常数来替它装一条线，就是把
+      // 「装了才有」绕成「不装也有」；而问它装没装是让这一颗认识别人的名字（§6.5 / §9 末句）。
+      // 要线的路只有一条：让这一颗委派读一份定义（那就由定义那一格给）
       child.use(assetTransportHooks(app));
       return child;
     },
