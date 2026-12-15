@@ -24,11 +24,11 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
  * `config` 在依赖里、不在构造参数里：中断策略那三格是**全局配置值**，不是这一段会话解析出来的事实
  * （`model` / `params` / `tools` 那三格是，它们每一段都不一样）。造执行体那一刻从 `Config` 现读
  * 一次（`interruptStrategies()`），此后由 `Sessions.applyInterruptStrategies()` 在写配置那一刻就地
- * 赋到活物身上 —— 两处读的都是配置那一份，这里不存第二份快照。
+ * 赋到活物身上 —— 两处读的都是设置那一份（`app.settings`），这里不存第二份快照。
  */
 export type SessionDeps = Pick<
   App,
-  "sessions" | "store" | "assets" | "config" | "rows" | "events" | "clock" | "ids" | "log"
+  "sessions" | "store" | "assets" | "config" | "settings" | "rows" | "events" | "clock" | "ids" | "log"
 >;
 
 /**
@@ -118,7 +118,7 @@ export class Session {
     // 而出厂值是 `keep` / `fill`，于是「配置写着保留、跑起来把那半截丢掉」，这一片修的就是它。
     // 之后改配置不必重建执行体：`Sessions.applyInterruptStrategies()` 就地改这三格，
     // 内核每一批取件的开头现读它们（`Agent.ts:1386` 那一次 `repair()`，读在 `:1443-1446`）。
-    const strategies = app.config.interruptStrategies();
+    const strategies = app.settings.interruptStrategies();
     this.templateCount = template.length;
     this.agent = new Agent({
       model,

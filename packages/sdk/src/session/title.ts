@@ -24,7 +24,7 @@ import { blocksOf } from "./updates.js";
 
 export type TitleDeps = Pick<
   App,
-  "sessions" | "store" | "config" | "definitions" | "assets" | "clock" | "ids" | "log" | "fetch"
+  "sessions" | "store" | "config" | "settings" | "definitions" | "assets" | "clock" | "ids" | "log" | "fetch"
 >;
 
 /** 交给模型的是最近这么多个字符的正文 */
@@ -102,7 +102,7 @@ export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleO
  */
 function due(app: TitleDeps, row: SessionRow): boolean {
   // 关掉这一格就不发那次请求。只认 `false`：缺格的老配置按出厂的样子跑（判据在 `Config.autoTitle`）
-  if (!app.config.autoTitle) return false;
+  if (!app.settings.autoTitle) return false;
   if (row.nameSource !== "default") return false;
   // 占位名就是建行那一刻的时刻串；名字已经被人换过的话，这一格对不上，也就不该再动它
   if (row.name !== new Date(row.createdAt).toISOString()) return false;
@@ -128,7 +128,7 @@ function due(app: TitleDeps, row: SessionRow): boolean {
 async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
   // 哪一台模型起这个名：配置里点名了就用它（旧版 `auto-name.ts:179` 的 `namingModel ?? defaultModel`），
   // 没点名就按三级解析（行上那台 > 全局默认）。两处都用同一个读口造模型与参数。
-  const naming = app.config.namingModel;
+  const naming = app.settings.namingModel;
   // 出网标识带的是被起名的那一段的 id：起名也是这段会话的事，与它的 Agent 用同一串 —— 服务方那一侧
   // 看到的是同一段上下文的附带请求，能命中同一份前缀缓存（旧版 `host/src/modules/session/auto-name.ts:186-198`
   // 给 `createClient` 的就是 `sessionId`）

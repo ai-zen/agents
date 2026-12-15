@@ -23,7 +23,6 @@ import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
-import { emitFact } from "../app/events.js";
 import {
   definitionOrThrow,
   definitionToAdd,
@@ -140,8 +139,6 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
       await app.definitions.write(agentId, undefined);
       if (app.settings.defaultAgent === agentId) {
         await app.settings.reset("defaultAgent");
-        // 这一声与配置面那几笔同一格（过渡期仍叫 `config.changed`）：读着那一份快照的人靠它失效
-        emitFact(app.events, { name: "config.changed", configFile: app.paths.settingsFile });
       }
       return { agentId };
     },

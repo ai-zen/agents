@@ -145,7 +145,7 @@ export function callSkillSubAgentTool(
       // 不摘的话一次委派里还能再委派，一层套一层没有尽头（旧版同一处 `skillTools.ts:178-180`）
       const tools = assembly.tools.filter((tool) => tool.name !== CALL_SKILL_SUB_AGENT_TOOL);
 
-      const strategies = app.config.interruptStrategies();
+      const strategies = app.settings.interruptStrategies();
       const child = new Agent({
         // 身份就是目录名：诊断与事件里看得出这一趟是哪个技能在跑
         id: skill.id,

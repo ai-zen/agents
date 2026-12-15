@@ -38,7 +38,7 @@ import { describe } from "../../app/document.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 
 /** 这个模块从根上取的那几格：投递要会话域，输出上限与中断策略要配置（每次现读，不在构造时抄一份） */
-export type AsyncTasksDeps = Pick<App, "config" | "sessions" | "log">;
+export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log">;
 
 /**
  * `setTimeout` 能吃下的最大延时（2^31-1 毫秒）。再长它**立刻**触发（溢出成负数），于是一次跨月的定时
@@ -104,7 +104,7 @@ export class AsyncTasks {
           tool: ASYNC_EXEC_TOOL,
           result,
           // 上限现读：用户改完配置，此后回来的结果按新的那一份折（不在构造时抄一份）
-          limit: this.app.config.maxToolOutput,
+          limit: this.app.settings.maxToolOutput,
         });
         await this.deliver({
           sessionId,

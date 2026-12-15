@@ -83,7 +83,7 @@ export class ReadTool implements Tool {
    * 而模型手里已经有 `range` 这一个入口。
    */
   private async guard(text: string, statsLine: string): Promise<string> {
-    const limit = this.deps.config.maxToolOutput;
+    const limit = this.deps.settings.maxToolOutput;
     return await guardOutput({
       tool: "read",
       content: text,

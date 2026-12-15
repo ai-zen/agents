@@ -33,7 +33,7 @@ export class LsTool implements Tool {
     try {
       const entries = await readdir(resolveIn(ctx.cwd, path));
       const json = JSON.stringify(entries);
-      const limit = this.deps.config.maxToolOutput;
+      const limit = this.deps.settings.maxToolOutput;
       return await guardOutput({
         tool: "ls",
         content: json,

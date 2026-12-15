@@ -56,27 +56,27 @@ export function createTranslator(
  * 「语言每次现读」的那一个读法：`configTranslator`（默认实现）与根上那一格
  * （`app.translator`，`i18n/Translations.ts`）都从这里取同一句「到时候问谁」。
  *
- * 单拎出来是因为它必须只有一处：两处各抄一遍 `() => languageOf(config.language, log)` 的那一天，
+ * 单拎出来是因为它必须只有一处：两处各抄一遍 `() => languageOf(settings.language, log)` 的那一天，
  * 一处被改成读快照、另一处没动，这台宿主上就有两种翻译口，而它们的分歧只会在用户改完语言之后
  * 才看得见。
  */
-export function languageReaderOf(config: { readonly language: string }, log: Log): () => Language {
-  return () => languageOf(config.language, log);
+export function languageReaderOf(settings: { readonly language: string }, log: Log): () => Language {
+  return () => languageOf(settings.language, log);
 }
 
 /**
- * 配置那一格现读着造一个翻译函数 —— i18n 这一份的**默认实现**（`TRD.md` §12 那一档：给装配方与
+ * 现读着造一个翻译函数 —— i18n 这一份的**默认实现**（`TRD.md` §12 那一档：给装配方与
  * 不接根的地方用；本仓根上的那一格是 `app.translator`，两者走同一句 {@link languageReaderOf}）。
  *
- * 收的是一个「交得出 `language` 这一格」的对象，不是 `Config` 本身：这一域不知道配置是怎么读出来的，
- * 也就不跟着配置域一起动。留成这一格之后，`config.update` 写完的下一句话就走新语言 —— 调用点在
- * 每一次渲染时都重新问这一格。
+ * 收的是一个「交得出 `language` 这一格」的对象（根的 `app.settings` 交得出来），不是 `Settings` 本身：
+ * 这一域不知道设置是怎么读出来的，也就不跟着那一域一起动。留成这一格之后，`settings.set` 写完的
+ * 下一句话就走新语言 —— 调用点在每一次渲染时都重新问这一格。
  */
 export function configTranslator(
-  config: { readonly language: string },
+  settings: { readonly language: string },
   log: Log,
 ): Translator {
-  return createTranslator(languageReaderOf(config, log), log);
+  return createTranslator(languageReaderOf(settings, log), log);
 }
 
 /**

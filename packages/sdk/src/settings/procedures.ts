@@ -16,12 +16,15 @@
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
+import { asArray, asRecord, textOf } from "../app/document.js";
+import { HostError } from "../link/hostError.js";
 import { procedure, type HandlersOf } from "../link/Procedures.js";
 
 const settingRowSchema = z.object({
   key: z.string(),
   type: z.enum(["boolean", "number", "string"]),
   values: z.array(z.string()).optional(),
+  range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
   default: z.unknown(),
   label: z.string(),
   value: z.unknown(),
@@ -54,9 +57,64 @@ export function settingsHandlers(app: App): HandlersOf<typeof settingsProcedures
     "settings.get": () => ({ settings: [...app.settings.rows()] }),
 
     "settings.set": async ({ key, value }) => {
-      if (value === null) await app.settings.reset(key);
-      else await app.settings.write(key, value);
+      if (value === null) {
+        await app.settings.reset(key);
+      } else {
+        assertReference(app, key, value);
+        await app.settings.write(key, value);
+      }
       return { settings: [...app.settings.rows()] };
     },
   };
+}
+
+/**
+ * 五格默认项的**引用校验**（`TRD.md` §18.4）：「这一格指的东西在不在」不是这一格的性质，是这一次写入的
+ * 处境 —— 所以它不写进登记、也不在 `Settings` 那一域（那里不认识助手定义与模型），落在写口这一层：
+ * 按登记校验之后问一句，指不到就拒。
+ *
+ * 指不到时不写：写进去的话，下一次建会话会在解析模型那一步失败，而界面上看不出原因（旧版那一句
+ * `setDefaults` 的注释是同一件事）。清空（`null`）不校验 —— 清空之后没有指向，也就没有指错。
+ *
+ * 这五格是核心自己的设置，所以判据也在核心自己这一层；模型与图片模型那两份数据第二期会进 `Store`，
+ * 到那时这三句问的是库（判据与业务码一字不改）。
+ */
+function assertReference(app: App, key: string, value: unknown): void {
+  if (typeof value !== "string") return;
+
+  if (key === "defaultAgent") {
+    if (app.definitions.list().some((definition) => definition.id === value)) return;
+    throw new HostError(
+      "invalid-params",
+      "default-agent-missing",
+      `这份数据根上没有助手定义「${value}」（agents/${value}.json）`,
+      { entity: "agentDefinition", agentDefinitionId: value },
+    );
+  }
+
+  const document = app.config.read();
+  if (key === "defaultImageModel") {
+    if (hasId(document.imageModels, value)) return;
+    throw new HostError(
+      "invalid-params",
+      "default-image-model-missing",
+      `配置里没有 id 为「${value}」的图片模型`,
+      { entity: "imageModel", imageModelId: value },
+    );
+  }
+
+  if (key === "defaultModel" || key === "defaultMigrationModel" || key === "namingModel") {
+    if (hasId(document.models, value)) return;
+    throw new HostError(
+      "invalid-params",
+      "default-model-missing",
+      `配置里没有 id 为「${value}」的模型`,
+      { entity: "model", modelId: value },
+    );
+  }
+}
+
+/** 那一格里有没有这个 id（不是数组时按空表算，与 `Config.reload()` 同一判据） */
+function hasId(value: unknown, id: string): boolean {
+  return asArray(value).some((row) => textOf(asRecord(row).id) === id);
 }

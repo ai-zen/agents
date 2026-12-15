@@ -47,11 +47,6 @@
         "input": "object{agentId:string,change:borrowed}",
         "output": "object{definition:borrowed}"
       },
-      "config.defaults.update": {
-        "kind": "mutation",
-        "input": "object{defaultAgent?:nullable<string>,defaultImageModel?:nullable<string>,defaultMigrationModel?:nullable<string>,defaultModel?:nullable<string>,namingModel?:nullable<string>}",
-        "output": "object{config:borrowed}"
-      },
       "config.endpoints.create": {
         "kind": "mutation",
         "input": "object{endpoint:borrowed}",
@@ -110,11 +105,6 @@
       "config.models.update": {
         "kind": "mutation",
         "input": "object{change:borrowed,id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.update": {
-        "kind": "mutation",
-        "input": "object{abortedMessageStrategy?:enum(drop|keep),abortedToolRoundStrategy?:enum(drop|fill),autoTitle?:boolean,language?:enum(en|zh),maxToolOutput?:number}",
         "output": "object{config:borrowed}"
       },
       "form.answer": {
@@ -285,12 +275,12 @@
       "settings.get": {
         "kind": "query",
         "input": "void",
-        "output": "object{settings:array<object{default:unknown,key:string,label:string,type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+        "output": "object{settings:array<object{default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
       },
       "settings.set": {
         "kind": "mutation",
         "input": "object{key:string,value:unknown[custom]}",
-        "output": "object{settings:array<object{default:unknown,key:string,label:string,type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+        "output": "object{settings:array<object{default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
       },
       "workspace.ensure": {
         "kind": "mutation",

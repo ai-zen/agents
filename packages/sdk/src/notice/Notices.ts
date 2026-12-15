@@ -34,7 +34,7 @@ export class Notices {
    * 一域一个 `t` 让那几处读起来就是「这一域说人话的那一句」。值不是抄来的：它就是
    * `app.translator.t` 那一个函数本身，改语言之后两处一起换。
    *
-   * 这里会出什么错：把 `app.config.language` 的**值**在构造器里抄成一个字段再交给 `createTranslator`
+   * 这里会出什么错：把 `app.settings.language` 的**值**在构造器里抄成一个字段再交给 `createTranslator`
    * —— 那份快照要到重启才换。这一格在构造器里取是安全的，正因为它取到的是函数，不是值。
    */
   readonly t: Translator;

@@ -249,10 +249,10 @@ export class App {
   /**
    * 文案域（`TRD.md` §3.1 的域表）：`app.translator.t(中文, params?)` 是全仓唯一的那一句翻译口。
    *
-   * 语言在**每一次调用**时从 `config.language` 现读（`app/i18n/Translations.ts`），所以配置里改完
+   * 语言在**每一次调用**时从 `settings.language` 现读（`app/i18n/Translations.ts`），所以设置里改完
    * 语言之后落库的下一句就是新语言 —— 这一格不是快照，不许包成静态的。
    *
-   * 造在配置之后：它只读配置那一格（与一个日志去处），不碰库、不碰盘。
+   * 造在设置之后：它只读设置那一格（与一个日志去处），不碰库、不碰盘。
    */
   readonly translator: Translations;
   readonly definitions: Definitions;
@@ -351,18 +351,12 @@ export class App {
     registerCoreSettings(this.settings, this.seed.config);
     // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
     // 都来自交进来的那一份，不是一个常量
-    this.config = new Config(
-      deps.config,
-      this.seed.config,
-      this.log,
-      this.paths.configFile,
-      this.settings,
-    );
+    this.config = new Config(deps.config, this.seed.config, this.log, this.paths.configFile);
     // 文案那一格只读配置与日志：造在配置之后、通知与表单之前（那两处的翻译口都从这一格取）。
     // 构造器里只装一句「到时候问谁」，不含任何一处语言的值
     this.translator = new Translations(this);
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
-    this.imageModels = new Images(this.config);
+    this.imageModels = new Images(this.config, this.settings);
     // 定义行那一袋扩展格按认领表读（`app.rows`）：这里递的是登记表本身，插件装上之前它是空的 ——
     // 所以定义要等插件装完之后才读（`start()` 那一趟），那正是装配的次序
     this.definitions = new Definitions({ paths: this.paths, log: this.log, rows: this.rows });

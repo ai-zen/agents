@@ -13,11 +13,10 @@
  * 与磁盘合并、落盘、重读四件事都在那里做完，过程一律不自己写文件（旧版 `GeneralConfig.write` 是
  * 同一处口径）。
  *
- * 模块自己的那几格与偏好那半边都不在这里了（`TRD.md` §18）：偏好（语言、自动起名、工具输出上限、中断策略
- * 两项、五个默认项）是 `settings` 那一域的事，值只有一个来路（`app.settings`，缺省写在登记那一处）；那几格
- * 的旧读口（`defaultModel` / `language` / `autoTitle` / `interruptStrategies` …）暂时还挂在这一份上，但
- * 它们只是转问 `settings` —— 一处值，不是两份状态，过渡在第二期收掉。这一份留下的是三份**实体**数据
- * （端点 / 文本模型 / 图片模型）与 `config.json` 那一份文档。
+ * 偏好那半边**不在这一份上**（`TRD.md` §18）：语言、自动起名、工具输出上限、中断策略两项与五个默认项
+ * 都是设置，读它只走 `app.settings`（那一域 `settings/Settings.ts`，缺省写在登记那一处）—— 这一份一个
+ * 偏好读口都没有，也不转手。这里留的是三份**实体**数据（端点 / 文本模型 / 图片模型）与 `config.json`
+ * 那一份文档。
  *
  * `config.json` 里那几个旧位置（`language`、`autoTitle`…）这一期已经不读了，但它们仍算「认得的格」
  * （`CORE_CONFIG_FIELDS`）—— 第三期迁移之前它们是死字节：读取处会当它们是未知格而点名，而它们确实是
@@ -32,7 +31,6 @@ import { GENERATION_FIELD, ownGenerationProblem, stamped } from "../app/generati
 import type { Log } from "../app/ports.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
-import type { InterruptStrategies, Settings } from "../settings/Settings.js";
 import { normalizeConfig } from "./normalize.js";
 
 /**
@@ -210,12 +208,6 @@ export class Config {
      * 2026-12-15 定的）。构造点只有 `App` 一处，代价就那一行。
      */
     private readonly at: string,
-    /**
-     * 设置那一域（`app.settings`）：偏好那几格的**唯一**来路。这一份保留的旧读口只是转问它（
-     * `defaultModel` / `defaultAgent` / `language` / `autoTitle` / `maxToolOutput` / `interruptStrategies`）
-     * —— 过渡，第二期把它们送上 `Settings` 自己那几格（`TRD.md` §18.1）。
-     */
-    private readonly settings: Settings,
   ) {}
 
   /**
@@ -369,11 +361,6 @@ export class Config {
     );
   }
 
-  /** 会话没有覆盖、定义也没有绑定时用它的那一台；没指就是 null（过渡：转问设置那一域） */
-  get defaultModel(): string | null {
-    return this.settings.defaultModel;
-  }
-
   /**
    * `imageModels` 这一格：图片模型那几条，按文件里的次序。
    *
@@ -388,12 +375,6 @@ export class Config {
   get imageModels(): readonly ConfigImageModel[] {
     return this.imageModelsValue;
   }
-
-  /** 点名画图时用哪一条图片模型（`defaultImageModel`）；没指就是 null */
-  get defaultImageModel(): string | null {
-    return this.settings.defaultImageModel;
-  }
-
   /**
    * 按 id 取一个端点。
    *
@@ -404,37 +385,6 @@ export class Config {
   endpoint(id: string): ConfigEndpoint | undefined {
     return this.endpoints.get(id);
   }
-
-  /** 新建会话不指名助手时跑哪一条定义；没指就是 null */
-  get defaultAgent(): string | null {
-    return this.settings.defaultAgent;
-  }
-
-  /** 起名那一趟点名的模型 id；没指就是 null（按三级解析落到全局默认） */
-  get namingModel(): string | null {
-    return this.settings.namingModel;
-  }
-
-  /** 当前语言的标签（登记里那一列之一，缺省是出厂那一门） */
-  get language(): string {
-    return this.settings.language;
-  }
-
-  /** 一次工具调用交回给模型的正文上限（字符数） */
-  get maxToolOutput(): number {
-    return this.settings.maxToolOutput;
-  }
-
-  /** 自动起名那一格：开还是关 */
-  get autoTitle(): boolean {
-    return this.settings.autoTitle;
-  }
-
-  /** 中断策略三项（两项是设置，第三项是内核那一句） */
-  interruptStrategies(): InterruptStrategies {
-    return this.settings.interruptStrategies();
-  }
-
   /**
    * 按 id 取一条模型，连同它指向的端点。`undefined` 有三种来路，对调用方是同一件事：这个 id 用不了。
    * 三种：没有这个 id、它指向的端点没有登记、那个端点没有地址。

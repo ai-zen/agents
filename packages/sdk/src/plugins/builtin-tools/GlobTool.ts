@@ -65,7 +65,7 @@ export class GlobTool implements Tool {
 
   /** 结果 JSON 超限时落盘成 `result.json`，正文换成警告 + 头部预览 */
   private async protect(json: string): Promise<string> {
-    const limit = this.deps.config.maxToolOutput;
+    const limit = this.deps.settings.maxToolOutput;
     return await guardOutput({
       tool: "glob",
       content: json,

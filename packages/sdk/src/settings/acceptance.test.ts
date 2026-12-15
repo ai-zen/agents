@@ -122,6 +122,18 @@ describe("设置这一域装进一台真根", () => {
     expect(app.settings.read<string>("language")).toBe("en");
   });
 
+  it("settings.get：数字那一格带着它的范围上线（`maxToolOutput` 有 `{ min: 1 }`，一列里挑的那种没有）", async () => {
+    const { app } = await testbed("");
+    const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
+
+    const maxToolOutput = settings.find((row) => row.key === "maxToolOutput");
+    expect(maxToolOutput?.range).toEqual({ min: 1 });
+    // 取值集合那一格（`language`）不是范围，它只有 `values`
+    const language = settings.find((row) => row.key === "language");
+    expect(language?.range).toBeUndefined();
+    expect(language?.values).toEqual(["en", "zh"]);
+  });
+
   it("不装 auto-refresh：它那一格不在表里；文件里写了它 → 被点名成未知键（一次）", async () => {
     const { app, warnings } = await testbed('{\n  "autoRefreshTools": "off"\n}\n');
     const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
@@ -224,17 +236,18 @@ describe("坏文件", () => {
   }, 30_000);
 });
 
-describe("过渡：客户端还在调的那两条 config.*", () => {
-  it("config.get 交回的那一份里，偏好那几格是设置里的值（config.json 里那份旧的没人读了）", async () => {
-    // config.json 里写着 language: "en"（旧位置）；settings.json 里写着 zh
+describe("`config.get` 只交清单；偏好走 `settings.get`", () => {
+  it("`config.get` 交回的就是 `config.json` 那一份：不把设置里那几格摊上来", async () => {
+    // config.json 里写着 language: "en"（那是它的旧位置，现在没人读）；settings.json 里写着 zh
     const { app } = await testbed('{\n  "language": "zh"\n}\n', [], {
       version: 2,
       language: "en",
       autoTitle: true,
     });
-    const config = (await coreHandlers(app)["config.get"](undefined, { app })).config;
 
-    expect(config.language).toBe("zh");
+    const config = (await coreHandlers(app)["config.get"](undefined, { app })).config;
+    expect(config).toEqual(app.config.read());
+    // 偏好那一格的真值在设置里，`config.get` 不替它转手
     expect(app.settings.read<string>("language")).toBe("zh");
   });
 
@@ -251,14 +264,44 @@ describe("过渡：客户端还在调的那两条 config.*", () => {
     expect(settingsWrite[0]).toBe("{\n}\n");
     expect(app.settings.read<string | null>("defaultModel")).toBeNull();
   });
+});
 
-  it("config.update 写的那五格落在 settings.json 上，不是 config.json 上", async () => {
-    const { app, settingsWrite } = await testbed("", [], { version: 2, language: "en" });
-    const config = (await coreHandlers(app)["config.update"]({ language: "zh" }, { app })).config;
+describe("五格默认项的引用校验（`TRD.md` §18.4）", () => {
+  it("指着一个不在的模型 / 图片模型 / 助手定义：拒（说清是哪一格），设置一个字没写", async () => {
+    const { app, settingsWrite } = await testbed("", [], {
+      version: 2,
+      endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
+      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
+      imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
+    });
+    const handlers = settingsHandlers(app);
 
-    expect(settingsWrite).toHaveLength(1);
-    expect(settingsWrite[0]).toContain('"language": "zh"');
-    expect(config.language).toBe("zh");
-    expect(app.settings.read<string>("language")).toBe("zh");
+    await expect(
+      handlers["settings.set"]({ key: "defaultModel", value: "nope" }, { app }),
+    ).rejects.toMatchObject({ category: "invalid-params", code: "default-model-missing" });
+    await expect(
+      handlers["settings.set"]({ key: "namingModel", value: "nope" }, { app }),
+    ).rejects.toMatchObject({ code: "default-model-missing" });
+    await expect(
+      handlers["settings.set"]({ key: "defaultMigrationModel", value: "nope" }, { app }),
+    ).rejects.toMatchObject({ code: "default-model-missing" });
+    await expect(
+      handlers["settings.set"]({ key: "defaultImageModel", value: "nope" }, { app }),
+    ).rejects.toMatchObject({ code: "default-image-model-missing" });
+    await expect(
+      handlers["settings.set"]({ key: "defaultAgent", value: "nope" }, { app }),
+    ).rejects.toMatchObject({ code: "default-agent-missing" });
+    expect(settingsWrite).toEqual([]);
+
+    // 指着真有的那一条：照写（引用校验只拦「指不到」）
+    await handlers["settings.set"]({ key: "defaultModel", value: "m" }, { app });
+    expect(app.settings.read<string | null>("defaultModel")).toBe("m");
+  });
+
+  it("清空（`null`）不校验：清空之后没有指向，也就没有指错", async () => {
+    const { app } = await testbed('{\n  "defaultModel": "m"\n}\n');
+    await settingsHandlers(app)["settings.set"]({ key: "defaultModel", value: null }, { app });
+
+    expect(app.settings.read<string | null>("defaultModel")).toBeNull();
   });
 });

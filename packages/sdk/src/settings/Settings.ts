@@ -68,6 +68,7 @@ export interface SettingRow {
   readonly key: string;
   readonly type: SettingType;
   readonly values?: string[];
+  readonly range?: { readonly min?: number; readonly max?: number };
   readonly default: unknown;
   readonly label: string;
   readonly value: unknown;
@@ -145,6 +146,7 @@ export class Settings {
       key: entry.key,
       type: entry.type,
       ...(entry.values === undefined ? {} : { values: [...entry.values] }),
+      ...(entry.range === undefined ? {} : { range: entry.range }),
       default: entry.default,
       label: entry.label,
       value: this.values.get(entry.key),

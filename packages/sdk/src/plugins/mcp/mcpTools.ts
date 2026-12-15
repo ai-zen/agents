@@ -72,7 +72,7 @@ const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
  *
  * 没有 `mcp` 这一格：`App` 不为哪个模块开字段（`TRD.md` §9 末句），连接表按名字取（{@link connectionsOf}）。
  */
-export type McpToolDeps = Pick<App, "config" | "assets" | "module" | "clock">;
+export type McpToolDeps = Pick<App, "config" | "settings" | "assets" | "module" | "clock">;
 
 /**
  * 本模块那一份连接表（`app.mcp` 的 `connections`）：**每次用的时候从根上现取**，不抄进工具实例。
@@ -756,7 +756,7 @@ async function protectCallOutput(
   output: McpCallOutput,
   deps: McpToolDeps,
 ): Promise<AgentNS.ToolResult> {
-  const limit = deps.config.maxToolOutput;
+  const limit = deps.settings.maxToolOutput;
   const { sections, fullText, chars, isError } = output;
 
   const guarded = await guardOutput({

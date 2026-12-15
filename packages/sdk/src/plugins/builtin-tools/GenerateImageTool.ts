@@ -103,7 +103,7 @@ export class GenerateImageTool implements Tool {
       return "generate_image: no image model is configured (imageModels is empty in the configuration), so there is nothing to draw with. Add an image model to the configuration first";
     }
     // 点名的 id 与默认那一格都可能指不到：前者是模型自己填错了，后者是用户删掉了那一条而默认格还指着它
-    const wanted = stringArg(args, "model") ?? this.deps.config.defaultImageModel;
+    const wanted = stringArg(args, "model") ?? this.deps.settings.defaultImageModel;
     const imageModel = images.pick(wanted);
     if (imageModel === undefined) {
       return `generate_image: image model "${wanted}" does not exist. Available image models: ${imageModels

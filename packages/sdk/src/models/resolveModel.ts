@@ -23,7 +23,7 @@ import { newProviderSessionId } from "./clientInfo.js";
 import { HostError } from "../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 
-export type ModelDeps = Pick<App, "config" | "definitions" | "assets" | "log" | "fetch">;
+export type ModelDeps = Pick<App, "config" | "settings" | "definitions" | "assets" | "log" | "fetch">;
 
 export interface ModelRequest {
   /** 会话行上的覆盖；null 与不传是同一件事 */
@@ -92,7 +92,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     );
   }
 
-  const fallback = app.config.defaultModel;
+  const fallback = app.settings.defaultModel;
   if (fallback !== null) {
     return at(app, `配置里的 defaultModel`, fallback, thinkingLevel, request.providerSessionId);
   }

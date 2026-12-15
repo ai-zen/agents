@@ -49,7 +49,7 @@ export class ExecTool implements Tool {
     return await commandOutputContent({
       tool: "exec",
       result,
-      limit: this.deps.config.maxToolOutput,
+      limit: this.deps.settings.maxToolOutput,
     });
   }
 }

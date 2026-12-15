@@ -128,7 +128,7 @@ export async function runOneShot(
 
   // 中断策略三项与一段会话同一个读数（`Session` 的构造里也是这一处）：配置写着保留，这一台就把
   // 被中断的那半截留在记忆里 —— 它跑完就散，那半截只在这一次的返回值里
-  const strategies = app.config.interruptStrategies();
+  const strategies = app.settings.interruptStrategies();
   const agent = new Agent({
     model: resolved.model,
     params: resolved.params,

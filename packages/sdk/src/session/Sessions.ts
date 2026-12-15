@@ -45,6 +45,7 @@ export type SessionsDeps = Pick<
   | "fetch"
   | "workspaces"
   | "config"
+  | "settings"
   | "definitions"
   | "assets"
   | "notices"
@@ -806,6 +807,7 @@ export class Sessions {
       sessions: this,
       store: this.app.store,
       config: this.app.config,
+      settings: this.app.settings,
       definitions: this.app.definitions,
       assets: this.app.assets,
       clock: this.app.clock,
@@ -824,7 +826,7 @@ export class Sessions {
    * - `modelId`：这一段自己的模型覆盖（三级解析的第一级）；不给就是 `null`（跟随定义/全局）；
    * - `lineage`：谁开的这一段。`null`（缺省）是用户建的；给一个会话 id 就是那段会话开的子会话。
    *   它只影响装配（`child` 那一支的手上没有 `create_session`），不在这里拦任何调用；
-   * - `agentId`：跑这一段的助手。不给就取配置里那条默认助手（`config.defaultAgent`，那条定义真的
+   * - `agentId`：跑这一段的助手。不给就取设置里那条默认助手（`settings.defaultAgent`，那条定义真的
    *   在才算，见 {@link agentOf}）；那一格空着、或者它指的那条定义不在（手改 `config.json` 才
    *   会出现，写面已经校过）时退回占位 id，建会话不因此失败 —— 占位 id 在盘上没有文件，唤醒时按
    *   「定义不在」处置：空提示词、权限 `DENY_ALL`；
@@ -904,8 +906,8 @@ export class Sessions {
    * 会把它报成「这条助手不在」，唤醒那一步则按「定义不在」处置，见 `bootstrap`），没指名就取
    * 配置里的默认助手。
    *
-   * 为什么这一格要有读者：`config.defaultAgent` 此前只有两个读者 —— 写面校验
-   *（`config/procedures.ts` 的 `defaultsPatch`）与删定义时清掉那一格
+   * 为什么这一格要有读者：`settings.defaultAgent` 此前只有两个读者 —— 写口的引用校验
+   *（`settings/procedures.ts` 的 `assertReference`）与删定义时清掉那一格
    *（`definition/procedures.ts` 的 `config.agents.delete`），运行期一个都没有。于是
    * `session.create` 不传 `agentId` 建出来的那一段恒为「空提示词 + 四维全拒」：模型点什么工具都是
    * 「未知工具」，而配置里那一行明明说着该用哪条助手。旧版没有这个形状 —— 那一版 `agentId` 是必填
@@ -940,7 +942,7 @@ export class Sessions {
     const asked = textOf(named);
     if (asked !== undefined) return { agentId: asked, placeholder: false };
 
-    const configured = this.app.config.defaultAgent;
+    const configured = this.app.settings.defaultAgent;
     if (configured !== null && this.app.definitions.get(configured) !== undefined) {
       return { agentId: configured, placeholder: false };
     }
@@ -1293,7 +1295,7 @@ export class Sessions {
    * 执行体可赋（`wake` 里那个 `catch` 会把它摘掉），跳过它。
    */
   async applyInterruptStrategies(): Promise<number> {
-    const strategies = this.app.config.interruptStrategies();
+    const strategies = this.app.settings.interruptStrategies();
     let applied = 0;
     for (const [id, live] of this.live) {
       // 那一段没装起来（装配失败、还没来得及摘）：没有 agent 可赋，跳过。这一趟要走过整张表，
@@ -1489,6 +1491,7 @@ export class Sessions {
         store: this.app.store,
         assets: this.app.assets,
         config: this.app.config,
+        settings: this.app.settings,
         // 行过线时要抬的那几格由模块认领（`app/rows`）：这一格给的是登记表本身，不是算好的结果
         rows: this.app.rows,
         // 总线：这一段身上发生的事由 `attach()` 那几折翻成根上的名字

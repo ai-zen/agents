@@ -52,7 +52,7 @@ export function subAgentTool(app: App, sub: SubAgent): Tool {
         shape: "subagent",
       });
 
-      const strategies = app.config.interruptStrategies();
+      const strategies = app.settings.interruptStrategies();
       const child = new Agent({
         id: sub.id,
         model,

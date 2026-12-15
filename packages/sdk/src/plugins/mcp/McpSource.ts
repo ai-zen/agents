@@ -58,7 +58,7 @@ import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.
  * 清单与连接表没有单独的格子：它们是本模块那一份服务上的两件（`app.mcp` 的 `config` 与
  * `connections`），按名字取（`Mcp.of`）—— `App` 不为哪个模块开字段（§9 末句）。
  */
-export type McpSourceDeps = Pick<App, "config" | "assets" | "module" | "clock" | "log">;
+export type McpSourceDeps = Pick<App, "config" | "settings" | "assets" | "module" | "clock" | "log">;
 
 /** 一台宿主一份：它由来源那一颗插件（`plugins/mcp/McpServers.ts`）在安装时登记一次 */
 export function mcpSource(app: McpSourceDeps): Source {

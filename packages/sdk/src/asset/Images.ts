@@ -11,9 +11,13 @@
  * `reference/agents/packages/sdk/src/tools/builtin/GenerateImageTool.ts:126-134` 的同一套挑法）。
  */
 import type { Config, ConfigImageModel } from "../config/Config.js";
+import type { Settings } from "../settings/Settings.js";
 
 export class Images {
-  constructor(private readonly config: Config) {}
+  constructor(
+    private readonly config: Config,
+    private readonly settings: Settings,
+  ) {}
 
   /** 配着的图片模型，按配置里的次序 */
   get models(): readonly ConfigImageModel[] {
@@ -27,7 +31,7 @@ export class Images {
    * 那是用户配置里的事实，调用那一侧回一句说得清的话，不在这里替他挑一台替身。
    */
   pick(id: string | null): ConfigImageModel | undefined {
-    const wanted = id ?? this.config.defaultImageModel;
+    const wanted = id ?? this.settings.defaultImageModel;
     return wanted === null ? this.models[0] : this.models.find((one) => one.id === wanted);
   }
 }
