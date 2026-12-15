@@ -12,10 +12,15 @@
  * 这里会出什么错：把一条读坏的文件当成一条空定义放进表里，指名用它的会话于是悄悄落到全局默认，
  * 而用户以为自己绑的那一条生效了。
  *
- * 读面是三层，因为读的人有三种：运行时只要那几格（`AgentDefinition`：绑的模型、四维权限、两条
- * 用量线）；客户端的编辑器要**整份文档**（名字、提示词、`custom`、时间戳一格都不能少 —— 丢了
- * 再存回来就是把用户没看见的那几格删掉）；唤醒一段会话要的是「那几格 + 这条定义里的提示词」
- *（{@link Definitions.refresh} 交回的那一份）。三份都由同一次 `readOne` 拆出来，不各自读一遍文件。
+ * 读面是三层，因为读的人有三种：运行时只要那几格（`AgentDefinition`：绑的模型、四维权限，加上
+ * 模块认领的那一袋扩展格 —— `definition/records.ts`）；客户端的编辑器要**整份文档**（名字、提示词、
+ * `custom`、时间戳一格都不能少 —— 丢了再存回来就是把用户没看见的那几格删掉）；唤醒一段会话要的是
+ *「那几格 + 这条定义里的提示词」（{@link Definitions.refresh} 交回的那一份）。三份都由同一次
+ * `readOne` 拆出来，不各自读一遍文件。
+ *
+ * 扩展格那一袋不是这里读的：`readOne` 把文件交给 `definitionExtOf`，它按认领表（`app.rows`）逐格问
+ * 认领方「文件里你那一格在这个键上、怎么归一」（`TRD.md` §4.3）。所以这一份文件里一个模块的键名都
+ * 不出现 —— 不装哪个模块，那一格就真的不在（§4.2）。
  *
  * 写面只有一处：{@link Definitions.write}（落盘 → 把目录整份重读）。进来那一份文档由
  * `definition/edits.ts` 校验并拼好 —— 与配置那一侧「规则在 `config/models.ts`、写盘只在
@@ -30,14 +35,20 @@ import type { App } from "../app/App.js";
 import type { Log } from "../app/ports.js";
 import { writeJsonFile } from "../config/bootstrap.js";
 import { asRecord, describe, textOf } from "../app/document.js";
+import type { RowCells } from "../app/Rows.js";
 import { HostError } from "../link/hostError.js";
-import { type TokenThresholds, messagesOf, permissionsOf, thresholdsOf } from "./fields.js";
-import type { Permissions } from "./Permissions.js";
+import { messagesOf, permissionsOf } from "./fields.js";
+import {
+  type AgentDefinition,
+  type AgentDefinitionRow,
+  agentDefinitionWireRowOf,
+  definitionExtOf,
+} from "./records.js";
 
-/** 两条用量线的形状与出厂值只有一份（`fields.ts`），这里只把它转出去：读定义的人一直从这一处拿 */
-export { DEFAULT_THRESHOLDS, type TokenThresholds } from "./fields.js";
+/** 定义行那一份形状由这儿转出一次（`document()` 以外的人一直从这一处拿） */
+export type { AgentDefinition } from "./records.js";
 
-export type DefinitionsDeps = Pick<App, "paths" | "log">;
+export type DefinitionsDeps = Pick<App, "paths" | "log" | "rows">;
 
 /**
  * 标识就是磁盘上的文件名（`<数据根>/agents/<id>.json`）。这条判据在本仓只有这一处：写盘前那一判
@@ -55,31 +66,9 @@ export function isAgentId(id: string): boolean {
 }
 
 /**
- * 一条定义里这一笔用得上的那几格：`id`、它绑的模型、它惟不准用哪几样能力、那两条用量线，
- * 以及「它是不是一把可被委派的工具」那一格。
- *
- * 提示词（`messages`）不在这几格里：取它的只有唤醒与一次性会话那两处，{@link Definitions.refresh}
- * 把它与这几格一起交回（形状是 {@link AgentDefinitionRead}）。收进这张表是让每一行都揣着几 KB 的
- * 正文，而问这张表的读者（`get()` / `list()`：模型解析、四维权限、两条用量线）一个字都用不上。
- *
- * `sub-agents/` 那一个目录不在这一张表里：它是子代理那一域的来源（`subagents/` 自己读盘），
- * 而这张表是「用哪条助手」—— 两件事的回答不一样，合在一张表里会让客户端把子代理画成一个可选的
- * 助手（旧版也分着：定义表读 `agents/`，子代理由 `Discovery` 逐层读，`discovery.ts:100-104`）。
- */
-export interface AgentDefinition {
-  readonly id: string;
-  /** null 表示这一条定义没有绑定模型，解析往下一级（全局默认）走 */
-  readonly modelId: string | null;
-  /** 定义上那一格；没写就是 `DENY_ALL`（一个都不放行） */
-  readonly permissions: Permissions;
-  /** 两条用量线；没写的那一格取出厂值 */
-  readonly tokenThresholds: TokenThresholds;
-}
-
-/**
  * {@link Definitions.refresh} 交回的那一份：这一段用得上的全部 —— 折出来的那几格，以及这条定义里的
- * 提示词。两样都要的理由：唤醒要拿那几格去装配（权限）、去解析模型、去挂硬线（`tokenThresholds`），
- * 同时要把 `messages` 铺成初始记忆；分两次问就是两次读盘、两个读数。
+ * 提示词。两样都要的理由：唤醒要拿那几格去装配（权限）、去解析模型、去挂硬线（认领方抬上来的
+ * 那一格），同时要把 `messages` 铺成初始记忆；分两次问就是两次读盘、两个读数。
  *
  * `messages` 是一份**拷贝**（见 `messagesCopyOf`）：执行体会把它当自己的记忆长下去。
  */
@@ -91,8 +80,8 @@ export interface AgentDefinitionRead {
 
 export class Definitions {
   /**
-   * 一条定义的两半按 id 存在同一个格上：`definition` 是折出来的那几格（模型解析、四维权限、两条用量线
-   * 读它），`document` 是文件本身（客户端的编辑器读它）。
+   * 一条定义的两半按 id 存在同一个格上：`definition` 是折出来的那几格（模型解析、四维权限、模块
+   * 认领的那几格读它），`document` 是文件本身（客户端的编辑器读它）。
    *
    * 两半**必须成对换**：只换折出来的那几格，编辑器就拿着一份旧的文档去存，用户没看见的那几格被无声
    * 删掉；只换文档，运行期就按旧值接着跑。放在同一个格上之后，「成对」不再是一句要记住的约定 ——
@@ -110,7 +99,7 @@ export class Definitions {
    * 这里会出什么错：把目录读失败当成空目录，权限不对时定义会静默地一条都没有。
    */
   async load(): Promise<void> {
-    const reads = await readDir(this.app.paths.agentsDir, this.app.log);
+    const reads = await readDir(this.app.paths.agentsDir, this.app.rows.claims("definition"), this.app.log);
     const entries = new Map<string, DefinitionEntry>();
     for (const read of reads) entries.set(read.definition.id, read);
     this.entries = entries;
@@ -142,7 +131,12 @@ export class Definitions {
     // 名字不成立就谈不上「这一条」：也不拿它去拼路径（`isAgentId` 与写口同一份判据，`..` 会走出目录）
     if (!isAgentId(id)) return undefined;
     // 文件不在不记那一句：会话行指着一个已经被删掉或从没建过的 id 是常态。坏文件照记（见 `readOne`）
-    const read = await readOne(join(this.app.paths.agentsDir, `${id}.json`), this.app.log, true);
+    const read = await readOne(
+      join(this.app.paths.agentsDir, `${id}.json`),
+      this.app.rows.claims("definition"),
+      this.app.log,
+      true,
+    );
     if (read === undefined) {
       this.entries.delete(id);
       return undefined;
@@ -196,7 +190,7 @@ export class Definitions {
    * **唯一的写口**：把这一份文档写到 `<数据根>/agents/<id>.json`（`undefined` 就是删掉这一份），
    * 然后把目录**整份重读**一遍。
    *
-   * 重读是这一笔的一半：运行期读的正是表里那几格（模型解析、防护线、装配那几处现读），
+   * 重读是这一笔的一半：运行期读的正是表里那几格（模型解析、权限、模块认领的那几格都由装配现读），
    * 只写盘不重读，客户端的界面说「已保存」而这一段会话还是按旧值跑。唤醒与一次性会话那两路不靠
    * 这一趟 —— 它们自己用 {@link refresh} 现读指名的那一条。
    *
@@ -283,7 +277,11 @@ function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
  * 读一个目录，按文件名排一遍（同一份目录两次读进来给出同一个次序，`list()` 的结果因此可比）。
  * 目录不在就是「这个目录里没有定义」，不是错：一份新建的数据根本来就没有 `sub-agents/`。
  */
-async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
+async function readDir(
+  dir: string,
+  claims: readonly RowCells[],
+  log: Log,
+): Promise<DefinitionEntry[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -295,7 +293,7 @@ async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
   const reads: DefinitionEntry[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(".json")) continue;
-    const read = await readOne(join(dir, name), log);
+    const read = await readOne(join(dir, name), claims, log);
     if (read !== undefined) reads.push(read);
   }
   return reads;
@@ -322,9 +320,13 @@ async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
  * 记（`reference/agents/packages/sdk/src/shared/EntityRepository.ts:88-96`：`read()` 只把文件不在
  * 答成 `null`，`list()` 才报读不出来的那一条）。坏文件、没权限照记 —— 那是「盘上有一份而读不懂」
  * 的事实，不是「没有这一条」。
+ *
+ * 那一袋扩展格由 `definitionExtOf` 按认领表读（入参 `claims`）：这一份文件里因此一个模块的键名都
+ * 不出现，而不装哪个模块、它那一格就真的不在（§4.2）。
  */
 async function readOne(
   file: string,
+  claims: readonly RowCells[],
   log: Log,
   missingIsSilent = false,
 ): Promise<DefinitionEntry | undefined> {
@@ -362,13 +364,16 @@ async function readOne(
     return undefined;
   }
   const id = name;
+  const row: AgentDefinitionRow = {
+    id,
+    modelId: textOf(raw.modelId) ?? null,
+    permissions: permissionsOf(raw.permissions, `${file}`, log),
+    // 扩展格由认领方读：老文件里那几格（认领方自己的键）照旧读得出来，一个字不用改文件；
+    // 不装那个模块就没有那一格（§4.2）
+    ext: definitionExtOf(raw, claims, file, log),
+  };
   return {
-    definition: {
-      id,
-      modelId: textOf(raw.modelId) ?? null,
-      permissions: permissionsOf(raw.permissions, `${file}`, log),
-      tokenThresholds: thresholdsOf(raw.tokenThresholds, file, log),
-    },
+    definition: agentDefinitionWireRowOf(claims, row),
     // `id` 已经补在文档上（盘上那一份没写名字）：这就是上面那一段说的「文件名顶上」—— 读出来的
     // 一份与写回去的那一份是同一个 id，`write()` 那条判据（它是防「改了文件名而没改 id」的）因此
     // 照旧，而读→写能原样往返

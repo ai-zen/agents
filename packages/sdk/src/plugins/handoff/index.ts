@@ -5,9 +5,11 @@
  * 自带「自己的存储组；会话行与定义上的扩展字段（交接线、自动交接开关）」。所以这一颗装的是四样东西，
  * 四个口各一样（`§6.1` 那张表）：
  *
- * - `app.rows.claim("session", handoffRowCells)`：认领会话行上那三格（自动交接开关、两条阈值线）。这个
- *   口的**第一个真消费者**，行过线时 `session/records.ts` 按认领把那一袋折到顶格 —— 于是「装不上这个
- *   模块，行上就没有这三格」（§4.2）是结构性的，不是一句口头约定；
+ * - `app.rows.claim("session", handoffRowCells)` 与 `claim("definition", handoffDefinitionCells)`：
+ *   认领会话行上那三格（自动交接开关、两条阈值线）与定义行上那一格（这条定义的交接线）。这个口的
+ *   **第一个真消费者**，行过线时 `session/records.ts` / `definition/records.ts` 按认领把那一袋折到顶格
+ *   —— 于是「装不上这个模块，行上就没有那几格」（§4.2）是结构性的，不是一句口头约定；定义那一格
+ *   同时声明了「文件里读 `tokenThresholds.handoff`、写盘之前那一判」（§4.3）；
  * - `app.provide("handoff", ...)`：根上那份服务（读作 `app.handoff`）与握手那一格
  *   （`host.initialize` 的 `modules`）报的就是它；
  * - `app.pipeline(stage).use(...)`：交接这一模块的全部**干预** —— `idle` 那一档的自动交接、
@@ -31,7 +33,7 @@ import type { Agent } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { autoHandoffHooks } from "./Auto.js";
-import { handoffRowCells } from "./cells.js";
+import { handoffDefinitionCells, handoffRowCells } from "./cells.js";
 import { type HandoffGate, sessionIdOf } from "./Gate.js";
 import { handoffHandlers, handoffProcedures } from "./procedures.js";
 import { textOf } from "../../app/document.js";
@@ -39,14 +41,16 @@ import { Handoff } from "./Handoff.js";
 
 export { Handoff } from "./Handoff.js";
 export type { HandoffDeps } from "./Handoff.js";
+export { DEFAULT_HANDOFF_LINE, HANDOFF_EXT_KEY, handoffDefinitionCells } from "./cells.js";
 
 export const handoff: Plugin = {
   id: "handoff",
   install(app: App): void {
     // 服务先造好：下面那一折与那几条过程用的是同一个对象（两处各造一份就是两本账，见 `Handoff`）
     const service = new Handoff(app);
-    // 认领在前：`app.handoff` 一挂上就说明这三格有人认领，行过线时才折得上
+    // 认领在前：`app.handoff` 一挂上就说明这几格有人认领，行过线时才折得上
     app.rows.claim("session", handoffRowCells);
+    app.rows.claim("definition", handoffDefinitionCells);
     // 挂模块：读作 `app.handoff`。交回的就是上面那一个对象（`provide` 只把它记进模块表并挂到根上）
     app.provide("handoff", () => service);
 

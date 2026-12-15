@@ -35,7 +35,7 @@ import {
 import type { App } from "../../app/App.js";
 import { assetTransportHooks } from "../../asset/transport.js";
 import { objectArg, stringArg } from "../builtin-tools/args.js";
-import { DEFAULT_THRESHOLDS } from "../../definition/fields.js";
+import { DEFAULT_GUARD_LINE } from "../guard/cells.js";
 import type { Permissions } from "../../definition/Permissions.js";
 import { hardLineOf } from "../guard/hardLine.js";
 import { assemble } from "../../workspace/Assembly.js";
@@ -163,9 +163,10 @@ export function callSkillSubAgentTool(
         abortedToolRoundStrategy: strategies.toolRound,
         abortedToolRoundReason: strategies.toolRoundReason,
       });
-      // 技能这一格不带用量线（它是一条 `SKILL.md`，不是一份定义），所以取出厂那条硬线；
-      // 素材出网与一次性会话、子代理共一颗钩子
-      child.use(hardLineOf(DEFAULT_THRESHOLDS.guard, app.translator.t));
+      // 技能这一格不读定义（它是一条 `SKILL.md`，没有定义行可读），所以取的是防护那一颗给的缺省硬线
+      // `DEFAULT_GUARD_LINE` —— 那个数归它（§4.2：缺省写清是谁的缺省，核心不再有一份自己的「出厂值」）。
+      // 这一条因此是一个常数，不随哪一份定义变：这一颗委派身上没有可读的定义。
+      child.use(hardLineOf(DEFAULT_GUARD_LINE, app.translator.t));
       child.use(assetTransportHooks(app));
       return child;
     },

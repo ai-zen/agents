@@ -65,7 +65,10 @@ export function subAgentTool(app: App, sub: SubAgent): Tool {
         abortedToolRoundStrategy: strategies.toolRound,
         abortedToolRoundReason: strategies.toolRoundReason,
       });
-      child.use(hardLineOf(sub.tokenThresholds.guard, app.translator.t));
+      // 防护线那一格是模块认领的定义扩展（`TRD.md` §4.2）：`undefined` 是那一颗没装、这一份定义上
+      // 没有那一格 —— 没有那一格就没有这条线，不拿一个数让它看起来有
+      const guardLine = sub.guardThreshold;
+      if (guardLine !== undefined) child.use(hardLineOf(guardLine, app.translator.t));
       child.use(assetTransportHooks(app));
       return child;
     },

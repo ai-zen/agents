@@ -1,12 +1,17 @@
 /**
- * 交接这一模块认领的会话行扩展格：自动交接开关一格、两条阈值线两格。
+ * 交接这一模块认领的扩展格：**会话行**上三格（自动交接开关、两条阈值线）、**定义行**上一格（这条
+ * 定义的交接线）。
  *
- * 旧版这三格是会话行上的**正式字段**（`reference/agents/packages/host/src/modules/session/types.ts:35`
+ * 会话行那三格的来路：旧版它们是会话行上的**正式字段**（`reference/agents/packages/host/src/modules/session/types.ts:35`
  * 的 `autoHandoff: boolean`、`:38-39` 的 `handoffThreshold: number | null` 与 `guardThreshold: number | null`），
  * 建行时由 `SessionService.create` 一次写齐（`modules/session/service.ts:35-38`：`autoHandoff` 取调用方
  * 给的那个值，两条线落 `null`）。本仓的会话行没有这些固定列，只有「模块认领的扩展格」那一袋 JSON
  * （`session/records.ts` 的 `ext`），于是它们落成 `ext.handoff` 那一格 —— 认领它们的是交接这一模块
  * （下一片就是它的 `HandoffService`），不是会话域：会话域只借出那一袋，键与归一由认领方给。
+ *
+ * 定义行那一格是 `TRD.md` §4.2 的直语：定义上那两条用量阈值属于**扩展**字段，不装模块就不存在。
+ * 文件里那一格还在原地（人可编辑的那份 JSON 一个字不用改，`fileKey` 说的就是从哪一格读），
+ * 变的是行上那一袋归谁：不装这一颗就没有 `ext.handoff`，也没有人要求文件里那一格有数。
  *
  * 为什么要抬到线上顶格（见 `session/records.ts` 的 `sessionWireRowSchema`）：旧版的客户端读的是
  * `row.autoHandoff` / `row.handoffThreshold` / `row.guardThreshold` 这三格（名字与类型都在上面那两行），
@@ -18,7 +23,10 @@
  */
 import { z } from "zod";
 
+import { asRecord, textOf } from "../../app/document.js";
 import type { RowCells } from "../../app/Rows.js";
+import { HostError } from "../../link/hostError.js";
+import { lineInFile } from "./line.js";
 
 /** 这一袋 JSON 里由交接认领的那一个键（`ext.handoff`） */
 export const HANDOFF_EXT_KEY = "handoff";
@@ -26,8 +34,8 @@ export const HANDOFF_EXT_KEY = "handoff";
 /**
  * 三格，名字与类型照旧版：
  * - `autoHandoff`：越过软线是自动交接（`true`）还是先问用户（`false`）；
- * - `handoffThreshold`：软线（交接），`null` = 跟随它名下那条定义的 `tokenThresholds.handoff`；
- * - `guardThreshold`：硬线（防护，越过就拒这一次请求），`null` = 跟随定义与出厂。
+ * - `handoffThreshold`：软线（交接），`null` = 跟随它名下那条定义上的交接线；
+ * - `guardThreshold`：硬线（防护，越过就拒这一次请求），`null` = 跟随定义与防护那一颗的缺省。
  *
  * 两条线的 `null` 是有意义的取值（旧版 `SessionRecord` 那两格就是 `number | null`）：它说的是
  * 「这一段没有自己的临时覆盖」，而不是「这一段没有线」。
@@ -120,6 +128,63 @@ export const handoffRowCells: RowCells = {
 };
 
 /**
+ * 定义行那一格：这条定义的交接线（软线），单位是 token 的绝对值。
+ *
+ * 它是**策略**不是事实：同一个模型可以被一段每轮都要长上下文的会话与一段短任务共用，所以线画在
+ * 这一条定义上，不在模型那一行。
+ *
+ * 缺省 `DEFAULT_HANDOFF_LINE` 是**交接这一模块的**：文件里没写那一格、或者写坏了，读出来是这个数
+ * （旧版的出厂值：窗口的 40% 触发交接）。一条读坏的线不许变成「没有线」—— 当成 0 会把每一轮都交出去。
+ *
+ * 为什么读的时候宽容、写的时候严格：盘上那份文件可能是手写的、也可能比这一颗模块老，读不出来就
+ * 按模块的缺省走（`fromFile`）；而经过 `config.agents.*` 写进来的那一份由 `checkFile` 要求它有数
+ * （装了这一颗才要求 —— 没装就连这一格都不在）。
+ */
+export const DEFAULT_HANDOFF_LINE = 400_000;
+
+/** 定义行那一袋（`ext.handoff`）里交接这一颗认领的那一格：只有一条线 */
+const handoffLineSchema = z.object({ threshold: z.number() });
+
+function handoffLineOf(row: { readonly ext: Record<string, unknown> }): number {
+  const read = handoffLineSchema.safeParse(row.ext[HANDOFF_EXT_KEY]);
+  return read.success ? read.data.threshold : DEFAULT_HANDOFF_LINE;
+}
+
+/**
+ * 交接这一模块在**定义**那一行上认领的那一格（`app/Rows.ts` 的 `claim("definition", …)`）。
+ *
+ * 四样各一条，都是这一格的：`key` 是 `ext` 那个键（`handoff`）、`fileKey` 是文件里那一格
+ * （`tokenThresholds.handoff` —— 文件形状不动，人可编辑的那份 JSON 一个字不用改）、`fromFile`
+ * 是文件里那个值怎么归一成 `ext` 那一袋、`checkFile` 是写盘之前那一判。
+ */
+export const handoffDefinitionCells: RowCells = {
+  key: HANDOFF_EXT_KEY,
+  fileKey: "tokenThresholds.handoff",
+  fromFile: (value, where, log) => ({
+    threshold: lineInFile(value, "tokenThresholds.handoff", where, log, DEFAULT_HANDOFF_LINE),
+  }),
+  fold: (row) => ({ handoffThreshold: handoffLineOf(row) }),
+  /**
+   * 装了交接这一颗，写进来的那一份定义就得有交接线 —— 一个数，不是别的。
+   *
+   * 两条线的**大小关系**（交接线必须低于防护线）不在这里：那一句话要同时看见两条线，而防护线那一格
+   * 是 `guard` 那一颗认领的（它 `requires: ["handoff"]`，两格都在它手上）。
+   */
+  checkFile: (document) => {
+    const id = textOf(document.id) ?? "";
+    const written = asRecord(document.tokenThresholds).handoff;
+    if (typeof written !== "number") {
+      throw new HostError(
+        "invalid-params",
+        "agent-thresholds-missing",
+        `助手定义「${id}」的交接阈值得是数字：tokenThresholds.handoff`,
+        { entity: "agentDefinition", agentDefinitionId: id },
+      );
+    }
+  },
+};
+
+/**
  * 类型那一半：那三格在会话行**过线之后**的形状上（`session/records.ts` 的 `SessionWireCells`）。
  *
  * 用声明合并而不是让 `records.ts` import 这里：核心文件不许出现模块名（§9 末句），而客户端读的
@@ -127,4 +192,16 @@ export const handoffRowCells: RowCells = {
  */
 declare module "../../session/records.js" {
   interface SessionWireCells extends HandoffCells {}
+}
+
+/**
+ * 类型那一半在**定义行**上（`definition/records.ts` 的 `DefinitionWireCells`），同一手。
+ *
+ * 写着 `number | undefined`：`undefined` 是「这一颗没装，所以这一条定义上没有这一格」（§4.2 末句）。
+ * 写成必在的数字，就等于允许某一处把一个不存在的数拿去判线。
+ */
+declare module "../../definition/records.js" {
+  interface DefinitionWireCells {
+    readonly handoffThreshold?: number;
+  }
 }

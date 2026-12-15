@@ -10,10 +10,15 @@
  * 模块认领的几格（落在行上那一袋 `ext` 里，键由认领方给）。不认领，行上就没有那几格 —— 这就是 §4.2
  * 那句「不装哪个模块，它那几格就不存在」在代码里的样子。
  *
+ * 两张行共用这一张表，差别只在底子：会话行在库里（那几格本来就是 `ext` 那一袋 JSON），定义行的底子
+ * 是一份人可编辑的文件（`agents/<id>.json`）—— 于是定义那一种多三格（`fileKey` / `fromFile` /
+ * `checkFile`）：§4.3 那一句「模块注册『认领哪些键 + 怎么归一』」里的「哪些键」就是文件里那个键，
+ * 「怎么归一」就是 `fromFile`；写盘之前那一判（`checkFile`）跟着同一格走。
+ *
  * 这里会出什么错：两个模块认领同一行上的同一个键。那样抬上来的那一格取决于谁的 `fold` 后跑（后跑的
  * 赢），先跑的那个模块的格静默失效 —— 所以重键在装配期抛，句子点名两个认领方。
  */
-import type { SessionRow } from "../session/records.js";
+import type { Log } from "./ports.js";
 
 /** 行有哪几种。今天只有会话行与定义；认领按这个维度分开，两边的键互不相干 */
 export type RowEntity = "session" | "definition";
@@ -45,6 +50,27 @@ export interface RowCells {
    * 知道这一袋里每一格是什么意思 —— 那正是 `§9` 末句不许的那件事。
    */
   readonly defaults?: (created: RowCreationFacts) => Record<string, unknown>;
+  /**
+   * 定义行：这一格在那份文件里叫什么（点分路径：`a.b` 就是文件里的 `{ "a": { "b": … } }`）。
+   *
+   * 为什么是认领方给的一格字符串而不是核心认几个键名：文件里那几格是**模块的**字段（§4.2），核心
+   * 一旦写下其中一个名字，不装那个模块的宿主也还认得它 —— 那正是这一笔要拆掉的东西。
+   */
+  readonly fileKey?: string;
+  /**
+   * 定义行：文件里那一个键折成 `ext[key]` 那一份。
+   *
+   * 入参是 `fileKey` 指到的那一格（没有就是 `undefined`）。缺了、写坏了交回什么由认领方定 —— 这一格
+   * 缺省是多少只有它知道，而「缺就是缺、不许拿一个核心不知道来路的数糊上」这一条也由它守。
+   */
+  readonly fromFile?: (value: unknown, where: string, log: Log) => Record<string, unknown>;
+  /**
+   * 定义行：写一份文件之前属于这一格的判据（拒就抛 `HostError`，不拒就一个字不说）。
+   *
+   * 为什么判据归认领方：装了哪一颗才要求哪一格有数，没装就没有这一格、也不许拒（§4.2 末句）。核心
+   * 自己写下「这一格必填」就等于替没装的模块要求了它。
+   */
+  readonly checkFile?: (document: Record<string, unknown>) => void;
 }
 
 /**
@@ -55,8 +81,8 @@ export class Rows {
   private readonly byEntity = new Map<RowEntity, Map<string, RowCells>>();
 
   /**
-   * 认领一行上的几格。`entity` 说的是**哪一种行**：会话行与定义上的扩展各有各的认领方，
-   * 同一个键在两边不冲突（`ext.handoff` 与定义文档里的 `tokenThresholds` 是两件事）。
+   * 认领一行上的几格。`entity` 说的是**哪一种行**：会话行与定义行各有各的认领方，同一个键在两边
+   * 不冲突（`ext.handoff` 在会话行上是这一段的三格，在定义行上是这条定义的交接线）。
    */
   claim(entity: RowEntity, cells: RowCells): void {
     let table = this.byEntity.get(entity);

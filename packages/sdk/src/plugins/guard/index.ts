@@ -2,9 +2,11 @@
  * 防护这一模块的插件入口（`TRD.md` §6.1 / §9）。
  *
  * 模块表里这一格写的是：`guard` 提供 `app.guard`，路由组「设置防护线与两条阈值那一条」，自带
- * 「会话行与定义上的扩展字段（防护线）」与「内循环开始那一档的守卫中间件」。所以这一颗装的是三样东西：
+ * 「会话行与定义上的扩展字段（防护线）」与「内循环开始那一档的守卫中间件」。所以这一颗装的是四样东西：
  *
  * - `app.provide("guard", ...)`：根上那份服务（读作 `app.guard`）。判定、簿子、写那两格都在它身上；
+ * - `app.rows.claim("definition", guardDefinitionCells)`：认领定义上那一格（这条定义的防护线）。
+ *   装了这一颗，写进来的那一份定义才要求那一个数，两条线的大小关系也在那一处判（`§4.2` / `§4.3`）；
  * - `app.pipeline("innerLoopStart").use(...)`：内循环开始那一档的守卫中间件。返回到线那一句就是
  *   「拒绝这一次请求」（`§6.2` 的拒绝形状：内核报一条 `denied` 事实，不当失败），返回 `undefined`
  *   就是没意见；
@@ -17,17 +19,19 @@
  * 2. 会话行上那三格（自动交接开关、两条阈值线）由交接模块认领（`handoff/cells.ts`）：这一颗写的那两格
  *    落在同一袋 `ext.handoff` 里，认领方不在，写进去的那两格抬不到线上。
  *
- * 三件事的次序有一条要求：**服务先造好**，中间件与过程实现用的是同一个对象 —— 簿子在那一个对象上，
+ * 这几件事的次序有一条要求：**服务先造好**，中间件与过程实现用的是同一个对象 —— 簿子在那一个对象上，
  * 两处各造一份就是两本账。`app.guard` 这个名字在类型上不存在（`App` 不认识任何一个模块名，`§9`），
  * 所以这一颗在 `install` 里把对象拿在手上，不从根上再读一遍。
  */
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { Guard } from "./Guard.js";
+import { guardDefinitionCells } from "./cells.js";
 import { guardHandlers, guardProcedures } from "./procedures.js";
 
 export { GUARD_BLOCKED_NOTICE_CODE, Guard } from "./Guard.js";
 export type { GuardDeps, ThresholdWrites } from "./Guard.js";
+export { DEFAULT_GUARD_LINE, GUARD_EXT_KEY, guardDefinitionCells } from "./cells.js";
 export { guardHandlers, guardProcedures } from "./procedures.js";
 
 export const guard: Plugin = {
@@ -35,6 +39,8 @@ export const guard: Plugin = {
   requires: ["handoff"],
   install(app: App): void {
     const service = new Guard(app);
+    // 认领定义行上那一格（防护线）：`app.guard` 一挂上就说明那一格有人认领
+    app.rows.claim("definition", guardDefinitionCells);
     // 挂模块：读作 `app.guard`。交回的就是上面那一个对象（`provide` 只把它记进模块表并挂到根上）
     app.provide("guard", () => service);
     app.pipeline("innerLoopStart").use(async (ctx, next) => {

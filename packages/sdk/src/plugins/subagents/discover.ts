@@ -14,18 +14,24 @@ import { join } from "node:path";
 
 import { describe } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
+import type { RowCells } from "../../app/Rows.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
 
 export async function scanSubAgentDir(
   dirs: readonly string[],
+  claims: readonly RowCells[],
   log: Log,
 ): Promise<readonly SubAgent[]> {
   const subs: SubAgent[] = [];
-  for (const dir of dirs) subs.push(...(await scanOneDir(dir, log)));
+  for (const dir of dirs) subs.push(...(await scanOneDir(dir, claims, log)));
   return subs;
 }
 
-async function scanOneDir(dir: string, log: Log): Promise<readonly SubAgent[]> {
+async function scanOneDir(
+  dir: string,
+  claims: readonly RowCells[],
+  log: Log,
+): Promise<readonly SubAgent[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -51,7 +57,7 @@ async function scanOneDir(dir: string, log: Log): Promise<readonly SubAgent[]> {
       log.warn(`Cannot read sub-agent "${file}": it is not a JSON object; skipped`);
       continue;
     }
-    const sub = subAgentOf(parsed as Record<string, unknown>, file, log);
+    const sub = subAgentOf(parsed as Record<string, unknown>, file, log, claims);
     if (sub !== null) subs.push(sub);
   }
   return subs;

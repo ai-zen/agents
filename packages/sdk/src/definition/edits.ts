@@ -21,8 +21,12 @@
  *    `add` / `update` 漏了这一格（只在 `reset` 置 `false`），靠客户端自己带 `custom: true` 上来；
  *    本仓按上面这条口径补上 —— 否则「改过的定义启动时整条不动」在宿主这一侧没有一处兑现。
  * 4. **写进去之后必须还能用**：模板里要有一条 system 消息、四维权限每维只能是 `allow` / `deny` 其一、
- *    绑的模型要在配置里、两条用量线要成对且交接线低于防护线。写进去的那几格坏了，失败会发生在很久
- *    之后那一句请求里（取工具那一刻、模型开始乱答的那一刻），那时已经看不清是谁写的。
+ *    绑的模型要在配置里；此外每一颗模块自己那一格还有它自己的判据（例子：认领了用量阈值那两格的
+ *    模块要求那一个数是数字、防护线高于交接线）。写进去的那几格坏了，失败会发生在很久之后那一句
+ *    请求里（取工具那一刻、模型开始乱答的那一刻），那时已经看不清是谁写的。
+ *
+ *    为什么那几判不在这一份里，而在认领方（`RowCells.checkFile`）：装了哪一颗才要求哪一格有数，
+ *    没装就没有那一格、也不许拒（`TRD.md` §4.2 末句）。这一份只把认领表上的判据逐格跑一遍。
  * 5. **恢复出厂只认交进来的那一份里的那一条**：出厂这一版只带一条主 Agent 定义，`reset` 认的就是它
  *    （见 `definitionToReset`）—— 换一套出厂清单的宿主，可恢复的那一条跟着它换。
  *
@@ -47,7 +51,7 @@ import { isAgentId } from "./Definitions.js";
  * 这一域写之前要读的那三格：目录里那几份定义、「绑的模型在不在配置里」要看的那份配置，以及
  * 恢复出厂要换回去的那一份出厂清单（`app.seed`：注入进来的那一份，不是 sdk 里某个常量）。
  */
-export type DefinitionEditDeps = Pick<App, "definitions" | "config" | "seed">;
+export type DefinitionEditDeps = Pick<App, "definitions" | "config" | "seed" | "rows">;
 
 /**
  * 一笔写好、等落盘的那一份：`id` 是文件名，`document` 是文件内容。
@@ -180,7 +184,7 @@ export function definitionToReset(app: DefinitionEditDeps, id: string): PendingD
 
 /**
  * 要落盘的那一份过一遍判据（旧版 `AgentDefinitionService.validated`，`agents.ts:190-345`）。
- * 次序也是旧版的：标识 → 模板 → 权限 → 模型 → 两条线。每一类各一个业务码，一句话一条。
+ * 次序也是旧版的：标识 → 模板 → 权限 → 模型 → 认领方那几判。每一类各一个业务码，一句话一条。
  */
 function validated(
   app: DefinitionEditDeps,
@@ -254,27 +258,12 @@ function validated(
     );
   }
 
-  // 两条用量线：写进去就一定跑不起来的组合拦在门口。硬线不高于软线时，交接要等上下文最满那一刻才
-  // 触发，而那一刻请求已经被硬线拦掉 —— 这段会话从此只会撞墙，交接永远轮不到
-  const thresholds = asRecord(document.tokenThresholds);
-  const handoff = thresholds.handoff;
-  const guard = thresholds.guard;
-  if (typeof handoff !== "number" || typeof guard !== "number") {
-    throw new HostError(
-      "invalid-params",
-      "agent-thresholds-missing",
-      `助手定义「${id}」的两个用量阈值都得是数字：tokenThresholds.handoff 与 tokenThresholds.guard`,
-      { entity: "agentDefinition", agentDefinitionId: id },
-    );
-  }
-  if (handoff >= guard) {
-    throw new HostError(
-      "invalid-params",
-      "agent-thresholds-inverted",
-      `助手定义「${id}」的交接阈值是 ${handoff}，防护阈值是 ${guard}：交接线必须低于防护线，否则要等请求已经被挡下来才轮得到交接`,
-      { entity: "agentDefinition", agentDefinitionId: id, handoff, guard },
-    );
-  }
+  // 模块自己那一格的判据：按认领表逐格问过去（`app.rows.claims("definition")`）。
+  //
+  // 为什么不在这一份里写「这一格必填」：装哪一颗才要求哪一格有数（`TRD.md` §4.2 末句），而核心
+  // 一旦自己定下这一判，不装那个模块的宿主也拒 —— 那是替一个不在的模块要求它的格。写进来的那一格
+  // 坏了就当场拒，比等到很久之后那一句请求才发现好（理由同文件头第 4 条）。
+  for (const cells of app.rows.claims("definition")) cells.checkFile?.(document);
 
   return document;
 }

@@ -24,7 +24,7 @@ import type { Guard } from "./Guard.js";
 export const guardProcedures = {
   /**
    * 两条阈值线。形状照旧版（`reference/.../modules/api/session.ts:183-199`）：两格都是
-   * `number | null`，**两格都必填** —— `null` 是「跟随定义/出厂」这个有意义的取值，而入参上「没给」
+   * `number | null`，**两格都必填** —— `null` 是「跟随定义那一格」这个有意义的取值，而入参上「没给」
    * 与「给了 `null`」在实现里分不开（`z.number().nullable()` 收到 `undefined` 只会当成没给），
    * 分开处理就会把「清空」读成「不改」。
    *
@@ -48,7 +48,7 @@ export const guardProcedures = {
 /**
  * 这条过程的实现：两格一次写完，行只落一次。
  *
- * `null` 原样写进那一格（= 跟随定义/出厂），而不是当成「没改」—— 那正是「把这一段自己的覆盖清掉」
+ * `null` 原样写进那一格（= 跟随定义那一格），而不是当成「没改」—— 那正是「把这一段自己的覆盖清掉」
  * 这个动作本身。顺序与颠倒都不拒，照过程表上那一段话。写与抬都在 `Guard.updateThresholds` 一处，
  * 这里不重写第二遍。
  */

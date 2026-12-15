@@ -106,7 +106,13 @@ class SubAgentSource implements Source {
    */
   private async dataRootLayer(): Promise<readonly SubAgent[]> {
     const cached = this.rootLayer;
-    const fromDir = cached ?? (await scanSubAgentDir([this.app.paths.subAgentsDir], this.app.log));
+    const fromDir =
+      cached ??
+      (await scanSubAgentDir(
+        [this.app.paths.subAgentsDir],
+        this.app.rows.claims("definition"),
+        this.app.log,
+      ));
     if (cached === undefined) this.rootLayer = fromDir;
     return [...fromDir, ...this.fromDefinitions()];
   }
@@ -118,11 +124,14 @@ class SubAgentSource implements Source {
    */
   private fromDefinitions(): readonly SubAgent[] {
     const subs: SubAgent[] = [];
+    // 认领表与定义表共用一张：同一份文件在两个读口上折出来必须是同一份（`definition/records.ts`）
+    const claims = this.app.rows.claims("definition");
     for (const entry of this.app.definitions.documentEntries()) {
       const sub = subAgentOf(
         entry.document,
         join(this.app.paths.agentsDir, `${entry.id}.json`),
         this.app.log,
+        claims,
       );
       if (sub !== null) subs.push(sub);
     }
@@ -133,7 +142,7 @@ class SubAgentSource implements Source {
   private async projectLayer(cwd: string): Promise<readonly SubAgent[]> {
     const cached = this.found.get(cwd);
     if (cached !== undefined) return cached;
-    const subs = await scanSubAgentDir(subAgentDirs(cwd), this.app.log);
+    const subs = await scanSubAgentDir(subAgentDirs(cwd), this.app.rows.claims("definition"), this.app.log);
     this.found.set(cwd, subs);
     return subs;
   }

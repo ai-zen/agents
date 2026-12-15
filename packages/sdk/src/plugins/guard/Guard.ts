@@ -21,6 +21,7 @@ import type { App } from "../../app/App.js";
 import { thresholdsOf, type ThresholdsDeps } from "../handoff/thresholds.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../session/records.js";
 import { lastPromptTokens } from "../../session/usage.js";
+import { DEFAULT_GUARD_LINE } from "./cells.js";
 import { blockedSentence } from "./hardLine.js";
 
 /** 撞线那条通知的码：客户端按它做条件判断，文案改几次这一格不动 */
@@ -35,7 +36,7 @@ export const GUARD_BLOCKED_NOTICE_CODE = "guard_blocked";
  */
 export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "definitions" | "translator">;
 
-/** 一次改写要动的那两格：`null` 是「跟随定义/出厂」这个有意义的取值，不是「没给」 */
+/** 一次改写要动的那两格：`null` 是「跟随定义那一格」这个有意义的取值，不是「没给」 */
 export interface ThresholdWrites {
   readonly handoffThreshold: number | null;
   readonly guardThreshold: number | null;
@@ -96,17 +97,22 @@ export class Guard {
    * 3. 到线：交回那句拒因，并按「同一对数字只报一条」推那条通知。
    *
    * 阈值每次判定现读，而且读的是**唯一那一处**（`handoff/thresholds.ts` 的 `thresholdsOf`：会话行上那
-   * 一格 > 定义上的 `tokenThresholds` > 出厂）：改完定义（或重新读一遍目录）、或者在会话行上设了这段
+   * 一格 > 定义上那一格）：改完定义（或重新读一遍目录）、或者在会话行上设了这段
    * 自己的覆盖之后，下一轮就按新值算，不重建执行体（账 3.14）。交接那一条软线读的是同一个函数 ——
    * 两处各写一遍读法的话，用户在行上设的覆盖只对其中一条生效。
+   *
+   * 缺省是**这一颗**的（`DEFAULT_GUARD_LINE`）：折法交回 `guard: null` 时（这一格不在：定义被删了
+   * 而行上也没设覆盖）用它的缺省，不由核心代它拿出一个数（TRD §4.2：那一格归这一颗，补缺省也归它）。
    * 这里会出什么错：在挂上去的那一刻把阈值算成一个数存下来，用户调到线下的那一次仍然被拒，
    * 而界面上那条线明明已经改过了。
    */
   judge(agent: Agent): string | undefined {
     const sessionId = sessionIdOf(agent);
     const book = this.bookOf(sessionId, agent.id);
-    // 阈值现读：行上那一格、定义、出厂三层由 `thresholdsOf` 一处折出来，这里不再自己判一次
-    const line = thresholdsOf(this.lines, { sessionId, agentId: definitionOf(this.app, sessionId) }).guard;
+    // 阈值现读：行上那一格、定义那一格三层由 `thresholdsOf` 一处折出来，这里不再自己判一次
+    const line =
+      thresholdsOf(this.lines, { sessionId, agentId: definitionOf(this.app, sessionId) }).guard ??
+      DEFAULT_GUARD_LINE;
     // ① 一条用量都没回来过：没有可依的数，也就不判
     const used = lastPromptTokens(agent.messages);
     if (used === undefined) return undefined;

@@ -37,15 +37,15 @@ export { configHandlers, configProcedures } from "./config/procedures.js";
  */
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
-export type { AgentDefinition } from "./definition/Definitions.js";
+export type { AgentDefinition, AgentDefinitionRow } from "./definition/records.js";
 export { Definitions } from "./definition/Definitions.js";
 export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./definition/reload.js";
 export type { ReloadDeps } from "./definition/reload.js";
-export { DEFAULT_THRESHOLDS } from "./definition/Definitions.js";
-export type { TokenThresholds } from "./definition/Definitions.js";
 export { GUARD_BLOCKED_NOTICE_CODE } from "./plugins/guard/Guard.js";
+export { DEFAULT_GUARD_LINE } from "./plugins/guard/cells.js";
 export {
   DEFAULT_HANDOFF_CELLS,
+  DEFAULT_HANDOFF_LINE,
   HANDOFF_EXT_KEY,
   handoffCellsOf,
   handoffCellsSchema,

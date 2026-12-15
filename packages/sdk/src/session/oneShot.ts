@@ -158,7 +158,10 @@ export async function runOneShot(
 
   // 钩子必须排在 `runOnce` 之前：装晚了的代价不是「晚一点生效」—— 第一批取走可能已经发生，
   // 这一次就有一段活在「钩子还没装」的状态里跑完了
-  agent.use(hardLineOf(definition.tokenThresholds.guard, app.translator.t));
+  // 防护线那一格是模块认领的扩展（`TRD.md` §4.2）：认领它的那一颗装上了，这一条定义才有那个数；
+  // 没装就没有那一格（`undefined`），也就没有这条线 —— 不拿一个核心不知道来路的数糊上
+  const guardLine = definition.guardThreshold;
+  if (guardLine !== undefined) agent.use(hardLineOf(guardLine, app.translator.t));
   agent.use(assetTransportHooks(app));
 
   const messages = await agent.runOnce(

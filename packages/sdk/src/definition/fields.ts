@@ -1,5 +1,5 @@
 /**
- * 一份定义文档里那几格怎么读：四维权限、两条用量线、以及「它是不是一把可被委派的工具」。
+ * 一份定义文档里那几格怎么读：四维权限、以及「它是不是一把可被委派的工具」。
  *
  * 读的人有两个：`Definitions`（数据根下 `agents/` 与 `sub-agents/` 那两份目录，运行期与编辑器的
  * 读者）与子代理那一域（项目层 `.agents/sub-agents` 与数据根那一层，只读 `function` 那一格与造工具
@@ -7,25 +7,16 @@
  *
  * 折出来的都是**值**，不是「盘上写了什么」：坏的那一格退回缺省并记一句，不让一行写错的配置把整台
  * 宿主拖住。退回哪个缺省是有讲究的，逐格写在各自的注释里。
+ *
+ * 两条用量阈值不在这一份里：它们是模块的扩展格（`TRD.md` §4.2），从文件里读哪一个键、缺了算谁的
+ * 缺省，都由认领它的模块说（`plugins/handoff/cells.ts` 与 `plugins/guard/cells.ts`）。这里记下它为什么
+ * 不在：核心一旦自己读那一格，不装那个模块的宿主也还认得它。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { asRecord, textOf } from "../app/document.js";
 import type { Log } from "../app/ports.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
-
-/**
- * 两条用量线，单位是 token 的绝对值：交接（软）与防护（硬）。
- * 它是策略不是事实：同一个模型可以被一段每轮都要长上下文的会话与一段短任务共用，两条线画在哪里
- * 是这条定义的事。所以它落在定义上，不在模型那一行。
- */
-export interface TokenThresholds {
-  readonly handoff: number;
-  readonly guard: number;
-}
-
-/** 出厂的这两条线：窗口的 40% 触发交接、80% 请求前阻断 */
-export const DEFAULT_THRESHOLDS: TokenThresholds = { handoff: 400_000, guard: 800_000 };
 
 /**
  * 「这一条定义也是一把工具」的那一格：有它就能被父 Agent 委派。
@@ -37,34 +28,6 @@ export interface SubAgentFunction {
   readonly name: string;
   readonly description: string;
   readonly parameters: Record<string, unknown>;
-}
-
-/**
- * 那两条线：没写的那一格取出厂值，写了但不是非负数的同样取出厂值并记一句。
- * 一条读坏的线不许变成「没有线」—— 当成 0 会把每一轮都拒掉，当成无穷大则等于把这条线拆了，
- * 两种都是从一份写错的文档里推出一个新策略。
- */
-export function thresholdsOf(value: unknown, where: string, log: Log): TokenThresholds {
-  const raw = asRecord(value);
-  return {
-    handoff: lineOf(raw.handoff, "handoff", where, log),
-    guard: lineOf(raw.guard, "guard", where, log),
-  };
-}
-
-function lineOf(
-  value: unknown,
-  name: keyof TokenThresholds,
-  where: string,
-  log: Log,
-): number {
-  const fallback = DEFAULT_THRESHOLDS[name];
-  if (value === undefined) return fallback;
-  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.floor(value);
-  log.warn(
-    `Cannot read tokenThresholds.${name} of "${where}": it is not a non-negative number, using ${fallback}`,
-  );
-  return fallback;
 }
 
 /**

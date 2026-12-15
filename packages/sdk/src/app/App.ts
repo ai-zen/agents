@@ -311,7 +311,9 @@ export class App {
     this.translator = new Translations(this);
     // `app.images` 后面那一份（配了图片模型时由 getter 交出去）：它只读配置，所以在配置之后造
     this.imageModels = new Images(this.config);
-    this.definitions = new Definitions({ paths: this.paths, log: this.log });
+    // 定义行那一袋扩展格按认领表读（`app.rows`）：这里递的是登记表本身，插件装上之前它是空的 ——
+    // 所以定义要等插件装完之后才读（`start()` 那一趟），那正是装配的次序
+    this.definitions = new Definitions({ paths: this.paths, log: this.log, rows: this.rows });
     this.assets = new Assets(this);
     // 凭证只读库（不读盘、不读配置），所以在库之后、会话之前造就够了
     this.credentials = new Credentials(this);

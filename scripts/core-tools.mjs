@@ -2135,39 +2135,42 @@ try {
   );
   const afterRaise = watched.session.agent.messages;
   console.log(
-    `guard raised -> ${JSON.stringify({ thresholds: raised?.tokenThresholds, requests: guardFake.requests.length, last: textOf(afterRaise.at(-1)) })}`,
+    `guard raised -> ${JSON.stringify({ lines: { handoff: raised?.handoffThreshold, guard: raised?.guardThreshold }, requests: guardFake.requests.length, last: textOf(afterRaise.at(-1)) })}`,
   );
   check(
     "63 把线调到用量之上（1_000_000 > 21）之后同一段执行体照常跑完：假端点从 1 次请求变 2 次，那句回话进了历史",
-    raised?.tokenThresholds.guard === 1_000_000 &&
+    raised?.guardThreshold === 1_000_000 &&
       guardFake.requests.length === settledRequests + 1 &&
       afterRaise.at(-1)?.role === "assistant" &&
       textOf(afterRaise.at(-1)) === "改过线之后的回答",
     "one more request and the reply in the history",
     JSON.stringify({
-      guard: raised?.tokenThresholds.guard,
+      guard: raised?.guardThreshold,
       requests: guardFake.requests.length,
       last: textOf(afterRaise.at(-1)),
     }),
   );
   check(
     "64 handoff 那条线不参与判定：它被压到 1（远在用量 21 之下），这一轮照样跑完 —— 这一笔只读 guard 那一条",
-    raised?.tokenThresholds.handoff === 1 && guardFake.requests.length === settledRequests + 1,
+    raised?.handoffThreshold === 1 && guardFake.requests.length === settledRequests + 1,
     "handoff 1 below the usage and the turn still runs",
     JSON.stringify({
-      handoff: raised?.tokenThresholds.handoff,
+      handoff: raised?.handoffThreshold,
       requests: guardFake.requests.length,
     }),
   );
 
-  // 定义上没写这两格的那一条：出厂值 400_000 / 800_000，两格都不是 0
+  // 定义上没写那一格的那一条：读出来是认领它的模块各自给的缺省 400_000 / 800_000
+  //（不是 0 —— 0 会把每一轮都拒掉；也不是核心的兜底：那两个数归 handoff / guard 两颗模块）
   const untouched = guardApp.definitions.get("all-tools");
-  console.log(`tokenThresholds (no such field) -> ${JSON.stringify(untouched?.tokenThresholds)}`);
+  console.log(
+    `definition lines (no such field) -> ${JSON.stringify({ handoff: untouched?.handoffThreshold, guard: untouched?.guardThreshold })}`,
+  );
   check(
-    "65 定义上没写 tokenThresholds 的那一条读出来是出厂的 400_000 / 800_000（不是 0 —— 0 会把每一轮都拒掉）",
-    untouched?.tokenThresholds.handoff === 400_000 && untouched?.tokenThresholds.guard === 800_000,
+    "65 定义上没写那一格的那一条读出来是 handoff / guard 两颗模块各自给的缺省 400_000 / 800_000（不是 0 —— 0 会把每一轮都拒掉）",
+    untouched?.handoffThreshold === 400_000 && untouched?.guardThreshold === 800_000,
     "handoff 400000 and guard 800000",
-    JSON.stringify(untouched?.tokenThresholds),
+    JSON.stringify({ handoff: untouched?.handoffThreshold, guard: untouched?.guardThreshold }),
   );
 
   // ── 第十三段：一条投递的两个档位（急档插在两次请求之间，缓档等这一批跑完）

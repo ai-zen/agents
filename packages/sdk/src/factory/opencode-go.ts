@@ -41,7 +41,8 @@
  * - `description`：官方 `description`。
  *
  * 两条阈值线不在模型上：一个是「什么时候该交接」的产品取值，一个是「什么时候不许再发」，
- * 它们落在 `AgentDefinition.tokenThresholds` 上。
+ * 它们落在助手定义那份文件里（`agents/<id>.json` 的 `tokenThresholds`，认领它的两颗模块读那一格，
+ * `TRD.md` §4.2）。
  *
  * ## 思考档位
  *

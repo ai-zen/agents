@@ -12,7 +12,7 @@
  * 而「早一步」意味着交接与正在跑的那一轮撞在一起。
  *
  * 四条口径：
- * - **只判一次线**：`thresholdsOf(...).handoff`（行上 > 定义 > 出厂，唯一那一处，与硬线同一个函数）。
+ * - **只判一次线**：`thresholdsOf(...).handoff`（行上 > 定义 > 这一颗的缺省，唯一那一处，与硬线同一个函数）。
  *   这里不读行、不读定义、不缓存快照 —— 用户改完行上那一格，下一次 `idle` 就按新的判；
  * - **`autoHandoff` 只管自动这一条路**：开着就自己起一趟，关着就问一次（`Ask.ts` 那张三选一的表），
  *   手动 `handoff.start` 不看这一格；
@@ -98,8 +98,8 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const used = lastPromptTokens(agent.messages);
       if (used === undefined) return undefined;
 
-      // ③ 两条线现读：行上 > 定义 > 出厂，唯一那一处（`plugins/handoff/thresholds.ts`）。那两处入口就是
-      //    「读定义」与「按 id 读一行」，`rows: app.sessions` 让会话域自己按 id 现读
+      // ③ 两条线现读：行上 > 定义 > 模块的缺省，唯一那一处（`plugins/handoff/thresholds.ts`）。那两处
+      //    入口就是「读定义」与「按 id 读一行」，`rows: app.sessions` 让会话域自己按 id 现读
       const lines = thresholdsOf({ definitions: app.definitions, rows: app.sessions }, target);
       // **严格大于**（旧版 `:125` 的 `promptTokens <= handoffTokens` 就返回）：等于线不算越线
       if (used <= lines.handoff) return undefined;
@@ -109,7 +109,10 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       //    （`prd/01-decisions.md:111`「越过防护阈值就是直接报错，跟提问无关」）。
       //    不挡这一句的后果：撞硬线那一刻弹出一张「用哪种方式交接」，看起来像在替用户找退路，
       //    而护栏刚刚说的是「换模型、交接或清历史之后可以接着试」—— 同一拍里两种口气
-      if (used >= lines.guard) return undefined;
+      //
+      //    `lines.guard === null` 是「这一边没有那一格」（防护那一颗没装，或者这一段名下没有定义）：
+      //    没有那条线就谈不上越过它，不拦 —— 缺省是那一颗自己的事，不在这里代它补一个数
+      if (lines.guard !== null && used >= lines.guard) return undefined;
 
       // ⑤ 自动交接开着没有：这一格只管自动这条路，手动那一条不看它。
       //    关着就问一次（旧版 `service.ts:556-571` 的 `automaticMode`）：出那张三选一的表、等答复，
