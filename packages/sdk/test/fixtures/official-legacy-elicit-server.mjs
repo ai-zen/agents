@@ -23,11 +23,25 @@ import {
 } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
+/**
+ * 那张表把七种字段各摆一格（文本 / 邮箱 / 单选 / 多选 / 数字 / 整数 / 布尔）：客户端交回来的
+ * 内容原样从这个工具回出去，于是「七格都真的走到过」是用例读得到的事实，不是一句转述。
+ */
 const FORM_SCHEMA = {
   type: "object",
   properties: {
-    confirm: { type: "boolean" },
-    note: { type: "string" },
+    confirm: { type: "boolean", title: "Confirm" },
+    note: { type: "string", title: "Note" },
+    email: { type: "string", format: "email", title: "Email" },
+    region: {
+      type: "string",
+      title: "Region",
+      enum: ["eu", "us"],
+      enumNames: ["Europe", "United States"],
+    },
+    tags: { type: "array", title: "Tags", items: { type: "string", enum: ["a", "b", "c"] } },
+    replicas: { type: "integer", title: "Replicas", minimum: 1, maximum: 5 },
+    ratio: { type: "number", title: "Ratio" },
   },
   required: ["confirm"],
 };

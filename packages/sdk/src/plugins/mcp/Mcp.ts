@@ -44,14 +44,14 @@ import { McpConnections } from "./McpConnections.js";
 export const MCP_MODULE = "mcp";
 
 /**
- * 这一份服务要的那几格：五层文件拼路径的根（`paths`）、握手自报的版本（`versions`）与会话域
- * （任务终态要投进发起那次调用的那一段）。
+ * 这一份服务要的那几格：五层文件拼路径的根（`paths`）、握手自报的版本（`versions`）、会话域
+ * （任务终态要投进发起那次调用的那一段）、表单域（服务器反过来问人的那张表挂在它上面）与日志。
  *
- * 挑这三格而不是整个根：`Pick<App, …>` 同时是「根上有没有这一格」的判据。会话域只在
- * `McpConnections.taskBridgeOf` 里现读 —— 服务挂在安装那一刻，而会话域在根造好之后才在，两件事
- * 不冲突（取的是对象本身，不是它的快照）。
+ * 挑这几格而不是整个根：`Pick<App, …>` 同时是「根上有没有这一格」的判据。会话域与表单域只在
+ * `McpConnections` 里现读 —— 服务挂在安装那一刻，而这两域在根造好之后才在，两件事不冲突
+ * （取的是对象本身，不是它的快照）。
  */
-export type McpDeps = Pick<App, "paths" | "versions" | "sessions" | "log">;
+export type McpDeps = Pick<App, "paths" | "versions" | "sessions" | "forms" | "log">;
 
 export class Mcp {
   /** 五层 `mcp.json` 那一面：清单、层归属、写回。每次问都是现读 */

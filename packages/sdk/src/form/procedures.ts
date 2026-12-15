@@ -2,8 +2,8 @@
  * 表单域的两条过程：`form.list`（这一段挂着哪几张要人填的表）与 `form.answer`（三态作答）。
  *
  * 名字、入参、出参照旧版（`reference/agents/packages/host/src/modules/api/form.ts:43-59`）：
- * - `form.list` 收 `{ sessionId }`、交回一个数组；今天最多一条，形状照旧版留着数组（客户端按数组画，
- *   而 MCP elicitation 接上之后同一段上可以不止一张）；
+ * - `form.list` 收 `{ sessionId }`、交回一个数组；今天最多一条（`form/registry.ts` 文件头第 2 条：
+ *   一段会话同时只挂一张），形状照旧版留着数组（客户端按数组画）；
  * - `form.answer` 收 `{ formId, answer }`、交回那一份**答之前**的表（`formRequestSchema`）。答完就没了：
  *   这一次调用返回的是那份表单在答之前的样子，之后按 id 已经查不到它（`form/registry.ts` 的 `answer`）。
  *   旧版出参就是这一份，不是「答完之后的表单」—— 答完之后没有表单可言。

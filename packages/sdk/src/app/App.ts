@@ -248,7 +248,8 @@ export class App {
   readonly notices: Notices;
   /**
    * 表单域：挂着等人填的那几张表，只活在内存里（`form/registry.ts`）。
-   * 它在根上而不是某个模块里：往它里面出表的不止交接那一处（接下来的 MCP elicitation 也落在它上面），
+   * 它在根上而不是某个模块里：往它里面出表的不止交接那一处（MCP elicitation 也落在它上面，
+   * `plugins/mcp/McpElicitation.ts`），
    * 而读它的是会话那条流（`_form` 那一片）与两条过程 —— 三处都得看得见同一本账。
    */
   readonly forms: Forms;

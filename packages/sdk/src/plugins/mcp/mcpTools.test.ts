@@ -151,8 +151,9 @@ describe("call_mcp_tool 真调一次", () => {
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
   });
 
-  it("夹具上那把中途要人填表的工具：本仓不接 elicitation，调用以服务器答的 isError 收场，连接仍在", async () => {
+  it("夹具上那把中途要人填表的工具：这次调用背后没有会话，服务器收到的是取消", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
+    // 这一份上下文里 `sessionId` 是空的 —— 一次性执行体、被派出去的子 Agent 都是这样
     const ctx = toolContext({ cwd: bed.cwd });
     await bed.mcp.connections.connect(bed.cwd, config);
     const tool = new CallMcpTool(bed.app, [NAME]);
@@ -162,15 +163,11 @@ describe("call_mcp_tool 真调一次", () => {
       ctx,
     );
 
-    // 这一条连接没声明 elicitation 能力（`McpConnections.ts` 文件头第 3 条），服务器当场把它判成
-    // 「问不了」：一句 isError 正文，不是「先 load_mcp」，也不是凭空编的一份填答
-    expect(typeof result).toBe("string");
-    const text = String(result);
-    expect(text.startsWith("❌ Tool execution failed:\n")).toBe(true);
-    expect(text).toContain("Cannot request input 'confirm' (elicitation/create)");
-    expect(text).toContain("did not declare the required capability");
+    // 没有能填表的人：回的是「取消」（没人做决定），不是「拒绝」（有人说了不），也不是一份编出来的
+    // 填答。那张表挂在哪一段会话下、三态各归哪一处，见 `McpElicitation.ts`
+    expect(result).toBe("action=cancel");
 
-    // 失败的是这一次调用，不是这条连接：它还连着，下一把工具照常调得通
+    // 这一次调用照常收场，连接也还在：下一把工具照常调得通
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
     expect(await tool.call({ server: NAME, tool: "quiet", arguments: "{}" }, ctx)).toBe(
       "nothing asked",

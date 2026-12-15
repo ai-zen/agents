@@ -11,10 +11,12 @@
  *    两种写法」在宿主的调用点里不出现。
  * 2. **超时改为常量**。旧版两个超时都是构造入参（`McpConnectionManager.ts:51,60` 的缺省值），
  *    今天没有第二个调用方要改它们，写死在文件里比留一个没人传的参数诚实。
- * 3. **不做 elicitation**（这一片不做）：不再声明 `elicitation` 能力、不接 `elicitation/create`、
- *    不做 `versionNegotiation`。任务那一格反过来是有的：每条连接挂一个
- *    {@link McpTaskBridge}，清单里的 `execution.taskSupport` 原样带出来（旧版
- *    `McpConnectionManager.ts:299` 同一处）。
+ * 3. **elicitation 接回来了**：连上去声明 `elicitation: { form: {} }` 能力、接住 `elicitation/create`，
+ *    把服务器那份 `requestedSchema` 转成宿主那一张表挂在发起这次调用的那段会话下
+ *    （{@link McpElicitation}）；任务那一格是反过来的一条：每条连接挂一个 {@link McpTaskBridge}，
+ *    清单里的 `execution.taskSupport` 原样带出来（旧版 `McpConnectionManager.ts:299` 同一处）。
+ *    声明里只写 `form`：`url` 那一档要「显示域名、征得同意、打开浏览器」，本仓没有那个交互面。
+ *    **不做 `versionNegotiation`**：见下一段。
  *
  * 「不做 `versionNegotiation`」这一句的代价落在 {@link McpConnections.doConnect} 那一行 `new Client`
  * 上：第二参数没给，缺省就是 `versionNegotiation: 'legacy'`（`@modelcontextprotocol/client` 的
@@ -53,6 +55,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
+import { McpElicitation, currentElicitationSession } from "./McpElicitation.js";
 import { McpTaskBridge } from "./McpTaskBridge.js";
 import { createSessionNoticePort } from "./McpTaskNotice.js";
 import type { McpConnectable, McpTransport } from "./records.js";
@@ -171,12 +174,14 @@ interface ConnectionEntry {
 }
 
 /**
- * 本域从根上拿的那两格：握手时自报的版本号，以及会话域（任务终态要投进发起那次调用的那段会话）。
+ * 本域从根上拿的那几格：握手时自报的版本号、会话域（任务终态要投进发起那次调用的那段会话、
+ * elicitation 那张表也挂在它下面）、表单域（服务器反过来问人的那张表落在它上面），以及日志。
  *
- * `sessions` 只在这里的 {@link McpConnections.taskBridgeOf} 里现读：服务是安装时造的，而会话域
- * 存在得更早（`App` 的构造里），两件事不冲突 —— 取的是对象本身，不是它的快照。
+ * `sessions` 与 `forms` 只在这里的 {@link McpConnections.taskBridgeOf} 与建连那一处现读：服务是
+ * 安装时造的，而会话域与表单域存在得更早（`App` 的构造里），两件事不冲突 —— 取的是对象本身，
+ * 不是它的快照。
  */
-export type McpConnectionDeps = Pick<App, "versions" | "sessions" | "log">;
+export type McpConnectionDeps = Pick<App, "versions" | "sessions" | "forms" | "log">;
 
 /**
  * 连接表：一台服务器一个目录一条连接。
@@ -187,8 +192,12 @@ export type McpConnectionDeps = Pick<App, "versions" | "sessions" | "log">;
  */
 export class McpConnections {
   private readonly entries = new Map<string, ConnectionEntry>();
+  /** 服务器反过来问人那一件事：按那本账找会话，把表挂上去，按三态交回去 */
+  private readonly elicitation: McpElicitation;
 
-  constructor(private readonly app: McpConnectionDeps) {}
+  constructor(private readonly app: McpConnectionDeps) {
+    this.elicitation = new McpElicitation(app);
+  }
 
   /** 现在账上有几条（连着的、连不上的、正在建的都算）—— 只给自验与排查看 */
   get size(): number {
@@ -253,6 +262,9 @@ export class McpConnections {
         this.app.log,
         // 投递口按会话域现造：它只在投递那一下用到，而会话域是根上的活对象
         createSessionNoticePort(this.app.sessions, this.app.log),
+        // 任务中途要人填表那一格（2026-07-28 那一代的 `input_required`）：会话 id 由发起那次调用
+        // 压在 `applicationContext` 里的那一格带过来，不走按客户端记的那本栈
+        (sessionId, params) => this.elicitation.answer(sessionId, params, name),
       );
     } catch (cause) {
       this.app.log.warn(
@@ -431,9 +443,23 @@ export class McpConnections {
    */
   private async doConnect(entry: ConnectionEntry, server: McpConnectable): Promise<void> {
     const transport = this.createTransport(server);
-    const client = new Client({ name: CLIENT_NAME, version: this.app.versions.sdk });
+    const client = new Client(
+      { name: CLIENT_NAME, version: this.app.versions.sdk },
+      // 声明的能力就是「服务器可以在调用中途问用户一张表」。只声明 `form`：`url` 那一档要
+      // 「显示域名 + 征得同意 + 打开浏览器」，本仓没有那个交互面（旧版
+      // `McpConnectionManager.ts:211` 同一句）。第二参数只给这一格，`versionNegotiation` 仍是缺省的
+      // `'legacy'`（见文件头第 3 条）
+      { capabilities: { elicitation: { form: {} } } },
+    );
 
     await client.connect(transport);
+
+    // 服务器反过来问人：问哪一段会话看那本账（`call_mcp_tool` 与 `read_mcp_resource` 在发请求之前
+    // 压进去的那一格），表挂在它下面，答案按三态交回这一条请求。这条路管所有调用 —— 没有任务桥的
+    // 那一把（`read_mcp_resource`）、桥建不起来的那条连接、以及 2025 那一代的所有工具调用都从它走
+    client.setRequestHandler("elicitation/create", async (request) =>
+      this.elicitation.answer(currentElicitationSession(client), request.params, server.id),
+    );
 
     const capabilities = client.getServerCapabilities();
     const tools: McpToolDef[] = [];

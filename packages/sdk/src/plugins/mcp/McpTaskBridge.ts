@@ -18,6 +18,7 @@
  * `An ext-tasks adapter is already active for this Client`）。
  */
 import {
+  createApplicationInputHandler,
   createSessionPortFromClient,
   withTasks,
   type TaskEnabledSession,
@@ -30,6 +31,7 @@ import type { Client } from "@modelcontextprotocol/client";
 
 import type { Log } from "../../app/ports.js";
 
+import type { McpElicitationPort } from "./McpElicitation.js";
 import type { McpTaskNotice, McpTaskNoticePort, McpTaskTerminalStatus } from "./McpTaskNotice.js";
 
 /** 一次调用的两种结局：当场有结果，或者交回一个任务句柄 */
@@ -38,44 +40,41 @@ export type McpTaskCall =
   | { readonly kind: "task"; readonly taskId: string };
 
 /**
- * elicitation 这一格为什么不接（`withTasks()` 的 `onInputRequest`）。
+ * 一次调用随身带的那一格：发起它的那段会话。
  *
- * 旧版接的是宿主的表单登记表（`mcpTaskBridge.ts:49-80` 的 `elicit`，实参是 `McpConnectionManager`
- * 里那个 `fulfilElicitation`）：服务器中途发 `elicitation/create` 或回一帧 `input_required`，
- * 就把表单挂到发起这次调用的那段会话上，等人填完再接着跑。本仓没有表单域 —— 界面上没有能填
- * 一张表的地方，会话域也没有「等一次填答」这条通道（`notice/` 是单向的、`session/` 只收一句话
- * 或者一组内容块）。接一个 `onInputRequest` 就等于要么编一个能过校验的答案（拿 `{}` 去顶一份
- * schema，服务器会当成真的收到了一份填答），要么挂在那儿等一个永远不会有人填的表。
- *
- * 所以这一格空着，代价是包自己那两条回答：
- *
- * - 服务器以**对端请求**发 `elicitation/create`（这一档今天真的走得到：本仓的握手停在 2025-11-25
- *   那一代，那一代的 elicitation 就只有这一条路）：包里的 session 没有 handler 交回去
- *   （`ext-tasks/dist/client/session.js` 的 `handleServerRequest` 在没有 `onInputRequest` 时回
- *   `undefined`），适配器的兜底于是回 `{ action: "cancel" }`（同目录 `input-routing.js` 的
- *   `defaultServerRequestResponse`）——「没有能填表的人时一律回取消」正是本仓在 `ACCEPTANCE.md`
- *   5.10 里认下的口径，服务器收到的是「这次没填」，不是一份凭空编出来的填答。
- * - 服务器在 `tools/call` 的应答里回 `resultType: "input_required"`（多轮那一档）：那是 2026-07-28
- *   那一代才有的形状，今天到不了包这一层 —— legacy 那一代的 wire 投影会先把 `resultType` 与
- *   `inputRequests` 两格丢掉，包看到的是一份没有正文的结果，报出来的是解码失败（实测：`Protocol
- *   value failed schema validation`）。这一格要真的走到包那句
- *   `Tool call requires input, but no onInputRequest handler is configured`（包的内部名字，模型
- *   读不懂，{@link formlessOf} 在那里把它翻成一句人话），前提是这一条连接落在现代协议那一档；那一档
- *   今天缺两件东西，都不是这个类能补的：一是握手（`McpConnections.doConnect` 的 `new Client` 只给了
- *   clientInfo，第二参数没给，于是 `versionNegotiation` 缺省 `'legacy'`），二是包里要的
- *   `rawDispatch` —— SDK 只有 `request()` 一条发请求的口，它让每一份应答先过协商那一代的编解码器，
- *   现代那一代对 `resultType: "task"` 判 `Unsupported result type`（`dist/src-*.mjs:3991-3997`），
- *   原始 result 拿不到（同一件事的另一半写在 `McpConnections.taskBridgeOf` 的注释里）。
- *
- * 有一天本仓有了表单域，这里补的就是那一个参数：`withTasks(adapter, { onInputRequest })`。
+ * 它进 `applicationContext` 而不是另立一张「调用 → 会话」的表：任务可能跑很久，等服务器中途要输入时
+ * 再去查那张表，得有人负责它什么时候过期；压在调用上，包自己带着它走到每一次输入交换。
  */
+export interface McpInputContext {
+  readonly sessionId?: string;
+}
 
+/**
+ * 一条连接上的任务会话：发一次调用、按任务 id 取结果、取消一个任务、收掉这一层。
+ *
+ * `withTasks()` 的 `onInputRequest` 这一格接的是 elicitation（旧版 `mcpTaskBridge.ts:49-80` 的
+ * `elicit`，实参是 `McpConnectionManager` 里那个 `fulfilElicitation`）：服务器在任务中途要人填一张表
+ * （2026-07-28 那一代的 `input_required`，或者 v1 任务的 `input_required` 状态），就把它挂到发起这次
+ * 调用的那段会话上，等人填完再接着跑。问表的那一份在 `McpElicitation.ts`，这一层只把「哪一段会话」
+ * 带过去 —— 那一格是 `applicationContext`（`call()` 把它压在调用上），不是按客户端记的那本栈：
+ * 任务可能跑很久，等服务器要输入时栈顶早就换成别的调用了。
+ *
+ * `sampling` 与 `roots` 那两档回一句「这台宿主只声明了 elicitation」：没声明的能力服务器不该要，
+ * 真要了也只能说清做不到 —— 编一个 `roots` 列表或一份模型答复比回一个错更坏。
+ *
+ * 2025 那一代的服务器不走这一格：那一代的 elicitation 是**对端请求**（一条真 `elicitation/create`），
+ * 它由连接上直接登记的那个处理器接（`McpConnections.doConnect` 那句 `setRequestHandler`）。
+ * 两代两种问法、一本账（`McpElicitation.ts`）：不管哪一代进来，挂的都是同一张表、回的都是同一套三态。
+ * 接住它需要两件东西，两件都已经在：握手到现代协议那一档（今天停在 2025-11-25，见
+ * `McpConnections.ts` 文件头第 3 条），以及包里要的 `rawDispatch`（SDK 只有 `request()` 一条发请求
+ * 的口，理由写在 `McpConnections.taskBridgeOf` 的注释里）。
+ */
 export class McpTaskBridge {
-  private readonly session: TaskEnabledSession;
+  private readonly session: TaskEnabledSession<McpInputContext>;
   /** 包在 client 外的那层适配器：关的时候要显式摘掉，否则同一个 client 不能再套第二个 */
   private readonly adapter: ReturnType<typeof createSessionPortFromClient>;
   /** 任务 id → 还在跑的那次执行 */
-  private readonly executions = new Map<string, ToolExecution<unknown>>();
+  private readonly executions = new Map<string, ToolExecution<unknown, McpInputContext>>();
   /** 任务 id → 终态（已跑完的那些，供事后取结果） */
   private readonly settled = new Map<string, TaskOutcome<unknown>>();
 
@@ -87,6 +86,8 @@ export class McpTaskBridge {
     private readonly log: Log,
     /** 通知的投递口；不注入就没有人接得住任务终态（测试、一次性装配） */
     private readonly port?: McpTaskNoticePort,
+    /** 任务中途要人填表那一格；不注入就没有人答得了那种问题（测试、一次性装配） */
+    elicitation?: McpElicitationPort,
   ) {
     // 这两行成立的条件比看上去窄。包判「v2」的判据是
     // `client.getProtocolEra() === 'modern'` 加上服务器声明了 `io.modelcontextprotocol/tasks`
@@ -95,7 +96,26 @@ export class McpTaskBridge {
     // （同文件 `:257-259`）。本仓给不出这两格（理由在 `McpConnections.taskBridgeOf` 的注释里），
     // 加上这条连接的握手停在 2025 那一代，所以这里建出来的只可能是 `v1` 或 `none` 两档。
     this.adapter = createSessionPortFromClient(client, server);
-    this.session = withTasks(this.adapter);
+    this.session = withTasks<McpInputContext>(this.adapter, {
+      ...(elicitation === undefined
+        ? {}
+        : {
+            onInputRequest: createApplicationInputHandler<McpInputContext>({
+              elicitation: (request, context) =>
+                elicitation(context.applicationContext.sessionId, request.params),
+              sampling: () => {
+                throw new Error(
+                  `Cannot answer an MCP sampling request on "${server}": this host declares only the elicitation capability`,
+                );
+              },
+              roots: () => {
+                throw new Error(
+                  `Cannot answer an MCP roots request on "${server}": this host declares only the elicitation capability`,
+                );
+              },
+            }),
+          }),
+    });
   }
 
   /**
@@ -126,23 +146,19 @@ export class McpTaskBridge {
     readonly signal?: AbortSignal;
   }): Promise<McpTaskCall> {
     const preference = taskPreferenceOf(input.declaration?.taskSupport);
-    let execution: ToolExecution<unknown>;
-    try {
-      execution = await this.session.callTool(
-        input.tool,
-        toJsonValue(input.args) as Readonly<Record<string, JsonValue>>,
-        {
-          ...(input.declaration === undefined ? {} : { declaration: input.declaration }),
-          // 2025 那一版要客户端在请求里提议才可能拿到任务，所以档位是 `optional` / `required` 时
-          // 都要说话；`forbidden`（含没声明）就明确不要，别拿任务参数去撞一个不接任务的服务器
-          ...(preference === undefined ? {} : { task: { preference } }),
-          ...(input.signal === undefined ? {} : { signal: input.signal }),
-        },
-      );
-    } catch (cause) {
-      // 服务器在半路上要人填表：本仓没有表单通道，这一句得说清楚（见文件头那一格）
-      throw formlessOf(cause, this.server) ?? cause;
-    }
+    const execution = await this.session.callTool(
+      input.tool,
+      toJsonValue(input.args) as Readonly<Record<string, JsonValue>>,
+      {
+        ...(input.declaration === undefined ? {} : { declaration: input.declaration }),
+        // 2025 那一版要客户端在请求里提议才可能拿到任务，所以档位是 `optional` / `required` 时
+        // 都要说话；`forbidden`（含没声明）就明确不要，别拿任务参数去撞一个不接任务的服务器
+        ...(preference === undefined ? {} : { task: { preference } }),
+        // 这一段会话随身带着：服务器中途要人填表时，表挂在它名下（见文件头那一格）
+        applicationContext: input.sessionId === undefined ? {} : { sessionId: input.sessionId },
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      },
+    );
 
     if (execution.kind === "immediate") {
       return { kind: "immediate", outcome: await execution.result() };
@@ -185,7 +201,7 @@ export class McpTaskBridge {
   /** 等终态、留下结果、投一条通知；这里没有人接得住异常，一律落一行日志 */
   private async watch(
     taskId: string,
-    execution: ToolExecution<unknown>,
+    execution: ToolExecution<unknown, McpInputContext>,
     sessionId?: string,
   ): Promise<void> {
     try {
@@ -241,27 +257,6 @@ export function taskPreferenceOf(
   if (support === "optional") return "prefer";
   if (support === "forbidden") return "forbid";
   return undefined;
-}
-
-/** 包在多轮输入上抛的那一句（`ext-tasks/dist/client/session.js` 的 `resolveRequestInputResponses`） */
-const NO_INPUT_HANDLER = "no onInputRequest handler is configured";
-
-/**
- * 「服务器要人填表」那一种失败翻成一句说得清的话。
- *
- * 不接 `onInputRequest` 的代价就是包抛一句内部名字（见文件头那一格）。今天这条路还走不到 ——
- * legacy 那一代的投影先把 `resultType` 丢掉了，走到这里的前提是这台宿主接得上现代协议那一档。
- * 到那一天，照原样抬上去的那一句模型读不懂，而它读不懂时会去猜参数有没有写错 —— 猜错的方向。
- * 其余错误原样交回 `undefined`，由调用方照旧抛。
- */
-function formlessOf(cause: unknown, server: string): Error | undefined {
-  const message = cause instanceof Error ? cause.message : String(cause);
-  if (!message.includes(NO_INPUT_HANDLER)) return undefined;
-  return new Error(
-    `MCP 服务器「${server}」在这一次调用中途要人填一张表（input_required），而这台宿主没有能填表的地方：` +
-      `界面上出不了这张表，也没人能把答案交回去，这一次调用就此放弃。` +
-      `这把工具通常要的参数在它的 arguments 里就能给全，改写成一次不需要人填表的调用再试`,
-  );
 }
 
 /** 终态那句说明：失败时服务器给的原因在 `error` 里，其余情况在任务对象上（取消也会带一句） */

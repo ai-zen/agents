@@ -22,9 +22,13 @@
  * 4. **任务那一片照旧版的语义重做**（旧版 `mcpTaskBridge.ts` / `mcpTaskNotice.ts`，本仓在
  *    `plugins/mcp/McpTaskBridge.ts` / `plugins/mcp/McpTaskNotice.ts`）：一次调用走桥，服务器当场回就还是那个结果，
  *    交回句柄就回一段 JSON 说清「这是任务、id 是多少、用哪把工具带哪两个参数去取」。与旧版的差价
- *    只有两处：elicitation 那一格不接（本仓没有表单域，理由写在 `McpTaskBridge.ts` 文件头），以及
- *    通知直接投进本仓的会话域（旧版那一半在宿主里，因为那边的会话表在宿主手上）。
- * 5. **没有 elicitation**：`withElicitationOwner` 那一层不在了（旧版 `elicitation.ts`）。
+ *    只有一处：通知直接投进本仓的会话域（旧版那一半在宿主里，因为那边的会话表在宿主手上）。
+ * 5. **elicitation 接回来了**（`withElicitationOwner` 那一层在旧版 `elicitation.ts`，本仓是
+ *    `plugins/mcp/McpElicitation.ts`）：`call_mcp_tool` 与 `read_mcp_resource` 在发请求之前把这一段的
+ *    `sessionId` 压到那个 client 的账上，服务器中途发回来的 `elicitation/create` 靠它找到该问哪一段
+ *    会话。把这一次调用包进 {@link withElicitationSession} 是这两把工具的事 —— 账开在连接那一层
+ *    （一条连接被多段会话共用，见 `McpConnections.ts` 文件头第 1 条），只有发起请求的这一处知道
+ *    这一回是谁在飞。
  *
  * 两处「照旧版」值得单独说：
  *
@@ -44,6 +48,7 @@ import { describe } from "../../app/document.js";
 import { imageSectionOf } from "../../asset/records.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { Mcp } from "./Mcp.js";
+import { withElicitationSession } from "./McpElicitation.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 import type { McpConnectable } from "./records.js";
@@ -246,26 +251,31 @@ export class CallMcpTool implements Tool {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
       const media = mediaOf(ctx);
       const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
-      // 桥建不起来（这一条连接担不起任务，见 `McpConnections.taskBridgeOf`）：照旧一次调用，
-      // 服务器把结果当场交回来 —— 慢调用会卡住会话，但这台服务器的工具至少还能用
-      if (bridge === undefined) {
-        const result = await client.callTool(
-          { name: toolName, arguments: toolArguments },
-          { signal: ctx.signal },
-        );
-        return await callResultToContent(result, this.deps, media);
-      }
+      // 这一段会话压在账上：服务器中途要人填表时，表挂在它名下（`McpElicitation.ts`）。
+      // `ctx.sessionId` 是空的（一次性执行体、被派出去的子 Agent）时压的是一个空格 —— 于是那张表
+      // 回「取消」：那一次调用里没有人能填表，不许把它记到同时飞着的另一段会话头上
+      return await withElicitationSession(client, ctx.sessionId, async () => {
+        // 桥建不起来（这一条连接担不起任务，见 `McpConnections.taskBridgeOf`）：照旧一次调用，
+        // 服务器把结果当场交回来 —— 慢调用会卡住会话，但这台服务器的工具至少还能用
+        if (bridge === undefined) {
+          const result = await client.callTool(
+            { name: toolName, arguments: toolArguments },
+            { signal: ctx.signal },
+          );
+          return await callResultToContent(result, this.deps, media);
+        }
 
-      // 用不用任务不在这里说：这里只按工具声明的那一档提个偏好，最终由服务器在应答里定
-      const call = await bridge.call({
-        tool: toolName,
-        args: toolArguments,
-        ...declarationOf(connectionsOf(this.deps).manifestOf(ctx.cwd, serverName), toolName),
-        ...(ctx.sessionId === undefined ? {} : { sessionId: ctx.sessionId }),
-        ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+        // 用不用任务不在这里说：这里只按工具声明的那一档提个偏好，最终由服务器在应答里定
+        const call = await bridge.call({
+          tool: toolName,
+          args: toolArguments,
+          ...declarationOf(connectionsOf(this.deps).manifestOf(ctx.cwd, serverName), toolName),
+          ...(ctx.sessionId === undefined ? {} : { sessionId: ctx.sessionId }),
+          ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+        });
+        if (call.kind === "task") return taskHandleText(serverName, call.taskId);
+        return await outcomeToContent(call.outcome, this.deps, media);
       });
-      if (call.kind === "task") return taskHandleText(serverName, call.taskId);
-      return await outcomeToContent(call.outcome, this.deps, media);
     } catch (cause) {
       return `❌ Failed to call "${toolName}": ${describe(cause)}`;
     }
@@ -517,7 +527,10 @@ export class ReadMcpResourceTool implements Tool {
 
     try {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
-      const result = await client.readResource({ uri }, { signal: ctx.signal });
+      // 同一次调用名下有这一段的会话：服务器在这一次读的中途要人填表，那张表挂在它名下
+      const result = await withElicitationSession(client, ctx.sessionId, () =>
+        client.readResource({ uri }, { signal: ctx.signal }),
+      );
 
       const contents: readonly unknown[] = result?.contents ?? [];
       const media = mediaOf(ctx);
