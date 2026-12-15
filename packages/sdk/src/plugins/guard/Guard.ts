@@ -23,6 +23,7 @@ import { type SessionWireRow, sessionWireRowOf } from "../../session/records.js"
 import { lastPromptTokens } from "../../session/usage.js";
 import { DEFAULT_GUARD_LINE } from "./cells.js";
 import { blockedSentence } from "./hardLine.js";
+import type { NoticeRow } from "../../notice/records.js";
 
 /** 撞线那条通知的码：客户端按它做条件判断，文案改几次这一格不动 */
 export const GUARD_BLOCKED_NOTICE_CODE = "guard_blocked";
@@ -74,6 +75,11 @@ export class Guard {
    *   挂一颗）。不换账的话，重装之后同样的数字撞线会静默地一条不报。
    * - **这一段已经不是活物**（`Sessions.get` 是同步的，交回 `undefined`）：建新账那一刻顺手扫一遍，
    *   于是簿子的大小由「还活着的会话 + 上一次扫到现在新撞线的」圈住，不随跑过的会话数长。
+   *
+   * 簿子**只在进程内**（换一台宿主就是空的），所以「同一对数字不说第二条」还要在账上兜一层：这一段
+   * 名下已经有一条一模一样的永久通知就不再写（见 `judge()` 第 ③ 档）。那一层不是多余的 —— 装载之后
+   * 那一句被拦下的话会自己重试一次（末尾判据说它欠一轮，`session/Session.ts` 的 `owesRound`），每醒
+   * 一次刷一条同样的告警是用户看得见的噪声。
    *
    * `events.ts` 里有 `agent.removed` 这个名字，但全仓今天没有任何一处发它（也没有人定下它的载荷形状），
    * 挂上去是挂在空气上；它真有生产者之后，那一处比这里的扫描更准，换成它即可。
@@ -129,14 +135,19 @@ export class Guard {
     // ③ 连着撞同一对数字只留一条：提示栏位有限，逐次刷屏会把别的通知盖掉
     if (book.reported?.used !== used || book.reported.guard !== line) {
       book.reported = { used, guard: line };
-      this.app.notices.push({
-        level: "warning",
-        code: GUARD_BLOCKED_NOTICE_CODE,
-        sessionId,
-        // 永久留到用户自己清：不改阈值、不换模型，下一句话还是被拒，这条得有机会读到
-        durationMs: null,
-        message: sentence,
-      });
+      // 簿子按执行体记（`books`），换一台宿主就空了，而装载之后这一句会自己重试一次 —— 于是这一段
+      // 名下已经有一条一模一样的永久通知就不再写第二条。判据落在这本账上：换几次宿主都只有一条，
+      // 用户自己清掉之后下一次撞线再说一次（那条通知本来就是「永久留到用户自己清」）
+      if (!this.app.notices.list(sessionId).some((notice) => sameNotice(notice, sentence))) {
+        this.app.notices.push({
+          level: "warning",
+          code: GUARD_BLOCKED_NOTICE_CODE,
+          sessionId,
+          // 永久留到用户自己清：不改阈值、不换模型，下一句话还是被拒，这条得有机会读到
+          durationMs: null,
+          message: sentence,
+        });
+      }
     }
     return sentence;
   }
@@ -183,6 +194,21 @@ export class Guard {
       if (this.app.sessions.get(sessionId) === undefined) this.books.delete(sessionId);
     }
   }
+}
+
+/**
+ * 账上这一条是不是「同一次撞线」的那条告警：同一个码、同一句正文、而且也是永久的那一条。
+ *
+ * 正文里带着那对数（用量与线），所以「同一对数字」这件事由渲染好的那一句说了算 —— 数字变了、
+ * 或者用户换了语言之后那句是另一句，那就是该说的新话，不算重复。
+ * `durationMs === null` 一并比：限时的那一条自己会消失，不能拿它顶掉一条该一直留着的。
+ */
+function sameNotice(notice: NoticeRow, sentence: string): boolean {
+  return (
+    notice.code === GUARD_BLOCKED_NOTICE_CODE &&
+    notice.durationMs === null &&
+    notice.message === sentence
+  );
 }
 
 /**

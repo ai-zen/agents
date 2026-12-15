@@ -1106,6 +1106,7 @@ let hostM;
 let hostN;
 /** 第十九段的两台宿主：改完定义上的那条线之后重启，看同一段会话下一轮怎么跑 */
 let hostO;
+let hostO2;
 let hostP;
 /** 第二十段的两台宿主：队列的账要跨重启读回来，第二台读的是同一个数据根 */
 let hostQ;
@@ -3504,8 +3505,43 @@ try {
     JSON.stringify({ frame: guardFrame, listed: guardNotices.map(noticeShape) }),
   );
 
-  // 改大那条线：定义文件改完重启，同一段会话再唤醒（判定那一头每次现读，不存快照）
+  /**
+   * 换一台宿主、线还在地下：唤醒之后那一句被拦下的话自己重试一次（历史末尾是它、没有人答过 ——
+   * 末尾判据 `Session` 的 `owesRound` 说欠一轮），于是又一次撞同一对数字 —— 那一条告警**不刷第二条**。
+   *
+   * 撞线那本簿子是进程内按执行体记的（`plugins/guard/Guard.ts` 的 `books`），换一台宿主就空了，所以
+   * 判据落在账上：这一段名下已经有一条一模一样的永久通知就不再写（`Guard.judge` 第 ③ 档）。旧版这里
+   * 不刷，是因为**那一轮根本不跑**（`MessageRow.answers` 那张表里查不到回答人）；现在那一轮跑，
+   * 通知仍然只有一条 —— 「那一轮会跑」由 19.4 那一格钉住，这一格钉的是「跑了也不重复告警」。
+   */
   await stopHost(hostO);
+  hostO2 = startHost(guardFake.url, GUARD_ROOT);
+  const urlO2 = await hostO2.url;
+  console.log(`host O2 ${urlO2} (data root ${GUARD_ROOT})`);
+  const wsClientO2 = wsClientOf(urlO2, GUARD_ROOT);
+  stops.push(() => wsClientO2.close());
+  const clientO2 = createTRPCClient({ links: [wsLink({ client: wsClientO2 })] });
+  await clientO2["session.wake"].mutate({ sessionId: sessionO });
+  await waitFor("the retried sentence to settle (denied by the same line)", async () => {
+    const listed = await clientO2["session.list"].query({ workspaceId: projectO.workspace.id });
+    const view = listed.sessions.find((one) => one.id === sessionO);
+    return view !== undefined && view.state === "idle" && view.queued === 0;
+  });
+  const retriedNotices = (await clientO2["notice.list"].query({ sessionId: sessionO })).notices;
+  check(
+    "19.3 换一台宿主、线还在地下：唤醒重试那一句又撞同一对数字，账上仍然只有原来那一条 guard_blocked（不刷第二条）",
+    retriedNotices.length === 1 &&
+      retriedNotices[0].id === guardNotices[0].id &&
+      guardFake.requests.length === 1,
+    "one guard_blocked notice (the same row) and still one request in total",
+    JSON.stringify({
+      notices: retriedNotices.map(noticeShape),
+      requests: guardFake.requests.length,
+    }),
+  );
+
+  // 改大那条线：定义文件改完重启，同一段会话再唤醒（判定那一头每次现读，不存快照）
+  await stopHost(hostO2);
   await writeGuardRoot(guardFake.url, GUARD_LINE_RAISED);
   hostP = startHost(guardFake.url, GUARD_ROOT);
   const urlP = await hostP.url;
@@ -3540,7 +3576,7 @@ try {
   );
   const restoredHistory = (await clientP["session.history"].query({ sessionId: sessionO })).messages;
   check(
-    "19.3 把线调到 1_000_000（用量 21 在线下）之后那一句被拦下的照常跑完：唤醒那一轮就把它答了（假端点从 1 次变 2 次），回话进了历史",
+    "19.4 把线调到 1_000_000（用量 21 在线下）之后那一句被拦下的照常跑完：唤醒那一轮就把它答了（假端点从 1 次变 2 次），回话进了历史",
     restoredRequests === requestsAfterFirst + 1 &&
       restoredHistory.at(-1)?.role === "assistant" &&
       textOf(restoredHistory.at(-1)) === "好",
@@ -3560,7 +3596,7 @@ try {
     `guard raised -> ${JSON.stringify({ requests: guardFake.requests.length, last: textOf(raisedHistory.at(-1)) })}`,
   );
   check(
-    "19.4 同一段会话接着说话照常跑完：第三句也拿到回执（假端点再 +1），历史里只出现一次、末条是那句回话",
+    "19.5 同一段会话接着说话照常跑完：第三句也拿到回执（假端点再 +1），历史里只出现一次、末条是那句回话",
     raisedRequests === restoredRequests + 1 &&
       raisedHistory.at(-1)?.role === "assistant" &&
       textOf(raisedHistory.at(-1)) === "好" &&
@@ -4502,6 +4538,7 @@ try {
   await stopHost(hostM);
   await stopHost(hostN);
   await stopHost(hostO);
+  await stopHost(hostO2);
   await stopHost(hostP);
   await stopHost(hostQ);
   await stopHost(hostR);
