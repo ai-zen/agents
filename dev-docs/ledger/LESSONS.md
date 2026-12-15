@@ -267,5 +267,5 @@ SSE 解析、tRPC over WS 的帧、ACP 的 JSON-RPC 帧与方法表，全部手�
 
 需求的依据按强弱：`PRD` 的 `[用户]` / `[存量]` 档 > `ACCEPTANCE.md` 的一行（旧版真跑过） > `TRD` 的裁定 > 以上都没有才算「没有需求」。
 
-三个现成例子，正好一个留、一个补、一个删：`search.*`（终端这一版不做，但 PRD 说桌面端要它、`§3.1` 的域表也有它 → **留**）；`workspace-pick` / `connect` 那几屏（PRD `4.5` 有，`--server` 那一整面没落 → **缺落点，不是死代码**）；Files API 那一路（`§7` 明说「不判断端点认不认 Files API、也没有降级路径」，而 `capabilities.filesApi` 一线贯穿 → **删**，但 `§4.3` 要求的那两格表要留）。
+三个现成例子，正好一个留、一个补、一个删：`search.*`（终端这一版不做，但 PRD 说桌面端要它、`§3.1` 的域表也有它 → **留**）；`cli/src/version.ts` 的 `AGENTS_HOST_RANGE`（PRD `4.5` 说本机那一台是客户端 `npx` 拉起的，旧版就把它当 `versionRange` 交给 `ensureHost`；今天它**零消费者** —— `ensureHost` 只认升级 pin 与盘上那一份，发布包没装宿主时 `hostEntry()` 是 `undefined`，`launchPlan` 退回 `process.argv[1]`（命令行自己）→ **缺落点，不是死代码**，删了就是把「没有本地宿主时该拉哪一版」这件事丢掉）；Files API 那一路（`§7` 明说「不判断端点认不认 Files API、也没有降级路径」，而 `capabilities.filesApi` 一线贯穿 → **删**，但 `§4.3` 要求的那两格表要留）。（中间那一格 2026-12-15 换过：原例是 `workspace-pick` / `connect` 那几屏，`--server` 那一轮把它们落了，例子就过期了 —— 换掉的只是例子，三种判词一条没动。）
 
