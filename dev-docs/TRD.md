@@ -577,7 +577,7 @@ interface SettingRow {
 
 ### 18.7 名字
 
-文件 `settings.json`、域 `app.settings`、过程 `settings.get` / `settings.set`：一件事一个名字，不叫 `config.*`。理由：这一域留在手里的是**偏好**（改了就生效，不改变什么实体），而今天 `config.*` 那 14 条过程里有一多半是模型、端点、图片模型的 CRUD（它们搬走，§18.6）。留着 `config` 这个名字，「配置」就继续指一份混着实体与偏好的东西——那正是这一刀要分开的。
+文件 `settings.json`、域 `app.settings`、过程 `settings.get` / `settings.set`：一件事一个名字，不叫 `config.*`。理由：这一域留在手里的是**偏好**（改了就生效，不改变什么实体），而 `config.*` 那 14 条过程里有一多半是模型、端点、图片模型的 CRUD（它们搬走，§18.6）；其中 `config.update` 与 `config.defaults.update` 已随 §18.4 退场（今天还剩 12 条）。留着 `config` 这个名字，「配置」就继续指一份混着实体与偏好的东西——那正是这一刀要分开的。
 
 名字的去处：`config.get` → `settings.get`；`config.update` 与 `config.defaults.update` → `settings.set`（那十格都是登记里的键，走同一笔）；`config.endpoints.*` → `models.endpoints.*`、`config.models.*` → `models.text.*`、`config.imageModels.*` → `models.image.*`。
 
