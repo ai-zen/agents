@@ -5,16 +5,16 @@
  * （`App.sessions`），所以四把工具直接调 {@link Sessions}，中间不加端口：端口那一层只是「SDK 认不
  * 认识会话」这个问题的一个补丁，问题没了，补丁也该没。
  *
- * ## 上行是拓扑，下行靠正文
+ * ## 回音不会自己回来
  *
- * 谁开的会话，回答就回给谁：一段子会话每说完一段话，会话域把它报给创建它的那段会话（`Sessions`
- * 里那处 `idle` 订阅），不看这句回答本来是回谁的。于是「对方记得汇报」不再是加在它身上的一个
- * 要求 —— 它记不记得，都影响不了这一句送不送得到。收件人是它的创建者；最上面那段会话没有创建者，
- * 它的收件人是人（屏幕）。
+ * 投递就是投递：`post_message` 收下这一句，然后什么都不承诺 —— `prd/06-peer.md`：「平级会话之间
+ * 通信靠投递消息，禁止等待。发出去就完了，要结果就靠对方也投一条回来」。一段会话每说完一段话，
+ * 宿主不会把那条回答送去任何地方：血缘（`lineage`）**只用于展示**，它不是路由表（`TRD.md`；
+ * `prd/04-session.md`：「谁想要答案自己看；想要对方回话，等对方自己回」）。
  *
- * 反方向没有这层保证：`post_message` 投给一段**不是自己开的**会话时，回答不会回到发件人那里
- * （它回的是它自己的上级）。要回音，发件人必须在正文里明说要它回话，对方才可能用
- * `post_message` 发回来 —— 而「可能」就是全部，这一层不承诺任何未来。
+ * 于是模型这边要说清的是两件事，两件都落在这一层的文案上：它说了什么，靠 `read_session_status`
+ * 看一次（那是观测，不是等待）；要它回话，就得在正文里明说、请它自己 `post_message` 回来 ——
+ * 而「可能」就是全部，这一层不承诺任何未来。
  *
  * ## 为什么这几句话必须同时出现在 description 与返回文案两处
  *
@@ -24,9 +24,9 @@
  *
  * ## 投递不承诺任何未来
  *
- * `post_message` 的回执只报两件当场定得下的事：这条收下了、那一段是不是我开的。那边忙不忙、
- * 什么时候取走、取走之后会做什么，都不是这一句话能定下的，写在回执里就是对未来的断言 ——
- * 而未来只能靠观测（`read_session_status`）与它自己送回来的话去读。
+ * `post_message` 的回执只报一件当场定得下的事：这条收下了。那边忙不忙、什么时候取走、取走之后
+ * 会做什么、会不会有回音，都不是这一句话能定下的，写在回执里就是对未来的断言 —— 而未来只能靠
+ * 观测（`read_session_status`）与它自己送回来的话去读。
  *
  * ## 投递不看关系
  *
@@ -58,26 +58,18 @@ import {
 } from "../../session/peers/names.js";
 
 /**
- * 「别轮询」那半句 —— 我开的会话，回答会自己送到我这里。
- *
- * 它替掉的是原来那句「它有话会自己 post_message 回来」：那句把一个义务压在对方身上，而对方
- * 既不知道、也没有被提醒过。路径改由拓扑保证之后，模型这边要做的只有「别去问」。
- */
-const OWNED_REPLY_HINT =
-  "I created that session, so its answers arrive on their own: every reply it gives is delivered " +
-  "to me as a message from it. Nothing is owed by it, and there is nothing to poll.";
-
-/**
- * 「回音不会自己回来」那半句 —— 投给不是自己开的会话。
+ * 「回音不会自己回来」那半句 —— 投给一段会话之后，模型这边唯一要记住的事（与是谁开的无关）。
  *
  * 这一句必须说满三层，缺一层就会出错：不回来（别等）、想让它回来就要在正文里明说、说了也不保证。
- * 只写前两层，模型会把「我说了请回话」当成契约；只写最后一层，它连问都不问。
+ * 只写前两层，模型会把「我说了请回话」当成契约；只写最后一层，它连问都不问。还要把「它说了什么」
+ * 的来路给出来（`read_session_status` 看一次）：不给，模型只剩轮询这一条路。
  */
-const UNOWNED_REPLY_HINT =
-  "I did not create that session, so nothing comes back to me on its own: its answers go to the " +
-  "session that created it, not to whoever posted. If I need a reply I have to ask for one in the " +
-  "message itself and ask it to post back to me — only then does it know I am waiting, and even " +
-  "then it may decide not to.";
+const NO_REPLY_HINT =
+  "Nothing comes back to me on its own: no answer is delivered to me by itself, whoever opened " +
+  "that session. When I need to know what it said, `read_session_status` is how I look (a single " +
+  "check, not a waiting loop). If I need a reply I have to ask for one in the message itself and " +
+  "ask it to post back to me — only then does it know I am waiting, and even then it may decide " +
+  "not to.";
 
 /** 「靠 label 认会话」那半句：`sessionId` 是 UUID，长会话里记不住 */
 const LABEL_HINT =
@@ -128,7 +120,7 @@ const SEND_REJECT_HINTS: Record<PeerSessionSendRejectReason, string> = {
 /**
  * 「摘要那一格」那半句：答案里另给一格最近一句的摘要 —— 不是全量、不是历史。
  *
- * 写它的理由与 {@link OWNED_REPLY_HINT} 一样：模型会照着自己拿到的那段话理解能力边界，不说清
+ * 写它的理由与 {@link NO_REPLY_HINT} 一样：模型会照着自己拿到的那段话理解能力边界，不说清
  * 「这只是摘要」，它下一句就会以为自己在读对方的会话。
  */
 const EXCERPT_HINT =
@@ -137,14 +129,12 @@ const EXCERPT_HINT =
   "no message count — do not use this answer to fetch context.";
 
 /**
- * 「回答会去哪」那半句：一段会话只回答创建它的那段会话。
- *
- * 它是「要不要去问」的判据：我开的会话，回答自己会到，这一问只是快照；不是我开的，回答去的是
- * 别人那里，这一问才是我唯一看得到它说了什么的办法。
+ * 「它说了什么只有这一处看得见」那半句：回音不会自己回来（见文件头），于是这一问不是可省的快照，
+ * 它是「它答了什么」的来路。
  */
 const ROUTING_HINT =
-  "Its replies go to the session that created it, not to whoever asks: if that is me they arrive " +
-  "on their own.";
+  "Its answers reach no one on their own: this check is how I see what it said (it may also post " +
+  "a message of its own — that is its decision, not something I can count on).";
 
 /** 「这一问只是此刻」那半句：它是观测，不是等待 */
 const NOW_ONLY_HINT =
@@ -153,21 +143,14 @@ const NOW_ONLY_HINT =
   "will happen. Do not poll it.";
 
 /**
- * 「收下了」那段话（我开的会话）。
+ * 「收下了」那段话。
  *
- * 只说当场定得下的三件事：进了那边的 inbox、它的回答会自己回来、别去问。不写「它现在在忙 /
- * 会把它叫起来」—— 那是对未来的断言。
+ * 重点不是「收下了」，而是「回音不会来」：只报收下等于让模型干等。同时只说当场定得下的事 ——
+ * 不写「它现在在忙 / 会把它叫起来」，那是对未来的断言。
  */
-const SEND_ACCEPTED_OWNED_HINT = `Accepted: the message is in that session's inbox now. ${OWNED_REPLY_HINT} ${LABEL_HINT}`;
-
-/**
- * 「收下了」那段话（不是我开的会话）。
- *
- * 这一支的重点不是「收下了」，而是「回音不会来」：只报收下等于让模型干等。
- */
-const SEND_ACCEPTED_UNOWNED_HINT =
+const SEND_ACCEPTED_HINT =
   "Accepted: the message is in that session's inbox now. That is all this call confirms — " +
-  `whether or when it acts on the message is not promised. ${UNOWNED_REPLY_HINT} ${LABEL_HINT}`;
+  `whether or when it acts on the message is not promised. ${NO_REPLY_HINT} ${LABEL_HINT}`;
 
 /**
  * 给模型的一句话：先把「忙不忙 / 还活不活着」说清（两件事，各自一个字段，不合成一格），
@@ -199,10 +182,11 @@ const NOT_FOUND_HINT =
   "There is no record of that session any more: it was deleted. No answer will arrive there. " +
   "If I only remember the `label`, that session can no longer be looked up by it.";
 
-/** 那句交接语投进去了：它现在有事干，与 `post_message` 的「它自己会回来」同一套 */
+/** 那句交接语投进去了：它现在有事干；回音那一半与 `post_message` 同一套 —— 不会自己回来 */
 const WAKE_DELIVERED_HINT =
-  "It is up and the message was taken, so it has work in hand now. Whether an answer reaches " +
-  "me on its own is the question `post_message` answers — nothing is owed here beyond the wake.";
+  "It is up and the message was taken, so it has work in hand now. Nothing is owed here beyond " +
+  "the wake: no answer arrives on its own, so when I need to know what it said, " +
+  "`read_session_status` is how I look.";
 
 /** 只唤醒、没带话：这一段重新可以被投递，但它不会自己动起来 */
 const WAKE_ONLY_HINT =
@@ -249,9 +233,9 @@ class CreateSessionTool implements Tool {
     "alongside this one (own context, own usage, and it stays readable in the session list",
     "afterwards). Use it for work that can happen in parallel with mine instead of blocking me.",
     "This call returns as soon as the session exists: it does not wait for that session's answer.",
-    "The answer comes back on its own: I created this session, so every reply it gives is",
-    "delivered to me as a message from it. There is nothing to watch and nothing to poll —",
-    "and nothing it has to remember to do.",
+    "No answer arrives on its own afterwards — nothing is delivered to me automatically and",
+    "there is nothing to poll. To read what it said, `read_session_status` is how I look; to get",
+    "a reply, I have to post a message that asks for one.",
     "Creating is limited to one level (a peer session cannot open another one); posting a",
     "message is not limited that way — any session may post a message to any other.",
     "Remember the returned `label` as well as `sessionId`: in a long session I may no",
@@ -307,7 +291,7 @@ class CreateSessionTool implements Tool {
     return json({
       sessionId: created.sessionId,
       label: created.label,
-      hint: `${OWNED_REPLY_HINT} ${LABEL_HINT}`,
+      hint: `${NO_REPLY_HINT} ${LABEL_HINT}`,
     });
   }
 }
@@ -328,10 +312,8 @@ class ReadSessionStatusTool implements Tool {
     "This is a single check, not a waiting loop: which of those states it is in (or that it",
     "is not there any more) is a fact about this moment only, and it does not tell me when",
     "anything will happen. Do not poll.",
-    "Use it when I need a snapshot — especially for a session I did not create: its answers go",
-    "to the session that created it, so they never reach me on their own and this check is the",
-    "only way I can see what it said. For a session I created, its answers arrive by themselves",
-    "and this check adds nothing to them.",
+    "Use it when I need a snapshot — for any session, mine or not: answers never reach me on",
+    "their own, so this check is how I see what it said.",
     "If I no longer remember the `sessionId`, the `label` returned by create_session is what",
     "identifies the session — it comes back in the answer, so I can tell them apart.",
   ].join(" ");
@@ -373,16 +355,12 @@ class PostMessageTool implements Tool {
   readonly description = [
     "Post a message to another session (one created by create_session, or any session I know",
     "the id of) — it is how I talk to that side instead of opening a new one.",
-    "Posting does not depend on how the two of us are related, but whether an answer comes",
-    "back does, and the two cases are not the same:",
-    "A session I created answers me on its own — every reply it gives is delivered to me as a",
-    "message from it; I do not have to ask for that and nothing needs polling.",
-    "A session I did not create answers the session that created it, not me: nothing comes",
-    "back to me on its own. If I need a reply, I must say so in the message itself and ask it",
-    "to post back to me — only then does it know I am waiting, and it still may not reply.",
-    "The call returns whether the message was taken, plus whether that session is one I",
-    "created (that is what decides whether its answers reach me). It does not wait for anything",
-    "and it does not come back later.",
+    "Posting does not depend on how the two of us are related, and neither does anything coming",
+    "back: no answer arrives on its own, whoever opened that session. If I need a reply, I must",
+    "say so in the message itself and ask it to post back to me — only then does it know I am",
+    "waiting, and it still may not reply.",
+    "The call returns whether the message was taken: that is all it confirms. It does not wait",
+    "for anything and it does not come back later.",
     "If I no longer remember the `sessionId`, the `label` returned by create_session is how I",
     "identify that session.",
   ].join(" ");
@@ -416,12 +394,8 @@ class PostMessageTool implements Tool {
 
     // 结构化拒绝：模型能按字段分支，不用去读自由文本
     if (!sent.ok) return json({ rejected: sent.reason, hint: SEND_REJECT_HINTS[sent.reason] });
-    // 两支的差别不是措辞：一支是「它会自己回来」，另一支是「不会」—— 后者不说清，模型会干等
-    return json({
-      accepted: true,
-      owned: sent.owned,
-      hint: sent.owned ? SEND_ACCEPTED_OWNED_HINT : SEND_ACCEPTED_UNOWNED_HINT,
-    });
+    // 回执只说「收下了」，再补一句「回音不会自己回来」—— 不补，模型会干等一句不会到的话
+    return json({ accepted: true, hint: SEND_ACCEPTED_HINT });
   }
 }
 
@@ -436,8 +410,8 @@ class WakeSessionTool implements Tool {
     "immediately, so a wake alone only makes the session addressable again for later",
     "`post_message` calls.",
     "The answer carries the `label` and whether the message was taken. If there is no such",
-    "session the answer is `found: false`. Do not poll afterwards: one wake is enough, and how",
-    "its answers reach me is the same question `post_message` answers.",
+    "session the answer is `found: false`. Do not poll afterwards: one wake is enough, and no",
+    "answer reaches me on its own afterwards.",
   ].join(" ");
   readonly parameters = {
     type: "object",

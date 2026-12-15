@@ -23,29 +23,22 @@ export const EXCERPT_CHARS = 300;
  * 两处各写一遍的话，截断长度与跳过规则迟早会漂，同一个问题在两段会话上得到两种答案。
  */
 export function lastAssistantExcerpt(messages: readonly AgentNS.Message[]): string | null {
-  const answer = lastAssistantAnswer(messages);
+  const answer = lastAssistantText(messages);
   if (answer === null) return null;
-  return answer.text.length > EXCERPT_CHARS
-    ? `${answer.text.slice(0, EXCERPT_CHARS)}…`
-    : answer.text;
+  return answer.length > EXCERPT_CHARS ? `${answer.slice(0, EXCERPT_CHARS)}…` : answer;
 }
 
 /**
- * 最近一条 assistant 消息的正文与它的 id（`null` 表示它还没说过话）。
- *
- * 与 {@link lastAssistantExcerpt} 只差两处：不截断（这条要整段报给开它的那段会话，截断等于替它
- * 改口），并且要 id（上行汇报靠 id 去重，同一段回答报过一次就不再报；靠正文去重会在两次回答
- * 内容相同时失效）。
+ * 最近一条 assistant 消息的正文（整段，不截断）；它还没说过话就是 `null`。
+ * 只看这一处：谁要「它说了什么」就走 {@link lastAssistantExcerpt} 那一份截断。
  */
-export function lastAssistantAnswer(
-  messages: readonly AgentNS.Message[],
-): { readonly id: string; readonly text: string } | null {
+function lastAssistantText(messages: readonly AgentNS.Message[]): string | null {
   for (let at = messages.length - 1; at >= 0; at -= 1) {
     const message = messages[at];
     if (message === undefined || message.role !== "assistant") continue;
     const text = plainTextOf(message.content);
     if (text === undefined) continue;
-    return { id: message.id, text };
+    return text;
   }
   return null;
 }

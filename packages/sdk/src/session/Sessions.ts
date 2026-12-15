@@ -17,7 +17,7 @@ import { describe, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
 import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../store/Store.js";
-import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
+import { lastAssistantExcerpt } from "./excerpt.js";
 import type {
   PeerSessionCreated,
   PeerSessionPosted,
@@ -232,25 +232,6 @@ function assetIdsIn(messages: readonly { content?: AgentNS.MessageContent }[]): 
 
 export class Sessions {
   private readonly live = new Map<string, Promise<Session>>();
-
-  /**
-   * 正在开的那几段对等会话：键是「发起方 + 那句 prompt」，值是那一次开的 promise。
-   *
-   * 内核的工具轮是并发跑的（`runTools` 用 `Promise.all`）：模型一次发两个 `create_session`
-   * 就是两段会话。同一个发起方、同一句话的第二次调用落到这张表上，直接回第一次那一段（同一份
-   * 结果，不新造）—— 它要的是「那件事有人在做」，不是「再做一遍那件事」。
-   * 开完就删：这条判重只管「正在开的那一下」，不阻止模型过一会儿再开一段新的。
-   */
-  private readonly opening = new Map<string, Promise<PeerSessionCreated>>();
-
-  /**
-   * 已经报上去的回答：键是会话 id，值是那条回答的消息 id。
-   *
-   * 放在 `Sessions` 上、不放 `Session` 上：活物会被 `forget`（销毁与删除会话都会），表跟着活物
-   * 一起丢的话，同一段回答在活物被拆掉之后重建时会被再报一次。id 是这条回答的身份，用它去重
-   * 而不是用正文：两次回答内容相同时正文一模一样，按正文去重会把第二句话吞掉。
-   */
-  private readonly reported = new Map<string, string>();
 
   /**
    * 这几段此刻在交接：键是会话 id，值是**这一趟的取消口**。
@@ -966,38 +947,20 @@ export class Sessions {
    * 不在里面等它答完：它什么时候答、答成什么样，不是这一次调用能定下的事（旧版同一条口径）。
    * 拒绝是返回结果而不是异常（`model_unresolved` / `no-caller`）：模型要能按字段分支、改变策略。
    *
-   * 并发判重：同一个发起方 + 同一句 `prompt` 正在开的时候，第二次调用直接回第一次那一段。
+   * 同一句 `prompt` 连着调两次就是两段会话（两个 label 不同的活可以共用一个 prompt）：模型真要
+   * 开两段时，第二段不会静默拿到第一段那一个 id。多开一段会话的代价是两条会话行 —— 用户看得见、
+   * 删得掉；要判重也不该按正文猜（`id` 的唯一性由建行那一处负责）。
    *
-   * 这里会出什么错：把「先解析模型、后落行」在这条路上重写一遍，两处建出来的会话从此不一样；
-   * 或者把 `label` 只存在返回结果里而不写行，模型下一次问状态时那个名字已经不在了。
-   */
-  async openPeerSession(input: {
-    from: string;
-    prompt: string;
-    agentId?: string;
-    modelId?: string;
-    label?: string;
-  }): Promise<PeerSessionCreated> {
-    const key = `${input.from}\u0000${input.prompt}`;
-    const opening = this.opening.get(key);
-    if (opening !== undefined) return opening;
-
-    const made = this.openPeerNow(input).finally(() => {
-      this.opening.delete(key);
-    });
-    this.opening.set(key, made);
-    return made;
-  }
-
-  /**
-   * 真开一段（判重之后的那个）：只被 {@link openPeerSession} 调，不另开入口。
    * `agentId` 的缺省是「这一段会话用的那个助手」（工具 description 里就是这么对模型承诺的）：
    * 照抄发起方行上那一格；那一格认不出定义（发起方是宿主建会话时助手那一格没落成一条定义的
    * 那一段，或者它那条定义后来被删了）就不给 `agentId` —— `create()` 于是按配置里的默认助手落
    * （见 `agentOf`），而不是把发起方那个查不到定义的 id 抄给子会话。抄过去的话，子会话恒为
    * 空提示词 + 四维全拒，而它本来可以拿那条默认助手干活。
+   *
+   * 这里会出什么错：把「先解析模型、后落行」在这条路上重写一遍，两处建出来的会话从此不一样；
+   * 或者把 `label` 只存在返回结果里而不写行，模型下一次问状态时那个名字已经不在了。
    */
-  private async openPeerNow(input: {
+  async openPeerSession(input: {
     from: string;
     prompt: string;
     agentId?: string;
@@ -1052,8 +1015,9 @@ export class Sessions {
    * 住了才投。绝不「先 wake 再 push」—— 那会把用户关掉的会话连人带队列一起拉回来（叫醒只能
    * 是显式动作，见 {@link wakeForPeer}）。
    *
-   * 投递不看关系：它只问目标在不在、活不活，不问两段会话是什么关系。回执里的 `owned` 是唯一
-   * 一件与关系有关的事：它说「这一段的回答会不会自己回到我这里」。
+   * 投递不看关系：它只问目标在不在、活不活，不问两段会话是什么关系。回执也只说当场定得下的
+   * 那一件（收下了）：会不会有回音不是这一次调用能定下的事，两段会话的血缘也不决定它
+   * （`prd/06-peer.md`：「发出去就完了，要结果就靠对方也投一条回来」）。
    *
    * 信封直接给内核（不经线上过程）：
    * - `priority: "high"`：只有 high 会在内循环「工具轮跑完」那个边界被取走；low 要等这一批全部
@@ -1090,9 +1054,7 @@ export class Sessions {
       return { ok: false, reason: refused };
     }
 
-    // `owned` 说的是「这一段是不是我开的」：我开的，它的回答会自动回给我；不是我开的，它的
-    // 回答回给它自己的上级，这句话投到了也带不回回音
-    return { ok: true, owned: this.row(input.to)?.lineage === input.from };
+    return { ok: true };
   }
 
   /**
@@ -1453,9 +1415,8 @@ export class Sessions {
    *    最前面，② 装上去的历史因此接在它后面；
    * ④ 挂上所有订阅 —— 排在 ② 之前的话，装载历史会对着还没有客户端的状态推一遍 `user_message`；
    *    订阅只观察，一拍都不驱动；
-   * ⑤ 挂上上行汇报（`idle` 那一拍把最近那条回答报给开它的那段会话）—— 同样排在起跑之前，理由同 ④；
-   * ⑥ 重装要关回去的那两道闸（`SessionGates`，只有 `restart()` 会交进来）；
-   * ⑦ `agent.start()` 一次，**不 await**：那一趟外循环（取件与收口）到这个会话终结才 resolve，
+   * ⑤ 重装要关回去的那两道闸（`SessionGates`，只有 `restart()` 会交进来）；
+   * ⑥ `agent.start()` 一次，**不 await**：那一趟外循环（取件与收口）到这个会话终结才 resolve，
    *    等它等于把唤醒堵在整段会话上。
    *
    * 插件只有这一处装（`agent.use`）：装第二个地方，同一个 agent 上就有两套钩子各判各的。
@@ -1564,17 +1525,14 @@ export class Sessions {
     else session.restore();
     // ④ 订阅（只观察）：排在装历史之后，装载那几条不推给还不存在的客户端
     session.attach();
-    // ⑤ 上行汇报：这一段每说完一段话，把最近那条回答报给开它的那段会话
-    //（订阅只观察，一拍都不驱动；挂在 `idle` 上是因为它就是「这一批真的跑完了」那个时刻）
-    session.agent.on("idle", () => this.reportAnswer(session));
-    // ⑥ 起跑之前先把两道闸按重装那一刻的样子关上（见 `SessionGates`）：外循环在起步后的第一拍就
+    // ⑤ 起跑之前先把两道闸按重装那一刻的样子关上（见 `SessionGates`）：外循环在起步后的第一拍就
     // 把第一批取走了，晚一步就成了一段「按了暂停却自己跑起来」的会话。平唤醒不给这一格
     const gates = options?.gates;
     if (gates !== undefined) {
       if (gates.outputPaused) session.agent.pauseInboxOutput();
       if (gates.inputPaused) session.agent.pauseInboxInput();
     }
-    // ⑦ 外循环起一次；返回的 promise 到终结才 resolve，这里不等它
+    // ⑥ 外循环起一次；返回的 promise 到终结才 resolve，这里不等它
     void session.agent.start();
     // 「这一段活着了」也是列表页要看见的一格（视图上的 `alive`）：它从装配成功这一刻起变成 true，而
     // 这一格不经过行写口。叫在这一句之后（`start()` 不等它，起跑是后台那一趟）：那一片的行是发片时
@@ -1582,46 +1540,6 @@ export class Sessions {
     // 订阅另叫一声（`Session.attach()`），同一拍里两片说的是不同的事，不重复
     this.noteRuntime(id);
     return session;
-  }
-
-  /**
-   * 把一段子会话刚说完的话上报给创建它的会话 —— 整个模型里唯一的上行通道。
-   *
-   * 它不看这条回答原本回复谁：一段会话的每句话都是对它上级说的。因此「记得汇报」不依赖对子会话
-   * 提出任何要求，它记不记得都不影响这句话能否送到。
-   *
-   * 四种情况不报：这一段没有创建者（`lineage === null`，它的收件人是人，也就是屏幕）；它这一轮
-   * 没有文本回答（只调了工具）；这条回答已经报过；那一段已经不在了。
-   *
-   * 去重键用消息 id、不用正文：两次回答内容相同时正文一模一样，按正文去重会把第二句话吞掉。
-   * **先记录再投递**：投递是异步的，若在投递之后记录，两条 `idle` 挨得很近时会把同一段回答报两次。
-   *
-   * 转发原文，不截断、不加包装：上级需要的就是它说了什么，而「谁说的」已经在来源里标明
-   * （`source: { kind: "agent", label }`）。
-   */
-  private reportAnswer(session: Session): void {
-    const owner = this.row(session.id)?.lineage;
-    if (owner === undefined || owner === null) return;
-
-    const answer = lastAssistantAnswer(session.agent.messages);
-    if (answer === null) return;
-    if (this.reported.get(session.id) === answer.id) return;
-    this.reported.set(session.id, answer.id);
-
-    void this.post({ from: session.id, to: owner, content: answer.text })
-      .then((sent) => {
-        if (sent.ok) return;
-        // 投不出去只有一种：上级不在（没被唤醒，或者已经销毁）。这是唯一允许丢弃一条回答的
-        // 情况，因为读它的人不存在
-        this.app.log.warn(
-          `An answer of session "${session.id}" was not delivered to its owner "${owner}": ${sent.reason}`,
-        );
-      })
-      // 投递过程本身出错（比如读名字时存储报错）：这条路径没有人等结果，不接住会成为一个未处理的
-      // rejection，进而把进程带走
-      .catch((cause: unknown) => {
-        this.app.log.warn(`An answer of session "${session.id}" could not be posted: ${describe(cause)}`);
-      });
   }
 
   /**
@@ -1852,12 +1770,6 @@ export class Sessions {
     this.app.store.messages.deleteBySession(id);
     // 通知跟行一起没：那几条挂在这一段名下，段没了就再没有谁读得到它们，也没法按会话清
     this.app.store.notices.clearBySession(id);
-    // 上行汇报的去重账同样跟着行没：它按会话 id 存「最近报过的那一条」，而这一段已经没有了下一句
-    // 可报的人（`reportAnswer` 那一格的前提是行还在、`lineage` 指得到上级）。不摘就是按删过的会话数
-    // 一直长下去 —— 与 `handing` / `swapping`（`cancelHandoff` 摘）、`live` / `rowWatchers`
-    // （`forget` 摘）同一件事：按会话 id 存的内存格，行没了就得摘。
-    // 它不进 `forget()`：`forget` 也走「关掉」与「重装」，那里摘掉会让同一段回答在重建之后再报一次。
-    this.reported.delete(id);
     // 上一行那次现读是「删之前还在不在」这一问的答案；这一趟要说的「没了」只对本来就在的那一段说
     const sessions = this.row(id) === undefined ? 0 : 1;
     // 删行这几句与上面那次 `kill()` 在同一个同步块里（中间一次 await 都没有）：`session.update` 那条流

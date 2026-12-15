@@ -129,11 +129,8 @@ export type PeerSessionSendRejectReason = "gone" | "dead" | "paused";
 /**
  * `post_message` 的答案。
  *
- * 成功只有两格，都是投递那一刻定得下的：`ok`（收下了）与 `owned`（那一段是不是我开的）。
- * 后者是「回音会不会自己回来」的唯一判据 —— 我开的会话，回答会自己送到我这里；不是我开的，
- * 它的回答回的是它自己的上级。
- *
- * 那边忙不忙、什么时候取走，都不是回执该说的话（那是对未来的断言）。
+ * 成功只有一格，是投递那一刻定得下的：`ok`（收下了）。那边忙不忙、什么时候取走、取走之后会不会
+ * 有回音，都不是回执该说的话（那是对未来的断言）：`prd/06-peer.md` 那一句「发出去就完了，要结果
+ * 就靠对方也投一条回来」。
  */
-export type PeerSessionPosted =
-  { ok: true; owned: boolean } | { ok: false; reason: PeerSessionSendRejectReason };
+export type PeerSessionPosted = { ok: true } | { ok: false; reason: PeerSessionSendRejectReason };

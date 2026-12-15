@@ -280,7 +280,7 @@ export { noticeProcedures, noticeHandlers } from "./notice/procedures.js";
 export { noticeRowSchema } from "./notice/records.js";
 export type { NoticeLevel, NoticeRow } from "./notice/records.js";
 export { lastPromptTokens } from "./session/usage.js";
-export { EXCERPT_CHARS, lastAssistantAnswer, lastAssistantExcerpt } from "./session/excerpt.js";
+export { EXCERPT_CHARS, lastAssistantExcerpt } from "./session/excerpt.js";
 export {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
