@@ -198,7 +198,7 @@ export interface InterruptStrategies {
 
 export class Config {
   private models = new Map<string, ConfigModel>();
-  private endpointMap = new Map<string, ConfigEndpoint>();
+  private endpoints = new Map<string, ConfigEndpoint>();
   private imageModelsValue: readonly ConfigImageModel[] = [];
   private defaultModelId: string | null = null;
   private defaultImageModelId: string | null = null;
@@ -258,7 +258,7 @@ export class Config {
     }
 
     this.models = models;
-    this.endpointMap = endpoints;
+    this.endpoints = endpoints;
     this.document = document;
     this.imageModelsValue = asArray(document.imageModels)
       .map((item) => readImageModel(item, this.log))
@@ -401,17 +401,6 @@ export class Config {
   }
 
   /**
-   * 配置里现有的全部端点，按文件里的次序。
-   *
-   * 今天只有一个读者：素材域唤醒那一刻按现有端点逐个问一句「这一份在这一台上有结论吗」
-   * （`Assets.remember` —— 结论的键是 `(assetId, endpointId)` 两格，而唤醒那一处只交得来素材 id）。
-   * 问的是库里已经写下的那一格，不是猜哪一台会用到它。
-   */
-  get endpoints(): readonly ConfigEndpoint[] {
-    return [...this.endpointMap.values()];
-  }
-
-  /**
    * 按 id 取一个端点。
    *
    * 文本模型那一侧不用它（`model()` 把模型与端点一起交回，解析只能经过那里）；图片模型没有解析这一
@@ -419,7 +408,7 @@ export class Config {
    * 刻打到一个空地址上去，工具那句错会带上端点名与型号，比这里悄悄给 `undefined` 说得清。
    */
   endpoint(id: string): ConfigEndpoint | undefined {
-    return this.endpointMap.get(id);
+    return this.endpoints.get(id);
   }
 
   /**
@@ -526,7 +515,7 @@ export class Config {
   model(id: string): ConfigModelWithEndpoint | undefined {
     const model = this.models.get(id);
     if (model === undefined) return undefined;
-    const endpoint = this.endpointMap.get(model.endpointId);
+    const endpoint = this.endpoints.get(model.endpointId);
     if (endpoint === undefined || endpoint.baseUrl === "") return undefined;
     return { model, endpoint };
   }
@@ -733,6 +722,22 @@ function defaultParamsOf(
     return {};
   }
   return value as Record<string, unknown>;
+}
+
+/**
+ * 「当前端点」的判据，**只有这一处**：一格 `endpointId`（模型的 `agent.model.endpointId`、图片模型
+ * 那一行上的 `endpointId`、或者按会话模型解析出来的那一格）→ 配置里那一台端点本身（含
+ * `capabilities.filesApi`，产出侧上传与否只看它）。
+ *
+ * `endpointId` 空着不是「挑一台」：`undefined` 就是**此刻不知道端点** —— 素材照样落域，只是不传、
+ * 不记，出网内联 base64（`Assets.put` 那个判据）。同样地，id 指着配置里没有的那一台也是 `undefined`，
+ * 不回落、不猜。猜错的那一趟会把一份字节传到一个不相干的 `/files` 上。
+ */
+export function endpointOf(
+  config: Config,
+  endpointId: string | undefined,
+): ConfigEndpoint | undefined {
+  return endpointId === undefined ? undefined : config.endpoint(endpointId);
 }
 
 /**

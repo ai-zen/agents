@@ -42,6 +42,9 @@ const PNG = Buffer.from(
   "base64",
 );
 
+/** 另一份字节（尾巴上多一个零）：内容摘要不同 → 另一行素材，第二次上传才会真的再打一趟 `/files` */
+const PNG2 = Buffer.concat([PNG, Buffer.from([0])]);
+
 /** 假端点记下来的一次请求 */
 interface Recorded {
   readonly url: string;
@@ -391,13 +394,14 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
   }, 30_000);
 
   /**
-   * 判据三的另一半（PRD 那句「都不行才上传一次」里那个「都不行」）：**此刻不知道端点就不传、不记**。
+   * 判据三的另一半（PRD 那句「都不行才上传一次」里那个「都不行」）：**不给 `sessionId` 就是此刻不知道
+   * 端点 → 不传、不记**，行为与那一格长出来之前一模一样。
    *
-   * `asset.upload` 那一条路的入参只有 `base64` / `mime` / `name` —— 没有哪一段会话，也就没有哪一台
-   * 端点。同一份配置里 A 认 Files API，但这一条路上不许拿「配置里那一台」去猜（猜错的那一趟会把
-   * 一份字节传到一个不相干的端点上）。图照旧落域，出网那一刻按那一段会话的模型查表（查不到就内联）。
+   * 同一份配置里 A 认 Files API，但不给 `sessionId` 就没有哪一台端点可说 —— 不许拿「配置里那一台」
+   * 去猜（猜错的那一趟会把一份字节传到一个不相干的端点上）。图照旧落域，出网那一刻才按收到它的
+   * 那一段会话的模型查表（查不到就内联 base64）。
    */
-  it("此刻不知道端点：`asset.upload` 不传、不记，素材照样落地", async () => {
+  it("不给 `sessionId`：`asset.upload` 不传、不记，素材照样落地", async () => {
     const { app, sent } = await testbed();
     const uploaded = await assetHandlers(app)["asset.upload"](
       { base64: PNG.toString("base64"), mime: "image/png", name: "pasted.png" },
@@ -410,6 +414,76 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     // 素材本身不受影响：行与字节都在
     expect(app.assets.get(uploaded.asset.id)?.name).toBe("pasted.png");
     expect(app.assets.bytesOf(uploaded.asset.id)?.byteLength).toBe(PNG.byteLength);
+  }, 30_000);
+
+  /**
+   * **给了 `sessionId` 就是按那一段的模型解出端点**（仓主 2026-12-15 定的：「能复用就复用」那一半
+   * 也要在粘贴/上传这条路上成立）：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值。
+   *
+   * 两档一起判，因为「按那一段的模型」有两条来路、判据只一处（`endpointOfSession`）：
+   * ① 会话还没醒（只有行）→ 按行上的模型三级解析出那一台；② 醒着的 → 读它手上那台模型
+   * （`agent.model`，与三个产出侧拿到的 `ctx.agent.model` 是同一格）。
+   */
+  it("给 `sessionId` 上传：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值", async () => {
+    const { app, cwd, sent } = await testbed();
+    const workspace = app.workspaces.ensure(cwd);
+    const row = app.sessions.create({
+      workspaceId: workspace.id,
+      agentId: "default",
+      modelId: "m-a",
+    });
+
+    // ① 还没醒：只有行，按那一段的模型解析出端点是 ep-a
+    const first = await assetHandlers(app)["asset.upload"](
+      {
+        base64: PNG.toString("base64"),
+        mime: "image/png",
+        name: "pasted.png",
+        sessionId: row.id,
+      },
+      { app },
+    );
+    expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
+    expect(app.assets.fileIdOf(first.asset.id, "ep-a")).toBe("file-1");
+    expect(app.store.assets.fileIdOf(first.asset.id, "ep-a")).toBe("file-1");
+    // 没给的那几家一台都没被碰过
+    expect(uploadsTo(sent, "http://b.test/v1")).toEqual([]);
+    expect(uploadsTo(sent, "http://plain.test/v1")).toEqual([]);
+
+    // ② 醒着的那一段：读它手上那台模型（换个字节，不然同一份会按摘要去重回去）
+    await app.sessions.wake(row.id);
+    const second = await assetHandlers(app)["asset.upload"](
+      {
+        base64: PNG2.toString("base64"),
+        mime: "image/png",
+        name: "pasted-2.png",
+        sessionId: row.id,
+      },
+      { app },
+    );
+    expect(second.asset.id).not.toBe(first.asset.id);
+    expect(uploadsTo(sent, "http://a.test/v1").length).toBe(2);
+    expect(app.store.assets.fileIdOf(second.asset.id, "ep-a")).toBe("file-2");
+  }, 30_000);
+
+  /**
+   * `sessionId` 认不出来（这一段不在）也是不知道端点：不抛、不传、不记 —— 上传是优化，一个认不出的
+   * id 不该让一次粘贴失败。
+   */
+  it("`sessionId` 认不出来：照旧落地，不传、不记", async () => {
+    const { app, sent } = await testbed();
+    const uploaded = await assetHandlers(app)["asset.upload"](
+      {
+        base64: PNG.toString("base64"),
+        mime: "image/png",
+        name: "pasted.png",
+        sessionId: "no-such-session",
+      },
+      { app },
+    );
+    expect(sent).toEqual([]);
+    expect(app.assets.fileIdOf(uploaded.asset.id, "ep-a")).toBeUndefined();
+    expect(app.assets.get(uploaded.asset.id)?.name).toBe("pasted.png");
   }, 30_000);
 
   /**

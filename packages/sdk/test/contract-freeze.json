@@ -14,7 +14,7 @@
       },
       "asset.upload": {
         "kind": "mutation",
-        "input": "object{base64:string,mime:string,name?:nullable<string>}",
+        "input": "object{base64:string,mime:string,name?:nullable<string>,sessionId?:string}",
         "output": "object{asset:object{createdAt:number,height?:number,id:string,mime:string,name?:nullable<string>,sha256:string,size:number,width?:number}}"
       },
       "config.agents.create": {

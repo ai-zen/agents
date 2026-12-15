@@ -10,7 +10,8 @@
  *   （内存这张表 + 库里那两格 `store.assets.putFile`）。没传成、端点不认、或者此刻不知道端点，那两处
  *   都不写，素材照样可用（出网退回内联 base64）。
  * - **唤醒**（{@link Assets.remember}）：把历史里引用到的素材载进内存 —— 字节，以及库里已经写下的
- *   那个结论。**不补传**：查不到结论的端点就是不载，那一趟出网内联 base64。
+ *   那个结论（只问这一段会话此刻那台端点，一次查询）。**不补传**：查不到就是不载，那一趟出网内联
+ *   base64。
  *
  * 出网那一刻只查表（`fileIdOf`）：查到就发 `{ type: "file", file_id }`，查不到就拼 base64。
  * 这里会出什么错：把字节只放在盘上、让方言去读，那么每一轮请求都要为同一张图读一次盘；
@@ -28,10 +29,7 @@ import { uploadFile } from "./filesApi.js";
 import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<
-  App,
-  "store" | "blobs" | "sessions" | "clock" | "ids" | "log" | "fetch" | "config"
->;
+export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids" | "log" | "fetch">;
 
 /**
  * 存一份字节时要一起给出的那几格。
@@ -217,33 +215,32 @@ export class Assets {
   }
 
   /**
-   * 把一份素材装进内存：唤醒时按历史里引用到的 id 逐个调一次。
+   * 把一份素材装进内存：唤醒时按历史里引用到的 id 逐个调一次（`Session.restoreHistory`）。
    * 磁盘上也没有的那一份就装不上，不报错 —— 那一条消息下一次出网时会自己说清字节不在。
    *
    * **顺带把已有结论载进内存**（`TRD.md §7`「写入口两处」的唤醒那一处）：库里那两个（`store.assets.putFile`）
    * 是上一次跑的时候写下的，重启之后内存这张 `fileIds` 表是空的，而零 IO 的出网路上只读内存。
-   * 这里**只载已有结论、不补传**（`§7`「不补传」按这个意思守）：查不到的端点就是不载，那一趟出网
-   * 内联 base64。
+   * 这里**只载已有结论、不补传**（`§7`「不补传」按这个意思守）：查不到就是没结论，那一趟出网内联
+   * base64。
    *
-   * 端点按配置里现有的那几条逐个问一句（`app.config.endpoints`）：唤醒这一处手上只有素材 id
-   * （`Session.restoreHistory` 只交这一格），而结论的键是 `(assetId, endpointId)` 两格。问的是库里
-   * 已经写下的那一格，不是猜哪一台会用到它。
+   * `endpointId` 是这一段会话此刻那台端点（`Session.restoreHistory` 交的是 `agent.model.endpointId`）：
+   * 结论的键是 `(assetId, endpointId)` 两格，**只问这一台**（一次查询就够）—— 按配置里所有端点逐个
+   * 问是 N 次读盘，而这件事本来只有一台端点关心。不给就是不知道端点，字节照装、结论不载。
    */
-  remember(assetId: string): void {
+  remember(assetId: string, endpointId?: string): void {
     const row = this.get(assetId);
     if (row === undefined) return;
     if (!this.bytes.has(assetId)) {
       const stored = this.app.blobs.get(row.sha256);
       if (stored !== undefined) this.bytes.set(assetId, stored);
     }
-    for (const endpoint of this.app.config.endpoints) {
-      if (this.fileIdOf(assetId, endpoint.id) !== undefined) continue;
-      const fileId = this.app.store.assets.fileIdOf(assetId, endpoint.id);
-      if (fileId === undefined) continue;
-      const byEndpoint = this.fileIds.get(assetId);
-      if (byEndpoint === undefined) this.fileIds.set(assetId, new Map([[endpoint.id, fileId]]));
-      else byEndpoint.set(endpoint.id, fileId);
-    }
+    if (endpointId === undefined) return;
+    if (this.fileIdOf(assetId, endpointId) !== undefined) return;
+    const fileId = this.app.store.assets.fileIdOf(assetId, endpointId);
+    if (fileId === undefined) return;
+    const byEndpoint = this.fileIds.get(assetId);
+    if (byEndpoint === undefined) this.fileIds.set(assetId, new Map([[endpointId, fileId]]));
+    else byEndpoint.set(endpointId, fileId);
   }
 
   /**

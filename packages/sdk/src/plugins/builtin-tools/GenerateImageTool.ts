@@ -26,7 +26,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { imageSectionOf } from "../../asset/records.js";
 
-import type { ConfigEndpoint, ConfigImageModel } from "../../config/Config.js";
+import { type ConfigEndpoint, type ConfigImageModel, endpointOf } from "../../config/Config.js";
 import { wireHeadersOf } from "../../models/wireHeaders.js";
 import { describe } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
@@ -110,7 +110,7 @@ export class GenerateImageTool implements Tool {
         .map((one) => one.id)
         .join(", ")}`;
     }
-    const endpoint = this.deps.config.endpoint(imageModel.endpointId);
+    const endpoint = endpointOf(this.deps.config, imageModel.endpointId);
     if (endpoint === undefined) {
       return `generate_image: the endpoint "${imageModel.endpointId}" of image model "${imageModel.name}" is not configured`;
     }

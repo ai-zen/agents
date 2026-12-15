@@ -45,7 +45,7 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
-import type { ConfigEndpoint } from "../../config/Config.js";
+import { type ConfigEndpoint, endpointOf } from "../../config/Config.js";
 import { imageSectionOf } from "../../asset/records.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { Mcp } from "./Mcp.js";
@@ -580,10 +580,10 @@ interface MediaContext {
 
 /** 当前这次调用该按哪个模型、哪台端点处理媒体（`ctx.agent.model` 与配置现读，不抄进工具实例） */
 function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
-  const endpointId = ctx.agent?.model?.endpointId;
   return {
     model: ctx.agent?.model?.declaration,
-    endpoint: endpointId === undefined ? undefined : deps.config.endpoint(endpointId),
+    // 判据只有一处（`config/Config.ts` 的 `endpointOf`）：不给、或者配置里没有那一台，就是不知道
+    endpoint: endpointOf(deps.config, ctx.agent?.model?.endpointId),
     providerSessionId: ctx.sessionId,
   };
 }

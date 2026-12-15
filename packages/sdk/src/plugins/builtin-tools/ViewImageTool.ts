@@ -6,6 +6,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { imageSectionOf } from "../../asset/records.js";
 
+import { endpointOf } from "../../config/Config.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
@@ -82,11 +83,10 @@ export class ViewImageTool implements Tool {
 
     try {
       const bytes = await readFile(filePath);
-      // 当前端点：这一把工具在哪个模型手里跑，它指向哪台端点。`ctx.agent?.model?.endpointId` 是配置里
-      // 那条模型的端点 id，`config.endpoint` 把那一台拿出来（含能力位）；两格任何一格不在就不给 ——
-      // 不知道端点就不传、不记（出网内联），不猜一台
-      const endpointId = ctx.agent?.model?.endpointId;
-      const endpoint = endpointId === undefined ? undefined : this.deps.config.endpoint(endpointId);
+      // 当前端点：这一把工具在哪个模型手里跑，模型就指着哪台端点（`agent.model.endpointId`）。
+      // 「哪台」的判据只有一处（`config/Config.ts` 的 `endpointOf`）：不给、或者配置里没有那一台，
+      // 就是此刻不知道端点 —— 不传、不记（出网内联），不猜一台
+      const endpoint = endpointOf(this.deps.config, ctx.agent?.model?.endpointId);
       const row = await this.deps.assets.put(bytes, {
         mime,
         name: basename(filePath),

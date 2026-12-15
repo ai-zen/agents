@@ -281,10 +281,12 @@ export class Session {
   restoreHistory(): AgentNS.Message[] {
     const history = this.store.messages.listBySession(this.id);
     for (const message of history) this.agent.append(message);
-    // 历史里引用到的素材一并装进内存：之后拼请求体那一拍不碰盘，同一段历史重发一次也逐字节相同
+    // 历史里引用到的素材一并装进内存：之后拼请求体那一拍不碰盘，同一段历史重发一次也逐字节相同。
+    // 当前端点一并交过去：一段会话只问 `agent.model.endpointId` 那一台（一条查询），已经有结论的
+    // 回抄进内存 —— **不补传**（传不传是产出那一刻的事，见 `Assets.put`）
     for (const message of history) {
       for (const assetId of assetIdsOf(blocksOf(message.content)))
-        this.app.assets.remember(assetId);
+        this.app.assets.remember(assetId, this.agent.model.endpointId);
     }
     return history;
   }

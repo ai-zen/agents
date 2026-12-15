@@ -18,7 +18,9 @@ import { z } from "zod";
 
 import { procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
+import { type ConfigEndpoint, endpointOf } from "../config/Config.js";
 import { HostError } from "../link/hostError.js";
+import { resolveModel } from "../models/resolveModel.js";
 import { assetRowSchema } from "./records.js";
 
 /**
@@ -62,6 +64,10 @@ export const assetProcedures = {
   /**
    * 交一份字节。`name` 那两档与旧版一致（`string | null | undefined`）：粘贴进来的图没有文件名，
    * 客户端两种「没有」都交得上来。
+   *
+   * `sessionId` 是**可选**的一格（后加的，加法）：这一段会话的模型指着哪台端点，就用那一台
+   * （`endpointOfSession` —— 判据与三个产出侧同一处）。不给就是此刻不知道端点 —— 与这一格长出来
+   * 之前一模一样：不传、不记，出网那一刻才按收到它的那一段会话的模型查表（查不到就内联 base64）。
    */
   "asset.upload": procedure({
     kind: "mutation",
@@ -69,6 +75,7 @@ export const assetProcedures = {
       name: z.string().nullable().optional(),
       mime: z.string(),
       base64: z.string(),
+      sessionId: z.string().optional(),
     }),
     output: z.object({ asset: assetRowSchema }),
   }),
@@ -87,6 +94,40 @@ export const assetProcedures = {
     output: z.array(assetRowSchema),
   }),
 } as const;
+
+/**
+ * `asset.upload` 给的 `sessionId` → 这一段会话当前那台端点。
+ *
+ * **判据只有一处**（`config/Config.ts` 的 `endpointOf`）：与三个产出侧同一个 `model.endpointId` →
+ * `config.endpoint()` 那条路。醒着的那一段直接读它手上那台模型（`agent.model`，与工具拿到的
+ * `ctx.agent.model` 是同一格）；还没醒的那一段按行上的模型走一次三级解析（`resolveModel`，与唤醒
+ * 同一处实现）。
+ *
+ * 认不出这一段（id 谁都不认得）、或者那一段此刻解析不出模型，都是 `undefined` —— 此刻不知道端点，
+ * 不传、不记（出网内联）。**不抛**：上传只是省请求体的优化，解析失败不该让一次粘贴失败。
+ */
+async function endpointOfSession(
+  app: App,
+  sessionId: string,
+): Promise<ConfigEndpoint | undefined> {
+  const live = app.sessions.get(sessionId);
+  if (live !== undefined) {
+    const session = await app.sessions.liveIfAssembled(sessionId, live);
+    return endpointOf(app.config, session?.agent.model.endpointId);
+  }
+  const row = app.sessions.row(sessionId);
+  if (row === undefined) return undefined;
+  try {
+    const resolved = resolveModel(app, {
+      sessionModelId: row.modelId,
+      sessionThinkingLevel: row.thinkingLevel,
+      agentId: row.agentId,
+    });
+    return endpointOf(app.config, resolved.model.endpointId);
+  } catch {
+    return undefined;
+  }
+}
 
 export function assetHandlers(app: App): HandlersOf<typeof assetProcedures> {
   return {
@@ -126,17 +167,17 @@ export function assetHandlers(app: App): HandlersOf<typeof assetProcedures> {
      * 超限与落域两件事都在这里，顺序就是旧版那一份：先按 base64 量体积、超了报错（什么都不落），
      * 再把字节交给素材域（摘要做 id、同一份字节只有一行、字节进字节通道、宽高现量）。
      *
-     * **这一条路上不给端点**（`endpoint: undefined`）：入参只有 `base64` / `mime` / `name`，没有
-     * 哪一段会话、也就没有哪一台端点（这一条是 JSON 通道、契约又冻着形状，不能为它多长一格）。
-     * 按「此刻不知道端点 → 不传、不记，出网内联」那个判据，粘贴上来的图在这一步不传：它落地时
-     * 还没有一段会话认领它，出网那一刻才按那一段的模型查表（`prd/09-attachments.md`：「能复用就
-     * 复用、换端点就内联、都不行才上传一次」—— 那个「都不行」就是这个）。
+     * **当前端点从 `sessionId` 那一格来**（`prd/09-attachments.md`：「能复用就复用、换端点就内联、
+     * 都不行才上传一次」）—— 仓主 2026-12-15 定的：粘上来的图也要能在落地那一步就传一次，否则那
+     * 一半需求只做了一半。给了 `sessionId` 就按那一段的模型解出端点；**不给就是此刻不知道端点**
+     * （不猜一台：拿配置里的默认模型顶上会把一份字节传到一段不相干的会话那台端点上去），行为与
+     * 这一格长出来之前一模一样 —— 不传、不记，出网内联。
      *
      * 拒绝是 `invalid-params` / `asset-too-large`，句子里带两个数：这一张多少字节、上限多少字节。
      * 这两个数也从 `details` 出去 —— 客户端要据此写「这一张 6.1MB，最多 4MB」这类话，而不是从
      * 一句成品句子里再拆一遍。
      */
-    "asset.upload": async ({ base64, mime, name }) => {
+    "asset.upload": async ({ base64, mime, name, sessionId }) => {
       const bytes = base64ByteLength(base64);
       if (bytes > MAX_ASSET_BYTES) {
         throw new HostError(
@@ -147,12 +188,17 @@ export function assetHandlers(app: App): HandlersOf<typeof assetProcedures> {
           { max: MAX_ASSET_BYTES, bytes },
         );
       }
+      const endpoint =
+        sessionId === undefined ? undefined : await endpointOfSession(app, sessionId);
 
       return {
         asset: await app.assets.put(Buffer.from(base64, "base64"), {
           mime,
           // 客户端给的两档「没有名字」都不带这一格：行上没有名字，不是名字叫 null
           ...(name === undefined || name === null ? {} : { name }),
+          ...(endpoint === undefined ? {} : { endpoint }),
+          // 端点声明了 `providerSessionHeader` 时上传那一趟要带这一段会话的标识（不带就回 400）
+          ...(sessionId === undefined ? {} : { providerSessionId: sessionId }),
         }),
       };
     },
