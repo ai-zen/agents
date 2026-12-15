@@ -116,6 +116,15 @@ export interface HostConnection {
   /** 此刻已经判死、还没接回来。`hostLink.ts` 换掉这一条之前靠它确认「旧地址上那台没有自己回来」 */
   readonly gone: boolean;
   /**
+   * 这一条连接此刻断着：断开的**那一刻**，由 {@link HostClientOptions.now} 那一格钟写下。
+   * `undefined` = 此刻连接在手上。
+   *
+   * 为什么要有这一格：那一格钟写下的值原先只在这一层里当「断没断」的开关用，外面读不到，于是注入一格
+   * 固定钟这件事在整条路上没有一处可验；而「这台宿主从什么时候开始不在」本来也是这一条连接的事实。
+   * 读它不改变这一层的任何行为。
+   */
+  readonly lostAt: number | undefined;
+  /**
    * 收工：挂着的流以 `lost` 收场、排着等连接的当场失败、在飞的那些**当场中止**（上层按
    * `HostFailure` 收到，`server-client/errors.ts` 折成 `connection_lost`），此后这一条上不再往下发新的
    * 请求。重复调用是同一趟。
@@ -239,6 +248,14 @@ export interface HostClientOptions {
    * 而那一个与它要连的那一台无关。
    */
   readonly token: string;
+  /**
+   * 读此刻的钟（毫秒）。缺省就是 `Date.now` —— 那是**默认实现**，不是兜底：客户端不持 `App`、拿不到
+   * `AppDeps`，所以它这一层的钟只能由调用方注入，而「不注入」这件事得有一个确定的含义。
+   *
+   * 这一层用它的地方只有一处：{@link HostConnection.lostAt}（连接断开的那一刻）。用例注入一格固定
+   * 的钟，好断言那一刻写下的就是给它的那个数，而不必与真时间赛跑。
+   */
+  readonly now?: () => number;
 }
 
 export async function connectHost(
@@ -247,6 +264,8 @@ export async function connectHost(
 ): Promise<HostConnection> {
   /** 这一条连接的判死上界：调用方给的，或者 {@link HOST_GONE_AFTER_MS} */
   const goneAfterMs = options.goneAfterMs ?? HOST_GONE_AFTER_MS;
+  /** 这一层的钟：调用方给的，或者 `Date.now`（{@link HostClientOptions.now}） */
+  const now = options.now ?? Date.now;
   const socket = createWSClient({
     url,
     // 令牌走握手那一帧（tRPC 的 `connectionParams`），不走 URL：查询串会进访问日志与代理日志，
@@ -305,7 +324,7 @@ export async function connectHost(
   /** 连接断了：开始给这一扇窗口计时，已经在断线里就不重来 */
   const unlinked = (): void => {
     if (lostAt !== undefined) return;
-    lostAt = Date.now();
+    lostAt = now();
     goneTimer = setTimeout(declareGone, goneAfterMs);
     // 不为这一格把进程留住：`acp` 那边的进程本来就挂在 stdin 上
     goneTimer.unref?.();
@@ -500,6 +519,10 @@ export async function connectHost(
 
     get gone(): boolean {
       return gone !== undefined;
+    },
+
+    get lostAt(): number | undefined {
+      return lostAt;
     },
 
     async close(): Promise<void> {

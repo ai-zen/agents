@@ -261,4 +261,31 @@ describe("客户端那条路", () => {
     expect(isClientError(error)).toBe(true);
     expect((error as { code: string }).code).toBe("connection_lost");
   }, 15_000);
+
+  it("断线那一刻写下的就是注入的那一格钟，真时间一格都进不去", async () => {
+    sound.frames = [];
+    sound.holdOpen = true;
+    /** 一个真时间绝不会取到的值：写进去的是注入的钟，一眼就看得出来 */
+    const FIXED = 1_700_000_000_000;
+    const { listening, token } = await startHost();
+    const host = await connect(listening, { token, goneAfterMs: GONE_AFTER_MS, now: () => FIXED });
+    // 连在手上：这一格是空的
+    expect(host.connection.lostAt).toBeUndefined();
+
+    let resolveEnd: (end: unknown) => void = () => {};
+    const ended = new Promise<unknown>((resolve) => {
+      resolveEnd = resolve;
+    });
+    const stream = await host.api["session.watch"].subscribe(
+      {},
+      () => undefined,
+      (end) => resolveEnd(end),
+    );
+    await stream.settled;
+    await listening.close();
+
+    // 那一刻在断线那一下（`unlinked`）就写下了，判死要等满注入的上界：等流以 lost 收场，再看它还在
+    expect(((await ended) as { kind: string }).kind).toBe("lost");
+    expect(host.connection.lostAt).toBe(FIXED);
+  }, 15_000);
 });

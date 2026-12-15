@@ -51,8 +51,9 @@ export interface ConnectedHostApi<Routes extends HostApiRoutes = readonly []> {
  * 连不上就抛 `ClientError`（`code` 是 `internal` / `internal`，句子是那一句中文的「连不上宿主…」）——
  * 与调用期的失败同一个形状，调用方不必为握手单写一条 `try`。
  *
- * `options` 原样交给 `connectHost`：两格 —— 「断多久算判死」（`goneAfterMs`，缺省五秒，用例传一个
- * 几百毫秒的值），以及这一条连接要交的那一串令牌（`token`，必给，见下面那一段）。
+ * `options` 原样交给 `connectHost`，这一层不拆不添：那一层的三格 —— 「断多久算判死」（`goneAfterMs`，
+ * 缺省五秒，用例传一个几百毫秒的值）、这一条连接要交的那一串令牌（`token`，必给，见下面那一段），
+ * 以及读此刻的钟（`now`，缺省 `Date.now`，见 `HostClientOptions`）。
  *
  * 这里会出什么错：拿 `connection` 绕开 `api` 直接发请求，失败就不会折成 `ClientError`（它折的是
  * `HostFailure`）—— 要按分类与码分支的那一侧，走 `api`。
@@ -60,7 +61,8 @@ export interface ConnectedHostApi<Routes extends HostApiRoutes = readonly []> {
 export async function connectHostApi<Routes extends HostApiRoutes = readonly []>(
   url: string,
   /**
-   * 连这一条要交的两样：断多久算判死（可缺，缺省五秒），以及这一条连接要交的那一串令牌（必给）。
+   * 连这一条要交的那三样：断多久算判死（可缺，缺省五秒）、这一条连接要交的那一串令牌（必给），
+   * 以及那一格钟（可缺，缺省 `Date.now`）。
    *
    * 令牌由调用方给，这一层不读盘：`url` 指的那一台可能跑在另一台机器上，而本机的
    * `<数据根>/run/token.v2` 与它无关。本机那一串是客户端仓从同一个数据根里读出来交进来的
