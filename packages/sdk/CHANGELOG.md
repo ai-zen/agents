@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Changed
+
+- **One waiting slot per form, one de-dup for the handoff question.** `Forms.waiting` is a single
+  resolver per form again: only a newly created form (`created: true`) registers one, and a caller
+  that arrives on a form somebody else asked for (`created: false`) gets `undefined` instead of that
+  other form's answer. With one waiter per form the handoff side needs one de-dup cell instead of
+  two — `asking` now holds the whole trip (ask, wait for the answer, act on it) and `running` is
+  gone, so two soft-line hits still hang one form and start one handoff. Answering "no handoff" no
+  longer rewrites `autoHandoff: false` on the session row: the question is only asked while that
+  switch is already off.
+
 ### Removed
 
 - **The host no longer posts a child session's answer back to the session that created it, and the

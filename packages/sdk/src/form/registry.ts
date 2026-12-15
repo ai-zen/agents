@@ -7,9 +7,9 @@
  *    两条都在这张表上收场：答过的那一条当场摘掉，所以「还挂着」与「在表里」是同一个事实。多留一格
  *    `state` 会让两处各说一半（表里有它、状态说已答），读到这种中间态的调用方得自己判断信哪一个。
  * 2. **一段会话同时只挂一张**：撞软线是可能连着来的，用户没答时后来的人等的是同一张，不再新问一张
- *    （`ACCEPTANCE.md` 4.4）。旧版这一条落在交接那一侧（`service.ts:579-580` 的 `asking`），本仓落在
- *    登记表上 —— 「一段一张」是关于表的规则，挂在表这一处，别的出表人（MCP elicitation，
- *    `plugins/mcp/McpElicitation.ts`）不必各写一遍。
+ *    （`ACCEPTANCE.md` 4.4）。「一段一张」是关于表的规则，所以它挂在表这一处、与谁来问无关：交接那一侧
+ *    （`plugins/handoff/Ask.ts` 的三选一）与 MCP elicitation（`plugins/mcp/McpElicitation.ts`）问进来的
+ *    都是同一张。一张表也只有一个等待者 —— 答复属于出那一次问的人，不属于后来问同一段会话的人。
  * 3. **表单只有一次生命**：答过的再答一次落到 `not-found` 上。不留「上次答的是什么」那一格：
  *    留着它就得回答「答过之后还能不能改」，而这个项目里没有改答案这回事。
  * 4. **答了、或者那一段没了，两个去处都不拿「编一个答案」顶**：`forget` 不发事件（见 {@link forget}）。
@@ -38,7 +38,12 @@ export type FormDeps = Pick<App, "events" | "sessions" | "translator" | "clock" 
 export interface AskedForm {
   readonly request: FormRequest;
   readonly created: boolean;
-  /** 答复到手时兑现；`undefined` 是「没人答它了」（那一段没了），不是「用户说了不」 */
+  /**
+   * 答复到手时兑现；`undefined` 是「没人答它了」（那一段没了），不是「用户说了不」。
+   *
+   * `created: false` 那一趟也是 `undefined`：这一段上挂着的那一张是别人问的，那一份答复不是这一趟的
+   * 答案（见 `Forms.askAwaitable`）。
+   */
   readonly answer: Promise<FormAnswer | undefined>;
 }
 
@@ -54,16 +59,17 @@ export class Forms {
    */
   private readonly hanging = new Map<string, string>();
   /**
-   * 等答复的那些人，按表单 id。与 `requests` 同生同死：表里没了的那一条，这里也不能留着。
+   * 等答复的那一个人，按表单 id。与 `requests` 同生同死：表里没了的那一条，这里也不能留着。
    *
-   * 是**一组**而不是一个函数：一段会话上可能有两处同时等同一张表（撞线连着来两次，两趟
-   * `onIdle` 都会走到这里）。旧版是「一个表单一个 resolve」（`registry.ts:47`），那靠调用方
-   * （交接那一侧的 `asking`）自己先去重；这一版把去重放在表上，等的人就可能有几个。
+   * 一张表只有一个等待者：答复是**出那一次问的**那一个人的。后来才来问同一段会话的那一趟不再登记
+   * 第二个（它问的那张表没出，`created: false`），也不拿别人那一份答复当自己的答案 ——
+   * 两个出表人里，交接那一侧自己挡住第二次（`plugins/handoff/Ask.ts` 的 `asking`），MCP elicitation
+   * 拿到 `created: false` 就回 `cancel`（`ACCEPTANCE.md` 5.9「回 `cancel`，不排队」）。
    *
    * 不进 `FormRequest` 本体：那一份是要发到客户端去的（`form.requested` 的载荷与 `_form` 那一片），
    * 一个函数放进去既过不了 wire，也不是表单的一部分。
    */
-  private readonly waiting = new Map<string, Set<(answer: FormAnswer | undefined) => void>>();
+  private readonly waiting = new Map<string, (answer: FormAnswer | undefined) => void>();
 
   constructor(private readonly deps: FormDeps) {}
 
@@ -85,16 +91,18 @@ export class Forms {
    *
    * **先登记再发事件**：`form.requested` 一出去（`_form` 那一片同理），答的人就可能在同一拍把答案
    * 递回来（同步的订阅者就是那样），而那一刻如果没人在等，这个 Promise 就永远不会兑现。
+   *
+   * 登记的只有**新出**那一张（`created: true`）。这一段上已经挂着别人那一张时（`created: false`），
+   * 交回来的 `request` 是那一张、答复也是那一次问的 —— 这一趟拿到 `undefined`（与「没人答它了」同一个
+   * 去处），不拿别人的答复当自己的答案。
    */
   askAwaitable(input: AskInput): AskedForm {
-    // `create` 已经把「这一段只挂一张」判过了：`created: false` 时交回的是这一段原来那一张，
-    // 下面那一行于是把新的等待者挂到同一个 id 上，答复到时两处一起兑现
     const { request, created } = this.create(input);
-    const answer = new Promise<FormAnswer | undefined>((resolve) => {
-      const waiters = this.waiting.get(request.id);
-      if (waiters === undefined) this.waiting.set(request.id, new Set([resolve]));
-      else waiters.add(resolve);
-    });
+    const answer = created
+      ? new Promise<FormAnswer | undefined>((resolve) => {
+          this.waiting.set(request.id, resolve);
+        })
+      : Promise.resolve(undefined);
     this.publish(request);
     return { request, created, answer };
   }
@@ -112,7 +120,7 @@ export class Forms {
   }
 
   /**
-   * 答一份表单：它离开登记表，两条事实（事件与流上那一片）在这一拍发出去，等答复的人一起兑现。
+   * 答一份表单：它离开登记表，两条事实（事件与流上那一片）在这一拍发出去，等答复的那一个人拿到答复。
    *
    * 已经答过的那一份到此为止 —— 它不在表里了，再答一次落到 `form-missing` 上。那一句说的是
    * 「没有一张 id 为它的表在等答复」，把人要做的动作说清楚（可能是已经答过了，也可能是 id 抄错了），
@@ -137,16 +145,16 @@ export class Forms {
       answer: normalized,
     });
     this.publishStream(request.sessionId);
-    const waiters = this.waiting.get(id);
+    const settle = this.waiting.get(id);
     this.waiting.delete(id);
     // 兑现排在事件与那一片之后：等答复的那一方拿到答案就会起一趟活（交接），而「这一张表被答了」
     // 这一条事实应当先于那趟活到观察者手上
-    for (const settle of waiters ?? []) settle(normalized);
+    settle?.(normalized);
     return request;
   }
 
   /**
-   * 这一段没了：挂在它上面的表跟着没，等答复的那些人一起解出 `undefined`。
+   * 这一段没了：挂在它上面的表跟着没，等答复的那一个人解出 `undefined`。
    *
    * 不在这里发事件、也不推 `_form`：表单的去处只有两条事实，一条是「出了」、一条是「答了」，而没有
    * 哪一种能说「表单没被答就没了」。硬拿 `form.answered` 顶替是编一个没发生过的答案 —— 客户端会照着
@@ -158,9 +166,9 @@ export class Forms {
     const request = this.list(sessionId)[0];
     if (request === undefined) return;
     this.take(request);
-    const waiters = this.waiting.get(request.id);
+    const settle = this.waiting.get(request.id);
     this.waiting.delete(request.id);
-    for (const settle of waiters ?? []) settle(undefined);
+    settle?.(undefined);
   }
 
   /**
