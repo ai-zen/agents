@@ -12,7 +12,7 @@
  * 收尾：宿主 pid 从发现文件读，SIGTERM 之后轮询到它真的没了（`kill(pid, 0)` 判），临时数据根删掉。
  * `--port 0` 让系统挑端口，这台机器上并行跑的几份用例不会撞在同一个端口上。
  */
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -173,38 +173,88 @@ describe("ensureHost：拉起的到底是哪一份", () => {
 });
 
 /**
+ * 一份假 `npx`：只把自己的 argv 落到一份文件上，然后以 1 退出。
+ *
+ * `instant` 那一档不是脚本，是指向 `/bin/false` 的链接：它退得比任何壳都快（不起壳、不解释），
+ * 于是「拉起到挂监听」那一段只要真的让了一拍，它就会先退掉 —— 竞态那一格就是靠这一档锁住的。
+ */
+async function withFakeNpx<T>(
+  run: (at: { readonly marker: string }) => Promise<T>,
+  mode: "record" | "instant" = "record",
+): Promise<T> {
+  const fakeBin = await mkdtemp(join(tmpdir(), "agents-ensure-host-bin-"));
+  const marker = join(fakeBin, "argv.txt");
+  const npx = join(fakeBin, "npx");
+  if (mode === "instant" && process.platform !== "win32") {
+    await symlink("/bin/false", npx);
+  } else {
+    await writeFile(npx, `#!/bin/sh\nprintf '%s\\n' "$@" > "${marker}"\nexit 1\n`, "utf8");
+    await chmod(npx, 0o755);
+  }
+  const originalPath = process.env.PATH;
+  process.env.PATH = `${fakeBin}:${originalPath ?? ""}`;
+  try {
+    return await run({ marker });
+  } finally {
+    process.env.PATH = originalPath;
+    await rm(fakeBin, { recursive: true, force: true });
+  }
+}
+
+/**
  * 发布安装那一支：客户端是 `npx @ai-zen/cli`、宿主没随包带，本地那一份给不出来 —— 这一趟只能按版本范围
  * 去 `npx` 拉，而不是回落 `argv[1]` 去起客户端自己。
- *
- * 假 `npx` 只把自己的 argv 落到一份文件上然后以 1 退出：这一条判的是「拉的是哪一版」，答案不该由
- * registry 给，也不该真去下载。
  */
 describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
   it("没有 pin、没有本地一份、给了范围：拉的是 @ai-zen/agents-host@<范围>", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
-    const fakeBin = await mkdtemp(join(tmpdir(), "agents-ensure-host-bin-"));
-    const marker = join(fakeBin, "argv.txt");
-    const npx = join(fakeBin, "npx");
-    await writeFile(npx, `#!/bin/sh\nprintf '%s\\n' "$@" > "${marker}"\nexit 1\n`, "utf8");
-    await chmod(npx, 0o755);
-    const originalPath = process.env.PATH;
-    process.env.PATH = `${fakeBin}:${originalPath ?? ""}`;
     try {
       const paths = pathsFor(dir);
       // 两样都没有：没有 entry，本进程也不在宿主入口上，盘上也没有 pin
-      await expect(
-        withArgv1(undefined, () => ensureHost(paths, { range: "^9.8.7" })),
-      ).rejects.toThrow("起不来宿主");
-      const lines = (await readFile(marker, "utf8")).trim().split("\n");
-      expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
-      expect(lines).toContain("serve");
-      expect(lines).toContain(dir);
+      await withFakeNpx(async ({ marker }) => {
+        await expect(
+          withArgv1(undefined, () => ensureHost(paths, { range: "^9.8.7" })),
+        ).rejects.toThrow("起不来宿主");
+        const lines = (await readFile(marker, "utf8")).trim().split("\n");
+        expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
+        expect(lines).toContain("serve");
+        expect(lines).toContain(dir);
+      });
     } finally {
-      process.env.PATH = originalPath;
       await rm(dir, { recursive: true, force: true });
-      await rm(fakeBin, { recursive: true, force: true });
     }
   }, 30_000);
+
+  /**
+   * 那条竞态的锁：拉起之后子进程当场退出（假 `npx` 是指向 `/bin/false` 的链接，退得比壳还快）。
+   *
+   * `ensureHost` 必须在下一拍就交出「它退了（退出码 1）」，不能把 `exit` 那一句漏掉挂到超时上：
+   * 连拉五趟 —— 漏掉监听的那一拍是概率事件，一趟可能碰不到，五趟就把它锁住了；上界是 6 秒而
+   * 不是缺省的 30 秒 —— 漏了 `exit` 时很快红，而不是披着「偶发超时」的皮。
+   */
+  it("子进程拉起后当场退出：立刻拿到「它退了（退出码 1）」，不挂到超时", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
+    try {
+      const paths = pathsFor(dir);
+      await withFakeNpx(async () => {
+        const startedAt = Date.now();
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const cause = await withArgv1(undefined, () =>
+            ensureHost(paths, { range: "^9.8.7" }),
+          ).then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+          expect(cause).toBeInstanceOf(Error);
+          expect((cause as Error).message).toContain("起不来宿主");
+          expect((cause as Error).message).toContain("它退了（退出码 1）");
+        }
+        expect(Date.now() - startedAt).toBeLessThan(5000);
+      }, "instant");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 6_000);
 });
 
 describe("ensureHost：进度只有「阶段」这一档", () => {
