@@ -1,6 +1,6 @@
 {
   "name": "@ai-zen/agents-host",
-  "version": "0.2.0-alpha.12",
+  "version": "2.0.0-alpha.12",
   "description": "AI-Zen Agents Host — session/workspace service shared by CLI and Desktop",
   "types": "dist/index.d.ts",
   "type": "module",

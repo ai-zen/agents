@@ -5,7 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
-## [0.2.0-alpha.12] - 2026-12-09
+## [2.0.0-alpha.12] - 2026-12-09
+
+> Renumbered: this release went out as `0.2.0-alpha.12` and is `2.0.0-alpha.12` from here on. The
+> host joins the `2.0.0` line that `@ai-zen/agents-sdk` is already on — the same major version the
+> data generation (`v2`) is named after — so the three packages say the same thing by the same word.
 
 ### Added
 
