@@ -8,7 +8,7 @@
 
 状态五档：**符合**（TRD 那一句在代码里成立）、**部分**（一半在，差的那一半写在第五列）、**不符**（代码做的是另一件事）、**未实现**（那一句要的东西一样都没有）、**已作废**（TRD 自己押后或已被后一条裁定取代，不算缺口）。
 
-今天的读数：主表 166 行 —— 符合 113、部分 36、不符 15、未实现 2、已作废 0。
+今天的读数：主表 166 行 —— 符合 114、部分 36、不符 15、未实现 1、已作废 0。
 
 与另外几册的分工：
 
@@ -186,7 +186,7 @@
 | §10-7 过线那一刻的校验只有一处 | 入参与出参的 schema；形状属于别的层时用 `borrowedSchema<T>()` | `api/Procedures.ts` 的 `borrowedSchema`；`mcp/procedures.ts`、`session/procedures.ts` 都用它放行内核那份形状 | 符合 | — |
 | §10-8 错误两套 | 域错误带 `reason`、跨线折成 `HostError`、客户端折成 `ClientError` | `link/hostError.ts` 的 `HostError(category, code, message, details?)`；`server/trpc.ts` 的 `errorFormatter` 与「每一条过程都挂」的 `gate`；`server-client/errors.ts` 的 `ClientError` | 部分 | 分层这三段都在；分类只有七个（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`），TRD 附录 B 那八个里还剩三个不在（见附录 B-2）；`auth` 这一分类现在有来路了（`unauthorized`，见 B-2） |
 | §10-9 投递是 keyed 的 | `idempotencyKey`；同键重投不新增行、不新增队列条目、不多跑一次；换内容报 `idempotency-key-mismatch`；键跟着消息那一行活 | `session/procedures.ts:270` 与 `:644-652`（长度 1..`IDEMPOTENCY_KEY_MAX`）；`session/Session.ts:600-612` 的判重与 `idempotency-key-mismatch`；`link/errors.ts:57` | 符合 | — |
-| §10-10 契约冻结与「只许加名字」 | 19 条起、只许加名字、不许改已有形状 | 无机制：核心表就是一份 `as const` 对象，没有冻结的判据，也没有一条用例盯「已有名字的入参出参没变」 | 未实现 | 这一条今天靠人记；`scripts/` 里没有盯契约的尺子。一次真发生过的改动：`workspace.reload` 的出参形状在 2026-12-15 改了（删除 `reread.mcp` / `disconnected`，`errors[].stage` 去掉第三档，`sources`/`available`/`before` 改成按维的读数），按仓主「不用等签字，怎么正确怎么来」那一句落，落点 `workspace/procedures.ts:21-71` |
+| §10-10 契约冻结与「只许加名字」 | 19 条起、只许加名字、不许改已有形状 | 机器判据：指纹算法一处（`packages/sdk/src/link/contractFreeze.ts` 的 `fingerprintNode` 与 `contractDiff`，三样判据 `removed` / `shape` / `added`），快照 `packages/sdk/test/contract-freeze.json`（今天五张表 71 条名字：核心 62、交接 4、防护 1、MCP 3、升级 1）；两条尺子共用那一份算法：`packages/sdk/src/link/contractFreeze.test.ts`（`pnpm test` 里那一条，读 `src`，改完形状不必先构建就红）与 `scripts/contract-freeze.mjs`（读 `dist`；`node scripts/contract-freeze.mjs`，根 `package.json` 的 `check:contract` 就是这一句）；生成只一条命令 `node scripts/contract-freeze.mjs --write`，且只收「只加了名字」那一档 —— 有删名或改形状就拒，要先把快照里那一条删掉再跑（那一次删除在 `git diff` 里看得见） | 符合 | 尺子量不到的三样写在 `contractFreeze.ts` 的文件头：`borrowedSchema<T>()` 那一格只记 `borrowed`（`T` 在运行期已经抹掉，「同一个位置上换一份借来的形状」抓不到）、`.refine()` / `.transform()` 的判据不进指纹、`z.lazy` 后面不展开。另：写这一行时工作区还有一路在改 `host.initialize` 的出参（加一格可选 `launcher`，未落库）——那一笔落库时按流程先删快照里那一条再 `--write`，否则尺子就红在那一格上 |
 
 ### §11 内核（10 条）
 
@@ -207,7 +207,7 @@
 
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
-| §12-1 host 只做产品决定 | 数据根、端口、插件清单、默认值、信号 | `packages/host/src/index.ts`（装配根 + `PRODUCT_PLUGINS` + `modelFromEnv`）；子命令、数据根、端口解析、信号、收尾、升级、ACP 都在 `packages/host/src/cli.ts` | 符合 | — |
+| §12-1 host 只做产品决定 | 数据根、端口、插件清单、默认值、信号 | `packages/host/src/index.ts`（装配根 + `PRODUCT_PLUGINS` + `modelFromEnv`）；子命令、数据根、端口解析、信号、收尾、升级、ACP 都在 `packages/host/src/cli.ts`。2026-12-15：`serve` 多一格 `--launcher`（启动方式声明「这台机器上有人能在装完包之后把它重新拉起来」），它经 `AssembleAt.launcher` → `AppDeps.launcher` → `host.initialize.launcher`（可选布尔，加法）报到线上 | 符合 | — |
 | §12-2 四个子命令 | `serve` / `token` / `version` / `--help` | `packages/host/src/cli.ts:38-42`：`serve` / `acp` / `token` / `version` / `--help` 五个；`token` 这一支今天真跑得起来（`parseTokenCommand` `:152`、`runToken` `:221`、分派 `:479`） | 不符 | 多一个 `acp`（§17 就是它，TRD 这一节忘了记） |
 | §12-3 插件清单是产品决定 | 清单在 `packages/host` | `packages/host/src/index.ts:79-98` 的 `PRODUCT_PLUGINS` + `:117` 的安装循环；另有一颗 `upgrades` 不在清单里 —— 由 `runHostCli` 在装配现场装（`sdk/host/cli.ts:394`），因为它要的是这一个进程的退出能力，不是「产品预装什么」那条决定 | 符合 | 这一轮把清单从 `App` 的构造器搬到了 host；`App` 里只剩 `install` 的定义，一个插件都不装 |
 | §12-4 出厂清单属于产品，不进 sdk | 端点、模型、图片模型、出厂定义、恢复出厂 | `packages/sdk/src/config/factory.ts`（端点与模型）、`config/opencode-go.ts`、出厂定义、`config/procedures.ts` 的 `config.*.reset` | 不符 | 全套出厂数据都在 sdk 的 `config/` 里；「产品」那一层没有第二份数据，也没有一个包属于「产品数据」（第四节第 8 条） |
@@ -250,7 +250,7 @@
 | TRD 条款 | 要求什么 | 代码落点 | 状态 | 差什么 |
 |---|---|---|---|---|
 | §17.1-1 翻译进程，不持业务状态 | 对外 stdio 上 ACP，对内是宿主的一个 ws 客户端 | `packages/sdk/src/acp/`（`agent.ts` 只 `host.query` / `host.subscribe`；`acp.ts` 管 stdio 帧）；`host/cli.ts` 的 `acp` 子命令 | 符合 | — |
-| §17.1-2 发现与拉起 | 读 `<数据根>/run/host.json` 再 `kill(pid, 0)` 探活；不活就后台拉起一台 `serve`，`stdout` 与 `stderr` 一起重定向到 `<数据根>/logs/acp-spawn.log` | `packages/sdk/src/server-client/ensureHost.ts`；路径在 `host/paths.ts`（`logs`、`hostFile`） | 部分 | 发现文件今天叫 `host.v2.json`（`host/paths.ts:50`），TRD 写的是 `host.json`；同目录另有 `token.v2`、`next-version.v2.json`（第四节第 10 条） |
+| §17.1-2 发现与拉起 | 读 `<数据根>/run/host.json` 再 `kill(pid, 0)` 探活；不活就后台拉起一台 `serve`，`stdout` 与 `stderr` 一起重定向到 `<数据根>/logs/acp-spawn.log` | `packages/sdk/src/server-client/ensureHost.ts`；路径在 `host/paths.ts`（`logs`、`hostFile`）。2026-12-15：「拉哪一份」多一格版本范围（`EnsureHostOptions.range`，客户端交的是 `AGENTS_HOST_RANGE`）：pin 优先，其次本地那一份，两样都给不出时才走 `npx -y @ai-zen/agents-host@<range>`（发布安装里宿主没随包带的那一支因此走得通） | 部分 | 发现文件今天叫 `host.v2.json`（`host/paths.ts:50`），TRD 写的是 `host.json`；同目录另有 `token.v2`、`next-version.v2.json`（第四节第 10 条） |
 | §17.1-3 两条 stdio 纪律 | `stdout` 只有 ACP 帧、日志一律 `stderr`；客户端纯 stdio 不许继承宿主 `stdout` | `acp/acp.ts`（帧走 `stdout`、诊断走 `stderr`）；`server-client` 纯 stdio 那一侧自己写 `stdout` | 符合 | — |
 | §17.2-1 做的七条 | `initialize` / `session/new` / `session/prompt` / `session/cancel` / `session/update` / `session/list` / `session/resume` / `session/close` | `acp/agent.ts:89-113`：`initialize`、`session.new`、`session.prompt`、`session.list`、`session.resume`、`session.close` 六条入口 + `session.cancel` 通知；`session/update` 是服务端发出的通知（同一处派发） | 符合 | 七条切不开那一组齐了 |
 | §17.2-2 不做的那些 | `auth/*`、`terminal/*`、`tool_call/cancel`、`session/delete`、`set_title`、`set_config_option`、plan、slash command 广告、subagent 分栏、压缩、`session/resume` 的历史重放 | 都没注册（`acp/agent.ts` 只注册上面那七条）；被叫由 SDK 回 `-32601` / `-32602` | 符合 | — |
@@ -285,7 +285,7 @@
 
 ## 二、这一轮实测：不符与未实现逐条
 
-按影响排。今天的十五条「不符」与两条「未实现」都在这里；有几条标着「已落」的是这一轮刚翻掉的，留着对走向：
+按影响排。今天的十五条「不符」与一条「未实现」都在这里；有几条标着「已落」的是这一轮刚翻掉的，留着对走向：
 
 1. **§9-2 五个模块全挂上了 —— 已落（原先判的是「部分」）。** `app.modules.names()` 是 `["tasks", "mcp", "handoff", "guard", "upgrades"]`；`crash` 按 §9 的表本来就「提供：—」；`tasks` 是表外的新名字（第三节第 15 条）。
 2. **§10-5 条数与 TRD 差三样 —— 不符。** 核心表 67 条过程（含用例里的 `probe.ping` 是 68）、模块表 4 条，对 27；两条订阅对一条；九个 `_` 变体对六个。
@@ -297,7 +297,7 @@
 8. **§6.3-2 阶段名没有命名空间 —— 不符。** 裸钩子名，模块开不了自己的阶段。
 9. **§4.3-5 `sessions` 的 `ext` 列与「核心格是真列」 —— 不符。** `id` + `payload` + 四条生成列。
 10. **§5.4-3 自动刷新 —— 已落（原来判的是「未实现」）。** 三档在 `plugins/auto-refresh/index.ts`（`innerLoopStart` / `outerLoopStart` 两条中间件，档位派发那一刻现读 `config.json` 的 `autoRefreshTools`）；重装那一半在 `session/Sessions.ts` 的 `reassemble()` 与 `workspace/reload.ts:229`。形状上的一处偏差（`off` 档两档中间件仍挂着、不是「一行都不挂」）记在 §5.4-3 那一行的第五格，不写成「符合 TRD 的字面」。
-11. **§10-10 契约冻结没有机制 —— 未实现。** 表是一份 `as const`，没有冻结判据、没有盯形状的用例。
+11. **§10-10 契约冻结有了机器判据 —— 已落（原先判的是「未实现」）。** 两块尺子共用 `link/contractFreeze.ts` 那一份指纹（`packages/sdk/src/link/contractFreeze.test.ts` 在 `pnpm test` 里、`scripts/contract-freeze.mjs` 一条命令）：少名字、改形状、多名字三样都红；`--write` 只收「只加了名字」那一档，改形状要先把快照里那一条删掉。写这一行时它已经当着人红过一次：另一路给 `host.initialize` 的出参加了一格可选 `launcher`（未落库），尺子报的是 `shape core/host.initialize`。
 12. **§12-2 子命令五个对四个 —— 不符。** 多 `acp`；`token` 这一支今天三支都真跑（`create` / `list` / `revoke`，`host/cli.ts:221` 的 `runToken`）。
 13. **§12-4 出厂清单在 sdk —— 不符。** 端点、模型、图片模型、出厂定义、重置全在 `sdk/src/config/`。
 14. **§13-1 / §13-3 / §13-4 用例预算与写法 —— 不符。** 90 条、`mcp` 与 `server-client` 各五个文件；三类断言都在写；跨进程真流程只在 `scripts/` 的尺子里。

@@ -11,6 +11,7 @@
     "build-sdk": "pnpm --filter @ai-zen/agents-sdk build",
     "build-host": "pnpm --filter @ai-zen/agents-host build",
     "test": "pnpm build-host && pnpm --filter @ai-zen/agents-core test && pnpm --filter @ai-zen/agents-sdk test && pnpm --filter @ai-zen/agents-host test",
+    "check:contract": "node scripts/contract-freeze.mjs",
     "format": "prettier --write --ignore-path .prettierignore \"**/*.{ts,tsx,js,mjs,cjs,json}\"",
     "format:check": "prettier --check --ignore-path .prettierignore \"**/*.{ts,tsx,js,mjs,cjs,json}\"",
     "dev": "pnpm -r --filter '@ai-zen/agents-host...' build && node packages/host/dist/cli.js serve"
