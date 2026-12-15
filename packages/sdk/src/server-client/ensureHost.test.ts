@@ -12,7 +12,7 @@
  * 收尾：宿主 pid 从发现文件读，SIGTERM 之后轮询到它真的没了（`kill(pid, 0)` 判），临时数据根删掉。
  * `--port 0` 让系统挑端口，这台机器上并行跑的几份用例不会撞在同一个端口上。
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -170,6 +170,41 @@ describe("ensureHost：拉起的到底是哪一份", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+/**
+ * 发布安装那一支：客户端是 `npx @ai-zen/cli`、宿主没随包带，本地那一份给不出来 —— 这一趟只能按版本范围
+ * 去 `npx` 拉，而不是回落 `argv[1]` 去起客户端自己。
+ *
+ * 假 `npx` 只把自己的 argv 落到一份文件上然后以 1 退出：这一条判的是「拉的是哪一版」，答案不该由
+ * registry 给，也不该真去下载。
+ */
+describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
+  it("没有 pin、没有本地一份、给了范围：拉的是 @ai-zen/agents-host@<范围>", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
+    const fakeBin = await mkdtemp(join(tmpdir(), "agents-ensure-host-bin-"));
+    const marker = join(fakeBin, "argv.txt");
+    const npx = join(fakeBin, "npx");
+    await writeFile(npx, `#!/bin/sh\nprintf '%s\\n' "$@" > "${marker}"\nexit 1\n`, "utf8");
+    await chmod(npx, 0o755);
+    const originalPath = process.env.PATH;
+    process.env.PATH = `${fakeBin}:${originalPath ?? ""}`;
+    try {
+      const paths = pathsFor(dir);
+      // 两样都没有：没有 entry，本进程也不在宿主入口上，盘上也没有 pin
+      await expect(
+        withArgv1(undefined, () => ensureHost(paths, { range: "^9.8.7" })),
+      ).rejects.toThrow("起不来宿主");
+      const lines = (await readFile(marker, "utf8")).trim().split("\n");
+      expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
+      expect(lines).toContain("serve");
+      expect(lines).toContain(dir);
+    } finally {
+      process.env.PATH = originalPath;
+      await rm(dir, { recursive: true, force: true });
+      await rm(fakeBin, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe("ensureHost：进度只有「阶段」这一档", () => {

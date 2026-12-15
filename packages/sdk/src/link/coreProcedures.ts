@@ -41,6 +41,9 @@
  * 再往后是表单域的两条：`form.list` / `form.answer`（`form/procedures.ts`；旧版
  * `reference/agents/packages/host/src/modules/api/form.ts:43-59`）。名字与入参、出参照旧版，这一个域
  * 本身是这一轮才立起来的（`form/`）。这一次同样只是表上多了两个名字，已有那几条的入参与出参一格没动。
+ * 再往后是 `host.initialize` 的出参加一格 `launcher`（可选布尔）：它回答的是「这台机器上有没有人能在
+ * 装完包之后把它重新拉起来」，由启动方式在起宿主时声明（`agents-host serve --launcher`）。旧宿主没有
+ * 这一格，缺省按「不知道」读 —— 这一格是加法，已有那几格一格没动。
  *
  * 这里会出什么错：同一个名字的入参被改窄，客户端不会报错，它只是有一格从此永远传不进来。
  */
@@ -107,6 +110,13 @@ export const hostProcedures = {
        */
       version: z.string(),
       deps: z.object({ core: z.string(), sdk: z.string() }),
+      /**
+       * 这台机器上有没有人能在装完包之后把它重新拉起来（`serve --launcher` 声明的那一格）。
+       * 三态：`true`（有：升级之后会有人读 pin 把新那一版装好并拉起）、`false`（没有：宿主自己既不装包
+       * 也不 re-exec，升了就没人拉）、缺省（旧宿主没有这一格，不知道）。**可选**是为了旧宿主仍然可连：
+       * 只有 `true` 才说明远端升得动，缺省与 `false` 在客户端那一侧是同一条路（明说做不了）。
+       */
+      launcher: z.boolean().optional(),
     }),
   }),
   "host.diagnostics": procedure({
@@ -171,6 +181,7 @@ function hostHandlers(app: App): HandlersOf<typeof hostProcedures> {
       // 旧版 `host.version` 那三格：同一个构建自报的版本，只是换了旧版的名字与层级
       version: app.versions.host,
       deps: { core: app.versions.core, sdk: app.versions.sdk },
+      launcher: app.launcher,
     }),
 
     /**

@@ -57,6 +57,7 @@ options of serve:
   --port <number>      listen port; 0 picks a free one; defaults to ${DEFAULT_PORT}
   --host <address>     listen address; defaults to ${LOOPBACK}
   --public             listen on every interface (${PUBLIC}); plain WebSocket only, no TLS
+  --launcher           the machine has a launcher that reinstalls and restarts this host after an upgrade
   --help               print this message
 
 options of acp:
@@ -90,6 +91,7 @@ interface ServeOptions {
   readonly dataRoot: string;
   readonly host: string;
   readonly port: number;
+  readonly launcher: boolean;
 }
 
 /**
@@ -102,6 +104,7 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
   let host = LOOPBACK;
   let port = DEFAULT_PORT;
   let publicAsked = false;
+  let launcher = false;
   for (let at = 0; at < options.length; at += 1) {
     const flag = options[at];
     const value = options[at + 1];
@@ -114,6 +117,10 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     if (acceptListen && flag === "--public") {
       host = PUBLIC;
       publicAsked = true;
+      continue;
+    }
+    if (acceptListen && flag === "--launcher") {
+      launcher = true;
       continue;
     }
     if (acceptListen && flag === "--host") {
@@ -141,7 +148,7 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     }
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
-  return { dataRoot, host, port };
+  return { dataRoot, host, port, launcher };
 }
 
 /** `token` 那三条子命令各自要的几格 */
@@ -232,6 +239,7 @@ async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<numbe
     paths,
     versions: hostVersions(),
     log: writeStderr,
+    launcher: false,
   });
 
   try {
@@ -314,6 +322,11 @@ export interface AssembleAt {
   readonly paths: HostPaths;
   readonly versions: Versions;
   readonly log: (line: string) => void;
+  /**
+   * 这一台是不是由「装完包再把它拉起来」的启动方式起的（`serve --launcher`）。
+   * `host.initialize` 的 `launcher` 那一格报的就是它；不声明就是 `false`。
+   */
+  readonly launcher: boolean;
 }
 
 /** 装好的根，外加关它那一下：收尾第 ⑤ 步关的必须是装配时开的那个库 */
@@ -345,6 +358,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
     paths,
     versions: hostVersions(),
     log: writeStderr,
+    launcher: options.launcher,
   });
 
   /**

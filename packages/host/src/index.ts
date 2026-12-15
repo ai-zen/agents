@@ -129,7 +129,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种、托管同步与
    * 「恢复出厂」三条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
    */
-  assemble: ({ paths, versions }) => {
+  assemble: ({ paths, versions, launcher }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
       store,
@@ -138,6 +138,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       paths,
       seed: factoryDocuments(),
       versions,
+      launcher,
       clock: systemClock,
       ids: coreIds,
       log: stderrLog,

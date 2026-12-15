@@ -130,6 +130,12 @@ export interface AppDeps {
    * 这一份构建是哪个版本：宿主自报的那一格。不给就是三格 `unknown`。
    */
   readonly versions?: Versions;
+  /**
+   * 这台机器上有没有人能在装完包之后把它重新拉起来：起宿主的那一处说得出来（`serve --launcher`
+   * 由启动方式声明），根自己不知道 —— 不带外人的启动方式默认是 `false`。
+   * `host.initialize` 的 `launcher` 那一格报的就是它，客户端据此决定远端升不升得动。
+   */
+  readonly launcher?: boolean;
 }
 
 /**
@@ -198,6 +204,8 @@ export class App {
   readonly serve: Serve | undefined;
   /** 这一份构建自报的三个版本号；没给就是三格 `unknown` */
   readonly versions: Versions;
+  /** 这台机器上有没有人能在装完包之后把它重新拉起来（`AppDeps.launcher`，没给就是 `false`） */
+  readonly launcher: boolean;
   /**
    * 交进来的那一份出厂清单（`TRD.md §12` 的默认实现）。
    *
@@ -293,6 +301,7 @@ export class App {
     this.fetch = deps.fetch ?? globalFetch;
     this.serve = deps.serve;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
+    this.launcher = deps.launcher ?? false;
     this.events = new Events(this.log);
     // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
     // 都来自交进来的那一份，不是一个常量

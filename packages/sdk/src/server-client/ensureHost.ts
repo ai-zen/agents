@@ -1,10 +1,11 @@
 /**
  * 这台机器上那台常驻宿主：读发现文件、探活，不在就在后台拉起一台，再等它把发现文件写出来。
  *
- * 拉起的是同一个数据根；起的是哪一份可执行文件分两种：盘上没有 pin（`run/next-version.json`）时起
- * 本地这一份，盘上有 pin 而它指的不是本地这一份时走 `npx` 把那一版拉下来 —— 宿主自己那一份永不变化，
- * 另一版只有 registry 给得出来。宿主不 re-exec 自己、也不碰 npm（`../host/lifecycle.ts` 的头一段），所以「读 pin、
- * 装、拉起」这三件事只能在这一层。
+ * 拉起的是同一个数据根；起的是哪一份可执行文件分三种：盘上没有 pin（`run/next-version.json`）时起
+ * 本地这一份；盘上有 pin 而它指的不是本地这一份时走 `npx` 把那一版拉下来 —— 宿主自己那一份永不变化，
+ * 另一版只有 registry 给得出来；本地这一份根本不在盘上时（发布安装里宿主没随包带）用那一格版本范围
+ * （{@link EnsureHostOptions.range}，客户端构建期的 `AGENTS_HOST_RANGE`）走 `npx`。宿主不 re-exec 自己、
+ * 也不碰 npm（`../host/lifecycle.ts` 的头一段），所以「读 pin、装、拉起」这三件事只能在这一层。
  *
  * 「本地这一份」具体是哪一份得有人说：本进程不一定起在宿主入口上 —— 命令行与桌面端自己都不是宿主，
  * 它们的 `argv[1]` 是它们自己的入口。所以这一层收一格 `entry`（{@link EnsureHostOptions.entry}）；
@@ -86,6 +87,15 @@ export interface EnsureHostOptions {
    * 它们自己知道宿主那一份在哪。
    */
   readonly entry?: string;
+  /**
+   * 宿主那一版的 semver 范围（命令行那一侧是构建期烘进来的 `AGENTS_HOST_RANGE`）：
+   * 本地一份都没有的时候用它去 `npx -y @ai-zen/agents-host@<range>`。
+   *
+   * 次序是 pin → 本地一份 → 这一格：pin 是用户明确要的那一版，本地一份与客户端同一代（开发时就是它），
+   * 两样都给不出时才由范围说话。发布安装里客户端是 `npx @ai-zen/cli`、宿主没有随包带，那种安装上
+   * `entry` 解析不到，缺了这一格只能回落 `argv[1]` 去起客户端自己。
+   */
+  readonly range?: string;
   /** 一行一条的去处：拉起、等发现文件、认退出码 75 这几处各说一句。不写就一句都不落 */
   readonly log?: (line: string) => void;
   /**
@@ -135,14 +145,14 @@ type LaunchOutcome = { readonly kind: "ready"; readonly at: HostAt } | { readonl
  * 一次；其余退出与根本起不来都当场抛出，并把那一台收掉 —— 留着它只会占着端口与库。
  */
 async function launchOnce(paths: HostPaths, options: EnsureHostOptions = {}): Promise<LaunchOutcome> {
-  const { entry, log, onStage, signal } = options;
+  const { entry, log, onStage, signal, range } = options;
   // 盘上那份发现文件可能是上一台留下的（它没走到清文件那一步就没了）：只认 pid 与它不同的那一个。
   // 不认 pid 的话，这一台刚起、发现文件还没写，我们就把上一台那个已经死掉的端口交回去了
   const stale = readHostFile(paths.hostFile)?.pid;
   throwIfAborted(signal, paths);
   // 「起哪一份」在这一拍定下来（读 pin），屏幕上那第一行进度说的就是这件事
   onStage?.("resolving");
-  const child = await startHost(paths, entry, { log, onStage, signal });
+  const child = await startHost(paths, entry, range, { log, onStage, signal });
   try {
     const info = await waitForHostFile(paths, child, stale, options);
     return { kind: "ready", at: { info, spawned: child } };
@@ -161,10 +171,11 @@ async function launchOnce(paths: HostPaths, options: EnsureHostOptions = {}): Pr
 async function startHost(
   paths: HostPaths,
   entry: string | undefined,
+  range: string | undefined,
   hooks: Pick<EnsureHostOptions, "log" | "onStage" | "signal">,
 ): Promise<ChildProcess> {
   mkdirSync(paths.logs, { recursive: true });
-  const plan = launchPlan(paths, entry);
+  const plan = launchPlan(paths, entry, range);
   const output = join(paths.logs, SPAWN_LOG);
   hooks.log?.(`拉起宿主：${plan.command} ${plan.args.join(" ")}（它的输出在「${output}」）`);
   const logFile = await open(output, "a");
@@ -197,11 +208,13 @@ async function startHost(
  * 装 `upgrades` 那一颗、随后 `app.start()`）。
  *
  * 本地这一档跑的是哪一份脚本分三种情形：给了 `entry` 就是它（不再看本进程的 `argv[1]`）；没给就看
- * `argv[1]`（ACP 那一路 —— 它的入口本来就是宿主）；两样都没有，就没有能再跑一遍的东西，这一趟起不来。
+ * `argv[1]`（ACP 那一路 —— 它的入口本来就是宿主）；两样都没有就看那一格版本范围（发布安装：宿主
+ * 没随包带，只能 `npx`）；三样都给不出，就没有能再跑一遍的东西，这一趟起不来。
  */
 function launchPlan(
   paths: HostPaths,
   entry: string | undefined,
+  range: string | undefined,
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
   const serve = ["serve", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
   const pin = readVersionPin(paths.versionPinFile);
@@ -210,10 +223,15 @@ function launchPlan(
   }
 
   const script = entry ?? process.argv[1];
-  if (script === undefined) {
-    throw new Error("起不来宿主：这个进程不是从一个脚本起来的，没有能再跑一遍的东西");
+  if (script !== undefined) {
+    return { command: process.execPath, args: [script, ...serve], via: "local" };
   }
-  return { command: process.execPath, args: [script, ...serve], via: "local" };
+  if (range !== undefined && range !== "") {
+    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...serve], via: "npx" };
+  }
+  throw new Error(
+    "起不来宿主：这个进程不是从一个脚本起来的，没有能再跑一遍的东西，也没有给宿主版本范围（range）",
+  );
 }
 
 /**
