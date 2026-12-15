@@ -12,14 +12,11 @@ import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-import { pathsFor } from "../packages/sdk/dist/host/paths.js";
 import { startFake } from "./fake.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = resolve(REPO_ROOT, "packages/host/dist/cli.js");
 const DATA_ROOT = "/tmp/vslice-root-acp";
-/** 这一份数据根下的落点：一律从 pathsFor 取（这一代全在 <数据根>/v2/ 下） */
-const PATHS = pathsFor(DATA_ROOT);
 const PROJECT_DIR = resolve(DATA_ROOT, "proj");
 const REPLY = "你好，这是第一句。";
 const KEY = "acp-smoke-idempotency-key";
@@ -191,7 +188,7 @@ function turnEnd(updates, from) {
 async function stopLeftovers() {
   let recorded;
   try {
-    recorded = JSON.parse(await readFile(PATHS.hostFile, "utf8"));
+    recorded = JSON.parse(await readFile(resolve(DATA_ROOT, "run", "host.v2.json"), "utf8"));
   } catch {
     return;
   }
@@ -224,12 +221,10 @@ try {
 
   // 数据根里先写一份说清端点与默认模型的配置：宿主不再有「环境变量里那台模型」的兜底
   //（`TRD.md §3.2` 删了 `AppDeps.model`），不写这一步，第一句话就停在「解析不出模型」
-  await mkdir(dirname(PATHS.configFile), { recursive: true });
   await writeFile(
-    PATHS.configFile,
+    resolve(DATA_ROOT, "config.json"),
     `${JSON.stringify(
       {
-        version: 2,
         language: "zh",
         endpoints: [
           {
@@ -485,7 +480,7 @@ try {
   );
 
   // 11 三个版本号：ACP 那一格、`--help` 的五个选项、打包产物挪走之后仍报得出
-  const recorded = JSON.parse(await readFile(PATHS.hostFile, "utf8"));
+  const recorded = JSON.parse(await readFile(resolve(DATA_ROOT, "run", "host.v2.json"), "utf8"));
   const versions = hello.info?.versions;
   // 判据落在「这三格是不是那三个包真的版本」上：各自等于自己那份 `package.json` 的 `version`。
   // 从前那两句是「三段字符串互不相等」—— 那是发布批次的偶然，不是任何行为：三个包哪天同号发布
