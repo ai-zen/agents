@@ -4,6 +4,9 @@ import { Images } from "../asset/Images.js";
 import { Config, type ConfigFile } from "../config/Config.js";
 import { Credentials } from "../credential/Credentials.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../config/bootstrap.js";
+import { registerCoreSettings } from "../settings/core.js";
+import { settingsFileAt } from "../settings/file.js";
+import { Settings, type SettingsFile } from "../settings/Settings.js";
 import { Definitions } from "../definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
 import { Forms } from "../form/registry.js";
@@ -57,6 +60,8 @@ export interface Paths {
   readonly blobDir: string;
   /** 用户可编辑的那份配置 */
   readonly configFile: string;
+  /** 用户能改的偏好那一份（`TRD.md` §18.3）：一份数据根一份 */
+  readonly settingsFile: string;
   /** Agent 定义的目录：一份文件一条定义 */
   readonly agentsDir: string;
   /**
@@ -102,6 +107,11 @@ export interface AppDeps {
   readonly blobs: Blobs;
   /** 配置文件的读写口；读进来的那一份由 `App.config` 持有 */
   readonly config: ConfigFile;
+  /**
+   * 设置那一份的读写口（`TRD.md` §18.3）：**交的是那份文本**，解析与只改一格的写回都在 `Settings` 里。
+   * 不给就用 `<数据根>/settings.json` 那一份（`settings/file.ts`）—— 与 `clock` / `log` / `fetch` 同一条。
+   */
+  readonly settings?: SettingsFile;
   readonly paths: Paths;
   /**
    * 出厂清单：这一套「一份全新数据根该长成什么样」的四份文件（端点 / 模型 / 图片模型 / 出厂定义 /
@@ -229,6 +239,12 @@ export class App {
    */
   readonly seed: FactoryDocuments;
 
+  /**
+   * 配置域：模型、端点、图片模型那三份实体数据与 `config.json` 那一份文档（第二期搬出去）。
+   *
+   * 偏好那几格的旧读口（`autoTitle` / `language` / `maxToolOutput` / 五个默认项 / `interruptStrategies`）
+   * 暂时还挂在这里，但值只有一个来路：`this.settings`（过渡，见 {@link settings}）。
+   */
   readonly config: Config;
   /**
    * 文案域（`TRD.md` §3.1 的域表）：`app.translator.t(中文, params?)` 是全仓唯一的那一句翻译口。
@@ -295,6 +311,13 @@ export class App {
    * 行过线时由 `session/records.ts` 按这里的认领把 `ext` 里那几格抬到顶格。
    */
   readonly rows = new Rows();
+  /**
+   * 设置这一域（`TRD.md` §18）：一份内置设置对象 + 一件登记表 + 一份 `settings.json`。
+   *
+   * 核心自己那十格在构造那一刻登记（`settings/core.ts`）；模块在 `install` 里登记自己那几格（
+   * `app.settings.register(entry)`）—— 装配在前、读盘在后（`start()` 那一趟），所以第一趟读盘时表已经满了。
+   */
+  readonly settings: Settings;
   /** 装上的插件：按装上的先后，`id` 唯一（{@link install}） */
   private readonly plugins = new Map<string, Plugin>();
 
@@ -318,6 +341,14 @@ export class App {
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.launcher = deps.launcher ?? false;
     this.events = new Events(this.log);
+    // 设置对象先立起来（核心那十格在构造那一瞬登记）：配置域偏好的旧读口与文案那一格都从它取。
+    // 读盘不在这一趟 —— `start()` 里那个位置（先播种，再读）
+    this.settings = new Settings(
+      deps.settings ?? settingsFileAt(this.paths.settingsFile),
+      this.paths.settingsFile,
+      this.log,
+    );
+    registerCoreSettings(this.settings, this.seed.config);
     // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
     // 都来自交进来的那一份，不是一个常量
     this.config = new Config(
@@ -325,7 +356,7 @@ export class App {
       this.seed.config,
       this.log,
       this.paths.configFile,
-      this.rows,
+      this.settings,
     );
     // 文案那一格只读配置与日志：造在配置之后、通知与表单之前（那两处的翻译口都从这一格取）。
     // 构造器里只装一句「到时候问谁」，不含任何一处语言的值
@@ -429,6 +460,7 @@ export class App {
     if (bootstrap.archived.length > 0) {
       this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
     }
+    await this.settings.load();
     await this.config.reload();
     await this.definitions.load();
     // 模块那一档最后：它们读的是刚播下、刚读好的这一份世界（例如不依赖项目的那两层配置）

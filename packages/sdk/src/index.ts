@@ -29,6 +29,20 @@ export { Config } from "./config/Config.js";
 export { writeJsonFile } from "./config/bootstrap.js";
 export { configHandlers, configProcedures } from "./config/procedures.js";
 /**
+ * 设置那一域（`TRD.md` §18）：那一份设置对象、它的登记与两条过程。`Settings` 是根上 `app.settings`
+ * 那一格；`SettingEntry` 是模块在 `install` 里登记自己那一格时给的五样。
+ */
+export { Settings } from "./settings/Settings.js";
+export type {
+  InterruptStrategies,
+  SettingEntry,
+  SettingRow,
+  SettingType,
+  SettingsFile,
+} from "./settings/Settings.js";
+export { settingsFileAt } from "./settings/file.js";
+export { settingsHandlers, settingsProcedures } from "./settings/procedures.js";
+/**
  * 出厂清单的**默认实现**（`TRD.md §12`）：只给装配方用 —— `packages/host` 的 `assemble` 把它交给
  * `new App({ seed })`；用例与脚本各自写自己最小的一份（于是它们不依赖产品这几百行）。
  *

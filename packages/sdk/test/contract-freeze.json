@@ -282,6 +282,16 @@
         "input": "object{}",
         "output": "union(object{kind:literal(snapshot),sessions:array<borrowed>}|object{kind:literal(changed),session:borrowed}|object{kind:literal(removed),sessionId:string})"
       },
+      "settings.get": {
+        "kind": "query",
+        "input": "void",
+        "output": "object{settings:array<object{default:unknown,key:string,label:string,type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+      },
+      "settings.set": {
+        "kind": "mutation",
+        "input": "object{key:string,value:unknown[custom]}",
+        "output": "object{settings:array<object{default:unknown,key:string,label:string,type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+      },
       "workspace.ensure": {
         "kind": "mutation",
         "input": "object{cwd:string[min_length[minimum=1]],name?:string}",

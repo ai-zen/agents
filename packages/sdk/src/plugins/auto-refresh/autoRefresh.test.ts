@@ -57,8 +57,9 @@ interface Testbed {
  * 一份台面：一份临时数据根、一条放行全部工具的定义、一段唤醒了的会话。
  *
  * `cell` 是盘上那一格 `autoRefreshTools`：`undefined` 就是「配置文件里没有这一格」（老配置的样子）。
- * 配置走 `AppDeps.config` 那个读写口，于是 `App.start()` 读到的就是这一份；端点指着一个没人听的地址
- * —— 这一条用例一次请求都不发（只派发钩子，见 {@link dispatchInner}）。
+ * 那一格走 `AppDeps.settings` 那个读写口（`settings.json`），于是 `App.start()` 读到的就是这一份；
+ * `defaultModel` 也是设置（`config.json` 里那一格没人读了），所以它跟着这一份走。
+ * 端点指着一个没人听的地址 —— 这一条用例一次请求都不发（只派发钩子，见 {@link dispatchInner}）。
  */
 async function testbed(cell?: unknown): Promise<Testbed> {
   const root = await tempDir("agents-auto-refresh-");
@@ -96,12 +97,17 @@ async function testbed(cell?: unknown): Promise<Testbed> {
     ],
     defaultModel: "m",
   };
-  if (cell !== undefined) document.autoRefreshTools = cell;
+  // 这一条用例只读设置那一份（写口是个空壳）：`defaultModel` 与那一档都在它里面
+  const settingsText = JSON.stringify({
+    defaultModel: "m",
+    ...(cell === undefined ? {} : { autoRefreshTools: cell }),
+  });
 
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => document, write: async () => {} },
+    settings: { read: async () => settingsText, write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
@@ -228,14 +234,14 @@ describe("自动刷新的时机", () => {
     expect(written.filter((line) => line.includes("autoRefreshTools"))).toHaveLength(1);
   }, 30_000);
 
-  it("这一格归这一颗：那一档写成谁也不认的 → 配置写盘前就拒（认领与那一判在 `cells.ts`）", async () => {
+  it("这一格归这一颗：那一档写成谁也不认的 → 写口拒（登记与那一判在设置那一域）", async () => {
     const { app } = await testbed("off");
 
-    await expect(app.config.patch({ autoRefreshTools: "every-request" })).rejects.toThrow(
+    await expect(app.settings.write("autoRefreshTools", "every-request")).rejects.toThrow(
       /autoRefreshTools/,
     );
-    // 写对的那一档照写：这一条的台面那个写口是个空壳，判的只是「拒与不拒」
-    await expect(app.config.patch({ autoRefreshTools: "outer-loop-start" })).resolves.toBeDefined();
+    // 写对的那一档照写（这一条的台面那个写口是空壳，判的只是「拒与不拒」）
+    await expect(app.settings.write("autoRefreshTools", "outer-loop-start")).resolves.toBeUndefined();
   }, 30_000);
 
   it("同一段会话的两个请求挨着来：只刷一趟，第二趟等第一趟", async () => {

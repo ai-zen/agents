@@ -90,6 +90,7 @@ export function pathsFor(dataRoot: string): HostPaths {
     databaseFile: join(mine, "ai-zen.db"),
     blobDir: join(mine, "assets"),
     configFile: join(mine, "config.json"),
+    settingsFile: join(mine, "settings.json"),
     agentsDir: join(mine, "agents"),
     subAgentsDir: join(mine, "sub-agents"),
     // 用户主目录那一格：今天只有技能那四层里最远的一层 `~/.agents/skills` 用它。哪个域在它下面

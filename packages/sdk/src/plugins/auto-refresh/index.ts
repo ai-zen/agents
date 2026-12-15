@@ -27,9 +27,9 @@
  * 用户手写进 `config.json` 的 `off` 会被静默当成出厂档。现读还有第二个好处：`/reload` 与
  * `config.update` 都会把盘上那份重新读进内存，改完档位不必重启宿主。
  *
- * 配置那一格今天只能由人直接编辑 `config.json` 写进去：`config.update` 的过程入参是冻结形状，
- * 里面没有这一格（`config/procedures.ts`）。那一格归这一颗（`install` 里那一句 `rows.claim`）：装了这一颗
- * 才有那一格，装了这一颗才会要求它写得对（写盘前那一判在 `cells.ts` 的 `checkFile`）。
+ * 配置那一格今天只能由人直接编辑 `settings.json` 写进去：`settings.set` 收的键是登记里的，而这一格
+ * 界面上那一行是那一条登记长出来的（`cells.ts`）。那一格归这一颗（`install` 里那一句
+ * `app.settings.register`）：装了这一颗才有那一格，不装就不在设置对象里。
  *
  * 一段会话的两个请求挨着来时，两次 `reloadWorkspace` 同一个 `cwd` 会交错读盘，而来源那几张表按目录
  * 记 —— 两趟交错时先 `forget` 再 `discover` 那两步会插进彼此半路，落下的那一份是谁的说不准。
@@ -48,22 +48,19 @@ import { reloadWorkspace, type WorkspaceReloadReport } from "../../workspace/rel
 import {
   AUTO_REFRESH_CELL,
   AUTO_REFRESH_TIERS,
-  FACTORY_TIER,
-  autoRefreshConfigCells,
-  isTier,
+  autoRefreshSetting,
   type AutoRefreshTier,
 } from "./cells.js";
 
-// 三档取值、那一格的名字与缺省档都在 `cells.ts`：这一颗既是那一格的认领方，也是它的读者，两份判断
-// （`checkFile` 与下面的 `tierReader`）读同一个集合
+// 三档取值、那一格的名字与默认值都在 `cells.ts`：这一颗既是那一格的登记方，也是它的读者
 export { AUTO_REFRESH_TIERS } from "./cells.js";
 export type { AutoRefreshTier } from "./cells.js";
 
 export const autoRefresh: Plugin = {
   id: "auto-refresh",
   install(app: App): void {
-    // 这一格归这一颗（`app/Rows.ts` 的 `claim`）：装上才有那一格、也才有写盘前那一判（`cells.ts`）
-    app.rows.claim("config", autoRefreshConfigCells);
+    // 这一格归这一颗（`app/settings` 的 `register`）：不装这一颗，它就不在设置对象里
+    app.settings.register(autoRefreshSetting);
     const tierOf = tierReader(app);
     const refresher = createRefresher(app);
 
@@ -135,30 +132,12 @@ async function refreshOne(
 }
 
 /**
- * 现读档位的那一格。每一趟都读一次 `app.config.read()`（它交回的是一份副本，一次 JSON 一圈；
- * 与这一档随后要跑的那一次真读盘相比，这个拷贝不是这儿的花费）。
+ * 现读档位的那一格：每一趟派发读一次（`app.settings.read`）。
  *
- * 写了认不出的值（拼错、写成了旧版的类名、写了个 `null`）按出厂那一档算，并写一行 stderr 说清
- * 「写的是什么、按哪一档算」—— 配置面有自己的校验，这一层不该因为一个写坏的格子把每一次请求都打成
- * 失败；但也**不能一声不响**：用户写了 `"off"` 却因为拼错而每请求刷一次盘，那件事在界面上看不出来。
- * 同一个写坏的值只说一次（改过之后再写一次），否则一段长会话会把它刷满屏。
+ * 这一格里没有归一、也没有回落：值不合法时那一格按登记里的默认生效、并点名一次，那是设置那一域的
+ * 事（`settings/Settings.ts`）；这里拿到的永远是一档。改完档位不必重启宿主 —— 每一笔写入都会把那份
+ * 文件重读一遍。
  */
-function tierReader(app: Pick<App, "config" | "log">): () => AutoRefreshTier {
-  let warned: string | undefined;
-
-  return () => {
-    const written = app.config.read()[AUTO_REFRESH_CELL];
-    if (isTier(written)) return written;
-    // 这一格不在：老配置与「用户删掉了这一格」是同一条路，按出厂那一档跑，没什么好说的
-    if (written === undefined) return FACTORY_TIER;
-
-    const shown = JSON.stringify(written) ?? String(written);
-    if (shown !== warned) {
-      warned = shown;
-      app.log.warn(
-        `Cannot use "${AUTO_REFRESH_CELL}": it takes ${AUTO_REFRESH_TIERS.join(", ")}, so this host refreshes before every request (${FACTORY_TIER}) instead (wrote ${shown})`,
-      );
-    }
-    return FACTORY_TIER;
-  };
+function tierReader(app: Pick<App, "settings">): () => AutoRefreshTier {
+  return () => app.settings.read<AutoRefreshTier>(AUTO_REFRESH_CELL);
 }

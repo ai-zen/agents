@@ -64,7 +64,7 @@ export interface SettingEntry<T = unknown> {
 export interface SettingRow {
   readonly key: string;
   readonly type: SettingType;
-  readonly values?: readonly string[];
+  readonly values?: string[];
   readonly default: unknown;
   readonly label: string;
   readonly value: unknown;
@@ -141,7 +141,7 @@ export class Settings {
     return [...this.entries.values()].map((entry) => ({
       key: entry.key,
       type: entry.type,
-      ...(entry.values === undefined ? {} : { values: entry.values }),
+      ...(entry.values === undefined ? {} : { values: [...entry.values] }),
       default: entry.default,
       label: entry.label,
       value: this.values.get(entry.key),

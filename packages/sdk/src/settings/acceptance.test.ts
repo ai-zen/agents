@@ -1,0 +1,243 @@
+/**
+ * 设置这一域在一台真根上的验收（`TRD.md` §18、施工单第一期那六条判据）：装与不装某一颗、写一格、
+ * 坏文件、写口拒、以及 `config.get` / `config.update` 那两条过渡过程。
+ *
+ * 判据为什么是这几条：它们各自对应一条会静默错掉的事 —— 不装那一颗还读得到它那格（「不装就没有这一格」
+ * 落空）、写一格动了别处（用户手写的注释没了）、坏文件把宿主拦在门外（产品起不来）、坏着还能写
+ * （替它猜结构）、写坏的值被收下（改完不生效而界面说改了）。
+ *
+ * 台面是一台真 `App`（真的设置域、真的登记表、真的过程实现），两份文件走内存读写口：`settings.json`
+ * 那一份是这一条的主角（逐字节比），`config.json` 只是一个基座。
+ */
+import { rm } from "node:fs/promises";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { App } from "../app/App.js";
+import type { Plugin } from "../app/Plugin.js";
+import type { ConfigFile } from "../config/Config.js";
+import { coreHandlers } from "../link/coreProcedures.js";
+import { autoRefresh } from "../plugins/auto-refresh/index.js";
+import { settingsHandlers } from "./procedures.js";
+import type { SettingsFile } from "./Settings.js";
+import { MemoryBlobs } from "../store/MemoryBlobs.js";
+import { MemoryStore } from "../store/MemoryStore.js";
+import { pathsUnder, tempDir, testSeed } from "../../test/bed.js";
+
+const opened: { readonly root: string; readonly app: App }[] = [];
+
+afterEach(async () => {
+  for (const one of opened.splice(0)) {
+    await one.app.stop();
+    await rm(one.root, { recursive: true, force: true });
+  }
+});
+
+/** 那一份文本落在内存里，`writes` 记着写下去过几次（一次一笔） */
+function textFile(initial: string): { readonly file: SettingsFile; readonly writes: string[] } {
+  let onDisk = initial;
+  const writes: string[] = [];
+  return {
+    writes,
+    file: {
+      read: async () => onDisk,
+      write: async (next: string) => {
+        onDisk = next;
+        writes.push(next);
+      },
+    },
+  };
+}
+
+interface Testbed {
+  readonly app: App;
+  readonly settingsWrite: string[];
+  readonly warnings: string[];
+  readonly errors: string[];
+}
+
+/**
+ * 一台根：这一代写下的 `config.json`（`version` 那一格必须有）+ 一份 `settings.json` 的文本。
+ *
+ * `plugins` 是这一条用例要装的那几颗 —— 装与不装正是其中一条判据。
+ */
+async function testbed(
+  settingsText: string,
+  plugins: readonly Plugin[] = [],
+  configDocument: Record<string, unknown> = { version: 2 },
+): Promise<Testbed> {
+  const root = await tempDir("agents-settings-");
+  const paths = pathsUnder(root);
+
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const settings = textFile(settingsText);
+  const config: ConfigFile = {
+    read: async () => JSON.parse(JSON.stringify(configDocument)) as unknown,
+    write: async () => {},
+  };
+  const app = new App({
+    store: new MemoryStore(),
+    blobs: new MemoryBlobs(),
+    config,
+    settings: settings.file,
+    paths,
+    log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
+    seed: testSeed(),
+  });
+  for (const plugin of plugins) app.install(plugin);
+  await app.start();
+  opened.push({ root, app });
+  return { app, settingsWrite: settings.writes, warnings, errors };
+}
+
+describe("设置这一域装进一台真根", () => {
+  it("settings.get：核心那十格都在，带上五样与现在的值", async () => {
+    const { app } = await testbed("");
+    const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
+
+    const keys = settings.map((row) => row.key);
+    expect(keys).toEqual([
+      "language",
+      "autoTitle",
+      "maxToolOutput",
+      "abortedMessageStrategy",
+      "abortedToolRoundStrategy",
+      "defaultAgent",
+      "defaultModel",
+      "defaultMigrationModel",
+      "defaultImageModel",
+      "namingModel",
+    ]);
+    // 没改过：值就是登记里那个默认（出厂那一份）
+    const language = settings.find((row) => row.key === "language");
+    expect(language).toEqual({
+      key: "language",
+      type: "string",
+      values: ["en", "zh"],
+      default: "en",
+      label: "宿主自己说的每一句话用哪一种语言",
+      value: "en",
+    });
+    expect(app.settings.read<string>("language")).toBe("en");
+  });
+
+  it("不装 auto-refresh：它那一格不在表里；文件里写了它 → 被点名成未知键（一次）", async () => {
+    const { app, warnings } = await testbed('{\n  "autoRefreshTools": "off"\n}\n');
+    const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
+
+    expect(settings.some((row) => row.key === "autoRefreshTools")).toBe(false);
+    expect(() => app.settings.read("autoRefreshTools")).toThrow(/没有主人/);
+    expect(warnings.filter((line) => line.includes("autoRefreshTools"))).toHaveLength(1);
+    expect(warnings[0]).toContain("unknown field, ignored");
+  });
+
+  it("装了 auto-refresh：那一格在表里，默认是出厂那一档；文件里的值生效", async () => {
+    const { app } = await testbed('{\n  "autoRefreshTools": "off"\n}\n', [autoRefresh]);
+    const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
+
+    const row = settings.find((one) => one.key === "autoRefreshTools");
+    expect(row?.value).toBe("off");
+    expect(row?.default).toBe("inner-loop-start");
+    expect(row?.values).toEqual(["inner-loop-start", "outer-loop-start", "off"]);
+  });
+
+  it("settings.set 改一格：文件里只多那一行（注释、尾逗号原样），下一瞬就读得到新值", async () => {
+    const text = '{\n  // 用户写的注释\n  "autoTitle": false,\n}\n';
+    const { app, settingsWrite } = await testbed(text);
+    const handlers = settingsHandlers(app);
+
+    const { settings } = await handlers["settings.set"]({ key: "language", value: "zh" }, { app });
+
+    expect(settingsWrite).toHaveLength(1);
+    expect(settingsWrite[0]).toBe(
+      [
+        "{",
+        "  // 用户写的注释",
+        '  "autoTitle": false,',
+        '  "language": "zh",',
+        "}",
+        "",
+      ].join("\n"),
+    );
+    expect(settings.find((row) => row.key === "language")?.value).toBe("zh");
+    expect(app.settings.read<string>("language")).toBe("zh");
+  });
+
+  it("settings.set 给 null：恢复默认 = 从文件里删掉那一格，值回到登记里那个默认", async () => {
+    const { app, settingsWrite } = await testbed('{\n  "language": "zh"\n}\n');
+    const handlers = settingsHandlers(app);
+
+    const { settings } = await handlers["settings.set"]({ key: "language", value: null }, { app });
+
+    // 删掉那一行之后剩下的就是那对花括号（一份空的设置 = 一格都没改）
+    expect(settingsWrite[0]).toBe("{\n}\n");
+    expect(settings.find((row) => row.key === "language")?.value).toBe("en");
+  });
+
+  it("settings.set 收到不合登记的值：拒，说清哪一格、为什么不收，盘上一个字节没动", async () => {
+    const text = '{\n  "autoTitle": false\n}\n';
+    const { app, settingsWrite } = await testbed(text);
+
+    await expect(
+      settingsHandlers(app)["settings.set"]({ key: "language", value: "fr" }, { app }),
+    ).rejects.toThrow(/language.*must be one of en, zh/);
+    await expect(
+      settingsHandlers(app)["settings.set"]({ key: "maxToolOutput", value: "many" }, { app }),
+    ).rejects.toThrow(/maxToolOutput.*must be a finite number/);
+    expect(settingsWrite).toEqual([]);
+  });
+});
+
+describe("坏文件", () => {
+  const broken = '{\n  "language": "zh",\n  "autoTitle": oops\n}\n';
+
+  it("语法不成立：产品照常起得来（按默认跑）、点名文件与错处、文件一个字节不改", async () => {
+    const { app, errors, settingsWrite } = await testbed(broken);
+
+    // 起得来：十格都在，值全是登记里的默认
+    expect(app.settings.read<string>("language")).toBe("en");
+    expect(app.settings.read<boolean>("autoTitle")).toBe(true);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("settings.json");
+    expect(errors[0]).toContain("line 3");
+    expect(settingsWrite).toEqual([]);
+  }, 30_000);
+
+  it("坏着的时候去写一格：拒，句子点同一个文件、同一个错", async () => {
+    const { app, errors, settingsWrite } = await testbed(broken);
+
+    await expect(
+      settingsHandlers(app)["settings.set"]({ key: "language", value: "en" }, { app }),
+    ).rejects.toMatchObject({ category: "invalid-params", code: "config-unreadable" });
+    await expect(
+      settingsHandlers(app)["settings.set"]({ key: "language", value: "en" }, { app }),
+    ).rejects.toThrow(errors[0] ?? "");
+    expect(settingsWrite).toEqual([]);
+  }, 30_000);
+});
+
+describe("过渡：客户端还在调的那两条 config.*", () => {
+  it("config.get 交回的那一份里，偏好那几格是设置里的值（config.json 里那份旧的没人读了）", async () => {
+    // config.json 里写着 language: "en"（旧位置）；settings.json 里写着 zh
+    const { app } = await testbed('{\n  "language": "zh"\n}\n', [], {
+      version: 2,
+      language: "en",
+      autoTitle: true,
+    });
+    const config = (await coreHandlers(app)["config.get"](undefined, { app })).config;
+
+    expect(config.language).toBe("zh");
+    expect(app.settings.read<string>("language")).toBe("zh");
+  });
+
+  it("config.update 写的那五格落在 settings.json 上，不是 config.json 上", async () => {
+    const { app, settingsWrite } = await testbed("", [], { version: 2, language: "en" });
+    const config = (await coreHandlers(app)["config.update"]({ language: "zh" }, { app })).config;
+
+    expect(settingsWrite).toHaveLength(1);
+    expect(settingsWrite[0]).toContain('"language": "zh"');
+    expect(config.language).toBe("zh");
+    expect(app.settings.read<string>("language")).toBe("zh");
+  });
+});

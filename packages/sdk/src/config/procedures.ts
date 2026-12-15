@@ -217,31 +217,32 @@ export const configProcedures = {
 
 export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
   return {
-    "config.get": () => ({ config: app.config.read() }),
+    // 过渡（施工单第 A 段）：客户端还在调这两条，它们内部改成读/写设置对象（`app.settings`）。
+    // 跟着它们一起过渡的还有 `config.get` 里的偏好那几格（见 `settingsOverlay`）。
+    "config.get": () => ({ config: { ...app.config.read(), ...settingsOverlay(app) } }),
 
     "config.update": async (input) => {
-      // 只把「给出来的那几格」放进补丁（`undefined` 是「没提它」，不是「抹掉它」）
-      const change: Record<string, unknown> = {};
-      if (input.language !== undefined) change.language = input.language;
-      if (input.autoTitle !== undefined) change.autoTitle = input.autoTitle;
-      if (input.maxToolOutput !== undefined) change.maxToolOutput = input.maxToolOutput;
-      if (input.abortedMessageStrategy !== undefined) {
-        change.abortedMessageStrategy = input.abortedMessageStrategy;
-      }
-      if (input.abortedToolRoundStrategy !== undefined) {
-        change.abortedToolRoundStrategy = input.abortedToolRoundStrategy;
-      }
-      const config = await writeConfig(app, change);
+      // 只把「给出来的那几格」写下去（`undefined` 是「没提它」，不是「抹掉它」）。
+      // 一格一笔：设置那一域一次写一格（`TRD.md` §18.4），这五格在那边都是登记里那一格
+      for (const [key, value] of globalWrites(input)) await app.settings.write(key, value);
       // 中断策略两项写完就地刷活物（旧版 config.ts:121 那一句 applyInterruptStrategies）：
       // 新值要落在已经在跑的那几段上，不是等下次唤醒 —— 理由见 Sessions.applyInterruptStrategies。
       // 不给这两格时也走一遍：取值没变，赋回去的是同一个值（旧版同样无条件调用）。
       await app.sessions.applyInterruptStrategies();
-      return { config };
+      emitFact(app.events, { name: "config.changed", configFile: app.paths.settingsFile });
+      return { config: { ...app.config.read(), ...settingsOverlay(app) } };
     },
 
-    "config.defaults.update": async (input) => ({
-      config: await writeConfig(app, defaultsPatch(app, input)),
-    }),
+    "config.defaults.update": async (input) => {
+      // 五格逐个校验引用，再逐格写（旧版是最后一次写盘）：清空（`null`）不校验 —— 清空之后没有指向，
+      // 也就没有指错
+      for (const one of defaultsWrites(app, input)) {
+        if (one.value === null) await app.settings.reset(one.key);
+        else await app.settings.write(one.key, one.value);
+      }
+      emitFact(app.events, { name: "config.changed", configFile: app.paths.settingsFile });
+      return { config: { ...app.config.read(), ...settingsOverlay(app) } };
+    },
 
     "config.endpoints.create": async ({ endpoint }) => ({
       config: await writeConfig(app, createEndpoint(app.config.read(), endpoint)),
@@ -293,8 +294,6 @@ export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
   };
 }
 
-type DefaultsInput = z.infer<typeof defaultsInput>;
-
 /**
  * 写一次配置：落盘仍然只有 `Config.patch()` 那一处，这一句是它外面那层包装 —— 写完报一条
  * `config.changed`。这一层那十四条写口、以及 `definition/procedures.ts` 里「删掉的那条定义正是默认
@@ -320,41 +319,77 @@ export async function writeConfig(
 }
 
 /**
- * 把五格默认项里「给出来的」那一格落成补丁（旧版 `config.ts:213-241` 的 `setDefaults`）。
+ * 过渡（施工单第 A 段）：把设置里那几格摊回 `config.get` 交回的那一份。
  *
- * 每一格各自「校验引用 → 换成 `undefined`（清空）或原值」，最后**一次**写盘：分五次 `patch` 会写
- * 五次盘、重读五次，而这是一次「保存改动」。清空（`null`）不校验 —— 清空之后没有指向，也就没有指错。
+ * 客户端今天读的仍是 `config.*`，而偏好那几格的真值已在 `settings.json`（`config.json` 里那几个旧位置
+ * 不读了）。这一层只负责让它看到同一个数：覆盖后的值，没指的格不出现（与旧那一份里它不在同一个样）。
+ * 第二期客户端改调 `settings.*` 之后，这一条与 `settingsOverlay` 一起退场。
  */
-function defaultsPatch(app: App, input: DefaultsInput): Record<string, unknown> {
+function settingsOverlay(app: App): Record<string, unknown> {
+  const overlay: Record<string, unknown> = {};
+  for (const row of app.settings.rows()) {
+    if (row.value === null || row.value === undefined) continue;
+    overlay[row.key] = row.value;
+  }
+  return overlay;
+}
+
+/** `config.update` 那五格里给出来的（旧版摊成一笔补丁，如今是一格一笔） */
+function globalWrites(input: z.infer<typeof globalInput>): readonly (readonly [string, unknown])[] {
+  const writes: (readonly [string, unknown])[] = [];
+  if (input.language !== undefined) writes.push(["language", input.language]);
+  if (input.autoTitle !== undefined) writes.push(["autoTitle", input.autoTitle]);
+  if (input.maxToolOutput !== undefined) writes.push(["maxToolOutput", input.maxToolOutput]);
+  if (input.abortedMessageStrategy !== undefined) {
+    writes.push(["abortedMessageStrategy", input.abortedMessageStrategy]);
+  }
+  if (input.abortedToolRoundStrategy !== undefined) {
+    writes.push(["abortedToolRoundStrategy", input.abortedToolRoundStrategy]);
+  }
+  return writes;
+}
+
+type DefaultsInput = z.infer<typeof defaultsInput>;
+
+/**
+ * 把五格默认项里「给出来的」那一格算成一笔写（旧版 `config.ts:213-241` 的 `setDefaults`）。
+ *
+ * 每一格各自「校验引用 → 交回 `null`（清空那一格）或原值」：引用校验是这一次写入的处境，不是那一格的
+ * 性质（`TRD.md` §18.4），所以它在写口这一层、不在登记里。
+ */
+function defaultsWrites(
+  app: App,
+  input: DefaultsInput,
+): readonly { readonly key: string; readonly value: unknown }[] {
   const document = app.config.read();
-  const change: Record<string, unknown> = {};
+  const writes: { key: string; value: unknown }[] = [];
 
   if (input.defaultAgent !== undefined) {
     if (input.defaultAgent !== null) assertAgentDefinition(app, input.defaultAgent);
-    change.defaultAgent = input.defaultAgent ?? undefined;
+    writes.push({ key: "defaultAgent", value: input.defaultAgent });
   }
 
   if (input.defaultModel !== undefined) {
     if (input.defaultModel !== null) assertModel(document, input.defaultModel);
-    change.defaultModel = input.defaultModel ?? undefined;
+    writes.push({ key: "defaultModel", value: input.defaultModel });
   }
 
   if (input.defaultMigrationModel !== undefined) {
     if (input.defaultMigrationModel !== null) assertModel(document, input.defaultMigrationModel);
-    change.defaultMigrationModel = input.defaultMigrationModel ?? undefined;
+    writes.push({ key: "defaultMigrationModel", value: input.defaultMigrationModel });
   }
 
   if (input.namingModel !== undefined) {
     if (input.namingModel !== null) assertModel(document, input.namingModel);
-    change.namingModel = input.namingModel ?? undefined;
+    writes.push({ key: "namingModel", value: input.namingModel });
   }
 
   if (input.defaultImageModel !== undefined) {
     if (input.defaultImageModel !== null) assertImageModel(document, input.defaultImageModel);
-    change.defaultImageModel = input.defaultImageModel ?? undefined;
+    writes.push({ key: "defaultImageModel", value: input.defaultImageModel });
   }
 
-  return change;
+  return writes;
 }
 
 /** 指着一个不存在的模型：下一次建会话会在解析模型那一步失败，而界面上看不出原因 */

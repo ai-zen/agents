@@ -10,22 +10,21 @@
  * 模块认领的几格（落在行上那一袋 `ext` 里，键由认领方给）。不认领，行上就没有那几格 —— 这就是 §4.2
  * 那句「不装哪个模块，它那几格就不存在」在代码里的样子。
  *
- * 三种行共用这一张表，差别只在底子：会话行在库里（那几格本来就是 `ext` 那一袋 JSON），另外两种的底子
- * 是一份人可编辑的文件 —— 定义行是 `agents/<id>.json`、配置那一份是 `config.json` —— 于是这两种多三格
- * （`fileKey` / `fromFile` / `checkFile`）：§4.3 那一句「模块注册『认领哪些键 + 怎么归一』」里的
- * 「哪些键」就是文件里那个键，「怎么归一」就是 `fromFile`；写盘之前那一判（`checkFile`）跟着同一格走。
+ * 两种行共用这一张表，差别只在底子：会话行在库里（那几格本来就是 `ext` 那一袋 JSON），定义行的底子
+ * 是一份人可编辑的文件（`agents/<id>.json`）—— 于是定义那一种多三格（`fileKey` / `fromFile` /
+ * `checkFile`）：§4.3 那一句「模块注册『认领哪些键 + 怎么归一』」里的「哪些键」就是文件里那个键，
+ * 「怎么归一」就是 `fromFile`；写盘之前那一判（`checkFile`）跟着同一格走。
+ *
+ * 另一份人可编辑的偏好（`settings.json`）**不走这张表**：它没有行、每一格还带类型与默认值，那是
+ * 设置那一域的登记（`app.settings.register`，§18）—— 同一件事的两种底子，各自的那张表。
  *
  * 这里会出什么错：两个模块认领同一行上的同一个键。那样抬上来的那一格取决于谁的 `fold` 后跑（后跑的
  * 赢），先跑的那个模块的格静默失效 —— 所以重键在装配期抛，句子点名两个认领方。
  */
 import type { Log } from "./ports.js";
 
-/**
- * 行有哪几种：会话行、定义行，以及配置那一份人可编辑文件（`config.json`）上的顶层键。
- * 认领按这个维度分开，几种之间的键互不相干（`ext.handoff` 在会话行上是这一段的三格、在定义行上是
- * 这条定义的交接线）。
- */
-export type RowEntity = "session" | "definition" | "config";
+/** 行有哪几种：会话行与定义行。认领按这个维度分开，两种之间的键互不相干 */
+export type RowEntity = "session" | "definition";
 
 /** 建行那一刻认领方拿得到的事实：今天只有血缘（`null` = 人建的这段会话） */
 export interface RowCreationFacts {
@@ -35,10 +34,7 @@ export interface RowCreationFacts {
 /**
  * 一格认领：`ext` 里的哪一个键、以及「行 → 这一格的键值」怎么折。
  *
- * 每一种行只用到这张表里的几格：会话行用 `key` / `fold` / `defaults`，定义行五格全用，配置那一份
- * （`config.json`）用 `key` / `fileKey` / `checkFile`。配置那一份没有 `ext` 那袋、也没有抬顶格那一步
- * —— 文件里那一格就是过线的形状（`config.get` 交回整份文档）—— 而 `fold` 是 `RowCells` 共享的那一格
- * （`session/Sessions.ts` 无条件读它），所以认领它时交一个空折。
+ * 会话行与定义行各自用到这张表里的几格：会话行用 `key` / `fold` / `defaults`，定义行五格全用。
  *
  * `fold` 必须**不抛**且给出完整的一份：那几格读不出来时交出厂值（口径与读一份写坏的配置相同）。
  * 它跑在每一次行过线的时候（`session.list` 一行一次），所以只许读、不许写、不许 await。
@@ -60,8 +56,8 @@ export interface RowCells {
    */
   readonly defaults?: (created: RowCreationFacts) => Record<string, unknown>;
   /**
-   * 人可编辑的那一份（定义行 `agents/<id>.json` / 配置那一份 `config.json`）：这一格在文件里叫什么
-   * （点分路径：`a.b` 就是文件里的 `{ "a": { "b": … } }`）。
+   * 人可编辑的那一份（`agents/<id>.json`）：这一格在文件里叫什么（点分路径：`a.b` 就是文件里的
+   * `{ "a": { "b": … } }`）。
    *
    * 为什么是认领方给的一格字符串而不是核心认几个键名：文件里那几格是**模块的**字段（§4.2），核心
    * 一旦写下其中一个名字，不装那个模块的宿主也还认得它 —— 那正是这一笔要拆掉的东西。
@@ -75,7 +71,8 @@ export interface RowCells {
    */
   readonly fromFile?: (value: unknown, where: string, log: Log) => Record<string, unknown>;
   /**
-   * 人可编辑的那一份：写一份文件之前属于这一格的判据（拒就抛 `HostError`，不拒就一个字不说）。
+   * 人可编辑的那一份（`agents/<id>.json`）：写一份文件之前属于这一格的判据（拒就抛 `HostError`，
+   * 不拒就一个字不说）。
    *
    * 为什么判据归认领方：装了哪一颗才要求哪一格有数，没装就没有这一格、也不许拒（§4.2 末句）。核心
    * 自己写下「这一格必填」就等于替没装的模块要求了它。
