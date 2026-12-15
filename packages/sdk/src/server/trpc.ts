@@ -271,7 +271,7 @@ export interface ListenOptions {
   /** 那几条过程各自的实现；表上有几个名字这里就得有几个，对不上当场抛 */
   readonly handlers: Record<string, Handler>;
   /**
-   * 发现文件写哪儿（这一版是 `<数据根>/run/host.v2.json`）。位置是产品的位置 —— 客户端不问也能找到
+   * 发现文件写哪儿（这一版是 `<数据根>/v2/run/host.json`）。位置是产品的位置 —— 客户端不问也能找到
    * 它，所以它必须与客户端读的那一处同一个，不能由这一层猜。
    */
   readonly discoveryFile: string;

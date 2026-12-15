@@ -12,14 +12,14 @@ A resident service for AI-Zen agents: it keeps sessions, workspaces and messages
 $ npx -y @ai-zen/agents-host@alpha serve --ai-zen-dir /tmp/ai-zen-demo --port 0
 Listening on ws://127.0.0.1:43769
 Version: 0.2.0-alpha.11
-Discovery file: /tmp/ai-zen-demo/run/host.v2.json
-Logs: /tmp/ai-zen-demo/logs
-Credential file: /tmp/ai-zen-demo/run/token
+Discovery file: /tmp/ai-zen-demo/v2/run/host.json
+Logs: /tmp/ai-zen-demo/v2/logs
+Credential file: /tmp/ai-zen-demo/v2/run/token
 ```
 
-That is the whole startup. The data root is `AI_ZEN_DIR`, default `~/.ai-zen`; the first start creates the database, a factory `config.json`, `run/` and the capability directories, then prints the address it listens on and records itself in `run/host.v2.json`. Without `--port` the service listens on 8790.
+That is the whole startup. The data root is `AI_ZEN_DIR`, default `~/.ai-zen`; the first start creates `v2/` with the database, a factory `config.json`, `run/` and the capability directories, then prints the address it listens on and records itself in `v2/run/host.json`. **Everything this generation writes sits under `<data root>/v2/`** — one directory per generation, plain names inside it (the previous generation writes the same names one level up; neither reads the other). Without `--port` the service listens on 8790.
 
-The port has three levels: the flag, then `<data root>/host.v2.json`, then 8790. `0` lets the system assign one and is accepted only from the flag; an explicitly given port that is not an integer between 0 and 65535 is rejected, and a port already in use fails startup rather than silently moving to another one.
+The port has three levels: the flag, then `<data root>/v2/run/host.json`, then 8790. `0` lets the system assign one and is accepted only from the flag; an explicitly given port that is not an integer between 0 and 65535 is rejected, and a port already in use fails startup rather than silently moving to another one.
 
 A local instance (the default) writes one usable credential into `run/token`, so a client on the same machine does not have to be handed one. `--public` listens on all interfaces instead of the loopback address, writes no token file, and expects credentials to be minted for the devices that connect:
 
@@ -43,8 +43,8 @@ import { readFile } from "node:fs/promises";
 import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
 const root = "/tmp/ai-zen-demo";
-const host = JSON.parse(await readFile(`${root}/run/host.v2.json`, "utf8"));
-const token = (await readFile(`${root}/run/token`, "utf8")).trim();
+const host = JSON.parse(await readFile(`${root}/v2/run/host.json`, "utf8"));
+const token = (await readFile(`${root}/v2/run/token`, "utf8")).trim();
 
 const socket = createWSClient({
   url: `ws://${host.host}:${host.port}`,
@@ -77,7 +77,7 @@ Each domain is a router under [`src/modules/`](https://github.com/ai-zen/agents/
 
 - It is not a database. One SQLite file, opened by one process on one machine; there is no server, no replication and no concurrent writer on the other side of a network. A deployment that needs several writers puts its own store behind its own service and keeps this one as the local owner.
 - It is not a message queue. A pending inbox survives a restart, but it belongs to one session and one agent: no acknowledgements, no redelivery, no competing consumers. Work that several processes must consume belongs in a broker.
-- It keeps no provider keys. An endpoint's `apiKey` sits in `<data root>/config.json` and comes back through `config.get` like any other field; nothing encrypts, redacts, rotates or audits it. An installation that must keep keys away from clients points `baseUrl` at its own gateway.
+- It keeps no provider keys. An endpoint's `apiKey` sits in `<data root>/v2/config.json` and comes back through `config.get` like any other field; nothing encrypts, redacts, rotates or audits it. An installation that must keep keys away from clients points `baseUrl` at its own gateway.
 - It is not the agent runtime. It does not install an agent, hold the register of who is alive, decide when a capability scope is disposed, judge whether a config is valid or merge MCP entries: that is `@ai-zen/agents-sdk`, and the host hands it the ports it needs.
 
 ## Command line
@@ -93,7 +93,7 @@ Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir
        agents-host help
 ```
 
-`serve` is also what runs when no subcommand is given. `stop` reads `run/host.v2.json`, asks once, sends `SIGTERM` and waits up to ten seconds; `--yes` skips the question for scripts. The `token` subcommands never start a service: they open the database, do their work and close it.
+`serve` is also what runs when no subcommand is given. `stop` reads `v2/run/host.json`, asks once, sends `SIGTERM` and waits up to ten seconds; `--yes` skips the question for scripts. The `token` subcommands never start a service: they open the database, do their work and close it.
 
 | Option | Command | Meaning |
 |---|---|---|
@@ -105,22 +105,27 @@ Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir
 
 ## Files under the data root
 
+One directory per generation (`v2/` today; the number is the SDK's major version), plain names inside it — the previous generation writes the same names directly under the data root, and neither reads the other's files.
+
 ```text
 <data root>/
-├── ai-zen.db               the whole machine's database
-├── config.json             user config: endpoints, models, presets, agent definitions
-├── mcp.json                user-level MCP entries
-├── agents/  sub-agents/  skills/  tools/  mcp-oauth/
-├── assets/                 uploaded bytes, created on the first upload
-├── host.json               the host's own settings (the port), once one is set
-├── logs/host.log           created on the first log line
-└── run/
-    ├── host.json           discovery file: who is serving on this machine
-    ├── token               local credential delivery file
-    └── next-version.json   upgrade pin: which version to launch next
+└── v2/
+    ├── ai-zen.db           the whole machine's database
+    ├── config.json         user config: endpoints, models, presets, agent definitions
+    ├── mcp.json            user-level MCP entries
+    ├── agents/  sub-agents/  skills/  tools/  mcp-oauth/
+    ├── assets/             uploaded bytes, created on the first upload
+    ├── logs/host.log       created on the first log line
+    ├── cli/                the client's own memory (connection, last session, preferences)
+    └── run/
+        ├── host.json       discovery file: who is serving on this machine
+        ├── token           local credential delivery file
+        └── next-version.json   upgrade pin: which version to launch next
 ```
 
-`run/host.v2.json` is the only answer to "is a host running here, and where": pid, host, port, version, local, startedAt. On startup it is read first — if that pid is alive, this process binds nothing and reports the existing address.
+The JSON files this generation writes to its own directory carry a `"version": 2` field — the data layout's generation, the same number as the directory name and the SDK's major version (not the product version; the discovery file's `version` is the host build).
+
+`v2/run/host.json` is the only answer to "is a host running here, and where": pid, host, port, version, local, startedAt. On startup it is read first — if that pid is alive, this process binds nothing and reports the existing address.
 
 `run/next-version.json` is the upgrade pin, and it is separate from the exit code because the two answer different questions: the pin says which version to launch next, the exit code `75` says this exit was for an upgrade. The host neither installs packages nor re-executes itself; it verifies that the requested version is obtainable, writes the pin and exits.
 

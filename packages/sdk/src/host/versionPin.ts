@@ -1,7 +1,7 @@
 /**
- * `<数据根>/run/next-version.v2.json`：下次该跑哪一版。
+ * `<数据根>/v2/run/next-version.json`：下次该跑哪一版。
  *
- * 与同目录的 `host.v2.json` 是两件事：那个说「此刻谁在服务」，这个说「下一拍该跑哪一版」。宿主不
+ * 与同目录的 `host.json` 是两件事：那个说「此刻谁在服务」，这个说「下一拍该跑哪一版」。宿主不
  * 自己拉起自己，所以这件事只能记在磁盘上，由启动方式去读（照旧版
  * `reference/agents/packages/host/src/infra/versionPin.ts`）。
  */

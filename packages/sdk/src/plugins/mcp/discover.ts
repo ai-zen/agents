@@ -66,7 +66,9 @@ export function mcpFiles(cwd: string | undefined, paths: Paths): readonly McpFil
  * 某一层的文件路径（旧版 `mcp.ts:134-147` 的同一张表）。
  *
  * 公开是因为写回要用它：哪一层写进哪个文件，与读的那一份必须是同一处拼出来的。项目那三层的
- * `cwd` 有用，`user` 那一层在数据根下、与 `cwd` 无关。
+ * `cwd` 有用，`user` 那一层在数据根这一代的目录下（`paths.generationDir`）、与 `cwd` 无关。
+ *
+ * 这一份文件不加我们自己的 `version` 那一格：五层链与文件形状是 MCP 生态的（`app/generation.ts`）。
  */
 export function mcpFilePath(layer: McpLayer, cwd: string, paths: Paths): string {
   switch (layer) {
@@ -77,7 +79,8 @@ export function mcpFilePath(layer: McpLayer, cwd: string, paths: Paths): string 
     case "workspaceAgents":
       return join(cwd, ".agents", "mcp.json");
     case "user":
-      return join(paths.dataRoot, "mcp.json");
+      // 数据根那一层：`<数据根>/v2/mcp.json`（这一代自己的目录，两代不共用那个 `mcp.json`）
+      return join(paths.generationDir, "mcp.json");
     case "userAgents":
       return join(paths.homeDir, ".agents", "mcp.json");
   }

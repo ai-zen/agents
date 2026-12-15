@@ -49,7 +49,7 @@ export type { HostLink, HostLinkOptions } from "./hostLink.js";
 export { isProcessAlive, readHostFile } from "../server/HostFile.js";
 export type { HostFileInfo } from "../server/HostFile.js";
 /**
- * 本机实例那一串令牌的读数（`<数据根>/run/token.v2`）：客户端连本机宿主时交的就是它。
+ * 本机实例那一串令牌的读数（`<数据根>/v2/run/token`）：客户端连本机宿主时交的就是它。
  *
  * 实现只有一处（`credential/local.ts`），这一份是转出：ACP 那一路走 `linkHost`（它自己读、自己交），
  * 客户端仓那一侧从这一格读到同一串 —— 两处各写一份的话，一边读的是带换行那一份、一边 `trim` 过，

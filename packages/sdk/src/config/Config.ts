@@ -21,6 +21,7 @@ import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, describe, textOf } from "../app/document.js";
+import { ownGenerationProblem, stamped } from "../app/generation.js";
 import type { Log } from "../app/ports.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
@@ -209,14 +210,21 @@ export class Config {
      * 由构造方交（`App` 交的是根上那一份），不在这一层另取一处 —— 写到哪儿是根的决定。
      */
     private readonly log: Log,
+    /** 那份文件在盘上叫哪个名字（`paths.configFile`）：那一句「不是这一代的」里要能读出它来 */
+    private readonly at: string,
   ) {}
 
   /**
    * 把盘上那一份读进来，整份替换上一次的：解析途中失败时上一份原样留着，不会只换掉一半。
    * 读不出来就向上抛 —— 一台拿着空配置起得来的宿主，会把「文件写坏了」表现成「用户没配模型」。
+   *
+   * 盘上那一份**不是这一代的**（`"version"` 缺着、或者不是 2）同样抛，而且句子说的是这件事：
+   * 这一档不是「文件坏了」，不许按坏文件处置（改名留档再写回出厂）—— 那一份不是我们写的，
+   * 换掉它等于替别人做了决定（`app/generation.ts`）。
    */
   async reload(): Promise<void> {
     const document = asRecord(await this.file.read());
+    this.refuseForeign(document, false);
 
     const models = new Map<string, ConfigModel>();
     for (const item of asArray(document.models)) {
@@ -285,7 +293,7 @@ export class Config {
     const onDisk = await this.diskDocument();
     const next = normalizeConfig({ ...onDisk, ...changes }, this.seed);
     // 与盘上那份逐字相同：这一笔什么都没改（比如把同一格又存一次），不写盘，但内存要跟上盘
-    if (JSON.stringify(next) !== JSON.stringify(onDisk)) await this.file.write(next);
+    if (JSON.stringify(next) !== JSON.stringify(onDisk)) await this.file.write(stamped(next));
     await this.reload();
     return this.read();
   }
@@ -315,7 +323,29 @@ export class Config {
         "配置文件里不是一个 JSON 对象，这一次一个字都没写：先把它改对或者删掉再试",
       );
     }
-    return raw as Record<string, unknown>;
+    const document = raw as Record<string, unknown>;
+    // 合并的基不是这一代的 → 同样不写（照写下去就是把别人的文件换成我们的配置）
+    this.refuseForeign(document, true);
+    return document;
+  }
+
+  /**
+   * 盘上那一份不是这一代的 → 拒（`config-unreadable`，句子是 `app/generation.ts` 那一句）。
+   *
+   * 两个读者（读进来那一趟与写回之前那一趟）判的是同一件事，所以只这一处；差别只有一句
+   * 「这一次一个字都没写」—— `writing` 那一格就是它。
+   *
+   * 为何不从 `reload()` 里把它当坏文件恢复出厂：那一份不是这一代写的（`app/generation.ts` 的
+   * 失效情形），恢复出厂等于替别人把文件换成我们的。
+   */
+  private refuseForeign(document: Record<string, unknown>, writing: boolean): void {
+    const problem = ownGenerationProblem(document, this.at);
+    if (problem === null) return;
+    throw new HostError(
+      "invalid-params",
+      "config-unreadable",
+      writing ? `这一次一个字都没写：${problem}` : problem,
+    );
   }
 
   /** 会话没有覆盖、定义也没有绑定时用它的那一台；没配就是 null */

@@ -242,7 +242,7 @@ export interface HostClientOptions {
   /**
    * 连上去要交的那一串令牌（明文）。宿主对每一条连接上的每一次调用都要它，所以这一格必给。
    *
-   * 这一层不猜它从哪儿来：本机那一串在 `<数据根>/run/token.v2`（`credential/local.ts` 的
+   * 这一层不猜它从哪儿来：本机那一串在 `<数据根>/v2/run/token`（`credential/local.ts` 的
    * `localToken`，`hostLink.ts` 那个本机客户端就把它读进来了），远端那一串是调用方记着的那个
    *（客户端仓的「记住密码」）。不在这里读文件的话：一条链到远端的连接会去读自己这台机器的数据根，
    * 而那一个与它要连的那一台无关。

@@ -35,6 +35,7 @@ import type { App } from "../app/App.js";
 import type { Log } from "../app/ports.js";
 import { writeJsonFile } from "../config/bootstrap.js";
 import { asRecord, describe, textOf } from "../app/document.js";
+import { ownGenerationProblem, stamped } from "../app/generation.js";
 import type { RowCells } from "../app/Rows.js";
 import { HostError } from "../link/hostError.js";
 import { messagesOf, permissionsOf } from "./fields.js";
@@ -201,7 +202,8 @@ export class Definitions {
    * 交回写完之后的那一份（删掉的交回 `undefined`）：客户端拿到的是新的一份，不必自己叠补丁。
    *
    * 落盘复用 `bootstrap.ts` 的 `writeJsonFile`（临时文件 + `rename`）：全仓只有那一份「原子写一个
-   * JSON」。
+   * JSON」。写进去的那一份一律盖上这一代的印记（`"version": 2`，`app/generation.ts`）—— 写进来的
+   * 文档带不带那一格都一样：这一代写出去的定义文件，说的是这一代。
    *
    * 这里会出什么错：`id` 不成立当文件名（能走出目录）、文档里的 `id` 与文件名的 `id` 不是同一个
    * （此后指名要它的人按 id 找不到它，而文件本身看着好好的）—— 两种都拒在写盘之前。
@@ -245,7 +247,7 @@ export class Definitions {
       return copyOf(before);
     }
 
-    await writeJsonFile(file, document);
+    await writeJsonFile(file, stamped(document));
     await this.load();
     return this.document(id) ?? copyOf(document);
   }
@@ -344,6 +346,14 @@ async function readOne(
   }
 
   const raw = asRecord(parsed);
+  // 数据根里的定义文件只由这一代写，所以 `"version": 2` 缺了同样是别人放进来的（`app/generation.ts`）：
+  // 拒读。与「坏了」同一个出口（记一句、跳过这一条）—— 一份旧代的文件兼不得台，但也不该把整张
+  // 名单拖下去（那一条定义不在，指名要它的会话按「定义不在」处置）。
+  const foreign = ownGenerationProblem(raw, file);
+  if (foreign !== null) {
+    log.warn(foreign);
+    return undefined;
+  }
   const name = basename(file, ".json");
   const self = textOf(raw.id);
   /**

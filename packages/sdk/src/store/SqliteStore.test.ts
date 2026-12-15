@@ -53,7 +53,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** 库里那个版本号：另开一个连接读，读的就是盘上那一份（不是进程里的某个字段） */
+/** 库里那一格「数据的代」（`PRAGMA user_version`）：另开一个连接读，读的就是盘上那一份 */
 function userVersionOf(file: string): number {
   const db = new DatabaseSync(file);
   try {
@@ -63,7 +63,17 @@ function userVersionOf(file: string): number {
   }
 }
 
-/** 把盘上那份库的版本号改成另一个数：模拟「这一份不是这一版写的」 */
+/** 把盘上那份库的形状版本改成另一个数：模拟「上一版的形状写的」 */
+function setSchemaVersion(file: string, version: number): void {
+  const db = new DatabaseSync(file);
+  try {
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(version));
+  } finally {
+    db.close();
+  }
+}
+
+/** 把盘上那份库的那一格代改成另一个数：模拟「另一代的库」 */
 function setUserVersion(file: string, version: number): void {
   const db = new DatabaseSync(file);
   try {
@@ -89,10 +99,10 @@ function writeStore(dir: string): string {
 }
 
 describe("sqlite 那一份：版本号对不上时怎么处置", () => {
-  it("版本号不是这一版的库：盘上那份改名留档，残骸里那一段会话还在，新库是空的", () => {
+  it("形状版本不是这一版的库：盘上那份改名留档，残骸里那一段会话还在，新库是空的", () => {
     const dir = tempDir();
     const file = writeStore(dir);
-    setUserVersion(file, 999);
+    setSchemaVersion(file, 999);
 
     const store = new SqliteStore(file);
     try {
@@ -103,7 +113,8 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
       // 新库是空的：用户看到的就是「一段会话都没有」
       expect(store.sessions.list()).toEqual([]);
       expect(store.workspaces.list()).toEqual([]);
-      expect(userVersionOf(file)).not.toBe(999);
+      // 新库由这一版写好了：代是这一代的，形状版本也补上了
+      expect(userVersionOf(file)).toBe(2);
     } finally {
       store.close();
     }
@@ -113,12 +124,35 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     expect(archivesIn(dir)).toHaveLength(1);
     const db = new DatabaseSync(kept);
     try {
-      expect(Number(db.prepare("PRAGMA user_version").get()?.user_version)).toBe(999);
+      expect(
+        Number(
+          (db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+            | { value?: unknown }
+            | undefined)?.value,
+        ),
+      ).toBe(999);
       expect(db.prepare("SELECT COUNT(*) AS n FROM sessions").get()?.n).toBe(1);
       expect(Number(db.prepare("SELECT COUNT(*) AS n FROM workspaces").get()?.n)).toBe(1);
     } finally {
       db.close();
     }
+  });
+
+  it("另一代的库（`user_version` 既不是 0 也不是 2）：拒开并说清，那份库一个字节没动、也不留档", () => {
+    const dir = tempDir();
+    const file = writeStore(dir);
+    setUserVersion(file, 1);
+    const before = readFileSync(file);
+    const mtimeBefore = statSync(file).mtimeMs;
+
+    expect(() => new SqliteStore(file)).toThrowError(/不是这一代的/);
+    expect(() => new SqliteStore(file)).toThrowError(/user_version 是 1/);
+
+    // 拒开就是拒开：不归档、不重建、不改文件（「隔离」不是「顺手把你那份换掉」）
+    expect(archivesIn(dir)).toEqual([]);
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(statSync(file).mtimeMs).toBe(mtimeBefore);
+    expect(userVersionOf(file)).toBe(1);
   });
 
   it("不是 sqlite 的文件：原样搬进残骸（一个字节都不改），新库照样起得来", () => {

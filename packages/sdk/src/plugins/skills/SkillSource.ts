@@ -156,16 +156,20 @@ class SkillSource implements Source {
  *
  * 1. `<项目>/.ai-zen/skills` —— 本运行时自己的目录，同名时以它为准
  * 2. `<项目>/.agents/skills` —— 与别的工具共用的约定目录
- * 3. `<数据根>/skills`
+ * 3. `<数据根>/v2/skills`（`paths.generationDir`，这一代自己的那一层）
  * 4. `<用户主目录>/.agents/skills` —— 用户级
  *
  * 交给 `discoverSkills` 的次序就是优先级：先到先得，近层那一份说了算。
+ *
+ * 项目那两层跨版本共享：那一层跟着代码一起被审阅、被提交（PRD `03-legacy:76`），形状由 `SKILL.md`
+ * 这一套定的，不由我们。这一代对它们一个字节都不动（`app/generation.ts`：`skills/` 不加也不判
+ * `version`）。
  */
 export function skillDirs(cwd: string, paths: Paths): readonly string[] {
   const dirs = [
     join(cwd, ".ai-zen", "skills"),
     join(cwd, ".agents", "skills"),
-    join(paths.dataRoot, "skills"),
+    join(paths.generationDir, "skills"),
   ];
   // 型上 `homeDir` 一定有；但仓里几个不参与类型检查的 `.mjs` 探针还在按五格字面量造 `Paths`。
   // 少了这一格就当作「这台宿主没有用户级那一层」，前三层照旧读 —— 而不是让整趟发现抛错

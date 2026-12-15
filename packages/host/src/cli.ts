@@ -392,7 +392,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   // 内置最弱、用户工具顶掉它）。宿主再接一次会撞「来源重名」当场抛
 
   /**
-   * 本机实例把能用的那一串交付到 `run/token.v2`：客户端从同一个数据根读走它，不必有人手抄令牌。
+   * 本机实例把能用的那一串交付到 `v2/run/token`：客户端从同一个数据根读走它，不必有人手抄令牌。
    * 对外实例不写这个文件 —— 那台机器上的凭证只能由人现造一串再分发给要连的设备（启动那五行里说的
    * 就是这一件事）。
    *
@@ -439,7 +439,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
    * 信号这一路与 `host.shutdown` 是同一趟收尾（单飞）：停监听 → `app.stop()` → 清发现文件 →
    * 关库。分两处各写一遍的话，「按 Ctrl-C 关掉」与「客户端叫它关掉」迟早不一样。
    * 库要在服务收完之后关：这时没有谁还在往里写。开着 WAL 的时候磁盘上会多出
-   * ai-zen.v2.db-wal 与 ai-zen.v2.db-shm 两个文件，那是正常的；正常收尾时它们会被合回主库文件。
+   * ai-zen.db-wal 与 ai-zen.db-shm 两个文件，那是正常的；正常收尾时它们会被合回主库文件。
    */
   await lifecycle.stop();
   return 0;

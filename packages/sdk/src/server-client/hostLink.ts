@@ -11,7 +11,7 @@
  * src/connection.ts:355` 的 `ensureHost`、`:451` 的 `launchOnce`，`reconnectUntilConnected`
  * （`packages/client/src/reconnect.ts:75`）只是「再试一次」的外壳）。这里把那一圈搬回这一层：
  *
- * - 判死那一下（`HostConnection.onGone`）重读 `<数据根>/run/host.v2.json`、探活 —— `ensureHost` 本来
+ * - 判死那一下（`HostConnection.onGone`）重读 `<数据根>/v2/run/host.json`、探活 —— `ensureHost` 本来
  *   就是这个形状（活着就连它、不在就按升级 pin 选版本拉起一台、认得 75 那一路），直接用它；
  * - 连上之后把手里那一条换掉：`AcpAgent` 那边看到的是一份不变的链接，下一次 `session/resume`
  *   落在新地址上，不是旧 url；
@@ -31,7 +31,7 @@
  * stderr，TUI 一起来就冲屏，现在交给调用方（{@link HostLinkOptions.log}），前缀也由调用方定。
  *
  * 这一条链接的令牌在这一层交：它手上就是数据根（`paths`），而本机那一串就在同一个数据根里
- * （`run/token.v2`）。ACP 那个进程走的就是这一条 —— 拉到宿主之后从同一个数据根读走那一串交上去，
+ * （`v2/run/token`）。ACP 那个进程走的就是这一条 —— 拉到宿主之后从同一个数据根读走那一串交上去，
  * 自己不造、也不把它写进 stdout（`TRD.md` §17.1：stdout 上只有 ACP 帧）。
  */
 import type { HostPaths } from "../host/index.js";
@@ -360,7 +360,7 @@ async function dialOnce(
 }
 
 /**
- * 这一台本机的令牌：`<数据根>/run/token.v2` 里那一串明文。ACP 那一侧就是这样交令牌的 —— 它拉的
+ * 这一台本机的令牌：`<数据根>/v2/run/token` 里那一串明文。ACP 那一侧就是这样交令牌的 —— 它拉的
  * 那一台宿主在起来那一趟里把这一串写进 `run/`（`packages/host/src/cli.ts` 的 `ensureLocalToken`），
  * 同一个数据根上它读得到，不必有人手抄。
  *

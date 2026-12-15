@@ -33,9 +33,24 @@ import {
 } from "./ports.js";
 import type { Serve } from "./serve.js";
 
-/** 宿主读盘的那几个固定位置。宿主与命令行读同一份 */
+/**
+ * 宿主读盘的那几个固定位置。宿主与命令行读同一份 —— 每一处都由 `host/paths.ts` 的 `pathsFor()`
+ * 拼出来，这里只是那两个类型碰头的形状。
+ */
 export interface Paths {
+  /**
+   * 数据根（`AI_ZEN_DIR` / `--ai-zen-dir`，缺省 `~/.ai-zen`）。**这一格不是这一代的目录**：
+   * 它是两代共用的那个根，`PRD 08-client:94` 那句「数据根缺省 `~/.ai-zen`」说的就是它。
+   */
   readonly dataRoot: string;
+  /**
+   * 这一代自己的那一层：`<数据根>/v2`。上面那几格与下面每一个落点都在它下面。
+   *
+   * 为什么要有这么一格：域自己那几个层名（`skills` / `tools` / `logs` / `mcp.json` / `tools`）由各自
+   * 的域说，而「它们全在 `v2/` 下」这一件事只有一处说 —— 各域拿它当基，谁都不再拼一次 `v2`。
+   * 两代产品共用同一个数据根，这一层就是那条界线（`host/paths.ts` 的文件头写了全貌）。
+   */
+  readonly generationDir: string;
   /** 库文件：旧库不碰、不迁移 */
   readonly databaseFile: string;
   /** 字节通道的落地目录：一份字节一份文件 */
@@ -305,7 +320,7 @@ export class App {
     this.events = new Events(this.log);
     // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
     // 都来自交进来的那一份，不是一个常量
-    this.config = new Config(deps.config, this.seed.config, this.log);
+    this.config = new Config(deps.config, this.seed.config, this.log, this.paths.configFile);
     // 文案那一格只读配置与日志：造在配置之后、通知与表单之前（那两处的翻译口都从这一格取）。
     // 构造器里只装一句「到时候问谁」，不含任何一处语言的值
     this.translator = new Translations(this);

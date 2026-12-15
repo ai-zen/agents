@@ -103,11 +103,11 @@ class UserToolSource implements Source {
  * `abilities` 含 `"tools"` 的两层）：
  *
  * 1. `<项目>/.agents/tools` —— 与别的工具共用的约定目录
- * 2. `<数据根>/tools` —— 用户级
+ * 2. `<数据根>/v2/tools` —— 用户级（`paths.generationDir`，这一代自己的那一层）
  *
  * 另外两层没有工具：`<项目>/.ai-zen` 那一层只放 Skill，`<用户主目录>/.agents` 那一层也只放 Skill
  * （那张表的 `abilities` 写得很清楚）。所以这里不碰 `paths.homeDir`。
  */
 function toolDirs(cwd: string, paths: Paths): readonly string[] {
-  return [join(cwd, ".agents", "tools"), join(paths.dataRoot, "tools")];
+  return [join(cwd, ".agents", "tools"), join(paths.generationDir, "tools")];
 }

@@ -65,7 +65,7 @@ export async function connectHostApi<Routes extends HostApiRoutes = readonly []>
    * 以及那一格钟（可缺，缺省 `Date.now`）。
    *
    * 令牌由调用方给，这一层不读盘：`url` 指的那一台可能跑在另一台机器上，而本机的
-   * `<数据根>/run/token.v2` 与它无关。本机那一串是客户端仓从同一个数据根里读出来交进来的
+   * `<数据根>/v2/run/token` 与它无关。本机那一串是客户端仓从同一个数据根里读出来交进来的
    *（`credential/local.ts` 的 `localToken`）。
    */
   options: HostClientOptions,

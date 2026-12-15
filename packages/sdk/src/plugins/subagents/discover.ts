@@ -5,25 +5,41 @@
  * 一个查不出原因的现象（旧版同一处：`subagents/discover.ts` 的 `logger.warn`）。
  *
  * 扫哪几个目录由调用方给（`SubAgentSource`）：项目那一层是 `<cwd>/.agents/sub-agents`，数据根那一层是它
- * 自己扫的 `<数据根>/sub-agents`。`<数据根>/agents` 不在这一路上 —— 那个目录只有定义表读盘
+ * 自己扫的 `<数据根>/v2/sub-agents`。`<数据根>/v2/agents` 不在这一路上 —— 那个目录只有定义表读盘
  * （`Definitions`），带 `function` 的那几份由 `SubAgentSource` 从它交出来的文档里认（判据仍是
  * `subAgentOf`）。
+ *
+ * `"version"` 那一格两档判（`app/generation.ts` 的同一句话：**缺省 = 手写的 → 宽容；写明了不是这一代
+ * → 拒**）：
+ *
+ * - {@link SubAgentGeneration} 的 `own`（数据根那一层）：只由这一代写，缺了也是别人放进来的 → 拒读；
+ * - `shared`（项目那一层）：`.agents/` 是几个工具共用的约定目录、人写为主 → 缺那一格照读，写明了
+ *   别的代数才拒。
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { describe } from "../../app/document.js";
+import { ownGenerationProblem, sharedGenerationProblem } from "../../app/generation.js";
 import type { Log } from "../../app/ports.js";
 import type { RowCells } from "../../app/Rows.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
+
+/**
+ * 这一层目录里的文件归谁管：`own` = 数据根这一代自己的（`<数据根>/v2/sub-agents`），
+ * `shared` = 项目里那几层共用的（`<项目>/.agents/sub-agents`）。两档对 `version` 那一格的判据不同，
+ * 见文件头。
+ */
+export type SubAgentGeneration = "own" | "shared";
 
 export async function scanSubAgentDir(
   dirs: readonly string[],
   claims: readonly RowCells[],
   log: Log,
+  generation: SubAgentGeneration,
 ): Promise<readonly SubAgent[]> {
   const subs: SubAgent[] = [];
-  for (const dir of dirs) subs.push(...(await scanOneDir(dir, claims, log)));
+  for (const dir of dirs) subs.push(...(await scanOneDir(dir, claims, log, generation)));
   return subs;
 }
 
@@ -31,6 +47,7 @@ async function scanOneDir(
   dir: string,
   claims: readonly RowCells[],
   log: Log,
+  generation: SubAgentGeneration,
 ): Promise<readonly SubAgent[]> {
   let names: string[];
   try {
@@ -55,6 +72,14 @@ async function scanOneDir(
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       log.warn(`Cannot read sub-agent "${file}": it is not a JSON object; skipped`);
+      continue;
+    }
+    // 不是这一代的 → 拒读、跳过（两档：数据根那一层缺了也算别人放进来的，项目那一层只有写明了
+    // 别的代数才拒）。与「读不出来」同一个出口，但句子说的是另一件事（`app/generation.ts`）
+    const document = parsed as Record<string, unknown>;
+    const foreign = generation === "own" ? ownGenerationProblem(document, file) : sharedGenerationProblem(document, file);
+    if (foreign !== null) {
+      log.warn(foreign);
       continue;
     }
     const sub = subAgentOf(parsed as Record<string, unknown>, file, log, claims);

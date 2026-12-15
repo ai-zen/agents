@@ -56,7 +56,7 @@ const SPAWN_LOG = "acp-spawn.log";
  * 不知道的话。盘上已经有那一份时（`entry` 那一档）这两步压根不发生，一档都不报。
  */
 export type HostLaunchStage =
-  /** 定「起哪一份」：读发现文件、读 pin（`run/next-version.v2.json`），不出网 */
+  /** 定「起哪一份」：读发现文件、读 pin（`v2/run/next-version.json`），不出网 */
   | "resolving"
   /** `npx` 去 registry 取那一版：从它起来那一刻算 */
   | "downloading"

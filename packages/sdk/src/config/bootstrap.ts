@@ -22,6 +22,16 @@
  * 同步结果与磁盘原文逐字相同就不写（时间戳也就不漂），残骸只在这一趟真的读到坏文件时才改一次名
  * （改完那一份文件名已经恢复出厂，下一趟读到的是好的）。
  *
+ * 四份文件里有三份带 `"version": 2` 那一格（`config.json`、默认 Agent、默认 Sub-Agent）：它写的是
+ * **数据的代，等于 `@ai-zen/agents-sdk` 的主版本**（`app/generation.ts`），写的时候盖上、读的时候
+ * 判它。那一判与「坏文件」是**两条路**：
+ *
+ * - **坏了**（读不出 / 不是 JSON / 不是对象）→ 改名留档 + 写回出厂（上面第 2 条）；
+ * - **不是这一代的**（那格缺着、或者不是 2）→ **拒读**，不归档、不覆盖、不重新播种：一份别人的文件
+ *   不能因为「读不懂」就被我们换成自己的。这一条在这一层是**往上抛**（宿主起不来，那行字就是那句话），
+ *   因为盘上那一层（`<数据根>/v2/`）是我们自己的地方，里面的一份旧代文件只可能是被放错的那一份。
+ *   `mcp.json` 不在此列（那一份的 `version` 不由这一代定，`app/generation.ts`）。
+ *
  * 这里用 fs 而不是 `AppDeps.config` 那个读写口：改名留档要一个路径，而 `ConfigFile` 只有读与写。
  * 那条读写口仍然是**读到内存**的那一份的唯一入口（`Config` 只认它）；这一层管的是**盘上**那一份。
  */
@@ -32,6 +42,7 @@ import type { Paths } from "../app/App.js";
 import type { Clock, Log } from "../app/ports.js";
 import type { Translator } from "../app/i18n/index.js";
 import { describe } from "../app/document.js";
+import { ownGenerationProblem, stamped } from "../app/generation.js";
 import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../app/seed.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import type { NewNotice } from "../notice/Notices.js";
@@ -152,9 +163,13 @@ export async function bootstrapDataRoot(
  *
  * 只建会往里写东西的那三个：技能、用户工具那几层是「有就有、没有就没有」的发现，建一堆空目录只是
  * 替用户往他的数据根里塞东西。
+ *
+ * 根那一格建的是**这一代的目录**（`paths.generationDir`，`<数据根>/v2`），不是数据根：数据根是两代
+ * 共用的那一层，这一代一个字节也不往它的第一层写。`agents/` 与 `sub-agents/` 在它下面，于是这一句
+ * 连 `v2/` 一起建出来了。
  */
 async function ensureDirs(paths: Paths): Promise<void> {
-  await mkdir(paths.dataRoot, { recursive: true });
+  await mkdir(paths.generationDir, { recursive: true });
   await mkdir(paths.agentsDir, { recursive: true });
   await mkdir(paths.subAgentsDir, { recursive: true });
 }
@@ -187,6 +202,7 @@ async function ensureDefaultSubAgent(
     await writeDefinition(path, seed.subAgent);
     return "recovered";
   }
+  refuseForeign(path, read.document);
   return "kept";
 }
 
@@ -209,7 +225,7 @@ async function ensureConfig(
   const read = await readJsonFile(path);
 
   if (read.kind === "missing") {
-    await writeJsonFile(path, seed.config);
+    await writeJsonFile(path, stamped(seed.config));
     return "seeded";
   }
   if (read.kind === "broken") {
@@ -218,9 +234,13 @@ async function ensureConfig(
     deps.log.warn(
       `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`,
     );
-    await writeJsonFile(path, seed.config);
+    await writeJsonFile(path, stamped(seed.config));
     return "recovered";
   }
+
+  // 不是这一代的：拒读。不归档、不覆盖、不重新播种 —— 那一套是给「坏了」的（上面两支），
+  // 一份别人的文件不能因为「读不懂」就被换成自己的
+  refuseForeign(path, read.document);
 
   const synced = syncManagedConfig(
     normalizeConfig(read.document, seed.config),
@@ -228,7 +248,7 @@ async function ensureConfig(
     seed.config,
   );
   if (JSON.stringify(synced) === JSON.stringify(read.document)) return "kept";
-  await writeJsonFile(path, synced);
+  await writeJsonFile(path, stamped(synced));
   return "synced";
 }
 
@@ -262,15 +282,17 @@ async function ensureDefaultAgent(
     return "recovered";
   }
 
+  refuseForeign(path, read.document);
+
   if (read.document.custom === true) return "kept";
 
   const messages = seed.agent.messages;
   if (sameMessages(read.document.messages, messages)) return "kept";
-  await writeJsonFile(path, {
+  await writeJsonFile(path, stamped({
     ...read.document,
     messages,
     updatedAt: new Date().toISOString(),
-  });
+  }));
   return "synced";
 }
 
@@ -326,13 +348,28 @@ async function seedDefinition(
   return "seeded";
 }
 
-/** 一份定义落盘：`createdAt` / `updatedAt` 是写盘那一刻的事实，不在模板里 */
+/** 一份定义落盘：`createdAt` / `updatedAt` 是写盘那一刻的事实，不在模板里；`version` 是这一代的印记 */
 async function writeDefinition(
   path: string,
   template: FactoryAgentDefinitionDocument | Record<string, unknown>,
 ): Promise<void> {
   const now = new Date().toISOString();
-  await writeJsonFile(path, { ...template, createdAt: now, updatedAt: now });
+  await writeJsonFile(path, stamped({ ...template, createdAt: now, updatedAt: now }));
+}
+
+/**
+ * 盘上那一份不是这一代的 → 当场拒（把那一句原样往上抛）。
+ *
+ * 只有 `config.json`、默认 Agent、默认 Sub-Agent 这三份过这一道：它们都在 `<数据根>/v2/` 下，
+ * 那一层是我们自己的地方。`mcp.json` 不过（那五层链的 `version` 不由这一代定）。
+ *
+ * 为何是抛而不是「改名留档再播种」：那一条是给「坏了」的 —— 一份读不出来的我们自己的文件，用户还是
+ * 想要回他写的内容；而一份**别人的**文件，归档与覆盖都是我们替它做的决定。抛出来之后那一行字就是
+ * 人能看的那一句（宿主的命令行把 `start()` 的错原样打到 stderr，退出码 1）。
+ */
+function refuseForeign(path: string, document: Record<string, unknown>): void {
+  const problem = ownGenerationProblem(document, path);
+  if (problem !== null) throw new Error(problem);
 }
 
 /** 读一份 JSON 文件：不在 / 坏 / 一份对象文档，三种结局 */

@@ -8,7 +8,7 @@
  * 两件事的分工与旧版一样（`reference/agents/packages/host/src/modules/agent/crash-dump.ts` 与
  * `crash-notice.ts`）：
  *
- * - 现场（`CrashDump.ts`）：那一刻这一段的消息数组与那条错误，写到 `<数据根>/logs/crash/` 下；
+ * - 现场（`CrashDump.ts`）：那一刻这一段的消息数组与那条错误，写到 `<数据根>/v2/logs/crash/` 下；
  * - 通知：界面上告诉用户那份文件在哪。只写盘的话，客户端收不到宿主日志 ——「磁盘上有一份能复盘的
  *   东西」这件事就没有人知道。
  *
@@ -37,7 +37,7 @@ export type { CrashDumpInput, CrashErrorCells } from "./CrashDump.js";
  */
 export const CRASH_DUMP_NOTICE_CODE = "crash_dump";
 
-/** 现场落在数据根下的哪一处：`<数据根>/logs/crash/`，一份现场一个文件 */
+/** 现场落在这一代目录下的哪一处：`<数据根>/v2/logs/crash/`，一份现场一个文件 */
 const CRASH_DIR = join("logs", "crash");
 
 export const crash: Plugin = {
@@ -74,7 +74,7 @@ async function captured(
   messages: readonly AgentNS.Message[],
   event: AppEvent,
 ): Promise<void> {
-  const dir = join(app.paths.dataRoot, CRASH_DIR);
+  const dir = join(app.paths.generationDir, CRASH_DIR);
   let file: string;
   try {
     file = await writeCrashDump(

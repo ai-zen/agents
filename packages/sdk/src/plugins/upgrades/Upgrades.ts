@@ -6,7 +6,7 @@
  * - **验「这一版拿得到」**：磁盘上已经是它（就地换过的形状：桌面端、docker、`npm i -g`），或者 registry
  *   上有这个号（`npx` 拉起的那一份永不变化，只有 registry 说得出这个号在不在）。两条判据的顺序与理由
  *   照旧（`reference/agents/packages/host/src/modules/update/service.ts:44-80`）；
- * - **pin 的去留**：`<数据根>/run/next-version.v2.json` 说的是「下一拍该跑哪一版」。宿主自己不拉起自己，
+ * - **pin 的去留**：`<数据根>/v2/run/next-version.json` 说的是「下一拍该跑哪一版」。宿主自己不拉起自己，
  *   所以这件事只能记在磁盘上，由启动方式去读（`host/versionPin.ts`）。三处判据：升级那一刻写、收尾
  *   那一刻按理由决定留不留、起来那一刻「正跑着的这一版就是 pin 上那一版」就把过期的清掉；
  * - **退出码** {@link UPGRADE_EXIT_CODE}：以「我要换一版」为理由退出，`sysexits.h` 的 `EX_TEMPFAIL`（75）。
@@ -52,7 +52,7 @@ const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
  */
 export interface UpgradesDeps {
   /**
-   * `<数据根>/run/next-version.v2.json`。这一格由插件入口从数据根算出来（`host/paths.ts` 的 `pathsFor`
+   * `<数据根>/v2/run/next-version.json`。这一格由插件入口从数据根算出来（`host/paths.ts` 的 `pathsFor`
    * 是那个位置的**唯一**出处）：根上那一位（`Paths`）只说数据根在哪儿，pin 的位置是宿主位置
    *（`HostPaths`）多出来的一格，模块不复写那一段拼接。
    */

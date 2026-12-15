@@ -9,6 +9,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { stderrLog, type Log } from "../app/ports.js";
+import { DATA_GENERATION } from "../app/generation.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credential/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
@@ -44,8 +45,14 @@ const IN_MEMORY = ":memory:";
  *
  * 加一整张新表不必加一：`CREATE TABLE IF NOT EXISTS` 在旧库上补得出来，而加一等于把用户手里那份库
  * 整份改名留档 —— 他打开看到的是一段空白，代价远大于收益。要加一的是「旧行填不出新格」那一类。
+ *
+ * **这一格存在 `meta` 表里，不占 `PRAGMA user_version`**：后者从 2026-12-15 起记的是**数据的代**
+ * （`app/generation.ts` 的同一个数）—— 两件事占同一个格，就只能有一件事说得清。
  */
 const SCHEMA_VERSION = 5;
+
+/** `meta` 表里记形状版本的那一格 */
+const SCHEMA_VERSION_KEY = "schema_version";
 
 /** 库文件与它旁边那两个 WAL 边写日志：删库要三个一起删，留下的那一份还是旧账 */
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
@@ -151,6 +158,11 @@ const SCHEMA = `
     createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
   );
   CREATE INDEX IF NOT EXISTS credentials_digest ON credentials (digest);
+
+  CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
 `;
 
 /**
@@ -202,10 +214,30 @@ function isThenable(value: unknown): boolean {
   return typeof (value as { then?: unknown } | null | undefined)?.then === "function";
 }
 
-/** 库里记着的形状版本；空库读不出来，一并当成 0 */
+/** 库里记着的那一格（`PRAGMA user_version`）：这一代是 `DATA_GENERATION`，空库读不出来当 0 */
 function userVersionOf(db: DatabaseSync): number {
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   return typeof version === "number" ? version : 0;
+}
+
+/**
+ * 库里记着的**形状**版本（`meta` 表那一格）：表不在（空库 / 别人的库）也当 0。
+ *
+ * 为何不占 `PRAGMA user_version`：那一格现在记的是「数据的代」（`DATA_GENERATION`，与
+ * `app/generation.ts` 同一个数）。两件事挤在一格里，就分不出「这份库不是我们的」与「这份库是
+ * 上一版的形状」—— 而这两种要做的处置相反。
+ */
+function schemaVersionOf(db: DatabaseSync): number {
+  try {
+    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(SCHEMA_VERSION_KEY) as
+      | { value?: unknown }
+      | undefined;
+    const version = Number(row?.value);
+    return Number.isFinite(version) ? version : 0;
+  } catch {
+    // `meta` 表不在：不是这一版的库（或者一份空的 sqlite 文件）
+    return 0;
+  }
 }
 
 /**
@@ -249,7 +281,15 @@ function archiveDatabase(file: string): string {
 }
 
 /**
- * 打开一份可用的库：形状版本对不上就把盘上那份改名留档，再按新版本新建一份，然后建表、把版本写上。
+ * 打开一份可用的库：先看它是哪一代的，再看它的形状版本对不对，然后建表、把两格版本写上。
+ *
+ * **两格各管一件事，处置相反**：
+ *
+ * - `PRAGMA user_version` = **数据的代**（`DATA_GENERATION`，与 `app/generation.ts` 的 `"version": 2`
+ *   同一个数）。既不是 0 也不是这一代 → **拒开**（往上抛），不归档也不重建：那份不是我们的数据，
+ *   改名留档与覆盖都是替别人做的决定；
+ * - `meta` 表里那一格 = **库的形状版本**（`SCHEMA_VERSION`）。对不上就把盘上那份改名留档，再按新版
+ *   建一份。
  *
  * 留档而不是删掉：用户的历史全在这一份库里，删掉等于升级一次就抹掉他所有会话。残骸仍在原目录，
  * 名字里带着那一回的时间戳（`<库文件>.bak-<时间戳>`），想查回什么随时能拿 sqlite 打开它。
@@ -273,11 +313,27 @@ function openSchema(file: string, log: Log): {
   let db = new DatabaseSync(file);
   let archived: ArchivedDatabase | undefined;
 
+  let generation: number | undefined;
+  try {
+    generation = userVersionOf(db);
+  } catch {
+    // 连 `PRAGMA user_version` 都读不出来：那不是一份库（更像一枚坏文件），一样按旧的处置
+    generation = undefined;
+  }
+  if (generation !== undefined && generation !== 0 && generation !== DATA_GENERATION) {
+    // 另一代的库：**拒开**，不归档也不重建 —— 那份不是我们的数据，改名留档与覆盖都是替别人做的决定
+    db.close();
+    throw new Error(
+      `「${file}」里的库不是这一代的：它的 user_version 是 ${String(generation)}，这一代是 ${String(
+        DATA_GENERATION,
+      )}。把它挑走（或把那一格改回 ${String(DATA_GENERATION)}）再来 —— 这一代不读它，也不替你换一份。`,
+    );
+  }
+
   let version: number;
   try {
-    version = userVersionOf(db);
+    version = schemaVersionOf(db);
   } catch {
-    // 连 `PRAGMA user_version` 都读不出来：那不是这一版的库（更像一枚坏文件），一样按旧的处置
     version = -1;
   }
 
@@ -308,7 +364,13 @@ function openSchema(file: string, log: Log): {
   // 进程跑着的时候磁盘上会多出 -wal 与 -shm 两个文件，那是正常的；崩溃之后已提交的行还在
   db.exec("PRAGMA journal_mode = WAL");
   db.exec(SCHEMA);
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  // 两格各记一件事：`user_version` 是**数据的代**（与 `app/generation.ts` 同一个数），
+  // `meta` 里那一格是库自己的**形状**版本（见 `SCHEMA_VERSION` 那一段）
+  db.exec(`PRAGMA user_version = ${DATA_GENERATION}`);
+  db.prepare(
+    `INSERT INTO meta (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
   return { db, archived };
 }
 

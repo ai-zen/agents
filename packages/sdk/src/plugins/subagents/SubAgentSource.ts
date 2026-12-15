@@ -105,6 +105,9 @@ class SubAgentSource implements Source {
    * 要等一次 `workspace.reload` 才看见）。
    */
   private async dataRootLayer(): Promise<readonly SubAgent[]> {
+    // 这一层扫的是这一代自己的目录（`<数据根>/v2/sub-agents`，`paths.subAgentsDir`），所以按 `own` 那一档
+    // 判 `version`；项目那一层（`<cwd>/.agents/sub-agents`，两代共用）按 `shared` 那一档
+    // （`plugins/subagents/discover.ts` 的文件头写了那两档）
     const cached = this.rootLayer;
     const fromDir =
       cached ??
@@ -112,6 +115,7 @@ class SubAgentSource implements Source {
         [this.app.paths.subAgentsDir],
         this.app.rows.claims("definition"),
         this.app.log,
+        "own",
       ));
     if (cached === undefined) this.rootLayer = fromDir;
     return [...fromDir, ...this.fromDefinitions()];
@@ -142,7 +146,12 @@ class SubAgentSource implements Source {
   private async projectLayer(cwd: string): Promise<readonly SubAgent[]> {
     const cached = this.found.get(cwd);
     if (cached !== undefined) return cached;
-    const subs = await scanSubAgentDir(subAgentDirs(cwd), this.app.rows.claims("definition"), this.app.log);
+    const subs = await scanSubAgentDir(
+      subAgentDirs(cwd),
+      this.app.rows.claims("definition"),
+      this.app.log,
+      "shared",
+    );
     this.found.set(cwd, subs);
     return subs;
   }
