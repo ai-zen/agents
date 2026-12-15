@@ -29,8 +29,7 @@
  * 后台还在装、还会起来一台。
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, watch } from "node:fs";
-import { open } from "node:fs/promises";
+import { closeSync, mkdirSync, openSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -178,16 +177,19 @@ async function startHost(
   const plan = launchPlan(paths, entry, range);
   const output = join(paths.logs, SPAWN_LOG);
   hooks.log?.(`拉起宿主：${plan.command} ${plan.args.join(" ")}（它的输出在「${output}」）`);
-  const logFile = await open(output, "a");
+  // 日志那一份开、交给子进程、父进程这一侧当场关：中间没有 `await` 是有意的 —— 子进程可能在这一拍
+  // 里就退了（假 npx、或 npm 认不得参数），而 `exit` 只发一次：等到 `waitForHostFile` 挂监听时它
+  // 已经发过的话，那一句就永远等不到，屏上只会是个不起性的拉起
+  const fd = openSync(output, "a");
   const child = spawn(plan.command, plan.args, {
     detached: true,
-    stdio: ["ignore", logFile.fd, logFile.fd],
+    stdio: ["ignore", fd, fd],
     // Windows 上 `npx` 是一个 `.cmd` 批处理，不起 shell 就 spawn 不起来。其余平台一律不起 shell：
     // 数据根里带空格时，交给 shell 拆参数只会把它拆坏
     ...(process.platform === "win32" ? { shell: true } : {}),
   });
   // 子进程拿着自己那一份：这边用完就还，不然它一直挂在本进程的句柄表上
-  await logFile.close();
+  closeSync(fd);
   // `npx` 那一路的下载与安装都在这一个子进程里，分不出边界（见 `HostLaunchStage`）：两档连着报，
   // 后一档的措辞把两步都说进去。盘上那一份（`node <入口>`）这两步一件都不发生，一句都不报
   if (plan.via === "npx") {
@@ -277,7 +279,7 @@ async function waitForHostFile(
     wakeup.fire();
   };
   signal?.addEventListener("abort", onAbort, { once: true });
-  child.once("exit", (code, signal) => {
+  const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
     // 那个码是「我按 pin 换一版退的」，不是「我拉不起来」：把请求往上交，错误句留给真起不来的那些
     if (code === UPGRADE_EXIT_CODE) {
       replacing = true;
@@ -285,8 +287,11 @@ async function waitForHostFile(
       return;
     }
     stop(`它退了（${signal ?? `退出码 ${String(code)}`}）`);
-  });
+  };
+  child.once("exit", onExit);
   child.once("error", (cause) => stop(`它起不来：${cause.message}`));
+  // 挂上监听的那一拍它可能已经退了（`exit` 只发一次）：这个读数是唯一看得出来的一处
+  if (child.exitCode !== null || child.signalCode !== null) onExit(child.exitCode, child.signalCode);
 
   try {
     for (;;) {
