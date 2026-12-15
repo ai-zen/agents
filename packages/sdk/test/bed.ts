@@ -1,5 +1,5 @@
 /**
- * MCP 这一域的用例共用的台面：一份临时数据根、一个真装配起来的根，以及「那台子进程还在不在」。
+ * 用例共用的台面：一份临时数据根、一个真装配起来的根、「那台子进程还在不在」，以及「等到某一格成立」。
  *
  * 为什么要有这一份：五个用例文件要的是同一件事 —— 一份盘上的 `mcp.json`、一个 `App`、一条真的
  * 子进程。抄五遍的话，改一处（比如收尾）要改五处，而漏掉的那一处会让 vitest 跑完之后挂在那里等一个
@@ -259,15 +259,49 @@ export function pidsOf(tag: string): number[] {
 }
 
 /**
+ * 用例台面的那一格钟：读此刻（`now`）与「等一会儿」（`wait`）是同一件东西的两面。
+ *
+ * 为什么不是一格 `() => number`：{@link until} 是「读钟 → 到点就抛 → 否则等一会儿」的环，那两半要是
+ * 从两处来，「往里面塞一格不动的钟」就真会死循环 —— deadline 永远不走，用例卡在那儿，报的却是什么都没
+ * 发生。绑在一个对象上，`wait` 走多久 `now` 就跟着走多久；换成假的那一格，推时间的是它自己的 `wait`，
+ * 不可能只推一半。
+ *
+ * 交给 `hostClient` / `hostLink` 的是 `clock.now`（那一层要的就是 `() => number`）：它只在断线那一刻读
+ * 一次，不参与等待，所以给那一处一格固定值不会把谁挂住。
+ */
+export interface BedClock {
+  /** 读此刻（毫秒） */
+  readonly now: () => number;
+  /** 等一会儿：{@link until} 的每一转都走它 */
+  wait(ms: number): Promise<void>;
+}
+
+/** 台面缺省那一格：真时间。不注入的用例走的就是它（与这一笔之前逐格相同） */
+export const bedClock: BedClock = {
+  now: () => Date.now(),
+  wait: async (ms) => {
+    await new Promise((done) => setTimeout(done, ms));
+  },
+};
+
+/**
  * 等到这一格成立。到点还没成立就抛一句说清「等的是什么」——载荷是一条还在路上的事实（子进程退出、
  * 断线回调落到表上），不能靠一次 `expect` 的时序碰运气，也不能静默地放过。
+ *
+ * deadline 与每一转的等待都从 {@link BedClock} 那一格取（缺省真时间）：
+ * `bedClock` 交的是整体，只要递进来的是一个 `BedClock`，时间就是它自己在走的 —— 见那一格的注释。
  */
-export async function until(check: () => boolean, what: string, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+export async function until(
+  check: () => boolean,
+  what: string,
+  timeoutMs = 10_000,
+  clock: BedClock = bedClock,
+): Promise<void> {
+  const deadline = clock.now() + timeoutMs;
   for (;;) {
     if (check()) return;
-    if (Date.now() > deadline) throw new Error(`等了 ${timeoutMs}ms 还没有：${what}`);
-    await new Promise((done) => setTimeout(done, 20));
+    if (clock.now() > deadline) throw new Error(`等了 ${timeoutMs}ms 还没有：${what}`);
+    await clock.wait(20);
   }
 }
 

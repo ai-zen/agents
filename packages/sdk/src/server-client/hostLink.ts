@@ -145,6 +145,16 @@ export interface HostLinkOptions {
    * 于是不必为了演一次判死真等五秒。
    */
   readonly goneAfterMs?: number;
+  /**
+   * 读此刻的钟（毫秒）：原样交给这一层连的**每一条**连接（`hostClient.ts` 的那一格 `now`），重新发现之后
+   * 换上的那一条也是同一格。
+   *
+   * 不给就是 `connectHost` 自己的缺省（`Date.now`）—— 那一层写着为什么它是**默认实现**而不是兜底。
+   * 这一层自己一次都不读它：判死按「断满多久」算，不按钟面上的时刻，所以钟走得快慢改不了判死的判据。
+   * 它在整条路上只有一个去处：`HostConnection.lostAt`（连接断开那一刻写下的那个数）—— 于是注入一格
+   * 固定的钟，那一个数就是给它的那个数，不必与真时间赛跑。
+   */
+  readonly now?: () => number;
 }
 
 /**
@@ -156,7 +166,9 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
   const log = options?.log ?? ((): void => {});
   /** 断多久算判死：调用方给的，或者 `connectHost` 自己的缺省（{@link HostLinkOptions.goneAfterMs}） */
   const goneAfterMs = options?.goneAfterMs;
-  const first = await dialOnce(paths, log, goneAfterMs);
+  /** 那一格钟：调用方给的，或者一条都不给（由 `connectHost` 取它自己的缺省） */
+  const now = options?.now;
+  const first = await dialOnce(paths, log, goneAfterMs, now);
   let current = first.connection;
   let info = first.info;
   /** 正在跑的那一次重新发现：同一时刻只有一次 */
@@ -203,7 +215,7 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
     const fromUrl = info.url;
     let next: Dialed;
     try {
-      next = await dialOnce(paths, log, goneAfterMs);
+      next = await dialOnce(paths, log, goneAfterMs, now);
     } catch (cause) {
       // 没有活的、也没有能拉起来的：退回手上那一条。它自己还在按同一个 url 重连，宿主哪天回到
       // 那个地址上就接得上；不在这里重试，见 {@link startRedial}
@@ -332,12 +344,16 @@ async function dialOnce(
   paths: HostPaths,
   log: (line: string) => void,
   goneAfterMs: number | undefined,
+  now: (() => number) | undefined,
 ): Promise<Dialed> {
   const at = await ensureHost(paths, { log });
   try {
     const token = localTokenOf(paths);
     try {
-      return { connection: await connectHost(at.info.url, { goneAfterMs, token }), info: at.info };
+      return {
+        connection: await connectHost(at.info.url, { goneAfterMs, now, token }),
+        info: at.info,
+      };
     } catch (cause) {
       log(
         `${at.info.url} did not take a connection (${describe(cause)}), re-reading ${paths.hostFile}`,
@@ -351,7 +367,7 @@ async function dialOnce(
   try {
     const token = localTokenOf(paths);
     return {
-      connection: await connectHost(again.info.url, { goneAfterMs, token }),
+      connection: await connectHost(again.info.url, { goneAfterMs, now, token }),
       info: again.info,
     };
   } finally {

@@ -1,12 +1,14 @@
 /**
  * `linkHost` 的进出口：日志交给调用方（不写 stderr）、判死与接回各自交得出去、「此刻连着哪一台」随时问得
- * 出来。四件事各一条用例，跑的都是真宿主（`packages/host/dist/cli.js`，`pnpm -r build` 之后才有）。
+ * 出来、调用方给的那一格钟真的落在连接上。五件事各一条用例，跑的都是真宿主（`packages/host/dist/cli.js`，
+ * `pnpm -r build` 之后才有）。
  *
  * - **成对**：杀一台 → `onGone` 一次；接回来 → `onReconnected` 一次，无论接回来的是新地址（重新发现换上
  *   了一台，第一条）还是同一个地址（旧端口上又起了一台，第二条）。两条都要 `info` 的五格与盘上那份相同；
  * - **接不回**：重新发现既找不到也拉不起来时，那一支只有一行日志，`onReconnected` 不叫，`current()` 是
  *   `undefined`（第三条）；
- * - **前缀**：这一层写的行不带 `acp: `，ACP 那一侧自己补上（第四条，`acpLog` 拿一个假去处验）。
+ * - **前缀**：这一层写的行不带 `acp: `，ACP 那一侧自己补上（第四条，`acpLog` 拿一个假去处验）；
+ * - **钟**：注入那一格只在断线那一刻被读，重新发现换上的那一条也是同一格（第五条的判据，见那一处注释）。
  *
  * 判死上界一律注入一个短值（`goneAfterMs`）：判据仍然是「断满这么久就算没了」，只是这个「这么久」由用例
  * 给 —— 真等满五秒既慢又验不出别的东西。
@@ -28,6 +30,7 @@ import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostF
 import { ensureHost } from "./ensureHost.js";
 import { HostGoneError } from "./failures.js";
 import { linkHost, type HostLink } from "./hostLink.js";
+import { bedClock, until } from "../../test/bed.js";
 
 /** 真宿主那一份入口（`packages/host/package.json` 的 `exports["."]` 指的也是它） */
 const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.meta.url));
@@ -96,20 +99,20 @@ async function scaffold(): Promise<{
   return { dir, paths, one };
 }
 
-/** 轮询到 `probe` 交出一个真值；到上界就抛，绝不空等一个固定时长 */
+/** 轮询到 `probe` 交出一个真值；到上界就抛，绝不空等一个固定时长。钟是台面那一格（`bed.ts`） */
 async function waitFor<T>(
   probe: () => T | undefined,
   what: string,
   timeoutMs: number,
 ): Promise<NonNullable<T>> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = bedClock.now() + timeoutMs;
   for (;;) {
     const value = probe();
     if (value !== undefined && value !== null) return value;
-    if (Date.now() >= deadline) {
+    if (bedClock.now() >= deadline) {
       throw new Error(`等「${what}」超时（${String(timeoutMs)}ms）`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await bedClock.wait(50);
   }
 }
 
@@ -380,4 +383,48 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
     for (const line of lines) sink(line);
     expect(toAcp).toEqual(lines.map((line) => `acp: ${line}`));
   }, 30_000);
+
+  /**
+   * 钟那一格（`HostLinkOptions.now`）的判据不能只看类型：`linkHost` 交回的链接上没有 `lostAt`，所以
+   * 「注没注进去」只能从那一格钟自己被没被读到上看。那一层读钟只有一处 —— 断线那一刻写 `lostAt`
+   * （`hostClient.ts` 的 `unlinked`）：于是连在手上的那一段时间里它一次都不该被叫，断的那一刻才叫，
+   * 叫了就是它走到连接那一层了。
+   */
+  it("注入的那一格钟一路走到每一条连接上：连着时一次都不读，断的那一刻读，换上的那一条也读", async () => {
+    const { paths, one } = await scaffold();
+    const first = await ensureHost(paths, { entry: HOST_ENTRY });
+    one.pids.push(first.info.pid);
+
+    /**
+     * 交给这一层的是**一格数得清次数的钟**：`HostLink` 上没有被写下那个数的一格可读（`lostAt` 在
+     * `HostConnection` 上，这条链接不把它转出来），所以这一条能验的只是「它被读到了」—— 读到什么值
+     * 从这里看不见，也不影响任何一格。
+     */
+    let reads = 0;
+    const link = await linkHost(paths, {
+      goneAfterMs: SHORT_GONE_AFTER_MS,
+      now: () => {
+        reads += 1;
+        return Date.now();
+      },
+    });
+    one.links.push(link);
+    expect(reads).toBe(0);
+
+    const swapped: HostFileInfo[] = [];
+    link.onReconnected((info) => swapped.push(info));
+
+    // `argv[1]` 摆成宿主入口：这一次判死引出的重新发现会真的再拉起一台、再连一条 —— 要验的正是
+    // 「换上的那一条带的也是同一格钟」，所以那一条也得走一遍
+    await withArgv1(HOST_ENTRY, async () => {
+      process.kill(first.info.pid, "SIGKILL");
+      await until(() => reads > 0, "连接断的那一刻读一次注入的钟", 20_000);
+
+      const next = await waitFor(() => swapped.at(0), "接回来那一台", 30_000);
+      one.pids.push(next.pid);
+      process.kill(next.pid, "SIGKILL");
+      await until(() => reads > 1, "换上的那一条断的那一刻又读了一次", 20_000);
+    });
+    expect(reads).toBe(2);
+  }, 60_000);
 });
