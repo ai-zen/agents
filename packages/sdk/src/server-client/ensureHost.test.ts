@@ -171,3 +171,64 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     }
   });
 });
+
+describe("ensureHost：进度只有「阶段」这一档", () => {
+  /**
+   * 盘上那一份（给了 `entry`）这一趟不发生下载与安装，所以那两档一档都不许报：报了就是屏幕上
+   * 说了一件这一趟没做的事。`connected` 也不在这里 —— 这一层只拉起，连上是调用方的事。
+   */
+  it("给了 entry：只报 resolving 与 starting（各一次，次序就是走到的那两步）", async () => {
+    const stages: string[] = [];
+    const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
+    try {
+      const paths = pathsFor(dir);
+      const at = await ensureHost(paths, {
+        entry: HOST_ENTRY,
+        onStage: (stage) => stages.push(stage),
+      });
+      launched.push({ dir, paths, at });
+
+      expect(stages).toEqual(["resolving", "starting"]);
+      // 进度里没有百分比、没有字节数：这一档只有阶段名，逐格比过就是判据
+      expect(stages.every((stage) => /^[a-z]+$/.test(stage))).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  /**
+   * 宿主本来就在跑：这一趟没有「拉起」这回事，一档都不报 —— 屏幕上不该为一次直连闪一行进度。
+   * 这也顺带钉住「connected 归调用方」：这里不报它，界面照样知道连上了。
+   */
+  it("宿主已经在跑：一档都不报", async () => {
+    const first = await launch({ entry: HOST_ENTRY });
+    const stages: string[] = [];
+    const again = await ensureHost(first.paths, {
+      entry: HOST_ENTRY,
+      onStage: (stage) => stages.push(stage),
+    });
+
+    expect(again.info).toEqual(first.at.info);
+    expect(stages).toEqual([]);
+  }, 30_000);
+
+  /**
+   * 取消：中止之后这一趟以「已取消」失败，而不是「宿主起不来」，也不留下半个子进程。
+   * 已经中止的信号在起子进程之前就判得见 —— 那一趟一台都不起。
+   */
+  it("signal 已经中止：一句「已取消」，一台都不起", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
+    try {
+      const paths = pathsFor(dir);
+      const controller = new AbortController();
+      controller.abort();
+
+      await expect(
+        ensureHost(paths, { entry: HOST_ENTRY, signal: controller.signal }),
+      ).rejects.toThrow("已取消拉起宿主");
+      expect(readHostFile(paths.hostFile)).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

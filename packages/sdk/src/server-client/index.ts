@@ -34,7 +34,7 @@ export { CONNECTION_LOST_CODE, ClientError, clientErrorOf, isClientError } from 
 export { connectHostApi } from "./connectHostApi.js";
 export type { ConnectedHostApi } from "./connectHostApi.js";
 export { ensureHost } from "./ensureHost.js";
-export type { EnsureHostOptions, HostAt } from "./ensureHost.js";
+export type { EnsureHostOptions, HostAt, HostLaunchStage } from "./ensureHost.js";
 export { linkHost } from "./hostLink.js";
 export type { HostLink, HostLinkOptions } from "./hostLink.js";
 /**
