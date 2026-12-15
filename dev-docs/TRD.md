@@ -500,6 +500,7 @@ interface SettingEntry<T = unknown> {
   readonly key: string;                 // settings.json 的顶层键，也是过程入参里那个键
   readonly type: "boolean" | "number" | "string";
   readonly values?: readonly string[];  // 取值集合：有它就不是自由输入（界面按它出下拉或开关）
+  readonly range?: { readonly min?: number; readonly max?: number };  // 数字那一类的范围（最小 / 最大，不给那一头就是不限）
   readonly default: T;                  // 默认值写在这一处，不落用户文件
   readonly label: string;               // 一句人话：界面那一行的说明
 }
