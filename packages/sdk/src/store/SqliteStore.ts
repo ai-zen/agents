@@ -47,7 +47,12 @@ const IN_MEMORY = ":memory:";
  * 整份改名留档 —— 他打开看到的是一段空白，代价远大于收益。要加一的是「旧行填不出新格」那一类。
  *
  * **这一格存在 `meta` 表里，不占 `PRAGMA user_version`**：后者从 2026-12-15 起记的是**数据的代**
- * （`app/generation.ts` 的同一个数）—— 两件事占同一个格，就只能有一件事说得清。
+ * （`DATA_GENERATION` = `2`，与 `app/generation.ts` 的 `"version": 2` 同一个数）。两件事分开放的理由：
+ * 它们挡的不是同一种情形 —— `user_version` 挡「有人把库改了名 / 从别处拷来」（与 `<数据根>/v2/`
+ * 那一层目录互为备份），形状版本是同一代内部的迁移。
+ *
+ * 判据一句：**`user_version` 既不是 0 也不是 2 → 拒开并说清，不归档不重建**（那一种处置是上面
+ * 「形状版本对不上」的，两者的处置相反）。
  */
 const SCHEMA_VERSION = 5;
 
@@ -285,9 +290,9 @@ function archiveDatabase(file: string): string {
  *
  * **两格各管一件事，处置相反**：
  *
- * - `PRAGMA user_version` = **数据的代**（`DATA_GENERATION`，与 `app/generation.ts` 的 `"version": 2`
- *   同一个数）。既不是 0 也不是这一代 → **拒开**（往上抛），不归档也不重建：那份不是我们的数据，
- *   改名留档与覆盖都是替别人做的决定；
+ * - `PRAGMA user_version` = **数据的代**（`DATA_GENERATION` = `2`，与 `app/generation.ts` 的
+ *   `"version": 2` 同一个数）。**既不是 0 也不是 2 → 拒开并说清，不归档不重建**（往上抛）：那份
+ *   不是我们的数据，改名留档与覆盖都是替别人做的决定；
  * - `meta` 表里那一格 = **库的形状版本**（`SCHEMA_VERSION`）。对不上就把盘上那份改名留档，再按新版
  *   建一份。
  *
