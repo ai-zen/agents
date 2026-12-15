@@ -320,7 +320,13 @@ export class App {
     this.events = new Events(this.log);
     // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
     // 都来自交进来的那一份，不是一个常量
-    this.config = new Config(deps.config, this.seed.config, this.log, this.paths.configFile);
+    this.config = new Config(
+      deps.config,
+      this.seed.config,
+      this.log,
+      this.paths.configFile,
+      this.rows,
+    );
     // 文案那一格只读配置与日志：造在配置之后、通知与表单之前（那两处的翻译口都从这一格取）。
     // 构造器里只装一句「到时候问谁」，不含任何一处语言的值
     this.translator = new Translations(this);

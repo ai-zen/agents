@@ -228,6 +228,16 @@ describe("自动刷新的时机", () => {
     expect(written.filter((line) => line.includes("autoRefreshTools"))).toHaveLength(1);
   }, 30_000);
 
+  it("这一格归这一颗：那一档写成谁也不认的 → 配置写盘前就拒（认领与那一判在 `cells.ts`）", async () => {
+    const { app } = await testbed("off");
+
+    await expect(app.config.patch({ autoRefreshTools: "every-request" })).rejects.toThrow(
+      /autoRefreshTools/,
+    );
+    // 写对的那一档照写：这一条的台面那个写口是个空壳，判的只是「拒与不拒」
+    await expect(app.config.patch({ autoRefreshTools: "outer-loop-start" })).resolves.toBeDefined();
+  }, 30_000);
+
   it("同一段会话的两个请求挨着来：只刷一趟，第二趟等第一趟", async () => {
     const { app, cwd, session } = await testbed();
     const hooks = app.pipelines.hooks();

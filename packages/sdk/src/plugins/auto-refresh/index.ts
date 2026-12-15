@@ -28,7 +28,8 @@
  * `config.update` 都会把盘上那份重新读进内存，改完档位不必重启宿主。
  *
  * 配置那一格今天只能由人直接编辑 `config.json` 写进去：`config.update` 的过程入参是冻结形状，
- * 里面没有这一格（`config/procedures.ts`）。
+ * 里面没有这一格（`config/procedures.ts`）。那一格归这一颗（`install` 里那一句 `rows.claim`）：装了这一颗
+ * 才有那一格，装了这一颗才会要求它写得对（写盘前那一判在 `cells.ts` 的 `checkFile`）。
  *
  * 一段会话的两个请求挨着来时，两次 `reloadWorkspace` 同一个 `cwd` 会交错读盘，而来源那几张表按目录
  * 记 —— 两趟交错时先 `forget` 再 `discover` 那两步会插进彼此半路，落下的那一份是谁的说不准。
@@ -44,31 +45,25 @@ import type { Agent } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { reloadWorkspace, type WorkspaceReloadReport } from "../../workspace/reload.js";
+import {
+  AUTO_REFRESH_CELL,
+  AUTO_REFRESH_TIERS,
+  FACTORY_TIER,
+  autoRefreshConfigCells,
+  isTier,
+  type AutoRefreshTier,
+} from "./cells.js";
 
-/**
- * 三档取值：与盘上那一格 `autoRefreshTools` 同一个集合（旧版那一格是
- * `autoRefreshTools?: "inner-loop-start" | "outer-loop-start" | "off"`，
- * `reference/agents/packages/sdk/src/types/index.ts:295-306`，形状一格未改）。
- */
-export const AUTO_REFRESH_TIERS = ["inner-loop-start", "outer-loop-start", "off"] as const;
-
-export type AutoRefreshTier = (typeof AUTO_REFRESH_TIERS)[number];
-
-/** 配置里那一格的名字：一份 `config.json` 的顶层键 */
-const CELL = "autoRefreshTools";
-
-/**
- * 没有这一格（或者老配置里根本没有它）时按哪一档算：出厂那一档。
- *
- * 旧版同一处的注释写着「缺省（`undefined`）按 `inner-loop-start` 算 —— 装配方读它时不要写
- * 「undefined 就不装」」；出厂 `config.json` 里这一格也写着它（出厂清单那一份 `config.json`（`factory/index.ts`）），
- * 这一份常量是「盘上那份被删掉一格」时的同一个答案。
- */
-const FACTORY_TIER: AutoRefreshTier = "inner-loop-start";
+// 三档取值、那一格的名字与缺省档都在 `cells.ts`：这一颗既是那一格的认领方，也是它的读者，两份判断
+// （`checkFile` 与下面的 `tierReader`）读同一个集合
+export { AUTO_REFRESH_TIERS } from "./cells.js";
+export type { AutoRefreshTier } from "./cells.js";
 
 export const autoRefresh: Plugin = {
   id: "auto-refresh",
   install(app: App): void {
+    // 这一格归这一颗（`app/Rows.ts` 的 `claim`）：装上才有那一格、也才有写盘前那一判（`cells.ts`）
+    app.rows.claim("config", autoRefreshConfigCells);
     const tierOf = tierReader(app);
     const refresher = createRefresher(app);
 
@@ -152,7 +147,7 @@ function tierReader(app: Pick<App, "config" | "log">): () => AutoRefreshTier {
   let warned: string | undefined;
 
   return () => {
-    const written = app.config.read()[CELL];
+    const written = app.config.read()[AUTO_REFRESH_CELL];
     if (isTier(written)) return written;
     // 这一格不在：老配置与「用户删掉了这一格」是同一条路，按出厂那一档跑，没什么好说的
     if (written === undefined) return FACTORY_TIER;
@@ -161,14 +156,9 @@ function tierReader(app: Pick<App, "config" | "log">): () => AutoRefreshTier {
     if (shown !== warned) {
       warned = shown;
       app.log.warn(
-        `Cannot use "${CELL}": it takes ${AUTO_REFRESH_TIERS.join(", ")}, so this host refreshes before every request (${FACTORY_TIER}) instead (wrote ${shown})`,
+        `Cannot use "${AUTO_REFRESH_CELL}": it takes ${AUTO_REFRESH_TIERS.join(", ")}, so this host refreshes before every request (${FACTORY_TIER}) instead (wrote ${shown})`,
       );
     }
     return FACTORY_TIER;
   };
-}
-
-/** 一格取值在不在那三档里 */
-function isTier(value: unknown): value is AutoRefreshTier {
-  return typeof value === "string" && (AUTO_REFRESH_TIERS as readonly string[]).includes(value);
 }

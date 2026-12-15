@@ -13,6 +13,11 @@
  * 与磁盘合并、落盘、重读四件事都在那里做完，过程一律不自己写文件（旧版 `GeneralConfig.write` 是
  * 同一处口径）。
  *
+ * 模块自己的那几格不在这里硬认（`TRD.md` §4.3 末句：核心只认这张注册表）：谁认领谁在 `install` 里给
+ * 那一格在文件里叫什么（`app/Rows.ts` 的 `claim("config", …)`），这一处只问认领表 —— 写盘前逐格
+ * 问它那一判（`checkFile`：装了哪一颗才要求哪一格写对），读的时候谁也不认的顶层键点名一句、丢在一边
+ * （{@link Config.reportUnknownFields}）。核心自己那几格仍然原样在这里读。
+ *
  * 这里会出什么错：文档里 `models` 或 `endpoints` 写成了别的形状（一个对象、一个字符串），那一段
  * 会被当成空表 —— 之后每次建会话都报「没有可用模型」，读起来像用户少配了一条，而真正的原因是
  * 那一格写坏了。`reload()` 读不出来时向上抛，不把上一份悄悄擦了。
@@ -21,8 +26,9 @@ import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, describe, textOf } from "../app/document.js";
-import { ownGenerationProblem, stamped } from "../app/generation.js";
+import { GENERATION_FIELD, ownGenerationProblem, stamped } from "../app/generation.js";
 import type { Log } from "../app/ports.js";
+import type { Rows } from "../app/Rows.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
 import { HostError } from "../link/hostError.js";
 import { normalizeConfig } from "./normalize.js";
@@ -209,6 +215,12 @@ export class Config {
    * 只在这里留一份 —— 配置面读的那一格（`read()`）与写的那一格（`patch()`）都指着它。
    */
   private document: Record<string, unknown> = {};
+  /**
+   * 上一趟 `reload()` 点名过的未知格：同一个键不重复说（`reload()` 在每一笔 `patch()` 尾上都会跑，
+   * 一句「未知格」刷满屏就等于没有，`plugins/auto-refresh` 读档位那一格同一个口径）。
+   * 存的是上一趟那几格，所以「改好了不会再报、后来又写回一个不认得的键」照样会再说一句。
+   */
+  private unknownWarned: ReadonlySet<string> = new Set();
 
   /**
    * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）。
@@ -231,6 +243,13 @@ export class Config {
      * 2026-12-15 定的）。构造点只有 `App` 一处，代价就那一行。
      */
     private readonly at: string,
+    /**
+     * 认领表（`app.rows`）：模块在 `install` 里认领配置里自己那几格，这一处只问 `claims("config")`。
+     * 两个用处：写盘前逐格问 `checkFile`、判「盘上这一格归谁」时把认领的那几格算进认得的。
+     * 认领发生在装配期（`App.install`），而 `reload()` 跑在 `App.start()` 那一趟 —— 装配在前，
+     * 所以读第一趟盘的时候表已经满了。
+     */
+    private readonly rows: Rows,
   ) {}
 
   /**
@@ -267,6 +286,32 @@ export class Config {
     this.defaultImageModelId = textOf(document.defaultImageModel) ?? null;
     this.languageName = textOf(document.language) ?? "";
     this.maxToolOutputValue = positiveOf(document.maxToolOutput) ?? DEFAULT_MAX_TOOL_OUTPUT;
+    this.reportUnknownFields(document);
+  }
+
+  /**
+   * 盘上那份配置里谁也不认的那几格（`TRD.md` §4.3 末句）：点名一句、丢在一边。
+   *
+   * 认得的 = 核心自己那几格（{@link CORE_CONFIG_FIELDS}）加认领表上那几格（现读 `rows`，不抄第二份）：
+   * 谁都不认的键读进来没有一处用得上，而用户手写错一个字母时界面上什么也不会说 —— 那一句是唯一的回声。
+   * 盘上那份文档一个字节都不改（`read()` 交回的是写的人自己写的那一份，删掉一格就等于替人删了它），
+   * 「丢」的意思是没有任何一处读它。
+   *
+   * 同一个键只说一次（理由见 `unknownWarned`）。
+   */
+  private reportUnknownFields(document: Record<string, unknown>): void {
+    const known = new Set<string>([
+      ...CORE_CONFIG_FIELDS,
+      ...this.rows
+        .claims("config")
+        .flatMap((cells) => (cells.fileKey === undefined ? [] : [topKeyOf(cells.fileKey)])),
+    ]);
+    const unknown = Object.keys(document).filter((key) => !known.has(key));
+    for (const key of unknown) {
+      if (this.unknownWarned.has(key)) continue;
+      this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`);
+    }
+    this.unknownWarned = new Set(unknown);
   }
 
   /**
@@ -311,6 +356,9 @@ export class Config {
   async patch(changes: Partial<Record<string, unknown>>): Promise<Record<string, unknown>> {
     const onDisk = await this.diskDocument();
     const next = normalizeConfig({ ...onDisk, ...changes }, this.seed);
+    // 认领方那一格的判据（`RowCells.checkFile`）：装了哪一颗才要求哪一格写对，没装就不要求、也不许拒
+    // （§4.2 末句）。落盘之前问一遍，与定义那一份同一个口径（`definition/edits.ts` 的 `validated`）。
+    for (const cells of this.rows.claims("config")) cells.checkFile?.(next);
     // 与盘上那份逐字相同：这一笔什么都没改（比如把同一格又存一次），不写盘，但内存要跟上盘
     if (JSON.stringify(next) !== JSON.stringify(onDisk)) await this.file.write(stamped(next));
     await this.reload();
@@ -612,6 +660,38 @@ function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value
 function positiveOf(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
   return value;
+}
+
+/**
+ * 核心自己认的那几格（`config.json` 的顶层键里不属于任何模块的）：判「这一格归谁」时与认领表上那几格
+ * 并在一起才是认得的（{@link Config.reportUnknownFields}）。
+ *
+ * 写这一份是对的：这些本来就是核心的事实，在核心那一处写一遍；模块那几格**不往这里抄** —— 它们从
+ * `rows.claims("config")` 现读。
+ *
+ * 加一格核心键要跟上这一行：漏了它，那一格会被点名成「未知格、忽略掉了」，而它其实在用。
+ */
+const CORE_CONFIG_FIELDS: readonly string[] = [
+  GENERATION_FIELD,
+  "endpoints",
+  "models",
+  "imageModels",
+  "defaultModel",
+  "defaultImageModel",
+  "defaultAgent",
+  "defaultMigrationModel",
+  "namingModel",
+  "language",
+  "maxToolOutput",
+  "autoTitle",
+  "abortedMessageStrategy",
+  "abortedToolRoundStrategy",
+  "abortedToolRoundReason",
+];
+
+/** 点分路径的顶层那一格：`a.b` 的顶层键是 `a`（认领的 `fileKey` 可能是嵌的） */
+function topKeyOf(path: string): string {
+  return path.split(".")[0] ?? path;
 }
 
 /** 端点那一行认得的那几格：`readEndpoint` 全部读它们；多出来的键是未知格，丢掉并记一行 */
