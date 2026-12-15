@@ -135,8 +135,8 @@ describe("那一份 settings.json", () => {
       category: "invalid-params",
       code: "input-invalid",
     });
-    await expect(settings.write("language", "fr")).rejects.toThrow(/language.*one of en, zh/);
-    await expect(settings.write("autoTitle", "yes")).rejects.toThrow(/autoTitle.*true or false/);
+    await expect(settings.write("language", "fr")).rejects.toThrow(/language.*只能收 en、zh 之一/);
+    await expect(settings.write("autoTitle", "yes")).rejects.toThrow(/autoTitle.*只能收 true 或 false/);
     expect(writes).toEqual([]);
   });
 });

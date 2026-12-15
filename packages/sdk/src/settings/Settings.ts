@@ -45,7 +45,8 @@ export interface SettingsFile {
 export type SettingType = "boolean" | "number" | "string";
 
 /**
- * 一格登记：键、类型、取值集合、默认值、一句人话 —— 五样全部由这一格的主人给（`TRD.md` §18.2）。
+ * 一格登记：键、类型、取值集合（或范围）、默认值、一句人话 —— 五样全部由这一格的主人给
+ * （`TRD.md` §18.2）。
  *
  * `default` 写在代码里、不落用户文件：「没改过」与「改成默认值」因此分得开（前者文件里没有那一行）。
  */
@@ -55,6 +56,8 @@ export interface SettingEntry<T = unknown> {
   readonly type: SettingType;
   /** 取值集合：有它就不是自由输入 */
   readonly values?: readonly string[];
+  /** 数字那一类的范围（最小 / 最大；不给那一头就是不限） */
+  readonly range?: { readonly min?: number; readonly max?: number };
   readonly default: T;
   /** 一句人话：界面那一行的说明（用户不该先去翻文档才知道这一格在做什么） */
   readonly label: string;
@@ -345,7 +348,7 @@ export class Settings {
     if (this.badWarned.get(entry.key) === raw) return;
     this.badWarned = new Map(this.badWarned).set(entry.key, raw);
     this.log.warn(
-      `Cannot use ${entry.key} of "${this.at}": this setting${requirementOf(entry)}, so its default is in force (wrote ${raw})`,
+      `Cannot use ${entry.key} of "${this.at}": this setting${requirementInLog(entry)}, so its default is in force (wrote ${raw})`,
     );
   }
 
@@ -359,20 +362,55 @@ export class Settings {
   }
 }
 
-/** 那一格写得对不对：类型照登记；有取值集合就得是其中一条（`null` 不是任何一种类型的值） */
+/** 那一格写得对不对：类型照登记；有取值集合就得是其中一条；数字要落在范围里（`null` 不是任何一种类型的值） */
 function accepts(entry: SettingEntry, value: unknown): boolean {
   if (entry.type === "boolean") return typeof value === "boolean";
-  if (entry.type === "number") return typeof value === "number" && Number.isFinite(value);
+  if (entry.type === "number") return withinRange(entry, value);
   if (typeof value !== "string") return false;
   return entry.values === undefined || entry.values.includes(value);
 }
 
-/** 那一格收什么（英文一句，接在 `this setting` 后面；告警里用） */
+/** 一个数落在这一格那个范围里没有（不给范围就是任何有限数） */
+function withinRange(entry: SettingEntry, value: unknown): boolean {
+  if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  const { min, max } = entry.range ?? {};
+  if (min !== undefined && value < min) return false;
+  if (max !== undefined && value > max) return false;
+  return true;
+}
+
+/** 那一格收什么（成品句子里的那半句，中文；拒的时候给人看） */
 function requirementOf(entry: SettingEntry): string {
+  if (entry.type === "boolean") return "只能收 true 或 false";
+  if (entry.type === "number") return `得是一个数${rangeOf(entry)}`;
+  if (entry.values !== undefined) return `只能收 ${entry.values.join("、")} 之一`;
+  return "得是一句话（字符串）";
+}
+
+/** 同一句话写在告警里（英文，`TRD.md` A.3：日志给开发者与日志聚合看） */
+function requirementInLog(entry: SettingEntry): string {
   if (entry.type === "boolean") return " must be true or false";
-  if (entry.type === "number") return " must be a finite number";
+  if (entry.type === "number") return ` must be a number${rangeInLog(entry)}`;
   if (entry.values !== undefined) return ` must be one of ${entry.values.join(", ")}`;
   return " must be a string";
+}
+
+/** 范围那半句（中文）：那一头没给就不说 */
+function rangeOf(entry: SettingEntry): string {
+  const { min, max } = entry.range ?? {};
+  if (min !== undefined && max !== undefined) return `，在 ${min} 与 ${max} 之间`;
+  if (min !== undefined) return `，不小于 ${min}`;
+  if (max !== undefined) return `，不大于 ${max}`;
+  return "";
+}
+
+/** 同上（英文） */
+function rangeInLog(entry: SettingEntry): string {
+  const { min, max } = entry.range ?? {};
+  if (min !== undefined && max !== undefined) return ` between ${min} and ${max}`;
+  if (min !== undefined) return ` of at least ${min}`;
+  if (max !== undefined) return ` of at most ${max}`;
+  return "";
 }
 
 /** 写进去的那个值长什么样（点名用；一份 JSON 文本，不截断） */

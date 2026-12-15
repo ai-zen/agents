@@ -116,7 +116,6 @@ const HOLD_CONFIG = {
   version: 2,
   endpoints: [{ id: "holding", baseUrl: "http://127.0.0.1:1/v1", apiKey: "updates-test" }],
   models: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
-  defaultModel: "holding",
 };
 
 /** 这一份用例起过的那一台宿主与那一条客户端：`afterEach` 先收客户端（它握着 socket）再收宿主 */
@@ -174,6 +173,8 @@ async function hostWithSession(): Promise<{
     blobs: new MemoryBlobs(),
     // 配置读写口交的是这一份：模型按 `family` 造出来的就是上面那台替身（根上没有第二个口子）
     config: { read: async () => HOLD_CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置，不是端点/模型那一份里的
+    settings: { read: async () => JSON.stringify({ defaultModel: "holding" }), write: async () => {} },
     paths,
     seed: testSeed(),
     // 这一台真要起一条 ws：`listen` 只问根上这一格，不认识 `WebSocketServer`
@@ -183,6 +184,7 @@ async function hostWithSession(): Promise<{
   });
   // 配置与定义要读进来：模型走三级解析（前两级都在这一份配置里）。不调 `App.start()` ——
   // 那一趟会顺着出厂清单把上面刚写好的定义重写一遍
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
 

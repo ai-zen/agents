@@ -95,7 +95,6 @@ const REPLY_CONFIG = {
   version: 2,
   endpoints: [{ id: "replying", baseUrl: "http://127.0.0.1:1/v1", apiKey: "peers-test" }],
   models: [{ id: "replying", endpointId: "replying", modelName: "replying", family: REPLY_FAMILY }],
-  defaultModel: "replying",
 };
 
 /** 这一份用例起过的那几台：`afterEach` 逐个收会话、删临时目录 */
@@ -149,10 +148,13 @@ async function bench(): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => REPLY_CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
+    settings: { read: async () => JSON.stringify({ defaultModel: "replying" }), write: async () => {} },
     paths,
     seed: testSeed(),
     log: { warn: (line) => warns.push(line), error: () => undefined },
   });
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
   opened.push({ root, app });

@@ -191,7 +191,6 @@ const POLLING_CONFIG = {
   models: [
     { id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY },
   ],
-  defaultModel: "polling",
 };
 
 /**
@@ -246,6 +245,8 @@ async function testbed(
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => POLLING_CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
+    settings: { read: async () => JSON.stringify({ defaultModel: "polling" }), write: async () => {} },
     log: { warn: push, error: push },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
@@ -256,6 +257,7 @@ async function testbed(
   app.sources.register(slowSource);
   // 配置与定义要读进来：模型走三级解析（第一、二级都在这一份里）。不调 `App.start()`：
   // 那一趟会顺着出厂清单把上面刚写好的定义重写一遍（`ensureDefaultAgent`）
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
   opened.push({ root, app });

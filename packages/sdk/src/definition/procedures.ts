@@ -23,8 +23,7 @@ import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
-import { writeConfig } from "../config/procedures.js";
-import { textOf } from "../app/document.js";
+import { emitFact } from "../app/events.js";
 import {
   definitionOrThrow,
   definitionToAdd,
@@ -120,12 +119,16 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
     },
 
     /**
-     * 删一条。默认项（`config.defaultAgent`）指着它时，那一格跟着清掉 —— 留着它指向一个不存在的
+     * 删一条。默认项（`defaultAgent`）指着它时，那一格跟着清掉 —— 留着它指向一条不存在的
      * 定义，下一次新建会话会在解析模型那一步失败，而界面上看不出原因。
      *
      * 这是两份文件，也就是两次写（旧版 `agents.ts:135-144` 的注释说要「同一次保存」，可两份文件做
      * 不到一次写）：次序照旧版 —— 先删定义、再清默认项。反过来失败时留在盘上的是「默认项指着一条
      * 还在的定义」，那是自洽的。
+     *
+     * 那一格是**设置**（`TRD.md` §18.4：默认项那五格算设置），所以清的是 `settings.json` 里那一行
+     * （`app.settings.reset`），不是 `config.json` 的旧位置 —— 写旧位置的话设置里那个默认项依旧指着
+     * 一条已经不在的定义。
      *
      * 删一条定义不看还有几段会话在用它（旧版同一条）：「删之前说清还有谁指它」是端点到模型那条路上
      * 的校验，定义这一条需求里没有这道。
@@ -135,14 +138,10 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
       // 自己删掉了一条定义
       definitionOrThrow(app, agentId);
       await app.definitions.write(agentId, undefined);
-      // `undefined` 落进补丁是「抹掉这一格」：文件里那一格于是消失（`Config.patch` 的同一套口径，
-      // 与默认项那五格清空时走的是同一条）
-      //
-      // 这一笔改的是 `config.json` 那一份，所以它走配置那一侧同一个写口（`config/procedures.ts` 的
-      // `writeConfig`）：`config.changed` 说的是「那一份文件被改了」，与从哪个域发起无关。
-      // 这也正是同一件事只有一处实现 —— 自己在这里补一句 `config.patch` 加一句 emit，就是第二种写法
-      if (textOf(app.config.read().defaultAgent) === agentId) {
-        await writeConfig(app, { defaultAgent: undefined });
+      if (app.settings.defaultAgent === agentId) {
+        await app.settings.reset("defaultAgent");
+        // 这一声与配置面那几笔同一格（过渡期仍叫 `config.changed`）：读着那一份快照的人靠它失效
+        emitFact(app.events, { name: "config.changed", configFile: app.paths.settingsFile });
       }
       return { agentId };
     },

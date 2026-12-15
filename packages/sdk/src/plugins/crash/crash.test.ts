@@ -97,7 +97,6 @@ const BROKEN_CONFIG = {
   version: 2,
   endpoints: [{ id: "broken", baseUrl: BROKEN_URL, apiKey: "crash-test" }],
   models: [{ id: "broken", endpointId: "broken", modelName: "broken", family: BROKEN_FAMILY }],
-  defaultModel: "broken",
 };
 
 /**
@@ -135,6 +134,8 @@ async function testbed(): Promise<{
     // 一条配置里真有这条模型（端点、模型、默认三级都指它）：模型由 `resolveModel` 按 `family` 造，
     // 造出来的就是上面那台一定失败的替身。根上没有任何「没有配置就换一台」的口子
     config: { read: async () => BROKEN_CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
+    settings: { read: async () => JSON.stringify({ defaultModel: "broken" }), write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
@@ -142,6 +143,7 @@ async function testbed(): Promise<{
   app.install(crash);
   // 配置与定义要读进来：模型走三级解析（第一、二级都在这一份里），那三处读的是内存里这一份。
   // 不调 `App.start()`：那一趟会顺着出厂清单把上面刚写好的定义重写一遍（`ensureDefaultAgent`）
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
   opened.push({ root, app });

@@ -74,8 +74,6 @@ const ELICIT_CONFIG = {
   version: 2,
   endpoints: [{ id: "elicit", baseUrl: "http://127.0.0.1:1/v1", apiKey: "" }],
   models: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
-  defaultModel: "elicit",
-  maxToolOutput: 32_768,
 };
 
 /** 一份台面：临时数据根、真 `App`、一段写好的定义（会话要唤得起来就得有它） */
@@ -135,6 +133,11 @@ async function testbed(model?: Model): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => ELICIT_CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型与工具输出上限是设置
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }),
+      write: async () => {},
+    },
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
@@ -143,6 +146,7 @@ async function testbed(model?: Model): Promise<{
     app.install(plugin);
   }
   // 不调 `App.start()`：那一趟会顺着出厂清单把上面那份定义重写一遍（`ensureDefaultAgent`）
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
 

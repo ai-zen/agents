@@ -33,6 +33,9 @@ export function registerCoreSettings(settings: Settings, factory: FactoryConfigD
   settings.register({
     key: "maxToolOutput",
     type: "number",
+    // 正数：上限为零会让每一把工具都只剩一句警告，负数更无意义（旧的那一格写坏了回落到出厂值，
+    // 新形状下写坏了就是这一次写入被拒 —— 值与那个数都在登记这一处）
+    range: { min: 1 },
     default: factory.maxToolOutput,
     label: "一次工具调用的输出最多给模型看多少（字符数）",
   });

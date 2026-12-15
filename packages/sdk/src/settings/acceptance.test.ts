@@ -181,10 +181,17 @@ describe("设置这一域装进一台真根", () => {
 
     await expect(
       settingsHandlers(app)["settings.set"]({ key: "language", value: "fr" }, { app }),
-    ).rejects.toThrow(/language.*must be one of en, zh/);
+    ).rejects.toThrow(/language.*只能收 en、zh 之一/);
     await expect(
       settingsHandlers(app)["settings.set"]({ key: "maxToolOutput", value: "many" }, { app }),
-    ).rejects.toThrow(/maxToolOutput.*must be a finite number/);
+    ).rejects.toThrow(/maxToolOutput.*得是一个数/);
+    // 数字那一格有范围（`SettingEntry.range`）：零与负数不是这一格能收的数
+    await expect(
+      settingsHandlers(app)["settings.set"]({ key: "maxToolOutput", value: 0 }, { app }),
+    ).rejects.toThrow(/maxToolOutput.*不小于 1/);
+    await expect(
+      settingsHandlers(app)["settings.set"]({ key: "maxToolOutput", value: -5 }, { app }),
+    ).rejects.toThrow(/maxToolOutput.*不小于 1/);
     expect(settingsWrite).toEqual([]);
   });
 });

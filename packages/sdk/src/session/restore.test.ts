@@ -135,7 +135,6 @@ const HOLD_CONFIG = {
   version: 2,
   endpoints: [{ id: "holding", baseUrl: "http://127.0.0.1:1/v1", apiKey: "restore-test" }],
   models: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
-  defaultModel: "holding",
 };
 
 /** 这一份用例起过的那几台：`afterEach` 逐个收会话、删临时目录 */
@@ -182,10 +181,13 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => HOLD_CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置，不是端点/模型那一份里的
+    settings: { read: async () => JSON.stringify({ defaultModel: "holding" }), write: async () => {} },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   });
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
   opened.push({ root, app });

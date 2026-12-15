@@ -90,9 +90,11 @@ async function testbed(): Promise<{
     blobs: new MemoryBlobs(),
     // 端点指着一个没人听的地址：这几条用例一次请求都不发（那一趟交接根本起不来）
     config: {
-      read: async () => ({ ...testSeed().config, version: 2, defaultModel: "test-model" }),
+      read: async () => ({ ...testSeed().config, version: 2 }),
       write: async () => {},
     },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
+    settings: { read: async () => JSON.stringify({ defaultModel: "test-model" }), write: async () => {} },
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
@@ -109,6 +111,7 @@ async function testbed(): Promise<{
   ]) {
     app.install(plugin);
   }
+  await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
 

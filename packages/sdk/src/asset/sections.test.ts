@@ -48,8 +48,6 @@ const CONFIG = {
   version: 2,
   endpoints: [{ id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
   models: [{ id: "m", endpointId: "ep", modelName: "m", vision: true, tools: false, family: "chat-completions" }],
-  defaultModel: "m",
-  defaultAgent: "default",
 };
 
 /** 一份真台面：临时数据根、真根、真素材域、真定义（出厂那一条放行全部工具） */
@@ -61,6 +59,11 @@ async function testbed(): Promise<{ app: App; cwd: string }> {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     config: { read: async () => CONFIG, write: async () => {} },
+    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：两个默认项是设置
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "m", defaultAgent: "default" }),
+      write: async () => {},
+    },
     paths: pathsUnder(root),
     seed: testSeed(),
   });
