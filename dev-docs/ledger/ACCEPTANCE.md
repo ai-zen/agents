@@ -9,7 +9,7 @@
 
 只报用户看得见的行为。内部类名、表结构、方法签名不进这张表；「怎么实现」在 `TRD.md`。
 
-第三列是 PRD 落点（第几册第几节），不是代码路径。重构期间每搬完一块，在这一行末尾追加「新落点」。全表 239 行（2026-12-14 那一轮填齐 238 行，2026-12-15 审计按旧版代码补 5.24 一行），第五格只有四种写法，四档按 A / B / C / D 记：
+第三列是 PRD 落点（第几册第几节），不是代码路径。重构期间每搬完一块，在这一行末尾追加「新落点」。全表 240 行（2026-12-14 那一轮填齐 238 行，2026-12-15 审计按旧版代码补 5.24 一行，同日恢复旧版的上行汇报行为再补 5.25 一行），第五格只有四种写法，四档按 A / B / C / D 记：
 
 - **A 本仓已有**：写文件与函数（`packages/sdk/src/...ts` 的 `xxx`），要能手点到；判据落在哪一套尺子上写得下的，补一句。
 - **B 客户端**：写「由 `cli` 仓承担：本仓给 `<过程名>` 或 `<流上的那一片>`」。过程名必须是本仓真有的那一条（`packages/sdk/src/**/procedures.ts`），流上的片必须是 `session/updates.ts` 里真发的那一片。
@@ -32,13 +32,13 @@
 | 二、agent | 25 | 2 | 2 |
 | 三、两条阈值 | 17 | 1 | 0 |
 | 四、交接 | 28 | 1 | 2 |
-| 五、能力 | 24 | 0 | 2 |
+| 五、能力 | 25 | 0 | 2 |
 | 六、内置工具 | 35 | 0 | 5 |
 | 七、附件 | 17 | 1 | 1 |
 | 八、客户端 | 29 | 0 | 2 |
 | 九、宿主运维 | 21 | 0 | 5 |
 | 十、stdio 与钩子 | 20 | 0 | 4 |
-| 合计 | 239 | 5 | 31 |
+| 合计 | 240 | 5 | 31 |
 
 ## 一、会话：建立、命名、置顶、撤回、删除、重启后的样子
 
@@ -190,7 +190,9 @@
 | 5.23 | 需要登录授权的服务器（OAuth）字段留着，但配了也连不上 —— 不假装支持。 | `reference/agents/packages/sdk/src/scope/plugins/mcp/discover.ts:27-31`（`oauth` 原样带上）；`reference/agents/packages/host/src/modules/config/mcp.ts:262-266`（同一判据） | 3.3（「需要登录授权的服务器（OAuth）还没做：字段留着，配了也连不上，别假装支持」） | `packages/sdk/src/mcp/records.ts` 的 `McpServer.oauth`（原样带着）+ `packages/sdk/src/mcp/discover.ts:203`、`:214`（`oauth` 读进来、不解释内容，配了也连不上） |
 | 5.24 | 模型调用一个不存在的工具时，宿主回给它一句引导，不交回内核那句默认文案：配了 MCP 且 `call_mcp_tool` 可用就引向它、配了 MCP 但那把工具被权限关了就说清是权限的事、没配 MCP 只说这个工具不存在。 | `reference/agents/packages/sdk/src/agent-plugins/UnknownToolHintPlugin.ts:1-53` | 缺（PRD 全册没有这一条）；出处只有旧版代码，按 `prd/00-frame.md` 硬规矩 1「代码里真跑」算存量 | `packages/sdk/src/plugins/unknown-tool-hint/index.ts`（挂 `app.pipeline("unknownTool")`，装在 `packages/host/src/index.ts` 的 `PRODUCT_PLUGINS` 里）。判词：存量行为，本轮补记 —— 这一行原先漏了，审计时按旧版代码补回来 |
 
-本节 24 行（2026-12-14 那一轮数的是 23 行，2026-12-15 审计补 5.24 一行 —— 它在那之前整行漏了）；`⚠️已改口` 0 行；盘点时的 PRD 缺口 2 行（5.22 未连接服务器的展示与「重新启用读哪一层」、5.11 交接表单与 MCP 表单同形）；另有 2 处 PRD 与 reference 相反（5.7 退避重连、5.10 的「题只由宿主内部产生」措辞），建议订正而不是当存量搬。
+| 5.25 | 被别的会话开出来的子会话每说完一段话，宿主把这一轮那条回答（正文原样、不截断）投给创建它的那段会话，落进那边的收件箱与历史；同一条回答只投一次。四种情形不投：这一段的行已经不在了、它不是子会话（`lineage` 为空 —— 它的收件人是人，也就是屏幕）、这一轮没有文本回答（只调了工具）、这条回答已经投过。投不出去只有一种（创建它的那段不在了），那时只记一行日志、不抛。 | `reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:453`（`reportAnswer`；入口是同文件 `:290` 的 `if (fact.type === "idle") this.reportAnswer(fact.sessionId)`） | 缺（`prd/` 三册没有这一条）；出处只有旧版代码，按 `prd/00-frame.md` 硬规矩 1「代码里真跑」算存量 | 落点：`packages/sdk/src/session/Sessions.ts` 的 `reported`（去重账，键是那一条回答自己的 id）、`Sessions.reportAnswer()`（由 `bootstrap()` 第 ⑤ 步那句 `session.agent.on("idle", …)` 挂上）、`Sessions.post()`（回执的 `owned` 一格说「这一段是不是我开的」）、`packages/sdk/src/session/excerpt.ts` 的 `lastAssistantAnswer()`（要 id 的那一份）、`packages/sdk/src/plugins/peer-sessions/peerSessionTools.ts`（四把工具的 description 与回执文案分两支说）。用例：`packages/sdk/src/plugins/peer-sessions/peerSessions.test.ts` 六条。判词：旧版真跑过、上一轮（`a610df0a`）误删、本轮按 `00-frame.md` 硬规矩 1 恢复 |
+
+本节 25 行（2026-12-14 那一轮数的是 23 行，2026-12-15 审计补 5.24 一行 —— 它在那之前整行漏了，同日恢复旧版的上行汇报行为再补 5.25 一行）；`⚠️已改口` 0 行；盘点时的 PRD 缺口 2 行（5.22 未连接服务器的展示与「重新启用读哪一层」、5.11 交接表单与 MCP 表单同形）；另有 2 处 PRD 与 reference 相反（5.7 退避重连、5.10 的「题只由宿主内部产生」措辞），建议订正而不是当存量搬。
 
 ## 六、二十二把内置工具：逐条语义、输出上限、媒体、投递优先级
 

@@ -74,6 +74,7 @@
 | 23 | `packages/sdk/src/session/Sessions.ts:517-535` `announceToWatchers` | 看整张表的听众抛错 → 只写 stderr | 列表页此后与库不一致（那一段的名字／模型／置顶停在上一拍），没人知道 | 内核那一档有 `observer-failed`（`core/Agent.ts:666-676`），这一档没有：走同一条出口（`events.emit` 一条 + 通知域），不是 stderr | 中 |
 | 24 | `packages/sdk/src/definition/reload.ts:90-102` `announce` | `definitions.changed` 的订阅者抛错 → 只写 stderr | 同一个毛病：这件事报给谁、谁没收到，只有进程日志知道 | 同 23：一个 `observer-threw` 之类的事件 + 通知域 | 中 |
 | 25 | `packages/sdk/src/session/Sessions.ts:349-362` `liveIfAssembled` | 装配失败（活物那个 promise 已经 reject）→ 交 `undefined` + 一行 stderr | `setModel` / `applyInterruptStrategies` 照旧回成功：行改了、活物没换上，调用方以为生效了 | `setModel` 那一格抛 `internal` / `session-not-assembled`（「这一段会话没装起来（{reason}）；行已经改了，下一次唤醒按新模型起」）；`applyInterruptStrategies` 那一条是「走过整张表」的，可以留跳过，但要把它折进回执的计数里说明 | 中 |
+| 26 | `packages/sdk/src/session/Sessions.ts:1592-1619` `reportAnswer` | 下级会话的回答投不出去（`sent.ok === false`）或投递本身抛错 → stderr | 父会话永远等不到那个子任务的结论，而子会话那边看起来一切正常 | 进通知域：码 `peer-answer-undelivered`，句「会话「{child}」的回答没送到「{owner}」：{reason}」 | 中 |
 | 27 | `packages/sdk/src/session/Session.ts:355-370` `inbox-taken` 的销账 catch | 取件之后删库里那几行排队账失败 → stderr | 库里那几行还是「没被取走」的样子：下一次装载把它们放回队列，同一句话再跑一遍（副作用、钱、写盘都再来一次） | 进通知域：码 `inbox-drop-failed`，句「这一段有 {n} 条已经取走的排队账没销掉：重启之后它们可能再跑一遍」 | 中 |
 | 28 | `packages/sdk/src/session/Session.ts:465-480` `message-removed` 的删行 catch | 删库失败 → stderr + 返回（这一片也不发） | 记忆、库、界面三处此后对不上；这一段下一次装载会把一条已经作废的工具结果装回来 | 进通知域：码 `ledger-delete-failed`；这一片仍然不该发（注释里那一句是对的），但「库里多一行」得有人说出来 | 中 |
 | 29 | `packages/sdk/src/session/title.ts:52-66` `autoTitle` | 起名没成（`outcome.why` 那两档）或抛错 → 只写 stderr | 一次起名没成，名字还是旧的；用户不知道「自动起名」这一格到底跑没跑 | `retitle` 已经把两档折进 `TitleOutcome` —— 后台这一层不该再把它压成 stderr：进通知域（码 `title-failed`），或者由调用方读 `outcome` | 中 |
@@ -110,11 +111,14 @@
 > （支持 Files API 的端点同样收 base64），失败不该变成用户可见的错误；而「这一份没省下来」不是
 > 静静吞掉的 —— `app.log.warn` 那一行点名了哪一份素材、哪台端点、端点回了什么（含状态码）。
 >
-> 原来第 26 条（`reportAnswer` 投不出去只写 stderr）随「上行自动汇报」整条链一起作废：子会话说完
-> 一段话**不会**自动报给开它的那段会话（`prd/06-peer.md`「发出去就完了，要结果就靠对方也投一条
-> 回来」、`prd/04-session.md`「谁想要答案自己看」、`prd/00-frame.md` 硬规矩 5「通信只有投递，禁止
-> 等」；`TRD.md`「血缘只用于展示」）。没有那一趟投递，也就没有「投不出去该报给谁」这件事 ——
-> 想知道对方说了什么走 `read_session_status`（那是一条查询，出错有它自己的出口）。编号留空、不重排。
+> 第 26 条（`reportAnswer` 投不出去只写 stderr）：今日（2026-12-15）随「上行自动汇报」整条链被当成
+> 我们自己发明的机制作废过一次（`a610df0a`），**同日按需求恢复并填回原来那个空号** —— 旧版真跑过
+> （`reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:453`，入口是同文件 `:290` 的 `idle` 那一拍），
+> 按 `dev-docs/prd/00-frame.md` 硬规矩 1「代码里真跑也算旧需求的出处」是存量行为（与第 38 条同一处置）。
+> 行号跟到今天的树（`Sessions.reportAnswer`，代码在 `Sessions.ts:1592-1619`），判词不变：投不出去仍然
+> 只落 stderr、没有出口；而「上级不在是唯一允许丢一条回答的情形」是旧版就有的边界，**不因此改成抛**。
+> 与这一条冲突的那两句（`TRD.md` §5.2-4 末句与 `prd/06-peer.md:17` 的「血缘只用于展示」）记在
+> `CONFORMANCE.md` 第五节之二第 15 条，要仓主裁。
 
 ---
 

@@ -1,18 +1,24 @@
 /**
- * 对等会话的投递那一格：**投递照旧，回音不会自己回来**，而「它说了什么」仍然看得到。
+ * 对等会话那一格：**子会话答完之后，那一条回答自己回到创建它的那段会话**，而投给别人的会话不会；
+ * `read_session_status` 照样看得见「它说了什么」。
  *
- * 断的是双向，两边都要钉住 —— 只断「不会自动回来」的话，删掉一次投递与删掉一条能力在这里分不开：
+ * 两边都要钉住 —— 只钉「会自己回来」的话，把投递写成「投给谁都回来」在这里看不出来：
  *
- * - **不会自己回来**：下级会话答完之后，上级的排队区里一条都没有、历史里也没有那句话，上级没有
- *   因此多跑一轮。一句话的出处是 `prd/06-peer.md`：「平级会话之间通信靠投递消息，禁止等待。发出去
- *   就完了，要结果就靠对方也投一条回来」；`prd/04-session.md`：「谁想要答案自己看；想要对方回话，
- *   等对方自己回」；`TRD.md`：「血缘只用于展示」。血缘（`lineage`）是展示，不是路由表。
- * - **仍然看得到**：上级用 `read_session_status` 看一次，就能看到它答了什么（`lastMessage`）。
- *   这一把工具与那份摘要一直都在 —— 删掉的是宿主替它回话的那一次投递，不是这条能力。
+ * - **会自己回来**：子会话答完一轮（`idle` 那一拍），这一轮那条回答由宿主投给创建它的那段会话
+ *   （`Sessions.reportAnswer`）。旧版真跑过：`reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:453`
+ *   的 `reportAnswer`，挂同一条事实流上（`:290` 的 `if (fact.type === "idle")`）—— 按
+ *   `dev-docs/prd/00-frame.md` 硬规矩 1（「旧版需求只认两件事：代码里真跑，或 `docs/zh/*.md` 明写」）
+ *   这是存量行为。一条回答只投一次，判据是那一条回答自己的 id、不是正文：正文一样的第二句照样要投。
+ * - **投给别人的会话不会**：`post_message` 投给一段不是我开的会话，它的回答回给它自己的上级；并且
+ *   不是子会话（`lineage === null`）的那一段压根没有可投的人。
+ * - **仍然看得到**：`read_session_status` 的 `lastMessage` 一直都在（`lastAssistantExcerpt`），这一问
+ *   是观测不是等待 —— 问完它不会因此多跑一轮。
+ * - **投不出去只有一种**：创建它的那一段不在了。那时不抛，只记一行英文 warn（读它的人不存在，
+ *   那是唯一允许丢一条回答的情形）。
  *
- * 台面是真的 `App`（真的 `Sessions`、真的两个执行体、真的投递与装配），只有模型是一台进程内的
- * 替身：它把收到的每一趟请求记一笔、每趟只回一句话。于是「上级有没有被多叫一轮」这一格是数得
- * 出来的（`replying.calls`），不靠猜。
+ * 台面是真的 `App`（真的 `Sessions`、真的执行体、真的投递与装配），只有模型是一台进程内的替身：
+ * 它把收到的每一趟请求记一笔、每趟回一句话（`replying.silent` 一立就一个字都不说 —— 用来造
+ * 「这一轮没有文本回答」与「再回到 `idle` 时历史末尾还是那一条已经投过的回答」）。
  */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -40,8 +46,10 @@ const REPLY = "下级把活干完了";
 
 /** 用例这一侧拿捏那台替身的手柄（模型由 `resolveModel` 按族名现造，用例手里没有它的引用） */
 const replying = {
-  /** 几趟请求进来过 —— 「上级有没有被多叫一轮」这一格数的就是它 */
+  /** 几趟请求进来过 —— 「上级有没有因为这一句多跑一轮」这一格数的就是它 */
   calls: 0,
+  /** 立着的时候一个字都不说：这一轮没有文本回答 */
+  silent: false,
 };
 
 /** 一台进程内的模型：收到请求就回一句正文 */
@@ -59,6 +67,7 @@ class ReplyingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }>
   ): AsyncIterable<AgentNS.Delta> {
     init?.onopen?.();
     replying.calls += 1;
+    if (replying.silent) return;
     yield { content: REPLY };
   }
 
@@ -92,8 +101,13 @@ const REPLY_CONFIG = {
 /** 这一份用例起过的那几台：`afterEach` 逐个收会话、删临时目录 */
 const opened: { readonly root: string; readonly app: App }[] = [];
 
+/** 这一份用例记下来的进程日志（`app.log.warn`）：「投不出去只记一行」那一格数的就是它 */
+let warns: string[] = [];
+
 afterEach(async () => {
   replying.calls = 0;
+  replying.silent = false;
+  warns = [];
   for (const one of opened.splice(0)) {
     await one.app.sessions.closeAll();
     await rm(one.root, { recursive: true, force: true });
@@ -104,6 +118,8 @@ afterEach(async () => {
 async function bench(): Promise<{
   readonly app: App;
   readonly cwd: string;
+  /** 项目那一行：用例要自己建一段会话时挂给它 */
+  readonly workspaceId: string;
   /** 上级那一段：它是人建的（`lineage === null`），下级会话由它开出来 */
   readonly parent: string;
 }> {
@@ -135,7 +151,7 @@ async function bench(): Promise<{
     config: { read: async () => REPLY_CONFIG, write: async () => {} },
     paths,
     seed: testSeed(),
-    log: { warn: () => undefined, error: () => undefined },
+    log: { warn: (line) => warns.push(line), error: () => undefined },
   });
   await app.config.reload();
   await app.definitions.load();
@@ -146,7 +162,7 @@ async function bench(): Promise<{
   // 名字自己起：自动起名会在这一批跑完之后另发一次请求，把「第几趟」搅乱
   app.sessions.patch(row.id, { name: "上级会话", nameSource: "user" });
   await app.sessions.wake(row.id);
-  return { app, cwd, parent: row.id };
+  return { app, cwd, workspaceId: workspace.id, parent: row.id };
 }
 
 /** 这一段此刻在库里的那几行（按序） */
@@ -161,7 +177,32 @@ function answersOf(app: App, sessionId: string): MessageRow[] {
   );
 }
 
-/** 「那一句落地之后，再等一段」：删掉的那次投递若还在，这段时间里它一定已经投到并跑完一轮了 */
+/** 别人投进这一段的那几行：回答回话落地的就是这几行，来源标着是谁说的 */
+function arrivalsOf(app: App, sessionId: string): MessageRow[] {
+  return rowsOf(app, sessionId).filter((message) => message.source?.kind === "agent");
+}
+
+/**
+ * 这一行是不是「那一段说了什么」那一句：内核在投递时给正文加了一行来源注释（「这条消息来自 X
+ * 自动推送」），回答本身原样跟在后面 —— 不截断、不加包装（截断等于替它改口）。
+ */
+function saysAnswer(row: MessageRow | undefined, label: string): boolean {
+  const content = typeof row?.content === "string" ? row.content : "";
+  return content.includes(`这条消息来自 ${label}`) && content.endsWith(`\n${REPLY}`);
+}
+
+/** 等这一段回到 `idle`（这一批跑完、排队区真空）—— 「这一轮结束了」那个时刻 */
+async function idleAgain(app: App, sessionId: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const status = await app.sessions.statusOf(sessionId);
+    if (status.found && status.alive && status.status === "idle") return;
+    if (Date.now() > deadline) throw new Error(`等了 10s：会话「${sessionId}」还没回到 idle`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+/** 「那一句落地之后，再等一段」：那条投递若还在路上，这段时间里它一定已经投到并跑完一轮了 */
 async function settle(): Promise<void> {
   await new Promise((done) => setTimeout(done, 200));
 }
@@ -179,44 +220,60 @@ async function delegate(app: App, cwd: string, parent: string): Promise<string> 
   return answer.sessionId;
 }
 
-describe("对等会话：投递照旧，回音不会自己回来", () => {
-  it("下级答完之后上级什么都没收到：那一句不自己回来，投一句话过去照旧送到", async () => {
+/** 从 `from` 给 `to` 投一句话；交回 `post_message` 那一份回执（原样 JSON） */
+async function post(
+  app: App,
+  cwd: string,
+  from: string,
+  to: string,
+  content: string,
+): Promise<Record<string, unknown>> {
+  const tool = createPeerSessionTools(app.sessions).find((one) => one.name === POST_MESSAGE_TOOL);
+  if (tool === undefined) throw new Error("`post_message` 没有造出来");
+  const sent = await tool.call({ sessionId: to, content }, toolContext({ cwd, sessionId: from }));
+  return JSON.parse(String(sent)) as Record<string, unknown>;
+}
+
+describe("下级答完之后，那条回答自己回到创建它的那段会话", () => {
+  it("下级答完一轮：那条回答落进上级的历史，同一条回答不再投第二遍，正文一样的第二句照样要投", async () => {
     const { app, cwd, parent } = await bench();
 
     // ① 派活：`create_session` 建一段下级会话，并把那句 prompt 投进去
     const child = await delegate(app, cwd, parent);
     await until(() => answersOf(app, child).length === 1, "下级答完第一句");
-    replying.calls = 0;
 
-    // ② 回音不会自己回来：那句回答没有被投给开它的那段会话
+    // ② 那一条回答自己回来：落在上级的历史里，来源标着是谁说的（`{ kind: "agent", label }`）
+    await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
+    const arrival = arrivalsOf(app, parent)[0];
+    expect(saysAnswer(arrival, "干活的")).toBe(true);
+    expect(arrival?.source).toEqual({ kind: "agent", label: "干活的" });
+    // 它是排队区里的一句话，不是一条落库就完了的记录：上级因此真的多跑了一轮
+    await until(() => answersOf(app, parent).length === 1, "上级答完那一轮");
+
+    // ③ 同一条回答不投第二遍：下级这一轮一个字都没说，回到 `idle` 时历史末尾还是那一条
+    replying.silent = true;
+    const quiet = await post(app, cwd, parent, child, "再说一句，但不用说话");
+    expect(quiet).toMatchObject({ accepted: true, owned: true });
+    await idleAgain(app, child);
     await settle();
-    expect(replying.calls).toBe(0);
-    expect(app.store.inbox.listBySession(parent)).toEqual([]);
-    expect(rowsOf(app, parent)).toEqual([]);
+    expect(arrivalsOf(app, parent)).toHaveLength(1);
+    expect(warns).toEqual([]);
 
-    // ③ 投递照旧：上级再投一句话过去，它照旧收下、照旧会去干（`post_message` 这一格没动）
-    const post = createPeerSessionTools(app.sessions).find((one) => one.name === POST_MESSAGE_TOOL);
-    if (post === undefined) throw new Error("`post_message` 没有造出来");
-    const sent = await post.call(
-      { sessionId: child, content: "再补一句：换个说法" },
-      toolContext({ cwd, sessionId: parent }),
-    );
-    expect(JSON.parse(String(sent))).toMatchObject({ accepted: true });
-    await until(() => answersOf(app, child).length === 2, "下级答完投给它的第二句");
-
-    // ④ 第二句答完之后，上级仍然什么都没收到（回执里也没有「会回来」那一格可说）
-    replying.calls = 0;
-    await settle();
-    expect(replying.calls).toBe(0);
-    expect(app.store.inbox.listBySession(parent)).toEqual([]);
-    expect(rowsOf(app, parent)).toEqual([]);
+    // ④ 判据是那一条回答自己的 id、不是正文：下级再答一句一模一样的正文，照样要投给上级
+    replying.silent = false;
+    const again = await post(app, cwd, parent, child, "再答一句");
+    expect(again).toMatchObject({ accepted: true, owned: true });
+    await until(() => answersOf(app, child).length === 2, "下级答完第二句");
+    await until(() => arrivalsOf(app, parent).length === 2, "上级收到第二句");
+    expect(saysAnswer(arrivalsOf(app, parent)[1], "干活的")).toBe(true);
   });
 
-  it("上级用 `read_session_status` 一眼就看得见它答了什么", async () => {
+  it("上级用 `read_session_status` 照样看得见它答了什么（这一问只是观测，不是等）", async () => {
     const { app, cwd, parent } = await bench();
 
     const child = await delegate(app, cwd, parent);
     await until(() => answersOf(app, child).length === 1, "下级答完第一句");
+    await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
 
     const status = createPeerSessionTools(app.sessions).find(
       (one) => one.name === READ_SESSION_STATUS_TOOL,
@@ -230,8 +287,99 @@ describe("对等会话：投递照旧，回音不会自己回来", () => {
     expect(answer.label).toBe("干活的");
     // 它答了什么：这一格就是「谁想要答案自己看」那一句里的「看」
     expect(answer.lastMessage).toBe(REPLY);
-    // 这一问是观测，不是等待：问完它不会因此多跑一轮，上级也没有因此被叫醒
+    // 这一问是观测，不是等待：问完它不会因此多跑一轮，上级也没有因此再收到一句
+    await settle();
     expect(answersOf(app, child).length).toBe(1);
-    expect(rowsOf(app, parent)).toEqual([]);
+    expect(arrivalsOf(app, parent)).toHaveLength(1);
+  });
+
+  it("不是子会话（`lineage === null`）不往上投：投给这样一段，回音不会回来", async () => {
+    const { app, cwd, workspaceId, parent } = await bench();
+
+    // 另一段用户建的会话（`lineage === null`）：它的收件人是人，也就是屏幕，没有一个上级可投
+    const other = app.sessions.create({ workspaceId, agentId: "default" });
+    app.sessions.patch(other.id, { name: "另一段会话", nameSource: "user" });
+    await app.sessions.wake(other.id);
+
+    // 上级投一句话过去，它答了一句
+    const sent = await post(app, cwd, parent, other.id, "说句话");
+    expect(sent).toMatchObject({ accepted: true, owned: false });
+    await until(() => answersOf(app, other.id).length === 1, "那一段答完一句");
+    await settle();
+
+    // 它答的那一句没有被投给任何一段：上级的历史与排队区里都没有它
+    expect(arrivalsOf(app, parent)).toEqual([]);
+    expect(app.store.inbox.listBySession(parent)).toEqual([]);
+    // 也没有谁来报「投不出去」：它不是子会话，压根没有第二个人可投
+    expect(warns).toEqual([]);
+  });
+
+  it("这一轮没有文本回答（只调了工具）不投，也不记日志", async () => {
+    const { app, cwd, parent } = await bench();
+
+    // 替身一个字都不说：历史里没有一条取得出正文的 assistant 消息（与「只调了工具、没说话」
+    // 走的是同一个判据 —— `lastAssistantAnswer` 交 `null`）
+    replying.silent = true;
+    const child = await delegate(app, cwd, parent);
+    await idleAgain(app, child);
+    await settle();
+
+    expect(arrivalsOf(app, parent)).toEqual([]);
+    expect(warns).toEqual([]);
+  });
+
+  it("上级不在：不抛，只记一行英文 warn", async () => {
+    const { app, cwd, parent } = await bench();
+
+    const child = await delegate(app, cwd, parent);
+    await until(() => answersOf(app, child).length === 1, "下级答完第一句");
+    // 上级被删掉：它的行不在了，也没有活物
+    await app.sessions.delete(parent);
+
+    // 下级再说一句 —— 这一轮答完要投给一个不存在的上级
+    const live = await app.sessions.wake(child);
+    live.push({ content: "上级已经不在了，这一句还答不答" });
+    await until(() => answersOf(app, child).length === 2, "下级又答了一句");
+
+    // 投不出去只有一种：读它的人不存在。那是唯一允许丢一条回答的情形，所以只记一行、不抛
+    await until(
+      () => warns.some((line) => line.includes("was not delivered to its owner")),
+      "那一行 warn",
+    );
+    const missed = warns.filter((line) => line.includes("was not delivered to its owner"));
+    expect(missed).toHaveLength(1);
+    expect(missed[0]).toContain(child);
+    expect(missed[0]).toContain(parent);
+    expect(missed[0]).toContain("gone");
+  });
+
+  it("`post_message` 的回执说清那一段是不是我开的：两支的回音不一样", async () => {
+    const { app, cwd, workspaceId, parent } = await bench();
+
+    // 我开的那一段：`owned: true`，回执说「它答完之后那条回答会投回我这里」
+    const child = await delegate(app, cwd, parent);
+    await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
+    const mine = await post(app, cwd, parent, child, "再补一句：换个说法");
+    expect(mine).toMatchObject({ accepted: true, owned: true });
+    expect(String(mine.hint)).toContain("its answer comes back to me on its own");
+
+    // 别人开的那一段：`owned: false`，它的回答回给开它的那段，不长我这里
+    const owner = app.sessions.create({ workspaceId, agentId: "default" });
+    app.sessions.patch(owner.id, { name: "开它的那段", nameSource: "user" });
+    await app.sessions.wake(owner.id);
+    const sibling = app.sessions.create({ workspaceId, agentId: "default", lineage: owner.id });
+    app.sessions.patch(sibling.id, { name: "别人开的", nameSource: "user" });
+    await app.sessions.wake(sibling.id);
+
+    const theirs = await post(app, cwd, parent, sibling.id, "说句话");
+    expect(theirs).toMatchObject({ accepted: true, owned: false });
+    expect(String(theirs.hint)).toContain("nothing comes back to me on its own");
+
+    // 它答的那一句落在开它的那段（`owner`）身上；上级这边收到的都是自己那一段孩子投回来的
+    await until(() => arrivalsOf(app, owner.id).length === 1, "开它的那段收到它那一句");
+    await settle();
+    expect(saysAnswer(arrivalsOf(app, owner.id)[0], "别人开的")).toBe(true);
+    expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "别人开的"))).toEqual([]);
+    expect(arrivalsOf(app, parent).every((row) => saysAnswer(row, "干活的"))).toBe(true);
   });
 });

@@ -17,7 +17,7 @@ import { describe, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
 import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../store/Store.js";
-import { lastAssistantExcerpt } from "./excerpt.js";
+import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
 import type {
   PeerSessionCreated,
   PeerSessionPosted,
@@ -232,6 +232,24 @@ function assetIdsIn(messages: readonly { content?: AgentNS.MessageContent }[]): 
 
 export class Sessions {
   private readonly live = new Map<string, Promise<Session>>();
+
+  /**
+   * 已经投给创建者的那几条回答：键是回答自己的消息 id。
+   *
+   * 为什么是 id、不是正文：两次回答内容相同时正文一模一样，按正文判会把第二句吞掉。
+   *
+   * 为什么只有 id（而不是「会话 → 最近一条」）：要答的那一问就是「**这一条**回答报过没有」，
+   * 而回答的身份是它自己的 id —— 一张只装 id 的表就是那一问本身，没有第二种读法。按会话记
+   * 「最近一条」的话，子会话被 `rewind()` 撤到更早之后，再回到 `idle` 时 `lastAssistantAnswer`
+   * 读到的是上一条已经报过的回答，而那一格记着的是被撤掉的那一条，同一句话会再投一遍。
+   *
+   * 为什么不必在 `delete()` 里摘：键不是会话，是那一条回答的 id —— 它不会被重用、也不会被
+   * 另一条顶掉，删掉那段会话留下的只是几串再也没人会比到的 id。代价是按「投过的回答数」长，
+   * 不按会话数长（一条回答一条格式化 id）。放在 `Sessions` 上、不放 `Session` 上：活物会被
+   * `forget`（销毁与删除会话都会），表跟着活物一起丢的话，同一段回答在活物被拆掉之后重建时
+   * 会被再投一次。
+   */
+  private readonly reported = new Set<string>();
 
   /**
    * 这几段此刻在交接：键是会话 id，值是**这一趟的取消口**。
@@ -1015,9 +1033,8 @@ export class Sessions {
    * 住了才投。绝不「先 wake 再 push」—— 那会把用户关掉的会话连人带队列一起拉回来（叫醒只能
    * 是显式动作，见 {@link wakeForPeer}）。
    *
-   * 投递不看关系：它只问目标在不在、活不活，不问两段会话是什么关系。回执也只说当场定得下的
-   * 那一件（收下了）：会不会有回音不是这一次调用能定下的事，两段会话的血缘也不决定它
-   * （`prd/06-peer.md`：「发出去就完了，要结果就靠对方也投一条回来」）。
+   * 投递不看关系：它只问目标在不在、活不活，不问两段会话是什么关系。回执里的 `owned` 是唯一
+   * 一件与关系有关的事：它说「这一段的回答会不会自己回到我这里」（见 {@link reportAnswer}）。
    *
    * 信封直接给内核（不经线上过程）：
    * - `priority: "high"`：只有 high 会在内循环「工具轮跑完」那个边界被取走；low 要等这一批全部
@@ -1054,7 +1071,9 @@ export class Sessions {
       return { ok: false, reason: refused };
     }
 
-    return { ok: true };
+    // `owned` 说的是「这一段是不是我开的」：我开的，它的回答会自动回给我；不是我开的，它的
+    // 回答回给它自己的上级，这句话投到了也带不回回音
+    return { ok: true, owned: this.row(input.to)?.lineage === input.from };
   }
 
   /**
@@ -1409,7 +1428,7 @@ export class Sessions {
    * 造一个活物：解析模型、把这个目录装一遍、造执行体、装回历史，最后起内核那一趟外循环。
    * 装配是每次唤醒现算的一个值：模型的事实、定义上那两列、形态看血缘。
    *
-   * 六步的先后是这一段的全部要点，换一步都会错：
+   * 七步的先后是这一段的全部要点，换一步都会错：
    * ① 两种东西先装上：核心路径那几颗（素材出网，见下面）与插件中间件那一折（`app.pipelines` 里
    *    按阶段登记的链）—— 晚于起跑的话，第一批取件已经在没有钩子的状态下跑完了；
    * ② 历史逐条 `append`、③ 还没被取走的那几条 `restore` 回队列 —— 记忆先就位，不会有一批在
@@ -1417,8 +1436,10 @@ export class Sessions {
    *    最前面，② 装上去的历史因此接在它后面；
    * ④ 挂上所有订阅 —— 排在 ② 之前的话，装载历史会对着还没有客户端的状态推一遍 `user_message`；
    *    订阅只观察，一拍都不驱动；
-   * ⑤ 重装要关回去的那两道闸（`SessionGates`，只有 `restart()` 会交进来）；
-   * ⑥ `agent.start()` 一次，**不 await**：那一趟外循环（取件与收口）到这个会话终结才 resolve，
+   * ⑤ 挂上上行汇报（`idle` 那一拍把这一轮那条回答投给创建它的那段会话，见 {@link reportAnswer}）
+   *    —— 同样排在起跑之前，理由同 ④（`idle` 是「这一批真的跑完了」那个时刻，订阅它不驱动任何一拍）；
+   * ⑥ 重装要关回去的那两道闸（`SessionGates`，只有 `restart()` 会交进来）；
+   * ⑦ `agent.start()` 一次，**不 await**：那一趟外循环（取件与收口）到这个会话终结才 resolve，
    *    等它等于把唤醒堵在整段会话上。
    *
    * 插件只有这一处装（`agent.use`）：装第二个地方，同一个 agent 上就有两套钩子各判各的。
@@ -1527,14 +1548,17 @@ export class Sessions {
     else session.restore();
     // ④ 订阅（只观察）：排在装历史之后，装载那几条不推给还不存在的客户端
     session.attach();
-    // ⑤ 起跑之前先把两道闸按重装那一刻的样子关上（见 `SessionGates`）：外循环在起步后的第一拍就
+    // ⑤ 上行汇报：这一段每说完一段话，把这一轮那条回答投给开它的那段会话
+    //（订阅只观察，一拍都不驱动；挂在 `idle` 上是因为它就是「这一批真的跑完了」那个时刻）
+    session.agent.on("idle", () => this.reportAnswer(session));
+    // ⑥ 起跑之前先把两道闸按重装那一刻的样子关上（见 `SessionGates`）：外循环在起步后的第一拍就
     // 把第一批取走了，晚一步就成了一段「按了暂停却自己跑起来」的会话。平唤醒不给这一格
     const gates = options?.gates;
     if (gates !== undefined) {
       if (gates.outputPaused) session.agent.pauseInboxOutput();
       if (gates.inputPaused) session.agent.pauseInboxInput();
     }
-    // ⑥ 外循环起一次；返回的 promise 到终结才 resolve，这里不等它
+    // ⑦ 外循环起一次；返回的 promise 到终结才 resolve，这里不等它
     void session.agent.start();
     // 「这一段活着了」也是列表页要看见的一格（视图上的 `alive`）：它从装配成功这一刻起变成 true，而
     // 这一格不经过行写口。叫在这一句之后（`start()` 不等它，起跑是后台那一趟）：那一片的行是发片时
@@ -1542,6 +1566,55 @@ export class Sessions {
     // 订阅另叫一声（`Session.attach()`），同一拍里两片说的是不同的事，不重复
     this.noteRuntime(id);
     return session;
+  }
+
+  /**
+   * 把一段子会话刚说完的那一段话投给创建它的那段会话 —— 整个模型里唯一一条由宿主发起的上行投递。
+   *
+   * 为什么会有这条回话：一段被别的会话开出来的会话，它的收件人是**开它的那一段**（`lineage`；最上面
+   * 那段会话没有创建者，它的收件人是人，也就是屏幕）。中间没有第二个人去取，于是「它说完了」这件事得
+   * 由宿主送到——旧版真跑过（`reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:453`，挂同一条
+   * 事实流上：`:290` 那一句 `if (fact.type === "idle") this.reportAnswer(fact.sessionId)`），今天按
+   * `dev-docs/prd/00-frame.md` 硬规矩 1「旧版需求只认两件事：代码里真跑，或 docs/zh 明写」是存量行为。
+   *
+   * 它不看这条回答原本回复谁：一段会话的每句话都是对它的上级说的。因此「记得汇报」不依赖对子会话
+   * 提出任何要求，它记不记得都不影响这句话能否送到。**投递本身不看关系**（硬规矩 6）：这条路不挡
+   * 谁给谁投，也不给谁发通行证，它只是把「这一段说给它的开者」那一次送达做掉。
+   *
+   * 四种情况不报：这一段的行已经不在了（删了）；它不是子会话（`lineage === null`）；这一轮没有文本
+   * 回答（只调了工具）；这条回答已经投过（见 {@link reported}）。投不出去只有一种：创建它的那一段
+   * 不在了（没被唤醒，或者已经销毁）—— 那是唯一允许丢一条回答的情形，因为读它的人不存在，所以
+   * **只记一行日志、不抛**。
+   *
+   * 转发原文，不截断、不加包装：上级需要的就是它说了什么，而「谁说的」已经在来源里标明
+   * （`{ kind: "agent", label }`，见 {@link post}）。
+   */
+  private reportAnswer(session: Session): void {
+    const owner = this.row(session.id)?.lineage;
+    if (owner === undefined || owner === null) return;
+
+    const answer = lastAssistantAnswer(session.agent.messages);
+    if (answer === null) return;
+    // 先记再投：投递是异步的，若在投出去之后再记，两条 `idle` 挨得很近时会把同一段回答投两遍
+    if (this.reported.has(answer.id)) return;
+    this.reported.add(answer.id);
+
+    void this.post({ from: session.id, to: owner, content: answer.text })
+      .then((sent) => {
+        if (sent.ok) return;
+        // 投不出去只有一种：上级不在（没被唤醒，或者已经销毁）。这是唯一允许丢弃一条回答的
+        // 情况，因为读它的人不存在
+        this.app.log.warn(
+          `An answer of session "${session.id}" was not delivered to its owner "${owner}": ${sent.reason}`,
+        );
+      })
+      // 投递过程本身出错（比如读名字时存储报错）：这条路径没有人等结果，不接住会成为一个未处理的
+      // rejection，进而把进程带走
+      .catch((cause: unknown) => {
+        this.app.log.warn(
+          `An answer of session "${session.id}" could not be posted: ${describe(cause)}`,
+        );
+      });
   }
 
   /**

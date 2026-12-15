@@ -14,25 +14,29 @@
   the same promise back), and each hit used to attach its own `catch`, so a single failure pushed two
   identical `handoff_failed` notices. The notice is now attached to the trip itself (`reportOnce` in
   `plugins/handoff/Auto.ts`), keyed on that promise: one trip, one notice.
+- **A child session's answer comes back to the session that created it — restored, 2026-12-15.** The
+  old host did this (`reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:453`, hung on the
+  same `idle` fact at `:290`) and `dev-docs/prd/00-frame.md` rule 1 counts code that really ran as
+  a source of requirements, so it is back: on `idle`, the host posts that turn's answer (the text as
+  it was written, untruncated) to the session that created this one — once per answer, keyed on the
+  answer's own message id and never on its text — and logs one `warn` line when that creator is
+  gone. Four cases report nothing: the session row is gone, the session was not opened by another
+  session (`lineage === null`, its reader is the human), the turn produced no text answer, or that
+  answer was already reported. The four peer-session tools now say two cases instead of one: a
+  session I created answers me on its own — `post_message` returns `{ accepted: true, owned: true }`
+  and every answer it gives is delivered to me as a message from it, nothing to poll and nothing it
+  has to remember; a session I did not create answers the session that created it, not me
+  (`owned: false`) — nothing comes back on my side, `read_session_status` is how I see what it
+  said, and a reply has to be asked for in the message itself. Delivery still promises nothing
+  about the future: whether or when that session acts on a message is not promised, and that the
+  answer comes back is a fact about the mechanism, not a promise that it answers. Nothing on the
+  host's procedure surface changes: `owned` lives only in a model-facing tool result.
 
 ### Removed
 
 - **`Forms.ask()`** — the non-awaitable "hang a form, wait for nobody" entry. Both places that ask
   for a form (the handoff question and MCP elicitation) wait for an answer, so nothing ever called
   it; `Forms.askAwaitable` is now the only way to hang a form, and that is what the class documents.
-- **The host no longer posts a child session's answer back to the session that created it, and the
-  four peer-session tools no longer promise that it will.** Whoever opened a session used to get
-  every answer it produced as an incoming message, and `post_message` answered `owned` (whether the
-  target is one the caller created) as the test for "the reply comes back to me on its own". Both
-  are gone. Communication is delivery only — post the message and be done with it; a result comes
-  back when the other side posts one (`prd/06-peer.md`), waiting is never part of it
-  (`prd/00-frame.md` rule 5), and lineage is for display, not for routing (`TRD.md`). Affects the
-  four tools (`create_session` / `post_message` / `read_session_status` / `wake_session`):
-  `post_message` now answers `{ accepted: true }` and nothing else on success, and the description
-  plus the result text of all four say what is true — nothing arrives on its own, `read_session_status`
-  is how you see what a session said, and a reply has to be asked for in the message itself.
-  Nothing on the host's procedure surface changes: `owned` only ever lived in a model-facing tool
-  result. What the child session said is still readable — `read_session_status` is a single check.
 
 ## [2.0.0-alpha.11] - 2026-12-09
 
