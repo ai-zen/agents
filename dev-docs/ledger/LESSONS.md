@@ -279,4 +279,5 @@ SSE 解析、tRPC over WS 的帧、ACP 的 JSON-RPC 帧与方法表，全部手�
 
 - **按路径提交之前先 `git diff -- <那个文件>` 看一眼里面有没有不是你写的改动。** 有就换手段（`git hash-object -w` + `git update-index --cacheinfo` 只把那一个 blob 放进索引，再不带 pathspec 地 `git commit`），或者等对方先提交。
 - 已经误带了：**不要 amend / rebase**（几路同时写时改历史的代价大于一笔脏的），补一笔把它退回去，并在提交信息里写清哪一笔、退了什么。
+- **第三种形态**（同一天又碰上）：为了只提自己那几处而**手工构造树**（临时索引 / `hash-object` / `update-index`）时，**父提交要用当时的 `HEAD`** —— 用了旧 `HEAD` 就会把别人刚落库的改动当成「本地改动」一起盖掉。补救可以用 `git update-ref <ref> <new> <expected-old>`（带期望旧值，不覆盖对方的提交）退回去重造。**提交完立刻 `git diff --stat <真正的旧 HEAD> HEAD` 核一遍只含自己的文件**；只要那行里出现不是你改的东西，就是碰了别人的。
 
