@@ -45,6 +45,7 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
+import type { ConfigEndpoint } from "../../config/Config.js";
 import { imageSectionOf } from "../../asset/records.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { Mcp } from "./Mcp.js";
@@ -196,8 +197,9 @@ export class CallMcpTool implements Tool {
   readonly description =
     "Call a tool exposed by a connected MCP server. " +
     "Large text output is written to disk and only a head/tail preview is returned; images, " +
-    "audio and other media are preserved: uploaded and referenced by file_id when the " +
-    "endpoint supports the Files API, otherwise inlined as base64.";
+    "audio and other media are preserved: an image is stored as an asset of this machine and " +
+    "reaches the model as a file_id block when the endpoint supports the Files API (uploaded " +
+    "once, when the asset is stored) or inlined as base64 otherwise; other media is inlined as base64.";
   readonly parameters: AgentNS.ToolParameters = {
     type: "object",
     properties: {
@@ -249,7 +251,7 @@ export class CallMcpTool implements Tool {
 
     try {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
-      const media = mediaOf(ctx);
+      const media = mediaOf(ctx, this.deps);
       const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
       // 这一段会话压在账上：服务器中途要人填表时，表挂在它名下（`McpElicitation.ts`）。
       // `ctx.sessionId` 是空的（一次性执行体、被派出去的子 Agent）时压的是一个空格 —— 于是那张表
@@ -340,7 +342,7 @@ export class GetMcpTaskResultTool implements Tool {
     try {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
       const outcome = await bridge.getResult(taskId);
-      return await outcomeToContent(outcome, this.deps, mediaOf(ctx));
+      return await outcomeToContent(outcome, this.deps, mediaOf(ctx, this.deps));
     } catch (cause) {
       return `❌ Failed to get the result of task "${taskId}" on "${serverName}": ${describe(cause)}`;
     }
@@ -484,7 +486,7 @@ async function outcomeToContent(
 export class ReadMcpResourceTool implements Tool {
   readonly name = READ_MCP_RESOURCE_TOOL;
   readonly description =
-    "Read a resource (document, data, image, or a skill's SKILL.md and its files) from a connected MCP server. Text is returned as-is; images and other media are uploaded (file_id) or inlined as base64 depending on endpoint capabilities, and are never dropped.";
+    "Read a resource (document, data, image, or a skill's SKILL.md and its files) from a connected MCP server. Text is returned as-is; an image is stored as an asset of this machine and reaches the model as a file_id block when the endpoint supports the Files API (uploaded once, when the asset is stored) or inlined as base64 otherwise; other media is inlined as base64, and nothing is dropped.";
   readonly parameters: AgentNS.ToolParameters = {
     type: "object",
     properties: {
@@ -533,7 +535,7 @@ export class ReadMcpResourceTool implements Tool {
       );
 
       const contents: readonly unknown[] = result?.contents ?? [];
-      const media = mediaOf(ctx);
+      const media = mediaOf(ctx, this.deps);
       // 与 `call_mcp_tool` 同一套映射：文本归一为 `text` 块，媒体按素材域 / 内联那一支处置
       const sections = await Promise.all(
         contents.map((item) => resourceSection(item, this.deps, media)),
@@ -563,14 +565,27 @@ async function callResultToContent(
   return await contentOf(CALL_MCP_TOOL, sections, raw, deps);
 }
 
-/** 媒体转换要的两件事：字节落进哪儿（素材域）、这个模型收不收图 */
+/**
+ * 媒体转换要的那三件事：这个模型收不收图、当前端点、这一段会话的标识。
+ *
+ * `endpoint` 是**当前端点**（`ctx.agent.model.endpointId` → 配置里那一台，含 `capabilities.filesApi`）：
+ * 它给 `Assets.put` 用来决定「这一张落地时传不传」。`undefined` = 此刻不知道端点 —— 不猜一台，素材
+ * 照样落域，只是不传、不记，出网内联（`Assets.put` 那个判据）。
+ */
 interface MediaContext {
   readonly model: ModelDeclaration | undefined;
+  readonly endpoint: ConfigEndpoint | undefined;
+  readonly providerSessionId: string | undefined;
 }
 
-/** 当前这次调用该按哪个模型处理媒体（`ctx.agent.model` 的声明现读） */
-function mediaOf(ctx: ToolCallContext): MediaContext {
-  return { model: ctx.agent?.model?.declaration };
+/** 当前这次调用该按哪个模型、哪台端点处理媒体（`ctx.agent.model` 与配置现读，不抄进工具实例） */
+function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
+  const endpointId = ctx.agent?.model?.endpointId;
+  return {
+    model: ctx.agent?.model?.declaration,
+    endpoint: endpointId === undefined ? undefined : deps.config.endpoint(endpointId),
+    providerSessionId: ctx.sessionId,
+  };
 }
 
 /** MIME → 文件名后缀（仅用于给那一份字节一个好名字） */
@@ -616,7 +631,15 @@ async function mediaSection(
   }
 
   try {
-    const row = deps.assets.put(base64Bytes(data), { mime, name: filename });
+    const row = await deps.assets.put(base64Bytes(data), {
+      mime,
+      name: filename,
+      // 当前端点与这一段会话的标识：这一张图落地的同一步就把上传做完（端点认 Files API 时）
+      ...(media.endpoint === undefined ? {} : { endpoint: media.endpoint }),
+      ...(media.providerSessionId === undefined
+        ? {}
+        : { providerSessionId: media.providerSessionId }),
+    });
     return imageSectionOf(row);
   } catch (cause) {
     return { type: "text", text: `[media] Failed to convert (${mime}): ${describe(cause)}` };

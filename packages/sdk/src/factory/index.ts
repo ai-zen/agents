@@ -22,7 +22,7 @@
  *
  * 1. **这里只有文档，没有运行时对象。** 每一份都是「将要落进 JSON 的那个对象」本身：播种把它写进
  *    数据根，托管同步拿它去合并，客户端「恢复出厂」拿它去比对。所以字段名与形状照**文件**那一版
- *    写（`endpointId`、`modelName`、`providerSessionHeader` 这些），不是内存里 `Config` 读出来的
+ *    写（`endpointId`、`modelName`、`capabilities.filesApi` 这些），不是内存里 `Config` 读出来的
  *    那几格。只有一处按旧版的写法写：定义的 `permissions`（四维各一格），本仓的 `permissionsOf`
  *    认这一种，见下面那一处的注释。
  * 2. **谁也不许就地改这些常量。** 要拿去用的，一律先 `factoryDocuments()` 要一份副本 —— 同步那
@@ -79,7 +79,11 @@ const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
     name: "DeepSeek",
     apiKey: "",
     baseUrl: "https://api.deepseek.com/v1",
-    description: "DeepSeek API endpoint",
+    description:
+      "DeepSeek API endpoint (supports the Files API: local files are uploaded and then referenced by file_id)",
+    // 唯一声明了 Files API 能力的出厂端点；其余端点本地文件走 base64 内联。
+    // 判断依据是能力位而非端点 id，用户自建端点只要声明即可享受上传。
+    capabilities: { filesApi: true },
   },
   OPENCODE_GO_ENDPOINT,
 ];

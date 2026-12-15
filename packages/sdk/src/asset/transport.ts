@@ -48,11 +48,14 @@
  * 每一段先查那张表（`Assets.fileIdOf`，`§7` 那两份内存状态之一，按 `(资产, 端点)`）：查到就发
  * `{ type: "file", file_id }`，没有就退回 base64。`TRD.md §7` 明写要这两条并列，所以两条都在。
  *
- * **那张表今天没有写入者**：上传那一趟按 `§7` 不做（「不补传、不判断端点认不认 Files API、也没有
- * 降级路径」），产出侧也还没人把结论写进去。于是这里查到的总是 `undefined`，每一段都走 base64。
- * 这不是降级，是没有第二条路：支持 Files API 的端点同样收 base64（同一句 `§7`）。
+ * **这一片只查表、不传也不补传**：结论是**产生 assetId 那一步**写的（`Assets.put`：字节就在手上，
+ * 当前端点认 Files API 就当场传一次，拿到 `fileId` 写内存与库两行）——那个「当前端点」在这一片里
+ * 只是 `agent.model.endpointId`，产出的那几处各自递进去。唤醒也只把已有的结论载进内存
+ * （`Assets.remember`），**不补传**。于是换一台端点（那一对没记过）就是查不到 → base64：`§7` 那句
+ * 「不补传」按这个意思守，它与需求（见 `CONFORMANCE.md` 第五节之二第 12 条）不矛盾的是这一半。
  *
- * 两个不变量因此保住：**查表是同步的**（出网路上一次 IO 都没有），以及**没有 `file_id` 也发得出**。
+ * 两个不变量因此保住：**查表是同步的**（出网路上一次 IO 都没有，也不发任何请求），以及**没有
+ * `file_id` 也发得出**（支持 Files API 的端点同样收 base64）。
  */
 import type { AgentNS, AgentHooks, InnerLoopContext } from "@ai-zen/agents-core";
 
@@ -83,8 +86,9 @@ export function assetTransportHooks(deps: AssetTransportDeps): AgentHooks {
       // 的记录表负责的是「不重复上传」，这里是「不重复编码」，理由同一个 —— 一次请求里同一份字节
       // 只该有一个出网形状）
       const encoded = new Map<string, string>();
-      // 这一台端点上如果这份素材已经有 `file_id`，出网就发那个 id 而不是整份字节。那一格今天
-      // 没有写入者（不发上传），所以拿到的总是 `undefined`，下面一律走 base64
+      // 这一台端点上如果这份素材已经有 `file_id`，出网就发那个 id 而不是整份字节。那一格是**产出
+      // 那一刻**写下的（`Assets.put`，端点认 Files API 时传了一次）或唤醒时载回来的（`Assets.remember`）；
+      // 没记过就是 `undefined`，下面走 base64
       const endpointId = agent.model.endpointId;
 
       for (const message of request.messages) {
@@ -144,7 +148,7 @@ function wireSectionOf(
   }
 
   // 这一台端点上已经有 `file_id`：发那个 id（省请求体，端点也更快）。查表是纯内存、同步的
-  //（那张表今天没有写入者，所以下一句总是走不到），出网这条路上因此仍然一次 IO 都没有
+  //（结论写在产生素材那一刻，见 `Assets.put`），出网这条路上因此一次 IO 都没有
   if (endpointId !== undefined) {
     const fileId = deps.assets.fileIdOf(block.assetId, endpointId);
     if (fileId !== undefined) return { type: "file", file_id: fileId };

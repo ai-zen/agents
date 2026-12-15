@@ -126,11 +126,17 @@ export function assetHandlers(app: App): HandlersOf<typeof assetProcedures> {
      * 超限与落域两件事都在这里，顺序就是旧版那一份：先按 base64 量体积、超了报错（什么都不落），
      * 再把字节交给素材域（摘要做 id、同一份字节只有一行、字节进字节通道、宽高现量）。
      *
+     * **这一条路上不给端点**（`endpoint: undefined`）：入参只有 `base64` / `mime` / `name`，没有
+     * 哪一段会话、也就没有哪一台端点（这一条是 JSON 通道、契约又冻着形状，不能为它多长一格）。
+     * 按「此刻不知道端点 → 不传、不记，出网内联」那个判据，粘贴上来的图在这一步不传：它落地时
+     * 还没有一段会话认领它，出网那一刻才按那一段的模型查表（`prd/09-attachments.md`：「能复用就
+     * 复用、换端点就内联、都不行才上传一次」—— 那个「都不行」就是这个）。
+     *
      * 拒绝是 `invalid-params` / `asset-too-large`，句子里带两个数：这一张多少字节、上限多少字节。
      * 这两个数也从 `details` 出去 —— 客户端要据此写「这一张 6.1MB，最多 4MB」这类话，而不是从
      * 一句成品句子里再拆一遍。
      */
-    "asset.upload": ({ base64, mime, name }) => {
+    "asset.upload": async ({ base64, mime, name }) => {
       const bytes = base64ByteLength(base64);
       if (bytes > MAX_ASSET_BYTES) {
         throw new HostError(
@@ -143,7 +149,7 @@ export function assetHandlers(app: App): HandlersOf<typeof assetProcedures> {
       }
 
       return {
-        asset: app.assets.put(Buffer.from(base64, "base64"), {
+        asset: await app.assets.put(Buffer.from(base64, "base64"), {
           mime,
           // 客户端给的两档「没有名字」都不带这一格：行上没有名字，不是名字叫 null
           ...(name === undefined || name === null ? {} : { name }),

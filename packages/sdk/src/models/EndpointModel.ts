@@ -158,8 +158,8 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
 
   /**
    * 一份素材块背后那份字节此刻怎么发：查得到 `file_id` 就发它，查不到就把字节拼成 base64。
-   * 支持 Files API 的端点同样收 base64，所以这一步永远有解：不补传、不判端点认不认 Files API、
-   * 也没有降级路径 —— 多一条分支就多一种「这台端点上能发、那台发不出」的差别。
+   * 这一拍只查表，不传也不补传：结论是**产生 assetId 那一步**写的（`Assets.put`），支持 Files API 的
+   * 端点同样收 base64，所以这一步永远有解、也不需要多一条分支。
    * 这里会出什么错：字节不在就静默跳过这一块，模型看不见那张图却照常作答，读起来像它看过。
    */
   protected wireAsset(block: AgentNS.AssetImageSection): WireAsset {

@@ -111,8 +111,11 @@ export interface ConfigModel {
 /**
  * `endpoints` 里的一条：地址与钥匙在这里，模型条目只认它的 id。
  *
- * 这一条上没有「能力」那种格子：一台上支持什么不由配置声明（`TRD.md §7`：不补传、不判断端点
- * 认不认 Files API、也没有降级路径）。多写的那几格不报错也不生效 —— 只挑认得的格，认不出的一格
+ * `capabilities` 是端点的能力声明（今天是唯一一格 `filesApi`）：产出侧在**产生 assetId 的那一刻**
+ * 要问一句「这一份字节传给这台端点、还是出网时内联 base64」，问的就是它（`Assets.put`）。它随配置
+ * 文档走（`normalize.ts` 只补整体缺失、不覆盖），出厂清单里该家端点写了 `true`（今天只有 deepseek）。
+ * **缺省是 `false`**：格子里没写就是「这台端点不认 Files API」，不是「先猜它认、不成再退」——
+ * 猜错的那一趟会把一份字节上传到一个不存在的 `/files` 上。多写的键不报错也不生效，认不出的一格
  * 记一行（`readEndpoint`）。
  */
 export interface ConfigEndpoint {
@@ -121,6 +124,8 @@ export interface ConfigEndpoint {
   readonly apiKey: string;
   readonly baseUrl: string;
   readonly description: string;
+  /** 端点能力：认不认 Files API（`POST {baseUrl}/files` 换 `file_id`，之后每条请求只带那个 id） */
+  readonly capabilities: EndpointCapabilities;
   /**
    * 用户自己写在端点上的那几格请求头（字符串字典）。
    *
@@ -142,6 +147,16 @@ export interface ConfigEndpoint {
    * `providerSessionHeaderOf`。
    */
   readonly providerSessionHeader?: string;
+}
+
+/**
+ * 端点的能力声明：今天是唯一一格 —— 这家端点认不认 Files API。
+ *
+ * 这一格是「上传还是内联」的**唯一判据**（`Assets.put` 只读它）。它不由代码按端点 id 猜：同一家
+ * 服务方的不同部署、代理后面那一层都可能不认 `/files`，所以由配置说了算，缺省 `false`。
+ */
+export interface EndpointCapabilities {
+  readonly filesApi: boolean;
 }
 
 /** 一条模型条目连同它指向的那个端点：两者都在才算这一条可用 */
@@ -183,7 +198,7 @@ export interface InterruptStrategies {
 
 export class Config {
   private models = new Map<string, ConfigModel>();
-  private endpoints = new Map<string, ConfigEndpoint>();
+  private endpointMap = new Map<string, ConfigEndpoint>();
   private imageModelsValue: readonly ConfigImageModel[] = [];
   private defaultModelId: string | null = null;
   private defaultImageModelId: string | null = null;
@@ -243,7 +258,7 @@ export class Config {
     }
 
     this.models = models;
-    this.endpoints = endpoints;
+    this.endpointMap = endpoints;
     this.document = document;
     this.imageModelsValue = asArray(document.imageModels)
       .map((item) => readImageModel(item, this.log))
@@ -386,6 +401,17 @@ export class Config {
   }
 
   /**
+   * 配置里现有的全部端点，按文件里的次序。
+   *
+   * 今天只有一个读者：素材域唤醒那一刻按现有端点逐个问一句「这一份在这一台上有结论吗」
+   * （`Assets.remember` —— 结论的键是 `(assetId, endpointId)` 两格，而唤醒那一处只交得来素材 id）。
+   * 问的是库里已经写下的那一格，不是猜哪一台会用到它。
+   */
+  get endpoints(): readonly ConfigEndpoint[] {
+    return [...this.endpointMap.values()];
+  }
+
+  /**
    * 按 id 取一个端点。
    *
    * 文本模型那一侧不用它（`model()` 把模型与端点一起交回，解析只能经过那里）；图片模型没有解析这一
@@ -393,7 +419,7 @@ export class Config {
    * 刻打到一个空地址上去，工具那句错会带上端点名与型号，比这里悄悄给 `undefined` 说得清。
    */
   endpoint(id: string): ConfigEndpoint | undefined {
-    return this.endpoints.get(id);
+    return this.endpointMap.get(id);
   }
 
   /**
@@ -500,7 +526,7 @@ export class Config {
   model(id: string): ConfigModelWithEndpoint | undefined {
     const model = this.models.get(id);
     if (model === undefined) return undefined;
-    const endpoint = this.endpoints.get(model.endpointId);
+    const endpoint = this.endpointMap.get(model.endpointId);
     if (endpoint === undefined || endpoint.baseUrl === "") return undefined;
     return { model, endpoint };
   }
@@ -606,6 +632,7 @@ const ENDPOINT_FIELDS = [
   "apiKey",
   "baseUrl",
   "description",
+  "capabilities",
   "headers",
   "providerSessionHeader",
 ] as const;
@@ -628,6 +655,8 @@ function readEndpoint(value: unknown, at: number, log: Log): ConfigEndpoint | un
     apiKey: typeof raw.apiKey === "string" ? raw.apiKey : "",
     baseUrl: textOf(raw.baseUrl) ?? "",
     description: textOf(raw.description) ?? "",
+    // 缺格与写坏都是 `false`：那一格是「这台端点认 Files API」的肯定话，没有说就是没有
+    capabilities: { filesApi: asRecord(raw.capabilities).filesApi === true },
     headers: endpointHeadersOf(raw.headers, id, log),
     ...(providerSessionHeader === undefined ? {} : { providerSessionHeader }),
   };

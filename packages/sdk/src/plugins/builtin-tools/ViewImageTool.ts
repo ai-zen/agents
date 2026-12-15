@@ -82,7 +82,17 @@ export class ViewImageTool implements Tool {
 
     try {
       const bytes = await readFile(filePath);
-      const row = this.deps.assets.put(bytes, { mime, name: basename(filePath) });
+      // 当前端点：这一把工具在哪个模型手里跑，它指向哪台端点。`ctx.agent?.model?.endpointId` 是配置里
+      // 那条模型的端点 id，`config.endpoint` 把那一台拿出来（含能力位）；两格任何一格不在就不给 ——
+      // 不知道端点就不传、不记（出网内联），不猜一台
+      const endpointId = ctx.agent?.model?.endpointId;
+      const endpoint = endpointId === undefined ? undefined : this.deps.config.endpoint(endpointId);
+      const row = await this.deps.assets.put(bytes, {
+        mime,
+        name: basename(filePath),
+        ...(endpoint === undefined ? {} : { endpoint }),
+        ...(ctx.sessionId === undefined ? {} : { providerSessionId: ctx.sessionId }),
+      });
       return [imageSectionOf(row)];
     } catch (cause) {
       return describe(cause);

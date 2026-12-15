@@ -140,7 +140,7 @@ export class GenerateImageTool implements Tool {
     const payload = await this.post(endpoint, body, headers, ctx.signal);
     if (typeof payload === "string") return payload;
 
-    return await this.storeOf(payload, imageModel);
+    return await this.storeOf(payload, imageModel, endpoint, ctx.sessionId);
   }
 
   /**
@@ -191,11 +191,17 @@ export class GenerateImageTool implements Tool {
    * 两支都收：`b64_json` 直接解码；只有 `url` 的端点在**这里**把它下回来 —— 本仓的 `view_image`
    * 不收远程地址，把链接交给模型等于交了一份它用不了的东西，而链接本身也不该进历史（会过期）。
    *
+   * 落域时把**当前端点**一并交给素材域（`Assets.put` 的 `endpoint` 那一格）：这一把工具刚刚才把
+   * 请求打到那一台上去，知道是哪一台、不用猜。那一台认 Files API 时，这张图落地的同一步就上传了（字节此刻
+   * 就在手上），之后每一条发给它的请求只带一个 `file_id`（`TRD.md §7` 那张表的产出侧写入口）。
+   *
    * 一个都没拿到就回一句错（旧版同一句：只看 `url` 会把「只回 `b64_json` 的模型」变成假成功）。
    */
   private async storeOf(
     payload: ImagesPayload,
     imageModel: ConfigImageModel,
+    endpoint: ConfigEndpoint,
+    providerSessionId: string | undefined,
   ): Promise<AgentNS.ToolResult> {
     const items = payload.data ?? [];
     const blocks: AgentNS.ContentBlock[] = [];
@@ -212,10 +218,13 @@ export class GenerateImageTool implements Tool {
 
       const mime = imageMime(bytes);
       try {
-        const row = this.deps.assets.put(bytes, {
+        const row = await this.deps.assets.put(bytes, {
           mime,
           // 名字只给界面上那一行看（`AssetRow.name`），落域的键是内容摘要
           name: `generated-${imageModel.id}-${index}.${extensionOf(mime)}`,
+          // 当前端点：这一趟就是打给它那一台（见上面那段注释）
+          endpoint,
+          ...(providerSessionId === undefined ? {} : { providerSessionId }),
         });
         blocks.push(imageSectionOf(row));
       } catch (cause) {
