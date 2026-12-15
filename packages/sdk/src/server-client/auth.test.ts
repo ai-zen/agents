@@ -2,7 +2,7 @@
  * 跨进程真流程：起一台真宿主，看「这条连接上带着的那串令牌认不认」在两端各是什么样。
  *
  * 这是 `TRD.md` §13 要的那一条（起宿主、连上、来回一次），也是这一层唯一一处能证明鉴权真的过线的
- * 地方：`listen()` 那一侧验的是路由器里的闸，这一侧验的是宿主把令牌写进 `run/token.v2`、客户端把它
+ * 地方：`listen()` 那一侧验的是路由器里的闸，这一侧验的是宿主把令牌写进 `v2/run/token`、客户端把它
  * 从同一个数据根读走、交到握手那一帧里、宿主再拿它去凭证域问 —— 中间任何一格接错，真进程上都表现为
  * 「调用不通」，而两边都没有一句别的报错。
  *
@@ -104,7 +104,7 @@ describe("这条连接上的令牌", () => {
     // 句子是宿主那一句成品句：客户端这一侧不重渲染、也不换成 tRPC 那句英文
     expect(clientErrorOf(bare).message).toBe(DENIED);
 
-    // ② 带了、但是空串：客户端那一层交上来的就是一格空串（`run/token.v2` 被清空了的样子）
+    // ② 带了、但是空串：客户端那一层交上来的就是一格空串（`v2/run/token` 被清空了的样子）
     const empty = await connectHostApi(host.url, { token: "" });
     try {
       const error = await failureOf(() => empty.api["host.initialize"].query(undefined));

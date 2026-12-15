@@ -65,7 +65,7 @@ async function testbed(available = true): Promise<Testbed> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({}), write: async () => {} },
+    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
@@ -98,7 +98,7 @@ function service(
 describe("upgrades 这一模块", () => {
   it("pin 先落盘、再请退出；回执仍是 `{ version, restarting: true }`", async () => {
     const root = await mkdtemp(join(tmpdir(), "agents-upgrades-"));
-    const pinFile = join(root, "run", "next-version.v2.json");
+    const pinFile = join(root, "run", "next-version.json");
     const exits: number[] = [];
     /** 请退出那一刻磁盘上是什么：现读一次，不是事后读 —— 事后读证明不了次序 */
     const seenAtExit: (string | undefined)[] = [];
@@ -128,7 +128,7 @@ describe("upgrades 这一模块", () => {
 
   it("拿不到的那一版：`version-not-available`，不退出、不写 pin", async () => {
     const root = await mkdtemp(join(tmpdir(), "agents-upgrades-"));
-    const pinFile = join(root, "run", "next-version.v2.json");
+    const pinFile = join(root, "run", "next-version.json");
     const { upgrades: one, exits } = service(pinFile, { available: false });
 
     try {
@@ -146,7 +146,7 @@ describe("upgrades 这一模块", () => {
 
   it("号不合格：`version-invalid`，一个字节都没写、registry 一次都没问", async () => {
     const root = await mkdtemp(join(tmpdir(), "agents-upgrades-"));
-    const pinFile = join(root, "run", "next-version.v2.json");
+    const pinFile = join(root, "run", "next-version.json");
     /** registry 一次都不该被问到：范围与 tag 在出网之前就该被挡下 */
     let asked = 0;
     const exits: number[] = [];

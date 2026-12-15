@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { testSeed } from "../../../test/bed.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
+import { pathsFor } from "../../host/paths.js";
 import { App, type AppDeps } from "../App.js";
 import { en } from "./en.js";
 
@@ -30,7 +31,9 @@ async function mounted(
   document: Record<string, unknown> = {},
 ): Promise<{ app: App; write: (next: Record<string, unknown>) => Promise<void> }> {
   const root = await mkdtemp(join(tmpdir(), "agents-translator-"));
-  let current = document;
+  // 盘上那一份 `config.json` 是这个用例手写的一份：这一代写下的每一份都带 `"version": 2`
+  // （`app/generation.ts`），少那一格会被拒读 —— 这里就是「盘上怎么写」那一侧
+  let current = { version: 2, ...document };
 
   const deps: AppDeps = {
     store: new MemoryStore(),
@@ -39,15 +42,7 @@ async function mounted(
       read: async () => current,
       write: async () => {},
     },
-    paths: {
-      dataRoot: root,
-      databaseFile: join(root, "db.sqlite"),
-      blobDir: join(root, "blobs"),
-      configFile: join(root, "config.json"),
-      agentsDir: join(root, "agents"),
-      subAgentsDir: join(root, "sub-agents"),
-      homeDir: root,
-    },
+    paths: { ...pathsFor(root), homeDir: root },
     seed: testSeed(),
   };
 
@@ -57,7 +52,7 @@ async function mounted(
   return {
     app,
     write: async (next) => {
-      current = next;
+      current = { version: 2, ...next };
       await app.config.reload();
     },
   };

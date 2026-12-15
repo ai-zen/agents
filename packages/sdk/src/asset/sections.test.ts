@@ -45,6 +45,7 @@ afterEach(async () => {
 
 /** 一份配置：一条端点 + 一条视觉模型 + 全局默认（这一条用例不发真请求，地址指着一个没人听的地方） */
 const CONFIG = {
+  version: 2,
   endpoints: [{ id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
   models: [{ id: "m", endpointId: "ep", modelName: "m", vision: true, tools: false, family: "chat-completions" }],
   defaultModel: "m",

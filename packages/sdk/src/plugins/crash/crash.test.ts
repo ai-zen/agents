@@ -22,6 +22,7 @@ import type { AgentNS, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
+import { pathsFor } from "../../host/paths.js";
 import type { EndpointModelOptions } from "../../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
@@ -93,6 +94,7 @@ MODEL_FAMILIES[BROKEN_FAMILY] = BrokenModel;
 
 /** 一份配置：一条端点 + 一条模型 + 全局默认，三级里第三级指着上面那台替身 */
 const BROKEN_CONFIG = {
+  version: 2,
   endpoints: [{ id: "broken", baseUrl: BROKEN_URL, apiKey: "crash-test" }],
   models: [{ id: "broken", endpointId: "broken", modelName: "broken", family: BROKEN_FAMILY }],
   defaultModel: "broken",
@@ -118,6 +120,7 @@ async function testbed(): Promise<{
   await writeFile(
     join(paths.agentsDir, "default.json"),
     JSON.stringify({
+      version: 2,
       id: "default",
       name: "Crash testbed",
       messages: [{ role: "system", content: "You are the crash testbed assistant." }],
@@ -170,7 +173,8 @@ async function untilAsync(
 describe("崩溃现场", () => {
   it("同一段会话失败两次：同码通知只留一条，且它指的是新的那一份现场", async () => {
     const { app, cwd, dataRoot } = await testbed();
-    const crashDir = join(dataRoot, "logs", "crash");
+    // 现场落在这一代目录下（`<数据根>/v2/logs/crash`）：位置只从 `pathsFor` 拼，用例不自己接一层
+    const crashDir = join(pathsFor(dataRoot).logs, "crash");
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
     // 名字自己起：自动起名会在这一批跑完之后另发一次请求，把「第几次失败」的时序搅乱

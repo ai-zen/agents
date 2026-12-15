@@ -70,6 +70,7 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   await writeFile(
     join(paths.agentsDir, "all-tools.json"),
     JSON.stringify({
+      version: 2,
       id: "all-tools",
       name: "All Tools",
       permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
@@ -78,6 +79,8 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   );
 
   const document: Record<string, unknown> = {
+    // 数据根里那一份 config.json：这一代写下的每一份都带这一格（`app/generation.ts`）
+    version: 2,
     endpoints: [
       { id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" },
     ],

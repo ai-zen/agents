@@ -19,6 +19,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { pathsFor } from "../packages/sdk/dist/host/paths.js";
 import {
   App,
   factoryDocuments,
@@ -76,16 +77,10 @@ function bareApp() {
     seed: factoryDocuments(),
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({}), write: async () => {} },
-    paths: {
-      dataRoot: root,
-      databaseFile: join(root, "ai-zen.v2.db"),
-      blobDir: join(root, "assets"),
-      configFile: join(root, "config.json"),
-      agentsDir: join(root, "agents"),
-      subAgentsDir: join(root, "sub-agents"),
-      homeDir: root,
-    },
+    // 盘上那一份 config.json：这一代写下的每一份都带 "version": 2（app/generation.ts）
+    config: { read: async () => ({ version: 2 }), write: async () => {} },
+    // 数据根下的落点全由 pathsFor 给（这一代在 <数据根>/v2/ 下）
+    paths: { ...pathsFor(root), homeDir: root },
   });
 }
 

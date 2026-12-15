@@ -137,7 +137,7 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     expect(isProcessAlive(at.info.pid)).toBe(true);
 
     // 连得上：握手那一条 query 是 `host.initialize`（入参 void，宿主答得出自己的过程表与三个版本号）。
-    // 令牌就是它自己写进 `run/token.v2` 的那一串（本机实例起来那一趟写的，客户端不手抄）
+    // 令牌就是它自己写进 `v2/run/token` 的那一串（本机实例起来那一趟写的，客户端不手抄）
     const connection = await connectHost(at.info.url, { token: localToken(paths.tokenFile) });
     try {
       await expect(connection.query("host.initialize", undefined)).resolves.toHaveProperty(

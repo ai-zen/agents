@@ -30,6 +30,7 @@ import { subAgents } from "../src/plugins/subagents/index.js";
 import { userTools } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
+import { pathsFor } from "../src/host/paths.js";
 import { wsServe } from "../src/server/ws.js";
 import type { FactoryDocuments } from "../src/app/seed.js";
 import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
@@ -63,17 +64,12 @@ export function stdioServer(
   return { command: process.execPath, args: [fixturePath(name), `--tag=${tag}`] };
 }
 
-/** 一份数据根：五个路径都落在一个临时目录里（`homeDir` 也另起，不去碰真的用户主目录） */
+/**
+ * 一份数据根：所有落点都在 `<root>/data/v2/` 下（`pathsFor` 是唯一出处，用例不自己拼），
+ * `homeDir` 另起（不去碰真的用户主目录）。
+ */
 export function pathsUnder(root: string): Paths {
-  return {
-    dataRoot: join(root, "data"),
-    databaseFile: join(root, "data", "db.sqlite"),
-    blobDir: join(root, "data", "blobs"),
-    configFile: join(root, "data", "config.json"),
-    agentsDir: join(root, "data", "agents"),
-    subAgentsDir: join(root, "data", "sub-agents"),
-    homeDir: join(root, "home"),
-  };
+  return { ...pathsFor(join(root, "data")), homeDir: join(root, "home") };
 }
 
 /** 一个临时目录：用例各用各的，`afterEach` 里删掉 */
@@ -194,7 +190,7 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({}), write: async () => {} },
+    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths,
     seed: testSeed(),
     // 用例台面要能起服务（`server-client`、`app/Plugin` 那两条用例真的绑一个端口）：交的是产品那一份

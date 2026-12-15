@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 
 import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
+import { pathsFor } from "../packages/sdk/dist/host/paths.js";
 import { startFake } from "./fake.mjs";
 import {
   App,
@@ -56,7 +57,10 @@ import { sessionUpdateFrameSchema, sessionUpdates } from "../packages/sdk/dist/s
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_ROOT = "/tmp/vslice-root";
 const PROJECT_DIR = resolve(DATA_ROOT, "proj");
-const DATABASE_FILE = resolve(DATA_ROOT, "ai-zen.v2.db");
+// 数据根下的每一个落点都从 `pathsFor` 取（`packages/sdk/src/host/paths.ts`）：这一代的落点全在
+// `<数据根>/v2/` 下，脚本不自己接那一层
+const DATA_PATHS = pathsFor(DATA_ROOT);
+const DATABASE_FILE = DATA_PATHS.databaseFile;
 
 /**
  * 这一次运行装哪些插件：与 `packages/host` 那一份清单同一组、同一序。
@@ -76,15 +80,17 @@ const HOST_PLUGINS = [
 
 /** 第十段自己的一份数据根：它的配置与定义不能与前九段那份库混在一起 */
 const MODEL_ROOT = "/tmp/vslice-root-model";
-const MODEL_CONFIG_FILE = resolve(MODEL_ROOT, "config.json");
-const MODEL_AGENT_FILE = resolve(MODEL_ROOT, "agents", "agent-a.json");
+const MODEL_PATHS = pathsFor(MODEL_ROOT);
+const MODEL_CONFIG_FILE = MODEL_PATHS.configFile;
+const MODEL_AGENT_FILE = resolve(MODEL_PATHS.agentsDir, "agent-a.json");
 /** 第十段的两条模型：不同的 id 才看得出这一行走的是哪一级 */
 const MODEL_A = "vslice-model-a";
 const MODEL_B = "vslice-model-b";
 /** 第十一段自己的数据根：两条 modelName 不同的模型，换模型前后的请求体才分得出来 */
 const EDIT_ROOT = "/tmp/vslice-root-edit";
 const EDIT_PROJECT_DIR = resolve(EDIT_ROOT, "proj");
-const EDIT_CONFIG_FILE = resolve(EDIT_ROOT, "config.json");
+const EDIT_PATHS = pathsFor(EDIT_ROOT);
+const EDIT_CONFIG_FILE = EDIT_PATHS.configFile;
 const EDIT_MODEL_A = "edit-model-a";
 const EDIT_MODEL_B = "edit-model-b";
 /** 两条模型出网时用的名字：与配置里的 id 不同，才能证明换的是执行体手里那一台 */
@@ -94,7 +100,8 @@ const REPLY = "你好，这是第一句。";
 /** 第十二段自己的数据根与假端点：起名那几次请求要按序回不同的东西，共用一台会把队列搅乱 */
 const TITLE_ROOT = "/tmp/vslice-root-title";
 const TITLE_PROJECT_DIR = resolve(TITLE_ROOT, "proj");
-const TITLE_CONFIG_FILE = resolve(TITLE_ROOT, "config.json");
+const TITLE_PATHS = pathsFor(TITLE_ROOT);
+const TITLE_CONFIG_FILE = TITLE_PATHS.configFile;
 const TITLE_MODEL = "title-model";
 /** 假端点回的三个标题：一个带引号与句末标点、一个带书名号、一个什么都当不成名字 */
 const TITLE_ANSWER_A = "“会话起名的第一版标题。”";
@@ -105,18 +112,21 @@ const TITLE_ANSWER_BAD = "……";
 /** 第十三段自己的数据根：撤回要动库里那几行，与前面几段那份库分开放 */
 const REWIND_ROOT = "/tmp/vslice-root-rewind";
 const REWIND_PROJECT_DIR = resolve(REWIND_ROOT, "proj");
-const REWIND_CONFIG_FILE = resolve(REWIND_ROOT, "config.json");
+const REWIND_PATHS = pathsFor(REWIND_ROOT);
+const REWIND_CONFIG_FILE = REWIND_PATHS.configFile;
 const REWIND_MODEL = "rewind-model";
 /** 第十四段自己的数据根：删项目要连带删它名下的会话，与前面几段那份库分开放 */
 const CASCADE_ROOT = "/tmp/vslice-root-cascade";
 const CASCADE_PROJECT_DIR = resolve(CASCADE_ROOT, "proj");
-const CASCADE_CONFIG_FILE = resolve(CASCADE_ROOT, "config.json");
+const CASCADE_PATHS = pathsFor(CASCADE_ROOT);
+const CASCADE_CONFIG_FILE = CASCADE_PATHS.configFile;
 const CASCADE_MODEL = "cascade-model";
 /** 第十五段自己的数据根：素材与字节的回收，与前面几段那些库分开放 */
 const ASSET_ROOT = "/tmp/vslice-root-asset";
 const ASSET_PROJECT_DIR = resolve(ASSET_ROOT, "proj");
-const ASSET_CONFIG_FILE = resolve(ASSET_ROOT, "config.json");
-const ASSET_AGENT_FILE = resolve(ASSET_ROOT, "agents", "asset-agent.json");
+const ASSET_PATHS = pathsFor(ASSET_ROOT);
+const ASSET_CONFIG_FILE = ASSET_PATHS.configFile;
+const ASSET_AGENT_FILE = resolve(ASSET_PATHS.agentsDir, "asset-agent.json");
 const ASSET_AGENT_ID = "asset-agent";
 const ASSET_MODEL = "asset-model";
 const ASSET_PICTURE = resolve(ASSET_PROJECT_DIR, "picture.png");
@@ -128,30 +138,35 @@ const ASSET_PNG = Buffer.from(
 /** 第十六段自己的数据根：一轮卡在端点上时再投一句，看状态那一格给的是什么 */
 const STATE_ROOT = "/tmp/vslice-root-state";
 const STATE_PROJECT_DIR = resolve(STATE_ROOT, "proj");
-const STATE_CONFIG_FILE = resolve(STATE_ROOT, "config.json");
+const STATE_PATHS = pathsFor(STATE_ROOT);
+const STATE_CONFIG_FILE = STATE_PATHS.configFile;
 const STATE_MODEL = "state-model";
 /** 第十八段自己的数据根：通知要跨一次宿主重启读回来，与前面几段那些库分开放 */
 const NOTICE_ROOT = "/tmp/vslice-root-notice";
 const NOTICE_PROJECT_DIR = resolve(NOTICE_ROOT, "proj");
-const NOTICE_CONFIG_FILE = resolve(NOTICE_ROOT, "config.json");
-const NOTICE_DATABASE_FILE = resolve(NOTICE_ROOT, "ai-zen.v2.db");
+const NOTICE_PATHS = pathsFor(NOTICE_ROOT);
+const NOTICE_CONFIG_FILE = NOTICE_PATHS.configFile;
+const NOTICE_DATABASE_FILE = NOTICE_PATHS.databaseFile;
 const NOTICE_MODEL = "notice-model";
 /** 第十九段自己的数据根：硬线要在真宿主里拦一次，与前面几段那些库分开放 */
 const GUARD_ROOT = "/tmp/vslice-root-guard";
 const GUARD_PROJECT_DIR = resolve(GUARD_ROOT, "proj");
-const GUARD_CONFIG_FILE = resolve(GUARD_ROOT, "config.json");
-const GUARD_AGENT_FILE = resolve(GUARD_ROOT, "agents", "guarded-agent.json");
+const GUARD_PATHS = pathsFor(GUARD_ROOT);
+const GUARD_CONFIG_FILE = GUARD_PATHS.configFile;
+const GUARD_AGENT_FILE = resolve(GUARD_PATHS.agentsDir, "guarded-agent.json");
 const GUARD_AGENT_ID = "guarded-agent";
 const GUARD_MODEL = "guard-model";
 /** 第二十段自己的数据根：队列的账要跨重启读回来 */
 const INBOX_ROOT = "/tmp/vslice-root-inbox";
 const INBOX_PROJECT_DIR = resolve(INBOX_ROOT, "proj");
-const INBOX_CONFIG_FILE = resolve(INBOX_ROOT, "config.json");
+const INBOX_PATHS = pathsFor(INBOX_ROOT);
+const INBOX_CONFIG_FILE = INBOX_PATHS.configFile;
 const INBOX_MODEL = "inbox-model";
 /** 第二十一段自己的数据根：一条声明了档位表的模型，与一条一条都没声明的 */
 const LEVELS_ROOT = "/tmp/vslice-root-levels";
 const LEVELS_PROJECT_DIR = resolve(LEVELS_ROOT, "proj");
-const LEVELS_CONFIG_FILE = resolve(LEVELS_ROOT, "config.json");
+const LEVELS_PATHS = pathsFor(LEVELS_ROOT);
+const LEVELS_CONFIG_FILE = LEVELS_PATHS.configFile;
 const LEVELS_MODEL = "levels-model";
 const PLAIN_MODEL = "plain-model";
 /** 那条模型声明的三档：合法值报一个，非法值拿一个它没有的 */
@@ -159,7 +174,8 @@ const LEVELS = ["off", "low", "high"];
 /** 第二十二段自己的数据根：一条带工具调用、推理与用量的回话，与前面几段那些库分开放 */
 const WHOLE_ROOT = "/tmp/vslice-root-whole";
 const WHOLE_PROJECT_DIR = resolve(WHOLE_ROOT, "proj");
-const WHOLE_CONFIG_FILE = resolve(WHOLE_ROOT, "config.json");
+const WHOLE_PATHS = pathsFor(WHOLE_ROOT);
+const WHOLE_CONFIG_FILE = WHOLE_PATHS.configFile;
 const WHOLE_MODEL = "whole-model";
 /** 剧本里那条工具调用：名字取得刻意不存在，未知工具也会落一条 `role: "tool"` 的结果 */
 const CALL_ID = "whole-call-1";
@@ -229,13 +245,15 @@ async function failureOf(call) {
  * 不写 `defaultAgent`：出厂播种会把它建出来，`normalize` 按出厂那份补齐。
  */
 function seedHostConfig(dir, baseUrl) {
-  const file = resolve(dir, "config.json");
+  const file = pathsFor(dir).configFile;
   if (existsSync(file)) return;
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dirname(file), { recursive: true });
   writeFileSync(
     file,
     `${JSON.stringify(
       {
+        // 数据根里那一份 config.json：这一代写下的每一份都带这一格（`app/generation.ts`）
+        version: 2,
         language: "zh",
         // 自动起名要单独发一次请求（`session/title.ts`），那会打乱「两句各跑一轮」那几段的请求计数：
         // 那几段判的是投递与队列，不是命名。命名本身由第十二段用自己那份配置单独验。
@@ -320,7 +338,7 @@ function startHost(baseUrl, dataRoot = DATA_ROOT) {
 
 /**
  * 连一台宿主的那一条客户端：这一版每一条连接、每一次调用都要带令牌（`TRD.md` 附录 B 的
- * `unauthorized`）。本机实例的令牌由宿主自己在起来那一趟写进 `<数据根>/run/token.v2`
+ * `unauthorized`）。本机实例的令牌由宿主自己在起来那一趟写进 `<数据根>/v2/run/token`
  * （`packages/host/src/cli.ts` 的 `ensureLocalToken`），客户端从同一个数据根读走它 —— 这个脚本
  * 站在客户端那一侧，读法就与 ACP 那一侧相同（一样是 `readFileSync` 之后 `trim`）。
  *
@@ -328,7 +346,7 @@ function startHost(baseUrl, dataRoot = DATA_ROOT) {
  * 换来的是「令牌无效」，而那与这一串本身不对长得一模一样。
  */
 function wsClientOf(url, dataRoot = DATA_ROOT) {
-  const token = readFileSync(resolve(dataRoot, "run", "token.v2"), "utf8").trim();
+  const token = readFileSync(pathsFor(dataRoot).tokenFile, "utf8").trim();
   return createWSClient({ url, connectionParams: { token } });
 }
 
@@ -356,6 +374,7 @@ async function writeJson(file, value) {
 async function writeModelRoot(baseUrl, options) {
   const endpointId = "vslice-endpoint";
   await writeJson(MODEL_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -377,6 +396,7 @@ async function writeModelRoot(baseUrl, options) {
     language: "zh",
   });
   await writeJson(MODEL_AGENT_FILE, {
+    version: 2,
     id: "agent-a",
     name: "Agent A",
     description: "An agent bound to its own model",
@@ -400,6 +420,7 @@ async function writeModelRoot(baseUrl, options) {
 async function writeEditRoot(baseUrl) {
   const endpointId = "vslice-edit-endpoint";
   await writeJson(EDIT_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -425,6 +446,7 @@ async function writeEditRoot(baseUrl) {
 async function writeTitleRoot(baseUrl) {
   const endpointId = "vslice-title-endpoint";
   await writeJson(TITLE_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -456,6 +478,7 @@ async function writeTitleRoot(baseUrl) {
 async function writeRewindRoot(baseUrl) {
   const endpointId = "vslice-rewind-endpoint";
   await writeJson(REWIND_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -487,6 +510,7 @@ async function writeRewindRoot(baseUrl) {
 async function writeCascadeRoot(baseUrl) {
   const endpointId = "vslice-cascade-endpoint";
   await writeJson(CASCADE_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -518,6 +542,7 @@ async function writeCascadeRoot(baseUrl) {
 async function writeAssetRoot(baseUrl) {
   const endpointId = "vslice-asset-endpoint";
   await writeJson(ASSET_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -541,6 +566,7 @@ async function writeAssetRoot(baseUrl) {
     language: "zh",
   });
   await writeJson(ASSET_AGENT_FILE, {
+    version: 2,
     id: ASSET_AGENT_ID,
     name: "Asset agent",
     permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
@@ -554,6 +580,7 @@ async function writeAssetRoot(baseUrl) {
 async function writeStateRoot(baseUrl) {
   const endpointId = "vslice-state-endpoint";
   await writeJson(STATE_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -585,6 +612,7 @@ async function writeStateRoot(baseUrl) {
 async function writeNoticeRoot(baseUrl) {
   const endpointId = "vslice-notice-endpoint";
   await writeJson(NOTICE_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -626,12 +654,7 @@ function openNoticeApp() {
       write: async () => {},
     },
     paths: {
-      dataRoot: NOTICE_ROOT,
-      databaseFile: NOTICE_DATABASE_FILE,
-      blobDir: resolve(NOTICE_ROOT, "assets"),
-      configFile: NOTICE_CONFIG_FILE,
-      agentsDir: resolve(NOTICE_ROOT, "agents"),
-      subAgentsDir: resolve(NOTICE_ROOT, "sub-agents"),
+      ...NOTICE_PATHS,
     },
   });
   for (const plugin of HOST_PLUGINS) app.install(plugin);
@@ -645,6 +668,7 @@ function openNoticeApp() {
 async function writeGuardRoot(baseUrl, guard) {
   const endpointId = "vslice-guard-endpoint";
   await writeJson(GUARD_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -668,6 +692,7 @@ async function writeGuardRoot(baseUrl, guard) {
     language: "zh",
   });
   await writeJson(GUARD_AGENT_FILE, {
+    version: 2,
     id: GUARD_AGENT_ID,
     name: "Guarded agent",
     permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
@@ -682,6 +707,7 @@ async function writeGuardRoot(baseUrl, guard) {
 async function writeInboxRoot(baseUrl) {
   const endpointId = "vslice-inbox-endpoint";
   await writeJson(INBOX_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -713,6 +739,7 @@ async function writeInboxRoot(baseUrl) {
 async function writeLevelsRoot(baseUrl) {
   const endpointId = "vslice-levels-endpoint";
   await writeJson(LEVELS_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -753,6 +780,7 @@ async function writeLevelsRoot(baseUrl) {
 async function writeWholeRoot(baseUrl) {
   const endpointId = "vslice-whole-endpoint";
   await writeJson(WHOLE_CONFIG_FILE, {
+    version: 2,
     endpoints: [
       {
         id: endpointId,
@@ -2778,8 +2806,7 @@ try {
   const clientJ = createTRPCClient({ links: [wsLink({ client: wsClientJ })] });
   const projectJ = await clientJ["workspace.ensure"].mutate({ cwd: ASSET_PROJECT_DIR });
   const blobFile = resolve(
-    ASSET_ROOT,
-    "assets",
+    ASSET_PATHS.blobDir,
     createHash("sha256").update(ASSET_PNG).digest("hex"),
   );
   const blobThere = () => statSync(blobFile, { throwIfNoEntry: false }) !== undefined;
@@ -2828,7 +2855,7 @@ try {
 
   const keeper = await viewingSession("还留着的那一段");
   const sharer = await viewingSession("另一个也在看同一张图的那一段");
-  const blobCount = readdirSync(resolve(ASSET_ROOT, "assets")).length;
+  const blobCount = readdirSync(ASSET_PATHS.blobDir).length;
   check(
     "15.3 两段会话看的是同一张图：字节只落一份（内容摘要去重），两段的代价都是 1",
     keeper.after.assets === 1 && sharer.after.assets === 1 && blobCount === 1,

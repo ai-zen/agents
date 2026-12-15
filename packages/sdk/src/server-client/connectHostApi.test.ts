@@ -119,7 +119,7 @@ async function startHost(): Promise<{ listening: Listening; dir: string; token: 
     port: 0,
     procedures,
     handlers,
-    discoveryFile: join(dir, "host.v2.json"),
+    discoveryFile: join(dir, "host.json"),
     version: "0.0.0-test",
     dataRoot: dir,
   });

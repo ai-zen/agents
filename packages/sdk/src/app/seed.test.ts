@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { factoryDocuments } from "../factory/index.js";
+import { pathsFor } from "../host/paths.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { testSeed } from "../../test/bed.js";
@@ -28,16 +29,8 @@ async function deps() {
   return {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({}), write: async () => {} },
-    paths: {
-      dataRoot: root,
-      databaseFile: join(root, "db.sqlite"),
-      blobDir: join(root, "blobs"),
-      configFile: join(root, "config.json"),
-      agentsDir: join(root, "agents"),
-      subAgentsDir: join(root, "sub-agents"),
-      homeDir: root,
-    },
+    config: { read: async () => ({ version: 2 }), write: async () => {} },
+    paths: { ...pathsFor(root), homeDir: root },
   };
 }
 

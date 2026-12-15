@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
+import { pathsFor } from "../host/paths.js";
 import { guard } from "../plugins/guard/index.js";
 import { DEFAULT_GUARD_LINE } from "../plugins/guard/cells.js";
 import { DEFAULT_HANDOFF_LINE, handoff } from "../plugins/handoff/index.js";
@@ -30,24 +31,16 @@ import { definitionToAdd } from "./edits.js";
 /** 一个数据根 + 一颗根；插件由调用方自己装（装与不装就是这几条用例的判据） */
 async function appWith(): Promise<{ app: App; agentsDir: string }> {
   const root = await mkdtemp(join(tmpdir(), "agents-definition-rows-"));
-  const agentsDir = join(root, "agents");
-  await mkdir(agentsDir, { recursive: true });
+  const paths = { ...pathsFor(root), homeDir: root };
+  await mkdir(paths.agentsDir, { recursive: true });
   const app = new App({
     seed: testSeed(),
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({}), write: async () => {} },
-    paths: {
-      dataRoot: root,
-      databaseFile: join(root, "db.sqlite"),
-      blobDir: join(root, "blobs"),
-      configFile: join(root, "config.json"),
-      agentsDir,
-      subAgentsDir: join(root, "sub-agents"),
-      homeDir: root,
-    },
+    config: { read: async () => ({ version: 2 }), write: async () => {} },
+    paths,
   });
-  return { app, agentsDir };
+  return { app, agentsDir: paths.agentsDir };
 }
 
 /** 一份带 `function` 都不用、只要有身份的文档：这几条用例只读那两格 */
@@ -59,6 +52,7 @@ async function writeAgent(
   await writeFile(
     join(agentsDir, `${id}.json`),
     JSON.stringify({
+      version: 2,
       id,
       messages: [{ role: "system", content: "写下这一条的那一句" }],
       ...extra,

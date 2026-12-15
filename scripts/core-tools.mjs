@@ -10,6 +10,7 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 import { Agent, Message } from "../packages/core/dist/index.js";
+import { pathsFor } from "../packages/sdk/dist/host/paths.js";
 import { startFake } from "./fake.mjs";
 import {
   App,
@@ -47,6 +48,11 @@ const HOST_PLUGINS = [
 
 /** 经会话那几组自己的一份数据根：路径只要是个绝对目录，库在内存里，不落盘 */
 const TOOLS_ROOT = "/tmp/core-tools-root";
+/**
+ * 这一份数据根下的落点：一律从 `pathsFor` 取（这一代全在 `<数据根>/v2/` 下）。
+ * 这套探针不落盘（库与字节都是内存那一份），要的只是「一个绝对目录 + 那一套位置」。
+ */
+const TOOLS_PATHS = pathsFor(TOOLS_ROOT);
 
 const failures = [];
 let checked = 0;
@@ -480,17 +486,19 @@ try {
   };
 
   // 工具从装配来：先有一条放行它的定义，再有一个报它的来源
-  const AGENTS_DIR = resolve(TOOLS_ROOT, "agents");
+  const AGENTS_DIR = TOOLS_PATHS.agentsDir;
   const ALLOW_ALL = {
     allow: { tools: ["*"], skills: ["*"], subagents: ["*"], mcps: ["*"] },
   };
   await writeJson(resolve(AGENTS_DIR, "echoer.json"), {
+    version: 2,
     id: "echoer",
     name: "Echoer",
     permissions: ALLOW_ALL,
   });
 
   const configDocument = {
+    version: 2,
     endpoints: [
       { id: "endpoint-a", name: "A", apiKey: "k", baseUrl: fakeA.url, description: "" },
       { id: "endpoint-b", name: "B", apiKey: "k", baseUrl: fakeB.url, description: "" },
@@ -521,13 +529,8 @@ try {
     blobs: new MemoryBlobs(),
     config: { read: async () => configDocument, write: async () => {} },
     paths: {
-      dataRoot: TOOLS_ROOT,
-      databaseFile: resolve(TOOLS_ROOT, "unused.db"),
-      blobDir: resolve(TOOLS_ROOT, "assets"),
-      configFile: resolve(TOOLS_ROOT, "config.json"),
+      ...TOOLS_PATHS,
       agentsDir: AGENTS_DIR,
-      // 子代理那一层：这几段自验不读它，但根的构造要那一格（`bootstrap` 会往里播种）
-      subAgentsDir: resolve(TOOLS_ROOT, "sub-agents"),
     },
   });
   for (const plugin of HOST_PLUGINS) app.install(plugin);
@@ -596,14 +599,15 @@ try {
   );
 
   // ── 第六段：来源、三道筛与装配结果
-  const ASSEMBLY_AGENTS_DIR = resolve(TOOLS_ROOT, "agents-assembly");
+  const ASSEMBLY_AGENTS_DIR = resolve(TOOLS_PATHS.generationDir, "agents-assembly");
   await writeJson(resolve(ASSEMBLY_AGENTS_DIR, "allow-all.json"), {
+    version: 2,
     id: "allow-all",
     name: "Allow All",
     permissions: ALLOW_ALL,
   });
   // 没有 permissions 那一格：缺席等于一个都不放行
-  await writeJson(resolve(ASSEMBLY_AGENTS_DIR, "bare.json"), { id: "bare", name: "Bare" });
+  await writeJson(resolve(ASSEMBLY_AGENTS_DIR, "bare.json"), { version: 2, id: "bare", name: "Bare" });
 
   const alpha = makeSource("alpha", [
     { name: "alpha.one", dimension: "tools", tool: toolNamed("alpha.one", "from alpha") },
@@ -642,12 +646,9 @@ try {
     blobs: new MemoryBlobs(),
     config: { read: async () => configDocument, write: async () => {} },
     paths: {
-      dataRoot: TOOLS_ROOT,
-      databaseFile: resolve(TOOLS_ROOT, "unused.db"),
-      blobDir: resolve(TOOLS_ROOT, "assets"),
-      configFile: resolve(TOOLS_ROOT, "config.json"),
+      ...TOOLS_PATHS,
       agentsDir: ASSEMBLY_AGENTS_DIR,
-      subAgentsDir: resolve(TOOLS_ROOT, "assembly-sub-agents"),
+      subAgentsDir: resolve(TOOLS_PATHS.generationDir, "assembly-sub-agents"),
     },
   });
   for (const plugin of HOST_PLUGINS) assemblyApp.install(plugin);
@@ -851,17 +852,20 @@ try {
 
   const TOOL_DEFINITIONS = {
     "all-tools.json": {
+      version: 2,
       id: "all-tools",
       name: "All Tools",
       permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
     },
     "read-only.json": {
+      version: 2,
       id: "read-only",
       name: "Read Only",
       permissions: { allow: { tools: ["read"], skills: [], subagents: [], mcps: [] } },
     },
     // 第十二段那一条：guard 线压到 10，假端点回一次 21 tokens 的用量就撞线
     "guarded.json": {
+      version: 2,
       id: "guarded",
       name: "Guarded",
       permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
@@ -873,7 +877,7 @@ try {
   async function toolApp(label, replies, options = {}) {
     const fake = await startFake({ port: 0, replies });
     fakes.push(fake);
-    const agentsDir = resolve(TOOLS_ROOT, `agents-${label}`);
+    const agentsDir = resolve(TOOLS_PATHS.generationDir, `agents-${label}`);
     for (const [file, document] of Object.entries(TOOL_DEFINITIONS)) {
       await writeJson(resolve(agentsDir, file), document);
     }
@@ -884,6 +888,7 @@ try {
       blobs: new MemoryBlobs(),
       config: {
         read: async () => ({
+          version: 2,
           endpoints: [
             {
               id: "tools-endpoint",
@@ -908,12 +913,9 @@ try {
         write: async () => {},
       },
       paths: {
-        dataRoot: TOOLS_ROOT,
-        databaseFile: resolve(TOOLS_ROOT, "unused.db"),
-        blobDir: resolve(TOOLS_ROOT, "assets"),
-        configFile: resolve(TOOLS_ROOT, "config.json"),
+        ...TOOLS_PATHS,
         agentsDir,
-        subAgentsDir: resolve(TOOLS_ROOT, `sub-agents-${label}`),
+        subAgentsDir: resolve(TOOLS_PATHS.generationDir, `sub-agents-${label}`),
       },
     });
   for (const plugin of HOST_PLUGINS) app.install(plugin);
@@ -2115,6 +2117,7 @@ try {
   );
 
   await writeJson(resolve(guardApp.paths.agentsDir, "guarded.json"), {
+    version: 2,
     id: "guarded",
     name: "Guarded",
     permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },

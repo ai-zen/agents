@@ -186,6 +186,7 @@ function useModel(model: Model): void {
 
 /** 一份配置：一条端点 + 一条模型 + 全局默认，三级里第三级指着这一族 */
 const POLLING_CONFIG = {
+  version: 2,
   endpoints: [{ id: "polling", baseUrl: "http://127.0.0.1:1/v1", apiKey: "async-tasks-test" }],
   models: [
     { id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY },
@@ -219,6 +220,7 @@ async function testbed(
   await writeFile(
     join(paths.agentsDir, "default.json"),
     JSON.stringify({
+      version: 2,
       id: "default",
       name: "Async tasks testbed",
       messages: [{ role: "system", content: "You are the async-tasks testbed assistant." }],

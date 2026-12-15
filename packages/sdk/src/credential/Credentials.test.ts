@@ -31,7 +31,7 @@ afterEach(() => {
 
 /** 一「次」启动：真开一份库，交回域对象与关它那一下。重启就是再走一遍这个函数 */
 function start(dataRoot: string): { credentials: Credentials; close: () => void } {
-  const store = new SqliteStore(join(dataRoot, "ai-zen.v2.db"));
+  const store = new SqliteStore(join(dataRoot, "ai-zen.db"));
   return { credentials: new Credentials({ store, clock: systemClock }), close: () => store.close() };
 }
 
@@ -43,7 +43,7 @@ function delivered(file: string): string {
 describe("本机交付的那一串", () => {
   it("重启之后还是同一串：文件没被重写，库里也仍然认它", () => {
     const dataRoot = tempDir();
-    const file = join(dataRoot, "run", "token.v2");
+    const file = join(dataRoot, "run", "token");
 
     const first = start(dataRoot);
     try {
@@ -68,7 +68,7 @@ describe("本机交付的那一串", () => {
 
   it("库里吊销过的那一串不再交付：文件换成库认得的另一串，旧的那一串此后验不过", () => {
     const dataRoot = tempDir();
-    const file = join(dataRoot, "run", "token.v2");
+    const file = join(dataRoot, "run", "token");
 
     const first = start(dataRoot);
     let revoked: string;

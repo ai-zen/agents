@@ -71,6 +71,7 @@ const ANSWER = {
 const ELICIT_FAMILY = "test-elicit";
 
 const ELICIT_CONFIG = {
+  version: 2,
   endpoints: [{ id: "elicit", baseUrl: "http://127.0.0.1:1/v1", apiKey: "" }],
   models: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
   defaultModel: "elicit",
@@ -113,6 +114,7 @@ async function testbed(model?: Model): Promise<{
   await writeFile(
     join(paths.agentsDir, "default.json"),
     JSON.stringify({
+      version: 2,
       id: "default",
       name: "Elicitation testbed",
       messages: [{ role: "system", content: "You are the elicitation testbed assistant." }],

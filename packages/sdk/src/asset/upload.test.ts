@@ -70,6 +70,7 @@ afterEach(async () => {
  * 这里抄的就是那一格）。今天它不再有任何读者，写在这里正是为了证明「留着也不会有人照它办事」。
  */
 const OLD_CONFIG = {
+  version: 2,
   endpoints: [
     {
       id: "ep",
@@ -105,7 +106,7 @@ async function testbed(extra: Readonly<Record<string, unknown>> = {}): Promise<{
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
   const paths = pathsUnder(root);
-  await mkdir(paths.dataRoot, { recursive: true });
+  await mkdir(paths.generationDir, { recursive: true });
   // `extra` 盖到第一条端点上：用例自己造多出来的那几个键（老配置里的 `capabilities`，以及别的）
   const document = {
     ...OLD_CONFIG,

@@ -108,6 +108,7 @@ MODEL_FAMILIES[HOLD_FAMILY] = HoldingModel;
 
 /** 一份配置：一条端点 + 一条模型 + 全局默认，三级都指着上面那台替身 */
 const HOLD_CONFIG = {
+  version: 2,
   endpoints: [{ id: "holding", baseUrl: "http://127.0.0.1:1/v1", apiKey: "restore-test" }],
   models: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
   defaultModel: "holding",
@@ -137,6 +138,7 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
   await writeFile(
     join(paths.agentsDir, "default.json"),
     JSON.stringify({
+      version: 2,
       id: "default",
       name: "Restore testbed",
       messages: [{ role: "system", content: "You are the restore testbed assistant." }],
