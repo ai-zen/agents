@@ -1,7 +1,7 @@
 import { AgentNS } from "./AgentNS.js";
 import type { ChatParams, Model } from "./Model.js";
 import { PickRequired } from "./Common.js";
-import { Tool } from "./Tool.js";
+import { Tool, type ToolDeclaration } from "./Tool.js";
 // 只进类型：`Agent` 继承下面那个 `AgentContext`，运行时这条边不存在（`import type` 编译后整行消失）
 import type { Agent } from "./Agent.js";
 import {
@@ -59,7 +59,19 @@ export class AgentContext {
   /** 这一次请求的可调参数（封闭语义；厂商键由模型翻译） */
   params: ChatParams;
   messages: AgentNS.Message[];
+  /** 能调什么（派发那一刻按名字现查，所以这一格随重装换） */
   tools: Tool[];
+  /**
+   * **发出去的那一份**工具声明（请求体里 `tools` 那一格用的就是它）：会话开始时定下、此后逐字节不变。
+   *
+   * 与 `tools` 分开的理由是历史不可篡改：已经发给模型的那一份是前缀的一部分，改动它等于让这一段上下文
+   * 从那一格起全部重算；要告知变化，只能往后追加一条消息（那一层在 sdk）。
+   *
+   * 不传时取 `tools`：会话开头的两份本来就是同一份，那是缺省值不是兑底。
+   * 这里会出什么错：拿这一格去派发（它只有声明三格，跑不了），或者发请求时改回 `tools`（一次重装
+   * 之后同一段会话前后两次请求的 `tools` 就不一样了）。
+   */
+  sentTools: ToolDeclaration[];
   /** 工具轮次被中断（或结果不完整）时的归一策略，默认 `fill` */
   abortedToolRoundStrategy: AbortedToolRoundStrategy;
   /** `fill` 策略下，未完成工具结果的填充原因 */
@@ -94,6 +106,7 @@ export class AgentContext {
     this.sessionId = options.sessionId;
     this.messages = options.messages ?? [];
     this.tools = options.tools ?? [];
+    this.sentTools = options.sentTools ?? this.tools;
     this.abortedToolRoundStrategy = options.abortedToolRoundStrategy ?? "fill";
     this.abortedToolRoundReason =
       options.abortedToolRoundReason ?? DEFAULT_ABORTED_TOOL_ROUND_REASON;

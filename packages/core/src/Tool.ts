@@ -38,3 +38,14 @@ export interface Tool {
    */
   call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult>;
 }
+
+/**
+ * 工具的**声明**三格：请求体里 `tools[].function` 的那一份（`Tool` 身上模型看得见的那一半）。
+ *
+ * 与 {@link Tool} 分开的理由是「那一半能存、也能从库里装回来」：`call` 是活引用，落库就没了；
+ * 而模型看到的是什么、要不要重发一份新的，只取决于这三格 —— 冻结的那一份（`AgentContext.sentTools`）
+ * 因此只要这三格，也只能拿它来看，不能拿它来跑（派发仍旧按名字现查 `agent.tools`）。
+ * 这里会出什么错：把 `sentTools` 写成 `Tool[]`，签会话的冻结份于是要带一个叫不起来的 `call` ——
+ * 一份从库里装回来的工具定义只能编出一个假实现，而那把假工具被谁调到就是一条假的工具结果。
+ */
+export type ToolDeclaration = Pick<Tool, "name" | "description" | "parameters">;

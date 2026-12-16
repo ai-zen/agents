@@ -1556,7 +1556,9 @@ export class Agent extends AgentContext {
         ...message,
         content: Array.isArray(message.content) ? [...message.content] : message.content,
       })),
-      tools: this.tools.map((tool) => ({
+      // 发出去的是**冻结的那一份**（`sentTools`）：这一段会话开头定下之后逐字节不变，
+      // 重装只换派发那一份（`this.tools`，见 `runOneTool` 那一次 `find`）
+      tools: this.sentTools.map((tool) => ({
         type: "function" as const,
         function: {
           name: tool.name,
