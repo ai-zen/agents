@@ -61,10 +61,12 @@ export function resolveDataRoot(): string {
 /**
  * 数据根下那几个固定位置，外加用户主目录那一格。全部在 `<数据根>/v2/` 下（见文件头）。
  *
- * `run/` 下三份各是一个交付口：`host.json` 说这台机器上谁在服务、连哪儿；`token` 给本机客户端一串
+ * `run/` 下那几份各是一个交付口：`host.json` 说这台机器上谁在服务、连哪儿；`token` 给本机客户端一串
  * 能用的凭证明文（本机实例的启动那一趟写它、客户端读它，对外实例不写）；`next-version.json` 说下一拍
- * 该跑哪一版（升级 pin，由 `host.upgrade` 写、由启动方式读）。三个名字与旧版那三个**同名**，隔离靠的
- * 是那一层目录：这一份 `v2/run/host.json` 与旧版那份 `run/host.json` 不在同一个目录里，谁也读不到谁。
+ * 该跑哪一版（升级 pin，由 `host.upgrade` 写、由启动方式读）；`relay-id` 与 `relay.key` 是经中转那一路的
+ * 路由键与预共享密钥（只给 `--relay` 那一支用；see {@link HostPaths.relayIdFile}）。前三个名字与旧版那三个
+ * **同名**，隔离靠的是那一层目录：这一份 `v2/run/host.json` 与旧版那份 `run/host.json` 不在同一个目录里，
+ * 谁也读不到谁。
  *
  * `cliDir` 是客户端记忆那一层（`connection.json` / `last-session.json` / `last-workspace.json` /
  * `preferences.json`）：它也在这一代的目录里，与宿主那几份隔开的那条线因此只有一处（这一份文件）。
@@ -78,6 +80,16 @@ export interface HostPaths extends Paths {
   readonly tokenFile: string;
   /** `run/next-version.json`：升级 pin，说「下一拍该跑哪一版」；由 `host.upgrade` 写 */
   readonly versionPinFile: string;
+  /**
+   * `run/relay-id`：宿主在中转登记用的路由键（`hostId`）。`--relay` 且没给 `--relay-id` 时
+   * 由宿主自己生成一次写下来（`relay/identity.ts`），此后每次读它；不是凭据，但也不进 `settings.json`。
+   */
+  readonly relayIdFile: string;
+  /**
+   * `run/relay.key`：中转那一道预共享密钥（`hostKey`）。**人放的**（`chmod 600`），宿主只读、从不生成；
+   * 凭证不进 `settings.json`（`TRD.md` §18.6）。
+   */
+  readonly relayKeyFile: string;
 }
 
 /** 库名在这一代里就叫 `ai-zen.db`：旧库在旧版那一层，不碰、不迁移、不认 */
@@ -109,5 +121,7 @@ export function pathsFor(dataRoot: string): HostPaths {
     hostFile: join(run, "host.json"),
     tokenFile: join(run, "token"),
     versionPinFile: join(run, "next-version.json"),
+    relayIdFile: join(run, "relay-id"),
+    relayKeyFile: join(run, "relay.key"),
   };
 }

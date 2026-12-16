@@ -1,0 +1,51 @@
+{
+  "name": "@ai-zen/agents-relay",
+  "version": "2.0.0-alpha.1",
+  "description": "AI-Zen Agents Relay — a blind WebSocket pipe that joins a host's outbound connection with its clients",
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "agents-relay": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "rimraf ./dist",
+    "prebuild": "npm run clean",
+    "build": "tsc",
+    "pretest": "tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "keywords": [
+    "ai",
+    "agent",
+    "relay",
+    "websocket"
+  ],
+  "author": "LZQCN",
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.2",
+    "@types/ws": "^8.18.2",
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.1.0"
+  }
+}

@@ -10,6 +10,8 @@
  * 这里会出什么错：把「装配根」也搬进来，命令行就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
  * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
+import { existsSync } from "node:fs";
+
 import { runAcp } from "@ai-zen/agents-sdk/acp";
 import { sendToSession } from "@ai-zen/agents-sdk/send";
 import {
@@ -32,6 +34,14 @@ import {
   type Versions,
 } from "@ai-zen/agents-sdk/host";
 import { isProcessAlive, listen, readHostFile, type Listening } from "@ai-zen/agents-sdk/server";
+import {
+  hostIdProblem,
+  readOrCreateHostId,
+  readRelayKey,
+  relayKeyProblem,
+  startRelayLink,
+  type RelayLink,
+} from "@ai-zen/agents-sdk/relay";
 
 /** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
 const LOOPBACK = "127.0.0.1";
@@ -60,6 +70,9 @@ options of serve:
   --host <address>     listen address; defaults to ${LOOPBACK}
   --public             listen on every interface (${PUBLIC}); plain WebSocket only, no TLS
   --launcher           the machine has a launcher that reinstalls and restarts this host after an upgrade
+  --relay <url>        dial this relay and register under the relay id; wss:// (ws:// only to loopback)
+  --relay-id <id>      relay id to register under; defaults to <ai-zen-dir>/v2/run/relay-id, minted once
+  --relay-key <key>    pre-shared relay key; defaults to reading <ai-zen-dir>/v2/run/relay.key
   --help               print this message
 
 options of send:
@@ -104,6 +117,10 @@ interface ServeOptions {
   readonly host: string;
   readonly port: number;
   readonly launcher: boolean;
+  /** `--relay <url>`：不给就是本机那一档（不连中转）；给了才起拨号线 */
+  readonly relay: string | undefined;
+  readonly relayId: string | undefined;
+  readonly relayKey: string | undefined;
 }
 
 /**
@@ -117,6 +134,9 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
   let port = DEFAULT_PORT;
   let publicAsked = false;
   let launcher = false;
+  let relay: string | undefined;
+  let relayId: string | undefined;
+  let relayKey: string | undefined;
   for (let at = 0; at < options.length; at += 1) {
     const flag = options[at];
     const value = options[at + 1];
@@ -133,6 +153,25 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     }
     if (acceptListen && flag === "--launcher") {
       launcher = true;
+      continue;
+    }
+    if (acceptListen && flag === "--relay") {
+      if (value === undefined) throw new UsageError("Cannot read --relay: no address follows");
+      if (value.trim() === "") throw new UsageError("Cannot read --relay: the address is empty");
+      relay = value;
+      at += 1;
+      continue;
+    }
+    if (acceptListen && flag === "--relay-id") {
+      if (value === undefined) throw new UsageError("Cannot read --relay-id: no id follows");
+      relayId = value;
+      at += 1;
+      continue;
+    }
+    if (acceptListen && flag === "--relay-key") {
+      if (value === undefined) throw new UsageError("Cannot read --relay-key: no key follows");
+      relayKey = value;
+      at += 1;
       continue;
     }
     if (acceptListen && flag === "--host") {
@@ -160,7 +199,109 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     }
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
-  return { dataRoot, host, port, launcher };
+  return { dataRoot, host, port, launcher, relay, relayId, relayKey };
+}
+
+/** 经中转那一路要的那几样：地址（去掉尾斜杠的基）、登记用的 id、预共享密钥 */
+interface RelayDial {
+  readonly url: string;
+  readonly hostId: string;
+  readonly hostKey: string;
+}
+
+/** `ws://` 只给回环：公网那一跳只走 `wss://`（PM 2026-12-16 裁决；同机反代与自测也要那一格） */
+const RELAY_LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "localhost",
+]);
+
+/**
+ * `--relay` 那个地址归一成「基地址」（不带尾斜杠）：三条判据全当场退 2 ——
+ * - scheme 只认 `wss://`；`ws://` 只在主机是回环时收（明文拖上公网等于把整条隧道摊开）；
+ * - 不带 query / hash（那是给某一次请求的，不是一台中转的身份）；
+ * - path 只当前缀（`wss://relay.example.com/ai-zen` → 拨到 `<前缀>/c` 与 `<前缀>/a`）。
+ */
+function relayBaseOf(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new UsageError(`Cannot read --relay: "${raw}" is not an address`);
+  }
+  if (url.search !== "" || url.hash !== "") {
+    throw new UsageError(
+      "Cannot read --relay: give the base address only, without query or fragment",
+    );
+  }
+  const scheme = url.protocol.replace(/:$/, "");
+  if (scheme === "ws") {
+    if (!RELAY_LOOPBACK_HOSTS.has(url.hostname)) {
+      throw new UsageError(
+        `Cannot read --relay: plain ws:// is only for a loopback relay (127.0.0.1 / ::1 / localhost), not "${url.hostname}"; use wss://`,
+      );
+    }
+  } else if (scheme !== "wss") {
+    throw new UsageError(`Cannot read --relay: "${raw}" is not a ws:// or wss:// address`);
+  }
+  return url.href.replace(/\/+$/, "");
+}
+
+function relayHostIdOf(options: ServeOptions, paths: HostPaths): string {
+  if (options.relayId === undefined) return readOrCreateHostId(paths.relayIdFile);
+  const problem = hostIdProblem(options.relayId.trim());
+  if (problem !== null) throw new UsageError(problem);
+  return options.relayId.trim();
+}
+
+/**
+ * `--relay-key` 与 `<数据根>/v2/run/relay.key` **只能给一个**：两个都在就是两个都在定同一件事（同 `--public` 与
+ * `--host` 那一条），都没给也是一次用法错（句子点名两个来源）。
+ */
+function relayKeyOf(options: ServeOptions, paths: HostPaths): string {
+  if (options.relayKey !== undefined) {
+    if (existsSync(paths.relayKeyFile)) {
+      throw new UsageError(
+        `Cannot read command line: --relay-key and "${paths.relayKeyFile}" both give a key, keep one`,
+      );
+    }
+    const problem = relayKeyProblem(options.relayKey);
+    if (problem !== null) throw new UsageError(problem);
+    return options.relayKey.trim();
+  }
+  let key: string;
+  try {
+    key = readRelayKey(paths.relayKeyFile);
+  } catch (cause) {
+    throw new UsageError(
+      `Cannot start with --relay and no key: give --relay-key <key> or put the key in "${paths.relayKeyFile}" (${cause instanceof Error ? cause.message : String(cause)})`,
+    );
+  }
+  const problem = relayKeyProblem(key);
+  if (problem !== null) throw new UsageError(problem);
+  return key;
+}
+
+/**
+ * 把 `--relay*` 那三格落成一次拨号要的几样；不给 `--relay` 就是 `undefined`（本机那一档，一个字节都不变）。
+ * 返回值：`--relay` 没给时，`--relay-id` / `--relay-key` 给出了是用法错（那两格只属于中转那一路）。
+ */
+function relayDialOf(options: ServeOptions, paths: HostPaths): RelayDial | undefined {
+  if (options.relay === undefined) {
+    if (options.relayId !== undefined) {
+      throw new UsageError("Cannot read command line: --relay-id needs --relay");
+    }
+    if (options.relayKey !== undefined) {
+      throw new UsageError("Cannot read command line: --relay-key needs --relay");
+    }
+    return undefined;
+  }
+  return {
+    url: relayBaseOf(options.relay),
+    hostId: relayHostIdOf(options, paths),
+    hostKey: relayKeyOf(options, paths),
+  };
 }
 
 /** `token` 那三条子命令各自要的几格 */
@@ -468,6 +609,8 @@ export interface AssembledApp {
  */
 async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(options.dataRoot);
+  // 用法错先于一切（与别的旗标同一个口径：拼错了当场退 2，不先占端口也不先读发现文件）
+  const dial = relayDialOf(options, paths);
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) {
     writeStderr(
@@ -492,11 +635,15 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
    * 于是这一格晚绑。服务起来之前不可能有人叫收尾：`host.shutdown` 得先有一条连接，信号处理在下面。
    */
   let listening: Listening | undefined;
+  /** 经中转那一路的拨号线（没给 `--relay` 就是 `undefined`：这一格不动本机那一档） */
+  let relay: RelayLink | undefined;
   const lifecycle = createHostLifecycle({
     app,
     paths,
     log: writeStderr,
     stopListening: async () => {
+      // 先停中转那一颗（不再收新客户端），再关监听（连回拨进来的那几条一起断）
+      await relay?.close();
       await listening?.close();
     },
     closeStore,
@@ -559,6 +706,22 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
       ? `credential file: ${paths.tokenFile}`
       : 'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
   );
+
+  /**
+   * 经中转那一路：本机监听起来了之后才起（中转不在、密钥不对那一步都是它自己那一层的日志，不影响这一台
+   * 起来，也不影响本机直连能用 —— TODO 第 3 条那条边界）。那三行启动五行不动（`ACCEPTANCE.md` 9.3）。
+   * 中转每送来一个客户端，它回拨一条 `/a`、把那条 socket 交给 `listening.accept` —— 与本地监听同一扇门。
+   */
+  if (dial !== undefined) {
+    relay = await startRelayLink({
+      url: dial.url,
+      hostId: dial.hostId,
+      hostKey: dial.hostKey,
+      hostVersion: hostVersion(),
+      accept: (socket) => listening?.accept(socket),
+      log: writeStderr,
+    });
+  }
 
   await waitForSignal();
   /*

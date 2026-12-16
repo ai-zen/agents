@@ -9,6 +9,8 @@
  * 服务（`applyWSSHandler({ wss, ... })`），把它留在外面的话，换实现时外面那一层也得跟着改 —— 那就不
  * 是「换一格」了。
  */
+import type { WebSocket } from "ws";
+
 import type { ConnectionContext, HostApiRouter } from "../server/trpc.js";
 
 /** 起一条服务要的那几样：听哪儿由产品决定，挂什么由过程表决定 */
@@ -31,12 +33,20 @@ export interface ServeListen {
   }): ConnectionContext;
 }
 
-/** 一条起来了的服务。停它由 {@link Serving.close}，重复调用是同一趟 */
+/**
+ * 一条起来了的服务。停它由 {@link Serving.close}，重复调用是同一趟。
+ *
+ * `accept` 是第二个出口：把一条**已经连好了**的 ws socket 交进同一扇门（宿主的这一份实现是
+ * `server/ws.ts` 那个连接处理器）—— 中转那一路就是宿主自己连出去、再把那条 socket 领回来当连接用。
+ * 它与本地监听那个出口走的是同一张路由、同一道闸，只是入口不同（两份出口一个门）。
+ */
 export interface Serving {
   /** 真的绑上的那一个端口：`port: 0` 时只有这里知道实际是哪一个 */
   readonly port: number;
-  /** 只停服务这一层：断连、关服务 */
+  /** 只停服务这一层：断连、关服务（两个出口收下的连接都断） */
   close(): Promise<void>;
+  /** 把一条已经连好的 ws socket 交给同一份路由器服务（本地监听以外的那一个出口） */
+  accept(socket: WebSocket): void;
 }
 
 /** 可替换的 ws 后端 */

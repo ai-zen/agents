@@ -26,6 +26,7 @@ import {
   TRPC_ERROR_CODES_BY_KEY,
   getStatusCodeFromKey,
 } from "@trpc/server/unstable-core-do-not-import";
+import type { WebSocket } from "ws";
 
 import type { ProcedureTable, HandlerContext } from "../link/Procedures.js";
 import { mergeProcedures } from "../link/Procedures.js";
@@ -289,6 +290,11 @@ export interface Listening {
   readonly router: HostApiRouter;
   /** 只停服务这一层：断连、关服务。重复调用是同一趟，不再拆第二遍 */
   close(): Promise<void>;
+  /**
+   * 第二个出口：把一条已经连好的 ws socket 交给同一张路由服务（见 `server/ws.ts` 头一段）。
+   * 中转那一路就是宿主的拨号线自己连出去拿回来的那条 socket 从这里交进来。
+   */
+  accept(socket: WebSocket): void;
 }
 
 /**
@@ -363,6 +369,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     port: actualPort,
     router,
     close: serving.close,
+    accept: serving.accept,
   };
 }
 

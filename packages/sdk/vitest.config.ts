@@ -16,7 +16,12 @@ export default defineConfig({
     // 默认套件只收「不依赖仓库外夹具 / 真实 API / 本机服务」的用例：
     // e2e-*.test.ts 需要 API Key、真实网络或本机 MCP 服务，放到 `npm run test:e2e`。
     // 干净 clone 上 `npm test`（以及挂在它后面的 prepublishOnly）必须只取决于仓库内容。
-    include: ["src/**/*.test.ts", "test/integration.test.ts"],
+    //
+    // `test/e2e-relay.test.ts`（中转那两条：一轮对话 ＋ 一次断线重连）也在默认套件里：它只绑回环端口、
+    // 只写临时数据根、假模型是 devDependency，不靠仓库外的任何东西；但它 spawn 的
+    // `packages/relay/dist/cli.js` 与 `packages/host/dist/cli.js` 要已经 build 过 —— 根 `pnpm test` 的
+    // build 链（build-relay → build-sdk → build-host）先把这三包编出来，所以在那儿能跑。
+    include: ["src/**/*.test.ts", "test/integration.test.ts", "test/e2e-relay.test.ts"],
     isolate: false,
   },
 });
