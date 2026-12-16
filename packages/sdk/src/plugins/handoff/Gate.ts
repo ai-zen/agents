@@ -32,18 +32,18 @@
  * `process.cwd()` 一次都不出现**（`arm` 的第二个参数就是这一格，不给缺省值）。
  *
  * ② **工具名不许造第二份字符串**。`write` 那个名字是 `builtin/WriteTool.ts:17` 上的实例字段
- * （`readonly name = "write"`），这里直接 `new WriteTool()` 读它，同一条规矩给那六把「改工作区」的
- * 工具（`edit` / `batch_edit` / `rm` / `rename` / `mkdir` / `copy`）。抄一份字面量的话，改名那天
- * 门还在拦一个已经不存在的名字，或者放行一个该拦的。
+ * （`readonly name = "write"`），这里直接 `new WriteTool()` 读它，同一条规矩给另两把「改工作区」的
+ * 工具（`edit` / `batch_edit`）。抄一份字面量的话，改名那天门还在拦一个已经不存在的名字，
+ * 或者放行一个该拦的。
  *
  * **为什么是「同一实例 + 开关」而不是每次交接造一份新的门**：中间件是安装期定下的**一份**（`§6.2`），
  * 而「这一段那一份门」按会话记在模块服务上（`gatesOf`），交接一趟记一个的话，那张表就随趟数无限增长
  * （每一份此后都还在被调用，哪怕早就让行了）。所以 `arm()` 上开关、`disarm()` 下开关（旧版
  * `:1009-1015` 同一手法）。
  *
- * **边界（这不是安全边界）**：挡不住 `exec` 里 `echo > file`、`cat > file <<EOF`，本插件降低的是
- * 误改代码的概率，不是沙箱。参数解析失败（`parsedArgs` 为 `undefined`）**不算放行**：`write` 会被
- * 当成「没给路径」而拒掉 —— 宁可让模型重试一次，也不放一个看不清的写操作过去。
+ * **边界（这不是安全边界）**：挡不住 `exec` 里 `echo > file`、`cat > file <<EOF`、`rm`、`mv`，
+ * 本插件降低的是误改代码的概率，不是沙箱。参数解析失败（`parsedArgs` 为 `undefined`）**不算放行**：
+ * `write` 会被当成「没给路径」而拒掉 —— 宁可让模型重试一次，也不放一个看不清的写操作过去。
  */
 import type {
   Agent,
@@ -55,12 +55,8 @@ import type {
 import { AgentNS } from "@ai-zen/agents-core";
 
 import { BatchEditTool } from "../builtin-tools/BatchEditTool.js";
-import { CopyTool } from "../builtin-tools/CopyTool.js";
 import { EditTool } from "../builtin-tools/EditTool.js";
-import { MkdirTool } from "../builtin-tools/MkdirTool.js";
 import { resolveIn } from "../builtin-tools/resolve.js";
-import { RenameTool } from "../builtin-tools/RenameTool.js";
-import { RmTool } from "../builtin-tools/RmTool.js";
 import { WriteTool } from "../builtin-tools/WriteTool.js";
 import { isHandoffEntry } from "./Document.js";
 
@@ -77,10 +73,6 @@ const WRITE_TOOL = new WriteTool();
 const WRITE_TOOLS = new Set<string>([
   new EditTool().name,
   new BatchEditTool().name,
-  new RmTool().name,
-  new RenameTool().name,
-  new MkdirTool().name,
-  new CopyTool().name,
 ]);
 
 /**

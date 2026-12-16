@@ -11,22 +11,12 @@ import type { Tool } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Candidates, Source } from "../../workspace/Sources.js";
 import { BatchEditTool } from "./BatchEditTool.js";
-import { CopyTool } from "./CopyTool.js";
 import { CwdTool } from "./CwdTool.js";
-import { DownloadFileTool } from "./DownloadFileTool.js";
 import { EditTool } from "./EditTool.js";
 import { ExecTool } from "./ExecTool.js";
-import { ExistTool } from "./ExistTool.js";
-import { FindTextTool } from "./FindTextTool.js";
 import { GenerateImageTool } from "./GenerateImageTool.js";
-import { GlobTool } from "./GlobTool.js";
 import { InspectFileTool } from "./InspectFileTool.js";
-import { LsTool } from "./LsTool.js";
-import { MkdirTool } from "./MkdirTool.js";
 import { ReadTool } from "./ReadTool.js";
-import { RenameTool } from "./RenameTool.js";
-import { RmTool } from "./RmTool.js";
-import { SleepTool } from "./SleepTool.js";
 import { SpawnTool } from "./SpawnTool.js";
 import { ViewImageTool } from "./ViewImageTool.js";
 import { WriteTool } from "./WriteTool.js";
@@ -41,19 +31,9 @@ const TOOL_CLASSES: readonly (new (deps: ToolDeps) => Tool)[] = [
   InspectFileTool,
   WriteTool,
   ExecTool,
-  MkdirTool,
-  RmTool,
-  GlobTool,
-  LsTool,
-  ExistTool,
-  FindTextTool,
-  DownloadFileTool,
-  RenameTool,
-  CopyTool,
   BatchEditTool,
   EditTool,
   SpawnTool,
-  SleepTool,
   ViewImageTool,
   GenerateImageTool,
 ];

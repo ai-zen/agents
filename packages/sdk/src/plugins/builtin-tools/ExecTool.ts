@@ -13,7 +13,8 @@ import { runCommand } from "./commandRun.js";
  */
 export class ExecTool implements Tool {
   readonly name = "exec";
-  readonly description = "Execute a shell command";
+  readonly description =
+    "Execute a shell command. On Windows the command runs in PowerShell (powershell.exe), not in cmd.exe.";
   readonly parameters = {
     type: "object",
     properties: {

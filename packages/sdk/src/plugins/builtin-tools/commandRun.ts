@@ -3,6 +3,9 @@
  *
  * `spawn` 的传参与裸调用有几处不同，各有原因：
  *
+ * - 哪一层壳由 {@link shellPlan} 说：POSIX 那一边是 `/bin/sh -c`，Windows 那一边是 PowerShell。
+ *   不交给 `shell: true`，是因为它在 Windows 上缺省拿 `ComSpec`（cmd.exe）：那样一句 PowerShell
+ *   的命令跑不到，而且 cmd 会把它自己那一层引号规则再加在命令上 —— 同一句命令在两处解析出两个样子。
  * - `detached: true` 让子进程成为新进程组的组长，于是 `-pid` 就是「这一组所有的进程」。只杀 shell
  *   会把后代留成孤儿（`cmd | cat`、`sh -c 'sleep 100 &'` 都会漏），而模型看到的是一句「已中止」、
  *   后台还跑着一个没停的东西。
@@ -13,6 +16,32 @@
  * `child_process.exec()` 会忽略 `detached`，所以这里走 `spawn`。
  */
 import { type ChildProcess, spawn } from "node:child_process";
+
+/** 一条命令交给谁跑：起哪个程序、带哪几个参数 */
+export interface ShellPlan {
+  readonly file: string;
+  readonly args: readonly string[];
+}
+
+/**
+ * 这一条命令交给哪一层壳。**纯函数**：平台由调用方给，于是 Linux 上也能看 Windows 那一支拼出什么。
+ *
+ * Windows 那一支要把 `$LASTEXITCODE` 换成进程退出码：PowerShell 跑原生命令时，命令失败了它自己的
+ * 进程退出码仍然是 0，于是 `exec` 交给模型的那一格 `exitCode` 永远是 0，一次失败看起来像成功。
+ * 命令后面那一句在脚本末尾读一次 `$LASTEXITCODE`；整段没跑过原生命令时它是 `$null`，退出码保持 0。
+ */
+export function shellPlan(command: string, platform: NodeJS.Platform): ShellPlan {
+  if (platform !== "win32") return { file: "/bin/sh", args: ["-c", command] };
+  return {
+    file: "powershell.exe",
+    args: ["-NoProfile", "-NonInteractive", "-Command", powershellScript(command)],
+  };
+}
+
+/** PowerShell 那一份脚本：原样那句命令，末尾把 `$LASTEXITCODE` 交成进程退出码 */
+function powershellScript(command: string): string {
+  return `${command}\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }`;
+}
 
 /** stdout 与 stderr 的内存上限（字节，两流合计）；撞上就杀掉进程组并把输出截在那里 */
 export const MAX_BUFFER = 16 * 1024 * 1024;
@@ -129,9 +158,9 @@ export function runCommand(options: RunCommandOptions): CommandRun {
     return { result };
   }
 
-  child = spawn(command, {
+  const shell = shellPlan(command, process.platform);
+  child = spawn(shell.file, [...shell.args], {
     cwd,
-    shell: true,
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
     // 输出走管道，不需要也不该给用户弹一个终端窗口；服务端自己是无控制台起的，

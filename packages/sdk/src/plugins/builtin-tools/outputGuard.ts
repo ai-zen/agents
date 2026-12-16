@@ -1,8 +1,8 @@
 /**
  * 工具输出上限的骨架：判定、落盘、警告三件事都由工具以回调给出，骨架只管这个顺序。
  *
- * 判定留在工具手里，是因为各工具的口径不一样（`exec` 算的是 stdout 与 stderr 合计，`ls` 算的是
- * 那份 JSON 的长度），把它们塞进骨架就得给骨架加一堆开关；而落盘与警告的口径各工具一致，
+ * 判定留在工具手里，是因为各工具的口径不一样（`exec` 算的是 stdout 与 stderr 合计，`read` 算的是
+ * 正文的长度，MCP 那一支算的是文本的字符数），把它们塞进骨架就得给骨架加一堆开关；而落盘与警告的口径各工具一致，
  * 所以只落这一份。
  * 这里会出什么错：在工具里各自拼一份落盘路径，同一次调用的两个文件会互相覆盖，或者两次调用
  * 落到同一个目录里，后一次把前一次的结果盖掉。
@@ -55,18 +55,6 @@ export async function guardOutput<T>(options: OutputGuardOptions<T>): Promise<T 
     files[file.name] = target;
   }
   return buildWarning({ dir, files });
-}
-
-/** 头部预览的结果；`omitted` 为 0 表示头部的就是全文 */
-export interface HeadPreview {
-  readonly head: string;
-  readonly omitted: number;
-}
-
-/** 只留头部：结果按出现顺序排、尾部参考价值低的工具用这一种 */
-export function headPreview(text: string, size = 1000): HeadPreview {
-  if (text.length <= size) return { head: text, omitted: 0 };
-  return { head: text.slice(0, size), omitted: text.length - size };
 }
 
 /** 头尾各留一段的结果；`tail` 为空串时 `head` 就是全文 */
