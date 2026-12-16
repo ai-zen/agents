@@ -18,6 +18,7 @@ import { HostError } from "../link/hostError.js";
 import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
+import { memoryMessage } from "./memory.js";
 import type {
   PeerSessionCreated,
   PeerSessionPosted,
@@ -889,6 +890,24 @@ export class Sessions {
     // `session.update` 流此刻还不存在（没有活物），`_session` 那一片因此发不到任何地方 —— 听见这件事
     // 的只能是不盯某一段的那几位（`session.watch` 那条流）。
     const created = this.register(row);
+    /**
+     * 用户级记忆：人开的会话（`lineage === null`）在**建会话这一刻**拿到它那一份初始记忆，落库。
+     *
+     * 落库是这一条的全部要点：写进来的是一行 `system` 消息（`hidden`、来源 `{ kind: "system" }`），
+     * 此后唤醒、重启、重开这一段都照库里那一行装回来（`Session.restoreHistory`），**谁都不再读盘**
+     * —— 用户改了 `memory.md` 只影响此后新建的会话（`PRD 04-session` 的「关掉再打开」：记忆在，
+     * 一个字没动）。铺在模板后面：模板是这条定义的提示词，不进库也不在这里。
+     *
+     * 只有这一档注入：子会话（`lineage !== null`）对主会话负责、任务目标本就明确，注入反而干扰它
+     * 干活；`one-shot` 与 `subagent` 连会话行都不建，走的是 `oneShot.ts` 与 `SubAgents` 那两条路，
+     * 与这一行无关。判据是**形态**（有没有 `lineage`），不是血缘里那一串 id。
+     */
+    if (created.lineage === null) {
+      this.app.store.messages.upsert(
+        created.id,
+        memoryMessage(this.app.paths.memoryFile, this.app.log),
+      );
+    }
     // 一条事实：多了一段会话（总线上那一下，与上面那一串片是两件事的两个载体）。
     // 叫在入库之后：听见这一声的人现读这一行，读到的是刚建好的那一份
     emitFact(this.app.events, {

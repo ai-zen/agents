@@ -92,6 +92,9 @@ export function pathsFor(dataRoot: string): HostPaths {
     // 这一代不读也不写它（`App.ts` 的 `Paths.configFile` 那一格注了为什么还留着）
     configFile: join(mine, "config.json"),
     settingsFile: join(mine, "settings.json"),
+    // 用户级记忆那一份（`<这一代>/memory/memory.md`）：一份数据根一份，只有这一层。它不是偏好 ——
+    // 那是数据根下一份人可编辑的 md，与 `agents/*.json` 并列，所以不在 `settings.json` 里
+    memoryFile: join(mine, "memory", "memory.md"),
     // 用户插件那两格（`TRD.md` §6.6）：一层目录、一个插件一个子目录，另有一份记着谁被停用的状态表。
     // 与 `settings.json` 同一层：这一代的东西全在 `v2/` 下，数据根第一层一个字节都不写
     pluginsDir: join(mine, "plugins"),

@@ -414,9 +414,10 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const again = await app.sessions.wake(row.id);
     expect(again.id).toBe(row.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    // 不欠：模型一次都没有再被叫到，历史一个字节没多
+    // 不欠：模型一次都没有再被叫到，历史一个字节没多。三行是：建会话那一刻注入的用户级记忆那一句 +
+    // 一问一答（唤醒不往库里加任何一行）
     expect(holding.calls).toBe(1);
-    expect(rowsOf(app, row.id).length).toBe(2);
+    expect(rowsOf(app, row.id).length).toBe(3);
   }, 30_000);
 
   /**

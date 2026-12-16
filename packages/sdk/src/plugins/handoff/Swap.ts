@@ -2,7 +2,8 @@
  * 换手那一档（`kind: "swap"`）的落库那一段：把这段记忆换掉，旧记忆成为另一段存档会话。
  *
  * 文档那一半不在这里（`Document.ts` 的 `writeDocument`，两档共用一份实现）；这一处只做「记忆」：
- * 取旧记忆 → 建存档行 → 改挂 → 写入新记忆（断点那一行）→ 碰一下原会话的 `updatedAt` → 发帧。
+ * 取旧记忆 → 建存档行 → 改挂 → 写入新记忆（断点那一行与用户级记忆那一句）→ 碰一下原会话的
+ * `updatedAt` → 发帧。
  * 换完之后投给新记忆的那条「接着干」指令的正文与来源标签也在这里（`createResumeInstruction` /
  * `HANDOFF_RESUME_SOURCE_LABEL`）—— 它与那条断点是同一个时刻造出来的两样东西，投递那一步在
  * `Document.pushResumeInstruction`（那里才知道会话与闸）。
@@ -34,11 +35,12 @@ import { AgentNS, Message } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Session } from "../../session/Session.js";
 import type { SessionRow } from "../../session/records.js";
+import { memoryMessage } from "../../session/memory.js";
 import { HostError } from "../../link/hostError.js";
 import { extWithHandoff } from "./cells.js";
 
-/** 换手这一处要的那几格：会话域（读行、读活物、写行）与存储（三张表的写） */
-export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids">;
+/** 换手这一处要的那几格：会话域（读行、读活物、写行）、存储（三张表的写）与数据根下那几份的位置 */
+export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids" | "paths">;
 
 /**
  * 存档那一段的会话行：一份死记忆的身份。
@@ -187,6 +189,13 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   // 规则迟早长得不一样，而库里这些串都是不透明的，谁生成的不要紧，要紧的是一个进程只有一种写法
   const archived = buildArchiveRow(row, at, input.archiveId ?? app.ids.next());
   const breakpoint = breakpointMessage(input.handoffPath);
+  /**
+   * 用户级记忆那一条：交接算记忆层面的新会话，接手的那一代也拿到它（`Sessions.create` 那一行是
+   * 另一处，用的是同一个函数）。它跟着新记忆一起落库，排在断点之后 —— 断点是「上一代到此为止」这个
+   * 路标，这一条是此后一直在的用法。两处都只有一个调用点要说清的事：**读盘在读那一刻**，所以交接
+   * 之后的新一代拿到的是这一次交接时的 `memory.md`，不是上一个建会话那一刻那一份。
+   */
+  const memory = memoryMessage(app.paths.memoryFile, app.log);
 
   const moved = app.store.batch(() => {
     // ① 存档行先插：改挂之后那几行指着它。
@@ -198,6 +207,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     const moved = app.store.messages.reassign(sessionId, archived.id);
     // ③ 新记忆写回：此时原会话已经腾空
     app.store.messages.upsert(sessionId, breakpoint);
+    app.store.messages.upsert(sessionId, memory);
     return moved;
   });
 
@@ -210,7 +220,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   // `[...templateMessages, ...tail]`，`omit` 把 `preserveCount` 之后的那几条标成 `omit`）。
   const messages = session.agent.messages;
   const kept = Math.min(session.templateCount, messages.length);
-  messages.splice(kept, messages.length - kept, breakpoint);
+  messages.splice(kept, messages.length - kept, breakpoint, memory);
 
   try {
     // 原会话这一行只有更新时间会动（记忆不在一行里），补丁因此是空的。

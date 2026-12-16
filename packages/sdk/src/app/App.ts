@@ -69,6 +69,13 @@ export interface Paths {
   /** 用户能改的偏好那一份（`TRD.md` §18.3）：一份数据根一份 */
   readonly settingsFile: string;
   /**
+   * 用户级记忆那一份（`<这一代>/memory/memory.md`）：一份数据根一份 md，只有这一层。
+   *
+   * 它不是偏好，所以不进 `settings.json`（`TRD.md` §18.6）：它与 `agents/*.json` 并列，是数据根下
+   * 一份人可编辑的 md。宿主只在「一段人开的会话拿到它那份初始记忆」那一刻读它一次（`session/memory.ts`）。
+   */
+  readonly memoryFile: string;
+  /**
    * 用户插件那一层（`TRD.md` §6.6）：`<这一代>/plugins/`，一个子目录一颗插件，目录名就是它的 `id`。
    * 只有这一层 —— 不分用户级 / 项目级；没有插件时这个目录不建。
    */
