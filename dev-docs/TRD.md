@@ -355,7 +355,7 @@ config.changed     definitions.changed
 
 **投递是 keyed 的**：`session.push` 收一个可选的 `idempotencyKey`，交回那条用户消息的 `messageId`。同一个键在「那条消息还在」的期间必须一直认得——重投不新增行、不新增队列条目、模型也不会多跑一次；同一个键换了内容报 `invalid-params` / `idempotency-key-mismatch`。键跟着消息那一行活，不是永久键。
 
-**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在表上是 27 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置；实现 §18 之后：14 条 `config.*` 退场，`settings.*` 两条与 `models.*` 那一组进来）。
+**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 64 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只。
 
 **设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
 
@@ -584,7 +584,7 @@ interface SettingRow {
 
 ### 18.7 名字
 
-文件 `settings.json`、域 `app.settings`、过程 `settings.get` / `settings.set`：一件事一个名字，不叫 `config.*`。理由：这一域留在手里的是**偏好**（改了就生效，不改变什么实体），而 `config.*` 那 14 条过程里有一多半是模型、端点、图片模型的 CRUD（它们搬走，§18.6）；其中 `config.update` 与 `config.defaults.update` 已随 §18.4 退场（今天还剩 12 条）。留着 `config` 这个名字，「配置」就继续指一份混着实体与偏好的东西——那正是这一刀要分开的。
+文件 `settings.json`、域 `app.settings`、过程 `settings.get` / `settings.set`：一件事一个名字，不叫 `config.*`。理由：这一域留在手里的是**偏好**（改了就生效，不改变什么实体），而 `config.*` 那 14 条过程里有一多半是模型、端点、图片模型的 CRUD（它们搬走，§18.6）；其中 `config.update` 与 `config.defaults.update` 已随 §18.4 退场（2c 之后一条不剩）。留着 `config` 这个名字，「配置」就继续指一份混着实体与偏好的东西——那正是这一刀要分开的。
 
 名字的去处：`config.get` → `settings.get`；`config.update` 与 `config.defaults.update` → `settings.set`（那十格都是登记里的键，走同一笔）；`config.endpoints.*` → `models.endpoints.*`、`config.models.*` → `models.text.*`、`config.imageModels.*` → `models.image.*`。
 
