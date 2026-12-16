@@ -4,6 +4,7 @@
  *
  * 1. 宿主不在（空数据根）：非 0 退出码 ＋ 一句错，stdout 一个字节都没有，也不拉起一台；
  * 2. 按名字（以及按 id）投一句：退出码 0、stdout 一行 JSON 带 `messageId`，那一段会话真的取了这句话并答了；
+ *    带 `--source` 投的那一句在历史里带着「这条消息来自 <label> 自动推送」那一行，空标签被宿主拒；
  * 3. 同一把幂等键、同一句正文再投一次：同一个 `messageId`，历史里那一句只有一条；
  * 4. 同一把幂等键换一句正文：宿主拒（那一句说清键收下的是另一句话），退出码非 0；
  * 5. 正文带空格与换行：`--` 之后那几个词拼成一句，落进历史的是那一整句；
@@ -350,6 +351,67 @@ try {
     "2.9 按 id 投的那一句也进历史",
   );
   check("2.9 按 id 投的那一句也进历史", byIdLanded !== undefined, `user「${BY_ID}」`, "没有");
+
+  // 2.10 带 `--source` 投的那一句：历史里那一句顶上多一行「这条消息来自 <label> 自动推送」
+  const SOURCED = "定时任务投的那一句";
+  const LABEL = "cron";
+  const sourced = await runCli([
+    "send",
+    "--ai-zen-dir",
+    DATA_ROOT,
+    "--session",
+    NAME,
+    "--source",
+    LABEL,
+    "--",
+    SOURCED,
+  ]);
+  check(
+    "2.10 带 --source 投一句 → 退出码 0",
+    sourced.code === 0,
+    0,
+    `${String(sourced.code)} / ${sourced.stderr}`,
+  );
+  const NOTE = `// 这条消息来自 ${LABEL} 自动推送（`;
+  const sourcedLanded = await until(
+    async () =>
+      (await history()).find((m) => m.role === "user" && textOf(m.content).startsWith(NOTE)),
+    "2.11 历史里那一句带着来源注释",
+  );
+  check(
+    "2.11 历史里那一句带着来源注释（点名了那个标签）",
+    sourcedLanded !== undefined &&
+      textOf(sourcedLanded.content).endsWith(`\n\n${SOURCED}`) &&
+      sourcedLanded.id === receiptOf(sourced.stdout)?.messageId,
+    `${JSON.stringify(NOTE)} ＋ 那一句`,
+    "没有",
+  );
+
+  // 2.12 空标签不是一个来源：宿主按 invalid-params 拒，那一句原样上屏
+  const blankLabel = await runCli([
+    "send",
+    "--ai-zen-dir",
+    DATA_ROOT,
+    "--session",
+    NAME,
+    "--source",
+    "",
+    "--",
+    SOURCED,
+  ]);
+  check("2.12 --source 空串 → 退出码非 0", blankLabel.code === 1, 1, blankLabel.code);
+  check(
+    "2.13 那一句说清 source 是空串（宿主原话）",
+    blankLabel.stderr.includes("source 是一个空串"),
+    "宿主那一句",
+    JSON.stringify(blankLabel.stderr),
+  );
+  check(
+    "2.14 空标签拒掉时不往 stdout 写字",
+    blankLabel.stdout === "",
+    "",
+    JSON.stringify(blankLabel.stdout),
+  );
 
   // 3. 同一把幂等键、同一句正文再投一次
   const again = await runCli([

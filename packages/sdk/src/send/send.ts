@@ -39,6 +39,11 @@ export interface SendOptions {
   readonly priority?: "high" | "low";
   /** 同一条消息重投时带的键；长度那一判据归宿主（`session.push` 那一处），这里原样交上去 */
   readonly idempotencyKey?: string;
+  /**
+   * 来源标签（定时任务就是 `cron`）：给了就是「别人寄来的」，对方历史里会多一行「这条消息来自 <label>
+   * 自动推送」；不给就是用户自己说的。空串那一判据归宿主，这里原样交上去
+   */
+  readonly source?: string;
 }
 
 /**
@@ -110,6 +115,7 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
         content: options.content,
         ...(options.priority === undefined ? {} : { priority: options.priority }),
         ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
+        ...(options.source === undefined ? {} : { source: options.source }),
       });
       return { ok: true, sessionId: receipt.sessionId, messageId: receipt.messageId };
     } catch (cause) {

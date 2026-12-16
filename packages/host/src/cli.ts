@@ -65,6 +65,7 @@ options of serve:
 options of send:
   --session <id|name>      the session to deliver to; its id, or its name when exactly one session has it
   --priority <high|low>    delivery priority; defaults to high
+  --source <label>         where the message comes from; without it the message reads as the user's own
   --idempotency-key <key>  re-sending with the same key and the same body adds no second message
   --ai-zen-dir <path>      data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
   --help                   print this message
@@ -312,6 +313,7 @@ interface SendCommand {
   readonly session: string;
   readonly content: string;
   readonly priority?: "high" | "low";
+  readonly source?: string;
   readonly idempotencyKey?: string;
 }
 
@@ -338,6 +340,7 @@ function parseSendCommand(words: readonly string[]): SendCommand {
   let dataRoot = resolveDataRoot();
   let session: string | undefined;
   let priority: "high" | "low" | undefined;
+  let source: string | undefined;
   let idempotencyKey: string | undefined;
   for (let at = 0; at < dash; at += 1) {
     const flag = words[at];
@@ -366,6 +369,13 @@ function parseSendCommand(words: readonly string[]): SendCommand {
       at += 1;
       continue;
     }
+    if (flag === "--source") {
+      if (value === undefined) throw new UsageError("Cannot read --source: no label follows");
+      // 空串不在这里判：那一格要么不给、要么给一个非空的标签，判据在宿主那一侧（`session.push`）
+      source = value;
+      at += 1;
+      continue;
+    }
     if (flag === "--idempotency-key") {
       if (value === undefined)
         throw new UsageError("Cannot read --idempotency-key: no key follows");
@@ -383,6 +393,7 @@ function parseSendCommand(words: readonly string[]): SendCommand {
     session,
     content: body.join(" "),
     ...(priority === undefined ? {} : { priority }),
+    ...(source === undefined ? {} : { source }),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
   };
 }

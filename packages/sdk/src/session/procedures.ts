@@ -238,8 +238,14 @@ export const sessionProcedures = {
       idempotencyKey: z.string().optional(),
       /** 急档能在两次请求之间被取走，缓档等手上这一批跑完；不给就是急档 */
       priority: z.enum(["high", "low"]).optional(),
-      /** 不给就是用户自己说的；别人寄来的那两类才在正文顶上留一行注释 */
-      source: z.enum(["session", "background"]).optional(),
+      /**
+       * 不给就是用户自己说的；给了就是这个标签，落进对方历史里那句「这条消息来自 <label> 自动推送」。
+       *
+       * 从前这一格是 `enum(["session","background"])`，折成两个写死的标签（「别的会话」/「后台任务」）：
+       * 寄来方到底是谁只有发话的那一方知道（定时任务就是 `--source cron`），两档装不下。那一格从前
+       * 线上没有调用点，所以放宽成自由标签改的是形状，不是语义。
+       */
+      source: z.string().optional(),
     }),
     /**
      * 回执两格与旧版同形（`reference/agents/packages/host/src/modules/api/agent.ts:83`：
@@ -584,7 +590,8 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 投递只投递：叫醒是客户端单独的一步（先判死活、再 wake、再 push），这一条不创建会话、
      * 也不复活会话。判在入队之前：投进去再拒，用户已经看见它发出去了。
      * 幂等键先验：长度不在 1..255 的键不是一个可用的键，拿它去查一次重投表反而会让同一件事
-     * 在两次调用里表现出两种结果。
+     * 在两次调用里表现出两种结果。`source` 也在这一拍验：空串折不成一个来源，而到了内核那一侧
+     * 空标签会在历史里写出一行没有名字的注释。
      * 入参那一格原样交给投递口：收格与「空正文 / 素材张数」两条判据都在 `Session.push` 那一处 ——
      * 线上与进程内的调用方走的是同一条。
      */
@@ -600,12 +607,23 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
           { entity: "session", sessionId, field: "idempotencyKey" },
         );
       }
+      // 空标签不是一个来源：要么不给这一格（用户自己说的），要么写一个读得出来的名字
+      if (source === "") {
+        throw new HostError(
+          "invalid-params",
+          "input-invalid",
+          `消息投不进会话「${sessionId}」：source 是一个空串，这一格要么不给，要么写一个非空的标签`,
+          { entity: "session", sessionId, field: "source" },
+        );
+      }
       const session = await runningSession(app, sessionId);
       const delivered = session.push({
         content,
         ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
         ...(priority === undefined ? {} : { priority }),
-        ...(source === undefined ? {} : { source: sourceOf(source) }),
+        // 宿主自己注入的那一档（`AsyncTasks.deliver()` 走进程内那一条，不经这里）；另一档「别的会话」
+        // 是 `Sessions.post` 自己写的 `{ kind: "agent", label }`
+        ...(source === undefined ? {} : { source: { kind: "system", label: source } }),
       });
       // 两格都回：`messageId` 是本仓那一格，`sessionId` 是旧版回执里的那一格（同一个值，不是新事实）
       return { sessionId: session.id, messageId: delivered.messageId };
@@ -731,19 +749,4 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
       yield* sessionWatch(app);
     },
   };
-}
-
-/**
- * 线上那一个来源标签换回内核的投递来源。
- * 只带一个类目、不带具体名字：客户端知道「这是另一段会话寄来的」就够了，具体是哪一段要等委派
- * 那一线把名字带上来。
- * 线上两档只能寄到内核那三档里的两档：「别的会话」是另一个 agent 寄来的，「后台任务」是宿主自己
- * 注入的。用户自己那一档不从这条路上来（那是 `session.push` 不给 `source` 时的缺省）。
- * 这里会出什么错：把线上那两档自造成内核没有的来源（`kind: "session"`），内核一拍都不认得它，
- * 正文顶上那一行来源注释也就不写了。
- */
-function sourceOf(kind: "session" | "background"): AgentNS.MessageSource {
-  return kind === "session"
-    ? { kind: "agent", label: "别的会话" }
-    : { kind: "system", label: "后台任务" };
 }

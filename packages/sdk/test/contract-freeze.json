@@ -249,7 +249,7 @@
       },
       "session.push": {
         "kind": "mutation",
-        "input": "object{content:union(string|array<borrowed>),idempotencyKey?:string,priority?:enum(high|low),sessionId:string,source?:enum(background|session)}",
+        "input": "object{content:union(string|array<borrowed>),idempotencyKey?:string,priority?:enum(high|low),sessionId:string,source?:string}",
         "output": "object{messageId:string,sessionId:string}"
       },
       "session.rename": {
