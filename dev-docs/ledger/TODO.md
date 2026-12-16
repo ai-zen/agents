@@ -12,7 +12,7 @@
 
 ## 一、人类拍板的产品待办
 
-> **2026-12-16：旧第 7 条（用户级 / 项目级插件）作废已删；新立的第 10 条（用户插件：发现、启用与停用）当日做完也删。** 落点：`TRD.md` §6.6 ＋ §12 消歧（PM，`33ce2121`）、核心表读数 66（`0961b0ce`）；实现 `agents` `dae1c060`（七张登记表安装作用域撤销）/ `f9a7d26e`（`sdk/src/plugin/` 一域 ＋ 两条核心过程 `plugins.list` / `plugins.setEnabled`）/ `3566a18e`、`c17299c0`、`2cb7133b`（验收三条、三种坏法加撞名、`reason` 与 `stateError` 现渲染的用例）；口径：发现只有一层 `<数据根>/v2/plugins/<id>/`（一个插件一个目录）、启停状态 `<数据根>/v2/plugins.json`（只记停用的 id、默认开、坏文件 fail-closed）、重启生效、出厂插件不可停用、信任边界＝同进程全根（不做沙箱）。设计与裁定：`.ai-zen/pm-reports/plugins-design.md` ＋ `plugin-plan.md` ＋ `plugin-impl.md`。**还差一笔**：客户端还没有 `plugins.*` 的界面（见第二节）。
+> **2026-12-16：旧第 7 条（用户级 / 项目级插件）作废已删；新立的第 10 条（用户插件：发现、启用与停用）当日做完也删。** 落点：`TRD.md` §6.6 ＋ §12 消歧（PM，`33ce2121`）、核心表读数 66（`0961b0ce`）；实现 `agents` `dae1c060`（七张登记表安装作用域撤销）/ `f9a7d26e`（`sdk/src/plugin/` 一域 ＋ 两条核心过程 `plugins.list` / `plugins.setEnabled`）/ `3566a18e`、`c17299c0`、`2cb7133b`（验收三条、三种坏法加撞名、`reason` 与 `stateError` 现渲染的用例）；口径：发现只有一层 `<数据根>/v2/plugins/<id>/`（一个插件一个目录）、启停状态 `<数据根>/v2/plugins.json`（只记停用的 id、默认开、坏文件 fail-closed）、重启生效、出厂插件不可停用、信任边界＝同进程全根（不做沙箱）。设计与裁定：`.ai-zen/pm-reports/plugins-design.md` ＋ `plugin-plan.md` ＋ `plugin-impl.md`。客户端那一屏当日也收了（`cli` `c3e1a5a`：配置中心的「插件」项 ＋ `PluginsScreen`，见第二节）。
 
 
 与实现轮次无关，换几轮重构都仍然有效。编号沿用原号，空号是已经做掉或并走的。
@@ -94,7 +94,7 @@
 
 ## 二、客户端仓（`cli`）的开口项
 
-- **`plugins.*` 的界面还没接**（2026-12-16）：宿主侧两条过程 `plugins.list` / `plugins.setEnabled` 已经上线（`PluginRow` = `{ id, origin, enabled, state, reason? }`，另有一格顶层 `stateError?`），但 `cli` 一个字没动 —— 设置那一屏（`src/tui/screens/settings.tsx`）没有插件那一块，也没有「已停用 / 已启用，重启宿主后生效」的显示（`enabled` 是愿望、`state` 是这一次启动的实际结果，两格不一致就是待重启）。**要变成**：一屏能看的插件清单（出厂那几行只读、用户那几行带开关）＋ 开关调 `plugins.setEnabled`。**边界**：不做插件的安装 / 卸载（装就是把目录放进去，那一件事在宿主侧没有过程，也不打算有）。
+- **`plugins.*` 的界面 —— 2026-12-16 收口**（`cli` `c3e1a5a`）：宿主侧两条过程 `plugins.list` / `plugins.setEnabled` 上了之后，客户端接上并画了一屏 —— 入口是**配置中心菜单里的「插件」项**（`src/tui/config-wizard/step-plugins.tsx` ＋ `src/tui/screens/plugins.tsx`），理由是插件启停是宿主全局状态、与设置同档，复用配置中心那套界面与「回执整份替换」的手法，不新造第二套界面；类型从 `HostHandles["api"]` 派生（`src/plugins.ts`），不手写第二份过程名。屏上：出厂行只读、用户行带开关；`enabled`（愿望）与 `state`（这次启动的实际结果）两格分开显示，不一致时按两个方向提示「重启宿主后生效」，不另造第三格；`reason` 与顶层 `stateError` 原样上屏（宿主渲染好的成品句，不重译）；`setEnabled` 三种错照 `settings.set` 的既有手法把宿主原话显示。词条 14 条（`zh-wizard` / `en-wizard` 各一份，`dict-guard` 过）；用例 13 条（`plugins.test.tsx` 9 ＋ `config-wizard.test.tsx` 4），`cli` 总用例 1366 → 1379。**PM 裁的两条**：三种错不另养分类文案（出厂行没有开关，`plugin-not-toggleable` 在界面上不可达；其余照原话上屏）；`stateError` 时不锁开关（点下去宿主拒写并给出同一份文件的同一句错，比一个点不动的开关多说一句）。
 
 - **`dict-guard.test.ts` 暂缓搬运**：旧仓那道守卫扫全仓找「每条词条有没有人取」，而今天 679 条里只有一小半有消费者（`/` 命令面与 TUI 刚刚落地），搬进来早就是必红的假红。判词：**等工包 E 落地后原样搬**；不许为了让它绿而删词条。那一轮按裁定把没有生产者的词条删了 34 条：`connect.*` 18 / `ws.*` 9 / `download.*` 4 随那三屏一并删（回来时从 `reference/cli/src/i18n/` 原样搬），`notice.startFailed` / `notice.formsReadFailed` / `notice.noticesCatchupFailed` 三条删 —— 新版会话层把失败抛给调用方、不再发通知，那是有意的形状，不是漏搬；`notice.mentionNoWorkspace` 留着，产生处由 E 补。守卫同日收紧：扫生产码时排掉 `*.test.ts(x)`，于是「只被用例当夹具引用」的词条也会报出来。**2026-12-15**：`connect.*` / `ws.*` / `download.*` 那三组随三块屏回来了（`connect.tsx` / `workspace-pick.tsx` / `host-download.tsx` —— 那两条「不给落点」「删」的判词 2026-12-15 一并作废），另加「记住密码」那一问的 6 条与 `download.stage.downloading` 1 条；守卫现在仍然绿。
 - **`cmd.agent.unavailable` 删**：它只出现在同文件里 `t("cmd.agent.unavailableReason", …)` 的开头。判词：**被 `cmd.agent.unavailableReason` 取代了**（后者今天有人取）—— 旧的短句被新的长句替掉，不是亏空。

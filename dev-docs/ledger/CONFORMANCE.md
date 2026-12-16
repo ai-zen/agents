@@ -428,7 +428,7 @@
 
 **线上契约**：核心表 64 → **66**（`plugins.list` / `plugins.setEnabled` 两条，只加名字）；`host.initialize` 出参不改（它报的 `modules` / `procedures` 已反映启用的插件贡献了什么）。这一册的 §10-4 / §10-5 与第二节第 2 条、第三节第 4 条、第五节第 3 条的读数都跟着改成 66。
 
-**还差一笔**：客户端还没有 `plugins.*` 的界面 —— 记在 `TODO.md` 第二节（`cli` 的开口项）。
+**客户端那一屏同轮收口**（`cli` `c3e1a5a`，13 个文件 `+654`）：配置中心新增「插件」项 ＋ `PluginsScreen`（`src/tui/screens/plugins.tsx`、`src/tui/config-wizard/step-plugins.tsx`），类型从 `HostHandles["api"]` 派生（`src/plugins.ts`）；出厂行只读、用户行带开关，`enabled` 与 `state` 分开显示并按两个方向提示「重启宿主后生效」，`reason` / `stateError` 原样上屏；词条 14 条；用例 13 条（`plugins.test.tsx` 9 ＋ `config-wizard.test.tsx` 4），`cli` 总用例 1366 → 1379，`pnpm test:all` 退出 0。PM 裁的两条：三种错不另养分类文案；`stateError` 时不锁开关（让宿主那一句原话出面说）。
 
 ---
 
