@@ -196,6 +196,8 @@ export class CallMcpTool implements Tool {
   readonly name = CALL_MCP_TOOL;
   readonly description =
     "Call a tool exposed by a connected MCP server. " +
+    'The same tool can be called directly as "mcp__<server>__<tool>", with the tool\'s own ' +
+    "arguments instead of this tool's parameters: that call and this one are the same. " +
     "Large text output is written to disk and only a head/tail preview is returned; images, " +
     "audio and other media are preserved: an image is stored as an asset of this machine and " +
     "reaches the model as a file_id block when the endpoint supports the Files API (uploaded " +

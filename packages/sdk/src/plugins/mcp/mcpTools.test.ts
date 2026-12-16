@@ -136,6 +136,12 @@ describe("没连上的那几句", () => {
 });
 
 describe("call_mcp_tool 真调一次", () => {
+  it("声明的 description 里写了别名那一格：这台服务器的工具也能按 `mcp__<server>__<tool>` 直接调", () => {
+    // 模型那一层只看得见这份清单（`unknown-tool-hint` 要等它发出未知名字才说话，鸡生蛋）：
+    // 别名这条路要有人告诉它，就写在它每一次都读的这几句里
+    expect(new CallMcpTool({} as never, []).description).toContain("mcp__<server>__<tool>");
+  });
+
   it("夹具上那把不用填表的工具：结果正文与服务器回的那句逐字相等", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
     const ctx = toolContext({ cwd: bed.cwd });

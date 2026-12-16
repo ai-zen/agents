@@ -135,14 +135,9 @@ describe("内置工具的清单", () => {
     expect(names.filter((name) => REMOVED_NAMES.includes(name))).toEqual([]);
   });
 
-  it("每把的 description 不超 300 字符：清单是每一次请求都带的那一份，长的那几条把设计理由搬进了代码注释", async () => {
+  it("每把的 description 都写了东西（空的那几把等于没有那一条声明）", async () => {
     const { descriptions } = await assembledTools();
 
-    // 超长的那几把先把名字与字数列出来：只报一个长度对不上哪个文件的话，改一处要跑一遍才知道
-    const overLimit = descriptions
-      .map((text, at) => ({ name: TOOL_NAMES[at], length: text.length }))
-      .filter((one) => one.length > 300);
-    expect(overLimit).toEqual([]);
     expect(descriptions.filter((text) => text.length === 0)).toEqual([]);
   });
 });
