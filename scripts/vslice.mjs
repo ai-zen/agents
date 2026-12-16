@@ -1465,31 +1465,40 @@ try {
   // 「那一刻确实在跑」由第 8.1 步验过：第二句那一轮卡在端点那里没回来，所以停机它一定会落成一条
   // abort；那一刻没跑就没有这一条，那几句话仍按四条算。
   const inFlightAtStop = runningBeforeKill === 2;
-  // 历史最前面那一条是用户级记忆（`Sessions.create` 在建会话那一刻注入的那一行，`memoryMessage`）：
-  // `role: system`、`hidden: true`、来源 `{ kind: "system", label: "记忆" }`。它落库，所以停掉宿主再
-  // 起一台照样装回来。数把它一起数、单独一句钉住它的形状 —— 先滤掉 `system` 再数就等于把「人开的新
-  // 会话多一条记忆」这个事实从断言里抹掉；余下那几条话因此从下标 1 起。
-  const memoryNote = kept.messages[0];
-  const settledAbort = kept.messages[5];
+  // 历史头部那两条是 `Sessions.create` 在建会话那一刻先后落库的两条 `role: system` 消息，次序按「模板
+  // 在前、用户级记忆在后」：
+  // - 头一条：这份助手定义里的那几条提示词（`promptMessages`，来源 `{ kind: "system", label: "助手定义" }`，
+  //   不设 `hidden` —— 它落库之前就一直原样在 `session.history` 里）；
+  // - 第二条：用户级记忆（`memoryMessage`，来源 `{ kind: "system", label: "记忆" }`，`hidden: true`）。
+  // 两条都落库，所以停掉宿主再起一台照样装回来。数把它们一起数、把形状逐格钉住 —— 先滤掉 `system`
+  // 再数就等于把「这一段带的提示词 ＋ 人开的新会话多一条记忆」这两个事实从断言里抹掉；余下那几条话
+  // 因此从下标 2 起。
+  const promptNote = kept.messages[0];
+  const memoryNote = kept.messages[1];
+  const settledAbort = kept.messages[6];
   check(
-    "8.2 重启之后还没唤醒：历史交出六条（头一条是建会话那一刻注入的那一条 hidden 的记忆消息；余下五条 = 第一问、第一答、还在跑的第二问、压着没取走的第三问 ＋ 停机那一刻在途那一轮落成的 abort），正文逐字相等",
-    kept.messages.length === (inFlightAtStop ? 6 : 5) &&
+    "8.2 重启之后还没唤醒：历史交出七条（头两条是建会话那一刻落库的两条 system 消息 —— 助手定义里那几条提示词、再加那一条 hidden 的记忆消息；余下五条 = 第一问、第一答、还在跑的第二问、压着没取走的第三问 ＋ 停机那一刻在途那一轮落成的 abort），正文逐字相等",
+    kept.messages.length === (inFlightAtStop ? 7 : 6) &&
+      promptNote?.role === "system" &&
+      promptNote?.hidden === undefined &&
+      promptNote?.source?.kind === "system" &&
+      promptNote?.source?.label === "助手定义" &&
       memoryNote?.role === "system" &&
       memoryNote?.hidden === true &&
       memoryNote?.source?.kind === "system" &&
       memoryNote?.source?.label === "记忆" &&
-      kept.messages[1]?.role === "user" &&
-      keptTexts[1] === FIRST &&
-      kept.messages[2]?.role === "assistant" &&
-      keptTexts[2] === REPLY &&
-      kept.messages[3]?.role === "user" &&
-      keptTexts[3] === RUNNING &&
+      kept.messages[2]?.role === "user" &&
+      keptTexts[2] === FIRST &&
+      kept.messages[3]?.role === "assistant" &&
+      keptTexts[3] === REPLY &&
       kept.messages[4]?.role === "user" &&
-      keptTexts[4] === WAITING &&
+      keptTexts[4] === RUNNING &&
+      kept.messages[5]?.role === "user" &&
+      keptTexts[5] === WAITING &&
       (!inFlightAtStop || (settledAbort?.role === "assistant" && textOf(settledAbort) === "")),
     inFlightAtStop
-      ? `six messages: the hidden memory note, then "${FIRST}", "${REPLY}", "${RUNNING}", "${WAITING}", then the empty assistant the aborted in-flight turn landed as`
-      : `five messages: the hidden memory note, then "${FIRST}", "${REPLY}", "${RUNNING}", "${WAITING}"`,
+      ? `seven messages: the definition's prompt note then the hidden memory note, then "${FIRST}", "${REPLY}", "${RUNNING}", "${WAITING}", then the empty assistant the aborted in-flight turn landed as`
+      : `six messages: the definition's prompt note then the hidden memory note, then "${FIRST}", "${REPLY}", "${RUNNING}", "${WAITING}"`,
     `${kept.messages.length} messages: ${JSON.stringify(kept.messages)}`,
   );
 
@@ -2589,9 +2598,10 @@ try {
     "the first turn of the kept session",
   );
 
-  // 代价里的条数把那段会话历史从头到尾数一遍，其中**头一条是建会话那一刻注入的那一条 hidden 的
-  // 记忆消息**（`role: system`、来源 `{ kind: "system", label: "记忆" }`）：它落在库里、`session.cost`
-  // 照数，于是下面 14.1 / 14.2 / 14.5 三个数都比「人说的话 ＋ 模型的回话」多一。
+  // 代价里的条数把那段会话历史从头到尾数一遍，其中**头两条是建会话那一刻落库的两条 `role: system`
+  // 消息**：助手定义里那几条提示词（来源 `{ kind: "system", label: "助手定义" }`）在前、那一条 hidden 的
+  // 用户级记忆（标签「记忆」）在后。它们都在库里、`session.cost` 照数，于是下面 14.1 / 14.2 / 14.5 三个
+  // 数都比「人说的话 ＋ 模型的回话」多二。
   // 端点先卡住：这一句被取走、那一句才压得进队列
   fake.hold(true);
   const requestsBeforeQueued = fake.requests.length;
@@ -2605,25 +2615,25 @@ try {
   const doomedCost = await clientI["session.cost"].query({ sessionId: doomed.id });
   console.log(`session.cost (doomed) -> ${JSON.stringify(doomedCost)}`);
   check(
-    "14.1 session.cost 交回这一段真实的消息条数 3（建会话那一刻注入的那一条 hidden 的记忆消息 ＋ 一问一答），assets 是 0：素材域没搬，这一格不猜",
-    doomedCost.messages === 3 && doomedCost.assets === 0,
-    "messages 3 and assets 0",
+    "14.1 session.cost 交回这一段真实的消息条数 4（头部那两条 system 消息 —— 助手定义里那几条提示词 ＋ 那一条 hidden 的记忆消息 —— ＋ 一问一答），assets 是 0：素材域没搬，这一格不猜",
+    doomedCost.messages === 4 && doomedCost.assets === 0,
+    "messages 4 and assets 0",
     JSON.stringify(doomedCost),
   );
 
   const cascadedCost = await clientI["session.cost"].query({ sessionId: cascaded.id });
   console.log(`session.cost (the second session) -> ${JSON.stringify(cascadedCost)}`);
   check(
-    "14.2 还没跑完那两句也算在代价里：第二段 messages 是 5（那一条记忆消息 ＋ 一问一答 + 卡住那一句 + 压着那一句），assets 是 0",
-    cascadedCost.messages === 5 && cascadedCost.assets === 0,
-    "messages 5 and assets 0",
+    "14.2 还没跑完那两句也算在代价里：第二段 messages 是 6（头部那两条 system 消息 ＋ 一问一答 + 卡住那一句 + 压着那一句），assets 是 0",
+    cascadedCost.messages === 6 && cascadedCost.assets === 0,
+    "messages 6 and assets 0",
     JSON.stringify(cascadedCost),
   );
 
   const deletedDoomed = await clientI["session.delete"].mutate({ sessionId: doomed.id });
   console.log(`session.delete -> ${JSON.stringify(deletedDoomed)}`);
   check(
-    "14.3 session.delete 交回的计数与代价对得上：messages 是 3（与这一段的代价同一个数，含那一条记忆消息）、inbox 0、sessions 1",
+    "14.3 session.delete 交回的计数与代价对得上：messages 是 4（与这一段的代价同一个数，含头部那两条 system 消息）、inbox 0、sessions 1",
     deletedDoomed.messages === doomedCost.messages &&
       deletedDoomed.inbox === 0 &&
       deletedDoomed.sessions === 1,
@@ -2665,11 +2675,11 @@ try {
   // 会话 id 数组**（`reference/agents/packages/host/src/modules/api/workspace.ts:84-86`），
   // 行为没变（删项目连带删它的会话，messages / inbox 两个数与从前一致），只是那一格换回了旧口径。
   check(
-    "14.5 workspace.remove 交回的代价与那一段对得上：sessions 里是那一段的 id、messages 5（含那一条记忆消息）、inbox 1",
+    "14.5 workspace.remove 交回的代价与那一段对得上：sessions 里是那一段的 id、messages 6（含头部那两条 system 消息）、inbox 1",
     JSON.stringify(removedProject.sessions) === JSON.stringify([cascaded.id]) &&
-      removedProject.messages === 5 &&
+      removedProject.messages === 6 &&
       removedProject.inbox === 1,
-    `sessions [${cascaded.id}], messages 5, inbox 1`,
+    `sessions [${cascaded.id}], messages 6, inbox 1`,
     JSON.stringify(removedProject),
   );
 
