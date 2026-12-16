@@ -14,6 +14,8 @@
 
 > **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
 >
+> **2026-12-17 凌晨：第 5 条（用户级记忆）做完删。** 提交 `agents` `f99fc7a8`（`session/memory.ts` 新 ＋ `Sessions.ts` / `handoff/Swap.ts` / `host/paths.ts` / `app/App.ts`）、`cli` `c3c8c13`（三条期望跟改：那一句现在**落库**）。**口径**（`.ai-zen/pm-reports/memory-plan.md`）：`<数据根>/v2/memory/memory.md` 一份、只有一层；**只在新会话注入一次**（`Sessions.create` 那一刻、`lineage === null`）与**交接那一趟再注一次**；那一条是 `role: system` / `hidden` / 来源 `{kind:"system", label:"记忆"}`；**不注入 `child` / `one-shot` / `subagent`**（仓主：子会话对主会话负责、任务目标本就明确，硬注入反而干扰执行）；4096 在注入那一刻判并明说截断；文件不在也注入用法说明（不创建文件）；子文件只给路径；不从历史蒸馏。文书：`prd/16-memory.md`（第四部分第 12 册）＋ `TRD.md` §20。**没做完**：交接那一条用例是直接调 `commitSwap`，没有跑完整趟换手编排（sdk 里今天没有一条用例真跑过换手编排）。
+>
 > **2026-12-17 凌晨：第 3 条（中转服务器）做完删。** 设计 `.ai-zen/pm-reports/relay-design.md`、施工单 `relay-plan.md`、回报 `relay-impl.md`；提交 `agents` `7feb0603`（24 文件 `+2124/−32`，含新包 `packages/relay`）。**形态**：盲管道（不解析 tRPC、不落任何东西、不排不缓冲）＋ 宿主主动连出 ＋ 一条控制连接与每客户端一条数据连接（按需回拨、数据面零帧头）；客户端只换地址 `wss://<relay>/h/<hostId>`，**`cli` 一行不改**。**谁认谁**：宿主→中转预共享 `hostKey`（人放 `<数据根>/v2/run/relay.key`，最短 32 位）；路由键 `hostId`（`--relay-id` 或首次连出生成 `v2/run/relay-id`）；同 `hostId` 新连接顶旧连接（`4001`）；客户端→宿主照旧用令牌，**中转不验客户端**；两个文件都不进 `settings.json`。**wss 规则**：公网只 `wss://`，只有回环允许 `ws://`。**那几个数**：端口 8787、心跳 5 s／判死 3 s、`hello` 超时 5 s、待配对 10 s、重连 250 ms→5 s、顶号码 4001（常量在 `packages/relay/src/protocol.ts` 旁）。**不做**：连接数上限、端到端加密、多路复用；**信任边界照实写**：中转看得到全部明文，是可信环节。**宿主那一层**：`server/ws.ts` 用 `getWSConnectionHandler` 建一次处理器，本地端口与新增 `Serving.accept(socket)` 共用同一个门（冻结的东西只加不改）。**验收** `packages/sdk/test/e2e-relay.test.ts` 两条（一轮真对话；中转 `SIGKILL` → `connection_lost` → 同端口重启 → 同一宿主自己回来 → 同一段会话再跑一轮），进默认套件，根 `pnpm test` 次序加了 `build-relay`。文书：`TRD.md` 新增 **§19 中转**（`fc012a6a`）。
 >
 > **2026-12-17 凌晨：第 6 条（`mcp__server__method` 别名调用）做完删。** 拦在 `onUnknownTool`（`app.pipeline("unknownTool")`），并进 `plugins/unknown-tool-hint` 那一颗（不新建插件），**工具定义一个字没动**（`tool-definitions.json` 那份 19 把工具的快照与「清单里无 `mcp__` 名字」的断言钉着）。解析：已知服务器名**最长前缀匹配**（前缀必须到 `__` 为止），剩下整段算方法名（可再含 `__`）。**权限与 `call_mcp_tool` 共用一套、两维一起判**（`tools` 维看 `availableTools` 里有没有 `call_mcp_tool`、`mcps` 维用定义上的 `verdictOf`；取不到按 `DENY_ALL`）。调用交回装配出来的那一把 `call_mcp_tool`，参数原样递（不本地校验）—— 结果 / 媒体 / 输出保护 / 任务桥 / elicitation 都走它那条路，所以「与 `call_mcp_tool` 一致」是构造上的。三句错分开说 ＋ 另加两句（连不上服务器带 cause；结果带媒体块走不了别名、回头用 `call_mcp_tool`）。**已知两处记着不改**：`abort()` 打不断已发出的那次 MCP 请求（`UnknownToolContext` 没有 `signal`，补它要改 core）；`mcps` 维读的是定义当下的权限（窗口只在「定义改了、会话还没重装」那一瞬）。提交 `agents` `ae5e37ad`；用例 11 条；回报 `.ai-zen/pm-reports/mcp-alias-impl.md`。
@@ -49,14 +51,6 @@
 **怎么算做完**：一份映射表（ACP 方法 ↔ 我们的哪一格）+ 一份「不做清单与理由」+ 一次真跑（一个最小的 JSON-RPC 复刻脚本连上来，跑通 `initialize` → `session/new`（绝对 `cwd`）→ `session/prompt` → 收到 `agent_message_chunk` → `state_update(idle, end_turn)`，再跑一次 `session/cancel` 收到 `idle(cancelled)`，`close` 之后这条连接上再没有任何通知）。它不改 tRPC 那张表——过程表已经把「名字 + 两份 schema + 实现」拆开了，ACP 适配直接从表里取那几格，不经过路由器。
 
 **怎么算做完**：一份映射表（ACP 方法 ↔ 我们的哪一格）+ 一份「不做清单与理由」+ 一次真跑（第三方客户端或它的最小复刻脚本连上来，说一句话收到流，工具要授权时走一次审批）。它不改 tRPC 那张表——过程表已经把「名字 + 两份 schema + 实现」拆开了，ACP 适配直接从表里取那几格，不经过路由器。
-
-### 5.（功能）用户级记忆
-
-**现在**：记忆就是会话历史，一段会话结束，里面学到的东西留不下来。
-
-**要变成**：`~/.ai-zen/` 下一个记忆目录，主文件是 md，**上限 4096 字符**，里面可以写别的 md 的路径（引用子文件）。新会话开始时把它注入——注入成一条用户消息，还是只给路径加一句说明，由设计定；无论哪种，都要写清「这个文件你随时可以改、可以创建并引用更多子文件」，且改动**下一次**新会话才生效。是否分用户级（`~/.ai-zen/`）与项目级（项目目录下）两层，也在设计里定。
-
-**怎么算做完**：先出一份设计（注入方式、字符上限怎么卡、超了怎么办、用户级与项目级要不要分），再实现，并用两段真实会话验证「上一段写进去的记忆，下一段读得到」。**边界**：不从会话历史里自动蒸馏记忆——agent 自己写文件，不猜哪些该记。
 
 ### 9.（专项）尽可能减少代码量
 

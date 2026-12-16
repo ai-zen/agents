@@ -448,6 +448,20 @@
 
 ---
 
+## 五之六、用户级记忆收口（2026-12-17，PM 收口）
+
+规格 `TODO.md` 第一节第 5 条（当日立、当日收、已删）；施工单 `.ai-zen/pm-reports/memory-plan.md`；回报 `memory-impl.md`。
+
+**文书**：新增 `prd/16-memory.md`（第四部分第 12 册「用户级记忆」）与 `TRD.md` §20（`memoryFile` 那一格、注入两处与「只给人开的会话」、那一条消息的三格、4096 与「文件不在不创建」、不注入的三类、不蒸馏）。
+
+**落点**：`packages/sdk/src/session/memory.ts`（`MEMORY_SOURCE_LABEL` / `MEMORY_MAX_CHARS` / 读文件与截断）、`Sessions.ts` 建会话那一刻（`lineage === null`）、`plugins/handoff/Swap.ts`（交接再注一次，排在断点之后）、`host/paths.ts` 的 `memoryFile`。提交 `agents` `f99fc7a8`、`cli` `c3c8c13`（三条期望跟改：系统消息那一句现在落库）。
+
+**判据**：`pnpm test` 退出 0（sdk 含新写 8 条）；`cli` `pnpm test:all` 退出 0（76 文件 1379 条）；契约快照五张表逐条相同。
+
+**记着的瑕疵**：交接那一条用例是直接调 `commitSwap`，没跑完整趟换手编排（sdk 里今天没有一条用例真跑过换手编排）。
+
+---
+
 ## 六、这一趟没做什么
 
 

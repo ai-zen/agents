@@ -644,6 +644,19 @@ interface SettingRow {
 
 ---
 
+## 20. 用户级记忆
+
+一份数据根一份：`pathsFor` 的 `memoryFile`（`<这一代>/memory/memory.md`）。**不是偏好，不进 `settings.json`**（§18.6）。
+
+**注入只发生两处、只给人开的会话**：`Sessions.create` 那一刻（`lineage === null` 才注）与交接换手那一趟（`plugins/handoff/Swap.ts`，排在那条断点之后）。
+注入的是一条 `role: "system"`、`hidden`、来源 `{ kind: "system", label: MEMORY_SOURCE_LABEL }` 的消息（`session/memory.ts` 的 `MEMORY_SOURCE_LABEL = "记忆"`）——
+那两格是「不许被数进用户说的话」用的（§4.2 的来源三档）。**落库**：此后唤醒 / 重启 / 重开都不再注，改文件只对之后新开的会话生效。
+
+读文件、`MEMORY_MAX_CHARS = 4096` 的截断与那句用法说明都在 `session/memory.ts`；**文件不在不创建**（正文为空，用法说明照给）。
+**不注入的三类**：`child` / `one-shot` / `subagent`（判据是形态，不是血缘）。不从会话历史蒸馏。
+
+---
+
 ## 附录 A：文风与文案
 
 宗旨只有一条：可读性。下面是它的推论。
