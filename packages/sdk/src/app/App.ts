@@ -58,6 +58,12 @@ export interface Paths {
   readonly databaseFile: string;
   /** 字节通道的落地目录：一份字节一份文件 */
   readonly blobDir: string;
+  /**
+   * `config.json` 那个位置：**这一代不读也不写它**（`TRD.md` §18.3 / §18.6）—— 三份实体在库里，
+   * 偏好住 `settings.json`。这一格留着只因为客户端那四份用例台面拿它的 `dirname` 算这一代的目录
+   * （`cli`）：谁再往这里读写一份 `config.json`，就是又把那一份读回来了。
+   */
+  readonly configFile: string;
   /** 用户能改的偏好那一份（`TRD.md` §18.3）：一份数据根一份 */
   readonly settingsFile: string;
   /** Agent 定义的目录：一份文件一条定义 */

@@ -89,6 +89,8 @@ export function pathsFor(dataRoot: string): HostPaths {
     generationDir: mine,
     databaseFile: join(mine, "ai-zen.db"),
     blobDir: join(mine, "assets"),
+    // 这一代不读也不写它（`App.ts` 的 `Paths.configFile` 那一格注了为什么还留着）
+    configFile: join(mine, "config.json"),
     settingsFile: join(mine, "settings.json"),
     agentsDir: join(mine, "agents"),
     subAgentsDir: join(mine, "sub-agents"),
