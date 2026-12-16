@@ -432,6 +432,22 @@
 
 ---
 
+## 五之五、内置工具面收窄收口（2026-12-16，PM 收口）
+
+规格：`TODO.md` 第一节第 8 条（当日立、当日做完、已删）；调研 `.ai-zen/pm-reports/tools-audit.md`（三平台矩阵在 §3）；施工单 `tools-plan.md`；回报 `tools-impl.md`。
+
+**新文书**：`prd/15-tools.md`（第四部分第 11 册「工具面」）—— 判据「在 Linux / macOS / Windows 三平台上能被系统命令等价代替的就不再做工具」、删掉的 10 把与留下的 12 把、两条新口径（Windows 上 `exec`/`spawn` 走 PowerShell；一把工具的描述 ≤ 300 字符）、以及这一刀自己说清的代价。`prd/03-legacy.md` 3.1 顶部加一行指路（旧口径原样留着当出处）。
+
+**落点**（`agents` 仓）：`plugins/builtin-tools/BuiltinSource.ts` 的 `TOOL_CLASSES` 22 → 10（留下的内置 10 把 ＋ `async_exec` / `async_timeout` ＝ 12）；删掉那 10 把的文件；`commandRun.ts` 的按平台选 shell（Windows → PowerShell、`$LASTEXITCODE` 交回退出码）；`factory/index.ts` 系统提示补「Windows 上是 PowerShell」；12 把 description 收到 300 字符内、设计理由搬回注释。提交 `4d8766e4` / `edc42c2b` / `a16b2518` / `84b56d95` / `86f2290a`。
+
+**读数**：`ChatRequest.tools` 15824 → 10058（删完）→ **9122 字符**（描述收过一遍之后，省 42.4%）；`pnpm test` 退出 0（sdk 49 文件 244 条）；契约快照五张表逐条相同；`cli` 那一仓没动。
+
+**判词**：`ACCEPTANCE.md` 第六节 14 行加了「⚠️已改口」（6.1、6.10–6.19 里受影响的那几行、6.23、6.30/6.31）。**记两条代价**：`permissions.tools` 少了 10 格；`rm` 的显式递归闸与 `download_file` 的「失败不动原字节」不再由宿主兜。**另纠一条**：`rm` 从来没有过路径守卫（旧 TODO 那句话是空的），这一刀不补。
+
+**没做完**：Windows 上没真跑过（换 shell 的四件里，退出码与系统提示落在代码里，编码与「杀整组」照旧、未修）；PowerShell 自己的 cmdlet 失败不置退出码这一格记着不改。
+
+---
+
 ## 六、这一趟没做什么
 
 
