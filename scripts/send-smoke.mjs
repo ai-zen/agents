@@ -231,7 +231,7 @@ try {
   connected = await connectHostApi(url, { token: localToken(PATHS.tokenFile) });
   const api = connected.api;
 
-  // 空调上先写出端点与默认模型：宿主没有「环境变量里那台模型」的兜底
+  // 先把端点与默认模型写进库：宿主没有「环境变量里那台模型」的兜底，不写这一步第一句话就停在「解析不出模型」
   await api["models.endpoints.create"].mutate({
     endpoint: {
       id: ENDPOINT_ID,
