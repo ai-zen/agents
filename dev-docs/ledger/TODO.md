@@ -13,6 +13,8 @@
 ## 一、人类拍板的产品待办
 
 > **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
+>
+> **2026-12-17 凌晨：第 6 条（`mcp__server__method` 别名调用）做完删。** 拦在 `onUnknownTool`（`app.pipeline("unknownTool")`），并进 `plugins/unknown-tool-hint` 那一颗（不新建插件），**工具定义一个字没动**（`tool-definitions.json` 那份 19 把工具的快照与「清单里无 `mcp__` 名字」的断言钉着）。解析：已知服务器名**最长前缀匹配**（前缀必须到 `__` 为止），剩下整段算方法名（可再含 `__`）。**权限与 `call_mcp_tool` 共用一套、两维一起判**（`tools` 维看 `availableTools` 里有没有 `call_mcp_tool`、`mcps` 维用定义上的 `verdictOf`；取不到按 `DENY_ALL`）。调用交回装配出来的那一把 `call_mcp_tool`，参数原样递（不本地校验）—— 结果 / 媒体 / 输出保护 / 任务桥 / elicitation 都走它那条路，所以「与 `call_mcp_tool` 一致」是构造上的。三句错分开说 ＋ 另加两句（连不上服务器带 cause；结果带媒体块走不了别名、回头用 `call_mcp_tool`）。**已知两处记着不改**：`abort()` 打不断已发出的那次 MCP 请求（`UnknownToolContext` 没有 `signal`，补它要改 core）；`mcps` 维读的是定义当下的权限（窗口只在「定义改了、会话还没重装」那一瞬）。提交 `agents` `ae5e37ad`；用例 11 条；回报 `.ai-zen/pm-reports/mcp-alias-impl.md`。
 
 > **2026-12-16：旧第 7 条（用户级 / 项目级插件）作废已删；新立的第 10 条（用户插件：发现、启用与停用）当日做完也删。** 落点：`TRD.md` §6.6 ＋ §12 消歧（PM，`33ce2121`）、核心表读数 66（`0961b0ce`）；实现 `agents` `dae1c060`（七张登记表安装作用域撤销）/ `f9a7d26e`（`sdk/src/plugin/` 一域 ＋ 两条核心过程 `plugins.list` / `plugins.setEnabled`）/ `3566a18e`、`c17299c0`、`2cb7133b`（验收三条、三种坏法加撞名、`reason` 与 `stateError` 现渲染的用例）；口径：发现只有一层 `<数据根>/v2/plugins/<id>/`（一个插件一个目录）、启停状态 `<数据根>/v2/plugins.json`（只记停用的 id、默认开、坏文件 fail-closed）、重启生效、出厂插件不可停用、信任边界＝同进程全根（不做沙箱）。设计与裁定：`.ai-zen/pm-reports/plugins-design.md` ＋ `plugin-plan.md` ＋ `plugin-impl.md`。客户端那一屏当日也收了（`cli` `c3e1a5a`：配置中心的「插件」项 ＋ `PluginsScreen`，见第二节）。
 >
@@ -61,14 +63,6 @@
 **要变成**：`~/.ai-zen/` 下一个记忆目录，主文件是 md，**上限 4096 字符**，里面可以写别的 md 的路径（引用子文件）。新会话开始时把它注入——注入成一条用户消息，还是只给路径加一句说明，由设计定；无论哪种，都要写清「这个文件你随时可以改、可以创建并引用更多子文件」，且改动**下一次**新会话才生效。是否分用户级（`~/.ai-zen/`）与项目级（项目目录下）两层，也在设计里定。
 
 **怎么算做完**：先出一份设计（注入方式、字符上限怎么卡、超了怎么办、用户级与项目级要不要分），再实现，并用两段真实会话验证「上一段写进去的记忆，下一段读得到」。**边界**：不从会话历史里自动蒸馏记忆——agent 自己写文件，不猜哪些该记。
-
-### 6.（调研）支持 `mcp__server__method` 这种别名调用
-
-**现在**：MCP 只有一把 `call_mcp_tool`，模型要写 `{"server": …, "tool": …, "arguments": …}`；工具定义清单里没有每台服务器的方法。
-
-**要变成**：模型直接调 `mcp__<server>__<method>` 也落地。**工具定义一个字都不改**——清单里仍然没有这些名字，只是系统对这类「未定义」的调用给出响应，而不是必须走 `call_mcp_tool`。
-
-**怎么算做完**：一份结论加一个最小实现。要回答：在哪一层拦（未定义工具那个钩子、工具开始之后、还是工具表里加一层虚拟解析）、参数怎么校验（那份 JSON Schema 从 MCP 清单里现取）、server 或 method 认不出来时回给模型什么（不能与「工具不存在」混成一句）、以及与 `call_mcp_tool` 的权限判据是否共用一套。用例里要有「工具定义清单逐字节不变」的断言。
 
 ### 9.（专项）尽可能减少代码量
 
