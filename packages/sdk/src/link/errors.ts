@@ -70,6 +70,8 @@ export const HOST_ERROR_CODES = {
   "model-on-catalog-endpoint": "invalid-params",
   "model-reasoning-level-unknown": "invalid-params",
   "model-reset-endpoint-mismatch": "invalid-params",
+  /** 出厂插件不可停用（`TRD.md` §6.6）：那几颗是产品决定，`plugins.setEnabled` 拒改 */
+  "plugin-not-toggleable": "invalid-params",
   "thinking-level-invalid": "invalid-params",
   "thinking-level-unavailable": "invalid-params",
   "version-invalid": "invalid-params",
@@ -89,6 +91,8 @@ export const HOST_ERROR_CODES = {
   /** 表里是「点名的模型没有那一条」；解析这一段要的那台模型读不到时是 `invalid-params`（{@link SECOND_CATEGORY_OF}） */
   "model-missing": "not-found",
   "model-not-in-catalog": "not-found",
+  /** 这一层没有这个 `id` 的用户插件（`TRD.md` §6.6）：目录不在、或者目录名不是这一颗 */
+  "plugin-missing": "not-found",
   "session-missing": "not-found",
   "version-not-available": "not-found",
   "workspace-cwd-missing": "not-found",

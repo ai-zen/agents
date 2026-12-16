@@ -92,6 +92,10 @@ export function pathsFor(dataRoot: string): HostPaths {
     // 这一代不读也不写它（`App.ts` 的 `Paths.configFile` 那一格注了为什么还留着）
     configFile: join(mine, "config.json"),
     settingsFile: join(mine, "settings.json"),
+    // 用户插件那两格（`TRD.md` §6.6）：一层目录、一个插件一个子目录，另有一份记着谁被停用的状态表。
+    // 与 `settings.json` 同一层：这一代的东西全在 `v2/` 下，数据根第一层一个字节都不写
+    pluginsDir: join(mine, "plugins"),
+    pluginsFile: join(mine, "plugins.json"),
     agentsDir: join(mine, "agents"),
     subAgentsDir: join(mine, "sub-agents"),
     // 用户主目录那一格：今天只有技能那四层里最远的一层 `~/.agents/skills` 用它。哪个域在它下面

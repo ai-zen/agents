@@ -21,8 +21,10 @@ import { Workspaces } from "../workspace/Workspaces.js";
 import { Modules } from "./Modules.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import type { Plugin } from "./Plugin.js";
+import { Plugins } from "../plugin/Plugins.js";
 import { Rows } from "./Rows.js";
 import { Routes } from "./Routes.js";
+import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
 import {
   coreIds,
@@ -66,6 +68,16 @@ export interface Paths {
   readonly configFile: string;
   /** 用户能改的偏好那一份（`TRD.md` §18.3）：一份数据根一份 */
   readonly settingsFile: string;
+  /**
+   * 用户插件那一层（`TRD.md` §6.6）：`<这一代>/plugins/`，一个子目录一颗插件，目录名就是它的 `id`。
+   * 只有这一层 —— 不分用户级 / 项目级；没有插件时这个目录不建。
+   */
+  readonly pluginsDir: string;
+  /**
+   * 启停状态那一份（`TRD.md` §6.6）：宿主所有，只记被停用的 `id`。
+   * 与 `settings.json` 同层、同一套写法（临时文件 + rename），不进设置那一域。
+   */
+  readonly pluginsFile: string;
   /** Agent 定义的目录：一份文件一条定义 */
   readonly agentsDir: string;
   /**
@@ -302,16 +314,20 @@ export class App {
    * （观察者抛错时那一行），而字段初始化跑在构造器体之前，那时 `this.log` 还没定下来。
    */
   readonly events: Events;
-  readonly pipelines = new Pipelines();
-  readonly modules = new Modules();
-  readonly routes = new Routes();
+  /**
+   * 七张登记表各拿 `record` 那一格：装配一颗插件的那一趟里（{@link install}）它们每登一样就记一笔撤销，
+   * 那一趟抛了就按反序撤干净。不在那一趟里（核心自己登记那十格）`record` 是无操作。
+   */
+  readonly pipelines = new Pipelines((undo) => this.record(undo));
+  readonly modules = new Modules((undo) => this.record(undo));
+  readonly routes = new Routes((undo) => this.record(undo));
   /** 能力的来源：按注册顺序，不排序；装配时逐个问过去 */
-  readonly sources = new Sources();
+  readonly sources = new Sources((undo) => this.record(undo));
   /**
    * 模块认领的行扩展格（`TRD.md` §4.2）：插件第五个口，`rows.claim(entity, cells)`。
    * 行过线时由 `session/records.ts` 按这里的认领把 `ext` 里那几格抬到顶格。
    */
-  readonly rows = new Rows();
+  readonly rows = new Rows((undo) => this.record(undo));
   /**
    * 设置这一域（`TRD.md` §18）：一份内置设置对象 + 一件登记表 + 一份 `settings.json`。
    *
@@ -319,8 +335,22 @@ export class App {
    * `app.settings.register(entry)`）—— 装配在前、读盘在后（`start()` 那一趟），所以第一趟读盘时表已经满了。
    */
   readonly settings: Settings;
+  /**
+   * 用户插件那一域（`TRD.md` §6.6）：发现、启停与本次启动装上了哪几颗。
+   *
+   * 插件目录只有一层（`paths.pluginsDir`），一颗也不在时那个目录不建；装 / 不装只发生在 `start()`
+   * 那一趟（{@link Plugins.start}）—— 运行期不停用也不热装。
+   */
+  readonly plugins: Plugins;
   /** 装上的插件：按装上的先后，`id` 唯一（{@link install}） */
-  private readonly plugins = new Map<string, Plugin>();
+  private readonly installedPlugins = new Map<string, Plugin>();
+  /**
+   * 正开着的那一趟安装（{@link install}）：七张登记表每加一样就记一笔到它身上。
+   *
+   * 为什么是一次一趟而不是一个常设对象：撤销只在 `install` 抛了的那一条路上用得上，两趟安装之间
+   * 攒下来的撤销没人调，那些闭包只会把已经登记进去的东西拉住不放。
+   */
+  private scope: RegistrationScope | undefined;
 
   /**
    * 在途的那一次收尾：第二次 `stop()` 拿到的是**同一句 promise**，不会从头再拆一遍已经拆掉的东西。
@@ -341,13 +371,14 @@ export class App {
     this.serve = deps.serve;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.launcher = deps.launcher ?? false;
-    this.events = new Events(this.log);
+    this.events = new Events(this.log, (undo) => this.record(undo));
     // 设置对象先立起来（核心那十格在构造那一瞬登记）：配置域偏好的旧读口与文案那一格都从它取。
     // 读盘不在这一趟 —— `start()` 里那个位置（先播种，再读）
     this.settings = new Settings(
       deps.settings ?? settingsFileAt(this.paths.settingsFile),
       this.paths.settingsFile,
       this.log,
+      (undo) => this.record(undo),
     );
     registerCoreSettings(this.settings, this.seed.config);
     // 配置域只认库里那三组与注入的出厂清单（偏好那半边归 `settings`，那一格已经立起来了）
@@ -373,6 +404,8 @@ export class App {
     this.notices = new Notices(this);
     // 表单也挂在会话的订阅上（`_form` 那一片），理由同上；它的翻译口也从根上那一格取
     this.forms = new Forms(this);
+    // 用户插件那一域：这一趟只造出那个对象，扫目录与 `install` 在 `start()` 里（`TRD.md` §6.6）
+    this.plugins = new Plugins(this);
     // 能力来源与插件**不在这里登记**：`TRD.md` §12 说插件清单是宿主的产品决定，
     // 而来源的先后就是产品次序（`Sources` 去重是后注册者胜，账 5.15 的「内置最弱」靠的就是这一条）。
     // 所以 `App` 一个插件都不装 —— 谁装配这颗根，谁在自己的清单里按次序装（`packages/host/src/index.ts`）。
@@ -398,21 +431,42 @@ export class App {
    * 造一格没有读者的线上契约（§16）。
    */
   install(plugin: Plugin): void {
-    if (this.plugins.has(plugin.id)) throw new Error(`插件重名：${plugin.id}`);
+    if (this.installedPlugins.has(plugin.id)) throw new Error(`插件重名：${plugin.id}`);
     for (const need of plugin.requires ?? []) {
-      if (!this.plugins.has(need)) {
+      if (!this.installedPlugins.has(need)) {
         throw new Error(
           `插件「${plugin.id}」要求先装「${need}」：这一颗还没装上（要么漏装了，要么两颗互相依赖成环）`,
         );
       }
     }
-    plugin.install(this);
-    this.plugins.set(plugin.id, plugin);
+    // `install` 只许做登记（七张口加 `app.module()` 读），所以这一趟里加进去的都能按反序撤回来。
+    // 它抛了就把这一颗登过的撤掉再原样上抛 —— 一颗插件自己装坏了，而其余照跑（用户插件的处置在
+    // `plugin/Plugins.ts` 那一层：那一层接住、点名、接着装下一颗）。
+    //
+    // 这里会出什么错：`install` 里写不可撤的副作用（写盘、起定时器、开连接、改库里数据）。
+    // 它们在抛出之前已经发生了，下面那几行撤不回来。
+    const scope = new RegistrationScope();
+    this.scope = scope;
+    try {
+      plugin.install(this);
+    } catch (cause) {
+      scope.rollback();
+      throw cause;
+    } finally {
+      // 安装不嵌套（一颗插件的 `install` 里不再 `install` 另一颗），所以这一格只有这一趟
+      this.scope = undefined;
+    }
+    this.installedPlugins.set(plugin.id, plugin);
   }
 
   /** 装上的插件 `id`，按装上的先后（装配期的账，不上线） */
   installed(): string[] {
-    return [...this.plugins.keys()];
+    return [...this.installedPlugins.keys()];
+  }
+
+  /** 七张登记表把撤销动作记到正开着的那一趟安装上（不在那一趟里就什么都不记，见 {@link scope}） */
+  private record(undo: Undo): void {
+    this.scope?.record(undo);
   }
 
   /**
@@ -453,6 +507,9 @@ export class App {
     if (bootstrap.archived.length > 0) {
       this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
     }
+    // 用户插件在读完偏好与定义**之前**装（`TRD.md` §6.6）：它们在 `install` 里登记设置格与行认领，
+    // 而这两样都在后面那两趟读盘里查表 —— 排在后面的话，第一趟读盘看不见它们
+    await this.plugins.start();
     await this.settings.load();
     await this.config.reload();
     await this.definitions.load();
@@ -557,8 +614,19 @@ export class App {
    */
   provide(name: string, factory: (app: App) => unknown): void {
     if (this.modules.has(name)) throw new Error(`模块重名：${name}`);
+    // 根上已有的格也不是没人占的：一个写错名字的 `provide("settings")` 把设置那一域顶掉之后，
+    // 读到的是插件的对象而宿主自己那一份还在、两边对不上；而根上的域与登记表本就不是模块的名字。
+    // 这里用 `in` 而不是 `has()`：方法（`install` / `start`）也是根上的格，顶掉它们照样把宿主弄坏
+    if (name in this) {
+      throw new Error(`模块名「${name}」已经占着根上那一格：provide 不许顶掉它`);
+    }
     const value = factory(this);
     this.modules.set(name, value);
     (this as unknown as Record<string, unknown>)[name] = value;
+    // 两处一起撤：模块表一格（`Modules.set` 自己记了）与根上这一格。只撤一处的话，
+    // `has()` 说没装而 `app.<name>` 还在（或者反过来）
+    this.record(() => {
+      delete (this as unknown as Record<string, unknown>)[name];
+    });
   }
 }

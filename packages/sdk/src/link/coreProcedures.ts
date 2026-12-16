@@ -46,6 +46,9 @@
  * 装完包之后把它重新拉起来」，由启动方式在起宿主时声明（`agents-host serve --launcher`）。旧宿主没有
  * 这一格，缺省按「不知道」读 —— 这一格是加法，已有那几格一格没动。
  *
+ * 再往后是插件那一对：`plugins.list` / `plugins.setEnabled`（`plugin/procedures.ts`）—— 用户插件的发现
+ * 与启停（§6.6）。这一次同样只是表上多了两个名字，已有那几条的入参与出参一格没动。
+ *
  * 这里会出什么错：同一个名字的入参被改窄，客户端不会报错，它只是有一格从此永远传不进来。
  */
 import { z } from "zod";
@@ -57,6 +60,7 @@ import { dimensionSchema } from "../definition/Permissions.js";
 import { formHandlers, formProcedures } from "../form/procedures.js";
 import { noticeHandlers, noticeProcedures } from "../notice/procedures.js";
 import { modelsHandlers, modelsProcedures } from "../models/procedures.js";
+import { pluginsHandlers, pluginsProcedures } from "../plugin/procedures.js";
 import { searchHandlers, searchProcedures } from "../search/procedures.js";
 import { settingsHandlers, settingsProcedures } from "../settings/procedures.js";
 import { oneShotHandlers, oneShotProcedures } from "../session/oneShot.js";
@@ -151,6 +155,7 @@ export const coreProcedures = {
   ...assetProcedures,
   ...searchProcedures,
   ...formProcedures,
+  ...pluginsProcedures,
   ...hostProcedures,
 } as const;
 
@@ -245,6 +250,7 @@ export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
     ...assetHandlers(app),
     ...searchHandlers(app),
     ...formHandlers(app),
+    ...pluginsHandlers(app),
     ...hostHandlers(app),
   } satisfies HandlersOf<CoreProcedures>;
 }

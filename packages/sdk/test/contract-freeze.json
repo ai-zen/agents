@@ -157,6 +157,16 @@
         "input": "object{sessionId?:string}",
         "output": "object{notices:array<object{code:string,createdAt:number,durationMs:nullable<number>,id:string,level:enum(error|info|success|warning),message:string,sessionId?:nullable<string>}>}"
       },
+      "plugins.list": {
+        "kind": "query",
+        "input": "void",
+        "output": "object{plugins:array<object{enabled:boolean,id:string,origin:enum(factory|user),reason?:string,state:enum(disabled|failed|installed)}>}"
+      },
+      "plugins.setEnabled": {
+        "kind": "mutation",
+        "input": "object{enabled:boolean,id:string[min_length[minimum=1]]}",
+        "output": "object{plugins:array<object{enabled:boolean,id:string,origin:enum(factory|user),reason?:string,state:enum(disabled|failed|installed)}>}"
+      },
       "runtime.agent.runOnce": {
         "kind": "mutation",
         "input": "object{agentId:string[min_length[minimum=1]],content:union(string|array<borrowed>),cwd:string[min_length[minimum=1]],messageId?:string}",
