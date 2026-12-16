@@ -6,8 +6,8 @@
  * 落空）、写一格动了别处（用户手写的注释没了）、坏文件把宿主拦在门外（产品起不来）、坏着还能写
  * （替它猜结构）、写坏的值被收下（改完不生效而界面说改了）。
  *
- * 台面是一台真 `App`（真的设置域、真的登记表、真的过程实现），两份文件走内存读写口：`settings.json`
- * 那一份是这一条的主角（逐字节比），`config.json` 只是一个基座。
+ * 台面是一台真 `App`（真的设置域、真的登记表、真的过程实现），`settings.json` 那一份走内存读写口
+ * （逐字节比那一份是这一条的主角）；三组实体（端点 / 模型 / 图片模型）写在库里（`seedCatalog`）。
  */
 import { rm } from "node:fs/promises";
 
@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
-import type { ConfigFile } from "../config/Config.js";
 import { coreHandlers } from "../link/coreProcedures.js";
 import { autoRefresh } from "../plugins/auto-refresh/index.js";
 import { settingsHandlers } from "./procedures.js";
@@ -57,14 +56,14 @@ interface Testbed {
 }
 
 /**
- * 一台根：这一代写下的 `config.json`（`version` 那一格必须有）+ 一份 `settings.json` 的文本。
+ * 一台根：一份 `settings.json` 的文本 + 库里那三组实体（`catalog`）。
  *
  * `plugins` 是这一条用例要装的那几颗 —— 装与不装正是其中一条判据。
  */
 async function testbed(
   settingsText: string,
   plugins: readonly Plugin[] = [],
-  configDocument: Record<string, unknown> = { version: 2 },
+  catalog: Record<string, unknown> = {},
 ): Promise<Testbed> {
   const root = await tempDir("agents-settings-");
   const paths = pathsUnder(root);
@@ -72,22 +71,17 @@ async function testbed(
   const warnings: string[] = [];
   const errors: string[] = [];
   const settings = textFile(settingsText);
-  const config: ConfigFile = {
-    read: async () => JSON.parse(JSON.stringify(configDocument)) as unknown,
-    write: async () => {},
-  };
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config,
     settings: settings.file,
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
   });
   // 第二期 2a 之后端点 / 模型 / 图片模型的清单是「出厂 + 库里那几条」合成的（`TRD.md` §18.6）：
-  // 台面写在 `config.json` 里那三条搬进库（只挪数据位置）
-  seedCatalog(app, configDocument);
+  // 台面写在 `catalog` 里那几条进库（只挪数据位置）
+  seedCatalog(app, catalog);
   for (const plugin of plugins) app.install(plugin);
   await app.start();
   opened.push({ root, app });
@@ -254,10 +248,9 @@ describe("坏文件", () => {
   }, 30_000);
 });
 
-describe("删一条模型：指着它的默认项跟着清（清的是设置，不是 `config.json` 的旧位置）", () => {
+describe("删一条模型：指着它的默认项跟着清（清的是设置那一份）", () => {
   it("`models.text.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
     const { app, settingsWrite } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
-      version: 2,
       endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
     });
@@ -273,7 +266,6 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置，�
 describe("五格默认项的引用校验（`TRD.md` §18.4）", () => {
   it("指着一个不在的模型 / 图片模型 / 助手定义：拒（说清是哪一格），设置一个字没写", async () => {
     const { app, settingsWrite } = await testbed("", [], {
-      version: 2,
       endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
       imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],

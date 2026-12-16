@@ -1,7 +1,7 @@
 /** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
 import { Assets } from "../asset/Assets.js";
 import { Images } from "../asset/Images.js";
-import { Config, type ConfigFile } from "../config/Config.js";
+import { Config } from "../config/Config.js";
 import { Credentials } from "../credential/Credentials.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../config/bootstrap.js";
 import { registerCoreSettings } from "../settings/core.js";
@@ -58,8 +58,6 @@ export interface Paths {
   readonly databaseFile: string;
   /** 字节通道的落地目录：一份字节一份文件 */
   readonly blobDir: string;
-  /** 用户可编辑的那份配置 */
-  readonly configFile: string;
   /** 用户能改的偏好那一份（`TRD.md` §18.3）：一份数据根一份 */
   readonly settingsFile: string;
   /** Agent 定义的目录：一份文件一条定义 */
@@ -105,8 +103,6 @@ export const UNKNOWN_VERSIONS: Versions = { host: "unknown", sdk: "unknown", cor
 export interface AppDeps {
   readonly store: Store;
   readonly blobs: Blobs;
-  /** 配置文件的读写口；读进来的那一份由 `App.config` 持有 */
-  readonly config: ConfigFile;
   /**
    * 设置那一份的读写口（`TRD.md` §18.3）：**交的是那份文本**，解析与只改一格的写回都在 `Settings` 里。
    * 不给就用 `<数据根>/settings.json` 那一份（`settings/file.ts`）—— 与 `clock` / `log` / `fetch` 同一条。
@@ -114,12 +110,12 @@ export interface AppDeps {
   readonly settings?: SettingsFile;
   readonly paths: Paths;
   /**
-   * 出厂清单：这一套「一份全新数据根该长成什么样」的四份文件（端点 / 模型 / 图片模型 / 出厂定义 /
+   * 出厂清单：这一套「一份全新数据根该长成什么样」的那几份文件（出厂目录三份清单 / 出厂定义 /
    * 出厂 `mcp.json` / 出厂 `config.json` 文档）。
    *
    * `TRD.md §12`：它是**默认实现**，与业务隔离 —— 只能在构造时注入，不得直接引用。于是交进来的这一份
-   * 就是唯一的来源：播种写它（`config/bootstrap.ts`）、托管同步向它对齐（`config/normalize.ts`）、
-   * 恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）、写配置时补缺格也拿它当基线。
+   * 就是唯一的来源：播种写它（`config/bootstrap.ts`）、出厂目录那三份与库里的合并（`models/catalog.ts`）、
+   * 偏好那十格的默认从它取（`settings/core.ts`）、恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）。
    *
    * **必给**（与其余几格一样，只有 `versions` 可选）：SDK 不内置一份「空出厂」顶上 —— 少交这一格是
    * 装配错了，构造那一刻就报（见 `App` 的构造器），而不是让一台没有出厂清单的宿主起来、等到首启
@@ -240,10 +236,9 @@ export class App {
   readonly seed: FactoryDocuments;
 
   /**
-   * 配置域：模型、端点、图片模型那三份实体数据与 `config.json` 那一份文档（第二期搬出去）。
+   * 配置域：端点、模型、图片模型那三份实体数据（出厂那几条在代码里，用户自建的在库里）。
    *
-   * 偏好那几格的旧读口（`autoTitle` / `language` / `maxToolOutput` / 五个默认项 / `interruptStrategies`）
-   * 暂时还挂在这里，但值只有一个来路：`this.settings`（过渡，见 {@link settings}）。
+   * 偏好那几格不在这里：它们归 `app.settings`（`TRD.md` §18）。
    */
   readonly config: Config;
   /**
@@ -349,9 +344,8 @@ export class App {
       this.log,
     );
     registerCoreSettings(this.settings, this.seed.config);
-    // 配置域要那一份出厂 `config.json`：写盘那一路补缺格的基线与中断策略两项的回落都看它 ——
-    // 都来自交进来的那一份，不是一个常量
-    this.config = new Config(deps.config, this.seed.config, this.log, this.paths.configFile, this.store);
+    // 配置域只认库里那三组与注入的出厂清单（偏好那半边归 `settings`，那一格已经立起来了）
+    this.config = new Config(this.seed.config, this.log, this.store);
     // 文案那一格只读配置与日志：造在配置之后、通知与表单之前（那两处的翻译口都从这一格取）。
     // 构造器里只装一句「到时候问谁」，不含任何一处语言的值
     this.translator = new Translations(this);
@@ -416,23 +410,22 @@ export class App {
   }
 
   /**
-   * 起来：先把数据根收拾到「起得来」，再把盘上那份配置与那一份定义读进来，最后让各模块自己准备。
+   * 起来：先把数据根收拾到「起得来」，再把偏好那一份、库里那三组实体与那一份定义读进来，最后让各
+   * 模块自己准备。
    *
    * 模块那一档排在最后：`Modules.start()` 把「服务上写着 `start()`」的那几个按挂上去的次序等一遍。
    * 模块自己的准备归模块自己 —— 今天只有一件：不依赖项目的那两层配置文件先读一遍，写坏的那份在启动
    * 那一刻就说出来。与 `stop()` 那一头的 `Modules.close()` 是一条轴的两头。
    *
-   * 次序是 `bootstrapDataRoot()` → `config.reload()`，不能倒过来，两条理由都很实：
+   * 次序是 `bootstrapDataRoot()` → 读盘那三格，不能倒过来，两条理由都很实：
    *
-   * 1. **读坏了就没得救了。** `config.reload()` 撞上一份写坏的 JSON 是把错向上抛（它不许把上一份
-   *    悄悄擦了），那台宿主当场起不来；先跑播种，坏文件先被改名留档再写回出厂那份，宿主于是总能
-   *    起来，而用户原来那份还在盘上。
-   * 2. **先读会读到「还没有配置」。** 一份全新的数据根没有 `config.json`：先读一遍拿到的是空表，
-   *    那一份就成了这一趟运行的内存事实（首启看不到出厂端点、默认模型缺一级），要到下一次重启
-   *    才对上 —— 而用户第一次打开配置界面看到的正是这个时候。
+   * 1. **读坏了就没得救了。** 一份写坏的定义与 `mcp.json` 先跑播种就会被改名留档再写回出厂那份，
+   *    宿主于是总能起来，而用户原来那份还在盘上。
+   * 2. **先读会读到「还没有播种」。** 一份全新的数据根的 `agents/default.json` 是这一趟才落下去的：
+   *    先读一遍拿到的是空的那一份，要到下一次重启才对上。
    *
    * 播种交回的那一份里，被改名留档的坏文件折成一条全局通知推出去（见下面那一处）：恢复出厂是
-   * 用户盘上的配置被换掉，stderr 那一句他看不见。
+   * 用户盘上的文件被换掉，stderr 那一句他看不见。
    */
   async start(): Promise<void> {
     // 库在构造那一刻就开好了（早于根）：旧格式的那一份当时已经被改名留档。这件事要在这一趟里

@@ -12,11 +12,11 @@
  *    （就是本用例进程自己），照「读发现文件 + 探活」的口径会得出「已经有一台在跑，什么都不用做」，
  *    于是这一趟一台宿主都不会起。判据是：新宿主起来了、pid 不是本进程、地址不是旧版那个。
  * 2. **旧 `run/next-version.json` 那一格 pin 不被读**：它写着 `9.9.9-legacy`，读了就会去拉那一版。
- * 3. **旧 `config.json` 里的模型不被认成自己的**：`config.get` 交回来的整份文档里没有那个端点、没有那台
- *    模型，而且它是这一代写的那一份（`"version": 2`）。
+ * 3. **旧 `config.json` 里的模型不被认成自己的**：这一代那一份 `v2/config.json` 根本不长出来（端点 / 模型 /
+ *    图片模型在库里，偏好住 `settings.json`），库里的清单也没有旧版那个端点。
  * 4. **旧 `ai-zen.db` 不被打开**：那里面有一条会话，新宿主起完之后 `session.list` 里没有它，而
  *    `<数据根>/v2/ai-zen.db` 是这一趟新建的。
- * 5. **新版把自己的那几份写在 `v2/` 下**：发现文件、令牌、配置、库、`agents/` 与 `sub-agents/` 里播下的
+ * 5. **新版把自己的那几份写在 `v2/` 下**：发现文件、令牌、库、`agents/` 与 `sub-agents/` 里播下的
  *    出厂那两条、`mcp.json`、`logs/`。
  * 6. **旧文件一个字节没动**：逐个比内容摘要与 mtime，而且数据根第一层除了 `v2/` 没有多出任何东西。
  *
@@ -210,7 +210,6 @@ describe("隔离：旧版数据根里那些文件，新版一个都不读", () =
     expect(paths.hostFile.startsWith(join(dir, "v2"))).toBe(true);
     expect(await exists(paths.tokenFile)).toBe(true);
     expect(localToken(paths.tokenFile)).not.toBe("legacy-token");
-    expect(await exists(paths.configFile)).toBe(true);
     expect(await exists(paths.databaseFile)).toBe(true);
     // 出厂那两条定义：主 Agent 与默认子代理都在 `v2/` 下播下来了（旧版那两条躺在第一层，不算）
     expect(await readdir(paths.agentsDir)).toContain("default.json");
@@ -220,11 +219,8 @@ describe("隔离：旧版数据根里那些文件，新版一个都不读", () =
 
     // ③④ 新版自己那一份配置与那一张会话表：都不是旧版的
     //
-    // 配置读盘上那一份（`v2/config.json`）：旧版写在第一层的那个 `config.json` 与它无关
-    const written = (await readFile(paths.configFile, "utf-8")) as string;
-    expect(written).not.toContain("legacy-model");
-    expect(written).not.toContain("legacy-endpoint");
-    expect((JSON.parse(written) as { version?: unknown }).version).toBe(2);
+    // 这一代不读也不写 `config.json`：旧版写在第一层的那个与它无关，`v2/` 下那一份也不长出来
+    expect(await exists(join(paths.generationDir, "config.json"))).toBe(false);
 
     const connection = await connectHost(at.info.url, { token: localToken(paths.tokenFile) });
     try {

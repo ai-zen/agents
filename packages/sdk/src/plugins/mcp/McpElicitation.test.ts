@@ -133,7 +133,6 @@ async function testbed(model?: Model): Promise<{
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ELICIT_CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型与工具输出上限是设置
     settings: {
       read: async () => JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }),

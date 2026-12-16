@@ -1,51 +1,29 @@
 /**
- * 配置域：数据根上那份人可编辑的配置在内存里的一份活本。
+ * 配置域：运行期读的那三份实体清单（端点 / 文本模型 / 图片模型）在内存里的一份活本。
  *
- * 启动读一次，之后只有显式 `reload()` 会把盘上的改动引进来。读盘是异步的，而问「这一段用哪个模型」
+ * 启动读一次，之后只有显式 `reload()` 会把库里的改动引进来。读是异步的，而问「这一段用哪个模型」
  * 的调用点都在同步路径上（建会话、唤醒），所以那一份必须在它们之前就已经落在内存里。
- * 这一笔只读：播种、坏文件恢复与出厂托管同步在它之前跑（`config/bootstrap.ts`，`App.start()` 的
- * 第一件事），所以到这里盘上那份已经是「该有的都在」的那一份，读成什么就是什么。
  *
- * 除了几格给运行期现读的值（`model()` / `endpoint()` / `imageModels`），整份文档也留在这里
- * （`document`）。**写面没有了**：端点 / 模型 / 图片模型写库（`models/*`）、偏好写 `settings.json`
- * （`settings/*`），这一份只剩读（第二期 2c）。
+ * 这一份**不读盘上任何文件**（2026-12-16 裁定）：三份实体是「出厂那几条在代码里、用户自建的
+ * 在库里」，两份合成一份（`models/catalog.ts` 的 `merged*`）；偏好那半边归 `app.settings`
+ * （`TRD.md` §18），这一份一个偏好读口都没有，也不转手。盘上那份旧的 `config.json` 这一代
+ * 不读、不迁、不动。
  *
- * 偏好那半边**不在这一份上**（`TRD.md` §18）：语言、自动起名、工具输出上限、中断策略两项与五个默认项
- * 都是设置，读它只走 `app.settings`（那一域 `settings/Settings.ts`，缺省写在登记那一处）—— 这一份一个
- * 偏好读口都没有，也不转手。这里留的是三份**实体**数据（端点 / 文本模型 / 图片模型）与 `config.json`
- * 那一份文档。
- *
- * `config.json` 里那几个旧位置（`language`、`autoTitle`…）这一期已经不读了，但它们仍算「认得的格」
- * （`CORE_CONFIG_FIELDS`）—— 第三期迁移之前它们是死字节：读取处会当它们是未知格而点名，而它们确实是
- * 那份文件的合法历史。
- *
- * 这里会出什么错：文档里 `models` 或 `endpoints` 写成了别的形状（一个对象、一个字符串），那一段
- * 会被当成空表 —— 之后每次建会话都报「没有可用模型」，读起来像用户少配了一条，而真正的原因是
- * 那一格写坏了。`reload()` 读不出来时向上抛，不把上一份悄悄擦了。
+ * 这里会出什么错：库里一行写坏了 id，那一行会被跳开 —— 之后每次建会话都报「没有可用模型」，
+ * 读起来像用户少配了一条，而真正的原因是那一行没有 id。
  */
-import { asArray, asRecord, describe, textOf } from "../app/document.js";
-import { GENERATION_FIELD, ownGenerationProblem } from "../app/generation.js";
+import { asArray, asRecord, textOf } from "../app/document.js";
 import type { Log } from "../app/ports.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
 import { mergedEndpoints, mergedImageModels, mergedModels } from "../models/catalog.js";
 import type { Store } from "../store/Store.js";
-import { HostError } from "../link/hostError.js";
-
-/**
- * 配置文件那一份读写口：启动读一次，之后显式读与写。
- * 这里会出什么错：磁盘上的改动不会自己进来，要有人显式再读一次。
- */
-export interface ConfigFile {
-  read(): Promise<unknown>;
-  write(document: unknown): Promise<void>;
-}
 
 /**
  * `imageModels` 里的一条：这条图片模型叫什么、走哪个端点、出网时用哪个名字、没给尺寸与质量时拿什么补。
  *
  * 形状照旧版 `ImageModelDefinition`（`reference/agents/packages/sdk/src/types/index.ts:191-211`）里运行期
- * 用得上的那几格。`description` / `custom` / `version` 不收：前一个不出网，后两个是写面与出厂同步
- * 的归属标记（`config/models.ts`、`config/normalize.ts` 自己读得到）。
+ * 用得上的那几格。`description` / `custom` / `version` 不收：前一个不出网，后两个是写面与出厂目录的
+ * 归属标记（`config/models.ts`、`models/catalog.ts` 自己读得到）。
  *
  * 与 `ConfigModel` 的差别只有一处：图片模型没有族、没有窗口、没有档位 —— 它只是一组填得出来的字段，
  * 所以这里收的就是那几格，没有声明要折。
@@ -116,8 +94,8 @@ export interface ConfigModel {
  * `endpoints` 里的一条：地址与钥匙在这里，模型条目只认它的 id。
  *
  * `capabilities` 是端点的能力声明（今天是唯一一格 `filesApi`）：产出侧在**产生 assetId 的那一刻**
- * 要问一句「这一份字节传给这台端点、还是出网时内联 base64」，问的就是它（`Assets.put`）。它随配置
- * 文档走（`normalize.ts` 只补整体缺失、不覆盖），出厂清单里该家端点写了 `true`（今天只有 deepseek）。
+ * 要问一句「这一份字节传给这台端点、还是出网时内联 base64」，问的就是它（`Assets.put`）。它随这一行
+ * 住在库里（`Store` 的 `endpoints` 那一组），出厂清单里该家端点写了 `true`（今天只有 deepseek）。
  * **缺省是 `false`**：格子里没写就是「这台端点不认 Files API」，不是「先猜它认、不成再退」——
  * 猜错的那一趟会把一份字节上传到一个不存在的 `/files` 上。多写的键不报错也不生效，认不出的一格
  * 记一行（`readEndpoint`）。
@@ -157,7 +135,7 @@ export interface ConfigEndpoint {
  * 端点的能力声明：今天是唯一一格 —— 这家端点认不认 Files API。
  *
  * 这一格是「上传还是内联」的**唯一判据**（`Assets.put` 只读它）。它不由代码按端点 id 猜：同一家
- * 服务方的不同部署、代理后面那一层都可能不认 `/files`，所以由配置说了算，缺省 `false`。
+ * 服务方的不同部署、代理后面那一层都可能不认 `/files`，所以由那一行说了算，缺省 `false`。
  */
 export interface EndpointCapabilities {
   readonly filesApi: boolean;
@@ -173,17 +151,6 @@ export class Config {
   private models = new Map<string, ConfigModel>();
   private endpoints = new Map<string, ConfigEndpoint>();
   private imageModelsValue: readonly ConfigImageModel[] = [];
-  /**
-   * 整份文档：`reload()` 读进来的那一份，`patch()` 写完之后重读回来的那一份。
-   * 只在这里留一份 —— 配置面读的那一格（`read()`）与写的那一格（`patch()`）都指着它。
-   */
-  private document: Record<string, unknown> = {};
-  /**
-   * 上一趟 `reload()` 点名过的未知格：同一个键不重复说（`reload()` 在每一笔 `patch()` 尾上都会跑，
-   * 一句「未知格」刷满屏就等于没有，`plugins/auto-refresh` 读档位那一格同一个口径）。
-   * 存的是上一趟那几格，所以「改好了不会再报、后来又写回一个不认得的键」照样会再说一句。
-   */
-  private unknownWarned: ReadonlySet<string> = new Set();
 
   /**
    * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）：三份实体的清单由它
@@ -191,7 +158,6 @@ export class Config {
    * （`settings/core.ts`）。来自**注入的那一份**，不是一个常量。
    */
   constructor(
-    private readonly file: ConfigFile,
     private readonly seed: FactoryConfigDocument,
     /**
      * 日志那一格：配置读进来的那几行「写了却没效果」写在这里。
@@ -199,33 +165,20 @@ export class Config {
      */
     private readonly log: Log,
     /**
-     * 那份文件在盘上叫哪个名字（`paths.configFile`）：那一句「不是这一代的」里要能读出它来。
-     * **必给，不是可选** —— 可选就等于「有一处能不给」，那一处的句子就报不出文件路径（仓主
-     * 2026-12-15 定的）。构造点只有 `App` 一处，代价就那一行。
-     */
-    private readonly at: string,
-    /**
      * 库里那三组实体（`TRD.md` §18.6）：端点 / 文本模型 / 图片模型的**清单**读的是它，与出厂的清单
-     * 合并（`models/catalog.ts` 的 `merged*`）—— `config.json` 里那三个数组已经没人读了。运行期问
-     * 「这一段用哪台端点、哪条模型」走的就是这一份（`model()` / `endpoint()` / `imageModels`）。
+     * 合并（`models/catalog.ts` 的 `merged*`）。运行期问「这一段用哪台端点、哪条模型」走的就是这一份
+     * （`model()` / `endpoint()` / `imageModels`）。
      */
     private readonly store: Store,
   ) {}
 
   /**
-   * 把盘上那一份读进来，整份替换上一次的：解析途中失败时上一份原样留着，不会只换掉一半。
-   * 读不出来就向上抛 —— 一台拿着空配置起得来的宿主，会把「文件写坏了」表现成「用户没配模型」。
+   * 把库里那三组重读一遍，整份替换上一次的：出厂那几条在代码里、用户自建（与改过）的在库里，
+   * 两份合并（`TRD.md` §18.6）。
    *
-   * 盘上那一份**不是这一代的**（`"version"` 缺着、或者不是 2）同样抛，而且句子说的是这件事：
-   * 这一档不是「文件坏了」，不许按坏文件处置（改名留档再写回出厂）—— 那一份不是我们写的，
-   * 换掉它等于替别人做了决定（`app/generation.ts`）。
+   * 盘上被手改的东西不自己进来：要到下一次启动或下一次显式 `reload()`。
    */
   async reload(): Promise<void> {
-    const document = asRecord(await this.file.read());
-    this.refuseForeign(document);
-
-    // 三份实体的清单不在这一份文档里了：出厂那几条在代码里、用户自建的在库里，两份合并（`TRD.md`
-    // §18.6）。`config.json` 里那三个数组是旧位置，已经不读了。
     const models = new Map<string, ConfigModel>();
     for (const item of mergedModels(this.store, this.seed)) {
       const model = readModel(item, this.log);
@@ -240,67 +193,17 @@ export class Config {
 
     this.models = models;
     this.endpoints = endpoints;
-    this.document = document;
     this.imageModelsValue = mergedImageModels(this.store, this.seed)
       .map((item) => readImageModel(item, this.log))
       .filter((model): model is ConfigImageModel => model !== undefined);
-    this.reportUnknownFields(document);
   }
 
   /**
-   * 盘上那份配置里谁也不认的那几格（`TRD.md` §4.3 末句）：点名一句、丢在一边。
-   *
-   * 认得的只有核心自己那几格（{@link CORE_CONFIG_FIELDS}）：谁都不认的键读进来没有一处用得上，而用户手写
-   * 错一个字母时界面上什么也不会说 —— 那一句是唯一的回声。
-   * 盘上那份文档一个字节都不改（`read()` 交回的是写的人自己写的那一份，删掉一格就等于替人删了它），
-   * 「丢」的意思是没有任何一处读它。
-   *
-   * 同一个键只说一次（理由见 `unknownWarned`）。
-   */
-  private reportUnknownFields(document: Record<string, unknown>): void {
-    const known = new Set<string>(CORE_CONFIG_FIELDS);
-    const unknown = Object.keys(document).filter((key) => !known.has(key));
-    for (const key of unknown) {
-      if (this.unknownWarned.has(key)) continue;
-      this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`);
-    }
-    this.unknownWarned = new Set(unknown);
-  }
-
-  /**
-   * 整份配置文档：`config.json` 里那一份，一格不少（`contextWindow`、`primary` 这些运行期不解析的格
-   * 也在里面 —— 写的人要看见自己写下的那一份，少一格就等于替人删了它）。
-   *
-   * 交回的是一份**副本**：调用方拿它拼补丁、摊给出参都行，改它不会改到内存这一份，更不会改到磁盘。
-   * 旧版 `GeneralConfig.read()` 交的是活着的那个对象，写口只有一处时那样也安全；这一版多了几条
-   * 过程，副本让「谁改了配置」只有一个答案。
-   */
-  read(): Record<string, unknown> {
-    return copyOf(this.document);
-  }
-
-  /**
-   * 盘上那一份不是这一代的 → 拒（`config-unreadable`，句子是 `app/generation.ts` 那一句）。
-   *
-   * 为何不从 `reload()` 里把它当坏文件恢复出厂：那一份不是这一代写的（`app/generation.ts` 的
-   * 失效情形），恢复出厂等于替别人把文件换成我们的。
-   */
-  private refuseForeign(document: Record<string, unknown>): void {
-    const problem = ownGenerationProblem(document, this.at);
-    if (problem === null) return;
-    throw new HostError("invalid-params", "config-unreadable", problem);
-  }
-
-  /**
-   * `imageModels` 这一格：图片模型那几条，按文件里的次序。
+   * `imageModels` 这一格：图片模型那几条，按合并之后的次序。
    *
    * 运行期只有一个读者：`builtin/GenerateImageTool.ts`。它要的是「配了哪几条、缺省尺寸与质量是什么」，
    * 以及「点名的 id 不在时把现有这几条报出去」。
-   * 整格缺席或写坏了（不是数组）就是空表 —— 与 `models` / `endpoints` 同一个读法
-   * （`config/normalize.ts:43-46` 那边同样不改写写坏的那一格）：于是「没有图片模型」这件事在出网的
-   * 那一刻由工具自己说出来，而不是在读取配置时炸掉整台宿主。
-   * 这里会出什么错：这一格没有读者时（修复前就是这样），用户在配置里加了一条图片模型、也点了它做
-   * 默认，模型手上却没有一把能画图的工具，而界面上那一行看起来是生效的。
+   * 于是「没有图片模型」这件事在出网的那一刻由工具自己说出来，而不是炸掉整台宿主。
    */
   get imageModels(): readonly ConfigImageModel[] {
     return this.imageModelsValue;
@@ -401,7 +304,7 @@ function visibilityOf(
   return undefined;
 }
 
-/** 一格取值在不在那几条里（`normalize.ts` 的同一判据，它那边是私有的） */
+/** 一格取值在不在那几条里 */
 function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value);
 }
@@ -411,37 +314,6 @@ function positiveOf(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
   return value;
 }
-
-/**
- * `config.json` 的顶层键里认得的那些（{@link Config.reportUnknownFields}）：其余的点名一句。
- *
- * 这一份里有两类：三份实体数据与它们那几格（`endpoints` / `models` / `imageModels` / 两个默认项…），
- * 以及**偏好搬去 `settings.json` 之后留在这一份里的旧位置**（`language` / `autoTitle` / `maxToolOutput` /
- * 两个中断策略 / 五个默认项 / 模块那一格）—— 后者这一期已经不读了（它那一格归 `app.settings` 的登记），
- * 但它们仍是那份文件合法的历史，不能当未知格去点名。它们到第三期迁移时连同 `config/normalize.ts`
- * 一起退场。
- *
- * 加一格核心键要跟上这一行：漏了它，那一格会被点名成「未知格、忽略掉了」，而它其实在用。
- */
-const CORE_CONFIG_FIELDS: readonly string[] = [
-  GENERATION_FIELD,
-  "endpoints",
-  "models",
-  "imageModels",
-  "defaultModel",
-  "defaultImageModel",
-  "defaultAgent",
-  "defaultMigrationModel",
-  "namingModel",
-  "language",
-  "maxToolOutput",
-  "autoTitle",
-  "abortedMessageStrategy",
-  "abortedToolRoundStrategy",
-  "abortedToolRoundReason",
-  // 模块那一格在 `config.json` 里的旧位置（出厂那一份至今还写着它）：现在归 `app.settings` 的登记
-  "autoRefreshTools",
-];
 
 /** 端点那一行认得的那几格：`readEndpoint` 全部读它们；多出来的键是未知格，丢掉并记一行 */
 const ENDPOINT_FIELDS = [
@@ -569,11 +441,3 @@ export function endpointOf(
   return endpointId === undefined ? undefined : config.endpoint(endpointId);
 }
 
-/**
- * 深拷贝一份文档：`read()` 交出去的那份不许被改动（改它不会写盘，只会让内存那一份与盘上那份
- * 悄悄分家）。走 JSON 一圈而不是 `structuredClone`：配置就是「要写进 JSON 的形状」，没有 `Date`、
- * 没有函数、没有循环引用 —— 与出厂清单那一块把文档交给装配方时是同一个手法。
- */
-function copyOf<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}

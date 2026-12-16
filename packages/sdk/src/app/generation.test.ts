@@ -4,12 +4,12 @@
  * 路径隔离（`<数据根>/v2/`）管的是「谁的目录」，这一格管的是「这一份文件的形状是哪一代」—— 文件会被
  * 拷走、被手抄、项目级那几份还跨版本共享，路径管不到那些情形。五条判据，一条盯一个错法：
  *
- * 1. **数据根里一份旧形状的 `config.json`（没有那一格）→ 拒**，而且**不是**「读不懂就恢复出厂」：
- *    那一份被改名留档、被换成出厂默认，就是把「不是这一代」悄悄变成「用户配置没了」；
+ * 1. **数据根里一份旧形状的定义（没有那一格）→ 拒**，而且**不是**「读不懂就恢复出厂」：
+ *    那一份被改名留档、被换成出厂默认，就是把「不是这一代」悄悄变成「用户写的没了」；
  * 2. **写明了别的代数（`version: 1`）→ 拒**，句子说清是哪一代写的、这一代是几；
  * 3. **项目级那一份（`<项目>/.agents/sub-agents/*.json`）没有那一格 → 照读**（手写是常态）；
  *    写明了别的代数 → 拒；数据根那一层（`own`）反过来：缺那一格就是拒；
- * 4. **写必带**：这一代播下去的 `config.json`、写出去的定义都带着 `2`，读回来还是 `2`；
+ * 4. **写必带**：这一代写出去的定义都带着 `2`，读回来还是 `2`；
  * 5. **`mcp.json` 不受这一格管**：那一份没有 `version` 也读得进来，这一代写出去的也不带它（那五层链
  *    与文件形状是 MCP 生态的，塞我们自己的字段会让别人的工具对不上）。
  */
@@ -20,7 +20,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { testSeed } from "../../test/bed.js";
-import type { ConfigFile } from "../config/Config.js";
 import { pathsFor, type HostPaths } from "../host/paths.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import { mcp } from "../plugins/mcp/index.js";
@@ -35,31 +34,12 @@ async function dataRoot(prefix: string): Promise<{ root: string; paths: HostPath
   return { root, paths: pathsFor(root) };
 }
 
-/** 一个打到 `config.json` 上的读写口（宿主那一份 `configFileAt` 的同一形态） */
-function configFileAt(path: string): ConfigFile {
-  return {
-    async read(): Promise<unknown> {
-      try {
-        return JSON.parse(await readFile(path, "utf-8")) as unknown;
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
-        throw cause;
-      }
-    },
-    async write(document: unknown): Promise<void> {
-      await mkdir(join(path, ".."), { recursive: true });
-      await writeFile(path, `${JSON.stringify(document, null, 2)}\n`, "utf-8");
-    },
-  };
-}
-
 /** 一颗根：日志那一格由调用方给（「说了一句什么」也是这几条用例的判据） */
 function appAt(paths: HostPaths, warnings: string[] = []): App {
   return new App({
     seed: testSeed(),
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: configFileAt(paths.configFile),
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
   });
@@ -86,29 +66,32 @@ function subAgentDoc(id: string, name: string, fn: string, version?: number): st
 }
 
 describe("内容里的代：内部 JSON 的 version 那一格", () => {
-  it("① 数据根里一份旧形状的 `config.json`（没有那一格）：拒读，而且不走「恢复出厂」那条路", async () => {
+  it("① 数据根里一份旧形状的定义（没有那一格）：拒读，而且不走「恢复出厂」那条路", async () => {
     const { paths } = await dataRoot("agents-generation-missing-");
-    await mkdir(paths.generationDir, { recursive: true });
-    const legacy = JSON.stringify({ endpoints: [], models: [], defaultModel: "旧版那一台" }, null, 2);
-    await writeFile(paths.configFile, `${legacy}\n`, "utf-8");
+    await mkdir(paths.agentsDir, { recursive: true });
+    const legacy = JSON.stringify(
+      { id: "default", name: "旧版那一条默认助手", messages: [{ role: "system", content: "旧版的提示词" }] },
+      null,
+      2,
+    );
+    const target = join(paths.agentsDir, "default.json");
+    await writeFile(target, `${legacy}\n`, "utf-8");
 
     const app = appAt(paths);
     await expect(app.start()).rejects.toThrow(/不是这一代的/);
-    await expect(app.start()).rejects.toThrow(/config\.json/);
+    await expect(app.start()).rejects.toThrow(/default\.json/);
 
     // 那一份没被归档、没被换掉：一个字节都还是原来那一份
-    expect(await readFile(paths.configFile, "utf-8")).toBe(`${legacy}\n`);
-    expect(
-      (await readdir(paths.generationDir)).filter((name) => name.includes(".broken")),
-    ).toEqual([]);
+    expect(await readFile(target, "utf-8")).toBe(`${legacy}\n`);
+    expect((await readdir(paths.agentsDir)).filter((name) => name.includes(".broken"))).toEqual([]);
   }, 30_000);
 
   it("② `version: 1`（任何不是 2 的数）：拒读，句子说清这一份写的是几", async () => {
     const { paths } = await dataRoot("agents-generation-wrong-");
-    await mkdir(paths.generationDir, { recursive: true });
+    await mkdir(paths.agentsDir, { recursive: true });
     await writeFile(
-      paths.configFile,
-      `${JSON.stringify({ version: 1, endpoints: [], models: [] }, null, 2)}\n`,
+      join(paths.agentsDir, "default.json"),
+      `${JSON.stringify({ version: 1, id: "default", name: "另一代", messages: [] }, null, 2)}\n`,
       "utf-8",
     );
 
@@ -159,14 +142,10 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     expect(ownWarned.join("\n")).toContain("不是这一代的");
   }, 30_000);
 
-  it("④ 写必带：这一代播下去的 `config.json` 与写出去的定义都带 2，读回来还是 2", async () => {
+  it("④ 写必带：写出去的定义都带着 2，读回来还是 2", async () => {
     const { paths } = await dataRoot("agents-generation-stamped-");
     const app = appAt(paths);
     await app.start();
-
-    const seeded = JSON.parse(await readFile(paths.configFile, "utf-8")) as { version?: unknown };
-    expect(seeded.version).toBe(2);
-    expect(app.config.read().version).toBe(2);
 
     // 定义那一份：写口落盘的是这一代的印记（写进来的文档带不带那一格都一样）
     const written = await app.definitions.write("stamped", {

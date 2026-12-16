@@ -24,26 +24,19 @@ import { en } from "./en.js";
 const SENTENCE = "用哪种方式交接？";
 
 /**
- * 一台真的根 + 一个「盘上那一份配置」的可写把手：`setDocument` 改的就是下一次 `reload()` 读到的
- * 那一份（配置域照它自己的规矩现读，用例不改它的内部字段）。
+ * 一台真的根 + 一个「盘上那一份设置」的可写把手：`write` 改的就是下一次 `app.settings.load()`
+ * 读到的那一份。
  */
 async function mounted(
   document: Record<string, unknown> = {},
 ): Promise<{ app: App; write: (next: Record<string, unknown>) => Promise<void> }> {
   const root = await mkdtemp(join(tmpdir(), "agents-translator-"));
-  // 盘上那一份 `config.json` 是这个用例手写的一份：这一代写下的每一份都带 `"version": 2`
-  // （`app/generation.ts`），少那一格会被拒读 —— 这里就是「盘上怎么写」那一侧
-  let current = { version: 2, ...document };
   // 语言是设置（`TRD.md` §18.3）：它住在 `settings.json` 那一份里，读盘走 `app.settings.load()`
   let settingsText = settingsOf(document);
 
   const deps: AppDeps = {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: {
-      read: async () => current,
-      write: async () => {},
-    },
     settings: {
       read: async () => settingsText,
       write: async () => {},
@@ -54,15 +47,12 @@ async function mounted(
 
   const app = new App(deps);
   await app.settings.load();
-  await app.config.reload();
 
   return {
     app,
     write: async (next) => {
-      current = { version: 2, ...next };
       settingsText = settingsOf(next);
       await app.settings.load();
-      await app.config.reload();
     },
   };
 }

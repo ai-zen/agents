@@ -37,7 +37,6 @@ async function appWith(): Promise<{ app: App; agentsDir: string }> {
     seed: testSeed(),
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths,
   });
   return { app, agentsDir: paths.agentsDir };

@@ -177,9 +177,8 @@ export function testSeed(): FactoryDocuments {
  * 一份台面：临时数据根 + 一个真装配起来的 `App`。
  *
  * `App` 用内存库与内存字节：这一域不碰历史也不碰素材字节，落一份真 sqlite 只会让每个用例多几十毫秒。
- * 配置读写口给一份空文档（`McpToolDeps` 只在输出保护那一条上读 `config.maxToolOutput`，它有出厂值）。
  *
- * 不调 `App.start()`：那一步会播种数据根、读配置、读定义；这一域要的只是「根造好了、连接表与配置面
+ * 不调 `App.start()`：那一步会播种数据根、读偏好与定义；这一域要的只是「根造好了、连接表与配置面
  * 都在手上」，播种那几件事由它们自己的用例盯着。
  */
 export async function testbed(prefix?: string): Promise<McpTestbed> {
@@ -190,7 +189,6 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths,
     seed: testSeed(),
     // 用例台面要能起服务（`server-client`、`app/Plugin` 那两条用例真的绑一个端口）：交的是产品那一份

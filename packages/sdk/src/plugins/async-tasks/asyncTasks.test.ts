@@ -244,7 +244,6 @@ async function testbed(
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => POLLING_CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
     settings: { read: async () => JSON.stringify({ defaultModel: "polling" }), write: async () => {} },
     log: { warn: push, error: push },

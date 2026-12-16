@@ -1,28 +1,31 @@
 /**
  * 数据根上那几份人可编辑文件的**首启播种**、**坏文件恢复**与**出厂托管同步**。
  *
- * `App.start()` 的第一件事就是它，理由只有一条：`config.reload()` 读的是盘上那份字节，写坏的
- * 那一刻它只会把错抛给启动那一步。放在读之前，坏文件先被改名留档再写回出厂那份，于是宿主总能
- * 起得来，而用户原来那份还在（`<名字>.broken`）。
+ * `App.start()` 的第一件事就是它：这一层管的是**盘上**那一份，而读它的人（`Config.reload()` 读库与
+ * 出厂清单、`Definitions` 读定义、MCP 那一层读 `mcp.json`）都在它之后。放在读之前，坏文件先被改名
+ * 留档再写回出厂那份，于是宿主总能起得来，而用户原来那份还在（`<名字>.broken`）。
  *
- * 三件事，各一条口径。四份文件的正文都不是这里的：它们由装配方交进根里（`AppDeps.seed`，`TRD.md §12`
+ * 三件事，各一条口径。这三份文件的正文都不是这里的：它们由装配方交进根里（`AppDeps.seed`，`TRD.md §12`
  * 的那一份默认实现），这一层只负责「把交进来的那一份落到盘上、向它对齐」。
  *
- * 1. **播种（缺就写一份出厂默认）**：`config.json`、`agents/<出厂那条的 id>.json`、`mcp.json` 不在就写。
- *    定义那一份还多一条旧版的规矩 —— 目录里已经有别的 `.json` 时不写，一份自己整理过的定义目录
- *    不该被塞进一条出厂助手。
+ * 1. **播种（缺就写一份出厂默认）**：`agents/<出厂那条的 id>.json`、`sub-agents/<子代理的 id>.json`、
+ *    `mcp.json` 不在就写。定义那一份还多一条旧版的规矩 —— 目录里已经有别的 `.json` 时不写，一份自己
+ *    整理过的定义目录不该被塞进一条出厂助手。
  * 2. **恢复（坏文件改名留档，再写回出厂那份，记一句，再让上层推一条通知）**：读不出来、解析不了、
- *    解析出来不是对象（含数组）都算「坏」。留档不是为了兜底，是为了数据：一份 `config.json` 一恢复，
- *    用户的端点与密钥就全没了，残骸是唯一能查回「我原来配了什么」的地方。同名残骸已经在就带上时间戳
+ *    解析出来不是对象（含数组）都算「坏」。留档不是为了兜底，是为了数据：一份定义一恢复，用户写的
+ *    提示词与权限就全没了，残骸是唯一能查回「我原来写了什么」的地方。同名残骸已经在就带上时间戳
  *    （同一毫秒再撞上就补序号），不许把上一份残骸覆盖掉。
- * 3. **同步（托管的那几格对齐出厂）**：`config.json` 走 `normalize.ts` 的两趟；`agents/<出厂那条的
- *    id>.json` 只同步提示词（`messages`），其余字段一个不动，标了 `custom: true` 的一个字节都不碰。
+ * 3. **同步（托管的那几格对齐出厂）**：`agents/<出厂那条的 id>.json` 只同步提示词（`messages`），
+ *    其余字段一个不动，标了 `custom: true` 的一个字节都不碰。
+ *
+ * 用户那份 `config.json` 不在这里（2026-12-16 裁定）：端点 / 模型 / 图片模型住在库里，偏好住在
+ * `settings.json` 里（`TRD.md` §18.3、§18.6），这一代既不播种它、也不读它、也不动盘上那一份旧的。
  *
  * **幂等**是硬要求：反复启动不许产生重复行、不许反复改名。所以写盘只在「内容真的要变」时发生 ——
  * 同步结果与磁盘原文逐字相同就不写（时间戳也就不漂），残骸只在这一趟真的读到坏文件时才改一次名
  * （改完那一份文件名已经恢复出厂，下一趟读到的是好的）。
  *
- * 四份文件里有三份带 `"version": 2` 那一格（`config.json`、默认 Agent、默认 Sub-Agent）：它写的是
+ * 这三份文件里有两份带 `"version": 2` 那一格（默认 Agent、默认 Sub-Agent）：它写的是
  * **数据的代，等于 `@ai-zen/agents-sdk` 的主版本**（`app/generation.ts`），写的时候盖上、读的时候
  * 判它。那一判与「坏文件」是**两条路**：
  *
@@ -32,8 +35,8 @@
  *   因为盘上那一层（`<数据根>/v2/`）是我们自己的地方，里面的一份旧代文件只可能是被放错的那一份。
  *   `mcp.json` 不在此列（那一份的 `version` 不由这一代定，`app/generation.ts`）。
  *
- * 这里用 fs 而不是 `AppDeps.config` 那个读写口：改名留档要一个路径，而 `ConfigFile` 只有读与写。
- * 那条读写口仍然是**读到内存**的那一份的唯一入口（`Config` 只认它）；这一层管的是**盘上**那一份。
+ * 这里用 fs 而不是某个读写口：改名留档要一个路径，而读与写那两个动作没有一个能表达「换一个名字留在
+ * 原处」。这一层管的是**盘上**那一份，读到内存里的那一份归各自的域。
  */
 import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -46,7 +49,6 @@ import { ownGenerationProblem, stamped } from "../app/generation.js";
 import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../app/seed.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import type { NewNotice } from "../notice/Notices.js";
-import { normalizeConfig, syncManagedConfig } from "./normalize.js";
 
 /**
  * 一份文件这一趟的结局。
@@ -64,7 +66,6 @@ export type BootstrapOutcome = "seeded" | "recovered" | "synced" | "kept" | "ski
  * 读这一份。
  */
 export interface BootstrapReport {
-  readonly config: BootstrapOutcome;
   readonly agent: BootstrapOutcome;
   /** 出厂那份默认子代理（`sub-agents/sub-agent-default.json`） */
   readonly subAgent: BootstrapOutcome;
@@ -129,11 +130,11 @@ export interface BootstrapDeps {
 }
 
 /**
- * 把一份数据根收拾到「起得来」：目录、`config.json`、默认 Agent、`mcp.json`。
+ * 把一份数据根收拾到「起得来」：目录、默认 Agent、默认子代理、`mcp.json`。
  *
- * `seed` 是装配方交进来的那一份出厂清单（`App.seed`）：播的就是它那四份，sdk 自己不内置一份。
+ * `seed` 是装配方交进来的那一份出厂清单（`App.seed`）：播的就是它那几份，sdk 自己不内置一份。
  *
- * 次序不敏感（这四份文件互不读对方），但全部做完才交回 —— 调用方要的是「这一趟都收拾完了」。
+ * 次序不敏感（这几份文件互不读对方），但全部做完才交回 —— 调用方要的是「这一趟都收拾完了」。
  */
 export async function bootstrapDataRoot(
   paths: Paths,
@@ -144,7 +145,6 @@ export async function bootstrapDataRoot(
 
   await ensureDirs(paths);
 
-  const config = await ensureConfig(paths, seed, archived, deps);
   const agent = await ensureDefaultAgent(paths.agentsDir, seed, archived, deps);
   const subAgent = await ensureDefaultSubAgent(paths.subAgentsDir, seed, archived, deps);
   // 数据根那一层 `mcp.json`：路径从读那一侧取（`discover.ts` 的同一张表），播种写的与读的必然是同一处
@@ -155,7 +155,7 @@ export async function bootstrapDataRoot(
     deps,
   );
 
-  return { config, agent, subAgent, mcp, archived };
+  return { agent, subAgent, mcp, archived };
 }
 
 /**
@@ -207,52 +207,6 @@ async function ensureDefaultSubAgent(
 }
 
 /**
- * `config.json`：不在就播种；坏了就留档再播种；在就把托管那几格同步回出厂值。
- *
- * 同步的判据是**逐字比**（同步结果与磁盘原文的 JSON 一模一样就不写）：不这么写，每次启动都会因为
- * 键的次序或者时间戳漂一次，用户的文件就成了每次开机都被改一遍的东西。
- *
- * 要 `paths` 而不是只要 `config.json` 那一个路径：`defaultAgent` 那一格只有「出厂那一条定义在不在
- * 盘上」才能定要不要补（`normalize.ts` 文件头最后一段），而那一层不读盘。
- */
-async function ensureConfig(
-  paths: Paths,
-  seed: FactoryDocuments,
-  archived: { path: string; archived: string }[],
-  deps: BootstrapDeps,
-): Promise<BootstrapOutcome> {
-  const path = paths.configFile;
-  const read = await readJsonFile(path);
-
-  if (read.kind === "missing") {
-    await writeJsonFile(path, stamped(seed.config));
-    return "seeded";
-  }
-  if (read.kind === "broken") {
-    const kept = await archiveBroken(path, deps.clock);
-    archived.push({ path, archived: kept });
-    deps.log.warn(
-      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`,
-    );
-    await writeJsonFile(path, stamped(seed.config));
-    return "recovered";
-  }
-
-  // 不是这一代的：拒读。不归档、不覆盖、不重新播种 —— 那一套是给「坏了」的（上面两支），
-  // 一份别人的文件不能因为「读不懂」就被换成自己的
-  refuseForeign(path, read.document);
-
-  const synced = syncManagedConfig(
-    normalizeConfig(read.document, seed.config),
-    { factoryAgentPresent: await exists(join(paths.agentsDir, `${seed.agent.id}.json`)) },
-    seed.config,
-  );
-  if (JSON.stringify(synced) === JSON.stringify(read.document)) return "kept";
-  await writeJsonFile(path, stamped(synced));
-  return "synced";
-}
-
-/**
  * `agents/default.json`：不在就播种，坏了就留档再播种，在就只同步提示词。
  *
  * - 标了 `custom: true` → 用户声明为自定义，一个字节都不动；
@@ -297,7 +251,7 @@ async function ensureDefaultAgent(
 }
 
 /**
- * `mcp.json`（数据根那一层）三种情况分开，与 `config.json` 同一口径：
+ * `mcp.json`（数据根那一层）三种情况分开，与定义那两份同一口径：
  *
  * - 不存在 → 写入出厂默认（socket-pty 与 chrome-devtools），这是正常首启；
  * - 存在且解析得成对象 → 原样不动（哪怕里面全是用户自己的服务器）；
@@ -360,7 +314,7 @@ async function writeDefinition(
 /**
  * 盘上那一份不是这一代的 → 当场拒（把那一句原样往上抛）。
  *
- * 只有 `config.json`、默认 Agent、默认 Sub-Agent 这三份过这一道：它们都在 `<数据根>/v2/` 下，
+ * 只有默认 Agent 与默认 Sub-Agent 这两份过这一道：它们都在 `<数据根>/v2/` 下，
  * 那一层是我们自己的地方。`mcp.json` 不过（那五层链的 `version` 不由这一代定）。
  *
  * 为何是抛而不是「改名留档再播种」：那一条是给「坏了」的 —— 一份读不出来的我们自己的文件，用户还是
@@ -422,9 +376,9 @@ async function exists(path: string): Promise<boolean> {
  * 原子写一份 JSON：先写同目录的临时文件再 `rename`，免得留下半份配置。
  * 末尾补一个换行是给人看的（拿编辑器打开与 diff 都少一桩噪音）。
  *
- * 导出是给**配置写面**用的：`Config.patch()` 走 `AppDeps.config.write`，宿主那个写口
- * （`packages/host/src/index.ts` 的 `configFileAt`（模块私有））落盘时就调这一处 —— 全仓只有一份「临时文件 +
- * rename」，写配置与写 `mcp.json` / 定义不各写各的。谁要往数据根上写一份 JSON，都用它。
+ * 导出是给写数据根的那几处用的（`mcp.json` 与那两份定义）——全仓只有一份「临时文件 +
+ * rename」，谁要往数据根上写一份 JSON，都用它。谁另写一份，半份文件落盘就是一份读不出来的
+ * 文件，下一次启动会被当成坏文件改名留档。
  */
 export async function writeJsonFile(path: string, document: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });

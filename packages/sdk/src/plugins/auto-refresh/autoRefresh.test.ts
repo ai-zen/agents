@@ -106,7 +106,6 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => document, write: async () => {} },
     settings: { read: async () => settingsText, write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现

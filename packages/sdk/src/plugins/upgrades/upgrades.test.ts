@@ -65,7 +65,6 @@ async function testbed(available = true): Promise<Testbed> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths,
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),

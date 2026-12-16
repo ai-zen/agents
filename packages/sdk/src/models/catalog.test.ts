@@ -29,7 +29,6 @@ async function testbed(seed = testSeed()): Promise<App> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     settings: { read: async () => "", write: async () => {} },
     paths: pathsUnder(root),
     seed,

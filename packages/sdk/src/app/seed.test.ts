@@ -29,7 +29,6 @@ async function deps() {
   return {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths: { ...pathsFor(root), homeDir: root },
   };
 }

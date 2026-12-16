@@ -20,7 +20,6 @@ export type { Serve, ServeListen, Serving } from "./app/serve.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type {
   ConfigEndpoint,
-  ConfigFile,
   ConfigImageModel,
   ConfigModel,
   ConfigModelWithEndpoint,

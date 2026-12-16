@@ -58,7 +58,6 @@ async function bedWithSkill(skillName: string): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     // 这一份不读配置也不读定义：装配只问交进去的那四维权限与模型事实
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     log: { warn: push, error: push },
     paths: pathsUnder(root),
     seed: testSeed(),

@@ -147,7 +147,6 @@ async function bench(): Promise<{
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => REPLY_CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
     settings: { read: async () => JSON.stringify({ defaultModel: "replying" }), write: async () => {} },
     paths,

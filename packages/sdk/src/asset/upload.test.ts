@@ -16,12 +16,12 @@
  * 都不会让任何东西报错 —— 端点照旧回话，只是每一轮请求体里都重发一遍整张图、或者每一次唤醒都多
  * 一趟上传。判据因此得是真请求：`/files` 打给了谁、打了几次，请求体里是 `file_id` 还是 base64。
  *
- * 台面是真的：真的 `App`、真的配置读盘（`config.json` 里三相端点各写着能力位）、真的会话唤醒
+ * 台面是真的：真的 `App`、真的清单（库里那三组实体：三相端点各写着能力位）、真的会话唤醒
  * （`Sessions.wake` → 装回历史 → 放回队列 → 起跑）、真的 chat-completions 方言与素材出网钩子、
  * 真的图片工具（`generate_image`）。假的那一处只有出网本身（`app.fetch`，根上的那一格）：它按地址
  * 把每一次请求记下来，并替端点回一份对的话。
  */
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { AgentNS } from "@ai-zen/agents-core";
@@ -29,7 +29,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
 import type { Fetch } from "../app/ports.js";
-import type { ConfigFile } from "../config/Config.js";
 import { GenerateImageTool } from "../plugins/builtin-tools/GenerateImageTool.js";
 import { assetHandlers } from "./procedures.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
@@ -166,7 +165,6 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
   await mkdir(cwd, { recursive: true });
   const paths = pathsUnder(root);
   await mkdir(paths.generationDir, { recursive: true });
-  await writeFile(paths.configFile, JSON.stringify(CONFIG, null, 2), "utf-8");
 
   const sent: Recorded[] = [];
   let files = 0;
@@ -196,20 +194,10 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
     return new Response(SSE, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
 
-  const configFile: ConfigFile = {
-    async read(): Promise<unknown> {
-      return JSON.parse(await readFile(paths.configFile, "utf-8")) as unknown;
-    },
-    async write(document: unknown): Promise<void> {
-      await writeFile(paths.configFile, JSON.stringify(document, null, 2), "utf-8");
-    },
-  };
-
   const warns: string[] = [];
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: configFile,
     paths,
     seed: testSeed(),
     fetch,

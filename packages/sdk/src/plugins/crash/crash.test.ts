@@ -133,7 +133,6 @@ async function testbed(): Promise<{
     blobs: new MemoryBlobs(),
     // 一条配置里真有这条模型（端点、模型、默认三级都指它）：模型由 `resolveModel` 按 `family` 造，
     // 造出来的就是上面那台一定失败的替身。根上没有任何「没有配置就换一台」的口子
-    config: { read: async () => BROKEN_CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置
     settings: { read: async () => JSON.stringify({ defaultModel: "broken" }), write: async () => {} },
     paths,

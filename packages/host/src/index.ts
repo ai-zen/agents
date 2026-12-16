@@ -5,7 +5,7 @@
  *
  * - `cli.ts` —— 「命令行这一句怎么解释、起来之后怎么跑完」：用法串、参数解析、子命令分派、起服务与
  *   启动那五行、信号、退出码映射。它从 `argv` 走到一个退出码，不知道这一台装的是什么。
- * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份配置、哪一份出厂清单（SDK 的默认实现，
+ * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份出厂清单（SDK 的默认实现，
  *   也是别的发行版能换的那一格）、那五格后端各交哪一份、装哪些插件。它只交给 `cli.ts` 一样东西：
  *   `assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
  *
@@ -15,8 +15,6 @@
  *
  * 这里会出什么错：把子命令或收尾也搬回来，就又有两处各自解释「Ctrl-C 该做什么」。
  */
-import { readFile } from "node:fs/promises";
-
 import {
   App,
   FileBlobs,
@@ -34,46 +32,13 @@ import {
   subAgents,
   unknownToolHint,
   userTools,
-  writeJsonFile,
   coreIds,
   globalFetch,
   stderrLog,
   systemClock,
   wsServe,
-  type ConfigFile,
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
-
-/**
- * 配置文件那一份读写口：读文件、写文件，文件不在就给一份空文档。
- * 归一化、出厂恢复与托管同步不在这里 —— 那是 SDK `config/bootstrap.ts` 的事，`App.start()` 在第一次
- * 读之前已经跑过那一趟，所以这里读到的是已经播种与同步过的那一份。
- *
- * 它在宿主的入口这一份而不是 `cli.ts`：交的是「这一台的配置在哪个文件」（`paths.configFile`），属于
- * 装配这一步；命令行只用结果（把 `ConfigFile` 交给 `App`），从不问文件在哪。
- *
- * 落盘用 SDK 的 `writeJsonFile`（同一份「临时文件 + rename」）：配置面现在有写口了
- * （`config.endpoints.create` 那一组 → `Config.patch()` → 这一处），半份 `config.json` 落盘就是
- * 一份读不出来的配置，下一次启动会被当成坏文件改名留档。写它这一步不该由宿主另写一份。
- *
- * 这里会出什么错：写回去的是调用方给的整份文档，谁少给一格，磁盘上那一格就没了 —— 所以 `Config.patch`
- * 先现读磁盘、只盖补丁给出来的那几格（`config/Config.ts` 的 `patch`）。
- */
-function configFileAt(path: string): ConfigFile {
-  return {
-    async read(): Promise<unknown> {
-      try {
-        return JSON.parse(await readFile(path, "utf8")) as unknown;
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
-        throw cause;
-      }
-    },
-    async write(document: unknown): Promise<void> {
-      await writeJsonFile(path, document);
-    },
-  };
-}
 
 /**
  * 这一台装哪些插件，按优先级从弱到强排（`TRD.md` §12：插件清单是产品决定）。
@@ -126,15 +91,14 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    * 一份字节一份文件，文件名就是它的内容摘要 —— 重启之后素材本身也还在。
    * `closeStore` 与库一起交回去：收尾第 ⑤ 步关的必须是这里开的那个库。
    *
-   * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种、托管同步与
-   * 「恢复出厂」三条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
+   * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种与「恢复出厂」
+   * 两条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
    */
   assemble: ({ paths, versions, launcher }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
       store,
       blobs: new FileBlobs(paths.blobDir),
-      config: configFileAt(paths.configFile),
       paths,
       seed: factoryDocuments(),
       versions,

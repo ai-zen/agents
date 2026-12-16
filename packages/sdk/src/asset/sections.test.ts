@@ -58,7 +58,6 @@ async function testbed(): Promise<{ app: App; cwd: string }> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：两个默认项是设置
     settings: {
       read: async () => JSON.stringify({ defaultModel: "m", defaultAgent: "default" }),

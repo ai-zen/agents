@@ -172,7 +172,6 @@ async function hostWithSession(): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
     // 配置读写口交的是这一份：模型按 `family` 造出来的就是上面那台替身（根上没有第二个口子）
-    config: { read: async () => HOLD_CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置，不是端点/模型那一份里的
     settings: { read: async () => JSON.stringify({ defaultModel: "holding" }), write: async () => {} },
     paths,

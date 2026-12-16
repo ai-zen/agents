@@ -18,8 +18,8 @@
  *    `run/host.json`）。上一代那个同名的文件在上一代的目录里，两者互不相识。所以这里**没有**
  *    `ai-zen.v2.db` / `host.v2.json` / `token.v2` / `next-version.v2.json` 那种双份标注 —— 那会把
  *    同一件事（哪一代）标两遍，还让人猜哪一层算数：代只在路径上说一次，说在目录那一层。
- * 2. **文件内 `version` 说自己的形状**：内部 JSON（`config.json` / `agents/*.json` /
- *    `sub-agents/*.json`）带一格 `"version": 2`（`app/generation.ts`），管的是「这一份的形状是哪一代」
+ * 2. **文件内 `version` 说自己的形状**：内部 JSON（`agents/*.json` / `sub-agents/*.json`）带一格
+ *    `"version": 2`（`app/generation.ts`），管的是「这一份的形状是哪一代」
  *    —— 因为文件会被拷走、被手抄、项目级那几份还跨版本共享，路径管不到那些情形。
  *
  * **两个数是同一个：`@ai-zen/agents-sdk` 的主版本**（仓主 2026-12-15 定；今天 sdk 是 `2.0.0-alpha.11`，
@@ -89,7 +89,6 @@ export function pathsFor(dataRoot: string): HostPaths {
     generationDir: mine,
     databaseFile: join(mine, "ai-zen.db"),
     blobDir: join(mine, "assets"),
-    configFile: join(mine, "config.json"),
     settingsFile: join(mine, "settings.json"),
     agentsDir: join(mine, "agents"),
     subAgentsDir: join(mine, "sub-agents"),

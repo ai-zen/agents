@@ -180,7 +180,6 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => HOLD_CONFIG, write: async () => {} },
     // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型是设置，不是端点/模型那一份里的
     settings: { read: async () => JSON.stringify({ defaultModel: "holding" }), write: async () => {} },
     paths,

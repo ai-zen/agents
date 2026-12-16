@@ -44,7 +44,6 @@ async function bed(names: readonly string[]): Promise<{ app: App; projects: Proj
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => ({ version: 2 }), write: async () => {} },
     paths: pathsUnder(root),
     seed: testSeed(),
   });
