@@ -26,6 +26,7 @@ const settingRowSchema = z.object({
   type: z.enum(["boolean", "number", "string"]),
   values: z.array(z.string()).optional(),
   range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
+  choices: z.enum(["agents", "models", "imageModels"]).optional(),
   default: z.unknown(),
   label: z.string(),
   value: z.unknown(),

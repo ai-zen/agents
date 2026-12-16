@@ -56,30 +56,35 @@ export function registerCoreSettings(settings: Settings, factory: FactoryConfigD
   settings.register({
     key: "defaultAgent",
     type: "string",
+    choices: "agents",
     default: factory.defaultAgent,
     label: "不指名助手时用哪一条定义",
   });
   settings.register({
     key: "defaultModel",
     type: "string",
+    choices: "models",
     default: null,
     label: "会话与定义都没有指明时用哪一台模型",
   });
   settings.register({
     key: "defaultMigrationModel",
     type: "string",
+    choices: "models",
     default: factory.defaultMigrationModel,
     label: "迁移那一趟用哪一台模型",
   });
   settings.register({
     key: "defaultImageModel",
     type: "string",
+    choices: "imageModels",
     default: factory.defaultImageModel,
     label: "画图不指名时用哪一条图片模型",
   });
   settings.register({
     key: "namingModel",
     type: "string",
+    choices: "models",
     default: null,
     label: "给新会话起名时用哪一台模型",
   });

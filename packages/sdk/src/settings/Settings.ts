@@ -45,6 +45,16 @@ export interface SettingsFile {
 export type SettingType = "boolean" | "number" | "string";
 
 /**
+ * 「这一格的候选从哪一张清单来」（`TRD.md` §18.4 的 `choices`）：默认项那五格不是从一列静态选项里挑，
+ * 而是从**这一台宿主上此刻真有的那几样**里挑 —— 那是数据、不是登记，所以这一格只说是哪一张清单，
+ * 客户端照那一张画「一列里挑一个」（今天的 `cli` 画的就是这一档）。
+ *
+ * 三张清单：助手定义（`agents`，`definitions.list`）、文本模型（`models`，`models.text.list`）、
+ * 图片模型（`imageModels`，`models.image.list`）。
+ */
+export type SettingChoices = "agents" | "models" | "imageModels";
+
+/**
  * 一格登记：键、类型、取值集合（或范围）、默认值、一句人话 —— 五样全部由这一格的主人给
  * （`TRD.md` §18.2）。
  *
@@ -58,6 +68,8 @@ export interface SettingEntry<T = unknown> {
   readonly values?: readonly string[];
   /** 数字那一类的范围（最小 / 最大；不给那一头就是不限） */
   readonly range?: { readonly min?: number; readonly max?: number };
+  /** 这一格的候选从哪一张清单来（默认项那五格有；别的格没有） */
+  readonly choices?: SettingChoices;
   readonly default: T;
   /** 一句人话：界面那一行的说明（用户不该先去翻文档才知道这一格在做什么） */
   readonly label: string;
@@ -69,6 +81,7 @@ export interface SettingRow {
   readonly type: SettingType;
   readonly values?: string[];
   readonly range?: { readonly min?: number; readonly max?: number };
+  readonly choices?: SettingChoices;
   readonly default: unknown;
   readonly label: string;
   readonly value: unknown;
@@ -147,6 +160,7 @@ export class Settings {
       type: entry.type,
       ...(entry.values === undefined ? {} : { values: [...entry.values] }),
       ...(entry.range === undefined ? {} : { range: entry.range }),
+      ...(entry.choices === undefined ? {} : { choices: entry.choices }),
       default: entry.default,
       label: entry.label,
       value: this.values.get(entry.key),

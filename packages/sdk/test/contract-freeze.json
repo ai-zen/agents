@@ -345,12 +345,12 @@
       "settings.get": {
         "kind": "query",
         "input": "void",
-        "output": "object{settings:array<object{default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+        "output": "object{settings:array<object{choices?:enum(agents|imageModels|models),default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
       },
       "settings.set": {
         "kind": "mutation",
         "input": "object{key:string,value:unknown[custom]}",
-        "output": "object{settings:array<object{default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+        "output": "object{settings:array<object{choices?:enum(agents|imageModels|models),default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
       },
       "workspace.ensure": {
         "kind": "mutation",

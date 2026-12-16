@@ -138,6 +138,21 @@ describe("设置这一域装进一台真根", () => {
     expect(language?.values).toEqual(["en", "zh"]);
   });
 
+  it("settings.get：默认项那五格带着 `choices`（候选从哪一张清单来），别的格没有", async () => {
+    const { app } = await testbed("");
+    const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
+
+    const choicesOf = (key: string) => settings.find((row) => row.key === key)?.choices;
+    expect(choicesOf("defaultAgent")).toBe("agents");
+    expect(choicesOf("defaultModel")).toBe("models");
+    expect(choicesOf("defaultMigrationModel")).toBe("models");
+    expect(choicesOf("namingModel")).toBe("models");
+    expect(choicesOf("defaultImageModel")).toBe("imageModels");
+    // 不是「指着一份已有实体」的那几格没有它（语言是一列里挑一个，走 `values`）
+    expect(choicesOf("language")).toBeUndefined();
+    expect(choicesOf("maxToolOutput")).toBeUndefined();
+  });
+
   it("不装 auto-refresh：它那一格不在表里；文件里写了它 → 被点名成未知键（一次）", async () => {
     const { app, warnings } = await testbed('{\n  "autoRefreshTools": "off"\n}\n');
     const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
