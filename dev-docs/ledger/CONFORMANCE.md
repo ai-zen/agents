@@ -436,9 +436,9 @@
 
 规格：`TODO.md` 第一节第 8 条（当日立、当日做完、已删）；调研 `.ai-zen/pm-reports/tools-audit.md`（三平台矩阵在 §3）；施工单 `tools-plan.md`；回报 `tools-impl.md`。
 
-**新文书**：`prd/15-tools.md`（第四部分第 11 册「工具面」）—— 判据「在 Linux / macOS / Windows 三平台上能被系统命令等价代替的就不再做工具」、删掉的 10 把与留下的 12 把、两条新口径（Windows 上 `exec`/`spawn` 走 PowerShell；一把工具的描述 ≤ 300 字符）、以及这一刀自己说清的代价。`prd/03-legacy.md` 3.1 顶部加一行指路（旧口径原样留着当出处）。
+**新文书**：`prd/15-tools.md`（第四部分第 11 册「工具面」）—— 判据「在 Linux / macOS / Windows 三平台上能被系统命令等价代替的就不再做工具」、删掉的 10 把与留下的 12 把、两条新口径（Windows 上 `exec`/`spawn` 走 PowerShell；工具描述只说「什么时候用 / 怎么用 / 边界」，**不立字符上限** —— 2026-12-17 仓主否掉了原先那个「≤ 300 字符」的数）、以及这一刀自己说清的代价。`prd/03-legacy.md` 3.1 顶部加一行指路（旧口径原样留着当出处）。
 
-**落点**（`agents` 仓）：`plugins/builtin-tools/BuiltinSource.ts` 的 `TOOL_CLASSES` 22 → 10（留下的内置 10 把 ＋ `async_exec` / `async_timeout` ＝ 12）；删掉那 10 把的文件；`commandRun.ts` 的按平台选 shell（Windows → PowerShell、`$LASTEXITCODE` 交回退出码）；`factory/index.ts` 系统提示补「Windows 上是 PowerShell」；12 把 description 收到 300 字符内、设计理由搬回注释。提交 `4d8766e4` / `edc42c2b` / `a16b2518` / `84b56d95` / `86f2290a`；收尾一笔 `726da32a`：「`InspectFileTool` 超限那句」与「`ViewImageTool` 那句话」不再点名已删的工具（改成说 `exec`），`ExecTool.ts` 的头注释补了 PowerShell cmdlet 失败不设 `$LASTEXITCODE` 那一段。
+**落点**（`agents` 仓）：`plugins/builtin-tools/BuiltinSource.ts` 的 `TOOL_CLASSES` 22 → 10（留下的内置 10 把 ＋ `async_exec` / `async_timeout` ＝ 12）；删掉那 10 把的文件；`commandRun.ts` 的按平台选 shell（Windows → PowerShell、`$LASTEXITCODE` 交回退出码）；`factory/index.ts` 系统提示补「Windows 上是 PowerShell」；12 把 description 收过一遍、设计理由搬回注释（原按「≤ 300 字符」收的，2026-12-17 那条数作废、钉它的用例一并删）。提交 `4d8766e4` / `edc42c2b` / `a16b2518` / `84b56d95` / `86f2290a`；收尾一笔 `726da32a`：「`InspectFileTool` 超限那句」与「`ViewImageTool` 那句话」不再点名已删的工具（改成说 `exec`），`ExecTool.ts` 的头注释补了 PowerShell cmdlet 失败不设 `$LASTEXITCODE` 那一段。
 
 **读数**：`ChatRequest.tools` 15824 → 10058（删完）→ **9122 字符**（描述收过一遍之后，省 42.4%）；`pnpm test` 退出 0（sdk 49 文件 244 条）；契约快照五张表逐条相同；`cli` 那一仓没动。
 
