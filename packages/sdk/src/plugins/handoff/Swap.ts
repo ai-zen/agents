@@ -2,8 +2,9 @@
  * 换手那一档（`kind: "swap"`）的落库那一段：把这段记忆换掉，旧记忆成为另一段存档会话。
  *
  * 文档那一半不在这里（`Document.ts` 的 `writeDocument`，两档共用一份实现）；这一处只做「记忆」：
- * 取旧记忆 → 建存档行 → 改挂 → 写入新记忆（断点那一行与用户级记忆那一句）→ 碰一下原会话的
- * `updatedAt` → 发帧。
+ * 取旧记忆 → 建存档行 → 给存档写一份头部与改挂旧记忆 → 写入新记忆（断点那一行与用户级记忆那一句）
+ * → 碰一下原会话的 `updatedAt` → 发帧。**头部那几条提示词留在原会话里**（它是这一段历史的开头
+ * 那几格），不进旧记忆那一次改挂。
  * 换完之后投给新记忆的那条「接着干」指令的正文与来源标签也在这里（`createResumeInstruction` /
  * `HANDOFF_RESUME_SOURCE_LABEL`）—— 它与那条断点是同一个时刻造出来的两样东西，投递那一步在
  * `Document.pushResumeInstruction`（那里才知道会话与闸）。
@@ -36,6 +37,7 @@ import type { App } from "../../app/App.js";
 import type { Session } from "../../session/Session.js";
 import type { SessionRow } from "../../session/records.js";
 import { memoryMessage } from "../../session/memory.js";
+import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../../session/prompt.js";
 import { HostError } from "../../link/hostError.js";
 import { extWithHandoff } from "./cells.js";
 
@@ -87,8 +89,9 @@ export function buildArchiveRow(row: SessionRow, at: number, id: string): Sessio
  *
  * 旧版那三个分支（`prune` / `omit` / `templateCount`）在本仓塌成了这一条：旧记忆整段搬去存档
  * 会话（`prune` 与 `omit` 的差别只在于「旧那几条还看不看得见」，而存档会话里整份都在），原会话从
- * 这一条断点接着往下走；`templateCount` 那一支仍然存在 —— 定义里的提示词不属于旧记忆，换完记忆要
- * 留在最前面，那一半在 `commitSwap` 里（`session.templateCount`）。
+ * 这一条断点接着往下走；`templateCount` 那一支仍然存在，而它认的不再是一个数 —— 定义里的提示词
+ * 不属于旧记忆，换完记忆要留在最前面；那几条现在就在这一段的历史里（建会话那一刻落的库），
+ * `commitSwap` 按来源标签认它们（`session/prompt.ts` 的 `isPromptRow`），库里那一半用 `keep` 留下。
  */
 export function breakpointMessage(handoffPath: string): AgentNS.Message {
   return new Message({
@@ -154,7 +157,7 @@ export interface SwapInput {
  */
 export interface SwapOutcome {
   readonly archivedSessionId: string;
-  /** 改挂过去的条数（= 换手前原会话在库里那几行） */
+  /** 改挂过去的条数（= 换手前原会话在库里那几行去掉头部那几行） */
   readonly moved: number;
 }
 
@@ -184,6 +187,18 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   // 旧记忆那一份要在改挂之前读：改挂之后它就不在这一段的账上了。
   // 第一条的 id 与条数是 `_message_removed` 那一片的两个数（客户端按「从这一条起往后 N 条」摘行）
   const before = app.store.messages.listBySession(sessionId);
+  /**
+   * 头部那几条（定义里的提示词）：它们**留在这一段里**，一个字不动。
+   *
+   * 换手换的是记忆，而头部是这一段自己的开场白（建会话那一刻就落库了，`session/prompt.ts`）——
+   * 跟着旧记忆一起搬走的话，这一段此后就是一段没有系统提示的会话。
+   *
+   * 存档那一份也要有它自己的那几段：它是一段普通会话（能打开、能接着聊），没有头部就是一段没有
+   * 助手的会话。写给存档的是同样那几条的又一份（新的 id、新的时刻，正文一个字不改）—— 一行只归
+   * 一段会话，两边都要头部就只能各一份。
+   */
+  const head = before.filter((message) => isPromptRow(message));
+  const kept = head.map((message) => message.id);
   const at = input.at ?? app.clock.now();
   // 存档那一段的 id 与消息 id 同一个来源（根上 `app.ids` 那一格），不另造一套 —— 两套 id
   // 规则迟早长得不一样，而库里这些串都是不透明的，谁生成的不要紧，要紧的是一个进程只有一种写法
@@ -203,9 +218,11 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     // 而「入库」与「叫一声」在会话域里是同一件事（`create` 也从那里出去）—— 绕过它，这条流上就一片
     // 都没有，看整张表的客户端要等到下一次 `session.list` 才看见「多了一段存档会话」。
     app.sessions.register(archived);
-    // ② 原会话的全部消息行改挂到存档名下（`seq` / `createdAt` 一个字不动）
-    const moved = app.store.messages.reassign(sessionId, archived.id);
-    // ③ 新记忆写回：此时原会话已经腾空
+    // ② 存档那一段的开头：同样那几条提示词的又一份（排在它名下那一段对话之前）
+    for (const message of head) app.store.messages.upsert(archived.id, promptCopyOf(message));
+    // ③ 原会话的旧记忆改挂到存档名下（`seq` / `createdAt` 一个字不动），头部那几条不走
+    const moved = app.store.messages.reassign(sessionId, archived.id, { keep: kept });
+    // ④ 新记忆写回：断点那一句与用户级记忆那一句（头部那几行原地不动）
     app.store.messages.upsert(sessionId, breakpoint);
     app.store.messages.upsert(sessionId, memory);
     return moved;
@@ -213,14 +230,14 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
   // 库提交之后才改内存（顺序见文件头）
   //
-  // 模板那几条留在原位，从它之后才开始换：它们是这条定义的提示词（`Session.templateCount`），不属于
-  // 要被换掉的旧记忆 —— 一起换掉的话，交接之后这一段就变成一段没有助手的会话（此后每一次请求都没有
-  // system，而库里、界面上一切正常）。旧版同一件事：`planMemory` 的两个分支都从模板之后算起
+  // 头部那几条留在原位，从它之后才开始换（库里那一半见上面那个 `keep`）：它们不属于要被换掉的
+  // 旧记忆 —— 一起换掉的话，交接之后这一段就变成一段没有助手的会话（此后每一次请求都没有 system，
+  // 而库里、界面上一切正常）。旧版同一件事：`planMemory` 的两个分支都从模板之后算起
   //（`reference/agents/packages/sdk/src/runtime/HandoffService.ts:511-522`：`prune` 交回
   // `[...templateMessages, ...tail]`，`omit` 把 `preserveCount` 之后的那几条标成 `omit`）。
   const messages = session.agent.messages;
-  const kept = Math.min(session.templateCount, messages.length);
-  messages.splice(kept, messages.length - kept, breakpoint, memory);
+  const from = Math.min(promptHeadCountOf(messages), messages.length);
+  messages.splice(from, messages.length - from, breakpoint, memory);
 
   try {
     // 原会话这一行只有更新时间会动（记忆不在一行里），补丁因此是空的。
@@ -234,15 +251,20 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     // 客户端要知道的是「记忆换了」，那是下面那一片 `_message_removed` 与交接收口那一片 `_handoff`。
     app.sessions.touch(sessionId);
 
-    // 一片 `_message_removed`：从旧历史第一条起、往后 `moved` 条不要了。一条都没有时不发
+    // 一片 `_message_removed`：从旧记忆的第一条起、往后 `moved` 条不要了。一条都没有时不发
     // —— 没有那一条可说的头，而客户端按一个没有头的跨度摘行只会摘错。
+    // "旧记忆的第一条"是头部那几行**之后**那一条（头部那几行留在这一段里，不在这个跨度之内）。
     // 数的是**库里**那几行（`moved`），不是记忆的条数：这一片的契约是「它手上那几行就是库里这几行」
     //（`updates.ts` 那一处写着）。`self` 那一档的交接回合在记忆里、却从没落过库，客户端手上有它的帧
     // —— 那几条要等 `_handoff { handingOff: false }` 之后重拉一次历史才掉（这一档的收口本来就是
     // 「记忆换了」，重拉是唯一说得清的读法）。
-    const head = before[0];
-    if (head !== undefined && moved > 0) {
-      session.emitUpdate({ sessionUpdate: "_message_removed", messageId: head.id, removed: moved });
+    const firstMoved = before.find((message) => !isPromptRow(message));
+    if (firstMoved !== undefined && moved > 0) {
+      session.emitUpdate({
+        sessionUpdate: "_message_removed",
+        messageId: firstMoved.id,
+        removed: moved,
+      });
     }
   } catch (cause) {
     // 记忆已经换成了，这两件事失败不改结论（时间戳与那一片都是给人看的），只记一句：

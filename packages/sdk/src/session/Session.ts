@@ -59,16 +59,6 @@ export class Session {
   /** 唤醒时造一次，之后一直是同一个：会话还没结束，它手里的历史与订阅都指着它 */
   readonly agent: Agent;
 
-  /**
-   * 这一次唤醒铺在记忆最前面那几条模板的条数（`agent.messages` 的开头就是这个数）。
-   *
-   * 只有一处读者：换手（`handoff/Swap.commitSwap`）换记忆时从这一条之后开始换 —— 模板是这条定义的
-   * 提示词，不属于要被换掉的旧记忆。旧版同一件事记的是 `templateMessages.length`
-   *（`reference/agents/packages/sdk/src/runtime/HandoffService.ts:511-520`：`prune` 交回的正是
-   * `[...templateMessages, ...tail]`，`omit` 保留 `preserveCount` 条并把其余的标成 `omit`）。
-   */
-  readonly templateCount: number;
-
   private readonly turnListeners = new Set<(failure: unknown) => void>();
   private readonly closeListeners = new Set<() => void>();
   private readonly updateListeners = new Set<(update: SessionUpdate) => void>();
@@ -104,14 +94,6 @@ export class Session {
     params: ChatParams,
     /** 这一次唤醒现算出来的那几把工具（装配的结果），不是根上的一份全局名单 */
     tools: readonly Tool[],
-    /**
-     * 这条定义里的提示词（`agents/<id>.json` 的 `messages`），由 `Sessions.bootstrap` 每次唤醒现读一次、
-     * 交进来铺在记忆最前面。
-     *
-     * 为什么是「交进来的一份」而不是这里自己去读定义：读定义与装配工具、解析模型是同一趟（都在
-     * `bootstrap` 里，那里已经握着行与定义），这里再读一次就是同一件事有两个读数。
-     */
-    template: readonly AgentNS.Message[],
   ) {
     // 中断策略三项从配置现读一次（`Config.interruptStrategies()`，读的是盘上那一份的活本）：
     // 不传的话内核停在它自己的缺省上 —— `drop` / `fill`（`AgentContext.ts:88`、`:91`），
@@ -119,22 +101,20 @@ export class Session {
     // 之后改配置不必重建执行体：`Sessions.applyInterruptStrategies()` 就地改这三格，
     // 内核每一批取件的开头现读它们（`Agent.ts:1386` 那一次 `repair()`，读在 `:1443-1446`）。
     const strategies = app.settings.interruptStrategies();
-    this.templateCount = template.length;
     this.agent = new Agent({
       model,
       params,
       /*
-       * 模板铺在记忆最前面，历史（`restoreHistory()`）接在它后面 —— 先模板后历史这个次序是旧版
-       * `wake(身份, 材料)` 那一条硬次序：`reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:640`
-       * 的 `createAgent` 在前（模板在它里面铺），`:668` 的逐条 `append(history)` 在后。
+       * 记忆从**空的一份**开始，整个历史（包括头部那几条）由 `restoreHistory()` 从库里逐条装进来 ——
+       * 这一段记得什么只有历史一处说了算（仓主 2026-12-17：必须严格以历史为准，不得篡改任何已发出去
+       * 的历史）。在这里现铺一份模板就是那个被拆掉的形状：头部于是属于「那份定义文件此刻的内容」，
+       * 改一条定义就把正开着的这一段换了头。
        *
-       * 拷贝（`[...template]`）的理由：`AgentContext` 的构造把数组**原样存下**（`AgentContext.ts:86`
-       * 的 `this.messages = options.messages ?? []`），此后 `append()` 就往这个数组里推。把交进来那一份
-       * 直接存下来，这一段会话的整段历史会长在它上面 —— 而它来自定义文档，下一次唤醒读到的就是
-       * 「系统提示后面跟着上一段的对话」。旧版为同一条拷了一次（`runtime/createAgent.ts:186-193`，
-       * 注释里写的正是「隔离 `definition.messages` 的引用」）。
+       * 不交现成的数组也顺带把那件旧事一并了了：`AgentContext` 把交进去的数组**原样存下**
+       *（`AgentContext.ts:86` 的 `this.messages = options.messages ?? []`），此后 `append()` 就往它里推 ——
+       * 以前得靠一次拷贝（旧版 `runtime/createAgent.ts:186-193`）才不让整段历史长在定义文档上。
        */
-      messages: [...template],
+      messages: [],
       // 装配交回来的是一份只读名单，执行体手里那一份归它自己
       tools: [...tools],
       lifetime: "resident",
@@ -256,8 +236,9 @@ export class Session {
    * 不报错。
    * 历史只有一条装法：内核没有「把历史一次交进去」的口，`agent.append()` 是唯一的那一个（它同时
    * 报 `message-added` 与定稿那一条，库那两格写的是同一份内容，写第二遍也是同一个值）。
-   * 接的位置是记忆的**末尾** —— 构造那一刻已经铺好的模板在开头（见构造参数 `template`），于是这一段
-   * 发出去的第一条请求是「定义里的系统提示 → 库里那段历史」。模板不进库：它每次唤醒现读现铺。
+   * 接的位置是记忆那一份（构造时是空的一份）的**末尾**，于是这一段发出去的第一条请求就是「库里那段
+   * 历史」原样 —— 头部那几条提示词也在它里面（它们是建会话那一刻落进库的，`Sessions.create`）。
+   * 这里只搬历史，一个字节都不改：改写历史就是破掉前缀缓存。
    *
    * 这里会出什么错：只装历史不装队列，重启之后那几句话还在账上等着、却永远没有一轮去取；只装队列
    * 不装历史，回来的那一轮请求体里没有前言，模型把接话当成一个新话题；把正文已经在历史里的行放回
@@ -270,8 +251,8 @@ export class Session {
   }
 
   /**
-   * `restore()` 的「历史那半」：库里那一份历史整段按序放进执行体（接在模板之后），并把它们引用到的
-   * 素材装进内存。
+   * `restore()` 的「历史那半」：库里那一份历史整段按序放进执行体（头部那几条就是它开头那几条），
+   * 并把它们引用到的素材装进内存。
    * 交回装进去的那一份，给「末尾还欠不欠一轮」那一判现用 —— 历史只读一次，不为了分两半而重读一遍。
    *
    * 为什么它可以单独用：重装那一条路（`Sessions.restart`）的排队区不走库里的账，它手里就有那一份，
@@ -988,8 +969,9 @@ export class Session {
  * 不进的两类各有各的理由：
  * - `user`：那一句由 `push()` 自己写（它带着幂等键那一格，是账不是转录），从这一条路上再写一次，
  *   同一句话就有两个写入口，而幂等键只在其中一个上；
- * - `system`：那几条是宿主每次唤醒现铺的（隐藏的 cwd、交接断点），落库之后重启时会与「再铺一遍」
- *   叠成两条。
+ * - `system`：那几条各有各的写口 —— 头部那几条提示词与用户级记忆那一句在建会话那一刻写（`Sessions.create`），
+ *   交接的断点与换手之后那一句在 `commitSwap` 里写。这一条路再放行一次，它们就各有两个写入口，
+ *   而装载历史那一趟内核会给每一条历史补一条定稿事件，那一遍从这里再写一次。
  *
  * 唯一的读者是 `attach()` 里那两处（定稿与改判）—— 两处问同一格，才不会一处放行、一处漏。
  */

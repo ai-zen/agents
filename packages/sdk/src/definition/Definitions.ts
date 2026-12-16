@@ -161,6 +161,20 @@ export class Definitions {
   }
 
   /**
+   * 这条定义里的提示词（`agents/<id>.json` 的 `messages`），一份**拷贝**；这一条不在就是空的一份。
+   *
+   * 读者是 `Sessions.create`：一段会话在建行那一刻把这几条逐条落进**它自己的历史**
+   *（`session/prompt.ts`）。它读的是表里这一份，也就是最近一次 `load()` / `refresh()` 读回来的那一份 ——
+   * 建行是同步的，而现读盘的那条路在 {@link refresh}。
+   *
+   * 为什么不在造执行体那一刻再读一次盘：那正是这一笔改掉的那件事。头部属于这一段的历史，不属于那份
+   * 定义文件此刻的内容 —— 改定义只影响此后新开的会话。
+   */
+  promptOf(id: string): AgentNS.Message[] {
+    return messagesCopyOf(this.entries.get(id)?.document.messages);
+  }
+
+  /**
    * 一条定义的整份文档（**副本**）。这一条不在（含读坏了被跳过）就是 `undefined`。
    * 交副本的理由与 `Config.read()` 同一句：调用方拿它摊给出参、拼补丁都行，改它不会改到内存这一份。
    */
@@ -410,12 +424,11 @@ function copyOf(document: Record<string, unknown>): Record<string, unknown> {
 /**
  * 一条定义里的那几条提示词，拷贝一份交出去。
  *
- * 拷贝的理由：`AgentContext` 把交进来的数组**原样存下**（`AgentContext.ts:86` 的
- * `this.messages = options.messages ?? []`），此后 `append()` 就往这个数组里推 —— 交内存那一份
- * 进去，这一段会话的整段历史会长在定义文档上（旧版为同一条拷过一次，`runtime/createAgent.ts:186-193`）。
- * 走 JSON 一圈，与 `copyOf` 同一个手法：这几条本来就是从文件里 `JSON.parse` 出来的纯数据。
+ * 拷贝的理由：这几条要进会话的历史（`Sessions.create` 把它们逐条落库），交表里那一份出去，改它就
+ * 改到了定义表上 —— 一段会话的长相于是会改掉另一个读者的读数。走 JSON 一圈，与 `copyOf` 同一个手法：
+ * 这几条本来就是从文件里 `JSON.parse` 出来的纯数据。
  *
- * **拷的只是这几条，不拷整份文档**：唤醒那一步要的只有这几条，为了它们把整份文档（`function.parameters`
+ * **拷的只是这几条，不拷整份文档**：要的只有这几条，为了它们把整份文档（`function.parameters`
  * 那棵 schema、名字、描述、时间戳）一起深拷一遍是白拷 —— 那几格这一趟一个字都用不上。
  * 读法仍是 `messagesOf` 那一处（`fields.ts`），这里只加拷贝：两处各写一套读法的话，
  * 「盘上写得出、会话里读不出来」这类分叉就没人能查。

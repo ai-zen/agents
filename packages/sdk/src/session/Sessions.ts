@@ -19,6 +19,7 @@ import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly
 import type { MessageRow } from "../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
 import { memoryMessage } from "./memory.js";
+import { promptMessages } from "./prompt.js";
 import type {
   PeerSessionCreated,
   PeerSessionPosted,
@@ -823,6 +824,10 @@ export class Sessions {
    * 模型先解析、后落行：解析不出就在这一步抛错，库里一行都不留 —— 建到一半的会话没有历史、
    * 没有活物，只会让列表多出一段点不开的东西。
    *
+   * 建完这一行之后，这一段的历史就在库里开好了头（`messages` 表）：先定义里那几条提示词
+   *（`session/prompt.ts`，每一段会话都有），再是人开的会话那一句用户级记忆（`session/memory.ts`）。
+   * 两处都在**这一刻**写一次、此后谁都不再读盘：唤醒、重启、重开这一段都照库装回来（`Session.restoreHistory`）。
+   *
    * 三格可选参数都只是把「要建的这一段是什么」说清，顺序一件事都不改（还是先解析、后落行）：
    * - `modelId`：这一段自己的模型覆盖（三级解析的第一级）；不给就是 `null`（跟随定义/全局）；
    * - `lineage`：谁开的这一段。`null`（缺省）是用户建的；给一个会话 id 就是那段会话开的子会话。
@@ -891,12 +896,30 @@ export class Sessions {
     // 的只能是不盯某一段的那几位（`session.watch` 那条流）。
     const created = this.register(row);
     /**
+     * 头部那几条：定义里的提示词，逐条落进这一段的历史（`session/prompt.ts`）。
+     *
+     * 为什么落库（仓主 2026-12-17 的判词：必须严格以历史为准，不得篡改任何已发出去的历史）：在
+     * 此之前它们不进库，是造执行体那一刻现读定义铺在记忆最前面的 —— 于是这一段会话的头不属于它的
+     * 历史，而属于「那份定义文件此刻的内容」：手改一下定义、或者 `definitions.write` 写一次，正开着
+     * 的那几段都被换一个头（`definition/reload.ts` 那一趟重装就是为了换它）。前面同样换一遭就是破掉
+     * 前缀缓存、让用户为同一段上下文重复付钱。
+     *
+     * 每一段会话都有它（包括 `child`）：那是这条助手的开场白，不是一声注入的提醒。一段的头部到此
+     * 刻定下，此后改定义只影响此后新开的会话；这一段安在它的历史里，唤醒、重启、重开都从库里读。
+     */
+    for (const message of promptMessages(
+      this.app.definitions.promptOf(agent.agentId),
+      this.app.log,
+    )) {
+      this.app.store.messages.upsert(created.id, message);
+    }
+    /**
      * 用户级记忆：人开的会话（`lineage === null`）在**建会话这一刻**拿到它那一份初始记忆，落库。
      *
      * 落库是这一条的全部要点：写进来的是一行 `system` 消息（`hidden`、来源 `{ kind: "system" }`），
      * 此后唤醒、重启、重开这一段都照库里那一行装回来（`Session.restoreHistory`），**谁都不再读盘**
      * —— 用户改了 `memory.md` 只影响此后新建的会话（`PRD 04-session` 的「关掉再打开」：记忆在，
-     * 一个字没动）。铺在模板后面：模板是这条定义的提示词，不进库也不在这里。
+     * 一个字没动）。次序在头部那几条之后：那几段是这条助手的开场白，这一条排在它们后面。
      *
      * 只有这一档注入：子会话（`lineage !== null`）对主会话负责、任务目标本就明确，注入反而干扰它
      * 干活；`one-shot` 与 `subagent` 连会话行都不建，走的是 `oneShot.ts` 与 `SubAgents` 那两条路，
@@ -1223,12 +1246,15 @@ export class Sessions {
    * 把一段**活着**的会话按当前的定义重装一遍：拆了再造，历史、排队区、两道闸一样不丢。
    * 没有活物（或者那一段的活物根本没装起来）就交回 `undefined` —— 这一次重装与它无关。
    *
-   * **为什么只能拆了再造**：这一段执行体身上有三样东西是按定义算出来、造出来那一刻就定死的 ——
-   * 工具清单（`assemblyRequest` 把定义那四维权限交给装配）、模型（行上那一格过定义的 `modelId`
-   * 解析），以及记忆最前面那几条提示词（`bootstrap` 现读那一条定义、铺进初始记忆）。它们不在可变字段
-   * 里（能就地换的只有模型与档位，见 {@link setModel}），所以「改了定义、开着的那一段跟着换」只有换一个
-   * 执行体这一条路。这与旧版同一条路
+   * **为什么只能拆了再造**：这一段执行体身上有两样东西是按定义算出来、造出来那一刻就定死的 ——
+   * 工具清单（`assemblyRequest` 把定义那四维权限交给装配）与模型（行上那一格过定义的 `modelId`
+   * 解析）。它们不在可变字段里（能就地换的只有模型与档位，见 {@link setModel}），所以「改了定义、
+   * 开着的那一段跟着换」只有换一个执行体这一条路。这与旧版同一条路
    *（`reference/agents/packages/host/src/modules/agent/reload.ts:63-80`：杀、再唤醒）。
+   *
+   * **提示词不在这一趟里换**：那几条是这一段历史开头那几格（建会话那一刻就落库了），`kill()` 一行
+   * 不动、`restoreHistory()` 照库装回来 —— 重装前后那几段逐字节相同。改定义里的提示词只影响此后
+   * 新开的会话（仓主 2026-12-17：必须严格以历史为准，不得篡改任何已发出去的历史）。
    *
    * **三样东西各自怎么保住**（拆用的是 `Session.kill()`，它的语义是「用户主动关掉这一段」，会把
    * 排队区作废，所以三样都要自己接住）：
@@ -1453,8 +1479,8 @@ export class Sessions {
    * ① 两种东西先装上：核心路径那几颗（素材出网，见下面）与插件中间件那一折（`app.pipelines` 里
    *    按阶段登记的链）—— 晚于起跑的话，第一批取件已经在没有钩子的状态下跑完了；
    * ② 历史逐条 `append`、③ 还没被取走的那几条 `restore` 回队列 —— 记忆先就位，不会有一批在
-   *    「历史的权威份还在库里」的时候被取走；模板（定义里那几条提示词）在造执行体那一刻就铺在记忆
-   *    最前面，② 装上去的历史因此接在它后面；
+   *    「历史的权威份还在库里」的时候被取走；这一段记得什么全在 ② 那一份里（头部那几条提示词也在），
+   *    造执行体那一刻记忆是空的，一个字节也不现铺；
    * ④ 挂上所有订阅 —— 排在 ② 之前的话，装载历史会对着还没有客户端的状态推一遍 `user_message`；
    *    订阅只观察，一拍都不驱动；
    * ⑤ 挂上上行汇报（`idle` 那一拍把这一轮那条回答投给创建它的那段会话，见 {@link reportAnswer}）
@@ -1469,31 +1495,31 @@ export class Sessions {
    * 这一页只负责把那一折挂上（见下面 ① 之二、① 之三）。
    * 装填在登记进 live 之前跑完：await 拿到这一段的地方看到的一定是装好的那一个。
    *
-   * **模板铺在 ② 之前**：这条定义的 `messages` 在造执行体那一刻当初始记忆交进去（上面那次
-   * `definitions.refresh` 一并交回），于是 ② 装上去的历史接在它后面 —— 先模板后历史。次序反过来就是
-   * 一段「先说完一整局对话、再告诉你谁是你」的请求体，因为内核对记忆只认先后（旧版同一次序，
-   * `reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:640` 造执行体、`:668` 才逐条
-   * `append` 历史）。模板**不进库**：它每次唤醒现读一次定义、现拷一份，所以用户改完提示词之后下一次
-   * 唤醒拿到的就是新的那一份；进库的话库里会多出几条不属于任何人的消息，而撤回、交接、删会话都要为
-   * 它们各多写一条判据。
+   * **头部不进这里**：这条定义里的提示词不在唤醒时现读、也不在这里现铺 —— 它们是这一段历史开头的
+   * 那几条（建会话那一刻就落库了，`Sessions.create`），于是 ② 装回来的那一份里就已经带着它们，
+   * 次序也是库里那一个（先提示词、后一段一段的对话）。在这里现铺一份，就是把这一段会话的头重新
+   * 交给「那份定义文件此刻的内容」——那正是被拆掉的那一件事。
    */
   private async bootstrap(id: string, row: SessionRow, options?: WakeOptions): Promise<Session> {
     /*
-     * 先把这一段指名的那一条定义现读一遍，交回的那几格就是这一次的模板与权限。
+     * 先把这一段指名的那一条定义现读一遍：接下来那几格（权限、`modelId` 那一级）按它算。
+     *
+     * **只为了那几格**：提示词不从这儿拿（它在历史里，见上面那一段）。权限手改之后关掉再唤醒还是
+     * 要生效的（那不是历史，是这一段此刻能做什么），所以这一步留着；它把表里这一条换成盘上此刻
+     * 那一份，后面 `assemblyRequest` 的 `definitions.get` 读的就是它。
      *
      * 只读**一条**（`Definitions.refresh`）：本仓的定义表是启动读一次建起来的，手改盘上那一份要有人
      * 再读一遍才看得见；而旧版每一次唤醒都只读那一个文件 —— `materialsFor` 里那次
      * `definitions.get()` 落到
      * `reference/agents/packages/host/src/modules/config/agents.ts:64-68` 的 `repository.read(id)`，
-     * 那就是一次 `readFile`。少了这一步，「手改了 `agents/<id>.json` 里的提示词、关掉再唤醒」拿到的
-     * 仍是启动那一刻那一份，而用户看不出提示词为什么改不动。
+     * 那就是一次 `readFile`。
      *
      * 为什么不是整目录重读一遍（`Definitions.load()`）：那会替**别的**会话做主 —— 目录里任何一条
      * 此刻读不出来（用户正在编辑器里改、文件写了一半），它就从这个表里消失，而它的会话下一次唤醒
-     * 按「定义不在」处置：权限变 `DENY_ALL`、提示词为空，界面上一切正常。只读这一条，坏文件的影响面
-     * 就落在正用它的那一段（那条路径上「定义不在」的处置见 `Session` 的构造参数 `template`）。
+     * 按「定义不在」处置：权限变 `DENY_ALL`，而它的记忆里那几段提示词照旧还在，界面上一切正常。
+     * 只读这一条，坏文件的影响面就落在正用它的那一段。
      */
-    const definition = await this.app.definitions.refresh(row.agentId);
+    await this.app.definitions.refresh(row.agentId);
     const resolved = this.pickModel({
       sessionModelId: row.modelId,
       // 行上那一格就是这一段会话的档位（null = 跟随定义，于是 `params` 里不放这一格）
@@ -1524,26 +1550,6 @@ export class Sessions {
       // 参数与模型同一次解析、同一个出口：解析出来什么，执行体第一轮请求就带什么
       resolved.params,
       assembly.tools,
-      /*
-       * 模板：这一段定义里的提示词（`definitions.refresh` 现读那一条时一并交回，已经是一份拷贝），
-       * 铺在 ② 那批历史之前（次序与「为什么不进库」见上面那一段）。
-       *
-       * **定义读不出来时交空的一份**（`refresh` 给的 `undefined`），这一段照常唤醒。与 `assemblyRequest`
-       * 那一侧「定义认不出来就是 `DENY_ALL`」同一个方向：一段会话不该因为它那条定义被删掉就连唤醒都
-       * 做不到 —— 那一来它连一行历史都读不出来，也关不掉。旧版在装配那一步直接抛
-       *（`reference/agents/packages/host/src/modules/agent/materials.ts:95-101` 的
-       * `Cannot assemble session "...": agent "..." is not found`）；本仓权限那一半已经先选了
-       * 「不抛」，两半各按一套处置的话，一段「没有助手」的会话会一半能力被拒、一半照旧，说不清它到底
-       * 是什么。
-       *
-       * 每一条都原样铺，不按角色筛：`role: "user"` 那种模板消息（出厂子代理的第二条就是一条 `user`
-       * 的 `{{task}}`）在这一段里也照原样进记忆、原样发出去 —— 旧版同一个做法
-       *（`runtime/createAgent.ts:186-193` 交的正是 `definition.messages` 整份，一条不筛）。`{{task}}`
-       * 那个占位符只有 `AgentToolLazy` 那一侧会换成实参（`subagents/SubAgentTool.ts` 把它交出去那一处），
-       * 所以子代理那一路它是被替换过的任务描述，而主会话里它就是字面那七个字符 —— 这一句写给下一个
-       * 读到请求体里那七个字符的人。
-       */
-      definition?.messages ?? [],
     );
     // ① 之二 素材出网：每一轮请求发出去之前，把历史里的素材块换成本轮模型认的形状。
     // 它是**核心路径**（`§6.5`：不装就坏的那一档），所以直接挂在执行体上，不进插件那一折。

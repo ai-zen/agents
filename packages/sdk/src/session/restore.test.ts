@@ -411,13 +411,17 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     await app.sessions.closeAll();
     expect(rowsOf(app, row.id).at(-1)?.status).toBe("completed");
 
+    // 唤醒之前那一刻库里那几行：头部的提示词、用户级记忆、一问一答各几条都不重要 —— 判的是这一趟
+    // 唤醒往库里加了没有（一行都不加）
+    const rowsBeforeWake = rowsOf(app, row.id);
     const again = await app.sessions.wake(row.id);
     expect(again.id).toBe(row.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    // 不欠：模型一次都没有再被叫到，历史一个字节没多。三行是：建会话那一刻注入的用户级记忆那一句 +
-    // 一问一答（唤醒不往库里加任何一行）
+    // 不欠：模型一次都没有再被叫到，历史一个字节没多
     expect(holding.calls).toBe(1);
-    expect(rowsOf(app, row.id).length).toBe(3);
+    expect(rowsOf(app, row.id).map((message) => message.id)).toEqual(
+      rowsBeforeWake.map((message) => message.id),
+    );
   }, 30_000);
 
   /**

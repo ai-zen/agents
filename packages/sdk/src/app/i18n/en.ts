@@ -18,10 +18,10 @@ export const en: Record<string, string> = {
     "This request was not sent: the input used {used} tokens, above the guard threshold of {guard}. Switch the model, hand this session off, or clear the history, then try again.",
 
   // 定义改过之后的重装（`definition/reload.ts`）：念得出名字与念不出名字两档
-  "助手定义「{name}」改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。":
-    'The agent definition "{name}" changed and this session is reloaded with it: the running round is interrupted, the queued messages are still there and run after the reload.',
-  "这条助手定义改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。":
-    "This agent definition changed and this session is reloaded with it: the running round is interrupted, the queued messages are still there and run after the reload.",
+  "助手定义「{name}」改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这一段的提示词不变。":
+    'The agent definition "{name}" changed and this session is reloaded with it: the running round is interrupted, the queued messages are still there and run after the reload. The new prompt applies to sessions created afterwards; the prompt of this session stays as it is.',
+  "这条助手定义改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这一段的提示词不变。":
+    "This agent definition changed and this session is reloaded with it: the running round is interrupted, the queued messages are still there and run after the reload. The new prompt applies to sessions created afterwards; the prompt of this session stays as it is.",
 
   // 旧格式的库被留档（`store/archived.ts`）
   "库格式升级了：「{file}」里的旧库已留档在「{archived}」，新库是空的（旧的历史没有搬过来）":
