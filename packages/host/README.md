@@ -83,25 +83,32 @@ Each domain is a router under [`src/modules/`](https://github.com/ai-zen/agents/
 ## Command line
 
 ```console
-$ npx -y @ai-zen/agents-host@alpha help
-Usage: agents-host [serve] [--port <n>] [--host <addr>] [--public] [--ai-zen-dir <dir>]
-       agents-host stop [--yes] [--ai-zen-dir <dir>]
-       agents-host token create [--note <note>] [--ai-zen-dir <dir>]
-       agents-host token list [--ai-zen-dir <dir>]
-       agents-host token revoke <credential id> [--ai-zen-dir <dir>]
-       agents-host version
-       agents-host help
+$ npx -y @ai-zen/agents-host@alpha --help
+usage: agents-host <command> [options]
+
+commands:
+  serve      run the host until it is told to stop
+  send       deliver one message to a session of the host of this data root
+  acp        speak ACP on stdio, through the host of this data root
+  token      manage access tokens
+  version    print the host version
+  --help     print this message
 ```
 
-`serve` is also what runs when no subcommand is given. `stop` reads `v2/run/host.json`, asks once, sends `SIGTERM` and waits up to ten seconds; `--yes` skips the question for scripts. The `token` subcommands never start a service: they open the database, do their work and close it.
+`serve` is also what runs when no subcommand is given. `send` and `acp` never start a service: both read the discovery file of that data root and talk to the host that is already serving there — `send` delivers one message to a named session and prints a one-line receipt on stdout, `acp` speaks ACP on stdio. The `token` subcommands never start a service either: they open the database, do their work and close it.
 
 | Option | Command | Meaning |
 |---|---|---|
 | `--port <n>` | `serve` | Listen on that port; `0` lets the system assign one |
 | `--host <addr>` | `serve` | Listen on that address, overriding the one `--public` implies |
 | `--public` | `serve` | Listen on all interfaces instead of the loopback address; no token file is written |
-| `--ai-zen-dir <dir>` | all except `version` / `help` | Data root, written into `AI_ZEN_DIR` before anything reads it |
-| `--yes` | `stop` | Skip the confirmation |
+| `--session <id\|name>` | `send` | The session to deliver to: its id, or its name when exactly one session has it |
+| `--priority <high\|low>` | `send` | Delivery priority; defaults to `high` |
+| `--source <label>` | `send` | Where the message comes from; without it the message reads as the user's own |
+| `--idempotency-key <key>` | `send` | Re-sending with the same key and the same body adds no second message |
+| `--ai-zen-dir <dir>` | all except `version` / `--help` | Data root, written into `AI_ZEN_DIR` before anything reads it |
+
+Everything after `--` on a `send` command line is the message body.
 
 ## Files under the data root
 
