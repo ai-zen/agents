@@ -132,6 +132,76 @@
         "input": "void",
         "output": "object{accepted:literal(true)}"
       },
+      "models.endpoints.create": {
+        "kind": "mutation",
+        "input": "object{endpoint:borrowed}",
+        "output": "object{endpoints:array<borrowed>}"
+      },
+      "models.endpoints.delete": {
+        "kind": "mutation",
+        "input": "object{id:string}",
+        "output": "object{endpoints:array<borrowed>}"
+      },
+      "models.endpoints.list": {
+        "kind": "query",
+        "input": "void",
+        "output": "object{endpoints:array<borrowed>}"
+      },
+      "models.endpoints.update": {
+        "kind": "mutation",
+        "input": "object{change:borrowed,id:string}",
+        "output": "object{endpoints:array<borrowed>}"
+      },
+      "models.image.create": {
+        "kind": "mutation",
+        "input": "object{model:borrowed}",
+        "output": "object{imageModels:array<borrowed>}"
+      },
+      "models.image.delete": {
+        "kind": "mutation",
+        "input": "object{id:string}",
+        "output": "object{imageModels:array<borrowed>}"
+      },
+      "models.image.list": {
+        "kind": "query",
+        "input": "void",
+        "output": "object{imageModels:array<borrowed>}"
+      },
+      "models.image.reset": {
+        "kind": "mutation",
+        "input": "object{id:string}",
+        "output": "object{imageModels:array<borrowed>}"
+      },
+      "models.image.update": {
+        "kind": "mutation",
+        "input": "object{change:borrowed,id:string}",
+        "output": "object{imageModels:array<borrowed>}"
+      },
+      "models.text.create": {
+        "kind": "mutation",
+        "input": "object{model:borrowed}",
+        "output": "object{models:array<borrowed>}"
+      },
+      "models.text.delete": {
+        "kind": "mutation",
+        "input": "object{id:string}",
+        "output": "object{models:array<borrowed>}"
+      },
+      "models.text.list": {
+        "kind": "query",
+        "input": "void",
+        "output": "object{models:array<borrowed>}"
+      },
+      "models.text.reset": {
+        "kind": "mutation",
+        "input": "object{id:string}",
+        "output": "object{models:array<borrowed>}"
+      },
+      "models.text.update": {
+        "kind": "mutation",
+        "input": "object{change:borrowed,id:string}",
+        "output": "object{models:array<borrowed>}"
+      },
       "notice.clear": {
         "kind": "mutation",
         "input": "object{sessionId?:string}",

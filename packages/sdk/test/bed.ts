@@ -334,3 +334,21 @@ export function toolContext(options: {
     signal: options.signal ?? new AbortController().signal,
   } as unknown as ToolCallContext;
 }
+
+/**
+ * 把一份「三份实体写在 `config.json` 里」的台面文档装进库里（第二期 2a 之后那三样住在 `Store` 的三组：
+ * `TRD.md` §18.6）。
+ *
+ * 用例台面写的那几条就是「用户自建」的那几条；出厂那几条不在台面里（它们在注入的 `testSeed`）。
+ * 2a 之前它们住在 `config.json` 的三个数组里，宿主的清单读的就是那一份；2a 之后清单是这一份加出厂。
+ * 每份台面只改数据位置：把 `seedCatalog(app, X_CONFIG)` 摆在 `new App(...)` 之后那一行就行。
+ */
+export function seedCatalog(app: App, document: Record<string, unknown>): void {
+  const rowsOf = (value: unknown): record[] =>
+    Array.isArray(value) ? (value as record[]) : [];
+  for (const row of rowsOf(document.endpoints)) app.store.endpoints.put(row);
+  for (const row of rowsOf(document.models)) app.store.models.put(row);
+  for (const row of rowsOf(document.imageModels)) app.store.imageModels.put(row);
+}
+
+type record = { readonly id: string; readonly [key: string]: unknown };

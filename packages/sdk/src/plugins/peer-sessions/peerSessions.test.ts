@@ -33,7 +33,7 @@ import { MODEL_FAMILIES } from "../../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { pathsUnder, tempDir, testSeed, toolContext, until } from "../../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, toolContext, until, seedCatalog } from "../../../test/bed.js";
 import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -154,6 +154,7 @@ async function bench(): Promise<{
     seed: testSeed(),
     log: { warn: (line) => warns.push(line), error: () => undefined },
   });
+  seedCatalog(app, REPLY_CONFIG);
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();

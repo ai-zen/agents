@@ -27,7 +27,7 @@ import type { EndpointModelOptions } from "../../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
 import { CRASH_DUMP_NOTICE_CODE, crash } from "./index.js";
 
 /** 起过的那几台：`afterEach` 逐个收干净（先收会话再删目录，收尾那一步还要往数据根上写） */
@@ -140,6 +140,7 @@ async function testbed(): Promise<{
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
   });
+  seedCatalog(app, BROKEN_CONFIG);
   app.install(crash);
   // 配置与定义要读进来：模型走三级解析（第一、二级都在这一份里），那三处读的是内存里这一份。
   // 不调 `App.start()`：那一趟会顺着出厂清单把上面刚写好的定义重写一遍（`ensureDefaultAgent`）

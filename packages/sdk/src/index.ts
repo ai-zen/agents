@@ -29,6 +29,20 @@ export { Config } from "./config/Config.js";
 export { writeJsonFile } from "./config/bootstrap.js";
 export { configHandlers, configProcedures } from "./config/procedures.js";
 /**
+ * 模型那一域（`TRD.md` §18.6）：端点 / 文本模型 / 图片模型三组实体在库里，出厂那几条在代码里，
+ * 列表读口把两份合成一份；过程是 `models.*` 那一组。
+ */
+export { modelsHandlers, modelsProcedures } from "./models/procedures.js";
+export {
+  listEndpoints,
+  listImageModels,
+  listModels,
+  mergedEndpoints,
+  mergedImageModels,
+  mergedModels,
+} from "./models/catalog.js";
+export type { EndpointRow, ImageModelRow, ModelRow } from "./models/records.js";
+/**
  * 设置那一域（`TRD.md` §18）：那一份设置对象、它的登记与两条过程。`Settings` 是根上 `app.settings`
  * 那一格；`SettingEntry` 是模块在 `install` 里登记自己那一格时给的五样。
  */

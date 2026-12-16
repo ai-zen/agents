@@ -31,7 +31,7 @@ import { MODEL_FAMILIES } from "../models/registry.js";
 import type { EndpointModel } from "../models/EndpointModel.js";
 import { ViewImageTool } from "../plugins/builtin-tools/ViewImageTool.js";
 import { sessionHandlers, sessionProcedures } from "../session/procedures.js";
-import { pathsUnder, tempDir, testSeed, toolContext } from "../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, toolContext, seedCatalog } from "../../test/bed.js";
 
 /** 起过的每一台：`afterEach` 逐个收干净（先停根再删目录，收尾那一步还要往数据根上写） */
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -67,6 +67,7 @@ async function testbed(): Promise<{ app: App; cwd: string }> {
     paths: pathsUnder(root),
     seed: testSeed(),
   });
+  seedCatalog(app, CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd };

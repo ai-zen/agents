@@ -28,7 +28,7 @@ import type { EndpointModelOptions } from "../../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
 import type { Candidates, Source } from "../../workspace/Sources.js";
 import { asyncTasks } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
@@ -252,6 +252,7 @@ async function testbed(
     // 出厂清单由用例自己交一份最小的（`testSeed`）：用例不依赖产品那份默认实现
     seed: testSeed(),
   });
+  seedCatalog(app, POLLING_CONFIG);
   // 插件清单：这一块只装它自己，外加用例自己那把 `slow`（出厂的其余几颗与这一块无关）
   app.install(asyncTasks);
   app.sources.register(slowSource);

@@ -33,6 +33,7 @@ import {
   toolContext,
   until,
   writeServers,
+  seedCatalog,
 } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
 import { MODEL_FAMILIES } from "../../models/registry.js";
@@ -142,6 +143,7 @@ async function testbed(model?: Model): Promise<{
     paths,
     seed: testSeed(),
   });
+  seedCatalog(app, ELICIT_CONFIG);
   for (const plugin of [builtinTools, userTools, skills, mcp, subAgents, peerSessions, handoff]) {
     app.install(plugin);
   }

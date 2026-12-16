@@ -11,9 +11,13 @@
  * 都是设置，走 `settings.get` / `settings.set`。这一组原本还有 `config.update` 与
  * `config.defaults.update` 两条，客户端改调 `settings.set` 之后整条退场（表上摘掉名字、快照重刷）。
  *
- * 这里只做三件事：把入参摊成一份补丁、把端点那三笔交给 `config/endpoints.ts`、模型那八笔交给
- * `config/models.ts`。落盘只有一处（`Config.patch()`）：归一化、与磁盘合并、临时文件 + rename、重读，
- * 四件事都在它那里做完。
+ * **第二期 2a（2026-12-16）之后**：这十二条的内部改走 `Store` 那三组（库里只放用户自建的与覆盖出厂
+ * 的；出厂那几条在代码里 —— `models/catalog.ts` 把两份合成一份），`config.json` 里那三个数组不再读
+ * 也不再写。名字**这一段先留着**（客户端那一侧还没换到 `models.*`，换了之后 2c 才摘旧名）。
+ *
+ * 这里只做三件事：把入参摊给规则那两份（`config/endpoints.ts` 与 `config/models.ts` 算「合不合法、
+ * 下一份长什么样」）、把结果交给 `models/catalog.ts` 落到库与设置里、把新的清单交回去。出厂那几条
+ * 删不掉（`assertNotFactoryRow`）：它们在代码里，库里没有那一行。
  *
  * 口径一条：**不可改的格与不存在的 id 各给一句能读懂的话** —— `id` 是模型的引用目标
  * （`endpoint-id-immutable`），不存在的 id 是 `endpoint-missing`，端点还挂着东西是 `endpoint-in-use`；
@@ -28,6 +32,14 @@ import { z } from "zod";
 import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { emitFact } from "../app/events.js";
+import {
+  assertNotFactoryRow,
+  catalogDocument,
+  listEndpoints,
+  listImageModels,
+  listModels,
+  writeCatalog,
+} from "../models/catalog.js";
 import { createEndpoint, removeEndpoint, updateEndpoint } from "./endpoints.js";
 import {
   createImageModel,
@@ -155,133 +167,85 @@ export const configProcedures = {
 
 export function configHandlers(app: App): HandlersOf<typeof configProcedures> {
   return {
-    // 偏好那十格不在这里（`settings.get` / `settings.set` 交回那一份）：这一条只交 `config.json`
-    // 里那几份实体数据（端点 / 模型 / 图片模型）与它们的次序
-    "config.get": () => ({ config: app.config.read() }),
+    // 这一条只交清单：三份实体（端点 / 文本模型 / 图片模型）合成出来了的那一份。偏好那十格不在这里
+    // （`settings.get` 交）；`config.json` 里那三个数组是旧位置，已经不读了。
+    "config.get": () => ({ config: configSnapshot(app) }),
 
-    "config.endpoints.create": async ({ endpoint }) => ({
-      config: await writeEntity(app, createEndpoint(knownConfig(app), endpoint)),
-    }),
+    "config.endpoints.create": async ({ endpoint }) => {
+      await writeCatalog(app, createEndpoint(catalogDocument(app), endpoint));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.endpoints.update": async ({ id, change }) => ({
-      config: await writeEntity(app, updateEndpoint(knownConfig(app), id, change)),
-    }),
+    "config.endpoints.update": async ({ id, change }) => {
+      await writeCatalog(app, updateEndpoint(catalogDocument(app), id, change));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.endpoints.delete": async ({ id }) => ({
-      config: await writeEntity(app, removeEndpoint(knownConfig(app), id)),
-    }),
+    "config.endpoints.delete": async ({ id }) => {
+      assertNotFactoryRow(app.seed.config, "endpoints", id);
+      await writeCatalog(app, removeEndpoint(catalogDocument(app), id));
+      return { config: configSnapshot(app) };
+    },
 
-    // 模型那八笔：补丁由 `config/models.ts` 算，写盘仍然只有 `Config.patch()` 那一处。
-    // 每一次都现读一份文档当基（`app.config.read()` 交回的是副本），与端点那三笔同一条口径。
-    // 其中六笔还要出厂那一份（目录端点、出厂图片模型、几处默认项回落）：那一格从注入的
-    // `app.seed.config` 取 —— 恢复出厂换回去的就是它，不是 sdk 里某个常量。新建与改那两笔不要它。
-    "config.models.create": async ({ model }) => ({
-      config: await writeEntity(app, createModel(app.seed.config, knownConfig(app), model)),
-    }),
+    // 模型那八笔：规则在 `config/models.ts`（归属、id 不可改、端点得在、档位得内核认得），落库与落设置
+    // 在 `models/catalog.ts`。其中六笔要出厂那一份（归属与几处默认项回落）：从注入的 `app.seed.config`
+    // 取 —— 恢复出厂换回去的就是它，不是 sdk 里某个常量。
+    "config.models.create": async ({ model }) => {
+      await writeCatalog(app, createModel(app.seed.config, catalogDocument(app), model));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.models.update": async ({ id, change }) => ({
-      config: await writeEntity(app, updateModel(app.seed.config, knownConfig(app), id, change)),
-    }),
+    "config.models.update": async ({ id, change }) => {
+      await writeCatalog(app, updateModel(app.seed.config, catalogDocument(app), id, change));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.models.delete": async ({ id }) => ({
-      config: await writeEntity(app, removeModel(app.seed.config, knownConfig(app), id)),
-    }),
+    "config.models.delete": async ({ id }) => {
+      assertNotFactoryRow(app.seed.config, "models", id);
+      await writeCatalog(app, removeModel(app.seed.config, catalogDocument(app), id));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.models.reset": async ({ id }) => ({
-      config: await writeEntity(app, resetModel(app.seed.config, knownConfig(app), id)),
-    }),
+    "config.models.reset": async ({ id }) => {
+      await writeCatalog(app, resetModel(app.seed.config, catalogDocument(app), id));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.imageModels.create": async ({ model }) => ({
-      config: await writeEntity(app, createImageModel(knownConfig(app), model)),
-    }),
+    "config.imageModels.create": async ({ model }) => {
+      await writeCatalog(app, createImageModel(catalogDocument(app), model));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.imageModels.update": async ({ id, change }) => ({
-      config: await writeEntity(app, updateImageModel(knownConfig(app), id, change)),
-    }),
+    "config.imageModels.update": async ({ id, change }) => {
+      await writeCatalog(app, updateImageModel(catalogDocument(app), id, change));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.imageModels.delete": async ({ id }) => ({
-      config: await writeEntity(app, removeImageModel(app.seed.config, knownConfig(app), id)),
-    }),
+    "config.imageModels.delete": async ({ id }) => {
+      assertNotFactoryRow(app.seed.config, "imageModels", id);
+      await writeCatalog(app, removeImageModel(app.seed.config, catalogDocument(app), id));
+      return { config: configSnapshot(app) };
+    },
 
-    "config.imageModels.reset": async ({ id }) => ({
-      config: await writeEntity(app, resetImageModel(app.seed.config, knownConfig(app), id)),
-    }),
+    "config.imageModels.reset": async ({ id }) => {
+      await writeCatalog(app, resetImageModel(app.seed.config, catalogDocument(app), id));
+      return { config: configSnapshot(app) };
+    },
   };
 }
 
 /**
- * 写一次配置：落盘仍然只有 `Config.patch()` 那一处，这一句是它外面那层包装 —— 写完报一条
- * `config.changed`。这一层那十二条写口（端点三笔、模型四笔、图片模型四笔、加 `writeEntity` 里那几笔）
- * 都从这里出去，于是「配置变了」只有一处发点（`§1.2`）。
+ * `config.get` 与那十二条写口交回的那一份（**过渡**，2c 随旧名一起退场）：`config.json` 那一份文档加
+ * 上三份合成出来的清单。
  *
- * 判据是「同一份 `config.json` 被改了」：偏好那几格改在 `settings.json` 上，不走这一处（`settings.set`
- * 不发这一声 —— 今天一个监听都没有，而「改设置」那一路与「改实体」这一路是两件事）。
- *
- * 为什么不放在 `Config.patch()` 里：`Config` 构造时只拿得到那一份文件（`new Config(file)`），根上
- * 这几格（路径、总线）它一个都没有，也不该为了这一声把根塞进去 —— 那是把「谁在观察」塞进
- * 「怎么存」。
- *
- * 载荷只给那一份文件的路径，不复述改了什么：这一层收到的补丁有整份文档的（模型那八笔），也有
- * 几格的（端点那三笔），映回「哪几格变了」要另读一次改动前后的两份，而真正要新值的人走
- * `config.get`（它交回的永远是改完之后的整份）。
+ * 三份清单盖住文档里那三个旧数组 —— 那一份真正的清单是出厂（代码里）与库里那几条合成的，文档里那
+ * 三个数组已经没人读了。客户端的 `parseConfigDocument` 读的还是这三个名字。
  */
-export async function writeConfig(
-  app: App,
-  change: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const config = await app.config.patch(change);
-  emitFact(app.events, { name: "config.changed", configFile: app.paths.configFile });
-  return config;
-}
-
-/**
- * 端点与模型那几笔要**看**到的那一份文档：`config.json` 里那几份实体数据，加上设置里那几格现在的值。
- *
- * 为什么要把设置摊上来：删一条模型（或端点）时「指着它的默认项要不要跟着清、改指哪一条」是靠读那
- * 几格判定的（`config/models.ts` 的 `removeModel` / `removeImageModel`、`config/endpoints.ts` 的
- * `firstKeyDefaultModel`），而它们现在住在 `settings.json` —— `config.json` 里那几个旧位置没人读，
- * 摊不上来的话判据看的是死数据，删完一条模型那个默认项还指着它（到下一次建会话才在解析模型那一步
- * 失败）。摊上来的键名与旧位置同名，因为那几个函数读的就是这些名字。
- */
-function knownConfig(app: App): Record<string, unknown> {
-  const document = app.config.read();
-  for (const row of app.settings.rows()) {
-    if (row.value === null || row.value === undefined) continue;
-    document[row.key] = row.value;
-  }
-  return document;
-}
-
-/** 那几格默认项在补丁里的名字：它们写在设置里，不在 `config.json` 上 */
-const DEFAULT_KEYS = [
-  "defaultModel",
-  "defaultImageModel",
-  "defaultMigrationModel",
-  "namingModel",
-  "defaultAgent",
-] as const;
-
-/**
- * 写一笔端点 / 模型的补丁：补丁里落在那五个默认项上的那几格改走设置（`string` 是写，其余是清），
- * 剩下的照旧走 `Config.patch()`。
- *
- * 不这么分两头的话，删一条模型顺手写进 `config.json` 的那一格就落在没人读的旧位置上了 —— 设置里那个
- * 默认项依旧指着一条已经不在的模型。第二期模型那一域搬进 `Store` 之后，这一段跟着 `config/models.ts`
- * 那几笔一起走。
- */
-async function writeEntity(app: App, patch: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const rest: Record<string, unknown> = { ...patch };
-  const writes: { readonly key: string; readonly value: unknown }[] = [];
-  for (const key of DEFAULT_KEYS) {
-    if (!(key in rest)) continue;
-    writes.push({ key, value: rest[key] });
-    delete rest[key];
-  }
-
-  if (Object.keys(rest).length > 0) await writeConfig(app, rest);
-  for (const one of writes) {
-    if (typeof one.value === "string") await app.settings.write(one.key, one.value);
-    else await app.settings.reset(one.key);
-  }
-  return knownConfig(app);
+function configSnapshot(app: App): Record<string, unknown> {
+  return {
+    ...app.config.read(),
+    endpoints: [...listEndpoints(app)],
+    models: [...listModels(app)],
+    imageModels: [...listImageModels(app)],
+  };
 }

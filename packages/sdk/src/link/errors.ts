@@ -50,6 +50,7 @@ export const HOST_ERROR_CODES = {
   "default-image-model-missing": "invalid-params",
   "default-model-missing": "invalid-params",
   "endpoint-exists": "invalid-params",
+  "endpoint-factory-managed": "invalid-params",
   "endpoint-id-immutable": "invalid-params",
   "endpoint-id-missing": "invalid-params",
   "endpoint-in-use": "invalid-params",

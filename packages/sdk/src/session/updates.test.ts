@@ -35,7 +35,7 @@ import { wsServe } from "../server/ws.js";
 import { connectHostApi, type ConnectedHostApi } from "../server-client/connectHostApi.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until } from "../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../test/bed.js";
 
 /** 这一条流上那一片状态去掉变体名之后的样子（`SessionUpdate` 上摘下来，别处不抄第二份） */
 type StateUpdate = Extract<
@@ -182,6 +182,7 @@ async function hostWithSession(): Promise<{
     // 用例输出里不要那几行「listening on ...」与业务日志
     log: { warn: () => undefined, error: () => undefined },
   });
+  seedCatalog(app, HOLD_CONFIG);
   // 配置与定义要读进来：模型走三级解析（前两级都在这一份配置里）。不调 `App.start()` ——
   // 那一趟会顺着出厂清单把上面刚写好的定义重写一遍
   await app.settings.load();

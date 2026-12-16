@@ -42,8 +42,9 @@
 import { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
-import { asArray, asRecord, textOf } from "../app/document.js";
+import { asRecord, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
+import { listModels } from "../models/catalog.js";
 import { dimensionSchema } from "./Permissions.js";
 import { isAgentId } from "./Definitions.js";
 
@@ -51,7 +52,7 @@ import { isAgentId } from "./Definitions.js";
  * 这一域写之前要读的那三格：目录里那几份定义、「绑的模型在不在配置里」要看的那份配置，以及
  * 恢复出厂要换回去的那一份出厂清单（`app.seed`：注入进来的那一份，不是 sdk 里某个常量）。
  */
-export type DefinitionEditDeps = Pick<App, "definitions" | "config" | "seed" | "rows">;
+export type DefinitionEditDeps = Pick<App, "definitions" | "config" | "seed" | "store" | "rows">;
 
 /**
  * 一笔写好、等落盘的那一份：`id` 是文件名，`document` 是文件内容。
@@ -274,7 +275,7 @@ function validated(
  * `config/procedures.ts` 的 `hasId`）。
  */
 function hasModel(app: DefinitionEditDeps, id: string): boolean {
-  return asArray(app.config.read().models).some((row) => textOf(asRecord(row).id) === id);
+  return listModels(app).some((row) => textOf(row.id) === id);
 }
 
 /** 抹掉两个时间戳之后的那一份文本：「这次改了没有」不把写盘那一刻算进去 */

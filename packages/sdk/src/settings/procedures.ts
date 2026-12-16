@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { App } from "../app/App.js";
 import { asArray, asRecord, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
+import { listImageModels, listModels } from "../models/catalog.js";
 import { procedure, type HandlersOf } from "../link/Procedures.js";
 
 const settingRowSchema = z.object({
@@ -76,8 +77,9 @@ export function settingsHandlers(app: App): HandlersOf<typeof settingsProcedures
  * 指不到时不写：写进去的话，下一次建会话会在解析模型那一步失败，而界面上看不出原因（旧版那一句
  * `setDefaults` 的注释是同一件事）。清空（`null`）不校验 —— 清空之后没有指向，也就没有指错。
  *
- * 这五格是核心自己的设置，所以判据也在核心自己这一层；模型与图片模型那两份数据第二期会进 `Store`，
- * 到那时这三句问的是库（判据与业务码一字不改）。
+ * 这五格是核心自己的设置，所以判据也在核心自己这一层。模型与图片模型那两份清单从第二期 2a 起是
+ * 出厂（代码里）与库里那几条合成的（`models/catalog.ts`），于是这三句问的是那一份 —— 判据与业务码
+ * 一字未改。
  */
 function assertReference(app: App, key: string, value: unknown): void {
   if (typeof value !== "string") return;
@@ -92,9 +94,8 @@ function assertReference(app: App, key: string, value: unknown): void {
     );
   }
 
-  const document = app.config.read();
   if (key === "defaultImageModel") {
-    if (hasId(document.imageModels, value)) return;
+    if (hasId(listImageModels(app), value)) return;
     throw new HostError(
       "invalid-params",
       "default-image-model-missing",
@@ -104,7 +105,7 @@ function assertReference(app: App, key: string, value: unknown): void {
   }
 
   if (key === "defaultModel" || key === "defaultMigrationModel" || key === "namingModel") {
-    if (hasId(document.models, value)) return;
+    if (hasId(listModels(app), value)) return;
     throw new HostError(
       "invalid-params",
       "default-model-missing",

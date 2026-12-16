@@ -34,7 +34,7 @@ import { GenerateImageTool } from "../plugins/builtin-tools/GenerateImageTool.js
 import { assetHandlers } from "./procedures.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, toolContext, until } from "../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, toolContext, until, seedCatalog } from "../../test/bed.js";
 
 /** 一张真 1×1 PNG：这一条要的是「字节真的进了请求体」，用真图就不用为格式另写一份判据 */
 const PNG = Buffer.from(
@@ -218,6 +218,7 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
       error: (line) => warns.push(line),
     },
   });
+  seedCatalog(app, CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd, sent, warns };

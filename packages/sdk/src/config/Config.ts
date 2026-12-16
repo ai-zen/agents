@@ -30,6 +30,8 @@ import { asArray, asRecord, describe, textOf } from "../app/document.js";
 import { GENERATION_FIELD, ownGenerationProblem, stamped } from "../app/generation.js";
 import type { Log } from "../app/ports.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
+import { mergedEndpoints, mergedImageModels, mergedModels } from "../models/catalog.js";
+import type { Store } from "../store/Store.js";
 import { HostError } from "../link/hostError.js";
 import { normalizeConfig } from "./normalize.js";
 
@@ -208,6 +210,12 @@ export class Config {
      * 2026-12-15 定的）。构造点只有 `App` 一处，代价就那一行。
      */
     private readonly at: string,
+    /**
+     * 库里那三组实体（`TRD.md` §18.6）：端点 / 文本模型 / 图片模型的**清单**读的是它，与出厂的清单
+     * 合并（`models/catalog.ts` 的 `merged*`）—— `config.json` 里那三个数组已经没人读了。运行期问
+     * 「这一段用哪台端点、哪条模型」走的就是这一份（`model()` / `endpoint()` / `imageModels`）。
+     */
+    private readonly store: Store,
   ) {}
 
   /**
@@ -222,14 +230,16 @@ export class Config {
     const document = asRecord(await this.file.read());
     this.refuseForeign(document, false);
 
+    // 三份实体的清单不在这一份文档里了：出厂那几条在代码里、用户自建的在库里，两份合并（`TRD.md`
+    // §18.6）。`config.json` 里那三个数组是旧位置，已经不读了。
     const models = new Map<string, ConfigModel>();
-    for (const item of asArray(document.models)) {
+    for (const item of mergedModels(this.store, this.seed)) {
       const model = readModel(item, this.log);
       if (model !== undefined) models.set(model.id, model);
     }
 
     const endpoints = new Map<string, ConfigEndpoint>();
-    for (const [at, item] of asArray(document.endpoints).entries()) {
+    for (const [at, item] of mergedEndpoints(this.store, this.seed).entries()) {
       const endpoint = readEndpoint(item, at, this.log);
       if (endpoint !== undefined) endpoints.set(endpoint.id, endpoint);
     }
@@ -237,7 +247,7 @@ export class Config {
     this.models = models;
     this.endpoints = endpoints;
     this.document = document;
-    this.imageModelsValue = asArray(document.imageModels)
+    this.imageModelsValue = mergedImageModels(this.store, this.seed)
       .map((item) => readImageModel(item, this.log))
       .filter((model): model is ConfigImageModel => model !== undefined);
     this.reportUnknownFields(document);

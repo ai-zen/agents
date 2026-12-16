@@ -56,6 +56,7 @@ import { definitionHandlers, definitionProcedures } from "../definition/procedur
 import { dimensionSchema } from "../definition/Permissions.js";
 import { formHandlers, formProcedures } from "../form/procedures.js";
 import { noticeHandlers, noticeProcedures } from "../notice/procedures.js";
+import { modelsHandlers, modelsProcedures } from "../models/procedures.js";
 import { searchHandlers, searchProcedures } from "../search/procedures.js";
 import { settingsHandlers, settingsProcedures } from "../settings/procedures.js";
 import { oneShotHandlers, oneShotProcedures } from "../session/oneShot.js";
@@ -141,6 +142,7 @@ export const hostProcedures = {
 
 export const coreProcedures = {
   ...configProcedures,
+  ...modelsProcedures,
   ...settingsProcedures,
   ...definitionProcedures,
   ...workspaceProcedures,
@@ -235,6 +237,7 @@ function lifecycleMissing(name: string): HostError {
 export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
   return {
     ...configHandlers(app),
+    ...modelsHandlers(app),
     ...settingsHandlers(app),
     ...definitionHandlers(app),
     ...workspaceHandlers(app),

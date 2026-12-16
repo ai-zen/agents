@@ -37,7 +37,7 @@ import { MODEL_FAMILIES } from "../models/registry.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import type { MessageRow } from "../store/Store.js";
-import { pathsUnder, tempDir, testSeed, until } from "../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../test/bed.js";
 
 /** 替身回的那句话：从头到尾只有这一句（这一条用例不看正文，只看「有没有人回」） */
 const REPLY = "假答复";
@@ -187,6 +187,7 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   });
+  seedCatalog(app, HOLD_CONFIG);
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();

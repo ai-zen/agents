@@ -17,12 +17,13 @@ import { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
 import type { ConfigFile } from "../config/Config.js";
 import { coreHandlers } from "../link/coreProcedures.js";
+import { listEndpoints, listImageModels, listModels } from "../models/catalog.js";
 import { autoRefresh } from "../plugins/auto-refresh/index.js";
 import { settingsHandlers } from "./procedures.js";
 import type { SettingsFile } from "./Settings.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed } from "../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../test/bed.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -85,6 +86,9 @@ async function testbed(
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
   });
+  // 第二期 2a 之后端点 / 模型 / 图片模型的清单是「出厂 + 库里那几条」合成的（`TRD.md` §18.6）：
+  // 台面写在 `config.json` 里那三条搬进库（只挪数据位置）
+  seedCatalog(app, configDocument);
   for (const plugin of plugins) app.install(plugin);
   await app.start();
   opened.push({ root, app });
@@ -246,7 +250,14 @@ describe("`config.get` 只交清单；偏好走 `settings.get`", () => {
     });
 
     const config = (await coreHandlers(app)["config.get"](undefined, { app })).config;
-    expect(config).toEqual(app.config.read());
+    // `config.get` 交回的是 `config.json` 那一份加上三份合成出来的清单（第二期 2a 起；偏好那几格不在
+    // 里头 —— 它们是 `settings.get` 的事）
+    expect(config).toEqual({
+      ...app.config.read(),
+      endpoints: [...listEndpoints(app)],
+      models: [...listModels(app)],
+      imageModels: [...listImageModels(app)],
+    });
     // 偏好那一格的真值在设置里，`config.get` 不替它转手
     expect(app.settings.read<string>("language")).toBe("zh");
   });
