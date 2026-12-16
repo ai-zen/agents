@@ -96,7 +96,7 @@ export class InspectFileTool implements Tool {
           warning:
             `Line length details too large: overview plus colCountMap total ${payload.length} characters, ` +
             `exceeding the limit of ${limit} characters; not written to disk. The file is beyond the supported size, ` +
-            `so use find_text to locate the target and then read it in chunks by range.`,
+            `so use exec to locate the target, then read it in chunks by range.`,
         });
       }
       return payload;

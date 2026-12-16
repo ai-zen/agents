@@ -14,6 +14,11 @@ import { runCommand } from "./commandRun.js";
  * 描述里只写一句「Windows 上是 PowerShell」，不逐条列别名：Windows PowerShell 5.1 里 `curl` 是
  * `Invoke-WebRequest`、`ls` / `rm` / `cat` 也是一批别名，而那一批随版本与模块变 —— 写进描述的那份
  * 名单过了两版就是错的。模型知道接的是哪一层壳，剩下的自己问它。
+ *
+ * 这里会出什么错：Windows 上 PowerShell 自己那条命令（cmdlet，不是原生程序）失败时不设
+ * `$LASTEXITCODE`，`runCommand` 交回来的 `exitCode` 仍是 0，只有 stderr 那句话说得清它失败过。
+ * 那一条要另立一套错误语义（`$ErrorActionPreference = 'Stop'` 或 try/catch 会把非终止错误与警告
+ * 一起当失败），而 `shellPlan` 只读 `$LASTEXITCODE`。
  */
 export class ExecTool implements Tool {
   readonly name = "exec";

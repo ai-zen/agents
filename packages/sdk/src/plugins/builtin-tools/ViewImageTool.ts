@@ -73,7 +73,7 @@ export class ViewImageTool implements Tool {
       return "Local URLs are not supported (the API provider cannot download them). Use a file path for local images, not a local link";
     }
     if (/^https?:\/\//i.test(target)) {
-      return "Remote image URLs are not supported yet: download it with download_file, then pass the local file path";
+      return "Remote image URLs are not supported yet: fetch the image to a file with exec, then pass the local file path";
     }
 
     const filePath = resolveIn(ctx.cwd, target);
