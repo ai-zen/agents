@@ -4,10 +4,14 @@ import type { CredentialRow } from "../credential/records.js";
 import type { NoticeRow } from "../notice/records.js";
 import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from "../search/text.js";
 import type { SearchHit } from "../search/records.js";
+import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
 import type { SessionRow } from "../session/records.js";
 import type {
   AssetsStore,
   CredentialsStore,
+  EndpointsStore,
+  ImageModelsStore,
+  ModelsStore,
   InboxEntry,
   InboxStore,
   MessageRow,
@@ -70,6 +74,11 @@ export class MemoryStore implements Store {
   private readonly assetRows = new Map<string, AssetRow>();
   private readonly noticeRows = new Map<string, NoticeRow>();
   private readonly credentialRows = new Map<string, CredentialRow>();
+  // 端点 / 文本模型 / 图片模型那三组实体（`TRD.md` §18.6）：Map 的插入序就是写入的先后，
+  // 与 sqlite 那一份的 `ORDER BY rowid` 同一个次序
+  private readonly endpointRows = new Map<string, EndpointRow>();
+  private readonly modelRows = new Map<string, ModelRow>();
+  private readonly imageModelRows = new Map<string, ImageModelRow>();
   /** (assetId, endpointId) → fileId：内存里没存源那段索引，两张 Map 就够了 */
   private readonly assetFiles = new Map<string, Map<string, string>>();
 
@@ -261,6 +270,31 @@ export class MemoryStore implements Store {
       return undefined;
     },
     list: () => [...this.credentialRows.values()].sort(byNewestThenId),
+  };
+
+  readonly endpoints: EndpointsStore = {
+    put: (row) => {
+      this.endpointRows.set(row.id, row);
+    },
+    get: (id) => this.endpointRows.get(id),
+    list: () => [...this.endpointRows.values()],
+    delete: (id) => this.endpointRows.delete(id),
+  };
+  readonly models: ModelsStore = {
+    put: (row) => {
+      this.modelRows.set(row.id, row);
+    },
+    get: (id) => this.modelRows.get(id),
+    list: () => [...this.modelRows.values()],
+    delete: (id) => this.modelRows.delete(id),
+  };
+  readonly imageModels: ImageModelsStore = {
+    put: (row) => {
+      this.imageModelRows.set(row.id, row);
+    },
+    get: (id) => this.imageModelRows.get(id),
+    list: () => [...this.imageModelRows.values()],
+    delete: (id) => this.imageModelRows.delete(id),
   };
 
   /**

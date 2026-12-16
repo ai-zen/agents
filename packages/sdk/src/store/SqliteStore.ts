@@ -12,6 +12,7 @@ import { stderrLog, type Log } from "../app/ports.js";
 import { DATA_GENERATION } from "../app/generation.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credential/records.js";
+import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
@@ -20,6 +21,9 @@ import type { ArchivedDatabase } from "./archived.js";
 import type {
   AssetsStore,
   CredentialsStore,
+  EndpointsStore,
+  ImageModelsStore,
+  ModelsStore,
   InboxEntry,
   InboxStore,
   MessageRow,
@@ -163,6 +167,21 @@ const SCHEMA = `
     createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
   );
   CREATE INDEX IF NOT EXISTS credentials_digest ON credentials (digest);
+
+  CREATE TABLE IF NOT EXISTS endpoints (
+    id      TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS models (
+    id      TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS image_models (
+    id      TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+  );
 
   CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
@@ -613,6 +632,64 @@ export class SqliteStore implements Store {
    * 同一段字。排序也照旧版：正文按 `createdAt` 倒序、同一毫秒按会话内的 `seq` 倒序；会话置顶优先、
    * 再按 `createdAt` 倒序。
    */
+  /**
+   * 端点 / 文本模型 / 图片模型那三组实体（`TRD.md` §18.6）：`id` + 一整条载荷，列表按 `rowid`
+   * （写入的先后）—— 与内存那一份的 Map 插入序同一个次序。
+   *
+   * 读回来不做 schema 解析：那一行是「一份 `config.json` 里那一整条的原样」，形状由读它的那一侧说。
+   */
+  readonly endpoints: EndpointsStore = {
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO endpoints (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    get: (id) => {
+      const value = jsonOfRow(this.db.prepare("SELECT payload FROM endpoints WHERE id = ?").get(id));
+      return value === undefined ? undefined : (value as EndpointRow);
+    },
+    list: () => this.plainRows<EndpointRow>("SELECT payload FROM endpoints ORDER BY rowid"),
+    delete: (id) => this.db.prepare("DELETE FROM endpoints WHERE id = ?").run(id).changes > 0,
+  };
+  readonly models: ModelsStore = {
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO models (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    get: (id) => {
+      const value = jsonOfRow(this.db.prepare("SELECT payload FROM models WHERE id = ?").get(id));
+      return value === undefined ? undefined : (value as ModelRow);
+    },
+    list: () => this.plainRows<ModelRow>("SELECT payload FROM models ORDER BY rowid"),
+    delete: (id) => this.db.prepare("DELETE FROM models WHERE id = ?").run(id).changes > 0,
+  };
+  readonly imageModels: ImageModelsStore = {
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO image_models (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    get: (id) => {
+      const value = jsonOfRow(
+        this.db.prepare("SELECT payload FROM image_models WHERE id = ?").get(id),
+      );
+      return value === undefined ? undefined : (value as ImageModelRow);
+    },
+    list: () => this.plainRows<ImageModelRow>("SELECT payload FROM image_models ORDER BY rowid"),
+    delete: (id) =>
+      this.db.prepare("DELETE FROM image_models WHERE id = ?").run(id).changes > 0,
+  };
+
   readonly search: SearchStore = {
     messages: (keyword, scope, limit) => {
       const useFts = [...keyword].length >= TRIGRAM_MIN_LENGTH;
@@ -781,6 +858,14 @@ export class SqliteStore implements Store {
   }
 
   /** 同上，装着一行通知 */
+  /** 上面那三组实体的列表：载荷原样交回，不做 schema 解析（见那三组的注释） */
+  private plainRows<T>(sql: string, ...bind: string[]): T[] {
+    return this.db
+      .prepare(sql)
+      .all(...bind)
+      .map((row) => jsonOf(row) as T);
+  }
+
   private noticeRows(sql: string, ...bind: string[]): NoticeRow[] {
     return this.db
       .prepare(sql)

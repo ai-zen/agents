@@ -1,9 +1,16 @@
-/** 存储契约：八个问题组加一个事务口与一个关闭口，另加按内容寻址的字节通道。 */
+/**
+ * 存储契约：八个问题组（外加端点 / 文本模型 / 图片模型那三组实体）加一个事务口与一个关闭口，
+ * 另加按内容寻址的字节通道。
+ *
+ * 那三组实体里**只放用户自建的那几条**（与用户改过出厂那一条之后落的覆盖行）：出厂那几条住在代码里
+ * （`TRD.md` §18.6 那一份清单），列表读口把两份合成一份 —— 库里一行都没有的那几条照样列得出来。
+ */
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { AssetRow } from "../asset/records.js";
 import type { CredentialRow } from "../credential/records.js";
 import type { NoticeRow } from "../notice/records.js";
+import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
 import type { MessageSearchScope, SearchHit } from "../search/records.js";
 import type { SessionRow } from "../session/records.js";
 import type { WorkspaceRow } from "../workspace/records.js";
@@ -144,6 +151,34 @@ export interface NoticesStore {
 }
 
 /**
+ * 端点那一组（`TRD.md` §18.6）：id 唯一，`list()` 按写入的先后（列表读口把出厂那几条摆在它们前头，
+ * 用户自建的跟在后头）。
+ */
+export interface EndpointsStore {
+  get(id: string): EndpointRow | undefined;
+  put(row: EndpointRow): void;
+  list(): EndpointRow[];
+  /** 真删掉了那一行没有 */
+  delete(id: string): boolean;
+}
+
+/** 文本模型那一组：与端点同一套形状（id 唯一、按写入的先后列） */
+export interface ModelsStore {
+  get(id: string): ModelRow | undefined;
+  put(row: ModelRow): void;
+  list(): ModelRow[];
+  delete(id: string): boolean;
+}
+
+/** 图片模型那一组：同上 */
+export interface ImageModelsStore {
+  get(id: string): ImageModelRow | undefined;
+  put(row: ImageModelRow): void;
+  list(): ImageModelRow[];
+  delete(id: string): boolean;
+}
+
+/**
  * 素材行那一组，另加两格「素材与端点的关联」。
  * 关联不另开一组：唯一键是 `(assetId, endpointId)`，它答的问题是「这份素材在这台端点上叫什么」，
  * 与素材行本身是同一件事的两面。
@@ -217,6 +252,10 @@ export interface Store {
   readonly assets: AssetsStore;
   readonly credentials: CredentialsStore;
   readonly search: SearchStore;
+  /** 端点 / 文本模型 / 图片模型那三份实体（只放用户自建的与覆盖出厂那一条的行） */
+  readonly endpoints: EndpointsStore;
+  readonly models: ModelsStore;
+  readonly imageModels: ImageModelsStore;
   /**
    * 打开这份库的时候，旧格式的那一份被改名留档了没有。没发生过就是 `undefined`。
    *
