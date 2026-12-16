@@ -359,6 +359,11 @@ config.changed     definitions.changed
 
 **设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
 
+**模型那一域的过程**（§18.6）：端点 / 文本模型 / 图片模型各一组 —— `models.endpoints.*` / `models.text.*` /
+`models.image.*`（每组一条列表读口、加上增改删；文本模型与图片模型另有 `reset`，就是「恢复出厂」：把库里
+那条覆盖行删掉）。三条列表读口交的是**合成**的那一份：出厂在代码里（按那一次注入的清单）、用户在库里的
+跟在后头，合并只认 id；出厂那几条删不掉（它们没有库里的那一行）。
+
 ---
 
 ## 11. 内核（core）
@@ -551,6 +556,7 @@ interface SettingRow {
   readonly type: "boolean" | "number" | "string";
   readonly values?: readonly string[];
   readonly range?: { readonly min?: number; readonly max?: number };
+  readonly choices?: "agents" | "models" | "imageModels";  // 这一格的候选从哪一张清单来（默认项那五格有）
   readonly default: unknown;
   readonly label: string;
   readonly value: unknown;  // 覆盖后的值
