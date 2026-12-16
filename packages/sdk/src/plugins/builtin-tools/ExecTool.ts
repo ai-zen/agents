@@ -10,11 +10,18 @@ import { runCommand } from "./commandRun.js";
  * 超时必填：一条跑不完的命令会把这一段会话一直卡在「正在工作」上，而模型没有别的办法叫停它。
  * 超时或被中止时收的是整个进程组（见 `runCommand`），不是只收 shell；`ctx.signal` 是用户点停止
  * 那一刻被 abort 的那一个。
+ *
+ * 描述里只写一句「Windows 上是 PowerShell」，不逐条列别名：Windows PowerShell 5.1 里 `curl` 是
+ * `Invoke-WebRequest`、`ls` / `rm` / `cat` 也是一批别名，而那一批随版本与模块变 —— 写进描述的那份
+ * 名单过了两版就是错的。模型知道接的是哪一层壳，剩下的自己问它。
  */
 export class ExecTool implements Tool {
   readonly name = "exec";
   readonly description =
-    "Execute a shell command. On Windows the command runs in PowerShell (powershell.exe), not in cmd.exe.";
+    "Execute a shell command in the session's project directory and return its output and exit " +
+    "code. A timeout in milliseconds is required. Each call starts a new process, so a change of " +
+    "directory does not carry over. On Windows the command runs in PowerShell (powershell.exe), " +
+    "not in cmd.exe.";
   readonly parameters = {
     type: "object",
     properties: {

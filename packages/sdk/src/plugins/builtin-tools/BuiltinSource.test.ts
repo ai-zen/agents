@@ -75,7 +75,11 @@ const MODEL = { input: ["text", "image"] as ("text" | "image" | "file")[], tools
  * 出厂清单用 `test/bed.ts` 那一份，只补一格图片模型：`generate_image` 的 `requires` 是 `images`，
  * 配了图片模型那一格才在（`App.images`），否则装配那一道会把它报成 `missing-domain` —— 12 把少一把。
  */
-async function assembledTools(): Promise<{ readonly names: readonly string[]; readonly namesOnReport: readonly string[]; readonly descriptions: readonly string[] }> {
+async function assembledTools(): Promise<{
+  readonly names: readonly string[];
+  readonly namesOnReport: readonly string[];
+  readonly descriptions: readonly string[];
+}> {
   const root = await mkdtemp(join(tmpdir(), "agents-builtin-tools-"));
   opened.push({ root });
   const cwd = join(root, "project");
@@ -129,5 +133,16 @@ describe("内置工具的清单", () => {
     const { names } = await assembledTools();
 
     expect(names.filter((name) => REMOVED_NAMES.includes(name))).toEqual([]);
+  });
+
+  it("每把的 description 不超 300 字符：清单是每一次请求都带的那一份，长的那几条把设计理由搬进了代码注释", async () => {
+    const { descriptions } = await assembledTools();
+
+    // 超长的那几把先把名字与字数列出来：只报一个长度对不上哪个文件的话，改一处要跑一遍才知道
+    const overLimit = descriptions
+      .map((text, at) => ({ name: TOOL_NAMES[at], length: text.length }))
+      .filter((one) => one.length > 300);
+    expect(overLimit).toEqual([]);
+    expect(descriptions.filter((text) => text.length === 0)).toEqual([]);
   });
 });

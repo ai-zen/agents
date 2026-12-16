@@ -16,13 +16,10 @@ import { ASYNC_TIMEOUT_TOOL } from "./names.js";
 export class AsyncTimeoutTool implements Tool {
   readonly name = ASYNC_TIMEOUT_TOOL;
   readonly description =
-    "Set a timer and return immediately. Do not wait for it: this call is over the moment it returns. " +
-    "The system will notify you when the time is up by pushing a message back into this session, " +
-    "carrying that timer's id; that notification is the only way a timer reports, so do not wait and " +
-    "do not poll: nothing comes back before the timer fires. Use it when the wait itself is the " +
-    "point: give another process a head start, come back to a value later, or space out work. There " +
-    "is no upper limit on `ms`: this is a timer that delivers one message, not a limit on how long a " +
-    "run may take.";
+    "Set a timer and return immediately: the message arrives later as a push into this session, " +
+    "carrying the timer's id. Nothing checks a timer, so do not wait and do not poll. Use it when " +
+    "the wait itself is the point: give another process a head start, or return to a value later. " +
+    "No upper limit on ms.";
   readonly parameters = {
     type: "object",
     properties: {

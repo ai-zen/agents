@@ -7,7 +7,8 @@ import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
  */
 export class CwdTool implements Tool {
   readonly name = "cwd";
-  readonly description = "Get the current working directory (cwd)";
+  readonly description =
+    "Get the current working directory of this session: the project directory its commands run in";
   readonly parameters = {
     type: "object",
     properties: {},

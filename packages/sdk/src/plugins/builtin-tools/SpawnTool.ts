@@ -18,7 +18,10 @@ import { resolveIn } from "./resolve.js";
 export class SpawnTool implements Tool {
   readonly name = "spawn";
   readonly description =
-    "Spawn a command asynchronously and return immediately without waiting for the result. Use it for long-running processes (servers, watchers, GUI apps, etc.) or commands whose result you do not need to wait for. Note: this tool does not capture the command's output itself; to retain or inspect output, use shell redirection to a file inside the command (e.g. `> /path/file`; `>>` append and `|` pipes are supported). The command is parsed and executed by the shell.";
+    "Start a command and return immediately: it reports the pid only, without the exit status or " +
+    "the output. Use it for long-running processes (servers, watchers, GUI apps); redirect output " +
+    "into a file inside the command to keep it (`>` writes, `>>` appends). On Windows it runs in " +
+    "PowerShell.";
   readonly parameters = {
     type: "object",
     properties: {

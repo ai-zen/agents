@@ -37,7 +37,10 @@ interface ScanResult {
 export class InspectFileTool implements Tool {
   readonly name = "inspect_file";
   readonly description =
-    "Inspect a file's structural overview: total lines, total characters, the longest line's column count and its line index, average column count, and line ending type (LF/CRLF/mixed). Optionally returns a per-line column count map. Useful for sizing up a file before deciding which range is worth fetching: this is a streaming scan only, it never loads the whole file into memory and has no size limit.";
+    "Report a file's structure without reading its content: line count, character count, the " +
+    "longest line's column count and line index, average column count, and line endings (LF, " +
+    "CRLF or mixed). Use it to size up a file before choosing a range for read. Streaming scan, " +
+    "no size limit.";
   readonly parameters = {
     type: "object",
     properties: {

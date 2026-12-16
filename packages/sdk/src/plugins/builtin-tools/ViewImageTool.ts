@@ -27,11 +27,17 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
  *
  * 只对视觉模型开（`requiresModelInput`）：装配那一道问的是模型的事实，模型收不了图时这把工具
  * 根本不出现在它面前 —— 而不是让它调一个注定失败的入口。
+ *
+ * 远程地址与本地地址都不收：服务商在它那一侧取不到本机的那个地址，而这一版也没有「宿主替你
+ * 把远程那张图取回来」那一步 —— 所以描述里只说「先把图取到盘上，再给路径」。
  */
 export class ViewImageTool implements Tool {
   readonly name = "view_image";
   readonly description =
-    "View an image and analyze its content. Pass a local image path. The file is stored as an asset of this machine and sent to the model as image content in the shape its endpoint needs. Remote http(s) image URLs are not supported yet (download the file first, then pass its local path). Local URLs are not supported either (such as the file:// protocol, or http(s) addresses pointing to localhost/127.0.0.1 on this machine): use a file path for local images. Suitable for reading text in images, describing image content and analyzing charts.";
+    "View a local image and analyze it: read text in it, describe its content or read a chart. " +
+    "Pass a file path; the file is stored as an asset and sent to the model as image content. " +
+    "Remote http(s) URLs and local URLs such as file:// are not supported: download the image " +
+    "first and pass its path.";
   readonly parameters = {
     type: "object",
     properties: {

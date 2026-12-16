@@ -18,16 +18,17 @@ import { ASYNC_EXEC_TOOL } from "./names.js";
  *   `workspace/Assembly.ts` 的 `ONE_SHOT_EXCLUDED`）；
  * - `timeout` 给了却不是正数：**回一句话**，命令一条都不起。参数给法不对是模型能自己改的事，
  *   回一句话它才改得动（`builtin/args.ts` 的头一段）。
+ *
+ * 描述里那两句「不要等、不要轮询」是这一格的事实：结果只有一条路回来（内核把那条消息投回这一段
+ * 会话），而模型手上没有「查一下它跑到哪儿了」的入口 —— 轮询只能靠隔一会儿再读历史，那是白花的往返。
  */
 export class AsyncExecTool implements Tool {
   readonly name = ASYNC_EXEC_TOOL;
   readonly description =
-    "Run a shell command in the background and return immediately. Do not wait for it: this call is " +
-    "over the moment it returns. The system will notify you when the command ends (it exits, its " +
-    "timeout fires, or it fails to start) by pushing that command's output and exit status back into " +
-    "this session as a new message; that notification is the only way the result arrives. So do not " +
-    "wait and do not poll: nothing comes back while the command is still running. Use it for long " +
-    "commands (builds, test suites, scripts) whose result is worth coming back to.";
+    "Run a shell command in the background and return immediately: the result arrives later as a " +
+    "message pushed into this session. Nothing checks the task, so do not wait and do not poll. " +
+    "Use it for long commands such as builds and test suites. On Windows the command runs in " +
+    "PowerShell.";
   readonly parameters = {
     type: "object",
     properties: {

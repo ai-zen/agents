@@ -21,7 +21,10 @@ const READ_LIMIT = 300 * 1024;
 
 export class ReadTool implements Tool {
   readonly name = "read";
-  readonly description = "Read a file";
+  readonly description =
+    "Read a file, or a range of it. Without a range a file over 300 KiB is refused with its size, " +
+    "and a read over the output limit comes back as a warning instead of its content; pass a range " +
+    "to fetch a large file in chunks.";
   readonly parameters = {
     type: "object",
     properties: {

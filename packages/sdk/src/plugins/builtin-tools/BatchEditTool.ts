@@ -25,11 +25,11 @@ interface FailedReplacement {
  */
 export class BatchEditTool implements Tool {
   readonly name = "batch_edit";
-  readonly description = [
-    "Edit text in a file in batches, applying many replacements in one call.",
-    "Submit all changes to the same file in a single call (the replacements array) — parallel edits to the same file overwrite each other.",
-    "Replacements are applied in order, each on the result of the previous one: a later oldText is matched against the content already produced by the earlier replacements.",
-  ].join("\n");
+  readonly description =
+    "Edit a file with many replacements in one call: they apply in order, each against the content " +
+    "produced by the earlier ones, and an entry that does not match comes back with its reason " +
+    "while the others still land. Submit all changes to one file in one call: parallel edits " +
+    "overwrite each other.";
   readonly parameters = {
     type: "object",
     properties: {

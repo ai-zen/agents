@@ -15,7 +15,7 @@ import { resolveIn } from "./resolve.js";
  */
 export class WriteTool implements Tool {
   readonly name = "write";
-  readonly description = "Write a file";
+  readonly description = "Write a file, creating missing parent directories";
   readonly parameters = {
     type: "object",
     properties: {

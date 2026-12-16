@@ -41,7 +41,9 @@ interface ImagesPayload {
 export class GenerateImageTool implements Tool {
   readonly name = "generate_image";
   readonly description =
-    "Generate an image from a text description. The image is stored as an asset of this machine and handed back as image content: the bytes stay in the asset store, history keeps only its asset id, and the picture reaches the model in the shape its endpoint needs. Use view_image afterwards only for images that already exist on disk; this tool never returns a URL or a file path.";
+    "Generate an image from a text description. The picture is stored as an asset of this machine " +
+    "and returned as image content; the tool returns no URL and no file path, so use it for images " +
+    "that do not exist yet.";
   readonly parameters = {
     type: "object",
     properties: {
