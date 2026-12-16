@@ -47,66 +47,6 @@
         "input": "object{agentId:string,change:borrowed}",
         "output": "object{definition:borrowed}"
       },
-      "config.endpoints.create": {
-        "kind": "mutation",
-        "input": "object{endpoint:borrowed}",
-        "output": "object{config:borrowed}"
-      },
-      "config.endpoints.delete": {
-        "kind": "mutation",
-        "input": "object{id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.endpoints.update": {
-        "kind": "mutation",
-        "input": "object{change:borrowed,id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.get": {
-        "kind": "query",
-        "input": "void",
-        "output": "object{config:borrowed}"
-      },
-      "config.imageModels.create": {
-        "kind": "mutation",
-        "input": "object{model:borrowed}",
-        "output": "object{config:borrowed}"
-      },
-      "config.imageModels.delete": {
-        "kind": "mutation",
-        "input": "object{id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.imageModels.reset": {
-        "kind": "mutation",
-        "input": "object{id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.imageModels.update": {
-        "kind": "mutation",
-        "input": "object{change:borrowed,id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.models.create": {
-        "kind": "mutation",
-        "input": "object{model:borrowed}",
-        "output": "object{config:borrowed}"
-      },
-      "config.models.delete": {
-        "kind": "mutation",
-        "input": "object{id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.models.reset": {
-        "kind": "mutation",
-        "input": "object{id:string}",
-        "output": "object{config:borrowed}"
-      },
-      "config.models.update": {
-        "kind": "mutation",
-        "input": "object{change:borrowed,id:string}",
-        "output": "object{config:borrowed}"
-      },
       "form.answer": {
         "kind": "mutation",
         "input": "object{answer:object{action:enum(accept|cancel|decline),content?:record(string,unknown)},formId:string}",

@@ -1,6 +1,6 @@
 /**
  * 设置这一域在一台真根上的验收（`TRD.md` §18、施工单第一期那六条判据）：装与不装某一颗、写一格、
- * 坏文件、写口拒、以及 `config.get` / `config.update` 那两条过渡过程。
+ * 坏文件、写口拒，以及三组实体那一侧清默认项。
  *
  * 判据为什么是这几条：它们各自对应一条会静默错掉的事 —— 不装那一颗还读得到它那格（「不装就没有这一格」
  * 落空）、写一格动了别处（用户手写的注释没了）、坏文件把宿主拦在门外（产品起不来）、坏着还能写
@@ -17,7 +17,6 @@ import { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
 import type { ConfigFile } from "../config/Config.js";
 import { coreHandlers } from "../link/coreProcedures.js";
-import { listEndpoints, listImageModels, listModels } from "../models/catalog.js";
 import { autoRefresh } from "../plugins/auto-refresh/index.js";
 import { settingsHandlers } from "./procedures.js";
 import type { SettingsFile } from "./Settings.js";
@@ -255,36 +254,15 @@ describe("坏文件", () => {
   }, 30_000);
 });
 
-describe("`config.get` 只交清单；偏好走 `settings.get`", () => {
-  it("`config.get` 交回的就是 `config.json` 那一份：不把设置里那几格摊上来", async () => {
-    // config.json 里写着 language: "en"（那是它的旧位置，现在没人读）；settings.json 里写着 zh
-    const { app } = await testbed('{\n  "language": "zh"\n}\n', [], {
-      version: 2,
-      language: "en",
-      autoTitle: true,
-    });
-
-    const config = (await coreHandlers(app)["config.get"](undefined, { app })).config;
-    // `config.get` 交回的是 `config.json` 那一份加上三份合成出来的清单（第二期 2a 起；偏好那几格不在
-    // 里头 —— 它们是 `settings.get` 的事）
-    expect(config).toEqual({
-      ...app.config.read(),
-      endpoints: [...listEndpoints(app)],
-      models: [...listModels(app)],
-      imageModels: [...listImageModels(app)],
-    });
-    // 偏好那一格的真值在设置里，`config.get` 不替它转手
-    expect(app.settings.read<string>("language")).toBe("zh");
-  });
-
-  it("删一条模型：指着它的默认项跟着清，而那一格清的是设置（不是 config.json 的旧位置）", async () => {
+describe("删一条模型：指着它的默认项跟着清（清的是设置，不是 `config.json` 的旧位置）", () => {
+  it("`models.text.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
     const { app, settingsWrite } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
       version: 2,
       endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
     });
 
-    await coreHandlers(app)["config.models.delete"]({ id: "m" }, { app });
+    await coreHandlers(app)["models.text.delete"]({ id: "m" }, { app });
 
     expect(settingsWrite).toHaveLength(1);
     expect(settingsWrite[0]).toBe("{\n}\n");

@@ -27,7 +27,6 @@ export type AppEventName =
   | "form.requested"
   | "form.answered"
   | "request.blocked"
-  | "config.changed"
   | "definitions.changed";
 
 /** 一条事实：名字加它的载荷。载荷是能用 JSON.stringify 还原的值 */

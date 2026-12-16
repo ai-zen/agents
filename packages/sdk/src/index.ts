@@ -27,7 +27,6 @@ export type {
 } from "./config/Config.js";
 export { Config } from "./config/Config.js";
 export { writeJsonFile } from "./config/bootstrap.js";
-export { configHandlers, configProcedures } from "./config/procedures.js";
 /**
  * 模型那一域（`TRD.md` §18.6）：端点 / 文本模型 / 图片模型三组实体在库里，出厂那几条在代码里，
  * 列表读口把两份合成一份；过程是 `models.*` 那一组。

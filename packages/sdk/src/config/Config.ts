@@ -6,12 +6,9 @@
  * 这一笔只读：播种、坏文件恢复与出厂托管同步在它之前跑（`config/bootstrap.ts`，`App.start()` 的
  * 第一件事），所以到这里盘上那份已经是「该有的都在」的那一份，读成什么就是什么。
  *
- * 除了几格给运行期现读的值（`model()` / `defaultModel` / `imageModels` / `defaultImageModel` /
- * `namingModel` / `language` / `maxToolOutput` / `autoTitle`），整份文档也留在这里（`document`）：
- * 配置面的读面（`config.get`）要的是「盘上那一份，
- * 一格不少」，而从内存这份贴出来的形状没有第二处真相。写面只有一个入口 {@link patch} —— 归一化、
- * 与磁盘合并、落盘、重读四件事都在那里做完，过程一律不自己写文件（旧版 `GeneralConfig.write` 是
- * 同一处口径）。
+ * 除了几格给运行期现读的值（`model()` / `endpoint()` / `imageModels`），整份文档也留在这里
+ * （`document`）。**写面没有了**：端点 / 模型 / 图片模型写库（`models/*`）、偏好写 `settings.json`
+ * （`settings/*`），这一份只剩读（第二期 2c）。
  *
  * 偏好那半边**不在这一份上**（`TRD.md` §18）：语言、自动起名、工具输出上限、中断策略两项与五个默认项
  * 都是设置，读它只走 `app.settings`（那一域 `settings/Settings.ts`，缺省写在登记那一处）—— 这一份一个
@@ -27,13 +24,12 @@
  * 那一格写坏了。`reload()` 读不出来时向上抛，不把上一份悄悄擦了。
  */
 import { asArray, asRecord, describe, textOf } from "../app/document.js";
-import { GENERATION_FIELD, ownGenerationProblem, stamped } from "../app/generation.js";
+import { GENERATION_FIELD, ownGenerationProblem } from "../app/generation.js";
 import type { Log } from "../app/ports.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
 import { mergedEndpoints, mergedImageModels, mergedModels } from "../models/catalog.js";
 import type { Store } from "../store/Store.js";
 import { HostError } from "../link/hostError.js";
-import { normalizeConfig } from "./normalize.js";
 
 /**
  * 配置文件那一份读写口：启动读一次，之后显式读与写。
@@ -190,11 +186,9 @@ export class Config {
   private unknownWarned: ReadonlySet<string> = new Set();
 
   /**
-   * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）。
-   *
-   * 两个用处都是「向出厂对齐」：`normalizeConfig` 拿它补缺格（`patch()` 写盘那一路），
-   * `interruptStrategies` 拿它当缺格时的回落。两处都来自**注入的那一份**，不是一个常量 ——
-   * 换一套出厂清单的宿主，这两条跟着它换。
+   * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）：三份实体的清单由它
+   * 与库里那几条合成（`models/catalog.ts` 的 `merged*`），偏好那十格的默认也在登记那一处从它取
+   * （`settings/core.ts`）。来自**注入的那一份**，不是一个常量。
    */
   constructor(
     private readonly file: ConfigFile,
@@ -228,7 +222,7 @@ export class Config {
    */
   async reload(): Promise<void> {
     const document = asRecord(await this.file.read());
-    this.refuseForeign(document, false);
+    this.refuseForeign(document);
 
     // 三份实体的清单不在这一份文档里了：出厂那几条在代码里、用户自建的在库里，两份合并（`TRD.md`
     // §18.6）。`config.json` 里那三个数组是旧位置，已经不读了。
@@ -286,89 +280,15 @@ export class Config {
   }
 
   /**
-   * 改几格：**配置面的唯一写入口**。所有写配置的过程都走它，谁都不自己写文件。
-   *
-   * 四件事按序做完：
-   *
-   * 1. **与磁盘那一份合并**：先现读一次盘，补丁只盖它给出来的那几格。基不是内存那份 —— 手改过
-   *    文件而宿主还没 `reload()` 时，拿内存当基会把别人刚写的那几格抹掉。
-   * 2. **归一化**（`normalize.ts` 的 `normalizeConfig`）：缺格与非法值补成出厂值，写进文件的永远是
-   *    合法形状。**托管同步不在这里**：`syncManagedConfig` 是启动那一步的事（旧版
-   *    `ConfigManager.write` 之后也不重算，同一条口径），写一笔不重排出厂清单 —— 否则「删一条
-   *    出厂端点」在这一次调用里就自己长回来了，用户会以为删失败而其实是被同步盖回去。
-   * 3. **落盘**：走 `AppDeps.config` 那个写口（宿主那一侧是 `bootstrap.ts` 的临时文件 + `rename`，
-   *    一份配置不留半成品）。
-   * 4. **重读**：写完立刻 `reload()`。运行期读的正是内存这一份（`maxToolOutput` 被每一把工具现读、
-   *    `defaultModel` 是模型解析的第三级），只写盘不重读，界面说「已保存」而这一句话还是旧值。
-   *
-   * **没改就不写盘**（旧版 `GeneralConfig.write` 的第一句，`general.ts:68-69`）：算出来的那一份与盘上
-   * 逐字相同就只重读、不落盘 —— 用户把同一格又存一次不该改文件的时间戳，也不该让盯着这份文件的进程
-   * 以为有人在改它。逐字比用 `JSON.stringify`：配置是纯数据，键序由合并那一步定。
-   *
-   * 交回写完之后的那一份（与 `read()` 同一个形状）。`undefined` 值是「抹掉这一格」：合并后该键还在
-   * 但值是 `undefined`，`JSON.stringify` 落盘时把它丢掉 —— 旧版清空默认项（`null` → `undefined`）
-   * 走的就是这条。
-   *
-   * 这里会出什么错（都在 {@link diskDocument} 里拒掉）：盘上那份读不出来、或者不是一份 JSON 对象。
-   * 那两种情况下「合并」没有基 —— 照写下去就是把人家的文件换成一份只剩补丁的配置。
-   */
-  async patch(changes: Partial<Record<string, unknown>>): Promise<Record<string, unknown>> {
-    const onDisk = await this.diskDocument();
-    const next = normalizeConfig({ ...onDisk, ...changes }, this.seed);
-    // 与盘上那份逐字相同：这一笔什么都没改（比如把同一格又存一次），不写盘，但内存要跟上盘
-    if (JSON.stringify(next) !== JSON.stringify(onDisk)) await this.file.write(stamped(next));
-    await this.reload();
-    return this.read();
-  }
-
-  /**
-   * 磁盘上那一份，作为合并的基。
-   *
-   * 读不出来（`AppDeps.config` 抛了）与读出来不是对象，是两件事，但对用户是同一句：这一笔不写，
-   * 因为写下去会把原来那份换成别的。分类取 `invalid-params` —— 与 `mcp/procedures.ts` 里
-   * 「那一层文件读不出来」同一档：这一次调用此刻办不成，人改一下那份文件再试就成。
-   */
-  private async diskDocument(): Promise<Record<string, unknown>> {
-    let raw: unknown;
-    try {
-      raw = await this.file.read();
-    } catch (cause) {
-      throw new HostError(
-        "invalid-params",
-        "config-unreadable",
-        `配置文件读不出来，这一次一个字都没写：${describe(cause)}`,
-      );
-    }
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      throw new HostError(
-        "invalid-params",
-        "config-unreadable",
-        "配置文件里不是一个 JSON 对象，这一次一个字都没写：先把它改对或者删掉再试",
-      );
-    }
-    const document = raw as Record<string, unknown>;
-    // 合并的基不是这一代的 → 同样不写（照写下去就是把别人的文件换成我们的配置）
-    this.refuseForeign(document, true);
-    return document;
-  }
-
-  /**
    * 盘上那一份不是这一代的 → 拒（`config-unreadable`，句子是 `app/generation.ts` 那一句）。
-   *
-   * 两个读者（读进来那一趟与写回之前那一趟）判的是同一件事，所以只这一处；差别只有一句
-   * 「这一次一个字都没写」—— `writing` 那一格就是它。
    *
    * 为何不从 `reload()` 里把它当坏文件恢复出厂：那一份不是这一代写的（`app/generation.ts` 的
    * 失效情形），恢复出厂等于替别人把文件换成我们的。
    */
-  private refuseForeign(document: Record<string, unknown>, writing: boolean): void {
+  private refuseForeign(document: Record<string, unknown>): void {
     const problem = ownGenerationProblem(document, this.at);
     if (problem === null) return;
-    throw new HostError(
-      "invalid-params",
-      "config-unreadable",
-      writing ? `这一次一个字都没写：${problem}` : problem,
-    );
+    throw new HostError("invalid-params", "config-unreadable", problem);
   }
 
   /**

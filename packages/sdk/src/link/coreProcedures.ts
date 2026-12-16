@@ -7,8 +7,9 @@
  * 表上多了一个名字，已有那几条的形状一格没动。
  * 再往后是这一次的一组：`notice.delete`、`asset.list`、`workspace.rename`（这一批同样只是表上多了
  * 几个名字，已有那几条的入参与出参一格没动）。
- * 再往后是配置面的写口：`config.get` / `config.update` / `config.defaults.update` 与端点的三条
- * （`config/procedures.ts`）。这一组同样是「表上多了几个名字」—— 旧版线上就挂着这六个，形状照它。
+ * 再往后是配置面的写口：`config.get` / `config.update` / `config.defaults.update` 与端点那三条
+ * （`config/procedures.ts`）—— 那六条与随后的模型八条、图片模型四条已在第二期 2c 整条退场（名字从表上
+ * 摘掉：偏好走 `settings.*`、三份实体走 `models.*` 那一组）。
  * 再往后是交接这一域那一段的账：那几条过程（`start` / `cancel` / `status` 与设置自动交接开关那一条）
  * 与两条阈值那一条**不在这一张表上** —— 它们归各自那一模块的过程表（`TRD.md` §10：交接与防护那四条
  * 在模块表里，由插件在 `routes.register` 那一口登记，运行期再并进路由器）。所以这一段没有往下面那张
@@ -51,7 +52,6 @@ import { z } from "zod";
 
 import type { App } from "../app/App.js";
 import { assetHandlers, assetProcedures } from "../asset/procedures.js";
-import { configHandlers, configProcedures } from "../config/procedures.js";
 import { definitionHandlers, definitionProcedures } from "../definition/procedures.js";
 import { dimensionSchema } from "../definition/Permissions.js";
 import { formHandlers, formProcedures } from "../form/procedures.js";
@@ -141,7 +141,6 @@ export const hostProcedures = {
 } as const;
 
 export const coreProcedures = {
-  ...configProcedures,
   ...modelsProcedures,
   ...settingsProcedures,
   ...definitionProcedures,
@@ -236,7 +235,6 @@ function lifecycleMissing(name: string): HostError {
  */
 export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
   return {
-    ...configHandlers(app),
     ...modelsHandlers(app),
     ...settingsHandlers(app),
     ...definitionHandlers(app),
