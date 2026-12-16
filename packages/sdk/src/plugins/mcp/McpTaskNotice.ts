@@ -58,7 +58,7 @@ export interface McpTaskNoticePort {
  * `{ kind: "system", label: \`mcp:${server}\` }`），`from` 那一段也不存在 —— 它不是哪段会话说的。
  *
  * 高优先级是判据不是口味：这条通知说的是「你等的那个任务已经有结论了」，而等它的一方常常正在
- * 轮询（`sleep` / `get_mcp_task_result`），内循环只在工具边界取 `high` 那一批
+ * 轮询（`exec` 里一条 `sleep` / `get_mcp_task_result`），内循环只在工具边界取 `high` 那一批
  * （`session/Sessions.ts:621-624` 与旧版 `mcp-task-notice.ts:52-56` 同一个理由）。
  */
 export function createSessionNoticePort(

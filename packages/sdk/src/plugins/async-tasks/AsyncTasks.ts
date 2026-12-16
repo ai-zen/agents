@@ -8,7 +8,7 @@
  *
  * ## 为什么结果取「急」那一档
  *
- * 等这条结果的一方十有八九正卡在轮询上（`sleep`、`async_timeout`、反复 `get_mcp_task_result`）。内循环只在
+ * 等这条结果的一方十有八九正卡在轮询上（`exec` 里一条 `sleep`、`async_timeout`、反复 `get_mcp_task_result`）。内循环只在
  * 「工具跑完、下一次请求还没发」那个边界取一次件，且只认 `high`（`core/Agent.ts` 的 `landHigh`）——
  * 取低的话那一批永远不会结束：模型一直在调工具，结果一直递不进去，一个 3 秒的后台命令被一串 `sleep`
  * 堵到永不返回（`ACCEPTANCE.md` 2.16 / 6.26、PRD 4.1「投递分急缓两档」）。

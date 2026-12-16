@@ -12,7 +12,7 @@
  *   在这一条路上同样发得出去。
  * - **回来的图落进素材域、交回素材引用**：旧版把 `b64_json` 写到系统临时目录、把 `url` 原样交回
  *   （`GenerateImageTool.ts:143-158` 与 `:216-231` 的 `saveBase64Image`），模型再自己 `view_image(URL)`
- *   或 `download_file`。本仓的规矩是历史里只有 `{ type: "image", assetId }`（一个字节都不进历史），
+ *   或 `exec` 把文件取下来。本仓的规矩是历史里只有 `{ type: "image", assetId }`（一个字节都不进历史），
  *   而 `view_image` 不收远程地址，所以 `url` 那一支也要在这里下回来、落域。
  *
  * 可用性由 `requires: "images"` 声明（`TRD.md` §5.2 的两条判据之一）：没配图片模型时根上没有

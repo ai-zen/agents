@@ -232,7 +232,7 @@ export class App {
    */
   readonly log: Log;
   /**
-   * 出网那一格（`TRD.md §3.2`）：素材上传、模型的两趟、生成图片、`download_file` 都从这里发。
+   * 出网那一格（`TRD.md §3.2`）：素材上传、模型的两趟、生成图片都从这里发。
    * 搬进根之前它们是直接的全局 `fetch`。
    */
   readonly fetch: Fetch;
