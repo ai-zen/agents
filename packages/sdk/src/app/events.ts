@@ -1,6 +1,7 @@
 /** 事件名与事件总线：名字是「已经发生」那件事的标识，总线只做观察。 */
 import { describe } from "./document.js";
 import { stderrLog, type Log } from "./ports.js";
+import type { RecordUndo } from "./scope.js";
 
 /** 根上发的那一条事实的名字。分隔符一律 .；名字按语义各用其名 */
 export type AppEventName =
@@ -44,15 +45,27 @@ export type EventHandler = (event: AppEvent) => void;
 export class Events {
   private readonly handlers = new Map<AppEventName, Set<EventHandler>>();
 
-  constructor(readonly log: Log = stderrLog) {}
+  /** `record` 是安装作用域那一格（`app/scope.ts`）：这一条订阅要能只撤它自己 */
+  constructor(
+    readonly log: Log = stderrLog,
+    private readonly record?: RecordUndo,
+  ) {}
 
   on(name: AppEventName, handler: EventHandler): void {
-    const set = this.handlers.get(name);
+    let set = this.handlers.get(name);
     if (set === undefined) {
-      this.handlers.set(name, new Set([handler]));
-      return;
+      set = new Set([handler]);
+      this.handlers.set(name, set);
+    } else {
+      set.add(handler);
     }
-    set.add(handler);
+    // 撤的是**这一个**观察者：同一个事件名上还挂着别的那几颗的处理器，一个也不能带走。
+    // 撤完那一名空了就把格子删掉，`emit` 与「没人订阅过」看到的是同一张表
+    const inSet = set;
+    this.record?.(() => {
+      inSet.delete(handler);
+      if (inSet.size === 0) this.handlers.delete(name);
+    });
   }
 
   emit(event: AppEvent): void {

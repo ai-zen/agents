@@ -1,5 +1,7 @@
 /** 中间件登记表：按阶段挂中间件链，安装期定下、运行期只读。 */
 import type { AgentHooks } from "@ai-zen/agents-core";
+
+import type { RecordUndo } from "./scope.js";
 /**
  * 阶段名：钩子名去掉 `on`，首字母小写。
  *
@@ -41,6 +43,9 @@ export type Middleware<K extends StageName = StageName> = (
 export class Pipelines {
   private readonly chains = new Map<StageName, Middleware[]>();
 
+  /** `record` 是安装作用域那一格（`app/scope.ts`）：这一条挂上去之后要能只撤它自己 */
+  constructor(private readonly record?: RecordUndo) {}
+
   /**
    * 挂一道中间件。`stage` 与中间件的入参是同一件事的两面：选错了阶段，入参的类型就跟着不对，编译期就红。
    *
@@ -49,12 +54,21 @@ export class Pipelines {
    */
   use<K extends StageName>(stage: K, middleware: Middleware<K>): void {
     const one = middleware as Middleware;
-    const chain = this.chains.get(stage);
+    let chain = this.chains.get(stage);
     if (chain === undefined) {
-      this.chains.set(stage, [one]);
-      return;
+      chain = [];
+      this.chains.set(stage, chain);
     }
     chain.push(one);
+    // 撤的是**这一道**：同一阶段上还挂着别的中间件时，不能把整条链或别人的那一道带走。
+    // 撤完那一段空了就把这一档一起删掉 —— 留一个空链，`hooks()` 会给它挂一个什么都不做的钩子，
+    // 「这一档上什么都没登记」在折出来的那一份里就看不出来了
+    const inChain = chain;
+    this.record?.(() => {
+      const at = inChain.lastIndexOf(one);
+      if (at >= 0) inChain.splice(at, 1);
+      if (inChain.length === 0) this.chains.delete(stage);
+    });
   }
 
   /** 这一段链的快照：跑一次动作的人拿的是这一份 */

@@ -10,6 +10,7 @@
 import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import type { Dimension, Permissions } from "../definition/Permissions.js";
+import type { RecordUndo } from "../app/scope.js";
 
 /**
  * 一个候选：名字、属于哪一维、以及那一把工具（或者造出它的那一步）。
@@ -75,11 +76,19 @@ export interface Source {
 export class Sources {
   private readonly registered: Source[] = [];
 
+  /** `record` 是安装作用域那一格（`app/scope.ts`）：这一条来源要能只撤它自己 */
+  constructor(private readonly record?: RecordUndo) {}
+
   register(source: Source): void {
     if (this.registered.some((known) => known.id === source.id)) {
       throw new Error(`来源重名：${source.id}`);
     }
     this.registered.push(source);
+    // 按身份找那一条：两个来源同 id 进不来（上一句已经拦了），所以这里只可能是它的位置变了
+    this.record?.(() => {
+      const at = this.registered.lastIndexOf(source);
+      if (at >= 0) this.registered.splice(at, 1);
+    });
   }
 
   /** 注册顺序就是装配顺序，不排序 */

@@ -20,6 +20,7 @@ import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/a
 
 import { describe } from "../app/document.js";
 import type { Log } from "../app/ports.js";
+import type { RecordUndo } from "../app/scope.js";
 import { HostError } from "../link/hostError.js";
 import {
   memberOf,
@@ -125,6 +126,7 @@ export class Settings {
     private readonly file: SettingsFile,
     private readonly at: string,
     private readonly log: Log,
+    private readonly record?: RecordUndo,
   ) {}
 
   /**
@@ -139,6 +141,13 @@ export class Settings {
     }
     this.entries.set(entry.key, entry);
     this.values.set(entry.key, entry.default);
+    // 登记发生在一颗插件装上的那一趟里，而读盘在那一趟之后（`App.start()`）：所以这一笔撤销时
+    // 这一格还没被文件覆盖过，两张表里删掉这一格就是「没登记过」。
+    // 这里会出什么错：只删 `entries` 不删 `values` —— 下一次有人登记同一个键，读到的是上一位留下的值
+    this.record?.(() => {
+      this.entries.delete(entry.key);
+      this.values.delete(entry.key);
+    });
   }
 
   /**

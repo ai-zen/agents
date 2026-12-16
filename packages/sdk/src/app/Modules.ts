@@ -1,4 +1,5 @@
 /** 模块容器：挂在根上的具名服务，名字由提供方选。 */
+import type { RecordUndo } from "./scope.js";
 
 /** 服务上那一格的名字：起来那一档与收尾那一档（`Modules.start` / `Modules.close` 各认一格） */
 type ModuleCell = "start" | "close";
@@ -9,6 +10,9 @@ type ModuleCell = "start" | "close";
  */
 export class Modules {
   private readonly values = new Map<string, unknown>();
+
+  /** `record` 是安装作用域那一格（`app/scope.ts`）：这一格挂上去要能只撤它自己 */
+  constructor(private readonly record?: RecordUndo) {}
 
   has(name: string): boolean {
     return this.values.has(name);
@@ -35,6 +39,8 @@ export class Modules {
   set(name: string, value: unknown): void {
     if (this.values.has(name)) throw new Error(`模块重名：${name}`);
     this.values.set(name, value);
+    // 只删这一格：根上那一格由 `App.provide` 自己撤（它写了两处，两处一起进出）
+    this.record?.(() => this.values.delete(name));
   }
 
   /**

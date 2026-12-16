@@ -22,6 +22,7 @@
  * 赢），先跑的那个模块的格静默失效 —— 所以重键在装配期抛，句子点名两个认领方。
  */
 import type { Log } from "./ports.js";
+import type { RecordUndo } from "./scope.js";
 
 /** 行有哪几种：会话行与定义行。认领按这个维度分开，两种之间的键互不相干 */
 export type RowEntity = "session" | "definition";
@@ -87,6 +88,9 @@ export interface RowCells {
 export class Rows {
   private readonly byEntity = new Map<RowEntity, Map<string, RowCells>>();
 
+  /** `record` 是安装作用域那一格（`app/scope.ts`）：这一格认领要能只撤它自己 */
+  constructor(private readonly record?: RecordUndo) {}
+
   /**
    * 认领一行上的几格。`entity` 说的是**哪一种行**：会话行与定义行各有各的认领方，同一个键在两边
    * 不冲突（`ext.handoff` 在会话行上是这一段的三格，在定义行上是这条定义的交接线）。
@@ -105,6 +109,9 @@ export class Rows {
       );
     }
     table.set(cells.key, cells);
+    // 只删认领的那一格：同一种行上另几格是别颗插件的
+    const inTable = table;
+    this.record?.(() => inTable.delete(cells.key));
   }
 
   /** 这一种行上认领着的全部格子，按认领的先后（行过线时按这个顺序叠） */
