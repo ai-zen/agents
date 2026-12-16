@@ -367,7 +367,7 @@ definitions.changed
 
 **投递是 keyed 的**：`session.push` 收一个可选的 `idempotencyKey`，交回那条用户消息的 `messageId`。同一个键在「那条消息还在」的期间必须一直认得——重投不新增行、不新增队列条目、模型也不会多跑一次；同一个键换了内容报 `invalid-params` / `idempotency-key-mismatch`。键跟着消息那一行活，不是永久键。
 
-**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 64 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只。
+**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 66 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只；用户插件那一域再添两条（`plugins.list` / `plugins.setEnabled`，§6.6）。
 
 **设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
 
