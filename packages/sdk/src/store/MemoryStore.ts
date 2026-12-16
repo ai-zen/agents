@@ -167,18 +167,23 @@ export class MemoryStore implements Store {
      * `listBySession` 还会从旧那一段的次序里读到它。搬过去的 id 接在目标那一段的次序后面：
      * 一份记忆搬过去仍按它原来的先后排。
      */
-    reassign: (fromSessionId, toSessionId) => {
+    reassign: (fromSessionId, toSessionId, options) => {
       const seq = this.messageSeq.get(fromSessionId);
       if (seq === undefined) return 0;
-      this.messageSeq.delete(fromSessionId);
-      for (const id of seq) {
+      // `keep` 那几条留在原会话里：把它们的 id 摆进一张表，搬的时候跳过去
+      const kept = new Set(options?.keep ?? []);
+      const moving = seq.filter((id) => !kept.has(id));
+      const staying = seq.filter((id) => kept.has(id));
+      if (staying.length === 0) this.messageSeq.delete(fromSessionId);
+      else this.messageSeq.set(fromSessionId, staying);
+      for (const id of moving) {
         const slot = this.messageRows.get(id);
         if (slot !== undefined) slot.sessionId = toSessionId;
       }
       const target = this.messageSeq.get(toSessionId);
-      if (target === undefined) this.messageSeq.set(toSessionId, [...seq]);
-      else target.push(...seq);
-      return seq.length;
+      if (target === undefined) this.messageSeq.set(toSessionId, [...moving]);
+      else target.push(...moving);
+      return moving.length;
     },
     /**
      * 按 id 删一行：载荷那一张按 id 存，会话内的次序那一张按会话存一份 id 数组，两处都要摘 ——

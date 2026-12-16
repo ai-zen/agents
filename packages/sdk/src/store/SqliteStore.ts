@@ -532,12 +532,24 @@ export class SqliteStore implements Store {
     /**
      * 改挂：一句 `UPDATE messages SET sessionId = ?`，`seq` 与载荷（`createdAt` 在里面）一个字不动
      * —— 旧版换手就是这一句（`reference/.../modules/session/memory.ts:56-60`）。搬过去的那些行留着
-     * 原来的 `seq`，而在存档那一段里它们本来就只有这些行，先后因此原样成立。
+     * 原来的 `seq`，而在存档那一段里它们本来就只有这些行，先后因此原样成立（`keep` 那几行不走，
+     * 它们前面先写进去的那几行拿到的是 1 起算的 `seq`，所以合并之后先后仍然对）。
      */
-    reassign: (fromSessionId, toSessionId) => {
+    reassign: (fromSessionId, toSessionId, options) => {
+      const kept = options?.keep ?? [];
+      // 一条都不留时走原来那一句（不必拼一个空的 `NOT IN`）
+      if (kept.length === 0) {
+        const result = this.db
+          .prepare("UPDATE messages SET sessionId = ? WHERE sessionId = ?")
+          .run(toSessionId, fromSessionId);
+        return Number(result.changes);
+      }
+      const placeholders = kept.map(() => "?").join(", ");
       const result = this.db
-        .prepare("UPDATE messages SET sessionId = ? WHERE sessionId = ?")
-        .run(toSessionId, fromSessionId);
+        .prepare(
+          `UPDATE messages SET sessionId = ? WHERE sessionId = ? AND id NOT IN (${placeholders})`,
+        )
+        .run(toSessionId, fromSessionId, ...kept);
       return Number(result.changes);
     },
     /** `id` 是全表主键：这一条删一行，不碰它后面的话；`seq` 也不重排（留个空档，相对次序照样准） */

@@ -90,7 +90,7 @@ export interface MessagesStore {
   /** after 那条认不出来时退回整段历史 */
   listBySession(sessionId: string, options?: { after?: string }): MessageRow[];
   /**
-   * 把这一段名下的**全部**消息改挂到另一段名下，交回搬过去的条数。
+   * 把这一段名下的消息改挂到另一段名下（默认是**全部**），交回搬过去的条数。
    *
    * 旧版换手就靠这一句（`reference/agents/packages/host/src/modules/session/memory.ts:56-60` 的
    * `UPDATE messages SET sessionId = ?`）：**改挂，不是复制**。`messages.id` 是全表主键（同一个 id
@@ -103,10 +103,18 @@ export interface MessagesStore {
    * `archived.id`，那一行不在时它们就是查不到归属的孤儿（旧版 `messages` 指向 `sessions` 的外键
    * 在同一处把这一批直接拒掉）。
    *
+   * `keep` 那几格（按 id）留在原会话里：那几行不属于要被换掉的旧记忆。今天只有一种行这么留下 ——
+   * 头部那几条提示词（那一段历史开头那几格，建会话那一刻就落库了）—— 它们源着原会话，而接管的那一代
+   * 还要它们。不传 `keep` 就是全部搬走。
+   *
    * 这里会出什么错：顺手把 `seq` 重排一遍（存档那段的话换了先后），或者顺手把 `updatedAt` 刷成
    * 此刻（那一份记忆于是说着它发生在另一个时刻）。
    */
-  reassign(fromSessionId: string, toSessionId: string): number;
+  reassign(
+    fromSessionId: string,
+    toSessionId: string,
+    options?: { readonly keep?: readonly string[] },
+  ): number;
   /** 这一段会话里带着这把幂等键的那一条；没有就是 undefined */
   byKey(sessionId: string, key: string): MessageRow | undefined;
   /**
