@@ -12,7 +12,7 @@
  * 三条规矩，改这一份之前先读：
  *
  * 1. **这里只有文档，没有运行时对象。** 每一份都是「将要落进 JSON 的那个对象」本身：播种把它写进
- *    数据根，托管同步拿它去合并，「恢复出厂」拿它去比对。所以字段名与形状照**文件**那一版写
+ *    数据根，出厂目录那三份拿它与库里的合并，「恢复出厂」拿它去比对。所以字段名与形状照**文件**那一版写
  *    （`endpointId`、`modelName`、`capabilities.filesApi` 这些），不是内存里 `Config` 读出来的那几格。
  *    只有一处按旧版的写法写：定义的 `permissions`（四维各一格），本仓的 `permissionsOf` 认这一种。
  * 2. **谁也不许就地改交进来的那一份。** 要拿去写盘的，一律先拷一份（sdk 这一侧在每一处落地前拷，
@@ -34,7 +34,7 @@ export interface FactoryEndpointDocument {
   readonly apiKey: string;
   readonly baseUrl: string;
   readonly description: string;
-  /** 端点能力位；出厂只有 deepseek 声明了 Files API（缺格 = 不认，`normalize.ts` 只补整体缺失） */
+  /** 端点能力位；出厂只有 deepseek 声明了 Files API（缺格 = 不认） */
   readonly capabilities?: { readonly filesApi: boolean };
   /** 恒定要带的那个 HTTP 头（不是可选项） */
   readonly providerSessionHeader?: string;
@@ -138,13 +138,14 @@ export interface FactoryMcpConfigDocument {
 }
 
 /**
- * 交进根里的那一整套出厂件：四份文件（`config.json` / 默认 Agent / 默认 Sub-Agent / `mcp.json`）。
+ * 交进根里的那一整套出厂件：四份文件（出厂目录三份清单那一份 / 默认 Agent / 默认 Sub-Agent / `mcp.json`）。
  *
- * 一份全新数据根要的就是这四样，四样一起交 —— 分开交的话，「哪一份产地是产品」会重新落到业务那几处
- * 各自判：播种要一份、托管同步要一份、恢复出厂要一份，三处各自缺一格就各自编一格。
+ * 一份全新数据根要的就是这几样，几样一起交 —— 分开交的话，「哪一份产地是产品」会重新落到业务那几处
+ * 各自判：播种要一份、出厂目录要一份、恢复出厂要一份，三处各自缺一格就各自编一格。
  *
- * 同步（`config.json` 与 `agents/<id>.json`）与恢复出厂那几条过程要的正文都从这一份取，所以同一个
- * `App` 里四格必须是同一批：`Config` 的基线、播种写下去的、`config.*.reset` 换回去的，是同一份东西。
+ * 播种（`agents/<id>.json` / `sub-agents/<id>.json` / `mcp.json`）、出厂目录那三份与恢复出厂那几条
+ * 过程要的正文都从这一份取，所以同一个 `App` 里四格必须是同一批：库里那三组的合并、播种写下去的、
+ * `*.reset` 换回去的，是同一份东西。
  */
 export interface FactoryDocuments {
   readonly config: FactoryConfigDocument;

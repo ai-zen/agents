@@ -92,10 +92,10 @@ const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
  * 出厂文本模型：OpenAI 三条、智谱四条、DeepSeek 一条（后五条里的四条带 `primary` 与
  * `defaultParams`），加 OpenCode Go 那十九条（`opencode-go.ts`，按官方 `/models` 生成过一遍）。
  *
- * 这份清单是**出厂托管**的：用户 `config.json` 里凡是指向上面四个端点的模型，每次启动都会被换成
- * 这里的最新定义（改模型名、加档位、加新模型都由发版把它送到老用户手上）。用户自建端点上的模型
- * 一条都不动 —— 那种端点的模型名与窗口代码写不出来。规则实现在 `normalize.ts` 的
- * `syncManagedConfig`。
+ * 这份清单是**出厂目录**：库里只放用户自建（与改过）的那几条，列表读口把两份合成一份 —— 出厂这几条
+ * 在前（按这里的次序），用户那几条在后（`models/catalog.ts` 的 `merged*`）。改模型名、加档位、
+ * 加新模型都由发版把代码这一份换掉就送到用户手上了。用户自建端点上的模型一条都不动 —— 那种端点的
+ * 模型名与窗口代码写不出来。
  */
 const FACTORY_MODELS: readonly FactoryModelDocument[] = [
   {

@@ -1,8 +1,8 @@
 /**
  * 端点那三笔写：增、改、删。规则照旧版
  * `reference/agents/packages/host/src/modules/config/endpoints.ts`（`EndpointService`）逐条搬来，
- * 换的只是「在哪儿写」：旧版写在内存里的 `GeneralConfig` 上，这里交回一份**补丁**，由调用方
- * 交给 `Config.patch()` —— 写盘只有那一个入口（归一化、与磁盘合并、落盘、重读都在它那里）。
+ * 换的只是「在哪儿写」：旧版写在内存里的 `GeneralConfig` 上，这里交回一份**补丁**，由调用方交给
+ * `models/catalog.ts` 的 `writeCatalog` 写到库里（与 `models.ts` 同一个形状）。
  *
  * 三笔各一条口径，都不许在过程里另写一遍：
  *
@@ -13,9 +13,8 @@
  * 2. **端点还挂着模型就不删。** 不自动把那些模型改指到别的端点：跨端点改指等于把请求发去另一家
  *    服务商，那件事由人决定（旧版 `endpoints.ts:118-152`）。图片模型同一条判据 —— 只报模型的话，
  *    删完会留下一条指不到端点的图模，要到人真的去生成图片那一刻才失败。
- * 3. **`capabilities` 可以改，不会被同步盖回去。** `normalize.ts` 只补**整体缺失**那一块，已经
- *    在了的一个字段都不动；端点的出厂同步也只「补缺」，已有的同 id 端点一个字段都不改
- *    （`normalize.ts` 的 `withFactoryEndpoints`）。所以用户改了的地址、钥匙、能力位就是改完的样子。
+ * 3. **`capabilities` 可以改。** 端点那一行就住在库里（改过出厂那一条，库里就是一条覆盖行，
+ *    `models/catalog.ts` 的合并只认 id）；写进去的就是读出来的那一份，没有第二处把它对齐回出厂清单。
  *
  * 这里会出什么错：把「端点没了」与「端点上还挂着东西」混成一次失败 —— 前者是客户端传错了 id，
  * 后者是「先把它们换走或删掉」，两句话对应两个不同的下一步。
@@ -23,12 +22,12 @@
 import { asArray, asRecord, textOf } from "../app/document.js";
 import { HostError } from "../link/hostError.js";
 
-/** 补丁：交给 `Config.patch()` 的那几格 */
+/** 补丁：交给 `writeCatalog` 的那几格 */
 export type ConfigPatch = Readonly<Record<string, unknown>>;
 
 /**
  * `endpoints` 那一格，按行读成对象。不是数组时按空表算（`Config.reload()` 的同一判据：写坏的那一格
- * 在它那里也是空表，两处对同一份文件给出的答案必须一样）。
+ * 在它那里也是空表，两处对同一份文档给出的答案必须一样）。
  */
 function endpointsOf(document: Record<string, unknown>): readonly Record<string, unknown>[] {
   return asArray(document.endpoints).map((row) => asRecord(row));
@@ -49,8 +48,8 @@ function idOf(row: Record<string, unknown>): string | undefined {
  *
  * 不标 `custom`：**端点上没有这一格**。旧版 `EndpointDefinition` 里没有 `custom`，`EndpointService.add`
  * 也只是把给的那一条追加进表；「用户自有」这个标记在图片模型那一行上（`imageModels.ts:38` 写
- * `custom: true`），文本模型那边则是「端点认不认得」（`isCatalogEndpoint`）。端点自己一律留着 ——
- * 出厂同步只补缺、不动已有的行，与它有没有标记无关。
+ * `custom: true`），文本模型那边则是「端点认不认得」（`isCatalogEndpoint`）。端点自己落库就是一条
+ * 用户的行（与出厂同 id 时就是覆盖出厂那一行的覆盖行）。
  */
 export function createEndpoint(
   document: Record<string, unknown>,
@@ -86,9 +85,11 @@ export function createEndpoint(
  * 值不算改（丢掉这一格），给了别的值就拒 —— 说清理由，而不是安静地忽略。
  *
  * 顺带那一手（旧版 `firstKeyDefaultModel`，`endpoints.ts:44-53`）：**第一次**给密钥时，若全局还没有
- * 默认模型，就把这个端点的首要模型（`primary: true`，一个端点最多一条，`normalize.ts` 收敛过）
- * 设成 `defaultModel`。两条都成立才动：这次真的带了非空 `apiKey`（改个名字、换个地址不算「配好了
- * 钥匙」），且配置里还没有默认模型（已经有默认模型的人，配第二家的钥匙不该把他选好的换掉）。
+ * 默认模型，就把这个端点的首要模型（`primary: true`）设成 `defaultModel`。两条都成立才动：这次真的
+ * 带了非空 `apiKey`（改个名字、换个地址不算「配好了钥匙」），且设置里还没有默认模型（已经有默认
+ * 模型的人，配第二家的钥匙不该把他选好的换掉）。同一台端点上标了多条 `primary` 时按清单里靠前的
+ * 那一条（`find` 的第一个）—— 旧版这一位靠启动那一趟的收敛只留一条，那一趟随 `config.json` 一并
+ * 退场了，而这里取的本来就是第一条。
  * 放在这一层而不是客户端：配密钥的入口不止一个，每个入口各写一遍「顺带定个默认模型」迟早漏一个，
  * 而漏掉的表现是「配了密钥还是没模型可用」。
  */
@@ -129,13 +130,9 @@ export function updateEndpoint(
  * 改指默认项那一句是同一个口径 —— 那条能自动改，是因为默认项指着一个已经不在的模型比跨端点更糟；
  * 这里反过来）。
  *
- * **删一条出厂端点会怎样**：走到这里之前那两条判据已经把它拦住了 —— 出厂端点上的模型整份由代码
- * 托管（`normalize.ts` 的 `syncManagedConfig`：出厂端点上的模型每次启动都被换回代码那份），
- * 而模型那一侧不许删（下一片 `config.models.*` 的旧版 `assertUserEndpoint`），于是「先把挂着的删掉」
- * 这条路对出厂端点走不通：实际行为是删不掉。万一它真的被删掉了（模型也被人手工清空过），下一次启动
- * `withFactoryEndpoints` 会把它按出厂定义**补回来**，`apiKey` 留空 —— 表里没有哪一格记着「用户删过
- * 这个 id」，要记住那件事得另加一格，那是另一种决定。所以这里不做「出厂端点不许删」这种额外禁令：
- * 拦它的是挂着的东西，而补回来的是启动那一步。两件事都不在这一层重复一遍。
+ * **出厂端点不走进来**：`models.endpoints.delete` 在调它之前先问 `assertNotFactoryRow` —— 出厂那几条
+ * 住在代码里、库里没有它那一行，没有「删一次」这个动作可做。所以这一层只处理用户自己建的那一条，
+ * 而它也真的能删（库里那一行删了就不再合并进清单）。
  */
 export function removeEndpoint(document: Record<string, unknown>, id: string): ConfigPatch {
   const endpoints = endpointsOf(document);

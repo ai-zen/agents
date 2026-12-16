@@ -3,29 +3,25 @@
  *
  * 规则照旧版 `reference/agents/packages/host/src/modules/config/models.ts`（`ModelService`）与
  * `imageModels.ts`（`ImageModelService`）逐条搬来，换的只是「在哪儿写」：旧版写在内存里的
- * `GeneralConfig` 上，这里交回一份**补丁**，由调用方交给 `Config.patch()` —— 写盘只有那一个入口
- * （归一化、与磁盘合并、落盘、重读都在它那里），与 `endpoints.ts` 同一个形状。
+ * `GeneralConfig` 上，这里交回一份**补丁**，由调用方交给 `models/catalog.ts` 的 `writeCatalog`
+ * 写到库里（与 `endpoints.ts` 同一个形状）。
  *
  * ## 归属：文本模型看端点，图片模型看行
  *
- * 这两套判据不是两种口味，是两件不同的事（`normalize.ts` 文件头写的就是这一对）：
+ * 这两套判据不是两种口味，是两件不同的事：
  *
  * - **文本模型**的事实（线上名、族、窗口、模态、档位）只有代码知道，所以出厂端点上的那些整份由
  *   代码给，用户不能增、改、删（`model-on-catalog-endpoint`）；自建端点上的模型是用户的，那种端点
  *   的模型名与窗口代码写不出来。归属记在**端点**上，不是一个能勾的标记。
  * - **图片模型**没有「代码才知道的事实」（名字、端点、默认尺寸与质量都填得出来），但它仍然值得由
- *   发版维护，所以归属记在**行**上（`custom: true`）。出厂那几条谁都不许删（删了下次启动
- *   `syncManagedConfig` 会把整份清单播回来 —— 用户看到的是「删了它自己又回来了」），改一下就归
- *   用户（改完随便删）。
+ *   发版维护，所以归属记在**行**上（`custom: true`）。出厂那几条谁都不许删（它们在代码里、库里没
+ *   有它那一行，`models/catalog.ts` 的 `assertNotFactoryRow`），改一下就归用户（改完随便删）。
  *
- * ## 每一笔写完之后必须是「同步的不动点」
+ * ## 这一层不管磁盘
  *
- * `Config.patch()` 里跑的是 `normalizeConfig`，**不跑** `syncManagedConfig`（那是启动那一步的事，
- * `bootstrap.ts` 的 `ensureConfig`）。所以这一层每写出的一份，都必须已经是「`normalizeConfig` +
- * `syncManagedConfig` 再跑一遍不会变」的那一份 —— 否则用户改一次、重启就变，而界面上不会说一句。
- * 两条具体后果写在各笔的注释里：端点入口不许指到出厂端点上去（`syncManagedConfig` 会把那一行并回
- * 代码那一份），被清空的 `defaultMigrationModel` / `defaultImageModel` 直接写成出厂默认
- * （`normalize.ts` 的 `resolveDefault` 下一次启动就会这么补）。
+ * 它只算「改完这一份应该长什么样」，写盘与写库是 `writeCatalog` 的事 —— 盘上那份 `config.json`
+ * 这一代不读也不写（TRD §18.6）。所以这里只管每一笔自己那些规矩，没有「写完还要与启动同步对齐
+ * 一遍」这一层。
  *
  * ## 这里会出什么错
  *
@@ -46,7 +42,7 @@ import type { ConfigPatch } from "./endpoints.js";
 
 /**
  * `models` / `imageModels` 那一格，按行读成对象。不是数组时按空表算（`Config.reload()` 与
- * `normalize.ts` 的同一判据：写坏的那一格在那里也是空表，三处对同一份文件给出的答案必须一样）。
+ * `models/catalog.ts` 的同一判据：三处对同一份文档给出的答案必须一样）。
  */
 function rowsOf(value: unknown): readonly Record<string, unknown>[] {
   return asArray(value).map((row) => asRecord(row));
@@ -63,8 +59,7 @@ function endpointIdOf(row: Record<string, unknown>): string | undefined {
 }
 
 /**
- * 这个端点是不是出厂清单里的那一个（旧版 SDK 导出的 `isCatalogEndpoint`，本仓的定义在
- * `normalize.ts` 的 `syncedModels` 里，那边是就地拼的一个 `Set`）。
+ * 这个端点是不是出厂清单里的那一个（旧版 SDK 导出的 `isCatalogEndpoint`）。
  *
  * 判据是「出厂清单里有没有这个 id」，不是一个可以勾的标记：自建端点上的文本模型是用户的。
  */
@@ -89,16 +84,17 @@ function hasEndpoint(document: Record<string, unknown>, endpointId: string | und
  *
  * 三道门槛，照旧版 `ModelService.add`（`models.ts:37-56`）的次序：
  *
- * 1. **端点得是用户自己的**（`assertUserEndpoint`）：出厂端点上的模型由代码提供，写进去等于改一份
- *    会随发版覆盖掉的副本 —— 而且下一次启动 `syncManagedConfig` 就把它换回去了。
+ * 1. **端点得是用户自己的**（`assertUserEndpoint`）：出厂端点上的模型由代码给（`TRD.md` §18.6 的出厂
+ *    目录），写一条进去就是库里多一条与代码争同一台端点的模型。
  * 2. **id 不许撞**：id 是默认项与会话行引用它的方式，重名之后「引用的是哪一条」变成看谁赢 —— 那种
  *    配置不报错，只是让某一段会话悄悄换了个模型。
  * 3. **写进去之后发得出去**（`assertTextModelWritable`）：端点存在、档位都是内核那张表里的。
  *
  * `primary`（一个端点最多一条）**不在这里处置**：这一位按清单里靠前的那条为准
- * （旧版 `types/index.ts:132`），收敛在 `normalizeConfig` 的那一趟（`normalize.ts` 的
- * `convergedPrimaries`）。所以在一台已经有首要模型的端点上再建一条 `primary: true`，新来的这一条会
- * 安静地失掉这一位 —— 旧版同样如此（只是那一次发生在读的一侧），两处不由这里另立一套。
+ * （旧版 `types/index.ts:132`）—— 读它的一方就是这么取的（`endpoints.ts` 的 `firstKeyDefaultModel`
+ * 用的是 `find` 的第一个）。旧版靠启动那一趟把多余的 `primary` 去掉，那一趟随 `config.json` 一并
+ * 退场了。所以在一台已经有首要模型的端点上再建一条 `primary: true`，两条都写着这一位，而生效的是
+ * 靠前那一条 —— 旧版同样如此，两处不由这里另立一套。
  */
 export function createModel(
   factory: FactoryConfigDocument,
@@ -135,10 +131,9 @@ export function createModel(
  * 改一条文本模型：`change` 里给出的那几格盖到原来那条上，其余原样留着。
  *
  * 旧版 `ModelService.update`（`models.ts:58-72`）只拦「这一条本身在出厂端点上」；这里多拦一条
- * **改指到出厂端点**（`assertUserEndpoint` 也问一遍 `change.endpointId`）。不是加新规矩，是把旧版
- * 那一格补成它自己的口径：改指到出厂端点上的那一行，下一次启动会被 `syncManagedConfig` 并回代码
- * 那一份（那一位判据只看 `endpointId` 在不在出厂清单里），于是「改完重启就没了」。自建端点之间改指
- * 照旧随便改。
+ * **改指到出厂端点**（`assertUserEndpoint` 也问一遍 `change.endpointId`）：「挂在出厂端点上的模型
+ * 由代码给」这一条规矩不因从哪个入口进去而变 —— 新建时拦的那一句，改指时同样要拦。自建端点之间
+ * 改指照旧随便改。
  *
  * `id` 不在可改的那几格里（旧版入参类型就是 `Partial<Omit<ModelDefinition, "id">>`，这里在运行期也
  * 守住 —— 线上那一层是宽松形状，类型挡不住真发过来的一格 `id`）：改它等于让所有指着它的默认项与
@@ -172,17 +167,17 @@ export function updateModel(
 /**
  * 删一条文本模型。
  *
- * 出厂端点上的模型不删（旧版 `models.ts:74-79`）：它们是代码给的，删了下次启动就回来。
+ * 删除出厂端点上的模型不删（旧版 `models.ts:74-79`）：它们是代码给的，库里没有它们那一行
+ * （`models/catalog.ts` 的 `assertNotFactoryRow` 在这一笔之前就把它们拦住了）。
  *
  * 默认项那三格**当场改指**，不等下一次启动：默认项指着一个已经不在的模型，比「改指到同端点另一条」
  * 糟得多 —— 下一次建会话会在解析模型那一步失败，而界面上看不出原因。三条规则：
  *
  * - `defaultModel` / `namingModel` 改指同端点剩余的第一条，一条不剩就清掉（旧版 `redirect`）。
- *   跨端点改指不做：那等于把请求发去另一家服务商，那件事由人决定。这两格 `syncManagedConfig` 不碰
- *   （`normalize.ts` 文件头写了为什么不碰），所以清掉就是清掉 —— 五个键里少一格是稳定状态。
- * - `defaultMigrationModel` 是例外：下一次启动 `syncManagedConfig` 会给它补上出厂默认
- *   （`normalize.ts` 的 `resolveDefault`），于是「清掉」在盘上活不过一次重启。这里直接写出厂默认，
- *   写进去的就是同步之后的样子（旧版写的是空，重启之后变成出厂默认 —— 同一个终点，晚一步）。
+ *   跨端点改指不做：那等于把请求发去另一家服务商，那件事由人决定。清掉就是清掉 —— 五个键里少一格
+ *   是稳定状态（`app.settings` 把空着读成登记里那个默认）。
+ * - `defaultMigrationModel` 是例外：一条不剩时写成**出厂默认**（`factory.defaultMigrationModel`），
+ *   不写空 —— 旧版写空，重启后由同步补成出厂默认（同一个终点，晚一步）；那一份同步没了，终点留在这里。
  */
 export function removeModel(
   factory: FactoryConfigDocument,
@@ -221,11 +216,10 @@ export function removeModel(
  * 出厂那二十七条全都落在出厂端点上、出厂端点上的模型又不许改，于是旧版那一条判据把这条路整条堵死：
  * 除了一只手改过的 `config.json`，永远没有一条「改过的出厂模型」可以恢复。这一版按它自己的道理读：
  *
- * - **这一条在出厂端点上**（正常情形，用户手改 `config.json` 之后还没重启）→ 换回代码那一份，正是
- *   「恢复出厂」要的那个东西；
- * - **这一条不在出厂端点上**（手改过的配置里，出厂 id 落在自建端点上）→ 拒。换回出厂那份等于把这一
- *   行搬到出厂端点上去，而那里的模型由代码提供：下一次启动会把它并掉（`syncManagedConfig`），写进去
- *   的东西活不过一次重启；
+ * - **这一条在出厂端点上**→ 换回代码那一份，正是「恢复出厂」要的那个东西（库里那条覆盖行回到
+ *   与出厂一模一样，`writeCatalog` 就不再给库里留它 —— 露出来的就是出厂那一条）；
+ * - **这一条不在出厂端点上**（库里那条覆盖行把出厂 id 挂在自建端点上）→ 拒。换回出厂那份等于把这一
+ *   行搬到出厂端点上去，与 `assertUserEndpoint` 拦的是同一件事（那一台的模型由代码给）；
  * - **这一条不在出厂清单里**（用户自己加的那条）→ 拒（`model-not-in-catalog`）。旧版同一条口径
  *   （`models.ts:112-119` 的 `not_found`）：没有「出厂」可言的东西谈不上恢复；想删就删，想改就改。
  */
@@ -252,7 +246,7 @@ export function resetModel(
     throw new HostError(
       "invalid-params",
       "model-reset-endpoint-mismatch",
-      `模型「${id}」现在挂在端点「${endpointIdOf(found) ?? ""}」上，出厂定义把它放在「${String(definition.endpointId)}」：恢复会把它挪到一个模型由代码提供的端点上，下一次启动会再把它丢掉`,
+      `模型「${id}」现在挂在端点「${endpointIdOf(found) ?? ""}」上，出厂定义把它放在「${String(definition.endpointId)}」：恢复会把它挪到一个模型由代码提供的端点上`,
       { entity: "model", modelId: id, endpointId: endpointIdOf(found) },
     );
   }
@@ -269,8 +263,8 @@ export function resetModel(
  * 新建一条图片模型，并把它标成用户自有（`custom: true`）。
  *
  * 标这一位的是宿主，不是调用方（旧版 `imageModels.ts:38`）：同 id 的出厂条目已在上面被拒掉了，显式
- * 标上是为了「id 恰好与将来出厂新增的那条撞名」时不被 `syncManagedConfig` 静默接管 —— 归属是写这一
- * 笔的时候定下的，不是提交上来的那一格数据说了算。
+ * 标上是为了「id 恰好与将来出厂新增的那条撞名」时这一行仍然算用户的 —— `writeCatalog` 靠它区分
+ * 「库里那一条是覆盖行、还是我自己的」，归属是写这一笔的时候定下的，不是提交上来的那一格数据说了算。
  */
 export function createImageModel(
   document: Record<string, unknown>,
@@ -305,9 +299,9 @@ export function createImageModel(
  * 改一条图片模型：改完这一条就是用户的（`custom: true` 在同一笔里置上，旧版
  * `imageModels.ts:57`）。
  *
- * 置这一位是「改了就归你」的兑现：出厂那几条从此不再被 `syncManagedConfig` 覆盖（`reset` 才交
- * 回去）。入参里带 `custom: false` 也照置 `true` —— 那一格说的是「这一行现在归谁」，由写这一笔的
- * 那个人定义，不由提交上来的数据定义。
+ * 置这一位是「改了就归你」的兑现：出厂那几条从此算你的覆盖行，`reset` 才交回出厂那一份。入参里带
+ * `custom: false` 也照置 `true` —— 那一格说的是「这一行现在归谁」，由写这一笔的那个人定义，不由
+ * 提交上来的数据定义。
  */
 export function updateImageModel(
   document: Record<string, unknown>,
@@ -334,17 +328,12 @@ export function updateImageModel(
  *
  * 为什么出厂那几条不许删（旧版 `imageModels.ts:126-140` 的 `assertNotFactoryManaged`）：那是产品
  * 上的分工 —— 出厂带的几条摆在那儿是「先用这个」，不想要就别选它；要留自己那一份就改它（改一下就
- * 归用户，改完随便删）。
- *
- * 旧版给这条禁令写的理由是「删了它下一次启动会自己回来」。**那句话只在 `imageModels` 整格缺席时
- * 成立**（`normalize.ts` 的 `syncedImageModels`：不是数组时才落在出厂三条上），正常删一条留下的是
- * 一个不含它的数组，同步照原样带回去，不会回来。不回来的代价是另一件事：`defaultImageModel` 的兜底
- * 是个**常量**（`normalize.ts` 的 `resolveDefault`），删掉了它，下一次启动那一格仍然写着那个已经不
- * 在的 id。禁令照旧版保留，理由按上面这条写 —— 一句话得对得上代码。
+ * 归用户，改完随便删）。这一条在新形状下是真的：出厂那几条住在代码里、库里没有它们那一行，删也
+ * 没有可删的东西（`models/catalog.ts` 的 `assertNotFactoryRow` 另外再拦一道）。
  *
  * `defaultImageModel` 指着它时当场改指同端点剩余的第一条，一条不剩就改指**出厂默认**（旧版写的是
- * 清空）：`syncManagedConfig` 下一次启动会给这一格补上出厂默认（同上 `resolveDefault`），写空的活
- * 不过一次重启 —— 写进去的就是同步之后的样子。
+ * 清空）：空着的那一格读出来就是登记里那个默认，而写上出厂默认让这一次写入的结果自己就是完整的
+ * （旧版写空、重启之后被同步成出厂默认 —— 同一个终点，晚一步）。
  */
 export function removeImageModel(
   factory: FactoryConfigDocument,
