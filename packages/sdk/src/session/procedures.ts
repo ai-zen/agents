@@ -373,7 +373,8 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionWireRowOf(app.rows.claims("session"), 
+        session: sessionWireRowOf(
+          app.rows.claims("session"),
           app.sessions.create(agentId === undefined ? { workspaceId } : { workspaceId, agentId }),
         ),
       };
@@ -395,7 +396,8 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionWireRowOf(app.rows.claims("session"), 
+        session: sessionWireRowOf(
+          app.rows.claims("session"),
           app.sessions.patch(sessionId, { name: trimmed, nameSource: "user" }),
         ),
       };
@@ -409,7 +411,8 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     "session.pin": ({ sessionId, pinned }) => {
       const row = app.sessions.row(sessionId);
       return {
-        session: sessionWireRowOf(app.rows.claims("session"), 
+        session: sessionWireRowOf(
+          app.rows.claims("session"),
           app.sessions.patch(sessionId, { pinned: pinned ?? !(row?.pinned ?? false) }),
         ),
       };
@@ -433,7 +436,8 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        session: sessionWireRowOf(app.rows.claims("session"), 
+        session: sessionWireRowOf(
+          app.rows.claims("session"),
           await app.sessions.setModel(
             sessionId,
             modelId === undefined ? { thinkingLevel: wanted } : { modelId, thinkingLevel: wanted },
