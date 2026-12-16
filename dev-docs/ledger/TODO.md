@@ -14,6 +14,10 @@
 
 > **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
 >
+> **2026-12-17 凌晨：第 12 条（缺陷：系统提示词现读）修完删。** 提交 `agents` `efa568a8`（`messages` 改挂加 `keep`：换手时头部那几条留在原会话）＋ `fd616b83`（系统提示词落进会话历史）、`cli` `fcf6db9`（两条期望跟改）。**落点**：`session/prompt.ts`（`promptMessages` / `isPromptRow` / `promptHeadCountOf` / `promptCopyOf`，来源标签「助手定义」）；`Sessions.create` 那一刻把 `definitions.promptOf()` 那几条逐条落库、**再**写用户级记忆那条（模板在前、记忆在后）；`Session` 的 `template` 参数与 `templateCount` 退场，头部一律从 `restoreHistory()` 读；`bootstrap` 不再用 `refresh()` 交回的提示词铺记忆（`refresh()` 留着只为权限与 `modelId`）；`definition/reload.ts` 头注改口、通知句加「新的提示词只对之后新开的会话生效，这一段的提示词不变」（中英各两条）；`handoff/Swap.commitSwap` 用 `reassign(…, { keep })` 留头部、给存档会话写一份头部拷贝。**判据**（`session/prompt.test.ts` 三条）：① 改定义前后整段历史逐字节相同、请求体开头照旧；② 真 sqlite 换 `App` 重启且盘上定义已改新句、头部逐字节相同；③ 新会话拿新定义。反向验证（去掉注入）三条全红。读数：`pnpm test` 退出 0（sdk 53 文件 269 条）、契约快照五张表逐条相同、`cli` `pnpm test:all` 退出 0。
+>
+> **留给后面的一格（已裁，不做）**：老数据根里那三段的会话（4 / 883 / 1493 条消息）**账上没有头部行** → 唤醒后没有 system 提示词。**不补迁移** —— 往前插几条 system 就是篡改已发出去的历史（硬规矩 9），也与 `prd/01-decisions.md` 1.9「不迁移旧数据」同向。要它们有提示词，正路是**交接一次**或**新开一段**。
+>
 > **2026-12-17 凌晨：第 5 条（用户级记忆）做完删。** 提交 `agents` `f99fc7a8`（`session/memory.ts` 新 ＋ `Sessions.ts` / `handoff/Swap.ts` / `host/paths.ts` / `app/App.ts`）、`cli` `c3c8c13`（三条期望跟改：那一句现在**落库**）。**口径**（`.ai-zen/pm-reports/memory-plan.md`）：`<数据根>/v2/memory/memory.md` 一份、只有一层；**只在新会话注入一次**（`Sessions.create` 那一刻、`lineage === null`）与**交接那一趟再注一次**；那一条是 `role: system` / `hidden` / 来源 `{kind:"system", label:"记忆"}`；**不注入 `child` / `one-shot` / `subagent`**（仓主：子会话对主会话负责、任务目标本就明确，硬注入反而干扰执行）；4096 在注入那一刻判并明说截断；文件不在也注入用法说明（不创建文件）；子文件只给路径；不从历史蒸馏。文书：`prd/16-memory.md`（第四部分第 12 册）＋ `TRD.md` §20。**没做完**：交接那一条用例是直接调 `commitSwap`，没有跑完整趟换手编排（sdk 里今天没有一条用例真跑过换手编排）。
 >
 > **2026-12-17 凌晨：第 3 条（中转服务器）做完删。** 设计 `.ai-zen/pm-reports/relay-design.md`、施工单 `relay-plan.md`、回报 `relay-impl.md`；提交 `agents` `7feb0603`（24 文件 `+2124/−32`，含新包 `packages/relay`）。**形态**：盲管道（不解析 tRPC、不落任何东西、不排不缓冲）＋ 宿主主动连出 ＋ 一条控制连接与每客户端一条数据连接（按需回拨、数据面零帧头）；客户端只换地址 `wss://<relay>/h/<hostId>`，**`cli` 一行不改**。**谁认谁**：宿主→中转预共享 `hostKey`（人放 `<数据根>/v2/run/relay.key`，最短 32 位）；路由键 `hostId`（`--relay-id` 或首次连出生成 `v2/run/relay-id`）；同 `hostId` 新连接顶旧连接（`4001`）；客户端→宿主照旧用令牌，**中转不验客户端**；两个文件都不进 `settings.json`。**wss 规则**：公网只 `wss://`，只有回环允许 `ws://`。**那几个数**：端口 8787、心跳 5 s／判死 3 s、`hello` 超时 5 s、待配对 10 s、重连 250 ms→5 s、顶号码 4001（常量在 `packages/relay/src/protocol.ts` 旁）。**不做**：连接数上限、端到端加密、多路复用；**信任边界照实写**：中转看得到全部明文，是可信环节。**宿主那一层**：`server/ws.ts` 用 `getWSConnectionHandler` 建一次处理器，本地端口与新增 `Serving.accept(socket)` 共用同一个门（冻结的东西只加不改）。**验收** `packages/sdk/test/e2e-relay.test.ts` 两条（一轮真对话；中转 `SIGKILL` → `connection_lost` → 同端口重启 → 同一宿主自己回来 → 同一段会话再跑一轮），进默认套件，根 `pnpm test` 次序加了 `build-relay`。文书：`TRD.md` 新增 **§19 中转**（`fc012a6a`）。
@@ -96,17 +100,6 @@ diff 出一段、作为一条新消息追加在 `messages` 尾部**；模型从�
 **逐字节相同**、`messages` 尾部多了一条 diff 消息；② 新会话没有历史时直接发当前那一份，不带 diff。
 **边界**：不改 `ChatRequest` 的形状；不动「出网前按字段白名单重建」那一条；不为它开线上过程（模型看到的是消息）。
 
-### 12.（缺陷，优先）系统提示词是现读的 —— 必须严格以历史为准
-
-**现在**：定义里的提示词**不进库**，造执行体那一刻 `Sessions.bootstrap` 现读定义、把它铺在记忆最前面（`Session.ts:260`「模板不进库：它每次唤醒现读现铺」、`Sessions.ts:1453`、`Session.ts:991` 那句还写着「那几条 system 落库之后重启时会与『再铺一遍』重复」）。所以一段会话的头部不属于这段的历史，它属于「那份定义文件这一刻的内容」；改定义触发重装（`definition/reload.ts`）之后，正在跑的会话头部就被换掉。
-
-**要变成**（仓主 2026-12-17 的判词）：**必须严格以历史为准，不得篡改任何已发出去的历史** —— 篡改历史就是破掉前缀缓存、让用户为同一段上下文重复付钱。
-- 会话创建那一刻，把定义里那几条（模板）**逐条落进历史**（与用户级记忆注入同一处、同一手法，次序：模板在前、记忆那条在后）；
-- `Session` 的 `template` 构造参数退场；`bootstrap` 不再现读定义来铺；
-- 唤醒 / 重启 / 重开这一段，头部一律从历史读；
-- **改定义只影响之后新开的会话**；已在跑的会话头部一个字不动。（`prd/01-decisions.md` 1.4 那句「改助手定义的影响面是所有用这个助手的会话」要**改口** —— 仓主已拍，PM 落。）
-
-**怎么算做完**：三条用例（① 同一段会话：改定义前后头部 system 消息逐字节不变；② 重启宿主之后同一段会话的头部与重启前逐字节相同；③ 新开的会话拿到新定义）＋ `pnpm test` / `tsc` / 契约快照 / `cli` 的 `pnpm test:all` 全绿。
 
 ---
 
