@@ -180,8 +180,8 @@
 | §10-1 形状声明成 zod，类型从 schema 推 | `HostApi` 那一份 | `api/Procedures.ts` 的 `procedure({ kind, input, output })` + `HandlersOf<T>` 从表推出 | 符合 | — |
 | §10-2 线上名字、入参、出参只写在过程表里 | 路由器与 `connectHostApi` 都从表派生，不各写一遍名字 | `server/trpc.ts` 的 `mergeProcedures`；`server-client/hostApi.ts` 的 `hostApiOf` | 符合 | — |
 | §10-3 客户端是 `server-client` 子路径，没有 `packages/agents-client` | — | `packages/sdk/src/server-client/`（`connectHostApi` / `ClientError` / `ensureHost`）；`ls packages/` 只有三个包 | 符合 | — |
-| §10-4 两张表（核心表 / 模块表） | 交接与防护那四条在模块表里，客户端靠快照知道装了哪些 | 模块表：`app/Routes.ts` 的 `register(table, handlers)` + `server/trpc.ts:127` 的 `mergeProcedures`，今天 5 + 3 条 —— 交接 4（`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`，`plugins/handoff/index.ts:126`）、防护 1（`session.updateThresholds`，`plugins/guard/index.ts:48`）、MCP 3（`config.mcp.list` / `config.mcp.update` / `config.mcp.delete`，`plugins/mcp/index.ts:38`）；核心表 64 条（`asset` 3 / `config` 6（`config.agents.*`）/ `form` 2 / `host` 3 / `models` 14 / `notice` 3 / `runtime` 1 / `search` 2 / `session` 22 / `settings` 2 / `workspace` 6），里面一条 `handoff.*`、`session.updateThresholds`、`session.updateAutoHandoff`、`config.mcp.*` 都没有（那三条的说明已从核心表挪走，`api/coreProcedures.ts:21-23`）；快照：`host.initialize` 报 `procedureNames()`（核心表键 + 每张登记表键，`api/coreProcedures.ts:162-167`）与 `app.modules.names()`。**四张模块表都从 SDK 出口转出**（`packages/sdk/src/index.ts`）：`handoffProcedures` / `guardProcedures` / `mcpProcedures` / `upgradesProcedures`，各连它那组 `*Handlers` 一起（与那两处原本的写法同一份）；客户端靠 `connectHostApi(url, options, [那一张])` 把表交给调用口，所以转不出去的表等于「装了也调不到」（上一版只转了交接与升级两张，防护那 1 条与 MCP 那 3 条就是这种情况） | 符合 | — |
-| §10-5 核心表的条数 | 64 条过程 + 一条订阅 + 六个变体（`TRD.md` §10，2026-12-16 的读数） | 核心表 64 条过程（`asset` 3 / `config` 6（`config.agents.*`）/ `form` 2 / `host` 3 / `models` 14 / `notice` 3 / `runtime` 1 / `search` 2 / `session` 22 / `settings` 2 / `workspace` 6）；模块表 5 + 3 + 1 条（交接 4：`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`；防护 1：`session.updateThresholds`；MCP 3：`config.mcp.list` / `config.mcp.update` / `config.mcp.delete`；升级 1：`host.upgrade`）；订阅两条（`session.update` / `session.watch`，`session/procedures.ts:326` 与 `:343`）；`_` 变体九个 | 部分 | 过程那一格对上了（64 对 64：设置那一期摘掉 14 条 `config.*`，换进 `settings.*` 两条与 `models.*` 十四只）；还差两样：订阅 2 对 1、变体 9 对 6（第三节第 4 条） |
+| §10-4 两张表（核心表 / 模块表） | 交接与防护那四条在模块表里，客户端靠快照知道装了哪些 | 模块表：`app/Routes.ts` 的 `register(table, handlers)` + `server/trpc.ts:127` 的 `mergeProcedures`，今天 5 + 3 条 —— 交接 4（`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`，`plugins/handoff/index.ts:126`）、防护 1（`session.updateThresholds`，`plugins/guard/index.ts:48`）、MCP 3（`config.mcp.list` / `config.mcp.update` / `config.mcp.delete`，`plugins/mcp/index.ts:38`）；核心表 66 条（`asset` 3 / `config` 6（`config.agents.*`）/ `form` 2 / `host` 3 / `models` 14 / `notice` 3 / `plugins` 2 / `runtime` 1 / `search` 2 / `session` 22 / `settings` 2 / `workspace` 6），里面一条 `handoff.*`、`session.updateThresholds`、`session.updateAutoHandoff`、`config.mcp.*` 都没有（那三条的说明已从核心表挪走，`api/coreProcedures.ts:21-23`）；快照：`host.initialize` 报 `procedureNames()`（核心表键 + 每张登记表键，`api/coreProcedures.ts:162-167`）与 `app.modules.names()`。**四张模块表都从 SDK 出口转出**（`packages/sdk/src/index.ts`）：`handoffProcedures` / `guardProcedures` / `mcpProcedures` / `upgradesProcedures`，各连它那组 `*Handlers` 一起（与那两处原本的写法同一份）；客户端靠 `connectHostApi(url, options, [那一张])` 把表交给调用口，所以转不出去的表等于「装了也调不到」（上一版只转了交接与升级两张，防护那 1 条与 MCP 那 3 条就是这种情况） | 符合 | — |
+| §10-5 核心表的条数 | 66 条过程 + 一条订阅 + 六个变体（`TRD.md` §10，2026-12-16 的读数） | 核心表 66 条过程（`asset` 3 / `config` 6（`config.agents.*`）/ `form` 2 / `host` 3 / `models` 14 / `notice` 3 / `plugins` 2 / `runtime` 1 / `search` 2 / `session` 22 / `settings` 2 / `workspace` 6）；模块表 5 + 3 + 1 条（交接 4：`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`；防护 1：`session.updateThresholds`；MCP 3：`config.mcp.list` / `config.mcp.update` / `config.mcp.delete`；升级 1：`host.upgrade`）；订阅两条（`session.update` / `session.watch`，`session/procedures.ts:326` 与 `:343`）；`_` 变体九个 | 部分 | 过程那一格对上了（66 对 66：设置那一期摘掉 14 条 `config.*`，换进 `settings.*` 两条与 `models.*` 十四只；用户插件那一域再添 `plugins.list` / `plugins.setEnabled`）；还差两样：订阅 2 对 1、变体 9 对 6（第三节第 4 条） |
 | §10-6 三层分工 | 客户端一直在、`packages/host` 只是预装、`sdk` 用户选装 | `packages/host/src/index.ts:79-98` 的 `PRODUCT_PLUGINS` 是十二颗插件包（十三项装配 —— `plugins/mcp/` 那一颗拆成 `mcp` 模块与 `mcpServers` 来源），`:117` 那个 `for` 循环逐颗 `app.install`；`App` 自己一个插件都不装。第十三颗 `upgrades` 不在清单里，由 `runHostCli` 在装配现场装（`packages/host/src/cli.ts:394` 的 `app.install(upgrades({ requestExit: … }))`）—— 它要的是**这个进程**的退出能力（`process.exit`），那一样东西不是「这一份产品预装什么」那条决定，只在装配现场拿得到 | 符合 | — |
 | §10-7 过线那一刻的校验只有一处 | 入参与出参的 schema；形状属于别的层时用 `borrowedSchema<T>()` | `api/Procedures.ts` 的 `borrowedSchema`；`mcp/procedures.ts`、`session/procedures.ts` 都用它放行内核那份形状 | 符合 | — |
 | §10-8 错误两套 | 域错误带 `reason`、跨线折成 `HostError`、客户端折成 `ClientError` | `link/hostError.ts` 的 `HostError(category, code, message, details?)`；`server/trpc.ts` 的 `errorFormatter` 与「每一条过程都挂」的 `gate`；`server-client/errors.ts` 的 `ClientError` | 部分 | 分层这三段都在；分类只有七个（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`），TRD 附录 B 那八个里还剩三个不在（见附录 B-2）；`auth` 这一分类现在有来路了（`unauthorized`，见 B-2） |
@@ -288,7 +288,7 @@
 按影响排。今天的十五条「不符」与一条「未实现」都在这里；有几条标着「已落」的是这一轮刚翻掉的，留着对走向：
 
 1. **§9-2 五个模块全挂上了 —— 已落（原先判的是「部分」）。** `app.modules.names()` 是 `["tasks", "mcp", "handoff", "guard", "upgrades"]`；`crash` 按 §9 的表本来就「提供：—」；`tasks` 是表外的新名字（第三节第 15 条）。
-2. **§10-5 条数与 TRD 差两样 —— 部分（2026-12-16 重判）。** 核心表 **64** 条过程（设置那一期摘掉 14 条 `config.*`、换进 `settings.*` 两条与 `models.*` 十四只，`TRD.md` §10 那个读数也已同步成 64）；模块表 5 + 3 + 1 条（交接 4 + 防护 1 + MCP 3 + 升级 1）；仍差两样：两条订阅对一条、九个 `_` 变体对六个。
+2. **§10-5 条数与 TRD 差两样 —— 部分（2026-12-16 重判）。** 核心表 **66** 条过程（设置那一期摘掉 14 条 `config.*`、换进 `settings.*` 两条与 `models.*` 十四只；用户插件那一域再添 `plugins.list` / `plugins.setEnabled` 两条，`TRD.md` §10 那个读数已同步成 66）；模块表 5 + 3 + 1 条（交接 4 + 防护 1 + MCP 3 + 升级 1）；仍差两样：两条订阅对一条、九个 `_` 变体对六个。
 3. **§10-4 / §9-4 模块表四组 —— 已落。** 交接 4 + 防护 1 + MCP 3 + 升级 1 = 9 条，核心表里一条模块过程都不剩；`host.upgrade` 也跟着搬进去了。
 4. **§9-6 / §16-3 核心代码里出现模块名 —— 部分。** 袋子那一半清了：`SessionPatch` 上那一格收成通用的 `ext?: { key, changes }`（`session/Sessions.ts:124-134`），核心不再知道袋名；`Session.handoffGate` 与那四个 import 也都没了。剩下的在会话域的状态机上：`beginHandoff` / `endHandoff` / `cancelHandoff`（`:332` / `:351` / `:361`）、`handoff-in-progress` 那条拒因码（`:336`）与 `session/updates.ts:259` 的 `_handoff` 那一片。
 5. **§3.1-1 域表两格不存在 —— 不符。** `search` / `translator` 没有域对象（`credentials` 已有）；`mcp` / `mcpConnections` 那一半这一轮已经搬进模块，不再是差。
@@ -314,7 +314,7 @@
 1. **§1.1 的判据与 §3.2 互斥。** §1.1 说「链不到就是根缺一格」；§3.2 说「没有 `clock`、`ids`、`log`、`fetch`、`serve` 这几格」。两句同时成立不了：要么把那六处 `fetch`、各处的 `Date.now()` 与 `generateMessageId()` 收成根上的格，要么「必须能链到」要收窄。
 2. **§1.2 的奥卡姆与 §6.1 / §14 第二步互斥。** 五个口里 `provide` 接上三颗（`handoff` / `guard` / `tasks`）、`routes.register` 一个产品消费者（`handoff` 那三条）、`events` 一个订阅者（`crash`）。「一个消费者算不算有人用」按 §1.2 该删、按 §6.1 该留。
 3. **§6.1 那张口表少一行 `rows.claim`。** 代码里今天有五个口（`pipeline` / `on` / `provide` / `routes.register` / `rows.claim`，`app/Rows.ts:4-7` 自己写着「插件第五个口」），TRD §6.1 的表是四行；`Rows` 那一格也不在 §3.1 的登记表六格里。
-4. **§10「64 条过程 + 一条订阅 + 六个变体」（2026-12-16 起 TRD 的读数）。** 今天核心表 64 条过程（`asset` 3 / `config` 6（`config.agents.*`）/ `form` 2 / `host` 3 / `models` 14 / `notice` 3 / `runtime` 1 / `search` 2 / `session` 22 / `settings` 2 / `workspace` 6）、模块表 9 条（交接 4 + 防护 1 + MCP 3 + 升级 1）、两条订阅（`session.update` / `session.watch`）、九个 `_` 变体（`_message_removed` / `_notice` / `_handoff` / `_request_open` / `_subagent` / `_inbox` / `_paused` / `_session` / `_form`）。过程那一格对上了；订阅与变体仍是两对一、九对六。TRD 后一句「新增的两个变体以 `_` 开头」也已经不是两个。
+4. **§10「66 条过程 + 一条订阅 + 六个变体」（2026-12-16 起 TRD 的读数）。** 今天核心表 66 条过程（`asset` 3 / `config` 6（`config.agents.*`）/ `form` 2 / `host` 3 / `models` 14 / `notice` 3 / `plugins` 2 / `runtime` 1 / `search` 2 / `session` 22 / `settings` 2 / `workspace` 6）、模块表 9 条（交接 4 + 防护 1 + MCP 3 + 升级 1）、两条订阅（`session.update` / `session.watch`）、九个 `_` 变体（`_message_removed` / `_notice` / `_handoff` / `_request_open` / `_subagent` / `_inbox` / `_paused` / `_session` / `_form`）。过程那一格对上了；订阅与变体仍是两对一、九对六。TRD 后一句「新增的两个变体以 `_` 开头」也已经不是两个。
 5. **§5.1 的 `Source` 接口清单少一格。** TRD 列四格；代码有第五格可选 `forget?(cwd)`（`workspace/Sources.ts:35-47`），而 §5.4 正文又要求「先 `forget` 再 `discover`」。仓主 2026-12-14 已裁定「以实际需要为主」，这一格按实际需要留着 —— 这一条按裁定判符合，这里只记清单少一格。
 6. **§4.2 的 `InboxRow` / `CredentialRow`。** 收件箱那一行叫 `InboxEntry`（`store/Store.ts:58`），`InboxRow` 这个名字不存在；`CredentialRow` 在（`credential/records.ts:25`），那一组也有契约了（`put` / `get` / `byDigest` / `list`，`store/Store.ts:171-179`）。
 7. **§7「三个族 × 七个方言名」。** 代码是八个键（`models/registry.ts:45-52`：`chat-completions` / `openai-chat` / `deepseek-chat` / `zhipu-chat` / `openai-responses` / `opencode-go-chat` / `opencode-go-responses` / `anthropic-messages`），其中 `opencode-go-chat` 与 `opencode-go-responses` 复用同一对构造器。两种读法（「七个别名 + 三个族名」/「一共七个键」）都凑不出 8 —— 差的那一个是谁、要不要删，**待仓主裁定（2026-12-14 提出）**，不由写手判。
@@ -366,7 +366,7 @@
 
 1. **§1.1 判据与 §3.2 谁让路**（见第三节第 1 条）。
 2. **§1.2 与 §6.1 / §14 的登记表**：`events` 一个订阅者（`crash`）、`routes.register` 一个产品消费者（`handoff` 那三条）、`provide` 三颗 —— 一个够不够算「有人在用」，删还是留。
-3. **§10 的条数怎么记**：把「核心表」这个词收窄到那 27 条（域那几张表算别处），还是把 TRD 的数改掉 —— 改数要人点头。**2026-12-16：TRD 那个数已跟着设置那一期改成 64**（`682327e1`），核心表现 64 条、模块表 9 条；订阅与变体那两样仍未对齐。
+3. **§10 的条数怎么记**：把「核心表」这个词收窄到那 27 条（域那几张表算别处），还是把 TRD 的数改掉 —— 改数要人点头。**2026-12-16：TRD 那个数已跟着设置那一期改成 64**（`682327e1`）、又跟着用户插件那一域改成 **66**（`0961b0ce`），核心表现 66 条、模块表 9 条；订阅与变体那两样仍未对齐。
 4. **附录 B 的码名与码数**：kebab 与 snake 哪一边改；`conflict` / `config_invalid` / `not_available` 三格补回代码还是从 TRD 删掉。（`unauthorized` 那一格已按附录 B 补上了：`HOST_ERROR_CODES.unauthorized` → `auth`，同轮把服务端校验接上了 —— `server/trpc.ts` 的 `gate` 每一次调用都问 `app.credentials.verify()`，客户端的 `server-client/hostClient.ts` 与 `hostLink.ts` 在握手帧里交令牌。）
 5. **§7 的八个族名**：多出来的那一个删不删。
 6. **§12 的四个子命令**：`acp` 要不要写进这一节（§17 已经把它写全了）。
@@ -413,6 +413,22 @@
 
 这一期不碰过程名与契约形状：`node scripts/contract-freeze.mjs` 报五张表逐条相同（core 64 / guard 1 / handoff 4 / mcp 3 / upgrades 1）。
 `cli` 仓只跟改了一处测试桩（`e9be6b3`，`handlers-upgrade-remote.test.ts` 里已退场的 `config` 那一格与它上面那句注释，`+0/-2`）。
+
+---
+
+## 五之四、用户插件（发现 / 启停）收口（2026-12-16，PM 收口）
+
+规格：`TODO.md` 第一节第 10 条（当日立、当日收、已删）＋ 设计 `.ai-zen/pm-reports/plugins-design.md`；裁定与施工单 `plugin-plan.md`；回报 `plugin-impl.md`。
+
+**TRD 新增一节**：§6.6（用户插件从哪儿发现、怎么启停、信任边界、坏插件那条线），§12 补一句消歧（那里说的「插件清单」指出厂清单）。
+
+**落点**（`agents` 仓，`packages/sdk/src/`）：`host/paths.ts` 的 `pathsFor` 多两格（`pluginsDir` / `pluginsFile`，都在 `generationDir` 那一层）；新域 `plugin/`（`state.ts` 读写的 `plugins.json`、`manifest.ts` ＋ `discover.ts` 扫 `<数据根>/v2/plugins/<id>/` 读 `plugin.json`、`load.ts` 异步 `import()` 取同步 `install`、`Plugins` 按 `requires` 拓扑装、`procedures.ts` 两条过程）；七张登记表加**安装作用域的撤销**（`app/Pipelines.ts` / `Events` / `App.provide` / `Routes.register` / `Rows.claim` / `settings/Settings.ts` / `Sources.register`，装一颗插件的那一趟抛了按反序撤干净）；`provide` 与 `routes.register` 在登记那一刻核名（不再等 `listen` 的 `mergeProcedures`）；`App.start()` 在 `bootstrapDataRoot()` 之后、`settings.load()` 之前加一步。提交：`dae1c060` / `f9a7d26e` / `3566a18e` / `c17299c0` / `2cb7133b`。
+
+**口径（仓主 2026-12-16 定三条 ＋ PM 裁十条，全部进 `plugin-plan.md`）**：发现只有一层 `<数据根>/v2/plugins/<id>/`、一个插件一个目录、目录名就是 `id`；启停状态在宿主所有的 `<数据根>/v2/plugins.json`（只记被停用的 id、新发现默认开、坏文件 fail-closed 且写口拒写、不认识的 id 保留）；**停用＝不 `install`**（它登记的模块 / 过程 / 中间件 / 订阅 / 行格 / 设置 / 来源全不存在），停用 ≠ 删除；启停重启宿主后生效（不做热启停、`workspace.reload` 不重扫）；**出厂插件不可停用**；信任边界＝同进程、整个根、宿主系统用户（不做沙箱、不做受限 `app` 外观）；用户插件的装配期失败只让它自己不装（点名 ＋ 登记回滚），出厂失败仍上抛。
+
+**线上契约**：核心表 64 → **66**（`plugins.list` / `plugins.setEnabled` 两条，只加名字）；`host.initialize` 出参不改（它报的 `modules` / `procedures` 已反映启用的插件贡献了什么）。这一册的 §10-4 / §10-5 与第二节第 2 条、第三节第 4 条、第五节第 3 条的读数都跟着改成 66。
+
+**还差一笔**：客户端还没有 `plugins.*` 的界面 —— 记在 `TODO.md` 第二节（`cli` 的开口项）。
 
 ---
 
