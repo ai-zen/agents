@@ -12,20 +12,14 @@
 
 ## 一、人类拍板的产品待办
 
+> **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
+
 > **2026-12-16：旧第 7 条（用户级 / 项目级插件）作废已删；新立的第 10 条（用户插件：发现、启用与停用）当日做完也删。** 落点：`TRD.md` §6.6 ＋ §12 消歧（PM，`33ce2121`）、核心表读数 66（`0961b0ce`）；实现 `agents` `dae1c060`（七张登记表安装作用域撤销）/ `f9a7d26e`（`sdk/src/plugin/` 一域 ＋ 两条核心过程 `plugins.list` / `plugins.setEnabled`）/ `3566a18e`、`c17299c0`、`2cb7133b`（验收三条、三种坏法加撞名、`reason` 与 `stateError` 现渲染的用例）；口径：发现只有一层 `<数据根>/v2/plugins/<id>/`（一个插件一个目录）、启停状态 `<数据根>/v2/plugins.json`（只记停用的 id、默认开、坏文件 fail-closed）、重启生效、出厂插件不可停用、信任边界＝同进程全根（不做沙箱）。设计与裁定：`.ai-zen/pm-reports/plugins-design.md` ＋ `plugin-plan.md` ＋ `plugin-impl.md`。客户端那一屏当日也收了（`cli` `c3e1a5a`：配置中心的「插件」项 ＋ `PluginsScreen`，见第二节）。
 >
 > **2026-12-16 晚些：第 8 条（删掉能用系统命令代替的那部分工具）做完也删。** 12 把逐把经仓主拍：**删 10 把**（`exist` `ls` `mkdir` `rm` `rename` `copy` `glob` `find_text` `sleep` `download_file`）、**留 2 把**（`cwd`、`inspect_file`），工具面 22 → **12 把**；同轮两条新口径：**Windows 上 `exec`/`spawn` 走 PowerShell**、**一把工具的描述 ≤ 300 字符**。落点：`agents` `4d8766e4` / `edc42c2b` / `a16b2518` / `84b56d95` / `86f2290a` ＋ PM 的文书 `prd/15-tools.md`（第四部分第 11 册）；清单 15824 → 10058 → **9122 字符**（省 42.4%）。调研 `.ai-zen/pm-reports/tools-audit.md`、施工单 `tools-plan.md`、回报 `tools-impl.md`。**顺带纠一条**：第 8 条原文说「`rm` 的路径守卫」，代码里从来没有过（`prd/15-tools.md` 记了）；**不补**。
 
 
 与实现轮次无关，换几轮重构都仍然有效。编号沿用原号，空号是已经做掉或并走的。
-
-### 2.（功能）宿主侧用命令行向具名会话投递消息
-
-**现在**：投递只有一条路——一条 tRPC 过程，由客户端发起。宿主进程没有对外的命令行入口，定时任务、部署脚本、别的系统里的钩子都没法往一段常驻会话里塞一句话。
-
-**要变成**：宿主提供一条命令（形如 `agents-host send --session <id|name> --priority high --source cron -- "该看日志了"`），投进去的是一条完整的入队条目（正文 + 优先级 + 来源标签 + 消息 id）。名字要能认会话名而不只是 id（定时任务里写 id 不现实），同名的多个会话必须报错而不是挑一个。投不进去的三种情形——会话不在、会话在但没有活 agent、输入闸关着——各回一条可读的错，不静默成功。
-
-**怎么算做完**：用一条真命令往一段跑着的会话投一句，agent 真的取走并答了；三种失败各有一条错；有一个端到端用例（真起宿主 + 真命令行 + 假模型）。**边界**：这条路不开新协议，只是把投递那一格接到命令行上；取走时机仍由队列与两道闸决定。
 
 ### 3.（功能）中转服务器：宿主主动连出，对外提供独立 wss
 
