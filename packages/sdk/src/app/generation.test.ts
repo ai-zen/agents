@@ -70,7 +70,11 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const { paths } = await dataRoot("agents-generation-missing-");
     await mkdir(paths.agentsDir, { recursive: true });
     const legacy = JSON.stringify(
-      { id: "default", name: "旧版那一条默认助手", messages: [{ role: "system", content: "旧版的提示词" }] },
+      {
+        id: "default",
+        name: "旧版那一条默认助手",
+        messages: [{ role: "system", content: "旧版的提示词" }],
+      },
       null,
       2,
     );

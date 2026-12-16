@@ -440,4 +440,3 @@ export function endpointOf(
 ): ConfigEndpoint | undefined {
   return endpointId === undefined ? undefined : config.endpoint(endpointId);
 }
-
