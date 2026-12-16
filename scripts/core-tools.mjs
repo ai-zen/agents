@@ -5,7 +5,6 @@
  * 工具结果、以及工具拿到的 `cwd`；第二段让工具抛错，看错误折成一条工具结果、循环照样往下走。
  * 期望与实际都打出来，任何一条不过退出码 1。
  */
-import { createServer } from "node:http";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
@@ -96,8 +95,6 @@ function shapeOf(request) {
 }
 
 const fakes = [];
-/** 这一段要关掉的本地 http 服务：下载那一条用它们当端点 */
-const servers = [];
 
 /** 往一个文件写一份 JSON：目录不在就一起建出来 */
 async function writeJson(file, value) {
@@ -167,7 +164,7 @@ async function until(predicate, what, ms = 15000) {
 
 /**
  * 某一把工具调用的那条 `role: tool` 消息（按 `tool_call_id` 认）：还没建出来时是 `undefined`。
- * 判据 30/42 用它替代 v4 那种「历史正好第 N 条」的读法（见那两条的注释）。
+ * 判据 30 用它替代 v4 那种「历史正好第 N 条」的读法（见那一条的注释）。
  */
 function toolMessageOf(agent, toolCallId) {
   return agent.messages.find(
@@ -996,18 +993,74 @@ try {
       .map((message) => message.content);
   }
 
-  // 第 1 条：`read` 拿到的正文与文件逐字相同，`cwd` 是那一段会话挂的项目目录
+  // 第 1 条：`read` 拿到的正文与文件逐字相同；同一轮里 `exec` 跑 `pwd` 交回的就是这个项目目录
+  // （旧的 `cwd` 工具 2026-12-16 删了：`exec` 的 cwd 与它拿的是同一个 `ToolCallContext.cwd`）
   const { app: readApp, fake: readFake } = await toolApp("read", [
-    calling(["r-1", "read", { path: "README.md", range: null }], ["c-1", "cwd", {}]),
+    calling(["r-1", "read", { path: "README.md", range: null }], ["c-1", "exec", { command: "pwd", timeout: 10_000 }]),
     { content: "读完了" },
   ]);
   const readRun = await openSession(readApp, "all-tools");
   const readOutputs = await turn(readFake, readRun.session, "把 README 读一遍", 5);
+  const askedFor = JSON.parse(readOutputs[1] ?? "null");
   check(
-    "25 经一段真会话调 read：交回给模型的正文逐字等于文件内容；同一轮里 cwd 交回的是这个项目目录",
-    readOutputs[0] === README_TEXT && readOutputs[1] === PROJECT && PROJECT !== process.cwd(),
-    JSON.stringify({ read: README_TEXT, cwd: PROJECT }),
+    "25 经一段真会话调 read：交回给模型的正文逐字等于文件内容；同一轮里 exec 跑 pwd 交回的是这个项目目录",
+    readOutputs[0] === README_TEXT &&
+      askedFor?.stdout === `${PROJECT}\n` &&
+      askedFor.exitCode === 0 &&
+      PROJECT !== process.cwd(),
+    JSON.stringify({ read: README_TEXT, pwd: `${PROJECT}\n` }),
     JSON.stringify(readOutputs),
+  );
+
+  // 工具清单就是模型看到的那一份：直接读第一次请求体里的 `tools`（`ChatRequest.tools`），不是数注册表。
+  // 删掉的那 10 个名字里 `mkdir` / `rm` / `exist` 本来一条判据都没有，这一条就是它们的判据。
+  const REMOVED_TOOLS = [
+    "exist",
+    "ls",
+    "mkdir",
+    "rm",
+    "rename",
+    "copy",
+    "glob",
+    "find_text",
+    "sleep",
+    "download_file",
+  ];
+  /** 留下的十把内置工具（另两把在 `async-tasks` 那一颗插件里，这一台没装） */
+  const KEPT_BUILTIN_TOOLS = [
+    "cwd",
+    "read",
+    "inspect_file",
+    "write",
+    "exec",
+    "batch_edit",
+    "edit",
+    "spawn",
+    "view_image",
+    "generate_image",
+  ];
+  const wiredTools = (readFake.requests[0]?.body?.tools ?? []).map((entry) => entry.function?.name);
+  console.log(`tools on the wire -> ${JSON.stringify(wiredTools)}`);
+  // 这一台装的那几颗插件各自带来源（技能、MCP、对等会话），所以请求体里不止内置那几把。
+  // 留下的十把里这一台能用的只有前八把：模型收不了图（`view_image` 的 `requiresModelInput`）、
+  // 也没配图片模型（`generate_image` 的 `requires`）；后台那两把这一台没装 `async-tasks`。
+  const keptBuiltinOnWire = wiredTools.filter((name) => KEPT_BUILTIN_TOOLS.includes(name));
+  check(
+    "69 第一次请求体里的 tools 里没有删掉的那 10 个名字；留下的内置工具是那 8 把（次序照注册表）",
+    wiredTools.every((name) => !REMOVED_TOOLS.includes(name)) &&
+      JSON.stringify(keptBuiltinOnWire) ===
+        JSON.stringify([
+          "cwd",
+          "read",
+          "inspect_file",
+          "write",
+          "exec",
+          "batch_edit",
+          "edit",
+          "spawn",
+        ]),
+    "the 8 builtin tools this host can use, and none of the 10 removed names",
+    JSON.stringify({ keptBuiltinOnWire, wiredTools }),
   );
 
   // 第 2 条：超过 300 KiB 只警告、不截断，并指路 range
@@ -1031,25 +1084,32 @@ try {
     `${bigAnswer.length} characters: ${JSON.stringify(bigAnswer.slice(0, 200))}`,
   );
 
-  // 第 3 条：`ls` 列得出子目录；`glob` 的基目录不存在时报错，不回一个空表
+  // 第 3 条：`ls` 与 `glob` 2026-12-16 删了，列目录改成 `exec` 跑 `ls -A1`；基目录不存在那一格
+  // 也从「glob 的 `Path does not exist:`」改成「`ls` 非零退出 + stderr」，不是一份空表
   const { app: listApp, fake: listFake } = await toolApp("list", [
     calling(
-      ["l-1", "ls", { path: "." }],
-      ["g-1", "glob", { pattern: "**/*.txt", path: "no-such-dir", exclude: null }],
+      ["l-1", "exec", { command: "ls -A1", timeout: 10_000 }],
+      ["g-1", "exec", { command: "ls no-such-dir", timeout: 10_000 }],
     ),
     { content: "列完了" },
   ]);
   const listRun = await openSession(listApp, "all-tools");
   const listOutputs = await turn(listFake, listRun.session, "看看目录里有什么", 5);
-  const listedEntries = JSON.parse(listOutputs[0] ?? "null");
+  const listed = JSON.parse(listOutputs[0] ?? "null");
+  const listedNames = String(listed?.stdout ?? "")
+    .split("\n")
+    .filter((line) => line !== "");
+  const missingDir = JSON.parse(listOutputs[1] ?? "null");
   check(
-    "27 ls 列得出子目录；glob 的基目录不存在时交回一句错误（不是空表）",
-    Array.isArray(listedEntries) &&
-      listedEntries.includes("src") &&
-      listedEntries.includes("README.md") &&
-      (listOutputs[1] ?? "").startsWith("Path does not exist:") &&
-      !(listOutputs[1] ?? "").startsWith("["),
-    '["src", "README.md", ...] and "Path does not exist: …"',
+    "27 exec 跑 ls -A1 列得出子目录与那份 README；基目录不存在时退出码非零、stderr 里是那句报错（不是一份空表）",
+    listed?.exitCode === 0 &&
+      listedNames.includes("src") &&
+      listedNames.includes("README.md") &&
+      typeof missingDir?.exitCode === "number" &&
+      missingDir.exitCode !== 0 &&
+      missingDir.stdout === "" &&
+      String(missingDir.stderr).includes("no-such-dir"),
+    'ls -A1 listing src and README.md, and a non-zero exit with "no-such-dir" on stderr',
     JSON.stringify(listOutputs),
   );
 
@@ -1155,7 +1215,7 @@ try {
 
   // 第 7 条：一个在 candidates 里抛错的来源不拖垮整趟装配
   const { app: brokenApp, fake: brokenFake } = await toolApp("broken", [
-    calling(["c-2", "cwd", {}]),
+    calling(["c-2", "exec", { command: "pwd", timeout: 10_000 }]),
     { content: "知道了" },
   ]);
   brokenApp.sources.register({
@@ -1179,11 +1239,13 @@ try {
     process.stderr.write = writeStderr;
   }
   const brokenOutputs = await turn(brokenFake, brokenRun.session, "你在哪个目录", 4);
+  const brokenPwd = JSON.parse(brokenOutputs[0] ?? "null");
   check(
-    "32 一个在 candidates 里抛错的来源只让自己出局：另一段会话照常拿到 read / cwd，stderr 里有一句说清是谁坏了",
-    brokenOutputs[0] === PROJECT &&
+    "32 一个在 candidates 里抛错的来源只让自己出局：另一段会话照常拿到 read / exec（跑 pwd 交回项目目录），stderr 里有一句说清是谁坏了",
+    brokenPwd?.stdout === `${PROJECT}\n` &&
+      brokenPwd.exitCode === 0 &&
       stderrLines.some((line) => line.includes("broken") && line.includes("skipped")),
-    `cwd "${PROJECT}" and a stderr line naming "broken"`,
+    `pwd stdout "${PROJECT}\\n" and a stderr line naming "broken"`,
     JSON.stringify({ outputs: brokenOutputs, stderr: stderrLines }),
   );
   // ── 第八段：剩下的八把（find_text / edit / batch_edit / rename / copy / sleep / spawn / download_file）
@@ -1222,63 +1284,25 @@ try {
   await writeFile(resolve(TREE, "inner", "b.txt"), "b\n", "utf8");
   await writeFile(resolve(TREE, "inner", "deep", "c.txt"), "c\n", "utf8");
 
-  // 第 1、2 条：find_text 的命中、三个上限、基目录与兜底那句
+  // 第 1、2 条：`find_text` 2026-12-16 删了（三平台都没有等价命令的那一把），搜文本改成 `exec`
+  // 跑 `grep -rn`。三个缺省数（200 条 / 300 KiB / 每行 200 字符）与那一格 `truncated` 没有命令
+  // 对应，判据只剩两件事实：命中本身，以及「默认排掉 node_modules」那一格现在要模型自己写
+  // `--exclude-dir`（不写就多一处）。
   const { app: findApp, fake: findFake } = await toolApp("find", [
     calling(
-      [
-        "f-1",
-        "find_text",
-        {
-          path: "search",
-          pattern: "**/*.txt",
-          text: "needle",
-          regex: null,
-          exclude: null,
-          maxMatches: null,
-          maxFileSize: null,
-          maxLineLength: null,
-        },
-      ],
+      ["f-1", "exec", { command: "grep -rn needle search", timeout: 10_000 }],
       [
         "f-2",
-        "find_text",
-        {
-          path: "search",
-          pattern: "**/*.txt",
-          text: "needle",
-          regex: null,
-          exclude: null,
-          maxMatches: 1,
-          maxFileSize: null,
-          maxLineLength: null,
-        },
+        "exec",
+        { command: "grep -rn --exclude-dir=node_modules needle search", timeout: 10_000 },
       ],
-      [
-        "f-3",
-        "find_text",
-        {
-          path: "no-such-dir",
-          pattern: "**/*.txt",
-          text: "needle",
-          regex: null,
-          exclude: null,
-          maxMatches: null,
-          maxFileSize: null,
-          maxLineLength: null,
-        },
-      ],
+      ["f-3", "exec", { command: "grep -rn needle no-such-dir", timeout: 10_000 }],
       [
         "f-4",
-        "find_text",
+        "exec",
         {
-          path: "search",
-          pattern: "**/*.txt",
-          text: "a-word-that-is-nowhere",
-          regex: null,
-          exclude: null,
-          maxMatches: null,
-          maxFileSize: null,
-          maxLineLength: null,
+          command: "grep -rn --exclude-dir=node_modules a-word-that-is-nowhere search",
+          timeout: 10_000,
         },
       ],
     ),
@@ -1286,40 +1310,44 @@ try {
   ]);
   const findRun = await openSession(findApp, "all-tools");
   const findOutputs = await turn(findFake, findRun.session, "搜一下 needle", 7);
-  const found = JSON.parse(findOutputs[0] ?? "null");
-  const foundCount = Array.isArray(found)
-    ? found.reduce((sum, file) => sum + file.matches.length, 0)
-    : -1;
-  const longLine = Array.isArray(found)
-    ? found.find((file) => file.file === "long.txt")?.matches[0]?.content
-    : undefined;
-  const limited = JSON.parse(findOutputs[1] ?? "null");
-  console.log(`find_text -> ${foundCount} 处命中，超长行 ${JSON.stringify(longLine?.slice(-4))}`);
-  console.log(`find_text (maxMatches 1) -> ${JSON.stringify(limited).slice(0, 200)}`);
+  const allHits = JSON.parse(findOutputs[0] ?? "null");
+  const excludedHits = JSON.parse(findOutputs[1] ?? "null");
+  const missingBase = JSON.parse(findOutputs[2] ?? "null");
+  const noHits = JSON.parse(findOutputs[3] ?? "null");
+  /** 一条命令的 stdout 按行拆开，空行不算 */
+  const outputLines = (result) =>
+    String(result?.stdout ?? "")
+      .split("\n")
+      .filter((line) => line !== "");
+  console.log(
+    `grep -> ${outputLines(allHits).length} 行命中，排掉 node_modules 之后 ${outputLines(excludedHits).length} 行`,
+  );
   check(
-    "33 find_text 命中：四处文件里共五处（node_modules 被默认排除），超长行截到 200 字符并以 … 结尾",
-    foundCount === 5 && longLine !== undefined && longLine.length === 201 && longLine.endsWith("…"),
-    "five matches and a 201-character truncated line",
-    JSON.stringify({ foundCount, longLine: longLine?.length }),
+    "33 exec 跑 grep -rn needle search：六行命中里有一行在 node_modules；加 --exclude-dir=node_modules 是五行（旧的 find_text 默认就排掉那一格，现在要模型自己写）",
+    outputLines(allHits).length === 6 &&
+      outputLines(allHits).some((line) => line.startsWith("search/node_modules/ignored.txt")) &&
+      outputLines(excludedHits).length === 5 &&
+      outputLines(excludedHits).every((line) => !line.includes("node_modules")) &&
+      excludedHits.exitCode === 0,
+    "six matching lines without the flag and five with it",
+    JSON.stringify({ all: outputLines(allHits), excluded: outputLines(excludedHits) }),
   );
 
   check(
-    "34 find_text 撞上 maxMatches：正文里明写 truncated 与总数，命中的只有那一条；基目录不存在时交回的是错误（与 glob 同一条）",
-    limited?.truncated === true &&
-      limited.totalMatches === 1 &&
-      limited.results.reduce((sum, file) => sum + file.matches.length, 0) === 1 &&
-      (findOutputs[2] ?? "").startsWith("Path does not exist:"),
-    'truncated with totalMatches 1 and "Path does not exist: …"',
-    JSON.stringify({ limited, base: findOutputs[2] }),
+    "34 exec 跑 grep 指一个不存在的基目录：退出码非零、stderr 里是那句报错、stdout 是空的（不是一份空表）",
+    typeof missingBase?.exitCode === "number" &&
+      missingBase.exitCode !== 0 &&
+      missingBase.stdout === "" &&
+      String(missingBase.stderr).includes("no-such-dir"),
+    "a non-zero exit with the missing path on stderr",
+    JSON.stringify(missingBase),
   );
 
   check(
-    "35 find_text 一处都没有时交回的是兜底那句（不是空表）：说清扫了几个文件、排掉了什么、怎么放宽",
-    (findOutputs[3] ?? "").startsWith("No match:") &&
-      (findOutputs[3] ?? "").includes("3 files") &&
-      (findOutputs[3] ?? "").includes("broaden the pattern"),
-    'a "No match: …" sentence naming the files scanned',
-    JSON.stringify(findOutputs[3]),
+    "35 exec 跑 grep 一处都没有：退出码 1、stdout 与 stderr 都是空的（旧的 find_text 那一句「No match: … 扫了几个文件、排掉了什么、怎么放宽」随工具一起没了）",
+    noHits?.exitCode === 1 && noHits.stdout === "" && noHits.stderr === "",
+    "exit code 1 with no output",
+    JSON.stringify(noHits),
   );
 
   // 第 3 条：edit 的单点替换、只换首次的警告、空串被拒
@@ -1423,94 +1451,58 @@ try {
     JSON.stringify({ secondBatch, file: await readFile(BATCH_FILE, "utf8") }),
   );
 
-  // 第 5 条：copy 递归拷一棵树（目标已存在时的口径），rename 覆盖已存在的文件
-  // 一轮里的几把工具是并行跑的：互相有先后的两步要分到两轮，否则谁先到盘上是谁的事
+  // 第 5 条：`copy` 与 `rename` 2026-12-16 删了，挪与拷改成 `exec` 跑 `cp -r` 与 `mv`。
+  // 有一格不是逐字等价，判据把它写出来：目标目录已经存在时 `cp -r tree tree-copy` 会嵌一层
+  // （`tree-copy/tree/`），旧工具是合并且覆盖同名文件。`mv` 覆盖已存在的目标那一格两边一样。
+  // 一轮里的几把工具是并行跑的：`cp` 要读 `tree/f1.txt`，而 `mv` 正在挪它，所以两者分到两轮
   const { app: moveApp, fake: moveFake } = await toolApp("move", [
-    calling(["c-1", "copy", { src: "tree", dest: "tree-copy", recursive: true }]),
+    calling(["c-1", "exec", { command: "cp -r tree tree-copy", timeout: 10_000 }]),
     { content: "拷完了" },
-    calling(
-      ["c-2", "copy", { src: "tree", dest: "tree-copy", recursive: true }],
-      ["r-1", "rename", { oldPath: "tree/f1.txt", newPath: "tree/f2.txt" }],
-    ),
-    { content: "又拷了一份、也挪了一个" },
+    calling(["c-2", "exec", { command: "cp -r tree tree-copy", timeout: 10_000 }]),
+    { content: "又拷了一份" },
+    calling(["r-1", "exec", { command: "mv tree/f1.txt tree/f2.txt", timeout: 10_000 }]),
+    { content: "也挪了一个" },
   ]);
   const moveRun = await openSession(moveApp, "all-tools");
-  const firstCopy = await turn(moveFake, moveRun.session, "拷一份 tree", 4);
-  const secondCopy = await turn(moveFake, moveRun.session, "再拷一份、再挪一个", 9);
+  const firstCopy = JSON.parse(
+    (await turn(moveFake, moveRun.session, "拷一份 tree", 4))[0] ?? "null",
+  );
+  const secondCopy = JSON.parse(
+    (await turn(moveFake, moveRun.session, "再拷一份", 8))[0] ?? "null",
+  );
+  const moved = JSON.parse(
+    (await turn(moveFake, moveRun.session, "把 f1 挪到 f2 上", 12))[0] ?? "null",
+  );
   const copiedDeep = await stat(resolve(TREE_COPY, "inner", "deep", "c.txt")).catch(() => null);
+  const nestedCopy = await stat(resolve(TREE_COPY, "tree", "inner", "deep", "c.txt")).catch(
+    () => null,
+  );
   const movedAway = await stat(resolve(TREE, "f1.txt")).catch(() => null);
   const overwritten = await readFile(resolve(TREE, "f2.txt"), "utf8").catch(() => null);
-  console.log(`copy / rename -> ${JSON.stringify([...firstCopy, ...secondCopy])}`);
+  console.log(`cp -r / mv -> ${JSON.stringify([firstCopy, secondCopy, moved])}`);
   check(
-    "40 copy 递归拷一棵树（目标已存在时再拷一次也是 success：合并目录、覆盖同名文件），rename 覆盖已存在的目标文件、源不再在",
-    firstCopy[0] === "success" &&
-      secondCopy[0] === "success" &&
-      secondCopy[1] === "success" &&
+    "40 exec 跑 cp -r tree tree-copy：深一层那个文件在；再拷一次嵌一层（旧 copy 是合并且覆盖同名文件，`cp -r` 不是）；mv 覆盖已存在的目标文件、源不再在",
+    firstCopy?.exitCode === 0 &&
+      secondCopy?.exitCode === 0 &&
+      moved?.exitCode === 0 &&
       copiedDeep?.isFile() === true &&
+      nestedCopy?.isFile() === true &&
       movedAway === null &&
       overwritten === "from-f1\n",
-    'three "success", the deep copy present, and f2 overwritten with f1 content',
+    "three exit codes 0, the deep copy and the nested copy present, and f2 overwritten with f1 content",
     JSON.stringify({
       firstCopy,
       secondCopy,
+      moved,
       copiedDeep: copiedDeep !== null,
+      nestedCopy: nestedCopy !== null,
       movedAway,
       overwritten,
     }),
   );
 
-  // 第 6 条：sleep 的上限、正常等待、以及中止
-  const { app: sleepApp, fake: sleepFake } = await toolApp("sleep", [
-    calling(["s-1", "sleep", { ms: 400_000 }], ["s-2", "sleep", { ms: 50 }]),
-    { content: "等完了" },
-    calling(["s-3", "sleep", { ms: 30_000 }]),
-    { content: "这一句不会来" },
-  ]);
-  const sleepRun = await openSession(sleepApp, "all-tools");
-  const sleepOutputs = await turn(sleepFake, sleepRun.session, "等一下", 5);
-  const tooLong = JSON.parse(sleepOutputs[0] ?? "null");
-  const waited = JSON.parse(sleepOutputs[1] ?? "null");
-  console.log(`sleep -> ${JSON.stringify({ tooLong, waited })}`);
-  check(
-    "41 sleep 超过 30 万毫秒被拒（一句话，不说「成功但没睡够」）；正常 sleep 50 回 aborted: false",
-    tooLong?.success === false &&
-      String(tooLong.error).includes("300000") &&
-      waited?.success === true &&
-      waited.aborted === false &&
-      waited.waitedMs === 50,
-    "a refusal naming 300000ms and {success: true, aborted: false}",
-    JSON.stringify({ tooLong, waited }),
-  );
-
-  sleepRun.session.push({ content: "等三十秒" });
-  // 判据 42「sleep 跑到一半被 session.cancel 中止：1 秒内收场」的两个等待条件，与判据 30 同一件事：
-  // 旧机制靠「历史正好 7 条 / 正好 8 条」这两个 v4 逐拍驱动下才存在的中间条数，现内核先建 tool 占位
-  // 再跑工具，7 条之后也不会再长；判据要测的行为没变（等这一把 sleep 开跑、等它收场），改成按
-  // role + tool_call_id 认那一条、读它的 status。
-  await until(
-    () => toolMessageOf(sleepRun.session.agent, "s-3") !== undefined,
-    "the sleep tool to be taken",
-  );
-  await new Promise((resolveLater) => setTimeout(resolveLater, 200));
-  const sleepCancelledAt = Date.now();
-  await coreHandlers(sleepApp)["session.cancel"]({ sessionId: sleepRun.id }, { app: sleepApp });
-  await until(
-    () => toolSettled(sleepRun.session.agent, "s-3"),
-    "the aborted tool to settle",
-    5_000,
-  );
-  const sleepStoppedAfter = Date.now() - sleepCancelledAt;
-  // 与判据 30 同一处读法：被中止的工具那一格可能是空串（内核那一拍已经不再等工具的返回值），
-  // 空串按「没有结果」读 —— 判据照样红，但不要让 `JSON.parse("")` 把整趟脚本停在这里。
-  const sleepBody = textOf(sleepRun.session.agent.messages.at(-1));
-  const sleepAborted = sleepBody === "" ? undefined : JSON.parse(sleepBody);
-  console.log(`sleep (cancelled) -> ${sleepStoppedAfter}ms, ${JSON.stringify(sleepAborted)}`);
-  check(
-    "42 sleep 跑到一半被 session.cancel 中止：1 秒内收场并回 aborted: true（不是等够三十秒再说一句）",
-    sleepStoppedAfter < 1_000 && sleepAborted?.aborted === true && sleepAborted.success === false,
-    "under 1000ms and aborted true",
-    JSON.stringify({ sleepStoppedAfter, sleepAborted }),
-  );
+  // 判据 41 / 42（`sleep` 的 300000 上限、跑到一半被中止）随 `sleep` 那把工具 2026-12-16 一起删了：
+  // 上限那一格没有命令等价（`sleep N` 没有上界），中止那一格走的是 `exec`，由判据 30 盯。
 
   // 第 7 条：spawn 立刻返回，那条命令自己跑完
   const SPAWN_MARK = resolve(PROJECT, "spawned.txt");
@@ -1548,64 +1540,13 @@ try {
     }),
   );
 
-  // 第 8 条：download_file 下一份真的东西，失败时不动盘上原有的那一份
-  const DOWNLOAD_BYTES = Buffer.from("binary-ish-payload-0123456789", "utf8");
-  const downloadServer = createServer((request, response) => {
-    if (request.url === "/file.bin") {
-      response.writeHead(200, { "content-type": "application/octet-stream" });
-      response.end(DOWNLOAD_BYTES);
-      return;
-    }
-    response.writeHead(404, { "content-type": "text/plain" });
-    response.end("not here");
-  });
-  servers.push(downloadServer);
-  await new Promise((done) => downloadServer.listen(0, "127.0.0.1", done));
-  const downloadBase = `http://127.0.0.1:${downloadServer.address().port}`;
-  const DOWNLOADS = resolve(PROJECT, "downloads");
-  const KEEP_FILE = resolve(PROJECT, "keep.bin");
-  await rm(DOWNLOADS, { recursive: true, force: true });
-  await mkdir(DOWNLOADS, { recursive: true });
-  await writeFile(KEEP_FILE, "sentinel-that-must-survive", "utf8");
-
-  const { app: downloadApp, fake: downloadFake } = await toolApp("download", [
-    calling(
-      [
-        "d-1",
-        "download_file",
-        { url: `${downloadBase}/file.bin`, outputPath: "downloads", timeout: 10_000 },
-      ],
-      [
-        "d-2",
-        "download_file",
-        { url: `${downloadBase}/nope.bin`, outputPath: "keep.bin", timeout: 10_000 },
-      ],
-    ),
-    { content: "下完了" },
-  ]);
-  const downloadRun = await openSession(downloadApp, "all-tools");
-  const downloadOutputs = await turn(downloadFake, downloadRun.session, "下一个文件", 5);
-  const downloaded = JSON.parse(downloadOutputs[0] ?? "null");
-  const refused = JSON.parse(downloadOutputs[1] ?? "null");
-  const saved = await readFile(resolve(DOWNLOADS, "file.bin"), "utf8").catch(() => null);
-  console.log(`download_file -> ${JSON.stringify(downloaded)}`);
-  console.log(`download_file (404) -> ${JSON.stringify(refused)}`);
-  check(
-    "44 download_file 从本地服务下一份：落在给的目录里、字节逐字相同；目标不存在时正文如实说是 404，且不动同名的那一份",
-    downloaded?.success === true &&
-      downloaded.filePath === resolve(DOWNLOADS, "file.bin") &&
-      saved === DOWNLOAD_BYTES.toString("utf8") &&
-      refused?.success === false &&
-      String(refused.error).includes("HTTP 404") &&
-      refused.note === undefined &&
-      (await readFile(KEEP_FILE, "utf8")) === "sentinel-that-must-survive",
-    'success for file.bin, "HTTP 404" for nope.bin, keep.bin untouched',
-    JSON.stringify({ downloaded, refused, keep: await readFile(KEEP_FILE, "utf8") }),
-  );
+  // 判据 44（`download_file` 下一份东西、404 不动盘上原有的字节）随这把工具 2026-12-16 一起删了：
+  // 「失败不动原字节」在 `curl` 里要自己记得 `-f`（不加就对 404 回 exit 0 并覆盖目标文件），
+  // 这一笔没有把它搬进判据。
 
   // 第 9 条：discover 抛错的来源不拖垮整趟唤醒
   const { app: discoverApp, fake: discoverFake } = await toolApp("discover-broken", [
-    calling(["c-3", "cwd", {}]),
+    calling(["c-3", "exec", { command: "pwd", timeout: 10_000 }]),
     { content: "知道了" },
   ]);
   discoverApp.sources.register({
@@ -1629,11 +1570,13 @@ try {
     process.stderr.write = writeStderrAgain;
   }
   const discoverOutputs = await turn(discoverFake, discoverRun.session, "你在哪个目录", 4);
+  const discoverPwd = JSON.parse(discoverOutputs[0] ?? "null");
   check(
-    "45 一个在 discover 里抛错的来源只让自己出局：另一段会话照常唤醒、手上有 read / cwd，stderr 里有一句说清是谁坏了",
-    discoverOutputs[0] === PROJECT &&
+    "45 一个在 discover 里抛错的来源只让自己出局：另一段会话照常唤醒、手上有 read / exec（跑 pwd 交回项目目录），stderr 里有一句说清是谁坏了",
+    discoverPwd?.stdout === `${PROJECT}\n` &&
+      discoverPwd.exitCode === 0 &&
       discoverStderr.some((line) => line.includes("broken-discover") && line.includes("skipped")),
-    `cwd "${PROJECT}" and a stderr line naming "broken-discover"`,
+    `pwd stdout "${PROJECT}\\n" and a stderr line naming "broken-discover"`,
     JSON.stringify({ outputs: discoverOutputs, stderr: discoverStderr }),
   );
   // ── 第九段：素材域与看图（view_image 交回来的是一个本机素材引用，出网那一刻才变成字节）
@@ -2309,7 +2252,6 @@ try {
   console.log(`FAIL the run did not finish: ${describe(cause)}`);
 } finally {
   for (const fake of fakes) await fake.close();
-  for (const server of servers) await new Promise((done) => server.close(done));
 }
 
 if (failures.length > 0) {
