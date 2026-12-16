@@ -1,0 +1,393 @@
+[
+  {
+    "name": "cwd",
+    "description": "Get the current working directory of this session: the project directory its commands run in",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read",
+    "description": "Read a file, or a range of it. Without a range a file over 300 KiB is refused with its size, and a read over the output limit comes back as a warning instead of its content; pass a range to fetch a large file in chunks.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "File path"
+        },
+        "range": {
+          "type": ["array", "null"],
+          "description": "Read range [startLine, startCol, endLine, endCol]; rows and columns are 0-based, -1 means the last position. For example, [0, 0, 100, -1] reads from line 0, column 0 through the last column of line 100; null reads the whole file.",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": ["path", "range"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "inspect_file",
+    "description": "Report a file's structure without reading its content: line count, character count, the longest line's column count and line index, average column count, and line endings (LF, CRLF or mixed). Use it to size up a file before choosing a range for read. Streaming scan, no size limit.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "File path"
+        },
+        "withColCountMap": {
+          "type": ["boolean", "null"],
+          "description": "Whether to return a per-line column count map (object: line index → column count, line index is 0-based). null means false. When there are many lines the map may be too large; in that case only the overview fields are returned.",
+          "default": false
+        }
+      },
+      "required": ["path", "withColCountMap"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "write",
+    "description": "Write a file, creating missing parent directories",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "File path"
+        },
+        "content": {
+          "type": "string",
+          "description": "File content"
+        }
+      },
+      "required": ["path", "content"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "exec",
+    "description": "Execute a shell command in the session's project directory and return its output and exit code. A timeout in milliseconds is required. Each call starts a new process, so a change of directory does not carry over. On Windows the command runs in PowerShell (powershell.exe), not in cmd.exe.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Command to execute"
+        },
+        "timeout": {
+          "type": "number",
+          "description": "Timeout in milliseconds (required). The process is killed on timeout."
+        }
+      },
+      "required": ["command", "timeout"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "batch_edit",
+    "description": "Edit a file with many replacements in one call: they apply in order, each against the content produced by the earlier ones, and an entry that does not match comes back with its reason while the others still land. Submit all changes to one file in one call: parallel edits overwrite each other.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "File path"
+        },
+        "replacements": {
+          "type": "array",
+          "description": "Array of replacements",
+          "items": {
+            "type": "object",
+            "properties": {
+              "oldText": {
+                "type": "string",
+                "description": "Text to replace"
+              },
+              "newText": {
+                "type": "string",
+                "description": "Replacement text"
+              },
+              "isReplaceAll": {
+                "type": ["boolean", "null"],
+                "description": "Whether to replace all matches (null means false: only the first match is replaced). Make sure the oldText you provide is precise enough to avoid unintended replacements",
+                "default": false
+              }
+            },
+            "required": ["oldText", "newText", "isReplaceAll"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["path", "replacements"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "edit",
+    "description": "Edit text in a file: replace one exact match, or all matches when isReplaceAll is true. Never issue two edits to the same file in one reply: each call reads the file and writes it back, so the later write discards the earlier change.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "File path"
+        },
+        "oldText": {
+          "type": "string",
+          "description": "Text to replace"
+        },
+        "newText": {
+          "type": "string",
+          "description": "Replacement text"
+        },
+        "isReplaceAll": {
+          "type": ["boolean", "null"],
+          "description": "Whether to replace all matches (null means false: only the first match is replaced). Make sure the oldText you provide is precise enough to avoid unintended replacements",
+          "default": false
+        }
+      },
+      "required": ["path", "oldText", "newText", "isReplaceAll"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "spawn",
+    "description": "Start a command and return immediately: it reports the pid only, without the exit status or the output. Use it for long-running processes (servers, watchers, GUI apps); redirect output into a file inside the command to keep it (`>` writes, `>>` appends). On Windows it runs in PowerShell.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Command to execute (including arguments)"
+        },
+        "cwd": {
+          "type": ["string", "null"],
+          "description": "Working directory (null means the current working directory)"
+        },
+        "detached": {
+          "type": ["boolean", "null"],
+          "description": "Whether to fully detach from the current process group (null means false). When true, the spawned program keeps running even after the current Agent process exits. Use it for daemons or GUI programs that must run independently."
+        }
+      },
+      "required": ["command", "cwd", "detached"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "view_image",
+    "description": "View a local image and analyze it: read text in it, describe its content or read a chart. Pass a file path; the file is stored as an asset and sent to the model as image content. Remote http(s) URLs and local URLs such as file:// are not supported: download the image first and pass its path.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path_or_url": {
+          "type": "string",
+          "description": "Local image path (relative or absolute) or an http(s) image URL. Supported formats: JPEG, PNG, GIF, WebP. Local URLs are not supported (such as the file:// protocol, or http(s) addresses pointing to localhost/127.0.0.1 on this machine); use a file path for local images."
+        }
+      },
+      "required": ["path_or_url"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "load_skill",
+    "description": "Load the full guidance document of a Skill. A Skill is pre-authored expert guidance that is expanded into the context once loaded.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Select a Skill\n\nSkill descriptions:\n  No Skills available"
+        }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "load_mcp",
+    "description": "Connect to the specified MCP server and get the list of tools, resources and skills it exposes. Pass include_manifest=false to only establish the connection without returning the manifest (useful when the manifest is already in context).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name\n\nAvailable MCP servers:\n  - legacy: No description",
+          "enum": ["legacy"]
+        },
+        "include_manifest": {
+          "type": ["boolean", "null"],
+          "description": "Whether to return the server's full capability manifest (tools and resources). null means true. If the manifest is already in your context (for example it was loaded earlier in this session but the connection was dropped after a process restart), set it to false to only establish the connection and return a summary, saving context tokens",
+          "default": true
+        }
+      },
+      "required": ["server", "include_manifest"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "call_mcp_tool",
+    "description": "Call a tool exposed by a connected MCP server. Large text output is written to disk and only a head/tail preview is returned; images, audio and other media are preserved: an image is stored as an asset of this machine and reaches the model as a file_id block when the endpoint supports the Files API (uploaded once, when the asset is stored) or inlined as base64 otherwise; other media is inlined as base64.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name"
+        },
+        "tool": {
+          "type": "string",
+          "description": "Tool name"
+        },
+        "arguments": {
+          "type": "string",
+          "description": "Tool arguments as a JSON object string, e.g. \"{\\\"path\\\":\\\"/tmp\\\"}\". Pass \"{}\" when the tool takes no arguments."
+        }
+      },
+      "required": ["server", "tool", "arguments"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_mcp_resource",
+    "description": "Read a resource (document, data, image, or a skill's SKILL.md and its files) from a connected MCP server. Text is returned as-is; an image is stored as an asset of this machine and reaches the model as a file_id block when the endpoint supports the Files API (uploaded once, when the asset is stored) or inlined as base64 otherwise; other media is inlined as base64, and nothing is dropped.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name"
+        },
+        "uri": {
+          "type": "string",
+          "description": "Resource URI"
+        }
+      },
+      "required": ["server", "uri"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_mcp_task_result",
+    "description": "Get the result of an MCP task by task id. The result is handed back as it is (text and media, with the same output protection: large text is written to disk and only a head/tail preview is returned; images and other media are never dropped). Use it when the session was told that the task ended; if the task has not finished yet the call waits for it.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name"
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Task id returned when the task was started"
+        }
+      },
+      "required": ["server", "task_id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "cancel_mcp_task",
+    "description": "Cancel a running MCP task by task id. The server decides whether it can stop; a task that already ended cannot be cancelled and the call fails with the reason it gives.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string",
+          "description": "MCP server name"
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Task id returned when the task was started"
+        }
+      },
+      "required": ["server", "task_id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_session",
+    "description": "Open a PEER SESSION: a separate session with its own agent that works on `prompt` alongside this one (own context, own usage, and it stays readable in the session list afterwards). Use it for work that can happen in parallel with mine instead of blocking me. This call returns as soon as the session exists: it does not wait for that session's answer. When it answers, that answer reaches me on its own: I created this session, so every answer it gives is delivered to me as a message from it. There is nothing to watch and nothing to poll — and nothing it has to remember to do. Posting to a session I did not create is the other case: its answers go to the session that created it, not to me. Creating is limited to one level (a peer session cannot open another one); posting a message is not limited that way — any session may post a message to any other. Remember the returned `label` as well as `sessionId`: in a long session I may no longer recall the id, and the label is how I refer to this session.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "description": "What that session should do. Write it as a self-contained task: the new session starts from an empty context and cannot see this session."
+        },
+        "agentId": {
+          "type": ["string", "null"],
+          "description": "Agent (by id) that runs the new session (null means the agent of this session)"
+        },
+        "modelId": {
+          "type": ["string", "null"],
+          "description": "Model id for the new session (null means the usual resolution: session > agent definition > global default)"
+        },
+        "label": {
+          "type": ["string", "null"],
+          "description": "Short readable name for this session (null means no label, e.g. \"run the tests\"). It is what read_session_status shows and what I use to refer to it later."
+        }
+      },
+      "required": ["prompt", "agentId", "modelId", "label"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_session_status",
+    "description": "Check a session created earlier: whether it is working or idle right now, and whether it is still alive (`alive: false` means no agent is behind it any more — after a restart that is every session). With `alive: false` the status is null: there is no agent, so there is no busy/idle reading to give. `found: false` means there is no such session at all. About that session the answer gives exactly two facts: whether it is busy (that one state) and `lastMessage` — a short excerpt of the last thing it said (cut at 300 characters; null while it has not said anything yet); the `label` is only the name it was created with. That excerpt is all I get: the answer is never the full transcript and never its history, it carries no message list and no message count, and it does not say what that session is doing — so do not use it to fetch context. This is a single check, not a waiting loop: which of those states it is in (or that it is not there any more) is a fact about this moment only, and it does not tell me when anything will happen. Do not poll. Use it when I need a snapshot — especially for a session I did not create: its answers go to the session that created it, so they never reach me on their own and this check is the only way I can see what it said. For a session I created, its answers arrive by themselves and this check adds nothing to them. If I no longer remember the `sessionId`, the `label` returned by create_session is what identifies the session — it comes back in the answer, so I can tell them apart.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "The sessionId returned by create_session (that is the peer session's own id)"
+        }
+      },
+      "required": ["sessionId"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "post_message",
+    "description": "Post a message to another session (one created by create_session, or any session I know the id of) — it is how I talk to that side instead of opening a new one. Posting does not depend on how the two of us are related, but whether an answer comes back does, and the two cases are not the same: A session I created answers me on its own — when it answers, that answer is delivered to me as a message from it; I do not have to ask for that and nothing needs polling. A session I did not create answers the session that created it, not me: nothing comes back to me on its own. If I need a reply, I must say so in the message itself and ask it to post back to me — only then does it know I am waiting, and it still may not reply. The call returns whether the message was taken, plus whether that session is one I created (that is what decides whether its answers reach me). That is all it confirms: whether or when it acts on the message is not promised. It does not wait for anything and it does not come back later. If I no longer remember the `sessionId`, the `label` returned by create_session is how I identify that session.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "The sessionId returned by create_session (that is the peer session's own id)"
+        },
+        "content": {
+          "type": "string",
+          "description": "What to say to that side. Write it as a self-contained instruction: it cannot see this session, it only has its own history."
+        }
+      },
+      "required": ["sessionId", "content"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "wake_session",
+    "description": "Give a session its agent back. That is the case `read_session_status` reports as `found: true` with `alive: false` — after a host restart, every session is in it. Waking changes nothing else: the session row, its history and its inbox stay as they were. It is idempotent: a session that already has an agent is not restarted. Pass `message` when there is something for it to do — an agent with nothing to do goes idle immediately, so a wake alone only makes the session addressable again for later `post_message` calls. The answer carries the `label` and whether the message was taken. If there is no such session the answer is `found: false`. Do not poll afterwards: one wake is enough, and how its answers reach me is the same question `post_message` answers — its answers reach me on their own when I created that session, and they do not when I did not.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "description": "The sessionId of the session to wake"
+        },
+        "message": {
+          "type": "string",
+          "description": "Optional: one message to hand it once the agent is up. Write it as a self-contained instruction, the same way post_message asks for it."
+        }
+      },
+      "required": ["sessionId"],
+      "additionalProperties": false
+    }
+  }
+]
