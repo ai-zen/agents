@@ -1,7 +1,13 @@
 import { resolve } from "node:path";
 
 import { Agent, AgentError, AgentNS, inboxEntryMessage, keepsAbortedAnswer } from "@ai-zen/agents-core";
-import type { AbortedMessageStrategy, ChatParams, Model, Tool } from "@ai-zen/agents-core";
+import type {
+  AbortedMessageStrategy,
+  ChatParams,
+  Model,
+  Tool,
+  ToolDeclaration,
+} from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
@@ -94,6 +100,13 @@ export class Session {
     params: ChatParams,
     /** 这一次唤醒现算出来的那几把工具（装配的结果），不是根上的一份全局名单 */
     tools: readonly Tool[],
+    /**
+     * 这一段会话**发出去的那一份**工具声明（`Sessions.bootstrap` 从库里那一格读回来）。
+     *
+     * 它与 `tools` 分开是为了历史不可篡改：请求里 `tools` 那一格是这一段开头定下的那一份，
+     * 重装只换派发（`agent.tools`），变了的靠一条追加的消息说（`session/tools.ts`）。
+     */
+    sentTools: readonly ToolDeclaration[],
   ) {
     // 中断策略三项从配置现读一次（`Config.interruptStrategies()`，读的是盘上那一份的活本）：
     // 不传的话内核停在它自己的缺省上 —— `drop` / `fill`（`AgentContext.ts:88`、`:91`），
@@ -117,6 +130,8 @@ export class Session {
       messages: [],
       // 装配交回来的是一份只读名单，执行体手里那一份归它自己
       tools: [...tools],
+      // 发出去的那一份：这一段开头定下的，此后逐字节不变（与 `tools` 同一份是开头那一次的实情）
+      sentTools: [...sentTools],
       lifetime: "resident",
       // 工具调用那一刻的现场由内核现读这两格：身份是这一段会话，目录是它挂的那个项目
       sessionId: id,
@@ -1024,6 +1039,7 @@ function ledgerRowOf(message: AgentNS.Message, landing: MessageRow | undefined):
  * |---|---|
  * | 空历史 | 不欠 |
  * | `user` / `tool` / `function` | 欠 —— 一句提问、一份工具结果都在等模型开口 |
+ * | `user` 而 `hidden`（宿主注入的那一句，如「工具变更」） | 不欠 —— 不画给人看的那一条不是谁说的话，没人欠它一个回答；而它又在请求体里（`hidden` 不遮模型），于是它会搭着下一句人话一起发出去 |
  * | `system` | 不欠 —— 提示是前言，不是提问 |
  * | assistant `completed` | 不欠 —— 这一轮答完了 |
  * | assistant `abort` | 按「中断处置」那一格（`Agent.abortedMessageStrategy`，就是内核 `repair()` 读的同一格），问内核那一句 `keepsAbortedAnswer`：那半截留得下来就是这一问的回答 → 不欠（出厂 `keep` 且确有内容的那一档）；留不下来（`drop`，或者 `keep` 但一个字都没吐出来）末尾回到那句还没人答的用户话 → 欠 |
@@ -1048,6 +1064,10 @@ function owesRound(
   switch (tail.role) {
     // 一句提问、一份工具结果：都在等模型开口
     case AgentNS.Role.User:
+      // 注入的一句话（`hidden`：不画给人看）不是提问 —— 它与 `system` 那几句同一个身份，只是
+      // 得用 `user` 才不被 messages 面抬到头部（见 `session/tools.ts` 那一段）。押着它当一句
+      // 「用户在等回答」，每一次重启后的唤醒都会白跑一轮，答的还是宿主自己写的那段话
+      return tail.hidden !== true;
     case AgentNS.Role.Tool:
     case AgentNS.Role.Function:
       return true;

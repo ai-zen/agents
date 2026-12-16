@@ -1,5 +1,5 @@
 import { AgentError } from "@ai-zen/agents-core";
-import type { AgentNS, Model } from "@ai-zen/agents-core";
+import type { AgentNS, Model, Tool, ToolDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { RowCells, RowCreationFacts } from "../app/Rows.js";
@@ -30,6 +30,7 @@ import type {
 import type { SessionNameSource, SessionRow } from "./records.js";
 import { Session } from "./Session.js";
 import { autoTitle, type TitleDeps } from "./title.js";
+import { diffTools, toolsChangedMessage, toolsRecordOf, type SessionTools } from "./tools.js";
 import { blocksOf } from "./updates.js";
 
 /**
@@ -1384,6 +1385,8 @@ export class Sessions {
       // 模型用执行体上正握着的那一台：重装工具不该顺手把模型也换掉（换模型是 `setModel` 那一条）
       const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
       session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
+      // 换完之后拿 live 那一份与已告知那一份比：有差就往后追一条消息，`told` 前移；没差就不说话
+      this.tellToolChanges(session);
       seated += 1;
     }
     return seated;
@@ -1530,6 +1533,8 @@ export class Sessions {
     });
     const workspace = await this.app.workspaces.open(row.workspaceId);
     const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
+    // 工具那两格（冻结份 / 已告知份）：没有就这一刻定下 —— 发出去的那一份就是当趟装配
+    const frozen = this.sessionToolsOf(id, assembly.tools);
     const session = new Session(
       {
         sessions: this,
@@ -1550,6 +1555,7 @@ export class Sessions {
       // 参数与模型同一次解析、同一个出口：解析出来什么，执行体第一轮请求就带什么
       resolved.params,
       assembly.tools,
+      frozen.sent,
     );
     // ① 之二 素材出网：每一轮请求发出去之前，把历史里的素材块换成本轮模型认的形状。
     // 它是**核心路径**（`§6.5`：不装就坏的那一档），所以直接挂在执行体上，不进插件那一折。
@@ -1576,6 +1582,10 @@ export class Sessions {
     else session.restore();
     // ④ 订阅（只观察）：排在装历史之后，装载那几条不推给还不存在的客户端
     session.attach();
+    // 上一次告诉过那一份之后工具又变了的（睡着那段期间 reload 过、或老会话头一趟），在这里补一句。
+    // 排在 `restore` 之后：`restoreQueued` 末尾那一判算的是库里那段历史，不能拿这条宿主注入的话语去
+    // 充一句「用户在等回答」（`owesRound` 那一处）。也没差就不说话
+    this.tellToolChanges(session);
     // ⑤ 上行汇报：这一段每说完一段话，把这一轮那条回答投给开它的那段会话
     //（订阅只观察，一拍都不驱动；挂在 `idle` 上是因为它就是「这一批真的跑完了」那个时刻）
     session.agent.on("idle", () => this.reportAnswer(session));
@@ -1643,6 +1653,48 @@ export class Sessions {
           `An answer of session "${session.id}" could not be posted: ${describe(cause)}`,
         );
       });
+  }
+
+  /**
+   * 这一段会话的工具那两格（`{ sent, told }`，见 `session/tools.ts`）：**库里没有就这一刻定**。
+   *
+   * 定下来的是当趟装配 —— 这一段会话发出去的第一份 `tools` 就是它（`Session` 把 `sent` 交给内核，
+   * 内核每一趟请求照它拼）。为什么定在这一刻而不是 `create()`：建行那一步是同步的、手里没有装配
+   *（装配要 `workspaces.open` 那一趟异步），而它定的那一份本来也是「第一次发请求那一份」——
+   * 建完还没唤醒就改盘上工具的那种会话，第一次请求发的就该是改完之后那一份（那时一个字节都还没发过）。
+   *
+   * 有就原样交回：一个字节都不重写 —— `sent` 是历史（改了就是撞硬规矩 9），`told` 是游标
+   *（重写了就要么重复告知、要么漏告知）。
+   */
+  private sessionToolsOf(sessionId: string, live: readonly Tool[]): SessionTools {
+    const known = this.app.store.sessionTools.get(sessionId);
+    if (known !== undefined) return known;
+    const first: SessionTools = { sent: toolsRecordOf(live), told: toolsRecordOf(live) };
+    this.app.store.sessionTools.put(sessionId, first);
+    return first;
+  }
+
+  /**
+   * 手上那一份（`agent.tools`，随重装换）与**已告知那一份**（`told`）比一次：有差就往后追一条消息，
+   * `told` 前移到 live；没差就不说话（同一件事只说一次）。
+   *
+   * 两处调：`bootstrap`（睡着那段期间 reload 过 —— 这句话没人说过）与 `reassemble`（活着的时候换的）。
+   * 两处走同一份实现：分两份写，迟早一处说了一处不说。
+   *
+   * 次序三件：先把那一行写进库（历史是权威：库里没有它，下一次唤醒就装不回来，而 `told` 已经前移，
+   * 这句告知就永远不会再说一遍）→ 再 `append` 进记忆（订阅者看见、下一趟请求带上它）→ 最后才前移
+   * 游标。不显式写库不行：`attach()` 那一处落库只放行助手与工具结果（`landsInLedger`），注入的消息各有
+   * 各的写口，这一条就是它那一个（与头部那几条、记忆那一条同一处置）。
+   */
+  private tellToolChanges(session: Session): void {
+    const record = this.sessionToolsOf(session.id, session.agent.tools);
+    const live = toolsRecordOf(session.agent.tools);
+    const diff = diffTools(record.told, live);
+    if (diff === undefined) return;
+    const message = toolsChangedMessage(diff);
+    this.app.store.messages.upsert(session.id, message);
+    session.agent.append(message);
+    this.app.store.sessionTools.put(session.id, { sent: record.sent, told: live });
   }
 
   /**
@@ -1871,6 +1923,8 @@ export class Sessions {
     if (session !== undefined) session.kill();
     this.app.store.inbox.clear(id);
     this.app.store.messages.deleteBySession(id);
+    // 工具那两格跟着会话走：段没了，那两份声明就没主了（它只有这一段会读）
+    this.app.store.sessionTools.delete(id);
     // 通知跟行一起没：那几条挂在这一段名下，段没了就再没有谁读得到它们，也没法按会话清
     this.app.store.notices.clearBySession(id);
     // 上一行那次现读是「删之前还在不在」这一问的答案；这一趟要说的「没了」只对本来就在的那一段说

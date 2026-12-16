@@ -342,6 +342,8 @@ export { titleOutcomeSchema } from "./session/title.js";
 export type { TitleOutcome } from "./session/title.js";
 export { Sessions } from "./session/Sessions.js";
 export type { RowChange } from "./session/Sessions.js";
+export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./session/tools.js";
+export type { SessionTools, ToolsDiff } from "./session/tools.js";
 /**
  * 一次性会话那一条过程与它的实现（`runtime.agent.runOnce`）：表已经并进 `coreProcedures`，这里放出
  * 来是给「不起宿主、直接调这一条」的地方（自验脚本、将来的纯 stdio 入口）用的。

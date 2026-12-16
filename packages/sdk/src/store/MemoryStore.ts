@@ -6,6 +6,7 @@ import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from 
 import type { SearchHit } from "../search/records.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
 import type { SessionRow } from "../session/records.js";
+import type { SessionTools } from "../session/tools.js";
 import type {
   AssetsStore,
   CredentialsStore,
@@ -18,6 +19,7 @@ import type {
   MessagesStore,
   NoticesStore,
   SearchStore,
+  SessionToolsStore,
   SessionsStore,
   Store,
   WorkspacesStore,
@@ -67,6 +69,7 @@ export class MemoryStore implements Store {
   readonly archivedDatabase = undefined;
   private readonly workspaceRows = new Map<string, WorkspaceRow>();
   private readonly sessionRows = new Map<string, SessionRow>();
+  private readonly sessionToolsRows = new Map<string, SessionTools>();
   private readonly messageRows = new Map<string, MessageSlot>();
   /** 每段会话里消息 id 的插入顺序：listBySession 的次序就是这一份 */
   private readonly messageSeq = new Map<string, string[]>();
@@ -122,6 +125,16 @@ export class MemoryStore implements Store {
         .sort(byPinnedThenUpdated),
     delete: (id) => {
       this.sessionRows.delete(id);
+    },
+  };
+
+  readonly sessionTools: SessionToolsStore = {
+    get: (sessionId) => this.sessionToolsRows.get(sessionId),
+    put: (sessionId, tools) => {
+      this.sessionToolsRows.set(sessionId, tools);
+    },
+    delete: (sessionId) => {
+      this.sessionToolsRows.delete(sessionId);
     },
   };
 
@@ -404,6 +417,7 @@ export class MemoryStore implements Store {
   close(): void {
     this.workspaceRows.clear();
     this.sessionRows.clear();
+    this.sessionToolsRows.clear();
     this.messageRows.clear();
     this.messageSeq.clear();
     this.inboxRows.clear();

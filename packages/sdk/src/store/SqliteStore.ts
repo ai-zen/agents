@@ -16,6 +16,7 @@ import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js"
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
+import { type SessionTools, sessionToolsSchema } from "../session/tools.js";
 import { workspaceRowSchema, type WorkspaceRow } from "../workspace/records.js";
 import type { ArchivedDatabase } from "./archived.js";
 import type {
@@ -31,6 +32,7 @@ import type {
   NoticesStore,
   SearchStore,
   SessionsStore,
+  SessionToolsStore,
   Store,
   WorkspacesStore,
 } from "./Store.js";
@@ -97,6 +99,11 @@ const SCHEMA = `
     pinned      INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.pinned')) STORED,
     updatedAt   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.updatedAt')) STORED,
     createdAt   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+
+  CREATE TABLE IF NOT EXISTS session_tools (
+    sessionId TEXT PRIMARY KEY,
+    payload   TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS messages (
@@ -486,6 +493,27 @@ export class SqliteStore implements Store {
       ),
     delete: (id) => {
       this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
+    },
+  };
+
+  readonly sessionTools: SessionToolsStore = {
+    get: (sessionId) => {
+      const value = jsonOfRow(
+        this.db.prepare("SELECT payload FROM session_tools WHERE sessionId = ?").get(sessionId),
+      );
+      return value === undefined ? undefined : sessionToolsSchema.parse(value);
+    },
+    /** 一段会话只有一行：两份（`sent` / `told`）一起写 */
+    put: (sessionId, tools) => {
+      this.db
+        .prepare(
+          `INSERT INTO session_tools (sessionId, payload) VALUES (?, ?)
+           ON CONFLICT (sessionId) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(sessionId, JSON.stringify(tools));
+    },
+    delete: (sessionId) => {
+      this.db.prepare("DELETE FROM session_tools WHERE sessionId = ?").run(sessionId);
     },
   };
 

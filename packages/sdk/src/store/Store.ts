@@ -13,6 +13,7 @@ import type { NoticeRow } from "../notice/records.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
 import type { MessageSearchScope, SearchHit } from "../search/records.js";
 import type { SessionRow } from "../session/records.js";
+import type { SessionTools } from "../session/tools.js";
 import type { WorkspaceRow } from "../workspace/records.js";
 
 import type { ArchivedDatabase } from "./archived.js";
@@ -80,6 +81,24 @@ export interface InboxEntry {
   readonly source?: InboxSource;
   /** 投递那一次带的幂等键。这一行活不过取件，所以认得这把键的不在这里 */
   readonly key?: string;
+}
+
+/**
+ * 一段会话那一格冻结的工具定义（`session/tools.ts` 的 `SessionTools`：`sent` 冻结份 / `told` 已告知份）。
+ *
+ * **不进会话行**（那一组只有会话行自己的几格）：会话行的 `ext` 与顶格都过线上 —— `session.list` /
+ * `session.open` 拿到的是整份行（`sessionViewOf` 套的是 `sessionRowSchema.extend(...)`），而这两份
+ * 合起来约 18 KB，塞进那一格就是每列一次会话就多背 N 份。它只有会话域自己读（唤醒与重装各一次）。
+ *
+ * 跟会话走：会话删了它就跟着没（`Sessions.delete` 与其它本子同一个块里删），因为它是那一段的事实，
+ * 不是库的全局名单。
+ */
+export interface SessionToolsStore {
+  /** 这一段那一格；没有就是 `undefined`（新会话、或这一格引入之前建的老会话） */
+  get(sessionId: string): SessionTools | undefined;
+  /** 整份换：两份一起写（`sent` 定下之后不变，`told` 跟着差额前移） */
+  put(sessionId: string, tools: SessionTools): void;
+  delete(sessionId: string): void;
 }
 
 /** 消息那一组 */
@@ -254,6 +273,7 @@ export interface SearchStore {
 export interface Store {
   readonly workspaces: WorkspacesStore;
   readonly sessions: SessionsStore;
+  readonly sessionTools: SessionToolsStore;
   readonly messages: MessagesStore;
   readonly inbox: InboxStore;
   readonly notices: NoticesStore;
