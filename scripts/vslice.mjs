@@ -26,7 +26,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,7 @@ import { fileURLToPath } from "node:url";
 import { createTRPCClient, createWSClient, wsLink } from "@trpc/client";
 
 import { pathsFor } from "../packages/sdk/dist/host/paths.js";
+import { writeCatalog } from "./catalog.mjs";
 import { startFake } from "./fake.mjs";
 import {
   App,
@@ -333,31 +334,6 @@ async function resetDatabase() {
 async function writeJson(file, value) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-}
-
-/**
- * 第 N 段的现场：把端点与模型摆进那一份数据根。
- *
- * 这一代宿主不读 `config.json`（`TRD.md` §18.6）：端点与模型住在库里那三组，偏好那几格住在
- * `settings.json`。摆现场因此是往这两处写 —— 与从前写一份 `config.json` 是同一件事：宿主起来之前把
- * 东西摆好，第一句话才解析得出模型。`language: "zh"` 照旧写进去（出厂那一档是 `en`，而这一套尺子的
- * 判据读的是中文成品话）。
- */
-async function writeCatalog(dataRoot, spec) {
-  const paths = pathsFor(dataRoot);
-  const store = new SqliteStore(paths.databaseFile);
-  try {
-    store.endpoints.put(spec.endpoint);
-    for (const model of spec.models) store.models.put(model);
-  } finally {
-    store.close();
-  }
-  mkdirSync(dirname(paths.settingsFile), { recursive: true });
-  writeFileSync(
-    paths.settingsFile,
-    `${JSON.stringify({ language: "zh", ...spec.settings }, null, 2)}\n`,
-    "utf8",
-  );
 }
 
 /**
@@ -3583,28 +3559,30 @@ try {
     sessionId: sessionQ,
     content: "别人寄来的话",
     priority: "high",
-    source: "session",
+    source: "cron",
   });
   await clientQ["session.push"].mutate({
     sessionId: sessionQ,
     content: "后台回来的结果",
     priority: "low",
-    source: "background",
+    source: "git-hook",
   });
 
   const queuedView = await clientQ["session.inbox"].query({ sessionId: sessionQ });
   console.log(`session.inbox (a turn is held) -> ${JSON.stringify(queuedView.entries)}`);
   check(
-    "20.1 一轮卡着时投两句：session.inbox 列出两条，priority 分别是 high 与 low，来源是内核那三态对象，正文也跟着条目走",
+    "20.1 一轮卡着时投两句：session.inbox 列出两条，priority 分别是 high 与 low，来源是内核那三态对象（给的那串标签原样落），正文也跟着条目走",
     queuedView.entries.length === 2 &&
       queuedView.entries[0].priority === "high" &&
-      queuedView.entries[0].source?.kind === "agent" &&
+      queuedView.entries[0].source?.kind === "system" &&
+      queuedView.entries[0].source?.label === "cron" &&
       textOf(queuedView.entries[0]) === "别人寄来的话" &&
       queuedView.entries[1].priority === "low" &&
       queuedView.entries[1].source?.kind === "system" &&
+      queuedView.entries[1].source?.label === "git-hook" &&
       textOf(queuedView.entries[1]) === "后台回来的结果" &&
       queuedView.entries.every((entry) => typeof entry.createdAt === "number"),
-    "two entries with high/agent then low/system, each carrying its own body",
+    "two entries with high/cron then low/git-hook, each carrying its own body",
     JSON.stringify(queuedView.entries),
   );
 
@@ -3690,13 +3668,13 @@ try {
     sessionId: sessionQ,
     content: "重启前投的急档",
     priority: "high",
-    source: "session",
+    source: "cron",
   });
   await clientQ["session.push"].mutate({
     sessionId: sessionQ,
     content: "重启前投的缓档",
     priority: "low",
-    source: "background",
+    source: "git-hook",
   });
   await stopHost(hostQ);
 
@@ -3712,14 +3690,16 @@ try {
     `session.inbox (after a restart, no live session) -> ${JSON.stringify(restored.entries)}`,
   );
   check(
-    "20.4 重启之后排队区还在，档位与来源跟着那一行回来：high/agent 在前、low/system 在后，不是一律变回急档",
+    "20.4 重启之后排队区还在，档位与来源跟着那一行回来：high 那个带着它的标签、low 那个也带着，不是一律变回急档",
     restored.entries.length === 2 &&
       restored.entries[0].priority === "high" &&
-      restored.entries[0].source?.kind === "agent" &&
+      restored.entries[0].source?.kind === "system" &&
+      restored.entries[0].source?.label === "cron" &&
       restored.entries[1].priority === "low" &&
       restored.entries[1].source?.kind === "system" &&
+      restored.entries[1].source?.label === "git-hook" &&
       textOf(restored.entries[1]) === "重启前投的缓档",
-    "high/agent then low/system after a restart, the slow one still carrying its body",
+    "high/cron then low/git-hook after a restart, the slow one still carrying its body",
     JSON.stringify(restored.entries),
   );
 

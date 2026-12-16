@@ -7,12 +7,13 @@
  * 脚本自己是一个最小的 JSON-RPC 复刻客户端：只用 node:child_process 与 readline。
  */
 import { spawn } from "node:child_process";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 import { pathsFor } from "../packages/sdk/dist/host/paths.js";
+import { writeCatalog } from "./catalog.mjs";
 import { startFake } from "./fake.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -92,10 +93,10 @@ function runCli(args, script = CLI) {
  * `updates` 是收到的每一条 `session/update` 的参数，按到达顺序攒着；`troubles` 记的是 stdout 上
  * 不该出现的东西 —— 那一条流里除了帧不该有别的字节。
  */
-function startAgent(env) {
+function startAgent() {
   const child = spawn(process.execPath, [CLI, "acp", "--ai-zen-dir", DATA_ROOT], {
     cwd: REPO_ROOT,
-    env: { ...process.env, ...env },
+    env: process.env,
     stdio: ["pipe", "pipe", "pipe"],
   });
   child.stderr.setEncoding("utf8");
@@ -222,42 +223,31 @@ try {
   fake = await startFake({ port: 0, reply: { content: REPLY } });
   console.log(`fake endpoint ${fake.url}`);
 
-  // 数据根里先写一份说清端点与默认模型的配置：宿主不再有「环境变量里那台模型」的兜底
-  //（`TRD.md §3.2` 删了 `AppDeps.model`），不写这一步，第一句话就停在「解析不出模型」
-  await mkdir(dirname(PATHS.configFile), { recursive: true });
-  await writeFile(
-    PATHS.configFile,
-    `${JSON.stringify(
+  // 现场先摆好：宿主不再有「环境变量里那台模型」的兜底（`TRD.md §3.2` 删了 `AppDeps.model`），
+  // 也不再读 `config.json`（三份实体在库里、偏好在 `settings.json`）；不摆这一步，第一句话就停在
+  // 「解析不出模型」
+  writeCatalog(DATA_ROOT, {
+    endpoint: {
+      id: "acp-smoke-endpoint",
+      name: "ACP smoke fake endpoint",
+      apiKey: "acp-smoke",
+      baseUrl: fake.url,
+      description: "The fake endpoint of this run",
+    },
+    models: [
       {
-        version: 2,
-        language: "zh",
-        endpoints: [
-          {
-            id: "acp-smoke-endpoint",
-            name: "ACP smoke fake endpoint",
-            apiKey: "acp-smoke",
-            baseUrl: fake.url,
-            description: "The fake endpoint of this run",
-          },
-        ],
-        models: [
-          {
-            id: "fake-model",
-            name: "fake-model",
-            endpointId: "acp-smoke-endpoint",
-            modelName: "fake-model",
-            family: "chat-completions",
-            vision: false,
-          },
-        ],
-        defaultModel: "fake-model",
+        id: "fake-model",
+        name: "fake-model",
+        endpointId: "acp-smoke-endpoint",
+        modelName: "fake-model",
+        family: "chat-completions",
+        vision: false,
       },
-      null,
-      2,
-    )}\n`,
-  );
+    ],
+    settings: { defaultModel: "fake-model" },
+  });
 
-  agent = startAgent({ FAKE_LLM_URL: fake.url, FAKE_LLM_KEY: "acp-smoke" });
+  agent = startAgent();
 
   // 1 初始化
   const hello = await agent.request("initialize", {
