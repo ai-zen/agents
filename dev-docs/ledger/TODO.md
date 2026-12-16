@@ -14,6 +14,10 @@
 
 > **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
 >
+> **2026-12-17 凌晨：第 11 条（会话中途工具变了：冻结 `tools` ＋ 一条追加消息）做完删。** 施工单 `.ai-zen/pm-reports/tools-frozen-plan.md`、回报 `tools-frozen-impl.md`；提交 `agents` `3d2e1989`（内核多一格 `sentTools`，请求的 `tools` 从它取、派发仍按名字现查 `agent.tools`）／`697e8037`（`session/tools.ts` ＋ `store.sessionTools` 一组及两个实现、`Sessions` 侧 `sessionToolsOf` / `tellToolChanges`）／`110e9477`（出厂定义那条 `system` 加一句窄授权）／`a72273b8`（用例六条 ＋ 第⑦条钉 `owesRound` 那一档）。
+> **落点**：`sent`/`told` 两层存 `store.sessionTools`（sqlite 新表 `session_tools`，**不进会话行** —— 行的 `ext` 与顶格都过线上，约 18 KB 乘 N）；第一次 `bootstrap` 冻结、`reassemble` 之后有差就往后追加一条 **`role: "user"` 的 hidden 消息**（来源「工具变更」，JSON `added`/`replaced`/`removed`）——**用 `user` 不用 `system`**，因为 messages 面会把中途的 `system` 抬到顶层 `system` 字符串里（＝改头部）；授权句在出厂定义那条 `system` 里，随它落进历史 → **只对新会话带**；**不分族**（一律冻结）。
+> `Session.owesRound` 多一档：隐藏的 `user` 消息不算欠一轮（判据用 `hidden` 不用来源标签 —— 换手后那句「接着干」也是 `system`）。已知边界：handoff 窗口内的差额消息会被 `reassign` 搬进存档会话（未补）；四家不发清单外名字的模型照旧要等新会话。
+>
 > **2026-12-17 凌晨：第 12 条（缺陷：系统提示词现读）修完删。** 提交 `agents` `efa568a8`（`messages` 改挂加 `keep`：换手时头部那几条留在原会话）＋ `fd616b83`（系统提示词落进会话历史）、`cli` `fcf6db9`（两条期望跟改）。**落点**：`session/prompt.ts`（`promptMessages` / `isPromptRow` / `promptHeadCountOf` / `promptCopyOf`，来源标签「助手定义」）；`Sessions.create` 那一刻把 `definitions.promptOf()` 那几条逐条落库、**再**写用户级记忆那条（模板在前、记忆在后）；`Session` 的 `template` 参数与 `templateCount` 退场，头部一律从 `restoreHistory()` 读；`bootstrap` 不再用 `refresh()` 交回的提示词铺记忆（`refresh()` 留着只为权限与 `modelId`）；`definition/reload.ts` 头注改口、通知句加「新的提示词只对之后新开的会话生效，这一段的提示词不变」（中英各两条）；`handoff/Swap.commitSwap` 用 `reassign(…, { keep })` 留头部、给存档会话写一份头部拷贝。**判据**（`session/prompt.test.ts` 三条）：① 改定义前后整段历史逐字节相同、请求体开头照旧；② 真 sqlite 换 `App` 重启且盘上定义已改新句、头部逐字节相同；③ 新会话拿新定义。反向验证（去掉注入）三条全红。读数：`pnpm test` 退出 0（sdk 53 文件 269 条）、契约快照五张表逐条相同、`cli` `pnpm test:all` 退出 0。
 >
 > **留给后面的一格（已裁，不做）**：老数据根里那三段的会话（4 / 883 / 1493 条消息）**账上没有头部行** → 唤醒后没有 system 提示词。**不补迁移** —— 往前插几条 system 就是篡改已发出去的历史（硬规矩 9），也与 `prd/01-decisions.md` 1.9「不迁移旧数据」同向。要它们有提示词，正路是**交接一次**或**新开一段**。
@@ -64,42 +68,6 @@
 不许为了删除而删用例或真需要的分支，也不许为统一两处相似而新加一层抽象。
 
 **怎么算做完**：每处删除都说得清删了什么、为什么它不会再用到；结构上能指到「这件事现在只有一处实现」。上一轮（v3）清过的那一批清单在 `GRAVE.md` 附录里，不作数——它针对的是旧树。
-
-### 11.（功能）会话中途变了的东西：用一条新消息说清，不动请求里那一格（前缀缓存）
-
-**现在**：工具定义清单是**每一圈请求现拼**的（`packages/core/src/Agent.ts:1559-1566` 把 `this.tools` 摊成 `ChatRequest.tools`），
-而 `workspace.reload` 之后 `Sessions.reassemble()` 会**就地换掉**活着的会话手上那一份（`packages/sdk/src/session/Sessions.ts:1341` 的
-`tools.splice(...)`）。于是同一段会话里前后两次请求的 `tools` 那一格常常逐字节不同 —— 而这正是前缀缓存赖以成立的前提
-（`TRD.md` §7：「前缀缓存依赖两件事：同一 `(资产, 端点)` 的请求体逐字节相同；消息出网前按字段白名单重建」）。
-工具一变，前缀从那一格起全部作废，一次 reload 的代价是下一次请求整个上下文重算。
-
-**要变成**：一个**通用机制** —— 会话进行中，请求里那种「会变的东西」变了的时候，**不就地改那一格**，而是**按 JSON 格式
-diff 出一段、作为一条新消息追加在 `messages` 尾部**；模型从那条消息知道变了什么，请求里那一格保持逐字节不变，前缀缓存不破。
-工具定义是第一个用例，不是唯一一个。
-
-**前提（2026-12-17 已量，报告 `.ai-zen/pm-reports/unknown-tool-probe.md`）**：分两层看 ——
-**API 那一层不设卡**（清单外的名字真发出来就回 200、原样交回；回填那轮也 200；三族请求面都一样，无 4xx、无静默丢弃）；
-**卡在模型那一层**：直接命令 / 半提示 / 清单里有 `call_mcp_tool` 的拐弯，三档 **15 格无一发出**；
-**只有把「清单里没有的名字也照发」写进 `system` 那一档才 2/6 发得出来**（`qwen3.8-max`、`claude-haiku-5-5` —— 这两家可以走这一条，但**要先有一句持久授权**）；
-其余四家（DeepSeek / Zhipu / OpenAI 那两个）连授权档也不发，**那四家只能走「把新工具塞进 `tools`、认破缓存」**。
-（仓主 2026-12-16 说过的「DeepSeek 能捏造」在本探针 against `deepseek-v4.1-flash` 没复现 —— 四种施压都没发，待仓主回忆当时那次测试的形状。）
-**这个前提与第 6 条（`mcp__server__method` 别名，已做）共用一个**：别名那一档正是靠「模型调一个不在清单里的名字 → 内核走 `onUnknownTool`」成立的，所以厂商若 400 拒，那一档今天就已经不成立 —— 这一量同时是对已上线那一档的体检，不是只为第 11 条。
-**若都拒**，这一条就要换路：只能把新工具加进 `tools` 那一格（认破缓存），或者让新工具下一次会话才生效 —— 那就与这一条的初衷相反。
-（我们这一侧对「不在清单里的调用」本来就有出路：`onUnknownTool` 与 `unknown-tool-hint` 那一路；卡的是**厂商 API**。）
-
-**要定的五格**（写不全就说明还没想清）：
-
-1. **diff 什么**：新增（全量定义）、删除（只给名字，还是连定义一起）、修改（旧新两版）。
-2. **追加成什么**：什么 role、要不要 `hidden`、来源标签怎么写（照 `AgentNS` 那三档来源）。
-3. **拿什么比**：会话上要留一份「上一趟**真发出去**的那一份」的指纹 —— 存哪儿（会话行 / 库 / 内存）、重启之后还在不在。
-4. **删掉的工具**：模型照着旧消息再调会撞 `unknown-tool` —— 那条消息要说清，或与 `unknown-tool-hint` 那一路接上。
-5. **什么算「会变的东西」**：工具只是第一例 —— 还有哪些同一格会在会话中途变（技能 / MCP / 子代理那三族工具来自同一份装配，
-   随 reload 一起变；系统提示那几句呢）。
-
-**怎么算做完**：一份设计（上面五格各一条）＋ 最小实现（工具这一例）＋ 两条用例：① reload 前后两次请求里 `tools`
-**逐字节相同**、`messages` 尾部多了一条 diff 消息；② 新会话没有历史时直接发当前那一份，不带 diff。
-**边界**：不改 `ChatRequest` 的形状；不动「出网前按字段白名单重建」那一条；不为它开线上过程（模型看到的是消息）。
-
 
 ### 13.（待定）自动 reload 刷新：留开关还是收成「一律自动」
 

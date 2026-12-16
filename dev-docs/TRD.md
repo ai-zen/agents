@@ -362,6 +362,13 @@ definitions.changed
 用一条新消息说清」那一条（前缀缓存，待做）—— 而它们**共用同一个前提，且这个前提在模型侧只对少数模型、且要先有一句持久授权才成立**。
 那句**授权**现在落在 `call_mcp_tool` 的描述里（2026-12-17：`The same tool can be called directly as "mcp__<server>__<tool>"…`）—— 模型看得见它，这条路才可能被走到。
 
+**`tools` 那一格在会话开始那一刻定下**（§1.3 历史不可篡改）：中途工具变了**不改那一格**，改由**往后追加一条 `role: "user"` 的 hidden 消息**说清
+（来源 `{ kind: "system", label: "工具变更" }`；正文是一段紧凑 JSON：`added` 全量定义 / `replaced` 全量新定义 / `removed` 只给名字）。
+**为什么是 `user` 不是 `system`**：`messages` 那一面（`MessagesModel.formatMessages`）会把中途的 `system` 抬到顶层 `system` 字符串里 —— 那就等于改了头部。
+能派发的那一份（`agent.tools`）照旧随刷新换，所以新工具当趟就能调、删掉的走 `onUnknownTool`。
+冻结份与会话已告知份存 `store.sessionTools`（`{ sent, told }`，按 `sessionId` 取、**不上线** —— 放会话行的话它会跟着 `session.list` 过线上）。
+授权句在**出厂定义那条 `system`** 里（窄：只对「本次会话稍后出现的那条工具变更消息里列出的名字」），它随之落进历史，所以**只有新会话带**。
+
 ---
 
 ## 9. 模块
