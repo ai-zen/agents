@@ -494,6 +494,7 @@ try {
     version: 2,
     id: "echoer",
     name: "Echoer",
+    modelId: "model-a",
     permissions: ALLOW_ALL,
   });
 
@@ -520,14 +521,23 @@ try {
       },
     ],
     defaultModel: "model-a",
+    imageModels: [],
+    defaultImageModel: "",
+    defaultAgent: "default",
+    defaultMigrationModel: "model-a",
+    autoTitle: true,
+    autoRefreshTools: "inner-loop-start",
+    maxToolOutput: 32768,
+    abortedMessageStrategy: "keep",
+    abortedToolRoundStrategy: "fill",
+    language: "zh",
   };
 
   const app = new App({
     // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
-    seed: factoryDocuments(),
+    seed: { ...factoryDocuments(), config: configDocument },
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => configDocument, write: async () => {} },
     paths: {
       ...TOOLS_PATHS,
       agentsDir: AGENTS_DIR,
@@ -604,10 +614,16 @@ try {
     version: 2,
     id: "allow-all",
     name: "Allow All",
+    modelId: "model-a",
     permissions: ALLOW_ALL,
   });
   // 没有 permissions 那一格：缺席等于一个都不放行
-  await writeJson(resolve(ASSEMBLY_AGENTS_DIR, "bare.json"), { version: 2, id: "bare", name: "Bare" });
+  await writeJson(resolve(ASSEMBLY_AGENTS_DIR, "bare.json"), {
+    version: 2,
+    id: "bare",
+    name: "Bare",
+    modelId: "model-a",
+  });
 
   const alpha = makeSource("alpha", [
     { name: "alpha.one", dimension: "tools", tool: toolNamed("alpha.one", "from alpha") },
@@ -641,10 +657,9 @@ try {
 
   const assemblyApp = new App({
     // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
-    seed: factoryDocuments(),
+    seed: { ...factoryDocuments(), config: configDocument },
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    config: { read: async () => configDocument, write: async () => {} },
     paths: {
       ...TOOLS_PATHS,
       agentsDir: ASSEMBLY_AGENTS_DIR,
@@ -855,12 +870,14 @@ try {
       version: 2,
       id: "all-tools",
       name: "All Tools",
+      modelId: "tools-model",
       permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
     },
     "read-only.json": {
       version: 2,
       id: "read-only",
       name: "Read Only",
+      modelId: "tools-model",
       permissions: { allow: { tools: ["read"], skills: [], subagents: [], mcps: [] } },
     },
     // 第十二段那一条：guard 线压到 10，假端点回一次 21 tokens 的用量就撞线
@@ -868,6 +885,7 @@ try {
       version: 2,
       id: "guarded",
       name: "Guarded",
+      modelId: "tools-model",
       permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
       tokenThresholds: { handoff: 400_000, guard: 10 },
     },
@@ -882,12 +900,10 @@ try {
       await writeJson(resolve(agentsDir, file), document);
     }
     const app = new App({
-    // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
-    seed: factoryDocuments(),
-      store: new MemoryStore(),
-      blobs: new MemoryBlobs(),
-      config: {
-        read: async () => ({
+      // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
+      seed: {
+        ...factoryDocuments(),
+        config: {
           version: 2,
           endpoints: [
             {
@@ -908,10 +924,21 @@ try {
               ...(options.vision === true ? { vision: true } : {}),
             },
           ],
+          imageModels: [],
+          defaultImageModel: "",
           defaultModel: "tools-model",
-        }),
-        write: async () => {},
+          defaultAgent: "default",
+          defaultMigrationModel: "tools-model",
+          autoTitle: true,
+          autoRefreshTools: "inner-loop-start",
+          maxToolOutput: 32768,
+          abortedMessageStrategy: "keep",
+          abortedToolRoundStrategy: "fill",
+          language: "zh",
+        },
       },
+      store: new MemoryStore(),
+      blobs: new MemoryBlobs(),
       paths: {
         ...TOOLS_PATHS,
         agentsDir,
@@ -2120,6 +2147,7 @@ try {
     version: 2,
     id: "guarded",
     name: "Guarded",
+    modelId: "tools-model",
     permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
     // guard 抬到用量之上；handoff 故意压到 1（远在 21 之下），这一笔只认 guard 那一条
     tokenThresholds: { handoff: 1, guard: 1_000_000 },
