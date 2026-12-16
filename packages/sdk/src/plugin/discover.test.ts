@@ -69,31 +69,36 @@ describe("一份清单（plugin.json）", () => {
   it("缺 entry / entry 是绝对路径 / entry 走到目录外面：三种都不装，句子点名哪一颗", () => {
     expect(readManifest("probe", dir, {})).toEqual({
       ok: false,
-      reason: "插件「probe」没有装：清单里缺 entry（入口模块相对这个目录的路径，必填）",
+      problem: { key: "manifest-entry-missing" },
     });
-    const absolute = readManifest("probe", dir, { entry: "/etc/index.mjs" });
-    expect(absolute.ok).toBe(false);
-    expect(absolute.ok ? "" : absolute.reason).toContain("entry「/etc/index.mjs」是一个绝对路径");
-    const outside = readManifest("probe", dir, { entry: "../other/index.mjs" });
-    expect(outside.ok).toBe(false);
-    expect(outside.ok ? "" : outside.reason).toContain("指到了插件目录之外");
+    expect(readManifest("probe", dir, { entry: "/etc/index.mjs" })).toEqual({
+      ok: false,
+      problem: { key: "manifest-entry-absolute", entry: "/etc/index.mjs" },
+    });
+    expect(readManifest("probe", dir, { entry: "../other/index.mjs" })).toEqual({
+      ok: false,
+      problem: { key: "manifest-entry-outside", entry: "../other/index.mjs" },
+    });
   });
 
   it("清单里的 id 与目录名不一致就拒（相同视作冗余，收下）", () => {
-    const mismatch = readManifest("probe", dir, { id: "other", entry: "index.mjs" });
-    expect(mismatch.ok).toBe(false);
-    expect(mismatch.ok ? "" : mismatch.reason).toContain('清单里的 id（"other"）与目录名不一致');
+    expect(readManifest("probe", dir, { id: "other", entry: "index.mjs" })).toEqual({
+      ok: false,
+      problem: { key: "manifest-id-mismatch", declared: '"other"' },
+    });
     expect(readManifest("probe", dir, { id: "probe", entry: "index.mjs" }).ok).toBe(true);
   });
 
   it("requires 不是一列字符串、清单不是一个对象：都不装", () => {
-    const notList = readManifest("probe", dir, { entry: "index.mjs", requires: "handoff" });
-    expect(notList.ok).toBe(false);
-    expect(notList.ok ? "" : notList.reason).toContain("requires 得是一列插件 id");
-    const empty = readManifest("probe", dir, { entry: "index.mjs", requires: [""] });
-    expect(empty.ok).toBe(false);
-    const array = readManifest("probe", dir, []);
-    expect(array.ok ? true : array.reason).toContain("清单不是一份 JSON 对象");
+    expect(readManifest("probe", dir, { entry: "index.mjs", requires: "handoff" })).toEqual({
+      ok: false,
+      problem: { key: "manifest-requires-invalid" },
+    });
+    expect(readManifest("probe", dir, { entry: "index.mjs", requires: [""] }).ok).toBe(false);
+    expect(readManifest("probe", dir, [])).toEqual({
+      ok: false,
+      problem: { key: "manifest-not-object" },
+    });
   });
 });
 
@@ -140,10 +145,13 @@ describe("扫一层插件目录", () => {
     const found = await discoverPlugins(dir);
     expect(found.candidates.map((one) => one.id)).toEqual(["good"]);
     expect(found.failures.map((one) => one.id)).toEqual(["bad-json", "id-mismatch", "no-manifest"]);
-    const reasonOf = (id: string) => found.failures.find((one) => one.id === id)?.reason ?? "";
-    expect(reasonOf("no-manifest")).toBe("插件「no-manifest」没有装：这个目录里没有 plugin.json");
-    expect(reasonOf("bad-json")).toContain("不是一份 JSON");
-    expect(reasonOf("id-mismatch")).toContain("与目录名不一致");
+    const problemOf = (id: string) => found.failures.find((one) => one.id === id)?.problem;
+    expect(problemOf("no-manifest")).toEqual({ key: "manifest-missing" });
+    expect(problemOf("bad-json")).toMatchObject({
+      key: "manifest-not-json",
+      file: join(dir, "bad-json", "plugin.json"),
+    });
+    expect(problemOf("id-mismatch")).toEqual({ key: "manifest-id-mismatch", declared: '"other"' });
   });
 });
 
@@ -157,23 +165,28 @@ describe("状态表 plugins.json", () => {
     expect(await readPluginState(file)).toEqual({ ok: true, disabled: ["one", "two"] });
   });
 
-  it("坏 JSON / 形状不对：交回一句点名文件与错处（不抛、不改文件）", async () => {
+  it("坏 JSON / 形状不对：交回「坏在哪」（不抛、不改文件）", async () => {
     const root = await tempDir();
     const file = join(root, "plugins.json");
     await writeFile(file, "{ not json");
-    const broken = await readPluginState(file);
-    expect(broken.ok).toBe(false);
-    expect(broken.ok ? "" : broken.reason).toContain(`「${file}」不是一份 JSON`);
+    expect(await readPluginState(file)).toMatchObject({
+      ok: false,
+      problem: { key: "state-not-json", file },
+    });
     // 文件一个字节不改
     expect(await readFile(file, "utf-8")).toBe("{ not json");
 
     await writeFile(file, JSON.stringify({ disabled: "one" }));
-    const wrong = await readPluginState(file);
-    expect(wrong.ok).toBe(false);
-    expect(wrong.ok ? "" : wrong.reason).toContain("的形状不对");
+    expect(await readPluginState(file)).toEqual({
+      ok: false,
+      problem: { key: "state-wrong-shape", file },
+    });
     await writeFile(file, JSON.stringify({ disabled: [1] }));
     expect((await readPluginState(file)).ok).toBe(false);
     await writeFile(file, JSON.stringify([]));
+    expect((await readPluginState(file)).ok).toBe(false);
+    // `{}` 也算形状不对：宿主自己写出来的一定带 `disabled`，所以那份不是我们写的
+    await writeFile(file, JSON.stringify({}));
     expect((await readPluginState(file)).ok).toBe(false);
   });
 
