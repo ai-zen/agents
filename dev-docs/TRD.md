@@ -276,7 +276,7 @@ session.created    session.changed   session.removed
 message.created    message.changed   message.delta   message.finished   message.removed
 inbox.changed      notice.changed    notice.cleared
 form.requested     form.answered     request.blocked
-config.changed     definitions.changed
+definitions.changed
 ```
 
 名字按语义各用其名，不为了整齐把 `message.finished` 改成 `changed`（它说的不是「变了」，是「定稿」）。
