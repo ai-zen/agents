@@ -160,12 +160,12 @@
       "plugins.list": {
         "kind": "query",
         "input": "void",
-        "output": "object{plugins:array<object{enabled:boolean,id:string,origin:enum(factory|user),reason?:string,state:enum(disabled|failed|installed)}>}"
+        "output": "object{plugins:array<object{enabled:boolean,id:string,origin:enum(factory|user),reason?:string,state:enum(disabled|failed|installed)}>,stateError?:string}"
       },
       "plugins.setEnabled": {
         "kind": "mutation",
         "input": "object{enabled:boolean,id:string[min_length[minimum=1]]}",
-        "output": "object{plugins:array<object{enabled:boolean,id:string,origin:enum(factory|user),reason?:string,state:enum(disabled|failed|installed)}>}"
+        "output": "object{plugins:array<object{enabled:boolean,id:string,origin:enum(factory|user),reason?:string,state:enum(disabled|failed|installed)}>,stateError?:string}"
       },
       "runtime.agent.runOnce": {
         "kind": "mutation",

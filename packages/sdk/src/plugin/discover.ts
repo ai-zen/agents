@@ -16,6 +16,7 @@ import { join } from "node:path";
 
 import { describe } from "../app/document.js";
 import { entryPathOf, readManifest } from "./manifest.js";
+import type { InstallProblem } from "./reason.js";
 
 /** 一颗能往下装的那一颗：清单读通了，入口在哪儿也定了 */
 export interface PluginCandidate {
@@ -30,7 +31,7 @@ export interface PluginCandidate {
 /** 一颗在这一步就坏掉的：清单读不出来、形状不对、`entry` 出界、清单里的 `id` 与目录名不一致 */
 export interface DiscoveryFailure {
   readonly id: string;
-  readonly reason: string;
+  readonly problem: InstallProblem;
 }
 
 export interface Discovery {
@@ -68,10 +69,10 @@ export async function discoverPlugins(dir: string): Promise<Discovery> {
     } catch (cause) {
       failures.push({
         id,
-        reason:
+        problem:
           (cause as NodeJS.ErrnoException).code === "ENOENT"
-            ? `插件「${id}」没有装：这个目录里没有 plugin.json`
-            : `插件「${id}」没有装：读不出「${manifestFile}」：${describe(cause)}`,
+            ? { key: "manifest-missing" }
+            : { key: "manifest-unreadable", file: manifestFile, why: describe(cause) },
       });
       continue;
     }
@@ -82,14 +83,14 @@ export async function discoverPlugins(dir: string): Promise<Discovery> {
     } catch (cause) {
       failures.push({
         id,
-        reason: `插件「${id}」没有装：「${manifestFile}」不是一份 JSON：${describe(cause)}`,
+        problem: { key: "manifest-not-json", file: manifestFile, why: describe(cause) },
       });
       continue;
     }
 
     const reading = readManifest(id, pluginDir, document);
     if (!reading.ok) {
-      failures.push({ id, reason: reading.reason });
+      failures.push({ id, problem: reading.problem });
       continue;
     }
     candidates.push({

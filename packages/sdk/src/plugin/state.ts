@@ -15,11 +15,14 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import { describe } from "../app/document.js";
+import type { StateProblem } from "./reason.js";
 
-/** 读回来的一份状态：坏文件不抛，交回一句成品话（`plugins.list` 与日志那一句用它） */
+/**
+ * 读回来的一份状态：坏文件不抛，交回「坏在哪」（渲染在交给界面的那一刻，`plugin/reason.ts`）。
+ */
 export type PluginStateReading =
   | { readonly ok: true; readonly disabled: readonly string[] }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly problem: StateProblem };
 
 /** 那份文件在盘上叫什么（`paths.pluginsFile`）：句子与形状都得说得出来 */
 export async function readPluginState(file: string): Promise<PluginStateReading> {
@@ -29,18 +32,16 @@ export async function readPluginState(file: string): Promise<PluginStateReading>
   } catch (cause) {
     // 文件不在不是坏文件：一份全新的数据根就没有它，按空表（全部启用）算
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return { ok: true, disabled: [] };
-    return { ok: false, reason: `读不出「${file}」：${describe(cause)}` };
+    return { ok: false, problem: { key: "state-unreadable", file, why: describe(cause) } };
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    return { ok: false, reason: `「${file}」不是一份 JSON：${describe(cause)}` };
+    return { ok: false, problem: { key: "state-not-json", file, why: describe(cause) } };
   }
   const disabled = disabledOf(parsed);
-  if (disabled === undefined) {
-    return { ok: false, reason: `「${file}」的形状不对：要的是 { "disabled": ["id", …] }` };
-  }
+  if (disabled === undefined) return { ok: false, problem: { key: "state-wrong-shape", file } };
   return { ok: true, disabled };
 }
 

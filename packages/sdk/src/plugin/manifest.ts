@@ -15,6 +15,7 @@
 import { isAbsolute, resolve, sep } from "node:path";
 
 import { asRecord } from "../app/document.js";
+import type { InstallProblem } from "./reason.js";
 
 /** 清单里那两格（`id` 不在这里：它只认目录名） */
 export interface PluginManifest {
@@ -26,7 +27,7 @@ export interface PluginManifest {
 
 export type ManifestReading =
   | { readonly ok: true; readonly manifest: PluginManifest }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly problem: InstallProblem };
 
 /**
  * 读一份清单：`document` 是 `plugin.json` 解析出来的那一份，`dir` 是这个插件自己的目录（`entry`
@@ -34,34 +35,25 @@ export type ManifestReading =
  */
 export function readManifest(id: string, dir: string, document: unknown): ManifestReading {
   if (typeof document !== "object" || document === null || Array.isArray(document)) {
-    return fail(id, "清单不是一份 JSON 对象");
+    return fail({ key: "manifest-not-object" });
   }
   const fields = asRecord(document);
 
   const declaredId = fields["id"];
   if (declaredId !== undefined && declaredId !== id) {
-    return fail(
-      id,
-      `清单里的 id（${JSON.stringify(declaredId)}）与目录名不一致：id 只认目录名，两处写不一样的就不装`,
-    );
+    return fail({ key: "manifest-id-mismatch", declared: JSON.stringify(declaredId) });
   }
 
   const entry = fields["entry"];
-  if (typeof entry !== "string" || entry === "") {
-    return fail(id, "清单里缺 entry（入口模块相对这个目录的路径，必填）");
-  }
-  if (isAbsolute(entry)) {
-    return fail(id, `清单里的 entry「${entry}」是一个绝对路径：它得是相对这个目录的路径`);
-  }
+  if (typeof entry !== "string" || entry === "") return fail({ key: "manifest-entry-missing" });
+  if (isAbsolute(entry)) return fail({ key: "manifest-entry-absolute", entry });
   const entryPath = resolve(dir, entry);
   if (!entryPath.startsWith(`${dir}${sep}`)) {
-    return fail(id, `清单里的 entry「${entry}」指到了插件目录之外`);
+    return fail({ key: "manifest-entry-outside", entry });
   }
 
   const requires = requiresOf(fields["requires"]);
-  if (requires === undefined) {
-    return fail(id, "清单里的 requires 得是一列插件 id（字符串）");
-  }
+  if (requires === undefined) return fail({ key: "manifest-requires-invalid" });
 
   return { ok: true, manifest: { entry, requires } };
 }
@@ -79,7 +71,7 @@ function requiresOf(value: unknown): readonly string[] | undefined {
   return value as readonly string[];
 }
 
-/** 一句成品话：说的是哪一颗（`id`）、错在哪，`plugins.list` 的 `reason` 与日志都拿这一句 */
-function fail(id: string, why: string): ManifestReading {
-  return { ok: false, reason: `插件「${id}」没有装：${why}` };
+/** 一句成品话的事不在这一层：这里只交回「错在哪」，渲染在 `plugin/reason.ts` */
+function fail(problem: InstallProblem): ManifestReading {
+  return { ok: false, problem };
 }

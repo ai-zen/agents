@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
 import type { PluginCandidate } from "./discover.js";
+import type { InstallProblem } from "./reason.js";
 
 /** 取下来的一颗：`install` 是同步的，`id` / `requires` 来自目录名与清单 */
 export interface LoadedPlugin {
@@ -25,7 +26,7 @@ export interface LoadedPlugin {
 
 export type LoadReading =
   | { readonly ok: true; readonly plugin: LoadedPlugin }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly problem: InstallProblem };
 
 export async function loadPlugin(candidate: PluginCandidate): Promise<LoadReading> {
   let module: unknown;
@@ -34,17 +35,14 @@ export async function loadPlugin(candidate: PluginCandidate): Promise<LoadReadin
   } catch (cause) {
     return {
       ok: false,
-      reason: `插件「${candidate.id}」没有装：入口「${candidate.entryPath}」加载不了：${describe(cause)}`,
+      problem: { key: "entry-unloadable", entry: candidate.entryPath, why: describe(cause) },
     };
   }
 
   const exported = (module as { readonly default?: unknown } | null)?.default;
   const install = installOf(exported);
   if (install === undefined) {
-    return {
-      ok: false,
-      reason: `插件「${candidate.id}」没有装：「${candidate.entryPath}」的默认导出不是同步的 install(app) 函数（也不是带 install 函数的对象）`,
-    };
+    return { ok: false, problem: { key: "entry-not-install", entry: candidate.entryPath } };
   }
   return {
     ok: true,

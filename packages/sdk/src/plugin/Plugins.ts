@@ -23,9 +23,16 @@
  */
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
+import { createTranslator } from "../app/i18n/index.js";
 import { HostError } from "../link/hostError.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
+import {
+  installProblemText,
+  stateProblemText,
+  type InstallProblem,
+  type StateProblem,
+} from "./reason.js";
 import { readPluginState, writePluginState } from "./state.js";
 
 /** 线上那一行（`plugins.list` 的出参形状）：这台宿主认识的每一颗插件，说清它的来路与此刻的状态 */
@@ -38,15 +45,28 @@ export interface PluginRow {
   readonly enabled: boolean;
   /** **本次启动的实际结果**：装上了 / 停用没装 / 装失败（带 `reason`） */
   readonly state: "installed" | "disabled" | "failed";
-  /** 装失败的那一句成品话：点名哪一颗、错在哪 */
+  /** 装失败的那一句成品话：点名哪一颗、错在哪（交给界面的那一刻现渲染，见 `plugin/reason.ts`） */
   readonly reason?: string;
+}
+
+/** `plugins.list` 交回的那一份：这一台认识的插件，加上状态表自己那一笔（没坏就没有它） */
+export interface PluginsListing {
+  readonly plugins: PluginRow[];
+  /**
+   * `plugins.json` 读不出来时那一句（fail-closed：全部用户插件不装）。
+   *
+   * 为什么要在顶层单开一格：状态表坏的时候，**目录里可能一颗用户插件都没有** ——
+   * 那几行不存在，就没有任何一行能把「状态表坏了」说出来，用户只会看到自己停用过的插件又都回来了。
+   */
+  readonly stateError?: string;
 }
 
 /** 用户插件在内存里那一行：`enabled` 不在里面 —— 它是愿望，每次读的时候按状态表算，改完当场对 */
 interface UserRow {
   readonly id: string;
   readonly state: "installed" | "disabled" | "failed";
-  readonly reason?: string;
+  /** 这一颗自己坏在哪：只有「这一颗坏了」才有它，状态表坏那一笔在 `broken` 上 */
+  readonly problem?: InstallProblem;
 }
 
 export class Plugins {
@@ -55,10 +75,12 @@ export class Plugins {
   private user: readonly UserRow[] = [];
   /** 状态表里那几条 `id`（原样保留，不认识的也留着 —— 目录删了不该顺手把那一笔抹掉） */
   private disabled: readonly string[] = [];
-  /** 状态表坏了的那一句：坏了就 fail-closed（全部用户插件不装），写口也拒 */
-  private broken: string | undefined;
+  /** 状态表坏在哪：坏了就 fail-closed（全部用户插件不装），写口也拒 */
+  private broken: StateProblem | undefined;
 
-  constructor(private readonly app: Pick<App, "paths" | "log" | "install" | "installed">) {}
+  constructor(
+    private readonly app: Pick<App, "paths" | "log" | "install" | "installed" | "translator">,
+  ) {}
 
   /**
    * 装用户插件：读状态表 → 扫一层目录 → 取入口 → 按 `requires` 次序同步 `install`。
@@ -78,49 +100,65 @@ export class Plugins {
     if (reading.ok) {
       this.disabled = reading.disabled;
     } else {
-      this.broken = reading.reason;
-      this.app.log.error(`Cannot install any user plugin: ${reading.reason}`);
+      this.broken = reading.problem;
     }
 
     const discovered = await discoverPlugins(this.app.paths.pluginsDir);
     const rows = new Map<string, UserRow>();
     for (const failure of discovered.failures) {
-      rows.set(failure.id, { id: failure.id, state: "failed", reason: failure.reason });
+      rows.set(failure.id, { id: failure.id, state: "failed", problem: failure.problem });
     }
     if (this.broken !== undefined) {
-      // fail-closed：一份读不出来的状态表不许把用户停用过的插件重新装上。每一颗都说清是为什么
+      // fail-closed：一份读不出来的状态表不许把用户停用过的插件重新装上。整份只记在 `broken` 上
+      // （那一句由 `listing()` 的顶层 `stateError` 说），行上不再重复一遍
       for (const candidate of discovered.candidates) {
-        rows.set(candidate.id, { id: candidate.id, state: "failed", reason: this.broken });
+        rows.set(candidate.id, { id: candidate.id, state: "failed" });
       }
     } else {
       await this.installAll(discovered.candidates, rows);
     }
     this.user = [...rows.values()].sort((left, right) => byName(left.id, right.id));
     // 点名：一颗没装上的插件只在 `plugins.list` 里看得见是不够的 —— 宿主启动时那一行 stderr 是
-    // 没有界面的人（脚本、日志聚合）唯一的去处。日志那一半是英文一句（`TRD.md` 附录 A.3）
+    // 没有界面的人（脚本、日志聚合）唯一的去处。日志那一半一律英文（`TRD.md` 附录 A.3）：同一句走
+    // 英文字典渲染，不为它再写一份措辞
+    const english = createTranslator(() => "en", this.app.log);
+    if (this.broken !== undefined) {
+      this.app.log.error(`No user plugin was installed: ${stateProblemText(this.broken, english)}`);
+    }
     for (const row of this.user) {
-      if (row.state !== "failed" || row.reason === undefined) continue;
-      this.app.log.warn(`Plugin "${row.id}" was not installed: ${row.reason}`);
+      if (row.problem === undefined) continue;
+      this.app.log.warn(installProblemText(row.id, row.problem, english));
     }
   }
 
-  /** 这一台认识的每一颗：出厂在前（按装上的次序），用户在后（按 `id` 排） */
-  rows(): readonly PluginRow[] {
-    return [
-      ...this.factory.map((id) => ({
-        id,
-        origin: "factory" as const,
-        enabled: true,
-        state: "installed" as const,
-      })),
-      ...this.user.map((row) => ({
-        id: row.id,
-        origin: "user" as const,
-        enabled: this.wishOf(row.id),
-        state: row.state,
-        ...(row.reason === undefined ? {} : { reason: row.reason }),
-      })),
-    ];
+  /**
+   * 交给界面的那一份：`plugins.list` / `plugins.setEnabled` 的出参。
+   *
+   * 两句成品话（`reason` / `stateError`）都**在这里**现渲染：装插件那一趟是 `settings.load()` 之前，
+   * 那时语言还没读出来；而交出去这一列时语言已经读好了（`plugin/reason.ts` 的文件头）。
+   */
+  listing(): PluginsListing {
+    const t = this.app.translator.t;
+    return {
+      plugins: [
+        ...this.factory.map((id) => ({
+          id,
+          origin: "factory" as const,
+          enabled: true,
+          state: "installed" as const,
+        })),
+        ...this.user.map((row) => ({
+          id: row.id,
+          origin: "user" as const,
+          enabled: this.wishOf(row.id),
+          state: row.state,
+          ...(row.problem === undefined
+            ? {}
+            : { reason: installProblemText(row.id, row.problem, t) }),
+        })),
+      ],
+      ...(this.broken === undefined ? {} : { stateError: stateProblemText(this.broken, t) }),
+    };
   }
 
   /**
@@ -147,11 +185,12 @@ export class Plugins {
       });
     }
     if (this.broken !== undefined) {
-      // 与 §18.5 坏 `settings.json` 的写口拒同一处置：坏文件不替它猜结构，一个字节都不写
+      // 与 §18.5 坏 `settings.json` 的写口拒同一处置：坏文件不替它猜结构，一个字节都不写。
+      // 这一句是当场抛给这次调用的，语言已经读好了，所以这里直接现渲染
       throw new HostError(
         "invalid-params",
         "config-unreadable",
-        `这一次一个字都没写：${this.broken}`,
+        `这一次一个字都没写：${stateProblemText(this.broken, this.app.translator.t)}`,
       );
     }
     // 已经在想要的那一档上：这一笔什么都没改，不必把文件重写一遍
@@ -183,7 +222,7 @@ export class Plugins {
         rows.set(candidate.id, {
           id: candidate.id,
           state: "failed",
-          reason: `插件「${candidate.id}」没有装：这一个 id 已经是出厂插件，用户目录里那一颗不顶替它`,
+          problem: { key: "id-is-factory" },
         });
         continue;
       }
@@ -193,7 +232,7 @@ export class Plugins {
       }
       const loaded = await loadPlugin(candidate);
       if (loaded.ok) pending.push(loaded.plugin);
-      else rows.set(candidate.id, { id: candidate.id, state: "failed", reason: loaded.reason });
+      else rows.set(candidate.id, { id: candidate.id, state: "failed", problem: loaded.problem });
     }
 
     // 装上的账：出厂那几颗先算上（`requires` 指出厂是允许的，出厂永远在）
@@ -215,7 +254,7 @@ export class Plugins {
           rows.set(plugin.id, {
             id: plugin.id,
             state: "failed",
-            reason: `插件「${plugin.id}」没有装：${describe(cause)}`,
+            problem: { key: "install-threw", why: describe(cause) },
           });
         }
       }
@@ -228,7 +267,7 @@ export class Plugins {
       rows.set(plugin.id, {
         id: plugin.id,
         state: "failed",
-        reason: `插件「${plugin.id}」没有装：它要的「${missing.join("」「")}」没有装上（这一层没有这一颗、它被停用了，或者它自己也没装上）`,
+        problem: { key: "requires-missing", needs: missing.join("」「") },
       });
     }
   }
