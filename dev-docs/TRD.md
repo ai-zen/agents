@@ -602,6 +602,48 @@ interface SettingRow {
 
 ---
 
+## 19. 中转（relay）
+
+公网那一跳：宿主**主动连出**到一台中转，客户端连中转给它的地址。本机直连那一条照旧并存，不是把本机那条换成远程。
+
+### 19.1 形态
+
+**盲管道**：中转不理解 tRPC、不落任何东西（不落消息、不落令牌、不落库）、不排队不缓冲 —— 断线期间那几次请求就是失败，队列在宿主的 inbox 里。
+**连接拓扑**：宿主一条**控制连接**（登记 `hostId`、心跳、收 `attach`）；中转通知「有客户端 x」之后，宿主为 x 另连一条出站 ws，中转把这一对缝起来，之后**双向透传字节、零帧头**。
+**客户端**只换地址：`wss://<relay>/h/<hostId>`（`cli` 那一边一行不改 —— 地址本来就是一个 URL）。
+
+### 19.2 路径与报文
+
+`/c` 控制连接、`/a` 数据连接（attach）、`/h/<hostId>` 客户端、`/healthz` 健康检查（`packages/relay/src/protocol.ts` 的常量）。
+控制连接上的报文：`hello`（宿主报 `hostId` 与密钥、登记）→ `registered{ replaced }`（中转答，含「这一条顶掉了谁」）→ `attach{ attachId }`（中转叫宿主为某个客户端连一条）；数据连接第一帧 `attached`（缝线）。
+**形状只有一处**：`packages/relay/src/protocol.ts`（zod，中转与宿主共用），**不进 `HostApi`** —— 它不是 tRPC 过程，契约快照一格不碰。
+客户端连上先 **pause 到配对完成**，免得它的第一帧 `connectionParams` 在缝线之前丢掉。
+
+### 19.3 谁认谁
+
+- **宿主 → 中转**：预共享的 `hostKey`。密钥是**人放的那份文件** `<数据根>/v2/run/relay.key`（`chmod 600`，宿主只读、从不生成；或 `--relay-key` 给）、最短 32 位。没有或不对的连接立刻关掉。
+- **路由键** `hostId`：`--relay-id` 给；不给就宿主首次连中转时生成一个 24 位 hex 存在 `<数据根>/v2/run/relay-id`。
+- **同一 `hostId` 同时只一条宿主连接，新连接顶掉旧连接**（旧控制 `4001`、旧 epoch 的每条数据连接一并收掉；旧宿主收 `4001` 停拨，防乒乓）。控制连接没了，这一 epoch 的全关、在线表摘掉。
+- **客户端 → 宿主**：照旧 —— 握手帧 `connectionParams.token`，宿主每条调用问一次 `app.credentials.verify()`（§10）。**中转不验客户端**。
+- 两个文件都**不进 `settings.json`**（§18.6：凭证不进设置）。
+- **`wss` 规则**：公网那一跳只走 `wss://`（中转由反代终止 TLS，或自带）；**只有回环（`127.0.0.1` / `::1` / `localhost`）允许 `ws://`** —— 同机反代与自测那一格。
+
+### 19.4 那几个数（常量在 `protocol.ts` 旁边）
+
+缺省端口 **8787**；控制连接心跳 **5 s**、等 pong **3 s**（超了判半开）；`hello` 超时 5 s；待配对表 ≤ **10 s**（配不上就丢掉）；重连退避 250 ms 起、上限 5 s；`hostKey` 最短 32 位；顶号关闭码 **4001**。
+
+### 19.5 不做的三件（写明，不含糊）
+
+**连接数上限、端到端加密、多路复用** 都不做。信任边界照实写：**TLS 到中转、中转再连宿主 → 中转看得到全部明文**，它是这台部署里的**可信环节**。
+
+### 19.6 宿主那一层怎么接住一条不是监听来的连接
+
+`server/ws.ts` 用 `@trpc/server/adapters/ws` 的 `getWSConnectionHandler` **建一次处理器**（`applyWSSHandler` 只是 `wss.on("connection")` 的壳）；
+本地端口与新增的 `Serving.accept(socket)`（§10 的 `Serve` 那一格）**共用同一个门** —— 冻结的东西只加不改。`accept` 进来的 socket 另入集合才收得掉。
+验收：`packages/sdk/test/e2e-relay.test.ts` 两条（一轮真对话；中转 `SIGKILL` → 判 `connection_lost` → 同端口重启 → 同一宿主自己回来 → 同一段会话再跑一轮），进默认套件（要 `packages/relay` 与 `packages/host` 的 `dist` 先 build，根 `pnpm test` 的次序是 `build-relay → build-sdk → build-host → 各包用例`）。
+
+---
+
 ## 附录 A：文风与文案
 
 宗旨只有一条：可读性。下面是它的推论。
