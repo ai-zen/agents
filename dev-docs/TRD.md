@@ -506,6 +506,7 @@ interface SettingEntry<T = unknown> {
   readonly type: "boolean" | "number" | "string";
   readonly values?: readonly string[];  // 取值集合：有它就不是自由输入（界面按它出下拉或开关）
   readonly range?: { readonly min?: number; readonly max?: number };  // 数字那一类的范围（最小 / 最大，不给那一头就是不限）
+  readonly choices?: "agents" | "models" | "imageModels";  // 这一格的候选从哪一张清单来（默认项那五格）
   readonly default: T;                  // 默认值写在这一处，不落用户文件
   readonly label: string;               // 一句人话：界面那一行的说明
 }
@@ -686,6 +687,23 @@ interface SettingRow {
 | `internal` | 以上都不是：宿主自己的代码在跑的时候炸了 | 报一个 bug |
 
 认不出来的失败落到 `internal`，原文（`original`）跟着出网。认不出是哪一类不等于事实没有。
+
+## 二之二、出厂那两条的码（设置那一期之后）
+
+上面那两张表记的是旧版那十二个码；`link/errors.ts` 的 `HOST_ERROR_CODES` 今天是一批 kebab 名的码
+（`model-on-catalog-endpoint`、`endpoint-in-use` 这一批），按那一份表读。与出厂那几条相关的两个各一行，
+分类都是 `invalid-params`：
+
+| 码 | 什么时候是它 |
+|---|---|
+| `endpoint-factory-managed` | 要删一条出厂带的端点（它在代码里，库里没有它那一行） |
+| `image-model-factory-managed` | 同一条，图片模型：出厂带的那一条不许删（改它一下就是用户的一份，那时才谈得上别的；要回去走 `reset` 那一条（恢复出厂）） |
+
+（文本模型那一条沿用 `model-on-catalog-endpoint`：出厂端点上的模型由代码给事实，增改删都不许。）
+
+**旧口径作废**：`prd/03-legacy.md` 3.4 的「端点只补缺、不覆盖」那一段写着「删掉一个出厂端点，下次启动它会
+回来」—— 那一句说的是旧形状（出厂那几条写在同一份 `config.json` 里，删了靠托管同步补回来）。新形状里
+出厂那几条住在代码里、库里没有它们那一行，于是**删不掉**（拒，上面那个码），没有「删一次、它回来」这回事。
 
 ## 三、线上那一帧
 
