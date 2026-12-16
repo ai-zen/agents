@@ -1,5 +1,5 @@
 /**
- * 宿主的命令行：五个子命令、数据根与端口的解析、起服务、信号、收尾。
+ * 宿主的命令行：六个子命令、数据根与端口的解析、起服务、信号、收尾。
  *
  * 这一层在宿主包里，因为它是**这一台产品的命令行**：用法串、子命令分派、启动那五行、信号与退出码都
  * 是产品对外的样子。业务与默认实现那一侧在 SDK（`@ai-zen/agents-sdk/host` 的数据根、版本、pin 与停机
@@ -11,6 +11,7 @@
  * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
 import { runAcp } from "@ai-zen/agents-sdk/acp";
+import { sendToSession } from "@ai-zen/agents-sdk/send";
 import {
   Credentials,
   coreHandlers,
@@ -47,6 +48,7 @@ const USAGE = `usage: agents-host <command> [options]
 
 commands:
   serve      run the host until it is told to stop
+  send       deliver one message to a session of the host of this data root
   acp        speak ACP on stdio, through the host of this data root
   token      manage access tokens
   version    print the host version
@@ -59,6 +61,15 @@ options of serve:
   --public             listen on every interface (${PUBLIC}); plain WebSocket only, no TLS
   --launcher           the machine has a launcher that reinstalls and restarts this host after an upgrade
   --help               print this message
+
+options of send:
+  --session <id|name>      the session to deliver to; its id, or its name when exactly one session has it
+  --priority <high|low>    delivery priority; defaults to high
+  --idempotency-key <key>  re-sending with the same key and the same body adds no second message
+  --ai-zen-dir <path>      data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --help                   print this message
+
+  everything after -- is the message body, joined into one message by single spaces
 
 options of acp:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
@@ -295,6 +306,110 @@ function formatCredential(row: CredentialRow): string {
   return row.note === "" ? `${row.id}  ${status}` : `${row.id}  ${status}  ${row.note}`;
 }
 
+/** `send` 那一支要的几格：投给谁、投什么、往哪个数据根上的宿主投 */
+interface SendCommand {
+  readonly dataRoot: string;
+  readonly session: string;
+  readonly content: string;
+  readonly priority?: "high" | "low";
+  readonly idempotencyKey?: string;
+}
+
+/**
+ * `send` 后面的那一串词：`--` 之前是选项，`--` 之后的全部拼成正文。
+ *
+ * `--` 之后的都当正文：`send --session ops -- "-v"` 里那个以连字符开头的词是要投出去的字，不认 `--`
+ * 它就会被当成选项，这一次投出去的是另一句话。
+ * 正文按空格拼成一个字符串：命令行本来就把一句话拆成几个词，一个词一段正文是另一种形状，这里没有。
+ * 空正文（`--` 后面什么都没有）是一次用法错：它投不进任何会话，而报在宿主那一侧只是同一件事晚一步。
+ */
+function parseSendCommand(words: readonly string[]): SendCommand {
+  const dash = words.indexOf("--");
+  if (dash < 0) {
+    throw new UsageError('Cannot read command line: the message body goes after "--"');
+  }
+  const body = words.slice(dash + 1);
+  if (body.length === 0) {
+    throw new UsageError(
+      'Cannot read command line: nothing follows "--", so there is no message body',
+    );
+  }
+
+  let dataRoot = resolveDataRoot();
+  let session: string | undefined;
+  let priority: "high" | "low" | undefined;
+  let idempotencyKey: string | undefined;
+  for (let at = 0; at < dash; at += 1) {
+    const flag = words[at];
+    // 值只在 `--` 之前那一截里找：`--session -- 正文` 里的 `--` 是分隔符，不是会话的 id
+    const value = at + 1 < dash ? words[at + 1] : undefined;
+    if (flag === "--ai-zen-dir") {
+      if (value === undefined) throw new UsageError("Cannot read --ai-zen-dir: no path follows");
+      dataRoot = value;
+      at += 1;
+      continue;
+    }
+    if (flag === "--session") {
+      if (value === undefined) throw new UsageError("Cannot read --session: no id or name follows");
+      if (value.trim() === "")
+        throw new UsageError("Cannot read --session: the id or name is empty");
+      session = value;
+      at += 1;
+      continue;
+    }
+    if (flag === "--priority") {
+      if (value === undefined) throw new UsageError("Cannot read --priority: no priority follows");
+      if (value !== "high" && value !== "low") {
+        throw new UsageError(`Cannot read --priority: "${value}" is not one of "high" or "low"`);
+      }
+      priority = value;
+      at += 1;
+      continue;
+    }
+    if (flag === "--idempotency-key") {
+      if (value === undefined)
+        throw new UsageError("Cannot read --idempotency-key: no key follows");
+      idempotencyKey = value;
+      at += 1;
+      continue;
+    }
+    throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
+  }
+  if (session === undefined) {
+    throw new UsageError("Cannot run send: --session names the session to deliver to");
+  }
+  return {
+    dataRoot,
+    session,
+    content: body.join(" "),
+    ...(priority === undefined ? {} : { priority }),
+    ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+  };
+}
+
+/**
+ * `send` 那一条子命令：一句话投给一段会话，回执一行 JSON 走 stdout。
+ *
+ * 回执那两格与 `session.push` 的出参逐字同形（`{ sessionId, messageId }`）：投给的那一段与这一条消息
+ * 的 id —— 定时任务认的是后一格。一行一份 JSON 是给脚本读的，人读那一行也读得懂。
+ *
+ * 投不进去的那一句走 stderr，退出码 1（用法错在 `runHostCli` 那个 catch 里，是 2）。失败也回 0
+ * 的话，定时任务会以为这句话投进去了。
+ * 这里会出什么错：把宿主那一句重拼一遍再打出去 —— 那一句里带着两个数与哪一个字段不对，重拼就会
+ * 丢掉一半。
+ */
+async function runSend(command: SendCommand): Promise<number> {
+  const outcome = await sendToSession(command);
+  if (!outcome.ok) {
+    writeStderr(outcome.sentence);
+    return 1;
+  }
+  process.stdout.write(
+    `${JSON.stringify({ sessionId: outcome.sessionId, messageId: outcome.messageId })}\n`,
+  );
+  return 0;
+}
+
 /** 挂住到收到一次中断信号；第二次信号走默认处置，不再触发第二遍收尾 */
 async function waitForSignal(): Promise<void> {
   await new Promise<void>((resolve) => {
@@ -452,16 +567,27 @@ async function printVersion(): Promise<number> {
 }
 
 /**
+ * 有没有人要一份用法：只找 `--` 之前那一截。
+ *
+ * `send` 的正文在 `--` 之后，那一截里的 `--help` 是要投出去的字，认成「要一份用法」就把这一句吞了，
+ * 而退出码还是 0 —— 一条假成功。
+ */
+function helpAsked(argv: readonly string[]): boolean {
+  const dash = argv.indexOf("--");
+  return (dash < 0 ? argv : argv.slice(0, dash)).includes("--help");
+}
+
+/**
  * 跑一条命令行，交回退出码（调用方把它交给 `process.exitCode`）。
  *
  * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 只在 `serve` 与
- * `token` 那两支用得上 —— `version` 与 `acp` 都不装根（`acp` 连的是已经起来的那一台）。
+ * `token` 那两支用得上 —— `version`、`acp` 与 `send` 都不装根（后两支连的是已经起来的那一台）。
  *
  * 这里会出什么错：用法错（参数认不出、端口不是数字、`revoke` 缺 id）与运行期失败必须分得开 ——
  * 前者回 2 并打用法，后者回 1 并把栈打出来。混成一个码，脚本就只能靠句子猜是哪一种。
  */
 export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Promise<number> {
-  if (argv.includes("--help")) {
+  if (helpAsked(argv)) {
     process.stdout.write(USAGE);
     return 0;
   }
@@ -470,6 +596,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
     const { command, options } = splitCommand(argv);
     if (command === "serve") return await serve(parseOptions(options, true), deps);
     if (command === "acp") return await runAcp({ dataRoot: parseOptions(options, false).dataRoot });
+    if (command === "send") return await runSend(parseSendCommand(options));
     if (command === "version") return await printVersion();
     if (command === "token") return await runToken(parseTokenCommand(options), deps);
     throw new UsageError(`Cannot read command line: unknown command "${command}"`);
