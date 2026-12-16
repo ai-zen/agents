@@ -26,7 +26,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,7 +81,6 @@ const HOST_PLUGINS = [
 /** 第十段自己的一份数据根：它的配置与定义不能与前九段那份库混在一起 */
 const MODEL_ROOT = "/tmp/vslice-root-model";
 const MODEL_PATHS = pathsFor(MODEL_ROOT);
-const MODEL_CONFIG_FILE = MODEL_PATHS.configFile;
 const MODEL_AGENT_FILE = resolve(MODEL_PATHS.agentsDir, "agent-a.json");
 /** 第十段的两条模型：不同的 id 才看得出这一行走的是哪一级 */
 const MODEL_A = "vslice-model-a";
@@ -90,7 +89,6 @@ const MODEL_B = "vslice-model-b";
 const EDIT_ROOT = "/tmp/vslice-root-edit";
 const EDIT_PROJECT_DIR = resolve(EDIT_ROOT, "proj");
 const EDIT_PATHS = pathsFor(EDIT_ROOT);
-const EDIT_CONFIG_FILE = EDIT_PATHS.configFile;
 const EDIT_MODEL_A = "edit-model-a";
 const EDIT_MODEL_B = "edit-model-b";
 /** 两条模型出网时用的名字：与配置里的 id 不同，才能证明换的是执行体手里那一台 */
@@ -101,7 +99,6 @@ const REPLY = "你好，这是第一句。";
 const TITLE_ROOT = "/tmp/vslice-root-title";
 const TITLE_PROJECT_DIR = resolve(TITLE_ROOT, "proj");
 const TITLE_PATHS = pathsFor(TITLE_ROOT);
-const TITLE_CONFIG_FILE = TITLE_PATHS.configFile;
 const TITLE_MODEL = "title-model";
 /** 假端点回的三个标题：一个带引号与句末标点、一个带书名号、一个什么都当不成名字 */
 const TITLE_ANSWER_A = "“会话起名的第一版标题。”";
@@ -113,19 +110,16 @@ const TITLE_ANSWER_BAD = "……";
 const REWIND_ROOT = "/tmp/vslice-root-rewind";
 const REWIND_PROJECT_DIR = resolve(REWIND_ROOT, "proj");
 const REWIND_PATHS = pathsFor(REWIND_ROOT);
-const REWIND_CONFIG_FILE = REWIND_PATHS.configFile;
 const REWIND_MODEL = "rewind-model";
 /** 第十四段自己的数据根：删项目要连带删它名下的会话，与前面几段那份库分开放 */
 const CASCADE_ROOT = "/tmp/vslice-root-cascade";
 const CASCADE_PROJECT_DIR = resolve(CASCADE_ROOT, "proj");
 const CASCADE_PATHS = pathsFor(CASCADE_ROOT);
-const CASCADE_CONFIG_FILE = CASCADE_PATHS.configFile;
 const CASCADE_MODEL = "cascade-model";
 /** 第十五段自己的数据根：素材与字节的回收，与前面几段那些库分开放 */
 const ASSET_ROOT = "/tmp/vslice-root-asset";
 const ASSET_PROJECT_DIR = resolve(ASSET_ROOT, "proj");
 const ASSET_PATHS = pathsFor(ASSET_ROOT);
-const ASSET_CONFIG_FILE = ASSET_PATHS.configFile;
 const ASSET_AGENT_FILE = resolve(ASSET_PATHS.agentsDir, "asset-agent.json");
 const ASSET_AGENT_ID = "asset-agent";
 const ASSET_MODEL = "asset-model";
@@ -139,20 +133,17 @@ const ASSET_PNG = Buffer.from(
 const STATE_ROOT = "/tmp/vslice-root-state";
 const STATE_PROJECT_DIR = resolve(STATE_ROOT, "proj");
 const STATE_PATHS = pathsFor(STATE_ROOT);
-const STATE_CONFIG_FILE = STATE_PATHS.configFile;
 const STATE_MODEL = "state-model";
 /** 第十八段自己的数据根：通知要跨一次宿主重启读回来，与前面几段那些库分开放 */
 const NOTICE_ROOT = "/tmp/vslice-root-notice";
 const NOTICE_PROJECT_DIR = resolve(NOTICE_ROOT, "proj");
 const NOTICE_PATHS = pathsFor(NOTICE_ROOT);
-const NOTICE_CONFIG_FILE = NOTICE_PATHS.configFile;
 const NOTICE_DATABASE_FILE = NOTICE_PATHS.databaseFile;
 const NOTICE_MODEL = "notice-model";
 /** 第十九段自己的数据根：硬线要在真宿主里拦一次，与前面几段那些库分开放 */
 const GUARD_ROOT = "/tmp/vslice-root-guard";
 const GUARD_PROJECT_DIR = resolve(GUARD_ROOT, "proj");
 const GUARD_PATHS = pathsFor(GUARD_ROOT);
-const GUARD_CONFIG_FILE = GUARD_PATHS.configFile;
 const GUARD_AGENT_FILE = resolve(GUARD_PATHS.agentsDir, "guarded-agent.json");
 const GUARD_AGENT_ID = "guarded-agent";
 const GUARD_MODEL = "guard-model";
@@ -160,13 +151,11 @@ const GUARD_MODEL = "guard-model";
 const INBOX_ROOT = "/tmp/vslice-root-inbox";
 const INBOX_PROJECT_DIR = resolve(INBOX_ROOT, "proj");
 const INBOX_PATHS = pathsFor(INBOX_ROOT);
-const INBOX_CONFIG_FILE = INBOX_PATHS.configFile;
 const INBOX_MODEL = "inbox-model";
 /** 第二十一段自己的数据根：一条声明了档位表的模型，与一条一条都没声明的 */
 const LEVELS_ROOT = "/tmp/vslice-root-levels";
 const LEVELS_PROJECT_DIR = resolve(LEVELS_ROOT, "proj");
 const LEVELS_PATHS = pathsFor(LEVELS_ROOT);
-const LEVELS_CONFIG_FILE = LEVELS_PATHS.configFile;
 const LEVELS_MODEL = "levels-model";
 const PLAIN_MODEL = "plain-model";
 /** 那条模型声明的三档：合法值报一个，非法值拿一个它没有的 */
@@ -175,7 +164,6 @@ const LEVELS = ["off", "low", "high"];
 const WHOLE_ROOT = "/tmp/vslice-root-whole";
 const WHOLE_PROJECT_DIR = resolve(WHOLE_ROOT, "proj");
 const WHOLE_PATHS = pathsFor(WHOLE_ROOT);
-const WHOLE_CONFIG_FILE = WHOLE_PATHS.configFile;
 const WHOLE_MODEL = "whole-model";
 /** 剧本里那条工具调用：名字取得刻意不存在，未知工具也会落一条 `role: "tool"` 的结果 */
 const CALL_ID = "whole-call-1";
@@ -238,56 +226,37 @@ async function failureOf(call) {
  * 数据根与模型两样都由参数给：第十段要用另一份数据根，其中一台宿主刻意不接假端点。
  */
 /**
- * 数据根里那份 `config.json`：宿主不再有「环境变量里那台模型」的兜底（`TRD.md §3.2` 删了
- * `AppDeps.model`），所以一台宿主解析得出模型的前提是**盘上真的写着端点与默认模型**。
+ * 主数据根的现场：宿主不再有「环境变量里那台模型」的兜底（`TRD.md §3.2` 删了 `AppDeps.model`），
+ * 所以一台宿主解析得出模型的前提是**库里真的有那条端点与模型、设置里真的指着它**。
  *
- * 只在文件还不存在时写：第十段那几段自己先写了一份（`writeModelRoot` 之类），不能在这里被覆盖。
- * 不写 `defaultAgent`：出厂播种会把它建出来，`normalize` 按出厂那份补齐。
+ * 不写 `defaultAgent`：出厂播种会把它建出来。`autoTitle: false` 是这一段的现场：自动起名要单独发一次
+ * 请求（`session/title.ts`），那会打乱「两句各跑一轮」那几段的请求计数 —— 命名本身由第十二段用自己
+ * 那份现场单独验。
  */
-function seedHostConfig(dir, baseUrl) {
-  const file = pathsFor(dir).configFile;
-  if (existsSync(file)) return;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(
-    file,
-    `${JSON.stringify(
+function seedHostConfig(baseUrl) {
+  writeCatalog(DATA_ROOT, {
+    endpoint: {
+      id: "vslice-endpoint",
+      name: "Vslice fake endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of this run",
+    },
+    models: [
       {
-        // 数据根里那一份 config.json：这一代写下的每一份都带这一格（`app/generation.ts`）
-        version: 2,
-        language: "zh",
-        // 自动起名要单独发一次请求（`session/title.ts`），那会打乱「两句各跑一轮」那几段的请求计数：
-        // 那几段判的是投递与队列，不是命名。命名本身由第十二段用自己那份配置单独验。
-        autoTitle: false,
-        endpoints: [
-          {
-            id: "vslice-endpoint",
-            name: "Vslice fake endpoint",
-            apiKey: "vslice",
-            baseUrl,
-            description: "The fake endpoint of this run",
-          },
-        ],
-        models: [
-          {
-            id: "fake-model",
-            name: "fake-model",
-            endpointId: "vslice-endpoint",
-            modelName: "fake-model",
-            family: "chat-completions",
-            vision: false,
-          },
-        ],
-        defaultModel: "fake-model",
+        id: "fake-model",
+        name: "fake-model",
+        endpointId: "vslice-endpoint",
+        modelName: "fake-model",
+        family: "chat-completions",
+        vision: false,
       },
-      null,
-      2,
-    )}\n`,
-  );
+    ],
+    settings: { autoTitle: false, defaultModel: "fake-model" },
+  });
 }
 
 function startHost(baseUrl, dataRoot = DATA_ROOT) {
-  // 有假端点的那一台：先把配置写好（见上面那段）
-  if (baseUrl !== undefined) seedHostConfig(dataRoot, baseUrl);
   const env = { ...process.env };
   // 继承来的那两格先删掉：留着它，上一条命令跑过一次之后这台宿主就多了一台不该用的模型
   delete env.FAKE_LLM_URL;
@@ -367,23 +336,45 @@ async function writeJson(file, value) {
 }
 
 /**
+ * 第 N 段的现场：把端点与模型摆进那一份数据根。
+ *
+ * 这一代宿主不读 `config.json`（`TRD.md` §18.6）：端点与模型住在库里那三组，偏好那几格住在
+ * `settings.json`。摆现场因此是往这两处写 —— 与从前写一份 `config.json` 是同一件事：宿主起来之前把
+ * 东西摆好，第一句话才解析得出模型。`language: "zh"` 照旧写进去（出厂那一档是 `en`，而这一套尺子的
+ * 判据读的是中文成品话）。
+ */
+async function writeCatalog(dataRoot, spec) {
+  const paths = pathsFor(dataRoot);
+  const store = new SqliteStore(paths.databaseFile);
+  try {
+    store.endpoints.put(spec.endpoint);
+    for (const model of spec.models) store.models.put(model);
+  } finally {
+    store.close();
+  }
+  mkdirSync(dirname(paths.settingsFile), { recursive: true });
+  writeFileSync(
+    paths.settingsFile,
+    `${JSON.stringify({ language: "zh", ...spec.settings }, null, 2)}\n`,
+    "utf8",
+  );
+}
+
+/**
  * 第十段的现场：一个指向假端点的端点、两条指向它的模型、一条绑了第二台模型的定义。
  * 两条模型是故意的：两个 id 相同的话，第 2 步看不出这一行走的是定义那一级还是全局默认那一级。
  * 传 null 的那一层就不写进文件：盘上真实的缺口正是少一格，而不是写一个 null。
  */
 async function writeModelRoot(baseUrl, options) {
   const endpointId = "vslice-endpoint";
-  await writeJson(MODEL_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice fake endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of this run",
-      },
-    ],
+  writeCatalog(MODEL_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice fake endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of this run",
+    },
     models: [MODEL_A, MODEL_B].map((id) => ({
       id,
       name: id,
@@ -392,8 +383,7 @@ async function writeModelRoot(baseUrl, options) {
       family: "chat-completions",
       vision: false,
     })),
-    ...(options.defaultModel === null ? {} : { defaultModel: options.defaultModel }),
-    language: "zh",
+    settings: options.defaultModel === null ? {} : { defaultModel: options.defaultModel },
   });
   await writeJson(MODEL_AGENT_FILE, {
     version: 2,
@@ -419,23 +409,19 @@ async function writeModelRoot(baseUrl, options) {
  */
 async function writeEditRoot(baseUrl) {
   const endpointId = "vslice-edit-endpoint";
-  await writeJson(EDIT_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice edit endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of this run",
-      },
-    ],
+  writeCatalog(EDIT_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice edit endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of this run",
+    },
     models: [
       { id: EDIT_MODEL_A, name: "Edit A", endpointId, modelName: WIRE_A },
       { id: EDIT_MODEL_B, name: "Edit B", endpointId, modelName: WIRE_B },
     ].map((model) => ({ ...model, family: "chat-completions", vision: false })),
-    defaultModel: EDIT_MODEL_A,
-    language: "zh",
+    settings: { defaultModel: EDIT_MODEL_A },
   });
 }
 
@@ -445,17 +431,14 @@ async function writeEditRoot(baseUrl) {
  */
 async function writeTitleRoot(baseUrl) {
   const endpointId = "vslice-title-endpoint";
-  await writeJson(TITLE_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice title endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the titling run",
-      },
-    ],
+  writeCatalog(TITLE_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice title endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the titling run",
+    },
     models: [
       {
         id: TITLE_MODEL,
@@ -466,8 +449,7 @@ async function writeTitleRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: TITLE_MODEL,
-    language: "zh",
+    settings: { defaultModel: TITLE_MODEL },
   });
 }
 
@@ -477,17 +459,14 @@ async function writeTitleRoot(baseUrl) {
  */
 async function writeRewindRoot(baseUrl) {
   const endpointId = "vslice-rewind-endpoint";
-  await writeJson(REWIND_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice rewind endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the rewind run",
-      },
-    ],
+  writeCatalog(REWIND_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice rewind endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the rewind run",
+    },
     models: [
       {
         id: REWIND_MODEL,
@@ -498,8 +477,7 @@ async function writeRewindRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: REWIND_MODEL,
-    language: "zh",
+    settings: { defaultModel: REWIND_MODEL },
   });
 }
 
@@ -509,17 +487,14 @@ async function writeRewindRoot(baseUrl) {
  */
 async function writeCascadeRoot(baseUrl) {
   const endpointId = "vslice-cascade-endpoint";
-  await writeJson(CASCADE_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice cascade endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the delete run",
-      },
-    ],
+  writeCatalog(CASCADE_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice cascade endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the delete run",
+    },
     models: [
       {
         id: CASCADE_MODEL,
@@ -530,8 +505,7 @@ async function writeCascadeRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: CASCADE_MODEL,
-    language: "zh",
+    settings: { defaultModel: CASCADE_MODEL },
   });
 }
 
@@ -541,17 +515,14 @@ async function writeCascadeRoot(baseUrl) {
  */
 async function writeAssetRoot(baseUrl) {
   const endpointId = "vslice-asset-endpoint";
-  await writeJson(ASSET_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice asset endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the asset run",
-      },
-    ],
+  writeCatalog(ASSET_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice asset endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the asset run",
+    },
     models: [
       {
         id: ASSET_MODEL,
@@ -562,8 +533,7 @@ async function writeAssetRoot(baseUrl) {
         vision: true,
       },
     ],
-    defaultModel: ASSET_MODEL,
-    language: "zh",
+    settings: { defaultModel: ASSET_MODEL },
   });
   await writeJson(ASSET_AGENT_FILE, {
     version: 2,
@@ -579,17 +549,14 @@ async function writeAssetRoot(baseUrl) {
  */
 async function writeStateRoot(baseUrl) {
   const endpointId = "vslice-state-endpoint";
-  await writeJson(STATE_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice state endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the state run",
-      },
-    ],
+  writeCatalog(STATE_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice state endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the state run",
+    },
     models: [
       {
         id: STATE_MODEL,
@@ -600,8 +567,7 @@ async function writeStateRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: STATE_MODEL,
-    language: "zh",
+    settings: { defaultModel: STATE_MODEL },
   });
 }
 
@@ -611,17 +577,14 @@ async function writeStateRoot(baseUrl) {
  */
 async function writeNoticeRoot(baseUrl) {
   const endpointId = "vslice-notice-endpoint";
-  await writeJson(NOTICE_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice notice endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the notice run",
-      },
-    ],
+  writeCatalog(NOTICE_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice notice endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the notice run",
+    },
     models: [
       {
         id: NOTICE_MODEL,
@@ -632,15 +595,14 @@ async function writeNoticeRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: NOTICE_MODEL,
-    language: "zh",
+    settings: { defaultModel: NOTICE_MODEL },
   });
 }
 
 /**
  * 第十八段就地起的那一份根：写入通知的一方是宿主自己，线上没有哪条过程能替客户端写一条，
- * 所以这一段用同一份数据根（同一份库、同一份配置）自己写。它读到与写到的是宿主读到与写到的
- * 那几行 —— 库是同一个文件，不是另一份副本。
+ * 所以这一段用同一份数据根（同一份库、同一份设置）自己写。它读到与写到的是宿主读到与写到的
+ * 那几行 —— 库是同一个文件、设置是同一份 `settings.json`，不是另一份副本。
  */
 function openNoticeApp() {
   const app = new App({
@@ -648,11 +610,6 @@ function openNoticeApp() {
     seed: factoryDocuments(),
     store: new SqliteStore(NOTICE_DATABASE_FILE),
     blobs: new MemoryBlobs(),
-    config: {
-      // 读的就是宿主读的那一份文件：两边的模型解析因此不可能对不上
-      read: async () => JSON.parse(readFileSync(NOTICE_CONFIG_FILE, "utf8")),
-      write: async () => {},
-    },
     paths: {
       ...NOTICE_PATHS,
     },
@@ -667,17 +624,14 @@ function openNoticeApp() {
  */
 async function writeGuardRoot(baseUrl, guard) {
   const endpointId = "vslice-guard-endpoint";
-  await writeJson(GUARD_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice guard endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the guard run",
-      },
-    ],
+  writeCatalog(GUARD_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice guard endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the guard run",
+    },
     models: [
       {
         id: GUARD_MODEL,
@@ -688,8 +642,7 @@ async function writeGuardRoot(baseUrl, guard) {
         vision: false,
       },
     ],
-    defaultModel: GUARD_MODEL,
-    language: "zh",
+    settings: { defaultModel: GUARD_MODEL },
   });
   await writeJson(GUARD_AGENT_FILE, {
     version: 2,
@@ -706,17 +659,14 @@ async function writeGuardRoot(baseUrl, guard) {
  */
 async function writeInboxRoot(baseUrl) {
   const endpointId = "vslice-inbox-endpoint";
-  await writeJson(INBOX_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice inbox endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the inbox run",
-      },
-    ],
+  writeCatalog(INBOX_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice inbox endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the inbox run",
+    },
     models: [
       {
         id: INBOX_MODEL,
@@ -727,8 +677,7 @@ async function writeInboxRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: INBOX_MODEL,
-    language: "zh",
+    settings: { defaultModel: INBOX_MODEL },
   });
 }
 
@@ -738,17 +687,14 @@ async function writeInboxRoot(baseUrl) {
  */
 async function writeLevelsRoot(baseUrl) {
   const endpointId = "vslice-levels-endpoint";
-  await writeJson(LEVELS_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice levels endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the levels run",
-      },
-    ],
+  writeCatalog(LEVELS_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice levels endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the levels run",
+    },
     models: [
       {
         id: LEVELS_MODEL,
@@ -768,8 +714,7 @@ async function writeLevelsRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: LEVELS_MODEL,
-    language: "zh",
+    settings: { defaultModel: LEVELS_MODEL },
   });
 }
 
@@ -779,17 +724,14 @@ async function writeLevelsRoot(baseUrl) {
  */
 async function writeWholeRoot(baseUrl) {
   const endpointId = "vslice-whole-endpoint";
-  await writeJson(WHOLE_CONFIG_FILE, {
-    version: 2,
-    endpoints: [
-      {
-        id: endpointId,
-        name: "Vslice whole endpoint",
-        apiKey: "vslice",
-        baseUrl,
-        description: "The fake endpoint of the whole-message run",
-      },
-    ],
+  writeCatalog(WHOLE_ROOT, {
+    endpoint: {
+      id: endpointId,
+      name: "Vslice whole endpoint",
+      apiKey: "vslice",
+      baseUrl,
+      description: "The fake endpoint of the whole-message run",
+    },
     models: [
       {
         id: WHOLE_MODEL,
@@ -800,8 +742,7 @@ async function writeWholeRoot(baseUrl) {
         vision: false,
       },
     ],
-    defaultModel: WHOLE_MODEL,
-    language: "zh",
+    settings: { defaultModel: WHOLE_MODEL },
   });
 }
 
@@ -884,12 +825,7 @@ function subscribeFrames(client, name, input, pick = (frame) => frame) {
 
 /** `session.update` 那一条流：攒的是帧里的 `update` 那一格（外层的 `sessionId` 是常量） */
 function subscribeUpdates(client, sessionId) {
-  const stream = subscribeFrames(
-    client,
-    "session.update",
-    { sessionId },
-    (frame) => frame.update,
-  );
+  const stream = subscribeFrames(client, "session.update", { sessionId }, (frame) => frame.update);
   return {
     get updates() {
       return stream.frames;
@@ -1131,6 +1067,8 @@ try {
 
   fake = await startFake({ port: 0, reply: { content: REPLY } });
   console.log(`fake endpoint ${fake.url}`);
+  // 主数据根的现场：库里那条端点与模型、设置里的默认模型（见 `seedHostConfig` 那一段）
+  seedHostConfig(fake.url);
 
   host = startHost(fake.url);
   const url = await host.url;
@@ -1251,9 +1189,7 @@ try {
     '4.2 订阅挂上来先给一片快照：state_update，state 是 "idle" / "pending" / "running" 之一，不带结束原因',
     snapshot !== undefined &&
       snapshot.sessionUpdate === "state_update" &&
-      (snapshot.state === "idle" ||
-        snapshot.state === "pending" ||
-        snapshot.state === "running") &&
+      (snapshot.state === "idle" || snapshot.state === "pending" || snapshot.state === "running") &&
       snapshot.stopReason === undefined,
     'a snapshot state_update with state "idle", "pending" or "running" and no stopReason',
     JSON.stringify(snapshot),
@@ -1972,7 +1908,7 @@ try {
     unresolved !== undefined &&
       unresolvedData.hostCategory === "invalid-params" &&
       unresolvedData.hostCode === "model-missing" &&
-      unresolvedSentence.includes('助手「agent-a」上也没有 modelId') &&
+      unresolvedSentence.includes("助手「agent-a」上也没有 modelId") &&
       unresolvedSentence.includes("没有 defaultModel"),
     'a rejected create with hostCode "model-missing" and a sentence naming the agent and the defaultModel',
     unresolved === undefined
@@ -2312,9 +2248,10 @@ try {
     titleFake.requests.length === 2 &&
       titlePrompt.includes(FIRST_SENTENCE) &&
       titlePrompt.includes("short title") &&
-      titledHistory.messages.length === 2,
+      // 活物在时读的是内存那份：定义里的提示词模板铺在最前面（`conversation` 那一处说的是同一件事）
+      conversation(titledHistory.messages).length === 2,
     "two requests, the second carrying the instruction and the excerpt, and two messages in the history",
-    `${titleFake.requests.length} requests, prompt ${JSON.stringify(titlePrompt)}, ${titledHistory.messages.length} messages`,
+    `${titleFake.requests.length} requests, prompt ${JSON.stringify(titlePrompt)}, ${conversation(titledHistory.messages).length} messages`,
   );
 
   // 12.3 用户说了第二句之后，名字不再变
@@ -3574,7 +3511,8 @@ try {
     "the restored turn to answer the sentence the guard had blocked",
     () => repliedSince(requestsAfterFirst),
   );
-  const restoredHistory = (await clientP["session.history"].query({ sessionId: sessionO })).messages;
+  const restoredHistory = (await clientP["session.history"].query({ sessionId: sessionO }))
+    .messages;
   check(
     "19.4 把线调到 1_000_000（用量 21 在线下）之后那一句被拦下的照常跑完：唤醒那一轮就把它答了（假端点从 1 次变 2 次），回话进了历史",
     restoredRequests === requestsAfterFirst + 1 &&
@@ -3874,9 +3812,7 @@ try {
     refusedPlain !== undefined &&
       refusedPlain.data?.hostCategory === "invalid-params" &&
       refusedPlain.data?.hostCode === "thinking-level-unavailable" &&
-      (refusedPlain.data?.hostMessage ?? refusedPlain.message).includes(
-        "没有声明任何思考档位",
-      ) &&
+      (refusedPlain.data?.hostMessage ?? refusedPlain.message).includes("没有声明任何思考档位") &&
       rowAfterPlain?.modelId === LEVELS_MODEL &&
       rowAfterPlain.thinkingLevel === "high",
     "invalid-params and the row still on the previous model",
@@ -4116,7 +4052,8 @@ try {
   const liveName = "实时改过来的名字";
   await clientT["session.rename"].mutate({ sessionId: watchSession, name: liveName });
   await rows.until(
-    () => rows.frames.some((frame) => frame.kind === "changed" && frame.session.id === watchSession),
+    () =>
+      rows.frames.some((frame) => frame.kind === "changed" && frame.session.id === watchSession),
     "the changed frame of the renamed session",
   );
   const renamedRow = rows.frames
@@ -4147,7 +4084,8 @@ try {
   const bornAgain = await clientT["session.create"].mutate({ workspaceId: projectT.workspace.id });
   const freshSession = bornAgain.session.id;
   await rows.until(
-    () => rows.frames.some((frame) => frame.kind === "changed" && frame.session.id === freshSession),
+    () =>
+      rows.frames.some((frame) => frame.kind === "changed" && frame.session.id === freshSession),
     "the changed frame of the freshly created session",
   );
   const bornRow = rows.frames.find(
