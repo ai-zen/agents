@@ -115,7 +115,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const sharedRead = await scanSubAgentDir([shared], [], {
       warn: (line) => quiet.push(line),
       error: (line) => quiet.push(line),
-    }, "shared");
+    }, "shared", new Map());
     expect(sharedRead.map((one) => one.function.name)).toContain("hand_written");
     // 「缺那一格」不是错：一句都不该说
     expect(quiet.join("\n")).not.toContain("另一代写的");
@@ -128,7 +128,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     );
     const warned: string[] = [];
     const loud = { warn: (line: string) => warned.push(line), error: (line: string) => warned.push(line) };
-    const afterShared = await scanSubAgentDir([shared], [], loud, "shared");
+    const afterShared = await scanSubAgentDir([shared], [], loud, "shared", new Map());
     expect(afterShared.map((one) => one.function.name)).toContain("hand_written");
     expect(afterShared.map((one) => one.function.name)).not.toContain("other_generation");
     expect(warned.join("\n")).toContain("另一代写的");
@@ -141,7 +141,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const own = await scanSubAgentDir([paths.subAgentsDir], [], {
       warn: (line) => ownWarned.push(line),
       error: (line) => ownWarned.push(line),
-    }, "own");
+    }, "own", new Map());
     expect(own.map((one) => one.function.name)).toEqual(["ours"]);
     expect(ownWarned.join("\n")).toContain("不是这一代的");
   }, 30_000);

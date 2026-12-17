@@ -58,6 +58,12 @@ class SubAgentSource implements Source {
   private visible: readonly SubAgent[] = [];
   /** 数据根那一层读出来的那几条：只读一次，`forget(cwd)` 时整份作废 */
   private rootLayer: readonly SubAgent[] | undefined;
+  /**
+   * 上一趟点过名的未知格，按文件（`definition/fields.ts` 的 `reportUnknownFields`）：同一个文件的同一
+   * 个格只说一次。`forget(cwd)` 把两份缓存作废之后会重扫一遍，不记着它就会每一次 `workspace.reload`
+   * 都说一句（§18.3「一句刷满屏」）。
+   */
+  private readonly unknownSaid = new Map<string, ReadonlySet<string>>();
 
   constructor(private readonly app: SubAgentDeps) {}
 
@@ -116,6 +122,7 @@ class SubAgentSource implements Source {
         this.app.rows.claims("definition"),
         this.app.log,
         "own",
+        this.unknownSaid,
       ));
     if (cached === undefined) this.rootLayer = fromDir;
     return [...fromDir, ...this.fromDefinitions()];
@@ -151,6 +158,7 @@ class SubAgentSource implements Source {
       this.app.rows.claims("definition"),
       this.app.log,
       "shared",
+      this.unknownSaid,
     );
     this.found.set(cwd, subs);
     return subs;

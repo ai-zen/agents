@@ -11,12 +11,74 @@
  * 两条用量阈值不在这一份里：它们是模块的扩展格（`TRD.md` §4.2），从文件里读哪一个键、缺了算谁的
  * 缺省，都由认领它的模块说（`plugins/handoff/cells.ts` 与 `plugins/guard/cells.ts`）。这里记下它为什么
  * 不在：核心一旦自己读那一格，不装那个模块的宿主也还认得它。
+ *
+ * 这一份文件谁也认不得的格（`reportUnknownFields`）也在这里：两份文件（`agents/<id>.json` 与
+ * `sub-agents/*.json`）的读者各有两个，它们对「哪一格是未知格」必须给出同一个答案。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { asRecord, textOf } from "../app/document.js";
 import type { Log } from "../app/ports.js";
+import type { RowCells } from "../app/Rows.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
+
+/**
+ * 定义文件里核心自己认得的那几格：读的（`id` / `modelId` / `permissions` / `messages`）、写进去的
+ *（`custom` 与两个时间戳）、这一代的印记（`version`）、编辑器看得到的那两个名字格，加上 `function`
+ *（子代理那一域按它认这一条定义也是一把工具，下面的 `subAgentFunctionOf`）。
+ *
+ * 模块认的那几格不在这里：它们由认领方说来（`app.rows.claims("definition")` 的 `fileKey` 顶上那一段），
+ * 这一份文件里因此一个模块的键名都不出现（§4.2）。
+ */
+const DEFINITION_FIELDS = [
+  "id",
+  "name",
+  "description",
+  "modelId",
+  "permissions",
+  "messages",
+  "function",
+  "custom",
+  "createdAt",
+  "updatedAt",
+  "version",
+] as const;
+
+/**
+ * 这一份文件里谁也不认的那几格：不删、不改写，但点名一句（`TRD.md` §4.3 末句那一口径；设置的未知键
+ * 同一条，`settings/Settings.ts` 的 `reportUnknown`）。
+ *
+ * 两个读口共用它：助手定义 `agents/<id>.json`（`definition/Definitions.ts`）与子代理 `sub-agents/*.json`
+ *（`plugins/subagents/discover.ts`）—— 两份是同一个文件形状，两处各写一遍就会对同一个键给出两个答案。
+ *
+ * 认的是 {@link DEFINITION_FIELDS} 与认领方那几格（`fileKey` 点上那一段）。认领表里没装的模块，它
+ * 那一格这里也不认 —— 那正是 §4.2「不装哪个模块、它那几格就不存在」在文件上的样子。
+ *
+ * 同一个文件的同一个格只说一次：两个读口都是重读的（定义表那一边 `refresh()` 在每一次会话唤醒时读
+ * 同一个文件；子代理那一边每一次 `workspace.reload` 重扫那几份），每趟说一句就等于没有（§18.3「一句
+ * 刷满屏」）。那一格从文件里没了就把它忘掉，之后再加回来会再说一次。
+ */
+export function reportUnknownFields(
+  raw: Record<string, unknown>,
+  file: string,
+  claims: readonly RowCells[],
+  log: Log,
+  unknownSaid: Map<string, ReadonlySet<string>>,
+): void {
+  const known = new Set<string>([
+    ...DEFINITION_FIELDS,
+    ...claims
+      .map((cells) => cells.fileKey?.split(".")[0])
+      .filter((key): key is string => key !== undefined),
+  ]);
+  const keys = Object.keys(raw).filter((key) => !known.has(key));
+  const previous = unknownSaid.get(file) ?? new Set<string>();
+  for (const key of keys) {
+    if (previous.has(key)) continue;
+    log.warn(`Cannot read ${key} of "${file}": unknown field, ignored`);
+  }
+  unknownSaid.set(file, new Set(keys));
+}
 
 /**
  * 「这一条定义也是一把工具」的那一格：有它就能被父 Agent 委派。

@@ -23,6 +23,7 @@ import { describe } from "../../app/document.js";
 import { ownGenerationProblem, sharedGenerationProblem } from "../../app/generation.js";
 import type { Log } from "../../app/ports.js";
 import type { RowCells } from "../../app/Rows.js";
+import { reportUnknownFields } from "../../definition/fields.js";
 import { subAgentOf, type SubAgent } from "./SubAgent.js";
 
 /**
@@ -37,9 +38,11 @@ export async function scanSubAgentDir(
   claims: readonly RowCells[],
   log: Log,
   generation: SubAgentGeneration,
+  /** 上一趟点过名的未知格（按文件，`definition/fields.ts` 的 `reportUnknownFields`）：同一个格不重复说 */
+  unknownSaid: Map<string, ReadonlySet<string>>,
 ): Promise<readonly SubAgent[]> {
   const subs: SubAgent[] = [];
-  for (const dir of dirs) subs.push(...(await scanOneDir(dir, claims, log, generation)));
+  for (const dir of dirs) subs.push(...(await scanOneDir(dir, claims, log, generation, unknownSaid)));
   return subs;
 }
 
@@ -48,6 +51,7 @@ async function scanOneDir(
   claims: readonly RowCells[],
   log: Log,
   generation: SubAgentGeneration,
+  unknownSaid: Map<string, ReadonlySet<string>>,
 ): Promise<readonly SubAgent[]> {
   let names: string[];
   try {
@@ -82,6 +86,9 @@ async function scanOneDir(
       log.warn(foreign);
       continue;
     }
+    // 这一份里谁也不认的格：不删、不改写，但点名一句（与助手定义那一份同一个机制、同一句形状，
+    // `definition/fields.ts` 的 `reportUnknownFields`）
+    reportUnknownFields(document, file, claims, log, unknownSaid);
     const sub = subAgentOf(parsed as Record<string, unknown>, file, log, claims);
     if (sub !== null) subs.push(sub);
   }

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type Paths } from "../app/App.js";
+import { scanSubAgentDir } from "../plugins/subagents/discover.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed } from "../../test/bed.js";
@@ -114,6 +115,41 @@ describe("助手定义文件里的未知格：点名一次", () => {
     // 按 id 现读两遍（每一次会话唤醒都读一遍同一个文件）：同一个格不再说
     await app.definitions.refresh("mine");
     await app.definitions.refresh("mine");
+    expect(warnings.filter((line) => line.includes("smokeNote"))).toHaveLength(1);
+  });
+});
+
+describe("子代理定义文件里的未知格：点名一次", () => {
+  it("`sub-agents/*.json` 里多一个格：同一句话、同一张认领表；重扫一遍不再说", async () => {
+    const { paths, warnings } = await bench();
+    const file = join(paths.subAgentsDir, "mine.json");
+    await mkdir(paths.subAgentsDir, { recursive: true });
+    // 子代理那一份与助手定义同一份文件形状（多一格 `function`）：多写一格谁也不认的 `smokeNote`
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 2,
+        id: "mine",
+        messages: [
+          { role: "system", content: "写下这一条的那一句" },
+          { role: "user", content: "活在这里" },
+        ],
+        function: { name: "mine", description: "那一把", parameters: { type: "object" } },
+        smokeNote: true,
+      }),
+      "utf8",
+    );
+
+    const log = { warn: (line: string) => warnings.push(line), error: (line: string) => warnings.push(line) };
+    const said = new Map<string, ReadonlySet<string>>();
+    const read = await scanSubAgentDir([paths.subAgentsDir], [], log, "own", said);
+
+    expect(read.map((one) => one.function.name)).toEqual(["mine"]);
+    expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual([
+      `Cannot read smokeNote of "${file}": unknown field, ignored`,
+    ]);
+    // 重扫一遍（`workspace.reload` 把那一层的缓存作废之后就会重扫）：同一个格不再说
+    await scanSubAgentDir([paths.subAgentsDir], [], log, "own", said);
     expect(warnings.filter((line) => line.includes("smokeNote"))).toHaveLength(1);
   });
 });
