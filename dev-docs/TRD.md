@@ -366,8 +366,19 @@ definitions.changed
 （来源 `{ kind: "system", label: "工具变更" }`；正文是一段紧凑 JSON：`added` 全量定义 / `replaced` 全量新定义 / `removed` 只给名字）。
 **为什么是 `user` 不是 `system`**：`messages` 那一面（`MessagesModel.formatMessages`）会把中途的 `system` 抬到顶层 `system` 字符串里 —— 那就等于改了头部。
 能派发的那一份（`agent.tools`）照旧随刷新换，所以新工具当趟就能调、删掉的走 `onUnknownTool`。
-冻结份与会话已告知份存 `store.sessionTools`（`{ sent, told }`，按 `sessionId` 取、**不上线** —— 放会话行的话它会跟着 `session.list` 过线上）。
 授权句在**出厂定义那条 `system`** 里（窄：只对「本次会话稍后出现的那条工具变更消息里列出的名字」），它随之落进历史，所以**只有新会话带**。
+
+**会话工具定义账目**（`session/tools.ts` 的 `SessionTools`）—— 一段会话两份工具定义，就记上面这件事：
+
+| 那一份 | 是什么 |
+|---|---|
+| `sent` | **冻结份**：会话开头那一刻装配出来的那一份，此后每一趟请求照发（§1.3：`tools` 那一格会话开始定下之后不再变） |
+| `told` | **已告知份**：模型**已经被说过**的最新一份（游标） |
+
+**两份之差**就是那条工具变更消息的内容：`added` / `replaced` 给全量定义、`removed` 只给名字；**差为零就不追加**。
+**为什么非要两份**：`sent` 不许动（动它就是改历史），`told` 必须往前走（不然每次重装都要把同一件事再说一遍）。
+**落点与时机**：存 `store.sessionTools`（表 `session_tools`，按 `sessionId` 取、**不上线** —— 放会话行的话它会跟着 `session.list` 过线上，那边是整份行，这两份约 18 KB）；
+第一次 `bootstrap` 冻结 `sent`，`reassemble` 之后比一次、有差就 `agent.append` 那条消息并前移 `told`；随会话删除一块删（`Sessions.delete`）。
 
 ---
 
