@@ -101,8 +101,6 @@ export function pathsFor(dataRoot: string): HostPaths {
     generationDir: mine,
     databaseFile: join(mine, "ai-zen.db"),
     blobDir: join(mine, "assets"),
-    // 这一代不读也不写它（`App.ts` 的 `Paths.configFile` 那一格注了为什么还留着）
-    configFile: join(mine, "config.json"),
     settingsFile: join(mine, "settings.json"),
     // 用户级记忆那一份（`<这一代>/memory/memory.md`）：一份数据根一份，只有这一层。它不是偏好 ——
     // 那是数据根下一份人可编辑的 md，与 `agents/*.json` 并列，所以不在 `settings.json` 里
