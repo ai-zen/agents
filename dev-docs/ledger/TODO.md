@@ -12,6 +12,8 @@
 
 ## 一、人类拍板的产品待办
 
+> **2026-12-17：第 14 条（项目级 `settings.json`）做完删。** 仓主拍：**项目设置覆盖全局设置**；其余六格由 PM 定（施工单 `.ai-zen/pm-reports/project-settings-plan.md`）。**落点**：`<项目>/.ai-zen/settings.json`（与 MCP 的 `workspaceAiZen` 同目录）＋ 数据根 `<数据根>/v2/settings.json` **两层**，按格合并、**项目赢**、每一格都能被项目覆盖；两份各按 §18.5 处置（未知键**按文件各点名一次**；项目层坏文件 → 那一层全不生效、照数据根跑、点名、对该层写口拒写）；写口只碰目标那一层。**过程形状加法**（仓主授权 PM）：`settings.get` 入参多可选 `workspaceId`、出参每行多一格 `layer`（`workspace`/`user`/`default`）；`settings.set` 入参多可选 `layer`（缺省 `user`＝数据根）与 `workspaceId`（`workspace` 时必给）。**生效时机**：带项目的那一处读项目那份，没有项目语境（启动那一趟全局读）读数据根那份 —— 逐处点清见回报。**提交** `agents` `64c3b732`（28 文件 `+1179/−233`，含 `settings/project-settings.test.ts` 八条）。**读数**：`pnpm test` 退出 0（sdk 55 文件 283 条）；契约 snapshot 只多那两处（4 行 diff，其余 65 条未动）；`cli` `pnpm test:all` 退出 0、`vslice` 24 条、`acp-smoke` 11 阶、`send-smoke` 全绿。**文书改口**（PM）：`prd/14-settings.md`「只有一层」那一节改写为「两层：项目那一份覆盖数据根那一份」＋ 写明旧的；`TRD` §18.3 / §18.4 两处与 §18.6 那一句跟着改。**留两笔小账**：① `language` 可以被项目覆盖，但 `app.translator` 没有项目语境、仍读数据根 → 「按项目说语言」另立；② 删实体时**不清项目那一份的**默认项（`defaultModel`/`defaultAgent` 会留悬空引用）—— 要不要破这条边界另说。
+
 > **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
 >
 > **2026-12-17 凌晨：第 11 条（会话中途工具变了：冻结 `tools` ＋ 一条追加消息）做完删。** 施工单 `.ai-zen/pm-reports/tools-frozen-plan.md`、回报 `tools-frozen-impl.md`；提交 `agents` `3d2e1989`（内核多一格 `sentTools`，请求的 `tools` 从它取、派发仍按名字现查 `agent.tools`）／`697e8037`（`session/tools.ts` ＋ `store.sessionTools` 一组及两个实现、`Sessions` 侧 `sessionToolsOf` / `tellToolChanges`）／`110e9477`（出厂定义那条 `system` 加一句窄授权）／`a72273b8`（用例六条 ＋ 第⑦条钉 `owesRound` 那一档）。
@@ -79,27 +81,6 @@
 
 **怎么算做完**：第 11 条落地后重新量一遍「自动刷新对前缀缓存的影响为零」；再按上一条判据拍，写进 `prd/14-settings.md` 或 `prd/15-tools.md` 该去的那一册（改口要写明旧的是什么）。
 
-### 14.（待定）项目级 `settings.json`
-
-**现在**：设置**只有一层** —— 一份数据根一份 `<数据根>/v2/settings.json`；按目录分的只有 `mcp.json` 那一路（五层、近层赢）。
-仓主 2026-12-16 裁过「只有一层」（`prd/14-settings.md`「只有一层」那一节、`TRD.md` §18.6 末段）。
-
-**要变成**：**项目也能放一份 `settings.json`**（跟着项目目录），覆盖数据根那一份里的若干格 —— 也就是把设置从一层变成两层。
-
-**仓主 2026-12-17 拍的两条**：① **项目设置覆盖全局设置**（同名的格，项目那份赢；数据根那份是其余各格的值）；② 其余细节**由 PM 看着办**（定完写进设计，不必再来问）。
-
-> **这是改口**：方向与 2026-12-16 那次「只有一层」相反。真要做，`prd/14-settings.md` 那一节与 `TRD.md` §18.6 要按规矩 2 写明旧的是什么（旧：一份数据根一份文件、不分用户级 / 项目级 / 工作区级）。
-
-**要定的几格**：
-
-1. **放在哪儿、几层**：项目目录下哪一格（形如 `<项目>/.ai-zen/settings.json`？）、与数据根那一份谁赢（**已定：项目赢**）；
-2. **哪几格允许被项目覆盖**：全部，还是只有某几格（语言、自动刷新时机、工具输出上限…）；
-3. **未知键与坏文件**：两层各自点名一次（「同一个键只说一次」在两层怎么算）、项目层坏文件照不照 §18.5 那一套（不动它、按默认跑、点名）；
-4. **写口**：`settings.set` 写到哪一层（加一格「层」的入参，还是「这一次是谁在改」决定）；
-5. **与 MCP 那五层的口径要不要并**（那是按目录五层、近层赢；设置只有两层）；
-6. **生效时机**：同一台宿主几个项目并行，各会话读到的该是哪一份。
-
-**怎么算做完**：一份设计（上面六格各一条）＋ 实现 ＋ 用例（同一台宿主两个项目：A 项目的 `settings.json` 改一格不影响 B；项目层坏文件按 §18.5 处置）＋ PRD / TRD 改口。
 
 ---
 
