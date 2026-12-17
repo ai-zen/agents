@@ -234,8 +234,8 @@ const FACTORY_CONFIG: FactoryConfigDocument = {
   // 自动标题：新会话第一次回答结束后异步让模型起个名字（缺省开启，纯体验功能，
   // 关掉只省一次几十 token 的请求；缺字段的老配置也按开启算）
   autoTitle: true,
-  // 刷新的时机：出厂「每次请求之前」（旧版缺省那一档）。这一格今天只能由人直接改 config.json ——
-  // `config.update` 的过程入参是冻结形状，里面没有它；盘上这一份带着出厂值，读的人才知道有这个键
+  // 刷新的时机：出厂「每次请求之前」（旧版缺省那一档）。今天这一格从 `settings.json` 读
+  // （`app.settings` 的登记格，`plugins/auto-refresh/cells.ts`），这一份带着出厂那一个值
   autoRefreshTools: "inner-loop-start",
   // 工具输出上限（字符数），与 Config.ts 的 DEFAULT_MAX_TOOL_OUTPUT 保持一致
   maxToolOutput: 32_768,

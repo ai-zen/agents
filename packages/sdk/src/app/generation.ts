@@ -16,7 +16,7 @@
  *
  * 两档读法，判据一句话：**缺省 = 手写的 → 宽容；写明了不是这一代 → 拒。**
  *
- * - {@link ownGenerationProblem}：数据根里那几份（`config.json`、`agents/*.json`、`sub-agents/*.json`）。
+ * - {@link ownGenerationProblem}：数据根里那两份（`agents/*.json`、`sub-agents/*.json`）。
  *   它们**只由这一代自己写**，所以缺了那一格同样是别人放进来的 —— 拒读，而且不许走「读不懂就恢复
  *   出厂」那条路（那一条会把「不是这一代」悄悄变成「用户配置没了」）。
  * - {@link sharedGenerationProblem}：项目级那几份（`<项目>/.agents/sub-agents/*.json` 这种跨版本共享、

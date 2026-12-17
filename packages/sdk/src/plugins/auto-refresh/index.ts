@@ -17,15 +17,15 @@
  * **代价（一件事实，不是取舍的辩护）**：`inner-loop-start` 这一档每发一次请求之前都调一次
  * `reloadWorkspace`，而那是一次真读盘 —— 配置一份、定义一整个目录、五层 `mcp.json`、四层技能目录、
  * 两层工具目录。旧版那一颗的缺省档就是它（`reference/agents/packages/sdk/src/agent-plugins/` 里 `when`
- * 缺省那一行写着 `inner-loop-start`），所以这一档是行为守恒；嫌它贵的宿主在 `config.json` 里写
+ * 缺省那一行写着 `inner-loop-start`），所以这一档是行为守恒；嫌它贵的宿主在 `settings.json` 里写
  * `outer-loop-start` 或 `off` 就换成那两档。
  *
  * **两档的中间件都挂着，档位在派发那一刻现读**，理由是一条时序事实：`install(app)` 跑在
  * `App.start()` 之前（`packages/host/src/index.ts` 的 `assemble` 装完插件才 `app.start()`，
- * 见 `packages/host/src/cli.ts` 的 `serve`），而配置是 `App.start()` 里 `config.reload()` 才读进来的 ——
- * 装配那一刻 `app.config.read()` 还是一张空表。在 `install` 里定档，等于永远读到「没有这一格」，
- * 用户手写进 `config.json` 的 `off` 会被静默当成出厂档。现读还有第二个好处：`/reload` 与
- * `config.update` 都会把盘上那份重新读进内存，改完档位不必重启宿主。
+ * 见 `packages/host/src/cli.ts` 的 `serve`），而设置是 `App.start()` 里 `settings.load()` 才读进来的 ——
+ * 装配那一刻读到的是登记里的默认（出厂那一档）。在 `install` 里定档就等于永远用出厂那一档，
+ * 用户写进 `settings.json` 的 `off` 会被静默当成出厂档。现读还有第二个好处：写完那一格
+ * （`settings.set`）宿主就把数据根那一份重读一遍，改完档位不必重启宿主。
  *
  * 配置那一格今天只能由人直接编辑 `settings.json` 写进去：`settings.set` 收的键是登记里的，而这一格
  * 界面上那一行是那一条登记长出来的（`cells.ts`）。那一格归这一颗（`install` 里那一句
