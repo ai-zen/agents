@@ -20,6 +20,7 @@
 import type { App } from "../app/App.js";
 import type { FactoryConfigDocument } from "../app/seed.js";
 import type { Store } from "../store/Store.js";
+import type { SettingRowWithLayer } from "../settings/Settings.js";
 import { HostError } from "../link/hostError.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "./records.js";
 
@@ -111,7 +112,11 @@ export function listImageModels(app: CatalogDeps): readonly ImageModelRow[] {
  * 为什么不让规则直接读库：那两份规则是从旧版逐条搬来的、入参就是一份文档 —— 让它们改读库等于把那一
  * 千行里「怎么算」与「在哪儿存」重新搅在一起。这里折一份出来，规则一个字不动。
  */
-export function catalogDocument(app: CatalogDeps & Pick<App, "settings">): Record<string, unknown> {
+export function catalogDocument(
+  app: CatalogDeps & Pick<App, "settings">,
+  /** 默认项那几格从哪一层读：不给就是数据根那一层；项目那一份递它自己那一层的合成结果 */
+  settings: SettingRows = app.settings,
+): Record<string, unknown> {
   const document: Record<string, unknown> = {
     endpoints: listEndpoints(app),
     models: listModels(app),
@@ -122,12 +127,15 @@ export function catalogDocument(app: CatalogDeps & Pick<App, "settings">): Recor
       app.store.imageModels.get(row.id) === undefined ? row : { ...row, custom: true },
     ),
   };
-  for (const row of app.settings.rows()) {
+  for (const row of settings.rows()) {
     if (row.value === null || row.value === undefined) continue;
     document[row.key] = row.value;
   }
   return document;
 }
+
+/** 默认项那几格的读口：数据根那一层（`app.settings`）与某个项目那一层（`SettingsScope`）交的形状一样 */
+type SettingRows = { rows(): readonly SettingRowWithLayer[] };
 
 /**
  * 出厂那一条（`id` 撞上出厂清单时）：它不是用户的，库里没有它那一行。撞上就是「那一条在代码里」。
@@ -198,6 +206,37 @@ export async function writeCatalog(
     const value = patch[key];
     if (typeof value === "string") await app.settings.write(key, value);
     else await app.settings.reset(key);
+  }
+}
+
+/**
+ * 删掉一条实体之后：**项目那几份** `settings.json` 里指着它的默认项也清掉／改指（`TRD.md` §18.3：
+ * 默认项那五格算设置，而设置有两层）。
+ *
+ * 数据根那一份由 {@link writeCatalog} 按规则算出来的值写；项目那几份是各自的文件，而规则要读的正是
+ * **那一层**的默认项 —— 数据根那一份没指着它、某个项目那一份却指着的，只有逐层算才看得见。所以这里
+ * 对每一层重跑一遍同一个规则函数（`patchOf`：给它一份文档、交回一份补丁），只把补丁里默认项那几格
+ * 写回那一层。
+ *
+ * 只写本来就写着那一格的那一层（`layer: "workspace"` 那一行就是「这一份文件里有它」）：`settings.json`
+ * 只写用户改过的格，往一个从没写过 `defaultModel` 的项目文件里插一行，是替用户做了一个他没做过的
+ * 决定。坏着的那一份不写（它一行覆盖值都没有，`layer` 一格也不是 `workspace`）——文件不动。
+ *
+ * 这一笔要排在 `writeCatalog` 之前：规则函数认的是「删之前的这一份」，库里那一条还在。
+ */
+export async function redirectProjectDefaults(
+  app: CatalogDeps & Pick<App, "settings" | "workspaces">,
+  patchOf: (document: Record<string, unknown>) => Readonly<Record<string, unknown>>,
+): Promise<void> {
+  for (const workspace of app.workspaces.list()) {
+    const scope = await app.settings.forCwd(workspace.cwd);
+    const patch = patchOf(catalogDocument(app, scope));
+    for (const row of scope.rows()) {
+      if (row.layer !== "workspace" || !(row.key in patch)) continue;
+      const value = patch[row.key];
+      if (typeof value === "string") await scope.write(row.key, value);
+      else await scope.reset(row.key);
+    }
   }
 }
 

@@ -34,6 +34,7 @@ import {
   listEndpoints,
   listImageModels,
   listModels,
+  redirectProjectDefaults,
   writeCatalog,
 } from "./catalog.js";
 
@@ -110,6 +111,11 @@ export function modelsHandlers(app: App): HandlersOf<typeof modelsProcedures> {
 
     "models.text.delete": async ({ id }) => {
       assertNotFactoryRow(app.seed.config, "models", id);
+      // 删的那一条指着它的默认项：项目那几份先算先写（规则认的是「删之前的这一份」），
+      // 数据根那一份由 `writeCatalog` 写
+      await redirectProjectDefaults(app, (document) =>
+        removeModel(app.seed.config, document, id),
+      );
       await writeCatalog(app, removeModel(app.seed.config, catalogDocument(app), id));
       return { models: [...listModels(app)] };
     },
@@ -133,6 +139,10 @@ export function modelsHandlers(app: App): HandlersOf<typeof modelsProcedures> {
 
     "models.image.delete": async ({ id }) => {
       assertNotFactoryRow(app.seed.config, "imageModels", id);
+      // 同上：项目那几份那一格先按同一份规则改指／清掉，再写数据根那一份
+      await redirectProjectDefaults(app, (document) =>
+        removeImageModel(app.seed.config, document, id),
+      );
       await writeCatalog(app, removeImageModel(app.seed.config, catalogDocument(app), id));
       return { imageModels: [...listImageModels(app)] };
     },

@@ -121,6 +121,9 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
      * 删一条。默认项（`defaultAgent`）指着它时，那一格跟着清掉 —— 留着它指向一条不存在的
      * 定义，下一次新建会话会在解析模型那一步失败，而界面上看不出原因。
      *
+     * **各层都清**（`clearDefaultAgent`）：数据根那一份与每个项目那一份各自一份 `settings.json`，
+     * 只清数据根那一份的话，某个项目里写的那个默认助手就成了悬空引用。
+     *
      * 这是两份文件，也就是两次写（旧版 `agents.ts:135-144` 的注释说要「同一次保存」，可两份文件做
      * 不到一次写）：次序照旧版 —— 先删定义、再清默认项。反过来失败时留在盘上的是「默认项指着一条
      * 还在的定义」，那是自洽的。
@@ -137,9 +140,7 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
       // 自己删掉了一条定义
       definitionOrThrow(app, agentId);
       await app.definitions.write(agentId, undefined);
-      if (app.settings.defaultAgent === agentId) {
-        await app.settings.reset("defaultAgent");
-      }
+      await clearDefaultAgent(app, agentId);
       return { agentId };
     },
 
@@ -152,6 +153,24 @@ export function definitionHandlers(app: App): HandlersOf<typeof definitionProced
       return { definition: await rewritten(app, pending, before) };
     },
   };
+}
+
+/**
+ * 删掉一条定义之后：**各层**（数据根那一份与每个项目那一份）里指着它的 `defaultAgent` 清掉。
+ *
+ * 只清数据根那一份是不够的（`TRD.md` §18.3：设置是两层）：项目那一份里写着自己那个默认助手的，
+ * 删掉那一条之后它在那个项目里就是一个悬空引用 —— 下一次新建会话会拿一个不存在的 id 去解析，
+ * 而界面上看不出原因。
+ *
+ * 只写本来就写着那一格的那一层：项目那一份没有 `defaultAgent` 时，它读的本来就是数据根那一份
+ *（刚清掉的那一份）——往它的文件里插一行，是替用户做了一个他没做过的决定。
+ */
+async function clearDefaultAgent(app: App, agentId: string): Promise<void> {
+  if (app.settings.defaultAgent === agentId) await app.settings.reset("defaultAgent");
+  for (const workspace of app.workspaces.list()) {
+    const scope = await app.settings.forCwd(workspace.cwd);
+    if (scope.defaultAgent === agentId) await scope.reset("defaultAgent");
+  }
 }
 
 /** 算好的那一份交给唯一写口；它交回的才是盘上那一份（没改动时就是当前那份，一个字没写） */

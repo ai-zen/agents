@@ -384,3 +384,76 @@ describe("语言按项目那一份说", () => {
     expect(bed.app.translator.t("用哪种方式交接？")).toBe("用哪种方式交接？");
   }, 60_000);
 });
+
+describe("删实体：各层里指着它的默认项跟着清或改指", () => {
+  it("⑧ 项目那一份写着某模型为默认 → 删那条模型 → 那一格改指同端点剩下的第一条；没写那一格的项目不动", async () => {
+    const bed = await bench();
+    const a = await addProject(bed.app, bed, "a");
+    const b = await addProject(bed.app, bed, "b");
+    const handlers = coreHandlers(bed.app);
+    await handlers["models.endpoints.create"](
+      {
+        endpoint: {
+          id: "ep",
+          name: "EP",
+          apiKey: "",
+          baseUrl: "http://127.0.0.1:1/v1",
+          description: "",
+        },
+      },
+      { app: bed.app },
+    );
+    for (const id of ["m-1", "m-2"]) {
+      await handlers["models.text.create"](
+        { model: { id, endpointId: "ep", modelName: id, family: "chat-completions" } },
+        { app: bed.app },
+      );
+    }
+    await writeProject(b.cwd, '{\n  "defaultModel": "m-2"\n}\n');
+
+    await handlers["models.text.delete"]({ id: "m-2" }, { app: bed.app });
+
+    // B 项目那一份：那一格改指同端点剩下的第一条（同一份规则算出来的去处），文件其余字节不动
+    expect(await readFile(projectSettingsFile(b.cwd), "utf-8")).toBe(
+      '{\n  "defaultModel": "m-1"\n}\n',
+    );
+    expect(rowOf(await rowsOf(bed.app, b.workspaceId), "defaultModel")).toMatchObject({
+      value: "m-1",
+      layer: "workspace",
+    });
+    // 数据根那一份本来就没有这一格：不替它补一行
+    expect(bed.app.settings.read<string | null>("defaultModel")).toBeNull();
+    // A 项目那一份没有这一格：连文件都不建（不替用户做一个他没做过的决定）
+    await expect(readFile(projectSettingsFile(a.cwd), "utf-8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  }, 60_000);
+
+  it("⑨ 项目那一份写着某助手为默认 → 删那条定义 → 那一格被清掉（读回数据根那一份的默认）", async () => {
+    const bed = await bench();
+    const b = await addProject(bed.app, bed, "b");
+    const handlers = coreHandlers(bed.app);
+    // 一条自己建的助手定义（`agents/extra.json`）：`defaultAgent` 指得着它
+    await handlers["config.agents.create"](
+      {
+        definition: {
+          id: "extra",
+          name: "Extra",
+          messages: [{ role: "system", content: "你是 extra" }],
+        },
+      },
+      { app: bed.app },
+    );
+    await writeProject(b.cwd, '{\n  "defaultAgent": "extra"\n}\n');
+
+    await handlers["config.agents.delete"]({ agentId: "extra" }, { app: bed.app });
+
+    // 那一格从 B 项目那一份里被删掉：读回来的是数据根那一份（这里没写，就是登记里的默认 ——
+    // `testSeed` 那一份出厂清单里的 `default`），不再指着那条已经删掉的定义
+    expect(await readFile(projectSettingsFile(b.cwd), "utf-8")).toBe("{\n}\n");
+    expect(rowOf(await rowsOf(bed.app, b.workspaceId), "defaultAgent")).toMatchObject({
+      value: "default",
+      layer: "default",
+    });
+  }, 60_000);
+});
