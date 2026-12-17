@@ -419,7 +419,7 @@ definitions.changed
 
 **投递是 keyed 的**：`session.push` 收一个可选的 `idempotencyKey`，交回那条用户消息的 `messageId`。同一个键在「那条消息还在」的期间必须一直认得——重投不新增行、不新增队列条目、模型也不会多跑一次；同一个键换了内容报 `invalid-params` / `idempotency-key-mismatch`。键跟着消息那一行活，不是永久键。
 
-**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 66 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只；用户插件那一域再添两条（`plugins.list` / `plugins.setEnabled`，§6.6）。
+**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 66 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）；可选格的加法算加名字那一档，但要仓主点头、`contract-freeze.json` 跟一行（例：`session.create` / `session.resume` 各多一格可选 `systemPrompt`，§17.2）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只；用户插件那一域再添两条（`plugins.list` / `plugins.setEnabled`，§6.6）。
 
 **设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
 
@@ -516,19 +516,45 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 
 ### 17.1 形态
 
-`agents-host acp` 是一个**翻译进程**：对外在 stdio 上说 ACP v2（JSON-RPC 2.0，一行一条），对内是那台常驻宿主的一个 ws 客户端，只调过程表里的那几格。**它不持业务状态**：不存会话、不存消息、不起执行，所有状态在常驻宿主里。它自己只有三样：ACP 连接状态（初始化前后）、`sessionId` 直通（我们的行 id 就是 ACP 的 sessionId，不另造映射表）、以及「本连接上哪些会话活跃」那一张表。
+`agents-host acp` 是一个**翻译进程**：对外在 stdio 上说 ACP v2（JSON-RPC 2.0，一行一条），对内是那台常驻宿主的一个 ws 客户端，只调过程表里的那几格。**它不持业务状态**：不存会话、不存消息、不起执行，所有状态在常驻宿主里。它自己只有这些：ACP 连接状态（初始化前后）、`sessionId` 直通（我们的行 id 就是 ACP 的 sessionId，不另造映射表）、「本连接上哪些会话活跃」那一张表，以及**几本按会话的记账** —— 问出去的表单、每个工具调用上一次发到哪一档、上一次发出去的会话元数据与配置表、这条连接自己关掉 / 删掉的那几段、重放期间扣住的片。记账不是业务状态（不存会话、不存消息、不起执行那三条不变），它们随连接走、随那一段的流收场清。
 
 发现与拉起：先读 `<数据根>/run/host.json` 再 `kill(pid, 0)` 探活；没有或不活就自己后台拉起一台 `serve`（stdout 与 stderr 一起重定向到 `<数据根>/logs/acp-spawn.log`），等发现文件出现再连。
 
 两条 stdio 纪律：**`stdout` 只有 ACP 帧**（日志一律 `stderr`）；客户端那一侧实现纯 stdio 时**不许继承宿主的 stdout**，否则两种输出会混进同一条流。
 
-### 17.2 合理子集
+### 17.2 做与不做
 
-判据只有一条：**第三方客户端完整跑一轮对话所需的最小集，且每一格能一对一映射到已有的域动作**。
+判据只有一条：**每一格能一对一映射到已有的域动作；有对应物的就接，没有对应物的明说没有 —— 不假装支持**。
+（旧判据是「第三方客户端完整跑一轮对话所需的最小集」，2026-12-17 仓主否掉：那是把「先做哪几条」写成了自阉的许可证 ——
+内核有的东西，适配层不许自己扔掉。那一版因此把工具调用、图片、表单、历史重放、删除、改名、换模型全扔在了门外。）
 
-做的：`initialize` / `session/new` / `session/prompt` / `session/cancel` / `session/update`（通知）/ `session/list` / `session/resume` / `session/close`。这七条是 ACP 的 `capabilities.session` 那一组——**它们切不开**：广告了 `session` 就必须七条齐。
+做的：
 
-不做的：`auth/*`（本机回环、单用户，没有登录这回事）、`terminal/*`、`tool_call/cancel`（单工具取消我们没有这个概念）、`session/delete`、`session/set_title`、`session/set_config_option`、plan、slash command 广告、subagent 分栏、压缩、`session/resume` 的历史重放。被叫一律 `-32601`（没实现）或 `-32602`（值不支持），**不假装支持**；也不广告 `configOptions`（一广告 `set_config_option` 就成必须实现）。
+- 基线那一组（广告 `capabilities.session = {}` 就够）：`initialize` / `session/new` / `session/prompt` / `session/cancel` /
+  `session/update`（通知）/ `session/list` / `session/resume` / `session/close`；
+- 超出基线的四条，各要广告它自己那一格：`session/delete`（`session.delete`）、`session/set_title`（`session.title`）、
+  `session/set_config_option` 与 `session/new` / `session/resume` 答复里的 `configOptions`（按会话给的两个下拉：
+  `model` / `thinking`，「跟随定义」那一格的值是 `default`）、`systemPrompt`（`session.systemPrompt`，**只 `append`**）；
+- `session/prompt` 收 `text` / `resource_link` / `image`（广告 `session.prompt.image`：图经 `asset.upload` 落成宿主素材）；
+- 出站：本机素材块折成真 `ImageContent`（字节按 `asset.get` 现取，取不到退一句文字占位）；工具活动折成标准
+  `tool_call_update`（四档状态、只进不退）；`_notice` / `_session` 折成标准 `notice` / `session_info_update`；
+- 表单走 `elicitation/create`（客户端广告 `capabilities.elicitation.form` 时；没广告的由这一层自己答 `cancel` ——
+  「没有能填表的人」与 `plugins/mcp/McpElicitation.ts` 那一句是同一句话）；
+- `session/resume` 的 `replayFrom` 做历史重放：只认 `{ type: "start" }`（其他游标 MUST 拒 `-32602`），重放期间扣住实时片，
+  末尾**恰好一片** `replay_complete`（空重放也发）排在答复之前；`replayFrom` 不给时不许发那一片；
+- `session/new` / `session/resume` 的 `systemPrompt` 按**模型那一面**判：chat 面与 responses 面把 system 留在数组原位（收，
+  追加到历史尾部），messages 面把它提到顶层 `system` 字符串（不收，且不建会话）。事实写在 `EndpointModel.systemMessages`，
+  判据只在宿主一处；写入路径是 `session.create` / `session.resume` 各多一格可选 `systemPrompt`（冻结契约上的加法，
+  `contract-freeze.json` 跟了那两行）。
+
+不做的（被叫一律 `-32601` 没实现 / `-32602` 值不支持）：`auth/*`（本机回环、单用户，没有登录这回事）、`terminal/*`、
+`tool_call/cancel`（单工具取消我们没有这个概念）、`session/request_permission`（本仓只有按 `tools` / `mcps` 两维的
+**静态准入**，执行期没有停下来问人的那一档）、plan、slash command 广告、压缩、`mcpServers` 与 `additionalDirectories`
+（一段会话只属于一个项目目录）、自定义重放游标、`systemPrompt` 的 `override` 模式、`usage_update`（`used` 与 `cost`
+我们没有那个事实）、`subagent_update`（我们的子代理不是 ACP 的子会话）。
+
+**「接了却不看」是不许的**：要么真做，要么明拒。旧版把 `additionalDirectories` 与 `session/resume` 的 `mcpServers`
+接了就扔（客户端以为生效了），2026-12-17 改成明拒。
 
 ### 17.3 用官方 SDK，不手写协议
 
@@ -536,7 +562,9 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 
 **错误句子分两类，不许记成一件**：宿主来的失败过线时是我们的成品句子（`HostError.message`，只借 SDK 的码数）；「请求本身不成立」那几类（`-32601` 找不到方法、`-32600` 初始化前后、`-32602` 的 schema 拒绝）由 SDK 的英文原句接管——它们不经过我们的翻译层。
 
-三件 SDK 里没有对应物的：`session/resume` 要求 `cwd`（v2 schema 必填，比我们原来的口头协议严）；协议层句子是英文原句（见上）；通知派发是「一条一个事件循环任务、不 await」，**顺序不由我们保证**。
+三件 SDK 里没有对应物的：`session/resume` 要求 `cwd`（v2 schema 必填，比我们原来的口头协议严）；协议层句子是英文原句（见上）；
+**折算要现取素材字节（async）**，所以转发排成**一条按连接的串行链** —— 帧的先后只由那条链决定（`session/resume` 的答复
+也排在那条链末尾之后），不是 SDK 的通知派发顺序。
 
 ### 17.4 不动的两条线
 
