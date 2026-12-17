@@ -11,22 +11,27 @@
  * 它；按 ACP 的形状再攒一份，那几格（`status` / `tool_calls` / `usage` / `source`…）就得有第二个
  * 地方补回来。所以换算是出口处的一次单向折算：内核原样进，ACP 方言出。
  *
- * 这里只折算两处：`user_message` 与 `agent_message` 的正文摆法，以及 `state_update` 里那一档 ACP
- * 没有对应物的状态（`pending` → `_pending`，见 `acpStateUpdateOf`）。其余一律原样：`agent_message_chunk`
- * / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀的那几个是 ACP 给实现自留的扩展位。
+ * 这里折算三处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成一句文字占位，
+ * 见 `acpContentOf`），以及 `state_update` 上的两格 —— 那一档 ACP 没有对应物的状态（`pending` →
+ * `_pending`）与 `error`（我们发的是 `{ code: <字符串>, message }`，ACP 的 `ErrorStopReason.error`
+ * 要的是 `code` 为整数的 JSON-RPC error），两格都在 `acpStateUpdateOf` 里。其余原样：
+ * `agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀的那几个是 ACP
+ * 给实现自留的扩展位。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
+import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
+
 /**
- * ACP 正文里的一块：文字，或者一份本机素材图的引用。
+ * ACP 正文里的一块：这一份方言今天只产出文字块。
  *
- * 图那一格与 ACP 的 `ImageContent`（`{ type: "image", data, mimeType }`）差一格：这里给的是
- * `assetId`，一个字节都不带。客户端拿到 id 自己去取字节 —— 这条产品线本来就有按 id 取素材的那条路，
- * 把 base64 塞进更新流等于每条消息带一份字节、每个订阅者各收一遍。这是这一份方言的既有取法，
- * 不是这里新定的。
+ * ACP 的 `ContentBlock` 还有图片、音频、资源那几支，它们都要字节 —— `ImageContent` 的 required 是
+ * `data`（base64）＋ `mimeType` —— 而这条流里只有素材 id，帧上一个字节都不带。发一个只带 `assetId`
+ * 的 `type: "image"` 出去，它既不是合法的 `ImageContent`、又落不进 ACP 那个 catch-all（那一支
+ * 把 `type: "image"` 排掉了）：严格校验的一侧丢块，校验整帧的那一侧丢帧。于是本机素材块在这一层
+ * 折成一句话（见 {@link acpBlockOf}），过线的块只剩 `type: "text"` 这一支。
  */
-export type AcpContentBlock =
-  { type: "text"; text: string } | { type: "image"; assetId: string; mimeType?: string };
+export type AcpContentBlock = { type: "text"; text: string };
 
 /**
  * 一条消息在 ACP 上的那一片 upsert。
@@ -63,17 +68,22 @@ export function acpMessageUpdateOf(update: unknown): AcpMessageUpdate | undefine
 }
 
 /**
- * 状态那一片折过 ACP 之后的样子：外层那几格（`stopReason` / `error`）原样带着，只换 `state` 那一格。
+ * 状态那一片折过 ACP 之后的样子：`state` 那一格换过名字、`error` 那一格换成 JSON-RPC error，
+ * 别的格（`stopReason` 与不在这里读的那些）原样带着。
  */
 export interface AcpStateUpdate {
   readonly sessionUpdate: "state_update";
   readonly state: string;
+  /** 折过的那一格：`code` 是协议那几个整数，我们原来那个字符串码在 `data.code` */
+  readonly error?: RpcErrorObject;
 }
 
 /**
- * 这一条更新要不要折状态那一格：只有本仓三档里 ACP 没有对应物的那一档才换名字。
+ * 这一条更新要不要折：两格各看各的 —— `state` 那一格（ACP 没有对应物的那一档换名字），
+ * `error` 那一格（我们发的是 `{ code: <字符串>, message }`，ACP 的 `ErrorStopReason.error` 是
+ * JSON-RPC error，`code` 要整数）。两格都不必折的交回 `undefined`，由调用方原样转出去。
  *
- * 本仓的状态三档是内核那三格（`TRD.md` §11：在跑 / 还有输入没被取走 / 闲），而 ACP 的
+ * 状态那一格：本仓的状态三档是内核那三格（`TRD.md` §11：在跑 / 还有输入没被取走 / 闲），而 ACP 的
  * `state_update` 只定义了 `running` / `idle` / `requires_action` / `unknown` 四档。两个对得上：
  * `running` 就是「在跑」、`idle` 就是「闲」；`pending` 对不上 —— 没有一批在跑（所以不是 `running`），
  * 可活也没干完、还压着几句（所以也不是 `idle`）。
@@ -84,14 +94,44 @@ export interface AcpStateUpdate {
  * 裸发一个 `pending` 就占了它将来的位子。于是按它给实现自留的那一档交：`_pending`。对端按自己
  * 不认识的 `_` 值处理它，而不是当成一帧坏数据。
  *
- * 其余一律 `undefined`（不折，原样转出去）：能原样过线的就不动它。
+ * error 那一格：我们那五个 `AgentErrorCode` 与 `"internal"` 没有一个是整数，`state: "idle"` ＋
+ * `stopReason: "error"` 的那一帧于是读不成 ACP 的 `ErrorStopReason` —— 对端连「这一回合结束了」都
+ * 看不见。折法在 `failures.ts` 的 `rpcErrorOf`：整数码走它那张分类表，我们的字符串码留在
+ * `data.code`。`stopReason` 那一格不折：我们发得出去的那六个值与 ACP 的六个同名同义，本来就过得了线。
+ *
+ * 何时光折：`state` 折了或者 `error` 折了，才交回折过的那一片；两格都能原样过线的交回 `undefined`，
+ * 那一帧不添格子、不动字。`error` 的形状不对（不是对象、两格不是字符串）时那一格原样带着：说得出
+ * 它坏在哪一格的是读的人，就地编一个码出来反而把原样盖住了。
  */
 export function acpStateUpdateOf(update: unknown): AcpStateUpdate | undefined {
   if (typeof update !== "object" || update === null) return undefined;
   const record = update as Record<string, unknown>;
   if (record["sessionUpdate"] !== "state_update") return undefined;
-  if (record["state"] !== "pending") return undefined;
-  return { ...record, sessionUpdate: "state_update", state: "_pending" };
+  const folded: Record<string, unknown> = { ...record, sessionUpdate: "state_update" };
+  let changed = false;
+  if (record["state"] === "pending") {
+    folded["state"] = "_pending";
+    changed = true;
+  }
+  const error = rpcErrorIn(record["error"]);
+  if (error !== undefined) {
+    folded["error"] = error;
+    changed = true;
+  }
+  return changed ? (folded as unknown as AcpStateUpdate) : undefined;
+}
+
+/**
+ * `state_update.error` 那一格折出来的样子：宿主那一片 `{ code, message }` → 线上那个 JSON-RPC
+ * error。认不出的形状（不是对象、那两格不是字符串）交回 `undefined`，调用方据此让那一格原样过线。
+ */
+function rpcErrorIn(error: unknown): RpcErrorObject | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const record = error as Record<string, unknown>;
+  const code = record["code"];
+  const message = record["message"];
+  if (typeof code !== "string" || typeof message !== "string") return undefined;
+  return rpcErrorOf(code, message);
 }
 
 /**
@@ -118,26 +158,34 @@ export function acpContentOf(message: AgentNS.Message): AcpContentBlock[] {
 /**
  * 正文里的一段折成一块，三态：
  * - 文字：原样；
- * - 本机素材图（`type === "image"`，带 `assetId`）：原样交回，`mimeType` 有就给 —— 线上仍只带 id；
+ * - 本机素材图（`type === "image"`）：折成一句文字占位，里头点名素材 id，段上有名字 / mime 就一起
+ *   带上（见 {@link assetNoteOf}）—— ACP 的 `ImageContent` 要 base64 字节，这条流不带字节；
  * - 其余（`image_url` / `file` 那类**出网**形状，以及任何不认得的段）：换成一段说得清的文本。
  *
- * 第三态为什么不抛：这些段属于「不该出现在历史里」的东西 —— 出网那一份由 `asset/transport.ts`
+ * 后两态为什么不抛：这些段属于「不该出现在历史里」的东西 —— 出网那一份由 `asset/transport.ts`
  * 每次请求现造，落地那一刻就扔，从不写回历史。真出现了（旧库、别的写入方），读的人该看见「这里
  * 本来有一份内容、它是哪一类」，而不是让整条更新流抛错：订阅里的异常会被内核按 `observer-failed`
  * 吞掉，线上一点痕迹都不留，那张图于是在两个地方同时消失。
+ *
+ * 段本身不是对象（库那一行是 JSON，什么形状都可能读出来）时也落在这两态上：这一层跑在连接的通知
+ * 回调栈上，在 `record.type` 上抛出去只落 stderr，对端一个字节都收不到。
  */
 function acpBlockOf(section: AgentNS.MessageContentSection): AcpContentBlock {
+  if (typeof section !== "object" || section === null) {
+    return { type: "text", text: unsendableNote(kindOfSection(section)) };
+  }
   const record = section as { type?: unknown };
   switch (record.type) {
-    case "text":
-      return { type: "text", text: (section as AgentNS.TextContentSection).text };
-    case "image": {
-      // `mimeType` 那一格不给就是不给：抄一个默认值等于替客户端猜这份字节是什么
-      const image = section as AgentNS.AssetImageSection;
-      return image.mimeType === undefined
-        ? { type: "image", assetId: image.assetId }
-        : { type: "image", assetId: image.assetId, mimeType: image.mimeType };
+    case "text": {
+      // 文字那一格不是字符串时也折得出块：ACP 的 `TextContent` 里 `text` 是必填的，交一个没有文字的
+      // 文字块出去，严格校验的对端丢的还是这一块
+      const text = (section as { text?: unknown }).text;
+      return typeof text === "string"
+        ? { type: "text", text }
+        : { type: "text", text: noteOf("一块「text」，它没带文字") };
     }
+    case "image":
+      return { type: "text", text: assetNoteOf(section) };
     default:
       // 出网形状（`image_url` / `file`）与不认得的段都落在这里
       return { type: "text", text: unsendableNote(kindOfSection(section)) };
@@ -145,13 +193,39 @@ function acpBlockOf(section: AgentNS.MessageContentSection): AcpContentBlock {
 }
 
 /**
- * 第三态交回的那句话：说得清「这一段带不了它」+ 它是哪一类块，读的人据此去查那份内容。
- * 话里不带 `assetId`、更不带字节：真有素材可指的那一段走的是上面第二条路。
+ * 本机素材块折出来的那句占位：点名是哪一份素材，段上带着的名字与 mime 一并说上。
+ *
+ * `label` / `mimeType` 那一格不给就不提：抄一个默认值等于替读的人猜这份字节是什么、叫什么。
+ * 没有可用的 `assetId`（不是字符串、空串）时只说得出「这里本来有一块 image、它没带素材 id」——
+ * 那是这一段自带的事实，比编一个 id 出来有用。
  */
+function assetNoteOf(section: unknown): string {
+  const record = section as Record<string, unknown>;
+  const assetId = record["assetId"];
+  if (typeof assetId !== "string" || assetId === "") return noteOf("一块「image」，它没带素材 id");
+  const facts = [`素材 id「${assetId}」`];
+  const label = record["label"];
+  if (typeof label === "string" && label !== "") facts.push(`名字「${label}」`);
+  const mimeType = record["mimeType"];
+  if (typeof mimeType === "string" && mimeType !== "") facts.push(`类型 ${mimeType}`);
+  return noteOf(`一张本机素材图（${facts.join("、")}）。这条流里只有素材 id，字节得按 id 去取`);
+}
+
+/**
+ * 折不成 ACP 块的那一段交回的那句话：说得清「这一段带不了」+ 为什么，读的人据此去查那份内容。
+ *
+ * 出网形状与形状不对的段那几句里不带素材 id、更不带字节：真有素材可指的那一段走的是
+ * `assetNoteOf`。
+ */
+function noteOf(why: string): string {
+  return `这一份内容这条流带不了：${why}`;
+}
+
+/** 出网形状与不认得的段：说清它是哪一类块，读的人据此去查那份内容 */
 function unsendableNote(kind: string): string {
-  return (
-    `这一份内容这条流带不了：一块「${kind}」。它只该出现在出网那一刻的请求体里，` +
-    `历史与流里只有文字块与本机素材块（要字节就按素材 id 去取）`
+  return noteOf(
+    `一块「${kind}」。它只该出现在出网那一刻的请求体里，历史与流里只有文字块与本机素材块` +
+      `（要字节就按素材 id 去取）`,
   );
 }
 

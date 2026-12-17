@@ -30,6 +30,11 @@ const CODE_OF_CATEGORY: Readonly<Record<string, number>> = {
   internal: INTERNAL_ERROR,
 };
 
+/** 分类挑码：表里没有的分类（含根本没给分类的）落内部错误那一档 */
+function codeOfCategory(category: string | undefined): number {
+  return category === undefined ? INTERNAL_ERROR : (CODE_OF_CATEGORY[category] ?? INTERNAL_ERROR);
+}
+
 /** 入参不成立：这一段请求本身不成立，换个说法再发一次还是同一个答案 */
 export function invalidParams(message: string): RequestError {
   return new RequestError(INVALID_PARAMS, message);
@@ -44,8 +49,36 @@ export function failureOfCategory(
   message: string,
   sessionId: string | undefined,
 ): RequestError {
-  const code =
-    category === undefined ? INTERNAL_ERROR : (CODE_OF_CATEGORY[category] ?? INTERNAL_ERROR);
+  const code = codeOfCategory(category);
   const data = code === RESOURCE_NOT_FOUND && sessionId !== undefined ? { sessionId } : undefined;
   return new RequestError(code, message, data);
+}
+
+/**
+ * 线上那一个 JSON-RPC error 对象的形状：`code` 是协议那几个整数，`message` 是人读的那句，
+ * 我们自己的字符串码留在 `data.code`。
+ *
+ * 为什么不是一个 `RequestError`：它是要抛出去的那一种（`Error` 的子类），`message` 不是自有可枚举
+ * 属性，跟着一条通知序列化出去时会掉 —— 而这一格是载荷上的一格数据，不是抛出来的异常。
+ */
+export interface RpcErrorObject {
+  readonly code: number;
+  readonly message: string;
+  readonly data: { readonly code: string };
+}
+
+/**
+ * 一个字符串码 ＋ 一句人话 → 线上那一格的 error 对象。
+ *
+ * 码走上面那张分类表；表里没有的落内部错误 —— `AgentErrorCode` 那五个（`request-failed` /
+ * `stream-failed` / `closed` / `input_paused` / `asset-unsupported`）一个都不在表里，它们今天的意思
+ * 本来就是「这一回合没能跑完，原因在宿主这一侧」；`"internal"` 在表里，落下来正好也是那一档。
+ * 原始字符串码放进 `data.code`：读的人还能拿它对着宿主那一条日志找到原话，而不必从一个整数倒推。
+ *
+ * 句子原样：它从宿主那一路带上来，本来就能直接上屏（文件头那一段说的就是这件事）。
+ * 这里会出什么错：换成 SDK 那几个静态构造器，`Invalid params: ` 那样的英文前缀会接在我们的句子
+ * 前面，对端上屏就成了两层话。
+ */
+export function rpcErrorOf(code: string, message: string): RpcErrorObject {
+  return { code: codeOfCategory(code), message, data: { code } };
 }
