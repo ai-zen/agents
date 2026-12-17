@@ -3,7 +3,7 @@
  * `packages/sdk/test/contract-freeze.json` 比 —— 少名字、改形状、多名字，三样都红。
  *
  * 指纹的算法只有一份（`packages/sdk/src/link/contractFreeze.ts`），两块尺子共用：这一条读 `dist`
- * （`pnpm -r build` 之后跑，与 `core-tools.mjs` / `plugin-probe.mjs` 同一条路），`pnpm test` 里那一条
+ * （`pnpm -r build` 之后跑，与 `plugin-probe.mjs` 同一条路），`pnpm test` 里那一条
  * （`packages/sdk/src/link/contractFreeze.test.ts`）读 `src`，改完形状不必先构建就红。
  *
  * 用法：

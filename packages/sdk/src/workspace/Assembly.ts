@@ -58,7 +58,7 @@ export type Rejection =
  *
  * 形状取**旧版线上那一份**（`{ allow: { 四维 } }`）而不是定义上那种「四维各一格」：装完之后只剩
  * 「放行了谁」，四维各自的方向在结果里已经没有信息（没放行的名字全都进了 `report`），而读它的一方
- * 按旧版写 —— `scripts/core-tools.mjs:724-726` 读的是 `assembled.allowed.allow.tools`。
+ * 按旧版写 —— 读的是 `assembled.allowed.allow.tools`。
  * 两个都是这同一趟算出来的，见 `assemble` 末尾那一处。
  */
 export interface AllowedNames {

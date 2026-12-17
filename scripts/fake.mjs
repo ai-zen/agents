@@ -9,7 +9,7 @@
  * - `replies` 按原顺序排成剧本的 assistant 轮，后面接 `reply` 复制若干份当兜底；两者都没给时兜底
  *   也用原来那版的缺省话术（「假答复」）。原版是「取空了就回到 `reply`」，这里用足量的重复来顶。
  * - `usage: { prompt_tokens, completion_tokens }` → `{ inputTokens, outputTokens }`，**缺省值保持与
- *   原版一致**（21 / 7）：`core-tools.mjs` 有一处判据断言默认用量是 `21`，换了缺省值那条会假红。
+ *   原版一致**（21 / 7）：旧的那支自验脚本有一处判据断言默认用量是 `21`，换了缺省值那条会假红。
  * - `verify: false`：已发布那一版默认会拿剧本里的 user / tool 轮去核每次请求是否对齐，而这三套脚本
  *   的对齐断言写在自己那套 `check()` 里（读 `fake.requests` 逐格比）。两边都做一次，改剧本就要改两处。
  * - 交回来的 `url` 补成 `.baseUrl`：脚本里写的是 `fake.url`（原版的名字），其余
