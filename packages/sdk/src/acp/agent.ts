@@ -33,12 +33,23 @@ import {
   type PromptResponse,
   type ResumeSessionRequest,
   type ResumeSessionResponse,
+  type SessionConfigOption,
+  type SetSessionConfigOptionRequest,
   type SetSessionTitleRequest,
   type SetSessionTitleResponse,
   type Stream,
   type UpdateSessionNotification,
 } from "@agentclientprotocol/sdk/experimental/v2";
 
+import {
+  configChoiceOf,
+  configFactsOf,
+  configOptionsOf,
+  ConfigOptionStates,
+  sessionConfigFactsOf,
+  type ConfigModelRow,
+  type SessionConfigFacts,
+} from "./configOptions.js";
 import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
 import { failureOfCategory, invalidParams } from "./failures.js";
 import {
@@ -57,6 +68,7 @@ import {
   type HostStreamEnd,
 } from "../server-client/index.js";
 import { promptText, type UploadImage } from "./promptText.js";
+import type { SessionView } from "../session/records.js";
 import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
@@ -77,6 +89,15 @@ export interface Versions {
  * 「这是哪一版」那一眼靠它。这一格只许加，已冻结。
  */
 type VersionedInfo = Implementation & { versions: Versions };
+
+/**
+ * 新挂上的一条流的第一片（宿主在订阅挂上那一刻推的状态快照）：`attach` 交回这一格，`session/resume`
+ * 靠它排答复的次序 —— 协议要那一片 `state_update` 排在答复之前（见 `sendStateBeforeReply`）。
+ */
+interface FirstFrame {
+  /** 第一片从宿主到手的那一刻解开；流比片先收场也解开（那一条不会再有片了） */
+  readonly firstFrame: Promise<void>;
+}
 
 export class AcpAgent {
   /** 这条连接上已经挂上订阅的那几段会话：同一段只挂一条，EOF 与关会话时逐条退订 */
@@ -107,6 +128,11 @@ export class AcpAgent {
    * 整行变了就发（排队条数一动就一片），每片都重发同一份 `session_info_update` 只是噪声。
    */
   private readonly sessionInfos = new SessionInfos();
+  /**
+   * 这一段上一次发出去的那张配置表（模型与思考档那两格），按会话 —— 见 `configOptions.ts` 的
+   * `ConfigOptionStates`。`_session` 是整行变了就发，而真正的变化只有那两格动了才算。
+   */
+  private readonly configOptionStates = new ConfigOptionStates();
   /**
    * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
@@ -172,6 +198,10 @@ export class AcpAgent {
         methods.agent.session.setTitle,
         this.handled((params: SetSessionTitleRequest) => this.setTitle(params)),
       )
+      .onRequest(
+        methods.agent.session.setConfigOption,
+        this.handled((params: SetSessionConfigOptionRequest) => this.setConfigOption(params)),
+      )
       // 取消是一条通知：没有答复可给，失败只能留在 stderr 上
       .onNotification(methods.agent.session.cancel, ({ params }) => this.cancel(params));
 
@@ -190,6 +220,7 @@ export class AcpAgent {
     this.toolCallStates.clear();
     this.heldFrames.clear();
     this.sessionInfos.clear();
+    this.configOptionStates.clear();
     this.torn.clear();
   }
 
@@ -290,6 +321,11 @@ export class AcpAgent {
       }),
     );
     const sessionId = created.session.id;
+    // 这一张配置表要在 `attach` 之前算好并记上：订阅一挂上宿主就推一片 `_session` 快照，
+    // 记过之后那一片不会再补一遍同一张表的 `config_option_update`
+    const facts = configFactsOf(created.session);
+    const configOptions = await this.configOptionsFor(facts);
+    this.configOptionStates.advance(sessionId, facts, configOptions);
     // 建出来的只是一行：投递与订阅都只认活物，不造执行体的话第一句话就会被「这一段没在跑」拒掉
     coreProcedures["session.wake"].output.parse(
       await this.host.mutate("session.wake", { sessionId }),
@@ -300,7 +336,7 @@ export class AcpAgent {
       await this.closeUnattached(sessionId);
       throw cause;
     }
-    return { sessionId };
+    return { sessionId, configOptions };
   }
 
   /**
@@ -393,6 +429,13 @@ export class AcpAgent {
    * `cwd` 与 `new` 那一侧同一个口径：一段会话只属于它那一行的项目目录。`new` 是把 `cwd` 认成项目行
    * 再在它下面建会话，所以那一侧「入参的 cwd 就是这一段的家」是建出来的事实；这一侧的会话早就存在，
    * 于是反过来校一遍（见 {@link assertCwd}）。schema 不动：那一格本来就在，只是实现从此看它。
+   *
+   * 答复之前必有一片这一段的当前状态（协议：`The Agent MUST send a current state_update after any
+   * requested history replay and before this response, even without replay`）—— 那一片是宿主在
+   * 订阅一挂上时推的（`sessionUpdates` 的快照），这一层靠 {@link sendStateBeforeReply} 等它真的
+   * 写出去，两条路（重放与不重放）都等。
+   *
+   * 答复里还带这**一张整的配置表**（`configOptions`：模型与思考档那两下拉，见 `configOptions.ts`）。
    */
   private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
     // MCP 服务器与额外工作区根这两格：`new` 那一侧拒了，这一侧也拒同一句话
@@ -402,28 +445,40 @@ export class AcpAgent {
     const replay = replayCursorOf(params.replayFrom);
     // `systemPrompt` 只校形状：历史里是不是已经有这一条、这一段的模型收不收得下，两件都在宿主
     const systemPrompt = await systemPromptTextOf(params.systemPrompt, "resume");
-    await this.assertCwd(sessionId, params.cwd);
+    // 那一行连 cwd 一起校：行上的 `modelId` / `thinkingLevel` 也是答复里那张表要的两格，
+    // 一次查完，不为了它再问一遍 `session.list`
+    const row = await this.assertCwd(sessionId, params.cwd);
     coreProcedures["session.resume"].output.parse(
       await this.host.mutate("session.resume", {
         sessionId,
         ...(systemPrompt === undefined ? {} : { systemPrompt }),
       }),
     );
+    // 行认不出来就没有那张表可说（那一行上的两格都不知道，不编一份出来）；协议那一格是可选的
+    const facts = row === undefined ? undefined : configFactsOf(row);
+    const configOptions = facts === undefined ? undefined : await this.configOptionsFor(facts);
+    if (facts !== undefined && configOptions !== undefined) {
+      this.configOptionStates.advance(sessionId, facts, configOptions);
+    }
     if (replay === undefined) {
-      await this.attach(sessionId);
-      return {};
+      const first = await this.attach(sessionId);
+      await this.sendStateBeforeReply(first);
+      return configOptions === undefined ? {} : { configOptions };
     }
     // 重放这一段：订阅先挂上（不挂的话，重放那几片发完就跳过去，宿主一推就丢），订阅一挂上来的
     // 实时片一起扣住 —— 扣的那一把握在 `attach` 之前，因为那一份状态快照就是这中间来的。
     // 跑完也好、没跑完（读历史失败、挂不上）也好，扣住的都放行：它们是实时片，不是重放的筹码。
     this.heldFrames.hold(sessionId);
+    let first: FirstFrame | undefined;
     try {
-      await this.attach(sessionId);
+      first = await this.attach(sessionId);
       await this.replay(sessionId);
     } finally {
       for (const frame of this.heldFrames.release(sessionId)) this.forward(frame);
     }
-    return {};
+    // 重放跑完之后再亲眼穿：放行的那几片里就有那一份状态快照，一样得排在答复之前
+    await this.sendStateBeforeReply(first);
+    return configOptions === undefined ? {} : { configOptions };
   }
 
   /**
@@ -479,22 +534,24 @@ export class AcpAgent {
    * 与 `list()` 同一个读法（两张表各查一次）。
    * 行认不出来时不在这里拒：`session.resume` 那一条自己会答 `not-found`，说什么都不如它准 ——
    * 这里插一句就成了同一件事的第二种说法。
+   * 交回那一行（认不出来就是 `undefined`）：这一查就是 `session.list` 那一份，`resume` 答复里那张
+   * 配置表要的 `modelId` / `thinkingLevel` 就在它身上，不必为了那两格再问一遍。
    * 这里会出什么错：不校就接上，对端拿着 A 目录的 `cwd` 接到 B 目录的一段会话上，编辑器里那一段
    * 从此显示在错的目录下（它就是按 `session/list` 的 `cwd` 分组显示的）。
    */
-  private async assertCwd(sessionId: string, cwd: string): Promise<void> {
+  private async assertCwd(sessionId: string, cwd: string): Promise<SessionView | undefined> {
     const wanted = resolve(cwd);
     const listed = coreProcedures["session.list"].output.parse(
       await this.host.query("session.list", {}),
     );
     const row = listed.sessions.find((session) => session.sessionId === sessionId);
-    if (row === undefined) return;
+    if (row === undefined) return undefined;
     const spaces = coreProcedures["workspace.list"].output.parse(
       await this.host.query("workspace.list", undefined),
     );
     const home = spaces.find((space) => space.id === row.workspaceId)?.cwd;
     // 项目行认不出来时也放过去：这一段在不在、能不能接上，由 `session.resume` 自己说
-    if (home === undefined || home === wanted) return;
+    if (home === undefined || home === wanted) return row;
     throw invalidParams(
       `Cannot resume session "${sessionId}": it belongs to ${home}, not ${wanted}`,
     );
@@ -582,14 +639,22 @@ export class AcpAgent {
    *
    * 等回来的是一条**已经收场**的流（订阅当场被拒、或者宿主没了）就上抛：这一条连接上没有流可挂，
    * 不能装作挂上了。抛什么见 {@link attachFailure}。
+   *
+   * 新挂上一条时交回那一格（{@link FirstFrame}）：这一条流的**第一片**（宿主的当前状态快照，
+   * `sessionUpdates` 在循环之前就 yield 了它）从宿主到手的那一刻解开。`session/resume` 靠它排答复的
+   * 次序（{@link sendStateBeforeReply}），其余调用方不关心就走开了。流比片先收场时也解开：那一条
+   * 不会再有任何片了，等下去只是白等。本来就已经挂着的那一段没有新流，交回 `undefined`。
+   *
+   * 那一格包在一个对象里而不是直接交回 promise：async 函数会把嵌套的 promise 展平，`await attach()`
+   * 于是等的是「第一片到了」而不是「挂上了」—— 两件事在重放那一条路上差得很远。
    */
-  private async attach(sessionId: string): Promise<void> {
+  private async attach(sessionId: string): Promise<FirstFrame | undefined> {
     // 重挂上来：这一段又是活的了（`detach` 那一格记的是「这条连接自己把它关了」）
     this.torn.delete(sessionId);
     const attached = this.streams.get(sessionId);
     if (attached !== undefined && !attached.ended) {
       await attached.settled;
-      return;
+      return undefined;
     }
     // 已收场的那一条先摘掉：表里这一格从此刻起只说「现在挂着的那一条」
     this.streams.delete(sessionId);
@@ -603,12 +668,22 @@ export class AcpAgent {
     // 订阅是异步的：判死之后正在重新发现时，它等到「落在哪一条连接上」定下来 —— 那一段挂在旧 url
     // 上等于什么都不会再来。链接已经收场、或者手上那一条判死了又没能换掉，这里当场失败，`attach`
     // 把「这一段没能接上」上抛，对端下一次 `session/resume` 再来。
+    let firstFrameArrived: () => void = () => {};
+    const firstFrame = new Promise<void>((resolve) => {
+      firstFrameArrived = resolve;
+    });
     const stream = await this.host.subscribe(
       "session.update",
       { sessionId },
-      (frame) => this.forward(frame),
+      (frame) => {
+        // 先入链再解开那一等：等它的人随后去排 `this.sending` 时，这一片已经在链上了
+        this.forward(frame);
+        firstFrameArrived();
+      },
       (end) => {
         outcome = end;
+        // 这一条流不会再有片了（收场那一种）：等它的人不该一直挂着
+        firstFrameArrived();
         this.streamEnded(sessionId, end, alive);
       },
     );
@@ -616,6 +691,25 @@ export class AcpAgent {
     await stream.settled;
     alive = !stream.ended;
     if (!alive) throw attachFailure(sessionId, outcome);
+    return { firstFrame };
+  }
+
+  /**
+   * 答复之前先把这一段的当前状态交出去（`ResumeSessionResponse` 那一句：重放与否都得有一片
+   * `state_update` 排在答复之前）。
+   *
+   * 那一片是宿主在订阅挂上那一刻推的快照（`sessionUpdates` 在循环之前就 yield 了它），不是这一层
+   * 编的 —— 这里只是**等**：`first` 等到它从宿主到手，`this.sending` 再等到它真的写出去（折算那一拍
+   * 是 async 的，排上链不等于已经发了）。不重放那一条路上之前什么都没扣，等完它就已经到对端；
+   * 重放那一条路上它是被扣住的片之一，放行完再等，它因此排在 `replay_complete` 之后
+   * （协议要的正是这个次序）。
+   *
+   * `first` 是 `undefined` 时（这一段本来就已经挂着，没有新流，宿主也不会再推一份快照）只排空链：
+   * 那一份早在挂上那条流的时候就给过，此刻也没有更新的可说。
+   */
+  private async sendStateBeforeReply(first: FirstFrame | undefined): Promise<void> {
+    if (first !== undefined) await first.firstFrame;
+    await this.sending;
   }
 
   /**
@@ -707,6 +801,7 @@ export class AcpAgent {
     this.formAsks.forget(sessionId);
     this.toolCallStates.forget(sessionId);
     this.sessionInfos.forget(sessionId);
+    this.configOptionStates.forget(sessionId);
     // 扣住的片也一齐丢：这一段已经不在了（或者流收场了），它们没有去处
     this.heldFrames.release(sessionId);
   }
@@ -759,6 +854,8 @@ export class AcpAgent {
         if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
         await client.notify(methods.client.session.update, notification);
       }
+      // `_session` 那一帧之后：模型或思考档变了就补一片 `config_option_update`（整份替换）
+      if (sessionId !== undefined) await this.announceConfigOptions(client, sessionId, frame);
     } catch (cause) {
       writeStderr(`acp: cannot send an update: ${describe(cause)}`);
     }
@@ -770,6 +867,68 @@ export class AcpAgent {
    */
   private tornDown(sessionId: string | undefined): boolean {
     return sessionId !== undefined && this.torn.has(sessionId);
+  }
+
+  /**
+   * 这一段的配置表（模型与思考档那两下拉，见 `configOptions.ts`）：模型候选来自 `models.text.list`，
+   * 行上那两格从给的那一份读。
+   *
+   * 候选取宿主的清单而不自己拼：那一张表里哪几台模型此刻用得了，是配置域的事（出厂那几条 + 库里
+   * 那几条 + 用户改过的），这一层只读。
+   */
+  private async configOptionsFor(facts: SessionConfigFacts): Promise<SessionConfigOption[]> {
+    const listed = coreProcedures["models.text.list"].output.parse(
+      await this.host.query("models.text.list", undefined),
+    );
+    return configOptionsOf(facts, listed.models as readonly ConfigModelRow[]);
+  }
+
+  /**
+   * `_session` 那一帧进链后的那一步：行上 `modelId` / `thinkingLevel` 变了就重算那张表，
+   * 与上一次发出去的那一份不同才补一片 `config_option_update`（协议：整份替换）。
+   *
+   * 为什么从 `_session` 上读而不是等到谁问：客户端没有方法问「此刻那张表是什么」——
+   * 换模型的人可能在别处（CLI、桌面端），那一片是它唯一能知道这件事的途径。
+   * 行上那两格没动时连宿主都不问（`unchanged`）：`_session` 是整行变了就发，排队条数一动也一片。
+   */
+  private async announceConfigOptions(
+    client: AgentConnection["client"],
+    sessionId: string,
+    frame: unknown,
+  ): Promise<void> {
+    const update = updateIn(frame);
+    const facts = sessionConfigFactsOf(update);
+    if (facts === undefined) return;
+    if (this.configOptionStates.unchanged(sessionId, facts)) return;
+    const configOptions = await this.configOptionsFor(facts);
+    if (!this.configOptionStates.advance(sessionId, facts, configOptions)) return;
+    await client.notify(methods.client.session.update, {
+      sessionId,
+      update: { sessionUpdate: "config_option_update", configOptions },
+    } as unknown as UpdateSessionNotification);
+  }
+
+  /**
+   * 换一格配置：`configId` 认得就交给宿主的 `session.setModel`（模型那格传 `modelId`、思考那格传
+   * `thinkingLevel`、「跟随定义」那一格传 `null`），答复里带**整张表**（协议：那一份把客户端手里的
+   * 整份换掉）。
+   *
+   * 这一层只认 `configId` 认不认得、`value` 是不是 `{ type: "id" }` 那一支（`configChoiceOf`）——
+   * 值合不合法（那台模型有没有这一档、配置里有没有这台模型）是宿主的判据，它已经会拒。
+   * 宿主那一趟回来的是那一段的新行，表就按它重算：换模型之后思考档的候选跟着变，一份里两格一起动。
+   */
+  private async setConfigOption(
+    params: SetSessionConfigOptionRequest,
+  ): Promise<{ configOptions: SessionConfigOption[] }> {
+    const sessionId = params.sessionId;
+    const choice = configChoiceOf(params);
+    const changed = coreProcedures["session.setModel"].output.parse(
+      await this.host.mutate("session.setModel", { sessionId, ...choice }),
+    );
+    const facts = configFactsOf(changed.session);
+    const configOptions = await this.configOptionsFor(facts);
+    this.configOptionStates.advance(sessionId, facts, configOptions);
+    return { configOptions };
   }
 
   /**

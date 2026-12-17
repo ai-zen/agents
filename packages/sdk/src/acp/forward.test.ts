@@ -90,6 +90,47 @@ function contentOf(message: AnyMessage): unknown[] | undefined {
 }
 
 /**
+ * 假宿主那两张清单（`session.list` 与 `models.text.list`）：默认没有会话、两台模型
+ * （一台声明了档位、一台一档都没声明 —— `configOptions` 那两条路都要有）。
+ *
+ * 一行的格与真宿主那一份同形（`session/list` 的出参是视图，`session.create` / `session.setModel`
+ * 的出参是行）：两条路要的头几格都在同一份里。
+ */
+function rowOf(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "s1",
+    sessionId: "s1",
+    workspaceId: "w1",
+    name: "test session",
+    nameSource: "default",
+    pinned: false,
+    agentId: "default",
+    modelId: "model-a",
+    thinkingLevel: null,
+    lineage: null,
+    createdAt: 1,
+    updatedAt: 1,
+    ext: {},
+    alive: true,
+    queued: 0,
+    handingOff: false,
+    ...overrides,
+  };
+}
+
+/** 假宿主的模型清单：一台有思考档（`low` / `high`）、一台一档都没声明 */
+const FAKE_MODELS: readonly Record<string, unknown>[] = [
+  { id: "model-a", name: "Model A", reasoningLevels: ["low", "high"] },
+  { id: "model-b", name: "Model B", reasoningLevels: [] },
+];
+
+/** 假宿主里那几份东西：这一段的一行（不给就没这一段）与模型清单 */
+interface FakeHostData {
+  readonly session?: Record<string, unknown>;
+  readonly models?: readonly Record<string, unknown>[];
+}
+
+/**
  * 假宿主：只答这一段路要用的那几条（`session.list` / `session.resume` 与 `asset.get`）。
  * `readAsset` 由用例给：它要拖慢、要拒、要交回一份字节，都是用例说了算。
  */
@@ -108,7 +149,12 @@ function fakeHost(
   }),
   /** `session.history` 那一问的答案：默认这一段的库是空的 */
   readHistory: () => Promise<unknown> = async () => ({ messages: [] }),
+  data: FakeHostData = {},
 ) {
+  /** 这一段此刻那一行（`session.setModel` 改的就是它）：不给就没这一段 */
+  let row: Record<string, unknown> | undefined = data.session;
+  /** 递给 `session.setModel` 的那几份入参（换模型、换思考档那一笔要看的） */
+  const setModels: Record<string, unknown>[] = [];
   const asked: string[] = [];
   /** 递给 `session.push` 的那几份入参（入站那两条要看的） */
   const pushed: Record<string, unknown>[] = [];
@@ -136,7 +182,10 @@ function fakeHost(
 
   const link = {
     async query(path: string, input: unknown): Promise<unknown> {
-      if (path === "session.list") return { sessions: [] };
+      if (path === "session.list") return { sessions: row === undefined ? [] : [row] };
+      // `workspace.list` 的出参是一个裸数组（那一张表没有包一层）
+      if (path === "workspace.list") return [];
+      if (path === "models.text.list") return { models: data.models ?? FAKE_MODELS };
       if (path === "session.history") return await readHistory();
       if (path === "asset.get") {
         const assetId = (input as { assetId: string }).assetId;
@@ -162,26 +211,35 @@ function fakeHost(
       if (path === "session.create") {
         const ask = input as Record<string, unknown>;
         created.push(ask);
-        // 出参是整行（`sessionWireRowSchema`）：格与 `session.rename` 那一支同一份
+        // 出参是整行（`sessionWireRowSchema`）：格与 `session.rename` 那一支同一份；
+        // 模型那一格是宿主建会话那一刻解析出来的那台（`Sessions.create` 落的就是它）
         return {
-          session: {
-            id: "s-new",
-            workspaceId: ask["workspaceId"],
-            name: "new session",
-            nameSource: "default",
-            pinned: false,
-            agentId: "default",
-            modelId: null,
-            thinkingLevel: null,
-            lineage: null,
-            createdAt: 1,
-            updatedAt: 1,
-            ext: {},
-          },
+          session: rowOf({ id: "s-new", sessionId: "s-new", workspaceId: ask["workspaceId"] }),
         };
       }
       if (path === "session.wake") {
         return { sessionId: (input as { sessionId: string }).sessionId, alive: true };
+      }
+      if (path === "session.setModel") {
+        const ask = input as {
+          sessionId: string;
+          modelId?: string;
+          thinkingLevel?: string | null;
+        };
+        setModels.push(ask);
+        // 宿主那一条改的是这一行（`Sessions.setModel`）：模型那一格换了之后思考档回到跟随定义
+        //（`thinkingLevel` 不给就是 `null`）
+        row = {
+          ...(row ?? rowOf({ id: ask.sessionId, sessionId: ask.sessionId })),
+          ...(ask.modelId === undefined ? {} : { modelId: ask.modelId }),
+          thinkingLevel:
+            ask.thinkingLevel === undefined
+              ? ask.modelId === undefined
+                ? (row?.thinkingLevel ?? null)
+                : null
+              : ask.thinkingLevel,
+        };
+        return { session: row };
       }
       if (path === "session.delete") {
         endedWhenDeleted = ended;
@@ -237,7 +295,7 @@ function fakeHost(
     },
     async subscribe(
       _path: string,
-      _input: unknown,
+      input: unknown,
       onFrame: (frame: unknown) => void,
       onEnd: (end: HostStreamEnd) => void,
     ): Promise<HostStream> {
@@ -245,6 +303,12 @@ function fakeHost(
       endStream = onEnd;
       // 新挂上来的一条是活着的：上一条被 `stop()` 收过场（`detach` 那一步），重挂就是另一条
       ended = false;
+      // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
+      // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
+      const sessionId = (input as { sessionId?: unknown }).sessionId;
+      queueMicrotask(() =>
+        onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+      );
       return stream;
     },
     version: () => "test",
@@ -258,6 +322,7 @@ function fakeHost(
     renames,
     created,
     resumed,
+    setModels,
     get endedWhenDeleted() {
       return endedWhenDeleted;
     },
@@ -284,9 +349,15 @@ async function connect(
     replayFrom?: unknown;
     history?: () => Promise<unknown>;
     awaitResume?: boolean;
+    /** 假宿主里那一段会话的一行（不给就没这一段）：`configOptions` 要的那两格在它身上 */
+    session?: Record<string, unknown>;
+    models?: readonly Record<string, unknown>[];
   } = {},
 ) {
-  const host = fakeHost(readAsset, uploadAsset, options.history);
+  const host = fakeHost(readAsset, uploadAsset, options.history, {
+    ...(options.session === undefined ? {} : { session: options.session }),
+    ...(options.models === undefined ? {} : { models: options.models }),
+  });
   const wire = wireUp();
   const agent = new AcpAgent(host.link, () => "1.0.0-test");
   void agent.serve(wire.stream);
@@ -669,6 +740,14 @@ describe("入站：session/prompt 里的一张图", () => {
   });
 });
 
+/** 线上那几片更新的名字，按先后 */
+function updateNames(wire: Wire): string[] {
+  return wire.seen
+    .map(updateOf)
+    .filter((one): one is Record<string, unknown> => one !== undefined)
+    .map((one) => String(one["sessionUpdate"]));
+}
+
 /** 线上那几片里 `replay_complete` 的片数 */
 function completeCount(wire: Wire): number {
   return wire.seen.filter((one) => updateOf(one)?.["sessionUpdate"] === "replay_complete").length;
@@ -692,10 +771,13 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     const updates = wire.seen
       .map(updateOf)
       .filter((one): one is Record<string, unknown> => one !== undefined);
+    // 末尾那一片 `state_update` 是宿主的当前状态快照（重放期间被扣住，放行后排在 `replay_complete`
+    // 之后、答复之前 —— 协议要的就是这个次序，见 `agent.ts` 的 `sendStateBeforeReply`）
     expect(updates.map((one) => one["sessionUpdate"])).toEqual([
       "user_message",
       "agent_message",
       "replay_complete",
+      "state_update",
     ]);
     expect(updates[0]).toEqual({
       sessionUpdate: "user_message",
@@ -708,13 +790,18 @@ describe("session/resume 的历史重放（replayFrom）", () => {
       content: [{ type: "text", text: "答一句" }],
     });
 
-    // `replay_complete` 排在最后一个重放片之后、答复之前
+    // `replay_complete` 排在最后一个重放片之后、答复之前；被扣住的当前状态那一份在它之后、答复之前
     const completeAt = wire.seen.findIndex(
       (one) => updateOf(one)?.["sessionUpdate"] === "replay_complete",
+    );
+    const stateAt = wire.seen.findIndex(
+      (one) => updateOf(one)?.["sessionUpdate"] === "state_update",
     );
     const replyAt = wire.seen.findIndex((one) => (one as { id?: unknown }).id === 2);
     expect(completeAt).toBeGreaterThan(1);
     expect(completeAt).toBeLessThan(replyAt);
+    expect(stateAt).toBeGreaterThan(completeAt);
+    expect(stateAt).toBeLessThan(replyAt);
     expect(resumed).toMatchObject({ result: {} });
   });
 
@@ -724,7 +811,8 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     });
 
     expect(completeCount(wire)).toBe(0);
-    expect(wire.seen.some((one) => updateOf(one) !== undefined)).toBe(false);
+    // 只有那一份当前状态快照（订阅挂上时宿主的快照，答复之前必有一片），没有一条重放的片
+    expect(updateNames(wire)).toEqual(["state_update"]);
   });
 
   it("给 null：同样不重放、不发 replay_complete", async () => {
@@ -734,7 +822,20 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     });
 
     expect(completeCount(wire)).toBe(0);
-    expect(wire.seen.some((one) => updateOf(one) !== undefined)).toBe(false);
+    expect(updateNames(wire)).toEqual(["state_update"]);
+  });
+
+  it("不给 replayFrom：答复之前必有一片这一段的当前状态（协议的 even without replay）", async () => {
+    const { wire } = await connect(async () => undefined);
+
+    const stateAt = wire.seen.findIndex(
+      (one) => updateOf(one)?.["sessionUpdate"] === "state_update",
+    );
+    const replyAt = wire.seen.findIndex((one) => (one as { id?: unknown }).id === 2);
+
+    // 那一片是宿主在订阅挂上那一刻推的快照（`sessionUpdates`），`sendStateBeforeReply` 等它写出去
+    expect(stateAt).toBeGreaterThan(-1);
+    expect(stateAt).toBeLessThan(replyAt);
   });
 
   it("空重放也发 replay_complete，恰好一片", async () => {
@@ -1237,5 +1338,157 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
     expect(host.created).toEqual([]);
+  });
+});
+
+/** 一份答复里那张配置表（`session/new` / `session/resume` / `session/set_config_option` 都带这一格） */
+function configOptionsIn(message: unknown): Record<string, unknown>[] {
+  const result = (message as { result?: { configOptions?: unknown } }).result;
+  const table = result?.configOptions;
+  if (!Array.isArray(table)) throw new Error("这一份答复里没有 configOptions 那一格");
+  return table as Record<string, unknown>[];
+}
+
+/** 表里那一格下拉（按 `configId` 找） */
+function configOptionOf(
+  table: readonly Record<string, unknown>[],
+  configId: string,
+): Record<string, unknown> | undefined {
+  return table.find((one) => one["configId"] === configId);
+}
+
+/** 一格下拉的候选 value */
+function configValuesOf(option: Record<string, unknown> | undefined): string[] {
+  const options = option?.["options"];
+  return Array.isArray(options) ? (options as { value: string }[]).map((one) => one.value) : [];
+}
+
+describe("configOptions：换模型与换思考档（D10）", () => {
+  it("initialize 不广告 configOptions（那一格是按会话给的，不是能力位）", async () => {
+    const { initialized } = await connect(async () => undefined);
+
+    const result = (initialized as { result?: { capabilities?: Record<string, unknown> } }).result;
+    expect(result?.capabilities).not.toHaveProperty("configOptions");
+  });
+
+  it("session/new 的答复带整张表：两个下拉，当前值是建出来那一行上的那两格", async () => {
+    const { wire } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/new", { cwd: "/tmp/project" });
+
+    const table = configOptionsIn(reply);
+    expect(table.map((one) => one["configId"])).toEqual(["model", "thinking"]);
+    expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-a" });
+    expect(configOptionOf(table, "thinking")).toMatchObject({ currentValue: "default" });
+    expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default", "low", "high"]);
+  });
+
+  it("session/resume 的答复也带整张表（行上那两格就是当前值）", async () => {
+    const { resumed } = await connect(async () => undefined, undefined, {
+      session: rowOf({ modelId: "model-a", thinkingLevel: "low" }),
+    });
+
+    const table = configOptionsIn(resumed);
+    expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-a" });
+    expect(configOptionOf(table, "thinking")).toMatchObject({ currentValue: "low" });
+  });
+
+  it("session/set_config_option 换模型：交宿主 session.setModel，答复是换完之后那张整表", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
+
+    const reply = await request(wire, 5, "session/set_config_option", {
+      sessionId: "s1",
+      configId: "model",
+      type: "id",
+      value: "model-b",
+    });
+
+    expect(host.setModels).toEqual([{ sessionId: "s1", modelId: "model-b" }]);
+    const table = configOptionsIn(reply);
+    expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-b" });
+    // 换到一台一档都没声明的模型：思考那一格只剩「跟随定义」，而它自己就是当前值
+    expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default"]);
+  });
+
+  it("session/set_config_option 换思考档：交宿主 thinkingLevel，答复里那张表的当前值跟着变", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
+
+    const reply = await request(wire, 5, "session/set_config_option", {
+      sessionId: "s1",
+      configId: "thinking",
+      type: "id",
+      value: "low",
+    });
+
+    expect(host.setModels).toEqual([{ sessionId: "s1", thinkingLevel: "low" }]);
+    expect(configOptionOf(configOptionsIn(reply), "thinking")).toMatchObject({
+      currentValue: "low",
+    });
+  });
+
+  it("选回「跟随定义」：交给宿主的是 thinkingLevel: null（行上那一格清掉）", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, {
+      session: rowOf({ thinkingLevel: "low" }),
+    });
+
+    const reply = await request(wire, 5, "session/set_config_option", {
+      sessionId: "s1",
+      configId: "thinking",
+      type: "id",
+      value: "default",
+    });
+
+    expect(host.setModels).toEqual([{ sessionId: "s1", thinkingLevel: null }]);
+    expect(configOptionOf(configOptionsIn(reply), "thinking")).toMatchObject({
+      currentValue: "default",
+    });
+  });
+
+  it("不认得的 configId：-32602，宿主一次都没被叫（配置一个字节没动）", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
+
+    const reply = await request(wire, 5, "session/set_config_option", {
+      sessionId: "s1",
+      configId: "speed",
+      type: "id",
+      value: "fast",
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.setModels).toEqual([]);
+  });
+
+  it("boolean 那一支的 value：-32602，宿主没被叫（我们不摆开关）", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
+
+    const reply = await request(wire, 5, "session/set_config_option", {
+      sessionId: "s1",
+      configId: "thinking",
+      type: "boolean",
+      value: true,
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.setModels).toEqual([]);
+  });
+
+  it("别处换了模型：`_session` 那一行变了就补一片 config_option_update（整份表），同一份重发不再补", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
+
+    host.push(sessionFrame({ modelId: "model-b", thinkingLevel: null }));
+    await until(() => updatesNamed(wire, "config_option_update").length === 1, "那一整张表到了");
+
+    const table = updatesNamed(wire, "config_option_update")[0]!["configOptions"] as Record<
+      string,
+      unknown
+    >[];
+    expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-b" });
+    expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default"]);
+
+    // 同一行再来一遍：那个下拉一个字都没变，不再补一片
+    host.push(sessionFrame({ modelId: "model-b", thinkingLevel: null }));
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+    expect(updatesNamed(wire, "config_option_update")).toHaveLength(1);
   });
 });

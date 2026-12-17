@@ -448,12 +448,18 @@ function fakeHost(forms: readonly FormRequest[]) {
     },
     async subscribe(
       _path: string,
-      _input: unknown,
+      input: unknown,
       onFrame: (frame: unknown) => void,
       onEnd: (end: HostStreamEnd) => void,
     ): Promise<HostStream> {
       pushFrame = onFrame;
       endStream = onEnd;
+      // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
+      // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
+      const sessionId = (input as { sessionId?: unknown }).sessionId;
+      queueMicrotask(() =>
+        onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+      );
       return stream;
     },
     version: () => "test",
