@@ -27,7 +27,7 @@ type ModelConstructor = new (input: EndpointModelOptions) => Model;
 /**
  * 族名 → 构造器。名字里的「面」也算身份的一部分：同一个模型换个面就是一个不同的族。
  *
- * - `chat-completions`：这一仓自己的缺省族，三套自验脚本与手写的配置用这个名；
+ * - `chat-completions`：这一仓自己的缺省族，自验脚本与手写的配置用这个名；
  * - `openai-chat`：旧版同名族。它唯一的一处覆盖是输出上限写 `max_completion_tokens`
  *   （`dialects.ts` 的 `OpenAIChatCompletionsModel`，旧版 `dialects.ts:24-33`），其余与基础族相同；
  * - `opencode-go-chat` / `opencode-go-responses`：网关把上游几家的差异抹平了，两族的形状与它们各自

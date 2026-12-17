@@ -1,7 +1,7 @@
 /**
  * 路由那一层（`createHostApiRouter`）：表与实现表对不上会当场抛，失败落到线上那一帧时那六格是什么。
  *
- * 不起真端口，也不 mock 协议层：真 ws 上的那两趟由三套尺子覆盖（`acp-smoke` 与 `vslice` 都连着一台
+ * 不起真端口，也不 mock 协议层：真 ws 上的那几趟由别的尺子覆盖（都连着一台
  * 真宿主），这里用 tRPC 自己的 `createCaller` 把「一条过程怎么进、失败怎么出」钉住。
  *
  * 出网那一帧是适配器算的（`applyWSSHandler` 交不出形状时调 `getErrorShape`），而 `createCaller` 那条
