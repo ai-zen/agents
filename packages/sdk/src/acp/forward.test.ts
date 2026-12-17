@@ -1,0 +1,328 @@
+/**
+ * 转发那一串帧的先后：折算要现取素材字节（`asset.get`），于是 `forward` 是一条按连接串起来的链 ——
+ * 链断了或者被绕过去，对端收到的就是另一种次序。
+ *
+ * 为什么非钉住不可：一帧折多久取决于那一次查询，两帧各自 `await` 各自的、谁也不等谁，线上就是
+ * 按谁先回来排的。两条消息的 upsert 换个次序，客户端那边拼出来的是另一条话（后到的那一片把正文
+ * 整份换掉），而这一侧一句日志都不打。这几条用例用假宿主 ＋ 内存里的那一条 ACP 流（与
+ * `forms.test.ts` 同一个台面），把 `asset.get` 拖慢 40ms 之后再看线上的次序。
+ */
+import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+
+import { until } from "../../test/bed.js";
+import { stderrLog } from "../app/ports.js";
+import {
+  HostFailure,
+  type HostLink,
+  type HostStream,
+  type HostStreamEnd,
+} from "../server-client/index.js";
+import { AcpAgent } from "./agent.js";
+
+interface Wire {
+  readonly stream: Stream;
+  readonly seen: readonly AnyMessage[];
+  send(message: AnyMessage): void;
+  until<T>(pick: (message: AnyMessage) => T | undefined, what: string): Promise<T>;
+  close(): Promise<void>;
+}
+
+const wires: Wire[] = [];
+
+/** 内存里的那一条 ACP 流：用例这一侧往 `send` 写一帧，对端写出来的每一帧落在 `seen` 里 */
+function wireUp(): Wire {
+  const into = new TransformStream<AnyMessage, AnyMessage>();
+  const out = new TransformStream<AnyMessage, AnyMessage>();
+  const writer = into.writable.getWriter();
+  const reader = out.readable.getReader();
+  const seen: AnyMessage[] = [];
+  void (async () => {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return;
+      seen.push(chunk.value);
+    }
+  })().catch(() => undefined);
+
+  const wire: Wire = {
+    stream: { writable: out.writable, readable: into.readable },
+    seen,
+    send: (message) => void writer.write(message),
+    async until<T>(pick: (message: AnyMessage) => T | undefined, what: string): Promise<T> {
+      let hit: T | undefined;
+      await until(() => {
+        hit = seen.map(pick).find((one) => one !== undefined);
+        return hit !== undefined;
+      }, what);
+      return hit as T;
+    },
+    close: async () => {
+      await writer.close().catch(() => undefined);
+    },
+  };
+  wires.push(wire);
+  return wire;
+}
+
+function methodOf(message: AnyMessage): string | undefined {
+  const method = (message as { method?: unknown }).method;
+  return typeof method === "string" ? method : undefined;
+}
+
+/** 一条 `session/update` 里那一片更新本身（`params.update`） */
+function updateOf(message: AnyMessage): Record<string, unknown> | undefined {
+  const params = (message as { params?: unknown }).params;
+  if (typeof params !== "object" || params === null) return undefined;
+  const update = (params as Record<string, unknown>)["update"];
+  return typeof update === "object" && update !== null
+    ? (update as Record<string, unknown>)
+    : undefined;
+}
+
+/** 线上那一条 `session/update` 里的正文块（不是正文那两条变体的交回 `undefined`） */
+function contentOf(message: AnyMessage): unknown[] | undefined {
+  const content = updateOf(message)?.["content"];
+  return Array.isArray(content) ? content : undefined;
+}
+
+/**
+ * 假宿主：只答这一段路要用的那几条（`session.list` / `session.resume` 与 `asset.get`）。
+ * `readAsset` 由用例给：它要拖慢、要拒、要交回一份字节，都是用例说了算。
+ */
+function fakeHost(readAsset: (assetId: string) => Promise<unknown>) {
+  const asked: string[] = [];
+  let pushFrame: ((frame: unknown) => void) | undefined;
+  let endStream: ((end: HostStreamEnd) => void) | undefined;
+  let ended = false;
+  const stream: HostStream = {
+    settled: Promise.resolve(),
+    get ended() {
+      return ended;
+    },
+    stop() {
+      ended = true;
+    },
+  };
+
+  const link = {
+    async query(path: string, input: unknown): Promise<unknown> {
+      if (path === "session.list") return { sessions: [] };
+      if (path === "asset.get") {
+        const assetId = (input as { assetId: string }).assetId;
+        asked.push(assetId);
+        return await readAsset(assetId);
+      }
+      throw new Error(`假宿主没有这一条 query：${path}`);
+    },
+    async mutate(path: string, input: unknown): Promise<unknown> {
+      if (path === "session.resume" || path === "session.close") {
+        return { sessionId: (input as { sessionId: string }).sessionId };
+      }
+      throw new Error(`假宿主没有这一条 mutate：${path}`);
+    },
+    async subscribe(
+      _path: string,
+      _input: unknown,
+      onFrame: (frame: unknown) => void,
+      onEnd: (end: HostStreamEnd) => void,
+    ): Promise<HostStream> {
+      pushFrame = onFrame;
+      endStream = onEnd;
+      return stream;
+    },
+    version: () => "test",
+  } as unknown as HostLink;
+
+  return {
+    link,
+    asked,
+    push: (frame: unknown) => pushFrame?.(frame),
+    end: (end: HostStreamEnd) => {
+      ended = true;
+      endStream?.(end);
+    },
+  };
+}
+
+/** 起一条 ACP 连接：`initialize` 打完、`session/resume` 接上 s1 */
+async function connect(readAsset: (assetId: string) => Promise<unknown>) {
+  const host = fakeHost(readAsset);
+  const wire = wireUp();
+  const agent = new AcpAgent(host.link, () => "1.0.0-test");
+  void agent.serve(wire.stream);
+
+  wire.send({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: 2, info: { name: "test-client", version: "0" } },
+  });
+  await wire.until(
+    (message) => ((message as { id?: unknown }).id === 1 ? true : undefined),
+    "initialize 的答复",
+  );
+  wire.send({
+    jsonrpc: "2.0",
+    id: 2,
+    method: "session/resume",
+    params: { sessionId: "s1", cwd: "/tmp/project" },
+  });
+  await wire.until(
+    (message) => ((message as { id?: unknown }).id === 2 ? true : undefined),
+    "session/resume 的答复",
+  );
+  return { wire, host };
+}
+
+/** 一条带图的整消息那一帧 */
+function imageFrame(assetId: string): unknown {
+  return {
+    sessionId: "s1",
+    update: {
+      sessionUpdate: "agent_message",
+      message: { id: "m1", content: [{ type: "image", assetId }] },
+    },
+  };
+}
+
+/** 一条正文片段那一帧（原样过线的那种） */
+function chunkFrame(text: string): unknown {
+  return {
+    sessionId: "s1",
+    update: { sessionUpdate: "agent_message_chunk", messageId: "m1", text },
+  };
+}
+
+/** 线上第几帧是「带图的那一片」：正文里第一个块是 `image` */
+function imageAt(seen: readonly AnyMessage[]): number {
+  return seen.findIndex(
+    (message) =>
+      methodOf(message) === "session/update" &&
+      contentOf(message)?.[0] !== undefined &&
+      (contentOf(message)?.[0] as { type?: unknown }).type === "image",
+  );
+}
+
+/** 线上第几帧是那条 `agent_message`（正文整份 upsert 那一片） */
+function messageAt(seen: readonly AnyMessage[]): number {
+  return seen.findIndex(
+    (message) =>
+      methodOf(message) === "session/update" &&
+      updateOf(message)?.["sessionUpdate"] === "agent_message",
+  );
+}
+
+/** 线上第几帧是那一条正文片段 */
+function chunkAt(seen: readonly AnyMessage[], text: string): number {
+  return seen.findIndex(
+    (message) => methodOf(message) === "session/update" && updateOf(message)?.["text"] === text,
+  );
+}
+
+let lines: MockInstance;
+
+beforeEach(() => {
+  lines = vi.spyOn(stderrLog, "warn").mockImplementation(() => undefined);
+});
+
+afterEach(async () => {
+  await Promise.all(wires.splice(0).map((wire) => wire.close()));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  vi.restoreAllMocks();
+});
+
+describe("转发那一串帧的先后", () => {
+  it("取字节慢的那一帧带着图出去，后面那一帧等它发完才发", async () => {
+    const { wire, host } = await connect(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return { mime: "image/png", base64: "iVBORw0KGgo=" };
+    });
+
+    host.push(imageFrame("asset-7"));
+    host.push(chunkFrame("后面那一句"));
+
+    await until(
+      () => imageAt(wire.seen) >= 0 && chunkAt(wire.seen, "后面那一句") >= 0,
+      "两帧都发出去",
+    );
+
+    // 发出去的就是 ACP 的 ImageContent：字节、类型、素材 id
+    expect(contentOf(wire.seen[imageAt(wire.seen)]!)).toEqual([
+      {
+        type: "image",
+        data: "iVBORw0KGgo=",
+        mimeType: "image/png",
+        _meta: { assetId: "asset-7" },
+      },
+    ]);
+    // 先后：图那一帧先，正文片段后（取字节慢也不许把次序颠倒过来）
+    expect(imageAt(wire.seen)).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
+    // 一份字节只问一次
+    expect(host.asked).toEqual(["asset-7"]);
+  });
+
+  it("素材已删（not-found）：那一帧照旧发出去，图退成占位，链上后面那帧也跟着到", async () => {
+    const { wire, host } = await connect(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      throw new HostFailure("not-found", "asset-missing", "读不出素材「asset-gone」", {});
+    });
+
+    host.push(imageFrame("asset-gone"));
+    host.push(chunkFrame("后面那一句"));
+
+    await until(() => chunkAt(wire.seen, "后面那一句") >= 0, "链上后面那一帧到了");
+
+    const at = messageAt(wire.seen);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const blocks = contentOf(wire.seen[at]!) as { type: string; text?: string }[];
+    expect(blocks[0]?.type).toBe("text");
+    expect(blocks[0]?.text).toContain("asset-gone");
+    expect(blocks[0]?.text).toContain("取不到");
+    // 图那一帧先出去，链上后面那一帧后到
+    expect(at).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
+    // 素材已删是很常的一条路：不为它记一行
+    expect(lines.mock.calls.some((call) => String(call[0]).includes("cannot read the bytes"))).toBe(
+      false,
+    );
+  });
+
+  it("这一条查询没成（不是素材已删）：记一行，帧照旧发出去，链不断", async () => {
+    const { wire, host } = await connect(async () => {
+      throw new HostFailure("internal", "host-down", "宿主这一条查询没成", {});
+    });
+
+    host.push(imageFrame("asset-7"));
+    host.push(chunkFrame("后面那一句"));
+
+    await until(() => chunkAt(wire.seen, "后面那一句") >= 0, "链上后面那一帧到了");
+
+    expect(
+      lines.mock.calls.some((call) =>
+        String(call[0]).includes('cannot read the bytes of asset "asset-7"'),
+      ),
+    ).toBe(true);
+    const at = messageAt(wire.seen);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(contentOf(wire.seen[at]!)![0]).toMatchObject({ type: "text" });
+  });
+
+  it("这一段收场补发的那一片 unknown 也排在链上：在最后一帧之后", async () => {
+    const { wire, host } = await connect(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return { mime: "image/png", base64: "iVBORw0KGgo=" };
+    });
+
+    host.push(imageFrame("asset-7"));
+    host.end({ kind: "completed" });
+
+    const unknownAt = () =>
+      wire.seen.findIndex(
+        (message) =>
+          methodOf(message) === "session/update" && updateOf(message)?.["state"] === "unknown",
+      );
+    await until(() => imageAt(wire.seen) >= 0 && unknownAt() >= 0, "图那一帧与 unknown 都发出去");
+
+    expect(imageAt(wire.seen)).toBeLessThan(unknownAt());
+  });
+});

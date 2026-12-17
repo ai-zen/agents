@@ -39,6 +39,7 @@ import {
   acpStateUpdateOf,
   type AcpMessageUpdate,
   type AcpStateUpdate,
+  type AssetBytesOf,
 } from "./dialect.js";
 import { failureOfCategory, invalidParams } from "./failures.js";
 import {
@@ -88,6 +89,11 @@ export class AcpAgent {
   private elicitationForm = false;
   /** 这条连接上已经问出去的那几张表，按（会话，表单 id）—— 见 `forms.ts` 的 `FormAsks` */
   private readonly formAsks = new FormAsks();
+  /**
+   * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
+   * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
+   */
+  private sending: Promise<void> = Promise.resolve();
 
   /**
    * `host` 是一条**会换 url** 的链接（`hostLink.ts`）：宿主被判死之后它自己重新发现、拉起来再连，
@@ -518,6 +524,11 @@ export class AcpAgent {
    * 就是 ACP 的名字与形状，`_` 前缀那几个是 ACP 给实现自留的扩展位。
    * 这里会出什么错：连接已经断了还往里写，写失败只能落在这里 —— 没有别的地方收它。
    *
+   * 一帧一帧排在这一条链（{@link sending}）上：折算里本机素材图要现取字节，一帧折多久不一定，
+   * 而 ACP 的这几条更新有先后 —— 两条消息的 upsert 换个次序，对端拼出来的就是另一条话。链上的下一
+   * 帧等前一帧折完、发完才动。`streamEnded` 补发的那一片 `unknown` 也走这一条口（它调的就是
+   * 这里），不另开一条路。
+   *
    * 表单那一片除了照旧整份转给客户端，还要再走一遍 `_form` 那一支（{@link routeForms}）：认得这个值
    * 的那一端拿到的那一片与从前逐字相同（它自己画表），认不得的那一端靠的是那一次 `elicitation/create`
    * 或者这一层替它答的 `cancel`。两件事各自独立：转出去的那一片失败只记一行，`_form` 那一支出什么
@@ -526,10 +537,46 @@ export class AcpAgent {
   private forward(frame: unknown): void {
     const client = this.connection?.client;
     if (client === undefined) return;
-    void client
-      .notify(methods.client.session.update, translated(frame))
-      .catch((cause: unknown) => writeStderr(`acp: cannot send an update: ${describe(cause)}`));
+    this.sending = this.sending.then(() => this.sendFrame(client, frame));
+  }
+
+  /**
+   * 链上的一帧：折一片、发出去，再起这一帧要在 ACP 上做的别的事（表单那一支）。
+   * 这里不抛：链上断一截，后面的每一帧就跟着静默地不发（`.then` 接着的是一个拒了的 promise），
+   * 而对端看到的是一条莫名的静默。写失败与折算失手都只落一行 stderr。
+   */
+  private async sendFrame(client: AgentConnection["client"], frame: unknown): Promise<void> {
+    try {
+      const update = await translated(frame, (assetId) => this.assetBytesOf(assetId));
+      await client.notify(methods.client.session.update, update);
+    } catch (cause) {
+      writeStderr(`acp: cannot send an update: ${describe(cause)}`);
+    }
     this.routeForms(client, frame);
+  }
+
+  /**
+   * 按素材 id 取一份字节：`asset.get` 那一格（入参 `{ assetId }`，出参 `{ mime, base64 }`）交给
+   * `dialect.ts` 的那一口（{@link AssetBytesOf}）。
+   *
+   * 取不到就交回 `undefined`，那边据此退一句文字占位：素材已删（`not-found`）是很常的一条路，
+   * 不值得为它记一行；别的失败（宿主不在了、出参不合形状）要说得出这一份为什么没跟着发出去。
+   * 这里会出什么错：把失败上抛，一帧里的一张图就能把整条链上后面全部更新卡住。
+   */
+  private async assetBytesOf(
+    assetId: string,
+  ): Promise<{ mime: string; base64: string } | undefined> {
+    try {
+      return coreProcedures["asset.get"].output.parse(
+        await this.host.query("asset.get", { assetId }),
+      );
+    } catch (cause) {
+      const deleted = cause instanceof HostFailure && cause.category === "not-found";
+      if (!deleted) {
+        writeStderr(`acp: cannot read the bytes of asset "${assetId}": ${describe(cause)}`);
+      }
+      return undefined;
+    }
   }
 
   /**
@@ -634,22 +681,25 @@ export class AcpAgent {
 }
 
 /**
- * 宿主那一帧换成 ACP 那一帧：两条消息变体按 ACP 的正文块重新摆一遍，状态那一片里 ACP 没有对应物的
- * 那一档换个名字（两件都在 `dialect.ts` 里，那里写着为什么），别的原样交回。原样交回也是坏帧的
- * 处置 —— 没有 `update` 那一格、`update` 上没有 `sessionUpdate`、`message` 不是对象、或者折算
- * 当场失手，都把手上这一帧发出去。
+ * 宿主那一帧换成 ACP 那一帧：两条消息变体按 ACP 的正文块重新摆一遍（本机素材图在里面折成
+ * `ImageContent`，字节走 `bytesOf` 现取），状态那几格按 ACP 那两档折（东西都在 `dialect.ts` 里，
+ * 那里写着为什么），别的原样交回。原样交回也是坏帧的处置 —— 没有 `update` 那一格、`update` 上
+ * 没有 `sessionUpdate`、`message` 不是对象、或者折算当场失手，都把手上这一帧发出去。
  *
- * 为什么坏帧不在这里抛：这一处跑在连接的通知回调栈上，抛出去只能落在 stderr，对端一个字节都收
- * 不到 —— 原样那一份至少让读的人看见坏在哪一格。折算失手另记一句 stderr：那说明这一层的折算有
- * 一档认漏了，而帧本身没坏。
+ * 为什么坏帧不在这里抛：这一处跑在宿主推帧的那条回调上（`forward` 的那一条链里），抛出去只能落在
+ * stderr，对端一个字节都收不到 —— 原样那一份至少让读的人看见坏在哪一格。折算失手另记一句 stderr：
+ * 那说明这一层的折算有一档认漏了，而帧本身没坏。
  */
-function translated(frame: unknown): UpdateSessionNotification {
+async function translated(
+  frame: unknown,
+  bytesOf: AssetBytesOf,
+): Promise<UpdateSessionNotification> {
   const update = updateIn(frame);
   if (update === undefined) return frame as UpdateSessionNotification;
   let folded: AcpMessageUpdate | AcpStateUpdate | undefined;
   try {
     // 一次只折一片：一帧上只可能是一条更新，两处折算各看自己那一格
-    folded = acpMessageUpdateOf(update) ?? acpStateUpdateOf(update);
+    folded = (await acpMessageUpdateOf(update, bytesOf)) ?? acpStateUpdateOf(update);
   } catch (cause) {
     writeStderr(`acp: cannot translate an update: ${describe(cause)}`);
     return frame as UpdateSessionNotification;

@@ -11,9 +11,10 @@
  * 它；按 ACP 的形状再攒一份，那几格（`status` / `tool_calls` / `usage` / `source`…）就得有第二个
  * 地方补回来。所以换算是出口处的一次单向折算：内核原样进，ACP 方言出。
  *
- * 这里折算三处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成一句文字占位，
- * 见 `acpContentOf`），以及 `state_update` 上的两格 —— 那一档 ACP 没有对应物的状态（`pending` →
- * `_pending`）与 `error`（我们发的是 `{ code: <字符串>, message }`，ACP 的 `ErrorStopReason.error`
+ * 这里折算三处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成 ACP 的
+ * `ImageContent`，字节按素材 id 现取，见 `acpContentOf`），以及 `state_update` 上的两格 —— 那一档
+ * ACP 没有对应物的状态（`pending` → `_pending`）与 `error`（我们发的是 `{ code: <字符串>, message }`，
+ * ACP 的 `ErrorStopReason.error`
  * 要的是 `code` 为整数的 JSON-RPC error），两格都在 `acpStateUpdateOf` 里。其余原样：
  * `agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀的那几个是 ACP
  * 给实现自留的扩展位。
@@ -23,15 +24,31 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
 
 /**
- * ACP 正文里的一块：这一份方言今天只产出文字块。
+ * ACP 正文里的一块：文字，或者一张图。
  *
- * ACP 的 `ContentBlock` 还有图片、音频、资源那几支，它们都要字节 —— `ImageContent` 的 required 是
- * `data`（base64）＋ `mimeType` —— 而这条流里只有素材 id，帧上一个字节都不带。发一个只带 `assetId`
- * 的 `type: "image"` 出去，它既不是合法的 `ImageContent`、又落不进 ACP 那个 catch-all（那一支
- * 把 `type: "image"` 排掉了）：严格校验的一侧丢块，校验整帧的那一侧丢帧。于是本机素材块在这一层
- * 折成一句话（见 {@link acpBlockOf}），过线的块只剩 `type: "text"` 这一支。
+ * 图那一支就是 ACP 的 `ImageContent`（`{ type: "image", data, mimeType }`）：`data` 是 base64 字节，
+ * `mimeType` 是那份字节的类型。两个都是从宿主的素材域现取的（见 {@link acpBlockOf}）—— 这条流里
+ * 本来只有素材 id，发一个只带 `assetId` 的 `type: "image"` 出去，它既不是合法的 `ImageContent`、
+ * 又落不进 ACP 那个 catch-all（那一支把 `type: "image"` 排掉了）：严格校验的一侧丢块，校验整帧的
+ * 那一侧丢帧。
+ *
+ * `_meta.assetId` 留的是这一段本来那一格：客户端手里拿到字节之后还认得出这是哪一份素材，重启一次
+ * 之后再问 `asset.get` 也还是它。
  */
-export type AcpContentBlock = { type: "text"; text: string };
+export type AcpContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string; _meta: { assetId: string } };
+
+/**
+ * 按素材 id 取一份字节：`asset.get` 那一格交给这一层的口子。
+ *
+ * 为什么是注入而不是在这里查：这一层只做折算，手上没有连接（`HostLink` 是 `agent.ts` 的东西）。
+ * 交回 `undefined` 说的是「这一份取不到」—— 素材已经被删、或者这一条查询没成，两件在折算里
+ * 同一个去处：退回一句文字占位。
+ */
+export type AssetBytesOf = (
+  assetId: string,
+) => Promise<{ readonly mime: string; readonly base64: string } | undefined>;
 
 /**
  * 一条消息在 ACP 上的那一片 upsert。
@@ -50,12 +67,18 @@ export interface AcpMessageUpdate {
  * 这一条更新要不要折成 ACP 方言：是那两条消息变体、并且载荷真的是一条带 id 的消息，就交回折好的
  * 那一片；其余一律 `undefined`，由调用方原样转出去。
  *
- * 为什么不在这里抛：这一层站在连接的通知回调栈上（`agent.ts` 的 `forward`），抛出去只能落在
+ * 为什么是 async：正文里的本机素材块要先把字节取回来（`bytesOf`）—— 帧的先后因此靠调用方那一条
+ * 串行的链保住（`agent.ts` 的 `forward`），不靠这一层。
+ *
+ * 为什么不在这里抛：这一层站在宿主推帧的那条回调上（`agent.ts` 的 `forward`），抛出去只能落在
  * stderr，对端一个字节都收不到 —— 而坏帧原样转出去至少让读的人看见这一帧坏在哪一格。没有 id 的
  * 消息同样折不成 ACP 那一条：`messageId` 是那里唯一必填的格，编一个出来就是替客户端把一条消息
  * 认成另一条。
  */
-export function acpMessageUpdateOf(update: unknown): AcpMessageUpdate | undefined {
+export async function acpMessageUpdateOf(
+  update: unknown,
+  bytesOf: AssetBytesOf,
+): Promise<AcpMessageUpdate | undefined> {
   if (typeof update !== "object" || update === null) return undefined;
   const record = update as Record<string, unknown>;
   const kind = record["sessionUpdate"];
@@ -64,7 +87,11 @@ export function acpMessageUpdateOf(update: unknown): AcpMessageUpdate | undefine
   if (typeof message !== "object" || message === null) return undefined;
   const id = (message as { id?: unknown }).id;
   if (typeof id !== "string" || id === "") return undefined;
-  return { sessionUpdate: kind, messageId: id, content: acpContentOf(message as AgentNS.Message) };
+  return {
+    sessionUpdate: kind,
+    messageId: id,
+    content: await acpContentOf(message as AgentNS.Message, bytesOf),
+  };
 }
 
 /**
@@ -145,21 +172,25 @@ function rpcErrorIn(error: unknown): RpcErrorObject | undefined {
  * （这一片整个折不出来）。第四种形状（数字、对象这类在库里不该有的东西）按「没有正文」交回空数组：
  * 认不出正文的那一份里，这一片至少还能把消息本身对上去。
  */
-export function acpContentOf(message: AgentNS.Message): AcpContentBlock[] {
+export async function acpContentOf(
+  message: AgentNS.Message,
+  bytesOf: AssetBytesOf,
+): Promise<AcpContentBlock[]> {
   const content = (message as { content?: unknown }).content;
   if (content === undefined) return [];
   if (typeof content === "string") return [{ type: "text", text: content }];
   if (!Array.isArray(content)) return [];
   const blocks: AcpContentBlock[] = [];
-  for (const section of content) blocks.push(acpBlockOf(section));
+  // 逐段串行，不并行：`ImageContent` 在正文里的位置就是这个数组的下标
+  for (const section of content) blocks.push(await acpBlockOf(section, bytesOf));
   return blocks;
 }
 
 /**
  * 正文里的一段折成一块，三态：
  * - 文字：原样；
- * - 本机素材图（`type === "image"`）：折成一句文字占位，里头点名素材 id，段上有名字 / mime 就一起
- *   带上（见 {@link assetNoteOf}）—— ACP 的 `ImageContent` 要 base64 字节，这条流不带字节；
+ * - 本机素材图（`type === "image"`）：字节按素材 id 现取，折成 ACP 的 `ImageContent`
+ *   （见 {@link imageBlockOf}）；取不到字节就退回一句文字占位；
  * - 其余（`image_url` / `file` 那类**出网**形状，以及任何不认得的段）：换成一段说得清的文本。
  *
  * 后两态为什么不抛：这些段属于「不该出现在历史里」的东西 —— 出网那一份由 `asset/transport.ts`
@@ -170,7 +201,10 @@ export function acpContentOf(message: AgentNS.Message): AcpContentBlock[] {
  * 段本身不是对象（库那一行是 JSON，什么形状都可能读出来）时也落在这两态上：这一层跑在连接的通知
  * 回调栈上，在 `record.type` 上抛出去只落 stderr，对端一个字节都收不到。
  */
-function acpBlockOf(section: AgentNS.MessageContentSection): AcpContentBlock {
+async function acpBlockOf(
+  section: AgentNS.MessageContentSection,
+  bytesOf: AssetBytesOf,
+): Promise<AcpContentBlock> {
   if (typeof section !== "object" || section === null) {
     return { type: "text", text: unsendableNote(kindOfSection(section)) };
   }
@@ -185,7 +219,7 @@ function acpBlockOf(section: AgentNS.MessageContentSection): AcpContentBlock {
         : { type: "text", text: noteOf("一块「text」，它没带文字") };
     }
     case "image":
-      return { type: "text", text: assetNoteOf(section) };
+      return imageBlockOf(section, bytesOf);
     default:
       // 出网形状（`image_url` / `file`）与不认得的段都落在这里
       return { type: "text", text: unsendableNote(kindOfSection(section)) };
@@ -193,22 +227,47 @@ function acpBlockOf(section: AgentNS.MessageContentSection): AcpContentBlock {
 }
 
 /**
- * 本机素材块折出来的那句占位：点名是哪一份素材，段上带着的名字与 mime 一并说上。
+ * 本机素材块折成一张图：字节与类型都从 `bytesOf`（宿主的 `asset.get`）现取。
  *
- * `label` / `mimeType` 那一格不给就不提：抄一个默认值等于替读的人猜这份字节是什么、叫什么。
- * 没有可用的 `assetId`（不是字符串、空串）时只说得出「这里本来有一块 image、它没带素材 id」——
- * 那是这一段自带的事实，比编一个 id 出来有用。
+ * 为什么 `mimeType` 用取回来那一格、而不是段上那一格：段上的 `mimeType` 是产出那一刻写在历史里
+ * 的一个提示，素材域里存的那一行才是这份字节是什么；两者不一样时，发出去的 `ImageContent` 得配得上
+ * `data` 里那些字节。
+ *
+ * 取不到字节（`bytesOf` 交回 `undefined`，即素材已删或查询没成）就退回一句占位，而不是抛、也不是
+ * 编一份字节：这一帧里别的块还是好的，对端该看到的就是「这里本来有一张图、它是哪一份、字节取不到」。
+ * 段上没有可用的 `assetId` 时也一样 —— 那是这一段自带的事实，比编一个 id 出来有用。
  */
-function assetNoteOf(section: unknown): string {
+async function imageBlockOf(section: unknown, bytesOf: AssetBytesOf): Promise<AcpContentBlock> {
   const record = section as Record<string, unknown>;
   const assetId = record["assetId"];
-  if (typeof assetId !== "string" || assetId === "") return noteOf("一块「image」，它没带素材 id");
-  const facts = [`素材 id「${assetId}」`];
-  const label = record["label"];
+  if (typeof assetId !== "string" || assetId === "") {
+    return { type: "text", text: assetNoteOf(record, "这一段上也没有可用的素材 id") };
+  }
+  const bytes = await bytesOf(assetId);
+  if (bytes === undefined) {
+    return {
+      type: "text",
+      text: assetNoteOf(record, "它的字节取不到（素材删了，或者这一条查询没成）"),
+    };
+  }
+  return { type: "image", data: bytes.base64, mimeType: bytes.mime, _meta: { assetId } };
+}
+
+/**
+ * 字节取不到时那一句占位：说得清这是哪一份素材（段上带着的名字与类型一并说上）、为什么没跟过去。
+ *
+ * `label` / `mimeType` 那一格不给就不提：抄一个默认值等于替读的人猜这份字节是什么、叫什么。
+ */
+function assetNoteOf(section: Record<string, unknown>, why: string): string {
+  const facts: string[] = [];
+  const assetId = section["assetId"];
+  if (typeof assetId === "string" && assetId !== "") facts.push(`素材 id「${assetId}」`);
+  const label = section["label"];
   if (typeof label === "string" && label !== "") facts.push(`名字「${label}」`);
-  const mimeType = record["mimeType"];
+  const mimeType = section["mimeType"];
   if (typeof mimeType === "string" && mimeType !== "") facts.push(`类型 ${mimeType}`);
-  return noteOf(`一张本机素材图（${facts.join("、")}）。这条流里只有素材 id，字节得按 id 去取`);
+  const what = facts.length === 0 ? "一张本机素材图" : `一张本机素材图（${facts.join("、")}）`;
+  return noteOf(`${what}，${why}。ACP 的图片块要的是字节，不是素材 id`);
 }
 
 /**

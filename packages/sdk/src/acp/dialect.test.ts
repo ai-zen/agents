@@ -17,7 +17,12 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it } from "vitest";
 
 import { sessionUpdateSchema } from "../session/updates.js";
-import { acpContentOf, acpStateUpdateOf } from "./dialect.js";
+import {
+  acpContentOf,
+  acpMessageUpdateOf,
+  acpStateUpdateOf,
+  type AssetBytesOf,
+} from "./dialect.js";
 
 /** ACP 自己定义的那四档（`StateUpdate` 的已知变体：`isRunning` / `isIdle` / `isRequiresAction` / `isUnknown`） */
 const ACP_KNOWN = ["running", "idle", "requires_action", "unknown"];
@@ -130,42 +135,116 @@ describe("state_update 的 error 那一格过 ACP", () => {
   });
 });
 
+/** 折出来的一块：两态合起来的那几个格（断言里按 `type` 挑） */
+interface Block {
+  type: string;
+  text?: string;
+  data?: string;
+  mimeType?: string;
+  _meta?: { assetId: string };
+}
+
+/** 假的那一格 `asset.get`：表里有这一份就交回字节，没有就是「取不到」（素材删了那一档） */
+const ASSET_BYTES: Record<string, { mime: string; base64: string }> = {
+  "asset-7": { mime: "image/png", base64: "iVBORw0KGgo=" },
+};
+
+const bytesOf: AssetBytesOf = async (assetId) => ASSET_BYTES[assetId];
+
 /** 一整条消息折出来的那几块：用例只关心一段，于是拿只有一段的整条消息去折 */
-function blocksOf(section: unknown): { type: string; text: string }[] {
+async function blocksOf(section: unknown, bytes: AssetBytesOf = bytesOf): Promise<Block[]> {
   const message = { content: [section] } as unknown as AgentNS.Message;
-  return acpContentOf(message) as { type: string; text: string }[];
+  return (await acpContentOf(message, bytes)) as Block[];
 }
 
 /**
- * 本机素材图过 ACP：ACP 的 `ImageContent` required 是 `data`（base64）＋ `mimeType`，而这条流里只有
- * 素材 id —— 发一个只带 `assetId` 的 `type: "image"` 块出去，严格校验的一侧丢块、校验整帧的那一侧
- * 丢帧。
+ * 本机素材图过 ACP：发出去的是 ACP 的 `ImageContent`（`data` 是 base64 字节、`mimeType` 是那份
+ * 字节的类型）—— 字节与类型都从 `asset.get` 现取，素材 id 留在 `_meta` 里。
+ *
+ * 为什么这几条是这一条（`TRD.md` §13 的「人会做错、且错了没人发现」）：一个只带 `assetId` 的
+ * `type: "image"` 块既不是合法的 `ImageContent`、又落不进 ACP 那个 catch-all —— 对端丢了块不会
+ * 报错，界面上就是一张图没了。
  */
 describe("本机素材块过 ACP", () => {
-  it("折成一段文字，里头点得出素材 id", () => {
-    const [block] = blocksOf({ type: "image", assetId: "asset-7" });
-    expect(block?.type).toBe("text");
-    expect(block?.text).toContain("asset-7");
+  it("字节取得到：折成 ImageContent，素材 id 留在 _meta 里", async () => {
+    const [block] = await blocksOf({ type: "image", assetId: "asset-7" });
+    expect(block).toEqual({
+      type: "image",
+      data: "iVBORw0KGgo=",
+      mimeType: "image/png",
+      _meta: { assetId: "asset-7" },
+    });
   });
 
-  it("段上有名字与 mime，折出来的那句话里就带上它们", () => {
-    const [block] = blocksOf({
+  it("mimeType 以 asset.get 回来那一格为准，段上那一格只是提示", async () => {
+    const [block] = await blocksOf({
       type: "image",
       assetId: "asset-7",
-      label: "cat.png",
-      mimeType: "image/png",
+      mimeType: "image/jpeg",
     });
-    expect(block?.text).toContain("cat.png");
-    expect(block?.text).toContain("image/png");
+    expect(block?.type).toBe("image");
+    expect(block?.mimeType).toBe("image/png");
+    expect(block?.data).toBe("iVBORw0KGgo=");
   });
 
-  it("段上没有名字与 mime，那句话里就一个都没有（不抄默认值）", () => {
-    const [block] = blocksOf({ type: "image", assetId: "asset-7" });
-    expect(block?.text).not.toContain("名字");
-    expect(block?.text).not.toContain("/");
+  it("字节取不到（素材删了）：退回一句占位，里头点得出素材 id 与「取不到」", async () => {
+    const [block] = await blocksOf({ type: "image", assetId: "asset-gone" });
+    expect(block?.type).toBe("text");
+    expect(block?.text).toContain("asset-gone");
+    expect(block?.text).toContain("取不到");
   });
 
-  it("形状不对的段不抛，还折得出块", () => {
+  it("占位里带上段上有过的名字与类型，没有就不提（不抄默认值）", async () => {
+    const [named] = await blocksOf({
+      type: "image",
+      assetId: "asset-gone",
+      label: "cat.jpg",
+      mimeType: "image/jpeg",
+    });
+    expect(named?.text).toContain("cat.jpg");
+    expect(named?.text).toContain("image/jpeg");
+
+    const [bare] = await blocksOf({ type: "image", assetId: "asset-gone" });
+    expect(bare?.text).not.toContain("名字");
+    expect(bare?.text).not.toContain("类型");
+  });
+
+  it("段上没有可用的素材 id：折成占位，一次 asset.get 都不发", async () => {
+    const asked: string[] = [];
+    const counting: AssetBytesOf = async (assetId) => {
+      asked.push(assetId);
+      return ASSET_BYTES[assetId];
+    };
+    for (const section of [
+      { type: "image" },
+      { type: "image", assetId: 42 },
+      { type: "image", assetId: "" },
+    ]) {
+      const [block] = await blocksOf(section, counting);
+      expect(block?.type).toBe("text");
+      expect(block?.text).toContain("素材 id");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("出网形状那两段（image_url / file）照旧折占位，也不为它们取字节", async () => {
+    const asked: string[] = [];
+    const counting: AssetBytesOf = async (assetId) => {
+      asked.push(assetId);
+      return ASSET_BYTES[assetId];
+    };
+    for (const section of [
+      { type: "image_url", image_url: { url: "https://example.test/cat.png" } },
+      { type: "file", file_id: "f1" },
+    ]) {
+      const [block] = await blocksOf(section, counting);
+      expect(block?.type).toBe("text");
+      expect(block?.text?.length ?? 0).toBeGreaterThan(0);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("形状不对的段不抛，还折得出块", async () => {
     const bad: unknown[] = [
       null,
       "一张图",
@@ -177,14 +256,34 @@ describe("本机素材块过 ACP", () => {
       { type: "image_url", image_url: { url: "https://example.test/cat.png" } },
     ];
     for (const section of bad) {
-      expect(() => blocksOf(section), `${JSON.stringify(section)} 折的时候抛了`).not.toThrow();
-      const [block] = blocksOf(section);
+      const folded = await blocksOf(section).then(
+        (blocks) => blocks,
+        (cause: unknown) => cause,
+      );
+      expect(folded, `${JSON.stringify(section)} 折的时候抛了`).not.toBeInstanceOf(Error);
+      const [block] = folded as Block[];
       expect(block?.type, `${JSON.stringify(section)} 没折成文字块`).toBe("text");
-      expect(block?.text.length).toBeGreaterThan(0);
+      expect(block?.text?.length ?? 0).toBeGreaterThan(0);
     }
   });
 
-  it("文字段照旧原样过去", () => {
-    expect(blocksOf({ type: "text", text: "两句" })).toEqual([{ type: "text", text: "两句" }]);
+  it("文字段照旧原样过去", async () => {
+    expect(await blocksOf({ type: "text", text: "两句" })).toEqual([
+      { type: "text", text: "两句" },
+    ]);
+  });
+
+  it("一条消息里混排的几段照原次序出去", async () => {
+    const message = {
+      id: "m1",
+      content: [
+        { type: "text", text: "看图" },
+        { type: "image", assetId: "asset-7" },
+        { type: "text", text: "就这样" },
+      ],
+    };
+    const folded = await acpMessageUpdateOf({ sessionUpdate: "agent_message", message }, bytesOf);
+    expect(folded?.messageId).toBe("m1");
+    expect(folded?.content.map((block) => block.type)).toEqual(["text", "image", "text"]);
   });
 });
