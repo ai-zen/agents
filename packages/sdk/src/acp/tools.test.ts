@@ -226,7 +226,8 @@ describe("状态不许倒退（同一会话、同一 toolCallId）", () => {
 });
 
 describe("一帧折出来是几片、什么次序", () => {
-  const fold = (update: unknown) => acpFrameUpdatesOf(update, bytesOf);
+  /** 折出来那几片；`undefined`（这一帧不折）当成空数组，好逐片断言 */
+  const fold = async (update: unknown) => (await acpFrameUpdatesOf(update, bytesOf)) ?? [];
 
   it("带工具调用的整消息：消息那一片在前，工具调用那几片在后、按 tool_calls 的次序", async () => {
     const folded = await fold(
@@ -261,13 +262,15 @@ describe("一帧折出来是几片、什么次序", () => {
       ),
     ).toEqual(["state_update"]);
 
+    // 一大半是「这一帧不折」（`acpFrameUpdatesOf` 交回 `undefined`，调用方原样转出去）；
+    // 那一片认不出的 `_notice`（没有 `notice` 那一格）也是不折 —— 折得出来的那两片见 `dialect.test.ts`
     const untouched: unknown[] = [
       { sessionUpdate: "agent_message_chunk", messageId: "m1", text: "嗯" },
       { sessionUpdate: "_notice", code: "x", message: "y" },
       { sessionUpdate: "state_update", state: "running" },
     ];
     for (const update of untouched) {
-      expect(await fold(update), JSON.stringify(update)).toEqual([]);
+      expect(await acpFrameUpdatesOf(update, bytesOf), JSON.stringify(update)).toBeUndefined();
     }
   });
 });

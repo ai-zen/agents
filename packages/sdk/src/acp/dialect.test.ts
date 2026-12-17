@@ -14,11 +14,13 @@
  * 值是它留给将来自家变体的，发出去就是占位）。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { stderrLog } from "../app/ports.js";
 import { sessionUpdateSchema } from "../session/updates.js";
 import {
   acpContentOf,
+  acpFrameUpdatesOf,
   acpMessageUpdateOf,
   acpStateUpdateOf,
   type AssetBytesOf,
@@ -285,5 +287,120 @@ describe("本机素材块过 ACP", () => {
     const folded = await acpMessageUpdateOf({ sessionUpdate: "agent_message", message }, bytesOf);
     expect(folded?.messageId).toBe("m1");
     expect(folded?.content.map((block) => block.type)).toEqual(["text", "image", "text"]);
+  });
+});
+
+/** 一行通知（`noticeRowSchema` 那七格）：`level` 由用例给，其余填一份标准的 */
+function noticeRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "n1",
+    level: "info",
+    code: "guard-blocked",
+    sessionId: "s1",
+    message: "这一句被挡下了",
+    durationMs: null,
+    createdAt: 1,
+    ...overrides,
+  };
+}
+
+/** 一行会话视图（`sessionViewSchema`）：这一笔只读 `name` 与 `updatedAt` 两格 */
+function sessionRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    sessionId: "s1",
+    name: "读配置那一段",
+    updatedAt: 1_700_000_000_000,
+    alive: true,
+    ...overrides,
+  };
+}
+
+/**
+ * `_notice` 与 `_session` 那两片带下划线前缀的，折成 ACP 的标准变体。
+ *
+ * 为什么是这一条：`_` 前缀是协议给实现自留的扩展位，规矩的客户端按条款一律当没看见 —— 于是
+ * 「给用户的一句话」与「这一段叫什么、什么时候动过」这两件事在 ACP 客户端上等于不存在。
+ */
+describe("`_notice` 那一片过 ACP", () => {
+  const fold = (notice: unknown) =>
+    acpFrameUpdatesOf({ sessionUpdate: "_notice", notice }, bytesOf);
+
+  it("四档语气各折一档：三档照抄，`success` 走实现自留的 `_success`", async () => {
+    const cases: [string, string][] = [
+      ["info", "info"],
+      ["warning", "warning"],
+      ["error", "error"],
+      ["success", "_success"],
+    ];
+    for (const [level, severity] of cases) {
+      const folded = await fold(noticeRow({ level }));
+      expect(folded, `level=${level}`).toHaveLength(1);
+      expect(folded?.[0]).toMatchObject({ sessionUpdate: "notice", severity });
+    }
+  });
+
+  it("`title` 就是我们那一句话，`code` 与那一行的 id 进 `_meta`，`description` 不带", async () => {
+    const folded = await fold(noticeRow({ code: "asset-too-large", message: "这一张太大了" }));
+    // 不再是 `_notice`：同时认得两边的客户端会把同一句话显示两遍
+    expect(folded).toEqual([
+      {
+        sessionUpdate: "notice",
+        severity: "info",
+        title: "这一张太大了",
+        _meta: { code: "asset-too-large", noticeId: "n1" },
+      },
+    ]);
+  });
+
+  it("`message` 是空串：发不出一份合法的 notice，一片都不发，另记一行", async () => {
+    const lines = vi.spyOn(stderrLog, "warn").mockImplementation(() => undefined);
+    try {
+      const folded = await fold(noticeRow({ message: "", code: "quiet" }));
+      expect(folded).toEqual([]);
+      expect(lines.mock.calls.some((call) => String(call[0]).includes("no message"))).toBe(true);
+    } finally {
+      lines.mockRestore();
+    }
+  });
+
+  it("认不出的那一行（没有 `notice` 格、语气读不出来）不折：原样转出去", async () => {
+    expect(await fold(undefined)).toBeUndefined();
+    expect(await fold(noticeRow({ level: "fatal" }))).toBeUndefined();
+  });
+});
+
+describe("`_session` 那一片过 ACP", () => {
+  const fold = (session: unknown) =>
+    acpFrameUpdatesOf({ sessionUpdate: "_session", session }, bytesOf);
+
+  it("整行照旧在前，再跟一片 `session_info_update`（名字与时间两格逐格对）", async () => {
+    const folded = await fold(sessionRow());
+    expect(folded?.map((one) => one.sessionUpdate)).toEqual(["_session", "session_info_update"]);
+    // `_session` 那一片本身没动：整行原样带着
+    expect(folded?.[0]).toMatchObject({ sessionUpdate: "_session", session: sessionRow() });
+    expect(folded?.[1]).toEqual({
+      sessionUpdate: "session_info_update",
+      title: "读配置那一段",
+      // 行上是 epoch 毫秒，这一格是 RFC 3339
+      updatedAt: "2023-11-14T22:13:20.000Z",
+    });
+  });
+
+  it("这一行还没名字（`name` 是空串）：只带 `updatedAt`，不把标题设成空串", async () => {
+    const folded = await fold(sessionRow({ name: "" }));
+    expect(folded?.[1]).toEqual({
+      sessionUpdate: "session_info_update",
+      updatedAt: "2023-11-14T22:13:20.000Z",
+    });
+  });
+
+  it("`session: null`（这一行没了）：只发那一片 `_session`，没有元数据可带走", async () => {
+    const folded = await fold(null);
+    expect(folded?.map((one) => one.sessionUpdate)).toEqual(["_session"]);
+  });
+
+  it("形状不对的那一片不折：原样转出去", async () => {
+    expect(await fold(undefined)).toBeUndefined();
+    expect(await fold("一行字")).toBeUndefined();
   });
 });

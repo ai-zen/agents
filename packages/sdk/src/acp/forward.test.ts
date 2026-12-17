@@ -789,3 +789,111 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     ]);
   });
 });
+
+/** 一片 `_notice`（那一行是 `noticeRowSchema` 那七格） */
+function noticeFrame(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    sessionId: "s1",
+    update: {
+      sessionUpdate: "_notice",
+      notice: {
+        id: "n1",
+        level: "success",
+        code: "handoff-done",
+        sessionId: "s1",
+        message: "交接完了",
+        durationMs: null,
+        createdAt: 1,
+        ...overrides,
+      },
+    },
+  };
+}
+
+/** 一片 `_session`（那一行是 `sessionViewSchema`，这一笔只读 `name` 与 `updatedAt`） */
+function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    sessionId: "s1",
+    update: {
+      sessionUpdate: "_session",
+      session: {
+        sessionId: "s1",
+        name: "读配置那一段",
+        updatedAt: 1_700_000_000_000,
+        alive: true,
+        ...overrides,
+      },
+    },
+  };
+}
+
+/** 线上那几片里叫这个名字的 */
+function updatesNamed(wire: Wire, name: string): Record<string, unknown>[] {
+  return wire.seen
+    .map(updateOf)
+    .filter((one): one is Record<string, unknown> => one?.["sessionUpdate"] === name);
+}
+
+describe("D7 那两片标准变体在线上", () => {
+  it("`_notice` 那一片：客户端收到的是标准 `notice`，`_notice` 一片都不发", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(noticeFrame());
+    await until(() => updatesNamed(wire, "notice").length === 1, "notice 到了");
+
+    expect(updatesNamed(wire, "notice")[0]).toEqual({
+      sessionUpdate: "notice",
+      severity: "_success",
+      title: "交接完了",
+      _meta: { code: "handoff-done", noticeId: "n1" },
+    });
+    expect(updatesNamed(wire, "_notice")).toEqual([]);
+  });
+
+  it("同一份 `_session` 重发：`_session` 每片照发，`session_info_update` 只发一片", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(sessionFrame());
+    host.push(sessionFrame());
+    // 尾那一帧是个量度：它到了，前面那两片一定已经过完了那道账
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "_session")).toHaveLength(2);
+    expect(updatesNamed(wire, "session_info_update")).toHaveLength(1);
+    expect(updatesNamed(wire, "session_info_update")[0]).toEqual({
+      sessionUpdate: "session_info_update",
+      title: "读配置那一段",
+      updatedAt: "2023-11-14T22:13:20.000Z",
+    });
+  });
+
+  it("标题改了才再发一片 `session_info_update`", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(sessionFrame());
+    host.push(chunkFrame("一"));
+    await until(() => chunkAt(wire.seen, "一") >= 0, "第一片过完了");
+    host.push(sessionFrame({ name: "换了名字" }));
+    host.push(chunkFrame("二"));
+    await until(() => chunkAt(wire.seen, "二") >= 0, "第二片过完了");
+
+    const infos = updatesNamed(wire, "session_info_update");
+    expect(infos).toHaveLength(2);
+    expect(infos[1]).toMatchObject({ title: "换了名字" });
+  });
+
+  it("这一段收场：那一格记录随流清掉，同一行再来时照发", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(sessionFrame());
+    await until(() => updatesNamed(wire, "session_info_update").length === 1, "第一片到了");
+    host.end({ kind: "completed" });
+
+    host.push(sessionFrame());
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "session_info_update")).toHaveLength(2);
+  });
+});

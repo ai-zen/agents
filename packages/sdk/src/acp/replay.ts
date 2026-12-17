@@ -56,7 +56,9 @@ export async function replayUpdatesOf(
       sessionUpdate: role === "user" ? "user_message" : "agent_message",
       message,
     };
-    for (const one of await acpFrameUpdatesOf(update, bytesOf)) updates.push(one);
+    const folded = await acpFrameUpdatesOf(update, bytesOf);
+    // 这一条已经是「消息」那个形状了，折法不会交回 `undefined`；真交回来就是那一条认不出来，跳过它
+    for (const one of folded ?? []) updates.push(one);
   }
   return updates;
 }

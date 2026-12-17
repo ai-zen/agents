@@ -11,17 +11,23 @@
  * 它；按 ACP 的形状再攒一份，那几格（`status` / `tool_calls` / `usage` / `source`…）就得有第二个
  * 地方补回来。所以换算是出口处的一次单向折算：内核原样进，ACP 方言出。
  *
- * 这里折算四处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成 ACP 的
+ * 这里折算五处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成 ACP 的
  * `ImageContent`，字节按素材 id 现取，见 `acpContentOf`）、整消息上那几格工具调用（折成 ACP 的
  * `tool_call_update`，那一份在 `tools.ts`）、`state_update` 上的两格（那一档 ACP 没有对应物的状态
  * `pending` → `_pending`，与 `error`：我们发的是 `{ code: <字符串>, message }`，而 ACP 的
- * `ErrorStopReason.error` 要的是 `code` 为整数的 JSON-RPC error），后两件都在 `acpStateUpdateOf`
- * 里。其余原样：`agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀
+ * `ErrorStopReason.error` 要的是 `code` 为整数的 JSON-RPC error，这两格在 `acpStateUpdateOf` 里）、
+ * 以及 `_notice` / `_session` 那两片带下划线前缀的（折成 ACP 的 `notice` 与 `session_info_update`，
+ * 那一份在 `notices.ts`）。其余原样：`agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀
  * 的那几个是 ACP 给实现自留的扩展位。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
+import {
+  acpStandardUpdatesOf,
+  type AcpNoticeUpdate,
+  type AcpSessionInfoUpdate,
+} from "./notices.js";
 import { acpToolCallUpdatesOf, type AcpToolCallUpdate } from "./tools.js";
 
 /**
@@ -290,23 +296,40 @@ function unsendableNote(kind: string): string {
 }
 
 /**
- * 一帧折得出来的那几片更新：消息、工具调用、状态三样都在这一处交出来。
+ * 原样过线的那一片：`_` 前缀的那几个扩展位（`_session` 照旧整份发，我们自己的客户端读它；
+ * `notice` / `session_info_update` 是另外加上去的，不替它）。
  */
-export type AcpUpdate = AcpMessageUpdate | AcpStateUpdate | AcpToolCallUpdate;
+export interface AcpRawUpdate {
+  readonly sessionUpdate: string;
+}
 
 /**
- * 一帧里的那一条更新折出来是几片，一片也不折时交回空数组（调用方把那一帧原样转出去）。
+ * 一帧折得出来的那几片更新：消息、工具调用、状态、加上 D7 那两片标准变体（都在这一处交出来）。
+ */
+export type AcpUpdate =
+  | AcpMessageUpdate
+  | AcpStateUpdate
+  | AcpToolCallUpdate
+  | AcpNoticeUpdate
+  | AcpSessionInfoUpdate
+  | AcpRawUpdate;
+
+/**
+ * 一帧里的那一条更新折出来是几片。**两档「什么都没有」要分得开**：
+ * - `undefined` —— 这一帧不折，调用方把那一帧原样转出去（认不得的变体、坏帧）；
+ * - `[]` —— 折过了，而这一片不发（今天只有一种：`notice` 那句是空串，发不出一份合法的 notice）。
  *
- * 次序是定的：**消息那一片在前，工具调用那几片在后**。一帧说的是「这条消息现在长这样」，工具调用
- * 那几片是它身上 `tool_calls` / `tool_call_id` 那几格的投影 —— 先有消息再有投影，对端先拿到那条
- * 消息，再把几个调用卡片挂到它下面。工具调用之间就按 `tool_calls` 那个数组的次序。
+ * 次序是定的：**源在前、投影在后**。一帧说的是「这条消息（或这一行）现在长这样」，跟着的那几片是
+ * 它身上某几格的投影 —— 消息与工具调用那几片是一个例子（`tool_calls` / `tool_call_id` 那两格），
+ * `_session` 整行与 `session_info_update` 是另一个（`name` / `updatedAt` 那两格）。先有源再有投影，
+ * 对端先拿到那条消息或那一行，再把卡片挂到它下面。工具调用之间就按 `tool_calls` 那个数组的次序。
  *
  * 状态那一片只在两样都没折出来时看：`state_update` 那一帧上没有消息，两者不会撞。
  */
 export async function acpFrameUpdatesOf(
   update: unknown,
   bytesOf: AssetBytesOf,
-): Promise<AcpUpdate[]> {
+): Promise<AcpUpdate[] | undefined> {
   const message = await acpMessageUpdateOf(update, bytesOf);
   // 工具结果那段正文走同一条折算（`acpContentOf`）：图在那里折成真正的 `ImageContent`
   const calls = await acpToolCallUpdatesOf(update, (one) => acpContentOf(one, bytesOf));
@@ -314,7 +337,8 @@ export async function acpFrameUpdatesOf(
     return [...(message === undefined ? [] : [message]), ...calls];
   }
   const state = acpStateUpdateOf(update);
-  return state === undefined ? [] : [state];
+  if (state !== undefined) return [state];
+  return acpStandardUpdatesOf(update);
 }
 
 /**

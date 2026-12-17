@@ -53,6 +53,7 @@ import {
   type HostStreamEnd,
 } from "../server-client/index.js";
 import { promptText, type UploadImage } from "./promptText.js";
+import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 
@@ -97,6 +98,11 @@ export class AcpAgent {
    * 线上得分开（协议：`replay_complete` 之前的都是历史），而扣住不等于丢掉，放行时原样回去。
    */
   private readonly heldFrames = new HeldFrames();
+  /**
+   * 这一段上一次发出去的那一份会话元数据，按会话 —— 见 `notices.ts` 的 `SessionInfos`。`_session` 是
+   * 整行变了就发（排队条数一动就一片），每片都重发同一份 `session_info_update` 只是噪声。
+   */
+  private readonly sessionInfos = new SessionInfos();
   /**
    * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
@@ -162,6 +168,7 @@ export class AcpAgent {
     this.formAsks.clear();
     this.toolCallStates.clear();
     this.heldFrames.clear();
+    this.sessionInfos.clear();
   }
 
   /**
@@ -591,6 +598,7 @@ export class AcpAgent {
     if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
     this.formAsks.forget(sessionId);
     this.toolCallStates.forget(sessionId);
+    this.sessionInfos.forget(sessionId);
     writeStderr(
       end.kind === "completed"
         ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
@@ -617,6 +625,7 @@ export class AcpAgent {
     this.streams.delete(sessionId);
     this.formAsks.forget(sessionId);
     this.toolCallStates.forget(sessionId);
+    this.sessionInfos.forget(sessionId);
   }
 
   /**
@@ -669,15 +678,27 @@ export class AcpAgent {
   }
 
   /**
-   * 这一片要不要发出去：`tool_call_update` 那一档先过（会话，调用）那张账 —— 同档重放与倒退都不发
-   *（{@link ToolCallStates}），于是收尾那一档与它带的 `content` 只出一次。别的片照旧。
+   * 这一片要不要发出去：两档各过各的账，其余的片照旧。
    *
-   * 形状不对的 `tool_call_update`（不是这一层折出来的）原样发：它坏在哪一格，读的人自己看得见。
+   * - `tool_call_update`：同档重放与倒退都不发（{@link ToolCallStates}），于是收尾那一档与它带的
+   *   `content` 只出一次；
+   * - `session_info_update`：与上一份逐格相同就不发（{@link SessionInfos}）—— 它跟着 `_session` 走，
+   *   而 `_session` 是整行变了就发（排队条数一动就一片）。
+   *
+   * 形状不对的那两档（不是这一层折出来的）原样发：它坏在哪一格，读的人自己看得见。
    */
   private keeps(sessionId: string, notification: UpdateSessionNotification): boolean {
     const update = (notification as { update?: unknown }).update;
     if (typeof update !== "object" || update === null) return true;
     const record = update as Record<string, unknown>;
+    if (record["sessionUpdate"] === "session_info_update") {
+      const title = record["title"];
+      const updatedAt = record["updatedAt"];
+      return this.sessionInfos.advance(sessionId, {
+        ...(typeof title === "string" ? { title } : {}),
+        ...(typeof updatedAt === "string" ? { updatedAt } : {}),
+      });
+    }
     if (record["sessionUpdate"] !== "tool_call_update") return true;
     const toolCallId = record["toolCallId"];
     const status = record["status"];
@@ -825,14 +846,15 @@ async function translated(
 ): Promise<UpdateSessionNotification[]> {
   const update = updateIn(frame);
   if (update === undefined) return [frame as UpdateSessionNotification];
-  let folded: AcpUpdate[];
+  let folded: AcpUpdate[] | undefined;
   try {
     folded = await acpFrameUpdatesOf(update, bytesOf);
   } catch (cause) {
     writeStderr(`acp: cannot translate an update: ${describe(cause)}`);
     return [frame as UpdateSessionNotification];
   }
-  if (folded.length === 0) return [frame as UpdateSessionNotification];
+  // `undefined` 是「这一帧不折」：原样发出去。空数组是「折过了，而这一片不发」：一片也没有
+  if (folded === undefined) return [frame as UpdateSessionNotification];
   // `{ sessionId, update }` 外层整份留着：`sessionId` 是这一条通知落在哪一段上，别的格是扩展位
   const carrier = frame as Record<string, unknown>;
   return folded.map((one) => ({ ...carrier, update: one }) as unknown as UpdateSessionNotification);
