@@ -45,9 +45,13 @@ const IN_MEMORY = ":memory:";
  * 这里会出什么错：改成「缺什么补什么」式的增量迁移，两种旧形状同时在野外时总会漏掉一种，
  * 漏掉的那一种不报错，它只是把某几列读成 null。
  *
- * 这一版（4 → 5）加的是搜索：`messages` 上多了 `searchText` / `hidden` / `createdAt` 三列，
- * 以及 `messages_fts` 那份全文索引。加列必须重建，因为 `searchText` 是 JS 写进去的（新写入才有值），
+ * 上一版（4 → 5）加的是搜索：`session_messages` 上多了 `searchText` / `hidden` / `createdAt` 三列，
+ * 以及 `session_messages_fts` 那份全文索引。加列必须重建，因为 `searchText` 是 JS 写进去的（新写入才有值），
  * 旧行的空串没法在库里补出来。
+ *
+ * 这一版（5 → 6）只是**两张表改名**：`messages` → `session_messages`、`inbox` → `session_inbox`（全文索引
+ * `session_messages_fts` 与它的三条触发器跟着改），第三块 `session_tools` 本来就是那个名字。新版本还没发布，
+ * 所以直接改名字、不写迁移：形状版本对不上就删库重建（下文），提一版就够了。
  *
  * 加一整张新表不必加一：`CREATE TABLE IF NOT EXISTS` 在旧库上补得出来，而加一等于把用户手里那份库
  * 整份改名留档 —— 他打开看到的是一段空白，代价远大于收益。要加一的是「旧行填不出新格」那一类。
@@ -60,7 +64,7 @@ const IN_MEMORY = ":memory:";
  * 判据一句：**`user_version` 既不是 0 也不是 2 → 拒开并说清，不归档不重建**（那一种处置是上面
  * 「形状版本对不上」的，两者的处置相反）。
  */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 /** `meta` 表里记形状版本的那一格 */
 const SCHEMA_VERSION_KEY = "schema_version";
@@ -70,17 +74,20 @@ const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 
 /**
  * 表在这里就地建出来，没有迁移。
+ * **`session_messages` / `session_inbox` / `session_tools` 这三张是「一段会话要装载的三块」**（它的消息、
+ * 还没被取走的那几句、发出去的那一份工具定义），名字对齐成 `session_` 说的是这一件事（接口那三组不跟着
+ * 改名字：那一层叫 `store.messages` / `store.inbox` / `store.sessionTools`）。
  * 三处形状值得记：`workspaces.cwd` 与 `sessions.workspaceId` 是生成列，唯一索引与外键挂在这两格上，
  * 「一个目录只有一行」「删项目连带删它名下的会话」由库自己把关，不靠先查再写（那两步之间会漏）；
  * 排序用的 `createdAt` / `updatedAt` / `pinned` 也是生成列，顺序在 SQL 里排完再出来；
  * 会话行里的 `ext` 那一袋 JSON 留在 payload 里，不进索引。
  *
- * `messages` 另外三格：`searchText` 是喂给全文索引的纯文本（JS 在写入那一刻算出来，见
+ * `session_messages` 另外三格：`searchText` 是喂给全文索引的纯文本（JS 在写入那一刻算出来，见
  * `search/text.ts` 的 `searchTextOf`），`hidden` 与 `createdAt` 是从载荷里抬出来的生成列
- * （搜索按前者过滤、按后者倒序）。`messages_fts` 是 `messages.searchText` 的索引，不是第二份消息：
- * 它是 external content 表，正文仍然读 `messages`，这里只存分词结果 —— 同步只有触发器这一条实现，
- * 因为写消息这条路的入口就是 `messages` 表，不存在「某条写路径忘了同步」的处境（反过来，那种
- * 「记得同时写索引」的函数一旦被绕过就是安静地少索引）。触发器指向 `messages`，所以这一段必须写在
+ * （搜索按前者过滤、按后者倒序）。`session_messages_fts` 是 `session_messages.searchText` 的索引，
+ * 不是第二份消息：它是 external content 表，正文仍然读 `session_messages`，这里只存分词结果 —— 同步只有触发器这一条实现，
+ * 因为写消息这条路的入口就是 `session_messages` 表，不存在「某条写路径忘了同步」的处境（反过来，那种
+ * 「记得同时写索引」的函数一旦被绕过就是安静地少索引）。触发器指向 `session_messages`，所以这一段必须写在
  * 建表之后。
  */
 const SCHEMA = `
@@ -106,7 +113,7 @@ const SCHEMA = `
     payload   TEXT NOT NULL
   );
 
-  CREATE TABLE IF NOT EXISTS messages (
+  CREATE TABLE IF NOT EXISTS session_messages (
     id         TEXT    PRIMARY KEY,
     sessionId  TEXT    NOT NULL,
     seq        INTEGER NOT NULL,
@@ -116,26 +123,26 @@ const SCHEMA = `
     createdAt  INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
   );
 
-  CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5 (
+  CREATE VIRTUAL TABLE IF NOT EXISTS session_messages_fts USING fts5 (
     searchText,
-    content='messages',
+    content='session_messages',
     content_rowid='rowid',
     tokenize='trigram'
   );
-  CREATE TRIGGER IF NOT EXISTS messages_fts_after_insert AFTER INSERT ON messages BEGIN
-    INSERT INTO messages_fts (rowid, searchText) VALUES (new.rowid, new.searchText);
+  CREATE TRIGGER IF NOT EXISTS session_messages_fts_after_insert AFTER INSERT ON session_messages BEGIN
+    INSERT INTO session_messages_fts (rowid, searchText) VALUES (new.rowid, new.searchText);
   END;
-  CREATE TRIGGER IF NOT EXISTS messages_fts_after_delete AFTER DELETE ON messages BEGIN
-    INSERT INTO messages_fts (messages_fts, rowid, searchText)
+  CREATE TRIGGER IF NOT EXISTS session_messages_fts_after_delete AFTER DELETE ON session_messages BEGIN
+    INSERT INTO session_messages_fts (session_messages_fts, rowid, searchText)
       VALUES ('delete', old.rowid, old.searchText);
   END;
-  CREATE TRIGGER IF NOT EXISTS messages_fts_after_update AFTER UPDATE OF searchText ON messages BEGIN
-    INSERT INTO messages_fts (messages_fts, rowid, searchText)
+  CREATE TRIGGER IF NOT EXISTS session_messages_fts_after_update AFTER UPDATE OF searchText ON session_messages BEGIN
+    INSERT INTO session_messages_fts (session_messages_fts, rowid, searchText)
       VALUES ('delete', old.rowid, old.searchText);
-    INSERT INTO messages_fts (rowid, searchText) VALUES (new.rowid, new.searchText);
+    INSERT INTO session_messages_fts (rowid, searchText) VALUES (new.rowid, new.searchText);
   END;
 
-  CREATE TABLE IF NOT EXISTS inbox (
+  CREATE TABLE IF NOT EXISTS session_inbox (
     id        TEXT    PRIMARY KEY,
     sessionId TEXT    NOT NULL,
     seq       INTEGER NOT NULL,
@@ -521,44 +528,46 @@ export class SqliteStore implements Store {
     /**
      * 同一个 id 反复写只换载荷，不动它在会话里的位置：`seq` 只在第一次落库时给。
      * `searchText` 与载荷一起换：流式那一条正文一直在长，索引跟着走 —— 换索引的那一步由
-     * `messages_fts_after_update` 触发器做，这里只写这一列。
+     * `session_messages_fts_after_update` 触发器做，这里只写这一列。
      */
     upsert: (sessionId, message) => {
       const id = idOfPayload(message, "消息载荷", sessionId);
       this.db
         .prepare(
-          `INSERT INTO messages (id, sessionId, seq, payload, searchText)
-           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE sessionId = ?), ?, ?)
+          `INSERT INTO session_messages (id, sessionId, seq, payload, searchText)
+           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM session_messages WHERE sessionId = ?), ?, ?)
            ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, searchText = excluded.searchText`,
         )
         .run(id, sessionId, sessionId, JSON.stringify(message), searchTextOf(message));
     },
     get: (id) =>
-      jsonOfRow(this.db.prepare("SELECT payload FROM messages WHERE id = ?").get(id)) as
+      jsonOfRow(this.db.prepare("SELECT payload FROM session_messages WHERE id = ?").get(id)) as
         MessageRow | undefined,
     listBySession: (sessionId, options) => {
       const after = options?.after;
-      if (after === undefined) return this.payloadsBySession<MessageRow>("messages", sessionId, -1);
+      if (after === undefined) {
+        return this.payloadsBySession<MessageRow>("session_messages", sessionId, -1);
+      }
       const found = this.db
-        .prepare("SELECT seq FROM messages WHERE id = ? AND sessionId = ?")
+        .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
         .get(after, sessionId)?.seq;
       // `after` 那条认不出来时退回整段历史
       const from = typeof found === "number" ? found : -1;
-      return this.payloadsBySession<MessageRow>("messages", sessionId, from);
+      return this.payloadsBySession<MessageRow>("session_messages", sessionId, from);
     },
     /** `key` 在载荷里，不在真列上：它只在重投那一查用得上，而这一查本来就是一段会话之内的 */
     byKey: (sessionId, key) =>
       jsonOfRow(
         this.db
           .prepare(
-            `SELECT payload FROM messages
+            `SELECT payload FROM session_messages
              WHERE sessionId = ? AND json_extract(payload, '$.key') = ?
              ORDER BY seq LIMIT 1`,
           )
           .get(sessionId, key),
       ) as MessageRow | undefined,
     /**
-     * 改挂：一句 `UPDATE messages SET sessionId = ?`，`seq` 与载荷（`createdAt` 在里面）一个字不动
+     * 改挂：一句 `UPDATE session_messages SET sessionId = ?`，`seq` 与载荷（`createdAt` 在里面）一个字不动
      * —— 旧版换手就是这一句（`reference/.../modules/session/memory.ts:56-60`）。搬过去的那些行留着
      * 原来的 `seq`，而在存档那一段里它们本来就只有这些行，先后因此原样成立（`keep` 那几行不走，
      * 它们前面先写进去的那几行拿到的是 1 起算的 `seq`，所以合并之后先后仍然对）。
@@ -568,23 +577,23 @@ export class SqliteStore implements Store {
       // 一条都不留时走原来那一句（不必拼一个空的 `NOT IN`）
       if (kept.length === 0) {
         const result = this.db
-          .prepare("UPDATE messages SET sessionId = ? WHERE sessionId = ?")
+          .prepare("UPDATE session_messages SET sessionId = ? WHERE sessionId = ?")
           .run(toSessionId, fromSessionId);
         return Number(result.changes);
       }
       const placeholders = kept.map(() => "?").join(", ");
       const result = this.db
         .prepare(
-          `UPDATE messages SET sessionId = ? WHERE sessionId = ? AND id NOT IN (${placeholders})`,
+          `UPDATE session_messages SET sessionId = ? WHERE sessionId = ? AND id NOT IN (${placeholders})`,
         )
         .run(toSessionId, fromSessionId, ...kept);
       return Number(result.changes);
     },
     /** `id` 是全表主键：这一条删一行，不碰它后面的话；`seq` 也不重排（留个空档，相对次序照样准） */
     delete: (id) =>
-      Number(this.db.prepare("DELETE FROM messages WHERE id = ?").run(id).changes) > 0,
+      Number(this.db.prepare("DELETE FROM session_messages WHERE id = ?").run(id).changes) > 0,
     deleteBySession: (sessionId) => {
-      this.db.prepare("DELETE FROM messages WHERE sessionId = ?").run(sessionId);
+      this.db.prepare("DELETE FROM session_messages WHERE sessionId = ?").run(sessionId);
     },
   };
 
@@ -594,18 +603,18 @@ export class SqliteStore implements Store {
       const id = idOfPayload(entry, "待取件", sessionId);
       this.db
         .prepare(
-          `INSERT INTO inbox (id, sessionId, seq, payload)
-           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM inbox WHERE sessionId = ?), ?)
+          `INSERT INTO session_inbox (id, sessionId, seq, payload)
+           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM session_inbox WHERE sessionId = ?), ?)
            ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
         )
         .run(id, sessionId, sessionId, JSON.stringify(entry));
     },
-    listBySession: (sessionId) => this.payloadsBySession<InboxEntry>("inbox", sessionId, -1),
+    listBySession: (sessionId) => this.payloadsBySession<InboxEntry>("session_inbox", sessionId, -1),
     delete: (id) => {
-      this.db.prepare("DELETE FROM inbox WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM session_inbox WHERE id = ?").run(id);
     },
     clear: (sessionId) => {
-      const result = this.db.prepare("DELETE FROM inbox WHERE sessionId = ?").run(sessionId);
+      const result = this.db.prepare("DELETE FROM session_inbox WHERE sessionId = ?").run(sessionId);
       return Number(result.changes);
     },
   };
@@ -666,7 +675,7 @@ export class SqliteStore implements Store {
 
   /**
    * 搜索：与旧版同一套机制（`reference/agents/packages/host/src/modules/search/table.ts:62-137`）。
-   * 正文那条关键词三字及以上走 `messages_fts`（trigram），更短的退回 `LIKE`；会话名只走 `LIKE`。
+   * 正文那条关键词三字及以上走 `session_messages_fts`（trigram），更短的退回 `LIKE`；会话名只走 `LIKE`。
    *
    * 片段仍在 SQL 里截，算式与内存那一份的 `snippetOf` 是同一条：同一个关键词在两份存储上截出
    * 同一段字。排序也照旧版：正文按 `createdAt` 倒序、同一毫秒按会话内的 `seq` 倒序；会话置顶优先、
@@ -741,7 +750,7 @@ export class SqliteStore implements Store {
       const params: string[] = [keyword, keyword];
 
       if (useFts) {
-        conditions.push("messages_fts MATCH ?");
+        conditions.push("session_messages_fts MATCH ?");
         // 整体加引号当短语：关键词里的符号就不会被当成 FTS 的查询语法
         params.push(`"${keyword.replace(/"/g, '""')}"`);
       } else {
@@ -758,7 +767,7 @@ export class SqliteStore implements Store {
       }
 
       const from = useFts
-        ? "messages_fts JOIN messages m ON m.rowid = messages_fts.rowid"
+        ? "session_messages_fts JOIN session_messages m ON m.rowid = session_messages_fts.rowid"
         : "messages m";
 
       // 会话名在 `sessions` 上没有生成列，只能从它的 `payload` 里取；消息自己的字段则整列带回，
@@ -922,12 +931,12 @@ export class SqliteStore implements Store {
   }
 
   /**
-   * 一段会话里 `seq` 大于 `afterSeq` 的那些条，按插入序。`messages` 与 `inbox` 两张表同形，
+   * 一段会话里 `seq` 大于 `afterSeq` 的那些条，按插入序。`session_messages` 与 `session_inbox` 两张表同形，
    * 表名只在这一个地方拼进来，不从外部带。
    * 载荷在这里不逐格验：这两组的形状由写它的那一拍保证，这里只是原样读回来。
    */
   private payloadsBySession<T>(
-    table: "messages" | "inbox",
+    table: "session_messages" | "session_inbox",
     sessionId: string,
     afterSeq: number,
   ): T[] {

@@ -112,9 +112,10 @@ export interface MessagesStore {
    * 把这一段名下的消息改挂到另一段名下（默认是**全部**），交回搬过去的条数。
    *
    * 旧版换手就靠这一句（`reference/agents/packages/host/src/modules/session/memory.ts:56-60` 的
-   * `UPDATE messages SET sessionId = ?`）：**改挂，不是复制**。`messages.id` 是全表主键（同一个 id
-   * 在全库只有一行），复制会撞主键；而换一批新 id 更坏 —— 客户端手里的 `messageId`、那把幂等键、
-   * `session.rewind(messageId)` 的入参全都失配，重投一次就多出一条同一句话的消息。
+   * `UPDATE messages SET sessionId = ?`；本仓那张表叫 `session_messages`）：**改挂，不是复制**。
+   * `session_messages.id` 是全表主键（同一个 id 在全库只有一行），复制会撞主键；而换一批新 id 更坏 ——
+   * 客户端手里的 `messageId`、那把幂等键、`session.rewind(messageId)` 的入参全都失配，重投一次就多出
+   * 一条同一句话的消息。
    * 搬的只是归属：`seq` 与载荷（`createdAt` 在里面）一个字不动，那一段的先后在存档名下原样成立。
    *
    * 调用方只有换手那一档（`handoff/Swap.ts`）：旧记忆成为另一段存档会话，原会话腾空之后才好写
@@ -139,7 +140,7 @@ export interface MessagesStore {
   /**
    * 按消息 id 删一行，交回「真删掉了一行没有」。删的是一条、不是一段：记忆里被删掉的那一条
    * （内核 `message-removed`）在库里只有这一行要消失，它后面的话还都在。
-   * 键是全表主键（`messages.id`）：同一个 id 在全库只有一行，所以这一处不必带 `sessionId` ——
+   * 键是全表主键（`session_messages.id`）：同一个 id 在全库只有一行，所以这一处不必带 `sessionId` ——
    * 调用方是拿「这一段历史里确实有它」当门槛进来的（`Session.attach()` 那一处先查这一段的历史），
    * 带一个不参与匹配的参数反而会让人以为「同 id 两段各有一行」。
    * 这里会出什么错：把这一条当成「从这条往后全删」，一条消息没了，它后面的话也跟着从库里
