@@ -8,6 +8,7 @@
 import { resolve } from "node:path";
 
 import { stderrLog } from "../app/ports.js";
+import { imageSectionOf } from "../asset/records.js";
 import { coreProcedures } from "../link/coreProcedures.js";
 import {
   agent,
@@ -57,7 +58,7 @@ import {
   type HostStream,
   type HostStreamEnd,
 } from "../server-client/index.js";
-import { promptText } from "./promptText.js";
+import { promptText, type UploadImage } from "./promptText.js";
 
 /** 报给编辑器的实现名 */
 const AGENT_NAME = "ai-zen";
@@ -175,8 +176,11 @@ export class AcpAgent {
    * 这一份实现是谁。版本那一格 SDK 已经看过：非整数、低于 2 的 `protocolVersion` 都到不了这里
    * （前者 -32602，后者 -32022 并带出这边支持哪几版）。
    *
-   * 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法
+   * 能力只有 `session` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法
    * 实现出来。
+   *
+   * 那一格里的 `prompt.image: {}` 是图那一笔：不广告它，规矩的客户端连贴图入口都不给 —— 而这一层
+   * 是收的（`promptText` 把 image 块经 `asset.upload` 落成宿主的素材）。剩下的仍是基线那几条。
    *
    * 入参上读的是 `capabilities.elicitation.form` 那一格（今天是这条连接上唯一读的入参）：表单要不要
    * 走 `elicitation/create` 由它定，一条连接记一格就够（见 {@link elicitationForm}）。
@@ -188,7 +192,11 @@ export class AcpAgent {
       version: this.version(),
       versions: await this.versionsOfHost(),
     };
-    return { protocolVersion: PROTOCOL_VERSION, capabilities: { session: {} }, info };
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      capabilities: { session: { prompt: { image: {} } } },
+      info,
+    };
   }
 
   /**
@@ -254,13 +262,16 @@ export class AcpAgent {
   }
 
   /**
-   * 投一句：内容块折成一句话（`promptText`），那句折出来的话就是这一条投递的 `content`；
-   * 幂等键原样带过去。
+   * 投一句：内容块折成这一条投递的 `content`（`promptText`）—— 整句全是文字时是一句话，夹了图就是
+   * 一组内容段；幂等键原样带过去。
+   *
+   * 图那几块在这里落成宿主的素材（{@link uploadImageIn}）：落不了域就是这一条 `session/prompt` 失败
+   * （`failureOf` 按宿主的分类过线），不退回成「只发文字」—— 那等于把用户贴的图默默扔了。
    * 这一步只到「插进去了」为止：后面的流从订阅上走，答里没有它。
    */
   private async prompt(params: PromptRequest): Promise<PromptResponse> {
     const sessionId = params.sessionId;
-    const content = promptText(params.prompt);
+    const content = await promptText(params.prompt, this.uploadImageIn(sessionId));
     const key = params.idempotencyKey;
     const pushed = coreProcedures["session.push"].output.parse(
       await this.host.mutate("session.push", {
@@ -270,6 +281,25 @@ export class AcpAgent {
       }),
     );
     return { messageId: pushed.messageId };
+  }
+
+  /**
+   * 一张图落成宿主的素材：`asset.upload`（`{ base64, mime, sessionId }` → 素材行），回来的那一行
+   * 折成正文里的本机图片块（`imageSectionOf`：宽高与名字有就带上，量不出来就不带）。
+   *
+   * `sessionId` 带上：它决定这份字节落在那一段会话当前那台端点上（`asset/procedures.ts` 那一格的
+   * 注释：不给就是「此刻不知道端点」，出网那一刻才查表）。
+   *
+   * 这里不吞失败：这一口上抛什么，那一条 `session/prompt` 就失败什么 —— 宿主的拒绝（字节超上限、
+   * 素材域不收）按分类原句过线。
+   */
+  private uploadImageIn(sessionId: string): UploadImage {
+    return async ({ base64, mime }) => {
+      const uploaded = coreProcedures["asset.upload"].output.parse(
+        await this.host.mutate("asset.upload", { base64, mime, sessionId }),
+      );
+      return imageSectionOf(uploaded.asset);
+    };
   }
 
   /**
@@ -465,7 +495,7 @@ export class AcpAgent {
    * 找的东西完全不同。
    *
    * 为什么要告诉对端：这一段此后在这一条连接上一片更新都不会有，而这条连接自己什么都没做。
-   * 我们广告过的能力只有 `capabilities.session = {}` 那几条基线方法（`initialize` 那一格），
+   * 我们广告过的能力只有 `capabilities.session` 那几条基线方法加 `prompt.image`（`initialize` 那一格），
    * 「这一段结束了」在 ACP 里没有一条方法 —— 能用的只有 `session/update`，它里面的 `state_update`
    * 有一格说的正是这件事：`state: "unknown"`（SDK 的 `UnknownStateUpdate`：Agent 再也观察不到这一
    * 段的前台活动时，报的就是它；对端据此不再把先前那个状态当成「此刻正在发生」）。`idle` 不行：

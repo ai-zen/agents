@@ -1,11 +1,14 @@
 /**
- * 转发那一串帧的先后：折算要现取素材字节（`asset.get`），于是 `forward` 是一条按连接串起来的链 ——
- * 链断了或者被绕过去，对端收到的就是另一种次序。
+ * 素材这一进一出的接线：出站那串帧的先后（折算要现取素材字节，于是 `forward` 是一条按连接串起来
+ * 的链），以及入站一张图（`session/prompt` 的 image 块进 `asset.upload`、`session.push` 拿到的是
+ * 一组内容段）。
  *
  * 为什么非钉住不可：一帧折多久取决于那一次查询，两帧各自 `await` 各自的、谁也不等谁，线上就是
  * 按谁先回来排的。两条消息的 upsert 换个次序，客户端那边拼出来的是另一条话（后到的那一片把正文
- * 整份换掉），而这一侧一句日志都不打。这几条用例用假宿主 ＋ 内存里的那一条 ACP 流（与
- * `forms.test.ts` 同一个台面），把 `asset.get` 拖慢 40ms 之后再看线上的次序。
+ * 整份换掉），而这一侧一句日志都不打。入站那一条同様：图落域失败如果碎掉退回成「只发文字」，
+ * 这一条还答成功，而用户贴的那张图已经没了。这几条用例用假宿主 ＋ 内存里的那一条 ACP 流（与
+ * `forms.test.ts` 同一个台面）：把 `asset.get` 拖慢 40ms 之后再看线上的次序，入站那两条看的是
+ * 宿主那两条过程实际收到的入参。
  */
 import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -90,8 +93,23 @@ function contentOf(message: AnyMessage): unknown[] | undefined {
  * 假宿主：只答这一段路要用的那几条（`session.list` / `session.resume` 与 `asset.get`）。
  * `readAsset` 由用例给：它要拖慢、要拒、要交回一份字节，都是用例说了算。
  */
-function fakeHost(readAsset: (assetId: string) => Promise<unknown>) {
+function fakeHost(
+  readAsset: (assetId: string) => Promise<unknown>,
+  uploadAsset: (input: { base64: string; mime: string }) => Promise<unknown> = async (input) => ({
+    asset: {
+      id: "asset-1",
+      sha256: "0".repeat(64),
+      mime: input.mime,
+      size: 4,
+      createdAt: 1,
+      width: 8,
+      height: 6,
+    },
+  }),
+) {
   const asked: string[] = [];
+  /** 递给 `session.push` 的那几份入参（入站那两条要看的） */
+  const pushed: Record<string, unknown>[] = [];
   let pushFrame: ((frame: unknown) => void) | undefined;
   let endStream: ((end: HostStreamEnd) => void) | undefined;
   let ended = false;
@@ -119,6 +137,14 @@ function fakeHost(readAsset: (assetId: string) => Promise<unknown>) {
       if (path === "session.resume" || path === "session.close") {
         return { sessionId: (input as { sessionId: string }).sessionId };
       }
+      if (path === "asset.upload")
+        return await uploadAsset(input as { base64: string; mime: string });
+      if (path === "session.push") {
+        const asked = input as Record<string, unknown>;
+        pushed.push(asked);
+        // 回执两格与宿主那一条过程同形（`session/procedures.ts` 的 `session.push` 出参）
+        return { sessionId: asked["sessionId"], messageId: "m1" };
+      }
       throw new Error(`假宿主没有这一条 mutate：${path}`);
     },
     async subscribe(
@@ -137,6 +163,7 @@ function fakeHost(readAsset: (assetId: string) => Promise<unknown>) {
   return {
     link,
     asked,
+    pushed,
     push: (frame: unknown) => pushFrame?.(frame),
     end: (end: HostStreamEnd) => {
       ended = true;
@@ -146,8 +173,11 @@ function fakeHost(readAsset: (assetId: string) => Promise<unknown>) {
 }
 
 /** 起一条 ACP 连接：`initialize` 打完、`session/resume` 接上 s1 */
-async function connect(readAsset: (assetId: string) => Promise<unknown>) {
-  const host = fakeHost(readAsset);
+async function connect(
+  readAsset: (assetId: string) => Promise<unknown>,
+  uploadAsset?: (input: { base64: string; mime: string }) => Promise<unknown>,
+) {
+  const host = fakeHost(readAsset, uploadAsset);
   const wire = wireUp();
   const agent = new AcpAgent(host.link, () => "1.0.0-test");
   void agent.serve(wire.stream);
@@ -158,8 +188,8 @@ async function connect(readAsset: (assetId: string) => Promise<unknown>) {
     method: "initialize",
     params: { protocolVersion: 2, info: { name: "test-client", version: "0" } },
   });
-  await wire.until(
-    (message) => ((message as { id?: unknown }).id === 1 ? true : undefined),
+  const initialized = await wire.until(
+    (message) => ((message as { id?: unknown }).id === 1 ? message : undefined),
     "initialize 的答复",
   );
   wire.send({
@@ -172,7 +202,7 @@ async function connect(readAsset: (assetId: string) => Promise<unknown>) {
     (message) => ((message as { id?: unknown }).id === 2 ? true : undefined),
     "session/resume 的答复",
   );
-  return { wire, host };
+  return { wire, host, initialized };
 }
 
 /** 一条带图的整消息那一帧 */
@@ -324,5 +354,100 @@ describe("转发那一串帧的先后", () => {
     await until(() => imageAt(wire.seen) >= 0 && unknownAt() >= 0, "图那一帧与 unknown 都发出去");
 
     expect(imageAt(wire.seen)).toBeLessThan(unknownAt());
+  });
+});
+
+/** 一条 `session/prompt` 的发与答：这一层把它折成 `session.push` 的那一份入参 */
+async function sendPrompt(wire: Wire, prompt: readonly unknown[]) {
+  wire.send({
+    jsonrpc: "2.0",
+    id: 3,
+    method: "session/prompt",
+    params: { sessionId: "s1", prompt },
+  });
+  return await wire.until(
+    (message) => ((message as { id?: unknown }).id === 3 ? message : undefined),
+    "session/prompt 的答复",
+  );
+}
+
+describe("入站：session/prompt 里的一张图", () => {
+  it("initialize 的答复里广告了 prompt.image：不广告，规矩的客户端连贴图入口都不给", async () => {
+    const { initialized } = await connect(async () => undefined);
+    const result = (initialized as { result?: { capabilities?: Record<string, unknown> } }).result;
+    expect(result?.capabilities).toMatchObject({ session: { prompt: { image: {} } } });
+  });
+
+  it("整句全是文字时照旧交回一句话", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await sendPrompt(wire, [{ type: "text", text: "一句话" }]);
+
+    expect(reply).toMatchObject({ result: { messageId: "m1" } });
+    expect(host.pushed).toEqual([{ sessionId: "s1", content: "一句话" }]);
+  });
+
+  it("图先过 asset.upload（带上 sessionId），session.push 拿到的是一组内容段", async () => {
+    const uploaded: { base64: string; mime: string; sessionId?: string }[] = [];
+    const { wire, host } = await connect(
+      async () => undefined,
+      async (input) => {
+        uploaded.push(input as { base64: string; mime: string; sessionId?: string });
+        return {
+          asset: {
+            id: "asset-1",
+            sha256: "0".repeat(64),
+            mime: input.mime,
+            size: 4,
+            createdAt: 1,
+            width: 8,
+            height: 6,
+          },
+        };
+      },
+    );
+
+    const reply = await sendPrompt(wire, [
+      { type: "text", text: "看图" },
+      { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+    ]);
+
+    expect(reply).toMatchObject({ result: { messageId: "m1" } });
+    // `sessionId` 带上：它决定这份字节落在哪一段会话那台端点上
+    expect(uploaded).toEqual([{ base64: "iVBORw0KGgo=", mime: "image/png", sessionId: "s1" }]);
+    expect(host.pushed).toEqual([
+      {
+        sessionId: "s1",
+        content: [
+          { type: "text", text: "看图" },
+          { type: "image", assetId: "asset-1", mimeType: "image/png", width: 8, height: 6 },
+        ],
+      },
+    ]);
+  });
+
+  it("图落不了域：这一条 prompt 按宿主的分类过线（-32602），一条都不投出去", async () => {
+    const { wire, host } = await connect(
+      async () => undefined,
+      async () => {
+        throw new HostFailure(
+          "invalid-params",
+          "asset-too-large",
+          "一张最多 4194304 字节（4MB）",
+          {},
+        );
+      },
+    );
+
+    const reply = await sendPrompt(wire, [
+      { type: "text", text: "看图" },
+      { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+    ]);
+
+    expect(reply).toMatchObject({
+      error: { code: -32602, message: "一张最多 4194304 字节（4MB）" },
+    });
+    // 不退回成「只发文字」：那等于把用户贴的图默默扔了
+    expect(host.pushed).toEqual([]);
   });
 });
