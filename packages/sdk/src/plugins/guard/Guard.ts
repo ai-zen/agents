@@ -131,7 +131,14 @@ export class Guard {
 
     // 这一句两处用：拒这一次请求的理由，与那条通知的正文。字面量在 `shared/hardLine.ts`
     //（与一次性执行体那几路共用那一句），这里只负责按当前语言渲染
-    const sentence = blockedSentence(this.app.translator.t, used, line);
+    //
+    // 按**这一段会话所属那个项目**的语言（`TRD.md` §18.3：「读的那一侧按这一次的处境」）：同一台宿主
+    // 上两个项目各写各的语言，两段会话的拒因就是各自那一句
+    const sentence = blockedSentence(
+      this.app.translator.at({ workspaceId: this.app.sessions.row(sessionId)?.workspaceId }),
+      used,
+      line,
+    );
     // ③ 连着撞同一对数字只留一条：提示栏位有限，逐次刷屏会把别的通知盖掉
     if (book.reported?.used !== used || book.reported.guard !== line) {
       book.reported = { used, guard: line };

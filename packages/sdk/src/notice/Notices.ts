@@ -29,10 +29,9 @@ export class Notices {
    * 产生通知那一句话用的翻译口：**就是根上那一格里的同一个函数**（`app.translator.t`），语言在每一次
    * 调用时从配置现读 —— `config.update` 写完之后落库的下一条就是新语言，不必重启。
    *
-   * 为什么这里还留一个短名字：产生点手里有的就是 `app.notices` 这一格（`plugins/guard/Guard.ts:122`、
-   * `plugins/handoff/Document.ts:956`、`session/oneShot.ts:161` 这几处都是 `app.translator.t(…)`），
-   * 一域一个 `t` 让那几处读起来就是「这一域说人话的那一句」。值不是抄来的：它就是
-   * `app.translator.t` 那一个函数本身，改语言之后两处一起换。
+   * 这一格是**没有项目语境**的那一份（数据根那一份 `language`）：它有一份类，只因为有些产生点手里
+   * 只有 `app.notices`。挂在某一段会话名下的那几条（撞线、交接、定义重装、崩溃）要按那一段所属那个
+   * 项目的语言说，那些地方自己现取 `app.translator.at({ workspaceId })`，不经过这一格。
    *
    * 这里会出什么错：把 `app.settings.language` 的**值**在构造器里抄成一个字段再交给 `createTranslator`
    * —— 那份快照要到重启才换。这一格在构造器里取是安全的，正因为它取到的是函数，不是值。

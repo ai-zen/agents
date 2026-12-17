@@ -57,7 +57,7 @@ export const DEFINITION_RELOADED_NOTICE_CODE = "definition_reloaded";
  */
 export async function reloadDefinition(app: ReloadDeps, agentId: string): Promise<string[]> {
   const reloaded: string[] = [];
-  const sentence = reloadNoticeText(app.definitions.document(agentId), app.translator.t);
+  const document = app.definitions.document(agentId);
 
   for (const row of app.sessions.list()) {
     if (row.agentId !== agentId) continue;
@@ -65,7 +65,9 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
     if (app.sessions.get(row.id) === undefined) continue;
 
     try {
-      // 代价先说：这句话要在拆之前落库、推上那一段的流 —— 拆完那一条流就收尾了
+      // 代价先说：这句话要在拆之前落库、推上那一段的流 —— 拆完那一条流就收尾了。
+      // 句子按**那一段所属那个项目**的语言说（`TRD.md` §18.3）：同一次改定义可能同时叫醒两个项目
+      // 里的会话，而它们可以各自说各自那一门语言
       app.notices.push({
         level: "warning",
         code: DEFINITION_RELOADED_NOTICE_CODE,
@@ -73,7 +75,7 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
         // 留到用户自己清：与撞线那一档同一条（`plugins/guard/Guard.ts:57-64`），它说的是这一次重装，
         // 用户读到之后自己知道该收起
         durationMs: null,
-        message: sentence,
+        message: reloadNoticeText(document, app.translator.at({ workspaceId: row.workspaceId })),
       });
       const restarted = await app.sessions.restart(row.id);
       if (restarted !== undefined) reloaded.push(row.id);

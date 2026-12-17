@@ -115,16 +115,17 @@ function announce(app: App, sessionId: string, file: string): void {
       app.notices.clearOne(previous.id);
     }
 
+    // 按**这一段会话所属那个项目**的语言说（`TRD.md` §18.3）：这里手上已经有那一行
+    const t = app.translator.at({ workspaceId: current.workspaceId });
     app.notices.push({
       level: "warning",
       code: CRASH_DUMP_NOTICE_CODE,
       sessionId,
       // 永久留到用户自己清：路径是事后才用得到的，几秒就消失的一条等于没给
       durationMs: null,
-      message: app.translator.t(
-        "这一段出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。",
-        { path: file },
-      ),
+      message: t("这一段出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。", {
+        path: file,
+      }),
     });
   } catch (cause) {
     // 通知写不进库（库写失败、那一段刚好被删）：同样只记一行，别把这一条 promise 的结局改成异常

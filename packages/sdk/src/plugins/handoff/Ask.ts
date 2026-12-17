@@ -143,11 +143,13 @@ async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
  * 同意、Esc 就是关掉，面板上不画任何按钮（旧版 `service.ts:614-616`）。
  */
 function ask(app: AskDeps, sessionId: string): Promise<HandoffChoice> {
+  // 这一问的两句话按这一段会话所属那个项目的语言说（`TRD.md` §18.3）
+  const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
   return app.forms
     .askAwaitable({
       sessionId,
-      message: app.translator.t("用哪种方式交接？"),
-      requestedSchema: handoffModeSchema(app),
+      message: t("用哪种方式交接？"),
+      requestedSchema: handoffModeSchema(app, sessionId),
       blocking: false,
       buttons: [],
     })
@@ -179,8 +181,8 @@ export function forgetHandoffAsk(app: object, sessionId: string): void {
 }
 
 /** 交接那张表：一格单选枚举，候选顺序即展示顺序（旧版 `service.ts:588-617` 逐字照抄） */
-function handoffModeSchema(app: AskDeps): FormSchema {
-  const t = app.translator.t;
+function handoffModeSchema(app: AskDeps, sessionId: string): FormSchema {
+  const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
   return {
     type: "object",
     properties: {

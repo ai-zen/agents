@@ -127,7 +127,15 @@ export class Forms {
       throw this.missing(id);
     }
 
-    const normalized = normalize(request, answer, this.deps.translator.t);
+    // 那一句「答案不合这张表」按**这张表挂在的那一段会话**所属那个项目的语言说（`TRD.md` §18.3）；
+    // 下一条 `missing` 那两句手上没有会话（那一张表已经不在了），它读的是数据根那一份
+    const normalized = normalize(
+      request,
+      answer,
+      this.deps.translator.at({
+        workspaceId: this.deps.sessions.row(request.sessionId)?.workspaceId,
+      }),
+    );
 
     this.take(request);
     this.deps.events.emit({

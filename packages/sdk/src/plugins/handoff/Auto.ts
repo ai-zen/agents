@@ -165,12 +165,14 @@ function reportOnce(app: AutoHandoffDeps, sessionId: string, trip: Promise<void>
  */
 function failure(app: AutoHandoffDeps, sessionId: string) {
   return (cause: unknown): void => {
+    // 按这一段会话所属那个项目的语言说（`TRD.md` §18.3）
+    const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
     app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
       sessionId,
       durationMs: null,
-      message: app.translator.t("交接失败：{reason}", { reason: describe(cause) }),
+      message: t("交接失败：{reason}", { reason: describe(cause) }),
     });
   };
 }

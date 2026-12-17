@@ -16,6 +16,8 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type Paths } from "../app/App.js";
+import { coreHandlers } from "../link/coreProcedures.js";
+import { DEFINITION_RELOADED_NOTICE_CODE } from "../definition/reload.js";
 import { builtinTools } from "../plugins/builtin-tools/index.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
@@ -330,5 +332,55 @@ describe("真读口按项目那一份生效", () => {
     const outB = await run(sessionB, b.cwd);
     expect(outB).not.toContain("outputTooLarge");
     expect(outB).toContain("x".repeat(300));
+  }, 60_000);
+});
+
+describe("语言按项目那一份说", () => {
+  it("⑦ 同一台宿主两个项目、语言不同：各自的句子是各自那一句（界面那一句与错误那一句）", async () => {
+    // 数据根那一份说中文（另带一个默认模型：这一段要唤醒起来）；B 项目那一份改说英文，A 没有那一份 → 跟数据根
+    const bed = await bench('{\n  "defaultModel": "test-model",\n  "language": "zh"\n}\n');
+    const a = await addProject(bed.app, bed, "a");
+    const b = await addProject(bed.app, bed, "b");
+    await writeProject(b.cwd, '{\n  "language": "en"\n}\n');
+
+    /** 建一段会话并唤醒它（唤醒那一趟读项目那一份，此后这一段读的是它） */
+    const wakeIn = async (project: Project): Promise<Awaited<ReturnType<App["sessions"]["wake"]>>> => {
+      const row = bed.app.sessions.create({ workspaceId: project.workspaceId, agentId: "default" });
+      bed.app.sessions.patch(row.id, { name: `会话 ${row.id}`, nameSource: "user" });
+      return await bed.app.sessions.wake(row.id);
+    };
+    const sessionA = await wakeIn(a);
+    const sessionB = await wakeIn(b);
+
+    // 界面那一句：改一条定义 → 用着它的那几段各得一条通知
+    await coreHandlers(bed.app)["config.agents.update"](
+      { agentId: "default", change: { name: "改过的那一条" } },
+      { app: bed.app },
+    );
+    const noticeOf = (sessionId: string): string =>
+      bed.app.notices.list(sessionId).find((one) => one.code === DEFINITION_RELOADED_NOTICE_CODE)
+        ?.message ?? "";
+    expect(noticeOf(sessionA.id)).toContain("助手定义「改过的那一条」改过了");
+    expect(noticeOf(sessionB.id)).toContain('The agent definition "改过的那一条" changed');
+
+    // 错误那一句：告一张表、给一份不合那张表的答复（缺必填的那个字段）
+    const askIn = (sessionId: string): string =>
+      bed.app.forms.askAwaitable({
+        sessionId,
+        message: "填一格",
+        requestedSchema: {
+          type: "object",
+          properties: { note: { type: "string" } },
+          required: ["note"],
+        },
+        blocking: false,
+        buttons: [],
+      }).request.id;
+    const bad = { action: "accept" as const, content: {} };
+    expect(() => bed.app.forms.answer(askIn(sessionA.id), bad)).toThrow(/答案不合这张表/);
+    expect(() => bed.app.forms.answer(askIn(sessionB.id), bad)).toThrow(/does not fit the form/);
+
+    // 没有项目语境的那一处（`app.translator.t`）读的还是数据根那一份
+    expect(bed.app.translator.t("用哪种方式交接？")).toBe("用哪种方式交接？");
   }, 60_000);
 });

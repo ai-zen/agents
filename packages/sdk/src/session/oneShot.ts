@@ -163,7 +163,10 @@ export async function runOneShot(
   // 防护线那一格是模块认领的扩展（`TRD.md` §4.2）：认领它的那一颗装上了，这一条定义才有那个数；
   // 没装就没有那一格（`undefined`），也就没有这条线 —— 不拿一个核心不知道来路的数糊上
   const guardLine = definition.guardThreshold;
-  if (guardLine !== undefined) agent.use(hardLineOf(guardLine, app.translator.t));
+  if (guardLine !== undefined) {
+    // 这一句按**这个目录**那一层的语言说（`TRD.md` §18.3）：这条路读设置的地方用的是同一层
+    agent.use(hardLineOf(guardLine, app.translator.at({ cwd })));
+  }
   agent.use(assetTransportHooks(app));
 
   const messages = await agent.runOnce(

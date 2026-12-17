@@ -399,6 +399,18 @@ class Layer {
   }
 }
 
+/**
+ * 「这一次的处境」：一个项目（`workspaceId`，从库里查到它的目录）或者一个目录（`cwd`，一次性执行体与
+ * 子代理那几条路手里只有它）。两个都没给就是「没有项目语境」。
+ *
+ * 同一个形状两处用：设置读哪一层（{@link Settings.scoped}）与文案按哪一层的 `language` 渲染
+ *（`app/i18n/Translations.ts` 的 `at`）—— 「读的那一侧按这一次的处境」只写一遍（`TRD.md` §18.3）。
+ */
+export interface SettingsWhere {
+  readonly workspaceId?: string;
+  readonly cwd?: string;
+}
+
 export class Settings extends SettingsReads {
   private readonly entries = new Map<string, SettingEntry>();
   /** 数据根那一层（`<数据根>/v2/settings.json`）：**没有项目语境**时读的就是它 */
@@ -524,7 +536,7 @@ export class Settings extends SettingsReads {
    * 再读一次盘（那一层在会话唤醒时读过、写入之后也重读过 —— 盘上被手改的那一份要到下一次唤醒或下
    * 一次写口才进来，与数据根那一份「不自己进来」是同一条口径）。
    */
-  scoped(where: { readonly workspaceId?: string; readonly cwd?: string }): SettingsView {
+  scoped(where: SettingsWhere): SettingsView {
     const cwd =
       where.cwd ?? (where.workspaceId === undefined ? undefined : this.cwdOf(where.workspaceId));
     const layer = cwd === undefined ? undefined : this.projects.get(resolve(cwd));
