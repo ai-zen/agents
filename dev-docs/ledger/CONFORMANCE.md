@@ -199,7 +199,7 @@
 | §11-5 流式发增量原件，拼装只有一份 | `AgentNS.Delta`；整条由 `message.changed` / `message.finished` 兜 | `packages/core/src/applyChunk.ts:34` 的 `applyChunk(receiver, delta)`；core 与客户端共用这一处 | 符合 | — |
 | §11-6 钩子分两类 | 能拒的四档：`onInnerLoopStart` / `onToolStart` / `onUnknownTool` / `onSubAgentStart` | `Agent.ts:503` 的 `DENIABLE_HOOKS`（四档）；`dispatchHook` 读它（`:752`） | 符合 | — |
 | §11-7 `onStart` 不能拒 | 钩子跑到那里时本批已从队列取出 | `DENIABLE_HOOKS` 里没有 `onStart`；`dispatchHook` 按它分派 | 符合 | — |
-| §11-8 队列在内存，库里那一组是账 | 入队写一行、取件删一行、清空删一段 | `store/Store.ts` 的 `InboxStore`；`session/Session.ts` 的 `push()` 一个事务里写 messages + inbox | 符合 | — |
+| §11-8 队列在内存，库里那一组是账 | 入队写一行、取件删一行、清空删一段 | `store/Store.ts` 的 `SessionInboxStore`；`session/Session.ts` 的 `push()` 一个事务里写 messages + inbox | 符合 | — |
 | §11-9 中断之后半截怎么处置由配置给 | 中间不再有一层缺省 | `config/Config.ts` 的 `interruptStrategies()`；`Sessions.bootstrap` 与 `session/oneShot.ts` 都从它取三项 | 符合 | — |
 | §11-10 读写口可加可改 | 恢复历史、撤回、换模型、清队列 | `Agent.restore()`、`Agent.rewind()`、`Agent.clearInbox()`、`Agent.waitForState()` | 符合 | — |
 

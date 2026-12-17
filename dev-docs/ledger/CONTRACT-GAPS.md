@@ -44,7 +44,7 @@
 
 | 旧版叫什么 | 本仓叫什么 | 差异是什么 | 客户端适配时要怎么做 | 依据 |
 |---|---|---|---|---|
-| 旧版靠一格开关区分「停机」与「杀死」：`goingDown` 拨起来之后 `kill` 照旧清队列、但那个事实不落库 | 只有一处判断：`Session.kill({ keepQueue })`。停机（`App.stop` → `Sessions.closeAll`）交 `{ keepQueue: true }`，排队账一条不删；关会话 / 换定义重装 / 删会话走默认那一支，仍然作废 | 行为同效、形状不同：开关从「听消息的那一处」挪到了「动手的那一处」，并且**只有这一行**写 `store.inbox.clear`。还有一处差别：停机那一趟在途的那一轮照样落成一条 `abort` 进库（旧的 `runtime.close()` 也是这个行为，旧判据没算它） | 不用适配：`session.close` 的语义没变（作废）；这一格只是把「停机不作废」这件事实现成一处判断，客户端看不到差别 | `packages/sdk/src/session/Session.ts:47-53`（`KillOptions` 与理由）、`:197-205`（`kill` 里那一行 `if` 在 `:200`）、`packages/sdk/src/session/Sessions.ts:1096-1105`（`closeAll`）、`:1132-1150`（`settleOne`：`:1148` 交 `keepQueue`）、`packages/sdk/src/app/App.ts:253-260`（`stop`）、`:267-270`（`settle` 里那一句 `closeAll`）；旧：`reference/agents/packages/host/src/modules/agent/observer.ts:73`、`:84`、`:358`，`reference/agents/packages/host/src/app.ts:766-771` |
+| 旧版靠一格开关区分「停机」与「杀死」：`goingDown` 拨起来之后 `kill` 照旧清队列、但那个事实不落库 | 只有一处判断：`Session.kill({ keepQueue })`。停机（`App.stop` → `Sessions.closeAll`）交 `{ keepQueue: true }`，排队账一条不删；关会话 / 换定义重装 / 删会话走默认那一支，仍然作废 | 行为同效、形状不同：开关从「听消息的那一处」挪到了「动手的那一处」，并且**只有这一行**写 `store.sessionInbox.clear`。还有一处差别：停机那一趟在途的那一轮照样落成一条 `abort` 进库（旧的 `runtime.close()` 也是这个行为，旧判据没算它） | 不用适配：`session.close` 的语义没变（作废）；这一格只是把「停机不作废」这件事实现成一处判断，客户端看不到差别 | `packages/sdk/src/session/Session.ts:47-53`（`KillOptions` 与理由）、`:197-205`（`kill` 里那一行 `if` 在 `:200`）、`packages/sdk/src/session/Sessions.ts:1096-1105`（`closeAll`）、`:1132-1150`（`settleOne`：`:1148` 交 `keepQueue`）、`packages/sdk/src/app/App.ts:253-260`（`stop`）、`:267-270`（`settle` 里那一句 `closeAll`）；旧：`reference/agents/packages/host/src/modules/agent/observer.ts:73`、`:84`、`:358`，`reference/agents/packages/host/src/app.ts:766-771` |
 
 ## 四、仍然没有对等过程的名字
 
