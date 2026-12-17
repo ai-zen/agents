@@ -35,13 +35,7 @@ import {
   type UpdateSessionNotification,
 } from "@agentclientprotocol/sdk/experimental/v2";
 
-import {
-  acpMessageUpdateOf,
-  acpStateUpdateOf,
-  type AcpMessageUpdate,
-  type AcpStateUpdate,
-  type AssetBytesOf,
-} from "./dialect.js";
+import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
 import { failureOfCategory, invalidParams } from "./failures.js";
 import {
   elicitationFormAdvertised,
@@ -59,6 +53,7 @@ import {
   type HostStreamEnd,
 } from "../server-client/index.js";
 import { promptText, type UploadImage } from "./promptText.js";
+import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 
 /** 报给编辑器的实现名 */
 const AGENT_NAME = "ai-zen";
@@ -90,6 +85,12 @@ export class AcpAgent {
   private elicitationForm = false;
   /** 这条连接上已经问出去的那几张表，按（会话，表单 id）—— 见 `forms.ts` 的 `FormAsks` */
   private readonly formAsks = new FormAsks();
+  /**
+   * 这条连接上每一个工具调用最后发出去的那一档状态，按（会话，toolCallId）—— 见 `tools.ts` 的
+   * `ToolCallStates`。状态只进不退：整条消息反复 upsert 的时候，同一份事实重放一次 `pending` 会把
+   * 已经跑完的调用退回未完成。
+   */
+  private readonly toolCallStates = new ToolCallStates();
   /**
    * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
@@ -153,6 +154,7 @@ export class AcpAgent {
     this.streams.clear();
     // 挂在客户端那几问跟着这条连接一起没了：不中止掉，那些请求还留在对端等着一个永远不会到的答复
     this.formAsks.clear();
+    this.toolCallStates.clear();
   }
 
   /**
@@ -520,6 +522,7 @@ export class AcpAgent {
     // 只摘已经收场的那一条：这一段可能已经被 `attach()` 换成了新的一条
     if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
     this.formAsks.forget(sessionId);
+    this.toolCallStates.forget(sessionId);
     writeStderr(
       end.kind === "completed"
         ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
@@ -545,6 +548,7 @@ export class AcpAgent {
     this.streams.get(sessionId)?.stop();
     this.streams.delete(sessionId);
     this.formAsks.forget(sessionId);
+    this.toolCallStates.forget(sessionId);
   }
 
   /**
@@ -571,18 +575,42 @@ export class AcpAgent {
   }
 
   /**
-   * 链上的一帧：折一片、发出去，再起这一帧要在 ACP 上做的别的事（表单那一支）。
+   * 链上的一帧：折出来那几片一片一片发出去，再起这一帧要在 ACP 上做的别的事（表单那一支）。
+   * 一帧不是只出一片：一条带工具调用的整消息就是「消息那一片 ＋ 几个调用那几片」，依次发出去，
+   * 次序就是 `dialect.ts` 的 `acpFrameUpdatesOf` 定的那个。
+   *
+   * 工具调用那一片还要过一道账（{@link keeps}）：状态只进不退。
    * 这里不抛：链上断一截，后面的每一帧就跟着静默地不发（`.then` 接着的是一个拒了的 promise），
    * 而对端看到的是一条莫名的静默。写失败与折算失手都只落一行 stderr。
    */
   private async sendFrame(client: AgentConnection["client"], frame: unknown): Promise<void> {
+    const sessionId = sessionIdIn(frame);
     try {
-      const update = await translated(frame, (assetId) => this.assetBytesOf(assetId));
-      await client.notify(methods.client.session.update, update);
+      for (const notification of await translated(frame, (assetId) => this.assetBytesOf(assetId))) {
+        if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
+        await client.notify(methods.client.session.update, notification);
+      }
     } catch (cause) {
       writeStderr(`acp: cannot send an update: ${describe(cause)}`);
     }
     this.routeForms(client, frame);
+  }
+
+  /**
+   * 这一片要不要发出去：`tool_call_update` 那一档先过（会话，调用）那张账 —— 同档重放与倒退都不发
+   *（{@link ToolCallStates}），于是收尾那一档与它带的 `content` 只出一次。别的片照旧。
+   *
+   * 形状不对的 `tool_call_update`（不是这一层折出来的）原样发：它坏在哪一格，读的人自己看得见。
+   */
+  private keeps(sessionId: string, notification: UpdateSessionNotification): boolean {
+    const update = (notification as { update?: unknown }).update;
+    if (typeof update !== "object" || update === null) return true;
+    const record = update as Record<string, unknown>;
+    if (record["sessionUpdate"] !== "tool_call_update") return true;
+    const toolCallId = record["toolCallId"];
+    const status = record["status"];
+    if (typeof toolCallId !== "string" || typeof status !== "string") return true;
+    return this.toolCallStates.advance(sessionId, toolCallId, status as AcpToolStatus);
   }
 
   /**
@@ -711,33 +739,31 @@ export class AcpAgent {
 }
 
 /**
- * 宿主那一帧换成 ACP 那一帧：两条消息变体按 ACP 的正文块重新摆一遍（本机素材图在里面折成
- * `ImageContent`，字节走 `bytesOf` 现取），状态那几格按 ACP 那两档折（东西都在 `dialect.ts` 里，
- * 那里写着为什么），别的原样交回。原样交回也是坏帧的处置 —— 没有 `update` 那一格、`update` 上
- * 没有 `sessionUpdate`、`message` 不是对象、或者折算当场失手，都把手上这一帧发出去。
+ * 宿主那一帧换成 ACP 的那几帧（一帧可能出好几片）：折法在 `dialect.ts` 的 `acpFrameUpdatesOf`
+ * （两条消息变体的正文摆法、整消息上那几格工具调用、`state_update` 那两格），那里写着为什么、
+ * 也写着先后。一片也不折的与折算失手的都把手上这一帧原样发出去。
  *
- * 为什么坏帧不在这里抛：这一处跑在宿主推帧的那条回调上（`forward` 的那一条链里），抛出去只能落在
+ * 为什么坏帧不上抛：这一处跑在宿主推帧的那条回调上（`forward` 的那一条链里），抛出去只能落在
  * stderr，对端一个字节都收不到 —— 原样那一份至少让读的人看见坏在哪一格。折算失手另记一句 stderr：
  * 那说明这一层的折算有一档认漏了，而帧本身没坏。
  */
 async function translated(
   frame: unknown,
   bytesOf: AssetBytesOf,
-): Promise<UpdateSessionNotification> {
+): Promise<UpdateSessionNotification[]> {
   const update = updateIn(frame);
-  if (update === undefined) return frame as UpdateSessionNotification;
-  let folded: AcpMessageUpdate | AcpStateUpdate | undefined;
+  if (update === undefined) return [frame as UpdateSessionNotification];
+  let folded: AcpUpdate[];
   try {
-    // 一次只折一片：一帧上只可能是一条更新，两处折算各看自己那一格
-    folded = (await acpMessageUpdateOf(update, bytesOf)) ?? acpStateUpdateOf(update);
+    folded = await acpFrameUpdatesOf(update, bytesOf);
   } catch (cause) {
     writeStderr(`acp: cannot translate an update: ${describe(cause)}`);
-    return frame as UpdateSessionNotification;
+    return [frame as UpdateSessionNotification];
   }
-  if (folded === undefined) return frame as UpdateSessionNotification;
+  if (folded.length === 0) return [frame as UpdateSessionNotification];
   // `{ sessionId, update }` 外层整份留着：`sessionId` 是这一条通知落在哪一段上，别的格是扩展位
   const carrier = frame as Record<string, unknown>;
-  return { ...carrier, update: folded } as unknown as UpdateSessionNotification;
+  return folded.map((one) => ({ ...carrier, update: one }) as unknown as UpdateSessionNotification);
 }
 
 /** 帧里那一条更新：帧不是对象、或者没有 `update` 那一格时交回 `undefined` */

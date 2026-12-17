@@ -243,6 +243,45 @@ function messageAt(seen: readonly AnyMessage[]): number {
   );
 }
 
+/** 线上那几片 `tool_call_update`（顺序就是线上到的顺序） */
+function toolUpdatesOf(seen: readonly AnyMessage[]): Record<string, unknown>[] {
+  return seen
+    .map(updateOf)
+    .filter((update): update is Record<string, unknown> =>
+      update === undefined ? false : update["sessionUpdate"] === "tool_call_update",
+    );
+}
+
+/** 一条 assistant 的整消息：它请求了这几个调用 */
+function requestedFrame(toolCalls: readonly unknown[]): unknown {
+  return {
+    sessionId: "s1",
+    update: {
+      sessionUpdate: "agent_message",
+      message: { id: "m1", role: "assistant", tool_calls: toolCalls },
+    },
+  };
+}
+
+/** 一条 `role: "tool"` 的整消息（`overrides` 换掉状态、正文那几格） */
+function toolFrame(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    sessionId: "s1",
+    update: {
+      sessionUpdate: "agent_message",
+      message: {
+        id: "m2",
+        role: "tool",
+        tool_call_id: "call-1",
+        name: "read_file",
+        status: "pending",
+        content: "读出来的是这些",
+        ...overrides,
+      },
+    },
+  };
+}
+
 /** 线上第几帧是那一条正文片段 */
 function chunkAt(seen: readonly AnyMessage[], text: string): number {
   return seen.findIndex(
@@ -354,6 +393,70 @@ describe("转发那一串帧的先后", () => {
     await until(() => imageAt(wire.seen) >= 0 && unknownAt() >= 0, "图那一帧与 unknown 都发出去");
 
     expect(imageAt(wire.seen)).toBeLessThan(unknownAt());
+  });
+});
+
+describe("工具调用过 ACP 那几片", () => {
+  it("带工具调用的整消息：那一条消息在前，那一次调用的 pending 在后", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
+    await until(() => toolUpdatesOf(wire.seen).length === 1, "调用那一片到了");
+
+    expect(toolUpdatesOf(wire.seen)[0]).toEqual({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call-1",
+      name: "read_file",
+      status: "pending",
+    });
+    const message = messageAt(wire.seen);
+    const call = wire.seen.findIndex(
+      (one) =>
+        methodOf(one) === "session/update" &&
+        updateOf(one)?.["sessionUpdate"] === "tool_call_update",
+    );
+    expect(message).toBeGreaterThanOrEqual(0);
+    expect(message).toBeLessThan(call);
+  });
+
+  it("一次带工具调用的回合：pending → in_progress → 收尾带 content，中间那一帧不带正文", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
+    await until(() => toolUpdatesOf(wire.seen).length === 1, "pending 那一片到了");
+    host.push(toolFrame());
+    await until(() => toolUpdatesOf(wire.seen).length === 2, "in_progress 那一片到了");
+    host.push(toolFrame({ status: "completed" }));
+    await until(() => toolUpdatesOf(wire.seen).length === 3, "收尾那一片到了");
+
+    const calls = toolUpdatesOf(wire.seen);
+    expect(calls.map((one) => one["status"])).toEqual(["pending", "in_progress", "completed"]);
+    expect(calls[1]?.["content"]).toBeUndefined();
+    expect(calls[2]?.["content"]).toEqual([
+      { type: "content", content: { type: "text", text: "读出来的是这些" } },
+    ]);
+  });
+
+  it("整条消息反复 upsert：已经前进过的那一次不会被退回 pending，收尾的正文也不重发", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
+    await until(() => toolUpdatesOf(wire.seen).length === 1, "pending 那一片到了");
+    host.push(toolFrame({ status: "completed" }));
+    await until(() => toolUpdatesOf(wire.seen).length === 2, "收尾那一片到了");
+
+    // 整条消息又 upsert 了两次（`carriesWholeMessage` 那几格每次变都发整条）
+    host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
+    host.push(toolFrame({ status: "completed" }));
+    // 尾那一帧是个重器：它到了，前面那两帧一定已经过完了那道账
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(toolUpdatesOf(wire.seen).map((one) => one["status"])).toEqual(["pending", "completed"]);
+    // 那一条消息自己照旧两片都发了（拦的只有工具调用那一档）
+    expect(
+      wire.seen.filter((one) => updateOf(one)?.["sessionUpdate"] === "agent_message"),
+    ).toHaveLength(4);
   });
 });
 

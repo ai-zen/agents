@@ -11,17 +11,18 @@
  * 它；按 ACP 的形状再攒一份，那几格（`status` / `tool_calls` / `usage` / `source`…）就得有第二个
  * 地方补回来。所以换算是出口处的一次单向折算：内核原样进，ACP 方言出。
  *
- * 这里折算三处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成 ACP 的
- * `ImageContent`，字节按素材 id 现取，见 `acpContentOf`），以及 `state_update` 上的两格 —— 那一档
- * ACP 没有对应物的状态（`pending` → `_pending`）与 `error`（我们发的是 `{ code: <字符串>, message }`，
- * ACP 的 `ErrorStopReason.error`
- * 要的是 `code` 为整数的 JSON-RPC error），两格都在 `acpStateUpdateOf` 里。其余原样：
- * `agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀的那几个是 ACP
- * 给实现自留的扩展位。
+ * 这里折算四处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成 ACP 的
+ * `ImageContent`，字节按素材 id 现取，见 `acpContentOf`）、整消息上那几格工具调用（折成 ACP 的
+ * `tool_call_update`，那一份在 `tools.ts`）、`state_update` 上的两格（那一档 ACP 没有对应物的状态
+ * `pending` → `_pending`，与 `error`：我们发的是 `{ code: <字符串>, message }`，而 ACP 的
+ * `ErrorStopReason.error` 要的是 `code` 为整数的 JSON-RPC error），后两件都在 `acpStateUpdateOf`
+ * 里。其余原样：`agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀
+ * 的那几个是 ACP 给实现自留的扩展位。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
+import { acpToolCallUpdatesOf, type AcpToolCallUpdate } from "./tools.js";
 
 /**
  * ACP 正文里的一块：文字，或者一张图。
@@ -286,6 +287,34 @@ function unsendableNote(kind: string): string {
     `一块「${kind}」。它只该出现在出网那一刻的请求体里，历史与流里只有文字块与本机素材块` +
       `（要字节就按素材 id 去取）`,
   );
+}
+
+/**
+ * 一帧折得出来的那几片更新：消息、工具调用、状态三样都在这一处交出来。
+ */
+export type AcpUpdate = AcpMessageUpdate | AcpStateUpdate | AcpToolCallUpdate;
+
+/**
+ * 一帧里的那一条更新折出来是几片，一片也不折时交回空数组（调用方把那一帧原样转出去）。
+ *
+ * 次序是定的：**消息那一片在前，工具调用那几片在后**。一帧说的是「这条消息现在长这样」，工具调用
+ * 那几片是它身上 `tool_calls` / `tool_call_id` 那几格的投影 —— 先有消息再有投影，对端先拿到那条
+ * 消息，再把几个调用卡片挂到它下面。工具调用之间就按 `tool_calls` 那个数组的次序。
+ *
+ * 状态那一片只在两样都没折出来时看：`state_update` 那一帧上没有消息，两者不会撞。
+ */
+export async function acpFrameUpdatesOf(
+  update: unknown,
+  bytesOf: AssetBytesOf,
+): Promise<AcpUpdate[]> {
+  const message = await acpMessageUpdateOf(update, bytesOf);
+  // 工具结果那段正文走同一条折算（`acpContentOf`）：图在那里折成真正的 `ImageContent`
+  const calls = await acpToolCallUpdatesOf(update, (one) => acpContentOf(one, bytesOf));
+  if (message !== undefined || calls.length > 0) {
+    return [...(message === undefined ? [] : [message]), ...calls];
+  }
+  const state = acpStateUpdateOf(update);
+  return state === undefined ? [] : [state];
 }
 
 /**
