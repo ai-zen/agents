@@ -118,11 +118,6 @@ export interface FactoryConfigDocument {
   readonly defaultMigrationModel: string;
   /** 自动起名：缺省开启（关掉只省一次几十 token 的请求） */
   readonly autoTitle: boolean;
-  /**
-   * 什么时候自动刷新能力（`ACCEPTANCE.md` 5.19 的三档）：`inner-loop-start`（每次请求之前）/
-   * `outer-loop-start`（每处理完一批输入）/ `off`（只有人点了「重新加载」才生效）。
-   */
-  readonly autoRefreshTools: string;
   /** 工具输出上限（字符数），与 `Config.ts` 的 `DEFAULT_MAX_TOOL_OUTPUT` 同一个数 */
   readonly maxToolOutput: number;
   /** 中断策略两项：出厂「保留已输出的内容」+ 工具轮次整轮进出 */

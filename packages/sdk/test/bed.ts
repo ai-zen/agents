@@ -127,7 +127,6 @@ export function testSeed(): FactoryDocuments {
       defaultAgent: "default",
       defaultMigrationModel: "test-model",
       autoTitle: true,
-      autoRefreshTools: "inner-loop-start",
       maxToolOutput: 32_768,
       abortedMessageStrategy: "keep",
       abortedToolRoundStrategy: "fill",
