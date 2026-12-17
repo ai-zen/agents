@@ -34,8 +34,21 @@ import {
   type UpdateSessionNotification,
 } from "@agentclientprotocol/sdk/experimental/v2";
 
-import { acpMessageUpdateOf, acpStateUpdateOf, type AcpMessageUpdate, type AcpStateUpdate } from "./dialect.js";
+import {
+  acpMessageUpdateOf,
+  acpStateUpdateOf,
+  type AcpMessageUpdate,
+  type AcpStateUpdate,
+} from "./dialect.js";
 import { failureOfCategory, invalidParams } from "./failures.js";
+import {
+  elicitationFormAdvertised,
+  formAnswerOf,
+  formFrameOf,
+  formRouteOf,
+  FormAsks,
+} from "./forms.js";
+import type { FormAnswer, FormRequest } from "../form/types.js";
 import {
   HostFailure,
   isHostGone,
@@ -67,6 +80,14 @@ export class AcpAgent {
   private readonly streams = new Map<string, HostStream>();
   /** 连上之后才有：一段会话的更新从这里发回编辑器 */
   private connection: AgentConnection | undefined;
+  /**
+   * 这条连接上的客户端广告了表单能力没有：`initialize` 里 `capabilities.elicitation.form` 那一格。
+   * 一条连接记一格（`initialize` 在那条连接上先跑一次），之后每一张挂着的表都按它挑路：
+   * 有广告就发 `elicitation/create`，没有就由这一层自己答 `cancel`（见 `forms.ts`）。
+   */
+  private elicitationForm = false;
+  /** 这条连接上已经问出去的那几张表，按（会话，表单 id）—— 见 `forms.ts` 的 `FormAsks` */
+  private readonly formAsks = new FormAsks();
 
   /**
    * `host` 是一条**会换 url** 的链接（`hostLink.ts`）：宿主被判死之后它自己重新发现、拉起来再连，
@@ -123,6 +144,8 @@ export class AcpAgent {
   close(): void {
     for (const stream of this.streams.values()) stream.stop();
     this.streams.clear();
+    // 挂在客户端那几问跟着这条连接一起没了：不中止掉，那些请求还留在对端等着一个永远不会到的答复
+    this.formAsks.clear();
   }
 
   /**
@@ -148,9 +171,12 @@ export class AcpAgent {
    *
    * 能力只有 `session: {}` 那一格：`authMethods` 与 `configOptions` 广告了就得把那一整套方法
    * 实现出来。
+   *
+   * 入参上读的是 `capabilities.elicitation.form` 那一格（今天是这条连接上唯一读的入参）：表单要不要
+   * 走 `elicitation/create` 由它定，一条连接记一格就够（见 {@link elicitationForm}）。
    */
   private async initialize(params: InitializeRequest): Promise<InitializeResponse> {
-    void params;
+    this.elicitationForm = elicitationFormAdvertised(params.capabilities);
     const info: VersionedInfo = {
       name: AGENT_NAME,
       version: this.version(),
@@ -449,11 +475,15 @@ export class AcpAgent {
    * 重挂留给对端下一次 `session/new` / `session/resume`。宿主被判死之后那一条也一样：`hostLink.ts`
    * 重新发现、连上新的一台之后不会替这一段重挂（新宿主上的活物早跟着旧那台没了），下一片更新要等
    * 对端在同一条 ACP 连接上 `session/resume` 这一段。
+   *
+   * 这一段挂着的表也在这里一并收掉（`formAsks.forget`）：流没了之后这一条连接上再也不会有这一段的
+   * `_form` 下来，留在表里的那几格既等不到那个答复，也不会因为「它不在了」而被中止。
    */
   private streamEnded(sessionId: string, end: HostStreamEnd, alive: boolean): void {
     const attached = this.streams.get(sessionId);
     // 只摘已经收场的那一条：这一段可能已经被 `attach()` 换成了新的一条
     if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
+    this.formAsks.forget(sessionId);
     writeStderr(
       end.kind === "completed"
         ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
@@ -471,10 +501,14 @@ export class AcpAgent {
   /**
    * 关掉这一段：退订并摘表。`stop()` 要求的那一次收场不叫 `streamEnded` —— 那是这边要的收场
    *（`session/close` 已经先说过了），再补一片 `unknown` 与一行「lost」说的是一个已经不存在的问题。
+   *
+   * 这一段挂着的表也在这里收掉（`formAsks.forget`）：`stop()` 不会叫 `streamEnded`，于是那几格
+   * 状态不跟着清就没人清了 —— 对端那边还挂着一问，宿主那一边的表也随这一关而没了。
    */
   private detach(sessionId: string): void {
     this.streams.get(sessionId)?.stop();
     this.streams.delete(sessionId);
+    this.formAsks.forget(sessionId);
   }
 
   /**
@@ -483,6 +517,11 @@ export class AcpAgent {
    * {@link translated}。其余十二个变体原样转：`agent_message_chunk` / `agent_thought_chunk` 本来
    * 就是 ACP 的名字与形状，`_` 前缀那几个是 ACP 给实现自留的扩展位。
    * 这里会出什么错：连接已经断了还往里写，写失败只能落在这里 —— 没有别的地方收它。
+   *
+   * 表单那一片除了照旧整份转给客户端，还要再走一遍 `_form` 那一支（{@link routeForms}）：认得这个值
+   * 的那一端拿到的那一片与从前逐字相同（它自己画表），认不得的那一端靠的是那一次 `elicitation/create`
+   * 或者这一层替它答的 `cancel`。两件事各自独立：转出去的那一片失败只记一行，`_form` 那一支出什么
+   * 意外也不能让这一条流断掉。
    */
   private forward(frame: unknown): void {
     const client = this.connection?.client;
@@ -490,6 +529,107 @@ export class AcpAgent {
     void client
       .notify(methods.client.session.update, translated(frame))
       .catch((cause: unknown) => writeStderr(`acp: cannot send an update: ${describe(cause)}`));
+    this.routeForms(client, frame);
+  }
+
+  /**
+   * 一片 `_form`（整份挂着的那几张）进来：这一拍在 ACP 上要起的事。
+   *
+   * 先 `retain` 再 `claim`：`retain` 中止并忘掉「手上记着、而这一片里已经没有」的那几张（别处答了、
+   * 那一段没了），`claim` 只给这一片里新出现的那一张发中止器 —— 同一张表会随每一次变化重发，
+   * 已经问过的那一张不再问第二个 `elicitation/create`。
+   *
+   * 这里不等任何异步：一帧一片的次序靠的就是这一步同步返回（`forward` 那一段话），表的答复走
+   * {@link askForm} 里那一串 promise。
+   */
+  private routeForms(client: AgentConnection["client"], frame: unknown): void {
+    const shown = formFrameOf(frame);
+    if (shown.kind === "other") return;
+    if (shown.kind === "broken") {
+      // 这一片读不出那几张表，于是这一张表在这条连接上没有着落（回合会一直等）—— 只有 stderr
+      // 上说得出这件事，放过它就什么痕迹都没有
+      writeStderr(`acp: cannot read the forms in an update: ${shown.why}`);
+      return;
+    }
+    this.formAsks.retain(
+      shown.sessionId,
+      shown.forms.map((form) => form.id),
+    );
+    for (const form of shown.forms) {
+      const controller = this.formAsks.claim(shown.sessionId, form.id);
+      // 这一张已经问过了：这一片是对它的重发，对端那边已经有那一问（或者已经有人答过）
+      if (controller === undefined) continue;
+      this.askForm(client, form, controller);
+    }
+  }
+
+  /**
+   * 问一张表，或者在这一层把它答掉。两路，两路都不让那一回合挂住（issue #2 的病就是挂着）：
+   *
+   * - 广告了表单能力：发一份 `elicitation/create`（`forms.ts` 的 `formRouteOf` 折出来的那一份），
+   *   答复到了折成 `form.answer` 的入参交给宿主；
+   * - 没广告，或者这张表折不成 ACP 那一份：这一层自己答 `{ action: "cancel" }`。这一条连接上没有
+   *   能填它的人 —— 与 `plugins/mcp/McpElicitation.ts` 那句折叠是同一句话。
+   *
+   * 这里不等：答复是一次往返，`forward` 一帧一片地同步发出去，由这一串 promise 自己收尾。
+   *
+   * 这里会出什么错：对端那一问失败（方法不认识、连接断了、它照 schema 说 -32602 画不出这张表）时，
+   * 宿主那一侧的表还挂着等答复，所以这里把它答成 `cancel`，另记一行 —— 不答它那一回合就一直等着。
+   * 那一问被中止了（{@link FormAsks} 那一格，表没了或者这一段收场了）时答复直接丢掉：宿主那一边
+   * 已经有过答案，再交一次落在 `form-missing` 上。
+   */
+  private askForm(
+    client: AgentConnection["client"],
+    form: FormRequest,
+    controller: AbortController,
+  ): void {
+    const route = formRouteOf(form, this.elicitationForm);
+    if (route.kind === "cancel") {
+      writeStderr(`acp: form "${form.id}" is answered "cancel" here: ${route.reason}`);
+      void this.answerForm(form.id, { action: "cancel" });
+      return;
+    }
+    void client
+      .request(methods.client.elicitation.create, route.params, {
+        // 中止它靠这个信号：SDK 见到 abort 会给对端发一条 `$/cancel_request`（`dist/core/jsonrpc.js`
+        // 的 `prepareRequest`）。`stopWaitingOnCancel` 让这一串 promise 当场结束，于是下面那个
+        // 分支不用一直挂到对端响一声
+        cancellationSignal: controller.signal,
+        stopWaitingOnCancel: true,
+      })
+      .then(
+        (response) => {
+          const answer = formAnswerOf(response);
+          if (answer === undefined) {
+            writeStderr(
+              `acp: the answer for form "${form.id}" holds a value that cannot go back to the host`,
+            );
+            void this.answerForm(form.id, { action: "cancel" });
+            return;
+          }
+          void this.answerForm(form.id, answer);
+        },
+        (cause: unknown) => {
+          // 这一问被中止了：宿主那一边已经有过答案（表被别处答了、或者这一段收场了）
+          if (controller.signal.aborted) return;
+          writeStderr(`acp: cannot ask the client for form "${form.id}": ${describe(cause)}`);
+          void this.answerForm(form.id, { action: "cancel" });
+        },
+      );
+  }
+
+  /**
+   * 把一份答复交给宿主（`form.answer`）。失败只记一行：这张表多半已经不在了（别处答过、这一段
+   * 没了），那一条路的码是 `form-missing` —— 那不是这一层的故障，更不该把这条连接搞崩。
+   */
+  private async answerForm(formId: string, answer: FormAnswer): Promise<void> {
+    try {
+      coreProcedures["form.answer"].output.parse(
+        await this.host.mutate("form.answer", { formId, answer }),
+      );
+    } catch (cause) {
+      writeStderr(`acp: cannot answer form "${formId}": ${describe(cause)}`);
+    }
   }
 }
 
