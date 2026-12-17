@@ -1,11 +1,12 @@
-import { AgentError } from "@ai-zen/agents-core";
-import type { AgentNS, Model, Tool, ToolDeclaration } from "@ai-zen/agents-core";
+import { AgentError, AgentNS, Message } from "@ai-zen/agents-core";
+import type { Model, Tool, ToolDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../app/App.js";
 import type { RowCells, RowCreationFacts } from "../app/Rows.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import { DENY_ALL } from "../definition/Permissions.js";
 import { emitFact } from "../app/events.js";
+import { hoistsSystemMessages } from "../models/EndpointModel.js";
 import {
   paramsOf,
   resolveModel,
@@ -829,10 +830,12 @@ export class Sessions {
    *（`session/prompt.ts`，每一段会话都有），再是人开的会话那一句用户级记忆（`session/memory.ts`）。
    * 两处都在**这一刻**写一次、此后谁都不再读盘：唤醒、重启、重开这一段都照库装回来（`Session.restoreHistory`）。
    *
-   * 三格可选参数都只是把「要建的这一段是什么」说清，顺序一件事都不改（还是先解析、后落行）：
+   * 四格可选参数都只是把「要建的这一段是什么」说清，顺序一件事都不改（还是先解析、后落行）：
    * - `modelId`：这一段自己的模型覆盖（三级解析的第一级）；不给就是 `null`（跟随定义/全局）；
    * - `lineage`：谁开的这一段。`null`（缺省）是用户建的；给一个会话 id 就是那段会话开的子会话。
    *   它只影响装配（`child` 那一支的手上没有 `create_session`），不在这里拦任何调用；
+   * - `systemPrompt`：客户端要追加在本段历史尾部的一段 system（ACP 的 `systemPrompt`，只收 `append`
+   *   那一档）。哪一台模型收得了它在 {@link assertSystemPromptFits} 里判；收不了的连行都不建；
    * - `agentId`：跑这一段的助手。不给就取设置里那条默认助手（按这一段所属那个项目那一层合成：
    *   项目那一份 → 数据根那一份 → 默认，见 {@link agentOf}；那条定义真的
    *   在才算）；那一格空着、或者它指的那条定义不在（手改 `settings.json` 才
@@ -851,6 +854,7 @@ export class Sessions {
     agentId?: string;
     modelId?: string;
     lineage?: string | null;
+    systemPrompt?: string;
   }): SessionRow {
     // 这一格先定下来：模型解析的第二级就是「这条定义绑的那台」，两处要是各取一次，行上那个 id
     // 与解析用的是哪条定义会分家
@@ -869,6 +873,12 @@ export class Sessions {
       // 第三级（`defaultModel`）按这个项目那一层合成：项目那一份设了它，这一段就按它落行
       settings: scope,
     });
+    // 空串按「没给」处置（与 `agentOf` 那一格同一个读法）：一段空的 system 正文没有意义，而
+    // `session.create` 的入参是裸的 `z.string()`
+    const systemPrompt = textOf(input.systemPrompt);
+    // 门排在建行之前：协议要的是「收不下就报错、**一行都不建**」（ACP `session/new` 那一格）——
+    // 建完再抛，库里就多一段没有历史、也没有活物的会话
+    if (systemPrompt !== undefined) this.assertSystemPromptFits(resolved.model, resolved.modelId);
     const at = this.app.clock.now();
     const row: SessionRow = {
       id: this.app.ids.next(),
@@ -936,6 +946,19 @@ export class Sessions {
         memoryMessage(this.app.paths.memoryFile, this.app.log),
       );
     }
+    /**
+     * 客户端给的那一段 system：写在历史尾部（头部那几条提示词与用户级记忆那一条之后）——
+     * 客户端发的是「追加」那一档（`append`），追加的位置就是此刻的尾巴。
+     *
+     * 那一行的其余几格照用户级记忆那一条写（`memoryMessage`）：`hidden`（它是宿主代客户端落的
+     * 一条，不是谁说的话，界面上不画）与 `status: completed`（缺着它内核 `visibleMessages()` 不放它
+     * 进请求体）。来源标成客户端那一档（{@link CLIENT_PROMPT_SOURCE_LABEL}），与「助手定义」那几条
+     * 分开：换手时那几条留在原会话里（`session/prompt.ts` 的 `isPromptRow` 按标签认），而这一条不是
+     * 那段历史的开场白，长得与它一样只会把两件事搞成一件。
+     */
+    if (systemPrompt !== undefined) {
+      this.app.store.sessionMessages.upsert(created.id, clientSystemPromptMessage(systemPrompt));
+    }
     // 一条事实：多了一段会话（总线上那一下，与上面那一串片是两件事的两个载体）。
     // 叫在入库之后：听见这一声的人现读这一行，读到的是刚建好的那一份
     emitFact(this.app.events, {
@@ -944,6 +967,55 @@ export class Sessions {
       workspaceId: created.workspaceId,
     });
     return created;
+  }
+
+  /**
+   * 这一段这一次解析出来的模型收不了中途那条 system 时当下拒掉（`invalid-params`）。
+   *
+   * 为什么按「面」判而不按「哪一家」：位置保不住是那一面的信封骨架决定的 —— messages 面把 system
+   * 提到请求体顶层一个字符串，一条 `role: "system"` 摆进它的 `messages` 里会被端点直接拒。
+   * chat 面与 responses 面把 system 摆在原位，收得下；至于中途那一条各家的模型到底「听」多少，那是
+   * 每一家的实测事实，我们手上没有那个数据（不编一个声明字段出来）。
+   *
+   * 句子说清是哪一台模型、为什么不：收不了不是「参数写错了」而是这一个面收不了这个位置，
+   * 而写这句话的人只能看句子——服务器那一侧的日志里也没有别的线索。
+   */
+  private assertSystemPromptFits(model: Model, modelId: string): void {
+    if (!hoistsSystemMessages(model)) return;
+    throw new HostError(
+      "invalid-params",
+      "input-invalid",
+      `这一段会话收不了 systemPrompt：模型「${modelId}」属于把 system 提到请求体顶层的那一面，` +
+        "历史中途的一条 system 在那里保不住位置",
+      { entity: "model", modelId, field: "systemPrompt" },
+    );
+  }
+
+  /**
+   * `session.resume` 带的那一格 `systemPrompt`：这一处是它唯一的判据（ACP 那层只校形状，不比正文）。
+   *
+   * 三条，次序就是这个次序：
+   * - 没给（或者空串，与 `create` 那一格同一个读法）→ 什么都不做；
+   * - 历史里逐字已经有一条同样正文的 system（协议说客户端 SHOULD 发建会话时同一个值）→ 什么都不做：
+   *   它已经在库里与记忆里了，再写一条只是把同一段话发两遍；
+   * - 没有 → 按建会话那一支的同一道门（那一面把 system 提走就拒），追加在尾部。
+   *
+   * 写库与写记忆两处都要：库是重启之后那一份（`Session.restoreHistory`），而这一段此刻已经醒了，
+   * 记忆里的那一份不会因为库多了一行就自己长出来。行的 id 两处是同一个（同一个 `Message`）。
+   * 这里会出什么错：只写库不写记忆，这一段此刻发出去的请求体里没有那一条（重启之后又有了）；
+   * 只写记忆不写库，重启之后客户端发同一个值会再长出一条新的。
+   */
+  ensureSystemPrompt(session: Session, systemPrompt: string | undefined): void {
+    const text = textOf(systemPrompt);
+    if (text === undefined) return;
+    const present = session.agent.messages.some(
+      (message) => message.role === AgentNS.Role.System && message.content === text,
+    );
+    if (present) return;
+    this.assertSystemPromptFits(session.agent.model, session.agent.model.id);
+    const message = clientSystemPromptMessage(text);
+    this.app.store.sessionMessages.upsert(session.id, message);
+    session.agent.messages.push(message);
   }
 
   /**
@@ -2030,6 +2102,33 @@ export class Sessions {
   private pickModel(request: ModelRequest): ResolvedModel {
     return resolveModel(this.app, request);
   }
+}
+
+/**
+ * 客户端给的那一段 system 的来源标签：界面与换手都按它认「这是客户端发的，不是谁说的话」。
+ *
+ * 与「记忆」（`session/memory.ts`）和「助手定义」（`session/prompt.ts`）各一格：换手时那两条头部
+ * 提示词留在原会话里（`isPromptRow` 按标签认），而这一条不是那段历史的开场白 —— 标签长得一样
+ * 就把它当成头部搬到存档会话里去了。
+ */
+const CLIENT_PROMPT_SOURCE_LABEL = "客户端提示词";
+
+/**
+ * 客户端那一段 system 落成一条消息（`session.create` / `session.resume` 的 `systemPrompt` 那一格）。
+ *
+ * 几格照用户级记忆那一条写（`memoryMessage`）：`role: system`（它本来就是一段系统提示词）、
+ * `hidden`（宿主代客户端落的一条，不是谁说的话，界面上不画）、`status: completed`（缺着它内核
+ * `visibleMessages()` 不放它进请求体）、来源标成客户端那一档。正文原样，一个字不改 —— 它进的是
+ * 已经发出去的历史，改写就是破前缀缓存。
+ */
+function clientSystemPromptMessage(text: string): AgentNS.Message {
+  return new Message({
+    role: AgentNS.Role.System,
+    content: text,
+    status: AgentNS.MessageStatus.Completed,
+    hidden: true,
+    source: { kind: "system", label: CLIENT_PROMPT_SOURCE_LABEL },
+  });
 }
 
 /**

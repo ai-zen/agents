@@ -81,6 +81,11 @@ interface BlockState {
 
 export class MessagesModel extends EndpointModel {
   protected readonly facePath = "/messages";
+  /**
+   * `formatMessages` 把所有 system 提到请求体顶层一个字符串（多条两个换行接起来），`messages` 里只有
+   * user / assistant —— 这是那一族的形状，不是我们选的；历史中途那一条 system 的位置因此保不住。
+   */
+  readonly systemMessages = "hoisted-to-top";
 
   /**
    * 这一面的鉴权头与另两面不同：不是 `Authorization: Bearer`，而是 `x-api-key` 加一个版本头

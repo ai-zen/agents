@@ -116,6 +116,9 @@ function fakeHost(
   const mutates: string[] = [];
   /** 递给 `session.rename` 的那几份入参 */
   const renames: Record<string, unknown>[] = [];
+  /** 递给 `session.create` / `session.resume` 的那几份入参（`systemPrompt` 那一格看的就是它们） */
+  const created: Record<string, unknown>[] = [];
+  const resumed: Record<string, unknown>[] = [];
   /** `session.delete` 被叫上那一刻，这一段的流退了没有（先退订还是先删，看这一格） */
   let endedWhenDeleted: boolean | undefined;
   let pushFrame: ((frame: unknown) => void) | undefined;
@@ -144,8 +147,41 @@ function fakeHost(
     },
     async mutate(path: string, input: unknown): Promise<unknown> {
       mutates.push(path);
-      if (path === "session.resume" || path === "session.close") {
+      if (path === "session.resume") {
+        const ask = input as Record<string, unknown>;
+        resumed.push(ask);
+        return { sessionId: ask["sessionId"] };
+      }
+      if (path === "session.close") {
         return { sessionId: (input as { sessionId: string }).sessionId };
+      }
+      if (path === "workspace.ensure") {
+        const ask = input as { cwd: string };
+        return { workspace: { id: "w1", cwd: ask.cwd, name: "project", createdAt: 1 } };
+      }
+      if (path === "session.create") {
+        const ask = input as Record<string, unknown>;
+        created.push(ask);
+        // 出参是整行（`sessionWireRowSchema`）：格与 `session.rename` 那一支同一份
+        return {
+          session: {
+            id: "s-new",
+            workspaceId: ask["workspaceId"],
+            name: "new session",
+            nameSource: "default",
+            pinned: false,
+            agentId: "default",
+            modelId: null,
+            thinkingLevel: null,
+            lineage: null,
+            createdAt: 1,
+            updatedAt: 1,
+            ext: {},
+          },
+        };
+      }
+      if (path === "session.wake") {
+        return { sessionId: (input as { sessionId: string }).sessionId, alive: true };
       }
       if (path === "session.delete") {
         endedWhenDeleted = ended;
@@ -207,6 +243,8 @@ function fakeHost(
     ): Promise<HostStream> {
       pushFrame = onFrame;
       endStream = onEnd;
+      // 新挂上来的一条是活着的：上一条被 `stop()` 收过场（`detach` 那一步），重挂就是另一条
+      ended = false;
       return stream;
     },
     version: () => "test",
@@ -218,6 +256,8 @@ function fakeHost(
     pushed,
     mutates,
     renames,
+    created,
+    resumed,
     get endedWhenDeleted() {
       return endedWhenDeleted;
     },
@@ -990,12 +1030,29 @@ describe("session/delete 与 session/set_title", () => {
     await until(() => updatesNamed(wire, "session_info_update").length === 1, "元数据到了");
 
     await request(wire, 5, "session/delete", { sessionId: "s1" });
-    // 这一段的账清掉了：同一行再来时那一片元数据照发（没清就会被去重吃掉）
+    // 重挂回这一段（`detach` 之后链上那几片不再发，所以要看这一段的账得先挂回来）：
+    // 同一行再来时那一片元数据照发 —— 账没清就会被去重吃掉
+    await request(wire, 6, "session/resume", { sessionId: "s1", cwd: "/tmp/project" });
     host.push(sessionFrame());
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
 
     expect(updatesNamed(wire, "session_info_update")).toHaveLength(2);
+  });
+
+  it("session/delete：链上还在途的那几片不再发（对端已经把这一段丢了）", async () => {
+    // `asset.get` 拖住 40ms：那一帧已经排在链上、还没发出去 —— 正好是 delete 进来的时候
+    const { wire, host } = await connect(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return { mime: "image/png", base64: "iVBORw0KGgo=" };
+    });
+
+    host.push(imageFrame("asset-7"));
+    const reply = await request(wire, 5, "session/delete", { sessionId: "s1" });
+    expect(reply).toMatchObject({ result: {} });
+
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(messageAt(wire.seen)).toBe(-1);
   });
 
   it("session/set_title：叫上 session.rename，答复里是宿主存下来的那个名字", async () => {
@@ -1071,5 +1128,114 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
     expect(host.mutates).toEqual(["session.resume"]);
+  });
+});
+
+/** `initialize` 答复里 `capabilities.session` 那一格（能力的广告看的就是它） */
+function sessionCapabilities(initialized: AnyMessage): Record<string, unknown> {
+  const result = (
+    initialized as {
+      result?: { capabilities?: { session?: Record<string, unknown> } };
+    }
+  ).result;
+  return result?.capabilities?.session ?? {};
+}
+
+describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
+  it("initialize 广告 systemPrompt = {}：{} 说的就是只收 append 那一档，没有 override", async () => {
+    const { initialized } = await connect(async () => undefined);
+
+    const session = sessionCapabilities(initialized);
+    expect(session["systemPrompt"]).toEqual({});
+  });
+
+  it("session/new 带 text 块：折成一句话交给宿主，答复里是那一段的 id", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/new", {
+      cwd: "/tmp/project",
+      systemPrompt: {
+        mode: "append",
+        // 两个 text 块：折法照 `promptText` 那一段（相邻的 text 直接相连）
+        content: [
+          { type: "text", text: "Always answer " },
+          { type: "text", text: "in one short sentence." },
+        ],
+      },
+    });
+
+    expect(reply).toMatchObject({ result: { sessionId: "s-new" } });
+    expect(host.created).toEqual([
+      { workspaceId: "w1", systemPrompt: "Always answer in one short sentence." },
+    ]);
+  });
+
+  it("session/resume 带 text 块：那一格交给宿主；这一层不比历史、也不判那一台模型", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/resume", {
+      sessionId: "s1",
+      cwd: "/tmp/project",
+      systemPrompt: { mode: "append", content: [{ type: "text", text: "Answer briefly." }] },
+    });
+
+    expect(reply).toMatchObject({ result: {} });
+    expect(host.resumed.at(-1)).toEqual({ sessionId: "s1", systemPrompt: "Answer briefly." });
+  });
+
+  it("mode 是 override：-32602，宿主一个字节都没收到（那一档我们没广告）", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/new", {
+      cwd: "/tmp/project",
+      systemPrompt: { mode: "override", content: [{ type: "text", text: "Anything." }] },
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.created).toEqual([]);
+    expect(host.mutates).toEqual(["session.resume"]);
+  });
+
+  it("不认得的 mode：同样 -32602（不当 append 收）", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/resume", {
+      sessionId: "s1",
+      cwd: "/tmp/project",
+      systemPrompt: { mode: "prepend", content: [{ type: "text", text: "Anything." }] },
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.resumed).toHaveLength(1);
+  });
+
+  it("content 是空数组：-32602，没走宿主", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/new", {
+      cwd: "/tmp/project",
+      systemPrompt: { mode: "append", content: [] },
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.created).toEqual([]);
+  });
+
+  it("content 里有不是 text 的块：-32602（我们只广告了 text）", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/new", {
+      cwd: "/tmp/project",
+      systemPrompt: {
+        mode: "append",
+        content: [
+          { type: "text", text: "Answer briefly." },
+          { type: "image", data: "AAAA", mimeType: "image/png" },
+        ],
+      },
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.created).toEqual([]);
   });
 });

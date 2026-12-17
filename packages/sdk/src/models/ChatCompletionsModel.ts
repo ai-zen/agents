@@ -56,6 +56,11 @@ interface WireChunk {
 
 export class ChatCompletionsModel extends EndpointModel {
   protected readonly facePath = "/chat/completions";
+  /**
+   * `wireMessage` 把 `role: message.role` 原样发出去：一条 system 消息在 `messages` 数组里就占它自己的
+   * 那个位子，历史中途那一条的位置因此保得住。
+   */
+  readonly systemMessages = "in-place";
 
   /**
    * 请求体：参数先铺、信封那几个键自己定，`messages` 由 {@link formatMessages} 摆。

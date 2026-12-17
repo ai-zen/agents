@@ -112,6 +112,15 @@ export class AcpAgent {
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
    */
   private sending: Promise<void> = Promise.resolve();
+  /**
+   * 这一条连接自己关掉或删掉的那几段（{@link detach} 那一处）：链上还排着的片到这一格就丢。
+   *
+   * 为什么要这一格：`forward` 把一帧排在 `sending` 后面，而那一帧要现取素材字节（async），
+   * 于是「已经排上队、还没发出去」是常态。这中间对端把这一段删了，那几片就成了对端已经丢掉的一段
+   * 会话上的更新 —— 它刚说完「这一段删了」，紧接着又收到这一段的 `agent_message`。
+   * 重挂上来（{@link attach}）就清掉：那之后这一段又是活的，新的片照发。
+   */
+  private readonly torn = new Set<string>();
 
   /**
    * `host` 是一条**会换 url** 的链接（`hostLink.ts`）：宿主被判死之后它自己重新发现、拉起来再连，
@@ -181,6 +190,7 @@ export class AcpAgent {
     this.toolCallStates.clear();
     this.heldFrames.clear();
     this.sessionInfos.clear();
+    this.torn.clear();
   }
 
   /**
@@ -210,7 +220,9 @@ export class AcpAgent {
    * 那一格里的 `prompt.image: {}` 是图那一笔：不广告它，规矩的客户端连贴图入口都不给 —— 而这一层
    * 是收的（`promptText` 把 image 块经 `asset.upload` 落成宿主的素材）。`delete: {}` 与 `title: {}`
    * 是那两条超出基线的方法（`session/delete` / `session/set_title`）：不广告它们，客户端里就没有
-   * 删一段、改个名字的入口。剩下的仍是基线那几条。
+   * 删一段、改个名字的入口。`systemPrompt: {}` 是 `session/new` / `session/resume` 上那一格
+   * `systemPrompt`：`{}` 说的是**只收 `append` 那一档**（`mode` 那一格不广告就是没广告 `override`，
+   * 而没广告的模式协议要我们报错）；收不收得下还看那一段的模型是哪一面，那判在宿主。剩下的是基线那几条。
    *
    * 入参上读的是 `capabilities.elicitation.form` 那一格（今天是这条连接上唯一读的入参）：表单要不要
    * 走 `elicitation/create` 由它定，一条连接记一格就够（见 {@link elicitationForm}）。
@@ -224,7 +236,9 @@ export class AcpAgent {
     };
     return {
       protocolVersion: PROTOCOL_VERSION,
-      capabilities: { session: { prompt: { image: {} }, delete: {}, title: {} } },
+      capabilities: {
+        session: { prompt: { image: {} }, delete: {}, title: {}, systemPrompt: {} },
+      },
       info,
     };
   }
@@ -252,7 +266,8 @@ export class AcpAgent {
    * 订阅挂在答之前、并且等它真的挂上才答：答完之后才挂，这两步之间那几片就没有人收。
    * `cwd` 是不是绝对路径由 schema 先卡过；这里只剩这一层自己的几条：不接 MCP 服务器、
    * 不接 `additionalDirectories`（一段会话只属于一个项目目录，接了却不看，客户端会以为根目录已经
-   * 加上了）、不接 systemPrompt。
+   * 加上了）。`systemPrompt` 只校形状（{@link systemPromptTextOf}）就交给宿主：那一台模型收不收得下
+   * 在那里判，收不了的那一次是不建会话的（宿主那一侧的门在 `Sessions.create`）。
    *
    * 挂不上就报错，不答一个 `sessionId`：答出去就等于交回一段没有流的会话，而对端要到「怎么等都没有
    * 更新」时才知道这件事（`unknown` 那一片得排在答复之后才有用，而答复与通知的先后不归这一层管）。
@@ -262,16 +277,17 @@ export class AcpAgent {
    */
   private async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
     refuseUnsupportedInputs(params, "create");
-    if (params.systemPrompt !== undefined && params.systemPrompt !== null) {
-      throw invalidParams("Cannot create a session: this host takes no systemPrompt");
-    }
+    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "create");
 
     const cwd = params.cwd;
     const workspace = coreProcedures["workspace.ensure"].output.parse(
       await this.host.mutate("workspace.ensure", { cwd }),
     );
     const created = coreProcedures["session.create"].output.parse(
-      await this.host.mutate("session.create", { workspaceId: workspace.workspace.id }),
+      await this.host.mutate("session.create", {
+        workspaceId: workspace.workspace.id,
+        ...(systemPrompt === undefined ? {} : { systemPrompt }),
+      }),
     );
     const sessionId = created.session.id;
     // 建出来的只是一行：投递与订阅都只认活物，不造执行体的话第一句话就会被「这一段没在跑」拒掉
@@ -384,9 +400,14 @@ export class AcpAgent {
     const sessionId = params.sessionId;
     // 游标先认：不认得的那一个按协议拒 -32602，不换一个顶上、也不装作不重放（见 `replay.ts`）
     const replay = replayCursorOf(params.replayFrom);
+    // `systemPrompt` 只校形状：历史里是不是已经有这一条、这一段的模型收不收得下，两件都在宿主
+    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "resume");
     await this.assertCwd(sessionId, params.cwd);
     coreProcedures["session.resume"].output.parse(
-      await this.host.mutate("session.resume", { sessionId }),
+      await this.host.mutate("session.resume", {
+        sessionId,
+        ...(systemPrompt === undefined ? {} : { systemPrompt }),
+      }),
     );
     if (replay === undefined) {
       await this.attach(sessionId);
@@ -563,6 +584,8 @@ export class AcpAgent {
    * 不能装作挂上了。抛什么见 {@link attachFailure}。
    */
   private async attach(sessionId: string): Promise<void> {
+    // 重挂上来：这一段又是活的了（`detach` 那一格记的是「这条连接自己把它关了」）
+    this.torn.delete(sessionId);
     const attached = this.streams.get(sessionId);
     if (attached !== undefined && !attached.ended) {
       await attached.settled;
@@ -668,6 +691,8 @@ export class AcpAgent {
   private detach(sessionId: string): void {
     this.streams.get(sessionId)?.stop();
     this.streams.delete(sessionId);
+    // 这一条连接自己把这一段关了/删了：链上还排着的那几片不再发（见 {@link torn}）
+    this.torn.add(sessionId);
     this.forgetSession(sessionId);
   }
 
@@ -724,8 +749,13 @@ export class AcpAgent {
    */
   private async sendFrame(client: AgentConnection["client"], frame: unknown): Promise<void> {
     const sessionId = sessionIdIn(frame);
+    // 这一段是这条连接自己关掉/删掉的（`deleteSession` / `closeSession` 开头那一步）：这一帧
+    // 排上队之后才发生的那件事，它已经没有去处
+    if (this.tornDown(sessionId)) return;
     try {
       for (const notification of await translated(frame, (assetId) => this.assetBytesOf(assetId))) {
+        // 折算那一拍要现取素材字节，这中间这一段可能已经被删了 —— 发之前再认一次
+        if (this.tornDown(sessionId)) return;
         if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
         await client.notify(methods.client.session.update, notification);
       }
@@ -733,6 +763,13 @@ export class AcpAgent {
       writeStderr(`acp: cannot send an update: ${describe(cause)}`);
     }
     this.routeForms(client, frame);
+  }
+
+  /**
+   * 这一段是不是这条连接自己关掉 / 删掉了（{@link torn}）：是的话链上那几片没有地方可发。
+   */
+  private tornDown(sessionId: string | undefined): boolean {
+    return sessionId !== undefined && this.torn.has(sessionId);
   }
 
   /**
@@ -944,6 +981,60 @@ function refuseUnsupportedInputs(
       `Cannot ${what} a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given ${dirs.length} additionalDirectories)`,
     );
   }
+}
+
+/**
+ * `session/new` 与 `session/resume` 上那一格 `systemPrompt` 折成一段正文。
+ *
+ * 这一层只管**形状**，两件事不在这一层：那一台模型收不收得下（模型的**面**）、这一段历史里是不是
+ * 已经有同样正文的一条 —— 两条判据都在宿主（`Sessions.create` / `Sessions.ensureSystemPrompt`），
+ * 在这里再比一遍就是同一件事的第二种说法。
+ *
+ * 形状收这两样：`mode` 是 `append`（`initialize` 只广告了它，协议说没广告的模式 MUST 报错 ——
+ * `override` 与不认得的那几个都不当 append 收）；块是 `text`（我们只广告了 text）。多个 text 块
+ * 怎么拼不另写一份：交给 `promptText` 那一段折法（相邻的 text 直接相连，整句全文字时就是那一句话）。
+ */
+async function systemPromptTextOf(
+  systemPrompt: unknown,
+  what: "create" | "resume",
+): Promise<string | undefined> {
+  if (systemPrompt === undefined || systemPrompt === null) return undefined;
+  if (typeof systemPrompt !== "object" || Array.isArray(systemPrompt)) {
+    throw invalidParams(`Cannot ${what} a session: systemPrompt has to be an object`);
+  }
+  const { mode, content } = systemPrompt as { mode?: unknown; content?: unknown };
+  if (mode !== "append") {
+    throw invalidParams(
+      `Cannot ${what} a session: this agent takes systemPrompt in "append" mode only, not ${JSON.stringify(mode)}`,
+    );
+  }
+  if (!Array.isArray(content) || content.length === 0) {
+    throw invalidParams(
+      `Cannot ${what} a session: systemPrompt.content is empty — it needs at least one text block`,
+    );
+  }
+  for (const block of content) {
+    const type =
+      typeof block === "object" && block !== null ? (block as { type?: unknown }).type : undefined;
+    if (type !== "text") {
+      throw invalidParams(
+        `Cannot ${what} a session: this agent takes text blocks in systemPrompt.content only, not ${JSON.stringify(type)}`,
+      );
+    }
+  }
+  const folded = await promptText(content, () => {
+    // 上面那个循环已经认过每一个块：走到这里就是那一道漏了一档，仍旧是这一份入参不成立
+    throw invalidParams(
+      `Cannot ${what} a session: this agent takes text blocks in systemPrompt.content only`,
+    );
+  });
+  // 全是 text 块的那一支折出来一定是一句话（`promptText` 末尾那两叉）；数组那一支在这里走不到
+  if (typeof folded !== "string") {
+    throw invalidParams(
+      `Cannot ${what} a session: systemPrompt.content did not fold into a single text`,
+    );
+  }
+  return folded;
 }
 
 /** 帧里那一条更新：帧不是对象、或者没有 `update` 那一格时交回 `undefined` */

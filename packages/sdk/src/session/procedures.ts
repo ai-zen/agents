@@ -136,7 +136,16 @@ async function viewOf(app: App, sessionId: string): Promise<SessionView> {
 export const sessionProcedures = {
   "session.create": procedure({
     kind: "mutation",
-    input: z.object({ workspaceId: z.string(), agentId: z.string().optional() }),
+    /**
+     * `systemPrompt` 是客户端要追加在本段历史尾部的一段 system（ACP 的 `session/new` 那一格，那一层
+     * 只收 `append` 那一档）。哪一台模型收得下在 `Sessions.create` 那一处判（模型的**面**），
+     * 这一层不重判一遍。
+     */
+    input: z.object({
+      workspaceId: z.string(),
+      agentId: z.string().optional(),
+      systemPrompt: z.string().optional(),
+    }),
     output: z.object({ session: sessionWireRowSchema }),
   }),
   "session.rename": procedure({
@@ -212,7 +221,12 @@ export const sessionProcedures = {
   }),
   "session.resume": procedure({
     kind: "mutation",
-    input: z.object({ sessionId: z.string() }),
+    /**
+     * `systemPrompt` 与建会话那一格同一个意思（协议：客户端 SHOULD 发建会话时同一个值）：历史里逐字
+     * 已有 → 什么都不做；没有 → 追加在尾部（那一面把 system 提走就拒）。三条判据都在
+     * `Sessions.ensureSystemPrompt` 一处。
+     */
+    input: z.object({ sessionId: z.string(), systemPrompt: z.string().optional() }),
     output: z.object({ sessionId: z.string() }),
   }),
   "session.list": procedure({
@@ -363,7 +377,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 这里会出什么错：不判项目那一格，列表按 workspaceId 分组时这一行永远查不出来；
      * 先建行再解析模型，失败之后那半行留在库里重试就成了两段。
      */
-    "session.create": async ({ workspaceId, agentId }) => {
+    "session.create": async ({ workspaceId, agentId, systemPrompt }) => {
       if (app.workspaces.row(workspaceId) === undefined) {
         throw new HostError(
           "not-found",
@@ -378,7 +392,11 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
       return {
         session: sessionWireRowOf(
           app.rows.claims("session"),
-          app.sessions.create(agentId === undefined ? { workspaceId } : { workspaceId, agentId }),
+          app.sessions.create({
+            workspaceId,
+            ...(agentId === undefined ? {} : { agentId }),
+            ...(systemPrompt === undefined ? {} : { systemPrompt }),
+          }),
         ),
       };
     },
@@ -493,8 +511,10 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 不做历史重放：历史走 `session.history` 那一条一次答完。
      * 行不在就是 `not-found`：没有哪一份历史可以接上来。
      */
-    "session.resume": async ({ sessionId }) => {
+    "session.resume": async ({ sessionId, systemPrompt }) => {
       const session = await app.sessions.wake(sessionId);
+      // 叫醒之后才追加：要判的那几格（这一段的模型是哪一面、历史里是不是已经有这一条）都在活物上
+      app.sessions.ensureSystemPrompt(session, systemPrompt);
       return { sessionId: session.id };
     },
 

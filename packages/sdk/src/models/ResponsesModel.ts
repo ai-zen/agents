@@ -54,6 +54,11 @@ interface WireUsage {
 
 export class ResponsesModel extends EndpointModel {
   protected readonly facePath = "/responses";
+  /**
+   * `formatMessages` 遇到 `Role.System` 就 `items.push({ role: "system", … })`：条目按历史的那个
+   * 次序摆，system 也在它自己的位子上，位置因此保得住。
+   */
+  readonly systemMessages = "in-place";
 
   /**
    * 请求体：`input` 是条目序列，工具是扁的 `{type, name, description, parameters}`，另带两格约定。

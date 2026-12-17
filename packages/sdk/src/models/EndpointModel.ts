@@ -79,6 +79,20 @@ export interface EndpointModelOptions {
 }
 
 /**
+ * 一条 `role: "system"` 消息在这一面的信封里落在哪儿。
+ *
+ * 这是一格**事实**，不是开关：三个面各自的 `formatMessages` 怎么摆已经定了，这里只是照实说出来。
+ * 说得出来的用处只有一个 —— 历史中途追加一条 system 时（`session.create` / `session.resume` 的
+ * `systemPrompt`），位置保不住的那一面收不得。
+ *
+ * - `"in-place"`：这一面有一条 system 的消息位，按历史那个次序摆（chat 面的 `role: "system"`、
+ *   responses 面的 `{ role: "system" }` 条目）；
+ * - `"hoisted-to-top"`：这一族把 system 提到请求体顶层的字符串（messages 面：那一族 `messages` 里
+ *   只容 user / assistant，多条 system 用两个换行接起来）—— 位置因此保不住。
+ */
+export type SystemMessagePlacement = "in-place" | "hoisted-to-top";
+
+/**
  * 一份素材此刻出网的两种可能：这一台端点上已经有 `file_id`，或者现拼一段 base64。
  *
  * 交给族的那一层只认这两格，三个面各自往自己的段名上摆（chat 的 `file` / `image_url`、responses
@@ -100,6 +114,13 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   readonly endpointId: string | undefined;
   /** 这一族的路径（`/chat/completions` / `/responses` / `/messages`），由 `post` 拼在 `baseUrl` 后面 */
   protected abstract readonly facePath: string;
+  /**
+   * 这一面把 `role: "system"` 的消息摆在哪儿：原处，还是提到请求体顶层。
+   *
+   * 抽象、没有默认值：新来一面就得表态，而「不提走」这件事只有那一面的摆法说得准
+   *（chat 与 responses 的 `formatMessages` 各自把 system 摆在原位，messages 面提到顶层）。
+   */
+  abstract readonly systemMessages: SystemMessagePlacement;
   private readonly baseUrl: string;
   /**
    * 钥匙本身：`authorization` 那一条由 {@link wireHeaders} 拼，而 messages 面还要按另一个头名再放一次
@@ -276,6 +297,18 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     // 只把「哪一件事没成」用中文说在前面：后面那截是传输层的库或端点自己给的原话
     return new AgentError(code, `请求没发成：${status}${message}`, { cause: error });
   }
+}
+
+/**
+ * 这一台模型会不会把一条 `role: "system"` 的消息从它那个位置提走（{@link EndpointModel.systemMessages}）。
+ *
+ * 只在 sdk 这一层判：内核的 `ResolvedModel.model` 是 core 的 `Model`，那一层不认信封怎么摆；
+ * 认得出的只有本仓那几个面（`EndpointModel` 的子类），所以是 `instanceof` 这一次。
+ * 认不出的 `Model` 实现（sdk 之外造的替身）说不上来，这里给 `false` —— 它没有把 system 提走的
+ * 那一格实现，也就按原样发；真撞上某一家把它提走，那是一趟看得见的活动失败。
+ */
+export function hoistsSystemMessages(model: Model): boolean {
+  return model instanceof EndpointModel && model.systemMessages === "hoisted-to-top";
 }
 
 /**
