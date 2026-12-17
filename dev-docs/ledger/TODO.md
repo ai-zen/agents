@@ -12,6 +12,8 @@
 
 ## 一、人类拍板的产品待办
 
+> **2026-12-17：第 13 条（自动 reload 刷新：留开关还是收成一律自动）做完删。** 仓主裁：**做成一个可配置的开关** —— 就是今天那三档（`inner-loop-start` 出厂 / `outer-loop-start` / `off`），**不**收成一档一律自动。理由：工具定义中途变了也不再破前缀缓存（第 11 条），这一格的取舍只剩扫盘与重新装配的代价 —— 各项目不一样，该由人选档。**提交** `agents` `fde3f77d`：新增 `plugins/auto-refresh/autoRefreshCache.test.ts`（`+361`，**三条**、走 auto-refresh 的真路 —— 真 App ＋ 真来源 ＋ 真 `<cwd>/.agents/tools/*.mjs` ＋ 进程内替身模型记每趟请求）：① 出厂档：内循环开头那一刷换了工具，**两次请求的 `tools` 逐字节相同**、`sent` 没动、`told` 前移、历史多一条 hidden 的 `user`（`{kind:"system",label:"工具变更"}`，差额 `added`）；② `outer-loop-start`：同样只追加、`tools` 不动、同一件事只说一次；③ `off`：三次请求 `tools` 全同、没有新工具、没有那条消息、`{sent,told}` 整格没动。**反向验证**：把 `core/src/Agent.ts:1561` 的 `sentTools.map` 换成 `tools.map` → 新三条里 2 条变红（`off` 那条照旧绿，它本来就没有变化可发）。读数：`pnpm test` 退出 0（sdk 56 文件 286 条）、契约五张表逐条相同、`vslice`/`acp-smoke` 各连跑两次全绿、`cli` `pnpm test:all` 退出 0。**记一条时序事实**：`inner-loop-start` 那一刷挂在 `onInnerLoopStart`，而这一趟的 `messages`/`tools` 在派发钩子之前就拼好了 —— 所以差额消息是**下一趟**请求才带上（两档的 `tools` 都逐字节不动）。文书：`prd/14-settings.md` 表下加「2026-12-17 复裁：这一格留着」一段。另把两笔小账在册（未做）：`paths.configFile` 待收（第二节）、按项目说语言、删实体清各层默认项。
+
 > **2026-12-17：第 14 条（项目级 `settings.json`）做完删。** 仓主拍：**项目设置覆盖全局设置**；其余六格由 PM 定（施工单 `.ai-zen/pm-reports/project-settings-plan.md`）。**落点**：`<项目>/.ai-zen/settings.json`（与 MCP 的 `workspaceAiZen` 同目录）＋ 数据根 `<数据根>/v2/settings.json` **两层**，按格合并、**项目赢**、每一格都能被项目覆盖；两份各按 §18.5 处置（未知键**按文件各点名一次**；项目层坏文件 → 那一层全不生效、照数据根跑、点名、对该层写口拒写）；写口只碰目标那一层。**过程形状加法**（仓主授权 PM）：`settings.get` 入参多可选 `workspaceId`、出参每行多一格 `layer`（`workspace`/`user`/`default`）；`settings.set` 入参多可选 `layer`（缺省 `user`＝数据根）与 `workspaceId`（`workspace` 时必给）。**生效时机**：带项目的那一处读项目那份，没有项目语境（启动那一趟全局读）读数据根那份 —— 逐处点清见回报。**提交** `agents` `64c3b732`（28 文件 `+1179/−233`，含 `settings/project-settings.test.ts` 八条）。**读数**：`pnpm test` 退出 0（sdk 55 文件 283 条）；契约 snapshot 只多那两处（4 行 diff，其余 65 条未动）；`cli` `pnpm test:all` 退出 0、`vslice` 24 条、`acp-smoke` 11 阶、`send-smoke` 全绿。**文书改口**（PM）：`prd/14-settings.md`「只有一层」那一节改写为「两层：项目那一份覆盖数据根那一份」＋ 写明旧的；`TRD` §18.3 / §18.4 两处与 §18.6 那一句跟着改。**留几笔小账（PM 已裁）**：① `language` 可以被项目覆盖、但 `app.translator` 没有项目语境仍读数据根 → 「按项目说语言」另立一条；② 删实体时**不清项目那一份的**默认项（`defaultModel`/`defaultAgent` 留悬空引用）→ **不破「写口只碰目标那一层」那条边界**，另立一条「删实体时把各层里指着它的默认项清掉／改指」；③ `scripts/core-tools.mjs` 在 `b947a141` 上本来就红（那条 `the run did not finish`，stash 验过）→ 另立一条，不在这一笔；④ SDK 那两处类型拆分（`UnaryHand` 入参可选、`SettingRow` / `SettingRowWithLayer`）**维持现状**（线上 `layer` 必给、`cli` 一行没动），不为整齐再让 `cli` 跟一笔；⑤ 顺手加的 `Settings.forgetProject`（`Workspaces.remove` 调）**留着**，有用。
 
 > **2026-12-17 凌晨：第 2 条（宿主侧用命令行向具名会话投递消息）做完删。** 命令形状 `agents-host send --session <id|名字> [--priority high] [--source <标签>] [--idempotency-key <键>] -- <正文>`；落点 `packages/sdk/src/send/`（新子路径导出 `@ai-zen/agents-sdk/send`）＋ `packages/host/src/cli.ts` 的 `send` 分支。三种投不进去的情形分开判：先调一次 `session.list`（行不在＝**会话不在**；行在但 `alive: false`＝**没有活 agent**），**输入闸关着**由宿主在投递那一刻拒（`input-paused`）；按名字先匹配 id 再精确匹配名字，同名多个报错并点名那几个 id；宿主不在（无发现文件 / pid 不活 / 无令牌 / 连不上）就报错退出、**不拉起**。**`session.push` 的 `source` 从 `enum(session|background)` 放宽成自由标签**（契约快照只那一格变，其余 65 条一字不动；`sourceOf` 与那两档特殊值退场 —— PM 裁，依据本条目原文的 `--source cron`）。尺子 `scripts/send-smoke.mjs` 48 条；顺手两笔：`scripts/vslice.mjs` 不再写已无人读的 `config.json`、`packages/host/README.md` 命令清单更到六个子命令。文书：`TRD.md` §12「四个子命令」→「五个（补 `send`）」（`c2be0c27`）。提交 `agents` `562bb0c8` / `6f27c255` / `c9051606` / `30864ba9` / `38264d75` / `cf41799c`、`cli` `bcb44c6`（跟改两行：`src/session.ts` 的 `source` 放宽成 `string` ＋ 那条期望）。回报 `.ai-zen/pm-reports/host-send.md`。
@@ -70,20 +72,6 @@
 不许为了删除而删用例或真需要的分支，也不许为统一两处相似而新加一层抽象。
 
 **怎么算做完**：每处删除都说得清删了什么、为什么它不会再用到；结构上能指到「这件事现在只有一处实现」。上一轮（v3）清过的那一批清单在 `GRAVE.md` 附录里，不作数——它针对的是旧树。
-
-### 13.（已裁：**做成一个配置开关**）自动 reload 刷新：留开关还是收成「一律自动」
-
-**仓主 2026-12-17 裁：留这一格可配置的开关**（就是今天那三档 `inner-loop-start` / `outer-loop-start` / `off`，**不**收成一档一律自动）。
-要做的只有两件：① **量一遍「自动刷新对前缀缓存的影响为零」**（走 auto-refresh 那条真路，不是直接调 reassemble）；② 文书写明这一格留着。
-
-
-**等第 11 条落地之后再谈**（前缀缓存稳定 ＋ 增量工具定义消息都做到之后，reload 不再破缓存，刷新这一格的取舍才只剩「扫盘与重新装配的代价」）。
-
-**现在**：刷新时机已经是**一格可配置的设置** —— `plugins/auto-refresh` 登记的 `autoRefreshTools`，三档：`inner-loop-start`（出厂，每次请求之前）／`outer-loop-start`（每处理完一批输入）／`off`（不自动刷，只靠人点 reload）；不装那一颗，那一格就不在设置里（§18.2）。
-
-**要定的一件**：这两个都做完之后，刷新是**留这条可配置的开关**，还是**收成「一律自动刷新」**（去掉这一格设置）。判据是两样：扫盘＋装配的代价要不要按项目区分（大仓每次请求前扫一遍不便宜）、以及多一格设置值不值。
-
-**怎么算做完**：第 11 条落地后重新量一遍「自动刷新对前缀缓存的影响为零」；再按上一条判据拍，写进 `prd/14-settings.md` 或 `prd/15-tools.md` 该去的那一册（改口要写明旧的是什么）。
 
 
 ---
