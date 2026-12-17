@@ -112,6 +112,12 @@ function fakeHost(
   const asked: string[] = [];
   /** 递给 `session.push` 的那几份入参（入站那两条要看的） */
   const pushed: Record<string, unknown>[] = [];
+  /** 这一趟走过的 mutate 名（删一段、改名字那几条要看的） */
+  const mutates: string[] = [];
+  /** 递给 `session.rename` 的那几份入参 */
+  const renames: Record<string, unknown>[] = [];
+  /** `session.delete` 被叫上那一刻，这一段的流退了没有（先退订还是先删，看这一格） */
+  let endedWhenDeleted: boolean | undefined;
   let pushFrame: ((frame: unknown) => void) | undefined;
   let endStream: ((end: HostStreamEnd) => void) | undefined;
   let ended = false;
@@ -137,8 +143,51 @@ function fakeHost(
       throw new Error(`假宿主没有这一条 query：${path}`);
     },
     async mutate(path: string, input: unknown): Promise<unknown> {
+      mutates.push(path);
       if (path === "session.resume" || path === "session.close") {
         return { sessionId: (input as { sessionId: string }).sessionId };
+      }
+      if (path === "session.delete") {
+        endedWhenDeleted = ended;
+        // 幂等那一条：不存在的 id 也成功，四个数（`session/procedures.ts` 的出参）
+        return { messages: 2, assets: 1, inbox: 0, sessions: 1 };
+      }
+      if (path === "session.rename") {
+        const rename = input as { sessionId: string; name: string };
+        renames.push(rename);
+        // 宿主那一条的两道拒（`session/procedures.ts:391-400`）：空名字与不存在的会话
+        if (rename.sessionId !== "s1") {
+          throw new HostFailure("not-found", "session-missing", `会话「${rename.sessionId}」不在`, {
+            entity: "session",
+            sessionId: rename.sessionId,
+          });
+        }
+        const trimmed = rename.name.trim();
+        if (trimmed === "") {
+          throw new HostFailure(
+            "invalid-params",
+            "input-invalid",
+            `会话「${rename.sessionId}」改不了名字：给的名字是空的`,
+            { entity: "session", sessionId: rename.sessionId },
+          );
+        }
+        // 出参是整行（`sessionWireRowSchema`），不是只有名字那一格
+        return {
+          session: {
+            id: rename.sessionId,
+            workspaceId: "w1",
+            name: trimmed,
+            nameSource: "user",
+            pinned: false,
+            agentId: "default",
+            modelId: null,
+            thinkingLevel: null,
+            lineage: null,
+            createdAt: 1,
+            updatedAt: 2,
+            ext: {},
+          },
+        };
       }
       if (path === "asset.upload")
         return await uploadAsset(input as { base64: string; mime: string });
@@ -167,6 +216,13 @@ function fakeHost(
     link,
     asked,
     pushed,
+    mutates,
+    renames,
+    get endedWhenDeleted() {
+      return endedWhenDeleted;
+    },
+    /** 假的那一条更新流：`ended` 看得出这一层有没有退订 */
+    stream,
     push: (frame: unknown) => pushFrame?.(frame),
     end: (end: HostStreamEnd) => {
       ended = true;
@@ -895,5 +951,125 @@ describe("D7 那两片标准变体在线上", () => {
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
 
     expect(updatesNamed(wire, "session_info_update")).toHaveLength(2);
+  });
+});
+
+/** 发一条请求，交回它那一份答复（这几条要看的都是「方法通不通、失败落哪个码」） */
+async function request(wire: Wire, id: number, method: string, params: unknown) {
+  wire.send({ jsonrpc: "2.0", id, method, params });
+  return await wire.until(
+    (message) => ((message as { id?: unknown }).id === id ? message : undefined),
+    `${method} 的答复`,
+  );
+}
+
+describe("session/delete 与 session/set_title", () => {
+  it("initialize 的广告里多了 delete 与 title 两格（图那一格照旧在）", async () => {
+    const { initialized } = await connect(async () => undefined);
+    const result = (initialized as { result?: { capabilities?: Record<string, unknown> } }).result;
+    expect(result?.capabilities).toMatchObject({
+      session: { prompt: { image: {} }, delete: {}, title: {} },
+    });
+  });
+
+  it("session/delete：叫上宿主的 session.delete，答复是空的，这一段的流先退了", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/delete", { sessionId: "s1" });
+
+    expect(reply).toMatchObject({ result: {} });
+    expect(host.mutates).toEqual(["session.resume", "session.delete"]);
+    // 退订在前（照 `session/close` 的先例）：宿主删行那一刻这一段的流已经退了
+    expect(host.endedWhenDeleted).toBe(true);
+    expect(host.stream.ended).toBe(true);
+  });
+
+  it("session/delete：这一段在本地那几笔账也一并收了", async () => {
+    const { wire, host } = await connect(async () => undefined);
+    host.push(sessionFrame());
+    await until(() => updatesNamed(wire, "session_info_update").length === 1, "元数据到了");
+
+    await request(wire, 5, "session/delete", { sessionId: "s1" });
+    // 这一段的账清掉了：同一行再来时那一片元数据照发（没清就会被去重吃掉）
+    host.push(sessionFrame());
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "session_info_update")).toHaveLength(2);
+  });
+
+  it("session/set_title：叫上 session.rename，答复里是宿主存下来的那个名字", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/set_title", {
+      sessionId: "s1",
+      title: "  新的名字  ",
+    });
+
+    // 那一格是宿主 `trim()` 过的那个值（协议：客户端该显示它，而不是自己发过的那一份）
+    expect(reply).toMatchObject({ result: { title: "新的名字" } });
+    // 这一层不自己动那一句：请求里的那一份原样交给宿主
+    expect(host.renames).toEqual([{ sessionId: "s1", name: "  新的名字  " }]);
+  });
+
+  it("空标题：落 -32602，而且是宿主那一条判的（这一层不另判一遍）", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/set_title", { sessionId: "s1", title: "   " });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.renames).toHaveLength(1);
+  });
+
+  it("不存在的会话：落 -32002，带上那一段的 id", async () => {
+    const { wire } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/set_title", {
+      sessionId: "s9",
+      title: "新的名字",
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32002, data: { sessionId: "s9" } } });
+  });
+});
+
+describe("接不了的会话入参：明拒，不假装支持", () => {
+  it("session/new 带 additionalDirectories：-32602，一段会话都没建", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/new", {
+      cwd: "/tmp/project",
+      additionalDirectories: ["/tmp/other"],
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    // 只有 connect 那一次 `session.resume`；`workspace.ensure` / `session.create` 一条都没叫
+    expect(host.mutates).toEqual(["session.resume"]);
+  });
+
+  it("session/resume 带 additionalDirectories：同样 -32602，没走宿主", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/resume", {
+      sessionId: "s1",
+      cwd: "/tmp/project",
+      additionalDirectories: ["/tmp/other"],
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.mutates).toEqual(["session.resume"]);
+  });
+
+  it("session/resume 带 mcpServers：同样 -32602，没走宿主", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    const reply = await request(wire, 5, "session/resume", {
+      sessionId: "s1",
+      cwd: "/tmp/project",
+      mcpServers: [{ type: "stdio", name: "demo", command: "/usr/bin/demo", args: [], env: [] }],
+    });
+
+    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(host.mutates).toEqual(["session.resume"]);
   });
 });

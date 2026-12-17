@@ -20,6 +20,8 @@ import {
   type CancelSessionNotification,
   type CloseSessionRequest,
   type CloseSessionResponse,
+  type DeleteSessionRequest,
+  type DeleteSessionResponse,
   type Implementation,
   type InitializeRequest,
   type InitializeResponse,
@@ -31,6 +33,8 @@ import {
   type PromptResponse,
   type ResumeSessionRequest,
   type ResumeSessionResponse,
+  type SetSessionTitleRequest,
+  type SetSessionTitleResponse,
   type Stream,
   type UpdateSessionNotification,
 } from "@agentclientprotocol/sdk/experimental/v2";
@@ -151,6 +155,14 @@ export class AcpAgent {
         methods.agent.session.close,
         this.handled((params: CloseSessionRequest) => this.closeSession(params)),
       )
+      .onRequest(
+        methods.agent.session.delete,
+        this.handled((params: DeleteSessionRequest) => this.deleteSession(params)),
+      )
+      .onRequest(
+        methods.agent.session.setTitle,
+        this.handled((params: SetSessionTitleRequest) => this.setTitle(params)),
+      )
       // 取消是一条通知：没有答复可给，失败只能留在 stderr 上
       .onNotification(methods.agent.session.cancel, ({ params }) => this.cancel(params));
 
@@ -196,7 +208,9 @@ export class AcpAgent {
    * 实现出来。
    *
    * 那一格里的 `prompt.image: {}` 是图那一笔：不广告它，规矩的客户端连贴图入口都不给 —— 而这一层
-   * 是收的（`promptText` 把 image 块经 `asset.upload` 落成宿主的素材）。剩下的仍是基线那几条。
+   * 是收的（`promptText` 把 image 块经 `asset.upload` 落成宿主的素材）。`delete: {}` 与 `title: {}`
+   * 是那两条超出基线的方法（`session/delete` / `session/set_title`）：不广告它们，客户端里就没有
+   * 删一段、改个名字的入口。剩下的仍是基线那几条。
    *
    * 入参上读的是 `capabilities.elicitation.form` 那一格（今天是这条连接上唯一读的入参）：表单要不要
    * 走 `elicitation/create` 由它定，一条连接记一格就够（见 {@link elicitationForm}）。
@@ -210,7 +224,7 @@ export class AcpAgent {
     };
     return {
       protocolVersion: PROTOCOL_VERSION,
-      capabilities: { session: { prompt: { image: {} } } },
+      capabilities: { session: { prompt: { image: {} }, delete: {}, title: {} } },
       info,
     };
   }
@@ -236,8 +250,9 @@ export class AcpAgent {
   /**
    * 建一段会话：先把目录认成项目行，再在它下面建会话，最后挂上这一段的更新。
    * 订阅挂在答之前、并且等它真的挂上才答：答完之后才挂，这两步之间那几片就没有人收。
-   * `cwd` 是不是绝对路径由 schema 先卡过；这里只剩这一层自己的两条：不接 MCP 服务器、
-   * 不接 systemPrompt。`additionalDirectories` 不看 —— 一段会话只属于这一个目录。
+   * `cwd` 是不是绝对路径由 schema 先卡过；这里只剩这一层自己的几条：不接 MCP 服务器、
+   * 不接 `additionalDirectories`（一段会话只属于一个项目目录，接了却不看，客户端会以为根目录已经
+   * 加上了）、不接 systemPrompt。
    *
    * 挂不上就报错，不答一个 `sessionId`：答出去就等于交回一段没有流的会话，而对端要到「怎么等都没有
    * 更新」时才知道这件事（`unknown` 那一片得排在答复之后才有用，而答复与通知的先后不归这一层管）。
@@ -246,12 +261,7 @@ export class AcpAgent {
    * 而这一层照旧答一个 `sessionId` —— 编辑器里一段会话挂着，其实什么都不会再来。
    */
   private async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
-    const servers = params.mcpServers ?? [];
-    if (servers.length > 0) {
-      throw invalidParams(
-        `Cannot create a session: this host connects to no MCP servers, it cannot take the ${servers.length} it was given`,
-      );
-    }
+    refuseUnsupportedInputs(params, "create");
     if (params.systemPrompt !== undefined && params.systemPrompt !== null) {
       throw invalidParams("Cannot create a session: this host takes no systemPrompt");
     }
@@ -369,6 +379,8 @@ export class AcpAgent {
    * 于是反过来校一遍（见 {@link assertCwd}）。schema 不动：那一格本来就在，只是实现从此看它。
    */
   private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
+    // MCP 服务器与额外工作区根这两格：`new` 那一侧拒了，这一侧也拒同一句话
+    refuseUnsupportedInputs(params, "resume");
     const sessionId = params.sessionId;
     // 游标先认：不认得的那一个按协议拒 -32602，不换一个顶上、也不装作不重放（见 `replay.ts`）
     const replay = replayCursorOf(params.replayFrom);
@@ -489,6 +501,41 @@ export class AcpAgent {
     return {};
   }
 
+  /**
+   * 删掉一段：这一层先退订、把这一段的账收干净，再让宿主把行与历史删掉。
+   *
+   * 次序照 {@link closeSession} 的先例（自己动手的事先退订）：不退订的话，宿主删行那一刻这一段的流
+   * 会走 `streamEnded` —— 对端刚说完「删掉这一段」，紧接着又收到一片 `_session: null` 与一行
+   * 「lost its update stream」，说的都是它自己已经知道的事。
+   *
+   * 宿主的 `session.delete` 是幂等的（不存在的 id 也成功，回四个 0）；那一段还在不在由它答，
+   * 这一层不另判一道。这里会出什么错：退订排在前面，宿主那一条如果失败，这一段还在，而这条连接
+   * 上它已经没有流了 —— 对端拿到失败，再 `session/resume` 就重挂回来。
+   */
+  private async deleteSession(params: DeleteSessionRequest): Promise<DeleteSessionResponse> {
+    const sessionId = params.sessionId;
+    this.detach(sessionId);
+    coreProcedures["session.delete"].output.parse(
+      await this.host.mutate("session.delete", { sessionId }),
+    );
+    return {};
+  }
+
+  /**
+   * 给一段会话改名：直通宿主的 `session.rename`，答复里那一格是**宿主存下来的那个名字**（它先
+   * `trim()` 过，与请求里那一份未必逐字相同 —— 协议要的就是这个值，客户端该显示它而不是自己发过的
+   * 那一份）。
+   *
+   * 空名字与不存在的会话这一层不另判：`session.rename` 自己答 `invalid-params`（`failureOf` 折成
+   * `-32602`）与 `not-found`（折成 `-32002` 并带上 `data.sessionId`）—— 同一句判据两处写，迟早两样。
+   */
+  private async setTitle(params: SetSessionTitleRequest): Promise<SetSessionTitleResponse> {
+    const renamed = coreProcedures["session.rename"].output.parse(
+      await this.host.mutate("session.rename", { sessionId: params.sessionId, name: params.title }),
+    );
+    return { title: renamed.session.name };
+  }
+
   /** 取消这一轮：对端收回的是一条通知，失败只能留在 stderr 上 */
   private async cancel(params: CancelSessionNotification): Promise<void> {
     const sessionId = params.sessionId;
@@ -596,9 +643,7 @@ export class AcpAgent {
     const attached = this.streams.get(sessionId);
     // 只摘已经收场的那一条：这一段可能已经被 `attach()` 换成了新的一条
     if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
-    this.formAsks.forget(sessionId);
-    this.toolCallStates.forget(sessionId);
-    this.sessionInfos.forget(sessionId);
+    this.forgetSession(sessionId);
     writeStderr(
       end.kind === "completed"
         ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
@@ -623,9 +668,22 @@ export class AcpAgent {
   private detach(sessionId: string): void {
     this.streams.get(sessionId)?.stop();
     this.streams.delete(sessionId);
+    this.forgetSession(sessionId);
+  }
+
+  /**
+   * 这一段在本地的那几笔账，一处收干净：表单那几格、工具调用那几格、会话元数据那几格，以及重放
+   * 扣住而还没放行的片。
+   *
+   * 为什么收到一处：一条流收场（`streamEnded`）、退订关一段（`detach`）、删一段（`deleteSession`）
+   * 三件事都要把它们收掉 —— 各写一份的话，往后添一笔账就有一处漏，而漏了不会有任何报错。
+   */
+  private forgetSession(sessionId: string): void {
     this.formAsks.forget(sessionId);
     this.toolCallStates.forget(sessionId);
     this.sessionInfos.forget(sessionId);
+    // 扣住的片也一齐丢：这一段已经不在了（或者流收场了），它们没有去处
+    this.heldFrames.release(sessionId);
   }
 
   /**
@@ -858,6 +916,34 @@ async function translated(
   // `{ sessionId, update }` 外层整份留着：`sessionId` 是这一条通知落在哪一段上，别的格是扩展位
   const carrier = frame as Record<string, unknown>;
   return folded.map((one) => ({ ...carrier, update: one }) as unknown as UpdateSessionNotification);
+}
+
+/**
+ * `session/new` 与 `session/resume` 上那两格：客户端给的 MCP 服务器、额外工作区根。
+ *
+ * 两格都是「接了却不看」的那种假支持：这一台宿主一条 MCP 服务器都不接（`newSession` 与 `resume`
+ * 共用这一句），而一段会话只属于一个项目目录、没有多根 —— 不看就接下来，客户端会以为服务器连上了、
+ * 根目录加上了（`Dev` 那一侧的界面会照着它画），而实际上一件也没发生。两处同一句话，不另写第二份。
+ */
+function refuseUnsupportedInputs(
+  params: {
+    readonly mcpServers?: readonly unknown[] | null;
+    readonly additionalDirectories?: readonly unknown[] | null;
+  },
+  what: "create" | "resume",
+): void {
+  const servers = params.mcpServers ?? [];
+  if (servers.length > 0) {
+    throw invalidParams(
+      `Cannot ${what} a session: this host connects to no MCP servers, it cannot take the ${servers.length} it was given`,
+    );
+  }
+  const dirs = params.additionalDirectories ?? [];
+  if (dirs.length > 0) {
+    throw invalidParams(
+      `Cannot ${what} a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given ${dirs.length} additionalDirectories)`,
+    );
+  }
 }
 
 /** 帧里那一条更新：帧不是对象、或者没有 `update` 那一格时交回 `undefined` */
