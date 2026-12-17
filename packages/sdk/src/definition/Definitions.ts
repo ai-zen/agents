@@ -61,6 +61,28 @@ export type DefinitionsDeps = Pick<App, "paths" | "log" | "rows">;
  */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+/**
+ * 定义文件里核心自己认得的那几格：读的（`id` / `modelId` / `permissions` / `messages`）、写进去的
+ *（`custom` 与两个时间戳）、这一代的印记（`version`）、编辑器看得到的那两个名字格，加上 `function`
+ *（子代理那一域按它认这一条定义也是一把工具，`definition/fields.ts` 的 `subAgentFunctionOf`）。
+ *
+ * 模块认的那几格不在这里：它们由认领方说来（`app.rows.claims("definition")` 的 `fileKey` 顶上那一段），
+ * 这一份文件里因此一个模块的键名都不出现（§4.2）。
+ */
+const DEFINITION_FIELDS = [
+  "id",
+  "name",
+  "description",
+  "modelId",
+  "permissions",
+  "messages",
+  "function",
+  "custom",
+  "createdAt",
+  "updatedAt",
+  "version",
+] as const;
+
 /** 这个字符串能不能当一条定义的 id（也就是它的文件名） */
 export function isAgentId(id: string): boolean {
   return ID_PATTERN.test(id);
@@ -90,6 +112,12 @@ export class Definitions {
    */
   private entries = new Map<string, DefinitionEntry>();
 
+  /**
+   * 上一趟点名过的未知格，按文件：`<文件>` → 那一份里已经点过的格。同一份文件的同一个格只说一次
+   *（`refresh()` 在每一次会话唤醒时读同一个文件，每趟一句就等于没有，§18.3「一句刷满屏」）。
+   */
+  private unknownSaid = new Map<string, ReadonlySet<string>>();
+
   constructor(private readonly app: DefinitionsDeps) {}
 
   /**
@@ -100,7 +128,12 @@ export class Definitions {
    * 这里会出什么错：把目录读失败当成空目录，权限不对时定义会静默地一条都没有。
    */
   async load(): Promise<void> {
-    const reads = await readDir(this.app.paths.agentsDir, this.app.rows.claims("definition"), this.app.log);
+    const reads = await readDir(
+      this.app.paths.agentsDir,
+      this.app.rows.claims("definition"),
+      this.app.log,
+      this.unknownSaid,
+    );
     const entries = new Map<string, DefinitionEntry>();
     for (const read of reads) entries.set(read.definition.id, read);
     this.entries = entries;
@@ -137,6 +170,7 @@ export class Definitions {
       this.app.rows.claims("definition"),
       this.app.log,
       true,
+      this.unknownSaid,
     );
     if (read === undefined) {
       this.entries.delete(id);
@@ -297,6 +331,7 @@ async function readDir(
   dir: string,
   claims: readonly RowCells[],
   log: Log,
+  unknownSaid: Map<string, ReadonlySet<string>>,
 ): Promise<DefinitionEntry[]> {
   let names: string[];
   try {
@@ -309,10 +344,42 @@ async function readDir(
   const reads: DefinitionEntry[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(".json")) continue;
-    const read = await readOne(join(dir, name), claims, log);
+    const read = await readOne(join(dir, name), claims, log, false, unknownSaid);
     if (read !== undefined) reads.push(read);
   }
   return reads;
+}
+
+/**
+ * 这一份文件里谁也不认的那几格：不删、不改写，但点名一句（`TRD.md` §4.3 末句那一口径；设置的
+ * 未知键同一条，`settings/Settings.ts` 的 `reportUnknown`）。
+ *
+ * 认的是 {@link DEFINITION_FIELDS} 与认领方那几格（`fileKey` 点上那一段）。认领表里没装的模块，它
+ * 那一格这里也不认 —— 那正是 §4.2「不装哪个模块、它那几格就不存在」在文件上的样子。
+ *
+ * 同一个文件的同一个格只说一次：`refresh()` 在每一次会话唤醒时读同一个文件，每趟说一句就等于没有
+ *（§18.3「一句刷满屏」）。那一格从文件里没了就把它忘掉，之后再加回来会再说一次。
+ */
+function reportUnknownFields(
+  raw: Record<string, unknown>,
+  file: string,
+  claims: readonly RowCells[],
+  log: Log,
+  unknownSaid: Map<string, ReadonlySet<string>>,
+): void {
+  const known = new Set<string>([
+    ...DEFINITION_FIELDS,
+    ...claims
+      .map((cells) => cells.fileKey?.split(".")[0])
+      .filter((key): key is string => key !== undefined),
+  ]);
+  const keys = Object.keys(raw).filter((key) => !known.has(key));
+  const previous = unknownSaid.get(file) ?? new Set<string>();
+  for (const key of keys) {
+    if (previous.has(key)) continue;
+    log.warn(`Cannot read ${key} of "${file}": unknown field, ignored`);
+  }
+  unknownSaid.set(file, new Set(keys));
 }
 
 /**
@@ -338,13 +405,15 @@ async function readDir(
  * 的事实，不是「没有这一条」。
  *
  * 那一袋扩展格由 `definitionExtOf` 按认领表读（入参 `claims`）：这一份文件里因此一个模块的键名都
- * 不出现，而不装哪个模块、它那一格就真的不在（§4.2）。
+ * 不出现，而不装哪个模块、它那一格就真的不在（§4.2）。谁也不认的那几格由 {@link reportUnknownFields}
+ * 点一句名（不删、不改写：这仍然是一份读得进去的文件）。
  */
 async function readOne(
   file: string,
   claims: readonly RowCells[],
   log: Log,
   missingIsSilent = false,
+  unknownSaid: Map<string, ReadonlySet<string>> = new Map(),
 ): Promise<DefinitionEntry | undefined> {
   let parsed: unknown;
   try {
@@ -388,6 +457,7 @@ async function readOne(
     return undefined;
   }
   const id = name;
+  reportUnknownFields(raw, file, claims, log, unknownSaid);
   const row: AgentDefinitionRow = {
     id,
     modelId: textOf(raw.modelId) ?? null,

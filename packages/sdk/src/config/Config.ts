@@ -98,7 +98,7 @@ export interface ConfigModel {
  * 住在库里（`Store` 的 `endpoints` 那一组），出厂清单里该家端点写了 `true`（今天只有 deepseek）。
  * **缺省是 `false`**：格子里没写就是「这台端点不认 Files API」，不是「先猜它认、不成再退」——
  * 猜错的那一趟会把一份字节上传到一个不存在的 `/files` 上。多写的键不报错也不生效，认不出的一格
- * 记一行（`readEndpoint`）。
+ * 记一行（`reportUnknown`）。
  */
 export interface ConfigEndpoint {
   readonly id: string;
@@ -151,6 +151,10 @@ export class Config {
   private models = new Map<string, ConfigModel>();
   private endpoints = new Map<string, ConfigEndpoint>();
   private imageModelsValue: readonly ConfigImageModel[] = [];
+  /**
+   * 上一趟点过名的那些未知格（`models/<id>/<格>` 这样的键，见 {@link reportUnknown}）：同一格不重复说。
+   */
+  private unknownSaid: ReadonlySet<string> = new Set();
 
   /**
    * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）：三份实体的清单由它
@@ -179,23 +183,75 @@ export class Config {
    * 盘上被手改的东西不自己进来：要到下一次启动或下一次显式 `reload()`。
    */
   async reload(): Promise<void> {
+    const modelRows = mergedModels(this.store, this.seed);
+    const endpointRows = mergedEndpoints(this.store, this.seed);
+    const imageModelRows = mergedImageModels(this.store, this.seed);
+
     const models = new Map<string, ConfigModel>();
-    for (const item of mergedModels(this.store, this.seed)) {
+    for (const item of modelRows) {
       const model = readModel(item, this.log);
       if (model !== undefined) models.set(model.id, model);
     }
 
     const endpoints = new Map<string, ConfigEndpoint>();
-    for (const [at, item] of mergedEndpoints(this.store, this.seed).entries()) {
-      const endpoint = readEndpoint(item, at, this.log);
+    for (const item of endpointRows) {
+      const endpoint = readEndpoint(item, this.log);
       if (endpoint !== undefined) endpoints.set(endpoint.id, endpoint);
     }
 
     this.models = models;
     this.endpoints = endpoints;
-    this.imageModelsValue = mergedImageModels(this.store, this.seed)
+    this.imageModelsValue = imageModelRows
       .map((item) => readImageModel(item, this.log))
       .filter((model): model is ConfigImageModel => model !== undefined);
+
+    // 三组条目里谁也不认的那几格：这一趟读进来的这一份点名一次
+    this.reportUnknown(endpointRows, modelRows, imageModelRows);
+  }
+
+  /**
+   * 三组实体里谁也不认的那几格：不删、不改用，但点名一句（`TRD.md` §4.3 末句那一口径；设置的未知键
+   * 同一条，`settings/Settings.ts` 的 `reportUnknown`）。句子说是哪一组第几条、哪一个 id 的哪一格 ——
+   * 只写「有一个未知格」的话，用户在一条长清单上找不到它。
+   *
+   * 同一个格只说一次：`reload()` 挂在每一台启动与每一次 `workspace.reload` 上，同一格每趟说一句就
+   * 等于没有（§18.3「一句刷满屏」）。那一格从清单里没了就把它忘掉，之后再加回来会再说一次。
+   *
+   * 这里会出什么错：把一张「认得的格」清单写得太窄（运行期不解析、可清单里本来就有的那几格，例如
+   * `primary` 与 `description`）—— 那样出厂那几十条模型会在每一次启动时各报一句，真写错的那一格就
+   * 淹在里头。
+   */
+  private reportUnknown(
+    endpointRows: readonly Readonly<Record<string, unknown>>[],
+    modelRows: readonly Readonly<Record<string, unknown>>[],
+    imageModelRows: readonly Readonly<Record<string, unknown>>[],
+  ): void {
+    const said = new Set<string>();
+    this.reportUnknownOf("endpoints", endpointRows, ENDPOINT_FIELDS, said);
+    this.reportUnknownOf("models", modelRows, MODEL_FIELDS, said);
+    this.reportUnknownOf("imageModels", imageModelRows, IMAGE_MODEL_FIELDS, said);
+    this.unknownSaid = said;
+  }
+
+  /** 一组实体的条目逐条过一遍（`said` 收这一趟见到的格，下一趟据此不重复说） */
+  private reportUnknownOf(
+    group: ConfigGroup,
+    rows: readonly Readonly<Record<string, unknown>>[],
+    known: readonly string[],
+    said: Set<string>,
+  ): void {
+    for (const [at, raw] of rows.entries()) {
+      const id = textOf(raw.id);
+      // 没有 id 的那一行整条不用（`readModel` 那三个读法同一判据），它那几格也就没有名字可点
+      if (id === undefined) continue;
+      for (const key of Object.keys(raw)) {
+        if (known.includes(key)) continue;
+        const cell = `${group}/${id}/${key}`;
+        said.add(cell);
+        if (this.unknownSaid.has(cell)) continue;
+        this.log.warn(`Cannot read ${group}[${at}].${key} of "${id}": unknown field, ignored`);
+      }
+    }
   }
 
   /**
@@ -315,6 +371,9 @@ function positiveOf(value: unknown): number | undefined {
   return value;
 }
 
+/** 三组实体的名字：`Store` 上那三格，也是未知格那一句里的前半句 */
+type ConfigGroup = "endpoints" | "models" | "imageModels";
+
 /** 端点那一行认得的那几格：`readEndpoint` 全部读它们；多出来的键是未知格，丢掉并记一行 */
 const ENDPOINT_FIELDS = [
   "id",
@@ -327,17 +386,43 @@ const ENDPOINT_FIELDS = [
   "providerSessionHeader",
 ] as const;
 
+/**
+ * `models` 那一行认得的那几格：`readModel` 读的那几格，加上清单里本来就写着、运行期不解析的两格
+ *（`primary` 是「这一台端点的首要模型」，`config/endpoints.ts` 按它落 `defaultModel`；`description`
+ * 是那一行的说明，出网不带它）。那两格不算未知格：认不认得看的是「这一份数据形状里有没有它」。
+ */
+const MODEL_FIELDS = [
+  "id",
+  "name",
+  "endpointId",
+  "modelName",
+  "family",
+  "vision",
+  "reasoningLevels",
+  "defaultParams",
+  "contextWindow",
+  "maxOutputTokens",
+  "reasoningVisibility",
+  "primary",
+  "description",
+] as const;
+
+/** 同上，图片模型那一行（`custom` 是「这一行归谁」，`config/models.ts` 的删与改按它判） */
+const IMAGE_MODEL_FIELDS = [
+  "id",
+  "name",
+  "endpointId",
+  "modelName",
+  "defaultSize",
+  "defaultQuality",
+  "custom",
+] as const;
+
 /** 一个端点条目；`apiKey` 允许是空串（本机端点常常不要钥匙），`baseUrl` 不行 */
-function readEndpoint(value: unknown, at: number, log: Log): ConfigEndpoint | undefined {
+function readEndpoint(value: unknown, log: Log): ConfigEndpoint | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
-  // 认不出的键：丢掉并记一行（`TRD.md §4.3` 末句那份口径：未知格不报错也不生效，但要看得见）。
-  // 记的是哪一条哪一格 —— 只写「有一个未知格」的话，用户在一条长端点上找不到它。
-  for (const key of Object.keys(raw)) {
-    if ((ENDPOINT_FIELDS as readonly string[]).includes(key)) continue;
-    log.warn(`Cannot read endpoints[${at}].${key} of "${id}": unknown field, ignored`);
-  }
   const providerSessionHeader = endpointSessionHeaderOf(raw.providerSessionHeader, id, log);
   return {
     id,
@@ -391,11 +476,7 @@ function endpointHeadersOf(
  * 现取 —— 写坏的时候宁可一个字节都不多带，也不要拿 `"true"`/`"x-opencode-session"` 这种半截
  * 名字去当请求头的键（fetch 会当场抛，而错误句子与配置毫无关系）。
  */
-function endpointSessionHeaderOf(
-  value: unknown,
-  endpointId: string,
-  log: Log,
-): string | undefined {
+function endpointSessionHeaderOf(value: unknown, endpointId: string, log: Log): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value === "" ? undefined : value;
   log.warn(
