@@ -219,7 +219,7 @@
 | §13-1 每域 0~2 条 | 用例只证明「人会做错、且错了没人发现」 | 20 个 `*.test.ts`、90 条 `it(`；`mcp` 一个域五个文件（`McpConfig` / `McpConnections` / `McpTaskBridge` / `mcpTools` / `procedures`）、`server-client` 五个文件 | 不符 | 预算不成立：`mcp` 与 `server-client` 各自远超 2 条（第四节第 9 条） |
 | §13-2 不设覆盖率门槛 | — | 没有任何覆盖率配置（`grep -rn coverage package.json packages/*/package.json` 零命中） | 符合 | — |
 | §13-3 抽样｜不写三类断言 | 不写接线、不写「校验会抛错」、不写规则本身 | 抽样到的三处反例：`app/Plugin.test.ts` 三条盯的是接线（`install` / `pipeline` / `routes` / `provide` 都通）；`link/errors.test.ts` 断的是规则本身（码表与源码的对应）；全仓 `toThrow` 九处 | 不符 | 三类今天都在写（这一行是抽样结论，没有逐条读 90 条用例） |
-| §13-4 必须有跨进程真流程 | 起宿主、连上、发一句话、收到流 | 用例里没有起真宿主的：`server/trpc.test.ts` 用内存 transport；跨进程那套在 `scripts/` 的尺子（`vslice.mjs` / `core-tools.mjs` / `acp-smoke.mjs`）里 | 不符 | 真流程在尺子里，不在这 90 条用例里 |
+| §13-4 必须有跨进程真流程 | 起宿主、连上、发一句话、收到流 | 用例里没有起真宿主的：`server/trpc.test.ts` 用内存 transport；跨进程那套在 `scripts/` 的尺子（`vslice.mjs` / `acp-smoke.mjs`（原来那一支 `core-tools.mjs` 2026-12-17 删了））里 | 不符 | 真流程在尺子里，不在这 90 条用例里 |
 
 ### §14 实施顺序（4 条）
 
