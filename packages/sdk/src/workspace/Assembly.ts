@@ -240,7 +240,6 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   return { tools, allowed: { allow: allowed }, report };
 }
 
-
 /**
  * 一条拒因写成日志里那一句话：五种来路各自说清是哪一格说了不许。
  *
