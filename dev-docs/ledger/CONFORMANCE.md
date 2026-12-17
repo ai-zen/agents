@@ -513,6 +513,8 @@
 
 **读数**：`pnpm test` 退出 0（sdk 57 文件 291 条，起点 56/286）；契约五张表逐条相同；`vslice` 二十四段、`acp-smoke` 十一阶、`cli` `pnpm test:all` 全过；三条都做了反向验证。
 
+**两笔跟补**（同日）：`c7d89a56` —— **`sub-agents/*.json` 里谁也不认的格也点名一次**（与助手定义同一句话、同一张认领表；读法从 `Definitions.ts` 搬进 `definition/fields.ts` 两处共用，`scanSubAgentDir` 多一格 `unknownSaid`，每层各自持一份、`reload` 之后重扫不重复说；用例第三条 ＋ 反向验证）；`7887c993` —— 删掉两个用例台面里没人读的 `models[].tools` 字面值（`resolveModel.ts:394` 写着 `tools` 一律 true，`models/` / `config/` / `factory/` 里没有代码读它，那两行 stderr 噪声随之没了）。之后 sdk **57 文件 292 条**。
+
 **记一条已知的代价**（§4.3-6 那一行再补）：**没装 `handoff` / `guard` 的宿主会点名 `agents/default.json` 里的 `tokenThresholds`** —— 那是「不装那一颗就没有它那一格」（§18.2 / §4.2）的正当代价，真宿主装了那两颗所以不响。**不改代码**。
 
 ---
