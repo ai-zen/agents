@@ -21,7 +21,16 @@ export default defineConfig({
     // 只写临时数据根、假模型是 devDependency，不靠仓库外的任何东西；但它 spawn 的
     // `packages/relay/dist/cli.js` 与 `packages/host/dist/cli.js` 要已经 build 过 —— 根 `pnpm test` 的
     // build 链（build-relay → build-sdk → build-host）先把这三包编出来，所以在那儿能跑。
-    include: ["src/**/*.test.ts", "test/integration.test.ts", "test/e2e-relay.test.ts"],
+    //
+    // `test/e2e-acp.test.ts`（ACP 的三条真机：一轮工具调用 ＋ 图片来回 ＋ 一次 resume 重放）同一个
+    // 档：只走 stdio 与回环、数据根是临时的、假模型是那个同一个 devDependency；它 spawn 的是
+    // `packages/host/dist/cli.js`（`acp` 子进程与它后面那台 `serve`），同样要那一趟 build 先做完。
+    include: [
+      "src/**/*.test.ts",
+      "test/integration.test.ts",
+      "test/e2e-relay.test.ts",
+      "test/e2e-acp.test.ts",
+    ],
     isolate: false,
   },
 });
