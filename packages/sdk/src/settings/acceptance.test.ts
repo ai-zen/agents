@@ -253,7 +253,7 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
   it("`models.text.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
     const { app, settingsWrite } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
       endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
-      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
+      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
     });
 
     await coreHandlers(app)["models.text.delete"]({ id: "m" }, { app });
@@ -268,7 +268,7 @@ describe("五格默认项的引用校验（`TRD.md` §18.4）", () => {
   it("指着一个不在的模型 / 图片模型 / 助手定义：拒（说清是哪一格），设置一个字没写", async () => {
     const { app, settingsWrite } = await testbed("", [], {
       endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
-      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false, tools: true }],
+      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
       imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
     });
     const handlers = settingsHandlers(app);

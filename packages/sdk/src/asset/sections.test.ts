@@ -47,7 +47,7 @@ afterEach(async () => {
 const CONFIG = {
   version: 2,
   endpoints: [{ id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
-  models: [{ id: "m", endpointId: "ep", modelName: "m", vision: true, tools: false, family: "chat-completions" }],
+  models: [{ id: "m", endpointId: "ep", modelName: "m", vision: true, family: "chat-completions" }],
 };
 
 /** 一份真台面：临时数据根、真根、真素材域、真定义（出厂那一条放行全部工具） */
