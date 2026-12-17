@@ -116,8 +116,16 @@ export interface MisusedVerb {
   (...args: never[]): never;
 }
 
-/** 查与改那一档：给一份入参，等一个出参 */
-export type UnaryHand<P extends Procedure> = (input: InputOf<P>) => Promise<OutputOf<P>>;
+/**
+ * 查与改那一档：给一份入参，等一个出参。
+ *
+ * 入参那一格**收得下 `undefined`** 的时候（`z.optional` 过的入参 —— 今天只有 `settings.get` 那一格），
+ * 参数就写可选：一个参数都不传与传 `undefined` 在 schema 上是同一件事，而写成「必给一个参数」会让
+ * 一个参数都不传的调用方（`cli` 的 `api["settings.get"].query()`）当场编不过 —— 那本来是合法的调用。
+ */
+export type UnaryHand<P extends Procedure> = undefined extends InputOf<P>
+  ? (input?: InputOf<P>) => Promise<OutputOf<P>>
+  : (input: InputOf<P>) => Promise<OutputOf<P>>;
 
 /**
  * 订阅那一档：挂上之后一片一片交回，收场叫一次 `onEnd`，交回一个能停下的把手。

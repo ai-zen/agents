@@ -87,7 +87,8 @@ export class InspectFileTool implements Tool {
 
       // 明细超限时只交回概况加一句说明，不落盘：文件规模已经超出可处理的范围，
       // 落一份几百万行的明细只是把一份读不完的东西写到另一个地方
-      const limit = this.deps.settings.maxToolOutput;
+      // 上限按这一次调用所在那个目录那一层读（`TRD.md` §18：项目 → 数据根 → 默认）
+      const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
       const payload = JSON.stringify({ ...summary, colCountMap: result.colCountMap });
       if (payload.length > limit) {
         return JSON.stringify({

@@ -833,8 +833,9 @@ export class Sessions {
    * - `modelId`：这一段自己的模型覆盖（三级解析的第一级）；不给就是 `null`（跟随定义/全局）；
    * - `lineage`：谁开的这一段。`null`（缺省）是用户建的；给一个会话 id 就是那段会话开的子会话。
    *   它只影响装配（`child` 那一支的手上没有 `create_session`），不在这里拦任何调用；
-   * - `agentId`：跑这一段的助手。不给就取设置里那条默认助手（`settings.defaultAgent`，那条定义真的
-   *   在才算，见 {@link agentOf}）；那一格空着、或者它指的那条定义不在（手改 `config.json` 才
+   * - `agentId`：跑这一段的助手。不给就取设置里那条默认助手（按这一段所属那个项目那一层合成：
+   *   项目那一份 → 数据根那一份 → 默认，见 {@link agentOf}；那条定义真的
+   *   在才算）；那一格空着、或者它指的那条定义不在（手改 `settings.json` 才
    *   会出现，写面已经校过）时退回占位 id，建会话不因此失败 —— 占位 id 在盘上没有文件，唤醒时按
    *   「定义不在」处置：空提示词、权限 `DENY_ALL`；
    * 模块认领的那几格**不在这里的参数里**：建行时按认领方给的缺省各写一整袋（{@link seededExt}），
@@ -853,7 +854,8 @@ export class Sessions {
   }): SessionRow {
     // 这一格先定下来：模型解析的第二级就是「这条定义绑的那台」，两处要是各取一次，行上那个 id
     // 与解析用的是哪条定义会分家
-    const agent = this.agentOf(input.agentId);
+    const agent = this.agentOf(input.agentId, input.workspaceId);
+    const scope = this.app.settings.scoped({ workspaceId: input.workspaceId });
     const resolved = this.pickModel({
       sessionModelId: input.modelId ?? null,
       // 占位 id 不进这一级：它盘上本来就没有文件，拿它去解析只会得到一句 `agent-missing`，一段
@@ -864,6 +866,8 @@ export class Sessions {
       // 新行上那一格落成 null（跟随定义），所以这一次解析不带档位。也不给 `providerSessionId`：
       // 这一行的 id 还没生成，而且交回来的模型实例到这里只用得上 `modelId`（真正出网的那一台在唤醒时造）
       sessionThinkingLevel: null,
+      // 第三级（`defaultModel`）按这个项目那一层合成：项目那一份设了它，这一段就按它落行
+      settings: scope,
     });
     const at = this.app.clock.now();
     const row: SessionRow = {
@@ -980,12 +984,18 @@ export class Sessions {
    * 空串按「没给」处置（`textOf` 与配置那几格同一个读法）：`session.create` 的入参是裸的
    * `z.string()`，客户端把「没选助手」写成 `""` 与干脆不写是同一件事，而一个空串 id 落到行上
    * 只会得到一段必然空提示词的会话。
+   * 默认助手这一格按**这一段所属那个项目**那一层查（`TRD.md` §18：项目 → 数据根 → 默认）：项目那一份
+   * 写着 `defaultAgent` 就用它。那一层在 `session.create` 与 `openPeerSession` 两处先读过（建行是同步
+   * 的，读盘不是）：没读过的项目按数据根那一层算。
    */
-  private agentOf(named: string | undefined): { agentId: string; placeholder: boolean } {
+  private agentOf(
+    named: string | undefined,
+    workspaceId: string,
+  ): { agentId: string; placeholder: boolean } {
     const asked = textOf(named);
     if (asked !== undefined) return { agentId: asked, placeholder: false };
 
-    const configured = this.app.settings.defaultAgent;
+    const configured = this.app.settings.scoped({ workspaceId }).defaultAgent;
     if (configured !== null && this.app.definitions.get(configured) !== undefined) {
       return { agentId: configured, placeholder: false };
     }
@@ -1039,6 +1049,9 @@ export class Sessions {
       (this.app.definitions.get(opener.agentId) === undefined ? undefined : opener.agentId);
 
     let row: SessionRow;
+    // 这个项目那一层的设置先读一遍：`create` 那一趟要按它取默认助手与 `defaultModel`（建行是同步的，
+    // 读盘不是 —— `TRD.md` §18 的「这一次的处境」）
+    await this.app.settings.forWorkspace(opener.workspaceId);
     try {
       row = this.create({
         workspaceId: opener.workspaceId,
@@ -1341,13 +1354,17 @@ export class Sessions {
    * 执行体可赋（`wake` 里那个 `catch` 会把它摘掉），跳过它。
    */
   async applyInterruptStrategies(): Promise<number> {
-    const strategies = this.app.settings.interruptStrategies();
     let applied = 0;
     for (const [id, live] of this.live) {
       // 那一段没装起来（装配失败、还没来得及摘）：没有 agent 可赋，跳过。这一趟要走过整张表，
       // 因此不给 `what` —— 报在这里就是一段会话一行同一个原因
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
+      // 每一项按**它自己所属那个项目**那一层现读：一次写入只改了其中一层，其余几段读到的是它们那一层
+      // 合成出来的值（`TRD.md` §18：同一台宿主几个项目并行，各读各的那一份）
+      const row = this.row(id);
+      if (row === undefined) continue;
+      const strategies = (await this.app.settings.forWorkspace(row.workspaceId)).interruptStrategies();
       session.agent.abortedMessageStrategy = strategies.message;
       session.agent.abortedToolRoundStrategy = strategies.toolRound;
       applied += 1;
@@ -1382,6 +1399,8 @@ export class Sessions {
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
       const workspace = await this.app.workspaces.open(row.workspaceId);
+      // 重装这一趟也把项目那一份设置现读一遍：装配出来的那几把工具按它取输出上限（`TRD.md` §18）
+      await this.app.settings.forWorkspace(row.workspaceId);
       // 模型用执行体上正握着的那一台：重装工具不该顺手把模型也换掉（换模型是 `setModel` 那一条）
       const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
       session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
@@ -1523,6 +1542,10 @@ export class Sessions {
      * 只读这一条，坏文件的影响面就落在正用它的那一段。
      */
     await this.app.definitions.refresh(row.agentId);
+    // 项目那一份设置（`<项目>/.ai-zen/settings.json`）这一趟现读一遍：这一段会话这一趟要读的每一格
+    // （中断策略、默认项、装配出来的那几把工具的输出上限）都按它合成（`TRD.md` §18）。文件不在就是
+    // 没有这一层 —— 不建、也不报错，读到的只是数据根那一份
+    await this.app.settings.forWorkspace(row.workspaceId);
     const resolved = this.pickModel({
       sessionModelId: row.modelId,
       // 行上那一格就是这一段会话的档位（null = 跟随定义，于是 `params` 里不放这一格）
@@ -1530,6 +1553,8 @@ export class Sessions {
       // 出网标识：一段会话一串，跨重启不变（旧版 `AgentRuntime.assemble` 给的也是会话 id，
       // `reference/.../runtime/AgentRuntime.ts:645`）。端点声明了 `providerSessionHeader` 时它才出去
       providerSessionId: id,
+      // 第三级（`defaultModel`）按这个项目那一层合成
+      settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
     });
     const workspace = await this.app.workspaces.open(row.workspaceId);
     const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
@@ -1725,8 +1750,14 @@ export class Sessions {
         { entity: "session", sessionId: id },
       );
     }
-    const model = this.pickModel({ sessionModelId: row.modelId, providerSessionId: id }).model;
+    const model = this.pickModel({
+      sessionModelId: row.modelId,
+      providerSessionId: id,
+      settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
+    }).model;
     const workspace = await this.app.workspaces.open(row.workspaceId);
+    // 诊断也按这个项目那一层合成：报告里那几把工具与真正装上的那一份必须是同一件事
+    await this.app.settings.forWorkspace(row.workspaceId);
     return workspace.assembly(this.assemblyRequest(row, model)).report;
   }
 

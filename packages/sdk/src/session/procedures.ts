@@ -363,7 +363,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 这里会出什么错：不判项目那一格，列表按 workspaceId 分组时这一行永远查不出来；
      * 先建行再解析模型，失败之后那半行留在库里重试就成了两段。
      */
-    "session.create": ({ workspaceId, agentId }) => {
+    "session.create": async ({ workspaceId, agentId }) => {
       if (app.workspaces.row(workspaceId) === undefined) {
         throw new HostError(
           "not-found",
@@ -372,6 +372,9 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
           { entity: "workspace", workspaceId },
         );
       }
+      // 这个项目那一层的设置先读一遍（`TRD.md` §18）：`Sessions.create` 是同步的，它要按那一层定
+      // 默认助手与 `defaultModel`，而读盘不是同步的
+      await app.settings.forWorkspace(workspaceId);
       return {
         session: sessionWireRowOf(
           app.rows.claims("session"),

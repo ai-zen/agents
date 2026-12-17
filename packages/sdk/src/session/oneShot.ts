@@ -114,7 +114,9 @@ export async function runOneShot(
 
   // 模型与参数：三级解析只有 `resolveModel` 一处实现。一次性会话没有会话行，第一级（行上的覆盖）
   // 这一次不给 —— 不是「给了 null」，是这条路没有那一格
-  const resolved = resolveModel(app, { agentId: request.agentId });
+  // 设置按**这个目录那一层**合成（`TRD.md` §18）：这条路不建项目行，读的是 `<cwd>/.ai-zen/settings.json`
+  const settings = await app.settings.forCwd(cwd);
+  const resolved = resolveModel(app, { agentId: request.agentId, settings });
 
   // 装配按目录一份，而装配要的候选由各来源发现之后才有：先让它们把这个目录认一遍
   await discoverSources(app, cwd);
@@ -128,7 +130,7 @@ export async function runOneShot(
 
   // 中断策略三项与一段会话同一个读数（`Session` 的构造里也是这一处）：配置写着保留，这一台就把
   // 被中断的那半截留在记忆里 —— 它跑完就散，那半截只在这一次的返回值里
-  const strategies = app.settings.interruptStrategies();
+  const strategies = settings.interruptStrategies();
   const agent = new Agent({
     model: resolved.model,
     params: resolved.params,

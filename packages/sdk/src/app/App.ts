@@ -386,6 +386,9 @@ export class App {
       this.paths.settingsFile,
       this.log,
       (undo) => this.record(undo),
+      // 项目那一份按 `workspaces` 的 `cwd` 取（`<项目>/.ai-zen/settings.json`）：设置这一域不认识项目，
+      // 只认这一格 —— 认不出的项目 id 交回 `undefined`，它据此报 `not-found`
+      (workspaceId) => this.workspaces.row(workspaceId)?.cwd,
     );
     registerCoreSettings(this.settings, this.seed.config);
     // 配置域只认库里那三组与注入的出厂清单（偏好那半边归 `settings`，那一格已经立起来了）

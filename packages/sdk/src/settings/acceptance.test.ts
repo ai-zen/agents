@@ -106,7 +106,7 @@ describe("设置这一域装进一台真根", () => {
       "defaultImageModel",
       "namingModel",
     ]);
-    // 没改过：值就是登记里那个默认（出厂那一份）
+    // 没改过：值就是登记里那个默认（出厂那一份）；两份文件都没写这一格 → 来自 `default`
     const language = settings.find((row) => row.key === "language");
     expect(language).toEqual({
       key: "language",
@@ -115,6 +115,7 @@ describe("设置这一域装进一台真根", () => {
       default: "en",
       label: "宿主自己说的每一句话用哪一种语言",
       value: "en",
+      layer: "default",
     });
     expect(app.settings.read<string>("language")).toBe("en");
   });

@@ -42,17 +42,21 @@ export {
 export type { EndpointRow, ImageModelRow, ModelRow } from "./models/records.js";
 /**
  * 设置那一域（`TRD.md` §18）：那一份设置对象、它的登记与两条过程。`Settings` 是根上 `app.settings`
- * 那一格；`SettingEntry` 是模块在 `install` 里登记自己那一格时给的五样。
+ * 那一格；`SettingEntry` 是模块在 `install` 里登记自己那一格时给的五样；`SettingsScope` 是某个项目
+ * 那一层的合成（项目 → 数据根 → 默认），`SettingsView` 是两者共用的读口。
  */
-export { Settings } from "./settings/Settings.js";
+export { Settings, SettingsScope } from "./settings/Settings.js";
 export type {
   InterruptStrategies,
   SettingEntry,
+  SettingLayer,
   SettingRow,
+  SettingRowWithLayer,
   SettingType,
   SettingsFile,
+  SettingsView,
 } from "./settings/Settings.js";
-export { settingsFileAt } from "./settings/file.js";
+export { projectSettingsFile, settingsFileAt } from "./settings/file.js";
 export { settingsHandlers, settingsProcedures } from "./settings/procedures.js";
 /**
  * 出厂清单的**默认实现**（`TRD.md §12`）：只给装配方用 —— `packages/host` 的 `assemble` 把它交给

@@ -542,7 +542,7 @@ export class ReadMcpResourceTool implements Tool {
       const sections = await Promise.all(
         contents.map((item) => resourceSection(item, this.deps, media)),
       );
-      return await contentOf(READ_MCP_RESOURCE_TOOL, sections, result, this.deps);
+      return await contentOf(READ_MCP_RESOURCE_TOOL, sections, result, media);
     } catch (cause) {
       return `❌ Failed to read resource "${uri}": ${describe(cause)}`;
     }
@@ -564,7 +564,7 @@ async function callResultToContent(
   const contents = (raw as { content?: unknown[] } | null)?.content ?? [];
   // `Promise.all` 保序：文本与媒体的相对位置不变
   const sections = await Promise.all(contents.map((block) => toMessageSection(block, deps, media)));
-  return await contentOf(CALL_MCP_TOOL, sections, raw, deps);
+  return await contentOf(CALL_MCP_TOOL, sections, raw, media);
 }
 
 /**
@@ -578,6 +578,11 @@ interface MediaContext {
   readonly model: ModelDeclaration | undefined;
   readonly endpoint: ConfigEndpoint | undefined;
   readonly providerSessionId: string | undefined;
+  /**
+   * 这一次调用回给模型的正文上限（字符数）：按**调用所在那个目录**那一层读（`TRD.md` §18：项目 → 数据根
+   * → 默认）。一趟调用只读一次，同一次里的两块文本用的是同一个数
+   */
+  readonly limit: number;
 }
 
 /** 当前这次调用该按哪个模型、哪台端点处理媒体（`ctx.agent.model` 与配置现读，不抄进工具实例） */
@@ -587,6 +592,8 @@ function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
     // 判据只有一处（`config/Config.ts` 的 `endpointOf`）：不给、或者配置里没有那一台，就是不知道
     endpoint: endpointOf(deps.config, ctx.agent?.model?.endpointId),
     providerSessionId: ctx.sessionId,
+    // 上限按调用所在那个目录那一层合成：一个项目把自己那一格调大，不影响同一台宿主上的另一个项目
+    limit: deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput,
   };
 }
 
@@ -756,9 +763,8 @@ interface McpCallOutput {
 async function protectCallOutput(
   tool: string,
   output: McpCallOutput,
-  deps: McpToolDeps,
+  limit: number,
 ): Promise<AgentNS.ToolResult> {
-  const limit = deps.settings.maxToolOutput;
   const { sections, fullText, chars, isError } = output;
 
   const guarded = await guardOutput({
@@ -819,7 +825,7 @@ async function contentOf(
   tool: string,
   sections: readonly AgentNS.MessageContentSection[],
   raw: unknown,
-  deps: McpToolDeps,
+  media: MediaContext,
 ): Promise<AgentNS.ToolResult> {
   const isError = Boolean((raw as { isError?: boolean } | null)?.isError);
 
@@ -833,7 +839,7 @@ async function contentOf(
         chars: json.length,
         isError,
       },
-      deps,
+      media.limit,
     );
   }
 
@@ -843,7 +849,7 @@ async function contentOf(
   const fullText = textSections.map((section) => section.text).join("\n");
   const chars = textSections.reduce((total, section) => total + section.text.length, 0);
 
-  return await protectCallOutput(tool, { sections, fullText, chars, isError }, deps);
+  return await protectCallOutput(tool, { sections, fullText, chars, isError }, media.limit);
 }
 
 /**

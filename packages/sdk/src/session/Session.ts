@@ -27,10 +27,11 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
  * 这里会出什么错：在会话层另起一趟「一条一条跑下去」的循环（两处同时取件，一起写 `messages`）；
  * 或者在这里存一份消息 / 队列副本，那两份从存下来的那一刻起就开始过期。
  *
- * `config` 在依赖里、不在构造参数里：中断策略那三格是**全局配置值**，不是这一段会话解析出来的事实
- * （`model` / `params` / `tools` 那三格是，它们每一段都不一样）。造执行体那一刻从 `Config` 现读
- * 一次（`interruptStrategies()`），此后由 `Sessions.applyInterruptStrategies()` 在写配置那一刻就地
- * 赋到活物身上 —— 两处读的都是设置那一份（`app.settings`），这里不存第二份快照。
+ * `config` 在依赖里、不在构造参数里：中断策略那三格是**设置里的值**，不是这一段会话解析出来的事实
+ * （`model` / `params` / `tools` 那三格是，它们每一段都不一样）。造执行体那一刻从设置现读一次
+ * （`interruptStrategies()`）—— 读的是**这一段会话所属那个项目**那一层的合成结果（项目那一份 →
+ * 数据根那一份 → 默认，见 `TRD.md` §18）；此后由 `Sessions.applyInterruptStrategies()` 在写设置那一刻
+ * 就地赋到活物身上。两处读的都是设置那一域（`app.settings`），这里不存第二份快照。
  */
 export type SessionDeps = Pick<
   App,
@@ -108,12 +109,15 @@ export class Session {
      */
     sentTools: readonly ToolDeclaration[],
   ) {
-    // 中断策略三项从配置现读一次（`Config.interruptStrategies()`，读的是盘上那一份的活本）：
+    // 中断策略三项从设置现读一次（读的是**这一段会话所属那个项目**那一层的合成结果：项目那一份 →
+    // 数据根那一份 → 登记里的默认，见 `TRD.md` §18）：
     // 不传的话内核停在它自己的缺省上 —— `drop` / `fill`（`AgentContext.ts:88`、`:91`），
     // 而出厂值是 `keep` / `fill`，于是「配置写着保留、跑起来把那半截丢掉」，这一片修的就是它。
     // 之后改配置不必重建执行体：`Sessions.applyInterruptStrategies()` 就地改这三格，
     // 内核每一批取件的开头现读它们（`Agent.ts:1386` 那一次 `repair()`，读在 `:1443-1446`）。
-    const strategies = app.settings.interruptStrategies();
+    // 项目那一层在 `Sessions.bootstrap` 那一趟先读过（`forWorkspace`），这里按目录取的就是那一份。
+    const cwd = this.workspaceCwd();
+    const strategies = app.settings.scoped({ cwd }).interruptStrategies();
     this.agent = new Agent({
       model,
       params,
@@ -135,7 +139,7 @@ export class Session {
       lifetime: "resident",
       // 工具调用那一刻的现场由内核现读这两格：身份是这一段会话，目录是它挂的那个项目
       sessionId: id,
-      cwd: this.workspaceCwd(),
+      cwd,
       abortedMessageStrategy: strategies.message,
       abortedToolRoundStrategy: strategies.toolRound,
       abortedToolRoundReason: strategies.toolRoundReason,

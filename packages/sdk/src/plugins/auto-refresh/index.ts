@@ -66,14 +66,16 @@ export const autoRefresh: Plugin = {
 
     // 内循环开始（每一次请求之前）：`innerLoopStart` 是内核那一档 `onInnerLoopStart`
     app.pipeline("innerLoopStart").use(async (ctx, next) => {
-      if (tierOf() === "inner-loop-start") await refreshOne(app, refresher, ctx.agent);
+      const tier = await tierOf(ctx.agent);
+      if (tier === "inner-loop-start") await refreshOne(app, refresher, ctx.agent);
       // 不返回判决：这一档能拒（内核把非 `undefined` 当拒绝），而刷新不是判据 —— 放行交给下一道
       return await next();
     });
 
     // 外循环开始（这一批事件的开头）：`outerLoopStart` 是内核那一档 `onOuterLoopStart`
     app.pipeline("outerLoopStart").use(async (ctx, next) => {
-      if (tierOf() === "outer-loop-start") await refreshOne(app, refresher, ctx.agent);
+      const tier = await tierOf(ctx.agent);
+      if (tier === "outer-loop-start") await refreshOne(app, refresher, ctx.agent);
       return await next();
     });
   },
@@ -132,12 +134,24 @@ async function refreshOne(
 }
 
 /**
- * 现读档位的那一格：每一趟派发读一次（`app.settings.read`）。
+ * 现读档位的那一格：每一趟派发读一次，按**这一段会话所属那个项目**那一层合成（`TRD.md` §18）。
+ *
+ * 为什么每一趟派发都读一遍盘（`forWorkspace`）：档位本来就是一格「手改文件就变」的东西（文件头的
+ * 那段注释已经写明它只能在 `settings.json` 里改）。一个项目把档位改成 `off`，同一台宿主上的另一个
+ * 项目不用跟着换 —— 两者各读各的那一份；没有项目语境（一次性执行体、行已经不在）读的是数据根那一层。
  *
  * 这一格里没有归一、也没有回落：值不合法时那一格按登记里的默认生效、并点名一次，那是设置那一域的
- * 事（`settings/Settings.ts`）；这里拿到的永远是一档。改完档位不必重启宿主 —— 每一笔写入都会把那份
- * 文件重读一遍。
+ * 事（`settings/Settings.ts`）；这里拿到的永远是一档。改完档位不必重启宿主 —— 写入那一趟把那一份文件
+ * 重读一遍，而这里每次派发又读一次。
  */
-function tierReader(app: Pick<App, "settings">): () => AutoRefreshTier {
-  return () => app.settings.read<AutoRefreshTier>(AUTO_REFRESH_CELL);
+function tierReader(
+  app: Pick<App, "settings" | "sessions">,
+): (agent: Agent) => Promise<AutoRefreshTier> {
+  return async (agent: Agent) => {
+    const sessionId = agent.sessionId;
+    const workspaceId = sessionId === undefined ? undefined : app.sessions.row(sessionId)?.workspaceId;
+    const view =
+      workspaceId === undefined ? app.settings : await app.settings.forWorkspace(workspaceId);
+    return view.read<AutoRefreshTier>(AUTO_REFRESH_CELL);
+  };
 }

@@ -32,7 +32,7 @@ export function subAgentTool(app: App, sub: SubAgent): Tool {
       parameters: sub.function.parameters as unknown as AgentToolLazy["parameters"],
     },
     messages: sub.messages,
-    buildAgent: (_args, ctx) => {
+    buildAgent: async (_args, ctx) => {
       const parent = ctx.agent;
       // 自己绑了模型的那一支由 `modelById` 现造一台：出网标识也跟着另起一串（`resolveModel` 里没给就
       // 现造）—— 子代理带的是自己那份上下文，拿父会话那一串去报请求，服务方的路由与前缀缓存都会
@@ -52,7 +52,7 @@ export function subAgentTool(app: App, sub: SubAgent): Tool {
         shape: "subagent",
       });
 
-      const strategies = app.settings.interruptStrategies();
+      const strategies = app.settings.scoped({ cwd: ctx.cwd }).interruptStrategies();
       const child = new Agent({
         id: sub.id,
         model,

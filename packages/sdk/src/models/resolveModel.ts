@@ -22,6 +22,7 @@ import { type ConfigModel } from "../config/Config.js";
 import { newProviderSessionId } from "./clientInfo.js";
 import { HostError } from "../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
+import type { SettingsView } from "../settings/Settings.js";
 
 export type ModelDeps = Pick<App, "config" | "settings" | "definitions" | "assets" | "log" | "fetch">;
 
@@ -45,6 +46,12 @@ export interface ModelRequest {
    * `options.providerSessionId ?? newProviderSessionId()`。
    */
   readonly providerSessionId?: string;
+  /**
+   * 这一次解析所处的处境：第三级（`defaultModel`）按它读 —— 有项目语境的给那一段会话所属项目那一层
+   * 的合成结果（`settings.scoped(...)`），没有的（自验脚本、没有会话的两条路）不给，读的是数据根那
+   * 一份（`TRD.md` §18：项目那一份能覆盖全部格，项目赢）。
+   */
+  readonly settings?: SettingsView;
 }
 
 export interface ResolvedModel {
@@ -92,7 +99,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     );
   }
 
-  const fallback = app.settings.defaultModel;
+  const fallback = (request.settings ?? app.settings).defaultModel;
   if (fallback !== null) {
     return at(app, `配置里的 defaultModel`, fallback, thinkingLevel, request.providerSessionId);
   }

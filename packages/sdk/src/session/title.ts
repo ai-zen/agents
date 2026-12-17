@@ -98,11 +98,12 @@ export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleO
 
 /**
  * 该不该自动起名：开关开着、名字是占位的、还是那个时刻串，且用户本人只说过一句。
- * 开关读的是配置的活本（`Config.autoTitle`），所以 `config.update` 之后下一条会话就不用再说一遍。
+ * 开关按**这一段会话所属那个项目**那一层读（`TRD.md` §18：项目 → 数据根 → 默认）：项目那一份关掉了
+ * 自动起名，那一个项目里新开的会话就不自动起名；改完那一格之后下一条会话就不用再说一遍。
  */
 function due(app: TitleDeps, row: SessionRow): boolean {
-  // 关掉这一格就不发那次请求。只认 `false`：缺格的老配置按出厂的样子跑（判据在 `Config.autoTitle`）
-  if (!app.settings.autoTitle) return false;
+  // 关掉这一格就不发那次请求
+  if (!app.settings.scoped({ workspaceId: row.workspaceId }).autoTitle) return false;
   if (row.nameSource !== "default") return false;
   // 占位名就是建行那一刻的时刻串；名字已经被人换过的话，这一格对不上，也就不该再动它
   if (row.name !== new Date(row.createdAt).toISOString()) return false;
@@ -128,13 +129,15 @@ function due(app: TitleDeps, row: SessionRow): boolean {
 async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
   // 哪一台模型起这个名：配置里点名了就用它（旧版 `auto-name.ts:179` 的 `namingModel ?? defaultModel`），
   // 没点名就按三级解析（行上那台 > 全局默认）。两处都用同一个读口造模型与参数。
-  const naming = app.settings.namingModel;
+  // 这两格都按**这一段会话所属那个项目**那一层合成：项目那一份可以自己点名起名用的模型
+  const settings = app.settings.scoped({ workspaceId: row.workspaceId });
+  const naming = settings.namingModel;
   // 出网标识带的是被起名的那一段的 id：起名也是这段会话的事，与它的 Agent 用同一串 —— 服务方那一侧
   // 看到的是同一段上下文的附带请求，能命中同一份前缀缓存（旧版 `host/src/modules/session/auto-name.ts:186-198`
   // 给 `createClient` 的就是 `sessionId`）
   const resolved =
     naming === null
-      ? resolveModel(app, { sessionModelId: row.modelId, providerSessionId: row.id })
+      ? resolveModel(app, { sessionModelId: row.modelId, providerSessionId: row.id, settings })
       : modelById(app, naming, "配置里的 namingModel", null, row.id);
   const model = resolved.model;
   // 非流式那一趟只有三个面自己有（`EndpointModel.complete`）。`resolveModel` 造出来的都是那三个面，

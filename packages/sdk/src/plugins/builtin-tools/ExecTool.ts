@@ -59,10 +59,12 @@ export class ExecTool implements Tool {
       signal: ctx.signal,
     });
     const result = await run.result;
+    // 上限按**这一次调用所在那个目录**那一层读（`TRD.md` §18：项目 → 数据根 → 默认）：把根上那一份
+    // 存在构造参数里的话，同一个目录里两个项目会各读各的另一个数
     return await commandOutputContent({
       tool: "exec",
       result,
-      limit: this.deps.settings.maxToolOutput,
+      limit: this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput,
     });
   }
 }

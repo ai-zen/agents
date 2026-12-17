@@ -15,7 +15,7 @@ import { Workspace } from "./Workspace.js";
  */
 export type WorkspacesDeps = Pick<
   App,
-  "store" | "sessions" | "sources" | "has" | "workspaces" | "events" | "clock" | "log"
+  "store" | "sessions" | "sources" | "has" | "workspaces" | "events" | "clock" | "log" | "settings"
 >;
 
 /**
@@ -143,6 +143,7 @@ export class Workspaces {
    * 那几行会留成孤儿；或者自己另写一份会话删除，两处对「先杀活物再划账」的顺序迟早不一样。
    */
   async remove(id: string): Promise<RemovedWorkspace> {
+    const cwd = this.row(id)?.cwd;
     const sessions = this.app.store.sessions.listByWorkspace(id).map((row) => row.id);
     let messages = 0;
     let inbox = 0;
@@ -154,6 +155,9 @@ export class Workspaces {
     this.app.store.workspaces.delete(id);
     // 项目没了，它那个活物也不该留着：下一次同名目录被认回来时是另一段
     this.live.delete(id);
+    // 设置那一层也一样（`<项目>/.ai-zen/settings.json` 那一份）：盘上的文件不动，摘的只是这一台宿主
+    // 手上的缓存 —— 同一个目录之后再被认成项目时重新读一遍
+    if (cwd !== undefined) this.app.settings.forgetProject(cwd);
     // 一条事实：一个项目没了，连带没掉几段会话。叫在删之后：听见这一声的人再读 `row(id)` 得到的是
     // 「没有这一行」，而那几段会话各自已经报过 `session.removed`
     emitFact(this.app.events, {

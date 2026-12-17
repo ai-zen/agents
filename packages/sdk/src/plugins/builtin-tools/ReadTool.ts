@@ -59,7 +59,7 @@ export class ReadTool implements Tool {
         if (stats.size > READ_LIMIT) return tooLarge(filePath, stats.size);
         const content = await readFile(filePath, "utf-8");
         const statsLine = `The file has ${countLines(content)} lines and ${content.length} characters. `;
-        return await this.guard(content, statsLine);
+        return await this.guard(content, statsLine, ctx);
       }
 
       // 有范围就按行切：先数一遍行数，再只读落在范围内的那几行，整份不落内存
@@ -75,6 +75,7 @@ export class ReadTool implements Tool {
       return await this.guard(
         sliced,
         `The file has ${total.lines} lines and ${total.chars} characters. `,
+        ctx,
       );
     } catch (cause) {
       return describe(cause);
@@ -84,9 +85,12 @@ export class ReadTool implements Tool {
   /**
    * 输出保护：超过上限时只警告、不落盘。落一份几百 KiB 的文件没有意义 —— 要的是那几行，
    * 而模型手里已经有 `range` 这一个入口。
+   *
+   * 上限按**这一次调用所在那个目录**那一层读（`TRD.md` §18：项目 → 数据根 → 默认）：一个项目把自己的
+   * 上限调大，不影响同一台宿主上的另一个项目。
    */
-  private async guard(text: string, statsLine: string): Promise<string> {
-    const limit = this.deps.settings.maxToolOutput;
+  private async guard(text: string, statsLine: string, ctx: ToolCallContext): Promise<string> {
+    const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
     return await guardOutput({
       tool: "read",
       content: text,

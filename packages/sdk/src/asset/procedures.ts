@@ -122,6 +122,8 @@ async function endpointOfSession(
       sessionModelId: row.modelId,
       sessionThinkingLevel: row.thinkingLevel,
       agentId: row.agentId,
+      // 第三级（`defaultModel`）按这一段所属那个项目那一层合成（`TRD.md` §18）
+      settings: app.settings.scoped({ workspaceId: row.workspaceId }),
     });
     return endpointOf(app.config, resolved.model.endpointId);
   } catch {

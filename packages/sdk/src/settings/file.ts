@@ -9,9 +9,20 @@
  * 一份读不出来的设置，用户下一次启动会看到按默认跑。
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { SettingsFile } from "./Settings.js";
+
+/**
+ * 一个项目那一份 `settings.json` 在哪儿：`<项目>/.ai-zen/settings.json`。
+ *
+ * 与 MCP 的 `workspaceAiZen` 那一层同一个目录（`plugins/mcp/discover.ts`）：项目自己的东西都放在
+ * `<项目>/.ai-zen/` 下面，用户要改两样时找的是同一个地方。**这一格只算路径**：文件不在就是没有
+ * 这一层，谁都不建它（`Settings` 那一域读到空串就按「项目没改过任何一格」算）。
+ */
+export function projectSettingsFile(cwd: string): string {
+  return join(cwd, ".ai-zen", "settings.json");
+}
 
 export function settingsFileAt(path: string): SettingsFile {
   return {

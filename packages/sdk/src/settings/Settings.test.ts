@@ -58,11 +58,18 @@ describe("内置设置对象", () => {
     expect(() => settings.read("nobodyRegisteredThis")).toThrow(/没有主人/);
   });
 
-  it("登记表交回的是五样加现在的值（界面照它长出来）", async () => {
+  it("登记表交回的是五样加现在的值与它来自哪一层（界面照它长出来）", async () => {
     const { settings } = settingsOn('{\n  "language": "zh"\n}\n');
     await settings.load();
     expect(settings.rows()).toEqual([
-      { key: "autoTitle", type: "boolean", default: false, label: "自动起名", value: false },
+      {
+        key: "autoTitle",
+        type: "boolean",
+        default: false,
+        label: "自动起名",
+        value: false,
+        layer: "default",
+      },
       {
         key: "language",
         type: "string",
@@ -70,6 +77,7 @@ describe("内置设置对象", () => {
         default: "en",
         label: "语言",
         value: "zh",
+        layer: "user",
       },
     ]);
   });

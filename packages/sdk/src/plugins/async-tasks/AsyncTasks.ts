@@ -103,8 +103,9 @@ export class AsyncTasks {
         const body = await commandOutputContent({
           tool: ASYNC_EXEC_TOOL,
           result,
-          // 上限现读：用户改完配置，此后回来的结果按新的那一份折（不在构造时抄一份）
-          limit: this.app.settings.maxToolOutput,
+          // 上限现读，而且按**启这一条时所在那个目录**那一层合成（`TRD.md` §18：项目 → 数据根 → 默认）：
+          // 用户改完配置，此后回来的结果按新的那一份折（不在构造时抄一份）
+          limit: this.app.settings.scoped({ cwd }).maxToolOutput,
         });
         await this.deliver({
           sessionId,

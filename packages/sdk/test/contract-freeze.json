@@ -294,13 +294,13 @@
       },
       "settings.get": {
         "kind": "query",
-        "input": "void",
-        "output": "object{settings:array<object{choices?:enum(agents|imageModels|models),default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+        "input": "optional<object{workspaceId?:string}>",
+        "output": "object{settings:array<object{choices?:enum(agents|imageModels|models),default:unknown,key:string,label:string,layer:enum(default|user|workspace),range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
       },
       "settings.set": {
         "kind": "mutation",
-        "input": "object{key:string,value:unknown[custom]}",
-        "output": "object{settings:array<object{choices?:enum(agents|imageModels|models),default:unknown,key:string,label:string,range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
+        "input": "object{key:string,layer?:enum(user|workspace),value:unknown[custom],workspaceId?:string}",
+        "output": "object{settings:array<object{choices?:enum(agents|imageModels|models),default:unknown,key:string,label:string,layer:enum(default|user|workspace),range?:object{max?:number,min?:number},type:enum(boolean|number|string),value:unknown,values?:array<string>}>}"
       },
       "workspace.ensure": {
         "kind": "mutation",
