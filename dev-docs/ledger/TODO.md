@@ -43,13 +43,6 @@
 **要变成**：删实体时把**各层**（数据根 ＋ 每个项目）里指着它的默认项清掉或改指（照今天数据根那一份同一手法）。
 **怎么算做完**：用例一条（项目层写着某模型为默认 → 删那条模型 → 项目那一份里那一格被清／改指）；`pnpm test` 与 `cli` 绿。
 
-### 18.（小）`paths.configFile` 没有读者了，收掉
-
-**现在**：`Config` 不再读 `config.json`（设置第三期），`AppDeps.config` / `ConfigFile` 也退了；唯一还在取 `Paths.configFile` 的是 `cli` 四份用例台面
-（`src/server-client/host.test.ts:467`、`src/__tests__/e2e.test.ts:107`、`src/session.test.ts:776`、`src/stdio.test.ts:292`）—— 都拿 `dirname(pathsFor(dataRoot).configFile)` 当「`v2` 那一层」的简写。
-**要变成**：那四处改成显式的目录口（那一层由 `host/paths.ts` 的 `pathsFor` 交出来），然后删掉 `Paths.configFile` 这一格。
-**怎么算做完**：`grep -rn configFile packages/sdk/src packages/host/src cli/src` 零命中，两仓用例绿。
-
 ---
 
 ## 二、客户端仓（`cli`）的开口项
@@ -63,5 +56,5 @@
 - **`AppConfig` 那一份人可编辑文件的键还没人认领** —— **2026-12-16：认领那半收口了，同一天又换了形状**（`agents` `9b43745f`）：`config.json` 的顶层键现在有认领机制（`app/Rows.ts` 的 `RowEntity` 多一种 `"config"`；第一颗认领方 `plugins/auto-refresh/cells.ts`，那一格是刷新的时机；`Config.patch()` 落盘前逐格问 `checkFile`；读的时候点名未知顶层键；`grep -rn autoRefreshTools packages/sdk/src/config/` 零命中）。**同一天仓主裁了新形状**（`TRD.md` §18「设置」、`prd/14-settings.md`）：`config.json` 改 `settings.json`、一份内置设置对象 + 一张登记表（键 / 类型 / 默认 / 取值集合 / 一句人话）+ 一条通用写口（`settings.get` / `settings.set`），模型 / 端点 / 图片模型搬出配置域进 `Store`。认领那三格（键 / 谁认的 / 写盘前那一判）就是那条登记的雏形；按 §18 实施之后 `Rows` 那张表回到它本来的两种（会话行、定义行）。**下一步不是「再补认领」，是按 §18 分期实施。**
 - **客户端那一侧要开一格钟** —— **2026-12-16 收口**（`agents` `35121cd5` / `cli` `5155983`）：那一格钟整条客户端路都收得住 —— `connectHost`（`HostClientOptions.now`，缺省 `Date.now` 是**默认实现**不是兜底）→ `linkHost`（`HostLinkOptions.now`，原样交给两处 `dialOnce`）→ `cli` 的连接口（`OpenHostOptions.now`，两处 `connectHostApi`）。用例台面各发一格：`sdk/test/bed.ts` 的 `bedClock` 与 `cli/src/test-support/clock.ts` 的 `benchClock`（`now` 与 `wait` 绑成一个对象 —— 塞一格不动的钟这种接法在类型上不存在；十五个用例文件里各写一遍的 `until` 收成一处）。缝里剩的：`cli/src/host-status.ts` 的探活不带钟（没有消费者会传，按「不为对称加一格」没做）。
 - **设置域三期已收（2026-12-16）**：`TRD.md` §18 与 `prd/14-settings.md` 那一刀分三期落完 —— **第一期**（`agents` `cd4f8a7e` … `d679d93d`、`cli` `ba12048` / `fe5f3fa`）：`app.settings` 域、内置设置对象、登记表、`settings.json`（JSONC、只改一格、未知键点名一次）、坏文件按默认跑并点名，`cli` 那套手写逐格界面与 32 条词条一起删；**第二期**（`agents` `19ccaa75` … `682327e1`、`cli` `051fbca`）：模型 / 端点 / 图片模型进 `Store` 三组、出厂清单留在 `sdk/src/factory/`、列表读口把两份合成一份、`models.*` 十四只、`SettingRow.choices`、12 条 `config.*` 与 `config.get` 退场（核心表 64 条）；**第三期**（`agents` `ef0bb996` … `c3efe995`、`cli` `e9be6b3`）：`config/normalize.ts` 整份删、`bootstrap.ts` 不再播种 / 恢复 / 同步 `config.json`、`Config` 不再读它（`document` / `read()` / `reportUnknownFields()` / `CORE_CONFIG_FIELDS` / `refuseForeign` 退场），空数据根起宿主之后盘上没有 `config.json`。**老数据根 `config.json` 的迁移判为不做**（`prd/01-decisions.md` 1.9 那一行用户决策：迁移或识别旧数据不做；仓主 2026-12-16 选 A）—— 那份文件不读、不迁、不动，代价是里面用户自建的端点 / 模型此后产品看不见。**还剩两笔**：未知格那一半（`models` / `imageModels` 的条目内与定义那一份仍静默，见 `CONFORMANCE.md` §4.3-6 那一行的第五格）、`paths.configFile` 没有读者（下一条）。施工单与裁定记录在 `.ai-zen/pm-reports/phase-plan.md`。
-- **`paths.configFile` 今天没有读者**（2026-12-16 第三期收口时判「留着」）：`Config` 不再读 `config.json`（`AppDeps.config` 与 `ConfigFile` 一并退场），仍在取它的只有 `cli` 四份用例台面 —— `src/server-client/host.test.ts:467`、`src/__tests__/e2e.test.ts:107`、`src/session.test.ts:776`、`src/stdio.test.ts:292`，四处都拿 `dirname(pathsFor(dataRoot).configFile)` 当「`v2` 那一层」的简写。**要变成**：那四处改成显式的目录口（那一层由 `host/paths.ts` 的 `pathsFor` 交出来），然后 `Paths.configFile` 这一格删掉。**怎么算做完**：`grep -rn configFile` 在 `packages/sdk/src`、`packages/host/src`、`cli/src` 三处零命中，两仓用例绿。改 `cli` 那四份台面时一起收。
+- **`paths.configFile` —— 2026-12-17 收口**：那一格删了（`agents` `8010c37b` 删 `Paths.configFile` 那一格，`cli` `9d985f7` 把四份用例台面改成用 `pathsFor(dataRoot).generationDir` 那个显式目录口）；`grep -rn configFile` 在 `agents` 的 `packages/sdk/src` / `packages/host/src` 与 `cli/src` 三处零命中。顺带：`config.json` 还剩 33 处命中已归好类（出厂 `seed.config` 仍在用 9 处、历史来历 15 处、用例台面 5 处、说法跟不上代码 4 处）。
 
