@@ -212,7 +212,7 @@ describe("图片段上的那三个本地格", () => {
     const input = sessionProcedures["session.push"].input.parse({ sessionId: row.id, content: asked });
     await sessionHandlers(app)["session.push"](input, { app });
 
-    const landed = app.store.messages.listBySession(row.id).find((message) => message.role === "user");
+    const landed = app.store.sessionMessages.listBySession(row.id).find((message) => message.role === "user");
     expect(landed?.content).toEqual(asked);
   }, 30_000);
 });

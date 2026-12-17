@@ -691,7 +691,7 @@ export async function* sessionUpdates(
    *
    * 这一片读的是**库里那几行**（`Session.inboxEntries`，与 `session.inbox` 同一个换算），所以不能
    * 在事件里同步读：清空那两条路上内核事件排在写库之前 —— `Session.clearInbox` 是
-   * `agent.clearInbox()` 在前、`store.inbox.clear()` 在后，`kill()` 也是 `agent.kill()` 在前 ——
+   * `agent.clearInbox()` 在前、`store.sessionInbox.clear()` 在后，`kill()` 也是 `agent.kill()` 在前 ——
    * 同步读会读到清空之前那一份，客户端于是收到一片「还是那几条」，然后再也没有下一片来改口。
    *
    * 挪到一个宏任务之后（`setImmediate`，不是微任务）：这一趟里内核所有的同步反应都先出去 ——

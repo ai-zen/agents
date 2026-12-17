@@ -247,7 +247,7 @@ async function bench(): Promise<Bench> {
 
 /** 一段会话此刻在库里的那几行（按序） */
 function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.messages.listBySession(sessionId);
+  return app.store.sessionMessages.listBySession(sessionId);
 }
 
 /** 库里那几条记忆消息（来源那一格认它：注入只这一处，交接之后也只在新那一份里有一条） */

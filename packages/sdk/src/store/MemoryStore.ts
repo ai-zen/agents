@@ -14,9 +14,9 @@ import type {
   ImageModelsStore,
   ModelsStore,
   InboxEntry,
-  InboxStore,
+  SessionInboxStore,
   MessageRow,
-  MessagesStore,
+  SessionMessagesStore,
   NoticesStore,
   SearchStore,
   SessionToolsStore,
@@ -138,7 +138,7 @@ export class MemoryStore implements Store {
     },
   };
 
-  readonly messages: MessagesStore = {
+  readonly sessionMessages: SessionMessagesStore = {
     upsert: (sessionId, message) => {
       const known = this.messageRows.has(message.id);
       this.messageRows.set(message.id, { sessionId, message });
@@ -220,7 +220,7 @@ export class MemoryStore implements Store {
     },
   };
 
-  readonly inbox: InboxStore = {
+  readonly sessionInbox: SessionInboxStore = {
     insert: (sessionId, entry) => {
       const list = this.inboxRows.get(sessionId);
       if (list === undefined) {

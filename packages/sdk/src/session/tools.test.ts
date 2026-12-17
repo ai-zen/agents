@@ -279,7 +279,7 @@ async function boot(app: App): Promise<void> {
 
 /** 一段会话此刻在库里的那几行（按序） */
 function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.messages.listBySession(sessionId);
+  return app.store.sessionMessages.listBySession(sessionId);
 }
 
 /** 正文里那段紧凑 JSON（说明那两句里没有 `{`，所以第一个就是它） */

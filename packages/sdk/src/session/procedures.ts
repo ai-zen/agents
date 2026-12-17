@@ -69,7 +69,7 @@ function historyOf(
 ): AgentNS.Message[] {
   if (session === undefined) {
     const options = after === undefined ? undefined : { after };
-    return app.store.messages.listBySession(sessionId, options).map(wireMessageOf);
+    return app.store.sessionMessages.listBySession(sessionId, options).map(wireMessageOf);
   }
   const messages = session.agent.messages;
   if (after === undefined) return [...messages];
@@ -652,7 +652,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       return {
-        entries: inboxEntriesOf(app.store.inbox.listBySession(sessionId)),
+        entries: inboxEntriesOf(app.store.sessionInbox.listBySession(sessionId)),
       };
     },
 
@@ -685,7 +685,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
               live,
               "its queued messages cannot be dropped from the queue it holds (the stored rows are cleared anyway)",
             );
-      if (session === undefined) return { cleared: app.store.inbox.clear(sessionId) };
+      if (session === undefined) return { cleared: app.store.sessionInbox.clear(sessionId) };
       return { cleared: session.clearInbox() };
     },
 
@@ -729,7 +729,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
       return {
         session: sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session),
         messages: historyOf(app, sessionId, resolved.session),
-        inbox: inboxEntriesOf(app.store.inbox.listBySession(sessionId)),
+        inbox: inboxEntriesOf(app.store.sessionInbox.listBySession(sessionId)),
       };
     },
 

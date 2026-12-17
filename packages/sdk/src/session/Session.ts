@@ -180,7 +180,7 @@ export class Session {
   kill(options?: KillOptions): void {
     this.agent.kill();
     // 排队区作废只有这一行：两支都在这一句里，别处不再写 clear（也不写「不 clear」）
-    if (options?.keepQueue !== true) this.store.inbox.clear(this.id);
+    if (options?.keepQueue !== true) this.store.sessionInbox.clear(this.id);
     this.app.sessions.forget(this.id);
   }
 
@@ -266,7 +266,7 @@ export class Session {
    */
   restore(): void {
     const history = this.restoreHistory();
-    this.restoreQueued(this.store.inbox.listBySession(this.id), history);
+    this.restoreQueued(this.store.sessionInbox.listBySession(this.id), history);
   }
 
   /**
@@ -279,7 +279,7 @@ export class Session {
    * 这里会出什么错：只装历史不装队列（平常唤醒那样）—— 那几句话还在账上等着、却永远没有一轮去取。
    */
   restoreHistory(): AgentNS.Message[] {
-    const history = this.store.messages.listBySession(this.id);
+    const history = this.store.sessionMessages.listBySession(this.id);
     for (const message of history) this.agent.append(message);
     // 历史里引用到的素材一并装进内存：之后拼请求体那一拍不碰盘，同一段历史重发一次也逐字节相同。
     // 当前端点一并交过去：一段会话只问 `agent.model.endpointId` 那一台（一条查询），已经有结论的
@@ -298,7 +298,7 @@ export class Session {
    * - `Sessions.restart()` 给的是**拆之前那一刻队列里还没被取走的那几条**（它手里就有那一份，
    *   所以不必再从账上推一遍）。
    *
-   * 判据只有一句：`store.messages.get(entry.id) !== undefined` —— 那一句的正文已经在留言本上了，
+   * 判据只有一句：`store.sessionMessages.get(entry.id) !== undefined` —— 那一句的正文已经在留言本上了，
    * 账上这一行就该销（它不需要再排一次，也不需要第二份映射去证明这件事）。**剩下的全部放回队列**：
    * 不分类、不猜、不丢，因为「这一条还欠不欠一轮」不由账上这几行说了算。
    *
@@ -316,13 +316,13 @@ export class Session {
    */
   restoreQueued(
     entries: readonly InboxEntry[],
-    history: readonly AgentNS.Message[] = this.store.messages.listBySession(this.id),
+    history: readonly AgentNS.Message[] = this.store.sessionMessages.listBySession(this.id),
   ): void {
     // 正文已经在留言本上：那一句不必再排，账上这一行跟着销掉
     const queued: InboxEntry[] = [];
     for (const entry of entries) {
-      if (this.store.messages.get(entry.id) === undefined) queued.push(entry);
-      else this.store.inbox.delete(entry.id);
+      if (this.store.sessionMessages.get(entry.id) === undefined) queued.push(entry);
+      else this.store.sessionInbox.delete(entry.id);
     }
     if (queued.length > 0) {
       // `createdAt` 要的是 ISO 串：库里存的是 epoch 毫秒（见 `queuedEntry`）
@@ -357,8 +357,8 @@ export class Session {
           // 这一条还没进任何一处，删掉排队行就是那句话凭空消失 —— 留着，重启时放回队列再落一次
           //（旧版同一道判据，`reference/agents/packages/host/src/modules/agent/observer.ts:331-341`
           // 的 `landed`）
-          if (this.store.messages.get(entry.messageId) === undefined) continue;
-          this.store.inbox.delete(entry.messageId);
+          if (this.store.sessionMessages.get(entry.messageId) === undefined) continue;
+          this.store.sessionInbox.delete(entry.messageId);
         }
       } catch (cause) {
         this.app.log.error(
@@ -402,8 +402,8 @@ export class Session {
       if (!landsInLedger(message)) return;
       if (this.app.sessions.suppressesPersist(this.id)) return;
       // 库里已经有这一条就不再写一遍：装载历史时内核会给每一条历史补一条定稿事件，那几条已经落过库
-      if (this.store.messages.get(message.id) !== undefined) return;
-      this.store.messages.upsert(this.id, ledgerRowOf(message, undefined));
+      if (this.store.sessionMessages.get(message.id) !== undefined) return;
+      this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, undefined));
     });
     /**
      * 内核就地改判一条已经落过库的消息：`repair()` 在每一批开头按「保留」把那条被中断的 assistant
@@ -432,7 +432,7 @@ export class Session {
     this.agent.on("message-changed", ({ message, subAgent }) => {
       // 子代理那一条不属于这一段（`AgentToolLazy.forward` 把它转发到父身上），库里也不该有它
       if (subAgent !== undefined) return;
-      const landing = this.store.messages.get(message.id);
+      const landing = this.store.sessionMessages.get(message.id);
       // 库里还没这一行：该落库的那几类在这里先插一条，与定稿那一处同一个判据（见 {@link landsInLedger}）
       if (landing === undefined && !landsInLedger(message)) return;
       // 换手那一档同一条规矩：交接回合里的那几条一条都不进库
@@ -440,7 +440,7 @@ export class Session {
       try {
         // 幂等键那一格是库这一层的（`MessageRow.key`），内核那条消息上没有它：整条覆盖照着内核
         // 那一份写，会把「这一句已经收下过」那个事实抹掉
-        this.store.messages.upsert(this.id, ledgerRowOf(message, landing));
+        this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, landing));
       } catch (cause) {
         this.app.log.error(
           `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger: ${
@@ -464,7 +464,7 @@ export class Session {
       const at = this.orderOf(message.id);
       if (at === undefined) return;
       try {
-        this.store.messages.delete(message.id);
+        this.store.sessionMessages.delete(message.id);
       } catch (cause) {
         // 删库失败：库里那一行留着，而记忆里已经没了。记一句，这一片也不发 —— 发了客户端会更少一行，
         // 三处（记忆、库、界面）就对不上了；下一步由重放那一次装载把它救回来
@@ -786,8 +786,8 @@ export class Session {
     // 而交接指令不带幂等键，冲不冲突都轮不到它。
     if (!this.app.sessions.suppressesPersist(this.id)) {
       this.store.batch(() => {
-        this.store.messages.upsert(this.id, key === undefined ? message : { ...message, key });
-        this.store.inbox.insert(this.id, {
+        this.store.sessionMessages.upsert(this.id, key === undefined ? message : { ...message, key });
+        this.store.sessionInbox.insert(this.id, {
           id: messageId,
           // 正文原样入账（不过 `blocksOf`）：这一行接下来要原样交回线上（排队条目的 `content`），
           // 先收窄一次的话，出网形状那几段（`image_url` / `file`）在排队那一刻就不在账上了。
@@ -819,7 +819,7 @@ export class Session {
    */
   clearInbox(): number {
     this.agent.clearInbox();
-    return this.store.inbox.clear(this.id);
+    return this.store.sessionInbox.clear(this.id);
   }
 
   /**
@@ -833,7 +833,7 @@ export class Session {
    * 唯一的那一份，判完就交回空数组，用户排着的那几句凭空消失。
    */
   inboxEntries(): WireInboxEntry[] {
-    return inboxEntriesOf(this.store.inbox.listBySession(this.id));
+    return inboxEntriesOf(this.store.sessionInbox.listBySession(this.id));
   }
 
   /**
@@ -885,7 +885,7 @@ export class Session {
   private orderOf(messageId: string): number | undefined {
     const order =
       this.removalOrder ??
-      new Map(this.store.messages.listBySession(this.id).map((row, at) => [row.id, at]));
+      new Map(this.store.sessionMessages.listBySession(this.id).map((row, at) => [row.id, at]));
     this.removalOrder = order;
     return order.get(messageId);
   }
@@ -948,10 +948,10 @@ export class Session {
   private keyed(
     key: string,
   ): { id: string; content: AgentNS.MessageContent | undefined } | undefined {
-    for (const entry of this.store.inbox.listBySession(this.id)) {
+    for (const entry of this.store.sessionInbox.listBySession(this.id)) {
       if (entry.key === key) return { id: entry.id, content: entry.content };
     }
-    const row = this.store.messages.byKey(this.id, key);
+    const row = this.store.sessionMessages.byKey(this.id, key);
     return row === undefined ? undefined : { id: row.id, content: row.content };
   }
 

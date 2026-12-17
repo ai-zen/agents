@@ -916,7 +916,7 @@ export class Sessions {
       this.app.definitions.promptOf(agent.agentId),
       this.app.log,
     )) {
-      this.app.store.messages.upsert(created.id, message);
+      this.app.store.sessionMessages.upsert(created.id, message);
     }
     /**
      * 用户级记忆：人开的会话（`lineage === null`）在**建会话这一刻**拿到它那一份初始记忆，落库。
@@ -931,7 +931,7 @@ export class Sessions {
      * 与这一行无关。判据是**形态**（有没有 `lineage`），不是血缘里那一串 id。
      */
     if (created.lineage === null) {
-      this.app.store.messages.upsert(
+      this.app.store.sessionMessages.upsert(
         created.id,
         memoryMessage(this.app.paths.memoryFile, this.app.log),
       );
@@ -1173,7 +1173,7 @@ export class Sessions {
       status: null,
       alive: false,
       label: row.name,
-      lastMessage: lastAssistantExcerpt(this.app.store.messages.listBySession(row.id)),
+      lastMessage: lastAssistantExcerpt(this.app.store.sessionMessages.listBySession(row.id)),
     };
   }
 
@@ -1304,7 +1304,7 @@ export class Sessions {
     if (session === undefined) return undefined;
 
     // ① 排队区先取一份：拆会把库里那几行清掉，而它们才是「这一句还欠一轮」的唯一凭据
-    const queued = this.app.store.inbox.listBySession(id);
+    const queued = this.app.store.sessionInbox.listBySession(id);
     // ② 两道闸读在拆之前：它们长在旧执行体的队列上，拆完就没处读了
     const outputPaused = session.agent.isInboxOutputPaused;
     const inputPaused = session.agent.isInboxInputPaused;
@@ -1314,7 +1314,7 @@ export class Sessions {
     // ④ 排队区立刻写回账上：③ 那一次清空是 `kill()` 的语义，这里要的是「换个定义接着跑」。
     // 写回排在「等收尾」之前，把「账上没那几行」的窗口缩到一条同步语句（等到收尾再写，那一段
     // 窗口就是一次 abort 收尾的时长 —— 那一拍里进程没了，排着的那几句就再没有凭据）
-    for (const entry of queued) this.app.store.inbox.insert(id, entry);
+    for (const entry of queued) this.app.store.sessionInbox.insert(id, entry);
     await closing;
     // ⑤ 造：历史整段装回，**队列那半先空着** —— 交给下面 ⑥ 用手里这一份放回
     //（`queue: "caller"`）。不让 `restore()` 再读一遍库：④ 手里这一份就是那几行（见
@@ -1717,7 +1717,7 @@ export class Sessions {
     const diff = diffTools(record.told, live);
     if (diff === undefined) return;
     const message = toolsChangedMessage(diff);
-    this.app.store.messages.upsert(session.id, message);
+    this.app.store.sessionMessages.upsert(session.id, message);
     session.agent.append(message);
     this.app.store.sessionTools.put(session.id, { sent: record.sent, told: live });
   }
@@ -1878,7 +1878,7 @@ export class Sessions {
         { entity: "session", sessionId: id },
       );
     }
-    const rows = this.app.store.messages.listBySession(id);
+    const rows = this.app.store.sessionMessages.listBySession(id);
     // 装配没成的那一段与「没有活物」同一份代价：库里那几行照样数得到，活物身上那一份读不到
     const live = this.live.get(id);
     const session = live === undefined ? undefined : await this.liveIfAssembled(id, live);
@@ -1924,8 +1924,8 @@ export class Sessions {
    * 之后由素材域自己扫，行与账先没了也不影响它。
    */
   async delete(id: string): Promise<DeletedSession> {
-    const rows = this.app.store.messages.listBySession(id);
-    const inbox = this.app.store.inbox.listBySession(id).length;
+    const rows = this.app.store.sessionMessages.listBySession(id);
+    const inbox = this.app.store.sessionInbox.listBySession(id).length;
     // 这一段正在交接就同时中止那一趟：它写的是这一段的东西（文档、交接态），段没了再让它跑完，
     // 收尾时会去叫一段已经不存在的会话。中止之后它的收尾自己会出交接态。
     this.cancelHandoff(id);
@@ -1952,8 +1952,8 @@ export class Sessions {
           );
     const referenced = this.referencedAssets(id, rows, session);
     if (session !== undefined) session.kill();
-    this.app.store.inbox.clear(id);
-    this.app.store.messages.deleteBySession(id);
+    this.app.store.sessionInbox.clear(id);
+    this.app.store.sessionMessages.deleteBySession(id);
     // 工具那两格跟着会话走：段没了，那两份声明就没主了（它只有这一段会读）
     this.app.store.sessionTools.delete(id);
     // 通知跟行一起没：那几条挂在这一段名下，段没了就再没有谁读得到它们，也没法按会话清
@@ -1994,7 +1994,7 @@ export class Sessions {
       const settled = live === undefined ? undefined : await this.liveIfAssembled(session.id, live);
       const referenced = this.referencedAssets(
         session.id,
-        this.app.store.messages.listBySession(session.id),
+        this.app.store.sessionMessages.listBySession(session.id),
         settled,
       );
       for (const assetId of referenced) stillUsed.add(assetId);

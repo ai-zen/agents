@@ -258,13 +258,13 @@ async function send(
   });
   await until(
     () =>
-      app.store.messages
+      app.store.sessionMessages
         .listBySession(row.id)
         .some((message) => message.role === "user" && typeof message.content !== "string"),
     "那一句带着图的正文落进了库",
   );
   // 前提：历史里那一条真的引用着这张素材（不立住它，下面那些判据就什么都没在证）
-  const landed = app.store.messages.listBySession(row.id).find((m) => m.role === "user");
+  const landed = app.store.sessionMessages.listBySession(row.id).find((m) => m.role === "user");
   expect(JSON.stringify(landed?.content)).toContain(options.assetId);
 
   await app.sessions.closeAll();

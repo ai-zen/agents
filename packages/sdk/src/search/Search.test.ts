@@ -43,13 +43,13 @@ function storeWithRows(): MemoryStore {
   const store = new MemoryStore();
   store.sessions.put(FIRST);
   store.sessions.put(SECOND);
-  store.messages.upsert(FIRST.id, {
+  store.sessionMessages.upsert(FIRST.id, {
     id: "m-first",
     createdAt: 1_700_000_000_200,
     role: AgentNS.Role.User,
     content: "配色方案就按这一版来",
   });
-  store.messages.upsert(SECOND.id, {
+  store.sessionMessages.upsert(SECOND.id, {
     id: "m-second",
     createdAt: 1_700_000_000_300,
     role: AgentNS.Role.User,

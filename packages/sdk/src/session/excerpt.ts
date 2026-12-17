@@ -19,7 +19,7 @@ export const EXCERPT_CHARS = 300;
  *
  * 一份实现、两个调用点（{@link lastAssistantExcerpt} 的注释里说了为什么）：
  * - 有活物时读 `agent.messages`（那一段最全，工具结果也在里面）；
- * - 没有活物时读 `store.messages.listBySession(id)`（宿主重启之后行与历史还在库里）。
+ * - 没有活物时读 `store.sessionMessages.listBySession(id)`（宿主重启之后行与历史还在库里）。
  * 两处各写一遍的话，截断长度与跳过规则迟早会漂，同一个问题在两段会话上得到两种答案。
  */
 export function lastAssistantExcerpt(messages: readonly AgentNS.Message[]): string | null {

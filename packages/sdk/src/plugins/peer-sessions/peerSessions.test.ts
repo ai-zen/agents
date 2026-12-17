@@ -169,7 +169,7 @@ async function bench(): Promise<{
 
 /** 这一段此刻在库里的那几行（按序） */
 function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.messages.listBySession(sessionId);
+  return app.store.sessionMessages.listBySession(sessionId);
 }
 
 /** 这一段自己答过几句（替身每趟只吐那一句，所以数的是「答过几轮」） */
@@ -311,7 +311,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
 
     // 它答的那一句没有被投给任何一段：上级的历史与排队区里都没有它
     expect(arrivalsOf(app, parent)).toEqual([]);
-    expect(app.store.inbox.listBySession(parent)).toEqual([]);
+    expect(app.store.sessionInbox.listBySession(parent)).toEqual([]);
     // 也没有谁来报「投不出去」：它不是子会话，压根没有第二个人可投
     expect(warns).toEqual([]);
   });

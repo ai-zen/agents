@@ -101,8 +101,10 @@ export interface SessionToolsStore {
   delete(sessionId: string): void;
 }
 
-/** 消息那一组 */
-export interface MessagesStore {
+/**
+ * 消息那一组（`store.sessionMessages`；库里那张表叫 `session_messages`）。
+ */
+export interface SessionMessagesStore {
   /** 同一个 id 会反复写：流式那条边生成边落库，每次整条覆盖 */
   upsert(sessionId: string, message: MessageRow): void;
   get(id: string): MessageRow | undefined;
@@ -150,8 +152,8 @@ export interface MessagesStore {
   deleteBySession(sessionId: string): void;
 }
 
-/** 还没被取走的那几条话：进程重启之后它们还在等 */
-export interface InboxStore {
+/** 还没被取走的那几条话：进程重启之后它们还在等（`store.sessionInbox`；库里那张表叫 `session_inbox`） */
+export interface SessionInboxStore {
   insert(sessionId: string, entry: InboxEntry): void;
   listBySession(sessionId: string): InboxEntry[];
   delete(id: string): void;
@@ -274,9 +276,12 @@ export interface SearchStore {
 export interface Store {
   readonly workspaces: WorkspacesStore;
   readonly sessions: SessionsStore;
+  /** 一段会话要装载的三块之一（另两块 `sessionInbox` / `sessionMessages`）：表 `session_tools`，组名与表名同源 */
   readonly sessionTools: SessionToolsStore;
-  readonly messages: MessagesStore;
-  readonly inbox: InboxStore;
+  /** 一段会话要装载的三块之一（另两块 `sessionTools` / `sessionInbox`）：表 `session_messages`，组名与表名同源 */
+  readonly sessionMessages: SessionMessagesStore;
+  /** 一段会话要装载的三块之一（另两块 `sessionTools` / `sessionMessages`）：表 `session_inbox`，组名与表名同源 */
+  readonly sessionInbox: SessionInboxStore;
   readonly notices: NoticesStore;
   readonly assets: AssetsStore;
   readonly credentials: CredentialsStore;

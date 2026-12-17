@@ -26,9 +26,9 @@ import type {
   ImageModelsStore,
   ModelsStore,
   InboxEntry,
-  InboxStore,
+  SessionInboxStore,
   MessageRow,
-  MessagesStore,
+  SessionMessagesStore,
   NoticesStore,
   SearchStore,
   SessionsStore,
@@ -76,7 +76,7 @@ const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
  * 表在这里就地建出来，没有迁移。
  * **`session_messages` / `session_inbox` / `session_tools` 这三张是「一段会话要装载的三块」**（它的消息、
  * 还没被取走的那几句、发出去的那一份工具定义），名字对齐成 `session_` 说的是这一件事（接口那三组不跟着
- * 改名字：那一层叫 `store.messages` / `store.inbox` / `store.sessionTools`）。
+ * 改名字：那一层叫 `store.sessionMessages` / `store.sessionInbox` / `store.sessionTools`）。
  * 三处形状值得记：`workspaces.cwd` 与 `sessions.workspaceId` 是生成列，唯一索引与外键挂在这两格上，
  * 「一个目录只有一行」「删项目连带删它名下的会话」由库自己把关，不靠先查再写（那两步之间会漏）；
  * 排序用的 `createdAt` / `updatedAt` / `pinned` 也是生成列，顺序在 SQL 里排完再出来；
@@ -524,7 +524,7 @@ export class SqliteStore implements Store {
     },
   };
 
-  readonly messages: MessagesStore = {
+  readonly sessionMessages: SessionMessagesStore = {
     /**
      * 同一个 id 反复写只换载荷，不动它在会话里的位置：`seq` 只在第一次落库时给。
      * `searchText` 与载荷一起换：流式那一条正文一直在长，索引跟着走 —— 换索引的那一步由
@@ -597,7 +597,7 @@ export class SqliteStore implements Store {
     },
   };
 
-  readonly inbox: InboxStore = {
+  readonly sessionInbox: SessionInboxStore = {
     /** 同一个 id 再插一次只换载荷，不换它在队列里的位置 */
     insert: (sessionId, entry) => {
       const id = idOfPayload(entry, "待取件", sessionId);

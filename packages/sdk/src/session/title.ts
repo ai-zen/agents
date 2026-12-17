@@ -108,7 +108,7 @@ function due(app: TitleDeps, row: SessionRow): boolean {
   // 占位名就是建行那一刻的时刻串；名字已经被人换过的话，这一格对不上，也就不该再动它
   if (row.name !== new Date(row.createdAt).toISOString()) return false;
   let asked = 0;
-  for (const message of app.store.messages.listBySession(row.id)) {
+  for (const message of app.store.sessionMessages.listBySession(row.id)) {
     if (message.role !== "user") continue;
     asked += 1;
     if (asked > 1) return false;
@@ -175,7 +175,7 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
  * 按码位切，不按 UTF-16 单元切 —— 后者会把一个字符切成两半，名字末字就成了乱码。
  */
 function excerptOf(app: TitleDeps, sessionId: string): string {
-  const whole = app.store.messages
+  const whole = app.store.sessionMessages
     .listBySession(sessionId)
     .map((message) => readText(message.content))
     .filter((text) => text !== "")

@@ -186,7 +186,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
   // 旧记忆那一份要在改挂之前读：改挂之后它就不在这一段的账上了。
   // 第一条的 id 与条数是 `_message_removed` 那一片的两个数（客户端按「从这一条起往后 N 条」摘行）
-  const before = app.store.messages.listBySession(sessionId);
+  const before = app.store.sessionMessages.listBySession(sessionId);
   /**
    * 头部那几条（定义里的提示词）：它们**留在这一段里**，一个字不动。
    *
@@ -219,12 +219,12 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     // 都没有，看整张表的客户端要等到下一次 `session.list` 才看见「多了一段存档会话」。
     app.sessions.register(archived);
     // ② 存档那一段的开头：同样那几条提示词的又一份（排在它名下那一段对话之前）
-    for (const message of head) app.store.messages.upsert(archived.id, promptCopyOf(message));
+    for (const message of head) app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
     // ③ 原会话的旧记忆改挂到存档名下（`seq` / `createdAt` 一个字不动），头部那几条不走
-    const moved = app.store.messages.reassign(sessionId, archived.id, { keep: kept });
+    const moved = app.store.sessionMessages.reassign(sessionId, archived.id, { keep: kept });
     // ④ 新记忆写回：断点那一句与用户级记忆那一句（头部那几行原地不动）
-    app.store.messages.upsert(sessionId, breakpoint);
-    app.store.messages.upsert(sessionId, memory);
+    app.store.sessionMessages.upsert(sessionId, breakpoint);
+    app.store.sessionMessages.upsert(sessionId, memory);
     return moved;
   });
 

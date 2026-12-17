@@ -190,7 +190,7 @@ export class Assets {
    */
   async listBySession(sessionId: string): Promise<AssetRow[]> {
     const ids = new Set<string>();
-    for (const message of this.app.store.messages.listBySession(sessionId)) {
+    for (const message of this.app.store.sessionMessages.listBySession(sessionId)) {
       for (const assetId of assetIdsOf(blocksOf(message.content))) ids.add(assetId);
     }
     const live = this.app.sessions.get(sessionId);

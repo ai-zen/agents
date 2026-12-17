@@ -204,7 +204,7 @@ async function boot(app: App): Promise<void> {
 
 /** 一段会话此刻在库里的那几行（按序） */
 function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.messages.listBySession(sessionId);
+  return app.store.sessionMessages.listBySession(sessionId);
 }
 
 /** 头部那几条（按来源标签认：`session/prompt.ts` 那一处注的就是「谁认得它们」） */

@@ -207,7 +207,7 @@ const gate = {
 
 /** 这一段此刻在库里的那几行（按序） */
 function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.messages.listBySession(sessionId);
+  return app.store.sessionMessages.listBySession(sessionId);
 }
 
 /** 一条消息的正文（这些消息都是纯文本：替身只吐一句话） */
@@ -318,7 +318,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
     .at(-1);
   expect(textOf(reply)).toBe(REPLY);
   // 那一行的账：正文已经在 `messages` 里，装载时按 id 销掉 —— 账上不留一行「还欠一轮」
-  expect(app.store.inbox.listBySession(row.id).map((entry) => entry.id)).not.toContain(
+  expect(app.store.sessionInbox.listBySession(row.id).map((entry) => entry.id)).not.toContain(
     third.messageId,
   );
 }
@@ -438,15 +438,15 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     app.sessions.patch(row.id, { name: "账按 id 清", nameSource: "user" });
 
     // 库里摆两行：一行正文已经在历史里（同 id 的消息行就在旁边），一行只有账、历史里没有它
-    app.store.messages.upsert(row.id, userRow("landed-1", "已经在历史里的那一句"));
-    app.store.inbox.insert(row.id, {
+    app.store.sessionMessages.upsert(row.id, userRow("landed-1", "已经在历史里的那一句"));
+    app.store.sessionInbox.insert(row.id, {
       id: "landed-1",
       content: "已经在历史里的那一句",
       createdAt: 1_700_000_000_000,
       priority: "high",
       source: { kind: "user" },
     });
-    app.store.inbox.insert(row.id, {
+    app.store.sessionInbox.insert(row.id, {
       id: "waiting-2",
       content: "还在账上等的那一句",
       createdAt: 1_700_000_001_000,
@@ -464,7 +464,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     expect(live.agent.messages.filter((message) => message.id === "waiting-2").length).toBe(1);
     // 账上那一行不在这里清：它的正文没有落进 `messages`（这一格是 `push` 一个事务写两行造不出来的
     // 情形），取件那一处按 `landed` 留着它，好让下一次装载再放回队列 —— 那条判据不在这一笔里
-    expect(app.store.inbox.listBySession(row.id).map((entry) => entry.id)).toEqual(["waiting-2"]);
+    expect(app.store.sessionInbox.listBySession(row.id).map((entry) => entry.id)).toEqual(["waiting-2"]);
   }, 30_000);
 
   /**
@@ -478,8 +478,8 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     app.sessions.patch(row.id, { name: "同一句话不落两遍", nameSource: "user" });
 
     const sameId = "same-sentence";
-    app.store.messages.upsert(row.id, userRow(sameId, "同一句话就一句"));
-    app.store.inbox.insert(row.id, {
+    app.store.sessionMessages.upsert(row.id, userRow(sameId, "同一句话就一句"));
+    app.store.sessionInbox.insert(row.id, {
       id: sameId,
       content: "同一句话就一句",
       createdAt: 1_700_000_000_000,
