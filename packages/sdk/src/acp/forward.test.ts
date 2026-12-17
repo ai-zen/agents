@@ -106,6 +106,8 @@ function fakeHost(
       height: 6,
     },
   }),
+  /** `session.history` 那一问的答案：默认这一段的库是空的 */
+  readHistory: () => Promise<unknown> = async () => ({ messages: [] }),
 ) {
   const asked: string[] = [];
   /** 递给 `session.push` 的那几份入参（入站那两条要看的） */
@@ -126,6 +128,7 @@ function fakeHost(
   const link = {
     async query(path: string, input: unknown): Promise<unknown> {
       if (path === "session.list") return { sessions: [] };
+      if (path === "session.history") return await readHistory();
       if (path === "asset.get") {
         const assetId = (input as { assetId: string }).assetId;
         asked.push(assetId);
@@ -172,12 +175,22 @@ function fakeHost(
   };
 }
 
-/** 起一条 ACP 连接：`initialize` 打完、`session/resume` 接上 s1 */
+/**
+ * 起一条 ACP 连接：`initialize` 打完、`session/resume` 接上 s1。
+ *
+ * `options.replayFrom` 那一格进 `session/resume` 的入参（不给就是不带那一格）；`options.awaitResume`
+ * 为 `false` 时不等到那一份答复 —— 重放那一条要在这中间推实时片，而答复要等重放跑完才来。
+ */
 async function connect(
   readAsset: (assetId: string) => Promise<unknown>,
   uploadAsset?: (input: { base64: string; mime: string }) => Promise<unknown>,
+  options: {
+    replayFrom?: unknown;
+    history?: () => Promise<unknown>;
+    awaitResume?: boolean;
+  } = {},
 ) {
-  const host = fakeHost(readAsset, uploadAsset);
+  const host = fakeHost(readAsset, uploadAsset, options.history);
   const wire = wireUp();
   const agent = new AcpAgent(host.link, () => "1.0.0-test");
   void agent.serve(wire.stream);
@@ -196,13 +209,18 @@ async function connect(
     jsonrpc: "2.0",
     id: 2,
     method: "session/resume",
-    params: { sessionId: "s1", cwd: "/tmp/project" },
+    params: {
+      sessionId: "s1",
+      cwd: "/tmp/project",
+      ...(options.replayFrom === undefined ? {} : { replayFrom: options.replayFrom }),
+    },
   });
-  await wire.until(
-    (message) => ((message as { id?: unknown }).id === 2 ? true : undefined),
+  if (options.awaitResume === false) return { wire, host, initialized, resumed: undefined };
+  const resumed = await wire.until(
+    (message) => ((message as { id?: unknown }).id === 2 ? message : undefined),
     "session/resume 的答复",
   );
-  return { wire, host, initialized };
+  return { wire, host, initialized, resumed };
 }
 
 /** 一条带图的整消息那一帧 */
@@ -552,5 +570,222 @@ describe("入站：session/prompt 里的一张图", () => {
     });
     // 不退回成「只发文字」：那等于把用户贴的图默默扔了
     expect(host.pushed).toEqual([]);
+  });
+});
+
+/** 线上那几片里 `replay_complete` 的片数 */
+function completeCount(wire: Wire): number {
+  return wire.seen.filter((one) => updateOf(one)?.["sessionUpdate"] === "replay_complete").length;
+}
+
+/** 历史那一条：`session.history` 回的 `messages` */
+function historyOf(messages: readonly unknown[]): () => Promise<unknown> {
+  return async () => ({ messages });
+}
+
+describe("session/resume 的历史重放（replayFrom）", () => {
+  it("给了 { type: start }：历史逐条重放，末尾恰好一片 replay_complete，答复在它之后", async () => {
+    const { wire, resumed } = await connect(async () => undefined, undefined, {
+      replayFrom: { type: "start" },
+      history: historyOf([
+        { id: "m1", role: "user", content: "问一句" },
+        { id: "m2", role: "assistant", content: "答一句" },
+      ]),
+    });
+
+    const updates = wire.seen
+      .map(updateOf)
+      .filter((one): one is Record<string, unknown> => one !== undefined);
+    expect(updates.map((one) => one["sessionUpdate"])).toEqual([
+      "user_message",
+      "agent_message",
+      "replay_complete",
+    ]);
+    expect(updates[0]).toEqual({
+      sessionUpdate: "user_message",
+      messageId: "m1",
+      content: [{ type: "text", text: "问一句" }],
+    });
+    expect(updates[1]).toEqual({
+      sessionUpdate: "agent_message",
+      messageId: "m2",
+      content: [{ type: "text", text: "答一句" }],
+    });
+
+    // `replay_complete` 排在最后一个重放片之后、答复之前
+    const completeAt = wire.seen.findIndex(
+      (one) => updateOf(one)?.["sessionUpdate"] === "replay_complete",
+    );
+    const replyAt = wire.seen.findIndex((one) => (one as { id?: unknown }).id === 2);
+    expect(completeAt).toBeGreaterThan(1);
+    expect(completeAt).toBeLessThan(replyAt);
+    expect(resumed).toMatchObject({ result: {} });
+  });
+
+  it("不给 replayFrom：一条都不重放，也不发 replay_complete", async () => {
+    const { wire } = await connect(async () => undefined, undefined, {
+      history: historyOf([{ id: "m1", role: "user", content: "问一句" }]),
+    });
+
+    expect(completeCount(wire)).toBe(0);
+    expect(wire.seen.some((one) => updateOf(one) !== undefined)).toBe(false);
+  });
+
+  it("给 null：同样不重放、不发 replay_complete", async () => {
+    const { wire } = await connect(async () => undefined, undefined, {
+      replayFrom: null,
+      history: historyOf([{ id: "m1", role: "user", content: "问一句" }]),
+    });
+
+    expect(completeCount(wire)).toBe(0);
+    expect(wire.seen.some((one) => updateOf(one) !== undefined)).toBe(false);
+  });
+
+  it("空重放也发 replay_complete，恰好一片", async () => {
+    const { wire, resumed } = await connect(async () => undefined, undefined, {
+      replayFrom: { type: "start" },
+      history: historyOf([]),
+    });
+
+    expect(completeCount(wire)).toBe(1);
+    expect(resumed).toMatchObject({ result: {} });
+  });
+
+  it("不认得的游标：答复 -32602，一片都不重放、也不发 replay_complete", async () => {
+    const { wire, resumed } = await connect(async () => undefined, undefined, {
+      replayFrom: { type: "_since-7" },
+      history: historyOf([{ id: "m1", role: "user", content: "问一句" }]),
+    });
+
+    expect(resumed).toMatchObject({ error: { code: -32602 } });
+    expect(completeCount(wire)).toBe(0);
+    expect(wire.seen.some((one) => updateOf(one) !== undefined)).toBe(false);
+  });
+
+  it("读历史失败：整条 resume 失败，一片 replay_complete 都不发", async () => {
+    const { wire, resumed } = await connect(async () => undefined, undefined, {
+      replayFrom: { type: "start" },
+      history: async () => {
+        throw new HostFailure("internal", "history-failed", "读不出这一段的历史", {});
+      },
+    });
+
+    expect(resumed).toMatchObject({ error: { code: -32603 } });
+    expect(completeCount(wire)).toBe(0);
+  });
+
+  it("重放期间来的实时片被扣住：它排在 replay_complete 之后", async () => {
+    let reading: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+
+    const { wire, host } = await connect(async () => undefined, undefined, {
+      replayFrom: { type: "start" },
+      awaitResume: false,
+      history: async () => {
+        // 卡在这里：这一拍里推的实时片就是「重放期间来的」
+        reading();
+        await gate;
+        return { messages: [{ id: "m1", role: "user", content: "问一句" }] };
+      },
+    });
+
+    await started;
+    host.push(chunkFrame("实时那一句"));
+    open();
+    await wire.until(
+      (message) => ((message as { id?: unknown }).id === 2 ? message : undefined),
+      "session/resume 的答复",
+    );
+
+    const completeAt = wire.seen.findIndex(
+      (one) => updateOf(one)?.["sessionUpdate"] === "replay_complete",
+    );
+    expect(completeAt).toBeGreaterThanOrEqual(0);
+    // 扣住的那一片放行后照旧到了，而且是在收尾那一片之后
+    expect(chunkAt(wire.seen, "实时那一句")).toBeGreaterThan(completeAt);
+  });
+
+  it("重放一条已经收尾的工具调用：pending 与收尾那一片都发得出去，收尾那一片带正文", async () => {
+    const { wire } = await connect(async () => undefined, undefined, {
+      replayFrom: { type: "start" },
+      history: historyOf([
+        {
+          id: "m1",
+          role: "assistant",
+          content: "我读一下",
+          tool_calls: [{ id: "call-1", function: { name: "read_file", arguments: "{" } }],
+        },
+        {
+          id: "m2",
+          role: "tool",
+          tool_call_id: "call-1",
+          name: "read_file",
+          status: "completed",
+          content: "读出来的是这些",
+        },
+      ]),
+    });
+
+    const calls = toolUpdatesOf(wire.seen);
+    expect(calls.map((one) => one["status"])).toEqual(["pending", "completed"]);
+    expect(calls[0]).toMatchObject({ toolCallId: "call-1", name: "read_file" });
+    // 收尾那一档带着正文：对端那边是空的，正等着这一份
+    expect(calls[1]?.["content"]).toEqual([
+      { type: "content", content: { type: "text", text: "读出来的是这些" } },
+    ]);
+    // 消息那几片照旧在各自那一次调用之前，收尾那一片排在最后
+    expect(completeCount(wire)).toBe(1);
+  });
+
+  it("同一段上先跑完一次调用、再带游标 resume 一次：历史里那条已收尾的调用照旧从头重放", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, {
+      history: historyOf([
+        {
+          id: "m1",
+          role: "assistant",
+          content: "我读一下",
+          tool_calls: [{ id: "call-1", function: { name: "read_file" } }],
+        },
+        {
+          id: "m2",
+          role: "tool",
+          tool_call_id: "call-1",
+          name: "read_file",
+          status: "completed",
+          content: "读出来的是这些",
+        },
+      ]),
+    });
+
+    // 实时那一路先把这一次调用跑到收尾
+    host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
+    await until(() => toolUpdatesOf(wire.seen).length === 1, "pending 那一片到了");
+    host.push(toolFrame({ status: "completed" }));
+    await until(() => toolUpdatesOf(wire.seen).length === 2, "收尾那一片到了");
+
+    // 带游标再 resume 一次：那几笔账先清，于是历史里那一次调用是从头走的
+    wire.send({
+      jsonrpc: "2.0",
+      id: 9,
+      method: "session/resume",
+      params: { sessionId: "s1", cwd: "/tmp/project", replayFrom: { type: "start" } },
+    });
+    await wire.until(
+      (message) => ((message as { id?: unknown }).id === 9 ? message : undefined),
+      "第二次 session/resume 的答复",
+    );
+
+    expect(toolUpdatesOf(wire.seen).map((one) => one["status"])).toEqual([
+      "pending",
+      "completed",
+      "pending",
+      "completed",
+    ]);
   });
 });

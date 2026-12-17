@@ -53,6 +53,7 @@ import {
   type HostStreamEnd,
 } from "../server-client/index.js";
 import { promptText, type UploadImage } from "./promptText.js";
+import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 
 /** 报给编辑器的实现名 */
@@ -91,6 +92,11 @@ export class AcpAgent {
    * 已经跑完的调用退回未完成。
    */
   private readonly toolCallStates = new ToolCallStates();
+  /**
+   * 重放期间扣住的实时片，按会话 —— 见 `replay.ts` 的 `HeldFrames`。重放的那几片与实时那几片在
+   * 线上得分开（协议：`replay_complete` 之前的都是历史），而扣住不等于丢掉，放行时原样回去。
+   */
+  private readonly heldFrames = new HeldFrames();
   /**
    * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
@@ -155,6 +161,7 @@ export class AcpAgent {
     // 挂在客户端那几问跟着这条连接一起没了：不中止掉，那些请求还留在对端等着一个永远不会到的答复
     this.formAsks.clear();
     this.toolCallStates.clear();
+    this.heldFrames.clear();
   }
 
   /**
@@ -343,27 +350,88 @@ export class AcpAgent {
   }
 
   /**
-   * 接上已经存在的一段：这一路不做历史重放。
-   * 带 `replayFrom` 的对端要的是把历史补回来，把它当成「不重放」接下来，它那边的界面就以为
-   * 已经补齐了，于是空着；所以带了就按入参不成立拒掉。
+   * 接上已经存在的一段。`replayFrom` 给了就先把这一段的历史重放一遍（见 {@link replay}）：
+   * 客户端关掉编辑器再打开、点进这段会话时手上是空的，事实全在宿主那一侧 —— 不重放的话界面上
+   * 那一段就是一片空白。
+   *
+   * 游标认不出的按协议拒 `-32602`：换一个游标顶上、或者不重放就接上，对端都会以为历史到齐了，
+   * 而它手上其实什么都没有（`replay.ts` 的 `replayCursorOf`）。
    *
    * `cwd` 与 `new` 那一侧同一个口径：一段会话只属于它那一行的项目目录。`new` 是把 `cwd` 认成项目行
    * 再在它下面建会话，所以那一侧「入参的 cwd 就是这一段的家」是建出来的事实；这一侧的会话早就存在，
    * 于是反过来校一遍（见 {@link assertCwd}）。schema 不动：那一格本来就在，只是实现从此看它。
    */
   private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
-    if (params.replayFrom !== undefined && params.replayFrom !== null) {
-      throw invalidParams(
-        "Cannot resume this session: history replay is not implemented, drop replayFrom",
-      );
-    }
     const sessionId = params.sessionId;
+    // 游标先认：不认得的那一个按协议拒 -32602，不换一个顶上、也不装作不重放（见 `replay.ts`）
+    const replay = replayCursorOf(params.replayFrom);
     await this.assertCwd(sessionId, params.cwd);
     coreProcedures["session.resume"].output.parse(
       await this.host.mutate("session.resume", { sessionId }),
     );
-    await this.attach(sessionId);
+    if (replay === undefined) {
+      await this.attach(sessionId);
+      return {};
+    }
+    // 重放这一段：订阅先挂上（不挂的话，重放那几片发完就跳过去，宿主一推就丢），订阅一挂上来的
+    // 实时片一起扣住 —— 扣的那一把握在 `attach` 之前，因为那一份状态快照就是这中间来的。
+    // 跑完也好、没跑完（读历史失败、挂不上）也好，扣住的都放行：它们是实时片，不是重放的筹码。
+    this.heldFrames.hold(sessionId);
+    try {
+      await this.attach(sessionId);
+      await this.replay(sessionId);
+    } finally {
+      for (const frame of this.heldFrames.release(sessionId)) this.forward(frame);
+    }
     return {};
+  }
+
+  /**
+   * 这一段的重放：读历史 → 折 → 一片一片发 → `replay_complete`。这一整段接在 `sending` 那条链
+   * 的尾巴上（与实时片同一条链），等它跑完才返回 —— 于是「重放的片 → 收尾那一片 → 扣住的实时片」
+   * 这个次序是那条链排的，不是这一处另拍的，答复也因此一定排在 `replay_complete` 之后。
+   *
+   * 读历史失败照旧上抛：那一条 `session/resume` 就失败，`replay_complete` 不发 —— 协议说发不出它的
+   * 重放算「被截断」，不许拿一片收尾假装跑完了。写失败一样上抛：这一片写不出去，这一场重放就
+   * 没能跑完。
+   *
+   * 起头先把这一段的工具调用那笔账清掉：重放是从头走一遍，对端那边是空的 —— 账留着的话，历史里
+   * 已经收尾的调用会被「只进不退」当成重放而吃掉，而那几片正是对端等着的那一份（状态与它带的正文）。
+   */
+  private async replay(sessionId: string): Promise<void> {
+    const client = this.connection?.client;
+    // 没有连接就没有地方可发（`serve()` 开头就把 connection 记上了，这条路只在连接已经收场时走到）
+    if (client === undefined) return;
+    const history = coreProcedures["session.history"].output.parse(
+      await this.host.query("session.history", { sessionId }),
+    );
+    const updates = await replayUpdatesOf(history.messages, (assetId) =>
+      this.assetBytesOf(assetId),
+    );
+    const frames = updates.map(
+      (one) => ({ sessionId, update: one }) as unknown as UpdateSessionNotification,
+    );
+    frames.push(replayCompleteFrame(sessionId) as unknown as UpdateSessionNotification);
+    this.toolCallStates.forget(sessionId);
+    const task = this.sending.then(() => this.sendReplay(client, sessionId, frames));
+    // 链本身接得住：这一段没跑完，后面那些片（包括扣住的实时片）照旧得排得上
+    this.sending = task.then(
+      () => undefined,
+      () => undefined,
+    );
+    await task;
+  }
+
+  /** 链上的一段：重放的片连着 `replay_complete` 依次发出去（工具调用那几片照旧过那道账） */
+  private async sendReplay(
+    client: AgentConnection["client"],
+    sessionId: string,
+    frames: readonly UpdateSessionNotification[],
+  ): Promise<void> {
+    for (const frame of frames) {
+      if (!this.keeps(sessionId, frame)) continue;
+      await client.notify(methods.client.session.update, frame);
+    }
   }
 
   /**
@@ -571,6 +639,10 @@ export class AcpAgent {
   private forward(frame: unknown): void {
     const client = this.connection?.client;
     if (client === undefined) return;
+    // 重放期间这一段的实时片先扣着（`replay.ts` 的 `HeldFrames`）：放行时它们会再走一次这里，
+    // 于是排在 `replay_complete` 之后的那条链上
+    const sessionId = sessionIdIn(frame);
+    if (sessionId !== undefined && this.heldFrames.take(sessionId, frame)) return;
     this.sending = this.sending.then(() => this.sendFrame(client, frame));
   }
 
