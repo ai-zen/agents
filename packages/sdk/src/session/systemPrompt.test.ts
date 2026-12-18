@@ -1,6 +1,8 @@
 /**
- * `session.create` / `session.resume` 上那一格 `systemPrompt`（仓主 2026-12-17 裁的那一条：模型支持把
- * system 追加在尾部就收，否则不收）。
+ * 会话域那一格 `systemPrompt`（仓主 2026-12-17 裁的那一条：模型支持把 system 追加在尾部就收，否则不收）。
+ *
+ * 这一格**不在过程表上**（`session.create` / `session.resume` 的入参里没有它）：它是 ACP 那一层要用
+ * 的，挂在 `Sessions.createIn` / `Sessions.resume` 这两个方法上，两个出口调的是同一份。
  *
  * 三件事钉在这里：
  * - 把 system 提到请求体顶层去的那一面（messages）**建不出**带 `systemPrompt` 的会话，而且库里一行
@@ -19,8 +21,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
-import { coreHandlers, type CoreProcedures } from "../link/coreProcedures.js";
-import type { HandlersOf } from "../link/Procedures.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../test/bed.js";
@@ -63,7 +63,6 @@ interface HistoryRow {
 
 interface Bench {
   readonly app: App;
-  readonly handlers: HandlersOf<CoreProcedures>;
   readonly workspaceId: string;
   /** 历史里那一条用户级记忆的正文（它排在客户端那一条之前，这条用例靠它认次序） */
   readonly memoryFile: string;
@@ -71,7 +70,9 @@ interface Bench {
   create(systemPrompt?: string): Promise<string>;
   /** 这一段此刻的历史（有活物读内存那一份，没有活物读库 —— 两条都走同一条过程） */
   historyOf(sessionId: string): Promise<readonly HistoryRow[]>;
-  /** 库里一共有几段会话（数 `session.list`） */
+  /** 接上一段：`systemPrompt` 那一格给不给由调用方定 */
+  resume(sessionId: string, systemPrompt?: string): Promise<void>;
+  /** 库里一共有几段会话（数 `Sessions.listViews`） */
   count(): Promise<number>;
 }
 
@@ -120,34 +121,32 @@ async function hostFor(defaultModel: string): Promise<Bench> {
   await app.config.reload();
   await app.definitions.load();
 
-  const handlers = coreHandlers(app);
-  const ensured = await handlers["workspace.ensure"]({ cwd }, { app });
-  const workspaceId = ensured.workspace.id;
+  const workspaceId = app.workspaces.ensure(cwd).id;
 
   return {
     app,
-    handlers,
     workspaceId,
     memoryFile: paths.memoryFile,
     async create(systemPrompt) {
-      const created = await handlers["session.create"](
-        { workspaceId, ...(systemPrompt === undefined ? {} : { systemPrompt }) },
-        { app },
+      const created = await app.sessions.createIn(
+        workspaceId,
+        systemPrompt === undefined ? {} : { systemPrompt },
       );
-      return created.session.id;
+      return created.id;
+    },
+    async resume(sessionId, systemPrompt) {
+      await app.sessions.resume(sessionId, systemPrompt);
     },
     async historyOf(sessionId) {
-      const history = await handlers["session.history"]({ sessionId }, { app });
-      return history.messages;
+      return await app.sessions.historyOf(sessionId);
     },
     async count() {
-      const listed = await handlers["session.list"]({}, { app });
-      return listed.sessions.length;
+      return (await app.sessions.listViews()).length;
     },
   };
 }
 
-describe("session.create 的 systemPrompt", () => {
+describe("Sessions.createIn 的 systemPrompt", () => {
   it("messages 面：拒 -32602 那一档，而且一行会话都不建", async () => {
     const bench = await hostFor(MESSAGES);
     expect(await bench.count()).toBe(0);
@@ -197,13 +196,13 @@ describe("session.create 的 systemPrompt", () => {
   });
 });
 
-describe("session.resume 的 systemPrompt", () => {
+describe("Sessions.resume 的 systemPrompt", () => {
   it("同一段正文：历史长度不动，尾部还是那一条", async () => {
     const bench = await hostFor(CHAT);
     const sessionId = await bench.create(PROMPT);
     const before = await bench.historyOf(sessionId);
 
-    await bench.handlers["session.resume"]({ sessionId, systemPrompt: PROMPT }, { app: bench.app });
+    await bench.resume(sessionId, PROMPT);
 
     const after = await bench.historyOf(sessionId);
     expect(after).toHaveLength(before.length);
@@ -215,10 +214,7 @@ describe("session.resume 的 systemPrompt", () => {
     const sessionId = await bench.create(PROMPT);
     const before = await bench.historyOf(sessionId);
 
-    await bench.handlers["session.resume"](
-      { sessionId, systemPrompt: "Answer in two sentences." },
-      { app: bench.app },
-    );
+    await bench.resume(sessionId, "Answer in two sentences.");
 
     const after = await bench.historyOf(sessionId);
     expect(after).toHaveLength(before.length + 1);
@@ -232,7 +228,7 @@ describe("session.resume 的 systemPrompt", () => {
     const sessionId = await bench.create();
     const before = await bench.historyOf(sessionId);
 
-    await bench.handlers["session.resume"]({ sessionId, systemPrompt: PROMPT }, { app: bench.app });
+    await bench.resume(sessionId, PROMPT);
 
     const after = await bench.historyOf(sessionId);
     expect(after).toHaveLength(before.length + 1);
@@ -244,9 +240,9 @@ describe("session.resume 的 systemPrompt", () => {
     const sessionId = await bench.create();
     const before = await bench.historyOf(sessionId);
 
-    await expect(
-      bench.handlers["session.resume"]({ sessionId, systemPrompt: PROMPT }, { app: bench.app }),
-    ).rejects.toMatchObject({ category: "invalid-params" });
+    await expect(bench.resume(sessionId, PROMPT)).rejects.toMatchObject({
+      category: "invalid-params",
+    });
 
     const after = await bench.historyOf(sessionId);
     expect(after).toHaveLength(before.length);
@@ -257,9 +253,8 @@ describe("session.resume 的 systemPrompt", () => {
     const sessionId = await bench.create();
     const before = await bench.historyOf(sessionId);
 
-    const resumed = await bench.handlers["session.resume"]({ sessionId }, { app: bench.app });
+    await bench.resume(sessionId);
 
-    expect(resumed.sessionId).toBe(sessionId);
     expect(await bench.historyOf(sessionId)).toHaveLength(before.length);
   });
 });

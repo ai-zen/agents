@@ -69,7 +69,7 @@ export type SessionWatchFrame = z.infer<typeof sessionWatchFrameSchema>;
  * 一个字节都不等。
  */
 async function viewOf(app: App, sessionId: string): Promise<SessionView | undefined> {
-  const resolved = await resolveSession(app, sessionId);
+  const resolved = await resolveSession(app.sessions, sessionId);
   return resolved === undefined ? undefined : sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session);
 }
 

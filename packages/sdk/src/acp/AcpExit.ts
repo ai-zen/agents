@@ -4,9 +4,9 @@
  * 它与 tRPC/ws 那个出口并列，两颗都是这台 App 自己持有的服务而不是它的主人：`acpExit()` 交给
  * `App.install` 的是一颗插件，插件在 `install` 里只调用 `app.provide("acp", …)` 登记这个服务。
  *
- * 为什么 ACP 那一层不认识这条出口的接线：`AcpAgent` 手里只有 `AcpHost` 那三格（按过程名查、改、订），
- * 而这里交给它的是 `hostDispatchOf(app)` —— 同一个进程里那张过程表的调用口。ACP 这一趟没有 ws
- * 客户端、不读发现文件、也不写发现文件：它自己就是一台完整的 App。
+ * 为什么 ACP 那一层不认识这条出口的接线：`AcpAgent` 手里只有 `AcpServices` 那几格（哪几格、为什么是
+ * 服务而不是按过程名调，见 `./services.js`），而这里交给它的是这台 App 上那几个域本身。ACP 这一趟
+ * 没有 ws 客户端、不读发现文件、也不写发现文件：它自己就是一台完整的 App。
  *
  * 门是 {@link AcpExit.attach} 开的，不是 `start()` 开的：这台 App 上同时挂着两颗出口，而
  * `App.start()` 会把每个挂上的服务都叫一遍（`app/Modules.ts` 的 `Modules.start`）—— 若由 `start()`
@@ -19,10 +19,12 @@ import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 
 import type { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
-import { hostDispatchOf } from "../link/dispatch.js";
+import { assetBytesOf, uploadAsset } from "../asset/upload.js";
 import { HostError } from "../link/hostError.js";
+import { listModels } from "../models/catalog.js";
 import { AcpAgent } from "./agent.js";
 import { Remote } from "./Remote.js";
+import type { AcpServices } from "./services.js";
 
 /** 这一出口的两头：默认是 `process.stdin` 与 `process.stdout`，用例可以换一对内存流省掉一次真 spawn */
 export interface AcpStdio {
@@ -61,7 +63,7 @@ export class AcpExit {
    * 在这根 stdio 上接一条 ACP 连接，交回它的那一格 `closed`。
    *
    * 每一条连接一套自己的 `AcpAgent`（连接里的状态全在它身上：订了哪几段会话、问出去的表单、每一个
-   * 工具调用发到哪一档），共享的只有 `hostDispatchOf(app)` 那一张过程表。因此两条连接互不影响：一条
+   * 工具调用发到哪一档），共享的只有那几个域（`AcpServices`）。因此两条连接互不影响：一条
    * 收场（对端关掉 stdin）它自己从这一格里出去，别的连接与这台 App 都还开着。
    *
    * 这里会出什么错：这台 App 已经收尾了（`close()` 走过）之后再叫会抛 —— 那一刻之后起的连接没人收，
@@ -152,7 +154,7 @@ class Connection implements AcpConnection {
   private readonly agent: AcpAgent;
 
   constructor(app: App, io: AcpStdio) {
-    this.agent = new AcpAgent(hostDispatchOf(app), () => app.versions.host);
+    this.agent = new AcpAgent(servicesOf(app));
     const stream = ndJsonStream(
       new WritableStream<Uint8Array>({
         write: (chunk) => io.write(chunk),
@@ -175,6 +177,28 @@ class Connection implements AcpConnection {
     this.agent.shutdown();
     await this.closed.catch(() => undefined);
   }
+}
+
+/**
+ * 这台 App 上，ACP 这一层要调的那几格：域本身（`app.sessions` / `app.workspaces` / `app.forms`），
+ * 加上素材与文本模型那两件事（`asset/upload.ts` 的 `uploadAsset` / `assetBytesOf`、
+ * `models/catalog.ts` 的 `listModels` —— 那两件事本来就是那个域的函数，没有一个「素材服务」类）。
+ *
+ * 一条连接一份这个对象，而它里面那几格指向的仍是同一批域：连接之间共享（这正是「同一段会话在两条
+ * 连接上看到的是同一份」的来路）。
+ */
+function servicesOf(app: App): AcpServices {
+  return {
+    versions: app.versions,
+    sessions: app.sessions,
+    workspaces: app.workspaces,
+    assets: {
+      upload: (input) => uploadAsset(app, input),
+      bytesOf: (assetId) => assetBytesOf(app, assetId),
+    },
+    forms: app.forms,
+    textModels: () => listModels(app),
+  };
 }
 
 /**

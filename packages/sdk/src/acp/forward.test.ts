@@ -17,7 +17,7 @@ import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
 import { HostFailure } from "../server-client/failures.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
-import type { AcpHost } from "./host.js";
+import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 
 interface Wire {
@@ -128,41 +128,42 @@ interface FakeHostData {
 }
 
 /**
- * 假宿主：只答这一段路要用的那几条（`session.list` / `session.resume` 与 `asset.get`）。
+ * 假宿主：只答这一段路要用到的那几格服务（`./services.js` 的 `AcpServices`）。
  * `readAsset` 由用例给：它要拖慢、要拒、要交回一份字节，都是用例说了算。
+ *
+ * 假的是**服务**，不是「按过程名路由的那张表」：ACP 那一层调的是域自己的那几个方法，这里记的也是
+ * 那几次调用（`renames` / `pushed` / `setModels` ……）真实收到的入参。
  */
 function fakeHost(
   readAsset: (assetId: string) => Promise<unknown>,
   uploadAsset: (input: { base64: string; mime: string }) => Promise<unknown> = async (input) => ({
-    asset: {
-      id: "asset-1",
-      sha256: "0".repeat(64),
-      mime: input.mime,
-      size: 4,
-      createdAt: 1,
-      width: 8,
-      height: 6,
-    },
+    id: "asset-1",
+    sha256: "0".repeat(64),
+    mime: input.mime,
+    size: 4,
+    createdAt: 1,
+    width: 8,
+    height: 6,
   }),
-  /** `session.history` 那一问的答案：默认这一段的库是空的 */
+  /** `Sessions.historyOf` 那一问的答案：默认这一段的库是空的 */
   readHistory: () => Promise<unknown> = async () => ({ messages: [] }),
   data: FakeHostData = {},
 ) {
-  /** 这一段此刻那一行（`session.setModel` 改的就是它）：不给就没这一段 */
+  /** 这一段此刻那一行（`Sessions.setModel` 改的就是它）：不给就没这一段 */
   let row: Record<string, unknown> | undefined = data.session;
-  /** 递给 `session.setModel` 的那几份入参（换模型、换思考档那一笔要看的） */
+  /** 递给 `Sessions.setModel` 的那几份入参（换模型、换思考档那一笔要看的） */
   const setModels: Record<string, unknown>[] = [];
   const asked: string[] = [];
-  /** 递给 `session.push` 的那几份入参（入站那两条要看的） */
+  /** 递给 `Sessions.pushInto` 的那几份入参（入站那两条要看的） */
   const pushed: Record<string, unknown>[] = [];
-  /** 这一趟走过的 mutate 名（删一段、改名字那几条要看的） */
+  /** 这一趟走过的写口（方法名：删一段、改名字那几条要看的） */
   const mutates: string[] = [];
-  /** 递给 `session.rename` 的那几份入参 */
+  /** 递给 `Sessions.rename` 的那两份入参 */
   const renames: Record<string, unknown>[] = [];
-  /** 递给 `session.create` / `session.resume` 的那几份入参（`systemPrompt` 那一格看的就是它们） */
+  /** 递给 `Sessions.createIn` / `Sessions.resume` 的那几份入参（`systemPrompt` 那一格看的就是它们） */
   const created: Record<string, unknown>[] = [];
   const resumed: Record<string, unknown>[] = [];
-  /** `session.delete` 被叫上那一刻，这一段的流退了没有（先退订还是先删，看这一格） */
+  /** `Sessions.delete` 被叫上那一刻，这一段的流退了没有（先退订还是先删，看这一格） */
   let endedWhenDeleted: boolean | undefined;
   let pushFrame: ((frame: unknown) => void) | undefined;
   let endStream: ((end: HostStreamEnd) => void) | undefined;
@@ -177,142 +178,120 @@ function fakeHost(
     },
   };
 
-  const link = {
-    async query(path: string, input: unknown): Promise<unknown> {
-      if (path === "session.list") return { sessions: row === undefined ? [] : [row] };
-      // `workspace.list` 的出参是一个裸数组（那一张表没有包一层）
-      if (path === "workspace.list") return [];
-      if (path === "models.text.list") return { models: data.models ?? FAKE_MODELS };
-      if (path === "session.history") return await readHistory();
-      if (path === "asset.get") {
-        const assetId = (input as { assetId: string }).assetId;
-        asked.push(assetId);
-        return await readAsset(assetId);
-      }
-      throw new Error(`假宿主没有这一条 query：${path}`);
-    },
-    async mutate(path: string, input: unknown): Promise<unknown> {
-      mutates.push(path);
-      if (path === "session.resume") {
-        const ask = input as Record<string, unknown>;
-        resumed.push(ask);
-        return { sessionId: ask["sessionId"] };
-      }
-      if (path === "session.close") {
-        return { sessionId: (input as { sessionId: string }).sessionId };
-      }
-      if (path === "workspace.ensure") {
-        const ask = input as { cwd: string };
-        return { workspace: { id: "w1", cwd: ask.cwd, name: "project", createdAt: 1 } };
-      }
-      if (path === "session.create") {
-        const ask = input as Record<string, unknown>;
-        created.push(ask);
-        // 出参是整行（`sessionWireRowSchema`）：格与 `session.rename` 那一支同一份；
-        // 模型那一格是宿主建会话那一刻解析出来的那台（`Sessions.create` 落的就是它）
-        return {
-          session: rowOf({ id: "s-new", sessionId: "s-new", workspaceId: ask["workspaceId"] }),
-        };
-      }
-      if (path === "session.wake") {
-        return { sessionId: (input as { sessionId: string }).sessionId, alive: true };
-      }
-      if (path === "session.setModel") {
-        const ask = input as {
-          sessionId: string;
-          modelId?: string;
-          thinkingLevel?: string | null;
-        };
-        setModels.push(ask);
-        // 宿主那一条改的是这一行（`Sessions.setModel`）：模型那一格换了之后思考档回到跟随定义
-        //（`thinkingLevel` 不给就是 `null`）
-        row = {
-          ...(row ?? rowOf({ id: ask.sessionId, sessionId: ask.sessionId })),
-          ...(ask.modelId === undefined ? {} : { modelId: ask.modelId }),
-          thinkingLevel:
-            ask.thinkingLevel === undefined
-              ? ask.modelId === undefined
-                ? (row?.thinkingLevel ?? null)
-                : null
-              : ask.thinkingLevel,
-        };
-        return { session: row };
-      }
-      if (path === "session.delete") {
+  const services = {
+    versions: { host: "1.0.0-test", sdk: "0.0.0-test", core: "0.0.0-test" },
+    sessions: {
+      async listViews(): Promise<unknown[]> {
+        return row === undefined ? [] : [row];
+      },
+      async historyOf(): Promise<unknown[]> {
+        const history = (await readHistory()) as { messages: unknown[] };
+        return history.messages;
+      },
+      async createIn(workspaceId: string, input: Record<string, unknown>) {
+        created.push({ workspaceId, ...input });
+        return rowOf({ id: "s-new", sessionId: "s-new", workspaceId });
+      },
+      async wake(sessionId: string) {
+        mutates.push("wake");
+        return { id: sessionId };
+      },
+      async resume(sessionId: string, systemPrompt?: string) {
+        mutates.push("resume");
+        resumed.push({ sessionId, ...(systemPrompt === undefined ? {} : { systemPrompt }) });
+        return { id: sessionId };
+      },
+      async pushInto(sessionId: string, input: Record<string, unknown>) {
+        mutates.push("push");
+        pushed.push({ sessionId, ...input });
+        // 回执两格与 `Sessions.pushInto` 同形
+        return { sessionId, messageId: "m1" };
+      },
+      async close(sessionId: string) {
+        mutates.push("close");
+        return undefined;
+      },
+      async delete(sessionId: string) {
+        mutates.push("delete");
         endedWhenDeleted = ended;
-        // 幂等那一条：不存在的 id 也成功，四个数（`session/procedures.ts` 的出参）
         return { messages: 2, assets: 1, inbox: 0, sessions: 1 };
-      }
-      if (path === "session.rename") {
-        const rename = input as { sessionId: string; name: string };
-        renames.push(rename);
-        // 宿主那一条的两道拒（`session/procedures.ts:391-400`）：空名字与不存在的会话
-        if (rename.sessionId !== "s1") {
-          throw new HostFailure("not-found", "session-missing", `会话「${rename.sessionId}」不在`, {
+      },
+      rename(sessionId: string, name: string) {
+        mutates.push("rename");
+        renames.push({ sessionId, name });
+        // 宿主那一条的两道拒（`Sessions.rename`）：空名字与不存在的会话
+        if (sessionId !== "s1") {
+          throw new HostFailure("not-found", "session-missing", `会话「${sessionId}」不在`, {
             entity: "session",
-            sessionId: rename.sessionId,
+            sessionId,
           });
         }
-        const trimmed = rename.name.trim();
+        const trimmed = name.trim();
         if (trimmed === "") {
           throw new HostFailure(
             "invalid-params",
             "input-invalid",
-            `会话「${rename.sessionId}」改不了名字：给的名字是空的`,
-            { entity: "session", sessionId: rename.sessionId },
+            `会话「${sessionId}」改不了名字：给的名字是空的`,
+            { entity: "session", sessionId },
           );
         }
-        // 出参是整行（`sessionWireRowSchema`），不是只有名字那一格
-        return {
-          session: {
-            id: rename.sessionId,
-            workspaceId: "w1",
-            name: trimmed,
-            nameSource: "user",
-            pinned: false,
-            agentId: "default",
-            modelId: null,
-            thinkingLevel: null,
-            lineage: null,
-            createdAt: 1,
-            updatedAt: 2,
-            ext: {},
-          },
+        return rowOf({ name: trimmed, nameSource: "user", updatedAt: 2 });
+      },
+      async cancel(sessionId: string) {
+        mutates.push("cancel");
+        return undefined;
+      },
+      async setModel(sessionId: string, input: Record<string, unknown>) {
+        mutates.push("setModel");
+        setModels.push({ sessionId, ...input });
+        // 宿主那一条改的是这一行（`Sessions.setModel`）：模型那一格换了之后思考档回到跟随定义
+        //（`thinkingLevel` 不给就是 `null`）
+        row = {
+          ...(row ?? rowOf({ id: sessionId, sessionId })),
+          ...(input["modelId"] === undefined ? {} : { modelId: input["modelId"] }),
+          thinkingLevel:
+            input["thinkingLevel"] === undefined
+              ? input["modelId"] === undefined
+                ? (row?.thinkingLevel ?? null)
+                : null
+              : input["thinkingLevel"],
         };
-      }
-      if (path === "asset.upload")
-        return await uploadAsset(input as { base64: string; mime: string });
-      if (path === "session.push") {
-        const asked = input as Record<string, unknown>;
-        pushed.push(asked);
-        // 回执两格与宿主那一条过程同形（`session/procedures.ts` 的 `session.push` 出参）
-        return { sessionId: asked["sessionId"], messageId: "m1" };
-      }
-      throw new Error(`假宿主没有这一条 mutate：${path}`);
+        return row;
+      },
+      async watch(
+        sessionId: string,
+        onFrame: (frame: unknown) => void,
+        onEnd: (end: HostStreamEnd) => void,
+      ): Promise<HostStream> {
+        pushFrame = onFrame;
+        endStream = onEnd;
+        // 新挂上来的一条是活着的：上一条被 `stop()` 收过场（`detach` 那一步），重挂就是另一条
+        ended = false;
+        // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
+        // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
+        queueMicrotask(() =>
+          onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+        );
+        return stream;
+      },
     },
-    async subscribe(
-      _path: string,
-      input: unknown,
-      onFrame: (frame: unknown) => void,
-      onEnd: (end: HostStreamEnd) => void,
-    ): Promise<HostStream> {
-      pushFrame = onFrame;
-      endStream = onEnd;
-      // 新挂上来的一条是活着的：上一条被 `stop()` 收过场（`detach` 那一步），重挂就是另一条
-      ended = false;
-      // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
-      // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
-      const sessionId = (input as { sessionId?: unknown }).sessionId;
-      queueMicrotask(() =>
-        onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
-      );
-      return stream;
+    workspaces: {
+      list: (): unknown[] => [],
+      ensure: (cwd: string) => ({ id: "w1", cwd, name: "project", createdAt: 1 }),
     },
-    version: () => "test",
-  } as unknown as AcpHost;
+    assets: {
+      upload: (input: { base64: string; mime: string; sessionId?: string }) => uploadAsset(input),
+      bytesOf: async (assetId: string): Promise<unknown> => {
+        asked.push(assetId);
+        return await readAsset(assetId);
+      },
+    },
+    forms: { answer: () => undefined },
+    textModels: (): readonly unknown[] => data.models ?? FAKE_MODELS,
+  } as unknown as AcpServices;
 
   return {
-    link,
+    services,
     asked,
     pushed,
     mutates,
@@ -356,7 +335,7 @@ async function connect(
     ...(options.models === undefined ? {} : { models: options.models }),
   });
   const wire = wireUp();
-  const agent = new AcpAgent(host.link, () => "1.0.0-test");
+  const agent = new AcpAgent(host.services);
   void agent.serve(wire.stream);
 
   wire.send({
@@ -678,16 +657,15 @@ describe("入站：session/prompt 里的一张图", () => {
       async () => undefined,
       async (input) => {
         uploaded.push(input as { base64: string; mime: string; sessionId?: string });
+        // `uploadAsset` 交回的是素材那一行（不是 `{ asset: … }` 那一份回执）
         return {
-          asset: {
-            id: "asset-1",
-            sha256: "0".repeat(64),
-            mime: input.mime,
-            size: 4,
-            createdAt: 1,
-            width: 8,
-            height: 6,
-          },
+          id: "asset-1",
+          sha256: "0".repeat(64),
+          mime: input.mime,
+          size: 4,
+          createdAt: 1,
+          width: 8,
+          height: 6,
         };
       },
     );
@@ -1110,13 +1088,13 @@ describe("session/delete 与 session/set_title", () => {
     });
   });
 
-  it("session/delete：叫上宿主的 session.delete，答复是空的，这一段的流先退了", async () => {
+  it("session/delete：叫上 Sessions.delete，答复是空的，这一段的流先退了", async () => {
     const { wire, host } = await connect(async () => undefined);
 
     const reply = await request(wire, 5, "session/delete", { sessionId: "s1" });
 
     expect(reply).toMatchObject({ result: {} });
-    expect(host.mutates).toEqual(["session.resume", "session.delete"]);
+    expect(host.mutates).toEqual(["resume", "delete"]);
     // 退订在前（照 `session/close` 的先例）：宿主删行那一刻这一段的流已经退了
     expect(host.endedWhenDeleted).toBe(true);
     expect(host.stream.ended).toBe(true);
@@ -1153,7 +1131,7 @@ describe("session/delete 与 session/set_title", () => {
     expect(messageAt(wire.seen)).toBe(-1);
   });
 
-  it("session/set_title：叫上 session.rename，答复里是宿主存下来的那个名字", async () => {
+  it("session/set_title：叫上 Sessions.rename，答复里是宿主存下来的那个名字", async () => {
     const { wire, host } = await connect(async () => undefined);
 
     const reply = await request(wire, 5, "session/set_title", {
@@ -1198,8 +1176,8 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
     });
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
-    // 只有 connect 那一次 `session.resume`；`workspace.ensure` / `session.create` 一条都没叫
-    expect(host.mutates).toEqual(["session.resume"]);
+    // 只有 connect 那一次 `Sessions.resume`；认目录与建会话一个都没叫
+    expect(host.mutates).toEqual(["resume"]);
   });
 
   it("session/resume 带 additionalDirectories：同样 -32602，没走宿主", async () => {
@@ -1212,7 +1190,7 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
     });
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
-    expect(host.mutates).toEqual(["session.resume"]);
+    expect(host.mutates).toEqual(["resume"]);
   });
 
   it("session/resume 带 mcpServers：同样 -32602，没走宿主", async () => {
@@ -1225,7 +1203,7 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
     });
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
-    expect(host.mutates).toEqual(["session.resume"]);
+    expect(host.mutates).toEqual(["resume"]);
   });
 });
 
@@ -1291,7 +1269,7 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
     expect(host.created).toEqual([]);
-    expect(host.mutates).toEqual(["session.resume"]);
+    expect(host.mutates).toEqual(["resume"]);
   });
 
   it("不认得的 mode：同样 -32602（不当 append 收）", async () => {

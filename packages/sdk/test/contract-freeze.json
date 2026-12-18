@@ -219,7 +219,7 @@
       },
       "session.create": {
         "kind": "mutation",
-        "input": "object{agentId?:string,systemPrompt?:string,workspaceId:string}",
+        "input": "object{agentId?:string,workspaceId:string}",
         "output": "object{session:borrowed}"
       },
       "session.delete": {
@@ -269,7 +269,7 @@
       },
       "session.resume": {
         "kind": "mutation",
-        "input": "object{sessionId:string,systemPrompt?:string}",
+        "input": "object{sessionId:string}",
         "output": "object{sessionId:string}"
       },
       "session.retitle": {

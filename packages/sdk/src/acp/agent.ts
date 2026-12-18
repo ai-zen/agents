@@ -1,15 +1,17 @@
 /**
- * ACP 的那几个方法：入参怎么翻成宿主的那一条过程、失败怎么过线。
+ * ACP 的那几个方法：入参怎么翻成宿主的那一件事、失败怎么过线。
  *
  * 帧的读写（一行一条、坏帧答 -32700、批量答 -32600）、方法的派发（没有那一条就 -32601）、
  * 初始化的先后（第一次必须是 `initialize`，之后重复一次只在没发过别的请求时允许）、版本协商
- * 全在 `@agentclientprotocol/sdk` 那一侧：这一层只剩方法名到过程名的映射与失败分类。
+ * 全在 `@agentclientprotocol/sdk` 那一侧：这一层只剩方法名到那一件事的映射与失败分类。
+ *
+ * 调的是域自己那几格服务（`./services.js` 的 `AcpServices`）：同一件事在 tRPC 那个出口上调的
+ * 是同一份（`session/procedures.ts` 的 handler 只剩一行），因此两个出口交回的是同一句话、同一个码。
  */
 import { resolve } from "node:path";
 
 import { stderrLog } from "../app/ports.js";
 import { imageSectionOf } from "../asset/records.js";
-import { coreProcedures } from "../link/coreProcedures.js";
 import { HostError } from "../link/hostError.js";
 import {
   agent,
@@ -48,7 +50,6 @@ import {
   configOptionsOf,
   ConfigOptionStates,
   sessionConfigFactsOf,
-  type ConfigModelRow,
   type SessionConfigFacts,
 } from "./configOptions.js";
 import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
@@ -65,22 +66,15 @@ import type { FormAnswer, FormRequest } from "../form/types.js";
 // `@trpc/client`）拖进 ACP 这一层的模块图，而这一层一次都不碰连接
 import { HostFailure } from "../server-client/failures.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
-import type { AcpHost } from "./host.js";
 import { promptText, type UploadImage } from "./promptText.js";
 import type { SessionView } from "../session/records.js";
+import type { AcpServices, Versions } from "./services.js";
 import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 
 /** 报给编辑器的实现名 */
 const AGENT_NAME = "ai-zen";
-
-/** 这一份构建的三个版本号：宿主 / SDK / Core */
-export interface Versions {
-  readonly host: string;
-  readonly sdk: string;
-  readonly core: string;
-}
 
 /**
  * `info` 里多带的那一格：三格版本号是我们的加料，SDK 的 `Implementation` 不认识它。
@@ -148,15 +142,10 @@ export class AcpAgent {
   private readonly torn = new Set<string>();
 
   /**
-   * `host` 是「按过程名调三档动词」的那一个东西（`./host.ts`）：这一层只认那四格，不认对面是进程内
-   * 分发还是一条链接 —— 换的是传进来的那个对象，这一层手里的引用与用法一行不动。
-   * `version` 是问出来的而不是记下来的：换上的那一台可能不是同一个版本（升级 pin 那一路）。
+   * `services` 是这一层要调的那几格域（`./services.js`）：哪些方法、为什么不是按过程名调，那一份文件
+   * 开头写着。一条连接一套 `AcpAgent`，而 `services` 指向的域是这台 App 上共享的那几个。
    */
-  constructor(
-    private readonly host: AcpHost,
-    /** 宿主自报的版本号：发现文件上那一格，与 `agents-host version` 说的是同一件事 */
-    private readonly version: () => string,
-  ) {}
+  constructor(private readonly services: AcpServices) {}
 
   /**
    * 把这一条 stdio 连接交给 SDK，走到对端离开为止。
@@ -272,8 +261,8 @@ export class AcpAgent {
     this.elicitationForm = elicitationFormAdvertised(params.capabilities);
     const info: VersionedInfo = {
       name: AGENT_NAME,
-      version: this.version(),
-      versions: await this.versionsOfHost(),
+      version: this.services.versions.host,
+      versions: this.services.versions,
     };
     return {
       protocolVersion: PROTOCOL_VERSION,
@@ -282,24 +271,6 @@ export class AcpAgent {
       },
       info,
     };
-  }
-
-  /**
-   * 身后那台宿主的三个版本号：问 `host.initialize` 那一条。
-   * 问不到就只填宿主那一格（来自发现文件，这一格一定有），另两格写 `unknown` —— 那是「这台宿主
-   * 不报这两格」的事实，比把 SDK 与 Core 都填成宿主版本诚实。
-   * 这里会出什么错：问不到就整条 `initialize` 失败，而这一条是编辑器连上来的第一步 —— 老版本
-   * 宿主（它没有 `versions` 那一格）会把整条连接挡在门外。
-   */
-  private async versionsOfHost(): Promise<Versions> {
-    try {
-      const hello = coreProcedures["host.initialize"].output.parse(
-        await this.host.query("host.initialize", undefined),
-      );
-      return hello.versions;
-    } catch {
-      return { host: this.version(), sdk: "unknown", core: "unknown" };
-    }
   }
 
   /**
@@ -321,25 +292,19 @@ export class AcpAgent {
     const systemPrompt = await systemPromptTextOf(params.systemPrompt, "create");
 
     const cwd = params.cwd;
-    const workspace = coreProcedures["workspace.ensure"].output.parse(
-      await this.host.mutate("workspace.ensure", { cwd }),
+    const workspace = this.services.workspaces.ensure(cwd);
+    const created = await this.services.sessions.createIn(
+      workspace.id,
+      systemPrompt === undefined ? {} : { systemPrompt },
     );
-    const created = coreProcedures["session.create"].output.parse(
-      await this.host.mutate("session.create", {
-        workspaceId: workspace.workspace.id,
-        ...(systemPrompt === undefined ? {} : { systemPrompt }),
-      }),
-    );
-    const sessionId = created.session.id;
+    const sessionId = created.id;
     // 这一张配置表要在 `attach` 之前算好并记上：订阅一挂上宿主就推一片 `_session` 快照，
     // 记过之后那一片不会再补一遍同一张表的 `config_option_update`
-    const facts = configFactsOf(created.session);
+    const facts = configFactsOf(created);
     const configOptions = await this.configOptionsFor(facts);
     this.configOptionStates.advance(sessionId, facts, configOptions);
     // 建出来的只是一行：投递与订阅都只认活物，不造执行体的话第一句话就会被「这一段没在跑」拒掉
-    coreProcedures["session.wake"].output.parse(
-      await this.host.mutate("session.wake", { sessionId }),
-    );
+    await this.services.sessions.wake(sessionId);
     try {
       await this.attach(sessionId);
     } catch (cause) {
@@ -361,32 +326,27 @@ export class AcpAgent {
     const sessionId = params.sessionId;
     const content = await promptText(params.prompt, this.uploadImageIn(sessionId));
     const key = params.idempotencyKey;
-    const pushed = coreProcedures["session.push"].output.parse(
-      await this.host.mutate("session.push", {
-        sessionId,
-        content,
-        ...(typeof key === "string" ? { idempotencyKey: key } : {}),
-      }),
-    );
+    const pushed = await this.services.sessions.pushInto(sessionId, {
+      content,
+      ...(typeof key === "string" ? { idempotencyKey: key } : {}),
+    });
     return { messageId: pushed.messageId };
   }
 
   /**
-   * 一张图落成宿主的素材：`asset.upload`（`{ base64, mime, sessionId }` → 素材行），回来的那一行
-   * 折成正文里的本机图片块（`imageSectionOf`：宽高与名字有就带上，量不出来就不带）。
+   * 一张图落成宿主的素材：`asset/upload.ts` 的 `uploadAsset`（`{ base64, mime, sessionId }` → 素材行），
+   * 回来的那一行折成正文里的本机图片块（`imageSectionOf`：宽高与名字有就带上，量不出来就不带）。
    *
-   * `sessionId` 带上：它决定这份字节落在那一段会话当前那台端点上（`asset/procedures.ts` 那一格的
-   * 注释：不给就是「此刻不知道端点」，出网那一刻才查表）。
+   * `sessionId` 带上：它决定这份字节落在那一段会话当前那台端点上（那一格的注释在 `asset/upload.ts`：
+   * 不给就是「此刻不知道端点」，出网那一刻才查表）。
    *
    * 这里不吞失败：这一口上抛什么，那一条 `session/prompt` 就失败什么 —— 宿主的拒绝（字节超上限、
    * 素材域不收）按分类原句过线。
    */
   private uploadImageIn(sessionId: string): UploadImage {
     return async ({ base64, mime }) => {
-      const uploaded = coreProcedures["asset.upload"].output.parse(
-        await this.host.mutate("asset.upload", { base64, mime, sessionId }),
-      );
-      return imageSectionOf(uploaded.asset);
+      const uploaded = await this.services.assets.upload({ base64, mime, sessionId });
+      return imageSectionOf(uploaded);
     };
   }
 
@@ -398,20 +358,16 @@ export class AcpAgent {
   private async list(params: ListSessionsRequest): Promise<ListSessionsResponse> {
     const wanted = typeof params.cwd === "string" ? resolve(params.cwd) : undefined;
 
-    const spaces = coreProcedures["workspace.list"].output.parse(
-      await this.host.query("workspace.list", undefined),
-    );
+    const spaces = this.services.workspaces.list();
     const workspaceId =
       wanted === undefined ? undefined : spaces.find((row) => row.cwd === wanted)?.id;
     // 这个目录还没被认成项目：它名下一段会话都没有
     if (wanted !== undefined && workspaceId === undefined) return { sessions: [] };
 
-    const listed = coreProcedures["session.list"].output.parse(
-      await this.host.query("session.list", workspaceId === undefined ? {} : { workspaceId }),
-    );
+    const listed = await this.services.sessions.listViews(workspaceId);
     const cwdOf = new Map(spaces.map((row) => [row.id, row.cwd]));
 
-    const sessions = listed.sessions.flatMap((row) => {
+    const sessions = listed.flatMap((row) => {
       const rowCwd = cwdOf.get(row.workspaceId);
       // 项目行认不出来的一行报不出 cwd，而那一格是必填：这一行索性不出现，别造一个空串
       if (rowCwd === undefined) return [];
@@ -458,12 +414,7 @@ export class AcpAgent {
     // 那一行连 cwd 一起校：行上的 `modelId` / `thinkingLevel` 也是答复里那张表要的两格，
     // 一次查完，不为了它再问一遍 `session.list`
     const row = await this.assertCwd(sessionId, params.cwd);
-    coreProcedures["session.resume"].output.parse(
-      await this.host.mutate("session.resume", {
-        sessionId,
-        ...(systemPrompt === undefined ? {} : { systemPrompt }),
-      }),
-    );
+    await this.services.sessions.resume(sessionId, systemPrompt);
     // 行认不出来就没有那张表可说（那一行上的两格都不知道，不编一份出来）；协议那一格是可选的
     const facts = row === undefined ? undefined : configFactsOf(row);
     const configOptions = facts === undefined ? undefined : await this.configOptionsFor(facts);
@@ -507,12 +458,8 @@ export class AcpAgent {
     const client = this.connection?.client;
     // 没有连接就没有地方可发（`serve()` 开头就把 connection 记上了，这条路只在连接已经收场时走到）
     if (client === undefined) return;
-    const history = coreProcedures["session.history"].output.parse(
-      await this.host.query("session.history", { sessionId }),
-    );
-    const updates = await replayUpdatesOf(history.messages, (assetId) =>
-      this.assetBytesOf(assetId),
-    );
+    const history = await this.services.sessions.historyOf(sessionId);
+    const updates = await replayUpdatesOf(history, (assetId) => this.assetBytesOf(assetId));
     const frames = updates.map(
       (one) => ({ sessionId, update: one }) as unknown as UpdateSessionNotification,
     );
@@ -551,14 +498,10 @@ export class AcpAgent {
    */
   private async assertCwd(sessionId: string, cwd: string): Promise<SessionView | undefined> {
     const wanted = resolve(cwd);
-    const listed = coreProcedures["session.list"].output.parse(
-      await this.host.query("session.list", {}),
-    );
-    const row = listed.sessions.find((session) => session.sessionId === sessionId);
+    const listed = await this.services.sessions.listViews();
+    const row = listed.find((session) => session.id === sessionId);
     if (row === undefined) return undefined;
-    const spaces = coreProcedures["workspace.list"].output.parse(
-      await this.host.query("workspace.list", undefined),
-    );
+    const spaces = this.services.workspaces.list();
     const home = spaces.find((space) => space.id === row.workspaceId)?.cwd;
     // 项目行认不出来时也放过去：这一段在不在、能不能接上，由 `session.resume` 自己说
     if (home === undefined || home === wanted) return row;
@@ -575,7 +518,7 @@ export class AcpAgent {
    * 一片 `unknown` 与一行「lost its update stream」，说的是它自己已经知道的事（这一条连接上从此
    * 也不会有谁还等着这一段的片）。退订排在前，`stop()` 那一次收场不叫 `streamEnded`。
    *
-   * 宿主那一条是幂等的（不存在的也成功），回执是 `{ sessionId }`；这一层不读它，给对端回 `{}`。
+   * `Sessions.close` 是幂等的（不存在的也成功），回执是 `{ sessionId }`；这一层不读它，给对端回 `{}`。
    * 这里会出什么错：退订排在后面 —— 自家关掉的路上也会发出那一片与那一行，对端把一次正常收工
    * 看成一次事故；反过来说，宿主这一关如果失败，这一段还在，而这一条连接上它已经没有流了
    *（对端拿到的是失败，再 `session/resume` 就重挂回来）。
@@ -583,9 +526,7 @@ export class AcpAgent {
   private async closeSession(params: CloseSessionRequest): Promise<CloseSessionResponse> {
     const sessionId = params.sessionId;
     this.detach(sessionId);
-    coreProcedures["session.close"].output.parse(
-      await this.host.mutate("session.close", { sessionId }),
-    );
+    await this.services.sessions.close(sessionId);
     return {};
   }
 
@@ -596,39 +537,35 @@ export class AcpAgent {
    * 会走 `streamEnded` —— 对端刚说完「删掉这一段」，紧接着又收到一片 `_session: null` 与一行
    * 「lost its update stream」，说的都是它自己已经知道的事。
    *
-   * 宿主的 `session.delete` 是幂等的（不存在的 id 也成功，回四个 0）；那一段还在不在由它答，
-   * 这一层不另判一道。这里会出什么错：退订排在前面，宿主那一条如果失败，这一段还在，而这条连接
+   * `Sessions.delete` 是幂等的（不存在的 id 也成功，回四个 0）；那一段还在不在由它答，
+   * 这一层不另判一道。这里会出什么错：退订排在前面，那一次删除如果失败，这一段还在，而这条连接
    * 上它已经没有流了 —— 对端拿到失败，再 `session/resume` 就重挂回来。
    */
   private async deleteSession(params: DeleteSessionRequest): Promise<DeleteSessionResponse> {
     const sessionId = params.sessionId;
     this.detach(sessionId);
-    coreProcedures["session.delete"].output.parse(
-      await this.host.mutate("session.delete", { sessionId }),
-    );
+    await this.services.sessions.delete(sessionId);
     return {};
   }
 
   /**
-   * 给一段会话改名：直通宿主的 `session.rename`，答复里那一格是**宿主存下来的那个名字**（它先
+   * 给一段会话改名：交 `Sessions.rename`，答复里那一格是**它存下来的那个名字**（它先
    * `trim()` 过，与请求里那一份未必逐字相同 —— 协议要的就是这个值，客户端该显示它而不是自己发过的
    * 那一份）。
    *
-   * 空名字与不存在的会话这一层不另判：`session.rename` 自己答 `invalid-params`（`failureOf` 折成
+   * 空名字与不存在的会话这一层不另判：`Sessions.rename` 自己交 `invalid-params`（`failureOf` 折成
    * `-32602`）与 `not-found`（折成 `-32002` 并带上 `data.sessionId`）—— 同一句判据两处写，迟早两样。
    */
   private async setTitle(params: SetSessionTitleRequest): Promise<SetSessionTitleResponse> {
-    const renamed = coreProcedures["session.rename"].output.parse(
-      await this.host.mutate("session.rename", { sessionId: params.sessionId, name: params.title }),
-    );
-    return { title: renamed.session.name };
+    const renamed = await this.services.sessions.rename(params.sessionId, params.title);
+    return { title: renamed.name };
   }
 
   /** 取消这一轮：对端收回的是一条通知，失败只能留在 stderr 上 */
   private async cancel(params: CancelSessionNotification): Promise<void> {
     const sessionId = params.sessionId;
     try {
-      await this.host.mutate("session.cancel", { sessionId });
+      await this.services.sessions.cancel(sessionId);
     } catch (cause) {
       writeStderr(`acp: cannot cancel session "${sessionId}": ${describe(cause)}`);
     }
@@ -682,9 +619,8 @@ export class AcpAgent {
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameArrived = resolve;
     });
-    const stream = await this.host.subscribe(
-      "session.update",
-      { sessionId },
+    const stream = await this.services.sessions.watch(
+      sessionId,
       (frame) => {
         // 先入链再解开那一等：等它的人随后去排 `this.sending` 时，这一片已经在链上了
         this.forward(frame);
@@ -729,9 +665,7 @@ export class AcpAgent {
    */
   private async closeUnattached(sessionId: string): Promise<void> {
     try {
-      coreProcedures["session.close"].output.parse(
-        await this.host.mutate("session.close", { sessionId }),
-      );
+      await this.services.sessions.close(sessionId);
     } catch (cause) {
       writeStderr(`acp: cannot close session "${sessionId}" it never attached: ${describe(cause)}`);
     }
@@ -755,7 +689,7 @@ export class AcpAgent {
    * `alive` 是「这一条流收场之前真的挂上过没有」：没挂上过的不补这一片，那一次请求（`session/new` /
    * `session/resume`）已经以失败告终，对端手里没有这个 `sessionId`。
    *
-   * 不自动重挂：`session.update` 那一条订阅先要有一段活物（`procedures.ts` 的 `runningSession`），
+   * 不自动重挂：`session.update` 那一条订阅先要有一段活物（`Sessions.running`），
    * 一段被别人关掉的会话重挂只会立刻再失败一次、再报一片 `unknown`，对端一圈都没动就换来一串来回。
    * 因此重挂留给对端下一次 `session/new` / `session/resume`。
    *
@@ -881,10 +815,7 @@ export class AcpAgent {
    * 那几条 + 用户改过的），这一层只读。
    */
   private async configOptionsFor(facts: SessionConfigFacts): Promise<SessionConfigOption[]> {
-    const listed = coreProcedures["models.text.list"].output.parse(
-      await this.host.query("models.text.list", undefined),
-    );
-    return configOptionsOf(facts, listed.models as readonly ConfigModelRow[]);
+    return configOptionsOf(facts, this.services.textModels());
   }
 
   /**
@@ -926,10 +857,8 @@ export class AcpAgent {
   ): Promise<{ configOptions: SessionConfigOption[] }> {
     const sessionId = params.sessionId;
     const choice = configChoiceOf(params);
-    const changed = coreProcedures["session.setModel"].output.parse(
-      await this.host.mutate("session.setModel", { sessionId, ...choice }),
-    );
-    const facts = configFactsOf(changed.session);
+    const changed = await this.services.sessions.setModel(sessionId, choice);
+    const facts = configFactsOf(changed);
     const configOptions = await this.configOptionsFor(facts);
     this.configOptionStates.advance(sessionId, facts, configOptions);
     return { configOptions };
@@ -965,20 +894,18 @@ export class AcpAgent {
   }
 
   /**
-   * 按素材 id 取一份字节：`asset.get` 那一格（入参 `{ assetId }`，出参 `{ mime, base64 }`）交给
-   * `dialect.ts` 的那一口（{@link AssetBytesOf}）。
+   * 按素材 id 取一份字节：`asset/upload.ts` 的 `assetBytesOf`（判据与两句「不在」都在那一处），
+   * 交给 `dialect.ts` 的那一口（{@link AssetBytesOf}）。
    *
    * 取不到就交回 `undefined`，那边据此退一句文字占位：素材已删（`not-found`）是很常的一条路，
-   * 不值得为它记一行；别的失败（宿主不在了、出参不合形状）要说得出这一份为什么没跟着发出去。
+   * 不值得为它记一行；别的失败（存储读不出来）要说得出这一份为什么没跟着发出去。
    * 这里会出什么错：把失败上抛，一帧里的一张图就能把整条链上后面全部更新卡住。
    */
   private async assetBytesOf(
     assetId: string,
   ): Promise<{ mime: string; base64: string } | undefined> {
     try {
-      return coreProcedures["asset.get"].output.parse(
-        await this.host.query("asset.get", { assetId }),
-      );
+      return await this.services.assets.bytesOf(assetId);
     } catch (cause) {
       const deleted = cause instanceof HostFailure && cause.category === "not-found";
       if (!deleted) {
@@ -1080,9 +1007,7 @@ export class AcpAgent {
    */
   private async answerForm(formId: string, answer: FormAnswer): Promise<void> {
     try {
-      coreProcedures["form.answer"].output.parse(
-        await this.host.mutate("form.answer", { formId, answer }),
-      );
+      await this.services.forms.answer(formId, answer);
     } catch (cause) {
       writeStderr(`acp: cannot answer form "${formId}": ${describe(cause)}`);
     }

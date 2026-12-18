@@ -1,19 +1,21 @@
-/** 会话域的过程与实现：建行、叫醒、接上、列、投、停、继续、两道闸、关、读历史，以及把活物身上发生的事转出去的订阅。 */
+/** 会话域的过程与实现：建行、叫醒、接上、列、投、停、继续、两道闸、关、读历史，以及把活物身上发生的事转出去的订阅。
+ *
+ * 这一层只有过程表与「把它那一条交回去」：哪一段不在、哪两格一个都没给这类判据与句子都在
+ * `Sessions` 的那几个方法里（`createIn` / `rename` / `pushInto` / `cancel` / `close` / `resume` /
+ * `viewOf` / `listViews` / `historyOf` / `watch`），tRPC 与 ACP 两个出口调的是同一份。
+ */
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../link/Procedures.js";
 import type { App } from "../app/App.js";
 import { HostError } from "../link/hostError.js";
-import type { MessageRow } from "../store/Store.js";
 import {
   sessionViewOf,
   sessionViewSchema,
   sessionWireRowOf,
   sessionWireRowSchema,
-  type SessionView,
 } from "./records.js";
-import type { Session } from "./Session.js";
 import { resolveSession } from "./resolve.js";
 import { retitle, titleOutcomeSchema } from "./title.js";
 import {
@@ -21,101 +23,8 @@ import {
   inboxEntrySchema,
   messageContentSchema,
   sessionUpdateFrameSchema,
-  sessionUpdates,
 } from "./updates.js";
 import { sessionWatch, sessionWatchFrameSchema } from "./watch.js";
-
-/** 幂等键的长度上界：超过它的键当入参不成立拒掉，不当作一把长键收下 */
-const IDEMPOTENCY_KEY_MAX = 255;
-
-/**
- * 活物在不在：不在就是 `not-found` / `session-missing`，句子带 id，并说清下一步是叫醒它。
- * 这里会出什么错：拿不到活物就顺手造一个，投递于是成了「复活会话」的那一条路 ——
- * 重启之后所有会话都死了，第一句话却把它们全部叫回来，而这一步该由客户端显式做。
- */
-function runningSession(app: App, sessionId: string): Promise<Session> {
-  const live = app.sessions.get(sessionId);
-  if (live === undefined) {
-    throw new HostError(
-      "not-found",
-      "session-missing",
-      `认不出会话「${sessionId}」：这一段没有在跑，先叫醒它`,
-      { entity: "session", sessionId },
-    );
-  }
-  return live;
-}
-
-/**
- * 这一段的历史：有活物读内存那一份，没活物读库。
- *
- * 为什么要分：库里的只有已定稿的 assistant 行 —— 工具消息从不落库（`Session.attach()` 那一处只写
- * assistant），正在写的那一轮也不在库里，而模型已经说出来的半句、工具刚回来的那一行都是用户在前台
- * 看得见的东西。内存是权威份，库退回账的位置。
- *
- * 两条路都支持 `after`：内存那一路按「`after` 那条在内存里的位置之后」切，库那一路交给
- * `listBySession`（认不出 `after` 就退回整段）。
- *
- * 内存那一路**不过滤任何一条**（定义里的提示词、`hidden` 的 cwd 消息、工具结果都在）：哪些该画、
- * 哪些该折起来是客户端的读法（`if (message.hidden) return []`）。这里替它筛就是替它做主，而它接下来
- * 算的那些行号、那几条的顺序全会跟着错。
- */
-function historyOf(
-  app: App,
-  sessionId: string,
-  session: Session | undefined,
-  after?: string,
-): AgentNS.Message[] {
-  if (session === undefined) {
-    const options = after === undefined ? undefined : { after };
-    return app.store.sessionMessages.listBySession(sessionId, options).map(wireMessageOf);
-  }
-  const messages = session.agent.messages;
-  if (after === undefined) return [...messages];
-  const at = messages.findIndex((message) => message.id === after);
-  // `after` 认不出来（被撤回了、根本不是这一段的）就是整段：与库那一路同一个口径
-  return at < 0 ? [...messages] : messages.slice(at + 1);
-}
-
-/**
- * 库里那一行去掉 SDK 自己那一格（`MessageRow.key`）。
- *
- * 那一格是账：`key` 说的是「投递那一刻带着这把键」。它不是消息的一部分（消息的形状归内核
- * `AgentNS.Message`），语义只在本仓的存储层里成立。出网时带上，客户端就会多出一个它从没给过的字段。
- *
- * 只有这一处摘：出网那份历史只有这一个出口。
- */
-function wireMessageOf(row: MessageRow): AgentNS.Message {
-  const { key, ...message } = row;
-  return message;
-}
-
-/**
- * 一段会话的视图：行，加上活物身上那几格（死活、在干什么、排着几条、两道闸、在不在交接）。
- * 那一份形状在 `records.ts` 的 `sessionViewOf` 里，「读行 → 拿活物」在 `resolve.ts` 的
- * `resolveSession` 一处（`session.watch` 那条流走的是同一个口）；这一处只多做一件事：把「读不到行」
- * 翻成 `not-found`。
- * 活物不在时 `state` / `queued` / 两道闸那几格都按「没有可答的」处置 —— 没唤醒的会话不是「闲着」，
- * 它没有在执行（具体哪几格出现归 `sessionViewOf` 一处定）。
- * 装配没成的那一段与「不在」同一形状（`resolveSession` 里 `liveIfAssembled` 接住那一下）：不接住的
- * 话，一段装不起来的会话会让 `session.list` 整张表跟着失败，而那一段在列表里本来只是「没在跑」。
- * 原因不在这一处说：它一次要走过整张表，报在这里就是一张表几行同一个原因。
- * 这里会出什么错：在这里再把那几格拼一遍，`session.list`、`session.gates`、`session.continue` 与
- * `session.update` 流上 `_session` 那一片迟早各是各的形状。
- */
-async function viewOf(app: App, sessionId: string): Promise<SessionView> {
-  // 读行与等活物在 `resolve.ts` 一处（`session.watch` 那条流走同一个口），这一处只判读不到行怎么办
-  const resolved = await resolveSession(app, sessionId);
-  if (resolved === undefined) {
-    throw new HostError(
-      "not-found",
-      "session-missing",
-      `认不出会话「${sessionId}」：库上没有这一行`,
-      { entity: "session", sessionId },
-    );
-  }
-  return sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session);
-}
 
 /**
  * 会话域的过程表。
@@ -127,15 +36,9 @@ async function viewOf(app: App, sessionId: string): Promise<SessionView> {
 export const sessionProcedures = {
   "session.create": procedure({
     kind: "mutation",
-    /**
-     * `systemPrompt` 是客户端要追加在本段历史尾部的一段 system（ACP 的 `session/new` 那一格，那一层
-     * 只收 `append` 那一档）。哪一台模型收得下在 `Sessions.create` 那一处判（模型的**面**），
-     * 这一层不重判一遍。
-     */
     input: z.object({
       workspaceId: z.string(),
       agentId: z.string().optional(),
-      systemPrompt: z.string().optional(),
     }),
     output: z.object({ session: sessionWireRowSchema }),
   }),
@@ -210,12 +113,7 @@ export const sessionProcedures = {
   }),
   "session.resume": procedure({
     kind: "mutation",
-    /**
-     * `systemPrompt` 与建会话那一格同一个意思（协议：客户端 SHOULD 发建会话时同一个值）：历史里逐字
-     * 已有 → 什么都不做；没有 → 追加在尾部（那一面把 system 提走就拒）。三条判据都在
-     * `Sessions.ensureSystemPrompt` 一处。
-     */
-    input: z.object({ sessionId: z.string(), systemPrompt: z.string().optional() }),
+    input: z.object({ sessionId: z.string() }),
     output: z.object({ sessionId: z.string() }),
   }),
   "session.list": procedure({
@@ -352,57 +250,16 @@ export const sessionProcedures = {
 export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> {
   return {
     /**
-     * 建行之前先认项目行：认不出来就建出来的会话挂在一个指不到的项目上。
-     * 模型由 `Sessions.create` 解析：解析不出就在那里抛错，库里一行都不留。
-     * 这里会出什么错：不判项目那一格，列表按 workspaceId 分组时这一行永远查不出来；
-     * 先建行再解析模型，失败之后那半行留在库里重试就成了两段。
+     * 建一段会话：项目行认不认得、项目那一层设置先读一遍，都在 `Sessions.createIn` 里。
      */
-    "session.create": async ({ workspaceId, agentId, systemPrompt }) => {
-      if (app.workspaces.row(workspaceId) === undefined) {
-        throw new HostError(
-          "not-found",
-          "workspace-missing",
-          `项目「${workspaceId}」里建不了会话：库上没有这一行`,
-          { entity: "workspace", workspaceId },
-        );
-      }
-      // 这个项目那一层的设置先读一遍（`TRD.md` §18）：`Sessions.create` 是同步的，它要按那一层定
-      // 默认助手与 `defaultModel`，而读盘不是同步的
-      await app.settings.forWorkspace(workspaceId);
-      return {
-        session: sessionWireRowOf(
-          app.rows.claims("session"),
-          app.sessions.create({
-            workspaceId,
-            ...(agentId === undefined ? {} : { agentId }),
-            ...(systemPrompt === undefined ? {} : { systemPrompt }),
-          }),
-        ),
-      };
-    },
+    "session.create": async ({ workspaceId, agentId }) => ({
+      session: await app.sessions.createIn(workspaceId, agentId === undefined ? {} : { agentId }),
+    }),
 
     /**
-     * 改名：`nameSource` 跟着落成 `user`，此后自动起名不再碰这一段（那是 1.6 那一行）。
-     * 空名字拒在写库之前：一段没有名字的会话在列表里就是一行看不见的东西。空白串同样算空。
-     * 这里会出什么错：只改 `name` 不改 `nameSource`，下一次自动起名又把用户起的名字盖回去。
+     * 改名：判据与句子都在 `Sessions.rename` 里（空名字拒在写库之前，`nameSource` 跟着落成 `user`）。
      */
-    "session.rename": ({ sessionId, name }) => {
-      const trimmed = name.trim();
-      if (trimmed === "") {
-        throw new HostError(
-          "invalid-params",
-          "input-invalid",
-          `会话「${sessionId}」改不了名字：给的名字是空的`,
-          { entity: "session", sessionId, field: "name", value: name },
-        );
-      }
-      return {
-        session: sessionWireRowOf(
-          app.rows.claims("session"),
-          app.sessions.patch(sessionId, { name: trimmed, nameSource: "user" }),
-        ),
-      };
-    },
+    "session.rename": ({ sessionId, name }) => ({ session: app.sessions.rename(sessionId, name) }),
 
     /**
      * 置顶：不给 `pinned` 就翻转当前那一格 —— 界面上那个开关就是这一条调用。
@@ -420,32 +277,20 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     },
 
     /**
-     * 换模型、换思考深度：两格都不给是一次无意义的调用，拒在改行之前。
-     * 换的只是下一轮请求要用的那一台，执行体不重建：队列、历史、闸位一个字不动 —— 见
-     * `Sessions.setModel`。活物不在就只改行，不叫醒。
+     * 换模型、换思考深度：两格都不给是错请求，那一条判据在 `Sessions.setModel` 里（与打行之前那一道
+     * 门同一个口径）。这一层只把旧版那一格名字折到本仓那一格上。
      */
-    "session.setModel": async ({ sessionId, modelId, thinkingLevel, level }) => {
-      // 旧版那一格叫 `level`：两个名字都是同一件事，给出来的那一份算数（`thinkingLevel` 在前，
-      // 因为它是本仓那一份；两个都给且不一样时以它为准，不猜哪个更新）
-      const wanted = thinkingLevel === undefined ? level : thinkingLevel;
-      if (modelId === undefined && wanted === undefined) {
-        throw new HostError(
-          "invalid-params",
-          "input-invalid",
-          `会话「${sessionId}」换不了模型：modelId 与 thinkingLevel 一个都没给`,
-          { entity: "session", sessionId },
-        );
-      }
-      return {
-        session: sessionWireRowOf(
-          app.rows.claims("session"),
-          await app.sessions.setModel(
-            sessionId,
-            modelId === undefined ? { thinkingLevel: wanted } : { modelId, thinkingLevel: wanted },
-          ),
-        ),
-      };
-    },
+    "session.setModel": async ({ sessionId, modelId, thinkingLevel, level }) => ({
+      session: sessionWireRowOf(
+        app.rows.claims("session"),
+        await app.sessions.setModel(sessionId, {
+          modelId,
+          // 旧版那一格叫 `level`：两个名字都是同一件事，给出来的那一份算数（`thinkingLevel` 在前，
+          // 因为它是本仓那一份；两个都给且不一样时以它为准，不猜哪个更新）
+          thinkingLevel: thinkingLevel === undefined ? level : thinkingLevel,
+        }),
+      ),
+    }),
 
     /**
      * 点名重起一次：用户说「重新读一遍再起一个」时走这一条（1.8）。模型没给出能用的名字时
@@ -486,45 +331,27 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     },
 
     /**
-     * 接上：把一段已存在的会话接到这条连接上，等于显式叫醒一次；醒着就沿用同一个活物。
+     * 接上：把一段已存在的会话接到这条连接上，等于显式叫醒一次；醒着就沿用同一个活物（`Sessions.resume`）。
      * 接上之后的第一条是当前状态快照，由 `session.update` 挂上来那一刻发，不在这里发。
      * 不做历史重放：历史走 `session.history` 那一条一次答完。
-     * 行不在就是 `not-found`：没有哪一份历史可以接上来。
      */
-    "session.resume": async ({ sessionId, systemPrompt }) => {
-      const session = await app.sessions.wake(sessionId);
-      // 叫醒之后才追加：要判的那几格（这一段的模型是哪一面、历史里是不是已经有这一条）都在活物上
-      app.sessions.ensureSystemPrompt(session, systemPrompt);
-      return { sessionId: session.id };
-    },
+    "session.resume": async ({ sessionId }) => ({
+      sessionId: (await app.sessions.resume(sessionId)).id,
+    }),
 
     /**
-     * 列会话：一次给完，没有游标。`alive` 是活物表现在有没有它；`state` 与 `queued` 是它此刻
-     * 在干什么，三格都现取，不落库。活物不在时 `state` 不出现、`queued` 是 0 —— 没唤醒的会话
-     * 不是「闲着」，它没有在执行。
-     * 不给 `workspaceId` 就是全仓；次序由行那一层定（置顶优先、最后一次动过的在前）。
-     * 这里会出什么错：活物那一格按「行在不在」算，关掉的会话看起来永远在跑；或者没活物时把
-     * `state` 填成 `idle`，列表上分不出「等着下一句」与「还没开始」。
+     * 列会话：一次给完，没有游标（视图那几格怎么算在 `Sessions.listViews` / `viewOf` 里）。
      */
-    "session.list": async ({ workspaceId }) => {
-      const sessions: SessionView[] = [];
-      for (const row of app.sessions.list(workspaceId)) {
-        sessions.push(await viewOf(app, row.id));
-      }
-      return { sessions };
-    },
+    "session.list": async ({ workspaceId }) => ({
+      sessions: await app.sessions.listViews(workspaceId),
+    }),
 
     /**
-     * 停：中止进行中的那一轮。已经吐出去的那几片照旧，收尾那一片的 `stopReason` 是 `cancelled`，
-     * 不是 `error`：这一轮是调用方叫停的，不是它自己出了错。门没有关，之后照样投得进话。
-     * 活物不在就是 `not-found`；队列里还压着的那几句不因此停下，取消停的是正在跑的那一轮。
-     * 这里会出什么错：当成失败报出去，客户端把一次主动的停止画成一次事故。
+     * 停：判据与句子在 `Sessions.cancel` 里（活物不在就是 `not-found`）；回执两格都留。
      */
     "session.cancel": async ({ sessionId }) => {
-      const session = await runningSession(app, sessionId);
-      // 中断 = 掐在途 + 关输出闸（账 2.4）：掐掉这一轮之后不自动往下取，压着的几句等人按继续
-      session.agent.abort();
-      return { ok: true, sessionId: session.id };
+      await app.sessions.cancel(sessionId);
+      return { ok: true, sessionId };
     },
 
     /**
@@ -533,9 +360,9 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
      * 活物不在就是 `not-found`：没有活物就没有闸可开，而那一段本来就什么都没在跑。
      */
     "session.continue": async ({ sessionId }) => {
-      const session = await runningSession(app, sessionId);
+      const session = await app.sessions.running(sessionId);
       session.agent.resumeInboxOutput();
-      return await viewOf(app, sessionId);
+      return await app.sessions.viewOf(sessionId);
     },
 
     /**
@@ -551,7 +378,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
           { entity: "session", sessionId },
         );
       }
-      const session = await runningSession(app, sessionId);
+      const session = await app.sessions.running(sessionId);
       // 两道闸各自两个口：内核不提供「一次写两格」的合并口，这里按给到的格逐个翻
       // （线上仍是那两格布尔值，一行都不变）
       if (inputPaused !== undefined) {
@@ -562,75 +389,25 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         if (outputPaused) session.agent.pauseInboxOutput();
         else session.agent.resumeInboxOutput();
       }
-      return await viewOf(app, sessionId);
+      return await app.sessions.viewOf(sessionId);
     },
 
     /**
-     * 关：幂等，活物不在也算成功 —— 那本来就是「已经没有谁在跑它」。
-     * 装不起来的那一段也在这一条路上：它此刻没有 agent，与「不在」同一件事。
-     * 在就拆掉：进行中的那一轮中止、外循环收工、活物表里这一条删掉；行与历史留着，
-     * 所以 `session.history` 照样读得到，而 `session.push` 从这一刻起是 `not-found`（投递不复活会话）。
+     * 关：判据与句子在 `Sessions.close` 里（幂等，活物不在也算成功）。
      * 回执是 `{ sessionId }`：交回去的是**请求里那一个** id，不是「真的拆掉了一个」—— 一段不存在的
      * 会话也回它，幂等的那一次与第一次形状一样。
-     * 这里会出什么错：为了幂等先去查行、把行不在当成失败，客户端收工那一趟会收到一次它不该看到的
-     * 错误；或者顺手把行删了，那一段的历史跟着再也读不到。
      */
     "session.close": async ({ sessionId }) => {
-      const live = app.sessions.get(sessionId);
-      const session =
-        live === undefined
-          ? undefined
-          : await app.sessions.liveIfAssembled(
-              sessionId,
-              live,
-              "its agent cannot be killed (there is none)",
-            );
-      session?.kill();
+      await app.sessions.close(sessionId);
       return { sessionId };
     },
 
     /**
-     * 投递只投递：叫醒是客户端单独的一步（先判死活、再 wake、再 push），这一条不创建会话、
-     * 也不复活会话。判在入队之前：投进去再拒，用户已经看见它发出去了。
-     * 幂等键先验：长度不在 1..255 的键不是一个可用的键，拿它去查一次重投表反而会让同一件事
-     * 在两次调用里表现出两种结果。`source` 也在这一拍验：空串折不成一个来源，而到了内核那一侧
-     * 空标签会在历史里写出一行没有名字的注释。
-     * 入参那一格原样交给投递口：收格与「空正文 / 素材张数」两条判据都在 `Session.push` 那一处 ——
-     * 线上与进程内的调用方走的是同一条。
+     * 投递：判据（活物在不在、幂等键与 `source` 那两格成不成立）都在 `Sessions.pushInto` 里。
+     * 回执两格：`messageId` 是本仓那一格，`sessionId` 是旧版回执里的那一格。
      */
-    "session.push": async ({ sessionId, content, idempotencyKey, priority, source }) => {
-      if (
-        idempotencyKey !== undefined &&
-        (idempotencyKey.length === 0 || idempotencyKey.length > IDEMPOTENCY_KEY_MAX)
-      ) {
-        throw new HostError(
-          "invalid-params",
-          "input-invalid",
-          `消息投不进会话「${sessionId}」：idempotencyKey 是 ${idempotencyKey.length} 个字符，只收 1 到 ${IDEMPOTENCY_KEY_MAX} 个`,
-          { entity: "session", sessionId, field: "idempotencyKey" },
-        );
-      }
-      // 空标签不是一个来源：要么不给这一格（用户自己说的），要么写一个读得出来的名字
-      if (source === "") {
-        throw new HostError(
-          "invalid-params",
-          "input-invalid",
-          `消息投不进会话「${sessionId}」：source 是一个空串，这一格要么不给，要么写一个非空的标签`,
-          { entity: "session", sessionId, field: "source" },
-        );
-      }
-      const session = await runningSession(app, sessionId);
-      const delivered = session.push({
-        content,
-        ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
-        ...(priority === undefined ? {} : { priority }),
-        // 宿主自己注入的那一档（`AsyncTasks.deliver()` 走进程内那一条，不经这里）；另一档「别的会话」
-        // 是 `Sessions.post` 自己写的 `{ kind: "agent", label }`
-        ...(source === undefined ? {} : { source: { kind: "system", label: source } }),
-      });
-      // 两格都回：`messageId` 是本仓那一格，`sessionId` 是旧版回执里的那一格（同一个值，不是新事实）
-      return { sessionId: session.id, messageId: delivered.messageId };
-    },
+    "session.push": ({ sessionId, content, idempotencyKey, priority, source }) =>
+      app.sessions.pushInto(sessionId, { content, idempotencyKey, priority, source }),
 
     /**
      * 排队区看得见：读的是库里那几行，不是活物内存里的那一份。
@@ -684,34 +461,23 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
     },
 
     /**
-     * 读历史：打开一段会话看它之前说过什么时读这一条，有活物读活物、没活物读库（见 `historyOf`）。
+     * 读历史：有活物读活物、没活物读库（`Sessions.historyOf`，那里写着为什么要分）。
      * 它不参与流：正在发生的事从 `session.update` 那条订阅看 —— 这一条只答「此刻这一段记得什么」，
      * 一次答完。
-     * 这里会出什么错：只看库就交回去，工具结果与正在写的那一轮永远不在里面（工具消息从不落库），
-     * 客户端看起来像「发出去了，没有回话」。
      */
-    "session.history": async ({ sessionId, after }) => {
-      const resolved = await resolveSession(app, sessionId);
-      if (resolved === undefined) {
-        throw new HostError(
-          "not-found",
-          "session-missing",
-          `读不出会话「${sessionId}」的历史：库上没有这一行`,
-          { entity: "session", sessionId },
-        );
-      }
-      return { messages: historyOf(app, sessionId, resolved.session, after) };
-    },
+    "session.history": async ({ sessionId, after }) => ({
+      messages: await app.sessions.historyOf(sessionId, after),
+    }),
 
     /**
      * 打开一段会话：视图、消息、排队区一次答完，不叫醒（见过程表上那一段）。
      *
      * 三样都取「此刻那一份」：视图走 `sessionViewOf`（与 `session.list` 那一行逐格同形），消息走
-     * `historyOf`（与 `session.history` 同一个读口），排队区走 `inboxEntriesOf`（与 `session.inbox`
-     * 同一个换算）。三处各自只有一份实现，打开那一次与之后的变化于是不会长得不一样。
+     * `Sessions.historyOf`（与 `session.history` 同一个读口），排队区走 `inboxEntriesOf`（与
+     * `session.inbox` 同一个换算）。三处各自只有一份实现，打开那一次与之后的变化于是不会长得不一样。
      */
     "session.open": async ({ sessionId }) => {
-      const resolved = await resolveSession(app, sessionId);
+      const resolved = await resolveSession(app.sessions, sessionId);
       if (resolved === undefined) {
         throw new HostError(
           "not-found",
@@ -722,20 +488,16 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
       }
       return {
         session: sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session),
-        messages: historyOf(app, sessionId, resolved.session),
+        messages: await app.sessions.historyOf(sessionId),
         inbox: inboxEntriesOf(app.store.sessionInbox.listBySession(sessionId)),
       };
     },
 
     /**
-     * 订阅一档：一段会话一条长期流，向活物订阅，执行由活物那一趟外循环跑，几条订阅各收每一片。
-     * 这里会出什么错：订阅自己起执行，两条订阅就是两趟外循环抢同一个队列，后挂的那条永远
-     * 等不到这一段的尾。
+     * 订阅一档：一段会话一条长期流（`Sessions.updatesOf`），向活物订阅，执行由活物那一趟外循环跑，
+     * 几条订阅各收每一片。
      */
-    "session.update": async function* ({ sessionId }) {
-      const session = await runningSession(app, sessionId);
-      yield* sessionUpdates(session, sessionId, app.rows.claims("session"), app.log);
-    },
+    "session.update": ({ sessionId }) => app.sessions.updatesOf(sessionId),
 
     /**
      * 整张表那一条流：快照 + 此后每一次变化（行变了、运行态变了），变化由会话域那两处叫

@@ -47,9 +47,9 @@ export type AcpContentBlock =
   | { type: "image"; data: string; mimeType: string; _meta: { assetId: string } };
 
 /**
- * 按素材 id 取一份字节：`asset.get` 那一格交给这一层的口子。
+ * 按素材 id 取一份字节：`asset/upload.ts` 的 `assetBytesOf` 交给这一层的口子。
  *
- * 为什么是注入而不是在这里查：这一层只做折算，手上没有连接（`AcpHost` 是 `agent.ts` 的东西）。
+ * 为什么是注入而不是在这里查：这一层只做折算，手上没有那一份服务（它们在 `agent.ts` 那一侧）。
  * 交回 `undefined` 说的是「这一份取不到」—— 素材已经被删、或者这一条查询没成，两件在折算里
  * 同一个去处：退回一句文字占位。
  */

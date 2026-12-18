@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 import type { App } from "../app/App.js";
@@ -52,9 +53,22 @@ export class Workspaces {
    * 名字没给、或者给的是个空串，都取那个目录自己的名字：空名字的项目在列表里是一行看不见的
    * 东西，而「没给名字」与「给了个空串」在用户那里是同一件事。空白串照旧当名字用（旧版
    * `workspace.ts:37-39` 是裸 `z.string()`，一个字都不许在这一层被改写）。
+   *
+   * 认之前先看这个路径落在什么上面：路径不存在、或者是一个文件，同样能建出一行 —— 客户端拿着这一行
+   * 的 cwd 去起执行，失败句子说的是「找不到目录」，与真正的原因（交上来的路径本身就不对）隔了一层。
+   * 拒的那一句是 `invalid-params` / `cwd-not-directory`，句子里带的是归一之后的那个绝对路径。
    */
   ensure(cwd: string, name?: string): WorkspaceRow {
     const absolute = resolve(cwd);
+    const stat = statSync(absolute, { throwIfNoEntry: false });
+    if (stat === undefined || !stat.isDirectory()) {
+      throw new HostError(
+        "invalid-params",
+        "cwd-not-directory",
+        `建不了项目：交上来的路径「${absolute}」不是一个现成的目录`,
+        { field: "cwd", value: cwd },
+      );
+    }
     const existing = this.app.store.workspaces.byCwd(absolute);
     if (existing !== undefined) return existing;
     const row: WorkspaceRow = {

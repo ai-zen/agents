@@ -3,7 +3,7 @@
  *
  * 为什么这份用例盯的是「几条」而不是「一条」：这一颗出口是这台 App 自己持有的，世界上只许有一台 App
  * 开着这一份数据根（`app/AppLock.ts`），所以两个编辑器接进同一份数据根时只能是**同一台 App 上的两条
- * `attach`** —— 它们共享同一份过程表（`hostDispatchOf(app)`）与同一批活物，各自那一套 `AcpAgent` 互不
+ * `attach`** —— 它们调的是同一批域服务（`AcpServices`）与同一批活物，各自那一套 `AcpAgent` 互不
  * 相干。三条：两条各自答自己的 `initialize`；关掉一条的 stdin，另一条照旧答话；`App.stop()` 把还开着
  * 的那一条拆掉（不等在一个永远不来的 promise 上）。
  *

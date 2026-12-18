@@ -17,7 +17,7 @@ import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
 import type { FormRequest, FormSchema } from "../form/types.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
-import type { AcpHost } from "./host.js";
+import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 import {
   elicitationFormAdvertised,
@@ -409,9 +409,11 @@ function requestIdOf(message: AnyMessage): string | number {
 }
 
 /**
- * 假宿主：只答这一条路要用的那几条（`session.resume` / `session.close` / `form.answer` 与
- * `session.list`），`host.initialize` 问不出来（`versionsOfHost` 自己会折成两格 `unknown`）。
- * `answer` 落进 `answers`，推给这一层的每一帧由用例用 `push` 送。
+ * 假宿主：只答这一条路要用到的那几格服务（`./services.js` 的 `AcpServices`）：接上、关一段、
+ * 表单作答、列一段。`answer` 落进 `answers`，推给这一层的每一帧由用例用 `push` 送。
+ *
+ * 假的是**服务**，不是「按过程名路由的那张表」：ACP 那一层调的是 `Sessions.resume` / `Sessions.close` /
+ * `Forms.answer` 这几个方法。
  */
 function fakeHost(forms: readonly FormRequest[]) {
   const answers: { formId: string; answer: unknown }[] = [];
@@ -429,45 +431,50 @@ function fakeHost(forms: readonly FormRequest[]) {
     },
   };
 
-  const link = {
-    async query(path: string): Promise<unknown> {
-      if (path === "session.list") return { sessions: [] };
-      throw new Error(`假宿主没有这一条 query：${path}`);
+  const services = {
+    versions: { host: "1.0.0-test", sdk: "0.0.0-test", core: "0.0.0-test" },
+    sessions: {
+      async listViews(): Promise<unknown[]> {
+        return [];
+      },
+      async resume(sessionId: string) {
+        mutates.push("resume");
+        return { id: sessionId };
+      },
+      async close(sessionId: string) {
+        mutates.push("close");
+        return undefined;
+      },
+      async watch(
+        sessionId: string,
+        onFrame: (frame: unknown) => void,
+        onEnd: (end: HostStreamEnd) => void,
+      ): Promise<HostStream> {
+        pushFrame = onFrame;
+        endStream = onEnd;
+        // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
+        // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
+        queueMicrotask(() =>
+          onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+        );
+        return stream;
+      },
     },
-    async mutate(path: string, input: unknown): Promise<unknown> {
-      mutates.push(path);
-      if (path === "session.resume" || path === "session.close") {
-        return { sessionId: (input as { sessionId: string }).sessionId };
-      }
-      if (path === "form.answer") {
-        const asked = input as { formId: string; answer: unknown };
-        answers.push(asked);
-        // 出参就是答之前那一份表（`form/procedures.ts`）：这一条路上只会答出表里有的那几张
-        return forms.find((one) => one.id === asked.formId) ?? null;
-      }
-      throw new Error(`假宿主没有这一条 mutate：${path}`);
+    workspaces: { list: (): unknown[] => [], ensure: (cwd: string) => ({ id: "w1", cwd }) },
+    assets: { upload: async () => undefined, bytesOf: () => undefined },
+    forms: {
+      answer(formId: string, answer: unknown): unknown {
+        mutates.push("answer");
+        answers.push({ formId, answer });
+        // 出参就是答之前那一份表（`Forms.answer`）：这一条路上只会答出表里有的那几张
+        return forms.find((one) => one.id === formId) ?? null;
+      },
     },
-    async subscribe(
-      _path: string,
-      input: unknown,
-      onFrame: (frame: unknown) => void,
-      onEnd: (end: HostStreamEnd) => void,
-    ): Promise<HostStream> {
-      pushFrame = onFrame;
-      endStream = onEnd;
-      // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
-      // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
-      const sessionId = (input as { sessionId?: unknown }).sessionId;
-      queueMicrotask(() =>
-        onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
-      );
-      return stream;
-    },
-    version: () => "test",
-  } as unknown as AcpHost;
+    textModels: (): readonly unknown[] => [],
+  } as unknown as AcpServices;
 
   return {
-    link,
+    services,
     answers,
     mutates,
     push: (frame: unknown) => pushFrame?.(frame),
@@ -485,7 +492,7 @@ async function connect(options: {
 }): Promise<{ wire: Wire; host: ReturnType<typeof fakeHost>; agent: AcpAgent }> {
   const host = fakeHost(options.forms);
   const wire = wireUp();
-  const agent = new AcpAgent(host.link, () => "1.0.0-test");
+  const agent = new AcpAgent(host.services);
   void agent.serve(wire.stream);
 
   wire.send({
@@ -711,7 +718,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
       "对端收到 $/cancel_request",
     );
     expect(cancelled).toMatchObject({ params: { requestId: askedId } });
-    expect(host.mutates).toContain("session.close");
+    expect(host.mutates).toContain("close");
   });
 
   it("对端那一问失败（画不出这张表）：这一层把表答成 cancel，另记一行", async () => {

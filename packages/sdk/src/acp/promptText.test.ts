@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { MAX_ASSET_BYTES } from "../asset/procedures.js";
+import { MAX_ASSET_BYTES } from "../asset/limits.js";
 import { HostFailure } from "../server-client/failures.js";
 import { promptText, type UploadImage } from "./promptText.js";
 

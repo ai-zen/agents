@@ -1,3 +1,5 @@
+import { HostError, internalError } from "./hostError.js";
+
 /**
  * 一条挂着的过程流：界面上「这一条挂上了没有 / 还能不能来片 / 怎么停」这三格，与它怎么收场。
  *
@@ -39,4 +41,77 @@ export interface HostStream {
    */
   readonly ended: boolean;
   stop(): void;
+}
+
+/**
+ * 把一条「一片一片交出来」的异步迭代器挂成一条流：`onFrame` 收一片，收场叫一次 `onEnd`，交回那一格
+ * `HostStream`。进程内那一条（`Sessions.watch`）与它后面用的人（`AcpAgent.attach`）都只认这两份形状。
+ *
+ * `settled` 在**第一片到手**那一刻解开（头一次 `next()` 就收场的话，在收场那一刻解开）：这正是「这一条
+ * 挂上了」的意思 —— `sessionUpdates` 的生成器第一件事是等一段活物，等到了就说明这一段真的挂上了；等
+ * 不到就是当场收场，因此等 `settled` 的人不会一直挂在那里。
+ *
+ * `stop()` 先把这一条收掉（此后一片都不再交出去），再叫生成器自己收尾 —— `sessionUpdates` 的
+ * `finally` 就是在那儿把监听摘干净的。
+ *
+ * 迭代器抛出来的那一个按 `HostError` 交出去（本来就是的原样，其余折成 `internal`）：收场那一态里那
+ * 一格是给上层读的，读它的人不该按「谁抛的」分两种读法。
+ */
+export function streamOf(
+  iterable: AsyncIterable<unknown>,
+  onFrame: (frame: unknown) => void,
+  onEnd: (end: HostStreamEnd) => void,
+): HostStream {
+  const iterator = iterable[Symbol.asyncIterator]();
+
+  /** 这一条流收场了没有：自然跑完、抛了、我们自己 `stop`，三条路都经 `finish`，因此只走一次 */
+  let ended = false;
+  let settle: () => void = () => {};
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+
+  /**
+   * 收场：解开 `settled`、把 `ended` 置真、再把那一句交给 `onEnd`。
+   *
+   * `outcome` 是 `undefined` 的情形只可能是我们自己叫的 `stop()`，而那次收场是这一侧要的，因此不往上
+   * 叫（与 ws 那一路 `end` 同一个口径）。
+   */
+  const finish = (outcome: HostStreamEnd | undefined): void => {
+    if (ended) return;
+    ended = true;
+    settle();
+    if (outcome !== undefined) onEnd(outcome);
+  };
+
+  /** 后台那一趟：一片一片取、一片一片交，直到跑完、抛了、或者被 `stop` */
+  void (async () => {
+    try {
+      for (;;) {
+        const step = await iterator.next();
+        // 自己 `stop` 过之后，这一片与后面那些都不算数（`finish` 已经跑过了）
+        if (ended) return;
+        if (step.done === true) {
+          finish({ kind: "completed" });
+          return;
+        }
+        onFrame(step.value);
+        settle();
+      }
+    } catch (cause) {
+      finish({ kind: "lost", cause: cause instanceof HostError ? cause : internalError(cause) });
+    }
+  })();
+
+  return {
+    settled,
+    get ended(): boolean {
+      return ended;
+    },
+    stop(): void {
+      finish(undefined);
+      const closing = iterator.return?.();
+      if (closing !== undefined) void Promise.resolve(closing).catch(() => {});
+    },
+  };
 }

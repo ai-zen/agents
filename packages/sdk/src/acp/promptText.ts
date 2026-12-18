@@ -13,7 +13,7 @@
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { base64ByteLength, MAX_ASSET_BYTES } from "../asset/procedures.js";
+import { base64ByteLength, MAX_ASSET_BYTES } from "../asset/limits.js";
 import { invalidParams } from "./failures.js";
 
 /**
@@ -96,7 +96,7 @@ export async function promptText(
         throw invalidParams("Cannot send this prompt: an image block carries no mimeType");
       }
       // 量与落盘前先量一次：超限的那一份连上传都不必走。上限那个数与量字节那一份公式都在
-      // `asset/procedures.ts` 那一处，这一层不另量
+      // `asset/limits.ts` 那一处，这一层不另量
       const bytes = base64ByteLength(data);
       if (bytes > MAX_ASSET_BYTES) {
         throw invalidParams(

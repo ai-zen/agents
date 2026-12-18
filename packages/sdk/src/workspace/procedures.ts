@@ -1,13 +1,9 @@
 /** 项目域的过程与实现：入参与出参的形状只写在过程表上，别的层不另写一份校验。 */
-import { statSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
 import { dimensionSchema } from "../definition/Permissions.js";
 import { procedure, type HandlersOf } from "../link/Procedures.js";
-import { HostError } from "../link/hostError.js";
 import { listMentionFiles } from "./mentions.js";
 import { workspaceRowSchema } from "./records.js";
 import { REREAD_STAGES, reloadWorkspace } from "./reload.js";
@@ -155,23 +151,9 @@ export function workspaceHandlers(app: App): HandlersOf<typeof workspaceProcedur
     "workspace.list": () => app.workspaces.list(),
 
     /**
-     * 认目录之前先看这个路径落在什么上面。
-     * 这里会出什么错：路径不存在、或者是一个文件，同样能建出一行；客户端拿着这一行的 cwd 去起
-     * 执行，失败句子说的是「找不到目录」，与真正的原因（交上来的路径本身就不对）隔了一层。
+     * 认目录：“这个路径是不是一个现成的目录”那道门在 `Workspaces.ensure` 里（就是建行的那一处）。
      */
-    "workspace.ensure": ({ cwd, name }) => {
-      const absolute = resolve(cwd);
-      const stat = statSync(absolute, { throwIfNoEntry: false });
-      if (stat === undefined || !stat.isDirectory()) {
-        throw new HostError(
-          "invalid-params",
-          "cwd-not-directory",
-          `建不了项目：交上来的路径「${absolute}」不是一个现成的目录`,
-          { field: "cwd", value: cwd },
-        );
-      }
-      return { workspace: app.workspaces.ensure(absolute, name) };
-    },
+    "workspace.ensure": ({ cwd, name }) => ({ workspace: app.workspaces.ensure(cwd, name) }),
 
     /**
      * 删一个项目：它名下的会话逐段删掉（走会话域那一条），再删项目行。
