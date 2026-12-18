@@ -4,9 +4,6 @@
  * 读盘有两个口：启动那一刻 {@link Definitions.load} 把整个目录读一遍（写面写完之后也走它，
  * `workspace.reload` 那只手同样），而「唤醒一段会话」与「跑一次一次性会话」走
  * {@link Definitions.refresh} —— 只读那一条自己那个文件。
- * 旧版每次问定义都是后者：`definitions.get()` 落到
- * `reference/agents/packages/host/src/modules/config/agents.ts:64-68` 的 `repository.read(id)`，
- * 一次 `readFile`，影响面只落在指名用它的那一段。
  * 读不出来、JSON 坏了的那一条跳过并记一句，不让一份坏文件把整台宿主拖死 —— 少一条定义，受影响的只是
  * 指名要它的那几个会话。
  * 这里会出什么错：把一条读坏的文件当成一条空定义放进表里，指名用它的会话于是悄悄落到全局默认，
@@ -19,8 +16,8 @@
  * `readOne` 拆出来，不各自读一遍文件。
  *
  * 扩展格那一袋不是这里读的：`readOne` 把文件交给 `definitionExtOf`，它按认领表（`app.rows`）逐格问
- * 认领方「文件里你那一格在这个键上、怎么归一」（`TRD.md` §4.3）。所以这一份文件里一个模块的键名都
- * 不出现 —— 不装哪个模块，那一格就真的不在（§4.2）。
+ * 认领方「文件里你那一格在这个键上、怎么归一」。所以这一份文件里一个模块的键名都不出现 —— 不装哪个
+ * 模块，那一格就真的不在。
  *
  * 写面只有一处：{@link Definitions.write}（落盘 → 把目录整份重读）。进来那一份文档由
  * `definition/edits.ts` 校验并拼好 —— 与配置那一侧「规则在 `config/models.ts`、写盘只在
@@ -57,11 +54,9 @@ export type DefinitionsDeps = Pick<App, "paths" | "log" | "rows">;
  * 那一格是一个能走出目录的 id。
  *
  * 首字符不许是点、下划线、连字符：`.json`、`..` 这类名字在目录里看着像残骸，且 `..` 会走出目录。
- * 旧版同一条（`reference/agents/.../modules/config/agents.ts:43`）。
  */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** 这个字符串能不能当一条定义的 id（也就是它的文件名） */
 export function isAgentId(id: string): boolean {
   return ID_PATTERN.test(id);
 }
@@ -92,7 +87,7 @@ export class Definitions {
 
   /**
    * 上一趟点名过的未知格，按文件：`<文件>` → 那一份里已经点过的格。同一份文件的同一个格只说一次
-   *（`refresh()` 在每一次会话唤醒时读同一个文件，每趟一句就等于没有，§18.3「一句刷满屏」）。
+   *（`refresh()` 在每一次会话唤醒时读同一个文件，每趟一句就等于没有）。
    */
   private unknownSaid = new Map<string, ReadonlySet<string>>();
 
@@ -129,8 +124,7 @@ export class Definitions {
    * **为什么是一条而不是整目录**（{@link load}）：唤醒一段会话只需要它自己那条定义，而整目录重读
    * 会替别的会话做主 —— 目录里任何一条此刻读不出来（用户正在编辑器里改、文件写了一半），它都会从
    * 表里消失（`readOne` 记一句就跳过），紧接着的一段唤醒于是按「定义不在」处置：那一段权限变
-   * `DENY_ALL`、提示词为空，而界面上一切正常。旧版从没有过这个形状：每段会话唤醒只读自己那一个文件
-   *（`reference/agents/packages/host/src/modules/config/agents.ts:64-68`）。
+   * `DENY_ALL`、提示词为空，而界面上一切正常。
    *
    * 读不出来时只动这一个 id：表里删掉的就是 `id` 这一格，别的条目一个字节不动。
    * 拿上一份顶上是不行的 —— 那就是「界面上写着已保存、模型那边还是旧的」，而用户看不出为什么改不动。
@@ -179,8 +173,8 @@ export class Definitions {
    *（`session/prompt.ts`）。它读的是表里这一份，也就是最近一次 `load()` / `refresh()` 读回来的那一份 ——
    * 建行是同步的，而现读盘的那条路在 {@link refresh}。
    *
-   * 为什么不在造执行体那一刻再读一次盘：那正是这一笔改掉的那件事。头部属于这一段的历史，不属于那份
-   * 定义文件此刻的内容 —— 改定义只影响此后新开的会话。
+   * 为什么不在造执行体那一刻再读一次盘：头部属于这一段的历史，不属于那份定义文件此刻的内容 —— 改
+   * 定义只影响此后新开的会话。
    */
   promptOf(id: string): AgentNS.Message[] {
     return messagesCopyOf(this.entries.get(id)?.document.messages);
@@ -206,8 +200,7 @@ export class Definitions {
    *
    * 读者是子代理那一域（`subagents/SubAgentSource.ts`）：`agents/` 里带 `function` 的那几份同时是一把
    * 可被委派的工具，而判据（`subAgentOf`）在那一边 —— 这一处只把这一趟读进来的文档交出去，同一个目录
-   * 因此只有一处读盘（旧版 `agents/` 不是子代理的来源，`discovery.ts:100-104`；新树里
-   * `config.agents.*` 写出来的定义也能当工具，这一格就是那件事的读口）。
+   * 因此只有一处读盘（`config.agents.*` 写出来的定义也能当工具，这一格就是那件事的读口）。
    */
   documentEntries(): Array<{ readonly id: string; readonly document: Record<string, unknown> }> {
     return byFileName(this.entries).map(([id, entry]) => ({ id, document: entry.document }));
@@ -252,8 +245,8 @@ export class Definitions {
     const file = join(this.app.paths.agentsDir, `${id}.json`);
 
     if (document === undefined) {
-      // 本来就没有这一份也算删掉了（旧版 `EntityRepository.delete` 同一条：只有 ENOENT 可以当
-      // 「已经没有了」；「这一条在不在」是调用方进门那一判的事）
+      // 本来就没有这一份也算删掉了：只有 ENOENT 可以当「已经没有了」；「这一条在不在」是调用方进门
+      // 那一判的事
       await rm(file, { force: true });
       await this.load();
       return undefined;
@@ -303,7 +296,7 @@ function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
 
 /**
  * 读一个目录，按文件名排一遍（同一份目录两次读进来给出同一个次序，`list()` 的结果因此可比）。
- * 目录不在就是「这个目录里没有定义」，不是错：一份新建的数据根本来就没有 `sub-agents/`。
+ * 目录不在就是「这个目录里没有定义」，不是错：一份新建的数据根本来就没有 `agents/`。
  */
 async function readDir(
   dir: string,
@@ -345,13 +338,11 @@ async function readDir(
  *
  * `missingIsSilent` 只管一种情形：文件不在（ENOENT）。整目录那一趟不需要它 —— 文件名来自 `readdir`，
  * 那里的 ENOENT 只可能是读到一半被删的竞态，值得记一句；而按 id 现读时「这个 id 没有文件」是常态
- * （会话行指着一个删掉了的定义、一条一次性调用拿了一个写着却从没建过的 id），旧版对它一个字也不
- * 记（`reference/agents/packages/sdk/src/shared/EntityRepository.ts:88-96`：`read()` 只把文件不在
- * 答成 `null`，`list()` 才报读不出来的那一条）。坏文件、没权限照记 —— 那是「盘上有一份而读不懂」
- * 的事实，不是「没有这一条」。
+ * （会话行指着一个删掉了的定义、一条一次性调用拿了一个写着却从没建过的 id），对它一个字也不记。
+ * 坏文件、没权限照记 —— 那是「盘上有一份而读不懂」的事实，不是「没有这一条」。
  *
  * 那一袋扩展格由 `definitionExtOf` 按认领表读（入参 `claims`）：这一份文件里因此一个模块的键名都
- * 不出现，而不装哪个模块、它那一格就真的不在（§4.2）。谁也不认的那几格由 {@link reportUnknownFields}
+ * 不出现，而不装哪个模块、它那一格就真的不在。谁也不认的那几格由 {@link reportUnknownFields}
  * 点一句名（不删、不改写：这仍然是一份读得进去的文件）。
  */
 async function readOne(
@@ -376,8 +367,8 @@ async function readOne(
 
   const raw = asRecord(parsed);
   // 数据根里的定义文件只由这一代写，所以 `"version": 2` 缺了同样是别人放进来的（`app/generation.ts`）：
-  // 拒读。与「坏了」同一个出口（记一句、跳过这一条）—— 一份旧代的文件兼不得台，但也不该把整张
-  // 名单拖下去（那一条定义不在，指名要它的会话按「定义不在」处置）。
+  // 拒读。与「坏了」同一个出口（记一句、跳过这一条）：一份旧代的文件不能当这一代的用，但也不该把
+  // 整张名单拖下去（那一条定义不在，指名要它的会话按「定义不在」处置）。
   const foreign = ownGenerationProblem(raw, file);
   if (foreign !== null) {
     log.warn(foreign);
@@ -385,17 +376,6 @@ async function readOne(
   }
   const name = basename(file, ".json");
   const self = textOf(raw.id);
-  /**
-   * 标识就是文件名，这一条判据只有这一处 —— 两个读口（整目录的 `load()` 与一条的 `refresh()`）同一条。
-   *
-   * 文档自称的 id 与文件名对不上时按**坏文件**处置（记一句、跳过），与「JSON 坏了」「读不出来」同
-   * 一级：这种文件只可能是手改出来的 —— 写口 `write()` 在落盘之前就拒掉了（`agent-id-mismatch`）。
-   * 这里跟它同一个口径：一份按文件名叫 `foo` 而自称 `bar` 的文件，若按自称登记，表里就会多出一条
-   * 没有任何文件叫它 `bar` 的条目（`list()` 列出它、编辑器拿它去存又落在 `foo.json`、子代理把它当
-   * 一个名叫 `bar` 的助手），而按 id 现读那条路又说「没有这一条」—— 同一份盘两个答案。
-   *
-   * 少了 `id` 那一格是另一件事：文件名顶上。盘上那一份没写名字，不等于它自称另一个名字。
-   */
   if (self !== undefined && self !== name) {
     log.warn(
       `Cannot read agent definition "${file}": it calls itself "${self}", while a definition's id is its file name "${name}" (agents/<id>.json)`,
@@ -409,14 +389,13 @@ async function readOne(
     modelId: textOf(raw.modelId) ?? null,
     permissions: permissionsOf(raw.permissions, `${file}`, log),
     // 扩展格由认领方读：老文件里那几格（认领方自己的键）照旧读得出来，一个字不用改文件；
-    // 不装那个模块就没有那一格（§4.2）
+    // 不装那个模块就没有那一格
     ext: definitionExtOf(raw, claims, file, log),
   };
   return {
     definition: agentDefinitionWireRowOf(claims, row),
-    // `id` 已经补在文档上（盘上那一份没写名字）：这就是上面那一段说的「文件名顶上」—— 读出来的
-    // 一份与写回去的那一份是同一个 id，`write()` 那条判据（它是防「改了文件名而没改 id」的）因此
-    // 照旧，而读→写能原样往返
+    // `id` 已经补在文档上（盘上那一份没写名字）：读出来的一份与写回去的那一份是同一个 id，于是
+    // `write()` 那条判据（它是防「改了文件名而没改 id」的）照旧成立，而读→写能原样往返
     document: { id, ...raw },
   };
 }
@@ -424,7 +403,7 @@ async function readOne(
 /**
  * 抹掉 `updatedAt` 之后的那一份文本：它是写盘那一刻的事实，不参与「这一次改了没有」这一判。
  * 逐字比（`JSON.stringify`）就够 —— 定义是纯数据、没有函数与循环引用，键序由合并那一步定
- * （`{ ...当前, ...change }` 只覆盖已有的键，位置不变；旧版同一处判据，`agents.ts:29-34`）。
+ * （`{ ...当前, ...change }` 只覆盖已有的键，位置不变）。
  */
 function withoutUpdatedAt(document: Record<string, unknown>): string {
   const { updatedAt: _updatedAt, ...rest } = document;
