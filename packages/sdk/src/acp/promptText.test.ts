@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { MAX_ASSET_BYTES } from "../asset/procedures.js";
-import { HostFailure } from "../server-client/index.js";
+import { HostFailure } from "../server-client/failures.js";
 import { promptText, type UploadImage } from "./promptText.js";
 
 /** 假的那一口上传：按顺序把每一张图记下来，交回一段本机图片块（`imageSectionOf` 那一份形状） */

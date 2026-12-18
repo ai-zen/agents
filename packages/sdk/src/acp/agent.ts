@@ -61,7 +61,9 @@ import {
   FormAsks,
 } from "./forms.js";
 import type { FormAnswer, FormRequest } from "../form/types.js";
-import { HostFailure } from "../server-client/index.js";
+// 从 `failures.js` 直接取，而不从那条子路径的入口取：入口会把 `hostClient.js`（连带着 `ws` 与
+// `@trpc/client`）拖进 ACP 这一层的模块图，而这一层一次都不碰连接
+import { HostFailure } from "../server-client/failures.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
 import type { AcpHost } from "./host.js";
 import { promptText, type UploadImage } from "./promptText.js";

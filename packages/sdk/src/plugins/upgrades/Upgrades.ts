@@ -12,9 +12,8 @@
  * - **退出码** {@link UPGRADE_EXIT_CODE}：以「我要换一版」为理由退出，`sysexits.h` 的 `EX_TEMPFAIL`（75）。
  *
  * **它不自己退进程。** 退出是宿主的动作（`process.exit` 在 `packages/host/src/cli.ts` 那一侧），这一层只说「请以这个
- * 码退」—— {@link UpgradesDeps.requestExit} 那一格。旧形状就是这套分工（`runHostCli` 把生命周期的退出
- * 能力交给 `lifecycleHandlers`），搬进来之后一格没变：收尾（停监听、`app.stop()`、清发现文件、关库）仍
- * 归宿主，这一层只管「这一版拿不拿得到、pin 上写什么、退的时候用什么码」。
+ * 码退」—— {@link UpgradesDeps.requestExit} 那一格。这一分工从前就定下了：收尾（停监听、`app.stop()`、
+ * 清发现文件、关库）归宿主，这一层只管「这一版拿不拿得到、pin 上写什么、退的时候用什么码」。
  *
  * 装包与拉起都不在这里：宿主不 re-exec 自己，也不碰 npm。那一侧读 pin、按 pin 拉那一版的代码在
  * `server-client/ensureHost.ts`（`agents-host acp` 拉起宿主的那一处）。
@@ -48,7 +47,7 @@ const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
 /**
  * 这一格要的东西。四样里有两样不是「根上的域」：pin 落在哪儿（宿主位置）、退出怎么请（宿主的进程），
- * 所以这里不走 `Pick<App, …>`，由插件入口把这几格装好交进来 —— 与 `HostLifecycleDeps` 同一个形状。
+ * 所以这里不走 `Pick<App, …>`，由插件入口把这几格装好交进来。
  */
 export interface UpgradesDeps {
   /**
@@ -152,7 +151,7 @@ export class Upgrades {
     // ② 这一趟收尾是「以升级为理由」：pin 留着（`close()` 那一格照着它判）
     this.upgrading ??= version;
     // ③ 这是「请」，不是「做」：真正启动新版的是启动方式。退出排在这一次答复之后 —— 宿主那一侧把它推后
-    // 一拍（`HostLifecycle.requestUpgradeExit` 的 `setImmediate`），此刻那条答复还在写回的路上
+    // 一拍（`packages/host/src/cli.ts` 的 `setImmediate`），此刻那条答复还在写回的路上
     this.deps.requestExit(UPGRADE_EXIT_CODE);
 
     return { version, restarting: true };

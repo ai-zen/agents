@@ -11,42 +11,28 @@
  * 这里会出什么错：把「装配根」也搬进来，命令行就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
  * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
-import { existsSync } from "node:fs";
-
-import { AcpExit, acpExit } from "@ai-zen/agents-sdk/acp";
+import type { AcpExit } from "@ai-zen/agents-sdk/acp";
 import { sendToSession } from "./send/send.js";
 import {
   Credentials,
-  coreHandlers,
-  coreProcedures,
-  ensureLocalToken,
-  upgrades,
+  LOOPBACK_ADDRESS,
   type App,
   type CredentialRow,
 } from "@ai-zen/agents-sdk";
 import {
-  HostLifecycle,
   hostVersion,
   hostVersions,
-  lifecycleHandlers,
   pathsFor,
   resolveDataRoot,
   type HostPaths,
   type Versions,
 } from "@ai-zen/agents-sdk/host";
-import { isProcessAlive, listen, readHostFile, type Listening } from "@ai-zen/agents-sdk/server";
-import {
-  hostIdProblem,
-  readOrCreateHostId,
-  readRelayKey,
-  relayKeyProblem,
-} from "./relay/identity.js";
-import { startRelayLink, type RelayLink } from "./relay/RelayLink.js";
+import { isProcessAlive, readHostFile } from "@ai-zen/agents-sdk/server";
+import { relayDialOf, type RelayDial } from "./relay/dial.js";
+import { UsageError } from "./usage.js";
 
-/** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
-const LOOPBACK = "127.0.0.1";
-/**
- * `--public` 的地址：所有网卡。
+/** `--public` 的地址：所有网卡。
+ *
  * 对外监听只说文明文 WebSocket，**不提供 TLS** —— 要加密就在前面套一层反向代理。这一行就是那条
  * 约束的全部：这里没有第三个开关，也不会有。
  */
@@ -67,7 +53,7 @@ commands:
 options of serve:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
   --port <number>      listen port; 0 picks a free one; defaults to ${DEFAULT_PORT}
-  --host <address>     listen address; defaults to ${LOOPBACK}
+  --host <address>     listen address; defaults to ${LOOPBACK_ADDRESS}
   --public             listen on every interface (${PUBLIC}); plain WebSocket only, no TLS
   --launcher           the machine has a launcher that reinstalls and restarts this host after an upgrade
   --relay <url>        dial this relay and register under the relay id; wss:// (ws:// only to loopback)
@@ -98,8 +84,7 @@ options of token:
   --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
 `;
 
-/** 调用方式用错：参数认不出、端口不是数字、多余的位置参数 */
-class UsageError extends Error {}
+/** 调用方式用错那个类型在 `usage.ts`：`relay/dial.ts` 那三个旗标的判据也要抛它 */
 
 function writeStderr(line: string): void {
   process.stderr.write(`${line}\n`);
@@ -130,7 +115,7 @@ interface ServeOptions {
  */
 function parseOptions(options: readonly string[], acceptListen: boolean): ServeOptions {
   let dataRoot = resolveDataRoot();
-  let host = LOOPBACK;
+  let host = LOOPBACK_ADDRESS;
   let port = DEFAULT_PORT;
   let publicAsked = false;
   let launcher = false;
@@ -200,108 +185,6 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
   return { dataRoot, host, port, launcher, relay, relayId, relayKey };
-}
-
-/** 经中转那一路要的那几样：地址（去掉尾斜杠的基）、登记用的 id、预共享密钥 */
-interface RelayDial {
-  readonly url: string;
-  readonly hostId: string;
-  readonly hostKey: string;
-}
-
-/** `ws://` 只给回环：公网那一跳只走 `wss://`（PM 2026-12-16 裁决；同机反代与自测也要那一格） */
-const RELAY_LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
-  "127.0.0.1",
-  "::1",
-  "[::1]",
-  "localhost",
-]);
-
-/**
- * `--relay` 那个地址归一成「基地址」（不带尾斜杠）：三条判据全当场退 2 ——
- * - scheme 只认 `wss://`；`ws://` 只在主机是回环时收（明文拖上公网等于把整条隧道摊开）；
- * - 不带 query / hash（那是给某一次请求的，不是一台中转的身份）；
- * - path 只当前缀（`wss://relay.example.com/ai-zen` → 拨到 `<前缀>/c` 与 `<前缀>/a`）。
- */
-function relayBaseOf(raw: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new UsageError(`Cannot read --relay: "${raw}" is not an address`);
-  }
-  if (url.search !== "" || url.hash !== "") {
-    throw new UsageError(
-      "Cannot read --relay: give the base address only, without query or fragment",
-    );
-  }
-  const scheme = url.protocol.replace(/:$/, "");
-  if (scheme === "ws") {
-    if (!RELAY_LOOPBACK_HOSTS.has(url.hostname)) {
-      throw new UsageError(
-        `Cannot read --relay: plain ws:// is only for a loopback relay (127.0.0.1 / ::1 / localhost), not "${url.hostname}"; use wss://`,
-      );
-    }
-  } else if (scheme !== "wss") {
-    throw new UsageError(`Cannot read --relay: "${raw}" is not a ws:// or wss:// address`);
-  }
-  return url.href.replace(/\/+$/, "");
-}
-
-function relayHostIdOf(options: ServeOptions, paths: HostPaths): string {
-  if (options.relayId === undefined) return readOrCreateHostId(paths.relayIdFile);
-  const problem = hostIdProblem(options.relayId.trim());
-  if (problem !== null) throw new UsageError(problem);
-  return options.relayId.trim();
-}
-
-/**
- * `--relay-key` 与 `<数据根>/v2/run/relay.key` **只能给一个**：两个都在就是两个都在定同一件事（同 `--public` 与
- * `--host` 那一条），都没给也是一次用法错（句子点名两个来源）。
- */
-function relayKeyOf(options: ServeOptions, paths: HostPaths): string {
-  if (options.relayKey !== undefined) {
-    if (existsSync(paths.relayKeyFile)) {
-      throw new UsageError(
-        `Cannot read command line: --relay-key and "${paths.relayKeyFile}" both give a key, keep one`,
-      );
-    }
-    const problem = relayKeyProblem(options.relayKey);
-    if (problem !== null) throw new UsageError(problem);
-    return options.relayKey.trim();
-  }
-  let key: string;
-  try {
-    key = readRelayKey(paths.relayKeyFile);
-  } catch (cause) {
-    throw new UsageError(
-      `Cannot start with --relay and no key: give --relay-key <key> or put the key in "${paths.relayKeyFile}" (${cause instanceof Error ? cause.message : String(cause)})`,
-    );
-  }
-  const problem = relayKeyProblem(key);
-  if (problem !== null) throw new UsageError(problem);
-  return key;
-}
-
-/**
- * 把 `--relay*` 那三格落成一次拨号要的几样；不给 `--relay` 就是 `undefined`（本机那一档，一个字节都不变）。
- * 返回值：`--relay` 没给时，`--relay-id` / `--relay-key` 给出了是用法错（那两格只属于中转那一路）。
- */
-function relayDialOf(options: ServeOptions, paths: HostPaths): RelayDial | undefined {
-  if (options.relay === undefined) {
-    if (options.relayId !== undefined) {
-      throw new UsageError("Cannot read command line: --relay-id needs --relay");
-    }
-    if (options.relayKey !== undefined) {
-      throw new UsageError("Cannot read command line: --relay-key needs --relay");
-    }
-    return undefined;
-  }
-  return {
-    url: relayBaseOf(options.relay),
-    hostId: relayHostIdOf(options, paths),
-    hostKey: relayKeyOf(options, paths),
-  };
 }
 
 /** `token` 那三条子命令各自要的几格 */
@@ -388,13 +271,17 @@ function isoTime(at: number): string {
  */
 async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(command.dataRoot);
+  const lifetime = lifetimeOf();
   const { app, closeStore } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
     launcher: false,
     exit: { kind: "none" },
+    requestExit: lifetime.requestExit,
+    requestShutdown: lifetime.requestShutdown,
   });
+  lifetime.attach(app, closeStore);
 
   try {
     const credentials = new Credentials(app);
@@ -439,7 +326,7 @@ async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<numbe
     }
     return 0;
   } finally {
-    closeStore();
+    await lifetime.stop();
   }
 }
 
@@ -602,29 +489,107 @@ export interface AssembleAt {
    * 是装配那一侧的决定；命令层只说得清这一趟是哪一个子命令。
    */
   readonly exit: ExitSelection;
+  /**
+   * `upgrades` 那一颗要的进程能力：模块只说「请以这个码退」（75），而 `process.exit` 只有这个进程做得到。
+   * 只有 `serve` 那一趟装了那一颗，另外两支拿到这一格也不会叫它。
+   */
+  readonly requestExit: (code: number) => void;
+  /**
+   * `host.shutdown` 那一条过程要的进程能力：那一条只说「请把这台宿主关掉」，而收尾与退出只有这个进程
+   * 做得到（`serve` 那一趟的 ws 出口把它接在自己的 `handlers` 上）。
+   */
+  readonly requestShutdown: () => void;
 }
 
 /**
- * 这一趟要装的出口：`acp` 那一支装 ACP 出口；`none` 是 `token` 与这一版的 `serve` —— `serve` 的 ws
- * 出口在 `packages/host/src/cli.ts` 的 `serve` 里自己起，还没收成插件。
+ * 这一趟要装哪个出口。三支各一格：`serve` 那一趟装 tRPC/ws 出口（监听地址、端口、中转那三格只有命令行
+ * 说得出来），`acp` 那一趟装 ACP/stdio 出口（一格选项都不需要），`token` 那一趟一格出口都不装。
  */
-export type ExitSelection = { readonly kind: "acp" } | { readonly kind: "none" };
+export type ExitSelection =
+  | {
+      readonly kind: "serve";
+      readonly host: string;
+      readonly port: number;
+      /** 中转那一路（`--relay*` 归一的产物）；本机那一档是 `undefined` */
+      readonly relay: RelayDial | undefined;
+    }
+  | { readonly kind: "acp" }
+  | { readonly kind: "none" };
 
-/** 装好的根，外加关它那一下：收尾第 ⑤ 步关的必须是装配时开的那个库 */
+/** 装好的根，外加关它那一下：收尾最后一步关的必须是装配时开的那个库 */
 export interface AssembledApp {
   readonly app: App;
   readonly closeStore: () => void;
 }
 
 /**
+ * 这一趟的收尾与退出，三支共用。
+ *
+ * `stop()` 只跑一趟（第二次拿到同一句 promise）：`App.stop()` 本身已经是单飞，而 `closeStore` 不是 ——
+ * 关两次库是这一层要担的心。
+ *
+ * `requestShutdown` 与 `requestExit` 分开两格而不是并成一格，因为收尾失败时两者给的退出码不同：正常
+ * 关闭失败是 1（那一次关闭没做成），升级那一路失败仍是它给的那个码（pin 已经写上，拉起那一侧要的正是
+ * 这个进程让开）。两格都推后一拍（`setImmediate`）再退出：`host.shutdown` 与 `host.upgrade` 的答复此刻
+ * 还在写回的路上，而收尾会把连接断掉、把库关掉。
+ */
+interface Lifetime {
+  attach(app: App, closeStore: () => void): void;
+  stop(): Promise<void>;
+  requestShutdown(): void;
+  requestExit(code: number): void;
+}
+
+function lifetimeOf(): Lifetime {
+  /** 装配交回来的那一台：`attach` 之前是 `undefined`，而两个 `request*` 只会在服务起来之后才被叫 */
+  let target: AssembledApp | undefined;
+  let closing: Promise<void> | undefined;
+
+  const stop = (): Promise<void> =>
+    (closing ??= (async () => {
+      if (target === undefined) throw new Error("Cannot stop: nothing has been assembled yet");
+      await target.app.stop();
+      target.closeStore();
+    })());
+
+  const exitAfterStop = (code: number, failureCode: number, what: string): void => {
+    setImmediate(() => {
+      void stop().then(
+        () => process.exit(code),
+        (error: unknown) => {
+          writeStderr(
+            `${what} did not complete: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          process.exit(failureCode);
+        },
+      );
+    });
+  };
+
+  return {
+    attach: (app, closeStore) => {
+      target = { app, closeStore };
+    },
+    stop,
+    requestShutdown: () => exitAfterStop(0, 1, "Shutdown"),
+    requestExit: (code) => exitAfterStop(code, code, "Upgrade shutdown"),
+  };
+}
+
+/**
  * 起来一台宿主，一直服务到收到一次中断信号。
- * 第一件事是问「这台机器上已经有宿主在服务吗」：活着的那一台占着端口与库，本进程再起一台只会
- * 两边写同一份库。那是一个正常结果：报出地址就以 0 收场，端口与发现文件一概不碰。
+ *
+ * 第一件事是问「这台机器上已经有宿主在服务吗」：活着的那一台占着端口与库，本进程再起一台只会两边写
+ * 同一份库。那是一个正常结果 —— 报出地址就以 0 收场，端口与发现文件一概不碰；而这一问必须早于
+ * `assemble`，否则会先把库开上、把种子文件播种下去，才发现自己什么也不该做。
+ *
+ * 出口（ws 服务、发现文件、本机令牌、启动五行、中转、`host.shutdown`）不由这一层起：它是装配那一侧按
+ * `exit` 装上去的插件，起停落在 `App.start()` 与 `App.stop()` 的最后一步。这一层因此只剩「起、等、停」。
  */
 async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(options.dataRoot);
   // 用法错先于一切（与别的旗标同一个口径：拼错了当场退 2，不先占端口也不先读发现文件）
-  const dial = relayDialOf(options, paths);
+  const relay = relayDialOf(options, paths);
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) {
     writeStderr(
@@ -633,119 +598,23 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
     return 0;
   }
 
-  /**
-   * 装配根交给产品那一侧：哪一份库、哪一份字节、哪一份配置、哪个缺省模型都是产品决定。它连同「怎么
-   * 关这个库」一起交回来，是因为收尾第 ⑤ 步关的必须是它开的那个 —— 这一层不问那是什么库。
-   */
+  const lifetime = lifetimeOf();
   const { app, closeStore } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
     launcher: options.launcher,
-    exit: { kind: "none" },
+    exit: { kind: "serve", host: options.host, port: options.port, relay },
+    requestExit: lifetime.requestExit,
+    requestShutdown: lifetime.requestShutdown,
   });
-
-  /**
-   * 停监听那一下只有 `listen` 交还之后才拿得到，而收尾要它、路由器又要收尾那一条过程的实现 ——
-   * 于是这一格晚绑。服务起来之前不可能有人叫收尾：`host.shutdown` 得先有一条连接，信号处理在下面。
-   */
-  let listening: Listening | undefined;
-  /** 经中转那一路的拨号线（没给 `--relay` 就是 `undefined`：这一格不动本机那一档） */
-  let relay: RelayLink | undefined;
-  const lifecycle = new HostLifecycle({
-    app,
-    paths,
-    log: writeStderr,
-    stopListening: async () => {
-      // 先停中转那一颗（不再收新客户端），再关监听（连回拨进来的那几条一起断）
-      await relay?.close();
-      await listening?.close();
-    },
-    closeStore,
-    exit: (code) => process.exit(code),
-  });
-
-  /*
-   * 升级那一颗装在这里，不装在产品清单里（同包 `index.ts` 的 `PRODUCT_PLUGINS`）：它要的是**这个进程**
-   * 的退出能力 —— 模块只说「请以这个码退」，`process.exit` 只有宿主做得到，所以它是 `runHostCli` 装的那
-   * 一颗，不是「这一份产品预装什么」那条决定（§12 那条决定是插件清单，这一颗要的是装配现场才拿得到的
-   * 一样东西）。
-   * 装在最前一拍（`app.start()` 之前）：模块的 `start()` 要在起来那一趟里清掉「正跑着的这一版就是 pin 上
-   * 那一版」的老 pin。
-   */
-  app.install(upgrades({ requestExit: (code) => lifecycle.requestUpgradeExit(code) }));
-
-  await app.start();
-  // 内置工具不在这里登记：`App` 构造里已经第一个登记过了（`sources` 的来源次序就是产品次序，
-  // 内置最弱、用户工具顶掉它）。宿主再接一次会撞「来源重名」当场抛
-
-  /**
-   * 本机实例把能用的那一串交付到 `v2/run/token`：客户端从同一个数据根读走它，不必有人手抄令牌。
-   * 对外实例不写这个文件 —— 那台机器上的凭证只能由人现造一串再分发给要连的设备（启动那五行里说的
-   * 就是这一件事）。
-   *
-   * 「本机」按实际监听的地址判，不是按有没有给 `--public`：`--host 127.0.0.1` 交付的是一台只连回环
-   * 的宿主，与缺省那一档是同一件事。
-   * 位置在 `listen` 之前：写不进去就当场失败，不会先占住端口再说。
-   */
-  const local = options.host === LOOPBACK;
-  if (local) ensureLocalToken(new Credentials(app), paths.tokenFile);
-
-  listening = await listen({
-    app,
-    host: options.host,
-    port: options.port,
-    procedures: coreProcedures,
-    // 核心表的实现，再盖上宿主自己那一格：`host.shutdown` 要停的是这台进程，它做得到的事 SDK 一件也
-    // 做不到（见 `lifecycle.ts` 的头一段）。`host.upgrade` 不在这张表上：它归 `upgrades` 那一颗，由
-    // 插件登记进 `app.routes`，`listen` 那一处并进来
-    handlers: { ...coreHandlers(app), ...lifecycleHandlers(lifecycle) },
-    // 发现文件的位置与那两格产品事实：端口真的绑上了 `listen` 才写，绑不上磁盘上不会留下
-    // 一份指着死端口的地址
-    discoveryFile: paths.hostFile,
-    version: hostVersion(),
-    dataRoot: paths.dataRoot,
-  });
-  /*
-   * 启动之后的五行：地址（`listen` 已打）、版本、发现文件、日志目录、凭证。
-   * 凭证那一行说两种事实：本机实例报那个文件的路径（`ensureLocalToken` 刚才确实写过），对外实例报
-   * 一句「怎么造一串」—— 对外那台的文件没有人写，报一条永远不出现的路径等于说假话。
-   * 这里会出什么错：把地址打进日志而把发现文件写成另一个端口 —— `--port 0` 时只有实际绑上的
-   * 那一个数是真地址，两处必须同源（上面那一份 `url`）。
-   */
-  writeStderr(`version: ${hostVersion()}`);
-  writeStderr(`discovery file: ${paths.hostFile}`);
-  writeStderr(`logs: ${paths.logs}`);
-  writeStderr(
-    local
-      ? `credential file: ${paths.tokenFile}`
-      : 'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
-  );
-
-  /**
-   * 经中转那一路：本机监听起来了之后才起（中转不在、密钥不对那一步都是它自己那一层的日志，不影响这一台
-   * 起来，也不影响本机直连能用 —— TODO 第 3 条那条边界）。那三行启动五行不动（`ACCEPTANCE.md` 9.3）。
-   * 中转每送来一个客户端，它回拨一条 `/a`、把那条 socket 交给 `listening.accept` —— 与本地监听同一扇门。
-   */
-  if (dial !== undefined) {
-    relay = await startRelayLink({
-      url: dial.url,
-      hostId: dial.hostId,
-      hostKey: dial.hostKey,
-      hostVersion: hostVersion(),
-      accept: (socket) => listening?.accept(socket),
-      log: writeStderr,
-    });
+  lifetime.attach(app, closeStore);
+  try {
+    await app.start();
+    await waitForSignal();
+  } finally {
+    await lifetime.stop();
   }
-
-  await waitForSignal();
-  /*
-   * 信号这一路与 `host.shutdown` 是同一趟收尾（单飞）：停监听 → `app.stop()` → 清发现文件 →
-   * 关库。分两处各写一遍的话，「按 Ctrl-C 关掉」与「客户端叫它关掉」迟早不一样。
-   * 库要在服务收完之后关：这时没有谁还在往里写。开着 WAL 的时候磁盘上会多出
-   * ai-zen.db-wal 与 ai-zen.db-shm 两个文件，那是正常的；正常收尾时它们会被合回主库文件。
-   */
-  await lifecycle.stop();
   return 0;
 }
 
@@ -753,20 +622,23 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
  * `acp` 那一支：同样的 `assemble` 与 `start`，只是这一趟装的是 ACP 出口，而它等的是「对端关掉 stdin」
  * 而不是一个中断信号。
  *
- * 两条这一支特有的事：
- * - 它不自己装根 —— `acpExit()` 是装配那一侧按 `exit` 装上去的，因此命令层只按名字取那一颗服务；
- * - 取不到就报错（而不是当作等完了）：`app.module("acp")` 答 `undefined` 说的是「这一趟没有装 ACP
- *   出口」，继续往下跑会白白以 0 收场，而编辑器那边只看到一条莫名的断开。
+ * 这一支不自己装根 —— `acpExit()` 是装配那一侧按 `exit` 装上去的，因此命令层只按名字取那一颗服务。
+ * 取不到就报错而不是当作等完了：`app.module("acp")` 答 `undefined` 说的是「这一趟没有装 ACP 出口」，
+ * 照等下去会以 0 收场，而编辑器那边只看到一条莫名的断开。
  */
 async function runAcpExit(dataRoot: string, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(dataRoot);
+  const lifetime = lifetimeOf();
   const { app, closeStore } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
     launcher: false,
     exit: { kind: "acp" },
+    requestExit: lifetime.requestExit,
+    requestShutdown: lifetime.requestShutdown,
   });
+  lifetime.attach(app, closeStore);
   try {
     await app.start();
     const exit = app.module<AcpExit>("acp");
@@ -775,8 +647,7 @@ async function runAcpExit(dataRoot: string, deps: HostCliDeps): Promise<number> 
     }
     await exit.closed;
   } finally {
-    await app.stop();
-    closeStore();
+    await lifetime.stop();
   }
   return 0;
 }

@@ -179,13 +179,22 @@ export { guard } from "./plugins/guard/index.js";
  * —— 不转出去的话，那一颗装了也调不到：不装是「宿主上没有这一组路由」，装了却调不到是另一件事。
  */
 export { guardHandlers, guardProcedures } from "./plugins/guard/procedures.js";
+/**
+ * tRPC/ws 出口那一颗插件（`TRD.md` §9 的 `trpc` 那一行）：`app.trpc` 与这一条 ws 服务一起装、一起消失。
+ *
+ * 与 `upgrades` 一样是**工厂**：监听地址与端口是命令行旗标的解析结果，`requestShutdown` 是只有宿主
+ * 那个进程拿得出来的能力，两样都只能由装它的那一侧交进来。
+ */
+export { LOOPBACK_ADDRESS, trpcServe } from "./plugins/trpc/index.js";
+export type { RelayDial, TrpcServeOptions } from "./plugins/trpc/index.js";
+export { TrpcServe } from "./plugins/trpc/TrpcServe.js";
 export { crash } from "./plugins/crash/index.js";
 /**
  * 升级那一颗（`TRD.md` §9 的 `upgrades` 那一行）：`app.upgrades` 与 `host.upgrade` 一起装、一起消失。
  *
  * 它是**工厂**、不是现成的常量，与别的那几颗不同：它要宿主交一样东西 —— 退出能力（模块只说「请以 75
- * 退」，`process.exit` 只有宿主做得到）。装它的那一处是宿主的命令行（`packages/host/src/cli.ts` 的
- * `serve`，它手上才有那个进程）。
+ * 退」，`process.exit` 只有宿主做得到）。装它的那一处是宿主的装配（`packages/host/src/index.ts` 的
+ * `assemble`，它手上才有那个进程）。
  */
 export { upgrades } from "./plugins/upgrades/index.js";
 export type { UpgradesOptions } from "./plugins/upgrades/index.js";

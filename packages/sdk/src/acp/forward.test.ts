@@ -15,9 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
-import {
-  HostFailure,
-} from "../server-client/index.js";
+import { HostFailure } from "../server-client/failures.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
 import type { AcpHost } from "./host.js";
 import { AcpAgent } from "./agent.js";

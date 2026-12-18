@@ -3,11 +3,11 @@
  *
  * 同包有两个文件，各自回答一个问题：
  *
- * - `cli.ts` —— 「命令行这一句怎么解释、起来之后怎么跑完」：用法串、参数解析、子命令分派、起服务与
- *   启动那五行、信号、退出码映射。它从 `argv` 走到一个退出码，不知道这一台装的是什么。
+ * - `cli.ts` —— 「命令行这一句怎么解释、起来之后怎么跑完」：用法串、旗标解析、子命令分派、信号、
+ *   退出码映射。它从 `argv` 走到一个退出码，不知道这一台装的是什么。
  * - 这一份 —— 「这一台是哪一台」：哪一份库、哪一份字节、哪一份出厂清单（SDK 的默认实现，
- *   也是别的发行版能换的那一格）、那五格后端各交哪一份、装哪些插件。它只交给 `cli.ts` 一样东西：
- *   `assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
+ *   也是别的发行版能换的那一格）、那五格后端各交哪一份、装哪些插件（含这一趟要装的那颗出口）。
+ *   它只交给 `cli.ts` 一样东西：`assemble` 那一格（`cli.ts` 的 `HostCliDeps.assemble`）。
  *
  * 分开的判据是改动方向：换一套装法（桌面端、另一个发行版）改这一份，一行 `cli.ts` 也不用动；改子命令
  * 或退出码改 `cli.ts`，一行产品决定也不用动。合成一个文件的话，两者会在同一个 `serve()` 里接上，
@@ -36,10 +36,15 @@ import {
   globalFetch,
   stderrLog,
   systemClock,
+  trpcServe,
+  upgrades,
   wsServe,
+  type Plugin,
 } from "@ai-zen/agents-sdk";
 import { acpExit } from "@ai-zen/agents-sdk/acp";
-import { runHostCli } from "./cli.js";
+import { hostVersion } from "@ai-zen/agents-sdk/host";
+import { startRelayLink } from "./relay/RelayLink.js";
+import { runHostCli, type ExitSelection } from "./cli.js";
 
 /**
  * 这一台装哪些插件，按优先级从弱到强排（`TRD.md` §12：插件清单是产品决定）。
@@ -95,7 +100,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种与「恢复出厂」
    * 两条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
    */
-  assemble: ({ paths, versions, launcher, exit }) => {
+  assemble: ({ paths, versions, launcher, exit, requestExit, requestShutdown }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
       store,
@@ -110,11 +115,48 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       fetch: globalFetch,
       serve: wsServe(),
     });
-    // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序
-    for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
-    // 出口也是插件，因此「这一趟起哪个出口」在装配那一侧定：`acp` 那一支装 ACP 出口（`app.acp`），
-    // 而它的起停由 `App.start()` / `App.stop()` 的最后一步驱动（`AcpExit` 的 `start` / `close`）
+    // 装插件是这一台的装配步骤（`App` 一个插件都不装）：先装清单里那几颗，再装这一趟要的出口
+    for (const plugin of productPlugins(exit, requestShutdown)) app.install(plugin);
+    // 升级那一颗只在 `serve` 那一趟装：它要的 `host.upgrade` 只在 ws 那一条线上有人叫，而 `acp` 那一趟
+    // 的编辑器发不出这一条（`TRD.md` §17.2 那一列）。它也是插件而不是清单里的一格，因为它吃的是这一个
+    // 进程的退出能力（`requestExit`）
+    if (exit.kind === "serve") app.install(upgrades({ requestExit }));
     if (exit.kind === "acp") app.install(acpExit());
     return { app, closeStore: () => store.close() };
   },
 });
+
+/**
+ * 这一趟要装的那一份插件清单：产品清单 + 出口那一颗。
+ *
+ * 为什么出口要按 `exit` 选而不能无条件放在清单里：`Modules.start()` 会把每一个挂上的服务的 `start()` 都
+ * 叫一遍（`app/Modules.ts`），两颗出口都装上就会同时起两条：`serve` 那一趟会顺带在 stdio 上说 ACP，
+ * `acp` 那一趟会顺带绑一个端口。
+ */
+function productPlugins(exit: ExitSelection, requestShutdown: () => void): Plugin[] {
+  const plugins: Plugin[] = [...PRODUCT_PLUGINS];
+  if (exit.kind === "serve") {
+    const relay = exit.relay;
+    plugins.push(
+      trpcServe({
+        host: exit.host,
+        port: exit.port,
+        requestShutdown,
+        ...(relay === undefined
+          ? {}
+          : {
+              relay: (accept, log) =>
+                startRelayLink({
+                  url: relay.url,
+                  hostId: relay.hostId,
+                  hostKey: relay.hostKey,
+                  hostVersion: hostVersion(),
+                  accept,
+                  log,
+                }),
+            }),
+      }),
+    );
+  }
+  return plugins;
+}
