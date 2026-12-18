@@ -66,7 +66,6 @@ export class Remote implements AcpConnection {
     this.up?.enqueue(new TextEncoder().encode(`${frame}\n`));
   }
 
-  /** 拆这一条：只拆它自己（ACP 那一层那条连接关掉，别的连接与这台 App 都不动） */
   async close(): Promise<void> {
     await this.spoken.close();
   }
