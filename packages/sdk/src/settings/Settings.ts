@@ -4,17 +4,17 @@
  * 这一份只管**偏好**（改了就生效、不改变什么实体）。模型、端点、图片模型是实体，另有落点（§18.6）；会话上
  * 那几格是会话自己的字段。
  *
- * **两层**（施工单 `.ai-zen/pm-reports/project-settings-plan.md`）：数据根那一份（`<数据根>/v2/settings.json`，
- * `paths.settingsFile`）与项目那一份（`<项目>/.ai-zen/settings.json`，`settings/file.ts` 的
- * `projectSettingsFile`）。合并**按格**：项目有那一格就用它、否则数据根那一份、否则登记里的默认 ——
- * **项目赢**。文件不在就是没有这一层（不建、不报错）。哪一层给了这一格由 {@link SettingRow.layer} 说。
+ * **两层**：数据根那一份（`<数据根>/v2/settings.json`，`paths.settingsFile`）与项目那一份
+ * （`<项目>/.ai-zen/settings.json`，`settings/file.ts` 的 `projectSettingsFile`）。合并**按格**：项目有
+ * 那一格就用它、否则数据根那一份、否则登记里的默认 —— **项目赢**。文件不在就是没有这一层（不建、
+ * 不报错）。哪一层给了这一格由 {@link SettingRow.layer} 说。
  *
  * 三件与旧的那一格（`config/Config.ts` 的偏好那半边）不一样的：
  *
  * 1. **默认值写在登记那一处**（{@link SettingEntry.default}），不落用户文件；文件里只有用户改过的值。
  *    读一格是 {@link Settings.read} / {@link SettingsScope.read} —— 交回的永远是合成后的值，读的地方不再
  *    兜一个默认。
- * 2. **没登记的键读不到**：问一格没有主人的设置是装配错，当场抛（要读的那一格要么有人登记，要么它不存在）。
+ * 2. **没登记的键读不到**：问一格没有主人的设置是装配错，当场抛。
  * 3. **写回只动那一格**（{@link jsonc}）：注释、空行、缩进、键序一个字节不变；恢复默认是**删**那一格。
  *    写口只碰**目标那一层**：写项目那一层就只改项目那一份，数据根那一份一个字节不动。
  *
@@ -90,16 +90,14 @@ export interface SettingEntry<T = unknown> {
 }
 
 /**
- * 一格的值来自哪一层（`settings.get` 出参那一格 `layer`）：
- *
- * - `workspace`：项目那一份 `<项目>/.ai-zen/settings.json` 有这一格；
- * - `user`：数据根那一份 `<数据根>/v2/settings.json` 有这一格（项目那一份没有）；
- * - `default`：两份都没有，值是登记里那个默认。
+ * 一格的值来自哪一层（`settings.get` 出参那一格 `layer`）：`workspace` 是项目那一份
+ * `<项目>/.ai-zen/settings.json` 有这一格、`user` 是数据根那一份有（项目那一份没有）、
+ * `default` 是两份都没有（值是登记里那个默认）。
  */
 export type SettingLayer = "workspace" | "user" | "default";
 
 /**
- * 线上那一行的前几格：登记的五样加上**现在的值**（`TRD.md` §18.4）。
+ * 线上那一行的前几格：登记的五样加上**现在的值**。
  *
  * 线上交回的每一行都是 {@link SettingRowWithLayer}（在它上面多一格 `layer`）。为什么分两份：`cli`
  * 那一仓这一版从 SDK import 的 `SettingRow` 就是这一副（它自己的用例台面按这几格造行），而这一笔
@@ -131,7 +129,7 @@ export interface SettingRowWithLayer extends SettingRow {
  * 三项一起交回，因为它们是同一件事的三个格子、去的也是同一个地方（`new Agent({...})` 的三个参数），
  * 分成三条读口只会让调用方把「读漏一条」写成一个不报错的缺格。
  *
- * 头两项是设置（登记里有它们）；第三项不是：它没有写口，由内核那一句兜着（旧版也不赋它）。
+ * 头两项是设置（登记里有它们）；第三项不是：它没有写口，由内核那一句兜着。
  */
 export interface InterruptStrategies {
   /** 被中断的 assistant 消息留不留（出厂 `keep`：半截回答留在历史里） */
@@ -147,9 +145,8 @@ export interface InterruptStrategies {
  * 同一副形状。
  *
  * 为什么要有这一格：会话、工具、插件读设置的地方拿的是「这一次处境下的那一份」—— 有项目语境的拿
- * 项目那一层合成的结果，没有的（宿主启动那一趟的全局读、`paths` 那一层）拿数据根那一层。两处读的是
- * 同一组格（语言、自动起名、工具输出上限、中断策略两项、五个默认项），形状有差的话，同一格在两条
- * 路上会各写一遍。
+ * 项目那一层合成的结果，没有的（宿主启动那一趟的全局读、`paths` 那一层）拿数据根那一层。形状有差的
+ * 话，同一格在两条路上会各写一遍。
  */
 export interface SettingsView {
   read<T>(key: string): T;
@@ -217,16 +214,14 @@ abstract class SettingsReads implements SettingsView {
 }
 
 /**
- * 一层 `settings.json`（`TRD.md` §18.3）：数据根那一份与每个项目那一份是同一个形状。
+ * 一层 `settings.json`：数据根那一份与每个项目那一份是同一个形状。
  *
  * 一层一本账：那一份的文本与树（保住注释与排版）、这一层真正生效的覆盖值、这一层点过名的未知键与
  * 坏值、以及语法坏着时那一句。为什么不合成一本：未知键那一句与坏文件那一句都**按文件**各说一次
- * —— 共用一个集合的话，项目那一层点过名的键会把数据根那一层的同一个键吞掉（反过来也一样），而用户
- * 手里的两份文件是两份要改的东西。
+ * —— 共用一个集合的话，项目那一层点过名的键会把数据根那一层的同一个键吞掉。
  *
  * 这里会出什么错：把两层读进同一棵树（写回时按另一份的排版改这一份）；或者一层坏了让另一层跟着不
- * 生效（项目那一份手写错了，数据根那几格也跟着读不到）；或者坏着的时候照写 —— 要往一份结构不成立的
- * 文件里插字节，就是替它猜结构。
+ * 生效；或者坏着的时候照写 —— 要往一份结构不成立的文件里插字节，就是替它猜结构。
  */
 class Layer {
   /** 这一份文件里真正生效的那几格（键 → 值）；坏着或文件不在时是空的 */
@@ -261,9 +256,8 @@ class Layer {
   }
 
   /**
-   * 读盘（`TRD.md` §18.3 / §18.5）：文件不在（空串）→ 这一层没有覆盖值；语法不成立 → 这一层一格都
-   * 不生效、记一句、文件一个字节不改；读得通 → 逐格取覆盖值，某一格不合法就那一格不生效并点名
-   * （别的格照旧）。
+   * 读盘（§18.5）：文件不在（空串）→ 这一层没有覆盖值；语法不成立 → 这一层一格都不生效、记一句、
+   * 文件一个字节不改；读得通 → 逐格取覆盖值，某一格不合法就那一格不生效并点名（别的格照旧）。
    *
    * 数据根那一层由 `App.start()` 读一次（写口写完再读一次）；项目那一层每次要它都读一遍
    * （{@link Settings.forCwd}）—— 它按项目，而项目是活的。
@@ -345,7 +339,7 @@ class Layer {
     this.trouble = why;
     this.overrides.clear();
     // 同一个文件、同一个错只说一次：项目那一份每到要读它的时候都重读一遍，坏着的时候一句一行会把
-    // 日志刷满（「一句刷满屏就等于没有」，§18.3 的同一句话）
+    // 日志刷满（「一句刷满屏就等于没有」）
     if (this.troubleSaid !== why) {
       this.troubleSaid = why;
       this.log.error(why);
@@ -356,7 +350,7 @@ class Layer {
    * 把这一层那份逐格读进来：认得的取覆盖值，不认得的那一格不生效并点名，谁也不认的键留着不动、点名
    * 一次。
    *
-   * 逐格处置而不是整份作废：一格写坏了不该让别的格跟着读不到（`TRD.md` §18.5 第二条）。
+   * 逐格处置而不是整份作废：一格写坏了不该让别的格跟着读不到。
    */
   private apply(root: JsoncNode): void {
     this.overrides.clear();
@@ -404,7 +398,7 @@ class Layer {
  * 子代理那几条路手里只有它）。两个都没给就是「没有项目语境」。
  *
  * 同一个形状两处用：设置读哪一层（{@link Settings.scoped}）与文案按哪一层的 `language` 渲染
- *（`app/i18n/Translations.ts` 的 `at`）—— 「读的那一侧按这一次的处境」只写一遍（`TRD.md` §18.3）。
+ *（`app/i18n/Translations.ts` 的 `at`）—— 「读的那一侧按这一次的处境」只写一遍。
  */
 export interface SettingsWhere {
   readonly workspaceId?: string;
@@ -480,9 +474,9 @@ export class Settings extends SettingsReads {
   }
 
   /**
-   * 写一格到**数据根那一份**（`TRD.md` §18.4）：按登记校验 → 只把这一格写进文件 → 重读。
+   * 写一格到**数据根那一份**：按登记校验 → 只把这一格写进文件 → 重读。
    *
-   * 收到的值不合登记就拒，不写盘：校验在宿主这一侧（与旧的那一条用户决策同一条）。
+   * 收到的值不合登记就拒，不写盘：校验在宿主这一侧。
    */
   async write(key: string, value: unknown): Promise<void> {
     this.check(key, value);
@@ -499,11 +493,9 @@ export class Settings extends SettingsReads {
    * 某个项目那一层的读与写：先读一遍那个项目那一份（`<cwd>/.ai-zen/settings.json`），再交回按它合成
    * 的读口。
    *
-   * 为什么每次都重读：数据根那一份只在启动与写入之后读（§18.3），它一份管整台宿主；项目那一份按
-   * 项目 —— 会话唤醒、`settings.get` / `settings.set` 各问一次，问到的是那一刻盘上的样子。文件不在
-   * 就是没有这一层（不建、不报错）。
-   *
-   * `workspaceId` 在库里没有那一行就是 `not-found`：认不出的项目没有「它的设置」。
+   * 为什么每次都重读：数据根那一份只在启动与写入之后读，它一份管整台宿主；项目那一份按项目 ——
+   * 会话唤醒、`settings.get` / `settings.set` 各问一次，问到的是那一刻盘上的样子。文件不在就是没有
+   * 这一层（不建、不报错）。
    */
   async forWorkspace(workspaceId: string): Promise<SettingsScope> {
     const cwd = this.cwdOf(workspaceId);
@@ -533,8 +525,7 @@ export class Settings extends SettingsReads {
    * 目录；两个都没给、或者那一层还没读过，就是数据根那一层（{@link Settings} 自己）。
    *
    * 为什么有这一格：工具调用、子代理派活、自动起名这些地方在**调用那一刻**要读设置，而那一刻不该
-   * 再读一次盘（那一层在会话唤醒时读过、写入之后也重读过 —— 盘上被手改的那一份要到下一次唤醒或下
-   * 一次写口才进来，与数据根那一份「不自己进来」是同一条口径）。
+   * 再读一次盘（盘上被手改的那一份要到下一次唤醒或下一次写口才进来）。
    */
   scoped(where: SettingsWhere): SettingsView {
     const cwd =
@@ -592,8 +583,6 @@ export class Settings extends SettingsReads {
   /**
    * 写口那一道校验：这一格登记过、值收得下（`value` 给 `undefined` 是 `reset` 那一趟 —— 只查这一格
    * 有没有主人）。子句与数据根那一层共用一份：两层拒的是同一件事、说的是同一句话。
-   *
-   * `SettingsScope` 用的内部口：写项目那一层的两条道（`write` / `reset`）先过它再落盘。
    */
   check(key: string, value: unknown): void {
     const entry = this.entryOf(key);
@@ -636,9 +625,8 @@ export class Settings extends SettingsReads {
 }
 
 /**
- * 某个项目那一层的读与写（`TRD.md` §18.4）：读是**合成结果** —— 项目有那一格就它、否则数据根那一份、
- * 否则登记里的默认，每一行还带着这一格来自哪一层；写**只碰项目那一份**（数据根那一份在那一次写里
- * 一个字节都不动）。
+ * 某个项目那一层的读与写：读是**合成结果** —— 项目有那一格就它、否则数据根那一份、否则登记里的默认，
+ * 每一行还带着这一格来自哪一层；写**只碰项目那一份**（数据根那一份在那一次写里一个字节都不动）。
  *
  * 这一份是「这一次的处境」：`settings.get` / `settings.set` 给了 `workspaceId` 时、会话唤醒之后那一段
  * 会话读设置时，拿的都是它。
@@ -742,8 +730,8 @@ function shown(value: unknown): string {
 /**
  * 一处 `` `defaultAgent` `` 这样的 id：空串与 `null` 都是「没指」。
  *
- * 空串不是一格的值（用户清掉那一格时我们删的是那一行），但它可能是手写进去的：写口收字符串、不收空串
- * 这一层判定不在这里 —— 让读的人各写一遍「空串算不算」迟早有一处算成「有一条 id 是空串的定义」。
+ * 空串不是一格的值，但它可能是手写进去的：让读的人各写一遍「空串算不算」迟早有一处算成「有一条 id
+ * 是空串的定义」。
  */
 function idOf(value: string | null): string | null {
   return value === null || value === "" ? null : value;
