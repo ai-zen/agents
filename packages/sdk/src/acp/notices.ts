@@ -1,5 +1,5 @@
 /**
- * D7 那两片标准变体：`_notice` 折成 ACP 的 `notice`，`_session` 那一行再折出一片 `session_info_update`。
+ * `_notice` 折成 ACP 的 `notice`，`_session` 那一行再折出一片 `session_info_update`。
  *
  * 为什么要折：`_notice` / `_session` 是带下划线前缀的私扩展，规矩的客户端按协议条款一律当没看见
  * （`Values beginning with _ are reserved for implementation-specific extensions`）—— 于是「给用户
@@ -156,13 +156,12 @@ export class SessionInfos {
     this.sent.delete(sessionId);
   }
 
-  /** 这一条连接关了（对端走了、stdin 结束了）：所有会话一起清掉 */
   clear(): void {
     this.sent.clear();
   }
 }
 
-/** 理由同上（`acp.ts` 的 `writeStderr`）：ACP 这一侧不持根，去处就是 sdk 那一份默认实现 */
+/** ACP 这一侧不持根：去处就是 sdk 那一份默认实现（`stderrLog`） */
 function writeStderr(line: string): void {
   stderrLog.warn(line);
 }
