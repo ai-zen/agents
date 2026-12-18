@@ -1,4 +1,3 @@
-/** 全仓唯一的上下文：域入口、四张登记表与生命周期。 */
 import { Assets } from "../asset/Assets.js";
 import { Images } from "../asset/Images.js";
 import { Config } from "../config/Config.js";
@@ -75,7 +74,7 @@ export interface Paths {
    */
   readonly pluginsDir: string;
   /**
-   * 启停状态那一份（`TRD.md` §6.6）：宿主所有，只记被停用的 `id`。
+   * 启停状态那一份：宿主所有，只记被停用的 `id`。
    * 与 `settings.json` 同层、同一套写法（临时文件 + rename），不进设置那一域。
    */
   readonly pluginsFile: string;
@@ -84,14 +83,12 @@ export interface Paths {
   /**
    * 子代理定义的目录（`sub-agents/`）：一份文件一条带 `function` 的定义 —— 它同时是一把工具。
    * 与 `agentsDir` 分开是因为两个目录的回答不一样：`agents/` 里的是「用哪条助手」，
-   * `sub-agents/` 里的是「模型手上多了哪把可委派的工具」（旧版同一处分两个目录，
-   * `reference/agents/packages/host/src/modules/config/constants.ts:301`）。
+   * `sub-agents/` 里的是「模型手上多了哪把可委派的工具」。
    */
   readonly subAgentsDir: string;
   /**
-   * 用户主目录那一格（旧版 `DiscoveryDeps.homeDir` 的同一个值）：今天只有技能那四层里最远的一层
-   * `<它>/.agents/skills` 用它。哪个域在它下面有层、层叫什么，由那个域自己说 —— 这一格只负责
-   * 「用户主目录在哪儿」，不替哪个能力许愿。
+   * 用户主目录那一格：今天只有技能那四层里最远的一层 `<它>/.agents/skills` 用它。哪个域在它下面
+   * 有层、层叫什么，由那个域自己说 —— 这一格只负责「用户主目录在哪儿」，不替哪个能力许愿。
    */
   readonly homeDir: string;
 }
@@ -101,8 +98,7 @@ export interface Paths {
  *
  * 三个数由产品在构建期定下来，接进根这一格里——任何一层都读不出它：SDK 与 Core 被捆进宿主产物，
  * 运行期 `node_modules` 里没有它们。
- * 这里会出什么错：让某一层自己去读盘猜版本，装出来的包里那几格
- * 会报成宿主的版本。
+ * 这里会出什么错：让某一层自己去读盘猜版本，装出来的包里那几格会报成宿主的版本。
  */
 export interface Versions {
   readonly host: string;
@@ -137,8 +133,7 @@ export interface AppDeps {
    * 偏好那十格的默认从它取（`settings/core.ts`）、恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）。
    *
    * **必给**（与其余几格一样，只有 `versions` 可选）：SDK 不内置一份「空出厂」顶上 —— 少交这一格是
-   * 装配错了，构造那一刻就报（见 `App` 的构造器），而不是让一台没有出厂清单的宿主起来、等到首启
-   * 播种时才表现成「用户没配过任何东西」。
+   * 装配错了，构造那一刻就报（见 `App` 的构造器）。
    */
   readonly seed: FactoryDocuments;
   /**
@@ -146,24 +141,24 @@ export interface AppDeps {
    */
   readonly clock?: Clock;
   /**
-   * id 的来源（`TRD.md §3.2`）：行、消息、表单、通知的 id 都问它。不给就用内核那一串（`coreIds`）。
+   * id 的来源：行、消息、表单、通知的 id 都问它。不给就用内核那一串（`coreIds`）。
    */
   readonly ids?: Ids;
   /**
-   * 日志（`TRD.md §3.2`）：一条一行、两档。不给就写 stderr（`stderrLog`）—— 那是搬进根之前的行为。
+   * 日志：一条一行、两档。不给就写 stderr（`stderrLog`）。
    */
   readonly log?: Log;
   /**
-   * 出网（`TRD.md §3.2`）：整份网络出口。不给就是进程里那个 `fetch`（`globalFetch`）。
+   * 出网：整份网络出口。不给就是进程里那个 `fetch`（`globalFetch`）。
    */
   readonly fetch?: Fetch;
   /**
-   * 监听那一格（`TRD.md §3.2`）：起一条 ws 服务、把路由挂上去。
+   * 监听那一格：起一条 ws 服务、把路由挂上去。
    *
    * 与上五格不同的是 **sdk 不内置默认实现**：别的几格一句话就能给（系统钟、内核那串 id、stderr、
-   * 进程里那个 `fetch`），而 ws 那一台要把 `ws` 拖进包根 —— 那正是包根不该有的依赖（`server-client`
-   * 那一份注释说的同一件事）。所以它是 `ws` 实现自己的选择：`packages/host` 交 `wsServe()`，
-   * 只在进程里跑、从不起服务的根（用例、自验脚本）不交，`listen()` 那一刻报缺格。
+   * 进程里那个 `fetch`），而 ws 那一台要把 `ws` 拖进包根 —— 那正是包根不该有的依赖。所以它是 `ws`
+   * 实现自己的选择：`packages/host` 交 `wsServe()`，只在进程里跑、从不起服务的根（用例、自验脚本）
+   * 不交，`listen()` 那一刻报缺格。
    */
   readonly serve?: Serve;
   /**
@@ -187,8 +182,7 @@ const SEED_PARTS = ["config", "agent", "subAgent", "mcp"] as const;
  * 核一遍交进来的那一格：四份文件必须都在。
  *
  * 这一步故意放在构造那一刻：TS 那一侧由类型挡，而 JS 调用方（脚本、别人装配的根）绕过类型 —— 让它
- * 等到首启播种才发现「没有出厂清单」，那时的表象是「这台宿主什么都没播」，而真正的原因是装配少了
- * 一格。错就要报在装配那一刻，而不是在它造成的第一个现象里。
+ * 等到首启播种才发现「没有出厂清单」，那时的表象是「这台宿主什么都没播」，而真正的原因是装配少了一格。
  */
 function seedOf(deps: AppDeps): FactoryDocuments {
   const seed = deps.seed as FactoryDocuments | undefined;
@@ -216,29 +210,27 @@ export class App {
   readonly blobs: Blobs;
   readonly paths: Paths;
   /**
-   * 时刻的唯一来源（`TRD.md §3.2`）：写进行的那两格、缓存的判据都问它。
+   * 时刻的唯一来源：写进行的那两格、缓存的判据都问它。
    * 换成一格而不是就地 `Date.now()`：用例要给定时刻，产品也不必跟着跑它的那台机器的钟走。
    */
   readonly clock: Clock;
   /**
-   * id 的唯一来源（`TRD.md §3.2`）：新造的行、消息、表单与通知都问它。
+   * id 的唯一来源：新造的行、消息、表单与通知都问它。
    * 内核自己造的那几个（执行体的 id、投递时没给 id 的收信箱条目）不归这里 —— 那是 core 自己的一格。
    */
   readonly ids: Ids;
   /**
-   * 日志的唯一出口（`TRD.md §3.2`、`§8` 的工具那一格）：诊断那一行只从这里出去。
+   * 日志的唯一出口（`§8` 的工具那一格）：诊断那一行只从这里出去。
    *
-   * 搬进根之前它是几十处 `process.stderr.write`，散在各个域里；现在每一处都是 `app.log.warn` /
-   * `app.log.error`，写到哪儿由装配方决定（默认 stderr）。
+   * 每一处都是 `app.log.warn` / `app.log.error`，写到哪儿由装配方决定（默认 stderr）。
    */
   readonly log: Log;
   /**
-   * 出网那一格（`TRD.md §3.2`）：素材上传、模型的两趟、生成图片都从这里发。
-   * 搬进根之前它们是直接的全局 `fetch`。
+   * 出网那一格：素材上传、模型的两趟、生成图片都从这里发。
    */
   readonly fetch: Fetch;
   /**
-   * ws 那一层（`TRD.md §3.2`）：`server/trpc.ts` 的 `listen()` 只问它，不认识 ws 实现。
+   * ws 那一层：`server/trpc.ts` 的 `listen()` 只问它，不认识 ws 实现。
    * 装配方不交就没有这一格 —— 起服务那一刻报「缺这一格」，不是在这里替谁造一台。
    */
   readonly serve: Serve | undefined;
@@ -247,7 +239,7 @@ export class App {
   /** 这台机器上有没有人能在装完包之后把它重新拉起来（`AppDeps.launcher`，没给就是 `false`） */
   readonly launcher: boolean;
   /**
-   * 交进来的那一份出厂清单（`TRD.md §12` 的默认实现）。
+   * 交进来的那一份出厂清单（默认实现）。
    *
    * 业务那几处（`config/`、`definition/`）只从这一格取，一行都不 import 出厂清单的正文 —— 换一套出厂
    * 清单改的是装配方交进来的那一份，业务代码一格不动。这一格在构造那一刻就核过（`seedOf`）。
@@ -265,20 +257,18 @@ export class App {
    *
    * 语言在**每一次调用**时从 `settings.language` 现读（`app/i18n/Translations.ts`），所以设置里改完
    * 语言之后落库的下一句就是新语言 —— 这一格不是快照，不许包成静态的。
-   *
-   * 造在设置之后：它只读设置那一格（与一个日志去处），不碰库、不碰盘。
    */
   readonly translator: Translations;
   readonly definitions: Definitions;
   /** 素材域：一份字节一行，字节按内容摘要落在 `blobs` 上 */
   readonly assets: Assets;
   /**
-   * 凭证域（`TRD.md` §3.1 的域表）：本机那一串与分发给别的设备的那几串。
+   * 凭证域：本机那一串与分发给别的设备的那几串。
    * 明文只交一次、库里只存 SHA-256 —— 那一半在域的 `create` / `verify` 里，根这一格只是入口。
    */
   readonly credentials: Credentials;
   /**
-   * 搜索域（`TRD.md` §3.1 的域表）：两条读过程（`search.messages` / `search.sessions`）的实现就在这一格
+   * 搜索域：两条读过程（`search.messages` / `search.sessions`）的实现就在这一格
    * 后面（`search/Search.ts`），过程那一侧只剩形状与过线的那一次折叠。
    *
    * 它只认存储那一组（`store.search`），所以造在库之后、会话之前就够了。放在根上而不是过程表里：
@@ -289,7 +279,7 @@ export class App {
   /** `app.images` 背后那一份：只读配置，配置一换它跟着换 */
   private readonly imageModels: Images;
   /**
-   * 图片模型那一格（`TRD.md` §8）：**配了图片模型才在** —— 没有它就是 `undefined`，
+   * 图片模型那一格：**配了图片模型才在** —— 没有它就是 `undefined`，
    * `app.has("images")` 于是为假，`generate_image` 的 `requires` 那一筛把工具摘掉。
    *
    * 是 getter 不是字段：配置在 `start()` 里才读进来，而问这一格的时刻在装配那一拍（`§5.2`）。
@@ -330,14 +320,14 @@ export class App {
    */
   readonly rows = new Rows((undo) => this.record(undo));
   /**
-   * 设置这一域（`TRD.md` §18）：一份内置设置对象 + 一件登记表 + 一份 `settings.json`。
+   * 设置这一域：一份内置设置对象 + 一件登记表 + 一份 `settings.json`。
    *
    * 核心自己那十格在构造那一刻登记（`settings/core.ts`）；模块在 `install` 里登记自己那几格（
    * `app.settings.register(entry)`）—— 装配在前、读盘在后（`start()` 那一趟），所以第一趟读盘时表已经满了。
    */
   readonly settings: Settings;
   /**
-   * 用户插件那一域（`TRD.md` §6.6）：发现、启停与本次启动装上了哪几颗。
+   * 用户插件那一域：发现、启停与本次启动装上了哪几颗。
    *
    * 插件目录只有一层（`paths.pluginsDir`），一颗也不在时那个目录不建；装 / 不装只发生在 `start()`
    * 那一趟（{@link Plugins.start}）—— 运行期不停用也不热装。
@@ -356,7 +346,7 @@ export class App {
   /**
    * 在途的那一次收尾：第二次 `stop()` 拿到的是**同一句 promise**，不会从头再拆一遍已经拆掉的东西。
    * 这不是防御性编程，是一个真实的窗口：`host.shutdown` 与信号各自排在事件循环上，先到的那一句
-   * 做、后到的那一句等（旧版同一个做法，`reference/agents/packages/host/src/app.ts:757-765`）。
+   * 做、后到的那一句等。
    */
   private stopping?: Promise<void>;
 
@@ -408,9 +398,9 @@ export class App {
     this.notices = new Notices(this);
     // 表单也挂在会话的订阅上（`_form` 那一片），理由同上；它的翻译口也从根上那一格取
     this.forms = new Forms(this);
-    // 用户插件那一域：这一趟只造出那个对象，扫目录与 `install` 在 `start()` 里（`TRD.md` §6.6）
+    // 用户插件那一域：这一趟只造出那个对象，扫目录与 `install` 在 `start()` 里
     this.plugins = new Plugins(this);
-    // 能力来源与插件**不在这里登记**：`TRD.md` §12 说插件清单是宿主的产品决定，
+    // 能力来源与插件**不在这里登记**：插件清单是宿主的产品决定，
     // 而来源的先后就是产品次序（`Sources` 去重是后注册者胜，账 5.15 的「内置最弱」靠的就是这一条）。
     // 所以 `App` 一个插件都不装 —— 谁装配这颗根，谁在自己的清单里按次序装（`packages/host/src/index.ts`）。
     //
@@ -427,10 +417,9 @@ export class App {
    *   顶掉之后先装的那一颗登记的中间件与路由就没人认得出来是谁挂的；
    * - **缺依赖**：`requires` 里某一颗还没装。**成环也只走这一条**：装配是一条线，互相依赖的两颗谁也
    *   等不到谁，先装的那一颗就在这里报「那一颗还没装上」，两件事一句话说清；
-   * - **`install` 自己抛**：原样往上抛，装配就此停下 —— 半装的根没有意义，接着往上装只会装出一棵
-   *   缺一颗的根。
+   * - **`install` 自己抛**：原样往上抛，装配就此停下 —— 半装的根没有意义。
    *
-   * 装上的 `id` 不进握手：§6.1 说模块才是挂在根上的那个具名服务（`app.<name>`），插件是装配单位。
+   * 装上的 `id` 不进握手：说模块才是挂在根上的那个具名服务（`app.<name>`），插件是装配单位。
    * 客户端看见的 `modules` 那一格报的是 `provide` 挂上的名字；再报一份 `id` 清单，就是给「装了哪些插件」
    * 造一格没有读者的线上契约（§16）。
    */
@@ -478,8 +467,7 @@ export class App {
    * 模块自己准备。
    *
    * 模块那一档排在最后：`Modules.start()` 把「服务上写着 `start()`」的那几个按挂上去的次序等一遍。
-   * 模块自己的准备归模块自己 —— 今天只有一件：不依赖项目的那两层配置文件先读一遍，写坏的那份在启动
-   * 那一刻就说出来。与 `stop()` 那一头的 `Modules.close()` 是一条轴的两头。
+   * 与 `stop()` 那一头的 `Modules.close()` 是一条轴的两头。
    *
    * 次序是 `bootstrapDataRoot()` → 读盘那三格，不能倒过来，两条理由都很实：
    *
@@ -504,14 +492,12 @@ export class App {
       log: this.log,
     });
     // 播种那一趟自己只写 stderr（那是给开发者看的）；这一条是给用户的：哪一份文件读不出来、
-    // 残骸叫什么 —— 旧版在恢复出厂之后回调上层去说这件事（`reference/.../ConfigManager.ts:56-58`、
-    // `:96`），新仓的出口是通知域（落库、重启之后还在）。`notices` 在构造时就挂好了，它只用到
-    // `store`，这里（`start()` 里）已经就位。
+    // 残骸叫什么 —— 出口是通知域（落库、重启之后还在）。
     // 只有真的改了名的坏文件才说：首启播种与出厂同步是每一次启动的常态，不为它们推通知
     if (bootstrap.archived.length > 0) {
       this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
     }
-    // 用户插件在读完偏好与定义**之前**装（`TRD.md` §6.6）：它们在 `install` 里登记设置格与行认领，
+    // 用户插件在读完偏好与定义**之前**装：它们在 `install` 里登记设置格与行认领，
     // 而这两样都在后面那两趟读盘里查表 —— 排在后面的话，第一趟读盘看不见它们
     await this.plugins.start();
     await this.settings.load();
@@ -524,14 +510,11 @@ export class App {
   /**
    * 停：先把每一段活着的会话收尾，再让每个模块收自己的尾。
    *
-   * 这个次序就是旧版 `stop()` 的次序（`reference/agents/packages/host/src/app.ts:748-800`：
-   * `runtime.close()` 把**每一段活着的 Agent 都 kill 掉** → 断连接 → `server.close()` → 清发现
-   * 文件 → 关库），两条理由都不许换：
+   * 这个次序两条理由都不许换：
    *
    * 1. **会话收尾必须在停机这一趟里做完。** 在途那一轮更早的落库只发生在「定稿」那一拍
    *    （`Session.attach()` 的 `message-finished`）：进程一退，库里那条 assistant 还是空的/旧的，
-   *    重启之后用户看到的是「那半截回答丢了」。本仓此前这里只有一句 `disconnectAll()`，一段会话
-   *    都不碰 —— 那半截就是那样丢的。
+   *    重启之后用户看到的是「那半截回答丢了」。
    * 2. **模块排在最后。** 收尾要中止的是执行体手上的那一轮，而那一轮正跑着的工具可能就挂在这些
    *    模块握着的东西上（一条连接、一个子进程）。先收模块的话，那些工具收到的是「连接没了」而不是
    *    「这一轮被中止了」，收尾那一句于是写不成一条 `abort`；反过来，模块不收，它起的那些子进程与
@@ -599,7 +582,7 @@ export class App {
    *   而它身后没有任何东西；
    * - **`T` 由取的一方填**，填的必须是模块自己导出的那个类型（插件包里 `plugins/<名字>/`）。核心不
    *   `import` 任何模块的类型，也不替谁说那个对象长什么样；
-   * - **`undefined` 就是一个答案**：这台宿主没装那一颗，于是它的服务、它那组路由都不存在（§9 末句）。
+   * - **`undefined` 就是一个答案**：这台宿主没装那一颗，于是它的服务、它那组路由都不存在。
    *   取的一方要按这个事实回答（「这台宿主没有它」），不许把它当成「装了但没准备好」接着等。
    *
    * 真正的服务对象指向同一份：`provide` 挂上去的那一个就是这里取回来的那一个，两处不是两份。
