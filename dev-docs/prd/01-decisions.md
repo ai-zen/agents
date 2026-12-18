@@ -145,7 +145,7 @@
 | 兼容旧版前端、旧接口保底、迁移或识别旧数据 | 锁定决策 |
 | 空闲回收 / 引用计数 / 计时器 | 交接 |
 | 客户端管凭证（创建 / 列出 / 吊销） | 锁定决策 |
-| ~~图片模型「恢复出厂」~~ 已作废（2026-12-11） | 原话是「暂时没这个需求，所以也不补对称的方法」。现在有这一条：`config.imageModels.reset` 把一条图片模型的 `custom` 置回 `false`、整条换回出厂那份并交还托管（`packages/sdk/src/config/procedures.ts` 的 `config.imageModels.reset`、`packages/sdk/src/config/models.ts:365` 的 `resetImageModel`）。作废理由：旧版本来就有 `config.imageModels.reset`（`reference/agents/packages/host/src/modules/api/config.ts:198-201` 的 `imageModels.reset`），「对称」是两侧都有的东西，不是新需求 |
+| ~~图片模型「恢复出厂」~~ 已作废（2026-12-11） | 原话是「暂时没这个需求，所以也不补对称的方法」。现在有这一条：`config.imageModels.reset` 把一条图片模型的 `custom` 置回 `false`、整条换回出厂那份并交还托管（`packages/sdk/src/modules/config/procedures.ts`（已删） 的 `config.imageModels.reset`、`packages/sdk/src/modules/models/modelWrites.ts:365` 的 `resetImageModel`）。作废理由：旧版本来就有 `config.imageModels.reset`（`reference/agents/packages/host/src/modules/api/config.ts:198-201` 的 `imageModels.reset`），「对称」是两侧都有的东西，不是新需求 |
 | **会话内分叉**（同一段会话里从某条消息再分一支，两支并存、可来回切） | 列为后续能力。**不是"另开一段会话"**，也不是"从存档会话接着说" —— 后面那件是那个会话本来就能说话，现在就能做（见 1.3） |
 | 跨设备共享「语言偏好」 | 语言是那个客户端自己的事，不跨设备共享 |
 | 宿主替用户决定"要不要交接" | 问，而且是**当场问**（题不落库，见 4.5） |

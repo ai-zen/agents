@@ -48,34 +48,6 @@
 
 **怎么动手**：先量出慢在哪（哪几个文件 / 哪几条用例吃了大头：真慢、空转等待、还是每条之间重复装配），出清单再改。改法只许动「怎么跑」的浪费：串行改并行、共享只读夹具、替掉固定的等待、把重复装配收成一处 —— 不许把慢用例删掉或改成不测。
 
-
-
-### 20. 文档收敛以及编写 README
-
-**现在**：`agents` 仓**没有根 README**（只有 `packages/core`、`packages/host` 各自一份）；
-`dev-docs/` 整份 4535 行 —— `TRD.md` 929、`PRD.md` 45 ＋ `prd/` 17 篇、`ledger/` 8 册 2057 行
-（ACCEPTANCE 663、CONFORMANCE 531、LESSONS 299、DEFENSIVE 161、CONTRACT-GAPS 136、CLI-PORTING 130、
-PROBLEMS 69、TODO 68）；另有一堆只活在 `.ai-zen/pm-reports/` 里的施工单与回报（未进仓）。`cli` 仓另有一套：
-`README.md` / `README.zh.md`、`docs/{zh,en}`、`dev-docs/ledger/`。**今天一整轮（两颗出口插件、ACP 直调服务、
-摘掉 subagent-as-tool、`scan-guard`、`usage_update` / `subagent_update`）之后，文档又漂了一批** ——
-有的坐标指着已删的文件，有的是成段的历史记账（「旧版……」「2026-12-xx 收口……」）已经读不出当下的口径。
-
-**要变成什么**：**先有一份能让人上手的 README**；再把 `dev-docs/` 收成读得动的一份：**当下的口径**与
-**历史记账**分开，过期的、作废的从主线里挪走（`GRAVE.md` / `LESSONS.md` 那一栈是历史，不是现行）。
-
-**怎么算做完**（待仓主定，这是候选）：
-
-- `agents/README.md`（要不要 `README.zh.md` 一起，仓主定）：这是什么、怎么装、怎么跑（`agents-host` 的
-  子命令、`acp` 怎么接编辑器）、配置在哪儿（`settings.json` / `settings` 域 / `models.*`）、测试怎么跑
-  （包序与时长）、设计文档从哪儿进；
-- `dev-docs/` 的**入口地图**：一份说清哪份讲什么、哪些是现行口径、哪些只是历史；`TRD.md` / `ACCEPTANCE.md`
-  / `CONFORMANCE.md` 里**不再有指向已删代码的坐标**；
-- `cli` 的 `README` 与 `docs/` 同一次对齐（它那两份今天也没跟）。
-
-**开工前先给清单**（改哪些、删哪些、哪些留作历史）—— 文档是 PM 收口的，但这一项是**人类拍板的产品待办**
-（范围、写到多细、README 给谁看，都等仓主定）。
-
-
 ---
 
 ## 二、客户端仓（`cli`）的开口项
@@ -88,8 +60,8 @@ PROBLEMS 69、TODO 68）；另有一堆只活在 `.ai-zen/pm-reports/` 里的施
 - **`cmd.agent.unavailable` 删**：它只出现在同文件里 `t("cmd.agent.unavailableReason", …)` 的开头。判词：**被 `cmd.agent.unavailableReason` 取代了**（后者今天有人取）—— 旧的短句被新的长句替掉，不是亏空。
 - **守卫的孤儿检查改判边界**（同日）：一条键「被取」的依据是它在生产码里作为**一个完整的键**出现（前后不能还是键名字符），`t("cmd.ws.title")` 里那段 `ws.title` 不再算 `ws.title` 有人取；键名字符按 Unicode 字母算（键即原文，`这条路上看不到这一段了` 整条就是一条键）。上面这两条就是改判后报出来的，改完只剩它们两条。
 - **客户端本机的 `warn` 不造通知栏那一层**（同日裁定）：进界面之后一句本机告警直接写 stderr，会在全屏上划过一帧。判词：**不造** —— 把本机 `warn` 转成通知的旧做法建在 `@ai-zen/agents-logger`（`LogSink` / `LogRecord`）与 `log-notices` 上，那两份都判「不搬」，而行为账里也没有对应行；为一句告警再造一层通知是反向的。现在这句照旧写 stderr；哪天真出现「本机告警必须留痕」的用例，再从通知域那头接。
-- **`AppConfig` 那一份人可编辑文件的键还没人认领** —— **2026-12-16：认领那半收口了，同一天又换了形状**（`agents` `9b43745f`）：`config.json` 的顶层键现在有认领机制（`app/Rows.ts` 的 `RowEntity` 多一种 `"config"`；第一颗认领方 `plugins/auto-refresh/cells.ts`，那一格是刷新的时机；`Config.patch()` 落盘前逐格问 `checkFile`；读的时候点名未知顶层键；`grep -rn autoRefreshTools packages/sdk/src/config/` 零命中）。**同一天仓主裁了新形状**（`TRD.md` §18「设置」、`prd/14-settings.md`）：`config.json` 改 `settings.json`、一份内置设置对象 + 一张登记表（键 / 类型 / 默认 / 取值集合 / 一句人话）+ 一条通用写口（`settings.get` / `settings.set`），模型 / 端点 / 图片模型搬出配置域进 `Store`。认领那三格（键 / 谁认的 / 写盘前那一判）就是那条登记的雏形；按 §18 实施之后 `Rows` 那张表回到它本来的两种（会话行、定义行）。**下一步不是「再补认领」，是按 §18 分期实施。**
+- **`AppConfig` 那一份人可编辑文件的键还没人认领** —— **2026-12-16：认领那半收口了，同一天又换了形状**（`agents` `9b43745f`）：`config.json` 的顶层键现在有认领机制（`app/Rows.ts` 的 `RowEntity` 多一种 `"config"`；第一颗认领方 `plugins/auto-refresh/cells.ts`，那一格是刷新的时机；`Config.patch()` 落盘前逐格问 `checkFile`；读的时候点名未知顶层键；`grep -rn autoRefreshTools packages/sdk/src/modules/config/` 零命中）。**同一天仓主裁了新形状**（`TRD.md` §18「设置」、`prd/14-settings.md`）：`config.json` 改 `settings.json`、一份内置设置对象 + 一张登记表（键 / 类型 / 默认 / 取值集合 / 一句人话）+ 一条通用写口（`settings.get` / `settings.set`），模型 / 端点 / 图片模型搬出配置域进 `Store`。认领那三格（键 / 谁认的 / 写盘前那一判）就是那条登记的雏形；按 §18 实施之后 `Rows` 那张表回到它本来的两种（会话行、定义行）。**下一步不是「再补认领」，是按 §18 分期实施。**
 - **客户端那一侧要开一格钟** —— **2026-12-16 收口**（`agents` `35121cd5` / `cli` `5155983`）：那一格钟整条客户端路都收得住 —— `connectHost`（`HostClientOptions.now`，缺省 `Date.now` 是**默认实现**不是兜底）→ `linkHost`（`HostLinkOptions.now`，原样交给两处 `dialOnce`）→ `cli` 的连接口（`OpenHostOptions.now`，两处 `connectHostApi`）。用例台面各发一格：`sdk/test/bed.ts` 的 `bedClock` 与 `cli/src/test-support/clock.ts` 的 `benchClock`（`now` 与 `wait` 绑成一个对象 —— 塞一格不动的钟这种接法在类型上不存在；十五个用例文件里各写一遍的 `until` 收成一处）。缝里剩的：`cli/src/host-status.ts` 的探活不带钟（没有消费者会传，按「不为对称加一格」没做）。
-- **设置域三期已收（2026-12-16）**：`TRD.md` §18 与 `prd/14-settings.md` 那一刀分三期落完 —— **第一期**（`agents` `cd4f8a7e` … `d679d93d`、`cli` `ba12048` / `fe5f3fa`）：`app.settings` 域、内置设置对象、登记表、`settings.json`（JSONC、只改一格、未知键点名一次）、坏文件按默认跑并点名，`cli` 那套手写逐格界面与 32 条词条一起删；**第二期**（`agents` `19ccaa75` … `682327e1`、`cli` `051fbca`）：模型 / 端点 / 图片模型进 `Store` 三组、出厂清单留在 `sdk/src/factory/`、列表读口把两份合成一份、`models.*` 十四只、`SettingRow.choices`、12 条 `config.*` 与 `config.get` 退场（核心表 64 条）；**第三期**（`agents` `ef0bb996` … `c3efe995`、`cli` `e9be6b3`）：`config/normalize.ts` 整份删、`bootstrap.ts` 不再播种 / 恢复 / 同步 `config.json`、`Config` 不再读它（`document` / `read()` / `reportUnknownFields()` / `CORE_CONFIG_FIELDS` / `refuseForeign` 退场），空数据根起宿主之后盘上没有 `config.json`。**老数据根 `config.json` 的迁移判为不做**（`prd/01-decisions.md` 1.9 那一行用户决策：迁移或识别旧数据不做；仓主 2026-12-16 选 A）—— 那份文件不读、不迁、不动，代价是里面用户自建的端点 / 模型此后产品看不见。**那两笔尾巴 2026-12-17 都收了**：未知格那一半（`agents` `672ea6cb` 把 `models` / `imageModels` 条目内与 `agents/<id>.json` 的未知格点名、`c7d89a56` 接上 `sub-agents/*.json`，用例 `src/settings/unknown-cells.test.ts`）、`paths.configFile`（`agents` `8010c37b` / `cli` `9d985f7`，下一条）。施工单与裁定记录在 `.ai-zen/pm-reports/phase-plan.md`。
+- **设置域三期已收（2026-12-16）**：`TRD.md` §18 与 `prd/14-settings.md` 那一刀分三期落完 —— **第一期**（`agents` `cd4f8a7e` … `d679d93d`、`cli` `ba12048` / `fe5f3fa`）：`app.settings` 域、内置设置对象、登记表、`settings.json`（JSONC、只改一格、未知键点名一次）、坏文件按默认跑并点名，`cli` 那套手写逐格界面与 32 条词条一起删；**第二期**（`agents` `19ccaa75` … `682327e1`、`cli` `051fbca`）：模型 / 端点 / 图片模型进 `Store` 三组、出厂清单留在 `sdk/src/factory/`、列表读口把两份合成一份、`models.*` 十四只、`SettingRow.choices`、12 条 `config.*` 与 `config.get` 退场（核心表 64 条）；**第三期**（`agents` `ef0bb996` … `c3efe995`、`cli` `e9be6b3`）：`modules/config/normalize.ts` 整份删、`bootstrap.ts` 不再播种 / 恢复 / 同步 `config.json`、`Config` 不再读它（`document` / `read()` / `reportUnknownFields()` / `CORE_CONFIG_FIELDS` / `refuseForeign` 退场），空数据根起宿主之后盘上没有 `config.json`。**老数据根 `config.json` 的迁移判为不做**（`prd/01-decisions.md` 1.9 那一行用户决策：迁移或识别旧数据不做；仓主 2026-12-16 选 A）—— 那份文件不读、不迁、不动，代价是里面用户自建的端点 / 模型此后产品看不见。**那两笔尾巴 2026-12-17 都收了**：未知格那一半（`agents` `672ea6cb` 把 `models` / `imageModels` 条目内与 `agents/<id>.json` 的未知格点名、`c7d89a56` 接上 `sub-agents/*.json`，用例 `src/settings/unknown-cells.test.ts`）、`paths.configFile`（`agents` `8010c37b` / `cli` `9d985f7`，下一条）。施工单与裁定记录在 `.ai-zen/pm-reports/phase-plan.md`。
 - **`paths.configFile` —— 2026-12-17 收口**：那一格删了（`agents` `8010c37b` 删 `Paths.configFile` 那一格，`cli` `9d985f7` 把四份用例台面改成用 `pathsFor(dataRoot).generationDir` 那个显式目录口）；`grep -rn configFile` 在 `agents` 的 `packages/sdk/src` / `packages/host/src` 与 `cli/src` 三处零命中。顺带：`config.json` 还剩 33 处命中已归好类（出厂 `seed.config` 仍在用 9 处、历史来历 15 处、用例台面 5 处、说法跟不上代码 4 处）。
 

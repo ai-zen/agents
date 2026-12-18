@@ -368,7 +368,7 @@ definitions.changed
 能派发的那一份（`agent.tools`）照旧随刷新换，所以新工具当趟就能调、删掉的走 `onUnknownTool`。
 授权句在**出厂定义那条 `system`** 里（窄：只对「本次会话稍后出现的那条工具变更消息里列出的名字」），它随之落进历史，所以**只有新会话带**。
 
-**会话工具定义账目**（`session/tools.ts` 的 `SessionTools`）—— 一段会话两份工具定义，就记上面这件事：
+**会话工具定义账目**（`modules/session/tools.ts` 的 `SessionTools`）—— 一段会话两份工具定义，就记上面这件事：
 
 | 那一份 | 是什么 |
 |---|---|
@@ -537,11 +537,11 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 
 ### 17.1 形态
 
-ACP 是这台 App 的**第二套控制器**：它与 tRPC/ws 那一颗出口并列，也由 App 持有（`app.acp`，`acp/AcpExit.ts`），**不经过程表** —— 那一层调的是域自己那几格服务（`acp/services.ts` 的 `AcpServices`）：`Sessions` 的 `createIn` / `resume` / `pushInto` / `historyOf` / `listViews` / `rename` / `cancel` / `close` / `delete` / `setModel` / `watch`，`Workspaces` 的 `list` / `ensure`，素材那两件事（`asset/upload.ts` 的 `uploadAsset` / `assetBytesOf`），`Forms.answer`，以及文本模型清单（`models/catalog.ts` 的 `listModels`）。tRPC 那几条过程调的是同一份方法（`session/procedures.ts` 的 handler 只剩一行调它），因此两个出口交回的是同一句话、同一个码。ACP 这一层不 import 任何一个出口的控制器文件，也不持过程表（`acp/` 里 `coreProcedures` / `coreHandlers` / `hostDispatchOf` 零命中）。
+ACP 是这台 App 的**第二套控制器**：它与 tRPC/ws 那一颗出口并列，也由 App 持有（`app.acp`，`acp/AcpExit.ts`），**不经过程表** —— 那一层调的是域自己那几格服务（`acp/services.ts` 的 `AcpServices`）：`Sessions` 的 `createIn` / `resume` / `pushInto` / `historyOf` / `listViews` / `rename` / `cancel` / `close` / `delete` / `setModel` / `watch`，`Workspaces` 的 `list` / `ensure`，素材那两件事（`modules/asset/upload.ts` 的 `uploadAsset` / `assetBytesOf`），`Forms.answer`，以及文本模型清单（`modules/models/catalog.ts` 的 `listModels`）。tRPC 那几条过程调的是同一份方法（`modules/session/procedures.ts` 的 handler 只剩一行调它），因此两个出口交回的是同一句话、同一个码。ACP 这一层不 import 任何一个出口的控制器文件，也不持过程表（`acp/` 里 `coreProcedures` / `coreHandlers` / `hostDispatchOf` 零命中）。
 
 **一条连接一套 `AcpAgent`**：连接里的状态（初始化前后、`sessionId` 直通 —— 我们的行 id 就是 ACP 的 sessionId、不另造映射表 —— 这一条连接上挂着哪几条订阅、问出去的表单、每个工具调用上一次发到哪一档、上一次发出去的会话元数据与配置表、这条连接自己关掉 / 删掉的那几段、重放期间扣住的片）跟着**这一条连接**走，随它收场清；共享的只有 App 上那几个域。所以两个编辑器接进同一份数据根时，是同一台 App 上的**两条** `attach`（`AcpExit.attach`），一条收场只拆它自己；`App.stop()` 的最后一步把还开着的那几条拆掉（`AcpExit.close`）。会话、消息、执行这三样都不在 ACP 这一层，在域里。
 
-**`agents-host acp` 只是启动器 + 客户端**（`packages/host/src/acp/pipe.ts` 的 `pipeAcp`）：先确保这份数据根上的 App 在跑（`host/src/app/ensure.ts` 的 `ensureApp`），再把这一根 stdio 上的 ACP 帧原样接到那台 App 已经开着的那扇门上 —— 下行走 `acp.attach`（订阅，App → 编辑器），上行走 `acp.frame`（改，编辑器 → App），两条凭同一串 `connectionId` 认作一条连接（`acp/procedures.ts`；实现在 `AcpExit.openRemote` / `deliverRemote`）。这一层不解析 ACP，也不把 ACP 的方法折成过程表上别的名字。编辑器关掉 stdin 是这一条连接正常收场；启动器被 Ctrl-C 或 `kill -9` 只带走这一根管子，App 与别的连接照旧在。
+**`agents-host acp` 只是启动器 + 客户端**（`packages/host/src/acp/pipe.ts` 的 `pipeAcp`）：先确保这份数据根上的 App 在跑（`packages/host/src/app/ensure.ts` 的 `ensureApp`），再把这一根 stdio 上的 ACP 帧原样接到那台 App 已经开着的那扇门上 —— 下行走 `acp.attach`（订阅，App → 编辑器），上行走 `acp.frame`（改，编辑器 → App），两条凭同一串 `connectionId` 认作一条连接（`acp/procedures.ts`；实现在 `AcpExit.openRemote` / `deliverRemote`）。这一层不解析 ACP，也不把 ACP 的方法折成过程表上别的名字。编辑器关掉 stdin 是这一条连接正常收场；启动器被 Ctrl-C 或 `kill -9` 只带走这一根管子，App 与别的连接照旧在。
 
 **一个数据根只有一台 App**：`App` 构造时抢 `<数据根>/v2/run/app.lock`（`app/AppLock.ts` 的 `takeAppLock`：先写一份临时文件、再 `link` 到那个名字，那一步是原子的），收尾最后一格放开（`App.ts` 的 `settle()` 的 `finally`）；第二台当场拒开，句子里点名占着的那个 pid 与数据根。启动器判活读的就是这份锁（`app/ensure.ts` 的 `runningApp`：锁里那一格 pid 加 `isProcessAlive`，再等 `<数据根>/v2/run/host.json` 出现）；**陈旧锁留给下一个起来的 App 接管**，启动器不碰它。不在跑就 `spawn(process.execPath, [argv[1], "app", "--ai-zen-dir", …, …flags], { detached: true, stdio: ["ignore", sink, sink] })`（`app` 是内部子命令，App 本体），日志落 `<数据根>/v2/logs/app.log`（`appLogFile`），等发现文件的上界是 20 秒。
 
@@ -583,7 +583,7 @@ ACP 是这台 App 的**第二套控制器**：它与 tRPC/ws 那一颗出口并�
 - `session/new` / `session/resume` 的 `systemPrompt` 按**模型那一面**判：chat 面与 responses 面把 system 留在数组原位（收，
   追加到历史尾部），messages 面把它提到顶层 `system` 字符串（不收，且不建会话）。事实写在 `EndpointModel.systemMessages`，
   判据只在宿主一处（`Sessions.create` 与 `Sessions.ensureSystemPrompt`）；写入路径是 `Sessions.createIn` /
-  `Sessions.resume` 那两个方法（`session/Sessions.ts`）。**这两格不在过程表上**：2026-12-18 撤了（`session.create` /
+  `Sessions.resume` 那两个方法（`modules/session/Sessions.ts`）。**这两格不在过程表上**：2026-12-18 撤了（`session.create` /
   `session.resume` 的入参里没有 `systemPrompt`，`contract-freeze.json` 那两行随之收回），因为它是 ACP 那一层要用的
   那一格、tRPC 那一侧没有人传它；服务层留着这项能力。
 
@@ -622,7 +622,7 @@ ACP 不改 tRPC 那张表：它调的是域自己那几格服务（§17.1），*
 三条：
 
 - 默认值写在登记那一处（代码里），不在用户文件里。文件里只可能有用户改过的值。
-- 读到的永远是覆盖后的值：文件里有那一格就用它，没有就用登记里的默认。缺省只在 `Settings` 这处补一次——读的地方不再写「这一格可能没有，读不到就兜一个默认」（今天 `config/Config.ts` 里那些 `document.xxx ?? 默认` 的读法全部拆掉）。
+- 读到的永远是覆盖后的值：文件里有那一格就用它，没有就用登记里的默认。缺省只在 `Settings` 这处补一次——读的地方不再写「这一格可能没有，读不到就兜一个默认」（今天 `modules/config/Config.ts` 里那些 `document.xxx ?? 默认` 的读法全部拆掉）。
 - 没有「这一格可能没有」的读法：问一个没人登记过的键是装配错，当场抛（那一格要么有人登记，要么它不存在）。
 
 核心自己那几格（语言、自动起名开关、工具输出上限、中断策略三项、五个默认项）仍是 `Settings` 上的具名读口，改的只是它们从那一份对象取、缺省不再各自补。
@@ -651,7 +651,7 @@ interface SettingEntry<T = unknown> {
 
 ### 18.3 文件
 
-**两份**：一份数据根一份 `settings.json`（`paths.settingsFile`），加上**每个项目**一份 `<项目>/.ai-zen/settings.json`（与 MCP 的 `workspaceAiZen` 同一个目录）。**按格合并、项目赢**：项目那一份有某格用它，否则数据根那一份，否则登记的默认值；**每一格都能被项目覆盖**（不做白名单）。没有第三层。**只写用户改过的值**：默认值不落盘，出厂也不往用户文件里写满一份；一份全新的数据根没有这个文件，那一份设置对象仍然是完整的。「出厂清单写满用户文件、每次启动对齐」那一套（今天的 `config/normalize.ts` 与 `config/bootstrap.ts` 的托管同步）随之消失。
+**两份**：一份数据根一份 `settings.json`（`paths.settingsFile`），加上**每个项目**一份 `<项目>/.ai-zen/settings.json`（与 MCP 的 `workspaceAiZen` 同一个目录）。**按格合并、项目赢**：项目那一份有某格用它，否则数据根那一份，否则登记的默认值；**每一格都能被项目覆盖**（不做白名单）。没有第三层。**只写用户改过的值**：默认值不落盘，出厂也不往用户文件里写满一份；一份全新的数据根没有这个文件，那一份设置对象仍然是完整的。「出厂清单写满用户文件、每次启动对齐」那一套（`modules/config/normalize.ts` 与 `modules/config/bootstrap.ts` 的托管同步 —— 两样今天都已不在：前者整份删，后者不再读也不写 `config.json`）随之消失。
 
 **未知键：不认它、不动它，但说一句**。文件里那一格可能是别人写的、可能是上一版留下的，这一域不认识它就一个字都不动它（不删、不改写）；不认它不等于可以一声不响——宿主那一句点名是哪一格（`Cannot read <键> of "<文件>": unknown field, ignored`），同一个键只说一次（重读挂在每一笔写入的尾巴上，一句刷满屏就等于没有）。
 
@@ -770,10 +770,10 @@ interface SettingRow {
 一份数据根一份：`pathsFor` 的 `memoryFile`（`<这一代>/memory/memory.md`）。**不是偏好，不进 `settings.json`**（§18.6）。
 
 **注入只发生两处、只给人开的会话**：`Sessions.create` 那一刻（`lineage === null` 才注）与交接换手那一趟（`plugins/handoff/Swap.ts`，排在那条断点之后）。
-注入的是一条 `role: "system"`、`hidden`、来源 `{ kind: "system", label: MEMORY_SOURCE_LABEL }` 的消息（`session/memory.ts` 的 `MEMORY_SOURCE_LABEL = "记忆"`）——
+注入的是一条 `role: "system"`、`hidden`、来源 `{ kind: "system", label: MEMORY_SOURCE_LABEL }` 的消息（`modules/session/memory.ts` 的 `MEMORY_SOURCE_LABEL = "记忆"`）——
 那两格是「不许被数进用户说的话」用的（§4.2 的来源三档）。**落库**：此后唤醒 / 重启 / 重开都不再注，改文件只对之后新开的会话生效。
 
-读文件、`MEMORY_MAX_CHARS = 4096` 的截断与那句用法说明都在 `session/memory.ts`；**文件不在不创建**（正文为空，用法说明照给）。
+读文件、`MEMORY_MAX_CHARS = 4096` 的截断与那句用法说明都在 `modules/session/memory.ts`；**文件不在不创建**（正文为空，用法说明照给）。
 **不注入的两类**：`child` / `one-shot`（判据是形态，不是血缘）。不从会话历史蒸馏。
 
 ---

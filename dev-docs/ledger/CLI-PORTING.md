@@ -59,7 +59,7 @@
 | §七 `runtime.scope.reload` 换成 `workspace.reload` | `src/session.ts:339-345`；`src/session/types.ts:96-100`（回执三格）；`src/commands/handlers.ts:901-916`（`/reload` 的回执文案）；`src/tui/screens/chat.tsx:241-247` | 必改 | `/reload` 收到 `procedure-missing`；名字与入参都变（要一个 `workspaceId`），回执从三个数换成一串字段，`reloadReceipt` 那三格全部落空 | 批 D |
 | §七 `search.*` 同形 | 客户端没有调用点 | 不用改 | 名字与形状照旧，与客户端无关 | — |
 | §七 `host.upgrade` / `host.shutdown` 同形 | `src/commands/handlers.ts:951-999`（升级）、`:1222-1237`（关宿主） | 不用改 | 名字与回执照旧；升级之后这条连接会断，客户端已经按「回连接页」收场 | — |
-| §七 pin、退出码 75、按 pin 重拉 | 拉起那一侧整段在旧客户端包里（`src/connection.ts:134-146` 调 `ensureHost`），本仓那一侧是 `packages/host/src/acp/ensureHost.ts` | 不用改 | 契约那一格与旧版同形。本仓给的那一份是 ACP 那一侧的，形状不同（见「已知缺口」第一、二条） | — |
+| §七 pin、退出码 75、按 pin 重拉 | 拉起那一侧整段在旧客户端包里（`src/connection.ts:134-146` 调 `ensureHost`），本仓那一侧是 `packages/sdk/src/server-client/ensureHost.ts` | 不用改 | 契约那一格与旧版同形。本仓给的那一份是 ACP 那一侧的，形状不同（见「已知缺口」第一、二条） | — |
 | §七 `runtime.agent.runOnce` 同形 | `src/stdio.ts:162-167` | 不用改 | 入参三格（`cwd`、`agentId`、`content`）与出参照旧 | — |
 | §七 `runOnce` 的取消 | `src/stdio.ts:160-170`；`src/connection.ts:112-118`（`close`） | 不用改 | 客户端本来就靠断开连接停下这一次 | — |
 | §七 会话行上三格与 `ext` | `src/server-client/mirror.ts:32-51`（类型里有那三格，今天没有读点） | 不用改 | 客户端不读 `ext`，也不按那三格分支 | — |
@@ -105,26 +105,26 @@
 
 一、那个旧客户端包**不做、也不要搬**。`cli` 的 `package.json` 仍以 `link:../agents/packages/client` 依赖 `@ai-zen/agents-client`，而本仓 `packages/` 下没有它 —— 这一格该改的是**依赖本身**，不是把那个包补回来：`TRD.md` §10 的口径是「线上的名字、入参、出参只写在过程表里；客户端那一侧的 `connectHostApi` 从表派生，不写任何一个过程的名字」。所以客户端仓要做的是两件小事：① 从 `@ai-zen/agents-sdk` 取过程表派生的类型与 `hostApiOf(transport)`（`packages/sdk/src/api/` 那一份），调用口按名字索引、入参与出参由表校验；② 那一层的实现按设计归 **SDK 的 `packages/sdk/src/server-client/`**（ws 传输 + 读发现文件 + 拉起宿主 + 认退出码 75 重拉 + 断线重连 + `ClientError` 折帧），客户端仓只依赖它，不再自己写一遍传输。旧包供的那几样（带类型的 `api.*` 代理、`connect` / `ensureHost`、`reconnectUntilConnected`、设置读写、`uploadAssets`）今天分别落在：前一样归 SDK 的表派生，其余四样归 SDK 的 `server-client` —— `uploadAssets` 只剩「逐份调 `asset.upload`、把失败收成 warnings」这一步，没有别的东西要封。
 
-二、发现文件的形状对不上。本仓写 `{ pid, url, version, dataRoot, startedAt }`（`packages/host/src/hostFile.ts:14-20`），旧客户端按 `{ pid, host, port }` 判（`reference/agents/packages/client/src/connection.ts:268-285`：`host` 或 `port` 缺一个就交回 null，等同于「这台机器上没有宿主」）。照旧读的后果是每一次连接都按「没有宿主」去拉起一台，拉起那一趟等不到新的发现文件。`url` 那一格已经是一个完整的 `ws://` 地址（`packages/host/src/api/server.ts:97`）。
+二、发现文件的形状对不上。本仓写 `{ pid, url, version, dataRoot, startedAt }`（`packages/sdk/src/server/HostFile.ts:14-20`），旧客户端按 `{ pid, host, port }` 判（`reference/agents/packages/client/src/connection.ts:268-285`：`host` 或 `port` 缺一个就交回 null，等同于「这台机器上没有宿主」）。照旧读的后果是每一次连接都按「没有宿主」去拉起一台，拉起那一趟等不到新的发现文件。`url` 那一格已经是一个完整的 `ws://` 地址（`packages/sdk/src/server/trpc.ts:97`（已删））。
 
-三、凭证文件今天没有写入者。本仓只有路径（`packages/host/src/paths.ts:16-18`、`:44`），`packages/host/src/cli.ts:251-260` 的 `token` 子命令直接说没实现，过线那一层也不校验令牌（`packages/host/src/api/server.ts:85-95` 的 `createContext` 只交根与信号）。旧客户端连本机时会把 `readLocalToken` 的结果当令牌发；空串在今天的宿主上不会被拒。
+三、凭证文件今天没有写入者。本仓只有路径（`packages/sdk/src/host/paths.ts:16-18`、`:44`），`packages/host/src/cli.ts:251-260` 的 `token` 子命令直接说没实现，过线那一层也不校验令牌（`packages/sdk/src/server/trpc.ts:85-95`（已删） 的 `createContext` 只交根与信号）。旧客户端连本机时会把 `readLocalToken` 的结果当令牌发；空串在今天的宿主上不会被拒。
 
-四、工具调用与推理**已经**在线上（这一条上一版记的是本仓的缺口，`2c399334` 之后不成立了）。`agent_message` 与 `user_message` 的载荷是内核那一条整消息，`tool_calls` / `tool_call_id` / `reasoning` / `status` / `usage` 都在（`packages/sdk/src/session/updates.ts:157-160`、`:188-191`），推理另有一条 `agent_thought_chunk`（`:175-179`）。客户端那三处读法（工具调用行、阶段行、子代理名字）照旧写，对应的工作账在「附表 `message.changed`」与「§七 `agent_message` 带整条消息」两行。
+四、工具调用与推理**已经**在线上（这一条上一版记的是本仓的缺口，`2c399334` 之后不成立了）。`agent_message` 与 `user_message` 的载荷是内核那一条整消息，`tool_calls` / `tool_call_id` / `reasoning` / `status` / `usage` 都在（`packages/sdk/src/modules/session/updates.ts:157-160`、`:188-191`），推理另有一条 `agent_thought_chunk`（`:175-179`）。客户端那三处读法（工具调用行、阶段行、子代理名字）照旧写，对应的工作账在「附表 `message.changed`」与「§七 `agent_message` 带整条消息」两行。
 
-五、逐条消息的状态**已经**在线上（上一版与第四条同一处丢的）。`status` / `omit` / `hidden` 随整条消息过线，`repair()` 的改判也发帧（`packages/sdk/src/session/updates.ts:738-745`）。客户端三处判据恢复成立：被中断那一条划线（读 `status === "abort"`）、`hasReply`（读 `status === "writing"`）、`message.error` 的失败原文。
+五、逐条消息的状态**已经**在线上（上一版与第四条同一处丢的）。`status` / `omit` / `hidden` 随整条消息过线，`repair()` 的改判也发帧（`packages/sdk/src/modules/session/updates.ts:738-745`）。客户端三处判据恢复成立：被中断那一条划线（读 `status === "abort"`）、`hasReply`（读 `status === "writing"`）、`message.error` 的失败原文。
 
-六、排队条目**带回正文了**（上一版是本仓的选择）。五格：`messageId` / `createdAt`（毫秒）/ `priority` / `source`（内核三态对象） / `content`（`packages/sdk/src/session/updates.ts:68-79`）。旧客户端那 120 字预览（`reference/cli/src/server-client/mirror.ts:238-247`）照旧自己截；要改的只有段名（本机素材图现在是 `image`，见「图片块」那一行）。
+六、排队条目**带回正文了**（上一版是本仓的选择）。五格：`messageId` / `createdAt`（毫秒）/ `priority` / `source`（内核三态对象） / `content`（`packages/sdk/src/modules/session/updates.ts:68-79`）。旧客户端那 120 字预览（`reference/cli/src/server-client/mirror.ts:238-247`）照旧自己截；要改的只有段名（本机素材图现在是 `image`，见「图片块」那一行）。
 
-七、「看一眼这一段」有单独一条读口了。`session.open`（`packages/sdk/src/session/procedures.ts:359-367`）一次答完 `{ session, messages, inbox }` 且不叫醒（走 `liveOf`，`:56-58`）。`session.gates` 仍是写口（两格都不给是错请求），`session.resume` 仍会叫醒 —— 但打开会话不再需要它们。
+七、「看一眼这一段」有单独一条读口了。`session.open`（`packages/sdk/src/modules/session/procedures.ts:359-367`）一次答完 `{ session, messages, inbox }` 且不叫醒（走 `liveOf`，`:56-58`）。`session.gates` 仍是写口（两格都不给是错请求），`session.resume` 仍会叫醒 —— 但打开会话不再需要它们。
 
-八、`runOnce` 的取消只有断连接一条路（`packages/sdk/src/link/Procedures.ts:55-59`、`packages/host/src/api/server.ts:85-95`），没有单独的取消过程。`reference/cli/src/stdio.ts:160-170` 那条路今天要中途停下只能断开。
+八、`runOnce` 的取消只有断连接一条路（`packages/sdk/src/link/Procedures.ts:55-59`、`packages/sdk/src/server/trpc.ts:85-95`（已删）），没有单独的取消过程。`reference/cli/src/stdio.ts:160-170` 那条路今天要中途停下只能断开。
 
-九、结果的类型要客户端自己声明。`config.*` 与 `config.agents.*` 的出参在过程表上是 `Record<string, unknown>`（`packages/sdk/src/config/procedures.ts:53`、`packages/sdk/src/definition/procedures.ts:37`），`config.get` 交回的那份文件形状声明在 `packages/sdk/src/config/Config.ts` 与 `packages/sdk/src/config/factory.ts` 的文档类型里。旧版的 `AppConfig`、`acceptsImages`、`declarationOf` 在本仓 `@ai-zen/agents-sdk` 的出口里都没有（`reference/cli/src/session.ts:3` 现在从那里取，`:174-227` 用它算模型名、能不能收图、有几档）。那三样客户端要自己写一份。
+九、结果的类型要客户端自己声明。`config.*` 与 `config.agents.*` 的出参在过程表上是 `Record<string, unknown>`（`packages/sdk/src/modules/config/procedures.ts:53`（已删）、`packages/sdk/src/modules/definition/procedures.ts:37`），`config.get` 交回的那份文件形状声明在 `packages/sdk/src/modules/config/Config.ts` 与 `packages/sdk/src/factory/index.ts` 的文档类型里。旧版的 `AppConfig`、`acceptsImages`、`declarationOf` 在本仓 `@ai-zen/agents-sdk` 的出口里都没有（`reference/cli/src/session.ts:3` 现在从那里取，`:174-227` 用它算模型名、能不能收图、有几档）。那三样客户端要自己写一份。
 
-十、交接的取消有专门一条过程（`handoff.cancel`），客户端今天是用中断取消交接的（`reference/cli/src/tui/screens/chat.tsx:883-888` 调 `abort()`，落到 `session.cancel`）。本仓的取消判据也认 `AbortError` 与 `APIUserAbortError`（`packages/sdk/src/handoff/Document.ts:714-720`），所以按停之后仍会落进「取消」那一支；用不上的是 `handoff.cancel` 回执里的 `cancelled` 与 `handoff.status` 那一格。
+十、交接的取消有专门一条过程（`handoff.cancel`），客户端今天是用中断取消交接的（`reference/cli/src/tui/screens/chat.tsx:883-888` 调 `abort()`，落到 `session.cancel`）。本仓的取消判据也认 `AbortError` 与 `APIUserAbortError`（`packages/sdk/src/plugins/handoff/Document.ts:714-720`），所以按停之后仍会落进「取消」那一支；用不上的是 `handoff.cancel` 回执里的 `cancelled` 与 `handoff.status` 那一格。
 
-十一、通知行的 `sessionId` 两档「没有」写法不同。本仓写「这一格不出现」（`packages/sdk/src/notice/records.ts:22-27`），客户端按 `!== null` 判全局（`reference/cli/src/pending-notices.ts:19`）。全局通知因此在显示之后被逐条删掉，而旧版留着。
+十一、通知行的 `sessionId` 两档「没有」写法不同。本仓写「这一格不出现」（`packages/sdk/src/modules/notice/records.ts:22-27`），客户端按 `!== null` 判全局（`reference/cli/src/pending-notices.ts:19`）。全局通知因此在显示之后被逐条删掉，而旧版留着。
 
 十二、`54db98e6` 之前关掉过的会话，历史里没有工具结果。那一笔之前宿主只把 assistant 行写进库（账见 `dev-docs/ledger/PROBLEMS.md` 的「已结的」最后一节），所以那些会话的库里本来就缺工具结果那几条：重新打开会看见「调用了工具、没有回执」。这一笔之后新写的会话不受影响；旧的那几段没有回填，客户端这一侧没有解法。
 
-十三、模型「回到定义那一档」没有入口。`session.setModel` 的 `modelId` 是可选字符串，没有 `null` 那一档（`packages/sdk/src/session/procedures.ts:198-214`），档位那一格有（`thinkingLevel: null` 表示跟随定义）。客户端今天在 `reference/cli/src/session.ts:347-352` 自己抛一句「宿主这一版没有这个入口」，换到新过程之后这句话仍然成立。
+十三、模型「回到定义那一档」没有入口。`session.setModel` 的 `modelId` 是可选字符串，没有 `null` 那一档（`packages/sdk/src/modules/session/procedures.ts:198-214`），档位那一格有（`thinkingLevel: null` 表示跟随定义）。客户端今天在 `reference/cli/src/session.ts:347-352` 自己抛一句「宿主这一版没有这个入口」，换到新过程之后这句话仍然成立。

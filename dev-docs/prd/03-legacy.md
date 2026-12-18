@@ -75,7 +75,7 @@
 
 **MCP**：
 
-- 配置是**五层链**：项目 `.mcp.json` → 项目 `.ai-zen/mcp.json` → 项目 `.agents/mcp.json` → 用户数据根 `mcp.json` → 用户 `~/.agents/mcp.json`。以 `reference` 代码为准（`packages/host/src/modules/config/mcp.ts:134-147` 的 `pathOf`：`user` 那一层是 `join(this.deps.dataRoot, "mcp.json")`，不是写死的 `~/.ai-zen`；`~/.ai-zen` 只是数据根的缺省值，`--data-root` / 环境变量改过之后这一层跟着走。本仓同一张表在 `packages/sdk/src/mcp/discover.ts:70-83` 的 `mcpFilePath`）。
+- 配置是**五层链**：项目 `.mcp.json` → 项目 `.ai-zen/mcp.json` → 项目 `.agents/mcp.json` → 用户数据根 `mcp.json` → 用户 `~/.agents/mcp.json`。以 `reference` 代码为准（`packages/host/src/modules/config/mcp.ts:134-147` 的 `pathOf`：`user` 那一层是 `join(this.deps.dataRoot, "mcp.json")`，不是写死的 `~/.ai-zen`；`~/.ai-zen` 只是数据根的缺省值，`--data-root` / 环境变量改过之后这一层跟着走。本仓同一张表在 `packages/sdk/src/plugins/mcp/discover.ts:70-83` 的 `mcpFilePath`）。
 - 其中**只有两层能被界面改**（项目 `.ai-zen/mcp.json`、用户数据根 `mcp.json`），其余以文件为准 —— 在别人的仓库里替人写文件，等于替人改他仓库里的内容。以 `reference` 代码为准（`packages/host/src/modules/config/mcp.ts:30` 的 `WRITABLE`）。
 - 传输三种：**stdio**（命令 + 参数 + 环境变量）、**http**、**sse**（网址 + 请求头）。可禁用。
 - **启停即时生效**：停用就断、启用就重连。连接断了只把这一台的状态标成已断开、它的工具清单失效，**不做自动退避重连** —— 下一次刷新或下一次再连时才重新连上。（此前 PRD 写的是"连接断了要自己退避重连"，按 `reference` 订正：那一层明写不做自动重连，重连策略属于上层。）
@@ -115,7 +115,7 @@
 | 默认项 | 默认助手 / 全局兜底模型 / 默认迁移模型 / 默认图片模型 / 取名模型 |
 | 全局 | 工具输出上限 / 中断策略两项 |
 
-**出厂托管 vs 自建**：托管只看**归属**，而归属在三样东西上不是同一条判据。以 `reference` 代码为准（`packages/sdk/src/config/ConfigManager.ts:355-423` 的 `syncManagedConfig`）：
+**出厂托管 vs 自建**：托管只看**归属**，而归属在三样东西上不是同一条判据。以 `reference` 代码为准（`packages/sdk/src/modules/config/ConfigManager.ts:355-423` 的 `syncManagedConfig`）：
 
 - **文本模型归属看端点**（`:358-375` 的 `pick`）：代码里出厂的四个端点上的模型全部由代码给事实（线上名、族、窗口、模态、档位），每次启动与出厂清单对齐并被替换；自建端点上的模型是用户的，原样留着。这里没有 `custom` 这种开关，`custom` 只管 Agent 定义的提示词。
 - **图片模型归属看行上那一格 `custom`**（`:382-397`）：出厂清单里有同 id、且没标 `custom: true` 的整条换成出厂那份；标了的归用户，一个字不动；出厂清单里没那个 id 的是用户自建的，原样留。图片模型上没有「代码才知道的事实」，但仍然值得由发版维护，所以归属记在行上。

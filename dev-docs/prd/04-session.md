@@ -75,7 +75,7 @@
 - CLI 的**纯 stdio 模式**（一次调用、一个答案、一个退出码）
 - **独立交接**（摘要那一路，本身就不是任何会话的一次运行）
 
-这些用 `send` / `runOnce` **等到空闲为止**再返回。边界很清楚：**能等，是因为没有别人会同时往里塞东西**。它们的入参是「一句话，或者一组内容段」：`string | MessageContentSection[]`，文字与素材引用（图片）可以混排 —— 旧版就是这一格（`reference/agents/packages/host/src/modules/api/agentRunOnce.ts:55-66`），本轮的 `runtime.agent.runOnce` 照它实现（`packages/sdk/src/session/oneShot.ts:55-68`）。4.9 那条「一次性会话不带图」的判词与这一格相反，两处并存，等一次裁定。`[旧]` 常驻会话永远不满足这个条件（它可以被任意触发方从闲推到忙），所以那里没有 `send`。`[用户]`
+这些用 `send` / `runOnce` **等到空闲为止**再返回。边界很清楚：**能等，是因为没有别人会同时往里塞东西**。它们的入参是「一句话，或者一组内容段」：`string | MessageContentSection[]`，文字与素材引用（图片）可以混排 —— 旧版就是这一格（`reference/agents/packages/host/src/modules/api/agentRunOnce.ts:55-66`），本轮的 `runtime.agent.runOnce` 照它实现（`packages/sdk/src/modules/session/oneShot.ts:55-68`）。4.9 那条「一次性会话不带图」的判词与这一格相反，两处并存，等一次裁定。`[旧]` 常驻会话永远不满足这个条件（它可以被任意触发方从闲推到忙），所以那里没有 `send`。`[用户]`
 
 它们**不是"一段会话的第一次运行"**，也不是段/轮/圈里的一个 —— 它们就是一次到头的会话，跑完就散。`[用户]`
 
