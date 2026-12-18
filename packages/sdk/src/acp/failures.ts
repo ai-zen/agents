@@ -75,9 +75,6 @@ export interface RpcErrorObject {
  * 本来就是「这一回合没能跑完，原因在宿主这一侧」；`"internal"` 在表里，落下来正好也是那一档。
  * 原始字符串码放进 `data.code`：读的人还能拿它对着宿主那一条日志找到原话，而不必从一个整数倒推。
  *
- * 句子原样：它从宿主那一路带上来，本来就能直接上屏（文件头那一段说的就是这件事）。
- * 这里会出什么错：换成 SDK 那几个静态构造器，`Invalid params: ` 那样的英文前缀会接在我们的句子
- * 前面，对端上屏就成了两层话。
  */
 export function rpcErrorOf(code: string, message: string): RpcErrorObject {
   return { code: codeOfCategory(code), message, data: { code } };
