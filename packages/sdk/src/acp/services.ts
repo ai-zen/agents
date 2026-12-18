@@ -36,7 +36,6 @@ export interface Versions {
  * 件事，不是存储。
  */
 export interface AcpServices {
-  /** 这一份构建自报的三个版本号（`host.initialize` 报的也是这一份） */
   readonly versions: Versions;
   readonly sessions: Pick<
     Sessions,
