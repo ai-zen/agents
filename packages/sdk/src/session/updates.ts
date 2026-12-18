@@ -312,7 +312,7 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
    * - 别处 `session.close`（行还在、`alive: false`、可以再 `wake`）：带那一段此刻的整行；
    * - `session.delete`（行没了）：`session` 是 `null`。
    *
-   * 收方按「收到 `null` = 行没了」判，而不是按「流结束了」判 —— 流结束这件事三种收场都有。
+   * 收方按「收到 `null` = 行没了」判，而不是按「流结束了」判，因为三种收场都会让流结束。
    *
    * 这一片与整张表那一条流（`session.watch`，`session/watch.ts`）并存，而且**不**从它派生：两处服务
    * 的是两种读法 —— 这一片是「订了这一段的人」自带的那一行，`session.watch` 是「看着整张表、没订
@@ -514,9 +514,9 @@ export async function* sessionUpdates(
   };
 
   /**
-   * 自己那一轮的片，按这一片自己带的字段分派 —— 一片可以同时出两帧：推理那一路 →
-   * `agent_thought_chunk`；正文那一路 → `agent_message_chunk`（判据仍是 `textOfChunk`）；工具调用 /
-   * 停因 / 用量 / 状态那几格只有「整条消息」说得清，于是整条发一次。
+   * 自己那一轮的片，按这一片自己带的字段分派：一片可以同时出两帧 —— 推理那一路 →
+   * `agent_thought_chunk`，正文那一路 → `agent_message_chunk`（判据仍是 `textOfChunk`）；因为工具调用 /
+   * 停因 / 用量 / 状态那几格只有「整条消息」说得清，所以整条发一次。
    *
    * 委派上来的片 `source` 是 `{ subAgent }`，属于子会话的消息，不在这条流里。
    */

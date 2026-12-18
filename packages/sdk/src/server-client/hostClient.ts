@@ -90,7 +90,7 @@ export interface HostConnection {
    * `HostFailure` 收到，`server-client/errors.ts` 折成 `connection_lost`），此后这一条上不再往下发新的
    * 请求。重复调用是同一趟。
    *
-   * 中止那一格不是可选的：少了它收工这一步自己挂住（理由见 `inflight` 那一段）。
+   * 中止那一格不是可选的：如果少了它，收工这一步会自己挂住（理由见 `inflight` 那一段）。
    */
   close(): Promise<void>;
 }
@@ -490,7 +490,7 @@ export async function connectHost(
       watch.unsubscribe();
       for (const stream of [...streams]) stream.stop();
       /*
-       * 在飞的那些：先中止，再等 socket —— 次序不能反（理由见 `inflight` 那一段）。
+       * 在飞的那些：先中止，再等 socket。次序不能反（理由见 `inflight` 那一段）。
        */
       inflight.abort();
       // 关的是那一条 socket：重连停在这里

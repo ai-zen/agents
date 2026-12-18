@@ -120,7 +120,7 @@ export class Session {
        * 现铺一份模板就是那个被拆掉的形状：头部于是属于「那份定义文件此刻的内容」，改一条定义就把正
        * 开着的这一段换了头。
        *
-       * 不交现成的数组也顺带把另一件事一并了了：`AgentContext` 把交进去的数组**原样存下**
+       * 不交现成的数组还避免了另一个问题：`AgentContext` 把交进去的数组**原样存下**
        *（`AgentContext.ts:86` 的 `this.messages = options.messages ?? []`），此后 `append()` 就往它里推。
        */
       messages: [],
@@ -362,8 +362,8 @@ export class Session {
     // 回话那条在定稿那一拍整条落库：此刻正文不再变，此后再写都是同一份
     //
     // **哪些消息落库**归 {@link landsInLedger} 一处：助手那条以及工具结果（`tool` / `function`）。
-    // 工具结果不落库的话，会话关掉或重启之后 `session.history` 读库时那一条没了 —— 界面上工具调用
-    // 只剩「要调什么」、没有「回来什么」，模型自己也读不到上一次工具的结果。
+    // 如果工具结果不落库，那么会话关掉或重启之后 `session.history` 读库时那一条就没了：界面上工具
+    // 调用只剩「要调什么」、没有「回来什么」，模型自己也读不到上一次工具的结果。
     //
     // **换手那一档在交接期间一条都不落库**（`Sessions.suppressesPersist`）：那一份记忆马上要换成
     // 新的一份，这一回合的指令、工具结果、回执落进去就成了「原会话有、新记忆里没有」的孤儿行，
@@ -999,9 +999,8 @@ function ledgerRowOf(message: AgentNS.Message, landing: MessageRow | undefined):
  * 个 id 为键，重复天然被吸收）、`createdAt` 的先后、行的位置、队列里排着几条（队列空不空是
  * {@link Session.restoreQueued} 那一处判的：欠一轮**且**队列空着才由内存叫一轮）。
  *
- * 这里会出什么错：把「读不出来」当成欠（每次唤醒都白跑一轮）；或者当成不欠（用户压在队列里的那句
- * 话重启之后没了，而库里每一条看着都正常）。
- * 一条看着都正常）。
+ * 这里会出什么错：如果把「读不出来」当成欠，那么每次唤醒都会多跑一轮；如果把它当成不欠，那么
+ * 用户压在队列里的那句话在重启之后就没了，而库里每一条看着都正常。
  */
 function owesRound(
   history: readonly AgentNS.Message[],

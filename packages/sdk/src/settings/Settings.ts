@@ -90,9 +90,9 @@ export interface SettingEntry<T = unknown> {
 }
 
 /**
- * 一格的值来自哪一层（`settings.get` 出参那一格 `layer`）：`workspace` 是项目那一份
- * `<项目>/.ai-zen/settings.json` 有这一格、`user` 是数据根那一份有（项目那一份没有）、
- * `default` 是两份都没有（值是登记里那个默认）。
+ * 一格的值来自哪一层（`settings.get` 出参那一格 `layer`）：`workspace` 表示项目那一份
+ * `<项目>/.ai-zen/settings.json` 有这一格；`user` 表示只有数据根那一份有（项目那一份没有）；
+ * `default` 表示两份都没有（取登记里那个默认）。
  */
 export type SettingLayer = "workspace" | "user" | "default";
 

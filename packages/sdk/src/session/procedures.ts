@@ -150,7 +150,8 @@ export const sessionProcedures = {
     output: z.object({ session: sessionWireRowSchema }),
   }),
   /**
-   * 换模型、换思考档位：本仓合成一条，那一格改叫 `thinkingLevel` —— 旧版的 `level` 也收，同一件事。
+   * 换模型、换思考档位：本仓合成一条，那一格改叫 `thinkingLevel`；旧版的 `level` 也收，因为两者指
+   * 的是同一件事。
    */
   "session.setModel": procedure({
     kind: "mutation",
@@ -241,13 +242,13 @@ export const sessionProcedures = {
       /**
        * 不给就是用户自己说的；给了就是这个标签，落进对方历史里那句「这条消息来自 <label> 自动推送」。
        *
-       * 为什么是自由标签而不是两档枚举：寄来方到底是谁只有发话的那一方知道（定时任务就是
-       * `--source cron`），两档装不下。
+       * 为什么是自由标签而不是两档枚举：因为寄来方到底是谁只有发话的那一方知道（定时任务就是
+       * `--source cron`），所以两档枚举装不下。
        */
       source: z.string().optional(),
     }),
     /**
-     * 回执两格与旧版同形（`{ sessionId, messageId }`）。`sessionId` 那一格不是新事实，就是投给的那一段。
+     * 回执两格与旧版同形（`{ sessionId, messageId }`）。`sessionId` 不是新事实，它就是投给的那一段。
      */
     output: z.object({ sessionId: z.string(), messageId: z.string() }),
   }),
@@ -263,7 +264,7 @@ export const sessionProcedures = {
     input: z.object({ sessionId: z.string().min(1) }),
     output: z.object({ cleared: z.number() }),
   }),
-  /** 停：回执两格都留 —— `ok` 与 `sessionId` */
+  /** 停：回执两格都留（`ok` 与 `sessionId`） */
   "session.cancel": procedure({
     kind: "mutation",
     input: z.object({ sessionId: z.string() }),

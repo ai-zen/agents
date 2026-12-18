@@ -55,10 +55,11 @@ export type SessionsDeps = Pick<
 >;
 
 /**
- * 重装那一刻要关回去的两道闸：`restart()` 读旧执行体、`bootstrap()` 在 `start()` **之前**关上。
+ * 重装那一刻要关回去的两道闸：`restart()` 读旧执行体，`bootstrap()` 在 `start()` **之前**关上。
  *
- * 晚于起跑不行：外循环起步之后的第一拍就取走第一批（`for await` 那一次 `next()` 背后就是
- * `takeAll()`），排队着的那几条已经在跑了 —— 一段「用户按了暂停」的会话重装之后自己跑起来。
+ * 因为外循环起步之后的第一拍就取走第一批（`for await` 那一次 `next()` 背后就是 `takeAll()`），
+ * 所以如果这两道闸晚于起跑才关，排队着的那几条已经在跑了 —— 一段「用户按了暂停」的会话会在重装
+ * 之后自己跑起来。
  */
 export interface SessionGates {
   readonly inputPaused: boolean;
@@ -66,11 +67,12 @@ export interface SessionGates {
 }
 
 /**
- * 一次唤醒的两个可选：只有重装那一条路（`restart()`）会给，平唤醒一样都不给。
+ * `wake()` 的两个可选参数：只有重装那一条路（`restart()`）会传，平唤醒一个都不传。
  *
  * - `gates`：造好之后、起跑之前先把哪几道闸关上（见 `SessionGates`）；
- * - `queue`：排队区由谁交出来 —— `"ledger"`（缺省）照库里的账（`Session.restore()`）；`"caller"` 由
- *   调用方按手里那一份交（`Session.restoreQueued()`）。重装那条路手里就有那一份，不必再读一遍库。
+ * - `queue`：排队区由谁交出来 —— `"ledger"`（缺省）由 `Session.restore()` 照库里的账装回；
+ *   `"caller"` 由调用方按手里那一份交（`Session.restoreQueued()`）。因为重装那条路手里就有那一份，
+ *   所以不必再读一遍库。
  */
 export interface WakeOptions {
   readonly gates?: SessionGates;
@@ -78,11 +80,11 @@ export interface WakeOptions {
 }
 
 /**
- * 一行的一次变化：哪一段，以及它变成了什么。`row` 是 `null` 只说一件事：这一行没了（`session.delete`）。
+ * 一行的一次变化：哪一段变了，以及它变成了什么。`row` 为 `null` 表示这一行已经没了（`session.delete`）。
  * 这一份不落库、不出网：`session.watch` 那条流拿到它之后自己折成线上的片（`session/watch.ts`）。
  *
- * `row` 是**叫这一声那一刻**的那一行，不是权威份：`session.watch` 只取 `sessionId`、发片之前自己
- * 现读一次（那一段可能在这一声与那一拍之间又变了，也可能已经没了）。
+ * `row` 是**叫这一声那一刻**的那一行，不保证是最新的一份：因为 `session.watch` 只取 `sessionId`，
+ * 所以在发片之前自己现读一次（那一段可能在这一声与那一拍之间又变了，也可能已经没了）。
  */
 export interface RowChange {
   readonly sessionId: string;
@@ -237,7 +239,7 @@ export class Sessions {
    * 不盯某一段的听众：每一次「行变了 / 行新来了 / 行没了」都收一份（{@link RowChange}）。
    *
    * 与 `rowWatchers` 只差一处：那张表按 id 分，这一张不分。按 id 的那张收不到「多了一行」与
-   * 「少了一行」—— 它挂在活物身上，新行还没有活物，删掉之后活物已经没了。这一张不随活物走。
+   * 「少了一行」，因为它挂在活物身上：新行还没有活物，删掉之后活物也已经没了。这一张不随活物走。
    */
   private readonly rowObservers = new Set<(change: RowChange) => void>();
 
@@ -249,18 +251,18 @@ export class Sessions {
   }
 
   /**
-   * 这一段此刻在换手（交接期间它的消息不落库）。只写文档那一档读这一格永远是 `false`。
+   * 这一段此刻是否在换手（交接期间它的消息不落库）。只写文档那一档读这一格永远是 `false`。
    */
   suppressesPersist(id: string): boolean {
     return this.swapping.has(id);
   }
 
   /**
-   * 进交接态，交回这一趟的取消口。已经在交接的那一段拒掉：两趟交接同时动一段会话，谁写哪份文档、
-   * 谁撤哪一段历史都说不清。
+   * 进交接态，交回这一趟的取消口。已经在交接的那一段会被拒掉：因为两趟交接同时动一段会话时，
+   * 谁写哪份文档、谁撤哪一段历史都说不清。
    *
    * `suppressPersist` 是换手那一档的标志，与交接态**同一刻**置上、同一刻摘掉，中间不留一个
-   * 「在交接、却还照落库」的窗口。同步、没有 `await`：判据与置态之间不能有窗口。
+   * 「在交接、却还照落库」的窗口。这一处是同步的、没有 `await`，因为判据与置态之间不能有窗口。
    */
   beginHandoff(id: string, options?: { readonly suppressPersist?: boolean }): AbortSignal {
     if (this.handing.has(id)) {
@@ -454,10 +456,10 @@ export class Sessions {
    * 一个**完整的**行已经造好、直接入库：`store.sessions.put` 加一声「多了一行 / 变了」，交回那一行。
    *
    * 为什么要单独一个口：造行的地方有两个 —— 会话域自己建的（{@link create}）与换手那一档
-   * （`handoff/Swap.ts` 的 `commitSwap` 造的存档行）。后者直接 `put` 入库就绕过了这一声通报：那条
-   * `session.watch` 流上一片都没有，看整张表的人实时看不见。
+   * （`handoff/Swap.ts` 的 `commitSwap` 造的存档行）。因为后者直接 `put` 入库，所以它绕过了这一声
+   * 通报：那条 `session.watch` 流上一片都没有，看整张表的人实时看不见。
    *
-   * 次序只有这样才对：先入库、再叫一声 —— 反过来，听见这一声的人去读行读到的是入库之前的那一份。
+   * 次序只能是先入库、再叫一声：如果反过来，那么听见这一声的人去读行，读到的是入库之前的那一份。
    */
   register(row: SessionRow): SessionRow {
     this.app.store.sessions.put(row);
@@ -764,9 +766,9 @@ export class Sessions {
     /**
      * 头部那几条：定义里的提示词，逐条落进这一段的历史（`session/prompt.ts`）。
      *
-     * 为什么落库（必须严格以历史为准，不得篡改任何已发出去的历史）：不落库，这一段会话的头就不属于
-     * 它的历史，而属于「那份定义文件此刻的内容」—— 手改一下定义，正开着的那几段都被换一个头，破掉
-     * 前缀缓存、让用户为同一段上下文重复付钱。
+     * 为什么落库（必须严格以历史为准，不得篡改任何已发出去的历史）：因为如果不落库，这一段会话的头
+     * 就不属于它的历史，而属于「那份定义文件此刻的内容」；于是手改一下定义，正开着的那几段都会被换
+     * 一个头，破掉前缀缓存、让用户为同一段上下文重复付钱。
      *
      * 每一段会话都有它（包括 `child`）：那是这条助手的开场白，不是一声注入的提醒。一段的头部到此
      * 刻定下，此后改定义只影响此后新开的会话。
@@ -859,8 +861,8 @@ export class Sessions {
   /**
    * 这一段跑哪一条助手，连同「这一条是不是补出来的占位 id」那一位。
    *
-   * 指名的那条原样用（哪怕 `definitions` 里查不到 —— 那是调用方的选择），没指名就取配置里的默认
-   * 助手。`settings.defaultAgent` 此前在运行期一个读者都没有，于是 `session.create` 不传 `agentId`
+   * 指名的那条原样用（哪怕 `definitions` 里查不到，因为那是调用方的选择），没指名就取配置里的默认
+   * 助手。`settings.defaultAgent` 此前在运行期一个读者都没有，因此 `session.create` 不传 `agentId`
    * 建出来的那一段恒为「空提示词 + 四维全拒」：模型点什么工具都是「未知工具」，而配置里那一行明明
    * 说着该用哪条助手。
    *
@@ -905,10 +907,10 @@ export class Sessions {
    * 不在里面等它答完。拒绝是返回结果而不是异常（`model_unresolved` / `no-caller`）：模型要能按
    * 字段分支、改变策略。
    *
-   * 同一句 `prompt` 连着调两次就是两段会话：模型真要开两段时，第二段不会静默拿到第一段那一个 id。
+   * 同一句 `prompt` 连着调两次会开两段会话，因为模型真要开两段时，第二段不该静默拿到第一段那一个 id。
    *
-   * `agentId` 的缺省是「这一段会话用的那个助手」：照抄发起方行上那一格；那一格认不出定义就不给
-   * `agentId` —— `create()` 于是按配置里的默认助手落（见 `agentOf`），而不是把发起方那个查不到
+   * `agentId` 的缺省是「这一段会话用的那个助手」：照抄发起方行上那一格；如果那一格认不出定义，
+   * 就不给 `agentId`，于是 `create()` 按配置里的默认助手落（见 `agentOf`），而不是把发起方那个查不到
    * 定义的 id 抄给子会话。
    * 这里会出什么错：把「先解析模型、后落行」在这条路上重写一遍，两处建出来的会话从此不一样；
    * 或者把 `label` 只存在返回结果里而不写行，模型下一次问状态时那个名字已经不在了。
@@ -929,8 +931,8 @@ export class Sessions {
       (this.app.definitions.get(opener.agentId) === undefined ? undefined : opener.agentId);
 
     let row: SessionRow;
-    // 这个项目那一层的设置先读一遍：`create` 那一趟要按它取默认助手与 `defaultModel`（建行是同步的，
-    // 读盘不是）
+    // 这个项目那一层的设置先读一遍：因为 `create` 那一趟要按它取默认助手与 `defaultModel`，而建行是
+    // 同步的、读盘不是，所以要先读一遍。
     await this.app.settings.forWorkspace(opener.workspaceId);
     try {
       row = this.create({
@@ -1179,12 +1181,12 @@ export class Sessions {
    * 把中断策略两项**就地赋到每一段活着的执行体**上，交回赋了几段。
    *
    * **为什么不靠「下次唤醒」**：`wake()` 只对还没有活物的会话有用（活物在就原样交回同一个）。用户
-   * 按的是「中断之后保留半截回答」这类开关，而那一刻会话正开着 —— 等唤醒等于等一次永远不会发生的
-   * 重启；重建会把排队区作废、把正在写的那一条置成 aborted，用户按的只是改个开关。
+   * 按的是「中断之后保留半截回答」这类开关，而那一刻会话正开着，所以按「等下一次重启」办就永远不
+   * 生效；而重建会把排队区作废、把正在写的那一条置成 aborted，用户按的只是改个开关。
    *
-   * **就地赋为什么下一批就生效**：内核在每一批取件的开头修一遍历史（`Agent.ts:1377-1386` 的
-   * `outerLoop`），而 `repair()` 现读这三格（`Agent.ts:1443-1446`）。这三格是 `AgentContext` 上的
-   * 公开可改字段（`AgentContext.ts:55-62`），所以赋完不必重建、不必重启。
+   * **就地赋为什么下一批就生效**：因为内核在每一批取件的开头修一遍历史（`Agent.ts:1377-1386` 的
+   * `outerLoop`），而 `repair()` 现读这三格（`Agent.ts:1443-1446`）；这三格是 `AgentContext` 上的
+   * 公开可改字段（`AgentContext.ts:55-62`），所以赋完之后不必重建、不必重启。
    *
    * 三项里只赋两项：`abortedToolRoundReason` 不是配置项，它由造执行体那一处按内核缺省给一次。
    */
@@ -1194,7 +1196,7 @@ export class Sessions {
       // 那一段没装起来（装配失败、还没来得及摘）：没有 agent 可赋，跳过
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
-      // 每一项按**它自己所属那个项目**那一层现读（同一台宿主几个项目并行，各读各的）
+      // 每一项按**它自己所属那个项目**那一层现读（因为同一台宿主上几个项目并行，各读各的）
       const row = this.row(id);
       if (row === undefined) continue;
       const strategies = (await this.app.settings.forWorkspace(row.workspaceId)).interruptStrategies();
@@ -1300,7 +1302,7 @@ export class Sessions {
     if (live === undefined) return;
     const session = await this.liveIfAssembled(id, live);
     if (session === undefined) {
-      // 只摘我自己等到的这一格：摘掉别人的等于凭空抹掉一个仍在跑的装配（判据与 `wake()` 那个 catch 同一句）
+      // 只摘我自己等到的这一格：如果摘掉别人的，就等于凭空抹掉一个仍在跑的装配（判据与 `wake()` 那个 catch 同一句）
       if (this.live.get(id) === live) this.forget(id);
       return;
     }
@@ -1347,7 +1349,7 @@ export class Sessions {
      */
     await this.app.definitions.refresh(row.agentId);
     // 项目那一份设置（`<项目>/.ai-zen/settings.json`）这一趟现读一遍：这一段会话这一趟要读的每一格
-    // 都按它合成。文件不在就是没有这一层 —— 不建、也不报错
+    // 都按它合成。如果文件不在，就是没有这一层：既不建、也不报错。
     await this.app.settings.forWorkspace(row.workspaceId);
     const resolved = this.pickModel({
       sessionModelId: row.modelId,
@@ -1385,8 +1387,8 @@ export class Sessions {
       frozen.sent,
     );
     // ① 之二 素材出网：每一轮请求发出去之前，把历史里的素材块换成本轮模型认的形状。
-    // 它是**核心路径**（不装就坏的那一档），所以直接挂在执行体上，不进插件那一折。
-    // 与硬线的次序：这一颗先挂、硬线（插件那一折）后挂 —— `dispatchHook` 遇到第一次拒绝就停，
+    // 它是**核心路径**（不装就会坏的那一档），所以直接挂在执行体上，不进插件那一折。
+    // 与硬线的次序是这一颗先挂、硬线（插件那一折）后挂：因为 `dispatchHook` 遇到第一次拒绝就停，
     // 而这一颗永远不返回判决，所以排在前面挡不住它
     session.agent.use(assetTransportHooks(this.app));
     // ① 之三 插件中间件：`app.pipelines` 里按阶段登记的链折成一份内核钩子（`TRD.md` §6.2，
@@ -1394,7 +1396,7 @@ export class Sessions {
     // 拒绝就停，所以核心那几道先跑完，插件那一折再进来 —— 排序的判据是「谁不许被谁绕过」，不是
     // 「谁更重要」。
     // 硬线、自动交接与交接门都在这一折里，**同一折内的先后由插件 `install` 里 `use` 的次序定**。
-    // 这一页里一个交接的名字都不出现：把这一模块拿掉，这一段照样装配
+    // 这一页里一个交接的名字都不出现：如果把这一模块拿掉，这一段照样装配。
     session.agent.use(this.app.pipelines.hooks());
     // ② 历史整段按序装回，③ 还没被取走的那几条放回队列（重装那一条路只装历史）
     if (options?.queue === "caller") session.restoreHistory();
@@ -1651,8 +1653,7 @@ export class Sessions {
    * 这一段引用到的素材 id。有活物时把它身上那一份也算进去：图片块通常落在一条工具结果上，
    * 而工具消息不入账 —— 只看库的话，「这一段用过哪些素材」永远数成 0。
    *
-   * 这个函数因此是同步的：等活物那一拍在调用方（它们各自用 `liveIfAssembled`），报在那里就是两行
-   * 同一个原因。
+   * 这个函数因此是同步的：等待活物那一步在调用方（它们各自用 `liveIfAssembled`），错误也在那里报。
    */
   private referencedAssets(
     id: string,
