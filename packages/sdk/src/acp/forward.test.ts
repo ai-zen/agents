@@ -153,6 +153,12 @@ function fakeHost(
 ) {
   /** 这一段此刻那一行（`Sessions.setModel` 改的就是它）：不给就没这一段 */
   let row: Record<string, unknown> | undefined = data.session;
+  /** 这一段名下的子会话（`lineage === "s1"` 的那几段）：按 id 记着，`viewOf` 与 `watchRows` 都认它 */
+  const children = new Map<string, Record<string, unknown>>();
+  /** `Sessions.watchRows` 挂上的那个听众：`child` / `childChanged` / `childRemoved` 那三处叫它 */
+  let rowListener:
+    | ((change: { sessionId: string; row: Record<string, unknown> | null }) => void)
+    | undefined;
   /** 递给 `Sessions.setModel` 的那几份入参（换模型、换思考档那一笔要看的） */
   const setModels: Record<string, unknown>[] = [];
   const asked: string[] = [];
@@ -184,7 +190,27 @@ function fakeHost(
     versions: { host: "1.0.0-test", sdk: "0.0.0-test", core: "0.0.0-test" },
     sessions: {
       async listViews(): Promise<unknown[]> {
-        return row === undefined ? [] : [row];
+        return [...(row === undefined ? [] : [row]), ...children.values()];
+      },
+      async viewOf(sessionId: string): Promise<unknown> {
+        const child = children.get(sessionId);
+        if (child === undefined) {
+          throw new HostFailure(
+            "not-found",
+            "session-missing",
+            `认不出会话「${sessionId}」：库上没有这一行`,
+            { entity: "session", sessionId },
+          );
+        }
+        return child;
+      },
+      watchRows(
+        listener: (change: { sessionId: string; row: Record<string, unknown> | null }) => void,
+      ): () => void {
+        rowListener = listener;
+        return () => {
+          rowListener = undefined;
+        };
       },
       async historyOf(): Promise<unknown[]> {
         const history = (await readHistory()) as { messages: unknown[] };
@@ -278,7 +304,7 @@ function fakeHost(
       },
     },
     workspaces: {
-      list: (): unknown[] => [],
+      list: (): unknown[] => [{ id: "w1", cwd: "/tmp/project", name: "project", createdAt: 1 }],
       ensure: (cwd: string) => ({ id: "w1", cwd, name: "project", createdAt: 1 }),
     },
     assets: {
@@ -306,6 +332,24 @@ function fakeHost(
     },
     /** 假的那一条更新流：`ended` 看得出这一层有没有退订 */
     stream,
+    /** 一段子会话出现了（行刚来，`lineage` 指着 s1） */
+    child(view: Record<string, unknown>): void {
+      children.set(String(view["id"]), view);
+      rowListener?.({ sessionId: String(view["id"]), row: view });
+    },
+    /** 一段已经出现的子会话改了（状态、名字……）：改完叫一声 */
+    childChanged(id: string, changes: Record<string, unknown>): void {
+      const before = children.get(id);
+      if (before === undefined) throw new Error(`这一架里没有这一段子会话：${id}`);
+      const next = { ...before, ...changes };
+      children.set(id, next);
+      rowListener?.({ sessionId: id, row: next });
+    },
+    /** 一段子会话删了（行没了）：从名下拿掉、叫一声 `row: null` */
+    childRemoved(id: string): void {
+      children.delete(id);
+      rowListener?.({ sessionId: id, row: null });
+    },
     push: (frame: unknown) => pushFrame?.(frame),
     end: (end: HostStreamEnd) => {
       ended = true;
@@ -1132,6 +1176,111 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
     await until(() => chunkAt(wire.seen, "二") >= 0, "第二轮完了");
 
     expect(updatesNamed(wire, "usage_update")).toHaveLength(1);
+  });
+});
+
+/** 一段子会话的视图：`lineage` 指着 s1（它是 s1 开出来的），默认在跑 */
+function childView(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return rowOf({
+    id: "s-child",
+    sessionId: "s-child",
+    name: "整理需求",
+    lineage: "s1",
+    alive: true,
+    state: "working",
+    ...overrides,
+  });
+}
+
+describe("subagent_update：这一段的子会话（`lineage` 指着这一段的那些行）", () => {
+  it("子会话出现：收到一条 `subagent_update`（id / title / cwd / state=running），父会话的工具调用照旧", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    // 父会话里那一次开了子会话的工具调用：它照旧是父会话自己的 `tool_call_update`
+    host.push(requestedFrame([{ id: "call-1", function: { name: "create_session" } }]));
+    host.child(childView());
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "subagent_update")).toEqual([
+      {
+        sessionUpdate: "subagent_update",
+        sessionId: "s-child",
+        title: "整理需求",
+        cwd: "/tmp/project",
+        state: { state: "running" },
+      },
+    ]);
+    // 父会话那一条工具调用没有被拿掉、也没有被冒充成子会话的活动
+    expect(toolUpdatesOf(wire.seen).map((one) => one["toolCallId"])).toEqual(["call-1"]);
+  });
+
+  it("子会话收场（idle）再被删掉（state: null）：同 id 跟着两条", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.child(childView());
+    host.push(chunkFrame("一"));
+    await until(() => chunkAt(wire.seen, "一") >= 0, "出现那一条到了");
+
+    host.childChanged("s-child", { state: "idle" });
+    host.push(chunkFrame("二"));
+    await until(() => chunkAt(wire.seen, "二") >= 0, "idle 那一条到了");
+
+    host.childRemoved("s-child");
+    host.push(chunkFrame("三"));
+    await until(() => chunkAt(wire.seen, "三") >= 0, "删了那一条到了");
+
+    const updates = updatesNamed(wire, "subagent_update");
+    expect(updates.map((one) => one["sessionId"])).toEqual(["s-child", "s-child", "s-child"]);
+    expect(updates.map((one) => one["state"])).toEqual([
+      { state: "running" },
+      { state: "idle" },
+      null,
+    ]);
+  });
+
+  it("子会话没有活物（没唤醒 / 被关掉）：`state` 报 unknown", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.child(childView({ alive: false, state: undefined }));
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "subagent_update")).toEqual([
+      {
+        sessionUpdate: "subagent_update",
+        sessionId: "s-child",
+        title: "整理需求",
+        cwd: "/tmp/project",
+        state: { state: "unknown" },
+      },
+    ]);
+  });
+
+  it("不是这一段的子会话（`lineage` 是别的 id / `null`）：一条都不报", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.child(childView({ id: "s-other", sessionId: "s-other", lineage: "s9" }));
+    host.child(childView({ id: "s-root", sessionId: "s-root", lineage: null }));
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "subagent_update")).toEqual([]);
+  });
+
+  it("同一份子会话状态重叫一声：逐格相同不再报第二片", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.child(childView());
+    host.push(chunkFrame("一"));
+    await until(() => chunkAt(wire.seen, "一") >= 0, "出现那一条到了");
+
+    // `updatedAt` 变了但报出去的那几格没变：它是一次改名以外的写口
+    host.childChanged("s-child", { updatedAt: 99 });
+    host.push(chunkFrame("二"));
+    await until(() => chunkAt(wire.seen, "二") >= 0, "第二声过完了");
+
+    expect(updatesNamed(wire, "subagent_update")).toHaveLength(1);
   });
 });
 

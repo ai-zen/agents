@@ -45,6 +45,8 @@ export interface AcpServices {
     | "resume"
     | "historyOf"
     | "listViews"
+    | "viewOf"
+    | "watchRows"
     | "rename"
     | "cancel"
     | "close"

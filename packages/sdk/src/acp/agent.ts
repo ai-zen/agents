@@ -73,6 +73,13 @@ import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 import { contextWindowOf, turnEndedIn, UsageStates } from "./usage.js";
+import {
+  SubagentStates,
+  subagentGoneOf,
+  subagentUpdateOf,
+  type AcpSubagentUpdate,
+} from "./subagents.js";
+import type { RowChange } from "../session/Sessions.js";
 
 const AGENT_NAME = "ai-zen";
 
@@ -127,6 +134,13 @@ export class AcpAgent {
    * `UsageStates`。一轮结束那一片 `state_update` 上来时看它该不该补一片 `usage_update`。
    */
   private readonly usage = new UsageStates();
+  /**
+   * 这一条连接上报过的子会话（`lineage` 指着这一条连接上挂着的某一段的那些会话行），按子会话 id ——
+   * 见 `subagents.ts`。`Sessions.watchRows` 每叫一声，这一层现读那一行此刻的样子再报给父会话那一段。
+   */
+  private readonly subagents = new SubagentStates();
+  /** 整张表的变化（`Sessions.watchRows`）：子会话出现、变了、没了都从这一声来；`close()` 摘掉它 */
+  private offRows: (() => void) | undefined;
   /**
    * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
@@ -201,6 +215,8 @@ export class AcpAgent {
 
     const connection = app.connect(stream);
     this.connection = connection;
+    // 一段子会话何时出现、变了、没了，只有整张表那一声说得出来（`Sessions.watchRows`）
+    this.offRows = this.services.sessions.watchRows((change) => this.rowChanged(change));
     await connection.closed;
     this.close();
     // 这一层自己起的账落定之后才解开：`sending` 那条帧链，以及挂着的表单那几问与它们的答复（`pending`）。
@@ -233,6 +249,9 @@ export class AcpAgent {
     this.sessionInfos.clear();
     this.configOptionStates.clear();
     this.usage.clear();
+    this.subagents.clear();
+    this.offRows?.();
+    this.offRows = undefined;
     this.torn.clear();
   }
 
@@ -637,6 +656,8 @@ export class AcpAgent {
     await stream.settled;
     alive = !stream.ended;
     if (!alive) throw attachFailure(sessionId, outcome);
+    // 这一段挂上了：它名下已经有的子会话先报一遍（重挂回来时也是从头报，账在 `forgetSession` 里清过）
+    this.reportChildren(sessionId);
     return { firstFrame };
   }
 
@@ -739,6 +760,8 @@ export class AcpAgent {
     this.sessionInfos.forget(sessionId);
     this.configOptionStates.forget(sessionId);
     this.usage.forget(sessionId);
+    // 它名下那几段子会话的账一起清：这一段挂回来时从头报一遍（`SubagentStates.forgetParent`）
+    this.subagents.forgetParent(sessionId);
     // 扣住的片也一齐丢：这一段已经不在了（或者流收场了），它们没有去处
     this.heldFrames.release(sessionId);
   }
@@ -843,6 +866,74 @@ export class AcpAgent {
   /**
    * 这一段是不是这条连接自己关掉 / 删掉了（{@link torn}）：是的话链上那几片没有地方可发。
    */
+  /**
+   * 整张表上有一行变了（`Sessions.watchRows` 那一声）：它若是这一条连接上挂着的某一段的子会话
+   * （`lineage` 指着那一段），就在链上现读它此刻那一份，再报给那一段（`subagents.ts`）。
+   *
+   * 行已经没了（`row: null`）那一条没有 `lineage` 可读：它是不是某一段的子会话只能问这一层的账
+   * （`SubagentStates.parentOf`），已经报过的才撤得回报告。
+   */
+  private rowChanged(change: RowChange): void {
+    if (change.row === null) {
+      const parentId = this.subagents.parentOf(change.sessionId);
+      if (parentId === undefined || !this.streams.has(parentId)) return;
+      this.subagents.forgetChild(change.sessionId);
+      this.forward({ sessionId: parentId, update: subagentGoneOf(change.sessionId) });
+      return;
+    }
+    const parentId = change.row.lineage;
+    if (parentId === null || !this.streams.has(parentId)) return;
+    this.reportChild(parentId, change.sessionId);
+  }
+
+  /**
+   * 这一段名下此刻已经有的子会话（`lineage === 这一段`）：一段报一条。挂上来时（`attach`）走这一处。
+   *
+   * 排在链上：报要等一次 `listViews`，而排在它前面那几帧还没发完 —— 不等就报会插到它们中间去。
+   */
+  private reportChildren(parentId: string): void {
+    this.sending = this.sending.then(async () => {
+      try {
+        // 排到这一拍时这一段可能已经不在这一条连接上了（这一趟中间被关了）
+        if (!this.streams.has(parentId)) return;
+        for (const view of await this.services.sessions.listViews()) {
+          if (view.lineage === parentId) this.sendSubagent(parentId, view);
+        }
+      } catch (cause) {
+        writeStderr(`acp: cannot report the sub-sessions of "${parentId}": ${describe(cause)}`);
+      }
+    });
+  }
+
+  /**
+   * 一个子会话变了：在链上现读它此刻那一份（`Sessions.viewOf`）再报给那一段父会话。
+   * 读不到（行刚被删了：`not-found`）就走「撤掉报告」那一支；已经撤过的不再撤第二遍。
+   */
+  private reportChild(parentId: string, childId: string): void {
+    this.sending = this.sending.then(async () => {
+      try {
+        if (!this.streams.has(parentId)) return;
+        this.sendSubagent(parentId, await this.services.sessions.viewOf(childId));
+      } catch (cause) {
+        if (cause instanceof HostError && cause.category === "not-found") {
+          if (this.subagents.parentOf(childId) === undefined) return;
+          this.subagents.forgetChild(childId);
+          this.forward({ sessionId: parentId, update: subagentGoneOf(childId) });
+          return;
+        }
+        writeStderr(`这一段的子会话「${childId}」没报成（父会话「${parentId}」）：${describe(cause)}`);
+      }
+    });
+  }
+
+  /** 报一份子会话状态给那一段父会话：与上一次发出去的逐格相同就不发（`SubagentStates.advance`） */
+  private sendSubagent(parentId: string, view: SessionView): void {
+    const cwd = this.services.workspaces.list().find((one) => one.id === view.workspaceId)?.cwd;
+    const update: AcpSubagentUpdate = subagentUpdateOf(view, cwd);
+    if (!this.subagents.advance(parentId, update)) return;
+    this.forward({ sessionId: parentId, update });
+  }
+
   private tornDown(sessionId: string | undefined): boolean {
     return sessionId !== undefined && this.torn.has(sessionId);
   }

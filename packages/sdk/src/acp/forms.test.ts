@@ -439,6 +439,10 @@ function fakeHost(forms: readonly FormRequest[]) {
       async listViews(): Promise<unknown[]> {
         return [];
       },
+      async viewOf(sessionId: string): Promise<unknown> {
+        throw new Error(`这一架里没有这一段会话：${sessionId}`);
+      },
+      watchRows: () => () => undefined,
       async resume(sessionId: string) {
         mutates.push("resume");
         return { id: sessionId };
