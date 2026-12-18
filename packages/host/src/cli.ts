@@ -125,6 +125,9 @@ interface ServeOptions {
   readonly relay: string | undefined;
   readonly relayId: string | undefined;
   readonly relayKey: string | undefined;
+  /** 用户自己给了 `--host` / `--port`（或 `--public`）：只有给了的才转给 App */
+  readonly hostAsked: boolean;
+  readonly portAsked: boolean;
 }
 
 /**
@@ -138,6 +141,8 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
   let host = LOOPBACK_ADDRESS;
   let port = DEFAULT_PORT;
   let publicAsked = false;
+  let hostAsked = false;
+  let portAsked = false;
   let launcher = false;
   let relay: string | undefined;
   let relayId: string | undefined;
@@ -188,6 +193,7 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
         );
       }
       host = value;
+      hostAsked = true;
       at += 1;
       continue;
     }
@@ -199,12 +205,13 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
         throw new UsageError(`Cannot read --port: "${value}" is not a port number`);
       }
       port = parsed;
+      portAsked = true;
       at += 1;
       continue;
     }
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
-  return { dataRoot, host, port, launcher, relay, relayId, relayKey };
+  return { dataRoot, host, port, launcher, relay, relayId, relayKey, hostAsked: hostAsked || publicAsked, portAsked };
 }
 
 /** `token` 那三条子命令各自要的几格 */
@@ -644,12 +651,12 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
 /**
  * 把一条命令手里那几格转给 App（它自己那一串参数）：命令行旗标怎么拼，App 那一支就怎么读。
  *
- * 端口那一格在用户没给时转的是 `0`：端口写进发现文件，客户端（包括本仓的其它命令）靠那一份找它，
- * 所以固定端口只是个偏好 —— 而本机上固定那份很容易被另一份数据根上的 App 占了。
+ * 只转用户自己给了的那几格，端口不给时就给 `0`：地址与端口是写进发现文件的，客户端从来不猜端口
+ * （它们读 `host.json`）—— 而本机上固定那份很容易被另一份数据根上的 App 占了。
  */
 function appFlagsOf(options: ServeOptions): string[] {
-  const flags = ["--host", options.host, "--port", String(options.port)];
-  if (options.host === PUBLIC) flags.push("--public");
+  const flags = ["--port", options.portAsked ? String(options.port) : "0"];
+  if (options.hostAsked) flags.push("--host", options.host);
   if (options.launcher) flags.push("--launcher");
   if (options.relay !== undefined) flags.push("--relay", options.relay);
   if (options.relayId !== undefined) flags.push("--relay-id", options.relayId);
