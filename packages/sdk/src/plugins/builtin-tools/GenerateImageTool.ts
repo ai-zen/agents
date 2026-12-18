@@ -226,7 +226,7 @@ export class GenerateImageTool implements Tool {
         const row = await this.deps.assets.put(bytes, {
           mime,
           // 名字只给界面上那一行看（`AssetRow.name`），落域的键是内容摘要
-          name: `generated-${imageModel.id}-${index}.${extensionOf(mime)}`,
+          name: `generated-${imageModel.id}-${index}.${mime === "image/jpeg" ? "jpg" : mime.slice("image/".length)}`,
           // 当前端点：这一趟就是打给它那一台（见上面那段注释）
           endpoint,
           ...(providerSessionId === undefined ? {} : { providerSessionId }),
@@ -277,11 +277,6 @@ function imageMime(bytes: Uint8Array): string {
     return "image/webp";
   }
   return "image/png";
-}
-
-/** mime → 文件名后缀（只给 `AssetRow.name` 用） */
-function extensionOf(mime: string): string {
-  return mime === "image/jpeg" ? "jpg" : mime.slice("image/".length);
 }
 
 function startsWith(bytes: Uint8Array, expected: readonly number[]): boolean {
