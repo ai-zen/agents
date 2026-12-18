@@ -380,6 +380,21 @@ definitions.changed
 **落点与时机**：存 `store.sessionTools`（表 `session_tools`，按 `sessionId` 取、**不上线** —— 放会话行的话它会跟着 `session.list` 过线上，那边是整份行，这两份约 18 KB）；
 第一次 `bootstrap` 冻结 `sent`，`reassemble` 之后比一次、有差就 `agent.append` 那条消息并前移 `told`；随会话删除一块删（`Sessions.delete`）。
 
+### 8.4 扫盘闸（`scan-guard` 插件）
+
+`exec` / `async_exec` / `spawn` 三把工具的 `command` 在**执行前**过一遍 `scanVerdictOf(name, args, cwd)`
+（`packages/sdk/src/plugins/scan-guard/verdict.ts`，判据只有这一处）；挂在 `app.pipelines.use("toolStart", …)`
+那一档中间件上，拒绝 = 返回一句说明（它成为那条 tool 消息的正文，模型看得到）。两条判据：
+
+- **A 扫全盘**：目标路径是 `/`、`~`（`~/子目录` 放行）、本会话目录的祖先（含 `..`）、或系统目录
+  （`/usr` `/var` `/etc` `/bin` `/lib` `/opt` `/proc` `/sys`）→ 拒。**没有逃生窗口**。
+- **B 递归扫描没排除 `node_modules`**：`find` / `grep -r`/`-R` / `du` / `ls -R` / `tree` / `fd` 各自要有它
+  自己的排除写法（`-name node_modules -prune`、`--exclude-dir=node_modules`、`--exclude=node_modules`、
+  `--ignore=node_modules`、`-I node_modules`、`--exclude node_modules`）；`rg` 默认尊重 `.gitignore` → 放行，
+  带 `-u` / `-uu` / `--no-ignore` 拒。**逃生窗口**：命令字面量里写了 `ALLOW_NODE_MODULES` 就放行（A 那条不放）。
+- 解析不出目标、或看不出有没有排除（带 `$`、反引号）的扫描段 → 拒并说清要写成明确写法；不递归的
+  （`find -maxdepth 1`、无 `-R` 的 `ls`）只受 A 管；`read` / `inspect_file` / `write` 不拦。
+
 ---
 
 ## 9. 模块
