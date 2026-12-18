@@ -73,7 +73,6 @@ import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 
-/** 报给编辑器的实现名 */
 const AGENT_NAME = "ai-zen";
 
 /**
@@ -83,10 +82,6 @@ const AGENT_NAME = "ai-zen";
  */
 type VersionedInfo = Implementation & { versions: Versions };
 
-/**
- * 新挂上的一条流的第一片（宿主在订阅挂上那一刻推的状态快照）：`attach` 交回这一格，`session/resume`
- * 靠它排答复的次序 —— 协议要那一片 `state_update` 排在答复之前（见 `sendStateBeforeReply`）。
- */
 interface FirstFrame {
   /** 第一片从宿主到手的那一刻解开；流比片先收场也解开（那一条不会再有片了） */
   readonly firstFrame: Promise<void>;
@@ -210,7 +205,6 @@ export class AcpAgent {
     this.connection?.close();
   }
 
-  /** 对端走了（或者 stdin 结束了）：逐条退订，活跃表清空 */
   close(): void {
     for (const stream of this.streams.values()) stream.stop();
     this.streams.clear();
@@ -253,9 +247,6 @@ export class AcpAgent {
    * 删一段、改个名字的入口。`systemPrompt: {}` 是 `session/new` / `session/resume` 上那一格
    * `systemPrompt`：`{}` 说的是**只收 `append` 那一档**（`mode` 那一格不广告就是没广告 `override`，
    * 而没广告的模式协议要我们报错）；收不收得下还看那一段的模型是哪一面，那判在宿主。剩下的是基线那几条。
-   *
-   * 入参上读的是 `capabilities.elicitation.form` 那一格（今天是这条连接上唯一读的入参）：表单要不要
-   * 走 `elicitation/create` 由它定，一条连接记一格就够（见 {@link elicitationForm}）。
    */
   private async initialize(params: InitializeRequest): Promise<InitializeResponse> {
     this.elicitationForm = elicitationFormAdvertised(params.capabilities);
@@ -274,7 +265,6 @@ export class AcpAgent {
   }
 
   /**
-   * 建一段会话：先把目录认成项目行，再在它下面建会话，最后挂上这一段的更新。
    * 订阅挂在答之前、并且等它真的挂上才答：答完之后才挂，这两步之间那几片就没有人收。
    * `cwd` 是不是绝对路径由 schema 先卡过；这里只剩这一层自己的几条：不接 MCP 服务器、
    * 不接 `additionalDirectories`（一段会话只属于一个项目目录，接了却不看，客户端会以为根目录已经
@@ -407,9 +397,7 @@ export class AcpAgent {
     // MCP 服务器与额外工作区根这两格：`new` 那一侧拒了，这一侧也拒同一句话
     refuseUnsupportedInputs(params, "resume");
     const sessionId = params.sessionId;
-    // 游标先认：不认得的那一个按协议拒 -32602，不换一个顶上、也不装作不重放（见 `replay.ts`）
     const replay = replayCursorOf(params.replayFrom);
-    // `systemPrompt` 只校形状：历史里是不是已经有这一条、这一段的模型收不收得下，两件都在宿主
     const systemPrompt = await systemPromptTextOf(params.systemPrompt, "resume");
     // 那一行连 cwd 一起校：行上的 `modelId` / `thinkingLevel` 也是答复里那张表要的两格，
     // 一次查完，不为了它再问一遍 `session.list`
@@ -491,8 +479,6 @@ export class AcpAgent {
    * 与 `list()` 同一个读法（两张表各查一次）。
    * 行认不出来时不在这里拒：`session.resume` 那一条自己会答 `not-found`，说什么都不如它准 ——
    * 这里插一句就成了同一件事的第二种说法。
-   * 交回那一行（认不出来就是 `undefined`）：这一查就是 `session.list` 那一份，`resume` 答复里那张
-   * 配置表要的 `modelId` / `thinkingLevel` 就在它身上，不必为了那两格再问一遍。
    * 这里会出什么错：不校就接上，对端拿着 A 目录的 `cwd` 接到 B 目录的一段会话上，编辑器里那一段
    * 从此显示在错的目录下（它就是按 `session/list` 的 `cwd` 分组显示的）。
    */
@@ -531,8 +517,6 @@ export class AcpAgent {
   }
 
   /**
-   * 删掉一段：这一层先退订、把这一段的账收干净，再让宿主把行与历史删掉。
-   *
    * 次序照 {@link closeSession} 的先例（自己动手的事先退订）：不退订的话，宿主删行那一刻这一段的流
    * 会走 `streamEnded` —— 对端刚说完「删掉这一段」，紧接着又收到一片 `_session: null` 与一行
    * 「lost its update stream」，说的都是它自己已经知道的事。
@@ -561,7 +545,6 @@ export class AcpAgent {
     return { title: renamed.name };
   }
 
-  /** 取消这一轮：对端收回的是一条通知，失败只能留在 stderr 上 */
   private async cancel(params: CancelSessionNotification): Promise<void> {
     const sessionId = params.sessionId;
     try {
@@ -578,11 +561,9 @@ export class AcpAgent {
    * 这里会出什么错：每次 `session/new` 都新挂一条，同一段的每一片在线上出现两遍，编辑器的
    * 界面把它拼成两倍的字。
    *
-   * 表里那一条**已经收场**（`ended`）时重挂。今天这里把已结束的那一条当成活着的：`await settled`
-   * 那一等什么都不做（它的 `settled` 早就 resolve 了），表里留着的却是一条死流。这一段被别的路径
-   * 关掉时正是这条路（另一个客户端 `session.close`、`handoff` 换手把它换了、宿主重启之后行还在但
-   * 活物没了）：不重挂的话，同一条连接上再 `session/resume` 一片更新都收不到，界面上会话还在，
-   * 其实什么都不会再来。
+   * 表里那一条**已经收场**（`ended`）时重挂。这一段被别的路径关掉时正是这条路（另一个客户端
+   * `session.close`、`handoff` 换手把它换了、宿主重启之后行还在但活物没了）：不重挂的话，
+   * 同一条连接上再 `session/resume` 一片更新都收不到，界面上会话还在，其实什么都不会再来。
    *
    * 等回来的是一条**已经收场**的流（订阅当场被拒、或者宿主没了）就上抛：这一条连接上没有流可挂，
    * 不能装作挂上了。抛什么见 {@link attachFailure}。
@@ -682,9 +663,7 @@ export class AcpAgent {
    * 「这一段结束了」在 ACP 里没有一条方法 —— 能用的只有 `session/update`，它里面的 `state_update`
    * 有一格说的正是这件事：`state: "unknown"`（SDK 的 `UnknownStateUpdate`：Agent 再也观察不到这一
    * 段的前台活动时，报的就是它；对端据此不再把先前那个状态当成「此刻正在发生」）。`idle` 不行：
-   * 那是在说这一段闲下来了、等下一句，而它已经不在这条连接上了。旧版同一件事推的是事件总线上的
-   * `agent.alive { alive: false }`（`reference/agents/packages/host/src/modules/agent/observer.ts:110-112`），
-   * 那一条在本仓不做（本仓的这条流自己就是收尾，ACP 这一侧正是那个收尾的出口）。
+   * 那是在说这一段闲下来了、等下一句，而它已经不在这条连接上了。
    *
    * `alive` 是「这一条流收场之前真的挂上过没有」：没挂上过的不补这一片，那一次请求（`session/new` /
    * `session/resume`）已经以失败告终，对端手里没有这个 `sessionId`。
@@ -1125,7 +1104,6 @@ async function systemPromptTextOf(
   return folded;
 }
 
-/** 帧里那一条更新：帧不是对象、或者没有 `update` 那一格时交回 `undefined` */
 function updateIn(frame: unknown): unknown {
   if (typeof frame !== "object" || frame === null) return undefined;
   return (frame as Record<string, unknown>)["update"];
@@ -1160,7 +1138,6 @@ function failureOf(cause: unknown, params: unknown): RequestError {
   return failureOfCategory(host.category, host.message, sessionId);
 }
 
-/** 那一条失败的分类、句子与细节：`HostFailure` 与 `HostError` 各给一份，其余不是（返回 `undefined`） */
 function hostFailureIn(
   cause: unknown,
 ): { category: string | undefined; message: string; details: unknown } | undefined {
@@ -1173,7 +1150,6 @@ function hostFailureIn(
   return undefined;
 }
 
-/** 某个值里带的那一格会话 id：入参与失败细节都用这一份读法 */
 function sessionIdIn(value: unknown): string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const sessionId = (value as Record<string, unknown>)["sessionId"];
@@ -1184,7 +1160,7 @@ function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-/** 理由同上（`acp.ts` 的 `writeStderr`）：ACP 这一侧不持根，去处就是 sdk 那一份默认实现 */
+/** ACP 这一侧不持根：去处就是 sdk 那一份默认实现（`stderrLog`） */
 function writeStderr(line: string): void {
   stderrLog.warn(line);
 }
