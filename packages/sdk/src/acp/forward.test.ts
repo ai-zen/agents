@@ -1019,12 +1019,121 @@ function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
+/** 一条定稿的 assistant 回话那一帧（`agent_message`），带上它那次请求的用量 */
+function usageMessageFrame(
+  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number; cached_tokens?: number } = {
+    prompt_tokens: 1234,
+    completion_tokens: 56,
+    total_tokens: 1290,
+  },
+): unknown {
+  return {
+    sessionId: "s1",
+    update: {
+      sessionUpdate: "agent_message",
+      message: { id: "m1", role: "assistant", content: "答一句", usage },
+    },
+  };
+}
+
+/** 一轮结束那一帧：宿主在批尾发的 `state_update`（`state: "idle"` 且带 `stopReason`） */
+function turnEndedFrame(stopReason = "end_turn"): unknown {
+  return { sessionId: "s1", update: { sessionUpdate: "state_update", state: "idle", stopReason } };
+}
+
+/** 这一架里带着上下文窗口的模型清单：`model-a` 声明了 200000 那一个数，`model-b` 一台都没声明 */
+const MODELS_WITH_WINDOW: readonly Record<string, unknown>[] = [
+  {
+    id: "model-a",
+    name: "Model A",
+    reasoningLevels: ["low", "high"],
+    contextWindow: 200000,
+  },
+  { id: "model-b", name: "Model B", reasoningLevels: [] },
+];
+
 /** 线上那几片里叫这个名字的 */
 function updatesNamed(wire: Wire, name: string): Record<string, unknown>[] {
   return wire.seen
     .map(updateOf)
     .filter((one): one is Record<string, unknown> => one?.["sessionUpdate"] === name);
 }
+
+describe("usage_update：一轮结束时报一次上下文用量", () => {
+  it("一轮结束收到一片：`used` 是那次请求的 `prompt_tokens`、`size` 是模型的 contextWindow、`cost` 不出现", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, {
+      session: rowOf(),
+      models: MODELS_WITH_WINDOW,
+    });
+
+    host.push(
+      usageMessageFrame({
+        prompt_tokens: 1234,
+        completion_tokens: 56,
+        total_tokens: 1290,
+        // 缓存那一档带着：`used` 仍旧是 `prompt_tokens` 原样，不扣它
+        cached_tokens: 1000,
+      }),
+    );
+    host.push(turnEndedFrame());
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    const usage = updatesNamed(wire, "usage_update");
+    expect(usage).toEqual([{ sessionUpdate: "usage_update", used: 1234, size: 200000 }]);
+    // `cost` 那一格不出现（这一侧没有价目那个事实：不发是「不变」，不是零）
+    expect(usage[0]).not.toHaveProperty("cost");
+    // 那一片排在它说的这一轮收尾之后
+    const idleAt = wire.seen.findIndex(
+      (one) => updateOf(one)?.["sessionUpdate"] === "state_update" && updateOf(one)?.["state"] === "idle",
+    );
+    const usageAt = wire.seen.findIndex((one) => updateOf(one)?.["sessionUpdate"] === "usage_update");
+    expect(usageAt).toBeGreaterThan(idleAt);
+  });
+
+  it("模型没有声明 contextWindow：`size` 不出现，`used` 照发", async () => {
+    const { wire, host } = await connect(async () => undefined);
+
+    host.push(usageMessageFrame());
+    host.push(turnEndedFrame());
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "usage_update")).toEqual([
+      { sessionUpdate: "usage_update", used: 1234 },
+    ]);
+  });
+
+  it("订阅挂上来的那一片 `idle` 快照（没有 stopReason）不发 `usage_update`", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, {
+      models: MODELS_WITH_WINDOW,
+    });
+
+    host.push(chunkFrame("尾"));
+    await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
+
+    expect(updatesNamed(wire, "usage_update")).toEqual([]);
+  });
+
+  it("两轮之间 `prompt_tokens` 与模型都没动：同一份不再发第二片", async () => {
+    const { wire, host } = await connect(async () => undefined, undefined, {
+      session: rowOf(),
+      models: MODELS_WITH_WINDOW,
+    });
+
+    host.push(usageMessageFrame());
+    host.push(turnEndedFrame());
+    host.push(chunkFrame("一"));
+    await until(() => chunkAt(wire.seen, "一") >= 0, "第一轮完了");
+
+    host.push(usageMessageFrame());
+    host.push(turnEndedFrame());
+    host.push(chunkFrame("二"));
+    await until(() => chunkAt(wire.seen, "二") >= 0, "第二轮完了");
+
+    expect(updatesNamed(wire, "usage_update")).toHaveLength(1);
+  });
+});
 
 describe("D7 那两片标准变体在线上", () => {
   it("`_notice` 那一片：客户端收到的是标准 `notice`，`_notice` 一片都不发", async () => {

@@ -46,11 +46,13 @@ export interface SessionConfigFacts {
   readonly thinkingLevel: string | null;
 }
 
-/** `models.text.list` 那一行的形状：这一层只读 `id` / `name` / `reasoningLevels` 三格，其余原样不看 */
+/** `models.text.list` 那一行的形状：这一层只读 `id` / `name` / `reasoningLevels` / `contextWindow` 四格，其余原样不看 */
 export interface ConfigModelRow {
   readonly id?: unknown;
   readonly name?: unknown;
   readonly reasoningLevels?: unknown;
+  /** 这台模型的上下文窗口；模型那一行没写就没有这一格（`usage_update` 的 `size` 读它） */
+  readonly contextWindow?: unknown;
 }
 
 /**
@@ -244,7 +246,10 @@ export function configChoiceOf(request: {
  * 一段会话收场就忘（`forget`）：那一段的流没了，这条连接上不会再收到它的片，留着的账没有用处。
  */
 export class ConfigOptionStates {
-  private readonly sent = new Map<string, { readonly facts: string; readonly table: string }>();
+  private readonly sent = new Map<
+    string,
+    { readonly facts: SessionConfigFacts; readonly table: string }
+  >();
 
   /**
    * 行上那两格与上一次记着的是同一对：这一片不必重算那张表（`_session` 整行变了就发，
@@ -252,7 +257,7 @@ export class ConfigOptionStates {
    */
   unchanged(sessionId: string, facts: SessionConfigFacts): boolean {
     const last = this.sent.get(sessionId);
-    return last !== undefined && last.facts === factsKeyOf(facts);
+    return last !== undefined && factsKeyOf(last.facts) === factsKeyOf(facts);
   }
 
   /** 这一张表要不要发出去：与上一次记着的那一份逐格相同就不发，交回 `false`；同时记下这一份 */
@@ -263,8 +268,18 @@ export class ConfigOptionStates {
   ): boolean {
     const table = JSON.stringify(options);
     const last = this.sent.get(sessionId);
-    this.sent.set(sessionId, { facts: factsKeyOf(facts), table });
+    this.sent.set(sessionId, { facts, table });
     return last === undefined || last.table !== table;
+  }
+
+  /**
+   * 这一段上一次记着的那两格（模型与思考档）；没记过就是 `undefined`。
+   *
+   * 用它的是 `usage_update` 的 `size`：报上下文窗口要知道这一段此刻是哪一台模型，而“此刻是哪一台”
+   * 只有这一笔账记着（`_session` 整行一变就记）。
+   */
+  factsOf(sessionId: string): SessionConfigFacts | undefined {
+    return this.sent.get(sessionId)?.facts;
   }
 
   /** 这一段收场了（流没了、退了订、会话被删）：它那一笔账一起清掉 */

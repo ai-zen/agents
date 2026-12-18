@@ -72,6 +72,7 @@ import type { AcpServices, Versions } from "./services.js";
 import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
+import { contextWindowOf, turnEndedIn, UsageStates } from "./usage.js";
 
 const AGENT_NAME = "ai-zen";
 
@@ -121,6 +122,11 @@ export class AcpAgent {
    * `ConfigOptionStates`。`_session` 是整行变了就发，而真正的变化只有那两格动了才算。
    */
   private readonly configOptionStates = new ConfigOptionStates();
+  /**
+   * 这一段最后一次请求的 `prompt_tokens` 与上一次发出去的用量，按会话 —— 见 `usage.ts` 的
+   * `UsageStates`。一轮结束那一片 `state_update` 上来时看它该不该补一片 `usage_update`。
+   */
+  private readonly usage = new UsageStates();
   /**
    * 这条连接上发出去的那一帧链的尾巴：下一帧接在它后面（见 {@link forward}）。
    * 一条链一直往后接，不随一段会话收场而清 —— 发出去的先后是这一条连接上的事，不是哪一段的事。
@@ -226,6 +232,7 @@ export class AcpAgent {
     this.heldFrames.clear();
     this.sessionInfos.clear();
     this.configOptionStates.clear();
+    this.usage.clear();
     this.torn.clear();
   }
 
@@ -731,6 +738,7 @@ export class AcpAgent {
     this.toolCallStates.forget(sessionId);
     this.sessionInfos.forget(sessionId);
     this.configOptionStates.forget(sessionId);
+    this.usage.forget(sessionId);
     // 扣住的片也一齐丢：这一段已经不在了（或者流收场了），它们没有去处
     this.heldFrames.release(sessionId);
   }
@@ -786,6 +794,8 @@ export class AcpAgent {
     // 排上队之后才发生的那件事，它已经没有去处
     if (this.tornDown(sessionId)) return;
     try {
+      // 一条定稿的回话带着它那次请求的 `prompt_tokens`：记下（一轮结束那一片上来时才发 `usage_update`）
+      if (sessionId !== undefined) this.usage.note(sessionId, frame);
       for (const notification of await translated(frame, (assetId) => this.assetBytesOf(assetId))) {
         // 折算那一拍要现取素材字节，这中间这一段可能已经被删了 —— 发之前再认一次
         if (this.tornDown(sessionId)) return;
@@ -794,10 +804,40 @@ export class AcpAgent {
       }
       // `_session` 那一帧之后：模型或思考档变了就补一片 `config_option_update`（整份替换）
       if (sessionId !== undefined) await this.announceConfigOptions(client, sessionId, frame);
+      // 一轮结束（宿主在批尾发的那一片 `state_update`）之后：报一次上下文用量
+      if (sessionId !== undefined) await this.announceUsage(client, sessionId, frame);
     } catch (cause) {
       writeStderr(`acp: cannot send an update: ${describe(cause)}`);
     }
     this.routeForms(client, frame);
+  }
+
+  /**
+   * 一轮结束那一片 `state_update` 之后补一片 `usage_update`（`usage.ts` 那个文件头说了三格各是什么）。
+   *
+   * `used` 是上一次请求的 `prompt_tokens`（`UsageStates` 在 `agent_message` 那一帧上记下的），`size` 是
+   * 这一段此刻那台模型声明的 `contextWindow`（`ConfigOptionStates` 记着的那两格，`_session` 一变就跟着
+   * 变）。两样都跟上一次发出去的逐格相同就不发；`cost` 没有事实，不带。
+   */
+  private async announceUsage(
+    client: AgentConnection["client"],
+    sessionId: string,
+    frame: unknown,
+  ): Promise<void> {
+    if (!turnEndedIn(frame)) return;
+    const update = this.usage.take(sessionId, this.contextWindowOf(sessionId));
+    if (update === undefined) return;
+    await client.notify(methods.client.session.update, {
+      sessionId,
+      update,
+    } as unknown as UpdateSessionNotification);
+  }
+
+  /** 这一段此刻那台模型的上下文窗口；这一段的模型不知道、或者模型没声明那一格，就是 `undefined` */
+  private contextWindowOf(sessionId: string): number | undefined {
+    const facts = this.configOptionStates.factsOf(sessionId);
+    if (facts === undefined || facts.modelId === null) return undefined;
+    return contextWindowOf(facts.modelId, this.services.textModels());
   }
 
   /**
