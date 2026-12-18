@@ -754,7 +754,7 @@ export class Sessions {
        * 有 `lineage` 就是别人开的子会话，默认自动交接。
        *
        * 写下去的是**每一袋的出厂份**：算式在认领方那一侧（`RowCells.defaults`），这一处只把建行那一刻
-       * 的事实（`lineage`）递过去。没装那个模块时那一袋不出现（§4.2）。
+       * 的事实（`lineage`）递过去。没装那个模块时那一袋不出现。
        */
       ext: seededExt(this.app.rows.claims("session"), { lineage: input.lineage ?? null }, {}),
     };
@@ -930,7 +930,7 @@ export class Sessions {
 
     let row: SessionRow;
     // 这个项目那一层的设置先读一遍：`create` 那一趟要按它取默认助手与 `defaultModel`（建行是同步的，
-    // 读盘不是 —— `TRD.md` §18 的「这一次的处境」）
+    // 读盘不是）
     await this.app.settings.forWorkspace(opener.workspaceId);
     try {
       row = this.create({
@@ -1194,7 +1194,7 @@ export class Sessions {
       // 那一段没装起来（装配失败、还没来得及摘）：没有 agent 可赋，跳过
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
-      // 每一项按**它自己所属那个项目**那一层现读（`TRD.md` §18：同一台宿主几个项目并行，各读各的）
+      // 每一项按**它自己所属那个项目**那一层现读（同一台宿主几个项目并行，各读各的）
       const row = this.row(id);
       if (row === undefined) continue;
       const strategies = (await this.app.settings.forWorkspace(row.workspaceId)).interruptStrategies();
@@ -1229,7 +1229,7 @@ export class Sessions {
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
       const workspace = await this.app.workspaces.open(row.workspaceId);
-      // 重装这一趟也把项目那一份设置现读一遍：装配出来的那几把工具按它取输出上限（`TRD.md` §18）
+      // 重装这一趟也把项目那一份设置现读一遍：装配出来的那几把工具按它取输出上限
       await this.app.settings.forWorkspace(row.workspaceId);
       // 模型用执行体上正握着的那一台：重装工具不该顺手把模型也换掉（换模型是 `setModel` 那一条）
       const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
@@ -1347,7 +1347,7 @@ export class Sessions {
      */
     await this.app.definitions.refresh(row.agentId);
     // 项目那一份设置（`<项目>/.ai-zen/settings.json`）这一趟现读一遍：这一段会话这一趟要读的每一格
-    // 都按它合成（`TRD.md` §18）。文件不在就是没有这一层 —— 不建、也不报错
+    // 都按它合成。文件不在就是没有这一层 —— 不建、也不报错
     await this.app.settings.forWorkspace(row.workspaceId);
     const resolved = this.pickModel({
       sessionModelId: row.modelId,
@@ -1385,7 +1385,7 @@ export class Sessions {
       frozen.sent,
     );
     // ① 之二 素材出网：每一轮请求发出去之前，把历史里的素材块换成本轮模型认的形状。
-    // 它是**核心路径**（`§6.5`：不装就坏的那一档），所以直接挂在执行体上，不进插件那一折。
+    // 它是**核心路径**（不装就坏的那一档），所以直接挂在执行体上，不进插件那一折。
     // 与硬线的次序：这一颗先挂、硬线（插件那一折）后挂 —— `dispatchHook` 遇到第一次拒绝就停，
     // 而这一颗永远不返回判决，所以排在前面挡不住它
     session.agent.use(assetTransportHooks(this.app));
@@ -1394,7 +1394,7 @@ export class Sessions {
     // 拒绝就停，所以核心那几道先跑完，插件那一折再进来 —— 排序的判据是「谁不许被谁绕过」，不是
     // 「谁更重要」。
     // 硬线、自动交接与交接门都在这一折里，**同一折内的先后由插件 `install` 里 `use` 的次序定**。
-    // 这一页里一个交接的名字都不出现（§9 末句）：把这一模块拿掉，这一段照样装配
+    // 这一页里一个交接的名字都不出现：把这一模块拿掉，这一段照样装配
     session.agent.use(this.app.pipelines.hooks());
     // ② 历史整段按序装回，③ 还没被取走的那几条放回队列（重装那一条路只装历史）
     if (options?.queue === "caller") session.restoreHistory();
@@ -1685,7 +1685,7 @@ export class Sessions {
     // 收尾时会去叫一段已经不存在的会话。中止之后它的收尾自己会出交接态。
     this.cancelHandoff(id);
     // 挂在它上面的表单跟着没：表活在这一段名下，段没了就没有谁能答它。交接那一侧按会话记的那几格
-    // 不在这里摘：那几格归交接这一模块（§9 的表格），跟着下面那一条 `session.removed` 走
+    // 不在这里摘：那几格归交接这一模块，跟着下面那一条 `session.removed` 走
     this.app.forms.forget(id);
     // 活物在这一处等一次，两个用途共用这一份：素材要在杀活物之前数（工具结果只活在它身上），
     // 杀也在它身上。装不起来的那一段没有活物可杀，这一趟照删：一次装配失败只该让那一次装配失败，
