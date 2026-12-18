@@ -37,7 +37,6 @@ import type {
 import type { FormAnswer, FormField, FormRequest, FormSchema } from "../form/types.js";
 import { sessionUpdateFrameSchema } from "../session/updates.js";
 
-/** 这一类字段的那一支（`FormField` 是四支的并，判别在 `type` 上） */
 type StringField = Extract<FormField, { type: "string" }>;
 type NumericField = Extract<FormField, { type: "number" | "integer" }>;
 type ArrayField = Extract<FormField, { type: "array" }>;
@@ -127,7 +126,6 @@ export function elicitationSchemaOf(schema: FormSchema): ElicitationSchema | und
   };
 }
 
-/** 一格：四类字段各折一份 */
 function elicitationPropertyOf(field: FormField): ElicitationPropertySchema | undefined {
   switch (field.type) {
     case "string":
@@ -227,7 +225,6 @@ function arrayPropertyOf(field: ArrayField): ElicitationPropertySchema | undefin
   };
 }
 
-/** 多选那一格的候选项：`enum` 或 `anyOf` 两支之一 */
 function itemsOf(items: {
   enum: readonly string[];
   enumNames?: readonly string[];
@@ -256,12 +253,10 @@ function isCount(value: number | undefined): boolean {
   return value === undefined || (Number.isInteger(value) && value >= 0);
 }
 
-/** 整数那一支的上下限与缺省值：没写，或者写的是整数 */
 function isWhole(value: number | undefined): boolean {
   return value === undefined || Number.isInteger(value);
 }
 
-/** 数字那一支的上下限与缺省值：没写，或者写的是有限数 */
 function isFiniteNumber(value: number | undefined): boolean {
   return value === undefined || Number.isFinite(value);
 }
@@ -280,7 +275,6 @@ function isFiniteNumber(value: number | undefined): boolean {
  */
 export function formAnswerOf(response: CreateElicitationResponse): FormAnswer | undefined {
   if (response.action === "accept") {
-    // `content` 省略与 `null` 同义（schema 那一句）：都是「用户交了一份空内容」
     const content = contentOf(response.content);
     return content === undefined ? undefined : { action: "accept", content };
   }
@@ -408,7 +402,6 @@ export class FormAsks {
     this.retain(sessionId, []);
   }
 
-  /** 这一条连接关了（对端走了、stdin 结束了）：所有会话一起收掉 */
   clear(): void {
     for (const sessionId of [...this.asked.keys()]) this.forget(sessionId);
   }
