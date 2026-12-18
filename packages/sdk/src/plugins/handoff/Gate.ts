@@ -1,6 +1,5 @@
 /**
- * 交接那一趟的门（旧版 `HandoffGuardPlugin`，`reference/agents/packages/sdk/src/runtime/
- * HandoffGuardPlugin.ts:1-60` 的文件头自述）：一个插件干**两件事**。
+ * 交接那一趟的门：一个插件干**两件事**。
  *
  * - **门**（`onToolStart`）：交接那一趟只放行「写交接文档」的那一次工具调用，其余一律**软拒** ——
  *   返回一句字符串。软拒不杀循环：内核把那句字符串当成那条 tool 消息的正文回给模型，模型读到引导
@@ -16,7 +15,7 @@
  * 收口不碰它），于是这一趟关过的那道闸没了认领的人 —— 成功那一档会让这一段停在暂停，与账 4.25 相反。
  * 这里只留「这一批带着交接指令」那个标记（`carrying`）：它说的是「这一批的收口算不算这一趟的」。
  *
- * 四格结局（旧版 `:20-40` 那一带的类型，只说事实、不看模型说的话）：
+ * 四格结局（只说事实、不看模型说的话）：
  * - `written`：写这份文档的那次工具调用跑完了；
  * - `interrupted`：被中断（用户按了中断），或者取消信号响了；
  * - `gone`：这一段已经不在了（关门 / 硬杀）；
@@ -24,22 +23,20 @@
  *
  * **两个坑，写在这里免得再踩一次**：
  *
- * ① **路径归一必须与 `write` 工具同一口径**。工具那边是 `resolveIn(ctx.cwd, path)`
- * （`builtin/WriteTool.ts` 的 `call`，`ctx.cwd` 来自 `ToolCallContext.cwd` —— 那一段会话挂的项目
- * 目录）。门里若按 `process.cwd()` 归一，模型写对了也会被判成「写错路径」：它照着指令里那个绝对
- * 路径写，门拿宿主进程的当前目录去比，两边说的不是同一个路径 —— 于是模型一路重试到批尾，最后报
- * 「没写出文档」，而盘上那份文档明明在。所以：**门只用 `resolveIn(...)`，只读 `ToolCallContext.cwd`，
- * `process.cwd()` 一次都不出现**（`arm` 的第二个参数就是这一格，不给缺省值）。
+ * ① **路径归一必须与 `write` 工具同一口径**。工具那边是 `resolveIn(ctx.cwd, path)`（`ctx.cwd` 来自
+ * `ToolCallContext.cwd`，即那一段会话挂的项目目录）。如果门按 `process.cwd()` 归一，那么模型照着
+ * 指令里那个绝对路径写对了，门拿宿主进程的当前目录去比也会判成「写错路径」，于是模型一路重试到
+ * 批尾、最后报「没写出文档」，而盘上那份文档明明在。所以**门只用 `resolveIn(...)`、只读
+ * `ToolCallContext.cwd`**（`arm` 的第二个参数就是这一格，不给缺省值）。
  *
- * ② **工具名不许造第二份字符串**。`write` 那个名字是 `builtin/WriteTool.ts:17` 上的实例字段
+ * ② **工具名不许造第二份字符串**。`write` 那个名字是 `builtin/WriteTool.ts` 上的实例字段
  * （`readonly name = "write"`），这里直接 `new WriteTool()` 读它，同一条规矩给另两把「改工作区」的
  * 工具（`edit` / `batch_edit`）。抄一份字面量的话，改名那天门还在拦一个已经不存在的名字，
  * 或者放行一个该拦的。
  *
- * **为什么是「同一实例 + 开关」而不是每次交接造一份新的门**：中间件是安装期定下的**一份**（`§6.2`），
+ * **为什么是「同一实例 + 开关」而不是每次交接造一份新的门**：中间件是安装期定下的**一份**，
  * 而「这一段那一份门」按会话记在模块服务上（`gatesOf`），交接一趟记一个的话，那张表就随趟数无限增长
- * （每一份此后都还在被调用，哪怕早就让行了）。所以 `arm()` 上开关、`disarm()` 下开关（旧版
- * `:1009-1015` 同一手法）。
+ * （每一份此后都还在被调用，哪怕早就让行了）。所以 `arm()` 上开关、`disarm()` 下开关。
  *
  * **边界（这不是安全边界）**：挡不住 `exec` 里 `echo > file`、`cat > file <<EOF`、`rm`、`mv`，
  * 本插件降低的是误改代码的概率，不是沙箱。参数解析失败（`parsedArgs` 为 `undefined`）**不算放行**：
@@ -61,8 +58,8 @@ import { WriteTool } from "../builtin-tools/WriteTool.js";
 import { isHandoffEntry } from "./Document.js";
 
 /**
- * 写文件那把手的名字：类上那一格（`builtin/WriteTool.ts:17`）。**不在这里写字面量** —— 理由见文件头
- * 第 ② 条。这一格里要的只有名字，所以实例造一次就够（它没有状态）。
+ * 写文件那把手的名字：类上那一格。**不在这里写字面量** —— 理由见文件头第 ② 条。这一格里要的只有
+ * 名字，所以实例造一次就够（它没有状态）。
  */
 const WRITE_TOOL = new WriteTool();
 
@@ -76,7 +73,7 @@ const WRITE_TOOLS = new Set<string>([
 ]);
 
 /**
- * 自交接这一趟的结局。四格都只说事实，不看模型说的话（旧版 `SelfHandoffOutcome`）。
+ * 自交接这一趟的结局。四格都只说事实，不看模型说的话。
  */
 export type SelfHandoffOutcome = "written" | "interrupted" | "gone" | "missing";
 
@@ -96,12 +93,12 @@ export interface SelfHandoffWatch {
 /**
  * 交接期间的守卫：门 + 那次写文档的观察点（关闸不在这里，见文件头）。
  *
- * 这一段自己在**哪几档**上说话（`§6.3` 的阶段名就是钩子名去掉 `on`）：
+ * 这一段自己在**哪几档**上说话（阶段名就是钩子名去掉 `on`）：
  * - `onToolStart`：能拒的那一档（软拒，返回一句字符串）；
  * - `onToolEnd` / `onOuterLoopStart` / `onOuterLoopEnd` / `onAbort` / `onStop` / `onKill`：只观察。
  *
- * 装法变了（`§6.1` 的第一个口）：这几档现在是 `plugins/handoff` 在 `install` 里按阶段登记的中间件，
- * 中间件是装上就一直在的**一份**，于是「这一段那一份门」按会话 id 记在模块服务上
+ * 这几档是 `plugins/handoff` 在 `install` 里按阶段登记的中间件，而中间件是装上
+ * 就一直在的**一份**，于是「这一段那一份门」按会话 id 记在模块服务上
  * （`plugins/handoff/Handoff.ts` 的 `gates`，照 `plugins/guard/Guard.ts` 的 `books` 写），
  * 由 {@link gatesOf} 取到。此后每一趟交接 `arm()` / `disarm()`。没 `arm` 时门完全让行：几个钩子第一句
  * 都是「没在交接就返回」。
@@ -273,8 +270,8 @@ export class HandoffGate implements AgentHooks {
  * 交接模块按会话记的那几份门（`app.handoff` 上那两格，`plugins/handoff/Handoff.ts` 实现）。
  *
  * 为什么门要按会话记在模块服务上，而不是回到 `Session` 上一格字段：
- * - 门现在是 `app.pipeline("toolStart")` 等几档上的中间件（`§6.1` 的第一个口），而中间件是**装上就
- *   一直在的一份**（`§6.2`：列表在安装期定下）—— 它手里只有 `ctx.agent`，没有「这一段」的实例；
+ * - 门现在是 `app.pipeline("toolStart")` 等几档上的中间件，而中间件是**装上就
+ *   一直在的一份**（列表在安装期定下）—— 它手里只有 `ctx.agent`，没有「这一段」的实例；
  * - 开与关那一头（`Document.writeBySelf`，也就是 `arm` / `disarm`）手里只有会话 id；
  * - 两边因此只能靠会话 id 认出对方。键取会话 id、换执行体重开一份、会话没了就摘，与
  *   `plugins/guard/Guard.ts` 的 `books` 同一个写法。
