@@ -207,7 +207,10 @@ export class McpTaskBridge {
     try {
       const outcome = await execution.result();
       this.settled.set(taskId, outcome);
-      await this.report(taskId, outcome.status, statusMessageOf(outcome), sessionId);
+      // 终态那句说明：失败时服务器给的原因在 `error` 里，其余情况在任务对象上（取消也会带一句）
+      const statusMessage =
+        outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;
+      await this.report(taskId, outcome.status, statusMessage, sessionId);
     } catch (cause) {
       this.log.warn(`[mcp] task "${taskId}" of "${this.server}" ended without an outcome: ${describe(cause)}`);
     } finally {
@@ -257,11 +260,6 @@ export function taskPreferenceOf(
   if (support === "optional") return "prefer";
   if (support === "forbidden") return "forbid";
   return undefined;
-}
-
-/** 终态那句说明：失败时服务器给的原因在 `error` 里，其余情况在任务对象上（取消也会带一句） */
-function statusMessageOf(outcome: TaskOutcome<unknown>): string | undefined {
-  return outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;
 }
 
 function describe(cause: unknown): string {
