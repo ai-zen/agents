@@ -558,8 +558,10 @@ async function writeBySelf(
       source: { kind: "system", label: HANDOFF_SOURCE_LABEL },
     });
 
-    // 四格里先落定的那一格（取消信号一响就按「被中断」算，不等这一批收尾）
-    const outcome = await waitOutcome(watch, request.signal);
+    // 四格里先落定的那一格（取消信号一响就按「被中断」算，不等这一批收尾）。取消只中止这一趟的
+    // 取消口（`Sessions.cancelHandoff`）、不碰执行体，所以那一格不会从钩子那边自己落定；也不用定时器
+    // —— 这一回合什么时候结束由请求与工具决定，猜一个数早晚会错
+    const outcome = await raceSignal(watch.outcome, request.signal, "interrupted");
     // 取消：这一回合不算数 —— 落到 finally 里撤掉，然后走已有的取消路径（通知说「已取消」）。
     // 换手那一档也一样（记忆没换成就得退回交接前，截断在 `Swap.rollbackSwap` 里还会再走一遍，
     // 两处办的是同一件事，先在这里撤是因为这里知道投递那一刻的 id）
@@ -571,7 +573,8 @@ async function writeBySelf(
       );
     }
     // 写成那一趟还要等这一批收口：此后这段会话的消息不再增长，换手要换的就是定下来的这一份
-    if (outcome === "written") await waitRoundOver(watch, request.signal);
+    // （取消来了也提前交回，结论由调用方按结局判）
+    if (outcome === "written") await raceSignal(watch.over, request.signal, undefined);
     throwIfCancelled(request.signal);
 
     // 复核：盘上那一份在不在、到不到下限（不合格的那份由 `writtenBytes` 顺手删掉）
@@ -630,26 +633,6 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
     );
   }
   return session;
-}
-
-/**
- * 等这一趟的结局：门报的四格里先落定的那一格（`onToolEnd` / `onOuterLoopEnd` / `onAbort` / `onStop`）。
- *
- * 取消信号响了就按「被中断」算 —— `handoff.cancel` 只中止这一趟的取消口（`Sessions.cancelHandoff`），
- * 不碰执行体，所以那一格不会从钩子那边自己落定。
- *
- * 不用定时器：这一回合什么时候结束由请求与工具决定，猜一个数早晚会错。
- */
-function waitOutcome(watch: SelfHandoffWatch, signal?: AbortSignal): Promise<SelfHandoffOutcome> {
-  return raceSignal(watch.outcome, signal, "interrupted");
-}
-
-/**
- * 等这一批收口（`written` 之后还要等它）：此后这段会话的消息不再长，换手要换的就是定下来的这一份。
- * 取消来了也提前交回 —— 结论由调用方按结局判，收尾统一在 `runDocument`。
- */
-function waitRoundOver(watch: SelfHandoffWatch, signal?: AbortSignal): Promise<void> {
-  return raceSignal(watch.over, signal, undefined);
 }
 
 /**
