@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { Permissions } from "../../definition/Permissions.js";
+import type { Permissions } from "../../modules/definition/Permissions.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";

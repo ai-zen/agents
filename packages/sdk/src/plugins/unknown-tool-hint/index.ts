@@ -53,7 +53,7 @@ import type { Tool, UnknownToolContext } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { describe } from "../../app/document.js";
-import { DENY_ALL, verdictOf } from "../../definition/Permissions.js";
+import { DENY_ALL, verdictOf } from "../../modules/definition/Permissions.js";
 import { CALL_MCP_TOOL } from "../mcp/mcpTools.js";
 import { MCP_MODULE, Mcp } from "../mcp/Mcp.js";
 import type { McpConnectable } from "../mcp/records.js";

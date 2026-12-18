@@ -14,7 +14,7 @@
  * 这里会出什么错：在某一处写成品句子（`${id}` 也好、`+` 拼也好）交给 `PluginRow.reason`。那一句在
  * 装的那一趟就被定住了语种，用户之后把语言改成中文也还是那一句。
  */
-import type { Translator } from "../app/i18n/index.js";
+import type { Translator } from "../modules/translator/index.js";
 
 /**
  * 一颗插件自己坏在哪（`PluginRow.reason` 的里子）。

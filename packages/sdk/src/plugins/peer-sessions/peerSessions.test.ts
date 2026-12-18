@@ -28,8 +28,8 @@ import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../models/registry.js";
+import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
@@ -38,7 +38,7 @@ import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
-} from "../../session/peers/names.js";
+} from "../../modules/session/peers/names.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
 
 /** 替身回的那一句：一条会话答几轮，库里就有几条一模一样的（这几条用例只看「谁说了」） */

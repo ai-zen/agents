@@ -19,9 +19,9 @@ import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 
 import type { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
-import { assetBytesOf, uploadAsset } from "../asset/upload.js";
+import { assetBytesOf, uploadAsset } from "../modules/asset/upload.js";
 import { HostError } from "../link/hostError.js";
-import { listModels } from "../models/catalog.js";
+import { listModels } from "../modules/models/catalog.js";
 import { AcpAgent } from "./agent.js";
 import { Remote } from "./Remote.js";
 import type { AcpServices } from "./services.js";

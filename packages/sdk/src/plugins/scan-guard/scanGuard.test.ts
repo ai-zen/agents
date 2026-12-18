@@ -24,8 +24,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../models/registry.js";
+import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";

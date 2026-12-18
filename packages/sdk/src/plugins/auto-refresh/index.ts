@@ -44,7 +44,7 @@ import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { reloadWorkspace, type WorkspaceReloadReport } from "../../workspace/reload.js";
+import { reloadWorkspace, type WorkspaceReloadReport } from "../../modules/workspace/reload.js";
 import {
   AUTO_REFRESH_CELL,
   AUTO_REFRESH_TIERS,

@@ -18,7 +18,7 @@
  * 只报「在跑 / 闲着 / 看不到了」这三档：子会话内部的活动这一层看不到（那是它自己那一条流的事），
  * 因此不拿父会话的 `tool_call_update` 去假装它的活动。
  */
-import type { SessionView } from "../session/records.js";
+import type { SessionView } from "../modules/session/records.js";
 
 /** 报给父会话的一份子会话状态：`state: null` 是撤掉报告 */
 export interface AcpSubagentUpdate {

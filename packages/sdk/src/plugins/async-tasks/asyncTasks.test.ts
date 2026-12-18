@@ -24,12 +24,12 @@ import type { Agent, ChatRequest, ModelDeclaration, Tool } from "@ai-zen/agents-
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../models/registry.js";
+import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
-import type { Candidates, Source } from "../../workspace/Sources.js";
+import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { asyncTasks } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 

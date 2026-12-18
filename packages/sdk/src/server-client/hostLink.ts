@@ -28,7 +28,7 @@
  * （`v2/run/token`），因此拉到宿主之后从同一个数据根读走那一串交上去，自己不造。
  */
 import type { HostPaths } from "../host/index.js";
-import { localToken } from "../credential/local.js";
+import { localToken } from "../modules/credential/local.js";
 import { readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import {

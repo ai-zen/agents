@@ -34,8 +34,8 @@ import type {
   MultiSelectItems,
 } from "@agentclientprotocol/sdk/experimental/v2";
 
-import type { FormAnswer, FormField, FormRequest, FormSchema } from "../form/types.js";
-import { sessionUpdateFrameSchema } from "../session/updates.js";
+import type { FormAnswer, FormField, FormRequest, FormSchema } from "../modules/form/types.js";
+import { sessionUpdateFrameSchema } from "../modules/session/updates.js";
 
 type StringField = Extract<FormField, { type: "string" }>;
 type NumericField = Extract<FormField, { type: "number" | "integer" }>;

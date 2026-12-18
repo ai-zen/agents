@@ -11,7 +11,7 @@
 import { z } from "zod";
 
 import { type HandlersOf, procedure, type ProcedureTable } from "../../link/Procedures.js";
-import { sessionWireRowSchema } from "../../session/records.js";
+import { sessionWireRowSchema } from "../../modules/session/records.js";
 import type { Guard } from "./Guard.js";
 
 /**

@@ -25,7 +25,7 @@
  */
 
 import type { App } from "../../app/App.js";
-import type { FormField, FormSchema } from "../../form/types.js";
+import type { FormField, FormSchema } from "../../modules/form/types.js";
 
 /** 一次作答的三种去处，与 MCP 的 `action` 一一对应；只有 `accept` 带内容 */
 export type ElicitAnswer =

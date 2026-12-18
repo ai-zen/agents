@@ -23,7 +23,7 @@ import { z } from "zod";
 
 import { procedure, type HandlersOf } from "../../link/Procedures.js";
 import type { App } from "../../app/App.js";
-import { sessionWireRowSchema } from "../../session/records.js";
+import { sessionWireRowSchema } from "../../modules/session/records.js";
 import { Handoff } from "./Handoff.js";
 import { cancelDocument, startDocument } from "./Document.js";
 

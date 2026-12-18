@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
-import type { FormRequest, FormSchema } from "../form/types.js";
+import type { FormRequest, FormSchema } from "../modules/form/types.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
 import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";

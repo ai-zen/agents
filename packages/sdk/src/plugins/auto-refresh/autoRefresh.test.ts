@@ -24,11 +24,11 @@ import type { AgentHooks, InnerLoopContext, OuterLoopContext } from "@ai-zen/age
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { Session } from "../../session/Session.js";
+import type { Session } from "../../modules/session/Session.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, seedCatalog } from "../../../test/bed.js";
-import { reloadWorkspace } from "../../workspace/reload.js";
+import { reloadWorkspace } from "../../modules/workspace/reload.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { mcp } from "../mcp/index.js";
 import { skills } from "../skills/index.js";

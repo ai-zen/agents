@@ -77,7 +77,7 @@ host        产品：数据根、端口、插件清单、命令行、信号
 
 **没有 `agents-logger` 这个包。** 日志由 `sdk` 导出。
 
-`sdk/src/<域>/` 一域一目录，没有 `infra/`、没有 `modules/`、没有 service 层与 DTO 层。可选能力不进域目录，进 `plugins/<名字>/`，每个包是「一个插件入口 + 它全部配套代码」，离开它产品仍能起来。
+`sdk/src/modules/<域>/` 一域一目录（`asset` / `config` / `credential` / `definition` / `form` / `models` / `notice` / `search` / `session` / `settings` / `translator` / `workspace`）；**非域的壳与出口留在 `src/` 顶层**（`app` / `host` / `server` / `server-client` / `acp` / `store` / `factory` / `link` / `plugin` / `plugins`）。没有 `infra/`、没有 service 层与 DTO 层。可选能力不进域目录，进 `plugins/<名字>/`，每个包是「一个插件入口 + 它全部配套代码」，离开它产品仍能起来。
 
 ---
 

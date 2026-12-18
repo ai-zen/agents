@@ -20,7 +20,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { App } from "../app/App.js";
 import { systemClock } from "../app/ports.js";
-import { Credentials } from "../credential/Credentials.js";
+import { Credentials } from "../modules/credential/Credentials.js";
 import { coreProcedures } from "../link/coreProcedures.js";
 import type { ProcedureTable } from "../link/Procedures.js";
 import type { Handler, Listening } from "../server/trpc.js";

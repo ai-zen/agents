@@ -6,8 +6,8 @@
  * 单独一份、不放 `SqliteStore.ts`：根要 import 这条句子的构造函数，而 `SqliteStore.ts` 会拖进
  * `node:sqlite` —— 只装内存存储的那条路不该因为一句文案把库驱动也引进来。
  */
-import type { Translator } from "../app/i18n/index.js";
-import type { NewNotice } from "../notice/Notices.js";
+import type { Translator } from "../modules/translator/index.js";
+import type { NewNotice } from "../modules/notice/Notices.js";
 
 /** 一条通知的业务码：文案改了它不动，客户端按它分支 */
 export const DATABASE_ARCHIVED_NOTICE_CODE = "database_archived";

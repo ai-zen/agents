@@ -9,7 +9,7 @@
  * 多出来的是类型、默认、取值集合与一句人话 —— 写盘前那一判没有了：值合不合登记由设置那一域按登记校，
  * 不需要这一颗再写一遍（写坏了值的点名也在那一处，同一个坏值只说一次）。
  */
-import type { SettingEntry } from "../../settings/Settings.js";
+import type { SettingEntry } from "../../modules/settings/Settings.js";
 
 /**
  * 这一格在 `settings.json` 里的名字（顶层键），也是 `settings.get` 交回那一份里那一格的名字。

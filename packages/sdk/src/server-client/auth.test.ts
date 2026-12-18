@@ -22,7 +22,7 @@ import { createTRPCClient, createWSClient, getUntypedClient, wsLink } from "@trp
 import type { AnyRouter } from "@trpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { localToken } from "../credential/local.js";
+import { localToken } from "../modules/credential/local.js";
 import { pathsFor, type HostPaths } from "../host/paths.js";
 import { ensureHost } from "./ensureHost.js";
 import { connectHostApi } from "./connectHostApi.js";

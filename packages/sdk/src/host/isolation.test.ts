@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { localToken } from "../credential/local.js";
+import { localToken } from "../modules/credential/local.js";
 import { isProcessAlive } from "../server/HostFile.js";
 import { connectHost } from "./../server-client/hostClient.js";
 import { ensureHost, type HostAt } from "../server-client/ensureHost.js";

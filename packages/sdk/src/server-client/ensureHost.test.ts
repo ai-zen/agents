@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsFor, type HostPaths } from "../host/paths.js";
-import { localToken } from "../credential/local.js";
+import { localToken } from "../modules/credential/local.js";
 import { isProcessAlive, readHostFile } from "../server/HostFile.js";
 import type { HostAt } from "./ensureHost.js";
 import { ensureHost } from "./ensureHost.js";

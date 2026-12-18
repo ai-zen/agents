@@ -50,7 +50,7 @@
  */
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Sessions } from "../../session/Sessions.js";
+import type { Sessions } from "../../modules/session/Sessions.js";
 import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -60,7 +60,7 @@ import {
   type PeerSessionRejectReason,
   type PeerSessionSendRejectReason,
   type PeerSessionWakeRejectReason,
-} from "../../session/peers/names.js";
+} from "../../modules/session/peers/names.js";
 
 /**
  * 「回音会自己回来」那半句 —— 那一段是**我创建的**（它的 `lineage` 指向我）。

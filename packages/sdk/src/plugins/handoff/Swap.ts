@@ -31,10 +31,10 @@ import { access, unlink } from "node:fs/promises";
 import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import type { Session } from "../../session/Session.js";
-import type { SessionRow } from "../../session/records.js";
-import { memoryMessage } from "../../session/memory.js";
-import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../../session/prompt.js";
+import type { Session } from "../../modules/session/Session.js";
+import type { SessionRow } from "../../modules/session/records.js";
+import { memoryMessage } from "../../modules/session/memory.js";
+import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../../modules/session/prompt.js";
 import { HostError } from "../../link/hostError.js";
 import { extWithHandoff } from "./cells.js";
 

@@ -8,7 +8,7 @@
  * 所以两半都在这一处落，桥只认 {@link McpTaskNoticePort} 这一格形状。
  */
 import type { Log } from "../../app/ports.js";
-import type { Sessions } from "../../session/Sessions.js";
+import type { Sessions } from "../../modules/session/Sessions.js";
 
 /** 取任务结果那一条工具的名字：通知的正文里要写出它，模型才知道去哪儿取 */
 export const GET_MCP_TASK_RESULT_TOOL = "get_mcp_task_result";

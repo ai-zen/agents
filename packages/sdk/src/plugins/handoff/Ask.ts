@@ -39,7 +39,7 @@
  * 一次」这条行为就没了，而它是有意留着的：用户当时拒的是那一次撞线，不是这一段从此不许问。
  */
 import type { App } from "../../app/App.js";
-import type { FormAnswer, FormSchema } from "../../form/types.js";
+import type { FormAnswer, FormSchema } from "../../modules/form/types.js";
 import { startDocument, type HandoffMode } from "./Document.js";
 
 /**

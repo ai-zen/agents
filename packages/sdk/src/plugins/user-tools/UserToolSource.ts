@@ -25,7 +25,7 @@ import { join } from "node:path";
 import type { Tool } from "@ai-zen/agents-core";
 
 import type { App, Paths } from "../../app/App.js";
-import type { Candidates, Source } from "../../workspace/Sources.js";
+import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { type UserToolFile, discoverUserTools } from "./discover.js";
 
 /**

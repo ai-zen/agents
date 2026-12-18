@@ -13,7 +13,7 @@
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { base64ByteLength, MAX_ASSET_BYTES } from "../asset/limits.js";
+import { base64ByteLength, MAX_ASSET_BYTES } from "../modules/asset/limits.js";
 import { invalidParams } from "./failures.js";
 
 /**

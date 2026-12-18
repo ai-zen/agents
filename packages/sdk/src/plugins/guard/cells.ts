@@ -90,7 +90,7 @@ export const guardDefinitionCells: RowCells = {
  * 与 `handoff/cells.ts` 同一手：谁认领谁自己合并进去，核心文件里不出现模块名（§9 末句）。
  * 写着 `number | undefined` —— `undefined` 是「这一颗没装，所以这一条定义上没有这一格」。
  */
-declare module "../../definition/records.js" {
+declare module "../../modules/definition/records.js" {
   interface DefinitionWireCells {
     readonly guardThreshold?: number;
   }

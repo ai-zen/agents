@@ -27,9 +27,9 @@ import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../models/registry.js";
-import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "../../session/tools.js";
+import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../modules/models/registry.js";
+import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "../../modules/session/tools.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";

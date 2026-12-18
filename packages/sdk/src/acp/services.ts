@@ -13,11 +13,11 @@
  * 判据与句子留在服务那一侧：`Sessions.historyOf` 说「库上没有这一行」、`uploadAsset` 说超限的是哪
  * 一张。这一层只负责把那些失败按 ACP 的码折过去（`failures.ts`）。
  */
-import type { AssetRow } from "../asset/records.js";
-import type { UploadAssetInput } from "../asset/upload.js";
-import type { Forms } from "../form/registry.js";
-import type { Sessions } from "../session/Sessions.js";
-import type { Workspaces } from "../workspace/Workspaces.js";
+import type { AssetRow } from "../modules/asset/records.js";
+import type { UploadAssetInput } from "../modules/asset/upload.js";
+import type { Forms } from "../modules/form/registry.js";
+import type { Sessions } from "../modules/session/Sessions.js";
+import type { Workspaces } from "../modules/workspace/Workspaces.js";
 import type { ConfigModelRow } from "./configOptions.js";
 
 /** 这一份构建的三个版本号：宿主 / SDK / Core（`initialize` 的答复里 `info` 那两格报的就是它） */

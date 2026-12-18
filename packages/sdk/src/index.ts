@@ -1,8 +1,8 @@
 /** SDK 的公开出口：根、域、存储契约、登记表、过程表与它们的行形状。 */
-export { Assets, assetIdsOf } from "./asset/Assets.js";
-export type { AssetDeps, NewAsset } from "./asset/Assets.js";
-export { assetRowSchema } from "./asset/records.js";
-export type { AssetRow } from "./asset/records.js";
+export { Assets, assetIdsOf } from "./modules/asset/Assets.js";
+export type { AssetDeps, NewAsset } from "./modules/asset/Assets.js";
+export { assetRowSchema } from "./modules/asset/records.js";
+export type { AssetRow } from "./modules/asset/records.js";
 export type { AppDeps, Paths } from "./app/App.js";
 export { App } from "./app/App.js";
 /**
@@ -23,14 +23,14 @@ export type {
   ConfigImageModel,
   ConfigModel,
   ConfigModelWithEndpoint,
-} from "./config/Config.js";
-export { Config } from "./config/Config.js";
-export { writeJsonFile } from "./config/bootstrap.js";
+} from "./modules/config/Config.js";
+export { Config } from "./modules/config/Config.js";
+export { writeJsonFile } from "./modules/config/bootstrap.js";
 /**
  * 模型那一域（`TRD.md` §18.6）：端点 / 文本模型 / 图片模型三组实体在库里，出厂那几条在代码里，
  * 列表读口把两份合成一份；过程是 `models.*` 那一组。
  */
-export { modelsHandlers, modelsProcedures } from "./models/procedures.js";
+export { modelsHandlers, modelsProcedures } from "./modules/models/procedures.js";
 export {
   listEndpoints,
   listImageModels,
@@ -38,14 +38,14 @@ export {
   mergedEndpoints,
   mergedImageModels,
   mergedModels,
-} from "./models/catalog.js";
-export type { EndpointRow, ImageModelRow, ModelRow } from "./models/records.js";
+} from "./modules/models/catalog.js";
+export type { EndpointRow, ImageModelRow, ModelRow } from "./modules/models/records.js";
 /**
  * 设置那一域（`TRD.md` §18）：那一份设置对象、它的登记与两条过程。`Settings` 是根上 `app.settings`
  * 那一格；`SettingEntry` 是模块在 `install` 里登记自己那一格时给的五样；`SettingsScope` 是某个项目
  * 那一层的合成（项目 → 数据根 → 默认），`SettingsView` 是两者共用的读口。
  */
-export { Settings, SettingsScope } from "./settings/Settings.js";
+export { Settings, SettingsScope } from "./modules/settings/Settings.js";
 export type {
   InterruptStrategies,
   SettingEntry,
@@ -55,9 +55,9 @@ export type {
   SettingType,
   SettingsFile,
   SettingsView,
-} from "./settings/Settings.js";
-export { projectSettingsFile, settingsFileAt } from "./settings/file.js";
-export { settingsHandlers, settingsProcedures } from "./settings/procedures.js";
+} from "./modules/settings/Settings.js";
+export { projectSettingsFile, settingsFileAt } from "./modules/settings/file.js";
+export { settingsHandlers, settingsProcedures } from "./modules/settings/procedures.js";
 /**
  * 出厂清单的**默认实现**（`TRD.md §12`）：只给装配方用 —— `packages/host` 的 `assemble` 把它交给
  * `new App({ seed })`；用例与脚本各自写自己最小的一份（于是它们不依赖产品这几百行）。
@@ -67,10 +67,10 @@ export { settingsHandlers, settingsProcedures } from "./settings/procedures.js";
  */
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
-export type { AgentDefinition, AgentDefinitionRow } from "./definition/records.js";
-export { Definitions } from "./definition/Definitions.js";
-export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./definition/reload.js";
-export type { ReloadDeps } from "./definition/reload.js";
+export type { AgentDefinition, AgentDefinitionRow } from "./modules/definition/records.js";
+export { Definitions } from "./modules/definition/Definitions.js";
+export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./modules/definition/reload.js";
+export type { ReloadDeps } from "./modules/definition/reload.js";
 export { GUARD_BLOCKED_NOTICE_CODE } from "./plugins/guard/Guard.js";
 export { DEFAULT_GUARD_LINE } from "./plugins/guard/cells.js";
 export {
@@ -130,7 +130,7 @@ export {
   traceBeforeSwap,
 } from "./plugins/handoff/Swap.js";
 export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./plugins/handoff/Swap.js";
-export { modelById } from "./models/resolveModel.js";
+export { modelById } from "./modules/models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 /**
  * 文案域（`TRD.md` §3.1 的域表）：根上那一格是 `app.translator.t(中文, params?)`，实现是
@@ -139,23 +139,23 @@ export { hardLineOf } from "./plugins/guard/hardLine.js";
  * 下面那两个函数是这一域的**默认实现**（`TRD.md` §12 那一档）：不接根的地方（装配方、脚本、用例）
  * 与要自己造一个翻译口的宿主用它。`t()` 在产生文案的那一处包一次，之后一路是 `string`。
  */
-export { Translations } from "./app/i18n/Translations.js";
-export type { TranslationsDeps } from "./app/i18n/Translations.js";
-export { configTranslator, createTranslator, languageOf } from "./app/i18n/index.js";
-export type { Language, Translator } from "./app/i18n/index.js";
+export { Translations } from "./modules/translator/Translations.js";
+export type { TranslationsDeps } from "./modules/translator/Translations.js";
+export { configTranslator, createTranslator, languageOf } from "./modules/translator/index.js";
+export type { Language, Translator } from "./modules/translator/index.js";
 
 export { thresholdsOf } from "./plugins/handoff/thresholds.js";
 export type { ThresholdTarget, ThresholdsDeps } from "./plugins/handoff/thresholds.js";
-export { DENY_ALL, dimensionSchema, verdictOf } from "./definition/Permissions.js";
-export type { Dimension, PermissionNames, Permissions } from "./definition/Permissions.js";
-export { Credentials } from "./credential/Credentials.js";
+export { DENY_ALL, dimensionSchema, verdictOf } from "./modules/definition/Permissions.js";
+export type { Dimension, PermissionNames, Permissions } from "./modules/definition/Permissions.js";
+export { Credentials } from "./modules/credential/Credentials.js";
 /**
  * 本机实例那一串凭证的交付（写进数据根下的 `run/`）与它的读数：起服务的那一侧（`packages/host/src/cli.ts`
  * 的 `serve`）写它、本机客户端读它 —— 「本机实例交付、对外实例不写」这条业务在这一层，命令行只决定
  * 该不该调；拿它去连的那一侧走 `server-client` 那一格（`hostLink.ts`），不自己拼一次。
  */
-export { ensureLocalToken, localToken } from "./credential/local.js";
-export type { CredentialRow } from "./credential/records.js";
+export { ensureLocalToken, localToken } from "./modules/credential/local.js";
+export type { CredentialRow } from "./modules/credential/records.js";
 export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";
 export { asyncTasks } from "./plugins/async-tasks/index.js";
@@ -271,42 +271,42 @@ export type {
   McpWriteResult,
 } from "./plugins/mcp/records.js";
 export type { McpFile } from "./plugins/mcp/discover.js";
-export { ChatCompletionsModel } from "./models/ChatCompletionsModel.js";
-export type { ChatCompletionsModelOptions } from "./models/ChatCompletionsModel.js";
-export type { ModelRequest, ResolvedModel } from "./models/resolveModel.js";
-export { resolveModel } from "./models/resolveModel.js";
+export { ChatCompletionsModel } from "./modules/models/ChatCompletionsModel.js";
+export type { ChatCompletionsModelOptions } from "./modules/models/ChatCompletionsModel.js";
+export type { ModelRequest, ResolvedModel } from "./modules/models/resolveModel.js";
+export { resolveModel } from "./modules/models/resolveModel.js";
 /**
  * 这一版认哪几个族名（错句里的那一串也是它）：给要拼「写了一个不存在的族名」那句话的调用方 ——
  * 客户端那一侧只能列出厂清单里出现过的那几个，列不全。
  */
-export { familyNames } from "./models/registry.js";
-export { sessionHandlers, sessionProcedures } from "./session/procedures.js";
-export { searchHandlers, searchProcedures } from "./search/procedures.js";
+export { familyNames } from "./modules/models/registry.js";
+export { sessionHandlers, sessionProcedures } from "./modules/session/procedures.js";
+export { searchHandlers, searchProcedures } from "./modules/search/procedures.js";
 /**
  * 搜索域（`TRD.md` §3.1 的域表）：`app.search.messages` / `app.search.sessions` 的那份实现。
  * 两条过程只是它的线上皮，放出来是给「不起宿主、直接搜库」的地方（自验脚本、将来的 MCP 工具）与要
  * 看这一域形状的人用的。
  */
-export { Search } from "./search/Search.js";
-export type { MessageSearchOptions, SearchDeps, SessionSearchOptions } from "./search/Search.js";
-export { searchHitSchema } from "./search/records.js";
-export type { MessageSearchScope, SearchHit } from "./search/records.js";
-export { Notices } from "./notice/Notices.js";
-export type { NewNotice, NoticeDeps } from "./notice/Notices.js";
+export { Search } from "./modules/search/Search.js";
+export type { MessageSearchOptions, SearchDeps, SessionSearchOptions } from "./modules/search/Search.js";
+export { searchHitSchema } from "./modules/search/records.js";
+export type { MessageSearchScope, SearchHit } from "./modules/search/records.js";
+export { Notices } from "./modules/notice/Notices.js";
+export type { NewNotice, NoticeDeps } from "./modules/notice/Notices.js";
 /**
  * 表单域：挂在一段会话上的那几张等人填的表（只活在内存里）。
  * 两条过程并进 `coreProcedures` 之后，这里放出来是给「不起宿主、直接调这一条」的地方
  * （自验脚本）与要读这张表的宿主用的。
  */
-export { Forms } from "./form/registry.js";
-export type { AskedForm, FormDeps } from "./form/registry.js";
-export { formHandlers, formProcedures } from "./form/procedures.js";
+export { Forms } from "./modules/form/registry.js";
+export type { AskedForm, FormDeps } from "./modules/form/registry.js";
+export { formHandlers, formProcedures } from "./modules/form/procedures.js";
 export {
   formAnswerSchema,
   formFieldSchema,
   formRequestSchema,
   formSchemaSchema,
-} from "./form/types.js";
+} from "./modules/form/types.js";
 export type {
   AskInput,
   FormAction,
@@ -314,18 +314,18 @@ export type {
   FormField,
   FormRequest,
   FormSchema,
-} from "./form/types.js";
-export { noticeProcedures, noticeHandlers } from "./notice/procedures.js";
-export { noticeRowSchema } from "./notice/records.js";
-export type { NoticeLevel, NoticeRow } from "./notice/records.js";
-export { lastPromptTokens } from "./session/usage.js";
-export { EXCERPT_CHARS, lastAssistantAnswer, lastAssistantExcerpt } from "./session/excerpt.js";
+} from "./modules/form/types.js";
+export { noticeProcedures, noticeHandlers } from "./modules/notice/procedures.js";
+export { noticeRowSchema } from "./modules/notice/records.js";
+export type { NoticeLevel, NoticeRow } from "./modules/notice/records.js";
+export { lastPromptTokens } from "./modules/session/usage.js";
+export { EXCERPT_CHARS, lastAssistantAnswer, lastAssistantExcerpt } from "./modules/session/excerpt.js";
 export {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,
-} from "./session/peers/names.js";
+} from "./modules/session/peers/names.js";
 export type {
   PeerSessionActivity,
   PeerSessionCreated,
@@ -334,7 +334,7 @@ export type {
   PeerSessionSendRejectReason,
   PeerSessionStatus,
   PeerSessionWoken,
-} from "./session/peers/names.js";
+} from "./modules/session/peers/names.js";
 export { createPeerSessionTools } from "./plugins/peer-sessions/peerSessionTools.js";
 export { peerSessionSource } from "./plugins/peer-sessions/PeerSessionSource.js";
 export type { PeerSessionDeps } from "./plugins/peer-sessions/PeerSessionSource.js";
@@ -342,27 +342,27 @@ export { skillSource } from "./plugins/skills/SkillSource.js";
 export type { SkillDeps } from "./plugins/skills/SkillSource.js";
 export { userToolSource } from "./plugins/user-tools/UserToolSource.js";
 export type { UserToolDeps } from "./plugins/user-tools/UserToolSource.js";
-export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./session/records.js";
-export { sessionWireRowOf, sessionWireRowSchema } from "./session/records.js";
+export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./modules/session/records.js";
+export { sessionWireRowOf, sessionWireRowSchema } from "./modules/session/records.js";
 export type {
   SessionNameSource,
   SessionRow,
   SessionView,
   SessionWireRow,
-} from "./session/records.js";
-export { Session } from "./session/Session.js";
-export { titleOutcomeSchema } from "./session/title.js";
-export type { TitleOutcome } from "./session/title.js";
-export { Sessions } from "./session/Sessions.js";
-export type { RowChange } from "./session/Sessions.js";
-export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./session/tools.js";
-export type { SessionTools, ToolsDiff } from "./session/tools.js";
+} from "./modules/session/records.js";
+export { Session } from "./modules/session/Session.js";
+export { titleOutcomeSchema } from "./modules/session/title.js";
+export type { TitleOutcome } from "./modules/session/title.js";
+export { Sessions } from "./modules/session/Sessions.js";
+export type { RowChange } from "./modules/session/Sessions.js";
+export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./modules/session/tools.js";
+export type { SessionTools, ToolsDiff } from "./modules/session/tools.js";
 /**
  * 一次性会话那一条过程与它的实现（`runtime.agent.runOnce`）：表已经并进 `coreProcedures`，这里放出
  * 来是给「不起宿主、直接调这一条」的地方（自验脚本、将来的纯 stdio 入口）用的。
  */
-export { oneShotHandlers, oneShotProcedures, runOneShot } from "./session/oneShot.js";
-export type { OneShotRequest } from "./session/oneShot.js";
+export { oneShotHandlers, oneShotProcedures, runOneShot } from "./modules/session/oneShot.js";
+export type { OneShotRequest } from "./modules/session/oneShot.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { FileBlobs } from "./store/FileBlobs.js";
 export { borrowedSchema } from "./link/Procedures.js";
@@ -412,16 +412,16 @@ export type {
   Store,
   WorkspacesStore,
 } from "./store/Store.js";
-export { workspaceHandlers, workspaceProcedures } from "./workspace/procedures.js";
-export { workspaceRowSchema } from "./workspace/records.js";
-export type { WorkspaceRow } from "./workspace/records.js";
-export type { Assembly, AssemblyRequest, AssemblyShape, Rejection } from "./workspace/Assembly.js";
-export { assemble } from "./workspace/Assembly.js";
-export type { Candidate, Candidates, Source } from "./workspace/Sources.js";
-export { Sources } from "./workspace/Sources.js";
-export { Workspace } from "./workspace/Workspace.js";
-export { Workspaces } from "./workspace/Workspaces.js";
-export { reloadWorkspace } from "./workspace/reload.js";
+export { workspaceHandlers, workspaceProcedures } from "./modules/workspace/procedures.js";
+export { workspaceRowSchema } from "./modules/workspace/records.js";
+export type { WorkspaceRow } from "./modules/workspace/records.js";
+export type { Assembly, AssemblyRequest, AssemblyShape, Rejection } from "./modules/workspace/Assembly.js";
+export { assemble } from "./modules/workspace/Assembly.js";
+export type { Candidate, Candidates, Source } from "./modules/workspace/Sources.js";
+export { Sources } from "./modules/workspace/Sources.js";
+export { Workspace } from "./modules/workspace/Workspace.js";
+export { Workspaces } from "./modules/workspace/Workspaces.js";
+export { reloadWorkspace } from "./modules/workspace/reload.js";
 export type {
   NotRefreshedWorkspace,
   ReloadCounts,
@@ -429,8 +429,8 @@ export type {
   ReloadStage,
   WorkspaceReloadDeps,
   WorkspaceReloadReport,
-} from "./workspace/reload.js";
-export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./session/updates.js";
+} from "./modules/workspace/reload.js";
+export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./modules/session/updates.js";
 export {
   inboxEntrySchema,
   messageContentSchema,
@@ -438,6 +438,6 @@ export {
   sessionUpdateSchema,
   stopReasonSchema,
   textBlockSchema,
-} from "./session/updates.js";
-export { sessionWatch, sessionWatchFrameSchema } from "./session/watch.js";
-export type { SessionWatchFrame } from "./session/watch.js";
+} from "./modules/session/updates.js";
+export { sessionWatch, sessionWatchFrameSchema } from "./modules/session/watch.js";
+export type { SessionWatchFrame } from "./modules/session/watch.js";

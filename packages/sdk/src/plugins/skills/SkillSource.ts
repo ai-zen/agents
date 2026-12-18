@@ -23,8 +23,8 @@ import { join } from "node:path";
 import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import type { App, Paths } from "../../app/App.js";
-import type { Permissions } from "../../definition/Permissions.js";
-import type { Candidates, Source } from "../../workspace/Sources.js";
+import type { Permissions } from "../../modules/definition/Permissions.js";
+import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { LoadSkillTool, LOAD_SKILL_TOOL } from "./LoadSkillTool.js";
 import { type SkillInfo, discoverSkills } from "./discover.js";
 

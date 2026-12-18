@@ -23,7 +23,7 @@
  */
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
-import { createTranslator } from "../app/i18n/index.js";
+import { createTranslator } from "../modules/translator/index.js";
 import { HostError } from "../link/hostError.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";

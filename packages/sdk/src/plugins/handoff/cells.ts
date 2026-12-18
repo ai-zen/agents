@@ -190,7 +190,7 @@ export const handoffDefinitionCells: RowCells = {
  * 用声明合并而不是让 `records.ts` import 这里：核心文件不许出现模块名（§9 末句），而客户端读的
  * `row.autoHandoff` 这一格又必须留在类型里。合并让这两条同时成立 —— 谁认领谁自己写上去。
  */
-declare module "../../session/records.js" {
+declare module "../../modules/session/records.js" {
   interface SessionWireCells extends HandoffCells {}
 }
 
@@ -200,7 +200,7 @@ declare module "../../session/records.js" {
  * 写着 `number | undefined`：`undefined` 是「这一颗没装，所以这一条定义上没有这一格」（§4.2 末句）。
  * 写成必在的数字，就等于允许某一处把一个不存在的数拿去判线。
  */
-declare module "../../definition/records.js" {
+declare module "../../modules/definition/records.js" {
   interface DefinitionWireCells {
     readonly handoffThreshold?: number;
   }

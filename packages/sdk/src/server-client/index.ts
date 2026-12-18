@@ -55,4 +55,4 @@ export type { HostFileInfo } from "../server/HostFile.js";
  * 客户端仓那一侧从这一格读到同一串 —— 两处各写一份的话，一边读的是带换行那一份、一边 `trim` 过，
  * 表现出来的就是「一边连得上、一边令牌无效」。
  */
-export { localToken } from "../credential/local.js";
+export { localToken } from "../modules/credential/local.js";

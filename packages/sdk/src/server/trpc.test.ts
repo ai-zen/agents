@@ -16,7 +16,7 @@ import type { Procedure, ProcedureTable } from "../link/Procedures.js";
 import { procedure } from "../link/Procedures.js";
 import { HostError } from "../link/hostError.js";
 import { systemClock } from "../app/ports.js";
-import { Credentials } from "../credential/Credentials.js";
+import { Credentials } from "../modules/credential/Credentials.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { createHostApiRouter, type ConnectionContext, type Handler } from "./trpc.js";
 

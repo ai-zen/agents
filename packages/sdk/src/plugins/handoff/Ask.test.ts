@@ -28,7 +28,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import { formHandlers } from "../../form/procedures.js";
+import { formHandlers } from "../../modules/form/procedures.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { builtinTools } from "../builtin-tools/index.js";

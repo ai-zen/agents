@@ -11,7 +11,7 @@
 import { resolve } from "node:path";
 
 import { stderrLog } from "../app/ports.js";
-import { imageSectionOf } from "../asset/records.js";
+import { imageSectionOf } from "../modules/asset/records.js";
 import { HostError } from "../link/hostError.js";
 import {
   agent,
@@ -61,13 +61,13 @@ import {
   formRouteOf,
   FormAsks,
 } from "./forms.js";
-import type { FormAnswer, FormRequest } from "../form/types.js";
+import type { FormAnswer, FormRequest } from "../modules/form/types.js";
 // 从 `failures.js` 直接取，而不从那条子路径的入口取：入口会把 `hostClient.js`（连带着 `ws` 与
 // `@trpc/client`）拖进 ACP 这一层的模块图，而这一层一次都不碰连接
 import { HostFailure } from "../server-client/failures.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
 import { promptText, type UploadImage } from "./promptText.js";
-import type { SessionView } from "../session/records.js";
+import type { SessionView } from "../modules/session/records.js";
 import type { AcpServices, Versions } from "./services.js";
 import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
@@ -79,7 +79,7 @@ import {
   subagentUpdateOf,
   type AcpSubagentUpdate,
 } from "./subagents.js";
-import type { RowChange } from "../session/Sessions.js";
+import type { RowChange } from "../modules/session/Sessions.js";
 
 const AGENT_NAME = "ai-zen";
 

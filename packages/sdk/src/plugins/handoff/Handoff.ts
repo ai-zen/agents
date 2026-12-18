@@ -37,7 +37,7 @@ import {
 } from "./cells.js";
 import type { HandoffGates, SelfHandoffWatch } from "./Gate.js";
 import { HandoffGate } from "./Gate.js";
-import { type SessionWireRow, sessionWireRowOf } from "../../session/records.js";
+import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/records.js";
 
 /**
  * 这一份服务要的那几格：会话域（现读一行、写一行）与行扩展格的认领表（写完之后按认领抬到顶格）。

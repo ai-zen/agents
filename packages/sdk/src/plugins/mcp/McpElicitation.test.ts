@@ -36,8 +36,8 @@ import {
   seedCatalog,
 } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import { MODEL_FAMILIES } from "../../models/registry.js";
-import type { EndpointModelOptions } from "../../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../../modules/models/registry.js";
+import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { handoff } from "../handoff/index.js";
 import { peerSessions } from "../peer-sessions/index.js";
@@ -46,7 +46,7 @@ import { userTools } from "../user-tools/index.js";
 import { mcpFilePath } from "./discover.js";
 import { mcp, Mcp } from "./index.js";
 import { CallMcpTool } from "./mcpTools.js";
-import { runOneShot } from "../../session/oneShot.js";
+import { runOneShot } from "../../modules/session/oneShot.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 

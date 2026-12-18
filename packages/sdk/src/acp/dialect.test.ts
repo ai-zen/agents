@@ -17,7 +17,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { stderrLog } from "../app/ports.js";
-import { sessionUpdateSchema } from "../session/updates.js";
+import { sessionUpdateSchema } from "../modules/session/updates.js";
 import {
   acpContentOf,
   acpFrameUpdatesOf,

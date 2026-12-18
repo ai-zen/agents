@@ -16,8 +16,8 @@
 import type { WebSocket } from "ws";
 
 import type { App } from "../../app/App.js";
-import { Credentials } from "../../credential/Credentials.js";
-import { ensureLocalToken } from "../../credential/local.js";
+import { Credentials } from "../../modules/credential/Credentials.js";
+import { ensureLocalToken } from "../../modules/credential/local.js";
 import { pathsFor } from "../../host/paths.js";
 import { coreHandlers, coreProcedures } from "../../link/coreProcedures.js";
 import { clearHostFile } from "../../server/HostFile.js";
