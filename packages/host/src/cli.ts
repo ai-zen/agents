@@ -39,9 +39,8 @@ import {
   readOrCreateHostId,
   readRelayKey,
   relayKeyProblem,
-  startRelayLink,
-  type RelayLink,
-} from "@ai-zen/agents-sdk/relay";
+} from "./relay/identity.js";
+import { startRelayLink, type RelayLink } from "./relay/RelayLink.js";
 
 /** 本机实例只监听回环地址；`--public` 或 `--host` 才换 */
 const LOOPBACK = "127.0.0.1";

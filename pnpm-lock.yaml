@@ -58,12 +58,18 @@ importers:
 
   packages/host:
     devDependencies:
+      '@ai-zen/agents-relay':
+        specifier: workspace:^
+        version: link:../relay
       '@ai-zen/agents-sdk':
         specifier: workspace:^
         version: link:../sdk
       '@types/node':
         specifier: ^24.12.2
         version: 24.13.2
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       rimraf:
         specifier: ^6.1.4
         version: 6.1.4
@@ -79,6 +85,9 @@ importers:
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@types/node@24.13.2)(vite@8.3.5(@types/node@24.13.2))
+      ws:
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/relay:
     dependencies:
@@ -116,9 +125,6 @@ importers:
       '@ai-zen/agents-core':
         specifier: workspace:^
         version: link:../core
-      '@ai-zen/agents-relay':
-        specifier: workspace:^
-        version: link:../relay
       '@ai-zen/async-queue':
         specifier: ^1.7.0-alpha.0
         version: 1.7.0-alpha.0

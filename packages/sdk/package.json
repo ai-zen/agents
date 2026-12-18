@@ -26,10 +26,6 @@
       "types": "./dist/server/index.d.ts",
       "default": "./dist/server/index.js"
     },
-    "./relay": {
-      "types": "./dist/relay/index.d.ts",
-      "default": "./dist/relay/index.js"
-    },
     "./package.json": "./package.json"
   },
   "repository": {
@@ -65,7 +61,6 @@
   "license": "MIT",
   "dependencies": {
     "@ai-zen/agents-core": "workspace:^",
-    "@ai-zen/agents-relay": "workspace:^",
     "@agentclientprotocol/sdk": "^2.14.0",
     "@ai-zen/async-queue": "^1.7.0-alpha.0",
     "@ai-zen/node-fetch-event-source": "^2.3.0",

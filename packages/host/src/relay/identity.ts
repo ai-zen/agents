@@ -3,7 +3,7 @@
  * `<数据根>/v2/run/relay.key`）。
  *
  * 两样都**不进 `settings.json`**：那是一份可以贴到别处去的文本，而密钥是凭证（`TRD.md` §18.6）。
- * 落点在 `host/paths.ts`（唯一出处），这里只管怎么读、怎么造：
+ * 落点在 `@ai-zen/agents-sdk` 的 `host/paths.ts`（唯一出处），这里只管怎么读、怎么造：
  *
  * - `hostId`：宿主自己造一次（12 字节随机 → 24 位十六进制，与 `hostIdSchema` 对得住），写下来之后每次都读它。
  *   已有那份不合法就当场抛（不静默重造：换一个 id 等于从那台中转上「换了个人」）。
@@ -38,7 +38,7 @@ function readTrimmed(file: string): string | undefined {
   }
 }
 
-/** 一行一个值，先写临时名再 rename（同 `server/HostFile.ts`：写到一半被杀不留半份） */
+/** 一行一个值，先写临时名再 rename（同 `@ai-zen/agents-sdk` 的 `server/HostFile.ts`：写到一半被杀不留半份） */
 function writeLine(file: string, value: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;

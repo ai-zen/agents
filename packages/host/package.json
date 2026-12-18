@@ -44,13 +44,16 @@
   "author": "LZQCN",
   "license": "MIT",
   "devDependencies": {
+    "@ai-zen/agents-relay": "workspace:^",
     "@ai-zen/agents-sdk": "workspace:^",
     "@types/node": "^24.12.2",
+    "@types/ws": "^8.18.2",
     "rimraf": "^6.1.4",
     "rolldown": "^1.2.16",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "ws": "^8.23.1"
   },
   "files": [
     "dist",

@@ -1,7 +1,7 @@
 /**
  * 中转控制面那一套：三条路径、四种消息、四个时间常量、三个关闭码 —— **只有这一处**。
  *
- * 宿主那一侧（`@ai-zen/agents-sdk/relay`）与中转自己都 import 这一份，所以两边写不漂。
+ * 宿主那一侧（`packages/host/src/relay/`）与中转自己都 import 这一份，所以两边写不漂。
  * 它不是 HostApi 那两张过程表：没有动词、不进 tRPC 路由器、中转一个字节的 tRPC 都不解
  * （见 `.ai-zen/pm-reports/relay-design.md` ②.1）。形状照本仓既有的 zod 口径（`z.object`）。
  *

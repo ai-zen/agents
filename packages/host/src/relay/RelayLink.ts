@@ -3,7 +3,7 @@
  * 数据连接（`/a`），把它交给本机那台路由服务（`Listening.accept`）。
  *
  * 这一层只管与中转的那条链路（控制连接、心跳、退避重连、回拨、顶号那一码就不再拨）；tRPC 的协议、
- * 令牌、令牌闸一格都不在这里 —— 回拨回来的 socket 是交给 `server/ws.ts` 那扇门的，与本地监听同一个门。
+ * 令牌、令牌闸一格都不在这里 —— 回拨回来的 socket 是交给 `@ai-zen/agents-sdk` 的 `server/ws.ts` 那扇门的，与本地监听同一个门。
  *
  * 三件在这一层被判的事：
  * 1. **重连**：控制连接断了就退避着再拨（`min(250·2^n, 5 000)` 乘 0.8~1.2 的抖动）。宿主不能因为中转
@@ -43,7 +43,7 @@ export interface RelayLinkOptions {
   /** 这台是哪一版（进 `hello`，只入中转那一行日志） */
   readonly hostVersion: string;
   /**
-   * 回拨拿到的那条 socket 交给谁：`Listening.accept`（`server/ws.ts` 那扇门）。
+   * 回拨拿到的那条 socket 交给谁：`Listening.accept`（`@ai-zen/agents-sdk` 的 `server/ws.ts` 那扇门）。
    * 这一层不碰 tRPC，只把 socket 递过去。
    */
   readonly accept: (socket: WebSocket) => void;
