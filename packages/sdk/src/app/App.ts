@@ -130,7 +130,7 @@ export interface AppDeps {
    *
    * `TRD.md §12`：它是**默认实现**，与业务隔离 —— 只能在构造时注入，不得直接引用。于是交进来的这一份
    * 就是唯一的来源：播种写它（`config/bootstrap.ts`）、出厂目录那三份与库里的合并（`models/catalog.ts`）、
-   * 偏好那十格的默认从它取（`settings/core.ts`）、恢复出厂换回它（`config/models.ts`、`definition/edits.ts`）。
+   * 偏好那十格的默认从它取（`settings/core.ts`）、恢复出厂换回它（`models/modelWrites.ts`、`definition/edits.ts`）。
    *
    * **必给**（与其余几格一样，只有 `versions` 可选）：SDK 不内置一份「空出厂」顶上 —— 少交这一格是
    * 装配错了，构造那一刻就报（见 `App` 的构造器）。
