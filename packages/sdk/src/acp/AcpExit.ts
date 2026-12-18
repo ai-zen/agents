@@ -12,7 +12,7 @@
  * `App.start()` 会把每个挂上的服务都叫一遍（`app/Modules.ts` 的 `Modules.start`）—— 若由 `start()`
  * 独占 `process.stdin`，`agents-host serve` 那一趟也会顺带读起 ACP 的帧。
  *
- * 两条 stdio 纪律（`TRD.md` §17.1）：stdout 上只有 ACP 帧，日志一律走 stderr（`app.log`）；因此这一层
+ * 两条 stdio 纪律：stdout 上只有 ACP 帧，日志一律走 stderr（`app.log`）；因此这一层
  * 一个字节都不往 stdout 写，写帧的去处由 {@link AcpStdio} 交进来。
  */
 import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
@@ -37,7 +37,6 @@ export interface AcpStdio {
   readonly read: ReadableStream<Uint8Array>;
 }
 
-/** 一条 ACP 连接：`closed` 在它收场时解开（对端关掉 stdin，或者这一端把它拆了） */
 export interface AcpConnection {
   readonly closed: Promise<void>;
   /** 拆这一条：只拆它自己，别的连接与这台 App 都不动 */
@@ -60,8 +59,6 @@ export class AcpExit {
   constructor(private readonly app: App) {}
 
   /**
-   * 在这根 stdio 上接一条 ACP 连接，交回它的那一格 `closed`。
-   *
    * 每一条连接一套自己的 `AcpAgent`（连接里的状态全在它身上：订了哪几段会话、问出去的表单、每一个
    * 工具调用发到哪一档），共享的只有那几个域（`AcpServices`）。因此两条连接互不影响：一条
    * 收场（对端关掉 stdin）它自己从这一格里出去，别的连接与这台 App 都还开着。
@@ -128,7 +125,6 @@ export class AcpExit {
     await Promise.all([...this.connections].map((one) => one.close()));
   }
 
-  /** 一条新连接：只建它、把它记进收尾那一格（`openRemote` 与 `attach` 共用这一处） */
   private connect(io: AcpStdio): Connection {
     if (this.closed) {
       throw new Error("Cannot attach an ACP connection: this exit is already closed with the app");
@@ -145,8 +141,6 @@ export class AcpExit {
 }
 
 /**
- * 一条 stdio 连接：一套 `AcpAgent` 与它自己那条 NDJSON 流。
- *
  * 两条连接各自一份这个对象，因此「拆一条」在这一层就是「叫停这一条的 `AcpAgent`」。
  */
 class Connection implements AcpConnection {
