@@ -96,7 +96,9 @@ export function withMemberAdded(
   }
 
   const comma = commaAfter(text, last.end);
-  const memberIndent = inline(text, root, last) ? `${lineIndentAt(text, root.start)}  ` : lineIndentAt(text, last.start);
+  // 这个成员与对象的花括号在同一行（对象是一行写完的那一种）：缩进按对象那一行算
+  const sameLine = lineStartAt(text, last.start) <= root.start;
+  const memberIndent = sameLine ? `${lineIndentAt(text, root.start)}  ` : lineIndentAt(text, last.start);
   if (comma !== undefined) {
     const at = comma + 1;
     return `${text.slice(0, at)}\n${memberIndent}${written},${text.slice(at)}`;
@@ -148,11 +150,6 @@ function lineStartAt(text: string, index: number): number {
 function lineEndAt(text: string, index: number): number {
   const found = text.indexOf("\n", index);
   return found === -1 ? text.length : found;
-}
-
-/** 这个成员与对象的花括号在同一行（一行写完的那一种） */
-function inline(text: string, root: JsoncNode, member: JsoncMember): boolean {
-  return lineStartAt(text, member.start) <= root.start;
 }
 
 /** 紧跟在这个位置之后的那个逗号（中间只有空白与注释）；没有就是 `undefined` */
