@@ -6,7 +6,10 @@
  * 他多半找不到。三格事实各自都容易写错：留档有没有发生、残骸里那份是不是原样、空库能不能起来。
  *
  * 这里**不测迁移**：没有哪一版旧库是需要搬过来的东西（只有新版与老版两件事，老版那份库的形状与
- * 语义都不在这一版里）。版本号不同一律按「这是另一份东西」处置 —— 留档、建空库、说一声。
+ * 语义都不在这一版里）。**版本号真的不同**一律按「这是另一份东西」处置 —— 留档、建空库、说一声。
+ *
+ * 而**读不出版本**（抛错、表不在、值不是数字）是另一件事：拒开，不归档也不建空库（2026-12-17
+ * 那两次丢库就是「读错也当 0 版去归档」走出来的）；开库那一步的流水落在 `logs/store.log`。
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -155,25 +158,88 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     expect(userVersionOf(file)).toBe(1);
   });
 
-  it("不是 sqlite 的文件：原样搬进残骸（一个字节都不改），新库照样起得来", () => {
+  it("不是 sqlite 的文件：拒开，一个字节不动、不留档（读不出版本就不动它）", () => {
     const dir = tempDir();
     const file = join(dir, "ai-zen.db");
     const garbage = "这不是一份库，是别的东西写进来的";
     writeFileSync(file, garbage, "utf8");
 
-    const store = new SqliteStore(file);
-    try {
-      expect(store.archivedDatabase).toBeDefined();
-      expect(store.sessions.list()).toEqual([]);
-      expect(userVersionOf(file)).not.toBe(0);
-    } finally {
-      store.close();
-    }
+    expect(() => new SqliteStore(file)).toThrowError(/读不出库的形状版本/);
 
-    const kept = archivesIn(dir);
-    expect(kept).toHaveLength(1);
-    // 用户盘上那份原文是唯一能查回东西的地方：搬过去要一个字节都不变
-    expect(readFileSync(join(dir, kept[0] as string), "utf8")).toBe(garbage);
+    // 拒开就是拒开：不归档、不重建、文件原样（那份东西到底是别人的还是写坏了，轮不到我们拍板）
+    expect(archivesIn(dir)).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe(garbage);
+  });
+
+  it("meta 表不在 / 那里不是个数字：也拒开，不当归档处理", () => {
+    for (const breakIt of [
+      (file: string) => {
+        const db = new DatabaseSync(file);
+        try {
+          db.exec("DROP TABLE meta");
+        } finally {
+          db.close();
+        }
+      },
+      (file: string) => {
+        const db = new DatabaseSync(file);
+        try {
+          db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("看山不是山");
+        } finally {
+          db.close();
+        }
+      },
+    ]) {
+      const dir = tempDir();
+      const file = writeStore(dir);
+      breakIt(file);
+      const before = readFileSync(file);
+
+      expect(() => new SqliteStore(file)).toThrowError(/读不出库的形状版本/);
+      expect(archivesIn(dir)).toEqual([]);
+      expect(readFileSync(file).equals(before)).toBe(true);
+    }
+  });
+
+  it("开库流水落盘：一致 / 归档 / 拒开 三档各有一句，且带着当时读到的版本号", () => {
+    const dir = tempDir();
+    const file = writeStore(dir);
+    const logFile = join(dir, "logs", "store.log");
+
+    // 一致
+    const same = new SqliteStore(file);
+    same.close();
+    let text = readFileSync(logFile, "utf8");
+    expect(text).toContain("schema_version=6（这一版要的是 6）");
+    expect(text).toContain("版本一致，照用");
+
+    // 版本不同 → 归档：两句都要记，归档后的名字也在
+    setSchemaVersion(file, 999);
+    const archived = new SqliteStore(file);
+    const kept = archived.archivedDatabase?.archived as string;
+    archived.close();
+    text = readFileSync(logFile, "utf8");
+    expect(text).toContain("schema_version=999（这一版要的是 6）");
+    expect(text).toContain(`归档为 ${kept}`);
+
+    // 拒开那一条（把那格改成不是数字）：流水里要看得见为什么拒
+    const db = new DatabaseSync(file);
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("不是数字");
+    db.close();
+    expect(() => new SqliteStore(file)).toThrowError(/读不出库的形状版本/);
+    text = readFileSync(logFile, "utf8");
+    expect(text).toContain("schema_version 读不出（");
+    expect(text).toContain("拒开：不归档、不重建");
+  });
+
+  it("盘上没有库时也记一句（新建 / 0 字节）：那一趟本来就没历史可留", () => {
+    const dir = tempDir();
+    const file = join(dir, "ai-zen.db");
+    const store = new SqliteStore(file);
+    store.close();
+    expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
+      "盘上没有旧库（文件不在或 0 字节）：按这一版直接建",
+    );
   });
 
   it("0 字节的库：没有历史可留，不留档也不多出残骸，直接起一份空的", () => {

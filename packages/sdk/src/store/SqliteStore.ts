@@ -2,8 +2,8 @@
  * 存储契约的落盘实现：行表一律是「`id` + `payload` 整条 JSON + 需要排序或过滤的那几格生成列」。
  * 关掉进程再开，行还在原处；内存实现那一份重启即丢，差别只在这里。
  */
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
@@ -259,22 +259,73 @@ function userVersionOf(db: DatabaseSync): number {
 }
 
 /**
- * 库里记着的**形状**版本（`meta` 表那一格）：表不在（空库 / 别人的库）也当 0。
+ * 读库里记着的那一格**形状**版本（`meta` 表）。
  *
  * 为何不占 `PRAGMA user_version`：那一格现在记的是「数据的代」（`DATA_GENERATION`，与
  * `app/generation.ts` 同一个数）。两件事挤在一格里，就分不出「这份库不是我们的」与「这份库是
  * 上一版的形状」—— 而这两种要做的处置相反。
+ *
+ * **读不出来与「版本不同」是两件事**（`ok: false` 与 `ok: true`）：前者只能说「这一份我没认出来」
+ * （抛错、表不在、行不在、值不是数），把它当 0 版去归档，就把一次瞬时读错变成了「用户的全部历史
+ * 换个名字、库变空」—— 2026-12-17 那两次事故就是这条路。后者才是「上一版的形状」，那一条才归档。
  */
-function schemaVersionOf(db: DatabaseSync): number {
+type SchemaVersionReading =
+  | { readonly ok: true; readonly version: number }
+  | { readonly ok: false; readonly why: string };
+
+function schemaVersionOf(db: DatabaseSync): SchemaVersionReading {
   try {
     const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(SCHEMA_VERSION_KEY) as
       | { value?: unknown }
       | undefined;
-    const version = Number(row?.value);
-    return Number.isFinite(version) ? version : 0;
+    if (row === undefined) {
+      return { ok: false, why: `meta 表里没有 ${SCHEMA_VERSION_KEY} 这一行` };
+    }
+    const version = Number(row.value);
+    if (!Number.isFinite(version)) {
+      return {
+        ok: false,
+        why: `meta 表里 ${SCHEMA_VERSION_KEY} 的值 ${JSON.stringify(row.value)} 不是数字`,
+      };
+    }
+    return { ok: true, version };
+  } catch (cause) {
+    return { ok: false, why: `读 meta 表时出错：${describeCause(cause)}` };
+  }
+}
+
+/** 一句能落进日志的出错原因（带 name / code，省得到时候只能猜 `database is locked` 是哪一类） */
+function describeCause(cause: unknown): string {
+  if (cause instanceof Error) {
+    const code = (cause as { code?: unknown }).code;
+    return typeof code === "string" || typeof code === "number"
+      ? `${cause.name}(${String(code)}): ${cause.message}`
+      : `${cause.name}: ${cause.message}`;
+  }
+  return String(cause);
+}
+
+/**
+ * 开库那一步的流水：`<库所在目录>/logs/store.log`，只追加。
+ *
+ * 为什么落文件、不只走 `log`（stderr）：这一步是全仓唯一会改用户那份库的地方（换名归档 / 建空库 /
+ * 拒开），事后要能回答「那一刻读到的两个版本是多少、读它有没有抛错、判据怎么走的、改成什么名字了」。
+ * 而 stderr 只活在起这台宿主的那个终端里（`pnpm dev` 是 inherit，终端一关就没了）—— 2026-12-17
+ * 三次归档里后两次连「当时读到的版本是多少」都无处可查。
+ *
+ * 写失败一律吞掉：日志写不进去（权限 / 盘满）不许把开库拖死 —— 它是旁证，不是主事。
+ */
+const STORE_LOG = "store.log";
+
+function appendStoreLog(file: string, lines: readonly string[]): void {
+  if (file === IN_MEMORY) return;
+  try {
+    const target = join(dirname(resolve(file)), "logs", STORE_LOG);
+    mkdirSync(dirname(target), { recursive: true });
+    const at = new Date().toISOString();
+    appendFileSync(target, lines.map((line) => `${at} ${line}\n`).join(""));
   } catch {
-    // `meta` 表不在：不是这一版的库（或者一份空的 sqlite 文件）
-    return 0;
+    // 旁证失败不打断主事
   }
 }
 
@@ -347,20 +398,27 @@ function openSchema(file: string, log: Log): {
 } {
   if (file !== IN_MEMORY) mkdirSync(dirname(resolve(file)), { recursive: true });
   // 打开之前先看盘上那份有没有东西：全新的一份数据根里还没有这个文件，也就没有历史可留
-  const hadBytes = hasBytes(file);
+  const bytes = hasBytes(file) ? statSync(file).size : 0;
+  const hadBytes = bytes > 0;
   let db = new DatabaseSync(file);
   let archived: ArchivedDatabase | undefined;
+  /** 这一次开库的流水：每一条分岔都记一句，末尾一次性落盘（见 `appendStoreLog`） */
+  const ledger: string[] = [`open "${file}"（盘上 ${bytes} 字节）`];
 
   let generation: number | undefined;
   try {
     generation = userVersionOf(db);
-  } catch {
-    // 连 `PRAGMA user_version` 都读不出来：那不是一份库（更像一枚坏文件），一样按旧的处置
+  } catch (cause) {
+    // 连 `PRAGMA user_version` 都读不出来：那不是一份库（更像一枚坏文件）
     generation = undefined;
+    ledger.push(`user_version 读不出：${describeCause(cause)}`);
   }
+  ledger.push(`user_version=${String(generation)}（这一代要的是 ${String(DATA_GENERATION)}）`);
   if (generation !== undefined && generation !== 0 && generation !== DATA_GENERATION) {
     // 另一代的库：**拒开**，不归档也不重建 —— 那份不是我们的数据，改名留档与覆盖都是替别人做的决定
+    ledger.push(`拒开：user_version ${String(generation)} 不是这一代（不归档、不重建）`);
     db.close();
+    appendStoreLog(file, ledger);
     throw new Error(
       `「${file}」里的库不是这一代的：它的 user_version 是 ${String(generation)}，这一代是 ${String(
         DATA_GENERATION,
@@ -368,34 +426,47 @@ function openSchema(file: string, log: Log): {
     );
   }
 
-  let version: number;
-  try {
-    version = schemaVersionOf(db);
-  } catch {
-    version = -1;
-  }
-
-  if (version !== SCHEMA_VERSION) {
-    // 先把边写日志并回主文件，残骸才是一份完整的库（坏到自己都读不出来的那一份就跳过他）
-    try {
-      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } catch {
-      // 读不出来的库本来也 checkpoint 不了：照旧改名留档，能救的是原文，不是它的完整性
-    }
+  if (!hadBytes) {
+    // 盘上那份什么都没有（文件不在 / 0 字节）：没有版本可读、也没有历史可留，直接按这一版建。
+    // 它旁边可能还留着上一位的边写日志 —— 三个一起清，不然新库会看到一段不属于自己的日志。
+    ledger.push("盘上没有旧库（文件不在或 0 字节）：按这一版直接建");
     db.close();
-    if (hadBytes) {
+    removeDatabaseFiles(file);
+    db = new DatabaseSync(file);
+  } else {
+    const reading = schemaVersionOf(db);
+    if (!reading.ok) {
+      // 读不出版本 = 「这一份我没认出来」：**拒开**，不归档也不建空库。
+      // 归档是给「上一版的形状」准备的处置，不能拿它接住一次读错（2026-12-17 那两次丢库就是这条路）
+      ledger.push(`schema_version 读不出（${reading.why}）——拒开：不归档、不重建`);
+      db.close();
+      appendStoreLog(file, ledger);
+      throw new Error(
+        `「${file}」读不出库的形状版本：${reading.why}。这一份原样留着（不归档，也不建空库）` +
+          `—— 先确认它是哪来的，再决定怎么办。`,
+      );
+    }
+    ledger.push(`schema_version=${reading.version}（这一版要的是 ${SCHEMA_VERSION}）`);
+    if (reading.version !== SCHEMA_VERSION) {
+      // 先把边写日志并回主文件，残骸才是一份完整的库（坏到自己都读不出来的那一份就跳过他）
+      try {
+        db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      } catch {
+        // 读不出来的库本来也 checkpoint 不了：照旧改名留档，能救的是原文，不是它的完整性
+      }
+      db.close();
       const kept = archiveDatabase(file);
       archived = { file, archived: kept };
+      ledger.push(`版本不同（${reading.version} ≠ ${SCHEMA_VERSION}）——归档为 ${kept}，建一份空库`);
       // 给开发者那一句：用户在通知域里看见的是同一件事（`databaseArchivedNotice`）
       log.warn(
-        `Cannot use "${file}": database schema version ${version} is not ${SCHEMA_VERSION}; ` +
+        `Cannot use "${file}": database schema version ${reading.version} is not ${SCHEMA_VERSION}; ` +
           `archived as "${kept}" and created an empty one`,
       );
+      db = new DatabaseSync(file);
     } else {
-      // 空文件 / 刚建出来的这一份：没有历史可留，直接重来
-      removeDatabaseFiles(file);
+      ledger.push("版本一致，照用");
     }
-    db = new DatabaseSync(file);
   }
   // 外键默认不生效：这一条不开，删项目不会连带删它名下的会话，那些会话就成了指不到项目的孤儿
   db.exec("PRAGMA foreign_keys = ON");
@@ -409,6 +480,8 @@ function openSchema(file: string, log: Log): {
     `INSERT INTO meta (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
+  ledger.push(`建表与版本完成：user_version=${DATA_GENERATION} schema_version=${SCHEMA_VERSION}`);
+  appendStoreLog(file, ledger);
   return { db, archived };
 }
 
