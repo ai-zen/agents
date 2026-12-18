@@ -10,15 +10,6 @@
  * 为什么不反过来：内核那一份是这一仓的事实来源，宿主内部（历史、排队区、子代理、改判）读的都是
  * 它；按 ACP 的形状再攒一份，那几格（`status` / `tool_calls` / `usage` / `source`…）就得有第二个
  * 地方补回来。所以换算是出口处的一次单向折算：内核原样进，ACP 方言出。
- *
- * 这里折算五处：`user_message` 与 `agent_message` 的正文摆法（本机素材块在那里折成 ACP 的
- * `ImageContent`，字节按素材 id 现取，见 `acpContentOf`）、整消息上那几格工具调用（折成 ACP 的
- * `tool_call_update`，那一份在 `tools.ts`）、`state_update` 上的两格（那一档 ACP 没有对应物的状态
- * `pending` → `_pending`，与 `error`：我们发的是 `{ code: <字符串>, message }`，而 ACP 的
- * `ErrorStopReason.error` 要的是 `code` 为整数的 JSON-RPC error，这两格在 `acpStateUpdateOf` 里）、
- * 以及 `_notice` / `_session` 那两片带下划线前缀的（折成 ACP 的 `notice` 与 `session_info_update`，
- * 那一份在 `notices.ts`）。其余原样：`agent_message_chunk` / `agent_thought_chunk` 本来就是 ACP 的名字与形状，`_` 前缀
- * 的那几个是 ACP 给实现自留的扩展位。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
@@ -31,8 +22,6 @@ import {
 import { acpToolCallUpdatesOf, type AcpToolCallUpdate } from "./tools.js";
 
 /**
- * ACP 正文里的一块：文字，或者一张图。
- *
  * 图那一支就是 ACP 的 `ImageContent`（`{ type: "image", data, mimeType }`）：`data` 是 base64 字节，
  * `mimeType` 是那份字节的类型。两个都是从宿主的素材域现取的（见 {@link acpBlockOf}）—— 这条流里
  * 本来只有素材 id，发一个只带 `assetId` 的 `type: "image"` 出去，它既不是合法的 `ImageContent`、
@@ -115,9 +104,9 @@ export interface AcpStateUpdate {
 /**
  * 这一条更新要不要折：两格各看各的 —— `state` 那一格（ACP 没有对应物的那一档换名字），
  * `error` 那一格（我们发的是 `{ code: <字符串>, message }`，ACP 的 `ErrorStopReason.error` 是
- * JSON-RPC error，`code` 要整数）。两格都不必折的交回 `undefined`，由调用方原样转出去。
+ * JSON-RPC error，`code` 要整数）。
  *
- * 状态那一格：本仓的状态三档是内核那三格（`TRD.md` §11：在跑 / 还有输入没被取走 / 闲），而 ACP 的
+ * 状态那一格：本仓的状态三档是内核那三格（在跑 / 还有输入没被取走 / 闲），而 ACP 的
  * `state_update` 只定义了 `running` / `idle` / `requires_action` / `unknown` 四档。两个对得上：
  * `running` 就是「在跑」、`idle` 就是「闲」；`pending` 对不上 —— 没有一批在跑（所以不是 `running`），
  * 可活也没干完、还压着几句（所以也不是 `idle`）。
@@ -228,7 +217,6 @@ async function acpBlockOf(
     case "image":
       return imageBlockOf(section, bytesOf);
     default:
-      // 出网形状（`image_url` / `file`）与不认得的段都落在这里
       return { type: "text", text: unsendableNote(kindOfSection(section)) };
   }
 }
@@ -277,12 +265,6 @@ function assetNoteOf(section: Record<string, unknown>, why: string): string {
   return noteOf(`${what}，${why}。ACP 的图片块要的是字节，不是素材 id`);
 }
 
-/**
- * 折不成 ACP 块的那一段交回的那句话：说得清「这一段带不了」+ 为什么，读的人据此去查那份内容。
- *
- * 出网形状与形状不对的段那几句里不带素材 id、更不带字节：真有素材可指的那一段走的是
- * `assetNoteOf`。
- */
 function noteOf(why: string): string {
   return `这一份内容这条流带不了：${why}`;
 }
@@ -303,9 +285,6 @@ export interface AcpRawUpdate {
   readonly sessionUpdate: string;
 }
 
-/**
- * 一帧折得出来的那几片更新：消息、工具调用、状态、加上 D7 那两片标准变体（都在这一处交出来）。
- */
 export type AcpUpdate =
   | AcpMessageUpdate
   | AcpStateUpdate
