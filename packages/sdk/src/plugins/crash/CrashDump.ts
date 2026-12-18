@@ -48,7 +48,8 @@ export interface CrashDumpInput {
  */
 export async function writeCrashDump(input: CrashDumpInput, clock: Clock): Promise<string> {
   await mkdir(input.dir, { recursive: true });
-  const file = join(input.dir, `${fileNameOf(input.sessionId)}-${clock.now()}.json`);
+  // 文件名里的会话 id：换掉路径分隔符与非可见字符，不哈希（要能一眼认出是哪一段）
+  const file = join(input.dir, `${input.sessionId.replace(/[^A-Za-z0-9._-]/g, "_")}-${clock.now()}.json`);
   const body = `${JSON.stringify(
     {
       capturedAt: new Date().toISOString(),
@@ -56,29 +57,13 @@ export async function writeCrashDump(input: CrashDumpInput, clock: Clock): Promi
       error: errorOf(input.error),
       messages: input.messages,
     },
-    errorToPlain,
+    // `JSON.stringify` 把 `Error` 折成 `{}`：摊开它（原文、栈与 `AgentError` 自带的那一格码，外加原因链 ——
+    // 真正说明白原因的那一句常常挂在 `cause` 上；只留外层，这份现场就白存了）
+    (_key, value) => (value instanceof Error ? plainError(value) : value),
     2,
   )}\n`;
   await writeFile(file, body, "utf8");
   return file;
-}
-
-/** 文件名里的会话 id：换掉路径分隔符与非可见字符，不哈希（要能一眼认出是哪一段） */
-function fileNameOf(sessionId: string): string {
-  return sessionId.replace(/[^A-Za-z0-9._-]/g, "_");
-}
-
-/**
- * `JSON.stringify` 把 `Error` 折成 `{}`：摊开它，否则文件里最该读的那两格是空的。
- *
- * 摊的是这三样加上原因链：原文、栈（「走到哪一步」），以及 `AgentError` 自带的那一格码。
- * 原因链最要紧 —— `AgentError` 那句话常常只是「流断了」，真正说明白原因的是它 `cause` 上那个带着
- * HTTP 状态与响应体的错误；只留外层一句，这份现场就白存了。
- *
- * 走得到这里的是消息数组里那些错误（每一条失败消息的 `error` 都是 `Error` 实例）。
- */
-function errorToPlain(_key: string, value: unknown): unknown {
-  return value instanceof Error ? plainError(value) : value;
 }
 
 /** 顶格那一格：错误实例摊开，标量原样 */
