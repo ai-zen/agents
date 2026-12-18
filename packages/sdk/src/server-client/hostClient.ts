@@ -14,13 +14,9 @@
  * 的 `reconnect` 与 `handOff`：那条 close 事件里，查询与变更当场失败，订阅被留着重发）。于是
  * 「断了」「正在重连」「宿主已经没了」在 `subscribe()` 那一层长得完全一样 —— 宿主被 SIGKILL 之后
  * 挂着的流既不 `onError` 也不 `onComplete`，一直挂到重连成功为止，而那一次重连永远不会成功（宿主
- * 重启之后端口变了，旧地址上没有人再监听）。旧版客户端把这件事叫 `connection_lost`
- * （`reference/agents/packages/client/src/errors.ts:117`），判据是「断线之后一次调用在
- * `handshakeTimeoutMs` 之内没有成功」（那个数的定义在 `packages/client/src/client.ts:74` 的
- * `DEFAULT_HANDSHAKE_TIMEOUT_MS`，落进字段在 `:105`；判死那一段是 `:187` 的 `probe` 与它里面
- * `:203-217` 那次 race）；这一层手里没有一条可探的调用（探一条就等于往一条死链路上排一条请求，
- * 而它自己也会一直挂着），改判**连接状态离开 `pending` 之后过了多久**（{@link HOST_GONE_AFTER_MS}），
- * 同一个意思、不同的一格。
+ * 重启之后端口变了，旧地址上没有人再监听）。这一层手里没有一条可探的调用（探一条就等于往一条死
+ * 链路上排一条请求，而它自己也会一直挂着），改判**连接状态离开 `pending` 之后过了多久**
+ * （{@link HOST_GONE_AFTER_MS}）。
  *
  * 判死之后做三件事：挂着的每一条流以 `lost` 收场（对端因此收到「这一段看不到了」）、还排着等连接的
  * 调用与订阅当场以 `HostGoneError` 失败、这条窗口上不再往下发新的请求；末了叫一遍 `onGone` 的监听
@@ -52,14 +48,12 @@ export { HostFailure, HostGoneError, isHostGone } from "./failures.js";
 /**
  * 一条流怎么收的场，两态：
  * - `lost`：对端报了一条失败（tRPC 订阅上的 `onError`）把这条流关掉，`cause` 就是那条失败；
- *   宿主没了这一路也落在这一态里（`cause` 是 `HostGoneError`）—— 在这一层它同样是「对端不再往
- *   这一条上发」，分得出来的是 `cause`，不是 `kind`；
+ *   宿主没了这一路也落在这一态里（`cause` 是 `HostGoneError`）—— 分得出来的是 `cause`，不是 `kind`；
  * - `completed`：对端把这条流**正常跑完**（`onComplete`：生成器返回了，没有失败可报）。
  *
  * 两条要分得开：一条订阅的生成器正常返回，在这套代码里只意味着一件事 —— 这一段会话被拆掉了
  * （`packages/sdk/src/session/updates.ts` 的 `sessionUpdates` 只在 `onClosed` 那一支跳出循环），
- * 而失败还要分「这一段不在了」与「路上断了」。上层照这一格说几句不同的话（`agent.ts` 的
- * `streamEnded`），日志里于是说得清是「断了」「宿主没了」还是「正常结束」。
+ * 而失败还要分「这一段不在了」与「路上断了」。
  */
 export type HostStreamEnd =
   { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };
@@ -108,9 +102,7 @@ export interface HostConnection {
    *
    * 这一格是给「重连要不要重新发现」用的（`hostLink.ts`）：没有它，判死这件事只能从某一条流的
    * 收场上看见，而一段会话都没挂的连接上 —— 编辑器刚连上来、还没建会话的那一段 —— 宿主没了外面
-   * 一点都不知道。旧版客户端在这一格上是反过来的：它的调用方在 `connection_lost` 之后重走一遍
-   * `ensureHost`（`reference/agents/packages/client/src/connection.ts:355`），判死的结论来自一次
-   * 探不动的调用（`client.ts:203-217`），这里判死的结论来自断线时长（见文件头）。
+   * 一点都不知道。
    */
   onGone(listener: (cause: HostGoneError) => void): () => void;
   /** 此刻已经判死、还没接回来。`hostLink.ts` 换掉这一条之前靠它确认「旧地址上那台没有自己回来」 */
@@ -129,8 +121,7 @@ export interface HostConnection {
    * `HostFailure` 收到，`server-client/errors.ts` 折成 `connection_lost`），此后这一条上不再往下发新的
    * 请求。重复调用是同一趟。
    *
-   * 那一格中止不是可选的：`socket.close()` 默认先等还没回来的答复，而对端答不答不是这一侧说了算的
-   * —— 少了它，收工这一步自己挂住（`dev-docs/ledger/LESSONS.md` 第 3、4 处）。
+   * 中止那一格不是可选的：少了它收工这一步自己挂住（理由见 `inflight` 那一段）。
    */
   close(): Promise<void>;
 }
@@ -138,13 +129,10 @@ export interface HostConnection {
 /**
  * 把这条路摆成 SDK 那一份 `HostTransport`（`../server-client/hostApi.ts`，同目录那一个）：
  * 三档各有其一，只有 `subscribe` 那一处形状要挪一下 —— 这条路交回的是同步的 {@link HostStream}，
- * 而 SDK 那一格要的是 `Promise<{ stop, settled }>`；收场那一路一格不动（`onEnd` 的语义照旧由这一层
- * 定：对端报错、对端跑完、宿主没了都叫一次，自己 `stop()` 的那一次不叫）。
+ * 而 SDK 那一格要的是 `Promise<{ stop, settled }>`。
  *
  * 为什么不干脆 `implements HostTransport`：差的就是这两处（返回的不是 Promise、`onEnd` 的参数不是
  * 可省的），而这条路是 ACP 那一侧在用的，为了对齐形状去改它的行为与句子不划算。
- * 挪这一下之后，`hostApiOf(hostTransportOf(connection))` 就是一张按过程表派生的调用口 ——
- * 这一层不必知道自己手上是哪一条过程名，客户端也不必知道下面是 ws。
  *
  * 这里会出什么错：`settled` 忘了带过去（交回一个空的那一格），调用方就等不到「对端答复过」，于是把
  * 一条已经挂上的流当成还没挂上、重挂一遍；`stop` 包成新函数而不是转给 `stream.stop()`，重复停就不再
@@ -165,15 +153,9 @@ export function hostTransportOf(connection: HostConnection): HostTransport {
  * 连接断了多久算「宿主不在了」—— **缺省值**，调用方可以从 {@link HostClientOptions.goneAfterMs} 给一个
  * 别的（线上那条路不传，行为就是这个数）。
  *
- * 五秒。旧版那一侧等一次调用等十秒（`reference/agents/packages/client/src/client.ts:74` 的
- * `DEFAULT_HANDSHAKE_TIMEOUT_MS`），那十秒是「拉起宿主 + 一次往返」的预算；这一层要等的只是一条已经
- * 挂着的连接重新立起来，短一半仍有余量 —— 同一端口重新拉起的宿主要一两秒才 listen、才写出发现文件，
- * 五秒里容得下几次重连（见 {@link reconnectDelay}）。再长没有意义：编辑器那边一条死流挂着什么都不会
- * 再来，早一点说「看不到了」比晚一点准要紧。
- *
- * 为什么这一格要能换：判死的判据是「断满这么久」，而**「这么久」是一个判断，不是事实** —— 一条连接
- * 到本机宿主断了多久算没了，与一条跨机器的链路不一样，用例里更是三五秒太长。写死在这里的话，
- * 每一条要演判死的用例都得真等满这五秒，而它们要验的是「断满上界就判死」这件事本身。
+ * 五秒。这一层要等的只是一条已经挂着的连接重新立起来，短一半仍有余量 —— 同一端口重新拉起的宿主要
+ * 一两秒才 listen、才写出发现文件，五秒里容得下几次重连（见 {@link reconnectDelay}）。再长没有意义：
+ * 编辑器那边一条死流挂着什么都不会再来，早一点说「看不到了」比晚一点准要紧。
  */
 const HOST_GONE_AFTER_MS = 5_000;
 
@@ -291,8 +273,7 @@ export async function connectHost(
   } catch (cause) {
     // 这一条 socket 自己会一直重连（{@link reconnectDelay} 的退避封顶一秒），关不掉就把本进程的
     // 事件循环一直撑住：`acp` 失败路径实测的后果是「栈打出来了、退出码是 1、进程不退」，编辑器那边
-    // 看到的是一个挂着不动的进程。旧版同一处也是先收干净再抛（`probe` 失败之后那句 `close()`，
-    // `reference/agents/packages/client/src/client.ts:121-127` 的 `handshake`）。
+    // 看到的是一个挂着不动的进程。
     await socket.close();
     throw cause;
   }
@@ -421,10 +402,10 @@ export async function connectHost(
       /**
        * 收场：摘表、解开 `settled`、把「这一条收场了」交上去。
        *
-       * `onComplete` 走这里，而不是从前那样只 `settle()`：只解开等待的话，一条**正常结束**的流在
-       * 这一层与「什么都没发生」长得一样 —— 上层既不知道它已经结束（`agent.ts` 的 `attach()` 于是
-       * 把一条已经 resolve 的流当成还活着的那一条），也没有人把这件事说出去。这一段被别的路径关掉时
-       * （另一个客户端 `session.close`、宿主换手把它换了）走的正是这条路。
+       * `onComplete` 走这里：只解开等待的话，一条**正常结束**的流在这一层与「什么都没发生」长得
+       * 一样 —— 上层既不知道它已经结束（`agent.ts` 的 `attach()` 于是把一条已经 resolve 的流当成
+       * 还活着的那一条），也没有人把这件事说出去。这一段被别的路径关掉时（另一个客户端
+       * `session.close`、宿主换手把它换了）走的正是这条路。
        *
        * `outcome` 是 `undefined` 只可能是我们自己 `stop()`：那一次收场是这边要的，不往上叫。
        *
@@ -540,11 +521,7 @@ export async function connectHost(
       watch.unsubscribe();
       for (const stream of [...streams]) stream.stop();
       /*
-       * 在飞的那些：先中止，再等 socket。
-       *
-       * 次序不能反 —— `socket.close()` 会先等已经发出去、还没回来的那几条（LESSONS 第 4 处那条判据），
-       * 而答不答不是这一侧说了算的；中止之后每一条当场以 `HostFailure` 失败（上层折成
-       * `connection_lost`），`close()` 等的那一份也就空了。
+       * 在飞的那些：先中止，再等 socket —— 次序不能反（理由见 `inflight` 那一段）。
        */
       inflight.abort();
       // 关的是那一条 socket：重连停在这里
@@ -567,16 +544,12 @@ async function ask(call: () => Promise<unknown>): Promise<unknown> {
  * （`hostCode` / `hostCategory` / `hostDetails`）。
  *
  * 这三格是宿主那一侧填的（`packages/sdk/src/server/trpc.ts` 的 `errorFormatter`），过线的失败一定带着
- * 它们；它们说的是
- * 宿主自己那一套分类与业务码（`not-found` 下面还分 `session-missing` 与 `procedure-missing`），
- * 而业务码只有这里读得到。
+ * 它们；它们说的是宿主自己那一套分类与业务码（`not-found` 下面还分 `session-missing` 与
+ * `procedure-missing`），而业务码只有这里读得到。
  *
  * 不回读 tRPC 自己的码（`cause.shape.code` / `cause.data.code`）：那一格与 `data.hostCategory` 是
  * 同一件事的两种说法 —— 分类按 `CODE_OF_CATEGORY` 映过去，`data.httpStatus` 也跟着它 ——
- * 所以按它分支今天也分得出「会话不在了」与「宿主炸了」。读分类这一格只是省掉一次反向查表：字符串
- * 在这里就是分类本身，而码表那一头还写着 tRPC 自己的名字。
- *（这一句在 `355bb63f` 之前说的不是这样：那时宿主抛的 `HostError` 在 tRPC 边界上被一律收成内部
- * 错误，`shape.code` 恒为内部错误那一档，两件事在那个码上确实分不开。）
+ * 读分类这一格只是省掉一次反向查表：字符串在这里就是分类本身，而码表那一头还写着 tRPC 自己的名字。
  *
  * 连不上、连接断了这一类没有过线的失败原样交回去：它们不是宿主答的，没有分类可挑。
  */
