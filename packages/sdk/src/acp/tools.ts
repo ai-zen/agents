@@ -191,7 +191,6 @@ export class ToolCallStates {
     this.sent.delete(sessionId);
   }
 
-  /** 这一条连接关了（对端走了、stdin 结束了）：所有会话一起清掉 */
   clear(): void {
     this.sent.clear();
   }
