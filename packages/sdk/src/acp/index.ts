@@ -6,10 +6,6 @@
  * 架到 ws 上（`Remote.ts`）；一条 ACP 连接里的方法映射与参数在 `agent.ts`，消息与更新方言的折算在
  * `dialect.ts`，分类 → ACP 的那七个码在 `failures.ts`，`prompt` 的内容块怎么折成那一条投递的
  * `content` 在 `promptText.ts`（整句全是文字时是一句话，夹了图是一组内容段）。
- *
- * 这一层调的是域自己的那几格服务（`services.ts` 的 `AcpServices`：建、叫醒、投、读历史、挂流、
- * 素材上传……）：它不按过程名调，也不 import 某一个出口的控制器 —— 同一件事在 tRPC 那个出口上调的是
- * 同一份。
  */
 export { AcpExit, acpExit } from "./AcpExit.js";
 export type { AcpConnection, AcpStdio } from "./AcpExit.js";
