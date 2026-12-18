@@ -59,7 +59,7 @@ export interface ConnectionContext extends HostApiContext {
 }
 
 /**
- * 令牌在凭证域里查不到时那一句。客户端拿到就上屏（`TRD.md` 附录 A.5），所以是成品句、不是模板。
+ * 令牌在凭证域里查不到时那一句。客户端拿到就上屏，所以是成品句、不是模板。
  *
  * 不区分「没带」「带错了」「已吊销」：客户端对那几种处境的动作是同一个（重新取一次令牌），而把那
  * 一串是什么写进句子，等于把它写进日志。
@@ -80,15 +80,12 @@ export type Handler = (input: never, ctx: HostApiContext) => unknown;
  * 点名了一个没有的过程是 `not-found`，入参过不了 schema 是 `invalid-params`。剩下的经
  * `internalError` 收成 `internal`，栈与原始对象形状因此不出网。
  *
- * **「过程在、而动词不对」这一档今天没有来路，所以这里没有那一支**：tRPC 的路由是一张「路径 → 一条
- * 过程」的表，一条路径只装一个动词（见下面 `createHostApiRouter` 的装表那一段），于是拿 `query` 去调
- * 一条 `mutation` 时它答的是 `NOT_FOUND`（「No "query"-procedure on path …」），不是
- * `METHOD_NOT_SUPPORTED`。要和那一档分开，只能去解它那句英文，或者自己重写一层派发 —— 前者把一句
- * 实现细节当判据，后者为了一个没人报过的分支换掉整个路由。两样都不做：这种调用落在
- * `not-found` / `procedure-missing` 那一档，与「名字不存在」同一句话，客户端拿到的是
- * 「这条路过不去」（它本来就要把入口关掉）。
- * `unsupported` 这个分类本身照旧有来路：实现那一侧自己抛的（今天有三条业务码），映到 tRPC 的码在
- * `CODE_OF_CATEGORY` 里。
+ * **「过程在、而动词不对」这一档今天没有来路，所以这里没有那一支**：tRPC 的路由是一条路径一条过程
+ * （见下面 `createHostApiRouter` 的装表那一段），拿 `query` 去调一条 `mutation` 时它答的是
+ * `NOT_FOUND`（「No "query"-procedure on path …」），不是 `METHOD_NOT_SUPPORTED`。要和那一档分开，
+ * 只能去解它那句英文或者自己重写一层派发 —— 前者把一句实现细节当判据，后者为了一个没人报过的分支
+ * 换掉整个路由。两样都不做：这种调用落在 `not-found` / `procedure-missing` 那一档，客户端拿到的都是
+ * 「这条路过不去」（它本来就要把入口关掉）。`unsupported` 那个分类照旧有来路：实现那一侧自己抛的。
  *
  * 这里会出什么错：全都落进 `internal`，客户端会把「这条路这台宿主没有」与「宿主自己炸了」当成
  * 同一件事 —— 前者该把界面上的入口关掉，后者该报一个 bug。
@@ -133,7 +130,7 @@ const CODE_OF_CATEGORY: Readonly<Record<HostErrorCategory, TRPC_ERROR_CODE_KEY>>
 export interface HostApiRouterOptions {
   readonly procedures: ProcedureTable;
   /**
-   * 插件登记进来的那几张（`app.routes.list()`，`TRD.md` §9）：与核心表合并，重名当场抛。
+   * 插件登记进来的那几张（`app.routes.list()`）：与核心表合并，重名当场抛。
    * 不给就是只有核心表 —— 用例与别人的装配只要那 71 条时不必造一个空数组。
    */
   readonly routes?: readonly ProcedureTable[];
