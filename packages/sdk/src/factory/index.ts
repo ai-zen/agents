@@ -3,7 +3,7 @@
  *
  * 六样东西在这里定一次：端点、文本模型、图片模型、默认 Agent 定义、默认 Sub-Agent 定义、
  * 默认 MCP 配置。它们逐条搬自旧版
- * `reference/agents/packages/sdk/src/config/constants.ts`（订阅读端点与那 19 条模型在同一目录的
+ * `reference/agents/packages/sdk/src/config/constants.ts`（订阅读端点与那 21 条模型在同一目录的
  * `opencode-go.ts`，此处再导一次）—— **id、名字、模型名、地址、能力声明一个都没有改**：
  * 那是产品出厂设置，不是这一层能拍的事。
  *
@@ -89,8 +89,12 @@ const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
 ];
 
 /**
- * 出厂文本模型：OpenAI 三条、智谱四条、DeepSeek 一条（后五条里的四条带 `primary` 与
- * `defaultParams`），加 OpenCode Go 那十九条（`opencode-go.ts`，按官方 `/models` 生成过一遍）。
+ * 出厂文本模型：OpenAI 三条、智谱四条、DeepSeek 两条（这九条里的四条带 `primary` 或
+ * `defaultParams`），加 OpenCode Go 那二十一条（`opencode-go.ts`，按官方 `/models` 生成过一遍）。
+ *
+ * DeepSeek 那两条的三格取自它自己那份 `GET /models`（2026-12-18 取）：`deepseek-flash`（官方名
+ * `DeepSeek-V4.1-Flash`，`client_metadata` 里那个 `1214` 是它当前那一版 —— 12-14）与
+ * `deepseek-v4-pro`（`input_modalities` 只有 text，所以没有 `vision`）。
  *
  * 这份清单是**出厂目录**：库里只放用户自建（与改过）的那几条，列表读口把两份合成一份 —— 出厂这几条
  * 在前（按这里的次序），用户那几条在后（`models/catalog.ts` 的 `merged*`）。改模型名、加档位、
@@ -188,6 +192,17 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     description:
       "DeepSeek flagship (2026-09-10): 552B MoE asymmetric architecture, native multimodal, 1M context",
   },
+  {
+    id: "deepseek-v4-pro",
+    name: "DeepSeek-V4-Pro",
+    endpointId: "deepseek",
+    modelName: "deepseek-v4-pro",
+    family: "deepseek-chat",
+    // 官方 `/models` 上这一条的 `effort.supported_levels` 是 low/high/max（默认 high）；
+    // 同一份响应里的 `api_capabilities.anthropic_messages` 两个都是 `leading-only`
+    // （`deepseek-flash` 那条是 `in-history` / `addition-only`），`input_modalities` 只有 text
+    reasoningLevels: ["low", "high", "max"],
+  },
   ...OPENCODE_GO_MODELS,
 ];
 
@@ -223,7 +238,7 @@ const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
   },
 ];
 
-/** 出厂那一份 `config.json`：四条端点 / 二十七条文本模型 / 三条图片模型 / 各项缺省 */
+/** 出厂那一份 `config.json`：四条端点 / 三十条文本模型 / 三条图片模型 / 各项缺省 */
 const FACTORY_CONFIG: FactoryConfigDocument = {
   endpoints: FACTORY_ENDPOINTS,
   models: FACTORY_MODELS,

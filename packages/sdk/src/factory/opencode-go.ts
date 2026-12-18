@@ -6,24 +6,29 @@
  *
  * ## 它属于出厂清单，不是「可选目录」
  *
- * 这十九条与端点都是出厂 `config.json` 那两份表（`FACTORY_CONFIG.models` / `.endpoints`）的一部分
+ * 这二十一条与端点都是出厂 `config.json` 那两份表（`FACTORY_CONFIG.models` / `.endpoints`）的一部分
  * （在同目录 `index.ts` 里用 `...OPENCODE_GO_MODELS` / `OPENCODE_GO_ENDPOINT` 展开进去），所以它们与其余出厂模型同一条
  * 命运：指向这个端点的模型由发版托管，用户那条同 id 的旧行每启动一次就被换成这里的最新定义。
  * 没有「另一份可选清单」这一层 —— 出厂清单只有一份。
  *
  * ## 只收对话模型，而且只收「当前这套请求形状能跑通」的那些
  *
- * 清单是 `GET /inference/go/v1/models` 的产物（2026-11-24 取，36 条）。这里只留 19 条：
+ * 清单是 `GET /inference/go/v1/models` 的产物（2026-12-18 重取，37 条）。这里只留 21 条：
  *
- * - `type` 不是 `chat` 的 6 条（3 条 `decision`、3 条 `embedding`）不收 —— 本仓的模型表里没有
+ * - `type` 不是 `chat` 的 7 条（4 条 `decision`、3 条 `embedding`）不收 —— 本仓的模型表里没有
  *   `type` 这一格，收进来只会被当成聊天模型选；
- * - 混元 4 条（`hy3`、`hy4`、`hy4-preview`、`hy4-flash-free`）与 mimo 2 条（`mimo-v2.6-flash`、
- *   `mimo-v2.6-pro`）不收；
+ * - 混元 2 条（`hy4`、`hy4-flash`）与 mimo 2 条（`mimo-v2.6-flash`、`mimo-v2.6-pro`）不收；
  * - `gemini-4-argon` 不收：它拒绝 `strict` 本身（原话是 google 不能保证 OpenAI 严格模式的语义），
  *   与工具定义写得合不合规无关；
- * - 环境门槛的 4 条不收：`muse-spark-1.2/1.3-contributor` 与 `beam-free` 在部分地区直接 403
- *   （对应清单里的 `go.limited_regions`），`iceman-contributor-free` 要求先在控制台打开
- *   「允许在请求数据上训练」的开关（对应 `go.training`），否则 400。
+ * - 环境门槛的 4 条不收：`beam-contributor`、`muse-ember-1.1`、`subq-savant-1.4-free` 的
+ *   `go.limited_regions` 是 `true`（带这个标记的上一批 —— `muse-spark-1.2/1.3-contributor`、
+ *   `beam-free` —— 实测在部分地区直接 403），`iceman-contributor-free` 的 `go.training` 是
+ *   `true`：要求先在控制台打开「允许在请求数据上训练」的开关，否则 400。
+ *
+ * 与上一版（2026-11-24）相比，这一次重取有四处动静：上游**新增** `glm-5.4`、`minimax-m4`、
+ * `deepseek-v4.1-flash-fast` 三条（都收了）；`deepseek-v4.1-flash` 换成了 12-14 那一版
+ * （名字里的 1017 → 1214）；上游**已经没有** `kimi-k2.7-code` 了（这里跟着删掉）；
+ * `step-5-preview` 转正成 `step-5`（同一家、同一个窗口，发了正式名）。
  *
  * 判断标准只有一条：拿真的 SDK、真的内置工具集打真端点，能完整跑通工具往返的才收。所以这份清单
  * 是实测结果，不是把 `/models` 抄一遍 —— 收录与版本升级都该照那条标准重跑一遍。
@@ -46,8 +51,9 @@
  *
  * ## 思考档位
  *
- * 档位集合抄自 models.dev 各模型的 `capabilities.reasoning.effort`（OpenCode 自己的目录就按它
- * 生成可选项），请求侧统一写 `reasoning_effort`。几条没挂档位的，理由写在对应那一行旁边。
+ * 档位集合抄自这份响应里的 `capabilities.reasoning.effort`（与 models.dev 上的那份是同一个来源，
+ * OpenCode 自己的目录就按它生成可选项），请求侧统一写 `reasoning_effort`。几条没挂档位的，理由写在
+ * 对应那一行旁边。
  *
  * 更新方式：重新打一次 `/models`，按上面几条重算，并且把「能不能跑通」那一关重过一遍。
  */
@@ -73,11 +79,11 @@ export const OPENCODE_GO_ENDPOINT: FactoryEndpointDocument = {
   providerSessionHeader: "x-opencode-session",
 };
 
-/** 19 条对话模型（清单 36 条里能用的那些，见文件头） */
+/** 21 条对话模型（清单 37 条里能用的那些，见文件头） */
 export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
   {
     id: "opencode-go:deepseek-v4.1-flash",
-    name: "DeepSeek V4.1 Flash 1017",
+    name: "DeepSeek V4.1 Flash 1214",
     endpointId: OPENCODE_GO_ID,
     modelName: "deepseek-v4.1-flash",
     family: "opencode-go-chat",
@@ -88,7 +94,22 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
     maxOutputTokens: 384000,
     vision: true,
     description:
-      "October 17 update of DeepSeek V4.1 Flash with improved reasoning, coding, agentic tasks, and visual understanding",
+      "December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
+  },
+  {
+    id: "opencode-go:deepseek-v4.1-flash-fast",
+    name: "DeepSeek V4.1 Flash 1214 Fast",
+    endpointId: OPENCODE_GO_ID,
+    modelName: "deepseek-v4.1-flash-fast",
+    family: "opencode-go-chat",
+    // 上游这一条写了 `toggle: true`（思考可关），`deepseek-v4.1-flash` 那条没有这个标记 ——
+    // 档位表照样只抄 `effort` 那三格，没给「关」自己编一个取值
+    reasoningLevels: ["low", "high", "max"],
+    contextWindow: 1000000,
+    maxOutputTokens: 384000,
+    vision: true,
+    description:
+      "December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
   },
   {
     id: "opencode-go:deepseek-v4-pro",
@@ -111,6 +132,18 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
     contextWindow: 1000000,
     maxOutputTokens: 131072,
     description: "Flagship GLM model for long-horizon coding, agents, and complex project delivery",
+  },
+  {
+    id: "opencode-go:glm-5.4",
+    name: "GLM-5.4",
+    endpointId: OPENCODE_GO_ID,
+    modelName: "glm-5.4",
+    family: "opencode-go-chat",
+    reasoningLevels: ["low", "high", "max"],
+    contextWindow: 1000000,
+    maxOutputTokens: 131072,
+    vision: true,
+    description: "Multimodal GLM flagship model for coding, agents, and complex project delivery",
   },
   {
     id: "opencode-go:glm-5.3-flash",
@@ -138,28 +171,17 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
       "xAI's frontier model for long-running agents, coding, knowledge work, and visual projects",
   },
   {
-    id: "opencode-go:kimi-k2.7-code",
-    name: "Kimi K2.7 Code",
-    endpointId: OPENCODE_GO_ID,
-    modelName: "kimi-k2.7-code",
-    family: "opencode-go-chat",
-    contextWindow: 262144,
-    maxOutputTokens: 262144,
-    vision: true,
-    description:
-      "Coding-focused Kimi model, stronger on long-horizon repo work with less overthinking",
-  },
-  {
     id: "opencode-go:kimi-k3",
     name: "Kimi K3",
     endpointId: OPENCODE_GO_ID,
     modelName: "kimi-k3",
     family: "opencode-go-chat",
+    reasoningLevels: ["max"],
     contextWindow: 1048576,
     maxOutputTokens: 1048576,
     vision: true,
     description:
-      "Multimodal Kimi model with 1M context and toggleable max-effort thinking for long-horizon agent work",
+      "Multimodal Kimi model with 1M context and always-on thinking for long-horizon agent work",
   },
   {
     id: "opencode-go:kimi-k3.1-pro",
@@ -180,6 +202,7 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
     endpointId: OPENCODE_GO_ID,
     modelName: "minimax-m3",
     family: "opencode-go-chat",
+    // 上游这一条只有 `toggle`（思考可关），没有 `effort` 那几格 —— 档位表因此是空的
     contextWindow: 1000000,
     maxOutputTokens: 131072,
     vision: true,
@@ -191,11 +214,26 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
     endpointId: OPENCODE_GO_ID,
     modelName: "minimax-m3.1-flash",
     family: "opencode-go-chat",
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     contextWindow: 1000000,
-    maxOutputTokens: 512000,
+    maxOutputTokens: 524288,
     vision: true,
     description:
       "Frontier multimodal coding model with 1M context window and tunable thinking depth",
+  },
+  {
+    id: "opencode-go:minimax-m4",
+    name: "MiniMax M4",
+    endpointId: OPENCODE_GO_ID,
+    modelName: "minimax-m4",
+    family: "opencode-go-chat",
+    // 这一条网关也开 `/messages`；`recommended_api` 是 `chat-completions`，所以走 chat 面
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+    contextWindow: 1000000,
+    maxOutputTokens: 262144,
+    vision: true,
+    description:
+      "MiniMax flagship natively multimodal model for long-horizon coding and agentic tasks",
   },
   {
     id: "opencode-go:qwen3.7-plus",
@@ -203,6 +241,7 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
     endpointId: OPENCODE_GO_ID,
     modelName: "qwen3.7-plus",
     family: "opencode-go-chat",
+    // 同上：只有 `toggle` 与一个 `budget`，没有 `effort` 那几格 —— 档位表是空的
     contextWindow: 1000000,
     maxOutputTokens: 65536,
     vision: true,
@@ -252,22 +291,25 @@ export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
     endpointId: OPENCODE_GO_ID,
     modelName: "longcat-2.5",
     family: "opencode-go-chat",
+    // 同上：只有 `toggle`，没有 `effort` 那几格 —— 档位表是空的
     contextWindow: 1000000,
     maxOutputTokens: 262144,
+    vision: true,
     description:
       "Meituan's multimodal reasoning model for long-horizon coding and agent tasks, with visual understanding and a 1M-token context window",
   },
   {
-    id: "opencode-go:step-5-preview",
-    name: "Step 5 Preview",
+    id: "opencode-go:step-5",
+    name: "Step 5",
     endpointId: OPENCODE_GO_ID,
-    modelName: "step-5-preview",
+    modelName: "step-5",
     family: "opencode-go-chat",
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     contextWindow: 1000000,
     maxOutputTokens: 65536,
     vision: true,
     description:
-      "StepFun's next-generation flagship base model for coding and professional knowledge work, with native text, image, and video input and a 1M-token context window",
+      "StepFun's flagship model for agentic work, coding and professional tasks, with native text, image and video input and a 1M-token context window",
   },
   {
     id: "opencode-go:gpt-5.6-luna",

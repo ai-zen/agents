@@ -2,6 +2,18 @@
 
 ### Changed
 
+- **The factory model catalog is re-read from both `/models` responses (2026-12-18).** OpenCode Go
+  went from 36 entries to 37 and the catalog keeps 21 of them: `glm-5.4`, `minimax-m4` and
+  `deepseek-v4.1-flash-fast` are new and in; `kimi-k2.7-code` is gone upstream and is out;
+  `step-5-preview` shipped as `step-5` (same vendor, same 1M/65536 window, so the id follows);
+  `deepseek-v4.1-flash` is the December 14 revision (name `DeepSeek V4.1 Flash 1214`);
+  `minimax-m3.1-flash`'s output limit is 524288 (was 512000); `longcat-2.5` declares `vision`;
+  `kimi-k3` and `minimax-m3.1-flash` now carry the effort levels upstream advertises for them.
+  DeepSeek's own endpoint lists two models: `deepseek-v4-pro` (text-only, `low`/`high`/`max`) joins
+  `deepseek-flash`, taking the factory to 30 text models. Every added or changed row was checked the
+  way `factory/opencode-go.ts` demands — the real SDK, real builtin tool declarations and a live
+  endpoint: one tool call out, its result fed back, a text answer to close (the three new rows, the
+  renamed one, `deepseek-v4-pro`, `deepseek-v4.1-flash`, and the two rows that gained levels).
 - **One waiting slot per form, one de-dup for the handoff question.** `Forms.waiting` is a single
   resolver per form again: only a newly created form (`created: true`) registers one, and a caller
   that arrives on a form somebody else asked for (`created: false`) gets `undefined` instead of that
