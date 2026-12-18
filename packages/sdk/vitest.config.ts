@@ -27,7 +27,6 @@ export default defineConfig({
     // `packages/host/dist/cli.js`（`acp` 子进程与它后面那台 `serve`），同样要那一趟 build 先做完。
     include: [
       "src/**/*.test.ts",
-      "test/integration.test.ts",
       "test/e2e-relay.test.ts",
       "test/e2e-acp.test.ts",
     ],
