@@ -3,42 +3,24 @@
  * `read_mcp_resource`（读一次它的资源），外加任务那两条 —— `get_mcp_task_result`（按任务 id 取回
  * 结果）与 `cancel_mcp_task`（让服务器停掉它）。
  *
- * 前四把是两套：`load_mcp` 交回的清单里列了资源与技能，读它们的那一把就是 `read_mcp_resource` ——
- * 只有清单而没有读的那一把，等于把模型读不到的东西披露给它看。任务那两把与 `call_mcp_tool` 也是一
- * 套：一次调用可能当场回结果、也可能交回一个任务句柄（`McpTaskBridge`），拿到句柄之后总得有路
- * 取结果、有路取消，否则句柄就是一句「你自己等着」的废话。
+ * 前两把与后三把各自成套：`load_mcp` 交回的清单里列了资源与技能，读它们的那一把就是
+ * `read_mcp_resource`，因为只有清单而没有读的那一把，等于把模型读不到的东西披露给它看；一次
+ * `call_mcp_tool` 可能当场回结果、也可能交回一个任务句柄（`McpTaskBridge`），而拿到句柄之后总得有
+ * 路取结果、有路取消，否则句柄就是一句「你自己等着」的废话。
  *
- * 声明、参数、返回形状、长输出那一条、媒体块的处置**全部照旧版** `mcpTools.ts` 搬过来，改动只有
- * 下面这几处，都是「新仓没有那个东西」的差价：
+ * 两处口径：
  *
- * 1. **没有 `CallbackTool`**：这里实现 `Tool`（三个声明格 + 一次 `call`），声明就是模型看见的那三格。
- * 2. **没有 `ToolEnv`**：上限从根上现取（`config.maxToolOutput`，出厂值与旧版同一个 32768 ——
- *    旧版 `mcpTools.ts:266` 那一步 `?? DEFAULT_MAX_TOOL_OUTPUT` 在新仓由 `Config` 自己做）。
- * 3. **媒体不再是 `fileToContentSection()`**（旧版 `:167-195`，那是「上传 Files API 还是内联」的选择）。
- *    新仓的字节只有一条路：进素材域，历史里带 `assetId`，出网那一刻由方言决定发 `file_id` 还是
- *    base64（`models/ChatCompletionsModel.ts:157-180`）。所以图片 → 素材块 `{type:"image", assetId}`；
- *    非图片（音频 / PDF / 其它 blob）没有对应的本机块，仍走旧版那一支 `{type:"file", file_data}` 内联。
- *    旧版「模型看不见图时退化为一句提示」照搬（`:294-303`）：非视觉模型收到 `image_url` 会 4xx。
- * 4. **任务那一片照旧版的语义重做**（旧版 `mcpTaskBridge.ts` / `mcpTaskNotice.ts`，本仓在
- *    `plugins/mcp/McpTaskBridge.ts` / `plugins/mcp/McpTaskNotice.ts`）：一次调用走桥，服务器当场回就还是那个结果，
- *    交回句柄就回一段 JSON 说清「这是任务、id 是多少、用哪把工具带哪两个参数去取」。与旧版的差价
- *    只有一处：通知直接投进本仓的会话域（旧版那一半在宿主里，因为那边的会话表在宿主手上）。
- * 5. **elicitation 接回来了**（`withElicitationOwner` 那一层在旧版 `elicitation.ts`，本仓是
- *    `plugins/mcp/McpElicitation.ts`）：`call_mcp_tool` 与 `read_mcp_resource` 在发请求之前把这一段的
- *    `sessionId` 压到那个 client 的账上，服务器中途发回来的 `elicitation/create` 靠它找到该问哪一段
- *    会话。把这一次调用包进 {@link withElicitationSession} 是这两把工具的事 —— 账开在连接那一层
- *    （一条连接被多段会话共用，见 `McpConnections.ts` 文件头第 1 条），只有发起请求的这一处知道
- *    这一回是谁在飞。
+ * - **`load_mcp` 自己占 `tools` 维一个名字**：被禁的服务器不进它的枚举是一件事，「连这把工具也不给」
+ *   是另一件事，客户端写 `deny: {tools: ["load_mcp"]}` 要的正是后者。所以工具在不在，看这个名字放行
+ *   没有，与「放了几台」无关。`call_mcp_tool`、`read_mcp_resource` 与任务那两把同一条：五把各自一个
+ *   名字，能分别被禁。
+ * - **`call_mcp_tool` / `read_mcp_resource`（以及任务那两把）的白名单是那份放行名单**：因为连接表是
+ *   根上共用的，如果只按「是不是连着」判，那么一段会话连上的服务器就会对另一段会话敞开。
  *
- * 两处「照旧版」值得单独说：
- *
- * - **`load_mcp` 自己占 `tools` 维一个名字**：技能那片定的口径（`skills/SkillSource.ts:11-17`）——
- *   被禁的服务器不进它的枚举是一件事，「连这把工具也不给」是另一件事，客户端写
- *   `deny: {tools: ["load_mcp"]}` 要的正是后者。所以工具在不在看这个名字放行没有，与「放了几台」无关。
- *   `call_mcp_tool` 与 `read_mcp_resource` 同一条：五把各自一个名字，能分别被禁。
- * - **`call_mcp_tool` / `read_mcp_resource` （以及任务那两把）的白名单是那份放行名单**（旧版
- *   `:396-400`、`:494-496`）：连接表是根上共用的，只按「是不是连着」判，会让一段会话连上的服务器
- *   对另一段会话敞开。
+ * elicitation 那一层（{@link withElicitationSession}）：`call_mcp_tool` 与 `read_mcp_resource` 在发
+ * 请求之前把这一段的 `sessionId` 压到那个 client 的账上，于是服务器中途发回来的 `elicitation/create`
+ * 靠它找到该问哪一段会话。账开在连接那一层（一条连接被多段会话共用，见 `McpConnections.ts` 文件头
+ * 第 1 条），因为只有发起请求的这一处知道这一回是谁在飞。
  */
 import type { AgentNS, ModelDeclaration, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
@@ -60,25 +42,25 @@ export const LOAD_MCP_TOOL = "load_mcp";
 /** `call_mcp_tool`：调一台服务器上的工具 */
 export const CALL_MCP_TOOL = "call_mcp_tool";
 
-/** `read_mcp_resource`：读一台服务器上的一个资源（旧版 `mcpTools.ts:496` 的同一个名字） */
+/** `read_mcp_resource`：读一台服务器上的一个资源 */
 export const READ_MCP_RESOURCE_TOOL = "read_mcp_resource";
 
-/** 枚举为空时写在参数说明里的一句（旧版 `mcpTools.ts:20` 原文） */
+/** 枚举为空时写在参数说明里的一句 */
 const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
 
 /**
  * 本域从根上拿的那几格：上限、素材域（媒体字节落在这儿），以及模块容器（连接表从它那儿取）。
  * 三格都是「用时现取」的对象本身，不是它们的快照。
  *
- * 没有 `mcp` 这一格：`App` 不为哪个模块开字段（`TRD.md` §9 末句），连接表按名字取（{@link connectionsOf}）。
+ * 没有 `mcp` 这一格：`App` 不为哪个模块开字段，连接表按名字取（{@link connectionsOf}）。
  */
 export type McpToolDeps = Pick<App, "config" | "settings" | "assets" | "module" | "clock">;
 
 /**
  * 本模块那一份连接表（`app.mcp` 的 `connections`）：**每次用的时候从根上现取**，不抄进工具实例。
  *
- * 装配一次造一把工具，工具活多久不确定，而连接是「按目录一次」的 —— 抄一份进构造参数就有第二份真话，
- * 配置改了、连接断了都不同步（`McpConnections.ts` 文件头最后一段）。取不到只可能是装配错了
+ * 装配一次造一把工具，工具活多久不确定，而连接是「按目录一次」的，所以抄一份进构造参数就有了第二份
+ * 真话：配置改了、连接断了都不同步。取不到只可能是装配错了
  * （工具是这一模块的，服务不在就是说这一颗没装上），`Mcp.of` 会报出来而不是交回 `undefined`。
  */
 function connectionsOf(deps: McpToolDeps): McpConnections {
@@ -111,13 +93,12 @@ export class LoadMcpTool implements Tool {
       input === null || typeof input !== "object" ? {} : (input as Record<string, unknown>);
     const serverName = typeof args.server === "string" ? args.server : "";
     const config = this.servers.find((server) => server.id === serverName);
-    // 白名单先判：不在这个装配放行过的名单里，就算盘上配着也不认（旧版 `:414-418`）
+    // 白名单先判：不在这个装配放行过的名单里，就算盘上配着也不认
     if (config === undefined) return `❌ MCP server "${serverName}" is not configured`;
 
-    // 披露开关：默认交回完整清单；显式传 false 时只建立连接、只交回摘要
     const includeManifest = args.include_manifest !== false;
 
-    // 清单与连接都是现取的：连着就续期复用，没连着就现连（旧版 `:88-100`）
+    // 清单与连接都是现取的：连着就续期复用，没连着就现连
     let manifest = connectionsOf(this.deps).manifestOf(ctx.cwd, serverName);
     if (manifest !== undefined) {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
@@ -150,7 +131,7 @@ export class LoadMcpTool implements Tool {
 }
 
 /**
- * `load_mcp` 的参数表（旧版 `mcpTools.ts:41-80` 的同一份）。
+ * `load_mcp` 的参数表。
  *
  * 有候选项时给枚举；一台都没有时退化成自由文本，并在描述里说清这件事 —— 「没有可连的服务器」
  * 与「你想连的那台没被放行」在模型那儿是两句不同的话。
@@ -189,7 +170,7 @@ function loadParameters(servers: readonly McpConnectable[]): AgentNS.ToolParamet
 /**
  * `call_mcp_tool`：调一台已经连上的服务器上的一把工具。
  *
- * 返回形态（旧版 `:456-484` 的同一份）：只有文本 → 一句字符串；带媒体 → 内容块数组，
+ * 返回形态：只有文本 → 一句字符串；带媒体 → 内容块数组，
  * 按 MCP content 的原始顺序（文本块可能夹在中间）。
  */
 export class CallMcpTool implements Tool {
@@ -220,7 +201,7 @@ export class CallMcpTool implements Tool {
   /** 它把媒体字节落进素材域：那一格不在的宿主上，这把工具装了也跑不动（`view_image` 同一条） */
   readonly requires = "assets";
 
-  /** 权限白名单：这个装配放行过的那几台（连接表是根上共用的，不能只按「连着没有」判） */
+  /** 权限白名单：这个装配放行过的那几台 */
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;
 
@@ -287,11 +268,11 @@ export class CallMcpTool implements Tool {
 }
 
 /**
- * `get_mcp_task_result`：按任务 id 取回结果（旧版 `mcpTools.ts:620-673` 的同一份）。
+ * `get_mcp_task_result`：按任务 id 取回结果。
  *
  * 结果原样交给模型：服务器存下来的就是一次工具调用的结果，与 `call_mcp_tool` 走同一套媒体映射
- * 与输出保护（见 {@link callResultToContent}）。任务还没跑完时这里会等它跑完 —— 这条工具就是
- * 「去拿结果」，没有第二种语义。
+ * 与输出保护（见 {@link callResultToContent}）。如果任务还没跑完，`bridge.getResult` 会等到终态再
+ * 返回 —— 这条工具就是「去拿结果」，没有第二种语义。
  */
 export class GetMcpTaskResultTool implements Tool {
   readonly name = GET_MCP_TASK_RESULT_TOOL;
@@ -315,7 +296,7 @@ export class GetMcpTaskResultTool implements Tool {
   /** 结果里的媒体也走素材域：与 `call_mcp_tool` 同一档 */
   readonly requires = "assets";
 
-  /** 权限白名单：与 `call_mcp_tool` 同一口径 */
+  /** 权限白名单 */
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;
 
@@ -352,7 +333,7 @@ export class GetMcpTaskResultTool implements Tool {
 }
 
 /**
- * `cancel_mcp_task`：让服务器停掉一个已经发起的任务（旧版 `mcpTools.ts:675-720` 的同一份）。
+ * `cancel_mcp_task`：让服务器停掉一个已经发起的任务。
  *
  * 取消能不能成由服务器说了算，发出去之后终态通知照旧会到；这里只把「已经发出去」这件事回给模型，
  * 不假装已经停下来了。
@@ -375,7 +356,7 @@ export class CancelMcpTaskTool implements Tool {
     additionalProperties: false,
   };
 
-  /** 权限白名单：与 `call_mcp_tool` 同一口径 */
+  /** 权限白名单 */
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;
 
@@ -412,11 +393,11 @@ export class CancelMcpTaskTool implements Tool {
 }
 
 /**
- * 把一个工具在清单里声明的那一档交成扩展包认的形状（旧版 `mcpTools.ts:560-585` 的同一份）。
+ * 把一个工具在清单里声明的那一档交成扩展包认的形状。
  *
  * 清单来自 `tools/list`，所以这里问的和服务器说的是同一件事，不必再发一次请求。清单里找不到这把
  * 工具（服务器在两次 `tools/list` 之间加了它）就不给声明：包里没有声明时一律走「当场结果」那一条，
- * 也就是没有任务 —— 这比凭工具名猜一档诚实。
+ * 也就是没有任务，因为凭工具名猜一档会猜错。
  */
 function declarationOf(
   manifest: McpServerManifest | undefined,
@@ -437,7 +418,7 @@ function declarationOf(
 }
 
 /**
- * 拿到任务句柄时回给模型的那段话（旧版 `mcpTools.ts:587-604` 的同一份）。
+ * 拿到任务句柄时回给模型的那段话。
  *
  * 三件事要一次说全，缺一件模型就会在这里等一个不会自己回来的结果：这是个任务而不是结果、任务
  * id 是什么、结果要自己拿哪一条工具去取（带齐两个参数的形状）。最后一句说清终态到了会有话过来，
@@ -457,7 +438,7 @@ function taskHandleText(server: string, taskId: string): string {
 }
 
 /**
- * 任务的一份终态 → 交给模型的内容（旧版 `mcpTools.ts:606-616` 的同一份）。
+ * 任务的一份终态 → 交给模型的内容。
  *
  * `completed` 那一支与 `call_mcp_tool` 当场拿到的结果走同一个函数：同一份结果不该因为它是「过一会儿
  * 取回来的」而换成另一种形状、另一套媒体映射、另一条输出保护。
@@ -473,7 +454,7 @@ async function outcomeToContent(
 }
 
 /**
- * `read_mcp_resource`：读一台已经连上的服务器上的一个资源（旧版 `mcpTools.ts:492-560` 的同一份）。
+ * `read_mcp_resource`：读一台已经连上的服务器上的一个资源。
  *
  * 与 `load_mcp` 是一套：清单里列出的资源与技能，读它们的就是这一把。没有它，清单披露的就是模型
  * 读不到的东西。
@@ -482,8 +463,8 @@ async function outcomeToContent(
  * blob}`，**没有 `type` 判别字段**。收尾与 `call_mcp_tool` 同一条：只有文本 → 一句字符串；带媒体
  * → 内容块数组；超限 → 落盘 `result.txt` + 头尾预览（只是落盘目录按这把工具命名）。
  *
- * 权限与连接口径也照旧版：白名单按这个装配放行过的那几台判（连接表是根上共用的），服务器没连着
- * 就回「先 `load_mcp` 连」—— 这一把自己不连，连是 `load_mcp` 的事。
+ * 权限与连接口径：白名单按这个装配放行过的那几台判（连接表是根上共用的），服务器没连着就回
+ * 「先 `load_mcp` 连」—— 这一把自己不连，连是 `load_mcp` 的事。
  */
 export class ReadMcpResourceTool implements Tool {
   readonly name = READ_MCP_RESOURCE_TOOL;
@@ -501,7 +482,7 @@ export class ReadMcpResourceTool implements Tool {
   /** 资源里的 blob 走媒体那一支（图片进素材域）：与 `call_mcp_tool` 同一档 */
   readonly requires = "assets";
 
-  /** 权限白名单：与 `call_mcp_tool` 同一口径（连接表是根上共用的，不能只按「连着没有」判） */
+  /** 权限白名单 */
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;
 
@@ -552,9 +533,8 @@ export class ReadMcpResourceTool implements Tool {
 /**
  * MCP 的一次 `tools/call` 结果 → 回给模型的内容。
  *
- * 两条路共用它：当场回结果的那一次，与任务跑完之后 `get_mcp_task_result` 取回来的那一份（旧版
- * `mcpTools.ts:606-616` 的 `outcomeToContent` 也是这么分派的）。同一份结果不因为晚到了几轮就换一种
- * 形状、另一套媒体映射、另一条输出保护。
+ * 两条路共用它：当场回结果的那一次，与任务跑完之后 `get_mcp_task_result` 取回来的那一份。同一份
+ * 结果不因为晚到了几轮就换一种形状、另一套媒体映射、另一条输出保护。
  */
 async function callResultToContent(
   raw: unknown,
@@ -579,8 +559,8 @@ interface MediaContext {
   readonly endpoint: ConfigEndpoint | undefined;
   readonly providerSessionId: string | undefined;
   /**
-   * 这一次调用回给模型的正文上限（字符数）：按**调用所在那个目录**那一层读（`TRD.md` §18：项目 → 数据根
-   * → 默认）。一趟调用只读一次，同一次里的两块文本用的是同一个数
+   * 这一次调用回给模型的正文上限（字符数）：按**调用所在那个目录**那一层读（项目 → 数据根 → 默认）。
+   * 一趟调用只读一次，同一次里的两块文本用的是同一个数
    */
   readonly limit: number;
 }
@@ -597,7 +577,6 @@ function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
   };
 }
 
-/** MIME → 文件名后缀（仅用于给那一份字节一个好名字） */
 const EXT_BY_MIME: Readonly<Record<string, string>> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -612,10 +591,9 @@ const EXT_BY_MIME: Readonly<Record<string, string>> = {
  * MCP 的一块字节（base64 字符串）→ 本仓的内容块。
  *
  * 图片：模型看得见图就进素材域、回一个本机素材块（历史里只有 `assetId`，出网那一刻才由方言换成
- * `file_id` 或 base64）；模型看不见图就退化为一句文本提示（旧版 `content-blocks.ts:294-303`）——
- * 非视觉模型收到 `image_url` 会 4xx，那一张图不如换一句话。
+ * `file_id` 或 base64）；模型看不见图就退化为一句文本提示，因为非视觉模型收到 `image_url` 会 4xx。
  *
- * 非图片：没有对应的本机块，按旧版那一支内联成 `file` 块（`{type:"file", file_data:data-url}`）。
+ * 非图片：没有对应的本机块，内联成 `file` 块（`{type:"file", file_data:data-url}`）。
  * 转换失败不丢块：退化为一条文本说明，一次工具调用不该因为媒体问题整条失败。
  */
 async function mediaSection(
@@ -661,7 +639,7 @@ async function mediaSection(
  *
  * 形状不一样：`callTool` 的 content 块带 `type` 判别字段，而资源那边是
  * `{ uri, mimeType?, text }` 或 `{ uri, mimeType?, blob }` —— 没有 `type`。
- * 直接复用 `toMessageSection` 的话，文本资源会掉进 default 分支被 JSON 化（旧版实测踩过）。
+ * 如果直接复用 `toMessageSection`，那么文本资源会掉进 default 分支被 JSON 化。
  */
 async function resourceSection(
   item: unknown,
@@ -752,7 +730,7 @@ interface McpCallOutput {
 }
 
 /**
- * 文本输出保护（保序，旧版 `:262-311` 的同一份）：
+ * 文本输出保护（保序）：
  *
  * - 未超限：原样交回映射后的块数组，不重排、不合并、不丢块；纯文本时退化为一个字符串。
  * - 超限：全部文本落盘为 `result.txt`，只保留一个警告文本块占据原首个文本块的位置，其余文本块
@@ -819,8 +797,8 @@ async function protectCallOutput(
  * 一批已映射好的内容块 → 回给模型的内容：没有内容时退回原始 JSON，否则把文本拼一份送进输出保护
  * （判定用全部文本的字符总数，所以拼接在这里）。
  *
- * `read_mcp_resource` 与 `call_mcp_tool` 共用它（旧版 `mcpTools.ts:340`）：两条路拿到的块形状不同
- * （资源那边没有 `type` 判别字段），拼起来之后的收尾是一样的。`tool` 只用于落盘目录命名。
+ * `read_mcp_resource` 与 `call_mcp_tool` 共用它：两条路拿到的块形状不同（资源那边没有 `type` 判别
+ * 字段），拼起来之后的收尾是一样的。`tool` 只用于落盘目录命名。
  */
 async function contentOf(
   tool: string,
@@ -854,7 +832,7 @@ async function contentOf(
 }
 
 /**
- * 模型给的 `arguments` → 交出去的参数对象（旧版 `:371-392` 的同一份）。
+ * 模型给的 `arguments` → 交出去的参数对象。
  *
  * 严格模式里没法声明「任意键的对象」（每一层对象都要求 `additionalProperties: false`），
  * 所以 MCP 这套参数的入口是一串 JSON 文本，这里把它解开。解不开就把原因交回给模型，
