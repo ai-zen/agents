@@ -16,6 +16,7 @@ import { Sessions } from "../session/Sessions.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import type { Blobs, Store } from "../store/Store.js";
 import { Sources } from "../workspace/Sources.js";
+import { takeAppLock, type AppLock } from "./AppLock.js";
 import { Workspaces } from "../workspace/Workspaces.js";
 import { Modules } from "./Modules.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
@@ -91,6 +92,11 @@ export interface Paths {
    * 有层、层叫什么，由那个域自己说 —— 这一格只负责「用户主目录在哪儿」，不替哪个能力许愿。
    */
   readonly homeDir: string;
+  /**
+   * `<数据根>/v2/run/app.lock`：这一个数据根上此刻那一台 `App` 的独占锁（`app/AppLock.ts`）。
+   * 一个数据根同一时刻只许一台 App 活着，因此那份文件在谁手里，谁就在服务这一份数据根。
+   */
+  readonly appLockFile: string;
 }
 
 /**
@@ -350,6 +356,14 @@ export class App {
    */
   private stopping?: Promise<void>;
 
+  /**
+   * 这一份数据根上那一台 App 的独占锁（`app/AppLock.ts`）：构造那一瞬抢到，收尾那一趟放开。
+   *
+   * 它在构造那一瞬就抢，因为“一个数据根上只许一台 App”对跨进程与对同一个进程里的第二次 `new App`
+   * 是同一句话 —— 抢不到就在这里抛，那一台根根本没造出来。
+   */
+  private readonly appLock: AppLock;
+
   constructor(deps: AppDeps) {
     this.seed = seedOf(deps);
     this.store = deps.store;
@@ -406,6 +420,9 @@ export class App {
     //
     // 这里会出什么错：为了让用例或脚本方便，在这里补一句 `install(某颗)`。那一句会让「这台宿主有哪些
     // 能力」重新变成 sdk 的暗决定，而产品清单上少装一颗也不会有人发现。
+    //
+    // 锁排在最后：那之前任何一步抛了都不该把这一份数据根占着（占着又没人会放开它）。
+    this.appLock = takeAppLock(this.paths, this.log);
   }
 
   /**
@@ -541,8 +558,14 @@ export class App {
    * ② 最后让各模块收自己的尾（理由见 {@link stop} 的第 2 条）。
    */
   private async settle(): Promise<void> {
-    await this.sessions.closeAll();
-    await this.modules.close();
+    try {
+      await this.sessions.closeAll();
+      await this.modules.close();
+    } finally {
+      // 锁在这一趟的最后一格放开，而且写在 `finally` 里：收尾半路抛了也算收尾，不放的话这一份数据根
+      // 要等到下一次有人看见那把陈旧锁才回得来
+      this.appLock.release();
+    }
   }
 
   /**

@@ -210,6 +210,17 @@ export class AcpAgent {
     this.close();
   }
 
+  /**
+   * 这一端把这条连接断掉：`serve()` 那一句随之解开（对端关掉 stdin 走的是另一头，那一条自己就散了）。
+   *
+   * 与 `close()` 不是同一件事：`close()` 清的是这条连接上攒下的那几本账，`serve()` 收场时自己会叫它；
+   * 这里断的是 SDK 手上那条连接（`connection.close()`）—— 不叫它，`serve()` 就一直在等一个不会来的
+   * 结束。
+   */
+  shutdown(): void {
+    this.connection?.close();
+  }
+
   /** 对端走了（或者 stdin 结束了）：逐条退订，活跃表清空 */
   close(): void {
     for (const stream of this.streams.values()) stream.stop();

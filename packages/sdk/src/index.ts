@@ -182,11 +182,11 @@ export { guardHandlers, guardProcedures } from "./plugins/guard/procedures.js";
 /**
  * tRPC/ws 出口那一颗插件（`TRD.md` §9 的 `trpc` 那一行）：`app.trpc` 与这一条 ws 服务一起装、一起消失。
  *
- * 与 `upgrades` 一样是**工厂**：监听地址与端口是命令行旗标的解析结果，`requestShutdown` 是只有宿主
- * 那个进程拿得出来的能力，两样都只能由装它的那一侧交进来。
+ * 插件不带选项：监听地址、端口、中转那三格只有命令行说得出来，它们交给 `app.trpc` 的 `listen()`
+ * （`TrpcListenOptions`）—— 那一趟开不开这扇门，由拿到这根根的那一侧定。
  */
 export { LOOPBACK_ADDRESS, trpcServe } from "./plugins/trpc/index.js";
-export type { RelayDial, TrpcServeOptions } from "./plugins/trpc/index.js";
+export type { RelayDial, TrpcListenOptions } from "./plugins/trpc/index.js";
 export { TrpcServe } from "./plugins/trpc/TrpcServe.js";
 export { crash } from "./plugins/crash/index.js";
 /**

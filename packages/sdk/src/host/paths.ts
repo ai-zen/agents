@@ -61,7 +61,8 @@ export function resolveDataRoot(): string {
 /**
  * 数据根下那几个固定位置，外加用户主目录那一格。全部在 `<数据根>/v2/` 下（见文件头）。
  *
- * `run/` 下那几份各是一个交付口：`host.json` 说这台机器上谁在服务、连哪儿；`token` 给本机客户端一串
+ * `run/` 下那几份各是一个交付口：`app.lock` 说这一份数据根此刻归哪个进程（独占，一个数据根只许一台
+ * App，见 `app/AppLock.ts`）；`host.json` 说这台机器上谁在服务、连哪儿；`token` 给本机客户端一串
  * 能用的凭证明文（本机实例的启动那一趟写它、客户端读它，对外实例不写）；`next-version.json` 说下一拍
  * 该跑哪一版（升级 pin，由 `host.upgrade` 写、由启动方式读）；`relay-id` 与 `relay.key` 是经中转那一路的
  * 路由键与预共享密钥（只给 `--relay` 那一支用；see {@link HostPaths.relayIdFile}）。前三个名字与旧版那三个
@@ -117,6 +118,7 @@ export function pathsFor(dataRoot: string): HostPaths {
     logs: join(mine, "logs"),
     cliDir: join(mine, "cli"),
     hostFile: join(run, "host.json"),
+    appLockFile: join(run, "app.lock"),
     tokenFile: join(run, "token"),
     versionPinFile: join(run, "next-version.json"),
     relayIdFile: join(run, "relay-id"),

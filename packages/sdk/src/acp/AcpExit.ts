@@ -1,20 +1,23 @@
 /**
  * ACP 那个出口：这台 App 在 stdio 上说 ACP v2（JSON-RPC 2.0，一行一条）。
  *
- * 它与 tRPC/ws 那个出口并列，两者都是这台 App 的入口而不是它的主人：`acpExit()` 交给 `App.install`
- * 的是一颗插件，插件在 `install` 里只调用 `app.provide("acp", …)` 登记这个服务，真正的起停在
- * `App.start()` 与 `App.stop()` 的最后一步（`Modules.start` / `Modules.close`）。
+ * 它与 tRPC/ws 那个出口并列，两颗都是这台 App 自己持有的服务而不是它的主人：`acpExit()` 交给
+ * `App.install` 的是一颗插件，插件在 `install` 里只调用 `app.provide("acp", …)` 登记这个服务。
  *
- * 为什么 ACP 那一层不认识这条出口的接线：`AcpAgent` 手里只有 `AcpHost` 那四个方法（按过程名查、改、
- * 订，以及版本号），而这里交给它的是 `hostDispatchOf(app)` —— 同一个进程里那张过程表的调用口。所以
- * ACP 这一趟没有 ws 客户端、不读发现文件、也不写发现文件：它自己就是一台完整的 App。
+ * 为什么 ACP 那一层不认识这条出口的接线：`AcpAgent` 手里只有 `AcpHost` 那三格（按过程名查、改、订），
+ * 而这里交给它的是 `hostDispatchOf(app)` —— 同一个进程里那张过程表的调用口。ACP 这一趟没有 ws
+ * 客户端、不读发现文件、也不写发现文件：它自己就是一台完整的 App。
  *
- * 两条 stdio 纪律（`TRD.md` §17.1）：stdout 上只有 ACP 帧，日志一律走 stderr（`app.log`）；因此这一份
- * 的默认 `io` 用 `process.stdout` 写帧、`process.stdin` 读帧，而一行日志都不往 stdout 写。
+ * 门是 {@link AcpExit.attach} 开的，不是 `start()` 开的：这台 App 上同时挂着两颗出口，而
+ * `App.start()` 会把每个挂上的服务都叫一遍（`app/Modules.ts` 的 `Modules.start`）—— 若由 `start()`
+ * 独占 `process.stdin`，`agents-host serve` 那一趟也会顺带读起 ACP 的帧。
+ *
+ * 两条 stdio 纪律（`TRD.md` §17.1）：stdout 上只有 ACP 帧，日志一律走 stderr（`app.log`）；因此这一层
+ * 一个字节都不往 stdout 写，写帧的去处由 {@link AcpStdio} 交进来。
  */
 import { Readable } from "node:stream";
 
-import { ndJsonStream, type Stream } from "@agentclientprotocol/sdk/experimental/v2";
+import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 
 import type { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
@@ -24,7 +27,7 @@ import { AcpAgent } from "./agent.js";
 /** 这一出口的两头：默认是 `process.stdin` 与 `process.stdout`，用例可以换一对内存流省掉一次真 spawn */
 export interface AcpStdio {
   /**
-   * 写一笔到对端，并且等这一笔真的写出去才交回：stdout 是管道，不等就会在一次大答复上把内存堆起来
+   * 写一笔到对端，并且等这一笔真的写出去才交回：stdout 是管道，不等就会在一次大答复上把帧截断
    * （NDJSON 写的是整帧，对端又读得慢）。
    */
   readonly write: (chunk: Uint8Array) => Promise<void>;
@@ -32,91 +35,114 @@ export interface AcpStdio {
   readonly read: ReadableStream<Uint8Array>;
 }
 
-export interface AcpExitOptions {
-  /** 写一行日志的去处：缺省 `app.log`（`AppDeps.log`，宿主交的是 `stderrLog`） */
-  readonly log?: (line: string) => void;
-  /** 替掉 `process.stdin` / `process.stdout` 的一对内存流 */
-  readonly io?: AcpStdio;
+/** 一条 ACP 连接：`closed` 在它收场时解开（对端关掉 stdin，或者这一端把它拆了） */
+export interface AcpConnection {
+  readonly closed: Promise<void>;
 }
 
 /**
  * 挂在根上的那一个服务：`app.acp`。
  *
- * `start()` 由 `App.start()` 的最后一步叫，`close()` 由 `App.stop()` 的最后一步叫 —— 这与 `upgrades`
- * 那一颗的 `start()` / `close()` 是同一处两个口（`app/Modules.ts` 的 `Modules.start` 与 `Modules.close`）。
+ * 它持着这台 App 上还开着的每一条 ACP 连接，`close()` 由 `App.stop()` 的最后一步叫
+ * （`app/Modules.ts` 的 `Modules.close`）—— 与 `upgrades` 那一颗的 `close()` 是同一个口。每来一条连接
+ * 就 {@link AcpExit.attach} 一次，因此一根 App 上可以同时开着几条，一条收场只拆它自己。
  */
 export class AcpExit {
-  private agent: AcpAgent | undefined;
-  private stream: Stream | undefined;
-  /** 那一条 stdio 连接的整个一生：`agent.serve()` 交回的那一句，stdin 结束时解开 */
-  private serving: Promise<void> | undefined;
+  private readonly connections = new Set<Connection>();
+  private closed = false;
 
-  constructor(
-    private readonly app: App,
-    private readonly options: AcpExitOptions = {},
-  ) {}
+  constructor(private readonly app: App) {}
 
   /**
-   * 把这一台 App 接到 stdio 上。
+   * 在这根 stdio 上接一条 ACP 连接，交回它的那一格 `closed`。
    *
-   * 这里**不 await `agent.serve()`**：`App.start()` 还要继续把控制权交回给调用方（命令行那一层要接着
-   * 等 stdio 结束），因此这一趟只把连接起起来，那一句存在 {@link closed} 上让别人等。
+   * 每一条连接一套自己的 `AcpAgent`（连接里的状态全在它身上：订了哪几段会话、问出去的表单、每一个
+   * 工具调用发到哪一档），共享的只有 `hostDispatchOf(app)` 那一张过程表。因此两条连接互不影响：一条
+   * 收场（对端关掉 stdin）它自己从这一格里出去，别的连接与这台 App 都还开着。
+   *
+   * 这里会出什么错：这台 App 已经收尾了（`close()` 走过）之后再叫会抛 —— 那一刻之后起的连接没人收，
+   * 叫 `App.stop()` 的那一侧也等不到它。
    */
-  async start(): Promise<void> {
-    const dispatch = hostDispatchOf(this.app);
-    const agent = new AcpAgent(dispatch, () => this.app.versions.host);
-    const io = this.options.io ?? processStdio();
+  attach(io: AcpStdio): AcpConnection {
+    if (this.closed) {
+      throw new Error("Cannot attach an ACP connection: this exit is already closed with the app");
+    }
+    const connection = new Connection(this.app, io);
+    this.connections.add(connection);
+    // 一条连接自己收场（对端关掉 stdin）就从这一格里出去：留着它，收尾那一趟会去拆一条已经结束的连接
+    const forget = (): void => {
+      this.connections.delete(connection);
+    };
+    void connection.closed.then(forget, forget);
+    return connection;
+  }
+
+  /**
+   * 收这一个出口：把还开着的每一条连接都拆掉。
+   *
+   * 这是 `App.stop()` 停谁、等谁的答案：停的是这一格里那几条，等的是它们各自的 `serve()` 收场 —— 少了
+   * 这一步，对端没关 stdin 的那一条会让 `App.stop()` 停在一个永远不来的 promise 上。
+   */
+  async close(): Promise<void> {
+    this.closed = true;
+    await Promise.all([...this.connections].map((one) => one.close()));
+  }
+}
+
+/**
+ * 一条 stdio 连接：一套 `AcpAgent` 与它自己那条 NDJSON 流。
+ *
+ * 两条连接各自一份这个对象，因此「拆一条」在这一层就是「叫停这一条的 `AcpAgent`」。
+ */
+class Connection implements AcpConnection {
+  readonly closed: Promise<void>;
+  private readonly agent: AcpAgent;
+
+  constructor(app: App, io: AcpStdio) {
+    this.agent = new AcpAgent(hostDispatchOf(app), () => app.versions.host);
     const stream = ndJsonStream(
       new WritableStream<Uint8Array>({
         write: (chunk) => io.write(chunk),
       }),
       io.read,
     );
-    this.agent = agent;
-    this.stream = stream;
-    this.serving = agent.serve(stream);
-  }
-
-  /** 这一条 stdio 连接的一生：对端关掉 stdin（或者这条流自己收场）时解开 */
-  get closed(): Promise<void> {
-    return this.serving ?? Promise.resolve();
+    this.closed = this.agent.serve(stream);
   }
 
   /**
-   * 停这一个出口。
+   * 拆这一条：叫 SDK 把这条连接关掉，`serve()` 那一句随之解开。
    *
-   * 正常那一趟这里几乎不用做事：对端先关了 stdin，因此 `agent.serve()` 已经返回过。如果这台 App 是被
-   * 别的路径叫停的（不是 stdio 结束），那么 `agent.serve()` 还在等那一条连接 —— 这时把写的这一头关掉，
-   * 对端因此看到这条流结束，等的人也就散了；不关的话 `App.stop()` 会停在一个等不到结果的 promise 上。
+   * 为什么不是关掉写的这一头：`serve()` 等的是 SDK 手上那条连接收场（它读的是另一端），
+   * 写的这一头关了它不知道 —— 对端没关 stdin 时 `App.stop()` 就会停在一个永远不来的 promise 上。
+   *
+   * 那一句的失败不往外抛：收尾是把剩下的连接一条条拆掉，已经自己收场的那一条拆不动，也不该
+   * 让其余几条留在机器上。
    */
   async close(): Promise<void> {
-    const stream = this.stream;
-    this.stream = undefined;
-    if (stream !== undefined) await stream.writable.close().catch(() => undefined);
-    await this.serving?.catch(() => undefined);
+    this.agent.shutdown();
+    await this.closed.catch(() => undefined);
   }
 }
 
 /**
  * 这一颗插件：`app.acp` 与 ACP 出口一起装上、一起消失。
  *
- * 它不注册任何过程（`app.routes.register` 一格都不用它）：ACP 是把已有的过程折成另一套协议说出去，
- * 没有哪一条过程只属于它。
+ * 它不注册任何过程（`app.routes.register` 一格都不用它）：ACP 是把已有的过程折成另一套协议说，没有
+ * 哪一条过程只属于它。
  */
-export function acpExit(options: AcpExitOptions = {}): Plugin {
+export function acpExit(): Plugin {
   return {
     id: "acp",
     install(app: App): void {
-      const service = new AcpExit(app, options);
-      app.provide("acp", () => service);
-      // `install` 只做登记（`App.ts` 的 install 那一段）：起流、读 stdin 都在 `AcpExit.start()` 里，
-      // 因为 `App.start()` 之前装上的东西还不算这台 App 起好了
+      app.provide("acp", () => new AcpExit(app));
+      // `install` 只做登记（`App.ts` 的 install 那一段）：接哪一条 stdio 由 `AcpExit.attach()` 说了算，
+      // 因为在那之前 `App.start()` 还没把设置、配置与定义读进来
     },
   };
 }
 
-/** 默认那一对 stdio：`process.stdout` 写帧、`process.stdin` 读帧 */
-function processStdio(): AcpStdio {
+/** 这一根进程的那一对 stdio：`process.stdout` 写帧、`process.stdin` 读帧 */
+export function processStdio(): AcpStdio {
   return {
     write: (chunk) =>
       new Promise<void>((flushed) => {

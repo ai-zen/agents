@@ -11,7 +11,6 @@
  * 这里会出什么错：把「装配根」也搬进来，命令行就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
  * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
-import type { AcpExit } from "@ai-zen/agents-sdk/acp";
 import { sendToSession } from "./send/send.js";
 import {
   Credentials,
@@ -27,7 +26,6 @@ import {
   type HostPaths,
   type Versions,
 } from "@ai-zen/agents-sdk/host";
-import { isProcessAlive, readHostFile } from "@ai-zen/agents-sdk/server";
 import { relayDialOf, type RelayDial } from "./relay/dial.js";
 import { UsageError } from "./usage.js";
 
@@ -483,10 +481,10 @@ export interface AssembleAt {
    */
   readonly launcher: boolean;
   /**
-   * 这一趟起哪个出口。
+   * 这一趟开哪一扇门。
    *
-   * 因为出口是装在这台 App 上的插件而不是命令层起的一条服务（拆在于 `App.install`），所以「装哪一颗」
-   * 是装配那一侧的决定；命令层只说得清这一趟是哪一个子命令。
+   * 两颗出口（`app.trpc` 与 `app.acp`）是装配那一侧一律装上的，这一格不决定根上有没有它们，只决定
+   * 这一趟把哪一扇门打开 —— 命令层只说得清这一趟是哪一个子命令。
    */
   readonly exit: ExitSelection;
   /**
@@ -502,8 +500,8 @@ export interface AssembleAt {
 }
 
 /**
- * 这一趟要装哪个出口。三支各一格：`serve` 那一趟装 tRPC/ws 出口（监听地址、端口、中转那三格只有命令行
- * 说得出来），`acp` 那一趟装 ACP/stdio 出口（一格选项都不需要），`token` 那一趟一格出口都不装。
+ * 这一趟开哪一扇门。三支各一格：`serve` 那一趟开 ws 门（监听地址、端口、中转那三格只有命令行说得出来），
+ * `acp` 那一趟开 stdio 门（一格选项都不需要），`token` 那一趟一扇都不开。
  */
 export type ExitSelection =
   | {
@@ -516,10 +514,16 @@ export type ExitSelection =
   | { readonly kind: "acp" }
   | { readonly kind: "none" };
 
-/** 装好的根，外加关它那一下：收尾最后一步关的必须是装配时开的那个库 */
+/** 装好的根，外加关它那一下与开这一趟那扇门那一下 */
 export interface AssembledApp {
   readonly app: App;
   readonly closeStore: () => void;
+  /**
+   * 把这一趟的门打开（`TRD.md` §17.1）：`serve` 那一趟是「绑上监听就交回」，`acp` 那一趟是「接上 stdio、
+   * 对端关掉 stdin 时交回」。门开不开、开哪一扇由装配那一侧按 `exit` 定 —— 两颗出口的插件与它们的
+   * 服务是这颗根自己持有的，与这一趟开哪一扇门无关。
+   */
+  readonly openDoor: () => Promise<void>;
 }
 
 /**
@@ -541,8 +545,9 @@ interface Lifetime {
 }
 
 function lifetimeOf(): Lifetime {
-  /** 装配交回来的那一台：`attach` 之前是 `undefined`，而两个 `request*` 只会在服务起来之后才被叫 */
-  let target: AssembledApp | undefined;
+  /** 装配交回来的那一台要收尾的那两样（开门那一格不归它管）：`attach` 之前是 `undefined`，而两个
+   * `request*` 只会在服务起来之后才被叫 */
+  let target: Pick<AssembledApp, "app" | "closeStore"> | undefined;
   let closing: Promise<void> | undefined;
 
   const stop = (): Promise<void> =>
@@ -579,27 +584,19 @@ function lifetimeOf(): Lifetime {
 /**
  * 起来一台宿主，一直服务到收到一次中断信号。
  *
- * 第一件事是问「这台机器上已经有宿主在服务吗」：活着的那一台占着端口与库，本进程再起一台只会两边写
- * 同一份库。那是一个正常结果 —— 报出地址就以 0 收场，端口与发现文件一概不碰；而这一问必须早于
- * `assemble`，否则会先把库开上、把种子文件播种下去，才发现自己什么也不该做。
+ * 这一层只做「起、开门、等、停」：监听与发现文件不由它开 —— 这颗根上装着两颗出口（`app.trpc` 与
+ * `app.acp`），这一趟开哪一扇门由 `exit` 说了算，而把门打开的那一步在装配那一侧（`AssembledApp.openDoor`）。
  *
- * 出口（ws 服务、发现文件、本机令牌、启动五行、中转、`host.shutdown`）不由这一层起：它是装配那一侧按
- * `exit` 装上去的插件，起停落在 `App.start()` 与 `App.stop()` 的最后一步。这一层因此只剩「起、等、停」。
+ * 「这一份数据根上已经有宿主在服务了」不在这里判：那一句话与「同一个进程里第二台」是同一把锁
+ * （`app/AppLock.ts`），判据只有一处 —— 装配那一趟 `new App` 抢不到那把锁就当场抛。
  */
 async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(options.dataRoot);
   // 用法错先于一切（与别的旗标同一个口径：拼错了当场退 2，不先占端口也不先读发现文件）
   const relay = relayDialOf(options, paths);
-  const found = readHostFile(paths.hostFile);
-  if (found !== undefined && isProcessAlive(found.pid)) {
-    writeStderr(
-      `already serving at ${found.url} (pid ${found.pid}, data root: ${found.dataRoot}): nothing to do`,
-    );
-    return 0;
-  }
 
   const lifetime = lifetimeOf();
-  const { app, closeStore } = await deps.assemble({
+  const { app, closeStore, openDoor } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
@@ -611,6 +608,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   lifetime.attach(app, closeStore);
   try {
     await app.start();
+    await openDoor();
     await waitForSignal();
   } finally {
     await lifetime.stop();
@@ -619,17 +617,15 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
 }
 
 /**
- * `acp` 那一支：同样的 `assemble` 与 `start`，只是这一趟装的是 ACP 出口，而它等的是「对端关掉 stdin」
- * 而不是一个中断信号。
+ * `acp` 那一支：同样的 `assemble` 与 `start`，只是这一趟开的是 stdio 那扇门（`openDoor`），而它等的是
+ * 「对端关掉 stdin」而不是一个中断信号。
  *
- * 这一支不自己装根 —— `acpExit()` 是装配那一侧按 `exit` 装上去的，因此命令层只按名字取那一颗服务。
- * 取不到就报错而不是当作等完了：`app.module("acp")` 答 `undefined` 说的是「这一趟没有装 ACP 出口」，
- * 照等下去会以 0 收场，而编辑器那边只看到一条莫名的断开。
+ * 这一支不自己装根 —— 两颗出口是装配那一侧一律装上的，这一层只把这一趟那一扇门打开。
  */
 async function runAcpExit(dataRoot: string, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(dataRoot);
   const lifetime = lifetimeOf();
-  const { app, closeStore } = await deps.assemble({
+  const { app, closeStore, openDoor } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
@@ -641,11 +637,7 @@ async function runAcpExit(dataRoot: string, deps: HostCliDeps): Promise<number> 
   lifetime.attach(app, closeStore);
   try {
     await app.start();
-    const exit = app.module<AcpExit>("acp");
-    if (exit === undefined) {
-      throw new Error('Cannot run "acp": the assembled app installed no ACP exit (app.acp)');
-    }
-    await exit.closed;
+    await openDoor();
   } finally {
     await lifetime.stop();
   }
