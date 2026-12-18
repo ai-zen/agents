@@ -17,10 +17,9 @@ import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
 import {
   HostFailure,
-  type HostLink,
-  type HostStream,
-  type HostStreamEnd,
 } from "../server-client/index.js";
+import type { HostStream, HostStreamEnd } from "../link/stream.js";
+import type { AcpHost } from "./host.js";
 import { AcpAgent } from "./agent.js";
 
 interface Wire {
@@ -312,7 +311,7 @@ function fakeHost(
       return stream;
     },
     version: () => "test",
-  } as unknown as HostLink;
+  } as unknown as AcpHost;
 
   return {
     link,

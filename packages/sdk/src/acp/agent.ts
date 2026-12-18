@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import { stderrLog } from "../app/ports.js";
 import { imageSectionOf } from "../asset/records.js";
 import { coreProcedures } from "../link/coreProcedures.js";
+import { HostError } from "../link/hostError.js";
 import {
   agent,
   methods,
@@ -60,13 +61,9 @@ import {
   FormAsks,
 } from "./forms.js";
 import type { FormAnswer, FormRequest } from "../form/types.js";
-import {
-  HostFailure,
-  isHostGone,
-  type HostLink,
-  type HostStream,
-  type HostStreamEnd,
-} from "../server-client/index.js";
+import { HostFailure, isHostGone } from "../server-client/index.js";
+import type { HostStream, HostStreamEnd } from "../link/stream.js";
+import type { AcpHost } from "./host.js";
 import { promptText, type UploadImage } from "./promptText.js";
 import type { SessionView } from "../session/records.js";
 import { SessionInfos } from "./notices.js";
@@ -149,12 +146,12 @@ export class AcpAgent {
   private readonly torn = new Set<string>();
 
   /**
-   * `host` 是一条**会换 url** 的链接（`hostLink.ts`）：宿主被判死之后它自己重新发现、拉起来再连，
-   * 这一层看到的还是同一份 `HostLink`，所以不用跟着换手里的引用 —— 换的是链接里面那一条 socket。
+   * `host` 是「按过程名调三档动词」的那一个东西（`./host.ts`）：这一层只认那四格，不认对面是进程内
+   * 分发还是一条链接 —— 换的是传进来的那个对象，这一层手里的引用与用法一行不动。
    * `version` 是问出来的而不是记下来的：换上的那一台可能不是同一个版本（升级 pin 那一路）。
    */
   constructor(
-    private readonly host: HostLink,
+    private readonly host: AcpHost,
     /** 宿主自报的版本号：发现文件上那一格，与 `agents-host version` 说的是同一件事 */
     private readonly version: () => string,
   ) {}
@@ -1217,14 +1214,31 @@ function attachFailure(sessionId: string, outcome: HostStreamEnd | undefined): u
 /**
  * 那条失败过线是什么：句子用我们的成品句原样放上去，码按分类一一对上（表在 `failures.ts`）。
  * 已经是 `RequestError` 的（入参、能力那几条）原样交回去，别把码换掉。
+ *
+ * 两种形状都认：`HostFailure`（过线折过一次的，ws 那一路）与 `HostError`（宿主抛的原物，进程内
+ * 那一趟直接拿到它 —— 四格同名同义，折一次只是把同一件事换个名字）。
  */
 function failureOf(cause: unknown, params: unknown): RequestError {
   if (cause instanceof RequestError) return cause;
-  if (!(cause instanceof HostFailure)) {
+  const host = hostFailureIn(cause);
+  if (host === undefined) {
     return failureOfCategory("internal", describe(cause), undefined);
   }
-  const sessionId = sessionIdIn(params) ?? sessionIdIn(cause.details);
-  return failureOfCategory(cause.category, cause.message, sessionId);
+  const sessionId = sessionIdIn(params) ?? sessionIdIn(host.details);
+  return failureOfCategory(host.category, host.message, sessionId);
+}
+
+/** 那一条失败的分类、句子与细节：`HostFailure` 与 `HostError` 各给一份，其余不是（返回 `undefined`） */
+function hostFailureIn(
+  cause: unknown,
+): { category: string | undefined; message: string; details: unknown } | undefined {
+  if (cause instanceof HostFailure) {
+    return { category: cause.category, message: cause.message, details: cause.details };
+  }
+  if (cause instanceof HostError) {
+    return { category: cause.category, message: cause.message, details: cause.details };
+  }
+  return undefined;
 }
 
 /** 某个值里带的那一格会话 id：入参与失败细节都用这一份读法 */
