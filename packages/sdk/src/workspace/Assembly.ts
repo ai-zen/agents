@@ -112,13 +112,6 @@ const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
   subagent: ONE_SHOT_EXCLUDED,
 };
 
-/** 形态在拒因里的那个名字；`human` 那一支一个名字都不摘，走不到这儿 */
-function shapeOfBy(
-  shape: Exclude<AssemblyShape, "human">,
-): "one-shot" | "subagent" | "child-session" {
-  return shape === "child" ? "child-session" : shape;
-}
-
 /**
  * 装一遍。`cwd` 由调用方给（项目行的那一格），来源在根上按注册顺序排开。
  * 这里会出什么错：把 `instantiate` 挪到筛之前，被禁掉的候选也被造一遍，那一次连接与读盘就白花了。
@@ -198,7 +191,12 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       }
 
       if (request.shape !== "human" && EXCLUDED[request.shape].includes(candidate.name)) {
-        report.push({ name: candidate.name, why: "excluded", by: shapeOfBy(request.shape) });
+        // 形态在拒因里的那个名字（`child` 报成 `child-session`）；`human` 那一支一个名字都不摘，走不到这儿
+        report.push({
+          name: candidate.name,
+          why: "excluded",
+          by: request.shape === "child" ? "child-session" : request.shape,
+        });
         continue;
       }
 
