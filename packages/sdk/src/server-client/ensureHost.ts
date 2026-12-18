@@ -148,7 +148,8 @@ async function launchOnce(paths: HostPaths, options: EnsureHostOptions = {}): Pr
   // 盘上那份发现文件可能是上一台留下的（它没走到清文件那一步就没了）：只认 pid 与它不同的那一个。
   // 不认 pid 的话，这一台刚起、发现文件还没写，我们就把上一台那个已经死掉的端口交回去了
   const stale = readHostFile(paths.hostFile)?.pid;
-  throwIfAborted(signal, paths);
+  // 起子进程之前判一次（那时还没有东西可收）：取消不是「宿主起不来」，两者在屏上的下一句话不一样
+  if (signal?.aborted === true) throw cancelledError(paths);
   // 「起哪一份」在这一拍定下来（读 pin），屏幕上那第一行进度说的就是这件事
   onStage?.("resolving");
   const child = await startHost(paths, entry, range, { log, onStage, signal });
@@ -315,15 +316,6 @@ async function waitForHostFile(
     signal?.removeEventListener("abort", onAbort);
     watcher.close();
   }
-}
-
-/**
- * 这一趟已经被取消了：起子进程之前判一次（那时还没有东西可收）。
- *
- * 句子与 {@link cancelledError} 同一句：取消不是「宿主起不来」，两者在屏上的下一句话不一样。
- */
-function throwIfAborted(signal: AbortSignal | undefined, paths: HostPaths): void {
-  if (signal?.aborted === true) throw cancelledError(paths);
 }
 
 /** 取消那一句：说清这一次拉起被中止、宿主没起 */
