@@ -104,7 +104,6 @@ export class HeldFrames {
     return held;
   }
 
-  /** 这一条连接关了：扣着的片跟着一起没了（连接不在了，它们也没有去处） */
   clear(): void {
     this.held.clear();
   }
