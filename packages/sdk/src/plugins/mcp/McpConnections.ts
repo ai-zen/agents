@@ -1,42 +1,35 @@
 /**
  * MCP 的连接：一台服务器在一个目录里只有一条连接，断开、超时、失败都只影响那一台。
  *
- * 这是旧版 `McpConnectionManager` 搬进新架构的那一半 —— 逐条对照过，改动只有三处，其余照搬：
+ * **键是「(目录, 服务器名)」**：连接表挂在根上（这一代没有 Scope），所以名字单独不再是身份 ——
+ * 两个项目各配一台同名的 `github`，它们是两条连接。目录按 `resolve()` 归一（相对路径、结尾斜杠），
+ * 不做 `realpath`：那要多一次 IO，而「同一个目录两种写法」在宿主的调用点里不出现。
  *
- * 1. **键从「服务器名」变成「(目录, 服务器名)」**。旧版是「按目录一个 Scope、Scope 持有一份连接表」
- *    （旧版 `host/src/app.ts:565-572` 的注释与 `scope/plugins/mcp/elicitation.ts:4-11`：「一个工作目录
- *    一份，那段目录下所有会话共用同一台 MCP 连接」），表在 Scope 上、键只有名字；新仓没有 Scope，
- *    表搬到根上，于是名字单独不再是身份 —— 两个项目各配一台同名的 `github`，它们是两条连接。
- *    目录按 `resolve()` 归一（相对路径、结尾斜杠），不做 `realpath`：那要多一次 IO，而「同一个目录
- *    两种写法」在宿主的调用点里不出现。
- * 2. **超时改为常量**。旧版两个超时都是构造入参（`McpConnectionManager.ts:51,60` 的缺省值），
- *    今天没有第二个调用方要改它们，写死在文件里比留一个没人传的参数诚实。
- * 3. **elicitation 接回来了**：连上去声明 `elicitation: { form: {} }` 能力、接住 `elicitation/create`，
- *    把服务器那份 `requestedSchema` 转成宿主那一张表挂在发起这次调用的那段会话下
- *    （{@link McpElicitation}）；任务那一格是反过来的一条：每条连接挂一个 {@link McpTaskBridge}，
- *    清单里的 `execution.taskSupport` 原样带出来（旧版 `McpConnectionManager.ts:299` 同一处）。
- *    声明里只写 `form`：`url` 那一档要「显示域名、征得同意、打开浏览器」，本仓没有那个交互面。
- *    **不做 `versionNegotiation`**：见下一段。
+ * **elicitation**：连上去声明 `elicitation: { form: {} }` 能力、接住 `elicitation/create`，把服务器
+ * 那份 `requestedSchema` 转成宿主那一张表挂在发起这次调用的那段会话下（{@link McpElicitation}）；
+ * 任务那一格是反过来的一条：每条连接挂一个 {@link McpTaskBridge}，清单里的 `execution.taskSupport`
+ * 原样带出来。声明里只写 `form`：`url` 那一档要「显示域名、征得同意、打开浏览器」，本仓没有那个
+ * 交互面。
  *
- * 「不做 `versionNegotiation`」这一句的代价落在 {@link McpConnections.doConnect} 那一行 `new Client`
- * 上：第二参数没给，缺省就是 `versionNegotiation: 'legacy'`（`@modelcontextprotocol/client` 的
- * `DEFAULT_VERSION_NEGOTIATION_MODE`，`dist/public-*.mjs:2180`），于是握手永远是 `initialize` 那一套、
- * `getProtocolEra()` 永远回 `'legacy'`。后果分两种服务器：只讲 2026-07-28 那一代的连不上（它不认
- * `initialize`，回 `-32601`，建连当场失败，连清单都拿不到）；两代都讲的连成 legacy，任务能力那一格
- * 按 2025 那一代的 `capabilities.tasks` 读。现代协议那一档的任务要落到 {@link McpTaskBridge} 的 v2
- * 分支，得先有协商到 modern 的连接，再补包里要的那一格 `rawDispatch` —— 后者 SDK 今天没有口，理由
- * 写在 {@link McpConnections.taskBridgeOf} 的注释里。
+ * **不做 `versionNegotiation`**：{@link McpConnections.doConnect} 那一行 `new Client` 没给第二参数，
+ * 缺省就是 `versionNegotiation: 'legacy'`（`@modelcontextprotocol/client` 的
+ * `DEFAULT_VERSION_NEGOTIATION_MODE`），于是握手永远是 `initialize` 那一套、`getProtocolEra()` 永远
+ * 回 `'legacy'`。后果分两种服务器：只讲 2026-07-28 那一代的连不上（它不认 `initialize`，回
+ * `-32601`，建连当场失败，连清单都拿不到）；两代都讲的连成 legacy，任务能力那一格按 2025 那一代的
+ * `capabilities.tasks` 读。现代协议那一档的任务要落到 {@link McpTaskBridge} 的 v2 分支，得先有协商
+ * 到 modern 的连接，再补包里要的那一格 `rawDispatch` —— 后者 SDK 今天没有口，理由写在
+ * {@link McpConnections.taskBridgeOf} 的注释里。
  *
- * 任务桥为什么按连接挂、并且是**惰性**建：一台连接只有一个 client，而适配器在 client 上是独占的
- * （`ext-tasks/dist/client/sdk-client-adapter.js` 那个 `adaptedClients`），所以桥与连接同生共死 ——
- * 断连、运行期掉线、空闲超时三条收尾都要 `close()` 掉它。建连时就建则会把「这台服务器能不能走
- * 任务」变成「能不能连上」的一部分：适配器在某些服务器上会当场抛（比如现代协议那一档要
- * `rawDispatch`，本仓没给），那时这台服务器的每一把工具都调不动了。惰性建 + 见错降级（见
- * {@link McpConnections.taskBridgeOf}）让那种服务器照旧按「当场结果」那一条路走。
+ * **任务桥按连接挂、并且惰性建**：一台连接只有一个 client，而适配器在 client 上是独占的
+ * （`ext-tasks` 那个 `adaptedClients`），所以桥与连接同生共死 —— 断连、运行期掉线、空闲超时三条
+ * 收尾都要 `close()` 掉它。建连时就建则会把「这台服务器能不能走任务」变成「能不能连上」的一部分：
+ * 适配器在某些服务器上会当场抛（比如现代协议那一档要 `rawDispatch`，本仓没给），那时这台服务器的
+ * 每一把工具都调不动了。惰性建 + 见错降级（见 {@link McpConnections.taskBridgeOf}）让那种服务器照旧
+ * 按「当场结果」那一条路走。
  *
- * 三件事照旧版：**建连失败把原错误抛给调用方**（重试策略不在这一层，旧版 `:36-37`）；
- * **同一条连接不许建两份**（并发的那一次挂在前一次那个 promise 上，旧版 `:127-135`）；
- * **建连超时**（旧版 `:44-51`：没有上限时配错的 SSE / HTTP 端点会让 `load_mcp` 永久挂起）。
+ * 三条判据：**建连失败把原错误抛给调用方**（重试策略不在这一层）；**同一条连接不许建两份**（并发
+ * 的那一次挂在前一次那个 promise 上）；**建连超时**（没有上限时配错的 SSE / HTTP 端点会让 `load_mcp`
+ * 永久挂起）。
  *
  * 这里会出什么错：把连接或清单挂到工具实例、来源对象的构造参数上。装配一次造一把工具，工具活多久
  * 不确定，而连接是「按目录一次」的 —— 抄一份进去就有第二份真话，配置改了、连接断了都不同步。
@@ -60,19 +53,18 @@ import { McpTaskBridge } from "./McpTaskBridge.js";
 import { createSessionNoticePort } from "./McpTaskNotice.js";
 import type { McpConnectable, McpTransport } from "./records.js";
 
-/** 出网时对外自称的名字（旧版 `shared/clientInfo.ts:12-13`）；版本取这台宿主编进来的那一个 */
+/** 出网时对外自称的名字；版本取这台宿主编进来的那一个 */
 const CLIENT_NAME = "ai-zen-agents";
 
-/** 一台连接的状态（旧版 `types/index.ts:382` 的同一组） */
+/** 一台连接的状态 */
 export type McpConnectionState = "disconnected" | "connecting" | "connected" | "error";
 
 /**
  * 建连超时的那一个失败。
  *
  * 它带着自己的名字，是因为 {@link McpConnections.withConnectTimeout} 要判「这一次是超时还是别的失败」
- * —— 超时那一路要把建到一半的连接收掉，别的失败由调用方自己处置。判据不能压在句子内容上：
- * 句子是会改的（这一版刚从英文换成中文），改一次就把「收掉半成品」这条行为悄悄改坏了，而没有任何
- * 一条用例会红。
+ * —— 超时那一路要把建到一半的连接收掉，别的失败由调用方自己处置。判据不能压在句子内容上：句子是
+ * 会改的，改一次就把「收掉半成品」这条行为悄悄改坏了，而没有任何一条用例会红。
  */
 class McpConnectTimeoutError extends Error {
   constructor(message: string) {
@@ -82,7 +74,7 @@ class McpConnectTimeoutError extends Error {
 }
 
 /**
- * 建连超时（毫秒，旧版 `McpConnectionManager.ts:51` 的同一个数）。
+ * 建连超时（毫秒）。
  *
  * 没有上限时，配错的 SSE / HTTP 端点会让 `load_mcp` 永久挂起（SSE 在服务端不发响应头时尤其如此，
  * fetch 只对建链有兜底，对「连上了但永不回话」没有）。到点即断开并抛错。
@@ -90,7 +82,7 @@ class McpConnectTimeoutError extends Error {
 const CONNECT_TIMEOUT_MS = 60_000;
 
 /**
- * 空闲超时（毫秒，旧版 `McpConnectionManager.ts:60-64` 的同一张表）：stdio 起的是子进程，留久一点；
+ * 空闲超时（毫秒）：stdio 起的是子进程，留久一点；
  * HTTP / SSE 那边多一点是别人的连接，收得紧一些。到点断开，下一次用时重建（懒连）。
  */
 const IDLE_TIMEOUT_MS: Readonly<Record<McpTransport, number>> = {
@@ -102,8 +94,8 @@ const IDLE_TIMEOUT_MS: Readonly<Record<McpTransport, number>> = {
 /**
  * 清单里的一把工具：`tools/list` 那三格，外加任务那一格。
  *
- * `execution.taskSupport` 是这次调用要不要提议成任务的唯一依据（旧版 `types/index.ts:462-467` 的
- * 同一格）：服务器没声明就是「没声明」，不填一个最像的值 —— `forbidden` 与「什么都没说」在桥那一侧
+ * `execution.taskSupport` 是这次调用要不要提议成任务的唯一依据：服务器没声明就是「没声明」，不填一个
+ * 最像的值 —— `forbidden` 与「什么都没说」在桥那一侧
  * 是同一条路（不提议），但清单是给人看的事实，替服务器说话就是把话说错了。
  */
 export interface McpToolDef {
@@ -124,7 +116,7 @@ export interface McpResourceDef {
 }
 
 /**
- * 清单里的一个技能（MCP Skills 扩展，旧版 `types/index.ts:440-449` 的同一份）。
+ * 清单里的一个技能（MCP Skills 扩展）。
  *
  * `resources` 原样带着：技能的内容仍走 `resources/read`，附属文件的 uri 必须一起交出去 ——
  * 模型读到正文里的 `references/x.md`，要拿它换成一条真正能读的 uri。
@@ -143,9 +135,9 @@ export interface McpSkillFileDef {
 }
 
 /**
- * 一台服务器连上之后交出来的清单（旧版 `types/index.ts:424-430`）。
+ * 一台服务器连上之后交出来的清单。
  *
- * 没有 `prompts`：旧版收它、`load_mcp` 从不回报它，收一份用不上的东西只是给「清单」多加一格。
+ * 没有 `prompts`：`load_mcp` 从不回报它，收一份用不上的东西只是给「清单」多加一格。
  */
 export interface McpServerManifest {
   readonly tools: readonly McpToolDef[];
@@ -209,7 +201,7 @@ export class McpConnections {
     return this.entries.get(keyOf(cwd, name))?.state ?? "disconnected";
   }
 
-  /** 连着的清单；没连着、或者断了之后就是空 —— 清单与连接同生共死（旧版 `:478-508`） */
+  /** 连着的清单；没连着、或者断了之后就是空 —— 清单与连接同生共死 */
   manifestOf(cwd: string, name: string): McpServerManifest | undefined {
     const entry = this.entries.get(keyOf(cwd, name));
     if (entry === undefined || entry.state !== "connected") return undefined;
@@ -226,23 +218,21 @@ export class McpConnections {
   /**
    * 这一条连接上的任务桥；没连着、或者这一条连接担不起任务时就是 `undefined`。
    *
-   * 惰性建的：第一次有人要它的时候才把适配器套到 client 上（理由见文件头第 3 条）。
+   * 惰性建的：第一次有人要它的时候才把适配器套到 client 上（理由见文件头）。
    *
    * 建不起来时留一行并交回 `undefined`，**不往上抛**：适配器只在「现代协议那一代 + 服务器声明了
-   * `io.modelcontextprotocol/tasks` 扩展」这一格上要 `rawDispatch` 与 `v2RequestFraming` 两格
-   * （`ext-tasks/dist/client/sdk-client-adapter.js:257-259` 的 `TypeError`），本仓给不出来。
+   * `io.modelcontextprotocol/tasks` 扩展」这一格上要 `rawDispatch` 与 `v2RequestFraming` 两格，
+   * 本仓给不出来。
    * 给不出来的原因在 SDK 那一侧：`@modelcontextprotocol/client` 只有 `request()` 一条发请求的口，
    * 它把每一份应答先交给「协商出来那一代」的编解码器，现代那一代对 `resultType: "task"` 当场判成
-   * `Unsupported result type 'task'`（`dist/src-*.mjs:3991-3997` 的 `decodeResult`），原始 result
+   * `Unsupported result type 'task'`，原始 result
    * 一步都到不了调用方；`tasks/get` 这种 `resultType: "complete"` 的应答过得了，`tools/call` 交回
    * 任务句柄的那一份过不了。绕开它就得自己发 JSON-RPC 并自己对上 id，那是一条没有 SDK 参与的通道，
    * 这一层不做。
    *
-   * 这一格今天其实走不到：这条连接的握手停在 2025 那一代（见文件头第 3 条），而包判 v2 的判据是
-   * `client.getProtocolEra() === 'modern'`（`sdk-client-adapter.js:27-40` 的
-   * `clientTaskCapabilities`），所以生成档只可能是 `v1`（服务器声明了 `capabilities.tasks`）或者
-   * `none`。这行日志留在这儿，是为了将来那一档真到位时失败点不再静默 —— 到那天它说的就是「这一刻
-   * 断在哪」。
+   * 这一格今天走不到：这条连接的握手停在 2025 那一代（见文件头），而包里判 v2 的判据是
+   * `client.getProtocolEra() === 'modern'`，所以生成的档只可能是 `v1`（服务器声明了
+   * `capabilities.tasks`）或者 `none`。这一行日志留着，是为了将来那一档到位时失败点不再静默。
    *
    * 交回 `undefined` 的后果是 `call_mcp_tool` 走「当场结果」那一条老路 —— 慢调用仍会卡住会话，
    * 但那台服务器的工具至少还能用。
@@ -277,7 +267,7 @@ export class McpConnections {
   }
 
   /**
-   * 续期：一次真正用到了这条连接，空闲超时就该从这一刻重新算（旧版 `:510-515`）。
+   * 续期：一次真正用到了这条连接，空闲超时就该从这一刻重新算。
    */
   touch(cwd: string, name: string): void {
     const entry = this.entries.get(keyOf(cwd, name));
@@ -290,7 +280,7 @@ export class McpConnections {
    * 连上这台服务器，交回它的清单。已经连着就续期并交回原来那份（不重连、不重拉清单）；
    * 正在连就等那一次 —— **同一条连接不许被两个调用方各建一份**。
    *
-   * 失败时把原错误抛给调用方（旧版 `:36-37`）：哪些错值得重试只有调用方知道，这一层不替它猜。
+   * 失败时把原错误抛给调用方：哪些错值得重试只有调用方知道，这一层不替它猜。
    */
   async connect(cwd: string, server: McpConnectable): Promise<McpServerManifest> {
     const key = keyOf(cwd, server.id);
@@ -377,7 +367,7 @@ export class McpConnections {
     await this.disconnectKey(keyOf(cwd, name));
   }
 
-  /** 全断：模块服务那一格 `close()` 做的事（旧版 `McpScopePlugin.dispose()` → `disconnectAll()`） */
+  /** 全断：模块服务那一格 `close()` 做的事 */
   async disconnectAll(): Promise<void> {
     await Promise.all([...this.entries.keys()].map((key) => this.disconnectKey(key)));
   }
@@ -386,7 +376,7 @@ export class McpConnections {
     const entry = this.entries.get(key);
     if (entry === undefined || entry.state === "disconnected") return;
 
-    // `cancelled` 留着：建连中的 await 回来之后要据此放弃写入（旧版 `:484-486`）
+    // `cancelled` 留着：建连中的 await 回来之后要据此放弃写入
     entry.cancelled = true;
     this.clearIdle(entry);
     // 桥在 client 之前收：适配器挂在 client 上，client 先关掉的话它那几格回调就指着一条死连接
@@ -401,7 +391,7 @@ export class McpConnections {
     entry.idleTimer = undefined;
   }
 
-  /** 给建连套上超时：到点即断开并清掉半成品状态（旧版 `:168-200`） */
+  /** 给建连套上超时：到点即断开并清掉半成品状态 */
   private async withConnectTimeout(
     entry: ConnectionEntry,
     pending: Promise<void>,
@@ -438,17 +428,16 @@ export class McpConnections {
   /**
    * 真的建一条：建链、按服务器声明的能力问清单、挂断线回调、落账。
    *
-   * 只问服务器自己声明了的（旧版 `:275-330`）：没声明 `tools` 就不发 `tools/list`，
-   * 少发一个服务器不认的请求，就少一次「它回了 Method not found」。
+   * 只问服务器自己声明了的：没声明 `tools` 就不发 `tools/list`，少发一个服务器不认的请求，就少一次
+   * 「它回了 Method not found」。
    */
   private async doConnect(entry: ConnectionEntry, server: McpConnectable): Promise<void> {
     const transport = this.createTransport(server);
     const client = new Client(
       { name: CLIENT_NAME, version: this.app.versions.sdk },
       // 声明的能力就是「服务器可以在调用中途问用户一张表」。只声明 `form`：`url` 那一档要
-      // 「显示域名 + 征得同意 + 打开浏览器」，本仓没有那个交互面（旧版
-      // `McpConnectionManager.ts:211` 同一句）。第二参数只给这一格，`versionNegotiation` 仍是缺省的
-      // `'legacy'`（见文件头第 3 条）
+      // 「显示域名 + 征得同意 + 打开浏览器」，本仓没有那个交互面。第二参数只给这一格，
+      // `versionNegotiation` 仍是缺省的 `'legacy'`（见文件头）
       { capabilities: { elicitation: { form: {} } } },
     );
 
@@ -470,8 +459,8 @@ export class McpConnections {
       try {
         const listed = await client.listTools();
         for (const tool of listed.tools ?? []) {
-          // `execution.taskSupport` 原样带出来：桥据此决定这次调用提不提议成任务（旧版
-          // `McpConnectionManager.ts:299`）。服务器没声明这一格就是没声明，不补一个 `forbidden`
+          // `execution.taskSupport` 原样带出来：桥据此决定这次调用提不提议成任务。服务器没声明这一格
+          // 就是没声明，不补一个 `forbidden`
           const taskSupport = tool.execution?.taskSupport;
           tools.push({
             name: tool.name,
@@ -635,7 +624,7 @@ export class McpConnections {
     const timer = setTimeout(() => {
       void this.disconnectKey(entry.key);
     }, entry.idleMs);
-    // `unref`：一条空闲的 MCP 连接不该把宿主进程留在世上（旧版 `:527`）
+    // `unref`：一条空闲的 MCP 连接不该把宿主进程留在世上
     timer.unref?.();
     return timer;
   }
