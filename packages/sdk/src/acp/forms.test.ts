@@ -542,8 +542,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await Promise.all(wires.splice(0).map((wire) => wire.close()));
-  // 收摊那几句走完再还原去处：还原得早，那几句就落到真的 stderr 上去了
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  // 等一拍再还原去处：收摊那几句挂在 close 的 await 后面，还原得早它们就落到真的 stderr 上去了
+  await new Promise((resolve) => setTimeout(resolve, 0));
   vi.restoreAllMocks();
 });
 
