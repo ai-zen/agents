@@ -32,5 +32,7 @@ export default defineConfig({
       "test/e2e-acp.test.ts",
     ],
     isolate: false,
+    // 文件级并行的上限：这台机器 2 核，两个 worker 谁也不等谁，再多就互相抢
+    maxWorkers: 2,
   },
 });
