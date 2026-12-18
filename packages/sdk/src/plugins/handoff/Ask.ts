@@ -127,7 +127,10 @@ async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
   const choice = await ask(app, sessionId);
   if (choice === undefined) return;
   if (choice === "no") {
-    noteDeclined(app, sessionId);
+    // 这一段答过「不交接」：只记内存那一格（`ACCEPTANCE.md` 4.5）—— 走到这一问的前提就是会话行上
+    // 那个自动交接开关关着（`Auto.ts` 的 `onIdle` 第 ⑤ 步判的就是它），在那儿再写一遍
+    // `autoHandoff: false` 是一个空写（值本来就是那个）
+    bookOf(app).declined.add(sessionId);
     return;
   }
   await startDocument(app, { sessionId, mode: choice, kind: "swap" });
@@ -154,16 +157,6 @@ function ask(app: AskDeps, sessionId: string): Promise<HandoffChoice> {
       buttons: [],
     })
     .answer.then(choiceOf);
-}
-
-/**
- * 这一段答过「不交接」：记下这一次表态，这一段不再问第二次（`ACCEPTANCE.md` 4.5）。
- *
- * 只记内存那一格：走到这一问的前提就是会话行上的自动交接开关关着（`Auto.ts` 的 `onIdle` 第 ⑤ 步判的
- * 就是它），在那里再写一遍 `autoHandoff: false` 是一个空写 —— 值本来就是那个。
- */
-export function noteDeclined(app: object, sessionId: string): void {
-  bookOf(app).declined.add(sessionId);
 }
 
 /**
