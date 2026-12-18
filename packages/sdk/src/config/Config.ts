@@ -4,10 +4,9 @@
  * 启动读一次，之后只有显式 `reload()` 会把库里的改动引进来。读是异步的，而问「这一段用哪个模型」
  * 的调用点都在同步路径上（建会话、唤醒），所以那一份必须在它们之前就已经落在内存里。
  *
- * 这一份**不读盘上任何文件**（2026-12-16 裁定）：三份实体是「出厂那几条在代码里、用户自建的
- * 在库里」，两份合成一份（`models/catalog.ts` 的 `merged*`）；偏好那半边归 `app.settings`
- * （`TRD.md` §18），这一份一个偏好读口都没有，也不转手。盘上那份旧的 `config.json` 这一代
- * 不读、不迁、不动。
+ * 这一份**不读盘上任何文件**：三份实体是「出厂那几条在代码里、用户自建的在库里」，两份合成一份
+ * （`models/catalog.ts` 的 `merged*`）；偏好那半边归 `app.settings`，这一份一个偏好读口都没有，也不
+ * 转手。盘上那份旧的 `config.json` 这一代不读、不迁、不动。
  *
  * 这里会出什么错：库里一行写坏了 id，那一行会被跳开 —— 之后每次建会话都报「没有可用模型」，
  * 读起来像用户少配了一条，而真正的原因是那一行没有 id。
@@ -21,9 +20,8 @@ import type { Store } from "../store/Store.js";
 /**
  * `imageModels` 里的一条：这条图片模型叫什么、走哪个端点、出网时用哪个名字、没给尺寸与质量时拿什么补。
  *
- * 形状照旧版 `ImageModelDefinition`（`reference/agents/packages/sdk/src/types/index.ts:191-211`）里运行期
- * 用得上的那几格。`description` / `custom` / `version` 不收：前一个不出网，后两个是写面与出厂目录的
- * 归属标记（`config/models.ts`、`models/catalog.ts` 自己读得到）。
+ * 只收运行期用得上的那几格。`description` / `custom` / `version` 不收：前一个不出网，后两个是写面与
+ * 出厂目录的归属标记（`config/models.ts`、`models/catalog.ts` 自己读得到）。
  *
  * 与 `ConfigModel` 的差别只有一处：图片模型没有族、没有窗口、没有档位 —— 它只是一组填得出来的字段，
  * 所以这里收的就是那几格，没有声明要折。
@@ -33,8 +31,7 @@ export interface ConfigImageModel {
   readonly name: string;
   readonly endpointId: string;
   /**
-   * 发给端点的图片模型名（旧版 `imageModels` 的 `modelName ?? id`，`GenerateImageTool.ts` 的那一句）。
-   * 缺了就用 id：少了它请求体会带一个空串，端点那边报的是参数错而不是配置错。
+   * 发给端点的图片模型名。缺了就用 id：少了它请求体会带一个空串，端点那边报的是参数错而不是配置错。
    */
   readonly modelName: string;
   /** 调用方没给 `size` 时用这一格；两格都没给就不带这个键 */
@@ -53,7 +50,7 @@ export interface ConfigModel {
   readonly endpointId: string;
   readonly modelName: string;
   /**
-   * 这个模型说哪种方言（旧版 `ModelDefinition.family`）：`models/registry.ts` 那张表的键。
+   * 这个模型说哪种方言：`models/registry.ts` 那张表的键。
    * 没写是空串，由 `resolveModel.at` 按本仓默认那一族（`chat-completions`）造模型。
    * 这里只原样带过文件名，不判认不认得：判据在装配那一处（族表也只有一张）。
    * 这里会出什么错：折进来而不消费，写了个族名的模型会被当成默认那一族发出去 —— OpenAI 那三条
@@ -65,15 +62,15 @@ export interface ConfigModel {
   /**
    * 真实上下文窗口（模型方声明的物理上限，token）；不是产品那两条用量线。
    *
-   * 出网不带它，只进 `ModelDeclaration.contextWindow`（`models/resolveModel.ts` 的 `declarationOf`，
-   * 旧版 `models/declaration.ts:18-22`）。写成非正数当没写（与 `maxToolOutput` 那一格同一个读法）。
+   * 出网不带它，只进 `ModelDeclaration.contextWindow`（`models/resolveModel.ts` 的 `declarationOf`）。
+   * 写成非正数当没写（与 `maxToolOutput` 那一格同一个读法）。
    */
   readonly contextWindow?: number;
   /** 单次响应最多能出多少 token（模型方声明）；同上，只进声明那一格 */
   readonly maxOutputTokens?: number;
   /**
-   * 思考以什么形式回到客户端：明文 / 摘要 / 只有凭证。只进声明那一格
-   * （旧版 `models/declaration.ts:31-34`）；写坏了当没写，记一行（`visibilityOf`）。
+   * 思考以什么形式回到客户端：明文 / 摘要 / 只有凭证。只进声明那一格；写坏了当没写，记一行
+   * （`visibilityOf`）。
    */
   readonly reasoningVisibility?: "text" | "summary" | "encrypted";
   /**
@@ -81,9 +78,7 @@ export interface ConfigModel {
    *
    * 不在这里收窄成内核那份封闭语义（`ChatParams`）：认哪几格、写错类型怎么办是出网那一侧的判据
    * （`models/resolveModel.ts` 的 `defaultsOf`），配置域只负责把文件里那一块原样带过来。
-   * 旧版同一格由 `createModel` 的 `mergeParams` 合进这一次请求
-   * （`reference/agents/packages/sdk/src/runtime/createModel.ts:42`、`:84`）；出厂给 glm 那三条写的是
-   * `{ reasoningLevel: "max" }`（出厂清单里那三条模型各自的 `defaultParams`）。
+   * 出厂给 glm 那三条写的是 `{ reasoningLevel: "max" }`（出厂清单里那三条模型各自的 `defaultParams`）。
    * 这里会出什么错：这一格没有读者时，出厂写着档位、请求体里不带档位 —— 同一个模型答出来的东西
    * 与旧版不同，而界面上看不出任何差别。
    */
@@ -112,8 +107,8 @@ export interface ConfigEndpoint {
    * 用户自己写在端点上的那几格请求头（字符串字典）。
    *
    * 与 `providerSessionHeader` 的关系：这里写了同名的键以这里为准 —— 用户显式设的值压过自动填的
-   * 那一条（拼头的次序在 `models/ChatCompletionsModel.ts` 的 `wireHeaders`，与旧版
-   * `createModel.ts:135-145` 的 `headersOf` 同一份：`...endpoint.headers` 摆在最后一行）。
+   * 那一条（拼头的次序在 `models/ChatCompletionsModel.ts` 的 `wireHeaders`：`...endpoint.headers` 摆在
+   * 最后一行）。
    * 写坏了（不是对象，或者某一格的值不是字符串）当没有：那几格一条都不带，读的时候记一行
    * （`endpointHeadersOf`）。
    * 这里会出什么错：这一格没有读者时，用户在手写端点上配的头一个字节也发不出去，而配置里写得
@@ -125,8 +120,7 @@ export interface ConfigEndpoint {
    *
    * 出厂 `opencode-go` 写了 `x-opencode-session`：不带那个头，这家服务方直接回
    * `400 MissingSessionID`（那个端点在出厂清单里的 `providerSessionHeader` 那一格）。值是 `resolveModel` 交给模型的那一串
-   * （一段会话一串，跨重启不变），拼头的判据照旧版 `createModel.ts:160-167` 的
-   * `providerSessionHeaderOf`。
+   * （一段会话一串，跨重启不变）。
    */
   readonly providerSessionHeader?: string;
 }
@@ -169,7 +163,7 @@ export class Config {
      */
     private readonly log: Log,
     /**
-     * 库里那三组实体（`TRD.md` §18.6）：端点 / 文本模型 / 图片模型的**清单**读的是它，与出厂的清单
+     * 库里那三组实体：端点 / 文本模型 / 图片模型的**清单**读的是它，与出厂的清单
      * 合并（`models/catalog.ts` 的 `merged*`）。运行期问「这一段用哪台端点、哪条模型」走的就是这一份
      * （`model()` / `endpoint()` / `imageModels`）。
      */
@@ -178,7 +172,7 @@ export class Config {
 
   /**
    * 把库里那三组重读一遍，整份替换上一次的：出厂那几条在代码里、用户自建（与改过）的在库里，
-   * 两份合并（`TRD.md` §18.6）。
+   * 两份合并。
    *
    * 盘上被手改的东西不自己进来：要到下一次启动或下一次显式 `reload()`。
    */
@@ -210,16 +204,15 @@ export class Config {
   }
 
   /**
-   * 三组实体里谁也不认的那几格：不删、不改用，但点名一句（`TRD.md` §4.3 末句那一口径；设置的未知键
-   * 同一条，`settings/Settings.ts` 的 `reportUnknown`）。句子说是哪一组第几条、哪一个 id 的哪一格 ——
+   * 三组实体里谁也不认的那几格：不删、不改用，但点名一句（设置的未知键同一条，
+   * `settings/Settings.ts` 的 `reportUnknown`）。句子说是哪一组第几条、哪一个 id 的哪一格 ——
    * 只写「有一个未知格」的话，用户在一条长清单上找不到它。
    *
    * 同一个格只说一次：`reload()` 挂在每一台启动与每一次 `workspace.reload` 上，同一格每趟说一句就
-   * 等于没有（§18.3「一句刷满屏」）。那一格从清单里没了就把它忘掉，之后再加回来会再说一次。
+   * 等于没有。那一格从清单里没了就把它忘掉，之后再加回来会再说一次。
    *
-   * 这里会出什么错：把一张「认得的格」清单写得太窄（运行期不解析、可清单里本来就有的那几格，例如
-   * `primary` 与 `description`）—— 那样出厂那几十条模型会在每一次启动时各报一句，真写错的那一格就
-   * 淹在里头。
+   * 这里会出什么错：认得的格清单写窄了（把运行期不解析、而清单里本来就有的 `primary` 与 `description`
+   * 漏掉），出厂那几十条模型每次启动各报一句（`log.warn`），真写错的那一格就被噪声盖住。
    */
   private reportUnknown(
     endpointRows: readonly Readonly<Record<string, unknown>>[],
@@ -360,12 +353,10 @@ function visibilityOf(
   return undefined;
 }
 
-/** 一格取值在不在那几条里 */
 function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value);
 }
 
-/** 一格正数；不是正数就是没给 */
 function positiveOf(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
   return value;
