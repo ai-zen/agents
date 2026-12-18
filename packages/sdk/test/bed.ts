@@ -298,7 +298,8 @@ export async function until(
   for (;;) {
     if (check()) return;
     if (clock.now() > deadline) throw new Error(`等了 ${timeoutMs}ms 还没有：${what}`);
-    await clock.wait(20);
+    // 每一转等 5ms 再查：这一格只决定判据真成立之后还空等多久，查得勤不会放松那条判据
+    await clock.wait(5);
   }
 }
 
