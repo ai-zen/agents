@@ -25,6 +25,10 @@
 
 **2026-12-18 在做**（仓主点了三类问题）：① host 专用代码写在 sdk；② sdk 的注释（判准两条：只写必要的 / 写成能读懂的中文，已写进 `AGENTS.md`）；③ 过度封装与一次性工具函数。施工单与进度在 `.ai-zen/pm-reports/code-reduction-plan.md`；另有一单在把 **ACP 与 tRPC 收成 App 的两颗出口插件**（`acp-exit-plan.md`，仓主原则：「App 拥有服务器」）。
 
+**2026-12-18 加做一条（仓主裁）**：**摘掉 subagent-as-tool**（`plugins/subagents` / `AgentToolLazy` /
+`call_skill_sub_agent` / 权限的 `subagents` 维 / `_subagent` 变体 / cli 里显示子代理那一块）—— 子会话那一套
+（`peer-sessions` ＋ `lineage`）已在，委派只留一条路。施工单 `.ai-zen/pm-reports/subagent-as-tool-removal.md`。
+
 ### 19.（专项 · **长期待办**）尽可能减少测试时间
 
 **这一条没有「做完」**（仓主 2026-12-18：压缩测试时间是长期待办）—— 它一直挂在册上，不按「结掉」处理。
