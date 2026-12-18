@@ -113,7 +113,7 @@ export function createSessionNoticePort(
  * 用词对齐 `call_mcp_tool` 交回句柄时说的那几句：任务、id、用哪一把、带哪两个参数。只有
  * `completed` 才说「去哪儿取」——其余两格没有结果可取。
  */
-export function noticeText(notice: McpTaskNotice): string {
+function noticeText(notice: McpTaskNotice): string {
   const head = `MCP task ${notice.taskId} on "${notice.server}" ${notice.status}`;
   const reason = notice.statusMessage === undefined ? "" : `: ${notice.statusMessage}`;
   if (notice.status !== "completed") return `${head}${reason}.`;
