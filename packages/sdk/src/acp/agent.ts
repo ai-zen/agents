@@ -712,7 +712,7 @@ export class AcpAgent {
    * 一段被别人关掉的会话重挂只会立刻再失败一次、再报一片 `unknown`，对端一圈都没动就换来一串来回。
    * 因此重挂留给对端下一次 `session/new` / `session/resume`。
    *
-   * 这一段挂着的表也在这里一并收掉（`formAsks.forget`）：流没了之后这一条连接上再也不会有这一段的
+   * 这一段挂着的表也在这里一并收掉（`forgetSession` 里调 `formAsks.forget`）：流没了之后这一条连接上再也不会有这一段的
    * `_form` 下来，留在表里的那几格既等不到那个答复，也不会因为「它不在了」而被中止。
    */
   private streamEnded(sessionId: string, end: HostStreamEnd, alive: boolean): void {
@@ -736,7 +736,7 @@ export class AcpAgent {
    * 关掉这一段：退订并摘表。`stop()` 要求的那一次收场不叫 `streamEnded` —— 那是这边要的收场
    *（`session/close` 已经先说过了），再补一片 `unknown` 与一行「lost」说的是一个已经不存在的问题。
    *
-   * 这一段挂着的表也在这里收掉（`formAsks.forget`）：`stop()` 不会叫 `streamEnded`，于是那几格
+   * 这一段挂着的表也在这里收掉（`forgetSession` 里调 `formAsks.forget`）：`stop()` 不会叫 `streamEnded`，于是那几格
    * 状态不跟着清就没人清了 —— 对端那边还挂着一问，宿主那一边的表也随这一关而没了。
    */
   private detach(sessionId: string): void {

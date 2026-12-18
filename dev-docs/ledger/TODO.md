@@ -15,7 +15,7 @@
 
 与实现轮次无关，换几轮重构都仍然有效。编号沿用原号，空号是已经做掉或并走的。
 
-### 9.（专项）尽可能减少代码量
+### 9.（专项 · **2026-12-18 本轮收口**）尽可能减少代码量
 
 删掉没人调用的实现、没有信息量的包装层、复写两遍的同一段逻辑，以及与「不会发生的处境」配套的防御代码。要抓的不是行数，是「用一大段复杂代码实现一件本来很简单的事」。
 
@@ -28,6 +28,13 @@
 **2026-12-18 加做一条（仓主裁）**：**摘掉 subagent-as-tool**（`plugins/subagents` / `AgentToolLazy` /
 `call_skill_sub_agent` / 权限的 `subagents` 维 / `_subagent` 变体 / cli 里显示子代理那一块）—— 子会话那一套
 （`peer-sessions` ＋ `lineage`）已在，委派只留一条路。施工单 `.ai-zen/pm-reports/subagent-as-tool-removal.md`。
+
+**本轮做完的（2026-12-18，逐笔清单在 `.ai-zen/pm-reports/`）**：批 A 注释（37 文件 / 47 笔，注释 8105 → 7240，
+−865 行；判准两条已写进 `AGENTS.md`）｜批 B 过度封装与一次性工具函数（22 笔，生产码净 −101 行）｜批 C
+`send/` 与 `relay/` 搬进 `packages/host`（两个子路径退场）｜ACP 与 tRPC 收成 App 的两颗出口插件、ACP 直调域服务
+（删 `link/dispatch.ts`）｜摘掉 subagent-as-tool（委派只剩子会话）｜`usage_update` / `subagent_update` 接上｜
+扫盘审查插件（`scan-guard`）。**剩下没做的小尾巴**：`acp/agent.ts` 两处「没把握没删」的注释（判了不动）；
+用户旧盘上的 `sub-agents/*.json` 与 `function` / `subagents` 格不迁移（由未知格点名）。
 
 ### 19.（专项 · **长期待办**）尽可能减少测试时间
 

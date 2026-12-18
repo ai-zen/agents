@@ -180,7 +180,7 @@ interface Source {
   instantiate(ctx: {
     cwd: string;
     model: ModelDeclaration;
-    allowed: Permissions;          // 求交之后的四维放行名单
+    allowed: Permissions;          // 求交之后的三维放行名单
     names: readonly string[];
   }): Tool[];
 }
@@ -195,14 +195,14 @@ interface Source {
 ```
 候选（各来源报）
  → 可用性：这台宿主、这个模型，它能不能真的工作
- → 权限：这一份 AgentDefinition 准不准用（tools / skills / subagents / mcps 四维）
- → 形态：这个 agent 的形态不该有它（一次性 agent 摘掉那六把、subagent 摘掉自己、agent 建出来的会话摘掉 `create_session`）
+ → 权限：这一份 AgentDefinition 准不准用（tools / skills / mcps 三维；`subagents` 那一维 2026-12-18 随 subagent-as-tool 摘了）
+ → 形态：这个 agent 的形态不该有它（一次性 agent 摘掉那六把、agent 建出来的会话摘掉 `create_session`）
  → 实例化：只把过了三道筛的名字交给来源
 ```
 
 可用性判据由工具自己声明：`requires`（根上有没有那个域，例如素材服务）与 `requiresModelInput`（这个模型收不收那类输入）。
 
-形态来自装配路径或会话行：`workspace.assembly(definition, model, shape)`，`shape = "human" | "child" | "one-shot" | "subagent"`。`child` 指的是由另一段会话开出来的会话（看会话行的 `lineage`）——它手上没有 `create_session`，血缘只用于展示。
+形态来自装配路径或会话行：`workspace.assembly(definition, model, shape)`，`shape = "human" | "child" | "one-shot"`。`child` 指的是由另一段会话开出来的会话（看会话行的 `lineage`）——它手上没有 `create_session`，血缘只用于展示。
 
 权限判据只有一处实现：定义上的 `{ allow }` 或 `{ deny }` 二选一，两列同现是错文档，缺席等于一个都不放行。技能与 MCP 的参数表里那个枚举读的就是求交结果，被拒的名字既不列出也点不到。
 
@@ -221,7 +221,7 @@ type Rejection =
   | { name: string; why: "missing-domain"; domain: string }
   | { name: string; why: "model-input"; needs: "image" | "file" }
   | { name: string; why: "not-allowed" | "denied"; dimension: Dimension }
-  | { name: string; why: "excluded"; by: "one-shot" | "subagent" | "child-session" };
+  | { name: string; why: "excluded"; by: "one-shot" | "child-session" };
 ```
 
 装配是每次唤醒现算的一个值：不缓存、不持有、不跨会话共用。`allowed` 与 `tools` 同一趟算出，所以「放行了却没装上」在结构上不可能。
@@ -291,7 +291,7 @@ interface Plugin {
 
 ```
 agent.created      agent.removed     agent.state     agent.paused
-agent.failed       agent.subagent.message
+agent.failed
 workspace.created  workspace.refreshed  workspace.removed
 session.created    session.changed   session.removed
 message.created    message.changed   message.delta   message.finished   message.removed
@@ -448,7 +448,7 @@ definitions.changed
 
 core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` 从旧版改名 `use(hooks)`；`DENIABLE_HOOKS` 从私有变成导出（注册表读它）；`AgentState` 的第三格从旧版的 `queued` 改名 `pending`；`prepared` 从 `AgentNS` 里移出、`ChatRequest.messages` 仍是 `AgentNS.Message[]`（没有出网副本）。
 - 流式期间发的是增量原件（`AgentNS.Delta`），整条由 `message.changed` / `message.finished` 兜；拼装规则只有一份（`applyChunk`），core 与客户端共用，所以界面上的字与存下来的消息不会对不上。
-- 钩子分两类：能拒的（`onInnerLoopStart` / `onToolStart` / `onUnknownTool` / `onSubAgentStart`）与不能拒的。这一格事实由 core 导出，注册表读它，不复制。`onStart` 不能拒：钩子跑到那里时本批已从队列取出，拒绝会让这批无人执行。
+- 钩子分两类：能拒的（`onInnerLoopStart` / `onToolStart` / `onUnknownTool`）与不能拒的。这一格事实由 core 导出，注册表读它，不复制。`onStart` 不能拒：钩子跑到那里时本批已从队列取出，拒绝会让这批无人执行。
 - 队列在内存里，库里那一组是它的账：入队写一行、取件删一行、清空删一段，变化当场落库。
 - 中断之后「已吐出的半截」与「开了头的工具轮」怎么处置由配置给，中间不再有一层缺省。
 
@@ -548,6 +548,19 @@ ACP 是这台 App 的**第二套控制器**：它与 tRPC/ws 那一颗出口并�
 - `session/prompt` 收 `text` / `resource_link` / `image`（广告 `session.prompt.image`：图经 `asset.upload` 落成宿主素材）；
 - 出站：本机素材块折成真 `ImageContent`（字节按 `asset.get` 现取，取不到退一句文字占位）；工具活动折成标准
   `tool_call_update`（四档状态、只进不退）；`_notice` / `_session` 折成标准 `notice` / `session_info_update`；
+- `usage_update`：一轮结束（宿主在批尾发的那一片 `state_update`：`state: "idle"` 且带 `stopReason`）时报一次；
+  `used` 是那一轮最后一次请求的 `prompt_tokens`（`AgentNS.Usage` 那一格，原样：不扣缓存、不拿 `total_tokens` 顶）、
+  `size` 是这一段模型声明的 `contextWindow`（模型那一行没写那一格就不发 `size`）；`cost` 不发（这一侧没有价目
+  那个事实 —— ACP 的省掉是「保持上次」，不是零）。两轮之间 `used` 与 `size` 都没动就不重发同一份。
+  落点：`packages/sdk/src/acp/usage.ts`（`UsageStates` / `promptTokensIn` / `turnEndedIn` / `contextWindowOf`）+
+  `acp/agent.ts` 的 `announceUsage`。
+- `subagent_update`：这一段的**子会话**（`lineage === 这一段会话 id` 的那些会话行）出现、变了、被删时各报一条。
+  `sessionId` 是子会话自己的行 id（我们的行 id 就是 ACP 的 sessionId，不另造映射表）、`title` 是那一行的 `name`、
+  `cwd` 是它那个项目的目录（`WorkspaceRow.cwd`，认不出来就不带）、`state` 是它此刻那一档（活物在：`working` →
+  `running`、`idle` → `idle`、`pending` → `_pending`；没有活物报 `unknown`；行被删报 `state: null`，即撤掉当前
+  那份报告）。逐格与上一次相同不重发。只报「在跑 / 闲着 / 看不到了」—— 子会话内部的活动这一层看不到，不拿父
+  会话的 `tool_call_update` 去冒充它。落点 `packages/sdk/src/acp/subagents.ts`（`SubagentStates` /
+  `subagentUpdateOf` / `subagentGoneOf`）+ `acp/agent.ts` 的 `rowChanged` / `reportChildren` / `reportChild`。
 - 表单走 `elicitation/create`（客户端广告 `capabilities.elicitation.form` 时；没广告的由这一层自己答 `cancel` ——
   「没有能填表的人」与 `plugins/mcp/McpElicitation.ts` 那一句是同一句话）；
 - `session/resume` 的 `replayFrom` 做历史重放：只认 `{ type: "start" }`（其他游标 MUST 拒 `-32602`），重放期间扣住实时片，
@@ -558,13 +571,11 @@ ACP 是这台 App 的**第二套控制器**：它与 tRPC/ws 那一颗出口并�
   `Sessions.resume` 那两个方法（`session/Sessions.ts`）。**这两格不在过程表上**：2026-12-18 撤了（`session.create` /
   `session.resume` 的入参里没有 `systemPrompt`，`contract-freeze.json` 那两行随之收回），因为它是 ACP 那一层要用的
   那一格、tRPC 那一侧没有人传它；服务层留着这项能力。
-  `contract-freeze.json` 跟了那两行）。
 
 不做的（被叫一律 `-32601` 没实现 / `-32602` 值不支持）：`auth/*`（本机回环、单用户，没有登录这回事）、`terminal/*`、
 `tool_call/cancel`（单工具取消我们没有这个概念）、`session/request_permission`（本仓只有按 `tools` / `mcps` 两维的
 **静态准入**，执行期没有停下来问人的那一档）、plan、slash command 广告、压缩、`mcpServers` 与 `additionalDirectories`
-（一段会话只属于一个项目目录）、自定义重放游标、`systemPrompt` 的 `override` 模式、`usage_update`（`used` 与 `cost`
-我们没有那个事实）、`subagent_update`（我们的子代理不是 ACP 的子会话）。
+（一段会话只属于一个项目目录）、自定义重放游标、`systemPrompt` 的 `override` 模式。
 
 **「接了却不看」是不许的**：要么真做，要么明拒。旧版把 `additionalDirectories` 与 `session/resume` 的 `mcpServers`
 接了就扔（客户端以为生效了），2026-12-17 改成明拒。
@@ -748,7 +759,7 @@ interface SettingRow {
 那两格是「不许被数进用户说的话」用的（§4.2 的来源三档）。**落库**：此后唤醒 / 重启 / 重开都不再注，改文件只对之后新开的会话生效。
 
 读文件、`MEMORY_MAX_CHARS = 4096` 的截断与那句用法说明都在 `session/memory.ts`；**文件不在不创建**（正文为空，用法说明照给）。
-**不注入的三类**：`child` / `one-shot` / `subagent`（判据是形态，不是血缘）。不从会话历史蒸馏。
+**不注入的两类**：`child` / `one-shot`（判据是形态，不是血缘）。不从会话历史蒸馏。
 
 ---
 
