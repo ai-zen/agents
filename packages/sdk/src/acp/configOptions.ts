@@ -121,7 +121,11 @@ function modelOptionOf(
   const listed: { value: string; name: string }[] = [];
   for (const row of models) {
     if (typeof row.id !== "string" || row.id === "") continue;
-    listed.push({ value: row.id, name: labelOf(row) });
+    // 一行的显示名：`name` 非空就用它，否则退回 id（下拉里不出现一个没有名字的选项）
+    listed.push({
+      value: row.id,
+      name: typeof row.name === "string" && row.name !== "" ? row.name : String(row.id),
+    });
   }
   const options = listed.some((one) => one.value === current)
     ? listed
@@ -183,11 +187,6 @@ function levelsOf(modelId: string | null, models: readonly ConfigModelRow[]): re
   const row = models.find((one) => one.id === modelId);
   const declared = Array.isArray(row?.reasoningLevels) ? row.reasoningLevels : [];
   return REASONING_LEVELS.filter((known) => declared.includes(known));
-}
-
-/** 一行的显示名：`name` 那一格是非空字符串就用它，否则退回 id（下拉里不出现一个没有名字的选项） */
-function labelOf(row: ConfigModelRow): string {
-  return typeof row.name === "string" && row.name !== "" ? row.name : String(row.id);
 }
 
 /** 一次 `session/set_config_option` 折成宿主 `session.setModel` 的那一格 */
