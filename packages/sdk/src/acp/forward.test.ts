@@ -11,7 +11,7 @@
  * 宿主那两条过程实际收到的入参。
  */
 import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
@@ -26,6 +26,8 @@ interface Wire {
   send(message: AnyMessage): void;
   until<T>(pick: (message: AnyMessage) => T | undefined, what: string): Promise<T>;
   close(): Promise<void>;
+  /** 这条连接上的 `serve()`：连接断开、`close()` 跑完之后才解开 */
+  served?: Promise<void>;
 }
 
 const wires: Wire[] = [];
@@ -336,7 +338,7 @@ async function connect(
   });
   const wire = wireUp();
   const agent = new AcpAgent(host.services);
-  void agent.serve(wire.stream);
+  wire.served = agent.serve(wire.stream);
 
   wire.send({
     jsonrpc: "2.0",
@@ -450,16 +452,36 @@ function chunkAt(seen: readonly AnyMessage[], text: string): number {
   );
 }
 
-let lines: MockInstance;
+/**
+ * 日志去处那一份替身：整份文件装着（`afterAll` 才还原），`recorded` 是这一条用例记下的那些行。
+ *
+ * 为什么整份都装：这几条接线用例收摊时会把连接关掉，队列里还没写完的那几帧与挂着的那个请求各落一句
+ * 日志，那是用例自己收摊的噪声，不该写到真的 stderr 上。而那几句在连接断开之后才冒出来（有的在
+ * `serve()` 解开之后），所以去处不能按条还原：这里改成收摊一开始就把记录那一格关上，晚到的行落不进来。
+ */
+let recorded: string[] = [];
+let recording = true;
+
+beforeAll(() => {
+  vi.spyOn(stderrLog, "warn").mockImplementation((line: string) => {
+    if (recording) recorded.push(line);
+  });
+});
 
 beforeEach(() => {
-  lines = vi.spyOn(stderrLog, "warn").mockImplementation(() => undefined);
+  recorded = [];
+  recording = true;
 });
 
 afterEach(async () => {
-  await Promise.all(wires.splice(0).map((wire) => wire.close()));
-  // 等一拍再还原去处：收摊那几句挂在 close 的 await 后面，还原得早它们就落到真的 stderr 上去了
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // 记录那一格在这一刻关上：收摊那几句落不进来，也不写到真的 stderr 上
+  recording = false;
+  const closed = wires.splice(0);
+  await Promise.all(closed.map((wire) => wire.close()));
+  await Promise.all(closed.map((wire) => wire.served));
+});
+
+afterAll(() => {
   vi.restoreAllMocks();
 });
 
@@ -513,7 +535,7 @@ describe("转发那一串帧的先后", () => {
     // 图那一帧先出去，链上后面那一帧后到
     expect(at).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
     // 素材已删是很常的一条路：不为它记一行
-    expect(lines.mock.calls.some((call) => String(call[0]).includes("cannot read the bytes"))).toBe(
+    expect(recorded.some((line) => line.includes("cannot read the bytes"))).toBe(
       false,
     );
   });
@@ -529,8 +551,8 @@ describe("转发那一串帧的先后", () => {
     await until(() => chunkAt(wire.seen, "后面那一句") >= 0, "链上后面那一帧到了");
 
     expect(
-      lines.mock.calls.some((call) =>
-        String(call[0]).includes('cannot read the bytes of asset "asset-7"'),
+      recorded.some((line) =>
+        line.includes('cannot read the bytes of asset "asset-7"'),
       ),
     ).toBe(true);
     const at = messageAt(wire.seen);

@@ -11,7 +11,7 @@
  * 会被发到客户端那边，而这一侧一句日志都不打（ACP 的严格校验在它那边）。所以那几格逐格钉住。
  */
 import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
@@ -350,6 +350,8 @@ interface Wire {
   /** 等到某一帧写出来，交回它 */
   until<T>(pick: (message: AnyMessage) => T | undefined, what: string): Promise<T>;
   close(): Promise<void>;
+  /** 这条连接上的 `serve()`：连接断开、`close()` 跑完之后才解开 */
+  served?: Promise<void>;
 }
 
 const wires: Wire[] = [];
@@ -493,7 +495,7 @@ async function connect(options: {
   const host = fakeHost(options.forms);
   const wire = wireUp();
   const agent = new AcpAgent(host.services);
-  void agent.serve(wire.stream);
+  wire.served = agent.serve(wire.stream);
 
   wire.send({
     jsonrpc: "2.0",
@@ -529,21 +531,35 @@ function formFrame(forms: readonly FormRequest[]): unknown {
 }
 
 /**
- * 日志去处那一份替身：每一条用例装一次，断言日志的那两条读它（`lines.mock.calls`）。
+ * 日志去处那一份替身：整份文件装着（`afterAll` 才还原），`recorded` 是这一条用例记下的那些行。
  *
- * 为什么整份都装上、而不是只在要看日志的那两条里装：这几条接线用例收摊时会把连接关掉，队列里还没
- * 写完的那几帧与挂着的那个请求各落一句日志 —— 那是用例自己收摊的噪声，不是它们要看的东西。
+ * 为什么整份都装：这几条接线用例收摊时会把连接关掉，队列里还没写完的那几帧与挂着的那个请求各落一句
+ * 日志，那是用例自己收摊的噪声，不该写到真的 stderr 上。而那几句在连接断开之后才冒出来（有的在
+ * `serve()` 解开之后），所以去处不能按条还原：这里改成收摊一开始就把记录那一格关上，晚到的行落不进来。
  */
-let lines: MockInstance;
+let recorded: string[] = [];
+let recording = true;
+
+beforeAll(() => {
+  vi.spyOn(stderrLog, "warn").mockImplementation((line: string) => {
+    if (recording) recorded.push(line);
+  });
+});
 
 beforeEach(() => {
-  lines = vi.spyOn(stderrLog, "warn").mockImplementation(() => undefined);
+  recorded = [];
+  recording = true;
 });
 
 afterEach(async () => {
-  await Promise.all(wires.splice(0).map((wire) => wire.close()));
-  // 等一拍再还原去处：收摊那几句挂在 close 的 await 后面，还原得早它们就落到真的 stderr 上去了
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // 记录那一格在这一刻关上：收摊那几句落不进来，也不写到真的 stderr 上
+  recording = false;
+  const closed = wires.splice(0);
+  await Promise.all(closed.map((wire) => wire.close()));
+  await Promise.all(closed.map((wire) => wire.served));
+});
+
+afterAll(() => {
   vi.restoreAllMocks();
 });
 
@@ -741,7 +757,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
     });
     await until(() => host.answers.length === 1, "宿主收到 form.answer");
     expect(host.answers[0]).toEqual({ formId: "f1", answer: { action: "cancel" } });
-    expect(lines.mock.calls.some((call) => String(call[0]).includes("cannot ask the client"))).toBe(
+    expect(recorded.some((line) => line.includes("cannot ask the client"))).toBe(
       true,
     );
   });
