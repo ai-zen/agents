@@ -60,7 +60,7 @@ export function createTranslator(
  * 一处被改成读快照、另一处没动，这台宿主上就有两种翻译口，而它们的分歧只会在用户改完语言之后
  * 才看得见。
  */
-export function languageReaderOf(settings: { readonly language: string }, log: Log): () => Language {
+function languageReaderOf(settings: { readonly language: string }, log: Log): () => Language {
   return () => languageOf(settings.language, log);
 }
 
