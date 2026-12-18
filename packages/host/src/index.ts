@@ -135,7 +135,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
  *
  * 两根门各是这一步的一个分岔：`serve` 那一趟开 ws 门（监听地址、端口、中转那三格只有命令行说得出来，
  * 因此从 `exit` 上取），`acp` 那一趟开 stdio 门（在这根 stdio 上接一条 ACP 连接，对端关掉 stdin 时
- * 交回），`token` 那一趟一扇都不开。
+ * 交回）。`token` 那一趟不装配根，因此不在这里。
  *
  * 为什么门不在 `App.start()` 那一拍就开：那一步会把这颗根上每一个挂着的服务都叫一遍
  * （`app/Modules.ts` 的 `Modules.start`）—— 两颗出口都持有的话，`acp` 那一趟会顺带占一个端口、写一份
@@ -170,9 +170,8 @@ function doorOf(app: App, exit: ExitSelection, requestShutdown: () => void): () 
       await acpOf(app).attach(processStdio()).closed;
     };
   }
-  return () => {
-    throw new Error("Cannot open a door: the token run opens none");
-  };
+  // 两支各一格都排完了：走到这里就是有人给 `ExitSelection` 添了第三支而没在这里给它一把门
+  throw new Error("Cannot open a door: this exit selection has no door here");
 }
 
 /** 根上那一格 ws 出口；装配里没装它是这一层把自己装错了（这一份装配装的，取不到就当场抛） */

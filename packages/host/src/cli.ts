@@ -15,6 +15,8 @@ import { sendToSession } from "./send/send.js";
 import {
   Credentials,
   LOOPBACK_ADDRESS,
+  SqliteStore,
+  systemClock,
   type App,
   type CredentialRow,
 } from "@ai-zen/agents-sdk";
@@ -262,27 +264,22 @@ function isoTime(at: number): string {
 /**
  * `token` 三条子命令。
  *
- * 库由产品那一侧装（与 `serve` 同一个 `assemble`）：凭证落在同一份库上，这一层不问那是哪一份库。
+ * 这一趟**不是一台 App**：凭证那一域要的只有那份库与一只钟（`Credentials` 的 `CredentialsDeps`），
+ * 所以这里直接开库，不经 `assemble` / `new App`，也就不抢 `<数据根>/v2/run/app.lock` —— 宿主起着
+ * 的时候也要能造一串给要连的设备（ACCEPTANCE 9.3 那第五行说的正是那个时候）。
  * 明文只往 stdout 写一次，`create` 那一支的其余几行说的是同一件事（它不会再出现第二次）。
  * 这里会出什么错：把明文连同别的输出一起拼进一行日志或错误句子 —— 那句一旦落到 stderr，
- * 库里只存摘要这件事就白做了。
+ * 库里只存摘要这件事就白做了；或者把这一趟也做成一台 App，于是凡有一台宿主在服务的数据根上就再也
+ * 造不出凭证。
  */
-async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<number> {
+async function runToken(command: TokenCommand): Promise<number> {
   const paths = pathsFor(command.dataRoot);
-  const lifetime = lifetimeOf();
-  const { app, closeStore } = await deps.assemble({
-    paths,
-    versions: hostVersions(),
-    log: writeStderr,
-    launcher: false,
-    exit: { kind: "none" },
-    requestExit: lifetime.requestExit,
-    requestShutdown: lifetime.requestShutdown,
-  });
-  lifetime.attach(app, closeStore);
+  // 库在构造那一刻就开好了（`openSchema`：旧格式的那一份当场改名留档），与 `serve` / `acp` 那一趟
+  // 开的同一份库，只是这一趟不装根、不起任何服务
+  const store = new SqliteStore(paths.databaseFile);
 
   try {
-    const credentials = new Credentials(app);
+    const credentials = new Credentials({ store, clock: systemClock });
 
     if (command.kind === "create") {
       const { credential, token } = credentials.create(command.note);
@@ -324,7 +321,7 @@ async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<numbe
     }
     return 0;
   } finally {
-    await lifetime.stop();
+    store.close();
   }
 }
 
@@ -500,8 +497,8 @@ export interface AssembleAt {
 }
 
 /**
- * 这一趟开哪一扇门。三支各一格：`serve` 那一趟开 ws 门（监听地址、端口、中转那三格只有命令行说得出来），
- * `acp` 那一趟开 stdio 门（一格选项都不需要），`token` 那一趟一扇都不开。
+ * 这一趟开哪一扇门。两支各一格：`serve` 那一趟开 ws 门（监听地址、端口、中转那三格只有命令行说得出来），
+ * `acp` 那一趟开 stdio 门（一格选项都不需要）。`token` 那一趟不装配根，因此没有这一格。
  */
 export type ExitSelection =
   | {
@@ -511,8 +508,7 @@ export type ExitSelection =
       /** 中转那一路（`--relay*` 归一的产物）；本机那一档是 `undefined` */
       readonly relay: RelayDial | undefined;
     }
-  | { readonly kind: "acp" }
-  | { readonly kind: "none" };
+  | { readonly kind: "acp" };
 
 /** 装好的根，外加关它那一下与开这一趟那扇门那一下 */
 export interface AssembledApp {
@@ -664,8 +660,8 @@ function helpAsked(argv: readonly string[]): boolean {
 /**
  * 跑一条命令行，交回退出码（调用方把它交给 `process.exitCode`）。
  *
- * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 用在 `serve`、`acp` 与
- * `token` 那三支上 —— `version` 与 `send` 都不装根（`send` 连的是已经起来的那一台）。
+ * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 用在 `serve` 与 `acp` 那
+ * 两支上 —— `version` 、`token` 与 `send` 都不装根（`send` 连的是已经起来的那一台，`token` 只开那份库）。
  *
  * 这里会出什么错：用法错（参数认不出、端口不是数字、`revoke` 缺 id）与运行期失败必须分得开 ——
  * 前者回 2 并打用法，后者回 1 并把栈打出来。混成一个码，脚本就只能靠句子猜是哪一种。
@@ -682,7 +678,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
     if (command === "acp") return await runAcpExit(parseOptions(options, false).dataRoot, deps);
     if (command === "send") return await runSend(parseSendCommand(options));
     if (command === "version") return await printVersion();
-    if (command === "token") return await runToken(parseTokenCommand(options), deps);
+    if (command === "token") return await runToken(parseTokenCommand(options));
     throw new UsageError(`Cannot read command line: unknown command "${command}"`);
   } catch (cause) {
     if (cause instanceof UsageError) {
