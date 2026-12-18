@@ -220,7 +220,7 @@ const VALID_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * 规范那几条，一条一句话。谁读谁决定要不要管：发现这一层只记，不拦收录。
  * 目录名与 `name` 不一致也在这里 —— 那是「写错了」，不是「不能用」。
  */
-export function validateSkill(id: string, frontmatter: SkillFrontmatter): SkillProblem[] {
+function validateSkill(id: string, frontmatter: SkillFrontmatter): SkillProblem[] {
   const problems: SkillProblem[] = [];
 
   const name = frontmatter.name ?? "";
