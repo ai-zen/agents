@@ -28,7 +28,7 @@
 
 ## 二、客户端仓（`cli`）的开口项
 
-- **`cli` 那一屏还不显示 `layer`**（2026-12-17 记）：`settings.get` 现在每行带 `layer`（`workspace`/`user`/`default`），设置那一屏还是照旧那三列；要不要显示「这一格来自项目那一份」另立一条（第 14 条那一笔不许碰 `cli`，所以没做）。
+- **`cli` 设置那一屏显示 `layer` —— 2026-12-18 收口**（`cli` `55596aa`）：`src/tui/screens/settings.tsx` 的 `SettingRow` 换成 `SettingRowWithLayer`，只在 `layer === "workspace"`（项目那一份把它压住了）那一行印一句「来自项目那一份（改这里不会覆盖它）」；`user` 与 `default` 不印（那是常态）。词条 zh / en 各一条，`dict-guard` 绿；`cli` 76 文件 1393 条全绿。PM 裁的两条：只标 `workspace`；标记是一段成品句、不加第五列。回报在 `.ai-zen/pm-reports/settings-layer-impl.md`。（原条目：「`settings.get` 每行带 `layer`，设置那一屏还是照旧那三列」—— 2026-12-17 记。）
 
 - **`plugins.*` 的界面 —— 2026-12-16 收口**（`cli` `c3e1a5a`）：宿主侧两条过程 `plugins.list` / `plugins.setEnabled` 上了之后，客户端接上并画了一屏 —— 入口是**配置中心菜单里的「插件」项**（`src/tui/config-wizard/step-plugins.tsx` ＋ `src/tui/screens/plugins.tsx`），理由是插件启停是宿主全局状态、与设置同档，复用配置中心那套界面与「回执整份替换」的手法，不新造第二套界面；类型从 `HostHandles["api"]` 派生（`src/plugins.ts`），不手写第二份过程名。屏上：出厂行只读、用户行带开关；`enabled`（愿望）与 `state`（这次启动的实际结果）两格分开显示，不一致时按两个方向提示「重启宿主后生效」，不另造第三格；`reason` 与顶层 `stateError` 原样上屏（宿主渲染好的成品句，不重译）；`setEnabled` 三种错照 `settings.set` 的既有手法把宿主原话显示。词条 14 条（`zh-wizard` / `en-wizard` 各一份，`dict-guard` 过）；用例 13 条（`plugins.test.tsx` 9 ＋ `config-wizard.test.tsx` 4），`cli` 总用例 1366 → 1379。**PM 裁的两条**：三种错不另养分类文案（出厂行没有开关，`plugin-not-toggleable` 在界面上不可达；其余照原话上屏）；`stateError` 时不锁开关（点下去宿主拒写并给出同一份文件的同一句错，比一个点不动的开关多说一句）。
 
