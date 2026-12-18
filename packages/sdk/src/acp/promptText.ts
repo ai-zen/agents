@@ -29,7 +29,6 @@ export type UploadImage = (image: {
   readonly mime: string;
 }) => Promise<AgentNS.AssetImageSection>;
 
-/** 折出来的那一段：几句话（文字块与 `resource_link` 攒的），或者一张落好域的图 */
 type Piece =
   | { readonly kind: "lines"; readonly lines: readonly string[] }
   | { readonly kind: "image"; readonly section: AgentNS.AssetImageSection };
@@ -131,8 +130,7 @@ export async function promptText(
 
   closeLines();
 
-  // 整句全是文字时交回一句话，与图那一笔之前逐字相同：那一格（`message.content` 是字符串）读它的人
-  // 一行都不必改
+  // 整句全是文字时交回一句话：那一格（`message.content` 是字符串）读它的人一行都不必改
   if (pieces.every((piece) => piece.kind === "lines")) {
     const folded = pieces
       .flatMap((piece) => (piece.kind === "lines" ? piece.lines : []))
