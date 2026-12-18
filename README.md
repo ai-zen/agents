@@ -1,10 +1,10 @@
 # AI-Zen Agents
 
-AI-Zen 的本机 agent 宿主：一个数据根、一台后台服务、一条 WebSocket。会话、项目、消息与素材存在一个 SQLite 库里；终端与桌面客户端在另一个仓（`ai-zen/cli`），连上来读写。
+AI-Zen 的本机 agent 宿主。它在你的机器上运行，把会话、项目、消息与素材保存在一个本地数据库里，并通过 WebSocket 提供服务；终端与桌面客户端在另一个仓库（[`ai-zen/cli`](https://github.com/ai-zen/cli)），连上它来读写这些内容。
 
-## 跑起来
+## 开始使用
 
-不用先装，`npx` 直接拉起：
+宿主以单个可执行文件发布，不需要预先安装，用 `npx` 直接启动：
 
 ```console
 $ npx -y @ai-zen/agents-host@alpha serve
@@ -12,29 +12,32 @@ serving at ws://127.0.0.1:8790 (pid 41822, data root /home/you/.ai-zen)
 logs: /home/you/.ai-zen/v2/logs/app.log
 ```
 
-`serve` 只做一件事：确保这份数据根上的后台服务在跑（已经在跑就说同一台已经在了），然后退出。真正干活的是它拉起来的后台进程，日志在它打印的那一行里；关掉它用 `agents-host stop`。数据根缺省 `~/.ai-zen`，`AI_ZEN_DIR` 或 `--ai-zen-dir` 换一个。其余子命令见 `agents-host --help`。
+`serve` 会检查这个数据根上的宿主服务是否已在运行，没有就启动一个，随后自己退出。真正提供服务的是那个后台进程，它的输出记在最后一行给出的日志文件里。要停掉它，执行 `agents-host stop`。数据根默认位于 `~/.ai-zen`，可以用 `AI_ZEN_DIR` 环境变量或 `--ai-zen-dir` 参数指定别处。其余子命令见 `agents-host --help`。
 
-接编辑器（ACP）：
+要在支持 ACP 的编辑器里使用，把这个命令填进编辑器的 ACP 配置即可：
 
-```jsonc
-{ "command": "npx", "args": ["-y", "@ai-zen/agents-host@alpha", "acp"] }
+```json
+{
+  "command": "npx",
+  "args": ["-y", "@ai-zen/agents-host@alpha", "acp"]
+}
 ```
 
-## 这个仓里有什么
+## 仓库结构
 
-| 包 | 是什么 |
+| 包 | 说明 |
 |---|---|
-| `packages/core` | 内核：一个 agent 的行为 |
-| `packages/sdk` | 业务：域、装配、插件、连接面 |
+| `packages/core` | 内核：单个 agent 的行为 |
+| `packages/sdk` | 业务：各领域模型、装配、插件与连接层 |
 | `packages/host` | 宿主：数据根、端口、命令行（`agents-host`） |
-| `packages/relay` | 中继：让远端客户端接回来 |
+| `packages/relay` | 中继：让远程客户端连回本机宿主 |
 
 ## 文档
 
-- 从哪里读起：[`dev-docs/LEDGER.md`](dev-docs/LEDGER.md)（文档地图）
-- 怎么构建、怎么跑测试：[`dev-docs/DEVELOPING.md`](dev-docs/DEVELOPING.md)
-- 在本仓干活的规约：[`AGENTS.md`](AGENTS.md)
+- 文档索引：[`dev-docs/LEDGER.md`](dev-docs/LEDGER.md)
+- 构建与测试：[`dev-docs/DEVELOPING.md`](dev-docs/DEVELOPING.md)
+- 参与开发：[`AGENTS.md`](AGENTS.md)
 
-## 授权
+## 许可
 
 MIT，见 [`LICENSE`](LICENSE)。
