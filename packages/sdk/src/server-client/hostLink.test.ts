@@ -174,7 +174,7 @@ async function stopStrays(dir: string): Promise<void> {
 function startOn(paths: HostPaths, port: number): ChildProcess {
   const child = spawn(
     process.execPath,
-    [HOST_ENTRY, "serve", "--ai-zen-dir", paths.dataRoot, "--port", String(port)],
+    [HOST_ENTRY, "app", "--ai-zen-dir", paths.dataRoot, "--port", String(port)],
     // 它的输出没人看：这一条只看发现文件与那条链接上的事
     { stdio: "ignore" },
   );
@@ -284,8 +284,9 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
       process.kill(first.info.pid, "SIGKILL");
       await new Promise((resolve) => setTimeout(resolve, REVIVE_AFTER_MS));
       const revived = startOn(paths, port);
-      // 启动器（`serve`）报一句就退，活下来的是它拉起来的那一台 App：所以这里等的是发现文件上那个
-      // `pid` 变成了另一个还活着的进程，而不是等启动器那个子进程走完
+      // `startOn` 起的是 App 本体（内部子命令 `app`），一跳 —— 起 `serve` 启动器的话它还要再 spawn 一台，
+      // 慢不过链接自己那一趟 `ensureHost`（它拉的是 `--port 0`，地址就换了，这一条验的就不是旧地址那份了）。
+      // 所以这里等的是发现文件上那个 `pid` 变成了另一个还活着的进程
       const revivedInfo = await waitFor(
         () => {
           const found = readHostFile(paths.hostFile);
