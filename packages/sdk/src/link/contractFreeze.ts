@@ -118,7 +118,7 @@ export function frozenTables(): Readonly<Record<string, ProcedureTable>> {
 }
 
 /** 一张表的指纹：逐条过程折一次，键排序（快照因此是逐字稳定的，`git diff` 里只看得到真变了的那几行） */
-export function fingerprintTable(table: ProcedureTable): TableFingerprint {
+function fingerprintTable(table: ProcedureTable): TableFingerprint {
   const out: Record<string, ProcedureFingerprint> = {};
   for (const name of Object.keys(table).sort()) {
     const one = table[name];
@@ -150,7 +150,16 @@ function fingerprintNode(node: unknown, stack: Set<unknown>): string {
   if (stack.has(node)) return "recursive";
   stack.add(node);
   try {
-    return `${bodyOf(def, stack)}${checksOf(def.checks)}`;
+    // checks（`min_length` 那一路）折成 `[kind[key=value,…]]`：它要进指纹 —— 入参上多加一个 `.min(1)`
+    // 就是「不许传空串」，那是形状的一部分（客户端照旧的写法传空串从此被判 `invalid-params`）。
+    // 函数值的参数（`when`、`tx` 那一类）不进：它们在任何同种 check 上都是同一份形状，
+    // 写进去只会让 diff 更响而不更准
+    const checks = def.checks;
+    const rendered =
+      checks === undefined || checks.length === 0
+        ? ""
+        : `[${checks.map((check) => checkText(check)).join(",")}]`;
+    return `${bodyOf(def, stack)}${rendered}`;
   } finally {
     stack.delete(node);
   }
@@ -247,18 +256,6 @@ function bodyOf(def: ZodDef, stack: Set<unknown>): string {
     default:
       return `unhandled:${def.type}`;
   }
-}
-
-/**
- * 一格节点的 checks（`min_length` 那一路）折成 `[kind[key=value,…]]`。
- *
- * 为什么 checks 要进指纹：入参上多加一个 `.min(1)` 就是「不许传空串」—— 那是形状的一部分，客户端照
- * 旧的写法传一个空串从此被判 `invalid-params`。函数值的参数（`when`、`tx` 那一类判断）不进指纹：它们
- * 在任何同种 check 上都是同一份形状，写进去只会让 diff 更响而不更准。
- */
-function checksOf(checks: readonly unknown[] | undefined): string {
-  if (checks === undefined || checks.length === 0) return "";
-  return `[${checks.map((check) => checkText(check)).join(",")}]`;
 }
 
 /** 一格 check 的文字。参数按键排序，标量之外的东西（函数、对象）不写 */
