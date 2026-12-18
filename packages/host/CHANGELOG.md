@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+### Changed
+
+- **The `send` and `relay` bodies move in from the SDK.** `agents-host send` and `serve --relay` were
+  the only callers of `@ai-zen/agents-sdk/send` and `@ai-zen/agents-sdk/relay`, so both now live in
+  this package (`src/send/`, `src/relay/`) and the two SDK subpaths are gone. The code itself did
+  not change; `@ai-zen/agents-relay` and `ws` came along as devDependencies, since the CLI is
+  bundled into a single file and resolves nothing at runtime.
+
 ## [2.0.0-alpha.12] - 2026-12-09
 
 > Renumbered: this release went out as `0.2.0-alpha.12` and is `2.0.0-alpha.12` from here on. The
