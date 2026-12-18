@@ -48,7 +48,6 @@ import {
   mcp,
   peerSessions,
   skills,
-  subAgents,
   userTools,
 } from "../packages/sdk/dist/index.js";
 // 订阅那一条流不经过宿主：这一段要看的那一片只在这个进程里发生，走的是与 `session.update`
@@ -73,7 +72,6 @@ const HOST_PLUGINS = [
   userTools,
   skills,
   mcp,
-  subAgents,
   peerSessions,
   handoff,
   guard,
@@ -370,7 +368,6 @@ async function writeModelRoot(baseUrl, options) {
       tools: { allow: ["*"] },
       skills: { allow: ["*"] },
       mcps: { allow: ["*"] },
-      subagents: { allow: ["*"] },
     },
     createdAt: "2026-12-10T00:00:00.000Z",
     updatedAt: "2026-12-10T00:00:00.000Z",
@@ -515,7 +512,7 @@ async function writeAssetRoot(baseUrl) {
     version: 2,
     id: ASSET_AGENT_ID,
     name: "Asset agent",
-    permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+    permissions: { allow: { tools: ["*"], skills: [], mcps: [] } },
   });
 }
 
@@ -624,7 +621,7 @@ async function writeGuardRoot(baseUrl, guard) {
     version: 2,
     id: GUARD_AGENT_ID,
     name: "Guarded agent",
-    permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+    permissions: { allow: { tools: ["*"], skills: [], mcps: [] } },
     tokenThresholds: { handoff: 400_000, guard },
   });
 }

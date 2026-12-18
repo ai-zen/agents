@@ -82,12 +82,6 @@ export interface Paths {
   /** Agent 定义的目录：一份文件一条定义 */
   readonly agentsDir: string;
   /**
-   * 子代理定义的目录（`sub-agents/`）：一份文件一条带 `function` 的定义 —— 它同时是一把工具。
-   * 与 `agentsDir` 分开是因为两个目录的回答不一样：`agents/` 里的是「用哪条助手」，
-   * `sub-agents/` 里的是「模型手上多了哪把可委派的工具」。
-   */
-  readonly subAgentsDir: string;
-  /**
    * 用户主目录那一格：今天只有技能那四层里最远的一层 `<它>/.agents/skills` 用它。哪个域在它下面
    * 有层、层叫什么，由那个域自己说 —— 这一格只负责「用户主目录在哪儿」，不替哪个能力许愿。
    */
@@ -180,12 +174,12 @@ export interface AppDeps {
 }
 
 /**
- * 出厂清单那四份文件的名字。必给的四格写在一处，缺哪一格的那一句错因此在同一个地方说得清。
+ * 出厂清单那三份文件的名字。必给的那三格写在一处，缺哪一格的那一句错因此在同一个地方说得清。
  */
-const SEED_PARTS = ["config", "agent", "subAgent", "mcp"] as const;
+const SEED_PARTS = ["config", "agent", "mcp"] as const;
 
 /**
- * 核一遍交进来的那一格：四份文件必须都在。
+ * 核一遍交进来的那一格：三份文件必须都在。
  *
  * 这一步故意放在构造那一刻：TS 那一侧由类型挡，而 JS 调用方（脚本、别人装配的根）绕过类型 —— 让它
  * 等到首启播种才发现「没有出厂清单」，那时的表象是「这台宿主什么都没播」，而真正的原因是装配少了一格。
@@ -200,7 +194,7 @@ function seedOf(deps: AppDeps): FactoryDocuments {
   for (const part of SEED_PARTS) {
     if (seed[part] === undefined || seed[part] === null) {
       throw new Error(
-        `AppDeps.seed.${part} 必给：出厂清单是四份文件一起交的（config / agent / subAgent / mcp），这一格缺了`,
+        `AppDeps.seed.${part} 必给：出厂清单是三份文件一起交的（config / agent / mcp），这一格缺了`,
       );
     }
   }

@@ -195,18 +195,6 @@ export class Definitions {
   }
 
   /**
-   * 每一条的 id 与它那份文档，次序与 `list()` 一致。**不拷贝**：读的人只读，改它就把内存这一份
-   * 与盘上那份分家了。
-   *
-   * 读者是子代理那一域（`subagents/SubAgentSource.ts`）：`agents/` 里带 `function` 的那几份同时是一把
-   * 可被委派的工具，而判据（`subAgentOf`）在那一边 —— 这一处只把这一趟读进来的文档交出去，同一个目录
-   * 因此只有一处读盘（`config.agents.*` 写出来的定义也能当工具，这一格就是那件事的读口）。
-   */
-  documentEntries(): Array<{ readonly id: string; readonly document: Record<string, unknown> }> {
-    return byFileName(this.entries).map(([id, entry]) => ({ id, document: entry.document }));
-  }
-
-  /**
    * **唯一的写口**：把这一份文档写到 `<数据根>/agents/<id>.json`（`undefined` 就是删掉这一份），
    * 然后把目录**整份重读**一遍。
    *

@@ -91,10 +91,10 @@ export type WorkspaceReloadDeps = Pick<
 >;
 
 /**
- * 按维记的那些候选数：键就是权限那四维（`tools` / `skills` / `subagents` / …），逐维一个数。
+ * 按维记的那些候选数：键就是权限那三维（`tools` / `skills` / `mcps`），逐维一个数。
  *
  * 按维记而不是给「技能几条、用户工具几条、某一样东西几条」各开一格：那三格是照着今天的几颗插件
- * 写死的名字，而这一层不该认识任何一颗插件 —— 四维是核心自己的字表，装配与拒绝理由里
+ * 写死的名字，而这一层不该认识任何一颗插件 —— 三维是核心自己的字表，装配与拒绝理由里
  * 用的也是它（`definition/Permissions.ts`），所以这里是同一份口径。
  */
 export type ReloadCounts = Readonly<Record<Dimension, number>>;

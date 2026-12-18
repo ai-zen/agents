@@ -10,7 +10,7 @@
  *    重开都不再读盘）；
  * 3. 改完之后新建的会话读得到新的那一份；
  * 4. 交接完成那一趟再注一次（`commitSwap` 换完记忆，接手的那一代手里是交接那一刻的 `memory.md`）；
- * 5. 三种不注入的：`child`（另一段会话开的）、`one-shot`（`runtime.agent.runOnce`）、`subagent`；
+ * 5. 两种不注入的：`child`（另一段会话开的）、`one-shot`（`runtime.agent.runOnce`）；
  * 6. 超 4096 字符：只注前 4096 个，正文里明说被截断；
  * 7. 文件不在：那一条照样注入（路径与用法都在），正文为空 —— 与「文件在但是空的」逐字相同；
  * 8. 两段真实会话：第一段用 `write` 工具把一样东西写进 `memory.md`，新开一段它读得到。
@@ -34,7 +34,6 @@ import type { MessageRow } from "../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../test/bed.js";
 import { builtinTools } from "../plugins/builtin-tools/index.js";
 import { commitSwap } from "../plugins/handoff/Swap.js";
-import { subAgents } from "../plugins/subagents/index.js";
 import { runOneShot } from "./oneShot.js";
 
 /** 替身回的那一句 */
@@ -154,7 +153,7 @@ interface Bench {
   readonly newSession: () => string;
 }
 
-/** 一份台面：临时数据根（含一条助手定义与一条子代理定义）+ 真装配起来的根 */
+/** 一份台面：临时数据根（含一条助手定义）+ 真装配起来的根 */
 async function bench(): Promise<Bench> {
   const root = await tempDir("agents-memory-");
   const cwd = join(root, "project");
@@ -172,37 +171,6 @@ async function bench(): Promise<Bench> {
         tools: { allow: ["*"] },
         skills: { allow: [] },
         mcps: { allow: [] },
-        subagents: { allow: ["*"] },
-      },
-    }),
-    "utf-8",
-  );
-  // 子代理那一格：`subagent` 那一形状要真跑得起来，才验得了「它也没有那一条」
-  await mkdir(paths.subAgentsDir, { recursive: true });
-  await writeFile(
-    join(paths.subAgentsDir, "sub-agent-default.json"),
-    JSON.stringify({
-      version: 2,
-      id: "sub-agent-default",
-      name: "Memory testbed sub-agent",
-      messages: [
-        { role: "system", content: "You are the memory testbed sub-agent." },
-        { role: "user", content: "{{task}}" },
-      ],
-      function: {
-        name: "sub_agent_default",
-        description: "Run the testbed sub-agent.",
-        parameters: {
-          type: "object",
-          properties: { task: { type: "string" } },
-          required: ["task"],
-        },
-      },
-      permissions: {
-        tools: { allow: ["*"] },
-        skills: { allow: [] },
-        mcps: { allow: [] },
-        subagents: { deny: ["*"] },
       },
     }),
     "utf-8",
@@ -224,7 +192,7 @@ async function bench(): Promise<Bench> {
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
-  for (const plugin of [builtinTools, subAgents]) app.install(plugin);
+  app.install(builtinTools);
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);
@@ -358,7 +326,7 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     expect(textOf(memoryRowsOf(app, outcome.archivedSessionId)[0])).toContain("建会话那一刻的版本");
   }, 30_000);
 
-  it("⑤ child / one-shot / subagent 三条路都没有那一条", async () => {
+  it("⑤ child / one-shot 两条路都没有那一条", async () => {
     const { app, paths, cwd, newSession, writeMemory } = await bench();
     await writeMemory("只有人开的会话看得到这一份");
     const parent = newSession();
@@ -377,18 +345,6 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     // one-shot：`runtime.agent.runOnce` 那一路，不建会话行
     const once = await runOneShot(app, { cwd, agentId: "default", content: "说一句" });
     expect(JSON.stringify(once.messages)).not.toContain(paths.memoryFile);
-
-    // subagent：父会话用工具委派出去的那一台
-    fixture.requests = [];
-    fixture.call = { name: "sub_agent_default", args: { task: "干一件活" } };
-    const live = await app.sessions.wake(parent);
-    live.push({ content: "派个子代理干活" });
-    await idleAgain(app, parent);
-    const delegated = fixture.requests.filter((messages) =>
-      (messages[0]?.content ?? "").includes("memory testbed sub-agent"),
-    );
-    expect(delegated).toHaveLength(1);
-    expect(JSON.stringify(delegated[0])).not.toContain(paths.memoryFile);
   }, 30_000);
 
   it("⑥ 超 4096 字符：只注前 4096 个字符，正文里明说被截断", async () => {

@@ -243,8 +243,8 @@ try {
     JSON.stringify({ live: receipt.live, sources: receipt.sources, errors: receipt.errors }),
   );
   ok(
-    "⑧ 之三 四个维的读数都在（维名是核心自己的字表，与装上什么无关）",
-    ["tools", "skills", "subagents", "mcps"].every(
+    "⑧ 之三 三个维的读数都在（维名是核心自己的字表，与装上什么无关）",
+    ["tools", "skills", "mcps"].every(
       (dimension) => typeof receipt.available[dimension] === "number",
     ),
     JSON.stringify(receipt.available),

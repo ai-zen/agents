@@ -123,7 +123,7 @@ async function testbed(): Promise<{
       id: "default",
       name: "Crash testbed",
       messages: [{ role: "system", content: "You are the crash testbed assistant." }],
-      permissions: { tools: { allow: ["*"] }, skills: { allow: [] }, mcps: { allow: [] }, subagents: { allow: [] } },
+      permissions: { tools: { allow: ["*"] }, skills: { allow: [] }, mcps: { allow: [] } },
     }),
     "utf-8",
   );

@@ -46,7 +46,6 @@ const ALLOW_ALL = {
   tools: { allow: ["*"] },
   skills: { allow: [] },
   mcps: { allow: ["*"] },
-  subagents: { allow: [] },
 };
 
 /**

@@ -6,7 +6,7 @@
  * 为什么在 `v2/` 下：数据根这一格两个版本**同名同义**（`AI_ZEN_DIR`，缺省 `~/.ai-zen`，旧版
  * `reference/agents/packages/host/src/infra/paths.ts` 的读数与新版的 `resolveDataRoot()` 逐字一样），
  * 于是用户显式指定过的那个目录里放的是旧版的数据，缺省那一个也是。旧版在同一层写 `config.json` /
- * `agents/` / `sub-agents/` / `logs/` / `mcp.json` / `ai-zen.db` / `run/{host,token,next-version}` ——
+ * `agents/` / `logs/` / `mcp.json` / `ai-zen.db` / `run/{host,token,next-version}` ——
  * 同名共存不是「兼容」，是两个产品共用一个邮箱：旧版写下的一份会被新版读成自己的（一份 `config.json`
  * 里的模型、一个 `agents/` 里同名的定义、一份指着另一版的 `run/host.json`、一份别人的库），而这句话
  * 反过来同样成立。**不设开关**：不是只对缺省根做的事 —— 显式给的那个数据根里同样是旧数据。
@@ -18,7 +18,7 @@
  *    `run/host.json`）。上一代那个同名的文件在上一代的目录里，两者互不相识。所以这里**没有**
  *    `ai-zen.v2.db` / `host.v2.json` / `token.v2` / `next-version.v2.json` 那种双份标注 —— 那会把
  *    同一件事（哪一代）标两遍，还让人猜哪一层算数：代只在路径上说一次，说在目录那一层。
- * 2. **文件内 `version` 说自己的形状**：内部 JSON（`agents/*.json` / `sub-agents/*.json`）带一格
+ * 2. **文件内 `version` 说自己的形状**：内部 JSON（`agents/*.json`）带一格
  *    `"version": 2`（`app/generation.ts`），管的是「这一份的形状是哪一代」
  *    —— 因为文件会被拷走、被手抄、项目级那几份还跨版本共享，路径管不到那些情形。
  *
@@ -35,7 +35,7 @@
  * 自己拼。
  *
  * 从不做什么：**不读旧版的任何一份文件**（数据根第一层的 `ai-zen.db`、`run/host.json`、`run/token`、
- * `run/next-version.json`、`config.json`、`agents/`、`sub-agents/`、`logs/`、`mcp.json`）—— 没有迁移、
+ * `run/next-version.json`、`config.json`、`agents/`、`logs/`、`mcp.json`）—— 没有迁移、
  * 没有兼容读、没有「看见旧的就在那儿起」。那几份在新版眼里不存在。
  */
 import { homedir } from "node:os";
@@ -111,7 +111,6 @@ export function pathsFor(dataRoot: string): HostPaths {
     pluginsDir: join(mine, "plugins"),
     pluginsFile: join(mine, "plugins.json"),
     agentsDir: join(mine, "agents"),
-    subAgentsDir: join(mine, "sub-agents"),
     // 用户主目录那一格：今天只有技能那四层里最远的一层 `~/.agents/skills` 用它。哪个域在它下面
     // 有层、层叫什么，由那个域自己说 —— 这一格只回答「用户主目录在哪儿」
     homeDir: homedir(),

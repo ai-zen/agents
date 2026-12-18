@@ -10,7 +10,6 @@ export type AppEventName =
   | "agent.state"
   | "agent.paused"
   | "agent.failed"
-  | "agent.subagent.message"
   | "workspace.created"
   | "workspace.refreshed"
   | "workspace.removed"

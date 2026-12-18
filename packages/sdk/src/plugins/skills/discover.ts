@@ -27,11 +27,6 @@ export interface SkillFrontmatter {
   readonly license?: string;
   readonly compatibility?: string;
   readonly metadata?: Readonly<Record<string, string>>;
-  /**
-   * 盘上写着「支持 subagent」：这个技能可以被整件事派出去，由一次性执行体跑完只交回结果。
-   * 消费者是 `skills/CallSkillSubAgentTool.ts`。
-   */
-  readonly subAgent?: boolean;
 }
 
 /** 合规校验里的一句：哪一格、为什么。它只进日志，不拦收录 */
@@ -49,7 +44,6 @@ export interface SkillInfo {
   readonly name: string;
   /** 没有 `description` 时是空串（那一份照样收录，只是模型在清单里读到一条空的） */
   readonly description: string;
-  readonly subAgent: boolean;
   readonly content: string;
   /** `SKILL.md` 所在目录的绝对路径：正文里写「读 references/x.md」时，模型靠它知道去哪读 */
   readonly dirPath: string;
@@ -123,7 +117,6 @@ async function readSkill(root: string, id: string, log: Log): Promise<SkillInfo 
     id,
     name,
     description: frontmatter.description ?? "",
-    subAgent: frontmatter.subAgent ?? false,
     content,
     dirPath,
     ...(frontmatter.license === undefined ? {} : { license: frontmatter.license }),
@@ -151,7 +144,6 @@ export function parseFrontmatter(content: string): SkillFrontmatter {
     license?: string;
     compatibility?: string;
     metadata?: Record<string, string>;
-    subAgent?: boolean;
   } = {};
 
   const lines = match[1].split("\n");
@@ -182,14 +174,6 @@ export function parseFrontmatter(content: string): SkillFrontmatter {
           break;
         case "description":
           found.description = value;
-          break;
-        // 盘上那一格写的是 `sub-agent`（旧版解析就在这一格，
-        // `reference/agents/packages/sdk/src/scope/plugins/skills/discover.ts:181-182`）。旧版只认
-        // 逐字 `true`，所以 `sub-agent: "true"`（带引号）与驼峰那种键名在它那里都读成「没标」——
-        // 技能明明标了支持派活，枚举里却没有它。两种键名、两种写值都在这里认
-        case "sub-agent":
-        case "subAgent":
-          found.subAgent = stripQuotes(value) === "true";
           break;
         case "license":
           found.license = value;

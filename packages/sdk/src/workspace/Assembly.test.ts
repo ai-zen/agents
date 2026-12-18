@@ -84,7 +84,6 @@ describe("装配的日志出口（§5.3 的「report 同时写一条日志」）
       tools: { allow: ["*"] },
       // 明写不许：拒因是 `denied`，日志要说出是「deny 名单里写了它」而不是「allow 名单里没写」
       skills: { deny: ["review"] },
-      subagents: { allow: ["*"] },
       mcps: { allow: ["*"] },
     });
 
@@ -101,7 +100,6 @@ describe("装配的日志出口（§5.3 的「report 同时写一条日志」）
     const result = await assembled(bed, {
       tools: { allow: ["*"] },
       skills: { allow: ["*"] },
-      subagents: { allow: ["*"] },
       mcps: { allow: ["*"] },
     });
 

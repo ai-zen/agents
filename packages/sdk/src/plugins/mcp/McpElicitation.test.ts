@@ -42,7 +42,6 @@ import { builtinTools } from "../builtin-tools/index.js";
 import { handoff } from "../handoff/index.js";
 import { peerSessions } from "../peer-sessions/index.js";
 import { skills } from "../skills/index.js";
-import { subAgents } from "../subagents/index.js";
 import { userTools } from "../user-tools/index.js";
 import { mcpFilePath } from "./discover.js";
 import { mcp, Mcp } from "./index.js";
@@ -121,7 +120,6 @@ async function testbed(model?: Model): Promise<{
         tools: { allow: ["*"] },
         skills: { allow: ["*"] },
         mcps: { allow: ["*"] },
-        subagents: { allow: ["*"] },
       },
       custom: true,
       createdAt: new Date().toISOString(),
@@ -143,7 +141,7 @@ async function testbed(model?: Model): Promise<{
     seed: testSeed(),
   });
   seedCatalog(app, ELICIT_CONFIG);
-  for (const plugin of [builtinTools, userTools, skills, mcp, subAgents, peerSessions, handoff]) {
+  for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
     app.install(plugin);
   }
   // 不调 `App.start()`：那一趟会顺着出厂清单把上面那份定义重写一遍（`ensureDefaultAgent`）

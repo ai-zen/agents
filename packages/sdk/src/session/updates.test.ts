@@ -162,7 +162,6 @@ async function hostWithSession(): Promise<{
         tools: { allow: ["*"] },
         skills: { allow: [] },
         mcps: { allow: [] },
-        subagents: { allow: [] },
       },
     }),
     "utf-8",

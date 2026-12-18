@@ -103,11 +103,6 @@ export interface FactoryAgentDefinitionDocument {
   readonly permissions: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 }
 
-/** 一条出厂 Sub-Agent 定义：多一格「怎么被调用」（函数名 / 说明 / 参数结构） */
-export interface FactorySubAgentDefinitionDocument extends FactoryAgentDefinitionDocument {
-  readonly function: Readonly<Record<string, unknown>>;
-}
-
 /** 出厂那一份 `config.json` */
 export interface FactoryConfigDocument {
   readonly endpoints: readonly FactoryEndpointDocument[];
@@ -133,19 +128,18 @@ export interface FactoryMcpConfigDocument {
 }
 
 /**
- * 交进根里的那一整套出厂件：四份文件（出厂目录三份清单那一份 / 默认 Agent / 默认 Sub-Agent / `mcp.json`）。
+ * 交进根里的那一整套出厂件：三份文件（出厂目录三份清单那一份 / 默认 Agent / `mcp.json`）。
  *
  * 一份全新数据根要的就是这几样，几样一起交 —— 分开交的话，「哪一份产地是产品」会重新落到业务那几处
  * 各自判：播种要一份、出厂目录要一份、恢复出厂要一份，三处各自缺一格就各自编一格。
  *
- * 播种（`agents/<id>.json` / `sub-agents/<id>.json` / `mcp.json`）、出厂目录那三份与恢复出厂那几条
- * 过程要的正文都从这一份取，所以同一个 `App` 里四格必须是同一批：库里那三组的合并、播种写下去的、
+ * 播种（`agents/<id>.json` / `mcp.json`）、出厂目录那三份与恢复出厂那几条过程要的正文都从这一份取，
+ * 所以同一个 `App` 里那三格必须是同一批：库里那三组的合并、播种写下去的、
  * `*.reset` 换回去的，是同一份东西。
  */
 export interface FactoryDocuments {
   readonly config: FactoryConfigDocument;
   readonly agent: FactoryAgentDefinitionDocument;
-  readonly subAgent: FactorySubAgentDefinitionDocument;
   readonly mcp: FactoryMcpConfigDocument;
 }
 

@@ -181,12 +181,6 @@ export namespace AgentNS {
      * 消耗（计费口径）。求和用 `sumUsage()`。
      */
     usage?: Usage;
-    /**
-     * 本条 tool 消息内「内部委派」产生的累计 token 用量（如 subagent）：
-     * 委派跑完时由 `AgentToolLazy` 写进 `ctx.resultMessage`，随消息持久化；
-     * 与 `usage`（本条消息自身那次响应）互斥出现。求和用 `sumUsage()`。
-     */
-    subAgentUsage?: Usage;
     hidden?: boolean;
     omit?: boolean;
     /**
@@ -240,8 +234,8 @@ export namespace AgentNS {
   /**
    * 只用于唤醒 agent 的 InboxEntry，自身不写进 messages 成任何消息。
    *
-   * 存在的唯一理由是「输入已经在 `messages` 里了」：委派的 subagent、装载好历史的一次性会话，
-   * 都是这种情形 —— 待处理的输入已就位，只差触发一次。没有正文就没有消息，所以不靠它写消息，
+   * 存在的唯一理由是「输入已经在 `messages` 里了」：装载好历史的一次性会话——待处理的输入已就位，
+   * 只差触发一次。没有正文就没有消息，所以不靠它写消息，
    * 也没有 `source`。
    *
    * 它不指任何消息（没有 `messageId`）：它领的不是一句话，是一次「接着说」。历史里那一条的 id

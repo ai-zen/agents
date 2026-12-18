@@ -74,7 +74,7 @@ async function testbed(cell?: unknown): Promise<Testbed> {
       version: 2,
       id: "all-tools",
       name: "All Tools",
-      permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+      permissions: { allow: { tools: ["*"], skills: [], mcps: [] } },
     }),
     "utf-8",
   );

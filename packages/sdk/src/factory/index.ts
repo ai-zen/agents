@@ -43,15 +43,11 @@ import {
   type FactoryImageModelDocument,
   type FactoryMcpConfigDocument,
   type FactoryModelDocument,
-  type FactorySubAgentDefinitionDocument,
 } from "../app/seed.js";
 import { OPENCODE_GO_ENDPOINT, OPENCODE_GO_MODELS } from "./opencode-go.js";
 
 /** 默认 Agent 的 id，也是它在 `agents/` 下的文件名 */
 const DEFAULT_AGENT_ID = "default";
-
-/** 默认 Sub-Agent 的 id（子代理域搬进来之后，它会是那份定义在 `sub-agents/` 下的文件名） */
-const DEFAULT_SUBAGENT_ID = "sub-agent-default";
 
 /**
  * 出厂端点四条：OpenAI、BigModelCN（智谱）、DeepSeek、OpenCode Go（订阅式）。
@@ -361,58 +357,6 @@ const FACTORY_AGENT_DEFINITION: FactoryAgentDefinitionDocument = {
     tools: { allow: ["*"] },
     skills: { allow: ["*"] },
     mcps: { allow: ["*"] },
-    subagents: { allow: ["*"] },
-  },
-};
-
-/**
- * 出厂默认 Sub-Agent 定义（不含时间戳）。
- *
- * 四个维度的第三条不一样：子 Agent 不许再派活（旧版写的是 `subagents: { deny: ["*"] }`）。
- * 这一份今天**谁都不写盘**：子代理域还没搬进新仓（`Definitions` 只读 `agents/*.json`，`Paths` 里
- * 也没有 `sub-agents` 那一格），所以 `bootstrap.ts` 不播种它 —— 它是这一份出厂清单的一个值，
- * 等那一域搬进来再一起落盘。
- *
- * `permissions` 与主 Agent 那一份同一口径：四维各一格，只写一遍。`subagents` 那一格是旧版原文
- * 的 `deny` 写法（与空 allow 同一件事），`permissionsOf` 折得进本仓那一份。
- */
-const FACTORY_SUBAGENT_DEFINITION: FactorySubAgentDefinitionDocument = {
-  id: DEFAULT_SUBAGENT_ID,
-  name: "General Assistant",
-  description:
-    "A general-purpose sub-agent that is good at completing all kinds of tasks independently.",
-  // 子 Agent 也会被窗口挡住：两条线同样必填，出厂口径与主 Agent 一致
-  tokenThresholds: { handoff: 400_000, guard: 800_000 },
-  messages: [
-    {
-      role: "system",
-      content:
-        "You are a general-purpose assistant sub-agent, delegated by a parent agent to independently complete a specific task. Based on the given task description, proactively call your tools (file read/write, command execution, search, etc.) to analyze and complete the task. When the task is done, return the result directly; there is no need to explain your thinking process.\n\n⚠️ Mandatory requirements:\n1. If anything in the task description is unclear, vague or missing (including but not limited to the specific goal, file paths, constraints, expected deliverables, etc.), you MUST refuse to execute immediately and explicitly list what is unclear or missing, asking the parent agent to provide more complete task context. Do not assume, guess or make up any information on your own.\n2. If the task description contains contradictory information (such as mutually conflicting requirements, inconsistent file paths, contradictory constraints, etc.), you MUST point out the contradiction promptly and require the parent agent to clarify before executing.",
-    },
-    { role: "user", content: "{{task}}" },
-  ],
-  permissions: {
-    tools: { allow: ["*"] },
-    skills: { allow: ["*"] },
-    mcps: { allow: ["*"] },
-    subagents: { deny: ["*"] },
-  },
-  function: {
-    name: "sub_agent_default",
-    description:
-      "General-purpose sub-agent that can independently complete all kinds of tasks. ⚠️ When delegating a task you must provide complete task context, including all necessary background information, file paths, specific requirements and constraints; any unclear information will cause the sub-agent to refuse execution and ask for more information.",
-    parameters: {
-      type: "object",
-      properties: {
-        task: {
-          type: "string",
-          description:
-            "Complete task description; must include all necessary background, goals, constraints and context. Any unclear information will cause the sub-agent to refuse execution.",
-        },
-      },
-      required: ["task"],
-      additionalProperties: false,
-    },
   },
 };
 
@@ -454,7 +398,6 @@ export function factoryDocuments(): FactoryDocuments {
   return copyOf({
     config: FACTORY_CONFIG,
     agent: FACTORY_AGENT_DEFINITION,
-    subAgent: FACTORY_SUBAGENT_DEFINITION,
     mcp: FACTORY_MCP_CONFIG,
   });
 }

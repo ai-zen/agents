@@ -250,32 +250,14 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
     messageId: z.string(),
   }),
   /**
-   * 子代理说的一句话。它从不入库（子执行体跑完就散），所以整条随片走：客户端按 `toolCallId` 分栏、
-   * 按消息自己的 `id` 覆盖那一行 —— 同一条消息会来好几片（出生、还在写、定稿），片与片之间是
-   * 「现在长这样」。
-   *
-   * 载荷就是整条 `AgentNS.Message`：子代理手上那条消息本来就在，再按 `messageId` 攒一份副本只能是
-   * 同一个事实的第二份。
-   * 名字带下划线前缀的理由与 `_message_removed` 同。
-   */
-  z.object({
-    sessionUpdate: z.literal("_subagent"),
-    /** 挂在哪一次委派上：那次工具调用的 id，界面靠它在输入框上方分页 */
-    toolCallId: z.string(),
-    /** 子代理手上那一条消息原样（`role` / `content` / `reasoning` / `tool_calls` 都在它身上） */
-    message: borrowedSchema<AgentNS.Message>(),
-    /** 这一条写完了没有：`false` 是还在写，`true` 是定稿（含被中断的那一条） */
-    done: z.boolean(),
-  }),
-  /**
    * 排队区变了：整份带走，不说「进去了哪一条、走了哪一条」。
    *
    * 整份而不是「增删哪几条」：需要增量的只有收方，而它手上那一份副本迟早与宿主那一份对不上；
    * 这一份的形状与 `session.inbox` 出参逐格同形（`inboxEntrySchema`），于是「刚打开」与「刚变了」
    * 在客户端是同一个读法。
    *
-   * 谁在听：客户端拿它整个替换掉手上那张排队区。不听的人不缺东西：消息、状态、交接、子代理那几片
-   * 照旧按各自的变体到，只认 ACP 那九个变体的对端按 `_` 前缀忽略它。
+   * 谁在听：客户端拿它整个替换掉手上那张排队区。不听的人不缺东西：消息、状态、交接那几片照旧按
+   * 各自的变体到，只认 ACP 那九个变体的对端按 `_` 前缀忽略它。
    * 名字带下划线前缀的理由与 `_message_removed` 同。
    */
   z.object({
@@ -521,7 +503,6 @@ export async function* sessionUpdates(
    * 委派上来的片 `source` 是 `{ subAgent }`，属于子会话的消息，不在这条流里。
    */
   const offDelta = agent.on("delta", ({ chunk, source }) => {
-    if (!("message" in source)) return;
     const reasoning = (chunk as AgentNS.Delta | undefined)?.reasoning?.text;
     if (reasoning !== undefined && reasoning !== "") {
       send({
@@ -542,55 +523,7 @@ export async function* sessionUpdates(
     if (carriesWholeMessage(chunk)) sendWholeSoon(source.message);
   });
 
-  /**
-   * 子代理说的话：它从不入库（子执行体跑完就散），所以整条随片走 —— 客户端按 `toolCallId` 分栏、
-   * 按消息自己的 id 覆盖那一行。内核把子代理的消息事件转发到父身上，载荷多两格 `subAgent`（发生在
-   * 谁身上）与 `via`（哪一次委派）；分栏靠那次工具调用的 id，事件里没带就去名册里查那一笔账，
-   * 查不到就不发：编一个会让这条消息落进别人的栏里，那比少一条更坏。
-   *
-   * 发的是子代理手上那条消息本身：它就在 `subAgent.messages` 里，再按 id 攒一份副本只是同一个事实的
-   * 第二份。
-   */
-  const toolCallIdOf = (subAgent: Agent, toolCall?: AgentNS.ToolCall): string | undefined =>
-    toolCall?.id ?? agent.subAgents.find((entry) => entry.agent === subAgent)?.toolCallId;
-
-  const sendSubAgent = (
-    message: AgentNS.Message,
-    subAgent: Agent,
-    toolCall: AgentNS.ToolCall | undefined,
-    done: boolean,
-  ): void => {
-    const toolCallId = toolCallIdOf(subAgent, toolCall);
-    if (toolCallId === undefined) return;
-    if (message.role === AgentNS.Role.System) return;
-    send({ sessionUpdate: "_subagent", toolCallId, message, done });
-  };
-
-  const offSubAgentAdded = agent.on("message-added", ({ message, subAgent, via }) => {
-    if (subAgent === undefined) return;
-    sendSubAgent(message, subAgent, via, false);
-  });
-
-  const offSubAgentDelta = agent.on("delta", ({ source }) => {
-    if (!("subAgent" in source)) return;
-    // 正在写的那一条就是子代理手上最后一条：分片的载荷里只有「谁」，没有「哪一条」。
-    // 状态那一格要判：嵌套委派时转发上来的来源被改写成子 Agent，它最后一条可能是个已经定型的旧消息，
-    // 拿它去套就是把旧正文再推一遍
-    const writing = source.subAgent.messages.at(-1);
-    if (writing === undefined) return;
-    if (writing.status !== AgentNS.MessageStatus.Writing) return;
-    sendSubAgent(writing, source.subAgent, source.toolCall, false);
-  });
-
-  // 定稿那一拍整条再发一次（`done: true`）。子代理的 `message-finished` 不转发（`AgentToolLazy` 只转发
-  // 消息、片、工具与收口），所以这一片是那一栏里唯一能读到终版的地方
-  const offSubAgentFinished = agent.on("response-finished", ({ message, subAgent, via }) => {
-    if (subAgent === undefined) return;
-    sendSubAgent(message, subAgent, via, true);
-  });
-
-  // 服务端受理了、流开了：与「还在建连」分开的那一片。子代理那一轮不转发这一条（`AgentToolLazy`
-  // 只转发消息、片、工具与收口），所以这一片说的必然是这一段会话自己那一轮
+  // 服务端受理了、流开了：与「还在建连」分开的那一片
   const offRequestOpen = agent.on("request-open", ({ message }) => {
     send({ sessionUpdate: "_request_open", messageId: message.id });
   });
@@ -665,8 +598,7 @@ export async function* sessionUpdates(
    *
    * 委派上来的消息不属于这一段会话的转录，上面那一支按那次委派分栏发。
    */
-  const offMessageAdded = agent.on("message-added", ({ message, subAgent }) => {
-    if (subAgent !== undefined) return;
+  const offMessageAdded = agent.on("message-added", ({ message }) => {
     if (message.role === AgentNS.Role.User) {
       send({ sessionUpdate: "user_message", message });
       return;
@@ -680,8 +612,7 @@ export async function* sessionUpdates(
    *
    * 整条而不是「哪几格变了」：客户端手上那一行本来就是一整条。
    */
-  const offMessageChanged = agent.on("message-changed", ({ message, subAgent }) => {
-    if (subAgent !== undefined) return;
+  const offMessageChanged = agent.on("message-changed", ({ message }) => {
     sendMessage(message);
   });
 
@@ -703,10 +634,8 @@ export async function* sessionUpdates(
   });
 
   // 回话在一趟请求收尾那一拍整条发：此刻 `finish_reason` 与 `usage` 才定稿（`applyChunk` 刚把它们
-  // 补上）。委派上来的那条带着 `subAgent`，它的片上面已经滤掉了，这里也不发（否则客户端会收到一条
-  // 从没流过片的整条消息，而那条消息的 id 也不属于这一段会话）。
-  const offResponseFinished = agent.on("response-finished", ({ message, subAgent }) => {
-    if (subAgent !== undefined) return;
+  // 补上）。
+  const offResponseFinished = agent.on("response-finished", ({ message }) => {
     noteTurnReason(message);
     sendMessage(message);
   });
@@ -813,9 +742,6 @@ export async function* sessionUpdates(
     }
   } finally {
     offDelta();
-    offSubAgentAdded();
-    offSubAgentDelta();
-    offSubAgentFinished();
     offRequestOpen();
     offInboxAdded();
     offInboxTaken();

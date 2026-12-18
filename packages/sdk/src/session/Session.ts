@@ -387,14 +387,10 @@ export class Session {
      * 判据照上面那一条同一份：该落库的那几类由 `landsInLedger` 一处定，库里没行就先插一条 ——
      * 「库里没行」不等于「这一条不落库」：工具结果先落定稿那一拍，而它的状态与正文在定型那一刻再改一次。
      * `user` 那一条（由 `push()` 自己写）与 `system` 那几句不在这条路上写。
-     * 派出去的那个 agent 的消息会被转发到父身上（`AgentToolLazy.forward`）：它们一条都不该进这一段的库，
-     * 所以 `subAgent` 那一条先滤掉。
      * 整条覆盖（同一个 id、upsert）；写库失败只记一句、不抛（同 `message-removed` 那一处）。
      * 这一格不发线上帧：客户端看的那几片（`updates.ts`）各有各的定稿时刻，改判不是其中任何一种。
      */
-    this.agent.on("message-changed", ({ message, subAgent }) => {
-      // 子代理那一条不属于这一段（`AgentToolLazy.forward` 把它转发到父身上），库里也不该有它
-      if (subAgent !== undefined) return;
+    this.agent.on("message-changed", ({ message }) => {
       const landing = this.store.sessionMessages.get(message.id);
       // 库里还没这一行：该落库的那几类在这里先插一条，与定稿那一处同一个判据（见 {@link landsInLedger}）
       if (landing === undefined && !landsInLedger(message)) return;
@@ -567,25 +563,7 @@ export class Session {
         reason: error.message,
       });
     });
-    /**
-     * 子代理说的话走它自己的名字：那些消息不进这段会话的主转录（`AgentToolLazy.forward` 把子代理的
-     * 消息事件转发到父身上，多带 `subAgent` / `via` 两格），混进 `message.created` 会让人以为主转录
-     * 里多了一句。`toolCallId` 是它挂在哪一次委派上（`via` 那一格，线上 `_subagent` 那片同名）。
-     */
-    const noteSubAgentMessage = (message: AgentNS.Message, via?: AgentNS.ToolCall): void => {
-      emitFact(this.app.events, {
-        name: "agent.subagent.message",
-        sessionId: this.id,
-        messageId: message.id,
-        role: message.role,
-        toolCallId: via?.id ?? null,
-      });
-    };
-    this.agent.on("message-added", ({ message, subAgent, via }) => {
-      if (subAgent !== undefined) {
-        noteSubAgentMessage(message, via);
-        return;
-      }
+    this.agent.on("message-added", ({ message }) => {
       emitFact(this.app.events, {
         name: "message.created",
         sessionId: this.id,
@@ -594,11 +572,7 @@ export class Session {
       });
     });
     // 「现在变成了这样」：定稿之后不再发，所以这一条与下面的 `message.finished` 不重复
-    this.agent.on("message-changed", ({ message, subAgent, via }) => {
-      if (subAgent !== undefined) {
-        noteSubAgentMessage(message, via);
-        return;
-      }
+    this.agent.on("message-changed", ({ message }) => {
       emitFact(this.app.events, {
         name: "message.changed",
         sessionId: this.id,
@@ -615,9 +589,7 @@ export class Session {
         status: message.status,
       });
     });
-    this.agent.on("message-removed", ({ message, subAgent }) => {
-      // 子代理那几条本来就不在这段会话的账上，它们没了不是这一段的事
-      if (subAgent !== undefined) return;
+    this.agent.on("message-removed", ({ message }) => {
       emitFact(this.app.events, {
         name: "message.removed",
         sessionId: this.id,
@@ -628,10 +600,8 @@ export class Session {
      * 原始片：只说「哪条消息又在写」。`chunk` 是厂商的原件（`unknown`，可能很大），不搬上总线 ——
      * 拼好的正文由 `message.changed` / `message.finished` 兜，拼装规则只有一份（`TRD.md` §11），
      * 总线这一侧再拼一遍就是第二条。
-     * 委派上来的片 `source` 是 `{ subAgent }`：那是子代理的正文，归 `agent.subagent.message`。
      */
     this.agent.on("delta", ({ source }) => {
-      if (!("message" in source)) return;
       emitFact(this.app.events, {
         name: "message.delta",
         sessionId: this.id,

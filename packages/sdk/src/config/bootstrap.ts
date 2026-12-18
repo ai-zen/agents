@@ -8,8 +8,8 @@
  * 三件事，各一条口径。这三份文件的正文都不是这里的：它们由装配方交进根里（`AppDeps.seed`），这一层
  * 只负责「把交进来的那一份落到盘上、向它对齐」。
  *
- * 1. **播种（缺就写一份出厂默认）**：`agents/<出厂那条的 id>.json`、`sub-agents/<子代理的 id>.json`、
- *    `mcp.json` 不在就写。定义那一份还多一条规矩 —— 目录里已经有别的 `.json` 时不写，一份自己整理过
+ * 1. **播种（缺就写一份出厂默认）**：`agents/<出厂那条的 id>.json`、`mcp.json` 不在就写。
+ *    定义那一份还多一条规矩 —— 目录里已经有别的 `.json` 时不写，一份自己整理过
  *    的定义目录不该被塞进一条出厂助手。
  * 2. **恢复（坏文件改名留档，再写回出厂那份，记一句，再让上层推一条通知）**：读不出来、解析不了、
  *    解析出来不是对象（含数组）都算「坏」。留档不是为了兜底，是为了数据：一份定义一恢复，用户写的
@@ -67,8 +67,6 @@ export type BootstrapOutcome = "seeded" | "recovered" | "synced" | "kept" | "ski
  */
 export interface BootstrapReport {
   readonly agent: BootstrapOutcome;
-  /** 出厂那份默认子代理（`sub-agents/sub-agent-default.json`） */
-  readonly subAgent: BootstrapOutcome;
   readonly mcp: BootstrapOutcome;
   /** 被改名留档的坏文件：原名与残骸。与 `recovered` 一一对应 */
   readonly archived: readonly { readonly path: string; readonly archived: string }[];
@@ -130,7 +128,7 @@ export interface BootstrapDeps {
 }
 
 /**
- * 把一份数据根收拾到「起得来」：目录、默认 Agent、默认子代理、`mcp.json`。
+ * 把一份数据根收拾到「起得来」：目录、默认 Agent、`mcp.json`。
  *
  * `seed` 是装配方交进来的那一份出厂清单（`App.seed`）：播的就是它那几份，sdk 自己不内置一份。
  *
@@ -146,7 +144,6 @@ export async function bootstrapDataRoot(
   await ensureDirs(paths);
 
   const agent = await ensureDefaultAgent(paths.agentsDir, seed, archived, deps);
-  const subAgent = await ensureDefaultSubAgent(paths.subAgentsDir, seed, archived, deps);
   // 数据根那一层 `mcp.json`：路径从读那一侧取（`discover.ts` 的同一张表），播种写的与读的必然是同一处
   const mcp = await ensureDefaultMcpConfig(
     mcpFilePath("user", paths.dataRoot, paths),
@@ -155,55 +152,23 @@ export async function bootstrapDataRoot(
     deps,
   );
 
-  return { agent, subAgent, mcp, archived };
+  return { agent, mcp, archived };
 }
 
 /**
- * 数据根下要有的三个目录：根、`agents/` 与 `sub-agents/`。
+ * 数据根下要有的两个目录：根与 `agents/`。
  *
  * 只建会往里写东西的那三个：技能、用户工具那几层是「有就有、没有就没有」的发现，建一堆空目录只是
  * 替用户往他的数据根里塞东西。
  *
  * 根那一格建的是**这一代的目录**（`paths.generationDir`，`<数据根>/v2`），不是数据根：数据根是两代
- * 共用的那一层，这一代一个字节也不往它的第一层写。`agents/` 与 `sub-agents/` 在它下面，于是这一句
- * 连 `v2/` 一起建出来了。
+ * 共用的那一层，这一代一个字节也不往它的第一层写。`agents/` 在它下面，于是这一句连 `v2/` 一起建出来了。
  */
 async function ensureDirs(paths: Paths): Promise<void> {
   await mkdir(paths.generationDir, { recursive: true });
   await mkdir(paths.agentsDir, { recursive: true });
-  await mkdir(paths.subAgentsDir, { recursive: true });
 }
 
-/**
- * `sub-agents/sub-agent-default.json`：不在就播种，坏了就留档再播种。在就一个字节都不动。
- *
- * 与主 Agent 那一条的差别只有一处：**没有托管同步**。出厂子代理的模板是给「这台机器上还没有子代理」
- * 的那台宿主的起点，用户改过的提示词就是他的，不按出厂再校一遍 —— 主 Agent 那一条要同步是因为
- * 「默认助手」这个名字背后有一个确定的产品身份，而「一个通用子代理」不是。
- */
-async function ensureDefaultSubAgent(
-  subAgentsDir: string,
-  seed: FactoryDocuments,
-  archived: { path: string; archived: string }[],
-  deps: BootstrapDeps,
-): Promise<BootstrapOutcome> {
-  // 文件名就是 id：交进来的那份子代理定义自己带着它（不在 sdk 里另写一个常量）
-  const path = join(subAgentsDir, `${seed.subAgent.id}.json`);
-  const read = await readJsonFile(path);
-
-  if (read.kind === "missing") return seedDefinition(subAgentsDir, path, seed.subAgent);
-  if (read.kind === "broken") {
-    const kept = await archiveBroken(path, deps.clock);
-    archived.push({ path, archived: kept });
-    deps.log.warn(
-      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default sub-agent`,
-    );
-    await writeDefinition(path, seed.subAgent);
-    return "recovered";
-  }
-  refuseForeign(path, read.document);
-  return "kept";
-}
 
 /**
  * `agents/default.json`：不在就播种，坏了就留档再播种，在就只同步提示词。

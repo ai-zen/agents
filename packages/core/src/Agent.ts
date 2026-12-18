@@ -51,41 +51,6 @@ export interface ToolHookContext {
   toolCall: ToolCallContext;
 }
 
-/** 委派边界的上下文：`agent` 发起委派，`subAgent` 是被委派的那一个 */
-export interface SubAgentHookContext {
-  agent: Agent;
-  subAgent: Agent;
-  toolCallContext: ToolCallContext;
-}
-
-/**
- * 父 agent 名册中的一项，对应一次委派。
- *
- * 要查阅 subagent 说过的话，从名册取到该项，再读它的 `messages`：那些内容只存在 subagent 自己的
- * 对象里。
- *
- * `agent` 是活引用，与事件中带出去的是同一个对象，不是副本，因此它是该 subagent 消息的唯一来源。
- * 也正因如此，这一项不能序列化，也不能写入数据库；`source` 中不放 `Agent` 引用是同样的理由。
- */
-export interface SubAgentEntry {
-  /** 委派那次工具调用的 id，客户端据此把 subagent 的消息分到那一栏 */
-  toolCallId: string;
-  /** 被委派的那个 agent 本身（活引用） */
-  agent: Agent;
-  /**
-   * 这次委派所用的工具名，即模型调用的那个委派工具的名字。
-   *
-   * core 只认识这一个名字。subagent 在 AgentDefinition 中的名字由 `buildAgent` 提供，属于外部的
-   * 定义，core 不读取定义文件。因此这里记录的是「调用了哪个工具来做这件事」，而不是「这个 subagent
-   * 是谁」。
-   */
-  name: string;
-  /** 派遣时刻（ISO 8601） */
-  startedAt: string;
-  /** 结束时刻；`null` 表示仍在运行。结束时只填入时间，不移除整项 */
-  endedAt: string | null;
-}
-
 /**
  * 插件接口。
  *
@@ -107,8 +72,6 @@ export interface SubAgentEntry {
  * | `onToolStart` | 是 | `tool-start` | 工具存在，询问是否开始执行。拒绝后不发 `tool-start`，因为工具没有执行 |
  * | `onUnknownTool` | 是 | `unknown-tool` | 工具不存在，询问如何回应模型。`unknown-tool` 在钩子之前发出：模型调用了不存在的工具已是既成事实 |
  * | `onToolEnd` | 否 | `tool-end` | 工具执行完毕（只对确实执行过的发出；被拒绝的与未知工具都不发） |
- * | `onSubAgentStart` | 是 | `sub-agent-start` | 拒绝后这次委派不执行 |
- * | `onSubAgentEnd` | 否 | `sub-agent-end` | 委派结束（subagent 已执行完毕，无法撤回） |
  *
  * `onOuterLoopStart` 不能拒绝：钩子执行到这里时本批已从队列取出，拒绝会使这批无人执行。
  * 「是否处理本批」的判断发生在投递之前，一旦投递就必然有人执行。
@@ -145,8 +108,6 @@ export interface AgentHooks {
   onUnknownTool?(ctx: UnknownToolContext): HookResult;
   /** 工具执行完毕。只对存在的工具触发，与 `onToolStart` 成对；未知工具没有执行过，不触发 */
   onToolEnd?(ctx: ToolHookContext): HookResult;
-  onSubAgentStart?(ctx: SubAgentHookContext): HookResult;
-  onSubAgentEnd?(ctx: SubAgentHookContext): HookResult;
 }
 
 /**
@@ -232,17 +193,12 @@ export interface InboxClearedEvent extends EventBase {
 
 export interface MessageEvent extends EventBase {
   message: AgentNS.Message;
-  /** 这条消息属于某个 subagent（仅当委派工具转发时才有） */
-  subAgent?: Agent;
-  /** 引起这次委派的工具调用（与 `subAgent` 同时出现） */
-  via?: AgentNS.ToolCall;
 }
-/**
- * 原始分片的来源。三种取值让接收方直接知道该放到哪里：自己的消息、某个 subagent 的消息，或者
- * subagent 中某次工具调用的消息。
- */
-export type DeltaSource =
-  { message: AgentNS.Message } | { subAgent: Agent; toolCall?: AgentNS.ToolCall };
+
+/** 原始分片的来源：那条正在写的消息本身 */
+export interface DeltaSource {
+  message: AgentNS.Message;
+}
 
 export interface DeltaEvent extends EventBase {
   /** 分片本身，原样保留，不做任何改动 */
@@ -280,10 +236,6 @@ export interface UnknownToolEvent extends EventBase {
 }
 export interface ResponseFinishedEvent extends EventBase {
   message: AgentNS.Message;
-  /** 这条消息属于某个 subagent（仅当委派工具转发时才有） */
-  subAgent?: Agent;
-  /** 引起这次委派的工具调用（与 `subAgent` 同时出现） */
-  via?: AgentNS.ToolCall;
 }
 /**
  * 一次请求（向模型要一次答复，以及它引出的工具调用）的开始。
@@ -309,26 +261,16 @@ export interface TurnFinishedEvent extends EventBase {
 }
 export interface ToolStartedEvent extends EventBase {
   toolCall: AgentNS.ToolCall;
-  /** 这个工具在某个 subagent 中执行（仅当委派工具转发时才有） */
-  subAgent?: Agent;
-  /** 引起这次委派的工具调用 */
-  via?: AgentNS.ToolCall;
 }
 export interface ToolFinishedEvent extends EventBase {
   toolCall: AgentNS.ToolCall;
   result: AgentNS.Message;
-  subAgent?: Agent;
-  via?: AgentNS.ToolCall;
-}
-export interface SubAgentEvent extends EventBase {
-  subAgent: Agent;
-  toolCall?: AgentNS.ToolCall;
 }
 export interface DeniedEvent extends EventBase {
   hook: string;
   reason: string;
   /**
-   * 结构化的事实，供宿主与插件使用。core 自身发出的是 `{ toolCall }` 与 `{ toolCall, subAgent }`。
+   * 结构化的事实，供宿主与插件使用。core 自身发出的是 `{ toolCall }`。
    *
    * 为什么不并入 `reason`：`reason` 是给模型或人阅读的文案；需要按结构化字段判断的调用方只能退化
    * 为解析字符串。
@@ -387,8 +329,6 @@ export interface AgentEvents {
   "tool-start": ToolStartedEvent;
   "tool-end": ToolFinishedEvent;
   "unknown-tool": UnknownToolEvent;
-  "sub-agent-start": SubAgentEvent;
-  "sub-agent-end": SubAgentEvent;
   // 没有对应钩子的事件：报告的都是已经确定的事实
   "inbox-added": InboxAddedEvent;
   "inbox-taken": InboxTakenEvent;
@@ -508,7 +448,6 @@ export const DENIABLE_HOOKS = new Set<string>([
   "onInnerLoopStart",
   "onToolStart",
   "onUnknownTool",
-  "onSubAgentStart",
 ]);
 
 /** 各类钩子上下文的并集（每个钩子各有一份，见对应的接口） */
@@ -517,8 +456,7 @@ export type HookContext =
   | OuterLoopContext
   | InnerLoopContext
   | ToolHookContext
-  | UnknownToolContext
-  | SubAgentHookContext;
+  | UnknownToolContext;
 
 /**
  * 被拒绝时 `denied` 载荷中的结构化事实：按钩子取值，取不到则不携带。
@@ -535,10 +473,6 @@ function denialDetailOf(hook: keyof AgentHooks, ctx: HookContext): { detail?: un
     case "onUnknownTool": {
       // 该钩子的上下文中 `toolCall` 就是工具调用本身
       return { detail: { toolCall: (ctx as UnknownToolContext).toolCall } };
-    }
-    case "onSubAgentStart": {
-      const sub = ctx as SubAgentHookContext;
-      return { detail: { toolCall: sub.toolCallContext.tool_call, subAgent: sub.subAgent } };
     }
     default:
       return {};
@@ -704,14 +638,9 @@ export class Agent extends AgentContext {
   /**
    * 发一个事件。
    *
-   * 公开是因为委派工具要把 subagent 的事件按同一套名字发到父身上：不为 subagent 另起一套平行
-   * 名字，只多「哪个 subagent + 哪个工具调用」两格。
-   *
    * 序号与时刻由这一个出口填（`seq` / `at`，见 {@link EventBase}）：它们是「一次发出」的属性，
    * 不是载荷的属性，调用点照旧只给「谁 + 载荷」。让每个调用点各填一次就是同一件事写五遍，而五
    * 个调用点里的号迟早重复；号一旦重复，订阅者判断缺口时就没有可靠依据。
-   * 委派转发上来那一份带着子 Agent 的 `seq` / `at`，到这里被父自己的覆盖掉，这正是要的：转发是
-   * 一次新的发出。
    */
   emit<K extends keyof AgentEvents>(type: K, payload: Omit<AgentEvents[K], "seq" | "at">): void {
     // 终结之后不再变化：这一条之后不再有任何事实。
@@ -806,61 +735,6 @@ export class Agent extends AgentContext {
     }
     options.allowed?.();
     return undefined;
-  }
-
-  /**
-   * 委派边界：先跑钩子（能改、能拒），再发事件（已定）。
-   *
-   * `onSubAgentStart` 拒了就不发 `subAgentStarted`：那一次委派本来就没开始，也不上名册。没有
-   * 造出来的对象不该留下登记（与血缘「拒了把关系撤回去」是同一件事）。
-   *
-   * 名册的两个时刻都在这里：派遣时加一项，结束时只把 `endedAt` 填上。写在这一处是因为
-   * `subAgentStarted` / `subAgentFinished` 这两拍本来就只在这里发，名册与事件于是永远同步，不
-   * 存在「事件发了、账没记」的中间态。
-   */
-  async dispatchSubAgentHook(
-    hook: "onSubAgentStart" | "onSubAgentEnd",
-    ctx: SubAgentHookContext,
-  ): Promise<string | undefined> {
-    const denied = await this.dispatchHook(hook, ctx);
-    const payload: Omit<SubAgentEvent, "seq" | "at"> = {
-      agent: this,
-      subAgent: ctx.subAgent,
-      toolCall: ctx.toolCallContext.tool_call,
-    };
-
-    if (hook === "onSubAgentStart") {
-      if (denied === undefined) {
-        // 先记账、再发事件：订阅方在 `subAgentStarted` 那一刻就该能从名册里读到这一项
-        //（发出去的事件里不该有读不到的东西）。被拒的另走一支，名册里什么都不留。
-        this.subAgentRegistry.push({
-          toolCallId: ctx.toolCallContext.tool_call.id ?? "",
-          agent: ctx.subAgent,
-          name:
-            ctx.toolCallContext.tool_call.function?.name ?? ctx.toolCallContext.tool?.name ?? "",
-          startedAt: new Date().toISOString(),
-          endedAt: null,
-        });
-        this.emit("sub-agent-start", payload);
-      } else {
-        // 另外两道门（`onInnerLoopStart` / `onToolStart`）被拒时都发 `denied`，这里也发：
-        // 「这次委派没跑」是订阅方听得见的一格事实，而理由（那个字符串）也正是那条工具消息的正文。
-        this.emit("denied", {
-          agent: this,
-          hook: "onSubAgentStart",
-          reason: denied,
-          detail: { toolCall: ctx.toolCallContext.tool_call, subAgent: ctx.subAgent },
-        });
-      }
-    } else {
-      // 结束只是标注，不是移除：父照样答得出它跑过什么、最后说了什么。
-      // 找不到对应的那一项说明派遣那一拍没有记（被拒了），没什么可标的。
-      const entry = this.findSubAgentEntry(ctx.toolCallContext.tool_call.id ?? "", ctx.subAgent);
-      if (entry && entry.endedAt === null) entry.endedAt = new Date().toISOString();
-      this.emit("sub-agent-end", payload);
-    }
-
-    return denied;
   }
 
   /**
@@ -1326,33 +1200,6 @@ export class Agent extends AgentContext {
     return this.runPromise !== undefined;
   }
 
-  /**
-   * subagent 的名册：只给外面读。
-   *
-   * 三个时刻：派遣时加一项、结束时把 `endedAt` 填上（不移除）、外循环每一批的开头清空上一批。
-   *
-   * 三点：
-   * - 它不参与任何内部判断：内循环、取走、续下一次请求、`state` 那一格、中断都不看它。清空点选在
-   *   哪儿因此不影响正确性，只影响「外面什么时候读到空」；
-   * - 它是名册，不是消息的唯一真相：subagent 说过的话在 `entry.agent.messages` 里，这里只存指针；
-   *   所以它随着 agent 存在于内存中，agent 终结或重启之后一并消失（不入库）；
-   * - 给出去的是拷贝的数组 + 活的项：读到的是一份临时数组，`push` / `splice` 它改不到名册本身；
-   *   而读到的项就是内部那一项（`endedAt` 什么时候填上，读到就是什么）。
-   */
-  get subAgents(): readonly SubAgentEntry[] {
-    return [...this.subAgentRegistry];
-  }
-
-  /** 名册本体（`subAgents` 就是它的一份拷贝） */
-  private readonly subAgentRegistry: SubAgentEntry[] = [];
-
-  /** 按「工具调用 + 那个 agent」找一项：同一 id 不可能派两次，但两项都对上才算数 */
-  private findSubAgentEntry(toolCallId: string, agent: Agent): SubAgentEntry | undefined {
-    return this.subAgentRegistry.find(
-      (entry) => entry.toolCallId === toolCallId && entry.agent === agent,
-    );
-  }
-
   /** 排队中还有几条（宿主显示「待发 N 条」用） */
   get inboxSize(): number {
     return this.inbox.size;
@@ -1395,11 +1242,6 @@ export class Agent extends AgentContext {
    */
   private async outerLoop(): Promise<void> {
     for await (const entries of this.inbox.asTakeAll()) {
-      // 名册的清空点：外循环每一批的开头。放在这里是因为它是这批活的开头，而且是唯一一个
-      // 「上一批已经彻底跑完、这批还没动」的时刻。它只是给外面读的便利，下面没有任何一行代码
-      // 回头看这份名册。
-      this.subAgentRegistry.length = 0;
-
       this.setState("working");
 
       // 修一遍历史：唯一一次回头看历史的地方，在发请求之前

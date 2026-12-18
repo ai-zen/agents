@@ -183,7 +183,7 @@ async function testbed(cell?: unknown): Promise<Bench> {
       id: "all-tools",
       name: "All Tools",
       messages: [{ role: "system", content: "You are the auto-refresh cache testbed assistant." }],
-      permissions: { allow: { tools: ["*"], skills: [], subagents: [], mcps: [] } },
+      permissions: { allow: { tools: ["*"], skills: [], mcps: [] } },
     }),
     "utf-8",
   );

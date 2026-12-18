@@ -171,7 +171,6 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
         tools: { allow: ["*"] },
         skills: { allow: [] },
         mcps: { allow: [] },
-        subagents: { allow: [] },
       },
     }),
     "utf-8",

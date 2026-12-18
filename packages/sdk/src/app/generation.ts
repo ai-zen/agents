@@ -16,10 +16,10 @@
  *
  * 两档读法，判据一句话：**缺省 = 手写的 → 宽容；写明了不是这一代 → 拒。**
  *
- * - {@link ownGenerationProblem}：数据根里那两份（`agents/*.json`、`sub-agents/*.json`）。
+ * - {@link ownGenerationProblem}：数据根里那一份（`agents/*.json`）。
  *   它们**只由这一代自己写**，所以缺了那一格同样是别人放进来的 —— 拒读，而且不许走「读不懂就恢复
  *   出厂」那条路（那一条会把「不是这一代」悄悄变成「用户配置没了」）。
- * - {@link sharedGenerationProblem}：项目级那几份（`<项目>/.agents/sub-agents/*.json` 这种跨版本共享、
+ * - {@link sharedGenerationProblem}：项目级那几份（`<项目>/.agents/*.json` 这种跨版本共享、
  *   人写为主的）。缺那一格按这一代读 —— 手写是常态；写明了别的代数就不猜。
  *
  * 不带这一格的两种文件（由各自的生态定形状，不是我们的格式）：`mcp.json` 五层链、`skills/` 那一套

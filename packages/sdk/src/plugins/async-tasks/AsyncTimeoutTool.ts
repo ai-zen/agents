@@ -49,7 +49,7 @@ export class AsyncTimeoutTool implements Tool {
     if (sessionId === undefined) {
       throw new Error(
         `${ASYNC_TIMEOUT_TOOL} needs a session to deliver its message to, and this call has none: ` +
-          "an executor without an inbox (one-shot, sub-agent) can never take it back",
+          "an executor without an inbox (one-shot) can never take it back",
       );
     }
 

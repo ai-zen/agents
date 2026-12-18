@@ -1,17 +1,16 @@
 /**
  * 权限那一套：定义上写的那一份形状、盘上那一格读成这一份的折法、以及「这个名字在这一维放不放行」。
  *
- * 四维（`tools` / `skills` / `subagents` / `mcps`）**各判各的**：每一维自己一格，每格只可能是
- * `{ allow: [...] }` 或 `{ deny: [...] }` 之一。所以「`tools` 全放行 + `subagents` 只禁一个名字」
+ * 三维（`tools` / `skills` / `mcps`）**各判各的**：每一维自己一格，每格只可能是
+ * `{ allow: [...] }` 或 `{ deny: [...] }` 之一。所以「`tools` 全放行 + `skills` 只禁一个名字」
  * 这种定义写得出来、也判得对 —— 旧版就是这一种，判在
  * `reference/agents/packages/sdk/src/scope/PermissionEvaluator.ts:12-17`（`matchPermission` 逐维取
  * 那一维的策略：`allow` 那一列里有 `*` 或这个名字就放行，`deny` 那一列里有就拒），
  * 取哪一格在 `:43-49`（`filterDimension`：那一维没写 = `DENY_ALL` = `{ deny: ["*"] }`，见 `:10`）。
- * 出厂那份「四维各一格」的实际形状与子代理那一份 `subagents: { deny: ["*"] }` 在
- * `reference/agents/packages/sdk/src/config/constants.ts:30-35`、`:55-60`。
+ * 出厂那份「各维一格」的实际形状在 `reference/agents/packages/sdk/src/config/constants.ts:30-35`。
  *
  * 一格缺席（那一维没写）等于**那一维**一个都不放行（`{ allow: [] }`，见 `DENY_ALL`）。
- * 这里会出什么错：把整份权限压成「一个方向」，四维就只能同进同退 —— 一份「工具全开、子代理只禁一个」
+ * 这里会出什么错：把整份权限压成「一个方向」，三维就只能同进同退 —— 一份「工具全开、技能只禁一个」
  * 的定义会读成整份全拒（`DENY_ALL` 加一句 stderr），用户看见的是「我的助手突然什么都不能用」，
  * 而文件本身一个字没写错。
  */
@@ -20,12 +19,12 @@ import { z } from "zod";
 import { asArray, asRecord } from "../app/document.js";
 import type { Log } from "../app/ports.js";
 
-/** 权限那四维。装配结果、拒绝理由里的 `dimension` 也是这四个名字 */
-export const dimensionSchema = z.enum(["tools", "skills", "subagents", "mcps"]);
+/** 权限那三维。装配结果、拒绝理由里的 `dimension` 也是这三个名字 */
+export const dimensionSchema = z.enum(["tools", "skills", "mcps"]);
 
 export type Dimension = z.infer<typeof dimensionSchema>;
 
-/** 四维各一份名字数组：旧版顶层那一列（`{ allow: 四维 }`）、装配结果交回的那一份，都是这个形状 */
+/** 三维各一份名字数组：旧版顶层那一列（`{ allow: 三维 }`）、装配结果交回的那一份，都是这个形状 */
 export type PermissionNames = Readonly<Record<Dimension, readonly string[]>>;
 
 /**
@@ -35,21 +34,20 @@ export type PermissionNames = Readonly<Record<Dimension, readonly string[]>>;
 export type DimensionRule =
   { readonly allow: readonly string[] } | { readonly deny: readonly string[] };
 
-/** 定义上那一份权限：四维各一格，各判各的 */
+/** 定义上那一份权限：三维各一格，各判各的 */
 export type Permissions = Readonly<Record<Dimension, DimensionRule>>;
 
-/** 四维的名字与次序只在 schema 里写一次 */
+/** 三维的名字与次序只在 schema 里写一次 */
 const DIMENSIONS = dimensionSchema.options;
 
 /**
- * 缺席等于一个都不放行：四维都是 `{ allow: [] }`。
+ * 缺席等于一个都不放行：三维都是 `{ allow: [] }`。
  * 它与「旧版那一维没写」是同一件事（旧版 `PermissionEvaluator` 的 `DENY_ALL = { deny: ["*"] }`，
  * 空 allow 与它是同一个意思），所以缺席这一条不比从前松一格。
  */
 export const DENY_ALL: Permissions = {
   tools: { allow: [] },
   skills: { allow: [] },
-  subagents: { allow: [] },
   mcps: { allow: [] },
 };
 
@@ -80,21 +78,21 @@ export function verdictOf(
 }
 
 /**
- * 盘上那一格 `permissions` 折成四维各一格。两种写法都认，**逐维折、逐维报错**：
+ * 盘上那一格 `permissions` 折成三维各一格。两种写法都认，**逐维折、逐维报错**：
  *
- * 1. **四维各一格**（旧版主写法，`agents/*.json` 一直是这一种，出厂清单也照这一种写）：每一维
- *    取它自己那一格 —— `allow` 就 `{ allow }`、`deny` 就 `{ deny }`，**不因为四维混用方向就整份全拒**。
- *    这才是这一片存在的理由：`{ tools: { allow: ["*"] }, subagents: { deny: ["rm"] } }` 读出来
- *    四维各判各的。
- * 2. **顶层一列**（本仓前几版的写法）：`{ allow: { 四维 } }` 或 `{ deny: { 四维 } }` —— 逐维铺成同一
+ * 1. **三维各一格**（旧版主写法，`agents/*.json` 一直是这一种，出厂清单也照这一种写）：每一维
+ *    取它自己那一格 —— `allow` 就 `{ allow }`、`deny` 就 `{ deny }`，**不因为三维混用方向就整份全拒**。
+ *    这才是这一片存在的理由：`{ tools: { allow: ["*"] }, skills: { deny: ["rm"] } }` 读出来
+ *    三维各判各的。
+ * 2. **顶层一列**（本仓前几版的写法）：`{ allow: { 三维 } }` 或 `{ deny: { 三维 } }` —— 逐维铺成同一
  *    方向。顶层 `deny` 里没写的那一维是 `{ deny: [] }`（什么都不禁），与那份文档原来的读法一致。
  *
  * 某维一格都没写 / 一格两列同现 / 一格既没 allow 也没 deny：**那一维** `{ allow: [] }` 并记一句，
- * 其余三维照读（一格坏不连坐）。整份认不出（不是对象、顶层两列同现）才四维全 `{ allow: [] }`，
+ * 其余两维照读（一格坏不连坐）。整份认不出（不是对象、顶层两列同现）才三维全 `{ allow: [] }`，
  * 也记一句 —— 一份读不懂的权限不许静默地变成一次放行，也不许静默地什么都没有。
  * `value === undefined`（`permissions` 整格没写）是文档上写明的「没写就是不放行」，不记错。
  *
- * 这里会出什么错：一格写坏就把整份作废 —— 用户只改了一格，另外三维跟着静默失效，且界面上看不出
+ * 这里会出什么错：一格写坏就把整份作废 —— 用户只改了一格，另外两维跟着静默失效，且界面上看不出
  * 是哪一格的事。
  */
 export function permissionsIn(value: unknown, where: string, log: Log): Permissions {

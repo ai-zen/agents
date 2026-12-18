@@ -3,7 +3,7 @@
  *
  * 这一条钉的是「隔离」这件事本身（`host/paths.ts` 的文件头）：`AI_ZEN_DIR` 两个版本同名同义，所以
  * 用户手里那个目录里躺着的是旧版的 `ai-zen.db` / `run/{host,token,next-version}` / `config.json` /
- * `agents/` / `sub-agents/` / `mcp.json` / `cli/` / `logs/`。新版把落点整体下移一层到 `<数据根>/v2/`，
+ * `agents/` / `mcp.json` / `cli/` / `logs/`。新版把落点整体下移一层到 `<数据根>/v2/`，
  * 于是那些文件在新版眼里**不存在**：不读、不迁、不认。
  *
  * 六件事逐条断：
@@ -16,8 +16,8 @@
  *    图片模型在库里，偏好住 `settings.json`），库里的清单也没有旧版那个端点。
  * 4. **旧 `ai-zen.db` 不被打开**：那里面有一条会话，新宿主起完之后 `session.list` 里没有它，而
  *    `<数据根>/v2/ai-zen.db` 是这一趟新建的。
- * 5. **新版把自己的那几份写在 `v2/` 下**：发现文件、令牌、库、`agents/` 与 `sub-agents/` 里播下的
- *    出厂那两条、`mcp.json`、`logs/`。
+ * 5. **新版把自己的那几份写在 `v2/` 下**：发现文件、令牌、库、`agents/` 里播下的出厂那一条、
+ *    `mcp.json`、`logs/`。
  * 6. **旧文件一个字节没动**：逐个比内容摘要与 mtime，而且数据根第一层除了 `v2/` 没有多出任何东西。
  *
  * 收尾与 `ensureHost.test.ts` 同一手：pid 从`发现文件`读、SIGTERM 之后轮询到真的没了，再删临时目录。
@@ -57,7 +57,6 @@ const LEGACY_FILES = [
   "run/next-version.json",
   "config.json",
   "agents/default.json",
-  "sub-agents/legacy-sub.json",
   "mcp.json",
   "cli/last-session.json",
   "cli/last-workspace.json",
@@ -126,16 +125,6 @@ async function writeLegacyDataRoot(dir: string): Promise<void> {
         name: "旧版那一条默认助手",
         messages: [{ role: "system", content: "旧版的提示词" }],
         permissions: { tools: { allow: ["*"] } },
-      },
-      null,
-      2,
-    )}\n`,
-    "sub-agents/legacy-sub.json": `${JSON.stringify(
-      {
-        id: "legacy-sub",
-        name: "旧版那一条子代理",
-        messages: [{ role: "system", content: "旧版的子代理提示词" }],
-        function: { name: "legacy_sub", description: "旧版那一把", parameters: {} },
       },
       null,
       2,
@@ -211,9 +200,8 @@ describe("隔离：旧版数据根里那些文件，新版一个都不读", () =
     expect(await exists(paths.tokenFile)).toBe(true);
     expect(localToken(paths.tokenFile)).not.toBe("legacy-token");
     expect(await exists(paths.databaseFile)).toBe(true);
-    // 出厂那两条定义：主 Agent 与默认子代理都在 `v2/` 下播下来了（旧版那两条躺在第一层，不算）
+    // 出厂那一条定义在 `v2/` 下播下来了（旧版那一份躺在第一层，不算）
     expect(await readdir(paths.agentsDir)).toContain("default.json");
-    expect(await readdir(paths.subAgentsDir)).toContain("sub-agent-default.json");
     expect(await exists(join(paths.generationDir, "mcp.json"))).toBe(true);
     expect(await exists(paths.logs)).toBe(true);
 

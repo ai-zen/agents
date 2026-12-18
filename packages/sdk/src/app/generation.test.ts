@@ -2,13 +2,11 @@
  * 内容里的那一格「代」：内部 JSON 上的 `"version": 2`（`app/generation.ts`）。
  *
  * 路径隔离（`<数据根>/v2/`）管的是「谁的目录」，这一格管的是「这一份文件的形状是哪一代」—— 文件会被
- * 拷走、被手抄、项目级那几份还跨版本共享，路径管不到那些情形。五条判据，一条盯一个错法：
+ * 拷走、被手抄，路径管不到那些情形。四条判据，一条盯一个错法：
  *
  * 1. **数据根里一份旧形状的定义（没有那一格）→ 拒**，而且**不是**「读不懂就恢复出厂」：
  *    那一份被改名留档、被换成出厂默认，就是把「不是这一代」悄悄变成「用户写的没了」；
  * 2. **写明了别的代数（`version: 1`）→ 拒**，句子说清是哪一代写的、这一代是几；
- * 3. **项目级那一份（`<项目>/.agents/sub-agents/*.json`）没有那一格 → 照读**（手写是常态）；
- *    写明了别的代数 → 拒；数据根那一层（`own`）反过来：缺那一格就是拒；
  * 4. **写必带**：这一代写出去的定义都带着 `2`，读回来还是 `2`；
  * 5. **`mcp.json` 不受这一格管**：那一份没有 `version` 也读得进来，这一代写出去的也不带它（那五层链
  *    与文件形状是 MCP 生态的，塞我们自己的字段会让别人的工具对不上）。
@@ -23,7 +21,6 @@ import { testSeed } from "../../test/bed.js";
 import { pathsFor, type HostPaths } from "../host/paths.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import { mcp } from "../plugins/mcp/index.js";
-import { scanSubAgentDir } from "../plugins/subagents/discover.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { App } from "./App.js";
@@ -43,26 +40,6 @@ function appAt(paths: HostPaths, warnings: string[] = []): App {
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
   });
-}
-
-/** 一份手写的子代理定义（`version` 那一格由调用方定：不给就是手写的那一种） */
-function subAgentDoc(id: string, name: string, fn: string, version?: number): string {
-  const document: Record<string, unknown> = {
-    ...(version === undefined ? {} : { version }),
-    id,
-    name,
-    messages: [
-      { role: "system", content: `${name}的提示词` },
-      // 模板最后一条必须是 user（`subAgentOf` 的判据）：子代理那一把被叫起来时收到的就是它
-      { role: "user", content: "任务在这里" },
-    ],
-    function: {
-      name: fn,
-      description: `${name}那一把`,
-      parameters: { type: "object", properties: { task: { type: "string" } }, required: ["task"] },
-    },
-  };
-  return `${JSON.stringify(document, null, 2)}\n`;
 }
 
 describe("内容里的代：内部 JSON 的 version 那一格", () => {
@@ -102,48 +79,6 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const app = appAt(paths);
     await expect(app.start()).rejects.toThrow(/不是这一代的/);
     await expect(app.start()).rejects.toThrow(/写的是 "version": 1/);
-  }, 30_000);
-
-  it("③ 项目级那一份缺那一格照读（手写是常态）、写明了别的代数才拒；数据根那一层缺了就拒", async () => {
-    const { root, paths } = await dataRoot("agents-generation-shared-");
-    const project = join(root, "project");
-    const shared = join(project, ".agents", "sub-agents");
-    await mkdir(shared, { recursive: true });
-    await writeFile(join(shared, "hand-written.json"), subAgentDoc("hand-written", "手写的", "hand_written"), "utf-8");
-
-    const quiet: string[] = [];
-    const sharedRead = await scanSubAgentDir([shared], [], {
-      warn: (line) => quiet.push(line),
-      error: (line) => quiet.push(line),
-    }, "shared", new Map());
-    expect(sharedRead.map((one) => one.function.name)).toContain("hand_written");
-    // 「缺那一格」不是错：一句都不该说
-    expect(quiet.join("\n")).not.toContain("另一代写的");
-
-    // 写明了是另一代的：拒读，并记一句说清
-    await writeFile(
-      join(shared, "other-generation.json"),
-      subAgentDoc("other-generation", "另一代写的", "other_generation", 1),
-      "utf-8",
-    );
-    const warned: string[] = [];
-    const loud = { warn: (line: string) => warned.push(line), error: (line: string) => warned.push(line) };
-    const afterShared = await scanSubAgentDir([shared], [], loud, "shared", new Map());
-    expect(afterShared.map((one) => one.function.name)).toContain("hand_written");
-    expect(afterShared.map((one) => one.function.name)).not.toContain("other_generation");
-    expect(warned.join("\n")).toContain("另一代写的");
-
-    // 数据根那一层（`own` 那一档）：缺那一格就是拒读 —— 那一层只由这一代写
-    await mkdir(paths.subAgentsDir, { recursive: true });
-    await writeFile(join(paths.subAgentsDir, "no-version.json"), subAgentDoc("no-version", "没有那一格", "no_version"), "utf-8");
-    await writeFile(join(paths.subAgentsDir, "ours.json"), subAgentDoc("ours", "这一代的", "ours", 2), "utf-8");
-    const ownWarned: string[] = [];
-    const own = await scanSubAgentDir([paths.subAgentsDir], [], {
-      warn: (line) => ownWarned.push(line),
-      error: (line) => ownWarned.push(line),
-    }, "own", new Map());
-    expect(own.map((one) => one.function.name)).toEqual(["ours"]);
-    expect(ownWarned.join("\n")).toContain("不是这一代的");
   }, 30_000);
 
   it("④ 写必带：写出去的定义都带着 2，读回来还是 2", async () => {

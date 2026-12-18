@@ -31,9 +31,9 @@ import type { Candidate, Source } from "./Sources.js";
 
 /**
  * 装配路径的形态：谁在用它。`child` 是由另一段会话开出来的会话（看会话行的血缘）。
- * 这一笔只实现 `human` 与 `one-shot` 两支的名单，`child` / `subagent` 的形状在这儿，名单随后补。
+ * 这一笔只实现 `human` 与 `one-shot` 两支的名单，`child` 的形状在这儿，名单随后补。
  */
-export type AssemblyShape = "human" | "child" | "one-shot" | "subagent";
+export type AssemblyShape = "human" | "child" | "one-shot";
 
 /**
  * 一个候选为什么没被装上。四种来路各自能回答一句不同的话，客户端据此说四句不同的解释。
@@ -50,7 +50,7 @@ export type Rejection =
   | {
       readonly name: string;
       readonly why: "excluded";
-      readonly by: "one-shot" | "subagent" | "child-session";
+      readonly by: "one-shot" | "child-session";
     };
 
 /**
@@ -85,9 +85,6 @@ export type AssemblyDeps = Pick<App, "sources" | "has" | "log">;
  * 形态不该有的那几把。名单是事实，不是策略：一次性 Agent 的寿命在调用栈里，与别的会话说话、
  * 起一个回来再收结果的后台任务，在它手上只有必错的路。
  *
- * `subagent` 那一支与 `one-shot` 同一份名单：被派出去的子代理也是一个一次性执行体。它自己那把
- * 工具由造它的那一处摘（名字取决于定义，不在这一张静态表里），见 `subagents/SubAgentTool.ts`。
- *
  * `child` 那一支只摘一把：`create_session`。由别的会话开出来的会话不能再开一层 ——「只限一层」
  * 这条产品限制就落在这一行上，工具里一个字也不判（模型手上没有那把工具就不会去试）。
  * 投递与观测两把照旧保留：同级的会话之间可以双向通信，投递本身不看关系。
@@ -109,7 +106,6 @@ const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
   // 名字从 `session/peers/names.ts` 那一处 import：摘除与登记共用一个字面量，改一处不会在另一处静默失效
   child: [CREATE_SESSION_TOOL],
   "one-shot": ONE_SHOT_EXCLUDED,
-  subagent: ONE_SHOT_EXCLUDED,
 };
 
 /**
@@ -150,7 +146,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   }
 
   const report: Rejection[] = [];
-  const allowed: Record<Dimension, string[]> = { tools: [], skills: [], subagents: [], mcps: [] };
+  const allowed: Record<Dimension, string[]> = { tools: [], skills: [], mcps: [] };
   const kept: { source: Source; names: string[] }[] = [];
 
   for (const { source, candidates } of listed) {
@@ -214,13 +210,12 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
     app.log.warn(`Assembly rejected "${rejection.name}": ${reasonOf(rejection)}`);
   }
 
-  // 实例化放在最后：这时候四维放行名单已经定了，来源拿到的是最终那一份。
-  // 交给来源的是 `Permissions`（四维各一格：这一维放行了谁），与交出去那一格 `allowed`
-  // （`{ allow: 四维 }`，旧版线上的读法）是同一份名单的两种拼法，同一趟算出来，不存第二份。
+  // 实例化放在最后：这时候三维放行名单已经定了，来源拿到的是最终那一份。
+  // 交给来源的是 `Permissions`（三维各一格：这一维放行了谁），与交出去那一格 `allowed`
+  // （`{ allow: 三维 }`，旧版线上的读法）是同一份名单的两种拼法，同一趟算出来，不存第二份。
   const perDimension: Permissions = {
     tools: { allow: allowed.tools },
     skills: { allow: allowed.skills },
-    subagents: { allow: allowed.subagents },
     mcps: { allow: allowed.mcps },
   };
   const tools: Tool[] = [];

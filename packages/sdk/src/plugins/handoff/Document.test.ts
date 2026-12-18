@@ -158,7 +158,6 @@ async function testbed(): Promise<{
         tools: { allow: ["*"] },
         skills: { allow: [] },
         mcps: { allow: [] },
-        subagents: { allow: [] },
       },
     }),
     "utf-8",

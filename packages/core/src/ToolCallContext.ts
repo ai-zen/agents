@@ -14,7 +14,7 @@ import type { Tool } from "./Tool.js";
  * `parseError` 有值，不抛。
  */
 export class ToolCallContext {
-  /** 当前 agent（可读权限、上下文、模型等；subagent 工具可借此访问父 Agent） */
+  /** 当前 agent（可读权限、上下文、模型等） */
   agent: Agent;
 
   /** 这一段会话在哪个目录里干活：工具的相对路径一律按它解析，不按宿主进程的当前目录 */

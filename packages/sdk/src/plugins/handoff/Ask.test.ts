@@ -36,7 +36,6 @@ import { guard } from "../guard/index.js";
 import { mcp } from "../mcp/index.js";
 import { peerSessions } from "../peer-sessions/index.js";
 import { skills } from "../skills/index.js";
-import { subAgents } from "../subagents/index.js";
 import { userTools } from "../user-tools/index.js";
 import { hasDeclinedHandoff } from "./Ask.js";
 import { autoHandoffHooks } from "./Auto.js";
@@ -99,7 +98,6 @@ async function testbed(): Promise<{
     userTools,
     skills,
     mcp,
-    subAgents,
     peerSessions,
     handoff,
     guard,

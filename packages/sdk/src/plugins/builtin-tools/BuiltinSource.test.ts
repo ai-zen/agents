@@ -59,11 +59,10 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await rm(one.root, { recursive: true, force: true });
 });
 
-/** 这一份放行四维；模型收文本也收图，于是 12 把里没有一把是「这台宿主的模型用不了」 */
+/** 这一份放行三维；模型收文本也收图，于是 12 把里没有一把是「这台宿主的模型用不了」 */
 const ALLOW_ALL: Permissions = {
   tools: { allow: ["*"] },
   skills: { allow: ["*"] },
-  subagents: { allow: ["*"] },
   mcps: { allow: ["*"] },
 };
 

@@ -12,8 +12,8 @@
  *    这里只负责把它答成一句人话（旧版 `agents.ts:190-198`）。
  * 2. **`id` 不可改**（`agent-id-immutable`）。入参那一层的类型里它本来就不在可改的那几格里
  *    （旧版 `Partial<Omit<AgentDefinition, "id" | "createdAt">>`），但线上那一层是宽松形状
- *    （`borrowedSchema`），类型挡不住真发过来的一格 `id`；而它一旦能改，默认项、会话行、别人定义
- *    里的 subagent 权限就一起改指 —— 那不是一次「改个名字」。
+ *    （`borrowedSchema`），类型挡不住真发过来的一格 `id`；而它一旦能改，默认项、会话行、别的定义
+ *    里的权限名单就一起改指 —— 那不是一次「改个名字」。
  * 3. **`custom` 由写这一笔的人定，不由提交上来的那一格数据定**。建一条、改一条都置 `true`（这一条
  *    从此归用户：下一次启动的出厂同步整条不动它），`reset` 置回 `false`（重新归入托管）。这一位与
  *    图片模型那一格是同一件事（`config/models.ts` 的 `createImageModel` 注释里那段理由照抄即可：
@@ -30,11 +30,8 @@
  * 5. **恢复出厂只认交进来的那一份里的那一条**：出厂这一版只带一条主 Agent 定义，`reset` 认的就是它
  *    （见 `definitionToReset`）—— 换一套出厂清单的宿主，可恢复的那一条跟着它换。
  *
- * ## 旧版有、这一版没有的两判
+ * ## 旧版有、这一版没有的一判
  *
- * - **subagent 的 `function` 那一组**（函数名非空、`parameters` 是一段合法的 JSON 且是对象）：本仓
- *   把子代理放在定义表之外（它住 `sub-agents/`，由 `subagents/` 那一域自己读盘），所以经由
- *   `config.agents.*` 写进来的文档里，`function` 那一格没有读者；判据跟着它一起留在那一域。
  * - **写完之后的广播与重装**（旧版发 `agentDefinition` 事件、让用这一条的会话重装一遍）：本仓没有
  *   重装这一层，`Definitions` 写完之后自己把目录重读一遍，运行期读的就是新的那份（见
  *   `Definitions.write` 的注释）。
@@ -78,7 +75,7 @@ export function definitionOrThrow(app: DefinitionEditDeps, id: string): Record<s
  * 建一条定义（旧版 `AgentDefinitionService.add`，`agents.ts:73-113`）。
  *
  * 同 id 再建一次是**拒**，不是静默覆盖（`agent-exists`）：id 是别人引用一条定义的唯一方式（默认项、
- * 会话行、别人定义里的 subagent 权限，记的都是这个字符串）。同 id 两条定义并存之后，「客户端引用的
+ * 会话行、别的定义里的权限名单，记的都是这个字符串）。同 id 两条定义并存之后，「客户端引用的
  * 是哪一条」这件事没有答案 —— 它不报错，只会让某一段会话悄悄用上另一份提示词。改已有的那一条走
  * `update`（同一份文件、同一个写口）。
  *
@@ -163,8 +160,7 @@ export function definitionToUpdate(
  * 出厂正是那种处境下的出路。
  */
 export function definitionToReset(app: DefinitionEditDeps, id: string): PendingDefinition {
-  // 可恢复的那一条就是交进来的那一份主定义：定义表读的是 `agents/`，而默认子代理住在 `sub-agents/`
-  // （那一层归子代理域，`bootstrap.ts` 只负责在缺的时候写一份，恢复出厂这条路碰不到它）
+  // 可恢复的那一条就是交进来的那一份主定义：定义表读的是 `agents/`
   const factory = id === app.seed.agent.id ? app.seed.agent : undefined;
   if (factory === undefined) throw agentNotInCatalog(id);
 
@@ -301,7 +297,7 @@ function agentIdImmutable(id: string, next: unknown): HostError {
   return new HostError(
     "invalid-params",
     "agent-id-immutable",
-    `助手定义「${id}」的 id 不能改：默认项、会话行与别的定义里的 subagent 权限都按 id 指到它，改名会让它们一起悄悄改指`,
+    `助手定义「${id}」的 id 不能改：默认项、会话行与别的定义里的权限名单都按 id 指到它，改名会让它们一起悄悄改指`,
     { entity: "agentDefinition", agentDefinitionId: id, nextId: next },
   );
 }

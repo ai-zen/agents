@@ -26,7 +26,6 @@ import { handoff } from "../src/plugins/handoff/index.js";
 import { mcp, Mcp } from "../src/plugins/mcp/index.js";
 import { peerSessions } from "../src/plugins/peer-sessions/index.js";
 import { skills } from "../src/plugins/skills/index.js";
-import { subAgents } from "../src/plugins/subagents/index.js";
 import { userTools } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
@@ -143,29 +142,6 @@ export function testSeed(): FactoryDocuments {
         tools: { allow: ["*"] },
         skills: { allow: ["*"] },
         mcps: { allow: ["*"] },
-        subagents: { allow: ["*"] },
-      },
-    },
-    subAgent: {
-      id: "sub-agent-default",
-      name: "Test sub agent",
-      description: "The sub-agent the tests boot a data root with.",
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      messages: [{ role: "system", content: "You are a testbed sub-agent." }],
-      permissions: {
-        tools: { allow: ["*"] },
-        skills: { allow: ["*"] },
-        mcps: { allow: ["*"] },
-        subagents: { deny: ["*"] },
-      },
-      function: {
-        name: "sub_agent_default",
-        description: "Test sub-agent.",
-        parameters: {
-          type: "object",
-          properties: { task: { type: "string" } },
-          required: ["task"],
-        },
       },
     },
     mcp: { mcpServers: {} },
@@ -201,7 +177,6 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     userTools,
     skills,
     mcp,
-    subAgents,
     peerSessions,
     handoff,
   ]) {

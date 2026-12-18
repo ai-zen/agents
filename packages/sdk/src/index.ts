@@ -130,11 +130,6 @@ export {
   traceBeforeSwap,
 } from "./plugins/handoff/Swap.js";
 export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./plugins/handoff/Swap.js";
-/** 子代理那一域：一条带 `function` 的定义就是一把可被委派的工具（见 `subagents/SubAgent.ts`） */
-export { subAgentSource } from "./plugins/subagents/SubAgentSource.js";
-export type { SubAgentDeps } from "./plugins/subagents/SubAgentSource.js";
-export { subAgentOf, type SubAgent } from "./plugins/subagents/SubAgent.js";
-export type { SubAgentFunction } from "./definition/fields.js";
 export { modelById } from "./models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 /**
@@ -209,7 +204,6 @@ export { mcp } from "./plugins/mcp/index.js";
 export { mcpHandlers, mcpProcedures } from "./plugins/mcp/procedures.js";
 export { MCP_MODULE, Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
-export { subAgents } from "./plugins/subagents/index.js";
 export { peerSessions } from "./plugins/peer-sessions/index.js";
 export type { Plugin } from "./app/Plugin.js";
 export { Rows, foldRowCells } from "./app/Rows.js";

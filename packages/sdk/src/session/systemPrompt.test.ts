@@ -100,7 +100,6 @@ async function hostFor(defaultModel: string): Promise<Bench> {
         tools: { allow: ["*"] },
         skills: { allow: [] },
         mcps: { allow: [] },
-        subagents: { allow: [] },
       },
     }),
     "utf-8",

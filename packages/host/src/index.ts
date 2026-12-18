@@ -29,7 +29,6 @@ import {
   mcp,
   peerSessions,
   skills,
-  subAgents,
   unknownToolHint,
   userTools,
   coreIds,
@@ -54,7 +53,7 @@ import { runHostCli } from "./cli.js";
  * - `mcp` MCP 模块：`provide` 出 `app.mcp`（五层清单与连接表）并把 `config.mcp.*` 三条登记进模块表；
  *   它**不登记来源**，所以排在哪儿不影响「同名时谁说话」；
  * - `mcp` 五层 `mcp.json` 那一条来源与服务（模块与来源同一颗：`§9` 的表格把它记成「自带」）；
- *   `subAgents` 可委派的那几条；`peerSessions` agent 之间通信那四把；
+ *   `peerSessions` agent 之间通信那四把；
  * - `handoff` 交接模块：认领会话行上那三格（`app.rows.claim`）；
  * - `guard` 防护模块：排在 `handoff` **之后**（它 `requires: ["handoff"]`，装配期核）：两条阈值线怎么从
  *   行上 > 定义 > 出厂三层折出来只有一处（`handoff/thresholds.ts` 的 `thresholdsOf`），它写的那两格也落在
@@ -77,7 +76,6 @@ const PRODUCT_PLUGINS = [
   // MCP 这一颗同时挂服务与它那一条来源（`§9`：模块自带「能力来源」）。它的位置就是来源的位置 ——
   // `Sources` 去重是后注册者胜，所以它排在技能之后、子代理之前（账 5.15 的产品次序）
   mcp,
-  subAgents,
   peerSessions,
   handoff,
   guard,

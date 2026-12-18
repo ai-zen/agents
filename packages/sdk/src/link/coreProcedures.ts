@@ -91,7 +91,7 @@ const rejectionSchema = z.union([
   z.object({
     name: z.string(),
     why: z.literal("excluded"),
-    by: z.enum(["one-shot", "subagent", "child-session"]),
+    by: z.enum(["one-shot", "child-session"]),
   }),
 ]);
 

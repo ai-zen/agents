@@ -227,7 +227,6 @@ async function testbed(
         tools: { allow: ["*"] },
         skills: { allow: ["*"] },
         mcps: { allow: ["*"] },
-        subagents: { allow: ["*"] },
       },
       custom: true,
       createdAt: new Date().toISOString(),
