@@ -51,15 +51,14 @@ function runningSession(app: App, sessionId: string): Promise<Session> {
  *
  * 为什么要分：库里的只有已定稿的 assistant 行 —— 工具消息从不落库（`Session.attach()` 那一处只写
  * assistant），正在写的那一轮也不在库里，而模型已经说出来的半句、工具刚回来的那一行都是用户在前台
- * 看得见的东西。内存是权威份，库退回账的位置；旧宿主同一条读口就是这么分的
- *（`reference/agents/packages/host/src/modules/api/session.ts:102-136` 的 `open`）。
+ * 看得见的东西。内存是权威份，库退回账的位置。
  *
  * 两条路都支持 `after`：内存那一路按「`after` 那条在内存里的位置之后」切，库那一路交给
  * `listBySession`（认不出 `after` 就退回整段）。
  *
- * 内存那一路**不过滤任何一条**（定义里的提示词、`hidden` 的 cwd 消息、工具结果都在）：旧版交回的正是
- * `[...agent.messages]`，而哪些该画、哪些该折起来是客户端的读法（`if (message.hidden) return []`）。
- * 这里替它筛就是替它做主，而它接下来算的那些行号、那几条的顺序全会跟着错。
+ * 内存那一路**不过滤任何一条**（定义里的提示词、`hidden` 的 cwd 消息、工具结果都在）：哪些该画、
+ * 哪些该折起来是客户端的读法（`if (message.hidden) return []`）。这里替它筛就是替它做主，而它接下来
+ * 算的那些行号、那几条的顺序全会跟着错。
  */
 function historyOf(
   app: App,
@@ -82,10 +81,9 @@ function historyOf(
  * 库里那一行去掉 SDK 自己那一格（`MessageRow.key`）。
  *
  * 那一格是账：`key` 说的是「投递那一刻带着这把键」。它不是消息的一部分（消息的形状归内核
- * `AgentNS.Message`），语义只在本仓的存储层里成立。出网时带上，客户端就会多出一个它从没给过的
- * 字段；而客户端拿去转发给下一个阅读者的那一份，也会带着它认不得的那样东西。
+ * `AgentNS.Message`），语义只在本仓的存储层里成立。出网时带上，客户端就会多出一个它从没给过的字段。
  *
- * 只有这一处摘：出网那份历史只有这一个出口（有活物走内存那一份，内核那条消息上本来就没有这一格）。
+ * 只有这一处摘：出网那份历史只有这一个出口。
  */
 function wireMessageOf(row: MessageRow): AgentNS.Message {
   const { key, ...message } = row;
@@ -96,15 +94,12 @@ function wireMessageOf(row: MessageRow): AgentNS.Message {
  * 一段会话的视图：行，加上活物身上那几格（死活、在干什么、排着几条、两道闸、在不在交接）。
  * 那一份形状在 `records.ts` 的 `sessionViewOf` 里，「读行 → 拿活物」在 `resolve.ts` 的
  * `resolveSession` 一处（`session.watch` 那条流走的是同一个口）；这一处只多做一件事：把「读不到行」
- * 翻成 `not-found`。流那一侧同一件事的答案是一片 `removed` —— 读不到怎么办由两个调用方各自决定，
- * 读法本身只有一份。
+ * 翻成 `not-found`。
  * 活物不在时 `state` / `queued` / 两道闸那几格都按「没有可答的」处置 —— 没唤醒的会话不是「闲着」，
  * 它没有在执行（具体哪几格出现归 `sessionViewOf` 一处定）。
- * 装配没成的那一段与「不在」同一形状（`resolveSession` 里 `liveIfAssembled` 接住那一下）：它确实
- * 没有一个在跑的 agent，`alive: false` 就是这一刻的事实。不接住的话，一段装不起来的会话会让
- * `session.list` 整张表跟着失败（它要走过每一行），而那一段在列表里本来只是「没在跑」。
- * 原因不在这一处说：它一次要走过整张表，报在这里就是一张表几行同一个原因 —— 那次装配的错由叫醒
- * 它的那一条（`session.wake` / `session.resume`）交回给调用方，那一条报的是同一次失败。
+ * 装配没成的那一段与「不在」同一形状（`resolveSession` 里 `liveIfAssembled` 接住那一下）：不接住的
+ * 话，一段装不起来的会话会让 `session.list` 整张表跟着失败，而那一段在列表里本来只是「没在跑」。
+ * 原因不在这一处说：它一次要走过整张表，报在这里就是一张表几行同一个原因。
  * 这里会出什么错：在这里再把那几格拼一遍，`session.list`、`session.gates`、`session.continue` 与
  * `session.update` 流上 `_session` 那一片迟早各是各的形状。
  */
@@ -126,12 +121,8 @@ async function viewOf(app: App, sessionId: string): Promise<SessionView> {
  * 会话域的过程表。
  *
  * 入参里所有「哪一段 / 哪一条 / 哪一行」的格（`sessionId` / `workspaceId` / `messageId` / `modelId`）
- * 一律是裸的 `z.string()`：旧版那一整张表就是这么写的（`reference/agents/packages/host/src/modules/api/session.ts:64`
- * 的 `sessionIdInput`、`agent.ts:43` 的同名那一份、`session.ts:92` 的 `create`、`session.ts:211`
- * 的 `updateModel`），本仓后来给这些格加了 `min(1)`，于是「旧版传得进来的那一格」在边界上先被拒
- * 一次。空串的结局在实现里本来就与该 id 不存在是同一句（`not-found`），边界这一道不判出别的东西，
- * 只把旧版能传的值丢掉。`session.clearInbox` 那一格是例外：旧版就是 `z.string().min(1)`
- * （`agent.ts:51` 的 `clearInboxInput`），两版一致，一个字不动。
+ * 一律是裸的 `z.string()`：空串的结局在实现里本来就与该 id 不存在是同一句（`not-found`），边界这一道
+ * 不判出别的东西。
  */
 export const sessionProcedures = {
   "session.create": procedure({
@@ -159,9 +150,7 @@ export const sessionProcedures = {
     output: z.object({ session: sessionWireRowSchema }),
   }),
   /**
-   * 换模型、换思考档位。旧版是两条：`session.updateModel` 与 `session.updateThinkingLevel`
-   * （`reference/agents/packages/host/src/modules/api/session.ts:210`、`:251`），第二注入参里那一格
-   * 叫 `level`。本仓合成一条，那一格改叫 `thinkingLevel` —— 两个名字都收，同一件事。
+   * 换模型、换思考档位：本仓合成一条，那一格改叫 `thinkingLevel` —— 旧版的 `level` 也收，同一件事。
    */
   "session.setModel": procedure({
     kind: "mutation",
@@ -199,9 +188,8 @@ export const sessionProcedures = {
     }),
   }),
   /**
-   * 硬删一段会话。出参那三格与旧版的 `session.delete` 同名同形
-   * （`reference/agents/packages/host/src/modules/api/session.ts:301`：`{ messages, assets }`），
-   * 本仓多两格（`inbox` / `sessions`：排队账与会话行各自去了几条）。
+   * 硬删一段会话。出参那三格与旧版同名同形（`{ messages, assets }`），本仓多两格
+   *（`inbox` / `sessions`：排队账与会话行各自去了几条）。
    */
   "session.delete": procedure({
     kind: "mutation",
@@ -239,9 +227,7 @@ export const sessionProcedures = {
     input: z.object({
       sessionId: z.string(),
       /**
-       * 一段话，或者一组内容段（文字与素材引用混排）：与旧版那一格逐字同形（`SendInput["content"]`，
-       * `reference/agents/packages/host/src/modules/api/agent.ts:30` 的
-       * `z.union([z.string(), z.array(z.custom<AgentNS.MessageContentSection>())])`）。
+       * 一段话，或者一组内容段（文字与素材引用混排）。
        *
        * 段的形状不在这里重抄一遍：那一条判据归内核的 `AgentNS.MessageContentSection`，
        * 这边借 `borrowedSchema` 原样放行 —— 抄一份就有了第二处「段长什么样」，`assetId` 那一类
@@ -255,16 +241,13 @@ export const sessionProcedures = {
       /**
        * 不给就是用户自己说的；给了就是这个标签，落进对方历史里那句「这条消息来自 <label> 自动推送」。
        *
-       * 从前这一格是 `enum(["session","background"])`，折成两个写死的标签（「别的会话」/「后台任务」）：
-       * 寄来方到底是谁只有发话的那一方知道（定时任务就是 `--source cron`），两档装不下。那一格从前
-       * 线上没有调用点，所以放宽成自由标签改的是形状，不是语义。
+       * 为什么是自由标签而不是两档枚举：寄来方到底是谁只有发话的那一方知道（定时任务就是
+       * `--source cron`），两档装不下。
        */
       source: z.string().optional(),
     }),
     /**
-     * 回执两格与旧版同形（`reference/agents/packages/host/src/modules/api/agent.ts:83`：
-     * `z.object({ sessionId: z.string(), messageId: z.string() })`）。本仓曾经只有 `messageId`，
-     * 读的一方按旧版取 `sessionId` 就取不到 —— 那一格不是新事实，就是投给的那一段。
+     * 回执两格与旧版同形（`{ sessionId, messageId }`）。`sessionId` 那一格不是新事实，就是投给的那一段。
      */
     output: z.object({ sessionId: z.string(), messageId: z.string() }),
   }),
@@ -280,21 +263,20 @@ export const sessionProcedures = {
     input: z.object({ sessionId: z.string().min(1) }),
     output: z.object({ cleared: z.number() }),
   }),
-  /** 停：旧版叫 `runtime.agent.abort`，回执是 `{ sessionId }`（`agent.ts:126-132`）；这里两格都留 */
+  /** 停：回执两格都留 —— `ok` 与 `sessionId` */
   "session.cancel": procedure({
     kind: "mutation",
     input: z.object({ sessionId: z.string() }),
     output: z.object({ ok: z.literal(true), sessionId: z.string() }),
   }),
-  /** 继续：旧版叫 `runtime.agent.resumeInboxOutput`；它回的那一格 `sessionId` 在视图上有（见 `sessionViewSchema`） */
+  /** 继续：它回的那一格 `sessionId` 在视图上有（见 `sessionViewSchema`） */
   "session.continue": procedure({
     kind: "mutation",
     input: z.object({ sessionId: z.string() }),
     output: sessionViewSchema,
   }),
   /**
-   * 两道闸：旧版是两条（`runtime.agent.pauseInboxOutput` / `resumeInboxOutput`，各自只翻一道），
-   * 本仓合成一条、两格各自可不给。回执仍是那份视图（含旧版回的那一格 `sessionId`）。
+   * 两道闸合成一条、两格各自可不给。回执是那份视图（含 `sessionId`）。
    */
   "session.gates": procedure({
     kind: "mutation",
@@ -307,9 +289,8 @@ export const sessionProcedures = {
     output: sessionViewSchema,
   }),
   /**
-   * 关：旧版叫 `runtime.agent.kill`，回执是 `{ sessionId }`（`agent.ts:44` 的 `sessionIdOutput`、
-   * `:135-142` 那一条）。那一格补回来了：被点名那一段的 id 原样回去，一段不存在的也回收到的那个 id
-   * —— 幂等语义不变（关两次结果一样、不抛），只是回执不再是个空对象。
+   * 关：回执是 `{ sessionId }` —— 被点名那一段的 id 原样回去，一段不存在的也回收到的那个 id。
+   * 幂等语义不变（关两次结果一样、不抛）。
    */
   "session.close": procedure({
     kind: "mutation",
@@ -324,9 +305,8 @@ export const sessionProcedures = {
   /**
    * 打开一段会话：这一段此刻的样子、它的消息、它的排队区，一次往返答完。
    *
-   * 旧版这一条就叫 `session.open`，形状是 `{ session, live, messages, inbox }`
-   * （`reference/agents/packages/host/src/modules/api/session.ts:102`）。本仓的 `live` 那几格已经平铺在
-   * `sessionViewSchema` 上（`alive` / `state` / `queued` / 两道闸 / `handingOff`），所以这里只剩三格。
+   * `live` 那几格已经平铺在 `sessionViewSchema` 上（`alive` / `state` / `queued` / 两道闸 /
+   * `handingOff`），所以这里只剩三格。
    *
    * 为什么不叫醒：打开是一件事，叫醒是另一件事（`session.wake` / `session.resume`）。替人叫醒一段会话
    * 就是替它起一趟执行、替它占一份模型，而用户只是把列表点开看一下。没有活物也照常答 —— 那一刻库就是
@@ -372,8 +352,7 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
   return {
     /**
      * 建行之前先认项目行：认不出来就建出来的会话挂在一个指不到的项目上。
-     * 模型由 `Sessions.create` 解析：解析不出（会话没覆盖、指名的那条定义没有模型、配置也没有全局默认）
-     * 就在那里抛错，库里一行都不留 —— 这一段调用方收到的是一次失败，而不是一段点不开的会话。
+     * 模型由 `Sessions.create` 解析：解析不出就在那里抛错，库里一行都不留。
      * 这里会出什么错：不判项目那一格，列表按 workspaceId 分组时这一行永远查不出来；
      * 先建行再解析模型，失败之后那半行留在库里重试就成了两段。
      */
@@ -587,20 +566,16 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
 
     /**
      * 关：幂等，活物不在也算成功 —— 那本来就是「已经没有谁在跑它」。
-     * 装不起来的那一段也在这一条路上：它此刻没有 agent，与「不在」同一件事（见下面那一处注释）；
-     * 拿一次装配失败顶替回执，客户端会以为这一段没关掉。
+     * 装不起来的那一段也在这一条路上：它此刻没有 agent，与「不在」同一件事。
      * 在就拆掉：进行中的那一轮中止、外循环收工、活物表里这一条删掉；行与历史留着，
      * 所以 `session.history` 照样读得到，而 `session.push` 从这一刻起是 `not-found`（投递不复活会话）。
-     * 回执是 `{ sessionId }`（旧版 `agent.ts:135-142` 那一条）：交回去的是**请求里那一个** id，
-     * 不是「真的拆掉了一个」—— 一段不存在的会话也回它，幂等的那一次与第一次形状一样。
+     * 回执是 `{ sessionId }`：交回去的是**请求里那一个** id，不是「真的拆掉了一个」—— 一段不存在的
+     * 会话也回它，幂等的那一次与第一次形状一样。
      * 这里会出什么错：为了幂等先去查行、把行不在当成失败，客户端收工那一趟会收到一次它不该看到的
      * 错误；或者顺手把行删了，那一段的历史跟着再也读不到。
      */
     "session.close": async ({ sessionId }) => {
       const live = app.sessions.get(sessionId);
-      // 装配没成的那一段与「不在」是同一件事：没有 agent 可拆，这一趟照样算成功（它本来就幂等）。
-      // 接住那一下走 `liveIfAssembled`，装配的错另记一行 —— 拿一次装配失败顶替回执，客户端会
-      // 以为这一段没关掉，于是反复重试
       const session =
         live === undefined
           ? undefined
@@ -695,8 +670,6 @@ export function sessionHandlers(app: App): HandlersOf<typeof sessionProcedures> 
         );
       }
       const live = app.sessions.get(sessionId);
-      // 装不起来的那一段当「没有活物」走：接住那一下走 `liveIfAssembled`（装配的错另记一行）。
-      // 不接住的话，这一趟会在删那几行之前抛出一个与「清空」无关的错，而队列一行未动
       const session =
         live === undefined
           ? undefined
