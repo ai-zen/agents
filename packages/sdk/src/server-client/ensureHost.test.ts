@@ -117,7 +117,7 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     expect(at.spawned?.spawnargs).toEqual([
       process.execPath,
       HOST_ENTRY,
-      "serve",
+      "app",
       "--ai-zen-dir",
       dir,
       "--port",
@@ -127,9 +127,9 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     expect(process.argv[1]).not.toBe(HOST_ENTRY);
     expect(at.spawned?.spawnargs).not.toContain(process.argv[1]);
 
-    // 发现文件写出来了：五格都是在真 App 上读到的。`at.spawned` 是那个启动器（`serve`）：它把 App 拉
-    // 起来、报一句就退了，活下来的是发现文件上写的那一个 pid
-    expect(at.info.pid).not.toBe(at.spawned?.pid);
+    // 发现文件写出来了：五格都是在真 App 上读到的。`at.spawned` 起的就是 App 本体（内部子命令 `app`），
+    // 于是发现文件上写的那一个 pid 就是它
+    expect(at.info.pid).toBe(at.spawned?.pid);
     expect(at.info.dataRoot).toBe(dir);
     expect(at.info.url).toMatch(/^ws:\/\/127\.0\.0\.1:\d+$/);
     expect(at.info.version).not.toBe("");
@@ -218,7 +218,7 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
         ).rejects.toThrow("起不来宿主");
         const lines = (await readFile(marker, "utf8")).trim().split("\n");
         expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
-        expect(lines).toContain("serve");
+        expect(lines).toContain("app");
         expect(lines).toContain(dir);
       });
     } finally {

@@ -219,18 +219,20 @@ function launchPlan(
   entry: string | undefined,
   range: string | undefined,
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
-  const serve = ["serve", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
+  // 拉起的是 App 本体那个内部子命令（`app`），不是 `serve` 那个启动器 ——
+  // 启动器自己不带 App，它只会再 spawn 一台，两台一起被算进「这一份数据根上的宿主」。
+  const app = ["app", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
   const pin = readVersionPin(paths.versionPinFile);
   if (pin !== undefined && pin.version !== hostVersion()) {
-    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${pin.version}`, ...serve], via: "npx" };
+    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${pin.version}`, ...app], via: "npx" };
   }
 
   const script = entry ?? process.argv[1];
   if (script !== undefined) {
-    return { command: process.execPath, args: [script, ...serve], via: "local" };
+    return { command: process.execPath, args: [script, ...app], via: "local" };
   }
   if (range !== undefined && range !== "") {
-    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...serve], via: "npx" };
+    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...app], via: "npx" };
   }
   throw new Error(
     "起不来宿主：这个进程不是从一个脚本起来的，没有能再跑一遍的东西，也没有给宿主版本范围（range）",
