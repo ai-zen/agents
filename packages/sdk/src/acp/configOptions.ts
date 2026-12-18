@@ -1,5 +1,5 @@
 /**
- * ACP 的 `configOptions`：一段会话此刻能换的那两格（模型、思考档），以及它们变了怎么告诉客户端（D10）。
+ * ACP 的 `configOptions`：一段会话此刻能换的那两格（模型、思考档），以及它们变了怎么告诉客户端。
  *
  * 为什么要有这一份：ACP 客户端此前**换不了模型、也换不了思考档** —— 宿主那边 `session.setModel` 早就
  * 在，而这一层一个字节都没往外说。协议把这件事表达成按会话的一张表（`configOptions`）：
@@ -189,7 +189,6 @@ function levelsOf(modelId: string | null, models: readonly ConfigModelRow[]): re
   return REASONING_LEVELS.filter((known) => declared.includes(known));
 }
 
-/** 一次 `session/set_config_option` 折成宿主 `session.setModel` 的那一格 */
 export type ConfigChoice = { readonly modelId: string } | { readonly thinkingLevel: string | null };
 
 /**
@@ -273,7 +272,6 @@ export class ConfigOptionStates {
     this.sent.delete(sessionId);
   }
 
-  /** 这一条连接关了（对端走了、stdin 结束了）：所有会话一起清掉 */
   clear(): void {
     this.sent.clear();
   }
