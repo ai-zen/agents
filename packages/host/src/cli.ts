@@ -24,7 +24,7 @@ import {
   type CredentialRow,
 } from "@ai-zen/agents-sdk";
 import {
-  createHostLifecycle,
+  HostLifecycle,
   hostVersion,
   hostVersions,
   lifecycleHandlers,
@@ -637,7 +637,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   let listening: Listening | undefined;
   /** 经中转那一路的拨号线（没给 `--relay` 就是 `undefined`：这一格不动本机那一档） */
   let relay: RelayLink | undefined;
-  const lifecycle = createHostLifecycle({
+  const lifecycle = new HostLifecycle({
     app,
     paths,
     log: writeStderr,

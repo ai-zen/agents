@@ -12,7 +12,7 @@
  */
 export { pathsFor, resolveDataRoot } from "./paths.js";
 export type { HostPaths } from "./paths.js";
-export { HostLifecycle, createHostLifecycle, lifecycleHandlers } from "./lifecycle.js";
+export { HostLifecycle, lifecycleHandlers } from "./lifecycle.js";
 export type { HostLifecycleDeps } from "./lifecycle.js";
 export {
   HOST_PACKAGE,

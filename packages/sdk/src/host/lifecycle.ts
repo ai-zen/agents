@@ -143,11 +143,6 @@ export interface HostLifecycleDeps {
   readonly log: (line: string) => void;
 }
 
-/** 一条生命周期的四格装好，交给 `serveHost` */
-export function createHostLifecycle(deps: HostLifecycleDeps): HostLifecycle {
-  return new HostLifecycle(deps);
-}
-
 /**
  * 这一条过程在宿主这一侧的实现：`host.shutdown` 只递一句「请」（收尾与退出在
  * {@link HostLifecycle.requestShutdown} 里）。
