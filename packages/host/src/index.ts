@@ -28,6 +28,7 @@ import {
   guard,
   mcp,
   peerSessions,
+  scanGuard,
   skills,
   unknownToolHint,
   userTools,
@@ -58,6 +59,9 @@ import { runHostCli } from "./cli.js";
  * - `guard` 防护模块：排在 `handoff` **之后**（它 `requires: ["handoff"]`，装配期核）：两条阈值线怎么从
  *   行上 > 定义 > 出厂三层折出来只有一处（`handoff/thresholds.ts` 的 `thresholdsOf`），它写的那两格也落在
  *   交接认领的同一袋 `ext.handoff` 里 —— 交接没装，这一条线没有可依的数、写进去的那两格也抬不到线上；
+ * - `scanGuard` 扫盘闸：`exec` / `async_exec` / `spawn` 那条命令扫全盘、或递归扫描没排除
+ *   `node_modules` 就拒（软拒，回给模型一句说清该改成什么）；它只挂 `toolStart` 那一档中间件，
+ *   不 `provide`、不登记来源、不注册路由，所以排在哪里都不改上面那几颗的行为；
  * - `unknownToolHint` 模型调了不存在的工具时按环境给一句引导；
  * - `crash` 崩溃现场：只订一个事件（`agent.failed`）、不 `provide`、不注册路由、没有 `requires` ——
  *   它既不参与「同名时谁说话」那条次序（不登记来源），也不影响任何一颗拿到的根，所以放在哪里都不改
@@ -79,6 +83,7 @@ const PRODUCT_PLUGINS = [
   peerSessions,
   handoff,
   guard,
+  scanGuard,
   unknownToolHint,
   crash,
   // 刷新的时机排在最后：它刷的是上面那几颗发现出来的东西，自己既不登记来源也不挂服务，

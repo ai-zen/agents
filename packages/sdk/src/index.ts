@@ -197,6 +197,12 @@ export { Upgrades } from "./plugins/upgrades/Upgrades.js";
 export type { UpgradesDeps } from "./plugins/upgrades/Upgrades.js";
 export { upgradesHandlers, upgradesProcedures } from "./plugins/upgrades/procedures.js";
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
+/**
+ * 扫盘闸：`exec` / `async_exec` / `spawn` 那条命令扫全盘、或者递归扫描没排除 `node_modules` 就拒
+ * （判据一处：`plugins/scan-guard/verdict.ts` 的 `scanVerdictOf`）。
+ */
+export { ALLOW_NODE_MODULES, scanGuard, scanVerdictOf } from "./plugins/scan-guard/index.js";
+export type { ScanVerdict } from "./plugins/scan-guard/index.js";
 export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";
 export { mcp } from "./plugins/mcp/index.js";
