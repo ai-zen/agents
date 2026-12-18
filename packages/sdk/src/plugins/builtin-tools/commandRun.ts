@@ -34,13 +34,13 @@ export function shellPlan(command: string, platform: NodeJS.Platform): ShellPlan
   if (platform !== "win32") return { file: "/bin/sh", args: ["-c", command] };
   return {
     file: "powershell.exe",
-    args: ["-NoProfile", "-NonInteractive", "-Command", powershellScript(command)],
+    args: [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `${command}\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }`,
+    ],
   };
-}
-
-/** PowerShell 那一份脚本：原样那句命令，末尾把 `$LASTEXITCODE` 交成进程退出码 */
-function powershellScript(command: string): string {
-  return `${command}\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }`;
 }
 
 /** stdout 与 stderr 的内存上限（字节，两流合计）；撞上就杀掉进程组并把输出截在那里 */
