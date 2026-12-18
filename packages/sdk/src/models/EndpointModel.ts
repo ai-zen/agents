@@ -3,11 +3,10 @@
  *
  * chat-completions 面、responses 面与 messages 面在信封（`messages` / `input` / `messages` + 顶层
  * `system`）、路径、工具形状、流事件上各不相同，但在「打到哪个地址、带哪些头、一份素材怎么出网、端点回
- * 一句错时怎么读」上完全一样：旧版那一份共用在 `runtime/createModel.ts:135-170`（`headersOf` /
- * `clientFor` 造一次，chat / responses / messages 三个族拿的是同一个客户端与同一份头）。
+ * 一句错时怎么读」上完全一样。
  *
  * 这一层只放共用的那几格，三个面各写自己的 `formatBody` / `formatStream`：信封不同不是字段改名，
- * 是骨架不同（`packages/core/src/Model.ts` 的文件头写着为什么信封不进基类）。
+ * 是骨架不同。
  */
 import {
   AgentError,
@@ -58,14 +57,14 @@ export interface EndpointModelOptions {
   /**
    * 端点那一级要带的头：用户写在 `endpoints[].headers` 里的那几格。
    *
-   * 盖在最上面（旧版 `createModel.ts:135-145` 的 `headersOf`，`...endpoint.headers` 在最后一行）：
-   * 同名的键以这里为准，包括 `authorization` 那一格 —— 那是用户显式设的值。
+   * 盖在最上面（`...endpoint.headers` 在最后一行）：同名的键以这里为准，包括 `authorization` 那一格 ——
+   * 那是用户显式设的值。
    */
   readonly headers?: Readonly<Record<string, string>>;
   /** 端点声明「这一段上下文的标识放进哪个头」；没写就一个字节都不多带 */
   readonly providerSessionHeader?: string;
   /**
-   * 那个头里填的值：一段会话一串，同一段会话的每一次请求都是它（旧版 `createModel.ts:160-167`）。
+   * 那个头里填的值：一段会话一串，同一段会话的每一次请求都是它。
    * 没有会话的两条路（一次性会话、自己绑了模型的子代理）由 `resolveModel` 现造一串。
    */
   readonly providerSessionId?: string;
@@ -106,9 +105,8 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   readonly declaration: ModelDeclaration;
   /**
    * 出网名：请求体里 `model` 那一格。与 `id` 分开，是因为两件事在配置里本来就是两格
-   *（`config/models.ts` 的 `modelName` 缺了才退回 id），而凭证的归属只认 `id`：
-   * 两条配置 id 不同、`modelName` 相同的模型（`vslice` 第十段那一对）之间，合并成一格之后
-   * 旧模型的凭证会被当成自己的发出去。
+   *（`config/models.ts` 的 `modelName` 缺了才退回 id），而凭证的归属只认 `id`：两条配置 id 不同、
+   * `modelName` 相同的模型之间，合并成一格之后旧模型的凭证会被当成自己的发出去。
    */
   protected readonly wireName: string;
   readonly endpointId: string | undefined;
@@ -160,7 +158,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
    *
    * 拼法不在这里（`models/wireHeaders.ts` 的 `wireHeadersOf`）：图片那条一问一答的路同样要这几格，
    * 而它手上没有模型实例。次序（用户那几格最后、同名时它们赢）与「会话标识缺一个就不带那一条」
-   * 这两条判据因此在两处路上逐字相同 —— 旧版也是同一份（`createModel.ts:135-145`、`:160-167`）。
+   * 这两条判据因此在两处路上逐字相同。
    * 这一处只负责把手上那几格交过去，`messages` 面再在这份结果上改它自己的鉴权头
    * （`MessagesModel.wireHeaders`）。
    */
@@ -231,9 +229,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
    * 一次不流式、不带工具的请求：问一句、答一句，正文交回字符串。
    *
    * 这是「辅助小请求」走的那一趟：给一段会话起名字（`session/title.ts`）只要模型说一句话，
-   * 不要流、不要工具、也不要一整趟执行体（队列、轮次、钩子都只为会话准备）。旧版同一件事是
-   * `reference/agents/packages/sdk/src/runtime/completeOnce.ts`：一次 `chat.completions.create`、
-   * 不带 `stream`、不带 `tools`、取 `choices[0].message.content`。
+   * 不要流、不要工具、也不要一整趟执行体（队列、轮次、钩子都只为会话准备）。
    *
    * 请求体与非流式响应体的读法各族不同，走 `formatBody(request, false)` 与各族的
    * {@link textOfComplete}；传输只有这一处（与流式那一趟同一份头、同一份错误句子）。
@@ -284,7 +280,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
    * 这一面的错误信封：`{ error: { message } }`，传输层的库还会把状态码挂在 `status` 上。
    * 认不出信封时退回原错误的句子 —— 客户端至少看到一句能读的话，而不是一个空字符串。
    *
-   * 三个面同一个信封（旧版 `ChatCompletionsModel.ts:317-326` 与 `ResponsesModel.ts:323-333` 是同一段）。
+   * 三个面同一个信封。
    * 一个调用点是 {@link complete} 的传输失败（连不上、被掐断、被中止）：流式那一路的错误由
    * `eventStream.ts` 折成成品句子，走不到这里；而 `Model` 把这一格列成抽象方法 —— 三个面的实现
    * 又逐字相同，所以只在这一层写一遍，而不是在每一边各写一遍。
