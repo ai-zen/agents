@@ -155,7 +155,7 @@ export const FALLBACK_HANDOFF_TEMPLATE = [
 ].join("\n");
 
 /**
- * 本次交接用哪一份正文：项目里 `handoff` 那个技能的 `SKILL.md`，读不到就是内置那一份（账 4.15）。
+ * 本次交接用哪一份正文：项目里 `handoff` 那个技能的 `SKILL.md`，读不到就是内置那一份。
  *
  * 技能按那四层目录找（`skills/SkillSource.ts` 的 `skillDirs`，近层优先），目录取这一段所属项目的
  * `cwd` —— 与交接文档落在同一处（{@link handoffDir}）。项目行认不出来时不抛：模板上面还有内置那一份。
@@ -419,7 +419,7 @@ async function summarize(
 ): Promise<string> {
   const session = await liveSession(app, request.sessionId);
   const instruction = createHandoffInstruction({
-    // 技能里那一份模板优先，读不到才是内置那份（账 4.15）
+    // 技能里那一份模板优先，读不到才是内置那份
     skillContent: await handoffTemplateOf(app, request.sessionId),
     handoffPath,
     // 这一档没有工具：指令最后那一段因此是「直接把正文给我」
@@ -516,7 +516,7 @@ async function writeBySelf(
   throwIfCancelled(request.signal);
 
   const instruction = createHandoffInstruction({
-    // 技能里那一份模板优先，读不到才是内置那份（账 4.15）
+    // 技能里那一份模板优先，读不到才是内置那份
     skillContent: await handoffTemplateOf(app, request.sessionId),
     handoffPath,
     toolsAvailable: true,
@@ -887,7 +887,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
   let closedGate = false;
   /**
    * 这一趟的收场：成 / 被用户中断 / 失败。输出闸的处置按它分岔，三档里只有**被用户中断**那一档停在
-   * 暂停（账 4.11）。它只在这两处写：`try` 的最后一句记「成」，`catch` 里按取消判据分另外两档。
+   * 暂停。它只在这两处写：`try` 的最后一句记「成」，`catch` 里按取消判据分另外两档。
    */
   let ending: "done" | "cancelled" | "failed" = "failed";
   /** 关闸那一处订的东西（`self` 那一档是一个 `outer-loop-start` 订阅）：收口时摘掉 */
@@ -946,7 +946,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       });
     }
     if (isCancelled(cause, request.signal)) {
-      // 用户按了中断：这一趟的闸停在关着那一边（账 4.11 的裁定），收口不再碰它。
+      // 用户按了中断：这一趟的闸停在关着那一边，收口不再碰它。
       // 例外只有一种：记忆已经换掉了 —— 那一路没有可回滚的东西（`Swap.ts`：换完之后取消不再回滚，
       // 改成把闸开回来），按成功那一档处置。
       ending = swapped === undefined ? "cancelled" : "done";
@@ -979,7 +979,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
     // 「接着干」之前 —— 那一条不是交接指令，也不该被当成一次交接关闸）
     stopWatchingRound?.();
     /**
-     * 输出闸只在「成」与「失败」两档开回来，**被用户中断那一路保持关着**（账 4.11、4.25）。
+     * 输出闸只在「成」与「失败」两档开回来，**被用户中断那一路保持关着**。
      *
      * 回滚只发生在人按中断的时候，所以按停之后这一段停在暂停状态、不替用户按「继续」。这一档因此
      * 一件事都不做：闸本来就是关着的，`session.gates` 与列表那一行的 `outputPaused` 照实读得到。
@@ -1140,7 +1140,7 @@ function closeOutputGate(session: Session): boolean {
 
 /**
  * 把闸开回来：这一段接着取新活。只有「这一趟关过」且收场是成或失败时才调，**不看此刻还在不在交接态**
- *（取消会先把交接态摘掉）；被用户中断那一趟不调它，闸停在关着那一边（账 4.11，判据在 `runDocument`
+ *（取消会先把交接态摘掉）；被用户中断那一趟不调它，闸停在关着那一边（判据在 `runDocument`
  * 的 `finally` 里）。
  *
  * 活物不在就什么都不做：用户在这一趟里删了会话、或者那一段被拆了，没有闸可开。
