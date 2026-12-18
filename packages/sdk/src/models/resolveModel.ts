@@ -40,16 +40,14 @@ export interface ModelRequest {
    * 这一段会话在服务方那一侧的标识：端点声明了 `providerSessionHeader` 时，它进那个头。
    *
    * 会话域给的是会话 id（一段会话一串、跨重启不变，服务方那一侧的前缀缓存才命中同一份）；起名那一趟
-   * 给的是它为之起名的那一段的 id（旧版 `host/src/modules/session/auto-name.ts:196`）。没有会话的两
-   * 条路（`runtime.agent.runOnce`、自己绑了模型的子代理）不给，{@link at} 现造一串 —— 旧版同一处：
-   * `reference/agents/packages/sdk/src/runtime/createAgent.ts:152` 的
-   * `options.providerSessionId ?? newProviderSessionId()`。
+   * 给的是它为之起名的那一段的 id。没有会话的两条路（`runtime.agent.runOnce`、自己绑了模型的子代理）
+   * 不给，{@link at} 现造一串。
    */
   readonly providerSessionId?: string;
   /**
    * 这一次解析所处的处境：第三级（`defaultModel`）按它读 —— 有项目语境的给那一段会话所属项目那一层
    * 的合成结果（`settings.scoped(...)`），没有的（自验脚本、没有会话的两条路）不给，读的是数据根那
-   * 一份（`TRD.md` §18：项目那一份能覆盖全部格，项目赢）。
+   * 一份（项目那一份能覆盖全部格，项目赢）。
    */
   readonly settings?: SettingsView;
 }
@@ -125,8 +123,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
  * 一条子代理要的 —— 否则用户看到「the session model override」会去改会话行，而那与这一台无关。
  *
  * `providerSessionId` 与 {@link resolveModel} 那一格同一件事：给了就用它（起名那一趟给的是它为之
- * 起名的那一段会话的 id，旧版 `auto-name.ts:196` 同一串），不给就现造一串（子代理拿着的是自己那份
- * 上下文，不该报父会话那一串，旧版 `subAgentTools.ts:51-57`）。
+ * 起名的那一段会话的 id），不给就现造一串（子代理拿着的是自己那份上下文，不该报父会话那一串）。
  */
 export function modelById(
   app: ModelDeps,
@@ -165,14 +162,13 @@ function at(
   const params = paramsOf(thinkingLevel, found.model, app.log);
   // 出网标识：调用方给了就用它（会话域给的是会话 id，重启后不变，服务方那一侧才认得出是同一段
   // 上下文）；没给就现造一串 —— 一次性会话与自己绑了模型的子代理都是这一支
-  //（旧版 `createAgent.ts:152` 的 `options.providerSessionId ?? newProviderSessionId()`）
   const providerSession = providerSessionId ?? newProviderSessionId();
-  // 族名 → 构造器只有一张表（`models/registry.ts`，旧版 `models/registry.ts` 同一处）：这一条模型用
-  // 哪个类造，只在这里定一次。没写 `family` 的走本仓默认那一族，报告体与改动前逐字节相同
+  // 族名 → 构造器只有一张表（`models/registry.ts`）：这一条模型用哪个类造，只在这里定一次。没写
+  // `family` 的走本仓默认那一族
   const family = familyOf(found.model.family);
   const Constructor = MODEL_FAMILIES[family];
   // 写了一个这一版没有实现的名字：停在这里，不降级到 chat 面 —— 那会让请求体变成用户没选的形状，
-  // 端点回的是「参数错」，而配置里看起来只是写了个族名（旧版同一处报 `config_invalid`）
+  // 端点回的是「参数错」，而配置里看起来只是写了个族名
   if (Constructor === undefined) {
     throw new HostError(
       "invalid-params",
@@ -186,9 +182,8 @@ function at(
     model: new Constructor({
       /**
        * 两格分开交：`id` 是配置里那条模型的 id（内核写进 `Message.modelId`、凭证归属按它判），
-       * `wireName` 是请求体里那个 `model`。合并成一格（修复前交的是 `modelName`）时，两条配置
-       * id 不同、`modelName` 相同的模型会被当成同一台：`vslice` 第十段那两条（`vslice-model-a` /
-       * `vslice-model-b`，出网名同为 `fake-model`）之间换模型之后，旧模型的凭证照样回传。
+       * `wireName` 是请求体里那个 `model`。如果合并成一格（交 `modelName`），那么两条配置 id 不同、
+       * `modelName` 相同的模型会被当成同一台：换模型之后，旧模型的凭证照样回传。
        */
       id: found.model.id,
       wireName: found.model.modelName,
@@ -199,7 +194,7 @@ function at(
       endpointId: found.endpoint.id,
       /**
        * 端点上那两格：用户手写的头与会话标识那一条。两者都交给模型自己去拼，次序也只有一处
-       * （`ChatCompletionsModel.wireHeaders`，与旧版 `createModel.ts:135-145` 同一份）
+       * （`ChatCompletionsModel.wireHeaders`）
        */
       headers: found.endpoint.headers,
       ...(found.endpoint.providerSessionHeader === undefined
@@ -240,8 +235,8 @@ function at(
  * 已经有一个早先写进去的坏值，一次请求少了档位远好于一段会话叫不醒。
  *
  * 收在这一处而不是会话域：`REASONING_LEVELS` 与 `paramsOf` 都在这一处，同一件事不留第二份实现。
- * 这里会出什么错：只在会话域拿配置那一张表核（修复前就是这样），行上于是能落下一个内核不认的
- * 档位，而这一段会话此后每一次唤醒都炸在 `paramsOf` 上。
+ * 这里会出什么错：只在会话域拿配置那一张表核，行上于是能落下一个内核不认的档位，而这一段会话此后
+ * 每一次唤醒都炸在 `paramsOf` 上。
  */
 export interface SelectableLevels {
   /** 配置为这台模型声明的档位，原样交回：它可能含内核认不出的名字 */
@@ -261,8 +256,7 @@ export function selectableLevelsOf(app: ModelDeps, modelId: string | null): Sele
 
 /**
  * 这一段会话这一次请求该带什么参数：模型那一行的默认值（`defaultParams`）打底，会话行上的思考档位盖
- * 在上面。两份都是封闭语义，合的办法就是旧版那一个浅合并（`createModel.ts:42` 的 `mergeParams`：
- * 模型默认先铺、调用方那一份后盖）。
+ * 在上面。两份都是封闭语义，合的办法是一次浅合并：模型默认先铺、调用方那一份后盖。
  *
  * 会话这一格压过模型默认，是因为它是用户这一刻的选择：出厂给 glm 那三条写过 `reasoningLevel: "max"`
  * （出厂清单里 glm 那三条各自的 `defaultParams`（`factory/index.ts`）），用户在行上选 `low` 就是 `low`。
@@ -272,7 +266,7 @@ export function selectableLevelsOf(app: ModelDeps, modelId: string | null): Sele
  *
  * 行上那一格必须在内核那张表里（`REASONING_LEVELS`），表外的值在这里**跳过这一格**，不抛：
  * 这是唤醒侧的那一半 —— 写行时 `Sessions.checkedLevel` 已经严格拒过一次，能走到这里的老值只有
- * 两种来路，修复之前写进去的，或者手改过的库。为一个档位把整段会话炸掉，代价是这段会话永远
+ * 两种来路：早先写进去的，或者手改过的库。为一个档位把整段会话炸掉，代价是这段会话永远
  * 叫不醒；少带这一格只是这一次请求没有档位（模型默认值还在）。
  *
  * 跳过不等于静默丢弃：那一行 stderr 是两者的全部差别 —— 行上写着什么、内核认哪几个，都留在
@@ -297,11 +291,11 @@ export function paramsOf(
 /**
  * 模型那一行的默认参数 → 内核那份封闭语义（`ChatParams`）里认得的那几格。
  *
- * 认的就是 `ChatParams` 自己那四格（`packages/core/src/Model.ts:50-57`）：`maxOutputTokens`（数）、
- * `reasoningLevel`（内核那七档之一）、`temperature`（数）、`stop`（字符串数组）。表外的键一律
- * **不进出网体**：配置里那一块是自由 JSON，把未知键原样铺进请求体，端点只会静默忽略，而本仓以后
- * 添了什么就会跟着飞出去（旧版不这么收：`mergeParams` 把 `defaultParams` 整块当 `ChatParams` 盖上去，
- * 类型靠配置那一侧的 `ModelDefinition.defaultParams` 保证，而本仓的配置是手写的 JSON）。
+ * 认的就是 `ChatParams` 自己那四格：`maxOutputTokens`（数）、`reasoningLevel`（内核那七档之一）、
+ * `temperature`（数）、`stop`（字符串数组）。表外的键一律**不进出网体**：配置里那一块是自由 JSON，
+ * 把未知键原样铺进请求体，端点只会静默忽略，而本仓以后添了什么就会跟着飞出去 —— 旧版把
+ * `defaultParams` 整块当 `ChatParams` 盖上去（类型靠配置那一侧的 `ModelDefinition.defaultParams` 保证），
+ * 而本仓的配置是手写的 JSON，所以这里只认那四格。
  *
  * 写错类型与认不出的键同一条处置：跳过这一格、记一行、别的格照带。不抛 —— 一格写错不该让这一段
  * 会话叫不醒（与 `paramsOf` 对档位那一格同一个方向）。
@@ -380,16 +374,15 @@ function isReasoningLevel(level: string): level is ReasoningLevel {
 /**
  * 一名模型的事实（`declaration`）。
  *
- * 四格各有各的来处，判据照旧版 `models/declaration.ts:14-35`：
+ * 四格各有各的来处：
  * - `contextWindow` / `maxOutputTokens`：配置同名的两格，没写就没有（`ConfigModel` 只收正数）；
  * - `reasoning.levels`：配置那句 `reasoningLevels` 原话。含内核不认的名字也原样带着 ——
  *   「这一档发不发得出去」是 `selectableLevelsOf` 那个交集的判据，不是这一格的；
  * - `reasoningVisibility`：配置同名那一格（三个值之一，写坏了当没写）。
  *
- * `input` 与旧版差一格：旧版在端点声明了 Files API 时再加一格 `file`（`declaration.ts:16-18`），这里
- * 没加。这一格不是纯事实记录，它决定装配时哪些工具出现（`workspace/Assembly.ts:180` 按
- * `requiresModelInput` 筛）：今天只有 `ViewImageTool` 用了它（要 `image`），加 `file` 在今天是空转，
- * 但哪天有一把工具要 `file`，那一行就会默默决定它在哪些端点上出现。要改那一格是另一件事。
+ * `input` 不加 `file` 那一格：它决定装配时哪些工具出现（`workspace/Assembly.ts` 按
+ * `requiresModelInput` 筛），今天只有 `ViewImageTool` 用了它（要 `image`），加 `file` 在今天是空转；
+ * 哪天有一把工具要 `file`，那一行就会默默决定它在哪些端点上出现。要改那一格是另一件事。
  *
  * `tools` 一律 true：配置里没有一格说「这条模型不会发工具调用」，要真值得让定义域多读一格
  * （写成 false，工具面上那几把在每一段会话里都不出现，而配置里明明能用）。
