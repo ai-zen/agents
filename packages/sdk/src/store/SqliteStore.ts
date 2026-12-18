@@ -247,11 +247,6 @@ function idOfPayload(payload: unknown, what: string, sessionId: string): string 
   return id;
 }
 
-/** 一个值是不是 thenable：`batch` 只认同步的 work，异步的那个要在提交之前当场认出来 */
-function isThenable(value: unknown): boolean {
-  return typeof (value as { then?: unknown } | null | undefined)?.then === "function";
-}
-
 /** 库里记着的那一格（`PRAGMA user_version`）：这一代是 `DATA_GENERATION`，空库读不出来当 0 */
 function userVersionOf(db: DatabaseSync): number {
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
@@ -945,7 +940,8 @@ export class SqliteStore implements Store {
     let result: T;
     try {
       result = work();
-      if (isThenable(result)) {
+      // `batch` 只认同步的 work：异步的那一个要在 COMMIT 之前当场认出来
+      if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") {
         throw new Error("batch 只接受同步的 work：COMMIT 会在它第一个 await 之前就执行");
       }
     } catch (cause) {
