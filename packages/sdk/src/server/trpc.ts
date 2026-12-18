@@ -347,8 +347,10 @@ export async function listen(options: ListenOptions): Promise<Listening> {
    * `pid` 与 `startedAt` 由这里填 —— 「哪一台进程在服务」「什么时候起来的」是这一处才知道的事实，
    * 不是产品决定；`version` 与 `dataRoot` 反过来，只有调用方说得出来，所以从入参来。
    *
-   * 排在下面那一行 `listening on …` **之前**：那一行是「服务起来了、可以连了」的唯一出口，等它的
-   * 人会立刻去读这一份文件（自验脚本就是这么做的）。写失败在这里就抛出去，那一行不会被打出来。
+   * 端到端用例（`test/e2e-acp.test.ts`、`test/e2e-relay.test.ts`）从 stderr 里匹配到
+   * `listening on ws://…` 那一行、拿到端口之后，立刻读 `<数据根>/v2/run/host.json`；因为发现文件若写在
+   * 这一行之后，用例就会读到 `ENOENT`，所以 `listen` 先调 `writeHostFile`，再打这一行日志。写失败时
+   * 在这里就抛出去，那一行不会被打出来。
    */
   try {
     writeHostFile(options.discoveryFile, {
