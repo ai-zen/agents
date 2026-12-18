@@ -78,6 +78,25 @@ PROBLEMS 69、TODO 68）；另有一堆只活在 `.ai-zen/pm-reports/` 里的施
 
 ---
 
+### 21.（结构 · 2026-12-19 仓主记）`sdk/src` 的子目录与 `app.<域>` 对域对称
+
+- **现在**：`packages/sdk/src/` 是一排顶层目录（`acp` `app` `asset` `config` `credential` `definition`
+  `factory` `form` `host` `link` `models` `notice` `plugin` `plugins` `search` `server` `server-client`
+  `session` `settings` `store` `workspace`）＋ 顶层的 `index.ts` / `version.test.ts`。有些与根上那些
+  `app.<域>` 一一对得上（`settings` / `session` / `workspace` / `notice` / `asset` / `credential` /
+  `search` / `definition` / `form`）；有些是跨域的壳或基础设施（`server` / `server-client` / `store` /
+  `factory` / `plugin` / `plugins` / `link` / `host` / `config` / `app` / `acp`）—— 一个域的规矩、类型、
+  行 / 活物 / 它的过程 handler 与用例，今天有几段落在顶层这些文件夹里，得打开文件才知道它说的是哪个域。
+- **要变成**：**`src` 下的文件夹原则上跟 `app.xxx` 那些域对域对称** —— 专属于某一个域的代码收敛到那个域
+  的文件夹下，不要都堆在顶层文件夹里；不是域的东西（真正跨域的装配、`store`、出口）留顶层、照旧。
+  **别一刀切**：按「这段代码说的是谁的规则 / 谁在用」判，不按名字搬；两个域共用的通用货（id、文本宽度、
+  时间这类）留在共享处，别为了对称硬塞进某个域；名字也不必字字对齐。
+  一次不做整仓大搬：谁动到哪一块，顺手把那一块收敛对；要搬就得把 `sdk` / `host` / `relay` / `cli` 的
+  引用与 `exports` 同笔跟上。
+- **算做完**：这类结构理顺没有「一次做完」。下一轮站得住的判据：逐个顶层目录能说清它属于哪个
+  `app.<域>`、为什么留顶层；出现「只有域 A 用、却写在域 B 或顶层」的代码就搬过去；搬完 `sdk` 全套绿、
+  `check:contract` 五表照旧、`cli` 编得过。
+
 ## 二、客户端仓（`cli`）的开口项
 
 - **`cli` 设置那一屏显示 `layer` —— 2026-12-18 收口**（`cli` `55596aa`）：`src/tui/screens/settings.tsx` 的 `SettingRow` 换成 `SettingRowWithLayer`，只在 `layer === "workspace"`（项目那一份把它压住了）那一行印一句「来自项目那一份（改这里不会覆盖它）」；`user` 与 `default` 不印（那是常态）。词条 zh / en 各一条，`dict-guard` 绿；`cli` 76 文件 1393 条全绿。PM 裁的两条：只标 `workspace`；标记是一段成品句、不加第五列。回报在 `.ai-zen/pm-reports/settings-layer-impl.md`。（原条目：「`settings.get` 每行带 `layer`，设置那一屏还是照旧那三列」—— 2026-12-17 记。）
