@@ -2,8 +2,8 @@
  * 存储契约：八个问题组（外加端点 / 文本模型 / 图片模型那三组实体）加一个事务口与一个关闭口，
  * 另加按内容寻址的字节通道。
  *
- * 那三组实体里**只放用户自建的那几条**（与用户改过出厂那一条之后落的覆盖行）：出厂那几条住在代码里
- * （`TRD.md` §18.6 那一份清单），列表读口把两份合成一份 —— 库里一行都没有的那几条照样列得出来。
+ * 那三组实体里**只放用户自建的那几条**（与用户改过出厂那一条之后落的覆盖行）：出厂那几条住在代码里，
+ * 列表读口把两份合成一份 —— 库里一行都没有的那几条照样列得出来。
  */
 import type { AgentNS } from "@ai-zen/agents-core";
 
@@ -51,11 +51,6 @@ export interface MessageRow extends AgentNS.Message {
 }
 
 /**
- * 队列里的一条待取件：还没被取走的那一句话。
- * 它在这一行就是队列的账：取件那一刻这一行删掉，队列里不再有它。
- * `content` 是投递那一刻的原样正文：那行来源注释是落地成消息时才加的，这一行不存它。
- */
-/**
  * 排队那一行的两格，从内核的投递形状派生：
  * - 优先级：急档能在两次请求之间被取走，缓档等手上这一批跑完；
  * - 来源：用户本人、另一段会话寄来的、宿主自己注入的。
@@ -64,6 +59,10 @@ export interface MessageRow extends AgentNS.Message {
 export type InboxPriority = AgentNS.InboxEntryWithContent["priority"];
 export type InboxSource = AgentNS.MessageSource;
 
+/**
+ * 队列里的一条待取件：还没被取走的那一句话。
+ * 它在这一行就是队列的账：取件那一刻这一行删掉，队列里不再有它。
+ */
 export interface InboxEntry {
   /** 就是那条用户消息的 id：库里这一行的键，取件时按它删 */
   readonly id: string;
@@ -113,8 +112,7 @@ export interface SessionMessagesStore {
   /**
    * 把这一段名下的消息改挂到另一段名下（默认是**全部**），交回搬过去的条数。
    *
-   * 旧版换手就靠这一句（`reference/agents/packages/host/src/modules/session/memory.ts:56-60` 的
-   * `UPDATE messages SET sessionId = ?`；本仓那张表叫 `session_messages`）：**改挂，不是复制**。
+   * 换手就靠这一句：**改挂，不是复制**。
    * `session_messages.id` 是全表主键（同一个 id 在全库只有一行），复制会撞主键；而换一批新 id 更坏 ——
    * 客户端手里的 `messageId`、那把幂等键、`session.rewind(messageId)` 的入参全都失配，重投一次就多出
    * 一条同一句话的消息。
@@ -122,8 +120,7 @@ export interface SessionMessagesStore {
    *
    * 调用方只有换手那一档（`handoff/Swap.ts`）：旧记忆成为另一段存档会话，原会话腾空之后才好写
    * 新记忆。这一个方法必须在「存档行插好之后、新记忆写回之前」调 —— 改挂之后那几行指着
-   * `archived.id`，那一行不在时它们就是查不到归属的孤儿（旧版 `messages` 指向 `sessions` 的外键
-   * 在同一处把这一批直接拒掉）。
+   * `archived.id`，那一行不在时它们就是查不到归属的孤儿。
    *
    * `keep` 那几格（按 id）留在原会话里：那几行不属于要被换掉的旧记忆。今天只有一种行这么留下 ——
    * 头部那几条提示词（那一段历史开头那几格，建会话那一刻就落库了）—— 它们源着原会话，而接管的那一代
@@ -181,8 +178,8 @@ export interface NoticesStore {
 }
 
 /**
- * 端点那一组（`TRD.md` §18.6）：id 唯一，`list()` 按写入的先后（列表读口把出厂那几条摆在它们前头，
- * 用户自建的跟在后头）。
+ * 端点那一组：id 唯一，`list()` 按写入的先后（列表读口把出厂那几条摆在它们前头，用户自建的跟在
+ * 后头）。
  */
 export interface EndpointsStore {
   get(id: string): EndpointRow | undefined;
@@ -270,8 +267,7 @@ export interface SearchStore {
 }
 
 /**
- * 存储契约：八个问题组加一个事务口与一个关闭口。
- * 三个实现（内存 / sqlite / 文件）的物理形状各不相同，一个都不许漏到调用方。
+ * 存储契约：三个实现（内存 / sqlite / 文件）的物理形状各不相同，一个都不许漏到调用方。
  */
 export interface Store {
   readonly workspaces: WorkspacesStore;
