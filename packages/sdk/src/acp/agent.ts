@@ -61,7 +61,7 @@ import {
   FormAsks,
 } from "./forms.js";
 import type { FormAnswer, FormRequest } from "../form/types.js";
-import { HostFailure, isHostGone } from "../server-client/index.js";
+import { HostFailure } from "../server-client/index.js";
 import type { HostStream, HostStreamEnd } from "../link/stream.js";
 import type { AcpHost } from "./host.js";
 import { promptText, type UploadImage } from "./promptText.js";
@@ -727,10 +727,8 @@ export class AcpAgent {
   /**
    * 那一条流在这一条 ACP 连接上收场了：摘表、记一行、把这件事告诉对端。
    *
-   * 三种收场走同一处，日志措辞要分得开：`host gone` 是宿主本身连不上/没了（`HostGoneError`，
-   * 这一条路上什么都没有了）、`broke` 是对端报的失败（这一段不在了）、`ended` 是对端把流正常
-   * 跑完了（这一段被拆掉）。分不出来的话，查问题时就只能猜是宿主死了还是这一段没了 —— 两件事要
-   * 找的东西完全不同。
+   * 两种收场走同一处，日志措辞要分得开：`broke` 是实现报的失败（这一段不在了），`ended` 是那条流
+   * 正常跑完了（这一段被拆掉）。因为这两种失败上层要查的东西完全不同，所以句子里分开写。
    *
    * 为什么要告诉对端：这一段此后在这一条连接上一片更新都不会有，而这条连接自己什么都没做。
    * 我们广告过的能力只有 `capabilities.session` 那几条基线方法加 `prompt.image`（`initialize` 那一格），
@@ -746,9 +744,7 @@ export class AcpAgent {
    *
    * 不自动重挂：`session.update` 那一条订阅先要有一段活物（`procedures.ts` 的 `runningSession`），
    * 一段被别人关掉的会话重挂只会立刻再失败一次、再报一片 `unknown`，对端一圈都没动就换来一串来回。
-   * 重挂留给对端下一次 `session/new` / `session/resume`。宿主被判死之后那一条也一样：`hostLink.ts`
-   * 重新发现、连上新的一台之后不会替这一段重挂（新宿主上的活物早跟着旧那台没了），下一片更新要等
-   * 对端在同一条 ACP 连接上 `session/resume` 这一段。
+   * 因此重挂留给对端下一次 `session/new` / `session/resume`。
    *
    * 这一段挂着的表也在这里一并收掉（`formAsks.forget`）：流没了之后这一条连接上再也不会有这一段的
    * `_form` 下来，留在表里的那几格既等不到那个答复，也不会因为「它不在了」而被中止。
@@ -761,9 +757,7 @@ export class AcpAgent {
     writeStderr(
       end.kind === "completed"
         ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
-        : isHostGone(end.cause)
-          ? `acp: session "${sessionId}" lost its update stream (host gone): ${describe(end.cause)}`
-          : `acp: session "${sessionId}" lost its update stream (broke): ${describe(end.cause)}`,
+        : `acp: session "${sessionId}" lost its update stream (broke): ${describe(end.cause)}`,
     );
     if (!alive) return;
     this.forward({

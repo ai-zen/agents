@@ -7,7 +7,7 @@
  *   了一台，第一条）还是同一个地址（旧端口上又起了一台，第二条）。两条都要 `info` 的五格与盘上那份相同；
  * - **接不回**：重新发现既找不到也拉不起来时，那一支只有一行日志，`onReconnected` 不叫，`current()` 是
  *   `undefined`（第三条）；
- * - **前缀**：这一层写的行不带 `acp: `，ACP 那一侧自己补上（第四条，`acpLog` 拿一个假去处验）；
+ * - **前缀**：这一层写的行不带任何前缀，前缀由调用方给它的那个去处自己补（第四条）；
  * - **钟**：注入那一格只在断线那一刻被读，重新发现换上的那一条也是同一格（第五条的判据，见那一处注释）。
  *
  * 判死上界一律注入一个短值（`goneAfterMs`）：判据仍然是「断满这么久就算没了」，只是这个「这么久」由用例
@@ -24,7 +24,6 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { acpLog } from "../acp/acp.js";
 import { pathsFor, type HostPaths } from "../host/paths.js";
 import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
@@ -364,7 +363,7 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
     });
   }, 60_000);
 
-  it("日志：这一层写的行不带 acp: 前缀，ACP 那一侧自己补上", async () => {
+  it("日志：这一层写的行不带前缀，前缀由调用方给它的去处自己补", async () => {
     const { paths, one } = await scaffold();
     const first = await ensureHost(paths, { entry: HOST_ENTRY });
     one.pids.push(first.info.pid);
@@ -372,16 +371,11 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
     const lines: string[] = [];
     const link = await linkHost(paths, { log: (line) => lines.push(line) });
     one.links.push(link);
-    // 起手那一句是真事件写出来的：地址、pid、版本、数据根都在，前缀不在
+    // 起手那一句是真事件写出来的：地址、pid、版本、数据根都在。前面加不加前缀由调用方决定，所以这里只钉
+    // 一句：这一层自己不加 —— 它也不该替调用方选一个前缀（同一个命令行程序用这条链接时就会看到别人的口径）
     const connected = lines.find((line) => line.startsWith("connected to "));
     expect(connected).toContain(first.info.url);
-    expect(lines.every((line) => !line.startsWith("acp: "))).toBe(true);
-
-    // ACP 那一侧交给它的去处补前缀：同一批句子逐行变成 `acp: <原句>`，正文一字不改
-    const toAcp: string[] = [];
-    const sink = acpLog((line) => toAcp.push(line));
-    for (const line of lines) sink(line);
-    expect(toAcp).toEqual(lines.map((line) => `acp: ${line}`));
+    expect(lines.every((line) => line.startsWith("ai: "))).toBe(false);
   }, 30_000);
 
   /**

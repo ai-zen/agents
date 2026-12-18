@@ -1,9 +1,9 @@
 /**
- * ACP 的一条真回合（真 `packages/host/dist/cli.js acp` 子进程 ＋ 真宿主 ＋ 假模型 `@ai-zen/fake-llm`
+ * ACP 的一条真回合（真 `packages/host/dist/cli.js acp` 子进程 ＋ 真 App ＋ 假模型 `@ai-zen/fake-llm`
  * ＋ 临时数据根 ＋ 真素材域；客户端这一侧走 `@agentclientprotocol/sdk/experimental/v2` 的 client 绑定）。
  *
  * 这一串在它之前只在一个**假宿主**上证过（`src/acp/forward.test.ts` 的 `fakeHost`）：折得对不对是那边
- * 判的，而「真宿主那一侧吐出来的帧、真素材域的字节、真子进程的 stdio」在这之前一条都没跑过。三条：
+ * 判的，而「真 App 吐出来的帧、真素材域的字节、真子进程的 stdio」在这之前一条都没跑过。三条：
  *
  * 1. 一轮带工具调用的回合：`tool_call_update` 走 `pending` → `in_progress` → `completed`（终态那片带
  *    `content`），收尾的 `state_update` 是 `idle` ＋ `end_turn`，正文逐字相等；消息那几片排在工具调用
@@ -16,6 +16,10 @@
  * 台面照 `test/e2e-relay.test.ts` 那一套（`startFakeLlm`、临时数据根、`seedModel` 那四步、spawn
  * `dist/cli.js`、`waitUntil`、`cleanEnv`、收尾只杀自己起的）：只绑回环端口、只写临时数据根。
  * 前置：`pnpm build-sdk && pnpm build-host`（根 `pnpm test` 的 build 链会先做）。
+ *
+ * 播种走的是 ws 那一条出口（要连上去调 `models.*` 与 `settings.set` 那几条），而三条用例本身走的是
+ * ACP 那一条 —— `acp` 子进程自己就是一台 App，不发 ws 请求。因为两条出口各自是一台 App，播种那一台
+ * 在三条用例开始前就被收掉了：这三条要验的是 ACP，不应该顺带押上「两台 App 写同一份库」。
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -97,7 +101,8 @@ interface Running {
   readonly child: ChildProcess;
   output(): string;
   waitFor(pattern: RegExp, timeoutMs?: number): Promise<RegExpExecArray>;
-  stop(): Promise<void>;
+  /** 收掉这个子进程；`signal` 缺省是 `SIGKILL`（要它走自己的收尾就交 `SIGTERM`） */
+  stop(signal?: NodeJS.Signals): Promise<void>;
 }
 
 /**
@@ -154,9 +159,13 @@ function run(
         await sleep(25);
       }
     },
-    async stop(): Promise<void> {
+    /**
+     * 收掉这一个子进程。`signal` 缺省是 `SIGKILL`（用例失败时不必等它自己收尾）；想让它走自己的收尾
+     * 就交 `SIGTERM` —— 那样发现文件会被清掉、WAL 会合回主库，下一个开同一份库的进程因此拿到一份干净的库。
+     */
+    async stop(signal: NodeJS.Signals = "SIGKILL"): Promise<void> {
       if (exit !== undefined) return;
-      child.kill("SIGKILL");
+      child.kill(signal);
       await new Promise<void>((resolve) => {
         child.once("exit", () => resolve());
       });
@@ -230,7 +239,6 @@ interface Stack {
   readonly dataRoot: string;
   readonly projectDir: string;
   readonly fake: FakeLlm;
-  readonly host: Running;
   readonly acp: Running;
   /** 这一条连接上收到的每一片 `session/update`，按到的先后 */
   readonly frames: Frame[];
@@ -259,11 +267,16 @@ function stdioStream(acp: ChildProcess): Stream {
 }
 
 /**
- * 起一套现场：假模型 → 临时数据根 → 真宿主（`serve`）→ 用真 API 把模型播种进去 → 真 `acp` 子进程
+ * 起一套现场：假模型 → 临时数据根 → 一台 `serve` 把模型播种进去 → 把它收掉 → 真 `acp` 子进程
  * → 客户端打完 `initialize`。
  *
- * 宿主这一趟是**自己起的**（不是让 `acp` 去拉）：播种要连上它调那四条过程，而它起来之后会把本机令牌
- * 写进 `<数据根>/v2/run/token`（`credential/local.ts`），这一条读的就是那一串。
+ * 为什么播种要另起一台：模型与设置是库里的实体，而 `models.*` / `settings.set` 那几条过程要连上一条
+ * 出口才调得到（这一套用例里就是 ws 那一条）。那台 `serve` 起来之后会把本机令牌写进
+ * `<数据根>/v2/run/token`（`credential/local.ts`），这一条读的就是那一串。
+ *
+ * 为什么播种完就把它收掉：`acp` 子进程自己就是一台 App，与那台 `serve` 是两台写同一份库的 App，而
+ * 这一套用例要验的是 ACP 出口，不应该顺带押上那件事。收它用的是 `SIGTERM`，因为它走自己的收尾
+ * 才会清发现文件、把 WAL 合回主库，后面那一台 App 于是打开到一份干净的库。
  */
 async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]): Promise<Stack> {
   const dataRoot = await mkdtemp(join(tmpdir(), "aiz-acp-"));
@@ -290,7 +303,10 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
     await seeding.close();
   }
 
-  // `acp` 这一支自己连发现文件上的那台宿主（`linkHost`），它的 stdout 上只有 ACP 帧
+  // 播种那一台宿主收掉：`acp` 子进程自己是一台 App，两条出口各自一个进程，不同时写同一份库
+  await host.stop("SIGTERM");
+
+  // `acp` 这一支自己做一台 App（`assemble` → `app.start()`），stdio 上只能说 ACP 帧
   const acp = run(process.execPath, [HOST_CLI, "acp", "--ai-zen-dir", dataRoot], {
     cwd: REPO_ROOT,
     acp: true,
@@ -315,7 +331,6 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
     dataRoot,
     projectDir,
     fake,
-    host,
     acp,
     frames,
     agent,
@@ -326,7 +341,6 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
       if (at >= 0) open.splice(at, 1);
       connection.close();
       await acp.stop();
-      await host.stop();
       await fake.close();
       await rm(dataRoot, { recursive: true, force: true });
     },

@@ -38,6 +38,7 @@ import {
   systemClock,
   wsServe,
 } from "@ai-zen/agents-sdk";
+import { acpExit } from "@ai-zen/agents-sdk/acp";
 import { runHostCli } from "./cli.js";
 
 /**
@@ -94,7 +95,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种与「恢复出厂」
    * 两条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
    */
-  assemble: ({ paths, versions, launcher }) => {
+  assemble: ({ paths, versions, launcher, exit }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
       store,
@@ -111,6 +112,9 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
     });
     // 装插件是这一台的装配步骤（`App` 一个插件都不装）：顺序就是上面那份清单的顺序
     for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
+    // 出口也是插件，因此「这一趟起哪个出口」在装配那一侧定：`acp` 那一支装 ACP 出口（`app.acp`），
+    // 而它的起停由 `App.start()` / `App.stop()` 的最后一步驱动（`AcpExit` 的 `start` / `close`）
+    if (exit.kind === "acp") app.install(acpExit());
     return { app, closeStore: () => store.close() };
   },
 });

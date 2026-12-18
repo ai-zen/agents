@@ -1,22 +1,16 @@
 /**
- * 这一条 ACP 连接手里「对宿主的那一条」，换成会重新发现的那一条。
+ * 一条到宿主的链接：判死之后它自己重读发现文件、需要时拉起一台，然后把手上的那一条换掉。
  *
- * 今天之前 `acp.ts` 的一生是「启动时 `ensureHost` 一次 → `connectHost` 一条走到尾」：判死之后
- * `hostClient.ts` 只按**同一个 url** 重连，宿主换了端口再起、或者根本没起，这条连接就永远回不来。
- * 对端在那之后能从这一层拿到的只有每一条流收场时的那一片 `state_update: "unknown"`（`agent.ts`
- * 的 `streamEnded`：一条流收场发一片，同一段挂了两次收场就两片；`alive` 为假的那一条不补片 ——
- * 那一次 `session/new` / `session/resume` 本身已经以失败告终；`stop()` 走的那次收场也不补片，
- * 那是 `session/close` 自己刚说完的事）。旧版客户端不是这个形状：它的调用方每次
- * 重连都重走一遍「读发现文件 → 探活 → 不在就拉起一台 → 连上」（`reference/agents/packages/client/
- * src/connection.ts:355` 的 `ensureHost`、`:451` 的 `launchOnce`，`reconnectUntilConnected`
- * （`packages/client/src/reconnect.ts:75`）只是「再试一次」的外壳）。这里把那一圈搬回这一层：
+ * 为什么要有这一层：`connectHost` 交回的那条连接在判死之后只按**同一个 url** 重连，因此宿主换了
+ * 端口再起、或者根本没起的时候，这条连接就永远回不来。这一层把「读发现文件 → 探活 → 不在就拉起
+ * 一台 → 连上」（旧版客户端在它的调用方那一侧做的那一圈，`reference/agents/packages/client/src/
+ * connection.ts:355` 的 `ensureHost`、`:451` 的 `launchOnce`）接在判死那一下上面：
  *
- * - 判死那一下（`HostConnection.onGone`）重读 `<数据根>/v2/run/host.json`、探活 —— `ensureHost` 本来
- *   就是这个形状（活着就连它、不在就按升级 pin 选版本拉起一台、认得 75 那一路），直接用它；
- * - 连上之后把手里那一条换掉：`AcpAgent` 那边看到的是一份不变的链接，下一次 `session/resume`
- *   落在新地址上，不是旧 url；
- * - 已经挂过的会话不自动重挂（上一件的判词，`agent.ts` 的 `streamEnded` 那一处写着为什么），
- *   重挂留给对端下一次 `session/new` / `session/resume`。
+ * - 判死那一下（`HostConnection.onGone`）重读 `<数据根>/v2/run/host.json` 并探活 —— `ensureHost`
+ *   本来就是这个形状（活着就连它、不在就按升级 pin 选版本拉起一台、认得 75 那一路），因此直接用它；
+ * - 连上之后把手里那一条换掉：调用方看到的仍是一份不变的链接，下一次调用落在新地址上；
+ * - 已经挂上的流不替调用方重挂：一条流背后那一段会话的活物只活在上一台宿主里，换一台之后重挂只会
+ *   立刻再失败一次，因此重挂由调用方下一次自己发起。
  *
  * 拉起要有节制：**同一次判死只重新发现一次**，这一次失败就退回手上那一条按同一个 url 重连，
  * 不再自己重试。两次重新发现之间至少要「接上 → 再断 → 断满 `HOST_GONE_AFTER_MS`」这三步，所以
@@ -24,15 +18,14 @@
  * 封顶 1 秒：一条对着死端口的空 socket，当场 ECONNREFUSED），加每 5 秒一次 `PING`。
  *
  * 进出都要能给外面看见，三件事都在这一层：**判死**（`onGone`）、**接回来了哪一台**（`onReconnected`）、
- * 以及**此刻连的是哪一台**（`current()`）。第一个原来只有 `connectHost` 那一层有，界面手上的这一条链接
- * 没有往外说 —— 于是一段会话都没挂的连接上「宿主没了」全靠某条流以 `lost` 收场去猜，而没有流的时候那个
- * 信号根本不出现；第二个只有这一层知道（换 url 是这里做的），界面要更新「连的是哪一台」只能从这里拿；
- * 第三个是「此刻」那一问：前两格说的是**变化**，界面渲染那一行要的是**现在**。日志同理：那几句原来写死
- * stderr，TUI 一起来就冲屏，现在交给调用方（{@link HostLinkOptions.log}），前缀也由调用方定。
+ * 以及**此刻连的是哪一台**（`current()`）。第一个只有 `connectHost` 那一层有的话，一段流都没挂的
+ * 连接上「宿主没了」只能从某条流以 `lost` 收场去猜，而没有流的时候那个信号根本不出现；第二个只有
+ * 这一层知道，因为换 url 是这里做的；第三个是「此刻」那一问：前两格说的是**变化**，而界面渲染那一行
+ * 要的是**现在**。日志同理：那几句写死 stderr 会把 TUI 的界面冲花，因此交给调用方
+ * （{@link HostLinkOptions.log}），前缀也由调用方定。
  *
- * 这一条链接的令牌在这一层交：它手上就是数据根（`paths`），而本机那一串就在同一个数据根里
- * （`v2/run/token`）。ACP 那个进程走的就是这一条 —— 拉到宿主之后从同一个数据根读走那一串交上去，
- * 自己不造、也不把它写进 stdout（`TRD.md` §17.1：stdout 上只有 ACP 帧）。
+ * 这一条链接的令牌也在这一层交：它手上就是数据根（`paths`），而本机那一串就在同一个数据根里
+ * （`v2/run/token`），因此拉到宿主之后从同一个数据根读走那一串交上去，自己不造。
  */
 import type { HostPaths } from "../host/index.js";
 import { localToken } from "../credential/local.js";
@@ -127,16 +120,11 @@ export interface HostLinkOptions {
   /**
    * 一行一条的去处：判死、重新发现、接回来这几处各说一句（拉起宿主那几句从 `ensureHost` 来）。
    *
-   * 默认一句都不落：这一层现在也跑在 TUI 底下，往 stderr 直接写会把界面冲花。ACP 那一侧的调用点
-   * 显式给一个去处 —— 它那一条 stderr 本来就是给人看日志的。
+   * 默认一句都不落：这一层要跑在 TUI 底下，往 stderr 直接写会把界面冲花，因此去处由调用方给。
    *
-   * 句子里**不带** `acp: ` 这个前缀：前缀是「谁在写日志」的口径，由给这一格的那一方决定
-   * （ACP 那一侧自己补上，见 `acp/acp.ts`）。写死在这里的话，`ai` 那个命令行用这条链接时也会
-   * 在每一行前面看到一个 `acp:`，而它不是 ACP。
-   *
-   * 这一格里也有 `ensureHost` 那几句（拉起宿主、等发现文件、按 pin 再拉一次）：它们走的是同一个去处，
-   * 于是 ACP 那一侧它们也带 `acp: ` —— 从前那几句是不带的（那时前缀写死在这一层，而 `ensureHost`
-   * 拿不到它）。一行日志的前缀不值得为它多开一格去处。
+   * 句子里**不带**任何前缀：前缀是「谁在写日志」的口径，由给这一格的那一方决定 —— 同一个命令行程序
+   * 用它时不该看到别人的前缀。这一格里也有 `ensureHost` 那几句（拉起宿主、等发现文件、按 pin 再拉
+   * 一次）：因为它们走的是同一个去处，所以它们也带调用方加的前缀。
    */
   readonly log?: (line: string) => void;
   /**
@@ -159,7 +147,7 @@ export interface HostLinkOptions {
 
 /**
  * 起手连一台，之后换 url 换到这条连接收场为止。
- * 第一次连不上就上抛（与今天 `acp.ts` 的行为一致：宿主不在、也拉不起来，这个进程没有活干）。
+ * 第一次连不上就上抛：宿主不在、也拉不起来时，调用方这一趟没有活干。
  */
 export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Promise<HostLink> {
   /** 去处：不写就是一句都不落（{@link HostLinkOptions.log}）。`ensureHost` 那几句也走这里 */
@@ -226,7 +214,7 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
       return;
     }
     if (closed) {
-      // 这一条 ACP 连接已经收场（stdin 结束）：刚连上的那一条自己收掉，不留一条没人用的 socket
+      // 这一条链接已经收场（调用方关掉了它）：刚连上的那一条自己收掉，不留一条没人用的 socket
       await next.connection.close();
       return;
     }
@@ -333,12 +321,12 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
  * 「这台机器上没有活着的、也拉不起来」才是这个进程该收场的理由。重新发现那一条路（`redial`）
  * 本来就能读一遍新的发现文件，这一趟只是第一次连的时候也走一次。
  *
- * 只走一次，不是重试环：两次都落空就上抛，由 `runAcp` 那一层收场（`startRedial` 那边写着同一
+ * 只走一次，不是重试环：两次都落空就上抛，由调用方收场（`startRedial` 那边写着同一
  * 条节制 —— 重试会把「拉不起来」变成一条忙碌的环）。
  *
  * `unref` 那一行两处都要：第一台与重新发现拉起来的那一台都留着服务别人，本进程退出时它们不跟着
  * 走；连不上也照样放开 —— 不放开的话，这个 `ChildProcess` 句柄会替一台不归本进程管着的宿主把
- * 事件循环撑着，ACP 那一侧 stdin 结束之后就走不掉了。
+ * 事件循环撑着，于是调用方退出时这个进程反而走不掉。
  */
 async function dialOnce(
   paths: HostPaths,
@@ -376,16 +364,15 @@ async function dialOnce(
 }
 
 /**
- * 这一台本机的令牌：`<数据根>/v2/run/token` 里那一串明文。ACP 那一侧就是这样交令牌的 —— 它拉的
- * 那一台宿主在起来那一趟里把这一串写进 `run/`（`packages/host/src/cli.ts` 的 `ensureLocalToken`），
- * 同一个数据根上它读得到，不必有人手抄。
+ * 这一台本机的令牌：`<数据根>/v2/run/token` 里那一串明文。拷这一台本机宿主就是这么交令牌的 ——
+ * 它拉的那一台宿主在起来那一趟里把这一串写进 `run/`（`packages/host/src/cli.ts` 的
+ * `ensureLocalToken`），同一个数据根上它读得到，不必有人手抄。
  *
  * 读在 `ensureHost` **之后**：宿主是被这一趟拉起来的话，文件是它写出来的，在那之前读只会读到空。
  * 读出来是空（文件不在、或者被清空了）就当场抛：拿空串去连只会换来宿主一句「令牌无效」，而事实是
  * 这台机器的数据根上还没有谁交付过一串 —— 两件事的处置不同，一句英文的错误比一个误导的答复有用。
  *
- * 令牌不进日志，也不进 stdout：ACP 那一侧的 stdout 上只有 ACP 帧（`TRD.md` §17.1），日志一律
- * 走调用方给的那个去处。
+ * 令牌不进日志：它是能直接拿去连这一台宿主的明文，因此这一层只把它交给握手那一帧。
  */
 function localTokenOf(paths: HostPaths): string {
   const token = localToken(paths.tokenFile);

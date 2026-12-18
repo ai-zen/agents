@@ -1,18 +1,19 @@
 /**
  * 宿主的命令行：六个子命令、数据根与端口的解析、起服务、信号、收尾。
  *
- * 这一层在宿主包里，因为它是**这一台产品的命令行**：用法串、子命令分派、启动那五行、信号与退出码都
- * 是产品对外的样子。业务与默认实现那一侧在 SDK（`@ai-zen/agents-sdk/host` 的数据根、版本、pin 与停机
- * 次序，`@ai-zen/agents-sdk` 的根与会话）：换一个产品（另一套装法、另一组缺省值）走的还是同一串子命令
- * 与同一条收尾路。产品那一侧只剩一件它说得出来的事 —— 这一台的根怎么装配（哪一份库、哪一份字节、
- * 哪一份配置、哪个缺省模型），由 {@link HostCliDeps.assemble} 交进来，实现在同包的 `index.ts`。
+ * 这一层在宿主包里，因为它是**这一台产品的命令行**：用法串、子命令分派、旗标解析、退出码都是产品
+ * 对外的样子。业务与默认实现那一侧在 SDK（`@ai-zen/agents-sdk/host` 的数据根、版本、pin 与停机次序，
+ * `@ai-zen/agents-sdk` 的根与会话，以及成为插件的那两颗出口）：换一个产品（另一套装法、另一组缺省值）
+ * 走的还是同一串子命令与同一条收尾路。产品那一侧只剩一件它说得出来的事 —— 这一台的根怎么装配
+ * （哪一份库、哪一份字节、哪一份配置、哪个缺省模型，以及这一趟装哪一颗出口），由
+ * {@link HostCliDeps.assemble} 交进来，实现在同包的 `index.ts`。
  *
  * 这里会出什么错：把「装配根」也搬进来，命令行就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
  * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
 import { existsSync } from "node:fs";
 
-import { runAcp } from "@ai-zen/agents-sdk/acp";
+import { AcpExit, acpExit } from "@ai-zen/agents-sdk/acp";
 import { sendToSession } from "./send/send.js";
 import {
   Credentials,
@@ -58,7 +59,7 @@ const USAGE = `usage: agents-host <command> [options]
 commands:
   serve      run the host until it is told to stop
   send       deliver one message to a session of the host of this data root
-  acp        speak ACP on stdio, through the host of this data root
+  acp        speak ACP on stdio, on the app of this data root
   token      manage access tokens
   version    print the host version
   --help     print this message
@@ -392,6 +393,7 @@ async function runToken(command: TokenCommand, deps: HostCliDeps): Promise<numbe
     versions: hostVersions(),
     log: writeStderr,
     launcher: false,
+    exit: { kind: "none" },
   });
 
   try {
@@ -577,7 +579,7 @@ async function waitForSignal(): Promise<void> {
 /**
  * 产品那一侧交进来的那一样：怎么装配这一台的根。
  *
- * 只有这一件命令行说不出来 —— 其余（子命令、端口、信号、收尾、ACP、出网）都在这一层里。
+ * 只有这一件命令行说不出来 —— 其余（子命令、端口、信号、收尾、出网）都在这一层里。
  */
 export interface HostCliDeps {
   readonly assemble: (at: AssembleAt) => AssembledApp | Promise<AssembledApp>;
@@ -593,7 +595,20 @@ export interface AssembleAt {
    * `host.initialize` 的 `launcher` 那一格报的就是它；不声明就是 `false`。
    */
   readonly launcher: boolean;
+  /**
+   * 这一趟起哪个出口。
+   *
+   * 因为出口是装在这台 App 上的插件而不是命令层起的一条服务（拆在于 `App.install`），所以「装哪一颗」
+   * 是装配那一侧的决定；命令层只说得清这一趟是哪一个子命令。
+   */
+  readonly exit: ExitSelection;
 }
+
+/**
+ * 这一趟要装的出口：`acp` 那一支装 ACP 出口；`none` 是 `token` 与这一版的 `serve` —— `serve` 的 ws
+ * 出口在 `packages/host/src/cli.ts` 的 `serve` 里自己起，还没收成插件。
+ */
+export type ExitSelection = { readonly kind: "acp" } | { readonly kind: "none" };
 
 /** 装好的根，外加关它那一下：收尾第 ⑤ 步关的必须是装配时开的那个库 */
 export interface AssembledApp {
@@ -627,6 +642,7 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
     versions: hostVersions(),
     log: writeStderr,
     launcher: options.launcher,
+    exit: { kind: "none" },
   });
 
   /**
@@ -733,6 +749,38 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
   return 0;
 }
 
+/**
+ * `acp` 那一支：同样的 `assemble` 与 `start`，只是这一趟装的是 ACP 出口，而它等的是「对端关掉 stdin」
+ * 而不是一个中断信号。
+ *
+ * 两条这一支特有的事：
+ * - 它不自己装根 —— `acpExit()` 是装配那一侧按 `exit` 装上去的，因此命令层只按名字取那一颗服务；
+ * - 取不到就报错（而不是当作等完了）：`app.module("acp")` 答 `undefined` 说的是「这一趟没有装 ACP
+ *   出口」，继续往下跑会白白以 0 收场，而编辑器那边只看到一条莫名的断开。
+ */
+async function runAcpExit(dataRoot: string, deps: HostCliDeps): Promise<number> {
+  const paths = pathsFor(dataRoot);
+  const { app, closeStore } = await deps.assemble({
+    paths,
+    versions: hostVersions(),
+    log: writeStderr,
+    launcher: false,
+    exit: { kind: "acp" },
+  });
+  try {
+    await app.start();
+    const exit = app.module<AcpExit>("acp");
+    if (exit === undefined) {
+      throw new Error('Cannot run "acp": the assembled app installed no ACP exit (app.acp)');
+    }
+    await exit.closed;
+  } finally {
+    await app.stop();
+    closeStore();
+  }
+  return 0;
+}
+
 /** `version` 子命令报的那一行；它与发现文件里 `version` 那一格是同一个数 */
 async function printVersion(): Promise<number> {
   process.stdout.write(`${hostVersion()}\n`);
@@ -753,8 +801,8 @@ function helpAsked(argv: readonly string[]): boolean {
 /**
  * 跑一条命令行，交回退出码（调用方把它交给 `process.exitCode`）。
  *
- * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 只在 `serve` 与
- * `token` 那两支用得上 —— `version`、`acp` 与 `send` 都不装根（后两支连的是已经起来的那一台）。
+ * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 用在 `serve`、`acp` 与
+ * `token` 那三支上 —— `version` 与 `send` 都不装根（`send` 连的是已经起来的那一台）。
  *
  * 这里会出什么错：用法错（参数认不出、端口不是数字、`revoke` 缺 id）与运行期失败必须分得开 ——
  * 前者回 2 并打用法，后者回 1 并把栈打出来。混成一个码，脚本就只能靠句子猜是哪一种。
@@ -768,7 +816,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
   try {
     const { command, options } = splitCommand(argv);
     if (command === "serve") return await serve(parseOptions(options, true), deps);
-    if (command === "acp") return await runAcp({ dataRoot: parseOptions(options, false).dataRoot });
+    if (command === "acp") return await runAcpExit(parseOptions(options, false).dataRoot, deps);
     if (command === "send") return await runSend(parseSendCommand(options));
     if (command === "version") return await printVersion();
     if (command === "token") return await runToken(parseTokenCommand(options), deps);
