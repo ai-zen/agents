@@ -119,7 +119,7 @@ export interface AppDeps {
   readonly store: Store;
   readonly blobs: Blobs;
   /**
-   * 设置那一份的读写口（`TRD.md` §18.3）：**交的是那份文本**，解析与只改一格的写回都在 `Settings` 里。
+   * 设置那一份的读写口：**交的是那份文本**，解析与只改一格的写回都在 `Settings` 里。
    * 不给就用 `<数据根>/settings.json` 那一份（`settings/file.ts`）—— 与 `clock` / `log` / `fetch` 同一条。
    */
   readonly settings?: SettingsFile;
@@ -574,7 +574,7 @@ export class App {
   /**
    * 取一个模块的服务：装上了就是那一个对象，没装上就是 `undefined`。
    *
-   * 这是模块之间互相取服务的**唯一**口，也是核心取模块的唯一口（`TRD.md` §9：挂模块只有一个口
+   * 这是模块之间互相取服务的**唯一**口，也是核心取模块的唯一口（挂模块只有一个口
    * `app.provide`，模块的类型由模块自己导出，核心只认这个容器）。三件事写在这里：
    *
    * - **名字是一串字符，不是根上的一格**：`App` 不为哪个模块开字段。开一个 `readonly <模块名>: …`
