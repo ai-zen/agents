@@ -127,6 +127,11 @@ export class AcpAgent {
    */
   private sending: Promise<void> = Promise.resolve();
   /**
+   * 这一层自己起、没人 await 的那几笔账：`askForm` 那一问与 `answerForm` 那几次答复。
+   * `serve()` 解开之前要先等它们落定 —— 连接断了之后还往 stderr 上写「cannot send an update」就是没等。
+   */
+  private readonly pending = new Set<Promise<unknown>>();
+  /**
    * 这一条连接自己关掉或删掉的那几段（{@link detach} 那一处）：链上还排着的片到这一格就丢。
    *
    * 为什么要这一格：`forward` 把一帧排在 `sending` 后面，而那一帧要现取素材字节（async），
@@ -192,6 +197,13 @@ export class AcpAgent {
     this.connection = connection;
     await connection.closed;
     this.close();
+    // 这一层自己起的账落定之后才解开：`sending` 那条帧链，以及挂着的表单那几问与它们的答复（`pending`）。
+    // 不等它们，那几句「cannot send an update」就落到解开之后去了。失败不算错：那几句日志正是失败时写的，
+    // 所以用 `allSettled`。链上还会生出新的账（排着的帧走到 `routeForms`），所以落定了还要再看一眼。
+    for (;;) {
+      await Promise.allSettled([this.sending, ...this.pending]);
+      if (this.pending.size === 0) break;
+    }
   }
 
   /**
@@ -723,6 +735,15 @@ export class AcpAgent {
     this.heldFrames.release(sessionId);
   }
 
+  /** 记一笔挂着的账：它落定（成或败）就自己从册上摘掉 */
+  private track(task: Promise<unknown>): void {
+    this.pending.add(task);
+    void task.then(
+      () => this.pending.delete(task),
+      () => this.pending.delete(task),
+    );
+  }
+
   /**
    * 宿主那一帧是 `{ sessionId, update }`，外层与 ACP 的 `session/update` 同形；`update` 里面只有
    * 那两条消息变体不同形（宿主这一侧是内核整条消息，ACP 那一侧是正文块数组），折算见
@@ -933,7 +954,8 @@ export class AcpAgent {
    * - 没广告，或者这张表折不成 ACP 那一份：这一层自己答 `{ action: "cancel" }`。这一条连接上没有
    *   能填它的人 —— 与 `plugins/mcp/McpElicitation.ts` 那句折叠是同一句话。
    *
-   * 这里不等：答复是一次往返，`forward` 一帧一片地同步发出去，由这一串 promise 自己收尾。
+   * 这里不等：答复是一次往返，`forward` 一帧一片地同步发出去，由这一串 promise 自己收尾（记在
+   * {@link pending} 上，`serve()` 收场时等它们落定才解开）。
    *
    * 这里会出什么错：对端那一问失败（方法不认识、连接断了、它照 schema 说 -32602 画不出这张表）时，
    * 宿主那一侧的表还挂着等答复，所以这里把它答成 `cancel`，另记一行 —— 不答它那一回合就一直等着。
@@ -948,36 +970,38 @@ export class AcpAgent {
     const route = formRouteOf(form, this.elicitationForm);
     if (route.kind === "cancel") {
       writeStderr(`acp: form "${form.id}" is answered "cancel" here: ${route.reason}`);
-      void this.answerForm(form.id, { action: "cancel" });
+      this.track(this.answerForm(form.id, { action: "cancel" }));
       return;
     }
-    void client
-      .request(methods.client.elicitation.create, route.params, {
-        // 中止它靠这个信号：SDK 见到 abort 会给对端发一条 `$/cancel_request`（`dist/core/jsonrpc.js`
-        // 的 `prepareRequest`）。`stopWaitingOnCancel` 让这一串 promise 当场结束，于是下面那个
-        // 分支不用一直挂到对端响一声
-        cancellationSignal: controller.signal,
-        stopWaitingOnCancel: true,
-      })
-      .then(
-        (response) => {
-          const answer = formAnswerOf(response);
-          if (answer === undefined) {
-            writeStderr(
-              `acp: the answer for form "${form.id}" holds a value that cannot go back to the host`,
-            );
-            void this.answerForm(form.id, { action: "cancel" });
-            return;
-          }
-          void this.answerForm(form.id, answer);
-        },
-        (cause: unknown) => {
-          // 这一问被中止了：宿主那一边已经有过答案（表被别处答了、或者这一段收场了）
-          if (controller.signal.aborted) return;
-          writeStderr(`acp: cannot ask the client for form "${form.id}": ${describe(cause)}`);
-          void this.answerForm(form.id, { action: "cancel" });
-        },
-      );
+    this.track(
+      client
+        .request(methods.client.elicitation.create, route.params, {
+          // 中止它靠这个信号：SDK 见到 abort 会给对端发一条 `$/cancel_request`（`dist/core/jsonrpc.js`
+          // 的 `prepareRequest`）。`stopWaitingOnCancel` 让这一串 promise 当场结束，于是下面那个
+          // 分支不用一直挂到对端响一声
+          cancellationSignal: controller.signal,
+          stopWaitingOnCancel: true,
+        })
+        .then(
+          (response) => {
+            const answer = formAnswerOf(response);
+            if (answer === undefined) {
+              writeStderr(
+                `acp: the answer for form "${form.id}" holds a value that cannot go back to the host`,
+              );
+              this.track(this.answerForm(form.id, { action: "cancel" }));
+              return;
+            }
+            this.track(this.answerForm(form.id, answer));
+          },
+          (cause: unknown) => {
+            // 这一问被中止了：宿主那一边已经有过答案（表被别处答了、或者这一段收场了）
+            if (controller.signal.aborted) return;
+            writeStderr(`acp: cannot ask the client for form "${form.id}": ${describe(cause)}`);
+            this.track(this.answerForm(form.id, { action: "cancel" }));
+          },
+        ),
+    );
   }
 
   /**

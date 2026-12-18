@@ -350,7 +350,7 @@ interface Wire {
   /** 等到某一帧写出来，交回它 */
   until<T>(pick: (message: AnyMessage) => T | undefined, what: string): Promise<T>;
   close(): Promise<void>;
-  /** 这条连接上的 `serve()`：连接断开、`close()` 跑完之后才解开 */
+  /** 这条连接上的 `serve()`：连接断开、`close()` 跑完、这一层自己起的账落定之后才解开 */
   served?: Promise<void>;
 }
 
@@ -534,8 +534,9 @@ function formFrame(forms: readonly FormRequest[]): unknown {
  * 日志去处那一份替身：整份文件装着（`afterAll` 才还原），`recorded` 是这一条用例记下的那些行。
  *
  * 为什么整份都装：这几条接线用例收摊时会把连接关掉，队列里还没写完的那几帧与挂着的那个请求各落一句
- * 日志，那是用例自己收摊的噪声，不该写到真的 stderr 上。而那几句在连接断开之后才冒出来（有的在
- * `serve()` 解开之后），所以去处不能按条还原：这里改成收摊一开始就把记录那一格关上，晚到的行落不进来。
+ * 日志，那是用例自己收摊的噪声，不该写到真的 stderr 上。`serve()` 现在等这一层自己起的那几笔账
+ * 落定才解开（`agent.ts` 的 `pending`），所以 `await served` 之后不会再冒出新行；记录那一格在收尾
+ * 一开始就关上，是让收尾那几句也不混进 `recorded`（它们不归哪一条用例断言）。
  */
 let recorded: string[] = [];
 let recording = true;
@@ -757,8 +758,37 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
     });
     await until(() => host.answers.length === 1, "宿主收到 form.answer");
     expect(host.answers[0]).toEqual({ formId: "f1", answer: { action: "cancel" } });
-    expect(recorded.some((line) => line.includes("cannot ask the client"))).toBe(
-      true,
+    expect(recorded.some((line) => line.includes("cannot ask the client"))).toBe(true);
+  });
+
+  /**
+   * `serve()` 收场那一句的判据：它得等这一层自己起的那几笔账落定（挂着的表单那一问被拒、那一句写完）
+   * 才解开。这一条把「等的是真信号、不会挂住」钉住：一问挂着没人答就把连接关掉，`serve()` 必须在一个
+   * 很短的上界内解开 —— 上界走的是实钟，超了就是红。
+   */
+  it("待答的表单还挂着时把连接关掉：serve() 在一个很短的上界内解开", async () => {
+    const form = handoffForm();
+    const { wire, host } = await connect({
+      capabilities: { elicitation: { form: {} } },
+      forms: [form],
+    });
+    host.push(formFrame([form]));
+    await wire.until(
+      (message) => (methodOf(message) === "elicitation/create" ? true : undefined),
+      "对端收到一次 elicitation/create",
     );
+
+    await wire.close();
+    const served = wire.served;
+    expect(served).toBeInstanceOf(Promise);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      served!.then(() => "served" as const),
+      new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), 2_000);
+      }),
+    ]);
+    clearTimeout(timer);
+    expect(outcome).toBe("served");
   });
 });
