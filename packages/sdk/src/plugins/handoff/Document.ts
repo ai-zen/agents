@@ -5,13 +5,13 @@
  * 「换记忆」那一段在 `plugins/handoff/Swap.ts`（取旧记忆 → 建存档行 → 改挂 → 写新记忆 → 发帧），两档的分岔与
  * 整趟的收口在这一处（`startDocument` / `runDocument`）。
  *
- * 两种执行者（旧版 `reference/agents/packages/sdk/src/runtime/HandoffService.ts:17-27` 那段话）：
+ * 两种执行者：
  * - `self`：原 agent 停下手里的活，在**自己的会话里**写 —— 指令投进它自己的队列，上下文完整、可以用
  *   工具核实真实状态，产出最好；代价是多 1~2 次全量输入。
  * - `summary`：另起一次 completion，把序列化的历史摘成文档 —— 没有工具、看不到原会话的上下文，所以
  *   便宜、稳定，保真度低，只在调用方明确要求时使用。
  * 两者之间**不自动切换**：申请哪一种就跑哪一种，写不出来就报失败。换一个接着写，会把一次失败的交接
- * 显示成成功（旧版同一句）。
+ * 显示成成功。
  *
  * 两条共同的口径：
  * - **不换执行体**：`self` 用的是这一段自己那个 agent，`summary` 用的是另起的一台一次性执行体，
@@ -20,9 +20,7 @@
  *   `summary` 根本不碰历史；`self` 的交接回合（指令、工具调用、回执）跑完之后整段撤回（见
  *   `writeBySelf`：撤的是那个 id 起的全部，库里那几行跟着内核的 `message-removed` 走）。
  *
- * 文件名、指令、那一次 completion、`minHandoffBytes` 的校验全在这一处：旧版散在
- * `HandoffService.ts:333-344`（文件名）、`:346-437`（指令）、`:942-1007`（摘要那次调用）、
- * `:286` + `:987-997`（下限与「写出来了没有」）。
+ * 文件名、指令、那一次 completion、`minHandoffBytes` 的校验全在这一处。
  */
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -50,28 +48,18 @@ import {
   type SwapTrace,
 } from "./Swap.js";
 
-/**
- * 谁去写（旧版 `HandoffMode`，`HandoffService.ts:17-27`）。
- * `self` 是这一段自己的 agent 接着写，`summary` 是另起一次调用拿序列化历史去摘。
- */
+/** 谁去写：`self` 是这一段自己的 agent 接着写，`summary` 是另起一次调用拿序列化历史去摘 */
 export type HandoffMode = "self" | "summary";
 
 /**
- * 这一趟是哪一档（旧版 `reference/agents/packages/host/src/modules/handoff/service.ts:139-147`）：
- * - `document`：只写文档，记忆、存档会话、身份全不动（**这一片只做这一档**）；
- * - `swap`：写完再把记忆换掉，下一片做。
- *
- * 名字与两档的分法照旧版那一处：`kind` 说的是「这一趟动到什么程度」，不是「谁来写」。
+ * 这一趟是哪一档：`document` 只写文档（记忆、存档会话、身份全不动，**这一片只做这一档**）；
+ * `swap` 写完再把记忆换掉。`kind` 说的是「这一趟动到什么程度」，不是「谁来写」。
  */
 export type HandoffKind = "document" | "swap";
 
 /**
- * 调用方不给 `kind` 时走的那一档。
- *
- * 照旧版是 `swap`（`reference/agents/packages/host/src/modules/api/handoff.ts:18-25` 的 `handoffKind`，
- * 那是它当年唯一做过的事）：用户按「交接」要的是**换记忆**那一件事，只写文档是它的前半截，
- * 而不是另一件事。旧客户端每一处调用都显式给 `kind`（`reference/cli/src/session.ts:392-400`），
- * 别的读者照旧版不给 —— 缺省反了，它按下去只写了个文档、记忆没换，而回执与通知都说「交接完成」。
+ * 调用方不给 `kind` 时走的那一档：`swap`。用户按「交接」要的是**换记忆**那一件事，只写文档是它的
+ * 前半截，而不是另一件事 —— 缺省反了，它按下去只写了个文档、记忆没换，而回执与通知都说「交接完成」。
  *
  * 收在这一处的理由：起趟那一步（`startDocument`）与真跑那一步（`runDocument`）原本各写一次
  * `?? "document"`，两处各说一个缺省，一处改了一处没改，同一趟在两处就是两档。
@@ -84,26 +72,24 @@ function kindOf(input: { readonly kind?: HandoffKind }): HandoffKind {
 }
 
 /**
- * 交接文档的最小字节数：写出来的东西小于这个数，视为**没写出来**（旧版 `HandoffService.ts:286`，
- * 出厂 400 是产品约定的阈值，这一层不再另定一个数）。
+ * 交接文档的最小字节数：写出来的东西小于这个数，视为**没写出来**（出厂 400 是产品约定的阈值，
+ * 这一层不再另定一个数）。
  *
- * 只比字节数、不读内容：判断「写出来了没有」不需要读懂写了什么。模型只回一句「已写好」而一个字没写，
- * 或者写到一半被截断，都在这一项上体现。
+ * 只比字节数、不读内容：模型只回一句「已写好」而一个字没写，或者写到一半被截断，都在这一项上体现。
  */
 export const MIN_HANDOFF_BYTES = 400;
 
 /**
- * 交接指令的来源标签（旧版 `HANDOFF_SOURCE_LABEL`）：`self` 那一档投进队列的那条指令是宿主注入的，
+ * 交接指令的来源标签：`self` 那一档投进队列的那条指令是宿主注入的，
  * 不是用户说的话，所以 `source.kind` 是 `system`，标签用它。
  */
 export const HANDOFF_SOURCE_LABEL = "handoff";
 
 /**
- * 这一条入队的东西是不是交接那条指令：按来源标签认，不看正文（旧版 `isHandoffEntry` 同一手法）。
+ * 这一条入队的东西是不是交接那条指令：按来源标签认，不看正文。
  *
- * 两处读它，读的是同一件事「这一批带着交接指令」：门（`Gate.ts` 的 `carrying`：这一批的收口算不算
- * 这一趟的）与这一趟自己关闸那一处（`runDocument` 的 `closeGateForTrip`）。所以它住在标签这一处，
- * 两边同一个判据 —— 抄一份过去的话，改标签那一天只有一处跟着改。
+ * 两处读它，读的是同一件事「这一批带着交接指令」：门（`Gate.ts` 的 `carrying`）与这一趟自己关闸那一处
+ * （`runDocument` 的 `closeGateForTrip`）。两边同一个判据 —— 抄一份过去的话，改标签那一天只有一处跟着改。
  *
  * 只认 `HANDOFF_SOURCE_LABEL` 那一个标签：换手之后那条「接着干」的指令带的是另一个标签
  * （`HANDOFF_RESUME_SOURCE_LABEL`），两者混成一个的话，门与闸都会在一个记忆早已是新的回合上动手。
@@ -117,9 +103,9 @@ export function isHandoffEntry(entry: AgentNS.InboxEntry): boolean {
 
 /** 成功那一条通知的码：正文里带那份 `.md` 的绝对路径，客户端按这一格做条件判断 */
 export const HANDOFF_DOCUMENT_NOTICE_CODE = "handoff_document";
-/** 失败那一条通知的码（旧版同名，`modules/handoff/service.ts:295`、`:402`） */
+/** 失败那一条通知的码 */
 export const HANDOFF_FAILED_NOTICE_CODE = "handoff_failed";
-/** 取消那一条通知的码：这一档没有旧版对应（旧版取消静默收尾），本仓要能告诉人「按停生效了」 */
+/** 取消那一条通知的码：要能告诉人「按停生效了」 */
 export const HANDOFF_CANCELLED_NOTICE_CODE = "handoff_cancelled";
 
 /**
@@ -134,17 +120,17 @@ const WRITE_TOOL = new WriteTool();
  * 四道能拒的钩子里只有 `onInnerLoopStart` 是**请求级**的：它拒的是这一拍的那一次请求（根本不发出去）。
  * 硬线（`plugins/guard/Guard.ts` 的 `onInnerLoopStart`）就挂在那一格上，它拒了，模型这一回合一个字都写不了。
  *
- * 另外三格（`onToolStart` / `onUnknownTool` / `onSubAgentStart`）拒的是一次工具调用，那是软拒：交接门
- * （`Gate.ts`）的软拒就在 `onToolStart` 上 —— 模型读到引导、自己转回正题，然后照样把文档写出来。那是
- * 这一趟的**正常流程**，收进失败原因的话，一次写对了文档的交接也会带着一句「被拒过」。
+ * 另外三格拒的是一次工具调用，那是软拒：交接门的软拒就在 `onToolStart` 上 —— 模型读到引导、自己转回
+ * 正题，然后照样把文档写出来。那是这一趟的**正常流程**，收进失败原因的话，一次写对了文档的交接也会
+ * 带着一句「被拒过」。
  */
 const HARD_LINE_HOOK = "onInnerLoopStart";
 
-/** 交接模板那个技能的身份：目录名 `handoff`（旧版同一个约定） */
+/** 交接模板那个技能的身份：目录名 `handoff` */
 const HANDOFF_SKILL_ID = "handoff";
 
 /**
- * 内置的交接模板（旧版 `packages/sdk/src/config/factory-skills.ts:9-26` 的 `FALLBACK_HANDOFF_TEMPLATE`）。
+ * 内置的交接模板。
  *
  * 它是**兜底的那一份**，不是主路：主路去读 `handoff` 那个技能的 `SKILL.md`（{@link handoffTemplateOf}），
  * 读不到才用它（账 4.15）。两种情况都是正常结果 —— 一个没装那个技能的项目照样能交接。
@@ -172,11 +158,9 @@ export const FALLBACK_HANDOFF_TEMPLATE = [
  * 本次交接用哪一份正文：项目里 `handoff` 那个技能的 `SKILL.md`，读不到就是内置那一份（账 4.15）。
  *
  * 技能按那四层目录找（`skills/SkillSource.ts` 的 `skillDirs`，近层优先），目录取这一段所属项目的
- * `cwd` —— 与交接文档落在同一处（{@link handoffDir}）。项目行认不出来时不抛：模板上面还有内置那一份，
- * 而「项目没了」这件事由 `handoffDir` 在更早一步报出来（那里才是真正写不下去的地方）。
+ * `cwd` —— 与交接文档落在同一处（{@link handoffDir}）。项目行认不出来时不抛：模板上面还有内置那一份。
  *
- * 为什么不缓存：交接是人为触发的低频动作，一次读四个目录换「改了技能立刻生效」，这笔账划算；
- * 缓存一份的话，用户改完技能要先重启宿主才看得到，而界面上没有任何地方会说这件事。
+ * 为什么不缓存：交接是人为触发的低频动作，一次读四个目录换「改了技能立刻生效」。
  */
 async function handoffTemplateOf(app: DocumentDeps, sessionId: string): Promise<string> {
   const row: SessionRow | undefined = app.sessions.row(sessionId);
@@ -187,7 +171,7 @@ async function handoffTemplateOf(app: DocumentDeps, sessionId: string): Promise<
 }
 
 /**
- * 交接文件名：`<YYYYMMDD-HHmmss>.md`，本地时间，便于人工归档（旧版 `HandoffService.ts:333-344`）。
+ * 交接文件名：`<YYYYMMDD-HHmmss>.md`，本地时间，便于人工归档。
  *
  * 时间戳只到秒：同一秒内起两趟会撞名，这里不做去重 —— 同一段会话上并发交接本来就不该发生（交接态
  * 那一格挡着），加随机后缀只会让文件名更难辨认。
@@ -203,11 +187,10 @@ export function createHandoffFileName(date: Date): string {
 }
 
 /**
- * 拼本次交接的指令：`[Skill 正文] + [本次交接参数]`（旧版 `HandoffService.ts:346-437`）。
+ * 拼本次交接的指令：`[Skill 正文] + [本次交接参数]`。
  *
  * Skill 正文里不使用占位符（本体系没有模板变量引擎），参数由代码拼在正文后面：Skill 只讲「怎么写」，
- * 代码只讲「写到哪里、有哪些能力」。`toolsAvailable` 决定最后那两段话是哪一段 —— 有工具的那一档要求
- * 模型用 write 写盘、再读回来核一遍；没有工具的那一档要求它直接给正文，落盘由调用方做。
+ * 代码只讲「写到哪里、有哪些能力」。`toolsAvailable` 决定最后那两段话是哪一段。
  */
 export function createHandoffInstruction(params: {
   readonly skillContent: string;
@@ -247,7 +230,7 @@ export function createHandoffInstruction(params: {
 }
 
 /**
- * 把消息序列化为 `[role]: content` 文本（旧版 `HandoffService.ts:428-437`，只有 `summary` 那一档用）。
+ * 把消息序列化为 `[role]: content` 文本（只有 `summary` 那一档用）。
  *
  * 段数组按 JSON 原样写进去：这一趟要看的是「说过什么」，不是「怎么出网」，所以不走 `onlineBlocks`
  * 那一份给客户端看的换算 —— 多一种正文形状，模型那一侧就多一个要理解的格式。
@@ -264,8 +247,7 @@ export function serializeMessages(messages: readonly AgentNS.Message[]): string 
 }
 
 /**
- * 交接文档落在哪个目录：这一段所属项目的 `cwd` 下 `.ai-zen/handoffs`（旧版
- * `modules/handoff/service.ts:690-700`）。
+ * 交接文档落在哪个目录：这一段所属项目的 `cwd` 下 `.ai-zen/handoffs`。
  *
  * 按项目现算、不按进程目录：一台宿主同时开着几个项目时，交接文档要跟代码在同一处。
  * 项目行认不出来就报 `not-found`：猜一个目录写出去，人下次在项目里再也找不到它。
@@ -287,8 +269,7 @@ export function handoffDir(store: Store, row: SessionRow): string {
  * 「没写出可用的文档」这一种失败。
  *
  * 单独一个类型只为一件事：失败的措辞要分得开 —— 这一种是「模型没交出文档」，别的是「这一步压根没
- * 跑成」（没有写工具、没在跑的会话、模型解析不出来……）。两者对用户下一步不同，混成一句「交接失败」
- * 就查不出该动哪里。
+ * 跑成」。两者对用户下一步不同，混成一句「交接失败」就查不出该动哪里。
  */
 export class HandoffNotWrittenError extends Error {
   constructor(message: string) {
@@ -302,7 +283,6 @@ export class HandoffNotWrittenError extends Error {
  *
  * 单独一个类型只为一件事（与 {@link HandoffNotWrittenError} 同一个理由）：措辞要分得开 ——
  * 这一种是「没有地方可写了」，要人去重开一段会话；「没写出可用的文档」是模型没写成，那一段照旧可用。
- * 两句混成一句，用户就查不出该动哪里。旧版把这一种报成 `AgentError("closed")`（原样向上抛）。
  */
 export class HandoffGoneError extends Error {
   constructor(message: string) {
@@ -311,7 +291,7 @@ export class HandoffGoneError extends Error {
   }
 }
 
-/** 取消：调用方按了停，或者这一趟自己发现信号已经触发（旧版 `HandoffAbortedError`） */
+/** 取消：调用方按了停，或者这一趟自己发现信号已经触发 */
 export class HandoffCancelledError extends Error {
   constructor() {
     super("Handoff cancelled");
@@ -325,7 +305,7 @@ export type DocumentDeps = Pick<App, "sessions" | "store" | "notices" | "paths" 
 /** 写一份交接文档要的现场 */
 export interface DocumentRequest {
   readonly sessionId: string;
-  /** 谁去写；不给是 `self`（旧版 `defaultMode`） */
+  /** 谁去写；不给是 `self` */
   readonly mode: HandoffMode;
   /**
    * 这一趟是哪一档。写给文档两档一模一样，差别全在写完之后的收口（`runDocument`）。
@@ -346,10 +326,9 @@ export interface DocumentRequest {
   /**
    * `self` 那一档这一回合**先留在记忆里**，不撤（只给换手那一档）。
    *
-   * 那一档紧接着会把整段记忆换掉（`Swap.commitSwap` 就往里 `splice` 一条断点），交接回合连同旧记忆
-   * 一起走；先撤一遍是白撤（`rewind` 会逐条删库，而那几条本来就没落库），
-   * 更要紧的是：映在屏幕上那一段指令与回执会先消失再被换掉，看起来像是交接过两次。
-   * 不给（或者取消、失败）就照只写文档那一档一样撤回去 —— 记忆没换成就得退回交接前。
+   * 那一档紧接着会把整段记忆换掉，交接回合连同旧记忆一起走；先撤一遍是白撤，更要紧的是：映在屏幕上
+   * 那一段指令与回执会先消失再被换掉，看起来像是交接过两次。
+   * 不给（或者取消、失败）就照只写文档那一档一样撤回去。
    */
   readonly keepTurn?: boolean;
 }
@@ -367,8 +346,8 @@ export interface DocumentOutcome {
  * 这一趟的落盘计划：那份 `.md` 落在哪个绝对路径、下限几个字节。
  *
  * 单拎出来只为一件事：换手那一档要在写之前就拿到路径（取消时删的就是这一份），而路径不能算两遍 ——
- * 钟走了一秒，两次算出来的文件名就不是同一个，回滚会去删一个不存在的文件，而真写下的那一份留在盘上。
- * 给了 `request.handoffPath` 就照它（调用方已经算过了），否则按 `now` 现算。
+ * 钟走了一秒，两次算出来的文件名就不是同一个，回滚会去删一个不存在的文件。
+ * 给了 `request.handoffPath` 就照它，否则按 `now` 现算。
  */
 export function handoffPlan(
   app: DocumentDeps,
@@ -384,7 +363,7 @@ export function handoffPlan(
     );
   }
   const dir = handoffDir(app.store, row);
-  // 时钟那一道接缝：不给就是墙上那一个（旧版 `createHandoffFileName(new Date())` 同一个值）
+  // 时钟那一道接缝：不给就是墙上那一个
   const now = request.now ?? (() => new Date());
   return {
     handoffPath: request.handoffPath ?? join(dir, createHandoffFileName(now())),
@@ -395,7 +374,7 @@ export function handoffPlan(
 /**
  * 写一份交接文档：判据在调用方那一侧（`startDocument`），这里只管「产出」这一步。
  * 记忆一个字节都不动（见文件头那两条口径）—— 这一条由 `writeBySelf` 的撤回与 `summary` 的
- * 「另起一台」共同保证，这里不额外判一次。
+ * 「另起一台」共同保证。
  */
 export async function writeDocument(
   app: DocumentDeps,
@@ -413,28 +392,25 @@ export async function writeDocument(
 
   const bytes = await writtenBytes(handoffPath, minBytes);
   // 最后一个取消检查点：跨过这一步即视为「文档已提交」，此后的取消不再回滚这一趟
-  //（旧版 `HandoffService.ts:702-706` 同一句：过了它，`onHandoff` 那一侧的换记忆不再响应取消）
   throwIfCancelled(request.signal);
   return { handoffPath, mode: request.mode, bytes };
 }
 
 /**
- * `summary` 那一档：把序列化的历史发成一次不流式、不带工具的请求，摘成文档（旧版 `:942-1007` 的
- * `generateSummary`）。
+ * `summary` 那一档：把序列化的历史发成一次不流式、不带工具的请求，摘成文档。
  *
  * 那一次调用只问一句、答一句，会话的队列、历史、闸位一概不碰（与自动起名同一手法，
  * `session/title.ts` 的 `draft`）：这正是「不动历史」在这一档上成立的全部原因。
  * 模型用这一段自己那一台：摘要读的是同一份历史，换一台模型只会让「说得对不对」变成另一个问题。
  * 取消走 `complete` 的那一格 `signal`（中止在途请求），不在外面自己另造一个取消。
  *
- * 为什么不拿一台 `lifetime: "one-shot"` 的执行体发这一句：`Agent.runOnce` 是整趟执行体它带着
- * 队列、轮次、工具集与钩子，跑起来要建一整份「这一轮算不算数」的账（消息落不落库、被中止那一轮
- * 怎么收场），而这一趟一个字都不落库；同一句在 `Agent.runOnce` 与 `model.complete` 上差的就是
- * 这一份账。`title.ts:118-138` 那一处已经是这个形状，两处同一件事就该走同一条路。
+ * 为什么不拿一台 `lifetime: "one-shot"` 的执行体发这一句：`Agent.runOnce` 跑起来要建一整份「这一轮
+ * 算不算数」的账（消息落不落库、被中止那一轮怎么收场），而这一趟一个字都不落库。`title.ts:118-138`
+ * 那一处已经是这个形状，两处同一件事就该走同一条路。
  *
  * 这里会出什么错：模型的实现没有这一趟（注入的 `Model` 只有流式那一路）时，拿不到任何正文 ——
- * 按 `title.ts` 同一处报 `model-not-completable`，不退回 `runOnce`：那是另一件事，换一条路接着
- * 跑会把「哪一台模型没有非流式请求」盖成一句「这一次没写出文档」。
+ * 按 `title.ts` 同一处报 `model-not-completable`，不退回 `runOnce`：换一条路接着跑会把「哪一台模型
+ * 没有非流式请求」盖成一句「这一次没写出文档」。
  */
 async function summarize(
   app: DocumentDeps,
@@ -487,19 +463,16 @@ async function summarize(
 }
 
 /**
- * `self` 那一档：在原会话里投一条指令，让它自己用 write 把文档写下去（旧版 `runSelfHandoff`，
- * `:840-900` 附近）。
+ * `self` 那一档：在原会话里投一条指令，让它自己用 write 把文档写下去。
  *
  * 成败以**门报的结局**为主判据（`SelfHandoffOutcome`，`plugins/handoff/Gate.ts`）：四格里 `written` 才可能
- * 算写成，盘上那一判（`writtenBytes`，`MIN_HANDOFF_BYTES`）是复核 —— 两者不一致时**以盘为准**，
- * 并记一句 stderr（盘上有没有那份文档是外部事实，门的四格是这一回合的经过）。不看状态、不等定时器：
- * 模型可能只回一句「已写好」而一个字没写，那种情况它连工具都没调，这一批结束就是结论（`missing`，
- * 旧版同一句）。
+ * 算写成，盘上那一判（`writtenBytes`，`MIN_HANDOFF_BYTES`）是复核 —— 两者不一致时**以盘为准**，并记
+ * 一句 stderr。不看状态、不等定时器：模型可能只回一句「已写好」而一个字没写，那种情况它连工具都没调，
+ * 这一批结束就是结论（`missing`）。
  *
  * **这一回合只许写这份文档**：投递之前把门 `arm` 上（只放行写 `handoffPath` 的那一次 `write`，其余
  * 改工作区的工具软拒），这一趟结束（成了、没成、取消、会话没了）在 `finally` 里 `disarm`。门是这一段
- * 会话上那一份（`app.handoff` 按会话记的那一张表：{@link gatesOf}，「一段一份、开关进出」，
- * 见 `Gate.ts` 文件头最后一段）。
+ * 会话上那一份（`app.handoff` 按会话记的那一张表：{@link gatesOf}）。
  * **`cwd` 取 `agent.cwd`**：它就是 `ToolCallContext.cwd` 携带的那一格（`Session` 造执行体时给的是
  * `workspaceCwd()`），门因此与 `write` 工具按同一个基准归一；用 `process.cwd()` 会踩 `Gate.ts` 文件头
  * 第 ① 条那个坑。
@@ -508,8 +481,7 @@ async function summarize(
  * 内核的 `rewind(那个 messageId)` —— 交接回合从那条 user 消息起的全部从记忆里删掉，库里那几行跟着
  * `message-removed` 那一处订阅一起删（`session/Session.ts` 的 `attach()`）。自己 `splice` 一遍内存
  * 不算数：库里那几行会留下，重启之后它们又回来了。
- * 换手那一档是唯一的例外（`request.keepTurn`）：那一回合留着，因为它与旧记忆一起被换掉 ——
- * 换成了就不撤，没换成（取消、失败）照撤，两条路由 `Swap.rollbackSwap` 与这里的 `finally` 各管一段。
+ * 换手那一档是唯一的例外（`request.keepTurn`）：那一回合留着，因为它与旧记忆一起被换掉。
  *
  * 这里会出什么错：投一条 `high` 档的指令（它会在内循环的工具轮边界被取走，插进正在跑的那一轮里）；
  * 或者交接回合不撤（用户看到一段与他问的话无关的长指令，而且它此后每一轮请求都要带上）。
@@ -523,7 +495,7 @@ async function writeBySelf(
   const session = await liveSession(app, request.sessionId);
   const agent = session.agent;
   // 没有写文件那把手就没有这条路：不退化成 `summary`（换一个执行者接着写，会把一次失败的交接
-  // 显示成成功，旧版 `:955-970` 同一句）
+  // 显示成成功）
   if (!agent.tools.some((tool) => tool.name === WRITE_TOOL.name)) {
     throw new HostError(
       "unsupported",
@@ -563,7 +535,7 @@ async function writeBySelf(
    *
    * 为什么非订不可：硬线拒的那一次请求根本不发出去，内核报的是 `denied` 而不是 `failed` —— 只订
    * `failed` 的话，失败原因是空的，最后那句话就成了「模型没有调用 write」：一句骗人的话，真因是
-   * 「这一次请求被阈值拦住了」。旧版同一个坑（`HandoffService.runSelfHandoff` 只订 `failed`）。
+   * 「这一次请求被阈值拦住了」。
    *
    * 只在交接这一回合里订（与投递同生共死，`finally` 里摘掉）：摘晚了，此后每一次撞线都会被收进
    * 一次早已结束的交接的理由里。
@@ -579,7 +551,7 @@ async function writeBySelf(
   let pushed: { messageId: string } | undefined;
 
   try {
-    // 缓档：这一批跑完了才会被取走，不会插进正在跑的那一轮里（与旧版那条 `priority: "low"` 同一个理由）
+    // 缓档：这一批跑完了才会被取走，不会插进正在跑的那一轮里
     pushed = session.push({
       content: instruction,
       priority: "low",
@@ -632,13 +604,12 @@ async function writeBySelf(
 }
 
 /**
- * 这一段的活物；没有就是「没有在跑的 Agent」（旧版 `assertStartable` 的第二条判据）。
+ * 这一段的活物；没有就是「没有在跑的 Agent」。
  *
  * 装配失败（模型解析不出来、工作区打不开）与「表里根本没有它」在这里落到同一句话上：四个调用点
  * （`summarize` / `writeBySelf` / `assertStartable` / 换手那一趟）要的都是「它没在跑，先唤醒它」，
  * 而装配那一份错由 `Sessions.liveIfAssembled` 另记一行。照旧把那个 promise 原样交出去的话，
- * 装配失败时它们报出来的是「模型配置」的错，读者照着去改配置，而会话只是没起来
- * （活物表里那一格是 promise，装配失败时它 reject，见 `Sessions.liveIfAssembled` 的注释）。
+ * 装配失败时它们报出来的是「模型配置」的错，读者照着去改配置，而会话只是没起来。
  */
 async function liveSession(app: DocumentDeps, sessionId: string): Promise<Session> {
   const live = app.sessions.get(sessionId);
@@ -667,7 +638,7 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
  * 取消信号响了就按「被中断」算 —— `handoff.cancel` 只中止这一趟的取消口（`Sessions.cancelHandoff`），
  * 不碰执行体，所以那一格不会从钩子那边自己落定。
  *
- * 不用定时器：这一回合什么时候结束由请求与工具决定，猜一个数早晚会错（旧版同一句）。
+ * 不用定时器：这一回合什么时候结束由请求与工具决定，猜一个数早晚会错。
  */
 function waitOutcome(watch: SelfHandoffWatch, signal?: AbortSignal): Promise<SelfHandoffOutcome> {
   return raceSignal(watch.outcome, signal, "interrupted");
@@ -705,7 +676,7 @@ function raceSignal<T>(fact: Promise<T>, signal: AbortSignal | undefined, onAbor
  *
  * 为什么非带上不可：硬线拒的那一次请求根本不发出去，模型一个字都写不了 —— 那与「模型没调用 write」
  * 是两件要人做不同动作的事。那一句话里带着两个数（这一次要带上去多少输入、那条线在哪），
- * `plugins/guard/Guard.ts` 的 `blockedSentence` 原样接在后面（旧版同一个坑，`runSelfHandoff` 只订 `failed`）。
+ * `plugins/guard/Guard.ts` 的 `blockedSentence` 原样接在后面。
  */
 function notWrittenError(
   handoffPath: string,
@@ -749,7 +720,7 @@ function noteDisagreement(
  * 把文档落到盘上：**先判下限、再写**。
  *
  * 顺序是这一处的全部要点：先写再判，判不过时那个半截文件已经在盘上了 —— 下一次接手方会把不完整的
- * 内容当成真实交接读进去（旧版 `discardPartialFile` 就是为了收这一手）。判不过就一个字节都不写。
+ * 内容当成真实交接读进去。判不过就一个字节都不写。
  */
 async function persist(handoffPath: string, document: string, minBytes: number): Promise<void> {
   const bytes = Buffer.byteLength(document, "utf-8");
@@ -763,8 +734,8 @@ async function persist(handoffPath: string, document: string, minBytes: number):
 }
 
 /**
- * 盘上那份文档写出来了没有：文件在、且不小于 {@link MIN_HANDOFF_BYTES}（旧版 `isHandoffFileReady`，
- * `:987-997`）。只 `stat`、不读内容 —— 判断「够不够长」不需要读懂写了什么。
+ * 盘上那份文档写出来了没有：文件在、且不小于 {@link MIN_HANDOFF_BYTES}。只 `stat`、不读内容 ——
+ * 判断「够不够长」不需要读懂写了什么。
  *
  * 判不过就把这一趟留下的文件删掉再抛：盘上留一个 0 字节或半截的 `.md`，比没有它更坏。
  */
@@ -781,7 +752,7 @@ async function writtenBytes(handoffPath: string, minBytes: number): Promise<numb
   );
 }
 
-/** 取消检查点：每经过一个阶段确认一次，别让人按了停之后接着写（旧版 `throwIfAborted`） */
+/** 取消检查点：每经过一个阶段确认一次，别让人按了停之后接着写 */
 function throwIfCancelled(signal?: AbortSignal): void {
   if (signal?.aborted === true) throw new HandoffCancelledError();
 }
@@ -798,12 +769,12 @@ export function isCancelled(cause: unknown, signal?: AbortSignal): boolean {
  * 起一趟交接：判据当场过（不过就抛，调用方拿得到理由），过了之后把真跑的那一趟交给后台。
  *
  * 两档（`kind`）判据完全一样、交接态与取消口完全一样，分岔只在后台那一趟的最后一步
- *（`runDocument`）：`document` 写完就收，`swap` 写完再把记忆换掉。缺省是 `swap`（旧版也是它，
- * 见 `DEFAULT_HANDOFF_KIND`）；只写文档那一档要调用方自己开口：它把文档写出来而记忆一个字不动，
+ *（`runDocument`）：`document` 写完就收，`swap` 写完再把记忆换掉。缺省是 `swap`（见
+ * `DEFAULT_HANDOFF_KIND`）；只写文档那一档要调用方自己开口：它把文档写出来而记忆一个字不动，
  * 于是这一段接下来还接在一份早就该换掉的记忆上 —— 意外拿到它比意外拿到 `swap` 危险。
  *
- * 不等结果，与旧版 `handoff.start` 同一条口径：交接是一整次模型调用，等它就是把「开始了」这句话
- * 扣到交接快结束时才说 —— 那期间界面上还允许发消息。成与不成从通知里看。
+ * 不等结果：交接是一整次模型调用，等它就是把「开始了」这句话扣到交接快结束时才说 —— 那期间界面上
+ * 还允许发消息。成与不成从通知里看。
  */
 export async function startDocument(
   app: DocumentDeps,
@@ -842,7 +813,7 @@ export async function startDocument(
 }
 
 /**
- * 交接这一趟的判据（旧版 `assertStartable`，五条，顺序不能换）：
+ * 交接这一趟的判据（五条，顺序不能换）：
  * 行在不在 → 有没有活物 → 是不是已经在交接 → 还压着话没有 → （`self` 那一路）输出闸开不开。
  *
  * 「已经在交接」那一条留在 `beginHandoff`（会话域那一格只有一个写口）：这里只判其余四条。顺序仍有
@@ -900,8 +871,7 @@ async function assertStartable(
  *
  * 三条收场都要走同一处收口：退出交接态、发一片 `_handoff { handingOff: false }`，以及处置这一趟关过的
  * 那道输出闸 —— **闸怎么处置三档不一**（判据在 `finally` 那一段）：成与失败把它开回来，被用户中断那一路
- * 保持关着（账 4.11 的裁定）。留在交接态里的会话此后每一拍 `idle` 都会被自动交接跳过 —— 那不是「安静」，
- * 是这一段从此不再自动交接。
+ * 保持关着（账 4.11 的裁定）。留在交接态里的会话此后每一拍 `idle` 都会被自动交接跳过。
  */
 async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise<void> {
   const kind = kindOf(request);
@@ -912,14 +882,12 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
   const t = app.translator.at({ workspaceId: app.sessions.row(request.sessionId)?.workspaceId });
   /**
    * 这一趟把输出闸关过没有。判据是「这一趟关的」，不是「此刻还在不在交接态」：取消会抢先把这一段从
-   * 交接态里摘掉（`cancelHandoff` 先摘牌再中止），而闸是这一趟关的，于是也只有这一趟说得清该不该动它。
-   * 收口拿它与 `ending` 一起决定开不开（`finally` 那一段）。
+   * 交接态里摘掉（`cancelHandoff` 先摘牌再中止），而闸是这一趟关的。收口拿它与 `ending` 一起决定。
    */
   let closedGate = false;
   /**
    * 这一趟的收场：成 / 被用户中断 / 失败。输出闸的处置按它分岔，三档里只有**被用户中断**那一档停在
    * 暂停（账 4.11）。它只在这两处写：`try` 的最后一句记「成」，`catch` 里按取消判据分另外两档。
-   * 初值取「失败」的口径 —— 除了认得出的用户中断，其余一律按 4.25 把闸开回来。
    */
   let ending: "done" | "cancelled" | "failed" = "failed";
   /** 关闸那一处订的东西（`self` 那一档是一个 `outer-loop-start` 订阅）：收口时摘掉 */
@@ -965,7 +933,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
     ending = "done";
   } catch (cause) {
     // 换手那一档：记忆没换成就是「退回交接前」。截掉这一趟多出来的消息（`self` 那一档的交接回合），
-    // 取消连这份文档一起丢掉（旧版 `discardPartialFile`）；失败留下文档 —— 它是一份真写成了的东西
+    // 取消连这份文档一起丢掉；失败留下文档 —— 它是一份真写成了的东西
     if (kind === "swap" && trace !== undefined && swapped === undefined) {
       await rollbackSwap(app, {
         trace,
@@ -1002,7 +970,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
       sessionId: request.sessionId,
-      // 永久：失败的原因得有机会读到，一闪而过的错误档等于没说（旧版同一句）
+      // 永久：失败的原因得有机会读到，一闪而过的错误档等于没说
       durationMs: null,
       message: t("交接失败：{reason}", { reason: describe(cause) }),
     });
@@ -1013,23 +981,19 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
     /**
      * 输出闸只在「成」与「失败」两档开回来，**被用户中断那一路保持关着**（账 4.11、4.25）。
      *
-     * 裁定原文（2026-12-14 仓主）：「回滚一定是用户行为；如果回滚之后又因为其他事件造成继续运行，
-     * 那才是真 BUG。」回滚只发生在人按中断的时候，所以按停之后这一段停在暂停状态、不替用户按「继续」。
-     * 这一档因此一件事都不做：闸本来就是关着的，`session.gates` 与列表那一行的 `outputPaused` 照实
-     * 读得到 —— 用户自己按的停，他知道，不必再为此发一条通知。
-     *
-     * 另外两档开回来是账 4.25：交接完这一段接着取新活；失败那一档同理，只有中断回滚才停在暂停。
+     * 回滚只发生在人按中断的时候，所以按停之后这一段停在暂停状态、不替用户按「继续」。这一档因此
+     * 一件事都不做：闸本来就是关着的，`session.gates` 与列表那一行的 `outputPaused` 照实读得到。
      *
      * 开闸排在出交接态之前：这两件事的先后对客户端没有意义（那一片在最后发），但对「此刻还在不在
-     * 交接态」的读者有意义 —— 闸开着、交接态还没摘的那一小段，正是「这一趟还在收尾」
+     * 交接态」的读者有意义 —— 闸开着、交接态还没摘的那一小段，正是「这一趟还在收尾」。
      */
     if (closedGate && ending !== "cancelled") await openOutputGate(app, request.sessionId);
     app.sessions.endHandoff(request.sessionId);
-    // 换手成了：往新记忆里投一条「接着干」（旧版 `HandoffService.migrate` 里那一步，`:483-484`）。
+    // 换手成了：往新记忆里投一条「接着干」。
     // **排在出交接态之后**：这一条要落库，而落库口（`Session.push`）在「换手期间不落库」那一格还在时
     // 会跳过它 —— 那一格由 `endHandoff` 摘掉。它不属于交接回合，它是新记忆的第一句。
     // **排在 `_handoff { handingOff: false }` 之前**：客户端看到「交接结束」那一刻，新记忆里已经有
-    // 一条在等着跑的话（它在闸开之后投进去，所以下一拍就取走）
+    // 一条在等着跑的话。
     if (swapped !== undefined) {
       await pushResumeInstruction(app, request.sessionId, swapped.handoffPath);
     }
@@ -1049,18 +1013,17 @@ interface TripReport {
  * `HANDOFF_RESUME_SOURCE_LABEL`）。
  *
  * 三个取值都不是随便挑的：
- * - `priority: "high"`：这属于「现在就该做」的事，与用户说的那句话同级（旧版 `:867-868` 同一个取值）。
- *   这一段此刻是 idle，没有「插进正在跑的那一轮」的风险；
+ * - `priority: "high"`：这属于「现在就该做」的事，与用户说的那句话同级。这一段此刻是 idle，没有
+ *   「插进正在跑的那一轮」的风险；
  * - `source: { kind: "system", label: HANDOFF_RESUME_SOURCE_LABEL }`：它不是谁说的话，是宿主替新记忆
  *   写的第一句；标签与交接指令那一条**不同**（为什么必须不同，见那个常量那一段话）；
  * - **走 `Session.push`**：它落账（消息行 + 排队行）。这一条必须落库 —— 它不是交接回合的一部分，
  *   而是新记忆的第一句：不落库的话，重启之后那段会话既不知道自己为什么在干活，也丢了那条指令。
  *
- * **闸开着才有意义**：调用点在 `runDocument` 的收口里，排在开闸与出交接态之后 —— 关着的时候投进去
- * 只会排在队里，等放行之后自己跑起来。
+ * **闸开着才有意义**：调用点在 `runDocument` 的收口里，排在开闸与出交接态之后。
  *
- * 投不进去不算这一趟失败（旧版 `:871-876` 同一句）：记忆已经换完，这一趟真正要做的事都做完了。队列
- * 关着只可能是「这一段在这期间已经结束」，而那种情况也不会有人去读那份文档。
+ * 投不进去不算这一趟失败：记忆已经换完，这一趟真正要做的事都做完了。队列关着只可能是「这一段在
+ * 这期间已经结束」。
  */
 async function pushResumeInstruction(
   app: DocumentDeps,
@@ -1130,10 +1093,9 @@ async function runTrip(
  * **时序按执行者分两条**，两条都是「这一趟关的、也就只有这一趟会开」（`runDocument` 的 `closedGate`）：
  *
  * - `self`：等到**交接那一批被取走那一拍**（`outer-loop-start` 且这一批里带着交接指令）。不能提前到
- *   投递之前 —— 输出闸管的就是「取」：关着的时候投进去的那条交接指令自己也取不出来（队列的
- *   `takeAll()` 在开关上直接回空，`asTakeAll()` 停在开关上不退出），交接回合于是永远不会开始，
- *   这一趟就永远等不到结局。而取件是一次把队列里现有的全取走，所以这一拍关下去之后，非交接的
- *   消息就只能排在队里等收口（旧版正是把这一手放在 `HandoffGuardPlugin.onOuterLoopStart`）；
+ *   投递之前 —— 输出闸管的就是「取」：关着的时候投进去的那条交接指令自己也取不出来，交接回合于是
+ *   永远不会开始，这一趟就永远等不到结局。而取件是一次把队列里现有的全取走，所以这一拍关下去之后，
+ *   非交接的消息就只能排在队里等收口；
  * - `summary`：不往这一段投任何东西（另起一台执行体摘历史），换手那一档要在换记忆**之前**关着，
  *   所以当场关。只写文档那一档没有要换的记忆，不关（不必白停一段）。
  *
@@ -1212,10 +1174,9 @@ async function liveSessionOf(app: DocumentDeps, sessionId: string): Promise<Sess
   return live.catch(() => undefined);
 }
 
-/** 取消那一条的尾巴：取消本身不带原因，只有「文档删掉了没有」这件事值得提一句 */
 /**
  * 取消那一趟带出来的原因；除了「就是取消本身」之外都有：那句 `Handoff cancelled` 是取消的记号，
- * 不是给用户读的原因（旧版 `cancelledTail` 同一道判据，只是那里直接拼了个括号）。
+ * 不是给用户读的原因。
  */
 function cancelledReason(cause: unknown): string | undefined {
   const rest = describe(cause);
