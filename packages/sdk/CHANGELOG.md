@@ -23,6 +23,9 @@
   The three older OpenAI rows lose `off`/`minimal` and gain `xhigh`/`max` — models.dev's
   `reasoning_options` for them today is `low/medium/high/xhigh/max` (plus `none`, written `off`,
   for `gpt-6-luna` and `gpt-6.1-terra`). 30 text models in the factory, now 34.
+  The factory's image models grow from three to four: `gpt-image-2` on the OpenAI endpoint. Its
+  `defaultSize` is `1024x1024` and no `defaultQuality` is written — models.dev carries neither, and
+  neither was checked against the live endpoint, which this machine cannot reach.
 - **One waiting slot per form, one de-dup for the handoff question.** `Forms.waiting` is a single
   resolver per form again: only a newly created form (`created: true`) registers one, and a caller
   that arrives on a form somebody else asked for (`created: false`) gets `undefined` instead of that

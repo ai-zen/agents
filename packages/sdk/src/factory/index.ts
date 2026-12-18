@@ -259,7 +259,11 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
 ];
 
 /**
- * 出厂图片模型三条（都在智谱那家端点上）。
+ * 出厂图片模型四条（三条在智谱那家端点上，一条在 OpenAI 上）。
+ *
+ * `gpt-image-2` 那一条的来源与限度：models.dev（2026-12-18 取）只给了 id、名字与「输入接受图与文」，
+ * **没给尺寸表与质量档**。所以 `defaultSize` 写的是 OpenAI 那家一直以来的那一格 `1024x1024`，
+ * `defaultQuality` 空着不写（不编）—— 两个值都没在真端点上核过（本机打不了 OpenAI）。
  *
  * 归属规则与文本模型不同：不是「端点认不认得」，而是「这一行有没有被标成用户自有」
  * （`custom: true`）。图片模型上没有「代码才知道的事实」（族、窗口、档位都在文本模型那一侧），
@@ -288,9 +292,17 @@ const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
     modelName: "cogview-3-flash",
     defaultSize: "1024x1024",
   },
+  {
+    // 名字照上游原样（models.dev 那一格写的就是这个 id，与智谱那三条的牌子写法不同）
+    id: "gpt-image-2",
+    name: "gpt-image-2",
+    endpointId: "openai",
+    modelName: "gpt-image-2",
+    defaultSize: "1024x1024",
+  },
 ];
 
-/** 出厂那一份 `config.json`：四条端点 / 三十四条文本模型 / 三条图片模型 / 各项缺省 */
+/** 出厂那一份 `config.json`：四条端点 / 三十四条文本模型 / 四条图片模型 / 各项缺省 */
 const FACTORY_CONFIG: FactoryConfigDocument = {
   endpoints: FACTORY_ENDPOINTS,
   models: FACTORY_MODELS,
