@@ -8,13 +8,10 @@
  * 换完之后投给新记忆的那条「接着干」指令的正文与来源标签也在这里（`createResumeInstruction` /
  * `HANDOFF_RESUME_SOURCE_LABEL`）—— 它与那条断点是同一个时刻造出来的两样东西，投递那一步在
  * `Document.pushResumeInstruction`（那里才知道会话与闸）。
- * 旧版这三步一个事务，在 `reference/agents/packages/host/src/modules/session/memory.ts:63-78`
- * （`replaceMemory`），换手的编排在上面一层的 `modules/handoff/service.ts:463-520`（`commit`）。
  *
  * **为什么存档行要先插**：改挂之后那几行消息指着 `archived.id` —— 那一行不在，它们就是查不到归属的
- * 孤儿（旧版 `messages` 指向 `sessions` 的外键在同一处把这一批直接拒掉）。而新记忆最后写回，是因为
- * 原会话得先腾空：`seq` 由存储按「这一段已有的最大序号」往后给，旧行还在时写新记忆，新那一条会排在
- * 旧记忆后面（旧版注释里那句「此时原会话已经腾空」说的是同一件事）。
+ * 孤儿。而新记忆最后写回，是因为原会话得先腾空：`seq` 由存储按「这一段已有的最大序号」往后给，旧行
+ * 还在时写新记忆，新那一条会排在旧记忆后面。
  *
  * **为什么改挂不能复制**：`messages.id` 是全表主键（`store/Store.ts`：「同一个 id 在全库只有一行」）。
  * 复制会撞主键；换一批新 id 更坏 —— 客户端手里的 `messageId`、那把幂等键、`session.rewind(messageId)`
@@ -22,7 +19,7 @@
  *
  * **库先动、内存后动**：`store.batch()` 是一个事务，它失败时整批退回、内存这时还没动，两处一致地停在
  * 交接前。反过来先改内存，落库一旦失败就留下「内存是新的、库是旧的」，而进程重启读回来的是库那一份
- * —— 用户看到的是记忆复活（旧版 `service.ts:497-505` 同一句）。
+ * —— 用户看到的是记忆复活。
  *
  * 内存那一半用 `agent.messages.splice(...)` 就地改：那个数组是记忆的唯一真相，换掉引用会让已经拿到
  * 引用的地方（插件的钩子上下文、正在进行的那次请求）继续指着旧的那一份。**不走**
@@ -47,9 +44,8 @@ export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids" 
 /**
  * 存档那一段的会话行：一份死记忆的身份。
  *
- * 照抄原会话的 `workspaceId` / `agentId` / `modelId` / `thinkingLevel` / `lineage`（旧版
- * `service.ts:475-493`）：存档就是原会话在交接那一刻的样子，不是新的一段会话 —— 换个助手、换个模型，
- * 「上一代当时用的是什么」就答不出来了。
+ * 照抄原会话的 `workspaceId` / `agentId` / `modelId` / `thinkingLevel` / `lineage`：存档就是原会话在
+ * 交接那一刻的样子，不是新的一段会话 —— 换个助手、换个模型，「上一代当时用的是什么」就答不出来了。
  *
  * 两格与 `name` 相关：`name` 沿用原名（名字里不烘展示文本），`nameSource` 落成 `"handoff"` ——
  * 「这是存档」由这一格说，前缀是按当时界面语言渲染的，语言一换库里那些旧名字就跟不上，而列表里两行
@@ -57,7 +53,7 @@ export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids" 
  *
  * **`autoHandoff` 置 false（不照抄）**：存档是一份死记忆，客户端一唤醒它、用量又超线，它立刻再交一次
  * —— 一次会话膨胀成一串。两条阈值线照抄：那是「这一段当时按什么线在判」，与原会话同一个策略。
- * `pinned` 不照抄：刚建出来的一段存档会话不该把用户原来置顶的顺序改掉（旧版 `:479` 也是 `false`）。
+ * `pinned` 不照抄：刚建出来的一段存档会话不该把用户原来置顶的顺序改掉。
  */
 export function buildArchiveRow(row: SessionRow, at: number, id: string): SessionRow {
   return {
@@ -78,20 +74,17 @@ export function buildArchiveRow(row: SessionRow, at: number, id: string): Sessio
 }
 
 /**
- * 新记忆：**一条断点消息**（旧版 `HandoffService.createPostMessages`，
- * `reference/agents/packages/sdk/src/runtime/HandoffService.ts:410-418`）。
+ * 新记忆：**一条断点消息**。
  *
  * 三个取值都不是随便挑的：
  * - `role: system`：它不是谁说的话，是「上一代到此为止」这个路标；
  * - `hidden: true`：不画给用户看，但照常进上下文（`hidden` 在内核里就是这一个意思）；
  * - 正文只有那份 `.md` 的路径，不带正文：内联会让此后每一次请求都携带全文，需要细节的一方自己按
- *   路径去读（上一版正是靠正文里那条指令让接手方 `read` 它）。
+ *   路径去读。
  *
- * 旧版那三个分支（`prune` / `omit` / `templateCount`）在本仓塌成了这一条：旧记忆整段搬去存档
- * 会话（`prune` 与 `omit` 的差别只在于「旧那几条还看不看得见」，而存档会话里整份都在），原会话从
- * 这一条断点接着往下走；`templateCount` 那一支仍然存在，而它认的不再是一个数 —— 定义里的提示词
- * 不属于旧记忆，换完记忆要留在最前面；那几条现在就在这一段的历史里（建会话那一刻落的库），
- * `commitSwap` 按来源标签认它们（`session/prompt.ts` 的 `isPromptRow`），库里那一半用 `keep` 留下。
+ * 旧记忆整段搬去存档会话，原会话从这一条断点接着往下走。定义里的提示词不属于旧记忆：换完记忆它们
+ * 要留在最前面，而它们现在就在这一段的历史里（建会话那一刻落的库），`commitSwap` 按来源标签认它们
+ * （`session/prompt.ts` 的 `isPromptRow`），库里那一半用 `keep` 留下。
  */
 export function breakpointMessage(handoffPath: string): AgentNS.Message {
   return new Message({
@@ -103,8 +96,7 @@ export function breakpointMessage(handoffPath: string): AgentNS.Message {
 }
 
 /**
- * 换手成功之后那条「接着干」指令的来源标签（旧版 `HANDOFF_RESUME_SOURCE_LABEL`，
- * `reference/agents/packages/sdk/src/runtime/HandoffService.ts:56-63`）。
+ * 换手成功之后那条「接着干」指令的来源标签。
  *
  * **必须与 `HANDOFF_SOURCE_LABEL`（`"handoff"`，交接指令自己那一条）分开**：交接门（`Gate.ts`）
  * 按后者认「这一批带着交接指令」，并据此在这批开头关掉输出闸；而这条指令是在记忆换完之后才投的
@@ -115,8 +107,7 @@ export function breakpointMessage(handoffPath: string): AgentNS.Message {
 export const HANDOFF_RESUME_SOURCE_LABEL = "handoff-resume";
 
 /**
- * 换手成功之后投给新记忆的那条指令：去读交接文档，然后接着做（旧版
- * `HandoffService.createResumeInstruction`，`:394-400`）。
+ * 换手成功之后投给新记忆的那条指令：去读交接文档，然后接着做。
  *
  * 为什么非有不可：换完记忆之后，断点之后那一段里只有那一条断点（`breakpointMessage`，正文只有路径，
  * `hidden`），没有任何一句话告诉接手方「这份路径是干什么的、接下来要干什么」。用户不说话，那段会话
@@ -165,7 +156,7 @@ export interface SwapOutcome {
  * 换手：一个事务三步，然后改内存，再发一片 `_message_removed`。
  *
  * 取消**不在**这里判：`writeDocument` 最后那一个检查点就是「文档已提交」的边界，跨过它之后这一趟
- * 不再回滚（旧版 `HandoffService.ts:702-706` 同一句）。所以本方法要么整批成功、要么整批抛错退回，
+ * 不再回滚。所以本方法要么整批成功、要么整批抛错退回，
  * 没有第三种收场。
  *
  * 这里会出什么错：把三步拆进三个事务（中间那一步失败就留下「旧的已存档、新的没上岗」），或者先改内存
@@ -207,8 +198,8 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   /**
    * 用户级记忆那一条：交接算记忆层面的新会话，接手的那一代也拿到它（`Sessions.create` 那一行是
    * 另一处，用的是同一个函数）。它跟着新记忆一起落库，排在断点之后 —— 断点是「上一代到此为止」这个
-   * 路标，这一条是此后一直在的用法。两处都只有一个调用点要说清的事：**读盘在读那一刻**，所以交接
-   * 之后的新一代拿到的是这一次交接时的 `memory.md`，不是上一个建会话那一刻那一份。
+   * 路标，这一条是此后一直在的用法。**读盘在读那一刻**，所以交接之后的新一代拿到的是这一次交接时的
+   * `memory.md`，不是上一个建会话那一刻那一份。
    */
   const memory = memoryMessage(app.paths.memoryFile, app.log);
 
@@ -232,9 +223,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   //
   // 头部那几条留在原位，从它之后才开始换（库里那一半见上面那个 `keep`）：它们不属于要被换掉的
   // 旧记忆 —— 一起换掉的话，交接之后这一段就变成一段没有助手的会话（此后每一次请求都没有 system，
-  // 而库里、界面上一切正常）。旧版同一件事：`planMemory` 的两个分支都从模板之后算起
-  //（`reference/agents/packages/sdk/src/runtime/HandoffService.ts:511-522`：`prune` 交回
-  // `[...templateMessages, ...tail]`，`omit` 把 `preserveCount` 之后的那几条标成 `omit`）。
+  // 而库里、界面上一切正常）。
   const messages = session.agent.messages;
   const from = Math.min(promptHeadCountOf(messages), messages.length);
   messages.splice(from, messages.length - from, breakpoint, memory);
@@ -245,8 +234,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     // 这一趟**不发**存档那一段的 `_session` 片：它是另一段会话的行（刚 `register` 出来的那个 id），
     // 那一段还没有活物、也就没有 `session.update` 流可走 —— 那一篇只在它自己那条流上。
     // 「列表里多了一段存档」这件事走的是整张表的那一条流（`session.watch`，见 `session/watch.ts`）：
-    // 存档行由上面那次 `register` 叫了一声，客户端因此在这一刻就看得见它（旧版是总线上一条
-    // `session.changed { archived }`，`reference/.../modules/handoff/service.ts:510`）。
+    // 存档行由上面那次 `register` 叫了一声，客户端因此在这一刻就看得见它。
     // 原会话这一行也只动了 `updatedAt`，而那一格不进视图的语义，所以这一趟在流上没有第二片可说 ——
     // 客户端要知道的是「记忆换了」，那是下面那一片 `_message_removed` 与交接收口那一片 `_handoff`。
     app.sessions.touch(sessionId);
@@ -277,13 +265,12 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 }
 
 /**
- * 交接前一瞬间的样子：取消要照它退回去（旧版 `runHandoff` 里 `messageCountBefore` 与
- * `existedBefore` 那两格，`HandoffService.ts:660-665`）。
+ * 交接前一瞬间的样子：取消要照它退回去。
  *
  * 记条数而不记那几条消息：退回就是「截回原来的长度」，而截的入口是内核的 `rewind`（按下标找到那一条，
  * 从它起往后全删），所以真正要记的只有两个数。
  * 记「那份 `.md` 原来在不在」：交接文件名带时间戳，正常不会与旧文件重名，但调用方可以把目录指到人工
- * 维护的地方 —— 那种情况下不能删别人的文件（旧版 `discardPartialFile` 的 `existedBefore`）。
+ * 维护的地方 —— 那种情况下不能删别人的文件。
  */
 export interface SwapTrace {
   readonly sessionId: string;
@@ -326,8 +313,7 @@ export async function traceBeforeSwap(
  * 就没落库（`Sessions.suppressesPersist`），所以库里没有对应的行要删。
  *
  * 就地截（内核的 `rewind` 是 `splice(at)`）：不换数组引用，理由与换手那一半同。
- * 删文件那一半复刻旧版 `discardPartialFile`（`HandoffService.ts:698-703`）：**只删这一趟新建的**，
- * 盘上原本就有那一份时不碰 —— 那可能是用户自己维护的目录。
+ * 删文件那一半**只删这一趟新建的**，盘上原本就有那一份时不碰 —— 那可能是用户自己维护的目录。
  *
  * 这里会出什么错：把「截断」写成「清空」（一段好好的历史没了），或者在 `existedBefore` 时照样删
  * （删掉的是别人的文件）。
