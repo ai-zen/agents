@@ -45,14 +45,6 @@ const IN_MEMORY = ":memory:";
  * 这里会出什么错：改成「缺什么补什么」式的增量迁移，两种旧形状同时在野外时总会漏掉一种，
  * 漏掉的那一种不报错，它只是把某几列读成 null。
  *
- * 上一版（4 → 5）加的是搜索：`session_messages` 上多了 `searchText` / `hidden` / `createdAt` 三列，
- * 以及 `session_messages_fts` 那份全文索引。加列必须重建，因为 `searchText` 是 JS 写进去的（新写入才有值），
- * 旧行的空串没法在库里补出来。
- *
- * 这一版（5 → 6）只是**两张表改名**：`messages` → `session_messages`、`inbox` → `session_inbox`（全文索引
- * `session_messages_fts` 与它的三条触发器跟着改），第三块 `session_tools` 本来就是那个名字。新版本还没发布，
- * 所以直接改名字、不写迁移：形状版本对不上就删库重建（下文），提一版就够了。
- *
  * 加一整张新表不必加一：`CREATE TABLE IF NOT EXISTS` 在旧库上补得出来，而加一等于把用户手里那份库
  * 整份改名留档 —— 他打开看到的是一段空白，代价远大于收益。要加一的是「旧行填不出新格」那一类。
  *
@@ -229,7 +221,6 @@ function jsonOf(row: Record<string, SQLOutputValue>): unknown {
   return JSON.parse(payload) as unknown;
 }
 
-/** 单行查询的结果：查不到就是 undefined，查到了才谈读得出什么 */
 function jsonOfRow(row: Record<string, SQLOutputValue> | undefined): unknown {
   return row === undefined ? undefined : jsonOf(row);
 }
@@ -256,13 +247,9 @@ function userVersionOf(db: DatabaseSync): number {
 /**
  * 读库里记着的那一格**形状**版本（`meta` 表）。
  *
- * 为何不占 `PRAGMA user_version`：那一格现在记的是「数据的代」（`DATA_GENERATION`，与
- * `app/generation.ts` 同一个数）。两件事挤在一格里，就分不出「这份库不是我们的」与「这份库是
- * 上一版的形状」—— 而这两种要做的处置相反。
- *
  * **读不出来与「版本不同」是两件事**（`ok: false` 与 `ok: true`）：前者只能说「这一份我没认出来」
  * （抛错、表不在、行不在、值不是数），把它当 0 版去归档，就把一次瞬时读错变成了「用户的全部历史
- * 换个名字、库变空」—— 2026-12-17 那两次事故就是这条路。后者才是「上一版的形状」，那一条才归档。
+ * 换个名字、库变空」。后者才是「上一版的形状」，那一条才归档。
  */
 type SchemaVersionReading =
   | { readonly ok: true; readonly version: number }
@@ -303,10 +290,9 @@ function describeCause(cause: unknown): string {
 /**
  * 开库那一步的流水：`<库所在目录>/logs/store.log`，只追加。
  *
- * 为什么落文件、不只走 `log`（stderr）：这一步是全仓唯一会改用户那份库的地方（换名归档 / 建空库 /
- * 拒开），事后要能回答「那一刻读到的两个版本是多少、读它有没有抛错、判据怎么走的、改成什么名字了」。
- * 而 stderr 只活在起这台宿主的那个终端里（`pnpm dev` 是 inherit，终端一关就没了）—— 2026-12-17
- * 三次归档里后两次连「当时读到的版本是多少」都无处可查。
+ * 因为这一步是全仓唯一会改用户那份库的地方（换名归档 / 建空库 / 拒开），所以事后要能回答「那一刻
+ * 读到的两个版本是多少、读它有没有抛错、判据怎么走的、改成什么名字了」；而 stderr 只活在起这台宿主
+ * 的那个终端里（`pnpm dev` 是 inherit，终端一关就没了），所以要落文件。
  *
  * 写失败一律吞掉：日志写不进去（权限 / 盘满）不许把开库拖死 —— 它是旁证，不是主事。
  */
@@ -347,8 +333,8 @@ function hasBytes(file: string): boolean {
 /**
  * 把旧格式的那份库改名留档，交回残骸的新名字。
  *
- * 撞名就带序号，绝不覆盖上一份残骸 —— 与 `config/bootstrap.ts:288-296` 的 `archiveBroken` 同一手法：
- * 残骸是唯一能查回「我原来有哪些会话」的地方，覆盖它等于第二次丢一遍。
+ * 撞名就带序号，绝不覆盖上一份残骸：残骸是唯一能查回「我原来有哪些会话」的地方，覆盖它等于第二次
+ * 丢一遍。
  * `-wal` / `-shm` 跟着一起搬：它们属于那一份库，留下的话下一个库会看到一段不属于自己的边写日志。
  */
 function archiveDatabase(file: string): string {
@@ -366,14 +352,6 @@ function archiveDatabase(file: string): string {
 
 /**
  * 打开一份可用的库：先看它是哪一代的，再看它的形状版本对不对，然后建表、把两格版本写上。
- *
- * **两格各管一件事，处置相反**：
- *
- * - `PRAGMA user_version` = **数据的代**（`DATA_GENERATION` = `2`，与 `app/generation.ts` 的
- *   `"version": 2` 同一个数）。**既不是 0 也不是 2 → 拒开并说清，不归档不重建**（往上抛）：那份
- *   不是我们的数据，改名留档与覆盖都是替别人做的决定；
- * - `meta` 表里那一格 = **库的形状版本**（`SCHEMA_VERSION`）。对不上就把盘上那份改名留档，再按新版
- *   建一份。
  *
  * 留档而不是删掉：用户的历史全在这一份库里，删掉等于升级一次就抹掉他所有会话。残骸仍在原目录，
  * 名字里带着那一回的时间戳（`<库文件>.bak-<时间戳>`），想查回什么随时能拿 sqlite 打开它。
@@ -432,7 +410,7 @@ function openSchema(file: string, log: Log): {
     const reading = schemaVersionOf(db);
     if (!reading.ok) {
       // 读不出版本 = 「这一份我没认出来」：**拒开**，不归档也不建空库。
-      // 归档是给「上一版的形状」准备的处置，不能拿它接住一次读错（2026-12-17 那两次丢库就是这条路）
+      // 归档是给「上一版的形状」准备的处置，不能拿它接住一次读错
       ledger.push(`schema_version 读不出（${reading.why}）——拒开：不归档、不重建`);
       db.close();
       appendStoreLog(file, ledger);
@@ -468,8 +446,6 @@ function openSchema(file: string, log: Log): {
   // 进程跑着的时候磁盘上会多出 -wal 与 -shm 两个文件，那是正常的；崩溃之后已提交的行还在
   db.exec("PRAGMA journal_mode = WAL");
   db.exec(SCHEMA);
-  // 两格各记一件事：`user_version` 是**数据的代**（与 `app/generation.ts` 同一个数），
-  // `meta` 里那一格是库自己的**形状**版本（见 `SCHEMA_VERSION` 那一段）
   db.exec(`PRAGMA user_version = ${DATA_GENERATION}`);
   db.prepare(
     `INSERT INTO meta (key, value) VALUES (?, ?)
@@ -495,7 +471,6 @@ export class SqliteStore implements Store {
   /** 一次事务之内：嵌套的 BEGIN 一抛错，回滚会把外面那一段一起撤掉 */
   private inBatch = false;
 
-  /** 收库文件路径；`:memory:` 也认，用例拿它省掉一次落盘 */
   /**
    * `log` 是那一格日志去处：库在根之前就开好了，所以它拿不到根，由装配方交一份（`AppDeps.log` 的
    * 那一份值）。换库这件事必须留下痕迹 —— 用户手里的会话全在不在了。
@@ -635,8 +610,8 @@ export class SqliteStore implements Store {
           .get(sessionId, key),
       ) as MessageRow | undefined,
     /**
-     * 改挂：一句 `UPDATE session_messages SET sessionId = ?`，`seq` 与载荷（`createdAt` 在里面）一个字不动
-     * —— 旧版换手就是这一句（`reference/.../modules/session/memory.ts:56-60`）。搬过去的那些行留着
+     * 改挂：一句 `UPDATE session_messages SET sessionId = ?`，`seq` 与载荷（`createdAt` 在里面）一个字不动。
+     * 搬过去的那些行留着
      * 原来的 `seq`，而在存档那一段里它们本来就只有这些行，先后因此原样成立（`keep` 那几行不走，
      * 它们前面先写进去的那几行拿到的是 1 起算的 `seq`，所以合并之后先后仍然对）。
      */
@@ -687,7 +662,6 @@ export class SqliteStore implements Store {
     },
   };
 
-  // 两组的方法还没定，各自先是一个空对象
   readonly notices: NoticesStore = {
     put: (row) => {
       this.db
@@ -742,15 +716,7 @@ export class SqliteStore implements Store {
   };
 
   /**
-   * 搜索：与旧版同一套机制（`reference/agents/packages/host/src/modules/search/table.ts:62-137`）。
-   * 正文那条关键词三字及以上走 `session_messages_fts`（trigram），更短的退回 `LIKE`；会话名只走 `LIKE`。
-   *
-   * 片段仍在 SQL 里截，算式与内存那一份的 `snippetOf` 是同一条：同一个关键词在两份存储上截出
-   * 同一段字。排序也照旧版：正文按 `createdAt` 倒序、同一毫秒按会话内的 `seq` 倒序；会话置顶优先、
-   * 再按 `createdAt` 倒序。
-   */
-  /**
-   * 端点 / 文本模型 / 图片模型那三组实体（`TRD.md` §18.6）：`id` + 一整条载荷，列表按 `rowid`
+   * 端点 / 文本模型 / 图片模型那三组实体：`id` + 一整条载荷，列表按 `rowid`
    * （写入的先后）—— 与内存那一份的 Map 插入序同一个次序。
    *
    * 读回来不做 schema 解析：那一行是「一份 `config.json` 里那一整条的原样」，形状由读它的那一侧说。
@@ -807,6 +773,12 @@ export class SqliteStore implements Store {
       this.db.prepare("DELETE FROM image_models WHERE id = ?").run(id).changes > 0,
   };
 
+  /**
+   * 搜索：正文那条关键词三字及以上走 `session_messages_fts`（trigram），更短的退回 `LIKE`；会话名只走
+   * `LIKE`。片段仍在 SQL 里截，算式与内存那一份的 `snippetOf` 是同一条，因此同一个关键词在两份存储上
+   * 截出同一段字。排序：正文按 `createdAt` 倒序、同一毫秒按会话内的 `seq` 倒序；会话置顶优先、再按
+   * `createdAt` 倒序。
+   */
   readonly search: SearchStore = {
     messages: (keyword, scope, limit) => {
       const useFts = [...keyword].length >= TRIGRAM_MIN_LENGTH;
@@ -940,7 +912,6 @@ export class SqliteStore implements Store {
     let result: T;
     try {
       result = work();
-      // `batch` 只认同步的 work：异步的那一个要在 COMMIT 之前当场认出来
       if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") {
         throw new Error("batch 只接受同步的 work：COMMIT 会在它第一个 await 之前就执行");
       }
@@ -975,7 +946,6 @@ export class SqliteStore implements Store {
       .map((row) => sessionRowSchema.parse(jsonOf(row)));
   }
 
-  /** 同上，装着一行通知 */
   /** 上面那三组实体的列表：载荷原样交回，不做 schema 解析（见那三组的注释） */
   private plainRows<T>(sql: string, ...bind: string[]): T[] {
     return this.db
@@ -984,6 +954,7 @@ export class SqliteStore implements Store {
       .map((row) => jsonOf(row) as T);
   }
 
+  /** 同上，装着一行通知 */
   private noticeRows(sql: string, ...bind: string[]): NoticeRow[] {
     return this.db
       .prepare(sql)
