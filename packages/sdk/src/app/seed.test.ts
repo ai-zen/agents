@@ -70,9 +70,9 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
       false,
     );
 
-    // 交出来的这一份本身是产品的整套出厂件：四条端点、30 条模型、3 条图片模型
+    // 交出来的这一份本身是产品的整套出厂件：四条端点、34 条模型、3 条图片模型
     expect(second.config.endpoints.length).toBe(4);
-    expect(second.config.models.length).toBe(30);
+    expect(second.config.models.length).toBe(34);
     expect(second.config.imageModels.length).toBe(3);
     expect(second.mcp.mcpServers["socket-pty"]).toBeDefined();
   });

@@ -14,6 +14,15 @@
   way `factory/opencode-go.ts` demands — the real SDK, real builtin tool declarations and a live
   endpoint: one tool call out, its result fed back, a text answer to close (the three new rows, the
   renamed one, `deepseek-v4-pro`, `deepseek-v4.1-flash`, and the two rows that gained levels).
+- **OpenAI and Zhipu rows brought up to models.dev (2026-12-18) — without a live round trip.**
+  Neither endpoint's own `/models` can be reached from this machine (OpenAI answers 403
+  `unsupported_country_region_territory`, Zhipu wants an `Authorization` header and no key is
+  configured here), so these rows come from models.dev and carry no probe: `gpt-6.3-astra`
+  (12-11, flagship, audio input), `gpt-6.2-sol` and `gpt-6.1-terra` join the OpenAI list, and
+  `glm-5.4` (11-23) joins Zhipu's; `gpt-6.3-astra` and `glm-5.4` become their endpoint's `primary`.
+  The three older OpenAI rows lose `off`/`minimal` and gain `xhigh`/`max` — models.dev's
+  `reasoning_options` for them today is `low/medium/high/xhigh/max` (plus `none`, written `off`,
+  for `gpt-6-luna` and `gpt-6.1-terra`). 30 text models in the factory, now 34.
 - **One waiting slot per form, one de-dup for the handoff question.** `Forms.waiting` is a single
   resolver per form again: only a newly created form (`created: true`) registers one, and a caller
   that arrives on a form somebody else asked for (`created: false`) gets `undefined` instead of that

@@ -89,8 +89,15 @@ const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
 ];
 
 /**
- * 出厂文本模型：OpenAI 三条、智谱四条、DeepSeek 两条（这九条里的四条带 `primary` 或
+ * 出厂文本模型：OpenAI 六条、智谱五条、DeepSeek 两条（这十三条里的六条带 `primary` 或
  * `defaultParams`），加 OpenCode Go 那二十一条（`opencode-go.ts`，按官方 `/models` 生成过一遍）。
+ *
+ * OpenAI 与智谱那十一条取自 models.dev（2026-12-18 取）：这两家端点自己的 `/models` 从这台机器上
+ * 打不了（OpenAI 回 403 `unsupported_country_region_territory`，智谱要 `Authorization` 而本机没有
+ * 钥匙），所以它们**没有过** `opencode-go.ts` 文件头那道「真端点跑一趟工具往返」的关。档位照那份
+ * 目录的 `reasoning_options`（它写 `none` 的那一档折成核心那张封闭表里的 `off`）。每族只收最新的
+ * 那一条（astra / sol / terra / luna）；healthcare 那些专门变体、Daybreak、5.6 那一代与
+ * `gpt-image-2` 都没收。
  *
  * DeepSeek 那两条的三格取自它自己那份 `GET /models`（2026-12-18 取）：`deepseek-flash`（官方名
  * `DeepSeek-V4.1-Flash`，`client_metadata` 里那个 `1214` 是它当前那一版 —— 12-14）与
@@ -108,7 +115,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     endpointId: "openai",
     modelName: "gpt-6-astra",
     family: "openai-responses",
-    reasoningLevels: ["off", "minimal", "low", "medium", "high"],
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     vision: true,
     description:
       "OpenAI flagship (2026-09): advanced analysis, software engineering, deep research and scientific work",
@@ -119,9 +126,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     endpointId: "openai",
     modelName: "gpt-6.1-sol",
     family: "openai-responses",
-    reasoningLevels: ["off", "minimal", "low", "medium", "high"],
-    // 本端点的首要模型：首启只选服务商时落的就是它
-    primary: true,
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     vision: true,
     description:
       "OpenAI latest flagship (2026-09-29): agentic coding, computer operation and document-intensive professional tasks",
@@ -132,10 +137,58 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     endpointId: "openai",
     modelName: "gpt-6-luna",
     family: "openai-responses",
-    reasoningLevels: ["off", "minimal", "low", "medium", "high"],
+    reasoningLevels: ["off", "low", "medium", "high", "xhigh", "max"],
     vision: true,
     description:
       "OpenAI GPT-6 series fast, low-cost model: suited for high-throughput, low-latency scenarios",
+  },
+  {
+    id: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    endpointId: "openai",
+    modelName: "gpt-6.3-astra",
+    family: "openai-responses",
+    // 上游这一条的输入多了 audio（models.dev 的 modalities）；本仓的请求体只有文本与图
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+    // 本端点的首要模型：首启只选服务商时落的就是它
+    primary: true,
+    vision: true,
+    description:
+      "OpenAI's flagship reasoning model for complex coding, visual design, research and professional work, with native audio understanding",
+  },
+  {
+    id: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
+    endpointId: "openai",
+    modelName: "gpt-6.2-sol",
+    family: "openai-responses",
+    reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
+    vision: true,
+    description:
+      "An efficient reasoning model for everyday work, multistep agentic workflows, and coding",
+  },
+  {
+    id: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    endpointId: "openai",
+    modelName: "gpt-6.1-terra",
+    family: "openai-responses",
+    reasoningLevels: ["off", "low", "medium", "high", "xhigh", "max"],
+    vision: true,
+    description:
+      "Fast, efficient model for visual reasoning, precise computer use, and clear, natural writing",
+  },
+  {
+    id: "glm-5.4",
+    name: "GLM-5.4",
+    endpointId: "bigmodelcn",
+    modelName: "glm-5.4",
+    family: "zhipu-chat",
+    reasoningLevels: ["low", "high", "max"],
+    // 本端点的首要模型：首启只选服务商时落的就是它
+    primary: true,
+    vision: true,
+    description: "Multimodal GLM flagship model for coding, agents, and complex project delivery",
   },
   {
     id: "glm-5.3",
@@ -145,7 +198,6 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "zhipu-chat",
     reasoningLevels: ["low", "high", "max"],
     defaultParams: { reasoningLevel: "max" },
-    primary: true,
     description:
       "Zhipu latest flagship: complex software engineering and long-horizon agent tasks (thinking always on, 1M context)",
   },
@@ -238,7 +290,7 @@ const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
   },
 ];
 
-/** 出厂那一份 `config.json`：四条端点 / 三十条文本模型 / 三条图片模型 / 各项缺省 */
+/** 出厂那一份 `config.json`：四条端点 / 三十四条文本模型 / 三条图片模型 / 各项缺省 */
 const FACTORY_CONFIG: FactoryConfigDocument = {
   endpoints: FACTORY_ENDPOINTS,
   models: FACTORY_MODELS,
