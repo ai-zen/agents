@@ -2,7 +2,7 @@
  * 模型那八笔写：文本模型的增、改、删、恢复出厂，图片模型的同四件。
  *
  * 这八笔各交回一份**补丁**，由调用方交给 `models/catalog.ts` 的 `writeCatalog` 写到库里（与
- * `endpoints.ts` 同一个形状）。
+ * `endpointWrites.ts` 同一个形状）。
  *
  * ## 归属：文本模型看端点，图片模型看行
  *
@@ -30,7 +30,7 @@ import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import { asArray, asRecord, textOf } from "../../app/document.js";
 import type { FactoryConfigDocument } from "../../app/seed.js";
 import { HostError } from "../../link/hostError.js";
-import type { ConfigPatch } from "./endpoints.js";
+import type { ConfigPatch } from "./endpointWrites.js";
 
 // 六笔记账要先看出厂清单（`AppDeps.seed.config`，参数名统一叫 `factory`）：归属判据（哪几个端点是目录、
 // 哪几条图片模型是出厂带的）与几处默认项回落都向**注入的那一份**对齐，不是向某个常量对齐。新建与改
@@ -86,7 +86,7 @@ function hasEndpoint(document: Record<string, unknown>, endpointId: string | und
  * 3. **写进去之后发得出去**（`assertTextModelWritable`）：端点存在、档位都是内核那张表里的。
  *
  * `primary`（一个端点最多一条）**不在这里处置**：这一位按清单里靠前的那条为准 —— 读它的一方就是
- * 这么取的（`endpoints.ts` 的 `firstKeyDefaultModel` 用的是 `find` 的第一个）。所以在一台已经有首要
+ * 这么取的（`endpointWrites.ts` 的 `firstKeyDefaultModel` 用的是 `find` 的第一个）。所以在一台已经有首要
  * 模型的端点上再建一条 `primary: true`，两条都写着这一位，而生效的是靠前那一条。
  */
 export function createModel(

@@ -20,7 +20,7 @@
  * 模块，那一格就真的不在。
  *
  * 写面只有一处：{@link Definitions.write}（落盘 → 把目录整份重读）。进来那一份文档由
- * `definition/edits.ts` 校验并拼好 —— 与配置那一侧「规则在 `config/models.ts`、写盘只在
+ * `definition/edits.ts` 校验并拼好 —— 与配置那一侧「规则在 `models/modelWrites.ts`、写盘只在
  * `Config.patch()`」同一个分工：过程里谁也不自己写文件。
  */
 import { readdir, readFile, rm } from "node:fs/promises";

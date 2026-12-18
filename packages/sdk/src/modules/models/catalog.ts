@@ -6,7 +6,7 @@
  * 自建的跟在后面；撞上同一个 id 时库里那一行占出厂的那一格（合并只认 id）。库里一行都没有的那几条
  * 照样列得出来 —— 这就是「出厂目录是数据、不是设置的默认值」那一句在代码里的样子。
  *
- * **写**：规则不在这里 —— 在 `config/endpoints.ts` 与 `config/models.ts`（那两份算「这一笔合不合法、
+ * **写**：规则不在这里 —— 在 `models/endpointWrites.ts` 与 `models/modelWrites.ts`（那两份算「这一笔合不合法、
  * 下一份长什么样」）。这一份只管「写到哪儿去」：把三份合并起来当成一份文档喂给规则，再把结果里
  * **用户那一部分**写回库。判据是「与出厂那一份一样不一样」：一样就不进库（出厂那几条从来没被写进去
  * 过），不一样才是一条用户的行（自建的，或者覆盖出厂的）。
@@ -115,7 +115,7 @@ export function catalogDocument(
     endpoints: listEndpoints(app),
     models: listModels(app),
     // 图片模型那一组：库里的行在规则那一份里标着 `custom: true` —— 规则里「这一条归用户没有」问的
-    // 就是它（`config/models.ts` 的 `assertNotFactoryManaged`）。这个标记只活在这一次调用里：进库之前
+    // 就是它（`models/modelWrites.ts` 的 `assertNotFactoryManaged`）。这个标记只活在这一次调用里：进库之前
     // 摘掉、交出去的那一份（`listImageModels`）也不带它（§18.6：归属标记消失，归谁看行住在哪一边）。
     imageModels: listImageModels(app).map((row) =>
       app.store.imageModels.get(row.id) === undefined ? row : { ...row, custom: true },
@@ -276,7 +276,7 @@ function isUserRow(
 /**
  * 去掉 `custom` 那一格（§18.6：归属标记消失）。
  *
- * 规则那一份还会写它（`config/models.ts` 里「改一下就归用户」那一手），但库里没有它的位置：一行归谁
+ * 规则那一份还会写它（`models/modelWrites.ts` 里「改一下就归用户」那一手），但库里没有它的位置：一行归谁
  * 看它住在哪一边，不看行上的标记。所以进库之前摘掉 —— 合并出来交给人看的那一份因此也不再带它。
  */
 function withoutCustom<T extends Readonly<Record<string, unknown>>>(row: T): T {

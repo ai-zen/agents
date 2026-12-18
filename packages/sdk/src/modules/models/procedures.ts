@@ -6,7 +6,7 @@
  * `config.imageModels.*` → `models.image.*`，另加三条列表读口（旧的那一份靠 `config.get` 一次交回三份
  * 清单，新形状每个域交自己那一份）。
  *
- * 规矩不在这里：合法性、下一份长什么样归 `config/endpoints.ts` 与 `config/models.ts`（那一千行是从旧版
+ * 规矩不在这里：合法性、下一份长什么样归 `models/endpointWrites.ts` 与 `models/modelWrites.ts`（那一千行是从旧版
  * 逐条搬来的）；这一层做两件事 —— 把入参摊给那两份、把算出来的结果交给 `models/catalog.ts` 落到库里
  * 与设置里。**出厂的几条删不掉**（`assertNotFactoryRow`）：它们在代码里，库里没有那一行。
  *
@@ -16,7 +16,7 @@
 import { z } from "zod";
 
 import type { App } from "../../app/App.js";
-import { createEndpoint, removeEndpoint, updateEndpoint } from "../config/endpoints.js";
+import { createEndpoint, removeEndpoint, updateEndpoint } from "./endpointWrites.js";
 import {
   createImageModel,
   createModel,
@@ -26,7 +26,7 @@ import {
   resetModel,
   updateImageModel,
   updateModel,
-} from "../config/models.js";
+} from "./modelWrites.js";
 import { borrowedSchema, procedure, type HandlersOf } from "../../link/Procedures.js";
 import {
   assertNotFactoryRow,

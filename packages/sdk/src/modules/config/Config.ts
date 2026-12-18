@@ -21,7 +21,7 @@ import type { Store } from "../../store/Store.js";
  * `imageModels` 里的一条：这条图片模型叫什么、走哪个端点、出网时用哪个名字、没给尺寸与质量时拿什么补。
  *
  * 只收运行期用得上的那几格。`description` / `custom` / `version` 不收：前一个不出网，后两个是写面与
- * 出厂目录的归属标记（`config/models.ts`、`models/catalog.ts` 自己读得到）。
+ * 出厂目录的归属标记（`models/modelWrites.ts`、`models/catalog.ts` 自己读得到）。
  *
  * 与 `ConfigModel` 的差别只有一处：图片模型没有族、没有窗口、没有档位 —— 它只是一组填得出来的字段，
  * 所以这里收的就是那几格，没有声明要折。
@@ -379,7 +379,7 @@ const ENDPOINT_FIELDS = [
 
 /**
  * `models` 那一行认得的那几格：`readModel` 读的那几格，加上清单里本来就写着、运行期不解析的两格
- *（`primary` 是「这一台端点的首要模型」，`config/endpoints.ts` 按它落 `defaultModel`；`description`
+ *（`primary` 是「这一台端点的首要模型」，`models/endpointWrites.ts` 按它落 `defaultModel`；`description`
  * 是那一行的说明，出网不带它）。那两格不算未知格：认不认得看的是「这一份数据形状里有没有它」。
  */
 const MODEL_FIELDS = [
@@ -398,7 +398,7 @@ const MODEL_FIELDS = [
   "description",
 ] as const;
 
-/** 同上，图片模型那一行（`custom` 是「这一行归谁」，`config/models.ts` 的删与改按它判） */
+/** 同上，图片模型那一行（`custom` 是「这一行归谁」，`models/modelWrites.ts` 的删与改按它判） */
 const IMAGE_MODEL_FIELDS = [
   "id",
   "name",

@@ -2,7 +2,7 @@
  * 端点那三笔写：增、改、删。规则照旧版
  * `reference/agents/packages/host/src/modules/config/endpoints.ts`（`EndpointService`）逐条搬来，
  * 换的只是「在哪儿写」：旧版写在内存里的 `GeneralConfig` 上，这里交回一份**补丁**，由调用方交给
- * `models/catalog.ts` 的 `writeCatalog` 写到库里（与 `models.ts` 同一个形状）。
+ * `models/catalog.ts` 的 `writeCatalog` 写到库里（与 `modelWrites.ts` 同一个形状）。
  *
  * 三笔各一条口径，都不许在过程里另写一遍：
  *

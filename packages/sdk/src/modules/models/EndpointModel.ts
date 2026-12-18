@@ -105,7 +105,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   readonly declaration: ModelDeclaration;
   /**
    * 出网名：请求体里 `model` 那一格。与 `id` 分开，是因为两件事在配置里本来就是两格
-   *（`config/models.ts` 的 `modelName` 缺了才退回 id），而凭证的归属只认 `id`：两条配置 id 不同、
+   *（`models/modelWrites.ts` 的 `modelName` 缺了才退回 id），而凭证的归属只认 `id`：两条配置 id 不同、
    * `modelName` 相同的模型之间，合并成一格之后旧模型的凭证会被当成自己的发出去。
    */
   protected readonly wireName: string;

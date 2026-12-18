@@ -4,7 +4,7 @@
  * 规则照旧版 `reference/agents/packages/host/src/modules/config/agents.ts`（`AgentDefinitionService`）
  * 逐条搬来，换的只是「在哪儿写」：旧版写在自带的 `AgentRepository` 上，这里把算好的那份文档交给
  * `Definitions.write()` —— 全仓只有那一个写口（落盘 + 把目录重读一遍），与配置那一侧「规则在
- * `config/models.ts`、写盘只在 `Config.patch()`」同一个分工：过程里谁也不自己写文件。
+ * `models/modelWrites.ts`、写盘只在 `Config.patch()`」同一个分工：过程里谁也不自己写文件。
  *
  * 五条口径写在这里，因为它们是这一域共同的：
  *
@@ -16,7 +16,7 @@
  *    里的权限名单就一起改指 —— 那不是一次「改个名字」。
  * 3. **`custom` 由写这一笔的人定，不由提交上来的那一格数据定**。建一条、改一条都置 `true`（这一条
  *    从此归用户：下一次启动的出厂同步整条不动它），`reset` 置回 `false`（重新归入托管）。这一位与
- *    图片模型那一格是同一件事（`config/models.ts` 的 `createImageModel` 注释里那段理由照抄即可：
+ *    图片模型那一格是同一件事（`models/modelWrites.ts` 的 `createImageModel` 注释里那段理由照抄即可：
  *    归属是写这一笔的时候定下的，不是提交上来的数据说了算）。旧版 `AgentDefinitionService` 的
  *    `add` / `update` 漏了这一格（只在 `reset` 置 `false`），靠客户端自己带 `custom: true` 上来；
  *    本仓按上面这条口径补上 —— 否则「改过的定义启动时整条不动」在宿主这一侧没有一处兑现。
