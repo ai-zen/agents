@@ -640,7 +640,8 @@ async function mediaSection(
   }
 
   try {
-    const row = await deps.assets.put(base64Bytes(data), {
+    // base64 → 字节；解不开的那一份交给外面这个 try 收成一句说明，不在这里抛
+    const row = await deps.assets.put(new Uint8Array(Buffer.from(data, "base64")), {
       mime,
       name: filename,
       // 当前端点与这一段会话的标识：这一张图落地的同一步就把上传做完（端点认 Files API 时）
@@ -879,9 +880,4 @@ function parseToolArguments(raw: unknown): Record<string, unknown> | string {
     return `❌ call_mcp_tool: arguments must be a JSON object string, got: ${raw}`;
   }
   return parsed as Record<string, unknown>;
-}
-
-/** base64 → 字节；解不开的那一份交给 `mediaSection` 的 try 收成一句说明，不在这里抛 */
-function base64Bytes(data: string): Uint8Array {
-  return new Uint8Array(Buffer.from(data, "base64"));
 }
