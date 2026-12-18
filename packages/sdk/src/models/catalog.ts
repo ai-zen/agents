@@ -38,14 +38,6 @@ const DEFAULT_KEYS = [
   "defaultAgent",
 ] as const;
 
-/**
- * 出厂清单里那一条读成「一行原样」。出厂那一份是接口（`app/seed.ts`）、库里这一份是「一整条的
- * 原样」—— 同一份 JSON 的两种说法，转换只有这一处（`asRow` 的三处调用都在这一份文件里）。
- */
-function asRow<T extends { readonly id: string }>(row: T): Readonly<Record<string, unknown>> {
-  return row as unknown as Readonly<Record<string, unknown>>;
-}
-
 /** 一份出厂清单里那一组 */
 function factoryRows(
   factory: FactoryConfigDocument,
@@ -57,7 +49,9 @@ function factoryRows(
       : group === "models"
         ? factory.models
         : factory.imageModels;
-  return rows.map((row) => asRow(row));
+  // 出厂那一条是接口（`app/seed.ts`）、库里这一行是「一整条的原样」—— 同一份 JSON 的两种说法，
+  // 读成「一行原样」只有这一处
+  return rows.map((row) => row as unknown as Readonly<Record<string, unknown>>);
 }
 
 /**
