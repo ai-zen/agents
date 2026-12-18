@@ -57,12 +57,10 @@ export function acpHandlers(app: App): HandlersOf<typeof acpProcedures> {
   };
 }
 
-/** 订阅那一头要的那一串：一条连接上的帧，一帧一片；这一条连接收场就完 */
 async function* framesOf(remote: Remote): AsyncIterable<{ frame: string }> {
   for await (const frame of remote.frames()) yield { frame };
 }
 
-/** 根上那一格 ACP 出口；这一颗没装就没有这道口子 */
 function acpOf(app: App): AcpExit {
   const exit = app.module<AcpExit>("acp");
   if (exit === undefined) {
