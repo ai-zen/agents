@@ -1,10 +1,8 @@
 /**
  * 模型那八笔写：文本模型的增、改、删、恢复出厂，图片模型的同四件。
  *
- * 规则照旧版 `reference/agents/packages/host/src/modules/config/models.ts`（`ModelService`）与
- * `imageModels.ts`（`ImageModelService`）逐条搬来，换的只是「在哪儿写」：旧版写在内存里的
- * `GeneralConfig` 上，这里交回一份**补丁**，由调用方交给 `models/catalog.ts` 的 `writeCatalog`
- * 写到库里（与 `endpoints.ts` 同一个形状）。
+ * 这八笔各交回一份**补丁**，由调用方交给 `models/catalog.ts` 的 `writeCatalog` 写到库里（与
+ * `endpoints.ts` 同一个形状）。
  *
  * ## 归属：文本模型看端点，图片模型看行
  *
@@ -20,14 +18,12 @@
  * ## 这一层不管磁盘
  *
  * 它只算「改完这一份应该长什么样」，写盘与写库是 `writeCatalog` 的事 —— 盘上那份 `config.json`
- * 这一代不读也不写（TRD §18.6）。所以这里只管每一笔自己那些规矩，没有「写完还要与启动同步对齐
- * 一遍」这一层。
+ * 这一代不读也不写。所以这里只管每一笔自己那些规矩，没有「写完还要与启动同步对齐一遍」这一层。
  *
  * ## 这里会出什么错
  *
  * 六类：id 是引用目标（撞名 / 不可改）、出厂端点上的模型不许增改删、端点不存在、档位不在内核那张
- * 封闭表里、这一条不在了、这一条不是出厂带的那一条。每一类各有一个业务码（`shared/hostError.ts` 的
- * 分类只有七档，旧版的 `conflict` 在本仓落在 `invalid-params` 上，业务码仍然分得开是哪一个原因）。
+ * 封闭表里、这一条不在了、这一条不是出厂带的那一条。每一类各有一个业务码，所以原因分得开。
  */
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 
@@ -53,13 +49,12 @@ function idOf(row: Record<string, unknown>): string | undefined {
   return textOf(row.id);
 }
 
-/** 一行挂在哪个端点上 */
 function endpointIdOf(row: Record<string, unknown>): string | undefined {
   return textOf(row.endpointId);
 }
 
 /**
- * 这个端点是不是出厂清单里的那一个（旧版 SDK 导出的 `isCatalogEndpoint`）。
+ * 这个端点是不是出厂清单里的那一个。
  *
  * 判据是「出厂清单里有没有这个 id」，不是一个可以勾的标记：自建端点上的文本模型是用户的。
  */
@@ -82,19 +77,17 @@ function hasEndpoint(document: Record<string, unknown>, endpointId: string | und
 /**
  * 新建一条文本模型。
  *
- * 三道门槛，照旧版 `ModelService.add`（`models.ts:37-56`）的次序：
+ * 三道门槛：
  *
- * 1. **端点得是用户自己的**（`assertUserEndpoint`）：出厂端点上的模型由代码给（`TRD.md` §18.6 的出厂
- *    目录），写一条进去就是库里多一条与代码争同一台端点的模型。
+ * 1. **端点得是用户自己的**（`assertUserEndpoint`）：出厂端点上的模型由代码给，写一条进去就是库里
+ *    多一条与代码争同一台端点的模型。
  * 2. **id 不许撞**：id 是默认项与会话行引用它的方式，重名之后「引用的是哪一条」变成看谁赢 —— 那种
  *    配置不报错，只是让某一段会话悄悄换了个模型。
  * 3. **写进去之后发得出去**（`assertTextModelWritable`）：端点存在、档位都是内核那张表里的。
  *
- * `primary`（一个端点最多一条）**不在这里处置**：这一位按清单里靠前的那条为准
- * （旧版 `types/index.ts:132`）—— 读它的一方就是这么取的（`endpoints.ts` 的 `firstKeyDefaultModel`
- * 用的是 `find` 的第一个）。旧版靠启动那一趟把多余的 `primary` 去掉，那一趟随 `config.json` 一并
- * 退场了。所以在一台已经有首要模型的端点上再建一条 `primary: true`，两条都写着这一位，而生效的是
- * 靠前那一条 —— 旧版同样如此，两处不由这里另立一套。
+ * `primary`（一个端点最多一条）**不在这里处置**：这一位按清单里靠前的那条为准 —— 读它的一方就是
+ * 这么取的（`endpoints.ts` 的 `firstKeyDefaultModel` 用的是 `find` 的第一个）。所以在一台已经有首要
+ * 模型的端点上再建一条 `primary: true`，两条都写着这一位，而生效的是靠前那一条。
  */
 export function createModel(
   factory: FactoryConfigDocument,
@@ -130,14 +123,12 @@ export function createModel(
 /**
  * 改一条文本模型：`change` 里给出的那几格盖到原来那条上，其余原样留着。
  *
- * 旧版 `ModelService.update`（`models.ts:58-72`）只拦「这一条本身在出厂端点上」；这里多拦一条
- * **改指到出厂端点**（`assertUserEndpoint` 也问一遍 `change.endpointId`）：「挂在出厂端点上的模型
- * 由代码给」这一条规矩不因从哪个入口进去而变 —— 新建时拦的那一句，改指时同样要拦。自建端点之间
- * 改指照旧随便改。
+ * 这里拦两条：这一条本身在出厂端点上，以及**改指到出厂端点**（`assertUserEndpoint` 也问一遍
+ * `change.endpointId`）——「挂在出厂端点上的模型由代码给」这一条规矩不因从哪个入口进去而变：新建时
+ * 拦的那一句，改指时同样要拦。自建端点之间改指随便改。
  *
- * `id` 不在可改的那几格里（旧版入参类型就是 `Partial<Omit<ModelDefinition, "id">>`，这里在运行期也
- * 守住 —— 线上那一层是宽松形状，类型挡不住真发过来的一格 `id`）：改它等于让所有指着它的默认项与
- * 会话行一起改指，那不是一次「改个名字」。
+ * `id` 不在可改的那几格里，这里在运行期也守住 —— 线上那一层是宽松形状，类型挡不住真发过来的一格
+ * `id`：改它等于让所有指着它的默认项与会话行一起改指，那不是一次「改个名字」。
  */
 export function updateModel(
   factory: FactoryConfigDocument,
@@ -167,17 +158,17 @@ export function updateModel(
 /**
  * 删一条文本模型。
  *
- * 删除出厂端点上的模型不删（旧版 `models.ts:74-79`）：它们是代码给的，库里没有它们那一行
- * （`models/catalog.ts` 的 `assertNotFactoryRow` 在这一笔之前就把它们拦住了）。
+ * 出厂端点上的模型不删：它们是代码给的，库里没有它们那一行（`models/catalog.ts` 的
+ * `assertNotFactoryRow` 在这一笔之前就把它们拦住了）。
  *
  * 默认项那三格**当场改指**，不等下一次启动：默认项指着一个已经不在的模型，比「改指到同端点另一条」
  * 糟得多 —— 下一次建会话会在解析模型那一步失败，而界面上看不出原因。三条规则：
  *
- * - `defaultModel` / `namingModel` 改指同端点剩余的第一条，一条不剩就清掉（旧版 `redirect`）。
- *   跨端点改指不做：那等于把请求发去另一家服务商，那件事由人决定。清掉就是清掉 —— 五个键里少一格
- *   是稳定状态（`app.settings` 把空着读成登记里那个默认）。
+ * - `defaultModel` / `namingModel` 改指同端点剩余的第一条，一条不剩就清掉。跨端点改指不做：那等于
+ *   把请求发去另一家服务商，那件事由人决定。清掉就是清掉 —— 五个键里少一格是稳定状态（`app.settings`
+ *   把空着读成登记里那个默认）。
  * - `defaultMigrationModel` 是例外：一条不剩时写成**出厂默认**（`factory.defaultMigrationModel`），
- *   不写空 —— 旧版写空，重启后由同步补成出厂默认（同一个终点，晚一步）；那一份同步没了，终点留在这里。
+ *   不写空 —— 空着的那一格读出来也是出厂默认，写上它让这一次写入的结果自己就是完整的。
  */
 export function removeModel(
   factory: FactoryConfigDocument,
@@ -208,20 +199,17 @@ export function removeModel(
 /**
  * 文本模型的「恢复出厂」：把这一条**整条**换回出厂清单里同 id 的那一条。
  *
- * 整条换，不是把出厂那几格叠到用户那份上（旧版 `models.ts:106-136`）：恢复出厂之后要的是「出厂长
- * 什么样」，用户此前加在这一条上的字段（自填的描述、额外参数）一并退场。
+ * 整条换，不是把出厂那几格叠到用户那份上：恢复出厂之后要的是「出厂长什么样」，用户此前加在这一条
+ * 上的字段（自填的描述、额外参数）一并退场。
  *
- * 与旧版唯一的分歧在这一笔进门的那一判：旧版要求「这一条的端点不是出厂端点」
- * （`assertUserEndpoint(found.endpointId, "恢复出厂")`），而文本模型的归属本来就是按端点判的 ——
- * 出厂那三十四条全都落在出厂端点上、出厂端点上的模型又不许改，于是旧版那一条判据把这条路整条堵死：
- * 除了一只手改过的 `config.json`，永远没有一条「改过的出厂模型」可以恢复。这一版按它自己的道理读：
+ * 进门那一判按「文本模型的归属记在端点上」这一条来读：
  *
  * - **这一条在出厂端点上**→ 换回代码那一份，正是「恢复出厂」要的那个东西（库里那条覆盖行回到
  *   与出厂一模一样，`writeCatalog` 就不再给库里留它 —— 露出来的就是出厂那一条）；
  * - **这一条不在出厂端点上**（库里那条覆盖行把出厂 id 挂在自建端点上）→ 拒。换回出厂那份等于把这一
  *   行搬到出厂端点上去，与 `assertUserEndpoint` 拦的是同一件事（那一台的模型由代码给）；
- * - **这一条不在出厂清单里**（用户自己加的那条）→ 拒（`model-not-in-catalog`）。旧版同一条口径
- *   （`models.ts:112-119` 的 `not_found`）：没有「出厂」可言的东西谈不上恢复；想删就删，想改就改。
+ * - **这一条不在出厂清单里**（用户自己加的那条）→ 拒（`model-not-in-catalog`）：没有「出厂」可言
+ *   的东西谈不上恢复；想删就删，想改就改。
  */
 export function resetModel(
   factory: FactoryConfigDocument,
@@ -262,7 +250,7 @@ export function resetModel(
 /**
  * 新建一条图片模型，并把它标成用户自有（`custom: true`）。
  *
- * 标这一位的是宿主，不是调用方（旧版 `imageModels.ts:38`）：同 id 的出厂条目已在上面被拒掉了，显式
+ * 标这一位的是宿主，不是调用方：同 id 的出厂条目已在上面被拒掉了，显式
  * 标上是为了「id 恰好与将来出厂新增的那条撞名」时这一行仍然算用户的 —— `writeCatalog` 靠它区分
  * 「库里那一条是覆盖行、还是我自己的」，归属是写这一笔的时候定下的，不是提交上来的那一格数据说了算。
  */
@@ -296,8 +284,7 @@ export function createImageModel(
 }
 
 /**
- * 改一条图片模型：改完这一条就是用户的（`custom: true` 在同一笔里置上，旧版
- * `imageModels.ts:57`）。
+ * 改一条图片模型：改完这一条就是用户的（`custom: true` 在同一笔里置上）。
  *
  * 置这一位是「改了就归你」的兑现：出厂那几条从此算你的覆盖行，`reset` 才交回出厂那一份。入参里带
  * `custom: false` 也照置 `true` —— 那一格说的是「这一行现在归谁」，由写这一笔的那个人定义，不由
@@ -326,14 +313,13 @@ export function updateImageModel(
 /**
  * 删一条图片模型。出厂带的那几条不删，除非它已经归用户（`custom: true`）。
  *
- * 为什么出厂那几条不许删（旧版 `imageModels.ts:126-140` 的 `assertNotFactoryManaged`）：那是产品
- * 上的分工 —— 出厂带的几条摆在那儿是「先用这个」，不想要就别选它；要留自己那一份就改它（改一下就
- * 归用户，改完随便删）。这一条在新形状下是真的：出厂那几条住在代码里、库里没有它们那一行，删也
- * 没有可删的东西（`models/catalog.ts` 的 `assertNotFactoryRow` 另外再拦一道）。
+ * 为什么出厂那几条不许删：那是产品上的分工 —— 出厂带的几条摆在那儿是「先用这个」，不想要就别选
+ * 它；要留自己那一份就改它（改一下就归用户，改完随便删）。这一条在新形状下是真的：出厂那几条住在
+ * 代码里、库里没有它们那一行，删也没有可删的东西（`models/catalog.ts` 的 `assertNotFactoryRow` 另外
+ * 再拦一道）。
  *
- * `defaultImageModel` 指着它时当场改指同端点剩余的第一条，一条不剩就改指**出厂默认**（旧版写的是
- * 清空）：空着的那一格读出来就是登记里那个默认，而写上出厂默认让这一次写入的结果自己就是完整的
- * （旧版写空、重启之后被同步成出厂默认 —— 同一个终点，晚一步）。
+ * `defaultImageModel` 指着它时当场改指同端点剩余的第一条，一条不剩就改指**出厂默认**：空着的那一格
+ * 读出来就是登记里那个默认，而写上出厂默认让这一次写入的结果自己就是完整的。
  */
 export function removeImageModel(
   factory: FactoryConfigDocument,
@@ -361,9 +347,8 @@ export function removeImageModel(
  * 图片模型的「恢复出厂」：整条换回出厂清单里同 id 的那一条，并把 `custom` 置回 `false`（重新归入
  * 托管）。与文本模型那一笔同一条口径：整条换，不是把出厂那几格叠到用户那份上。
  *
- * `custom: false` 明确写出来，不留一个「缺省」让人猜（旧版 `imageModels.ts:97`）。用户自己加的那条
- * （出厂清单里没有这个 id）没有出厂可言 → 拒（`image-model-not-in-catalog`，旧版同一条口径
- * `imageModels.ts:86-93`）。
+ * `custom: false` 明确写出来，不留一个「缺省」让人猜。用户自己加的那条（出厂清单里没有这个 id）
+ * 没有出厂可言 → 拒（`image-model-not-in-catalog`）。
  */
 export function resetImageModel(
   factory: FactoryConfigDocument,
@@ -394,8 +379,8 @@ export function resetImageModel(
 /**
  * 出厂端点上的文本模型只能由代码给：写它等于改一份会随发版覆盖掉的副本。
  *
- * 判据是「这个端点认不认得」，不是一个可以勾的标记（旧版 `models.ts:158-175` 的
- * `assertUserEndpoint`）：自建端点（出厂清单里没有这个 id）上的模型仍然是用户的。
+ * 判据是「这个端点认不认得」，不是一个可以勾的标记：自建端点（出厂清单里没有这个 id）上的模型仍然
+ * 是用户的。
  */
 function assertUserEndpoint(
   factory: FactoryConfigDocument,
@@ -413,12 +398,12 @@ function assertUserEndpoint(
 }
 
 /**
- * 这一条写进去之后能不能用（旧版 `assertWritable`，`models.ts:139-157`）。
+ * 这一条写进去之后能不能用。
  *
  * 两条：端点得登记过（没有端点，请求要到第一次发出去才发现没有地址），档位得是内核那张封闭表里的
  * （写一个表外的档位，`selectableLevelsOf` 会安静地把它过滤掉，界面上会有个永远选不中的档）。
  *
- * 旧版的第一条判据「族名认得出」（`isKnownFamily`）**不在这一处**：那一张表在
+ * 第一条判据「族名认得出」**不在这一处**：那一张表在
  * `models/registry.ts`，而「这一族这一版能不能发」的判决落在装配那一刻（`models/resolveModel.ts` 的
  * `at`：表里没有的名字当场报 `model-family-unsupported`）。写的时候不拦，是因为手写一份配置、
  * 从旧数据根带过来的那一行都可能先写着这一版还没实现的族名 —— 真正的判据只留一处，而那一处
@@ -441,7 +426,7 @@ function assertTextModelWritable(
   }
 }
 
-/** 端点在这一份配置里吗（旧版 `config_invalid` 那一句「找不到 id 为 x 的端点」） */
+/** 端点在这一份配置里吗 */
 function assertEndpointExists(document: Record<string, unknown>, endpointId: unknown): void {
   const id = textOf(endpointId);
   if (hasEndpoint(document, id)) return;
@@ -456,7 +441,7 @@ function assertEndpointExists(document: Record<string, unknown>, endpointId: unk
 
 /**
  * 图片模型挂在哪个端点上，与文本模型是同一条判据的第一半：端点不在的话，这个图模要到真去生成图片
- * 那一刻才失败（旧版 `imageModels.ts:142-150`）。
+ * 那一刻才失败。
  *
  * 出厂端点这一半**不适用**：图片模型的归属是行上的 `custom`，出厂那三条本来就落在 `bigmodelcn` 这个
  * 出厂端点上。
@@ -500,7 +485,7 @@ function isReasoningLevel(level: string): boolean {
   return REASONING_LEVELS.some((known) => known === level);
 }
 
-/** 旧版 `not_found`：这个 id 不在这份配置里，客户端传错了，或者它刚被别处删掉 */
+/** 这个 id 不在这份配置里：客户端传错了，或者它刚被别处删掉 */
 function modelNotFound(id: string): HostError {
   return new HostError("not-found", "model-missing", `配置里没有 id 为「${id}」的模型`, {
     entity: "model",
