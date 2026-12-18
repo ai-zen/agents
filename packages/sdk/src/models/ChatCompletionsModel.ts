@@ -354,14 +354,6 @@ function readReceipts(pieces: unknown): AgentNS.ReasoningReceipt[] | undefined {
   return receipts.length === 0 ? undefined : receipts;
 }
 
-/** 一行里 `data:` 之后的那一段；不是 data 行给 undefined。行尾的 `\r` 属于行分隔符，不属于载荷 */
-function dataPayload(line: string): string | undefined {
-  const bare = line.endsWith("\r") ? line.slice(0, -1) : line;
-  if (!bare.startsWith("data:")) return undefined;
-  const payload = bare.slice("data:".length);
-  return payload.startsWith(" ") ? payload.slice(1) : payload;
-}
-
 /** 一个 chunk 译成增量；这个 chunk 什么都没带时给 undefined，空片对下游没有意义 */
 function readDelta(payload: string): AgentNS.Delta | undefined {
   let chunk: WireChunk;
