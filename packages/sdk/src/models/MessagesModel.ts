@@ -1,8 +1,7 @@
 /**
  * messages 这一族（Anthropic 的形状，`anthropic-messages`）。
  *
- * 与另两族的骨架差异（旧版 `models/MessagesModel.ts` 的文件头是同一份说明，那一版的实现就在
- * `MessagesModel.ts` / `dialects.ts:94-104` 两处）：
+ * 与另两族的骨架差异：
  * - 角色只有 user / assistant 两种，system 不是一条消息，而是请求体顶层的一个字符串；
  * - 工具结果不是一种角色，而是塞在 **user 消息里**的 `tool_result` 块 —— 连续的几条合成一条 user；
  * - 思考是一块 `thinking` 内容块，带一个 `signature`。这一族存在的理由就是那个签名：它必须**原样**
@@ -13,8 +12,7 @@
  *
  * 这一族不发任何服务端状态，也不发服务端工具：每次请求都从本仓手里的历史重算。
  *
- * HTTP 与 SSE 都走 `EndpointModel` 那一层（旧版用的是 `@anthropic-ai/sdk` 之外的裸 `fetch`，
- * `MessagesModel.ts:88-113`）：本仓不加依赖，所以这里与 `ResponsesModel` 同一个做法 ——
+ * HTTP 与 SSE 都走 `EndpointModel` 那一层：本仓不加依赖，所以这里与 `ResponsesModel` 同一个做法 ——
  * 拼体、发、解流三步，解析与发送分开才测得动。
  */
 import {
@@ -29,14 +27,14 @@ import { describe } from "../app/document.js";
 import { EndpointModel } from "./EndpointModel.js";
 
 /**
- * 版本头：这一面的请求必带，缺了它 anthropic 系的端点回 400（旧版 `MessagesModel.ts:98-104` 写死同一个值）。
+ * 版本头：这一面的请求必带，缺了它 anthropic 系的端点回 400。
  * 那一族把它放在头里而不是请求体里，所以它是这一层唯一一处「协议版本」。
  */
 const ANTHROPIC_VERSION = "2023-06-01";
 
 /**
- * 没写上限时的那条线：这一族的 `max_tokens` 是必填，没有「不设上限」的写法
- *（旧版 `MessagesModel.ts:74` 的 `?? 4096`）。它只在会话行与模型行都没写 `maxOutputTokens` 时生效。
+ * 没写上限时的那条线：这一族的 `max_tokens` 是必填，没有「不设上限」的写法。它只在会话行与模型行
+ * 都没写 `maxOutputTokens` 时生效。
  */
 const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 
@@ -60,8 +58,7 @@ interface WireEvent {
 }
 
 /**
- * 这一族的用量信封。输入与输出分散在两条事件里，所以两份读数各带一半
- *（旧版 `MessagesModel.ts:283-292` 的 `MessageUsage` 是同一份）。
+ * 这一族的用量信封。输入与输出分散在两条事件里，所以两份读数各带一半。
  */
 interface WireUsage {
   input_tokens?: number;
@@ -88,10 +85,9 @@ export class MessagesModel extends EndpointModel {
   readonly systemMessages = "hoisted-to-top";
 
   /**
-   * 这一面的鉴权头与另两面不同：不是 `Authorization: Bearer`，而是 `x-api-key` 加一个版本头
-   *（旧版 `MessagesModel.ts:96-104`：只发 `x-api-key` 与 `anthropic-version`，那一次裸 `fetch` 里没有
-   * `Authorization`）。基础层拼的那一条在这里去掉：同一把钥匙发两处时，认 OAuth 那条头名的端点会拿它
-   * 去当令牌校验，把本来能过的那次请求回成 401。
+   * 这一面的鉴权头与另两面不同：不是 `Authorization: Bearer`，而是 `x-api-key` 加一个版本头。基础层
+   * 拼的那一条在这里去掉：同一把钥匙发两处时，认 OAuth 那条头名的端点会拿它去当令牌校验，把本来能过
+   * 的那次请求回成 401。
    *
    * 用户写在 `endpoints[].headers` 里的同名键仍然赢：`authorization` 只在它等于基础层拼的那一份时
    * 才删（他显式设的值一个字节都不动），其余两格只在缺的时候补。
@@ -112,7 +108,7 @@ export class MessagesModel extends EndpointModel {
    * `max_tokens` 必填（见 `formatParams`）。
    *
    * 一把工具都没有时不带 `tools` 这一格：这一族虽然收空数组，但少了它请求体与前一次逐字节相同
-   *（前缀缓存按前缀命中的前提；旧版在这里给 `undefined`，序列化之后同样是去掉）。
+   *（前缀缓存按前缀命中的前提）。
    */
   protected formatBody(request: ChatRequest, stream = true): unknown {
     const { system, messages } = this.formatMessages(request.messages);
@@ -150,9 +146,7 @@ export class MessagesModel extends EndpointModel {
    * 才用 {@link DEFAULT_MAX_OUTPUT_TOKENS} —— 这一格不许缺席，缺了端点直接回 400。
    * 另外三格（档位、温度、停止词）只在配置里写了的时候出现，键名各按这一面：`stop` → `stop_sequences`。
    *
-   * 旧版这一族只摆了 `max_tokens` 与档位（`MessagesModel.ts:71-82`），温度与停止词被静默丢掉：
-   * 配置里在一条 claude 那一行写 `defaultParams.temperature` 时，旧版请求体里没有它。这一版摆上了，
-   * 差别是取值范围 —— 这一面只收 0–1，配置里写 1.5 会被端点回 400（旧版什么都不发，什么错也没有）。
+   * 温度与停止词这一面也收，但取值有范围：`temperature` 只收 0–1，配置里写 1.5 会被端点回 400。
    */
   protected formatParams(params: ChatParams | undefined): Record<string, unknown> {
     const wire: Record<string, unknown> = {
@@ -172,8 +166,8 @@ export class MessagesModel extends EndpointModel {
    * 一个档位 → 这一面对思考的写法。
    *
    * 档位不是一个字符串，也不是 `reasoning_effort`：这一面写成 `output_config.effort`，`off` 另有一个
-   * 开关写法（旧版 `MessagesModel.ts:246-250`）。旧版这一格是方言的覆盖点，理由是 claude 不认
-   * `thinking.type = "enabled"`（它要 `adaptive`），而网关后面的其余几家三种写法都收，取那个到处都通的。
+   * 开关写法。claude 不认 `thinking.type = "enabled"`（它要 `adaptive`），而网关后面的其余几家三种
+   * 写法都收，所以取 `output_config.effort` 这个到处都通的。
    * 这里不另设方言类：本仓今天只有这一种写法，多一层空子类说不出它与别家哪里不同。
    * 这里会出什么错：把 `reasoning_effort` 原样发出去，这一面认不出那一格，思考档位静默失效。
    */
@@ -185,7 +179,7 @@ export class MessagesModel extends EndpointModel {
   /**
    * 中性消息 → `system` 与 `messages`。
    *
-   * 三个转换点（旧版 `MessagesModel.ts:201-259` 同一份）：
+   * 三个转换点：
    * - system 提到顶层的字符串，多条之间接两个换行；
    * - 工具结果改成 user 消息里的 `tool_result` 块，连续的几条合成一条 user；
    * - assistant 的凭证排在正文与工具调用之前 —— 这一面要求 `thinking` 块在内容块序列的最前面。
@@ -264,7 +258,6 @@ export class MessagesModel extends EndpointModel {
     }
 
     // 这一面要求内容以 user 打头：历史被掐掉头部之后可能剩下一条 assistant，补一条空 user 顶上
-    //（旧版 `MessagesModel.ts:254-256` 补的是同一块空正文）
     if (formatted[0]?.role === "assistant") {
       formatted.unshift({ role: "user", content: [{ type: "text", text: "" }] });
     }
@@ -294,7 +287,7 @@ export class MessagesModel extends EndpointModel {
     if (section.type === "image_url") {
       const source = imageSource(section.image_url.url);
       // 认不出的地址（既不是 http(s) 也不是 data URL）换成一句话：静默丢掉这一段时，模型看不见
-      // 那张图却照常作答，读起来像它看过（旧版 `MessagesModel.ts:283-286` 同一处置）
+      // 那张图却照常作答，读起来像它看过
       return source === undefined
         ? { type: "text", text: `[image: ${section.image_url.url.slice(0, 80)}]` }
         : { type: "image", source };
@@ -332,8 +325,8 @@ export class MessagesModel extends EndpointModel {
 
   /**
    * `file` 段 → 这一面的文件块。内联字节的那种（`file_data` 是 data URL）折成 `document` 的 base64 源，
-   * 带 `title`；只有 `file_id` 的那种发不出去，换成一句话
-   *（旧版 `MessagesModel.ts:288-306` 的同一张表：`source.file` 那一支要有 beta 头，旧版也换成了话）。
+   * 带 `title`；只有 `file_id` 的那种发不出去，换成一句话 —— `source.file` 那一支要有 beta 头，而本仓
+   * 一个 beta 头都不发。
    * 这里会出什么错：把 `file_id` 硬塞进 `source` 里，端点回 400 说这个源类型要 beta 头。
    */
   private wireFile(section: AgentNS.FileContentSection): Record<string, unknown> {
@@ -364,10 +357,9 @@ export class MessagesModel extends EndpointModel {
    * 事件流 → 中性增量。
    *
    * 三处与另两面不同，都在这一个循环里：
-   * - 用量分两条事件报（输入在头、输出在尾）。内核那一边对 `usage` 是**整格覆盖**
-   *  （`packages/core/src/applyChunk.ts:186`），所以每交出去一片都必须是累计后的完整快照 ——
-   *   照旧版那样两处各报一半（`MessagesModel.ts:112-120` / `:171-180`）的话，后一片会把
-   *   输入那几格擦成 0，用量阈值与交接那条软线再也数不出提示词有多大；
+   * - 用量分两条事件报（输入在头、输出在尾）。内核那一边对 `usage` 是**整格覆盖**，所以每交出去
+   *   一片都必须是累计后的完整快照 —— 如果两处各报一半，那么后一片会把输入那几格擦成 0，用量阈值与
+   *   交接那条软线再也数不出提示词有多大；
    * - 思考块的签名在 `signature_delta` 里一片一段地来，块结束时与明文一起作为**一项凭证**交回；
    * - 工具参数是 `input_json_delta` 一片一段。它的 `index` 是内容块序号（思考与正文也占位），
    *   而增量按「第几个调用」归位（`applyChunk` 拿 `index` 当数组下标）：直接发下去，前面有一个思考块
@@ -539,8 +531,7 @@ function mergeUsage(target: WireUsage, source: WireUsage | undefined): void {
 /**
  * 累计那一份 → 内核的用量。一项都没给时交回 `undefined`（这一片不带用量，而不是带一份全零的）：
  * 三项合计按输入加输出算，这一族没有合计那一格。
- * 缓存写入在两处出现（合计与 5 分钟 / 1 小时两档），内核只留合计，所以两处都认、取那个有值的
- *（旧版 `MessagesModel.ts:266-280` 同一份）。
+ * 缓存写入在两处出现（合计与 5 分钟 / 1 小时两档），内核只留合计，所以两处都认、取那个有值的。
  */
 function usageOf(usage: WireUsage): AgentNS.Usage | undefined {
   const prompt = usage.input_tokens;
@@ -579,7 +570,7 @@ function slotOf(slots: Map<number, number>, index: number): number {
 }
 
 /**
- * 这一面的结束原因 → 内核那六格（旧版 `MessagesModel.ts:308-321` 同一张表）。
+ * 这一面的结束原因 → 内核那六格。
  * 认不出的不猜：猜一个 `stop` 出去，客户端按「它答完了」收场，而模型其实是被截断的。
  */
 function finishReasonOf(reason: string): AgentNS.FinishReason {
@@ -598,7 +589,7 @@ function finishReasonOf(reason: string): AgentNS.FinishReason {
   }
 }
 
-/** 一条消息的纯文字部分：段与段之间接一个换行（旧版 `MessagesModel.ts:262-272` 同一份） */
+/** 一条消息的纯文字部分：段与段之间接一个换行 */
 function plainTextOf(message: AgentNS.Message): string | undefined {
   const content = message.content;
   if (typeof content === "string") return content === "" ? undefined : content;
@@ -613,8 +604,8 @@ function plainTextOf(message: AgentNS.Message): string | undefined {
 }
 
 /**
- * 一个图片地址 → 这一面的图片源：http(s) 地址走 `url`，data URL 走 `base64`
- *（旧版 `MessagesModel.ts:324-336` 同一份）。认不出时交回 `undefined`，由调用方换成一句话。
+ * 一个图片地址 → 这一面的图片源：http(s) 地址走 `url`，data URL 走 `base64`。认不出时交回
+ * `undefined`，由调用方换成一句话。
  */
 function imageSource(url: string): Record<string, unknown> | undefined {
   if (/^https?:/i.test(url)) return { type: "url", url };
@@ -631,7 +622,7 @@ function parseDataUrl(url: string): { mediaType: string; data: string } | undefi
 }
 
 /**
- * 工具参数：这一面要的是对象，不是一个 JSON 字符串（旧版 `MessagesModel.ts:344-352` 同一份）。
+ * 工具参数：这一面要的是对象，不是一个 JSON 字符串。
  * 参数串解析不出来时给一个空对象：历史里存着一段半截 JSON 时，一条拿不到参数的调用远好于
  * 整次请求发不出去。
  */
