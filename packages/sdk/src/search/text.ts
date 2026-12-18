@@ -59,18 +59,14 @@ function asciiFold(text: string): string {
   return text.replace(/[A-Z]/g, (character) => character.toLowerCase());
 }
 
-/** trigram 分词器按 Unicode 简单大小写折叠（`case_sensitive` 缺省是 0，即不区分大小写） */
-function unicodeFold(text: string): string {
-  return text.toLowerCase();
-}
-
 /**
  * 消息正文里有没有这个词。两条分支与 sqlite 那一份一一对应：三字及以上走 FTS（Unicode 折叠），
  * 更短走 `LIKE`（只折 ASCII）。折叠口径不同是那两条路各自的事实，不是这里多此一举。
  */
 export function messageTextMatches(searchText: string, keyword: string): boolean {
   const useFts = [...keyword].length >= TRIGRAM_MIN_LENGTH;
-  const fold = useFts ? unicodeFold : asciiFold;
+  // FTS 那一支按 Unicode 简单大小写折叠（trigram 分词器 `case_sensitive` 缺省 0）
+  const fold = (text: string): string => (useFts ? text.toLowerCase() : asciiFold(text));
   return fold(searchText).includes(fold(keyword));
 }
 
