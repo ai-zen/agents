@@ -16,16 +16,16 @@
  * 这里会出什么错：拿 `wake` 顶替判活物（投递于是成了复活会话的那条路，用户关掉的会话被连人带队列
  * 拉回来）；或者把 `input-paused` 与「没有活 agent」折成同一句（前者等闸开了就能投，后者要先去叫醒）。
  */
+import type { SessionView } from "@ai-zen/agents-sdk";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
 import {
   ClientError,
   connectHostApi,
   isProcessAlive,
   localToken,
   readHostFile,
-} from "../server-client/index.js";
-import type { ConnectedHostApi } from "../server-client/index.js";
-import { pathsFor } from "../host/index.js";
-import type { SessionView } from "../session/records.js";
+} from "@ai-zen/agents-sdk/server-client";
+import type { ConnectedHostApi } from "@ai-zen/agents-sdk/server-client";
 
 /** `agents-host send` 要的那几格 */
 export interface SendOptions {

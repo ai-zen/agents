@@ -13,7 +13,7 @@
 import { existsSync } from "node:fs";
 
 import { runAcp } from "@ai-zen/agents-sdk/acp";
-import { sendToSession } from "@ai-zen/agents-sdk/send";
+import { sendToSession } from "./send/send.js";
 import {
   Credentials,
   coreHandlers,

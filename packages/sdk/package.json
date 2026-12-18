@@ -14,10 +14,6 @@
       "types": "./dist/acp/index.d.ts",
       "default": "./dist/acp/index.js"
     },
-    "./send": {
-      "types": "./dist/send/index.d.ts",
-      "default": "./dist/send/index.js"
-    },
     "./server-client": {
       "types": "./dist/server-client/index.d.ts",
       "default": "./dist/server-client/index.js"
