@@ -342,14 +342,13 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const actualPort = serving.port;
 
   const url = `ws://${host}:${actualPort}`;
-  // 这一行是「服务起来了」唯一的出口，走根上那一格日志（默认 stderr）：命令行的 `serve` 与自验脚本
-  // 都按它取端口，所以它不能是可选的
-  app.log.warn(`listening on ${url}`);
-
   /**
    * 发现文件在这里写：端口真的绑上了才写，绑不上就抛出去了，磁盘上不会留下一份指着死端口的地址。
    * `pid` 与 `startedAt` 由这里填 —— 「哪一台进程在服务」「什么时候起来的」是这一处才知道的事实，
    * 不是产品决定；`version` 与 `dataRoot` 反过来，只有调用方说得出来，所以从入参来。
+   *
+   * 排在下面那一行 `listening on …` **之前**：那一行是「服务起来了、可以连了」的唯一出口，等它的
+   * 人会立刻去读这一份文件（自验脚本就是这么做的）。写失败在这里就抛出去，那一行不会被打出来。
    */
   try {
     writeHostFile(options.discoveryFile, {
@@ -363,6 +362,10 @@ export async function listen(options: ListenOptions): Promise<Listening> {
     await serving.close();
     throw cause;
   }
+
+  // 这一行是「服务起来了」唯一的出口，走根上那一格日志（默认 stderr）：命令行的 `serve` 与自验脚本
+  // 都按它取端口，所以它不能是可选的
+  app.log.warn(`listening on ${url}`);
 
   return {
     url,
