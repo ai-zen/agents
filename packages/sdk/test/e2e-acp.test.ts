@@ -21,7 +21,8 @@
  * ACP 那一条 —— `acp` 子进程自己就是一台 App，不发 ws 请求。因为两条出口各自是一台 App，播种那一台
  * 在三条用例开始前就被收掉了：这三条要验的是 ACP，不应该顺带押上「两台 App 写同一份库」。
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -247,6 +248,25 @@ interface Stack {
   close(): Promise<void>;
 }
 
+/**
+ * 把这一份数据根上那一台 App 收掉（`agents-host stop` → `host.shutdown`），并等它真的走完：
+ * 发现文件与 `app.lock` 都没了才交回 —— 不等就删数据根，它那一边可能还在收尾。
+ */
+async function stopApp(dataRoot: string): Promise<void> {
+  spawnSync(process.execPath, [HOST_CLI, "stop", "--ai-zen-dir", dataRoot], {
+    cwd: REPO_ROOT,
+    env: cleanEnv(),
+    encoding: "utf8",
+  });
+  const paths = pathsFor(dataRoot);
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (!existsSync(paths.hostFile) && !existsSync(paths.appLockFile)) return;
+    await sleep(25);
+  }
+  throw new Error(`timed out waiting for the app of ${dataRoot} to go away`);
+}
+
 /** 一条 ACP 连接的另一头：把子进程的 stdout/stdin 折成 SDK 那条 `Stream` */
 function stdioStream(acp: ChildProcess): Stream {
   const stdin = acp.stdin;
@@ -267,16 +287,14 @@ function stdioStream(acp: ChildProcess): Stream {
 }
 
 /**
- * 起一套现场：假模型 → 临时数据根 → 一台 `serve` 把模型播种进去 → 把它收掉 → 真 `acp` 子进程
- * → 客户端打完 `initialize`。
+ * 起一套现场：假模型 → 临时数据根 → `agents-host serve` 把那一台 App 拉起来并播种模型 → 真 `acp`
+ * 子进程接上去 → 客户端打完 `initialize`。
  *
- * 为什么播种要另起一台：模型与设置是库里的实体，而 `models.*` / `settings.set` 那几条过程要连上一条
- * 出口才调得到（这一套用例里就是 ws 那一条）。那台 `serve` 起来之后会把本机令牌写进
- * `<数据根>/v2/run/token`（`credential/local.ts`），这一条读的就是那一串。
+ * 这一套里只有**一台 App**（一份数据根上只台）：`serve` 是启动器（拉起 App、报一句就退），`acp` 也是
+ * 启动器（撞上已开的那台 App，把自己那根 stdio 接到它的一道口子上，`acp.attach` / `acp.frame`）——
+ * 播种走的是同一台 App 的 ws 那一边，三条用例本身走的是它上面那几条 ACP 连接。
  *
- * 为什么播种完就把它收掉：`acp` 子进程自己就是一台 App，与那台 `serve` 是两台写同一份库的 App，而
- * 这一套用例要验的是 ACP 出口，不应该顺带押上那件事。收它用的是 `SIGTERM`，因为它走自己的收尾
- * 才会清发现文件、把 WAL 合回主库，后面那一台 App 于是打开到一份干净的库。
+ * 那一台 App 直到 `Stack.close()` 才收（`agents-host stop`）：它不随启动器退场，也不随 `acp` 进程被杀。
  */
 async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]): Promise<Stack> {
   const dataRoot = await mkdtemp(join(tmpdir(), "aiz-acp-"));
@@ -292,7 +310,7 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
   const host = run(process.execPath, [HOST_CLI, "serve", "--ai-zen-dir", dataRoot, "--port", "0"], {
     cwd: REPO_ROOT,
   });
-  await host.waitFor(/listening on ws:\/\//);
+  await host.waitFor(/serving at ws:\/\//);
   const discovered = JSON.parse(await readFile(paths.hostFile, "utf-8")) as { url: string };
   const token = (await readFile(paths.tokenFile, "utf-8")).trim();
   const seeding = await connectHostApi(discovered.url, { token });
@@ -303,10 +321,7 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
     await seeding.close();
   }
 
-  // 播种那一台宿主收掉：`acp` 子进程自己是一台 App，两条出口各自一个进程，不同时写同一份库
-  await host.stop("SIGTERM");
-
-  // `acp` 这一支自己做一台 App（`assemble` → `app.start()`），stdio 上只能说 ACP 帧
+  // `acp` 这一支不造 App：它把自己那根 stdio 接到上面那台 App 的一道口子上（`acp.attach` / `acp.frame`）
   const acp = run(process.execPath, [HOST_CLI, "acp", "--ai-zen-dir", dataRoot], {
     cwd: REPO_ROOT,
     acp: true,
@@ -341,6 +356,8 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
       if (at >= 0) open.splice(at, 1);
       connection.close();
       await acp.stop();
+      // 那一台 App 不随启动器走：收它走它自己的路（`stop` → `host.shutdown`），等它清完再删数据根
+      await stopApp(dataRoot);
       await fake.close();
       await rm(dataRoot, { recursive: true, force: true });
     },

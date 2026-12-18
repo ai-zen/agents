@@ -39,12 +39,9 @@ import {
   trpcServe,
   upgrades,
   wsServe,
-  type TrpcServe,
 } from "@ai-zen/agents-sdk";
-import { acpExit, processStdio, type AcpExit } from "@ai-zen/agents-sdk/acp";
-import { hostVersion } from "@ai-zen/agents-sdk/host";
-import { startRelayLink } from "./relay/RelayLink.js";
-import { runHostCli, type ExitSelection } from "./cli.js";
+import { acpExit } from "@ai-zen/agents-sdk/acp";
+import { runHostCli } from "./cli.js";
 
 /**
  * 这一台装哪些插件，按优先级从弱到强排（`TRD.md` §12：插件清单是产品决定）。
@@ -100,7 +97,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
    * `seed` 是这一台的出厂清单（`TRD.md §12` 的默认实现）：SDK 导出的那一份，首启播种与「恢复出厂」
    * 两条路读的都是它。装配方不交这一格，根根本造不出来（`AppDeps.seed` 必给）。
    */
-  assemble: ({ paths, versions, launcher, exit, requestExit, requestShutdown }) => {
+  assemble: ({ paths, versions, launcher, host, port, relay, requestExit, requestShutdown }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
       store,
@@ -115,79 +112,15 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       fetch: globalFetch,
       serve: wsServe(),
     });
-    // 装插件是这一台的装配步骤（`App` 一个插件都不装）：清单那几颗一律装，两颗出口也一律装
-    // —— 装配不因这一趟开哪扇门而变，变的是 `doorOf` 那一步
+    // 装插件是这一台的装配步骤（`App` 一个插件都不装）：清单那几颗一律装
     for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
     // 两颗出口（`app.acp` 与 `app.trpc`）是这颗根自己持有的：它俩不登记来源也不给别的插件 `provide`，
-    // 因此排在哪里都不改上面那一串的次序；而哪一扇门这一趟开，是 `AssembleAt.exit` 的事
+    // 因此排在哪里都不改上面那一串的次序
     app.install(acpExit());
-    app.install(trpcServe());
-    // 升级那一颗只在 `serve` 那一趟装：它要的 `host.upgrade` 只在 ws 那一条线上有人叫，而 `acp` 那一趟
-    // 的编辑器发不出这一条（`TRD.md` §17.2 那一列）。它也是插件而不是清单里的一格，因为它吃的是这一个
-    // 进程的退出能力（`requestExit`）
-    if (exit.kind === "serve") app.install(upgrades({ requestExit }));
-    return { app, closeStore: () => store.close(), openDoor: doorOf(app, exit, requestShutdown) };
+    // ws 那个口子由 App 自己开（`TrpcServe.start`，`App.start()` 的最后一步）：监听地址、端口、中转与
+    // 退出能力只有启动这一台 App 的那一侧说得出来
+    app.install(trpcServe({ host, port, relay, requestShutdown }));
+    app.install(upgrades({ requestExit }));
+    return { app, closeStore: () => store.close() };
   },
 });
-
-/**
- * 这一趟开的那扇门（`AssembleAt.exit` 说的那一个）。
- *
- * 两根门各是这一步的一个分岔：`serve` 那一趟开 ws 门（监听地址、端口、中转那三格只有命令行说得出来，
- * 因此从 `exit` 上取），`acp` 那一趟开 stdio 门（在这根 stdio 上接一条 ACP 连接，对端关掉 stdin 时
- * 交回）。`token` 那一趟不装配根，因此不在这里。
- *
- * 为什么门不在 `App.start()` 那一拍就开：那一步会把这颗根上每一个挂着的服务都叫一遍
- * （`app/Modules.ts` 的 `Modules.start`）—— 两颗出口都持有的话，`acp` 那一趟会顺带占一个端口、写一份
- * 发现文件，`serve` 那一趟会顺带读起 stdio 上的 ACP 帧。
- */
-function doorOf(app: App, exit: ExitSelection, requestShutdown: () => void): () => Promise<void> {
-  if (exit.kind === "serve") {
-    const relay = exit.relay;
-    return async () => {
-      await trpcOf(app).listen({
-        host: exit.host,
-        port: exit.port,
-        requestShutdown,
-        ...(relay === undefined
-          ? {}
-          : {
-              relay: (accept, log) =>
-                startRelayLink({
-                  url: relay.url,
-                  hostId: relay.hostId,
-                  hostKey: relay.hostKey,
-                  hostVersion: hostVersion(),
-                  accept,
-                  log,
-                }),
-            }),
-      });
-    };
-  }
-  if (exit.kind === "acp") {
-    return async () => {
-      await acpOf(app).attach(processStdio()).closed;
-    };
-  }
-  // 两支各一格都排完了：走到这里就是有人给 `ExitSelection` 添了第三支而没在这里给它一把门
-  throw new Error("Cannot open a door: this exit selection has no door here");
-}
-
-/** 根上那一格 ws 出口；装配里没装它是这一层把自己装错了（这一份装配装的，取不到就当场抛） */
-function trpcOf(app: App): TrpcServe {
-  const service = app.module<TrpcServe>("trpc");
-  if (service === undefined) {
-    throw new Error('Cannot open the ws door: this app holds no tRPC exit (app.trpc)');
-  }
-  return service;
-}
-
-/** 根上那一格 stdio 出口；同样，取不到就是这一份装配把自己装错了 */
-function acpOf(app: App): AcpExit {
-  const service = app.module<AcpExit>("acp");
-  if (service === undefined) {
-    throw new Error('Cannot open the stdio door: this app holds no ACP exit (app.acp)');
-  }
-  return service;
-}

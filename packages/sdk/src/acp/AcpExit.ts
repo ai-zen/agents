@@ -15,14 +15,14 @@
  * 两条 stdio 纪律（`TRD.md` §17.1）：stdout 上只有 ACP 帧，日志一律走 stderr（`app.log`）；因此这一层
  * 一个字节都不往 stdout 写，写帧的去处由 {@link AcpStdio} 交进来。
  */
-import { Readable } from "node:stream";
-
 import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 
 import type { App } from "../app/App.js";
 import type { Plugin } from "../app/Plugin.js";
 import { hostDispatchOf } from "../link/dispatch.js";
+import { HostError } from "../link/hostError.js";
 import { AcpAgent } from "./agent.js";
+import { Remote } from "./Remote.js";
 
 /** 这一出口的两头：默认是 `process.stdin` 与 `process.stdout`，用例可以换一对内存流省掉一次真 spawn */
 export interface AcpStdio {
@@ -38,6 +38,8 @@ export interface AcpStdio {
 /** 一条 ACP 连接：`closed` 在它收场时解开（对端关掉 stdin，或者这一端把它拆了） */
 export interface AcpConnection {
   readonly closed: Promise<void>;
+  /** 拆这一条：只拆它自己，别的连接与这台 App 都不动 */
+  close(): Promise<void>;
 }
 
 /**
@@ -49,6 +51,8 @@ export interface AcpConnection {
  */
 export class AcpExit {
   private readonly connections = new Set<Connection>();
+  /** 线上那几条（`openRemote` 开的那几道口子），按连接 id —— `acp.frame` 凭它把一帧送进去 */
+  private readonly remote = new Map<string, Remote>();
   private closed = false;
 
   constructor(private readonly app: App) {}
@@ -64,17 +68,51 @@ export class AcpExit {
    * 叫 `App.stop()` 的那一侧也等不到它。
    */
   attach(io: AcpStdio): AcpConnection {
-    if (this.closed) {
-      throw new Error("Cannot attach an ACP connection: this exit is already closed with the app");
+    return this.connect(io);
+  }
+
+  /**
+   * 给线上开一道口子（`acp.attach` 那一格）：编辑器那一头在另一个进程里，帧经两条过程进出
+   * （见 `./Remote.js`）。
+   *
+   * 它与 `attach` 开的那一条是同一种连接 —— 交回的是同一个 `AcpConnection`，仍归这一台出口收尾。
+   *
+   * 这里会出什么错：同一串 `connectionId` 已经在开时抛 —— 两处抢同一串会把彼此的帧喂混。
+   */
+  openRemote(connectionId: string): Remote {
+    if (this.remote.has(connectionId)) {
+      throw new HostError(
+        "invalid-params",
+        "acp-connection-taken",
+        `这台 App 上已经有一条 ACP 连接叫「${connectionId}」：换一串 id 再连`,
+      );
     }
-    const connection = new Connection(this.app, io);
-    this.connections.add(connection);
-    // 一条连接自己收场（对端关掉 stdin）就从这一格里出去：留着它，收尾那一趟会去拆一条已经结束的连接
+    const remote = new Remote((io) => this.connect(io));
+    this.remote.set(connectionId, remote);
+    // 这一条收场（对端断了、或者 App 收了尾）就把那一串 id 腾出来：那之后同一个 id 再挂上来是一条新
+    // 连接，而 `acp.frame` 打那个 id 拿到的是它而不是一个已经完事的
     const forget = (): void => {
-      this.connections.delete(connection);
+      this.remote.delete(connectionId);
     };
-    void connection.closed.then(forget, forget);
-    return connection;
+    void remote.closed.then(forget, forget);
+    return remote;
+  }
+
+  /**
+   * 把编辑器发来的一帧喂给那一条线上连接（`acp.frame` 那一格）。
+   *
+   * 这里会出什么错：这个 id 上没有连接时抛 `not-found` —— 订阅还没到、或者那一条已经收场了。
+   */
+  deliverRemote(connectionId: string, frame: string): void {
+    const remote = this.remote.get(connectionId);
+    if (remote === undefined) {
+      throw new HostError(
+        "not-found",
+        "acp-connection-missing",
+        `这台 App 上没有叫「${connectionId}」的 ACP 连接：那一条已经收场，或者 acp.attach 还没挂上来`,
+      );
+    }
+    remote.deliver(frame);
   }
 
   /**
@@ -86,6 +124,21 @@ export class AcpExit {
   async close(): Promise<void> {
     this.closed = true;
     await Promise.all([...this.connections].map((one) => one.close()));
+  }
+
+  /** 一条新连接：只建它、把它记进收尾那一格（`openRemote` 与 `attach` 共用这一处） */
+  private connect(io: AcpStdio): Connection {
+    if (this.closed) {
+      throw new Error("Cannot attach an ACP connection: this exit is already closed with the app");
+    }
+    const connection = new Connection(this.app, io);
+    this.connections.add(connection);
+    // 一条连接自己收场（对端关掉 stdin）就从这一格里出去：留着它，收尾那一趟会去拆一条已经结束的连接
+    const forget = (): void => {
+      this.connections.delete(connection);
+    };
+    void connection.closed.then(forget, forget);
+    return connection;
   }
 }
 
@@ -127,27 +180,16 @@ class Connection implements AcpConnection {
 /**
  * 这一颗插件：`app.acp` 与 ACP 出口一起装上、一起消失。
  *
- * 它不注册任何过程（`app.routes.register` 一格都不用它）：ACP 是把已有的过程折成另一套协议说，没有
- * 哪一条过程只属于它。
+ * 它不注册任何过程（表上那两条 `acp.attach` / `acp.frame` 在核心表上，`acp/procedures.ts`）：ACP 是把
+ * 已有的过程折成另一套协议说，没有哪一条过程只属于它。
  */
 export function acpExit(): Plugin {
   return {
     id: "acp",
     install(app: App): void {
       app.provide("acp", () => new AcpExit(app));
-      // `install` 只做登记（`App.ts` 的 install 那一段）：接哪一条 stdio 由 `AcpExit.attach()` 说了算，
+      // `install` 只做登记（`App.ts` 的 install 那一段）：接哪一条连接由 `AcpExit.attach()` 说了算，
       // 因为在那之前 `App.start()` 还没把设置、配置与定义读进来
     },
-  };
-}
-
-/** 这一根进程的那一对 stdio：`process.stdout` 写帧、`process.stdin` 读帧 */
-export function processStdio(): AcpStdio {
-  return {
-    write: (chunk) =>
-      new Promise<void>((flushed) => {
-        process.stdout.write(chunk, () => flushed());
-      }),
-    read: Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>,
   };
 }

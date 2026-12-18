@@ -154,3 +154,42 @@ describe("app.acp：一根 App 上的几条 stdio 连接", () => {
     );
   });
 });
+
+describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的那一道）", () => {
+  it("一帧进、一帧出；认不出的 id 是 not-found，同一串 id 开两次是 invalid-params", async () => {
+    const { app } = await started();
+    const exit = app.module<AcpExit>("acp");
+    if (exit === undefined) throw new Error("这根根上没有 app.acp：用例装的那一颗不见了");
+
+    const remote = exit.openRemote("tunnel-one");
+    remote.deliver(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: PROTOCOL_VERSION,
+          info: { name: "acp-tunnel", version: "0.0.0" },
+        },
+      }),
+    );
+    const answer = await firstFrame(remote.frames());
+    // 回来的就是 ACP 那一帧：`id` 对得上，版本号取自这台 App
+    expect(answer).toContain('"id":1');
+    expect(answer).toContain(app.versions.host);
+
+    expect(() => exit.openRemote("tunnel-one")).toThrow(/已经有一条 ACP 连接叫/);
+    expect(() => exit.deliverRemote("tunnel-none", "{}")).toThrow(
+      /没有叫「tunnel-none」的 ACP 连接/,
+    );
+
+    await app.stop();
+    await remote.closed;
+  });
+});
+
+/** 那一条连接上的第一帧（拿到就收手：后面还有没有、什么时候来，这一条用例不问） */
+async function firstFrame(frames: AsyncIterable<string>): Promise<string> {
+  for await (const frame of frames) return frame;
+  throw new Error("这一条连接上一帧都没有就收场了");
+}

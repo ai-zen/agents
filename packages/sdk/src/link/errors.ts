@@ -32,6 +32,7 @@ import type { HostErrorCategory } from "./hostError.js";
  */
 export const HOST_ERROR_CODES = {
   // ---- invalid-params：这一次请求本身不成立（值不对、引用指不到、形状不允许） ----
+  "acp-connection-taken": "invalid-params",
   "agent-exists": "invalid-params",
   "agent-id-immutable": "invalid-params",
   "agent-id-invalid": "invalid-params",
@@ -77,6 +78,7 @@ export const HOST_ERROR_CODES = {
   "version-invalid": "invalid-params",
 
   // ---- not-found：点名的那一样东西不存在 ----
+  "acp-connection-missing": "not-found",
   /** 表里是「要改 / 要删的那条定义不在了」；模型解析那一级读不到定义时是 `invalid-params`（{@link SECOND_CATEGORY_OF}） */
   "agent-missing": "not-found",
   "agent-not-in-catalog": "not-found",
@@ -106,6 +108,7 @@ export const HOST_ERROR_CODES = {
   unauthorized: "auth",
 
   // ---- unsupported：这台宿主没有这一面，或者这一处不由宿主写 ----
+  "acp-missing": "unsupported",
   "handoff-no-write-tool": "unsupported",
   "lifecycle-missing": "unsupported",
   "mcp-layer-not-writable": "unsupported",

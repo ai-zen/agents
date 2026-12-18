@@ -1,17 +1,21 @@
 /**
- * 宿主的命令行：六个子命令、数据根与端口的解析、起服务、信号、收尾。
+ * 宿主那一层的命令行：几个子命令、数据根与端口的解析、拉起 App、信号、收尾。
  *
- * 这一层在宿主包里，因为它是**这一台产品的命令行**：用法串、子命令分派、旗标解析、退出码都是产品
- * 对外的样子。业务与默认实现那一侧在 SDK（`@ai-zen/agents-sdk/host` 的数据根、版本、pin 与停机次序，
- * `@ai-zen/agents-sdk` 的根与会话，以及成为插件的那两颗出口）：换一个产品（另一套装法、另一组缺省值）
- * 走的还是同一串子命令与同一条收尾路。产品那一侧只剩一件它说得出来的事 —— 这一台的根怎么装配
- * （哪一份库、哪一份字节、哪一份配置、哪个缺省模型，以及这一趟装哪一颗出口），由
- * {@link HostCliDeps.assemble} 交进来，实现在同包的 `index.ts`。
+ * 这一层面对的是两样东西：**这一台 App**（后台服务，一份数据根上只一台）与**一次性的命令**（启动器、
+ * 客户端）。除了 `app` 那一支（App 本体，由别的子命令 spawn 起来）与 `token`（只开那份库），其余每一支
+ * 都是同一串：「确保 App 在跑」→ 干这一条命令的活 → 退。前台被杀不带走 App。
+ *
+ * 业务与默认实现那一侧在 SDK（`@ai-zen/agents-sdk/host` 的数据根、版本、pin 与停机次序，
+ * `@ai-zen/agents-sdk` 的根与会话，以及成为插件的那两颗出口）：产品那一侧只剩一件它说得出来的事 ——
+ * 这一台的根怎么装（哪一份库、哪一份字节、哪一份配置、哪个缺省模型），由 {@link HostCliDeps.assemble}
+ * 交进来，实现在同包的 `index.ts`。
  *
  * 这里会出什么错：把「装配根」也搬进来，命令行就得知道产品用的是 sqlite 还是别的、字节落在哪个目录 ——
  * 那是 `index.ts` 的决定，搬过来之后两边只能靠猜。
  */
 import { sendToSession } from "./send/send.js";
+import { ensureApp, runningApp } from "./app/ensure.js";
+import { pipeAcp } from "./acp/pipe.js";
 import {
   Credentials,
   LOOPBACK_ADDRESS,
@@ -19,6 +23,7 @@ import {
   systemClock,
   type App,
   type CredentialRow,
+  type RelayDial,
 } from "@ai-zen/agents-sdk";
 import {
   hostVersion,
@@ -28,7 +33,9 @@ import {
   type HostPaths,
   type Versions,
 } from "@ai-zen/agents-sdk/host";
-import { relayDialOf, type RelayDial } from "./relay/dial.js";
+import { connectHostApi, localToken } from "@ai-zen/agents-sdk/server-client";
+import { relayDialOf, type RelayDial as RelayTarget } from "./relay/dial.js";
+import { startRelayLink } from "./relay/RelayLink.js";
 import { UsageError } from "./usage.js";
 
 /** `--public` 的地址：所有网卡。
@@ -39,12 +46,20 @@ import { UsageError } from "./usage.js";
 const PUBLIC = "0.0.0.0";
 /** 缺省端口：本机实例一直在这里，客户端不问也能找到 */
 const DEFAULT_PORT = 8790;
+/**
+ * 不带端口旗标的那几条命令（`acp` / `send` / `stop`）拉起 App 时给它的那一格。
+ *
+ * 给 `0` 而不是缺省那个数：端口是写进发现文件的，客户端（包括本仓的其它命令）靠那一份找它，所以
+ * 固定端口只是个偏好 —— 而本机上固定那份很容易被另一份数据根上的 App 占了。
+ */
+const SPAWN_FLAGS: readonly string[] = ["--port", "0"];
 
 const USAGE = `usage: agents-host <command> [options]
 
 commands:
-  serve      run the host until it is told to stop
-  send       deliver one message to a session of the host of this data root
+  serve      make sure the app of this data root is running
+  stop       shut the app of this data root down
+  send       deliver one message to a session of the app of this data root
   acp        speak ACP on stdio, on the app of this data root
   token      manage access tokens
   version    print the host version
@@ -59,6 +74,10 @@ options of serve:
   --relay <url>        dial this relay and register under the relay id; wss:// (ws:// only to loopback)
   --relay-id <id>      relay id to register under; defaults to <ai-zen-dir>/v2/run/relay-id, minted once
   --relay-key <key>    pre-shared relay key; defaults to reading <ai-zen-dir>/v2/run/relay.key
+  --help               print this message
+
+options of stop:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
   --help               print this message
 
 options of send:
@@ -109,9 +128,10 @@ interface ServeOptions {
 }
 
 /**
- * 两个子命令共用的选项。`--ai-zen-dir` 决定它们说的是不是同一份库、同一份发现文件；
- * 监听地址与端口只有 `serve` 有，`acp` 拿到一台宿主之后按发现文件上的地址连，自己不绑端口。
- * `--public` 与 `--host` 同时给是一次用法错：两个都在定同一件事，按其中一个跑都是猜用户的意思。
+ * 三个子命令（`serve` / `app` / `acp`）共用的选项。`--ai-zen-dir` 决定它们说的是不是同一份库、同一份
+ * 发现文件；监听地址与端口只有 `serve` 与 `app` 有，`acp` 拿到一台 App 之后按发现文件上的地址连，
+ * 自己不绑端口。`--public` 与 `--host` 同时给是一次用法错：两个都在定同一件事，按其中一个跑都是猜
+ * 用户的意思。
  */
 function parseOptions(options: readonly string[], acceptListen: boolean): ServeOptions {
   let dataRoot = resolveDataRoot();
@@ -434,6 +454,8 @@ function parseSendCommand(words: readonly string[]): SendCommand {
  * 丢掉一半。
  */
 async function runSend(command: SendCommand): Promise<number> {
+  // `send` 先确定那一台 App 在跑（它可能不在：没人起过），再投；投不进去的那一句在 `sendToSession` 那一层
+  await ensureApp(command.dataRoot, SPAWN_FLAGS);
   const outcome = await sendToSession(command);
   if (!outcome.ok) {
     writeStderr(outcome.sentence);
@@ -467,7 +489,13 @@ export interface HostCliDeps {
   readonly assemble: (at: AssembleAt) => AssembledApp | Promise<AssembledApp>;
 }
 
-/** 装配根的现场：数据根下那几个位置、这一份构建自报的三个版本号、往日志写一行 */
+/**
+ * 装配根的现场：数据根下那几个位置、这一份构建自报的三个版本号、往日志写一行，以及**这一台 App 的
+ * 那个口子要的几格**（监听地址、端口、中转、两个进程能力）。
+ *
+ * 没有「这一趟开哪一扇门」那一格：一份数据根上只有一台 App，它自己开 ws 那个口子（`TrpcServe.start`），
+ * 而 ACP 那个口子不预先开 —— 谁 `acp.attach` 就在它上面开一条。
+ */
 export interface AssembleAt {
   readonly paths: HostPaths;
   readonly versions: Versions;
@@ -477,49 +505,27 @@ export interface AssembleAt {
    * `host.initialize` 的 `launcher` 那一格报的就是它；不声明就是 `false`。
    */
   readonly launcher: boolean;
-  /**
-   * 这一趟开哪一扇门。
-   *
-   * 两颗出口（`app.trpc` 与 `app.acp`）是装配那一侧一律装上的，这一格不决定根上有没有它们，只决定
-   * 这一趟把哪一扇门打开 —— 命令层只说得清这一趟是哪一个子命令。
-   */
-  readonly exit: ExitSelection;
+  /** 监听地址（`--host` / `--public` 的解析结果） */
+  readonly host: string;
+  /** 监听端口（`--port` 的解析结果；`0` 表示由系统挑一个） */
+  readonly port: number;
+  /** 中转那一路（`--relay*` 归一之后再接成拨号那一格）；本机那一档是 `undefined` */
+  readonly relay: RelayDial | undefined;
   /**
    * `upgrades` 那一颗要的进程能力：模块只说「请以这个码退」（75），而 `process.exit` 只有这个进程做得到。
-   * 只有 `serve` 那一趟装了那一颗，另外两支拿到这一格也不会叫它。
    */
   readonly requestExit: (code: number) => void;
   /**
    * `host.shutdown` 那一条过程要的进程能力：那一条只说「请把这台宿主关掉」，而收尾与退出只有这个进程
-   * 做得到（`serve` 那一趟的 ws 出口把它接在自己的 `handlers` 上）。
+   * 做得到（ws 出口把它接在自己的 `handlers` 上）。
    */
   readonly requestShutdown: () => void;
 }
 
-/**
- * 这一趟开哪一扇门。两支各一格：`serve` 那一趟开 ws 门（监听地址、端口、中转那三格只有命令行说得出来），
- * `acp` 那一趟开 stdio 门（一格选项都不需要）。`token` 那一趟不装配根，因此没有这一格。
- */
-export type ExitSelection =
-  | {
-      readonly kind: "serve";
-      readonly host: string;
-      readonly port: number;
-      /** 中转那一路（`--relay*` 归一的产物）；本机那一档是 `undefined` */
-      readonly relay: RelayDial | undefined;
-    }
-  | { readonly kind: "acp" };
-
-/** 装好的根，外加关它那一下与开这一趟那扇门那一下 */
+/** 装好的根，外加关它那一下：收尾最后一步关的必须是装配时开的那个库 */
 export interface AssembledApp {
   readonly app: App;
   readonly closeStore: () => void;
-  /**
-   * 把这一趟的门打开（`TRD.md` §17.1）：`serve` 那一趟是「绑上监听就交回」，`acp` 那一趟是「接上 stdio、
-   * 对端关掉 stdin 时交回」。门开不开、开哪一扇由装配那一侧按 `exit` 定 —— 两颗出口的插件与它们的
-   * 服务是这颗根自己持有的，与这一趟开哪一扇门无关。
-   */
-  readonly openDoor: () => Promise<void>;
 }
 
 /**
@@ -578,33 +584,32 @@ function lifetimeOf(): Lifetime {
 }
 
 /**
- * 起来一台宿主，一直服务到收到一次中断信号。
+ * 这一台数据根上的 App 本体：它自己开 ws 那个口子（`app.trpc.start`：绑端口、写发现文件、交令牌、打五行），
+ * 一直服务到收到一次中断信号或者有人叫它关（`host.shutdown`）。
  *
- * 这一层只做「起、开门、等、停」：监听与发现文件不由它开 —— 这颗根上装着两颗出口（`app.trpc` 与
- * `app.acp`），这一趟开哪一扇门由 `exit` 说了算，而把门打开的那一步在装配那一侧（`AssembledApp.openDoor`）。
- *
- * 「这一份数据根上已经有宿主在服务了」不在这里判：那一句话与「同一个进程里第二台」是同一把锁
- * （`app/AppLock.ts`），判据只有一处 —— 装配那一趟 `new App` 抢不到那把锁就当场抛。
+ * 它不是启动器那一支：别的子命令把它 spawn 起来（detached、自成一个进程组、stdio 不继承它们），
+ * 日志落在 `<数据根>/v2/logs/app.log`。前台被杀不带走它，所以这一支里没有「跟启动器一同进退」那一条路。
  */
-async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> {
+async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number> {
   const paths = pathsFor(options.dataRoot);
   // 用法错先于一切（与别的旗标同一个口径：拼错了当场退 2，不先占端口也不先读发现文件）
   const relay = relayDialOf(options, paths);
 
   const lifetime = lifetimeOf();
-  const { app, closeStore, openDoor } = await deps.assemble({
+  const { app, closeStore } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
     launcher: options.launcher,
-    exit: { kind: "serve", host: options.host, port: options.port, relay },
+    host: options.host,
+    port: options.port,
+    relay: relay === undefined ? undefined : relayLinkOf(relay, paths),
     requestExit: lifetime.requestExit,
     requestShutdown: lifetime.requestShutdown,
   });
   lifetime.attach(app, closeStore);
   try {
     await app.start();
-    await openDoor();
     await waitForSignal();
   } finally {
     await lifetime.stop();
@@ -613,30 +618,99 @@ async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> 
 }
 
 /**
- * `acp` 那一支：同样的 `assemble` 与 `start`，只是这一趟开的是 stdio 那扇门（`openDoor`），而它等的是
- * 「对端关掉 stdin」而不是一个中断信号。
+ * `serve`：确保这一份数据根上的 App 在跑。
  *
- * 这一支不自己装根 —— 两颗出口是装配那一侧一律装上的，这一层只把这一趟那一扇门打开。
+ * 它**不再前台常驻**：本就在跑就报一句 `nothing to do`（退 0），不在就拉起一台、等它把发现文件写出来，
+ * 然后报它的地址与日志在哪儿（启动五行在 App 自己那份日志里）。
+ *
+ * 为什么把监听地址与端口转给 App：那几格只有这一条命令说得出来（`--port 0` 这种）。它们照原样进
+ * App 的命令行，这一层不自己绑端口。
  */
-async function runAcpExit(dataRoot: string, deps: HostCliDeps): Promise<number> {
-  const paths = pathsFor(dataRoot);
-  const lifetime = lifetimeOf();
-  const { app, closeStore, openDoor } = await deps.assemble({
-    paths,
-    versions: hostVersions(),
-    log: writeStderr,
-    launcher: false,
-    exit: { kind: "acp" },
-    requestExit: lifetime.requestExit,
-    requestShutdown: lifetime.requestShutdown,
-  });
-  lifetime.attach(app, closeStore);
-  try {
-    await app.start();
-    await openDoor();
-  } finally {
-    await lifetime.stop();
+async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> {
+  // 用法错先于一切（与别的旗标同一个口径：拼错了当场退 2，不拉起任何东西）
+  relayDialOf(options, pathsFor(options.dataRoot));
+  const ensured = await ensureApp(options.dataRoot, appFlagsOf(options));
+  if (ensured.started) {
+    writeStderr(`serving at ${ensured.url} (pid ${ensured.pid}, data root ${options.dataRoot})`);
+    writeStderr(`logs: ${ensured.logFile}`);
+    return 0;
   }
+  writeStderr(
+    `already serving at ${ensured.url} (pid ${ensured.pid}, data root: ${options.dataRoot}): nothing to do`,
+  );
+  return 0;
+}
+
+/**
+ * 把一条命令手里那几格转给 App（它自己那一串参数）：命令行旗标怎么拼，App 那一支就怎么读。
+ *
+ * 端口那一格在用户没给时转的是 `0`：端口写进发现文件，客户端（包括本仓的其它命令）靠那一份找它，
+ * 所以固定端口只是个偏好 —— 而本机上固定那份很容易被另一份数据根上的 App 占了。
+ */
+function appFlagsOf(options: ServeOptions): string[] {
+  const flags = ["--host", options.host, "--port", String(options.port)];
+  if (options.host === PUBLIC) flags.push("--public");
+  if (options.launcher) flags.push("--launcher");
+  if (options.relay !== undefined) flags.push("--relay", options.relay);
+  if (options.relayId !== undefined) flags.push("--relay-id", options.relayId);
+  if (options.relayKey !== undefined) flags.push("--relay-key", options.relayKey);
+  return flags;
+}
+
+/** 中转那一路：归一好的那三格接成插件要的那一格函数（拨号正文在 `relay/RelayLink.ts`） */
+function relayLinkOf(relay: RelayTarget, paths: HostPaths): RelayDial {
+  return (accept, log) =>
+    startRelayLink({
+      url: relay.url,
+      hostId: relay.hostId,
+      hostKey: relay.hostKey,
+      hostVersion: hostVersion(),
+      accept,
+      log,
+    });
+}
+
+/**
+ * `acp`：确保 App 在跑，再把这一根 stdio 上的 ACP 帧原样接到它上面那道口子上（`acp.attach` / `acp.frame`）。
+ *
+ * 这一支**不造 App**：一份数据根上只许一台，编辑器开两个就是同一台 App 上的两条连接（一条收场只拆
+ * 它自己）。前台被杀只带走这一根管子，App 与别的连接照旧在。
+ */
+async function runAcpExit(dataRoot: string): Promise<number> {
+  const app = await ensureApp(dataRoot, SPAWN_FLAGS);
+  const outcome = await pipeAcp({ dataRoot, url: app.url });
+  if (!outcome.ok) {
+    writeStderr(outcome.sentence);
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * `stop`：把这台 App 关掉（`host.shutdown`），等它自己收尾 —— 发现文件与锁都归它清。
+ *
+ * 不在跑就没有什么要关的：这一句不是错，退 0。而这里**不拉起一台来关它**：那正是「为了停而先起」的
+ * 荒谬事。
+ */
+async function runStop(dataRoot: string): Promise<number> {
+  const running = await runningApp(dataRoot);
+  if (running === undefined) {
+    writeStderr(`no app is running on this data root (${dataRoot}): nothing to stop`);
+    return 0;
+  }
+  const paths = pathsFor(dataRoot);
+  const token = localToken(paths.tokenFile);
+  if (token === "") {
+    writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
+    return 1;
+  }
+  const connected = await connectHostApi(running.url, { token });
+  try {
+    await connected.api["host.shutdown"].mutate();
+  } finally {
+    await connected.close();
+  }
+  writeStderr(`stopped the app at ${running.url} (pid ${running.pid})`);
   return 0;
 }
 
@@ -660,8 +734,8 @@ function helpAsked(argv: readonly string[]): boolean {
 /**
  * 跑一条命令行，交回退出码（调用方把它交给 `process.exitCode`）。
  *
- * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层，`assemble` 用在 `serve` 与 `acp` 那
- * 两支上 —— `version` 、`token` 与 `send` 都不装根（`send` 连的是已经起来的那一台，`token` 只开那份库）。
+ * `argv` 是 `process.argv.slice(2)`：解析、分派、认用法错都在这一层。`assemble` 只用在 `app` 那一支上
+ * （App 本体）：其余每一条命令要么拉起那台 App、要么连上去，而 `token` 只开那份库。
  *
  * 这里会出什么错：用法错（参数认不出、端口不是数字、`revoke` 缺 id）与运行期失败必须分得开 ——
  * 前者回 2 并打用法，后者回 1 并把栈打出来。混成一个码，脚本就只能靠句子猜是哪一种。
@@ -674,8 +748,10 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
 
   try {
     const { command, options } = splitCommand(argv);
+    if (command === "app") return await runApp(parseOptions(options, true), deps);
     if (command === "serve") return await serve(parseOptions(options, true), deps);
-    if (command === "acp") return await runAcpExit(parseOptions(options, false).dataRoot, deps);
+    if (command === "stop") return await runStop(parseOptions(options, false).dataRoot);
+    if (command === "acp") return await runAcpExit(parseOptions(options, false).dataRoot);
     if (command === "send") return await runSend(parseSendCommand(options));
     if (command === "version") return await printVersion();
     if (command === "token") return await runToken(parseTokenCommand(options));

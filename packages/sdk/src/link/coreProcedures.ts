@@ -49,11 +49,18 @@
  * 再往后是插件那一对：`plugins.list` / `plugins.setEnabled`（`plugin/procedures.ts`）—— 用户插件的发现
  * 与启停（§6.6）。这一次同样只是表上多了两个名字，已有那几条的入参与出参一格没动。
  *
+ * 再往后是 ACP 那道口子的两条：`acp.attach`（订阅）与 `acp.frame`（改）（`acp/procedures.ts`）。它们不在
+ * `acp` 那一模块的过程表上，而在这张表上：编辑器那一头在另一个进程里，而那一台 App 已经开着 —— 这两条
+ * 就是「把一对 stdio 架到线上」的那一格，谁都能调、不因模块装不装而不存在（不论此刻有没有 ACP 出口，
+ * 这两条都在：名字在表上，没那一颗就是 `unsupported` / `acp-missing`，与 `host.shutdown` 同一口径）。
+ * 这一次同样只是表上多了两个名字，已有那几条的入参与出参一格没动。
+ *
  * 这里会出什么错：同一个名字的入参被改窄，客户端不会报错，它只是有一格从此永远传不进来。
  */
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
+import { acpHandlers, acpProcedures } from "../acp/procedures.js";
 import { assetHandlers, assetProcedures } from "../asset/procedures.js";
 import { definitionHandlers, definitionProcedures } from "../definition/procedures.js";
 import { dimensionSchema } from "../definition/Permissions.js";
@@ -157,6 +164,7 @@ export const coreProcedures = {
   ...formProcedures,
   ...pluginsProcedures,
   ...hostProcedures,
+  ...acpProcedures,
 } as const;
 
 export type CoreProcedures = typeof coreProcedures;
@@ -252,5 +260,6 @@ export function coreHandlers(app: App): HandlersOf<CoreProcedures> {
     ...formHandlers(app),
     ...pluginsHandlers(app),
     ...hostHandlers(app),
+    ...acpHandlers(app),
   } satisfies HandlersOf<CoreProcedures>;
 }

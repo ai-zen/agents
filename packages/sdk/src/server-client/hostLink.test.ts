@@ -284,15 +284,19 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
       process.kill(first.info.pid, "SIGKILL");
       await new Promise((resolve) => setTimeout(resolve, REVIVE_AFTER_MS));
       const revived = startOn(paths, port);
-      const revivedPid = await waitFor(() => revived.pid, "那一台真起来（交回 pid）", 10_000);
+      // 启动器（`serve`）报一句就退，活下来的是它拉起来的那一台 App：所以这里等的是发现文件上那个
+      // `pid` 变成了另一个还活着的进程，而不是等启动器那个子进程走完
       const revivedInfo = await waitFor(
         () => {
           const found = readHostFile(paths.hostFile);
-          return found?.pid === revivedPid ? found : undefined;
+          return found !== undefined && found.pid !== first.info.pid && isProcessAlive(found.pid)
+            ? found
+            : undefined;
         },
         "旧端口上那一台写出发现文件",
         20_000,
       );
+      revived.unref();
       one.pids.push(revivedInfo.pid);
 
       // 判死照旧：一次、说的是旧地址与那个上界

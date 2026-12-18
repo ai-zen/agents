@@ -2,6 +2,16 @@
   "note": "契约快照（TRD.md §10）：由 `node scripts/contract-freeze.mjs --write` 生成，手改请走那条命令",
   "tables": {
     "core": {
+      "acp.attach": {
+        "kind": "subscription",
+        "input": "object{connectionId:string[min_length[minimum=1]]}",
+        "output": "object{frame:string}"
+      },
+      "acp.frame": {
+        "kind": "mutation",
+        "input": "object{connectionId:string[min_length[minimum=1]],frame:string}",
+        "output": "object{}"
+      },
       "asset.get": {
         "kind": "query",
         "input": "object{assetId:string}",

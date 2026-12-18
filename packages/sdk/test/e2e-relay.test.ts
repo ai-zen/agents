@@ -11,6 +11,7 @@
  * 这三包，见根 `package.json` 的 `test`）。数据根用临时目录，收尾全删；只杀自己 spawn 的那两个子进程。
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -20,6 +21,7 @@ import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
 import { describe, expect, it } from "vitest";
 
 import { pathsFor } from "../src/host/paths.js";
+import { isProcessAlive } from "../src/server/HostFile.js";
 import { connectHostApi } from "../src/server-client/index.js";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,7 +97,9 @@ function run(command: string, args: readonly string[], cwd: string): Running {
         const found = pattern.exec(text);
         if (found !== null) return found;
         if (exit !== undefined) {
-          throw new Error(`process exited with ${String(exit)} before ${String(pattern)}:\n${text}`);
+          throw new Error(
+            `process exited with ${String(exit)} before ${String(pattern)}:\n${text}`,
+          );
         }
         if (Date.now() >= deadline) {
           throw new Error(`timed out waiting for ${String(pattern)}:\n${text}`);
@@ -124,10 +128,28 @@ function runToExit(
 }
 
 /**
+ * 把这一份数据根上那一台 App 收掉（`agents-host stop` → `host.shutdown`），并等它真的走完：
+ * 发现文件与 `app.lock` 都没了才交回。那一台不随启动器走（`serve` 报一句就退了），所以收它得另叫一句。
+ */
+async function stopApp(dataRoot: string): Promise<void> {
+  runToExit(process.execPath, [HOST_CLI, "stop", "--ai-zen-dir", dataRoot], REPO_ROOT);
+  const paths = pathsFor(dataRoot);
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (!existsSync(paths.hostFile) && !existsSync(paths.appLockFile)) return;
+    await sleep(25);
+  }
+  throw new Error(`timed out waiting for the app of ${dataRoot} to go away`);
+}
+
+/**
  * 端点与默认模型建进库（宿主没有「环境变量里那台模型」的兜底：不写这一步第一句话就停在「解析不出模型」）。
  * 照 `scripts/send-smoke.mjs` 的同一串四步。
  */
-async function seedModel(api: Awaited<ReturnType<typeof connectHostApi>>["api"], baseUrl: string): Promise<void> {
+async function seedModel(
+  api: Awaited<ReturnType<typeof connectHostApi>>["api"],
+  baseUrl: string,
+): Promise<void> {
   await api["models.endpoints.create"].mutate({
     endpoint: {
       id: "relay-endpoint",
@@ -159,7 +181,9 @@ function textOf(message: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
     .filter((block): block is { type: string; text?: string } => {
-      return typeof block === "object" && block !== null && (block as { type?: unknown }).type === "text";
+      return (
+        typeof block === "object" && block !== null && (block as { type?: unknown }).type === "text"
+      );
     })
     .map((block) => block.text ?? "")
     .join("");
@@ -189,7 +213,11 @@ async function startStack() {
   await mkdir(dirname(paths.relayKeyFile), { recursive: true });
   await writeFile(paths.relayKeyFile, `${RELAY_KEY}\n`, { mode: 0o600 });
 
-  const relay = run(process.execPath, [RELAY_CLI, "--port", "0", "--key-file", paths.relayKeyFile], REPO_ROOT);
+  const relay = run(
+    process.execPath,
+    [RELAY_CLI, "--port", "0", "--key-file", paths.relayKeyFile],
+    REPO_ROOT,
+  );
   const listening = await relay.waitFor(/listening on ws:\/\/127\.0\.0\.1:(\d+)/);
   const relayPort = Number(listening[1]);
 
@@ -207,7 +235,7 @@ async function startStack() {
     ],
     REPO_ROOT,
   );
-  await host.waitFor(/listening on ws:\/\//);
+  await host.waitFor(/serving at ws:\/\//);
   await relay.waitFor(/host registered hostId=[0-9a-f]+/);
 
   const hostId = (await readFile(paths.relayIdFile, "utf8")).trim();
@@ -231,8 +259,22 @@ async function startStack() {
     );
   expect(token).toBeDefined();
 
+  // 这一份数据根上那一台 App：`serve` 只是启动器（拉起 App、报一句就退），活下来的是它
+  const appPid = (JSON.parse(await readFile(paths.hostFile, "utf8")) as { pid: number }).pid;
   const url = `ws://127.0.0.1:${relayPort}/h/${hostId}`;
-  return { dataRoot, projectDir, fake, paths, relay, relayPort, host, hostId, token: token as string, url };
+  return {
+    dataRoot,
+    projectDir,
+    fake,
+    paths,
+    relay,
+    relayPort,
+    host,
+    hostId,
+    appPid,
+    token: token as string,
+    url,
+  };
 }
 
 /** 一轮问答：挂一条订阅、投一句、等到假模型那一句回话落进流上 */
@@ -252,7 +294,8 @@ async function runOneTurn(
   for (;;) {
     const hit = frames.some(
       (frame) =>
-        frame.update.sessionUpdate === "agent_message" && textOf(frame.update.message) === FAKE_REPLY,
+        frame.update.sessionUpdate === "agent_message" &&
+        textOf(frame.update.message) === FAKE_REPLY,
     );
     if (hit) break;
     if (Date.now() >= deadline) {
@@ -280,7 +323,8 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
       expect(
         frames.some(
           (frame) =>
-            frame.update.sessionUpdate === "user_message" && textOf(frame.update.message) === "经中转说一句",
+            frame.update.sessionUpdate === "user_message" &&
+            textOf(frame.update.message) === "经中转说一句",
         ),
       ).toBe(true);
       const history = await client.api["session.history"].query({ sessionId: session.id });
@@ -291,7 +335,7 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
       expect(stack.relay.output()).toContain("client attached hostId=");
     } finally {
       await client.close();
-      await stack.host.stop();
+      await stopApp(stack.dataRoot);
       await stack.relay.stop();
       await stack.fake.close();
       await rm(stack.dataRoot, { recursive: true, force: true });
@@ -302,7 +346,7 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
     const stack = await startStack();
     // 判死上界压到 0.5 s：这一条要的是「断满上界就判死」这件事，不是真等五秒
     const client = await connectHostApi(stack.url, { token: stack.token, goneAfterMs: 500 });
-    const hostPid = stack.host.child.pid;
+    const hostPid = stack.appPid;
     let relayAgain: Running | undefined;
     try {
       await seedModel(client.api, stack.fake.baseUrl);
@@ -330,31 +374,46 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
         REPO_ROOT,
       );
       await relayAgain.waitFor(/listening on ws:\/\//);
-      await relayAgain.waitFor(new RegExp(`host registered hostId=${stack.hostId} \\S+ replaced=false`), 20_000);
-      // 宿主没被重启过：同一个 pid
-      expect(stack.host.child.pid).toBe(hostPid);
-      expect(stack.host.child.exitCode).toBeNull();
+      await relayAgain.waitFor(
+        new RegExp(`host registered hostId=${stack.hostId} \\S+ replaced=false`),
+        20_000,
+      );
+      // 宿主没被重启过：同一个 pid，那个进程还在
+      const stillThere = JSON.parse(await readFile(stack.paths.hostFile, "utf8")) as {
+        pid: number;
+      };
+      expect(stillThere.pid).toBe(hostPid);
+      expect(isProcessAlive(hostPid)).toBe(true);
 
       // 客户端那一条自己重连回来（判死过的那一扇窗口接上之后复位）
-      await waitUntil(() => !client.connection.gone, 15_000, "the client to reconnect through the relay");
+      await waitUntil(
+        () => !client.connection.gone,
+        15_000,
+        "the client to reconnect through the relay",
+      );
 
       // 同一条会话接着再跑一轮（客户端自己重连到同一个地址）
       const frames = await runOneTurn(client.api, session.id, "断线之后那一句");
       expect(
         frames.some(
           (frame) =>
-            frame.update.sessionUpdate === "agent_message" && textOf(frame.update.message) === FAKE_REPLY,
+            frame.update.sessionUpdate === "agent_message" &&
+            textOf(frame.update.message) === FAKE_REPLY,
         ),
       ).toBe(true);
       const history = await client.api["session.history"].query({ sessionId: session.id });
-      expect(textOf(history.messages.find((message) => message.role === "user"))).toBe("断线之前那一句");
+      expect(textOf(history.messages.find((message) => message.role === "user"))).toBe(
+        "断线之前那一句",
+      );
       expect(
-        history.messages.filter((message) => message.role === "assistant").map((message) => textOf(message)),
+        history.messages
+          .filter((message) => message.role === "assistant")
+          .map((message) => textOf(message)),
       ).toEqual([FAKE_REPLY, FAKE_REPLY]);
     } finally {
       await client.close();
       await relayAgain?.stop();
-      await stack.host.stop();
+      await stopApp(stack.dataRoot);
       await stack.relay.stop();
       await stack.fake.close();
       await rm(stack.dataRoot, { recursive: true, force: true });
