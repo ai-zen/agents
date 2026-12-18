@@ -49,6 +49,33 @@
 **怎么动手**：先量出慢在哪（哪几个文件 / 哪几条用例吃了大头：真慢、空转等待、还是每条之间重复装配），出清单再改。改法只许动「怎么跑」的浪费：串行改并行、共享只读夹具、替掉固定的等待、把重复装配收成一处 —— 不许把慢用例删掉或改成不测。
 
 
+
+### 20. 文档收敛以及编写 README
+
+**现在**：`agents` 仓**没有根 README**（只有 `packages/core`、`packages/host` 各自一份）；
+`dev-docs/` 整份 4535 行 —— `TRD.md` 929、`PRD.md` 45 ＋ `prd/` 17 篇、`ledger/` 8 册 2057 行
+（ACCEPTANCE 663、CONFORMANCE 531、LESSONS 299、DEFENSIVE 161、CONTRACT-GAPS 136、CLI-PORTING 130、
+PROBLEMS 69、TODO 68）；另有一堆只活在 `.ai-zen/pm-reports/` 里的施工单与回报（未进仓）。`cli` 仓另有一套：
+`README.md` / `README.zh.md`、`docs/{zh,en}`、`dev-docs/ledger/`。**今天一整轮（两颗出口插件、ACP 直调服务、
+摘掉 subagent-as-tool、`scan-guard`、`usage_update` / `subagent_update`）之后，文档又漂了一批** ——
+有的坐标指着已删的文件，有的是成段的历史记账（「旧版……」「2026-12-xx 收口……」）已经读不出当下的口径。
+
+**要变成什么**：**先有一份能让人上手的 README**；再把 `dev-docs/` 收成读得动的一份：**当下的口径**与
+**历史记账**分开，过期的、作废的从主线里挪走（`GRAVE.md` / `LESSONS.md` 那一栈是历史，不是现行）。
+
+**怎么算做完**（待仓主定，这是候选）：
+
+- `agents/README.md`（要不要 `README.zh.md` 一起，仓主定）：这是什么、怎么装、怎么跑（`agents-host` 的
+  子命令、`acp` 怎么接编辑器）、配置在哪儿（`settings.json` / `settings` 域 / `models.*`）、测试怎么跑
+  （包序与时长）、设计文档从哪儿进；
+- `dev-docs/` 的**入口地图**：一份说清哪份讲什么、哪些是现行口径、哪些只是历史；`TRD.md` / `ACCEPTANCE.md`
+  / `CONFORMANCE.md` 里**不再有指向已删代码的坐标**；
+- `cli` 的 `README` 与 `docs/` 同一次对齐（它那两份今天也没跟）。
+
+**开工前先给清单**（改哪些、删哪些、哪些留作历史）—— 文档是 PM 收口的，但这一项是**人类拍板的产品待办**
+（范围、写到多细、README 给谁看，都等仓主定）。
+
+
 ---
 
 ## 二、客户端仓（`cli`）的开口项
