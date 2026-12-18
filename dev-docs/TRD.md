@@ -392,10 +392,14 @@ definitions.changed
 | `guard` | `app.guard` | 设置防护线与两条阈值那一条 | 会话行与定义上的扩展字段（防护线）；内循环开始那一档的守卫中间件 |
 | `mcp` | `app.mcp` | `mcp.*` | 连接表、任务表、能力来源 |
 | `upgrades` | `app.upgrades` | `host.upgrade` | 版本 pin、registry 询问、退出码 |
+| `trpc` | `app.trpc` | —（不登记过程：ws 出口放出去的就是过程表本身） | 监听口与 `host.shutdown` 那一格实现；发现文件、本机令牌、启动五行（都在 `TrpcServe.start()` 里，`App.start()` 的最后一步叫它） |
+| `acp` | `app.acp` | —（`acp.attach` / `acp.frame` 在核心表上，见 §10） | 这台 App 上开着的那些 ACP 连接（`AcpExit.attach` 按条开，`close()` 收） |
 | `crash` | — | — | 订阅 `agent.failed`，写现场并推通知 |
 | `auto-refresh` | — | — | 设置里「刷新的时机」那一格（`app.settings.register`，§18） |
 
 不装某个模块，`app.<name>` 与它那一组路由就真的不存在，核心代码里不出现它的名字。
+
+`trpc` 与 `acp` 这两颗也走 `app.provide`，与那六个模块同一个容器，但它们是**产品装的两颗出口**而不是可选模块：`packages/host/src/index.ts` 的 `assemble` 一律 `app.install(acpExit())` 与 `app.install(trpcServe({ host, port, relay, requestShutdown }))` —— 监听地址、端口、中转与「请这个进程退」那一格只有启动这台 App 的那一侧说得出来，所以那几格是工厂的选项。**`exit` 只选门那一档已删**：装配不因出口而变，`upgrades` 也不再按出口分岔（它只收一格 `requestExit`，`plugins/upgrades/index.ts`）。
 
 贡献设置只有一个口：`app.settings.register(entry)`（§18）。今天只有 `auto-refresh` 这一颗贡献——那一条登记就是刷新的时机。不装那一颗，那一格就不在设置对象里。
 
@@ -419,7 +423,7 @@ definitions.changed
 
 **投递是 keyed 的**：`session.push` 收一个可选的 `idempotencyKey`，交回那条用户消息的 `messageId`。同一个键在「那条消息还在」的期间必须一直认得——重投不新增行、不新增队列条目、模型也不会多跑一次；同一个键换了内容报 `invalid-params` / `idempotency-key-mismatch`。键跟着消息那一行活，不是永久键。
 
-**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 66 条过程 + 一条订阅 + 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）；可选格的加法算加名字那一档，但要仓主点头、`contract-freeze.json` 跟一行（例：`session.create` / `session.resume` 各多一格可选 `systemPrompt`，§17.2）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只；用户插件那一域再添两条（`plugins.list` / `plugins.setEnabled`，§6.6）。
+**契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 68 条过程（43 条改、22 条查、3 条订阅：`session.update` / `session.watch` / `acp.attach`）+ 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）；2026-12-18 添的两条是 `acp.attach`（订阅，App → 编辑器）与 `acp.frame`（改，编辑器 → App）：编辑器那一头在另一个进程里时，`agents-host acp` 靠它们把那一对 stdio 架到这台 App 已开着的那扇门上（§17.1）；一个名字两用被否掉 —— 订阅是单向的，上行只能另占一格。可选格的加法算加名字那一档，但要仓主点头、`contract-freeze.json` 跟一行（例：`host.initialize` 出参上那一格可选 `launcher`，见 9.12）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只；用户插件那一域再添两条（`plugins.list` / `plugins.setEnabled`，§6.6）。
 
 **设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
 
@@ -452,7 +456,9 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 
 ## 12. 宿主（host）
 
-只做产品决定：数据根、端口、插件清单、默认值、五个子命令（`serve` / `send` / `token` / `version` / `--help`）、信号。装配根 `new App` 之后把其余交给 SDK。这里说的**插件清单是出厂清单**（`PRODUCT_PLUGINS` 那几颗）：产品决定哪几颗在代码里；用户装进来的插件按 §6.6 从数据根发现，不归产品清单。
+只做产品决定：数据根、端口、插件清单、默认值、七个子命令（`serve` / `stop` / `acp` / `send` / `token` / `version` / `--help`，外加一个内部子命令 `app`）、信号。装配根 `new App` 之后把其余交给 SDK。
+
+`agents-host <cmd>` 是**启动器 + 客户端**：`serve` / `acp` / `send` / `stop` 都先确保这份数据根上的 App 在跑（`stop` 例外：不在跑就说一句退 0，不为了停而先起一台），App 本体是内部子命令 `app`（`packages/host/src/cli.ts` 的 `runApp`）—— 它自己开 ws 那个口子、写发现文件、交令牌、打启动五行，一直服务到一次中断信号或有人叫它关（`host.shutdown`）。`serve` **不再前台常驻**。这里说的**插件清单是出厂清单**（`PRODUCT_PLUGINS` 那几颗）：产品决定哪几颗在代码里；用户装进来的插件按 §6.6 从数据根发现，不归产品清单。
 
 出厂清单（端点、模型、图片模型、出厂定义、恢复出厂）作为**默认实现**放在 sdk，但与业务代码隔离：只能在构造时注入给 `App`，不得直接引用。
 
@@ -516,9 +522,13 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 
 ### 17.1 形态
 
-`agents-host acp` 是一个**翻译进程**：对外在 stdio 上说 ACP v2（JSON-RPC 2.0，一行一条），对内是那台常驻宿主的一个 ws 客户端，只调过程表里的那几格。**它不持业务状态**：不存会话、不存消息、不起执行，所有状态在常驻宿主里。它自己只有这些：ACP 连接状态（初始化前后）、`sessionId` 直通（我们的行 id 就是 ACP 的 sessionId，不另造映射表）、「本连接上哪些会话活跃」那一张表，以及**几本按会话的记账** —— 问出去的表单、每个工具调用上一次发到哪一档、上一次发出去的会话元数据与配置表、这条连接自己关掉 / 删掉的那几段、重放期间扣住的片。记账不是业务状态（不存会话、不存消息、不起执行那三条不变），它们随连接走、随那一段的流收场清。
+ACP 是这台 App 的**第二套控制器**：它与 tRPC/ws 那一颗出口并列，也由 App 持有（`app.acp`，`acp/AcpExit.ts`），**不经过程表** —— 那一层调的是域自己那几格服务（`acp/services.ts` 的 `AcpServices`）：`Sessions` 的 `createIn` / `resume` / `pushInto` / `historyOf` / `listViews` / `rename` / `cancel` / `close` / `delete` / `setModel` / `watch`，`Workspaces` 的 `list` / `ensure`，素材那两件事（`asset/upload.ts` 的 `uploadAsset` / `assetBytesOf`），`Forms.answer`，以及文本模型清单（`models/catalog.ts` 的 `listModels`）。tRPC 那几条过程调的是同一份方法（`session/procedures.ts` 的 handler 只剩一行调它），因此两个出口交回的是同一句话、同一个码。ACP 这一层不 import 任何一个出口的控制器文件，也不持过程表（`acp/` 里 `coreProcedures` / `coreHandlers` / `hostDispatchOf` 零命中）。
 
-发现与拉起：先读 `<数据根>/run/host.json` 再 `kill(pid, 0)` 探活；没有或不活就自己后台拉起一台 `serve`（stdout 与 stderr 一起重定向到 `<数据根>/logs/acp-spawn.log`），等发现文件出现再连。
+**一条连接一套 `AcpAgent`**：连接里的状态（初始化前后、`sessionId` 直通 —— 我们的行 id 就是 ACP 的 sessionId、不另造映射表 —— 这一条连接上挂着哪几条订阅、问出去的表单、每个工具调用上一次发到哪一档、上一次发出去的会话元数据与配置表、这条连接自己关掉 / 删掉的那几段、重放期间扣住的片）跟着**这一条连接**走，随它收场清；共享的只有 App 上那几个域。所以两个编辑器接进同一份数据根时，是同一台 App 上的**两条** `attach`（`AcpExit.attach`），一条收场只拆它自己；`App.stop()` 的最后一步把还开着的那几条拆掉（`AcpExit.close`）。会话、消息、执行这三样都不在 ACP 这一层，在域里。
+
+**`agents-host acp` 只是启动器 + 客户端**（`packages/host/src/acp/pipe.ts` 的 `pipeAcp`）：先确保这份数据根上的 App 在跑（`host/src/app/ensure.ts` 的 `ensureApp`），再把这一根 stdio 上的 ACP 帧原样接到那台 App 已经开着的那扇门上 —— 下行走 `acp.attach`（订阅，App → 编辑器），上行走 `acp.frame`（改，编辑器 → App），两条凭同一串 `connectionId` 认作一条连接（`acp/procedures.ts`；实现在 `AcpExit.openRemote` / `deliverRemote`）。这一层不解析 ACP，也不把 ACP 的方法折成过程表上别的名字。编辑器关掉 stdin 是这一条连接正常收场；启动器被 Ctrl-C 或 `kill -9` 只带走这一根管子，App 与别的连接照旧在。
+
+**一个数据根只有一台 App**：`App` 构造时抢 `<数据根>/v2/run/app.lock`（`app/AppLock.ts` 的 `takeAppLock`：先写一份临时文件、再 `link` 到那个名字，那一步是原子的），收尾最后一格放开（`App.ts` 的 `settle()` 的 `finally`）；第二台当场拒开，句子里点名占着的那个 pid 与数据根。启动器判活读的就是这份锁（`app/ensure.ts` 的 `runningApp`：锁里那一格 pid 加 `isProcessAlive`，再等 `<数据根>/v2/run/host.json` 出现）；**陈旧锁留给下一个起来的 App 接管**，启动器不碰它。不在跑就 `spawn(process.execPath, [argv[1], "app", "--ai-zen-dir", …, …flags], { detached: true, stdio: ["ignore", sink, sink] })`（`app` 是内部子命令，App 本体），日志落 `<数据根>/v2/logs/app.log`（`appLogFile`），等发现文件的上界是 20 秒。
 
 两条 stdio 纪律：**`stdout` 只有 ACP 帧**（日志一律 `stderr`）；客户端那一侧实现纯 stdio 时**不许继承宿主的 stdout**，否则两种输出会混进同一条流。
 
@@ -544,7 +554,10 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
   末尾**恰好一片** `replay_complete`（空重放也发）排在答复之前；`replayFrom` 不给时不许发那一片；
 - `session/new` / `session/resume` 的 `systemPrompt` 按**模型那一面**判：chat 面与 responses 面把 system 留在数组原位（收，
   追加到历史尾部），messages 面把它提到顶层 `system` 字符串（不收，且不建会话）。事实写在 `EndpointModel.systemMessages`，
-  判据只在宿主一处；写入路径是 `session.create` / `session.resume` 各多一格可选 `systemPrompt`（冻结契约上的加法，
+  判据只在宿主一处（`Sessions.create` 与 `Sessions.ensureSystemPrompt`）；写入路径是 `Sessions.createIn` /
+  `Sessions.resume` 那两个方法（`session/Sessions.ts`）。**这两格不在过程表上**：2026-12-18 撤了（`session.create` /
+  `session.resume` 的入参里没有 `systemPrompt`，`contract-freeze.json` 那两行随之收回），因为它是 ACP 那一层要用的
+  那一格、tRPC 那一侧没有人传它；服务层留着这项能力。
   `contract-freeze.json` 跟了那两行）。
 
 不做的（被叫一律 `-32601` 没实现 / `-32602` 值不支持）：`auth/*`（本机回环、单用户，没有登录这回事）、`terminal/*`、
@@ -568,7 +581,7 @@ core 的四格改动都是被外面牵连的，不是新功能：`use(plugin)` �
 
 ### 17.4 不动的两条线
 
-ACP 不改 tRPC 那张表：过程表已经把「名字 + 两份 schema + 实现」拆开了，适配层直接从表里取，不经过路由器。也不拿 ACP 那条通道给命令行客户端下发提示——`session/prompt` 的响应会混进答案流。
+ACP 不改 tRPC 那张表：它调的是域自己那几格服务（§17.1），**过程表上没有一条只为 ACP 存在的入参格** —— 2026-12-18 把为它加过的两格（`session.create` / `session.resume` 的 `systemPrompt`）撤了，服务层留着能力。表上多出来那两条（`acp.attach` / `acp.frame`）不是给 ACP 这一层调的：编辑器那一头在另一个进程里时，`agents-host acp` 靠它们把那一对 stdio 架到线上（§17.1）。也不拿 ACP 那条通道给命令行客户端下发提示——`session/prompt` 的响应会混进答案流。
 
 ---
 
