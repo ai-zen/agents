@@ -58,6 +58,17 @@
 
 ### Removed
 
+- **The `./send` and `./relay` subpaths.** Both existed for the host CLI alone: `./send` held the
+  second half of `agents-host send`, `./relay` held the two modules behind `serve --relay`. Neither
+  had a caller inside the SDK, a test of its own, or a consumer in the `cli` repo, so both moved
+  into `packages/host/src/send/` and `packages/host/src/relay/` — and `@ai-zen/agents-relay` moved
+  with them (out of this package's `dependencies`, into the host's `devDependencies`, which is where
+  a bundled package keeps everything). Nothing on the wire changes: the five frozen tables are
+  byte-for-byte the same, and the two procedures `send` calls (`session.list` and `session.push`)
+  were not touched.
+- **`createHostLifecycle` from `@ai-zen/agents-sdk/host`.** A one-line alias for
+  `new HostLifecycle(deps)` with a single caller — `serve` in `packages/host/src/cli.ts`, which now
+  constructs the class itself. `HostLifecycle` and `lifecycleHandlers` stay.
 - **`Forms.ask()`** — the non-awaitable "hang a form, wait for nobody" entry. Both places that ask
   for a form (the handoff question and MCP elicitation) wait for an answer, so nothing ever called
   it; `Forms.askAwaitable` is now the only way to hang a form, and that is what the class documents.
