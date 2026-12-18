@@ -38,10 +38,7 @@ export const textBlockSchema = z.object({ type: z.literal("text"), text: z.strin
  *
  * 为什么不归一成「只有段落数组」：内核那一格本来就是 `string | 段数组`，而这一段话要原样交回去
  * 回填输入框（`session.rewind`）、原样给人做预览（排队条目）。归一一次，那两处拿到的都不是用户当初
- * 发的那一份，而它们都不需要这次变换。
- *
- * 线上一共三处读它：`session.push` 的入参、`session.rewind` 的出参、排队条目的 `content`。三处一份
- * 判据，`assetId` 那一类本机键第一次增删时不必改三遍。
+ * 发的那一份。
  */
 export const messageContentSchema = z.union([
   z.string(),
@@ -61,12 +58,10 @@ type SessionError = z.infer<typeof errorSchema>;
  * 读法，差一个名字则是把同一件事说成两件。
  *
  * 正文与来源都按内核原样过线：`content` 是投递那一刻的正文，`source` 是内核那三态对象
- * （`{ kind: "user" }` / `{ kind: "agent", label }` / `{ kind: "system", label }`）。上一版把来源
- * 压成三个词（`user` / `session` / `background`），读的人只能按词猜标签 —— 而旧客户端读的正是
- * `entry.source.label`（`reference/cli/src/server-client/mirror.ts:235-247`），压成词之后它只剩下兜底那
- * 一支。压一次就是替客户端把「谁说的」丢掉一格，而标签本来就是内核给的。
+ * （`{ kind: "user" }` / `{ kind: "agent", label }` / `{ kind: "system", label }`）。压成词就是替
+ * 客户端把「谁说的」丢掉一格，而标签本来就是内核给的。
  *
- * 预览（旧版那个 120 字截断）不在这里做：宿主的活只是「正文在线上」，怎么截是客户端的事。
+ * 预览不在这里做：宿主的活只是「正文在线上」，怎么截是客户端的事。
  */
 export const inboxEntrySchema = z.object({
   /** 库里那一行的 id，也就是那条用户消息的 id：只是换个名字，不是新事实 */
@@ -87,9 +82,6 @@ export type WireInboxEntry = z.infer<typeof inboxEntrySchema>;
  *
  * 次序照库里那一份（`listBySession` 的入队次序）：那几句就是按这个次序被取走的，乱一下客户端与
  * 「下一条轮到谁」就对不上。
- *
- * 除了把 `id` 改名成 `messageId`，其余几格原样搬：这一处不做任何收窄 —— 来源是内核那三态对象，
- * 正文是投递那一刻的那一份。
  */
 export function inboxEntriesOf(entries: readonly InboxEntry[]): WireInboxEntry[] {
   return entries.map((entry) => ({
@@ -104,14 +96,8 @@ export function inboxEntriesOf(entries: readonly InboxEntry[]): WireInboxEntry[]
 /**
  * 消息正文（内核那一格是 `MessageContent | undefined`）收窄成本机块数组。
  *
- * 三种形状各有各的读法，都按实际形状判，不猜：
- * - 一句话（字符串）就是一段文本；
- * - `undefined` 是「还没有正文」（占位那一刻的回话就是），交回空数组；
- * - 段数组里只有 `text` 与 `image` 两种是本机块。`image_url` 与文件块是**出网那一刻**的形状（由模型
- *   那一侧从素材块换出来），它们没有本机块的形状可交，这里不收进来 —— 收进来就得编一个 `assetId`。
- *
- * 这里会出什么错：把字符串当段数组遍历（正文一个字都发不出去），或者把 `undefined` 当空正文之外
- * 的什么东西（读历史、数素材两处都会在一条占位消息上抛错）。
+ * 三种形状各有各的读法：一句话就是一段文本；`undefined` 是「还没有正文」，交回空数组；段数组里只有
+ * `text` 与 `image` 两种是本机块（`image_url` 与文件块是出网那一刻的形状，收进来就得编一个 `assetId`）。
  */
 export function blocksOf(content: AgentNS.MessageContent | undefined): AgentNS.ContentBlock[] {
   if (content === undefined) return [];
@@ -125,9 +111,8 @@ export function blocksOf(content: AgentNS.MessageContent | undefined): AgentNS.C
 }
 
 /**
- * 一片 `delta` 带来的文本。内核那一格里是 `unknown`（原件由模型那一侧给），这里只认它带着 `content`：
- * 内容可能是字符串，也可能是段数组，两样都收窄成文本。
- * 认不出来的片不发：线上的块这一笔只有文本块，而空文本块过去也只会被下一片盖掉。
+ * 一片 `delta` 带来的文本。内核那一格里是 `unknown`（原件由模型那一侧给），这里只认它带着 `content`。
+ * 认不出来的片不发：线上的块这一笔只有文本块。
  */
 function textOfChunk(chunk: unknown): string | undefined {
   if (typeof chunk !== "object" || chunk === null) return undefined;
@@ -147,15 +132,14 @@ function textOfChunk(chunk: unknown): string | undefined {
 
 /**
  * 一条更新：`sessionUpdate` 那一格是变体的标识。
- * 这里会出什么错：三个变体各发一条过程，客户端就按三张表分派；再加一个变体要再加一条订阅，
- * 而它们讲的本来是同一段会话上先后发生的事，先后顺序在三条流之间拼不回来。
+ * 这里会出什么错：三个变体各发一条过程，客户端就按三张表分派，先后顺序在三条流之间拼不回来。
  */
 export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   /**
    * 用户说的那一句：新的一条 `role === "user"` 消息。
    *
    * 载荷是内核那一条整消息，不是「一个 id 加两态正文块」：那几格（`hidden` / `source` / `status`…）
-   * 都是那条消息自己的事实，收窄一次就等于替客户端把它们丢掉，而丢掉的这几格客户端再也补不回来。
+   * 都是那条消息自己的事实，收窄一次就等于替客户端把它们丢掉。
    */
   z.object({
     sessionUpdate: z.literal("user_message"),
@@ -184,9 +168,8 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
    * 一条消息的**整条**：新增、变化、定稿、改判都走这一条（`role` 在消息自己身上）。
    *
    * 载荷就是内核那一条（`AgentNS.Message`）：`status` / `finish_reason` / `tool_calls` /
-   * `tool_call_id` / `reasoning` / `usage` / `subAgentUsage` / `hidden` / `omit` / `source` / `error`
-   * 全都在。旧客户端读的正是这一整条（工具调用那几行、阶段行、被中断那条的划线、token 用量），
-   * 而一收窄就只能把那些格再想一个地方补回来 —— 那就是同一件事的第二份。
+   * `tool_call_id` / `reasoning` / `usage` / `hidden` / `omit` / `source` / `error` 全都在。
+   * 一收窄就只能把那些格再想一个地方补回来 —— 那就是同一件事的第二份。
    */
   z.object({
     sessionUpdate: z.literal("agent_message"),
@@ -196,28 +179,20 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
     sessionUpdate: z.literal("state_update"),
     /**
      * 四档。前三档是这一段执行体自己的状态（内核 `AgentNS.AgentState` 那三格，只有一格换了名字：
-     * 内核叫 `working`，线上叫 `running`，因为 ACP 那一侧就叫这个），第四档是**观察者与它之间
-     * 那条路**的状态。
+     * 内核叫 `working`，线上叫 `running`，因为 ACP 那一侧就叫这个），第四档是**观察者与它之间**
+     * 那条路的状态。
      *
-     * `pending` 那一档是「还有输入没被取走」：内核把这件事叫 `pending`（`TRD.md` §11 的三格，旧版
-     * 叫 `queued`），行上那一格（`sessionViewSchema` 的 `state`）用的也是它。流上这一档跟的是内核
-     * `state` 那一格的取值，不是「排着几条」现折的 —— 订这一段的人拿到的是宿主那一句，与整张表
-     * 那一侧同一个事实。
+     * `pending` 那一档是「还有输入没被取走」：内核把这件事叫 `pending`（`TRD.md` §11 的三格），
+     * 行上那一格（`sessionViewSchema` 的 `state`）用的也是它。流上这一档跟的是内核 `state` 那一格的
+     * 取值，不是「排着几条」现折的。
      *
      * `unknown` 出现在这一条连接再也看不到这一段的前台活动时：挂在这一段上的更新流收场了（宿主没了、
-     * 这一段被删掉、流被对端打破），此后不会有下一片，先前那一格也不再能读成「此刻正在发生」。
-     * 发它的是 ACP 入口（`packages/sdk/src/acp/agent.ts` 的 `streamEnded`），
-     * 值本身来自 ACP 的 `UnknownStateUpdate` —— 本文件头那一句「变体的字段照 ACP v2 的 `session/update`」
-     * 说的就是这一层关系。
+     * 这一段被删掉、流被对端打破），此后不会有下一片。发它的是 ACP 入口（`acp/agent.ts` 的
+     * `streamEnded`），值本身来自 ACP 的 `UnknownStateUpdate`。
      *
-     * `unknown` 不是第四种状态：`running` / `pending` / `idle` 是 agent 的事实（读它的执行体），
-     * `unknown` 说的不是它怎么样了，是这条路上没有谁再看得到它 —— 把它当成一个运行态，客户端会去
-     * 找一个叫「不知道」的运行态；它是「我看不到」，不是「它不知道」。
+     * `unknown` 不是第四种状态：`running` / `pending` / `idle` 是 agent 的事实，`unknown` 说的是这条
+     * 路上没有谁再看得到它 —— 客户端会去找一个叫「不知道」的运行态，而它是「我看不到」。
      *
-     * 这一格补过两次，两次都是**取值域的加法**：先是 `unknown`（ACP 入口一直在发它，而 schema 只收
-     * 两档 —— 任何按这一份 schema 校验的消费者会把我们自己发出去的片判成坏帧），后是 `pending`
-     *（内核一直在报它、行上也一直带着它，而流上只发得出两声 —— 订了这一段的人于是只能拿排队条数
-     * 自己猜，而猜法不同就会把一种情形画成另一个样子）。
      * 这里会出什么错：只放宽到「字符串」，坏帧与未知值一起收进来，客户端拿到一个它分派不到的态。
      */
     state: z.enum(["running", "pending", "idle", "unknown"]),
@@ -228,12 +203,11 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   /**
    * 记忆里的一段没了：从 `messageId` 那一条起、往后 `removed` 条，客户端把那几行去掉。
    * 一次撤回就是一片（被撤那条与它之后的全部）；`repair()` 丢掉残局也一样走这一片。
-   * 内核那边是**逐条**报 `message-removed`（一条消息一条事件），会话层把同一个同步调用栈里
-   * 挨着删掉的那几条攒成一段报一片：一片说的是「从这条起、往后几条」，客户端按跨度摘行。
+   * 内核那边是**逐条**报 `message-removed`，会话层把同一个同步调用栈里挨着删掉的那几条攒成一段报
+   * 一片：一片说的是「从这条起、往后几条」，客户端按跨度摘行。
    * 名字带下划线前缀是 ACP 给实现自留的扩展位：不认识这个值的对端按自己的规则忽略它，
    * 而不是把整条流当成坏帧。
-   * 这里会出什么错：用没前缀的名字，那一片在 ACP 那一侧就是一个没定义过的变体，
-   * 对端要么报错、要么整个订阅作废。
+   * 这里会出什么错：用没前缀的名字，那一片在 ACP 那一侧就是一个没定义过的变体。
    */
   z.object({
     sessionUpdate: z.literal("_message_removed"),
@@ -254,15 +228,11 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
    * 这一段此刻在不在交接：`true` 是这一趟开了、`false` 是它收口了。一趟各一条，中间不发。
    *
    * 为什么得有这一片：换手那一档会把整段记忆换掉（旧的搬去存档会话、新的只有一条断点），而
-   * 客户端手上那几行是照着历史长出来的 —— 它得先知道自己处在「交接中」（这期间界面上的输入、
-   * 那几条正在写的回答都属于即将被换掉的那一份），再知道「换完了」（该重拉一次历史）。
-   * 旧版这两条是 `session.handoff { handingOff }` 事件（`reference/.../modules/handoff/service.ts:379`、
-   * `:692`），本仓把它并进 `session/update` 这一条流：黏在别的流上的状态迟早与这条流对不齐。
-   *
-   * 名字带下划线前缀的理由与 `_message_removed` 同：ACP 给实现自留的扩展位，不认识这个值的对端
-   * 按自己的规则忽略它，而不是把整条流当成坏帧。
-   * 这里会出什么错：只在换手那一档发、只写文档那一档不发 —— 两档都有交接态（`handoff.status` 对
-   * 两档都答），客户端于是要在「有没有这一片」上猜这一档是哪种。
+   * 客户端手上那几行是照着历史长出来的 —— 它得先知道自己处在「交接中」，再知道「换完了」（该重拉
+   * 一次历史）。
+   * 名字带下划线前缀的理由与 `_message_removed` 同。
+   * 这里会出什么错：只在换手那一档发、只写文档那一档不发 —— 两档都有交接态，客户端于是要在
+   * 「有没有这一片」上猜这一档是哪种。
    */
   z.object({
     sessionUpdate: z.literal("_handoff"),
@@ -273,9 +243,7 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
    *
    * 它只为一件事：把「还在建连」与「服务端已受理、等第一个 token」分开 —— 那两段里那条 assistant
    * 消息都还是空的，客户端只靠 `agent_message_chunk` 分不出来，阶段行只能一直写「正在连接」。
-   * 旧版是 `agent.request-open`（`reference/agents/packages/host/src/modules/events.ts:36-45`）。
-   *
-   * 名字带下划线前缀的理由与 `_message_removed` 同：ACP 给实现自留的扩展位。
+   * 名字带下划线前缀的理由与 `_message_removed` 同。
    */
   z.object({
     sessionUpdate: z.literal("_request_open"),
@@ -286,11 +254,9 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
    * 按消息自己的 `id` 覆盖那一行 —— 同一条消息会来好几片（出生、还在写、定稿），片与片之间是
    * 「现在长这样」。
    *
-   * 旧版这一帧叫 `subagent.message`（`reference/agents/packages/host/src/modules/events.ts:26-35`），
-   * 载荷就是整条 `AgentNS.Message`；这里回到那个口径 —— 子代理手上那条消息本来就在，再按
-   * `messageId` 攒一份副本只能是同一个事实的第二份。
-   *
-   * 名字带下划线前缀的理由与 `_message_removed` 同：ACP 给实现自留的扩展位。
+   * 载荷就是整条 `AgentNS.Message`：子代理手上那条消息本来就在，再按 `messageId` 攒一份副本只能是
+   * 同一个事实的第二份。
+   * 名字带下划线前缀的理由与 `_message_removed` 同。
    */
   z.object({
     sessionUpdate: z.literal("_subagent"),
@@ -304,24 +270,13 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   /**
    * 排队区变了：整份带走，不说「进去了哪一条、走了哪一条」。
    *
-   * 旧版这一条叫 `agent.inbox`，载荷是整份排队区
-   *（`reference/agents/packages/host/src/modules/events.ts:59-63`），旧宿主在 `inbox-added` /
-   * `inbox-taken` / `inbox-cleared` 三格上各发一片（同仓
-   * `packages/host/src/modules/agent/observer.ts:301`、`:342`、`:365`，那份快照在 `:413-415` 现读）。
-   * 那三格事实内核照旧在发（`packages/core/src/Agent.ts:1119`、`:1394`、`:1941`、`:1273`），缺的
-   * 只是这条流上的出口。
+   * 整份而不是「增删哪几条」：需要增量的只有收方，而它手上那一份副本迟早与宿主那一份对不上；
+   * 这一份的形状与 `session.inbox` 出参逐格同形（`inboxEntrySchema`），于是「刚打开」与「刚变了」
+   * 在客户端是同一个读法。
    *
-   * 整份而不是「增删哪几条」：需要增量的只有收方，而它手上那一份副本迟早与宿主那一份对不上
-   *（旧版同一处的注释讲的就是这个理由）；这一份的形状与 `session.inbox` 出参逐格同形
-   *（`inboxEntrySchema`），于是「刚打开」与「刚变了」在客户端是同一个读法。
-   *
-   * 谁在听：客户端拿它整个替换掉手上那张排队区（输入区上方那句「另有 N 条」、排队那几行的次序）。
-   * 不听的人不缺东西：消息、状态、交接、子代理那几片照旧按各自的变体到，只认 ACP 那九个变体的
-   * 对端按 `_` 前缀忽略它。不听会怎样：要问 `session.inbox` 才知道排队区变了 —— 与此同时内核那边
-   * 已经把它取走跑过一轮了（今天客户端就是这么知道这件事的）。
-   *
-   * 名字带下划线前缀的理由与 `_message_removed` 同：ACP 给实现自留的扩展位，不认识这个值的对端
-   * 按自己的规则忽略它，而不是把整条流当成坏帧。
+   * 谁在听：客户端拿它整个替换掉手上那张排队区。不听的人不缺东西：消息、状态、交接、子代理那几片
+   * 照旧按各自的变体到，只认 ACP 那九个变体的对端按 `_` 前缀忽略它。
+   * 名字带下划线前缀的理由与 `_message_removed` 同。
    */
   z.object({
     sessionUpdate: z.literal("_inbox"),
@@ -331,18 +286,10 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   /**
    * 两道闸翻了一次：`side` 说哪一道，`paused` 说翻成了什么。两道互不相干，翻哪道发哪道。
    *
-   * 旧版这一条叫 `agent.paused`，三格一样（`reference/agents/packages/host/src/modules/events.ts:52-57`）；
-   * 四档内核事件各发一片、值在发的那一刻现读（同仓
-   * `packages/host/src/modules/agent/observer.ts:281-291`，取值在 `:404-411`）。内核那四档本仓照旧在发
-   *（`packages/core/src/Agent.ts:975`、`:993`、`:1027`、`:1069`），缺的同样只是出口。
-   *
-   * 谁在听：客户端拿它画两个指示（还能不能投、还会不会取走），旧客户端就是这两格
-   *（`reference/cli/src/server-client/mirror.ts:133-136`：`input` 进 `inputPausedValue`、`output`
-   * 进 `outputPausedValue`）。不听会怎样：闸翻了到下一次问 `session.gates` 才知道，那中间用户点了
-   * 发送、客户端却仍画着能发。
+   * 谁在听：客户端拿它画两个指示（还能不能投、还会不会取走）。不听会怎样：闸翻了到下一次问
+   * `session.gates` 才知道，那中间用户点了发送、客户端却仍画着能发。
    *
    * 不带会话 id：外层帧上那一格就是这段会话，同 `_message_removed` 那一片。
-   * 名字带下划线前缀的理由同 `_inbox`。
    */
   z.object({
     sessionUpdate: z.literal("_paused"),
@@ -353,35 +300,23 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   /**
    * 这一段的整行：整行带走，不说哪几格动过。
    *
-   * 旧版是事件总线上的 `session.changed { session }`，注释里写的正是这一句「整个一行带走，不说哪几格
-   * 动过」（`reference/agents/packages/host/src/modules/events.ts:64-68`），旧客户端拿到它整份替换手里
-   * 那一行（`reference/cli/src/server-client/mirror.ts:143-145`：`this.session = event.session`）。缺了它，
-   * 同一台宿主上另一个连着的客户端要等到自己下一次刷新才看得见——改名、置顶、换模型、换思考档、
-   * 自动交接开关、两条阈值、自动起名（`session.retitle`）这些写入口改完之后，只回给发起的那一个客户端。
+   * 缺了它，同一台宿主上另一个连着的客户端要等到自己下一次刷新才看得见 —— 改名、置顶、换模型、
+   * 换思考档、自动交接开关、两条阈值、自动起名（`session.retitle`）这些写入口改完之后，只回给发起
+   * 的那一个客户端。
    *
    * 形状与 `session.list` 那一行**逐格同形**（`sessionViewSchema`，两处都走 `records.ts` 的
-   * `sessionViewOf`）：客户端于是不必为「刚列出来的」与「刚变了的」写两份读法，行上加一格也不会
-   * 只有一处过得了网。整份替换而不是给一份补丁：要说「哪几格变了」，客户端就得知道宿主每一处改了
-   * 什么，而那正是旧版那一条注释否掉的那种设计。
+   * `sessionViewOf`）：客户端于是不必为「刚列出来的」与「刚变了的」写两份读法。整份替换而不是给
+   * 一份补丁：要说「哪几格变了」，客户端就得知道宿主每一处改了什么。
    *
    * **收尾那一片也是它**：这一条流走到头的时候，最后一片是这一片，两种收场在这里分开 ——
-   * - 别处 `session.close`（行还在、`alive: false`、可以再 `wake`）：带那一段此刻的整行，
-   *   活物已经没了，所以 `state` / `inputPaused` / `outputPaused` 三格都不出现、`queued` 是 0；
-   * - `session.delete`（行没了）：`session` 是 `null`。删掉之后没有哪一行可以带走，说「没了」的
-   *   只能是这一格空。
+   * - 别处 `session.close`（行还在、`alive: false`、可以再 `wake`）：带那一段此刻的整行；
+   * - `session.delete`（行没了）：`session` 是 `null`。
    *
-   * 第三种收场不在这两片里：订阅方自己断开、或者宿主没了，那一条流没有收尾的片可说（前者是它自己
-   * 动的手，后者这条连接上一个字节都到不了）。收方按「收到 `null` = 行没了」判，而不是按「流结束
-   * 了」判 —— 流结束这件事三种收场都有。
-   *
-   * 名字带下划线前缀的理由与 `_message_removed` 同：ACP 给实现自留的扩展位，不认识这个值的对端
-   * 按自己的规则忽略它，而不是把整条流当成坏帧。
+   * 收方按「收到 `null` = 行没了」判，而不是按「流结束了」判 —— 流结束这件事三种收场都有。
    *
    * 这一片与整张表那一条流（`session.watch`，`session/watch.ts`）并存，而且**不**从它派生：两处服务
-   * 的是两种读法 —— 这一片是「订了这一段的人」自带的那一行（这一段的一切都在这条流上，客户端不必
-   * 同时挂两条才画得出一个面板），`session.watch` 是「看着整张表、没订任何一段」的人（列表页）。
-   * 一条会话一条流的那一侧要是改成从全局流派生，它就得先按 id 过滤整张表的变化，多一道判据而
-   * 多出的那一片还是同一份整行。
+   * 的是两种读法 —— 这一片是「订了这一段的人」自带的那一行，`session.watch` 是「看着整张表、没订
+   * 任何一段」的人（列表页）。
    */
   z.object({
     sessionUpdate: z.literal("_session"),
@@ -391,21 +326,15 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   /**
    * 这一段此刻挂着哪几张等人填的表：整份带走，空数组就是「没有表在等答复」。
    *
-   * 旧版那两条事实是根事件总线上的 `form.requested` / `form.answered`
-   * （`reference/agents/packages/host/src/modules/events.ts` 那一套），客户端在总线那一侧收到就往面板上
-   * 加一张、收到答复就收掉一张（`reference/cli/src/session.ts:453-466`）。本仓全局的那一条流
-   * （`session.watch`）只说行（新来 / 变了 / 没了），表不跟它走，而表本来就挂在某一段会话上
-   * （`form/registry.ts` 的 `list(sessionId)`）—— 于是它落在这一条流上，形状与 `_inbox` 那一片
-   * 同一个做法：整份，不说增删。
+   * 表本来就挂在某一段会话上（`form/registry.ts` 的 `list(sessionId)`），于是它落在这一条流上，
+   * 形状与 `_inbox` 那一片同一个做法：整份，不说增删。
    *
    * 整份的另外两个理由：出表与答完是同一个形状的两端（多一张 / 没有），客户端不必为「这张表没了」
    * 再写一种帧；而客户端断开重连之后，`form.list` 那一次读到的与这一片逐格同形，两处一个读法。
    *
    * 根上那两条事件仍然照发（`form.requested` / `form.answered`）：它们是进程内的事实，与「到了屏幕上
    * 的东西」不是同一件事 —— 那不在这条流上，今天也没有线上消费者。
-   *
-   * 名字带下划线前缀的理由与 `_message_removed` 同：ACP 给实现自留的扩展位，不认识这个值的对端按
-   * 自己的规则忽略它，而不是把整条流当成坏帧。
+   * 名字带下划线前缀的理由与 `_message_removed` 同。
    */
   z.object({
     sessionUpdate: z.literal("_form"),
@@ -428,10 +357,8 @@ export type SessionUpdateFrame = z.infer<typeof sessionUpdateFrameSchema>;
  * 这一条流自己发得出来的那三档状态。
  *
  * 与内核 `AgentNS.AgentState` 一一对上，只差一格名字：内核叫 `working`，线上叫 `running`（ACP 那一
- * 侧就叫这个，而变体的字段照 ACP v2 一路下来）。
- *
- * `unknown` 不在里面：那一片只有 ACP 入口会发（`acp/agent.ts` 的 `streamEnded`），它说的是「这条路
- * 上看不到它了」，不是第四种运行态。
+ * 侧就叫这个）。`unknown` 不在里面：那一片只有 ACP 入口会发（`acp/agent.ts` 的 `streamEnded`），它
+ * 说的是「这条路上看不到它了」，不是第四种运行态。
  */
 type StateOnWire = "running" | "pending" | "idle";
 
@@ -445,11 +372,9 @@ type StateOnWireUpdate = Omit<
  * 这一轮为什么停下，折成 ACP 那六个取值。判据是这条回话消息自己的两格，状态在前。
  *
  * 状态为什么排在最前：「被中止」这件事在内核里**只有** `status` 这一格 —— 内核的 `FinishReason`
- * 里没有 `cancelled`，而 `Agent.runTurn()` 的中断那一支既不写 `finish_reason`、也不发
- * `response-finished`，它只把消息定稿成 `abort`。把取消判在 `finish_reason` 上，那一格永远不会出现，
- * 用户点了停止而线上报的是「说完了」。其余几种收尾（正常收尾写 `finish_reason`）才轮到它说话。
- * 这里会出什么错：把 `finish_reason` 原样交出去，客户端认得的只有自己那几格，`length` 落进兜底分支，
- * 「被截断」看起来就与「说完了」一样。
+ * 里没有 `cancelled`，`Agent.runTurn()` 的中断那一支既不写 `finish_reason`、也不发
+ * `response-finished`，它只把消息定稿成 `abort`。把取消判在 `finish_reason` 上，用户点了停止而线上
+ * 报的是「说完了」。
  */
 function stopReasonOf(message: AgentNS.Message): StopReason {
   // 取消：内核在那条消息上留下的唯一事实。判在 `finish_reason` 之前，因为中止那一轮没有这一格
@@ -472,9 +397,8 @@ function errorOf(cause: unknown): SessionError {
 /**
  * 这一片是不是「得看整条消息」的那一类：它带来的几格里，有任何一格只能在拼完的那一条上读。
  *
- * 判据与 `applyChunk` 同一份：「拼接的规则只认这片增量自己带的字段」（`applyChunk.ts` 文件头）。
- * 工具调用与函数调用是半截拼的（参数一片一片地长），停因与用量是收尾片才报的，状态 / 隐藏与否 /
- * 是否进上下文是内核就地改的那几格 —— 它们都不能只发一段文字。
+ * 判据与 `applyChunk` 同一份：工具调用与函数调用是半截拼的，停因与用量是收尾片才报的，状态 /
+ * 隐藏与否 / 是否进上下文是内核就地改的那几格 —— 它们都不能只发一段文字。
  */
 function carriesWholeMessage(chunk: unknown): boolean {
   if (typeof chunk !== "object" || chunk === null) return false;
@@ -495,9 +419,7 @@ function carriesWholeMessage(chunk: unknown): boolean {
  *
  * 订阅本身不起执行：一段会话只有一趟外循环（在活物里），几条订阅挂上去各自收到同一批片。
  * 收尾有三种：被关掉、被删掉（这两种各自先发一片 `_session`，见下面 `endingFrame`），以及订阅方
- * 自己断开（那一种不发片：这一条流没有谁还听着）。
- * 这里会出什么错：订阅自己起一趟执行，两条订阅就是两趟外循环抢同一个队列，后挂的那条永远
- * 等不到这一段的尾。
+ * 自己断开（那一种不发片）。
  */
 export async function* sessionUpdates(
   session: Session,
@@ -513,8 +435,7 @@ export async function* sessionUpdates(
   let closed = false;
   /**
    * 最近一条定稿的回话给出的结束原因（从那条消息上现折的那一格）：轮与轮之间那一片 `idle` 要带上它。
-   * 它不是一个独立的事实源 —— 写入只有 `noteTurnReason` 一处，值永远由某个消息的 `status` 与
-   * `finish_reason` 折出来，所以「这一轮被取消过」不需要另存一格。
+   * 它不是独立的事实源 —— 写入只有 `noteTurnReason` 一处。
    */
   let stopReason: StopReason | undefined;
   /** 已经交出去的那一格状态；undefined 表示还没有交过 */
@@ -533,10 +454,7 @@ export async function* sessionUpdates(
 
   /**
    * 三档共用的那一处：换格就发一片，同一格连着来不重发。
-   *
    * 三档各写一份的话，“不重发”这条判据就有三份，而这一条流上真正的事实是“那一格此刻是哪个值”。
-   * 这里会出什么错：不去重的话，一个批与批之间连着报两次同一个状态，客户端每收到一片就要重画一次
-   * 状态那一行。
    */
   const sendState = (update: StateOnWireUpdate): void => {
     if (reported === update.state) return;
@@ -553,8 +471,7 @@ export async function* sessionUpdates(
   };
 
   /**
-   * 记下这一轮以什么结束。这是 `stopReason` 唯一的写入处：值从消息上现折（`stopReasonOf`），
-   * 不另存一格「这一轮被取消过」—— 取消是消息的状态，消息在，判据就在。
+   * 记下这一轮以什么结束。这是 `stopReason` 唯一的写入处：值从消息上现折（`stopReasonOf`）。
    */
   const noteTurnReason = (message: AgentNS.Message): void => {
     stopReason = stopReasonOf(message);
@@ -562,8 +479,7 @@ export async function* sessionUpdates(
 
   /**
    * `idle` 那一片：订阅挂上来时是快照，之后每一批跑完一次。
-   * 这里会出什么错：两个批连着跑却不在中间发这一片，线上就没有轮与轮的分界，
-   * 客户端把后一段的片拼进前面那条消息。
+   * 这里会出什么错：两个批连着跑却不在中间发这一片，线上就没有轮与轮的分界。
    */
   const sendIdle = (reason: StopReason | undefined, error?: SessionError): void => {
     if (error !== undefined) {
@@ -577,12 +493,9 @@ export async function* sessionUpdates(
    * 拼完之后那一条什么时候发：内核先 `emit("delta")`、紧接着把同一片就地拼进 `source.message`
    * （`Agent.ts:1604-1605`），所以事件回调里读到的那条还差刚来的这一片。要发「拼完之后」那一份
    * 只有两条路：自己 `applyChunk` 一份影子消息，或者把「发」推到这一趟同步代码之后、读同一个对象。
-   * 这里选后者：影子消息是同一个事实的第二份，拼装的边界情形（半截工具参数、一片里多段、同一项凭证
-   * 重发）迟早与内核那一份差一格，而差的那一格只在某一类流上显形。微任务排在 `await
-   * events.next()` 之前（内核每片之后都要等下一片），于是读到的一定是拼完的那一条。
+   * 这里选后者：影子消息是同一个事实的第二份，拼装的边界情形迟早与内核那一份差一格。
    *
-   * 同一趟里连着来的几片合成一帧：它们说的是同一条消息的同一个「现在」，中间那几份对客户端没有
-   * 落脚点。
+   * 同一趟里连着来的几片合成一帧：它们说的是同一条消息的同一个「现在」。
    */
   const pendingWhole = new Set<AgentNS.Message>();
   let wholeFlushQueued = false;
@@ -601,11 +514,9 @@ export async function* sessionUpdates(
   };
 
   /**
-   * 自己那一轮的片，按这一片自己带的字段分派 —— 一片可以同时出两帧：
-   * - `delta.reasoning.text` → `agent_thought_chunk`（推理那一路的追加式片段）；
-   * - `delta.content` 里的文字 → `agent_message_chunk`（正文那一路，判据仍是 `textOfChunk`）；
-   * - 工具调用 / 函数调用 / 停因 / 用量 / 状态 / 隐藏与否 / 是否进上下文：这几格只有「整条消息」
-   *   说得清（工具参数是半截拼的、状态与用量到收尾才钉上去），于是整条发一次。
+   * 自己那一轮的片，按这一片自己带的字段分派 —— 一片可以同时出两帧：推理那一路 →
+   * `agent_thought_chunk`；正文那一路 → `agent_message_chunk`（判据仍是 `textOfChunk`）；工具调用 /
+   * 停因 / 用量 / 状态那几格只有「整条消息」说得清，于是整条发一次。
    *
    * 委派上来的片 `source` 是 `{ subAgent }`，属于子会话的消息，不在这条流里。
    */
@@ -635,12 +546,10 @@ export async function* sessionUpdates(
    * 子代理说的话：它从不入库（子执行体跑完就散），所以整条随片走 —— 客户端按 `toolCallId` 分栏、
    * 按消息自己的 id 覆盖那一行。内核把子代理的消息事件转发到父身上，载荷多两格 `subAgent`（发生在
    * 谁身上）与 `via`（哪一次委派）；分栏靠那次工具调用的 id，事件里没带就去名册里查那一笔账，
-   * 查不到就不发：编一个会让这条消息落进别人的栏里，那比少一条更坏（旧版同一处，
-   * `reference/.../modules/agent/observer.ts:515-534`）。
+   * 查不到就不发：编一个会让这条消息落进别人的栏里，那比少一条更坏。
    *
    * 发的是子代理手上那条消息本身：它就在 `subAgent.messages` 里，再按 id 攒一份副本只是同一个事实的
-   * 第二份（上一版就是这么做的：每来一片 `applyChunk` 一次，攒出来的那一份与内核手里那一份迟早
-   * 对不上，而症状只在某一类增量上显形）。
+   * 第二份。
    */
   const toolCallIdOf = (subAgent: Agent, toolCall?: AgentNS.ToolCall): string | undefined =>
     toolCall?.id ?? agent.subAgents.find((entry) => entry.agent === subAgent)?.toolCallId;
@@ -694,19 +603,14 @@ export async function* sessionUpdates(
    * `agent.clearInbox()` 在前、`store.sessionInbox.clear()` 在后，`kill()` 也是 `agent.kill()` 在前 ——
    * 同步读会读到清空之前那一份，客户端于是收到一片「还是那几条」，然后再也没有下一片来改口。
    *
-   * 挪到一个宏任务之后（`setImmediate`，不是微任务）：这一趟里内核所有的同步反应都先出去 ——
-   * `working` 那一片状态、那条 user 消息 —— 排队区那一片跟在这几片后面。用微任务会插在它们前面：
-   * 内核对外循环的唤醒是一条 async generator 的续跑，要等到第二个微任务才轮得上，而排队区那一片
-   * 一个微任务就发出去了，形态上是「排队区先动，然后才说开跑了」。
+   * 挪到一个宏任务之后（`setImmediate`，不是微任务）：这一趟里内核所有的同步反应都先出去，排队区
+   * 那一片跟在这几片后面。用微任务会插在它们前面：内核对外循环的唤醒是一条 async generator 的
+   * 续跑，要等到第二个微任务才轮得上。
    *
-   * 同一档的还有撤回那一片（`Session.noteRemoval`）：两片都用宏任务，撞在同一趟时的相对次序因此
-   * 只由两件事实的先后决定（同一个 check 阶段按登记次序跑）。
+   * 同一档的还有撤回那一片（`Session.noteRemoval`）：两片都用宏任务。
    *
-   * 顺手把连着来的几条事实合成一片：一句投进来紧跟着被取走是一条事实链
-   *（`inbox-added` → `inbox-taken`，急档取走之后缓档再取一次是两处 `inbox-taken`，
-   * `Agent.ts:1394` 与 `:1941`），这条链中间那一份存量对客户端没有落脚点 —— 它拿到一份「有一条」
-   * 紧接着再来一份「没有了」，两片之间它什么都做不了。旧版一条事实一片（`observer.ts:301`、`:342`、
-   * `:365`），因为它每一片现读内核内存队列，中间那份是当时真实的瞬间；这里报的是这一趟之后的存量。
+   * 顺手把连着来的几条事实合成一片：一句投进来紧跟着被取走是一条事实链（`inbox-added` →
+   * `inbox-taken`），中间那一份存量对客户端没有落脚点。
    *
    * 这里会出什么错：在事件里同步读库（上面那一段），或者把这一句攒到定时器里 —— 排队区晚一拍
    * 出现在界面上，与同一条流上的 `user_message`、`state_update` 的次序也一起变了。
@@ -727,8 +631,7 @@ export async function* sessionUpdates(
   const offInboxCleared = agent.on("inbox-cleared", noteInboxChange);
 
   /**
-   * 闸那一片：一个事件一片，值在发的那一刻现读（内核四档事件都是在开关翻完之后发出来的，
-   * 见 `Agent.ts:968-995`、`:1020-1075`）。
+   * 闸那一片：一个事件一片，值在发的那一刻现读（内核四档事件都是在开关翻完之后发出来的）。
    *
    * 不同步读某个缓存的那一份：缓存与内核那两道开关迟早对不上，而这两格是「用户点下去立刻要看见
    * 结果」的东西。一片只带一道闸：另一道没动，替它说一句就是替内核猜。
@@ -758,11 +661,9 @@ export async function* sessionUpdates(
    * （assistant 的占位、工具结果、系统注入）走整条 `agent_message`。
    *
    * `role === "system"` 照发：宿主编译进去的那几条（隐藏的 cwd、交接断点）靠消息自己的 `hidden`
-   * 让客户端过滤（`reference/cli/src/tui/screens/messages-view.ts` 的 `messageToLines` 第一行就是
-   * `if (message.hidden) return []`），宿主在这里替它筛就是替客户端做主。
+   * 让客户端过滤，宿主在这里替它筛就是替客户端做主。
    *
-   * 委派上来的消息不属于这一段会话的转录（它们从不入库，id 也不属于这一段），上面那一支按那次
-   * 委派分栏发。
+   * 委派上来的消息不属于这一段会话的转录，上面那一支按那次委派分栏发。
    */
   const offMessageAdded = agent.on("message-added", ({ message, subAgent }) => {
     if (subAgent !== undefined) return;
@@ -777,8 +678,7 @@ export async function* sessionUpdates(
    * 一条已有的消息就地变了：`repair()` 把那条被中断的 assistant 改回 `completed`、工具结果定型、
    * 中断 / 出错落到那条消息上，都走这一条 —— 「改判」不再是无声的。
    *
-   * 整条而不是「哪几格变了」：要说「变了哪几格」，客户端就得知道宿主每一处改了什么，而它手上那
-   * 一行本来就是一整条。
+   * 整条而不是「哪几格变了」：客户端手上那一行本来就是一整条。
    */
   const offMessageChanged = agent.on("message-changed", ({ message, subAgent }) => {
     if (subAgent !== undefined) return;
@@ -791,11 +691,10 @@ export async function* sessionUpdates(
    * 这一帧带的是三件只有定稿那一刻才齐的东西：工具结果的正文与状态（工具消息只有这一条路能出线）、
    * 被中止的那半句话、以及 `usage` / `finish_reason` 钉完之后的那一条。
    *
-   * 用户那一句不重发：它出生即定稿，内容此后一个字不变，`user_message` 已经说过一次。
+   * 用户那一句不重发：它出生即定稿，`user_message` 已经说过一次。
    *
-   * 「这一轮为什么停下」只在这条回话身上记（`stopReasonOf` 读的就是它的 `status` / `finish_reason`）：
-   * 工具结果与系统注入的 `status` 与「这一轮为什么结束」无关，拿它们折一次会把刚记下的
-   * `cancelled` 盖成 `end_turn`。
+   * 「这一轮为什么停下」只在这条回话身上记：工具结果与系统注入的 `status` 与「这一轮为什么结束」
+   * 无关，拿它们折一次会把刚记下的 `cancelled` 盖成 `end_turn`。
    */
   const offMessageFinished = agent.on("message-finished", ({ message }) => {
     if (message.role === AgentNS.Role.Assistant) noteTurnReason(message);
@@ -813,9 +712,8 @@ export async function* sessionUpdates(
   });
 
   /**
-   * 状态三档各一声：内核 `setState` 只在真的换格时发事件（`Agent.ts` 的 `setState`），于是这三条订阅
-   * 合起来就是「那一格变了」的全部时刻 —— 订这一段的人拿到的就是三档，不必拿排队条数自己折一个
-   * （折法不同就会把同一种情形画成两个样子）。
+   * 状态三档各一声：内核 `setState` 只在真的换格时发事件，于是这三条订阅合起来就是「那一格变了」
+   * 的全部时刻。
    *
    * `idle` 那一档的那一声在批尾：`session.onTurnEnded` 那一处先发（带停止原因），这里那一声因此
    * 被 `reported` 挡下，两处不重发。
@@ -847,17 +745,16 @@ export async function* sessionUpdates(
    * 这一条流走到头之前的那一片：被关掉（行还在）与被删掉（行没了）在这里分开。
    *
    * 判据是库里那一行现读（`Session.row()`），不是某一格内存状态：这几种收场在流这一侧的形态完全
-   * 一样 —— 都是循环退出 —— 能分开它们的只有「行还在不在」这一件事。删掉那一趟的最后一片因此是
-   * `session: null`：行都没了，没有哪一份整行可以带走。
+   * 一样 —— 都是循环退出 —— 能分开它们的只有「行还在不在」这一件事。
    *
-   * 行还在时交给 `sessionViewOf` 的是「没有活物」那一份（`alive: false`、`queued: 0`、`state` 那
-   * 几格不出现）：这一段此刻确实没有执行体了，而它还能再 `wake`。
+   * 行还在时交给 `sessionViewOf` 的是「没有活物」那一份（`alive: false`、`queued: 0`）：这一段此刻
+   * 确实没有执行体了，而它还能再 `wake`。
    *
    * 读在**这一刻**而不是关掉那一刻：`session.delete` 是先杀活物、再删行，两件事之间这一条流还没退出
    * 队列（删行那几句与杀活物在同一个同步块里），所以这里读到的是删完之后那一份。
    *
    * 这里会出什么错：读库失手时吞掉这一片并记一句 —— 让它抛出去的话，这一条流在收口那一刻变成一次
-   * 失败，收方只能看出「断了」，而它其实已经好好地走完了。
+   * 失败，收方只能看出「断了」。
    */
   const endingFrame = (): SessionUpdateFrame | undefined => {
     try {
@@ -884,15 +781,12 @@ export async function* sessionUpdates(
 
   /**
    * 快照：订阅挂上来的这一刻，这一段会话可能正在跑、可能还压着没跑的几句、也可能刚从一轮里停下来。
-   * 不先报一次，客户端要等到下一次状态真的变了才知道现在是什么 —— 那一等可能是整轮执行，界面上
-   * 表现为「发出去了，一直没有动静」。
+   * 不先报一次，客户端要等到下一次状态真的变了才知道现在是什么 —— 那一等可能是整轮执行。
    *
-   * 快照只有状态这一格，三档各一种：报的是执行体此刻那一格（内核 `agent.state`），不是「排着几条」
-   * 现折的。
+   * 快照只有状态这一格，三档各一种：报的是执行体此刻那一格（内核 `agent.state`）。
    *
    * 排队区与两道闸不在这里补：打开那一次客户端已经问过 `session.inbox` 与 `session.gates`，同一件事
-   * 在这一条流上再来一份，两处就有先后之争（哪一份是打开那一刻的，哪一份是挂上之后的）；而
-   * `_inbox` / `_paused` 说的是「变了」，没有变化就没有片可发。
+   * 在这一条流上再来一份，两处就有先后之争。
    */
   if (agent.state === "working") sendRunning();
   else if (agent.state === "pending") sendPending();
