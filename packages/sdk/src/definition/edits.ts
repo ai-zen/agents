@@ -248,9 +248,11 @@ function validated(
     }
   }
 
-  // 绑着一个不在配置里的模型：下一次建会话会在解析模型那一步失败，而界面上看不出原因
+  // 绑着一个不在配置里的模型：下一次建会话会在解析模型那一步失败，而界面上看不出原因。
+  // 「在不在配置里」读的是配置的**文档**（`Config.read()`）：`Config.reload()` 折表时只认「有 id 的
+  // 行」，所以这一句与默认项那几笔（`config/procedures.ts` 的 `hasId`）是同一句判据
   const modelId = textOf(document.modelId);
-  if (modelId !== undefined && !hasModel(app, modelId)) {
+  if (modelId !== undefined && !listModels(app).some((row) => textOf(row.id) === modelId)) {
     throw new HostError(
       "invalid-params",
       "agent-model-missing",
@@ -267,15 +269,6 @@ function validated(
   for (const cells of app.rows.claims("definition")) cells.checkFile?.(document);
 
   return document;
-}
-
-/**
- * 模型在不在配置里。读的是配置的**文档**（`Config.read()`）：`Config.reload()` 折表时只认「有 id 的
- * 行」，所以「有这一行且 id 对得上」与它的判据是同一句（默认项那几笔也是这么判的，
- * `config/procedures.ts` 的 `hasId`）。
- */
-function hasModel(app: DefinitionEditDeps, id: string): boolean {
-  return listModels(app).some((row) => textOf(row.id) === id);
 }
 
 /** 抹掉两个时间戳之后的那一份文本：「这次改了没有」不把写盘那一刻算进去 */
