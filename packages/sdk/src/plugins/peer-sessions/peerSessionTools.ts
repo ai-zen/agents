@@ -37,9 +37,8 @@
  *
  * 谁都能给谁投：`post_message` 只问「目标在不在、活不活」，不问双方的会话是什么关系。平级之间
  * 能不能互发、发了对方理不理，靠的是 agent 自己的知识（它在提示里就知道自己跟谁在说话），
- * 不是一道校验。只有创建还有「只限一层」这条产品限制，而它落在**装配**上：由别的会话开出来的
- * 会话，手上根本没有 `create_session` 这把工具（见 `workspace/Assembly.ts` 的 `EXCLUDED.child`）。
- * 模型手上没有那把工具就不会去试，因此这里不判血缘、也不回 `depth_exceeded`。
+ * 不是一道校验。**开新会话也不限层级**（2026-12-19 仓主裁定）：子会话手上也有 `create_session`，
+ * 可以继续开下一层；这里既不判血缘、也不数层数、也没有 `depth_exceeded` 这一条拒因。
  *
  * ## 名字与类型的出处
  *
@@ -264,8 +263,9 @@ class CreateSessionTool implements Tool {
     "poll — and nothing it has to remember to do.",
     "Posting to a session I did not create is the other case: its answers go to the session that",
     "created it, not to me.",
-    "Creating is limited to one level (a peer session cannot open another one); posting a",
-    "message is not limited that way — any session may post a message to any other.",
+    "Creating is not limited by level either: a session I created can open sessions of its own,",
+    "as deep as the work needs — and posting a message is not limited the same way, any session",
+    "may post a message to any other.",
     "Remember the returned `label` as well as `sessionId`: in a long session I may no",
     "longer recall the id, and the label is how I refer to this session.",
   ].join(" ");

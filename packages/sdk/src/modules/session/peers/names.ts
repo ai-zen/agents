@@ -6,9 +6,9 @@
  * 四把工具的实现（description、参数表、文案）是可选能力 —— 不装那一颗插件的宿主一个字节都不该带上
  * 它们，所以实现在 `plugins/peer-sessions/`。而这两样核心自己就要读：
  *
- * - **名字**：装配要摘（`workspace/Assembly.ts` 的 `EXCLUDED`：子会话没有 `create_session`，
- *   一次性执行体四把都没有）。摘的依据必须与登记用的那个字面量是同一个 —— 名字写两处，改一处另一处
- *   就静默失效（工具还在，只是从没被摘掉过）。
+ * - **名字**：装配要摘（`workspace/Assembly.ts` 的 `EXCLUDED`：一次性执行体四把都没有；子会话
+ *   那一支 2026-12-19 起一条都不摘 —— 子会话也能开子会话）。摘的依据必须与登记用的那个字面量是
+ *   同一个 —— 名字写两处，改一处另一处就静默失效（工具还在，只是从没被摘掉过）。
  * - **类型**：它们描述的是**会话域的结果**，不是工具的入参：`Sessions.openPeerSession` 回的、
  *   `post` 回的、`statusOf` 回的、`wakeForPeer` 回的就是这几支。工具那一层只是把它们原样翻给模型
  *   （拒绝折成结果，不抛异常）。形状留在会话域，因为只有会话域知道 `no-caller` 是什么意思。
@@ -53,8 +53,8 @@ export type PeerSessionActivity = "working" | "pending" | "idle";
  *
  * 只有两条，都是「开不出来」：`model_unresolved`（三级解析一级都没落定）与 `no-caller`
  * （发起方自己那一段会话行已经不在了，于是没有一个项目可以往里放新会话）。
- * `depth_exceeded` 不在这里 —— 「只限一层」由装配解决：子会话手上没有 `create_session`
- * （`workspace/Assembly.ts` 的 `EXCLUDED.child`，用的就是这个文件里的名字常量）。
+ * 这里没有 `depth_exceeded`，也不会有：2026-12-19 起子会话也能开子会话，**层级不设上限**
+ * （那之前靠装配不给子会话发 `create_session` 来「只限一层」，现在那一支一条都不摘）。
  */
 export type PeerSessionRejectReason = "model_unresolved" | "no-caller";
 

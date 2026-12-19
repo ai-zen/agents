@@ -31,13 +31,17 @@ import type { Candidate, Source } from "./Sources.js";
 
 /**
  * 装配路径的形态：谁在用它。`child` 是由另一段会话开出来的会话（看会话行的血缘）。
- * 这一笔只实现 `human` 与 `one-shot` 两支的名单，`child` 的形状在这儿，名单随后补。
+ *
+ * 三支的名单都在（{@link EXCLUDED}）：`child` 那一支今天一条都不摘 —— 子会话也能开子会话。
  */
 export type AssemblyShape = "human" | "child" | "one-shot";
 
 /**
  * 一个候选为什么没被装上。四种来路各自能回答一句不同的话，客户端据此说四句不同的解释。
  * `excluded` 的 `by` 与形态名不同：`child` 那一支在线上叫 `child-session`（说的是「别人开的会话」）。
+ *
+ * 2026-12-19：`child` 那一支一条都不摘了，`child-session` 这个值因此不再出现 —— 但它是线上枚举里
+ * 的一个值（`link/coreProcedures.ts` 与契约快照都钉着它），**留着不删**。
  */
 export type Rejection =
   | { readonly name: string; readonly why: "missing-domain"; readonly domain: string }
@@ -85,9 +89,8 @@ export type AssemblyDeps = Pick<App, "sources" | "has" | "log">;
  * 形态不该有的那几把。名单是事实，不是策略：一次性 Agent 的寿命在调用栈里，与别的会话说话、
  * 起一个回来再收结果的后台任务，在它手上只有必错的路。
  *
- * `child` 那一支只摘一把：`create_session`。由别的会话开出来的会话不能再开一层 ——「只限一层」
- * 这条产品限制就落在这一行上，工具里一个字也不判（模型手上没有那把工具就不会去试）。
- * 投递与观测两把照旧保留：同级的会话之间可以双向通信，投递本身不看关系。
+ * `child` 那一支**一条都不摘**（2026-12-19 仓主裁定）：子会话也能开子会话，一层套一层 —— 委派链
+ * 要多深有多深，不在装配上封顶。谁都能投、投递不等待，那三把本来就不看关系。
  */
 const ONE_SHOT_EXCLUDED = [
   CREATE_SESSION_TOOL,
@@ -103,8 +106,8 @@ const ONE_SHOT_EXCLUDED = [
 
 const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
   human: [],
-  // 名字从 `session/peers/names.ts` 那一处 import：摘除与登记共用一个字面量，改一处不会在另一处静默失效
-  child: [CREATE_SESSION_TOOL],
+  // 2026-12-19：子会话也能开子会话，这一支什么都不摘（留着一格只为形态表齐整，不在别处判深度）
+  child: [],
   "one-shot": ONE_SHOT_EXCLUDED,
 };
 
@@ -187,7 +190,8 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       }
 
       if (request.shape !== "human" && EXCLUDED[request.shape].includes(candidate.name)) {
-        // 形态在拒因里的那个名字（`child` 报成 `child-session`）；`human` 那一支一个名字都不摘，走不到这儿
+        // 形态在拒因里的那个名字（`child` 报成 `child-session`）；`human` 与 `child` 两支一条都不摘，
+        // 今天走得到这儿的只有 `one-shot`。`child-session` 那个值留在线上枚举里，不删
         report.push({
           name: candidate.name,
           why: "excluded",

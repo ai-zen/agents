@@ -40,6 +40,7 @@ import {
   READ_SESSION_STATUS_TOOL,
 } from "../../modules/session/peers/names.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
+import { peerSessions } from "./index.js";
 
 /** 替身回的那一句：一条会话答几轮，库里就有几条一模一样的（这几条用例只看「谁说了」） */
 const REPLY = "下级把活干完了";
@@ -113,8 +114,13 @@ afterEach(async () => {
   }
 });
 
-/** 一份台面：临时数据根（含一条定义）+ 真装配起来的根 + 一段已经醒着的上级会话 */
-async function bench(): Promise<{
+/**
+ * 一份台面：临时数据根（含一条定义）+ 真装配起来的根 + 一段已经醒着的上级会话。
+ *
+ * `withPeerTools` 立着时把 `peer-sessions` 那一颗插件也装上去：只有装了它，装配才会看到那四把
+ * 工具（不装就是「没有这一份能力」，见 `index.ts`）。
+ */
+async function bench(withPeerTools = false): Promise<{
   readonly app: App;
   readonly cwd: string;
   /** 项目那一行：用例要自己建一段会话时挂给它 */
@@ -153,6 +159,7 @@ async function bench(): Promise<{
     log: { warn: (line) => warns.push(line), error: () => undefined },
   });
   seedCatalog(app, REPLY_CONFIG);
+  if (withPeerTools) app.install(peerSessions);
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
@@ -208,12 +215,21 @@ async function settle(): Promise<void> {
   await new Promise((done) => setTimeout(done, 200));
 }
 
-/** 上级用 `create_session` 派活，带着 `label`；交回下级那一段的 id */
-async function delegate(app: App, cwd: string, parent: string): Promise<string> {
+/**
+ * 上级用 `create_session` 派活，带着 `label`；交回下级那一段的 id。
+ *
+ * `label` 得给得出来：多层的用例里两层各有自己的名字，靠它认「这一句是谁说的」。
+ */
+async function delegate(
+  app: App,
+  cwd: string,
+  parent: string,
+  label = "干活的",
+): Promise<string> {
   const tool = createPeerSessionTools(app.sessions).find((one) => one.name === CREATE_SESSION_TOOL);
   if (tool === undefined) throw new Error("`create_session` 没有造出来");
   const created = await tool.call(
-    { prompt: "把那件活干了", label: "干活的" },
+    { prompt: "把那件活干了", label },
     toolContext({ cwd, sessionId: parent }),
   );
   const answer = JSON.parse(String(created)) as { sessionId?: string; rejected?: string };
@@ -382,5 +398,58 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     expect(saysAnswer(arrivalsOf(app, owner.id)[0], "别人开的")).toBe(true);
     expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "别人开的"))).toEqual([]);
     expect(arrivalsOf(app, parent).every((row) => saysAnswer(row, "干活的"))).toBe(true);
+  });
+});
+
+/**
+ * 2026-12-19 仓主裁定：**子会话也能开子会话**（不再「只限一层」）。
+ *
+ * 两条要钉住：① 装配不按形态摘 `create_session` —— 子会话手上那一把与人类建的会话手上的是同一把；
+ * ② 回音仍然按血缘找**直接上级**（孙会话那一句回到开它的子会话，不是一路投到最上面那段）。
+ */
+describe("不限层：子会话也能开子会话", () => {
+  it("子会话形态的装配清单里照样有 `create_session`，与人类建的那一段逐名相同", async () => {
+    const { app, cwd } = await bench(true);
+    const row = app.workspaces.ensure(cwd);
+    const workspace = await app.workspaces.open(row.id);
+    const permissions = { tools: { allow: ["*"] }, skills: { allow: [] }, mcps: { allow: [] } };
+    const model = { input: ["text"] as ("text" | "image" | "file")[], tools: true };
+
+    const child = workspace.assembly({ model, permissions, shape: "child" });
+    const human = workspace.assembly({ model, permissions, shape: "human" });
+
+    const names = child.tools.map((tool) => tool.name);
+    expect(names).toContain(CREATE_SESSION_TOOL);
+    // 两支逐名相同：`child` 这一支今天一条都不摘（`EXCLUDED.child` 是空的）
+    expect(names).toEqual(human.tools.map((tool) => tool.name));
+    expect(child.report.filter((one) => one.why === "excluded")).toEqual([]);
+  });
+
+  it("四代同堂：每一层的血缘指着开它的那一段，最深那一句回答只回到它的直接上级", async () => {
+    const { app, cwd, parent } = await bench();
+
+    // ① 根 → 子：子会话答完一轮，那一句回给根
+    const child = await delegate(app, cwd, parent, "子会话");
+    await until(() => answersOf(app, child).length === 1, "子会话答完第一句");
+    await until(() => arrivalsOf(app, parent).some((row) => saysAnswer(row, "子会话")), "根收到子会话那一句");
+
+    // ② 子 → 孙：子会话手上也有 `create_session`（同一个工具，不看血缘）
+    const grandchild = await delegate(app, cwd, child, "孙会话");
+    // ③ 孙 → 曾孙：再往下一层照样开得出来 —— 不设上限
+    const great = await delegate(app, cwd, grandchild, "曾孙");
+
+    expect((await app.sessions.viewOf(child)).lineage).toBe(parent);
+    expect((await app.sessions.viewOf(grandchild)).lineage).toBe(child);
+    expect((await app.sessions.viewOf(great)).lineage).toBe(grandchild);
+
+    // ④ 曾孙那一句回答落在它的直接上级（孙会话）名下
+    await until(
+      () => arrivalsOf(app, grandchild).some((row) => saysAnswer(row, "曾孙")),
+      "孙会话收到曾孙那一句",
+    );
+    // ⑤ 不是一路投到最上面：根与子会话都收不到「曾孙」那一句（它们只收到自己那一段孩子的）
+    expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
+    expect(arrivalsOf(app, child).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
+    expect(warns).toEqual([]);
   });
 });

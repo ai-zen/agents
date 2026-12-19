@@ -196,13 +196,13 @@ interface Source {
 候选（各来源报）
  → 可用性：这台宿主、这个模型，它能不能真的工作
  → 权限：这一份 AgentDefinition 准不准用（tools / skills / mcps 三维；`subagents` 那一维 2026-12-18 随 subagent-as-tool 摘了）
- → 形态：这个 agent 的形态不该有它（一次性 agent 摘掉那六把、agent 建出来的会话摘掉 `create_session`）
+ → 形态：这个 agent 的形态不该有它（一次性 agent 摘掉那六把；agent 建出来的会话那一支今天一条都不摘 —— 2026-12-19 起子会话也能开子会话）
  → 实例化：只把过了三道筛的名字交给来源
 ```
 
 可用性判据由工具自己声明：`requires`（根上有没有那个域，例如素材服务）与 `requiresModelInput`（这个模型收不收那类输入）。
 
-形态来自装配路径或会话行：`workspace.assembly(definition, model, shape)`，`shape = "human" | "child" | "one-shot"`。`child` 指的是由另一段会话开出来的会话（看会话行的 `lineage`）——它手上没有 `create_session`，血缘只用于展示。
+形态来自装配路径或会话行：`workspace.assembly(definition, model, shape)`，`shape = "human" | "child" | "one-shot"`。`child` 指的是由另一段会话开出来的会话（看会话行的 `lineage`）——**它手上的工具与人类建的那一段一样**（2026-12-19 起不再摘 `create_session`：子会话也能开子会话，不设层级上限）；血缘用于两件事：回音找**直接上级**、展示「由会话 X 创建」。
 
 权限判据只有一处实现：定义上的 `{ allow }` 或 `{ deny }` 二选一，两列同现是错文档，缺席等于一个都不放行。技能与 MCP 的参数表里那个枚举读的就是求交结果，被拒的名字既不列出也点不到。
 
@@ -223,6 +223,8 @@ type Rejection =
   | { name: string; why: "not-allowed" | "denied"; dimension: Dimension }
   | { name: string; why: "excluded"; by: "one-shot" | "child-session" };
 ```
+
+`excluded.by` 那两个值留在契约里（线上枚举不许删）：`one-shot` 是今天唯一会出现的，`child-session` 在 2026-12-19 之后不再出现（`child` 那一支一条都不摘）。
 
 装配是每次唤醒现算的一个值：不缓存、不持有、不跨会话共用。`allowed` 与 `tools` 同一趟算出，所以「放行了却没装上」在结构上不可能。
 

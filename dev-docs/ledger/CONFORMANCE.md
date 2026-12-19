@@ -106,8 +106,8 @@
 | §5.2-1 三道筛顺序固定 | 候选 → 可用性 → 权限 → 形态 → 实例化 | `modules/workspace/Assembly.ts` 的 `assemble()`（文件头写着次序，函数体逐段照做） | 符合 | — |
 | §5.2-2 可用性由工具自己声明 | `requires` 与 `requiresModelInput` | `packages/core/src/Tool.ts` 两格；`Assembly.availabilityOf()` 从候选或工具身上读 | 符合 | — |
 | §5.2-3 权限判据只有一处 | `{ allow }` 或 `{ deny }` 二选一，两列同现是错文档，缺席等于一个都不放行 | `modules/definition/Permissions.ts` 的 `permissionsIn()` / `verdictOf()` / `DENY_ALL`；`modules/definition/edits.ts` 写盘时校验颠倒与同现 | 符合 | — |
-| §5.2-4 形态来自装配路径或会话行 | 四个值；`child` 看 `lineage`，它手上没有 `create_session` | `Sessions.ts:1548` 的 `shape: row.lineage === null ? "human" : "child"`；`Assembly.ts` 的 `EXCLUDED.child = [CREATE_SESSION_TOOL]` | 符合 | — |
-| §5.2-5 形态那几张名单 | 一次性摘六把、subagent 摘自己、child 摘 `create_session` | `Assembly.ts` 的 `EXCLUDED` 四支都在；subagent 自己那一把由 `SubAgentTool.ts` 摘；一次性那六把里的两个后台工具名字从 `plugins/async-tasks/names.ts` 借（`Assembly.ts:22`），与登记共用同一个字面量 | 部分 | 代码六把都在了；`Assembly.ts:31` 的文件头还写着「这一笔只实现 `human` 与 `one-shot` 两支的名单」 |
+| §5.2-4 形态来自装配路径或会话行 | 四个值；`child` 看 `lineage`，它手上没有 `create_session`（**2026-12-19 仓主改口**：子会话也能开子会话 —— `child` 这一支一条都不摘） | `Sessions.ts:1548` 的 `shape: row.lineage === null ? "human" : "child"`；`Assembly.ts` 的 `EXCLUDED.child = []`（2026-12-19 之前是 `[CREATE_SESSION_TOOL]`） | 符合 | — |
+| §5.2-5 形态那几张名单 | 一次性摘六把、subagent 摘自己、child 摘 `create_session`（**2026-12-19 改口**：`child` 一条都不摘 —— 子会话也能开子会话） | `Assembly.ts` 的 `EXCLUDED` 三支都在（`human: []` / `child: []` / `one-shot: ONE_SHOT_EXCLUDED`）；一次性那六把里的两个后台工具名字从 `plugins/async-tasks/names.ts` 借（`Assembly.ts:22`），与登记共用同一个字面量 | 符合 | — （原判「部分」的那条尾巴 2026-12-19 随 `Assembly.ts` 文件头一起改了；`subagent` 那一支已随 subagent-as-tool 撤掉） |
 | §5.2-6 先筛后造 | 没放行的来源不去连、不去求值 | `assemble()` 最后一段才 `source.instantiate({ names })` | 符合 | — |
 | §5.2-7 被拒的名字既不列出也点不到 | 技能与 MCP 的参数枚举读求交结果 | `mcp/mcpTools.ts` 的 `loadParameters(servers)` 只列 `mcps` 维放行过的那几台；`skills/LoadSkillTool.ts` 的候选同一条路 | 符合 | — |
 | §5.3-1 `Assembly` 三格 | `tools` / `allowed` / `report`，`allowed` 与 `tools` 同一趟算出 | `Assembly.ts` 的 `Assembly` 接口与 `assemble()` 末尾那一处 | 符合 | — |
