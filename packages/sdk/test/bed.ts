@@ -130,6 +130,7 @@ export function testSeed(): FactoryDocuments {
       abortedMessageStrategy: "keep",
       abortedToolRoundStrategy: "fill",
       language: "en",
+      viewMode: "detailed",
     },
     agent: {
       id: "default",
@@ -172,14 +173,7 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   // 用例台面本身就是一台宿主：清单与 `packages/host` 那一份同一组、同一序（`App` 一个插件都不装）。
   // 少了哪一颗，对应的用例就读不到那一份能力 —— 这正是「不装就没有」在用例里的样子。
   // `mcp` 那一颗同时挂服务（`app.mcp`）与它那一条来源（`§9`：模块自带「能力来源」）。
-  for (const plugin of [
-    builtinTools,
-    userTools,
-    skills,
-    mcp,
-    peerSessions,
-    handoff,
-  ]) {
+  for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
     app.install(plugin);
   }
   return {
@@ -317,8 +311,7 @@ export function toolContext(options: {
  * 每份台面只改数据位置：把 `seedCatalog(app, X_CONFIG)` 摆在 `new App(...)` 之后那一行就行。
  */
 export function seedCatalog(app: App, document: Record<string, unknown>): void {
-  const rowsOf = (value: unknown): record[] =>
-    Array.isArray(value) ? (value as record[]) : [];
+  const rowsOf = (value: unknown): record[] => (Array.isArray(value) ? (value as record[]) : []);
   for (const row of rowsOf(document.endpoints)) app.store.endpoints.put(row);
   for (const row of rowsOf(document.models)) app.store.models.put(row);
   for (const row of rowsOf(document.imageModels)) app.store.imageModels.put(row);

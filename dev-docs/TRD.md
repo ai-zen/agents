@@ -442,7 +442,7 @@ definitions.changed
 
 **契约冻结与「只许加名字」**：核心表在 v4 冻结了一批（当时 19 条过程 + 一条订阅 + 五个变体），此后新域只许往表上加名字，不许改已有名字的入参与出参形状。现在核心表上是 68 条过程（43 条改、22 条查、3 条订阅：`session.update` / `session.watch` / `acp.attach`）+ 六个变体（新增的两个变体以 `_` 开头，那是 ACP 给实现自定义留的位置）；2026-12-18 添的两条是 `acp.attach`（订阅，App → 编辑器）与 `acp.frame`（改，编辑器 → App）：编辑器那一头在另一个进程里时，`agents-host acp` 靠它们把那一对 stdio 架到这台 App 已开着的那扇门上（§17.1）；一个名字两用被否掉 —— 订阅是单向的，上行只能另占一格。可选格的加法算加名字那一档，但要仓主点头、`contract-freeze.json` 跟一行（例：`host.initialize` 出参上那一格可选 `launcher`，见 9.12）—— 设置那一期已把 14 条 `config.*` 摘掉，换进 `settings.*` 两条与 `models.*` 那一组十四只；用户插件那一域再添两条（`plugins.list` / `plugins.setEnabled`，§6.6）。
 
-**设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
+**设置那一域的两条过程**（§18.4）：读一条 `settings.get`，写一条 `settings.set`（`{ key, value }`；`value` 给 `null` 就是恢复默认）。配置面今天那 14 条 `config.*` 一一有去处：`config.get` 由 `settings.get` 取代；`config.update` 与 `config.defaults.update` 由 `settings.set` 取代——那十格都是登记里的键，走同一笔（2026-12-19 追加 `viewMode`，见 §18.2）；`config.endpoints.*` / `config.models.*` / `config.imageModels.*` 三条支线随模型那一份数据搬出配置域，进 `models.*` 那一组（§18.6）。契约冻结那一条管的是已有名字的入参与出参形状：这 14 个名字是整条退场，`settings.*` / `models.*` 是新增的名字。
 
 **模型那一域的过程**（§18.6）：端点 / 文本模型 / 图片模型各一组 —— `models.endpoints.*` / `models.text.*` /
 `models.image.*`（每组一条列表读口、加上增改删；文本模型与图片模型另有 `reset`，就是「恢复出厂」：把库里
@@ -651,6 +651,8 @@ interface SettingEntry<T = unknown> {
 
 上一笔给认领表加的 `"config"` 那一种行（`RowCells` 的 `fileKey` 与 `checkFile`）在这里长成一条登记：多出来的是类型、默认、取值集合与一句人话。`Rows` 那张表回到它本来的两种（会话行、定义行）。
 
+> **2026-12-19 追加（`viewMode`）**：核心登记里多一格 `viewMode`（`"detailed"` / `"brief"`，缺省 `"detailed"`，默认值也从注入的 `FactoryConfigDocument.viewMode` 取）—— 终端 TUI 的简洁 / 详细显示档位。此前写的「核心十格」「十二格里除自动刷新那一格之外的十格」是旧账，保留原样；这一格使核心登记变成十一格。
+
 ### 18.3 文件
 
 **两份**：一份数据根一份 `settings.json`（`paths.settingsFile`），加上**每个项目**一份 `<项目>/.ai-zen/settings.json`（与 MCP 的 `workspaceAiZen` 同一个目录）。**按格合并、项目赢**：项目那一份有某格用它，否则数据根那一份，否则登记的默认值；**每一格都能被项目覆盖**（不做白名单）。没有第三层。**只写用户改过的值**：默认值不落盘，出厂也不往用户文件里写满一份；一份全新的数据根没有这个文件，那一份设置对象仍然是完整的。「出厂清单写满用户文件、每次启动对齐」那一套（`modules/config/normalize.ts` 与 `modules/config/bootstrap.ts` 的托管同步 —— 两样今天都已不在：前者整份删，后者不再读也不写 `config.json`）随之消失。
@@ -721,7 +723,7 @@ interface SettingRow {
 
 文件 `settings.json`、域 `app.settings`、过程 `settings.get` / `settings.set`：一件事一个名字，不叫 `config.*`。理由：这一域留在手里的是**偏好**（改了就生效，不改变什么实体），而 `config.*` 那 14 条过程里有一多半是模型、端点、图片模型的 CRUD（它们搬走，§18.6）；其中 `config.update` 与 `config.defaults.update` 已随 §18.4 退场（2c 之后一条不剩）。留着 `config` 这个名字，「配置」就继续指一份混着实体与偏好的东西——那正是这一刀要分开的。
 
-名字的去处：`config.get` → `settings.get`；`config.update` 与 `config.defaults.update` → `settings.set`（那十格都是登记里的键，走同一笔）；`config.endpoints.*` → `models.endpoints.*`、`config.models.*` → `models.text.*`、`config.imageModels.*` → `models.image.*`。
+名字的去处：`config.get` → `settings.get`；`config.update` 与 `config.defaults.update` → `settings.set`（那十格都是登记里的键，走同一笔；2026-12-19 追加 `viewMode`，见 §18.2）；`config.endpoints.*` → `models.endpoints.*`、`config.models.*` → `models.text.*`、`config.imageModels.*` → `models.image.*`。
 
 ---
 

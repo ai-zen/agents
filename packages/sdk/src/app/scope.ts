@@ -17,7 +17,7 @@ export type Undo = () => void;
 
 /**
  * 登记表拿到的那个记录口：`App` 在装配一颗插件的那一趟里把它接到当前的
- * {@link RegistrationScope}；不在那一趟里（核心自己登记那十格、用例里直接调某一格）就是无操作。
+ * {@link RegistrationScope}；不在那一趟里（核心自己登记那十格、2026-12-19 起十一格、用例里直接调某一格）就是无操作。
  */
 export type RecordUndo = (undo: Undo) => void;
 

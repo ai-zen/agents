@@ -130,7 +130,7 @@ export interface AppDeps {
    *
    * `TRD.md §12`：它是**默认实现**，与业务隔离 —— 只能在构造时注入，不得直接引用。于是交进来的这一份
    * 就是唯一的来源：播种写它（`config/bootstrap.ts`）、出厂目录那三份与库里的合并（`models/catalog.ts`）、
-   * 偏好那十格的默认从它取（`settings/core.ts`）、恢复出厂换回它（`models/modelWrites.ts`、`definition/edits.ts`）。
+   * 偏好那十格（2026-12-19 追加 `viewMode` 后为十一格）的默认从它取（`settings/core.ts`）、恢复出厂换回它（`models/modelWrites.ts`、`definition/edits.ts`）。
    *
    * **必给**（与其余几格一样，只有 `versions` 可选）：SDK 不内置一份「空出厂」顶上 —— 少交这一格是
    * 装配错了，构造那一刻就报（见 `App` 的构造器）。
@@ -307,7 +307,7 @@ export class App {
   readonly events: Events;
   /**
    * 七张登记表各拿 `record` 那一格：装配一颗插件的那一趟里（{@link install}）它们每登一样就记一笔撤销，
-   * 那一趟抛了就按反序撤干净。不在那一趟里（核心自己登记那十格）`record` 是无操作。
+   * 那一趟抛了就按反序撤干净。不在那一趟里（核心自己登记那十格，2026-12-19 起十一格）`record` 是无操作。
    */
   readonly pipelines = new Pipelines((undo) => this.record(undo));
   readonly modules = new Modules((undo) => this.record(undo));
@@ -322,7 +322,7 @@ export class App {
   /**
    * 设置这一域：一份内置设置对象 + 一件登记表 + 一份 `settings.json`。
    *
-   * 核心自己那十格在构造那一刻登记（`settings/core.ts`）；模块在 `install` 里登记自己那几格（
+   * 核心自己那十格（2026-12-19 起十一格）在构造那一刻登记（`settings/core.ts`）；模块在 `install` 里登记自己那几格（
    * `app.settings.register(entry)`）—— 装配在前、读盘在后（`start()` 那一趟），所以第一趟读盘时表已经满了。
    */
   readonly settings: Settings;
@@ -371,7 +371,7 @@ export class App {
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.launcher = deps.launcher ?? false;
     this.events = new Events(this.log, (undo) => this.record(undo));
-    // 设置对象先立起来（核心那十格在构造那一瞬登记）：配置域偏好的旧读口与文案那一格都从它取。
+    // 设置对象先立起来（核心那十格、2026-12-19 起十一格在构造那一瞬登记）：配置域偏好的旧读口与文案那一格都从它取。
     // 读盘不在这一趟 —— `start()` 里那个位置（先播种，再读）
     this.settings = new Settings(
       deps.settings ?? settingsFileAt(this.paths.settingsFile),

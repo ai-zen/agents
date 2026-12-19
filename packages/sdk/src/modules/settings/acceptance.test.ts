@@ -89,7 +89,7 @@ async function testbed(
 }
 
 describe("设置这一域装进一台真根", () => {
-  it("settings.get：核心那十格都在，带上五样与现在的值", async () => {
+  it("settings.get：核心那十一格都在，带上五样与现在的值", async () => {
     const { app } = await testbed("");
     const { settings } = await settingsHandlers(app)["settings.get"](undefined, { app });
 
@@ -105,6 +105,7 @@ describe("设置这一域装进一台真根", () => {
       "defaultMigrationModel",
       "defaultImageModel",
       "namingModel",
+      "viewMode",
     ]);
     // 没改过：值就是登记里那个默认（出厂那一份）；两份文件都没写这一格 → 来自 `default`
     const language = settings.find((row) => row.key === "language");
@@ -118,6 +119,16 @@ describe("设置这一域装进一台真根", () => {
       layer: "default",
     });
     expect(app.settings.read<string>("language")).toBe("en");
+    const viewMode = settings.find((row) => row.key === "viewMode");
+    expect(viewMode).toEqual({
+      key: "viewMode",
+      type: "string",
+      values: ["detailed", "brief"],
+      default: "detailed",
+      label: "终端里回答的显示档位（详细 / 简洁）",
+      value: "detailed",
+      layer: "default",
+    });
   });
 
   it("settings.get：数字那一格带着它的范围上线（`maxToolOutput` 有 `{ min: 1 }`，一列里挑的那种没有）", async () => {
@@ -176,14 +187,9 @@ describe("设置这一域装进一台真根", () => {
 
     expect(settingsWrite).toHaveLength(1);
     expect(settingsWrite[0]).toBe(
-      [
-        "{",
-        "  // 用户写的注释",
-        '  "autoTitle": false,',
-        '  "language": "zh",',
-        "}",
-        "",
-      ].join("\n"),
+      ["{", "  // 用户写的注释", '  "autoTitle": false,', '  "language": "zh",', "}", ""].join(
+        "\n",
+      ),
     );
     expect(settings.find((row) => row.key === "language")?.value).toBe("zh");
     expect(app.settings.read<string>("language")).toBe("zh");
@@ -227,7 +233,7 @@ describe("坏文件", () => {
   it("语法不成立：产品照常起得来（按默认跑）、点名文件与错处、文件一个字节不改", async () => {
     const { app, errors, settingsWrite } = await testbed(broken);
 
-    // 起得来：十格都在，值全是登记里的默认
+    // 起得来：十一格都在，值全是登记里的默认
     expect(app.settings.read<string>("language")).toBe("en");
     expect(app.settings.read<boolean>("autoTitle")).toBe(true);
     expect(errors).toHaveLength(1);
@@ -252,7 +258,9 @@ describe("坏文件", () => {
 describe("删一条模型：指着它的默认项跟着清（清的是设置那一份）", () => {
   it("`models.text.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
     const { app, settingsWrite } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
-      endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
+      endpoints: [
+        { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+      ],
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
     });
 
@@ -267,7 +275,9 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
 describe("五格默认项的引用校验（`TRD.md` §18.4）", () => {
   it("指着一个不在的模型 / 图片模型 / 助手定义：拒（说清是哪一格），设置一个字没写", async () => {
     const { app, settingsWrite } = await testbed("", [], {
-      endpoints: [{ id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
+      endpoints: [
+        { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+      ],
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
       imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
     });

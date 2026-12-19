@@ -317,6 +317,8 @@ const FACTORY_CONFIG: FactoryConfigDocument = {
   abortedToolRoundStrategy: "fill",
   // 宿主那一份语言（用户可见文本按它渲染）：出厂英文，与客户端首次启动的出厂值同一门
   language: "en",
+  // 终端 TUI 的显示档位：出厂详细（今天的画法）；简洁档是客户端 `/brief` 切过去的另一档
+  viewMode: "detailed",
 };
 
 /**

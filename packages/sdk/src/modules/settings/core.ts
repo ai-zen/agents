@@ -1,6 +1,6 @@
 /**
  * 核心自己那十格设置（`TRD.md` §18.2）：十二格里除「自动刷新的时机」那一格之外的十格，主人是核心，登记
- * 发生在 `App` 构造那一刻。
+ * 发生在 `App` 构造那一刻。2026-12-19 追加 `viewMode`（终端 TUI 的简洁 / 详细显示档位）后是十一格。
  *
  * 默认值从注入的出厂 `config.json` 文档取（`AppDeps.seed.config`）：`TRD.md` §12 说出厂清单是**默认实现**、
  * 只能在构造时注入、不得直接引用 —— 于是换一套出厂清单的宿主，它的默认值跟着换，而登记这一处一个数都
@@ -15,7 +15,7 @@
 import type { FactoryConfigDocument } from "../../app/seed.js";
 import type { Settings } from "./Settings.js";
 
-/** 十格登记；`factory` 是装配方交进来的那一份出厂文档 */
+/** 十一格登记（2026-12-19 追加 `viewMode`）；`factory` 是装配方交进来的那一份出厂文档 */
 export function registerCoreSettings(settings: Settings, factory: FactoryConfigDocument): void {
   settings.register({
     key: "language",
@@ -87,5 +87,12 @@ export function registerCoreSettings(settings: Settings, factory: FactoryConfigD
     choices: "models",
     default: null,
     label: "给新会话起名时用哪一台模型",
+  });
+  settings.register({
+    key: "viewMode",
+    type: "string",
+    values: ["detailed", "brief"],
+    default: factory.viewMode,
+    label: "终端里回答的显示档位（详细 / 简洁）",
   });
 }

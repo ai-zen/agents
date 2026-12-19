@@ -152,7 +152,7 @@ export class Config {
 
   /**
    * `seed` 是装配方交进来的那一份出厂 `config.json`（`AppDeps.seed.config`）：三份实体的清单由它
-   * 与库里那几条合成（`models/catalog.ts` 的 `merged*`），偏好那十格的默认也在登记那一处从它取
+   * 与库里那几条合成（`models/catalog.ts` 的 `merged*`），偏好那十格（2026-12-19 追加 `viewMode` 后为十一格）的默认也在登记那一处从它取
    * （`settings/core.ts`）。来自**注入的那一份**，不是一个常量。
    */
   constructor(

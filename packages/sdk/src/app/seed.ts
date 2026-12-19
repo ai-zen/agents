@@ -120,6 +120,8 @@ export interface FactoryConfigDocument {
   readonly abortedToolRoundStrategy: string;
   /** 宿主那一份语言：出厂英文，之后由客户端连上来时同步（方向只有一个：客户端 → 宿主） */
   readonly language: string;
+  /** 终端 TUI 的显示档位：`detailed`（详细，缺省）或 `brief`（简洁） */
+  readonly viewMode: string;
 }
 
 /** 出厂那一份 `mcp.json`：业界标准格式，一个键 `mcpServers` */
@@ -142,4 +144,3 @@ export interface FactoryDocuments {
   readonly agent: FactoryAgentDefinitionDocument;
   readonly mcp: FactoryMcpConfigDocument;
 }
-
