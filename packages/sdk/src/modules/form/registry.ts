@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { Translator } from "../translator/index.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { AskInput, FormAnswer, FormField, FormRequest } from "./types.js";
 
 export type FormDeps = Pick<App, "events" | "sessions" | "translator" | "clock" | "ids">;
@@ -13,7 +13,6 @@ export interface AskedForm {
 }
 
 export class Forms {
-
   private readonly requests = new Map<string, FormRequest>();
 
   private readonly hanging = new Map<string, string>();
@@ -102,7 +101,6 @@ export class Forms {
   }
 
   private publish(request: FormRequest): void {
-
     if (this.requests.get(request.id) === request) return;
 
     this.requests.set(request.id, request);
@@ -145,7 +143,6 @@ export class Forms {
 
 function normalize(request: FormRequest, answer: FormAnswer, t: Translator): FormAnswer {
   if (answer.action !== "accept") {
-
     return { action: answer.action };
   }
 

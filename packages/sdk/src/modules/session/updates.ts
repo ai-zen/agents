@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { AgentError, AgentNS } from "@ai-zen/agents-core";
 
-import { borrowedSchema } from "../../link/Procedures.js";
+import { borrowedSchema } from "../../app/controller.js";
 import { formRequestSchema } from "../form/types.js";
 import { noticeRowSchema } from "../notice/records.js";
 import type { InboxEntry } from "../../store/Store.js";
@@ -33,7 +33,6 @@ const errorSchema = z.object({ code: z.string(), message: z.string() });
 type SessionError = z.infer<typeof errorSchema>;
 
 export const inboxEntrySchema = z.object({
-
   messageId: z.string(),
 
   createdAt: z.number(),
@@ -84,7 +83,6 @@ function textOfChunk(chunk: unknown): string | undefined {
 }
 
 export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
-
   z.object({
     sessionUpdate: z.literal("user_message"),
     message: borrowedSchema<AgentNS.Message>(),
@@ -181,7 +179,6 @@ type StateOnWireUpdate = Omit<
 > & { readonly state: StateOnWire };
 
 function stopReasonOf(message: AgentNS.Message): StopReason {
-
   if (message.status === AgentNS.MessageStatus.Aborted) return "cancelled";
   if (message.finish_reason === AgentNS.FinishReason.Length) return "max_tokens";
   if (message.finish_reason === AgentNS.FinishReason.ContentFilter) return "refusal";
@@ -363,7 +360,6 @@ export async function* sessionUpdates(
 
   const offBatch = session.onTurnEnded((failure) => {
     if (failure === undefined) {
-
       sendIdle(stopReason ?? "end_turn");
       return;
     }
@@ -410,7 +406,6 @@ export async function* sessionUpdates(
         continue;
       }
       if (closed) {
-
         const end = endingFrame();
         if (end !== undefined) yield end;
         break;

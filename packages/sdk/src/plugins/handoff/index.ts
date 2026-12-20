@@ -5,7 +5,7 @@ import type { Plugin } from "../../app/Plugin.js";
 import { autoHandoffHooks } from "./Auto.js";
 import { handoffDefinitionCells, handoffRowCells } from "./cells.js";
 import { type HandoffGate, sessionIdOf } from "./Gate.js";
-import { handoffHandlers, handoffProcedures } from "./procedures.js";
+import { handoffController } from "./controller.js";
 import { textOf } from "../../app/document.js";
 import { Handoff } from "./Handoff.js";
 
@@ -16,7 +16,6 @@ export { DEFAULT_HANDOFF_LINE, HANDOFF_EXT_KEY, handoffDefinitionCells } from ".
 export const handoff: Plugin = {
   id: "handoff",
   install(app: App): void {
-
     const service = new Handoff(app);
 
     app.rows.claim("session", handoffRowCells);
@@ -72,7 +71,7 @@ export const handoff: Plugin = {
       service.forget(sessionId);
     });
 
-    app.routes.register(handoffProcedures, handoffHandlers(app));
+    app.controllers.register(handoffController);
   },
 };
 

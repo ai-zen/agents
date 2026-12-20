@@ -12,30 +12,28 @@ import {
 } from "@trpc/server/unstable-core-do-not-import";
 import type { WebSocket } from "ws";
 
-import type { ProcedureTable, HandlerContext } from "../link/Procedures.js";
-import { mergeProcedures } from "../link/Procedures.js";
+import type { CallContext, Controller } from "../app/controller.js";
+import { controllersByName } from "../app/controller.js";
 import type { App } from "../app/App.js";
-import { HostError, internalError } from "../link/hostError.js";
-import type { HostErrorCategory } from "../link/hostError.js";
+import { builtinControllers } from "./builtinControllers.js";
+import { HostError, internalError } from "../app/errors.js";
+import type { HostErrorCategory } from "../app/errors.js";
 import { writeHostFile } from "./HostFile.js";
 
-export type HostApiContext = HandlerContext;
+export type HostApiContext = CallContext;
 
 export interface ConnectionContext extends HostApiContext {
-
   readonly token: string | null;
 }
 
 const TOKEN_REJECTED = "宿主访问令牌无效";
-
-export type Handler = (input: never, ctx: HostApiContext) => unknown;
 
 function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError): HostError {
   const cause = error.cause ?? error;
   if (cause instanceof HostError) return cause;
 
   if (error.code === "NOT_FOUND") {
-    return new HostError("not-found", "procedure-missing", `过程表上没有这一条：${shape.message}`);
+    return new HostError("not-found", "procedure-missing", `控制器里没有这一条：${shape.message}`);
   }
   if (error.code === "BAD_REQUEST") {
     return new HostError(
@@ -58,18 +56,15 @@ const CODE_OF_CATEGORY: Readonly<Record<HostErrorCategory, TRPC_ERROR_CODE_KEY>>
 };
 
 export interface HostApiRouterOptions {
-  readonly procedures: readonly ProcedureTable[];
-  readonly routes?: readonly ProcedureTable[];
-  readonly handlers: Record<string, Handler>;
+  readonly controllers?: readonly Controller[];
+  readonly routes?: readonly Controller[];
 }
 
-export function createHostApiRouter(options: HostApiRouterOptions): AnyRouter {
-  const procedures = mergeProcedures([...options.procedures, ...(options.routes ?? [])]);
-  const { handlers } = options;
-  const missing = Object.keys(procedures).filter((name) => !Object.hasOwn(handlers, name));
-  if (missing.length > 0) {
-    throw new Error(`过程表上有名字没有对应的实现：${missing.join(", ")}`);
-  }
+export function createHostApiRouter(options: HostApiRouterOptions = {}): AnyRouter {
+  const entries = controllersByName([
+    ...(options.controllers ?? builtinControllers),
+    ...(options.routes ?? []),
+  ]);
 
   const t = initTRPC.context<ConnectionContext>().create({
     errorFormatter: ({ shape, error }) => {
@@ -102,15 +97,14 @@ export function createHostApiRouter(options: HostApiRouterOptions): AnyRouter {
   });
   const record: Record<string, AnyProcedure> = {};
 
-  for (const [name, spec] of Object.entries(procedures)) {
-
+  for (const [name, entry] of entries) {
     const run = ({ input, ctx }: { input: unknown; ctx: HostApiContext }) =>
-      handlers[name](input as never, ctx);
+      entry.call(input as never, ctx);
 
-    const validated = t.procedure.use(gate).input(spec.input);
+    const validated = t.procedure.use(gate).input(entry.input);
 
-    if (spec.kind === "subscription") {
-      const output = spec.output;
+    if (entry.kind === "subscription") {
+      const output = entry.output;
 
       // 订阅出参逐片校验：.output() 挂在整条 AsyncIterable 上必然失败。
       record[name] = validated.subscription(async function* ({
@@ -120,15 +114,15 @@ export function createHostApiRouter(options: HostApiRouterOptions): AnyRouter {
         input: unknown;
         ctx: HostApiContext;
       }) {
-        const stream = await handlers[name](input as never, ctx);
+        const stream = await entry.call(input as never, ctx);
         for await (const item of stream as AsyncIterable<unknown>) yield output.parse(item);
       });
       continue;
     }
 
-    const built = validated.output(spec.output);
+    const built = validated.output(entry.output);
 
-    record[name] = spec.kind === "query" ? built.query(run) : built.mutation(run);
+    record[name] = entry.kind === "query" ? built.query(run) : built.mutation(run);
   }
 
   return t.router(record);
@@ -137,15 +131,12 @@ export function createHostApiRouter(options: HostApiRouterOptions): AnyRouter {
 export type HostApiRouter = ReturnType<typeof createHostApiRouter>;
 
 export interface ListenOptions {
-
   readonly app: App;
 
   readonly host: string;
 
   readonly port: number;
-  readonly procedures: readonly ProcedureTable[];
-
-  readonly handlers: Record<string, Handler>;
+  readonly controllers?: readonly Controller[];
 
   readonly discoveryFile: string;
 
@@ -154,7 +145,6 @@ export interface ListenOptions {
 }
 
 export interface Listening {
-
   readonly url: string;
   readonly port: number;
 
@@ -169,11 +159,8 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const { app, host, port } = options;
 
   const router = createHostApiRouter({
-    procedures: options.procedures,
-
-    routes: app.routes.list(),
-
-    handlers: { ...options.handlers, ...app.routes.handlers() },
+    controllers: options.controllers,
+    routes: app.controllers.list(),
   });
 
   const serve = app.serve;

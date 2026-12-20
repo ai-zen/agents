@@ -1,28 +1,27 @@
 import type { z } from "zod";
 
-import { mergeBuiltinProcedures, type BuiltinProcedures } from "../link/tables.js";
-import type {
-  CallerOf,
-  CallersOf,
-  Procedure,
-  ProcedureTable,
-  Subscribed,
-} from "../link/Procedures.js";
+import { controllersByName, type Controller, type ControllerEntry } from "../app/controller.js";
+import { builtinControllers } from "../server/builtinControllers.js";
 
-export type HostApiRoutes = readonly ProcedureTable[];
+export type HostApiRoutes = readonly Controller[];
 
-type Intersect<T extends readonly ProcedureTable[]> = T extends readonly [
-  infer Head extends ProcedureTable,
-  ...infer Rest extends readonly ProcedureTable[],
+type MergedControllers<T extends readonly Controller[]> = T extends readonly [
+  infer Head extends Controller,
+  ...infer Rest extends readonly Controller[],
 ]
-  ? Head & Intersect<Rest>
+  ? Head & MergedControllers<Rest>
   : unknown;
 
 export type HostApiOf<Routes extends HostApiRoutes = readonly []> = CallersOf<
-  BuiltinProcedures & Intersect<Routes>
+  MergedControllers<typeof builtinControllers> & MergedControllers<Routes>
 >;
 
 export type HostApi = HostApiOf;
+
+export interface Subscribed {
+  readonly settled: Promise<void>;
+  stop(): void;
+}
 
 export interface HostTransport {
   query(name: string, input: unknown): Promise<unknown>;
@@ -48,13 +47,40 @@ export class HostApiMismatch extends Error {
   }
 }
 
-const SAID: Record<Procedure["kind"], string> = {
+export type InputOf<E extends ControllerEntry> = z.infer<E["input"]>;
+export type OutputOf<E extends ControllerEntry> = z.infer<E["output"]>;
+
+export interface MisusedVerb {
+  (...args: never[]): never;
+}
+
+export type UnaryHand<E extends ControllerEntry> =
+  undefined extends InputOf<E>
+    ? (input?: InputOf<E>) => Promise<OutputOf<E>>
+    : (input: InputOf<E>) => Promise<OutputOf<E>>;
+
+export type StreamHand<E extends ControllerEntry> = (
+  input: InputOf<E>,
+  onFrame: (frame: OutputOf<E>) => void,
+  onEnd?: (end?: unknown) => void,
+) => Promise<Subscribed>;
+
+export type CallerOf<E extends ControllerEntry> = {
+  readonly kind: E["kind"];
+  readonly query: E["kind"] extends "query" ? UnaryHand<E> : MisusedVerb;
+  readonly mutate: E["kind"] extends "mutation" ? UnaryHand<E> : MisusedVerb;
+  readonly subscribe: E["kind"] extends "subscription" ? StreamHand<E> : MisusedVerb;
+};
+
+export type CallersOf<T extends Controller> = { readonly [K in keyof T]: CallerOf<T[K]> };
+
+const SAID: Record<ControllerEntry["kind"], string> = {
   query: "查询",
   mutation: "改动",
   subscription: "订阅",
 };
 
-const VERB: Record<Procedure["kind"], string> = {
+const VERB: Record<ControllerEntry["kind"], string> = {
   query: "query",
   mutation: "mutate",
   subscription: "subscribe",
@@ -66,18 +92,18 @@ export function hostApiOf<Routes extends HostApiRoutes = readonly []>(
   transport: HostTransport,
   routes?: Routes,
 ): HostApiOf<Routes> {
-  const api: Record<string, CallerOf<Procedure>> = {};
-  for (const [name, spec] of Object.entries(mergeBuiltinProcedures(routes))) {
+  const api: Record<string, CallerOf<ControllerEntry>> = {};
+  for (const [name, entry] of controllersByName([...builtinControllers, ...(routes ?? [])])) {
     api[name] = {
-      kind: spec.kind,
-      query: (input: unknown) => unary(transport, name, spec, "query", input),
-      mutate: (input: unknown) => unary(transport, name, spec, "mutation", input),
+      kind: entry.kind,
+      query: (input: unknown) => unary(transport, name, entry, "query", input),
+      mutate: (input: unknown) => unary(transport, name, entry, "mutation", input),
       subscribe: (
         input: unknown,
         onFrame: (frame: unknown) => void,
         onEnd?: (end?: unknown) => void,
-      ) => streaming(transport, name, spec, input, onFrame, onEnd),
-    } as unknown as CallerOf<Procedure>;
+      ) => streaming(transport, name, entry, input, onFrame, onEnd),
+    } as unknown as CallerOf<ControllerEntry>;
   }
   return api as unknown as HostApiOf<Routes>;
 }
@@ -85,27 +111,27 @@ export function hostApiOf<Routes extends HostApiRoutes = readonly []>(
 async function unary(
   transport: HostTransport,
   name: string,
-  spec: Procedure,
+  entry: ControllerEntry,
   verb: "query" | "mutation",
   input: unknown,
 ): Promise<unknown> {
-  onlyVerb(name, spec, verb);
-  const given = parseCell(name, "input", spec.input, input);
+  onlyVerb(name, entry, verb);
+  const given = parseCell(name, "input", entry.input, input);
   const answer =
     verb === "query" ? await transport.query(name, given) : await transport.mutate(name, given);
-  return parseCell(name, "output", spec.output, answer);
+  return parseCell(name, "output", entry.output, answer);
 }
 
 async function streaming(
   transport: HostTransport,
   name: string,
-  spec: Procedure,
+  entry: ControllerEntry,
   input: unknown,
   onFrame: (frame: unknown) => void,
   onEnd?: (end?: unknown) => void,
 ): Promise<Subscribed> {
-  onlyVerb(name, spec, "subscription");
-  const given = parseCell(name, "input", spec.input, input);
+  onlyVerb(name, entry, "subscription");
+  const given = parseCell(name, "input", entry.input, input);
 
   // 第一片可能比 subscribe 的答复先到，那一刻手里还没有能停的把手。
   let handle: Subscribed | undefined;
@@ -120,7 +146,7 @@ async function streaming(
     (frame) => {
       if (dropped) return;
       arrived += 1;
-      const parsed = spec.output.safeParse(frame);
+      const parsed = entry.output.safeParse(frame);
       if (!parsed.success) {
         dropped = true;
 
@@ -145,12 +171,12 @@ async function streaming(
   };
 }
 
-function onlyVerb(name: string, spec: Procedure, verb: Procedure["kind"]): void {
-  if (spec.kind === verb) return;
+function onlyVerb(name: string, entry: ControllerEntry, verb: ControllerEntry["kind"]): void {
+  if (entry.kind === verb) return;
   throw new HostApiMismatch(
     name,
     "verb",
-    `「${name}」是一条${SAID[spec.kind]}，不是${SAID[verb]}：这一条要用 \`${VERB[spec.kind]}\` 叫，拿 \`${VERB[verb]}\` 叫只会被对端按「这条路没有这个动词」拒掉`,
+    `「${name}」是一条${SAID[entry.kind]}，不是${SAID[verb]}：这一条要用 \`${VERB[entry.kind]}\` 叫，拿 \`${VERB[verb]}\` 叫只会被对端按「这条路没有这个动词」拒掉`,
   );
 }
 

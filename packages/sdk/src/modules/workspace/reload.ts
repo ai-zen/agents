@@ -4,7 +4,7 @@ import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { dimensionSchema, type Dimension } from "../definition/Permissions.js";
 import { describe } from "../../app/document.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { Candidates } from "./Sources.js";
 
 const COUNTING_DECLARATION: ModelDeclaration = { input: ["text", "image", "file"], tools: true };
@@ -93,7 +93,6 @@ export async function reloadWorkspace(
   liveWorkspace?.forget();
   const failed = new Set<string>();
   for (const source of app.sources.list()) {
-
     source.forget?.(cwd);
     try {
       await source.discover(cwd);

@@ -2,12 +2,12 @@ import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { Guard } from "./Guard.js";
 import { guardDefinitionCells } from "./cells.js";
-import { guardHandlers, guardProcedures } from "./procedures.js";
+import { guardController } from "./controller.js";
 
 export { GUARD_BLOCKED_NOTICE_CODE, Guard } from "./Guard.js";
 export type { GuardDeps, ThresholdWrites } from "./Guard.js";
 export { DEFAULT_GUARD_LINE, GUARD_EXT_KEY, guardDefinitionCells } from "./cells.js";
-export { guardHandlers, guardProcedures } from "./procedures.js";
+export { guardController } from "./controller.js";
 
 export const guard: Plugin = {
   id: "guard",
@@ -25,6 +25,6 @@ export const guard: Plugin = {
       return denied;
     });
 
-    app.routes.register(guardProcedures, guardHandlers(service));
+    app.controllers.register(guardController);
   },
 };

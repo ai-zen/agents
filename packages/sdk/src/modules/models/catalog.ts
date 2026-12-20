@@ -2,7 +2,7 @@ import type { App } from "../../app/App.js";
 import type { FactoryConfigDocument } from "../../app/seed.js";
 import type { Store } from "../../store/Store.js";
 import type { SettingRowWithLayer } from "../settings/Settings.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "./records.js";
 
 export type CatalogGroup = "endpoints" | "models" | "imageModels";
@@ -44,7 +44,10 @@ export function merged<T extends { readonly id: string }>(
 }
 
 export function mergedEndpoints(store: Store, factory: FactoryConfigDocument): EndpointRow[] {
-  return merged(factoryRows(factory, "endpoints") as readonly EndpointRow[], store.endpoints.list());
+  return merged(
+    factoryRows(factory, "endpoints") as readonly EndpointRow[],
+    store.endpoints.list(),
+  );
 }
 
 export function mergedModels(store: Store, factory: FactoryConfigDocument): ModelRow[] {
@@ -52,7 +55,10 @@ export function mergedModels(store: Store, factory: FactoryConfigDocument): Mode
 }
 
 export function mergedImageModels(store: Store, factory: FactoryConfigDocument): ImageModelRow[] {
-  return merged(factoryRows(factory, "imageModels") as readonly ImageModelRow[], store.imageModels.list());
+  return merged(
+    factoryRows(factory, "imageModels") as readonly ImageModelRow[],
+    store.imageModels.list(),
+  );
 }
 
 export type CatalogDeps = Pick<App, "store" | "seed">;
@@ -183,7 +189,8 @@ function syncGroup(
   for (const existing of groupStore(app, group).list()) {
     if (!keptIds.has(existing.id)) groupStore(app, group).delete(existing.id);
   }
-  for (const row of kept) groupStore(app, group).put(row as { readonly id: string } & Record<string, unknown>);
+  for (const row of kept)
+    groupStore(app, group).put(row as { readonly id: string } & Record<string, unknown>);
 }
 
 function isUserRow(

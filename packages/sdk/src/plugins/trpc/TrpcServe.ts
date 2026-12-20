@@ -4,7 +4,6 @@ import type { App } from "../../app/App.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
 import { pathsFor } from "../../host/paths.js";
-import { builtinHandlers, builtinProcedures } from "../../link/tables.js";
 import { clearHostFile } from "../../server/HostFile.js";
 import { listen, type Listening } from "../../server/trpc.js";
 
@@ -16,7 +15,6 @@ export type RelayDial = (
 ) => Promise<{ close(): Promise<void> }>;
 
 export interface TrpcServeOptions {
-
   readonly host: string;
 
   readonly port: number;
@@ -43,6 +41,10 @@ export class TrpcServe {
     return this.listening?.port;
   }
 
+  requestShutdown(): void {
+    this.options.requestShutdown();
+  }
+
   async start(): Promise<void> {
     if (this.listening !== undefined) {
       throw new Error("Cannot listen twice: this exit is already serving");
@@ -58,15 +60,6 @@ export class TrpcServe {
       app,
       host: options.host,
       port: options.port,
-      procedures: builtinProcedures,
-      handlers: {
-        ...builtinHandlers(app),
-
-        "host.shutdown": () => {
-          options.requestShutdown();
-          return { accepted: true as const };
-        },
-      },
       discoveryFile: paths.hostFile,
       version: app.versions.host,
       dataRoot: paths.dataRoot,

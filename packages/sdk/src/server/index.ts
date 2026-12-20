@@ -2,7 +2,6 @@ export {
   createHostApiRouter,
   listen,
   type ConnectionContext,
-  type Handler,
   type HostApiContext,
   type HostApiRouter,
   type HostApiRouterOptions,

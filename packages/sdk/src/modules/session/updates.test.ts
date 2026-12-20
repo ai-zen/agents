@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import { systemClock } from "../../app/ports.js";
 import { Credentials } from "../credential/Credentials.js";
-import { builtinHandlers, builtinProcedures } from "../../link/tables.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { listen, type Listening } from "../../server/trpc.js";
@@ -18,15 +17,11 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
 
-type StateUpdate = Extract<
-  import("./updates.js").SessionUpdate,
-  { sessionUpdate: "state_update" }
->;
+type StateUpdate = Extract<import("./updates.js").SessionUpdate, { sessionUpdate: "state_update" }>;
 
 const REPLY = "假答复";
 
 const holding = {
-
   holdNext: false,
 
   calls: 0,
@@ -125,7 +120,10 @@ async function hostWithSession(): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
 
-    settings: { read: async () => JSON.stringify({ defaultModel: "holding" }), write: async () => {} },
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "holding" }),
+      write: async () => {},
+    },
     paths,
     seed: testSeed(),
 
@@ -148,8 +146,6 @@ async function hostWithSession(): Promise<{
     app,
     host: "127.0.0.1",
     port: 0,
-    procedures: builtinProcedures,
-    handlers: builtinHandlers(app),
     discoveryFile: join(root, "host.json"),
     version: "0.0.0-test",
     dataRoot: root,

@@ -6,14 +6,16 @@ import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-ze
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { type ConfigModel } from "../config/Config.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 import type { SettingsView } from "../settings/Settings.js";
 
-export type ModelDeps = Pick<App, "config" | "settings" | "definitions" | "assets" | "log" | "fetch">;
+export type ModelDeps = Pick<
+  App,
+  "config" | "settings" | "definitions" | "assets" | "log" | "fetch"
+>;
 
 export interface ModelRequest {
-
   readonly sessionModelId?: string | null;
 
   readonly sessionThinkingLevel?: string | null;
@@ -26,7 +28,6 @@ export interface ModelRequest {
 }
 
 export interface ResolvedModel {
-
   readonly modelId: string;
   readonly model: Model;
 
@@ -129,7 +130,6 @@ function at(
   return {
     modelId: found.model.id,
     model: new Constructor({
-
       id: found.model.id,
       wireName: found.model.modelName,
       declaration: declarationOf(found.model),
@@ -161,14 +161,12 @@ function at(
 }
 
 export interface SelectableLevels {
-
   readonly declared: readonly string[];
 
   readonly selectable: readonly string[];
 }
 
 export function selectableLevelsOf(app: ModelDeps, modelId: string | null): SelectableLevels {
-
   const declared = modelId === null ? [] : (app.config.model(modelId)?.model.reasoningLevels ?? []);
   return {
     declared,

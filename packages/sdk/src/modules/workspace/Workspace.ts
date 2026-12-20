@@ -2,7 +2,7 @@ import type { ModelDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Permissions } from "../definition/Permissions.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { describe } from "../../app/document.js";
 import { type Assembly, type AssemblyShape, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
@@ -16,7 +16,6 @@ export interface WorkspaceAssemblyRequest {
 }
 
 export class Workspace {
-
   private discovered = false;
 
   constructor(
@@ -36,7 +35,9 @@ export class Workspace {
       try {
         await source.discover(row.cwd);
       } catch (cause) {
-        this.app.log.warn(`Source "${source.id}" failed to discover "${row.cwd}": ${describe(cause)}; skipped`);
+        this.app.log.warn(
+          `Source "${source.id}" failed to discover "${row.cwd}": ${describe(cause)}; skipped`,
+        );
       }
     }
     this.discovered = true;

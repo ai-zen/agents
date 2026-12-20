@@ -1,7 +1,6 @@
-import type { HostErrorCategory } from "./hostError.js";
+import { AgentError } from "@ai-zen/agents-core";
 
 export const HOST_ERROR_CODES = {
-
   "acp-connection-taken": "invalid-params",
   "agent-exists": "invalid-params",
   "agent-id-immutable": "invalid-params",
@@ -115,3 +114,28 @@ export const BOUNDARY_CODES = {
 } as const satisfies Record<string, HostErrorCategory>;
 
 export type BoundaryCode = keyof typeof BOUNDARY_CODES;
+
+export type HostErrorCategory =
+  "invalid-params" | "not-found" | "unsupported" | "cancelled" | "auth" | "busy" | "internal";
+
+export class HostError extends Error {
+  constructor(
+    readonly category: HostErrorCategory,
+
+    readonly code: HostErrorCode | BoundaryCode,
+
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "HostError";
+  }
+}
+
+export function internalError(cause: unknown): HostError {
+  const code = cause instanceof AgentError ? cause.code : "internal";
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const error = new HostError("internal", code, message);
+  error.cause = cause;
+  return error;
+}

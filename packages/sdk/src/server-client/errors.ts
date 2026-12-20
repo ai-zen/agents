@@ -1,13 +1,12 @@
 import { isTRPCClientError } from "@trpc/client";
 
-import type { BoundaryCode, HostErrorCode } from "../link/errors.js";
-import type { HostErrorCategory } from "../link/hostError.js";
+import type { BoundaryCode, HostErrorCode } from "../app/errors.js";
+import type { HostErrorCategory } from "../app/errors.js";
 import { HostFailure, HostGoneError } from "./failures.js";
 
 const CONNECTION_LOST = "与宿主的连接断了，这一段此后收不到任何更新";
 
 export class ClientError extends Error {
-
   readonly category: HostErrorCategory;
 
   readonly code: HostErrorCode | BoundaryCode | "connection_lost";

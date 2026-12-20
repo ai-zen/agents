@@ -2,13 +2,12 @@ import { TRPC_ERROR_CODES_BY_KEY, getErrorShape } from "@trpc/server/unstable-co
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import type { Procedure, ProcedureTable } from "../link/Procedures.js";
-import { procedure } from "../link/Procedures.js";
-import { HostError } from "../link/hostError.js";
+import { query } from "../app/controller.js";
+import { HostError } from "../app/errors.js";
 import { systemClock } from "../app/ports.js";
 import { Credentials } from "../modules/credential/Credentials.js";
 import { MemoryStore } from "../store/MemoryStore.js";
-import { createHostApiRouter, type ConnectionContext, type Handler } from "./trpc.js";
+import { createHostApiRouter, type ConnectionContext } from "./trpc.js";
 
 type Router = ReturnType<typeof createHostApiRouter>;
 
@@ -18,10 +17,13 @@ const context: ConnectionContext = {
   token: credentials.create("test").token,
 };
 
-const history: Procedure = procedure({
-  kind: "query",
-  input: z.object({ sessionId: z.string() }),
-  output: z.object({}),
+const input = z.object({ sessionId: z.string() });
+const output = z.object({});
+
+const history = query(input, output, () => ({}));
+
+const missing = query(input, output, () => {
+  throw new HostError("not-found", "session-missing", "会话「x」不在");
 });
 
 async function failureOf(router: Router, name: string, input: unknown): Promise<unknown> {
@@ -47,28 +49,14 @@ function frameOf(router: Router, error: unknown, path: string, input: unknown) {
 }
 
 describe("路由那一层", () => {
-  it("表上有名字而实现表没有：当场抛，句子点名漏了哪一个", () => {
-    const procedures: ProcedureTable = { "session.history": history, "session.list": history };
-    const handlers: Record<string, Handler> = { "session.history": () => ({}) };
-
-    expect(() => createHostApiRouter({ procedures: [procedures], handlers })).toThrow(
-      "过程表上有名字没有对应的实现：session.list",
-    );
-  });
-
-  it("过程抛 HostError：那一帧的六格按分类算，句子是成品句", async () => {
+  it("控制器抛 HostError：那一帧的六格按分类算，句子是成品句", async () => {
     const router = createHostApiRouter({
-      procedures: [{ "session.history": history }],
-      handlers: {
-        "session.history": () => {
-          throw new HostError("not-found", "session-missing", "会话「x」不在");
-        },
-      },
+      controllers: [{ "session.history": missing }],
     });
 
-    const input = { sessionId: "x" };
-    const error = await failureOf(router, "session.history", input);
-    const frame = frameOf(router, error, "session.history", input);
+    const call = { sessionId: "x" };
+    const error = await failureOf(router, "session.history", call);
+    const frame = frameOf(router, error, "session.history", call);
 
     expect(frame.code).toBe(TRPC_ERROR_CODES_BY_KEY.NOT_FOUND);
     expect(frame.data.code).toBe("NOT_FOUND");
@@ -81,10 +69,9 @@ describe("路由那一层", () => {
     expect(frame.message).toBe("会话「x」不在");
   });
 
-  it("叫一个表上没有的名字：落进 not-found / procedure-missing", async () => {
+  it("叫一个控制器上没有的名字：落进 not-found / procedure-missing", async () => {
     const router = createHostApiRouter({
-      procedures: [{ "session.history": history }],
-      handlers: { "session.history": () => ({}) },
+      controllers: [{ "session.history": history }],
     });
 
     const error = await failureOf(router, "session.nope", {});

@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
 import { type ConfigEndpoint, endpointOf } from "../config/Config.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { resolveModel } from "../models/resolveModel.js";
 import { base64ByteLength, MAX_ASSET_BYTES } from "./limits.js";
 import type { AssetRow } from "./records.js";
@@ -12,10 +12,7 @@ export interface UploadAssetInput {
   readonly sessionId?: string;
 }
 
-async function endpointOfSession(
-  app: App,
-  sessionId: string,
-): Promise<ConfigEndpoint | undefined> {
+async function endpointOfSession(app: App, sessionId: string): Promise<ConfigEndpoint | undefined> {
   const live = app.sessions.get(sessionId);
   if (live !== undefined) {
     const session = await app.sessions.liveIfAssembled(sessionId, live);
@@ -63,12 +60,10 @@ export async function uploadAsset(app: App, input: UploadAssetInput): Promise<As
 export function assetBytesOf(app: App, assetId: string): { mime: string; base64: string } {
   const row = app.assets.get(assetId);
   if (row === undefined) {
-    throw new HostError(
-      "not-found",
-      "asset-missing",
-      `读不出素材「${assetId}」：库上没有这一行`,
-      { entity: "asset", assetId },
-    );
+    throw new HostError("not-found", "asset-missing", `读不出素材「${assetId}」：库上没有这一行`, {
+      entity: "asset",
+      assetId,
+    });
   }
   const bytes = app.assets.bytesOf(assetId);
   if (bytes === undefined) {

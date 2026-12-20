@@ -7,22 +7,21 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { App } from "../app/App.js";
 import { systemClock } from "../app/ports.js";
 import { Credentials } from "../modules/credential/Credentials.js";
-import { hostProcedures } from "../link/tables.js";
-import { sessionProcedures } from "../modules/session/procedures.js";
-import type { ProcedureTable } from "../link/Procedures.js";
-import type { Handler, Listening } from "../server/trpc.js";
+import type { Controller } from "../app/controller.js";
+import { sessionController } from "../modules/session/controller.js";
+import { hostController } from "../server/builtinControllers.js";
+import type { Listening } from "../server/trpc.js";
 import { listen } from "../server/trpc.js";
-import { Routes } from "../app/Routes.js";
+import { Controllers } from "../app/Controllers.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { wsServe } from "../server/ws.js";
-import { HostError } from "../link/hostError.js";
+import { HostError } from "../app/errors.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
 import { connectHostApi } from "./connectHostApi.js";
 import { isClientError } from "./errors.js";
 import type { HostClientOptions } from "./hostClient.js";
 
 const sound = {
-
   answer: (): unknown => ({ report: [] }),
 
   frames: [] as unknown[],
@@ -30,17 +29,14 @@ const sound = {
   holdOpen: false,
 };
 
-const procedures: ProcedureTable = {
-  "host.diagnostics": hostProcedures["host.diagnostics"],
-  "session.watch": sessionProcedures["session.watch"],
-};
-
-const handlers: Record<string, Handler> = {
-  "host.diagnostics": () => sound.answer(),
-  "session.watch": async function* (): AsyncGenerator<unknown> {
-    for (const frame of sound.frames) yield frame;
-
-    if (sound.holdOpen) await new Promise<void>(() => {});
+const probe: Controller = {
+  "host.diagnostics": { ...hostController["host.diagnostics"], call: () => sound.answer() },
+  "session.watch": {
+    ...sessionController["session.watch"],
+    call: async function* (): AsyncGenerator<unknown> {
+      for (const frame of sound.frames) yield frame;
+      if (sound.holdOpen) await new Promise<void>(() => {});
+    },
   },
 };
 
@@ -68,17 +64,15 @@ async function startHost(): Promise<{ listening: Listening; dir: string; token: 
   const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
   const { token } = credentials.create("test");
   const listening = await listen({
-
     app: {
-      routes: new Routes(),
+      controllers: new Controllers(),
       serve: wsServe(),
       credentials,
       log: { warn: () => undefined, error: () => undefined },
     } as unknown as App,
     host: "127.0.0.1",
     port: 0,
-    procedures: [procedures],
-    handlers,
+    controllers: [probe],
     discoveryFile: join(dir, "host.json"),
     version: "0.0.0-test",
     dataRoot: dir,
@@ -154,7 +148,6 @@ describe("客户端那条路", () => {
   });
 
   it("收工：在飞的那一条按 connection_lost 结束，close() 自己在 1 秒内返回", async () => {
-
     let arrived: () => void = () => {};
     const inFlight = new Promise<void>((resolve) => {
       arrived = resolve;

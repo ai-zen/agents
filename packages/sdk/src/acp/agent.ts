@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { stderrLog } from "../app/ports.js";
 import { imageSectionOf } from "../modules/asset/records.js";
-import { HostError } from "../link/hostError.js";
+import { HostError } from "../app/errors.js";
 import {
   agent,
   methods,
@@ -55,7 +55,7 @@ import {
 import type { FormAnswer, FormRequest } from "../modules/form/types.js";
 
 import { HostFailure } from "../server-client/failures.js";
-import type { HostStream, HostStreamEnd } from "../link/stream.js";
+import type { HostStream, HostStreamEnd } from "../app/stream.js";
 import { promptText, type UploadImage } from "./promptText.js";
 import type { SessionView } from "../modules/session/records.js";
 import type { AcpServices, Versions } from "./services.js";
@@ -76,12 +76,10 @@ const AGENT_NAME = "ai-zen";
 type VersionedInfo = Implementation & { versions: Versions };
 
 interface FirstFrame {
-
   readonly firstFrame: Promise<void>;
 }
 
 export class AcpAgent {
-
   private readonly streams = new Map<string, HostStream>();
 
   private connection: AgentConnection | undefined;
@@ -288,7 +286,6 @@ export class AcpAgent {
   }
 
   private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
-
     refuseUnsupportedInputs(params, "resume");
     const sessionId = params.sessionId;
     const replay = replayCursorOf(params.replayFrom);
@@ -395,7 +392,6 @@ export class AcpAgent {
   }
 
   private async attach(sessionId: string): Promise<FirstFrame | undefined> {
-
     this.torn.delete(sessionId);
     const attached = this.streams.get(sessionId);
     if (attached !== undefined && !attached.ended) {
@@ -415,7 +411,6 @@ export class AcpAgent {
     const stream = await this.services.sessions.watch(
       sessionId,
       (frame) => {
-
         this.forward(frame);
         firstFrameArrived();
       },
@@ -507,10 +502,8 @@ export class AcpAgent {
 
     if (this.tornDown(sessionId)) return;
     try {
-
       if (sessionId !== undefined) this.usage.note(sessionId, frame);
       for (const notification of await translated(frame, (assetId) => this.assetBytesOf(assetId))) {
-
         if (this.tornDown(sessionId)) return;
         if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
         await client.notify(methods.client.session.update, notification);
@@ -561,7 +554,6 @@ export class AcpAgent {
   private reportChildren(parentId: string): void {
     this.sending = this.sending.then(async () => {
       try {
-
         if (!this.streams.has(parentId)) return;
         for (const view of await this.services.sessions.listViews()) {
           if (view.lineage === parentId) this.sendSubagent(parentId, view);
@@ -584,7 +576,9 @@ export class AcpAgent {
           this.forward({ sessionId: parentId, update: subagentGoneOf(childId) });
           return;
         }
-        writeStderr(`这一段的子会话「${childId}」没报成（父会话「${parentId}」）：${describe(cause)}`);
+        writeStderr(
+          `这一段的子会话「${childId}」没报成（父会话「${parentId}」）：${describe(cause)}`,
+        );
       }
     });
   }
@@ -670,7 +664,6 @@ export class AcpAgent {
     const shown = formFrameOf(frame);
     if (shown.kind === "other") return;
     if (shown.kind === "broken") {
-
       writeStderr(`acp: cannot read the forms in an update: ${shown.why}`);
       return;
     }
@@ -700,7 +693,6 @@ export class AcpAgent {
     this.track(
       client
         .request(methods.client.elicitation.create, route.params, {
-
           cancellationSignal: controller.signal,
           stopWaitingOnCancel: true,
         })
@@ -717,7 +709,6 @@ export class AcpAgent {
             this.track(this.answerForm(form.id, answer));
           },
           (cause: unknown) => {
-
             if (controller.signal.aborted) return;
             writeStderr(`acp: cannot ask the client for form "${form.id}": ${describe(cause)}`);
             this.track(this.answerForm(form.id, { action: "cancel" }));
@@ -805,7 +796,6 @@ async function systemPromptTextOf(
     }
   }
   const folded = await promptText(content, () => {
-
     throw invalidParams(
       `Cannot ${what} a session: this agent takes text blocks in systemPrompt.content only`,
     );
@@ -856,7 +846,6 @@ function sessionIdIn(value: unknown): string | undefined {
   const sessionId = (value as Record<string, unknown>)["sessionId"];
   return typeof sessionId === "string" && sessionId !== "" ? sessionId : undefined;
 }
-
 
 function writeStderr(line: string): void {
   stderrLog.warn(line);

@@ -13,7 +13,7 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
 import { Upgrades } from "./Upgrades.js";
 import { upgrades } from "./index.js";
-import { upgradesHandlers } from "./procedures.js";
+import { upgradesController } from "./controller.js";
 
 const RUNNING = "2.0.0-alpha.11";
 
@@ -149,7 +149,6 @@ describe("upgrades 这一模块", () => {
   });
 
   it("pin 的去留：起来那一拍清掉「已经是这一版」的老 pin，升级那一路留着，正常关闭清掉", async () => {
-
     const first = await testbed();
     writeVersionPin(first.paths.versionPinFile, {
       version: RUNNING,
@@ -161,7 +160,7 @@ describe("upgrades 这一模块", () => {
     const one = first.app.module<Upgrades>("upgrades");
     if (one === undefined) throw new Error("模块表上没有 app.upgrades");
     await expect(
-      upgradesHandlers(one)["host.upgrade"]({ version: RUNNING }, { app: first.app }),
+      upgradesController["host.upgrade"].call({ version: RUNNING }, { app: first.app }),
     ).resolves.toEqual({ version: RUNNING, restarting: true });
     await first.app.stop();
     expect(readVersionPin(first.paths.versionPinFile)?.version).toBe(RUNNING);
@@ -184,7 +183,9 @@ describe("upgrades 这一模块", () => {
 
     expect(bed.app.modules.names()).toEqual(["upgrades"]);
     expect(bed.app.has("upgrades")).toBe(true);
-    expect(bed.app.routes.list().map((table) => Object.keys(table))).toEqual([["host.upgrade"]]);
-    expect(typeof bed.app.routes.handlers()["host.upgrade"]).toBe("function");
+    expect(bed.app.controllers.list().map((controller) => Object.keys(controller))).toEqual([
+      ["host.upgrade"],
+    ]);
+    expect(typeof bed.app.controllers.list()[0]?.["host.upgrade"]?.call).toBe("function");
   });
 });

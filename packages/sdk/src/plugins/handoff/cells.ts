@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { asRecord, textOf } from "../../app/document.js";
 import type { RowCells } from "../../app/Rows.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { lineInFile } from "./line.js";
 
 export const HANDOFF_EXT_KEY = "handoff";

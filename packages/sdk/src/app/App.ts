@@ -23,7 +23,7 @@ import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import type { Plugin } from "./Plugin.js";
 import { Plugins } from "../plugin/Plugins.js";
 import { Rows } from "./Rows.js";
-import { Routes } from "./Routes.js";
+import { Controllers } from "./Controllers.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
 import {
@@ -39,7 +39,6 @@ import {
 import type { Serve } from "./serve.js";
 
 export interface Paths {
-
   readonly dataRoot: string;
 
   readonly generationDir: string;
@@ -100,9 +99,7 @@ const SEED_PARTS = ["config", "agent", "mcp"] as const;
 function seedOf(deps: AppDeps): FactoryDocuments {
   const seed = deps.seed as FactoryDocuments | undefined;
   if (seed === undefined || seed === null) {
-    throw new Error(
-      "AppDeps.seed 必给：出厂清单是装配方交进来的，sdk 不内置一份空的顶上",
-    );
+    throw new Error("AppDeps.seed 必给：出厂清单是装配方交进来的，sdk 不内置一份空的顶上");
   }
   for (const part of SEED_PARTS) {
     if (seed[part] === undefined || seed[part] === null) {
@@ -163,7 +160,7 @@ export class App {
 
   readonly pipelines = new Pipelines((undo) => this.record(undo));
   readonly modules = new Modules((undo) => this.record(undo));
-  readonly routes = new Routes((undo) => this.record(undo));
+  readonly controllers = new Controllers((undo) => this.record(undo));
 
   readonly sources = new Sources((undo) => this.record(undo));
 
@@ -248,7 +245,6 @@ export class App {
       scope.rollback();
       throw cause;
     } finally {
-
       this.scope = undefined;
     }
     this.installedPlugins.set(plugin.id, plugin);
@@ -263,7 +259,6 @@ export class App {
   }
 
   async start(): Promise<void> {
-
     const archivedDatabase = this.store.archivedDatabase;
     if (archivedDatabase !== undefined) {
       this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
@@ -299,7 +294,6 @@ export class App {
       await this.sessions.closeAll();
       await this.modules.close();
     } finally {
-
       this.appLock.release();
     }
   }

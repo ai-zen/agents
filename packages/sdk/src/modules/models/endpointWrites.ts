@@ -1,5 +1,5 @@
 import { asArray, asRecord, textOf } from "../../app/document.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 
 export type ConfigPatch = Readonly<Record<string, unknown>>;
 
@@ -27,7 +27,6 @@ export function createEndpoint(
 
   const endpoints = endpointsOf(document);
   if (endpoints.some((row) => idOf(row) === id)) {
-
     throw new HostError("invalid-params", "endpoint-exists", `已经有 id 为「${id}」的端点了`, {
       entity: "endpoint",
       endpointId: id,

@@ -3,7 +3,7 @@ import { join, relative, sep } from "node:path";
 
 import type { App } from "../../app/App.js";
 import type { Clock } from "../../app/ports.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 
 const LIMIT = 500;
 
@@ -83,7 +83,6 @@ async function listIn(cwd: string, clock: Clock): Promise<string[]> {
   const deadline = clock.now() + SCAN_TIMEOUT_MS;
 
   const walk = async (directory: string, depth: number): Promise<void> => {
-
     if (clock.now() > deadline) return;
 
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
@@ -92,7 +91,6 @@ async function listIn(cwd: string, clock: Clock): Promise<string[]> {
 
       const full = join(directory, entry.name);
       if (entry.isDirectory()) {
-
         if (entry.name.startsWith(".")) continue;
         if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
 

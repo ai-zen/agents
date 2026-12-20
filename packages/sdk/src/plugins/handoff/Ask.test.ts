@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import { formHandlers } from "../../modules/form/procedures.js";
+import { formController } from "../../modules/form/controller.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { builtinTools } from "../builtin-tools/index.js";
@@ -58,20 +58,15 @@ async function testbed(): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
 
-    settings: { read: async () => JSON.stringify({ defaultModel: "test-model" }), write: async () => {} },
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "test-model" }),
+      write: async () => {},
+    },
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });
-  for (const plugin of [
-    builtinTools,
-    userTools,
-    skills,
-    mcp,
-    peerSessions,
-    handoff,
-    guard,
-  ]) {
+  for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff, guard]) {
     app.install(plugin);
   }
   await app.settings.load();
@@ -97,7 +92,7 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
   it("两次 `onIdle` 只挂出一张表、答完之后只起一趟交接", async () => {
     const { app, sessionId } = await testbed();
     const ctx = { app };
-    const list = formHandlers(app)["form.list"];
+    const list = formController["form.list"].call;
     const idle = autoHandoffHooks(app);
 
     await app.sessions.wake(sessionId);
@@ -127,7 +122,7 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
   it("一趟失败只报一条：两次 `onIdle` 交回的是同一趟", async () => {
     const { app, sessionId } = await testbed();
     const ctx = { app };
-    const list = formHandlers(app)["form.list"];
+    const list = formController["form.list"].call;
     const idle = autoHandoffHooks(app);
 
     idle.onIdle(idleContext(sessionId));
@@ -146,7 +141,7 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
   it("答「不交接」之后这一段不再问第二次，行上那一格一个字都不写", async () => {
     const { app, sessionId, row } = await testbed();
     const ctx = { app };
-    const list = formHandlers(app)["form.list"];
+    const list = formController["form.list"].call;
     const idle = autoHandoffHooks(app);
 
     idle.onIdle(idleContext(sessionId));

@@ -6,7 +6,7 @@ import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type AppDeps, type Paths } from "../../app/App.js";
-import { definitionHandlers } from "../definition/procedures.js";
+import { definitionController } from "../definition/controller.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
@@ -199,7 +199,7 @@ describe("头部那几条提示词跟着历史走", () => {
     expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
     expect(fixture.requests[0]?.[0]).toEqual({ role: "system", content: PROMPT_V1 });
 
-    const updated = await definitionHandlers(app)["config.agents.update"](
+    const updated = await definitionController["config.agents.update"].call(
       { agentId: "default", change: { messages: [{ role: "system", content: PROMPT_V2 }] } },
       { app },
     );
@@ -271,7 +271,7 @@ describe("头部那几条提示词跟着历史走", () => {
     const first = newSession();
     expect(textOf(headOf(app, first)[0])).toBe(PROMPT_V1);
 
-    await definitionHandlers(app)["config.agents.update"](
+    await definitionController["config.agents.update"].call(
       { agentId: "default", change: { messages: [{ role: "system", content: PROMPT_V2 }] } },
       { app },
     );

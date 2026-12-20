@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { builtinHandlers } from "../../link/tables.js";
+import { modelsController } from "./controller.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { listEndpoints, listImageModels, listModels } from "./catalog.js";
@@ -36,11 +36,19 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     expect(listModels(app).map((row) => row.id)).toEqual(factoryIds);
     expect(app.store.models.list()).toEqual([]);
 
-    await builtinHandlers(app)["models.endpoints.create"](
-      { endpoint: { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" } },
+    await modelsController["models.endpoints.create"].call(
+      {
+        endpoint: {
+          id: "ep",
+          name: "EP",
+          apiKey: "",
+          baseUrl: "http://127.0.0.1:1/v1",
+          description: "",
+        },
+      },
       { app },
     );
-    await builtinHandlers(app)["models.text.create"](
+    await modelsController["models.text.create"].call(
       { model: { id: "mine", endpointId: "ep", modelName: "mine", family: "chat-completions" } },
       { app },
     );
@@ -54,12 +62,20 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     const app = await testbed();
     const factoryIds = listModels(app).map((row) => row.id);
 
-    await builtinHandlers(app)["models.endpoints.create"](
-      { endpoint: { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" } },
+    await modelsController["models.endpoints.create"].call(
+      {
+        endpoint: {
+          id: "ep",
+          name: "EP",
+          apiKey: "",
+          baseUrl: "http://127.0.0.1:1/v1",
+          description: "",
+        },
+      },
       { app },
     );
     for (const id of ["m-b", "m-a"]) {
-      await builtinHandlers(app)["models.text.create"](
+      await modelsController["models.text.create"].call(
         { model: { id, endpointId: "ep", modelName: id, family: "chat-completions" } },
         { app },
       );
@@ -76,13 +92,28 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     const app = await testbed();
     const factoryModel = testSeed().config.models[0]!;
 
-    await builtinHandlers(app)["models.endpoints.create"](
-      { endpoint: { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" } },
+    await modelsController["models.endpoints.create"].call(
+      {
+        endpoint: {
+          id: "ep",
+          name: "EP",
+          apiKey: "",
+          baseUrl: "http://127.0.0.1:1/v1",
+          description: "",
+        },
+      },
       { app },
     );
     await expect(
-      builtinHandlers(app)["models.text.create"](
-        { model: { id: factoryModel.id, endpointId: "ep", modelName: "x", family: "chat-completions" } },
+      modelsController["models.text.create"].call(
+        {
+          model: {
+            id: factoryModel.id,
+            endpointId: "ep",
+            modelName: "x",
+            family: "chat-completions",
+          },
+        },
         { app },
       ),
     ).rejects.toMatchObject({ code: "model-exists" });
@@ -93,7 +124,7 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     const app = await testbed();
     const factoryEndpoint = testSeed().config.endpoints[0]!;
 
-    await builtinHandlers(app)["models.endpoints.update"](
+    await modelsController["models.endpoints.update"].call(
       { id: factoryEndpoint.id, change: { apiKey: "sk-user" } },
       { app },
     );
@@ -113,7 +144,7 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     const factoryModel = testSeed().config.models[0]!;
 
     await expect(
-      builtinHandlers(app)["models.text.delete"]({ id: factoryModel.id }, { app }),
+      modelsController["models.text.delete"].call({ id: factoryModel.id }, { app }),
     ).rejects.toMatchObject({ code: "model-on-catalog-endpoint" });
     expect(listModels(app).map((row) => row.id)).toContain(factoryModel.id);
   });
@@ -123,13 +154,12 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     const factoryEndpoint = testSeed().config.endpoints[0]!;
 
     await expect(
-      builtinHandlers(app)["models.endpoints.delete"]({ id: factoryEndpoint.id }, { app }),
+      modelsController["models.endpoints.delete"].call({ id: factoryEndpoint.id }, { app }),
     ).rejects.toMatchObject({ code: "endpoint-factory-managed" });
     expect(listEndpoints(app).map((row) => row.id)).toContain(factoryEndpoint.id);
   });
 
   it("出厂那一条图片模型：改过之后归用户（库里一条覆盖行），`reset` 把它交回去", async () => {
-
     const seed = testSeed();
     const withImage = {
       ...seed,
@@ -150,7 +180,7 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     const app = await testbed(withImage);
     const factoryImage = withImage.config.imageModels[0]!;
 
-    await builtinHandlers(app)["models.image.update"](
+    await modelsController["models.image.update"].call(
       { id: factoryImage.id, change: { defaultQuality: "standard" } },
       { app },
     );
@@ -161,7 +191,7 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
       defaultQuality: "standard",
     });
 
-    await builtinHandlers(app)["models.image.reset"]({ id: factoryImage.id }, { app });
+    await modelsController["models.image.reset"].call({ id: factoryImage.id }, { app });
     expect(app.store.imageModels.get(factoryImage.id)).toBeUndefined();
     expect(listImageModels(app).find((row) => row.id === factoryImage.id)).toEqual(factoryImage);
   });

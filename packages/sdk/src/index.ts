@@ -20,7 +20,7 @@ export type {
 export { Config } from "./modules/config/Config.js";
 export { writeJsonFile } from "./modules/config/bootstrap.js";
 
-export { modelsHandlers, modelsProcedures } from "./modules/models/procedures.js";
+export { modelsController } from "./modules/models/controller.js";
 export {
   listEndpoints,
   listImageModels,
@@ -43,7 +43,7 @@ export type {
   SettingsView,
 } from "./modules/settings/Settings.js";
 export { projectSettingsFile, settingsFileAt } from "./modules/settings/file.js";
-export { settingsHandlers, settingsProcedures } from "./modules/settings/procedures.js";
+export { settingsController } from "./modules/settings/controller.js";
 
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
@@ -92,7 +92,7 @@ export type {
   HandoffKind,
   HandoffMode,
 } from "./plugins/handoff/Document.js";
-export { handoffHandlers, handoffProcedures } from "./plugins/handoff/procedures.js";
+export { handoffController } from "./plugins/handoff/controller.js";
 
 export {
   breakpointMessage,
@@ -103,7 +103,13 @@ export {
   rollbackSwap,
   traceBeforeSwap,
 } from "./plugins/handoff/Swap.js";
-export type { SwapDeps, SwapInput, SwapOutcome, SwapRollback, SwapTrace } from "./plugins/handoff/Swap.js";
+export type {
+  SwapDeps,
+  SwapInput,
+  SwapOutcome,
+  SwapRollback,
+  SwapTrace,
+} from "./plugins/handoff/Swap.js";
 export { modelById } from "./modules/models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 
@@ -129,7 +135,7 @@ export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
 export { handoff } from "./plugins/handoff/index.js";
 export { guard } from "./plugins/guard/index.js";
 
-export { guardHandlers, guardProcedures } from "./plugins/guard/procedures.js";
+export { guardController } from "./plugins/guard/controller.js";
 
 export { LOOPBACK_ADDRESS, trpcServe } from "./plugins/trpc/index.js";
 export type { RelayDial, TrpcServeOptions } from "./plugins/trpc/index.js";
@@ -140,7 +146,7 @@ export { upgrades } from "./plugins/upgrades/index.js";
 export type { UpgradesOptions } from "./plugins/upgrades/index.js";
 export { Upgrades } from "./plugins/upgrades/Upgrades.js";
 export type { UpgradesDeps } from "./plugins/upgrades/Upgrades.js";
-export { upgradesHandlers, upgradesProcedures } from "./plugins/upgrades/procedures.js";
+export { upgradesController } from "./plugins/upgrades/controller.js";
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
 
 export { ALLOW_NODE_MODULES, scanGuard, scanVerdictOf } from "./plugins/scan-guard/index.js";
@@ -149,7 +155,7 @@ export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";
 export { mcp } from "./plugins/mcp/index.js";
 
-export { mcpHandlers, mcpProcedures } from "./plugins/mcp/procedures.js";
+export { mcpController } from "./plugins/mcp/controller.js";
 export { MCP_MODULE, Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
 export { peerSessions } from "./plugins/peer-sessions/index.js";
@@ -159,24 +165,20 @@ export type { RowCells, RowEntity } from "./app/Rows.js";
 export type { Middleware, StageContext, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
 
-export { Routes } from "./app/Routes.js";
-export { builtinHandlers, builtinProcedures, hostProcedures } from "./link/tables.js";
-export type { BuiltinProcedures } from "./link/tables.js";
-export { procedure } from "./link/Procedures.js";
+export { Controllers } from "./app/Controllers.js";
+export { builtinControllers, builtinControllerNames } from "./server/builtinControllers.js";
+export { borrowedSchema, mutation, query, subscription } from "./app/controller.js";
+export type { CallContext, Controller, ControllerEntry } from "./app/controller.js";
 export type {
   CallerOf,
   CallersOf,
-  HandlerContext,
-  HandlersOf,
   InputOf,
   MisusedVerb,
   OutputOf,
-  Procedure,
-  ProcedureTable,
   StreamHand,
   Subscribed,
   UnaryHand,
-} from "./link/Procedures.js";
+} from "./server-client/hostApi.js";
 
 export { hostApiOf, HostApiMismatch } from "./server-client/hostApi.js";
 export type { HostApi, HostTransport } from "./server-client/hostApi.js";
@@ -214,11 +216,15 @@ export type { ModelRequest, ResolvedModel } from "./modules/models/resolveModel.
 export { resolveModel } from "./modules/models/resolveModel.js";
 
 export { familyNames } from "./modules/models/registry.js";
-export { sessionHandlers, sessionProcedures } from "./modules/session/procedures.js";
-export { searchHandlers, searchProcedures } from "./modules/search/procedures.js";
+export { sessionController } from "./modules/session/controller.js";
+export { searchController } from "./modules/search/controller.js";
 
 export { Search } from "./modules/search/Search.js";
-export type { MessageSearchOptions, SearchDeps, SessionSearchOptions } from "./modules/search/Search.js";
+export type {
+  MessageSearchOptions,
+  SearchDeps,
+  SessionSearchOptions,
+} from "./modules/search/Search.js";
 export { searchHitSchema } from "./modules/search/records.js";
 export type { MessageSearchScope, SearchHit } from "./modules/search/records.js";
 export { Notices } from "./modules/notice/Notices.js";
@@ -226,7 +232,7 @@ export type { NewNotice, NoticeDeps } from "./modules/notice/Notices.js";
 
 export { Forms } from "./modules/form/registry.js";
 export type { AskedForm, FormDeps } from "./modules/form/registry.js";
-export { formHandlers, formProcedures } from "./modules/form/procedures.js";
+export { formController } from "./modules/form/controller.js";
 export {
   formAnswerSchema,
   formFieldSchema,
@@ -241,11 +247,15 @@ export type {
   FormRequest,
   FormSchema,
 } from "./modules/form/types.js";
-export { noticeProcedures, noticeHandlers } from "./modules/notice/procedures.js";
+export { noticeController } from "./modules/notice/controller.js";
 export { noticeRowSchema } from "./modules/notice/records.js";
 export type { NoticeLevel, NoticeRow } from "./modules/notice/records.js";
 export { lastPromptTokens } from "./modules/session/usage.js";
-export { EXCERPT_CHARS, lastAssistantAnswer, lastAssistantExcerpt } from "./modules/session/excerpt.js";
+export {
+  EXCERPT_CHARS,
+  lastAssistantAnswer,
+  lastAssistantExcerpt,
+} from "./modules/session/excerpt.js";
 export {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -268,7 +278,11 @@ export { skillSource } from "./plugins/skills/SkillSource.js";
 export type { SkillDeps } from "./plugins/skills/SkillSource.js";
 export { userToolSource } from "./plugins/user-tools/UserToolSource.js";
 export type { UserToolDeps } from "./plugins/user-tools/UserToolSource.js";
-export { sessionNameSourceSchema, sessionRowSchema, sessionViewSchema } from "./modules/session/records.js";
+export {
+  sessionNameSourceSchema,
+  sessionRowSchema,
+  sessionViewSchema,
+} from "./modules/session/records.js";
 export { sessionWireRowOf, sessionWireRowSchema } from "./modules/session/records.js";
 export type {
   SessionNameSource,
@@ -284,21 +298,20 @@ export type { RowChange } from "./modules/session/Sessions.js";
 export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./modules/session/tools.js";
 export type { SessionTools, ToolsDiff } from "./modules/session/tools.js";
 
-export { oneShotHandlers, oneShotProcedures, runOneShot } from "./modules/session/oneShot.js";
+export { oneShotController, runOneShot } from "./modules/session/oneShot.js";
 export type { OneShotRequest } from "./modules/session/oneShot.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { FileBlobs } from "./store/FileBlobs.js";
-export { borrowedSchema } from "./link/Procedures.js";
-export { HostError, internalError } from "./link/hostError.js";
-export type { HostErrorCategory } from "./link/hostError.js";
+export { HostError, internalError } from "./app/errors.js";
+export type { HostErrorCategory } from "./app/errors.js";
 
 export {
   BORROWED_CODES,
   BOUNDARY_CODES,
   HOST_ERROR_CODES,
   SECOND_CATEGORY_OF,
-} from "./link/errors.js";
-export type { BoundaryCode, HostErrorCode } from "./link/errors.js";
+} from "./app/errors.js";
+export type { BoundaryCode, HostErrorCode } from "./app/errors.js";
 
 export {
   CONNECTION_LOST_CODE,
@@ -325,10 +338,15 @@ export type {
   Store,
   WorkspacesStore,
 } from "./store/Store.js";
-export { workspaceHandlers, workspaceProcedures } from "./modules/workspace/procedures.js";
+export { workspaceController } from "./modules/workspace/controller.js";
 export { workspaceRowSchema } from "./modules/workspace/records.js";
 export type { WorkspaceRow } from "./modules/workspace/records.js";
-export type { Assembly, AssemblyRequest, AssemblyShape, Rejection } from "./modules/workspace/Assembly.js";
+export type {
+  Assembly,
+  AssemblyRequest,
+  AssemblyShape,
+  Rejection,
+} from "./modules/workspace/Assembly.js";
 export { assemble } from "./modules/workspace/Assembly.js";
 export type { Candidate, Candidates, Source } from "./modules/workspace/Sources.js";
 export { Sources } from "./modules/workspace/Sources.js";

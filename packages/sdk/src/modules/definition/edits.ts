@@ -2,7 +2,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { asRecord, textOf } from "../../app/document.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { listModels } from "../models/catalog.js";
 import { dimensionSchema } from "./Permissions.js";
 import { isAgentId } from "./Definitions.js";
@@ -66,7 +66,6 @@ export function definitionToUpdate(
 }
 
 export function definitionToReset(app: DefinitionEditDeps, id: string): PendingDefinition {
-
   const factory = id === app.seed.agent.id ? app.seed.agent : undefined;
   if (factory === undefined) throw agentNotInCatalog(id);
 

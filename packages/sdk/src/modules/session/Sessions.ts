@@ -15,8 +15,8 @@ import {
   type ResolvedModel,
 } from "../models/resolveModel.js";
 import { describe, textOf } from "../../app/document.js";
-import { HostError } from "../../link/hostError.js";
-import { streamOf, type HostStream, type HostStreamEnd } from "../../link/stream.js";
+import { HostError } from "../../app/errors.js";
+import { streamOf, type HostStream, type HostStreamEnd } from "../../app/stream.js";
 import type { AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
@@ -302,7 +302,6 @@ export class Sessions {
   private announceToWatchers(sessionId: string, row: SessionRow | null, what: string): void {
     for (const listener of this.rowObservers) {
       try {
-
         listener({ sessionId, row });
       } catch (cause) {
         this.app.log.warn(
@@ -386,7 +385,6 @@ export class Sessions {
     });
     const live = this.live.get(id);
     if (live !== undefined) {
-
       const session = await this.liveIfAssembled(
         id,
         live,
@@ -429,7 +427,6 @@ export class Sessions {
       );
     }
     if (!selectable.includes(level)) {
-
       if (declared.includes(level)) {
         throw new HostError(
           "invalid-params",
@@ -489,7 +486,6 @@ export class Sessions {
     lineage?: string | null;
     systemPrompt?: string;
   }): SessionRow {
-
     const agent = this.agentOf(input.agentId, input.workspaceId);
     const scope = this.app.settings.scoped({ workspaceId: input.workspaceId });
     const resolved = this.pickModel({
@@ -659,7 +655,6 @@ export class Sessions {
         source: { kind: "agent", label },
       });
     } catch (cause) {
-
       const refused = refusalOf(cause);
       if (refused === undefined) throw cause;
       return { ok: false, reason: refused };
@@ -708,7 +703,6 @@ export class Sessions {
     try {
       await this.wake(input.sessionId);
     } catch (cause) {
-
       const rejected = unresolvedModel(cause);
       if (rejected === undefined) throw cause;
       return { found: true, label: row.name, delivered: false, reason: rejected };
@@ -737,7 +731,6 @@ export class Sessions {
     if (existing !== undefined) return existing;
 
     const created: Promise<Session> = this.bootstrap(id, row, options).catch((cause: unknown) => {
-
       if (this.live.get(id) === created) this.forget(id);
       throw cause;
     });
@@ -778,13 +771,14 @@ export class Sessions {
   async applyInterruptStrategies(): Promise<number> {
     let applied = 0;
     for (const [id, live] of this.live) {
-
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
 
       const row = this.row(id);
       if (row === undefined) continue;
-      const strategies = (await this.app.settings.forWorkspace(row.workspaceId)).interruptStrategies();
+      const strategies = (
+        await this.app.settings.forWorkspace(row.workspaceId)
+      ).interruptStrategies();
       session.agent.abortedMessageStrategy = strategies.message;
       session.agent.abortedToolRoundStrategy = strategies.toolRound;
       applied += 1;
@@ -852,7 +846,6 @@ export class Sessions {
   }
 
   async closeAll(): Promise<readonly string[]> {
-
     const ids = [...this.live.keys()];
     if (ids.length === 0) return [];
 
@@ -862,7 +855,6 @@ export class Sessions {
         try {
           await this.settleOne(id);
         } catch (cause) {
-
           this.app.log.error(`Session "${id}" did not settle on shutdown: ${describe(cause)}`);
         } finally {
           finished.add(id);
@@ -883,7 +875,6 @@ export class Sessions {
     if (live === undefined) return;
     const session = await this.liveIfAssembled(id, live);
     if (session === undefined) {
-
       if (this.live.get(id) === live) this.forget(id);
       return;
     }
@@ -894,7 +885,6 @@ export class Sessions {
   }
 
   private async bootstrap(id: string, row: SessionRow, options?: WakeOptions): Promise<Session> {
-
     await this.app.definitions.refresh(row.agentId);
 
     await this.app.settings.forWorkspace(row.workspaceId);
@@ -1120,10 +1110,7 @@ export class Sessions {
     return { messages: rows.length, assets: assets.size };
   }
 
-  private referencedAssets(
-    rows: readonly MessageRow[],
-    session: Session | undefined,
-  ): Set<string> {
+  private referencedAssets(rows: readonly MessageRow[], session: Session | undefined): Set<string> {
     const ids = assetIdsIn(rows);
     if (session === undefined) return ids;
     for (const message of session.agent.messages) {
@@ -1178,7 +1165,6 @@ export class Sessions {
     if (candidates.size === 0) return 0;
     const stillUsed = new Set<string>();
     for (const session of this.app.store.sessions.list()) {
-
       const live = this.live.get(session.id);
       const settled = live === undefined ? undefined : await this.liveIfAssembled(session.id, live);
       const referenced = this.referencedAssets(
@@ -1213,12 +1199,10 @@ export class Sessions {
   async viewOf(id: string): Promise<SessionView> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError(
-        "not-found",
-        "session-missing",
-        `认不出会话「${id}」：库上没有这一行`,
-        { entity: "session", sessionId: id },
-      );
+      throw new HostError("not-found", "session-missing", `认不出会话「${id}」：库上没有这一行`, {
+        entity: "session",
+        sessionId: id,
+      });
     }
     return sessionViewOf(this.app.rows.claims("session"), resolved.row, resolved.session);
   }
@@ -1336,7 +1320,6 @@ export class Sessions {
   }
 
   async cancel(id: string): Promise<void> {
-
     (await this.running(id)).agent.abort();
   }
 

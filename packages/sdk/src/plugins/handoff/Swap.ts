@@ -7,7 +7,7 @@ import type { Session } from "../../modules/session/Session.js";
 import type { SessionRow } from "../../modules/session/records.js";
 import { memoryMessage } from "../../modules/session/memory.js";
 import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../../modules/session/prompt.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { extWithHandoff } from "./cells.js";
 
 export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids" | "paths">;
@@ -50,7 +50,6 @@ export function createResumeInstruction(handoffPath: string): string {
 }
 
 export interface SwapInput {
-
   readonly session: Session;
 
   readonly handoffPath: string;
@@ -91,10 +90,10 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   const memory = memoryMessage(app.paths.memoryFile, app.log);
 
   const moved = app.store.batch(() => {
-
     app.sessions.register(archived);
 
-    for (const message of head) app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
+    for (const message of head)
+      app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
 
     const moved = app.store.sessionMessages.reassign(sessionId, archived.id, { keep: kept });
 
@@ -108,7 +107,6 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   messages.splice(from, messages.length - from, breakpoint, memory);
 
   try {
-
     app.sessions.touch(sessionId);
 
     const firstMoved = before.find((message) => !isPromptRow(message));
@@ -120,7 +118,6 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
       });
     }
   } catch (cause) {
-
     app.log.warn(
       `Cannot announce the memory swap of session "${sessionId}": ${cause instanceof Error ? cause.message : String(cause)}`,
     );

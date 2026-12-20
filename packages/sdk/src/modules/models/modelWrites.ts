@@ -2,7 +2,7 @@ import { REASONING_LEVELS } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, textOf } from "../../app/document.js";
 import type { FactoryConfigDocument } from "../../app/seed.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { ConfigPatch } from "./endpointWrites.js";
 
 function rowsOf(value: unknown): readonly Record<string, unknown>[] {

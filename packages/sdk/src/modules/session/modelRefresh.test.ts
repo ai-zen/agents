@@ -6,7 +6,7 @@ import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type AppDeps, type Paths } from "../../app/App.js";
-import { builtinHandlers } from "../../link/tables.js";
+import { modelsController } from "../models/controller.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { resolveModel } from "../models/resolveModel.js";
@@ -191,7 +191,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     const { app } = await bench();
     expect(app.config.endpoint("ep")?.apiKey).toBe("key-1");
 
-    await builtinHandlers(app)["models.endpoints.update"](
+    await modelsController["models.endpoints.update"].call(
       { id: "ep", change: { apiKey: "key-1-new" } },
       { app },
     );
@@ -202,7 +202,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
 
     writeEndpointRow(app, "ep", { apiKey: "key-written-by-hand" });
     await expect(
-      builtinHandlers(app)["models.endpoints.update"](
+      modelsController["models.endpoints.update"].call(
         { id: "no-such-endpoint", change: { apiKey: "whatever" } },
         { app },
       ),
@@ -230,7 +230,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     expect(live.agent.params).toEqual({ temperature: 0.2 });
     const rowsBefore = app.store.sessionMessages.listBySession(id).map((row) => row.id);
 
-    await builtinHandlers(app)["models.endpoints.update"](
+    await modelsController["models.endpoints.update"].call(
       { id: "ep", change: { apiKey: "key-1-new" } },
       { app },
     );
@@ -271,13 +271,13 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     app.sessions.patch(id, { thinkingLevel: "low" });
     expect(live.agent.params).toEqual({ temperature: 0.2 });
 
-    await builtinHandlers(app)["models.text.update"](
+    await modelsController["models.text.update"].call(
       { id: "ep-model", change: { defaultParams: { temperature: 0.9 } } },
       { app },
     );
     expect(live.agent.params).toEqual({ temperature: 0.9, reasoningLevel: "low" });
 
-    await builtinHandlers(app)["models.text.update"](
+    await modelsController["models.text.update"].call(
       { id: "ep-model", change: { defaultParams: { temperature: 0.05 } } },
       { app },
     );

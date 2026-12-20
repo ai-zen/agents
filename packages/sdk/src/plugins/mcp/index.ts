@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { mcpHandlers, mcpProcedures } from "./procedures.js";
+import { mcpController } from "./controller.js";
 import { mcpSource } from "./McpSource.js";
 import { MCP_MODULE, Mcp } from "./Mcp.js";
 
@@ -14,7 +14,7 @@ export const mcp: Plugin = {
 
     app.provide(MCP_MODULE, () => service);
 
-    app.routes.register(mcpProcedures, mcpHandlers(app));
+    app.controllers.register(mcpController);
 
     app.sources.register(mcpSource(app));
 

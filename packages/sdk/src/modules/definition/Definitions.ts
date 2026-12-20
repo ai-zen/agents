@@ -10,7 +10,7 @@ import { asRecord, describe, reportUnknownKeys, textOf } from "../../app/documen
 import { ownGenerationProblem, stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import {
   type AgentDefinition,
   type AgentDefinitionRow,
@@ -35,7 +35,6 @@ export interface AgentDefinitionRead {
 }
 
 export class Definitions {
-
   private entries = new Map<string, DefinitionEntry>();
 
   private unknownSaid = new Map<string, ReadonlySet<string>>();
@@ -59,7 +58,6 @@ export class Definitions {
   }
 
   async refresh(id: string): Promise<AgentDefinitionRead | undefined> {
-
     if (!isAgentId(id)) return undefined;
 
     const read = await readOne(
@@ -112,7 +110,6 @@ export class Definitions {
     const file = join(this.app.paths.agentsDir, `${id}.json`);
 
     if (document === undefined) {
-
       await rm(file, { force: true });
       await this.load();
       return undefined;

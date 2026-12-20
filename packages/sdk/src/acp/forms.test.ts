@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
 import type { FormRequest, FormSchema } from "../modules/form/types.js";
-import type { HostStream, HostStreamEnd } from "../link/stream.js";
+import type { HostStream, HostStreamEnd } from "../app/stream.js";
 import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 import {
@@ -137,7 +137,6 @@ describe("一张表折成 ACP 的 ElicitationSchema", () => {
   });
 
   it("对不上 ACP schema 的那几格折不出来（交回 undefined，调用方据此回 cancel）", () => {
-
     expect(
       elicitationSchemaOf({
         type: "object",
@@ -254,7 +253,6 @@ describe("客户端那份答复折回 form.answer", () => {
   });
 
   it("accept 的内容里有不属于那四类的值：整份交回 undefined", () => {
-
     expect(formAnswerOf({ action: "accept", content: { deep: { a: 1 } } })).toBeUndefined();
     expect(formAnswerOf({ action: "accept", content: { nums: [1, 2] } })).toBeUndefined();
   });
@@ -519,7 +517,6 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-
   recording = false;
   const closed = wires.splice(0);
   await Promise.all(closed.map((wire) => wire.close()));
@@ -534,7 +531,6 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
   it("没广告表单能力：这一层自己答 cancel，线上一个 elicitation/create 都没有", async () => {
     const form = handoffForm();
     const { wire, host } = await connect({
-
       capabilities: { elicitation: { url: {} } },
       forms: [form],
     });

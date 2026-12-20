@@ -1,7 +1,7 @@
 import { describe as describeFailure } from "../../app/document.js";
 import type { App } from "../../app/App.js";
 import { clearVersionPin, readVersionPin, writeVersionPin } from "../../host/versionPin.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 
 export const UPGRADE_EXIT_CODE = 75;
 
@@ -12,7 +12,6 @@ const REGISTRY = `https://registry.npmjs.org/${HOST_PACKAGE}`;
 const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
 export interface UpgradesDeps {
-
   readonly versionPinFile: string;
 
   readonly installedVersion: () => string;
@@ -23,7 +22,6 @@ export interface UpgradesDeps {
 }
 
 export class Upgrades {
-
   private upgrading?: string;
 
   constructor(private readonly deps: UpgradesDeps) {}
@@ -81,9 +79,7 @@ export async function registryHasVersion(
     const response = await app.fetch(url);
     return response.ok;
   } catch (error) {
-
     app.log.warn(`Cannot reach the registry for "${url}": ${describeFailure(error)}`);
     return false;
   }
 }
-

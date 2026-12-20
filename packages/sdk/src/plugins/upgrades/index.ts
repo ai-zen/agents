@@ -2,13 +2,12 @@ import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { pathsFor } from "../../host/paths.js";
 import { Upgrades, registryHasVersion } from "./Upgrades.js";
-import { upgradesHandlers, upgradesProcedures } from "./procedures.js";
+import { upgradesController } from "./controller.js";
 
 export { HOST_PACKAGE, UPGRADE_EXIT_CODE, Upgrades, registryHasVersion } from "./Upgrades.js";
-export { upgradesHandlers, upgradesProcedures } from "./procedures.js";
+export { upgradesController } from "./controller.js";
 
 export interface UpgradesOptions {
-
   readonly requestExit: (code: number) => void;
 }
 
@@ -26,7 +25,7 @@ export function upgrades(options: UpgradesOptions): Plugin {
 
       app.provide("upgrades", () => service);
 
-      app.routes.register(upgradesProcedures, upgradesHandlers(service));
+      app.controllers.register(upgradesController);
     },
   };
 }

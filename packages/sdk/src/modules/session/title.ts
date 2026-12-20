@@ -5,13 +5,22 @@ import type { App } from "../../app/App.js";
 import { EndpointModel } from "../models/EndpointModel.js";
 import { modelById, resolveModel } from "../models/resolveModel.js";
 import { describe } from "../../app/document.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { SessionRow } from "./records.js";
 import { blocksOf } from "./updates.js";
 
 export type TitleDeps = Pick<
   App,
-  "sessions" | "store" | "config" | "settings" | "definitions" | "assets" | "clock" | "ids" | "log" | "fetch"
+  | "sessions"
+  | "store"
+  | "config"
+  | "settings"
+  | "definitions"
+  | "assets"
+  | "clock"
+  | "ids"
+  | "log"
+  | "fetch"
 >;
 
 const EXCERPT_CHARS = 2000;
@@ -65,7 +74,6 @@ export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleO
 }
 
 function due(app: TitleDeps, row: SessionRow): boolean {
-
   if (!app.settings.scoped({ workspaceId: row.workspaceId }).autoTitle) return false;
   if (row.nameSource !== "default") return false;
 
@@ -80,7 +88,6 @@ function due(app: TitleDeps, row: SessionRow): boolean {
 }
 
 async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
-
   const settings = app.settings.scoped({ workspaceId: row.workspaceId });
   const naming = settings.namingModel;
 

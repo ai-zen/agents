@@ -1,7 +1,7 @@
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
 import { createTranslator } from "../modules/translator/index.js";
-import { HostError } from "../link/hostError.js";
+import { HostError } from "../app/errors.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
 import {
@@ -13,7 +13,6 @@ import {
 import { readPluginState, writePluginState } from "./state.js";
 
 export interface PluginRow {
-
   readonly id: string;
 
   readonly origin: "factory" | "user";
@@ -39,7 +38,6 @@ interface UserRow {
 }
 
 export class Plugins {
-
   private factory: readonly string[] = [];
   private user: readonly UserRow[] = [];
 
@@ -52,7 +50,6 @@ export class Plugins {
   ) {}
 
   async start(): Promise<void> {
-
     this.factory = this.app.installed();
 
     const reading = await readPluginState(this.app.paths.pluginsFile);
@@ -68,7 +65,6 @@ export class Plugins {
       rows.set(failure.id, { id: failure.id, state: "failed", problem: failure.problem });
     }
     if (this.broken !== undefined) {
-
       for (const candidate of discovered.candidates) {
         rows.set(candidate.id, { id: candidate.id, state: "failed" });
       }
@@ -127,7 +123,6 @@ export class Plugins {
       });
     }
     if (this.broken !== undefined) {
-
       throw new HostError(
         "invalid-params",
         "config-unreadable",
@@ -153,7 +148,6 @@ export class Plugins {
     const pending: LoadedPlugin[] = [];
     for (const candidate of candidates) {
       if (this.factory.includes(candidate.id)) {
-
         rows.set(candidate.id, {
           id: candidate.id,
           state: "failed",
@@ -183,7 +177,6 @@ export class Plugins {
           installed.add(plugin.id);
           rows.set(plugin.id, { id: plugin.id, state: "installed" });
         } catch (cause) {
-
           rows.set(plugin.id, {
             id: plugin.id,
             state: "failed",

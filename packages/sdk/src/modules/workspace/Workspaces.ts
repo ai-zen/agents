@@ -4,7 +4,7 @@ import { basename, resolve } from "node:path";
 
 import type { App } from "../../app/App.js";
 import { emitFact } from "../../app/events.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { WorkspaceRow } from "./records.js";
 import { Workspace } from "./Workspace.js";
 
@@ -89,7 +89,6 @@ export class Workspaces {
     const opened = workspace.discover().then(
       () => workspace,
       (cause: unknown) => {
-
         this.live.delete(id);
         throw cause;
       },

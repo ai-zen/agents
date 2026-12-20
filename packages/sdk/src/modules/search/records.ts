@@ -1,7 +1,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { borrowedSchema } from "../../link/Procedures.js";
+import { borrowedSchema } from "../../app/controller.js";
 
 export type MessageSearchScope = { sessionId: string } | { workspaceId: string } | undefined;
 

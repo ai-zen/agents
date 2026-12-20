@@ -7,10 +7,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import type { Fetch } from "../../app/ports.js";
 import { GenerateImageTool } from "../../plugins/builtin-tools/GenerateImageTool.js";
-import { assetHandlers } from "./procedures.js";
+import { assetController } from "./controller.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, toolContext, until, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  toolContext,
+  until,
+  seedCatalog,
+} from "../../../test/bed.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
@@ -229,7 +236,6 @@ function uploadsTo(sent: readonly Recorded[], baseUrl: string): Recorded[] {
 }
 
 describe("上传在产生 assetId 的那一步，出网只查表", () => {
-
   it("真的同一步传：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值", async () => {
     const { app, cwd, sent } = await testbed();
 
@@ -300,7 +306,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
   it("不给 `sessionId`：`asset.upload` 不传、不记，素材照样落地", async () => {
     const { app, sent } = await testbed();
-    const uploaded = await assetHandlers(app)["asset.upload"](
+    const uploaded = await assetController["asset.upload"].call(
       { base64: PNG.toString("base64"), mime: "image/png", name: "pasted.png" },
       { app },
     );
@@ -322,7 +328,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       modelId: "m-a",
     });
 
-    const first = await assetHandlers(app)["asset.upload"](
+    const first = await assetController["asset.upload"].call(
       {
         base64: PNG.toString("base64"),
         mime: "image/png",
@@ -339,7 +345,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     expect(uploadsTo(sent, "http://plain.test/v1")).toEqual([]);
 
     await app.sessions.wake(row.id);
-    const second = await assetHandlers(app)["asset.upload"](
+    const second = await assetController["asset.upload"].call(
       {
         base64: PNG2.toString("base64"),
         mime: "image/png",
@@ -355,7 +361,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
   it("`sessionId` 认不出来：照旧落地，不传、不记", async () => {
     const { app, sent } = await testbed();
-    const uploaded = await assetHandlers(app)["asset.upload"](
+    const uploaded = await assetController["asset.upload"].call(
       {
         base64: PNG.toString("base64"),
         mime: "image/png",

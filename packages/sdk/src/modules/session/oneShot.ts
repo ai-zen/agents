@@ -3,52 +3,45 @@ import { resolve } from "node:path";
 import { Agent, type AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { borrowedSchema, procedure, type HandlersOf } from "../../link/Procedures.js";
+import { borrowedSchema, mutation, type Controller } from "../../app/controller.js";
 import type { App } from "../../app/App.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import type { AgentDefinitionRead } from "../definition/Definitions.js";
 import { resolveModel } from "../models/resolveModel.js";
 import { describe } from "../../app/document.js";
 import { hardLineOf } from "../../plugins/guard/hardLine.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { assemble } from "../workspace/Assembly.js";
 
-export const oneShotProcedures = {
-  "runtime.agent.runOnce": procedure({
-    kind: "mutation",
-    input: z.object({
+export const oneShotController = {
+  "runtime.agent.runOnce": mutation(
+    z.object({
       cwd: z.string().min(1),
       agentId: z.string().min(1),
       content: z.union([z.string(), z.array(borrowedSchema<AgentNS.MessageContentSection>())]),
       messageId: z.string().optional(),
     }),
-
-    output: z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }),
-  }),
-} as const;
+    z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }),
+    async (input, ctx) =>
+      runOneShot(ctx.app, {
+        ...input,
+        ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+      }),
+  ),
+} as const satisfies Controller;
 
 export interface OneShotRequest {
   readonly cwd: string;
   readonly agentId: string;
   readonly content: AgentNS.MessageContent;
   readonly messageId?: string;
-
   readonly signal?: AbortSignal;
-}
-
-export function oneShotHandlers(app: App): HandlersOf<typeof oneShotProcedures> {
-  return {
-
-    "runtime.agent.runOnce": async (input, ctx) =>
-      runOneShot(app, { ...input, ...(ctx.signal === undefined ? {} : { signal: ctx.signal }) }),
-  } satisfies HandlersOf<typeof oneShotProcedures>;
 }
 
 export async function runOneShot(
   app: App,
   request: OneShotRequest,
 ): Promise<{ messages: AgentNS.Message[] }> {
-
   const cwd = resolve(request.cwd);
 
   const read = readOrThrow(request.agentId, await app.definitions.refresh(request.agentId));
@@ -85,7 +78,6 @@ export async function runOneShot(
 
   const guardLine = definition.guardThreshold;
   if (guardLine !== undefined) {
-
     agent.use(hardLineOf(guardLine, app.translator.at({ cwd })));
   }
   agent.use(assetTransportHooks(app));
@@ -121,7 +113,9 @@ async function discoverSources(app: App, cwd: string): Promise<void> {
     try {
       await source.discover(cwd);
     } catch (cause) {
-      app.log.warn(`Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`);
+      app.log.warn(
+        `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`,
+      );
     }
   }
 }

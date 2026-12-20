@@ -12,7 +12,7 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import type { EndpointModel } from "../models/EndpointModel.js";
 import { ViewImageTool } from "../../plugins/builtin-tools/ViewImageTool.js";
-import { sessionHandlers, sessionProcedures } from "../session/procedures.js";
+import { sessionController } from "../session/controller.js";
 import { pathsUnder, tempDir, testSeed, toolContext, seedCatalog } from "../../../test/bed.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -26,7 +26,9 @@ afterEach(async () => {
 
 const CONFIG = {
   version: 2,
-  endpoints: [{ id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" }],
+  endpoints: [
+    { id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+  ],
   models: [{ id: "m", endpointId: "ep", modelName: "m", vision: true, family: "chat-completions" }],
 };
 
@@ -180,10 +182,15 @@ describe("图片段上的那三个本地格", () => {
       },
     ];
 
-    const input = sessionProcedures["session.push"].input.parse({ sessionId: row.id, content: asked });
-    await sessionHandlers(app)["session.push"](input, { app });
+    const input = sessionController["session.push"].input.parse({
+      sessionId: row.id,
+      content: asked,
+    });
+    await sessionController["session.push"].call(input, { app });
 
-    const landed = app.store.sessionMessages.listBySession(row.id).find((message) => message.role === "user");
+    const landed = app.store.sessionMessages
+      .listBySession(row.id)
+      .find((message) => message.role === "user");
     expect(landed?.content).toEqual(asked);
   }, 30_000);
 });

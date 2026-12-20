@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { until } from "../../test/bed.js";
 import { stderrLog } from "../app/ports.js";
 import { HostFailure } from "../server-client/failures.js";
-import type { HostStream, HostStreamEnd } from "../link/stream.js";
+import type { HostStream, HostStreamEnd } from "../app/stream.js";
 import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 
@@ -120,14 +120,12 @@ function fakeHost(
   readHistory: () => Promise<unknown> = async () => ({ messages: [] }),
   data: FakeHostData = {},
 ) {
-
   let row: Record<string, unknown> | undefined = data.session;
 
   const children = new Map<string, Record<string, unknown>>();
 
   let rowListener:
-    | ((change: { sessionId: string; row: Record<string, unknown> | null }) => void)
-    | undefined;
+    ((change: { sessionId: string; row: Record<string, unknown> | null }) => void) | undefined;
 
   const setModels: Record<string, unknown>[] = [];
   const asked: string[] = [];
@@ -464,7 +462,6 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-
   recording = false;
   const closed = wires.splice(0);
   await Promise.all(closed.map((wire) => wire.close()));
@@ -860,7 +857,6 @@ describe("session/resume 的历史重放（replayFrom）", () => {
       replayFrom: { type: "start" },
       awaitResume: false,
       history: async () => {
-
         reading();
         await gate;
         return { messages: [{ id: "m1", role: "user", content: "问一句" }] };
@@ -996,7 +992,12 @@ function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
 }
 
 function usageMessageFrame(
-  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number; cached_tokens?: number } = {
+  usage: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+    cached_tokens?: number;
+  } = {
     prompt_tokens: 1234,
     completion_tokens: 56,
     total_tokens: 1290,
@@ -1057,9 +1058,12 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
     expect(usage[0]).not.toHaveProperty("cost");
 
     const idleAt = wire.seen.findIndex(
-      (one) => updateOf(one)?.["sessionUpdate"] === "state_update" && updateOf(one)?.["state"] === "idle",
+      (one) =>
+        updateOf(one)?.["sessionUpdate"] === "state_update" && updateOf(one)?.["state"] === "idle",
     );
-    const usageAt = wire.seen.findIndex((one) => updateOf(one)?.["sessionUpdate"] === "usage_update");
+    const usageAt = wire.seen.findIndex(
+      (one) => updateOf(one)?.["sessionUpdate"] === "usage_update",
+    );
     expect(usageAt).toBeGreaterThan(idleAt);
   });
 
@@ -1318,7 +1322,6 @@ describe("session/delete 与 session/set_title", () => {
   });
 
   it("session/delete：链上还在途的那几片不再发（对端已经把这一段丢了）", async () => {
-
     const { wire, host } = await connect(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
       return { mime: "image/png", base64: "iVBORw0KGgo=" };

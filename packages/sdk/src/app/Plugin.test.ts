@@ -3,8 +3,7 @@ import { z } from "zod";
 
 import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
-import { procedure, type ProcedureTable } from "../link/Procedures.js";
-import { builtinHandlers, builtinProcedures } from "../link/tables.js";
+import { query } from "./controller.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { listen, type Listening } from "../server/trpc.js";
@@ -21,13 +20,13 @@ afterEach(async () => {
   }
 });
 
-const probeProcedures = {
-  "probe.ping": procedure({
-    kind: "query",
-    input: z.object({ text: z.string() }),
-    output: z.object({ echoed: z.string(), stages: z.array(z.string()) }),
-  }),
-} satisfies ProcedureTable;
+const probeController = {
+  "probe.ping": query(
+    z.object({ text: z.string() }),
+    z.object({ echoed: z.string(), stages: z.array(z.string()) }),
+    ({ text }) => ({ echoed: text, stages: [...stages] }),
+  ),
+};
 
 const stages: string[] = [];
 
@@ -37,11 +36,8 @@ const probe: Plugin = {
   install(app: App): void {
     app.provide("probe", () => ({ ping: () => "pong" }));
 
-    app.routes.register(probeProcedures, {
-      "probe.ping": ({ text }) => ({ echoed: text, stages: [...stages] }),
-    });
+    app.controllers.register(probeController);
     app.pipeline("innerLoopStart").use(async (_input, next) => {
-
       stages.push("enter");
       const result = await next();
 
@@ -90,9 +86,6 @@ describe("插件那条口", () => {
       app: bed.app,
       host: "127.0.0.1",
       port: 0,
-      procedures: builtinProcedures,
-
-      handlers: builtinHandlers(bed.app),
       discoveryFile: `${bed.paths.databaseFile}.host.json`,
       version: "0.0.0-test",
       dataRoot: bed.root,
@@ -112,7 +105,7 @@ describe("插件那条口", () => {
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 
-    const api = hostApiOf(transport, bed.app.routes.list()) as unknown as Record<
+    const api = hostApiOf(transport, bed.app.controllers.list()) as unknown as Record<
       string,
       { query: (input: unknown) => Promise<unknown> }
     >;

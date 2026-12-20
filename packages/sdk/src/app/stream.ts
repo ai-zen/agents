@@ -1,10 +1,9 @@
-import { HostError, internalError } from "./hostError.js";
+import { HostError, internalError } from "./errors.js";
 
 export type HostStreamEnd =
   { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };
 
 export interface HostStream {
-
   readonly settled: Promise<void>;
 
   readonly ended: boolean;

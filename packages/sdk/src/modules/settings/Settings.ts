@@ -6,7 +6,7 @@ import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/a
 import { describe, reportUnknownKeys } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { RecordUndo } from "../../app/scope.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import { projectSettingsFile, settingsFileAt } from "./file.js";
 import {
   memberOf,
@@ -27,7 +27,6 @@ export type SettingType = "boolean" | "number" | "string";
 export type SettingChoices = "agents" | "models" | "imageModels";
 
 export interface SettingEntry<T = unknown> {
-
   readonly key: string;
   readonly type: SettingType;
 
@@ -55,12 +54,10 @@ export interface SettingRow {
 }
 
 export interface SettingRowWithLayer extends SettingRow {
-
   readonly layer: SettingLayer;
 }
 
 export interface InterruptStrategies {
-
   readonly message: AbortedMessageStrategy;
 
   readonly toolRound: AbortedToolRoundStrategy;
@@ -121,7 +118,6 @@ abstract class SettingsReads implements SettingsView {
 }
 
 class Layer {
-
   readonly overrides = new Map<string, unknown>();
 
   private text = "";
@@ -158,7 +154,6 @@ class Layer {
     this.text = text;
 
     if (text.trim() === "") {
-
       this.tree = undefined;
       this.trouble = undefined;
       this.troubleSaid = "";
@@ -173,7 +168,9 @@ class Layer {
       return;
     }
     if (parsed.root.kind !== "object") {
-      this.markBroken(`Cannot read "${this.at}": the document is a ${parsed.root.kind}, not a JSON object`);
+      this.markBroken(
+        `Cannot read "${this.at}": the document is a ${parsed.root.kind}, not a JSON object`,
+      );
       return;
     }
 
@@ -195,13 +192,11 @@ class Layer {
     const member = this.tree === undefined ? undefined : memberOf(this.tree, key);
     let next: string;
     if (value === undefined) {
-
       if (member === undefined) return;
       next = withMemberRemoved(this.text, member);
     } else if (member !== undefined) {
       next = withValueIn(this.text, member, value);
     } else if (this.tree === undefined) {
-
       next = `{\n  ${JSON.stringify(key)}: ${JSON.stringify(value)}\n}\n`;
     } else {
       next = withMemberAdded(this.text, this.tree, key, value);

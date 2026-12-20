@@ -18,7 +18,12 @@ const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.met
 
 const DENIED = "宿主访问令牌无效";
 
-let host: { readonly dir: string; readonly paths: HostPaths; readonly url: string; readonly pid: number };
+let host: {
+  readonly dir: string;
+  readonly paths: HostPaths;
+  readonly url: string;
+  readonly pid: number;
+};
 
 beforeAll(async () => {
   const dir = await mkdtemp(join(tmpdir(), "agents-auth-"));
@@ -44,9 +49,7 @@ async function stopHost(pid: number): Promise<void> {
   } catch {
     try {
       process.kill(pid, "SIGKILL");
-    } catch {
-
-    }
+    } catch {}
     await waitFor(() => !isProcessAlive(pid), `宿主 ${String(pid)} 被 SIGKILL 收掉`, 10_000);
   }
 }
@@ -69,7 +72,6 @@ async function failureOf(call: () => Promise<unknown>): Promise<unknown> {
 
 describe("这条连接上的令牌", () => {
   it("没带令牌、带一个空串：一次调用都不放行，答的是 auth / unauthorized 与宿主那一句", async () => {
-
     const socket = createWSClient({ url: host.url });
     const raw = getUntypedClient(
       createTRPCClient<AnyRouter>({ links: [wsLink({ client: socket })] }),
@@ -95,13 +97,12 @@ describe("这条连接上的令牌", () => {
     }
   }, 30_000);
 
-  it("带上 run/token 那一串：照常通，答得出过程表", async () => {
+  it("带上 run/token 那一串：照常通，答得出控制器名单", async () => {
     const token = localToken(host.paths.tokenFile);
     expect(token).not.toBe("");
 
     const client = await connectHostApi(host.url, { token });
     try {
-
       await expect(client.api["host.initialize"].query(undefined)).resolves.toHaveProperty(
         "procedures",
         expect.arrayContaining(["session.history"]),

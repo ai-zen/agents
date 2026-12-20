@@ -53,7 +53,6 @@ function withoutComments(text: string): string {
       continue;
     }
     if (char === '"' || char === "'" || char === "`") {
-
       out += char;
       at += 1;
       while (at < text.length && text[at] !== char) {
@@ -86,7 +85,6 @@ function categoriesOf(code: string): string[] {
 
 describe("码表守卫", () => {
   it("扫得到抛点：这一份不是空扫", () => {
-
     expect(THROWS.length).toBeGreaterThan(100);
   });
 

@@ -12,7 +12,7 @@ import { skillDirs } from "../skills/SkillSource.js";
 import type { Session } from "../../modules/session/Session.js";
 import type { SessionRow } from "../../modules/session/records.js";
 import { describe } from "../../app/document.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { Store } from "../../store/Store.js";
 import { gatesOf, type SelfHandoffOutcome } from "./Gate.js";
 import {
@@ -39,7 +39,6 @@ export const MIN_HANDOFF_BYTES = 400;
 export const HANDOFF_SOURCE_LABEL = "handoff";
 
 export function isHandoffEntry(entry: AgentNS.InboxEntry): boolean {
-
   if (entry.content === undefined) return false;
   const source = entry.source;
   return source.kind === "system" && source.label === HANDOFF_SOURCE_LABEL;
@@ -174,7 +173,10 @@ export class HandoffCancelledError extends Error {
   }
 }
 
-export type DocumentDeps = Pick<App, "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator">;
+export type DocumentDeps = Pick<
+  App,
+  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator"
+>;
 
 export interface DocumentRequest {
   readonly sessionId: string;
@@ -195,7 +197,6 @@ export interface DocumentRequest {
 }
 
 export interface DocumentOutcome {
-
   readonly handoffPath: string;
   readonly mode: HandoffMode;
 
@@ -251,7 +252,6 @@ async function summarize(
 ): Promise<string> {
   const session = await liveSession(app, request.sessionId);
   const instruction = createHandoffInstruction({
-
     skillContent: await handoffTemplateOf(app, request.sessionId),
     handoffPath,
 
@@ -322,7 +322,6 @@ async function writeBySelf(
   throwIfCancelled(request.signal);
 
   const instruction = createHandoffInstruction({
-
     skillContent: await handoffTemplateOf(app, request.sessionId),
     handoffPath,
     toolsAvailable: true,
@@ -342,7 +341,6 @@ async function writeBySelf(
   let pushed: { messageId: string } | undefined;
 
   try {
-
     pushed = session.push({
       content: instruction,
       priority: "low",
@@ -364,22 +362,18 @@ async function writeBySelf(
 
     const bytes = await writtenBytes(handoffPath, minBytes).catch(() => undefined);
     if (outcome === "written" && bytes === undefined) {
-
       noteDisagreement(app.log, request.sessionId, "written", bytes, handoffPath);
       throw notWrittenError(handoffPath, minBytes, blocked);
     }
     if (outcome === "missing" && bytes === undefined) {
-
       throw notWrittenError(handoffPath, minBytes, blocked);
     }
     if (outcome === "missing") {
-
       noteDisagreement(app.log, request.sessionId, "missing", bytes, handoffPath);
     }
 
     kept = request.keepTurn === true;
   } finally {
-
     stopWatchingDenials();
 
     gates.disarm(request.sessionId);
@@ -468,9 +462,7 @@ async function writtenBytes(handoffPath: string, minBytes: number): Promise<numb
   try {
     const info = await stat(handoffPath);
     if (info.isFile() && info.size >= minBytes) return info.size;
-  } catch {
-
-  }
+  } catch {}
   await unlink(handoffPath).catch(() => undefined);
   throw new HandoffNotWrittenError(
     `没写出可用的文档：盘上没有 ${handoffPath}，或者它不到 ${minBytes} 字节`,
@@ -516,7 +508,6 @@ export async function startDocument(
     ...(input.minHandoffBytes === undefined ? {} : { minHandoffBytes: input.minHandoffBytes }),
   };
   void runDocument(app, request).catch((cause: unknown) => {
-
     app.log.warn(`Cannot finish the handoff of session "${input.sessionId}": ${describe(cause)}`);
   });
   return { sessionId: input.sessionId, mode, kind };
@@ -579,7 +570,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
   let swapped: { readonly archivedSessionId: string; readonly handoffPath: string } | undefined;
   try {
-
     stopWatchingRound = await closeGateForTrip(app, request, kind, () => {
       closedGate = true;
     });
@@ -609,20 +599,17 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
     ending = "done";
   } catch (cause) {
-
     if (kind === "swap" && trace !== undefined && swapped === undefined) {
       await rollbackSwap(app, {
         trace,
         discardDocument: isCancelled(cause, request.signal),
       }).catch((failure: unknown) => {
-
         app.log.warn(
           `Cannot roll back the handoff of session "${request.sessionId}": ${describe(failure)}`,
         );
       });
     }
     if (isCancelled(cause, request.signal)) {
-
       ending = swapped === undefined ? "cancelled" : "done";
 
       const reason = cancelledReason(cause);
@@ -649,7 +636,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       message: t("交接失败：{reason}", { reason: describe(cause) }),
     });
   } finally {
-
     stopWatchingRound?.();
 
     if (closedGate && ending !== "cancelled") await openOutputGate(app, request.sessionId);
@@ -682,7 +668,9 @@ async function pushResumeInstruction(
       source: { kind: "system", label: HANDOFF_RESUME_SOURCE_LABEL },
     });
   } catch (cause) {
-    app.log.warn(`Cannot push the resume instruction of session "${sessionId}": ${describe(cause)}`);
+    app.log.warn(
+      `Cannot push the resume instruction of session "${sessionId}": ${describe(cause)}`,
+    );
   }
 }
 
@@ -693,7 +681,6 @@ async function runTrip(
   report: TripReport,
 ): Promise<DocumentOutcome> {
   if (kind !== "swap") {
-
     return writeDocument(app, request);
   }
 
@@ -723,7 +710,6 @@ async function closeGateForTrip(
   kind: HandoffKind,
   onClosed: () => void,
 ): Promise<() => void> {
-
   const session = await liveSessionOf(app, request.sessionId);
   if (session === undefined) return () => undefined;
 

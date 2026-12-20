@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import {
   pidsOf,
   readJson,
@@ -15,7 +15,7 @@ import {
 import { mcpFilePath } from "./discover.js";
 import { LoadMcpTool } from "./mcpTools.js";
 import { mcpSource } from "./McpSource.js";
-import { mcpHandlers } from "./procedures.js";
+import { mcpController } from "./controller.js";
 
 const NAME = "legacy";
 
@@ -33,7 +33,7 @@ interface Bench {
   readonly bed: McpTestbed;
   readonly workspaceId: string;
   readonly ctx: CallContext;
-  readonly handlers: ReturnType<typeof mcpHandlers>;
+  readonly handlers: typeof mcpController;
   fileOf(layer: "workspaceAiZen" | "user"): string;
 }
 
@@ -45,7 +45,7 @@ async function bench(): Promise<Bench> {
     bed,
     workspaceId: row.id,
     ctx: { app: bed.app },
-    handlers: mcpHandlers(bed.app),
+    handlers: mcpController,
     fileOf: (layer) => mcpFilePath(layer, bed.cwd, bed.paths),
   };
 }
@@ -71,7 +71,7 @@ describe("config.mcp.list", () => {
       gamma: { command: "node", disabled: true },
     });
 
-    expect(await handlers["config.mcp.list"]({ workspaceId }, ctx)).toEqual({
+    expect(await handlers["config.mcp.list"].call({ workspaceId }, ctx)).toEqual({
       servers: [
         { scope: "workspace", server: { id: "beta", transport: "http", url: "https://b" } },
         { scope: "workspaceAiZen", server: { id: "alpha", transport: "stdio", command: "node" } },
@@ -87,7 +87,7 @@ describe("config.mcp.list", () => {
     const { ctx, handlers } = await bench();
 
     const failure = await failureOf(() =>
-      handlers["config.mcp.list"]({ workspaceId: "gone" }, ctx),
+      handlers["config.mcp.list"].call({ workspaceId: "gone" }, ctx),
     );
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("workspace-missing");
@@ -99,7 +99,7 @@ describe("config.mcp.update", () => {
   it("写一条之后回的是写完之后那一份（不必再发一次 list），盘上也确实是那一份", async () => {
     const { workspaceId, ctx, handlers, fileOf } = await bench();
 
-    const result = await handlers["config.mcp.update"](
+    const result = await handlers["config.mcp.update"].call(
       {
         workspaceId,
         scope: "workspaceAiZen",
@@ -126,7 +126,7 @@ describe("config.mcp.update", () => {
     const { workspaceId, ctx, handlers, bed } = await bench();
 
     const failure = await failureOf(() =>
-      handlers["config.mcp.update"](
+      handlers["config.mcp.update"].call(
         {
           workspaceId,
           scope: "workspace",
@@ -146,7 +146,7 @@ describe("config.mcp.update", () => {
     await writeJson(fileOf("user"), { mcpServers: "半份配置" });
 
     const failure = await failureOf(() =>
-      handlers["config.mcp.update"](
+      handlers["config.mcp.update"].call(
         {
           workspaceId,
           scope: "user",
@@ -172,7 +172,7 @@ describe("config.mcp.delete", () => {
     });
 
     expect(
-      await handlers["config.mcp.delete"](
+      await handlers["config.mcp.delete"].call(
         { workspaceId, scope: "workspaceAiZen", name: "gone" },
         ctx,
       ),
@@ -188,7 +188,10 @@ describe("config.mcp.delete", () => {
     await writeServers(fileOf("workspaceAiZen"), { keep: { command: "node" } });
 
     const failure = await failureOf(() =>
-      handlers["config.mcp.delete"]({ workspaceId, scope: "workspaceAiZen", name: "ghost" }, ctx),
+      handlers["config.mcp.delete"].call(
+        { workspaceId, scope: "workspaceAiZen", name: "ghost" },
+        ctx,
+      ),
     );
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("mcp-server-missing");
@@ -216,7 +219,7 @@ describe("config.mcp.delete", () => {
     expect(connections.state(bed.cwd, NAME)).toBe("connected");
     expect(pidsOf("mcp-procedures-delete")).toHaveLength(1);
 
-    const deleted = await handlers["config.mcp.delete"](
+    const deleted = await handlers["config.mcp.delete"].call(
       { workspaceId, scope: "workspaceAiZen", name: NAME },
       ctx,
     );

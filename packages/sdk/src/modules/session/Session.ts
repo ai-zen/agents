@@ -1,6 +1,12 @@
 import { resolve } from "node:path";
 
-import { Agent, AgentError, AgentNS, inboxEntryMessage, keepsAbortedAnswer } from "@ai-zen/agents-core";
+import {
+  Agent,
+  AgentError,
+  AgentNS,
+  inboxEntryMessage,
+  keepsAbortedAnswer,
+} from "@ai-zen/agents-core";
 import type {
   AbortedMessageStrategy,
   ChatParams,
@@ -12,7 +18,7 @@ import type {
 import type { App } from "../../app/App.js";
 import { assetIdsOf } from "../asset/Assets.js";
 import { emitFact } from "../../app/events.js";
-import { HostError } from "../../link/hostError.js";
+import { HostError } from "../../app/errors.js";
 import type { InboxEntry, MessageRow } from "../../store/Store.js";
 import type { SessionRow } from "./records.js";
 import { sessionViewOf } from "./records.js";
@@ -20,16 +26,23 @@ import { blocksOf, inboxEntriesOf, type SessionUpdate, type WireInboxEntry } fro
 
 export type SessionDeps = Pick<
   App,
-  "sessions" | "store" | "assets" | "config" | "settings" | "rows" | "events" | "clock" | "ids" | "log"
+  | "sessions"
+  | "store"
+  | "assets"
+  | "config"
+  | "settings"
+  | "rows"
+  | "events"
+  | "clock"
+  | "ids"
+  | "log"
 >;
 
 export interface KillOptions {
-
   readonly keepQueue?: boolean;
 }
 
 export class Session {
-
   readonly agent: Agent;
 
   private readonly turnListeners = new Set<(failure: unknown) => void>();
@@ -57,7 +70,6 @@ export class Session {
 
     sentTools: readonly ToolDeclaration[],
   ) {
-
     const cwd = this.workspaceCwd();
     const strategies = app.settings.scoped({ cwd }).interruptStrategies();
     this.agent = new Agent({
@@ -79,7 +91,10 @@ export class Session {
     });
 
     app.sessions.onRowChanged(id, (row) => {
-      this.emitUpdate({ sessionUpdate: "_session", session: sessionViewOf(this.app.rows.claims("session"), row, this) });
+      this.emitUpdate({
+        sessionUpdate: "_session",
+        session: sessionViewOf(this.app.rows.claims("session"), row, this),
+      });
     });
   }
 
@@ -137,14 +152,12 @@ export class Session {
     entries: readonly InboxEntry[],
     history: readonly AgentNS.Message[] = this.store.sessionMessages.listBySession(this.id),
   ): void {
-
     const queued: InboxEntry[] = [];
     for (const entry of entries) {
       if (this.store.sessionMessages.get(entry.id) === undefined) queued.push(entry);
       else this.store.sessionInbox.delete(entry.id);
     }
     if (queued.length > 0) {
-
       this.agent.restore(queued.map(queuedEntry));
       return;
     }
@@ -152,12 +165,9 @@ export class Session {
   }
 
   attach(): void {
-
     this.agent.on("inbox-taken", ({ entries }) => {
-
       try {
         for (const entry of entries) {
-
           if (entry.content === undefined) continue;
           if (entry.messageId === undefined) continue;
 
@@ -197,7 +207,6 @@ export class Session {
 
       if (this.app.sessions.suppressesPersist(this.id)) return;
       try {
-
         this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, landing));
       } catch (cause) {
         this.app.log.error(
@@ -209,13 +218,11 @@ export class Session {
     });
 
     this.agent.on("message-removed", ({ message }) => {
-
       const at = this.orderOf(message.id);
       if (at === undefined) return;
       try {
         this.store.sessionMessages.delete(message.id);
       } catch (cause) {
-
         this.app.log.error(
           `Cannot delete message "${message.id}" of session "${this.id}" from the ledger: ${
             cause instanceof Error ? cause.message : String(cause)
@@ -368,7 +375,6 @@ export class Session {
   }
 
   push(input: {
-
     content: AgentNS.MessageContent;
     idempotencyKey?: string;
 
@@ -376,7 +382,6 @@ export class Session {
 
     source?: AgentNS.MessageSource;
   }): { messageId: string } {
-
     assertDeliverable(this.id, input.content);
 
     if (this.agent.isInboxInputPaused) {
@@ -416,13 +421,15 @@ export class Session {
 
     const message = inboxEntryMessage(entry);
     if (message === undefined) {
-
       throw new Error(`投不进会话「${this.id}」：这条排队条目里没有能落账的正文`);
     }
 
     if (!this.app.sessions.suppressesPersist(this.id)) {
       this.store.batch(() => {
-        this.store.sessionMessages.upsert(this.id, key === undefined ? message : { ...message, key });
+        this.store.sessionMessages.upsert(
+          this.id,
+          key === undefined ? message : { ...message, key },
+        );
         this.store.sessionInbox.insert(this.id, {
           id: messageId,
 
@@ -503,7 +510,6 @@ export class Session {
     let head: { messageId: string; at: number } | undefined;
     let count = 0;
     for (const item of pending) {
-
       if (head !== undefined && item.at === head.at + count) {
         count += 1;
         continue;
@@ -552,7 +558,6 @@ function landsInLedger(message: AgentNS.Message): boolean {
 
 function queuedEntry(entry: InboxEntry): AgentNS.InboxEntryWithContent {
   return {
-
     messageId: entry.id,
     createdAt: new Date(entry.createdAt).toISOString(),
     priority: entry.priority,
@@ -576,9 +581,7 @@ function owesRound(
   const tail = history.at(-1);
   if (tail === undefined) return false;
   switch (tail.role) {
-
     case AgentNS.Role.User:
-
       return tail.hidden !== true;
     case AgentNS.Role.Tool:
     case AgentNS.Role.Function:

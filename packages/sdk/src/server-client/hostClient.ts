@@ -10,13 +10,13 @@ import {
 import type { AnyRouter } from "@trpc/server";
 import WebSocket from "ws";
 
-import type { HostStream, HostStreamEnd } from "../link/stream.js";
+import type { HostStream, HostStreamEnd } from "../app/stream.js";
 import type { HostTransport } from "./hostApi.js";
 import { HostFailure, HostGoneError } from "./failures.js";
 
 export { HostFailure, HostGoneError, isHostGone } from "./failures.js";
 
-export type { HostStream, HostStreamEnd } from "../link/stream.js";
+export type { HostStream, HostStreamEnd } from "../app/stream.js";
 
 export interface HostConnection {
   query(path: string, input: unknown): Promise<unknown>;
@@ -74,7 +74,6 @@ interface LiveStream extends HostStream {
 type Waiting = (cause: Error | undefined) => void;
 
 export interface HostClientOptions {
-
   readonly goneAfterMs?: number;
 
   readonly token: string;
@@ -86,7 +85,6 @@ export async function connectHost(
   url: string,
   options: HostClientOptions,
 ): Promise<HostConnection> {
-
   const goneAfterMs = options.goneAfterMs ?? HOST_GONE_AFTER_MS;
 
   const now = options.now ?? Date.now;
@@ -110,7 +108,6 @@ export async function connectHost(
   try {
     await connected(socket, url);
   } catch (cause) {
-
     await socket.close();
     throw cause;
   }
@@ -228,7 +225,6 @@ export async function connectHost(
           return ended;
         },
         stop(): void {
-
           if (ended) return;
           end(undefined);
         },
@@ -259,13 +255,11 @@ export async function connectHost(
       };
 
       if (closed || gone !== undefined) {
-
         const cause = closed ? closedError() : gone;
         queueMicrotask(() => end({ kind: "lost", cause }));
       } else if (lostAt === undefined) {
         open();
       } else {
-
         queued = (cause) => {
           queued = undefined;
           if (ended) return;
@@ -362,4 +356,3 @@ function connected(socket: TRPCWebSocketClient, url: string): Promise<void> {
     if (settled) watch.unsubscribe();
   });
 }
-
