@@ -27,10 +27,10 @@ import {
   SqliteStore,
   builtinTools,
   factoryDocuments,
+  pathsFor,
   skills,
   wsServe,
 } from "@ai-zen/agents-sdk";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { listen } from "@ai-zen/agents-sdk/server";
 import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
@@ -45,8 +45,8 @@ const app = new App({
   serve: wsServe(),
 });
 
-app.install(builtinTools);
-app.install(skills);
+app.use(builtinTools);
+app.use(skills);
 await app.start();
 
 const listening = await listen({
@@ -78,7 +78,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.install` 装上插件，`app.start()` 写入出厂默认、读取设置与定义并启动模块。`listen` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.use` 装上插件，`app.start()` 写入出厂默认、读取设置与定义并启动模块。`listen` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
 
 ## 里面有什么
 
@@ -95,7 +95,7 @@ true
 - `asset` — 按内容寻址的素材存储、向支持 Files API 的端点上送文件、图片模型选择。
 - `notice`、`form`、`search`、`credential`、`translator` — 会话通知、只在内存里的用户提问、消息与会话的 FTS 搜索、哈希保存的访问令牌，以及按宿主语言渲染消息。
 
-**插件**（`plugins/<插件>`，用 `app.install` 装上）：
+**插件**（`plugins/<插件>`，用 `app.use` 装上）：
 
 | 导出              | 加什么                                                                           |
 | ----------------- | -------------------------------------------------------------------------------- |

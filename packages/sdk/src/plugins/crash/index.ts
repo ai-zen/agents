@@ -76,7 +76,7 @@ function announce(app: App, sessionId: string, file: string): void {
       sessionId,
 
       durationMs: null,
-      message: t("这个会话出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。", {
+      message: t("会话发生错误，错误现场已写入 {path}：其中包含出错时的消息与错误信息。", {
         path: file,
       }),
     });

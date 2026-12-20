@@ -158,7 +158,7 @@ describe("本机素材块过 ACP", () => {
     const [block] = await blocksOf({ type: "image", assetId: "asset-gone" });
     expect(block?.type).toBe("text");
     expect(block?.text).toContain("asset-gone");
-    expect(block?.text).toContain("取不到");
+    expect(block?.text).toContain("无法取得");
   });
 
   it("占位里带上段上有过的名字与类型，没有就不提（不抄默认值）", async () => {

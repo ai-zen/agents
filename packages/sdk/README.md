@@ -27,10 +27,10 @@ import {
   SqliteStore,
   builtinTools,
   factoryDocuments,
+  pathsFor,
   skills,
   wsServe,
 } from "@ai-zen/agents-sdk";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
 import { listen } from "@ai-zen/agents-sdk/server";
 import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
@@ -45,8 +45,8 @@ const app = new App({
   serve: wsServe(),
 });
 
-app.install(builtinTools);
-app.install(skills);
+app.use(builtinTools);
+app.use(skills);
 await app.start();
 
 const listening = await listen({
@@ -78,7 +78,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.install` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts modules. `listen` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts modules. `listen` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
 
 ## What's inside
 
@@ -95,7 +95,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 - `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
 - `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and message rendering in the host language.
 
-**Plugins** (`plugins/<plugin>`, installed with `app.install`):
+**Plugins** (`plugins/<plugin>`, installed with `app.use`):
 
 | Export            | Adds                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------- |

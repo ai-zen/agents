@@ -86,7 +86,7 @@ export class Guard {
 
   static of(app: Pick<App, "module">): Guard {
     const service = app.module<Guard>("guard");
-    if (service === undefined) throw new Error("guard 插件还没装：取不到它的服务");
+    if (service === undefined) throw new Error("guard 插件未安装：无法获取其服务");
     return service;
   }
 
@@ -118,7 +118,7 @@ function sessionIdOf(agent: Agent): string {
   const sessionId = agent.sessionId;
   if (sessionId === undefined) {
     throw new Error(
-      "防护线挂到了一颗不属于任何会话的执行体上：它没有 sessionId，判不了这个会话的两条阈值（`app.pipelines.hooks()` 只该交给会话执行体）",
+      "防护线绑定到了一个不属于任何会话的执行体：该执行体没有 sessionId，无法判断该会话的两条阈值（`app.pipelines.hooks()` 只应交给会话执行体）",
     );
   }
   return sessionId;
@@ -128,7 +128,7 @@ function definitionOf(app: GuardDeps, sessionId: string): string {
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
     throw new Error(
-      `判会话「${sessionId}」的防护线时读不到它的行：这个会话没有可判的定义，两条阈值折不出来`,
+      `判断会话「${sessionId}」的防护线时无法读取该会话记录：该会话没有可用的定义，无法得出两条阈值`,
     );
   }
   return row.agentId;

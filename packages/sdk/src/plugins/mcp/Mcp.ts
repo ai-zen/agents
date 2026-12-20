@@ -70,7 +70,7 @@ export class Mcp {
   static of(app: Pick<App, "module">): Mcp {
     const service = app.module<Mcp>(MCP_MODULE);
     if (service === undefined) {
-      throw new Error("根上没有 app.mcp：mcp 这一模块没挂上，拿不到它那一份服务");
+      throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
     }
     return service;
   }
@@ -82,7 +82,7 @@ function cwdOf(app: Pick<App, "workspaces">, workspaceId: string): string {
     throw new HostError(
       "not-found",
       "workspace-missing",
-      `读不出项目「${workspaceId}」的 MCP 配置：库上没有这一行`,
+      `无法读取项目「${workspaceId}」的 MCP 配置：存储中没有该记录`,
       { entity: "workspace", workspaceId },
     );
   }

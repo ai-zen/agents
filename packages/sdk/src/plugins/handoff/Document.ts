@@ -145,7 +145,7 @@ export function handoffDir(store: Store, row: SessionRow): string {
     throw new HostError(
       "not-found",
       "workspace-missing",
-      `写不了会话「${row.id}」的交接文档：它的行指到项目「${row.workspaceId}」，那个项目已经不在了`,
+      `无法为会话「${row.id}」生成交接文档：该会话指向项目「${row.workspaceId}」，而该项目已不存在`,
       { entity: "workspace", workspaceId: row.workspaceId, sessionId: row.id },
     );
   }
@@ -212,7 +212,7 @@ export function handoffPlan(
     throw new HostError(
       "not-found",
       "session-missing",
-      `写不了会话「${request.sessionId}」的交接文档：库上没有这一行`,
+      `无法为会话「${request.sessionId}」生成交接文档：存储中没有该记录`,
       { entity: "session", sessionId: request.sessionId },
     );
   }
@@ -264,7 +264,7 @@ async function summarize(
     throw new HostError(
       "internal",
       "model-not-completable",
-      `写不出会话「${request.sessionId}」的交接摘要：它跑的这台模型（${model.id}）发不了非流式请求`,
+      `无法为会话「${request.sessionId}」生成交接摘要：该会话使用的模型（${model.id}）不支持非流式请求`,
       { entity: "session", sessionId: request.sessionId },
     );
   }
@@ -287,7 +287,7 @@ async function summarize(
   throwIfCancelled(request.signal);
   if (document.trim() === "") {
     throw new HandoffNotWrittenError(
-      `没写出可用的文档：那一次调用一条正文都没有回来（${handoffPath} 上什么都没有写）`,
+      `未生成可用的交接文档：该次调用没有返回任何正文（未向 ${handoffPath} 写入内容）`,
     );
   }
   return document;
@@ -306,7 +306,7 @@ async function writeBySelf(
     throw new HostError(
       "unsupported",
       "handoff-no-write-tool",
-      `这个会话写不了交接文档：它手上没有 ${WRITE_TOOL.name} 这把工具，文档没有落到盘上的路子。没有换一个执行者接着写 —— 要的是那份单独的摘要，就明确地要它。`,
+      `该会话无法生成交接文档：会话中没有 ${WRITE_TOOL.name} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。`,
       { entity: "session", sessionId: request.sessionId, reason: "no-write-tool" },
     );
   }
@@ -315,7 +315,7 @@ async function writeBySelf(
     throw new HostError(
       "busy",
       "handoff-output-paused",
-      `这个会话写不了交接文档：取走那一道闸关着，它此刻不接新活，投进去的指令只会排在队里。没有换一个执行者接着写。`,
+      `该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。`,
       { entity: "session", sessionId: request.sessionId, reason: "output-paused" },
     );
   }
@@ -353,7 +353,7 @@ async function writeBySelf(
 
     if (outcome === "gone") {
       throw new HandoffGoneError(
-        `这个会话已经不在了：交接回合里它被关闭或硬杀了，没有地方再写这份文档（${handoffPath} 上没有产出）`,
+        `该会话已不存在：在交接轮次中被关闭或强制终止，无法继续写入该文档（${handoffPath} 中没有产出）`,
       );
     }
 
@@ -395,7 +395,7 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
     throw new HostError(
       "not-found",
       "session-missing",
-      `写不了会话「${sessionId}」的交接文档：这个会话没有在跑，先叫醒它`,
+      `无法为会话「${sessionId}」生成交接文档：该会话未在运行，请先唤醒该会话`,
       { entity: "session", sessionId, reason: "no-agent" },
     );
   }
@@ -423,11 +423,11 @@ function notWrittenError(
   const blockedReason = blocked[0];
   if (blockedReason !== undefined) {
     return new HandoffNotWrittenError(
-      `没写出可用的文档：这一回合的请求被硬线挡住了，模型一个字都写不了 —— ${blockedReason}`,
+      `未生成可用的交接文档：本轮请求被防护线拦截，模型无法输出任何内容——${blockedReason}`,
     );
   }
   return new HandoffNotWrittenError(
-    `没写出可用的文档：这一回合没有把文档写到 ${handoffPath}（模型没有调用 write，或者写出来的不到 ${minBytes} 字节）`,
+    `未生成可用的交接文档：本轮未将文档写入 ${handoffPath}（模型未调用 write，或写入内容不足 ${minBytes} 字节）`,
   );
 }
 
@@ -451,7 +451,7 @@ async function persist(handoffPath: string, document: string, minBytes: number):
   const bytes = Buffer.byteLength(document, "utf-8");
   if (bytes < minBytes) {
     throw new HandoffNotWrittenError(
-      `没写出可用的文档：模型只回了 ${bytes} 字节，不到 ${minBytes} 字节（${handoffPath} 上一个字节都没写）`,
+      `未生成可用的交接文档：模型仅输出 ${bytes} 字节，不足 ${minBytes} 字节（未向 ${handoffPath} 写入任何内容）`,
     );
   }
   await mkdir(dirname(handoffPath), { recursive: true });
@@ -465,7 +465,7 @@ async function writtenBytes(handoffPath: string, minBytes: number): Promise<numb
   } catch {}
   await unlink(handoffPath).catch(() => undefined);
   throw new HandoffNotWrittenError(
-    `没写出可用的文档：盘上没有 ${handoffPath}，或者它不到 ${minBytes} 字节`,
+    `未生成可用的交接文档：磁盘上不存在 ${handoffPath}，或其大小不足 ${minBytes} 字节`,
   );
 }
 
@@ -523,7 +523,7 @@ async function assertStartable(
     throw new HostError(
       "not-found",
       "session-missing",
-      `发起不了会话「${sessionId}」的交接：库上没有这一行`,
+      `无法为会话「${sessionId}」发起交接：存储中没有该记录`,
       { entity: "session", sessionId },
     );
   }
@@ -532,7 +532,7 @@ async function assertStartable(
     throw new HostError(
       "busy",
       "handoff-busy",
-      `会话「${sessionId}」此刻交接不了：这一轮还在跑，等它答完`,
+      `会话「${sessionId}」当前无法交接：本轮仍在运行，请等待本轮结束`,
       { entity: "session", sessionId, reason: "working" },
     );
   }
@@ -540,7 +540,7 @@ async function assertStartable(
     throw new HostError(
       "busy",
       "handoff-busy",
-      `会话「${sessionId}」此刻交接不了：还有 ${session.agent.inboxSize} 条消息排着队没跑，等它们跑完`,
+      `会话「${sessionId}」当前无法交接：还有 ${session.agent.inboxSize} 条消息在队列中等待处理，请等待其完成`,
       { entity: "session", sessionId, reason: "queued" },
     );
   }
@@ -549,7 +549,7 @@ async function assertStartable(
     throw new HostError(
       "busy",
       "handoff-output-paused",
-      `会话「${sessionId}」此刻交接不了：取走那一道闸关着，先把它开回来`,
+      `会话「${sessionId}」当前无法交接：输出开关已关闭，请先将其重新开启`,
       { entity: "session", sessionId, reason: "output-paused" },
     );
   }
@@ -590,8 +590,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
       message:
         swapped === undefined
-          ? t("交接文档已写到 {path}", { path: outcome.handoffPath })
-          : t("交接文档已写到 {path}；记忆已换手，旧记忆成为存档会话 {sessionId}", {
+          ? t("交接文档已写入 {path}", { path: outcome.handoffPath })
+          : t("交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {sessionId}", {
               path: outcome.handoffPath,
               sessionId: swapped.archivedSessionId,
             }),
@@ -620,8 +620,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         durationMs: null,
         message:
           reason === undefined
-            ? t("交接已取消：这个会话没有产出文档")
-            : t("交接已取消：这个会话没有产出文档（{reason}）", { reason }),
+            ? t("交接已取消：本会话未产出文档")
+            : t("交接已取消：本会话未产出文档（{reason}）", { reason }),
       });
       return;
     }

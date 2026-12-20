@@ -33,7 +33,7 @@ export function definitionToAdd(
     throw new HostError(
       "invalid-params",
       "agent-exists",
-      `已经有 id 为「${id}」的助手定义了：改它走 update`,
+      `已存在 id 为「${id}」的助手定义：如需修改，请使用 update`,
       { entity: "agentDefinition", agentDefinitionId: id },
     );
   }
@@ -93,7 +93,7 @@ function validated(
     throw new HostError(
       "invalid-params",
       "agent-id-invalid",
-      `「${String(document.id ?? "")}」不能当助手定义的 id：id 同时是文件名（agents/<id>.json），只能有字母、数字、点、下划线与连字符，且不能用点、下划线、连字符开头`,
+      `「${String(document.id ?? "")}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头`,
       { entity: "agentDefinition", agentDefinitionId: document.id },
     );
   }
@@ -105,7 +105,7 @@ function validated(
     throw new HostError(
       "invalid-params",
       "agent-system-message-missing",
-      `助手定义「${id}」的模板里至少要有一条 role 为 system 的消息：没有它，这一条定义就没有自己的身份`,
+      `助手定义「${id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词`,
       { entity: "agentDefinition", agentDefinitionId: id },
     );
   }
@@ -124,7 +124,7 @@ function validated(
         throw new HostError(
           "invalid-params",
           "agent-permission-ambiguous",
-          `助手定义「${id}」的 ${dimension} 权限只能写 { allow: [...] } 或 { deny: [...] } 其一：两列都给不行，两列都不给也不行`,
+          `助手定义「${id}」的 ${dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出`,
           { entity: "agentDefinition", agentDefinitionId: id, dimension },
         );
       }
@@ -134,7 +134,7 @@ function validated(
         throw new HostError(
           "invalid-params",
           "agent-permission-names",
-          `助手定义「${id}」的 ${dimension} 权限必须是一串名字（字符串数组）`,
+          `助手定义「${id}」的 ${dimension} 权限必须是名称列表（字符串数组）`,
           { entity: "agentDefinition", agentDefinitionId: id, dimension },
         );
       }
@@ -146,7 +146,7 @@ function validated(
     throw new HostError(
       "invalid-params",
       "agent-model-missing",
-      `配置里没有 id 为「${modelId}」的模型`,
+      `配置中没有 id 为「${modelId}」的模型`,
       { entity: "model", modelId },
     );
   }
@@ -165,7 +165,7 @@ function agentMissing(id: string): HostError {
   return new HostError(
     "not-found",
     "agent-missing",
-    `这份数据根上没有 id 为「${id}」的助手定义：agents/${id}.json 不在`,
+    `数据根上没有 id 为「${id}」的助手定义：agents/${id}.json 不存在`,
     { entity: "agentDefinition", agentDefinitionId: id },
   );
 }
@@ -174,7 +174,7 @@ function agentNotInCatalog(id: string): HostError {
   return new HostError(
     "not-found",
     "agent-not-in-catalog",
-    `「${id}」不是这一版出厂带的助手定义：没有出厂定义可以恢复`,
+    `「${id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义`,
     { entity: "agentDefinition", agentDefinitionId: id },
   );
 }
@@ -183,7 +183,7 @@ function agentIdImmutable(id: string, next: unknown): HostError {
   return new HostError(
     "invalid-params",
     "agent-id-immutable",
-    `助手定义「${id}」的 id 不能改：默认项、会话行与别的定义里的权限名单都按 id 指到它，改名会让它们一起悄悄改指`,
+    `助手定义「${id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用`,
     { entity: "agentDefinition", agentDefinitionId: id, nextId: next },
   );
 }

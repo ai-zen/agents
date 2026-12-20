@@ -102,7 +102,7 @@ async function acpBlockOf(
       const text = (section as { text?: unknown }).text;
       return typeof text === "string"
         ? { type: "text", text }
-        : { type: "text", text: noteOf("一块「text」，它没带文字") };
+        : { type: "text", text: noteOf("一个「text」内容块，没有文字内容") };
     }
     case "image":
       return imageBlockOf(section, bytesOf);
@@ -115,13 +115,13 @@ async function imageBlockOf(section: unknown, bytesOf: AssetBytesOf): Promise<Ac
   const record = section as Record<string, unknown>;
   const assetId = record["assetId"];
   if (typeof assetId !== "string" || assetId === "") {
-    return { type: "text", text: assetNoteOf(record, "这个内容块上也没有可用的素材 id") };
+    return { type: "text", text: assetNoteOf(record, "该内容块没有可用的素材 id") };
   }
   const bytes = await bytesOf(assetId);
   if (bytes === undefined) {
     return {
       type: "text",
-      text: assetNoteOf(record, "它的字节取不到（素材删了，或者这一条查询没成）"),
+      text: assetNoteOf(record, "无法取得该素材的字节（素材已被删除，或该次查询失败）"),
     };
   }
   return { type: "image", data: bytes.base64, mimeType: bytes.mime, _meta: { assetId } };
@@ -136,17 +136,17 @@ function assetNoteOf(section: Record<string, unknown>, why: string): string {
   const mimeType = section["mimeType"];
   if (typeof mimeType === "string" && mimeType !== "") facts.push(`类型 ${mimeType}`);
   const what = facts.length === 0 ? "一张本机素材图" : `一张本机素材图（${facts.join("、")}）`;
-  return noteOf(`${what}，${why}。ACP 的图片块要的是字节，不是素材 id`);
+  return noteOf(`${what}，${why}。ACP 图片块需要的是字节，不是素材 id`);
 }
 
 function noteOf(why: string): string {
-  return `这一份内容这条流带不了：${why}`;
+  return `当前流不支持该内容：${why}`;
 }
 
 function unsendableNote(kind: string): string {
   return noteOf(
-    `一块「${kind}」。它只该出现在出网那一刻的请求体里，历史与流里只有文字块与本机素材块` +
-      `（要字节就按素材 id 去取）`,
+    `一个「${kind}」内容块。它只应出现在发送时的请求体中；历史与流中只包含文字块和本机素材块` +
+      `（获取字节请按素材 id 读取）`,
   );
 }
 
@@ -178,8 +178,8 @@ export async function acpFrameUpdatesOf(
 }
 
 function kindOfSection(section: AgentNS.MessageContentSection): string {
-  if (typeof section !== "object" || section === null) return "不是块的什么";
+  if (typeof section !== "object" || section === null) return "不是内容块";
   const record = section as { type?: unknown };
-  if (!("type" in record)) return "不认得的块";
-  return typeof record.type === "string" ? record.type : "不认得的块";
+  if (!("type" in record)) return "无法识别的内容块";
+  return typeof record.type === "string" ? record.type : "无法识别的内容块";
 }

@@ -69,7 +69,7 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
     if (bridge === undefined) throw new Error("这一条连接上应该建得起任务桥");
 
     await expect(bridge.getResult("task-never-started")).rejects.toThrow(
-      `MCP 服务器「${NAME}」上没有任务「task-never-started」：它不是在这一次运行里发起的，或者在这个进程知道它之前就已经结束了`,
+      `MCP 服务器「${NAME}」上不存在任务「task-never-started」：该任务不是本次运行发起的，或在本进程获知前已结束`,
     );
   });
 

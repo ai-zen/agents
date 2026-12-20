@@ -6,7 +6,7 @@ import type { AgentNS, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { pathsFor } from "../../host/paths.js";
+import { pathsFor } from "../../app/paths.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
@@ -100,7 +100,7 @@ async function testbed(): Promise<{
     seed: testSeed(),
   });
   seedCatalog(app, BROKEN_CONFIG);
-  app.install(crash);
+  app.use(crash);
 
   await app.settings.load();
   await app.config.reload();

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor, type HostPaths } from "../host/paths.js";
+import { pathsFor, type HostPaths } from "../app/paths.js";
 import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import { HostGoneError } from "./failures.js";
@@ -171,7 +171,7 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
       expect(isProcessAlive(next.pid)).toBe(true);
       expect(link.version()).toBe(next.version);
 
-      expect(lines.some((line) => line.startsWith("拉起宿主："))).toBe(true);
+      expect(lines.some((line) => line.startsWith("正在启动宿主："))).toBe(true);
       expect(lines.some((line) => line.includes(`reconnected to ${next.url}`))).toBe(true);
 
       expect(link.current()).toEqual(next);

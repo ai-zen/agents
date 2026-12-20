@@ -10,13 +10,20 @@ import {
 import type { AnyRouter } from "@trpc/server";
 import WebSocket from "ws";
 
-import type { HostStream, HostStreamEnd } from "../app/stream.js";
 import type { HostTransport } from "./hostApi.js";
 import { HostFailure, HostGoneError } from "./failures.js";
 
 export { HostFailure, HostGoneError, isHostGone } from "./failures.js";
 
-export type { HostStream, HostStreamEnd } from "../app/stream.js";
+export type HostStreamEnd =
+  { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };
+
+export interface HostStream {
+  readonly settled: Promise<void>;
+
+  readonly ended: boolean;
+  stop(): void;
+}
 
 export interface HostConnection {
   query(path: string, input: unknown): Promise<unknown>;
@@ -170,7 +177,7 @@ export async function connectHost(
   });
 
   const closedError = (): Error =>
-    new Error(`到宿主「${url}」的连接已经关了：这一次调用发不出去，重开一个客户端再试`);
+    new Error(`与宿主「${url}」的连接已关闭：本次调用无法发送，请重新创建一个客户端后重试`);
 
   function ready(): Promise<void> {
     if (closed) return Promise.reject(closedError());
@@ -346,7 +353,7 @@ function connected(socket: TRPCWebSocketClient, url: string): Promise<void> {
         else if (state.state === "connecting" && state.error !== null) {
           settle(() =>
             reject(
-              new Error(`连不上宿主「${url}」：${describe(state.error)}`, { cause: state.error }),
+              new Error(`无法连接宿主「${url}」：${describe(state.error)}`, { cause: state.error }),
             ),
           );
         }

@@ -47,7 +47,6 @@ export class ChatCompletionsModel extends EndpointModel {
 
   protected formatBody(request: ChatRequest, stream = true): unknown {
     return {
-
       ...this.formatParams(request.params),
 
       model: this.wireName,
@@ -245,7 +244,7 @@ function readDelta(payload: string): AgentNS.Delta | undefined {
   try {
     chunk = JSON.parse(payload) as WireChunk;
   } catch (cause) {
-    throw new AgentError("stream-failed", `读不出流里的这一片：${describe(cause)}`, { cause });
+    throw new AgentError("stream-failed", `无法解析流中的分片：${describe(cause)}`, { cause });
   }
 
   const delta: AgentNS.Delta = {};
@@ -307,7 +306,7 @@ function formatFinishReason(reason: string): AgentNS.FinishReason {
     case "tool_calls":
       return AgentNS.FinishReason.ToolCalls;
     default:
-      throw new AgentError("stream-failed", `认不出 finish_reason「${reason}」`);
+      throw new AgentError("stream-failed", `无法识别 finish_reason「${reason}」`);
   }
 }
 

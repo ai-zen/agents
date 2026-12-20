@@ -383,7 +383,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       warns.filter((line) => line.includes(`Cannot upload asset "${section.assetId}"`)),
     ).toEqual([
       `Cannot upload asset "${section.assetId}" to "http://a.test/v1/files": ` +
-        `传不进「http://a.test/v1/files」：端点回了 HTTP 500 Oops：nope`,
+        `无法上传到「http://a.test/v1/files」：端点返回 HTTP 500 Oops：nope`,
     ]);
   }, 30_000);
 });

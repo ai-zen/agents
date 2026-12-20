@@ -41,17 +41,16 @@ export async function uploadFile(
     return {
       ok: false,
       status: undefined,
-      message: `传不进「${url}」：连不上端点（${describe(cause)}）`,
+      message: `无法上传到「${url}」：无法连接端点（${describe(cause)}）`,
     };
   }
   if (!response.ok) {
-
     const said = await response.text().catch(() => "");
     const detail = said.trim() === "" ? "" : `：${clip(said)}`;
     return {
       ok: false,
       status: response.status,
-      message: `传不进「${url}」：端点回了 HTTP ${response.status} ${response.statusText}${detail}`,
+      message: `无法上传到「${url}」：端点返回 HTTP ${response.status} ${response.statusText}${detail}`,
     };
   }
 
@@ -61,7 +60,7 @@ export async function uploadFile(
     return {
       ok: false,
       status: response.status,
-      message: `读不出「${url}」回话里的 file id：它回的是「${clip(text)}」`,
+      message: `无法从「${url}」的响应中读取 file id：响应内容为「${clip(text)}」`,
     };
   }
   return { ok: true, fileId: found[1] as string };

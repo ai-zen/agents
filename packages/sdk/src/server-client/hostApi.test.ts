@@ -113,7 +113,7 @@ describe("按表派生的调用口", () => {
     expect((failure as HostApiMismatch).cell).toBe("input");
     expect((failure as HostApiMismatch).procedure).toBe("session.history");
     expect((failure as HostApiMismatch).message).toContain(
-      "「session.history」的入参过不了表上那一份校验：sessionId：",
+      "「session.history」的入参未通过 schema 校验：sessionId：",
     );
 
     expect(transport.calls).toEqual([]);
@@ -143,7 +143,7 @@ describe("按表派生的调用口", () => {
     expect(failure).toBeInstanceOf(HostApiMismatch);
     expect((failure as HostApiMismatch).cell).toBe("output");
     expect((failure as HostApiMismatch).message).toContain(
-      "「session.history」的出参过不了表上那一份校验：messages：",
+      "「session.history」的出参未通过 schema 校验：messages：",
     );
 
     transport.answer = () => ({ messages: [{ id: "m1", role: "assistant" }] });
@@ -198,7 +198,7 @@ describe("按表派生的调用口", () => {
     expect(failure).toBeInstanceOf(HostApiMismatch);
     expect((failure as HostApiMismatch).cell).toBe("output");
     expect((failure as HostApiMismatch).message).toContain(
-      "「session.update」第 2 片过不了表上那一份校验：update：",
+      "「session.update」第 2 片未通过 schema 校验：update：",
     );
 
     expect(frames).toEqual([chunk("一")]);
@@ -237,12 +237,12 @@ describe("按表派生的调用口", () => {
     expect(failure).toBeInstanceOf(HostApiMismatch);
     expect((failure as HostApiMismatch).cell).toBe("verb");
     expect((failure as HostApiMismatch).message).toBe(
-      "「session.update」是一条订阅，不是查询：这个条目要用 `subscribe` 叫，拿 `query` 叫只会被对端按「这条路没有这个动词」拒掉",
+      "「session.update」是订阅接口，不是查询接口：该条目需使用 `subscribe` 调用，使用 `query` 调用会被对端以「该路径没有此方法」拒绝",
     );
 
     const wrong = api["session.history"].mutate as unknown as (input: unknown) => Promise<unknown>;
     await expect(wrong({ sessionId: "s1" })).rejects.toThrow(
-      /「session.history」是一条查询，不是改动/,
+      /「session.history」是查询接口，不是改动接口/,
     );
     expect(transport.calls).toEqual([]);
   });

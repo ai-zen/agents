@@ -100,12 +100,12 @@ const SEED_PARTS = ["config", "agent", "mcp"] as const;
 function seedOf(deps: AppDeps): FactoryDocuments {
   const seed = deps.seed as FactoryDocuments | undefined;
   if (seed === undefined || seed === null) {
-    throw new Error("AppDeps.seed 必给：出厂清单是装配方交进来的，sdk 不内置一份空的顶上");
+    throw new Error("缺少 AppDeps.seed：出厂清单需由装配方提供，SDK 不会以空清单代替");
   }
   for (const part of SEED_PARTS) {
     if (seed[part] === undefined || seed[part] === null) {
       throw new Error(
-        `AppDeps.seed.${part} 必给：出厂清单是三份文件一起交的（config / agent / mcp），这个字段缺了`,
+        `缺少 AppDeps.seed.${part}：出厂清单需一并提供 config、agent、mcp 三份文件，当前缺少该字段`,
       );
     }
   }
@@ -232,12 +232,12 @@ export class App {
     this.appLock = takeAppLock(this.paths, this.log);
   }
 
-  install(plugin: Plugin): void {
-    if (this.installedPlugins.has(plugin.id)) throw new Error(`插件重名：${plugin.id}`);
+  use(plugin: Plugin): void {
+    if (this.installedPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
     for (const need of plugin.requires ?? []) {
       if (!this.installedPlugins.has(need)) {
         throw new Error(
-          `插件「${plugin.id}」要求先装「${need}」：这一颗还没装上（要么漏装了，要么两颗互相依赖成环）`,
+          `无法安装插件「${plugin.id}」：它依赖的插件「${need}」尚未安装（可能被遗漏，或两个插件相互依赖形成循环）`,
         );
       }
     }
@@ -325,10 +325,10 @@ export class App {
   }
 
   provide(name: string, factory: (app: App) => unknown): void {
-    if (this.modules.has(name)) throw new Error(`模块重名：${name}`);
+    if (this.modules.has(name)) throw new Error(`模块名重复：${name}`);
 
     if (name in this) {
-      throw new Error(`模块名「${name}」已经占着根上那个位置：provide 不许顶掉它`);
+      throw new Error(`无法提供模块「${name}」：该名称已被占用，provide 不能覆盖已有模块`);
     }
     const value = factory(this);
     this.modules.set(name, value);

@@ -15,7 +15,7 @@ export class HostGoneError extends Error {
     readonly url: string,
     readonly waitedMs: number,
   ) {
-    super(`连不上宿主「${url}」：这条连接断开之后 ${waitedMs}ms 之内没有再接上`);
+    super(`无法连接宿主「${url}」：连接断开后 ${waitedMs}ms 内未能重新连接`);
     this.name = "HostGoneError";
   }
 }

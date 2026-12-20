@@ -172,7 +172,7 @@ function escapeLike(keyword: string): string {
 function jsonOf(row: Record<string, SQLOutputValue>): unknown {
   const payload = row.payload;
   if (typeof payload !== "string") {
-    throw new Error(`payload 那一列读回来不是字符串：${String(payload)}`);
+    throw new Error(`读取到的 payload 字段不是字符串：${String(payload)}`);
   }
   return JSON.parse(payload) as unknown;
 }
@@ -184,7 +184,7 @@ function jsonOfRow(row: Record<string, SQLOutputValue> | undefined): unknown {
 function idOfPayload(payload: unknown, what: string, sessionId: string): string {
   const id = (payload as { id?: unknown } | null | undefined)?.id;
   if (typeof id !== "string") {
-    throw new Error(`${what}没有字符串 id，sqlite 实现按它建键：${sessionId}`);
+    throw new Error(`${what}缺少字符串 id，SQLite 存储按 id 建立索引：${sessionId}`);
   }
   return id;
 }
@@ -202,18 +202,18 @@ function schemaVersionOf(db: DatabaseSync): SchemaVersionReading {
     const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(SCHEMA_VERSION_KEY) as
       { value?: unknown } | undefined;
     if (row === undefined) {
-      return { ok: false, why: `meta 表里没有 ${SCHEMA_VERSION_KEY} 这一行` };
+      return { ok: false, why: `meta 表中没有 ${SCHEMA_VERSION_KEY} 记录` };
     }
     const version = Number(row.value);
     if (!Number.isFinite(version)) {
       return {
         ok: false,
-        why: `meta 表里 ${SCHEMA_VERSION_KEY} 的值 ${JSON.stringify(row.value)} 不是数字`,
+        why: `meta 表中 ${SCHEMA_VERSION_KEY} 的值 ${JSON.stringify(row.value)} 不是数字`,
       };
     }
     return { ok: true, version };
   } catch (cause) {
-    return { ok: false, why: `读 meta 表时出错：${describeCause(cause)}` };
+    return { ok: false, why: `读取 meta 表失败：${describeCause(cause)}` };
   }
 }
 
@@ -280,44 +280,44 @@ function openSchema(
   let db = new DatabaseSync(file);
   let archived: ArchivedDatabase | undefined;
 
-  const ledger: string[] = [`open "${file}"（盘上 ${bytes} 字节）`];
+  const ledger: string[] = [`open "${file}"（磁盘上 ${bytes} 字节）`];
 
   let generation: number | undefined;
   try {
     generation = userVersionOf(db);
   } catch (cause) {
     generation = undefined;
-    ledger.push(`user_version 读不出：${describeCause(cause)}`);
+    ledger.push(`无法读取 user_version：${describeCause(cause)}`);
   }
-  ledger.push(`user_version=${String(generation)}（这一代要的是 ${String(DATA_GENERATION)}）`);
+  ledger.push(`user_version=${String(generation)}（当前要求的版本为 ${String(DATA_GENERATION)}）`);
   if (generation !== undefined && generation !== 0 && generation !== DATA_GENERATION) {
-    ledger.push(`拒开：user_version ${String(generation)} 不是这一代（不归档、不重建）`);
+    ledger.push(`拒绝打开：user_version ${String(generation)} 与当前版本不符（不归档、不重建）`);
     db.close();
     appendStoreLog(file, ledger);
     throw new Error(
-      `「${file}」里的库不是这一代的：它的 user_version 是 ${String(generation)}，这一代是 ${String(
+      `「${file}」中的数据库不是当前版本：其 user_version 为 ${String(generation)}，当前版本为 ${String(
         DATA_GENERATION,
-      )}。把它挑走（或把那个字段改回 ${String(DATA_GENERATION)}）再来 —— 这一代不读它，也不替你换一份。`,
+      )}。请移走该文件（或将 user_version 改回 ${String(DATA_GENERATION)}）后重试——当前版本不会读取它，也不会自动替换。`,
     );
   }
 
   if (!hadBytes) {
-    ledger.push("盘上没有旧库（文件不在或 0 字节）：按这一版直接建");
+    ledger.push("磁盘上没有旧数据库（文件不存在或为 0 字节）：按当前版本直接创建");
     db.close();
     removeDatabaseFiles(file);
     db = new DatabaseSync(file);
   } else {
     const reading = schemaVersionOf(db);
     if (!reading.ok) {
-      ledger.push(`schema_version 读不出（${reading.why}）——拒开：不归档、不重建`);
+      ledger.push(`无法读取 schema_version（${reading.why}）——拒绝打开：不归档、不重建`);
       db.close();
       appendStoreLog(file, ledger);
       throw new Error(
-        `「${file}」读不出库的形状版本：${reading.why}。这个文件原样留着（不归档，也不建空库）` +
-          `—— 先确认它是哪来的，再决定怎么办。`,
+        `「${file}」无法读取数据库结构版本：${reading.why}。该文件保持不变（不归档，也不创建空库）` +
+          `—— 请先确认其来源，再决定如何处理。`,
       );
     }
-    ledger.push(`schema_version=${reading.version}（这一版要的是 ${SCHEMA_VERSION}）`);
+    ledger.push(`schema_version=${reading.version}（当前要求的版本为 ${SCHEMA_VERSION}）`);
     if (reading.version !== SCHEMA_VERSION) {
       try {
         db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
@@ -325,7 +325,7 @@ function openSchema(
       db.close();
       const kept = archiveDatabase(file);
       archived = { file, archived: kept };
-      ledger.push(`版本不同（${reading.version} ≠ ${SCHEMA_VERSION}）——归档为 ${kept}，建一份空库`);
+      ledger.push(`版本不同（${reading.version} ≠ ${SCHEMA_VERSION}）——归档为 ${kept}，并创建空库`);
 
       log.warn(
         `Cannot use "${file}": database schema version ${reading.version} is not ${SCHEMA_VERSION}; ` +
@@ -333,7 +333,7 @@ function openSchema(
       );
       db = new DatabaseSync(file);
     } else {
-      ledger.push("版本一致，照用");
+      ledger.push("版本一致，直接使用");
     }
   }
 
@@ -346,7 +346,9 @@ function openSchema(
     `INSERT INTO meta (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
-  ledger.push(`建表与版本完成：user_version=${DATA_GENERATION} schema_version=${SCHEMA_VERSION}`);
+  ledger.push(
+    `建表与版本设置完成：user_version=${DATA_GENERATION} schema_version=${SCHEMA_VERSION}`,
+  );
   appendStoreLog(file, ledger);
   return { db, archived };
 }
@@ -509,7 +511,7 @@ export class SqliteStore implements Store {
 
   readonly sessionInbox: SessionInboxStore = {
     insert: (sessionId, entry) => {
-      const id = idOfPayload(entry, "待取件", sessionId);
+      const id = idOfPayload(entry, "收件箱条目", sessionId);
       this.db
         .prepare(
           `INSERT INTO session_inbox (id, sessionId, seq, payload)
@@ -750,7 +752,7 @@ export class SqliteStore implements Store {
 
   batch<T>(work: () => T): T {
     if (this.inBatch) {
-      throw new Error("batch 不能嵌套：里面那一层回滚会把外面那一段事务也一起撤掉");
+      throw new Error("batch 不支持嵌套：内层回滚会同时撤销外层事务");
     }
     this.db.exec("BEGIN");
     this.inBatch = true;
@@ -758,7 +760,7 @@ export class SqliteStore implements Store {
     try {
       result = work();
       if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") {
-        throw new Error("batch 只接受同步的 work：COMMIT 会在它第一个 await 之前就执行");
+        throw new Error("batch 只接受同步的 work：COMMIT 会在其第一个 await 之前执行");
       }
     } catch (cause) {
       this.inBatch = false;

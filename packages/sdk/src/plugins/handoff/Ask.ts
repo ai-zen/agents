@@ -4,14 +4,25 @@ import { startDocument, type HandoffMode } from "./Document.js";
 
 export type HandoffChoice = HandoffMode | "no" | undefined;
 
-export type AskDeps = Pick<App, "forms" | "sessions" | "notices" | "store" | "definitions" | "paths" | "log" | "clock" | "ids" | "translator">;
+export type AskDeps = Pick<
+  App,
+  | "forms"
+  | "sessions"
+  | "notices"
+  | "store"
+  | "definitions"
+  | "paths"
+  | "log"
+  | "clock"
+  | "ids"
+  | "translator"
+>;
 
 export interface AskTarget {
   readonly sessionId: string;
 }
 
 interface AskBook {
-
   readonly asking: Map<string, Promise<void>>;
   readonly declined: Set<string>;
 }
@@ -39,7 +50,6 @@ export function askThenHandoff(app: AskDeps, target: AskTarget): Promise<void> {
   if (asking !== undefined) return asking;
 
   const trip = askOnce(app, sessionId).finally(() => {
-
     if (book.asking.get(sessionId) === trip) book.asking.delete(sessionId);
   });
   book.asking.set(sessionId, trip);
@@ -50,7 +60,6 @@ async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
   const choice = await ask(app, sessionId);
   if (choice === undefined) return;
   if (choice === "no") {
-
     bookOf(app).declined.add(sessionId);
     return;
   }
@@ -58,12 +67,11 @@ async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
 }
 
 function ask(app: AskDeps, sessionId: string): Promise<HandoffChoice> {
-
   const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
   return app.forms
     .askAwaitable({
       sessionId,
-      message: t("用哪种方式交接？"),
+      message: t("请选择交接方式"),
       requestedSchema: handoffModeSchema(app, sessionId),
       blocking: false,
       buttons: [],
@@ -84,12 +92,12 @@ function handoffModeSchema(app: AskDeps, sessionId: string): FormSchema {
     properties: {
       mode: {
         type: "string",
-        title: t("用哪种方式交接？"),
+        title: t("请选择交接方式"),
         enum: ["self", "summary", "no"],
         enumNames: [
-          t("自交接：在这段会话里接着写交接文档"),
-          t("独立交接：另起一次调用写交接文档"),
-          t("不交接：保持现状"),
+          t("自交接：在当前会话中继续撰写交接文档"),
+          t("独立交接：另起一次调用撰写交接文档"),
+          t("不交接：保持当前状态"),
         ],
       },
     },

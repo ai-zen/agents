@@ -44,7 +44,6 @@ export class McpTaskBridge {
 
     elicitation?: McpElicitationPort,
   ) {
-
     this.adapter = createSessionPortFromClient(client, server);
     this.session = withTasks<McpInputContext>(this.adapter, {
       ...(elicitation === undefined
@@ -110,7 +109,7 @@ export class McpTaskBridge {
     const running = this.executions.get(taskId);
     if (running === undefined) {
       throw new Error(
-        `MCP 服务器「${this.server}」上没有任务「${taskId}」：它不是在这一次运行里发起的，或者在这个进程知道它之前就已经结束了`,
+        `MCP 服务器「${this.server}」上不存在任务「${taskId}」：该任务不是本次运行发起的，或在本进程获知前已结束`,
       );
     }
     return await running.result();
@@ -141,7 +140,9 @@ export class McpTaskBridge {
         outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;
       await this.report(taskId, outcome.status, statusMessage, sessionId);
     } catch (cause) {
-      this.log.warn(`[mcp] task "${taskId}" of "${this.server}" ended without an outcome: ${describe(cause)}`);
+      this.log.warn(
+        `[mcp] task "${taskId}" of "${this.server}" ended without an outcome: ${describe(cause)}`,
+      );
     } finally {
       this.executions.delete(taskId);
     }
@@ -166,8 +167,9 @@ export class McpTaskBridge {
     try {
       await port.deliver(sessionId, notice);
     } catch (cause) {
-
-      this.log.warn(`[mcp] could not deliver the end of task "${taskId}" of "${this.server}": ${describe(cause)}`);
+      this.log.warn(
+        `[mcp] could not deliver the end of task "${taskId}" of "${this.server}": ${describe(cause)}`,
+      );
     }
   }
 }
@@ -180,4 +182,3 @@ export function taskPreferenceOf(
   if (support === "forbidden") return "forbid";
   return undefined;
 }
-

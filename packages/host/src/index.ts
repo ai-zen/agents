@@ -61,12 +61,12 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       serve: wsServe(),
     });
 
-    for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
+    for (const plugin of PRODUCT_PLUGINS) app.use(plugin);
 
-    app.install(acpServe());
+    app.use(acpServe());
 
-    app.install(trpcServe({ host, port, relay, requestShutdown }));
-    app.install(upgrades({ requestExit }));
+    app.use(trpcServe({ host, port, relay, requestShutdown }));
+    app.use(upgrades({ requestExit }));
     return { app, closeStore: () => store.close() };
   },
 });

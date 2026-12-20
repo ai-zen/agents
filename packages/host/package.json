@@ -44,6 +44,7 @@
   "author": "LZQCN",
   "license": "MIT",
   "devDependencies": {
+    "@ai-zen/agents-core": "workspace:^",
     "@ai-zen/agents-relay": "workspace:^",
     "@ai-zen/agents-sdk": "workspace:^",
     "@types/node": "^24.12.2",

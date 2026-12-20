@@ -16,7 +16,6 @@ import {
 } from "../models/resolveModel.js";
 import { describe, textOf } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
-import { streamOf, type HostStream, type HostStreamEnd } from "../../app/stream.js";
 import type { AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
@@ -106,7 +105,7 @@ function extBagWith(
 ): Record<string, unknown> {
   const claim = claims.find((one) => one.key === bag);
   if (claim === undefined) {
-    throw new Error(`行扩展格「${bag}」没有认领方：这一袋没有主人，写进去的格抬不到线上`);
+    throw new Error(`行扩展字段「${bag}」未注册：写入的内容不会发布到线上`);
   }
   return { ...row.ext, [bag]: { ...claim.fold(row), ...cells } };
 }
@@ -199,7 +198,7 @@ export class Sessions {
       throw new HostError(
         "busy",
         "handoff-in-progress",
-        `会话「${id}」正在交接：等这一趟交接完再来一次`,
+        `会话「${id}」正在交接：请在本次交接完成后重试`,
         { entity: "session", sessionId: id, reason: "handoff-in-progress" },
       );
     }
@@ -376,7 +375,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `会话「${id}」换不了模型：modelId 与 thinkingLevel 一个都没给`,
+        `无法更换会话「${id}」的模型：modelId 与 thinkingLevel 均未提供`,
         { entity: "session", sessionId: id },
       );
     }
@@ -433,7 +432,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "thinking-level-unavailable",
-        `会话「${sessionId}」设不了 thinkingLevel「${level}」：模型「${modelId}」没有声明任何思考档位`,
+        `无法为会话「${sessionId}」设置 thinkingLevel「${level}」：模型「${modelId}」未声明任何思考档位`,
         {
           entity: "session",
           sessionId,
@@ -449,7 +448,7 @@ export class Sessions {
         throw new HostError(
           "invalid-params",
           "thinking-level-invalid",
-          `会话「${sessionId}」设不了 thinkingLevel「${level}」：模型「${modelId}」确实声明了它，但内核不认这个档位，任何请求都带不上它 —— 把模型的 reasoningLevels 里这个名字改对`,
+          `无法为会话「${sessionId}」设置 thinkingLevel「${level}」：模型「${modelId}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoningLevels 中的名称`,
           {
             entity: "session",
             sessionId,
@@ -464,7 +463,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "thinking-level-invalid",
-        `会话「${sessionId}」设不了 thinkingLevel「${level}」：模型「${modelId}」没有声明这一档，它声明的是 ${declared.join("、")}`,
+        `无法为会话「${sessionId}」设置 thinkingLevel「${level}」：模型「${modelId}」未声明该档位，已声明的档位为 ${declared.join("、")}`,
         {
           entity: "session",
           sessionId,
@@ -570,8 +569,8 @@ export class Sessions {
     throw new HostError(
       "invalid-params",
       "input-invalid",
-      `这一段会话收不了 systemPrompt：模型「${modelId}」属于把 system 提到请求体顶层的那一面，` +
-        "历史中途的一条 system 在那里保不住位置",
+      `本会话不支持 systemPrompt：模型「${modelId}」将 system 消息提升到请求体顶层，` +
+        "历史中段的 system 消息无法保持原有位置",
       { entity: "model", modelId, field: "systemPrompt" },
     );
   }
@@ -740,7 +739,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `认不出会话「${id}」：库上没有这一行，叫不醒它`,
+        `无法识别会话「${id}」：存储中没有该记录，无法唤醒`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1027,7 +1026,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `读不出会话「${id}」的能力报告：库上没有这一行`,
+        `无法读取会话「${id}」的能力报告：存储中没有该记录`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1057,7 +1056,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `会话「${id}」撤回不了：这个会话没有在跑，先叫醒它`,
+        `无法撤回会话「${id}」的消息：该会话未在运行，请先唤醒该会话`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1068,16 +1067,21 @@ export class Sessions {
       throw new HostError(
         "busy",
         "busy",
-        `会话「${id}」撤回不了：还有 ${queued} 条消息排着队没跑，等它们跑完或者清掉排队区`,
+        `无法撤回会话「${id}」的消息：还有 ${queued} 条消息在队列中等待处理，请等待其完成或清空队列`,
         { entity: "session", sessionId: id, reason: "pending" },
       );
     }
     if (agent.state === "working") {
-      throw new HostError("busy", "busy", `会话「${id}」撤回不了：这一轮还在跑，等它停下来`, {
-        entity: "session",
-        sessionId: id,
-        reason: "working",
-      });
+      throw new HostError(
+        "busy",
+        "busy",
+        `无法撤回会话「${id}」的消息：当前轮次仍在运行，请等待其结束`,
+        {
+          entity: "session",
+          sessionId: id,
+          reason: "working",
+        },
+      );
     }
 
     const at = agent.messages.findIndex((message) => message.id === messageId);
@@ -1086,7 +1090,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "message-missing",
-        `会话「${id}」撤回不了：它的历史里没有 id 为「${messageId}」的消息`,
+        `无法撤回会话「${id}」的消息：历史中没有 id 为「${messageId}」的消息`,
         { entity: "message", sessionId: id, messageId },
       );
     }
@@ -1094,7 +1098,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `会话「${id}」撤回不了：消息「${messageId}」是 ${target.role} 消息，撤回点只能是用户说的那句话`,
+        `无法撤回会话「${id}」的消息：消息「${messageId}」是 ${target.role} 消息，撤回点只能是用户消息`,
         { entity: "message", sessionId: id, messageId, field: "messageId" },
       );
     }
@@ -1115,7 +1119,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `算不出会话「${id}」要删的代价：库上没有这一行`,
+        `无法计算删除会话「${id}」的影响：存储中没有该记录`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1207,7 +1211,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `认不出会话「${id}」：这个会话没有在跑，先叫醒它`,
+        `无法识别会话「${id}」：该会话未在运行，请先唤醒该会话`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1228,7 +1232,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `读不出会话「${id}」的排队区：库上没有这一行`,
+        `无法读取会话「${id}」的排队区：存储中没有该记录`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1240,7 +1244,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `清不了会话「${id}」的排队区：库上没有这一行`,
+        `无法清空会话「${id}」的排队区：存储中没有该记录`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1262,7 +1266,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `会话「${id}」改不了两道闸：inputPaused 与 outputPaused 一个都没给`,
+        `无法修改会话「${id}」的开关：inputPaused 与 outputPaused 均未提供`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1288,10 +1292,15 @@ export class Sessions {
   async open(id: string): Promise<OpenedSession> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError("not-found", "session-missing", `打不开会话「${id}」：库上没有这一行`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `无法打开会话「${id}」：存储中没有该记录`,
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return {
       session: sessionViewOf(this.app.rows.claims("session"), resolved.row, resolved.session),
@@ -1307,10 +1316,15 @@ export class Sessions {
   async viewOf(id: string): Promise<SessionView> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError("not-found", "session-missing", `认不出会话「${id}」：库上没有这一行`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `无法识别会话「${id}」：存储中没有该记录`,
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return sessionViewOf(this.app.rows.claims("session"), resolved.row, resolved.session);
   }
@@ -1327,7 +1341,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `读不出会话「${id}」的历史：库上没有这一行`,
+        `无法读取会话「${id}」的历史：存储中没有该记录`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1354,7 +1368,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "workspace-missing",
-        `项目「${workspaceId}」里建不了会话：库上没有这一行`,
+        `无法在项目「${workspaceId}」中创建会话：存储中没有该记录`,
         { entity: "workspace", workspaceId },
       );
     }
@@ -1376,7 +1390,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `会话「${id}」改不了名字：给的名字是空的`,
+        `无法修改会话「${id}」的名称：提供的名称为空`,
         { entity: "session", sessionId: id, field: "name", value: name },
       );
     }
@@ -1403,7 +1417,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `消息投不进会话「${id}」：idempotencyKey 是 ${idempotencyKey.length} 个字符，只收 1 到 ${IDEMPOTENCY_KEY_MAX} 个`,
+        `无法向会话「${id}」投递消息：idempotencyKey 长度为 ${idempotencyKey.length} 个字符，仅接受 1 到 ${IDEMPOTENCY_KEY_MAX} 个字符`,
         { entity: "session", sessionId: id, field: "idempotencyKey" },
       );
     }
@@ -1412,7 +1426,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `消息投不进会话「${id}」：source 是一个空串，这个字段要么不给，要么写一个非空的标签`,
+        `无法向会话「${id}」投递消息：source 为空字符串；该字段可以不提供，或提供非空标签`,
         { entity: "session", sessionId: id, field: "source" },
       );
     }
@@ -1446,14 +1460,6 @@ export class Sessions {
     return session;
   }
 
-  async watch(
-    id: string,
-    onFrame: (frame: unknown) => void,
-    onEnd: (end: HostStreamEnd) => void,
-  ): Promise<HostStream> {
-    return streamOf(this.updatesOf(id), onFrame, onEnd);
-  }
-
   async *watchAll(): AsyncIterable<SessionWatchFrame> {
     yield* sessionWatch({ sessions: this, rows: this.app.rows });
   }
@@ -1466,10 +1472,15 @@ export class Sessions {
   private mustRow(id: string): SessionRow {
     const row = this.row(id);
     if (row === undefined) {
-      throw new HostError("not-found", "session-missing", `改不了会话「${id}」：库上没有这一行`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `无法修改会话「${id}」：存储中没有该记录`,
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return row;
   }

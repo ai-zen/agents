@@ -132,7 +132,7 @@ async function bench(withPeerTools = false): Promise<{
     log: { warn: (line) => warns.push(line), error: () => undefined },
   });
   seedCatalog(app, REPLY_CONFIG);
-  if (withPeerTools) app.install(peerSessions);
+  if (withPeerTools) app.use(peerSessions);
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();

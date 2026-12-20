@@ -14,7 +14,7 @@ import { skills } from "../src/plugins/skills/index.js";
 import { userTools } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
-import { pathsFor } from "../src/host/paths.js";
+import { pathsFor } from "../src/app/paths.js";
 import { wsServe } from "../src/server/ws.js";
 import type { FactoryDocuments } from "../src/app/seed.js";
 import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
@@ -59,7 +59,6 @@ export interface McpTestbed {
 export function testSeed(): FactoryDocuments {
   return {
     config: {
-
       endpoints: [
         {
           id: "test-endpoint",
@@ -121,7 +120,7 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   });
 
   for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
-    app.install(plugin);
+    app.use(plugin);
   }
   return {
     root,
@@ -164,7 +163,6 @@ export function pidsOf(tag: string): number[] {
 }
 
 export interface BedClock {
-
   readonly now: () => number;
 
   wait(ms: number): Promise<void>;
@@ -215,6 +213,70 @@ export function seedCatalog(app: App, document: Record<string, unknown>): void {
   for (const row of rowsOf(document.endpoints)) app.store.endpoints.put(row);
   for (const row of rowsOf(document.models)) app.store.models.put(row);
   for (const row of rowsOf(document.imageModels)) app.store.imageModels.put(row);
+}
+
+export interface FrameFeed {
+  readonly iterable: AsyncIterable<unknown>;
+  push(frame: unknown): void;
+  end(): void;
+  fail(cause: unknown): void;
+  readonly closed: boolean;
+}
+
+export function frameFeed(): FrameFeed {
+  const queue: unknown[] = [];
+  let waiting: (() => void) | undefined;
+  let done = false;
+  let broke: { readonly cause: unknown } | undefined;
+  let closed = false;
+
+  const wake = (): void => {
+    const once = waiting;
+    waiting = undefined;
+    once?.();
+  };
+
+  const iterable: AsyncIterable<unknown> = {
+    [Symbol.asyncIterator](): AsyncIterator<unknown> {
+      return {
+        async next(): Promise<IteratorResult<unknown>> {
+          for (;;) {
+            if (queue.length > 0) return { done: false, value: queue.shift() };
+            if (broke !== undefined) throw broke.cause;
+            if (done) return { done: true, value: undefined };
+            await new Promise<void>((resolve) => {
+              waiting = resolve;
+            });
+          }
+        },
+        async return(): Promise<IteratorResult<unknown>> {
+          closed = true;
+          done = true;
+          wake();
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  };
+
+  return {
+    iterable,
+    push(frame: unknown): void {
+      queue.push(frame);
+      wake();
+    },
+    end(): void {
+      done = true;
+      wake();
+    },
+    fail(cause: unknown): void {
+      broke = { cause };
+      wake();
+    },
+    get closed(): boolean {
+      return closed;
+    },
+  };
 }
 
 type record = { readonly id: string; readonly [key: string]: unknown };

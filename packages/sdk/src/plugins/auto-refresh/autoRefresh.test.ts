@@ -52,7 +52,6 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   );
 
   const document: Record<string, unknown> = {
-
     version: 2,
     endpoints: [
       { id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" },
@@ -86,7 +85,7 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   seedCatalog(app, document);
 
   for (const plugin of [builtinTools, userTools, skills, mcp, autoRefresh]) {
-    app.install(plugin);
+    app.use(plugin);
   }
   await app.start();
   opened.push({ root, app });
@@ -197,7 +196,9 @@ describe("自动刷新的时机", () => {
       /autoRefreshTools/,
     );
 
-    await expect(app.settings.write("autoRefreshTools", "outer-loop-start")).resolves.toBeUndefined();
+    await expect(
+      app.settings.write("autoRefreshTools", "outer-loop-start"),
+    ).resolves.toBeUndefined();
   }, 30_000);
 
   it("同一段会话的两个请求挨着来：只刷一趟，第二趟等第一趟", async () => {

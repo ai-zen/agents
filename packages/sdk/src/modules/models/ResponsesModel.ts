@@ -61,7 +61,7 @@ export class ResponsesModel extends EndpointModel {
     if (response?.error !== undefined && response.error !== null) {
       throw new AgentError(
         "request-failed",
-        `端点说这次调用没成：${response.error.message ?? "服务方没有说为什么"}`,
+        `端点报告本次调用失败：${response.error.message ?? "服务方未提供原因"}`,
       );
     }
     const items = Array.isArray(response?.output) ? response.output : [];
@@ -207,7 +207,7 @@ function readDelta(payload: string, slots: Map<number, number>): AgentNS.Delta |
   try {
     event = JSON.parse(payload) as WireEvent;
   } catch (cause) {
-    throw new AgentError("stream-failed", `读不出流里的这一片：${describe(cause)}`, { cause });
+    throw new AgentError("stream-failed", `无法解析流中的分片：${describe(cause)}`, { cause });
   }
 
   switch (event.type) {
@@ -269,8 +269,8 @@ function readDelta(payload: string, slots: Map<number, number>): AgentNS.Delta |
     }
 
     case "response.failed": {
-      const message = event.response?.error?.message ?? "服务方没有说为什么";
-      throw new AgentError("stream-failed", `端点说这次调用没成：${message}`);
+      const message = event.response?.error?.message ?? "服务方未提供原因";
+      throw new AgentError("stream-failed", `端点报告本次调用失败：${message}`);
     }
 
     default:
@@ -321,12 +321,12 @@ function finishReasonOf(response: {
       default:
         throw new AgentError(
           "stream-failed",
-          `认不出 incomplete_details.reason「${response.incomplete_details?.reason ?? "none"}」`,
+          `无法识别 incomplete_details.reason「${response.incomplete_details?.reason ?? "none"}」`,
         );
     }
   }
 
-  throw new AgentError("stream-failed", `认不出回话里的 status「${response.status ?? "none"}」`);
+  throw new AgentError("stream-failed", `无法识别响应中的 status「${response.status ?? "none"}」`);
 }
 
 function plainText(message: AgentNS.Message): string | undefined {

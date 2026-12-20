@@ -20,14 +20,14 @@ export function createEndpoint(
     throw new HostError(
       "invalid-params",
       "endpoint-id-missing",
-      "这一条端点缺一个非空的 id：模型按 id 指到自己的端点，得给一个",
+      "该端点缺少非空 id：模型通过 id 引用端点，请提供一个 id",
       { entity: "endpoint" },
     );
   }
 
   const endpoints = endpointsOf(document);
   if (endpoints.some((row) => idOf(row) === id)) {
-    throw new HostError("invalid-params", "endpoint-exists", `已经有 id 为「${id}」的端点了`, {
+    throw new HostError("invalid-params", "endpoint-exists", `已存在 id 为「${id}」的端点`, {
       entity: "endpoint",
       endpointId: id,
     });
@@ -51,7 +51,7 @@ export function updateEndpoint(
       throw new HostError(
         "invalid-params",
         "endpoint-id-immutable",
-        `端点「${id}」的 id 不能改：模型按 id 指到自己的端点，改名会让它们一起悄悄改指`,
+        `端点「${id}」的 id 不能修改：模型按 id 引用端点，改名会同时改变这些引用`,
         { entity: "endpoint", endpointId: id, nextId: patch.id },
       );
     }
@@ -80,7 +80,7 @@ export function removeEndpoint(document: Record<string, unknown>, id: string): C
     throw new HostError(
       "invalid-params",
       "endpoint-in-use",
-      `端点「${id}」上还挂着 ${hanging.join(" 和 ")}：先把它们换到别的端点上去，或者把它们删掉`,
+      `端点「${id}」仍被 ${hanging.join(" 和 ")} 引用：请先将它们改到其他端点，或删除它们`,
       { entity: "endpoint", endpointId: id, models, imageModels },
     );
   }
@@ -112,7 +112,7 @@ function idsOn(value: unknown, endpointId: string): string[] {
 }
 
 function notFound(id: string): HostError {
-  return new HostError("not-found", "endpoint-missing", `配置里没有 id 为「${id}」的端点`, {
+  return new HostError("not-found", "endpoint-missing", `配置中没有 id 为「${id}」的端点`, {
     entity: "endpoint",
     endpointId: id,
   });

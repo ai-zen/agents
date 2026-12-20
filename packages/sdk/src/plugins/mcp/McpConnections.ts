@@ -176,7 +176,7 @@ export class McpConnections {
       const manifest = this.entries.get(key)?.manifest;
       if (manifest === undefined) {
         throw new Error(
-          `连不上 MCP 服务器「${server.id}」：同时来的那一次建连回来时没有留下清单，再调一次 load_mcp`,
+          `无法连接 MCP 服务器「${server.id}」：并发的建连请求返回时未提供清单，请再次调用 load_mcp`,
         );
       }
       return manifest;
@@ -198,11 +198,11 @@ export class McpConnections {
 
       if (entry.cancelled || entry.state === "disconnected") {
         throw new Error(
-          `到 MCP 服务器「${server.id}」的这次建连被取消了：建连途中有人把它断开了，用的时候会重新连`,
+          `连接 MCP 服务器「${server.id}」已取消：连接过程中被断开，使用时将重新连接`,
         );
       }
       if (entry.manifest === undefined) {
-        throw new Error(`连上了 MCP 服务器「${server.id}」，但这次建连它没有交出清单`);
+        throw new Error(`已连接 MCP 服务器「${server.id}」，但本次连接未返回清单`);
       }
       return entry.manifest;
     } catch (cause) {
@@ -266,7 +266,7 @@ export class McpConnections {
       timer = setTimeout(() => {
         reject(
           new McpConnectTimeoutError(
-            `连 MCP 服务器「${entry.name}」超时了：等了 ${timeoutMs}ms 还没连上，核一下它的传输配置（command / url / headers）`,
+            `连接 MCP 服务器「${entry.name}」超时：${timeoutMs}ms 内未建立连接，请检查其传输配置（command / url / headers）`,
           ),
         );
       }, timeoutMs);
@@ -278,9 +278,7 @@ export class McpConnections {
     } catch (cause) {
       if (cause instanceof McpConnectTimeoutError) {
         await this.disconnectKey(entry.key).catch((cleanupCause: unknown) => {
-          this.app.log.warn(
-            `[mcp] 清理超时的那条连接 "${entry.name}" 失败：${describe(cleanupCause)}`,
-          );
+          this.app.log.warn(`[mcp] 清理超时连接 "${entry.name}" 失败：${describe(cleanupCause)}`);
         });
       }
       throw cause;
@@ -367,9 +365,7 @@ export class McpConnections {
 
     if (entry.cancelled) {
       await this.closeQuietly(client, transport);
-      throw new Error(
-        `到 MCP 服务器「${server.id}」的这次建连被取消了：建连途中有人把它断开了，用的时候会重新连`,
-      );
+      throw new Error(`连接 MCP 服务器「${server.id}」已取消：连接过程中被断开，使用时将重新连接`);
     }
 
     const previousOnClose = transport.onclose;
@@ -418,7 +414,7 @@ export class McpConnections {
     if (server.transport === "stdio") {
       if (server.command === undefined || server.command === "") {
         throw new Error(
-          `MCP 服务器「${server.id}」配成了 stdio，但没写 command：这台服务器连不上，往它的配置里补一格「command」`,
+          `MCP 服务器「${server.id}」的传输方式为 stdio，但未配置 command：无法连接该服务器，请在配置中补充「command」`,
         );
       }
       return new StdioClientTransport({
@@ -430,7 +426,7 @@ export class McpConnections {
 
     if (server.url === undefined || server.url === "") {
       throw new Error(
-        `MCP 服务器「${server.id}」配成了 ${server.transport}，但没写 url：这台服务器连不上，往它的配置里补一格「url」`,
+        `MCP 服务器「${server.id}」的传输方式为 ${server.transport}，但未配置 url：无法连接该服务器，请在配置中补充「url」`,
       );
     }
     const requestInit =

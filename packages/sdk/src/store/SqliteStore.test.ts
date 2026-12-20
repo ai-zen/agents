@@ -127,8 +127,8 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const before = readFileSync(file);
     const mtimeBefore = statSync(file).mtimeMs;
 
-    expect(() => new SqliteStore(file)).toThrowError(/不是这一代的/);
-    expect(() => new SqliteStore(file)).toThrowError(/user_version 是 1/);
+    expect(() => new SqliteStore(file)).toThrowError(/不是当前版本/);
+    expect(() => new SqliteStore(file)).toThrowError(/user_version 为 1/);
 
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(file).equals(before)).toBe(true);
@@ -142,7 +142,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const garbage = "这不是一份库，是别的东西写进来的";
     writeFileSync(file, garbage, "utf8");
 
-    expect(() => new SqliteStore(file)).toThrowError(/读不出库的形状版本/);
+    expect(() => new SqliteStore(file)).toThrowError(/无法读取数据库结构版本/);
 
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe(garbage);
@@ -172,7 +172,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
       breakIt(file);
       const before = readFileSync(file);
 
-      expect(() => new SqliteStore(file)).toThrowError(/读不出库的形状版本/);
+      expect(() => new SqliteStore(file)).toThrowError(/无法读取数据库结构版本/);
       expect(archivesIn(dir)).toEqual([]);
       expect(readFileSync(file).equals(before)).toBe(true);
     }
@@ -186,24 +186,24 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const same = new SqliteStore(file);
     same.close();
     let text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=6（这一版要的是 6）");
-    expect(text).toContain("版本一致，照用");
+    expect(text).toContain("schema_version=6（当前要求的版本为 6）");
+    expect(text).toContain("版本一致，直接使用");
 
     setSchemaVersion(file, 999);
     const archived = new SqliteStore(file);
     const kept = archived.archivedDatabase?.archived as string;
     archived.close();
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=999（这一版要的是 6）");
+    expect(text).toContain("schema_version=999（当前要求的版本为 6）");
     expect(text).toContain(`归档为 ${kept}`);
 
     const db = new DatabaseSync(file);
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("不是数字");
     db.close();
-    expect(() => new SqliteStore(file)).toThrowError(/读不出库的形状版本/);
+    expect(() => new SqliteStore(file)).toThrowError(/无法读取数据库结构版本/);
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version 读不出（");
-    expect(text).toContain("拒开：不归档、不重建");
+    expect(text).toContain("无法读取 schema_version（");
+    expect(text).toContain("拒绝打开：不归档、不重建");
   });
 
   it("盘上没有库时也记一句（新建 / 0 字节）：那一趟本来就没历史可留", () => {
@@ -212,7 +212,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const store = new SqliteStore(file);
     store.close();
     expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
-      "盘上没有旧库（文件不在或 0 字节）：按这一版直接建",
+      "磁盘上没有旧数据库（文件不存在或为 0 字节）：按当前版本直接创建",
     );
   });
 

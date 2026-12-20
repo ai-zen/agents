@@ -160,7 +160,7 @@ async function bench(): Promise<Bench> {
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
-  app.install(builtinTools);
+  app.use(builtinTools);
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

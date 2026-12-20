@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { stderrLog } from "../../app/ports.js";
 import { imageSectionOf } from "../../modules/asset/records.js";
-import { HostError } from "../../app/errors.js";
+import { HostError, internalError } from "../../app/errors.js";
 import {
   agent,
   methods,
@@ -55,7 +55,7 @@ import {
 import type { FormAnswer, FormRequest } from "../../modules/form/types.js";
 
 import { HostFailure } from "../../server-client/failures.js";
-import type { HostStream, HostStreamEnd } from "../../app/stream.js";
+import type { HostStream, HostStreamEnd } from "../../server-client/hostClient.js";
 import { promptText, type UploadImage } from "./promptText.js";
 import type { SessionView } from "../../modules/session/records.js";
 import type { AcpServices, Versions } from "./services.js";
@@ -74,6 +74,59 @@ import type { RowChange } from "../../modules/session/Sessions.js";
 const AGENT_NAME = "ai-zen";
 
 type VersionedInfo = Implementation & { versions: Versions };
+
+type StreamOutcome = HostStreamEnd;
+
+function readFrames(
+  frames: AsyncIterable<unknown>,
+  onFrame: (frame: unknown) => void,
+  onEnd: (outcome: HostStreamEnd) => void,
+): HostStream {
+  const iterator = frames[Symbol.asyncIterator]();
+
+  let ended = false;
+  let settle: () => void = () => {};
+  const settled = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+
+  const finish = (outcome: StreamOutcome | undefined): void => {
+    if (ended) return;
+    ended = true;
+    settle();
+    if (outcome !== undefined) onEnd(outcome);
+  };
+
+  void (async () => {
+    try {
+      for (;;) {
+        const step = await iterator.next();
+
+        if (ended) return;
+        if (step.done === true) {
+          finish({ kind: "completed" });
+          return;
+        }
+        onFrame(step.value);
+        settle();
+      }
+    } catch (cause) {
+      finish({ kind: "lost", cause: cause instanceof HostError ? cause : internalError(cause) });
+    }
+  })();
+
+  return {
+    settled,
+    get ended(): boolean {
+      return ended;
+    },
+    stop(): void {
+      finish(undefined);
+      const closing = iterator.return?.();
+      if (closing !== undefined) void Promise.resolve(closing).catch(() => {});
+    },
+  };
+}
 
 interface FirstFrame {
   readonly firstFrame: Promise<void>;
@@ -402,14 +455,16 @@ export class AcpAgent {
     this.streams.delete(sessionId);
 
     let alive = false;
-    let outcome: HostStreamEnd | undefined;
+    let outcome: StreamOutcome | undefined;
 
     let firstFrameArrived: () => void = () => {};
     const firstFrame = new Promise<void>((resolve) => {
       firstFrameArrived = resolve;
     });
-    const stream = await this.services.sessions.watch(
-      sessionId,
+
+    const frames = this.services.sessions.updatesOf(sessionId);
+    const stream = readFrames(
+      frames,
       (frame) => {
         this.forward(frame);
         firstFrameArrived();
@@ -443,7 +498,7 @@ export class AcpAgent {
     }
   }
 
-  private streamEnded(sessionId: string, end: HostStreamEnd, alive: boolean): void {
+  private streamEnded(sessionId: string, end: StreamOutcome, alive: boolean): void {
     const attached = this.streams.get(sessionId);
 
     if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
@@ -577,7 +632,7 @@ export class AcpAgent {
           return;
         }
         writeStderr(
-          `这个会话的子会话「${childId}」没报成（父会话「${parentId}」）：${describe(cause)}`,
+          `未能上报会话的子会话「${childId}」（父会话「${parentId}」）：${describe(cause)}`,
         );
       }
     });
@@ -814,9 +869,9 @@ function updateIn(frame: unknown): unknown {
   return (frame as Record<string, unknown>)["update"];
 }
 
-function attachFailure(sessionId: string, outcome: HostStreamEnd | undefined): unknown {
-  const why = outcome?.kind === "lost" ? describe(outcome.cause) : "它在交出任何一片之前就关了";
-  return new Error(`接不上会话「${sessionId}」的更新流：${why}`);
+function attachFailure(sessionId: string, outcome: StreamOutcome | undefined): unknown {
+  const why = outcome?.kind === "lost" ? describe(outcome.cause) : "它在输出任何数据前已关闭";
+  return new Error(`无法连接会话「${sessionId}」的更新流：${why}`);
 }
 
 function failureOf(cause: unknown, params: unknown): RequestError {

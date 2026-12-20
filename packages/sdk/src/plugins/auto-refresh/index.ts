@@ -18,13 +18,12 @@ export const autoRefreshSetting: SettingEntry<AutoRefreshTier> = {
   type: "string",
   values: AUTO_REFRESH_TIERS,
   default: FACTORY_TIER,
-  label: "往目录里放了工具、技能、服务器之后，模型什么时候看得见",
+  label: "在目录中新增工具、技能或 MCP 服务器后，模型何时可见",
 };
 
 export const autoRefresh: Plugin = {
   id: "auto-refresh",
   install(app: App): void {
-
     app.settings.register(autoRefreshSetting);
     const tierOf = tierReader(app);
     const refresher = createRefresher(app);
@@ -45,7 +44,6 @@ export const autoRefresh: Plugin = {
 };
 
 interface Refresher {
-
   refresh(workspaceId: string): Promise<void>;
 }
 
@@ -56,7 +54,6 @@ function createRefresher(app: App): Refresher {
     async refresh(workspaceId: string): Promise<void> {
       const running = inflight.get(workspaceId);
       if (running !== undefined) {
-
         await running;
         return;
       }
@@ -65,7 +62,6 @@ function createRefresher(app: App): Refresher {
       try {
         await started;
       } finally {
-
         if (inflight.get(workspaceId) === started) inflight.delete(workspaceId);
       }
     },
@@ -89,7 +85,8 @@ function tierReader(
 ): (agent: Agent) => Promise<AutoRefreshTier> {
   return async (agent: Agent) => {
     const sessionId = agent.sessionId;
-    const workspaceId = sessionId === undefined ? undefined : app.sessions.row(sessionId)?.workspaceId;
+    const workspaceId =
+      sessionId === undefined ? undefined : app.sessions.row(sessionId)?.workspaceId;
     const view =
       workspaceId === undefined ? app.settings : await app.settings.forWorkspace(workspaceId);
     return view.read<AutoRefreshTier>(AUTO_REFRESH_CELL);

@@ -8,7 +8,6 @@ export interface RowCreationFacts {
 }
 
 export interface RowCells {
-
   readonly key: string;
 
   readonly fold: (row: { readonly ext: Record<string, unknown> }) => Record<string, unknown>;
@@ -36,8 +35,8 @@ export class Rows {
     const taken = table.get(cells.key);
     if (taken !== undefined) {
       throw new Error(
-        `行扩展格「${cells.key}」（${entity}）被两个模块同时认领：一格只有一个认领方，` +
-          `要么换个键，要么两处合成一个模块`,
+        `行扩展字段「${cells.key}」（${entity}）被两个模块同时注册：同一字段只能由一个模块注册，` +
+          `请更换键名，或将两处合并为一个模块`,
       );
     }
     table.set(cells.key, cells);

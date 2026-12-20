@@ -7,11 +7,11 @@ import { describe, expect, it } from "vitest";
 import { testSeed } from "../../../test/bed.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsFor } from "../../host/paths.js";
+import { pathsFor } from "../../app/paths.js";
 import { App, type AppDeps } from "../../app/App.js";
 import { en } from "./en.js";
 
-const SENTENCE = "用哪种方式交接？";
+const SENTENCE = "请选择交接方式";
 
 async function mounted(
   document: Record<string, unknown> = {},

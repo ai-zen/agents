@@ -5,19 +5,16 @@ import {
   Credentials,
   LOOPBACK_ADDRESS,
   SqliteStore,
+  pathsFor,
+  resolveDataRoot,
   systemClock,
   type App,
   type CredentialRow,
-  type RelayDial,
-} from "@ai-zen/agents-sdk";
-import {
-  hostVersion,
-  hostVersions,
-  pathsFor,
-  resolveDataRoot,
   type HostPaths,
+  type RelayDial,
   type Versions,
-} from "@ai-zen/agents-sdk/host";
+} from "@ai-zen/agents-sdk";
+import { hostVersion, hostVersions } from "./version.js";
 import { connectHostApi, localToken } from "@ai-zen/agents-sdk/server-client";
 import { relayDialOf, type RelayDial as RelayTarget } from "./relay/dial.js";
 import { startRelayLink } from "./relay/RelayLink.js";

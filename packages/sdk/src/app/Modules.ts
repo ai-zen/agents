@@ -20,18 +20,18 @@ export class Modules {
   }
 
   set(name: string, value: unknown): void {
-    if (this.values.has(name)) throw new Error(`模块重名：${name}`);
+    if (this.values.has(name)) throw new Error(`模块名重复：${name}`);
     this.values.set(name, value);
 
     this.record?.(() => this.values.delete(name));
   }
 
   async start(): Promise<void> {
-    await this.run("start", "这几个模块没起来", [...this.values]);
+    await this.run("start", "以下模块启动失败", [...this.values]);
   }
 
   async close(): Promise<void> {
-    await this.run("close", "这几个模块收尾没做完", [...this.values].reverse());
+    await this.run("close", "以下模块关闭失败", [...this.values].reverse());
   }
 
   private async run(

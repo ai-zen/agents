@@ -18,9 +18,9 @@ export function ownGenerationProblem(
       ? `里没有 "${GENERATION_FIELD}": ${DATA_GENERATION} 这个字段`
       : `写的是 "${GENERATION_FIELD}": ${shown(value)}`;
   return (
-    `「${where}」不是这一代的：这一代写下的每一份都是 "${GENERATION_FIELD}": ${DATA_GENERATION}，` +
-    `而这个文件${why}。它只可能是上一代留下的、或者从别处拷进来的 —— 这一代不读它，也不替你换一份：` +
-    `把它挪走（或者把那个字段改回 ${DATA_GENERATION}），下一次启动会重新播种一份。`
+    `「${where}」不是当前版本的文件：当前版本写出的文件均为 "${GENERATION_FIELD}": ${DATA_GENERATION}，` +
+    `但该文件${why}。该文件可能由旧版本留下，或从别处复制而来；当前版本不会读取它，也不会自动替换：` +
+    `请将它移走（或将字段改回 ${DATA_GENERATION}），下次启动时会重新生成一份。`
   );
 }
 

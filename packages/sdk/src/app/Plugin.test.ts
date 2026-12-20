@@ -58,14 +58,14 @@ describe("插件那条口", () => {
     const bed = await testbed("agents-plugin-");
     opened.push({ bed });
 
-    expect(() => bed.app.install(probe)).toThrow(
-      "插件「probe」要求先装「probe-base」：这一颗还没装上（要么漏装了，要么两颗互相依赖成环）",
+    expect(() => bed.app.use(probe)).toThrow(
+      "无法安装插件「probe」：它依赖的插件「probe-base」尚未安装（可能被遗漏，或两个插件相互依赖形成循环）",
     );
 
-    bed.app.install(probeBase);
-    expect(() => bed.app.install(probe)).not.toThrow();
+    bed.app.use(probeBase);
+    expect(() => bed.app.use(probe)).not.toThrow();
 
-    expect(() => bed.app.install(probe)).toThrow("插件重名：probe");
+    expect(() => bed.app.use(probe)).toThrow("插件 id 重复：probe");
 
     const installed = bed.app.installed();
     expect(installed.slice(0, 2)).toEqual(["builtin-tools", "user-tools"]);
@@ -76,8 +76,8 @@ describe("插件那条口", () => {
     const bed = await testbed("agents-plugin-");
     const one: { bed: McpTestbed; listening?: Listening; close?: () => Promise<void> } = { bed };
     opened.push(one);
-    bed.app.install(probeBase);
-    bed.app.install(probe);
+    bed.app.use(probeBase);
+    bed.app.use(probe);
 
     expect(bed.app.modules.names()).toEqual(["mcp", "handoff", "probe-base", "probe"]);
 

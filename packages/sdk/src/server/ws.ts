@@ -23,11 +23,10 @@ export function wsServe(): Serve {
       const address = wss.address();
       if (address === null || typeof address === "string") {
         wss.close();
-        throw new Error(`WebSocket 服务没有交回一个端口：${String(address)}`);
+        throw new Error(`WebSocket 服务未返回端口：${String(address)}`);
       }
 
       const onConnection = getWSConnectionHandler({
-
         wss,
         router: options.router,
         createContext: ({ info }) =>

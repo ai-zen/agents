@@ -37,7 +37,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const serve = app.serve;
   if (serve === undefined) {
     throw new Error(
-      "起不了服务：这个根上没有 serve 那个字段（`AppDeps.serve`）。装配方交 ws 那一份实现（`wsServe()`），或者自己写一份",
+      "无法启动服务：根上缺少 serve 字段（`AppDeps.serve`）。请由装配方提供 ws 实现（`wsServe()`），或自行实现",
     );
   }
   const serving = await serve.listen({

@@ -8,7 +8,7 @@ function ownVersion(): string {
     version?: unknown;
   };
   if (typeof pkg.version !== "string" || pkg.version.length === 0) {
-    throw new Error("读不出本包的版本：package.json 没有 version");
+    throw new Error("无法读取本包版本：package.json 中缺少 version 字段");
   }
   return pkg.version;
 }

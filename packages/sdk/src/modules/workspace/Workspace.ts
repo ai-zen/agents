@@ -53,7 +53,7 @@ export class Workspace {
       throw new HostError(
         "not-found",
         "workspace-missing",
-        `装不了项目「${this.id}」的能力：库上没有这一行`,
+        `无法加载项目「${this.id}」的能力：存储中没有该记录`,
         { entity: "workspace", workspaceId: this.id },
       );
     }

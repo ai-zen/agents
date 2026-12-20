@@ -2,13 +2,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, openSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
 
-import {
-  HOST_PACKAGE,
-  UPGRADE_EXIT_CODE,
-  hostVersion,
-  readVersionPin,
-  type HostPaths,
-} from "../host/index.js";
+import { HOST_PACKAGE, UPGRADE_EXIT_CODE } from "../plugins/upgrades/Upgrades.js";
+import { readVersionPin } from "../plugins/upgrades/versionPin.js";
+import type { HostPaths } from "../app/paths.js";
 
 import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostFile.js";
 
@@ -43,13 +39,13 @@ export async function ensureHost(paths: HostPaths, options?: EnsureHostOptions):
   if (first.kind === "ready") return first.at;
 
   log?.(
-    `那一台按盘上的 pin 换一版再起（退出码 ${String(UPGRADE_EXIT_CODE)}），再拉一次：数据根「${paths.dataRoot}」`,
+    `宿主请求按磁盘上记录的版本更换后重启（退出码 ${String(UPGRADE_EXIT_CODE)}），将重新启动：数据根「${paths.dataRoot}」`,
   );
   const second = await launchOnce(paths, options);
   if (second.kind === "ready") return second.at;
   throw new Error(
-    `起不来宿主：数据根「${paths.dataRoot}」上刚拉起的那个宿主又要换一版（退出码 ${String(UPGRADE_EXIT_CODE)}），` +
-      `却没有留下「${paths.hostFile}」；它的输出在「${join(paths.logs, SPAWN_LOG)}」`,
+    `无法启动宿主：数据根「${paths.dataRoot}」上新拉起的宿主再次请求更换版本（退出码 ${String(UPGRADE_EXIT_CODE)}），` +
+      `但未生成「${paths.hostFile}」；其输出见「${join(paths.logs, SPAWN_LOG)}」`,
   );
 }
 
@@ -86,7 +82,7 @@ async function startHost(
   mkdirSync(paths.logs, { recursive: true });
   const plan = launchPlan(paths, entry, range);
   const output = join(paths.logs, SPAWN_LOG);
-  hooks.log?.(`拉起宿主：${plan.command} ${plan.args.join(" ")}（它的输出在「${output}」）`);
+  hooks.log?.(`正在启动宿主：${plan.command} ${plan.args.join(" ")}（输出位于「${output}」）`);
 
   const fd = openSync(output, "a");
   const launch = spawnPlanOf(plan.command, plan.args);
@@ -159,7 +155,7 @@ function launchPlan(
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
   const app = ["app", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
   const pin = readVersionPin(paths.versionPinFile);
-  if (pin !== undefined && pin.version !== hostVersion()) {
+  if (pin !== undefined) {
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${pin.version}`, ...app], via: "npx" };
   }
 
@@ -171,7 +167,7 @@ function launchPlan(
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...app], via: "npx" };
   }
   throw new Error(
-    "起不来宿主：这个进程不是从一个脚本起来的，没有能再跑一遍的东西，也没有给宿主版本范围（range）",
+    "无法启动宿主：当前进程不是通过脚本启动的，无法重新执行，且未提供宿主版本范围（range）",
   );
 }
 
@@ -191,7 +187,7 @@ async function waitForHostFile(
   const directory = dirname(paths.hostFile);
 
   mkdirSync(directory, { recursive: true });
-  log?.(`等它把「${paths.hostFile}」写出来`);
+  log?.(`等待宿主生成「${paths.hostFile}」`);
 
   const wakeup = createWakeup();
   let stopped: string | undefined;
@@ -203,7 +199,7 @@ async function waitForHostFile(
   };
 
   const watcher = watch(directory, () => wakeup.fire());
-  watcher.on("error", (cause) => stop(`盯着「${directory}」这个目录失败了：${cause.message}`));
+  watcher.on("error", (cause) => stop(`监听目录「${directory}」失败：${cause.message}`));
 
   const onAbort = (): void => {
     cancelled = true;
@@ -216,10 +212,10 @@ async function waitForHostFile(
       wakeup.fire();
       return;
     }
-    stop(`它退了（${signal ?? `退出码 ${String(code)}`}）`);
+    stop(`宿主已退出（${signal ?? `退出码 ${String(code)}`}）`);
   };
   child.once("exit", onExit);
-  child.once("error", (cause) => stop(`它起不来：${cause.message}`));
+  child.once("error", (cause) => stop(`宿主启动失败：${cause.message}`));
 
   if (child.exitCode !== null || child.signalCode !== null)
     onExit(child.exitCode, child.signalCode);
@@ -235,8 +231,8 @@ async function waitForHostFile(
       if (replacing) throw new UpgradeRequested();
       if (stopped !== undefined) {
         throw new Error(
-          `起不来宿主：数据根「${paths.dataRoot}」上的那个宿主在写出「${paths.hostFile}」之前${stopped}；` +
-            `它的输出在「${join(paths.logs, SPAWN_LOG)}」`,
+          `无法启动宿主：数据根「${paths.dataRoot}」上的宿主在写入「${paths.hostFile}」之前${stopped}；` +
+            `其输出位于「${join(paths.logs, SPAWN_LOG)}」`,
         );
       }
       await wakeup.next();
@@ -248,7 +244,7 @@ async function waitForHostFile(
 }
 
 function cancelledError(paths: HostPaths): Error {
-  return new Error(`已取消拉起宿主：数据根「${paths.dataRoot}」上的这次拉起中止了，宿主没有起来`);
+  return new Error(`已取消启动宿主：数据根「${paths.dataRoot}」上的启动过程被中止，宿主未启动`);
 }
 
 function kill(child: ChildProcess): void {

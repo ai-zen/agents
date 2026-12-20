@@ -19,7 +19,7 @@ import {
 import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor } from "../src/host/paths.js";
+import { pathsFor } from "../src/app/paths.js";
 import { connectHostApi } from "../src/server-client/index.js";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");

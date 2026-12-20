@@ -39,7 +39,7 @@ export class Workspaces {
       throw new HostError(
         "invalid-params",
         "cwd-not-directory",
-        `建不了项目：交上来的路径「${absolute}」不是一个现成的目录`,
+        `无法创建项目：提供的路径「${absolute}」不是现有目录`,
         { field: "cwd", value: cwd },
       );
     }
@@ -67,7 +67,7 @@ export class Workspaces {
       throw new HostError(
         "not-found",
         "workspace-missing",
-        `项目「${id}」改不了名：库上没有这一行`,
+        `无法重命名项目「${id}」：存储中没有该记录`,
         { entity: "workspace", workspaceId: id },
       );
     }
@@ -80,10 +80,15 @@ export class Workspaces {
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
     if (this.row(id) === undefined) {
-      throw new HostError("not-found", "workspace-missing", `打不开项目「${id}」：库上没有这一行`, {
-        entity: "workspace",
-        workspaceId: id,
-      });
+      throw new HostError(
+        "not-found",
+        "workspace-missing",
+        `无法打开项目「${id}」：存储中没有该记录`,
+        {
+          entity: "workspace",
+          workspaceId: id,
+        },
+      );
     }
     const workspace = new Workspace(this.app, id);
     const opened = workspace.discover().then(

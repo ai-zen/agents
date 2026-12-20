@@ -41,7 +41,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   if (sessionModelId !== null) {
     return at(
       app,
-      `会话行上点名的那台模型「${sessionModelId}」`,
+      `会话指定的模型「${sessionModelId}」`,
       sessionModelId,
       thinkingLevel,
       request.providerSessionId,
@@ -54,14 +54,14 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     throw new HostError(
       "invalid-params",
       "agent-missing",
-      `这个会话解析不出模型：数据根上没有 id 为「${agentId}」的助手定义`,
+      `无法为该会话解析模型：数据根上没有 id 为「${agentId}」的助手定义`,
       { entity: "agent", agentId },
     );
   }
   if (definition !== undefined && definition.modelId !== null) {
     return at(
       app,
-      `助手「${agentId}」绑定的那台模型`,
+      `助手定义「${agentId}」绑定的模型`,
       definition.modelId,
       thinkingLevel,
       request.providerSessionId,
@@ -70,17 +70,17 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
 
   const fallback = (request.settings ?? app.settings).defaultModel;
   if (fallback !== null) {
-    return at(app, `配置里的 defaultModel`, fallback, thinkingLevel, request.providerSessionId);
+    return at(app, `配置中的 defaultModel`, fallback, thinkingLevel, request.providerSessionId);
   }
 
   const missed = [
-    "会话行上没有模型 id",
-    agentId === null ? "也没有指名任何助手" : `助手「${agentId}」上也没有 modelId`,
+    "会话未指定模型 id",
+    agentId === null ? "也未指定助手" : `助手定义「${agentId}」也没有指定 modelId`,
   ];
   throw new HostError(
     "invalid-params",
     "model-missing",
-    `这个会话解析不出模型：${missed.join("，")}，而配置里也没有 defaultModel`,
+    `无法为该会话解析模型：${missed.join("，")}，且配置中也没有 defaultModel`,
     { entity: "model" },
   );
 }
@@ -107,7 +107,7 @@ function at(
     throw new HostError(
       "invalid-params",
       "model-missing",
-      `用不了${source}：配置里没有 id 为「${modelId}」的模型，或者它所在的端点没有 baseUrl`,
+      `无法使用${source}：配置中没有 id 为「${modelId}」的模型，或该模型所在端点缺少 baseUrl`,
       { entity: "model", modelId },
     );
   }
@@ -123,7 +123,7 @@ function at(
     throw new HostError(
       "invalid-params",
       "model-family-unsupported",
-      `用不了${source}：模型「${found.model.id}」写着 family「${family}」，这一版没有它的实现，这种形状的请求发不出去（这一版认得 ${familyNames().join("、")}）`,
+      `无法使用${source}：模型「${found.model.id}」的 family 为「${family}」，当前版本不支持该类型，无法发送此类请求（当前版本支持 ${familyNames().join("、")}）`,
       { entity: "model", modelId: found.model.id, family },
     );
   }

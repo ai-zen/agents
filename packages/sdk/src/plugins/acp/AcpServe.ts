@@ -35,7 +35,7 @@ export class AcpServe {
       throw new HostError(
         "unsupported",
         "acp-missing",
-        "这台 App 上没有 ACP 服务（app.acp）：装一颗 acpServe() 才有这道口子",
+        "该 App 上没有 ACP 服务（app.acp）：需安装 acpServe() 插件后才能使用 ACP",
       );
     }
     return service;
@@ -50,7 +50,7 @@ export class AcpServe {
       throw new HostError(
         "invalid-params",
         "acp-connection-taken",
-        `这台 App 上已经有一条 ACP 连接叫「${connectionId}」：换一串 id 再连`,
+        `该 App 上已存在名为「${connectionId}」的 ACP 连接：请更换连接 id 后重试`,
       );
     }
     const remote = new Remote((io) => this.connect(io));
@@ -69,7 +69,7 @@ export class AcpServe {
       throw new HostError(
         "not-found",
         "acp-connection-missing",
-        `这台 App 上没有叫「${connectionId}」的 ACP 连接：那条连接已经收场，或者 acp.attach 还没挂上来`,
+        `该 App 上没有名为「${connectionId}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载`,
       );
     }
     remote.deliver(frame);

@@ -1,11 +1,6 @@
 import type { App } from "../../app/App.js";
 import { forgetHandoffAsk } from "./Ask.js";
-import {
-  extWithHandoff,
-  handoffCellsOf,
-  type ExtBag,
-  type HandoffCells,
-} from "./cells.js";
+import { extWithHandoff, handoffCellsOf, type ExtBag, type HandoffCells } from "./cells.js";
 import type { HandoffGates, SelfHandoffWatch } from "./Gate.js";
 import { HandoffGate } from "./Gate.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/records.js";
@@ -13,7 +8,6 @@ import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/rec
 export type HandoffDeps = Pick<App, "sessions" | "rows">;
 
 export class Handoff implements HandoffGates {
-
   private readonly gates = new Map<string, HandoffGate>();
 
   constructor(private readonly app: HandoffDeps) {}
@@ -60,7 +54,7 @@ export class Handoff implements HandoffGates {
   static of(app: object): Handoff {
     const cell = (app as { readonly handoff?: unknown }).handoff;
     if (cell === undefined) {
-      throw new Error("根上没有 app.handoff：交接这一模块没挂上，拿不到它那一份服务");
+      throw new Error("根上没有 app.handoff：交接模块未加载，无法获取其服务");
     }
     return cell as Handoff;
   }

@@ -46,7 +46,7 @@ export class Plugins {
   private broken: StateProblem | undefined;
 
   constructor(
-    private readonly app: Pick<App, "paths" | "log" | "install" | "installed" | "translator">,
+    private readonly app: Pick<App, "paths" | "log" | "use" | "installed" | "translator">,
   ) {}
 
   async start(): Promise<void> {
@@ -112,12 +112,12 @@ export class Plugins {
       throw new HostError(
         "invalid-params",
         "plugin-not-toggleable",
-        `「${id}」是出厂插件，不能停用：出厂那几颗是这一台的产品决定`,
+        `无法停用出厂插件「${id}」：出厂插件由产品预置，不能停用`,
         { entity: "plugin", pluginId: id },
       );
     }
     if (!this.user.some((row) => row.id === id)) {
-      throw new HostError("not-found", "plugin-missing", `这一层没有 id 为「${id}」的用户插件`, {
+      throw new HostError("not-found", "plugin-missing", `当前层级没有 id 为「${id}」的用户插件`, {
         entity: "plugin",
         pluginId: id,
       });
@@ -126,7 +126,7 @@ export class Plugins {
       throw new HostError(
         "invalid-params",
         "config-unreadable",
-        `这次写入一个字都没写：${stateProblemText(this.broken, this.app.translator.t)}`,
+        `未写入任何内容：${stateProblemText(this.broken, this.app.translator.t)}`,
       );
     }
 
@@ -173,7 +173,7 @@ export class Plugins {
       if (ready.length === 0) break;
       for (const plugin of ready) {
         try {
-          this.app.install(plugin);
+          this.app.use(plugin);
           installed.add(plugin.id);
           rows.set(plugin.id, { id: plugin.id, state: "installed" });
         } catch (cause) {

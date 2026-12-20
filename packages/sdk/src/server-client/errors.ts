@@ -4,7 +4,7 @@ import type { BoundaryCode, HostErrorCode } from "../app/errors.js";
 import type { HostErrorCategory } from "../app/errors.js";
 import { HostFailure, HostGoneError } from "./failures.js";
 
-const CONNECTION_LOST = "与宿主的连接断了，该连接此后收不到任何更新";
+const CONNECTION_LOST = "与宿主的连接已断开，该连接将不再接收任何更新";
 
 export class ClientError extends Error {
   readonly category: HostErrorCategory;

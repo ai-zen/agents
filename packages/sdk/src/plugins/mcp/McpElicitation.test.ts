@@ -118,7 +118,7 @@ async function testbed(model?: Model): Promise<{
   });
   seedCatalog(app, ELICIT_CONFIG);
   for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
-    app.install(plugin);
+    app.use(plugin);
   }
 
   await app.settings.load();

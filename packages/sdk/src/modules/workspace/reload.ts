@@ -57,7 +57,7 @@ export async function reloadWorkspace(
     throw new HostError(
       "not-found",
       "workspace-missing",
-      `重装不了项目「${workspaceId}」：库上没有这一行`,
+      `无法重新加载项目「${workspaceId}」：存储中没有该记录`,
       { entity: "workspace", workspaceId },
     );
   }

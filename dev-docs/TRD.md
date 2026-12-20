@@ -10,7 +10,7 @@
 ```
 
 - **core**（`packages/core/src`）：一个 `Agent` 的全部行为。不认识文件、存储、权限、配置，不 import 任何 `node:` 模块。
-- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`（tRPC 路由与 `acp` 也在那里：`plugins/trpc/`、`plugins/acp/`），壳与出口在顶层 `app/`、`host/`、`store/`、`factory/`、`plugin/`、`server/`、`server-client/`、`index.ts`。
+- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`（tRPC 路由与 `acp` 也在那里：`plugins/trpc/`、`plugins/acp/`），壳在顶层 `app/`、`store/`、`factory/`、`plugin/`、`server/`、`server-client/`、`index.ts`。
 - **host**（`packages/host/src`）：命令行（`cli.ts`）、产品装配（`index.ts`）、后台 App 的拉起与中止（`app/ensure.ts`）、`send`、`acp` 桥、中继拨号。
 - **relay**（`packages/relay/src`）：`wss://` 中继，回环才允许 `ws://`。协议见 `protocol.ts`。
 
@@ -29,7 +29,7 @@
 
 - **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`store`、`blobs`、`paths`、`seed`（出厂文档三份：config / agent / mcp）、可选 `settings`、`clock`、`ids`、`log`、`fetch`、`serve`、`versions`、`launcher`。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
 - **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`search`、`credentials`、`translator`、`plugins`、`modules`、`routes`、`rows`、`pipelines`、`events`、`upgrades` 等。
-- **`Modules`**：`app.install(plugin)` 在安装作用域里执行插件的 `install(app)`，把 `provide` 出来的服务、登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码记在同一份 `scope` 里，`dispose` 时一起撤掉。
+- **`Modules`**：`app.use(plugin)` 在安装作用域里执行插件的 `install(app)`，把 `provide` 出来的服务、登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码记在同一份 `scope` 里，`dispose` 时一起撤掉。
 - **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
 - **`rows`**：会话行与定义行上的可扩展格，插件认领自己的键（如 handoff 的扩展格），同名认领抛错；`foldRowCells` 把认领的格折进行视图。
 - **`Pipelines`**：按阶段挂中间件（如 `unknownTool` 管线）。
@@ -40,7 +40,7 @@
 - **数据根**：`--ai-zen-dir` → `AI_ZEN_DIR` → `~/.ai-zen`。
 - **本代目录** `<数据根>/v2/`（`v2` 是 sdk 主版本，与 `generation.ts` 里 `GENERATION = 2`、SQLite `PRAGMA user_version = 2`、agent 文件里的 `"version": 2` 是同一个数）：`ai-zen.db`、`settings.json`、`memory/memory.md`、`agents/`、`skills/`、`plugins/`、`plugins.json`、`assets/`、`logs/`、`run/{host.json,token,app.lock,next-version.json,relay-id,relay.key}`。
 - **不读第一层**：旧版本写在数据根第一层的文件不读、不迁、不动。
-- **`pathsFor(dataRoot)`**（`host/paths.ts`）算全部运行期路径。
+- **`pathsFor(dataRoot)`**（`app/paths.ts`）算全部运行期路径。
 - **Store**（`store/SqliteStore.ts`）：表有 meta、settings、endpoints、models、image_models、agents（定义）、workspaces、sessions、session_messages、session_inbox、assets、session_assets、notices、plugins、session_tools、credentials 等（以 `Store.ts` 接口与 `SqliteStore.ts` 建表语句为准）。
 
 ## 五、服务与路由

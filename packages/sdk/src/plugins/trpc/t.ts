@@ -34,14 +34,10 @@ function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError): HostError 
   if (cause instanceof HostError) return cause;
 
   if (error.code === "NOT_FOUND") {
-    return new HostError("not-found", "procedure-missing", `路由里没有这个名字：${shape.message}`);
+    return new HostError("not-found", "procedure-missing", `路由中没有该名称：${shape.message}`);
   }
   if (error.code === "BAD_REQUEST") {
-    return new HostError(
-      "invalid-params",
-      "input-invalid",
-      `这一次调用的入参不成立：${shape.message}`,
-    );
+    return new HostError("invalid-params", "input-invalid", `本次调用的入参无效：${shape.message}`);
   }
   return internalError(cause);
 }

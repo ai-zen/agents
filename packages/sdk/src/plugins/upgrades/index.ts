@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { pathsFor } from "../../host/paths.js";
+import { pathsFor } from "../../app/paths.js";
 import { Upgrades, registryHasVersion } from "./Upgrades.js";
 import { upgradesRoutes } from "../trpc/routes/upgrades.js";
 

@@ -4,7 +4,7 @@ import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
-import { pathsFor } from "../../host/paths.js";
+import { pathsFor } from "../../app/paths.js";
 import { clearHostFile } from "../../server/HostFile.js";
 import { listen, type Listening } from "./listen.js";
 import { hostProcedure } from "./t.js";
@@ -109,7 +109,7 @@ export function requestHostShutdown(app: App): void {
     throw new HostError(
       "unsupported",
       "lifecycle-missing",
-      `这台宿主跑不了「host.shutdown」：它起动时没有接生命周期端口，这里没有谁能停掉或者升级这个进程`,
+      `该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`,
       { procedure: "host.shutdown" },
     );
   }

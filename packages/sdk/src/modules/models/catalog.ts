@@ -115,7 +115,7 @@ export function assertNotFactoryRow(
     throw new HostError(
       "invalid-params",
       "endpoint-factory-managed",
-      `端点「${id}」是出厂带的：它住在代码里，库里没有它那一行，删不掉（自己建的端点才能删）`,
+      `端点「${id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）`,
       { entity: "endpoint", endpointId: id },
     );
   }
@@ -123,14 +123,14 @@ export function assertNotFactoryRow(
     throw new HostError(
       "invalid-params",
       "model-on-catalog-endpoint",
-      `模型「${id}」是出厂带的：它的名字、族、窗口与档位只有代码知道，库里没有它那一行，改不了也删不掉`,
+      `模型「${id}」是出厂内置的：名称、族、上下文窗口与思考档位由代码决定，存储中没有对应记录，无法修改或删除`,
       { entity: "model", modelId: id },
     );
   }
   throw new HostError(
     "invalid-params",
     "image-model-factory-managed",
-    `图片模型「${id}」是出厂带的：库里没有它那一行，删不掉（改它一下就是你自己的一份，那时才谈得上删）`,
+    `图片模型「${id}」是出厂内置的：存储中没有对应记录，无法删除（修改后会变为自定义图片模型，届时可以删除）`,
     { entity: "imageModel", imageModelId: id },
   );
 }

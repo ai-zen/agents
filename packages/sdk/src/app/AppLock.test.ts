@@ -36,7 +36,7 @@ describe("一个数据根只许一台 App", () => {
 
     const first = appAt(root);
     expect(() => appAt(root)).toThrow(
-      `这份数据根上已经有一台 App 在跑（pid ${process.pid}, data root ${pathsUnder(root).dataRoot}）：同一数据根只许一台`,
+      `数据根上已有一个 App 在运行（pid ${process.pid}，数据根 ${pathsUnder(root).dataRoot}）：同一数据根只允许运行一个 App`,
     );
 
     expect(JSON.parse(await readFile(pathsUnder(root).appLockFile, "utf-8")).pid).toBe(process.pid);

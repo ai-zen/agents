@@ -26,7 +26,7 @@ export function configRecoveredNotice(
   t: Translator,
 ): NewNotice {
   const sentences = archived.map(({ path, archived: remains }) =>
-    t("「{path}」读不出来，已改名留档为「{archived}」，并按出厂默认写回", {
+    t("无法读取「{path}」，已将其改名归档为「{archived}」，并写回出厂默认值", {
       path,
       archived: remains,
     }),
@@ -83,7 +83,6 @@ async function ensureDefaultAgent(
   archived: { path: string; archived: string }[],
   deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
-
   const path = join(agentsDir, `${seed.agent.id}.json`);
   const read = await readJsonFile(path);
 
@@ -104,11 +103,14 @@ async function ensureDefaultAgent(
 
   const messages = seed.agent.messages;
   if (sameMessages(read.document.messages, messages)) return "kept";
-  await writeJsonFile(path, stamped({
-    ...read.document,
-    messages,
-    updatedAt: new Date().toISOString(),
-  }));
+  await writeJsonFile(
+    path,
+    stamped({
+      ...read.document,
+      messages,
+      updatedAt: new Date().toISOString(),
+    }),
+  );
   return "synced";
 }
 

@@ -17,8 +17,8 @@
 `sdk` 的域代码在 `packages/sdk/src/modules/<域>/`（`asset` `config` `credential` `definition` `form`
 `models` `notice` `search` `session` `settings` `translator` `workspace`）；插件在
 `packages/sdk/src/plugins/<插件>/`（tRPC 的路由也在插件那层：`plugins/trpc/`，按域一份路由表；`acp` 在
-`plugins/acp/`）；不属任何域的壳留在 `packages/sdk/src/` 顶层：`app` `host` `server` `server-client`
-`store` `factory` `link` `plugin`。`exports` 的 `./host` `./server` `./server-client` 指着顶层那三个目录
+`plugins/acp/`）；不属任何域的壳留在 `packages/sdk/src/` 顶层：`app` `server` `server-client`
+`store` `factory` `link` `plugin`。`exports` 的 `./server` `./server-client` 指着顶层那两个目录
 （`acp` 不再单独开子路径，`acpServe` 走主入口）。
 
 ## 构建、测试

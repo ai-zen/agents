@@ -61,7 +61,7 @@ export async function listMentionFiles(
     throw new HostError(
       "not-found",
       "workspace-missing",
-      `找不到项目「${workspaceId}」：库上没有这一行`,
+      `未找到项目「${workspaceId}」：存储中没有该记录`,
       { entity: "workspace", workspaceId },
     );
   }
@@ -77,7 +77,7 @@ export async function listMentionFiles(
     throw new HostError(
       "not-found",
       "workspace-cwd-missing",
-      `项目「${workspaceId}」的目录「${cwd}」已经不在了`,
+      `项目「${workspaceId}」的目录「${cwd}」不存在`,
       { entity: "workspace", workspaceId, cwd },
     );
   }

@@ -54,7 +54,7 @@ export class McpConfig {
         ok: false,
         reason: "not-found",
         path: opened.path,
-        message: `MCP 配置「${opened.path}」里没有名为「${name}」的服务器`,
+        message: `MCP 配置「${opened.path}」中没有名为「${name}」的服务器`,
       };
     }
 
@@ -91,7 +91,7 @@ export class McpConfig {
         ok: false,
         reason: "not-writable",
         path,
-        message: `MCP 配置「${path}」不由宿主写入`,
+        message: `MCP 配置「${path}」不是由宿主写入的，无法修改`,
       };
     }
 
@@ -109,7 +109,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `读不出 MCP 配置「${path}」：${describe(cause)}`,
+        message: `无法读取 MCP 配置「${path}」：${describe(cause)}`,
       };
     }
 
@@ -121,7 +121,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `解不开 MCP 配置「${path}」：${describe(cause)}`,
+        message: `无法解析 MCP 配置「${path}」：${describe(cause)}`,
       };
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -129,7 +129,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `读不出 MCP 配置「${path}」：它不是一个 JSON 对象`,
+        message: `无法读取 MCP 配置「${path}」：内容不是 JSON 对象`,
       };
     }
 
@@ -144,7 +144,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `读不出 MCP 配置「${path}」：它的 mcpServers 不是一个对象`,
+        message: `无法读取 MCP 配置「${path}」：mcpServers 字段不是对象`,
       };
     }
     const servers = asRecord(declared);

@@ -182,11 +182,7 @@ class Layer {
 
   async store(key: string, value: unknown): Promise<void> {
     if (this.trouble !== undefined) {
-      throw new HostError(
-        "invalid-params",
-        "config-unreadable",
-        `这次写入一个字都没写：${this.trouble}`,
-      );
+      throw new HostError("invalid-params", "config-unreadable", `未写入任何内容：${this.trouble}`);
     }
 
     const member = this.tree === undefined ? undefined : memberOf(this.tree, key);
@@ -283,7 +279,7 @@ export class Settings extends SettingsReads {
 
   register(entry: SettingEntry): void {
     if (this.entries.has(entry.key)) {
-      throw new Error(`设置格「${entry.key}」被两处登记：一格只有一个主人`);
+      throw new Error(`设置项「${entry.key}」被重复注册：同一设置项只能由一个模块注册`);
     }
     this.entries.set(entry.key, entry);
 
@@ -320,7 +316,7 @@ export class Settings extends SettingsReads {
       throw new HostError(
         "not-found",
         "workspace-missing",
-        `读不出项目「${workspaceId}」的设置：库上没有这一行`,
+        `无法读取项目「${workspaceId}」的设置：存储中没有该记录`,
         { entity: "workspace", workspaceId },
       );
     }
@@ -347,7 +343,7 @@ export class Settings extends SettingsReads {
   valueOf(key: string, project: Layer | undefined): unknown {
     const entry = this.entries.get(key);
     if (entry === undefined) {
-      throw new Error(`设置格「${key}」没有主人：没有人登记的格读不到`);
+      throw new Error(`设置项「${key}」未注册：未注册的设置项无法读取`);
     }
     const fromProject = project?.overrides.get(key);
     if (fromProject !== undefined) return fromProject;
@@ -377,7 +373,7 @@ export class Settings extends SettingsReads {
     throw new HostError(
       "invalid-params",
       "input-invalid",
-      `设置「${key}」收不下 ${shown(value)}：该字段${requirementOf(entry)}`,
+      `设置「${key}」不接受值 ${shown(value)}：该字段${requirementOf(entry)}`,
       { entity: "setting", settingKey: key },
     );
   }
@@ -401,7 +397,7 @@ export class Settings extends SettingsReads {
   private entryOf(key: string): SettingEntry {
     const entry = this.entries.get(key);
     if (entry === undefined) {
-      throw new Error(`设置格「${key}」没有主人：要写的那个字段要么有人登记，要么它不存在`);
+      throw new Error(`设置项「${key}」未注册：要写入的设置项必须已注册，否则不存在`);
     }
     return entry;
   }
@@ -458,10 +454,10 @@ function withinRange(entry: SettingEntry, value: unknown): boolean {
 }
 
 function requirementOf(entry: SettingEntry): string {
-  if (entry.type === "boolean") return "只能收 true 或 false";
-  if (entry.type === "number") return `得是一个数${rangeOf(entry)}`;
-  if (entry.values !== undefined) return `只能收 ${entry.values.join("、")} 之一`;
-  return "得是一句话（字符串）";
+  if (entry.type === "boolean") return "只能为 true 或 false";
+  if (entry.type === "number") return `必须是一个数字${rangeOf(entry)}`;
+  if (entry.values !== undefined) return `只能为 ${entry.values.join("、")} 之一`;
+  return "必须是一个字符串";
 }
 
 function requirementInLog(entry: SettingEntry): string {
@@ -473,9 +469,9 @@ function requirementInLog(entry: SettingEntry): string {
 
 function rangeOf(entry: SettingEntry): string {
   const { min, max } = entry.range ?? {};
-  if (min !== undefined && max !== undefined) return `，在 ${min} 与 ${max} 之间`;
-  if (min !== undefined) return `，不小于 ${min}`;
-  if (max !== undefined) return `，不大于 ${max}`;
+  if (min !== undefined && max !== undefined) return `，取值范围为 ${min} 到 ${max}`;
+  if (min !== undefined) return `，不得小于 ${min}`;
+  if (max !== undefined) return `，不得大于 ${max}`;
   return "";
 }
 

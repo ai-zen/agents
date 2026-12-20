@@ -49,7 +49,7 @@ async function bench(userText = ""): Promise<Bench> {
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
   });
-  app.install(builtinTools);
+  app.use(builtinTools);
   await app.start();
   opened.push({ root, app });
   return { root, app, paths, warnings, errors, userFile: paths.settingsFile };
@@ -328,8 +328,8 @@ describe("语言按项目那一份说", () => {
     const noticeOf = (sessionId: string): string =>
       bed.app.notices.list(sessionId).find((one) => one.code === DEFINITION_RELOADED_NOTICE_CODE)
         ?.message ?? "";
-    expect(noticeOf(sessionA.id)).toContain("助手定义「新名字」改过了");
-    expect(noticeOf(sessionB.id)).toContain('The agent definition "新名字" changed');
+    expect(noticeOf(sessionA.id)).toContain("助手定义「新名字」已更新");
+    expect(noticeOf(sessionB.id)).toContain('The agent definition "新名字" has been updated');
 
     const askIn = (sessionId: string): string =>
       bed.app.forms.askAwaitable({
@@ -344,10 +344,12 @@ describe("语言按项目那一份说", () => {
         buttons: [],
       }).request.id;
     const bad = { action: "accept" as const, content: {} };
-    expect(() => bed.app.forms.answer(askIn(sessionA.id), bad)).toThrow(/答案不合这张表/);
-    expect(() => bed.app.forms.answer(askIn(sessionB.id), bad)).toThrow(/does not fit the form/);
+    expect(() => bed.app.forms.answer(askIn(sessionA.id), bad)).toThrow(/答复不符合要求/);
+    expect(() => bed.app.forms.answer(askIn(sessionB.id), bad)).toThrow(
+      /does not satisfy the form/,
+    );
 
-    expect(bed.app.translator.t("用哪种方式交接？")).toBe("用哪种方式交接？");
+    expect(bed.app.translator.t("请选择交接方式")).toBe("请选择交接方式");
   }, 60_000);
 });
 

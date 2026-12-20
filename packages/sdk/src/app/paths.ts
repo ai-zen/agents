@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import type { Paths } from "../app/App.js";
+import type { Paths } from "./App.js";
 
 const GENERATION_DIR = "v2";
 

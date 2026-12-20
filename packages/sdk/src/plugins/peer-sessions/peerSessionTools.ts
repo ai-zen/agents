@@ -130,7 +130,7 @@ function callerOf(ctx: ToolCallContext, tool: string): string {
   const caller = ctx.sessionId;
   if (caller === undefined || caller === "") {
     throw new Error(
-      `「${tool}」用不了：这个 agent 不属于任何一段会话（被当成工具派出去的 agent，通过派它的那段会话说话）`,
+      `无法使用「${tool}」：该 agent 不属于任何会话（被作为工具派出的 agent，通过调用它的会话通信）`,
     );
   }
   return caller;
@@ -189,7 +189,6 @@ class CreateSessionTool implements Tool {
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const created = await this.sessions.openPeerSession({
-
       from: ctx.sessionId ?? "",
       prompt: requiredText(input, "prompt"),
       ...optionalText("agentId", input),
@@ -246,7 +245,6 @@ class ReadSessionStatusTool implements Tool {
   constructor(private readonly sessions: Sessions) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-
     void ctx;
     const status = await this.sessions.statusOf(requiredText(input, "sessionId"));
 
@@ -304,7 +302,6 @@ class PostMessageTool implements Tool {
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const sent = await this.sessions.post({
-
       from: callerOf(ctx, POST_MESSAGE_TOOL),
       to: requiredText(input, "sessionId"),
       content: requiredText(input, "content"),

@@ -87,8 +87,8 @@ async function assembledTools(): Promise<{
     },
   });
 
-  app.install(builtinTools);
-  app.install(asyncTasks);
+  app.use(builtinTools);
+  app.use(asyncTasks);
   await app.start();
 
   const workspace = await app.workspaces.open(app.workspaces.ensure(cwd).id);

@@ -47,7 +47,7 @@ async function bedWithSkill(skillName: string): Promise<{
     seed: testSeed(),
   });
 
-  app.install(skills);
+  app.use(skills);
   return { app, cwd, lines };
 }
 

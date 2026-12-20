@@ -66,9 +66,7 @@ export class GenerateImageTool implements Tool {
 
     const images = this.deps.images;
     if (images === undefined) {
-      throw new Error(
-        "generate_image: 这台宿主的装配没有过 `images` 那一筛（根上没有图片模型那个字段）",
-      );
+      throw new Error("generate_image: 该宿主的装配未通过 `images` 检查（根上没有图片模型字段）");
     }
     const imageModels = images.models;
     if (imageModels.length === 0) {

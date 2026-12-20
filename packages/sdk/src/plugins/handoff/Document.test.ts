@@ -142,7 +142,7 @@ async function testbed(): Promise<{
     log: { warn: () => undefined, error: () => undefined },
   };
   const app = new App(deps);
-  for (const plugin of [builtinTools, handoff]) app.install(plugin);
+  for (const plugin of [builtinTools, handoff]) app.use(plugin);
   seedCatalog(app, CATALOG);
   await app.settings.load();
   await app.config.reload();

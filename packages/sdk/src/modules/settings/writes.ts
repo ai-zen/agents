@@ -40,7 +40,7 @@ export async function writeSetting(
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        "写项目那一层的设置要给 `workspaceId`：不知道是哪个项目，就不知道改哪一份 `settings.json`",
+        "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`",
         { entity: "setting", settingKey: key, field: "workspaceId" },
       );
     }
@@ -76,7 +76,7 @@ function assertReference(app: SettingsWriteDeps, key: string, value: unknown): v
     throw new HostError(
       "invalid-params",
       "default-agent-missing",
-      `这份数据根上没有助手定义「${value}」（agents/${value}.json）`,
+      `数据根上没有助手定义「${value}」（agents/${value}.json）`,
       { entity: "agentDefinition", agentDefinitionId: value },
     );
   }
@@ -86,7 +86,7 @@ function assertReference(app: SettingsWriteDeps, key: string, value: unknown): v
     throw new HostError(
       "invalid-params",
       "default-image-model-missing",
-      `配置里没有 id 为「${value}」的图片模型`,
+      `配置中没有 id 为「${value}」的图片模型`,
       { entity: "imageModel", imageModelId: value },
     );
   }
@@ -96,7 +96,7 @@ function assertReference(app: SettingsWriteDeps, key: string, value: unknown): v
     throw new HostError(
       "invalid-params",
       "default-model-missing",
-      `配置里没有 id 为「${value}」的模型`,
+      `配置中没有 id 为「${value}」的模型`,
       { entity: "model", modelId: value },
     );
   }

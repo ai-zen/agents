@@ -26,7 +26,7 @@ export class FileBlobs implements Blobs {
 
   pathOf(id: string): string {
     if (!/^[A-Za-z0-9_-]+$/.test(id)) {
-      throw new Error(`读不出字节「${id}」：这个键是一份内容摘要，不是路径`);
+      throw new Error(`无法读取字节「${id}」：该键是内容摘要，不是路径`);
     }
     return join(this.dir, id);
   }

@@ -62,9 +62,9 @@ async function boot(
     serve: wsServe(),
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
   });
-  app.install(autoRefresh);
+  app.use(autoRefresh);
   if (options.trpc === true) {
-    app.install(trpcServe({ host: "127.0.0.1", port: 0, requestShutdown: () => {} }));
+    app.use(trpcServe({ host: "127.0.0.1", port: 0, requestShutdown: () => {} }));
   }
   opened.push({ app, root: dir });
   await app.start();
@@ -211,7 +211,7 @@ describe("用户插件装进一台真根", () => {
     expect(off.app.routes).toEqual([]);
     expect(off.app.pipelines.of("unknownTool")).toEqual([]);
     expect(off.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
-    expect(() => off.app.settings.read("smokeNote")).toThrow(/没有主人/);
+    expect(() => off.app.settings.read("smokeNote")).toThrow(/未注册/);
 
     expect(off.app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 
@@ -329,13 +329,13 @@ export default function install(app) {
       enabled: true,
       state: "installed",
     });
-    expect(failed("bad-entry")?.reason).toContain("加载不了");
+    expect(failed("bad-entry")?.reason).toContain("无法加载入口");
     expect(failed("bad-entry")?.reason).toContain(join(first.pluginsDir, "bad-entry"));
-    expect(failed("bad-install")?.reason).toBe("插件「bad-install」没有装：装到一半抛了");
-    expect(failed("needs-ghost")?.reason).toContain("它要的「ghost」没有装上");
-    expect(failed("ring-a")?.reason).toContain("它要的「ring-b」没有装上");
-    expect(failed("ring-b")?.reason).toContain("它要的「ring-a」没有装上");
-    expect(failed("auto-refresh")?.reason).toContain("这一个 id 已经是出厂插件");
+    expect(failed("bad-install")?.reason).toBe("插件「bad-install」未安装：装到一半抛了");
+    expect(failed("needs-ghost")?.reason).toContain("它依赖的插件「ghost」未安装");
+    expect(failed("ring-a")?.reason).toContain("它依赖的插件「ring-b」未安装");
+    expect(failed("ring-b")?.reason).toContain("它依赖的插件「ring-a」未安装");
+    expect(failed("auto-refresh")?.reason).toContain("该 id 已是出厂插件");
 
     for (const id of ["bad-entry", "bad-install", "needs-ghost", "ring-a", "ring-b"]) {
       expect(warnings.some((line) => line.startsWith(`Plugin "${id}" was not installed:`))).toBe(
@@ -372,10 +372,12 @@ export default function install(app) {
       enabled: false,
       state: "failed",
     });
-    expect(brokenListing.stateError).toContain(`「${pluginsFile}」不是一份 JSON`);
+    expect(brokenListing.stateError).toContain(`「${pluginsFile}」不是有效的 JSON`);
 
     expect(broken.errors.some((line) => line.includes(`No user plugin was installed`))).toBe(true);
-    expect(broken.errors.some((line) => line.includes(`"${pluginsFile}" is not JSON`))).toBe(true);
+    expect(broken.errors.some((line) => line.includes(`"${pluginsFile}" is not valid JSON`))).toBe(
+      true,
+    );
     await expect(broken.app.plugins.setEnabled("smoke", true)).rejects.toMatchObject({
       category: "invalid-params",
       code: "config-unreadable",
@@ -392,7 +394,7 @@ export default function install(app) {
     const zh = await boot({ root: first.root, language: "zh" });
     expect(
       (await zh.app.plugins.listing()).plugins.find((row) => row.id === "no-manifest")?.reason,
-    ).toBe("插件「no-manifest」没有装：这个目录里没有 plugin.json");
+    ).toBe("插件「no-manifest」未安装：该目录中没有 plugin.json");
     expect(zh.warnings).toContain(
       'Plugin "no-manifest" was not installed: this directory has no plugin.json',
     );
@@ -419,10 +421,12 @@ export default function install(app) {
     await expect(stat(pluginsDir)).rejects.toThrow();
     const one = await app.plugins.listing();
     expect(one.plugins.filter((row) => row.origin === "user")).toEqual([]);
-    expect(one.stateError).toBe(`「${pluginsFile}」的形状不对：要的是 { "disabled": ["id", …] }`);
+    expect(one.stateError).toBe(
+      `「${pluginsFile}」的结构不符合要求：应为 { "disabled": ["id", …] }`,
+    );
 
     expect(errors).toContain(
-      `No user plugin was installed: "${pluginsFile}" is the wrong shape: expected { "disabled": ["id", …] }`,
+      `No user plugin was installed: "${pluginsFile}" has an invalid structure: expected { "disabled": ["id", …] }`,
     );
   }, 30_000);
 

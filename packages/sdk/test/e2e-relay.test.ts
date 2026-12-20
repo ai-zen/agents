@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
 import { describe, expect, it } from "vitest";
 
-import { pathsFor } from "../src/host/paths.js";
+import { pathsFor } from "../src/app/paths.js";
 import { isProcessAlive } from "../src/server/HostFile.js";
 import { connectHostApi } from "../src/server-client/index.js";
 

@@ -82,7 +82,7 @@ function readOrThrow(agentId: string, read: AgentDefinitionRead | undefined): Ag
     throw new HostError(
       "not-found",
       "agent-missing",
-      `一次性会话跑不起来：这份数据根上没有 id 为「${agentId}」的助手定义`,
+      `无法启动一次性会话：数据根上没有 id 为「${agentId}」的助手定义`,
       { entity: "agent", agentId },
     );
   }

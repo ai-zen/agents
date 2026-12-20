@@ -17,7 +17,6 @@ export interface Candidate {
 export type Candidates = readonly Candidate[];
 
 export interface Source {
-
   readonly id: string;
 
   discover(cwd: string): Promise<void>;
@@ -43,7 +42,7 @@ export class Sources {
 
   register(source: Source): void {
     if (this.registered.some((known) => known.id === source.id)) {
-      throw new Error(`来源重名：${source.id}`);
+      throw new Error(`来源 id 重复：${source.id}`);
     }
     this.registered.push(source);
 

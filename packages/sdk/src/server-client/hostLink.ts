@@ -1,5 +1,5 @@
 import { describe } from "../app/document.js";
-import type { HostPaths } from "../host/index.js";
+import type { HostPaths } from "../app/paths.js";
 import { localToken } from "../modules/credential/local.js";
 import { readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
@@ -123,7 +123,7 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
 
   async function usable(): Promise<HostConnection> {
     const closedError = (): Error =>
-      new Error(`连不到数据根「${paths.dataRoot}」上的宿主：这条链路已经关了`);
+      new Error(`无法连接数据根「${paths.dataRoot}」上的宿主：该链路已关闭`);
     if (closed) throw closedError();
     if (redialing !== undefined) await redialing;
     if (closed) throw closedError();

@@ -2,8 +2,9 @@ export { Assets, assetIdsOf } from "./modules/asset/Assets.js";
 export type { AssetDeps, NewAsset } from "./modules/asset/Assets.js";
 export { assetRowSchema } from "./modules/asset/records.js";
 export type { AssetRow } from "./modules/asset/records.js";
-export type { AppDeps, Paths } from "./app/App.js";
+export type { AppDeps, Paths, Versions } from "./app/App.js";
 export { App } from "./app/App.js";
+export { SDK_VERSION } from "./app/version.js";
 
 export { coreIds, globalFetch, stderrLog, systemClock } from "./app/ports.js";
 export type { Clock, Fetch, Ids, Log } from "./app/ports.js";
@@ -387,3 +388,8 @@ export {
 } from "./modules/session/updates.js";
 export { sessionWatch, sessionWatchFrameSchema } from "./modules/session/watch.js";
 export type { SessionWatchFrame } from "./modules/session/watch.js";
+
+export { pathsFor, resolveDataRoot } from "./app/paths.js";
+export type { HostPaths } from "./app/paths.js";
+export { clearVersionPin, readVersionPin, writeVersionPin } from "./plugins/upgrades/versionPin.js";
+export type { VersionPin } from "./plugins/upgrades/versionPin.js";

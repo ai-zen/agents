@@ -84,7 +84,7 @@ export const handoffDefinitionCells: RowCells = {
       throw new HostError(
         "invalid-params",
         "agent-thresholds-missing",
-        `助手定义「${id}」的交接阈值得是数字：tokenThresholds.handoff`,
+        `助手定义「${id}」的交接阈值必须是数字：tokenThresholds.handoff`,
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }

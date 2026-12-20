@@ -58,6 +58,9 @@ importers:
 
   packages/host:
     devDependencies:
+      '@ai-zen/agents-core':
+        specifier: workspace:^
+        version: link:../core
       '@ai-zen/agents-relay':
         specifier: workspace:^
         version: link:../relay

@@ -140,8 +140,8 @@ export function gatesOf(app: object): HandoffGates {
   const cell = (app as { readonly handoff?: unknown }).handoff;
   if (cell === undefined) {
     throw new Error(
-      "根上没有 app.handoff：交接这次运行要的那道门没挂上（交接这一模块没装？）。" +
-        "`Document` 只该由这个插件起的那几条路调用",
+      "根上没有 app.handoff：交接所需的服务未加载（交接模块可能未安装）。" +
+        "`Document` 只应由该插件注册的调用路径使用",
     );
   }
   return cell as HandoffGates;

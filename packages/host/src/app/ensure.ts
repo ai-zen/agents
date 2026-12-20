@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import { isProcessAlive, readHostFile } from "@ai-zen/agents-sdk/server";
 
 const ARRIVAL_TIMEOUT_MS = 20_000;

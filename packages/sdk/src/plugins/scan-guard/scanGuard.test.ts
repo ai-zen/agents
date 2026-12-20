@@ -26,7 +26,6 @@ function plain(content: AgentNS.MessageContent | undefined): string {
 }
 
 const fixture = {
-
   call: undefined as { name: string; args: Record<string, unknown> } | undefined,
 };
 
@@ -169,7 +168,7 @@ async function testbed(): Promise<{
     instantiate: ({ names }) => (names.includes("exec") ? [fakeExec(recorder)] : []),
   });
 
-  app.install(scanGuard);
+  app.use(scanGuard);
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

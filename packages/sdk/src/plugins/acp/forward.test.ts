@@ -1,10 +1,9 @@
 import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { until } from "../../../test/bed.js";
+import { frameFeed, until } from "../../../test/bed.js";
 import { stderrLog } from "../../app/ports.js";
 import { HostFailure } from "../../server-client/failures.js";
-import type { HostStream, HostStreamEnd } from "../../app/stream.js";
 import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 
@@ -140,18 +139,7 @@ function fakeHost(
   const resumed: Record<string, unknown>[] = [];
 
   let endedWhenDeleted: boolean | undefined;
-  let pushFrame: ((frame: unknown) => void) | undefined;
-  let endStream: ((end: HostStreamEnd) => void) | undefined;
-  let ended = false;
-  const stream: HostStream = {
-    settled: Promise.resolve(),
-    get ended() {
-      return ended;
-    },
-    stop() {
-      ended = true;
-    },
-  };
+  let stream: ReturnType<typeof frameFeed> = frameFeed();
 
   const services = {
     versions: { host: "1.0.0-test", sdk: "0.0.0-test", core: "0.0.0-test" },
@@ -208,7 +196,7 @@ function fakeHost(
       },
       async delete(sessionId: string) {
         mutates.push("delete");
-        endedWhenDeleted = ended;
+        endedWhenDeleted = stream.closed;
         return { messages: 2, assets: 1, inbox: 0, sessions: 1 };
       },
       rename(sessionId: string, name: string) {
@@ -252,20 +240,13 @@ function fakeHost(
         };
         return row;
       },
-      async watch(
-        sessionId: string,
-        onFrame: (frame: unknown) => void,
-        onEnd: (end: HostStreamEnd) => void,
-      ): Promise<HostStream> {
-        pushFrame = onFrame;
-        endStream = onEnd;
-
-        ended = false;
+      updatesOf(sessionId: string): AsyncIterable<unknown> {
+        stream = frameFeed();
 
         queueMicrotask(() =>
-          onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+          stream.push({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
         );
-        return stream;
+        return stream.iterable;
       },
     },
     workspaces: {
@@ -296,8 +277,6 @@ function fakeHost(
       return endedWhenDeleted;
     },
 
-    stream,
-
     child(view: Record<string, unknown>): void {
       children.set(String(view["id"]), view);
       rowListener?.({ sessionId: String(view["id"]), row: view });
@@ -315,10 +294,12 @@ function fakeHost(
       children.delete(id);
       rowListener?.({ sessionId: id, row: null });
     },
-    push: (frame: unknown) => pushFrame?.(frame),
-    end: (end: HostStreamEnd) => {
-      ended = true;
-      endStream?.(end);
+    push: (frame: unknown) => stream.push(frame),
+    end: () => {
+      stream.end();
+    },
+    get closed(): boolean {
+      return stream.closed;
     },
   };
 }
@@ -517,7 +498,7 @@ describe("转发那一串帧的先后", () => {
     const blocks = contentOf(wire.seen[at]!) as { type: string; text?: string }[];
     expect(blocks[0]?.type).toBe("text");
     expect(blocks[0]?.text).toContain("asset-gone");
-    expect(blocks[0]?.text).toContain("取不到");
+    expect(blocks[0]?.text).toContain("无法取得");
 
     expect(at).toBeLessThan(chunkAt(wire.seen, "后面那句话"));
 
@@ -549,7 +530,7 @@ describe("转发那一串帧的先后", () => {
     });
 
     host.push(imageFrame("asset-7"));
-    host.end({ kind: "completed" });
+    host.end();
 
     const unknownAt = () =>
       wire.seen.findIndex(
@@ -1267,7 +1248,7 @@ describe("D7 那两片标准变体在线上", () => {
 
     host.push(sessionFrame());
     await until(() => updatesNamed(wire, "session_info_update").length === 1, "第一片到了");
-    host.end({ kind: "completed" });
+    host.end();
 
     host.push(sessionFrame());
     host.push(chunkFrame("尾"));
@@ -1303,7 +1284,7 @@ describe("session/delete 与 session/set_title", () => {
     expect(host.mutates).toEqual(["resume", "delete"]);
 
     expect(host.endedWhenDeleted).toBe(true);
-    expect(host.stream.ended).toBe(true);
+    expect(host.closed).toBe(true);
   });
 
   it("session/delete：这一段在本地那几笔账也一并收了", async () => {

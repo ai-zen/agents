@@ -258,7 +258,7 @@ describe("McpConfig 写回一层", () => {
       ok: false,
       reason: "not-found",
       path: file,
-      message: `MCP 配置「${file}」里没有名为「ghost」的服务器`,
+      message: `MCP 配置「${file}」中没有名为「ghost」的服务器`,
     });
 
     expect((await readJson(file))["mcpServers"]).toEqual({ keep: { command: "node" } });
@@ -272,7 +272,7 @@ describe("McpConfig 写回一层", () => {
         ok: false,
         reason: "not-writable",
         path: file,
-        message: `MCP 配置「${file}」不由宿主写入`,
+        message: `MCP 配置「${file}」不是由宿主写入的，无法修改`,
       };
       expect(await mcp.save(cwd, layer, { id: "x", transport: "stdio", command: "node" })).toEqual(
         rejected,
@@ -299,7 +299,7 @@ describe("McpConfig 写回一层", () => {
     expect(saved.reason).toBe("unreadable");
     expect(saved.path).toBe(file);
 
-    expect(saved.message.startsWith(`解不开 MCP 配置「${file}」：`)).toBe(true);
+    expect(saved.message.startsWith(`无法解析 MCP 配置「${file}」：`)).toBe(true);
     expect(await readFile(file, "utf-8")).toBe(original);
   });
 
@@ -314,7 +314,7 @@ describe("McpConfig 写回一层", () => {
       ok: false,
       reason: "unreadable",
       path: file,
-      message: `读不出 MCP 配置「${file}」：它的 mcpServers 不是一个对象`,
+      message: `无法读取 MCP 配置「${file}」：mcpServers 字段不是对象`,
     });
     expect((await readJson(file))["mcpServers"]).toEqual([]);
   });

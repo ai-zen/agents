@@ -1,6 +1,6 @@
 import { describe as describeFailure } from "../../app/document.js";
 import type { App } from "../../app/App.js";
-import { clearVersionPin, readVersionPin, writeVersionPin } from "../../host/versionPin.js";
+import { clearVersionPin, readVersionPin, writeVersionPin } from "./versionPin.js";
 import { HostError } from "../../app/errors.js";
 
 export const UPGRADE_EXIT_CODE = 75;
@@ -28,7 +28,7 @@ export class Upgrades {
 
   static of(app: Pick<App, "module">): Upgrades {
     const service = app.module<Upgrades>("upgrades");
-    if (service === undefined) throw new Error("upgrades 插件还没装：取不到它的服务");
+    if (service === undefined) throw new Error("upgrades 插件未安装：无法获取其服务");
     return service;
   }
 
@@ -46,7 +46,7 @@ export class Upgrades {
       throw new HostError(
         "invalid-params",
         "version-invalid",
-        `「${version}」不是一个具体的版本号：挑版本是客户端的事，宿主只认一个号`,
+        `「${version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号`,
         { version },
       );
     }
@@ -58,7 +58,7 @@ export class Upgrades {
       throw new HostError(
         "not-found",
         "version-not-available",
-        `「${version}」升不了：registry 上没有它，磁盘上也不是这一版`,
+        `无法升级到「${version}」：registry 中没有该版本，磁盘上也不是该版本`,
         { version },
       );
     }

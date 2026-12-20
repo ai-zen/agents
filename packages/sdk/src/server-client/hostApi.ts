@@ -194,7 +194,7 @@ function onlyVerb(name: string, procedure: AnyProcedure, verb: KindOf<AnyProcedu
   throw new HostApiMismatch(
     name,
     "verb",
-    `「${name}」是一条${SAID[kind]}，不是${SAID[verb]}：这个条目要用 \`${VERB[kind]}\` 叫，拿 \`${VERB[verb]}\` 叫只会被对端按「这条路没有这个动词」拒掉`,
+    `「${name}」是${SAID[kind]}接口，不是${SAID[verb]}接口：该条目需使用 \`${VERB[kind]}\` 调用，使用 \`${VERB[verb]}\` 调用会被对端以「该路径没有此方法」拒绝`,
   );
 }
 
@@ -242,7 +242,7 @@ function parseCell(
   throw new HostApiMismatch(
     name,
     cell,
-    `「${name}」的${CELL[cell]}过不了表上那一份校验：${issuesOf(parsed.error)}`,
+    `「${name}」的${CELL[cell]}未通过 schema 校验：${issuesOf(parsed.error)}`,
     parsed.error.issues,
   );
 }
@@ -251,7 +251,7 @@ function frameMismatch(name: string, nth: number, error: z.ZodError): HostApiMis
   return new HostApiMismatch(
     name,
     "output",
-    `「${name}」第 ${nth} 片过不了表上那一份校验：${issuesOf(error)}`,
+    `「${name}」第 ${nth} 片未通过 schema 校验：${issuesOf(error)}`,
     error.issues,
   );
 }

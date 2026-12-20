@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { factoryDocuments } from "../factory/index.js";
-import { pathsFor } from "../host/paths.js";
+import { pathsFor } from "./paths.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { testSeed } from "../../test/bed.js";
@@ -32,7 +32,7 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
   it("完全没交 seed：构造那一刻就报，不内置一份空的顶上", async () => {
     const without = await deps();
 
-    expect(() => new App(without as never)).toThrowError(/AppDeps\.seed 必给/);
+    expect(() => new App(without as never)).toThrowError(/缺少 AppDeps\.seed/);
   });
 
   it("四份里少一份（写成 undefined 的那一格）：报出来的是缺的那一格", async () => {
@@ -40,7 +40,7 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
     const without = await deps();
 
     expect(() => new App({ ...without, seed: { ...seed, mcp: undefined } } as never)).toThrowError(
-      /AppDeps\.seed\.mcp 必给/,
+      /缺少 AppDeps\.seed\.mcp/,
     );
   });
 

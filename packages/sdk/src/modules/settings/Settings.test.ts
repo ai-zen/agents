@@ -17,7 +17,11 @@ function fileOf(text: string): { readonly file: SettingsFile; readonly writes: s
   };
 }
 
-function settingsOn(text: string, warnings: string[] = [], errors: string[] = []): {
+function settingsOn(
+  text: string,
+  warnings: string[] = [],
+  errors: string[] = [],
+): {
   settings: Settings;
   writes: string[];
 } {
@@ -42,7 +46,7 @@ describe("内置设置对象", () => {
     const { settings } = settingsOn("");
     expect(settings.read<boolean>("autoTitle")).toBe(false);
     expect(settings.read<string>("language")).toBe("en");
-    expect(() => settings.read("nobodyRegisteredThis")).toThrow(/没有主人/);
+    expect(() => settings.read("nobodyRegisteredThis")).toThrow(/未注册/);
   });
 
   it("登记表交回的是五样加现在的值与它来自哪一层（界面照它长出来）", async () => {
@@ -73,18 +77,12 @@ describe("内置设置对象", () => {
     const { settings } = settingsOn("");
     expect(() =>
       settings.register({ key: "language", type: "string", default: "en", label: "语言" }),
-    ).toThrow(/一格只有一个主人/);
+    ).toThrow(/被重复注册/);
   });
 });
 
 describe("那一份 settings.json", () => {
-  const text = [
-    "{",
-    "  // 用户自己写的一句注释",
-    '  "language": "zh",',
-    "}",
-    "",
-  ].join("\n");
+  const text = ["{", "  // 用户自己写的一句注释", '  "language": "zh",', "}", ""].join("\n");
 
   it("文件不在（空串）：全是默认值，不是坏文件", async () => {
     const errors: string[] = [];
@@ -100,9 +98,14 @@ describe("那一份 settings.json", () => {
     await settings.write("autoTitle", true);
     expect(writes).toHaveLength(1);
     expect(writes[0]).toBe(
-      ["{", "  // 用户自己写的一句注释", '  "language": "zh",', '  "autoTitle": true,', "}", ""].join(
-        "\n",
-      ),
+      [
+        "{",
+        "  // 用户自己写的一句注释",
+        '  "language": "zh",',
+        '  "autoTitle": true,',
+        "}",
+        "",
+      ].join("\n"),
     );
     expect(settings.read<boolean>("autoTitle")).toBe(true);
   });
@@ -130,8 +133,10 @@ describe("那一份 settings.json", () => {
       category: "invalid-params",
       code: "input-invalid",
     });
-    await expect(settings.write("language", "fr")).rejects.toThrow(/language.*只能收 en、zh 之一/);
-    await expect(settings.write("autoTitle", "yes")).rejects.toThrow(/autoTitle.*只能收 true 或 false/);
+    await expect(settings.write("language", "fr")).rejects.toThrow(/language.*只能为 en、zh 之一/);
+    await expect(settings.write("autoTitle", "yes")).rejects.toThrow(
+      /autoTitle.*只能为 true 或 false/,
+    );
     expect(writes).toEqual([]);
   });
 });
@@ -142,7 +147,9 @@ describe("不认得的键与写坏的值", () => {
     const text = '{\n  "language": "zh",\n  "polInterval": 5000\n}\n';
     const { settings, writes } = settingsOn(text, warnings);
     await settings.load();
-    expect(warnings).toEqual(['Cannot read polInterval of "/data/settings.json": unknown field, ignored']);
+    expect(warnings).toEqual([
+      'Cannot read polInterval of "/data/settings.json": unknown field, ignored',
+    ]);
 
     await settings.load();
     await settings.write("autoTitle", true);
@@ -182,7 +189,10 @@ describe("坏文件", () => {
     const { settings, writes } = settingsOn(broken, [], errors);
     await settings.load();
     const failure = settings.write("language", "en");
-    await expect(failure).rejects.toMatchObject({ category: "invalid-params", code: "config-unreadable" });
+    await expect(failure).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "config-unreadable",
+    });
     await expect(settings.write("language", "en")).rejects.toThrow(errors[0] ?? "");
     expect(writes).toEqual([]);
   });

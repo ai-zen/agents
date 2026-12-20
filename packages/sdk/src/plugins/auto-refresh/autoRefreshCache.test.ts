@@ -63,7 +63,6 @@ class CacheModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   ): AsyncIterable<AgentNS.Delta> {
     init?.onopen?.();
     seen.push({
-
       tools: JSON.stringify(request.tools),
       messages: request.messages.map((message) => ({
         role: message.role,
@@ -168,7 +167,7 @@ async function testbed(cell?: unknown): Promise<Bench> {
   seedCatalog(app, CACHE_CONFIG);
 
   for (const plugin of [builtinTools, userTools, skills, mcp, autoRefresh]) {
-    app.install(plugin);
+    app.use(plugin);
   }
   await app.start();
   opened.push({ root, app });

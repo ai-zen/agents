@@ -19,7 +19,6 @@ const opened: { readonly root: string; readonly app: App }[] = [];
 
 afterEach(async () => {
   for (const one of opened.splice(0)) {
-
     await one.app.sessions.closeAll();
     await rm(one.root, { recursive: true, force: true });
   }
@@ -137,21 +136,16 @@ function useModel(model: Model): void {
 const POLLING_CONFIG = {
   version: 2,
   endpoints: [{ id: "polling", baseUrl: "http://127.0.0.1:1/v1", apiKey: "async-tasks-test" }],
-  models: [
-    { id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY },
-  ],
+  models: [{ id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY }],
 };
 
-async function testbed(
-  model: Model,
-): Promise<{
+async function testbed(model: Model): Promise<{
   readonly root: string;
   readonly app: App;
   readonly cwd: string;
 
   readonly lines: string[];
 }> {
-
   useModel(model);
   const root = await tempDir("agents-async-tasks-");
   const cwd = join(root, "project");
@@ -185,7 +179,10 @@ async function testbed(
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
 
-    settings: { read: async () => JSON.stringify({ defaultModel: "polling" }), write: async () => {} },
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "polling" }),
+      write: async () => {},
+    },
     log: { warn: push, error: push },
     paths,
 
@@ -193,7 +190,7 @@ async function testbed(
   });
   seedCatalog(app, POLLING_CONFIG);
 
-  app.install(asyncTasks);
+  app.use(asyncTasks);
   app.sources.register(slowSource);
 
   await app.settings.load();

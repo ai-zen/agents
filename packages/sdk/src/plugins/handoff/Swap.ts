@@ -73,7 +73,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     throw new HostError(
       "not-found",
       "session-missing",
-      `会话「${sessionId}」的记忆换不了手：库上没有这一行`,
+      `无法转移会话「${sessionId}」的记忆：存储中没有该记录`,
       { entity: "session", sessionId },
     );
   }

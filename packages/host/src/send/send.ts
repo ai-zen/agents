@@ -1,5 +1,5 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
-import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { pathsFor } from "@ai-zen/agents-sdk";
 import {
   ClientError,
   connectHostApi,

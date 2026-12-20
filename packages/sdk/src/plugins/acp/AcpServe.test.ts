@@ -91,7 +91,7 @@ async function hello(one: Attached, name: string, host: string): Promise<void> {
 async function started(): Promise<{ app: App; bed: McpTestbed }> {
   const bed = await testbed("agents-acp-exit-");
   beds.push(bed);
-  bed.app.install(acpServe());
+  bed.app.use(acpServe());
   await bed.app.start();
   return { app: bed.app, bed };
 }
@@ -156,9 +156,9 @@ describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的
     expect(answer).toContain('"id":1');
     expect(answer).toContain(app.versions.host);
 
-    expect(() => exit.openRemote("tunnel-one")).toThrow(/已经有一条 ACP 连接叫/);
+    expect(() => exit.openRemote("tunnel-one")).toThrow(/已存在名为/);
     expect(() => exit.deliverRemote("tunnel-none", "{}")).toThrow(
-      /没有叫「tunnel-none」的 ACP 连接/,
+      /没有名为「tunnel-none」的 ACP 连接/,
     );
 
     await app.stop();

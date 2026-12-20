@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { testSeed } from "../../test/bed.js";
-import { pathsFor, type HostPaths } from "../host/paths.js";
+import { pathsFor, type HostPaths } from "./paths.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import { mcp } from "../plugins/mcp/index.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
@@ -44,7 +44,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     await writeFile(target, `${legacy}\n`, "utf-8");
 
     const app = appAt(paths);
-    await expect(app.start()).rejects.toThrow(/不是这一代的/);
+    await expect(app.start()).rejects.toThrow(/不是当前版本的文件/);
     await expect(app.start()).rejects.toThrow(/default\.json/);
 
     expect(await readFile(target, "utf-8")).toBe(`${legacy}\n`);
@@ -61,7 +61,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     );
 
     const app = appAt(paths);
-    await expect(app.start()).rejects.toThrow(/不是这一代的/);
+    await expect(app.start()).rejects.toThrow(/不是当前版本的文件/);
     await expect(app.start()).rejects.toThrow(/写的是 "version": 1/);
   }, 30_000);
 
@@ -98,7 +98,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
 
     const warned: string[] = [];
     const app = appAt(paths, warned);
-    app.install(mcp);
+    app.use(mcp);
     await app.start();
 
     const service = app.module<{
@@ -106,7 +106,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     }>("mcp");
     expect((await service?.config.servers(project))?.map((one) => one.id)).toContain("handwritten");
 
-    expect(warned.join("\n")).not.toContain("不是这一代的");
+    expect(warned.join("\n")).not.toContain("不是当前版本的文件");
 
     const seeded = JSON.parse(await readFile(mcpFile, "utf-8")) as Record<string, unknown>;
     expect(seeded.version).toBeUndefined();

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor, type HostPaths } from "../host/paths.js";
+import { pathsFor, type HostPaths } from "../app/paths.js";
 import { localToken } from "../modules/credential/local.js";
 import { isProcessAlive, readHostFile } from "../server/HostFile.js";
 import type { HostAt } from "./ensureHost.js";
@@ -40,7 +40,6 @@ async function stopHost(pid: number): Promise<void> {
   try {
     process.kill(pid, "SIGTERM");
   } catch {
-
     return;
   }
   try {
@@ -48,9 +47,7 @@ async function stopHost(pid: number): Promise<void> {
   } catch {
     try {
       process.kill(pid, "SIGKILL");
-    } catch {
-
-    }
+    } catch {}
     await waitFor(() => !isProcessAlive(pid), `宿主 ${String(pid)} 被 SIGKILL 收掉`, 10_000);
   }
 }
@@ -112,7 +109,6 @@ describe("ensureHost：拉起的到底是哪一份", () => {
   }, 30_000);
 
   it("没给 entry：回落 argv[1]（ACP 那一路就是这么用的）", async () => {
-
     const at = await withArgv1(HOST_ENTRY, () => launch());
     expect(at.at.spawned?.spawnargs.slice(0, 2)).toEqual([process.execPath, HOST_ENTRY]);
     expect(at.at.info.dataRoot).toBe(at.dir);
@@ -124,7 +120,7 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     try {
       const paths = pathsFor(dir);
       await expect(withArgv1(undefined, () => ensureHost(paths))).rejects.toThrow(
-        "这个进程不是从一个脚本起来的，没有能再跑一遍的东西",
+        "当前进程不是通过脚本启动的，无法重新执行",
       );
 
       expect(readHostFile(paths.hostFile)).toBeUndefined();
@@ -166,7 +162,7 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
       await withFakeNpx(async ({ marker }) => {
         await expect(
           withArgv1(undefined, () => ensureHost(paths, { range: "^9.8.7" })),
-        ).rejects.toThrow("起不来宿主");
+        ).rejects.toThrow("无法启动宿主");
         const lines = (await readFile(marker, "utf8")).trim().split("\n");
         expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
         expect(lines).toContain("app");
@@ -191,8 +187,8 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
             (error: unknown) => error,
           );
           expect(cause).toBeInstanceOf(Error);
-          expect((cause as Error).message).toContain("起不来宿主");
-          expect((cause as Error).message).toContain("它退了（退出码 1）");
+          expect((cause as Error).message).toContain("无法启动宿主");
+          expect((cause as Error).message).toContain("宿主已退出（退出码 1）");
         }
         expect(Date.now() - startedAt).toBeLessThan(5000);
       }, "instant");
@@ -203,7 +199,6 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
 });
 
 describe("ensureHost：进度只有「阶段」这一档", () => {
-
   it("给了 entry：只报 resolving 与 starting（各一次，次序就是走到的那两步）", async () => {
     const stages: string[] = [];
     const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
@@ -244,7 +239,7 @@ describe("ensureHost：进度只有「阶段」这一档", () => {
 
       await expect(
         ensureHost(paths, { entry: HOST_ENTRY, signal: controller.signal }),
-      ).rejects.toThrow("已取消拉起宿主");
+      ).rejects.toThrow("已取消启动宿主");
       expect(readHostFile(paths.hostFile)).toBeUndefined();
     } finally {
       await rm(dir, { recursive: true, force: true });

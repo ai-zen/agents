@@ -1,10 +1,9 @@
 import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { until } from "../../../test/bed.js";
+import { frameFeed, until } from "../../../test/bed.js";
 import { stderrLog } from "../../app/ports.js";
 import type { FormRequest, FormSchema } from "../../modules/form/types.js";
-import type { HostStream, HostStreamEnd } from "../../app/stream.js";
 import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 import {
@@ -391,18 +390,7 @@ function requestIdOf(message: AnyMessage): string | number {
 function fakeHost(forms: readonly FormRequest[]) {
   const answers: { formId: string; answer: unknown }[] = [];
   const mutates: string[] = [];
-  let pushFrame: ((frame: unknown) => void) | undefined;
-  let endStream: ((end: HostStreamEnd) => void) | undefined;
-  let ended = false;
-  const stream: HostStream = {
-    settled: Promise.resolve(),
-    get ended() {
-      return ended;
-    },
-    stop() {
-      ended = true;
-    },
-  };
+  let stream = frameFeed();
 
   const services = {
     versions: { host: "1.0.0-test", sdk: "0.0.0-test", core: "0.0.0-test" },
@@ -422,18 +410,13 @@ function fakeHost(forms: readonly FormRequest[]) {
         mutates.push("close");
         return undefined;
       },
-      async watch(
-        sessionId: string,
-        onFrame: (frame: unknown) => void,
-        onEnd: (end: HostStreamEnd) => void,
-      ): Promise<HostStream> {
-        pushFrame = onFrame;
-        endStream = onEnd;
+      updatesOf(sessionId: string): AsyncIterable<unknown> {
+        stream = frameFeed();
 
         queueMicrotask(() =>
-          onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+          stream.push({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
         );
-        return stream;
+        return stream.iterable;
       },
     },
     workspaces: { list: (): unknown[] => [], ensure: (cwd: string) => ({ id: "w1", cwd }) },
@@ -453,10 +436,9 @@ function fakeHost(forms: readonly FormRequest[]) {
     services,
     answers,
     mutates,
-    push: (frame: unknown) => pushFrame?.(frame),
-    end: (end: HostStreamEnd) => {
-      ended = true;
-      endStream?.(end);
+    push: (frame: unknown) => stream.push(frame),
+    end: () => {
+      stream.end();
     },
   };
 }
@@ -666,7 +648,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
     );
     const askedId = requestIdOf(asked);
 
-    host.end({ kind: "completed" });
+    host.end();
     const cancelled = await wire.until(
       (message) => (methodOf(message) === "$/cancel_request" ? message : undefined),
       "对端收到 $/cancel_request",

@@ -63,7 +63,7 @@ async function testbed(
   });
 
   seedCatalog(app, catalog);
-  for (const plugin of plugins) app.install(plugin);
+  for (const plugin of plugins) app.use(plugin);
   await app.start();
   opened.push({ root, app });
   return { app, settingsWrite: settings.writes, warnings, errors };
@@ -95,7 +95,7 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["en", "zh"],
       default: "en",
-      label: "宿主自己说的每一句话用哪一种语言",
+      label: "宿主输出内容使用的语言",
       value: "en",
       layer: "default",
     });
@@ -106,7 +106,7 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["detailed", "brief"],
       default: "detailed",
-      label: "终端里回答的显示档位（详细 / 简洁）",
+      label: "终端回复的显示级别（详细 / 简洁）",
       value: "detailed",
       layer: "default",
     });
@@ -144,7 +144,7 @@ describe("设置这一域装进一台真根", () => {
     const settings = await settingsRowsOf(app);
 
     expect(settings.some((row) => row.key === "autoRefreshTools")).toBe(false);
-    expect(() => app.settings.read("autoRefreshTools")).toThrow(/没有主人/);
+    expect(() => app.settings.read("autoRefreshTools")).toThrow(/未注册/);
     expect(warnings.filter((line) => line.includes("autoRefreshTools"))).toHaveLength(1);
     expect(warnings[0]).toContain("unknown field, ignored");
   });
@@ -187,17 +187,17 @@ describe("设置这一域装进一台真根", () => {
     const { app, settingsWrite } = await testbed(text);
 
     await expect(writeSetting(app, { key: "language", value: "fr" })).rejects.toThrow(
-      /language.*只能收 en、zh 之一/,
+      /language.*只能为 en、zh 之一/,
     );
     await expect(writeSetting(app, { key: "maxToolOutput", value: "many" })).rejects.toThrow(
-      /maxToolOutput.*得是一个数/,
+      /maxToolOutput.*必须是一个数字/,
     );
 
     await expect(writeSetting(app, { key: "maxToolOutput", value: 0 })).rejects.toThrow(
-      /maxToolOutput.*不小于 1/,
+      /maxToolOutput.*不得小于 1/,
     );
     await expect(writeSetting(app, { key: "maxToolOutput", value: -5 })).rejects.toThrow(
-      /maxToolOutput.*不小于 1/,
+      /maxToolOutput.*不得小于 1/,
     );
     expect(settingsWrite).toEqual([]);
   });

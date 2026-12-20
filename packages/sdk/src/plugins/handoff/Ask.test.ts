@@ -66,7 +66,7 @@ async function testbed(): Promise<{
     seed: testSeed(),
   });
   for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff, guard]) {
-    app.install(plugin);
+    app.use(plugin);
   }
   await app.settings.load();
   await app.config.reload();

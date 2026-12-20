@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { pathsFor, type HostPaths } from "../../host/paths.js";
-import { readVersionPin, writeVersionPin } from "../../host/versionPin.js";
+import { pathsFor, type HostPaths } from "../../app/paths.js";
+import { readVersionPin, writeVersionPin } from "./versionPin.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
@@ -46,7 +46,7 @@ async function testbed(available = true): Promise<Testbed> {
     versions: { host: RUNNING, sdk: "test", core: "test" },
   });
   const exits: number[] = [];
-  app.install(upgrades({ requestExit: (code) => exits.push(code) }));
+  app.use(upgrades({ requestExit: (code) => exits.push(code) }));
   opened.push({ root, app });
   return { root, paths, app, exits };
 }

@@ -8,7 +8,7 @@ import type { AnyRouter } from "@trpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { localToken } from "../modules/credential/local.js";
-import { pathsFor, type HostPaths } from "../host/paths.js";
+import { pathsFor, type HostPaths } from "../app/paths.js";
 import { ensureHost } from "./ensureHost.js";
 import { connectHostApi } from "./connectHostApi.js";
 import { clientErrorOf, isClientError } from "./errors.js";

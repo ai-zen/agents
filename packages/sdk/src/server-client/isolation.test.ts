@@ -8,9 +8,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { localToken } from "../modules/credential/local.js";
 import { isProcessAlive } from "../server/HostFile.js";
-import { connectHost } from "./../server-client/hostClient.js";
-import { ensureHost, type HostAt } from "../server-client/ensureHost.js";
-import { pathsFor, type HostPaths } from "./paths.js";
+import { connectHost } from "./hostClient.js";
+import { ensureHost, type HostAt } from "./ensureHost.js";
+import { pathsFor, type HostPaths } from "../app/paths.js";
 
 const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.meta.url));
 

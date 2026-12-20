@@ -133,7 +133,7 @@ export class Forms {
     return new HostError(
       "not-found",
       "form-missing",
-      this.deps.translator.t("没有一张 id 为 {formId} 的表在等答复（可能已经答过了）", {
+      this.deps.translator.t("没有 id 为 {formId} 的表单在等待答复（可能已经答复过）", {
         formId: id,
       }),
       { entity: "form", formId: id },
@@ -150,12 +150,12 @@ function normalize(request: FormRequest, answer: FormAnswer, t: Translator): For
   const { properties, required } = request.requestedSchema;
 
   for (const name of required ?? []) {
-    if (!(name in content)) throw invalid(t, request.id, `缺字段 ${name}`);
+    if (!(name in content)) throw invalid(t, request.id, `缺少字段 ${name}`);
   }
 
   for (const [name, value] of Object.entries(content)) {
     const field = properties[name];
-    if (field === undefined) throw invalid(t, request.id, `表里没有字段 ${name}`);
+    if (field === undefined) throw invalid(t, request.id, `表单中没有字段 ${name}`);
     const problem = checkField(field, value);
     if (problem !== undefined) throw invalid(t, request.id, `${name}：${problem}`);
   }
@@ -166,26 +166,26 @@ function normalize(request: FormRequest, answer: FormAnswer, t: Translator): For
 function checkField(field: FormField, value: unknown): string | undefined {
   switch (field.type) {
     case "string":
-      if (typeof value !== "string") return "不是字符串";
-      if (field.enum !== undefined && !field.enum.includes(value)) return "不在候选里";
-      if (field.minLength !== undefined && value.length < field.minLength) return "太短";
-      if (field.maxLength !== undefined && value.length > field.maxLength) return "太长";
+      if (typeof value !== "string") return "应为字符串";
+      if (field.enum !== undefined && !field.enum.includes(value)) return "不在候选值中";
+      if (field.minLength !== undefined && value.length < field.minLength) return "长度不足";
+      if (field.maxLength !== undefined && value.length > field.maxLength) return "超过长度上限";
       return undefined;
     case "number":
-      if (typeof value !== "number" || !Number.isFinite(value)) return "不是数字";
+      if (typeof value !== "number" || !Number.isFinite(value)) return "应为数字";
       return rangeProblem(field, value);
     case "integer":
-      if (typeof value !== "number" || !Number.isInteger(value)) return "不是整数";
+      if (typeof value !== "number" || !Number.isInteger(value)) return "应为整数";
       return rangeProblem(field, value);
     case "boolean":
-      return typeof value === "boolean" ? undefined : "不是布尔值";
+      return typeof value === "boolean" ? undefined : "应为布尔值";
     case "array": {
-      if (!Array.isArray(value)) return "不是数组";
+      if (!Array.isArray(value)) return "应为数组";
       if (!value.every((item) => typeof item === "string" && field.items.enum.includes(item))) {
-        return "有不在候选里的项";
+        return "包含不在候选值中的项";
       }
-      if (field.minItems !== undefined && value.length < field.minItems) return "项数太少";
-      if (field.maxItems !== undefined && value.length > field.maxItems) return "项数太多";
+      if (field.minItems !== undefined && value.length < field.minItems) return "项数少于下限";
+      if (field.maxItems !== undefined && value.length > field.maxItems) return "项数超过上限";
       return undefined;
     }
   }
@@ -195,8 +195,8 @@ function rangeProblem(
   field: { minimum?: number; maximum?: number },
   value: number,
 ): string | undefined {
-  if (field.minimum !== undefined && value < field.minimum) return "小于下限";
-  if (field.maximum !== undefined && value > field.maximum) return "大于上限";
+  if (field.minimum !== undefined && value < field.minimum) return "小于最小值";
+  if (field.maximum !== undefined && value > field.maximum) return "大于最大值";
   return undefined;
 }
 
@@ -204,7 +204,7 @@ function invalid(t: Translator, formId: string, reason: string): HostError {
   return new HostError(
     "invalid-params",
     "form-answer-invalid",
-    t("表单 {formId} 的答案不合这张表：{reason}", { formId, reason }),
+    t("表单「{formId}」的答复不符合要求：{reason}", { formId, reason }),
     { entity: "form", formId, reason },
   );
 }

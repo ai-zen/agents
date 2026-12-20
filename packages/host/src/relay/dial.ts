@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import type { HostPaths } from "@ai-zen/agents-sdk/host";
+import type { HostPaths } from "@ai-zen/agents-sdk";
 
 import { UsageError } from "../usage.js";
 import { hostIdProblem, readOrCreateHostId, readRelayKey, relayKeyProblem } from "./identity.js";

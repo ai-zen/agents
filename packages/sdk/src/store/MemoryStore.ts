@@ -1,7 +1,12 @@
 import type { AssetRow } from "../modules/asset/records.js";
 import type { CredentialRow } from "../modules/credential/records.js";
 import type { NoticeRow } from "../modules/notice/records.js";
-import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from "../modules/search/text.js";
+import {
+  messageTextMatches,
+  searchTextOf,
+  sessionNameMatches,
+  snippetOf,
+} from "../modules/search/text.js";
 import type { SearchHit } from "../modules/search/records.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "../modules/models/records.js";
 import type { SessionRow } from "../modules/session/records.js";
@@ -50,7 +55,6 @@ function byNewestThenId(
 }
 
 export class MemoryStore implements Store {
-
   readonly archivedDatabase = undefined;
   private readonly workspaceRows = new Map<string, WorkspaceRow>();
   private readonly sessionRows = new Map<string, SessionRow>();
@@ -80,7 +84,7 @@ export class MemoryStore implements Store {
     put: (row) => {
       for (const existing of this.workspaceRows.values()) {
         if (existing.id !== row.id && existing.cwd === row.cwd) {
-          throw new Error(`这个目录已经有一行项目了：${row.cwd}`);
+          throw new Error(`该目录已存在项目记录：${row.cwd}`);
         }
       }
       this.workspaceRows.set(row.id, row);
@@ -292,7 +296,6 @@ export class MemoryStore implements Store {
       const matched: { hit: SearchHit; createdAt: number; seq: number }[] = [];
 
       for (const [id, slot] of this.messageRows) {
-
         if (slot.message.hidden === true) continue;
 
         const session = this.sessionRows.get(slot.sessionId);
@@ -344,7 +347,6 @@ export class MemoryStore implements Store {
       this.assetRows.set(row.id, row);
     },
     delete: (id) => {
-
       this.assetFiles.delete(id);
       this.assetRows.delete(id);
     },

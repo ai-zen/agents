@@ -7,7 +7,6 @@ import type { Paths } from "./App.js";
 import type { Log } from "./ports.js";
 
 export interface AppLock {
-
   release(): void;
 }
 
@@ -15,7 +14,11 @@ export function takeAppLock(paths: Paths, log: Log): AppLock {
   const lockFile = paths.appLockFile;
   mkdirSync(dirname(lockFile), { recursive: true });
   const mine = `${lockFile}.${process.pid}`;
-  writeFileSync(mine, `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`, "utf-8");
+  writeFileSync(
+    mine,
+    `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`,
+    "utf-8",
+  );
   try {
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -30,7 +33,7 @@ export function takeAppLock(paths: Paths, log: Log): AppLock {
         const holder = holderOf(lockFile);
         if (holder !== undefined && isProcessAlive(holder.pid)) {
           throw new Error(
-            `这份数据根上已经有一台 App 在跑（pid ${holder.pid}, data root ${paths.dataRoot}）：同一数据根只许一台`,
+            `数据根上已有一个 App 在运行（pid ${holder.pid}，数据根 ${paths.dataRoot}）：同一数据根只允许运行一个 App`,
           );
         }
 
@@ -49,17 +52,17 @@ export function takeAppLock(paths: Paths, log: Log): AppLock {
       }
     }
   } finally {
-
     rmSync(mine, { force: true });
   }
 }
 
-function holderOf(lockFile: string): { readonly pid: number; readonly startedAt: string } | undefined {
+function holderOf(
+  lockFile: string,
+): { readonly pid: number; readonly startedAt: string } | undefined {
   let raw: string;
   try {
     raw = readFileSync(lockFile, "utf-8");
   } catch {
-
     return undefined;
   }
   let parsed: unknown;

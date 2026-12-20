@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor, type HostPaths } from "../host/paths.js";
+import { pathsFor, type HostPaths } from "../app/paths.js";
 import * as hostFile from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import { isProcessAlive, readHostFile, type HostFileInfo } from "./index.js";

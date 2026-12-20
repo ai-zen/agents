@@ -102,7 +102,7 @@ export class Definitions {
       throw new HostError(
         "invalid-params",
         "agent-id-invalid",
-        `「${id}」不能当助手定义的 id：id 同时是文件名（agents/<id>.json），只能有字母、数字、点、下划线与连字符，且不能用点、下划线、连字符开头`,
+        `「${id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头`,
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }
@@ -119,7 +119,7 @@ export class Definitions {
       throw new HostError(
         "invalid-params",
         "agent-id-mismatch",
-        `这一份定义自称「${String(document.id)}」，却写到了「${id}」这个文件名上：文件里的 id 与文件名是同一件事`,
+        `定义中的 id 为「${String(document.id)}」，但文件名为「${id}」：文件内的 id 必须与文件名一致`,
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }

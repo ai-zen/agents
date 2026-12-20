@@ -28,7 +28,7 @@ export interface AcpServices {
     | "close"
     | "delete"
     | "setModel"
-    | "watch"
+    | "updatesOf"
   >;
   readonly workspaces: Pick<Workspaces, "list" | "ensure">;
   readonly assets: {

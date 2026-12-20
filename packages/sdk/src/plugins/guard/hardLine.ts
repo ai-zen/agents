@@ -5,7 +5,7 @@ import { lastPromptTokens } from "../../modules/session/usage.js";
 
 export function blockedSentence(t: Translator, used: number, guard: number): string {
   return t(
-    "这一次请求没有发出去：输入用了 {used} tokens，超过了防护阈值 {guard}。换模型、把这个会话交接出去或者清掉历史之后可以接着试。",
+    "本次请求未发送：输入使用了 {used} tokens，超过防护阈值 {guard}。请更换模型、交接本会话或清空历史后重试。",
     { used, guard },
   );
 }

@@ -95,7 +95,7 @@ async function bench(options?: {
     options?.servers ?? { [NAME]: stdioServer("official-legacy-elicit-server.mjs", "alias") },
   );
 
-  bed.app.install(unknownToolHint);
+  bed.app.use(unknownToolHint);
 
   const workspace = bed.app.workspaces.ensure(bed.cwd);
   const row = bed.app.sessions.create({ workspaceId: workspace.id, agentId: "default" });

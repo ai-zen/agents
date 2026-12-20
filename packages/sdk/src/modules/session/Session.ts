@@ -388,7 +388,7 @@ export class Session {
       throw new HostError(
         "busy",
         "input-paused",
-        `消息投不进会话「${this.id}」：输入闸关着，它此刻不收新话`,
+        `无法向会话「${this.id}」投递消息：输入开关已关闭，当前不接收新消息`,
         { entity: "session", sessionId: this.id, reason: "input-paused" },
       );
     }
@@ -400,7 +400,7 @@ export class Session {
           throw new HostError(
             "invalid-params",
             "idempotency-key-mismatch",
-            `消息投不进会话「${this.id}」：idempotencyKey「${key}」已经收下的是另一句话`,
+            `无法向会话「${this.id}」投递消息：idempotencyKey「${key}」已用于另一条消息`,
             { entity: "session", sessionId: this.id, field: "idempotencyKey" },
           );
         }
@@ -421,7 +421,7 @@ export class Session {
 
     const message = inboxEntryMessage(entry);
     if (message === undefined) {
-      throw new Error(`投不进会话「${this.id}」：这条排队条目里没有能落账的正文`);
+      throw new Error(`无法向会话「${this.id}」投递消息：该排队条目中没有可写入存储的正文`);
     }
 
     if (!this.app.sessions.suppressesPersist(this.id)) {
@@ -610,7 +610,7 @@ function assertDeliverable(sessionId: string, content: AgentNS.MessageContent): 
     throw new HostError(
       "invalid-params",
       "input-invalid",
-      `消息投不进会话「${sessionId}」：正文是空的，没有可投的东西`,
+      `无法向会话「${sessionId}」投递消息：正文为空`,
       { entity: "session", sessionId, field: "content" },
     );
   }
@@ -623,7 +623,7 @@ function assertAssetCount(sessionId: string, content: AgentNS.MessageContent): v
   throw new HostError(
     "invalid-params",
     "asset-count-exceeded",
-    `消息投不进会话「${sessionId}」：一条消息最多带 ${MAX_ASSETS_PER_MESSAGE} 张图，这条消息带了 ${count} 张`,
+    `无法向会话「${sessionId}」投递消息：单条消息最多包含 ${MAX_ASSETS_PER_MESSAGE} 张图片，该消息包含 ${count} 张`,
     { entity: "session", sessionId, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },
   );
 }
