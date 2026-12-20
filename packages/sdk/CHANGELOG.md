@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.14] - 2026-12-21
+
+### Breaking
+
+- **The `@ai-zen/agents-sdk/host` subpath export is gone.** `pathsFor`, `resolveDataRoot`, `HostPaths`, the version-pin
+  functions and `SDK_VERSION` / `Versions` are exported from the main entry; `hostVersion` / `hostVersions` moved to
+  `@ai-zen/agents-host`.
+- **`app.install(plugin)` is `app.use(plugin)` now** (the plugin's own `install(app)` method is unchanged).
+- **`streamOf` and `Sessions.watch()` are removed.** `HostStream` / `HostStreamEnd` live in `server-client`;
+  the ACP plugin reads `Sessions.updatesOf()` directly.
+
+### Changed
+
+- `src/host/` is gone: `paths.ts` → `app/paths.ts`, `versionPin.ts` → `plugins/upgrades/versionPin.ts`, the isolation
+  test → `server-client/isolation.test.ts`.
+- User-visible messages are written in a plain, professional tone (Chinese and English alike).
+
 ## [2.0.0-alpha.13] - 2026-12-21
 
 ### Breaking
