@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
-import { describe } from "../../app/document.js";
+import { describe, reportUnknownKeys } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { RecordUndo } from "../../app/scope.js";
 import { HostError } from "../../link/hostError.js";
@@ -254,11 +254,12 @@ class Layer {
   }
 
   private reportUnknown(keys: readonly string[]): void {
-    for (const key of keys) {
-      if (this.unknownWarned.has(key)) continue;
-      this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`);
-    }
-    this.unknownWarned = new Set(keys);
+    this.unknownWarned = reportUnknownKeys(
+      keys,
+      this.unknownWarned,
+      (key) => key,
+      (key) => this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`),
+    );
   }
 }
 

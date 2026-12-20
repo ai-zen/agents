@@ -15,3 +15,19 @@ export function textOf(value: unknown): string | undefined {
 export function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
+
+export function reportUnknownKeys<K>(
+  items: readonly K[],
+  previous: ReadonlySet<string> | undefined,
+  keyOf: (item: K) => string,
+  warn: (item: K) => void,
+): ReadonlySet<string> {
+  const seen = previous ?? new Set<string>();
+  const current = new Set<string>();
+  for (const item of items) {
+    const key = keyOf(item);
+    current.add(key);
+    if (!seen.has(key)) warn(item);
+  }
+  return current;
+}

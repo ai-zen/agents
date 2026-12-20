@@ -6,7 +6,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { writeJsonFile } from "../config/bootstrap.js";
-import { asRecord, describe, textOf } from "../../app/document.js";
+import { asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
 import { ownGenerationProblem, stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
@@ -267,12 +267,15 @@ function reportUnknownFields(
       .filter((key): key is string => key !== undefined),
   ]);
   const keys = Object.keys(raw).filter((key) => !known.has(key));
-  const previous = unknownSaid.get(file) ?? new Set<string>();
-  for (const key of keys) {
-    if (previous.has(key)) continue;
-    log.warn(`Cannot read ${key} of "${file}": unknown field, ignored`);
-  }
-  unknownSaid.set(file, new Set(keys));
+  unknownSaid.set(
+    file,
+    reportUnknownKeys(
+      keys,
+      unknownSaid.get(file),
+      (key) => key,
+      (key) => log.warn(`Cannot read ${key} of "${file}": unknown field, ignored`),
+    ),
+  );
 }
 
 function permissionsOf(value: unknown, where: string, log: Log): Permissions {

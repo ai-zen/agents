@@ -1,3 +1,4 @@
+import { imageSize } from "image-size";
 import { createHash } from "node:crypto";
 
 import { type AgentNS } from "@ai-zen/agents-core";
@@ -6,7 +7,6 @@ import type { App } from "../../app/App.js";
 import type { ConfigEndpoint } from "../config/Config.js";
 import { blocksOf } from "../session/updates.js";
 import { uploadFile } from "./filesApi.js";
-import { probeImageSize } from "./probe.js";
 import { type AssetRow } from "./records.js";
 
 export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids" | "log" | "fetch">;
@@ -171,4 +171,17 @@ export function assetIdsOf(content: readonly AgentNS.ContentBlock[]): string[] {
     if (block.type === "image") ids.add(block.assetId);
   }
   return [...ids];
+}
+
+function probeImageSize(bytes: Uint8Array): { width: number; height: number } | undefined {
+  try {
+    const size = imageSize(bytes);
+
+    const first = size.images?.[0] ?? size;
+    if (first.width === undefined || first.height === undefined) return undefined;
+    return { width: first.width, height: first.height };
+  } catch {
+
+    return undefined;
+  }
 }

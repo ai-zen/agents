@@ -1,4 +1,4 @@
-import { asArray, asRecord, textOf } from "../../app/document.js";
+import { asArray, asRecord, reportUnknownKeys, textOf } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { FactoryConfigDocument } from "../../app/seed.js";
 import { mergedEndpoints, mergedImageModels, mergedModels } from "../models/catalog.js";
@@ -117,18 +117,24 @@ export class Config {
     known: readonly string[],
     said: Set<string>,
   ): void {
-    for (const [at, raw] of rows.entries()) {
+    const items = rows.flatMap((raw, at) => {
       const id = textOf(raw.id);
-
-      if (id === undefined) continue;
-      for (const key of Object.keys(raw)) {
-        if (known.includes(key)) continue;
-        const cell = `${group}/${id}/${key}`;
-        said.add(cell);
-        if (this.unknownSaid.has(cell)) continue;
-        this.log.warn(`Cannot read ${group}[${at}].${key} of "${id}": unknown field, ignored`);
-      }
-    }
+      if (id === undefined) return [];
+      return Object.keys(raw)
+        .filter((key) => !known.includes(key))
+        .map((key) => ({ at, id, key, cell: `${group}/${id}/${key}` }));
+    });
+    const current = reportUnknownKeys(
+      items,
+      this.unknownSaid,
+      (item) => item.cell,
+      (item) => {
+        this.log.warn(
+          `Cannot read ${group}[${item.at}].${item.key} of "${item.id}": unknown field, ignored`,
+        );
+      },
+    );
+    for (const cell of current) said.add(cell);
   }
 
   get imageModels(): readonly ConfigImageModel[] {
