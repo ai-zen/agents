@@ -1,15 +1,7 @@
 #!/usr/bin/env node
 
-/**
- * 极简 MCP stdio 测试服务器。
- *
- * 通过 stdio 传输层实现 MCP 协议，暴露 greet 和 multiply 工具。
- * 用法：node mcp-servers/stdio-server.mjs
- */
-
 import { readFileSync } from "node:fs";
 
-// 使用 readline 从 stdin 读取 JSON-RPC 消息
 import readline from "node:readline";
 
 const rl = readline.createInterface({
@@ -23,7 +15,7 @@ rl.on("line", (line) => {
     const msg = JSON.parse(line);
     handleMessage(msg);
   } catch {
-    // 忽略解析失败
+
   }
 });
 

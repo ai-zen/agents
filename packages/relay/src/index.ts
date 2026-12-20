@@ -1,4 +1,3 @@
-/** `@ai-zen/agents-relay` 的入口：起一台中转、停它。命令行是 `cli.ts`。 */
 export { startRelay, type Relay, type RelayOptions } from "./Relay.js";
 export { Online, type HostSlot, type PendingAttach, type Retired } from "./Online.js";
 export {

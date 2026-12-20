@@ -1,18 +1,9 @@
-/** `async_timeout`：定时器，到点投一条消息回来。 */
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { numberArg, objectArg } from "../builtin-tools/args.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_TIMEOUT_TOOL } from "./names.js";
 
-/**
- * 两件事与 `async_exec` 同一口径：没有可投的会话就**抛**（这把工具不该出现在没有收件人的形状上），
- * `ms` 不成立就**回一句话**、定时器一格都不排（`ACCEPTANCE.md` 6.25）。
- *
- * `ms` 没有上界：`ms` 长到 `setTimeout` 吃不下时由模块分段排（`AsyncTasks.timer`），对外仍是一次定时。
- * 那一句描述里写着「没有上界」，模型才敢排一次跨天的等待 —— 描述里说「最多多少」而实现能吃更长，
- * 模型就会去拆成几十次短等待，把一件一次能说完的事变成一串轮询。
- */
 export class AsyncTimeoutTool implements Tool {
   readonly name = ASYNC_TIMEOUT_TOOL;
   readonly description =
@@ -32,7 +23,7 @@ export class AsyncTimeoutTool implements Tool {
     required: ["ms"],
     additionalProperties: false,
   };
-  /** 与 `async_exec` 同一格：没装后台任务这一模块，这把工具不进候选 */
+
   readonly requires = "tasks";
 
   constructor(private readonly tasks: AsyncTasks) {}

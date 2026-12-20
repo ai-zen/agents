@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { Online } from "./Online.js";
 
-/** 这一份只验记账：socket 用空壳顶，`Online` 只拿它们当身份（从不碰开关） */
 function socket(name: string): WebSocket {
   return { name } as unknown as WebSocket;
 }
@@ -29,7 +28,6 @@ describe("中转的内存在线表", () => {
     expect(online.hostCount).toBe(1);
     expect(online.pendingCount).toBe(0);
 
-    // 旧控制连接迟到的 close：epoch 对不上，什么都不做（也不误收新登记那一批）
     expect(online.unregister("host-a", first.slot.epoch)).toBeUndefined();
     expect(online.hostCount).toBe(1);
   });
@@ -45,12 +43,10 @@ describe("中转的内存在线表", () => {
       expiresAt: 0,
     });
 
-    // 控制连接断了：那一格跟着被清掉
     const retired = online.unregister("host-b", slot.epoch);
     expect(retired?.pending).toHaveLength(1);
     expect(online.takePending("attach-1-0000000000")).toBeUndefined();
 
-    // 换过 epoch 的待配对：认领不上
     const again = online.register("host-b", socket("control-2")).slot;
     online.addPending({
       attachId: "attach-2-0000000000",

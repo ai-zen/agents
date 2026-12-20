@@ -26,11 +26,11 @@ describe("中转控制报文", () => {
       type: "attach",
       attachId: "0123456789abcdefghijk",
     });
-    // hostId 不合法（空串 / 带斜杠 / 太长）
+
     expect(parseControlMessage({ type: "hello", hostId: "", hostVersion: "1" })).toBeUndefined();
     expect(parseControlMessage({ type: "hello", hostId: "a/b", hostVersion: "1" })).toBeUndefined();
     expect(parseControlMessage({ type: "hello", hostId: "a".repeat(65), hostVersion: "1" })).toBeUndefined();
-    // 未知 type、attachId 太短、根本不是对象
+
     expect(parseControlMessage({ type: "bye" })).toBeUndefined();
     expect(parseControlMessage({ type: "attach", attachId: "short" })).toBeUndefined();
     expect(parseControlMessage("hello")).toBeUndefined();

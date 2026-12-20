@@ -1,15 +1,3 @@
-/**
- * 搜索域那一格（`app.search`）的两条读。
- *
- * 三条判据各自盯一个具体错法：
- *
- * 1. **空关键词一个字都不查**：`LIKE '%%'` 会把全库带回来，空串进 FTS 是一条语法错误。这一条是搬进
- *    域里的（原来在过程那一侧），所以对 `app.search.*` 的直接调用方也成立 —— 用例打的就是那一格，
- *    不是过程；
- * 2. **`scope` 原样递给存储**：`{sessionId}` / `{workspaceId}` / 不给（全库）三档在域里一个字都不
- *    改写。改写的错法是「顺手补一个默认范围」，那会让一段会话里的搜索变成全库搜索；
- * 3. **会话那一条交回行**：过线那三格由过程折叠（`app.rows.claims`），域这一格不许自己折一遍。
- */
 import { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it } from "vitest";
 
@@ -17,7 +5,6 @@ import type { SessionRow } from "../session/records.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { Search } from "./Search.js";
 
-/** 一段会话：`ext` 是空的（这一份不装任何认领行扩展格的模块） */
 function sessionRow(id: string, name: string, workspaceId: string, createdAt: number): SessionRow {
   return {
     id,
@@ -38,7 +25,6 @@ function sessionRow(id: string, name: string, workspaceId: string, createdAt: nu
 const FIRST = sessionRow("s-first", "配色那一摊", "ws-one", 1_700_000_000_000);
 const SECOND = sessionRow("s-second", "另一段", "ws-two", 1_700_000_000_100);
 
-/** 两段会话、各一条带同一个词的消息：一条在 `ws-one`、一条在 `ws-two` */
 function storeWithRows(): MemoryStore {
   const store = new MemoryStore();
   store.sessions.put(FIRST);
@@ -96,7 +82,7 @@ describe("app.search：搜消息、搜会话", () => {
 
     const rows = search.sessions("配色", { limit: 10 });
     expect(rows.map((row) => row.id)).toEqual([FIRST.id]);
-    // 行上只有核心格：认领行扩展格的那三格要抬到顶格是过程那一侧的事（`sessionWireRowOf`）
+
     expect(Object.hasOwn(rows[0] ?? {}, "autoHandoff")).toBe(false);
   });
 });

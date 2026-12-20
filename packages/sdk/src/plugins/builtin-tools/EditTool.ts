@@ -1,4 +1,3 @@
-/** `edit`：单点替换（或全部替换）。 */
 import { readFile, writeFile } from "node:fs/promises";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
@@ -8,13 +7,6 @@ import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 import { countOccurrences, replaceText } from "./textEdit.js";
 
-/**
- * 一次只换一处（`isReplaceAll` 才换全部）：模型说的「改掉这一句」指的是一处，
- * 把全库里同名的每一处都改掉，它下一步就会在一份自己没预期的文件上工作。
- *
- * 同一个文件不许在一句回话里并发改两次：每一次调用都是「读回来 → 改 → 写回去」，后写的那一笔
- * 把先写的那一笔盖掉，那几行改动就丢了，而两次调用都回了 `success`。
- */
 export class EditTool implements Tool {
   readonly name = "edit";
   readonly description =
@@ -52,7 +44,6 @@ export class EditTool implements Tool {
     try {
       const content = await readFile(filePath, "utf-8");
 
-      // 空串会匹配每一个位置，那不是一次编辑
       if (oldText === "") {
         return JSON.stringify({
           result: "oldText must not be empty",

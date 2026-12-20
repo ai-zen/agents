@@ -1,23 +1,3 @@
-/**
- * MCP elicitation 的四条：服务器在一次调用中途反过来问人，表挂在哪一段会话下、答案怎么折回去、
- * 「没有能填表的人」怎么与「用户明确拒绝」分开。
- *
- * 四条各判一件事，都是「写错了不会有人发现」的那一种：
- *
- * 1. **一次真调用中途来的那张表**。真子进程、真协议、真会话：服务器发 `elicitation/create`，那段会话
- *    上挂出宿主那一张表（七种字段各一格），用户答「接受」，服务器收到的就是那几格内容。表没挂到会话
- *    上、或者转换丢了一格，这条红。
- * 2. **用户明确拒绝**。服务器收到的是 `decline`，不是 `cancel` —— 两者在服务器那一侧是两句不同的
- *    话（`decline`：别问了；`cancel`：这次没问成）。
- * 3. **一次性那条路（`runtime.agent.runOnce`）**。那条路上没有会话、也没有能填表的人，服务器收到的
- *    必须是 `cancel`，而且一张表都不许挂出来（PRD 4.5「一次性调用不挂表单」、3.3 补记「没有能填表
- *    的人时一律回取消」）。替用户答一个「接受」或者一直挂着等人，这条红。
- * 4. **会话没了，表跟着没**。会话被删之后等在那张表上的那一句解出「没人答」，服务器收到 `cancel`：
- *    题不持久化，也没有「过期」这一格。
- *
- * 台面是真的：真 `App`、真 `Sessions`、真子进程（`test/fixtures/` 那一台）；替身只有一处 —— 第 3 条
- * 那台进程内的模型，它这一趟的任务就是叫一把 `call_mcp_tool`，叫完把工具结果念回来。
- */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -52,11 +32,8 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 
 const NAME = "legacy";
 
-/** 那台夹具服务器的工具名与它要问的那张表（与 `test/fixtures/official-legacy-elicit-server.mjs` 同一份） */
-/** 夹具上那把要问人的工具（`test/fixtures/official-legacy-elicit-server.mjs` 的同一把） */
 const DEPLOY = "deploy";
 
-/** 那七格的值：夹具里那张表问的就是这几格（顺序与夹具那份 `requestedSchema` 一致） */
 const ANSWER = {
   confirm: true,
   note: "ship it",
@@ -67,7 +44,6 @@ const ANSWER = {
   ratio: 0.5,
 };
 
-/** 用例登记的那一族：`resolveModel` 按名字查表造模型 */
 const ELICIT_FAMILY = "test-elicit";
 
 const ELICIT_CONFIG = {
@@ -76,11 +52,9 @@ const ELICIT_CONFIG = {
   models: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
 };
 
-/** 一份台面：临时数据根、真 `App`、一段写好的定义（会话要唤得起来就得有它） */
 const opened: { readonly root: string; readonly app: App; readonly mcp: Mcp; readonly cwd: string }[] =
   [];
 
-/** 那几段只建会话、不跑一轮的用例用的模型：一次都不被调到（见 {@link testbed}） */
 let idleModel: Model | undefined;
 
 afterEach(async () => {
@@ -97,8 +71,7 @@ async function testbed(model?: Model): Promise<{
   readonly cwd: string;
   readonly paths: ReturnType<typeof pathsUnder>;
 }> {
-  // 建会话那一手要先解析模型（`Sessions.create`）：这一族每一条用例都登记，否则那两段不跑模型的
-  // 用例会因为「模型族认不得」而在建行那一步抛
+
   const used = model ?? (idleModel ??= new DeployOnceModel());
   MODEL_FAMILIES[ELICIT_FAMILY] = function () {
     return used;
@@ -131,7 +104,7 @@ async function testbed(model?: Model): Promise<{
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    // 偏好那几格住在 `settings.json`（`TRD.md` §18.3）：全局默认模型与工具输出上限是设置
+
     settings: {
       read: async () => JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }),
       write: async () => {},
@@ -144,7 +117,7 @@ async function testbed(model?: Model): Promise<{
   for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
     app.install(plugin);
   }
-  // 不调 `App.start()`：那一趟会顺着出厂清单把上面那份定义重写一遍（`ensureDefaultAgent`）
+
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
@@ -154,7 +127,6 @@ async function testbed(model?: Model): Promise<{
   return { app, mcp: service, cwd, paths };
 }
 
-/** 把盘上那一条写进 `mcp.json` 并连上：四条用例起的都是同一台夹具，配置各一份 */
 async function connected(
   tag: string,
   model?: Model,
@@ -173,7 +145,6 @@ async function connected(
   return { app: bed.app, cwd: bed.cwd, paths: bed.paths };
 }
 
-/** 建一段会话并把它叫起来：建行、唤醒各一条口（与客户端走的那两条是同一对） */
 async function wokenSession(app: App, cwd: string): Promise<string> {
   const workspace = app.workspaces.ensure(cwd);
   const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
@@ -181,7 +152,6 @@ async function wokenSession(app: App, cwd: string): Promise<string> {
   return row.id;
 }
 
-/** 服务器那边回的那句正文里 `content=` 之后的那份 JSON */
 function contentOf(text: string): unknown {
   const at = text.indexOf("content=");
   if (at < 0) throw new Error(`服务器回的那句里没有内容：${text}`);
@@ -198,12 +168,11 @@ describe("服务器在一次调用中途要人填一张表", () => {
       toolContext({ cwd, sessionId }),
     );
 
-    // 题落在这一段会话下（不是全库、不是别的会话），问的就是服务器那一句
     await until(() => app.forms.list(sessionId).length === 1, "这一段会话上挂出一张表");
     const [form] = app.forms.list(sessionId);
     if (form === undefined) throw new Error("表没挂上来");
     expect(form.message).toBe("deploy to staging?");
-    // 七种字段各一格：文本、邮箱、单选、多选、数字、整数、布尔（夹具那份 `requestedSchema`）
+
     expect(form.requestedSchema).toEqual({
       type: "object",
       required: ["confirm"],
@@ -229,11 +198,10 @@ describe("服务器在一次调用中途要人填一张表", () => {
 
     app.forms.answer(form.id, { action: "accept", content: ANSWER });
 
-    // 这一次调用的结果就是那张表折回去的答复：服务器把它念了回来
     const result = String(await calling);
     expect(result.startsWith("action=accept")).toBe(true);
     expect(contentOf(result)).toEqual(ANSWER);
-    // 答完这一张就走了：这一段上不再有挂着的表
+
     expect(app.forms.list(sessionId)).toEqual([]);
   }, 30_000);
 
@@ -264,11 +232,10 @@ describe("服务器在一次调用中途要人填一张表", () => {
 
     const run = await runOneShot(app, { cwd, agentId: "default", content: "deploy it" });
 
-    // 模型这一趟收到的工具结果：服务器收到的是「取消」—— 没有人能做决定，不是有人说了不
     const tool = run.messages.find((message) => message.role === "tool");
     if (tool === undefined) throw new Error("这一趟没有工具结果：模型那一句没叫上 call_mcp_tool");
     expect(String(tool.content)).toBe("action=cancel");
-    // 而且一张表都没挂出来：那条路上没有能填表的人，不挂表、也不替用户选一个答案
+
     expect(forms).toEqual([]);
   }, 30_000);
 
@@ -282,7 +249,6 @@ describe("服务器在一次调用中途要人填一张表", () => {
     );
     await until(() => app.forms.list(sessionId).length === 1, "这一段会话上挂出一张表");
 
-    // 会话没了：题跟着没（`form/registry.ts` 的 `forget`），等在那张表上的那一句解出 `undefined`
     await app.sessions.delete(sessionId);
     expect(app.forms.list(sessionId)).toEqual([]);
 
@@ -290,10 +256,6 @@ describe("服务器在一次调用中途要人填一张表", () => {
   }, 30_000);
 });
 
-/**
- * 一次性那条路上那台进程内的模型：这一趟只做一件事 —— 叫一把 `call_mcp_tool` 去调那台服务器的
- * `deploy`，然后把工具结果原样念回来。它不连网，所以「服务器收到了什么」是它手里那条工具结果。
- */
 class DeployOnceModel extends Model<{ onopen?: () => void }> {
   readonly id = "elicit-once";
   readonly declaration: ModelDeclaration = { input: ["text"], tools: true };

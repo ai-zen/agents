@@ -1,10 +1,17 @@
-/**
- * 本包的版本号。
- *
- * 写成常量而不是运行期读 `package.json`：这个包会被打进客户端与宿主的产物里（CLI 的内联、
- * 桌面的 asar），那些位置没有本包的 `package.json` 可读。常量跟着构建走，什么时候都读得到。
- *
- * 与 `package.json` 的一致性由同目录的 `version.test.ts` 钉着（读的是本包的 `package.json`）：
- * 两边对不上就是一个红了的用例，而不是出网自称悄悄停在旧数上。
- */
-export const CORE_VERSION = "5.0.0-alpha.9";
+import { readFileSync } from "node:fs";
+
+declare const __CORE_VERSION__: string | undefined;
+
+// 版本只在 package.json 里定义；打包时由 define 注入 __CORE_VERSION__，直接跑 dist 时读包自己的 package.json。
+function ownVersion(): string {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    version?: unknown;
+  };
+  if (typeof pkg.version !== "string" || pkg.version.length === 0) {
+    throw new Error("读不出本包的版本：package.json 没有 version");
+  }
+  return pkg.version;
+}
+
+export const CORE_VERSION: string =
+  typeof __CORE_VERSION__ === "string" ? __CORE_VERSION__ : ownVersion();

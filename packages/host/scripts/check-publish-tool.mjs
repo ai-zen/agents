@@ -1,10 +1,5 @@
 #!/usr/bin/env node
 
-/**
- * 检查发布工具是否为 pnpm
- * 防止误用 npm publish 导致 workspace:* 协议未被替换的问题
- */
-
 const execPath = process.env.npm_execpath || "";
 const userAgent = process.env.npm_config_user_agent || "";
 

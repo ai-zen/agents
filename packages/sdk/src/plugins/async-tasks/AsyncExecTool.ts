@@ -1,4 +1,3 @@
-/** `async_exec`：起一条命令就跑，结果将来投回这一段会话。 */
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { objectArg, positiveArg, stringArg } from "../builtin-tools/args.js";
@@ -6,22 +5,6 @@ import { resolveIn } from "../builtin-tools/resolve.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_EXEC_TOOL } from "./names.js";
 
-/**
- * 三格参数照旧版写（`required` 三项、两格可 `null`）：`null` 是「没给」，不是「给了个空」。
- *
- * 工具是**无状态单例**（`TRD.md` §8）：目录从 `ToolCallContext` 取，依赖从根取 —— 这里手上那一格是
- * 模块服务本身（`app.tasks`），不是它替这一层算好的结果。
- *
- * 两个当场拒（`ACCEPTANCE.md` 6.24）：
- * - 没有可投的会话（上下文里没有 `sessionId`）：**抛**。这不是模型填错了什么，而是这把工具出现在了一个
- *   没有收件人的形状上 —— 一次性执行体的调用栈等不到这条结果（装配那一侧已经把它们摘掉了，
- *   `workspace/Assembly.ts` 的 `ONE_SHOT_EXCLUDED`）；
- * - `timeout` 给了却不是正数：**回一句话**，命令一条都不起。参数给法不对是模型能自己改的事，
- *   回一句话它才改得动（`builtin/args.ts` 的头一段）。
- *
- * 描述里那两句「不要等、不要轮询」是这一格的事实：结果只有一条路回来（内核把那条消息投回这一段
- * 会话），而模型手上没有「查一下它跑到哪儿了」的入口 —— 轮询只能靠隔一会儿再读历史，那是白花的往返。
- */
 export class AsyncExecTool implements Tool {
   readonly name = ASYNC_EXEC_TOOL;
   readonly description =
@@ -50,7 +33,7 @@ export class AsyncExecTool implements Tool {
     required: ["command", "cwd", "timeout"],
     additionalProperties: false,
   };
-  /** 这一格由根上说了算：没装后台任务这一模块（`app.tasks` 不在），两把工具不进候选 */
+
   readonly requires = "tasks";
 
   constructor(private readonly tasks: AsyncTasks) {}
@@ -61,7 +44,6 @@ export class AsyncExecTool implements Tool {
     const command = stringArg(args, "command");
     if (command === undefined) return `${ASYNC_EXEC_TOOL} expects "command" to be a string`;
 
-    // 严格模式下的「可选」是「必填但可以是 null」：`null` 与缺格都是「没给」
     const given = args.timeout;
     const timeout =
       given === null || given === undefined ? undefined : positiveArg(args, "timeout");

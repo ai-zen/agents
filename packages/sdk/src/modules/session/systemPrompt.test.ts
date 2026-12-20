@@ -1,20 +1,3 @@
-/**
- * 会话域那一格 `systemPrompt`（仓主 2026-12-17 裁的那一条：模型支持把 system 追加在尾部就收，否则不收）。
- *
- * 这一格**不在过程表上**（`session.create` / `session.resume` 的入参里没有它）：它是 ACP 那一层要用
- * 的，挂在 `Sessions.createIn` / `Sessions.resume` 这两个方法上，两个出口调的是同一份。
- *
- * 三件事钉在这里：
- * - 把 system 提到请求体顶层去的那一面（messages）**建不出**带 `systemPrompt` 的会话，而且库里一行
- *   都不留 —— 协议原话是「MUST return an error instead of creating the session」，数 `session.list`；
- * - 位置保得住的两族（chat 面与 responses 面）在历史**尾部**多出一条 `role: "system"`，排在定义那几条
- *   提示词与用户级记忆那一条之后；
- * - `session.resume` 带同一段正文什么都不做（历史长度不动），不同正文追加在尾部，提走 system 的那一面
- *   照样拒。
- *
- * 台面是一台真 `App`（内存库、真定义文件、真过程表）：这一笔判的正是「哪一台模型」与「库里那几行」，
- * 两样都得是真的。只有出网没有那一步 —— 端点指着一个没人听的地址，这几条用例一句都不投。
- */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -25,12 +8,10 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
 
-/** 三个面各一台：模型名就是这一条用例看得见的那一格（拒的那一句里带的就是它） */
 const CHAT = "chat-face";
 const RESPONSES = "responses-face";
 const MESSAGES = "messages-face";
 
-/** 一份配置：一条端点 + 三个面各一台模型 */
 const CONFIG = {
   version: 2,
   endpoints: [{ id: "face", baseUrl: "http://127.0.0.1:1/v1", apiKey: "system-prompt-test" }],
@@ -41,20 +22,16 @@ const CONFIG = {
   ],
 };
 
-/** 定义里那一条提示词：建一段会话时它落在历史最前面 */
 const DEFINITION_PROMPT = "You are the system prompt testbed assistant.";
 
-/** 这一次要追加的那一段 */
 const PROMPT = "Always answer in one short sentence.";
 
-/** 这一份用例起过的那几台宿主：`afterEach` 把它们的临时数据根删掉 */
 const opened: { readonly root: string }[] = [];
 
 afterEach(async () => {
   for (const one of opened.splice(0)) await rm(one.root, { recursive: true, force: true });
 });
 
-/** 这几条用例从历史那几行里读的三格：角色、正文、`hidden` */
 interface HistoryRow {
   readonly role?: string;
   readonly content?: unknown;
@@ -64,24 +41,18 @@ interface HistoryRow {
 interface Bench {
   readonly app: App;
   readonly workspaceId: string;
-  /** 历史里那一条用户级记忆的正文（它排在客户端那一条之前，这条用例靠它认次序） */
+
   readonly memoryFile: string;
-  /** 建一段会话；`systemPrompt` 那一格给不给由调用方定（`undefined` 就是不写这一格） */
+
   create(systemPrompt?: string): Promise<string>;
-  /** 这一段此刻的历史（有活物读内存那一份，没有活物读库 —— 两条都走同一条过程） */
+
   historyOf(sessionId: string): Promise<readonly HistoryRow[]>;
-  /** 接上一段：`systemPrompt` 那一格给不给由调用方定 */
+
   resume(sessionId: string, systemPrompt?: string): Promise<void>;
-  /** 库里一共有几段会话（数 `Sessions.listViews`） */
+
   count(): Promise<number>;
 }
 
-/**
- * 起一台真宿主，全局默认模型指着这一台（建会话走三级解析的第三级）。
- *
- * 定义文件要真的写在盘上：`session.resume` 叫醒那一步会现读一条定义（`Sessions.bootstrap`），读不到
- * 就按「定义不在」处置 —— 那一段的权限会变成 `DENY_ALL`，而这几条用例要的是一段正常的会话。
- */
 async function hostFor(defaultModel: string): Promise<Bench> {
   const root = await tempDir("agents-system-prompt-");
   opened.push({ root });
@@ -108,14 +79,14 @@ async function hostFor(defaultModel: string): Promise<Bench> {
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    // 全局默认模型那一格住在设置里（`TRD.md` §18.3）：三级解析的第三级读的就是它
+
     settings: { read: async () => JSON.stringify({ defaultModel }), write: async () => {} },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   });
   seedCatalog(app, CONFIG);
-  // 不调 `App.start()`：那一趟会顺着出厂清单把上面那份定义重写一遍
+
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
@@ -152,7 +123,6 @@ describe("Sessions.createIn 的 systemPrompt", () => {
 
     await expect(bench.create(PROMPT)).rejects.toMatchObject({ category: "invalid-params" });
 
-    // 建行那一格排在这道门之后：拒了之后库里一段都没有
     expect(await bench.count()).toBe(0);
   });
 
@@ -169,9 +139,9 @@ describe("Sessions.createIn 的 systemPrompt", () => {
     const messages = await bench.historyOf(sessionId);
 
     expect(messages.at(-1)).toMatchObject({ role: "system", content: PROMPT });
-    // 它是宿主代客户端落的一条，不是谁说的话：界面上不画（与用户级记忆那一条同一个口径）
+
     expect(messages.at(-1)?.hidden).toBe(true);
-    // 次序：定义里那一条在前，用户级记忆那一条在它前面，客户端这一段在尾部
+
     expect(messages[0]).toMatchObject({ role: "system", content: DEFINITION_PROMPT });
     expect(String(messages.at(-2)?.content)).toContain(bench.memoryFile);
   });
@@ -218,7 +188,7 @@ describe("Sessions.resume 的 systemPrompt", () => {
     const after = await bench.historyOf(sessionId);
     expect(after).toHaveLength(before.length + 1);
     expect(after.at(-1)).toMatchObject({ role: "system", content: "Answer in two sentences." });
-    // 建会话那一条还在原处（不是被换掉的那一种改写）
+
     expect(after.filter((message) => message.content === PROMPT)).toHaveLength(1);
   });
 

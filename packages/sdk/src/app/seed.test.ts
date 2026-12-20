@@ -1,15 +1,3 @@
-/**
- * 出厂清单那一格依赖的用例：**交进来的那一份**是唯一来源（`TRD.md §12`）。
- *
- * 两条判据，各盯着一个具体的错法：
- *
- * 1. **不交就报**：`AppDeps.seed` 缺一格时，根根本造不出来 —— 不许内置一份「空出厂」顶上。这一条
- *    用 JS 调用方那条路（脚本、别人装配的根）验，因为 TS 那一侧由类型挡，验不到真的会不会兜底。
- * 2. **谁也不许就地改**：`factoryDocuments()` 交出来的是深拷贝，两个 `App` 各改各的。
- *
- * 用例自己写一份最小的出厂清单（`test/mcp.ts` 的 `testSeed`）：这一份不该依赖产品那几百行，否则产品
- * 清单里多一条模型就能让这里红或绿，而这一条用例判的不是「这一版出厂带哪几条模型」。
- */
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +11,6 @@ import { MemoryStore } from "../store/MemoryStore.js";
 import { testSeed } from "../../test/bed.js";
 import { App } from "./App.js";
 
-/** 一份能造根的 deps：只有 `paths` 落在临时目录里，库与字节都在内存 */
 async function deps() {
   const root = await mkdtemp(join(tmpdir(), "agents-seed-"));
   return {
@@ -61,8 +48,6 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
     const first = factoryDocuments();
     const second = factoryDocuments();
 
-    // 深拷贝：改一份的另一份看不见（两个 `App` 各改各的）。要改的地方在类型上是只读的，这里绕开类型
-    // 再改 —— 那正是「调用方真动了它」这条用例要验的事
     const mutable = first.config as unknown as { endpoints: { id: string }[] };
     mutable.endpoints.push({ id: "added-by-a-test" });
     expect(second.config.endpoints.some((row) => row.id === "added-by-a-test")).toBe(false);
@@ -70,11 +55,9 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
       false,
     );
 
-    // 交出来的这一份本身是产品的整套出厂件：四条端点、34 条模型、4 条图片模型
     expect(second.config.endpoints.length).toBe(4);
     expect(second.config.models.length).toBe(34);
     expect(second.config.imageModels.length).toBe(4);
     expect(second.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 });
-

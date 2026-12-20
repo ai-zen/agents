@@ -1,16 +1,5 @@
 #!/usr/bin/env node
 
-/**
- * 极简 MCP SSE 测试服务器。
- *
- * 实现了 MCP 协议的基础初始化流程，暴露 echo 和 add 工具。
- *
- * 传输层：SSE（Server-Sent Events）。
- * - GET /sse → 建立 SSE 流
- * - POST /sse → 发送 JSON-RPC 请求，返回 JSON 响应（同步模式）
- *   同时通过 SSE 流推送响应（异步模式兼容）
- */
-
 import http from "node:http";
 
 const PORT = parseInt(process.env.PORT || "9876", 10);
@@ -23,7 +12,7 @@ function createServer() {
     const url = new URL(req.url, `http://${req.headers.host}`);
 
     if (url.pathname === "/sse") {
-      // GET → SSE 流
+
       if (req.method === "GET") {
         const sessionId = Math.random().toString(36).slice(2);
 
@@ -42,7 +31,6 @@ function createServer() {
         return;
       }
 
-      // POST → 处理 JSON-RPC 消息
       if (req.method === "POST") {
         handlePost(req, res);
         return;
@@ -53,7 +41,6 @@ function createServer() {
       return;
     }
 
-    // /message 端点（兼容旧版）
     if (url.pathname === "/message" && req.method === "POST") {
       handlePost(req, res);
       return;
@@ -78,12 +65,10 @@ function handlePost(req, res) {
       const msg = JSON.parse(body);
       const result = getResponse(msg);
 
-      // 通过 SSE 流推送响应
       if (session && result) {
         session.res.write(`data: ${JSON.stringify(result)}\n\n`);
       }
 
-      // HTTP 响应直接返回 JSON（客户端期望同步返回）
       if (result) {
         res.writeHead(200, {
           "Content-Type": "application/json",
@@ -91,7 +76,7 @@ function handlePost(req, res) {
         });
         res.end(JSON.stringify(result));
       } else {
-        // notification，无需响应
+
         res.writeHead(202, {
           "Access-Control-Allow-Origin": "*",
         });
@@ -107,7 +92,6 @@ function handlePost(req, res) {
 function getResponse(msg) {
   const { id, method, params } = msg;
 
-  // notifications 无响应
   if (id === undefined || id === null) return null;
 
   switch (method) {

@@ -1,13 +1,3 @@
-/**
- * `session/resume` 的 `replayFrom`：游标认哪几个、历史折成哪几片、重放期间扣住的实时片。
- *
- * 为什么这几件得钉住（协议 `ReplayComplete` / `ReplayFrom` / `ResumeSessionRequest` 那三段的原话）：
- * - 不认得的游标 MUST 拒 `-32602`，不许换一个顶上、也不许不重放就接上 —— 不拒的话对端以为历史
- *   到齐了，界面上一片空白，而这一侧一句失败都没给；
- * - `replayFrom` 不给或给 `null` 时 MUST NOT 发 `replay_complete`；
- * - 重放期间 MUST 把实时片扣住（不扣就与历史搅在一起，对端分不出哪一片是历史）。
- * 接线那几条（真的发了几片、次序、失败时不发收尾那一片）在 `forward.test.ts` 那一份台面上。
- */
 import { RequestError } from "@agentclientprotocol/sdk/experimental/v2";
 import { describe, expect, it } from "vitest";
 
@@ -17,7 +7,6 @@ import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from
 const bytesOf: AssetBytesOf = async (assetId) =>
   assetId === "asset-7" ? { mime: "image/png", base64: "iVBORw0KGgo=" } : undefined;
 
-/** 这一格本该被拒（入参不成立那一档），交回那条失败让人看句子 */
 function rejected(replayFrom: unknown): RequestError {
   try {
     replayCursorOf(replayFrom);
@@ -42,7 +31,7 @@ describe("replayFrom 那一格", () => {
   it("别的游标记不出「从哪儿起」：拒 -32602，句子里点得出那一个", () => {
     const custom = rejected({ type: "_cursor-3" });
     expect(custom.message).toContain("_cursor-3");
-    // 形状不对的同样拒：不拿一个默认游标顶上
+
     for (const other of [{}, { type: 42 }, "start", 7, [], { type: "end" }]) {
       rejected(other);
     }
@@ -159,7 +148,7 @@ describe("重放期间扣住的实时片", () => {
     expect(held.take("s1", { n: 1 })).toBe(true);
     expect(held.take("s1", { n: 2 })).toBe(true);
     expect(held.release("s1")).toEqual([{ n: 1 }, { n: 2 }]);
-    // 放行之后照旧直通
+
     expect(held.take("s1", { n: 3 })).toBe(false);
   });
 

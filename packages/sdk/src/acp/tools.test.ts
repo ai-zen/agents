@@ -1,26 +1,14 @@
-/**
- * 工具调用那几片：状态四档的映射、一帧出多片的次序、同一 `toolCallId` 不许倒退。
- *
- * 为什么这三件得钉住（`TRD.md` §13 的「人会做错、且错了没人发现」）：
- * - 状态映射错一档，对端那张卡片就永远停在「正在跑」或者先画成「完成」；这一侧一句日志都不打；
- * - `tool_call_update` 是 patch 语义的 upsert，整条消息会被反复 upsert —— 重放一次 `pending` 就把
- *   已经跑完的调用退回未完成，而协议原话就写着 Agents do not move a tool call back to `pending`；
- * - 一帧出的几片换个次序，对端先拿到调用卡片、后拿到它挂在哪条消息上。
- */
 import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it } from "vitest";
 
 import { acpContentOf, acpFrameUpdatesOf, type AssetBytesOf } from "./dialect.js";
 import { acpToolCallUpdatesOf, ToolCallStates, type AcpToolCallUpdate } from "./tools.js";
 
-/** 假的那一格 `asset.get`：这几条用例手上只有一份字节（工具结果里那张图走的就是它） */
 const bytesOf: AssetBytesOf = async (assetId) =>
   assetId === "asset-7" ? { mime: "image/png", base64: "iVBORw0KGgo=" } : undefined;
 
-/** 工具结果那段正文怎么折：与消息正文同一条路（图会折成真正的 `ImageContent`） */
 const blocksOf = (message: AgentNS.Message) => acpContentOf(message, bytesOf);
 
-/** 一条 assistant 消息：它请求了这几个调用（`tool_calls` 的 `raw` 由用例逐格给） */
 function requested(toolCalls: unknown[]): Record<string, unknown> {
   return {
     sessionUpdate: "agent_message",
@@ -28,7 +16,6 @@ function requested(toolCalls: unknown[]): Record<string, unknown> {
   };
 }
 
-/** 一条 `role: "tool"` 的消息：某一次调用的回话 */
 function answered(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     sessionUpdate: "agent_message",
@@ -44,7 +31,6 @@ function answered(overrides: Record<string, unknown> = {}): Record<string, unkno
   };
 }
 
-/** 折出来的那几片里只要 `tool_call_update` 那几片 */
 async function callsOf(update: unknown): Promise<AcpToolCallUpdate[]> {
   return await acpToolCallUpdatesOf(update, blocksOf);
 }
@@ -72,7 +58,7 @@ describe("一条整消息折出来的工具调用", () => {
         status: "pending",
       },
     ]);
-    // 只发这几格：`title` / `kind` / `locations` / `rawInput` 一格都不该冒出来
+
     for (const call of folded) {
       expect(Object.keys(call).sort()).toEqual(["name", "sessionUpdate", "status", "toolCallId"]);
     }
@@ -154,7 +140,7 @@ describe("一条整消息折出来的工具调用", () => {
   });
 
   it("别的变体一片都不折：子代理那一片、正文片段、坏帧", async () => {
-    // 子代理那几片里的消息属于那次委派的分栏，不进主列表
+
     const subAgent = {
       sessionUpdate: "_subagent",
       toolCallId: "call-9",
@@ -226,7 +212,7 @@ describe("状态不许倒退（同一会话、同一 toolCallId）", () => {
 });
 
 describe("一帧折出来是几片、什么次序", () => {
-  /** 折出来那几片；`undefined`（这一帧不折）当成空数组，好逐片断言 */
+
   const fold = async (update: unknown) => (await acpFrameUpdatesOf(update, bytesOf)) ?? [];
 
   it("带工具调用的整消息：消息那一片在前，工具调用那几片在后、按 tool_calls 的次序", async () => {
@@ -262,8 +248,6 @@ describe("一帧折出来是几片、什么次序", () => {
       ),
     ).toEqual(["state_update"]);
 
-    // 一大半是「这一帧不折」（`acpFrameUpdatesOf` 交回 `undefined`，调用方原样转出去）；
-    // 那一片认不出的 `_notice`（没有 `notice` 那一格）也是不折 —— 折得出来的那两片见 `dialect.test.ts`
     const untouched: unknown[] = [
       { sessionUpdate: "agent_message_chunk", messageId: "m1", text: "嗯" },
       { sessionUpdate: "_notice", code: "x", message: "y" },

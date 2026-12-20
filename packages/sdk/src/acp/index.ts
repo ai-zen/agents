@@ -1,12 +1,3 @@
-/**
- * `@ai-zen/agents-sdk/acp` 的入口：stdio 上的 ACP 出口 —— 这台 App 的第二颗出口插件。
- *
- * `acpExit()` 是那颗插件（`app.acp` 是它挂上去的服务，每来一条连接就 `attach` 一次，`AcpExit.ts`）；
- * 线上那一道口子的两条过程在 `procedures.ts`（`acp.attach` / `acp.frame`），它们把一对 `AcpStdio`
- * 架到 ws 上（`Remote.ts`）；一条 ACP 连接里的方法映射与参数在 `agent.ts`，消息与更新方言的折算在
- * `dialect.ts`，分类 → ACP 的那七个码在 `failures.ts`，`prompt` 的内容块怎么折成那一条投递的
- * `content` 在 `promptText.ts`（整句全是文字时是一句话，夹了图是一组内容段）。
- */
 export { AcpExit, acpExit } from "./AcpExit.js";
 export type { AcpConnection, AcpStdio } from "./AcpExit.js";
 export type { AcpServices, Versions } from "./services.js";

@@ -1,14 +1,3 @@
-/**
- * 配置面：五层 `mcp.json` 怎么合成一份清单、谁赢、写坏的那一份怎么处置、写回动哪一格。
- *
- * 为什么值得钉住：这一域的所有下游（连接、清单、工具、任务桥）都从这一份清单出发，而它读的是
- * 五份人手改的文件。写错任何一格，表现都是「界面上少了几台服务器」或者「改了一条服务器没生效」——
- * 两种都不报错，也都在下一个动作里表现成别的问题。
- *
- * 五层的名字与次序按 `records.ts` 的 `MCP_LAYERS` 来（项目根 `.mcp.json` → 项目 `.ai-zen/mcp.json`
- * → 项目 `.agents/mcp.json` → 数据根 `mcp.json` → 用户主目录 `~/.agents/mcp.json`），路径用
- * `discover.ts` 的 `mcpFilePath` 拼 —— 与被测的那一段同一个函数，用例里不另写一张表。
- */
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,7 +9,6 @@ import { mcpFilePath } from "./discover.js";
 import { McpConfig } from "./McpConfig.js";
 import { pathsUnder, readJson, tempDir, writeJson, writeServers } from "../../../test/bed.js";
 
-/** 用例各开一个临时目录；`afterEach` 一个个删掉（不删的话每跑一次就在 /tmp 留几份配置） */
 const roots: string[] = [];
 
 afterEach(async () => {
@@ -31,13 +19,12 @@ interface Bench {
   readonly cwd: string;
   readonly paths: Paths;
   readonly mcp: McpConfig;
-  /** 这一份台面的日志格收进去的那几行（`McpConfig` 只记「文件坏了」这一类） */
+
   readonly lines: string[];
-  /** 某一层的文件路径：与 `McpConfig` 用的是同一个函数 */
+
   fileOf(layer: McpLayer): string;
 }
 
-/** 一份台面。这一域不需要 `App`：`McpConfig` 只吃 `paths` 一格 */
 async function bench(): Promise<Bench> {
   const root = await tempDir("agents-mcp-config-");
   roots.push(root);
@@ -53,13 +40,6 @@ async function bench(): Promise<Bench> {
   };
 }
 
-/**
- * 收进数组的日志格：坏文件在清单上的表现只是「少了几条」，那一句 `[mcp] ...` 是它唯一的去处 ——
- * 断言它才是断言「处置方式」：只看清单少了几条，分不出「文件坏了」与「文件里本来就没写」。
- *
- * 交的是 `AppDeps.log` 那一格的形状（`McpConfig` 从根上取的就是它），不是把 stderr 换掉：
- * 日志的去处本来就是装配方决定的那一格，用例换的是那一格。
- */
 function captureLog(): { lines: string[]; log: Log } {
   const lines: string[] = [];
   const push = (line: string): void => {
@@ -68,7 +48,6 @@ function captureLog(): { lines: string[]; log: Log } {
   return { lines, log: { warn: push, error: push } };
 }
 
-/** 盘上那份文件在不在：写回被拒时「一个字节都没写」要看到底有没有这份文件 */
 async function exists(file: string): Promise<boolean> {
   return await stat(file).then(
     () => true,
@@ -129,10 +108,8 @@ describe("McpConfig 读五层", () => {
       github: { command: "node", args: ["near"], disabled: true },
     });
 
-    // 停用不是删除：可连的那一份里没有它
     expect(await mcp.servers(cwd)).toEqual([]);
 
-    // 带层归属的那一份里它在，且停在近层 —— 重新启用要改的是这一层的文件
     const entries = await mcp.entries(cwd);
     expect(entries.map((entry) => entry.layer)).toEqual(["workspace"]);
     expect(entries[0]?.server).toEqual({
@@ -161,11 +138,10 @@ describe("McpConfig 读五层", () => {
       ["httpOne", "http"],
       ["sseOne", "sse"],
       ["httpTwo", "http"],
-      // 别名里的值不是那三个词时不作数，退回按 command 推
+
       ["wrongAlias", "stdio"],
     ]);
 
-    // 推不出来的那一条：不给它填一个最像的值，只留它写着的几格
     const entries = await mcp.entries(cwd);
     expect(entries.map((entry) => entry.server.id)).toContain("nothing");
     expect(entries.find((entry) => entry.server.id === "nothing")?.server).toEqual({
@@ -205,8 +181,7 @@ describe("McpConfig 读五层", () => {
 
   it("不是对象的那一条连名字都不占（远层同名照旧生效），而数组算对象：占住名字却给不出服务器", async () => {
     const { mcp, cwd, fileOf } = await bench();
-    // `stringy` 这一层给的是一个字符串：这一层等于没说过它，远层那份照旧生效
-    // `listy` 这一层给的是数组：算对象，占住名字，但推不出传输方式，于是它连不上、远层也上不来
+
     await writeJson(fileOf("workspace"), {
       mcpServers: { stringy: "node ./server.js", listy: [] },
     });
@@ -249,10 +224,9 @@ describe("McpConfig 写回一层", () => {
     const onDisk = await readJson(file);
     expect(onDisk["otherKey"]).toBe(1);
     expect(onDisk["mcpServers"]).toEqual({
-      // 这一层里别的那一条一个字节没动
+
       keep: { command: "keep-cmd" },
-      // 这一条：新给的 url 与标准键 type 进来了，文件里原有的 command / custom 留着；
-      // 不带 `disabled` 写一份正是「启用它」—— 那一格从文件里消失
+
       mine: { command: "node", custom: 7, url: "https://new.example/mcp", type: "http" },
     });
   });
@@ -287,7 +261,7 @@ describe("McpConfig 写回一层", () => {
       path: file,
       message: `MCP 配置「${file}」里没有名为「ghost」的服务器`,
     });
-    // 报失败的那一次不许动盘上的东西
+
     expect((await readJson(file))["mcpServers"]).toEqual({ keep: { command: "node" } });
   });
 
@@ -325,7 +299,7 @@ describe("McpConfig 写回一层", () => {
     if (saved.ok) throw new Error("读不出来的那一份不该写进去");
     expect(saved.reason).toBe("unreadable");
     expect(saved.path).toBe(file);
-    // 覆盖一份读不出来的文件等于把人的配置换成宿主自己造的这一份，所以句子要说清是这份文件
+
     expect(saved.message.startsWith(`解不开 MCP 配置「${file}」：`)).toBe(true);
     expect(await readFile(file, "utf-8")).toBe(original);
   });

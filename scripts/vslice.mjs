@@ -1,29 +1,3 @@
-/**
- * 纵切自验：起一台假模型端点与一台真宿主，走十一段 —— 空表、建会话、没唤醒就投递被拒、
- * 叫醒之后一段完整的流、同一段会话上再投一句的第二段流，关掉宿主再起一台看行还在不在原处，
- * 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条，
- * 关掉再打开：上一次说过的话与还没被取走的那几句都要回来，那几句自己接着跑，
- * 停与关：取消一轮、关掉一段会话，看订阅的收尾、列表上的死活与留在原处的历史，
- * 第十段看「这段会话用哪个模型」：换一份独立的数据根，三级解析落在行上，建不出来就不落行，
- * 第十一段看会话行的改写：改名、置顶、换模型，以及列表视图上那两格（在干什么、排着几条），
- * 第十二段看自动起名：第一轮答完之后名字自己换掉时刻串，用户改过的名字不再被碰，点名重起走一条过程，
- * 第十三段看撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删，正文回填给客户端，
- * 第十四段看删除级联：删一段会话之前先读代价，删会话与删项目连带把三条账划干净，磁盘一个字节不碰，
- * 第十五段看素材：看图落一份素材、代价上数得出来、引用归零才把字节删掉（别处还指着就不删），
- * 第十六段看状态那一格：一轮跑到一半时投一句，状态仍是「在跑」，新挂的订阅先报「在跑」，
- * 第十七段看两道闸：输出闸关着不取新活、输入闸关着不收新话，中断落在「输出闸关」上，
- * 第十八段看通知：写进去、落库（同一份数据根的第二台宿主读得到）、按会话清，会话级的那一条上流、
- * 全局的那几条不上流，
- * 第十九段看硬线：用量越过 guard 线的那一次请求根本不发出去（假端点 0 请求、历史里没有回话、
- * 一条 permanent 的会话内通知上流），把线改大之后同一段会话照常跑完，
- * 第二十段看队列里的一条投递：急缓两档都看得见（`session.inbox`）、急档先跑、`session.clearInbox`
- * 清得掉（活着与死着都清），重启之后那几行带着档位回来，
- * 第二十一段看会话控制那三处：思考档位只能落在那台模型声明的表里、换模型把旧档位清空、
- * 关闭之前那两个数（在跑没有、排队几条）从列表那一行读得到。
- *
- * 端口从宿主的 stderr 读，不猜时序；二十一段都过退出码 0，任何一条不过退出码 1，期望与实际都打出来。
- * 第四、五段只挂一条订阅：流跟着会话走，不跟着某一次订阅走 —— 第二句不重订，它还得在同一条流上出现。
- */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -50,22 +24,16 @@ import {
   skills,
   userTools,
 } from "../packages/sdk/dist/index.js";
-// 订阅那一条流不经过宿主：这一段要看的那一片只在这个进程里发生，走的是与 `session.update`
-// 同一条生成器与同一份帧校验
+
 import { sessionUpdateFrameSchema, sessionUpdates } from "../packages/sdk/dist/session/updates.js";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_ROOT = "/tmp/vslice-root";
 const PROJECT_DIR = resolve(DATA_ROOT, "proj");
-// 数据根下的每一个落点都从 `pathsFor` 取（`packages/sdk/src/host/paths.ts`）：这一代的落点全在
-// `<数据根>/v2/` 下，脚本不自己接那一层
+
 const DATA_PATHS = pathsFor(DATA_ROOT);
 const DATABASE_FILE = DATA_PATHS.databaseFile;
 
-/**
- * 这一次运行装哪些插件：与 `packages/host` 那一份清单同一组、同一序。
- * `App` 一个插件都不装（`TRD.md` §12：插件清单是产品决定），所以每一台宿主都得自己装。
- */
 const HOST_PLUGINS = [
   builtinTools,
   asyncTasks,
@@ -77,45 +45,44 @@ const HOST_PLUGINS = [
   guard,
 ];
 
-/** 第十段自己的一份数据根：它的配置与定义不能与前九段那份库混在一起 */
 const MODEL_ROOT = "/tmp/vslice-root-model";
 const MODEL_PATHS = pathsFor(MODEL_ROOT);
 const MODEL_AGENT_FILE = resolve(MODEL_PATHS.agentsDir, "agent-a.json");
-/** 第十段的两条模型：不同的 id 才看得出这一行走的是哪一级 */
+
 const MODEL_A = "vslice-model-a";
 const MODEL_B = "vslice-model-b";
-/** 第十一段自己的数据根：两条 modelName 不同的模型，换模型前后的请求体才分得出来 */
+
 const EDIT_ROOT = "/tmp/vslice-root-edit";
 const EDIT_PROJECT_DIR = resolve(EDIT_ROOT, "proj");
 const EDIT_PATHS = pathsFor(EDIT_ROOT);
 const EDIT_MODEL_A = "edit-model-a";
 const EDIT_MODEL_B = "edit-model-b";
-/** 两条模型出网时用的名字：与配置里的 id 不同，才能证明换的是执行体手里那一台 */
+
 const WIRE_A = "edit-a";
 const WIRE_B = "edit-b";
 const REPLY = "你好，这是第一句。";
-/** 第十二段自己的数据根与假端点：起名那几次请求要按序回不同的东西，共用一台会把队列搅乱 */
+
 const TITLE_ROOT = "/tmp/vslice-root-title";
 const TITLE_PROJECT_DIR = resolve(TITLE_ROOT, "proj");
 const TITLE_PATHS = pathsFor(TITLE_ROOT);
 const TITLE_MODEL = "title-model";
-/** 假端点回的三个标题：一个带引号与句末标点、一个带书名号、一个什么都当不成名字 */
+
 const TITLE_ANSWER_A = "“会话起名的第一版标题。”";
 const TITLE_NAME_A = "会话起名的第一版标题";
 const TITLE_ANSWER_B = "「第二个标题」";
 const TITLE_NAME_B = "第二个标题";
 const TITLE_ANSWER_BAD = "……";
-/** 第十三段自己的数据根：撤回要动库里那几行，与前面几段那份库分开放 */
+
 const REWIND_ROOT = "/tmp/vslice-root-rewind";
 const REWIND_PROJECT_DIR = resolve(REWIND_ROOT, "proj");
 const REWIND_PATHS = pathsFor(REWIND_ROOT);
 const REWIND_MODEL = "rewind-model";
-/** 第十四段自己的数据根：删项目要连带删它名下的会话，与前面几段那份库分开放 */
+
 const CASCADE_ROOT = "/tmp/vslice-root-cascade";
 const CASCADE_PROJECT_DIR = resolve(CASCADE_ROOT, "proj");
 const CASCADE_PATHS = pathsFor(CASCADE_ROOT);
 const CASCADE_MODEL = "cascade-model";
-/** 第十五段自己的数据根：素材与字节的回收，与前面几段那些库分开放 */
+
 const ASSET_ROOT = "/tmp/vslice-root-asset";
 const ASSET_PROJECT_DIR = resolve(ASSET_ROOT, "proj");
 const ASSET_PATHS = pathsFor(ASSET_ROOT);
@@ -123,74 +90,70 @@ const ASSET_AGENT_FILE = resolve(ASSET_PATHS.agentsDir, "asset-agent.json");
 const ASSET_AGENT_ID = "asset-agent";
 const ASSET_MODEL = "asset-model";
 const ASSET_PICTURE = resolve(ASSET_PROJECT_DIR, "picture.png");
-/** 1×1 的 PNG：形状合法、字节几十个，看图那一把认得出它的类型 */
+
 const ASSET_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
 );
-/** 第十六段自己的数据根：一轮卡在端点上时再投一句，看状态那一格给的是什么 */
+
 const STATE_ROOT = "/tmp/vslice-root-state";
 const STATE_PROJECT_DIR = resolve(STATE_ROOT, "proj");
 const STATE_PATHS = pathsFor(STATE_ROOT);
 const STATE_MODEL = "state-model";
-/** 第十八段自己的数据根：通知要跨一次宿主重启读回来，与前面几段那些库分开放 */
+
 const NOTICE_ROOT = "/tmp/vslice-root-notice";
 const NOTICE_PROJECT_DIR = resolve(NOTICE_ROOT, "proj");
 const NOTICE_PATHS = pathsFor(NOTICE_ROOT);
 const NOTICE_DATABASE_FILE = NOTICE_PATHS.databaseFile;
 const NOTICE_MODEL = "notice-model";
-/** 第十九段自己的数据根：硬线要在真宿主里拦一次，与前面几段那些库分开放 */
+
 const GUARD_ROOT = "/tmp/vslice-root-guard";
 const GUARD_PROJECT_DIR = resolve(GUARD_ROOT, "proj");
 const GUARD_PATHS = pathsFor(GUARD_ROOT);
 const GUARD_AGENT_FILE = resolve(GUARD_PATHS.agentsDir, "guarded-agent.json");
 const GUARD_AGENT_ID = "guarded-agent";
 const GUARD_MODEL = "guard-model";
-/** 第二十段自己的数据根：队列的账要跨重启读回来 */
+
 const INBOX_ROOT = "/tmp/vslice-root-inbox";
 const INBOX_PROJECT_DIR = resolve(INBOX_ROOT, "proj");
 const INBOX_PATHS = pathsFor(INBOX_ROOT);
 const INBOX_MODEL = "inbox-model";
-/** 第二十一段自己的数据根：一条声明了档位表的模型，与一条一条都没声明的 */
+
 const LEVELS_ROOT = "/tmp/vslice-root-levels";
 const LEVELS_PROJECT_DIR = resolve(LEVELS_ROOT, "proj");
 const LEVELS_PATHS = pathsFor(LEVELS_ROOT);
 const LEVELS_MODEL = "levels-model";
 const PLAIN_MODEL = "plain-model";
-/** 那条模型声明的三档：合法值报一个，非法值拿一个它没有的 */
+
 const LEVELS = ["off", "low", "high"];
-/** 第二十二段自己的数据根：一条带工具调用、推理与用量的回话，与前面几段那些库分开放 */
+
 const WHOLE_ROOT = "/tmp/vslice-root-whole";
 const WHOLE_PROJECT_DIR = resolve(WHOLE_ROOT, "proj");
 const WHOLE_PATHS = pathsFor(WHOLE_ROOT);
 const WHOLE_MODEL = "whole-model";
-/** 剧本里那条工具调用：名字取得刻意不存在，未知工具也会落一条 `role: "tool"` 的结果 */
+
 const CALL_ID = "whole-call-1";
 const CALL_NAME = "whole_probe";
 const CALL_ARGUMENTS = { path: "note.txt" };
-/** 剧本里那段推理：几片拼起来要能逐字比 */
+
 const THOUGHT = "先看一眼那个文件，再决定说什么。";
-/**
- * 第二十三段那次交接（`mode: "summary"`）写出来的那份文档：摘要那一档的正文由模型直接交回，宿主按
- * 字节数复核（`MIN_HANDOFF_BYTES` 是 400），所以剧本兜底那一句要够长 —— 它同时是这段会话此后每一轮
- * 的兜底回话，正文长一点对别的判据没有影响。
- */
+
 const HANDOFF_DOC =
   "# 交接文档\n\n上一代把活干到一半，账都在这里：改过哪些文件、还剩哪几步。\n".repeat(12);
-/** 假端点缺省用量：与 `scripts/fake.mjs` 的 `DEFAULT_USAGE` 同一个数 */
+
 const DEFAULT_TOTAL_TOKENS = 28;
-/** 定义上那条线：假端点回的用量是 21，这条线压到 10 就撞；改大之后同一段会话照常跑 */
+
 const GUARD_LINE = 10;
 const GUARD_LINE_RAISED = 1_000_000;
-/** 项目目录里那个文件：删项目不许把它删掉 */
+
 const CASCADE_KEPT_FILE = resolve(CASCADE_PROJECT_DIR, "note.txt");
-/** 一段之内等一个外部事件的时限：超时按不过处理，脚本因此不会挂在这里 */
+
 const STEP_TIMEOUT_MS = 20000;
-/** 等一片新更新时的探询间隔 */
+
 const POLL_MS = 20;
 
 const failures = [];
-/** 收尾时要放掉的东西：订阅、连接、进程、端点 */
+
 const stops = [];
 
 function check(name, ok, want, got) {
@@ -210,7 +173,6 @@ function sleep(ms) {
   return new Promise((resolveLater) => setTimeout(resolveLater, ms));
 }
 
-/** 这一条该失败：交回错误，没失败交回 undefined */
 async function failureOf(call) {
   try {
     await call();
@@ -220,18 +182,6 @@ async function failureOf(call) {
   }
 }
 
-/**
- * 起宿主并等它报出地址。地址那一行是它自己写出来的，脚本按那一行取端口。
- * 数据根与模型两样都由参数给：第十段要用另一份数据根，其中一台宿主刻意不接假端点。
- */
-/**
- * 主数据根的现场：宿主不再有「环境变量里那台模型」的兜底（`TRD.md §3.2` 删了 `AppDeps.model`），
- * 所以一台宿主解析得出模型的前提是**库里真的有那条端点与模型、设置里真的指着它**。
- *
- * 不写 `defaultAgent`：出厂播种会把它建出来。`autoTitle: false` 是这一段的现场：自动起名要单独发一次
- * 请求（`session/title.ts`），那会打乱「两句各跑一轮」那几段的请求计数 —— 命名本身由第十二段用自己
- * 那份现场单独验。
- */
 function seedHostConfig(baseUrl) {
   writeCatalog(DATA_ROOT, {
     endpoint: {
@@ -257,7 +207,7 @@ function seedHostConfig(baseUrl) {
 
 function startHost(baseUrl, dataRoot = DATA_ROOT) {
   const env = { ...process.env };
-  // 继承来的那两格先删掉：留着它，上一条命令跑过一次之后这台宿主就多了一台不该用的模型
+
   delete env.FAKE_LLM_URL;
   delete env.FAKE_LLM_KEY;
   if (baseUrl !== undefined) {
@@ -304,41 +254,22 @@ function startHost(baseUrl, dataRoot = DATA_ROOT) {
   return { child, url };
 }
 
-/**
- * 连一台宿主的那一条客户端：这一版每一条连接、每一次调用都要带令牌（`TRD.md` 附录 B 的
- * `unauthorized`）。本机实例的令牌由宿主自己在起来那一趟写进 `<数据根>/v2/run/token`
- * （`packages/host/src/cli.ts` 的 `ensureLocalToken`），客户端从同一个数据根读走它 —— 这个脚本
- * 站在客户端那一侧，读法就与 ACP 那一侧相同（一样是 `readFileSync` 之后 `trim`）。
- *
- * 哪一个数据根由调用方给：这台机器上同时开着十几台宿主，各自一份数据根、各自一串令牌，读错了那一份
- * 换来的是「令牌无效」，而那与这一串本身不对长得一模一样。
- */
 function wsClientOf(url, dataRoot = DATA_ROOT) {
   const token = readFileSync(pathsFor(dataRoot).tokenFile, "utf8").trim();
   return createWSClient({ url, connectionParams: { token } });
 }
 
-/**
- * 数据根上那一份库：行落了盘之后重跑，第 1 段会看到上一次留下的行。
- * 每次从一份空库开始，第 1 段那句「空表」才是真的空表。
- */
 async function resetDatabase() {
   for (const suffix of ["", "-wal", "-shm"]) {
     await rm(`${DATABASE_FILE}${suffix}`, { force: true });
   }
 }
 
-/** 往一个文件写一份 JSON：目录不在就一起建出来 */
 async function writeJson(file, value) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
-/**
- * 第十段的现场：一个指向假端点的端点、两条指向它的模型、一条绑了第二台模型的定义。
- * 两条模型是故意的：两个 id 相同的话，第 2 步看不出这一行走的是定义那一级还是全局默认那一级。
- * 传 null 的那一层就不写进文件：盘上真实的缺口正是少一格，而不是写一个 null。
- */
 async function writeModelRoot(baseUrl, options) {
   const endpointId = "vslice-endpoint";
   writeCatalog(MODEL_ROOT, {
@@ -375,11 +306,6 @@ async function writeModelRoot(baseUrl, options) {
   });
 }
 
-/**
- * 第十一段的现场：一个端点、两条 id 与出网名都不同的模型，全局默认指着第一条。
- * 两条模型的名字不同是必须的：只改行上的 `modelId`、执行体手里仍旧是旧那台时，请求体里那个
- * `${WIRE_A}` 与 `${WIRE_B}` 不会变，判据就看不出问题在哪。
- */
 async function writeEditRoot(baseUrl) {
   const endpointId = "vslice-edit-endpoint";
   writeCatalog(EDIT_ROOT, {
@@ -398,10 +324,6 @@ async function writeEditRoot(baseUrl) {
   });
 }
 
-/**
- * 第十二段的现场：一个端点、一条模型，全局默认指着它 —— 起名那一趟用行上那台模型，
- * 行上那台就来自这里。
- */
 async function writeTitleRoot(baseUrl) {
   const endpointId = "vslice-title-endpoint";
   writeCatalog(TITLE_ROOT, {
@@ -426,10 +348,6 @@ async function writeTitleRoot(baseUrl) {
   });
 }
 
-/**
- * 第十三段的现场：一个端点、一条模型，全局默认指着它。
- * 这一段的会话在投递之前先自己起个名字，自动起名就不来这一趟，历史与请求都只属于撤回。
- */
 async function writeRewindRoot(baseUrl) {
   const endpointId = "vslice-rewind-endpoint";
   writeCatalog(REWIND_ROOT, {
@@ -454,10 +372,6 @@ async function writeRewindRoot(baseUrl) {
   });
 }
 
-/**
- * 第十四段的现场：一个端点、一条模型，全局默认指着它。
- * 这一段的会话在投递之前先自己起个名字，自动起名就不来这一趟。
- */
 async function writeCascadeRoot(baseUrl) {
   const endpointId = "vslice-cascade-endpoint";
   writeCatalog(CASCADE_ROOT, {
@@ -482,10 +396,6 @@ async function writeCascadeRoot(baseUrl) {
   });
 }
 
-/**
- * 第十五段的现场：一个端点、一条收图的模型、一条放行全部工具的定义。
- * `vision: true` 是必须的：`view_image` 只在收图的模型面前出现（装配那一道判的是这一格）。
- */
 async function writeAssetRoot(baseUrl) {
   const endpointId = "vslice-asset-endpoint";
   writeCatalog(ASSET_ROOT, {
@@ -516,10 +426,6 @@ async function writeAssetRoot(baseUrl) {
   });
 }
 
-/**
- * 第十六段的现场：一个端点、一条模型，全局默认指着它。
- * 这一段没有定义、也不碰工具，只看「在跑」与「排队」两个事实怎么落在状态那一格上。
- */
 async function writeStateRoot(baseUrl) {
   const endpointId = "vslice-state-endpoint";
   writeCatalog(STATE_ROOT, {
@@ -544,10 +450,6 @@ async function writeStateRoot(baseUrl) {
   });
 }
 
-/**
- * 第十八段的现场：一个端点、一条模型，全局默认指着它。通知本身不花请求，这一段只要行与配置
- * 都在同一份数据根上。
- */
 async function writeNoticeRoot(baseUrl) {
   const endpointId = "vslice-notice-endpoint";
   writeCatalog(NOTICE_ROOT, {
@@ -572,14 +474,9 @@ async function writeNoticeRoot(baseUrl) {
   });
 }
 
-/**
- * 第十八段就地起的那一份根：写入通知的一方是宿主自己，线上没有哪条过程能替客户端写一条，
- * 所以这一段用同一份数据根（同一份库、同一份设置）自己写。它读到与写到的是宿主读到与写到的
- * 那几行 —— 库是同一个文件、设置是同一份 `settings.json`，不是另一份副本。
- */
 function openNoticeApp() {
   const app = new App({
-    // 出厂清单是装配方交进来的（TRD.md §12）：这一份默认实现由 SDK 包根导出
+
     seed: factoryDocuments(),
     store: new SqliteStore(NOTICE_DATABASE_FILE),
     blobs: new MemoryBlobs(),
@@ -591,10 +488,6 @@ function openNoticeApp() {
   return app;
 }
 
-/**
- * 第十九段的现场：一个端点、一条模型，全局默认指着它，另加一条定义了硬线的助手。
- * `guard` 那一条线是这一段的全部戏：假端点回的用量是 21，线在 10 之下就撞。
- */
 async function writeGuardRoot(baseUrl, guard) {
   const endpointId = "vslice-guard-endpoint";
   writeCatalog(GUARD_ROOT, {
@@ -626,10 +519,6 @@ async function writeGuardRoot(baseUrl, guard) {
   });
 }
 
-/**
- * 第二十段的现场：一个端点、一条模型，全局默认指着它。这一段看的是队列本身：两条档位、
- * 排队区看得见、`/free` 清得掉，所以不需要定义与工具。
- */
 async function writeInboxRoot(baseUrl) {
   const endpointId = "vslice-inbox-endpoint";
   writeCatalog(INBOX_ROOT, {
@@ -654,10 +543,6 @@ async function writeInboxRoot(baseUrl) {
   });
 }
 
-/**
- * 第二十一段的现场：两条模型指向同一个端点，一条声明了三档思考深度，一条一档都没声明。
- * 档位表写在配置里（`reasoningLevels`），会话行上的那一格是用户选的那个值。
- */
 async function writeLevelsRoot(baseUrl) {
   const endpointId = "vslice-levels-endpoint";
   writeCatalog(LEVELS_ROOT, {
@@ -691,10 +576,6 @@ async function writeLevelsRoot(baseUrl) {
   });
 }
 
-/**
- * 第二十二段的现场：一个端点、一条模型，全局默认指着它。
- * 这一段要看的几格（工具调用、推理、用量）全在回话那一侧，配置上没有什么要摆的。
- */
 async function writeWholeRoot(baseUrl) {
   const endpointId = "vslice-whole-endpoint";
   writeCatalog(WHOLE_ROOT, {
@@ -719,10 +600,6 @@ async function writeWholeRoot(baseUrl) {
   });
 }
 
-/**
- * 关掉一台宿主：先 SIGTERM 让它走完自己的收尾（库就是在那里关的），再等进程真的退出。
- * 不等就起第二台，两边会同时挂在同一份库上，测的就不再是「重启之后还在」。
- */
 async function stopHost(target) {
   if (target === undefined) return;
   if (target.child.exitCode !== null || target.child.signalCode !== null) return;
@@ -730,11 +607,6 @@ async function stopHost(target) {
   await new Promise((resolveExit) => target.child.once("exit", resolveExit));
 }
 
-/**
- * 关掉一台宿主，等不到干净收尾就硬杀。
- * 第八段要的那个现场里有一轮永远跑不完（它的请求被假端点卡着），SIGTERM 之后那一轮仍然守着一条
- * 不会应答的连接，进程不退出 —— 而这一笔要的本来就是「进程突然没了」，行早已提交在库里。
- */
 async function stopHostHard(target) {
   if (target === undefined) return;
   if (target.child.exitCode !== null || target.child.signalCode !== null) return;
@@ -748,13 +620,6 @@ async function stopHostHard(target) {
   await new Promise((resolveExit) => target.child.once("exit", resolveExit));
 }
 
-/**
- * 挂上一条订阅，把每一片按到达顺序攒着；等某一刻的样子由一个条件问出来，不问「流走完了没有」——
- * 这一段会话的流是常开的，它不会收尾。
- *
- * `name` 与 `input` 由调用方给：`session.update`（一条会话一条流）与 `session.watch`（整张表的行）
- * 用的是同一份攒片与超时处置，差只差在收下来的那一片里哪一格是「这一片的内容」。
- */
 function subscribeFrames(client, name, input, pick = (frame) => frame) {
   const frames = [];
   let failure;
@@ -781,7 +646,7 @@ function subscribeFrames(client, name, input, pick = (frame) => frame) {
     get completed() {
       return completed;
     },
-    /** 等到条件成立；流上报错或超时都算不过 */
+
     async until(predicate, what) {
       const deadline = Date.now() + STEP_TIMEOUT_MS;
       for (;;) {
@@ -796,7 +661,6 @@ function subscribeFrames(client, name, input, pick = (frame) => frame) {
   };
 }
 
-/** `session.update` 那一条流：攒的是帧里的 `update` 那一格（外层的 `sessionId` 是常量） */
 function subscribeUpdates(client, sessionId) {
   const stream = subscribeFrames(client, "session.update", { sessionId }, (frame) => frame.update);
   return {
@@ -813,18 +677,10 @@ function subscribeUpdates(client, sessionId) {
   };
 }
 
-/** `session.watch` 那一条流：帧本身就是片（三片按 `kind` 分，见 `session/watch.ts`） */
 function subscribeRows(client) {
   return subscribeFrames(client, "session.watch", {});
 }
 
-/**
- * 这一条流上第 `from` 片之后，第一片「这一段会话的行」满足 `ok` 的那一片在下标几上；没有就是
- * `undefined`。`sessionId` 给 `undefined` 就是「哪一段都要」。
- *
- * 判到的是**格**而不是「有收到片」：`ok` 收的是那一行（视图），调用方按自己要验的那一格写条件 ——
- * 一条流上收到一片只能说明有人叫了一声，说明不了那一片里写着什么。
- */
 function changedAt(frames, from, sessionId, ok = () => true) {
   for (let at = from; at < frames.length; at += 1) {
     const frame = frames[at];
@@ -836,16 +692,11 @@ function changedAt(frames, from, sessionId, ok = () => true) {
   return undefined;
 }
 
-/** 上面那一片的行本身（`changedAt` 交回下标，这里交回那一份视图） */
 function changedRowOf(frames, from, sessionId, ok = () => true) {
   const at = changedAt(frames, from, sessionId, ok);
   return at === undefined ? undefined : frames[at].session;
 }
 
-/**
- * 第 `from` 片之后第一段结束在哪一片上：一条带结束原因的 `idle`。
- * 快照那一条 `idle` 没有结束原因，所以它不会被当成一段的尾。
- */
 function turnEnd(updates, from) {
   for (let at = from; at < updates.length; at += 1) {
     const update = updates[at];
@@ -860,17 +711,12 @@ function turnEnd(updates, from) {
   return undefined;
 }
 
-/** 这一条流上「这一轮开跑」那一片出现过几次 */
 function runningCount(frames) {
   return frames.filter(
     (update) => update.sessionUpdate === "state_update" && update.state === "running",
   ).length;
 }
 
-/**
- * 等着看某件事不发生：`ms` 之内那个判断始终不成立就算过。重投那一句若真的进了队列，下一轮会在
- * 这一段时间里打出 running，并再打一次端点。
- */
 async function staysQuiet(predicate, what, ms = 1000) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
@@ -879,10 +725,6 @@ async function staysQuiet(predicate, what, ms = 1000) {
   }
 }
 
-/**
- * 等到某一件事成立：每次探询现问一次，成立时交回那个值，超时抛。
- * 起名是宿主自己在后台跑完的，名字什么时候落库不由脚本决定，只能问「现在是什么样」。
- */
 async function waitFor(what, predicate) {
   const deadline = Date.now() + STEP_TIMEOUT_MS;
   for (;;) {
@@ -895,7 +737,6 @@ async function waitFor(what, predicate) {
   }
 }
 
-/** 一条消息的正文：这一笔只有文本块 */
 function textOf(message) {
   const content = message?.content;
   if (typeof content === "string") return content;
@@ -906,21 +747,10 @@ function textOf(message) {
     .join("");
 }
 
-/**
- * 一段历史里客户端会画出来的那几条：`system` 那几条（定义里的提示词模板）不进渲染。
- *
- * 两份历史长的不是同一个样子：活物在时读的是内存（模板铺在最前面，`Session` 的构造参数 `template`），
- * 没有活物时读库（模板从不入库）。要逐格比，先按同一把尺子过一遍。
- */
 function conversation(messages) {
   return messages.filter((message) => message.role !== "system");
 }
 
-/**
- * 一条通知的那七格，按固定次序取。
- * 逐格比而不是直接 `JSON.stringify`：写进去的那一行与过线回来的那一份键序不同（校验 schema
- * 按自己的次序重建对象），键序不同不等于两条通知不同。
- */
 function noticeShape(notice) {
   if (notice === undefined) return undefined;
   return {
@@ -934,13 +764,8 @@ function noticeShape(notice) {
   };
 }
 
-/**
- * 一段流该有的四样，逐条打印。`numbers` 是这四条检查各自编号，两段流各有自己的编号。
- */
 function checkSegment(numbers, frames, reply) {
-  // 这一段是「一轮跑起来之后」的那四样，而那一轮之前可能先落着一片 `pending`：投进来的那一句
-  // 还没被取走时内核报的就是它（`TRD.md` §11：状态是循环位置的派生），取件那一拍才落 `running`。
-  // 切片从 `running` 那一片起算 —— 判据一个字没松：第一片仍是带 running 的 state_update。
+
   const startsAt = frames.findIndex(
     (update) => update.sessionUpdate === "state_update" && update.state === "running",
   );
@@ -966,10 +791,6 @@ function checkSegment(numbers, frames, reply) {
     `${chunks.length} chunks joining to "${streamed}"`,
   );
 
-  /**
-   * 整条消息那一路：传的是内核那一条（`message`），不是「id + 内容块」。一条消息在一轮里会到好几帧
-   * （出生、拼进工具调用 / 推理 / 停因 / 用量之后、定稿），这里看的是最后那一帧（定稿）。
-   */
   const messages = frames.filter((update) => update.sessionUpdate === "agent_message");
   const settled = messages.at(-1)?.message;
   const sameMessageId =
@@ -1010,17 +831,17 @@ let hostH;
 let hostI;
 let hostJ;
 let hostK;
-/** 第十八段的两台宿主：通知要跨一次重启读回来，第二台读的是同一个数据根 */
+
 let hostM;
 let hostN;
-/** 第十九段的两台宿主：改完定义上的那条线之后重启，看同一段会话下一轮怎么跑 */
+
 let hostO;
 let hostO2;
 let hostP;
-/** 第二十段的两台宿主：队列的账要跨重启读回来，第二台读的是同一个数据根 */
+
 let hostQ;
 let hostR;
-/** 第二十一段那一台 */
+
 let hostS;
 let titleFake;
 let assetFake;
@@ -1029,18 +850,18 @@ let noticeFake;
 let guardFake;
 let inboxFake;
 let levelsFake;
-/** 第二十二段那一台：一条带工具调用、推理与用量的回话 */
+
 let wholeFake;
-/** 第二十二段那一台宿主 */
+
 let hostT;
 
 try {
-  // 库要在起第一台宿主之前清掉：行落在磁盘上之后，不清就看不到第 1 段要的空表
+
   await resetDatabase();
 
   fake = await startFake({ port: 0, reply: { content: REPLY } });
   console.log(`fake endpoint ${fake.url}`);
-  // 主数据根的现场：库里那条端点与模型、设置里的默认模型（见 `seedHostConfig` 那一段）
+
   seedHostConfig(fake.url);
 
   host = startHost(fake.url);
@@ -1051,7 +872,6 @@ try {
   stops.push(() => wsClient.close());
   const client = createTRPCClient({ links: [wsLink({ client: wsClient })] });
 
-  // 1 空表
   const listed = await client["workspace.list"].query();
   check(
     "1 workspace.list 交回一份空表",
@@ -1060,7 +880,6 @@ try {
     JSON.stringify(listed),
   );
 
-  // 2 一个项目，一段会话
   await mkdir(PROJECT_DIR, { recursive: true });
   const ensured = await client["workspace.ensure"].mutate({ cwd: PROJECT_DIR });
   check(
@@ -1080,7 +899,6 @@ try {
     `nameSource "${session.nameSource}" and workspaceId "${session.workspaceId}"`,
   );
 
-  // 3 还没唤醒就投递：被拒，投递不创建也不复活会话
   const ghostId = "00000000-0000-4000-8000-000000000000";
 
   const dead = await failureOf(() =>
@@ -1132,7 +950,6 @@ try {
       : `hostCategory ${JSON.stringify(ghostWakeData.hostCategory)} hostCode ${JSON.stringify(ghostWakeData.hostCode)} message ${JSON.stringify(ghostWake.message)}`,
   );
 
-  // 4 叫醒、订阅（全程唯一一条）、投一句
   const woke = await client["session.wake"].mutate({ sessionId: session.id });
   const wokeAgain = await client["session.wake"].mutate({ sessionId: session.id });
   check(
@@ -1146,13 +963,10 @@ try {
   );
 
   const stream = subscribeUpdates(client, session.id);
-  /**
-   * 第四、五段只看一轮之内的片：投递那一句自己的 `user_message` 落在 running 之前，它属于第七段
-   * 要查的那件事，不属于这里「一段流该有的四样」。
-   */
+
   const turnFrames = () =>
     stream.updates.filter((update) => update.sessionUpdate !== "user_message");
-  // 订阅挂稳（快照到了）再投：流是「快照加变化」，挂上来之前发生的那一段不会重放
+
   await stream.until(() => stream.updates.length > 0, "the snapshot frame");
   await client["session.push"].mutate({ sessionId: session.id, content: "说一句话" });
   await stream.until(() => turnEnd(turnFrames(), 0) !== undefined, "the first turn to end");
@@ -1171,7 +985,6 @@ try {
   const firstEnd = turnEnd(turnFrames(), 0);
   checkSegment(["4.3", "4.4", "4.5", "4.6"], turnFrames().slice(1, firstEnd + 1), REPLY);
 
-  // 5 同一段会话再投一句：同一条订阅上再收一段完整的流，中间隔着上一段的 idle
   await client["session.push"].mutate({ sessionId: session.id, content: "再说一句" });
   await stream.until(
     () => turnEnd(turnFrames(), firstEnd + 1) !== undefined,
@@ -1179,10 +992,7 @@ try {
   );
 
   const beforeSecond = turnFrames()[firstEnd];
-  /**
-   * 第二段那几片：这一句投下去先落一片 `pending`（它还没被取走），取件那一拍才落 `running`。
-   * 「一轮以内那四样」从 `running` 起算（`checkSegment` 自己会切）。
-   */
+
   const secondHead = turnFrames().slice(firstEnd + 1);
   check(
     "5.1 第二段紧接在上一段收尾之后：前一条是 idle，这一段先落一片 pending（投进去那一句还没被取走），紧接着 running —— 轮与轮之间的边界就在这一对",
@@ -1218,7 +1028,6 @@ try {
     `${fake.requests.length} requests`,
   );
 
-  // 6 重启之后还在：同一个数据根上再起一台宿主，行必须还是原处那一份
   const dirA = resolve(DATA_ROOT, "proj-a");
   const dirB = resolve(DATA_ROOT, "proj-b");
   await mkdir(dirA, { recursive: true });
@@ -1274,7 +1083,6 @@ try {
     `id ${again.workspace.id} and ${afterEnsure.length} rows`,
   );
 
-  // 7 投递自己的身份与重投：那句话带着 messageId 上流、落进历史，同一把幂等键重投不产生第二条
   const seventh = await clientB["session.create"].mutate({ workspaceId: ensured.workspace.id });
   const seventhId = seventh.session.id;
   await clientB["session.wake"].mutate({ sessionId: seventhId });
@@ -1400,7 +1208,6 @@ try {
       : `hostCategory ${JSON.stringify(differentData.hostCategory)} hostCode ${JSON.stringify(differentData.hostCode)} message ${JSON.stringify(different.message)}`,
   );
 
-  // 8 关掉再打开：记忆与还没被取走的排队条目都要回来
   const eighth = await clientB["session.create"].mutate({ workspaceId: ensured.workspace.id });
   const eighthId = eighth.session.id;
   await clientB["session.wake"].mutate({ sessionId: eighthId });
@@ -1420,11 +1227,6 @@ try {
     "the first turn of the eighth session",
   );
 
-  /**
-   * 第二句要造的就是「已经被取走、还在跑」：端点先卡住不应答，它那一轮就不会跑完，
-   * 跟着投的第三句于是只能压在队列账上等 —— 这一句才是第八段要验的那一条。
-   * 不等它跑完就关宿主做不到同一个现场：投递一到，那一句当场就被取走了。
-   */
   fake.hold(true);
   await clientB["session.push"].mutate({ sessionId: eighthId, content: RUNNING });
   await eighthStream.until(
@@ -1452,24 +1254,12 @@ try {
   stops.push(() => wsClientC.close());
   const clientC = createTRPCClient({ links: [wsLink({ client: wsClientC })] });
 
-  // 唤醒之前先读一次历史：跑完的那几条与压着没取走的那一问都该在账上
   const kept = await clientC["session.history"].query({ sessionId: eighthId });
   console.log(`session.history (host C, before wake) -> ${JSON.stringify(kept.messages)}`);
   const keptTexts = kept.messages.map(textOf);
-  // 这条判据原先数的是「恰好 4 条」，它没有算上停机那一刻在途那一轮的收尾 —— 那一条按出厂 `keep` 策略
-  // 落成 `assistant / status: "abort"`（旧版 `runtime.close()` 杀 agent 同样会落成它）。行为没变，判据
-  // 补上那一条。
-  // 「那一刻确实在跑」由第 8.1 步验过：第二句那一轮卡在端点那里没回来，所以停机它一定会落成一条
-  // abort；那一刻没跑就没有这一条，那几句话仍按四条算。
+
   const inFlightAtStop = runningBeforeKill === 2;
-  // 历史头部那两条是 `Sessions.create` 在建会话那一刻先后落库的两条 `role: system` 消息，次序按「模板
-  // 在前、用户级记忆在后」：
-  // - 头一条：这份助手定义里的那几条提示词（`promptMessages`，来源 `{ kind: "system", label: "助手定义" }`，
-  //   不设 `hidden` —— 它落库之前就一直原样在 `session.history` 里）；
-  // - 第二条：用户级记忆（`memoryMessage`，来源 `{ kind: "system", label: "记忆" }`，`hidden: true`）。
-  // 两条都落库，所以停掉宿主再起一台照样装回来。数把它们一起数、把形状逐格钉住 —— 先滤掉 `system`
-  // 再数就等于把「这一段带的提示词 ＋ 人开的新会话多一条记忆」这两个事实从断言里抹掉；余下那几条话
-  // 因此从下标 2 起。
+
   const promptNote = kept.messages[0];
   const memoryNote = kept.messages[1];
   const settledAbort = kept.messages[6];
@@ -1499,7 +1289,6 @@ try {
     `${kept.messages.length} messages: ${JSON.stringify(kept.messages)}`,
   );
 
-  // 端点还卡着：装回来的那一句一开跑，请求就停在端点那里，订阅来得及挂上去再放流
   const requestsBeforeWake = fake.requests.length;
   await clientC["session.wake"].mutate({ sessionId: eighthId });
   const restoredStream = subscribeUpdates(clientC, eighthId);
@@ -1572,7 +1361,6 @@ try {
     `${fake.requests.length - requestsBeforeWake} new requests, ${askedTwice.length} occurrences in the last body`,
   );
 
-  // 9 停与关：取消一轮、关掉一段会话，之后的列表、订阅收尾与历史
   const ninth = await clientC["session.create"].mutate({ workspaceId: ensured.workspace.id });
   const ninthId = ninth.session.id;
 
@@ -1618,7 +1406,6 @@ try {
   const AFTER_CANCEL = "第九段取消之后再投的一句";
   const requestsBeforeCancel = fake.requests.length;
 
-  // 端点先卡住：取消到达的那一刻这一轮正停在请求上，一个字都还没吐出来
   fake.hold(true);
   await clientC["session.push"].mutate({ sessionId: ninthId, content: CANCELLED });
   await ninthStream.until(
@@ -1662,11 +1449,6 @@ try {
     JSON.stringify(ninthStream.updates),
   );
 
-  /**
-   * 逐条状态：被中止的那条回话在**整条**帧上带着 `status: "abort"`。
-   * 这一格只有整条消息说得清（片段那一路上只有文字），而旧客户端靠它给那一行划线
-   *（`reference/cli/src/tui/screens/messages-view.ts:44-53`：不进上下文的、不在途的那几条整行划线）。
-   */
   const abortedFrame = beforeCancelTail
     .filter((update) => update.sessionUpdate === "agent_message")
     .at(-1);
@@ -1679,20 +1461,12 @@ try {
     JSON.stringify(abortedFrame?.message),
   );
 
-  // 被掐掉的那条连接，端点那一侧要先看到它断了再放行：不然它把字节写进一条已经断掉的连接
   await sleep(100);
   fake.hold(false);
 
-  // 取消落在「输出闸关」上（账 2.4）：不按继续的话，再投一句只会排在队列里
   await clientC["session.continue"].mutate({ sessionId: ninthId });
   await clientC["session.push"].mutate({ sessionId: ninthId, content: AFTER_CANCEL });
-  /**
-   * 取消之后那一段只看一轮之内的片：投递自己的 `user_message` 不属于这里要查的四样；闸那一片
-   * （`_paused`）同样不属于 —— 旧版在这个位置本来就有 `agent.paused` 一片：取消把输出闸关上了
-   * （`reference/agents/packages/host/src/modules/agent/observer.ts:285`），上面那句
-   * `session.continue` 又把它翻开。旧判据把「本仓缺这一片」当成了标准，现在是它过期了，不是这一片
-   * 挤坏了行为。9.7 那一问一个字没松：这一段的第一片仍是 `state_update` 且 `state === "running"`。
-   */
+
   const afterCancel = () =>
     ninthStream.updates
       .slice(cancelEnd + 1)
@@ -1709,9 +1483,6 @@ try {
     REPLY,
   );
 
-  // 这条判据原先的期望是照着「本仓把回执收窄成空对象」写的（want={}），旧版回 `{ sessionId }`
-  // （`reference/agents/packages/host/src/modules/api/agent.ts:44` 的 sessionIdOutput、`:135-142` 的 kill），
-  // 行为没变（幂等 + 不抛），只是回执补回了那一格。关两次：第二趟仍要回同一个 id 且不抛。
   const closed = await clientC["session.close"].mutate({ sessionId: ninthId });
   const closedAgain = await clientC["session.close"].mutate({ sessionId: ninthId });
   check(
@@ -1774,9 +1545,6 @@ try {
     JSON.stringify(closedSayings),
   );
 
-  // 这条判据原先的期望是照着「本仓把回执收窄成空对象」写的（want={}），旧版回 `{ sessionId }`
-  // （`reference/agents/packages/host/src/modules/api/agent.ts:44` 的 sessionIdOutput、`:135-142` 的 kill），
-  // 行为没变（幂等 + 不抛），只是回执补回了那一格。一段不存在的会话回收到的那个 id，关两次一样。
   const closedGhost = await clientC["session.close"].mutate({ sessionId: ghostId });
   const closedGhostAgain = await clientC["session.close"].mutate({ sessionId: ghostId });
   check(
@@ -1811,7 +1579,6 @@ try {
       : `hostCategory ${JSON.stringify(resumedGhostData.hostCategory)} hostCode ${JSON.stringify(resumedGhostData.hostCode)} message ${JSON.stringify(resumedGhost.message)}`,
   );
 
-  // 10 这段会话用哪个模型：三级解析只有一处，建会话不再落半成品
   await rm(MODEL_ROOT, { recursive: true, force: true });
   await writeModelRoot(fake.url, { defaultModel: MODEL_A, agentModelId: MODEL_B });
 
@@ -1827,7 +1594,6 @@ try {
   await mkdir(modelProject, { recursive: true });
   const projectD = await clientD["workspace.ensure"].mutate({ cwd: modelProject });
 
-  // 10.1 会话没有覆盖、也没有指名定义：落在配置里的 defaultModel 上
   const plain = await clientD["session.create"].mutate({ workspaceId: projectD.workspace.id });
   console.log(`session.create (no agentId) -> ${JSON.stringify(plain.session)}`);
   check(
@@ -1837,7 +1603,6 @@ try {
     `modelId ${JSON.stringify(plain.session.modelId)}`,
   );
 
-  // 10.2 指名一条绑了模型的定义：定义那一级压过全局默认
   const bound = await clientD["session.create"].mutate({
     workspaceId: projectD.workspace.id,
     agentId: "agent-a",
@@ -1850,7 +1615,6 @@ try {
     `modelId ${JSON.stringify(bound.session.modelId)} and agentId ${JSON.stringify(bound.session.agentId)}`,
   );
 
-  // 10.3 指名一条不存在的定义：被拒，且一行都不落
   const rowsBefore = await clientD["session.list"].query({ workspaceId: projectD.workspace.id });
   const noAgent = await failureOf(() =>
     clientD["session.create"].mutate({
@@ -1873,7 +1637,6 @@ try {
       : `hostCategory ${JSON.stringify(noAgentData.hostCategory)} hostCode ${JSON.stringify(noAgentData.hostCode)} and ${rowsAfter.sessions.length} rows`,
   );
 
-  // 10.4 全局默认与定义上的模型都拿掉：建不出来，句子点名缺的是哪一级
   await writeModelRoot(fake.url, { defaultModel: null, agentModelId: null });
   await stopHost(hostD);
   console.log(
@@ -1907,7 +1670,6 @@ try {
       : `hostCategory ${JSON.stringify(unresolvedData.hostCategory)} hostCode ${JSON.stringify(unresolvedData.hostCode)} message ${JSON.stringify(unresolvedSentence)}`,
   );
 
-  // 10.5 唤醒走的是行上的模型：配置里已经没有 defaultModel，这一段的行上还写着 MODEL_B
   const requestsBeforeTenth = fake.requests.length;
   const wokeBound = await clientE["session.wake"].mutate({ sessionId: bound.session.id });
   const tenthStream = subscribeUpdates(clientE, bound.session.id);
@@ -1915,7 +1677,7 @@ try {
     () => tenthStream.updates.length > 0,
     "the snapshot frame of the tenth session",
   );
-  // 自动起名会在这一轮之后另发一次请求：这一段先自己给它起个名字，请求数才只属于这一轮
+
   await clientE["session.rename"].mutate({ sessionId: bound.session.id, name: "第十段的那一段" });
   await clientE["session.push"].mutate({ sessionId: bound.session.id, content: "第十段的一句话" });
   await tenthStream.until(
@@ -1935,23 +1697,14 @@ try {
     'sessionId back, a last state_update with state "idle" and stopReason "end_turn", one more request',
     `${JSON.stringify(wokeBound)}, tail ${JSON.stringify(tenthTail)}, ${fake.requests.length - requestsBeforeTenth} new requests`,
   );
-  /**
-   * 这一段只看一轮之内的片：最前面那一条是快照，投递那一句自己的 `user_message` 落在 running
-   * 之前，两者都不属于「一段流该有的四样」。
-   *
-   * 行那一片（`_session`）同样不属于：它说的是「这一行被改了」—— 上面那条 `session.rename` 就是
-   * 「这一行改了」本身，与这一轮的几样东西无关。旧版在这个位置本来就有 `session.changed` 一片
-   * （`reference/agents/packages/host/src/modules/events.ts:64-68`，那条总线上一处改了行就推，
-   * 旧客户端整份替换手里那一行），旧判据把「本仓缺这一片」当成了标准，现在是它过期，不是这一片挤坏
-   * 了行为。10.6 那一问一个字没松：这一段的第一片仍是 `state_update` 且 `state === "running"`。
-   */
+
   const tenthFrames = tenthStream.updates
     .slice(0, tenthEnd + 1)
     .filter(
       (update) => update.sessionUpdate !== "user_message" && update.sessionUpdate !== "_session",
     );
   checkSegment(["10.6", "10.7", "10.8", "10.9"], tenthFrames.slice(1), REPLY);
-  // 11 会话行的改写：改名、置顶、换模型，以及列表视图上那两格
+
   await rm(EDIT_ROOT, { recursive: true, force: true });
   await writeEditRoot(fake.url);
 
@@ -1970,7 +1723,6 @@ try {
   const sessionA = first.session;
   console.log(`session.create (A) -> ${JSON.stringify(sessionA)}`);
 
-  // 11.1 改名：交回的行与列表里都是新名字，来源落成 user
   const RENAMED = "改过的名字";
   const renamed = await clientF["session.rename"].mutate({ sessionId: sessionA.id, name: RENAMED });
   console.log(`session.rename -> ${JSON.stringify(renamed.session)}`);
@@ -1987,7 +1739,6 @@ try {
     `${JSON.stringify(renamed.session)} and ${JSON.stringify(viewRenamed)}`,
   );
 
-  // 后建的那一段更新：没有置顶时它排在最前，「置顶优先」这一条才有得比
   await sleep(10);
   const second = await clientF["session.create"].mutate({ workspaceId: projectF.workspace.id });
   const sessionB = second.session;
@@ -1999,15 +1750,14 @@ try {
     JSON.stringify(order.sessions.map((view) => view.id)),
   );
 
-  // 11.3 置顶：不给参数就翻转；置顶压过 updatedAt
   const pinnedOnce = await clientF["session.pin"].mutate({ sessionId: sessionA.id });
   console.log(`session.pin (no argument) -> ${JSON.stringify(pinnedOnce.session)}`);
-  // A 置顶之后再把 B 的 updatedAt 推到更新：这样第一行是不是 A，只可能因为「置顶优先」
+
   await sleep(10);
   await clientF["session.rename"].mutate({ sessionId: sessionB.id, name: "后改名的 B" });
   const whilePinned = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
   const pinnedTwice = await clientF["session.pin"].mutate({ sessionId: sessionA.id });
-  // 取消置顶本身就把 A 的 updatedAt 推到了最新：要看出「次序回到 updatedAt」，得再让 B 动一次
+
   await sleep(10);
   await clientF["session.rename"].mutate({ sessionId: sessionB.id, name: "再改一次名的 B" });
   const whileUnpinned = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
@@ -2021,14 +1771,13 @@ try {
     `pinned ${JSON.stringify(pinnedOnce.session.pinned)} then ${JSON.stringify(pinnedTwice.session.pinned)}, ${JSON.stringify(whilePinned.sessions.map((view) => view.id))} then ${JSON.stringify(whileUnpinned.sessions.map((view) => view.id))}`,
   );
 
-  // 11.4 换模型之前先跑一轮：这一轮走的是全局默认那一条
   await clientF["session.wake"].mutate({ sessionId: sessionA.id });
   const editStream = subscribeUpdates(clientF, sessionA.id);
   await editStream.until(
     () => editStream.updates.length > 0,
     "the snapshot frame of the eleventh session",
   );
-  /** 这一段流上已经收尾了几轮：带结束原因的那一片有几条 */
+
   const turnsEnded = () =>
     editStream.updates.filter((update) => update.stopReason !== undefined).length;
 
@@ -2043,7 +1792,6 @@ try {
     `model ${JSON.stringify(bodyBefore.model)} and ${fake.requests.length - requestsBeforeEdit} new requests`,
   );
 
-  // 11.5 换模型：行上那一格换掉
   const swapped = await clientF["session.setModel"].mutate({
     sessionId: sessionA.id,
     modelId: EDIT_MODEL_B,
@@ -2056,7 +1804,6 @@ try {
     `modelId ${JSON.stringify(swapped.session.modelId)}`,
   );
 
-  // 11.6 换完之后同一段会话接着跑，且这一轮请求体带的是新的那个名字
   await clientF["session.push"].mutate({ sessionId: sessionA.id, content: "换模型之后的一句" });
   await editStream.until(() => turnsEnded() === 2, "the turn after the model swap");
   const bodyAfter = fake.requests.at(-1)?.body ?? {};
@@ -2071,7 +1818,6 @@ try {
     `model ${JSON.stringify(bodyAfter.model)}, tail ${JSON.stringify(swapTail)}`,
   );
 
-  // 让一轮卡在端点上、下一句压在队列里：换模型要发生在这个现场里，队列与历史一个字都不许丢
   const HELD = "被卡住的那一句";
   const QUEUED = "压在队列里的那一句";
   fake.hold(true);
@@ -2083,7 +1829,6 @@ try {
   );
   await clientF["session.push"].mutate({ sessionId: sessionA.id, content: QUEUED });
 
-  // 11.8 排队那一刻的视图：醒着、在跑（队列里还压着一条），没唤醒的那一段三格都不是这个样
   const busy = await clientF["session.list"].query({ workspaceId: projectF.workspace.id });
   const busyView = busy.sessions.find((view) => view.id === sessionA.id);
   const quietView = busy.sessions.find((view) => view.id === sessionB.id);
@@ -2102,7 +1847,6 @@ try {
     JSON.stringify(busy.sessions),
   );
 
-  // 换到另一条模型（换回起手那一条），此刻这一轮还卡着、下一句还压着
   await clientF["session.setModel"].mutate({ sessionId: sessionA.id, modelId: EDIT_MODEL_A });
   fake.hold(false);
   await editStream.until(() => turnsEnded() === 4, "both turns around the swap to end");
@@ -2114,7 +1858,7 @@ try {
   }));
   const saidTimes = (sentence) =>
     sayings.filter((saying) => saying.role === "user" && saying.text === sentence).length;
-  /** 回话那一条在它那一轮开跑时就进了历史，所以它们落在两句用户消息之后，不与各自那一问相邻 */
+
   const repliesAfter = sayings
     .slice(sayings.findIndex((saying) => saying.text === HELD))
     .filter((saying) => saying.role === "assistant" && saying.text === REPLY).length;
@@ -2130,7 +1874,6 @@ try {
     `${JSON.stringify(sayings)}, ${turnsEnded()} turns ended, the last request carrying ${JSON.stringify(bodyOfQueued.model)}`,
   );
 
-  // 11.10 空名字：拒在写库之前，名字保持原样
   const emptyName = await failureOf(() =>
     clientF["session.rename"].mutate({ sessionId: sessionA.id, name: "   " }),
   );
@@ -2147,7 +1890,6 @@ try {
       : `hostCategory ${JSON.stringify(emptyNameData.hostCategory)} hostCode ${JSON.stringify(emptyNameData.hostCode)} message ${JSON.stringify(emptyName.message)}`,
   );
 
-  // 11.10 没唤醒的那一段：换模型只改行，不叫醒它
   const quietSwap = await clientF["session.setModel"].mutate({
     sessionId: sessionB.id,
     modelId: EDIT_MODEL_B,
@@ -2164,12 +1906,12 @@ try {
     `modelId "${EDIT_MODEL_B}" with alive false and queued 0`,
     `modelId ${JSON.stringify(quietSwap.session.modelId)}, ${JSON.stringify(quietAfter)}`,
   );
-  // 12 自动起名：第一轮答完之后宿主自己起一个短名字，换掉建行那一刻的时刻串
+
   await rm(TITLE_ROOT, { recursive: true, force: true });
   titleFake = await startFake({
     port: 0,
     reply: { content: REPLY },
-    // 按请求到达的顺序：第一句的回话、第一个标题、第二句的回话、另一段会话的回话、第二个标题、用不了的东西
+
     replies: [
       { content: REPLY },
       { content: TITLE_ANSWER_A },
@@ -2192,7 +1934,6 @@ try {
   await mkdir(TITLE_PROJECT_DIR, { recursive: true });
   const projectG = await clientG["workspace.ensure"].mutate({ cwd: TITLE_PROJECT_DIR });
 
-  /** 这一段在列表上的那一行：名字什么时候落库由宿主决定，所以只问「现在是什么样」 */
   const viewOf = async (sessionId) => {
     const listed = await clientG["session.list"].query({ workspaceId: projectG.workspace.id });
     return listed.sessions.find((view) => view.id === sessionId);
@@ -2207,7 +1948,7 @@ try {
     () => titleStream.updates.length > 0,
     "the snapshot frame of the twelfth session",
   );
-  /** 这一段流上已经收尾了几轮 */
+
   const titleTurns = () =>
     titleStream.updates.filter((update) => update.stopReason !== undefined).length;
 
@@ -2215,7 +1956,6 @@ try {
   await clientG["session.push"].mutate({ sessionId: sessionT.id, content: FIRST_SENTENCE });
   await titleStream.until(() => titleTurns() === 1, "the first turn of the twelfth session");
 
-  // 12.1 第一轮答完之后，宿主自己把时刻串换成了模型给的标题
   const fromTitle = await waitFor("the session to be titled", async () => {
     const view = await viewOf(sessionT.id);
     return view !== undefined && view.nameSource === "auto" ? view : undefined;
@@ -2230,7 +1970,6 @@ try {
     `name ${JSON.stringify(fromTitle.name)} nameSource ${JSON.stringify(fromTitle.nameSource)}`,
   );
 
-  // 12.2 起名那一趟是一次独立的一次性调用：请求里带着指令与那段正文，它自己的消息不进会话历史
   const titleBody = titleFake.requests[1]?.body ?? {};
   const titlePrompt = titleBody.messages?.[0]?.content ?? "";
   const titledHistory = await clientG["session.history"].query({ sessionId: sessionT.id });
@@ -2239,13 +1978,12 @@ try {
     titleFake.requests.length === 2 &&
       titlePrompt.includes(FIRST_SENTENCE) &&
       titlePrompt.includes("short title") &&
-      // 活物在时读的是内存那份：定义里的提示词模板铺在最前面（`conversation` 那一处说的是同一件事）
+
       conversation(titledHistory.messages).length === 2,
     "two requests, the second carrying the instruction and the excerpt, and two messages in the history",
     `${titleFake.requests.length} requests, prompt ${JSON.stringify(titlePrompt)}, ${conversation(titledHistory.messages).length} messages`,
   );
 
-  // 12.3 用户说了第二句之后，名字不再变
   await clientG["session.push"].mutate({ sessionId: sessionT.id, content: "第十二段的第二句" });
   await titleStream.until(() => titleTurns() === 2, "the second turn of the twelfth session");
   await staysQuiet(
@@ -2263,7 +2001,6 @@ try {
     `name ${JSON.stringify(afterSecond?.name)} with ${titleFake.requests.length} requests`,
   );
 
-  // 12.4 用户自己改过名字的那一段：自动起名不再碰它
   const MINE = "我自己起的";
   const mine = await clientG["session.create"].mutate({ workspaceId: projectG.workspace.id });
   const sessionU = mine.session;
@@ -2292,7 +2029,6 @@ try {
     `name ${JSON.stringify(viewMine?.name)} nameSource ${JSON.stringify(viewMine?.nameSource)} with ${titleFake.requests.length} requests`,
   );
 
-  // 12.5 点名重起一次：换成模型给的第二个标题
   const retitled = await clientG["session.retitle"].mutate({ sessionId: sessionT.id });
   console.log(`session.retitle -> ${JSON.stringify(retitled)}`);
   const viewAgain = await viewOf(sessionT.id);
@@ -2306,7 +2042,6 @@ try {
     `${JSON.stringify(retitled)} and ${JSON.stringify(viewAgain)}`,
   );
 
-  // 12.6 模型这一轮回了一句用不了的东西：名字原样留着，回执说清为什么
   const nothing = await clientG["session.retitle"].mutate({ sessionId: sessionT.id });
   console.log(`session.retitle (unusable answer) -> ${JSON.stringify(nothing)}`);
   const viewStill = await viewOf(sessionT.id);
@@ -2318,7 +2053,7 @@ try {
     `{ name: null, why: "model-gave-nothing" } with the name still "${TITLE_NAME_B}"`,
     `${JSON.stringify(nothing)} with the name ${JSON.stringify(viewStill?.name)}`,
   );
-  // 13 撤回：撤到自己说过的某一条之前，那一条与它之后的全部消息硬删
+
   await rm(REWIND_ROOT, { recursive: true, force: true });
   await writeRewindRoot(fake.url);
 
@@ -2339,7 +2074,7 @@ try {
 
   const bornFirst = await clientH["session.create"].mutate({ workspaceId: projectH.workspace.id });
   const sessionR = bornFirst.session;
-  // 先自己起个名字：自动起名不来了，这个数据根上的请求与历史只属于撤回这件事
+
   await clientH["session.rename"].mutate({ sessionId: sessionR.id, name: "第十三段的那一段" });
   await clientH["session.wake"].mutate({ sessionId: sessionR.id });
   const rewindStream = subscribeUpdates(clientH, sessionR.id);
@@ -2347,7 +2082,7 @@ try {
     () => rewindStream.updates.length > 0,
     "the snapshot frame of the thirteenth session",
   );
-  /** 这一段流上已经收尾了几轮 */
+
   const rewindTurns = () =>
     rewindStream.updates.filter((update) => update.stopReason !== undefined).length;
 
@@ -2415,7 +2150,6 @@ try {
     `tail ${JSON.stringify(againTail)}, messages ${JSON.stringify(saidAgain)}`,
   );
 
-  // 另一段：三个拒因各走一次
   const bornOther = await clientH["session.create"].mutate({ workspaceId: projectH.workspace.id });
   const sessionS = bornOther.session;
   await clientH["session.rename"].mutate({ sessionId: sessionS.id, name: "第十三段的另一段" });
@@ -2425,7 +2159,7 @@ try {
     () => otherStream.updates.length > 0,
     "the snapshot frame of the other session",
   );
-  /** 这一段流上已经收尾了几轮 */
+
   const otherTurns = () =>
     otherStream.updates.filter((update) => update.stopReason !== undefined).length;
 
@@ -2472,7 +2206,6 @@ try {
       : `hostCategory ${JSON.stringify(onGhostData.hostCategory)} hostCode ${JSON.stringify(onGhostData.hostCode)}`,
   );
 
-  // 没唤醒的那一段：撤回不叫醒它
   const asleep = await clientH["session.create"].mutate({ workspaceId: projectH.workspace.id });
   const onAsleep = await failureOf(() =>
     clientH["session.rewind"].mutate({
@@ -2492,7 +2225,6 @@ try {
       : `hostCategory ${JSON.stringify(onAsleepData.hostCategory)} hostCode ${JSON.stringify(onAsleepData.hostCode)}`,
   );
 
-  // 跑着：端点卡住那一轮，队列里还是空的
   fake.hold(true);
   const requestsBeforeHeld = fake.requests.length;
   await clientH["session.push"].mutate({ sessionId: sessionS.id, content: "卡住的那一句" });
@@ -2516,7 +2248,6 @@ try {
       : `hostCategory ${JSON.stringify(busyWorkingData.hostCategory)} hostCode ${JSON.stringify(busyWorkingData.hostCode)} details ${JSON.stringify(busyWorkingData.hostDetails)}`,
   );
 
-  // 排队区压着：这一轮还卡着，再塞一句进队列
   await clientH["session.push"].mutate({ sessionId: sessionS.id, content: "压在队列里的一句" });
   const busyPending = await failureOf(() =>
     clientH["session.rewind"].mutate({ sessionId: sessionS.id, messageId: askedOther.id }),
@@ -2534,10 +2265,9 @@ try {
       : `hostCategory ${JSON.stringify(busyPendingData.hostCategory)} details ${JSON.stringify(busyPendingData.hostDetails)}`,
   );
 
-  // 放开端点，让卡着的那一轮与压在队列里那句跑完：这一段会话在收尾时不该留一条挂着的连接
   fake.hold(false);
   await otherStream.until(() => otherTurns() === 3, "both turns of the other session to end");
-  // 14 删除级联：先读代价，再删会话与项目，磁盘一个字节不碰
+
   await rm(CASCADE_ROOT, { recursive: true, force: true });
   await writeCascadeRoot(fake.url);
 
@@ -2554,10 +2284,9 @@ try {
   await writeFile(CASCADE_KEPT_FILE, `${KEPT_TEXT}\n`, "utf8");
   const projectI = await clientI["workspace.ensure"].mutate({ cwd: CASCADE_PROJECT_DIR });
 
-  // 第一段：跑完一轮就删掉
   const doomedBorn = await clientI["session.create"].mutate({ workspaceId: projectI.workspace.id });
   const doomed = doomedBorn.session;
-  // 先自己起个名字：自动起名不来了，这一段的消息账只属于这几轮
+
   await clientI["session.rename"].mutate({ sessionId: doomed.id, name: "第十四段被删掉的那一段" });
   await clientI["session.wake"].mutate({ sessionId: doomed.id });
   const doomedStream = subscribeUpdates(clientI, doomed.id);
@@ -2571,7 +2300,6 @@ try {
     "the turn of the doomed session",
   );
 
-  // 第二段：跑完一轮，再让它有一句压在队列里，最后随项目一起删掉
   const cascadedBorn = await clientI["session.create"].mutate({
     workspaceId: projectI.workspace.id,
   });
@@ -2595,11 +2323,6 @@ try {
     "the first turn of the kept session",
   );
 
-  // 代价里的条数把那段会话历史从头到尾数一遍，其中**头两条是建会话那一刻落库的两条 `role: system`
-  // 消息**：助手定义里那几条提示词（来源 `{ kind: "system", label: "助手定义" }`）在前、那一条 hidden 的
-  // 用户级记忆（标签「记忆」）在后。它们都在库里、`session.cost` 照数，于是下面 14.1 / 14.2 / 14.5 三个
-  // 数都比「人说的话 ＋ 模型的回话」多二。
-  // 端点先卡住：这一句被取走、那一句才压得进队列
   fake.hold(true);
   const requestsBeforeQueued = fake.requests.length;
   await clientI["session.push"].mutate({ sessionId: cascaded.id, content: "卡在端点上的那一句" });
@@ -2668,9 +2391,7 @@ try {
   console.log(`workspace.remove -> ${JSON.stringify(removedProject)}`);
   const workspacesAfter = await clientI["workspace.list"].query();
   const sessionsAfter = await clientI["session.list"].query({});
-  // 这条判据原先的期望把 `sessions` 当条数读（`sessions === 1`），而旧版回的是**被连带删掉的
-  // 会话 id 数组**（`reference/agents/packages/host/src/modules/api/workspace.ts:84-86`），
-  // 行为没变（删项目连带删它的会话，messages / inbox 两个数与从前一致），只是那一格换回了旧口径。
+
   check(
     "14.5 workspace.remove 交回的代价与那一段对得上：sessions 里是那一段的 id、messages 6（含头部那两条 system 消息）、inbox 1",
     JSON.stringify(removedProject.sessions) === JSON.stringify([cascaded.id]) &&
@@ -2700,14 +2421,12 @@ try {
     `dir=${String(dirOnDisk?.isDirectory())} file=${String(fileOnDisk?.isFile())} text=${JSON.stringify(keptText)}`,
   );
 
-  // 放开端点：那一段已被删掉，卡着的连接随它一起去
   fake.hold(false);
 
-  // 15 素材域：看图落一份素材，代价上数得出来，引用归零才把字节删掉
   await rm(ASSET_ROOT, { recursive: true, force: true });
   await mkdir(ASSET_PROJECT_DIR, { recursive: true });
   await writeFile(ASSET_PICTURE, ASSET_PNG);
-  // 三段会话各看一眼同一张图：三把工具调用、三句收尾，按序回
+
   const viewing = {
     toolCalls: [
       {
@@ -2744,13 +2463,12 @@ try {
   );
   const blobThere = () => statSync(blobFile, { throwIfNoEntry: false }) !== undefined;
 
-  /** 一段会话：看一眼那张图，交回它自己那两回读到的代价 */
   async function viewingSession(name) {
     const born = await clientJ["session.create"].mutate({
       workspaceId: projectJ.workspace.id,
       agentId: ASSET_AGENT_ID,
     });
-    // 先自己起个名字：自动起名会另发一次请求，把按序回复的那几个假端点搅乱
+
     await clientJ["session.rename"].mutate({ sessionId: born.session.id, name });
     const before = await clientJ["session.cost"].query({ sessionId: born.session.id });
     await clientJ["session.wake"].mutate({ sessionId: born.session.id });
@@ -2812,7 +2530,6 @@ try {
     `blob=${blobThere()}`,
   );
 
-  // 16 状态那一格：一轮跑到一半时投一句，状态不许被盖成「排队」
   await rm(STATE_ROOT, { recursive: true, force: true });
   await mkdir(STATE_PROJECT_DIR, { recursive: true });
   stateFake = await startFake({ port: 0, reply: { content: "好" } });
@@ -2829,7 +2546,7 @@ try {
 
   const bornK = await clientK["session.create"].mutate({ workspaceId: projectK.workspace.id });
   const sessionK = bornK.session;
-  // 先自己起个名字：自动起名会另发一次请求，把「哪一次是这一轮的请求」搅乱
+
   await clientK["session.rename"].mutate({ sessionId: sessionK.id, name: "第十六段的那一段" });
   await clientK["session.wake"].mutate({ sessionId: sessionK.id });
   const stateStream = subscribeUpdates(clientK, sessionK.id);
@@ -2846,7 +2563,6 @@ try {
     JSON.stringify(stateStream.updates[0]),
   );
 
-  // 端点先卡住：这一轮停在请求上，一个字都还没吐出来
   stateFake.hold(true);
   const stateRequestsBeforeHold = stateFake.requests.length;
   await clientK["session.push"].mutate({ sessionId: sessionK.id, content: "第十六段第一句" });
@@ -2855,7 +2571,7 @@ try {
       stateFake.requests.length > stateRequestsBeforeHold && runningCount(stateStream.updates) > 0,
     "the first turn to start and reach the endpoint",
   );
-  // 就在它跑着的时候投第二句：这一句排在队列里，等这一轮跑完才轮到
+
   await clientK["session.push"].mutate({ sessionId: sessionK.id, content: "第十六段第二句" });
 
   const stateBusyView = (
@@ -2877,7 +2593,6 @@ try {
     }),
   );
 
-  // 同一现场新挂一条订阅：快照必须说「在跑」
   const lateStream = subscribeUpdates(clientK, sessionK.id);
   await lateStream.until(
     () => lateStream.updates.length > 0,
@@ -2891,11 +2606,8 @@ try {
     JSON.stringify(lateStream.updates[0]),
   );
 
-  // 放流：卡着的那一轮收尾，队列里那一句自己开跑
   stateFake.hold(false);
-  // 这一条判据原先只等到第一片（带 `end_turn` 的 `idle`）就往下读，而紧接着的片是下一条 WS 消息，
-  // 偶尔比断言晚到几毫秒 → 偶发红；判据要测的行为一个字没变，只是把“等到后面那两片也落进数组”
-  // 写成同一个等待条件：`idle`/`end_turn` 后面跟的是 `pending`（队列里还压着一句）再是 `running`。
+
   await stateStream.until(() => {
     const end = turnEnd(stateStream.updates, 0);
     const after = end === undefined ? [] : stateStream.updates.slice(end + 1, end + 3);
@@ -2934,7 +2646,6 @@ try {
     JSON.stringify({ state: settledView?.state, queued: settledView?.queued }),
   );
 
-  // 整条流上数一遍：同一个状态不许连着报两次
   const repeats = (updates) => {
     const frames = updates.filter((update) => update.sessionUpdate === "state_update");
     const twice = [];
@@ -2955,13 +2666,11 @@ try {
     JSON.stringify({ early: seenEarly, late: seenLate }),
   );
 
-  // 17 两道闸：输出闸关着不取新活，输入闸关着不收新话
-  /** 这一段会话在列表里的那一行 */
   const viewOfK = async () =>
     (await clientK["session.list"].query({ workspaceId: projectK.workspace.id })).sessions.find(
       (view) => view.id === sessionK.id,
     );
-  /** 一次请求里的人话，按历史次序 */
+
   const saidIn = (request) =>
     request.body.messages
       .filter((message) => message.role === "user")
@@ -3013,7 +2722,6 @@ try {
     }),
   );
 
-  // 闸关着的时候新挂一条订阅：快照仍是 pending（还有输入没被取走；闸不改状态）
   const gatedStream = subscribeUpdates(clientK, sessionK.id);
   await gatedStream.until(
     () => gatedStream.updates.length > 0,
@@ -3027,19 +2735,9 @@ try {
     JSON.stringify(gatedStream.updates[0]),
   );
 
-  // 继续：开输出闸，压着的两句按原顺序接着跑
   const openedGate = await clientK["session.continue"].mutate({ sessionId: sessionK.id });
   const resumedFrom = gatedStream.updates.length;
 
-  // 判据 17.4（「session.continue 开闸：outputPaused 变回 false，压着的那两句还在」）的两处读法：
-  // 1) `got` 打的是 `resumed.*` —— 那是第九段 `session.resume` 交回的那一行（只有 `{ sessionId }`），
-  //    所以永远是 `{}`。这是判据自己的笔误：这一条问的是 `session.continue` 交回的那一行。
-  // 2) 它同步读回 `queued 2` 且 `state !== "idle"`：v4 的 continue 把压着的那两句一条一条派出去
-  //    驱动，交回时它们必然还排着。现内核 `resumeInboxOutput()` 只翻开关、不取件（取件归外循环，
-  //    `asTakeAll()` 整批取走），同步读回来那几格取决于微任务先后，不是一个稳定事实。
-  // 判据要测的行为一个字没变（闸开了、压着的那两句没有丢）：开闸那一刻的 `outputPaused` 照旧断言，
-  // 队列条数那一格改成「等它们真的被取走并跑掉之后」的实际事实（queued 0），并在这里就把「两句都
-  // 进了历史、第一句在前」等到 —— 那是「没丢」的直接证据（闸关着时 queued 是 2，17.2 已经测过）。
   await gatedStream.until(
     () => turnEnd(gatedStream.updates, resumedFrom) !== undefined,
     "the gated turns to run",
@@ -3073,11 +2771,7 @@ try {
   const firstInRequestAt = lastGatedSaid.lastIndexOf("闸后第一句");
   const secondInRequestAt = lastGatedSaid.lastIndexOf("闸后第二句");
   console.log(`gated turns -> ${JSON.stringify(gatedRequests.map(saidIn))}`);
-  // 判据 17.5（「开闸之后两句按原顺序跑完」）的机制：旧机制要求「两句各占一轮、两个请求」—— 那是
-  // v4 一条一条驱动的遗迹。现内核一次取件是一批（`asTakeAll()` 整批取走）：两句同批 → 一轮 → 一次
-  // 请求 → 一次 `turnEnd`。判据要测的行为没变（开闸之后那两句都被取走、按原顺序进了请求体，并且
-  // 至少有一轮真的跑完、队列清空），所以改成：请求至少一次、最后一次请求体里那两句按原顺序出现、
-  // 收尾是 idle + queued 0 —— 「两句各一轮」这个数字换成「至少一轮」，不拿 v4 的拍数当判据。
+
   check(
     '17.5 开闸之后两句按原顺序跑完：请求体里「闸后第一句」在前、「闸后第二句」在后，收尾是 state "idle"、queued 0',
     gatedRequests.length >= 1 &&
@@ -3093,7 +2787,6 @@ try {
     }),
   );
 
-  // 中断 = 掐在途 + 关输出闸（账 2.4）
   const cancelHistoryBefore = (await clientK["session.history"].query({ sessionId: sessionK.id }))
     .messages;
   const gateRepliesBefore = cancelHistoryBefore.filter(
@@ -3139,7 +2832,6 @@ try {
     }),
   );
 
-  // 输入闸：关上之后投递被拒，队列一个字节不动
   const beforeInputView = await viewOfK();
   const closedInput = await clientK["session.gates"].mutate({
     sessionId: sessionK.id,
@@ -3167,13 +2859,11 @@ try {
     }),
   );
 
-  // 18 通知：写进去、落库、按会话清，会话级的那一条从订阅上出去
   await rm(NOTICE_ROOT, { recursive: true, force: true });
   await mkdir(NOTICE_PROJECT_DIR, { recursive: true });
   noticeFake = await startFake({ port: 0, reply: { content: "好" } });
   await writeNoticeRoot(noticeFake.url);
 
-  // 写入：通知的写入方是宿主自己，线上没有哪条过程替客户端写一条
   const writing = openNoticeApp();
   await writing.start();
   const projectL = writing.workspaces.ensure(NOTICE_PROJECT_DIR);
@@ -3214,7 +2904,6 @@ try {
     JSON.stringify({ scoped: scoped.notices.map(noticeShape), all: everything.notices.length }),
   );
 
-  // 同一份数据根起第二台宿主：它落库了，不是留在上一台进程的内存里
   await stopHost(hostM);
   hostN = startHost(noticeFake.url, NOTICE_ROOT);
   const urlN = await hostN.url;
@@ -3254,7 +2943,6 @@ try {
 
   await stopHost(hostN);
 
-  // 会话级的那一条上流：载荷与 notice.list 读到的逐字相同；全局的不上流
   const reading = openNoticeApp();
   await reading.start();
   const watching = await reading.sessions.wake(sessionL);
@@ -3313,7 +3001,6 @@ try {
     }),
   );
 
-  // 删会话：挂在它名下的那几条通知跟着没，全局的那几条一条不少
   const leaving = reading.notices.push({
     level: "info",
     code: "session_gone_probe",
@@ -3343,7 +3030,6 @@ try {
   await sleep(50);
   reading.store.close();
 
-  // 19 硬线防护：guard 线之上的那一次请求根本不发出去；改完线之后同一段会话照常跑
   await rm(GUARD_ROOT, { recursive: true, force: true });
   await mkdir(GUARD_PROJECT_DIR, { recursive: true });
   guardFake = await startFake({ port: 0, reply: { content: "好" } });
@@ -3361,7 +3047,7 @@ try {
     agentId: GUARD_AGENT_ID,
   });
   const sessionO = bornO.session.id;
-  // 先自己起个名字：自动起名会另发一次请求，把「哪一次是这一轮」搅乱
+
   await clientO["session.rename"].mutate({ sessionId: sessionO, name: "第十九段的那一段" });
   await clientO["session.wake"].mutate({ sessionId: sessionO });
   const guardStream = subscribeUpdates(clientO, sessionO);
@@ -3370,7 +3056,6 @@ try {
     "the snapshot frame of the guarded session",
   );
 
-  // 第一轮照常跑完：这一轮之后历史里有一条带着用量 21 的回答，硬线才有得判
   await clientO["session.push"].mutate({ sessionId: sessionO, content: "第一句" });
   await guardStream.until(
     () => turnEnd(guardStream.updates, 0) >= 0,
@@ -3437,15 +3122,6 @@ try {
     JSON.stringify({ frame: guardFrame, listed: guardNotices.map(noticeShape) }),
   );
 
-  /**
-   * 换一台宿主、线还在地下：唤醒之后那一句被拦下的话自己重试一次（历史末尾是它、没有人答过 ——
-   * 末尾判据 `Session` 的 `owesRound` 说欠一轮），于是又一次撞同一对数字 —— 那一条告警**不刷第二条**。
-   *
-   * 撞线那本簿子是进程内按执行体记的（`plugins/guard/Guard.ts` 的 `books`），换一台宿主就空了，所以
-   * 判据落在账上：这一段名下已经有一条一模一样的永久通知就不再写（`Guard.judge` 第 ③ 档）。旧版这里
-   * 不刷，是因为**那一轮根本不跑**（`MessageRow.answers` 那张表里查不到回答人）；现在那一轮跑，
-   * 通知仍然只有一条 —— 「那一轮会跑」由 19.4 那一格钉住，这一格钉的是「跑了也不重复告警」。
-   */
   await stopHost(hostO);
   hostO2 = startHost(guardFake.url, GUARD_ROOT);
   const urlO2 = await hostO2.url;
@@ -3472,7 +3148,6 @@ try {
     }),
   );
 
-  // 改大那条线：定义文件改完重启，同一段会话再唤醒（判定那一头每次现读，不存快照）
   await stopHost(hostO2);
   await writeGuardRoot(guardFake.url, GUARD_LINE_RAISED);
   hostP = startHost(guardFake.url, GUARD_ROOT);
@@ -3488,14 +3163,6 @@ try {
     "the snapshot frame after the line was raised",
   );
 
-  /**
-   * 唤醒那一轮先跑**上一格被硬线拦下的那一句**：它在投递那一刻就落了库、却没有人答过，历史末尾就是
-   * 它 —— 末尾判据（`Session` 的 `owesRound`）说欠一轮，于是唤醒那一刻自己开跑（`Session.restoreQueued`
-   * 里那一句 `agent.send()`，不写任何账行）。
-   *
-   * 这一笔之前那一轮不跑：上一版拿 `MessageRow.answers` 那张映射表判「这一句答过没有」，而被硬线拦下
-   * 的那一句在那张表里没有回答人 —— 那一版因此把一句没人答过的问话当成「不欠」。
-   */
   const repliedSince = async (from) => {
     const requests = guardFake.requests.length;
     if (requests <= from) return undefined;
@@ -3542,7 +3209,6 @@ try {
     }),
   );
 
-  // 20 队列里的一条投递：急缓两档、排队区看得见、清得掉
   await rm(INBOX_ROOT, { recursive: true, force: true });
   await mkdir(INBOX_PROJECT_DIR, { recursive: true });
   inboxFake = await startFake({ port: 0, reply: { content: "好" } });
@@ -3557,7 +3223,7 @@ try {
   const projectQ = await clientQ["workspace.ensure"].mutate({ cwd: INBOX_PROJECT_DIR });
   const bornQ = await clientQ["session.create"].mutate({ workspaceId: projectQ.workspace.id });
   const sessionQ = bornQ.session.id;
-  // 先自己起个名字：自动起名会另发一次请求，把「哪一次是这一轮」搅乱
+
   await clientQ["session.rename"].mutate({ sessionId: sessionQ, name: "第二十段的那一段" });
   await clientQ["session.wake"].mutate({ sessionId: sessionQ });
   const inboxStream = subscribeUpdates(clientQ, sessionQ);
@@ -3566,7 +3232,6 @@ try {
     "the snapshot frame of the inbox session",
   );
 
-  // 让一轮卡在端点上：这一轮已经取走了它那句，后面投的两句都排在队列里
   inboxFake.hold(true);
   const heldBefore = inboxFake.requests.length;
   await clientQ["session.push"].mutate({ sessionId: sessionQ, content: "卡住的那一句" });
@@ -3605,7 +3270,6 @@ try {
     JSON.stringify(queuedView.entries),
   );
 
-  // 放流：急档那一句先被取走，缓档那一句等在它后面
   const releaseFrom = inboxStream.updates.length;
   inboxFake.hold(false);
   await inboxStream.until(
@@ -3633,12 +3297,7 @@ try {
       );
   const saidOrders = inboxRequests.map(wireSaid);
   console.log(`inbox turns -> ${JSON.stringify(saidOrders)}`);
-  // 判据 20.2（「放流之后按队列次序跑：急档在前、缓档在后，不插队」）的机制：旧机制数的是「三次请求、
-  // 急档在第二次、缓档在第三次」—— v4 一条一条驱动，压着的那两句各占一轮、各发一次请求。现内核一次
-  // 取件是一批（`asTakeAll()` 整批取走）：这两句都排在那一轮之后，于是同批被取走 → 一轮 → 一次请求
-  // （那一轮没有工具调用，`landHigh()` 那个「两次请求之间」没有可插的空档）。
-  // 判据要测的行为没变（两句都在「卡住的那一句」之后才被取走、急档在前缓档在后、不插队），所以按
-  // 最后一次请求体里那两句的先后判，而不是按「各占一次请求」判 —— 与 17.5 同一处口径。
+
   const firstSaid = saidOrders[0] ?? [];
   const lastSaid = saidOrders.at(-1) ?? [];
   const urgentAt = lastSaid.findIndex((text) => text.includes("别人寄来的话"));
@@ -3650,7 +3309,6 @@ try {
     JSON.stringify(saidOrders),
   );
 
-  // 清排队区：先把输出闸关上，投两句都排着，再清
   await clientQ["session.gates"].mutate({ sessionId: sessionQ, outputPaused: true });
   await clientQ["session.push"].mutate({ sessionId: sessionQ, content: "排着的甲" });
   await clientQ["session.push"].mutate({ sessionId: sessionQ, content: "排着的乙" });
@@ -3681,7 +3339,6 @@ try {
   );
   await clientQ["session.continue"].mutate({ sessionId: sessionQ });
 
-  // 重启：库里那几行带着档位回来；没有活物时也真清得掉（账 2.12）
   await clientQ["session.gates"].mutate({ sessionId: sessionQ, outputPaused: true });
   await clientQ["session.push"].mutate({
     sessionId: sessionQ,
@@ -3734,7 +3391,6 @@ try {
     JSON.stringify({ cleared: clearedDead.cleared, left: afterDead.entries.length }),
   );
 
-  // 21 会话控制那三处：思考档位、换模型清档位、关闭前那两个数
   await rm(LEVELS_ROOT, { recursive: true, force: true });
   await mkdir(LEVELS_PROJECT_DIR, { recursive: true });
   levelsFake = await startFake({ port: 0, reply: { content: "好" } });
@@ -3751,7 +3407,7 @@ try {
   const sessionV = bornV.session.id;
   await clientS["session.rename"].mutate({ sessionId: sessionV, name: "第二十一段的那一段" });
   await clientS["session.wake"].mutate({ sessionId: sessionV });
-  /** 这一段在列表上的那一行：关闭前那两个数就从这一格里读 */
+
   const rowOfS = async () =>
     (await clientS["session.list"].query({ workspaceId: projectS.workspace.id })).sessions.find(
       (view) => view.id === sessionV,
@@ -3835,7 +3491,6 @@ try {
     }),
   );
 
-  // 关闭前那两个数：这一段在跑没有、排队几条
   levelsFake.hold(true);
   const heldBeforeS = levelsFake.requests.length;
   await clientS["session.push"].mutate({ sessionId: sessionV, content: "要关掉时正在跑的那一句" });
@@ -3872,28 +3527,20 @@ try {
     JSON.stringify({ alive: closedRow?.alive, state: closedRow?.state, queued: closedRow?.queued }),
   );
 
-  /**
-   * 22 整条消息那几格：工具调用、工具结果、推理、用量。
-   *
-   * 这一段的四样东西只有「整条 `AgentNS.Message`」说得清：两态内容块里没有工具调用、没有推理段、
-   * 没有用量（上一版线上就只剩那两块）。它们都是旧客户端直接读的格：工具调用那几行、推理那一段、
-   * 用量那一行、以及「被中断那条要划线」靠的 `status`（那一条在第九段里验）。
-   */
   await rm(WHOLE_ROOT, { recursive: true, force: true });
   await mkdir(WHOLE_PROJECT_DIR, { recursive: true });
   wholeFake = await startFake({
     port: 0,
     replies: [
-      // 第一轮：先想一句，再要调一个工具（带工具调用时不发正文，与那一类回话一致）
+
       {
         reasoning: THOUGHT,
         toolCalls: [{ id: CALL_ID, name: CALL_NAME, arguments: CALL_ARGUMENTS }],
       },
-      // 第二轮：拿到工具结果之后把话说完
+
       { content: "看完了，就这一句。" },
     ],
-    // 剧本只有那两轮：第 23 段那几次请求（投一句跑一轮、交接摘要那一趟）走这一句兜底。
-    // 摘要那一档的正文由模型直接交回、按字节数复核，所以兜底这一句必须过得了 400 那道下限
+
     reply: { content: HANDOFF_DOC },
   });
   await writeWholeRoot(wholeFake.url);
@@ -3907,7 +3554,7 @@ try {
   const projectT = await clientT["workspace.ensure"].mutate({ cwd: WHOLE_PROJECT_DIR });
   const bornT = await clientT["session.create"].mutate({ workspaceId: projectT.workspace.id });
   const wholeSession = bornT.session.id;
-  // 先自己起个名字：自动起名会另发一次请求，把按序回复的那两轮搅乱
+
   await clientT["session.rename"].mutate({ sessionId: wholeSession, name: "第二十二段的那一段" });
   await clientT["session.wake"].mutate({ sessionId: wholeSession });
   const wholeStream = subscribeUpdates(clientT, wholeSession);
@@ -3924,14 +3571,11 @@ try {
 
   const wholeEnd = turnEnd(wholeStream.updates, 0);
   const wholeFrames = wholeStream.updates.slice(0, wholeEnd + 1);
-  /** 这一轮里所有的整条帧（同一条消息可能到好几帧），按到达次序 */
+
   const wholeMessages = wholeFrames
     .filter((update) => update.sessionUpdate === "agent_message")
     .map((update) => update.message);
-  /**
-   * 带工具调用那条回话的**最后**一帧：同一条消息在一轮里会到好几帧，前面那几帧的参数还在长，
-   * 定稿那一帧才是完整的（工具调用的参数就是这么一片一片拼出来的）。
-   */
+
   const calling = wholeMessages
     .filter((message) => message.role === "assistant" && (message.tool_calls?.length ?? 0) > 0)
     .at(-1);
@@ -3953,7 +3597,6 @@ try {
     JSON.stringify(calling?.tool_calls),
   );
 
-  // 工具结果从不入库（`Session.attach()` 只落 assistant 行），它只能走这条流到客户端
   const toolSaid = wholeMessages.filter((message) => message.role === "tool").at(-1);
   check(
     '22.2 工具结果以一个 agent_message 到：role 是 "tool"、tool_call_id 与那次调用相同、status 已定型',
@@ -3983,7 +3626,6 @@ try {
     JSON.stringify({ status: settledWhole?.status, usage: settledWhole?.usage }),
   );
 
-  // 打开一段会话：一次往返答完三样，且不叫醒（这一段本来就活着，所以这里看的是「答得出来」）
   const opened = await clientT["session.open"].query({ sessionId: wholeSession });
   console.log(
     `session.open -> ${JSON.stringify({
@@ -4005,16 +3647,6 @@ try {
     JSON.stringify({ ids: opened.messages.map((message) => message.id) }),
   );
 
-  /**
-   * 23 整张表的「行变了」那一条流（`session.watch`）：列表页不必再轮询。
-   *
-   * 四条判据对应三件事实：订阅那一刻的整份（`snapshot`）、某一行变了（`changed`）、某一行没了
-   * （`removed`）、某一行新来了（也是 `changed`）。前两件用另一条连接上改的行，于是这里验的正是
-   * 「别人改的、我这台上看得见」—— 只回给发起那一方的写法在这四条上一条都过不了。
-   *
-   * 后面那六条（23.5–23.10）验的是这条流的另一半：行上那几格之外，还有「这一段在跑 / 压着几条 /
-   * 活着还是没了 / 两道闸关着没有 / 在不在交接」这六格运行态，以及换手换出来的存档行。
-   */
   const watchClient = wsClientOf(urlT, WHOLE_ROOT);
   stops.push(() => watchClient.close());
   const clientW = createTRPCClient({ links: [wsLink({ client: watchClient })] });
@@ -4047,7 +3679,6 @@ try {
     }),
   );
 
-  // 改名走的是**另一条连接**：这条流上收到的那一片因此证明的是「别人改的也看得见」
   const liveName = "实时改过来的名字";
   await clientT["session.rename"].mutate({ sessionId: watchSession, name: liveName });
   await rows.until(
@@ -4097,29 +3728,11 @@ try {
     JSON.stringify({ changed: bornRow?.kind === "changed" ? bornRow.session.id : undefined }),
   );
 
-  /**
-   * 23.5–23.9 运行态与存档行也在这一条流上。
-   *
-   * 上面那四条只到「行那一层」：它们说的是行上的几格（名字、id、在不在），而列表页要看的还有四格
-   * ——这一段在跑还是在等、压着几条、活着还是没了、在不在交接。这四格不经过行写口（它们是活物与
-   * 交接态现算的），所以要么由 `Sessions.noteRuntime` 另叫一声，要么这一条流根本看不见它们。
-   *
-   * 五条各验一格：
-   * - 23.5 快照带活物（叫醒之后再订阅，快照里那一行 `alive` 是 true、`state` 有值）；
-   * - 23.6 状态上流（投一句 → 先 `working` 再 `idle`，两片都断言到）；
-   * - 23.7 排队条数上流（输出闸关着时投两句缓档 → `queued` 从 0 变 2）；
-   * - 23.8 存档行上流（换手换出来的那一段在库里是新的一行，它从前是直接写库的）；
-   * - 23.9 改名那一片不把活物吞掉（改名一段活着的会话，那一行 `alive` 仍是 true）。
-   *
-   * 这一段专门起一段会话：先自己起个名字（`nameSource: "user"`），自动起名此后不再来这一趟 ——
-   * 那会多打一次请求、多一片改名，把「哪一片是这一轮」搅乱。
-   */
   const rtSession = (await clientT["session.create"].mutate({ workspaceId: projectT.workspace.id }))
     .session.id;
   const rtName = "第二十三段的那一段";
   await clientT["session.rename"].mutate({ sessionId: rtSession, name: rtName });
 
-  // 叫醒之后再订阅：快照里那一行必须带着活物。另起一条连接，与 `rows` 那条各收各的
   await clientT["session.wake"].mutate({ sessionId: rtSession });
   const wokenClient = wsClientOf(urlT, WHOLE_ROOT);
   stops.push(() => wokenClient.close());
@@ -4144,7 +3757,6 @@ try {
     JSON.stringify({ alive: wokenSnap?.alive, state: wokenSnap?.state }),
   );
 
-  // 运行态上流：这一条**不是**发起投递的那条连接，于是验的正是「别人让它跑起来，我这台上看得见」
   const stateFrom = rows.frames.length;
   await clientT["session.push"].mutate({ sessionId: rtSession, content: "跑一轮看看状态那一格" });
   await rows.until(
@@ -4182,7 +3794,6 @@ try {
     }),
   );
 
-  // 排队条数上流：输出闸关着的时候投两句缓档 —— 一句都没跑，两句话都压在队列里
   await clientT["session.gates"].mutate({ sessionId: rtSession, outputPaused: true });
   const queuedFrom = rows.frames.length;
   await clientT["session.push"].mutate({
@@ -4200,7 +3811,7 @@ try {
     "the changed frame saying two messages are queued",
   );
   const queuedRow = changedRowOf(rows.frames, queuedFrom, rtSession, (row) => row.queued === 2);
-  // 那一片之前这一段的每一片都是 0：这一格是「从 0 变成 2」，不是「恰好有一次是 2」
+
   const queuedWasZero =
     changedAt(rows.frames, 0, rtSession, (row) => row.queued === 0) !== undefined;
   console.log(
@@ -4217,18 +3828,9 @@ try {
     JSON.stringify({ queued: queuedRow?.queued, state: queuedRow?.state, queuedWasZero }),
   );
 
-  // 交接要求队列空、这一段没在跑：把排着的两句清掉，再把输出闸开回来
   await clientT["session.clearInbox"].mutate({ sessionId: rtSession });
   await clientT["session.continue"].mutate({ sessionId: rtSession });
 
-  /**
-   * 存档行上流：换手换出来的那一段是库里**新的一行**（`Swap.commitSwap` 造的那一行），它从前是
-   * 直接 `store.sessions.put` 入库的 —— 绕过会话域那个写口，这一条流上就一片都没有，列表页要等到
-   * 下一次 `session.list` 才看见「多了一段存档会话」。
-   *
-   * 走 `kind: "swap"` 那一档；摘要那一档（`mode: "summary"`）的正文由模型直接交回，不必让模型调
-   * `write` 往那个带时间戳的路径上写 —— 这一条验的是「存档行上不上流」，不是交接怎么写文档。
-   */
   const rtRow = (await clientT["session.list"].query({})).sessions.find(
     (row) => row.id === rtSession,
   );
@@ -4241,7 +3843,7 @@ try {
         .some((frame) => frame.kind === "changed" && frame.session.nameSource === "handoff"),
     "the changed frame of the archived session",
   );
-  // 等这一趟收口（交接收尾那一片之后 `handingOff` 才是 false）：下面那条改名要在同一段会话上做
+
   await waitFor("the handoff trip to finish", async () => {
     const status = await clientT["handoff.status"].query({ sessionId: rtSession });
     return status.handingOff === false ? true : undefined;
@@ -4259,8 +3861,7 @@ try {
       original: { id: rtSession, name: rtRow?.name, lineage: rtRow?.lineage },
     })}`,
   );
-  // 存档行说的是「它是这一段记忆的存档」：id 是新的（另一段会话）、名字与血缘照抄原会话（旧版
-  // `service.ts:475-493` 同一份照抄），`nameSource` 是 `"handoff"`
+
   check(
     '23.8 换手换出来的存档行也上这条流：changed 那一行的 id 是新的，name 与 lineage 照抄原会话，nameSource 是 "handoff"',
     archivedRow !== undefined &&
@@ -4272,7 +3873,6 @@ try {
     JSON.stringify({ id: archivedRow?.id, name: archivedRow?.name, lineage: archivedRow?.lineage }),
   );
 
-  // 冲突不吞片：改名一段**活着**的会话 —— 上一笔正是这一条会给出 `alive: false`（行那一份不带活物）
   const renamedLiveName = "改过名字的那一段";
   const renamedLiveFrom = rows.frames.length;
   await clientT["session.rename"].mutate({ sessionId: rtSession, name: renamedLiveName });
@@ -4311,16 +3911,6 @@ try {
     }),
   );
 
-  /**
-   * 两道闸也上流：`inputPaused` / `outputPaused` 与上面那几格同一个处境 —— 它们长在内核的队列上
-   * （`Agent.isInboxInputPaused` / `isInboxOutputPaused` 现读），行上一个字都没有，只有内核那四档
-   * 「闸真的翻了」的事件（`inbox-input-paused` / `-resumed` / `inbox-output-paused` / `-resumed`）
-   * 能说它们变了（`Session.attach()` 订的是那四档，不是过程那三条）。
-   *
-   * 两半都断言到格：关的那一下（`session.gates`，只给输出闸那一格）这一行 `outputPaused` 是 true，
-   * 开的那一下（`session.continue`，只开输出闸）后面再来一片 `outputPaused` 是 false ——
-   * 「有收到片」不算，闸的两态各断言一次。
-   */
   const gatesFrom = rows.frames.length;
   await clientT["session.gates"].mutate({ sessionId: rtSession, outputPaused: true });
   await rows.until(
@@ -4373,17 +3963,6 @@ try {
     }),
   );
 
-  /**
-   * 删一段**活着**的会话：这条流上为它只发一片 `removed`。
-   *
-   * 那一片只由 `Sessions.delete()` 那一处发（`announce(id, null)`）。删完之后接连还有几声经过
-   * `Sessions.noteRuntime` —— 活物收尾那一下（`Session.attach()` 的 `buried()`）、`Sessions.forget()`
-   * 摘表那一声，以及交接态收尾 —— 它们各自说的是「这一段不在跑了」，而这一行此刻已经没了：
-   * `noteRuntime` 对一行不存在的会话什么都不做，那几声因此不会各自再发一片「它没了」给列表页。
-   *
-   * 「只有一片」要等一会儿才说得准：那几声排在活物收尾之后，第一片到了不代表后面没有第二片 ——
-   * `staysQuiet` 在这一段时间里盯着「有没有第二片」，盯到了就算不过。
-   */
   const removalFrom = rows.frames.length;
   const removedLive = await clientT["session.delete"].mutate({ sessionId: rtSession });
   await rows.until(
@@ -4411,16 +3990,6 @@ try {
     JSON.stringify({ removed: removedCount(), sessions: removedLive.sessions }),
   );
 
-  /**
-   * 24 工具结果落库：换一台宿主之后它还在。
-   *
-   * 起步那一版只把 `role: "assistant"` 那几条写进库（`Session.attach()` 里定稿那一拍），工具结果
-   * 一条都不落 —— 会话活着时看不出来（`session.history` 有活物读内存），而关掉宿主之后 `history`
-   * 读库：工具调用那一行只剩「要调什么」、没有「回来什么」（旧版三处都写，工具结果在库里：
-   * `reference/agents/packages/host/src/modules/host/../agent/observer.ts:147`、`:185`）。
-   *
-   * 两条判据：换台宿主之后那一条还在（内容与那次调用对得上），以及它只有一行（同一条不许写两遍）。
-   */
   const beforeRestart = await clientT["session.history"].query({ sessionId: wholeSession });
   const toolBefore = beforeRestart.messages.filter(
     (message) => message.role === "tool" && message.tool_call_id === CALL_ID,

@@ -1,13 +1,3 @@
-/**
- * 内置工具那一份清单（`TRD.md` §8）：22 把收窄到 12 把之后的名单。
- *
- * 为什么这一条要在 `pnpm test` 里：被删的那 10 把里有 3 把
- * （`mkdir` / `rm` / `exist`）本来一条判据都没有 —— 名单上少一把、或者删掉的名字又长回来，别的用例
- * 一条都不红。
- *
- * 台面是**装配之后**那一份，不是把类一个个 new 出来：`Workspaces.open` → `assembly` 走完三道筛，
- * 交回的就是模型手上那 12 把（`ChatRequest.tools` 那一份的来源）。
- */
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +12,6 @@ import { pathsUnder, testSeed } from "../../../test/bed.js";
 import { asyncTasks } from "../async-tasks/index.js";
 import { builtinTools } from "./index.js";
 
-/** 收窄之后那 12 把，次序就是模型看到的那个次序 */
 const TOOL_NAMES = [
   "cwd",
   "read",
@@ -38,7 +27,6 @@ const TOOL_NAMES = [
   "async_timeout",
 ];
 
-/** 2026-12-16 删掉的那 10 把：一条 `exec` 加系统命令能替的 */
 const REMOVED_NAMES = [
   "exist",
   "ls",
@@ -52,14 +40,12 @@ const REMOVED_NAMES = [
   "download_file",
 ];
 
-/** 起过的台面：`afterEach` 逐个删掉临时目录 */
 const opened: { readonly root: string }[] = [];
 
 afterEach(async () => {
   for (const one of opened.splice(0)) await rm(one.root, { recursive: true, force: true });
 });
 
-/** 这一份放行三维；模型收文本也收图，于是 12 把里没有一把是「这台宿主的模型用不了」 */
 const ALLOW_ALL: Permissions = {
   tools: { allow: ["*"] },
   skills: { allow: ["*"] },
@@ -68,12 +54,6 @@ const ALLOW_ALL: Permissions = {
 
 const MODEL = { input: ["text", "image"] as ("text" | "image" | "file")[], tools: true };
 
-/**
- * 一份临时数据根 + 装了内置工具与后台任务两颗插件的根，交回装配出来的那 12 把。
- *
- * 出厂清单用 `test/bed.ts` 那一份，只补一格图片模型：`generate_image` 的 `requires` 是 `images`，
- * 配了图片模型那一格才在（`App.images`），否则装配那一道会把它报成 `missing-domain` —— 12 把少一把。
- */
 async function assembledTools(): Promise<{
   readonly names: readonly string[];
   readonly namesOnReport: readonly string[];
@@ -106,7 +86,7 @@ async function assembledTools(): Promise<{
       },
     },
   });
-  // 只有这两颗：别的插件各自带来源，装进来会让「12 把」这件事变成「装了哪几颗插件」
+
   app.install(builtinTools);
   app.install(asyncTasks);
   await app.start();

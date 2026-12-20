@@ -47,7 +47,6 @@ const DEFAULT_CONFIG = {
   ignoreValuePatterns: [],
 };
 
-/** 强特征：命中即报，不看熵 */
 const STRONG = [
   ["OpenAI / DeepSeek 类 API key", /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}/g],
   ["GitHub 个人访问令牌", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/g],
@@ -63,25 +62,12 @@ const STRONG = [
   ["JWT 令牌", /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g],
 ];
 
-/** 弱特征：变量名像密钥 + 值看着随机（需过熵检查）才报 */
 const WEAK =
   /(?:api[_-]?key|apikey|secret[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|bearer|password|passwd)\s*[:=]\s*["'`]?([A-Za-z0-9_\-./+=]{16,})["'`]?/gi;
 
-/** 占位符 / 假数据写法，直接放过 */
 const PLACEHOLDER =
   /^(?:sk-(?:test|fake|dummy|example|placeholder|xxx+|aaa+|bbb+|mock|sample|demo|new|old|inv|real|1$)|(?:x{4,}|y{4,}|0{4,})|your[-_]?|example|placeholder|changeme|<.*>|\$\{|%[A-Z_]+%)/i;
 
-/**
- * 顺着字母表 / 数字顺序敲出来的串（abcdefghij、0123456789、…），几乎肯定是手写假数据。
- * 真密钥是随机串，不会出现长距离的升序 / 降序。
- *
- * 阈值取「最长顺序段 ≥ 整个值的 70%」，因为这个判据很危险 —— 一旦放宽就会把
- * 合法格式里的「顺序填充」当成假数据，直接变成漏报。三种情况的实测值：
- *   顺序段 26 连 / 值长 35 = 74%  → 判为假数据（放行）
- *   顺序段 10 连 / 值长 54 = 19%  → 仍按真 key 报（顺序段只是格式里的填充）
- *   顺序段 14 连 / 值长 33 = 42%  → 仍报
- * 所以必须按占比算，不能按「连续多少位」算。
- */
 function looksSequential(s) {
   let maxRun = 1;
   let run = 1;
@@ -97,14 +83,8 @@ function looksSequential(s) {
   return maxRun >= 8 && maxRun / s.length >= 0.7;
 }
 
-/**
- * 判断「匹配到的值」本身是不是噪音（已打码 / 环境变量引用 / 占位符）。
- * 注意：判断必须落在「值」上，绝不能落在「行」上 ——
- * 泄露经常就藏在这种行里：expect(maskApiKey("sk-真key")).toBe("sk-5…29ce")
- * 一旦按行跳过，整行连真正的明文字面量一起被吞掉。
- */
 function isNoise(value, cfg) {
-  if (/…|\*{2,}/.test(value)) return true; // 已打码
+  if (/…|\*{2,}/.test(value)) return true;
   if (/^(?:process\.env|import\.meta\.env|os\.environ|env\.|getenv)/.test(value)) return true;
   if (PLACEHOLDER.test(value)) return true;
   if (looksSequential(value)) return true;
@@ -139,7 +119,6 @@ function loadConfig(root) {
   }
 }
 
-/** 极简 glob：支持 ** 与 *，够用即可 */
 function globToRe(glob) {
   const re = glob
     .replace(/[.+^${}()|[\]\\]/g, "\\$&")
@@ -158,7 +137,7 @@ function makeFilter(cfg, root) {
     try {
       if (fs.statSync(path.join(root, p)).size > MAX_BYTES) return false;
     } catch {
-      /* 暂存区里有、工作区已删的文件：继续扫 */
+
     }
     return true;
   };

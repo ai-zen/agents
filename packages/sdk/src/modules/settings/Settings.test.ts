@@ -1,19 +1,7 @@
-/**
- * 设置对象与那一份 `settings.json`（`TRD.md` §18.1–18.5）：默认值只在登记那一处、写回只动那一格、
- * 坏文件按默认跑且文件不动、坏着的时候拒写。
- *
- * 判据为什么是这几条：它们逐条对应 `TRD.md` §18 的三条硬话 —— 「缺省只在登记这一处补」「未知键留着
- * 不动但说一句」「坏文件不动它也不恢复出厂」。这些事一旦写错都不报错：缺省写两处时用户读到的是这个
- * 数、跑的是那个数；整份重写时用户手写的注释在一次保存里静默消失。
- *
- * 台面是一个内存读写口（那一份文本是主角，写回之后逐字节比），登记的是用例自己那几格：这一条判的是
- * 设置对象本身，不绑到哪一格产品设置上。
- */
 import { describe, expect, it } from "vitest";
 
 import { Settings, type SettingsFile } from "./Settings.js";
 
-/** 那一份文件：内存里的一串文本，`writes` 记着写下去过几次 */
 function fileOf(text: string): { readonly file: SettingsFile; readonly writes: string[] } {
   let onDisk = text;
   const writes: string[] = [];
@@ -29,7 +17,6 @@ function fileOf(text: string): { readonly file: SettingsFile; readonly writes: s
   };
 }
 
-/** 一台设置对象：两格（一开关、一列里挑一个），缺省分别是 `false` 与 `en` */
 function settingsOn(text: string, warnings: string[] = [], errors: string[] = []): {
   settings: Settings;
   writes: string[];
@@ -132,7 +119,7 @@ describe("那一份 settings.json", () => {
     await settings.load();
     await settings.reset("language");
     expect(writes[0]).toBe(["{", "  // 用户自己写的一句注释", "}", ""].join("\n"));
-    // 删掉之后按默认生效
+
     expect(settings.read<string>("language")).toBe("en");
   });
 
@@ -157,7 +144,6 @@ describe("不认得的键与写坏的值", () => {
     await settings.load();
     expect(warnings).toEqual(['Cannot read polInterval of "/data/settings.json": unknown field, ignored']);
 
-    // 重读不重复说；写别的格也不再重复说
     await settings.load();
     await settings.write("autoTitle", true);
     expect(warnings).toHaveLength(1);

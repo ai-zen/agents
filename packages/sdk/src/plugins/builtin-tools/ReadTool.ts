@@ -1,4 +1,3 @@
-/** `read`：读一个文件，可以按范围分批。 */
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
@@ -11,12 +10,6 @@ import { objectArg, stringArg } from "./args.js";
 import { guardOutput } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
 
-/**
- * 整份读进来的上限：超过这个字节数就不整份读。
- *
- * 它和工具输出上限是两条尺子：这一条挡的是「把几百兆塞进内存」，那一条挡的是「往上下文里灌水」。
- * 两者都不截断：超大就明说多大、该改用 `inspect_file` 与 `range` 分批读，半个文件比没有更坏。
- */
 const READ_LIMIT = 300 * 1024;
 
 export class ReadTool implements Tool {
@@ -62,7 +55,6 @@ export class ReadTool implements Tool {
         return await this.guard(content, statsLine, ctx);
       }
 
-      // 有范围就按行切：先数一遍行数，再只读落在范围内的那几行，整份不落内存
       const total = await countFile(filePath);
       const sliced = await sliceByRange(filePath, range, total.lines);
       if (sliced === "" && total.chars > 0) {
@@ -82,13 +74,6 @@ export class ReadTool implements Tool {
     }
   }
 
-  /**
-   * 输出保护：超过上限时只警告、不落盘。落一份几百 KiB 的文件没有意义 —— 要的是那几行，
-   * 而模型手里已经有 `range` 这一个入口。
-   *
-   * 上限按**这一次调用所在那个目录**那一层读（`TRD.md` §18：项目 → 数据根 → 默认）：一个项目把自己的
-   * 上限调大，不影响同一台宿主上的另一个项目。
-   */
   private async guard(text: string, statsLine: string, ctx: ToolCallContext): Promise<string> {
     const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
     return await guardOutput({
@@ -102,7 +87,6 @@ export class ReadTool implements Tool {
   }
 }
 
-/** 说清多大、为什么没读、以及接下来怎么读 */
 function tooLarge(filePath: string, bytes: number): string {
   return (
     `File too large to read in one pass: "${filePath}" is ${bytes} bytes, over the ${READ_LIMIT}-byte (300 KiB) read limit; ` +
@@ -111,24 +95,12 @@ function tooLarge(filePath: string, bytes: number): string {
   );
 }
 
-/**
- * 把模型给的 `range` 归一成四个数字，或 `undefined`（= 读全文）。
- *
- * 严格模式下可选参数是「必填但可为 null」，模型本该传 `null`；实际会见到 `[]`、`[0, 0]`、
- * 带 `null` 的数组这些写法 —— 它们都该当「没给」，而不是切出一串空的。
- */
 function rangeOf(value: unknown): readonly number[] | undefined {
   if (!Array.isArray(value) || value.length === 0) return undefined;
   if (!value.every((item) => typeof item === "number" && Number.isFinite(item))) return undefined;
   return value.slice(0, 4) as number[];
 }
 
-/**
- * 按 [起始行, 起始列, 结束行, 结束列] 切一片（0-based，-1 表末位）。
- *
- * 行数先由 {@link countFile} 数出来，所以负索引也能落到具体的那一行；切片这一趟只收范围内的行，
- * 走过结束行就停 —— 一次 `range` 读一个几百兆文件里的十行，内存里只有那十行。
- */
 async function sliceByRange(
   filePath: string,
   range: readonly number[],
@@ -153,7 +125,6 @@ async function sliceByRange(
   return selected.join("\n");
 }
 
-/** 数行数与字符数（整份的字符数以换行符也计，与 `content.length` 同一个口径） */
 async function countFile(filePath: string): Promise<{ lines: number; chars: number }> {
   let lines = 0;
   let chars = 0;
@@ -161,15 +132,11 @@ async function countFile(filePath: string): Promise<{ lines: number; chars: numb
     lines += 1;
     chars += line.length;
   }
-  // 空文件按 0 行记：一个字符都没有的文件里没有可读的行
+
   if (lines === 1 && chars === 0) return { lines: 0, chars: 0 };
   return { lines, chars: chars + (lines - 1) };
 }
 
-/**
- * 按 `\n` 切行，边读边给：与 `content.split("\n")` 同一个口径（末尾那个换行后面还有一行空的），
- * 区别只在不把整份读进内存。
- */
 async function* linesOf(filePath: string): AsyncGenerator<string> {
   const decoder = new StringDecoder("utf8");
   let rest = "";
@@ -185,7 +152,6 @@ async function* linesOf(filePath: string): AsyncGenerator<string> {
   yield rest + decoder.end();
 }
 
-/** 解析行列索引：-1 表末位，其余负值自末尾倒数，越界夹到有效范围 */
 function resolveIndex(index: number, length: number): number {
   if (!Number.isFinite(index) || length === 0) return 0;
   const normalized = index < 0 ? length + index : index;
@@ -194,7 +160,6 @@ function resolveIndex(index: number, length: number): number {
   return normalized;
 }
 
-/** 统计文本行数（空文本记 0 行） */
 function countLines(text: string): number {
   return text.length === 0 ? 0 : text.split("\n").length;
 }

@@ -1,13 +1,3 @@
-/**
- * 五把工具里那三把（`load_mcp` / `call_mcp_tool` / `read_mcp_resource`）：清单从哪来、调用怎么走、
- * 没连上的时候各说哪一句。
- *
- * 这一层是模型看见的那一面，所以断言的是**工具交回的字符串本身**（不是「没抛错」）：模型读到的
- * 就是这几句，句子错了表现成「模型去猜参数有没有写错」。
- *
- * 真起子进程：`call_mcp_tool` 那两条走的是夹具（官方 server SDK 搭的服务器）真的回的正文，
- * 中间不 mock 协议层。
- */
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -29,7 +19,6 @@ afterEach(async () => {
   for (const bed of beds.splice(0)) await bed.dispose();
 });
 
-/** 一份台面 + 盘上一条指向夹具的配置；不自动连（「没连着」的那几句正要用它） */
 async function bench(fixture: "official-legacy-elicit-server.mjs"): Promise<{
   bed: McpTestbed;
   config: McpConnectable;
@@ -72,7 +61,7 @@ describe("load_mcp", () => {
       ],
       resources: [],
     });
-    // 这一把工具真的把连接建起来了（清单与连接同生共死）
+
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
   });
 
@@ -96,7 +85,6 @@ describe("load_mcp", () => {
       toolContext({ cwd: bed.cwd }),
     );
 
-    // 白名单先判：盘上没这一台，也不去连盘上有的那一台
     expect(loaded).toBe('❌ MCP server "ghost" is not configured');
     expect(bed.mcp.connections.size).toBe(0);
   });
@@ -117,7 +105,6 @@ describe("没连上的那几句", () => {
       await new ReadMcpResourceTool(bed.app, [NAME]).call({ server: NAME, uri: "skill://x" }, ctx),
     ).toBe(`Call load_mcp to connect "${NAME}" first`);
 
-    // 这两把都不建连接（连是 `load_mcp` 的事）
     expect(bed.mcp.connections.size).toBe(0);
     expect(config.id).toBe(NAME);
   });
@@ -137,8 +124,7 @@ describe("没连上的那几句", () => {
 
 describe("call_mcp_tool 真调一次", () => {
   it("声明的 description 里写了别名那一格：这台服务器的工具也能按 `mcp__<server>__<tool>` 直接调", () => {
-    // 模型那一层只看得见这份清单（`unknown-tool-hint` 要等它发出未知名字才说话，鸡生蛋）：
-    // 别名这条路要有人告诉它，就写在它每一次都读的这几句里
+
     expect(new CallMcpTool({} as never, []).description).toContain("mcp__<server>__<tool>");
   });
 
@@ -152,14 +138,13 @@ describe("call_mcp_tool 真调一次", () => {
       ctx,
     );
 
-    // 只有文本 → 一句字符串（不带任何包装）
     expect(result).toBe("nothing asked");
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
   });
 
   it("夹具上那把中途要人填表的工具：这次调用背后没有会话，服务器收到的是取消", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
-    // 这一份上下文里 `sessionId` 是空的 —— 一次性执行体、被派出去的子 Agent 都是这样
+
     const ctx = toolContext({ cwd: bed.cwd });
     await bed.mcp.connections.connect(bed.cwd, config);
     const tool = new CallMcpTool(bed.app, [NAME]);
@@ -169,11 +154,8 @@ describe("call_mcp_tool 真调一次", () => {
       ctx,
     );
 
-    // 没有能填表的人：回的是「取消」（没人做决定），不是「拒绝」（有人说了不），也不是一份编出来的
-    // 填答。那张表挂在哪一段会话下、三态各归哪一处，见 `McpElicitation.ts`
     expect(result).toBe("action=cancel");
 
-    // 这一次调用照常收场，连接也还在：下一把工具照常调得通
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
     expect(await tool.call({ server: NAME, tool: "quiet", arguments: "{}" }, ctx)).toBe(
       "nothing asked",
@@ -194,7 +176,6 @@ describe("call_mcp_tool 真调一次", () => {
       "❌ call_mcp_tool: arguments must be a JSON object string, got: [1,2]",
     );
 
-    // 两次都没走到服务器：连接与清单原样在
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
     expect(bed.mcp.connections.manifestOf(bed.cwd, NAME)?.tools).toHaveLength(2);
   });

@@ -1,4 +1,3 @@
-/** `inspect_file`：只勘察结构，不读内容。 */
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
@@ -10,30 +9,22 @@ import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 
-/** 行尾类型 */
 type LineEnding = "LF" | "CRLF" | "mixed";
 
-/** 流式扫描的结果 */
 interface ScanResult {
-  /** 总行数（0-based 行索引共 lines 个） */
+
   readonly lines: number;
-  /** 总字符数（不含换行符，与各行「列数」之和一致） */
+
   readonly chars: number;
-  /** 最长行的列数 */
+
   readonly maxCol: number;
-  /** 最长行的行索引（0-based） */
+
   readonly lineIndexOfMaxCol: number;
   readonly lineEnding: LineEnding;
-  /** 每行列数（行索引 → 列数），只在要的时候建 */
+
   readonly colCountMap: Record<string, number>;
 }
 
-/**
- * 流式扫一遍，交回行数、每行列数、行尾风格这些结构事实。
- *
- * 与 `read` 的 `range` 配套：大文件先看结构（有多少行、哪几行长），再决定读哪一段。
- * 它不受 `read` 那条 300 KiB 的限制，因为整份内容从头到尾没有一个时刻停在内存里。
- */
 export class InspectFileTool implements Tool {
   readonly name = "inspect_file";
   readonly description =
@@ -85,9 +76,6 @@ export class InspectFileTool implements Tool {
 
       if (!withColCountMap) return JSON.stringify(summary);
 
-      // 明细超限时只交回概况加一句说明，不落盘：文件规模已经超出可处理的范围，
-      // 落一份几百万行的明细只是把一份读不完的东西写到另一个地方
-      // 上限按这一次调用所在那个目录那一层读（`TRD.md` §18：项目 → 数据根 → 默认）
       const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
       const payload = JSON.stringify({ ...summary, colCountMap: result.colCountMap });
       if (payload.length > limit) {
@@ -107,10 +95,6 @@ export class InspectFileTool implements Tool {
   }
 }
 
-/**
- * 流式扫描：统计行数、字符数与每行列数。
- * 口径：行索引 0-based；列数按字符数（UTF-16 长度）计、不含行尾换行符（CRLF 的 `\r` 不计）。
- */
 async function scan(filePath: string, withColCountMap: boolean): Promise<ScanResult> {
   const decoder = new StringDecoder("utf8");
   const colCountMap: Record<string, number> = {};
@@ -124,7 +108,7 @@ async function scan(filePath: string, withColCountMap: boolean): Promise<ScanRes
   let sawCrlf = false;
   let lastWasNewline = false;
   let sawAnyChar = false;
-  /** 上一个字符是 `\r`，还在等它后面是不是 `\n` */
+
   let pendingCr = false;
 
   const endLine = (): void => {
@@ -140,7 +124,7 @@ async function scan(filePath: string, withColCountMap: boolean): Promise<ScanRes
   };
 
   const processText = (text: string): void => {
-    // 按 code unit 遍历，与 `String.length` 的口径一致
+
     for (let index = 0; index < text.length; index += 1) {
       const char = text[index];
       sawAnyChar = true;
@@ -156,7 +140,6 @@ async function scan(filePath: string, withColCountMap: boolean): Promise<ScanRes
         continue;
       }
 
-      // 前一个字符是 `\r` 而它后面不是 `\n`：属孤立的 `\r`，算行内字符
       if (pendingCr) {
         col += 1;
         pendingCr = false;
@@ -178,9 +161,8 @@ async function scan(filePath: string, withColCountMap: boolean): Promise<ScanRes
   }
   processText(decoder.end());
 
-  // 文件末尾残留的孤立 `\r`
   if (pendingCr) col += 1;
-  // 末行没有以换行结束（空文件不算一行）
+
   if (sawAnyChar && !lastWasNewline) endLine();
 
   const lineEnding: LineEnding = sawCrlf && sawLf ? "mixed" : sawCrlf ? "CRLF" : "LF";

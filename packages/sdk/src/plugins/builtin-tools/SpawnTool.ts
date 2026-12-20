@@ -1,4 +1,3 @@
-/** `spawn`：起一条命令就走，不等它。 */
 import { spawn } from "node:child_process";
 
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
@@ -7,14 +6,6 @@ import { objectArg, stringArg } from "./args.js";
 import { shellPlan } from "./commandRun.js";
 import { resolveIn } from "./resolve.js";
 
-/**
- * 只回答「进程起来了没有」，不跟踪退出状态：输出走 `stdio: "ignore"` 直接丢掉，所以命令不存在、
- * 语法错了、脚本一起来就崩这几种「早起的失败」在这里一律看不见 —— 字段因此叫 `started`
- * 而不是 `success`，并在 note 里说清要退出码或输出请用 `exec`。
- * `detached` 为真时它自己成一个进程组，本进程退出之后它还活着（守护进程那一类）。
- * 命令交给哪一层壳与 `exec` 同一处判（`shellPlan`）：两边写的都是同一条命令，而 Windows 上
- * 缺省壳是 cmd.exe，那边模型写 PowerShell 的命令就起不来。
- */
 export class SpawnTool implements Tool {
   readonly name = "spawn";
   readonly description =
@@ -57,7 +48,6 @@ export class SpawnTool implements Tool {
         windowsHide: true,
       });
 
-      // 只有两种结局：确实起来了发 `spawn`，起不来发 `error`
       child.on("error", (cause) => {
         resolve(
           JSON.stringify({

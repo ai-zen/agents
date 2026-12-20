@@ -1,27 +1,3 @@
-/**
- * 隔离：把一份**旧版形状的数据根**摆在那儿，起一台真宿主 + 一条真客户端，新版一个都不读。
- *
- * 这一条钉的是「隔离」这件事本身（`host/paths.ts` 的文件头）：`AI_ZEN_DIR` 两个版本同名同义，所以
- * 用户手里那个目录里躺着的是旧版的 `ai-zen.db` / `run/{host,token,next-version}` / `config.json` /
- * `agents/` / `mcp.json` / `cli/` / `logs/`。新版把落点整体下移一层到 `<数据根>/v2/`，
- * 于是那些文件在新版眼里**不存在**：不读、不迁、不认。
- *
- * 六件事逐条断：
- *
- * 1. **旧 `run/host.json` 里那台「宿主」不被当成「这台机器上有人在服务」** —— 那一格里写的 pid 是活的
- *    （就是本用例进程自己），照「读发现文件 + 探活」的口径会得出「已经有一台在跑，什么都不用做」，
- *    于是这一趟一台宿主都不会起。判据是：新宿主起来了、pid 不是本进程、地址不是旧版那个。
- * 2. **旧 `run/next-version.json` 那一格 pin 不被读**：它写着 `9.9.9-legacy`，读了就会去拉那一版。
- * 3. **旧 `config.json` 里的模型不被认成自己的**：这一代那一份 `v2/config.json` 根本不长出来（端点 / 模型 /
- *    图片模型在库里，偏好住 `settings.json`），库里的清单也没有旧版那个端点。
- * 4. **旧 `ai-zen.db` 不被打开**：那里面有一条会话，新宿主起完之后 `session.list` 里没有它，而
- *    `<数据根>/v2/ai-zen.db` 是这一趟新建的。
- * 5. **新版把自己的那几份写在 `v2/` 下**：发现文件、令牌、库、`agents/` 里播下的出厂那一条、
- *    `mcp.json`、`logs/`。
- * 6. **旧文件一个字节没动**：逐个比内容摘要与 mtime，而且数据根第一层除了 `v2/` 没有多出任何东西。
- *
- * 收尾与 `ensureHost.test.ts` 同一手：pid 从`发现文件`读、SIGTERM 之后轮询到真的没了，再删临时目录。
- */
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -36,10 +12,8 @@ import { connectHost } from "./../server-client/hostClient.js";
 import { ensureHost, type HostAt } from "../server-client/ensureHost.js";
 import { pathsFor, type HostPaths } from "./paths.js";
 
-/** 真宿主那一份入口（`pnpm -r build` 之后才有）：与 `ensureHost.test.ts` 同一个定位手法 */
 const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.meta.url));
 
-/** 这一条用例起过的那一台与那一份目录：`afterEach` 逐个收掉 */
 const launched: { readonly dir: string; readonly at: HostAt }[] = [];
 
 afterEach(async () => {
@@ -49,7 +23,6 @@ afterEach(async () => {
   }
 });
 
-/** 旧版那一层里那些文件的相对路径（`paths.ts` 文件头那段列举的原文） */
 const LEGACY_FILES = [
   "ai-zen.db",
   "run/host.json",
@@ -65,12 +38,11 @@ const LEGACY_FILES = [
   "logs/acp-spawn.log",
 ] as const;
 
-/** 旧版那一层的形状：旧名、旧形状（`config.json` 与定义都没有 `"version": 2` 那一格） */
 async function writeLegacyDataRoot(dir: string): Promise<void> {
   const files: Record<string, string> = {
-    // 一份旧库的占位：新版不看它，这一条用例比的是「它一个字节都没变」
+
     "ai-zen.db": "这不是新版要打开的那一份库（旧版第一层的 ai-zen.db）\n",
-    // 旧发现文件：pid 指着**活的**本进程、地址是个死端口 —— 照那一格读会得出「已经有一台在服务」
+
     "run/host.json": `${JSON.stringify(
       {
         pid: process.pid,
@@ -86,13 +58,13 @@ async function writeLegacyDataRoot(dir: string): Promise<void> {
       2,
     )}\n`,
     "run/token": "legacy-token\n",
-    // 旧 pin：读了这一格就会去拉那一版（`ensureHost` 的 `launchPlan`）
+
     "run/next-version.json": `${JSON.stringify(
       { version: "9.9.9-legacy", requestedAt: "2026-01-01T00:00:00.000Z" },
       null,
       2,
     )}\n`,
-    // 旧配置：那一台模型只写在旧版这一份里（新版读的一份由它自己播）
+
     "config.json": `${JSON.stringify(
       {
         language: "zh",
@@ -148,7 +120,6 @@ async function writeLegacyDataRoot(dir: string): Promise<void> {
   }
 }
 
-/** 一份文件此刻的样子：内容摘要 + 字节数 + mtime（「一个字节没动」就是这三格都没动） */
 interface Snapshot {
   readonly digest: string;
   readonly size: number;
@@ -189,25 +160,20 @@ describe("隔离：旧版数据根里那些文件，新版一个都不读", () =
     const at = await ensureHost(paths, { entry: HOST_ENTRY });
     launched.push({ dir, at });
 
-    // ① 旧 `run/host.json` 里那个活的 pid 没被当成「这台机器上有人在服务」
     expect(at.info.pid).not.toBe(process.pid);
     expect(at.info.url).not.toBe("ws://127.0.0.1:9");
     expect(at.spawned).toBeDefined();
 
-    // ⑤ 新版把自己的那几份写在 `v2/` 下
     expect(await exists(paths.hostFile)).toBe(true);
     expect(paths.hostFile.startsWith(join(dir, "v2"))).toBe(true);
     expect(await exists(paths.tokenFile)).toBe(true);
     expect(localToken(paths.tokenFile)).not.toBe("legacy-token");
     expect(await exists(paths.databaseFile)).toBe(true);
-    // 出厂那一条定义在 `v2/` 下播下来了（旧版那一份躺在第一层，不算）
+
     expect(await readdir(paths.agentsDir)).toContain("default.json");
     expect(await exists(join(paths.generationDir, "mcp.json"))).toBe(true);
     expect(await exists(paths.logs)).toBe(true);
 
-    // ③④ 新版自己那一份配置与那一张会话表：都不是旧版的
-    //
-    // 这一代不读也不写 `config.json`：旧版写在第一层的那个与它无关，`v2/` 下那一份也不长出来
     expect(await exists(join(paths.generationDir, "config.json"))).toBe(false);
 
     const connection = await connectHost(at.info.url, { token: localToken(paths.tokenFile) });
@@ -215,26 +181,22 @@ describe("隔离：旧版数据根里那些文件，新版一个都不读", () =
       const sessions = (await connection.query("session.list", {})) as {
         sessions: { id: string }[];
       };
-      // 旧 `ai-zen.db` 里那一条不在：新库是这一趟新建的
+
       expect(sessions.sessions).toEqual([]);
     } finally {
       await connection.close();
     }
 
-    // ② 旧 pin 没被读：那一版起了就得靠拉包，而这一趟起的是本地这一份
     expect(at.info.version).not.toBe("9.9.9-legacy");
 
-    // ⑥ 旧文件一个字节没动（内容、字节数、mtime 三格都没动）
     expect(await snapshotOf(dir)).toEqual(before);
 
-    // 而且数据根第一层除了 `v2/` 没有多出任何东西
     const firstLayer = (await readdir(dir)).sort();
     const legacyFirstLayer = [...new Set(LEGACY_FILES.map((file) => file.split("/")[0]!))];
     expect(firstLayer).toEqual([...legacyFirstLayer, "v2"].sort());
   }, 60_000);
 });
 
-/** 收掉一台宿主：SIGTERM 之后轮询到它真的没了，十秒还不走就 SIGKILL 再等（同 `ensureHost.test.ts`） */
 async function stopHost(pid: number): Promise<void> {
   if (!isProcessAlive(pid)) return;
   try {
@@ -248,7 +210,7 @@ async function stopHost(pid: number): Promise<void> {
     try {
       process.kill(pid, "SIGKILL");
     } catch {
-      // 就在这一下之前退了
+
     }
     await waitFor(() => !isProcessAlive(pid), 10_000);
   }

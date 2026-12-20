@@ -1,11 +1,3 @@
-/**
- * `configOptions` 那两张下拉的折法（纯函数那一半：候选、当前值、`set_config_option` 的入参）。
- *
- * 判据钉在两条上：
- * - **`currentValue` 一定在 `options` 里**（协议硬要求：`MUST be one of the values in options`）——
- *   行上那一格不在候选里的三种情形各一条（模型被删了、档位不再由这台模型声明、跟随定义）；
- * - **换模型之后思考档的候选跟着变**：档位是那一台模型声明的，这张表每次都按行上那一台重算。
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -21,17 +13,14 @@ import {
   type SessionConfigFacts,
 } from "./configOptions.js";
 
-/** 两台模型：一台声明了 `low` / `high`，一台一档都没声明 */
 const MODELS: readonly ConfigModelRow[] = [
   { id: "model-a", name: "Model A", reasoningLevels: ["low", "high"] },
   { id: "model-b", name: "Model B", reasoningLevels: [] },
 ];
 
-/** 行上那两格的三种摆法 */
 const FACTS_A: SessionConfigFacts = { modelId: "model-a", thinkingLevel: null };
 const FACTS_B: SessionConfigFacts = { modelId: "model-b", thinkingLevel: null };
 
-/** 一个下拉：`configId` → 那一格（`options` 摆平成一串 `value`，组那一支用不上） */
 function optionOf(options: readonly unknown[], configId: string): Record<string, unknown> {
   const found = options.find((one) => (one as Record<string, unknown>)["configId"] === configId) as
     Record<string, unknown> | undefined;
@@ -39,12 +28,10 @@ function optionOf(options: readonly unknown[], configId: string): Record<string,
   return found;
 }
 
-/** 一格下拉的候选 value（`options` 可以是一串选项；这一层不摆组） */
 function valuesOf(option: Record<string, unknown>): string[] {
   return (option["options"] as { value: string }[]).map((one) => one.value);
 }
 
-/** 一个本该抛的调用：交回它抛的那个失败，让用例自己看码 */
 function thrown(work: () => unknown): unknown {
   try {
     work();
@@ -82,7 +69,7 @@ describe("configOptionsOf：两个下拉", () => {
       currentValue: DEFAULT_THINKING_VALUE,
     });
     expect(valuesOf(thinking)).toEqual([DEFAULT_THINKING_VALUE, "low", "high"]);
-    // 「跟随定义」那一格有一个读得懂的标签（选项名不是 id 串出来的一句话）
+
     expect((thinking["options"] as { value: string; name: string }[])[0]).toMatchObject({
       value: DEFAULT_THINKING_VALUE,
       name: "Model default",
@@ -117,7 +104,7 @@ describe("configOptionsOf：两个下拉", () => {
     const model = optionOf(options, MODEL_CONFIG_ID);
     expect(valuesOf(model)).toEqual(["gone-model", "model-a", "model-b"]);
     expect(model["currentValue"]).toBe("gone-model");
-    // 那一台此刻没有档位可说（清单里查不到它）：思考那一格只剩「跟随定义」
+
     expect(valuesOf(optionOf(options, THINKING_CONFIG_ID))).toEqual([DEFAULT_THINKING_VALUE]);
   });
 
@@ -258,7 +245,7 @@ describe("ConfigOptionStates：一张表只在真的变了时发", () => {
 
     expect(states.unchanged("s1", FACTS_A)).toBe(true);
     expect(states.unchanged("s1", { modelId: "model-a", thinkingLevel: "low" })).toBe(false);
-    // 没记过的会话：没有「没动」可言
+
     expect(states.unchanged("s9", FACTS_A)).toBe(false);
   });
 

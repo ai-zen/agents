@@ -1,7 +1,3 @@
-/**
- * 存储契约的落盘实现：行表一律是「`id` + `payload` 整条 JSON + 需要排序或过滤的那几格生成列」。
- * 关掉进程再开，行还在原处；内存实现那一份重启即丢，差别只在这里。
- */
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
@@ -37,51 +33,14 @@ import type {
   WorkspacesStore,
 } from "./Store.js";
 
-/** 一份不落文件的库：用例拿它顶掉真库，进程退出就没了 */
 const IN_MEMORY = ":memory:";
 
-/**
- * 库的形状版本。改了表、加了列、换了索引就把它加一，版本对不上的一律删库重建。
- * 这里会出什么错：改成「缺什么补什么」式的增量迁移，两种旧形状同时在野外时总会漏掉一种，
- * 漏掉的那一种不报错，它只是把某几列读成 null。
- *
- * 加一整张新表不必加一：`CREATE TABLE IF NOT EXISTS` 在旧库上补得出来，而加一等于把用户手里那份库
- * 整份改名留档 —— 他打开看到的是一段空白，代价远大于收益。要加一的是「旧行填不出新格」那一类。
- *
- * **这一格存在 `meta` 表里，不占 `PRAGMA user_version`**：后者从 2026-12-15 起记的是**数据的代**
- * （`DATA_GENERATION` = `2`，与 `app/generation.ts` 的 `"version": 2` 同一个数）。两件事分开放的理由：
- * 它们挡的不是同一种情形 —— `user_version` 挡「有人把库改了名 / 从别处拷来」（与 `<数据根>/v2/`
- * 那一层目录互为备份），形状版本是同一代内部的迁移。
- *
- * 判据一句：**`user_version` 既不是 0 也不是 2 → 拒开并说清，不归档不重建**（那一种处置是上面
- * 「形状版本对不上」的，两者的处置相反）。
- */
 const SCHEMA_VERSION = 6;
 
-/** `meta` 表里记形状版本的那一格 */
 const SCHEMA_VERSION_KEY = "schema_version";
 
-/** 库文件与它旁边那两个 WAL 边写日志：删库要三个一起删，留下的那一份还是旧账 */
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 
-/**
- * 表在这里就地建出来，没有迁移。
- * **`session_messages` / `session_inbox` / `session_tools` 这三张是「一段会话要装载的三块」**（它的消息、
- * 还没被取走的那几句、发出去的那一份工具定义），名字对齐成 `session_` 说的是这一件事（接口那三组不跟着
- * 改名字：那一层叫 `store.sessionMessages` / `store.sessionInbox` / `store.sessionTools`）。
- * 三处形状值得记：`workspaces.cwd` 与 `sessions.workspaceId` 是生成列，唯一索引与外键挂在这两格上，
- * 「一个目录只有一行」「删项目连带删它名下的会话」由库自己把关，不靠先查再写（那两步之间会漏）；
- * 排序用的 `createdAt` / `updatedAt` / `pinned` 也是生成列，顺序在 SQL 里排完再出来；
- * 会话行里的 `ext` 那一袋 JSON 留在 payload 里，不进索引。
- *
- * `session_messages` 另外三格：`searchText` 是喂给全文索引的纯文本（JS 在写入那一刻算出来，见
- * `search/text.ts` 的 `searchTextOf`），`hidden` 与 `createdAt` 是从载荷里抬出来的生成列
- * （搜索按前者过滤、按后者倒序）。`session_messages_fts` 是 `session_messages.searchText` 的索引，
- * 不是第二份消息：它是 external content 表，正文仍然读 `session_messages`，这里只存分词结果 —— 同步只有触发器这一条实现，
- * 因为写消息这条路的入口就是 `session_messages` 表，不存在「某条写路径忘了同步」的处境（反过来，那种
- * 「记得同时写索引」的函数一旦被绕过就是安静地少索引）。触发器指向 `session_messages`，所以这一段必须写在
- * 建表之后。
- */
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS workspaces (
     id        TEXT PRIMARY KEY,
@@ -195,24 +154,16 @@ const SCHEMA = `
   );
 `;
 
-/**
- * 片段那一格：命中位置之前留 `SNIPPET_LEAD` 个字、一共 `SNIPPET_LENGTH` 个字；关键词在正文里
- * 找不到（只在大写上对得上）就从头截一段。算式与 `search/text.ts` 的 `snippetOf` 是同一条。
- *
- * 三处都写成 `m.searchText`：FTS 那一支里联着两张表，不限定就是歧义列。
- */
 const SNIPPET = `CASE
       WHEN instr(m.searchText, ?) > 0
         THEN substr(m.searchText, max(1, instr(m.searchText, ?) - ${SNIPPET_LEAD}), ${SNIPPET_LENGTH})
       ELSE substr(m.searchText, 1, ${SNIPPET_LENGTH})
     END AS snippet`;
 
-/** `\`、`%`、`_` 在关键词里是真的字符：不转义就会被 `LIKE` 当成通配 */
 function escapeLike(keyword: string): string {
   return keyword.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
-/** 一行的 payload 那一格读成 JSON。列声明成 TEXT NOT NULL，读回来不是字符串只有一种来路：库被人改过 */
 function jsonOf(row: Record<string, SQLOutputValue>): unknown {
   const payload = row.payload;
   if (typeof payload !== "string") {
@@ -225,11 +176,6 @@ function jsonOfRow(row: Record<string, SQLOutputValue> | undefined): unknown {
   return row === undefined ? undefined : jsonOf(row);
 }
 
-/**
- * 载荷里那个 `id` 就是这一行的键。
- * 这里会出什么错：载荷没有字符串 `id` 时按别的东西建键，同一条消息写第二遍会多出一行，
- * 读回来时客户端看到两条一模一样的消息。
- */
 function idOfPayload(payload: unknown, what: string, sessionId: string): string {
   const id = (payload as { id?: unknown } | null | undefined)?.id;
   if (typeof id !== "string") {
@@ -238,19 +184,11 @@ function idOfPayload(payload: unknown, what: string, sessionId: string): string 
   return id;
 }
 
-/** 库里记着的那一格（`PRAGMA user_version`）：这一代是 `DATA_GENERATION`，空库读不出来当 0 */
 function userVersionOf(db: DatabaseSync): number {
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   return typeof version === "number" ? version : 0;
 }
 
-/**
- * 读库里记着的那一格**形状**版本（`meta` 表）。
- *
- * **读不出来与「版本不同」是两件事**（`ok: false` 与 `ok: true`）：前者只能说「这一份我没认出来」
- * （抛错、表不在、行不在、值不是数），把它当 0 版去归档，就把一次瞬时读错变成了「用户的全部历史
- * 换个名字、库变空」。后者才是「上一版的形状」，那一条才归档。
- */
 type SchemaVersionReading =
   | { readonly ok: true; readonly version: number }
   | { readonly ok: false; readonly why: string };
@@ -276,7 +214,6 @@ function schemaVersionOf(db: DatabaseSync): SchemaVersionReading {
   }
 }
 
-/** 一句能落进日志的出错原因（带 name / code，省得到时候只能猜 `database is locked` 是哪一类） */
 function describeCause(cause: unknown): string {
   if (cause instanceof Error) {
     const code = (cause as { code?: unknown }).code;
@@ -287,15 +224,6 @@ function describeCause(cause: unknown): string {
   return String(cause);
 }
 
-/**
- * 开库那一步的流水：`<库所在目录>/logs/store.log`，只追加。
- *
- * 因为这一步是全仓唯一会改用户那份库的地方（换名归档 / 建空库 / 拒开），所以事后要能回答「那一刻
- * 读到的两个版本是多少、读它有没有抛错、判据怎么走的、改成什么名字了」；而 stderr 只活在起这台宿主
- * 的那个终端里（`pnpm dev` 是 inherit，终端一关就没了），所以要落文件。
- *
- * 写失败一律吞掉：日志写不进去（权限 / 盘满）不许把开库拖死 —— 它是旁证，不是主事。
- */
 const STORE_LOG = "store.log";
 
 function appendStoreLog(file: string, lines: readonly string[]): void {
@@ -306,21 +234,15 @@ function appendStoreLog(file: string, lines: readonly string[]): void {
     const at = new Date().toISOString();
     appendFileSync(target, lines.map((line) => `${at} ${line}\n`).join(""));
   } catch {
-    // 旁证失败不打断主事
+
   }
 }
 
-/**
- * 删库：文件库连那两个 WAL 边写日志一起删；`:memory:` 没有文件，什么都不用做。
- * 只用于「盘上那份什么都没有」（文件不在，或者 0 字节）：有内容的旧库一律走
- * {@link archiveDatabase} 改名留档，不在这里删。
- */
 function removeDatabaseFiles(file: string): void {
   if (file === IN_MEMORY) return;
   for (const suffix of DATABASE_SUFFIXES) rmSync(`${file}${suffix}`, { force: true });
 }
 
-/** 盘上那份有没有内容：文件不在、或者 0 字节，都算「没有什么可留的」 */
 function hasBytes(file: string): boolean {
   if (file === IN_MEMORY) return false;
   try {
@@ -330,13 +252,6 @@ function hasBytes(file: string): boolean {
   }
 }
 
-/**
- * 把旧格式的那份库改名留档，交回残骸的新名字。
- *
- * 撞名就带序号，绝不覆盖上一份残骸：残骸是唯一能查回「我原来有哪些会话」的地方，覆盖它等于第二次
- * 丢一遍。
- * `-wal` / `-shm` 跟着一起搬：它们属于那一份库，留下的话下一个库会看到一段不属于自己的边写日志。
- */
 function archiveDatabase(file: string): string {
   const base = `${file}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
   let target = base;
@@ -350,45 +265,30 @@ function archiveDatabase(file: string): string {
   return target;
 }
 
-/**
- * 打开一份可用的库：先看它是哪一代的，再看它的形状版本对不对，然后建表、把两格版本写上。
- *
- * 留档而不是删掉：用户的历史全在这一份库里，删掉等于升级一次就抹掉他所有会话。残骸仍在原目录，
- * 名字里带着那一回的时间戳（`<库文件>.bak-<时间戳>`），想查回什么随时能拿 sqlite 打开它。
- * 版本已经一致时这一整套一步都不走 —— 反复启动不会多出第二份残骸。
- *
- * **改名发生在打开之前**：这一句 `new DatabaseSync(file)` 刚回来，`SCHEMA` 没跑、`journal_mode`
- * 也没切到 WAL，进程里没有任何一处往这份文件写过东西（写入口全在 `SqliteStore` 的方法上，而那些
- * 方法要等构造函数交回实例才轮得到）。所以改名搬的只是盘上那份旧文件与它自己的两个边写日志，
- * 不是「一边写一边换手」。
- *
- * 这里会出什么错：数据根那一层目录还没建出来时，`DatabaseSync` 报的是「打不开这个文件」，
- * 与真正的原因（父目录不在）隔了一层。
- */
 function openSchema(file: string, log: Log): {
   readonly db: DatabaseSync;
   readonly archived: ArchivedDatabase | undefined;
 } {
   if (file !== IN_MEMORY) mkdirSync(dirname(resolve(file)), { recursive: true });
-  // 打开之前先看盘上那份有没有东西：全新的一份数据根里还没有这个文件，也就没有历史可留
+
   const bytes = hasBytes(file) ? statSync(file).size : 0;
   const hadBytes = bytes > 0;
   let db = new DatabaseSync(file);
   let archived: ArchivedDatabase | undefined;
-  /** 这一次开库的流水：每一条分岔都记一句，末尾一次性落盘（见 `appendStoreLog`） */
+
   const ledger: string[] = [`open "${file}"（盘上 ${bytes} 字节）`];
 
   let generation: number | undefined;
   try {
     generation = userVersionOf(db);
   } catch (cause) {
-    // 连 `PRAGMA user_version` 都读不出来：那不是一份库（更像一枚坏文件）
+
     generation = undefined;
     ledger.push(`user_version 读不出：${describeCause(cause)}`);
   }
   ledger.push(`user_version=${String(generation)}（这一代要的是 ${String(DATA_GENERATION)}）`);
   if (generation !== undefined && generation !== 0 && generation !== DATA_GENERATION) {
-    // 另一代的库：**拒开**，不归档也不重建 —— 那份不是我们的数据，改名留档与覆盖都是替别人做的决定
+
     ledger.push(`拒开：user_version ${String(generation)} 不是这一代（不归档、不重建）`);
     db.close();
     appendStoreLog(file, ledger);
@@ -400,8 +300,7 @@ function openSchema(file: string, log: Log): {
   }
 
   if (!hadBytes) {
-    // 盘上那份什么都没有（文件不在 / 0 字节）：没有版本可读、也没有历史可留，直接按这一版建。
-    // 它旁边可能还留着上一位的边写日志 —— 三个一起清，不然新库会看到一段不属于自己的日志。
+
     ledger.push("盘上没有旧库（文件不在或 0 字节）：按这一版直接建");
     db.close();
     removeDatabaseFiles(file);
@@ -409,8 +308,7 @@ function openSchema(file: string, log: Log): {
   } else {
     const reading = schemaVersionOf(db);
     if (!reading.ok) {
-      // 读不出版本 = 「这一份我没认出来」：**拒开**，不归档也不建空库。
-      // 归档是给「上一版的形状」准备的处置，不能拿它接住一次读错
+
       ledger.push(`schema_version 读不出（${reading.why}）——拒开：不归档、不重建`);
       db.close();
       appendStoreLog(file, ledger);
@@ -421,17 +319,17 @@ function openSchema(file: string, log: Log): {
     }
     ledger.push(`schema_version=${reading.version}（这一版要的是 ${SCHEMA_VERSION}）`);
     if (reading.version !== SCHEMA_VERSION) {
-      // 先把边写日志并回主文件，残骸才是一份完整的库（坏到自己都读不出来的那一份就跳过他）
+
       try {
         db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
       } catch {
-        // 读不出来的库本来也 checkpoint 不了：照旧改名留档，能救的是原文，不是它的完整性
+
       }
       db.close();
       const kept = archiveDatabase(file);
       archived = { file, archived: kept };
       ledger.push(`版本不同（${reading.version} ≠ ${SCHEMA_VERSION}）——归档为 ${kept}，建一份空库`);
-      // 给开发者那一句：用户在通知域里看见的是同一件事（`databaseArchivedNotice`）
+
       log.warn(
         `Cannot use "${file}": database schema version ${reading.version} is not ${SCHEMA_VERSION}; ` +
           `archived as "${kept}" and created an empty one`,
@@ -441,9 +339,9 @@ function openSchema(file: string, log: Log): {
       ledger.push("版本一致，照用");
     }
   }
-  // 外键默认不生效：这一条不开，删项目不会连带删它名下的会话，那些会话就成了指不到项目的孤儿
+
   db.exec("PRAGMA foreign_keys = ON");
-  // 进程跑着的时候磁盘上会多出 -wal 与 -shm 两个文件，那是正常的；崩溃之后已提交的行还在
+
   db.exec("PRAGMA journal_mode = WAL");
   db.exec(SCHEMA);
   db.exec(`PRAGMA user_version = ${DATA_GENERATION}`);
@@ -456,25 +354,13 @@ function openSchema(file: string, log: Log): {
   return { db, archived };
 }
 
-/**
- * sqlite 那一份：行落在库里，重启之后还在。
- * 这里会出什么错：两个进程同时认同一个目录时，两边都会走上建行那一步，靠 `workspaces_cwd` 那条
- * 唯一索引只留一份 —— 后到的那个拿到约束错误，而不是安静的第二个真相。
- */
 export class SqliteStore implements Store {
   private readonly db: DatabaseSync;
-  /**
-   * 打开时把旧格式那份留档了没有：`undefined` 就是没发生过（首次启动 / 版本已经一致）。
-   * 由根在起来那一刻折成一条全局通知（`store/archived.ts` 的 `databaseArchivedNotice`）。
-   */
+
   readonly archivedDatabase: ArchivedDatabase | undefined;
-  /** 一次事务之内：嵌套的 BEGIN 一抛错，回滚会把外面那一段一起撤掉 */
+
   private inBatch = false;
 
-  /**
-   * `log` 是那一格日志去处：库在根之前就开好了，所以它拿不到根，由装配方交一份（`AppDeps.log` 的
-   * 那一份值）。换库这件事必须留下痕迹 —— 用户手里的会话全在不在了。
-   */
   constructor(
     file: string,
     log: Log = stderrLog,
@@ -497,10 +383,7 @@ export class SqliteStore implements Store {
       );
       return value === undefined ? undefined : workspaceRowSchema.parse(value);
     },
-    /**
-     * 同一行反复写只换 payload。换个 id 抢同一个目录时，拦下它的是 `workspaces_cwd` 那条唯一索引，
-     * 抛出来的是 sqlite 的约束错误。
-     */
+
     put: (row) => {
       this.db
         .prepare(
@@ -509,7 +392,7 @@ export class SqliteStore implements Store {
         )
         .run(row.id, JSON.stringify(row));
     },
-    // 后建的排在前面；同一毫秒建的两行按 id 定序，否则每次列出来的先后都可能不一样
+
     list: () => this.workspaceRows("SELECT payload FROM workspaces ORDER BY createdAt DESC, id"),
     delete: (id) => {
       this.db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
@@ -521,7 +404,7 @@ export class SqliteStore implements Store {
       const value = jsonOfRow(this.db.prepare("SELECT payload FROM sessions WHERE id = ?").get(id));
       return value === undefined ? undefined : sessionRowSchema.parse(value);
     },
-    /** 项目行不在时，外键会把这一条拦下来：指不到项目的会话读得出来也排不进任何列表 */
+
     put: (row) => {
       this.db
         .prepare(
@@ -530,7 +413,7 @@ export class SqliteStore implements Store {
         )
         .run(row.id, JSON.stringify(row));
     },
-    // 置顶优先、updatedAt 倒序；updatedAt 撞在同一毫秒时用 createdAt 兜底
+
     list: () =>
       this.sessionRows(
         `SELECT payload FROM sessions ORDER BY pinned DESC, updatedAt DESC, createdAt DESC`,
@@ -553,7 +436,7 @@ export class SqliteStore implements Store {
       );
       return value === undefined ? undefined : sessionToolsSchema.parse(value);
     },
-    /** 一段会话只有一行：两份（`sent` / `told`）一起写 */
+
     put: (sessionId, tools) => {
       this.db
         .prepare(
@@ -568,11 +451,7 @@ export class SqliteStore implements Store {
   };
 
   readonly sessionMessages: SessionMessagesStore = {
-    /**
-     * 同一个 id 反复写只换载荷，不动它在会话里的位置：`seq` 只在第一次落库时给。
-     * `searchText` 与载荷一起换：流式那一条正文一直在长，索引跟着走 —— 换索引的那一步由
-     * `session_messages_fts_after_update` 触发器做，这里只写这一列。
-     */
+
     upsert: (sessionId, message) => {
       const id = idOfPayload(message, "消息载荷", sessionId);
       this.db
@@ -594,11 +473,11 @@ export class SqliteStore implements Store {
       const found = this.db
         .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
         .get(after, sessionId)?.seq;
-      // `after` 那条认不出来时退回整段历史
+
       const from = typeof found === "number" ? found : -1;
       return this.payloadsBySession<MessageRow>("session_messages", sessionId, from);
     },
-    /** `key` 在载荷里，不在真列上：它只在重投那一查用得上，而这一查本来就是一段会话之内的 */
+
     byKey: (sessionId, key) =>
       jsonOfRow(
         this.db
@@ -609,15 +488,10 @@ export class SqliteStore implements Store {
           )
           .get(sessionId, key),
       ) as MessageRow | undefined,
-    /**
-     * 改挂：一句 `UPDATE session_messages SET sessionId = ?`，`seq` 与载荷（`createdAt` 在里面）一个字不动。
-     * 搬过去的那些行留着
-     * 原来的 `seq`，而在存档那一段里它们本来就只有这些行，先后因此原样成立（`keep` 那几行不走，
-     * 它们前面先写进去的那几行拿到的是 1 起算的 `seq`，所以合并之后先后仍然对）。
-     */
+
     reassign: (fromSessionId, toSessionId, options) => {
       const kept = options?.keep ?? [];
-      // 一条都不留时走原来那一句（不必拼一个空的 `NOT IN`）
+
       if (kept.length === 0) {
         const result = this.db
           .prepare("UPDATE session_messages SET sessionId = ? WHERE sessionId = ?")
@@ -632,7 +506,7 @@ export class SqliteStore implements Store {
         .run(toSessionId, fromSessionId, ...kept);
       return Number(result.changes);
     },
-    /** `id` 是全表主键：这一条删一行，不碰它后面的话；`seq` 也不重排（留个空档，相对次序照样准） */
+
     delete: (id) =>
       Number(this.db.prepare("DELETE FROM session_messages WHERE id = ?").run(id).changes) > 0,
     deleteBySession: (sessionId) => {
@@ -641,7 +515,7 @@ export class SqliteStore implements Store {
   };
 
   readonly sessionInbox: SessionInboxStore = {
-    /** 同一个 id 再插一次只换载荷，不换它在队列里的位置 */
+
     insert: (sessionId, entry) => {
       const id = idOfPayload(entry, "待取件", sessionId);
       this.db
@@ -715,12 +589,6 @@ export class SqliteStore implements Store {
     list: () => this.credentialRows("SELECT payload FROM credentials ORDER BY createdAt DESC, id"),
   };
 
-  /**
-   * 端点 / 文本模型 / 图片模型那三组实体：`id` + 一整条载荷，列表按 `rowid`
-   * （写入的先后）—— 与内存那一份的 Map 插入序同一个次序。
-   *
-   * 读回来不做 schema 解析：那一行是「一份 `config.json` 里那一整条的原样」，形状由读它的那一侧说。
-   */
   readonly endpoints: EndpointsStore = {
     put: (row) => {
       this.db
@@ -773,25 +641,18 @@ export class SqliteStore implements Store {
       this.db.prepare("DELETE FROM image_models WHERE id = ?").run(id).changes > 0,
   };
 
-  /**
-   * 搜索：正文那条关键词三字及以上走 `session_messages_fts`（trigram），更短的退回 `LIKE`；会话名只走
-   * `LIKE`。片段仍在 SQL 里截，算式与内存那一份的 `snippetOf` 是同一条，因此同一个关键词在两份存储上
-   * 截出同一段字。排序：正文按 `createdAt` 倒序、同一毫秒按会话内的 `seq` 倒序；会话置顶优先、再按
-   * `createdAt` 倒序。
-   */
   readonly search: SearchStore = {
     messages: (keyword, scope, limit) => {
       const useFts = [...keyword].length >= TRIGRAM_MIN_LENGTH;
       const conditions: string[] = [];
-      // 隐藏消息（注入的 cwd、交接断点）模型得看、但从不给人看；搜索结果里出现它们，
-      // 用户会搜到一段自己从没见过的正文。
+
       conditions.push("m.hidden = 0");
-      // 片段那两格先用掉，顺序与 SQL 里占位符的先后一致
+
       const params: string[] = [keyword, keyword];
 
       if (useFts) {
         conditions.push("session_messages_fts MATCH ?");
-        // 整体加引号当短语：关键词里的符号就不会被当成 FTS 的查询语法
+
         params.push(`"${keyword.replace(/"/g, '""')}"`);
       } else {
         conditions.push("m.searchText LIKE ? ESCAPE '\\'");
@@ -810,8 +671,6 @@ export class SqliteStore implements Store {
         ? "session_messages_fts JOIN session_messages m ON m.rowid = session_messages_fts.rowid"
         : "messages m";
 
-      // 会话名在 `sessions` 上没有生成列，只能从它的 `payload` 里取；消息自己的字段则整列带回，
-      // 不在 SQL 里拆（命中项要的就是那一条消息本体）
       return this.db
         .prepare(
           `SELECT m.id AS messageId, m.sessionId AS sessionId,
@@ -833,10 +692,6 @@ export class SqliteStore implements Store {
         }));
     },
 
-    /**
-     * 按名字搜会话。名字在 `payload` 里，表上没有它的列：它不进索引，一条 `LIKE` 扫全表就是
-     * 这个名字该有的规模。
-     */
     sessions: (keyword, workspaceId, limit) => {
       const conditions = ["json_extract(payload, '$.name') LIKE ? ESCAPE '\\'"];
       const params: string[] = [`%${escapeLike(keyword)}%`];
@@ -863,7 +718,7 @@ export class SqliteStore implements Store {
       const value = jsonOfRow(this.db.prepare("SELECT payload FROM assets WHERE id = ?").get(id));
       return value === undefined ? undefined : assetRowSchema.parse(value);
     },
-    /** 同一个 id 反复写只换载荷；摘要相同而 id 不同时，拦下它的是 `assets_sha256` 那条唯一索引 */
+
     put: (row) => {
       this.db
         .prepare(
@@ -873,7 +728,7 @@ export class SqliteStore implements Store {
         .run(row.id, JSON.stringify(row));
     },
     delete: (id) => {
-      /** 行没了，关联也跟着没了：否则那一对会成为指不到素材的孤儿 */
+
       this.db.prepare("DELETE FROM asset_files WHERE assetId = ?").run(id);
       this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
     },
@@ -898,11 +753,6 @@ export class SqliteStore implements Store {
     },
   };
 
-  /**
-   * 事务：BEGIN → work() → COMMIT，抛错就 ROLLBACK。
-   * 这里会出什么错：work 是异步的（返回一个 thenable）时，COMMIT 会在它第一个 await 之前就执行，
-   * 之后抛的错已经出了事务，那一段就成了半提交的账 —— 所以异步的 work 在这里当场回滚并报错。
-   */
   batch<T>(work: () => T): T {
     if (this.inBatch) {
       throw new Error("batch 不能嵌套：里面那一层回滚会把外面那一段也一起撤掉");
@@ -925,12 +775,10 @@ export class SqliteStore implements Store {
     return result;
   }
 
-  /** 关库：之后任何一个 prepare 都报「库没开」 */
   close(): void {
     this.db.close();
   }
 
-  /** 一份 payload 里装着一行项目：库里的东西是外部输入，形状漂了要在这一步露出来 */
   private workspaceRows(sql: string, ...bind: string[]): WorkspaceRow[] {
     return this.db
       .prepare(sql)
@@ -938,7 +786,6 @@ export class SqliteStore implements Store {
       .map((row) => workspaceRowSchema.parse(jsonOf(row)));
   }
 
-  /** 同上，装着一行会话 */
   private sessionRows(sql: string, ...bind: string[]): SessionRow[] {
     return this.db
       .prepare(sql)
@@ -946,7 +793,6 @@ export class SqliteStore implements Store {
       .map((row) => sessionRowSchema.parse(jsonOf(row)));
   }
 
-  /** 上面那三组实体的列表：载荷原样交回，不做 schema 解析（见那三组的注释） */
   private plainRows<T>(sql: string, ...bind: string[]): T[] {
     return this.db
       .prepare(sql)
@@ -954,7 +800,6 @@ export class SqliteStore implements Store {
       .map((row) => jsonOf(row) as T);
   }
 
-  /** 同上，装着一行通知 */
   private noticeRows(sql: string, ...bind: string[]): NoticeRow[] {
     return this.db
       .prepare(sql)
@@ -962,7 +807,6 @@ export class SqliteStore implements Store {
       .map((row) => noticeRowSchema.parse(jsonOf(row)));
   }
 
-  /** 同上，装着一行凭证 */
   private credentialRows(sql: string, ...bind: string[]): CredentialRow[] {
     return this.db
       .prepare(sql)
@@ -970,11 +814,6 @@ export class SqliteStore implements Store {
       .map((row) => credentialRowSchema.parse(jsonOf(row)));
   }
 
-  /**
-   * 一段会话里 `seq` 大于 `afterSeq` 的那些条，按插入序。`session_messages` 与 `session_inbox` 两张表同形，
-   * 表名只在这一个地方拼进来，不从外部带。
-   * 载荷在这里不逐格验：这两组的形状由写它的那一拍保证，这里只是原样读回来。
-   */
   private payloadsBySession<T>(
     table: "session_messages" | "session_inbox",
     sessionId: string,

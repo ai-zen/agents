@@ -1,11 +1,3 @@
-/**
- * `session/prompt` 的内容块折成宿主那一条投递的 `content`：整句全是文字时仍是一句话（与收图之前
- * 逐字相同），夹了图就是一组内容段，段的次序照客户端给的次序。
- *
- * 为什么这几条得钉住：折错一个字（次序捣了、图的 `data` 当文字发了、拒的时候不说是哪一种块）都是
- * 线上才看得出来的事 —— 这一侧收下并答「已收下」，用户那边只能从回话里看出不对。上传失败那一条
- * 尤其：吞掉退回成「只发文字」看起来像成功了，其实把用户贴的那张图默默扔了。
- */
 import { RequestError } from "@agentclientprotocol/sdk/experimental/v2";
 import { describe, expect, it } from "vitest";
 
@@ -15,7 +7,6 @@ import { MAX_ASSET_BYTES } from "../modules/asset/limits.js";
 import { HostFailure } from "../server-client/failures.js";
 import { promptText, type UploadImage } from "./promptText.js";
 
-/** 假的那一口上传：按顺序把每一张图记下来，交回一段本机图片块（`imageSectionOf` 那一份形状） */
 function uploader(): {
   asked: { base64: string; mime: string }[];
   upload: UploadImage;
@@ -36,12 +27,10 @@ function uploader(): {
   };
 }
 
-/** 一张图那一块：几格与 ACP 的 `ImageContent` 同形 */
 function imageBlock(base64 = "iVBORw0KGgo=", mimeType = "image/png"): Record<string, unknown> {
   return { type: "image", data: base64, mimeType };
 }
 
-/** 这一条本该被拒：交回那条失败（顺带确认它是入参不成立那一档） */
 async function rejectOf(prompt: readonly unknown[], upload: UploadImage): Promise<RequestError> {
   try {
     await promptText(prompt, upload);
@@ -66,7 +55,7 @@ describe("整句全是文字：与收图之前逐字相同", () => {
       upload,
     );
     expect(folded).toBe("看这个：第一行\na.md (https://example.test/a.md)\n完");
-    // 一句话里没有图，那一口上传一次都不该动
+
     expect(asked).toEqual([]);
   });
 
@@ -96,7 +85,7 @@ describe("夹了图：交回一组内容段，段的次序照客户端给的次�
       { type: "text", text: "这张里有什么？" },
       { type: "image", assetId: "asset-1", mimeType: "image/png", width: 8, height: 6 },
     ]);
-    // 这一组内容段就是宿主 `session.push` 的 `content` 收的那一种（`AgentNS.MessageContentSection[]`）
+
     const sections: AgentNS.MessageContentSection[] | undefined = Array.isArray(folded)
       ? folded
       : undefined;
@@ -216,7 +205,7 @@ describe("图落不了域：这一条 prompt 就失败，不退回成「只发�
     );
 
     expect(outcome).toBe(refused);
-    // 不是那句话：吞掉这一条就等于把用户贴的图默默扔了
+
     expect(typeof outcome).toBe("object");
   });
 

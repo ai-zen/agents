@@ -1,12 +1,3 @@
-/**
- * `settings.json` 那一份的读与写（`TRD.md` §18.3）：JSONC 认不认、写回有没有把别处动掉。
- *
- * 判据为什么是这两条：
- *
- * 1. **写回只动改的那一段**：注释、空行、缩进、键的次序一个字节都不许变（一份人可编辑的文件被我们改一次
- *    就重排一次，人写的内容就静默没了）。
- * 2. **语法不成立时要说清哪一行哪一列**：那句话是人修文件时唯一的线索。
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,7 +9,6 @@ import {
   type JsoncNode,
 } from "./jsonc.js";
 
-/** 解析出来必须是对象，不然这一份用例拿不到 `members` */
 function rootOf(text: string): JsoncNode {
   const parsed = parseJsonc(text);
   if (!parsed.ok) throw new Error(`解析失败：${parsed.error.message}`);
@@ -96,7 +86,7 @@ describe("写回只动那一格", () => {
   it("加一格：跟在最后一个成员那一行之后，缩进照那一行", () => {
     const root = rootOf(text);
     const next = withMemberAdded(text, root, "maxToolOutput", 4096);
-    // 那一份的最后一个成员带着尾逗号，新加的这一个也跟着带（不改那一份文件的风格）
+
     expect(next).toBe(
       [
         "{",

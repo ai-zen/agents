@@ -1,13 +1,3 @@
-/**
- * 线上那三条过程（`config.mcp.list` / `.update` / `.delete`）：出门的形状、写回哪一层，以及
- * `McpConfig` 交回的那种「拒」怎么折成跨线的失败。
- *
- * 这一层的立身之本与 `McpConfig` 相反：那边「拒是一种结果，不是异常」，这边线上只认一个值或一次
- * 失败。所以两条都要断言：成功那一趟回的是**写完之后**的整份清单（客户端不必再发一次 list），
- * 失败那一趟的分类与业务码一个都不许换。
- *
- * 名字照旧版线上那一组（`config` 路由器下面），入参那一格叫 `scope` —— 读的一方按旧版取名字。
- */
 import { afterEach, describe, expect, it } from "vitest";
 
 import { HostError } from "../../link/hostError.js";
@@ -29,7 +19,6 @@ import { mcpHandlers } from "./procedures.js";
 
 const NAME = "legacy";
 
-/** 过程签名里那一格现场：这三条只用得到根，没有连接可断 */
 interface CallContext {
   readonly app: McpTestbed["app"];
 }
@@ -48,7 +37,6 @@ interface Bench {
   fileOf(layer: "workspaceAiZen" | "user"): string;
 }
 
-/** 一份台面 + 一行项目：`cwdOf` 要的是库上那一行，所以这条用例走真 `App`（内存库） */
 async function bench(): Promise<Bench> {
   const bed = await testbed("agents-mcp-procedures-");
   beds.push(bed);
@@ -62,7 +50,6 @@ async function bench(): Promise<Bench> {
   };
 }
 
-/** 一次调用本该失败时那个跨线的失败：分类与业务码都在这里面（过程实现可以同步交回，也可以交 promise） */
 async function failureOf(run: () => unknown): Promise<HostError> {
   try {
     await run();
@@ -129,7 +116,7 @@ describe("config.mcp.update", () => {
         },
       ],
     });
-    // 写回的是那一层的文件，且传输方式落在那一个标准键上
+
     expect(await readJson(fileOf("workspaceAiZen"))).toEqual({
       mcpServers: { mine: { command: "/bin/sh", type: "stdio" } },
     });
@@ -216,7 +203,7 @@ describe("config.mcp.delete", () => {
       [NAME]: stdioServer("official-legacy-elicit-server.mjs", "mcp-procedures-delete"),
     });
     const connections = bed.mcp.connections;
-    // 发现那一拍记下「上一次有哪几台」，对账才有可比的东西
+
     const source = mcpSource(bed.app);
     await source.discover(bed.cwd);
 
@@ -235,7 +222,6 @@ describe("config.mcp.delete", () => {
     );
     expect(deleted).toEqual({ servers: [] });
 
-    // 发现那一拍只断不连：配置里没有的那一台，连接不能再按旧口径用
     await source.discover(bed.cwd);
     expect(connections.state(bed.cwd, NAME)).toBe("disconnected");
     expect(connections.manifestOf(bed.cwd, NAME)).toBeUndefined();

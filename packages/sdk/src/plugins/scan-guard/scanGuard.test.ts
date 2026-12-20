@@ -1,20 +1,3 @@
-/**
- * 扫盘闸这一颗在**真装配**里的样子：装上它之后，模型那条 `exec` 命令撞上判据时，内核交回的那句
- * 拒绝话术就是那条 tool 消息的正文 —— 模型读得到，自行改对。
- *
- * 两条判据各自那一侧的判决在 `verdict.test.ts` 里逐条钉过（那个纯函数不读盘、不问根）；这一份判的是
- * 「装上去之后真的拦、拦下之后那条消息里是什么」，所以台面是真的：真 `App`、真装配、真模型替身，
- * 只把两台工具的 `call` 换成记账（没有一条命令真的跑出去 —— 拦不拦得住是这一份要看的事，
- * 跑不跑是另一回事）。
- *
- * 三件事各一条用例：
- *
- * 1. 拦得下：模型的 `exec {command: "find / -name foo"}` 之后，历史里那条 tool 消息的正文就是那句
- *    拒绝（`Blocked: … whole-disk scan …`），而工具一次都没被调到，那一批照样跑完；
- * 2. 放得行：`grep -r --exclude-dir=node_modules x .` 走到工具那儿（`call` 被调到一次），历史里那条
- *    tool 消息的正文是工具自己回的那一句；带 `ALLOW_NODE_MODULES` 那一条同理；
- * 3. 只占一个口：装这一颗之后它不 `provide`、不登记来源、不注册路由（`app.modules.names()` 里没有它）。
- */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -31,10 +14,8 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { scanGuard } from "./index.js";
 
-/** 假模型那一条答复：这一批跑完不再叫工具 */
 const REPLY = "假答复";
 
-/** 一条消息的正文收成一个串（这一份的正文都是纯文本） */
 function plain(content: AgentNS.MessageContent | undefined): string {
   if (typeof content === "string") return content;
   if (content === undefined) return "";
@@ -44,13 +25,11 @@ function plain(content: AgentNS.MessageContent | undefined): string {
     .join("\n");
 }
 
-/** 用例这一侧拿捏那台替身的手柄 */
 const fixture = {
-  /** 下一趟要交回的那一次工具调用；交完就清掉 */
+
   call: undefined as { name: string; args: Record<string, unknown> } | undefined,
 };
 
-/** 一台进程内的模型：按手柄交回一次工具调用，其余时候回一句正文 */
 class CallModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly id = "scan-guard-model";
   readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
@@ -61,7 +40,7 @@ class CallModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
 
   async *run(request: ChatRequest, init?: { signal?: AbortSignal; onopen?: () => void }) {
     init?.onopen?.();
-    // 起名那一趟不带工具（`session/title.ts` 的 `draft`）：交一句能当名字的话就够，不叫工具
+
     if (!request.tools.some((tool) => tool.function.name === "exec")) {
       yield { content: "no tools here" };
       return;
@@ -84,7 +63,6 @@ class CallModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
     yield { content: REPLY };
   }
 
-  // `run` 整段覆盖了，下面三格永远不会被调到 —— 交回一句说清的话，而不是空实现
   protected formatBody(): unknown {
     throw new Error("CallModel 覆盖了 run，formatBody 不该被调到");
   }
@@ -99,11 +77,9 @@ class CallModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   }
 }
 
-/** 用例登记的那一族（`models[].family` 指到这里） */
 const CALL_FAMILY = "test-scan-guard";
 MODEL_FAMILIES[CALL_FAMILY] = CallModel;
 
-/** 一份配置：一条端点 + 一条模型（三级都指着上面那台替身） */
 const CALL_CONFIG = {
   version: 2,
   endpoints: [{ id: "scan-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "scan-test" }],
@@ -112,7 +88,6 @@ const CALL_CONFIG = {
   ],
 };
 
-/** 这一份用例起过的台面：`afterEach` 逐个收会话、删临时目录 */
 const opened: { readonly root: string; readonly app: App }[] = [];
 
 afterEach(async () => {
@@ -123,12 +98,10 @@ afterEach(async () => {
   }
 });
 
-/** 那把小工具替了身：`exec` 的名字与参数表都在（模型看得见它），`call` 只记账、什么命令都不跑 */
 interface Recorder {
   readonly calls: unknown[];
 }
 
-/** 装一把记名的 `exec`：它出现在模型手上的工具清单里，而 `call` 只把参数记下来 */
 function fakeExec(recorder: Recorder): Tool {
   return {
     name: "exec",
@@ -149,7 +122,6 @@ function fakeExec(recorder: Recorder): Tool {
   };
 }
 
-/** 一份台面：临时数据根 + 真 `App` + 一条定义 + 装好的 `scanGuard` + 那把记名的 `exec` */
 async function testbed(): Promise<{
   readonly app: App;
   readonly cwd: string;
@@ -196,7 +168,7 @@ async function testbed(): Promise<{
     candidates: () => [{ name: "exec", dimension: "tools" as const, tool: fakeExec(recorder) }],
     instantiate: ({ names }) => (names.includes("exec") ? [fakeExec(recorder)] : []),
   });
-  // 这一颗就是被测的那一颗（宿主那一侧的装法是 `PRODUCT_PLUGINS` 里那一行）
+
   app.install(scanGuard);
   opened.push({ root, app });
 
@@ -206,7 +178,6 @@ async function testbed(): Promise<{
   return { app, cwd, recorder, sessionId: row.id };
 }
 
-/** 这一段会话此刻那些 tool 消息的正文（拒的那一句与工具自己回的那一句都落在这里） */
 function toolTextsOf(app: App, sessionId: string): string[] {
   return app.store.sessionMessages
     .listBySession(sessionId)
@@ -214,7 +185,6 @@ function toolTextsOf(app: App, sessionId: string): string[] {
     .map((row) => plain(row.content));
 }
 
-/** 叫一次 `exec` 并等这一批跑完（叫工具 → 结果回到模型 → 模型答完） */
 async function runExec(app: App, sessionId: string, command: string): Promise<void> {
   const live = await app.sessions.wake(sessionId);
   fixture.call = { name: "exec", args: { command, timeout: 1000 } };
@@ -228,14 +198,13 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
     const { app, sessionId, recorder } = await testbed();
     await runExec(app, sessionId, "find / -name foo");
 
-    // 这一条命令没有跑出去：那把工具的 `call` 一次都没进
     expect(recorder.calls).toEqual([]);
-    // 而模型手上有那一条 tool 消息，正文就是拒的那一句
+
     const texts = toolTextsOf(app, sessionId);
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("whole-disk scan is not allowed");
     expect(texts[0]).toContain('"find / -name foo"');
-    // 那一批照样跑完（软拒不是失败）：模型看见那句拒之后又答了一句，历史里那条助手消息在
+
     const assistantTexts = app.store.sessionMessages
       .listBySession(sessionId)
       .filter((row: MessageRow) => row.role === "assistant")

@@ -1,21 +1,10 @@
-/**
- * 设置这一域在一台真根上的验收（`TRD.md` §18、施工单第一期那六条判据）：装与不装某一颗、写一格、
- * 坏文件、写口拒，以及三组实体那一侧清默认项。
- *
- * 判据为什么是这几条：它们各自对应一条会静默错掉的事 —— 不装那一颗还读得到它那格（「不装就没有这一格」
- * 落空）、写一格动了别处（用户手写的注释没了）、坏文件把宿主拦在门外（产品起不来）、坏着还能写
- * （替它猜结构）、写坏的值被收下（改完不生效而界面说改了）。
- *
- * 台面是一台真 `App`（真的设置域、真的登记表、真的过程实现），`settings.json` 那一份走内存读写口
- * （逐字节比那一份是这一条的主角）；三组实体（端点 / 模型 / 图片模型）写在库里（`seedCatalog`）。
- */
 import { rm } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { coreHandlers } from "../../link/coreProcedures.js";
+import { builtinHandlers } from "../../link/tables.js";
 import { autoRefresh } from "../../plugins/auto-refresh/index.js";
 import { settingsHandlers } from "./procedures.js";
 import type { SettingsFile } from "./Settings.js";
@@ -32,7 +21,6 @@ afterEach(async () => {
   }
 });
 
-/** 那一份文本落在内存里，`writes` 记着写下去过几次（一次一笔） */
 function textFile(initial: string): { readonly file: SettingsFile; readonly writes: string[] } {
   let onDisk = initial;
   const writes: string[] = [];
@@ -55,11 +43,6 @@ interface Testbed {
   readonly errors: string[];
 }
 
-/**
- * 一台根：一份 `settings.json` 的文本 + 库里那三组实体（`catalog`）。
- *
- * `plugins` 是这一条用例要装的那几颗 —— 装与不装正是其中一条判据。
- */
 async function testbed(
   settingsText: string,
   plugins: readonly Plugin[] = [],
@@ -79,8 +62,7 @@ async function testbed(
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
   });
-  // 第二期 2a 之后端点 / 模型 / 图片模型的清单是「出厂 + 库里那几条」合成的（`TRD.md` §18.6）：
-  // 台面写在 `catalog` 里那几条进库（只挪数据位置）
+
   seedCatalog(app, catalog);
   for (const plugin of plugins) app.install(plugin);
   await app.start();
@@ -107,7 +89,7 @@ describe("设置这一域装进一台真根", () => {
       "namingModel",
       "viewMode",
     ]);
-    // 没改过：值就是登记里那个默认（出厂那一份）；两份文件都没写这一格 → 来自 `default`
+
     const language = settings.find((row) => row.key === "language");
     expect(language).toEqual({
       key: "language",
@@ -137,7 +119,7 @@ describe("设置这一域装进一台真根", () => {
 
     const maxToolOutput = settings.find((row) => row.key === "maxToolOutput");
     expect(maxToolOutput?.range).toEqual({ min: 1 });
-    // 取值集合那一格（`language`）不是范围，它只有 `values`
+
     const language = settings.find((row) => row.key === "language");
     expect(language?.range).toBeUndefined();
     expect(language?.values).toEqual(["en", "zh"]);
@@ -153,7 +135,7 @@ describe("设置这一域装进一台真根", () => {
     expect(choicesOf("defaultMigrationModel")).toBe("models");
     expect(choicesOf("namingModel")).toBe("models");
     expect(choicesOf("defaultImageModel")).toBe("imageModels");
-    // 不是「指着一份已有实体」的那几格没有它（语言是一列里挑一个，走 `values`）
+
     expect(choicesOf("language")).toBeUndefined();
     expect(choicesOf("maxToolOutput")).toBeUndefined();
   });
@@ -201,7 +183,6 @@ describe("设置这一域装进一台真根", () => {
 
     const { settings } = await handlers["settings.set"]({ key: "language", value: null }, { app });
 
-    // 删掉那一行之后剩下的就是那对花括号（一份空的设置 = 一格都没改）
     expect(settingsWrite[0]).toBe("{\n}\n");
     expect(settings.find((row) => row.key === "language")?.value).toBe("en");
   });
@@ -216,7 +197,7 @@ describe("设置这一域装进一台真根", () => {
     await expect(
       settingsHandlers(app)["settings.set"]({ key: "maxToolOutput", value: "many" }, { app }),
     ).rejects.toThrow(/maxToolOutput.*得是一个数/);
-    // 数字那一格有范围（`SettingEntry.range`）：零与负数不是这一格能收的数
+
     await expect(
       settingsHandlers(app)["settings.set"]({ key: "maxToolOutput", value: 0 }, { app }),
     ).rejects.toThrow(/maxToolOutput.*不小于 1/);
@@ -233,7 +214,6 @@ describe("坏文件", () => {
   it("语法不成立：产品照常起得来（按默认跑）、点名文件与错处、文件一个字节不改", async () => {
     const { app, errors, settingsWrite } = await testbed(broken);
 
-    // 起得来：十一格都在，值全是登记里的默认
     expect(app.settings.read<string>("language")).toBe("en");
     expect(app.settings.read<boolean>("autoTitle")).toBe(true);
     expect(errors).toHaveLength(1);
@@ -264,7 +244,7 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
     });
 
-    await coreHandlers(app)["models.text.delete"]({ id: "m" }, { app });
+    await builtinHandlers(app)["models.text.delete"]({ id: "m" }, { app });
 
     expect(settingsWrite).toHaveLength(1);
     expect(settingsWrite[0]).toBe("{\n}\n");
@@ -272,7 +252,7 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
   });
 });
 
-describe("五格默认项的引用校验（`TRD.md` §18.4）", () => {
+describe("五格默认项的引用校验", () => {
   it("指着一个不在的模型 / 图片模型 / 助手定义：拒（说清是哪一格），设置一个字没写", async () => {
     const { app, settingsWrite } = await testbed("", [], {
       endpoints: [
@@ -300,7 +280,6 @@ describe("五格默认项的引用校验（`TRD.md` §18.4）", () => {
     ).rejects.toMatchObject({ code: "default-agent-missing" });
     expect(settingsWrite).toEqual([]);
 
-    // 指着真有的那一条：照写（引用校验只拦「指不到」）
     await handlers["settings.set"]({ key: "defaultModel", value: "m" }, { app });
     expect(app.settings.read<string | null>("defaultModel")).toBe("m");
   });

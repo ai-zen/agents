@@ -1,23 +1,12 @@
-/**
- * 中转的命令行：一个 Node 进程，对外只说 `ws://`（TLS 由反向代理终止），进来的是宿主的 `/c`、`/a` 与
- * 客户端 `/h/<hostId>`，外加 `GET /healthz`。
- *
- * 退出码三分（与 `packages/host/src/cli.ts` 同一口径）：`0` 正常停（收到一次 SIGINT / SIGTERM）、
- * `2` 用法错（认不出的选项、`--public` 与 `--host` 同时给、`--key` / `--key-file` 两个都缺或两个都给、
- * 密钥不到 32 字符）、`1` 起不来或运行期失败（端口被占、密钥文件读不动）。
- *
- * 日志只记连接事件与 `hostId`（`RelayOptions.log`）：**不记**密钥、`attachId`、任何一帧的正文。
- */
 import { readFileSync } from "node:fs";
 
 import { startRelay } from "./Relay.js";
 import { MIN_KEY_LENGTH } from "./protocol.js";
 
-/** 默认端口（PM 2026-12-16 定死为常量，不实测；只给一个数，所以跟宿主那个 8790 不撞） */
 const DEFAULT_PORT = 8787;
-/** 默认只听回环：对外要么 `--public`、要么前面有一台同机的反代 */
+
 const LOOPBACK = "127.0.0.1";
-/** `--public` 的地址：所有网卡。对外只说文明 WebSocket —— 要加密就在前面套一层反代 */
+
 const PUBLIC = "0.0.0.0";
 
 const USAGE = `usage: agents-relay [options]
@@ -34,7 +23,6 @@ The relay speaks plain WebSocket and terminates no TLS: put it behind a reverse 
 wss:// addresses only. Health check: GET /healthz -> 200 ok.
 `;
 
-/** 调用方式用错：认不出的选项、互相冲突的选项、缺一个必须给的数 */
 class UsageError extends Error {}
 
 function writeStderr(line: string): void {
@@ -109,7 +97,6 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
   return { host, port, key, keyFile };
 }
 
-/** 密钥从命令行或文件里读出来；太短是用法错（2），文件读不动是运行期失败（1） */
 function keyOf(options: RelayCliOptions): string {
   const key = options.key ?? readKeyFile(options.keyFile ?? "");
   if (key.trim().length < MIN_KEY_LENGTH) {
@@ -126,10 +113,8 @@ function readKeyFile(path: string): string {
   }
 }
 
-/** 密钥文件读不动：跟用法错分开（调用方是运维，得知道是改命令行还是补文件） */
 class KeyFileError extends Error {}
 
-/** 挂住到收到一次中断信号；第二次信号走默认处置 */
 async function waitForSignal(): Promise<void> {
   await new Promise<void>((resolve) => {
     const finish = (): void => {

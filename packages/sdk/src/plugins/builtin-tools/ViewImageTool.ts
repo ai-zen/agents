@@ -1,4 +1,3 @@
-/** `view_image`：看一眼图片。 */
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname } from "node:path";
 
@@ -12,7 +11,6 @@ import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 import { describe } from "../../app/document.js";
 
-/** 认得的四种；认不出扩展名时一句说清支持哪几种，不给模型猜的机会 */
 const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -21,16 +19,6 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
-/**
- * 交回的是一个图片块（本机素材引用），不是字节、也不是 data URL：一份字节在素材域里只存一份，
- * 历史里只带 `assetId`，出网前才由方言换成厂商要的形状。
- *
- * 只对视觉模型开（`requiresModelInput`）：装配那一道问的是模型的事实，模型收不了图时这把工具
- * 根本不出现在它面前 —— 而不是让它调一个注定失败的入口。
- *
- * 远程地址与本地地址都不收：服务商在它那一侧取不到本机的那个地址，而这一版也没有「宿主替你
- * 把远程那张图取回来」那一步 —— 所以描述里只说「先把图取到盘上，再给路径」。
- */
 export class ViewImageTool implements Tool {
   readonly name = "view_image";
   readonly description =
@@ -50,9 +38,9 @@ export class ViewImageTool implements Tool {
     required: ["path_or_url"],
     additionalProperties: false,
   };
-  /** 模型收不了图时这把工具不该出现在它面前（账 6.27） */
+
   readonly requiresModelInput = "image";
-  /** 它把字节落进素材域：那一格不在的宿主上，这把工具装了也跑不动 */
+
   readonly requires = "assets";
 
   constructor(private readonly deps: ToolDeps) {}
@@ -68,7 +56,6 @@ export class ViewImageTool implements Tool {
       return "view_image requires the path_or_url parameter (a local image path or an http(s) URL)";
     }
 
-    // 服务商取不到「本机上的那个地址」：`file://` 与本机回环地址一律拒，说清原因
     if (isLocalUrl(target)) {
       return "Local URLs are not supported (the API provider cannot download them). Use a file path for local images, not a local link";
     }
@@ -89,9 +76,7 @@ export class ViewImageTool implements Tool {
 
     try {
       const bytes = await readFile(filePath);
-      // 当前端点：这一把工具在哪个模型手里跑，模型就指着哪台端点（`agent.model.endpointId`）。
-      // 「哪台」的判据只有一处（`config/Config.ts` 的 `endpointOf`）：不给、或者配置里没有那一台，
-      // 就是此刻不知道端点 —— 不传、不记（出网内联），不猜一台
+
       const endpoint = endpointOf(this.deps.config, ctx.agent?.model?.endpointId);
       const row = await this.deps.assets.put(bytes, {
         mime,
@@ -106,10 +91,6 @@ export class ViewImageTool implements Tool {
   }
 }
 
-/**
- * 指向本机的那个地址：`file://` 等本地协议，以及主机名是本机回环的 http(s) 地址。
- * 服务商在它那一侧取不到这些地址，放过去只会在出网那一步变成一句「下载失败」。
- */
 function isLocalUrl(value: string): boolean {
   if (/^file:\/\//i.test(value)) return true;
   const host = /^https?:\/\/([^/?#]+)/i.exec(value)?.[1];

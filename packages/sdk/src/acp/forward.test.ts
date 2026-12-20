@@ -1,15 +1,3 @@
-/**
- * 素材这一进一出的接线：出站那串帧的先后（折算要现取素材字节，于是 `forward` 是一条按连接串起来
- * 的链），以及入站一张图（`session/prompt` 的 image 块进 `asset.upload`、`session.push` 拿到的是
- * 一组内容段）。
- *
- * 为什么非钉住不可：一帧折多久取决于那一次查询，两帧各自 `await` 各自的、谁也不等谁，线上就是
- * 按谁先回来排的。两条消息的 upsert 换个次序，客户端那边拼出来的是另一条话（后到的那一片把正文
- * 整份换掉），而这一侧一句日志都不打。入站那一条同様：图落域失败如果碎掉退回成「只发文字」，
- * 这一条还答成功，而用户贴的那张图已经没了。这几条用例用假宿主 ＋ 内存里的那一条 ACP 流（与
- * `forms.test.ts` 同一个台面）：把 `asset.get` 拖慢 40ms 之后再看线上的次序，入站那两条看的是
- * 宿主那两条过程实际收到的入参。
- */
 import type { AnyMessage, Stream } from "@agentclientprotocol/sdk/experimental/v2";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,13 +14,12 @@ interface Wire {
   send(message: AnyMessage): void;
   until<T>(pick: (message: AnyMessage) => T | undefined, what: string): Promise<T>;
   close(): Promise<void>;
-  /** 这条连接上的 `serve()`：连接断开、`close()` 跑完、这一层自己起的账落定之后才解开 */
+
   served?: Promise<void>;
 }
 
 const wires: Wire[] = [];
 
-/** 内存里的那一条 ACP 流：用例这一侧往 `send` 写一帧，对端写出来的每一帧落在 `seen` 里 */
 function wireUp(): Wire {
   const into = new TransformStream<AnyMessage, AnyMessage>();
   const out = new TransformStream<AnyMessage, AnyMessage>();
@@ -72,7 +59,6 @@ function methodOf(message: AnyMessage): string | undefined {
   return typeof method === "string" ? method : undefined;
 }
 
-/** 一条 `session/update` 里那一片更新本身（`params.update`） */
 function updateOf(message: AnyMessage): Record<string, unknown> | undefined {
   const params = (message as { params?: unknown }).params;
   if (typeof params !== "object" || params === null) return undefined;
@@ -82,19 +68,11 @@ function updateOf(message: AnyMessage): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** 线上那一条 `session/update` 里的正文块（不是正文那两条变体的交回 `undefined`） */
 function contentOf(message: AnyMessage): unknown[] | undefined {
   const content = updateOf(message)?.["content"];
   return Array.isArray(content) ? content : undefined;
 }
 
-/**
- * 假宿主那两张清单（`session.list` 与 `models.text.list`）：默认没有会话、两台模型
- * （一台声明了档位、一台一档都没声明 —— `configOptions` 那两条路都要有）。
- *
- * 一行的格与真宿主那一份同形（`session/list` 的出参是视图，`session.create` / `session.setModel`
- * 的出参是行）：两条路要的头几格都在同一份里。
- */
 function rowOf(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "s1",
@@ -117,25 +95,16 @@ function rowOf(overrides: Record<string, unknown> = {}): Record<string, unknown>
   };
 }
 
-/** 假宿主的模型清单：一台有思考档（`low` / `high`）、一台一档都没声明 */
 const FAKE_MODELS: readonly Record<string, unknown>[] = [
   { id: "model-a", name: "Model A", reasoningLevels: ["low", "high"] },
   { id: "model-b", name: "Model B", reasoningLevels: [] },
 ];
 
-/** 假宿主里那几份东西：这一段的一行（不给就没这一段）与模型清单 */
 interface FakeHostData {
   readonly session?: Record<string, unknown>;
   readonly models?: readonly Record<string, unknown>[];
 }
 
-/**
- * 假宿主：只答这一段路要用到的那几格服务（`./services.js` 的 `AcpServices`）。
- * `readAsset` 由用例给：它要拖慢、要拒、要交回一份字节，都是用例说了算。
- *
- * 假的是**服务**，不是「按过程名路由的那张表」：ACP 那一层调的是域自己的那几个方法，这里记的也是
- * 那几次调用（`renames` / `pushed` / `setModels` ……）真实收到的入参。
- */
 function fakeHost(
   readAsset: (assetId: string) => Promise<unknown>,
   uploadAsset: (input: { base64: string; mime: string }) => Promise<unknown> = async (input) => ({
@@ -147,31 +116,31 @@ function fakeHost(
     width: 8,
     height: 6,
   }),
-  /** `Sessions.historyOf` 那一问的答案：默认这一段的库是空的 */
+
   readHistory: () => Promise<unknown> = async () => ({ messages: [] }),
   data: FakeHostData = {},
 ) {
-  /** 这一段此刻那一行（`Sessions.setModel` 改的就是它）：不给就没这一段 */
+
   let row: Record<string, unknown> | undefined = data.session;
-  /** 这一段名下的子会话（`lineage === "s1"` 的那几段）：按 id 记着，`viewOf` 与 `watchRows` 都认它 */
+
   const children = new Map<string, Record<string, unknown>>();
-  /** `Sessions.watchRows` 挂上的那个听众：`child` / `childChanged` / `childRemoved` 那三处叫它 */
+
   let rowListener:
     | ((change: { sessionId: string; row: Record<string, unknown> | null }) => void)
     | undefined;
-  /** 递给 `Sessions.setModel` 的那几份入参（换模型、换思考档那一笔要看的） */
+
   const setModels: Record<string, unknown>[] = [];
   const asked: string[] = [];
-  /** 递给 `Sessions.pushInto` 的那几份入参（入站那两条要看的） */
+
   const pushed: Record<string, unknown>[] = [];
-  /** 这一趟走过的写口（方法名：删一段、改名字那几条要看的） */
+
   const mutates: string[] = [];
-  /** 递给 `Sessions.rename` 的那两份入参 */
+
   const renames: Record<string, unknown>[] = [];
-  /** 递给 `Sessions.createIn` / `Sessions.resume` 的那几份入参（`systemPrompt` 那一格看的就是它们） */
+
   const created: Record<string, unknown>[] = [];
   const resumed: Record<string, unknown>[] = [];
-  /** `Sessions.delete` 被叫上那一刻，这一段的流退了没有（先退订还是先删，看这一格） */
+
   let endedWhenDeleted: boolean | undefined;
   let pushFrame: ((frame: unknown) => void) | undefined;
   let endStream: ((end: HostStreamEnd) => void) | undefined;
@@ -232,7 +201,7 @@ function fakeHost(
       async pushInto(sessionId: string, input: Record<string, unknown>) {
         mutates.push("push");
         pushed.push({ sessionId, ...input });
-        // 回执两格与 `Sessions.pushInto` 同形
+
         return { sessionId, messageId: "m1" };
       },
       async close(sessionId: string) {
@@ -247,7 +216,7 @@ function fakeHost(
       rename(sessionId: string, name: string) {
         mutates.push("rename");
         renames.push({ sessionId, name });
-        // 宿主那一条的两道拒（`Sessions.rename`）：空名字与不存在的会话
+
         if (sessionId !== "s1") {
           throw new HostFailure("not-found", "session-missing", `会话「${sessionId}」不在`, {
             entity: "session",
@@ -272,8 +241,7 @@ function fakeHost(
       async setModel(sessionId: string, input: Record<string, unknown>) {
         mutates.push("setModel");
         setModels.push({ sessionId, ...input });
-        // 宿主那一条改的是这一行（`Sessions.setModel`）：模型那一格换了之后思考档回到跟随定义
-        //（`thinkingLevel` 不给就是 `null`）
+
         row = {
           ...(row ?? rowOf({ id: sessionId, sessionId })),
           ...(input["modelId"] === undefined ? {} : { modelId: input["modelId"] }),
@@ -293,10 +261,9 @@ function fakeHost(
       ): Promise<HostStream> {
         pushFrame = onFrame;
         endStream = onEnd;
-        // 新挂上来的一条是活着的：上一条被 `stop()` 收过场（`detach` 那一步），重挂就是另一条
+
         ended = false;
-        // 宿主在订阅挂上那一刻先推一片当前状态快照（`sessionUpdates` 循环之前那一句）：
-        // `session/resume` 的答复要等这一片发出去之后才走（`agent.ts` 的 `sendStateBeforeReply`）
+
         queueMicrotask(() =>
           onFrame({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
         );
@@ -330,14 +297,14 @@ function fakeHost(
     get endedWhenDeleted() {
       return endedWhenDeleted;
     },
-    /** 假的那一条更新流：`ended` 看得出这一层有没有退订 */
+
     stream,
-    /** 一段子会话出现了（行刚来，`lineage` 指着 s1） */
+
     child(view: Record<string, unknown>): void {
       children.set(String(view["id"]), view);
       rowListener?.({ sessionId: String(view["id"]), row: view });
     },
-    /** 一段已经出现的子会话改了（状态、名字……）：改完叫一声 */
+
     childChanged(id: string, changes: Record<string, unknown>): void {
       const before = children.get(id);
       if (before === undefined) throw new Error(`这一架里没有这一段子会话：${id}`);
@@ -345,7 +312,7 @@ function fakeHost(
       children.set(id, next);
       rowListener?.({ sessionId: id, row: next });
     },
-    /** 一段子会话删了（行没了）：从名下拿掉、叫一声 `row: null` */
+
     childRemoved(id: string): void {
       children.delete(id);
       rowListener?.({ sessionId: id, row: null });
@@ -358,12 +325,6 @@ function fakeHost(
   };
 }
 
-/**
- * 起一条 ACP 连接：`initialize` 打完、`session/resume` 接上 s1。
- *
- * `options.replayFrom` 那一格进 `session/resume` 的入参（不给就是不带那一格）；`options.awaitResume`
- * 为 `false` 时不等到那一份答复 —— 重放那一条要在这中间推实时片，而答复要等重放跑完才来。
- */
 async function connect(
   readAsset: (assetId: string) => Promise<unknown>,
   uploadAsset?: (input: { base64: string; mime: string }) => Promise<unknown>,
@@ -371,7 +332,7 @@ async function connect(
     replayFrom?: unknown;
     history?: () => Promise<unknown>;
     awaitResume?: boolean;
-    /** 假宿主里那一段会话的一行（不给就没这一段）：`configOptions` 要的那两格在它身上 */
+
     session?: Record<string, unknown>;
     models?: readonly Record<string, unknown>[];
   } = {},
@@ -412,7 +373,6 @@ async function connect(
   return { wire, host, initialized, resumed };
 }
 
-/** 一条带图的整消息那一帧 */
 function imageFrame(assetId: string): unknown {
   return {
     sessionId: "s1",
@@ -423,7 +383,6 @@ function imageFrame(assetId: string): unknown {
   };
 }
 
-/** 一条正文片段那一帧（原样过线的那种） */
 function chunkFrame(text: string): unknown {
   return {
     sessionId: "s1",
@@ -431,7 +390,6 @@ function chunkFrame(text: string): unknown {
   };
 }
 
-/** 线上第几帧是「带图的那一片」：正文里第一个块是 `image` */
 function imageAt(seen: readonly AnyMessage[]): number {
   return seen.findIndex(
     (message) =>
@@ -441,7 +399,6 @@ function imageAt(seen: readonly AnyMessage[]): number {
   );
 }
 
-/** 线上第几帧是那条 `agent_message`（正文整份 upsert 那一片） */
 function messageAt(seen: readonly AnyMessage[]): number {
   return seen.findIndex(
     (message) =>
@@ -450,7 +407,6 @@ function messageAt(seen: readonly AnyMessage[]): number {
   );
 }
 
-/** 线上那几片 `tool_call_update`（顺序就是线上到的顺序） */
 function toolUpdatesOf(seen: readonly AnyMessage[]): Record<string, unknown>[] {
   return seen
     .map(updateOf)
@@ -459,7 +415,6 @@ function toolUpdatesOf(seen: readonly AnyMessage[]): Record<string, unknown>[] {
     );
 }
 
-/** 一条 assistant 的整消息：它请求了这几个调用 */
 function requestedFrame(toolCalls: readonly unknown[]): unknown {
   return {
     sessionId: "s1",
@@ -470,7 +425,6 @@ function requestedFrame(toolCalls: readonly unknown[]): unknown {
   };
 }
 
-/** 一条 `role: "tool"` 的整消息（`overrides` 换掉状态、正文那几格） */
 function toolFrame(overrides: Record<string, unknown> = {}): unknown {
   return {
     sessionId: "s1",
@@ -489,21 +443,12 @@ function toolFrame(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
-/** 线上第几帧是那一条正文片段 */
 function chunkAt(seen: readonly AnyMessage[], text: string): number {
   return seen.findIndex(
     (message) => methodOf(message) === "session/update" && updateOf(message)?.["text"] === text,
   );
 }
 
-/**
- * 日志去处那一份替身：整份文件装着（`afterAll` 才还原），`recorded` 是这一条用例记下的那些行。
- *
- * 为什么整份都装：这几条接线用例收摊时会把连接关掉，队列里还没写完的那几帧与挂着的那个请求各落一句
- * 日志，那是用例自己收摊的噪声，不该写到真的 stderr 上。`serve()` 现在等这一层自己起的那几笔账
- * 落定才解开（`agent.ts` 的 `pending`），所以 `await served` 之后不会再冒出新行；记录那一格在收尾
- * 一开始就关上，是让收尾那几句也不混进 `recorded`（它们不归哪一条用例断言）。
- */
 let recorded: string[] = [];
 let recording = true;
 
@@ -519,7 +464,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  // 记录那一格在这一刻关上：收摊那几句落不进来，也不写到真的 stderr 上
+
   recording = false;
   const closed = wires.splice(0);
   await Promise.all(closed.map((wire) => wire.close()));
@@ -545,7 +490,6 @@ describe("转发那一串帧的先后", () => {
       "两帧都发出去",
     );
 
-    // 发出去的就是 ACP 的 ImageContent：字节、类型、素材 id
     expect(contentOf(wire.seen[imageAt(wire.seen)]!)).toEqual([
       {
         type: "image",
@@ -554,9 +498,9 @@ describe("转发那一串帧的先后", () => {
         _meta: { assetId: "asset-7" },
       },
     ]);
-    // 先后：图那一帧先，正文片段后（取字节慢也不许把次序颠倒过来）
+
     expect(imageAt(wire.seen)).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
-    // 一份字节只问一次
+
     expect(host.asked).toEqual(["asset-7"]);
   });
 
@@ -577,9 +521,9 @@ describe("转发那一串帧的先后", () => {
     expect(blocks[0]?.type).toBe("text");
     expect(blocks[0]?.text).toContain("asset-gone");
     expect(blocks[0]?.text).toContain("取不到");
-    // 图那一帧先出去，链上后面那一帧后到
+
     expect(at).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
-    // 素材已删是很常的一条路：不为它记一行
+
     expect(recorded.some((line) => line.includes("cannot read the bytes"))).toBe(false);
   });
 
@@ -670,22 +614,20 @@ describe("工具调用过 ACP 那几片", () => {
     host.push(toolFrame({ status: "completed" }));
     await until(() => toolUpdatesOf(wire.seen).length === 2, "收尾那一片到了");
 
-    // 整条消息又 upsert 了两次（`carriesWholeMessage` 那几格每次变都发整条）
     host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
     host.push(toolFrame({ status: "completed" }));
-    // 尾那一帧是个重器：它到了，前面那两帧一定已经过完了那道账
+
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
 
     expect(toolUpdatesOf(wire.seen).map((one) => one["status"])).toEqual(["pending", "completed"]);
-    // 那一条消息自己照旧两片都发了（拦的只有工具调用那一档）
+
     expect(
       wire.seen.filter((one) => updateOf(one)?.["sessionUpdate"] === "agent_message"),
     ).toHaveLength(4);
   });
 });
 
-/** 一条 `session/prompt` 的发与答：这一层把它折成 `session.push` 的那一份入参 */
 async function sendPrompt(wire: Wire, prompt: readonly unknown[]) {
   wire.send({
     jsonrpc: "2.0",
@@ -721,7 +663,7 @@ describe("入站：session/prompt 里的一张图", () => {
       async () => undefined,
       async (input) => {
         uploaded.push(input as { base64: string; mime: string; sessionId?: string });
-        // `uploadAsset` 交回的是素材那一行（不是 `{ asset: … }` 那一份回执）
+
         return {
           id: "asset-1",
           sha256: "0".repeat(64),
@@ -740,7 +682,7 @@ describe("入站：session/prompt 里的一张图", () => {
     ]);
 
     expect(reply).toMatchObject({ result: { messageId: "m1" } });
-    // `sessionId` 带上：它决定这份字节落在哪一段会话那台端点上
+
     expect(uploaded).toEqual([{ base64: "iVBORw0KGgo=", mime: "image/png", sessionId: "s1" }]);
     expect(host.pushed).toEqual([
       {
@@ -774,12 +716,11 @@ describe("入站：session/prompt 里的一张图", () => {
     expect(reply).toMatchObject({
       error: { code: -32602, message: "一张最多 4194304 字节（4MB）" },
     });
-    // 不退回成「只发文字」：那等于把用户贴的图默默扔了
+
     expect(host.pushed).toEqual([]);
   });
 });
 
-/** 线上那几片更新的名字，按先后 */
 function updateNames(wire: Wire): string[] {
   return wire.seen
     .map(updateOf)
@@ -787,12 +728,10 @@ function updateNames(wire: Wire): string[] {
     .map((one) => String(one["sessionUpdate"]));
 }
 
-/** 线上那几片里 `replay_complete` 的片数 */
 function completeCount(wire: Wire): number {
   return wire.seen.filter((one) => updateOf(one)?.["sessionUpdate"] === "replay_complete").length;
 }
 
-/** 历史那一条：`session.history` 回的 `messages` */
 function historyOf(messages: readonly unknown[]): () => Promise<unknown> {
   return async () => ({ messages });
 }
@@ -810,8 +749,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     const updates = wire.seen
       .map(updateOf)
       .filter((one): one is Record<string, unknown> => one !== undefined);
-    // 末尾那一片 `state_update` 是宿主的当前状态快照（重放期间被扣住，放行后排在 `replay_complete`
-    // 之后、答复之前 —— 协议要的就是这个次序，见 `agent.ts` 的 `sendStateBeforeReply`）
+
     expect(updates.map((one) => one["sessionUpdate"])).toEqual([
       "user_message",
       "agent_message",
@@ -829,7 +767,6 @@ describe("session/resume 的历史重放（replayFrom）", () => {
       content: [{ type: "text", text: "答一句" }],
     });
 
-    // `replay_complete` 排在最后一个重放片之后、答复之前；被扣住的当前状态那一份在它之后、答复之前
     const completeAt = wire.seen.findIndex(
       (one) => updateOf(one)?.["sessionUpdate"] === "replay_complete",
     );
@@ -850,7 +787,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     });
 
     expect(completeCount(wire)).toBe(0);
-    // 只有那一份当前状态快照（订阅挂上时宿主的快照，答复之前必有一片），没有一条重放的片
+
     expect(updateNames(wire)).toEqual(["state_update"]);
   });
 
@@ -872,7 +809,6 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     );
     const replyAt = wire.seen.findIndex((one) => (one as { id?: unknown }).id === 2);
 
-    // 那一片是宿主在订阅挂上那一刻推的快照（`sessionUpdates`），`sendStateBeforeReply` 等它写出去
     expect(stateAt).toBeGreaterThan(-1);
     expect(stateAt).toBeLessThan(replyAt);
   });
@@ -924,7 +860,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
       replayFrom: { type: "start" },
       awaitResume: false,
       history: async () => {
-        // 卡在这里：这一拍里推的实时片就是「重放期间来的」
+
         reading();
         await gate;
         return { messages: [{ id: "m1", role: "user", content: "问一句" }] };
@@ -943,7 +879,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
       (one) => updateOf(one)?.["sessionUpdate"] === "replay_complete",
     );
     expect(completeAt).toBeGreaterThanOrEqual(0);
-    // 扣住的那一片放行后照旧到了，而且是在收尾那一片之后
+
     expect(chunkAt(wire.seen, "实时那一句")).toBeGreaterThan(completeAt);
   });
 
@@ -971,11 +907,11 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     const calls = toolUpdatesOf(wire.seen);
     expect(calls.map((one) => one["status"])).toEqual(["pending", "completed"]);
     expect(calls[0]).toMatchObject({ toolCallId: "call-1", name: "read_file" });
-    // 收尾那一档带着正文：对端那边是空的，正等着这一份
+
     expect(calls[1]?.["content"]).toEqual([
       { type: "content", content: { type: "text", text: "读出来的是这些" } },
     ]);
-    // 消息那几片照旧在各自那一次调用之前，收尾那一片排在最后
+
     expect(completeCount(wire)).toBe(1);
   });
 
@@ -999,13 +935,11 @@ describe("session/resume 的历史重放（replayFrom）", () => {
       ]),
     });
 
-    // 实时那一路先把这一次调用跑到收尾
     host.push(requestedFrame([{ id: "call-1", function: { name: "read_file" } }]));
     await until(() => toolUpdatesOf(wire.seen).length === 1, "pending 那一片到了");
     host.push(toolFrame({ status: "completed" }));
     await until(() => toolUpdatesOf(wire.seen).length === 2, "收尾那一片到了");
 
-    // 带游标再 resume 一次：那几笔账先清，于是历史里那一次调用是从头走的
     wire.send({
       jsonrpc: "2.0",
       id: 9,
@@ -1026,7 +960,6 @@ describe("session/resume 的历史重放（replayFrom）", () => {
   });
 });
 
-/** 一片 `_notice`（那一行是 `noticeRowSchema` 那七格） */
 function noticeFrame(overrides: Record<string, unknown> = {}): unknown {
   return {
     sessionId: "s1",
@@ -1046,7 +979,6 @@ function noticeFrame(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
-/** 一片 `_session`（那一行是 `sessionViewSchema`，这一笔只读 `name` 与 `updatedAt`） */
 function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
   return {
     sessionId: "s1",
@@ -1063,7 +995,6 @@ function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
   };
 }
 
-/** 一条定稿的 assistant 回话那一帧（`agent_message`），带上它那次请求的用量 */
 function usageMessageFrame(
   usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number; cached_tokens?: number } = {
     prompt_tokens: 1234,
@@ -1080,12 +1011,10 @@ function usageMessageFrame(
   };
 }
 
-/** 一轮结束那一帧：宿主在批尾发的 `state_update`（`state: "idle"` 且带 `stopReason`） */
 function turnEndedFrame(stopReason = "end_turn"): unknown {
   return { sessionId: "s1", update: { sessionUpdate: "state_update", state: "idle", stopReason } };
 }
 
-/** 这一架里带着上下文窗口的模型清单：`model-a` 声明了 200000 那一个数，`model-b` 一台都没声明 */
 const MODELS_WITH_WINDOW: readonly Record<string, unknown>[] = [
   {
     id: "model-a",
@@ -1096,7 +1025,6 @@ const MODELS_WITH_WINDOW: readonly Record<string, unknown>[] = [
   { id: "model-b", name: "Model B", reasoningLevels: [] },
 ];
 
-/** 线上那几片里叫这个名字的 */
 function updatesNamed(wire: Wire, name: string): Record<string, unknown>[] {
   return wire.seen
     .map(updateOf)
@@ -1115,7 +1043,7 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
         prompt_tokens: 1234,
         completion_tokens: 56,
         total_tokens: 1290,
-        // 缓存那一档带着：`used` 仍旧是 `prompt_tokens` 原样，不扣它
+
         cached_tokens: 1000,
       }),
     );
@@ -1125,9 +1053,9 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
 
     const usage = updatesNamed(wire, "usage_update");
     expect(usage).toEqual([{ sessionUpdate: "usage_update", used: 1234, size: 200000 }]);
-    // `cost` 那一格不出现（这一侧没有价目那个事实：不发是「不变」，不是零）
+
     expect(usage[0]).not.toHaveProperty("cost");
-    // 那一片排在它说的这一轮收尾之后
+
     const idleAt = wire.seen.findIndex(
       (one) => updateOf(one)?.["sessionUpdate"] === "state_update" && updateOf(one)?.["state"] === "idle",
     );
@@ -1179,7 +1107,6 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
   });
 });
 
-/** 一段子会话的视图：`lineage` 指着 s1（它是 s1 开出来的），默认在跑 */
 function childView(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return rowOf({
     id: "s-child",
@@ -1196,7 +1123,6 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
   it("子会话出现：收到一条 `subagent_update`（id / title / cwd / state=running），父会话的工具调用照旧", async () => {
     const { wire, host } = await connect(async () => undefined);
 
-    // 父会话里那一次开了子会话的工具调用：它照旧是父会话自己的 `tool_call_update`
     host.push(requestedFrame([{ id: "call-1", function: { name: "create_session" } }]));
     host.child(childView());
     host.push(chunkFrame("尾"));
@@ -1211,7 +1137,7 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
         state: { state: "running" },
       },
     ]);
-    // 父会话那一条工具调用没有被拿掉、也没有被冒充成子会话的活动
+
     expect(toolUpdatesOf(wire.seen).map((one) => one["toolCallId"])).toEqual(["call-1"]);
   });
 
@@ -1275,7 +1201,6 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
     host.push(chunkFrame("一"));
     await until(() => chunkAt(wire.seen, "一") >= 0, "出现那一条到了");
 
-    // `updatedAt` 变了但报出去的那几格没变：它是一次改名以外的写口
     host.childChanged("s-child", { updatedAt: 99 });
     host.push(chunkFrame("二"));
     await until(() => chunkAt(wire.seen, "二") >= 0, "第二声过完了");
@@ -1305,7 +1230,7 @@ describe("D7 那两片标准变体在线上", () => {
 
     host.push(sessionFrame());
     host.push(sessionFrame());
-    // 尾那一帧是个量度：它到了，前面那两片一定已经过完了那道账
+
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
 
@@ -1348,7 +1273,6 @@ describe("D7 那两片标准变体在线上", () => {
   });
 });
 
-/** 发一条请求，交回它那一份答复（这几条要看的都是「方法通不通、失败落哪个码」） */
 async function request(wire: Wire, id: number, method: string, params: unknown) {
   wire.send({ jsonrpc: "2.0", id, method, params });
   return await wire.until(
@@ -1373,7 +1297,7 @@ describe("session/delete 与 session/set_title", () => {
 
     expect(reply).toMatchObject({ result: {} });
     expect(host.mutates).toEqual(["resume", "delete"]);
-    // 退订在前（照 `session/close` 的先例）：宿主删行那一刻这一段的流已经退了
+
     expect(host.endedWhenDeleted).toBe(true);
     expect(host.stream.ended).toBe(true);
   });
@@ -1384,8 +1308,7 @@ describe("session/delete 与 session/set_title", () => {
     await until(() => updatesNamed(wire, "session_info_update").length === 1, "元数据到了");
 
     await request(wire, 5, "session/delete", { sessionId: "s1" });
-    // 重挂回这一段（`detach` 之后链上那几片不再发，所以要看这一段的账得先挂回来）：
-    // 同一行再来时那一片元数据照发 —— 账没清就会被去重吃掉
+
     await request(wire, 6, "session/resume", { sessionId: "s1", cwd: "/tmp/project" });
     host.push(sessionFrame());
     host.push(chunkFrame("尾"));
@@ -1395,7 +1318,7 @@ describe("session/delete 与 session/set_title", () => {
   });
 
   it("session/delete：链上还在途的那几片不再发（对端已经把这一段丢了）", async () => {
-    // `asset.get` 拖住 40ms：那一帧已经排在链上、还没发出去 —— 正好是 delete 进来的时候
+
     const { wire, host } = await connect(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
       return { mime: "image/png", base64: "iVBORw0KGgo=" };
@@ -1417,9 +1340,8 @@ describe("session/delete 与 session/set_title", () => {
       title: "  新的名字  ",
     });
 
-    // 那一格是宿主 `trim()` 过的那个值（协议：客户端该显示它，而不是自己发过的那一份）
     expect(reply).toMatchObject({ result: { title: "新的名字" } });
-    // 这一层不自己动那一句：请求里的那一份原样交给宿主
+
     expect(host.renames).toEqual([{ sessionId: "s1", name: "  新的名字  " }]);
   });
 
@@ -1454,7 +1376,7 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
     });
 
     expect(reply).toMatchObject({ error: { code: -32602 } });
-    // 只有 connect 那一次 `Sessions.resume`；认目录与建会话一个都没叫
+
     expect(host.mutates).toEqual(["resume"]);
   });
 
@@ -1485,7 +1407,6 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
   });
 });
 
-/** `initialize` 答复里 `capabilities.session` 那一格（能力的广告看的就是它） */
 function sessionCapabilities(initialized: AnyMessage): Record<string, unknown> {
   const result = (
     initialized as {
@@ -1510,7 +1431,7 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
       cwd: "/tmp/project",
       systemPrompt: {
         mode: "append",
-        // 两个 text 块：折法照 `promptText` 那一段（相邻的 text 直接相连）
+
         content: [
           { type: "text", text: "Always answer " },
           { type: "text", text: "in one short sentence." },
@@ -1594,7 +1515,6 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
   });
 });
 
-/** 一份答复里那张配置表（`session/new` / `session/resume` / `session/set_config_option` 都带这一格） */
 function configOptionsIn(message: unknown): Record<string, unknown>[] {
   const result = (message as { result?: { configOptions?: unknown } }).result;
   const table = result?.configOptions;
@@ -1602,7 +1522,6 @@ function configOptionsIn(message: unknown): Record<string, unknown>[] {
   return table as Record<string, unknown>[];
 }
 
-/** 表里那一格下拉（按 `configId` 找） */
 function configOptionOf(
   table: readonly Record<string, unknown>[],
   configId: string,
@@ -1610,7 +1529,6 @@ function configOptionOf(
   return table.find((one) => one["configId"] === configId);
 }
 
-/** 一格下拉的候选 value */
 function configValuesOf(option: Record<string, unknown> | undefined): string[] {
   const options = option?.["options"];
   return Array.isArray(options) ? (options as { value: string }[]).map((one) => one.value) : [];
@@ -1659,7 +1577,7 @@ describe("configOptions：换模型与换思考档（D10）", () => {
     expect(host.setModels).toEqual([{ sessionId: "s1", modelId: "model-b" }]);
     const table = configOptionsIn(reply);
     expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-b" });
-    // 换到一台一档都没声明的模型：思考那一格只剩「跟随定义」，而它自己就是当前值
+
     expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default"]);
   });
 
@@ -1738,7 +1656,6 @@ describe("configOptions：换模型与换思考档（D10）", () => {
     expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-b" });
     expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default"]);
 
-    // 同一行再来一遍：那个下拉一个字都没变，不再补一片
     host.push(sessionFrame({ modelId: "model-b", thinkingLevel: null }));
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");

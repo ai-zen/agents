@@ -1,18 +1,3 @@
-/**
- * 状态那一片过 ACP 之后，取值仍然落在 ACP 认得的或它给实现自留的那几档里。
- *
- * 为什么是这一条（`TRD.md` §13 的「人会做错、且错了没人发现」）：本仓的状态三档是内核那三格
- * （`working` / `pending` / `idle`），而 ACP 的 `state_update` 只定义了 `running` / `idle` /
- * `requires_action` / `unknown` —— 两边不是一档对一档。往后谁给本仓那一格再添一档（`pending` 就是
- * 这么添进来的），忘了 ACP 这一折也不会报错：对端只会收到一个它没有名字的态，而这一侧一句日志
- * 都不打。
- *
- * 判据从**我们自己的 schema** 取那一格的取值域，不手抄一份清单：手抄的那一份与实在的那一份迟早
- * 不一样，而那正是要防的事。合法只有两种：ACP 认得的四档之一，或者它以 `_` 开头的实现自留位
- * （协议原文：`Values beginning with _ are reserved for implementation-specific extensions.
- * Unknown values that do not begin with _ are reserved for future ACP variants` —— 不带 `_` 的未知
- * 值是它留给将来自家变体的，发出去就是占位）。
- */
 import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,10 +11,8 @@ import {
   type AssetBytesOf,
 } from "./dialect.js";
 
-/** ACP 自己定义的那四档（`StateUpdate` 的已知变体：`isRunning` / `isIdle` / `isRequiresAction` / `isUnknown`） */
 const ACP_KNOWN = ["running", "idle", "requires_action", "unknown"];
 
-/** 我们这一条流上 `state_update.state` 的取值域：从 schema 上读，不手抄 */
 function statesOnOurWire(): string[] {
   for (const option of sessionUpdateSchema.options) {
     const shape = (option as { shape?: Record<string, { value?: unknown; options?: string[] }> })
@@ -44,12 +27,12 @@ function statesOnOurWire(): string[] {
 describe("状态那一片过 ACP", () => {
   it("我们发得出去的每一档，过 ACP 之后都在它认得的或它自留的那几档里", () => {
     const states = statesOnOurWire();
-    // 这一份不是空扫：`state_update` 上那三档（加 ACP 那一侧的 `unknown`）今天都在
+
     expect(states).toEqual(expect.arrayContaining(["running", "pending", "idle", "unknown"]));
 
     for (const state of states) {
       const update = { sessionUpdate: "state_update", state };
-      // 不折的那几档原样过线（`acpStateUpdateOf` 交回 `undefined`），折过的取它给的 `state`
+
       const onAcp = acpStateUpdateOf(update) ?? update;
       const legal = ACP_KNOWN.includes(onAcp.state) || onAcp.state.startsWith("_");
       expect(legal, `「${state}」过 ACP 之后是「${onAcp.state}」，那一档 ACP 收不下`).toBe(true);
@@ -57,13 +40,6 @@ describe("状态那一片过 ACP", () => {
   });
 });
 
-/**
- * `state_update` 带错收场的那一片：我们发的是 `{ code: <字符串>, message }`，ACP 的
- * `ErrorStopReason.error` 是 JSON-RPC error（`code` 整数、可选 `data`）。
- *
- * 为什么是这一条：我们那五个 `AgentErrorCode` 与 `"internal"` 一个都不是整数，严格校验的对端读
- * 不下这一片 —— `state: "idle"` 加 `stopReason: "error"` 那一帧连「回合结束了」都看不见。
- */
 describe("state_update 的 error 那一格过 ACP", () => {
   const error = { code: "stream-failed", message: "上游把这一条连接掐了" };
 
@@ -78,7 +54,7 @@ describe("state_update 的 error 那一格过 ACP", () => {
     expect(Number.isInteger(onAcp?.error?.code)).toBe(true);
     expect(onAcp?.error?.message).toBe(error.message);
     expect(onAcp?.error?.data?.code).toBe(error.code);
-    // 句子不加工、不加英文前缀
+
     expect(onAcp?.error?.message?.startsWith("Invalid params")).toBe(false);
   });
 
@@ -122,7 +98,7 @@ describe("state_update 的 error 那一格过 ACP", () => {
       const update = { sessionUpdate: "state_update", state, stopReason };
       expect(acpStateUpdateOf(update)).toBeUndefined();
     }
-    // `unknown` 那一档本来就不带 stopReason 与 error，也不进这一折
+
     expect(acpStateUpdateOf({ sessionUpdate: "state_update", state: "unknown" })).toBeUndefined();
   });
 
@@ -137,7 +113,6 @@ describe("state_update 的 error 那一格过 ACP", () => {
   });
 });
 
-/** 折出来的一块：两态合起来的那几个格（断言里按 `type` 挑） */
 interface Block {
   type: string;
   text?: string;
@@ -146,27 +121,17 @@ interface Block {
   _meta?: { assetId: string };
 }
 
-/** 假的那一格 `asset.get`：表里有这一份就交回字节，没有就是「取不到」（素材删了那一档） */
 const ASSET_BYTES: Record<string, { mime: string; base64: string }> = {
   "asset-7": { mime: "image/png", base64: "iVBORw0KGgo=" },
 };
 
 const bytesOf: AssetBytesOf = async (assetId) => ASSET_BYTES[assetId];
 
-/** 一整条消息折出来的那几块：用例只关心一段，于是拿只有一段的整条消息去折 */
 async function blocksOf(section: unknown, bytes: AssetBytesOf = bytesOf): Promise<Block[]> {
   const message = { content: [section] } as unknown as AgentNS.Message;
   return (await acpContentOf(message, bytes)) as Block[];
 }
 
-/**
- * 本机素材图过 ACP：发出去的是 ACP 的 `ImageContent`（`data` 是 base64 字节、`mimeType` 是那份
- * 字节的类型）—— 字节与类型都从 `asset.get` 现取，素材 id 留在 `_meta` 里。
- *
- * 为什么这几条是这一条（`TRD.md` §13 的「人会做错、且错了没人发现」）：一个只带 `assetId` 的
- * `type: "image"` 块既不是合法的 `ImageContent`、又落不进 ACP 那个 catch-all —— 对端丢了块不会
- * 报错，界面上就是一张图没了。
- */
 describe("本机素材块过 ACP", () => {
   it("字节取得到：折成 ImageContent，素材 id 留在 _meta 里", async () => {
     const [block] = await blocksOf({ type: "image", assetId: "asset-7" });
@@ -290,7 +255,6 @@ describe("本机素材块过 ACP", () => {
   });
 });
 
-/** 一行通知（`noticeRowSchema` 那七格）：`level` 由用例给，其余填一份标准的 */
 function noticeRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "n1",
@@ -304,7 +268,6 @@ function noticeRow(overrides: Record<string, unknown> = {}): Record<string, unkn
   };
 }
 
-/** 一行会话视图（`sessionViewSchema`）：这一笔只读 `name` 与 `updatedAt` 两格 */
 function sessionRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     sessionId: "s1",
@@ -315,12 +278,6 @@ function sessionRow(overrides: Record<string, unknown> = {}): Record<string, unk
   };
 }
 
-/**
- * `_notice` 与 `_session` 那两片带下划线前缀的，折成 ACP 的标准变体。
- *
- * 为什么是这一条：`_` 前缀是协议给实现自留的扩展位，规矩的客户端按条款一律当没看见 —— 于是
- * 「给用户的一句话」与「这一段叫什么、什么时候动过」这两件事在 ACP 客户端上等于不存在。
- */
 describe("`_notice` 那一片过 ACP", () => {
   const fold = (notice: unknown) =>
     acpFrameUpdatesOf({ sessionUpdate: "_notice", notice }, bytesOf);
@@ -341,7 +298,7 @@ describe("`_notice` 那一片过 ACP", () => {
 
   it("`title` 就是我们那一句话，`code` 与那一行的 id 进 `_meta`，`description` 不带", async () => {
     const folded = await fold(noticeRow({ code: "asset-too-large", message: "这一张太大了" }));
-    // 不再是 `_notice`：同时认得两边的客户端会把同一句话显示两遍
+
     expect(folded).toEqual([
       {
         sessionUpdate: "notice",
@@ -376,12 +333,12 @@ describe("`_session` 那一片过 ACP", () => {
   it("整行照旧在前，再跟一片 `session_info_update`（名字与时间两格逐格对）", async () => {
     const folded = await fold(sessionRow());
     expect(folded?.map((one) => one.sessionUpdate)).toEqual(["_session", "session_info_update"]);
-    // `_session` 那一片本身没动：整行原样带着
+
     expect(folded?.[0]).toMatchObject({ sessionUpdate: "_session", session: sessionRow() });
     expect(folded?.[1]).toEqual({
       sessionUpdate: "session_info_update",
       title: "读配置那一段",
-      // 行上是 epoch 毫秒，这一格是 RFC 3339
+
       updatedAt: "2023-11-14T22:13:20.000Z",
     });
   });

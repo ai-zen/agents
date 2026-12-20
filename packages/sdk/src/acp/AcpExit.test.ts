@@ -1,15 +1,3 @@
-/**
- * ACP 出口（`AcpExit.ts`）：**一根 App 上挂着几条 stdio 连接**，一条收场只拆它自己。
- *
- * 为什么这份用例盯的是「几条」而不是「一条」：这一颗出口是这台 App 自己持有的，世界上只许有一台 App
- * 开着这一份数据根（`app/AppLock.ts`），所以两个编辑器接进同一份数据根时只能是**同一台 App 上的两条
- * `attach`** —— 它们调的是同一批域服务（`AcpServices`）与同一批活物，各自那一套 `AcpAgent` 互不
- * 相干。三条：两条各自答自己的 `initialize`；关掉一条的 stdin，另一条照旧答话；`App.stop()` 把还开着
- * 的那一条拆掉（不等在一个永远不来的 promise 上）。
- *
- * 台面：真 `App`（`testbed()`，内存库、不绑端口）＋ 真 `acpExit()` ＋ 一对内存流（不掉一次真 spawn），
- * 客户端那一侧走官方 SDK 的 `client()` 绑定。
- */
 import {
   client,
   methods,
@@ -25,14 +13,12 @@ import type { App } from "../app/App.js";
 
 import { AcpExit, acpExit } from "./AcpExit.js";
 
-/** 这一份用例起过的台面：`afterEach` 删数据根 */
 const beds: McpTestbed[] = [];
 
 afterEach(async () => {
   for (const bed of beds.splice(0)) await bed.dispose();
 });
 
-/** 一条内存管道：`push` 进一片，对端在 `read` 那一头读得到；`end` 就是「对端关了 stdin」 */
 interface Pipe {
   readonly read: ReadableStream<Uint8Array>;
   push(chunk: Uint8Array): void;
@@ -59,12 +45,11 @@ function pipe(): Pipe {
   };
 }
 
-/** 一根 App 上的一条 ACP 连接：客户端那一侧的真连接，外加「对端关 stdin」与出口那一格 `closed` */
 interface Attached {
   readonly spoke: ClientConnection;
-  /** 编辑器那一侧关了 stdin（这一条连接收场） */
+
   peerClosed(): void;
-  /** 出口这一侧交回的那一句：这条连接收场时解开 */
+
   readonly closed: Promise<void>;
 }
 
@@ -72,7 +57,6 @@ function attach(app: App, name: string): Attached {
   const exit = app.module<AcpExit>("acp");
   if (exit === undefined) throw new Error("这根根上没有 app.acp：用例装的那一颗不见了");
 
-  // 出口读这一头、写另一头；客户端那一侧反着接同一对管道
   const toExit = pipe();
   const toClient = pipe();
   const connection = exit.attach({
@@ -96,7 +80,6 @@ function attach(app: App, name: string): Attached {
   };
 }
 
-/** 打完 `initialize`：这一条连接真的在说话（回的是这一台 App 报的那几个版本号） */
 async function hello(one: Attached, name: string, host: string): Promise<void> {
   const answer = await one.spoke.agent.request(methods.agent.initialize, {
     protocolVersion: PROTOCOL_VERSION,
@@ -105,7 +88,6 @@ async function hello(one: Attached, name: string, host: string): Promise<void> {
   expect(answer.info.version).toBe(host);
 }
 
-/** 一台装好 ACP 出口、已经 `start()` 的真 App：门是 `attach` 开的，走的是真过程表 */
 async function started(): Promise<{ app: App; bed: McpTestbed }> {
   const bed = await testbed("agents-acp-exit-");
   beds.push(bed);
@@ -123,12 +105,9 @@ describe("app.acp：一根 App 上的几条 stdio 连接", () => {
     await hello(one, "acp-one", app.versions.host);
     await hello(two, "acp-two", app.versions.host);
 
-    // 编辑器把第一条关了：它自己收场，出口那一格那一句解开
     one.peerClosed();
     await one.closed;
 
-    // 第二条照旧说话：它的 `AcpAgent`、它的流、这台 App 都还在。那之后又答一条，
-    // 两次之间隔着第一条的收场
     expect((await two.spoke.agent.request(methods.agent.session.list, {})).sessions).toEqual([]);
     await new Promise((done) => setTimeout(done, 50));
     expect((await two.spoke.agent.request(methods.agent.session.list, {})).sessions).toEqual([]);
@@ -140,7 +119,6 @@ describe("app.acp：一根 App 上的几条 stdio 连接", () => {
     const only = attach(app, "acp-only");
     await hello(only, "acp-only", app.versions.host);
 
-    // 对端没关 stdin：收尾那一趟要自己把这条拆掉，否则这一句永远解不开
     await app.stop();
     await only.closed;
   });
@@ -174,7 +152,7 @@ describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的
       }),
     );
     const answer = await firstFrame(remote.frames());
-    // 回来的就是 ACP 那一帧：`id` 对得上，版本号取自这台 App
+
     expect(answer).toContain('"id":1');
     expect(answer).toContain(app.versions.host);
 
@@ -188,7 +166,6 @@ describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的
   });
 });
 
-/** 那一条连接上的第一帧（拿到就收手：后面还有没有、什么时候来，这一条用例不问） */
 async function firstFrame(frames: AsyncIterable<string>): Promise<string> {
   for await (const frame of frames) return frame;
   throw new Error("这一条连接上一帧都没有就收场了");
