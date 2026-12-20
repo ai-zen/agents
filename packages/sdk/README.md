@@ -1,0 +1,180 @@
+# @ai-zen/agents-sdk
+
+`@ai-zen/agents-sdk` is the host-side runtime of AI-Zen Agents. It takes one agent from [`@ai-zen/agents-core`](https://github.com/ai-zen/agents/tree/main/packages/core) and gives it everything a real assistant needs: a session and a working directory, a model resolved from a catalog, tools, skills, MCP servers and permissions, plus settings, assets, forms, notices, search, credentials, handoff, background tasks and an editor-facing ACP endpoint. Terminal and desktop clients reach it over a WebSocket API. It is a library, not a CLI: [`@ai-zen/agents-host`](https://github.com/ai-zen/agents/tree/main/packages/host) assembles these pieces into the `agents-host` executable, and you can assemble a host of your own the same way.
+
+[English](README.md) | [中文](README.zh.md)
+
+[![npm](https://img.shields.io/npm/v/@ai-zen/agents-sdk.svg)](https://www.npmjs.com/package/@ai-zen/agents-sdk) ![ESM only](https://img.shields.io/badge/module-ESM-blue.svg) [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ai-zen/agents/blob/main/LICENSE)
+
+## Install
+
+```bash
+npm i @ai-zen/agents-sdk
+```
+
+The package is ESM only and runs on Node.js. `@ai-zen/agents-core` is a dependency and is installed with it; the SDK adds sessions, persistence, capability assembly and the wire layer around core's agent loop.
+
+## A host in one file
+
+```ts
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  App,
+  FileBlobs,
+  SqliteStore,
+  builtinTools,
+  factoryDocuments,
+  skills,
+  wsServe,
+} from "@ai-zen/agents-sdk";
+import { pathsFor } from "@ai-zen/agents-sdk/host";
+import { listen } from "@ai-zen/agents-sdk/server";
+import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+
+const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
+const paths = pathsFor(dataRoot);
+const store = new SqliteStore(paths.databaseFile);
+const app = new App({
+  store,
+  blobs: new FileBlobs(paths.blobDir),
+  paths,
+  seed: factoryDocuments(),
+  serve: wsServe(),
+});
+
+app.install(builtinTools);
+app.install(skills);
+await app.start();
+
+const listening = await listen({
+  app,
+  host: "127.0.0.1",
+  port: 0,
+  discoveryFile: paths.hostFile,
+  version: app.versions.host,
+  dataRoot,
+});
+
+const { token } = app.credentials.create("demo");
+const client = await connectHostApi(listening.url, { token });
+
+const hello = await client.api["host.initialize"].query();
+console.log(hello.procedures.includes("plugins.list"));
+console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
+
+await client.close();
+await listening.close();
+await app.stop();
+store.close();
+await rm(dataRoot, { recursive: true, force: true });
+```
+
+```console
+$ node demo.mjs
+true
+[ 'builtin-tools', 'skills' ]
+```
+
+`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.install` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts modules. `listen` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+
+## What's inside
+
+The source is arranged in three layers: domain services in `modules/<domain>`, optional capabilities in `plugins/<plugin>`, and the shell (`app`, `store`, `server`, `server-client`, `host`, `factory`, `plugin`). tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, with the built-ins collected in `routes/index.ts`; the ACP routes are in `plugins/acp/controller.ts`.
+
+**Modules** (`modules/<domain>`, each a service on `App`):
+
+- `session` — `Sessions` stores session rows and holds one live `Session` per open session, each driving a core `Agent`: inbox, streaming updates, titles, memory injection, peer sessions and `runOneShot`.
+- `workspace` — `Workspaces` bind a directory to an id; `Sources` collects tool, skill and MCP candidates; `assemble` filters them by permissions and session shape; `reloadWorkspace` refreshes them.
+- `definition` — agent definitions in `agents/*.json`, permissions per dimension (`tools` / `skills` / `mcps`), writes and reload.
+- `models` — merged catalog, model resolution, and adapters for the model dialects (`chat-completions`, `openai-responses`, `anthropic-messages`, DeepSeek and Zhipu variants, OpenCode Go).
+- `config` — the endpoint, model and image-model configuration, plus data-root bootstrap.
+- `settings` — a typed settings registry over two JSONC layers (user and project).
+- `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
+- `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and message rendering in the host language.
+
+**Plugins** (`plugins/<plugin>`, installed with `app.install`):
+
+| Export            | Adds                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `builtinTools`    | file, edit, exec, spawn and image tools                                                         |
+| `skills`          | `load_skill` over skill directories                                                             |
+| `mcp`             | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools |
+| `handoff`         | handoff document, session swap, thresholds and prompts                                          |
+| `guard`           | hard-line guard on token usage                                                                  |
+| `asyncTasks`      | background `async_exec` / `async_timeout` and result delivery                                   |
+| `userTools`       | JS tools from `.agents/tools` and `<data root>/v2/tools`                                        |
+| `peerSessions`    | `create_session`, `post_message`, `read_session_status`                                         |
+| `autoRefresh`     | reloads workspace tools on the schedule set by `autoRefreshTools`                               |
+| `crash`           | crash dump in `logs/crash/` and a notice on `agent.failed`                                      |
+| `scanGuard`       | blocks whole-disk and recursive `node_modules` scans                                            |
+| `unknownToolHint` | answer for unknown tools, including `mcp__<server>__<method>` aliases                           |
+| `trpcServe()`     | WebSocket listener, discovery file, local token, optional relay                                 |
+| `acpServe()`      | Agent Client Protocol connections and routes                                                    |
+| `upgrades()`      | `host.upgrade`: version pin and exit for the launcher                                           |
+
+## Extending
+
+A plugin is `{ id, requires?, install(app) }`. Install it before `app.start()`; if `install` throws halfway, everything it registered is rolled back.
+
+```ts
+import { z } from "zod";
+import { hostProcedure } from "@ai-zen/agents-sdk";
+import type { App, Plugin } from "@ai-zen/agents-sdk";
+
+export const greeting: Plugin = {
+  id: "greeting",
+  install(app: App): void {
+    app.provide("greeting", () => ({ greet: (name: string) => `Hello, ${name}!` }));
+
+    app.settings.register({
+      key: "greetingStyle",
+      type: "string",
+      values: ["plain", "loud"],
+      default: "plain",
+      label: "How the greeting tool answers",
+    });
+
+    app.routes.push({
+      "greeting.hello": hostProcedure
+        .input(z.object({ name: z.string().min(1) }))
+        .output(z.object({ text: z.string() }))
+        .query(({ input, ctx }) => ({
+          text: ctx.app.module<{ greet(name: string): string }>("greeting")!.greet(input.name),
+        })),
+    });
+  },
+};
+```
+
+Inside `install`, `app` is the object the host uses:
+
+- `provide(name, factory)` adds a service, read back with `app.module<T>(name)` or `ctx.app` in a route.
+- `routes.push(table)` adds a tRPC route table. `hostProcedure` already carries the token gate; `hostStream(schema)` names the frame schema of a subscription. In a user plugin loaded by the host, `app.trpc.procedure` is the same base procedure.
+- `settings.register(entry)` declares a setting; `sources.register(source)` adds a per-directory source of tools, skills or MCP servers.
+- `pipeline(stage).use(middleware)` hooks a gate in the agent loop (`toolStart`, `unknownTool`, `innerLoopStart`, `idle`, …); returning a string refuses that step with the message. `on(event, handler)` subscribes to `AppEvent`s, and `rows.claim("session" | "definition", cells)` extends session or definition rows.
+
+A plugin on disk is a directory `<data root>/v2/plugins/<id>/` with a `plugin.json` and its entry module:
+
+```json
+{ "entry": "index.mjs", "requires": [] }
+```
+
+The entry default-exports `install(app)` or an object with an `install` method. `app.start()` discovers and installs these; `plugins.list` and `plugins.setEnabled` manage them at runtime.
+
+## The wire
+
+`listen({ app, host, port, discoveryFile, version, dataRoot })` (from `@ai-zen/agents-sdk/server`) builds the router from `builtinRoutes` and `app.routes` and hands it to `AppDeps.serve`; `trpcServe` does the same inside `app.start()`. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
+
+## Data and configuration
+
+`pathsFor(dataRoot)` lays everything out under `<data root>/v2/`: `ai-zen.db` (SQLite), `settings.json`, `agents/`, `skills/`, `tools/`, `plugins/`, `assets/`, `memory/memory.md`, `logs/`, and `run/` (`host.json`, `token`, `app.lock`, version pin, relay files). `resolveDataRoot()` picks `AI_ZEN_DIR` or `~/.ai-zen`. Settings are JSONC in two layers — `<data root>/v2/settings.json`, then `<project>/.ai-zen/settings.json`; endpoints, models and image models are merged from the factory seed and SQLite, and MCP servers come from `.mcp.json`, `.ai-zen/mcp.json` and `.agents/mcp.json` in the project, `<data root>/v2/mcp.json`, and `~/.agents/mcp.json`.
+
+## More
+
+- Design and data layout: [`dev-docs/TRD.md`](../../dev-docs/TRD.md)
+- Product behaviour: [`dev-docs/PRD.md`](../../dev-docs/PRD.md)
+- Development: [`dev-docs/DEVELOPING.md`](../../dev-docs/DEVELOPING.md)
+- License: MIT, see [`LICENSE`](../../LICENSE)
