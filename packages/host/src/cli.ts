@@ -177,7 +177,17 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     }
     throw new UsageError(`Cannot read command line: unknown option "${flag}"`);
   }
-  return { dataRoot, host, port, launcher, relay, relayId, relayKey, hostAsked: hostAsked || publicAsked, portAsked };
+  return {
+    dataRoot,
+    host,
+    port,
+    launcher,
+    relay,
+    relayId,
+    relayKey,
+    hostAsked: hostAsked || publicAsked,
+    portAsked,
+  };
 }
 
 type TokenCommand =
@@ -191,7 +201,6 @@ function parseTokenCommand(words: readonly string[]): TokenCommand {
     throw new UsageError('Cannot run token: expected one of "create", "list" or "revoke"');
   }
   if (sub.startsWith("-")) {
-
     throw new UsageError(`Cannot run token: the subcommand comes first, and "${sub}" is an option`);
   }
   if (sub !== "create" && sub !== "list" && sub !== "revoke") {
@@ -384,7 +393,6 @@ function parseSendCommand(words: readonly string[]): SendCommand {
 }
 
 async function runSend(command: SendCommand): Promise<number> {
-
   await ensureApp(command.dataRoot, SPAWN_FLAGS);
   const outcome = await sendToSession(command);
   if (!outcome.ok) {
@@ -444,7 +452,6 @@ interface Lifetime {
 }
 
 function lifetimeOf(): Lifetime {
-
   let target: Pick<AssembledApp, "app" | "closeStore"> | undefined;
   let closing: Promise<void> | undefined;
 
@@ -507,7 +514,6 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
 }
 
 async function serve(options: ServeOptions): Promise<number> {
-
   relayDialOf(options, pathsFor(options.dataRoot));
   const ensured = await ensureApp(options.dataRoot, appFlagsOf(options));
   if (ensured.started) {
@@ -543,7 +549,7 @@ function relayLinkOf(relay: RelayTarget): RelayDial {
     });
 }
 
-async function runAcpExit(dataRoot: string): Promise<number> {
+async function runAcp(dataRoot: string): Promise<number> {
   const app = await ensureApp(dataRoot, SPAWN_FLAGS);
   const outcome = await pipeAcp({ dataRoot, url: app.url });
   if (!outcome.ok) {
@@ -596,7 +602,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
     if (command === "app") return await runApp(parseOptions(options, true), deps);
     if (command === "serve") return await serve(parseOptions(options, true));
     if (command === "stop") return await runStop(parseOptions(options, false).dataRoot);
-    if (command === "acp") return await runAcpExit(parseOptions(options, false).dataRoot);
+    if (command === "acp") return await runAcp(parseOptions(options, false).dataRoot);
     if (command === "send") return await runSend(parseSendCommand(options));
     if (command === "version") return await printVersion();
     if (command === "token") return await runToken(parseTokenCommand(options));

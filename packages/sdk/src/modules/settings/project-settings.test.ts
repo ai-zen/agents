@@ -4,15 +4,14 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type Paths } from "../../app/App.js";
-import { definitionController } from "../definition/controller.js";
-import { modelsController } from "../models/controller.js";
+import { createDefinition, removeDefinition, updateDefinition } from "../definition/writes.js";
 import { DEFINITION_RELOADED_NOTICE_CODE } from "../definition/reload.js";
 import { builtinTools } from "../../plugins/builtin-tools/index.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, toolContext } from "../../../test/bed.js";
 import { projectSettingsFile } from "./file.js";
-import { settingsController } from "./controller.js";
+import { settingsRowsOf, writeSetting } from "./writes.js";
 import type { SettingRowWithLayer } from "./Settings.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -75,7 +74,7 @@ async function writeProject(cwd: string, text: string): Promise<void> {
 
 async function rowsOf(app: App, workspaceId?: string): Promise<readonly SettingRowWithLayer[]> {
   const input = workspaceId === undefined ? {} : { workspaceId };
-  const { settings } = await settingsController["settings.get"].call(input, { app });
+  const settings = await settingsRowsOf(app, input?.workspaceId);
   return settings;
 }
 
@@ -159,18 +158,21 @@ describe("项目层坏文件", () => {
 
     expect(await readFile(projectSettingsFile(a.cwd), "utf-8")).toBe(broken);
 
-    const handlers = settingsController;
     await expect(
-      handlers["settings.set"].call(
-        { key: "language", value: "en", layer: "workspace", workspaceId: a.workspaceId },
-        { app: bed.app },
-      ),
+      writeSetting(bed.app, {
+        key: "language",
+        value: "en",
+        layer: "workspace",
+        workspaceId: a.workspaceId,
+      }),
     ).rejects.toMatchObject({ category: "invalid-params", code: "config-unreadable" });
     await expect(
-      handlers["settings.set"].call(
-        { key: "language", value: "en", layer: "workspace", workspaceId: a.workspaceId },
-        { app: bed.app },
-      ),
+      writeSetting(bed.app, {
+        key: "language",
+        value: "en",
+        layer: "workspace",
+        workspaceId: a.workspaceId,
+      }),
     ).rejects.toThrow(named[0] ?? "");
     expect(await readFile(projectSettingsFile(a.cwd), "utf-8")).toBe(broken);
 
@@ -210,13 +212,13 @@ describe("写口只碰目标那一层", () => {
     const bed = await bench(userText);
     const a = await addProject(bed.app, bed, "a");
     await writeProject(a.cwd, '{\n  "autoTitle": false\n}\n');
-    const handlers = settingsController;
-
-    const first = await handlers["settings.set"].call(
-      { key: "maxToolOutput", value: 100, layer: "workspace", workspaceId: a.workspaceId },
-      { app: bed.app },
-    );
-    expect(rowOf(first.settings, "maxToolOutput")).toMatchObject({
+    const first = await writeSetting(bed.app, {
+      key: "maxToolOutput",
+      value: 100,
+      layer: "workspace",
+      workspaceId: a.workspaceId,
+    });
+    expect(rowOf(first, "maxToolOutput")).toMatchObject({
       value: 100,
       layer: "workspace",
     });
@@ -227,11 +229,13 @@ describe("写口只碰目标那一层", () => {
       ["{", '  "autoTitle": false,', '  "maxToolOutput": 100', "}", ""].join("\n"),
     );
 
-    const second = await handlers["settings.set"].call(
-      { key: "maxToolOutput", value: null, layer: "workspace", workspaceId: a.workspaceId },
-      { app: bed.app },
-    );
-    expect(rowOf(second.settings, "maxToolOutput")).toMatchObject({ value: 4096, layer: "user" });
+    const second = await writeSetting(bed.app, {
+      key: "maxToolOutput",
+      value: null,
+      layer: "workspace",
+      workspaceId: a.workspaceId,
+    });
+    expect(rowOf(second, "maxToolOutput")).toMatchObject({ value: 4096, layer: "user" });
     expect(await readFile(bed.userFile, "utf-8")).toBe(userText);
 
     expect(await readFile(projectSettingsFile(a.cwd), "utf-8")).toBe(
@@ -239,7 +243,7 @@ describe("写口只碰目标那一层", () => {
     );
 
     const projectText = await readFile(projectSettingsFile(a.cwd), "utf-8");
-    await handlers["settings.set"].call({ key: "autoTitle", value: true }, { app: bed.app });
+    await writeSetting(bed.app, { key: "autoTitle", value: true });
     expect(await readFile(projectSettingsFile(a.cwd), "utf-8")).toBe(projectText);
     expect(await readFile(bed.userFile, "utf-8")).toContain('"autoTitle": true');
   });
@@ -247,13 +251,8 @@ describe("写口只碰目标那一层", () => {
   it('`layer: "workspace"` 不给 `workspaceId`：`invalid-params`（不知道是哪个项目就不知道改哪一份）', async () => {
     const bed = await bench();
     const a = await addProject(bed.app, bed, "a");
-    const handlers = settingsController;
-
     await expect(
-      handlers["settings.set"].call(
-        { key: "language", value: "zh", layer: "workspace" },
-        { app: bed.app },
-      ),
+      writeSetting(bed.app, { key: "language", value: "zh", layer: "workspace" }),
     ).rejects.toMatchObject({ category: "invalid-params", code: "input-invalid" });
 
     await expect(readFile(projectSettingsFile(a.cwd), "utf-8")).rejects.toMatchObject({
@@ -325,10 +324,7 @@ describe("语言按项目那一份说", () => {
     const sessionA = await wakeIn(a);
     const sessionB = await wakeIn(b);
 
-    await definitionController["config.agents.update"].call(
-      { agentId: "default", change: { name: "新名字" } },
-      { app: bed.app },
-    );
+    await updateDefinition(bed.app, "default", { name: "新名字" });
     const noticeOf = (sessionId: string): string =>
       bed.app.notices.list(sessionId).find((one) => one.code === DEFINITION_RELOADED_NOTICE_CODE)
         ?.message ?? "";
@@ -360,28 +356,24 @@ describe("删实体：各层里指着它的默认项跟着清或改指", () => {
     const bed = await bench();
     const a = await addProject(bed.app, bed, "a");
     const b = await addProject(bed.app, bed, "b");
-    const handlers = modelsController;
-    await handlers["models.endpoints.create"].call(
-      {
-        endpoint: {
-          id: "ep",
-          name: "EP",
-          apiKey: "",
-          baseUrl: "http://127.0.0.1:1/v1",
-          description: "",
-        },
-      },
-      { app: bed.app },
-    );
+    await bed.app.models.createEndpoint({
+      id: "ep",
+      name: "EP",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:1/v1",
+      description: "",
+    });
     for (const id of ["m-1", "m-2"]) {
-      await handlers["models.text.create"].call(
-        { model: { id, endpointId: "ep", modelName: id, family: "chat-completions" } },
-        { app: bed.app },
-      );
+      await bed.app.models.createTextModel({
+        id,
+        endpointId: "ep",
+        modelName: id,
+        family: "chat-completions",
+      });
     }
     await writeProject(b.cwd, '{\n  "defaultModel": "m-2"\n}\n');
 
-    await handlers["models.text.delete"].call({ id: "m-2" }, { app: bed.app });
+    await bed.app.models.removeTextModel("m-2");
 
     expect(await readFile(projectSettingsFile(b.cwd), "utf-8")).toBe(
       '{\n  "defaultModel": "m-1"\n}\n',
@@ -401,21 +393,14 @@ describe("删实体：各层里指着它的默认项跟着清或改指", () => {
   it("⑨ 项目那一份写着某助手为默认 → 删那条定义 → 那一格被清掉（读回数据根那一份的默认）", async () => {
     const bed = await bench();
     const b = await addProject(bed.app, bed, "b");
-    const handlers = definitionController;
-
-    await handlers["config.agents.create"].call(
-      {
-        definition: {
-          id: "extra",
-          name: "Extra",
-          messages: [{ role: "system", content: "你是 extra" }],
-        },
-      },
-      { app: bed.app },
-    );
+    await createDefinition(bed.app, {
+      id: "extra",
+      name: "Extra",
+      messages: [{ role: "system", content: "你是 extra" }],
+    });
     await writeProject(b.cwd, '{\n  "defaultAgent": "extra"\n}\n');
 
-    await handlers["config.agents.delete"].call({ agentId: "extra" }, { app: bed.app });
+    await removeDefinition(bed.app, "extra");
 
     expect(await readFile(projectSettingsFile(b.cwd), "utf-8")).toBe("{\n}\n");
     expect(rowOf(await rowsOf(bed.app, b.workspaceId), "defaultAgent")).toMatchObject({

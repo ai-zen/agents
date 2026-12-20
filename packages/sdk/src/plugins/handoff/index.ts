@@ -5,13 +5,14 @@ import type { Plugin } from "../../app/Plugin.js";
 import { autoHandoffHooks } from "./Auto.js";
 import { handoffDefinitionCells, handoffRowCells } from "./cells.js";
 import { type HandoffGate, sessionIdOf } from "./Gate.js";
-import { handoffController } from "./controller.js";
+import { handoffRoutes } from "../trpc/routes/handoff.js";
 import { textOf } from "../../app/document.js";
 import { Handoff } from "./Handoff.js";
 
 export { Handoff } from "./Handoff.js";
 export type { HandoffDeps } from "./Handoff.js";
 export { DEFAULT_HANDOFF_LINE, HANDOFF_EXT_KEY, handoffDefinitionCells } from "./cells.js";
+export { handoffRoutes } from "../trpc/routes/handoff.js";
 
 export const handoff: Plugin = {
   id: "handoff",
@@ -71,7 +72,7 @@ export const handoff: Plugin = {
       service.forget(sessionId);
     });
 
-    app.controllers.register(handoffController);
+    app.routes.push(handoffRoutes);
   },
 };
 

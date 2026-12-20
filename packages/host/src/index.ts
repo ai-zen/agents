@@ -2,6 +2,7 @@ import {
   App,
   FileBlobs,
   SqliteStore,
+  acpServe,
   asyncTasks,
   autoRefresh,
   builtinTools,
@@ -23,7 +24,6 @@ import {
   upgrades,
   wsServe,
 } from "@ai-zen/agents-sdk";
-import { acpExit } from "@ai-zen/agents-sdk/acp";
 import { runHostCli } from "./cli.js";
 
 const PRODUCT_PLUGINS = [
@@ -45,7 +45,6 @@ const PRODUCT_PLUGINS = [
 ] as const;
 
 process.exitCode = await runHostCli(process.argv.slice(2), {
-
   assemble: ({ paths, versions, launcher, host, port, relay, requestExit, requestShutdown }) => {
     const store = new SqliteStore(paths.databaseFile);
     const app = new App({
@@ -64,7 +63,7 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
 
     for (const plugin of PRODUCT_PLUGINS) app.install(plugin);
 
-    app.install(acpExit());
+    app.install(acpServe());
 
     app.install(trpcServe({ host, port, relay, requestShutdown }));
     app.install(upgrades({ requestExit }));

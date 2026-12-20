@@ -4,9 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { modelsController } from "../models/controller.js";
 import { autoRefresh } from "../../plugins/auto-refresh/index.js";
-import { settingsController } from "./controller.js";
+import { settingsRowsOf, writeSetting } from "./writes.js";
 import type { SettingsFile } from "./Settings.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
@@ -73,7 +72,7 @@ async function testbed(
 describe("设置这一域装进一台真根", () => {
   it("settings.get：核心那十一格都在，带上五样与现在的值", async () => {
     const { app } = await testbed("");
-    const { settings } = await settingsController["settings.get"].call(undefined, { app });
+    const settings = await settingsRowsOf(app);
 
     const keys = settings.map((row) => row.key);
     expect(keys).toEqual([
@@ -115,7 +114,7 @@ describe("设置这一域装进一台真根", () => {
 
   it("settings.get：数字那一格带着它的范围上线（`maxToolOutput` 有 `{ min: 1 }`，一列里挑的那种没有）", async () => {
     const { app } = await testbed("");
-    const { settings } = await settingsController["settings.get"].call(undefined, { app });
+    const settings = await settingsRowsOf(app);
 
     const maxToolOutput = settings.find((row) => row.key === "maxToolOutput");
     expect(maxToolOutput?.range).toEqual({ min: 1 });
@@ -127,7 +126,7 @@ describe("设置这一域装进一台真根", () => {
 
   it("settings.get：默认项那五格带着 `choices`（候选从哪一张清单来），别的格没有", async () => {
     const { app } = await testbed("");
-    const { settings } = await settingsController["settings.get"].call(undefined, { app });
+    const settings = await settingsRowsOf(app);
 
     const choicesOf = (key: string) => settings.find((row) => row.key === key)?.choices;
     expect(choicesOf("defaultAgent")).toBe("agents");
@@ -142,7 +141,7 @@ describe("设置这一域装进一台真根", () => {
 
   it("不装 auto-refresh：它那一格不在表里；文件里写了它 → 被点名成未知键（一次）", async () => {
     const { app, warnings } = await testbed('{\n  "autoRefreshTools": "off"\n}\n');
-    const { settings } = await settingsController["settings.get"].call(undefined, { app });
+    const settings = await settingsRowsOf(app);
 
     expect(settings.some((row) => row.key === "autoRefreshTools")).toBe(false);
     expect(() => app.settings.read("autoRefreshTools")).toThrow(/没有主人/);
@@ -152,7 +151,7 @@ describe("设置这一域装进一台真根", () => {
 
   it("装了 auto-refresh：那一格在表里，默认是出厂那一档；文件里的值生效", async () => {
     const { app } = await testbed('{\n  "autoRefreshTools": "off"\n}\n', [autoRefresh]);
-    const { settings } = await settingsController["settings.get"].call(undefined, { app });
+    const settings = await settingsRowsOf(app);
 
     const row = settings.find((one) => one.key === "autoRefreshTools");
     expect(row?.value).toBe("off");
@@ -163,12 +162,7 @@ describe("设置这一域装进一台真根", () => {
   it("settings.set 改一格：文件里只多那一行（注释、尾逗号原样），下一瞬就读得到新值", async () => {
     const text = '{\n  // 用户写的注释\n  "autoTitle": false,\n}\n';
     const { app, settingsWrite } = await testbed(text);
-    const handlers = settingsController;
-
-    const { settings } = await handlers["settings.set"].call(
-      { key: "language", value: "zh" },
-      { app },
-    );
+    const settings = await writeSetting(app, { key: "language", value: "zh" });
 
     expect(settingsWrite).toHaveLength(1);
     expect(settingsWrite[0]).toBe(
@@ -182,12 +176,7 @@ describe("设置这一域装进一台真根", () => {
 
   it("settings.set 给 null：恢复默认 = 从文件里删掉那一格，值回到登记里那个默认", async () => {
     const { app, settingsWrite } = await testbed('{\n  "language": "zh"\n}\n');
-    const handlers = settingsController;
-
-    const { settings } = await handlers["settings.set"].call(
-      { key: "language", value: null },
-      { app },
-    );
+    const settings = await writeSetting(app, { key: "language", value: null });
 
     expect(settingsWrite[0]).toBe("{\n}\n");
     expect(settings.find((row) => row.key === "language")?.value).toBe("en");
@@ -197,19 +186,19 @@ describe("设置这一域装进一台真根", () => {
     const text = '{\n  "autoTitle": false\n}\n';
     const { app, settingsWrite } = await testbed(text);
 
-    await expect(
-      settingsController["settings.set"].call({ key: "language", value: "fr" }, { app }),
-    ).rejects.toThrow(/language.*只能收 en、zh 之一/);
-    await expect(
-      settingsController["settings.set"].call({ key: "maxToolOutput", value: "many" }, { app }),
-    ).rejects.toThrow(/maxToolOutput.*得是一个数/);
+    await expect(writeSetting(app, { key: "language", value: "fr" })).rejects.toThrow(
+      /language.*只能收 en、zh 之一/,
+    );
+    await expect(writeSetting(app, { key: "maxToolOutput", value: "many" })).rejects.toThrow(
+      /maxToolOutput.*得是一个数/,
+    );
 
-    await expect(
-      settingsController["settings.set"].call({ key: "maxToolOutput", value: 0 }, { app }),
-    ).rejects.toThrow(/maxToolOutput.*不小于 1/);
-    await expect(
-      settingsController["settings.set"].call({ key: "maxToolOutput", value: -5 }, { app }),
-    ).rejects.toThrow(/maxToolOutput.*不小于 1/);
+    await expect(writeSetting(app, { key: "maxToolOutput", value: 0 })).rejects.toThrow(
+      /maxToolOutput.*不小于 1/,
+    );
+    await expect(writeSetting(app, { key: "maxToolOutput", value: -5 })).rejects.toThrow(
+      /maxToolOutput.*不小于 1/,
+    );
     expect(settingsWrite).toEqual([]);
   });
 });
@@ -231,12 +220,13 @@ describe("坏文件", () => {
   it("坏着的时候去写一格：拒，句子点同一个文件、同一个错", async () => {
     const { app, errors, settingsWrite } = await testbed(broken);
 
-    await expect(
-      settingsController["settings.set"].call({ key: "language", value: "en" }, { app }),
-    ).rejects.toMatchObject({ category: "invalid-params", code: "config-unreadable" });
-    await expect(
-      settingsController["settings.set"].call({ key: "language", value: "en" }, { app }),
-    ).rejects.toThrow(errors[0] ?? "");
+    await expect(writeSetting(app, { key: "language", value: "en" })).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "config-unreadable",
+    });
+    await expect(writeSetting(app, { key: "language", value: "en" })).rejects.toThrow(
+      errors[0] ?? "",
+    );
     expect(settingsWrite).toEqual([]);
   }, 30_000);
 });
@@ -250,7 +240,7 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
     });
 
-    await modelsController["models.text.delete"].call({ id: "m" }, { app });
+    await app.models.removeTextModel("m");
 
     expect(settingsWrite).toHaveLength(1);
     expect(settingsWrite[0]).toBe("{\n}\n");
@@ -267,32 +257,31 @@ describe("五格默认项的引用校验", () => {
       models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
       imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
     });
-    const handlers = settingsController;
-
+    await expect(writeSetting(app, { key: "defaultModel", value: "nope" })).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "default-model-missing",
+    });
+    await expect(writeSetting(app, { key: "namingModel", value: "nope" })).rejects.toMatchObject({
+      code: "default-model-missing",
+    });
     await expect(
-      handlers["settings.set"].call({ key: "defaultModel", value: "nope" }, { app }),
-    ).rejects.toMatchObject({ category: "invalid-params", code: "default-model-missing" });
-    await expect(
-      handlers["settings.set"].call({ key: "namingModel", value: "nope" }, { app }),
+      writeSetting(app, { key: "defaultMigrationModel", value: "nope" }),
     ).rejects.toMatchObject({ code: "default-model-missing" });
     await expect(
-      handlers["settings.set"].call({ key: "defaultMigrationModel", value: "nope" }, { app }),
-    ).rejects.toMatchObject({ code: "default-model-missing" });
-    await expect(
-      handlers["settings.set"].call({ key: "defaultImageModel", value: "nope" }, { app }),
+      writeSetting(app, { key: "defaultImageModel", value: "nope" }),
     ).rejects.toMatchObject({ code: "default-image-model-missing" });
-    await expect(
-      handlers["settings.set"].call({ key: "defaultAgent", value: "nope" }, { app }),
-    ).rejects.toMatchObject({ code: "default-agent-missing" });
+    await expect(writeSetting(app, { key: "defaultAgent", value: "nope" })).rejects.toMatchObject({
+      code: "default-agent-missing",
+    });
     expect(settingsWrite).toEqual([]);
 
-    await handlers["settings.set"].call({ key: "defaultModel", value: "m" }, { app });
+    await writeSetting(app, { key: "defaultModel", value: "m" });
     expect(app.settings.read<string | null>("defaultModel")).toBe("m");
   });
 
   it("清空（`null`）不校验：清空之后没有指向，也就没有指错", async () => {
     const { app } = await testbed('{\n  "defaultModel": "m"\n}\n');
-    await settingsController["settings.set"].call({ key: "defaultModel", value: null }, { app });
+    await writeSetting(app, { key: "defaultModel", value: null });
 
     expect(app.settings.read<string | null>("defaultModel")).toBeNull();
   });

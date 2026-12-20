@@ -3,10 +3,10 @@ import { z } from "zod";
 
 import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
-import { query } from "./controller.js";
+import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
-import { listen, type Listening } from "../server/trpc.js";
+import { listen, type Listening } from "../plugins/trpc/listen.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
 
 const opened: { readonly bed: McpTestbed; listening?: Listening; close?: () => Promise<void> }[] =
@@ -20,13 +20,12 @@ afterEach(async () => {
   }
 });
 
-const probeController = {
-  "probe.ping": query(
-    z.object({ text: z.string() }),
-    z.object({ echoed: z.string(), stages: z.array(z.string()) }),
-    ({ text }) => ({ echoed: text, stages: [...stages] }),
-  ),
-};
+const probeRoutes = {
+  "probe.ping": hostProcedure
+    .input(z.object({ text: z.string() }))
+    .output(z.object({ echoed: z.string(), stages: z.array(z.string()) }))
+    .query(({ input }) => ({ echoed: input.text, stages: [...stages] })),
+} as const satisfies HostRoutes;
 
 const stages: string[] = [];
 
@@ -36,7 +35,7 @@ const probe: Plugin = {
   install(app: App): void {
     app.provide("probe", () => ({ ping: () => "pong" }));
 
-    app.controllers.register(probeController);
+    app.routes.push(probeRoutes);
     app.pipeline("innerLoopStart").use(async (_input, next) => {
       stages.push("enter");
       const result = await next();
@@ -105,7 +104,7 @@ describe("插件那条口", () => {
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 
-    const api = hostApiOf(transport, bed.app.controllers.list()) as unknown as Record<
+    const api = hostApiOf(transport, bed.app.routes) as unknown as Record<
       string,
       { query: (input: unknown) => Promise<unknown> }
     >;

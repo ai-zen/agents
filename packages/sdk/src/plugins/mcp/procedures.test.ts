@@ -14,8 +14,8 @@ import {
 } from "../../../test/bed.js";
 import { mcpFilePath } from "./discover.js";
 import { LoadMcpTool } from "./mcpTools.js";
+import { Mcp } from "./Mcp.js";
 import { mcpSource } from "./McpSource.js";
-import { mcpController } from "./controller.js";
 
 const NAME = "legacy";
 
@@ -33,7 +33,7 @@ interface Bench {
   readonly bed: McpTestbed;
   readonly workspaceId: string;
   readonly ctx: CallContext;
-  readonly handlers: typeof mcpController;
+  readonly mcp: Mcp;
   fileOf(layer: "workspaceAiZen" | "user"): string;
 }
 
@@ -45,7 +45,7 @@ async function bench(): Promise<Bench> {
     bed,
     workspaceId: row.id,
     ctx: { app: bed.app },
-    handlers: mcpController,
+    mcp: bed.mcp,
     fileOf: (layer) => mcpFilePath(layer, bed.cwd, bed.paths),
   };
 }
@@ -62,7 +62,7 @@ async function failureOf(run: () => unknown): Promise<HostError> {
 
 describe("config.mcp.list", () => {
   it("回的是线上那一份：每条只有 scope 与 server 两格（文件路径不出网），停用的那一条也在", async () => {
-    const { bed, workspaceId, ctx, handlers, fileOf } = await bench();
+    const { bed, workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), { alpha: { command: "node" } });
     await writeServers(mcpFilePath("workspace", bed.cwd, bed.paths), {
       beta: { url: "https://b" },
@@ -71,24 +71,20 @@ describe("config.mcp.list", () => {
       gamma: { command: "node", disabled: true },
     });
 
-    expect(await handlers["config.mcp.list"].call({ workspaceId }, ctx)).toEqual({
-      servers: [
-        { scope: "workspace", server: { id: "beta", transport: "http", url: "https://b" } },
-        { scope: "workspaceAiZen", server: { id: "alpha", transport: "stdio", command: "node" } },
-        {
-          scope: "workspaceAgents",
-          server: { id: "gamma", transport: "stdio", command: "node", disabled: true },
-        },
-      ],
-    });
+    expect(await mcp.listServers(workspaceId)).toEqual([
+      { scope: "workspace", server: { id: "beta", transport: "http", url: "https://b" } },
+      { scope: "workspaceAiZen", server: { id: "alpha", transport: "stdio", command: "node" } },
+      {
+        scope: "workspaceAgents",
+        server: { id: "gamma", transport: "stdio", command: "node", disabled: true },
+      },
+    ]);
   });
 
   it("workspaceId 认不出来是 not-found / workspace-missing，而不是回一份空清单", async () => {
-    const { ctx, handlers } = await bench();
+    const { mcp } = await bench();
 
-    const failure = await failureOf(() =>
-      handlers["config.mcp.list"].call({ workspaceId: "gone" }, ctx),
-    );
+    const failure = await failureOf(() => mcp.listServers("gone"));
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("workspace-missing");
     expect(failure.message).toBe("读不出项目「gone」的 MCP 配置：库上没有这一行");
@@ -97,25 +93,20 @@ describe("config.mcp.list", () => {
 
 describe("config.mcp.update", () => {
   it("写一条之后回的是写完之后那一份（不必再发一次 list），盘上也确实是那一份", async () => {
-    const { workspaceId, ctx, handlers, fileOf } = await bench();
+    const { workspaceId, mcp, fileOf } = await bench();
 
-    const result = await handlers["config.mcp.update"].call(
+    const result = await mcp.saveServer(workspaceId, "workspaceAiZen", {
+      id: "mine",
+      transport: "stdio",
+      command: "/bin/sh",
+    });
+
+    expect(result).toEqual([
       {
-        workspaceId,
         scope: "workspaceAiZen",
         server: { id: "mine", transport: "stdio", command: "/bin/sh" },
       },
-      ctx,
-    );
-
-    expect(result).toEqual({
-      servers: [
-        {
-          scope: "workspaceAiZen",
-          server: { id: "mine", transport: "stdio", command: "/bin/sh" },
-        },
-      ],
-    });
+    ]);
 
     expect(await readJson(fileOf("workspaceAiZen"))).toEqual({
       mcpServers: { mine: { command: "/bin/sh", type: "stdio" } },
@@ -123,17 +114,14 @@ describe("config.mcp.update", () => {
   });
 
   it("写进不可写的那一层：折成 unsupported / mcp-layer-not-writable，一份文件都不建", async () => {
-    const { workspaceId, ctx, handlers, bed } = await bench();
+    const { workspaceId, mcp, bed } = await bench();
 
     const failure = await failureOf(() =>
-      handlers["config.mcp.update"].call(
-        {
-          workspaceId,
-          scope: "workspace",
-          server: { id: "mine", transport: "stdio", command: "/bin/sh" },
-        },
-        ctx,
-      ),
+      mcp.saveServer(workspaceId, "workspace", {
+        id: "mine",
+        transport: "stdio",
+        command: "/bin/sh",
+      }),
     );
     const file = mcpFilePath("workspace", bed.cwd, bed.paths);
     expect(failure.category).toBe("unsupported");
@@ -142,18 +130,11 @@ describe("config.mcp.update", () => {
   });
 
   it("这一层的文件解不开：折成 invalid-params / mcp-config-unreadable，不拿宿主那一份去覆盖它", async () => {
-    const { workspaceId, ctx, handlers, fileOf } = await bench();
+    const { workspaceId, mcp, fileOf } = await bench();
     await writeJson(fileOf("user"), { mcpServers: "半份配置" });
 
     const failure = await failureOf(() =>
-      handlers["config.mcp.update"].call(
-        {
-          workspaceId,
-          scope: "user",
-          server: { id: "mine", transport: "stdio", command: "/bin/sh" },
-        },
-        ctx,
-      ),
+      mcp.saveServer(workspaceId, "user", { id: "mine", transport: "stdio", command: "/bin/sh" }),
     );
     expect(failure.category).toBe("invalid-params");
     expect(failure.code).toBe("mcp-config-unreadable");
@@ -165,34 +146,22 @@ describe("config.mcp.update", () => {
 
 describe("config.mcp.delete", () => {
   it("删掉一条之后回的是删完之后那一份：那一层还剩几条就是几条", async () => {
-    const { workspaceId, ctx, handlers, fileOf } = await bench();
+    const { workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), {
       keep: { command: "node" },
       gone: { command: "node" },
     });
 
-    expect(
-      await handlers["config.mcp.delete"].call(
-        { workspaceId, scope: "workspaceAiZen", name: "gone" },
-        ctx,
-      ),
-    ).toEqual({
-      servers: [
-        { scope: "workspaceAiZen", server: { id: "keep", transport: "stdio", command: "node" } },
-      ],
-    });
+    expect(await mcp.removeServer(workspaceId, "workspaceAiZen", "gone")).toEqual([
+      { scope: "workspaceAiZen", server: { id: "keep", transport: "stdio", command: "node" } },
+    ]);
   });
 
   it("这一层里没有这个名字：折成 not-found / mcp-server-missing（删这一层什么也删不掉）", async () => {
-    const { workspaceId, ctx, handlers, fileOf } = await bench();
+    const { workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), { keep: { command: "node" } });
 
-    const failure = await failureOf(() =>
-      handlers["config.mcp.delete"].call(
-        { workspaceId, scope: "workspaceAiZen", name: "ghost" },
-        ctx,
-      ),
-    );
+    const failure = await failureOf(() => mcp.removeServer(workspaceId, "workspaceAiZen", "ghost"));
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("mcp-server-missing");
     expect(failure.message).toBe(
@@ -201,7 +170,7 @@ describe("config.mcp.delete", () => {
   });
 
   it("删掉一条之后对账把它那条连接断掉：清单没了、子进程走了、账上那一行不再是连着", async () => {
-    const { bed, workspaceId, ctx, handlers, fileOf } = await bench();
+    const { bed, workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), {
       [NAME]: stdioServer("official-legacy-elicit-server.mjs", "mcp-procedures-delete"),
     });
@@ -219,11 +188,8 @@ describe("config.mcp.delete", () => {
     expect(connections.state(bed.cwd, NAME)).toBe("connected");
     expect(pidsOf("mcp-procedures-delete")).toHaveLength(1);
 
-    const deleted = await handlers["config.mcp.delete"].call(
-      { workspaceId, scope: "workspaceAiZen", name: NAME },
-      ctx,
-    );
-    expect(deleted).toEqual({ servers: [] });
+    const deleted = await mcp.removeServer(workspaceId, "workspaceAiZen", NAME);
+    expect(deleted).toEqual([]);
 
     await source.discover(bed.cwd);
     expect(connections.state(bed.cwd, NAME)).toBe("disconnected");

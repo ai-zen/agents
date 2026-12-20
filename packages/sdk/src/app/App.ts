@@ -23,9 +23,10 @@ import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import type { Plugin } from "./Plugin.js";
 import { Plugins } from "../plugin/Plugins.js";
 import { Rows } from "./Rows.js";
-import { Controllers } from "./Controllers.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
+import { Models } from "../modules/models/Models.js";
+import type { HostRoutes } from "../plugins/trpc/t.js";
 import {
   coreIds,
   globalFetch,
@@ -144,7 +145,6 @@ export class App {
   readonly search: Search;
 
   private readonly imageModels: Images;
-
   get images(): Images | undefined {
     return this.config.imageModels.length > 0 ? this.imageModels : undefined;
   }
@@ -160,13 +160,16 @@ export class App {
 
   readonly pipelines = new Pipelines((undo) => this.record(undo));
   readonly modules = new Modules((undo) => this.record(undo));
-  readonly controllers = new Controllers((undo) => this.record(undo));
+
+  readonly routes: HostRoutes[] = [];
 
   readonly sources = new Sources((undo) => this.record(undo));
 
   readonly rows = new Rows((undo) => this.record(undo));
 
   readonly settings: Settings;
+
+  readonly models: Models;
 
   readonly plugins: Plugins;
 
@@ -222,6 +225,8 @@ export class App {
 
     this.forms = new Forms(this);
 
+    this.models = new Models(this);
+
     this.plugins = new Plugins(this);
 
     this.appLock = takeAppLock(this.paths, this.log);
@@ -239,9 +244,13 @@ export class App {
 
     const scope = new RegistrationScope();
     this.scope = scope;
+
+    // 装到一半抛了：路由表也要截回去。
+    const routes = this.routes.length;
     try {
       plugin.install(this);
     } catch (cause) {
+      this.routes.length = routes;
       scope.rollback();
       throw cause;
     } finally {

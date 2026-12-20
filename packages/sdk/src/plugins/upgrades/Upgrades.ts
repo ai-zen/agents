@@ -26,6 +26,12 @@ export class Upgrades {
 
   constructor(private readonly deps: UpgradesDeps) {}
 
+  static of(app: Pick<App, "module">): Upgrades {
+    const service = app.module<Upgrades>("upgrades");
+    if (service === undefined) throw new Error("upgrades 插件还没装：取不到它的服务");
+    return service;
+  }
+
   start(): void {
     const pin = readVersionPin(this.deps.versionPinFile);
     if (pin?.version === this.deps.installedVersion()) clearVersionPin(this.deps.versionPinFile);

@@ -5,7 +5,6 @@ import { sessionViewSchema, sessionViewOf, type SessionView } from "./records.js
 import { resolveSession } from "./resolve.js";
 
 export const sessionWatchFrameSchema = z.discriminatedUnion("kind", [
-
   z.object({ kind: z.literal("snapshot"), sessions: z.array(sessionViewSchema) }),
 
   z.object({ kind: z.literal("changed"), session: sessionViewSchema }),
@@ -15,14 +14,18 @@ export const sessionWatchFrameSchema = z.discriminatedUnion("kind", [
 
 export type SessionWatchFrame = z.infer<typeof sessionWatchFrameSchema>;
 
-async function viewOf(app: App, sessionId: string): Promise<SessionView | undefined> {
+export type SessionWatchDeps = Pick<App, "sessions" | "rows">;
+
+async function viewOf(app: SessionWatchDeps, sessionId: string): Promise<SessionView | undefined> {
   const resolved = await resolveSession(app.sessions, sessionId);
-  return resolved === undefined ? undefined : sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session);
+  return resolved === undefined
+    ? undefined
+    : sessionViewOf(app.rows.claims("session"), resolved.row, resolved.session);
 }
 
 type Queued = { readonly snapshot: SessionView[] } | { readonly sessionId: string };
 
-export async function* sessionWatch(app: App): AsyncIterable<SessionWatchFrame> {
+export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<SessionWatchFrame> {
   const sessions = app.sessions;
   const queue: Queued[] = [];
   let notify: (() => void) | undefined;
@@ -64,7 +67,6 @@ export async function* sessionWatch(app: App): AsyncIterable<SessionWatchFrame> 
   };
 
   try {
-
     const snapshot: SessionView[] = [];
     for (const row of sessions.list()) {
       const session = await viewOf(app, row.id);

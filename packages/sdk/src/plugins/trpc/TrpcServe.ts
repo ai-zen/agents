@@ -1,11 +1,13 @@
 import type { WebSocket } from "ws";
 
 import type { App } from "../../app/App.js";
+import { HostError } from "../../app/errors.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
 import { pathsFor } from "../../host/paths.js";
 import { clearHostFile } from "../../server/HostFile.js";
-import { listen, type Listening } from "../../server/trpc.js";
+import { listen, type Listening } from "./listen.js";
+import { hostProcedure } from "./t.js";
 
 export const LOOPBACK_ADDRESS = "127.0.0.1";
 
@@ -39,6 +41,10 @@ export class TrpcServe {
 
   get port(): number | undefined {
     return this.listening?.port;
+  }
+
+  get procedure(): typeof hostProcedure {
+    return hostProcedure;
   }
 
   requestShutdown(): void {
@@ -95,4 +101,17 @@ export class TrpcServe {
     // 门没开过时这个文件可能是别人的，不能清。
     clearHostFile(pathsFor(this.app.paths.dataRoot).hostFile);
   }
+}
+
+export function requestHostShutdown(app: App): void {
+  const trpc = app.module<{ requestShutdown?: () => void }>("trpc");
+  if (typeof trpc?.requestShutdown !== "function") {
+    throw new HostError(
+      "unsupported",
+      "lifecycle-missing",
+      `这台宿主跑不了「host.shutdown」：它起动时没有接生命周期端口，这里没有谁能停掉或者升级这个进程`,
+      { procedure: "host.shutdown" },
+    );
+  }
+  trpc.requestShutdown();
 }

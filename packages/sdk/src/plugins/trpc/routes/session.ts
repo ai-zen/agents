@@ -1,0 +1,212 @@
+import type { AgentNS } from "@ai-zen/agents-core";
+import { z } from "zod";
+
+import { sessionViewSchema, sessionWireRowSchema } from "../../../modules/session/records.js";
+import { titleOutcomeSchema } from "../../../modules/session/title.js";
+import {
+  inboxEntrySchema,
+  messageContentSchema,
+  sessionUpdateFrameSchema,
+} from "../../../modules/session/updates.js";
+import { sessionWatchFrameSchema } from "../../../modules/session/watch.js";
+import { borrowedSchema } from "../schema.js";
+import { hostProcedure, hostStream, type HostRoutes } from "../t.js";
+
+const wireRow = z.object({ session: sessionWireRowSchema });
+
+export const sessionRoutes = {
+  "session.create": hostProcedure
+    .input(
+      z.object({
+        workspaceId: z.string(),
+        agentId: z.string().optional(),
+      }),
+    )
+    .output(wireRow)
+    .mutation(async ({ input, ctx }) => ({
+      session: await ctx.app.sessions.createIn(
+        input.workspaceId,
+        input.agentId === undefined ? {} : { agentId: input.agentId },
+      ),
+    })),
+  "session.rename": hostProcedure
+    .input(z.object({ sessionId: z.string(), name: z.string() }))
+    .output(wireRow)
+    .mutation(({ input, ctx }) => ({
+      session: ctx.app.sessions.rename(input.sessionId, input.name),
+    })),
+  "session.pin": hostProcedure
+    .input(z.object({ sessionId: z.string(), pinned: z.boolean().optional() }))
+    .output(wireRow)
+    .mutation(({ input, ctx }) => ({
+      session: ctx.app.sessions.setPinned(input.sessionId, input.pinned),
+    })),
+  "session.setModel": hostProcedure
+    .input(
+      z.object({
+        sessionId: z.string(),
+        modelId: z.string().optional(),
+
+        thinkingLevel: z.string().nullable().optional(),
+
+        level: z.string().nullable().optional(),
+      }),
+    )
+    .output(wireRow)
+    .mutation(async ({ input, ctx }) => ({
+      session: ctx.app.sessions.wireRowOf(
+        await ctx.app.sessions.setModel(input.sessionId, {
+          modelId: input.modelId,
+
+          thinkingLevel: input.thinkingLevel === undefined ? input.level : input.thinkingLevel,
+        }),
+      ),
+    })),
+  "session.retitle": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(titleOutcomeSchema)
+    .mutation(({ input, ctx }) => ctx.app.sessions.retitle(input.sessionId)),
+  "session.rewind": hostProcedure
+    .input(z.object({ sessionId: z.string(), messageId: z.string() }))
+    .output(
+      z.object({
+        content: messageContentSchema,
+        removed: z.number(),
+      }),
+    )
+    .mutation(({ input, ctx }) => ctx.app.sessions.rewind(input.sessionId, input.messageId)),
+  "session.cost": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(
+      z.object({
+        messages: z.number(),
+
+        assets: z.number(),
+      }),
+    )
+    .query(({ input, ctx }) => ctx.app.sessions.cost(input.sessionId)),
+  "session.delete": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(
+      z.object({
+        messages: z.number(),
+
+        assets: z.number(),
+        inbox: z.number(),
+        sessions: z.number(),
+      }),
+    )
+    .mutation(({ input, ctx }) => ctx.app.sessions.delete(input.sessionId)),
+  "session.wake": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(z.object({ sessionId: z.string(), alive: z.literal(true) }))
+    .mutation(async ({ input, ctx }) => {
+      const session = await ctx.app.sessions.wake(input.sessionId);
+      return { sessionId: session.id, alive: true as const };
+    }),
+  "session.resume": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(z.object({ sessionId: z.string() }))
+    .mutation(async ({ input, ctx }) => ({
+      sessionId: (await ctx.app.sessions.resume(input.sessionId)).id,
+    })),
+  "session.list": hostProcedure
+    .input(z.object({ workspaceId: z.string().optional() }))
+    .output(z.object({ sessions: z.array(sessionViewSchema) }))
+    .query(async ({ input, ctx }) => ({
+      sessions: await ctx.app.sessions.listViews(input.workspaceId),
+    })),
+  "session.push": hostProcedure
+    .input(
+      z.object({
+        sessionId: z.string(),
+
+        content: messageContentSchema,
+
+        idempotencyKey: z.string().optional(),
+
+        priority: z.enum(["high", "low"]).optional(),
+
+        source: z.string().optional(),
+      }),
+    )
+    .output(z.object({ sessionId: z.string(), messageId: z.string() }))
+    .mutation(({ input, ctx }) =>
+      ctx.app.sessions.pushInto(input.sessionId, {
+        content: input.content,
+        idempotencyKey: input.idempotencyKey,
+        priority: input.priority,
+        source: input.source,
+      }),
+    ),
+  "session.inbox": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(
+      z.object({
+        entries: z.array(inboxEntrySchema),
+      }),
+    )
+    .query(({ input, ctx }) => ({ entries: ctx.app.sessions.inboxOf(input.sessionId) })),
+  "session.clearInbox": hostProcedure
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .output(z.object({ cleared: z.number() }))
+    .mutation(async ({ input, ctx }) => ({
+      cleared: await ctx.app.sessions.clearInbox(input.sessionId),
+    })),
+  "session.cancel": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(z.object({ ok: z.literal(true), sessionId: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      await ctx.app.sessions.cancel(input.sessionId);
+      return { ok: true as const, sessionId: input.sessionId };
+    }),
+  "session.continue": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(sessionViewSchema)
+    .mutation(({ input, ctx }) => ctx.app.sessions.continueRun(input.sessionId)),
+  "session.gates": hostProcedure
+    .input(
+      z.object({
+        sessionId: z.string(),
+
+        inputPaused: z.boolean().optional(),
+        outputPaused: z.boolean().optional(),
+      }),
+    )
+    .output(sessionViewSchema)
+    .mutation(({ input, ctx }) =>
+      ctx.app.sessions.setGates(input.sessionId, {
+        inputPaused: input.inputPaused,
+        outputPaused: input.outputPaused,
+      }),
+    ),
+  "session.close": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(z.object({ sessionId: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      await ctx.app.sessions.close(input.sessionId);
+      return { sessionId: input.sessionId };
+    }),
+  "session.history": hostProcedure
+    .input(z.object({ sessionId: z.string(), after: z.string().min(1).optional() }))
+    .output(z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }))
+    .query(async ({ input, ctx }) => ({
+      messages: await ctx.app.sessions.historyOf(input.sessionId, input.after),
+    })),
+  "session.open": hostProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .output(
+      z.object({
+        session: sessionViewSchema,
+        messages: z.array(borrowedSchema<AgentNS.Message>()),
+        inbox: z.array(inboxEntrySchema),
+      }),
+    )
+    .query(({ input, ctx }) => ctx.app.sessions.open(input.sessionId)),
+  "session.update": hostStream(sessionUpdateFrameSchema)
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .subscription(({ input, ctx }) => ctx.app.sessions.updatesOf(input.sessionId)),
+  "session.watch": hostStream(sessionWatchFrameSchema)
+    .input(z.object({}))
+    .subscription(({ ctx }) => ctx.app.sessions.watchAll()),
+} as const satisfies HostRoutes;

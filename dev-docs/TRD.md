@@ -10,7 +10,7 @@
 ```
 
 - **core**（`packages/core/src`）：一个 `Agent` 的全部行为。不认识文件、存储、权限、配置，不 import 任何 `node:` 模块。
-- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`，壳与出口在顶层 `app/`、`host/`、`store/`、`factory/`、`plugin/`、`link/`、`server/`、`server-client/`、`acp/`、`index.ts`。
+- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`（tRPC 路由与 `acp` 也在那里：`plugins/trpc/`、`plugins/acp/`），壳与出口在顶层 `app/`、`host/`、`store/`、`factory/`、`plugin/`、`server/`、`server-client/`、`index.ts`。
 - **host**（`packages/host/src`）：命令行（`cli.ts`）、产品装配（`index.ts`）、后台 App 的拉起与中止（`app/ensure.ts`）、`send`、`acp` 桥、中继拨号。
 - **relay**（`packages/relay/src`）：`wss://` 中继，回环才允许 `ws://`。协议见 `protocol.ts`。
 
@@ -29,11 +29,11 @@
 
 - **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`store`、`blobs`、`paths`、`seed`（出厂文档三份：config / agent / mcp）、可选 `settings`、`clock`、`ids`、`log`、`fetch`、`serve`、`versions`、`launcher`。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
 - **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`search`、`credentials`、`translator`、`plugins`、`modules`、`routes`、`rows`、`pipelines`、`events`、`upgrades` 等。
-- **`Modules`**：`app.install(plugin)` 在安装作用域里执行插件的 `install(app)`，把 `provide` 出来的服务、登记的行扩展（`rows.claim`）、控制器（`controllers.register`）、管线中间件、设置格、通知码记在同一份 `scope` 里，`dispose` 时一起撤掉。
-- **`Controllers`**：插件用 `controllers.register(controller)` 登记自己的一组控制器条目（名字 → `{ kind, input, output, call }`），和内置控制器或已登记的控制器撞名当场抛。
+- **`Modules`**：`app.install(plugin)` 在安装作用域里执行插件的 `install(app)`，把 `provide` 出来的服务、登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码记在同一份 `scope` 里，`dispose` 时一起撤掉。
+- **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
 - **`rows`**：会话行与定义行上的可扩展格，插件认领自己的键（如 handoff 的扩展格），同名认领抛错；`foldRowCells` 把认领的格折进行视图。
 - **`Pipelines`**：按阶段挂中间件（如 `unknownTool` 管线）。
-- **插件真实清单**（由 host 装配）：`builtin-tools`、`skills`、`mcp`、`handoff`、`guard`、`async-tasks`、`user-tools`、`peer-sessions`、`auto-refresh`、`crash`、`scan-guard`、`trpc`、`upgrades`、`unknown-tool-hint`、`acp`（出口，不用单独装也能用 `app.acp`）。
+- **插件真实清单**（由 host 装配）：`builtin-tools`、`skills`、`mcp`、`handoff`、`guard`、`async-tasks`、`user-tools`、`peer-sessions`、`auto-refresh`、`crash`、`scan-guard`、`trpc`、`upgrades`、`unknown-tool-hint`、`acp`（`acpServe()`；`acp.*` 两条路由是内置的，不装它调用就会回 `acp-missing`）。
 
 ## 四、数据布局
 
@@ -43,15 +43,15 @@
 - **`pathsFor(dataRoot)`**（`host/paths.ts`）算全部运行期路径。
 - **Store**（`store/SqliteStore.ts`）：表有 meta、settings、endpoints、models、image_models、agents（定义）、workspaces、sessions、session_messages、session_inbox、assets、session_assets、notices、plugins、session_tools、credentials 等（以 `Store.ts` 接口与 `SqliteStore.ts` 建表语句为准）。
 
-## 五、服务与控制器
+## 五、服务与路由
 
-- **两层**：模块是服务（`Sessions` / `Settings` / `Config` / `Workspaces` / `Assets` / `Definitions` / `Notices` / `Forms` / `Plugins` / `Search` / `Credentials`，插件也各自提供自己的服务）；接线层是控制器 —— `server/trpc.ts` 把控制器条目接到 tRPC 路由上。
-- **控制器**（`app/controller.ts`）：一条控制器条目就是 `{ kind, input, output, call }` —— `kind` 是 `query` / `mutation` / `subscription`，`input` / `output` 是 zod schema，`call(input, { app, signal })` 调服务并交回结果。用 `query` / `mutation` / `subscription` 三个小助手声明。
-- **各个域**的控制器在 `modules/<域>/controller.ts`、`plugins/<插件>/controller.ts`、`acp/controller.ts`、`plugin/controller.ts`；宿主自己的 `host.initialize` / `host.diagnostics` / `host.shutdown` 与这份内置名单在 `server/builtinControllers.ts`。没有总表，也不做合并：需要遍历名字时直接遍历 `builtinControllers` 与 `app.controllers.list()`。
-- **插件控制器**在 `install` 里 `app.controllers.register(控制器)`；它们的 `call` 通过 `ctx.app.module("<服务名>")` 取到自己插件提供的服务。
-- **路由器**（`server/trpc.ts`）：`listen({ controllers, routes, ... })` 把内置控制器（缺省）与 `app.controllers.list()` 交给 `createHostApiRouter`，逐条生成 tRPC 路由；订阅逐片校验出参。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `app.credentials.verify(token)`。
-- **握手** `host.initialize`：返回 `protocolVersion`、全部控制器名字、已装模块名、`versions`（host / sdk / core）、`version` + `deps`（旧客户端读法）、`launcher`。线上字段名 `procedures` 保持原样。
-- **客户端调用口**（`server-client/hostApi.ts`）：`hostApiOf(transport, routes?)` 从 `builtinControllers` 与额外传入的控制器生成 `query` / `mutate` / `subscribe`，用条目上的 schema 先验入参、再验出参（不合抛 `HostApiMismatch`）。
+- **两层**：模块是服务（`Sessions` / `Settings` / `Config` / `Models` / `Workspaces` / `Assets` / `Definitions` / `Notices` / `Forms` / `Plugins` / `Search` / `Credentials`，插件也各自提供自己的服务）；路由只是 tRPC 那一层接线（`plugins/trpc/`）。
+- **业务在服务里**：拿参数、调服务、返结果；有分支、有编排、好几步的都在服务那边（比如 `Sessions.open` / `Sessions.setGates`、`writeSetting`、`Models.createEndpoint`、`createDefinition`、`Mcp.saveServer`、`AcpServe.remoteFrames`）。服务里不为了路由方便塞奇怪的东西。
+- **一条路由**就是一条 tRPC procedure：`hostProcedure.input(zod).output(zod).query / .mutation / .subscription`（`plugins/trpc/t.ts` 里的 `hostProcedure` 已经接好了鉴权中间件），处理函数就地调 `ctx.app` 上的服务。订阅的出参逐片校验挂不到 `.output()` 上，让 `hostStream(frames)` 把它记在 `.meta({ frames })`。
+- **路由表**按域一份，在 `plugins/trpc/routes/<域>.ts`（内置的那几份由 `routes/index.ts` 拼成 `builtinRoutes`），外加 `plugins/acp/controller.ts` 那一份；模块目录与插件目录里不再有自己的 `controller.ts`。插件自己那几份（`routes/{handoff,guard,mcp,upgrades}.ts`）由各插件在 `install` 里 `app.routes.push(...)`，JS 用户插件用 `app.trpc.procedure` 建自己的 procedure。
+- **拼路由器**（`plugins/trpc/router.ts`）：`hostRoutesOf(app)` = 内置那几份 + `app.routes`，`createHostApiRouter(routes)` 把它们 `hostTrpc.router` 成一个 tRPC 路由表。`listen({ app, host, port, discoveryFile, version, dataRoot })`（`plugins/trpc/listen.ts`）把它交给 `AppDeps.serve`。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `app.credentials.verify(token)`。
+- **握手** `host.initialize`：返回 `protocolVersion`、全部路由名（`routeNames(hostRoutesOf(app))`）、已装模块名、`versions`（host / sdk / core）、`version` + `deps`（旧客户端读法）、`launcher`。线上字段名 `procedures` 保持原样。
+- **客户端调用口**（`server-client/hostApi.ts`）：`hostApiOf(transport, routes?)` 就着路由定义来 —— `_def.type` 当 kind、`_def.inputs` / `_def.output` 当入参 / 出参的 schema、`_def.meta.frames` 当订阅帧的 schema，生成 `query` / `mutate` / `subscribe`，先验入参、再验出参（不合抛 `HostApiMismatch`）。类型那边同理：`HostApiOf<typeof HOST_ROUTES>` 从 procedure 类型反推。
 - **连接**：`connectHost(url, { token, ... })`（`hostClient.ts`）起 ws + tRPC 客户端并处理重连；`connectHostApi` 把失败折成 `ClientError`；`ensureHost` 负责在需要时拉起宿主。
 - **错误**（`app/errors.ts`）：`HostError` 带分类（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`）与业务码；错误码表也在同一文件。
 
@@ -101,11 +101,11 @@
 | `unknown-tool-hint` | 未知工具提示与 `mcp__<server>__<method>` 别名 |
 | `upgrades` | `host.upgrade`：验版本、写 pin、请示退出（宿主接上生命周期端口） |
 | `trpc` | tRPC/ws 出口：`TrpcServe`，监听、发现文件、本机令牌、启动日志、可选中继 |
-| `acp` | ACP 出口：`AcpExit`（`app.acp`） |
+| `acp` | ACP 服务：`AcpServe`（`app.acp`，插件函数 `acpServe()`） |
 
 ## 十一、ACP
 
-`acp/AcpExit.ts` 持有 ACP 连接（`app.acp`），`acp/agent.ts` 是会话侧的 ACP agent，`acp/services.ts` 把域服务（`Sessions`、`Workspaces`、素材、表单、模型清单）接给 ACP，`acp/pipe.ts`（在 host）把 stdio 经 `acp.attach` / `acp.frame` 架到已开的 App 上。
+`plugins/acp/AcpServe.ts` 持有 ACP 连接（`app.acp`），`plugins/acp/agent.ts` 是会话侧的 ACP agent，`plugins/acp/services.ts` 把域服务（`Sessions`、`Workspaces`、素材、表单、模型清单）接给 ACP，`plugins/acp/controller.ts` 是 `acp.attach` / `acp.frame` 那两条路由，`acp/pipe.ts`（在 host）把 stdio 经那两条路由架到已开的 App 上。
 
 ## 十二、宿主（host）
 

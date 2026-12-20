@@ -10,7 +10,7 @@ import { systemClock } from "../../app/ports.js";
 import { Credentials } from "../credential/Credentials.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
-import { listen, type Listening } from "../../server/trpc.js";
+import { listen, type Listening } from "../../plugins/trpc/listen.js";
 import { wsServe } from "../../server/ws.js";
 import { connectHostApi, type ConnectedHostApi } from "../../server-client/connectHostApi.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";

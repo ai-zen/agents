@@ -10,9 +10,9 @@ import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
+import { messageContentSchema } from "../session/updates.js";
 import type { EndpointModel } from "../models/EndpointModel.js";
 import { ViewImageTool } from "../../plugins/builtin-tools/ViewImageTool.js";
-import { sessionController } from "../session/controller.js";
 import { pathsUnder, tempDir, testSeed, toolContext, seedCatalog } from "../../../test/bed.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -182,11 +182,7 @@ describe("图片段上的那三个本地格", () => {
       },
     ];
 
-    const input = sessionController["session.push"].input.parse({
-      sessionId: row.id,
-      content: asked,
-    });
-    await sessionController["session.push"].call(input, { app });
+    await app.sessions.pushInto(row.id, { content: messageContentSchema.parse(asked) });
 
     const landed = app.store.sessionMessages
       .listBySession(row.id)

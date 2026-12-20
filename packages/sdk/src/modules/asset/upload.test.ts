@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import type { Fetch } from "../../app/ports.js";
 import { GenerateImageTool } from "../../plugins/builtin-tools/GenerateImageTool.js";
-import { assetController } from "./controller.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
+import { uploadAsset } from "./upload.js";
 import {
   pathsUnder,
   tempDir,
@@ -306,17 +306,18 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
   it("不给 `sessionId`：`asset.upload` 不传、不记，素材照样落地", async () => {
     const { app, sent } = await testbed();
-    const uploaded = await assetController["asset.upload"].call(
-      { base64: PNG.toString("base64"), mime: "image/png", name: "pasted.png" },
-      { app },
-    );
+    const uploaded = await uploadAsset(app, {
+      base64: PNG.toString("base64"),
+      mime: "image/png",
+      name: "pasted.png",
+    });
 
     expect(sent).toEqual([]);
-    expect(app.assets.fileIdOf(uploaded.asset.id, "ep-a")).toBeUndefined();
-    expect(app.store.assets.fileIdOf(uploaded.asset.id, "ep-a")).toBeUndefined();
+    expect(app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
+    expect(app.store.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
 
-    expect(app.assets.get(uploaded.asset.id)?.name).toBe("pasted.png");
-    expect(app.assets.bytesOf(uploaded.asset.id)?.byteLength).toBe(PNG.byteLength);
+    expect(app.assets.get(uploaded.id)?.name).toBe("pasted.png");
+    expect(app.assets.bytesOf(uploaded.id)?.byteLength).toBe(PNG.byteLength);
   }, 30_000);
 
   it("给 `sessionId` 上传：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值", async () => {
@@ -328,51 +329,42 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       modelId: "m-a",
     });
 
-    const first = await assetController["asset.upload"].call(
-      {
-        base64: PNG.toString("base64"),
-        mime: "image/png",
-        name: "pasted.png",
-        sessionId: row.id,
-      },
-      { app },
-    );
+    const first = await uploadAsset(app, {
+      base64: PNG.toString("base64"),
+      mime: "image/png",
+      name: "pasted.png",
+      sessionId: row.id,
+    });
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
-    expect(app.assets.fileIdOf(first.asset.id, "ep-a")).toBe("file-1");
-    expect(app.store.assets.fileIdOf(first.asset.id, "ep-a")).toBe("file-1");
+    expect(app.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
+    expect(app.store.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
 
     expect(uploadsTo(sent, "http://b.test/v1")).toEqual([]);
     expect(uploadsTo(sent, "http://plain.test/v1")).toEqual([]);
 
     await app.sessions.wake(row.id);
-    const second = await assetController["asset.upload"].call(
-      {
-        base64: PNG2.toString("base64"),
-        mime: "image/png",
-        name: "pasted-2.png",
-        sessionId: row.id,
-      },
-      { app },
-    );
-    expect(second.asset.id).not.toBe(first.asset.id);
+    const second = await uploadAsset(app, {
+      base64: PNG2.toString("base64"),
+      mime: "image/png",
+      name: "pasted-2.png",
+      sessionId: row.id,
+    });
+    expect(second.id).not.toBe(first.id);
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(2);
-    expect(app.store.assets.fileIdOf(second.asset.id, "ep-a")).toBe("file-2");
+    expect(app.store.assets.fileIdOf(second.id, "ep-a")).toBe("file-2");
   }, 30_000);
 
   it("`sessionId` 认不出来：照旧落地，不传、不记", async () => {
     const { app, sent } = await testbed();
-    const uploaded = await assetController["asset.upload"].call(
-      {
-        base64: PNG.toString("base64"),
-        mime: "image/png",
-        name: "pasted.png",
-        sessionId: "no-such-session",
-      },
-      { app },
-    );
+    const uploaded = await uploadAsset(app, {
+      base64: PNG.toString("base64"),
+      mime: "image/png",
+      name: "pasted.png",
+      sessionId: "no-such-session",
+    });
     expect(sent).toEqual([]);
-    expect(app.assets.fileIdOf(uploaded.asset.id, "ep-a")).toBeUndefined();
-    expect(app.assets.get(uploaded.asset.id)?.name).toBe("pasted.png");
+    expect(app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
+    expect(app.assets.get(uploaded.id)?.name).toBe("pasted.png");
   }, 30_000);
 
   it("上传失败：素材照样落地、两处都不写、日志里点名", async () => {

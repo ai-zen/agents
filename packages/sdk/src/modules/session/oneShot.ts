@@ -1,9 +1,7 @@
 import { resolve } from "node:path";
 
 import { Agent, type AgentNS } from "@ai-zen/agents-core";
-import { z } from "zod";
 
-import { borrowedSchema, mutation, type Controller } from "../../app/controller.js";
 import type { App } from "../../app/App.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import type { AgentDefinitionRead } from "../definition/Definitions.js";
@@ -12,23 +10,6 @@ import { describe } from "../../app/document.js";
 import { hardLineOf } from "../../plugins/guard/hardLine.js";
 import { HostError } from "../../app/errors.js";
 import { assemble } from "../workspace/Assembly.js";
-
-export const oneShotController = {
-  "runtime.agent.runOnce": mutation(
-    z.object({
-      cwd: z.string().min(1),
-      agentId: z.string().min(1),
-      content: z.union([z.string(), z.array(borrowedSchema<AgentNS.MessageContentSection>())]),
-      messageId: z.string().optional(),
-    }),
-    z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }),
-    async (input, ctx) =>
-      runOneShot(ctx.app, {
-        ...input,
-        ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
-      }),
-  ),
-} as const satisfies Controller;
 
 export interface OneShotRequest {
   readonly cwd: string;

@@ -36,6 +36,21 @@ const inFlight = new Set<string>();
 
 export type MentionDeps = Pick<App, "workspaces" | "clock">;
 
+export interface MentionFileList {
+  readonly state: "scanning" | "ready";
+  readonly files: string[];
+}
+
+export async function mentionFileList(
+  deps: MentionDeps,
+  workspaceId: string,
+  query?: string,
+): Promise<MentionFileList> {
+  const listed = await listMentionFiles(deps, workspaceId, query);
+  if (listed.state === "scanning") return { state: "scanning", files: [] };
+  return { state: "ready", files: [...listed.files] };
+}
+
 export async function listMentionFiles(
   deps: MentionDeps,
   workspaceId: string,

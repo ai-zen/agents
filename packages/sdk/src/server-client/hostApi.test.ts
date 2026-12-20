@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { controllersByName } from "../app/controller.js";
-import { builtinControllers } from "../server/builtinControllers.js";
+import { builtinRoutes } from "../plugins/trpc/routes/index.js";
 import { HostApiMismatch, hostApiOf, type HostTransport } from "./hostApi.js";
 
 interface Call {
@@ -84,15 +83,14 @@ function chunk(text: string): unknown {
 }
 
 describe("按表派生的调用口", () => {
-  it("名字集合与内置控制器逐字相同，每一条的 kind 也照它", () => {
+  it("名字集合与内置路由表逐字相同，每一条的 kind 也照它", () => {
     const api = hostApiOf(new Recorder());
 
     const derived = api as unknown as Record<string, { readonly kind: string }>;
     const table = Object.fromEntries(
-      [...controllersByName(builtinControllers)].map(([name, entry]) => [
-        name,
-        { kind: entry.kind },
-      ]),
+      builtinRoutes
+        .flatMap((routes) => Object.entries(routes))
+        .map(([name, procedure]) => [name, { kind: procedure._def.type }]),
     );
 
     expect(Object.keys(derived).sort()).toEqual(Object.keys(table).sort());

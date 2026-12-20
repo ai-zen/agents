@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
 import { autoRefresh } from "../plugins/auto-refresh/index.js";
-import { listen, type Listening } from "../server/trpc.js";
+import { trpcServe } from "../plugins/trpc/index.js";
+import { listen, type Listening } from "../plugins/trpc/listen.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { wsServe } from "../server/ws.js";
@@ -14,7 +15,6 @@ import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../test/bed.js";
 import type { PluginsListing } from "./Plugins.js";
-import { pluginsController } from "./controller.js";
 
 declare global {
   var __halfwayHeard: boolean | undefined;
@@ -46,7 +46,9 @@ interface Booted {
   readonly errors: string[];
 }
 
-async function boot(options: { root?: string; language?: "zh" | "en" } = {}): Promise<Booted> {
+async function boot(
+  options: { root?: string; language?: "zh" | "en"; trpc?: boolean } = {},
+): Promise<Booted> {
   const dir = options.root ?? (await mkdtemp(join(tmpdir(), "agents-plugin-")));
   const paths = pathsUnder(dir);
   const warnings: string[] = [];
@@ -61,6 +63,9 @@ async function boot(options: { root?: string; language?: "zh" | "en" } = {}): Pr
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
   });
   app.install(autoRefresh);
+  if (options.trpc === true) {
+    app.install(trpcServe({ host: "127.0.0.1", port: 0, requestShutdown: () => {} }));
+  }
   opened.push({ app, root: dir });
   await app.start();
   return {
@@ -72,10 +77,6 @@ async function boot(options: { root?: string; language?: "zh" | "en" } = {}): Pr
     warnings,
     errors,
   };
-}
-
-async function listing(app: App): Promise<PluginsListing> {
-  return await pluginsController["plugins.list"].call(undefined, { app });
 }
 
 async function putPlugin(
@@ -91,17 +92,8 @@ async function putPlugin(
 }
 
 const SMOKE = `
-const pass = {
-  parse: (value) => value,
-  safeParse: (value) => ({ success: true, data: value }),
-};
-const table = {
-  "smoke.ping": { kind: "query", input: pass, output: pass, call: ({ text }) => ({ echoed: text }) },
-};
-
 export default function install(app) {
   app.provide("smoke", () => ({ ping: () => "pong" }));
-  app.controllers.register(table);
   app.pipeline("unknownTool").use(async () => "这一档被用户插件拦下了");
   app.settings.register({
     key: "smokeNote",
@@ -113,6 +105,23 @@ export default function install(app) {
 }
 `;
 
+const SMOKE_ROUTE = `
+const pass = {
+  parse: (value) => value,
+  safeParse: (value) => ({ success: true, data: value }),
+};
+
+export default function install(app) {
+  app.provide("smokeRoute", () => ({ ok: true }));
+  app.routes.push({
+    "smoke.ping": app.trpc.procedure
+      .input(pass)
+      .output(pass)
+      .query(({ input }) => ({ echoed: input.text })),
+  });
+}
+`;
+
 describe("用户插件装进一台真根", () => {
   it("空数据根：盘上不出现 `plugins/`，一颗用户插件都没有，出厂照旧", async () => {
     const { app, pluginsDir, pluginsFile } = await boot();
@@ -120,29 +129,37 @@ describe("用户插件装进一台真根", () => {
     await expect(stat(pluginsDir)).rejects.toThrow();
     await expect(stat(pluginsFile)).rejects.toThrow();
     expect(app.modules.names()).toEqual([]);
-    expect(app.controllers.list()).toEqual([]);
+    expect(app.routes).toEqual([]);
 
-    expect(await listing(app)).toEqual({
+    expect(await app.plugins.listing()).toEqual({
       plugins: [{ id: "auto-refresh", origin: "factory", enabled: true, state: "installed" }],
     });
   });
 
-  it("放一颗进去：`pipeline` 拦一条、`controllers.register` 多一条控制器，两样都过线生效", async () => {
+  it("放一颗进去：`provide` 挂得上服务、`pipeline` 拦得下一条，`routes` 里没有它那一份", async () => {
     const first = await boot();
     await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, SMOKE);
     await first.app.stop();
 
-    const { app, root } = await boot({ root: first.root });
+    const { app } = await boot({ root: first.root });
 
     expect(await app.pipelines.hooks().onUnknownTool?.({} as never)).toBe("这一档被用户插件拦下了");
 
     expect(app.modules.names()).toEqual(["smoke"]);
-    expect(app.controllers.list().flatMap((controller) => Object.keys(controller))).toEqual([
-      "smoke.ping",
-    ]);
+    expect(app.routes).toEqual([]);
 
     const note = app.settings.rows().find((row) => row.key === "smokeNote");
     expect(note?.value).toBe("a");
+  }, 30_000);
+
+  it("放一颗带路由的进去：`app.trpc.procedure` 建的那一条装上就过线调得到，握手报得出名字", async () => {
+    const first = await boot({ trpc: true });
+    await putPlugin(first.pluginsDir, "smoke-route", { entry: "index.mjs" }, SMOKE_ROUTE);
+    await first.app.stop();
+
+    const { app, root } = await boot({ root: first.root, trpc: true });
+
+    expect(app.routes.flatMap((routes) => Object.keys(routes))).toEqual(["smoke.ping"]);
 
     const listening = await listen({
       app,
@@ -162,10 +179,10 @@ describe("用户插件装进一台真根", () => {
       modules: string[];
       procedures: string[];
     };
-    expect(hello.modules).toEqual(["smoke"]);
+    expect(hello.modules).toEqual(["trpc", "smokeRoute"]);
     expect(hello.procedures).toContain("smoke.ping");
 
-    const api = hostApiOf(transport, app.controllers.list()) as unknown as Record<
+    const api = hostApiOf(transport, app.routes) as unknown as Record<
       string,
       { query: (input: unknown) => Promise<unknown> }
     >;
@@ -180,12 +197,8 @@ describe("用户插件装进一台真根", () => {
     const live = await boot({ root: first.root });
 
     await live.app.settings.write("smokeNote", "b");
-    const handlers = pluginsController;
-
-    const { plugins } = await handlers["plugins.setEnabled"].call(
-      { id: "smoke", enabled: false },
-      { app: live.app },
-    );
+    await live.app.plugins.setEnabled("smoke", false);
+    const plugins = live.app.plugins.listing().plugins;
     expect(plugins).toEqual([
       { id: "auto-refresh", origin: "factory", enabled: true, state: "installed" },
       { id: "smoke", origin: "user", enabled: false, state: "installed" },
@@ -195,7 +208,7 @@ describe("用户插件装进一台真根", () => {
 
     const off = await boot({ root: first.root });
     expect(off.app.modules.names()).toEqual([]);
-    expect(off.app.controllers.list()).toEqual([]);
+    expect(off.app.routes).toEqual([]);
     expect(off.app.pipelines.of("unknownTool")).toEqual([]);
     expect(off.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
     expect(() => off.app.settings.read("smokeNote")).toThrow(/没有主人/);
@@ -207,7 +220,7 @@ describe("用户插件装进一台真根", () => {
       off.warnings.filter((line) => line.includes("smokeNote") && line.includes("unknown field")),
     ).toHaveLength(1);
 
-    const listed = await pluginsController["plugins.list"].call(undefined, { app: off.app });
+    const listed = off.app.plugins.listing();
     expect(listed.plugins.find((row) => row.id === "smoke")).toEqual({
       id: "smoke",
       origin: "user",
@@ -217,25 +230,20 @@ describe("用户插件装进一台真根", () => {
     await off.app.stop();
 
     const back = await boot({ root: first.root });
-    await pluginsController["plugins.setEnabled"].call(
-      { id: "smoke", enabled: true },
-      { app: back.app },
-    );
+    await back.app.plugins.setEnabled("smoke", true);
     expect(JSON.parse(await readFile(back.pluginsFile, "utf-8"))).toEqual({ disabled: [] });
     await back.app.stop();
 
     const again = await boot({ root: first.root });
     expect(again.app.modules.names()).toEqual(["smoke"]);
-    expect(again.app.controllers.list().flatMap((controller) => Object.keys(controller))).toEqual([
-      "smoke.ping",
-    ]);
+    expect(again.app.routes).toEqual([]);
     expect(await again.app.pipelines.hooks().onUnknownTool?.({} as never)).toBe(
       "这一档被用户插件拦下了",
     );
     expect(again.app.settings.read<string>("smokeNote")).toBe("b");
   }, 30_000);
 
-  it("三种坏法 + 撞名：各自只让自己不装、其余插件与出厂照跑、宿主起来、日志与 `plugins.list` 点名", async () => {
+  it("三种坏法：各自只让自己不装、其余插件与出厂照跑、宿主起来、日志与 `plugins.list` 点名", async () => {
     const first = await boot();
     const dir = first.pluginsDir;
 
@@ -246,12 +254,11 @@ describe("用户插件装进一台真根", () => {
       "bad-install",
       { entry: "index.mjs" },
       `
-const identity = (value) => value;
 const source = { id: "halfwaySource", discover: async () => {}, candidates: () => [], instantiate: () => [] };
 
 export default function install(app) {
   app.provide("halfway", () => ({ ok: true }));
-  app.controllers.register({ "halfway.ping": { kind: "query", input: identity, output: identity, call: () => ({}) } });
+  app.routes.push({ "halfway.ping": app.trpc.procedure.query(() => ({})) });
   app.pipeline("unknownTool").use(async () => "这一档不该留下");
   app.on("agent.failed", () => {
     globalThis.__halfwayHeard = true;
@@ -285,22 +292,6 @@ export default function install(app) {
 
     await putPlugin(
       dir,
-      "bad-route",
-      { entry: "index.mjs" },
-      `
-const identity = (value) => value;
-
-export default function install(app) {
-  app.provide("badRoute", () => ({}));
-  app.controllers.register(
-    { "session.history": { kind: "query", input: identity, output: identity, call: () => ({}) } },
-  );
-}
-`,
-    );
-
-    await putPlugin(
-      dir,
       "auto-refresh",
       { entry: "index.mjs" },
       "export default function install() {}",
@@ -314,14 +305,14 @@ export default function install(app) {
     );
     await first.app.stop();
 
-    const { app, warnings } = await boot({ root: first.root });
+    const { app, warnings } = await boot({ root: first.root, trpc: true });
 
-    expect(app.modules.names()).toEqual(["good"]);
-    expect(app.controllers.list()).toEqual([]);
+    expect(app.modules.names()).toEqual(["trpc", "good"]);
+    expect(app.routes).toEqual([]);
     expect(app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 
     expect(app.has("halfway")).toBe(false);
-    expect(app.controllers.list()).toEqual([]);
+    expect(app.routes).toEqual([]);
     expect(app.pipelines.of("unknownTool")).toEqual([]);
     expect(app.rows.claims("session")).toEqual([]);
     expect(app.settings.rows().some((row) => row.key === "halfwayKey")).toBe(false);
@@ -330,7 +321,7 @@ export default function install(app) {
     app.events.emit({ name: "agent.failed" });
     expect(globalThis.__halfwayHeard).toBe(false);
 
-    const rows = (await listing(app)).plugins;
+    const rows = (await app.plugins.listing()).plugins;
     const failed = (id: string) => rows.find((row) => row.id === id && row.origin === "user");
     expect(failed("good")).toEqual({
       id: "good",
@@ -344,13 +335,9 @@ export default function install(app) {
     expect(failed("needs-ghost")?.reason).toContain("它要的「ghost」没有装上");
     expect(failed("ring-a")?.reason).toContain("它要的「ring-b」没有装上");
     expect(failed("ring-b")?.reason).toContain("它要的「ring-a」没有装上");
-    expect(failed("bad-route")?.reason).toBe(
-      "插件「bad-route」没有装：控制器名重了：session.history（内置控制器已经有这个名字，插件登记的不许顶掉它）",
-    );
     expect(failed("auto-refresh")?.reason).toContain("这一个 id 已经是出厂插件");
-    expect(failed("bad-route")?.state).toBe("failed");
 
-    for (const id of ["bad-entry", "bad-install", "needs-ghost", "ring-a", "ring-b", "bad-route"]) {
+    for (const id of ["bad-entry", "bad-install", "needs-ghost", "ring-a", "ring-b"]) {
       expect(warnings.some((line) => line.startsWith(`Plugin "${id}" was not installed:`))).toBe(
         true,
       );
@@ -363,14 +350,14 @@ export default function install(app) {
     await first.app.stop();
 
     const { app, pluginsFile } = await boot({ root: first.root });
-    const handlers = pluginsController;
-
-    await expect(
-      handlers["plugins.setEnabled"].call({ id: "no-such", enabled: false }, { app }),
-    ).rejects.toMatchObject({ category: "not-found", code: "plugin-missing" });
-    await expect(
-      handlers["plugins.setEnabled"].call({ id: "auto-refresh", enabled: false }, { app }),
-    ).rejects.toMatchObject({ category: "invalid-params", code: "plugin-not-toggleable" });
+    await expect(app.plugins.setEnabled("no-such", false)).rejects.toMatchObject({
+      category: "not-found",
+      code: "plugin-missing",
+    });
+    await expect(app.plugins.setEnabled("auto-refresh", false)).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "plugin-not-toggleable",
+    });
 
     await expect(readFile(pluginsFile, "utf-8")).rejects.toThrow();
     await app.stop();
@@ -378,7 +365,7 @@ export default function install(app) {
     await writeFile(pluginsFile, "{ not json");
     const broken = await boot({ root: first.root });
     expect(broken.app.modules.names()).toEqual([]);
-    const brokenListing = await listing(broken.app);
+    const brokenListing = await broken.app.plugins.listing();
     expect(brokenListing.plugins.find((row) => row.id === "smoke")).toEqual({
       id: "smoke",
       origin: "user",
@@ -389,12 +376,10 @@ export default function install(app) {
 
     expect(broken.errors.some((line) => line.includes(`No user plugin was installed`))).toBe(true);
     expect(broken.errors.some((line) => line.includes(`"${pluginsFile}" is not JSON`))).toBe(true);
-    await expect(
-      pluginsController["plugins.setEnabled"].call(
-        { id: "smoke", enabled: true },
-        { app: broken.app },
-      ),
-    ).rejects.toMatchObject({ category: "invalid-params", code: "config-unreadable" });
+    await expect(broken.app.plugins.setEnabled("smoke", true)).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "config-unreadable",
+    });
     expect(await readFile(pluginsFile, "utf-8")).toBe("{ not json");
   }, 30_000);
 
@@ -405,18 +390,18 @@ export default function install(app) {
     await first.app.stop();
 
     const zh = await boot({ root: first.root, language: "zh" });
-    expect((await listing(zh.app)).plugins.find((row) => row.id === "no-manifest")?.reason).toBe(
-      "插件「no-manifest」没有装：这个目录里没有 plugin.json",
-    );
+    expect(
+      (await zh.app.plugins.listing()).plugins.find((row) => row.id === "no-manifest")?.reason,
+    ).toBe("插件「no-manifest」没有装：这个目录里没有 plugin.json");
     expect(zh.warnings).toContain(
       'Plugin "no-manifest" was not installed: this directory has no plugin.json',
     );
     await zh.app.stop();
 
     const en = await boot({ root: first.root, language: "en" });
-    expect((await listing(en.app)).plugins.find((row) => row.id === "no-manifest")?.reason).toBe(
-      'Plugin "no-manifest" was not installed: this directory has no plugin.json',
-    );
+    expect(
+      (await en.app.plugins.listing()).plugins.find((row) => row.id === "no-manifest")?.reason,
+    ).toBe('Plugin "no-manifest" was not installed: this directory has no plugin.json');
 
     expect(en.warnings).toContain(
       'Plugin "no-manifest" was not installed: this directory has no plugin.json',
@@ -432,7 +417,7 @@ export default function install(app) {
     const { app, pluginsDir, pluginsFile, errors } = await boot({ root: first.root });
 
     await expect(stat(pluginsDir)).rejects.toThrow();
-    const one = await listing(app);
+    const one = await app.plugins.listing();
     expect(one.plugins.filter((row) => row.origin === "user")).toEqual([]);
     expect(one.stateError).toBe(`「${pluginsFile}」的形状不对：要的是 { "disabled": ["id", …] }`);
 
@@ -449,8 +434,11 @@ export default function install(app) {
 
     const { app, pluginsFile } = await boot({ root: first.root });
 
-    expect((await listing(app)).plugins.map((row) => row.id)).toEqual(["auto-refresh", "smoke"]);
-    await pluginsController["plugins.setEnabled"].call({ id: "smoke", enabled: false }, { app });
+    expect((await app.plugins.listing()).plugins.map((row) => row.id)).toEqual([
+      "auto-refresh",
+      "smoke",
+    ]);
+    await app.plugins.setEnabled("smoke", false);
     expect(JSON.parse(await readFile(pluginsFile, "utf-8"))).toEqual({
       disabled: ["gone", "smoke"],
     });

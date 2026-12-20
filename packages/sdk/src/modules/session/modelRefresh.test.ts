@@ -6,7 +6,6 @@ import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type AppDeps, type Paths } from "../../app/App.js";
-import { modelsController } from "../models/controller.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { resolveModel } from "../models/resolveModel.js";
@@ -191,10 +190,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     const { app } = await bench();
     expect(app.config.endpoint("ep")?.apiKey).toBe("key-1");
 
-    await modelsController["models.endpoints.update"].call(
-      { id: "ep", change: { apiKey: "key-1-new" } },
-      { app },
-    );
+    await app.models.updateEndpoint("ep", { apiKey: "key-1-new" });
     expect(app.config.endpoint("ep")?.apiKey).toBe("key-1-new");
 
     const resolved = resolveModel(app, { sessionModelId: "ep-model" });
@@ -202,10 +198,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
 
     writeEndpointRow(app, "ep", { apiKey: "key-written-by-hand" });
     await expect(
-      modelsController["models.endpoints.update"].call(
-        { id: "no-such-endpoint", change: { apiKey: "whatever" } },
-        { app },
-      ),
+      app.models.updateEndpoint("no-such-endpoint", { apiKey: "whatever" }),
     ).rejects.toMatchObject({ code: "endpoint-missing" });
     expect(app.config.endpoint("ep")?.apiKey).toBe("key-1-new");
   }, 30_000);
@@ -230,10 +223,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     expect(live.agent.params).toEqual({ temperature: 0.2 });
     const rowsBefore = app.store.sessionMessages.listBySession(id).map((row) => row.id);
 
-    await modelsController["models.endpoints.update"].call(
-      { id: "ep", change: { apiKey: "key-1-new" } },
-      { app },
-    );
+    await app.models.updateEndpoint("ep", { apiKey: "key-1-new" });
 
     const after = modelOf(live);
     expect(after).not.toBe(before);
@@ -271,16 +261,10 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     app.sessions.patch(id, { thinkingLevel: "low" });
     expect(live.agent.params).toEqual({ temperature: 0.2 });
 
-    await modelsController["models.text.update"].call(
-      { id: "ep-model", change: { defaultParams: { temperature: 0.9 } } },
-      { app },
-    );
+    await app.models.updateTextModel("ep-model", { defaultParams: { temperature: 0.9 } });
     expect(live.agent.params).toEqual({ temperature: 0.9, reasoningLevel: "low" });
 
-    await modelsController["models.text.update"].call(
-      { id: "ep-model", change: { defaultParams: { temperature: 0.05 } } },
-      { app },
-    );
+    await app.models.updateTextModel("ep-model", { defaultParams: { temperature: 0.05 } });
     expect(live.agent.params).toEqual({ temperature: 0.05, reasoningLevel: "low" });
   }, 30_000);
 

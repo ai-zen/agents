@@ -20,7 +20,9 @@ export type {
 export { Config } from "./modules/config/Config.js";
 export { writeJsonFile } from "./modules/config/bootstrap.js";
 
-export { modelsController } from "./modules/models/controller.js";
+export { Models } from "./modules/models/Models.js";
+export type { ModelsDeps } from "./modules/models/Models.js";
+export { modelsRoutes } from "./plugins/trpc/routes/models.js";
 export {
   listEndpoints,
   listImageModels,
@@ -43,7 +45,9 @@ export type {
   SettingsView,
 } from "./modules/settings/Settings.js";
 export { projectSettingsFile, settingsFileAt } from "./modules/settings/file.js";
-export { settingsController } from "./modules/settings/controller.js";
+export { settingsRoutes } from "./plugins/trpc/routes/settings.js";
+export { settingsRowsOf, settingsViewOf, writeSetting } from "./modules/settings/writes.js";
+export type { SettingWrite, SettingsWriteDeps } from "./modules/settings/writes.js";
 
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
@@ -92,7 +96,7 @@ export type {
   HandoffKind,
   HandoffMode,
 } from "./plugins/handoff/Document.js";
-export { handoffController } from "./plugins/handoff/controller.js";
+export { handoffRoutes } from "./plugins/trpc/routes/handoff.js";
 
 export {
   breakpointMessage,
@@ -135,7 +139,7 @@ export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
 export { handoff } from "./plugins/handoff/index.js";
 export { guard } from "./plugins/guard/index.js";
 
-export { guardController } from "./plugins/guard/controller.js";
+export { guardRoutes } from "./plugins/trpc/routes/guard.js";
 
 export { LOOPBACK_ADDRESS, trpcServe } from "./plugins/trpc/index.js";
 export type { RelayDial, TrpcServeOptions } from "./plugins/trpc/index.js";
@@ -146,7 +150,7 @@ export { upgrades } from "./plugins/upgrades/index.js";
 export type { UpgradesOptions } from "./plugins/upgrades/index.js";
 export { Upgrades } from "./plugins/upgrades/Upgrades.js";
 export type { UpgradesDeps } from "./plugins/upgrades/Upgrades.js";
-export { upgradesController } from "./plugins/upgrades/controller.js";
+export { upgradesRoutes } from "./plugins/trpc/routes/upgrades.js";
 export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
 
 export { ALLOW_NODE_MODULES, scanGuard, scanVerdictOf } from "./plugins/scan-guard/index.js";
@@ -155,7 +159,7 @@ export { userTools } from "./plugins/user-tools/index.js";
 export { skills } from "./plugins/skills/index.js";
 export { mcp } from "./plugins/mcp/index.js";
 
-export { mcpController } from "./plugins/mcp/controller.js";
+export { mcpRoutes } from "./plugins/trpc/routes/mcp.js";
 export { MCP_MODULE, Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
 export { peerSessions } from "./plugins/peer-sessions/index.js";
@@ -165,10 +169,22 @@ export type { RowCells, RowEntity } from "./app/Rows.js";
 export type { Middleware, StageContext, StageName } from "./app/Pipelines.js";
 export { Pipelines } from "./app/Pipelines.js";
 
-export { Controllers } from "./app/Controllers.js";
-export { builtinControllers, builtinControllerNames } from "./server/builtinControllers.js";
-export { borrowedSchema, mutation, query, subscription } from "./app/controller.js";
-export type { CallContext, Controller, ControllerEntry } from "./app/controller.js";
+export { borrowedSchema } from "./plugins/trpc/schema.js";
+export { hostProcedure, hostStream } from "./plugins/trpc/t.js";
+export type { ConnectionContext, HostApiContext, HostRoutes } from "./plugins/trpc/t.js";
+export { createHostApiRouter, hostRoutesOf, routeNames } from "./plugins/trpc/router.js";
+export type { HostApiRouter } from "./plugins/trpc/router.js";
+export { builtinRoutes } from "./plugins/trpc/routes/index.js";
+export { assetRoutes } from "./plugins/trpc/routes/asset.js";
+export { definitionRoutes } from "./plugins/trpc/routes/definition.js";
+export { formRoutes } from "./plugins/trpc/routes/form.js";
+export { hostRoutes } from "./plugins/trpc/routes/host.js";
+export { noticeRoutes } from "./plugins/trpc/routes/notice.js";
+export { oneShotRoutes } from "./plugins/trpc/routes/oneShot.js";
+export { pluginsRoutes } from "./plugins/trpc/routes/plugins.js";
+export { searchRoutes } from "./plugins/trpc/routes/search.js";
+export { sessionRoutes } from "./plugins/trpc/routes/session.js";
+export { workspaceRoutes } from "./plugins/trpc/routes/workspace.js";
 export type {
   CallerOf,
   CallersOf,
@@ -216,8 +232,6 @@ export type { ModelRequest, ResolvedModel } from "./modules/models/resolveModel.
 export { resolveModel } from "./modules/models/resolveModel.js";
 
 export { familyNames } from "./modules/models/registry.js";
-export { sessionController } from "./modules/session/controller.js";
-export { searchController } from "./modules/search/controller.js";
 
 export { Search } from "./modules/search/Search.js";
 export type {
@@ -232,7 +246,6 @@ export type { NewNotice, NoticeDeps } from "./modules/notice/Notices.js";
 
 export { Forms } from "./modules/form/registry.js";
 export type { AskedForm, FormDeps } from "./modules/form/registry.js";
-export { formController } from "./modules/form/controller.js";
 export {
   formAnswerSchema,
   formFieldSchema,
@@ -247,7 +260,7 @@ export type {
   FormRequest,
   FormSchema,
 } from "./modules/form/types.js";
-export { noticeController } from "./modules/notice/controller.js";
+
 export { noticeRowSchema } from "./modules/notice/records.js";
 export type { NoticeLevel, NoticeRow } from "./modules/notice/records.js";
 export { lastPromptTokens } from "./modules/session/usage.js";
@@ -298,7 +311,7 @@ export type { RowChange } from "./modules/session/Sessions.js";
 export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./modules/session/tools.js";
 export type { SessionTools, ToolsDiff } from "./modules/session/tools.js";
 
-export { oneShotController, runOneShot } from "./modules/session/oneShot.js";
+export { runOneShot } from "./modules/session/oneShot.js";
 export type { OneShotRequest } from "./modules/session/oneShot.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { FileBlobs } from "./store/FileBlobs.js";
@@ -338,7 +351,9 @@ export type {
   Store,
   WorkspacesStore,
 } from "./store/Store.js";
-export { workspaceController } from "./modules/workspace/controller.js";
+export { acpRoutes } from "./plugins/acp/controller.js";
+export { AcpServe, acpServe } from "./plugins/acp/AcpServe.js";
+export type { AcpConnection, AcpStdio } from "./plugins/acp/AcpServe.js";
 export { workspaceRowSchema } from "./modules/workspace/records.js";
 export type { WorkspaceRow } from "./modules/workspace/records.js";
 export type {

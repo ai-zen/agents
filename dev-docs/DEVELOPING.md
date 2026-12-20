@@ -8,7 +8,7 @@
 | 包 | 是什么 |
 |---|---|
 | `@ai-zen/agents-core` | 内核：一个 agent 的全部行为（消息、工具、钩子、上下文）。不认识文件、存储、权限、配置 |
-| `@ai-zen/agents-sdk` | 全部业务：域、行与活物、装配、插件、出口（tRPC / ACP） |
+| `@ai-zen/agents-sdk` | 全部业务：域、行与活物、装配、插件（`trpc` / `acp` 也是插件） |
 | `@ai-zen/agents-host` | 产品：命令行、数据根、插件清单、后台 App |
 | `@ai-zen/agents-relay` | 中继：`wss://`，回环才允许 `ws://` |
 
@@ -16,9 +16,10 @@
 
 `sdk` 的域代码在 `packages/sdk/src/modules/<域>/`（`asset` `config` `credential` `definition` `form`
 `models` `notice` `search` `session` `settings` `translator` `workspace`）；插件在
-`packages/sdk/src/plugins/<插件>/`；不属任何域的壳与出口留在 `packages/sdk/src/` 顶层：`app` `host`
-`server` `server-client` `acp` `store` `factory` `link` `plugin`。`exports` 的 `./host` `./server`
-`./server-client` `./acp` 指着顶层那四个目录。
+`packages/sdk/src/plugins/<插件>/`（tRPC 的路由也在插件那层：`plugins/trpc/`，按域一份路由表；`acp` 在
+`plugins/acp/`）；不属任何域的壳留在 `packages/sdk/src/` 顶层：`app` `host` `server` `server-client`
+`store` `factory` `link` `plugin`。`exports` 的 `./host` `./server` `./server-client` 指着顶层那三个目录
+（`acp` 不再单独开子路径，`acpServe` 走主入口）。
 
 ## 构建、测试
 

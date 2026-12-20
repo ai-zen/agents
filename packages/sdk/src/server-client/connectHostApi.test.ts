@@ -3,16 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import type { App } from "../app/App.js";
 import { systemClock } from "../app/ports.js";
 import { Credentials } from "../modules/credential/Credentials.js";
-import type { Controller } from "../app/controller.js";
-import { sessionController } from "../modules/session/controller.js";
-import { hostController } from "../server/builtinControllers.js";
-import type { Listening } from "../server/trpc.js";
-import { listen } from "../server/trpc.js";
-import { Controllers } from "../app/Controllers.js";
+import { sessionWatchFrameSchema } from "../modules/session/watch.js";
+import type { Listening } from "../plugins/trpc/listen.js";
+import { listen } from "../plugins/trpc/listen.js";
+import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { wsServe } from "../server/ws.js";
 import { HostError } from "../app/errors.js";
@@ -29,16 +28,18 @@ const sound = {
   holdOpen: false,
 };
 
-const probe: Controller = {
-  "host.diagnostics": { ...hostController["host.diagnostics"], call: () => sound.answer() },
-  "session.watch": {
-    ...sessionController["session.watch"],
-    call: async function* (): AsyncGenerator<unknown> {
+const probe = {
+  "host.diagnostics": hostProcedure
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .output(z.object({ report: z.array(z.unknown()) }))
+    .query(() => sound.answer() as { report: unknown[] }),
+  "session.watch": hostStream(sessionWatchFrameSchema)
+    .input(z.object({}))
+    .subscription(async function* () {
       for (const frame of sound.frames) yield frame;
       if (sound.holdOpen) await new Promise<void>(() => {});
-    },
-  },
-};
+    }),
+} as const satisfies HostRoutes;
 
 const running: {
   listening?: Listening;
@@ -65,14 +66,13 @@ async function startHost(): Promise<{ listening: Listening; dir: string; token: 
   const { token } = credentials.create("test");
   const listening = await listen({
     app: {
-      controllers: new Controllers(),
+      routes: [probe],
       serve: wsServe(),
       credentials,
       log: { warn: () => undefined, error: () => undefined },
     } as unknown as App,
     host: "127.0.0.1",
     port: 0,
-    controllers: [probe],
     discoveryFile: join(dir, "host.json"),
     version: "0.0.0-test",
     dataRoot: dir,

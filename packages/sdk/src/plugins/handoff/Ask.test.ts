@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import { formController } from "../../modules/form/controller.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { builtinTools } from "../builtin-tools/index.js";
@@ -91,19 +90,17 @@ function idleContext(sessionId: string): LifecycleContext {
 describe("撞软线连着来两次：一张表、一趟交接", () => {
   it("两次 `onIdle` 只挂出一张表、答完之后只起一趟交接", async () => {
     const { app, sessionId } = await testbed();
-    const ctx = { app };
-    const list = formController["form.list"].call;
     const idle = autoHandoffHooks(app);
 
     await app.sessions.wake(sessionId);
     const begin = vi.spyOn(app.sessions, "beginHandoff");
 
     idle.onIdle(idleContext(sessionId));
-    const first = await list({ sessionId }, ctx);
+    const first = await app.forms.list(sessionId);
     expect(first).toHaveLength(1);
 
     idle.onIdle(idleContext(sessionId));
-    const second = await list({ sessionId }, ctx);
+    const second = await app.forms.list(sessionId);
     expect(second).toHaveLength(1);
     expect(second[0]?.id).toBe(first[0]?.id);
 
@@ -116,18 +113,16 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(begin).toHaveBeenCalledTimes(1);
 
-    expect(await list({ sessionId }, ctx)).toEqual([]);
+    expect(await app.forms.list(sessionId)).toEqual([]);
   }, 30_000);
 
   it("一趟失败只报一条：两次 `onIdle` 交回的是同一趟", async () => {
     const { app, sessionId } = await testbed();
-    const ctx = { app };
-    const list = formController["form.list"].call;
     const idle = autoHandoffHooks(app);
 
     idle.onIdle(idleContext(sessionId));
     idle.onIdle(idleContext(sessionId));
-    const [form] = await list({ sessionId }, ctx);
+    const [form] = await app.forms.list(sessionId);
     if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "self" } });
@@ -140,19 +135,17 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
 
   it("答「不交接」之后这一段不再问第二次，行上那一格一个字都不写", async () => {
     const { app, sessionId, row } = await testbed();
-    const ctx = { app };
-    const list = formController["form.list"].call;
     const idle = autoHandoffHooks(app);
 
     idle.onIdle(idleContext(sessionId));
-    const [form] = await list({ sessionId }, ctx);
+    const [form] = await app.forms.list(sessionId);
     if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "no" } });
     await until(() => hasDeclinedHandoff(app, sessionId), "「不交接」记进这个会话的记忆格");
 
     idle.onIdle(idleContext(sessionId));
-    expect(await list({ sessionId }, ctx)).toEqual([]);
+    expect(await app.forms.list(sessionId)).toEqual([]);
 
     expect(app.sessions.row(sessionId)).toEqual(row);
   }, 30_000);

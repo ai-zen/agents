@@ -1,9 +1,9 @@
 import type { WebSocket } from "ws";
 
-import type { ConnectionContext, HostApiRouter } from "../server/trpc.js";
+import type { HostApiRouter } from "../plugins/trpc/router.js";
+import type { ConnectionContext } from "../plugins/trpc/t.js";
 
 export interface ServeListen {
-
   readonly host: string;
 
   readonly port: number;
@@ -18,7 +18,6 @@ export interface ServeListen {
 }
 
 export interface Serving {
-
   readonly port: number;
 
   close(): Promise<void>;

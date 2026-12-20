@@ -13,7 +13,7 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
 import { Upgrades } from "./Upgrades.js";
 import { upgrades } from "./index.js";
-import { upgradesController } from "./controller.js";
+import { upgradesRoutes } from "../trpc/routes/upgrades.js";
 
 const RUNNING = "2.0.0-alpha.11";
 
@@ -159,9 +159,7 @@ describe("upgrades 这一模块", () => {
 
     const one = first.app.module<Upgrades>("upgrades");
     if (one === undefined) throw new Error("模块表上没有 app.upgrades");
-    await expect(
-      upgradesController["host.upgrade"].call({ version: RUNNING }, { app: first.app }),
-    ).resolves.toEqual({ version: RUNNING, restarting: true });
+    await expect(one.upgrade(RUNNING)).resolves.toEqual({ version: RUNNING, restarting: true });
     await first.app.stop();
     expect(readVersionPin(first.paths.versionPinFile)?.version).toBe(RUNNING);
     expect(first.exits).toEqual([75]);
@@ -183,9 +181,7 @@ describe("upgrades 这一模块", () => {
 
     expect(bed.app.modules.names()).toEqual(["upgrades"]);
     expect(bed.app.has("upgrades")).toBe(true);
-    expect(bed.app.controllers.list().map((controller) => Object.keys(controller))).toEqual([
-      ["host.upgrade"],
-    ]);
-    expect(typeof bed.app.controllers.list()[0]?.["host.upgrade"]?.call).toBe("function");
+    expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toEqual(["host.upgrade"]);
+    expect(upgradesRoutes["host.upgrade"]._def.type).toBe("mutation");
   });
 });

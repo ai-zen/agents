@@ -53,7 +53,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 
 ## 客户端接口
 
-- **tRPC over WebSocket**：各域与插件各自提供控制器（见 [`TRD.md`](TRD.md)），握手 `host.initialize` 交回全部控制器名字、已装模块名与版本。凭证在握手帧里交（`connectionParams: { token }`），每条本地连接读 `<数据根>/v2/run/token`；对外的机器（`--public`）不写这个文件，用 `agents-host token create` 造。
+- **tRPC over WebSocket**：各域与插件各自有一份 tRPC 路由表（见 [`TRD.md`](TRD.md)），握手 `host.initialize` 交回全部路由名、已装模块名与版本。凭证在握手帧里交（`connectionParams: { token }`），每条本地连接读 `<数据根>/v2/run/token`；对外的机器（`--public`）不写这个文件，用 `agents-host token create` 造。
 - **ACP**：`agents-host acp` 在 stdio 上说 ACP，经已开的 App 进出；支持会话建立 / 恢复 / 删除、模型与思考档位选项、系统提示、图片、表单（elicitation）、用量与子会话更新、通知。
 - **发现文件** `<数据根>/v2/run/host.json`（pid、地址、端口、版本）与升级 pin `<数据根>/v2/run/next-version.json`。
 

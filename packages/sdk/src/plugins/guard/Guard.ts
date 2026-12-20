@@ -84,6 +84,12 @@ export class Guard {
     return sessionWireRowOf(this.app.rows.claims("session"), row);
   }
 
+  static of(app: Pick<App, "module">): Guard {
+    const service = app.module<Guard>("guard");
+    if (service === undefined) throw new Error("guard 插件还没装：取不到它的服务");
+    return service;
+  }
+
   private bookOf(sessionId: string, body: string): Book {
     const taken = this.books.get(sessionId);
     if (taken !== undefined && taken.body === body) return taken;

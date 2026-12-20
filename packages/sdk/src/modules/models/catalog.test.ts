@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { modelsController } from "./controller.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { listEndpoints, listImageModels, listModels } from "./catalog.js";
@@ -36,22 +35,19 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     expect(listModels(app).map((row) => row.id)).toEqual(factoryIds);
     expect(app.store.models.list()).toEqual([]);
 
-    await modelsController["models.endpoints.create"].call(
-      {
-        endpoint: {
-          id: "ep",
-          name: "EP",
-          apiKey: "",
-          baseUrl: "http://127.0.0.1:1/v1",
-          description: "",
-        },
-      },
-      { app },
-    );
-    await modelsController["models.text.create"].call(
-      { model: { id: "mine", endpointId: "ep", modelName: "mine", family: "chat-completions" } },
-      { app },
-    );
+    await app.models.createEndpoint({
+      id: "ep",
+      name: "EP",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:1/v1",
+      description: "",
+    });
+    await app.models.createTextModel({
+      id: "mine",
+      endpointId: "ep",
+      modelName: "mine",
+      family: "chat-completions",
+    });
 
     expect(app.store.models.list().map((row) => row.id)).toEqual(["mine"]);
     expect(app.store.endpoints.list().map((row) => row.id)).toEqual(["ep"]);
@@ -62,23 +58,20 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     const app = await testbed();
     const factoryIds = listModels(app).map((row) => row.id);
 
-    await modelsController["models.endpoints.create"].call(
-      {
-        endpoint: {
-          id: "ep",
-          name: "EP",
-          apiKey: "",
-          baseUrl: "http://127.0.0.1:1/v1",
-          description: "",
-        },
-      },
-      { app },
-    );
+    await app.models.createEndpoint({
+      id: "ep",
+      name: "EP",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:1/v1",
+      description: "",
+    });
     for (const id of ["m-b", "m-a"]) {
-      await modelsController["models.text.create"].call(
-        { model: { id, endpointId: "ep", modelName: id, family: "chat-completions" } },
-        { app },
-      );
+      await app.models.createTextModel({
+        id,
+        endpointId: "ep",
+        modelName: id,
+        family: "chat-completions",
+      });
     }
 
     expect(listModels(app).map((row) => row.id)).toEqual([...factoryIds, "m-b", "m-a"]);
@@ -92,30 +85,20 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     const app = await testbed();
     const factoryModel = testSeed().config.models[0]!;
 
-    await modelsController["models.endpoints.create"].call(
-      {
-        endpoint: {
-          id: "ep",
-          name: "EP",
-          apiKey: "",
-          baseUrl: "http://127.0.0.1:1/v1",
-          description: "",
-        },
-      },
-      { app },
-    );
+    await app.models.createEndpoint({
+      id: "ep",
+      name: "EP",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:1/v1",
+      description: "",
+    });
     await expect(
-      modelsController["models.text.create"].call(
-        {
-          model: {
-            id: factoryModel.id,
-            endpointId: "ep",
-            modelName: "x",
-            family: "chat-completions",
-          },
-        },
-        { app },
-      ),
+      app.models.createTextModel({
+        id: factoryModel.id,
+        endpointId: "ep",
+        modelName: "x",
+        family: "chat-completions",
+      }),
     ).rejects.toMatchObject({ code: "model-exists" });
     expect(app.store.models.get(factoryModel.id)).toBeUndefined();
   });
@@ -124,10 +107,7 @@ describe("清单合成：出厂在前、用户自建在后", () => {
     const app = await testbed();
     const factoryEndpoint = testSeed().config.endpoints[0]!;
 
-    await modelsController["models.endpoints.update"].call(
-      { id: factoryEndpoint.id, change: { apiKey: "sk-user" } },
-      { app },
-    );
+    await app.models.updateEndpoint(factoryEndpoint.id, { apiKey: "sk-user" });
 
     expect(app.store.endpoints.get(factoryEndpoint.id)?.apiKey).toBe("sk-user");
 
@@ -143,9 +123,9 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     const app = await testbed();
     const factoryModel = testSeed().config.models[0]!;
 
-    await expect(
-      modelsController["models.text.delete"].call({ id: factoryModel.id }, { app }),
-    ).rejects.toMatchObject({ code: "model-on-catalog-endpoint" });
+    await expect(app.models.removeTextModel(factoryModel.id)).rejects.toMatchObject({
+      code: "model-on-catalog-endpoint",
+    });
     expect(listModels(app).map((row) => row.id)).toContain(factoryModel.id);
   });
 
@@ -153,9 +133,9 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     const app = await testbed();
     const factoryEndpoint = testSeed().config.endpoints[0]!;
 
-    await expect(
-      modelsController["models.endpoints.delete"].call({ id: factoryEndpoint.id }, { app }),
-    ).rejects.toMatchObject({ code: "endpoint-factory-managed" });
+    await expect(app.models.removeEndpoint(factoryEndpoint.id)).rejects.toMatchObject({
+      code: "endpoint-factory-managed",
+    });
     expect(listEndpoints(app).map((row) => row.id)).toContain(factoryEndpoint.id);
   });
 
@@ -180,10 +160,7 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     const app = await testbed(withImage);
     const factoryImage = withImage.config.imageModels[0]!;
 
-    await modelsController["models.image.update"].call(
-      { id: factoryImage.id, change: { defaultQuality: "standard" } },
-      { app },
-    );
+    await app.models.updateImageModel(factoryImage.id, { defaultQuality: "standard" });
     expect(app.store.imageModels.get(factoryImage.id)?.defaultQuality).toBe("standard");
 
     expect(app.store.imageModels.get(factoryImage.id)).not.toHaveProperty("custom");
@@ -191,7 +168,7 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
       defaultQuality: "standard",
     });
 
-    await modelsController["models.image.reset"].call({ id: factoryImage.id }, { app });
+    await app.models.resetImageModel(factoryImage.id);
     expect(app.store.imageModels.get(factoryImage.id)).toBeUndefined();
     expect(listImageModels(app).find((row) => row.id === factoryImage.id)).toEqual(factoryImage);
   });

@@ -39,9 +39,16 @@ import {
 } from "./records.js";
 import { resolveSession } from "./resolve.js";
 import { Session } from "./Session.js";
-import { autoTitle, type TitleDeps } from "./title.js";
+import { sessionWatch, type SessionWatchFrame } from "./watch.js";
+import { autoTitle, retitle, type TitleDeps, type TitleOutcome } from "./title.js";
 import { diffTools, toolsChangedMessage, toolsRecordOf, type SessionTools } from "./tools.js";
-import { blocksOf, sessionUpdates, type SessionUpdateFrame } from "./updates.js";
+import {
+  blocksOf,
+  inboxEntriesOf,
+  sessionUpdates,
+  type SessionUpdateFrame,
+  type WireInboxEntry,
+} from "./updates.js";
 
 export type SessionsDeps = Pick<
   App,
@@ -134,6 +141,17 @@ export interface DeletedSession {
   readonly assets: number;
   readonly inbox: number;
   readonly sessions: number;
+}
+
+export interface OpenedSession {
+  readonly session: SessionView;
+  readonly messages: AgentNS.Message[];
+  readonly inbox: WireInboxEntry[];
+}
+
+export interface SessionGatesWrite {
+  readonly inputPaused?: boolean;
+  readonly outputPaused?: boolean;
 }
 
 const IDEMPOTENCY_KEY_MAX = 255;
@@ -1196,6 +1214,96 @@ export class Sessions {
     return live;
   }
 
+  wireRowOf(row: SessionRow): SessionWireRow {
+    return sessionWireRowOf(this.app.rows.claims("session"), row);
+  }
+
+  setPinned(id: string, pinned?: boolean): SessionWireRow {
+    const row = this.mustRow(id);
+    return this.wireRowOf(this.patch(id, { pinned: pinned ?? !row.pinned }));
+  }
+
+  inboxOf(id: string): WireInboxEntry[] {
+    if (this.row(id) === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `读不出会话「${id}」的排队区：库上没有这一行`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    return inboxEntriesOf(this.app.store.sessionInbox.listBySession(id));
+  }
+
+  async clearInbox(id: string): Promise<number> {
+    if (this.row(id) === undefined) {
+      throw new HostError(
+        "not-found",
+        "session-missing",
+        `清不了会话「${id}」的排队区：库上没有这一行`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    const live = this.live.get(id);
+    const session =
+      live === undefined
+        ? undefined
+        : await this.liveIfAssembled(
+            id,
+            live,
+            "its queued messages cannot be dropped from the queue it holds (the stored rows are cleared anyway)",
+          );
+    if (session === undefined) return this.app.store.sessionInbox.clear(id);
+    return session.clearInbox();
+  }
+
+  async setGates(id: string, gates: SessionGatesWrite): Promise<SessionView> {
+    if (gates.inputPaused === undefined && gates.outputPaused === undefined) {
+      throw new HostError(
+        "invalid-params",
+        "input-invalid",
+        `会话「${id}」改不了两道闸：inputPaused 与 outputPaused 一个都没给`,
+        { entity: "session", sessionId: id },
+      );
+    }
+    const session = await this.running(id);
+
+    if (gates.inputPaused !== undefined) {
+      if (gates.inputPaused) session.agent.pauseInboxInput();
+      else session.agent.resumeInboxInput();
+    }
+    if (gates.outputPaused !== undefined) {
+      if (gates.outputPaused) session.agent.pauseInboxOutput();
+      else session.agent.resumeInboxOutput();
+    }
+    return await this.viewOf(id);
+  }
+
+  async continueRun(id: string): Promise<SessionView> {
+    const session = await this.running(id);
+    session.agent.resumeInboxOutput();
+    return await this.viewOf(id);
+  }
+
+  async open(id: string): Promise<OpenedSession> {
+    const resolved = await resolveSession(this, id);
+    if (resolved === undefined) {
+      throw new HostError("not-found", "session-missing", `打不开会话「${id}」：库上没有这一行`, {
+        entity: "session",
+        sessionId: id,
+      });
+    }
+    return {
+      session: sessionViewOf(this.app.rows.claims("session"), resolved.row, resolved.session),
+      messages: await this.historyOf(id),
+      inbox: inboxEntriesOf(this.app.store.sessionInbox.listBySession(id)),
+    };
+  }
+
+  async retitle(id: string): Promise<TitleOutcome> {
+    return await retitle(this.titleTarget, id);
+  }
+
   async viewOf(id: string): Promise<SessionView> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
@@ -1344,6 +1452,10 @@ export class Sessions {
     onEnd: (end: HostStreamEnd) => void,
   ): Promise<HostStream> {
     return streamOf(this.updatesOf(id), onFrame, onEnd);
+  }
+
+  async *watchAll(): AsyncIterable<SessionWatchFrame> {
+    yield* sessionWatch({ sessions: this, rows: this.app.rows });
   }
 
   async *updatesOf(id: string): AsyncIterable<SessionUpdateFrame> {
