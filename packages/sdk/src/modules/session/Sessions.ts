@@ -1244,6 +1244,64 @@ export class Sessions {
   }
 
   /**
+   * 让活着的会话按当前配置把模型重新解析一份：端点换了密钥 / 地址 / 请求头，或者模型的默认参数变了
+   * 之后，已经醒着的那几段手上那台模型也要跟着换 —— 不然只有下一次唤醒才看得见，改完钥匙的老会话
+   * 仍拿着旧钥匙发请求。
+   *
+   * 换的是**同一台模型的对象**（同一个 id）：按与 `bootstrap` 同一份请求（行上的模型 id 与档位、
+   * 这一段会话的出网标识、项目那一层设置）重新解析一次，`agent.model` 与 `agent.params` 一起换
+   * （模型那一行的默认参数与行上的档位合出来的那一份，与唤醒时同一个出口）。解析出来的 id 与行上
+   * 那一格不同的（行上是 `null` 跟随默认、或者默认模型改了）**不换**：换哪一台模型是 `setModel` 那一条
+   * 路，这里替用户挑一台会让指名的模型悄悄变掉；这里跟着变的只有同一个 id 下那份配置。
+   *
+   * **不重建会话**：队列、历史、两道闸、正在进行的那一轮一个字不动 —— 换的是执行体上那两格可变
+   * 字段（与 `setModel` 同一手）。某一段解析不出来（模型或端点被删了、族名写坏了）就跳过它、记一行，
+   * 不连累其余几段。
+   *
+   * 两处调：`models.*` 写完库、`config.reload()` 之后（`models/catalog.ts` 的 `writeCatalog`），与
+   * `workspace.reload` 里 `config.reload()` 之后（`workspace/reload.ts`）。配置是数据根一份，所以两处
+   * 都不按项目筛；`workspaceId` 那一格留给只想走一个项目的调用方。
+   *
+   * 交回换了几段。
+   */
+  async refreshModels(workspaceId?: string): Promise<number> {
+    let refreshed = 0;
+    for (const [id, live] of this.live) {
+      const row = this.row(id);
+      // 行没了（刚被删）或不是这个项目的：这一趟与它无关
+      if (row === undefined) continue;
+      if (workspaceId !== undefined && row.workspaceId !== workspaceId) continue;
+      const session = await this.liveIfAssembled(
+        id,
+        live,
+        "its model cannot be refreshed (there is no agent to put it on)",
+      );
+      if (session === undefined) continue;
+      let resolved: ResolvedModel;
+      try {
+        resolved = this.pickModel({
+          sessionModelId: row.modelId,
+          // 档位也带上：换了模型那一行的默认参数之后，参数要按行上那一格重算一遍
+          sessionThinkingLevel: row.thinkingLevel,
+          providerSessionId: id,
+          settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
+        });
+      } catch (cause) {
+        this.app.log.warn(
+          `Session "${id}" keeps the model it has: the current configuration cannot resolve it (${describe(cause)})`,
+        );
+        continue;
+      }
+      // 只换同一个 id 那一台：行上是 `null`（跟随默认）或者别的 id 都不在这里替人挑一台
+      if (resolved.modelId !== row.modelId) continue;
+      session.agent.model = resolved.model;
+      session.agent.params = resolved.params;
+      refreshed += 1;
+    }
+    return refreshed;
+  }
+
+  /**
    * 把一个项目里**活着的**会话按盘上现状重装一遍：换掉它们手上那几把工具，别的一动都不动。
    *
    * 这是 `TRD.md` §5.4 那一句的核心那一半：「刷新之后重装活着的会话是核心行为，不是插件：否则
@@ -1269,7 +1327,9 @@ export class Sessions {
       const workspace = await this.app.workspaces.open(row.workspaceId);
       // 重装这一趟也把项目那一份设置现读一遍：装配出来的那几把工具按它取输出上限
       await this.app.settings.forWorkspace(row.workspaceId);
-      // 模型用执行体上正握着的那一台：重装工具不该顺手把模型也换掉（换模型是 `setModel` 那一条）
+      // 模型用执行体上正握着的那一台：工具重装不换模型。换哪一台是 `setModel` 那一条；配置重读之后
+      // 按同一个 id 换一个新对象是 `refreshModels` 那一条（`workspace.reload` 里它先跑、这里其后），
+      // 所以这里拿到的已经是刷过的那一台，只拿它去判「这个模型收得下哪些能力」。
       const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
       session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
       // 换完之后拿 live 那一份与已告知那一份比：有差就往后追一条消息，`told` 前移；没差就不说话

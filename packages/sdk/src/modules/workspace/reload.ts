@@ -10,6 +10,9 @@
  *    一份读不动，另一份照做，那个项目此后仍按旧的那一份跑，回执里说得出来是哪一份。**别的盘上
  *    那一份归它的主人**：模块自己那几份盘上的名单不在这里 —— 模块订阅那一条事实
  *    `workspace.refreshed`（这一条过程发的），自己重读自己那几份。
+ *    配置读成了之后活着的会话把模型重新解析一份（`Sessions.refreshModels`，2026-12-20 加）：
+ *    数据根那一份配置只有一份，换了里面那台模型的密钥 / 地址 / 默认参数，已经醒着的会话也要跟着
+ *    换上新解析的那一台（不然只有下一次唤醒才看得见）。
  *    核心不出现任何模块名，所以这一层既不按名字取模块，也不给「重读贡献」留一个口：
  *    宽窄只到容器，别的一律是模块自己的事。
  * 2. **重新发现这个项目的来源**：**先忘掉、再读** —— 对这个 `cwd` 的每个来源先 `forget(cwd)`（契约
@@ -202,6 +205,12 @@ export async function reloadWorkspace(
     config: await rereadStage("config", () => app.config.reload(), errors, app.log),
     definitions: await rereadStage("definitions", () => app.definitions.load(), errors, app.log),
   };
+
+  // ① 之二 配置读成了就让活着的会话把模型按新那一份重新解析一份。配置是数据根一份（一个 `App` 上
+  // 只有一个 `Config`），所以这里不按项目筛 —— 别的项目里活着的会话拿的也是这同一份配置里那几条模型。
+  // 没读成就不刷：旧的那一份还在跑，刷了也是同一个结果。
+  // 排在 `reassemble` 之前：下面重装工具时拿的 `session.agent.model` 是刚刷过的那一台。
+  if (reread.config) await app.sessions.refreshModels();
 
   // ② 重新发现这个项目的来源。**先忘掉再读**：有按目录缓存的来源（技能四层、用户工具两层）会把
   // 「这个目录发现过」当成「不用再读」（`Source.forget` 那一格，契约上写着 `discover` 「第二次不再来」），

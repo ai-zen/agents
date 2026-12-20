@@ -185,9 +185,14 @@ export function assertNotFactoryRow(
  * 每一组只把**用户那一部分**写进库：不是出厂的 id（自己建的），或者与出厂那一份不一样（覆盖行）。
  * 与出厂一样的行不进库 —— 出厂那几条从来没被写进去过，`reset` 之后的那一行于是自然消失（露回出厂
  * 那一条）。
+ *
+ * 写完把内存里那份配置重读一遍（`app.config.reload()`），再让活着的会话把模型重新解析一份
+ * （`app.sessions.refreshModels`）：内存的 `Config` 只在启动与显式 `reload` 时读库，不接这一下的话
+ * 改完的密钥 / 地址 / 默认参数就只有重启（或下一次 `/reload`）之后才生效，而它们自己的唤醒用的仍是
+ * 旧那一份（`TRD.md` §18.6 的 2026-12-20 注）。写库那一步抛了就到不了这里（没写成的不算改过）。
  */
 export async function writeCatalog(
-  app: CatalogDeps & Pick<App, "settings">,
+  app: CatalogDeps & Pick<App, "settings" | "config" | "sessions">,
   patch: Readonly<Record<string, unknown>>,
 ): Promise<void> {
   for (const group of CATALOG_GROUPS) {
@@ -201,6 +206,9 @@ export async function writeCatalog(
     if (typeof value === "string") await app.settings.write(key, value);
     else await app.settings.reset(key);
   }
+  // 写完了才重读：库上此刻是新那份，内存跟它对齐；已经醒着的会话换上新解析的那一台
+  await app.config.reload();
+  await app.sessions.refreshModels();
 }
 
 /**

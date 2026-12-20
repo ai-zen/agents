@@ -4,6 +4,10 @@
  * 启动读一次，之后只有显式 `reload()` 会把库里的改动引进来。读是异步的，而问「这一段用哪个模型」
  * 的调用点都在同步路径上（建会话、唤醒），所以那一份必须在它们之前就已经落在内存里。
  *
+ * 调 `reload()` 的就是那三处：`App.start()`、`models/catalog.ts` 的 `writeCatalog`（写完库就重读，
+ * 2026-12-20 加）与 `workspace/reload.ts` 的 `workspace.reload`；后两处重读完还调
+ * `Sessions.refreshModels()`，让已经醒着的会话把模型也换成新解析的那一台。
+ *
  * 这一份**不读盘上任何文件**：三份实体是「出厂那几条在代码里、用户自建的在库里」，两份合成一份
  * （`models/catalog.ts` 的 `merged*`）；偏好那半边归 `app.settings`，这一份一个偏好读口都没有，也不
  * 转手。盘上那份旧的 `config.json` 这一代不读、不迁、不动。
