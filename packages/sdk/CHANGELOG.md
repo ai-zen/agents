@@ -1,5 +1,85 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.12] - 2026-12-20
+
+### Breaking
+
+- **The package is rebuilt for the second data generation.** Every file it writes sits under
+  `<data root>/v2/` (the SQLite database, `settings.json`, `agents/`, `skills/`, `memory/memory.md`,
+  `plugins/`, `plugins.json`, asset bytes, `run/*`, `logs/`). SQLite's `PRAGMA user_version` records
+  the generation (2): a database with any other value is refused — not archived, not rebuilt — and
+  the schema version lives in the database's `meta` table. An agent definition carries `"version": 2`
+  and a data-root one without it, or with another value, is refused. Nothing at the top of the data
+  root is read, migrated or renamed. The two session tables are `session_messages` /
+  `session_inbox` (were `messages` / `inbox`).
+- **Procedures regrouped: `config.*` is gone, `models.*` and `settings.*` are in.** Endpoints, text
+  models and image models are three store groups exposed as `models.endpoints.*`, `models.text.*`
+  and `models.image.*` (fourteen procedures: list, create, update, delete, and `reset` for both model
+  kinds). Preferences are `settings.get` / `settings.set`. `config.json` is neither read nor
+  migrated nor touched: factory rows live in code (`src/factory/`, injected through `AppDeps.seed`)
+  and cannot be deleted, user rows live in the store, and list reads merge the two by id.
+- **`App` is composed from injected services, and there is no model fallback.** `AppDeps` takes
+  `store`, `blobs`, `paths`, `seed`, `settings`, `clock`, `ids`, `log`, `fetch`, `serve`, `versions`
+  and `launcher`; `AppDeps.model` / `App.model` are removed, so the three-level model resolution is
+  the only way to a model. Reads of `process.env`, `Date.now()`, `process.stderr` and `fetch` in the
+  SDK go through those cells.
+- **Plugins own each capability, and the app installs none.** The source tree is split into
+  `src/modules/<domain>/` (asset, config, credential, definition, form, models, notice, search,
+  session, settings, translator, workspace) and `src/plugins/<plugin>/` (builtin-tools, skills, mcp,
+  handoff, guard, async-tasks, user-tools, peer-sessions, auto-refresh, crash, scan-guard, trpc,
+  upgrades, unknown-tool-hint); the host decides which plugins to install. Permissions have three
+  dimensions (`tools` / `skills` / `mcps`): the `subagents` dimension and the `_subagent` variants
+  are gone.
+- **Sub-agent-as-tool is removed; delegation runs through peer sessions.** `plugins/subagents`,
+  `CallSkillSubAgentTool`, the `sub-agents/` directory and the factory sub-agent definitions are
+  gone. A session opened by another one (the `child` shape) keeps all four peer-session tools:
+  child sessions may open sessions as well — there is no depth limit any more (it used to be one
+  level) — and an answer still goes to the direct parent (`lineage`). The tool descriptions no
+  longer say "one level".
+- **The built-in tool set is twelve tools.** Ten that `exec` covers were removed (`ls`, `glob`,
+  `find_text`, `exist`, `copy`, `mkdir`, `rename`, `rm`, `download_file`, `sleep`). What remains:
+  `cwd`, `read`, `inspect_file`, `write`, `edit`, `batch_edit`, `exec`, `spawn`, `view_image`,
+  `generate_image`, `async_exec`, `async_timeout`. Skills, MCP and peer sessions contribute their
+  tools from their own plugins.
+
+### Added
+
+- **Settings domain: two layers, a registry, eleven core cells.** `<data root>/v2/settings.json` and
+  `<project>/.ai-zen/settings.json` (JSONC; the project file overrides the data root per cell). A
+  cell is registered with key, type, allowed values, default and a label; `settings.get` returns each
+  row with its `layer` and `settings.set` writes one cell to one layer. Core cells:
+  `language`, `autoTitle`, `maxToolOutput`, `abortedMessageStrategy`, `abortedToolRoundStrategy`,
+  `defaultAgent`, `defaultModel`, `defaultMigrationModel`, `defaultImageModel`, `namingModel`,
+  `viewMode`. `viewMode` is new — the terminal client's display mode, `detailed` / `brief`, default
+  `detailed`. Unknown keys are named once, a broken file falls back to defaults untouched, and
+  plugins can register cells of their own (`autoRefreshTools`).
+- **Credential domain.** `app.credentials` mints tokens and stores only their SHA-256 digests; the
+  plaintext is returned once from `create()`. A local instance writes `<data root>/v2/run/token`.
+- **User plugins.** `<data root>/v2/plugins/<id>/` is discovered and loaded in `App.start()`, with
+  enable state in `plugins.json` and the two procedures `plugins.list` / `plugins.setEnabled`. An
+  install that throws rolls back the registrations it made; factory plugins cannot be disabled.
+- **Crash module.** On `agent.failed` the messages as they stand are written under
+  `<data root>/v2/logs/crash/` and one permanent notice per session says where.
+- **Scan guard.** An `exec` / `async_exec` / `spawn` command that scans the whole disk, or recurses
+  without excluding `node_modules`, is refused with a reason that tells the model what to change;
+  the `ALLOW_NODE_MODULES` literal in the command is the escape hatch.
+- **Auto-refresh plugin.** The `autoRefreshTools` cell chooses when freshly discovered tools, skills
+  and MCP servers become visible: `inner-loop-start` (default: re-read before every request),
+  `outer-loop-start` (when the agent is woken next) or `off` (only via `workspace.reload`).
+- **Unknown-tool pipeline and `mcp__<server>__<method>` aliases.** The SDK exposes an `unknownTool`
+  pipeline (`app.pipeline("unknownTool")`); the hint plugin answers a model call to a tool that is
+  not on the list, and resolves
+  `mcp__<server>__<method>` calls against the configured MCP servers (longest-prefix match, same
+  two-dimension permission check as `call_mcp_tool`). `call_mcp_tool`'s description says so too.
+- **ACP additions.** `configOptions` for model and reasoning effort; `session/new` and
+  `session/resume` accept `systemPrompt`; `session/delete`, `session/set_title`, `tool_call_update`,
+  and `replayFrom` on resume; image blocks in and out; forms surface as `elicitation/create` and a
+  connection without form capability answers cancel. `_notice` / `_session` were renamed `notice` /
+  `session_info_update`, and `session_info_update` is new. The host reports `usage_update` once per
+  turn (used = last request's `prompt_tokens`, size = the model's `contextWindow`) and
+  `subagent_update` when this session's child sessions appear, change or are deleted. ACP is an
+  exit plugin (`app.acp` accepts several connections).
+
 ### Changed
 
 - **The factory model catalog is re-read from both `/models` responses (2026-12-18).** OpenCode Go
@@ -55,6 +135,28 @@
   about the future: whether or when that session acts on a message is not promised, and that the
   answer comes back is a fact about the mechanism, not a promise that it answers. Nothing on the
   host's procedure surface changes: `owned` lives only in a model-facing tool result.
+- **Changing a model or endpoint takes effect at once.** `writeCatalog` reloads the in-memory
+  configuration after writing (`app.config.reload()`) and refreshes live sessions
+  (`Sessions.refreshModels()`): the same session keeps running with a newly resolved model object
+  for the same model id (key, base URL, headers, default params; `agent.params` comes along) with no
+  rebuild — queue, history and gates stay untouched. `workspace.reload` calls it after re-reading
+  the config, before reassembling tools. Before, the config was only read at start and on explicit
+  reload, so a new key took effect on the next wake while already-awake sessions kept the old one.
+- **A live session's tools are replaced in place, and the sent list stays frozen.** A session keeps
+  the tool declarations it sent (`agent.sentTools`, `ToolDeclaration`); a refresh replaces what can
+  be dispatched (`agent.tools`) and records the difference, which the model sees as an appended
+  hidden `user` message (`sessionTools` table) — so a tool change no longer rewrites the request
+  prefix. `workspace.reload` forgets and re-discovers each source for that directory, reports the
+  projects it did not refresh, and reassembles live sessions' tools.
+- **Session history is written once, at creation.** The system prompt rows and the user-level memory
+  (`<data root>/v2/memory/memory.md`, one hidden system message) are persisted when the session is
+  created and read back from the store afterwards: editing a definition affects only new sessions,
+  and a handoff keeps the header (`keep`) while the old rows stay in the old session. Whether the
+  history owes a round is asked of the kernel's `keepsAbortedAnswer`.
+- **`session.push` takes `source` as a free label** (it was `session` | `background`).
+- **The SDK test suite runs in about half the time.** Two vitest workers, a 5 ms poll in the test
+  bed, and ACP tests waiting for `serve()` to settle instead of fixed sleeps took the suite from
+  ~37 s to ~19 s (72 files, 533 tests).
 
 ### Removed
 
@@ -72,6 +174,8 @@
 - **`Forms.ask()`** — the non-awaitable "hang a form, wait for nobody" entry. Both places that ask
   for a form (the handoff question and MCP elicitation) wait for an answer, so nothing ever called
   it; `Forms.askAwaitable` is now the only way to hang a form, and that is what the class documents.
+- **The sub-agent tool in the SDK**, the old `config.*` procedures and `config.json`, and ten
+  built-in tools — see Breaking above.
 
 ## [2.0.0-alpha.11] - 2026-12-09
 

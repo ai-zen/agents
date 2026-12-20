@@ -13,7 +13,7 @@
  * 服务方那边按它认客户端，认到的是旧的。同一份对账在 `version.test.ts`（读本包的 `package.json`），
  * 对不上就是那个用例红。
  */
-export const SDK_VERSION = "2.0.0-alpha.11";
+export const SDK_VERSION = "2.0.0-alpha.12";
 
 /**
  * 出网时的自称：`名字/版本`。有些服务方要求客户端用自己的名字，而不是 HTTP 库或通用 SDK 的

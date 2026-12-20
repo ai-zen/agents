@@ -2,6 +2,45 @@
 
 ## [Unreleased]
 
+## [5.0.0-alpha.9] - 2026-12-20
+
+### Breaking
+
+- **The sub-agent tool is gone from the kernel.** `Tools/AgentToolLazy` and its dispatch are removed,
+  together with the sub-agent hooks (`onSubAgentStart` / `onSubAgentEnd`) and events
+  (`sub-agent-start` / `sub-agent-end`), `SubAgentHookContext`, `SubAgentEntry`,
+  `Message.subAgentUsage`, and the `subAgent` / `via` fields that only a forwarded delegation filled
+  in. `sumUsage()` adds only `message.usage`. Delegation between sessions is the host's peer-session
+  feature now, not a tool inside `Agent`.
+- **The middle `AgentState` value is `pending` (was `queued`).** The type is
+  `"working" | "pending" | "idle"`; `DeltaSource` is `{ message }` only.
+
+### Added
+
+- **`AgentContext.sentTools` and `ToolDeclaration`.** What the request body sends as `tools` now comes
+  from `sentTools` — a `name` / `description` / `parameters` declaration, no `call` — and defaults to
+  `tools`. Dispatch still looks a tool up by name in `agent.tools`. A caller that keeps `sentTools`
+  frozen sends byte-identical request prefixes while the live tool set changes, and announces the
+  change by appending a message instead.
+- **`UnknownToolContext.agent`.** The unknown-tool hook is handed the agent (and reads cwd, session
+  and model from it instead of getting separate copies).
+- **`keepsAbortedAnswer(message, strategy)`** (new in `AbortedMessages.ts`): the one predicate for
+  whether an aborted assistant message stays as the answer — the kernel's repair and the host's "does
+  the history owe a round" both ask it.
+- **Image sections carry `width`, `height` and `label`** (`AgentNS.AssetImageSection`). They are local
+  fields for layout and the text line; none of them goes out in a request body.
+
+### Changed
+
+- **The reported `state` follows the inbox.** `send`, `restore` and `clearInbox` recompute the reported
+  state after touching the queue (`pending` while entries wait, `idle` once it is empty), so a closed
+  take switch or a drained queue no longer leaves a stale value behind.
+
+### Removed
+
+- **`testing.ts` is no longer shipped in `dist`** (it had no importer and no requirement). The
+  `test:integration` script, which pointed at a file that does not exist, is removed too.
+
 ## [5.0.0-alpha.8] - 2026-12-09
 
 ### Changed

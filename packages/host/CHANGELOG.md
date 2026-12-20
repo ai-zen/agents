@@ -5,6 +5,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [2.0.0-alpha.13] - 2026-12-20
+
+### Breaking
+
+- **The domain services and the server live in `@ai-zen/agents-sdk` now; this package is the command
+  line plus the product assembly.** It exposes no programmatic API any more: `dist/cli.js` is the
+  only entry (also the `agents-host` bin), built from `src/cli.ts` (argv → exit code) and
+  `src/index.ts` (which plugins, store and defaults this product installs).
+- **`agents-host` starts the App as the internal `app` subcommand.** The process that serves is a
+  detached background app — one per data root, held by `v2/run/app.lock`; `agents-host serve` only
+  makes sure that app is running and then exits 0, `agents-host stop` shuts it down. Its log is
+  `<data root>/v2/logs/app.log`; the discovery file is `v2/run/host.json`.
+
+### Added
+
+- **`agents-host send` delivers one message to a session of this data root's app.**
+  `--session <id|name>` (a name only when exactly one session has it), `--priority <high|low>`,
+  `--source <label>` (without it the message reads as the user's own), `--idempotency-key <key>`,
+  and the body after `--`. Errors say which case happened — no such session, no live agent, the input
+  gate is closed — and it does not start a host that is not running.
+- **`agents-host acp` speaks ACP on stdio** against the app of this data root (`src/acp/pipe.ts`).
+- **`serve --relay <url>` (with `--relay-id`, `--relay-key`)**: the host dials a relay and registers
+  under the relay id (`<data root>/v2/run/relay-id` is minted once when not given; the pre-shared key
+  defaults to `v2/run/relay.key`), so a client reaches it at one `wss://` address without the host
+  being exposed. `wss://` only, `ws://` for loopback.
+- **`serve --launcher`** declares that this machine has a launcher that reinstalls and restarts the
+  host after an upgrade; the handshake reports it as `launcher`.
+
 ### Changed
 
 - **The `send` and `relay` bodies move in from the SDK.** `agents-host send` and `serve --relay` were
@@ -12,6 +40,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
   this package (`src/send/`, `src/relay/`) and the two SDK subpaths are gone. The code itself did
   not change; `@ai-zen/agents-relay` and `ws` came along as devDependencies, since the CLI is
   bundled into a single file and resolves nothing at runtime.
+- **`token create / list / revoke` no longer start the App** — they only open the store, so they do
+  not take the data root's lock.
+- **`stop` needs no `--yes` any more**: it asks the running app to shut down and reports the address
+  and pid it stopped; nothing running is not an error (exit 0).
+- **Every command reads the data root the same way** (`--ai-zen-dir`, then `AI_ZEN_DIR`, then
+  `~/.ai-zen`), and everything it writes sits under `<data root>/v2/`.
 
 ## [2.0.0-alpha.12] - 2026-12-09
 

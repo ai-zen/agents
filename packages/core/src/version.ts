@@ -7,4 +7,4 @@
  * 与 `package.json` 的一致性由同目录的 `version.test.ts` 钉着（读的是本包的 `package.json`）：
  * 两边对不上就是一个红了的用例，而不是出网自称悄悄停在旧数上。
  */
-export const CORE_VERSION = "5.0.0-alpha.8";
+export const CORE_VERSION = "5.0.0-alpha.9";
