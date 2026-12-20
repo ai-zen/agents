@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [5.0.0-alpha.10] - 2026-12-21
+
+### Breaking
+
+- **Two unused exports are gone**: `sumUsage` and `sharedGenerationProblem`.
+
+### Changed
+
+- **`CORE_VERSION` is read from `package.json`** (or injected at build time) instead of a hard-coded literal, so the
+  version is defined in one place only.
+
+### Removed
+
+- 16 unused imports / parameters and five dead scripts (`vslice`, `acp-smoke`, `send-smoke`, `catalog`, `fake`).
+- Explanatory comments; only short notes on real pitfalls remain.
+
 ## [5.0.0-alpha.9] - 2026-12-20
 
 ### Breaking

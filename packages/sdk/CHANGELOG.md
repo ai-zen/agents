@@ -1,5 +1,43 @@
 ## [Unreleased]
 
+## [2.0.0-alpha.13] - 2026-12-21
+
+### Breaking
+
+- **The procedure tables are gone.** `procedure()`, the per-domain `procedures.ts`, `mergeProcedures`,
+  `builtinProcedures`, `builtinHandlers`, `HandlersOf`, `ProcedureTable`, and the `procedures` / `handlers` options of
+  `listen()` are removed.
+- **Routes are tRPC route definitions now.** Each domain / plugin has a route table under
+  `src/plugins/trpc/routes/*.ts`: `hostProcedure.input(zod).output(zod).query / .mutation / .subscription`.
+  The exported tables are named `*Routes` (`sessionRoutes`, `handoffRoutes`, …). `*Controller`, `Controller`,
+  `ControllerEntry`, `query` / `mutation` / `subscription`, `Controllers`, `builtinControllers`,
+  `builtinControllerNames`, `HostApiRouterOptions` are removed. Plugins register their table with
+  `app.routes.push(...)` (`app.controllers` is gone); a duplicate route name follows tRPC's merge (later one wins)
+  instead of throwing.
+- **ACP moved to `src/plugins/acp/`.** `AcpExit` → `AcpServe`, `acpExit()` → `acpServe()`. The
+  `@ai-zen/agents-sdk/acp` subpath export is removed; `acpServe` / `AcpServe` are exported from the main entry.
+
+### Added
+
+- `hostProcedure`, `hostStream`, `HostRoutes`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`.
+- `Models` service (`app.models`); `settingsViewOf` / `settingsRowsOf` / `writeSetting`;
+  `createDefinition` / `updateDefinition` / `removeDefinition` / `resetDefinition`.
+- **`exec`: `timeout` is capped at 10 s** (`MAX_EXEC_TIMEOUT_MS`); longer requests fail and point at `async_exec`.
+
+### Changed
+
+- **Logic that sat in route handlers moved into the services**: `Sessions.setPinned` / `inboxOf` / `clearInbox` /
+  `setGates` / `continueRun` / `open` / `retitle` / `watchAll` / `wireRowOf`, `modules/settings/writes.ts`,
+  `modules/definition/writes.ts`, `Models`, `Mcp.listServers` / `saveServer` / `removeServer`, `mentionFileList`,
+  `Guard.of(app)` / `Upgrades.of(app)`. Route handlers only read input, call a service and return the result.
+- `listen()` takes `{ app, host, port, discoveryFile, version, dataRoot }` only.
+- User-visible messages cleaned up: no bare `this/that + classifier` wording.
+
+### Removed
+
+- Explanatory comments; only short notes on real pitfalls remain.
+- Zero-reference exports, unused imports / parameters and five dead scripts.
+
 ## [2.0.0-alpha.12] - 2026-12-20
 
 ### Breaking

@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 ## [Unreleased]
 
+## [2.0.0-alpha.14] - 2026-12-21
+
+### Changed
+
+- **`acpServe()` is imported from `@ai-zen/agents-sdk`** (the `@ai-zen/agents-sdk/acp` subpath export is gone);
+  the `acp` command's `runAcpExit` is now `runAcp`. ACP messages say "ACP service".
+- Follows the sdk rework: routes are tRPC route definitions, there are no procedure tables.
+
 ## [2.0.0-alpha.13] - 2026-12-20
 
 ### Breaking
