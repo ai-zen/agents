@@ -72,7 +72,7 @@
   },
   {
     "name": "exec",
-    "description": "Execute a shell command in the session's project directory and return its output and exit code. A timeout in milliseconds is required. Each call starts a new process, so a change of directory does not carry over. On Windows the command runs in PowerShell (powershell.exe), not in cmd.exe.",
+    "description": "Execute a shell command in the session's project directory and return its output and exit code. A timeout in milliseconds is required and must not exceed 10000; longer commands must be run with async_exec. Each call starts a new process, so a change of directory does not carry over. On Windows the command runs in PowerShell (powershell.exe), not in cmd.exe.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -82,7 +82,7 @@
         },
         "timeout": {
           "type": "number",
-          "description": "Timeout in milliseconds (required). The process is killed on timeout."
+          "description": "Timeout in milliseconds (required), at most 10000. The process is killed on timeout."
         }
       },
       "required": ["command", "timeout"],
