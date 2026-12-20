@@ -9,8 +9,8 @@ import { writeJsonFile } from "../config/bootstrap.js";
 import { asRecord, describe, textOf } from "../../app/document.js";
 import { ownGenerationProblem, stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
+import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
 import { HostError } from "../../link/hostError.js";
-import { messagesOf, permissionsOf, reportUnknownFields } from "./fields.js";
 import {
   type AgentDefinition,
   type AgentDefinitionRow,
@@ -238,4 +238,48 @@ function copyOf(document: Record<string, unknown>): Record<string, unknown> {
 function messagesCopyOf(value: unknown): AgentNS.Message[] {
   const messages = messagesOf(value);
   return messages.length === 0 ? [] : (JSON.parse(JSON.stringify(messages)) as AgentNS.Message[]);
+}
+
+const DEFINITION_FIELDS = [
+  "id",
+  "name",
+  "description",
+  "modelId",
+  "permissions",
+  "messages",
+  "custom",
+  "createdAt",
+  "updatedAt",
+  "version",
+] as const;
+
+function reportUnknownFields(
+  raw: Record<string, unknown>,
+  file: string,
+  claims: readonly RowCells[],
+  log: Log,
+  unknownSaid: Map<string, ReadonlySet<string>>,
+): void {
+  const known = new Set<string>([
+    ...DEFINITION_FIELDS,
+    ...claims
+      .map((cells) => cells.fileKey?.split(".")[0])
+      .filter((key): key is string => key !== undefined),
+  ]);
+  const keys = Object.keys(raw).filter((key) => !known.has(key));
+  const previous = unknownSaid.get(file) ?? new Set<string>();
+  for (const key of keys) {
+    if (previous.has(key)) continue;
+    log.warn(`Cannot read ${key} of "${file}": unknown field, ignored`);
+  }
+  unknownSaid.set(file, new Set(keys));
+}
+
+function permissionsOf(value: unknown, where: string, log: Log): Permissions {
+  if (value === undefined || value === null) return DENY_ALL;
+  return permissionsIn(value, where, log);
+}
+
+function messagesOf(value: unknown): AgentNS.Message[] {
+  return Array.isArray(value) ? (value as AgentNS.Message[]) : [];
 }

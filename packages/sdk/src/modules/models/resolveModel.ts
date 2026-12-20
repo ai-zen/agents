@@ -1,10 +1,11 @@
+import { randomUUID } from "node:crypto";
+
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { type ConfigModel } from "../config/Config.js";
-import { newProviderSessionId } from "./clientInfo.js";
 import { HostError } from "../../link/hostError.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 import type { SettingsView } from "../settings/Settings.js";
@@ -262,4 +263,8 @@ function declarationOf(model: ConfigModel): ModelDeclaration {
       ? {}
       : { reasoningVisibility: model.reasoningVisibility }),
   };
+}
+
+function newProviderSessionId(): string {
+  return `az-${randomUUID()}`;
 }
