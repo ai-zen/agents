@@ -1,3 +1,4 @@
+import { describe } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { Sessions } from "../../modules/session/Sessions.js";
 
@@ -79,7 +80,3 @@ function noticeText(notice: McpTaskNotice): string {
   );
 }
 
-function describe(cause: unknown): string {
-  if (cause instanceof Error) return cause.message;
-  return String(cause);
-}

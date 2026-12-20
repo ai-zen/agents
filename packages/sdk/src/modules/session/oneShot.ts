@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 
-import { Agent, type AgentNS, type AgentHooks } from "@ai-zen/agents-core";
+import { Agent, type AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import { borrowedSchema, procedure, type HandlersOf } from "../../link/Procedures.js";

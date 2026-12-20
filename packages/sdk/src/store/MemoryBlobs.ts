@@ -15,7 +15,7 @@ export class MemoryBlobs implements Blobs {
     this.bytes.set(id, bytes);
   }
 
-  pathOf(id: string): string | undefined {
+  pathOf(_id: string): string | undefined {
     return undefined;
   }
 

@@ -1,7 +1,7 @@
 import AsyncQueue, { QueueInputPausedError } from "@ai-zen/async-queue";
 import EventBus from "@ai-zen/event-bus";
 import { AgentNS } from "./AgentNS.js";
-import type { ChatParams, ChatRequest, Model } from "./Model.js";
+import type { ChatRequest } from "./Model.js";
 import { AgentContext } from "./AgentContext.js";
 import type { UnknownToolContext } from "./AgentContext.js";
 import { AgentError } from "./AgentError.js";

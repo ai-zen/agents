@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { mergeProcedures } from "../link/Procedures.js";
-import { builtinProcedures } from "../link/tables.js";
+import { mergeBuiltinProcedures } from "../link/tables.js";
 import { HostApiMismatch, hostApiOf, type HostTransport } from "./hostApi.js";
 
 interface Call {
@@ -88,7 +87,7 @@ describe("按表派生的调用口", () => {
     const api = hostApiOf(new Recorder());
 
     const derived = api as unknown as Record<string, { readonly kind: string }>;
-    const table = mergeProcedures(builtinProcedures) as Record<
+    const table = mergeBuiltinProcedures() as Record<
       string,
       { readonly kind: string }
     >;

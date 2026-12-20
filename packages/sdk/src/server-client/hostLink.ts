@@ -1,3 +1,4 @@
+import { describe } from "../app/document.js";
 import type { HostPaths } from "../host/index.js";
 import { localToken } from "../modules/credential/local.js";
 import { readHostFile, type HostFileInfo } from "../server/HostFile.js";
@@ -250,6 +251,3 @@ function refreshed(
   }
 }
 
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}

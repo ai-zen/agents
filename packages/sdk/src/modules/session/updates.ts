@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AgentError, AgentNS, type Agent } from "@ai-zen/agents-core";
+import { AgentError, AgentNS } from "@ai-zen/agents-core";
 
 import { borrowedSchema } from "../../link/Procedures.js";
 import { formRequestSchema } from "../form/types.js";

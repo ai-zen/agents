@@ -1,6 +1,5 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { asRecord, textOf } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { RowCells } from "../../app/Rows.js";
 import { DENY_ALL, type Permissions, permissionsIn } from "./Permissions.js";
@@ -47,8 +46,4 @@ export function permissionsOf(value: unknown, where: string, log: Log): Permissi
 
 export function messagesOf(value: unknown): AgentNS.Message[] {
   return Array.isArray(value) ? (value as AgentNS.Message[]) : [];
-}
-
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

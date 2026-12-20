@@ -3,12 +3,7 @@ import type { Agent } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { reloadWorkspace, type WorkspaceReloadReport } from "../../modules/workspace/reload.js";
-import {
-  AUTO_REFRESH_CELL,
-  AUTO_REFRESH_TIERS,
-  autoRefreshSetting,
-  type AutoRefreshTier,
-} from "./cells.js";
+import { AUTO_REFRESH_CELL, autoRefreshSetting, type AutoRefreshTier } from "./cells.js";
 
 export { AUTO_REFRESH_TIERS } from "./cells.js";
 export type { AutoRefreshTier } from "./cells.js";

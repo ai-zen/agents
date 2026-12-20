@@ -46,7 +46,6 @@ export interface EnsureHostOptions {
 }
 
 export async function ensureHost(paths: HostPaths, options?: EnsureHostOptions): Promise<HostAt> {
-  const entry = options?.entry;
   const log = options?.log;
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) return { info: found };

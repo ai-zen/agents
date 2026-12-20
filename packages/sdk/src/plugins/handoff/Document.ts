@@ -14,7 +14,7 @@ import type { SessionRow } from "../../modules/session/records.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../link/hostError.js";
 import type { Store } from "../../store/Store.js";
-import { gatesOf, type SelfHandoffOutcome, type SelfHandoffWatch } from "./Gate.js";
+import { gatesOf, type SelfHandoffOutcome } from "./Gate.js";
 import {
   commitSwap,
   createResumeInstruction,

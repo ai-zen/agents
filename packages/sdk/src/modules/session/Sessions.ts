@@ -1,5 +1,5 @@
 import { AgentError, AgentNS, Message } from "@ai-zen/agents-core";
-import type { Model, Tool, ToolDeclaration } from "@ai-zen/agents-core";
+import type { Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { RowCells, RowCreationFacts } from "../../app/Rows.js";
@@ -17,7 +17,7 @@ import {
 import { describe, textOf } from "../../app/document.js";
 import { HostError } from "../../link/hostError.js";
 import { streamOf, type HostStream, type HostStreamEnd } from "../../link/stream.js";
-import type { Assembly, AssemblyRequest, Rejection } from "../workspace/Assembly.js";
+import type { AssemblyRequest, Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
 import { memoryMessage } from "./memory.js";
@@ -1116,12 +1116,11 @@ export class Sessions {
     const live = this.live.get(id);
     const session = live === undefined ? undefined : await this.liveIfAssembled(id, live);
 
-    const assets = this.referencedAssets(id, rows, session);
+    const assets = this.referencedAssets(rows, session);
     return { messages: rows.length, assets: assets.size };
   }
 
   private referencedAssets(
-    id: string,
     rows: readonly MessageRow[],
     session: Session | undefined,
   ): Set<string> {
@@ -1152,7 +1151,7 @@ export class Sessions {
             live,
             "its live agent cannot be killed before the rows go (the rows and both ledgers are deleted anyway)",
           );
-    const referenced = this.referencedAssets(id, rows, session);
+    const referenced = this.referencedAssets(rows, session);
     if (session !== undefined) session.kill();
     this.app.store.sessionInbox.clear(id);
     this.app.store.sessionMessages.deleteBySession(id);
@@ -1183,7 +1182,6 @@ export class Sessions {
       const live = this.live.get(session.id);
       const settled = live === undefined ? undefined : await this.liveIfAssembled(session.id, live);
       const referenced = this.referencedAssets(
-        session.id,
         this.app.store.sessionMessages.listBySession(session.id),
         settled,
       );

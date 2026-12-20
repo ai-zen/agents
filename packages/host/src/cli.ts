@@ -492,7 +492,7 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
     launcher: options.launcher,
     host: options.host,
     port: options.port,
-    relay: relay === undefined ? undefined : relayLinkOf(relay, paths),
+    relay: relay === undefined ? undefined : relayLinkOf(relay),
     requestExit: lifetime.requestExit,
     requestShutdown: lifetime.requestShutdown,
   });
@@ -506,7 +506,7 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
   return 0;
 }
 
-async function serve(options: ServeOptions, deps: HostCliDeps): Promise<number> {
+async function serve(options: ServeOptions): Promise<number> {
 
   relayDialOf(options, pathsFor(options.dataRoot));
   const ensured = await ensureApp(options.dataRoot, appFlagsOf(options));
@@ -531,7 +531,7 @@ function appFlagsOf(options: ServeOptions): string[] {
   return flags;
 }
 
-function relayLinkOf(relay: RelayTarget, paths: HostPaths): RelayDial {
+function relayLinkOf(relay: RelayTarget): RelayDial {
   return (accept, log) =>
     startRelayLink({
       url: relay.url,
@@ -594,7 +594,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
   try {
     const { command, options } = splitCommand(argv);
     if (command === "app") return await runApp(parseOptions(options, true), deps);
-    if (command === "serve") return await serve(parseOptions(options, true), deps);
+    if (command === "serve") return await serve(parseOptions(options, true));
     if (command === "stop") return await runStop(parseOptions(options, false).dataRoot);
     if (command === "acp") return await runAcpExit(parseOptions(options, false).dataRoot);
     if (command === "send") return await runSend(parseSendCommand(options));

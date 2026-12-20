@@ -12,7 +12,7 @@ import type { EndpointRow, ImageModelRow, ModelRow } from "../modules/models/rec
 import { noticeRowSchema, type NoticeRow } from "../modules/notice/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../modules/search/text.js";
 import { sessionRowSchema, type SessionRow } from "../modules/session/records.js";
-import { type SessionTools, sessionToolsSchema } from "../modules/session/tools.js";
+import { sessionToolsSchema } from "../modules/session/tools.js";
 import { workspaceRowSchema, type WorkspaceRow } from "../modules/workspace/records.js";
 import type { ArchivedDatabase } from "./archived.js";
 import type {

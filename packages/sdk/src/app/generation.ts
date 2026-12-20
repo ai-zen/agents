@@ -21,19 +21,6 @@ export function ownGenerationProblem(document: Record<string, unknown>, where: s
   );
 }
 
-export function sharedGenerationProblem(
-  document: Record<string, unknown>,
-  where: string,
-): string | null {
-  const value = document[GENERATION_FIELD];
-  if (value === undefined || value === DATA_GENERATION) return null;
-  return (
-    `「${where}」是另一代写的：它的 "${GENERATION_FIELD}" 是 ${shown(value)}，这一代是 ${DATA_GENERATION}。` +
-    `手写的文件没有那一格时按这一代读，但写明了别的代数就不猜 —— 把它挪走，或者把那一格改成 ` +
-    `${DATA_GENERATION} 再来。`
-  );
-}
-
 function shown(value: unknown): string {
   return JSON.stringify(value) ?? String(value);
 }

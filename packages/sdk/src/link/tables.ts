@@ -15,7 +15,13 @@ import { oneShotHandlers, oneShotProcedures } from "../modules/session/oneShot.j
 import { sessionHandlers, sessionProcedures } from "../modules/session/procedures.js";
 import { workspaceHandlers, workspaceProcedures } from "../modules/workspace/procedures.js";
 import { HostError } from "./hostError.js";
-import { procedure, type HandlersOf, type MergeTables } from "./Procedures.js";
+import {
+  mergeProcedures,
+  procedure,
+  type HandlersOf,
+  type MergeTables,
+  type ProcedureTable,
+} from "./Procedures.js";
 
 const rejectionSchema = z.union([
   z.object({ name: z.string(), why: z.literal("missing-domain"), domain: z.string() }),
@@ -60,10 +66,7 @@ export const hostProcedures = {
 
 // 过程名从内置表与已登记的表派生，别手抄清单。
 function procedureNames(app: App): string[] {
-  return [
-    ...builtinProcedures.flatMap((table) => Object.keys(table)),
-    ...app.routes.list().flatMap((table) => Object.keys(table)),
-  ];
+  return Object.keys(mergeBuiltinProcedures(app.routes.list()));
 }
 
 function lifecycleMissing(name: string): HostError {
@@ -114,6 +117,14 @@ export const builtinProcedures = [
 ] as const;
 
 export type BuiltinProcedures = MergeTables<typeof builtinProcedures>;
+
+export function isBuiltinProcedure(name: string): boolean {
+  return builtinProcedures.some((table) => Object.hasOwn(table, name));
+}
+
+export function mergeBuiltinProcedures(routes: readonly ProcedureTable[] = []): ProcedureTable {
+  return mergeProcedures([...builtinProcedures, ...routes]);
+}
 
 export function builtinHandlers(app: App): HandlersOf<BuiltinProcedures> {
   return {

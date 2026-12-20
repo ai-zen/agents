@@ -1,3 +1,4 @@
+import { describe as describeFailure } from "../../app/document.js";
 import type { App } from "../../app/App.js";
 import { clearVersionPin, readVersionPin, writeVersionPin } from "../../host/versionPin.js";
 import { HostError } from "../../link/hostError.js";
@@ -86,7 +87,3 @@ export async function registryHasVersion(
   }
 }
 
-function describeFailure(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}

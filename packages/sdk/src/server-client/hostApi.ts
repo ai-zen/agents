@@ -1,7 +1,6 @@
 import type { z } from "zod";
 
-import { builtinProcedures, type BuiltinProcedures } from "../link/tables.js";
-import { mergeProcedures } from "../link/Procedures.js";
+import { mergeBuiltinProcedures, type BuiltinProcedures } from "../link/tables.js";
 import type {
   CallerOf,
   CallersOf,
@@ -68,7 +67,7 @@ export function hostApiOf<Routes extends HostApiRoutes = readonly []>(
   routes?: Routes,
 ): HostApiOf<Routes> {
   const api: Record<string, CallerOf<Procedure>> = {};
-  for (const [name, spec] of Object.entries(mergeProcedures([...builtinProcedures, ...(routes ?? [])]))) {
+  for (const [name, spec] of Object.entries(mergeBuiltinProcedures(routes))) {
     api[name] = {
       kind: spec.kind,
       query: (input: unknown) => unary(transport, name, spec, "query", input),

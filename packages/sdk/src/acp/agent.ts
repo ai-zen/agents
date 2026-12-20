@@ -1,3 +1,4 @@
+import { describe } from "../app/document.js";
 import { resolve } from "node:path";
 
 import { stderrLog } from "../app/ports.js";
@@ -856,9 +857,6 @@ function sessionIdIn(value: unknown): string | undefined {
   return typeof sessionId === "string" && sessionId !== "" ? sessionId : undefined;
 }
 
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 
 function writeStderr(line: string): void {
   stderrLog.warn(line);

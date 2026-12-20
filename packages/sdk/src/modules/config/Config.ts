@@ -93,7 +93,7 @@ export class Config {
     this.models = models;
     this.endpoints = endpoints;
     this.imageModelsValue = imageModelRows
-      .map((item) => readImageModel(item, this.log))
+      .map((item) => readImageModel(item))
       .filter((model): model is ConfigImageModel => model !== undefined);
 
     this.reportUnknown(endpointRows, modelRows, imageModelRows);
@@ -172,7 +172,7 @@ function readModel(value: unknown, log: Log): ConfigModel | undefined {
   };
 }
 
-function readImageModel(value: unknown, log: Log): ConfigImageModel | undefined {
+function readImageModel(value: unknown): ConfigImageModel | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;

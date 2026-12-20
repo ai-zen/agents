@@ -23,10 +23,3 @@ export function addUsage(a: AgentNS.Usage, b: AgentNS.Usage): AgentNS.Usage {
   return sum;
 }
 
-export function sumUsage(messages: readonly AgentNS.Message[]): AgentNS.Usage {
-  let acc = { ...ZERO_USAGE };
-  for (const message of messages) {
-    if (message.usage) acc = addUsage(acc, message.usage);
-  }
-  return acc;
-}

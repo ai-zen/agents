@@ -1,3 +1,4 @@
+import { describe } from "../app/document.js";
 import {
   createTRPCClient,
   createWSClient,
@@ -362,6 +363,3 @@ function connected(socket: TRPCWebSocketClient, url: string): Promise<void> {
   });
 }
 
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}

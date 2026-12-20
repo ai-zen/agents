@@ -1,3 +1,4 @@
+import { describe } from "../../app/document.js";
 import {
   createApplicationInputHandler,
   createSessionPortFromClient,
@@ -180,7 +181,3 @@ export function taskPreferenceOf(
   return undefined;
 }
 
-function describe(cause: unknown): string {
-  if (cause instanceof Error) return cause.message;
-  return String(cause);
-}

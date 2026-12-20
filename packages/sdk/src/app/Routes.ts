@@ -1,4 +1,4 @@
-import { builtinProcedures } from "../link/tables.js";
+import { isBuiltinProcedure } from "../link/tables.js";
 import type { AnyHandler, HandlersOf, ProcedureTable } from "../link/Procedures.js";
 import type { RecordUndo } from "./scope.js";
 
@@ -12,7 +12,7 @@ export class Routes {
     const names = Object.keys(table);
     for (const name of names) {
       // 撞名与表-实现对不上都在登记这一刻抛，不等 listen 时 app.start() 已经跑完。
-      if (builtinProcedures.some((table) => Object.hasOwn(table, name))) {
+      if (isBuiltinProcedure(name)) {
         throw new Error(`过程重名：${name}（内置过程表上已经有这一条，插件登记的表不许顶掉它）`);
       }
       if (this.tables.some((one) => Object.hasOwn(one, name))) {
