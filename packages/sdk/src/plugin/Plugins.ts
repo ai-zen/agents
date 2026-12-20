@@ -126,7 +126,7 @@ export class Plugins {
       throw new HostError(
         "invalid-params",
         "config-unreadable",
-        `这一次一个字都没写：${stateProblemText(this.broken, this.app.translator.t)}`,
+        `这次写入一个字都没写：${stateProblemText(this.broken, this.app.translator.t)}`,
       );
     }
 

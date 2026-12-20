@@ -29,7 +29,7 @@ async function bench(fixture: "official-legacy-elicit-server.mjs"): Promise<{
     [NAME]: stdioServer(fixture, "mcp-tools"),
   });
   const [config] = await bed.mcp.config.servers(bed.cwd);
-  if (config === undefined) throw new Error("盘上那一条没有读出来");
+  if (config === undefined) throw new Error("盘上那条记录没有读出来");
   return { bed, config };
 }
 
@@ -124,7 +124,6 @@ describe("没连上的那几句", () => {
 
 describe("call_mcp_tool 真调一次", () => {
   it("声明的 description 里写了别名那一格：这台服务器的工具也能按 `mcp__<server>__<tool>` 直接调", () => {
-
     expect(new CallMcpTool({} as never, []).description).toContain("mcp__<server>__<tool>");
   });
 

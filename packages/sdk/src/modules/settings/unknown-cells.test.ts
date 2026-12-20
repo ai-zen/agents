@@ -81,7 +81,7 @@ describe("助手定义文件里的未知格：点名一次", () => {
       JSON.stringify({
         version: 2,
         id: "mine",
-        messages: [{ role: "system", content: "写下这一条的那一句" }],
+        messages: [{ role: "system", content: "写下这条定义的那句话" }],
         smokeNote: true,
       }),
       "utf8",

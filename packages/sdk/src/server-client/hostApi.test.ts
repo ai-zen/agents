@@ -239,7 +239,7 @@ describe("按表派生的调用口", () => {
     expect(failure).toBeInstanceOf(HostApiMismatch);
     expect((failure as HostApiMismatch).cell).toBe("verb");
     expect((failure as HostApiMismatch).message).toBe(
-      "「session.update」是一条订阅，不是查询：这一条要用 `subscribe` 叫，拿 `query` 叫只会被对端按「这条路没有这个动词」拒掉",
+      "「session.update」是一条订阅，不是查询：这个条目要用 `subscribe` 叫，拿 `query` 叫只会被对端按「这条路没有这个动词」拒掉",
     );
 
     const wrong = api["session.history"].mutate as unknown as (input: unknown) => Promise<unknown>;

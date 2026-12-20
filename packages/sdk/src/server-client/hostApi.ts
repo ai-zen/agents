@@ -176,7 +176,7 @@ function onlyVerb(name: string, entry: ControllerEntry, verb: ControllerEntry["k
   throw new HostApiMismatch(
     name,
     "verb",
-    `「${name}」是一条${SAID[entry.kind]}，不是${SAID[verb]}：这一条要用 \`${VERB[entry.kind]}\` 叫，拿 \`${VERB[verb]}\` 叫只会被对端按「这条路没有这个动词」拒掉`,
+    `「${name}」是一条${SAID[entry.kind]}，不是${SAID[verb]}：这个条目要用 \`${VERB[entry.kind]}\` 叫，拿 \`${VERB[verb]}\` 叫只会被对端按「这条路没有这个动词」拒掉`,
   );
 }
 

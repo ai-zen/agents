@@ -41,11 +41,7 @@ describe("JSONC 的读", () => {
 
   it("数组与嵌套对象都读得出来（写口的判定要整份读完才知道语法成不成立）", () => {
     const root = rootOf('{\n  "a": [1, 2, {"b": null}, ],\n  "c": { "d": true },\n}');
-    expect(memberOf(root, "a")?.value.elements.map((one) => one.value)).toEqual([
-      1,
-      2,
-      undefined,
-    ]);
+    expect(memberOf(root, "a")?.value.elements.map((one) => one.value)).toEqual([1, 2, undefined]);
     expect(memberOf(root, "c")?.value.members.map((member) => member.key)).toEqual(["d"]);
   });
 
@@ -66,10 +62,10 @@ describe("JSONC 的读", () => {
 describe("写回只动那一格", () => {
   const text = [
     "{",
-    "  // 上面这句注释跟着这一格",
+    "  // 上面这句注释跟着这个字段",
     '  "language": "zh",',
     "",
-    "  /* 这一格改完不该动 */",
+    "  /* 这个字段改完不该动 */",
     '  "autoTitle": false,',
     "}",
     "",
@@ -78,7 +74,7 @@ describe("写回只动那一格", () => {
   it("换一格的值：注释、空行、缩进、键序、尾逗号原样", () => {
     const root = rootOf(text);
     const member = memberOf(root, "autoTitle");
-    if (member === undefined) throw new Error("没找到那一格");
+    if (member === undefined) throw new Error("没找到那个字段");
     const next = withValueIn(text, member, true);
     expect(next).toBe(text.replace('"autoTitle": false', '"autoTitle": true'));
   });
@@ -90,10 +86,10 @@ describe("写回只动那一格", () => {
     expect(next).toBe(
       [
         "{",
-        "  // 上面这句注释跟着这一格",
+        "  // 上面这句注释跟着这个字段",
         '  "language": "zh",',
         "",
-        "  /* 这一格改完不该动 */",
+        "  /* 这个字段改完不该动 */",
         '  "autoTitle": false,',
         '  "maxToolOutput": 4096,',
         "}",
@@ -118,24 +114,36 @@ describe("写回只动那一格", () => {
   it("删一格：它独占一行就整行删掉，别的字节不动", () => {
     const root = rootOf(text);
     const member = memberOf(root, "language");
-    if (member === undefined) throw new Error("没找到那一格");
+    if (member === undefined) throw new Error("没找到那个字段");
     expect(withMemberRemoved(text, member)).toBe(
-      ["{", "  // 上面这句注释跟着这一格", "", "  /* 这一格改完不该动 */", '  "autoTitle": false,', "}", ""].join(
-        "\n",
-      ),
+      [
+        "{",
+        "  // 上面这句注释跟着这个字段",
+        "",
+        "  /* 这个字段改完不该动 */",
+        '  "autoTitle": false,',
+        "}",
+        "",
+      ].join("\n"),
     );
   });
 
   it("删最后一个成员：前一个的逗号留着当尾逗号（JSONC 认它），那一行不留空洞", () => {
     const root = rootOf(text);
     const member = memberOf(root, "autoTitle");
-    if (member === undefined) throw new Error("没找到那一格");
+    if (member === undefined) throw new Error("没找到那个字段");
     const next = withMemberRemoved(text, member);
     expect(rootOf(next).members.map((one) => one.key)).toEqual(["language"]);
     expect(next).toBe(
-      ["{", "  // 上面这句注释跟着这一格", '  "language": "zh",', "", "  /* 这一格改完不该动 */", "}", ""].join(
-        "\n",
-      ),
+      [
+        "{",
+        "  // 上面这句注释跟着这个字段",
+        '  "language": "zh",',
+        "",
+        "  /* 这个字段改完不该动 */",
+        "}",
+        "",
+      ].join("\n"),
     );
   });
 
@@ -143,11 +151,11 @@ describe("写回只动那一格", () => {
     const inline = '{ "a": 1, "b": 2, "c": 3 }\n';
     const root = rootOf(inline);
     const b = memberOf(root, "b");
-    if (b === undefined) throw new Error("没找到那一格");
+    if (b === undefined) throw new Error("没找到那个字段");
     expect(withMemberRemoved(inline, b)).toBe('{ "a": 1, "c": 3 }\n');
 
     const first = memberOf(root, "a");
-    if (first === undefined) throw new Error("没找到那一格");
+    if (first === undefined) throw new Error("没找到那个字段");
     expect(withMemberRemoved(inline, first)).toBe('{ "b": 2, "c": 3 }\n');
   });
 });

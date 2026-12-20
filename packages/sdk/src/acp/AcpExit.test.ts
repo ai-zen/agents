@@ -168,5 +168,5 @@ describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的
 
 async function firstFrame(frames: AsyncIterable<string>): Promise<string> {
   for await (const frame of frames) return frame;
-  throw new Error("这一条连接上一帧都没有就收场了");
+  throw new Error("这条连接上一帧都没有就收场了");
 }

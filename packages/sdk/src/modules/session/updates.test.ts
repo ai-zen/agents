@@ -189,7 +189,7 @@ describe("session.update 上那三档状态", () => {
 
     holding.holdNext = true;
     await api["session.push"].mutate({ sessionId, content: "第一句" });
-    await until(() => holding.calls >= 1 && statesOf(updates).includes("running"), "这一批开跑");
+    await until(() => holding.calls >= 1 && statesOf(updates).includes("running"), "这批消息开跑");
 
     await api["session.push"].mutate({ sessionId, content: "第二句" });
 
@@ -219,7 +219,7 @@ describe("session.update 上那三档状态", () => {
     const { api, sessionId } = await hostWithSession();
 
     await api["session.gates"].mutate({ sessionId, outputPaused: true });
-    await api["session.push"].mutate({ sessionId, content: "压着的那一句" });
+    await api["session.push"].mutate({ sessionId, content: "压着的那句话" });
 
     const { updates } = await watch(api, sessionId);
     await until(() => updates.length > 0, "the snapshot frame");

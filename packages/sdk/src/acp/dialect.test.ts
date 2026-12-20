@@ -75,7 +75,7 @@ describe("state_update 的 error 那一格过 ACP", () => {
         sessionUpdate: "state_update",
         state: "idle",
         stopReason: "error",
-        error: { code, message: "这一段没能跑完" },
+        error: { code, message: "这个会话没能跑完" },
       });
       expect(onAcp?.error?.code, `「${code}」没有落到 -32603`).toBe(-32603);
       expect(onAcp?.error?.data?.code).toBe(code);
@@ -261,7 +261,7 @@ function noticeRow(overrides: Record<string, unknown> = {}): Record<string, unkn
     level: "info",
     code: "guard-blocked",
     sessionId: "s1",
-    message: "这一句被挡下了",
+    message: "这句话被挡下了",
     durationMs: null,
     createdAt: 1,
     ...overrides,
@@ -271,7 +271,7 @@ function noticeRow(overrides: Record<string, unknown> = {}): Record<string, unkn
 function sessionRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     sessionId: "s1",
-    name: "读配置那一段",
+    name: "读配置那个会话",
     updatedAt: 1_700_000_000_000,
     alive: true,
     ...overrides,
@@ -297,13 +297,13 @@ describe("`_notice` 那一片过 ACP", () => {
   });
 
   it("`title` 就是我们那一句话，`code` 与那一行的 id 进 `_meta`，`description` 不带", async () => {
-    const folded = await fold(noticeRow({ code: "asset-too-large", message: "这一张太大了" }));
+    const folded = await fold(noticeRow({ code: "asset-too-large", message: "这张图太大了" }));
 
     expect(folded).toEqual([
       {
         sessionUpdate: "notice",
         severity: "info",
-        title: "这一张太大了",
+        title: "这张图太大了",
         _meta: { code: "asset-too-large", noticeId: "n1" },
       },
     ]);
@@ -337,7 +337,7 @@ describe("`_session` 那一片过 ACP", () => {
     expect(folded?.[0]).toMatchObject({ sessionUpdate: "_session", session: sessionRow() });
     expect(folded?.[1]).toEqual({
       sessionUpdate: "session_info_update",
-      title: "读配置那一段",
+      title: "读配置那个会话",
 
       updatedAt: "2023-11-14T22:13:20.000Z",
     });

@@ -15,10 +15,7 @@ import { isHandoffEntry } from "./Document.js";
 
 const WRITE_TOOL = new WriteTool();
 
-const WRITE_TOOLS = new Set<string>([
-  new EditTool().name,
-  new BatchEditTool().name,
-]);
+const WRITE_TOOLS = new Set<string>([new EditTool().name, new BatchEditTool().name]);
 
 export type SelfHandoffOutcome = "written" | "interrupted" | "gone" | "missing";
 
@@ -28,7 +25,6 @@ export interface SelfHandoffWatch {
 }
 
 export class HandoffGate implements AgentHooks {
-
   private handoffPath?: string;
 
   private conclude?: (outcome: SelfHandoffOutcome) => void;
@@ -38,7 +34,6 @@ export class HandoffGate implements AgentHooks {
   private carrying = false;
 
   arm(handoffPath: string, cwd: string): SelfHandoffWatch {
-
     this.handoffPath = resolveIn(cwd, handoffPath);
     this.carrying = false;
 
@@ -136,7 +131,6 @@ export class HandoffGate implements AgentHooks {
 }
 
 export interface HandoffGates {
-
   arm(sessionId: string, handoffPath: string, cwd: string): SelfHandoffWatch;
 
   disarm(sessionId: string): void;
@@ -146,8 +140,8 @@ export function gatesOf(app: object): HandoffGates {
   const cell = (app as { readonly handoff?: unknown }).handoff;
   if (cell === undefined) {
     throw new Error(
-      "根上没有 app.handoff：交接这一趟要的那一份门没挂上（交接这一模块没装？）。" +
-        "`Document` 只该由这一颗插件起的那几条路调用",
+      "根上没有 app.handoff：交接这次运行要的那道门没挂上（交接这一模块没装？）。" +
+        "`Document` 只该由这个插件起的那几条路调用",
     );
   }
   return cell as HandoffGates;

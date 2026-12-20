@@ -99,7 +99,6 @@ async function acpBlockOf(
   const record = section as { type?: unknown };
   switch (record.type) {
     case "text": {
-
       const text = (section as { text?: unknown }).text;
       return typeof text === "string"
         ? { type: "text", text }
@@ -116,7 +115,7 @@ async function imageBlockOf(section: unknown, bytesOf: AssetBytesOf): Promise<Ac
   const record = section as Record<string, unknown>;
   const assetId = record["assetId"];
   if (typeof assetId !== "string" || assetId === "") {
-    return { type: "text", text: assetNoteOf(record, "这一段上也没有可用的素材 id") };
+    return { type: "text", text: assetNoteOf(record, "这个内容块上也没有可用的素材 id") };
   }
   const bytes = await bytesOf(assetId);
   if (bytes === undefined) {

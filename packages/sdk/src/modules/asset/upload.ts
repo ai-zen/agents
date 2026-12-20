@@ -41,7 +41,7 @@ export async function uploadAsset(app: App, input: UploadAssetInput): Promise<As
     throw new HostError(
       "invalid-params",
       "asset-too-large",
-      `一张最多 ${MAX_ASSET_BYTES} 字节（4MB），这一张 ${bytes} 字节。超出上限就报错，不截断`,
+      `一张最多 ${MAX_ASSET_BYTES} 字节（4MB），这张图 ${bytes} 字节。超出上限就报错，不截断`,
       { max: MAX_ASSET_BYTES, bytes },
     );
   }

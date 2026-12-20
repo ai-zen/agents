@@ -104,7 +104,7 @@ function seedOf(deps: AppDeps): FactoryDocuments {
   for (const part of SEED_PARTS) {
     if (seed[part] === undefined || seed[part] === null) {
       throw new Error(
-        `AppDeps.seed.${part} 必给：出厂清单是三份文件一起交的（config / agent / mcp），这一格缺了`,
+        `AppDeps.seed.${part} 必给：出厂清单是三份文件一起交的（config / agent / mcp），这个字段缺了`,
       );
     }
   }
@@ -319,7 +319,7 @@ export class App {
     if (this.modules.has(name)) throw new Error(`模块重名：${name}`);
 
     if (name in this) {
-      throw new Error(`模块名「${name}」已经占着根上那一格：provide 不许顶掉它`);
+      throw new Error(`模块名「${name}」已经占着根上那个位置：provide 不许顶掉它`);
     }
     const value = factory(this);
     this.modules.set(name, value);

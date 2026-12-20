@@ -19,7 +19,6 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
     if (app.sessions.get(row.id) === undefined) continue;
 
     try {
-
       app.notices.push({
         level: "warning",
         code: DEFINITION_RELOADED_NOTICE_CODE,
@@ -58,11 +57,11 @@ function reloadNoticeText(document: Record<string, unknown> | undefined, t: Tran
   const name = document === undefined ? undefined : textOf(document.name);
   if (name === undefined || name === "") {
     return t(
-      "这条助手定义改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这一段的提示词不变。",
+      "这条助手定义改过了，这一段会话会按新定义重装：正在跑的那个回合会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这个会话的提示词不变。",
     );
   }
   return t(
-    "助手定义「{name}」改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这一段的提示词不变。",
+    "助手定义「{name}」改过了，这一段会话会按新定义重装：正在跑的那个回合会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这个会话的提示词不变。",
     { name },
   );
 }

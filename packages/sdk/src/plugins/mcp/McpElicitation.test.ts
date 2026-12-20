@@ -52,8 +52,12 @@ const ELICIT_CONFIG = {
   models: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
 };
 
-const opened: { readonly root: string; readonly app: App; readonly mcp: Mcp; readonly cwd: string }[] =
-  [];
+const opened: {
+  readonly root: string;
+  readonly app: App;
+  readonly mcp: Mcp;
+  readonly cwd: string;
+}[] = [];
 
 let idleModel: Model | undefined;
 
@@ -71,7 +75,6 @@ async function testbed(model?: Model): Promise<{
   readonly cwd: string;
   readonly paths: ReturnType<typeof pathsUnder>;
 }> {
-
   const used = model ?? (idleModel ??= new DeployOnceModel());
   MODEL_FAMILIES[ELICIT_FAMILY] = function () {
     return used;
@@ -140,7 +143,7 @@ async function connected(
     [NAME]: stdioServer("official-legacy-elicit-server.mjs", `mcp-elicit-${tag}`),
   });
   const [config] = await bed.mcp.config.servers(bed.cwd);
-  if (config === undefined) throw new Error("盘上那一条没有读出来");
+  if (config === undefined) throw new Error("盘上那条记录没有读出来");
   await bed.mcp.connections.connect(bed.cwd, config);
   return { app: bed.app, cwd: bed.cwd, paths: bed.paths };
 }
@@ -154,7 +157,7 @@ async function wokenSession(app: App, cwd: string): Promise<string> {
 
 function contentOf(text: string): unknown {
   const at = text.indexOf("content=");
-  if (at < 0) throw new Error(`服务器回的那句里没有内容：${text}`);
+  if (at < 0) throw new Error(`服务器回的那句话里没有内容：${text}`);
   return JSON.parse(text.slice(at + "content=".length));
 }
 
@@ -233,7 +236,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
     const run = await runOneShot(app, { cwd, agentId: "default", content: "deploy it" });
 
     const tool = run.messages.find((message) => message.role === "tool");
-    if (tool === undefined) throw new Error("这一趟没有工具结果：模型那一句没叫上 call_mcp_tool");
+    if (tool === undefined) throw new Error("这次运行没有工具结果：模型那句话没叫上 call_mcp_tool");
     expect(String(tool.content)).toBe("action=cancel");
 
     expect(forms).toEqual([]);

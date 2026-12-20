@@ -10,7 +10,12 @@ import { assetRowSchema } from "../modules/asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../modules/credential/records.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "../modules/models/records.js";
 import { noticeRowSchema, type NoticeRow } from "../modules/notice/records.js";
-import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../modules/search/text.js";
+import {
+  SNIPPET_LEAD,
+  SNIPPET_LENGTH,
+  TRIGRAM_MIN_LENGTH,
+  searchTextOf,
+} from "../modules/search/text.js";
 import { sessionRowSchema, type SessionRow } from "../modules/session/records.js";
 import { sessionToolsSchema } from "../modules/session/tools.js";
 import { workspaceRowSchema, type WorkspaceRow } from "../modules/workspace/records.js";
@@ -190,14 +195,12 @@ function userVersionOf(db: DatabaseSync): number {
 }
 
 type SchemaVersionReading =
-  | { readonly ok: true; readonly version: number }
-  | { readonly ok: false; readonly why: string };
+  { readonly ok: true; readonly version: number } | { readonly ok: false; readonly why: string };
 
 function schemaVersionOf(db: DatabaseSync): SchemaVersionReading {
   try {
     const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(SCHEMA_VERSION_KEY) as
-      | { value?: unknown }
-      | undefined;
+      { value?: unknown } | undefined;
     if (row === undefined) {
       return { ok: false, why: `meta 表里没有 ${SCHEMA_VERSION_KEY} 这一行` };
     }
@@ -233,9 +236,7 @@ function appendStoreLog(file: string, lines: readonly string[]): void {
     mkdirSync(dirname(target), { recursive: true });
     const at = new Date().toISOString();
     appendFileSync(target, lines.map((line) => `${at} ${line}\n`).join(""));
-  } catch {
-
-  }
+  } catch {}
 }
 
 function removeDatabaseFiles(file: string): void {
@@ -265,7 +266,10 @@ function archiveDatabase(file: string): string {
   return target;
 }
 
-function openSchema(file: string, log: Log): {
+function openSchema(
+  file: string,
+  log: Log,
+): {
   readonly db: DatabaseSync;
   readonly archived: ArchivedDatabase | undefined;
 } {
@@ -282,25 +286,22 @@ function openSchema(file: string, log: Log): {
   try {
     generation = userVersionOf(db);
   } catch (cause) {
-
     generation = undefined;
     ledger.push(`user_version 读不出：${describeCause(cause)}`);
   }
   ledger.push(`user_version=${String(generation)}（这一代要的是 ${String(DATA_GENERATION)}）`);
   if (generation !== undefined && generation !== 0 && generation !== DATA_GENERATION) {
-
     ledger.push(`拒开：user_version ${String(generation)} 不是这一代（不归档、不重建）`);
     db.close();
     appendStoreLog(file, ledger);
     throw new Error(
       `「${file}」里的库不是这一代的：它的 user_version 是 ${String(generation)}，这一代是 ${String(
         DATA_GENERATION,
-      )}。把它挑走（或把那一格改回 ${String(DATA_GENERATION)}）再来 —— 这一代不读它，也不替你换一份。`,
+      )}。把它挑走（或把那个字段改回 ${String(DATA_GENERATION)}）再来 —— 这一代不读它，也不替你换一份。`,
     );
   }
 
   if (!hadBytes) {
-
     ledger.push("盘上没有旧库（文件不在或 0 字节）：按这一版直接建");
     db.close();
     removeDatabaseFiles(file);
@@ -308,23 +309,19 @@ function openSchema(file: string, log: Log): {
   } else {
     const reading = schemaVersionOf(db);
     if (!reading.ok) {
-
       ledger.push(`schema_version 读不出（${reading.why}）——拒开：不归档、不重建`);
       db.close();
       appendStoreLog(file, ledger);
       throw new Error(
-        `「${file}」读不出库的形状版本：${reading.why}。这一份原样留着（不归档，也不建空库）` +
+        `「${file}」读不出库的形状版本：${reading.why}。这个文件原样留着（不归档，也不建空库）` +
           `—— 先确认它是哪来的，再决定怎么办。`,
       );
     }
     ledger.push(`schema_version=${reading.version}（这一版要的是 ${SCHEMA_VERSION}）`);
     if (reading.version !== SCHEMA_VERSION) {
-
       try {
         db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-      } catch {
-
-      }
+      } catch {}
       db.close();
       const kept = archiveDatabase(file);
       archived = { file, archived: kept };
@@ -361,10 +358,7 @@ export class SqliteStore implements Store {
 
   private inBatch = false;
 
-  constructor(
-    file: string,
-    log: Log = stderrLog,
-  ) {
+  constructor(file: string, log: Log = stderrLog) {
     const opened = openSchema(file, log);
     this.db = opened.db;
     this.archivedDatabase = opened.archived;
@@ -451,7 +445,6 @@ export class SqliteStore implements Store {
   };
 
   readonly sessionMessages: SessionMessagesStore = {
-
     upsert: (sessionId, message) => {
       const id = idOfPayload(message, "消息载荷", sessionId);
       this.db
@@ -515,7 +508,6 @@ export class SqliteStore implements Store {
   };
 
   readonly sessionInbox: SessionInboxStore = {
-
     insert: (sessionId, entry) => {
       const id = idOfPayload(entry, "待取件", sessionId);
       this.db
@@ -526,12 +518,15 @@ export class SqliteStore implements Store {
         )
         .run(id, sessionId, sessionId, JSON.stringify(entry));
     },
-    listBySession: (sessionId) => this.payloadsBySession<InboxEntry>("session_inbox", sessionId, -1),
+    listBySession: (sessionId) =>
+      this.payloadsBySession<InboxEntry>("session_inbox", sessionId, -1),
     delete: (id) => {
       this.db.prepare("DELETE FROM session_inbox WHERE id = ?").run(id);
     },
     clear: (sessionId) => {
-      const result = this.db.prepare("DELETE FROM session_inbox WHERE sessionId = ?").run(sessionId);
+      const result = this.db
+        .prepare("DELETE FROM session_inbox WHERE sessionId = ?")
+        .run(sessionId);
       return Number(result.changes);
     },
   };
@@ -599,7 +594,9 @@ export class SqliteStore implements Store {
         .run(row.id, JSON.stringify(row));
     },
     get: (id) => {
-      const value = jsonOfRow(this.db.prepare("SELECT payload FROM endpoints WHERE id = ?").get(id));
+      const value = jsonOfRow(
+        this.db.prepare("SELECT payload FROM endpoints WHERE id = ?").get(id),
+      );
       return value === undefined ? undefined : (value as EndpointRow);
     },
     list: () => this.plainRows<EndpointRow>("SELECT payload FROM endpoints ORDER BY rowid"),
@@ -637,8 +634,7 @@ export class SqliteStore implements Store {
       return value === undefined ? undefined : (value as ImageModelRow);
     },
     list: () => this.plainRows<ImageModelRow>("SELECT payload FROM image_models ORDER BY rowid"),
-    delete: (id) =>
-      this.db.prepare("DELETE FROM image_models WHERE id = ?").run(id).changes > 0,
+    delete: (id) => this.db.prepare("DELETE FROM image_models WHERE id = ?").run(id).changes > 0,
   };
 
   readonly search: SearchStore = {
@@ -728,7 +724,6 @@ export class SqliteStore implements Store {
         .run(row.id, JSON.stringify(row));
     },
     delete: (id) => {
-
       this.db.prepare("DELETE FROM asset_files WHERE assetId = ?").run(id);
       this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
     },
@@ -755,7 +750,7 @@ export class SqliteStore implements Store {
 
   batch<T>(work: () => T): T {
     if (this.inBatch) {
-      throw new Error("batch 不能嵌套：里面那一层回滚会把外面那一段也一起撤掉");
+      throw new Error("batch 不能嵌套：里面那一层回滚会把外面那一段事务也一起撤掉");
     }
     this.db.exec("BEGIN");
     this.inBatch = true;

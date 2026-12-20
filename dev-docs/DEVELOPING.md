@@ -24,7 +24,7 @@
 
 ```console
 $ pnpm -r build                                       # core → sdk → host → relay 都编得过
-$ pnpm test                                           # 根上那一份：先 build relay / sdk / host，再跑四包的用例
+$ pnpm test                                           # 根上那个脚本：先 build relay / sdk / host，再跑四包的用例
 $ pnpm --filter @ai-zen/agents-sdk test               # 只跑 sdk
 $ pnpm --filter @ai-zen/agents-sdk exec tsc --noEmit -p tsconfig.test.json
 ```

@@ -202,7 +202,7 @@ export class McpConnections {
         );
       }
       if (entry.manifest === undefined) {
-        throw new Error(`连上了 MCP 服务器「${server.id}」，但这一趟它没有交出清单`);
+        throw new Error(`连上了 MCP 服务器「${server.id}」，但这次建连它没有交出清单`);
       }
       return entry.manifest;
     } catch (cause) {
@@ -224,7 +224,9 @@ export class McpConnections {
     const results = await Promise.all(attempts);
     for (const failed of results) {
       if (failed === undefined) continue;
-      this.app.log.warn(`[mcp] "${failed.server.id}" in "${cwd}" did not connect: ${describe(failed.cause)}; skipped`);
+      this.app.log.warn(
+        `[mcp] "${failed.server.id}" in "${cwd}" did not connect: ${describe(failed.cause)}; skipped`,
+      );
     }
   }
 
@@ -275,9 +277,10 @@ export class McpConnections {
       await Promise.race([pending, timeout]);
     } catch (cause) {
       if (cause instanceof McpConnectTimeoutError) {
-
         await this.disconnectKey(entry.key).catch((cleanupCause: unknown) => {
-          this.app.log.warn(`[mcp] 清理超时的那条连接 "${entry.name}" 失败：${describe(cleanupCause)}`);
+          this.app.log.warn(
+            `[mcp] 清理超时的那条连接 "${entry.name}" 失败：${describe(cleanupCause)}`,
+          );
         });
       }
       throw cause;
@@ -309,7 +312,6 @@ export class McpConnections {
       try {
         const listed = await client.listTools();
         for (const tool of listed.tools ?? []) {
-
           const taskSupport = tool.execution?.taskSupport;
           tools.push({
             name: tool.name,
@@ -416,7 +418,7 @@ export class McpConnections {
     if (server.transport === "stdio") {
       if (server.command === undefined || server.command === "") {
         throw new Error(
-          `MCP 服务器「${server.id}」配成了 stdio，但没写 command：这一条连不上，往它的配置里补一格「command」`,
+          `MCP 服务器「${server.id}」配成了 stdio，但没写 command：这台服务器连不上，往它的配置里补一格「command」`,
         );
       }
       return new StdioClientTransport({
@@ -428,7 +430,7 @@ export class McpConnections {
 
     if (server.url === undefined || server.url === "") {
       throw new Error(
-        `MCP 服务器「${server.id}」配成了 ${server.transport}，但没写 url：这一条连不上，往它的配置里补一格「url」`,
+        `MCP 服务器「${server.id}」配成了 ${server.transport}，但没写 url：这台服务器连不上，往它的配置里补一格「url」`,
       );
     }
     const requestInit =

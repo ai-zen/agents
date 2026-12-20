@@ -29,7 +29,7 @@ async function connected(): Promise<{
     [NAME]: stdioServer("official-legacy-elicit-server.mjs", "mcp-tasks"),
   });
   const [config] = await bed.mcp.config.servers(bed.cwd);
-  if (config === undefined) throw new Error("盘上那一条没有读出来");
+  if (config === undefined) throw new Error("盘上那条记录没有读出来");
   await bed.mcp.connections.connect(bed.cwd, config);
   const client = bed.mcp.connections.clientOf(bed.cwd, NAME);
   if (client === undefined) throw new Error("连上了却没有 client");
@@ -77,7 +77,6 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
     const { client } = await connected();
     const first = new McpTaskBridge(client, NAME, quiet);
     try {
-
       expect(() => new McpTaskBridge(client, NAME, quiet)).toThrow(/already active/);
     } finally {
       await first.close();

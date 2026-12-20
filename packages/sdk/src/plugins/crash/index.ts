@@ -51,8 +51,9 @@ async function captured(
       app.clock,
     );
   } catch (cause) {
-
-    app.log.error(`Cannot write the crash dump of session "${sessionId}" under "${dir}": ${describe(cause)}`);
+    app.log.error(
+      `Cannot write the crash dump of session "${sessionId}" under "${dir}": ${describe(cause)}`,
+    );
     return;
   }
   announce(app, sessionId, file);
@@ -60,7 +61,6 @@ async function captured(
 
 function announce(app: App, sessionId: string, file: string): void {
   try {
-
     const current = app.sessions.row(sessionId);
     if (current === undefined) return;
 
@@ -76,13 +76,14 @@ function announce(app: App, sessionId: string, file: string): void {
       sessionId,
 
       durationMs: null,
-      message: t("这一段出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。", {
+      message: t("这个会话出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。", {
         path: file,
       }),
     });
   } catch (cause) {
-
-    app.log.error(`Cannot report the crash dump "${file}" of session "${sessionId}": ${describe(cause)}`);
+    app.log.error(
+      `Cannot report the crash dump "${file}" of session "${sessionId}": ${describe(cause)}`,
+    );
   }
 }
 
@@ -96,10 +97,7 @@ function errorCellsOf(event: AppEvent): CrashErrorCells {
   };
 }
 
-function liveErrorOf(
-  messages: readonly AgentNS.Message[],
-  event: AppEvent,
-): Error | undefined {
+function liveErrorOf(messages: readonly AgentNS.Message[], event: AppEvent): Error | undefined {
   const messageId = textOf(event.messageId);
   if (messageId === undefined) return undefined;
   const found = messages.find((message) => message.id === messageId)?.error;

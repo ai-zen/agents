@@ -101,7 +101,7 @@ async function bench(options?: {
   const row = bed.app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
   const opened = await bed.app.workspaces.open(workspace.id);
   const definition = bed.app.definitions.get("default");
-  if (definition === undefined) throw new Error("盘上那一条定义没有读出来");
+  if (definition === undefined) throw new Error("盘上那条定义没有读出来");
   const assembly = opened.assembly({
     model: MODEL,
     permissions: definition.permissions,

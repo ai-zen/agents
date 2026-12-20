@@ -108,7 +108,7 @@ export default function install(app) {
     type: "string",
     values: ["a", "b"],
     default: "a",
-    label: "用户插件登记的那一格",
+    label: "用户插件登记的那个字段",
   });
 }
 `;
@@ -257,7 +257,7 @@ export default function install(app) {
     globalThis.__halfwayHeard = true;
   });
   app.rows.claim("session", { key: "halfway", fold: () => ({}) });
-  app.settings.register({ key: "halfwayKey", type: "boolean", default: false, label: "不该留下的那一格" });
+  app.settings.register({ key: "halfwayKey", type: "boolean", default: false, label: "不该留下的那个字段" });
   app.sources.register(source);
   throw new Error("装到一半抛了");
 }
@@ -345,7 +345,7 @@ export default function install(app) {
     expect(failed("ring-a")?.reason).toContain("它要的「ring-b」没有装上");
     expect(failed("ring-b")?.reason).toContain("它要的「ring-a」没有装上");
     expect(failed("bad-route")?.reason).toBe(
-      "插件「bad-route」没有装：控制器名重了：session.history（内置控制器已经有这一条，插件登记的不许顶掉它）",
+      "插件「bad-route」没有装：控制器名重了：session.history（内置控制器已经有这个名字，插件登记的不许顶掉它）",
     );
     expect(failed("auto-refresh")?.reason).toContain("这一个 id 已经是出厂插件");
     expect(failed("bad-route")?.state).toBe("failed");

@@ -11,7 +11,14 @@ import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { pathsUnder, tempDir, testSeed, toolContext, until, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  toolContext,
+  until,
+  seedCatalog,
+} from "../../../test/bed.js";
 import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -23,7 +30,6 @@ import { peerSessions } from "./index.js";
 const REPLY = "下级把活干完了";
 
 const replying = {
-
   calls: 0,
 
   silent: false,
@@ -117,7 +123,10 @@ async function bench(withPeerTools = false): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
 
-    settings: { read: async () => JSON.stringify({ defaultModel: "replying" }), write: async () => {} },
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "replying" }),
+      write: async () => {},
+    },
     paths,
     seed: testSeed(),
     log: { warn: (line) => warns.push(line), error: () => undefined },
@@ -170,12 +179,7 @@ async function settle(): Promise<void> {
   await new Promise((done) => setTimeout(done, 200));
 }
 
-async function delegate(
-  app: App,
-  cwd: string,
-  parent: string,
-  label = "干活的",
-): Promise<string> {
+async function delegate(app: App, cwd: string, parent: string, label = "干活的"): Promise<string> {
   const tool = createPeerSessionTools(app.sessions).find((one) => one.name === CREATE_SESSION_TOOL);
   if (tool === undefined) throw new Error("`create_session` 没有造出来");
   const created = await tool.call(
@@ -264,7 +268,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
 
     const sent = await post(app, cwd, parent, other.id, "说句话");
     expect(sent).toMatchObject({ accepted: true, owned: false });
-    await until(() => answersOf(app, other.id).length === 1, "那一段答完一句");
+    await until(() => answersOf(app, other.id).length === 1, "那个会话答完一句");
     await settle();
 
     expect(arrivalsOf(app, parent)).toEqual([]);
@@ -294,7 +298,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     await app.sessions.delete(parent);
 
     const live = await app.sessions.wake(child);
-    live.push({ content: "上级已经不在了，这一句还答不答" });
+    live.push({ content: "上级已经不在了，这句话还答不答" });
     await until(() => answersOf(app, child).length === 2, "下级又答了一句");
 
     await until(
@@ -318,7 +322,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     expect(String(mine.hint)).toContain("its answer comes back to me on its own");
 
     const owner = app.sessions.create({ workspaceId, agentId: "default" });
-    app.sessions.patch(owner.id, { name: "开它的那段", nameSource: "user" });
+    app.sessions.patch(owner.id, { name: "开它的那个会话", nameSource: "user" });
     await app.sessions.wake(owner.id);
     const sibling = app.sessions.create({ workspaceId, agentId: "default", lineage: owner.id });
     app.sessions.patch(sibling.id, { name: "别人开的", nameSource: "user" });
@@ -328,7 +332,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     expect(theirs).toMatchObject({ accepted: true, owned: false });
     expect(String(theirs.hint)).toContain("nothing comes back to me on its own");
 
-    await until(() => arrivalsOf(app, owner.id).length === 1, "开它的那段收到它那一句");
+    await until(() => arrivalsOf(app, owner.id).length === 1, "开它的那个会话收到它那句回答");
     await settle();
     expect(saysAnswer(arrivalsOf(app, owner.id)[0], "别人开的")).toBe(true);
     expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "别人开的"))).toEqual([]);
@@ -359,7 +363,10 @@ describe("不限层：子会话也能开子会话", () => {
 
     const child = await delegate(app, cwd, parent, "子会话");
     await until(() => answersOf(app, child).length === 1, "子会话答完第一句");
-    await until(() => arrivalsOf(app, parent).some((row) => saysAnswer(row, "子会话")), "根收到子会话那一句");
+    await until(
+      () => arrivalsOf(app, parent).some((row) => saysAnswer(row, "子会话")),
+      "根收到子会话那句回答",
+    );
 
     const grandchild = await delegate(app, cwd, child, "孙会话");
 
@@ -371,7 +378,7 @@ describe("不限层：子会话也能开子会话", () => {
 
     await until(
       () => arrivalsOf(app, grandchild).some((row) => saysAnswer(row, "曾孙")),
-      "孙会话收到曾孙那一句",
+      "孙会话收到曾孙那句回答",
     );
 
     expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);

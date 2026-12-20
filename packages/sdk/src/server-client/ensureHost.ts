@@ -14,17 +14,7 @@ import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostF
 
 const SPAWN_LOG = "acp-spawn.log";
 
-export type HostLaunchStage =
-
-  | "resolving"
-
-  | "downloading"
-
-  | "installing"
-
-  | "starting"
-
-  | "connected";
+export type HostLaunchStage = "resolving" | "downloading" | "installing" | "starting" | "connected";
 
 export interface HostAt {
   readonly info: HostFileInfo;
@@ -33,7 +23,6 @@ export interface HostAt {
 }
 
 export interface EnsureHostOptions {
-
   readonly entry?: string;
 
   readonly range?: string;
@@ -59,14 +48,17 @@ export async function ensureHost(paths: HostPaths, options?: EnsureHostOptions):
   const second = await launchOnce(paths, options);
   if (second.kind === "ready") return second.at;
   throw new Error(
-    `起不来宿主：数据根「${paths.dataRoot}」上刚拉起的那一份又要换一版（退出码 ${String(UPGRADE_EXIT_CODE)}），` +
+    `起不来宿主：数据根「${paths.dataRoot}」上刚拉起的那个宿主又要换一版（退出码 ${String(UPGRADE_EXIT_CODE)}），` +
       `却没有留下「${paths.hostFile}」；它的输出在「${join(paths.logs, SPAWN_LOG)}」`,
   );
 }
 
 type LaunchOutcome = { readonly kind: "ready"; readonly at: HostAt } | { readonly kind: "upgrade" };
 
-async function launchOnce(paths: HostPaths, options: EnsureHostOptions = {}): Promise<LaunchOutcome> {
+async function launchOnce(
+  paths: HostPaths,
+  options: EnsureHostOptions = {},
+): Promise<LaunchOutcome> {
   const { entry, log, onStage, signal, range } = options;
 
   const stale = readHostFile(paths.hostFile)?.pid;
@@ -114,7 +106,6 @@ async function startHost(
 }
 
 export interface SpawnPlan {
-
   readonly command: string;
 
   readonly args: readonly string[];
@@ -166,7 +157,6 @@ function launchPlan(
   entry: string | undefined,
   range: string | undefined,
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
-
   const app = ["app", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
   const pin = readVersionPin(paths.versionPinFile);
   if (pin !== undefined && pin.version !== hostVersion()) {
@@ -221,7 +211,6 @@ async function waitForHostFile(
   };
   signal?.addEventListener("abort", onAbort, { once: true });
   const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
-
     if (code === UPGRADE_EXIT_CODE) {
       replacing = true;
       wakeup.fire();
@@ -232,21 +221,21 @@ async function waitForHostFile(
   child.once("exit", onExit);
   child.once("error", (cause) => stop(`它起不来：${cause.message}`));
 
-  if (child.exitCode !== null || child.signalCode !== null) onExit(child.exitCode, child.signalCode);
+  if (child.exitCode !== null || child.signalCode !== null)
+    onExit(child.exitCode, child.signalCode);
 
   try {
     for (;;) {
       if (cancelled) throw cancelledError(paths);
       const found = readHostFile(paths.hostFile);
       if (found !== undefined && found.pid !== stale) {
-
         onStage?.("starting");
         return found;
       }
       if (replacing) throw new UpgradeRequested();
       if (stopped !== undefined) {
         throw new Error(
-          `起不来宿主：数据根「${paths.dataRoot}」上那一份在写出「${paths.hostFile}」之前${stopped}；` +
+          `起不来宿主：数据根「${paths.dataRoot}」上的那个宿主在写出「${paths.hostFile}」之前${stopped}；` +
             `它的输出在「${join(paths.logs, SPAWN_LOG)}」`,
         );
       }
@@ -259,7 +248,7 @@ async function waitForHostFile(
 }
 
 function cancelledError(paths: HostPaths): Error {
-  return new Error(`已取消拉起宿主：数据根「${paths.dataRoot}」上的这一趟中止了，宿主没有起来`);
+  return new Error(`已取消拉起宿主：数据根「${paths.dataRoot}」上的这次拉起中止了，宿主没有起来`);
 }
 
 function kill(child: ChildProcess): void {
@@ -269,15 +258,11 @@ function kill(child: ChildProcess): void {
     try {
       process.kill(-pid, "SIGTERM");
       return;
-    } catch {
-
-    }
+    } catch {}
   }
   try {
     child.kill("SIGTERM");
-  } catch {
-
-  }
+  } catch {}
 }
 
 function createWakeup(): { next(): Promise<void>; fire(): void } {

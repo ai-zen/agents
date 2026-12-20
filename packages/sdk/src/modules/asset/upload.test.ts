@@ -213,7 +213,7 @@ async function send(
       app.store.sessionMessages
         .listBySession(row.id)
         .some((message) => message.role === "user" && typeof message.content !== "string"),
-    "那一句带着图的正文落进了库",
+    "那条带着图的正文落进了库",
   );
 
   const landed = app.store.sessionMessages.listBySession(row.id).find((m) => m.role === "user");

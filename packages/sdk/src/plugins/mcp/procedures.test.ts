@@ -40,7 +40,7 @@ interface Bench {
 async function bench(): Promise<Bench> {
   const bed = await testbed("agents-mcp-procedures-");
   beds.push(bed);
-  const row = bed.app.workspaces.ensure(bed.cwd, "这一段项目");
+  const row = bed.app.workspaces.ensure(bed.cwd, "这个项目");
   return {
     bed,
     workspaceId: row.id,
@@ -211,7 +211,7 @@ describe("config.mcp.delete", () => {
     await source.discover(bed.cwd);
 
     const [config] = await bed.mcp.config.servers(bed.cwd);
-    if (config === undefined) throw new Error("盘上那一条没有读出来");
+    if (config === undefined) throw new Error("盘上那条记录没有读出来");
     await new LoadMcpTool(bed.app, [config]).call(
       { server: NAME, include_manifest: false },
       toolContext({ cwd: bed.cwd }),

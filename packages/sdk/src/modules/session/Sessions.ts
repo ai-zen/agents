@@ -1039,7 +1039,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `会话「${id}」撤回不了：这一段没有在跑，先叫醒它`,
+        `会话「${id}」撤回不了：这个会话没有在跑，先叫醒它`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1076,7 +1076,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `会话「${id}」撤回不了：消息「${messageId}」是 ${target.role} 消息，撤回点只能是用户说的那一句`,
+        `会话「${id}」撤回不了：消息「${messageId}」是 ${target.role} 消息，撤回点只能是用户说的那句话`,
         { entity: "message", sessionId: id, messageId, field: "messageId" },
       );
     }
@@ -1189,7 +1189,7 @@ export class Sessions {
       throw new HostError(
         "not-found",
         "session-missing",
-        `认不出会话「${id}」：这一段没有在跑，先叫醒它`,
+        `认不出会话「${id}」：这个会话没有在跑，先叫醒它`,
         { entity: "session", sessionId: id },
       );
     }
@@ -1304,7 +1304,7 @@ export class Sessions {
       throw new HostError(
         "invalid-params",
         "input-invalid",
-        `消息投不进会话「${id}」：source 是一个空串，这一格要么不给，要么写一个非空的标签`,
+        `消息投不进会话「${id}」：source 是一个空串，这个字段要么不给，要么写一个非空的标签`,
         { entity: "session", sessionId: id, field: "source" },
       );
     }

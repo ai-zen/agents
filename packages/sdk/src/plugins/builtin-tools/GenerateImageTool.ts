@@ -2,7 +2,11 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { imageSectionOf } from "../../modules/asset/records.js";
 
-import { type ConfigEndpoint, type ConfigImageModel, endpointOf } from "../../modules/config/Config.js";
+import {
+  type ConfigEndpoint,
+  type ConfigImageModel,
+  endpointOf,
+} from "../../modules/config/Config.js";
 import { wireHeadersOf } from "../../modules/models/wireHeaders.js";
 import { describe } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
@@ -62,9 +66,8 @@ export class GenerateImageTool implements Tool {
 
     const images = this.deps.images;
     if (images === undefined) {
-
       throw new Error(
-        "generate_image: 这台宿主的装配没有过 `images` 那一筛（根上没有图片模型那一格）",
+        "generate_image: 这台宿主的装配没有过 `images` 那一筛（根上没有图片模型那个字段）",
       );
     }
     const imageModels = images.models;
@@ -73,8 +76,7 @@ export class GenerateImageTool implements Tool {
     }
 
     const wanted =
-      stringArg(args, "model") ??
-      this.deps.settings.scoped({ cwd: ctx.cwd }).defaultImageModel;
+      stringArg(args, "model") ?? this.deps.settings.scoped({ cwd: ctx.cwd }).defaultImageModel;
     const imageModel = images.pick(wanted);
     if (imageModel === undefined) {
       return `generate_image: image model "${wanted}" does not exist. Available image models: ${imageModels

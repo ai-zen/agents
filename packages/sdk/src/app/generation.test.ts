@@ -73,7 +73,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const written = await app.definitions.write("stamped", {
       id: "stamped",
       name: "Stamped",
-      messages: [{ role: "system", content: "写下这一条的那一句" }],
+      messages: [{ role: "system", content: "写下这条定义的那句话" }],
     });
     expect(written.version).toBe(2);
     const onDisk = JSON.parse(await readFile(join(paths.agentsDir, "stamped.json"), "utf-8")) as {

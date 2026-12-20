@@ -185,7 +185,7 @@ class Layer {
       throw new HostError(
         "invalid-params",
         "config-unreadable",
-        `这一次一个字都没写：${this.trouble}`,
+        `这次写入一个字都没写：${this.trouble}`,
       );
     }
 
@@ -377,7 +377,7 @@ export class Settings extends SettingsReads {
     throw new HostError(
       "invalid-params",
       "input-invalid",
-      `设置「${key}」收不下 ${shown(value)}：这一格${requirementOf(entry)}`,
+      `设置「${key}」收不下 ${shown(value)}：该字段${requirementOf(entry)}`,
       { entity: "setting", settingKey: key },
     );
   }
@@ -401,7 +401,7 @@ export class Settings extends SettingsReads {
   private entryOf(key: string): SettingEntry {
     const entry = this.entries.get(key);
     if (entry === undefined) {
-      throw new Error(`设置格「${key}」没有主人：要写的那一格要么有人登记，要么它不存在`);
+      throw new Error(`设置格「${key}」没有主人：要写的那个字段要么有人登记，要么它不存在`);
     }
     return entry;
   }

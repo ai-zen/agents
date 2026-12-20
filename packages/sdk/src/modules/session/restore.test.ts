@@ -18,7 +18,6 @@ const REPLY = "假答复";
 const TOOL_NAME = "exist";
 
 const holding = {
-
   holdNext: false,
 
   toolNext: false,
@@ -40,7 +39,10 @@ class HoldingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
     super();
   }
 
-  async *run(request: ChatRequest, init?: { signal?: AbortSignal; onopen?: () => void }): AsyncIterable<AgentNS.Delta> {
+  async *run(
+    request: ChatRequest,
+    init?: { signal?: AbortSignal; onopen?: () => void },
+  ): AsyncIterable<AgentNS.Delta> {
     init?.onopen?.();
     holding.calls += 1;
     holding.asked.push(
@@ -68,7 +70,7 @@ class HoldingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
 
       await new Promise<void>((resolve, reject) => {
         holding.release = resolve;
-        init?.signal?.addEventListener("abort", () => reject(new Error("这一趟被中止了")), {
+        init?.signal?.addEventListener("abort", () => reject(new Error("这次请求被中止了")), {
           once: true,
         });
       });
@@ -141,7 +143,10 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
 
-    settings: { read: async () => JSON.stringify({ defaultModel: "holding" }), write: async () => {} },
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "holding" }),
+      write: async () => {},
+    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
@@ -183,7 +188,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
   const workspace = app.workspaces.ensure(cwd);
   const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
 
-  app.sessions.patch(row.id, { name: "重启之后那句还要被答", nameSource: "user" });
+  app.sessions.patch(row.id, { name: "重启之后那句话还要被答", nameSource: "user" });
 
   app.pipelines.use("innerLoopStart", async (_input, next) => {
     if (gate.armed) {
@@ -211,8 +216,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
   }
   live.push({ content: "重启段第二句" });
   await (latePlaceholder
-    ?
-      until(() => gate.entered, "第二句那一批进到 innerLoopStart 那一档钩子")
+    ? until(() => gate.entered, "第二句那批消息进到 innerLoopStart 那一档钩子")
     : until(() => holding.calls === 2, "第二句那一轮请求到了模型那里"));
 
   const assistantsAtThirdPush = live.agent.messages.filter(
@@ -269,7 +273,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const { app, cwd } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
-    app.sessions.patch(row.id, { name: "工具结果那一格", nameSource: "user" });
+    app.sessions.patch(row.id, { name: "工具结果那个会话", nameSource: "user" });
 
     const held = { armed: false, entered: false, release: (): void => {} };
     app.pipelines.use("innerLoopStart", async (input, next) => {
@@ -287,7 +291,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const live = await app.sessions.wake(row.id);
     holding.toolNext = true;
     held.armed = true;
-    live.push({ content: "工具段那一句" });
+    live.push({ content: "工具段那句话" });
     await until(
       () => live.agent.messages.some((message) => message.role === "tool"),
       "工具结果落进历史",
@@ -295,7 +299,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     await until(() => held.entered, "工具之后那一趟请求进到 innerLoopStart 那一档钩子");
 
     const closing = app.sessions.closeAll();
-    await until(() => live.agent.isInboxInputPaused, "停机已经把这一段的输入闸关上（硬着陆了）");
+    await until(() => live.agent.isInboxInputPaused, "停机已经把这个会话的输入闸关上（硬着陆了）");
     held.release();
     await closing;
 
@@ -309,7 +313,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     await ended;
 
     expect(holding.roles.at(-1)?.at(-1)).toBe("tool");
-    expect(holding.asked.at(-1)).toEqual(["工具段那一句"]);
+    expect(holding.asked.at(-1)).toEqual(["工具段那句话"]);
     expect(textOf(rowsOf(app, row.id).at(-1))).toBe(REPLY);
 
     expect(rowsOf(app, row.id).filter((message) => message.role === "tool").length).toBe(1);
@@ -323,7 +327,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
     const live = await app.sessions.wake(row.id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "定稿段那一句" });
+    live.push({ content: "定稿段那句话" });
     await ended;
     expect(holding.calls).toBe(1);
     await app.sessions.closeAll();
@@ -346,17 +350,17 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
     app.sessions.patch(row.id, { name: "账按 id 清", nameSource: "user" });
 
-    app.store.sessionMessages.upsert(row.id, userRow("landed-1", "已经在历史里的那一句"));
+    app.store.sessionMessages.upsert(row.id, userRow("landed-1", "已经在历史里的那句话"));
     app.store.sessionInbox.insert(row.id, {
       id: "landed-1",
-      content: "已经在历史里的那一句",
+      content: "已经在历史里的那句话",
       createdAt: 1_700_000_000_000,
       priority: "high",
       source: { kind: "user" },
     });
     app.store.sessionInbox.insert(row.id, {
       id: "waiting-2",
-      content: "还在账上等的那一句",
+      content: "还在账上等的那句话",
       createdAt: 1_700_000_001_000,
       priority: "high",
       source: { kind: "user" },
@@ -366,11 +370,13 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
     await ended;
 
-    expect(holding.asked.at(-1)).toEqual(["已经在历史里的那一句", "还在账上等的那一句"]);
+    expect(holding.asked.at(-1)).toEqual(["已经在历史里的那句话", "还在账上等的那句话"]);
     expect(rowsOf(app, row.id).filter((message) => message.id === "landed-1").length).toBe(1);
     expect(live.agent.messages.filter((message) => message.id === "waiting-2").length).toBe(1);
 
-    expect(app.store.sessionInbox.listBySession(row.id).map((entry) => entry.id)).toEqual(["waiting-2"]);
+    expect(app.store.sessionInbox.listBySession(row.id).map((entry) => entry.id)).toEqual([
+      "waiting-2",
+    ]);
   }, 30_000);
 
   it("同一句话不会被落两遍：inbox 行与同 id 的消息行摆在一起，历史里只有一条", async () => {

@@ -623,7 +623,7 @@ function assertAssetCount(sessionId: string, content: AgentNS.MessageContent): v
   throw new HostError(
     "invalid-params",
     "asset-count-exceeded",
-    `消息投不进会话「${sessionId}」：一条消息最多带 ${MAX_ASSETS_PER_MESSAGE} 张图，这一条带了 ${count} 张`,
+    `消息投不进会话「${sessionId}」：一条消息最多带 ${MAX_ASSETS_PER_MESSAGE} 张图，这条消息带了 ${count} 张`,
     { entity: "session", sessionId, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },
   );
 }

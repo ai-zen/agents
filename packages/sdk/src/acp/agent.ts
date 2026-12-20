@@ -577,7 +577,7 @@ export class AcpAgent {
           return;
         }
         writeStderr(
-          `这一段的子会话「${childId}」没报成（父会话「${parentId}」）：${describe(cause)}`,
+          `这个会话的子会话「${childId}」没报成（父会话「${parentId}」）：${describe(cause)}`,
         );
       }
     });

@@ -108,7 +108,7 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
     expect(second[0]?.id).toBe(first[0]?.id);
 
     const [form] = second;
-    if (form === undefined) throw new Error("这一段上没有挂着表");
+    if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "summary" } });
     await until(() => begin.mock.calls.length > 0, "第二趟进交接态");
@@ -128,10 +128,10 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
     idle.onIdle(idleContext(sessionId));
     idle.onIdle(idleContext(sessionId));
     const [form] = await list({ sessionId }, ctx);
-    if (form === undefined) throw new Error("这一段上没有挂着表");
+    if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "self" } });
-    await until(() => app.notices.list(sessionId).length > 0, "这一趟的失败落到通知上");
+    await until(() => app.notices.list(sessionId).length > 0, "这次交接的失败落到通知上");
 
     await new Promise((done) => setTimeout(done, 0));
 
@@ -146,10 +146,10 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
 
     idle.onIdle(idleContext(sessionId));
     const [form] = await list({ sessionId }, ctx);
-    if (form === undefined) throw new Error("这一段上没有挂着表");
+    if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "no" } });
-    await until(() => hasDeclinedHandoff(app, sessionId), "「不交接」记进这一段的记忆格");
+    await until(() => hasDeclinedHandoff(app, sessionId), "「不交接」记进这个会话的记忆格");
 
     idle.onIdle(idleContext(sessionId));
     expect(await list({ sessionId }, ctx)).toEqual([]);

@@ -56,7 +56,7 @@ export function registerCoreSettings(settings: Settings, factory: FactoryConfigD
     type: "string",
     choices: "models",
     default: factory.defaultMigrationModel,
-    label: "迁移那一趟用哪一台模型",
+    label: "迁移时用哪一台模型",
   });
   settings.register({
     key: "defaultImageModel",

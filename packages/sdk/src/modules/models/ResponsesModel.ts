@@ -43,7 +43,6 @@ export class ResponsesModel extends EndpointModel {
 
   protected formatBody(request: ChatRequest, stream = true): unknown {
     return {
-
       model: this.wireName,
       ...this.formatParams(request.params),
       input: this.formatMessages(request.messages),
@@ -62,7 +61,7 @@ export class ResponsesModel extends EndpointModel {
     if (response?.error !== undefined && response.error !== null) {
       throw new AgentError(
         "request-failed",
-        `端点说这一次没成：${response.error.message ?? "服务方没有说为什么"}`,
+        `端点说这次调用没成：${response.error.message ?? "服务方没有说为什么"}`,
       );
     }
     const items = Array.isArray(response?.output) ? response.output : [];
@@ -110,7 +109,6 @@ export class ResponsesModel extends EndpointModel {
           break;
 
         case AgentNS.Role.Assistant: {
-
           if (message.modelId === this.id) {
             items.push(...(message.reasoning?.receipts ?? []));
           }
@@ -131,7 +129,6 @@ export class ResponsesModel extends EndpointModel {
         }
 
         case AgentNS.Role.Tool: {
-
           items.push({
             type: "function_call_output",
             call_id: message.tool_call_id,
@@ -141,7 +138,6 @@ export class ResponsesModel extends EndpointModel {
         }
 
         case AgentNS.Role.Function: {
-
           if (message.function_call === undefined) break;
           items.push({
             type: "function_call_output",
@@ -152,7 +148,6 @@ export class ResponsesModel extends EndpointModel {
         }
 
         default:
-
           break;
       }
     }
@@ -275,7 +270,7 @@ function readDelta(payload: string, slots: Map<number, number>): AgentNS.Delta |
 
     case "response.failed": {
       const message = event.response?.error?.message ?? "服务方没有说为什么";
-      throw new AgentError("stream-failed", `端点说这一次没成：${message}`);
+      throw new AgentError("stream-failed", `端点说这次调用没成：${message}`);
     }
 
     default:
@@ -284,7 +279,6 @@ function readDelta(payload: string, slots: Map<number, number>): AgentNS.Delta |
 }
 
 function slotOf(slots: Map<number, number>, outputIndex: number | undefined): number {
-
   const key = outputIndex ?? 0;
   const known = slots.get(key);
   if (known !== undefined) return known;

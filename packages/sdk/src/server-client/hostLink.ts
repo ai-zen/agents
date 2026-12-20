@@ -37,7 +37,6 @@ export interface HostLink {
 }
 
 export interface HostLinkOptions {
-
   readonly log?: (line: string) => void;
 
   readonly goneAfterMs?: number;
@@ -46,7 +45,6 @@ export interface HostLinkOptions {
 }
 
 export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Promise<HostLink> {
-
   const log = options?.log ?? ((): void => {});
 
   const goneAfterMs = options?.goneAfterMs;
@@ -77,7 +75,6 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
     if (redialing !== undefined) return;
     redialing = redial()
       .catch((cause: unknown) => {
-
         log(`re-discovering a host under ${paths.dataRoot} failed: ${describe(cause)}`);
       })
       .finally(() => {
@@ -92,7 +89,6 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
     try {
       next = await dialOnce(paths, log, goneAfterMs, now);
     } catch (cause) {
-
       log(
         `cannot find or start a host under ${paths.dataRoot}: ${describe(cause)}; ` +
           `kept the connection to ${fromUrl}, which reconnects on its own if a host listens there again`,
@@ -100,12 +96,10 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
       return;
     }
     if (closed) {
-
       await next.connection.close();
       return;
     }
     if (!from.gone) {
-
       log(`${fromUrl} came back while re-discovering, staying on it and dropping ${next.info.url}`);
 
       info = refreshed(paths, fromUrl, info, log);
@@ -129,7 +123,7 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
 
   async function usable(): Promise<HostConnection> {
     const closedError = (): Error =>
-      new Error(`连不到数据根「${paths.dataRoot}」上的宿主：这条链已经关了`);
+      new Error(`连不到数据根「${paths.dataRoot}」上的宿主：这条链路已经关了`);
     if (closed) throw closedError();
     if (redialing !== undefined) await redialing;
     if (closed) throw closedError();
@@ -181,7 +175,6 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
       goneOnlookers.clear();
       swapped.clear();
       await current.close();
-
     },
   };
 }
@@ -250,4 +243,3 @@ function refreshed(
     return held;
   }
 }
-

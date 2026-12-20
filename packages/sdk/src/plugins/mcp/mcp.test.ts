@@ -32,7 +32,7 @@ describe("mcp 这一模块", () => {
 
     await mcpSource(bed.app).discover(bed.cwd);
     const [config] = await bed.mcp.config.servers(bed.cwd);
-    if (config === undefined) throw new Error("盘上那一条没有读出来");
+    if (config === undefined) throw new Error("盘上那条记录没有读出来");
     await bed.mcp.connections.connect(bed.cwd, config);
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
     expect(pidsOf(tag)).toHaveLength(1);
@@ -101,7 +101,7 @@ describe("mcp 这一模块", () => {
     if (source === undefined) throw new Error("这一份台面的根上没有装上 mcp 那一条来源");
     await source.discover(bed.cwd);
     const [config] = await bed.mcp.config.servers(bed.cwd);
-    if (config === undefined) throw new Error("盘上那一条没有读出来");
+    if (config === undefined) throw new Error("盘上那条记录没有读出来");
     await bed.mcp.connections.connect(bed.cwd, config);
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
 

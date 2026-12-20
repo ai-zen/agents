@@ -129,7 +129,7 @@ describe("客户端那条路", () => {
   });
 
   it("宿主失败过线：分类、码与句子都是宿主那一份，客户端不重渲染", async () => {
-    const SENTENCE = "会话「s-1」不在：它可能刚被别处关掉，这一段此后收不到更新";
+    const SENTENCE = "会话「s-1」不在：它可能刚被别处关掉，该连接此后收不到更新";
     sound.answer = () => {
       throw new HostError("not-found", "session-missing", SENTENCE);
     };

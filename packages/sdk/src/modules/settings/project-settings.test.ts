@@ -81,7 +81,7 @@ async function rowsOf(app: App, workspaceId?: string): Promise<readonly SettingR
 
 function rowOf(rows: readonly SettingRowWithLayer[], key: string): SettingRowWithLayer {
   const row = rows.find((one) => one.key === key);
-  if (row === undefined) throw new Error(`表里没有「${key}」这一格`);
+  if (row === undefined) throw new Error(`表里没有「${key}」这个字段`);
   return row;
 }
 
@@ -206,7 +206,7 @@ describe("未知键：两个文件各点名一次", () => {
 describe("写口只碰目标那一层", () => {
   it('⑤ `settings.set{layer:"workspace"}` 只动项目那一份（数据根那一份逐字节不变），`null` 只从那一层删', async () => {
     const userText =
-      '{\n  // 数据根那一份：一个字都不该被这一次写入动到\n  "language": "zh",\n  "maxToolOutput": 4096,\n}\n';
+      '{\n  // 数据根那份配置：一个字都不该被这一次写入动到\n  "language": "zh",\n  "maxToolOutput": 4096,\n}\n';
     const bed = await bench(userText);
     const a = await addProject(bed.app, bed, "a");
     await writeProject(a.cwd, '{\n  "autoTitle": false\n}\n');
@@ -291,7 +291,7 @@ describe("真读口按项目那一份生效", () => {
       cwd: string,
     ): Promise<string> => {
       const tool = session.agent.tools.find((one) => one.name === "exec");
-      if (tool === undefined) throw new Error("这一段的装配里没有 exec 那一把工具");
+      if (tool === undefined) throw new Error("这个会话的装配里没有 exec 那个工具");
       const result = await tool.call(
         { command, timeout: 9_000 },
         toolContext({ cwd, sessionId: session.id }),
@@ -326,14 +326,14 @@ describe("语言按项目那一份说", () => {
     const sessionB = await wakeIn(b);
 
     await definitionController["config.agents.update"].call(
-      { agentId: "default", change: { name: "改过的那一条" } },
+      { agentId: "default", change: { name: "新名字" } },
       { app: bed.app },
     );
     const noticeOf = (sessionId: string): string =>
       bed.app.notices.list(sessionId).find((one) => one.code === DEFINITION_RELOADED_NOTICE_CODE)
         ?.message ?? "";
-    expect(noticeOf(sessionA.id)).toContain("助手定义「改过的那一条」改过了");
-    expect(noticeOf(sessionB.id)).toContain('The agent definition "改过的那一条" changed');
+    expect(noticeOf(sessionA.id)).toContain("助手定义「新名字」改过了");
+    expect(noticeOf(sessionB.id)).toContain('The agent definition "新名字" changed');
 
     const askIn = (sessionId: string): string =>
       bed.app.forms.askAwaitable({

@@ -231,7 +231,7 @@ describe("头部那几条提示词跟着历史走", () => {
     const sessionId = newSession();
     const live = await app.sessions.wake(sessionId);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "重启前那一句" });
+    live.push({ content: "重启前那句话" });
     await ended;
     const before = rowsOf(app, sessionId);
     expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
@@ -261,7 +261,7 @@ describe("头部那几条提示词跟着历史走", () => {
 
     fixture.requests = [];
     const next = new Promise<void>((done) => again.onTurnEnded(() => done()));
-    again.push({ content: "重启之后那一句" });
+    again.push({ content: "重启之后那句话" });
     await next;
     expect(fixture.requests[0]?.[0]).toEqual({ role: "system", content: PROMPT_V1 });
   }, 30_000);

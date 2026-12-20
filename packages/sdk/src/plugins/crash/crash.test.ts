@@ -34,7 +34,10 @@ class BrokenModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   }
 
   async *run(): AsyncIterable<AgentNS.Delta> {
-    throw new AgentError("request-failed", `连不上「${BROKEN_URL}/chat/completions」：fetch failed`);
+    throw new AgentError(
+      "request-failed",
+      `连不上「${BROKEN_URL}/chat/completions」：fetch failed`,
+    );
   }
 
   protected formatBody(): unknown {
@@ -88,7 +91,10 @@ async function testbed(): Promise<{
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
 
-    settings: { read: async () => JSON.stringify({ defaultModel: "broken" }), write: async () => {} },
+    settings: {
+      read: async () => JSON.stringify({ defaultModel: "broken" }),
+      write: async () => {},
+    },
     paths,
 
     seed: testSeed(),
@@ -128,7 +134,7 @@ describe("崩溃现场", () => {
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
 
-    app.sessions.patch(row.id, { name: "崩溃现场那一段", nameSource: "user" });
+    app.sessions.patch(row.id, { name: "崩溃现场那个会话", nameSource: "user" });
     const live = await app.sessions.wake(row.id);
 
     const firstEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));
@@ -143,11 +149,17 @@ describe("崩溃现场", () => {
       messages: { role: string; status?: string }[];
     };
     expect(captured.sessionId).toBe(row.id);
-    expect(captured.messages.some((message) => message.role === "assistant" && message.status === "error")).toBe(true);
+    expect(
+      captured.messages.some(
+        (message) => message.role === "assistant" && message.status === "error",
+      ),
+    ).toBe(true);
     expect(captured.error?.message).toContain("连不上");
 
     await until(
-      () => app.notices.list(row.id).filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE).length === 1,
+      () =>
+        app.notices.list(row.id).filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE)
+          .length === 1,
       "第一次失败之后推出一条 crash_dump 通知",
     );
 
@@ -159,11 +171,14 @@ describe("崩溃现场", () => {
     const newest = dumps.at(-1)!;
     expect(newest).not.toBe(firstDump);
     await until(
-      () => app.notices.list(row.id).some((notice) => notice.message.includes(join(crashDir, newest))),
+      () =>
+        app.notices.list(row.id).some((notice) => notice.message.includes(join(crashDir, newest))),
       "那条通知指着新的那一份现场",
     );
 
-    const notices = app.notices.list(row.id).filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE);
+    const notices = app.notices
+      .list(row.id)
+      .filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE);
 
     expect(notices).toHaveLength(1);
 

@@ -480,10 +480,10 @@ describe("转发那一串帧的先后", () => {
     });
 
     host.push(imageFrame("asset-7"));
-    host.push(chunkFrame("后面那一句"));
+    host.push(chunkFrame("后面那句话"));
 
     await until(
-      () => imageAt(wire.seen) >= 0 && chunkAt(wire.seen, "后面那一句") >= 0,
+      () => imageAt(wire.seen) >= 0 && chunkAt(wire.seen, "后面那句话") >= 0,
       "两帧都发出去",
     );
 
@@ -496,7 +496,7 @@ describe("转发那一串帧的先后", () => {
       },
     ]);
 
-    expect(imageAt(wire.seen)).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
+    expect(imageAt(wire.seen)).toBeLessThan(chunkAt(wire.seen, "后面那句话"));
 
     expect(host.asked).toEqual(["asset-7"]);
   });
@@ -508,9 +508,9 @@ describe("转发那一串帧的先后", () => {
     });
 
     host.push(imageFrame("asset-gone"));
-    host.push(chunkFrame("后面那一句"));
+    host.push(chunkFrame("后面那句话"));
 
-    await until(() => chunkAt(wire.seen, "后面那一句") >= 0, "链上后面那一帧到了");
+    await until(() => chunkAt(wire.seen, "后面那句话") >= 0, "链上后面那一帧到了");
 
     const at = messageAt(wire.seen);
     expect(at).toBeGreaterThanOrEqual(0);
@@ -519,7 +519,7 @@ describe("转发那一串帧的先后", () => {
     expect(blocks[0]?.text).toContain("asset-gone");
     expect(blocks[0]?.text).toContain("取不到");
 
-    expect(at).toBeLessThan(chunkAt(wire.seen, "后面那一句"));
+    expect(at).toBeLessThan(chunkAt(wire.seen, "后面那句话"));
 
     expect(recorded.some((line) => line.includes("cannot read the bytes"))).toBe(false);
   });
@@ -530,9 +530,9 @@ describe("转发那一串帧的先后", () => {
     });
 
     host.push(imageFrame("asset-7"));
-    host.push(chunkFrame("后面那一句"));
+    host.push(chunkFrame("后面那句话"));
 
-    await until(() => chunkAt(wire.seen, "后面那一句") >= 0, "链上后面那一帧到了");
+    await until(() => chunkAt(wire.seen, "后面那句话") >= 0, "链上后面那一帧到了");
 
     expect(recorded.some((line) => line.includes('cannot read the bytes of asset "asset-7"'))).toBe(
       true,
@@ -835,7 +835,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     const { wire, resumed } = await connect(async () => undefined, undefined, {
       replayFrom: { type: "start" },
       history: async () => {
-        throw new HostFailure("internal", "history-failed", "读不出这一段的历史", {});
+        throw new HostFailure("internal", "history-failed", "读不出这个会话的历史", {});
       },
     });
 
@@ -864,7 +864,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     });
 
     await started;
-    host.push(chunkFrame("实时那一句"));
+    host.push(chunkFrame("实时那句话"));
     open();
     await wire.until(
       (message) => ((message as { id?: unknown }).id === 2 ? message : undefined),
@@ -876,7 +876,7 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     );
     expect(completeAt).toBeGreaterThanOrEqual(0);
 
-    expect(chunkAt(wire.seen, "实时那一句")).toBeGreaterThan(completeAt);
+    expect(chunkAt(wire.seen, "实时那句话")).toBeGreaterThan(completeAt);
   });
 
   it("重放一条已经收尾的工具调用：pending 与收尾那一片都发得出去，收尾那一片带正文", async () => {
@@ -982,7 +982,7 @@ function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
       sessionUpdate: "_session",
       session: {
         sessionId: "s1",
-        name: "读配置那一段",
+        name: "读配置那个会话",
         updatedAt: 1_700_000_000_000,
         alive: true,
         ...overrides,
@@ -1150,15 +1150,15 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
 
     host.child(childView());
     host.push(chunkFrame("一"));
-    await until(() => chunkAt(wire.seen, "一") >= 0, "出现那一条到了");
+    await until(() => chunkAt(wire.seen, "一") >= 0, "出现那条消息到了");
 
     host.childChanged("s-child", { state: "idle" });
     host.push(chunkFrame("二"));
-    await until(() => chunkAt(wire.seen, "二") >= 0, "idle 那一条到了");
+    await until(() => chunkAt(wire.seen, "二") >= 0, "idle 那条消息到了");
 
     host.childRemoved("s-child");
     host.push(chunkFrame("三"));
-    await until(() => chunkAt(wire.seen, "三") >= 0, "删了那一条到了");
+    await until(() => chunkAt(wire.seen, "三") >= 0, "删了那条消息到了");
 
     const updates = updatesNamed(wire, "subagent_update");
     expect(updates.map((one) => one["sessionId"])).toEqual(["s-child", "s-child", "s-child"]);
@@ -1203,7 +1203,7 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
 
     host.child(childView());
     host.push(chunkFrame("一"));
-    await until(() => chunkAt(wire.seen, "一") >= 0, "出现那一条到了");
+    await until(() => chunkAt(wire.seen, "一") >= 0, "出现那条消息到了");
 
     host.childChanged("s-child", { updatedAt: 99 });
     host.push(chunkFrame("二"));
@@ -1242,7 +1242,7 @@ describe("D7 那两片标准变体在线上", () => {
     expect(updatesNamed(wire, "session_info_update")).toHaveLength(1);
     expect(updatesNamed(wire, "session_info_update")[0]).toEqual({
       sessionUpdate: "session_info_update",
-      title: "读配置那一段",
+      title: "读配置那个会话",
       updatedAt: "2023-11-14T22:13:20.000Z",
     });
   });
@@ -1521,7 +1521,7 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
 function configOptionsIn(message: unknown): Record<string, unknown>[] {
   const result = (message as { result?: { configOptions?: unknown } }).result;
   const table = result?.configOptions;
-  if (!Array.isArray(table)) throw new Error("这一份答复里没有 configOptions 那一格");
+  if (!Array.isArray(table)) throw new Error("这一份答复里没有 configOptions 那个字段");
   return table as Record<string, unknown>[];
 }
 

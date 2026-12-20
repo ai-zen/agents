@@ -25,7 +25,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 - **按需加载**：`skills`（`load_skill`）、MCP（`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / `get_mcp_task_result` / `cancel_mcp_task`）、平级会话（`create_session` / `post_message` / `read_session_status`）、用户工具（项目目录里的脚本）。
 - **权限** 按三个维度写 allow / deny：`tools` / `skills` / `mcps`。被拒的能力根本不会出现在模型看到的清单里。
 - **列出与可用性**：工具会按模型模态（视觉 / 出图）与会话形态（一次性会话摘掉需要后台回调的工具）过滤。
-- **工具清单的变更**：会话记住自己发出去的工具声明（`sentTools`），刷新工具时原地替换可派发的那一份，并把差额写成一条隐藏消息，不改请求前缀。
+- **工具清单的变更**：会话记住自己发出去的工具声明（`sentTools`），刷新工具时原地替换可派发的那份清单，并把差额写成一条隐藏消息，不改请求前缀。
 - **未知工具**：模型调用不存在的工具时走 `unknownTool` 管线；提示插件会回一句，并解析 `mcp__<server>__<method>` 别名。
 - **扫盘闸**：`exec` / `async_exec` / `spawn` 里扫全盘或递归扫 `node_modules` 的命令会被拒，并告诉模型怎么改（命令里写 `ALLOW_NODE_MODULES` 可放行）。
 - **输出上限**：一次工具输出超过 `maxToolOutput` 会被截断成警告加预览（`exec` 等把全文写到临时文件）。

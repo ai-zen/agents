@@ -24,7 +24,7 @@ const FACTS_B: SessionConfigFacts = { modelId: "model-b", thinkingLevel: null };
 function optionOf(options: readonly unknown[], configId: string): Record<string, unknown> {
   const found = options.find((one) => (one as Record<string, unknown>)["configId"] === configId) as
     Record<string, unknown> | undefined;
-  if (found === undefined) throw new Error(`这一张表里没有 "${configId}" 那一格`);
+  if (found === undefined) throw new Error(`这一张表里没有 "${configId}" 那个字段`);
   return found;
 }
 
@@ -38,7 +38,7 @@ function thrown(work: () => unknown): unknown {
   } catch (cause) {
     return cause;
   }
-  throw new Error("这一格本该抛，结果没有抛");
+  throw new Error("这个字段本该抛，结果没有抛");
 }
 
 describe("configOptionsOf：两个下拉", () => {

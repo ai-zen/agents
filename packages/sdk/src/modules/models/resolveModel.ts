@@ -54,7 +54,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     throw new HostError(
       "invalid-params",
       "agent-missing",
-      `这一段解析不出模型：数据根上没有 id 为「${agentId}」的助手定义`,
+      `这个会话解析不出模型：数据根上没有 id 为「${agentId}」的助手定义`,
       { entity: "agent", agentId },
     );
   }
@@ -80,7 +80,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   throw new HostError(
     "invalid-params",
     "model-missing",
-    `这一段解析不出模型：${missed.join("，")}，而配置里也没有 defaultModel`,
+    `这个会话解析不出模型：${missed.join("，")}，而配置里也没有 defaultModel`,
     { entity: "model" },
   );
 }

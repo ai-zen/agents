@@ -64,7 +64,6 @@ class ToolsModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   ): AsyncIterable<AgentNS.Delta> {
     init?.onopen?.();
     fixture.seen.push({
-
       tools: JSON.stringify(request.tools),
       messages: request.messages.map((message) => ({
         role: message.role,
@@ -317,7 +316,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     library = [tool("alpha")];
     const { app, paths, open } = await bench("sqlite");
     const { id, live } = await open();
-    await ask(live, "重启前那一句");
+    await ask(live, "重启前那句话");
     const before = fixture.seen[0]?.tools;
     const frozen = toolsRecordOf(library);
 
@@ -338,7 +337,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
       sent: frozen,
       told: toolsRecordOf(library),
     });
-    await ask(again, "重启之后那一句");
+    await ask(again, "重启之后那句话");
     expect(fixture.seen[0]?.tools).toBe(before);
     const note = fixture.seen[0]?.messages.at(-2);
     expect(note?.hidden).toBe(true);
@@ -423,7 +422,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     });
 
     fixture.callTool = "beta";
-    await ask(live, "调那把没了的");
+    await ask(live, "调那把不见了的工具");
     expect(unknown).toEqual([{ name: "beta", available: ["alpha"] }]);
 
     const toolRow = rowsOf(app, id)

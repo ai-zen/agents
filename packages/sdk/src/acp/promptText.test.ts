@@ -47,14 +47,14 @@ describe("整句全是文字：与收图之前逐字相同", () => {
     const { upload, asked } = uploader();
     const folded = await promptText(
       [
-        { type: "text", text: "看这个：" },
+        { type: "text", text: "看这里：" },
         { type: "text", text: "第一行" },
         { type: "resource_link", uri: "https://example.test/a.md", name: "a.md" },
         { type: "text", text: "完" },
       ],
       upload,
     );
-    expect(folded).toBe("看这个：第一行\na.md (https://example.test/a.md)\n完");
+    expect(folded).toBe("看这里：第一行\na.md (https://example.test/a.md)\n完");
 
     expect(asked).toEqual([]);
   });
@@ -76,13 +76,13 @@ describe("夹了图：交回一组内容段，段的次序照客户端给的次�
   it("文字加图：一段文字后面接那一段图片块", async () => {
     const { upload, asked } = uploader();
     const folded = await promptText(
-      [{ type: "text", text: "这张里有什么？" }, imageBlock()],
+      [{ type: "text", text: "这张图里有什么？" }, imageBlock()],
       upload,
     );
 
     expect(asked).toEqual([{ base64: "iVBORw0KGgo=", mime: "image/png" }]);
     expect(folded).toEqual([
-      { type: "text", text: "这张里有什么？" },
+      { type: "text", text: "这张图里有什么？" },
       { type: "image", assetId: "asset-1", mimeType: "image/png", width: 8, height: 6 },
     ]);
 
@@ -213,7 +213,8 @@ describe("图落不了域：这一条 prompt 就失败，不退回成「只发�
     const asked: string[] = [];
     const upload: UploadImage = async ({ base64 }) => {
       asked.push(base64);
-      if (asked.length === 2) throw new HostFailure("internal", "host-down", "宿主这一条没成", {});
+      if (asked.length === 2)
+        throw new HostFailure("internal", "host-down", "宿主这条查询没成", {});
       return { type: "image", assetId: "asset-1", mimeType: "image/png" };
     };
 

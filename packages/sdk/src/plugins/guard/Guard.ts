@@ -18,20 +18,17 @@ export interface ThresholdWrites {
 }
 
 interface Book {
-
   readonly body: string;
 
   reported?: { readonly used: number; readonly guard: number };
 }
 
 export class Guard {
-
   private readonly books = new Map<string, Book>();
 
   private readonly lines: ThresholdsDeps;
 
   constructor(private readonly app: GuardDeps) {
-
     this.lines = { definitions: app.definitions, rows: app.sessions };
   }
 
@@ -76,10 +73,12 @@ export class Guard {
 
   updateThresholds(sessionId: string, writes: ThresholdWrites): SessionWireRow {
     const row = this.app.sessions.patch(sessionId, {
-
       ext: {
         key: "handoff",
-        changes: { handoffThreshold: writes.handoffThreshold, guardThreshold: writes.guardThreshold },
+        changes: {
+          handoffThreshold: writes.handoffThreshold,
+          guardThreshold: writes.guardThreshold,
+        },
       },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);
@@ -113,7 +112,7 @@ function sessionIdOf(agent: Agent): string {
   const sessionId = agent.sessionId;
   if (sessionId === undefined) {
     throw new Error(
-      "防护线挂到了一颗不属于任何会话的执行体上：它没有 sessionId，判不了这一段的两条阈值（`app.pipelines.hooks()` 只该交给会话执行体）",
+      "防护线挂到了一颗不属于任何会话的执行体上：它没有 sessionId，判不了这个会话的两条阈值（`app.pipelines.hooks()` 只该交给会话执行体）",
     );
   }
   return sessionId;
@@ -123,7 +122,7 @@ function definitionOf(app: GuardDeps, sessionId: string): string {
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
     throw new Error(
-      `判会话「${sessionId}」的防护线时读不到它的行：这一段没有可判的定义，两条阈值折不出来`,
+      `判会话「${sessionId}」的防护线时读不到它的行：这个会话没有可判的定义，两条阈值折不出来`,
     );
   }
   return row.agentId;

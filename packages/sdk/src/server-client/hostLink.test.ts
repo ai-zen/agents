@@ -82,9 +82,7 @@ async function stopHost(pid: number): Promise<void> {
   } catch {
     try {
       process.kill(pid, "SIGKILL");
-    } catch {
-
-    }
+    } catch {}
     await waitFor(
       () => (!isProcessAlive(pid) ? true : undefined),
       `宿主 ${String(pid)} 被 SIGKILL 收掉`,
@@ -98,7 +96,6 @@ async function stopStrays(dir: string): Promise<void> {
   try {
     listed = execFileSync("pgrep", ["-f", "--", `--ai-zen-dir ${dir}`], { encoding: "utf8" });
   } catch {
-
     return;
   }
   const pids = listed
@@ -325,7 +322,7 @@ describe("linkHost：判死、接回来、此刻那一台", () => {
       const next = await waitFor(() => swapped.at(0), "接回来那一台", 30_000);
       one.pids.push(next.pid);
       process.kill(next.pid, "SIGKILL");
-      await until(() => reads > 1, "换上的那一条断的那一刻又读了一次", 20_000);
+      await until(() => reads > 1, "换上的那条连接断的那一刻又读了一次", 20_000);
     });
     expect(reads).toBe(2);
   }, 60_000);

@@ -33,7 +33,11 @@ function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError): HostError 
   if (cause instanceof HostError) return cause;
 
   if (error.code === "NOT_FOUND") {
-    return new HostError("not-found", "procedure-missing", `控制器里没有这一条：${shape.message}`);
+    return new HostError(
+      "not-found",
+      "procedure-missing",
+      `控制器里没有这个名字：${shape.message}`,
+    );
   }
   if (error.code === "BAD_REQUEST") {
     return new HostError(
@@ -166,7 +170,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const serve = app.serve;
   if (serve === undefined) {
     throw new Error(
-      "起不了服务：这颗根上没有 serve 那一格（`AppDeps.serve`）。装配方交 ws 那一台（`wsServe()`）或自己那份",
+      "起不了服务：这个根上没有 serve 那个字段（`AppDeps.serve`）。装配方交 ws 那一份实现（`wsServe()`），或者自己写一份",
     );
   }
   const serving = await serve.listen({

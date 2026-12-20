@@ -224,7 +224,6 @@ describe("McpConfig 写回一层", () => {
     const onDisk = await readJson(file);
     expect(onDisk["otherKey"]).toBe(1);
     expect(onDisk["mcpServers"]).toEqual({
-
       keep: { command: "keep-cmd" },
 
       mine: { command: "node", custom: 7, url: "https://new.example/mcp", type: "http" },
@@ -296,7 +295,7 @@ describe("McpConfig 写回一层", () => {
       command: "node",
     });
     expect(saved.ok).toBe(false);
-    if (saved.ok) throw new Error("读不出来的那一份不该写进去");
+    if (saved.ok) throw new Error("读不出来的那份文件不该写进去");
     expect(saved.reason).toBe("unreadable");
     expect(saved.path).toBe(file);
 

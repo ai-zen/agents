@@ -27,7 +27,7 @@ function plain(content: AgentNS.MessageContent | undefined): string {
 
 const PATH_LINE = /^- Handoff document absolute path: (.+)$/m;
 
-const BODY = "# Handoff Document\n\n## 🎬 交接点\n\n这一趟把自交接这一条路走完。\n";
+const BODY = "# Handoff Document\n\n## 🎬 交接点\n\n自交接这一条路已经走完了。\n";
 
 let writes = 0;
 
@@ -163,11 +163,11 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
 
     await startDocument(app, { sessionId, mode: "self", kind: "document", minHandoffBytes: 1 });
 
-    await until(() => app.sessions.isHandingOff(sessionId), "这一段进交接态");
+    await until(() => app.sessions.isHandingOff(sessionId), "这个会话进交接态");
 
     await until(
       () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_DOCUMENT_NOTICE_CODE),
-      "这一趟的结局落到通知上",
+      "这次交接的结局落到通知上",
       30_000,
     );
 

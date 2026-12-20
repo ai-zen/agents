@@ -11,10 +11,10 @@ export class Controllers {
     for (const name of Object.keys(controller)) {
       // 撞名在登记这一刻抛，不等 listen 时 app.start() 已经跑完。
       if (builtinControllerNames.has(name)) {
-        throw new Error(`控制器名重了：${name}（内置控制器已经有这一条，插件登记的不许顶掉它）`);
+        throw new Error(`控制器名重了：${name}（内置控制器已经有这个名字，插件登记的不许顶掉它）`);
       }
       if (this.controllers.some((one) => Object.hasOwn(one, name))) {
-        throw new Error(`控制器名重了：${name}（已经有别的一颗插件登记过这一条）`);
+        throw new Error(`控制器名重了：${name}（已经有别的插件登记过这个名字）`);
       }
     }
     this.controllers.push(controller);

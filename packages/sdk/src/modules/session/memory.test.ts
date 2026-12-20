@@ -23,7 +23,6 @@ const NOTE_SOURCE = { kind: "system", label: "记忆" };
 const MAX_CHARS = 4096;
 
 const fixture = {
-
   requests: [] as { role: string; content: string }[][],
 
   call: undefined as { name: string; args: Record<string, unknown> } | undefined,
@@ -220,7 +219,9 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     expect(note?.source).toEqual(NOTE_SOURCE);
     expect(textOf(note)).toContain(paths.memoryFile);
     expect(textOf(note)).toContain("You can edit that file at any time");
-    expect(textOf(note)).toContain("create more .md files next to it and reference them from that file");
+    expect(textOf(note)).toContain(
+      "create more .md files next to it and reference them from that file",
+    );
     expect(textOf(note)).toContain("用户叫老王，做语音识别。");
 
     const live = await app.sessions.wake(sessionId);
@@ -289,7 +290,7 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
 
   it("⑤ child / one-shot 两条路都没有那一条", async () => {
     const { app, paths, cwd, newSession, writeMemory } = await bench();
-    await writeMemory("只有人开的会话看得到这一份");
+    await writeMemory("只有人开的会话看得到这份记忆");
     const parent = newSession();
     await app.sessions.wake(parent);
 
@@ -333,12 +334,15 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
 
   it("⑧ 两段真实会话：第一段用 write 把一样东西写进 memory.md，新开一段读得到", async () => {
     const { app, paths, newSession, writeMemory } = await bench();
-    await writeMemory("起初没有这一条");
+    await writeMemory("起初没有这条记录");
 
     const first = newSession();
     const live = await app.sessions.wake(first);
 
-    fixture.call = { name: "write", args: { path: paths.memoryFile, content: "用户偏好：回答用中文" } };
+    fixture.call = {
+      name: "write",
+      args: { path: paths.memoryFile, content: "用户偏好：回答用中文" },
+    };
     live.push({ content: "记一件事" });
     await idleAgain(app, first);
     expect(await readFile(paths.memoryFile, "utf-8")).toContain("用户偏好：回答用中文");

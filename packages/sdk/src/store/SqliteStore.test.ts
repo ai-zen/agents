@@ -10,7 +10,7 @@ import { SqliteStore } from "./SqliteStore.js";
 const WORKSPACE = {
   id: "ws-one",
   cwd: "/tmp/store-archive-project",
-  name: "这一段的项目",
+  name: "这一段会话的项目",
   createdAt: 1_700_000_000_000,
 };
 
@@ -89,7 +89,6 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
 
     const store = new SqliteStore(file);
     try {
-
       expect(store.archivedDatabase).toBeDefined();
       expect(store.archivedDatabase?.file).toBe(file);
       expect(store.archivedDatabase?.archived).toContain(".bak-");
@@ -108,9 +107,10 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     try {
       expect(
         Number(
-          (db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
-            | { value?: unknown }
-            | undefined)?.value,
+          (
+            db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+              { value?: unknown } | undefined
+          )?.value,
         ),
       ).toBe(999);
       expect(db.prepare("SELECT COUNT(*) AS n FROM sessions").get()?.n).toBe(1);

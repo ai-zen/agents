@@ -37,7 +37,7 @@ async function writeAgent(
     JSON.stringify({
       version: 2,
       id,
-      messages: [{ role: "system", content: "写下这一条的那一句" }],
+      messages: [{ role: "system", content: "写下这条定义的那句话" }],
       ...extra,
     }),
     "utf8",
@@ -77,7 +77,7 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
   it("写盘那一判跟着认领方走：装了才要求，一颗都不装就写进去", async () => {
     const document = {
       id: "fresh",
-      messages: [{ role: "system", content: "写下这一条的那一句" }],
+      messages: [{ role: "system", content: "写下这条定义的那句话" }],
     };
 
     const bare = (await appWith()).app;

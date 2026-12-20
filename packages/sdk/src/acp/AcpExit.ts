@@ -57,7 +57,7 @@ export class AcpExit {
       throw new HostError(
         "not-found",
         "acp-connection-missing",
-        `这台 App 上没有叫「${connectionId}」的 ACP 连接：那一条已经收场，或者 acp.attach 还没挂上来`,
+        `这台 App 上没有叫「${connectionId}」的 ACP 连接：那条连接已经收场，或者 acp.attach 还没挂上来`,
       );
     }
     remote.deliver(frame);

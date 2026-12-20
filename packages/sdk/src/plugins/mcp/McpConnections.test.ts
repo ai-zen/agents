@@ -35,7 +35,7 @@ async function bench(fixture: McpFixture, tag: string): Promise<McpTestbed> {
 
 async function configOf(bed: McpTestbed): Promise<McpConnectable> {
   const [config] = await bed.mcp.config.servers(bed.cwd);
-  if (config === undefined) throw new Error("盘上那一条没有读出来");
+  if (config === undefined) throw new Error("盘上那条记录没有读出来");
   return config;
 }
 
@@ -117,11 +117,13 @@ describe("McpConnections 连一台真服务器", () => {
     expect(
       await rejectionOf(bed.mcp.connections.connect(bed.cwd, { id: "half", transport: "stdio" })),
     ).toBe(
-      "MCP 服务器「half」配成了 stdio，但没写 command：这一条连不上，往它的配置里补一格「command」",
+      "MCP 服务器「half」配成了 stdio，但没写 command：这台服务器连不上，往它的配置里补一格「command」",
     );
     expect(
       await rejectionOf(bed.mcp.connections.connect(bed.cwd, { id: "httpy", transport: "http" })),
-    ).toBe("MCP 服务器「httpy」配成了 http，但没写 url：这一条连不上，往它的配置里补一格「url」");
+    ).toBe(
+      "MCP 服务器「httpy」配成了 http，但没写 url：这台服务器连不上，往它的配置里补一格「url」",
+    );
 
     expect(bed.mcp.connections.state(bed.cwd, "half")).toBe("error");
     expect(bed.mcp.connections.state(bed.cwd, "httpy")).toBe("error");

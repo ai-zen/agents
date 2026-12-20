@@ -41,7 +41,7 @@ console.log(messages.at(-1)?.content);
 
 分量在两处。`lifetime: "one-shot"` 说这个 Agent 办完这一件事就没了；`runOnce()` 只有这种 Agent
 才有，它负责把 Agent 关掉，再把消息交回来。调用里的 `priority: "low"` 意思是「等循环准备取新的
-一批时再取」（写 `"high"` 才能插进正在跑的那一批），`source` 说的是这话是谁说的：`{ kind:
+一批时再取」（写 `"high"` 才能插进正在跑的那一批消息），`source` 说的是这话是谁说的：`{ kind:
 "user" }` 是人说的，`{ kind: "agent", label }` 与 `{ kind: "system", label }` 分别是另一个 Agent
 与宿主、定时器、外部系统。
 
@@ -85,7 +85,7 @@ start() → outer loop
 的局部状态，「现在走到第几层」就变得答不出来。一批之内，一次响应要的工具并行执行，结果消息按调用
 顺序写进 `messages`，不是按完成顺序。
 
-已经取出来的那一批算已经开始。`pauseOutput()` 从下一批生效，不把它收回：它可能已经落了消息，工具
+已经取出来的那批消息算已经开始。`pauseOutput()` 从下一批生效，不把它收回：它可能已经落了消息，工具
 也可能跑了一半。
 
 ### 活着与在干活是两个问题
@@ -127,25 +127,25 @@ start() → outer loop
 
 | 处         | 成员                         | 说的是                                      | 谁改它                                                             | 事件                               |
 | ---------- | ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------- |
-| 对外那一格 | `state: "working" \| "idle"` | 手上有没有活                                | 只有循环的位置                                                     | `state:working` / `state:idle`     |
+| 对外那个字段 | `state: "working" \| "idle"` | 手上有没有活                                | 只有循环的位置                                                     | `state:working` / `state:idle`     |
 | 输出开关   | `isOutputPaused`             | 还取不取走（`true` = 从下一批起不取）       | `pauseOutput()` / `resumeOutput()`                                 | `output:paused` / `output:resumed` |
 | 输入开关   | `isInputPaused`              | 还接不接 `send()`（`true` = `send()` 被拒） | `pauseInput()` / `resumeInput()`；`stop()` / `kill()` 是它的生产者 | `input:paused` / `input:resumed`   |
 
 一句话把两道开关分开：输入开关拦 `send()`，输出开关拦取走。输入开关关着的时候 `send()` 抛 `closed`，而队列与
-手上那一批一件不动；输出开关翻上之后不取走，`send()` 照收、InboxEntry 留在队列里。两道开关都不参与 `state`，所以
-「不取走期间到的那批跑完了」与「输出仍然不取走」是两个事实，都报得出来。
+手上那批消息一件不动；输出开关翻上之后不取走，`send()` 照收、InboxEntry 留在队列里。两道开关都不参与 `state`，所以
+「不取走期间到的那批消息跑完了」与「输出仍然不取走」是两个事实，都报得出来。
 
-`state` 只由循环的位置决定，别的什么都不参与：取到一批 → `working`；这批跑完且队列真空 → `idle`。
+`state` 只由循环的位置决定，别的什么都不参与：取到一批 → `working`；这批消息跑完且队列真空 → `idle`。
 
 `stop()` 与 `kill()` 自己把输入开关关上，此后它不再打开：队列已经宣告不会有新 InboxEntry 了，这时候放一条
 进去，等于把它交给一个没人取的队列。
 
-- `pauseOutput()` 从下一批生效：手上那一批跑完。
+- `pauseOutput()` 从下一批生效：手上那批消息跑完。
 - `abort()` 中止在途的活（请求与工具）并报 `aborted`；Agent 不死，只是输出开关翻上了。死是 `kill()`
   的事。
 - 每道开关各有自己的一对事件，当前值从活对象上现读（`agent.isOutputPaused` / `agent.isInputPaused`），
   不放在事件载荷里。
-- 没有「出错」这一格：错误是消息上的一个事实，读它的 `status` / `error`。也没有「死」这一格：死就是
+- 没有「出错」这个状态：错误是消息上的一个事实，读它的 `status` / `error`。也没有「死」这个状态：死就是
   没有 Agent 这个对象。
 
 ### 一次性与常驻是两种不同的本事
@@ -232,7 +232,7 @@ interface InboxKey {
 能拒的钩子有四个，它们 fail-closed —— 会把活放进来的坏开关不叫开关。其余钩子 fail-open，当作没说过话。
 两种都报 `failed`；抛错的插件不能留下一个看着还活着、其实什么都不干的 Agent。
 
-`onOuterLoopStart` 不能拒：这批已经从队列里取出来了，拒了它就没主。关于一批的判决属于 `send()` 之前。
+`onOuterLoopStart` 不能拒：这批消息已经从队列里取出来了，拒了它就没主。关于一批的判决属于 `send()` 之前。
 
 ## 细节
 
@@ -278,7 +278,7 @@ interface InboxKey {
 | 事件                                                 | 发生了什么                                    | 载荷                                                            |
 | ---------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
 | `started` / `stopped` / `killed`                     | 起来了 / 排空之后死了 / 被杀                  | —                                                               |
-| `state:working` / `state:idle`                       | 对外那一格到了这个值                          | `from`                                                          |
+| `state:working` / `state:idle`                       | 对外那个字段到了这个值                          | `from`                                                          |
 | `output:paused` / `output:resumed`                   | 从下一批起不取走了 / 又开始取走               | —（现读 `agent.isOutputPaused`）                                |
 | `input:paused` / `input:resumed`                     | `send()` 关了 / 又开了                        | —（现读 `agent.isInputPaused`）                                 |
 | `aborted`                                            | 有人按了停                                    | —（有没有东西被中止，读消息的 `status`）                        |
@@ -290,7 +290,7 @@ interface InboxKey {
 | `turnStarted` / `turnFinished`                       | 一次请求与它引发的工具开始了 / 结束了         | assistant 占位消息，两边是同一个实例                            |
 | `toolStarted` / `toolFinished`                       | 一个工具开始了 / 结束了                       | 工具调用 / 结果消息                                             |
 | `subAgentStarted` / `subAgentFinished`               | 一次委派开始了 / 结束了                       | subagent 与工具调用                                             |
-| `denied`                                             | 钩子拒了，这一次根本没有跑                    | `hook`、`reason`、结构化的 `detail`                             |
+| `denied`                                             | 钩子拒了，这次调用根本没有跑                    | `hook`、`reason`、结构化的 `detail`                             |
 | `failed`                                             | 跑了，失败了                                  | 一个 `AgentError`，有的话还有那条消息                           |
 | `observerFailed`                                     | 某个订阅者抛了                                | 事件名与错误                                                    |
 
@@ -310,7 +310,7 @@ interface InboxKey {
 | `onStart` / `onStop` / `onKill`       | 不能          | 寿命的两端                                         |
 | `onOutputPaused` / `onOutputResumed`  | 不能          | 输出开关翻了                                       |
 | `onAbort`                             | 不能          | 有人按了停（开关本来就翻着也照发）                 |
-| `onIdle`                              | 不能          | 对外那一格变成 `idle`                              |
+| `onIdle`                              | 不能          | 对外那个字段变成 `idle`                              |
 | `onOuterLoopStart` / `onOuterLoopEnd` | 不能          | 一批开始了 / 结束了                                |
 | `onInnerLoopStart`                    | 能            | assistant 占位消息还不存在的时候；也允许改写请求体 |
 | `onInnerLoopEnd`                      | 不能          | 那次请求结束了                                     |

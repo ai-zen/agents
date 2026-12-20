@@ -73,12 +73,12 @@ export function installProblemText(id: string, problem: InstallProblem, t: Trans
         { id, entry: problem.entry },
       );
     case "id-is-factory":
-      return t("插件「{id}」没有装：这一个 id 已经是出厂插件，用户目录里那一颗不顶替它", { id });
+      return t("插件「{id}」没有装：这一个 id 已经是出厂插件，用户目录里那个插件不顶替它", { id });
     case "install-threw":
       return t("插件「{id}」没有装：{why}", { id, why: problem.why });
     case "requires-missing":
       return t(
-        "插件「{id}」没有装：它要的「{needs}」没有装上（这一层没有这一颗、它被停用了，或者它自己也没装上）",
+        "插件「{id}」没有装：它要的「{needs}」没有装上（这一层没有这个插件、它被停用了，或者它自己也没装上）",
         { id, needs: problem.needs },
       );
   }
@@ -91,7 +91,6 @@ export function stateProblemText(problem: StateProblem, t: Translator): string {
     case "state-not-json":
       return t("「{file}」不是一份 JSON：{why}", { file: problem.file, why: problem.why });
     case "state-wrong-shape":
-
       return t(`「{file}」的形状不对：要的是 { "disabled": ["id", …] }`, { file: problem.file });
   }
 }

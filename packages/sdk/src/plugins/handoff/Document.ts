@@ -306,7 +306,7 @@ async function writeBySelf(
     throw new HostError(
       "unsupported",
       "handoff-no-write-tool",
-      `这一段写不了交接文档：它手上没有 ${WRITE_TOOL.name} 这把工具，文档没有落到盘上的路子。没有换一个执行者接着写 —— 要的是那份单独的摘要，就明确地要它。`,
+      `这个会话写不了交接文档：它手上没有 ${WRITE_TOOL.name} 这把工具，文档没有落到盘上的路子。没有换一个执行者接着写 —— 要的是那份单独的摘要，就明确地要它。`,
       { entity: "session", sessionId: request.sessionId, reason: "no-write-tool" },
     );
   }
@@ -315,7 +315,7 @@ async function writeBySelf(
     throw new HostError(
       "busy",
       "handoff-output-paused",
-      `这一段写不了交接文档：取走那一道闸关着，它此刻不接新活，投进去的指令只会排在队里。没有换一个执行者接着写。`,
+      `这个会话写不了交接文档：取走那一道闸关着，它此刻不接新活，投进去的指令只会排在队里。没有换一个执行者接着写。`,
       { entity: "session", sessionId: request.sessionId, reason: "output-paused" },
     );
   }
@@ -353,7 +353,7 @@ async function writeBySelf(
 
     if (outcome === "gone") {
       throw new HandoffGoneError(
-        `这一段已经不在了：交接回合里它被关闭或硬杀了，没有地方再写这份文档（${handoffPath} 上没有产出）`,
+        `这个会话已经不在了：交接回合里它被关闭或硬杀了，没有地方再写这份文档（${handoffPath} 上没有产出）`,
       );
     }
 
@@ -395,7 +395,7 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
     throw new HostError(
       "not-found",
       "session-missing",
-      `写不了会话「${sessionId}」的交接文档：这一段没有在跑，先叫醒它`,
+      `写不了会话「${sessionId}」的交接文档：这个会话没有在跑，先叫醒它`,
       { entity: "session", sessionId, reason: "no-agent" },
     );
   }
@@ -620,8 +620,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         durationMs: null,
         message:
           reason === undefined
-            ? t("交接已取消：这一段没有产出文档")
-            : t("交接已取消：这一段没有产出文档（{reason}）", { reason }),
+            ? t("交接已取消：这个会话没有产出文档")
+            : t("交接已取消：这个会话没有产出文档（{reason}）", { reason }),
       });
       return;
     }

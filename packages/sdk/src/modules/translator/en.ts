@@ -1,11 +1,10 @@
 export const en: Record<string, string> = {
-
-  "这一次请求没有发出去：输入用了 {used} tokens，超过了防护阈值 {guard}。换模型、把这一段交接出去或者清掉历史之后可以接着试。":
+  "这一次请求没有发出去：输入用了 {used} tokens，超过了防护阈值 {guard}。换模型、把这个会话交接出去或者清掉历史之后可以接着试。":
     "This request was not sent: the input used {used} tokens, above the guard threshold of {guard}. Switch the model, hand this session off, or clear the history, then try again.",
 
-  "助手定义「{name}」改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这一段的提示词不变。":
+  "助手定义「{name}」改过了，这一段会话会按新定义重装：正在跑的那个回合会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这个会话的提示词不变。":
     'The agent definition "{name}" changed and this session is reloaded with it: the running round is interrupted, the queued messages are still there and run after the reload. The new prompt applies to sessions created afterwards; the prompt of this session stays as it is.',
-  "这条助手定义改过了，这一段会话会按新定义重装：正在跑的那一轮会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这一段的提示词不变。":
+  "这条助手定义改过了，这一段会话会按新定义重装：正在跑的那个回合会中断，排着队的那几句话还在，重装完接着跑。新的提示词只对之后新开的会话生效，这个会话的提示词不变。":
     "This agent definition changed and this session is reloaded with it: the running round is interrupted, the queued messages are still there and run after the reload. The new prompt applies to sessions created afterwards; the prompt of this session stays as it is.",
 
   "库格式升级了：「{file}」里的旧库已留档在「{archived}」，新库是空的（旧的历史没有搬过来）":
@@ -19,8 +18,9 @@ export const en: Record<string, string> = {
   "交接文档已写到 {path}": "The handoff document is at {path}",
   "交接文档已写到 {path}；记忆已换手，旧记忆成为存档会话 {sessionId}":
     "The handoff document is at {path}; the memory was swapped and the old one is now the archived session {sessionId}",
-  "交接已取消：这一段没有产出文档": "The handoff was cancelled: this session produced no document",
-  "交接已取消：这一段没有产出文档（{reason}）":
+  "交接已取消：这个会话没有产出文档":
+    "The handoff was cancelled: this session produced no document",
+  "交接已取消：这个会话没有产出文档（{reason}）":
     "The handoff was cancelled: this session produced no document ({reason})",
   "交接失败：{reason}": "Handoff failed: {reason}",
 
@@ -36,8 +36,8 @@ export const en: Record<string, string> = {
   "表单 {formId} 的答案不合这张表：{reason}":
     'The answer to form "{formId}" does not fit the form: {reason}',
 
-  "这一段出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。":
-    'This session failed; the capture is at {path}: it holds the messages at the moment of the failure and the error.',
+  "这个会话出错了，现场写在了 {path}：里面是出错那一刻的消息与那一条错误。":
+    "This session failed; the capture is at {path}: it holds the messages at the moment of the failure and the error.",
 
   "插件「{id}」没有装：清单不是一份 JSON 对象":
     'Plugin "{id}" was not installed: its manifest is not a JSON object',
@@ -61,10 +61,10 @@ export const en: Record<string, string> = {
     'Plugin "{id}" was not installed: the entry "{entry}" could not be loaded: {why}',
   "插件「{id}」没有装：「{entry}」的默认导出不是同步的 install(app) 函数（也不是带 install 函数的对象）":
     'Plugin "{id}" was not installed: "{entry}" does not default-export a synchronous install(app) function (nor an object carrying an install function)',
-  "插件「{id}」没有装：这一个 id 已经是出厂插件，用户目录里那一颗不顶替它":
+  "插件「{id}」没有装：这一个 id 已经是出厂插件，用户目录里那个插件不顶替它":
     'Plugin "{id}" was not installed: that id is already a factory plugin, so the one in the user directory is not put in its place',
   "插件「{id}」没有装：{why}": 'Plugin "{id}" was not installed: {why}',
-  "插件「{id}」没有装：它要的「{needs}」没有装上（这一层没有这一颗、它被停用了，或者它自己也没装上）":
+  "插件「{id}」没有装：它要的「{needs}」没有装上（这一层没有这个插件、它被停用了，或者它自己也没装上）":
     'Plugin "{id}" was not installed: the "{needs}" it requires is not installed (this layer has no such plugin, it is disabled, or it failed too)',
   "读不出「{file}」：{why}": 'Cannot read "{file}": {why}',
   "「{file}」不是一份 JSON：{why}": '"{file}" is not JSON: {why}',
