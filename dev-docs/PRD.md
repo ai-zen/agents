@@ -1,45 +1,64 @@
-# PRD（索引）
+# PRD
 
-产品需求的唯一来源。本文件只是目录：正文按主题分册，一册一件事。
+AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里管会话、项目、消息与素材，通过一条 WebSocket（tRPC）给终端和桌面客户端提供服务，也能用 ACP 接进编辑器。Agent 的行为由 `@ai-zen/agents-core` 提供，业务全部在 `@ai-zen/agents-sdk`，命令行与产品装配在 `@ai-zen/agents-host`。技术结构见 [`TRD.md`](TRD.md)。
 
-**读法**：先读 [`prd/00-frame.md`](prd/00-frame.md)（需求来源、九条硬规矩、命名）。它是全书的地基，别跳过。
-其余各册按需要读：改哪一块，读哪一册。
+## 会话
 
-## 前三卷：需求的出处
+- **一段会话**有 id、名字、所属项目（工作目录，可空）、模型、助手定义、血缘（由哪段会话创建，可空）与状态。
+- **排队区（inbox）** 收所有投进来的消息：用户输入、别的会话递来的话、后台任务回来的结果、交接后的提示。条目带优先级：`high` 在当前批的工具调用之间就会被取走，`low` 等当前批跑完。
+- **状态** 只有三格：`working`（有一批在手上）、`pending`（没在跑，队列里有东西）、`idle`（空）。另外两个独立的开关是输入闸（关了拒收新条目）与输出闸（关了不再取件）。
+- **中止、停止、杀死**：`abort` 掐掉在途请求与工具并关输出闸（还能继续）；`stop` 排空队列后结束；`kill` 立即结束并作废队列。
+- **复盘**：下一次请求前修复历史里半截的 assistant 消息与没配对的工具结果。被打断的正文留不留（`keep` / `drop`）与被中断的工具组怎么归（补一句原因 / 出列）是两项设置。
+- **历史** 在会话创建时写入：系统提示与用户级记忆落成消息行，之后改定义只影响新会话。
+- **会话列表与详情** 由 `session.list` / `session.open` / `session.watch` 等过程给出；`session.update` 是一段会话的实时事件流（消息片、状态、工具、通知、表单、交接等）。
 
-| 册 | 部分 | 装什么 |
-|---|---|---|
-| [`prd/00-frame.md`](prd/00-frame.md) | 卷首 | 需求只有两个来源；四部分的划分与「谁能推翻」；九条硬规矩；命名 |
-| [`prd/01-decisions.md`](prd/01-decisions.md) | 一、用户决策（不能推翻） | 1.1 产品形状 · 1.2 生死 · 1.3 交接与平级会话 · 1.4 会话上的字段与可改性 · 1.5 项目、命名、撤回 · 1.6 配置、语言、通知、问题 · 1.7 入口与客户端 · 1.8 附件 · 1.9 明确不做 |
-| [`prd/02-ai-decisions.md`](prd/02-ai-decisions.md) | 二、AI 决策（可推翻） | 2.1 引擎 · 2.2 宿主与客户端接线 · 2.3 产品层的拆法 · 2.4 工程策略。每条带理由与推翻方式 |
-| [`prd/03-legacy.md`](prd/03-legacy.md) | 三、旧版需求（不许丢） | 3.1 工具面 · 3.2 权限 · 3.3 门外的世界 · 3.4 配置面 · 3.5 附件 · 3.6 交接 · 3.7 两条阈值与中断 · 3.8 两个入口 · 3.9 界面要素 · 3.10 关掉再打开 · 3.11 旧版是反的那几条 |
+## 模型与配置
 
-## 第四卷：新版需求（按对象分十册）
+- **端点**（`models.endpoints.*`）：名字、baseUrl、apiKey、自定义请求头、上下文标识头、一组模型。出厂端点写在代码里（`packages/sdk/src/factory/`），用户自建的存进库里，列表读口按 id 合并两份。
+- **文本模型**（`models.text.*`）与**图片模型**（`models.image.*`）：归属于端点，带上下文窗口、模态、推理档位等；可 `reset` 回出厂值。
+- **模型解析**：会话行上的模型优先，其次助手定义，最后全局兜底；详情见 [`TRD.md`](TRD.md)。
+- **设置**（`settings.get` / `settings.set`）：不是数据、是偏好。两层文件 `<数据根>/v2/settings.json` 与 `<项目>/.ai-zen/settings.json`（项目覆盖数据根，按格合并），JSONC。核心十一格：`language`、`autoTitle`、`maxToolOutput`（默认 32768 字符）、`abortedMessageStrategy`、`abortedToolRoundStrategy`、`defaultAgent`、`defaultModel`、`defaultMigrationModel`、`defaultImageModel`、`namingModel`、`viewMode`（`detailed` / `brief`）。插件可登记自己的格（`autoRefreshTools`）。未知的键不删不改，但会被点名一次；坏文件按默认值跑，不改写原文件。
 
-| 册 | 讲的对象 | 装什么 |
-|---|---|---|
-| [`prd/04-session.md`](prd/04-session.md) | 会话与记忆 | 一份记忆 / 一个 agent / 一个 inbox、谁能说话、结果从哪来、生死与状态（四件事、暂停与中断）、关掉再打开还剩什么 |
-| [`prd/05-control.md`](prd/05-control.md) | 控制一段会话 | 哪四样有上游默认、哪两样本来就在会话上、什么时候要重建（换模型不是杀死）、两条阈值 |
-| [`prd/06-peer.md`](prd/06-peer.md) | 平级会话与通信 | 模型另开一段正常会话、双向递话、禁止等、防套娃、subagent 不是平级会话 |
-| [`prd/07-handoff.md`](prd/07-handoff.md) | 交接 | 原地换人、旧记忆成为存档会话、谁建的会话自动交接开不开、交接期间输入往哪走、谁算记忆谁落库 |
-| [`prd/08-client.md`](prd/08-client.md) | 客户端看见什么 | 通知（两档作用域、四档语气）、问题（三道选项、没有跳过）、入口与连接（拉起、升级、关闭、搜索与置顶） |
-| [`prd/09-attachments.md`](prd/09-attachments.md) | 附件 | 上限、宿主上传入口、原样入库、按实发模型重建、素材什么时候真被删 |
-| [`prd/10-observation.md`](prd/10-observation.md) | 观测与错误 | 不为字段加接口、消息变化要有观测点、内存优先、错误两路、错的时候一句话加一个分类与一个业务码 |
-| [`prd/11-text.md`](prd/11-text.md) | 文案与语言 | 两边各一份语言（宿主的 `t(..)` 与客户端的 `app.lang`）、产生处就渲染；跨 wire 的成品句是中文，只有进程日志与内部事故留英文（2026-12-13 重定） |
-| [`prd/12-nongoals.md`](prd/12-nongoals.md) | 明确不做与待定 | 用户拍过不做的事；还没拍的事与现状 |
-| [`prd/14-settings.md`](prd/14-settings.md) | 设置 | 哪几样算能被改的偏好（端点、模型、图片模型不算）、默认值跟着产品发、改下去就生效没有保存键、不装那一颗就没有那几行、一行设置长什么样、不认识的键不动它但说一句、坏文件不恢复出厂、只有一层 |
-| [`prd/15-tools.md`](prd/15-tools.md) | 工具面 | 内置工具只在系统命令做不到时才做（22 把收到 12 把）、Windows 上 `exec` 走 PowerShell、工具描述只说「什么时候用 / 怎么用 / 边界」 |
-| [`prd/16-memory.md`](prd/16-memory.md) | 记忆 | 一份数据根一份 md（4096 字符上限）、只在新会话注入一次、交接再注一次、只给 `human` 那一类、不蒸馏 |
+## 工具与能力
 
-## 附
+- **内置工具十二把**：`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`、`async_exec`、`async_timeout`。`exec` 在 POSIX 走 `/bin/sh`，在 Windows 走 PowerShell；`async_exec` 与 `async_timeout` 立刻返回一个任务，完成后把结果作为一条消息投回会话。
+- **按需加载**：`skills`（`load_skill`）、MCP（`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / `get_mcp_task_result` / `cancel_mcp_task`）、平级会话（`create_session` / `post_message` / `read_session_status`）、用户工具（项目目录里的脚本）。
+- **权限** 按三个维度写 allow / deny：`tools` / `skills` / `mcps`。被拒的能力根本不会出现在模型看到的清单里。
+- **列出与可用性**：工具会按模型模态（视觉 / 出图）与会话形态（一次性会话摘掉需要后台回调的工具）过滤。
+- **工具清单的变更**：会话记住自己发出去的工具声明（`sentTools`），刷新工具时原地替换可派发的那一份，并把差额写成一条隐藏消息，不改请求前缀。
+- **未知工具**：模型调用不存在的工具时走 `unknownTool` 管线；提示插件会回一句，并解析 `mcp__<server>__<method>` 别名。
+- **扫盘闸**：`exec` / `async_exec` / `spawn` 里扫全盘或递归扫 `node_modules` 的命令会被拒，并告诉模型怎么改（命令里写 `ALLOW_NODE_MODULES` 可放行）。
+- **输出上限**：一次工具输出超过 `maxToolOutput` 会被截断成警告加预览（`exec` 等把全文写到临时文件）。
 
-| 册 | 装什么 |
-|---|---|
-| [`prd/13-faq.md`](prd/13-faq.md) | 反复被问的问题（刹车片，不是需求）与旧编号的去向 |
+## 交接与防护
 
-## 不在本文件里的
+- **交接**：会话上下文快满时，在空闲那一刻由一个干净的一次性 agent 写一份交接文档（目标、现状、做完与没做、关键决定、限制、改过的文件、下一步），新一段会话读它接着干；旧会话存档。
+- **两条阈值**（会话上可设，缺省按窗口的 40% 触发交接、80% 拦请求）：输入用量到硬线时这次请求不发，并留一条通知说清用量与阈值。
+- **自动交接**由助手的开关决定；也可以手动 `/handoff` 或 `/migrate`，不带参数时先问用哪种交接方式。交接期间输入闸照收，完成后开闸。
+- **平级会话**：一段会话可以另开一段正常会话（`create_session`）或给已有会话递话（`post_message`），双向、不等待；子会话也能继续开子会话，回音按血缘回到直接上级。
 
-- **技术怎么实现**：[`TRD.md`](TRD.md)。
-- **旧版用户看得见的行为清单，也是每条存量需求的证据**：[`ACCEPTANCE.md`](ledger/ACCEPTANCE.md)。一行一条行为，带证据与 PRD 落点；正文里标 `[存量]` 的条目都在那里有证据（2026-12-09 按 `main` 的两个发布点逐条核对）。重构期间拿它当尺子：改完一册就照它逐条验收。
-- **要做什么、还差什么**：[`TODO.md`](ledger/TODO.md)。
-- **线上契约与旧版还差哪几处（给客户端仓看的）**：[`CONTRACT-GAPS.md`](ledger/CONTRACT-GAPS.md)。
+## 记忆、附件、通知、搜索
+
+- **用户级记忆**：`<数据根>/v2/memory/memory.md`，只在新会话创建时注入一次（写成一条隐藏系统消息），也随交接再注入一次。不做自动蒸馏。
+- **附件**：`asset.upload` 上传（默认上限 20MB），原样入库；发给模型时按模型能读的类型重建（图片可带宽高与标签，PDF 等按文本或文件段）。素材在没有任何会话或消息引用时才删。
+- **通知**（`notice.*`）：有语气（信息 / 警告 / 成功 / 错误）、可带寿命（秒数到点消失）、可持久；一段会话只留一条同因的通知，免得刷屏。
+- **表单**（`form.*`）：需要人回答的问题挂在会话上，只活在内存里；答了就办，不跨重启。
+- **崩溃记录**：`agent.failed` 时把当时的消息写到 `<数据根>/v2/logs/crash/`，并留一条通知。
+- **搜索**：`search.messages` / `search.sessions`，走 SQLite FTS。
+- **语言与文案**：宿主侧一份语言（`language` 设置），文案在产生处渲染；跨线的句子是中文成品句，进程日志与内部事故留英文。
+
+## 错误
+
+跨线的失败是一个 `HostError`：一个分类（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`）加一个业务码（如 `session-missing`、`unsupported` 上的 `lifecycle-missing`），带一句给人看的话与可选细节。tRPC 那一帧上分类映到它自己的码，业务码与分类挂在 `data.hostCode` / `data.hostCategory`。
+
+## 客户端接口
+
+- **tRPC over WebSocket**：每张域过程表各自注册（见 [`TRD.md`](TRD.md)），握手 `host.initialize` 交回全部过程名、已装模块名与版本。凭证在握手帧里交（`connectionParams: { token }`），每条本地连接读 `<数据根>/v2/run/token`；对外的机器（`--public`）不写这个文件，用 `agents-host token create` 造。
+- **ACP**：`agents-host acp` 在 stdio 上说 ACP，经已开的 App 进出；支持会话建立 / 恢复 / 删除、模型与思考档位选项、系统提示、图片、表单（elicitation）、用量与子会话更新、通知。
+- **发现文件** `<数据根>/v2/run/host.json`（pid、地址、端口、版本）与升级 pin `<数据根>/v2/run/next-version.json`。
+
+## 明确不做
+
+- 不做多机复制、不做消息队列语义（不重投、不对账）、不做端点密钥加密；要隔离密钥就指向自己的网关。
+- 不做旧数据迁移：旧版本写在数据根第一层的文件不读、不迁、不动。
+- 不按「以后可能有用」预留结构。

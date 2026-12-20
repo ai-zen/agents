@@ -1,21 +1,23 @@
 # AI-Zen Agents
 
-AI-Zen 的本机 agent 宿主。它在你的机器上运行，把会话、项目、消息与素材保存在一个本地数据库里，并通过 WebSocket 提供服务；终端与桌面客户端在另一个仓库（[`ai-zen/cli`](https://github.com/ai-zen/cli)），连上它来读写这些内容。
+English | [中文](README.zh.md)
 
-## 它能帮你做什么
+The local agent host of AI-Zen. It runs on your machine, keeps sessions, projects, messages and attachments in one local database, and serves them over WebSocket. Terminal and desktop clients live in another repository ([`ai-zen/cli`](https://github.com/ai-zen/cli)) and connect here to read and write that content.
 
-- **随时插话。** Agent 正在处理时你仍然可以提交输入：消息进排队区，由它在合适的时机取用，不必等这一轮结束，也不必手动中止。
-- **后台命令。** 构建、测试这类耗时的命令可以放到后台跑，它继续做别的事；命令结束时结果作为一条新消息回到对话里。
-- **多 Agent 协作。** 一段会话可以派出子会话接手一件独立的事，也可以给另一段常驻会话递话；配上不同的助手定义就能搭出 Router / Worker 这类「SuperAgent」结构。
-- **缓存友好，省钱。** 整套设计围绕前缀缓存的命中率：不改已经发出去的历史，也不让工具与 MCP 的定义把上下文撑大。
-- **工具、技能与权限。** Agent 通过工具、SKILL 与 MCP 扩展。权限按维度（工具、技能、MCP）写 allow / deny；没有权限的工具根本不会出现在模型的能力清单里，而不是调用之后才被拒。
-- **MCP 也是渐进式披露。** 清单里只有一个 `load_mcp`：需要时才连那台服务器、取回它的工具清单，再用 `call_mcp_tool` 调用，不必把所有 MCP 的定义都塞进上下文。
-- **上下文快满时自动交接。** 它会在空闲时写一份交接文档——目标、现状、做完与没做的、关键决定、限制、改过的文件、下一步——然后换一份干净的上下文继续，旧对话保存成另一段会话。那份文档可以审计、可以提交进 Git，换任何编程智能体都能接着做。
-- **两种用法。** 交互界面里充分对话；或者用 stdio 模式一次性问答，把结果重定向给别的程序。
+## What it can do for you
 
-## 开始使用
+- **Speak up at any time.** You can keep typing while the agent is working: the message joins the inbox and is taken at the right moment — no need to wait for the turn to end or to cancel it by hand.
+- **Background commands.** Long-running commands such as builds and tests can run in the background while the agent does something else; when the command ends, its result comes back as a new message in the conversation.
+- **Multi-agent collaboration.** A session can open a child session for an independent task, or send a message to a resident session; with different agent definitions you can build Router / Worker style "SuperAgent" setups.
+- **Cache friendly.** The design centres on prefix-cache hits: history that has been sent is not rewritten, and tool and MCP definitions do not bloat the context.
+- **Tools, skills and permissions.** Agents extend through tools, SKILLs and MCP. Permissions are written as allow / deny per dimension (tools, skills, MCPs); a tool you are not allowed to use never appears in the model's capability list instead of being rejected after the call.
+- **MCP is progressive too.** The list has one `load_mcp`: connect that server and fetch its tool list when needed, then call through `call_mcp_tool`, without putting every MCP definition into the context.
+- **Automatic handoff when context fills up.** When idle and near the limit it writes a handoff document — goal, state of play, done and not done, key decisions, constraints, changed files, next steps — and continues in a clean context, with the old conversation kept as another session. The document can be audited and committed to Git, and any coding agent can pick it up.
+- **Two ways to use it.** Full conversation in an interactive client, or one-shot questions over stdio with the output redirected to another program.
 
-宿主以单个可执行文件发布，不需要预先安装，用 `npx` 直接启动：
+## Getting started
+
+The host ships as a single executable and needs no prior install; start it with `npx`:
 
 ```console
 $ npx -y @ai-zen/agents-host@alpha serve
@@ -23,9 +25,9 @@ serving at ws://127.0.0.1:8790 (pid 41822, data root /home/you/.ai-zen)
 logs: /home/you/.ai-zen/v2/logs/app.log
 ```
 
-`serve` 会检查这个数据根上的宿主服务是否已在运行，没有就启动一个，随后自己退出。真正提供服务的是那个后台进程，它的输出记在最后一行给出的日志文件里。要停掉它，执行 `agents-host stop`。数据根默认位于 `~/.ai-zen`，可以用 `AI_ZEN_DIR` 环境变量或 `--ai-zen-dir` 参数指定别处。其余子命令见 `agents-host --help`。
+`serve` checks whether the host service of this data root is already running, starts it if not, and then exits. The background process is what actually serves; its output goes to the log file shown on the last line. To stop it, run `agents-host stop`. The data root defaults to `~/.ai-zen` and can be set with the `AI_ZEN_DIR` environment variable or the `--ai-zen-dir` option. Other subcommands are listed by `agents-host --help`.
 
-要在支持 ACP 的编辑器里使用，把这个命令填进编辑器的 ACP 配置即可：
+To use it from an editor that supports ACP, put this command into the editor's ACP configuration:
 
 ```json
 {
@@ -34,21 +36,21 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 }
 ```
 
-## 仓库结构
+## Repository layout
 
-| 包 | 说明 |
+| Package | Description |
 |---|---|
-| `packages/core` | 内核：单个 agent 的行为 |
-| `packages/sdk` | 业务：各领域模型、装配、插件与连接层 |
-| `packages/host` | 宿主：数据根、端口、命令行（`agents-host`） |
-| `packages/relay` | 中继：让远程客户端连回本机宿主 |
+| `packages/core` | Kernel: the behaviour of a single agent |
+| `packages/sdk` | Business logic: domains, app assembly, plugins and the wire layer |
+| `packages/host` | Host: CLI and product assembly (`agents-host`) |
+| `packages/relay` | Relay: lets remote clients reach a host behind NAT |
 
-## 文档
+## Documentation
 
-- 文档索引：[`dev-docs/LEDGER.md`](dev-docs/LEDGER.md)
-- 构建与测试：[`dev-docs/DEVELOPING.md`](dev-docs/DEVELOPING.md)
-- 参与开发：[`AGENTS.md`](AGENTS.md)
+- Documentation index: [`dev-docs/LEDGER.md`](dev-docs/LEDGER.md)
+- Build and test: [`dev-docs/DEVELOPING.md`](dev-docs/DEVELOPING.md)
+- Contributing: [`AGENTS.md`](AGENTS.md)
 
-## 许可
+## License
 
-MIT，见 [`LICENSE`](LICENSE)。
+MIT, see [`LICENSE`](LICENSE).

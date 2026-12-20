@@ -72,7 +72,7 @@ Three separate answers, so that "paused" never has to mean five things:
 
 | Place | Member | Says |
 |---|---|---|
-| Outward state | `agent.state` | `working` (a batch is in hand), `queued` (nothing running, entries waiting), `idle` (nothing left) |
+| Outward state | `agent.state` | `working` (a batch is in hand), `pending` (nothing running, entries waiting), `idle` (nothing left) |
 | Input switch | `isInboxInputPaused` | `true` means `send()` is refused |
 | Output switch | `isInboxOutputPaused` | `true` means nothing is taken from the next batch on |
 
@@ -80,23 +80,22 @@ The actions that act on those three, and on nothing else: `start()`, `stop()` (d
 
 ## Events and hooks
 
-Events are facts and cannot be stopped: `inbox-added`, `inbox-taken`, `message-added`, `message-changed`, `delta`, `tool-start`, `tool-end`, `request-ready`, `response-finished`, `idle`, `denied`, `failed`. Each carries `agent`, a monotonic `seq` and `at`. A subscriber is a bypass: a handler that throws is caught, reported as `observer-failed`, and does not disturb the loop.
+Events are facts and cannot be stopped: `inbox-added`, `inbox-taken`, `inbox-cleared`, `message-added`, `message-changed`, `delta`, `tool-start`, `tool-end`, `request-ready`, `request-open`, `response-finished`, `idle`, `denied`, `failed`, `observer-failed`. Each carries `agent`, a monotonic `seq` and `at`. A subscriber is a bypass: a handler that throws is caught, reported as `observer-failed`, and does not disturb the loop.
 
-Hooks are positions in the loop, mounted with `use(plugin)`. Four may refuse and fail closed: `onInnerLoopStart`, `onToolStart`, `onUnknownTool`, `onSubAgentStart`. The rest cannot refuse, and a hook that throws opens rather than closes. A refusal emits `denied` and that iteration of the loop does not run; a failure emits `failed` and leaves a half message with `status: "error"`.
+Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse and fail closed: `onInnerLoopStart`, `onToolStart`, `onUnknownTool`. The rest cannot refuse, and a hook that throws opens rather than closes. A refusal emits `denied` and that iteration of the loop does not run; a failure emits `failed` and leaves a half message with `status: "error"`.
 
 ## Why use it
 
-- The messages array is the whole state: no shadow copy, no snapshot, no diff. A caller that renders or stores messages already has everything, and a repair at the head of the next batch fixes a half-written message or an unpaired tool result. [Engine](https://github.com/ai-zen/agents/blob/main/dev-docs/trd/engine.md)
-- An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled or removed. Both are constructor options. [Engine](https://github.com/ai-zen/agents/blob/main/dev-docs/trd/engine.md)
-- Errors stay attached to what failed: `AgentError` carries one of four codes (`request-failed`, `stream-failed`, `closed`, `input_paused`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`. [AgentError](https://github.com/ai-zen/agents/blob/main/packages/core/src/AgentError.ts)
-- Observation and intervention are separate: `on()` reports, `use()` decides, and only the four gates above can veto. Merging them would make every subscriber a potential veto. [Engine](https://github.com/ai-zen/agents/blob/main/dev-docs/trd/engine.md)
-- The export list is small and the two blurs are absent: there is no `errored` state (an error is a fact on a message) and no `aborted` flag (whether anything was cut is read from the message `status`). [Exports](https://github.com/ai-zen/agents/blob/main/packages/core/src/index.ts)
+- The messages array is the whole state: no shadow copy, no snapshot, no diff. A repair at the head of the next batch fixes a half-written message or an unpaired tool result.
+- An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled or removed. Both are constructor options.
+- Errors stay attached to what failed: `AgentError` carries one of four codes (`request-failed`, `stream-failed`, `closed`, `input_paused`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
+- Observation and intervention are separate: `on()` reports, `use()` decides, and only the gates above can veto.
 
 ## What it does not do
 
 | Not here | Alternative |
 |---|---|
-| A model adapter. Concrete dialects (OpenAI chat and Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) are in the SDK's `MODEL_FAMILIES`; implement `Model` or use that registry | `@ai-zen/agents-sdk` |
+| A model adapter. Concrete dialects (OpenAI chat and Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) are in the SDK's model registry | `@ai-zen/agents-sdk` |
 | Retrying, backoff, classifying an error as retryable, turning a 401 into "wrong key" | A wrapper above the agent; the kernel reports the failure and waits for the next entry |
 | Persistence, sessions, configuration files, capability discovery | `@ai-zen/agents-sdk` for assembly, the host for rows |
 | Translations or user-facing copy. Engine text is English | The layer that renders for a person |
