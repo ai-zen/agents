@@ -39,7 +39,7 @@ Frames are one JSON document per line (ndjson); the host's ACP service reads and
 
 Both sit behind the token gate. Two connections on the same app cannot share a `connectionId` (a duplicate is `acp-connection-taken`); once the connection ends (the `acp.attach` subscription stops) the id can be used again. Delivering a frame to a connection that is gone answers `acp-connection-missing`.
 
-Both names are part of the built-in route table, so they are recognised even without `AcpPlugin` — in that case they answer `acp-missing` ("this app has no ACP service: install the AcpPlugin plugin to use ACP"). `agents-host` installs `AcpPlugin` (id `acp`): its `install` puts `app.acp` in place, its `uninstall` closes every connection.
+Both names are part of the built-in route table, so they are recognised even without `AcpPlugin` — in that case they answer `acp-missing` ("The root has no app.acp: the service is not installed and cannot be obtained"). `agents-host` installs `AcpPlugin` (id `acp`): its `install` puts `app.acp` in place, its `uninstall` closes every connection.
 
 ## How ACP requests map onto the host
 

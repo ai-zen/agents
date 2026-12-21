@@ -131,7 +131,11 @@ async function bench(withPeerTools = false): Promise<{
   const app = new App({
     paths,
     seed: testSeed(),
-    log: { warn: (line) => warns.push(line), error: () => undefined },
+    log: {
+      info: (line) => warns.push(line),
+      warn: (line) => warns.push(line),
+      error: () => undefined,
+    },
   });
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));

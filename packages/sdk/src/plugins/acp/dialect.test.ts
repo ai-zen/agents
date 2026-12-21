@@ -2,6 +2,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { stderrLog } from "../../app/ports.js";
+import { passThrough } from "../../modules/translator/index.js";
 import { sessionUpdateSchema } from "../../modules/session/updates.js";
 import {
   acpContentOf,
@@ -300,7 +301,7 @@ function sessionRow(overrides: Record<string, unknown> = {}): Record<string, unk
 
 describe("`_notice` 那一片过 ACP", () => {
   const fold = (notice: unknown) =>
-    acpFrameUpdatesOf({ sessionUpdate: "_notice", notice }, bytesOf);
+    acpFrameUpdatesOf({ sessionUpdate: "_notice", notice }, bytesOf, passThrough, stderrLog);
 
   it("四档语气各折一档：三档照抄，`success` 走实现自留的 `_success`", async () => {
     const cases: [string, string][] = [
@@ -350,7 +351,7 @@ describe("`_notice` 那一片过 ACP", () => {
 
 describe("`_session` 那一片过 ACP", () => {
   const fold = (session: unknown) =>
-    acpFrameUpdatesOf({ sessionUpdate: "_session", session }, bytesOf);
+    acpFrameUpdatesOf({ sessionUpdate: "_session", session }, bytesOf, passThrough, stderrLog);
 
   it("整行照旧在前，再跟一片 `session_info_update`（名字与时间两格逐格对）", async () => {
     const folded = await fold(sessionRow());

@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 
 import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
+import { z } from "zod";
 
 import type { App } from "../../app/App.js";
 import { asArray, asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
@@ -45,17 +46,19 @@ export interface SettingEntry<T = unknown> {
 
 export type SettingLayer = "workspace" | "user" | "default";
 
-export interface SettingRowWithLayer {
-  readonly key: string;
-  readonly type: SettingType;
-  readonly values?: string[];
-  readonly range?: { readonly min?: number; readonly max?: number };
-  readonly choices?: SettingChoices;
-  readonly default: unknown;
-  readonly label: string;
-  readonly value: unknown;
-  readonly layer: SettingLayer;
-}
+export const settingRowSchema = z.object({
+  key: z.string(),
+  type: z.enum(["boolean", "number", "string"]),
+  values: z.array(z.string()).optional(),
+  range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
+  choices: z.enum(["agents", "models", "imageModels"]).optional(),
+  default: z.unknown(),
+  label: z.string(),
+  value: z.unknown(),
+  layer: z.enum(["workspace", "user", "default"]),
+});
+
+export type SettingRowWithLayer = z.infer<typeof settingRowSchema>;
 
 export interface InterruptStrategies {
   readonly message: AbortedMessageStrategy;
@@ -124,7 +127,7 @@ class Layer {
 
   constructor(
     private readonly file: SettingsFile,
-    readonly at: string,
+    readonly where: string,
     private readonly entries: ReadonlyMap<string, SettingEntry>,
     private readonly log: Log,
     private readonly t: Translator = passThrough,
@@ -139,7 +142,9 @@ class Layer {
     try {
       text = await this.file.read();
     } catch (cause) {
-      this.markBroken(this.t("无法读取「{file}」：{why}", { file: this.at, why: describe(cause) }));
+      this.markBroken(
+        this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }),
+      );
       return;
     }
     this.text = text;
@@ -158,7 +163,7 @@ class Layer {
       const { source, params, line, column } = parsed.error;
       this.markBroken(
         this.t("无法读取「{file}」：{why}（第 {line} 行、第 {column} 列）", {
-          file: this.at,
+          file: this.where,
           why: this.t(source, params),
           line,
           column,
@@ -169,7 +174,7 @@ class Layer {
     if (parsed.root.kind !== "object") {
       this.markBroken(
         this.t("无法读取「{file}」：该文档是 {kind}，不是 JSON 对象", {
-          file: this.at,
+          file: this.where,
           kind: parsed.root.kind,
         }),
       );
@@ -216,7 +221,7 @@ class Layer {
       (key) => key,
       (key) =>
         this.log.warn(
-          this.t("无法读取「{file}」的 {key}：是未知字段，已忽略", { file: this.at, key }),
+          this.t("无法读取「{file}」的 {key}：是未知字段，已忽略", { file: this.where, key }),
         ),
     );
   }
@@ -262,7 +267,7 @@ class Layer {
       this.t(
         "无法使用「{file}」中的 {key}：该设置项{requirement}，改为使用其默认值（写入的是 {raw}）",
         {
-          file: this.at,
+          file: this.where,
           key: entry.key,
           requirement: requirementOf(entry, this.t),
           raw,
@@ -297,7 +302,7 @@ export class Settings extends SettingsReads {
 
   constructor(
     file: SettingsFile,
-    at: string,
+    where: string,
     private readonly log: Log,
     private readonly record?: RecordUndo,
     private readonly cwdOf: (workspaceId: string) => string | undefined = () => undefined,
@@ -305,7 +310,7 @@ export class Settings extends SettingsReads {
     private readonly translatorAt: (where: SettingsWhere) => Translator = () => passThrough,
   ) {
     super();
-    this.user = new Layer(file, at, this.entries, log, this.translatorAt({}));
+    this.user = new Layer(file, where, this.entries, log, this.translatorAt({}));
   }
 
   register(entry: SettingEntry): void {
@@ -547,8 +552,8 @@ export class SettingsScope extends SettingsReads {
     super();
   }
 
-  get at(): string {
-    return this.layer.at;
+  get where(): string {
+    return this.layer.where;
   }
 
   get broken(): string | undefined {

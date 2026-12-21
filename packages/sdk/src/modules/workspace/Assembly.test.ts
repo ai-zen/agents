@@ -44,7 +44,7 @@ async function bedWithSkill(skillName: string): Promise<{
     lines.push(line);
   };
   const app = new App({
-    log: { warn: push, error: push },
+    log: { info: push, warn: push, error: push },
     paths: pathsUnder(root),
     seed: testSeed(),
   });

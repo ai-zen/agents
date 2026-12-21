@@ -50,6 +50,22 @@ import {
 
 const SERVICE_NAMES = ["handoff", "guard", "mcp", "upgrades", "acp", "trpc", "tasks"] as const;
 
+export type ServiceName = "acp" | "guard" | "handoff" | "mcp" | "upgrades";
+
+export function serviceOf<K extends ServiceName>(
+  app: Pick<App, K | "translator">,
+  name: K,
+): NonNullable<App[K]> {
+  const service = app[name];
+  if (service === undefined) {
+    throw new HostError(
+      `${name}-missing`,
+      app.translator.t("根上没有 app.{name}：该服务未安装，无法获取它", { name }),
+    );
+  }
+  return service as NonNullable<App[K]>;
+}
+
 interface InstalledPlugin {
   readonly plugin: Plugin;
   readonly undo: Undo;

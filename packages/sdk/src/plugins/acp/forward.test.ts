@@ -260,6 +260,7 @@ function fakeHost(
     forms: { answer: () => undefined },
     textModels: (): readonly unknown[] => data.models ?? FAKE_MODELS,
     translator: passThrough,
+    log: stderrLog,
   } as unknown as AcpServices;
 
   return {
@@ -500,7 +501,7 @@ describe("转发那一串帧的先后", () => {
 
     expect(at).toBeLessThan(chunkAt(wire.seen, "后面那句话"));
 
-    expect(recorded.some((line) => line.includes("acp：读取素材"))).toBe(false);
+    expect(recorded.some((line) => line.includes("[acp] 读取素材"))).toBe(false);
   });
 
   it("这一条查询没成（不是素材已删）：记一行，帧照旧发出去，链不断", async () => {
@@ -513,7 +514,9 @@ describe("转发那一串帧的先后", () => {
 
     await until(() => chunkAt(wire.seen, "后面那句话") >= 0, "链上后面那一帧到了");
 
-    expect(recorded.some((line) => line.includes("acp：读取素材「asset-7」的字节失败"))).toBe(true);
+    expect(recorded.some((line) => line.includes("[acp] 读取素材「asset-7」的字节失败"))).toBe(
+      true,
+    );
     const at = messageAt(wire.seen);
     expect(at).toBeGreaterThanOrEqual(0);
     expect(contentOf(wire.seen[at]!)![0]).toMatchObject({ type: "text" });

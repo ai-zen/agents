@@ -1,4 +1,5 @@
 import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
+import type { Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { invalidParams } from "./failures.js";
 
@@ -22,6 +23,8 @@ export function replayCursorOf(
 export async function replayUpdatesOf(
   messages: readonly unknown[],
   bytesOf: AssetBytesOf,
+  t: Translator,
+  log: Log,
 ): Promise<AcpUpdate[]> {
   const updates: AcpUpdate[] = [];
   for (const message of messages) {
@@ -31,7 +34,7 @@ export async function replayUpdatesOf(
       sessionUpdate: role === "user" ? "user_message" : "agent_message",
       message,
     };
-    const folded = await acpFrameUpdatesOf(update, bytesOf);
+    const folded = await acpFrameUpdatesOf(update, bytesOf, t, log);
 
     for (const one of folded ?? []) updates.push(one);
   }

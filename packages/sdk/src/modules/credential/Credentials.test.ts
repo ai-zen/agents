@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../../plugins/sqlite-store/SqliteStore.js";
-import { systemClock } from "../../app/ports.js";
+import { coreIds, systemClock } from "../../app/ports.js";
 import { Credentials } from "./Credentials.js";
 import { ensureLocalToken } from "./local.js";
 
@@ -24,7 +24,7 @@ afterEach(() => {
 function start(dataRoot: string): { credentials: Credentials; close: () => void } {
   const store = new SqliteStore(join(dataRoot, "ai-zen.db"));
   return {
-    credentials: new Credentials({ store, clock: systemClock }),
+    credentials: new Credentials({ store, clock: systemClock, ids: coreIds }),
     close: () => store.close(),
   };
 }

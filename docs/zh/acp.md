@@ -39,7 +39,7 @@ ACP（Agent Client Protocol）是编辑器与 agent 之间那条 stdio 协议。
 
 两条都带令牌闸。同一个 App 上 `connectionId` 不能重复（重名报 `acp-connection-taken`）；连接结束（`acp.attach` 的订阅收掉）之后，那个 id 就能再用。往一个不存在的连接送帧报 `acp-connection-missing`。
 
-这两条路由属于内置路由表，所以就算没装 `AcpPlugin` 也认得出这两个名字 —— 那时它们回 `acp-missing`（"该 App 上没有 ACP 服务：需安装 AcpPlugin 插件后才能使用 ACP"）。`agents-host` 装的就是 `AcpPlugin`（id `acp`），`install` 里挂上 `app.acp`，`uninstall` 里关掉所有连接。
+这两条路由属于内置路由表，所以就算没装 `AcpPlugin` 也认得出这两个名字 —— 那时它们回 `acp-missing`（"根上没有 app.acp：该服务未安装，无法获取它"）。`agents-host` 装的就是 `AcpPlugin`（id `acp`），`install` 里挂上 `app.acp`，`uninstall` 里关掉所有连接。
 
 ## ACP 那边的请求映射成什么
 

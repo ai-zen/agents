@@ -63,7 +63,11 @@ async function boot(
   const app = new App({
     paths,
     seed: { ...seed, config: { ...seed.config, language: options.language ?? "zh" } },
-    log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
+    log: {
+      info: (line) => warnings.push(line),
+      warn: (line) => warnings.push(line),
+      error: (line) => errors.push(line),
+    },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));

@@ -78,13 +78,13 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
     }
     if (!pick.view.alive) {
       return refused(
-        `Cannot deliver to session "${pick.view.sessionId}": no agent is running it, wake it first`,
+        `Cannot deliver to session "${pick.view.id}": no agent is running it, wake it first`,
       );
     }
 
     try {
       const receipt = await connected.client.session.push.mutate({
-        sessionId: pick.view.sessionId,
+        sessionId: pick.view.id,
         content: options.content,
         ...(options.priority === undefined ? {} : { priority: options.priority }),
         ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
@@ -92,7 +92,7 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
       });
       return { ok: true, sessionId: receipt.sessionId, messageId: receipt.messageId };
     } catch (cause) {
-      return refused(pushSentenceOf(cause, pick.view.sessionId));
+      return refused(pushSentenceOf(cause, pick.view.id));
     }
   } finally {
     await connected.socket.close();
@@ -104,11 +104,11 @@ type Pick =
   | { readonly kind: "shared"; readonly sessionIds: readonly string[] };
 
 function pickSession(rows: readonly SessionView[], asked: string): Pick | undefined {
-  const byId = rows.find((row) => row.sessionId === asked);
+  const byId = rows.find((row) => row.id === asked);
   if (byId !== undefined) return { kind: "found", view: byId };
   const named = rows.filter((row) => row.name === asked);
   if (named.length === 1) return { kind: "found", view: named[0] };
-  if (named.length > 1) return { kind: "shared", sessionIds: named.map((row) => row.sessionId) };
+  if (named.length > 1) return { kind: "shared", sessionIds: named.map((row) => row.id) };
   return undefined;
 }
 

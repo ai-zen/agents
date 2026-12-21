@@ -163,7 +163,7 @@ async function mount(
   const deps: AppDeps = {
     paths,
     seed: testSeed(),
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   };
   await writeSettings(paths, JSON.stringify({ defaultModel: "prompt-model" }));
   const store: Store =

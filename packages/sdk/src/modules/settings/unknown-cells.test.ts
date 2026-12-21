@@ -33,7 +33,11 @@ async function bench(): Promise<Bench> {
   const warnings: string[] = [];
   const app = new App({
     paths,
-    log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
+    log: {
+      info: (line) => warnings.push(line),
+      warn: (line) => warnings.push(line),
+      error: (line) => warnings.push(line),
+    },
     seed: testSeed(),
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));

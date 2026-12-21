@@ -87,7 +87,7 @@ async function hostFor(defaultModel: string): Promise<Bench> {
   const app = new App({
     paths,
     seed: testSeed(),
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));

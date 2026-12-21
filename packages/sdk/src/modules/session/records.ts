@@ -35,8 +35,6 @@ export function sessionWireRowOf(claims: readonly RowCells[], row: SessionRow): 
 }
 
 const viewShape = sessionRowSchema.extend({
-
-  sessionId: z.string(),
   alive: z.boolean(),
 
   state: z.enum(["working", "pending", "idle"]).optional(),
@@ -59,15 +57,13 @@ export function sessionViewOf(
   row: SessionRow,
   session?: Session,
 ): SessionView {
-
   const wire = sessionWireRowOf(claims, row);
 
   if (session === undefined) {
-    return { ...wire, sessionId: row.id, alive: false, queued: 0, handingOff: false };
+    return { ...wire, alive: false, queued: 0, handingOff: false };
   }
   return {
     ...wire,
-    sessionId: row.id,
     alive: true,
     state: session.agent.state,
 

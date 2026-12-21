@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 
 import { AgentNS } from "@ai-zen/agents-core";
 
+import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import type { Translator } from "../../modules/translator/index.js";
@@ -336,13 +337,8 @@ async function writeBySelf(
     toolsAvailable: true,
   });
 
-  const gates = app.handoff;
-  if (gates === undefined) {
-    throw new Error(
-      "根上没有 app.handoff：交接所需的服务未加载（交接模块可能未安装）。" +
-        "`Document` 只应由该插件注册的调用路径使用",
-    );
-  }
+  // `Document` 只应由 handoff 插件注册的调用路径使用：能走到这里就意味着 app.handoff 已经在了。
+  const gates = serviceOf(app, "handoff");
   const watch = gates.arm(request.sessionId, handoffPath, agent.cwd);
 
   const blocked: string[] = [];
@@ -713,7 +709,7 @@ async function runTrip(
   const made = commitSwap(app, {
     session,
     handoffPath: outcome.handoffPath,
-    ...(request.now === undefined ? {} : { at: request.now().getTime() }),
+    ...(request.now === undefined ? {} : { swappedAt: request.now().getTime() }),
   });
   report.onSwapped(made.archivedSessionId, outcome.handoffPath);
   return outcome;

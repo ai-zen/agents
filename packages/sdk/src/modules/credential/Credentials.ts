@@ -1,18 +1,17 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import type { App } from "../../app/App.js";
 import type { CredentialRow } from "./records.js";
 
-export type CredentialsDeps = Pick<App, "store" | "clock">;
+export type CredentialsDeps = Pick<App, "store" | "clock" | "ids">;
 
 export class Credentials {
   constructor(private readonly app: CredentialsDeps) {}
 
   create(note: string): { credential: CredentialRow; token: string } {
-
     const token = randomBytes(32).toString("base64url");
     const credential: CredentialRow = {
-      id: randomUUID(),
+      id: this.app.ids.next(),
       digest: digestOf(token),
       note,
       createdAt: this.app.clock.now(),
@@ -30,7 +29,10 @@ export class Credentials {
     const current = this.app.store.credentials.get(id);
     if (current === undefined) return undefined;
 
-    const credential: CredentialRow = { ...current, revokedAt: current.revokedAt ?? this.app.clock.now() };
+    const credential: CredentialRow = {
+      ...current,
+      revokedAt: current.revokedAt ?? this.app.clock.now(),
+    };
     this.app.store.credentials.put(credential);
     return { credential, alreadyRevoked: current.revokedAt !== null };
   }

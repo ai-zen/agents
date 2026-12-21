@@ -165,7 +165,7 @@ async function testbed(cell?: unknown): Promise<Bench> {
 
     seed: testSeed(),
 
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));

@@ -178,7 +178,7 @@ async function testbed(model = "handoff-model"): Promise<{
   const deps: AppDeps = {
     paths,
     seed: testSeed(),
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   };
   const app = new App(deps);
   const store = new MemoryStore();

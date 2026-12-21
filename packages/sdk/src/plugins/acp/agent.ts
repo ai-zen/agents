@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import type { Translator } from "../../modules/translator/index.js";
 
-import { stderrLog } from "../../app/ports.js";
+import type { Log } from "../../app/ports.js";
 import { imageSectionOf } from "../../modules/asset/records.js";
 import { HostError, internalError } from "../../app/errors.js";
 import {
@@ -388,7 +388,12 @@ export class AcpAgent {
 
     if (client === undefined) return;
     const history = await this.services.sessions.historyOf(sessionId);
-    const updates = await replayUpdatesOf(history, (assetId) => this.assetBytesOf(assetId));
+    const updates = await replayUpdatesOf(
+      history,
+      (assetId) => this.assetBytesOf(assetId),
+      this.t,
+      this.services.log,
+    );
     const frames = updates.map(
       (one) => ({ sessionId, update: one }) as unknown as UpdateSessionNotification,
     );
@@ -456,8 +461,8 @@ export class AcpAgent {
     try {
       await this.services.sessions.cancel(sessionId);
     } catch (cause) {
-      writeStderr(
-        this.t("acp：取消会话「{sessionId}」失败：{why}", { sessionId, why: describe(cause) }),
+      this.services.log.warn(
+        this.t("[acp] 取消会话「{sessionId}」失败：{why}", { sessionId, why: describe(cause) }),
       );
     }
   }
@@ -512,8 +517,8 @@ export class AcpAgent {
     try {
       await this.services.sessions.close(sessionId);
     } catch (cause) {
-      writeStderr(
-        this.t("acp：关闭会话「{sessionId}」（它从未挂上过）失败：{why}", {
+      this.services.log.warn(
+        this.t("[acp] 关闭会话「{sessionId}」（它从未挂上过）失败：{why}", {
           sessionId,
           why: describe(cause),
         }),
@@ -526,13 +531,13 @@ export class AcpAgent {
 
     if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
     this.forgetSession(sessionId);
-    writeStderr(
+    this.services.log.warn(
       end.kind === "completed"
         ? this.t(
-            "acp：会话「{sessionId}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
+            "[acp] 会话「{sessionId}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
             { sessionId },
           )
-        : this.t("acp：会话「{sessionId}」的更新流断了（出错）：{why}", {
+        : this.t("[acp] 会话「{sessionId}」的更新流断了（出错）：{why}", {
             sessionId,
             why: describe(end.cause),
           }),
@@ -591,6 +596,7 @@ export class AcpAgent {
         frame,
         (assetId) => this.assetBytesOf(assetId),
         this.t,
+        this.services.log,
       )) {
         if (this.tornDown(sessionId)) return;
         if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
@@ -601,7 +607,7 @@ export class AcpAgent {
 
       if (sessionId !== undefined) await this.announceUsage(client, sessionId, frame);
     } catch (cause) {
-      writeStderr(this.t("acp：发送更新失败：{why}", { why: describe(cause) }));
+      this.services.log.warn(this.t("[acp] 发送更新失败：{why}", { why: describe(cause) }));
     }
     this.routeForms(client, frame);
   }
@@ -647,8 +653,8 @@ export class AcpAgent {
           if (view.lineage === parentId) this.sendSubagent(parentId, view);
         }
       } catch (cause) {
-        writeStderr(
-          this.t("acp：上报「{parentId}」的子会话失败：{why}", {
+        this.services.log.warn(
+          this.t("[acp] 上报「{parentId}」的子会话失败：{why}", {
             parentId,
             why: describe(cause),
           }),
@@ -669,7 +675,7 @@ export class AcpAgent {
           this.forward({ sessionId: parentId, update: subagentGoneOf(childId) });
           return;
         }
-        writeStderr(
+        this.services.log.warn(
           this.t("未能上报会话的子会话「{childId}」（父会话「{parentId}」）：{why}", {
             childId,
             parentId,
@@ -751,8 +757,8 @@ export class AcpAgent {
     } catch (cause) {
       const deleted = cause instanceof HostError && cause.category === "not-found";
       if (!deleted) {
-        writeStderr(
-          this.t("acp：读取素材「{assetId}」的字节失败：{why}", {
+        this.services.log.warn(
+          this.t("[acp] 读取素材「{assetId}」的字节失败：{why}", {
             assetId,
             why: describe(cause),
           }),
@@ -766,7 +772,9 @@ export class AcpAgent {
     const shown = formFrameOf(frame);
     if (shown.kind === "other") return;
     if (shown.kind === "broken") {
-      writeStderr(this.t("acp：无法从一次更新中读出表单：{why}", { why: this.t(shown.why) }));
+      this.services.log.warn(
+        this.t("[acp] 无法从一次更新中读出表单：{why}", { why: this.t(shown.why) }),
+      );
       return;
     }
     this.formAsks.retain(
@@ -788,8 +796,8 @@ export class AcpAgent {
   ): void {
     const route = formRouteOf(form, this.elicitationForm, this.t);
     if (route.kind === "cancel") {
-      writeStderr(
-        this.t("acp：客户端的请求表单「{formId}」按取消处理：{why}", {
+      this.services.log.warn(
+        this.t("[acp] 客户端的请求表单「{formId}」按取消处理：{why}", {
           formId: form.id,
           why: route.reason,
         }),
@@ -807,8 +815,8 @@ export class AcpAgent {
           (response) => {
             const answer = formAnswerOf(response);
             if (answer === undefined) {
-              writeStderr(
-                this.t("acp：表单「{formId}」的答复里有一个无法交还宿主的取值", {
+              this.services.log.warn(
+                this.t("[acp] 表单「{formId}」的答复里有一个无法交还宿主的取值", {
                   formId: form.id,
                 }),
               );
@@ -819,8 +827,8 @@ export class AcpAgent {
           },
           (cause: unknown) => {
             if (controller.signal.aborted) return;
-            writeStderr(
-              this.t("acp：向客户端请求表单「{formId}」失败：{why}", {
+            this.services.log.warn(
+              this.t("[acp] 向客户端请求表单「{formId}」失败：{why}", {
                 formId: form.id,
                 why: describe(cause),
               }),
@@ -835,7 +843,9 @@ export class AcpAgent {
     try {
       await this.services.forms.answer(formId, answer);
     } catch (cause) {
-      writeStderr(this.t("acp：答复表单「{formId}」失败：{why}", { formId, why: describe(cause) }));
+      this.services.log.warn(
+        this.t("[acp] 答复表单「{formId}」失败：{why}", { formId, why: describe(cause) }),
+      );
     }
   }
 }
@@ -844,14 +854,15 @@ async function translated(
   frame: unknown,
   bytesOf: AssetBytesOf,
   t: Translator,
+  log: Log,
 ): Promise<UpdateSessionNotification[]> {
   const update = updateIn(frame);
   if (update === undefined) return [frame as UpdateSessionNotification];
   let folded: AcpUpdate[] | undefined;
   try {
-    folded = await acpFrameUpdatesOf(update, bytesOf, t);
+    folded = await acpFrameUpdatesOf(update, bytesOf, t, log);
   } catch (cause) {
-    writeStderr(t("acp：翻译一次更新失败：{why}", { why: describe(cause) }));
+    log.warn(t("[acp] 翻译一次更新失败：{why}", { why: describe(cause) }));
     return [frame as UpdateSessionNotification];
   }
 
@@ -965,8 +976,4 @@ function sessionIdIn(value: unknown): string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const sessionId = (value as Record<string, unknown>)["sessionId"];
   return typeof sessionId === "string" && sessionId !== "" ? sessionId : undefined;
-}
-
-function writeStderr(line: string): void {
-  stderrLog.warn(line);
 }

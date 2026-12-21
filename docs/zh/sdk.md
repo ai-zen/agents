@@ -55,7 +55,7 @@ console.log(token);
 | 行为 | `HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin` |
 | 出口与进程 | `TrpcPlugin`、`AcpPlugin`、`UpgradesPlugin` |
 
-`App` 依赖的参数（`AppDeps`）都可以不给：`seed` 缺省是 `factoryDocuments()`（出厂那份端点、模型、默认助手、MCP 清单），`clock` / `ids` / `log` / `fetch` 缺省用真实实现，`versions` 缺省是 `{ host: "unknown", sdk, core }`，`launcher` 缺省 `false`。
+`App` 依赖的参数（`AppDeps`）都可以不给：`seed` 缺省是 `factoryDocuments()`（出厂那份端点、模型、默认助手、MCP 清单），`clock` / `ids` / `log` / `fetch` 缺省用真实实现，`versions` 缺省是 `{ host: "unknown", sdk, core }`，`launcher` 缺省 `false`。`log` 有三档 `info` / `warn` / `error`（都写 stderr，启动播报走 `info`），每条日志的前缀是方括号式的 `[component]`；需要新 id 的地方走 `app.ids.next()`。
 
 `app.start()` 依次做这些事：
 
@@ -106,7 +106,7 @@ console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
 await socket.close();
 ```
 
-订阅是 tRPC 自己的两种写法：
+订阅是 tRPC 自己的两种写法（无入参的流给 `undefined`，那条路由的入参是 `z.void()`）：
 
 ```ts
 // observer：拿回 { unsubscribe() }
@@ -128,19 +128,21 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 
 失败就是 tRPC 的 `TRPCClientError`：`message` 是宿主那一句，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上，细节点在 `hostDetails` 上。断线重连、挂着的调用与订阅的续跑都由 tRPC `createWSClient` 自己管，SDK 不再包一层。`./server-client` 把 `TRPCClientError`、`isTRPCClientError`、`getUntypedClient` 与类型 `TRPCClient` / `TRPCWebSocketClient` 从 SDK 自己那份 `@trpc/client` 上转了出来：认类（`instanceof`）与拆无类型客户端认的是模块实例，装出两份时要认这一份。
 
+每条路由的回话形状按同一套规则：读多条回 `{ <资源复数>: [...] }`（`session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`），读单条与变更一个资源回 `{ <单数>: row }`（`session.continue` / `session.gates` 的 `session`、`workspace.ensure` 的 `workspace`、`form.answer` 的 `form`），本来就有明确具名字段的复合对象照旧（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`）；没有裸数组，也没有裸的行或裸的视图。
+
 ## 导出面
 
 以 `@ai-zen/agents-sdk` 根入口为准，常用的这些：
 
 | 组 | 导出 |
 |---|---|
-| App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`）、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
+| App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`）、`serviceOf`、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
 | 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`；类型 `Plugin` |
 | 存储实现 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs` |
 | 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Definitions`、`Models`、`Config`、`Settings`、`Assets`、`Credentials`、`Search`、`Notices`、`Forms`、`Translations`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks` |
-| 行与结果 | `Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Events`、`sessionRowSchema`、`sessionViewSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`formRequestSchema`、`formAnswerSchema` |
+| 行与结果 | `Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Events`、`sessionRowSchema`、`sessionViewSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`formRequestSchema`、`formAnswerSchema`、`settingRowSchema`、`endpointRowSchema`、`modelRowSchema`、`imageModelRowSchema` |
 | 模型 | `resolveModel`、`modelById`、`ChatCompletionsModel`、`familyNames`、`mergedEndpoints`、`mergedModels`、`mergedImageModels` |
-| 连接面（服务端） | `TrpcServe`、`TrpcPlugin`、`LOOPBACK_ADDRESS`、`hostProcedure`、`hostStream`、`borrowedSchema`、`createHostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、各域的路由表（`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`definitionRoutes`、`pluginsRoutes`、`hostRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`oneShotRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`） |
+| 连接面（服务端） | `TrpcServe`（类型 `TrpcServeDeps`）、`TrpcPlugin`、`LOOPBACK_ADDRESS`、`hostProcedure`、`hostStream`、`borrowedSchema`、`createHostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、各域的路由表（`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`definitionRoutes`、`pluginsRoutes`、`hostRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`oneShotRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`） |
 | 连接面（客户端） | 根入口：`hostApiRouter`、类型 `HostRouter`；`./server-client` 有 `connectHost`、`ensureHost`、`hostApiRouter`、`readHostFile`、`isProcessAlive`、`localToken`，转出 tRPC 的 `TRPCClientError`、`isTRPCClientError`、`getUntypedClient`，以及类型 `HostRouter`、`TRPCClient`、`TRPCWebSocketClient`、`EnsureHostOptions`、`HostAt`、`HostLaunchStage`、`HostFileInfo` |
 | 宿主文件与令牌 | `writeHostFile`、`readHostFile`、`clearHostFile`、`isProcessAlive`、`ensureLocalToken`、`localToken`、`Credentials` |
 | 升级与错误 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`、`HostError`、`internalError`、`HOST_ERROR_CODES` |

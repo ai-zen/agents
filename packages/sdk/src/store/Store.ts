@@ -39,7 +39,6 @@ export type InboxPriority = AgentNS.InboxEntryWithContent["priority"];
 export type InboxSource = AgentNS.MessageSource;
 
 export interface InboxEntry {
-
   readonly id: string;
 
   readonly content: AgentNS.MessageContent;
@@ -52,7 +51,6 @@ export interface InboxEntry {
 }
 
 export interface SessionToolsStore {
-
   get(sessionId: string): SessionTools | undefined;
 
   put(sessionId: string, tools: SessionTools): void;
@@ -60,7 +58,6 @@ export interface SessionToolsStore {
 }
 
 export interface SessionMessagesStore {
-
   upsert(sessionId: string, message: MessageRow): void;
   get(id: string): MessageRow | undefined;
 
@@ -143,8 +140,7 @@ export interface CredentialsStore {
 }
 
 export interface SearchStore {
-
-  messages(keyword: string, scope: MessageSearchScope, limit: number): SearchHit[];
+  messages(keyword: string, within: MessageSearchScope, limit: number): SearchHit[];
 
   sessions(keyword: string, workspaceId: string | undefined, limit: number): SessionRow[];
 }

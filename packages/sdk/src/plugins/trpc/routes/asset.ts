@@ -28,6 +28,8 @@ export const assetRoutes = {
     })),
   "asset.list": hostProcedure
     .input(z.object({ sessionId: z.string() }))
-    .output(z.array(assetRowSchema))
-    .query(({ input, ctx }) => ctx.app.assets.listBySession(input.sessionId)),
+    .output(z.object({ assets: z.array(assetRowSchema) }))
+    .query(async ({ input, ctx }) => ({
+      assets: await ctx.app.assets.listBySession(input.sessionId),
+    })),
 } as const satisfies HostRoutes;

@@ -1,6 +1,8 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it } from "vitest";
 
+import { stderrLog } from "../../app/ports.js";
+import { passThrough } from "../../modules/translator/index.js";
 import { acpContentOf, acpFrameUpdatesOf, type AssetBytesOf } from "./dialect.js";
 import { acpToolCallUpdatesOf, ToolCallStates, type AcpToolCallUpdate } from "./tools.js";
 
@@ -211,7 +213,8 @@ describe("状态不许倒退（同一会话、同一 toolCallId）", () => {
 });
 
 describe("一帧折出来是几片、什么次序", () => {
-  const fold = async (update: unknown) => (await acpFrameUpdatesOf(update, bytesOf)) ?? [];
+  const fold = async (update: unknown) =>
+    (await acpFrameUpdatesOf(update, bytesOf, passThrough, stderrLog)) ?? [];
 
   it("带工具调用的整消息：消息那一片在前，工具调用那几片在后、按 tool_calls 的次序", async () => {
     const folded = await fold(
@@ -252,7 +255,10 @@ describe("一帧折出来是几片、什么次序", () => {
       { sessionUpdate: "state_update", state: "running" },
     ];
     for (const update of untouched) {
-      expect(await acpFrameUpdatesOf(update, bytesOf), JSON.stringify(update)).toBeUndefined();
+      expect(
+        await acpFrameUpdatesOf(update, bytesOf, passThrough, stderrLog),
+        JSON.stringify(update),
+      ).toBeUndefined();
     }
   });
 });

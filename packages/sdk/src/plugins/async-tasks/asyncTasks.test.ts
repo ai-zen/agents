@@ -190,7 +190,7 @@ async function testbed(model: Model): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "polling" }));
 
   const app = new App({
-    log: { warn: push, error: push },
+    log: { info: push, warn: push, error: push },
     paths,
 
     seed: testSeed(),

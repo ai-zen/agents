@@ -62,7 +62,7 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "test-model" }));
 
   const app = new App({
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });

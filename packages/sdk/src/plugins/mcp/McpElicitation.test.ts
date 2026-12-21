@@ -112,7 +112,7 @@ async function testbed(model?: Model): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }));
 
   const app = new App({
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });

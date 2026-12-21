@@ -140,6 +140,9 @@ async function bench(): Promise<Bench> {
     paths,
     seed: testSeed(),
     log: {
+      info: (line) => {
+        warnings.push(line);
+      },
       warn: (line) => {
         warnings.push(line);
       },

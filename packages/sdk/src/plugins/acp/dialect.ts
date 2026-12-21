@@ -1,5 +1,6 @@
 import type { AgentNS } from "@ai-zen/agents-core";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import type { Log } from "../../app/ports.js";
+import type { Translator } from "../../modules/translator/index.js";
 
 import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
 import {
@@ -166,7 +167,8 @@ export type AcpUpdate =
 export async function acpFrameUpdatesOf(
   update: unknown,
   bytesOf: AssetBytesOf,
-  t: Translator = passThrough,
+  t: Translator,
+  log: Log,
 ): Promise<AcpUpdate[] | undefined> {
   const message = await acpMessageUpdateOf(update, bytesOf);
 
@@ -176,7 +178,7 @@ export async function acpFrameUpdatesOf(
   }
   const state = acpStateUpdateOf(update);
   if (state !== undefined) return [state];
-  return acpStandardUpdatesOf(update, t);
+  return acpStandardUpdatesOf(update, t, log);
 }
 
 function kindOfSection(section: AgentNS.MessageContentSection): string {

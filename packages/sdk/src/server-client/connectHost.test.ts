@@ -37,7 +37,7 @@ const probe = {
     .output(z.object({ report: z.array(z.unknown()) }))
     .query(() => sound.answer() as { report: unknown[] }),
   "session.watch": hostStream(sessionWatchFrameSchema)
-    .input(z.object({}))
+    .input(z.void())
     .subscription(async function* () {
       for (const frame of sound.frames) yield frame;
       if (sound.holdOpen) await new Promise<void>(() => {});
@@ -61,7 +61,7 @@ async function startHost(): Promise<{ app: App; url: string; dir: string; token:
   const app = new App({
     paths: pathsFor(dir),
     versions: { host: "0.0.0-test", sdk: "test", core: "test" },
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
@@ -197,10 +197,10 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const completed = new Promise<void>((resolve) => {
       finished = resolve;
     });
-    const subscription = client.session.watch.subscribe(
-      {},
-      { onData: (frame) => frames.push(frame), onComplete: () => finished() },
-    );
+    const subscription = client.session.watch.subscribe(undefined, {
+      onData: (frame) => frames.push(frame),
+      onComplete: () => finished(),
+    });
     await completed;
     subscription.unsubscribe();
 
@@ -218,7 +218,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     track(socket);
 
     const frames: unknown[] = [];
-    for await (const frame of client.session.watch.subscribe({})) frames.push(frame);
+    for await (const frame of client.session.watch.subscribe(undefined)) frames.push(frame);
 
     expect(frames).toEqual(sound.frames);
   });

@@ -55,7 +55,7 @@ function captureLog(): { lines: string[]; log: Log } {
   const push = (line: string): void => {
     lines.push(line);
   };
-  return { lines, log: { warn: push, error: push } };
+  return { lines, log: { info: push, warn: push, error: push } };
 }
 
 async function exists(file: string): Promise<boolean> {

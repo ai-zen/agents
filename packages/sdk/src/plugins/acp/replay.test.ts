@@ -1,6 +1,8 @@
 import { RequestError } from "@agentclientprotocol/sdk/experimental/v2";
 import { describe, expect, it } from "vitest";
 
+import { stderrLog } from "../../app/ports.js";
+import { passThrough } from "../../modules/translator/index.js";
 import type { AssetBytesOf } from "./dialect.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 
@@ -39,7 +41,8 @@ describe("replayFrom 那一格", () => {
 });
 
 describe("历史那几条消息折成重放的几片", () => {
-  const fold = (messages: readonly unknown[]) => replayUpdatesOf(messages, bytesOf);
+  const fold = (messages: readonly unknown[]) =>
+    replayUpdatesOf(messages, bytesOf, passThrough, stderrLog);
 
   it("user 的那一条折成 user_message，其余折成 agent_message，两样都带那个 messageId", async () => {
     const updates = await fold([

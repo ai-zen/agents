@@ -27,7 +27,11 @@ function appAt(paths: Paths, warnings: string[] = []): App {
   const app = new App({
     seed: testSeed(),
     paths,
-    log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
+    log: {
+      info: (line) => warnings.push(line),
+      warn: (line) => warnings.push(line),
+      error: (line) => warnings.push(line),
+    },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));

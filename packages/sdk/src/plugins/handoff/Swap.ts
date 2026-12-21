@@ -15,7 +15,7 @@ export type SwapDeps = Pick<
   "sessions" | "store" | "log" | "clock" | "ids" | "paths" | "translator"
 >;
 
-export function buildArchiveRow(row: SessionRow, at: number, id: string): SessionRow {
+export function buildArchiveRow(row: SessionRow, swappedAt: number, id: string): SessionRow {
   return {
     id,
     workspaceId: row.workspaceId,
@@ -26,8 +26,8 @@ export function buildArchiveRow(row: SessionRow, at: number, id: string): Sessio
     modelId: row.modelId,
     thinkingLevel: row.thinkingLevel,
     lineage: row.lineage,
-    createdAt: at,
-    updatedAt: at,
+    createdAt: swappedAt,
+    updatedAt: swappedAt,
 
     ext: extWithHandoff(row.ext, { autoHandoff: false }),
   };
@@ -57,7 +57,7 @@ export interface SwapInput {
 
   readonly handoffPath: string;
 
-  readonly at?: number;
+  readonly swappedAt?: number;
 
   readonly archiveId?: string;
 }
@@ -83,9 +83,9 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
   const head = before.filter((message) => isPromptRow(message));
   const kept = head.map((message) => message.id);
-  const at = input.at ?? app.clock.now();
+  const swappedAt = input.swappedAt ?? app.clock.now();
 
-  const archived = buildArchiveRow(row, at, input.archiveId ?? app.ids.next());
+  const archived = buildArchiveRow(row, swappedAt, input.archiveId ?? app.ids.next());
   const breakpoint = breakpointMessage(input.handoffPath);
 
   const memory = memoryMessage(app.paths.memoryFile, app.log);

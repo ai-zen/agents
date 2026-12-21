@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { serviceOf } from "../../../app/App.js";
 import { sessionWireRowSchema } from "../../../modules/session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -13,14 +14,10 @@ export const guardRoutes = {
       }),
     )
     .output(z.object({ session: sessionWireRowSchema }))
-    .mutation(({ input, ctx }) => {
-      const guard = ctx.app.guard;
-      if (guard === undefined) throw new Error("guard 插件未安装：无法获取其服务");
-      return {
-        session: guard.updateThresholds(input.sessionId, {
-          handoffThreshold: input.handoffThreshold,
-          guardThreshold: input.guardThreshold,
-        }),
-      };
-    }),
+    .mutation(({ input, ctx }) => ({
+      session: serviceOf(ctx.app, "guard").updateThresholds(input.sessionId, {
+        handoffThreshold: input.handoffThreshold,
+        guardThreshold: input.guardThreshold,
+      }),
+    })),
 } as const satisfies HostRoutes;

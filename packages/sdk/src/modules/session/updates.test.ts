@@ -7,7 +7,7 @@ import type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { systemClock } from "../../app/ports.js";
+import { coreIds, systemClock } from "../../app/ports.js";
 import { Credentials } from "../credential/Credentials.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
@@ -134,7 +134,7 @@ async function hostWithSession(): Promise<{
   const app = new App({
     paths,
     seed: testSeed(),
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
@@ -144,7 +144,11 @@ async function hostWithSession(): Promise<{
   app.use(new DefinitionsPlugin());
   seedCatalog(store, HOLD_CONFIG);
 
-  const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
+  const credentials = new Credentials({
+    store: new MemoryStore(),
+    clock: systemClock,
+    ids: coreIds,
+  });
   const { token } = credentials.create("state-stream");
 
   (app as unknown as { credentials: Credentials }).credentials = credentials;

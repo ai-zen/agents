@@ -162,8 +162,10 @@ export const sessionRoutes = {
     }),
   "session.continue": hostProcedure
     .input(z.object({ sessionId: z.string() }))
-    .output(sessionViewSchema)
-    .mutation(({ input, ctx }) => ctx.app.sessions.continueRun(input.sessionId)),
+    .output(z.object({ session: sessionViewSchema }))
+    .mutation(async ({ input, ctx }) => ({
+      session: await ctx.app.sessions.continueRun(input.sessionId),
+    })),
   "session.gates": hostProcedure
     .input(
       z.object({
@@ -173,13 +175,13 @@ export const sessionRoutes = {
         outputPaused: z.boolean().optional(),
       }),
     )
-    .output(sessionViewSchema)
-    .mutation(({ input, ctx }) =>
-      ctx.app.sessions.setGates(input.sessionId, {
+    .output(z.object({ session: sessionViewSchema }))
+    .mutation(async ({ input, ctx }) => ({
+      session: await ctx.app.sessions.setGates(input.sessionId, {
         inputPaused: input.inputPaused,
         outputPaused: input.outputPaused,
       }),
-    ),
+    })),
   "session.close": hostProcedure
     .input(z.object({ sessionId: z.string() }))
     .output(z.object({ sessionId: z.string() }))
@@ -207,6 +209,6 @@ export const sessionRoutes = {
     .input(z.object({ sessionId: z.string().min(1) }))
     .subscription(({ input, ctx }) => ctx.app.sessions.updatesOf(input.sessionId)),
   "session.watch": hostStream(sessionWatchFrameSchema)
-    .input(z.object({}))
+    .input(z.void())
     .subscription(({ ctx }) => ctx.app.sessions.watchAll()),
 } as const satisfies HostRoutes;

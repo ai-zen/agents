@@ -16,6 +16,11 @@ export type RelayDial = (
   log: (line: string) => void,
 ) => Promise<{ close(): Promise<void> }>;
 
+export type TrpcServeDeps = Pick<
+  App,
+  "paths" | "log" | "translator" | "versions" | "routes" | "store" | "clock" | "ids"
+>;
+
 export interface TrpcServeOptions {
   readonly host: string;
 
@@ -40,7 +45,7 @@ export class TrpcServe {
   private relay: { close(): Promise<void> } | undefined;
 
   constructor(
-    private readonly app: App,
+    private readonly app: TrpcServeDeps,
     private readonly options: TrpcServeOptions,
   ) {}
 
@@ -78,8 +83,9 @@ export class TrpcServe {
       port,
       // 用户插件在 trpc 装好之后才推进 routes，路由表按连接重建。
       routerOf: () => createHostApiRouter(hostRoutesOf(app)),
+      // 路由处理函数要的是整个 App（`ctx.app.<服务>`）：这一层只读上面那几格，交进来的就是 App。
       contextOf: ({ signal, connectionParams }): ConnectionContext => ({
-        app,
+        app: this.app as App,
         signal,
         token: tokenOf(connectionParams),
       }),
@@ -108,12 +114,12 @@ export class TrpcServe {
     this.listening = listening;
 
     const t = app.translator.t;
-    app.log.warn(t("正在监听 {url}", { url }));
+    app.log.info(t("正在监听 {url}", { url }));
     // 下面几行要等绑完才知道端口。
-    app.log.warn(t("版本：{version}", { version: app.versions.host }));
-    app.log.warn(t("发现文件：{file}", { file: app.paths.hostFile }));
-    app.log.warn(t("日志目录：{dir}", { dir: app.paths.logs }));
-    app.log.warn(
+    app.log.info(t("版本：{version}", { version: app.versions.host }));
+    app.log.info(t("发现文件：{file}", { file: app.paths.hostFile }));
+    app.log.info(t("日志目录：{dir}", { dir: app.paths.logs }));
+    app.log.info(
       local
         ? t("令牌文件：{file}", { file: app.paths.tokenFile })
         : t("用「agents-host token create --note <说明>」生成一份令牌，再把它交给要连接的设备"),

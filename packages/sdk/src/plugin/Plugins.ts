@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
 import { HostError } from "../app/errors.js";
@@ -11,23 +13,23 @@ import {
 } from "./reason.js";
 import { readPluginState, writePluginState } from "./state.js";
 
-export interface PluginRow {
-  readonly id: string;
+export const pluginRowSchema = z.object({
+  id: z.string(),
+  origin: z.enum(["factory", "user"]),
+  enabled: z.boolean(),
+  state: z.enum(["installed", "disabled", "failed"]),
+  reason: z.string().optional(),
+});
 
-  readonly origin: "factory" | "user";
+export const pluginsResultSchema = z.object({
+  plugins: z.array(pluginRowSchema),
 
-  readonly enabled: boolean;
+  stateError: z.string().optional(),
+});
 
-  readonly state: "installed" | "disabled" | "failed";
+export type PluginRow = z.infer<typeof pluginRowSchema>;
 
-  readonly reason?: string;
-}
-
-export interface PluginsListing {
-  readonly plugins: PluginRow[];
-
-  readonly stateError?: string;
-}
+export type PluginsListing = z.infer<typeof pluginsResultSchema>;
 
 interface UserRow {
   readonly id: string;

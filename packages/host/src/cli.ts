@@ -5,6 +5,7 @@ import {
   Credentials,
   LOOPBACK_ADDRESS,
   SqliteStore,
+  coreIds,
   pathsFor,
   resolveDataRoot,
   systemClock,
@@ -252,7 +253,7 @@ async function runToken(command: TokenCommand): Promise<number> {
   const store = new SqliteStore(paths.databaseFile);
 
   try {
-    const credentials = new Credentials({ store, clock: systemClock });
+    const credentials = new Credentials({ store, clock: systemClock, ids: coreIds });
 
     if (command.kind === "create") {
       const { credential, token } = credentials.create(command.note);

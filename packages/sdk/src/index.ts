@@ -2,7 +2,8 @@ export { Assets, assetIdsOf } from "./modules/asset/Assets.js";
 export { assetRowSchema } from "./modules/asset/records.js";
 export type { AssetRow } from "./modules/asset/records.js";
 export type { AppDeps, Paths, Versions } from "./app/App.js";
-export { App } from "./app/App.js";
+export { App, serviceOf } from "./app/App.js";
+export type { ServiceName } from "./app/App.js";
 export { SDK_VERSION } from "./app/version.js";
 
 export { coreIds, globalFetch, stderrLog, systemClock } from "./app/ports.js";
@@ -30,9 +31,14 @@ export {
   mergedImageModels,
   mergedModels,
 } from "./modules/models/catalog.js";
+export {
+  endpointRowSchema,
+  imageModelRowSchema,
+  modelRowSchema,
+} from "./modules/models/records.js";
 export type { EndpointRow, ImageModelRow, ModelRow } from "./modules/models/records.js";
 
-export { Settings } from "./modules/settings/Settings.js";
+export { settingRowSchema, Settings } from "./modules/settings/Settings.js";
 export type {
   SettingEntry,
   SettingRowWithLayer,
@@ -102,6 +108,7 @@ export { guardRoutes } from "./plugins/trpc/routes/guard.js";
 export { LOOPBACK_ADDRESS, TrpcPlugin } from "./plugins/trpc/index.js";
 export type { RelayDial } from "./plugins/trpc/index.js";
 export { TrpcServe } from "./plugins/trpc/TrpcServe.js";
+export type { TrpcServeDeps } from "./plugins/trpc/TrpcServe.js";
 export { CrashPlugin } from "./plugins/crash/index.js";
 
 export { UpgradesPlugin } from "./plugins/upgrades/index.js";
@@ -254,7 +261,7 @@ export type {
 } from "./store/Store.js";
 export { acpRoutes } from "./plugins/acp/controller.js";
 export { AcpPlugin, AcpServe } from "./plugins/acp/AcpServe.js";
-export type { AcpConnection, AcpStdio } from "./plugins/acp/AcpServe.js";
+export type { AcpConnection, AcpServeDeps, AcpStdio } from "./plugins/acp/AcpServe.js";
 export { workspaceRowSchema } from "./modules/workspace/records.js";
 export type { WorkspaceRow } from "./modules/workspace/records.js";
 export type {

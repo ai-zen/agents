@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -26,6 +25,7 @@ export type WorkspacesDeps = Pick<
   | "workspaces"
   | "events"
   | "clock"
+  | "ids"
   | "log"
   | "settings"
   | "config"
@@ -69,7 +69,7 @@ export class Workspaces {
 
   private readonly mentionCache = new Map<
     string,
-    { readonly cwd: string; readonly at: number; readonly files: string[] }
+    { readonly cwd: string; readonly scannedAt: number; readonly files: string[] }
   >();
 
   private readonly mentionInFlight = new Set<string>();
@@ -97,7 +97,7 @@ export class Workspaces {
     const existing = this.app.store.workspaces.byCwd(absolute);
     if (existing !== undefined) return existing;
     const row: WorkspaceRow = {
-      id: randomUUID(),
+      id: this.app.ids.next(),
       cwd: absolute,
       name: name === undefined || name === "" ? basename(absolute) : name,
       createdAt: this.app.clock.now(),
@@ -187,7 +187,11 @@ export class Workspaces {
 
     const cwd = row.cwd;
     const hit = this.mentionCache.get(workspaceId);
-    if (hit !== undefined && hit.cwd === cwd && this.app.clock.now() - hit.at < CACHE_TTL_MS) {
+    if (
+      hit !== undefined &&
+      hit.cwd === cwd &&
+      this.app.clock.now() - hit.scannedAt < CACHE_TTL_MS
+    ) {
       return { state: "ready", files: filterOf(hit.files, query) };
     }
 
@@ -204,7 +208,7 @@ export class Workspaces {
       this.mentionInFlight.add(workspaceId);
       void listIn(cwd, this.app.clock)
         .then((files) =>
-          this.mentionCache.set(workspaceId, { cwd, at: this.app.clock.now(), files }),
+          this.mentionCache.set(workspaceId, { cwd, scannedAt: this.app.clock.now(), files }),
         )
         .catch(() => undefined)
         .finally(() => this.mentionInFlight.delete(workspaceId));

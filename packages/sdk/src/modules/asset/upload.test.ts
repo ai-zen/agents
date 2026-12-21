@@ -165,6 +165,7 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
     seed: testSeed(),
     fetch,
     log: {
+      info: (line) => warns.push(line),
       warn: (line) => warns.push(line),
       error: (line) => warns.push(line),
     },

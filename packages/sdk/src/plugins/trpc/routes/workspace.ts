@@ -35,8 +35,8 @@ const workspaceReloadOutput = z.object({
 export const workspaceRoutes = {
   "workspace.list": hostProcedure
     .input(z.void())
-    .output(z.array(workspaceRowSchema))
-    .query(({ ctx }) => ctx.app.workspaces.list()),
+    .output(z.object({ workspaces: z.array(workspaceRowSchema) }))
+    .query(({ ctx }) => ({ workspaces: ctx.app.workspaces.list() })),
   "workspace.ensure": hostProcedure
     .input(z.object({ cwd: z.string().min(1), name: z.string().optional() }))
     .output(z.object({ workspace: workspaceRowSchema }))

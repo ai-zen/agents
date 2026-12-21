@@ -53,7 +53,7 @@ describe("app.search：搜消息、搜会话", () => {
     expect(search.sessions("　", { limit: 10 })).toEqual([]);
   });
 
-  it("不给 scope 就是全库：两条消息都命中，`createdAt` 倒序", () => {
+  it("不给 within 就是全库：两条消息都命中，`createdAt` 倒序", () => {
     const search = new Search({ store: storeWithRows() });
 
     expect(search.messages("配色", { limit: 10 }).map((hit) => hit.messageId)).toEqual([
@@ -62,17 +62,17 @@ describe("app.search：搜消息、搜会话", () => {
     ]);
   });
 
-  it("scope 原样递给存储：只给一段会话就只搜那一段，只给一个项目就只搜那个项目下", () => {
+  it("within 原样递给存储：只给一段会话就只搜那一段，只给一个项目就只搜那个项目下", () => {
     const search = new Search({ store: storeWithRows() });
 
     expect(
       search
-        .messages("配色", { scope: { sessionId: FIRST.id }, limit: 10 })
+        .messages("配色", { within: { sessionId: FIRST.id }, limit: 10 })
         .map((h) => h.messageId),
     ).toEqual(["m-first"]);
     expect(
       search
-        .messages("配色", { scope: { workspaceId: "ws-two" }, limit: 10 })
+        .messages("配色", { within: { workspaceId: "ws-two" }, limit: 10 })
         .map((h) => h.messageId),
     ).toEqual(["m-second"]);
   });

@@ -10,8 +10,8 @@ const definitionResult = z.object({ definition: definitionDocument });
 export const definitionRoutes = {
   "config.agents.list": hostProcedure
     .input(z.void())
-    .output(z.array(definitionDocument))
-    .query(({ ctx }) => ctx.app.definitions.documents()),
+    .output(z.object({ definitions: z.array(definitionDocument) }))
+    .query(({ ctx }) => ({ definitions: ctx.app.definitions.documents() })),
   "config.agents.get": hostProcedure
     .input(z.object({ agentId: z.string() }))
     .output(definitionResult)

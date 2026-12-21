@@ -13,6 +13,7 @@ export interface Ids {
 export const coreIds: Ids = { next: generateMessageId };
 
 export interface Log {
+  info(line: string): void;
   warn(line: string): void;
   error(line: string): void;
 }
@@ -25,4 +26,4 @@ const stderrLine = (line: string): void => {
   process.stderr.write(`${line}\n`);
 };
 
-export const stderrLog: Log = { warn: stderrLine, error: stderrLine };
+export const stderrLog: Log = { info: stderrLine, warn: stderrLine, error: stderrLine };

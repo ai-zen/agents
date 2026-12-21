@@ -14,7 +14,11 @@ export const passThrough: Translator = (text, params) =>
 export type TranslationReader = (language: Language, source: string) => string | undefined;
 
 export function translatedLog(log: Log, t: Translator): Log {
-  return { warn: (line) => log.warn(t(line)), error: (line) => log.error(t(line)) };
+  return {
+    info: (line) => log.info(t(line)),
+    warn: (line) => log.warn(t(line)),
+    error: (line) => log.error(t(line)),
+  };
 }
 
 export function languageOf(tag: string, log: Log = stderrLog): Language {

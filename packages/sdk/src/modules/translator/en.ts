@@ -224,29 +224,31 @@ export const en: Record<string, string> = {
   "没有任何用户插件被安装：{why}": "No user plugin was installed: {why}",
   "无法继续会话「{sessionId}」：它属于 {home}，不属于 {wanted}":
     'Cannot resume session "{sessionId}": it belongs to {home}, not {wanted}',
-  "acp：取消会话「{sessionId}」失败：{why}": 'acp: cannot cancel session "{sessionId}": {why}',
-  "acp：关闭会话「{sessionId}」（它从未挂上过）失败：{why}":
-    'acp: cannot close session "{sessionId}" it never attached: {why}',
-  "acp：会话「{sessionId}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新":
-    'acp: session "{sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume',
-  "acp：会话「{sessionId}」的更新流断了（出错）：{why}":
-    'acp: session "{sessionId}" lost its update stream (broke): {why}',
-  "acp：发送更新失败：{why}": "acp: cannot send an update: {why}",
-  "acp：上报「{parentId}」的子会话失败：{why}":
-    'acp: cannot report the sub-sessions of "{parentId}": {why}',
+  "根上没有 app.{name}：该服务未安装，无法获取它":
+    "The root has no app.{name}: the service is not installed and cannot be obtained",
+  "[acp] 取消会话「{sessionId}」失败：{why}": '[acp] cannot cancel session "{sessionId}": {why}',
+  "[acp] 关闭会话「{sessionId}」（它从未挂上过）失败：{why}":
+    '[acp] cannot close session "{sessionId}" it never attached: {why}',
+  "[acp] 会话「{sessionId}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新":
+    '[acp] session "{sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume',
+  "[acp] 会话「{sessionId}」的更新流断了（出错）：{why}":
+    '[acp] session "{sessionId}" lost its update stream (broke): {why}',
+  "[acp] 发送更新失败：{why}": "[acp] cannot send an update: {why}",
+  "[acp] 上报「{parentId}」的子会话失败：{why}":
+    '[acp] cannot report the sub-sessions of "{parentId}": {why}',
   "未能上报会话的子会话「{childId}」（父会话「{parentId}」）：{why}":
     'Cannot report the sub-session "{childId}" of session "{parentId}": {why}',
-  "acp：读取素材「{assetId}」的字节失败：{why}":
-    'acp: cannot read the bytes of asset "{assetId}": {why}',
-  "acp：无法从一次更新中读出表单：{why}": "acp: cannot read the forms in an update: {why}",
-  "acp：客户端的请求表单「{formId}」按取消处理：{why}":
-    'acp: form "{formId}" is answered "cancel" here: {why}',
-  "acp：表单「{formId}」的答复里有一个无法交还宿主的取值":
-    'acp: the answer for form "{formId}" holds a value that cannot go back to the host',
-  "acp：向客户端请求表单「{formId}」失败：{why}":
-    'acp: cannot ask the client for form "{formId}": {why}',
-  "acp：答复表单「{formId}」失败：{why}": 'acp: cannot answer form "{formId}": {why}',
-  "acp：翻译一次更新失败：{why}": "acp: cannot translate an update: {why}",
+  "[acp] 读取素材「{assetId}」的字节失败：{why}":
+    '[acp] cannot read the bytes of asset "{assetId}": {why}',
+  "[acp] 无法从一次更新中读出表单：{why}": "[acp] cannot read the forms in an update: {why}",
+  "[acp] 客户端的请求表单「{formId}」按取消处理：{why}":
+    '[acp] form "{formId}" is answered "cancel" here: {why}',
+  "[acp] 表单「{formId}」的答复里有一个无法交还宿主的取值":
+    '[acp] the answer for form "{formId}" holds a value that cannot go back to the host',
+  "[acp] 向客户端请求表单「{formId}」失败：{why}":
+    '[acp] cannot ask the client for form "{formId}": {why}',
+  "[acp] 答复表单「{formId}」失败：{why}": '[acp] cannot answer form "{formId}": {why}',
+  "[acp] 翻译一次更新失败：{why}": "[acp] cannot translate an update: {why}",
   创建会话: "create a session",
   继续会话: "resume a session",
   "无法{what}：本宿主不连接任何 MCP 服务器，无法接受传入的 {count} 个":
@@ -279,8 +281,8 @@ export const en: Record<string, string> = {
   "该表单的 schema 形状无法放到 ACP 协议上":
     "the form's schema has a shape that cannot be put on the ACP wire",
   该帧解析后不是表单更新: "the frame parsed as something other than a form update",
-  "acp：没有正文的通知（code {code}）无法作为 ACP 通知发出":
-    'acp: a notice with no message cannot go out as an ACP notice (code "{code}")',
+  "[acp] 没有正文的通知（code {code}）无法作为 ACP 通知发出":
+    '[acp] a notice with no message cannot go out as an ACP notice (code "{code}")',
   "无法发送这一句：有一个内容块不是对象":
     "Cannot send this prompt: a content block is not an object",
   "无法发送这一句：文本块没有带文本": "Cannot send this prompt: a text block carries no text",

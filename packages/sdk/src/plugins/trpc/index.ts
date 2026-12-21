@@ -3,7 +3,7 @@ import type { Plugin } from "../../app/Plugin.js";
 import { TrpcServe, type TrpcServeOptions } from "./TrpcServe.js";
 
 export { LOOPBACK_ADDRESS, TrpcServe } from "./TrpcServe.js";
-export type { RelayDial, TrpcServeOptions } from "./TrpcServe.js";
+export type { RelayDial, TrpcServeDeps, TrpcServeOptions } from "./TrpcServe.js";
 export { createHostApiRouter, hostRoutesOf, routeNames } from "./router.js";
 export type { HostApiRouter } from "./router.js";
 export { hostProcedure, hostStream } from "./t.js";

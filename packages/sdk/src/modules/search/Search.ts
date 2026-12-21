@@ -6,7 +6,7 @@ import { keywordOf } from "./text.js";
 export type SearchDeps = Pick<App, "store">;
 
 export interface MessageSearchOptions {
-  readonly scope?: MessageSearchScope;
+  readonly within?: MessageSearchScope;
 
   readonly limit: number;
 }
@@ -23,7 +23,7 @@ export class Search {
     const searched = keywordOf(keyword);
     return searched === undefined
       ? []
-      : this.app.store.search.messages(searched, opts.scope, opts.limit);
+      : this.app.store.search.messages(searched, opts.within, opts.limit);
   }
 
   sessions(keyword: string, opts: SessionSearchOptions): SessionRow[] {

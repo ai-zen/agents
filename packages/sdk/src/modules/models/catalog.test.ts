@@ -22,7 +22,7 @@ async function testbed(seed = testSeed()): Promise<App> {
   const app = new App({
     paths: pathsUnder(root),
     seed,
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));

@@ -30,7 +30,7 @@ A workspace binds a directory to an id:
 | `createdAt` / `updatedAt` | Milliseconds |
 | `ext` | Extension cells claimed by plugins (for example `handoff`'s `autoHandoff` and the two thresholds) |
 
-The session view returned in lists and streams adds `sessionId`, `alive`, `state` (`working` / `pending` / `idle`), `queued` (how many entries are in the inbox), `inputPaused`, `outputPaused` and `handingOff`. `alive: false` means the row exists but no agent is running it.
+The session view returned in lists and streams adds `alive`, `state` (`working` / `pending` / `idle`), `queued` (how many entries are in the inbox), `inputPaused`, `outputPaused` and `handingOff`. `alive: false` means the row exists but no agent is running it. The view carries its id in `id` only; the `sessionId` on live frames is the frame's own field (which session the frame belongs to) and has nothing to do with the view.
 
 ## Creating a session
 
@@ -100,20 +100,20 @@ session.push { sessionId, content, priority?, source?, idempotencyKey? }
 | `pending` | The inbox still holds input nobody took |
 | `idle` | Nothing is owed |
 
-Two gates: the input gate decides whether new deliveries are taken, the output gate whether queued messages are picked up (`session.gates { sessionId, inputPaused?, outputPaused? }`).
+Two gates: the input gate decides whether new deliveries are taken, the output gate whether queued messages are picked up (`session.gates { sessionId, inputPaused?, outputPaused? }`; it answers `{ session }`).
 
 | Route | What it does |
 |---|---|
 | `session.cancel` | Interrupts the in-flight request; queued entries stay; the loop carries on afterwards (aborted history is normalised by `abortedMessageStrategy` / `abortedToolRoundStrategy`) |
 | `session.close` | Kills the agent and drops the queue; the row and history remain, and a later `session.wake` picks them up |
 | `session.delete` | Removes the row, messages and assets — not recoverable |
-| `session.continue` | Lets a `pending` session carry on |
+| `session.continue` | Lets a `pending` session carry on; answers `{ session }` |
 | `session.wake` | Wakes it: assembles model, tools and prompt, starts the agent |
 | `session.resume` | Wakes it and accepts a `systemPrompt` (the route passes the id only) |
 | `session.rewind { messageId }` | Takes back everything after that message; returns the content and the count removed |
 | `session.cost` | Message and asset counts for the session |
 | `session.rename` / `session.pin` / `session.retitle` | Rename / pin / title again |
-| `session.list { workspaceId? }` / `session.open { sessionId }` / `session.history { sessionId, after? }` | List / session plus history plus inbox in one go / incremental history |
+| `session.list { workspaceId? }` / `session.open { sessionId }` / `session.history { sessionId, after? }` | List (`{ sessions }`) / session plus history plus inbox in one go / incremental history |
 
 Automatic titling (`session.retitle`, and the titling after the first answer) only touches sessions whose `nameSource` is still `default`; it sends one non-streaming request with `namingModel` (when set) or the session's own model, asking for a name of at most 60 characters and 6 words.
 

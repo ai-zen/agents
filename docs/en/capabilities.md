@@ -187,6 +187,6 @@ After a restart or assembly the host diffs the current tool list against `told`:
 When an MCP server asks a person something, or handoff asks the user which mode to use, both use the same forms:
 
 - The host hangs a form on the session (one per session at a time). It carries `id`, `sessionId`, `message`, `requestedSchema` (a subset of JSON Schema: `string` / `number` / `integer` / `boolean` / `array`, with `enum`, `enumNames`, `min`/`max`, `default` and so on), `blocking`, optional `buttons`, and `createdAt`.
-- Clients read it with `form.list { sessionId }` and answer it with `form.answer { formId, answer: { action, content? } }`, where `action` is `accept`, `decline` or `cancel`.
+- Clients read it with `form.list { sessionId }` (answers `{ forms }`) and answer it with `form.answer { formId, answer: { action, content? } }` (answers `{ form }`), where `action` is `accept`, `decline` or `cancel`.
 - The session's live stream also carries a `_form` frame with whatever form is hanging there.
 - With nobody able to fill it in (no session, another form already hanging there, a schema that cannot be drawn as a form) the host answers `cancel` and does not queue. A one-shot call has no form registry and always answers `cancel`.

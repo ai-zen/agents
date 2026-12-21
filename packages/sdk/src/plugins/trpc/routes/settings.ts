@@ -1,18 +1,7 @@
 import { z } from "zod";
 
+import { settingRowSchema } from "../../../modules/settings/Settings.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
-
-const settingRowSchema = z.object({
-  key: z.string(),
-  type: z.enum(["boolean", "number", "string"]),
-  values: z.array(z.string()).optional(),
-  range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
-  choices: z.enum(["agents", "models", "imageModels"]).optional(),
-  default: z.unknown(),
-  label: z.string(),
-  value: z.unknown(),
-  layer: z.enum(["workspace", "user", "default"]),
-});
 
 const settingsResult = z.object({ settings: z.array(settingRowSchema) });
 

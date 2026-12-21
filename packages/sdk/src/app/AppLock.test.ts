@@ -22,7 +22,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-const quiet: Log = { warn: () => undefined, error: () => undefined };
+const quiet: Log = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 function appAt(root: string, log: Log = quiet): App {
   const app = new App({
@@ -76,7 +76,11 @@ describe("一个数据根只许一台 App", () => {
     );
 
     const lines: string[] = [];
-    const app = appAt(root, { warn: (line) => lines.push(line), error: () => undefined });
+    const app = appAt(root, {
+      info: (line) => lines.push(line),
+      warn: (line) => lines.push(line),
+      error: () => undefined,
+    });
 
     expect(JSON.parse(await readFile(paths.appLockFile, "utf-8")).pid).toBe(dead);
     await app.start();

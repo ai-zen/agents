@@ -8,6 +8,19 @@ import { AcpAgent } from "./agent.js";
 import { Remote } from "./Remote.js";
 import type { AcpServices } from "./services.js";
 
+export type AcpServeDeps = Pick<
+  App,
+  | "versions"
+  | "sessions"
+  | "workspaces"
+  | "assets"
+  | "forms"
+  | "store"
+  | "seed"
+  | "translator"
+  | "log"
+>;
+
 export interface AcpStdio {
   readonly write: (chunk: Uint8Array) => Promise<void>;
 
@@ -26,7 +39,7 @@ export class AcpServe {
   private readonly remote = new Map<string, Remote>();
   private closed = false;
 
-  constructor(private readonly app: App) {}
+  constructor(private readonly app: AcpServeDeps) {}
 
   attach(io: AcpStdio): AcpConnection {
     return this.connect(io);
@@ -96,7 +109,7 @@ class Connection implements AcpConnection {
   readonly closed: Promise<void>;
   private readonly agent: AcpAgent;
 
-  constructor(app: App, io: AcpStdio) {
+  constructor(app: AcpServeDeps, io: AcpStdio) {
     this.agent = new AcpAgent(servicesOf(app));
     const stream = ndJsonStream(
       new WritableStream<Uint8Array>({
@@ -113,7 +126,7 @@ class Connection implements AcpConnection {
   }
 }
 
-function servicesOf(app: App): AcpServices {
+function servicesOf(app: AcpServeDeps): AcpServices {
   return {
     versions: app.versions,
     sessions: app.sessions,
@@ -125,6 +138,7 @@ function servicesOf(app: App): AcpServices {
     forms: app.forms,
     textModels: () => listModels(app),
     translator: app.translator.t,
+    log: app.log,
   };
 }
 

@@ -35,6 +35,8 @@ interface Plugin {
 
 还没装对应插件就读那些字段会抛具名错误：`没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`、`没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`、`没有设置：先装 SettingsPlugin`、`没有配置：先装 ConfigPlugin`、`没有定义：先装 DefinitionsPlugin`。所以存储插件排在读它的插件前面。
 
+插件服务（`app.mcp`、`app.handoff`、`app.guard`、`app.upgrades`、`app.acp`）取的时候用 `serviceOf(app, "mcp")` 这一类：那颗插件没装就报 `<名字>-missing`（`mcp-missing`、`handoff-missing`、`guard-missing`、`upgrades-missing`、`acp-missing`，分类 `unsupported`，句子是「根上没有 app.{name}：该服务未安装，无法获取它」），而不是让调用方去判 `undefined`。
+
 ## 内置插件清单
 
 | 导出 | id | 挂上什么 |

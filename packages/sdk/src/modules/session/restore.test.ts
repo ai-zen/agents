@@ -156,7 +156,7 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
   const app = new App({
     paths,
     seed: testSeed(),
-    log: { warn: () => undefined, error: () => undefined },
+    log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));

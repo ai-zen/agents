@@ -1,5 +1,6 @@
 import type { LifecycleContext } from "@ai-zen/agents-core";
 
+import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
 import { lastPromptTokens } from "../../modules/session/usage.js";
 import { describe } from "../../app/document.js";
@@ -61,10 +62,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
         return undefined;
       }
 
-      const handoff = app.handoff;
-      if (handoff === undefined) {
-        throw new Error("根上没有 app.handoff：交接模块未加载，无法获取其服务");
-      }
+      const handoff = serviceOf(app, "handoff");
       void handoff
         .startDocument({
           sessionId,

@@ -432,6 +432,7 @@ function fakeHost(forms: readonly FormRequest[]) {
     },
     textModels: (): readonly unknown[] => [],
     translator: passThrough,
+    log: stderrLog,
   } as unknown as AcpServices;
 
   return {
@@ -701,7 +702,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
     });
     await until(() => host.answers.length === 1, "宿主收到 form.answer");
     expect(host.answers[0]).toEqual({ formId: "f1", answer: { action: "cancel" } });
-    expect(recorded.some((line) => line.includes("acp：向客户端请求表单「f1」失败"))).toBe(true);
+    expect(recorded.some((line) => line.includes("[acp] 向客户端请求表单「f1」失败"))).toBe(true);
   });
 
   it("待答的表单还挂着时把连接关掉：serve() 在一个很短的上界内解开", async () => {

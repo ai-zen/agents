@@ -30,7 +30,7 @@
 | `createdAt` / `updatedAt` | 毫秒时间 |
 | `ext` | 扩展格，由插件认领（例如 `handoff` 那一格里的 `autoHandoff` 与两条阈值） |
 
-列表与流里给出的「会话视图」（`sessionView`）在这之外还有 `sessionId`、`alive`、`state`（`working` / `pending` / `idle`）、`queued`（队列里几条）、`inputPaused`、`outputPaused`、`handingOff`。`alive: false` 说明库里还有这一行但没有 agent 在跑它。
+列表与流里给出的「会话视图」（`sessionView`）在这之外还有 `alive`、`state`（`working` / `pending` / `idle`）、`queued`（队列里几条）、`inputPaused`、`outputPaused`、`handingOff`。`alive: false` 说明库里还有这一行但没有 agent 在跑它。视图的 id 只有 `id` 这一格；实时帧上的 `sessionId` 是帧自己的字段（它说这条帧属于哪一段），与视图无关。
 
 ## 开会话
 
@@ -100,20 +100,20 @@ session.push { sessionId, content, priority?, source?, idempotencyKey? }
 | `pending` | 队列里还有输入没人取 |
 | `idle` | 都不欠 |
 
-两道闸：输入闸决定还收不收新投递，输出闸决定还取不取走队列里的消息（`session.gates { sessionId, inputPaused?, outputPaused? }` 开关）。
+两道闸：输入闸决定还收不收新投递，输出闸决定还取不取走队列里的消息（`session.gates { sessionId, inputPaused?, outputPaused? }` 开关，回 `{ session }`）。
 
 | 过程 | 做什么 |
 |---|---|
 | `session.cancel` | 中断在途请求；排队的条目留着；之后接着跑（中断后的历史按 `abortedMessageStrategy` / `abortedToolRoundStrategy` 归一） |
 | `session.close` | 掐掉 agent 并把队列作废；行与历史都还在，下次 `session.wake` 接着用 |
 | `session.delete` | 删掉会话行、消息与素材，不可恢复 |
-| `session.continue` | 让一个 `pending` 的会话接着跑 |
+| `session.continue` | 让一个 `pending` 的会话接着跑，回 `{ session }` |
 | `session.wake` | 唤醒：装配模型、工具与提示词，让 agent 跑起来 |
 | `session.resume` | 唤醒并接受一条 `systemPrompt`（走过程时只传 id） |
 | `session.rewind { messageId }` | 撤回某条消息之后的部分，返回被撤的内容与条数 |
 | `session.cost` | 这个会话名下的消息数与素材数 |
 | `session.rename` / `session.pin` / `session.retitle` | 改名 / 置顶 / 重新自动起名 |
-| `session.list { workspaceId? }` / `session.open { sessionId }` / `session.history { sessionId, after? }` | 列表 / 一次拿会话+历史+队列 / 增量取历史 |
+| `session.list { workspaceId? }` / `session.open { sessionId }` / `session.history { sessionId, after? }` | 列表（`{ sessions }`）/ 一次拿会话+历史+队列 / 增量取历史 |
 
 自动起名（`session.retitle`，以及首答之后的自动起名）只对 `nameSource` 还是 `default` 的会话出手；它用 `namingModel`（设了就用它，否则用会话自己的模型）发一次非流式请求，要一个不超过 60 字符、6 个词的短名。
 

@@ -41,6 +41,35 @@
   failures without a host code carry no `code`.
 - **Notice codes are kebab-case:** `crash-dump`, `guard-blocked`, `handoff-document`, `handoff-failed`,
   `handoff-cancelled`, `database-archived`, `config-recovered`, `definition-reloaded`.
+- **Every route answers with a named field.** Reading many gives `{ <resource plural>: [...] }` and reading one or
+  changing a resource gives `{ <singular>: row }`; there are no bare arrays and no bare rows or views left. Changed
+  shapes: `asset.list` → `{ assets }`, `config.agents.list` → `{ agents }`, `form.list` → `{ forms }`,
+  `form.answer` → `{ form }`, `workspace.list` → `{ workspaces }`, `search.messages` → `{ messages }`,
+  `search.sessions` → `{ sessions }`, `session.continue` → `{ session }`, `session.gates` → `{ session }`. Routes
+  that already answered a named composite (`session.open`, `workspace.files`, `{ changed }`, `{ cleared }`,
+  `{ ok, sessionId }`, …) and the two fire-and-forget mutations (`notice.clear`, `acp.frame`, answering `{}`) are
+  unchanged; route names are unchanged.
+- **`SessionView` has one id field: `id`.** The duplicate `sessionId` (always equal to `id`) is gone from the
+  session view and its schema; the `sessionId` on `session.update` / `session.watch` frames is the frame's own field
+  and stays.
+- **`search.messages` takes `within`, not `scope`.** The option on `Search.messages` (`MessageSearchOptions.within`)
+  and the route input field are renamed so the settings layer's own name keeps its meaning; the type
+  `MessageSearchScope` keeps its name.
+- **A missing plugin service is a `HostError`.** New codes `mcp-missing`, `handoff-missing`, `guard-missing` and
+  `upgrades-missing` (category `unsupported`, beside the existing `acp-missing`) replace the ad-hoc `Error`s that
+  routes and helpers threw; every one of them comes from `serviceOf(app, name)`, which takes the translator and
+  throws the same sentence (「根上没有 app.{name}：该服务未安装，无法获取它」). `acp.*` uses it too, so its message text
+  changed as well.
+- **`Log` has three levels.** `info(line)` joins `warn` / `error` (all three write to stderr; the listener banner that
+  `TrpcServe.start` prints is `info` now). ACP's log lines use the `[acp]` prefix like every other component's
+  `[component]`, and `acpStandardUpdatesOf` / `acpFrameUpdatesOf` / `replayUpdatesOf` take the injected `log`
+  instead of writing to stderr themselves.
+- **`Settings` layers name their file `where`**. `Layer.at`, `Settings`' second constructor argument and
+  `SettingsScope.at` are `where` (`SettingsScope.where`), matching `SettingsWhere`.
+- **Timestamps are named `*At`.** `SwapInput.at` is `swappedAt` (the swap's own timestamp, used for the archive
+  row's `createdAt` / `updatedAt`); the mention-file cache entry in `Workspaces` renamed `at` to `scannedAt`. On the
+  wire, in memory and in rows these are epoch milliseconds; metadata written to files (`host.json`, the app lock,
+  crash dumps, `next-version.json`, bootstrap records) stays ISO strings.
 
 ### Added
 
@@ -67,6 +96,18 @@
 - **`JSONC` parse errors are translatable source strings.** `JsoncError` carries `source` (and optional `params`)
   instead of a ready-made English `message`, so the settings layer translates both the wrapper sentence and the
   reason inside it.
+- **One source per zod schema.** `settingRowSchema` now lives in `modules/settings/Settings.ts`
+  (`SettingRowWithLayer = z.infer<…>`), `pluginRowSchema` / `pluginsResultSchema` in `plugin/Plugins.ts`
+  (`PluginRow` / `PluginsListing = z.infer<…>`), and `modules/models/records.ts` carries
+  `endpointRowSchema` / `modelRowSchema` / `imageModelRowSchema` (`z.looseObject`, pinning `id` only) —
+  `routes/settings.ts`, `routes/plugins.ts` and `routes/models.ts` import them instead of copying the shapes.
+  Routes without an input use `.input(z.void())` throughout (the last `z.object({})` ones — `session.watch` — are
+  done), so a stream with no input is subscribed with `undefined`.
+- **Narrower constructor dependencies.** `TrpcServe` takes `TrpcServeDeps`, `AcpServe` takes `AcpServeDeps` and
+  `Images` takes `ImageDeps` (all `Pick<App, …>`) instead of the whole `App`; `AcpServices` carries the injected
+  `log`. `Workspaces`, `Credentials` and `resolveModel` mint their ids with `app.ids.next()` rather than
+  `randomUUID()` (`CredentialsDeps` and `ModelDeps` gained `ids`; `packages/host/src/acp/pipe.ts`'s connection id is
+  not an app id and stays as it is).
 
 ## [2.0.0-alpha.14] - 2026-12-21
 

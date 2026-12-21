@@ -10,7 +10,7 @@ import type { McpConnectable } from "./records.js";
 
 const NAME = "legacy";
 
-const quiet: Log = { warn: () => undefined, error: () => undefined };
+const quiet: Log = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 const beds: McpTestbed[] = [];
 

@@ -9,16 +9,19 @@ export const searchRoutes = {
     .input(
       z.object({
         keyword: z.string(),
-        scope: z
+        within: z
           .union([z.object({ sessionId: z.string() }), z.object({ workspaceId: z.string() })])
           .optional(),
         limit: z.number().int().positive(),
       }),
     )
-    .output(z.array(searchHitSchema))
-    .query(({ input, ctx }) =>
-      ctx.app.search.messages(input.keyword, { scope: input.scope, limit: input.limit }),
-    ),
+    .output(z.object({ messages: z.array(searchHitSchema) }))
+    .query(({ input, ctx }) => ({
+      messages: ctx.app.search.messages(input.keyword, {
+        within: input.within,
+        limit: input.limit,
+      }),
+    })),
   "search.sessions": hostProcedure
     .input(
       z.object({
@@ -27,10 +30,10 @@ export const searchRoutes = {
         limit: z.number().int().positive(),
       }),
     )
-    .output(z.array(sessionWireRowSchema))
-    .query(({ input, ctx }) =>
-      ctx.app.search
+    .output(z.object({ sessions: z.array(sessionWireRowSchema) }))
+    .query(({ input, ctx }) => ({
+      sessions: ctx.app.search
         .sessions(input.keyword, { workspaceId: input.workspaceId, limit: input.limit })
         .map((row) => ctx.app.sessions.wireRowOf(row)),
-    ),
+    })),
 } as const satisfies HostRoutes;

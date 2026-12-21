@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { serviceOf } from "../../../app/App.js";
 import type { McpServer } from "../../mcp/records.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
@@ -20,13 +21,9 @@ export const mcpRoutes = {
   "config.mcp.list": hostProcedure
     .input(z.object({ workspaceId: z.string() }))
     .output(serversResult)
-    .query(async ({ input, ctx }) => {
-      const mcp = ctx.app.mcp;
-      if (mcp === undefined) {
-        throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
-      }
-      return { servers: await mcp.listServers(input.workspaceId) };
-    }),
+    .query(async ({ input, ctx }) => ({
+      servers: await serviceOf(ctx.app, "mcp").listServers(input.workspaceId),
+    })),
   "config.mcp.update": hostProcedure
     .input(
       z.object({
@@ -36,21 +33,21 @@ export const mcpRoutes = {
       }),
     )
     .output(serversResult)
-    .mutation(async ({ input, ctx }) => {
-      const mcp = ctx.app.mcp;
-      if (mcp === undefined) {
-        throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
-      }
-      return { servers: await mcp.saveServer(input.workspaceId, input.scope, input.server) };
-    }),
+    .mutation(async ({ input, ctx }) => ({
+      servers: await serviceOf(ctx.app, "mcp").saveServer(
+        input.workspaceId,
+        input.scope,
+        input.server,
+      ),
+    })),
   "config.mcp.delete": hostProcedure
     .input(z.object({ workspaceId: z.string(), scope: scopeSchema, name: z.string() }))
     .output(serversResult)
-    .mutation(async ({ input, ctx }) => {
-      const mcp = ctx.app.mcp;
-      if (mcp === undefined) {
-        throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
-      }
-      return { servers: await mcp.removeServer(input.workspaceId, input.scope, input.name) };
-    }),
+    .mutation(async ({ input, ctx }) => ({
+      servers: await serviceOf(ctx.app, "mcp").removeServer(
+        input.workspaceId,
+        input.scope,
+        input.name,
+      ),
+    })),
 } as const satisfies HostRoutes;

@@ -1,5 +1,5 @@
-import { stderrLog } from "../../app/ports.js";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import type { Log } from "../../app/ports.js";
+import type { Translator } from "../../modules/translator/index.js";
 
 import type { AcpUpdate } from "./dialect.js";
 
@@ -25,17 +25,22 @@ export interface SessionInfo {
 
 export function acpStandardUpdatesOf(
   update: unknown,
-  t: Translator = passThrough,
+  t: Translator,
+  log: Log,
 ): AcpUpdate[] | undefined {
   if (typeof update !== "object" || update === null) return undefined;
   const record = update as Record<string, unknown>;
   const kind = record["sessionUpdate"];
-  if (kind === "_notice") return noticeUpdatesOf(record, t);
+  if (kind === "_notice") return noticeUpdatesOf(record, t, log);
   if (kind === "_session") return sessionUpdatesOf(record);
   return undefined;
 }
 
-function noticeUpdatesOf(record: Record<string, unknown>, t: Translator): AcpUpdate[] | undefined {
+function noticeUpdatesOf(
+  record: Record<string, unknown>,
+  t: Translator,
+  log: Log,
+): AcpUpdate[] | undefined {
   const row = record["notice"];
   if (typeof row !== "object" || row === null) return undefined;
   const notice = row as Record<string, unknown>;
@@ -53,7 +58,7 @@ function noticeUpdatesOf(record: Record<string, unknown>, t: Translator): AcpUpd
     return undefined;
   }
   if (message === "") {
-    writeStderr(t("acp：没有正文的通知（code {code}）无法作为 ACP 通知发出", { code }));
+    log.warn(t("[acp] 没有正文的通知（code {code}）无法作为 ACP 通知发出", { code }));
     return [];
   }
   return [
@@ -112,8 +117,4 @@ export class SessionInfos {
   clear(): void {
     this.sent.clear();
   }
-}
-
-function writeStderr(line: string): void {
-  stderrLog.warn(line);
 }

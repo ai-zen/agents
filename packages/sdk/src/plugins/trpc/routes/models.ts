@@ -1,13 +1,16 @@
 import { z } from "zod";
 
+import {
+  endpointRowSchema,
+  imageModelRowSchema,
+  modelRowSchema,
+} from "../../../modules/models/records.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
-const rowList = z.array(borrowedSchema<Record<string, unknown>>());
-
-const endpointsResult = z.object({ endpoints: rowList });
-const modelsResult = z.object({ models: rowList });
-const imageModelsResult = z.object({ imageModels: rowList });
+const endpointsResult = z.object({ endpoints: z.array(endpointRowSchema) });
+const modelsResult = z.object({ models: z.array(modelRowSchema) });
+const imageModelsResult = z.object({ imageModels: z.array(imageModelRowSchema) });
 
 const idInput = z.object({ id: z.string() });
 const endpointInput = z.object({ endpoint: borrowedSchema<Record<string, unknown>>() });

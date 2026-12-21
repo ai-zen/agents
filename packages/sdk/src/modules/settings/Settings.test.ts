@@ -27,6 +27,7 @@ function settingsOn(
 } {
   const { file, writes } = fileOf(text);
   const settings = new Settings(file, "/data/settings.json", {
+    info: (line) => warnings.push(line),
     warn: (line) => warnings.push(line),
     error: (line) => errors.push(line),
   });

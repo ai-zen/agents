@@ -1,10 +1,8 @@
-import { randomUUID } from "node:crypto";
-
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import type { Log } from "../../app/ports.js";
+import type { Ids, Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../translator/index.js";
 import { type ConfigModel } from "../config/Config.js";
 import { HostError } from "../../app/errors.js";
@@ -13,7 +11,7 @@ import type { SettingsReads } from "../settings/Settings.js";
 
 export type ModelDeps = Pick<
   App,
-  "config" | "settings" | "definitions" | "assets" | "log" | "translator" | "fetch"
+  "config" | "settings" | "definitions" | "assets" | "log" | "translator" | "fetch" | "ids"
 >;
 
 export interface ModelRequest {
@@ -112,7 +110,7 @@ function at(
 
   const params = paramsOf(thinkingLevel, found.model, app.log, app.translator.t);
 
-  const providerSession = providerSessionId ?? newProviderSessionId();
+  const providerSession = providerSessionId ?? newProviderSessionId(app.ids);
 
   const family = familyOf(found.model.family);
   const Constructor = MODEL_FAMILIES[family];
@@ -282,6 +280,6 @@ function declarationOf(model: ConfigModel): ModelDeclaration {
   };
 }
 
-function newProviderSessionId(): string {
-  return `az-${randomUUID()}`;
+function newProviderSessionId(ids: Ids): string {
+  return `az-${ids.next()}`;
 }

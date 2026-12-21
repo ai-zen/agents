@@ -35,6 +35,8 @@ Stages you can hook (`StageName`, the `on…` hook names with a lowercase first 
 
 Reading one of those fields before the plugin that owns it is installed throws a named error: `没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`, `没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`, `没有设置：先装 SettingsPlugin`, `没有配置：先装 ConfigPlugin`, `没有定义：先装 DefinitionsPlugin`. Storage therefore goes before the plugins that read it.
 
+A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `app.acp`) is taken with `serviceOf(app, "mcp")` and the like: when that plugin is not installed the call answers `<name>-missing` (`mcp-missing`, `handoff-missing`, `guard-missing`, `upgrades-missing`, `acp-missing`; category `unsupported`, sentence "The root has no app.{name}: the service is not installed and cannot be obtained") instead of leaving callers to check for `undefined`.
+
 ## The built-in plugins
 
 | Export | id | What it puts there |

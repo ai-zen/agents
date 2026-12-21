@@ -2,6 +2,7 @@ import type { AgentNS, ModelDeclaration, Tool, ToolCallContext } from "@ai-zen/a
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
 
 import type { App } from "../../app/App.js";
+import { serviceOf } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { type ConfigEndpoint, endpointOf } from "../../modules/config/Config.js";
 import { imageSectionOf } from "../../modules/asset/records.js";
@@ -20,12 +21,13 @@ export const READ_MCP_RESOURCE_TOOL = "read_mcp_resource";
 
 const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
 
-export type McpToolDeps = Pick<App, "config" | "settings" | "assets" | "mcp" | "clock">;
+export type McpToolDeps = Pick<
+  App,
+  "config" | "settings" | "assets" | "mcp" | "clock" | "translator"
+>;
 
 function connectionsOf(deps: McpToolDeps): McpConnections {
-  const mcp = deps.mcp;
-  if (mcp === undefined) throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
-  return mcp.connections;
+  return serviceOf(deps, "mcp").connections;
 }
 
 export class LoadMcpTool implements Tool {

@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { HostError } from "../../app/errors.js";
-import { systemClock } from "../../app/ports.js";
+import { coreIds, systemClock } from "../../app/ports.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { createHostApiRouter, type HostApiRouter } from "./router.js";
 import { hostProcedure, hostStream, type ConnectionContext } from "./t.js";
 
-const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
+const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock, ids: coreIds });
 const context: ConnectionContext = {
   app: { credentials } as unknown as ConnectionContext["app"],
   token: credentials.create("test").token,

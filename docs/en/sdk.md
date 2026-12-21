@@ -55,7 +55,7 @@ console.log(token);
 | Behaviour | `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin` |
 | Doors and lifetime | `TrpcPlugin`, `AcpPlugin`, `UpgradesPlugin` |
 
-Every field of `AppDeps` can be omitted: `seed` defaults to `factoryDocuments()` (the factory endpoints, models, default agent and MCP list), `clock` / `ids` / `log` / `fetch` default to the real implementations, `versions` defaults to `{ host: "unknown", sdk, core }` and `launcher` to `false`.
+Every field of `AppDeps` can be omitted: `seed` defaults to `factoryDocuments()` (the factory endpoints, models, default agent and MCP list), `clock` / `ids` / `log` / `fetch` default to the real implementations, `versions` defaults to `{ host: "unknown", sdk, core }` and `launcher` to `false`. `log` has three levels, `info` / `warn` / `error` (all going to stderr; the startup banner is `info`), every log line carries its `[component]` prefix in square brackets, and anywhere a new id is needed it comes from `app.ids.next()`.
 
 `app.start()` does this in order:
 
@@ -106,7 +106,7 @@ console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
 await socket.close();
 ```
 
-Subscriptions use tRPC's own two shapes:
+Subscriptions use tRPC's own two shapes (a stream with no input takes `undefined`, since that route's input is `z.void()`):
 
 ```ts
 // observer: you get { unsubscribe() } back
@@ -128,19 +128,21 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 
 Failures are tRPC's `TRPCClientError`: `message` is the host's sentence, and the category and code the host assigned sit on `error.data.hostCategory` / `error.data.hostCode`, with details on `hostDetails`. Reconnecting, and resuming the calls and subscriptions that were hanging, are `createWSClient`'s own business; the SDK adds no layer of its own. `./server-client` re-exports `TRPCClientError`, `isTRPCClientError`, `getUntypedClient` and the types `TRPCClient` / `TRPCWebSocketClient` from the very `@trpc/client` copy the SDK uses: class checks (`instanceof`) and unwrapping an untyped client are tied to that module instance, so with two copies installed, check against this one.
 
+Every route answers by the same rule: reading many gives `{ <resource plural>: [...] }` (`sessions` from `session.list`, `workspaces` from `workspace.list`, `messages` from `search.messages`), reading one or changing a resource gives `{ <singular>: row }` (`session` from `session.continue` / `session.gates`, `workspace` from `workspace.ensure`, `form` from `form.answer`), and composite objects with named fields of their own stay as they were (`{ session, messages, inbox }` from `session.open`, `{ state, files }` from `workspace.files`); there are no bare arrays and no bare rows or views.
+
 ## The exported surface
 
 Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 
 | Group | Exports |
 |---|---|
-| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`), `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
+| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`), `serviceOf`, `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
 | Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
 | Storage implementations | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs` |
 | Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Credentials`, `Search`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks` |
-| Rows and results | `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Events`, `sessionRowSchema`, `sessionViewSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `formRequestSchema`, `formAnswerSchema` |
+| Rows and results | `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Events`, `sessionRowSchema`, `sessionViewSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `formRequestSchema`, `formAnswerSchema`, `settingRowSchema`, `endpointRowSchema`, `modelRowSchema`, `imageModelRowSchema` |
 | Models | `resolveModel`, `modelById`, `ChatCompletionsModel`, `familyNames`, `mergedEndpoints`, `mergedModels`, `mergedImageModels` |
-| Wire (server) | `TrpcServe`, `TrpcPlugin`, `LOOPBACK_ADDRESS`, `hostProcedure`, `hostStream`, `borrowedSchema`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, and the per-domain tables (`sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `hostRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`) |
+| Wire (server) | `TrpcServe` (type `TrpcServeDeps`), `TrpcPlugin`, `LOOPBACK_ADDRESS`, `hostProcedure`, `hostStream`, `borrowedSchema`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, and the per-domain tables (`sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `hostRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`) |
 | Wire (client) | root: `hostApiRouter`, type `HostRouter`; `./server-client` has `connectHost`, `ensureHost`, `hostApiRouter`, `readHostFile`, `isProcessAlive`, `localToken`, re-exports tRPC's `TRPCClientError`, `isTRPCClientError`, `getUntypedClient`, and types `HostRouter`, `TRPCClient`, `TRPCWebSocketClient`, `EnsureHostOptions`, `HostAt`, `HostLaunchStage`, `HostFileInfo` |
 | Host files and tokens | `writeHostFile`, `readHostFile`, `clearHostFile`, `isProcessAlive`, `ensureLocalToken`, `localToken`, `Credentials` |
 | Upgrades and errors | `readVersionPin`, `writeVersionPin`, `clearVersionPin`, `HostError`, `internalError`, `HOST_ERROR_CODES` |

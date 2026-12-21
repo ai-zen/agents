@@ -187,6 +187,6 @@ export default {
 MCP 服务器反过来问人、交接问用户选哪种方式，都用同一套表单：
 
 - 宿主在会话上挂一张表（同一个会话同时只有一张），表里有 `id`、`sessionId`、`message`、`requestedSchema`（JSON Schema 的一个子集：`string` / `number` / `integer` / `boolean` / `array`，带 `enum`、`enumNames`、`min`/`max`、`default` 等）、`blocking`、可选 `buttons`、`createdAt`。
-- 客户端用 `form.list { sessionId }` 取它，用 `form.answer { formId, answer: { action, content? } }` 答它；`action` 是 `accept`、`decline`、`cancel` 之一。
+- 客户端用 `form.list { sessionId }` 取它（回 `{ forms }`），用 `form.answer { formId, answer: { action, content? } }` 答它（回 `{ form }`）；`action` 是 `accept`、`decline`、`cancel` 之一。
 - 会话的实时流里也会来一条 `_form` 帧，带着当前挂着的表。
 - 没有能填表的人（会话不在了、已经挂着一张别的表、schema 画不成表）时，宿主一律回 `cancel`，不排队。一次性调用不挂表单登记表，一律 `cancel`。

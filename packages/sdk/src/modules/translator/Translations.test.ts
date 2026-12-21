@@ -30,7 +30,7 @@ async function mounted(
   const deps: AppDeps = {
     paths,
     seed: testSeed(),
-    log: { warn: log.warn, error: log.warn },
+    log: { info: log.warn, warn: log.warn, error: log.warn },
   };
 
   await writeSettings(paths, settingsOf(document));
