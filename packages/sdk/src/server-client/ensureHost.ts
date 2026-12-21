@@ -6,7 +6,7 @@ import { HOST_PACKAGE, UPGRADE_EXIT_CODE } from "../plugins/upgrades/Upgrades.js
 import { readVersionPin } from "../plugins/upgrades/versionPin.js";
 import type { Paths } from "../app/App.js";
 
-import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostFile.js";
+import { isProcessAlive, readHostFile, type HostFileInfo } from "./hostFile.js";
 
 const SPAWN_LOG = "acp-spawn.log";
 

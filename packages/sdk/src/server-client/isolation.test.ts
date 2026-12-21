@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { localToken } from "../modules/credential/local.js";
-import { isProcessAlive } from "../server/HostFile.js";
+import { isProcessAlive } from "./hostFile.js";
 import { connectHost } from "./hostClient.js";
 import { ensureHost, type HostAt } from "./ensureHost.js";
 import { pathsFor } from "../app/paths.js";

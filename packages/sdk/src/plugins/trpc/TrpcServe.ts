@@ -4,8 +4,8 @@ import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
-import { clearHostFile, writeHostFile } from "../../server/HostFile.js";
-import { wsListen } from "../../server/ws.js";
+import { clearHostFile, writeHostFile } from "../../server-client/hostFile.js";
+import { wsListen } from "./ws.js";
 import { createHostApiRouter, hostRoutesOf } from "./router.js";
 import { hostProcedure, type ConnectionContext } from "./t.js";
 

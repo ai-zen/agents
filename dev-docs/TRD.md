@@ -10,7 +10,7 @@
 ```
 
 - **core**（`packages/core/src`）：一个 `Agent` 的全部行为。不认识文件、存储、权限、配置；运行期不 import 任何 `node:` 模块（只有取版本的 `version.ts` 读一次本包的 `package.json`）。
-- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`（tRPC 路由与 `acp` 也在那里：`plugins/trpc/`、`plugins/acp/`），壳在顶层 `app/`、`store/`、`factory/`、`plugin/`、`server/`、`server-client/`、`index.ts`。
+- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`（tRPC 路由与 `acp` 也在那里：`plugins/trpc/`、`plugins/acp/`），壳在顶层 `app/`、`store/`、`factory/`、`plugin/`、`server-client/`、`index.ts`。
 - **host**（`packages/host/src`）：命令行（`cli.ts`）、产品装配（`index.ts`）、后台 App 的拉起与中止（`app/ensure.ts`）、`send`、`acp` 桥、中继拨号。
 - **relay**（`packages/relay/src`）：`wss://` 中继，回环才允许 `ws://`。协议见 `protocol.ts`。
 

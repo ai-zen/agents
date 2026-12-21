@@ -14,7 +14,7 @@ export {
   readHostFile,
   writeHostFile,
   type HostFileInfo,
-} from "./server/HostFile.js";
+} from "./server-client/hostFile.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type { ConfigEndpoint, ConfigImageModel, ConfigModel } from "./modules/config/Config.js";
 export { Config } from "./modules/config/Config.js";

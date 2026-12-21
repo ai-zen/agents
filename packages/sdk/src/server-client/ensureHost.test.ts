@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { pathsFor } from "../app/paths.js";
 import type { Paths } from "../app/App.js";
 import { localToken } from "../modules/credential/local.js";
-import { isProcessAlive, readHostFile } from "../server/HostFile.js";
+import { isProcessAlive, readHostFile } from "./hostFile.js";
 import type { HostAt } from "./ensureHost.js";
 import { ensureHost, quoteWindowsArg, spawnPlanOf } from "./ensureHost.js";
 import { connectHost } from "./hostClient.js";

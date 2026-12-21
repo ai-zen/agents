@@ -3,8 +3,8 @@ import type { IncomingMessage } from "node:http";
 import { getWSConnectionHandler } from "@trpc/server/adapters/ws";
 import { WebSocket, WebSocketServer } from "ws";
 
-import type { HostApiRouter } from "../plugins/trpc/router.js";
-import type { ConnectionContext } from "../plugins/trpc/t.js";
+import type { HostApiRouter } from "./router.js";
+import type { ConnectionContext } from "./t.js";
 
 export interface WsListenOptions {
   readonly host: string;

@@ -76,7 +76,7 @@ true
 
 ## 里面有什么
 
-源码分三层：`modules/<域>` 里的域服务，`plugins/<插件>` 里的可选能力，以及外壳（`app`、`store`、`server`、`server-client`、`factory`、`plugin`）。tRPC 路由按域一份放在 `plugins/trpc/routes/*.ts`，内置的几份由 `routes/index.ts` 收拢；ACP 路由在 `plugins/acp/controller.ts`。
+源码分三层：`modules/<域>` 里的域服务，`plugins/<插件>` 里的可选能力，以及外壳（`app`、`store`、`server-client`、`factory`、`plugin`）。tRPC 路由按域一份放在 `plugins/trpc/routes/*.ts`，内置的几份由 `routes/index.ts` 收拢；ACP 路由在 `plugins/acp/controller.ts`。
 
 **模块**（`modules/<域>`，每个都是 `App` 上的一个服务）：
 

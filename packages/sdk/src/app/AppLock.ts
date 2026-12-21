@@ -1,7 +1,7 @@
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { isProcessAlive } from "../server/HostFile.js";
+import { isProcessAlive } from "../server-client/hostFile.js";
 
 import type { Paths } from "./App.js";
 import type { Log } from "./ports.js";

@@ -76,7 +76,7 @@ The client connects with the token minted on the host and calls typed procedures
 
 ## What's inside
 
-The source is arranged in three layers: domain services in `modules/<domain>`, optional capabilities in `plugins/<plugin>`, and the shell (`app`, `store`, `server`, `server-client`, `factory`, `plugin`). tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, with the built-ins collected in `routes/index.ts`; the ACP routes are in `plugins/acp/controller.ts`.
+The source is arranged in three layers: domain services in `modules/<domain>`, optional capabilities in `plugins/<plugin>`, and the shell (`app`, `store`, `server-client`, `factory`, `plugin`). tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, with the built-ins collected in `routes/index.ts`; the ACP routes are in `plugins/acp/controller.ts`.
 
 **Modules** (`modules/<domain>`, each a service on `App`):
 

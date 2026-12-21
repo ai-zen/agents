@@ -9,7 +9,7 @@ import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
 import { describe, expect, it } from "vitest";
 
 import { pathsFor } from "../src/app/paths.js";
-import { isProcessAlive } from "../src/server/HostFile.js";
+import { isProcessAlive } from "../src/server-client/hostFile.js";
 import { connectHostApi } from "../src/server-client/index.js";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");

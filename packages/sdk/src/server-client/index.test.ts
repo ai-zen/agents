@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsFor } from "../app/paths.js";
 import type { Paths } from "../app/App.js";
-import * as hostFile from "../server/HostFile.js";
+import * as hostFile from "./hostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import { isProcessAlive, readHostFile, type HostFileInfo } from "./index.js";
 

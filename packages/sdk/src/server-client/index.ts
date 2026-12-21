@@ -10,7 +10,7 @@ export { connectHostApi } from "./connectHostApi.js";
 export type { ConnectedHostApi } from "./connectHostApi.js";
 export { ensureHost } from "./ensureHost.js";
 export type { EnsureHostOptions, HostAt, HostLaunchStage } from "./ensureHost.js";
-export { isProcessAlive, readHostFile } from "../server/HostFile.js";
-export type { HostFileInfo } from "../server/HostFile.js";
+export { isProcessAlive, readHostFile } from "./hostFile.js";
+export type { HostFileInfo } from "./hostFile.js";
 
 export { localToken } from "../modules/credential/local.js";
