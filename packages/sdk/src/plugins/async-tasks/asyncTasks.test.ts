@@ -23,6 +23,9 @@ import { AsyncTasksPlugin } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { DefinitionsPlugin } from "../definitions/index.js";
+import { ConfigPlugin } from "../config/index.js";
+import { SettingsPlugin } from "../settings/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -195,6 +198,9 @@ async function testbed(model: Model): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   seedCatalog(store, POLLING_CONFIG);
 
   app.use(new AsyncTasksPlugin());

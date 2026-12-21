@@ -10,8 +10,12 @@ import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
+import { ConfigPlugin } from "../plugins/config/index.js";
+import { DefinitionsPlugin } from "../plugins/definitions/index.js";
+import { SettingsPlugin } from "../plugins/settings/index.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
+import { en } from "../modules/translator/en.js";
 
 const opened: { readonly bed: McpTestbed; close?: () => Promise<void> }[] = [];
 
@@ -77,6 +81,9 @@ describe("插件那条口", () => {
     expect(bed.app.handoff).toBeUndefined();
     expect(() => bed.app.store).toThrow("没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin");
     expect(() => bed.app.blobs).toThrow("没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin");
+    expect(() => bed.app.settings).toThrow("没有设置：先装 SettingsPlugin");
+    expect(() => bed.app.config).toThrow("没有配置：先装 ConfigPlugin");
+    expect(() => bed.app.definitions).toThrow("没有定义：先装 DefinitionsPlugin");
 
     bed.app.use(probeBase);
     expect(bed.app.installed()).toEqual([]);
@@ -86,6 +93,9 @@ describe("插件那条口", () => {
     expect(bed.app.installed()).toEqual([
       "memory-store",
       "memory-blobs",
+      "settings",
+      "config",
+      "definitions",
       "builtin-tools",
       "user-tools",
       "skills",
@@ -334,6 +344,28 @@ describe("插件那条口", () => {
 
     await bed.app.stop();
     expect(calls).toEqual(["after-throw", "throwing"]);
+  }, 30_000);
+
+  it("settings / config / definitions 三颗：卸了字段就报缺、重装回来照旧", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    await bed.app.start();
+
+    await bed.app.unuse("definitions");
+    expect(() => bed.app.definitions).toThrow("没有定义：先装 DefinitionsPlugin");
+    await bed.app.install(new DefinitionsPlugin());
+    expect(bed.app.definitions.list().map((one) => one.id)).toContain("default");
+
+    await bed.app.unuse("config");
+    expect(() => bed.app.config).toThrow("没有配置：先装 ConfigPlugin");
+    await bed.app.install(new ConfigPlugin());
+    expect(bed.app.config.endpoint("test-endpoint")).toBeDefined();
+
+    await bed.app.unuse("settings");
+    expect(() => bed.app.settings).toThrow("没有设置：先装 SettingsPlugin");
+    await bed.app.install(new SettingsPlugin());
+    expect(bed.app.settings.read<string>("language")).toBe("en");
+    expect(bed.app.translator.t("请选择交接方式")).toBe(en["请选择交接方式"]);
   }, 30_000);
 
   it("服务字段 / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {

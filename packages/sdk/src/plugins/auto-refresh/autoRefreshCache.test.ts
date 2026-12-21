@@ -20,6 +20,9 @@ import { UserToolsPlugin } from "../user-tools/index.js";
 import { AutoRefreshPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { DefinitionsPlugin } from "../definitions/index.js";
+import { ConfigPlugin } from "../config/index.js";
+import { SettingsPlugin } from "../settings/index.js";
 
 const REPLY = "假答复";
 
@@ -167,6 +170,9 @@ async function testbed(cell?: unknown): Promise<Bench> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   seedCatalog(store, CACHE_CONFIG);
 
   for (const plugin of [

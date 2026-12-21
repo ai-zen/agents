@@ -24,7 +24,10 @@ import { join } from "node:path";
 import {
   App,
   BuiltinToolsPlugin,
+  ConfigPlugin,
+  DefinitionsPlugin,
   FileBlobsPlugin,
+  SettingsPlugin,
   SkillsPlugin,
   SqliteStorePlugin,
   TrpcPlugin,
@@ -38,6 +41,9 @@ const app = new App({ paths });
 
 app.use(new SqliteStorePlugin());
 app.use(new FileBlobsPlugin());
+app.use(new SettingsPlugin());
+app.use(new ConfigPlugin());
+app.use(new DefinitionsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
@@ -58,10 +64,10 @@ await rm(dataRoot, { recursive: true, force: true });
 ```console
 $ node demo.mjs
 true
-[ 'sqlite-store', 'file-blobs', 'builtin-tools', 'skills', 'trpc' ]
+[ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStorePlugin` / `FileBlobsPlugin` supply storage (`SqliteStore` / `FileBlobs` are the implementations; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the in-memory pair for tests); `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps` (paths and options only — no storage), `app.use` registers plugins, and `app.start()` installs them (dependencies first; each `install` wires up and starts what its plugin owns), seeds the data root and loads settings and definitions. `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+`pathsFor` lays out `<data root>/v2`; `SqliteStorePlugin` / `FileBlobsPlugin` supply storage (`SqliteStore` / `FileBlobs` are the implementations; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the in-memory pair for tests), and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` put the settings registry, the merged endpoint/model catalog and the agent definitions on `App`. `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds only the shell and the domain services from `AppDeps` (paths and options only), `app.use` registers plugins, and `app.start()` installs them in registration order (dependencies first; each `install` wires up and starts what its plugin owns; storage plugins go before the plugins that read them). `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
 
 ## What's inside
 
@@ -86,6 +92,9 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 | `MemoryStorePlugin` | `app.store`: an in-memory store (tests)                                                        |
 | `FileBlobsPlugin` | `app.blobs`: blob files under `paths.blobDir`                                                   |
 | `MemoryBlobsPlugin` | `app.blobs`: in-memory blobs (tests)                                                           |
+| `SettingsPlugin`  | `app.settings`: the settings registry over the JSONC layers, core entries registered and loaded on `install` |
+| `ConfigPlugin`    | `app.config`: the merged endpoint, model and image-model catalog, loaded on `install`           |
+| `DefinitionsPlugin` | `app.definitions`: agent definitions in `agents/*.json`, loaded on `install`                   |
 | `BuiltinToolsPlugin` | file, edit, exec, spawn and image tools                                                         |
 | `SkillsPlugin`    | `load_skill` over skill directories                                                             |
 | `McpPlugin`       | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools |
@@ -104,7 +113,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 
 ## Extending
 
-A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back.
+A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. A plain `App` has no storage, settings, catalog or definitions of its own: `app.store`, `app.blobs`, `app.settings`, `app.config` and `app.definitions` throw a named error (such as `没有设置：先装 SettingsPlugin`) until the plugin that owns the field is installed, so register `SqliteStorePlugin` / `FileBlobsPlugin` (or the `Memory*` pair) and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` ahead of the plugins that read them.
 
 A plugin owns what it creates: `app.unuse(id)` calls that plugin's `uninstall(app)` (refusing while another installed plugin's `requires` names it) and then undoes everything its `install` recorded; `app.stop()` calls every installed plugin's `uninstall(app)` in reverse install order, continuing past a throwing one. The built-in plugins start and close their services in these two hooks — `McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service in `install` and close it in `uninstall`, `AcpPlugin` closes `app.acp`, and `SqliteStorePlugin` closes the store.
 

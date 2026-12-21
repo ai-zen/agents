@@ -24,6 +24,9 @@ import {
 } from "../../../test/bed.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
 type StateUpdate = Extract<import("./updates.js").SessionUpdate, { sessionUpdate: "state_update" }>;
 
@@ -134,6 +137,9 @@ async function hostWithSession(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   seedCatalog(store, HOLD_CONFIG);
 
   const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });

@@ -85,6 +85,9 @@ export { SqliteStore, SqliteStorePlugin } from "./plugins/sqlite-store/index.js"
 export { MemoryStore, MemoryStorePlugin } from "./plugins/memory-store/index.js";
 export { FileBlobs, FileBlobsPlugin } from "./plugins/file-blobs/index.js";
 export { MemoryBlobs, MemoryBlobsPlugin } from "./plugins/memory-blobs/index.js";
+export { SettingsPlugin } from "./plugins/settings/index.js";
+export { ConfigPlugin } from "./plugins/config/index.js";
+export { DefinitionsPlugin } from "./plugins/definitions/index.js";
 export { BuiltinToolsPlugin } from "./plugins/builtin-tools/index.js";
 export { AsyncTasksPlugin } from "./plugins/async-tasks/index.js";
 export { AsyncTasks } from "./plugins/async-tasks/AsyncTasks.js";

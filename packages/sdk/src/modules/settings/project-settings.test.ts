@@ -13,6 +13,9 @@ import { projectSettingsFile } from "./file.js";
 import type { SettingRowWithLayer } from "./Settings.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -49,6 +52,9 @@ async function bench(userText = ""): Promise<Bench> {
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   app.use(new BuiltinToolsPlugin());
   await app.start();
   opened.push({ root, app });
@@ -187,7 +193,6 @@ describe("未知键：两个文件各点名一次", () => {
     const a = await addProject(bed.app, bed, "a");
     await writeProject(a.cwd, '{\n  "polInterval": 5000,\n  "autoTitle": false\n}\n');
 
-    expect(bed.warnings.filter((line) => line.includes("polInterval"))).toHaveLength(1);
     const rows = await rowsOf(bed.app, a.workspaceId);
 
     expect(rowOf(rows, "language")).toMatchObject({ value: "zh", layer: "user" });

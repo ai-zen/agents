@@ -21,6 +21,9 @@ import { MemoryStore } from "../src/plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../src/plugins/memory-store/index.js";
 import type { Store } from "../src/store/Store.js";
 import { MemoryBlobsPlugin } from "../src/plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../src/plugins/definitions/index.js";
+import { ConfigPlugin } from "../src/plugins/config/index.js";
+import { SettingsPlugin } from "../src/plugins/settings/index.js";
 
 export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-server.mjs";
 
@@ -124,6 +127,9 @@ export async function testbed(
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
 
   for (const plugin of [
     new BuiltinToolsPlugin(),

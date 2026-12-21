@@ -19,6 +19,9 @@ import { autoHandoffHooks } from "./Auto.js";
 import { HandoffPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { DefinitionsPlugin } from "../definitions/index.js";
+import { ConfigPlugin } from "../config/index.js";
+import { SettingsPlugin } from "../settings/index.js";
 
 const USED = 500_000;
 
@@ -65,6 +68,9 @@ async function testbed(): Promise<{
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   for (const plugin of [
     new BuiltinToolsPlugin(),
     new UserToolsPlugin(),

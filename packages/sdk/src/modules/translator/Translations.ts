@@ -1,18 +1,22 @@
 import type { App } from "../../app/App.js";
 import type { SettingsWhere } from "../settings/Settings.js";
-import { configTranslator, type Translator } from "./index.js";
+import { createTranslator, languageOf, type Translator } from "./index.js";
 
 export type TranslationsDeps = Pick<App, "settings" | "log">;
 
 export class Translations {
+  private defaultT: Translator | undefined;
 
-  readonly t: Translator;
+  constructor(private readonly app: TranslationsDeps) {}
 
-  constructor(private readonly app: TranslationsDeps) {
-    this.t = this.at({});
+  get t(): Translator {
+    return (this.defaultT ??= this.at({}));
   }
 
   at(where: SettingsWhere): Translator {
-    return configTranslator(this.app.settings.scoped(where), this.app.log);
+    return createTranslator(
+      () => languageOf(this.app.settings.scoped(where).language, this.app.log),
+      this.app.log,
+    );
   }
 }

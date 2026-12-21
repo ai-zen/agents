@@ -19,6 +19,9 @@ import {
 } from "../../../test/bed.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
@@ -169,6 +172,9 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   seedCatalog(store, CONFIG);
   await app.start();
   opened.push({ root, app });

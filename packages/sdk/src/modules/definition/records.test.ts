@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
+import type { Plugin } from "../../app/Plugin.js";
 import { pathsFor } from "../../app/paths.js";
 import { GuardPlugin } from "../../plugins/guard/index.js";
 import { DEFAULT_GUARD_LINE } from "../../plugins/guard/cells.js";
@@ -14,8 +15,11 @@ import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
-async function appWith(): Promise<{ app: App; agentsDir: string }> {
+async function appWith(plugins: readonly Plugin[] = []): Promise<{ app: App; agentsDir: string }> {
   const root = await mkdtemp(join(tmpdir(), "agents-definition-rows-"));
   const paths = { ...pathsFor(root), homeDir: root };
   await mkdir(paths.agentsDir, { recursive: true });
@@ -25,6 +29,11 @@ async function appWith(): Promise<{ app: App; agentsDir: string }> {
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
+  for (const plugin of plugins) app.use(plugin);
+  await app.start();
   return { app, agentsDir: paths.agentsDir };
 }
 
@@ -47,10 +56,7 @@ async function writeAgent(
 
 describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领", () => {
   it("装了那两颗：文件里写着的读得出来，没写的落到那两颗各自的缺省", async () => {
-    const { app, agentsDir } = await appWith();
-    app.use(new HandoffPlugin());
-    app.use(new GuardPlugin());
-    await app.start();
+    const { app, agentsDir } = await appWith([new HandoffPlugin(), new GuardPlugin()]);
     await writeAgent(agentsDir, "written", { tokenThresholds: { handoff: 1_000, guard: 2_000 } });
     await writeAgent(agentsDir, "silent", {});
     await app.definitions.load();
@@ -85,17 +91,12 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     const bare = (await appWith()).app;
     expect(bare.definitions.toAdd(document).document.id).toBe("fresh");
 
-    const withHandoff = (await appWith()).app;
-    withHandoff.use(new HandoffPlugin());
-    await withHandoff.start();
+    const withHandoff = (await appWith([new HandoffPlugin()])).app;
     expect(() => withHandoff.definitions.toAdd(document)).toThrowError(
       /交接阈值必须是数字：tokenThresholds\.handoff/,
     );
 
-    const both = (await appWith()).app;
-    both.use(new HandoffPlugin());
-    both.use(new GuardPlugin());
-    await both.start();
+    const both = (await appWith([new HandoffPlugin(), new GuardPlugin()])).app;
     expect(() =>
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000 } }),
     ).toThrowError(/防护阈值必须是数字：tokenThresholds\.guard/);

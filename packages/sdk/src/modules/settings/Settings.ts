@@ -130,6 +130,8 @@ class Layer {
 
   private unknownWarned: ReadonlySet<string> = new Set();
 
+  private unknown: readonly string[] = [];
+
   private badWarned: ReadonlyMap<string, string> = new Map();
 
   private troubleSaid = "";
@@ -160,6 +162,7 @@ class Layer {
       this.trouble = undefined;
       this.troubleSaid = "";
       this.overrides.clear();
+      this.unknown = [];
       return;
     }
 
@@ -205,10 +208,24 @@ class Layer {
     await this.load();
   }
 
+  reapply(): void {
+    if (this.tree !== undefined) this.apply(this.tree);
+  }
+
+  reportUnknowns(): void {
+    this.unknownWarned = reportUnknownKeys(
+      this.unknown,
+      this.unknownWarned,
+      (key) => key,
+      (key) => this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`),
+    );
+  }
+
   private markBroken(why: string): void {
     this.tree = undefined;
     this.trouble = why;
     this.overrides.clear();
+    this.unknown = [];
 
     if (this.troubleSaid !== why) {
       this.troubleSaid = why;
@@ -234,7 +251,7 @@ class Layer {
       this.reportBad(entry, member.value);
     }
 
-    this.reportUnknown(unknown);
+    this.unknown = unknown;
   }
 
   private reportBad(entry: SettingEntry, value: JsoncNode): void {
@@ -243,15 +260,6 @@ class Layer {
     this.badWarned = new Map(this.badWarned).set(entry.key, raw);
     this.log.warn(
       `Cannot use ${entry.key} of "${this.at}": this setting${requirementInLog(entry)}, so its default is in force (wrote ${raw})`,
-    );
-  }
-
-  private reportUnknown(keys: readonly string[]): void {
-    this.unknownWarned = reportUnknownKeys(
-      keys,
-      this.unknownWarned,
-      (key) => key,
-      (key) => this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`),
     );
   }
 }
@@ -296,6 +304,8 @@ export class Settings extends SettingsReads {
       throw new Error(`设置项「${entry.key}」被重复注册：同一设置项只能由一个模块注册`);
     }
     this.entries.set(entry.key, entry);
+    this.user.reapply();
+    for (const layer of this.projects.values()) layer.reapply();
 
     this.record?.(() => {
       this.entries.delete(entry.key);
@@ -458,6 +468,8 @@ export class Settings extends SettingsReads {
   }
 
   rowsIn(project: Layer | undefined): readonly SettingRowWithLayer[] {
+    this.user.reportUnknowns();
+    project?.reportUnknowns();
     return [...this.entries.values()].map((entry) => ({
       key: entry.key,
       type: entry.type,

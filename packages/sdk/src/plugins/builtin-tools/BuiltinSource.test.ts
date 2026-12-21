@@ -13,6 +13,9 @@ import { AsyncTasksPlugin } from "../async-tasks/index.js";
 import { BuiltinToolsPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { DefinitionsPlugin } from "../definitions/index.js";
+import { ConfigPlugin } from "../config/index.js";
+import { SettingsPlugin } from "../settings/index.js";
 
 const TOOL_NAMES = [
   "cwd",
@@ -88,6 +91,9 @@ async function assembledTools(): Promise<{
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
 
   app.use(new BuiltinToolsPlugin());
   app.use(new AsyncTasksPlugin());

@@ -10,6 +10,9 @@ import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -46,6 +49,9 @@ async function testbed(
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
 
   seedCatalog(store, catalog);
   for (const plugin of plugins) app.use(plugin);

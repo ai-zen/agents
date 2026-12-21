@@ -19,6 +19,9 @@ import { isClientError } from "./errors.js";
 import type { HostClientOptions } from "./hostClient.js";
 import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../plugins/definitions/index.js";
+import { ConfigPlugin } from "../plugins/config/index.js";
+import { SettingsPlugin } from "../plugins/settings/index.js";
 
 const sound = {
   answer: (): unknown => ({ report: [] }),
@@ -64,6 +67,9 @@ async function startHost(): Promise<{ app: App; url: string; dir: string; token:
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   app.routes.push(probe);
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();

@@ -24,7 +24,10 @@ import { join } from "node:path";
 import {
   App,
   BuiltinToolsPlugin,
+  ConfigPlugin,
+  DefinitionsPlugin,
   FileBlobsPlugin,
+  SettingsPlugin,
   SkillsPlugin,
   SqliteStorePlugin,
   TrpcPlugin,
@@ -38,6 +41,9 @@ const app = new App({ paths });
 
 app.use(new SqliteStorePlugin());
 app.use(new FileBlobsPlugin());
+app.use(new SettingsPlugin());
+app.use(new ConfigPlugin());
+app.use(new DefinitionsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
@@ -58,10 +64,10 @@ await rm(dataRoot, { recursive: true, force: true });
 ```console
 $ node demo.mjs
 true
-[ 'sqlite-store', 'file-blobs', 'builtin-tools', 'skills', 'trpc' ]
+[ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`）；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps`（只有路径与选项，不含存储）建出各域服务，`app.use` 登记插件，`app.start()` 安装它们（按依赖顺序；每颗的 `install` 连同起自己的服务一起做完）、写入出厂默认并读取设置与定义。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`），`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 把设置表、合并后的端点/模型目录与助手定义挂上 `App`。`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 只建外壳与各域服务（`AppDeps` 只有路径与选项），`app.use` 登记插件，`app.start()` 按登记顺序（依赖先）安装它们（每颗的 `install` 连同起自己的服务一起做完；存储类插件排在要读它们的插件之前）。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
 
 ## 里面有什么
 
@@ -86,6 +92,9 @@ true
 | `MemoryStorePlugin` | `app.store`：内存存储（测试用）                                                     |
 | `FileBlobsPlugin` | `app.blobs`：`paths.blobDir` 下的块文件                                              |
 | `MemoryBlobsPlugin` | `app.blobs`：内存块存储（测试用）                                                   |
+| `SettingsPlugin`  | `app.settings`：跨 JSONC 两层的设置表，`install` 里登记核心几格并读取                 |
+| `ConfigPlugin`    | `app.config`：合并后的端点、模型与图片模型目录，`install` 里读一次                     |
+| `DefinitionsPlugin` | `app.definitions`：`agents/*.json` 里的助手定义，`install` 里读一次                  |
 | `BuiltinToolsPlugin` | 文件、编辑、exec、spawn 与图片工具                                               |
 | `SkillsPlugin`    | 在技能目录上提供 `load_skill`                                                    |
 | `McpPlugin`       | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
@@ -104,7 +113,7 @@ true
 
 ## 扩展
 
-插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。
+插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。光秃的 `App` 不自带存储、设置、目录与定义：`app.store`、`app.blobs`、`app.settings`、`app.config`、`app.definitions` 在那颗属主插件装好之前报点名错误（如「没有设置：先装 SettingsPlugin」），所以 `SqliteStorePlugin` / `FileBlobsPlugin`（或内存那对）与 `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 要登记在要读它们的插件前面。
 
 插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。内置插件就在这一对钩子里起停自己的服务——`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里起服务、`uninstall` 里关，`AcpPlugin` 关 `app.acp`，`SqliteStorePlugin` 负责关存储。
 

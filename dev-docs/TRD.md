@@ -27,13 +27,13 @@
 
 ## 三、sdk：App 与装配
 
-- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`——不含存储：`app.store` / `app.blobs` 是可写访问器，由 `SqliteStorePlugin` / `MemoryStorePlugin` 与 `FileBlobsPlugin` / `MemoryBlobsPlugin` 在 `install` 里赋值（没装时访问报「没有存储：先装 …」）；`Config` 用时取 store，不在构造期就要。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
+- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`——只建外壳与域服务，不自建存储 / 设置 / 配置 / 定义：`app.store` / `app.blobs` / `app.settings` / `app.config` / `app.definitions` 都是可写访问器，由 `SqliteStorePlugin` / `MemoryStorePlugin` / `FileBlobsPlugin` / `MemoryBlobsPlugin` / `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 在 `install` 里赋值（没装时访问报「没有存储：先装 …」「没有块存储：先装 …」「没有设置：先装 SettingsPlugin」「没有配置：先装 ConfigPlugin」「没有定义：先装 DefinitionsPlugin」）；`Config` 用时取 store、`Images` / `Translations` 用时取 config / settings，都不在构造期就要。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
 - **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`search`、`credentials`、`translator`、`plugins`、`routes`、`rows`、`pipelines`、`events` 等；内置插件的服务挂在可选字段上（`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks`），`app.serviceNames` 报出装上的那几颗。
-- **插件生命周期**（`app/Plugin.ts`）：`{ id, requires?, install(app), uninstall?(app) }`，`install` 可同步可异步。`app.use(plugin)` 只登记（查 id 重复、记登记顺序）；`app.start()` 先拿 `appLock` 并 `bootstrapDataRoot`（建目录、写种子）——插件 `install` 里就起服务，trpc 会立刻写 `run/host.json`，发现文件不能先于数据根——再按 `requires` 拓扑排序逐颗 `await app.install(plugin)`（无依赖的保持登记顺序；依赖未登记或成环就报错并中断）——在安装作用域里执行 `install(app)`（挂服务/路由/设置格/管线与起服务一次做完），登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里（成功后按插件 id 留存，失败一起撤回）——归档库通知 → `plugins.start()`（发现并安装用户插件，走 `app.install`）→ 设置 / 配置 / 定义加载；`start()` 之后再 `app.use` 报错。`app.unuse(id)`：未装过的报错（只登记未装的只从登记表删）；还被别的已装插件 `requires` 的点名就报 `plugin-in-use`；否则先调 `uninstall?.(app)`（抛错中止卸载并在 listing/错误里报 `plugin-uninstall-failed`），再把它的 `scope` 逆序撤掉、字段恢复并移出已装表。`app.unuseAll(ids)` 按安装逆序卸（依赖方先走）。`app.stop()` 按安装逆序调各颗的 `uninstall?.(app)`，单颗抛错只记日志、不挡其余与 `appLock.release()`。`app.installed()` 列出已安装的插件 id（安装顺序）。
+- **插件生命周期**（`app/Plugin.ts`）：`{ id, requires?, install(app), uninstall?(app) }`，`install` 可同步可异步。`app.use(plugin)` 只登记（查 id 重复、记登记顺序）；`app.start()` 先拿 `appLock` 并 `bootstrapDataRoot`（建目录、写种子）——插件 `install` 里就起服务，trpc 会立刻写 `run/host.json`，发现文件不能先于数据根——再按 `requires` 拓扑排序逐颗 `await app.install(plugin)`（无依赖的保持登记顺序；依赖未登记或成环就报错并中断）——在安装作用域里执行 `install(app)`（挂服务/路由/设置格/管线与起服务一次做完），登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里（成功后按插件 id 留存，失败一起撤回）——归档库通知 → `plugins.start()`（发现并安装用户插件，走 `app.install`）；`start()` 之后再 `app.use` 报错。设置 / 配置 / 定义也在各自插件的 `install` 里建好并读一次（`app.start()` 不再单独调）。`app.unuse(id)`：未装过的报错（只登记未装的只从登记表删）；还被别的已装插件 `requires` 的点名就报 `plugin-in-use`；否则先调 `uninstall?.(app)`（抛错中止卸载并在 listing/错误里报 `plugin-uninstall-failed`），再把它的 `scope` 逆序撤掉、字段恢复并移出已装表。`app.unuseAll(ids)` 按安装逆序卸（依赖方先走）。`app.stop()` 按安装逆序调各颗的 `uninstall?.(app)`，单颗抛错只记日志、不挡其余与 `appLock.release()`。`app.installed()` 列出已安装的插件 id（安装顺序）。
 - **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
 - **`rows`**：会话行与定义行上的可扩展格，插件认领自己的键（如 handoff 的扩展格），同名认领抛错；`foldRowCells` 把认领的格折进行视图。
 - **`Pipelines`**：按阶段挂中间件（如 `unknownTool` 管线）。
-- **插件真实清单**（由 host 装配）：`sqlite-store`、`file-blobs`、`builtin-tools`、`skills`、`mcp`、`handoff`、`guard`、`async-tasks`、`user-tools`、`peer-sessions`、`auto-refresh`、`crash`、`scan-guard`、`trpc`、`upgrades`、`unknown-tool-hint`、`acp`（`AcpPlugin`；`acp.*` 两条路由是内置的，不装它调用就会回 `acp-missing`）。
+- **插件真实清单**（由 host 装配，按登记序）：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`builtin-tools`、`skills`、`mcp`、`handoff`、`guard`、`async-tasks`、`user-tools`、`peer-sessions`、`auto-refresh`、`crash`、`scan-guard`、`trpc`、`upgrades`、`unknown-tool-hint`、`acp`（`AcpPlugin`；`acp.*` 两条路由是内置的，不装它调用就会回 `acp-missing`）。存储、blobs、设置、配置、定义排在前面（无 `requires` 时按登记序安装）：后者给前者的访问器赋值，也要有 store 才读得到盘上的东西。
 
 ## 四、数据布局
 
@@ -89,6 +89,9 @@
 |---|---|
 | `sqlite-store` | `app.store`：`SqliteStore`（`paths.databaseFile`），`uninstall` 时 `close()` |
 | `file-blobs` | `app.blobs`：`FileBlobs`（`paths.blobDir`） |
+| `settings` | `app.settings`：`Settings`（`paths.settingsFile`）+ `registerCoreSettings`，`install` 里 `load()`；`uninstall` 清字段（核心格的登记记在同一份 scope 里一起撤） |
+| `config` | `app.config`：`Config(app.seed.config, app.log, () => app.store)`，`install` 里 `reload()` |
+| `definitions` | `app.definitions`：`Definitions(app)`，`install` 里 `load()` |
 | `builtin-tools` | 十二把内置工具与来源（`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`、`async_exec`、`async_timeout`） |
 | `skills` | `load_skill`，从 `skills/` 目录发现 |
 | `mcp` | MCP 服务器连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / 任务工具、elicitation 表单 |
@@ -105,7 +108,7 @@
 | `trpc` | tRPC/ws 出口：`TrpcServe`，监听、发现文件、本机令牌、启动日志、可选中继 |
 | `acp` | ACP 服务：`AcpServe`（`app.acp`，插件类 `AcpPlugin`） |
 
-- **服务起停归插件**：`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 的 `install(app)` 里起自己那颗服务（`mcp.start()`（即重读 MCP 表）/ `trpc.start()` / `upgrades.start()`），`uninstall(app)` 里关（`mcp.close()` / `trpc.close()` / `acp.close()` / `upgrades.close()` / `store.close()`）；`App` 不再点名任何内置插件。`TrpcServe.start` 的 tRPC 路由表按连接重建（`wsListen` 收 `routerOf`）——用户插件在 trpc 之后才装，推入 `app.routes` 的路由照样过线调得到。存储与 blobs 插件在装配时先 `app.use`（无 `requires` 时按登记顺序安装），所以后面起服务的插件要用 `app.store` / `app.blobs` 时已经在了。
+- **服务起停归插件**：`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 的 `install(app)` 里起自己那颗服务（`mcp.start()`（即重读 MCP 表）/ `trpc.start()` / `upgrades.start()`），`uninstall(app)` 里关（`mcp.close()` / `trpc.close()` / `acp.close()` / `upgrades.close()` / `store.close()`）；`App` 不再点名任何内置插件。`TrpcServe.start` 的 tRPC 路由表按连接重建（`wsListen` 收 `routerOf`）——用户插件在 trpc 之后才装，推入 `app.routes` 的路由照样过线调得到。存储与 blobs 插件、`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 都先 `app.use`（无 `requires` 时按登记顺序安装），所以后面起服务的插件要用 `app.store` / `app.blobs` / `app.settings` / `app.config` / `app.definitions` 时已经在了；缺 store 时就报「没有存储：先装 …」。`app.settings.register` 允许发生在 `load()` 之后（插件晚于 `SettingsPlugin` 装）：登记新格时拿已读的文件原文重填，值照样生效；文件里那格若当时还没认领不报未知，行表第一次被读（`rows()` / `rowsOf()`）时才把仍然无主的键点名一次。
 - **用户插件的运行时管理**（`plugin/Plugins.ts`）：`plugins.setEnabled(id, enabled)` 写盘后立即生效——停用先校验依赖（被依赖报 `plugin-in-use`、不改盘）再 `app.unuse(id)`，启用从盘上重读（`loadPlugin` 用 `?v=N` 让 ESM 不拿旧模块）并 `await app.install`（`install` 已含起服务）；失败（含 `install` 同步/异步抛错）记进该行的 `state` / `reason`，不抛半截。`plugins.reload`（路由 `plugins.reload`，mutation，无入参，返回 `PluginsListing`）先按依赖逆序 `app.unuseAll` 卸掉当前已装的用户插件，再重新 `discoverPlugins` + 读状态 + 加载安装（新增装上、改过重装、删掉卸下、坏入口只让自己 `failed`）。用户插件入口默认导出 `install(app)` 函数（同步或异步）或带 `install` / `uninstall` 方法的对象。
 
 ## 十一、ACP

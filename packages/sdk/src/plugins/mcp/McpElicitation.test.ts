@@ -31,6 +31,9 @@ import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { DefinitionsPlugin } from "../definitions/index.js";
+import { ConfigPlugin } from "../config/index.js";
+import { SettingsPlugin } from "../settings/index.js";
 
 const NAME = "legacy";
 
@@ -116,6 +119,9 @@ async function testbed(model?: Model): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   seedCatalog(store, ELICIT_CONFIG);
   for (const plugin of [
     new BuiltinToolsPlugin(),

@@ -16,6 +16,9 @@ import { BuiltinToolsPlugin } from "../../plugins/builtin-tools/index.js";
 import { commitSwap } from "../../plugins/handoff/Swap.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
 const REPLY = "假答复";
 
@@ -156,6 +159,9 @@ async function bench(): Promise<Bench> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   seedCatalog(store, MEMORY_CONFIG);
   app.use(new BuiltinToolsPlugin());
   await app.start();

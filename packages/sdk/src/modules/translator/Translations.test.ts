@@ -8,6 +8,7 @@ import { testSeed, writeSettings } from "../../../test/bed.js";
 import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { pathsFor } from "../../app/paths.js";
 import { App, type AppDeps } from "../../app/App.js";
@@ -30,7 +31,8 @@ async function mounted(
   const app = new App(deps);
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  await app.settings.load();
+  app.use(new SettingsPlugin());
+  await app.start();
 
   return {
     app,

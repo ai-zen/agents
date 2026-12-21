@@ -147,6 +147,7 @@ describe("不认得的键与写坏的值", () => {
     const text = '{\n  "language": "zh",\n  "polInterval": 5000\n}\n';
     const { settings, writes } = settingsOn(text, warnings);
     await settings.load();
+    settings.rows();
     expect(warnings).toEqual([
       'Cannot read polInterval of "/data/settings.json": unknown field, ignored',
     ]);

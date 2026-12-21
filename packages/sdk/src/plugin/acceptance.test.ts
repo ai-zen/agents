@@ -15,6 +15,9 @@ import { pathsUnder, testSeed } from "../../test/bed.js";
 import type { PluginsListing } from "./Plugins.js";
 import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../plugins/definitions/index.js";
+import { ConfigPlugin } from "../plugins/config/index.js";
+import { SettingsPlugin } from "../plugins/settings/index.js";
 
 declare global {
   var __halfwayHeard: boolean | undefined;
@@ -64,6 +67,9 @@ async function boot(
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   app.use(new AutoRefreshPlugin());
   if (options.trpc === true) {
     app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
@@ -137,6 +143,9 @@ describe("用户插件装进一台真根", () => {
       plugins: [
         { id: "memory-store", origin: "factory", enabled: true, state: "installed" },
         { id: "memory-blobs", origin: "factory", enabled: true, state: "installed" },
+        { id: "settings", origin: "factory", enabled: true, state: "installed" },
+        { id: "config", origin: "factory", enabled: true, state: "installed" },
+        { id: "definitions", origin: "factory", enabled: true, state: "installed" },
         { id: "auto-refresh", origin: "factory", enabled: true, state: "installed" },
       ],
     });
@@ -204,6 +213,9 @@ describe("用户插件装进一台真根", () => {
     expect(plugins).toEqual([
       { id: "memory-store", origin: "factory", enabled: true, state: "installed" },
       { id: "memory-blobs", origin: "factory", enabled: true, state: "installed" },
+      { id: "settings", origin: "factory", enabled: true, state: "installed" },
+      { id: "config", origin: "factory", enabled: true, state: "installed" },
+      { id: "definitions", origin: "factory", enabled: true, state: "installed" },
       { id: "auto-refresh", origin: "factory", enabled: true, state: "installed" },
       { id: "smoke", origin: "user", enabled: false, state: "disabled" },
     ]);
@@ -236,6 +248,7 @@ describe("用户插件装进一台真根", () => {
     const back = await boot({ root: first.root });
     await back.app.plugins.setEnabled("smoke", true);
     expect(JSON.parse(await readFile(back.pluginsFile, "utf-8"))).toEqual({ disabled: [] });
+    expect(back.app.settings.read<string>("smokeNote")).toBe("b");
     await back.app.stop();
 
     const again = await boot({ root: first.root });
@@ -445,6 +458,9 @@ export default function install(app) {
     expect((await app.plugins.listing()).plugins.map((row) => row.id)).toEqual([
       "memory-store",
       "memory-blobs",
+      "settings",
+      "config",
+      "definitions",
       "auto-refresh",
       "smoke",
     ]);

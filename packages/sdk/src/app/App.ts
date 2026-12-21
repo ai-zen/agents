@@ -2,17 +2,8 @@ import { CORE_VERSION } from "@ai-zen/agents-core";
 
 import { Assets } from "../modules/asset/Assets.js";
 import { Images } from "../modules/asset/Images.js";
-import { Config } from "../modules/config/Config.js";
-import { Credentials } from "../modules/credential/Credentials.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../modules/config/bootstrap.js";
-import { registerCoreSettings } from "../modules/settings/core.js";
-import { settingsFileAt } from "../modules/settings/file.js";
-import { Settings } from "../modules/settings/Settings.js";
-import { Definitions } from "../modules/definition/Definitions.js";
-import { describe } from "./document.js";
-import { HostError } from "./errors.js";
-import { Events, type AppEventName, type EventHandler } from "./events.js";
-import { Forms } from "../modules/form/registry.js";
+import { Credentials } from "../modules/credential/Credentials.js";
 import { Translations } from "../modules/translator/Translations.js";
 import { Notices } from "../modules/notice/Notices.js";
 import { Search } from "../modules/search/Search.js";
@@ -23,11 +14,18 @@ import { Sources, type DomainName } from "../modules/workspace/Sources.js";
 import { takeAppLock, type AppLock } from "./AppLock.js";
 import { Workspaces } from "../modules/workspace/Workspaces.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
+import { describe } from "./document.js";
+import { HostError } from "./errors.js";
+import { Events, type AppEventName, type EventHandler } from "./events.js";
+import { Forms } from "../modules/form/registry.js";
 import type { Plugin } from "./Plugin.js";
 import { Plugins } from "../plugin/Plugins.js";
 import { Rows } from "./Rows.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
+import type { Config } from "../modules/config/Config.js";
+import type { Definitions } from "../modules/definition/Definitions.js";
+import type { Settings } from "../modules/settings/Settings.js";
 import { Models } from "../modules/models/Models.js";
 import type { AcpServe } from "../plugins/acp/AcpServe.js";
 import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
@@ -121,6 +119,12 @@ export class App {
 
   private blobsService: Blobs | undefined;
 
+  private settingsService: Settings | undefined;
+
+  private configService: Config | undefined;
+
+  private definitionsService: Definitions | undefined;
+
   readonly paths: Paths;
 
   readonly clock: Clock;
@@ -137,10 +141,7 @@ export class App {
 
   readonly seed: FactoryDocuments;
 
-  readonly config: Config;
-
   readonly translator: Translations;
-  readonly definitions: Definitions;
 
   readonly assets: Assets;
 
@@ -169,8 +170,6 @@ export class App {
   readonly sources = new Sources((undo) => this.record(undo));
 
   readonly rows = new Rows((undo) => this.record(undo));
-
-  readonly settings: Settings;
 
   readonly models: Models;
 
@@ -215,24 +214,10 @@ export class App {
     this.launcher = deps.launcher ?? false;
     this.events = new Events(this.log, (undo) => this.record(undo));
 
-    this.settings = new Settings(
-      settingsFileAt(this.paths.settingsFile),
-      this.paths.settingsFile,
-      this.log,
-      (undo) => this.record(undo),
-
-      (workspaceId) => this.workspaces.row(workspaceId)?.cwd,
-      this,
-    );
-    registerCoreSettings(this.settings, this.seed.config);
-
-    this.config = new Config(this.seed.config, this.log, () => this.store);
-
     this.translator = new Translations(this);
 
-    this.imageModels = new Images(this.config, this.settings);
+    this.imageModels = new Images(this);
 
-    this.definitions = new Definitions(this);
     this.assets = new Assets(this);
 
     this.credentials = new Credentials(this);
@@ -269,6 +254,33 @@ export class App {
 
   set blobs(blobs: Blobs | undefined) {
     this.blobsService = blobs;
+  }
+
+  get settings(): Settings {
+    if (this.settingsService === undefined) throw new Error("没有设置：先装 SettingsPlugin");
+    return this.settingsService;
+  }
+
+  set settings(settings: Settings | undefined) {
+    this.settingsService = settings;
+  }
+
+  get config(): Config {
+    if (this.configService === undefined) throw new Error("没有配置：先装 ConfigPlugin");
+    return this.configService;
+  }
+
+  set config(config: Config | undefined) {
+    this.configService = config;
+  }
+
+  get definitions(): Definitions {
+    if (this.definitionsService === undefined) throw new Error("没有定义：先装 DefinitionsPlugin");
+    return this.definitionsService;
+  }
+
+  set definitions(definitions: Definitions | undefined) {
+    this.definitionsService = definitions;
   }
 
   use(plugin: Plugin): void {
@@ -393,7 +405,7 @@ export class App {
     return order;
   }
 
-  private record(undo: Undo): void {
+  record(undo: Undo): void {
     this.scope?.record(undo);
   }
 
@@ -418,9 +430,6 @@ export class App {
     }
 
     await this.plugins.start();
-    await this.settings.load();
-    await this.config.reload();
-    await this.definitions.load();
   }
 
   async stop(): Promise<void> {

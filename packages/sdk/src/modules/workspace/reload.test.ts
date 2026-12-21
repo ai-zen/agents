@@ -10,6 +10,9 @@ import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
+import { ConfigPlugin } from "../../plugins/config/index.js";
+import { SettingsPlugin } from "../../plugins/settings/index.js";
 
 const opened: { root: string }[] = [];
 
@@ -31,6 +34,9 @@ async function bed(names: readonly string[]): Promise<{ app: App; projects: Proj
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   await app.start();
   const projects: Project[] = [];
   for (const name of names) {

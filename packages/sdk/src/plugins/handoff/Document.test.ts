@@ -19,6 +19,9 @@ import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { DefinitionsPlugin } from "../definitions/index.js";
+import { ConfigPlugin } from "../config/index.js";
+import { SettingsPlugin } from "../settings/index.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
@@ -151,6 +154,9 @@ async function testbed(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new SettingsPlugin());
+  app.use(new ConfigPlugin());
+  app.use(new DefinitionsPlugin());
   for (const plugin of [new BuiltinToolsPlugin(), new HandoffPlugin()]) app.use(plugin);
   seedCatalog(store, CATALOG);
   await app.start();

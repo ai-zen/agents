@@ -16,11 +16,12 @@ export interface NewNotice {
 }
 
 export class Notices {
+  private cachedT: Translator | undefined;
 
-  readonly t: Translator;
+  constructor(private readonly app: NoticeDeps) {}
 
-  constructor(private readonly app: NoticeDeps) {
-    this.t = app.translator.t;
+  get t(): Translator {
+    return (this.cachedT ??= this.app.translator.t);
   }
 
   push(input: NewNotice): NoticeRow {
@@ -73,7 +74,6 @@ export class Notices {
   }
 
   private emit(row: NoticeRow): void {
-
     const sessionId = row.sessionId;
     if (sessionId === undefined || sessionId === null) return;
     const live = this.app.sessions.get(sessionId);
