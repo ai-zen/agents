@@ -61,7 +61,7 @@ true
 [ 'sqlite-store', 'file-blobs', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`）；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps`（只有路径与选项，不含存储）建出各域服务，`app.use` 登记插件，`app.start()` 安装已登记的插件、写入出厂默认、读取设置与定义，并跑各插件自己的 `start(app)` 钩子。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`）；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps`（只有路径与选项，不含存储）建出各域服务，`app.use` 登记插件，`app.start()` 安装它们（按依赖顺序；每颗的 `install` 连同起自己的服务一起做完）、写入出厂默认并读取设置与定义。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
 
 ## 里面有什么
 
@@ -104,9 +104,9 @@ true
 
 ## 扩展
 
-插件是 `{ id, requires?, install(app), start?(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序安装已登记的插件（依赖先装，其余保持登记顺序），再按安装顺序跑每颗的 `start(app)`，之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install` 抛错时，那颗插件登记过的东西会一起撤回。
+插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。
 
-插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。`app.startPlugin(id)` 跑已装插件的那颗 `start(app)`——`app.start()` 末尾按安装序逐颗调，运行期启用或重载盘上插件也调（`start` 抛错就把那颗卸回去、行记 `failed`）。内置插件就在这些钩子里起停自己的服务——`SqliteStorePlugin` 负责关存储，`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` / `AcpPlugin` 各自启动与关闭自己的服务。
+插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。内置插件就在这一对钩子里起停自己的服务——`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里起服务、`uninstall` 里关，`AcpPlugin` 关 `app.acp`，`SqliteStorePlugin` 负责关存储。
 
 ```ts
 import { z } from "zod";
@@ -156,7 +156,7 @@ export const greeting: Plugin = {
 { "entry": "index.mjs", "requires": [] }
 ```
 
-入口默认导出 `install(app)`，或导出带 `install`（以及可选 `start` / `uninstall`）方法的对象。`app.start()` 会发现并安装它们；运行期通过 `plugins.list`、`plugins.setEnabled` 与 `plugins.reload` 管理——启用、停用、重载立刻在当前 App 上生效（停用即卸载，启用从盘上加载、安装并启动，重载重读文件、重装并启动；因被依赖或入口坏掉没卸成/没装上的那颗会记在 listing 的 `state` / `reason` 里）。
+入口默认导出 `install(app)`（同步或异步），或导出带 `install`（以及可选 `uninstall`）方法的对象。`app.start()` 会发现并安装它们；运行期通过 `plugins.list`、`plugins.setEnabled` 与 `plugins.reload` 管理——启用、停用、重载立刻在当前 App 上生效（停用即卸载，启用从盘上加载并安装，重载重读文件并重装；因被依赖或入口坏掉没卸成/没装上的那颗会记在 listing 的 `state` / `reason` 里）。
 
 ## 接线
 

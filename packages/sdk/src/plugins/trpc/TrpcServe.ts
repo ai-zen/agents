@@ -73,11 +73,11 @@ export class TrpcServe {
     // 令牌先落盘再绑端口：写不进去就当场失败，不会先占住端口。
     if (local) ensureLocalToken(new Credentials(app), app.paths.tokenFile);
 
-    const router = createHostApiRouter(hostRoutesOf(app));
     const serving = await wsListen({
       host,
       port,
-      router,
+      // 用户插件在 trpc 装好之后才推进 routes，路由表按连接重建。
+      routerOf: () => createHostApiRouter(hostRoutesOf(app)),
       contextOf: ({ signal, connectionParams }): ConnectionContext => ({
         app,
         signal,

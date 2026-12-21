@@ -48,14 +48,7 @@ export class Plugins {
   constructor(
     private readonly app: Pick<
       App,
-      | "paths"
-      | "log"
-      | "install"
-      | "startPlugin"
-      | "unuse"
-      | "unuseAll"
-      | "installed"
-      | "translator"
+      "paths" | "log" | "install" | "unuse" | "unuseAll" | "installed" | "translator"
     >,
   ) {}
 
@@ -68,9 +61,6 @@ export class Plugins {
     const user = this.app.installed().filter((id) => !this.factory.includes(id));
     await this.app.unuseAll(user);
     await this.scan();
-    for (const row of this.user) {
-      if (row.state === "installed") await this.startUser(row.id);
-    }
     return this.listing();
   }
 
@@ -159,24 +149,12 @@ export class Plugins {
       return;
     }
     try {
-      this.app.install(loaded.plugin);
+      await this.app.install(loaded.plugin);
     } catch (cause) {
       this.fail(id, { key: "install-threw", why: describe(cause) });
       return;
     }
-    if (!(await this.startUser(id))) return;
     this.replaceRow({ id, state: "installed" });
-  }
-
-  private async startUser(id: string): Promise<boolean> {
-    try {
-      await this.app.startPlugin(id);
-      return true;
-    } catch (cause) {
-      await this.app.unuse(id).catch(() => undefined);
-      this.fail(id, { key: "start-threw", why: describe(cause) });
-      return false;
-    }
   }
 
   private fail(id: string, problem: InstallProblem): void {
@@ -266,7 +244,7 @@ export class Plugins {
       if (ready.length === 0) break;
       for (const plugin of ready) {
         try {
-          this.app.install(plugin);
+          await this.app.install(plugin);
           installed.add(plugin.id);
           rows.set(plugin.id, { id: plugin.id, state: "installed" });
         } catch (cause) {

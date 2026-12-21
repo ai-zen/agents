@@ -14,7 +14,6 @@ export type InstallProblem =
   | { readonly key: "entry-not-install"; readonly entry: string }
   | { readonly key: "id-is-factory" }
   | { readonly key: "install-threw"; readonly why: string }
-  | { readonly key: "start-threw"; readonly why: string }
   | { readonly key: "requires-missing"; readonly needs: string };
 
 export type StateProblem =
@@ -70,15 +69,13 @@ export function installProblemText(id: string, problem: InstallProblem, t: Trans
       });
     case "entry-not-install":
       return t(
-        "插件「{id}」未安装：「{entry}」的默认导出不是同步的 install(app) 函数，也不是包含 install 函数的对象",
+        "插件「{id}」未安装：「{entry}」的默认导出不是 install(app) 函数，也不是包含 install 函数的对象",
         { id, entry: problem.entry },
       );
     case "id-is-factory":
       return t("插件「{id}」未安装：该 id 已是出厂插件，用户目录中的同名插件不会覆盖它", { id });
     case "install-threw":
       return t("插件「{id}」未安装：{why}", { id, why: problem.why });
-    case "start-threw":
-      return t("插件「{id}」未启动：{why}", { id, why: problem.why });
     case "requires-missing":
       return t(
         "插件「{id}」未安装：它依赖的插件「{needs}」未安装（当前层级没有该插件、已被禁用，或加载失败）",

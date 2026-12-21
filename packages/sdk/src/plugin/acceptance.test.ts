@@ -656,13 +656,16 @@ export default function install(app) {
     expect(fieldOf(app, "extra")).toEqual({ ok: 1 });
   }, 30_000);
 
-  it("盘上插件的 start / uninstall：启动时跑 start，停用卸、启用重装再起，重载先卸再起，stop 卸自己", async () => {
+  it("盘上插件的 install（含起服务）/ uninstall：启动时装、停用卸、启用重装、重载先卸再装、stop 卸自己", async () => {
     const events: string[] = [];
     globalThis.__pluginEvents = events;
     const source = (version: string): string => `
 export default {
-  install(app) { app.smoke = { version: ${JSON.stringify(version)} }; },
-  start() { globalThis.__pluginEvents.push("start:${version}"); },
+  async install(app) {
+    app.smoke = { version: ${JSON.stringify(version)} };
+    await Promise.resolve();
+    globalThis.__pluginEvents.push("install:${version}");
+  },
   async uninstall() { globalThis.__pluginEvents.push("uninstall:${version}"); },
 };
 `;
@@ -672,51 +675,57 @@ export default {
     expect(events).toEqual([]);
 
     const { app } = await boot({ root: first.root });
-    expect(events).toEqual(["start:v1"]);
+    expect(events).toEqual(["install:v1"]);
 
     await app.plugins.setEnabled("smoke", false);
-    expect(events).toEqual(["start:v1", "uninstall:v1"]);
+    expect(events).toEqual(["install:v1", "uninstall:v1"]);
     expect(fieldOf(app, "smoke")).toBeUndefined();
 
     await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, source("v2"));
     await app.plugins.setEnabled("smoke", true);
-    expect(events).toEqual(["start:v1", "uninstall:v1", "start:v2"]);
+    expect(events).toEqual(["install:v1", "uninstall:v1", "install:v2"]);
     expect(fieldOf<{ version: string }>(app, "smoke")).toEqual({ version: "v2" });
 
     await app.plugins.reload();
-    expect(events).toEqual(["start:v1", "uninstall:v1", "start:v2", "uninstall:v2", "start:v2"]);
+    expect(events).toEqual([
+      "install:v1",
+      "uninstall:v1",
+      "install:v2",
+      "uninstall:v2",
+      "install:v2",
+    ]);
 
     await app.stop();
     expect(events).toEqual([
-      "start:v1",
+      "install:v1",
       "uninstall:v1",
-      "start:v2",
+      "install:v2",
       "uninstall:v2",
-      "start:v2",
+      "install:v2",
       "uninstall:v2",
     ]);
   }, 30_000);
 
-  it("setEnabled 启用时 start 抛错：装过的撤掉、行记 failed/reason（不抛半截）", async () => {
+  it("启用的盘上插件 install 异步抛错：挂上的字段也撤掉、行记 failed/reason（不抛半截）", async () => {
     const first = await boot();
     await putPlugin(
       first.pluginsDir,
-      "bad-start",
+      "bad-async",
       { entry: "index.mjs" },
-      "export default { install(app) { app.badSvc = { ok: 1 }; }, start() { throw new Error('起不来'); } };",
+      "export default { async install(app) { app.badSvc = { ok: 1 }; await Promise.resolve(); throw new Error('装到一半抛了'); } };",
     );
-    await writeFile(first.pluginsFile, JSON.stringify({ disabled: ["bad-start"] }));
+    await writeFile(first.pluginsFile, JSON.stringify({ disabled: ["bad-async"] }));
     await first.app.stop();
 
     const { app } = await boot({ root: first.root });
-    await app.plugins.setEnabled("bad-start", true);
+    await app.plugins.setEnabled("bad-async", true);
     expect(fieldOf(app, "badSvc")).toBeUndefined();
-    expect((await app.plugins.listing()).plugins.find((row) => row.id === "bad-start")).toEqual({
-      id: "bad-start",
+    expect((await app.plugins.listing()).plugins.find((row) => row.id === "bad-async")).toEqual({
+      id: "bad-async",
       origin: "user",
       enabled: true,
       state: "failed",
-      reason: "插件「bad-start」未启动：起不来",
+      reason: "插件「bad-async」未安装：装到一半抛了",
     });
   }, 30_000);
 });

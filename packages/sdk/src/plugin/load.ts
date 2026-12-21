@@ -8,8 +8,7 @@ import type { InstallProblem } from "./reason.js";
 export interface LoadedPlugin {
   readonly id: string;
   readonly requires: readonly string[];
-  readonly install: (app: App) => void;
-  readonly start?: (app: App) => void | Promise<void>;
+  readonly install: (app: App) => void | Promise<void>;
   readonly uninstall?: (app: App) => void | Promise<void>;
 }
 
@@ -36,38 +35,31 @@ export async function loadPlugin(candidate: PluginCandidate): Promise<LoadReadin
   if (install === undefined) {
     return { ok: false, problem: { key: "entry-not-install", entry: candidate.entryPath } };
   }
-  const start = hookOf(exported, "start");
-  const uninstall = hookOf(exported, "uninstall");
+  const uninstall = uninstallOf(exported);
   return {
     ok: true,
     plugin: {
       id: candidate.id,
       requires: candidate.requires,
       install,
-      ...(start === undefined ? {} : { start }),
       ...(uninstall === undefined ? {} : { uninstall }),
     },
   };
 }
 
-function installOf(exported: unknown): ((app: App) => void) | undefined {
-  if (typeof exported === "function") return exported as (app: App) => void;
+function installOf(exported: unknown): ((app: App) => void | Promise<void>) | undefined {
+  if (typeof exported === "function") return exported as (app: App) => void | Promise<void>;
   if (typeof exported !== "object" || exported === null) return undefined;
   const install = (exported as { readonly install?: unknown }).install;
   if (typeof install !== "function") return undefined;
-  return (app: App) => {
-    (install as (app: App) => void).call(exported, app);
-  };
+  return (app: App) => (install as (app: App) => void | Promise<void>).call(exported, app);
 }
 
-function hookOf(
-  exported: unknown,
-  name: "start" | "uninstall",
-): ((app: App) => void | Promise<void>) | undefined {
+function uninstallOf(exported: unknown): ((app: App) => void | Promise<void>) | undefined {
   if ((typeof exported !== "object" && typeof exported !== "function") || exported === null) {
     return undefined;
   }
-  const hook = (exported as Record<string, unknown>)[name];
+  const hook = (exported as Record<string, unknown>)["uninstall"];
   if (typeof hook !== "function") return undefined;
   return (app: App) => (hook as (app: App) => void | Promise<void>).call(exported, app);
 }

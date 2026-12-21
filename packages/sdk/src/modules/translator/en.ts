@@ -58,12 +58,11 @@ export const en: Record<string, string> = {
     'Plugin "{id}" was not installed: "{file}" is not valid JSON: {why}',
   "插件「{id}」未安装：无法加载入口「{entry}」：{why}":
     'Plugin "{id}" was not installed: could not load the entry "{entry}": {why}',
-  "插件「{id}」未安装：「{entry}」的默认导出不是同步的 install(app) 函数，也不是包含 install 函数的对象":
-    'Plugin "{id}" was not installed: the default export of "{entry}" is not a synchronous install(app) function, nor an object containing an install function',
+  "插件「{id}」未安装：「{entry}」的默认导出不是 install(app) 函数，也不是包含 install 函数的对象":
+    'Plugin "{id}" was not installed: the default export of "{entry}" is not an install(app) function, nor an object containing an install function',
   "插件「{id}」未安装：该 id 已是出厂插件，用户目录中的同名插件不会覆盖它":
     'Plugin "{id}" was not installed: that id is already a factory plugin, so the plugin with the same name in the user directory does not replace it',
   "插件「{id}」未安装：{why}": 'Plugin "{id}" was not installed: {why}',
-  "插件「{id}」未启动：{why}": 'Plugin "{id}" did not start: {why}',
   "插件「{id}」未安装：它依赖的插件「{needs}」未安装（当前层级没有该插件、已被禁用，或加载失败）":
     'Plugin "{id}" was not installed: the required plugin "{needs}" is not installed (this layer has no such plugin, it is disabled, or it failed to load)',
   "无法读取「{file}」：{why}": 'Could not read "{file}": {why}',

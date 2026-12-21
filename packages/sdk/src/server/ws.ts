@@ -11,7 +11,7 @@ export interface WsListenOptions {
 
   readonly port: number;
 
-  readonly router: HostApiRouter;
+  readonly routerOf: () => HostApiRouter;
   contextOf(connection: {
     readonly signal: AbortSignal;
 
@@ -46,12 +46,14 @@ export async function wsListen(options: WsListenOptions): Promise<WsListening> {
     throw new Error(`WebSocket 服务未返回端口：${String(address)}`);
   }
 
-  const onConnection = getWSConnectionHandler({
-    wss,
-    router: options.router,
-    createContext: ({ info }) =>
-      options.contextOf({ signal: info.signal, connectionParams: info.connectionParams }),
-  });
+  const onConnection = (client: WebSocket, req: IncomingMessage): void => {
+    getWSConnectionHandler({
+      wss,
+      router: options.routerOf(),
+      createContext: ({ info }) =>
+        options.contextOf({ signal: info.signal, connectionParams: info.connectionParams }),
+    })(client, req);
+  };
 
   wss.on("connection", (client, req) => onConnection(client, req));
 

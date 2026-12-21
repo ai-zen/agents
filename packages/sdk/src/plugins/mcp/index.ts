@@ -11,7 +11,7 @@ export { mcpRoutes } from "../trpc/routes/mcp.js";
 export class McpPlugin implements Plugin {
   readonly id = "mcp";
 
-  install(app: App): void {
+  async install(app: App): Promise<void> {
     const service = new Mcp(app);
 
     app.mcp = service;
@@ -31,10 +31,8 @@ export class McpPlugin implements Plugin {
       }
       void service.refresh(cwd);
     });
-  }
 
-  async start(app: App): Promise<void> {
-    await app.mcp?.start();
+    await service.start();
   }
 
   async uninstall(app: App): Promise<void> {

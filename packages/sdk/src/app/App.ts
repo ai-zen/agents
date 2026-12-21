@@ -281,7 +281,7 @@ export class App {
     this.registeredPlugins.set(plugin.id, plugin);
   }
 
-  install(plugin: Plugin): void {
+  async install(plugin: Plugin): Promise<void> {
     if (this.installedPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
 
     const scope = new RegistrationScope();
@@ -295,7 +295,7 @@ export class App {
       this.record(() => {
         this.routes.length = routes;
       });
-      plugin.install(this);
+      await plugin.install(this);
     } catch (cause) {
       scope.rollback();
       for (const key of Object.keys(fields)) {
@@ -363,12 +363,6 @@ export class App {
     }
   }
 
-  async startPlugin(id: string): Promise<void> {
-    const one = this.installedPlugins.get(id);
-    if (one === undefined) throw new Error(`没有装过插件「${id}」`);
-    await one.plugin.start?.(this);
-  }
-
   private pluginOrder(): Plugin[] {
     const order: Plugin[] = [];
     const done = new Set<string>();
@@ -405,29 +399,28 @@ export class App {
 
   async start(): Promise<void> {
     this.started = true;
-    for (const plugin of this.pluginOrder()) {
-      if (!this.installedPlugins.has(plugin.id)) this.install(plugin);
-    }
+    // 插件 install 里就起服务（trpc 会立刻写 host.json）：数据根得先铺好，发现文件不能先于目录出现。
     this.appLock ??= takeAppLock(this.paths, this.log);
-    const archivedDatabase = this.store.archivedDatabase;
-    if (archivedDatabase !== undefined) {
-      this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
-    }
     const bootstrap = await bootstrapDataRoot(this.paths, this.seed, {
       clock: this.clock,
       log: this.log,
     });
-
     if (bootstrap.archived.length > 0) {
       this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
+    }
+
+    for (const plugin of this.pluginOrder()) {
+      if (!this.installedPlugins.has(plugin.id)) await this.install(plugin);
+    }
+    const archivedDatabase = this.store.archivedDatabase;
+    if (archivedDatabase !== undefined) {
+      this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
     }
 
     await this.plugins.start();
     await this.settings.load();
     await this.config.reload();
     await this.definitions.load();
-
-    for (const id of [...this.installedPlugins.keys()]) await this.startPlugin(id);
   }
 
   async stop(): Promise<void> {

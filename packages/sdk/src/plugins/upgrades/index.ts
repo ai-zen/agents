@@ -27,10 +27,8 @@ export class UpgradesPlugin implements Plugin {
     app.upgrades = service;
 
     app.routes.push(upgradesRoutes);
-  }
 
-  start(app: App): void {
-    app.upgrades?.start();
+    service.start();
   }
 
   uninstall(app: App): void {
