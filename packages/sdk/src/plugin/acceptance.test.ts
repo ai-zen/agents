@@ -163,9 +163,6 @@ describe("用户插件装进一台真根", () => {
       app,
       host: "127.0.0.1",
       port: 0,
-      discoveryFile: `${root}/host.json`,
-      version: "0.0.0-test",
-      dataRoot: root,
     });
     opened[opened.length - 1]!.listening = listening;
     const { token } = app.credentials.create("test");

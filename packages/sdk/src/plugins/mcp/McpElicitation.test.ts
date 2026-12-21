@@ -14,6 +14,7 @@ import {
   until,
   writeServers,
   seedCatalog,
+  writeSettings,
 } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
@@ -103,14 +104,11 @@ async function testbed(model?: Model): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }),
-      write: async () => {},
-    },
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),

@@ -1,14 +1,13 @@
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { autoRefresh } from "../../plugins/auto-refresh/index.js";
-import type { SettingsFile } from "./Settings.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -19,24 +18,9 @@ afterEach(async () => {
   }
 });
 
-function textFile(initial: string): { readonly file: SettingsFile; readonly writes: string[] } {
-  let onDisk = initial;
-  const writes: string[] = [];
-  return {
-    writes,
-    file: {
-      read: async () => onDisk,
-      write: async (next: string) => {
-        onDisk = next;
-        writes.push(next);
-      },
-    },
-  };
-}
-
 interface Testbed {
   readonly app: App;
-  readonly settingsWrite: string[];
+  readonly settingsFile: string;
   readonly warnings: string[];
   readonly errors: string[];
 }
@@ -51,11 +35,10 @@ async function testbed(
 
   const warnings: string[] = [];
   const errors: string[] = [];
-  const settings = textFile(settingsText);
+  await writeSettings(paths, settingsText);
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: settings.file,
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
@@ -65,7 +48,7 @@ async function testbed(
   for (const plugin of plugins) app.use(plugin);
   await app.start();
   opened.push({ root, app });
-  return { app, settingsWrite: settings.writes, warnings, errors };
+  return { app, settingsFile: paths.settingsFile, warnings, errors };
 }
 
 describe("设置这一域装进一台真根", () => {
@@ -160,11 +143,10 @@ describe("设置这一域装进一台真根", () => {
 
   it("settings.set 改一格：文件里只多那一行（注释、尾逗号原样），下一瞬就读得到新值", async () => {
     const text = '{\n  // 用户写的注释\n  "autoTitle": false,\n}\n';
-    const { app, settingsWrite } = await testbed(text);
+    const { app, settingsFile } = await testbed(text);
     const settings = await app.settings.write({ key: "language", value: "zh" });
 
-    expect(settingsWrite).toHaveLength(1);
-    expect(settingsWrite[0]).toBe(
+    expect(await readFile(settingsFile, "utf-8")).toBe(
       ["{", "  // 用户写的注释", '  "autoTitle": false,', '  "language": "zh",', "}", ""].join(
         "\n",
       ),
@@ -174,16 +156,16 @@ describe("设置这一域装进一台真根", () => {
   });
 
   it("settings.set 给 null：恢复默认 = 从文件里删掉那一格，值回到登记里那个默认", async () => {
-    const { app, settingsWrite } = await testbed('{\n  "language": "zh"\n}\n');
+    const { app, settingsFile } = await testbed('{\n  "language": "zh"\n}\n');
     const settings = await app.settings.write({ key: "language", value: null });
 
-    expect(settingsWrite[0]).toBe("{\n}\n");
+    expect(await readFile(settingsFile, "utf-8")).toBe("{\n}\n");
     expect(settings.find((row) => row.key === "language")?.value).toBe("en");
   });
 
   it("settings.set 收到不合登记的值：拒，说清哪一格、为什么不收，盘上一个字节没动", async () => {
     const text = '{\n  "autoTitle": false\n}\n';
-    const { app, settingsWrite } = await testbed(text);
+    const { app, settingsFile } = await testbed(text);
 
     await expect(app.settings.write({ key: "language", value: "fr" })).rejects.toThrow(
       /language.*只能为 en、zh 之一/,
@@ -198,7 +180,7 @@ describe("设置这一域装进一台真根", () => {
     await expect(app.settings.write({ key: "maxToolOutput", value: -5 })).rejects.toThrow(
       /maxToolOutput.*不得小于 1/,
     );
-    expect(settingsWrite).toEqual([]);
+    expect(await readFile(settingsFile, "utf-8")).toBe(text);
   });
 });
 
@@ -206,18 +188,18 @@ describe("坏文件", () => {
   const broken = '{\n  "language": "zh",\n  "autoTitle": oops\n}\n';
 
   it("语法不成立：产品照常起得来（按默认跑）、点名文件与错处、文件一个字节不改", async () => {
-    const { app, errors, settingsWrite } = await testbed(broken);
+    const { app, errors, settingsFile } = await testbed(broken);
 
     expect(app.settings.read<string>("language")).toBe("en");
     expect(app.settings.read<boolean>("autoTitle")).toBe(true);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("settings.json");
     expect(errors[0]).toContain("line 3");
-    expect(settingsWrite).toEqual([]);
+    expect(await readFile(settingsFile, "utf-8")).toBe(broken);
   }, 30_000);
 
   it("坏着的时候去写一格：拒，句子点同一个文件、同一个错", async () => {
-    const { app, errors, settingsWrite } = await testbed(broken);
+    const { app, errors, settingsFile } = await testbed(broken);
 
     await expect(app.settings.write({ key: "language", value: "en" })).rejects.toMatchObject({
       category: "invalid-params",
@@ -226,13 +208,13 @@ describe("坏文件", () => {
     await expect(app.settings.write({ key: "language", value: "en" })).rejects.toThrow(
       errors[0] ?? "",
     );
-    expect(settingsWrite).toEqual([]);
+    expect(await readFile(settingsFile, "utf-8")).toBe(broken);
   }, 30_000);
 });
 
 describe("删一条模型：指着它的默认项跟着清（清的是设置那一份）", () => {
   it("`models.text.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
-    const { app, settingsWrite } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
+    const { app, settingsFile } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
       endpoints: [
         { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },
       ],
@@ -241,15 +223,14 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
 
     await app.models.removeTextModel("m");
 
-    expect(settingsWrite).toHaveLength(1);
-    expect(settingsWrite[0]).toBe("{\n}\n");
+    expect(await readFile(settingsFile, "utf-8")).toBe("{\n}\n");
     expect(app.settings.read<string | null>("defaultModel")).toBeNull();
   });
 });
 
 describe("五格默认项的引用校验", () => {
   it("指着一个不在的模型 / 图片模型 / 助手定义：拒（说清是哪一格），设置一个字没写", async () => {
-    const { app, settingsWrite } = await testbed("", [], {
+    const { app, settingsFile } = await testbed("", [], {
       endpoints: [
         { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },
       ],
@@ -272,7 +253,7 @@ describe("五格默认项的引用校验", () => {
     await expect(app.settings.write({ key: "defaultAgent", value: "nope" })).rejects.toMatchObject({
       code: "default-agent-missing",
     });
-    expect(settingsWrite).toEqual([]);
+    expect(await readFile(settingsFile, "utf-8")).toBe("");
 
     await app.settings.write({ key: "defaultModel", value: "m" });
     expect(app.settings.read<string | null>("defaultModel")).toBe("m");

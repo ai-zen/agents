@@ -26,7 +26,6 @@ import {
   FileBlobs,
   SqliteStore,
   builtinTools,
-  factoryDocuments,
   pathsFor,
   skills,
 } from "@ai-zen/agents-sdk";
@@ -40,7 +39,6 @@ const app = new App({
   store,
   blobs: new FileBlobs(paths.blobDir),
   paths,
-  seed: factoryDocuments(),
 });
 
 app.use(builtinTools);
@@ -51,9 +49,6 @@ const listening = await listen({
   app,
   host: "127.0.0.1",
   port: 0,
-  discoveryFile: paths.hostFile,
-  version: app.versions.host,
-  dataRoot,
 });
 
 const { token } = app.credentials.create("demo");
@@ -164,7 +159,7 @@ The entry default-exports `install(app)` or an object with an `install` method. 
 
 ## The wire
 
-`listen({ app, host, port, discoveryFile, version, dataRoot })` (from `@ai-zen/agents-sdk/server`) builds the router from `builtinRoutes` and `app.routes` and listens through `wsServe()`; `trpcServe` does the same inside `app.start()`. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
+`listen({ app, host, port })` (from `@ai-zen/agents-sdk/server`) builds the router from `builtinRoutes` and `app.routes` and listens through `wsServe()`; `trpcServe` does the same inside `app.start()`. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
 
 ## Data and configuration
 

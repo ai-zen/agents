@@ -11,7 +11,14 @@ import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  until,
+  seedCatalog,
+  writeSettings,
+} from "../../../test/bed.js";
 import { CRASH_DUMP_NOTICE_CODE, crash } from "./index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -87,14 +94,11 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "broken" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "broken" }),
-      write: async () => {},
-    },
     paths,
 
     seed: testSeed(),

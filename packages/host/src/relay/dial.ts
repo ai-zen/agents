@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import type { HostPaths } from "@ai-zen/agents-sdk";
+import type { Paths } from "@ai-zen/agents-sdk";
 
 import { UsageError } from "../usage.js";
 import { hostIdProblem, readOrCreateHostId, readRelayKey, relayKeyProblem } from "./identity.js";
@@ -49,14 +49,14 @@ export function relayBaseOf(raw: string): string {
   return url.href.replace(/\/+$/, "");
 }
 
-export function relayHostIdOf(flags: RelayFlags, paths: HostPaths): string {
+export function relayHostIdOf(flags: RelayFlags, paths: Paths): string {
   if (flags.relayId === undefined) return readOrCreateHostId(paths.relayIdFile);
   const problem = hostIdProblem(flags.relayId.trim());
   if (problem !== null) throw new UsageError(problem);
   return flags.relayId.trim();
 }
 
-export function relayKeyOf(flags: RelayFlags, paths: HostPaths): string {
+export function relayKeyOf(flags: RelayFlags, paths: Paths): string {
   if (flags.relayKey !== undefined) {
     if (existsSync(paths.relayKeyFile)) {
       throw new UsageError(
@@ -80,7 +80,7 @@ export function relayKeyOf(flags: RelayFlags, paths: HostPaths): string {
   return key;
 }
 
-export function relayDialOf(flags: RelayFlags, paths: HostPaths): RelayDial | undefined {
+export function relayDialOf(flags: RelayFlags, paths: Paths): RelayDial | undefined {
   if (flags.relay === undefined) {
     if (flags.relayId !== undefined) {
       throw new UsageError("Cannot read command line: --relay-id needs --relay");

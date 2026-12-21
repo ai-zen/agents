@@ -11,7 +11,14 @@ import { MODEL_FAMILIES } from "../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  until,
+  seedCatalog,
+  writeSettings,
+} from "../../../test/bed.js";
 
 const REPLY = "假答复";
 
@@ -139,14 +146,11 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "holding" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "holding" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },

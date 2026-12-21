@@ -12,7 +12,7 @@ import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "../../modules/session
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { mcp } from "../mcp/index.js";
 import { skills } from "../skills/index.js";
@@ -154,10 +154,10 @@ async function testbed(cell?: unknown): Promise<Bench> {
     ...(cell === undefined ? {} : { autoRefreshTools: cell }),
   });
 
+  await writeSettings(paths, settingsText);
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: { read: async () => settingsText, write: async () => {} },
     paths,
 
     seed: testSeed(),

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { pathsFor, type HostPaths } from "../../app/paths.js";
+import { pathsFor } from "../../app/paths.js";
+import type { Paths } from "../../app/App.js";
 import { readVersionPin, writeVersionPin } from "./versionPin.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
@@ -28,7 +29,7 @@ afterEach(async () => {
 
 interface Testbed {
   readonly root: string;
-  readonly paths: HostPaths;
+  readonly paths: Paths;
   readonly app: App;
 
   readonly exits: number[];
@@ -36,7 +37,7 @@ interface Testbed {
 
 async function testbed(available = true): Promise<Testbed> {
   const root = await mkdtemp(join(tmpdir(), "agents-upgrades-"));
-  const paths: HostPaths = { ...pathsFor(root), homeDir: join(root, "home") };
+  const paths: Paths = { ...pathsFor(root), homeDir: join(root, "home") };
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),

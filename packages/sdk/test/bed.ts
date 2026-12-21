@@ -137,6 +137,11 @@ export async function writeJson(file: string, value: unknown): Promise<void> {
   await writeFile(file, `${JSON.stringify(value, null, 2)}\n`, "utf-8");
 }
 
+export async function writeSettings(paths: Paths, text: string): Promise<void> {
+  await mkdir(dirname(paths.settingsFile), { recursive: true });
+  await writeFile(paths.settingsFile, text, "utf-8");
+}
+
 export async function readJson(file: string): Promise<Record<string, unknown>> {
   return JSON.parse(await readFile(file, "utf-8")) as Record<string, unknown>;
 }

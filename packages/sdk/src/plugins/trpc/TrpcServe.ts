@@ -4,7 +4,6 @@ import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
-import { pathsFor } from "../../app/paths.js";
 import { clearHostFile } from "../../server/HostFile.js";
 import { listen, type Listening } from "./listen.js";
 import { hostProcedure } from "./t.js";
@@ -57,28 +56,24 @@ export class TrpcServe {
     }
     const { app, options } = this;
 
-    const paths = pathsFor(app.paths.dataRoot);
     const local = options.host === LOOPBACK_ADDRESS;
     // 令牌先落盘再绑端口：写不进去就当场失败，不会先占住端口。
-    if (local) ensureLocalToken(new Credentials(app), paths.tokenFile);
+    if (local) ensureLocalToken(new Credentials(app), app.paths.tokenFile);
 
     const listening = await listen({
       app,
       host: options.host,
       port: options.port,
-      discoveryFile: paths.hostFile,
-      version: app.versions.host,
-      dataRoot: paths.dataRoot,
     });
     this.listening = listening;
     // 第一行 listening on … 由 listen 打；下面几行要等绑完才知道端口。
 
     app.log.warn(`version: ${app.versions.host}`);
-    app.log.warn(`discovery file: ${paths.hostFile}`);
-    app.log.warn(`logs: ${paths.logs}`);
+    app.log.warn(`discovery file: ${app.paths.hostFile}`);
+    app.log.warn(`logs: ${app.paths.logs}`);
     app.log.warn(
       local
-        ? `credential file: ${paths.tokenFile}`
+        ? `credential file: ${app.paths.tokenFile}`
         : 'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
     );
 
@@ -99,7 +94,7 @@ export class TrpcServe {
     if (listening === undefined) return;
     await listening.close();
     // 门没开过时这个文件可能是别人的，不能清。
-    clearHostFile(pathsFor(this.app.paths.dataRoot).hostFile);
+    clearHostFile(this.app.paths.hostFile);
   }
 }
 

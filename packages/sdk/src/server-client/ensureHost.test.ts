@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor, type HostPaths } from "../app/paths.js";
+import { pathsFor } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 import { localToken } from "../modules/credential/local.js";
 import { isProcessAlive, readHostFile } from "../server/HostFile.js";
 import type { HostAt } from "./ensureHost.js";
@@ -14,7 +15,7 @@ import { connectHost } from "./hostClient.js";
 
 const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.meta.url));
 
-const launched: { readonly dir: string; readonly paths: HostPaths; readonly at: HostAt }[] = [];
+const launched: { readonly dir: string; readonly paths: Paths; readonly at: HostAt }[] = [];
 
 afterEach(async () => {
   for (const one of launched.splice(0)) {
@@ -25,7 +26,7 @@ afterEach(async () => {
 
 async function launch(options?: { entry?: string }): Promise<{
   dir: string;
-  paths: HostPaths;
+  paths: Paths;
   at: HostAt;
 }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));

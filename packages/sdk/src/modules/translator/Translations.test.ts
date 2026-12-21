@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { testSeed } from "../../../test/bed.js";
+import { testSeed, writeSettings } from "../../../test/bed.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsFor } from "../../app/paths.js";
@@ -18,26 +18,22 @@ async function mounted(
 ): Promise<{ app: App; write: (next: Record<string, unknown>) => Promise<void> }> {
   const root = await mkdtemp(join(tmpdir(), "agents-translator-"));
 
-  let settingsText = settingsOf(document);
-
+  const paths = { ...pathsFor(root), homeDir: root };
   const deps: AppDeps = {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: {
-      read: async () => settingsText,
-      write: async () => {},
-    },
-    paths: { ...pathsFor(root), homeDir: root },
+    paths,
     seed: testSeed(),
   };
 
+  await writeSettings(paths, settingsOf(document));
   const app = new App(deps);
   await app.settings.load();
 
   return {
     app,
     write: async (next) => {
-      settingsText = settingsOf(next);
+      await writeSettings(paths, settingsOf(next));
       await app.settings.load();
     },
   };

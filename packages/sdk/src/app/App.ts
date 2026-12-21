@@ -1,3 +1,5 @@
+import { CORE_VERSION } from "@ai-zen/agents-core";
+
 import { Assets } from "../modules/asset/Assets.js";
 import { Images } from "../modules/asset/Images.js";
 import { Config } from "../modules/config/Config.js";
@@ -5,7 +7,7 @@ import { Credentials } from "../modules/credential/Credentials.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../modules/config/bootstrap.js";
 import { registerCoreSettings } from "../modules/settings/core.js";
 import { settingsFileAt } from "../modules/settings/file.js";
-import { Settings, type SettingsFile } from "../modules/settings/Settings.js";
+import { Settings } from "../modules/settings/Settings.js";
 import { Definitions } from "../modules/definition/Definitions.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
 import { Forms } from "../modules/form/registry.js";
@@ -27,6 +29,8 @@ import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
 import { Models } from "../modules/models/Models.js";
 import type { HostRoutes } from "../plugins/trpc/t.js";
+import { factoryDocuments } from "../factory/index.js";
+import { SDK_VERSION } from "./version.js";
 import {
   coreIds,
   globalFetch,
@@ -60,6 +64,18 @@ export interface Paths {
   readonly homeDir: string;
 
   readonly appLockFile: string;
+
+  readonly logs: string;
+
+  readonly cliDir: string;
+  readonly hostFile: string;
+  readonly tokenFile: string;
+
+  readonly versionPinFile: string;
+
+  readonly relayIdFile: string;
+
+  readonly relayKeyFile: string;
 }
 
 export interface Versions {
@@ -68,16 +84,13 @@ export interface Versions {
   readonly core: string;
 }
 
-export const UNKNOWN_VERSIONS: Versions = { host: "unknown", sdk: "unknown", core: "unknown" };
-
 export interface AppDeps {
   readonly store: Store;
   readonly blobs: Blobs;
 
-  readonly settings?: SettingsFile;
   readonly paths: Paths;
 
-  readonly seed: FactoryDocuments;
+  readonly seed?: FactoryDocuments;
 
   readonly clock?: Clock;
 
@@ -90,23 +103,6 @@ export interface AppDeps {
   readonly versions?: Versions;
 
   readonly launcher?: boolean;
-}
-
-const SEED_PARTS = ["config", "agent", "mcp"] as const;
-
-function seedOf(deps: AppDeps): FactoryDocuments {
-  const seed = deps.seed as FactoryDocuments | undefined;
-  if (seed === undefined || seed === null) {
-    throw new Error("缺少 AppDeps.seed：出厂清单需由装配方提供，SDK 不会以空清单代替");
-  }
-  for (const part of SEED_PARTS) {
-    if (seed[part] === undefined || seed[part] === null) {
-      throw new Error(
-        `缺少 AppDeps.seed.${part}：出厂清单需一并提供 config、agent、mcp 三份文件，当前缺少该字段`,
-      );
-    }
-  }
-  return seed;
 }
 
 export class App {
@@ -177,7 +173,7 @@ export class App {
   private readonly appLock: AppLock;
 
   constructor(deps: AppDeps) {
-    this.seed = seedOf(deps);
+    this.seed = deps.seed ?? factoryDocuments();
     this.store = deps.store;
     this.blobs = deps.blobs;
     this.paths = deps.paths;
@@ -185,12 +181,16 @@ export class App {
     this.ids = deps.ids ?? coreIds;
     this.log = deps.log ?? stderrLog;
     this.fetch = deps.fetch ?? globalFetch;
-    this.versions = deps.versions ?? UNKNOWN_VERSIONS;
+    this.versions = deps.versions ?? {
+      host: "unknown",
+      sdk: SDK_VERSION,
+      core: CORE_VERSION,
+    };
     this.launcher = deps.launcher ?? false;
     this.events = new Events(this.log, (undo) => this.record(undo));
 
     this.settings = new Settings(
-      deps.settings ?? settingsFileAt(this.paths.settingsFile),
+      settingsFileAt(this.paths.settingsFile),
       this.paths.settingsFile,
       this.log,
       (undo) => this.record(undo),

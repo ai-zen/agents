@@ -27,7 +27,7 @@
 
 ## 三、sdk：App 与装配
 
-- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`store`、`blobs`、`paths`、`seed`（出厂文档三份：config / agent / mcp）、可选 `settings`、`clock`、`ids`、`log`、`fetch`、`versions`、`launcher`。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
+- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`store`、`blobs`、`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
 - **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`search`、`credentials`、`translator`、`plugins`、`modules`、`routes`、`rows`、`pipelines`、`events`、`upgrades` 等。
 - **`Modules`**：`app.use(plugin)` 在安装作用域里执行插件的 `install(app)`，把 `provide` 出来的服务、登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码记在同一份 `scope` 里，`dispose` 时一起撤掉。
 - **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
@@ -49,7 +49,7 @@
 - **业务在服务里**：拿参数、调服务、返结果；有分支、有编排、好几步的都在服务那边（比如 `Sessions.open` / `Sessions.setGates`、`writeSetting`、`Models.createEndpoint`、`createDefinition`、`Mcp.saveServer`、`AcpServe.remoteFrames`）。服务里不为了路由方便塞奇怪的东西。
 - **一条路由**就是一条 tRPC procedure：`hostProcedure.input(zod).output(zod).query / .mutation / .subscription`（`plugins/trpc/t.ts` 里的 `hostProcedure` 已经接好了鉴权中间件），处理函数就地调 `ctx.app` 上的服务。订阅的出参逐片校验挂不到 `.output()` 上，让 `hostStream(frames)` 把它记在 `.meta({ frames })`。
 - **路由表**按域一份，在 `plugins/trpc/routes/<域>.ts`（内置的那几份由 `routes/index.ts` 拼成 `builtinRoutes`），外加 `plugins/acp/controller.ts` 那一份；模块目录与插件目录里不再有自己的 `controller.ts`。插件自己那几份（`routes/{handoff,guard,mcp,upgrades}.ts`）由各插件在 `install` 里 `app.routes.push(...)`，JS 用户插件用 `app.trpc.procedure` 建自己的 procedure。
-- **拼路由器**（`plugins/trpc/router.ts`）：`hostRoutesOf(app)` = 内置那几份 + `app.routes`，`createHostApiRouter(routes)` 把它们 `hostTrpc.router` 成一个 tRPC 路由表。`listen({ app, host, port, discoveryFile, version, dataRoot })`（`plugins/trpc/listen.ts`）直接用 `wsServe()` 监听。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `app.credentials.verify(token)`。
+- **拼路由器**（`plugins/trpc/router.ts`）：`hostRoutesOf(app)` = 内置那几份 + `app.routes`，`createHostApiRouter(routes)` 把它们 `hostTrpc.router` 成一个 tRPC 路由表。`listen({ app, host, port })`（`plugins/trpc/listen.ts`）直接用 `wsServe()` 监听，发现文件写到 `app.paths.hostFile`。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `app.credentials.verify(token)`。
 - **握手** `host.initialize`：返回 `protocolVersion`、全部路由名（`routeNames(hostRoutesOf(app))`）、已装模块名、`versions`（host / sdk / core）、`version` + `deps`（旧客户端读法）、`launcher`。线上字段名 `procedures` 保持原样。
 - **客户端调用口**（`server-client/hostApi.ts`）：`hostApiOf(transport, routes?)` 就着路由定义来 —— `_def.type` 当 kind、`_def.inputs` / `_def.output` 当入参 / 出参的 schema、`_def.meta.frames` 当订阅帧的 schema，生成 `query` / `mutate` / `subscribe`，先验入参、再验出参（不合抛 `HostApiMismatch`）。类型那边同理：`HostApiOf<typeof HOST_ROUTES>` 从 procedure 类型反推。
 - **连接**：`connectHost(url, { token, ... })`（`hostClient.ts`）起 ws + tRPC 客户端并处理重连；`connectHostApi` 把失败折成 `ClientError`；`ensureHost` 负责在需要时拉起宿主。

@@ -5,14 +5,15 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor, type HostPaths } from "../app/paths.js";
+import { pathsFor } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 import * as hostFile from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import { isProcessAlive, readHostFile, type HostFileInfo } from "./index.js";
 
 const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.meta.url));
 
-const launched: { readonly dir: string; readonly paths: HostPaths; readonly pid: number }[] = [];
+const launched: { readonly dir: string; readonly paths: Paths; readonly pid: number }[] = [];
 
 afterEach(async () => {
   for (const one of launched.splice(0)) {
@@ -42,9 +43,7 @@ async function stopHost(pid: number): Promise<void> {
   } catch {
     try {
       process.kill(pid, "SIGKILL");
-    } catch {
-
-    }
+    } catch {}
     await waitFor(() => !isProcessAlive(pid), `宿主 ${String(pid)} 被 SIGKILL 收掉`, 10_000);
   }
 }
@@ -71,7 +70,6 @@ describe("server-client 出口上的发现文件那三格", () => {
   }, 30_000);
 
   it("转出来的就是 HostFile.ts 那一份：不是副本", () => {
-
     expect(readHostFile).toBe(hostFile.readHostFile);
     expect(isProcessAlive).toBe(hostFile.isProcessAlive);
 

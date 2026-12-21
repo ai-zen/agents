@@ -12,11 +12,6 @@ export interface ListenOptions {
   readonly host: string;
 
   readonly port: number;
-
-  readonly discoveryFile: string;
-
-  readonly version: string;
-  readonly dataRoot: string;
 }
 
 export interface Listening {
@@ -50,11 +45,11 @@ export async function listen(options: ListenOptions): Promise<Listening> {
   const url = `ws://${host}:${actualPort}`;
 
   try {
-    writeHostFile(options.discoveryFile, {
+    writeHostFile(app.paths.hostFile, {
       pid: process.pid,
       url,
-      version: options.version,
-      dataRoot: options.dataRoot,
+      version: app.versions.host,
+      dataRoot: app.paths.dataRoot,
       startedAt: new Date().toISOString(),
     });
   } catch (cause) {

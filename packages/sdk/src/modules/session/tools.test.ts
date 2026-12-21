@@ -13,7 +13,7 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import { SqliteStore } from "../../store/SqliteStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import type { Source } from "../workspace/Sources.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "./tools.js";
 
 const REPLY = "假答复";
@@ -185,7 +185,7 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
   await mkdir(paths.agentsDir, { recursive: true });
   await writeFile(join(paths.agentsDir, "default.json"), JSON.stringify(definitionOf()), "utf-8");
 
-  const app = mount(paths, database);
+  const app = await mount(paths, database);
 
   opened.push({ root, app });
   await boot(app);
@@ -203,18 +203,15 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
   };
 }
 
-function mount(paths: Paths, database: "memory" | "sqlite"): App {
+async function mount(paths: Paths, database: "memory" | "sqlite"): Promise<App> {
   const deps: AppDeps = {
     store: database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "tools-model" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   };
+  await writeSettings(paths, JSON.stringify({ defaultModel: "tools-model" }));
   const app = new App(deps);
   app.sources.register(librarySource());
 
@@ -323,7 +320,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     app.store.close();
     library = [tool("alpha"), tool("delta")];
 
-    const restarted = mount(paths, "sqlite");
+    const restarted = await mount(paths, "sqlite");
     opened.push({ root: paths.dataRoot, app: restarted });
     await boot(restarted);
 
@@ -443,7 +440,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
 
     await app.stop();
     app.store.close();
-    const restarted = mount(paths, "sqlite");
+    const restarted = await mount(paths, "sqlite");
     opened.push({ root: paths.dataRoot, app: restarted });
     await boot(restarted);
 

@@ -358,6 +358,5 @@ export { sessionWatch, sessionWatchFrameSchema } from "./modules/session/watch.j
 export type { SessionWatchFrame } from "./modules/session/watch.js";
 
 export { pathsFor, resolveDataRoot } from "./app/paths.js";
-export type { HostPaths } from "./app/paths.js";
 export { clearVersionPin, readVersionPin, writeVersionPin } from "./plugins/upgrades/versionPin.js";
 export type { VersionPin } from "./plugins/upgrades/versionPin.js";

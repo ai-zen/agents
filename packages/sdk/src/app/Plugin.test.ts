@@ -85,9 +85,6 @@ describe("插件那条口", () => {
       app: bed.app,
       host: "127.0.0.1",
       port: 0,
-      discoveryFile: `${bed.paths.databaseFile}.host.json`,
-      version: "0.0.0-test",
-      dataRoot: bed.root,
     });
     one.listening = listening;
 

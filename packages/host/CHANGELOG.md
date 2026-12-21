@@ -11,7 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions use Sem
 
 - **`hostVersion()` / `hostVersions()` live in this package now** (`src/version.ts`) and read the version from
   `package.json` at run time — the `__HOST_VERSION__` build define is gone.
-- The `@ai-zen/agents-sdk/host` subpath is removed: `pathsFor` / `resolveDataRoot` / `HostPaths` come from the main
+- The `@ai-zen/agents-sdk/host` subpath is removed: `pathsFor` / `resolveDataRoot` / `Paths` come from the main
   entry.
 
 ## [2.0.0-alpha.14] - 2026-12-21

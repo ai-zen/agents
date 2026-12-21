@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 
 const CHAT = "chat-face";
 const RESPONSES = "responses-face";
@@ -76,11 +76,11 @@ async function hostFor(defaultModel: string): Promise<Bench> {
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: { read: async () => JSON.stringify({ defaultModel }), write: async () => {} },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },

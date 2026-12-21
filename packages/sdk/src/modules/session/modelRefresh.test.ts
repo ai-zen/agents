@@ -12,7 +12,7 @@ import { resolveModel } from "../models/resolveModel.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { Session } from "./Session.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 
 class KeyModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
@@ -129,17 +129,11 @@ async function bench(): Promise<Bench> {
   await mkdir(paths.agentsDir, { recursive: true });
   await writeFile(join(paths.agentsDir, "default.json"), JSON.stringify(definitionOf()), "utf-8");
 
-  let settingsText = JSON.stringify({ defaultModel: "ep-model" });
+  await writeSettings(paths, JSON.stringify({ defaultModel: "ep-model" }));
   const warnings: string[] = [];
   const deps: AppDeps = {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: {
-      read: async () => settingsText,
-      write: async (text) => {
-        settingsText = text;
-      },
-    },
     paths,
     seed: testSeed(),
     log: {

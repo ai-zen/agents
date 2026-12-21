@@ -13,7 +13,14 @@ import { MODEL_FAMILIES } from "../models/registry.js";
 import { messageContentSchema } from "../session/updates.js";
 import type { EndpointModel } from "../models/EndpointModel.js";
 import { ViewImageTool } from "../../plugins/builtin-tools/ViewImageTool.js";
-import { pathsUnder, tempDir, testSeed, toolContext, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  toolContext,
+  seedCatalog,
+  writeSettings,
+} from "../../../test/bed.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -36,15 +43,12 @@ async function testbed(): Promise<{ app: App; cwd: string }> {
   const root = await tempDir("agents-image-section-");
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
+  const paths = pathsUnder(root);
+  await writeSettings(paths, JSON.stringify({ defaultModel: "m", defaultAgent: "default" }));
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "m", defaultAgent: "default" }),
-      write: async () => {},
-    },
-    paths: pathsUnder(root),
+    paths,
     seed: testSeed(),
   });
   seedCatalog(app, CONFIG);

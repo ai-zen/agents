@@ -14,7 +14,14 @@ import { listen, type Listening } from "../../plugins/trpc/listen.js";
 import { connectHostApi, type ConnectedHostApi } from "../../server-client/connectHostApi.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  until,
+  seedCatalog,
+  writeSettings,
+} from "../../../test/bed.js";
 
 type StateUpdate = Extract<import("./updates.js").SessionUpdate, { sessionUpdate: "state_update" }>;
 
@@ -115,14 +122,11 @@ async function hostWithSession(): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "holding" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "holding" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
@@ -142,9 +146,6 @@ async function hostWithSession(): Promise<{
     app,
     host: "127.0.0.1",
     port: 0,
-    discoveryFile: join(root, "host.json"),
-    version: "0.0.0-test",
-    dataRoot: root,
   });
 
   const client = await connectHostApi(listing.url, { token });

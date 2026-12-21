@@ -1,5 +1,5 @@
 import { describe } from "../app/document.js";
-import type { HostPaths } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 import { localToken } from "../modules/credential/local.js";
 import { readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
@@ -44,7 +44,7 @@ export interface HostLinkOptions {
   readonly now?: () => number;
 }
 
-export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Promise<HostLink> {
+export async function linkHost(paths: Paths, options?: HostLinkOptions): Promise<HostLink> {
   const log = options?.log ?? ((): void => {});
 
   const goneAfterMs = options?.goneAfterMs;
@@ -180,7 +180,7 @@ export async function linkHost(paths: HostPaths, options?: HostLinkOptions): Pro
 }
 
 async function dialOnce(
-  paths: HostPaths,
+  paths: Paths,
   log: (line: string) => void,
   goneAfterMs: number | undefined,
   now: (() => number) | undefined,
@@ -214,7 +214,7 @@ async function dialOnce(
   }
 }
 
-function localTokenOf(paths: HostPaths): string {
+function localTokenOf(paths: Paths): string {
   const token = localToken(paths.tokenFile);
   if (token === "") {
     throw new Error(`Cannot present the host token: "${paths.tokenFile}" holds none`);
@@ -222,13 +222,13 @@ function localTokenOf(paths: HostPaths): string {
   return token;
 }
 
-function recordedAt(paths: HostPaths, url: string): HostFileInfo | undefined {
+function recordedAt(paths: Paths, url: string): HostFileInfo | undefined {
   const found = readHostFile(paths.hostFile);
   return found?.url === url ? found : undefined;
 }
 
 function refreshed(
-  paths: HostPaths,
+  paths: Paths,
   url: string,
   held: HostFileInfo,
   log: (line: string) => void,

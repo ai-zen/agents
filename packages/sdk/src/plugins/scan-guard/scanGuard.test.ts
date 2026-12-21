@@ -5,7 +5,7 @@ import { AgentNS, Model } from "@ai-zen/agents-core";
 import type { ChatRequest, ModelDeclaration, Tool } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
@@ -144,13 +144,11 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "scan-model" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "scan-model" }),
-      write: async () => {},
-    },
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),

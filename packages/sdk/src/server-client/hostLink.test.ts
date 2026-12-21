@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor, type HostPaths } from "../app/paths.js";
+import { pathsFor } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostFile.js";
 import { ensureHost } from "./ensureHost.js";
 import { HostGoneError } from "./failures.js";
@@ -23,7 +24,7 @@ const REVIVE_AFTER_MS = 300;
 
 const opened: {
   readonly dir: string;
-  readonly paths: HostPaths;
+  readonly paths: Paths;
   links: HostLink[];
   pids: number[];
 }[] = [];
@@ -40,8 +41,8 @@ afterEach(async () => {
 
 async function scaffold(): Promise<{
   dir: string;
-  paths: HostPaths;
-  one: { dir: string; paths: HostPaths; links: HostLink[]; pids: number[] };
+  paths: Paths;
+  one: { dir: string; paths: Paths; links: HostLink[]; pids: number[] };
 }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-host-link-"));
   const paths = pathsFor(dir);
@@ -105,7 +106,7 @@ async function stopStrays(dir: string): Promise<void> {
   for (const pid of pids) await stopHost(pid);
 }
 
-function startOn(paths: HostPaths, port: number): ChildProcess {
+function startOn(paths: Paths, port: number): ChildProcess {
   const child = spawn(
     process.execPath,
     [HOST_ENTRY, "app", "--ai-zen-dir", paths.dataRoot, "--port", String(port)],

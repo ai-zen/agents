@@ -20,8 +20,8 @@ async function deps() {
   };
 }
 
-describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
-  it("交齐了四份文件就造得出根，`app.seed` 交回的就是交进去的那一份", async () => {
+describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
+  it("传了 seed：`app.seed` 交回的就是交进去的那一份", async () => {
     const seed = testSeed();
     const app = new App({ ...(await deps()), seed });
 
@@ -29,19 +29,20 @@ describe("AppDeps.seed：出厂清单只在构造时交进来", () => {
     expect(app.seed.config.defaultAgent).toBe("default");
   });
 
-  it("完全没交 seed：构造那一刻就报，不内置一份空的顶上", async () => {
-    const without = await deps();
+  it("完全没交 seed：构造照常成功，`app.seed` 是出厂清单", async () => {
+    const app = new App(await deps());
 
-    expect(() => new App(without as never)).toThrowError(/缺少 AppDeps\.seed/);
+    expect(app.seed.config.defaultAgent).toBe("default");
+    expect(app.seed.config.models.length).toBe(34);
+    expect(app.seed.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 
-  it("四份里少一份（写成 undefined 的那一格）：报出来的是缺的那一格", async () => {
-    const seed = testSeed();
-    const without = await deps();
+  it("显式 `seed: undefined`：同样落回出厂清单", async () => {
+    const app = new App({ ...(await deps()), seed: undefined });
 
-    expect(() => new App({ ...without, seed: { ...seed, mcp: undefined } } as never)).toThrowError(
-      /缺少 AppDeps\.seed\.mcp/,
-    );
+    expect(app.seed.config.defaultAgent).toBe("default");
+    expect(app.seed.config.models.length).toBe(34);
+    expect(app.seed.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 
   it("`factoryDocuments()` 每交一份都是新的：改一份不影响另一份，更不改到常量", async () => {

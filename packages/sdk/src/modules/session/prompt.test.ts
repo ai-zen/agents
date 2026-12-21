@@ -12,7 +12,7 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { SqliteStore } from "../../store/SqliteStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { PROMPT_SOURCE_LABEL } from "./prompt.js";
 
 const REPLY = "假答复";
@@ -125,7 +125,7 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
     "utf-8",
   );
 
-  const app = mount(paths, database);
+  const app = await mount(paths, database);
 
   opened.push({ root, app });
   await boot(app);
@@ -149,18 +149,15 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
   };
 }
 
-function mount(paths: Paths, database: "memory" | "sqlite"): App {
+async function mount(paths: Paths, database: "memory" | "sqlite"): Promise<App> {
   const deps: AppDeps = {
     store: database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "prompt-model" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   };
+  await writeSettings(paths, JSON.stringify({ defaultModel: "prompt-model" }));
   return new App(deps);
 }
 
@@ -242,7 +239,7 @@ describe("头部那几条提示词跟着历史走", () => {
       "utf-8",
     );
 
-    const restarted = mount(paths, "sqlite");
+    const restarted = await mount(paths, "sqlite");
     opened.push({ root: paths.dataRoot, app: restarted });
     await boot(restarted);
     expect(JSON.stringify(restarted.definitions.document("default")?.messages)).toContain(

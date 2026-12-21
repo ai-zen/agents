@@ -4,7 +4,7 @@
 
 ### Breaking
 
-- **The `@ai-zen/agents-sdk/host` subpath export is gone.** `pathsFor`, `resolveDataRoot`, `HostPaths`, the version-pin
+- **The `@ai-zen/agents-sdk/host` subpath export is gone.** `pathsFor`, `resolveDataRoot`, `Paths`, the version-pin
   functions and `SDK_VERSION` / `Versions` are exported from the main entry; `hostVersion` / `hostVersions` moved to
   `@ai-zen/agents-host`.
 - **`app.install(plugin)` is `app.use(plugin)` now** (the plugin's own `install(app)` method is unchanged).

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { LifecycleContext } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { pathsUnder, tempDir, testSeed, until } from "../../../test/bed.js";
+import { pathsUnder, tempDir, testSeed, until, writeSettings } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
@@ -53,14 +53,11 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "test-model" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "test-model" }),
-      write: async () => {},
-    },
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),

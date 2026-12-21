@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { HOST_PACKAGE, UPGRADE_EXIT_CODE } from "../plugins/upgrades/Upgrades.js";
 import { readVersionPin } from "../plugins/upgrades/versionPin.js";
-import type { HostPaths } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 
 import { isProcessAlive, readHostFile, type HostFileInfo } from "../server/HostFile.js";
 
@@ -30,7 +30,7 @@ export interface EnsureHostOptions {
   readonly signal?: AbortSignal;
 }
 
-export async function ensureHost(paths: HostPaths, options?: EnsureHostOptions): Promise<HostAt> {
+export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt> {
   const log = options?.log;
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) return { info: found };
@@ -51,10 +51,7 @@ export async function ensureHost(paths: HostPaths, options?: EnsureHostOptions):
 
 type LaunchOutcome = { readonly kind: "ready"; readonly at: HostAt } | { readonly kind: "upgrade" };
 
-async function launchOnce(
-  paths: HostPaths,
-  options: EnsureHostOptions = {},
-): Promise<LaunchOutcome> {
+async function launchOnce(paths: Paths, options: EnsureHostOptions = {}): Promise<LaunchOutcome> {
   const { entry, log, onStage, signal, range } = options;
 
   const stale = readHostFile(paths.hostFile)?.pid;
@@ -74,7 +71,7 @@ async function launchOnce(
 }
 
 async function startHost(
-  paths: HostPaths,
+  paths: Paths,
   entry: string | undefined,
   range: string | undefined,
   hooks: Pick<EnsureHostOptions, "log" | "onStage" | "signal">,
@@ -149,7 +146,7 @@ export function spawnPlanOf(
 }
 
 function launchPlan(
-  paths: HostPaths,
+  paths: Paths,
   entry: string | undefined,
   range: string | undefined,
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
@@ -178,7 +175,7 @@ class UpgradeRequested extends Error {
 }
 
 async function waitForHostFile(
-  paths: HostPaths,
+  paths: Paths,
   child: ChildProcess,
   stale: number | undefined,
   options: EnsureHostOptions = {},
@@ -243,7 +240,7 @@ async function waitForHostFile(
   }
 }
 
-function cancelledError(paths: HostPaths): Error {
+function cancelledError(paths: Paths): Error {
   return new Error(`已取消启动宿主：数据根「${paths.dataRoot}」上的启动过程被中止，宿主未启动`);
 }
 

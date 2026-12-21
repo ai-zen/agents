@@ -18,6 +18,7 @@ import {
   toolContext,
   until,
   seedCatalog,
+  writeSettings,
 } from "../../../test/bed.js";
 import {
   CREATE_SESSION_TOOL,
@@ -119,14 +120,11 @@ async function bench(withPeerTools = false): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "replying" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "replying" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: (line) => warns.push(line), error: () => undefined },

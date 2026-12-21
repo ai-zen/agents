@@ -5,7 +5,14 @@ import { AgentNS, Model } from "@ai-zen/agents-core";
 import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsUnder, seedCatalog, tempDir, testSeed, until } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  seedCatalog,
+  tempDir,
+  testSeed,
+  until,
+  writeSettings,
+} from "../../../test/bed.js";
 import { App } from "../../app/App.js";
 import type { AppDeps, Paths } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
@@ -131,13 +138,11 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "handoff-model" }));
+
   const deps: AppDeps = {
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "handoff-model" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },

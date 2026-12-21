@@ -11,22 +11,7 @@ export function resolveDataRoot(): string {
   return fromEnv;
 }
 
-export interface HostPaths extends Paths {
-
-  readonly logs: string;
-
-  readonly cliDir: string;
-  readonly hostFile: string;
-  readonly tokenFile: string;
-
-  readonly versionPinFile: string;
-
-  readonly relayIdFile: string;
-
-  readonly relayKeyFile: string;
-}
-
-export function pathsFor(dataRoot: string): HostPaths {
+export function pathsFor(dataRoot: string): Paths {
   const mine = join(dataRoot, GENERATION_DIR);
   const run = join(mine, "run");
   return {

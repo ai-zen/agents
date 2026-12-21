@@ -8,7 +8,8 @@ import type { AnyRouter } from "@trpc/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { localToken } from "../modules/credential/local.js";
-import { pathsFor, type HostPaths } from "../app/paths.js";
+import { pathsFor } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 import { ensureHost } from "./ensureHost.js";
 import { connectHostApi } from "./connectHostApi.js";
 import { clientErrorOf, isClientError } from "./errors.js";
@@ -20,7 +21,7 @@ const DENIED = "宿主访问令牌无效";
 
 let host: {
   readonly dir: string;
-  readonly paths: HostPaths;
+  readonly paths: Paths;
   readonly url: string;
   readonly pid: number;
 };

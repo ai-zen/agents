@@ -5,19 +5,20 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { testSeed } from "../../test/bed.js";
-import { pathsFor, type HostPaths } from "./paths.js";
+import { pathsFor } from "./paths.js";
+import type { Paths } from "./App.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import { mcp } from "../plugins/mcp/index.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { App } from "./App.js";
 
-async function dataRoot(prefix: string): Promise<{ root: string; paths: HostPaths }> {
+async function dataRoot(prefix: string): Promise<{ root: string; paths: Paths }> {
   const root = await mkdtemp(join(tmpdir(), prefix));
   return { root, paths: pathsFor(root) };
 }
 
-function appAt(paths: HostPaths, warnings: string[] = []): App {
+function appAt(paths: Paths, warnings: string[] = []): App {
   return new App({
     seed: testSeed(),
     store: new MemoryStore(),

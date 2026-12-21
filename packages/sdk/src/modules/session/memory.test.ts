@@ -11,7 +11,7 @@ import { MODEL_FAMILIES } from "../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
+import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { builtinTools } from "../../plugins/builtin-tools/index.js";
 import { commitSwap } from "../../plugins/handoff/Swap.js";
 
@@ -143,14 +143,11 @@ async function bench(): Promise<Bench> {
     "utf-8",
   );
 
+  await writeSettings(paths, JSON.stringify({ defaultModel: "memory-model" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "memory-model" }),
-      write: async () => {},
-    },
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },

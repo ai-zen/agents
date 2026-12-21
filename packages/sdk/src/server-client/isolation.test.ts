@@ -10,7 +10,8 @@ import { localToken } from "../modules/credential/local.js";
 import { isProcessAlive } from "../server/HostFile.js";
 import { connectHost } from "./hostClient.js";
 import { ensureHost, type HostAt } from "./ensureHost.js";
-import { pathsFor, type HostPaths } from "../app/paths.js";
+import { pathsFor } from "../app/paths.js";
+import type { Paths } from "../app/App.js";
 
 const HOST_ENTRY = fileURLToPath(new URL("../../../host/dist/cli.js", import.meta.url));
 
@@ -40,7 +41,6 @@ const LEGACY_FILES = [
 
 async function writeLegacyDataRoot(dir: string): Promise<void> {
   const files: Record<string, string> = {
-
     "ai-zen.db": "这不是新版要打开的那一份库（旧版第一层的 ai-zen.db）\n",
 
     "run/host.json": `${JSON.stringify(
@@ -153,7 +153,7 @@ async function exists(path: string): Promise<boolean> {
 describe("隔离：旧版数据根里那些文件，新版一个都不读", () => {
   it("起一台真宿主 + 一条真客户端：旧的那几份不读、新版写在 v2/ 下、旧文件一个字节没动", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agents-isolation-"));
-    const paths: HostPaths = pathsFor(dir);
+    const paths: Paths = pathsFor(dir);
     await writeLegacyDataRoot(dir);
     const before = await snapshotOf(dir);
 
@@ -209,9 +209,7 @@ async function stopHost(pid: number): Promise<void> {
   } catch {
     try {
       process.kill(pid, "SIGKILL");
-    } catch {
-
-    }
+    } catch {}
     await waitFor(() => !isProcessAlive(pid), 10_000);
   }
 }

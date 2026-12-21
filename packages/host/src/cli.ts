@@ -10,7 +10,7 @@ import {
   systemClock,
   type App,
   type CredentialRow,
-  type HostPaths,
+  type Paths,
   type RelayDial,
   type Versions,
 } from "@ai-zen/agents-sdk";
@@ -419,7 +419,7 @@ export interface HostCliDeps {
 }
 
 export interface AssembleAt {
-  readonly paths: HostPaths;
+  readonly paths: Paths;
   readonly versions: Versions;
   readonly log: (line: string) => void;
 

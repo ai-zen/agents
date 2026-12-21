@@ -10,7 +10,14 @@ import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { pathsUnder, tempDir, testSeed, until, seedCatalog } from "../../../test/bed.js";
+import {
+  pathsUnder,
+  tempDir,
+  testSeed,
+  until,
+  seedCatalog,
+  writeSettings,
+} from "../../../test/bed.js";
 import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { asyncTasks } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
@@ -175,14 +182,11 @@ async function testbed(model: Model): Promise<{
   const push = (line: string): void => {
     lines.push(line);
   };
+  await writeSettings(paths, JSON.stringify({ defaultModel: "polling" }));
+
   const app = new App({
     store: new MemoryStore(),
     blobs: new MemoryBlobs(),
-
-    settings: {
-      read: async () => JSON.stringify({ defaultModel: "polling" }),
-      write: async () => {},
-    },
     log: { warn: push, error: push },
     paths,
 

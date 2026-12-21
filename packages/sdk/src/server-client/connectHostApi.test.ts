@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import type { App } from "../app/App.js";
+import { pathsFor } from "../app/paths.js";
 import { systemClock } from "../app/ports.js";
 import { Credentials } from "../modules/credential/Credentials.js";
 import { sessionWatchFrameSchema } from "../modules/session/watch.js";
@@ -68,12 +69,11 @@ async function startHost(): Promise<{ listening: Listening; dir: string; token: 
       routes: [probe],
       credentials,
       log: { warn: () => undefined, error: () => undefined },
+      paths: pathsFor(dir),
+      versions: { host: "0.0.0-test", sdk: "test", core: "test" },
     } as unknown as App,
     host: "127.0.0.1",
     port: 0,
-    discoveryFile: join(dir, "host.json"),
-    version: "0.0.0-test",
-    dataRoot: dir,
   });
   running.push({ listening, dir });
   return { listening, dir, token };
