@@ -2,13 +2,13 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { getUntypedClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
 import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { connectHost } from "../server-client/hostClient.js";
-import { hostApiOf } from "../server-client/hostApi.js";
 import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../test/bed.js";
@@ -179,21 +179,17 @@ describe("用户插件装进一台真根", () => {
     const url = app.trpc?.url;
     if (url === undefined) throw new Error("这根上没有 app.trpc：trpc 插件没装上？");
     const { token } = app.credentials.create("test");
-    const connection = await connectHost(url, { token });
-    opened[opened.length - 1]!.close = () => connection.close();
+    const { client, socket } = await connectHost(url, { token });
+    opened[opened.length - 1]!.close = () => socket.close();
 
-    const hello = (await connection.query("host.initialize", undefined)) as {
-      modules: string[];
-      procedures: string[];
-    };
+    const hello = await client.host.initialize.query();
     expect(hello.modules).toEqual(["trpc"]);
     expect(hello.procedures).toContain("smoke.ping");
 
-    const api = hostApiOf(connection, app.routes) as unknown as Record<
-      string,
-      { query: (input: unknown) => Promise<unknown> }
-    >;
-    await expect(api["smoke.ping"].query({ text: "hi" })).resolves.toEqual({ echoed: "hi" });
+    // 用户插件挂上来的路由不在静态的 hostApiRouter 里，走不带类型的那一个
+    await expect(getUntypedClient(client).query("smoke.ping", { text: "hi" })).resolves.toEqual({
+      echoed: "hi",
+    });
   }, 30_000);
 
   it("停用之后重启：那些都不在、宿主照常起来、`settings.json` 的值还在且被点名成未知键；再启用回来照旧", async () => {
@@ -649,12 +645,10 @@ export default function install(app) {
     const url = app.trpc?.url;
     if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
     const { token } = app.credentials.create("test");
-    const connection = await connectHost(url, { token });
-    opened[opened.length - 1]!.close = () => connection.close();
+    const { client, socket } = await connectHost(url, { token });
+    opened[opened.length - 1]!.close = () => socket.close();
 
-    const hello = (await connection.query("host.initialize", undefined)) as {
-      procedures: string[];
-    };
+    const hello = await client.host.initialize.query();
     expect(hello.procedures).toContain("plugins.reload");
 
     await putPlugin(
@@ -663,9 +657,7 @@ export default function install(app) {
       { entry: "index.mjs" },
       "export default function install(app) { app.extra = { ok: 1 }; }",
     );
-    const listed = (await connection.mutate("plugins.reload", undefined)) as {
-      plugins: { id: string }[];
-    };
+    const listed = await client.plugins.reload.mutate();
     expect(listed.plugins.map((row) => row.id)).toContain("extra");
     expect(fieldOf(app, "extra")).toEqual({ ok: 1 });
   }, 30_000);

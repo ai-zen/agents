@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface, type Interface } from "node:readline";
 
 import { pathsFor } from "@ai-zen/agents-sdk";
-import {
-  connectHostApi,
-  localToken,
-  type ConnectedHostApi,
-} from "@ai-zen/agents-sdk/server-client";
+import { connectHost, localToken } from "@ai-zen/agents-sdk/server-client";
 
 export type AcpPipeOutcome =
   { readonly ok: true } | { readonly ok: false; readonly sentence: string };
@@ -29,9 +25,9 @@ export async function pipeAcp(options: {
     return refused(`Cannot present an app token: "${paths.tokenFile}" holds none`);
   }
 
-  let connected: ConnectedHostApi;
+  let connected: Awaited<ReturnType<typeof connectHost>>;
   try {
-    connected = await connectHostApi(options.url, { token });
+    connected = await connectHost(options.url, { token });
   } catch (cause) {
     return refused(`Cannot connect to the app at ${options.url}: ${describe(cause)}`);
   }
@@ -40,32 +36,44 @@ export async function pipeAcp(options: {
 
   let lines: Interface | undefined;
   try {
-    const stream = connected.api["acp.attach"].subscribe(
+    let subscribed: () => void = () => {};
+    const attached = new Promise<void>((resolve) => {
+      subscribed = resolve;
+    });
+    const subscription = connected.client.acp.attach.subscribe(
       { connectionId },
-      (frame) => {
-        process.stdout.write(`${frame.frame}\n`);
-      },
-      () => {
-        lines?.close();
+      {
+        onStarted: () => subscribed(),
+        onData: (frame) => {
+          process.stdout.write(`${frame.frame}\n`);
+        },
+        onComplete: () => {
+          subscribed();
+          lines?.close();
+        },
+        onError: () => {
+          subscribed();
+          lines?.close();
+        },
       },
     );
 
-    await stream.settled;
+    await attached;
 
     lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
     try {
       for await (const line of lines) {
         if (line === "") continue;
-        await connected.api["acp.frame"].mutate({ connectionId, frame: line });
+        await connected.client.acp.frame.mutate({ connectionId, frame: line });
       }
     } finally {
-      stream.stop();
+      subscription.unsubscribe();
     }
     return { ok: true };
   } catch (cause) {
     return refused(`Cannot speak ACP on the app at ${options.url}: ${describe(cause)}`);
   } finally {
     lines?.close();
-    await connected.close();
+    await connected.socket.close();
   }
 }

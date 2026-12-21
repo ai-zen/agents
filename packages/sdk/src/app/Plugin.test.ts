@@ -7,8 +7,8 @@ import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
 import { RegistrationScope } from "./scope.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
+import { getUntypedClient } from "@trpc/client";
 import { connectHost } from "../server-client/hostClient.js";
-import { hostApiOf } from "../server-client/hostApi.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { ConfigPlugin } from "../plugins/config/index.js";
 import { DefinitionsPlugin } from "../plugins/definitions/index.js";
@@ -384,22 +384,16 @@ describe("插件那条口", () => {
     if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
 
     const { token } = bed.app.credentials.create("test");
-    const connection = await connectHost(url, { token });
-    one.close = () => connection.close();
+    const { client, socket } = await connectHost(url, { token });
+    one.close = () => socket.close();
 
-    const hello = (await connection.query("host.initialize", undefined)) as {
-      modules: string[];
-      procedures: string[];
-    };
+    const hello = await client.host.initialize.query();
     expect(hello.modules).toEqual(["handoff", "mcp", "trpc"]);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 
-    const api = hostApiOf(connection, bed.app.routes) as unknown as Record<
-      string,
-      { query: (input: unknown) => Promise<unknown> }
-    >;
-    await expect(api["probe.ping"].query({ text: "hi" })).resolves.toEqual({
+    // 用户插件挂上来的路由不在静态的 hostApiRouter 里，走不带类型的那一个
+    await expect(getUntypedClient(client).query("probe.ping", { text: "hi" })).resolves.toEqual({
       echoed: "hi",
       stages: [],
     });

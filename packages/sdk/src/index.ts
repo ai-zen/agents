@@ -126,8 +126,13 @@ export { Pipelines } from "./app/Pipelines.js";
 export { borrowedSchema } from "./plugins/trpc/schema.js";
 export { hostProcedure, hostStream } from "./plugins/trpc/t.js";
 export type { ConnectionContext, HostRoutes } from "./plugins/trpc/t.js";
-export { createHostApiRouter, hostRoutesOf, routeNames } from "./plugins/trpc/router.js";
-export type { HostApiRouter } from "./plugins/trpc/router.js";
+export {
+  createHostApiRouter,
+  hostApiRouter,
+  hostRoutesOf,
+  routeNames,
+} from "./plugins/trpc/router.js";
+export type { HostApiRouter, HostRouter } from "./plugins/trpc/router.js";
 export { builtinRoutes } from "./plugins/trpc/routes/index.js";
 export { assetRoutes } from "./plugins/trpc/routes/asset.js";
 export { definitionRoutes } from "./plugins/trpc/routes/definition.js";
@@ -140,8 +145,6 @@ export { searchRoutes } from "./plugins/trpc/routes/search.js";
 export { sessionRoutes } from "./plugins/trpc/routes/session.js";
 export { workspaceRoutes } from "./plugins/trpc/routes/workspace.js";
 
-export { hostApiOf, HostApiMismatch } from "./server-client/hostApi.js";
-export type { HostApi } from "./server-client/hostApi.js";
 export type { AppEvent, AppEventName, EventHandler } from "./app/events.js";
 export { Events } from "./app/events.js";
 export { McpConfig } from "./plugins/mcp/McpConfig.js";
@@ -236,13 +239,6 @@ export {
   SECOND_CATEGORY_OF,
 } from "./app/errors.js";
 export type { BoundaryCode, HostErrorCode } from "./app/errors.js";
-
-export {
-  CONNECTION_LOST_CODE,
-  ClientError,
-  clientErrorOf,
-  isClientError,
-} from "./server-client/errors.js";
 
 export { databaseArchivedNotice } from "./store/archived.js";
 export type { ArchivedDatabase } from "./store/archived.js";

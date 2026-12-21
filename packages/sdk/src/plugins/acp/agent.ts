@@ -54,7 +54,6 @@ import {
 } from "./forms.js";
 import type { FormAnswer, FormRequest } from "../../modules/form/types.js";
 
-import type { HostStream, HostStreamEnd } from "../../server-client/hostClient.js";
 import { promptText, type UploadImage } from "./promptText.js";
 import type { SessionView } from "../../modules/session/records.js";
 import type { AcpServices, Versions } from "./services.js";
@@ -74,13 +73,21 @@ const AGENT_NAME = "ai-zen";
 
 type VersionedInfo = Implementation & { versions: Versions };
 
-type StreamOutcome = HostStreamEnd;
+type StreamOutcome =
+  { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };
+
+interface FrameStream {
+  readonly settled: Promise<void>;
+
+  readonly ended: boolean;
+  stop(): void;
+}
 
 function readFrames(
   frames: AsyncIterable<unknown>,
   onFrame: (frame: unknown) => void,
-  onEnd: (outcome: HostStreamEnd) => void,
-): HostStream {
+  onEnd: (outcome: StreamOutcome) => void,
+): FrameStream {
   const iterator = frames[Symbol.asyncIterator]();
 
   let ended = false;
@@ -132,7 +139,7 @@ interface FirstFrame {
 }
 
 export class AcpAgent {
-  private readonly streams = new Map<string, HostStream>();
+  private readonly streams = new Map<string, FrameStream>();
 
   private connection: AgentConnection | undefined;
 

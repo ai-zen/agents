@@ -6,11 +6,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
+import type { TRPCClient } from "@trpc/client";
 import { describe, expect, it } from "vitest";
 
 import { pathsFor } from "../src/app/paths.js";
+import type { HostRouter } from "../src/plugins/trpc/router.js";
 import { isProcessAlive } from "../src/server-client/hostFile.js";
-import { connectHostApi } from "../src/server-client/index.js";
+import { connectHost } from "../src/server-client/index.js";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(PACKAGE_ROOT, "..", "..");
@@ -25,15 +27,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
-}
-
-async function waitUntil(predicate: () => boolean, timeoutMs: number, what: string): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    if (predicate()) return;
-    if (Date.now() >= deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(25);
-  }
 }
 
 function cleanEnv(): NodeJS.ProcessEnv {
@@ -122,11 +115,8 @@ async function stopApp(dataRoot: string): Promise<void> {
   throw new Error(`timed out waiting for the app of ${dataRoot} to go away`);
 }
 
-async function seedModel(
-  api: Awaited<ReturnType<typeof connectHostApi>>["api"],
-  baseUrl: string,
-): Promise<void> {
-  await api["models.endpoints.create"].mutate({
+async function seedModel(client: TRPCClient<HostRouter>, baseUrl: string): Promise<void> {
+  await client.models.endpoints.create.mutate({
     endpoint: {
       id: "relay-endpoint",
       name: "Relay fake endpoint",
@@ -135,7 +125,7 @@ async function seedModel(
       description: "The fake endpoint of this run",
     },
   });
-  await api["models.text.create"].mutate({
+  await client.models.text.create.mutate({
     model: {
       id: "relay-model",
       name: "relay-model",
@@ -145,9 +135,9 @@ async function seedModel(
       vision: false,
     },
   });
-  await api["settings.set"].mutate({ key: "defaultModel", value: "relay-model" });
+  await client.settings.set.mutate({ key: "defaultModel", value: "relay-model" });
 
-  await api["settings.set"].mutate({ key: "autoTitle", value: false });
+  await client.settings.set.mutate({ key: "autoTitle", value: false });
 }
 
 function textOf(message: unknown): string {
@@ -251,45 +241,58 @@ async function startStack() {
 }
 
 async function runOneTurn(
-  api: Awaited<ReturnType<typeof connectHostApi>>["api"],
+  client: TRPCClient<HostRouter>,
   sessionId: string,
   text: string,
 ): Promise<Frame[]> {
   const frames: Frame[] = [];
-  const stream = api["session.update"].subscribe({ sessionId }, (frame) => {
-    frames.push(frame as Frame);
+  let started: () => void = () => {};
+  const startedAtHost = new Promise<void>((resolve) => {
+    started = resolve;
   });
-  await stream.settled;
-  await api["session.push"].mutate({ sessionId, content: text });
+  const subscription = client.session.update.subscribe(
+    { sessionId },
+    {
+      onStarted: () => started(),
+      onData: (frame) => {
+        frames.push(frame as Frame);
+      },
+    },
+  );
+  try {
+    await startedAtHost;
+    await client.session.push.mutate({ sessionId, content: text });
 
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const hit = frames.some(
-      (frame) =>
-        frame.update.sessionUpdate === "agent_message" &&
-        textOf(frame.update.message) === FAKE_REPLY,
-    );
-    if (hit) break;
-    if (Date.now() >= deadline) {
-      throw new Error(`no reply within 15s; frames:\n${JSON.stringify(frames)}`);
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const hit = frames.some(
+        (frame) =>
+          frame.update.sessionUpdate === "agent_message" &&
+          textOf(frame.update.message) === FAKE_REPLY,
+      );
+      if (hit) break;
+      if (Date.now() >= deadline) {
+        throw new Error(`no reply within 15s; frames:\n${JSON.stringify(frames)}`);
+      }
+      await sleep(25);
     }
-    await sleep(25);
+  } finally {
+    subscription.unsubscribe();
   }
-  stream.stop();
   return frames;
 }
 
 describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () => {
   it("一轮对话经中转通了：客户端按地址连上去，一句问一句答", async () => {
     const stack = await startStack();
-    const client = await connectHostApi(stack.url, { token: stack.token });
+    const { client, socket } = await connectHost(stack.url, { token: stack.token });
     try {
-      await seedModel(client.api, stack.fake.baseUrl);
-      const { workspace } = await client.api["workspace.ensure"].mutate({ cwd: stack.projectDir });
-      await client.api["workspace.reload"].mutate({ workspaceId: workspace.id });
-      const { session } = await client.api["session.create"].mutate({ workspaceId: workspace.id });
-      await client.api["session.wake"].mutate({ sessionId: session.id });
-      const frames = await runOneTurn(client.api, session.id, "经中转说一句");
+      await seedModel(client, stack.fake.baseUrl);
+      const { workspace } = await client.workspace.ensure.mutate({ cwd: stack.projectDir });
+      await client.workspace.reload.mutate({ workspaceId: workspace.id });
+      const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
+      await client.session.wake.mutate({ sessionId: session.id });
+      const frames = await runOneTurn(client, session.id, "经中转说一句");
 
       expect(
         frames.some(
@@ -298,14 +301,14 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
             textOf(frame.update.message) === "经中转说一句",
         ),
       ).toBe(true);
-      const history = await client.api["session.history"].query({ sessionId: session.id });
+      const history = await client.session.history.query({ sessionId: session.id });
       const assistant = history.messages.filter((message) => message.role === "assistant");
       expect(assistant.map((message) => textOf(message))).toContain(FAKE_REPLY);
 
       expect(stack.relay.output()).toContain(`host registered hostId=${stack.hostId}`);
       expect(stack.relay.output()).toContain("client attached hostId=");
     } finally {
-      await client.close();
+      await socket.close();
       await stopApp(stack.dataRoot);
       await stack.relay.stop();
       await stack.fake.close();
@@ -313,29 +316,31 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
     }
   }, 60_000);
 
-  it("断线重连：中转被杀再起，宿主自己连回来，客户端在 connection_lost 之后接着把同一段会话跑下去", async () => {
+  it("断线重连：中转停了再起，挂着的调用不断，中转回来后同一个 client 接着把同一段会话跑下去", async () => {
     const stack = await startStack();
 
-    const client = await connectHostApi(stack.url, { token: stack.token, goneAfterMs: 500 });
+    const { client, socket } = await connectHost(stack.url, { token: stack.token });
     const hostPid = stack.appPid;
     let relayAgain: Running | undefined;
     try {
-      await seedModel(client.api, stack.fake.baseUrl);
-      const { workspace } = await client.api["workspace.ensure"].mutate({ cwd: stack.projectDir });
-      await client.api["workspace.reload"].mutate({ workspaceId: workspace.id });
-      const { session } = await client.api["session.create"].mutate({ workspaceId: workspace.id });
-      await client.api["session.wake"].mutate({ sessionId: session.id });
-      await runOneTurn(client.api, session.id, "断线之前那一句");
+      await seedModel(client, stack.fake.baseUrl);
+      const { workspace } = await client.workspace.ensure.mutate({ cwd: stack.projectDir });
+      await client.workspace.reload.mutate({ workspaceId: workspace.id });
+      const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
+      await client.session.wake.mutate({ sessionId: session.id });
+      await runOneTurn(client, session.id, "断线之前那一句");
 
       await stack.relay.stop();
       await sleep(800);
-      let lost: unknown;
-      try {
-        await client.api["session.history"].query({ sessionId: session.id });
-      } catch (cause) {
-        lost = cause;
-      }
-      expect((lost as { code?: string } | undefined)?.code).toBe("connection_lost");
+
+      // 断线期间发出去的那一次调用不报错也不回来：它挂在那里等 socket 回来再送
+      let answered = false;
+      const pending = client.session.history.query({ sessionId: session.id }).then((history) => {
+        answered = true;
+        return history;
+      });
+      await sleep(800);
+      expect(answered).toBe(false);
 
       relayAgain = run(
         process.execPath,
@@ -354,13 +359,10 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
       expect(stillThere.pid).toBe(hostPid);
       expect(isProcessAlive(hostPid)).toBe(true);
 
-      await waitUntil(
-        () => !client.connection.gone,
-        15_000,
-        "the client to reconnect through the relay",
-      );
+      const history = await pending;
+      expect(history.messages.length).toBeGreaterThan(0);
 
-      const frames = await runOneTurn(client.api, session.id, "断线之后那一句");
+      const frames = await runOneTurn(client, session.id, "断线之后那一句");
       expect(
         frames.some(
           (frame) =>
@@ -368,17 +370,17 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
             textOf(frame.update.message) === FAKE_REPLY,
         ),
       ).toBe(true);
-      const history = await client.api["session.history"].query({ sessionId: session.id });
-      expect(textOf(history.messages.find((message) => message.role === "user"))).toBe(
+      const after = await client.session.history.query({ sessionId: session.id });
+      expect(textOf(after.messages.find((message) => message.role === "user"))).toBe(
         "断线之前那一句",
       );
       expect(
-        history.messages
+        after.messages
           .filter((message) => message.role === "assistant")
           .map((message) => textOf(message)),
       ).toEqual([FAKE_REPLY, FAKE_REPLY]);
     } finally {
-      await client.close();
+      await socket.close();
       await relayAgain?.stop();
       await stopApp(stack.dataRoot);
       await stack.relay.stop();

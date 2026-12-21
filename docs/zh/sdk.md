@@ -92,33 +92,41 @@ new TrpcPlugin({
 
 ## 作为客户端连上去
 
-`@ai-zen/agents-sdk/server-client` 是客户端那一半：
+`@ai-zen/agents-sdk/server-client` 只包 tRPC 自己不管的那几件本机活（拉起宿主、读发现文件、令牌）：`connectHost(url, { token })` 交回的 `client` 就是 tRPC 自己的 `TRPCClient<HostRouter>`，`socket` 是它底下的 `TRPCWebSocketClient`。路由按段嵌套，每条过程只挂它那一个动词：
 
 ```ts
-import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+import { connectHost } from "@ai-zen/agents-sdk/server-client";
 
-const client = await connectHostApi("ws://127.0.0.1:8790", { token: process.argv[2] });
+const { client, socket } = await connectHost("ws://127.0.0.1:8790", { token });
 
-const hello = await client.api["host.initialize"].query();
+const hello = await client.host.initialize.query();
 console.log(hello.procedures.includes("plugins.list"));
-console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
+console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
 
-await client.close();
+await socket.close();
 ```
 
-`connectHostApi(url, { token }, routes?)` 返回 `{ api, url, connection, close() }`。每条过程只给它自己的那一个口：查询是 `query`、改动是 `mutate`、订阅是 `subscribe`，入参与出参在两个方向都按 zod 校验（对不上抛 `HostApiMismatch`）。订阅是这样：
+订阅是 tRPC 自己的两种写法：
 
 ```ts
-const stream = client.api["session.update"].subscribe(
+// observer：拿回 { unsubscribe() }
+const subscription = client.session.update.subscribe(
   { sessionId },
-  (frame) => console.log(frame.sessionId, frame.update.sessionUpdate),
-  () => console.log("stream ended"),
+  {
+    onData: (frame) => console.log(frame.sessionId, frame.update.sessionUpdate),
+    onError: (error) => console.log("stream failed", error),
+    onComplete: () => console.log("stream ended"),
+  },
 );
-await stream.settled;
-stream.stop();
+subscription.unsubscribe();
+
+// for await：break / return() 就停
+for await (const frame of client.session.update.subscribe({ sessionId })) {
+  console.log(frame.sessionId, frame.update.sessionUpdate);
+}
 ```
 
-客户端侧的失败只有一个类型 `ClientError`：断线是 `CONNECTION_LOST_CODE`，服务端回来的分类、码与细节落在 `category` / `code` / `details` 上。
+失败就是 tRPC 的 `TRPCClientError`：`message` 是宿主那一句，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上，细节点在 `hostDetails` 上。断线重连、挂着的调用与订阅的续跑都由 tRPC `createWSClient` 自己管，SDK 不再包一层。`./server-client` 把 `TRPCClientError`、`isTRPCClientError`、`getUntypedClient` 与类型 `TRPCClient` / `TRPCWebSocketClient` 从 SDK 自己那份 `@trpc/client` 上转了出来：认类（`instanceof`）与拆无类型客户端认的是模块实例，装出两份时要认这一份。
 
 ## 导出面
 
@@ -133,12 +141,12 @@ stream.stop();
 | 行与结果 | `Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Events`、`sessionRowSchema`、`sessionViewSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`formRequestSchema`、`formAnswerSchema` |
 | 模型 | `resolveModel`、`modelById`、`ChatCompletionsModel`、`familyNames`、`mergedEndpoints`、`mergedModels`、`mergedImageModels` |
 | 连接面（服务端） | `TrpcServe`、`TrpcPlugin`、`LOOPBACK_ADDRESS`、`hostProcedure`、`hostStream`、`borrowedSchema`、`createHostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、各域的路由表（`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`definitionRoutes`、`pluginsRoutes`、`hostRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`oneShotRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`） |
-| 连接面（客户端） | 根入口：`hostApiOf`、`HostApiMismatch`、类型 `HostApi`；`./server-client` 另有 `connectHostApi`、`connectHost`、`ensureHost`、`ClientError`、`clientErrorOf`、`isClientError`、`CONNECTION_LOST_CODE`、`readHostFile`、`isProcessAlive`、`localToken`，以及类型 `ConnectedHostApi`、`HostApiOf`、`HostApiRoutes`、`HostConnection`、`HostStream`、`HostStreamEnd` |
+| 连接面（客户端） | 根入口：`hostApiRouter`、类型 `HostRouter`；`./server-client` 有 `connectHost`、`ensureHost`、`hostApiRouter`、`readHostFile`、`isProcessAlive`、`localToken`，转出 tRPC 的 `TRPCClientError`、`isTRPCClientError`、`getUntypedClient`，以及类型 `HostRouter`、`TRPCClient`、`TRPCWebSocketClient`、`EnsureHostOptions`、`HostAt`、`HostLaunchStage`、`HostFileInfo` |
 | 宿主文件与令牌 | `writeHostFile`、`readHostFile`、`clearHostFile`、`isProcessAlive`、`ensureLocalToken`、`localToken`、`Credentials` |
 | 升级与错误 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`、`HostError`、`internalError`、`HOST_ERROR_CODES`、`BOUNDARY_CODES`、`SECOND_CATEGORY_OF` |
 | 阈值与常量 | `DEFAULT_HANDOFF_LINE`、`DEFAULT_GUARD_LINE`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`handoffCellsOf`、`DENY_ALL`、`dimensionSchema`、`verdictOf`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`LOAD_MCP_TOOL`、`CALL_MCP_TOOL`、`READ_MCP_RESOURCE_TOOL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL` |
 
-`HostApiOf<typeof routes>` 给的是"内置路由 + 你额外传进去的路由"的调用口形状；`hostApiOf(connection)` 用同一条派生，拿一条 `HostConnection`（真的，或测试里替身的）就得到同一份调用口。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
+`HostRouter` 是内置全部路由（`builtinRoutes` 加 `handoffRoutes`、`guardRoutes`、`mcpRoutes`、`upgradesRoutes`）的类型，`hostApiRouter` 是同一份的静态值：`createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` 推得出嵌套代理。自己再加带类型的路由就用 tRPC 自己的 `mergeRouters(hostApiRouter, 你的 router)`，拿它的类型当 `HostRouter` 用；运行期那一边把表推给 `app.routes` 就过线可调。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
 
 ## 加自己的路由与插件
 

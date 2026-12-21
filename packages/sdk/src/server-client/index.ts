@@ -1,14 +1,14 @@
-export { HostApiMismatch, hostApiOf } from "./hostApi.js";
-export type { HostApi, HostApiOf, HostApiRoutes } from "./hostApi.js";
 export { connectHost } from "./hostClient.js";
-export type { HostClientOptions, HostConnection, HostStream, HostStreamEnd } from "./hostClient.js";
-
-export { CONNECTION_LOST_CODE, ClientError, clientErrorOf, isClientError } from "./errors.js";
-
-export { connectHostApi } from "./connectHostApi.js";
-export type { ConnectedHostApi } from "./connectHostApi.js";
 export { ensureHost } from "./ensureHost.js";
 export type { EnsureHostOptions, HostAt, HostLaunchStage } from "./ensureHost.js";
+export { hostApiRouter } from "../plugins/trpc/router.js";
+export type { HostRouter } from "../plugins/trpc/router.js";
+
+// 类身份（instanceof）与取无类型客户端用的符号都长在 @trpc/client 的那一个模块实例上：
+// 装出两份时（link:/pnpm 各自一份）消费方认类、拆代理都得用 SDK 同一份，因此在这里一并转出。
+export { TRPCClientError, getUntypedClient, isTRPCClientError } from "@trpc/client";
+export type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
+
 export { isProcessAlive, readHostFile } from "./hostFile.js";
 export type { HostFileInfo } from "./hostFile.js";
 

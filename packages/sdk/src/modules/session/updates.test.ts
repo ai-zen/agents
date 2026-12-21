@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { Model } from "@ai-zen/agents-core";
 import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
+import type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
@@ -11,7 +12,8 @@ import { Credentials } from "../credential/Credentials.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { TrpcPlugin } from "../../plugins/trpc/index.js";
-import { connectHostApi, type ConnectedHostApi } from "../../server-client/connectHostApi.js";
+import type { HostRouter } from "../../plugins/trpc/router.js";
+import { connectHost } from "../../server-client/hostClient.js";
 import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import {
@@ -86,7 +88,7 @@ const HOLD_CONFIG = {
 
 const opened: {
   app?: App;
-  client?: ConnectedHostApi;
+  socket?: TRPCWebSocketClient;
   root?: string;
 }[] = [];
 
@@ -95,14 +97,14 @@ afterEach(async () => {
   holding.release();
   holding.calls = 0;
   for (const one of opened.splice(0)) {
-    await one.client?.close();
+    await one.socket?.close();
     await one.app?.stop();
     if (one.root !== undefined) await rm(one.root, { recursive: true, force: true });
   }
 });
 
 async function hostWithSession(): Promise<{
-  readonly api: ConnectedHostApi["api"];
+  readonly client: TRPCClient<HostRouter>;
   readonly sessionId: string;
 }> {
   const root = await tempDir("agents-state-stream-");
@@ -152,29 +154,39 @@ async function hostWithSession(): Promise<{
   const url = app.trpc?.url;
   if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
 
-  const client = await connectHostApi(url, { token });
-  opened.push({ app, client, root });
+  const { client, socket } = await connectHost(url, { token });
+  opened.push({ app, socket, root });
 
-  const ensured = await client.api["workspace.ensure"].mutate({ cwd });
-  const created = await client.api["session.create"].mutate({
+  const ensured = await client.workspace.ensure.mutate({ cwd });
+  const created = await client.session.create.mutate({
     workspaceId: ensured.workspace.id,
   });
   const sessionId = created.session.id;
-  await client.api["session.wake"].mutate({ sessionId });
+  await client.session.wake.mutate({ sessionId });
 
-  return { api: client.api, sessionId };
+  return { client, sessionId };
 }
 
 async function watch(
-  api: ConnectedHostApi["api"],
+  client: TRPCClient<HostRouter>,
   sessionId: string,
-): Promise<{ readonly updates: StateUpdate[] }> {
+): Promise<{ readonly updates: StateUpdate[]; readonly stop: () => void }> {
   const updates: StateUpdate[] = [];
-  const stream = api["session.update"].subscribe({ sessionId }, (frame) => {
-    if (frame.update.sessionUpdate === "state_update") updates.push(frame.update);
+  let started: () => void = () => {};
+  const startedAtServer = new Promise<void>((resolve) => {
+    started = resolve;
   });
-  await stream.settled;
-  return { updates };
+  const subscription = client.session.update.subscribe(
+    { sessionId },
+    {
+      onStarted: () => started(),
+      onData: (frame) => {
+        if (frame.update.sessionUpdate === "state_update") updates.push(frame.update);
+      },
+    },
+  );
+  await startedAtServer;
+  return { updates, stop: () => subscription.unsubscribe() };
 }
 
 function statesOf(updates: readonly StateUpdate[]): string[] {
@@ -183,17 +195,17 @@ function statesOf(updates: readonly StateUpdate[]): string[] {
 
 describe("session.update 上那三档状态", () => {
   it("三档都在同一条流上：idle 快照 → pending → running → idle 收尾 → pending → running → idle", async () => {
-    const { api, sessionId } = await hostWithSession();
-    const { updates } = await watch(api, sessionId);
+    const { client, sessionId } = await hostWithSession();
+    const { updates, stop } = await watch(client, sessionId);
 
     await until(() => updates.length > 0, "the snapshot frame");
     expect(statesOf(updates)).toEqual(["idle"]);
 
     holding.holdNext = true;
-    await api["session.push"].mutate({ sessionId, content: "第一句" });
+    await client.session.push.mutate({ sessionId, content: "第一句" });
     await until(() => holding.calls >= 1 && statesOf(updates).includes("running"), "这批消息开跑");
 
-    await api["session.push"].mutate({ sessionId, content: "第二句" });
+    await client.session.push.mutate({ sessionId, content: "第二句" });
 
     holding.release();
     await until(
@@ -215,20 +227,21 @@ describe("session.update 上那三档状态", () => {
     expect(idles[0]?.stopReason).toBeUndefined();
     expect(idles[1]?.stopReason).toBe("end_turn");
     expect(idles[2]?.stopReason).toBe("end_turn");
+    stop();
   }, 30_000);
 
   it("输出闸一开始就关着：队列里压着一条 → pending；开闸跑完 → idle", async () => {
-    const { api, sessionId } = await hostWithSession();
+    const { client, sessionId } = await hostWithSession();
 
-    await api["session.gates"].mutate({ sessionId, outputPaused: true });
-    await api["session.push"].mutate({ sessionId, content: "压着的那句话" });
+    await client.session.gates.mutate({ sessionId, outputPaused: true });
+    await client.session.push.mutate({ sessionId, content: "压着的那句话" });
 
-    const { updates } = await watch(api, sessionId);
+    const { updates, stop } = await watch(client, sessionId);
     await until(() => updates.length > 0, "the snapshot frame");
 
     expect(statesOf(updates)).toEqual(["pending"]);
 
-    const openedSession = await api["session.open"].query({ sessionId });
+    const openedSession = await client.session.open.query({ sessionId });
     expect(openedSession.session.queued).toBe(1);
     expect(openedSession.session.outputPaused).toBe(true);
     expect(openedSession.session.state).toBe("pending");
@@ -237,12 +250,13 @@ describe("session.update 上那三档状态", () => {
     expect(holding.calls).toBe(0);
     expect(statesOf(updates)).toEqual(["pending"]);
 
-    await api["session.continue"].mutate({ sessionId });
+    await client.session.continue.mutate({ sessionId });
     await until(() => statesOf(updates).includes("idle"), "开闸之后那一轮跑完");
     expect(statesOf(updates)).toEqual(["pending", "running", "idle"]);
     expect(holding.calls).toBe(1);
-    const settled = await api["session.open"].query({ sessionId });
+    const settled = await client.session.open.query({ sessionId });
     expect(settled.session.queued).toBe(0);
     expect(settled.session.state).toBe("idle");
+    stop();
   }, 30_000);
 });

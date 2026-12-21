@@ -98,14 +98,13 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     expect(readHostFile(paths.hostFile)).toEqual(at.info);
     expect(isProcessAlive(at.info.pid)).toBe(true);
 
-    const connection = await connectHost(at.info.url, { token: localToken(paths.tokenFile) });
+    const { client, socket } = await connectHost(at.info.url, {
+      token: localToken(paths.tokenFile),
+    });
     try {
-      await expect(connection.query("host.initialize", undefined)).resolves.toHaveProperty(
-        "protocolVersion",
-        1,
-      );
+      await expect(client.host.initialize.query()).resolves.toHaveProperty("protocolVersion", 1);
     } finally {
-      await connection.close();
+      await socket.close();
     }
   }, 30_000);
 

@@ -15,7 +15,7 @@ import {
   type Versions,
 } from "@ai-zen/agents-sdk";
 import { hostVersion, hostVersions } from "./version.js";
-import { connectHostApi, localToken } from "@ai-zen/agents-sdk/server-client";
+import { connectHost, localToken } from "@ai-zen/agents-sdk/server-client";
 import { relayDialOf, type RelayTarget } from "./relay/dial.js";
 import { startRelayLink } from "./relay/RelayLink.js";
 import { UsageError } from "./usage.js";
@@ -562,11 +562,11 @@ async function runStop(dataRoot: string): Promise<number> {
     writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
     return 1;
   }
-  const connected = await connectHostApi(running.url, { token });
+  const connected = await connectHost(running.url, { token });
   try {
-    await connected.api["host.shutdown"].mutate();
+    await connected.client.host.shutdown.mutate();
   } finally {
-    await connected.close();
+    await connected.socket.close();
   }
   writeStderr(`stopped the app at ${running.url} (pid ${running.pid})`);
   return 0;

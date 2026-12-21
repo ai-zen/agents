@@ -55,15 +55,15 @@ console.log(token);
 `client.mjs`:
 
 ```ts
-import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+import { connectHost } from "@ai-zen/agents-sdk/server-client";
 
-const client = await connectHostApi("ws://127.0.0.1:8790", { token: process.argv[2] });
+const { client, socket } = await connectHost("ws://127.0.0.1:8790", { token: process.argv[2] });
 
-const hello = await client.api["host.initialize"].query();
+const hello = await client.host.initialize.query();
 console.log(hello.procedures.includes("plugins.list"));
-console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
+console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
 
-await client.close();
+await socket.close();
 ```
 
 ```console
@@ -72,7 +72,7 @@ true
 [ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-The client connects with the token minted on the host and calls typed procedures: each route offers only its own verb (`query`, `mutate` or `subscribe`), validated in both directions.
+`client` is tRPC's own `TRPCClient<HostRouter>`: routes nest by segment, each procedure offers only its own verb (`query`, `mutate` or `subscribe`), and subscriptions take tRPC's observer or `for await`. Failures are tRPC's `TRPCClientError`, with the host's category and code on `error.data.hostCategory` / `error.data.hostCode`.
 
 ## What's inside
 
@@ -177,7 +177,7 @@ The entry default-exports `install(app)` (sync or async) or an object with `inst
 
 ## The wire
 
-`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — each route offers only its own verb, `query`, `mutate` or `subscribe`, validated in both directions. `hostApiOf(connection)` builds the same typed `api` around any `HostConnection`, and `HostApiOf<typeof routes>` names its type. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
+`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Routes are written as dotted keys (`"session.history"`) and nested by segment before they are handed to tRPC, so a client reaches them as `client.session.history.query(...)` while the path on the wire stays the same. `hostApiRouter` is that router as a value and `HostRouter` its type; `connectHost(url, { token })` from `@ai-zen/agents-sdk/server-client` returns `{ client, socket }` — a `TRPCClient<HostRouter>` over tRPC's own `createWSClient`, which reconnects and resumes hanging calls and subscriptions by itself. Subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) or `for await`. Failures are `TRPCClientError`: the message is the host's sentence, the host's category, code and details sit on `error.data.hostCategory`, `hostCode` and `hostDetails`. To add typed routes of your own, use tRPC's `mergeRouters(hostApiRouter, yourRouter)`. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
 
 ## Data and configuration
 

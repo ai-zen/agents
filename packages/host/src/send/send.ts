@@ -1,16 +1,16 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
 import { pathsFor } from "@ai-zen/agents-sdk";
 import {
-  ClientError,
-  connectHostApi,
+  connectHost,
   isProcessAlive,
+  isTRPCClientError,
   localToken,
   readHostFile,
 } from "@ai-zen/agents-sdk/server-client";
-import type { ConnectedHostApi } from "@ai-zen/agents-sdk/server-client";
+
+type Connected = Awaited<ReturnType<typeof connectHost>>;
 
 export interface SendOptions {
-
   readonly dataRoot: string;
 
   readonly session: string;
@@ -51,16 +51,16 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
     return refused(`Cannot present a host token: "${paths.tokenFile}" holds none`);
   }
 
-  let connected: ConnectedHostApi;
+  let connected: Connected;
   try {
-    connected = await connectHostApi(found.url, { token });
+    connected = await connectHost(found.url, { token });
   } catch (cause) {
     return refused(`Cannot connect to the host at ${found.url}: ${describe(cause)}`);
   }
   try {
     let sessions: readonly SessionView[];
     try {
-      ({ sessions } = await connected.api["session.list"].query({}));
+      ({ sessions } = await connected.client.session.list.query({}));
     } catch (cause) {
       return refused(`Cannot read the sessions of the host at ${found.url}: ${describe(cause)}`);
     }
@@ -83,7 +83,7 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
     }
 
     try {
-      const receipt = await connected.api["session.push"].mutate({
+      const receipt = await connected.client.session.push.mutate({
         sessionId: pick.view.sessionId,
         content: options.content,
         ...(options.priority === undefined ? {} : { priority: options.priority }),
@@ -95,7 +95,7 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
       return refused(pushSentenceOf(cause, pick.view.sessionId));
     }
   } finally {
-    await connected.close();
+    await connected.socket.close();
   }
 }
 
@@ -113,17 +113,22 @@ function pickSession(rows: readonly SessionView[], asked: string): Pick | undefi
 }
 
 function pushSentenceOf(cause: unknown, sessionId: string): string {
-  if (cause instanceof ClientError) {
-    if (cause.code === "input-paused") {
-      return `Cannot deliver to session "${sessionId}": the input gate is closed, it does not take new messages`;
-    }
-
-    if (cause.code === "session-missing") {
-      return `Cannot deliver to session "${sessionId}": no agent is running it, wake it first`;
-    }
-    return cause.message;
+  if (!isTRPCClientError(cause)) return describe(cause);
+  const code = hostCodeOf(cause.data);
+  if (code === "input-paused") {
+    return `Cannot deliver to session "${sessionId}": the input gate is closed, it does not take new messages`;
   }
-  return describe(cause);
+
+  if (code === "session-missing") {
+    return `Cannot deliver to session "${sessionId}": no agent is running it, wake it first`;
+  }
+  return cause.message;
+}
+
+function hostCodeOf(data: unknown): string | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const code = (data as { hostCode?: unknown }).hostCode;
+  return typeof code === "string" ? code : undefined;
 }
 
 function refused(sentence: string): SendOutcome {

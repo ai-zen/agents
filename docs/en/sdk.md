@@ -92,33 +92,41 @@ You can do plenty with the SDK without `TrpcPlugin`: `app.sessions`, `app.worksp
 
 ## Connecting as a client
 
-`@ai-zen/agents-sdk/server-client` is the client half:
+`@ai-zen/agents-sdk/server-client` wraps only the local chores tRPC does not do (launching the host, reading its discovery file, tokens): `connectHost(url, { token })` hands back a `client` that is tRPC's own `TRPCClient<HostRouter>`, and a `socket` that is the `TRPCWebSocketClient` underneath it. Routes nest by segment and each procedure carries only its own verb:
 
 ```ts
-import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+import { connectHost } from "@ai-zen/agents-sdk/server-client";
 
-const client = await connectHostApi("ws://127.0.0.1:8790", { token: process.argv[2] });
+const { client, socket } = await connectHost("ws://127.0.0.1:8790", { token });
 
-const hello = await client.api["host.initialize"].query();
+const hello = await client.host.initialize.query();
 console.log(hello.procedures.includes("plugins.list"));
-console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
+console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
 
-await client.close();
+await socket.close();
 ```
 
-`connectHostApi(url, { token }, routes?)` returns `{ api, url, connection, close() }`. Each procedure offers only its own verb — `query` for a query, `mutate` for a mutation, `subscribe` for a subscription — and input and output are validated by zod in both directions (a mismatch throws `HostApiMismatch`). Subscriptions look like this:
+Subscriptions use tRPC's own two shapes:
 
 ```ts
-const stream = client.api["session.update"].subscribe(
+// observer: you get { unsubscribe() } back
+const subscription = client.session.update.subscribe(
   { sessionId },
-  (frame) => console.log(frame.sessionId, frame.update.sessionUpdate),
-  () => console.log("stream ended"),
+  {
+    onData: (frame) => console.log(frame.sessionId, frame.update.sessionUpdate),
+    onError: (error) => console.log("stream failed", error),
+    onComplete: () => console.log("stream ended"),
+  },
 );
-await stream.settled;
-stream.stop();
+subscription.unsubscribe();
+
+// for await: break or return() stops it
+for await (const frame of client.session.update.subscribe({ sessionId })) {
+  console.log(frame.sessionId, frame.update.sessionUpdate);
+}
 ```
 
-Failures on the client side have a single type, `ClientError`: a lost connection is `CONNECTION_LOST_CODE`, and the server's category, code and details land in `category` / `code` / `details`.
+Failures are tRPC's `TRPCClientError`: `message` is the host's sentence, and the category and code the host assigned sit on `error.data.hostCategory` / `error.data.hostCode`, with details on `hostDetails`. Reconnecting, and resuming the calls and subscriptions that were hanging, are `createWSClient`'s own business; the SDK adds no layer of its own. `./server-client` re-exports `TRPCClientError`, `isTRPCClientError`, `getUntypedClient` and the types `TRPCClient` / `TRPCWebSocketClient` from the very `@trpc/client` copy the SDK uses: class checks (`instanceof`) and unwrapping an untyped client are tied to that module instance, so with two copies installed, check against this one.
 
 ## The exported surface
 
@@ -133,12 +141,12 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 | Rows and results | `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Events`, `sessionRowSchema`, `sessionViewSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `formRequestSchema`, `formAnswerSchema` |
 | Models | `resolveModel`, `modelById`, `ChatCompletionsModel`, `familyNames`, `mergedEndpoints`, `mergedModels`, `mergedImageModels` |
 | Wire (server) | `TrpcServe`, `TrpcPlugin`, `LOOPBACK_ADDRESS`, `hostProcedure`, `hostStream`, `borrowedSchema`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, and the per-domain tables (`sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `hostRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`) |
-| Wire (client) | root: `hostApiOf`, `HostApiMismatch`, type `HostApi`; `./server-client` adds `connectHostApi`, `connectHost`, `ensureHost`, `ClientError`, `clientErrorOf`, `isClientError`, `CONNECTION_LOST_CODE`, `readHostFile`, `isProcessAlive`, `localToken`, and types `ConnectedHostApi`, `HostApiOf`, `HostApiRoutes`, `HostConnection`, `HostStream`, `HostStreamEnd` |
+| Wire (client) | root: `hostApiRouter`, type `HostRouter`; `./server-client` has `connectHost`, `ensureHost`, `hostApiRouter`, `readHostFile`, `isProcessAlive`, `localToken`, re-exports tRPC's `TRPCClientError`, `isTRPCClientError`, `getUntypedClient`, and types `HostRouter`, `TRPCClient`, `TRPCWebSocketClient`, `EnsureHostOptions`, `HostAt`, `HostLaunchStage`, `HostFileInfo` |
 | Host files and tokens | `writeHostFile`, `readHostFile`, `clearHostFile`, `isProcessAlive`, `ensureLocalToken`, `localToken`, `Credentials` |
 | Upgrades and errors | `readVersionPin`, `writeVersionPin`, `clearVersionPin`, `HostError`, `internalError`, `HOST_ERROR_CODES`, `BOUNDARY_CODES`, `SECOND_CATEGORY_OF` |
 | Thresholds and constants | `DEFAULT_HANDOFF_LINE`, `DEFAULT_GUARD_LINE`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `handoffCellsOf`, `DENY_ALL`, `dimensionSchema`, `verdictOf`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `LOAD_MCP_TOOL`, `CALL_MCP_TOOL`, `READ_MCP_RESOURCE_TOOL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL` |
 
-`HostApiOf<typeof routes>` gives the calling shape for the built-in routes plus the ones you pass in; `hostApiOf(connection)` runs the same derivation over any `HostConnection` (a real one or a stand-in in tests). The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
+`HostRouter` is the type of every built-in route (`builtinRoutes` plus `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
 
 ## Adding your own routes and plugins
 

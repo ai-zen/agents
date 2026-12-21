@@ -55,15 +55,15 @@ console.log(token);
 `client.mjs`：
 
 ```ts
-import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+import { connectHost } from "@ai-zen/agents-sdk/server-client";
 
-const client = await connectHostApi("ws://127.0.0.1:8790", { token: process.argv[2] });
+const { client, socket } = await connectHost("ws://127.0.0.1:8790", { token: process.argv[2] });
 
-const hello = await client.api["host.initialize"].query();
+const hello = await client.host.initialize.query();
 console.log(hello.procedures.includes("plugins.list"));
-console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
+console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
 
-await client.close();
+await socket.close();
 ```
 
 ```console
@@ -72,7 +72,7 @@ true
 [ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-客户端凭宿主发出的令牌连上，调用带类型的路由：每条路由只有它自己那一个口（`query`、`mutate` 或 `subscribe`），入参出参两边都校验。
+`client` 就是 tRPC 自己的 `TRPCClient<HostRouter>`：路由按段嵌套，每条过程只挂它那一个动词（`query`、`mutate` 或 `subscribe`），订阅走 tRPC 自己的 observer 或 `for await`。失败是 tRPC 的 `TRPCClientError`，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上。
 
 ## 里面有什么
 
@@ -177,7 +177,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由只有它自己那一个口（`query`、`mutate` 或 `subscribe`），入参与出参双向校验。`hostApiOf(connection)` 围着任意一条 `HostConnection` 给出同一份带类型的 `api`，`HostApiOf<typeof routes>` 是它的类型名。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
+`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。路由表写的是点串键（`"session.history"`），交给 tRPC 之前按段嵌好，所以客户端那边是 `client.session.history.query(...)`，而线路上还是同一条路径。`hostApiRouter` 是那颗路由器的值，`HostRouter` 是它的类型；`@ai-zen/agents-sdk/server-client` 的 `connectHost(url, { token })` 交回 `{ client, socket }`——底下是 tRPC 自己的 `createWSClient`，断线重连与挂着的调用、订阅的续跑都由它管。订阅走 observer（`{ onData, onError, onComplete }`，回 `{ unsubscribe() }`）或 `for await`。失败是 `TRPCClientError`：`message` 是宿主那一句，宿主归的类、码与细节挂在 `error.data.hostCategory`、`hostCode` 与 `hostDetails` 上。自己再加带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 你的 router)`。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
 
 ## 数据与配置
 

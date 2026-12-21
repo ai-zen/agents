@@ -17,10 +17,12 @@ import {
   type Stream,
 } from "@agentclientprotocol/sdk/experimental/v2";
 import { startFakeLlm, type FakeLlm } from "@ai-zen/fake-llm";
+import type { TRPCClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsFor } from "../src/app/paths.js";
-import { connectHostApi } from "../src/server-client/index.js";
+import type { HostRouter } from "../src/plugins/trpc/router.js";
+import { connectHost } from "../src/server-client/index.js";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(PACKAGE_ROOT, "..", "..");
@@ -138,11 +140,8 @@ function run(
   };
 }
 
-async function seedModel(
-  api: Awaited<ReturnType<typeof connectHostApi>>["api"],
-  baseUrl: string,
-): Promise<void> {
-  await api["models.endpoints.create"].mutate({
+async function seedModel(client: TRPCClient<HostRouter>, baseUrl: string): Promise<void> {
+  await client.models.endpoints.create.mutate({
     endpoint: {
       id: "acp-endpoint",
       name: "ACP fake endpoint",
@@ -151,7 +150,7 @@ async function seedModel(
       description: "The fake endpoint of this run",
     },
   });
-  await api["models.text.create"].mutate({
+  await client.models.text.create.mutate({
     model: {
       id: "acp-model",
       name: "ACP fake model",
@@ -161,16 +160,13 @@ async function seedModel(
       vision: false,
     },
   });
-  await api["settings.set"].mutate({ key: "defaultModel", value: "acp-model" });
-  await api["settings.set"].mutate({ key: "autoTitle", value: false });
+  await client.settings.set.mutate({ key: "defaultModel", value: "acp-model" });
+  await client.settings.set.mutate({ key: "autoTitle", value: false });
 }
 
-async function reloadModels(
-  api: Awaited<ReturnType<typeof connectHostApi>>["api"],
-  projectDir: string,
-): Promise<void> {
-  const { workspace } = await api["workspace.ensure"].mutate({ cwd: projectDir });
-  await api["workspace.reload"].mutate({ workspaceId: workspace.id });
+async function reloadModels(client: TRPCClient<HostRouter>, projectDir: string): Promise<void> {
+  const { workspace } = await client.workspace.ensure.mutate({ cwd: projectDir });
+  await client.workspace.reload.mutate({ workspaceId: workspace.id });
 }
 
 interface Frame {
@@ -246,12 +242,12 @@ async function startStack(script: Parameters<typeof startFakeLlm>[0]["script"]):
   await host.waitFor(/serving at ws:\/\//);
   const discovered = JSON.parse(await readFile(paths.hostFile, "utf-8")) as { url: string };
   const token = (await readFile(paths.tokenFile, "utf-8")).trim();
-  const seeding = await connectHostApi(discovered.url, { token });
+  const seeding = await connectHost(discovered.url, { token });
   try {
-    await seedModel(seeding.api, fake.baseUrl);
-    await reloadModels(seeding.api, projectDir);
+    await seedModel(seeding.client, fake.baseUrl);
+    await reloadModels(seeding.client, projectDir);
   } finally {
-    await seeding.close();
+    await seeding.socket.close();
   }
 
   const acp = run(process.execPath, [HOST_CLI, "acp", "--ai-zen-dir", dataRoot], {
@@ -356,7 +352,6 @@ describe("ACP 真机（真宿主 ＋ 假模型 ＋ 真 stdio）", () => {
       ...Array.from({ length: 8 }, () => ({ role: "assistant" as const, content: FINAL_REPLY })),
     ]);
     try {
-
       const initialized = await stack.agent.initialized;
       expect(initialized.response.capabilities?.session).toMatchObject({
         prompt: { image: {} },

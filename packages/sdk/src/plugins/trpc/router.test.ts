@@ -37,14 +37,22 @@ const streamed = hostStream(z.object({ frame: z.string() }))
   });
 
 async function failureOf(router: HostApiRouter, name: string, input: unknown): Promise<unknown> {
-  const caller = router.createCaller(context) as unknown as Record<
-    string,
-    (input: unknown) => Promise<unknown>
-  >;
-  return caller[name](input).then(
+  return procedureOf(
+    router,
+    name,
+  )(input).then(
     () => undefined,
     (cause: unknown) => cause,
   );
+}
+
+// createCaller 回来的是分段对象：caller.session.history(input)。
+function procedureOf(router: HostApiRouter, name: string): (input: unknown) => Promise<unknown> {
+  let node: unknown = router.createCaller(context);
+  for (const segment of name.split(".")) {
+    node = (node as Record<string, unknown>)[segment];
+  }
+  return node as (input: unknown) => Promise<unknown>;
 }
 
 function frameOf(router: HostApiRouter, error: unknown, path: string, input: unknown) {
@@ -99,13 +107,12 @@ describe("路由那一层", () => {
 
   it("订阅那条路由：帧照常流出来，帧 schema 记在路由定义的 meta 上", async () => {
     const router = createHostApiRouter([{ "session.update": streamed }]);
-    const caller = router.createCaller(context) as unknown as Record<
-      string,
-      (input: unknown) => Promise<AsyncIterable<unknown>>
+    const opened = procedureOf(router, "session.update")({ sessionId: "s1" }) as Promise<
+      AsyncIterable<unknown>
     >;
 
     const frames: unknown[] = [];
-    for await (const frame of await caller["session.update"]({ sessionId: "s1" })) {
+    for await (const frame of await opened) {
       frames.push(frame);
     }
 

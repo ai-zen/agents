@@ -176,15 +176,15 @@ describe("隔离：旧版数据根里那些文件，新版一个都不读", () =
 
     expect(await exists(join(paths.generationDir, "config.json"))).toBe(false);
 
-    const connection = await connectHost(at.info.url, { token: localToken(paths.tokenFile) });
+    const { client, socket } = await connectHost(at.info.url, {
+      token: localToken(paths.tokenFile),
+    });
     try {
-      const sessions = (await connection.query("session.list", {})) as {
-        sessions: { id: string }[];
-      };
+      const sessions = await client.session.list.query({});
 
       expect(sessions.sessions).toEqual([]);
     } finally {
-      await connection.close();
+      await socket.close();
     }
 
     expect(at.info.version).not.toBe("9.9.9-legacy");

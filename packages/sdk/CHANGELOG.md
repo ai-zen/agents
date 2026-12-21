@@ -2,20 +2,25 @@
 
 ### Breaking
 
-- **`ClientError` is the only client-side failure type.** `HostFailure` and `HostGoneError` are removed; the tRPC data
-  fields land on `ClientError` as `category` / `code` / `details`, and `clientErrorOf` is the single mapping
-  function. `connectHost` folds tRPC client failures, the `goneAfterMs` expiry and a closed connection into
-  `ClientError` where they cross the connection; `connectHostApi` drops its `folded` / `foldedEnd` wrappers.
-- **`HostTransport`, `Subscribed` and `hostTransportOf` are gone.** `hostApiOf(connection)` takes a `HostConnection`
-  directly, and `subscribe` hands back a `HostStream` synchronously — frames arrive later. The start-up connect
-  wait is folded into the one `connectionState` subscription, and a stream queues by awaiting `ready()` inside
-  `subscribe`.
-- **Each `hostApi` entry carries only its own verb.** `kind`, `MisusedVerb` and the runtime verb check are removed:
-  a query entry is `{ query }`, a mutation entry `{ mutate }`, a subscription entry `{ subscribe }`;
-  `HostApiMismatch.cell` is `"input" | "output"`.
-- **`HostConnection.onGone` and `HostConnection.lostAt` are removed**, together with the `now` option of
-  `HostClientOptions` (and of the CLI's `OpenHostOptions`). `connection.gone` still reports whether the connection
-  was declared gone, and a reconnect after that clears it.
+- **The client is a plain tRPC client now.** `connectHost(url, { token })` returns `{ client, socket }`: `client` is
+  `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })`, `socket` is tRPC's own
+  `TRPCWebSocketClient`. `connectHostApi`, `hostApiOf`, `HostApi`, `HostApiOf`, `HostApiRoutes`, `HostApiMismatch`,
+  `HostStream`, `HostStreamEnd`, `HostConnection`, `ConnectedHostApi`, `HostClientOptions` and `server-client/errors.ts`
+  (`ClientError`, `clientErrorOf`, `isClientError`, `CONNECTION_LOST_CODE`) are removed: routes are nested by segment
+  (`client.session.history.query(...)`), subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, giving
+  back `{ unsubscribe() }`) or `for await`, and failures are `TRPCClientError` with the host's category, code and
+  details on `error.data.hostCategory` / `hostCode` / `hostDetails`. Reconnecting, and resuming the calls and
+  subscriptions that were hanging, is `createWSClient`'s own business: the `goneAfterMs` expiry and the client-side
+  zod re-validation are gone.
+- **`@ai-zen/agents-sdk/server-client` re-exports tRPC's own `TRPCClientError`, `isTRPCClientError`,
+  `getUntypedClient` and the types `TRPCClient` / `TRPCWebSocketClient`.** Class checks and unwrapping an untyped
+  client are tied to the module instance the SDK's `@trpc/client` copy lives in; with two copies installed, check
+  against this one.
+- **The router is nested by segment and exported as a value.** `createHostApiRouter(routes)` folds the flat dotted
+  tables into a nested object before handing it to `hostTrpc.router(...)`; the path on the wire, `routeNames` and
+  `host.initialize.procedures` are unchanged. `hostApiRouter` (built-ins plus `handoffRoutes`, `guardRoutes`,
+  `mcpRoutes`, `upgradesRoutes`) and `HostRouter` are exported from the root entry and from `./server-client`; add
+  typed routes of your own with tRPC's `mergeRouters(hostApiRouter, yourRouter)`.
 
 ## [2.0.0-alpha.14] - 2026-12-21
 
