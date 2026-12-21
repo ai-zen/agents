@@ -26,7 +26,7 @@ import {
   READ_SESSION_STATUS_TOOL,
 } from "../../modules/session/peers/names.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
-import { peerSessions } from "./index.js";
+import { PeerSessionsPlugin } from "./index.js";
 
 const REPLY = "下级把活干完了";
 
@@ -130,7 +130,7 @@ async function bench(withPeerTools = false): Promise<{
     log: { warn: (line) => warns.push(line), error: () => undefined },
   });
   seedCatalog(app, REPLY_CONFIG);
-  if (withPeerTools) app.use(peerSessions);
+  if (withPeerTools) app.use(new PeerSessionsPlugin());
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();

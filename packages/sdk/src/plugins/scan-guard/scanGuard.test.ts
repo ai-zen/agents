@@ -12,7 +12,7 @@ import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
-import { scanGuard } from "./index.js";
+import { ScanGuardPlugin } from "./index.js";
 
 const REPLY = "假答复";
 
@@ -166,7 +166,7 @@ async function testbed(): Promise<{
     instantiate: ({ names }) => (names.includes("exec") ? [fakeExec(recorder)] : []),
   });
 
-  app.use(scanGuard);
+  app.use(new ScanGuardPlugin());
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

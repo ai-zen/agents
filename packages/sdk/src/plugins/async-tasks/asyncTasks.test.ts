@@ -19,7 +19,7 @@ import {
   writeSettings,
 } from "../../../test/bed.js";
 import type { Candidates, Source } from "../../modules/workspace/Sources.js";
-import { asyncTasks } from "./index.js";
+import { AsyncTasksPlugin } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -194,7 +194,7 @@ async function testbed(model: Model): Promise<{
   });
   seedCatalog(app, POLLING_CONFIG);
 
-  app.use(asyncTasks);
+  app.use(new AsyncTasksPlugin());
   app.sources.register(slowSource);
 
   await app.settings.load();

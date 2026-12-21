@@ -8,8 +8,9 @@ export { Mcp } from "./Mcp.js";
 export type { ListedMcpServer, McpDeps } from "./Mcp.js";
 export { mcpRoutes } from "../trpc/routes/mcp.js";
 
-export const mcp: Plugin = {
-  id: "mcp",
+export class McpPlugin implements Plugin {
+  readonly id = "mcp";
+
   install(app: App): void {
     const service = new Mcp(app);
 
@@ -30,5 +31,5 @@ export const mcp: Plugin = {
       }
       void service.refresh(cwd);
     });
-  },
-};
+  }
+}

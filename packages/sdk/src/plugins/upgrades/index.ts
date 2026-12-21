@@ -11,21 +11,21 @@ export interface UpgradesOptions {
   readonly requestExit: (code: number) => void;
 }
 
-export function upgrades(options: UpgradesOptions): Plugin {
-  return {
-    id: "upgrades",
-    install(app: App): void {
-      const service = new Upgrades({
-        versionPinFile: pathsFor(app.paths.dataRoot).versionPinFile,
-        installedVersion: () => app.versions.host,
-        requestExit: options.requestExit,
+export class UpgradesPlugin implements Plugin {
+  readonly id = "upgrades";
 
-        registryHas: (version) => registryHasVersion(version, app),
-      });
+  constructor(private readonly options: UpgradesOptions) {}
 
-      app.upgrades = service;
+  install(app: App): void {
+    const service = new Upgrades({
+      versionPinFile: pathsFor(app.paths.dataRoot).versionPinFile,
+      installedVersion: () => app.versions.host,
+      requestExit: this.options.requestExit,
+      registryHas: (version) => registryHasVersion(version, app),
+    });
 
-      app.routes.push(upgradesRoutes);
-    },
-  };
+    app.upgrades = service;
+
+    app.routes.push(upgradesRoutes);
+  }
 }

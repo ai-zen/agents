@@ -9,8 +9,9 @@ import { scanVerdictOf } from "./verdict.js";
 export { ALLOW_NODE_MODULES, scanVerdictOf } from "./verdict.js";
 export type { ScanVerdict } from "./verdict.js";
 
-export const scanGuard: Plugin = {
-  id: "scan-guard",
+export class ScanGuardPlugin implements Plugin {
+  readonly id = "scan-guard";
+
   install(app: App): void {
     app.pipeline("toolStart", async (ctx, next) => {
       const denied = verdictOfCall(ctx);
@@ -18,8 +19,8 @@ export const scanGuard: Plugin = {
       if (denied === undefined) return await next();
       return denied;
     });
-  },
-};
+  }
+}
 
 function verdictOfCall(ctx: ToolHookContext): string | undefined {
   const call = ctx.toolCall;

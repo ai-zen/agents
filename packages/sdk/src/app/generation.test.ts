@@ -8,7 +8,7 @@ import { testSeed } from "../../test/bed.js";
 import { pathsFor } from "./paths.js";
 import type { Paths } from "./App.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
-import { mcp } from "../plugins/mcp/index.js";
+import { McpPlugin } from "../plugins/mcp/index.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { App } from "./App.js";
@@ -99,7 +99,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
 
     const warned: string[] = [];
     const app = appAt(paths, warned);
-    app.use(mcp);
+    app.use(new McpPlugin());
     await app.start();
 
     const service = app.mcp;

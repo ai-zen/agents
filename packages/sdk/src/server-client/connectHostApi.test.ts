@@ -5,14 +5,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import type { App } from "../app/App.js";
+import { App } from "../app/App.js";
 import { pathsFor } from "../app/paths.js";
-import { systemClock } from "../app/ports.js";
-import { Credentials } from "../modules/credential/Credentials.js";
 import { sessionWatchFrameSchema } from "../modules/session/watch.js";
-import type { Listening } from "../plugins/trpc/listen.js";
-import { listen } from "../plugins/trpc/listen.js";
+import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
+import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { HostError } from "../app/errors.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
@@ -41,11 +39,7 @@ const probe = {
     }),
 } as const satisfies HostRoutes;
 
-const running: {
-  listening?: Listening;
-  client?: ConnectedHostApi;
-  dir?: string;
-}[] = [];
+const running: { app: App; client?: ConnectedHostApi; dir: string }[] = [];
 
 const GONE_AFTER_MS = 300;
 
@@ -54,36 +48,32 @@ const REJECTION = { name: "read_file", why: "missing-domain", domain: "fs" } as 
 afterEach(async () => {
   for (const one of running.splice(0)) {
     await one.client?.close();
-    await one.listening?.close();
-    if (one.dir !== undefined) await rm(one.dir, { recursive: true, force: true });
+    await one.app.stop();
+    await rm(one.dir, { recursive: true, force: true });
   }
 });
 
-async function startHost(): Promise<{ listening: Listening; dir: string; token: string }> {
+async function startHost(): Promise<{ app: App; url: string; dir: string; token: string }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-connect-host-"));
-
-  const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
-  const { token } = credentials.create("test");
-  const listening = await listen({
-    app: {
-      routes: [probe],
-      credentials,
-      log: { warn: () => undefined, error: () => undefined },
-      paths: pathsFor(dir),
-      versions: { host: "0.0.0-test", sdk: "test", core: "test" },
-    } as unknown as App,
-    host: "127.0.0.1",
-    port: 0,
+  const app = new App({
+    store: new MemoryStore(),
+    blobs: new MemoryBlobs(),
+    paths: pathsFor(dir),
+    versions: { host: "0.0.0-test", sdk: "test", core: "test" },
+    log: { warn: () => undefined, error: () => undefined },
   });
-  running.push({ listening, dir });
-  return { listening, dir, token };
+  app.routes.push(probe);
+  app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
+  await app.start();
+  const url = app.trpc?.url;
+  if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
+  const { token } = app.credentials.create("test");
+  running.push({ app, dir });
+  return { app, url, dir, token };
 }
 
-async function connect(
-  listening: Listening,
-  options: HostClientOptions,
-): Promise<ConnectedHostApi> {
-  const client = await connectHostApi(listening.url, options);
+async function connect(url: string, options: HostClientOptions): Promise<ConnectedHostApi> {
+  const client = await connectHostApi(url, options);
   running.at(-1)!.client = client;
   return client;
 }
@@ -91,13 +81,13 @@ async function connect(
 describe("客户端那条路", () => {
   it("连上就能调：调用口交回的那一格与宿主实现交回的逐格相同", async () => {
     sound.answer = () => ({ report: [REJECTION] });
-    const { listening, token } = await startHost();
-    const host = await connect(listening, { token });
+    const { app, url, token } = await startHost();
+    const host = await connect(url, { token });
 
     await expect(host.api["host.diagnostics"].query({ sessionId: "s-1" })).resolves.toEqual({
       report: [REJECTION],
     });
-    expect(host.url).toBe(listening.url);
+    expect(host.url).toBe(url);
   });
 
   it("订阅：宿主推三片，客户端按序收到三片", async () => {
@@ -107,8 +97,8 @@ describe("客户端那条路", () => {
       { kind: "removed", sessionId: "c" },
     ];
     sound.holdOpen = false;
-    const { listening, token } = await startHost();
-    const host = await connect(listening, { token });
+    const { app, url, token } = await startHost();
+    const host = await connect(url, { token });
 
     const frames: unknown[] = [];
     let resolveEnd: (end: unknown) => void = () => {};
@@ -131,8 +121,8 @@ describe("客户端那条路", () => {
     sound.answer = () => {
       throw new HostError("not-found", "session-missing", SENTENCE);
     };
-    const { listening, token } = await startHost();
-    const host = await connect(listening, { token });
+    const { app, url, token } = await startHost();
+    const host = await connect(url, { token });
 
     const error = await host.api["host.diagnostics"].query({ sessionId: "s-1" }).then(
       () => undefined,
@@ -154,8 +144,8 @@ describe("客户端那条路", () => {
       arrived();
       return new Promise<never>(() => {});
     };
-    const { listening, token } = await startHost();
-    const host = await connect(listening, { token });
+    const { app, url, token } = await startHost();
+    const host = await connect(url, { token });
 
     const call = host.api["host.diagnostics"].query({ sessionId: "hang" }).then(
       () => undefined,
@@ -177,8 +167,8 @@ describe("客户端那条路", () => {
   it("宿主那头断了：挂着的订阅以 lost 收场，此后调用按 connection_lost 失败", async () => {
     sound.frames = [];
     sound.holdOpen = true;
-    const { listening, token } = await startHost();
-    const host = await connect(listening, { token, goneAfterMs: GONE_AFTER_MS });
+    const { app, url, token } = await startHost();
+    const host = await connect(url, { token, goneAfterMs: GONE_AFTER_MS });
 
     let resolveEnd: (end: unknown) => void = () => {};
     const ended = new Promise<unknown>((resolve) => {
@@ -191,7 +181,7 @@ describe("客户端那条路", () => {
     );
     await stream.settled;
     const droppedAt = Date.now();
-    await listening.close();
+    await app.stop();
 
     const end = (await ended) as { kind: string; cause: unknown };
     expect(Date.now() - droppedAt).toBeLessThan(GONE_AFTER_MS + 2_000);
@@ -214,8 +204,8 @@ describe("客户端那条路", () => {
     sound.holdOpen = true;
 
     const FIXED = 1_700_000_000_000;
-    const { listening, token } = await startHost();
-    const host = await connect(listening, { token, goneAfterMs: GONE_AFTER_MS, now: () => FIXED });
+    const { app, url, token } = await startHost();
+    const host = await connect(url, { token, goneAfterMs: GONE_AFTER_MS, now: () => FIXED });
 
     expect(host.connection.lostAt).toBeUndefined();
 
@@ -229,7 +219,7 @@ describe("客户端那条路", () => {
       (end) => resolveEnd(end),
     );
     await stream.settled;
-    await listening.close();
+    await app.stop();
 
     expect(((await ended) as { kind: string }).kind).toBe("lost");
     expect(host.connection.lostAt).toBe(FIXED);

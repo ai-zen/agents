@@ -14,7 +14,7 @@ export const acpRoutes = {
         throw new HostError(
           "unsupported",
           "acp-missing",
-          "该 App 上没有 ACP 服务（app.acp）：需安装 acpServe() 插件后才能使用 ACP",
+          "该 App 上没有 ACP 服务（app.acp）：需安装 AcpPlugin 插件后才能使用 ACP",
         );
       }
       return acp.remoteFrames(input.connectionId, ctx.signal);
@@ -28,7 +28,7 @@ export const acpRoutes = {
         throw new HostError(
           "unsupported",
           "acp-missing",
-          "该 App 上没有 ACP 服务（app.acp）：需安装 acpServe() 插件后才能使用 ACP",
+          "该 App 上没有 ACP 服务（app.acp）：需安装 AcpPlugin 插件后才能使用 ACP",
         );
       }
       acp.deliverRemote(input.connectionId, input.frame);

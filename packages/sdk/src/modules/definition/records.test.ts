@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import { pathsFor } from "../../app/paths.js";
-import { guard } from "../../plugins/guard/index.js";
+import { GuardPlugin } from "../../plugins/guard/index.js";
 import { DEFAULT_GUARD_LINE } from "../../plugins/guard/cells.js";
-import { DEFAULT_HANDOFF_LINE, handoff } from "../../plugins/handoff/index.js";
+import { DEFAULT_HANDOFF_LINE, HandoffPlugin } from "../../plugins/handoff/index.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
@@ -46,8 +46,8 @@ async function writeAgent(
 describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领", () => {
   it("装了那两颗：文件里写着的读得出来，没写的落到那两颗各自的缺省", async () => {
     const { app, agentsDir } = await appWith();
-    app.use(handoff);
-    app.use(guard);
+    app.use(new HandoffPlugin());
+    app.use(new GuardPlugin());
     await writeAgent(agentsDir, "written", { tokenThresholds: { handoff: 1_000, guard: 2_000 } });
     await writeAgent(agentsDir, "silent", {});
     await app.definitions.load();
@@ -83,14 +83,14 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     expect(bare.definitions.toAdd(document).document.id).toBe("fresh");
 
     const withHandoff = (await appWith()).app;
-    withHandoff.use(handoff);
+    withHandoff.use(new HandoffPlugin());
     expect(() => withHandoff.definitions.toAdd(document)).toThrowError(
       /交接阈值必须是数字：tokenThresholds\.handoff/,
     );
 
     const both = (await appWith()).app;
-    both.use(handoff);
-    both.use(guard);
+    both.use(new HandoffPlugin());
+    both.use(new GuardPlugin());
     expect(() =>
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000 } }),
     ).toThrowError(/防护阈值必须是数字：tokenThresholds\.guard/);

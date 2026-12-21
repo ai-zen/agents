@@ -1,41 +1,41 @@
 import {
+  AcpPlugin,
   App,
+  AsyncTasksPlugin,
+  AutoRefreshPlugin,
+  BuiltinToolsPlugin,
+  CrashPlugin,
   FileBlobs,
+  GuardPlugin,
+  HandoffPlugin,
+  McpPlugin,
+  PeerSessionsPlugin,
+  ScanGuardPlugin,
+  SkillsPlugin,
   SqliteStore,
-  acpServe,
-  asyncTasks,
-  autoRefresh,
-  builtinTools,
-  crash,
-  handoff,
-  guard,
-  mcp,
-  peerSessions,
-  scanGuard,
-  skills,
-  unknownToolHint,
-  userTools,
-  trpcServe,
-  upgrades,
+  TrpcPlugin,
+  UnknownToolHintPlugin,
+  UpgradesPlugin,
+  UserToolsPlugin,
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
 
 const PRODUCT_PLUGINS = [
-  builtinTools,
+  new BuiltinToolsPlugin(),
 
-  asyncTasks,
-  userTools,
-  skills,
+  new AsyncTasksPlugin(),
+  new UserToolsPlugin(),
+  new SkillsPlugin(),
 
-  mcp,
-  peerSessions,
-  handoff,
-  guard,
-  scanGuard,
-  unknownToolHint,
-  crash,
+  new McpPlugin(),
+  new PeerSessionsPlugin(),
+  new HandoffPlugin(),
+  new GuardPlugin(),
+  new ScanGuardPlugin(),
+  new UnknownToolHintPlugin(),
+  new CrashPlugin(),
 
-  autoRefresh,
+  new AutoRefreshPlugin(),
 ] as const;
 
 process.exitCode = await runHostCli(process.argv.slice(2), {
@@ -51,10 +51,10 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
 
     for (const plugin of PRODUCT_PLUGINS) app.use(plugin);
 
-    app.use(acpServe());
+    app.use(new AcpPlugin());
 
-    app.use(trpcServe({ host, port, relay, requestShutdown }));
-    app.use(upgrades({ requestExit }));
+    app.use(new TrpcPlugin({ host, port, relay, requestShutdown }));
+    app.use(new UpgradesPlugin({ requestExit }));
     return { app, closeStore: () => store.close() };
   },
 });

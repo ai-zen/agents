@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Permissions } from "../definition/Permissions.js";
-import { skills } from "../../plugins/skills/index.js";
+import { SkillsPlugin } from "../../plugins/skills/index.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
@@ -47,7 +47,7 @@ async function bedWithSkill(skillName: string): Promise<{
     seed: testSeed(),
   });
 
-  app.use(skills);
+  app.use(new SkillsPlugin());
   return { app, cwd, lines };
 }
 

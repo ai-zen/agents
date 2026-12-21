@@ -14,8 +14,9 @@ export type { HandoffDeps } from "./Handoff.js";
 export { DEFAULT_HANDOFF_LINE, HANDOFF_EXT_KEY, handoffDefinitionCells } from "./cells.js";
 export { handoffRoutes } from "../trpc/routes/handoff.js";
 
-export const handoff: Plugin = {
-  id: "handoff",
+export class HandoffPlugin implements Plugin {
+  readonly id = "handoff";
+
   install(app: App): void {
     const service = new Handoff(app);
 
@@ -73,8 +74,8 @@ export const handoff: Plugin = {
     });
 
     app.routes.push(handoffRoutes);
-  },
-};
+  }
+}
 
 function gateOf(service: Handoff, ctx: { readonly agent?: Agent }): HandoffGate | undefined {
   const sessionId = sessionIdOf(ctx.agent);

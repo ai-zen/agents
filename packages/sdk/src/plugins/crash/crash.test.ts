@@ -19,7 +19,7 @@ import {
   seedCatalog,
   writeSettings,
 } from "../../../test/bed.js";
-import { CRASH_DUMP_NOTICE_CODE, crash } from "./index.js";
+import { CRASH_DUMP_NOTICE_CODE, CrashPlugin } from "./index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -104,7 +104,7 @@ async function testbed(): Promise<{
     seed: testSeed(),
   });
   seedCatalog(app, BROKEN_CONFIG);
-  app.use(crash);
+  app.use(new CrashPlugin());
 
   await app.settings.load();
   await app.config.reload();

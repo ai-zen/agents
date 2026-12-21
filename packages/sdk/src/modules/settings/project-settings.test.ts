@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type Paths } from "../../app/App.js";
 import { DEFINITION_RELOADED_NOTICE_CODE } from "../definition/reload.js";
-import { builtinTools } from "../../plugins/builtin-tools/index.js";
+import { BuiltinToolsPlugin } from "../../plugins/builtin-tools/index.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, toolContext } from "../../../test/bed.js";
@@ -47,7 +47,7 @@ async function bench(userText = ""): Promise<Bench> {
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
   });
-  app.use(builtinTools);
+  app.use(new BuiltinToolsPlugin());
   await app.start();
   opened.push({ root, app });
   return { root, app, paths, warnings, errors, userFile: paths.settingsFile };

@@ -4,9 +4,10 @@ import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
-import { clearHostFile } from "../../server/HostFile.js";
-import { listen, type Listening } from "./listen.js";
-import { hostProcedure } from "./t.js";
+import { clearHostFile, writeHostFile } from "../../server/HostFile.js";
+import { wsServe } from "../../server/ws.js";
+import { createHostApiRouter, hostRoutesOf } from "./router.js";
+import { hostProcedure, type ConnectionContext } from "./t.js";
 
 export const LOOPBACK_ADDRESS = "127.0.0.1";
 
@@ -22,7 +23,16 @@ export interface TrpcServeOptions {
 
   readonly relay?: RelayDial;
 
-  readonly requestShutdown: () => void;
+  readonly requestShutdown?: () => void;
+}
+
+interface Listening {
+  readonly url: string;
+  readonly port: number;
+
+  close(): Promise<void>;
+
+  accept(socket: WebSocket): void;
 }
 
 export class TrpcServe {
@@ -47,7 +57,9 @@ export class TrpcServe {
   }
 
   requestShutdown(): void {
-    this.options.requestShutdown();
+    const shutdown = this.options.requestShutdown;
+    if (shutdown === undefined) throw lifecycleMissing();
+    shutdown();
   }
 
   async start(): Promise<void> {
@@ -55,19 +67,48 @@ export class TrpcServe {
       throw new Error("Cannot listen twice: this exit is already serving");
     }
     const { app, options } = this;
+    const { host, port } = options;
 
-    const local = options.host === LOOPBACK_ADDRESS;
+    const local = host === LOOPBACK_ADDRESS;
     // 令牌先落盘再绑端口：写不进去就当场失败，不会先占住端口。
     if (local) ensureLocalToken(new Credentials(app), app.paths.tokenFile);
 
-    const listening = await listen({
-      app,
-      host: options.host,
-      port: options.port,
+    const router = createHostApiRouter(hostRoutesOf(app));
+    const serving = await wsServe().listen({
+      host,
+      port,
+      router,
+      contextOf: ({ signal, connectionParams }): ConnectionContext => ({
+        app,
+        signal,
+        token: tokenOf(connectionParams),
+      }),
     });
-    this.listening = listening;
-    // 第一行 listening on … 由 listen 打；下面几行要等绑完才知道端口。
+    const url = `ws://${host}:${serving.port}`;
 
+    try {
+      writeHostFile(app.paths.hostFile, {
+        pid: process.pid,
+        url,
+        version: app.versions.host,
+        dataRoot: app.paths.dataRoot,
+        startedAt: new Date().toISOString(),
+      });
+    } catch (cause) {
+      await serving.close();
+      throw cause;
+    }
+
+    const listening: Listening = {
+      url,
+      port: serving.port,
+      close: serving.close,
+      accept: serving.accept,
+    };
+    this.listening = listening;
+
+    app.log.warn(`listening on ${url}`);
+    // 下面几行要等绑完才知道端口。
     app.log.warn(`version: ${app.versions.host}`);
     app.log.warn(`discovery file: ${app.paths.hostFile}`);
     app.log.warn(`logs: ${app.paths.logs}`);
@@ -100,13 +141,20 @@ export class TrpcServe {
 
 export function requestHostShutdown(app: App): void {
   const trpc = app.trpc;
-  if (trpc === undefined) {
-    throw new HostError(
-      "unsupported",
-      "lifecycle-missing",
-      `该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`,
-      { procedure: "host.shutdown" },
-    );
-  }
+  if (trpc === undefined) throw lifecycleMissing();
   trpc.requestShutdown();
+}
+
+function lifecycleMissing(): HostError {
+  return new HostError(
+    "unsupported",
+    "lifecycle-missing",
+    `该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`,
+    { procedure: "host.shutdown" },
+  );
+}
+
+function tokenOf(params: Readonly<Record<string, string | undefined>> | null): string | null {
+  const token = params?.["token"];
+  return typeof token === "string" ? token : null;
 }

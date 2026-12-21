@@ -9,8 +9,8 @@ import type { Permissions } from "../../modules/definition/Permissions.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
-import { asyncTasks } from "../async-tasks/index.js";
-import { builtinTools } from "./index.js";
+import { AsyncTasksPlugin } from "../async-tasks/index.js";
+import { BuiltinToolsPlugin } from "./index.js";
 
 const TOOL_NAMES = [
   "cwd",
@@ -87,8 +87,8 @@ async function assembledTools(): Promise<{
     },
   });
 
-  app.use(builtinTools);
-  app.use(asyncTasks);
+  app.use(new BuiltinToolsPlugin());
+  app.use(new AsyncTasksPlugin());
   await app.start();
 
   const workspace = await app.workspaces.open(app.workspaces.ensure(cwd).id);

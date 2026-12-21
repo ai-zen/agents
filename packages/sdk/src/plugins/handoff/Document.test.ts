@@ -19,9 +19,9 @@ import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { builtinTools } from "../builtin-tools/index.js";
+import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
-import { handoff } from "./index.js";
+import { HandoffPlugin } from "./index.js";
 
 function plain(content: AgentNS.MessageContent | undefined): string {
   if (typeof content === "string") return content;
@@ -147,7 +147,7 @@ async function testbed(): Promise<{
     log: { warn: () => undefined, error: () => undefined },
   };
   const app = new App(deps);
-  for (const plugin of [builtinTools, handoff]) app.use(plugin);
+  for (const plugin of [new BuiltinToolsPlugin(), new HandoffPlugin()]) app.use(plugin);
   seedCatalog(app, CATALOG);
   await app.settings.load();
   await app.config.reload();

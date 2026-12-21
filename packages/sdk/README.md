@@ -23,12 +23,12 @@ import { join } from "node:path";
 
 import {
   App,
+  BuiltinToolsPlugin,
   FileBlobs,
+  SkillsPlugin,
   SqliteStore,
-  builtinTools,
-  listen,
+  TrpcPlugin,
   pathsFor,
-  skills,
 } from "@ai-zen/agents-sdk";
 import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
@@ -41,25 +41,19 @@ const app = new App({
   paths,
 });
 
-app.use(builtinTools);
-app.use(skills);
+app.use(new BuiltinToolsPlugin());
+app.use(new SkillsPlugin());
+app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
 await app.start();
 
-const listening = await listen({
-  app,
-  host: "127.0.0.1",
-  port: 0,
-});
-
 const { token } = app.credentials.create("demo");
-const client = await connectHostApi(listening.url, { token });
+const client = await connectHostApi(app.trpc!.url, { token });
 
 const hello = await client.api["host.initialize"].query();
 console.log(hello.procedures.includes("plugins.list"));
 console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
 
 await client.close();
-await listening.close();
 await app.stop();
 store.close();
 await rm(dataRoot, { recursive: true, force: true });
@@ -71,7 +65,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts the built-in services. `listen` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts the built-in services. `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
 
 ## What's inside
 
@@ -88,25 +82,25 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 - `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
 - `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and message rendering in the host language.
 
-**Plugins** (`plugins/<plugin>`, installed with `app.use`):
+**Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, installed with `app.use(new X())`):
 
 | Export            | Adds                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
-| `builtinTools`    | file, edit, exec, spawn and image tools                                                         |
-| `skills`          | `load_skill` over skill directories                                                             |
-| `mcp`             | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools |
-| `handoff`         | handoff document, session swap, thresholds and prompts                                          |
-| `guard`           | hard-line guard on token usage                                                                  |
-| `asyncTasks`      | background `async_exec` / `async_timeout` and result delivery                                   |
-| `userTools`       | JS tools from `.agents/tools` and `<data root>/v2/tools`                                        |
-| `peerSessions`    | `create_session`, `post_message`, `read_session_status`                                         |
-| `autoRefresh`     | reloads workspace tools on the schedule set by `autoRefreshTools`                               |
-| `crash`           | crash dump in `logs/crash/` and a notice on `agent.failed`                                      |
-| `scanGuard`       | blocks whole-disk and recursive `node_modules` scans                                            |
-| `unknownToolHint` | answer for unknown tools, including `mcp__<server>__<method>` aliases                           |
-| `trpcServe()`     | WebSocket listener, discovery file, local token, optional relay                                 |
-| `acpServe()`      | Agent Client Protocol connections and routes                                                    |
-| `upgrades()`      | `host.upgrade`: version pin and exit for the launcher                                           |
+| `BuiltinToolsPlugin` | file, edit, exec, spawn and image tools                                                         |
+| `SkillsPlugin`    | `load_skill` over skill directories                                                             |
+| `McpPlugin`       | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools |
+| `HandoffPlugin`   | handoff document, session swap, thresholds and prompts                                          |
+| `GuardPlugin`     | hard-line guard on token usage                                                                  |
+| `AsyncTasksPlugin` | background `async_exec` / `async_timeout` and result delivery                                   |
+| `UserToolsPlugin` | JS tools from `.agents/tools` and `<data root>/v2/tools`                                        |
+| `PeerSessionsPlugin` | `create_session`, `post_message`, `read_session_status`                                         |
+| `AutoRefreshPlugin` | reloads workspace tools on the schedule set by `autoRefreshTools`                               |
+| `CrashPlugin`     | crash dump in `logs/crash/` and a notice on `agent.failed`                                      |
+| `ScanGuardPlugin` | blocks whole-disk and recursive `node_modules` scans                                            |
+| `UnknownToolHintPlugin` | answer for unknown tools, including `mcp__<server>__<method>` aliases                           |
+| `TrpcPlugin`      | WebSocket listener, discovery file, local token, optional relay                                 |
+| `AcpPlugin`       | Agent Client Protocol connections and routes                                                    |
+| `UpgradesPlugin`  | `host.upgrade`: version pin and exit for the launcher                                           |
 
 ## Extending
 
@@ -164,7 +158,7 @@ The entry default-exports `install(app)` or an object with an `install` method. 
 
 ## The wire
 
-`listen({ app, host, port })` (exported from `@ai-zen/agents-sdk`) builds the router from `builtinRoutes` and `app.routes` and listens through `wsServe()`; `trpcServe` does the same inside `app.start()`. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
+`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens through `wsServe()` inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
 
 ## Data and configuration
 

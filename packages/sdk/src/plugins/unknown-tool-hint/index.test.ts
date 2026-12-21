@@ -15,7 +15,7 @@ import {
 } from "../../../test/bed.js";
 import { mcpFilePath } from "../mcp/discover.js";
 import { CALL_MCP_TOOL } from "../mcp/mcpTools.js";
-import { unknownToolHint } from "./index.js";
+import { UnknownToolHintPlugin } from "./index.js";
 
 const NAME = "legacy";
 
@@ -95,7 +95,7 @@ async function bench(options?: {
     options?.servers ?? { [NAME]: stdioServer("official-legacy-elicit-server.mjs", "alias") },
   );
 
-  bed.app.use(unknownToolHint);
+  bed.app.use(new UnknownToolHintPlugin());
 
   const workspace = bed.app.workspaces.ensure(bed.cwd);
   const row = bed.app.sessions.create({ workspaceId: workspace.id, agentId: "default" });

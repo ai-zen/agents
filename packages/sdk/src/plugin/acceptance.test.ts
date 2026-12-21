@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../app/App.js";
-import { autoRefresh } from "../plugins/auto-refresh/index.js";
-import { trpcServe } from "../plugins/trpc/index.js";
-import { listen, type Listening } from "../plugins/trpc/listen.js";
+import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
+import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
@@ -22,14 +21,12 @@ declare global {
 const opened: {
   readonly app: App;
   readonly root: string;
-  listening?: Listening;
   close?: () => Promise<void>;
 }[] = [];
 
 afterEach(async () => {
   for (const one of opened.splice(0)) {
     await one.close?.();
-    await one.listening?.close();
     await one.app.stop();
     await rm(one.root, { recursive: true, force: true });
   }
@@ -64,9 +61,9 @@ async function boot(
     seed: { ...seed, config: { ...seed.config, language: options.language ?? "zh" } },
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
   });
-  app.use(autoRefresh);
+  app.use(new AutoRefreshPlugin());
   if (options.trpc === true) {
-    app.use(trpcServe({ host: "127.0.0.1", port: 0, requestShutdown: () => {} }));
+    app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   }
   opened.push({ app, root: dir });
   await app.start();
@@ -163,14 +160,10 @@ describe("用户插件装进一台真根", () => {
 
     expect(app.routes.flatMap((routes) => Object.keys(routes))).toEqual(["smoke.ping"]);
 
-    const listening = await listen({
-      app,
-      host: "127.0.0.1",
-      port: 0,
-    });
-    opened[opened.length - 1]!.listening = listening;
+    const url = app.trpc?.url;
+    if (url === undefined) throw new Error("这根上没有 app.trpc：trpc 插件没装上？");
     const { token } = app.credentials.create("test");
-    const connection = await connectHost(listening.url, { token });
+    const connection = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => connection.close();
     const transport = hostTransportOf(connection);
 

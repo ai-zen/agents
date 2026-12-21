@@ -8,15 +8,15 @@ import { pathsUnder, tempDir, testSeed, until, writeSettings } from "../../../te
 import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { builtinTools } from "../builtin-tools/index.js";
-import { guard } from "../guard/index.js";
-import { mcp } from "../mcp/index.js";
-import { peerSessions } from "../peer-sessions/index.js";
-import { skills } from "../skills/index.js";
-import { userTools } from "../user-tools/index.js";
+import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
+import { GuardPlugin } from "../guard/index.js";
+import { McpPlugin } from "../mcp/index.js";
+import { PeerSessionsPlugin } from "../peer-sessions/index.js";
+import { SkillsPlugin } from "../skills/index.js";
+import { UserToolsPlugin } from "../user-tools/index.js";
 import { hasDeclinedHandoff } from "./Ask.js";
 import { autoHandoffHooks } from "./Auto.js";
-import { handoff } from "./index.js";
+import { HandoffPlugin } from "./index.js";
 
 const USED = 500_000;
 
@@ -62,7 +62,15 @@ async function testbed(): Promise<{
     paths,
     seed: testSeed(),
   });
-  for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff, guard]) {
+  for (const plugin of [
+    new BuiltinToolsPlugin(),
+    new UserToolsPlugin(),
+    new SkillsPlugin(),
+    new McpPlugin(),
+    new PeerSessionsPlugin(),
+    new HandoffPlugin(),
+    new GuardPlugin(),
+  ]) {
     app.use(plugin);
   }
   await app.settings.load();

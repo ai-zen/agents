@@ -14,8 +14,9 @@ const ALIAS_SEPARATOR = "__";
 
 type UnknownToolHintDeps = Pick<App, "mcp" | "sessions" | "definitions">;
 
-export const unknownToolHint: Plugin = {
-  id: "unknown-tool-hint",
+export class UnknownToolHintPlugin implements Plugin {
+  readonly id = "unknown-tool-hint";
+
   install(app: App): void {
     app.pipeline("unknownTool", async (ctx: UnknownToolContext) => {
       const toolName = ctx.toolCall.function?.name ?? "unknown";
@@ -34,8 +35,8 @@ export const unknownToolHint: Plugin = {
       }
       return `Tool "${toolName}" does not exist.`;
     });
-  },
-};
+  }
+}
 
 async function aliasedCall(
   app: UnknownToolHintDeps,

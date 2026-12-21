@@ -13,11 +13,11 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
-import { builtinTools } from "../builtin-tools/index.js";
-import { mcp } from "../mcp/index.js";
-import { skills } from "../skills/index.js";
-import { userTools } from "../user-tools/index.js";
-import { autoRefresh } from "./index.js";
+import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
+import { McpPlugin } from "../mcp/index.js";
+import { SkillsPlugin } from "../skills/index.js";
+import { UserToolsPlugin } from "../user-tools/index.js";
+import { AutoRefreshPlugin } from "./index.js";
 
 const REPLY = "假答复";
 
@@ -166,7 +166,13 @@ async function testbed(cell?: unknown): Promise<Bench> {
   });
   seedCatalog(app, CACHE_CONFIG);
 
-  for (const plugin of [builtinTools, userTools, skills, mcp, autoRefresh]) {
+  for (const plugin of [
+    new BuiltinToolsPlugin(),
+    new UserToolsPlugin(),
+    new SkillsPlugin(),
+    new McpPlugin(),
+    new AutoRefreshPlugin(),
+  ]) {
     app.use(plugin);
   }
   await app.start();

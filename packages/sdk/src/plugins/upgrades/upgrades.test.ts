@@ -13,7 +13,7 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
 import { Upgrades } from "./Upgrades.js";
-import { upgrades } from "./index.js";
+import { UpgradesPlugin } from "./index.js";
 import { upgradesRoutes } from "../trpc/routes/upgrades.js";
 
 const RUNNING = "2.0.0-alpha.11";
@@ -47,7 +47,7 @@ async function testbed(available = true): Promise<Testbed> {
     versions: { host: RUNNING, sdk: "test", core: "test" },
   });
   const exits: number[] = [];
-  app.use(upgrades({ requestExit: (code) => exits.push(code) }));
+  app.use(new UpgradesPlugin({ requestExit: (code) => exits.push(code) }));
   opened.push({ root, app });
   return { root, paths, app, exits };
 }

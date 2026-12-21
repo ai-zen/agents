@@ -9,9 +9,10 @@ export type { GuardDeps, ThresholdWrites } from "./Guard.js";
 export { DEFAULT_GUARD_LINE, GUARD_EXT_KEY, guardDefinitionCells } from "./cells.js";
 export { guardRoutes } from "../trpc/routes/guard.js";
 
-export const guard: Plugin = {
-  id: "guard",
-  requires: ["handoff"],
+export class GuardPlugin implements Plugin {
+  readonly id = "guard";
+  readonly requires = ["handoff"];
+
   install(app: App): void {
     const service = new Guard(app);
 
@@ -26,5 +27,5 @@ export const guard: Plugin = {
     });
 
     app.routes.push(guardRoutes);
-  },
-};
+  }
+}

@@ -129,13 +129,12 @@ function servicesOf(app: App): AcpServices {
   };
 }
 
-export function acpServe(): Plugin {
-  return {
-    id: "acp",
-    install(app: App): void {
-      app.acp = new AcpServe(app);
-    },
-  };
+export class AcpPlugin implements Plugin {
+  readonly id = "acp";
+
+  install(app: App): void {
+    app.acp = new AcpServe(app);
+  }
 }
 
 async function* framesOf(remote: Remote): AsyncIterable<{ frame: string }> {

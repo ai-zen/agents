@@ -12,7 +12,7 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
-import { builtinTools } from "../../plugins/builtin-tools/index.js";
+import { BuiltinToolsPlugin } from "../../plugins/builtin-tools/index.js";
 import { commitSwap } from "../../plugins/handoff/Swap.js";
 
 const REPLY = "假答复";
@@ -156,7 +156,7 @@ async function bench(): Promise<Bench> {
   await app.settings.load();
   await app.config.reload();
   await app.definitions.load();
-  app.use(builtinTools);
+  app.use(new BuiltinToolsPlugin());
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

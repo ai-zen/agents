@@ -19,13 +19,13 @@ import {
 import { App } from "../../app/App.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { builtinTools } from "../builtin-tools/index.js";
-import { handoff } from "../handoff/index.js";
-import { peerSessions } from "../peer-sessions/index.js";
-import { skills } from "../skills/index.js";
-import { userTools } from "../user-tools/index.js";
+import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
+import { HandoffPlugin } from "../handoff/index.js";
+import { PeerSessionsPlugin } from "../peer-sessions/index.js";
+import { SkillsPlugin } from "../skills/index.js";
+import { UserToolsPlugin } from "../user-tools/index.js";
 import { mcpFilePath } from "./discover.js";
-import { mcp, Mcp } from "./index.js";
+import { Mcp, McpPlugin } from "./index.js";
 import { CallMcpTool } from "./mcpTools.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
@@ -114,7 +114,14 @@ async function testbed(model?: Model): Promise<{
     seed: testSeed(),
   });
   seedCatalog(app, ELICIT_CONFIG);
-  for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
+  for (const plugin of [
+    new BuiltinToolsPlugin(),
+    new UserToolsPlugin(),
+    new SkillsPlugin(),
+    new McpPlugin(),
+    new PeerSessionsPlugin(),
+    new HandoffPlugin(),
+  ]) {
     app.use(plugin);
   }
 

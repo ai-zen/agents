@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { testbed, type McpTestbed } from "../../../test/bed.js";
 import type { App } from "../../app/App.js";
 
-import { acpServe } from "./AcpServe.js";
+import { AcpPlugin } from "./AcpServe.js";
 
 const beds: McpTestbed[] = [];
 
@@ -91,7 +91,7 @@ async function hello(one: Attached, name: string, host: string): Promise<void> {
 async function started(): Promise<{ app: App; bed: McpTestbed }> {
   const bed = await testbed("agents-acp-exit-");
   beds.push(bed);
-  bed.app.use(acpServe());
+  bed.app.use(new AcpPlugin());
   await bed.app.start();
   return { app: bed.app, bed };
 }

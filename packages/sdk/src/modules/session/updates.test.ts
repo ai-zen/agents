@@ -10,7 +10,7 @@ import { systemClock } from "../../app/ports.js";
 import { Credentials } from "../credential/Credentials.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
-import { listen, type Listening } from "../../plugins/trpc/listen.js";
+import { TrpcPlugin } from "../../plugins/trpc/index.js";
 import { connectHostApi, type ConnectedHostApi } from "../../server-client/connectHostApi.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
@@ -80,7 +80,7 @@ const HOLD_CONFIG = {
 };
 
 const opened: {
-  listing?: Listening;
+  app?: App;
   client?: ConnectedHostApi;
   root?: string;
 }[] = [];
@@ -91,7 +91,7 @@ afterEach(async () => {
   holding.calls = 0;
   for (const one of opened.splice(0)) {
     await one.client?.close();
-    await one.listing?.close();
+    await one.app?.stop();
     if (one.root !== undefined) await rm(one.root, { recursive: true, force: true });
   }
 });
@@ -133,23 +133,18 @@ async function hostWithSession(): Promise<{
   });
   seedCatalog(app, HOLD_CONFIG);
 
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
-
   const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
   const { token } = credentials.create("state-stream");
 
   (app as unknown as { credentials: Credentials }).credentials = credentials;
 
-  const listing = await listen({
-    app,
-    host: "127.0.0.1",
-    port: 0,
-  });
+  app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
+  await app.start();
+  const url = app.trpc?.url;
+  if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
 
-  const client = await connectHostApi(listing.url, { token });
-  opened.push({ listing, client, root });
+  const client = await connectHostApi(url, { token });
+  opened.push({ app, client, root });
 
   const ensured = await client.api["workspace.ensure"].mutate({ cwd });
   const created = await client.api["session.create"].mutate({

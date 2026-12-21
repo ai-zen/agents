@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 
 import type { ToolCallContext } from "@ai-zen/agents-core";
 
-import { builtinTools } from "../src/plugins/builtin-tools/index.js";
-import { handoff } from "../src/plugins/handoff/index.js";
-import { mcp, Mcp } from "../src/plugins/mcp/index.js";
-import { peerSessions } from "../src/plugins/peer-sessions/index.js";
-import { skills } from "../src/plugins/skills/index.js";
-import { userTools } from "../src/plugins/user-tools/index.js";
+import { BuiltinToolsPlugin } from "../src/plugins/builtin-tools/index.js";
+import { HandoffPlugin } from "../src/plugins/handoff/index.js";
+import { Mcp, McpPlugin } from "../src/plugins/mcp/index.js";
+import { PeerSessionsPlugin } from "../src/plugins/peer-sessions/index.js";
+import { SkillsPlugin } from "../src/plugins/skills/index.js";
+import { UserToolsPlugin } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
 import { pathsFor } from "../src/app/paths.js";
@@ -116,7 +116,14 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     seed: testSeed(),
   });
 
-  for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
+  for (const plugin of [
+    new BuiltinToolsPlugin(),
+    new UserToolsPlugin(),
+    new SkillsPlugin(),
+    new McpPlugin(),
+    new PeerSessionsPlugin(),
+    new HandoffPlugin(),
+  ]) {
     app.use(plugin);
   }
   const mcpService = app.mcp;

@@ -21,8 +21,9 @@ export const autoRefreshSetting: SettingEntry<AutoRefreshTier> = {
   label: "在目录中新增工具、技能或 MCP 服务器后，模型何时可见",
 };
 
-export const autoRefresh: Plugin = {
-  id: "auto-refresh",
+export class AutoRefreshPlugin implements Plugin {
+  readonly id = "auto-refresh";
+
   install(app: App): void {
     app.settings.register(autoRefreshSetting);
     const tierOf = tierReader(app);
@@ -40,8 +41,8 @@ export const autoRefresh: Plugin = {
       if (tier === "outer-loop-start") await refreshOne(app, refresher, ctx.agent);
       return await next();
     });
-  },
-};
+  }
+}
 
 interface Refresher {
   refresh(workspaceId: string): Promise<void>;

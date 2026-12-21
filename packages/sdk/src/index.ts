@@ -11,8 +11,6 @@ export type { Clock, Fetch, Ids, Log } from "./app/ports.js";
 
 export { wsServe } from "./server/ws.js";
 export type { Serve, ServeListen, Serving } from "./server/ws.js";
-export { listen } from "./plugins/trpc/listen.js";
-export type { Listening, ListenOptions } from "./plugins/trpc/listen.js";
 export {
   clearHostFile,
   isProcessAlive,
@@ -112,40 +110,40 @@ export { Credentials } from "./modules/credential/Credentials.js";
 
 export { ensureLocalToken, localToken } from "./modules/credential/local.js";
 export type { CredentialRow } from "./modules/credential/records.js";
-export { builtinTools } from "./plugins/builtin-tools/index.js";
-export { asyncTasks } from "./plugins/async-tasks/index.js";
+export { BuiltinToolsPlugin } from "./plugins/builtin-tools/index.js";
+export { AsyncTasksPlugin } from "./plugins/async-tasks/index.js";
 export { AsyncTasks } from "./plugins/async-tasks/AsyncTasks.js";
 
-export { AUTO_REFRESH_TIERS, autoRefresh } from "./plugins/auto-refresh/index.js";
+export { AUTO_REFRESH_TIERS, AutoRefreshPlugin } from "./plugins/auto-refresh/index.js";
 export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
-export { handoff } from "./plugins/handoff/index.js";
+export { HandoffPlugin } from "./plugins/handoff/index.js";
 export { Handoff } from "./plugins/handoff/Handoff.js";
-export { guard } from "./plugins/guard/index.js";
+export { GuardPlugin } from "./plugins/guard/index.js";
 
 export { guardRoutes } from "./plugins/trpc/routes/guard.js";
 
-export { LOOPBACK_ADDRESS, trpcServe } from "./plugins/trpc/index.js";
+export { LOOPBACK_ADDRESS, TrpcPlugin } from "./plugins/trpc/index.js";
 export type { RelayDial, TrpcServeOptions } from "./plugins/trpc/index.js";
 export { TrpcServe } from "./plugins/trpc/TrpcServe.js";
-export { crash } from "./plugins/crash/index.js";
+export { CrashPlugin } from "./plugins/crash/index.js";
 
-export { upgrades } from "./plugins/upgrades/index.js";
+export { UpgradesPlugin } from "./plugins/upgrades/index.js";
 export type { UpgradesOptions } from "./plugins/upgrades/index.js";
 export { Upgrades } from "./plugins/upgrades/Upgrades.js";
 export type { UpgradesDeps } from "./plugins/upgrades/Upgrades.js";
 export { upgradesRoutes } from "./plugins/trpc/routes/upgrades.js";
-export { unknownToolHint } from "./plugins/unknown-tool-hint/index.js";
+export { UnknownToolHintPlugin } from "./plugins/unknown-tool-hint/index.js";
 
-export { ALLOW_NODE_MODULES, scanGuard, scanVerdictOf } from "./plugins/scan-guard/index.js";
+export { ALLOW_NODE_MODULES, ScanGuardPlugin, scanVerdictOf } from "./plugins/scan-guard/index.js";
 export type { ScanVerdict } from "./plugins/scan-guard/index.js";
-export { userTools } from "./plugins/user-tools/index.js";
-export { skills } from "./plugins/skills/index.js";
-export { mcp } from "./plugins/mcp/index.js";
+export { UserToolsPlugin } from "./plugins/user-tools/index.js";
+export { SkillsPlugin } from "./plugins/skills/index.js";
+export { McpPlugin } from "./plugins/mcp/index.js";
 
 export { mcpRoutes } from "./plugins/trpc/routes/mcp.js";
 export { Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
-export { peerSessions } from "./plugins/peer-sessions/index.js";
+export { PeerSessionsPlugin } from "./plugins/peer-sessions/index.js";
 export type { Plugin } from "./app/Plugin.js";
 export { Rows, foldRowCells } from "./app/Rows.js";
 export type { RowCells, RowEntity } from "./app/Rows.js";
@@ -333,7 +331,7 @@ export type {
   WorkspacesStore,
 } from "./store/Store.js";
 export { acpRoutes } from "./plugins/acp/controller.js";
-export { AcpServe, acpServe } from "./plugins/acp/AcpServe.js";
+export { AcpPlugin, AcpServe } from "./plugins/acp/AcpServe.js";
 export type { AcpConnection, AcpStdio } from "./plugins/acp/AcpServe.js";
 export { workspaceRowSchema } from "./modules/workspace/records.js";
 export type { WorkspaceRow } from "./modules/workspace/records.js";

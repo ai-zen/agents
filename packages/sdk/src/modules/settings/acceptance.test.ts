@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { autoRefresh } from "../../plugins/auto-refresh/index.js";
+import { AutoRefreshPlugin } from "../../plugins/auto-refresh/index.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
@@ -132,7 +132,7 @@ describe("设置这一域装进一台真根", () => {
   });
 
   it("装了 auto-refresh：那一格在表里，默认是出厂那一档；文件里的值生效", async () => {
-    const { app } = await testbed('{\n  "autoRefreshTools": "off"\n}\n', [autoRefresh]);
+    const { app } = await testbed('{\n  "autoRefreshTools": "off"\n}\n', [new AutoRefreshPlugin()]);
     const settings = await app.settings.rowsOf();
 
     const row = settings.find((one) => one.key === "autoRefreshTools");

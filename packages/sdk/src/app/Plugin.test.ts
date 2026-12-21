@@ -6,21 +6,19 @@ import type { Plugin } from "./Plugin.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
-import { listen, type Listening } from "../plugins/trpc/listen.js";
+import { TrpcPlugin } from "../plugins/trpc/index.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
 
-const opened: { readonly bed: McpTestbed; listening?: Listening; close?: () => Promise<void> }[] =
-  [];
+const opened: { readonly bed: McpTestbed; close?: () => Promise<void> }[] = [];
 
 afterEach(async () => {
   for (const one of opened.splice(0)) {
     await one.close?.();
-    await one.listening?.close();
+    await one.bed.app.stop();
     await one.bed.dispose();
   }
 });
-
 const probeRoutes = {
   "probe.ping": hostProcedure
     .input(z.object({ text: z.string() }))
@@ -87,7 +85,7 @@ describe("插件那条口", () => {
 
   it("服务字段 / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {
     const bed = await testbed("agents-plugin-");
-    const one: { bed: McpTestbed; listening?: Listening; close?: () => Promise<void> } = { bed };
+    const one: { bed: McpTestbed; close?: () => Promise<void> } = { bed };
     opened.push(one);
     bed.app.use(probeBase);
     bed.app.use(probe);
@@ -96,15 +94,13 @@ describe("插件那条口", () => {
     expect(seenHandoff).toBe(bed.app.handoff);
     expect(bed.app.modules).toEqual(["handoff", "mcp"]);
 
-    const listening = await listen({
-      app: bed.app,
-      host: "127.0.0.1",
-      port: 0,
-    });
-    one.listening = listening;
+    bed.app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
+    await bed.app.start();
+    const url = bed.app.trpc?.url;
+    if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
 
     const { token } = bed.app.credentials.create("test");
-    const connection = await connectHost(listening.url, { token });
+    const connection = await connectHost(url, { token });
     one.close = () => connection.close();
     const transport = hostTransportOf(connection);
 
@@ -112,7 +108,7 @@ describe("插件那条口", () => {
       modules: string[];
       procedures: string[];
     };
-    expect(hello.modules).toEqual(["handoff", "mcp"]);
+    expect(hello.modules).toEqual(["handoff", "mcp", "trpc"]);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 

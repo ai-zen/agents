@@ -4,19 +4,17 @@ import { TrpcServe, type TrpcServeOptions } from "./TrpcServe.js";
 
 export { LOOPBACK_ADDRESS, TrpcServe, requestHostShutdown } from "./TrpcServe.js";
 export type { RelayDial, TrpcServeOptions } from "./TrpcServe.js";
-export { listen } from "./listen.js";
-export type { Listening, ListenOptions } from "./listen.js";
 export { createHostApiRouter, hostRoutesOf, routeNames } from "./router.js";
 export type { HostApiRouter } from "./router.js";
 export { hostProcedure, hostStream } from "./t.js";
 export type { ConnectionContext, HostApiContext, HostRoutes } from "./t.js";
 
-export function trpcServe(options: TrpcServeOptions): Plugin {
-  return {
-    id: "trpc",
-    install(app: App): void {
-      const service = new TrpcServe(app, options);
-      app.trpc = service;
-    },
-  };
+export class TrpcPlugin implements Plugin {
+  readonly id = "trpc";
+
+  constructor(private readonly options: TrpcServeOptions) {}
+
+  install(app: App): void {
+    app.trpc = new TrpcServe(app, this.options);
+  }
 }

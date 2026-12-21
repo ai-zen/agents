@@ -23,12 +23,12 @@ import { join } from "node:path";
 
 import {
   App,
+  BuiltinToolsPlugin,
   FileBlobs,
+  SkillsPlugin,
   SqliteStore,
-  builtinTools,
-  listen,
+  TrpcPlugin,
   pathsFor,
-  skills,
 } from "@ai-zen/agents-sdk";
 import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
@@ -41,25 +41,19 @@ const app = new App({
   paths,
 });
 
-app.use(builtinTools);
-app.use(skills);
+app.use(new BuiltinToolsPlugin());
+app.use(new SkillsPlugin());
+app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
 await app.start();
 
-const listening = await listen({
-  app,
-  host: "127.0.0.1",
-  port: 0,
-});
-
 const { token } = app.credentials.create("demo");
-const client = await connectHostApi(listening.url, { token });
+const client = await connectHostApi(app.trpc!.url, { token });
 
 const hello = await client.api["host.initialize"].query();
 console.log(hello.procedures.includes("plugins.list"));
 console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
 
 await client.close();
-await listening.close();
 await app.stop();
 store.close();
 await rm(dataRoot, { recursive: true, force: true });
@@ -71,7 +65,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.use` 装上插件，`app.start()` 写入出厂默认、读取设置与定义并启动内置服务。`listen` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.use` 装上插件，`app.start()` 写入出厂默认、读取设置与定义并启动内置服务。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
 
 ## 里面有什么
 
@@ -88,25 +82,25 @@ true
 - `asset` — 按内容寻址的素材存储、向支持 Files API 的端点上送文件、图片模型选择。
 - `notice`、`form`、`search`、`credential`、`translator` — 会话通知、只在内存里的用户提问、消息与会话的 FTS 搜索、哈希保存的访问令牌，以及按宿主语言渲染消息。
 
-**插件**（`plugins/<插件>`，用 `app.use` 装上）：
+**插件**（`plugins/<插件>`，实现 `Plugin` 的类，用 `app.use(new X())` 装上）：
 
 | 导出              | 加什么                                                                           |
 | ----------------- | -------------------------------------------------------------------------------- |
-| `builtinTools`    | 文件、编辑、exec、spawn 与图片工具                                               |
-| `skills`          | 在技能目录上提供 `load_skill`                                                    |
-| `mcp`             | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
-| `handoff`         | 交接文档、会话切换、阈值与提示                                                   |
-| `guard`           | 令牌用量上的硬线防护                                                             |
-| `asyncTasks`      | 后台 `async_exec` / `async_timeout` 与结果回投                                   |
-| `userTools`       | 来自 `.agents/tools` 与 `<数据根>/v2/tools` 的 JS 工具                           |
-| `peerSessions`    | `create_session`、`post_message`、`read_session_status`                          |
-| `autoRefresh`     | 按 `autoRefreshTools` 约定的时机重装工作区工具                                   |
-| `crash`           | 出错时写 `logs/crash/` 并留一条通知                                              |
-| `scanGuard`       | 拦下全盘扫描与递归扫描 `node_modules` 的命令                                     |
-| `unknownToolHint` | 对未知工具给出提示，包括 `mcp__<server>__<method>` 别名                          |
-| `trpcServe()`     | WebSocket 监听、发现文件、本机令牌、可选的中继                                   |
-| `acpServe()`      | Agent Client Protocol 连接与路由                                                 |
-| `upgrades()`      | `host.upgrade`：写版本 pin 并退出，交给启动器换版本                              |
+| `BuiltinToolsPlugin` | 文件、编辑、exec、spawn 与图片工具                                               |
+| `SkillsPlugin`    | 在技能目录上提供 `load_skill`                                                    |
+| `McpPlugin`       | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
+| `HandoffPlugin`   | 交接文档、会话切换、阈值与提示                                                   |
+| `GuardPlugin`     | 令牌用量上的硬线防护                                                             |
+| `AsyncTasksPlugin` | 后台 `async_exec` / `async_timeout` 与结果回投                                   |
+| `UserToolsPlugin` | 来自 `.agents/tools` 与 `<数据根>/v2/tools` 的 JS 工具                           |
+| `PeerSessionsPlugin` | `create_session`、`post_message`、`read_session_status`                          |
+| `AutoRefreshPlugin` | 按 `autoRefreshTools` 约定的时机重装工作区工具                                   |
+| `CrashPlugin`     | 出错时写 `logs/crash/` 并留一条通知                                              |
+| `ScanGuardPlugin` | 拦下全盘扫描与递归扫描 `node_modules` 的命令                                     |
+| `UnknownToolHintPlugin` | 对未知工具给出提示，包括 `mcp__<server>__<method>` 别名                          |
+| `TrpcPlugin`      | WebSocket 监听、发现文件、本机令牌、可选的中继                                   |
+| `AcpPlugin`       | Agent Client Protocol 连接与路由                                                 |
+| `UpgradesPlugin`  | `host.upgrade`：写版本 pin 并退出，交给启动器换版本                              |
 
 ## 扩展
 
@@ -164,7 +158,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`listen({ app, host, port })`（从 `@ai-zen/agents-sdk` 导出）用 `builtinRoutes` 与 `app.routes` 拼出路由器，经 `wsServe()` 监听；`trpcServe` 在 `app.start()` 里做同样的事。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
+`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 经 `wsServe()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
 
 ## 数据与配置
 

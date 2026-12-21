@@ -3,11 +3,12 @@ import type { Plugin } from "../../app/Plugin.js";
 import { AsyncTasks } from "./AsyncTasks.js";
 import { asyncTaskSource } from "./AsyncTaskSource.js";
 
-export const asyncTasks: Plugin = {
-  id: "async-tasks",
+export class AsyncTasksPlugin implements Plugin {
+  readonly id = "async-tasks";
+
   install(app: App): void {
     const tasks = new AsyncTasks(app);
     app.tasks = tasks;
     app.sources.register(asyncTaskSource(tasks));
-  },
-};
+  }
+}

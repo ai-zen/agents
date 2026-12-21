@@ -14,8 +14,9 @@ export const CRASH_DUMP_NOTICE_CODE = "crash_dump";
 
 const CRASH_DIR = join("logs", "crash");
 
-export const crash: Plugin = {
-  id: "crash",
+export class CrashPlugin implements Plugin {
+  readonly id = "crash";
+
   install(app: App): void {
     app.on("agent.failed", (event) => {
       const sessionId = textOf(event.sessionId);
@@ -29,8 +30,8 @@ export const crash: Plugin = {
         () => undefined,
       );
     });
-  },
-};
+  }
+}
 
 async function captured(
   app: App,
