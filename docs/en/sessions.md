@@ -167,7 +167,7 @@ After a swap:
 - The moved history sits in a new **archive session**: same workspace, same model, same `lineage`, `nameSource` is `handoff`, `autoHandoff` is off, and it takes no new messages;
 - The preset messages are untouched and memory is re-read from the same file — if the file did not change the text is byte-identical, so the prefix cache still hits.
 
-Failures and cancellations raise notices (`handoff_failed` / `handoff_cancelled` / `handoff_document`); `handoff.cancel` leaves the handoff state and leaves history alone.
+Failures and cancellations raise notices (`handoff_failed` / `handoff_cancelled` / `handoff_document`); `handoff.cancel` leaves the handoff state and leaves history alone. The document round closes the output gate and reopens it when it ends (success, failure or cancellation); only when you stop the round yourself (`session.cancel` / `agent.abort()`, which is not a handoff cancellation and is reported as `handoff_failed`) does the gate stay closed until you continue explicitly.
 
 ## Two live streams
 

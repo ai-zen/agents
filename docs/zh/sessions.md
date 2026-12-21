@@ -167,7 +167,7 @@ handoff.cancel { sessionId }  →  { cancelled }
 - 挪走的历史落在一段新的**存档会话**里：同工作区、同模型、同 `lineage`，`nameSource` 是 `handoff`，`autoHandoff` 关着，不再接新消息；
 - 前面那几条预设消息原样不动，记忆按同一份文件重读 —— 文件没变就是一字不差，前缀缓存仍然命中。
 
-失败、取消都会发通知（`handoff_failed` / `handoff_cancelled` / `handoff_document`），`handoff.cancel` 退出交接状态、历史不动。
+失败、取消都会发通知（`handoff_failed` / `handoff_cancelled` / `handoff_document`），`handoff.cancel` 退出交接状态、历史不动。写文档那一段会把输出闸关上，收尾（成功、失败或取消）再打开；只有你把这一轮掐停（`session.cancel` / `agent.abort()`，那不算取消交接，按 `handoff_failed` 报）时闸留在关闭，等显式继续。
 
 ## 两条实时流
 

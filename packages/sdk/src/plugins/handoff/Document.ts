@@ -10,6 +10,7 @@ import { EndpointModel } from "../../modules/models/EndpointModel.js";
 import { discoverSkills } from "../skills/discover.js";
 import { skillDirs } from "../skills/SkillSource.js";
 import type { Session } from "../../modules/session/Session.js";
+import type { HandoffTicket } from "../../modules/session/Sessions.js";
 import type { SessionRow } from "../../modules/session/records.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
@@ -173,6 +174,13 @@ export class HandoffCancelledError extends Error {
   }
 }
 
+class HandoffInterruptedError extends Error {
+  constructor() {
+    super("本轮被中止");
+    this.name = "HandoffInterruptedError";
+  }
+}
+
 export type DocumentDeps = Pick<
   App,
   "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator" | "handoff"
@@ -185,7 +193,7 @@ export interface DocumentRequest {
 
   readonly kind?: HandoffKind;
 
-  readonly signal?: AbortSignal;
+  readonly ticket?: HandoffTicket;
 
   readonly now?: () => Date;
 
@@ -235,13 +243,13 @@ export async function writeDocument(
     await writeBySelf(app, request, handoffPath, minBytes);
   } else {
     const document = await summarize(app, request, handoffPath);
-    throwIfCancelled(request.signal);
+    throwIfCancelled(request.ticket);
     await persist(handoffPath, document, minBytes);
   }
 
   const bytes = await writtenBytes(handoffPath, minBytes);
 
-  throwIfCancelled(request.signal);
+  throwIfCancelled(request.ticket);
   return { handoffPath, mode: request.mode, bytes };
 }
 
@@ -269,22 +277,27 @@ async function summarize(
     );
   }
 
-  const document = await model.complete(
-    {
-      params: session.agent.params,
-      messages: [
-        {
-          id: app.ids.next(),
-          createdAt: app.clock.now(),
-          role: AgentNS.Role.User,
-          content: `${instruction}\n\n---\n\n## Session history\n\n${history}`,
-        },
-      ],
-      tools: [],
-    },
-    request.signal,
-  );
-  throwIfCancelled(request.signal);
+  const document = await model
+    .complete(
+      {
+        params: session.agent.params,
+        messages: [
+          {
+            id: app.ids.next(),
+            createdAt: app.clock.now(),
+            role: AgentNS.Role.User,
+            content: `${instruction}\n\n---\n\n## Session history\n\n${history}`,
+          },
+        ],
+        tools: [],
+      },
+      request.ticket?.signal,
+    )
+    .catch((cause: unknown) => {
+      throwIfCancelled(request.ticket);
+      throw cause;
+    });
+  throwIfCancelled(request.ticket);
   if (document.trim() === "") {
     throw new HandoffNotWrittenError(
       `未生成可用的交接文档：该次调用没有返回任何正文（未向 ${handoffPath} 写入内容）`,
@@ -319,7 +332,7 @@ async function writeBySelf(
       { entity: "session", sessionId: request.sessionId, reason: "output-paused" },
     );
   }
-  throwIfCancelled(request.signal);
+  throwIfCancelled(request.ticket);
 
   const instruction = createHandoffInstruction({
     skillContent: await handoffTemplateOf(app, request.sessionId),
@@ -353,9 +366,14 @@ async function writeBySelf(
       source: { kind: "system", label: HANDOFF_SOURCE_LABEL },
     });
 
-    const outcome = await raceSignal(watch.outcome, request.signal, "interrupted");
+    const outcome = await raceSignal<SelfHandoffOutcome | "cancelled">(
+      watch.outcome,
+      request.ticket?.signal,
+      "cancelled",
+    );
 
-    if (outcome === "interrupted") throw new HandoffCancelledError();
+    if (outcome === "cancelled") throw new HandoffCancelledError();
+    if (outcome === "interrupted") throw new HandoffInterruptedError();
 
     if (outcome === "gone") {
       throw new HandoffGoneError(
@@ -363,8 +381,8 @@ async function writeBySelf(
       );
     }
 
-    if (outcome === "written") await raceSignal(watch.over, request.signal, undefined);
-    throwIfCancelled(request.signal);
+    if (outcome === "written") await raceSignal(watch.over, request.ticket?.signal, undefined);
+    throwIfCancelled(request.ticket);
 
     const bytes = await writtenBytes(handoffPath, minBytes).catch(() => undefined);
     if (outcome === "written" && bytes === undefined) {
@@ -475,15 +493,8 @@ async function writtenBytes(handoffPath: string, minBytes: number): Promise<numb
   );
 }
 
-function throwIfCancelled(signal?: AbortSignal): void {
-  if (signal?.aborted === true) throw new HandoffCancelledError();
-}
-
-export function isCancelled(cause: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted === true) return true;
-  if (cause instanceof HandoffCancelledError) return true;
-  const name = (cause as { name?: string } | null)?.name;
-  return name === "AbortError" || name === "APIUserAbortError";
+function throwIfCancelled(ticket: HandoffTicket | undefined): void {
+  if (ticket?.cancelled === true) throw new HandoffCancelledError();
 }
 
 export async function startDocument(
@@ -500,7 +511,7 @@ export async function startDocument(
   const mode = input.mode ?? "self";
   await assertStartable(app, input.sessionId, mode);
 
-  const signal = app.sessions.beginHandoff(input.sessionId, {
+  const ticket = app.sessions.beginHandoff(input.sessionId, {
     suppressPersist: kind === "swap",
   });
 
@@ -509,7 +520,7 @@ export async function startDocument(
     sessionId: input.sessionId,
     mode,
     kind,
-    signal,
+    ticket,
     ...(input.now === undefined ? {} : { now: input.now }),
     ...(input.minHandoffBytes === undefined ? {} : { minHandoffBytes: input.minHandoffBytes }),
   };
@@ -568,6 +579,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
   let closedGate = false;
 
+  let interrupted = false;
+
   let stopWatchingRound: (() => void) | undefined;
 
   let trace: SwapTrace | undefined;
@@ -601,27 +614,25 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
             }),
     });
   } catch (cause) {
+    const cancelled = cause instanceof HandoffCancelledError;
+    interrupted = cause instanceof HandoffInterruptedError;
     if (kind === "swap" && trace !== undefined && swapped === undefined) {
       await rollbackSwap(app, {
         trace,
-        discardDocument: isCancelled(cause, request.signal),
+        discardDocument: cancelled,
       }).catch((failure: unknown) => {
         app.log.warn(
           `Cannot roll back the handoff of session "${request.sessionId}": ${describe(failure)}`,
         );
       });
     }
-    if (isCancelled(cause, request.signal)) {
-      const reason = cancelledReason(cause);
+    if (cancelled) {
       app.notices.push({
         level: "info",
         code: HANDOFF_CANCELLED_NOTICE_CODE,
         sessionId: request.sessionId,
         durationMs: null,
-        message:
-          reason === undefined
-            ? t("交接已取消：本会话未产出文档")
-            : t("交接已取消：本会话未产出文档（{reason}）", { reason }),
+        message: t("交接已取消：本会话未产出文档"),
       });
       return;
     }
@@ -637,7 +648,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
   } finally {
     stopWatchingRound?.();
 
-    if (closedGate) await openOutputGate(app, request.sessionId);
+    if (closedGate && !interrupted) await openOutputGate(app, request.sessionId);
     app.sessions.endHandoff(request.sessionId);
 
     if (swapped !== undefined) {
@@ -749,11 +760,6 @@ async function liveSessionOf(app: DocumentDeps, sessionId: string): Promise<Sess
   const live = app.sessions.get(sessionId);
   if (live === undefined) return undefined;
   return live.catch(() => undefined);
-}
-
-function cancelledReason(cause: unknown): string | undefined {
-  const rest = describe(cause);
-  return rest === "Handoff cancelled" ? undefined : rest;
 }
 
 export function cancelDocument(app: DocumentDeps, sessionId: string): boolean {

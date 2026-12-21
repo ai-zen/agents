@@ -76,6 +76,17 @@ export type SessionsDeps = Pick<
   | "has"
 >;
 
+export interface HandoffTicket {
+  readonly signal: AbortSignal;
+
+  readonly cancelled: boolean;
+}
+
+interface HandoffEntry {
+  readonly controller: AbortController;
+  cancelled: boolean;
+}
+
 export interface SessionGates {
   readonly inputPaused: boolean;
   readonly outputPaused: boolean;
@@ -190,7 +201,7 @@ export class Sessions {
 
   private readonly reported = new Set<string>();
 
-  private readonly handing = new Map<string, AbortController>();
+  private readonly handing = new Map<string, HandoffEntry>();
 
   private readonly swapping = new Set<string>();
 
@@ -208,7 +219,7 @@ export class Sessions {
     return this.swapping.has(id);
   }
 
-  beginHandoff(id: string, options?: { readonly suppressPersist?: boolean }): AbortSignal {
+  beginHandoff(id: string, options?: { readonly suppressPersist?: boolean }): HandoffTicket {
     if (this.handing.has(id)) {
       throw new HostError(
         "busy",
@@ -217,12 +228,17 @@ export class Sessions {
         { entity: "session", sessionId: id, reason: "handoff-in-progress" },
       );
     }
-    const ticket = new AbortController();
-    this.handing.set(id, ticket);
+    const entry: HandoffEntry = { controller: new AbortController(), cancelled: false };
+    this.handing.set(id, entry);
     if (options?.suppressPersist === true) this.swapping.add(id);
 
     this.noteRuntime(id);
-    return ticket.signal;
+    return {
+      signal: entry.controller.signal,
+      get cancelled(): boolean {
+        return entry.cancelled;
+      },
+    };
   }
 
   endHandoff(id: string): void {
@@ -232,14 +248,15 @@ export class Sessions {
   }
 
   cancelHandoff(id: string): boolean {
-    const ticket = this.handing.get(id);
-    if (ticket === undefined) return false;
+    const entry = this.handing.get(id);
+    if (entry === undefined) return false;
+    entry.cancelled = true;
 
     this.handing.delete(id);
     this.swapping.delete(id);
 
     this.noteRuntime(id);
-    ticket.abort();
+    entry.controller.abort();
     return true;
   }
 

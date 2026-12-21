@@ -16,6 +16,7 @@ import {
 import { App } from "../../app/App.js";
 import type { AppDeps, Paths } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
+import { ChatCompletionsModel } from "../../modules/models/ChatCompletionsModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
@@ -25,7 +26,11 @@ import { SettingsPlugin } from "../settings/index.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
-import { HANDOFF_CANCELLED_NOTICE_CODE, HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
+import {
+  HANDOFF_CANCELLED_NOTICE_CODE,
+  HANDOFF_DOCUMENT_NOTICE_CODE,
+  HANDOFF_FAILED_NOTICE_CODE,
+} from "./Document.js";
 import { HandoffPlugin } from "./index.js";
 
 function plain(content: AgentNS.MessageContent | undefined): string {
@@ -95,6 +100,21 @@ class HandoffModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
 const HANDOFF_FAMILY = "test-handoff-self";
 MODEL_FAMILIES[HANDOFF_FAMILY] = HandoffModel;
 
+const SUMMARY_FAMILY = "test-handoff-summary";
+
+class SummaryModel extends ChatCompletionsModel {
+  override async complete(_request: ChatRequest, signal?: AbortSignal): Promise<string> {
+    await new Promise<void>((_done, fail) => {
+      const abort = () => fail(new Error("aborted"));
+      if (signal?.aborted === true) abort();
+      else signal?.addEventListener("abort", abort, { once: true });
+    });
+    return "";
+  }
+}
+
+MODEL_FAMILIES[SUMMARY_FAMILY] = SummaryModel;
+
 const CATALOG = {
   version: 2,
   endpoints: [{ id: "handoff-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "handoff-test" }],
@@ -104,6 +124,12 @@ const CATALOG = {
       endpointId: "handoff-endpoint",
       modelName: "handoff-model",
       family: HANDOFF_FAMILY,
+    },
+    {
+      id: "summary-model",
+      endpointId: "handoff-endpoint",
+      modelName: "summary-model",
+      family: SUMMARY_FAMILY,
     },
   ],
 };
@@ -119,7 +145,7 @@ afterEach(async () => {
   }
 });
 
-async function testbed(): Promise<{
+async function testbed(model = "handoff-model"): Promise<{
   readonly app: App;
   readonly sessionId: string;
   readonly cwd: string;
@@ -147,7 +173,7 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "handoff-model" }));
+  await writeSettings(paths, JSON.stringify({ defaultModel: model }));
 
   const deps: AppDeps = {
     paths,
@@ -240,5 +266,84 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     expect(session.agent.isInboxOutputPaused).toBe(false);
 
     release();
+  }, 45_000);
+
+  it("外面把在跑的这一轮掐停（session.cancel）：不是取消交接，输出闸留在关闭、会话不自己接话", async () => {
+    const { app, sessionId } = await testbed();
+
+    await app.sessions.wake(sessionId);
+
+    let release!: () => void;
+    hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const handoff = app.handoff;
+    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
+    await handoff.startDocument({
+      sessionId,
+      mode: "self",
+      kind: "document",
+      minHandoffBytes: 1,
+    });
+
+    const pending = app.sessions.get(sessionId);
+    if (pending === undefined) throw new Error("这个会话不在运行：取不到那一根 live session");
+    const session = await pending;
+
+    await until(() => session.agent.isInboxOutputPaused, "交接轮次把输出闸关上");
+
+    await app.sessions.cancel(sessionId);
+
+    await until(
+      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE),
+      "被掐停的结局落到失败通知上",
+    );
+    await until(() => !app.sessions.isHandingOff(sessionId), "交接态放开");
+
+    const notices = app.notices.list(sessionId);
+    expect(notices.some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE)).toBe(false);
+    expect(notices.find((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)?.message).toContain(
+      "本轮被中止",
+    );
+    expect(session.agent.isInboxOutputPaused).toBe(true);
+
+    session.push({ content: "接着说", priority: "high", source: { kind: "user" } });
+    release();
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(
+      app.notices.list(sessionId).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
+    ).toBe(false);
+    expect(session.agent.isInboxOutputPaused).toBe(true);
+    expect(session.agent.inboxSize).toBe(1);
+    expect(session.agent.messages.some((one) => plain(one.content).includes("接着说"))).toBe(false);
+  }, 45_000);
+
+  it("独立交接（mode: summary）被取消：也算取消那一支，不发失败通知", async () => {
+    const { app, sessionId } = await testbed("summary-model");
+
+    await app.sessions.wake(sessionId);
+
+    const handoff = app.handoff;
+    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
+    await handoff.startDocument({
+      sessionId,
+      mode: "summary",
+      kind: "document",
+      minHandoffBytes: 1,
+    });
+
+    await until(() => app.sessions.isHandingOff(sessionId), "这个会话进交接态");
+    expect(handoff.cancelDocument(sessionId)).toBe(true);
+
+    await until(
+      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
+      "取消的结局落到通知上",
+    );
+    await until(() => !app.sessions.isHandingOff(sessionId), "交接态放开");
+    expect(app.notices.list(sessionId).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)).toBe(
+      false,
+    );
   }, 45_000);
 });
