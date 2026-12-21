@@ -13,7 +13,6 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import type { Session } from "./Session.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
-import { reloadWorkspace } from "../workspace/reload.js";
 
 class KeyModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
@@ -304,7 +303,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
 
     writeEndpointRow(app, "ep", { apiKey: "key-after-reload" });
 
-    await reloadWorkspace(app, workspaceId);
+    await app.workspaces.reload(workspaceId);
 
     expect(app.config.endpoint("ep")?.apiKey).toBe("key-after-reload");
     expect(modelOf(live)).not.toBe(before);

@@ -11,7 +11,6 @@ import {
 import { Mcp } from "./Mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { mcpSource } from "./McpSource.js";
-import { reloadWorkspace } from "../../modules/workspace/reload.js";
 
 const beds: McpTestbed[] = [];
 
@@ -110,7 +109,7 @@ describe("mcp 这一模块", () => {
     const reread = vi.spyOn(bed.mcp.config, "reload");
     const warned = vi.spyOn(bed.app.log, "warn");
     try {
-      const report = await reloadWorkspace(bed.app, row.id);
+      const report = await bed.app.workspaces.reload(row.id);
 
       expect(report.reread).toEqual({ config: true, definitions: true });
       expect(report.errors).toEqual([]);

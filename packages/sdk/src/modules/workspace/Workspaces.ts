@@ -1,17 +1,60 @@
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { readdir, stat } from "node:fs/promises";
+import { basename, join, relative, resolve, sep } from "node:path";
+
+import type { ModelDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import { emitFact } from "../../app/events.js";
 import { HostError } from "../../app/errors.js";
+import type { Log } from "../../app/ports.js";
+import { dimensionSchema, type Dimension } from "../definition/Permissions.js";
+import type { Candidates } from "./Sources.js";
+import type { ReloadCounts, ReloadedSource, ReloadStage, WorkspaceReloadReport } from "./reload.js";
 import type { WorkspaceRow } from "./records.js";
 import { Workspace } from "./Workspace.js";
 
 export type WorkspacesDeps = Pick<
   App,
-  "store" | "sessions" | "sources" | "has" | "workspaces" | "events" | "clock" | "log" | "settings"
+  | "store"
+  | "sessions"
+  | "sources"
+  | "has"
+  | "workspaces"
+  | "events"
+  | "clock"
+  | "log"
+  | "settings"
+  | "config"
+  | "definitions"
 >;
+
+const MENTION_LIMIT = 500;
+const MAX_DEPTH = 6;
+const SCAN_TIMEOUT_MS = 5_000;
+const CACHE_TTL_MS = 15_000;
+const SKIPPED_DIRECTORIES = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  "coverage",
+  ".next",
+  "target",
+  "vendor",
+]);
+const COUNTING_DECLARATION: ModelDeclaration = { input: ["text", "image", "file"], tools: true };
+const DIMENSIONS: readonly Dimension[] = dimensionSchema.options;
+
+type MentionFiles =
+  { readonly state: "scanning" } | { readonly state: "ready"; readonly files: readonly string[] };
+
+export interface MentionFileList {
+  readonly state: "scanning" | "ready";
+  readonly files: string[];
+}
 
 export interface RemovedWorkspace {
   readonly sessions: string[];
@@ -21,6 +64,13 @@ export interface RemovedWorkspace {
 
 export class Workspaces {
   private readonly live = new Map<string, Promise<Workspace>>();
+
+  private readonly mentionCache = new Map<
+    string,
+    { readonly cwd: string; readonly at: number; readonly files: string[] }
+  >();
+
+  private readonly mentionInFlight = new Set<string>();
 
   constructor(private readonly app: WorkspacesDeps) {}
 
@@ -124,5 +174,229 @@ export class Workspaces {
       sessions: sessions.length,
     });
     return { sessions, messages, inbox };
+  }
+
+  async mentionFileList(workspaceId: string, query?: string): Promise<MentionFileList> {
+    const listed = await this.listMentionFiles(workspaceId, query);
+    if (listed.state === "scanning") return { state: "scanning", files: [] };
+    return { state: "ready", files: [...listed.files] };
+  }
+
+  private async listMentionFiles(workspaceId: string, query?: string): Promise<MentionFiles> {
+    const row = this.row(workspaceId);
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "workspace-missing",
+        `未找到项目「${workspaceId}」：存储中没有该记录`,
+        { entity: "workspace", workspaceId },
+      );
+    }
+
+    const cwd = row.cwd;
+    const hit = this.mentionCache.get(workspaceId);
+    if (hit !== undefined && hit.cwd === cwd && this.app.clock.now() - hit.at < CACHE_TTL_MS) {
+      return { state: "ready", files: filterOf(hit.files, query) };
+    }
+
+    const info = await stat(cwd).catch(() => null);
+    if (info === null || !info.isDirectory()) {
+      throw new HostError(
+        "not-found",
+        "workspace-cwd-missing",
+        `项目「${workspaceId}」的目录「${cwd}」不存在`,
+        { entity: "workspace", workspaceId, cwd },
+      );
+    }
+
+    if (!this.mentionInFlight.has(workspaceId)) {
+      this.mentionInFlight.add(workspaceId);
+      void listIn(cwd, this.app.clock)
+        .then((files) =>
+          this.mentionCache.set(workspaceId, { cwd, at: this.app.clock.now(), files }),
+        )
+        .catch(() => undefined)
+        .finally(() => this.mentionInFlight.delete(workspaceId));
+    }
+
+    return { state: "scanning" };
+  }
+
+  async reload(workspaceId: string): Promise<WorkspaceReloadReport> {
+    const row = this.row(workspaceId);
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "workspace-missing",
+        `无法重新加载项目「${workspaceId}」：存储中没有该记录`,
+        { entity: "workspace", workspaceId },
+      );
+    }
+    const cwd = row.cwd;
+
+    const opened = this.get(workspaceId);
+    const liveWorkspace =
+      opened === undefined
+        ? undefined
+        : await opened.then(
+            (workspace) => workspace,
+            () => undefined,
+          );
+    const live = liveWorkspace !== undefined;
+
+    const notRefreshed = this.list()
+      .filter((other) => other.id !== workspaceId)
+      .map((other) => ({
+        workspaceId: other.id,
+        cwd: other.cwd,
+        live: this.get(other.id) !== undefined,
+      }));
+
+    const errors: { stage: ReloadStage; reason: string }[] = [];
+    const reread = {
+      config: await rereadStage("config", () => this.app.config.reload(), errors, this.app.log),
+      definitions: await rereadStage(
+        "definitions",
+        () => this.app.definitions.load(),
+        errors,
+        this.app.log,
+      ),
+    };
+
+    if (reread.config) await this.app.sessions.refreshModels();
+
+    liveWorkspace?.forget();
+    const failed = new Set<string>();
+    for (const source of this.app.sources.list()) {
+      source.forget?.(cwd);
+      try {
+        await source.discover(cwd);
+      } catch (cause) {
+        failed.add(source.id);
+        this.app.log.warn(
+          `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`,
+        );
+      }
+    }
+
+    const readings = readingsOf(this.app, cwd, failed);
+
+    const seated = await this.app.sessions.reassemble(workspaceId);
+
+    this.app.events.emit({
+      name: "workspace.refreshed",
+      workspaceId,
+      cwd,
+      live,
+      available: { ...readings.counts },
+
+      seated,
+    });
+
+    return {
+      workspaceId,
+      cwd,
+      live,
+      reread,
+      errors,
+      sources: readings.sources,
+      available: readings.counts,
+      notRefreshed,
+    };
+  }
+}
+
+interface Readings {
+  readonly sources: readonly ReloadedSource[];
+  readonly counts: ReloadCounts;
+}
+
+async function listIn(cwd: string, clock: { now(): number }): Promise<string[]> {
+  const found: string[] = [];
+  const deadline = clock.now() + SCAN_TIMEOUT_MS;
+
+  const walk = async (directory: string, depth: number): Promise<void> => {
+    if (clock.now() > deadline) return;
+
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (clock.now() > deadline) return;
+
+      const full = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith(".")) continue;
+        if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
+
+        if (depth < MAX_DEPTH - 1) await walk(full, depth + 1);
+        continue;
+      }
+
+      if (!entry.isFile()) continue;
+      found.push(relative(cwd, full).split(sep).join("/"));
+    }
+  };
+
+  await walk(cwd, 0);
+  return found.sort().slice(0, MENTION_LIMIT);
+}
+
+function filterOf(files: readonly string[], query: string | undefined): readonly string[] {
+  const needle = query?.toLowerCase();
+  if (needle === undefined) return files;
+  return files.filter((path) => path.toLowerCase().includes(needle));
+}
+
+function readingsOf(
+  app: Pick<WorkspacesDeps, "sources" | "log">,
+  cwd: string,
+  failed: ReadonlySet<string>,
+): Readings {
+  const sources: ReloadedSource[] = [];
+  const totals = emptyCounts();
+
+  for (const source of app.sources.list()) {
+    let listed: Candidates;
+    try {
+      listed = source.candidates({ cwd, model: COUNTING_DECLARATION });
+    } catch (cause) {
+      app.log.warn(
+        `Source "${source.id}" failed to report its candidates for "${cwd}": ${describe(cause)}; skipped`,
+      );
+      sources.push({ id: source.id, counts: emptyCounts(), failed: true });
+      continue;
+    }
+
+    const counts: Record<Dimension, number> = emptyCounts();
+    for (const candidate of listed) counts[candidate.dimension] += 1;
+    for (const dimension of DIMENSIONS) totals[dimension] += counts[dimension];
+
+    sources.push({ id: source.id, counts, failed: failed.has(source.id) });
+  }
+
+  return { sources, counts: totals };
+}
+
+function emptyCounts(): Record<Dimension, number> {
+  const counts = {} as Record<Dimension, number>;
+  for (const dimension of DIMENSIONS) counts[dimension] = 0;
+  return counts;
+}
+
+async function rereadStage(
+  stage: ReloadStage,
+  run: () => Promise<void>,
+  errors: { stage: ReloadStage; reason: string }[],
+  log: Log,
+): Promise<boolean> {
+  try {
+    await run();
+    return true;
+  } catch (cause) {
+    const reason = describe(cause);
+    log.warn(
+      `Reloading "${stage}" failed: ${reason}; this project keeps running on the previous one`,
+    );
+    errors.push({ stage, reason });
+    return false;
   }
 }

@@ -9,7 +9,6 @@ import type { Session } from "../../modules/session/Session.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, seedCatalog } from "../../../test/bed.js";
-import { reloadWorkspace } from "../../modules/workspace/reload.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { mcp } from "../mcp/index.js";
 import { skills } from "../skills/index.js";
@@ -163,7 +162,7 @@ describe("自动刷新的时机", () => {
     expect(toolNames(session)).not.toContain("late_off");
     expect(refreshed).toBe(0);
 
-    await reloadWorkspace(app, workspaceId);
+    await app.workspaces.reload(workspaceId);
     expect(toolNames(session)).toContain("late_off");
   }, 30_000);
 

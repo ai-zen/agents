@@ -8,7 +8,6 @@ import { App } from "../../app/App.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
-import { reloadWorkspace } from "./reload.js";
 
 const opened: { root: string }[] = [];
 
@@ -46,7 +45,7 @@ describe("workspace.reload 的回执：这一趟没刷到的那几个项目", ()
 
     await app.workspaces.open(two!.id);
 
-    const report = await reloadWorkspace(app, one!.id);
+    const report = await app.workspaces.reload(one!.id);
 
     expect(report.notRefreshed).toEqual([{ workspaceId: two!.id, cwd: two!.cwd, live: true }]);
   }, 30_000);
@@ -54,7 +53,7 @@ describe("workspace.reload 的回执：这一趟没刷到的那几个项目", ()
   it("只有一个项目：这一格是空数组（没有别的项目，不是没算出来）", async () => {
     const { app, projects } = await bed(["only"]);
 
-    const report = await reloadWorkspace(app, projects[0]!.id);
+    const report = await app.workspaces.reload(projects[0]!.id);
 
     expect(report.notRefreshed).toEqual([]);
   }, 30_000);

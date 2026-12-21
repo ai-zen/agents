@@ -1,7 +1,6 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { runOneShot } from "../../../modules/session/oneShot.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -17,7 +16,7 @@ export const oneShotRoutes = {
     )
     .output(z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }))
     .mutation(({ input, ctx }) =>
-      runOneShot(ctx.app, {
+      ctx.app.sessions.runOneShot({
         ...input,
         ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
       }),

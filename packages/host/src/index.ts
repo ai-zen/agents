@@ -22,7 +22,6 @@ import {
   systemClock,
   trpcServe,
   upgrades,
-  wsServe,
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
 
@@ -58,7 +57,6 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       ids: coreIds,
       log: stderrLog,
       fetch: globalFetch,
-      serve: wsServe(),
     });
 
     for (const plugin of PRODUCT_PLUGINS) app.use(plugin);

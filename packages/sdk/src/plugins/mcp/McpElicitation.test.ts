@@ -26,7 +26,6 @@ import { userTools } from "../user-tools/index.js";
 import { mcpFilePath } from "./discover.js";
 import { mcp, Mcp } from "./index.js";
 import { CallMcpTool } from "./mcpTools.js";
-import { runOneShot } from "../../modules/session/oneShot.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 
@@ -233,7 +232,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
       forms.push(event);
     });
 
-    const run = await runOneShot(app, { cwd, agentId: "default", content: "deploy it" });
+    const run = await app.sessions.runOneShot({ cwd, agentId: "default", content: "deploy it" });
 
     const tool = run.messages.find((message) => message.role === "tool");
     if (tool === undefined) throw new Error("这次运行没有工具结果：模型那句话没叫上 call_mcp_tool");

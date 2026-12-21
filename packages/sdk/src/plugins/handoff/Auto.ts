@@ -5,11 +5,24 @@ import { lastPromptTokens } from "../../modules/session/usage.js";
 import { describe } from "../../app/document.js";
 import { askThenHandoff, hasDeclinedHandoff } from "./Ask.js";
 import { handoffCellsOf } from "./cells.js";
-import { HANDOFF_FAILED_NOTICE_CODE, startDocument } from "./Document.js";
+import { HANDOFF_FAILED_NOTICE_CODE } from "./Document.js";
+import { Handoff } from "./Handoff.js";
 import { sessionIdOf } from "./Gate.js";
 import { thresholdsOf } from "./thresholds.js";
 
-export type AutoHandoffDeps = Pick<App, "sessions" | "store" | "definitions" | "notices" | "forms" | "paths" | "log" | "clock" | "ids" | "translator">;
+export type AutoHandoffDeps = Pick<
+  App,
+  | "sessions"
+  | "store"
+  | "definitions"
+  | "notices"
+  | "forms"
+  | "paths"
+  | "log"
+  | "clock"
+  | "ids"
+  | "translator"
+>;
 
 export interface AutoHandoffTarget {
   readonly sessionId: string;
@@ -23,7 +36,6 @@ export interface AutoHandoffHooks {
 export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
   return {
     onIdle: ({ agent }: LifecycleContext) => {
-
       const sessionId = sessionIdOf(agent);
       if (sessionId === undefined) return;
 
@@ -49,11 +61,13 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
         return undefined;
       }
 
-      void startDocument(app, {
-        sessionId,
-        mode: "self",
-        kind: "swap",
-      }).catch(failure(app, sessionId));
+      void Handoff.of(app)
+        .startDocument({
+          sessionId,
+          mode: "self",
+          kind: "swap",
+        })
+        .catch(failure(app, sessionId));
       return undefined;
     },
   };
@@ -69,7 +83,6 @@ function reportOnce(app: AutoHandoffDeps, sessionId: string, trip: Promise<void>
 
 function failure(app: AutoHandoffDeps, sessionId: string) {
   return (cause: unknown): void => {
-
     const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
     app.notices.push({
       level: "error",

@@ -12,7 +12,6 @@ import { DEFAULT_HANDOFF_LINE, handoff } from "../../plugins/handoff/index.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
-import { definitionToAdd } from "./edits.js";
 
 async function appWith(): Promise<{ app: App; agentsDir: string }> {
   const root = await mkdtemp(join(tmpdir(), "agents-definition-rows-"));
@@ -81,11 +80,11 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     };
 
     const bare = (await appWith()).app;
-    expect(definitionToAdd(bare, document).document.id).toBe("fresh");
+    expect(bare.definitions.toAdd(document).document.id).toBe("fresh");
 
     const withHandoff = (await appWith()).app;
     withHandoff.use(handoff);
-    expect(() => definitionToAdd(withHandoff, document)).toThrowError(
+    expect(() => withHandoff.definitions.toAdd(document)).toThrowError(
       /交接阈值必须是数字：tokenThresholds\.handoff/,
     );
 
@@ -93,13 +92,13 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     both.use(handoff);
     both.use(guard);
     expect(() =>
-      definitionToAdd(both, { ...document, tokenThresholds: { handoff: 1_000 } }),
+      both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000 } }),
     ).toThrowError(/防护阈值必须是数字：tokenThresholds\.guard/);
     expect(() =>
-      definitionToAdd(both, { ...document, tokenThresholds: { handoff: 2_000, guard: 1_000 } }),
+      both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 2_000, guard: 1_000 } }),
     ).toThrowError(/交接阈值必须低于防护阈值/);
     expect(
-      definitionToAdd(both, { ...document, tokenThresholds: { handoff: 1_000, guard: 2_000 } })
+      both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000, guard: 2_000 } })
         .document.id,
     ).toBe("fresh");
   });

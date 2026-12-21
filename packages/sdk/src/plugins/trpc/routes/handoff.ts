@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { sessionWireRowSchema } from "../../../modules/session/records.js";
-import { cancelDocument, startDocument } from "../../handoff/Document.js";
 import { Handoff } from "../../handoff/Handoff.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -20,7 +19,7 @@ export const handoffRoutes = {
     )
     .output(z.object({ sessionId: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await startDocument(ctx.app, {
+      await Handoff.of(ctx.app).startDocument({
         sessionId: input.sessionId,
         mode: input.mode,
         kind: input.kind,
@@ -32,7 +31,7 @@ export const handoffRoutes = {
     .output(z.object({ sessionId: z.string(), cancelled: z.boolean() }))
     .mutation(({ input, ctx }) => ({
       sessionId: input.sessionId,
-      cancelled: cancelDocument(ctx.app, input.sessionId),
+      cancelled: Handoff.of(ctx.app).cancelDocument(input.sessionId),
     })),
   "handoff.status": hostProcedure
     .input(z.object({ sessionId: z.string() }))

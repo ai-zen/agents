@@ -2,7 +2,6 @@ import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { assetBytesOf, uploadAsset } from "../../modules/asset/upload.js";
 import { HostError } from "../../app/errors.js";
 import { listModels } from "../../modules/models/catalog.js";
 import { AcpAgent } from "./agent.js";
@@ -134,8 +133,8 @@ function servicesOf(app: App): AcpServices {
     sessions: app.sessions,
     workspaces: app.workspaces,
     assets: {
-      upload: (input) => uploadAsset(app, input),
-      bytesOf: (assetId) => assetBytesOf(app, assetId),
+      upload: (input) => app.assets.upload(input),
+      bytesOf: (assetId) => app.assets.base64Of(assetId),
     },
     forms: app.forms,
     textModels: () => listModels(app),

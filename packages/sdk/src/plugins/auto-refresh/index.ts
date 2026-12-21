@@ -3,7 +3,7 @@ import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { reloadWorkspace, type WorkspaceReloadReport } from "../../modules/workspace/reload.js";
+import type { WorkspaceReloadReport } from "../../modules/workspace/reload.js";
 
 export const AUTO_REFRESH_CELL = "autoRefreshTools";
 
@@ -57,7 +57,7 @@ function createRefresher(app: App): Refresher {
         await running;
         return;
       }
-      const started = reloadWorkspace(app, workspaceId);
+      const started = app.workspaces.reload(workspaceId);
       inflight.set(workspaceId, started);
       try {
         await started;

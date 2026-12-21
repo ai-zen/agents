@@ -13,7 +13,8 @@ import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { builtinTools } from "../builtin-tools/index.js";
-import { HANDOFF_DOCUMENT_NOTICE_CODE, startDocument } from "./Document.js";
+import { HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
+import { Handoff } from "./Handoff.js";
 import { handoff } from "./index.js";
 
 function plain(content: AgentNS.MessageContent | undefined): string {
@@ -161,7 +162,12 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await app.sessions.wake(sessionId);
     const before = app.store.sessionMessages.listBySession(sessionId).length;
 
-    await startDocument(app, { sessionId, mode: "self", kind: "document", minHandoffBytes: 1 });
+    await Handoff.of(app).startDocument({
+      sessionId,
+      mode: "self",
+      kind: "document",
+      minHandoffBytes: 1,
+    });
 
     await until(() => app.sessions.isHandingOff(sessionId), "这个会话进交接态");
 

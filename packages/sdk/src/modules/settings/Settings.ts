@@ -3,10 +3,12 @@ import { resolve } from "node:path";
 import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
 import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
 
-import { describe, reportUnknownKeys } from "../../app/document.js";
+import type { App } from "../../app/App.js";
+import { asArray, asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { RecordUndo } from "../../app/scope.js";
 import { HostError } from "../../app/errors.js";
+import { listImageModels, listModels } from "../models/catalog.js";
 import { projectSettingsFile, settingsFileAt } from "./file.js";
 import {
   memberOf,
@@ -254,6 +256,17 @@ class Layer {
   }
 }
 
+interface SettingWrite {
+  readonly key: string;
+  readonly value: unknown;
+
+  readonly layer?: "user" | "workspace";
+
+  readonly workspaceId?: string;
+}
+
+export type SettingsRefs = Pick<App, "definitions" | "store" | "seed">;
+
 export interface SettingsWhere {
   readonly workspaceId?: string;
   readonly cwd?: string;
@@ -272,6 +285,7 @@ export class Settings extends SettingsReads {
     private readonly log: Log,
     private readonly record?: RecordUndo,
     private readonly cwdOf: (workspaceId: string) => string | undefined = () => undefined,
+    private readonly refs?: SettingsRefs,
   ) {
     super();
     this.user = new Layer(file, at, this.entries, log);
@@ -293,16 +307,107 @@ export class Settings extends SettingsReads {
   }
 
   rows(): readonly SettingRowWithLayer[] {
-    return this.rowsOf(undefined);
+    return this.rowsIn(undefined);
   }
 
   async load(): Promise<void> {
     await this.user.load();
   }
 
-  async write(key: string, value: unknown): Promise<void> {
-    this.check(key, value);
-    await this.user.store(key, value);
+  async viewOf(workspaceId?: string): Promise<Settings | SettingsScope> {
+    return workspaceId === undefined ? this : await this.forWorkspace(workspaceId);
+  }
+
+  async rowsOf(workspaceId?: string): Promise<SettingRowWithLayer[]> {
+    const view = await this.viewOf(workspaceId);
+    return [...view.rows()];
+  }
+
+  async write(key: string, value: unknown): Promise<void>;
+  async write(input: SettingWrite): Promise<SettingRowWithLayer[]>;
+  async write(
+    keyOrInput: string | SettingWrite,
+    value?: unknown,
+  ): Promise<void | SettingRowWithLayer[]> {
+    if (typeof keyOrInput === "string") {
+      this.check(keyOrInput, value);
+      await this.user.store(keyOrInput, value);
+      return;
+    }
+    return await this.writeSetting(keyOrInput);
+  }
+
+  private async writeSetting(input: SettingWrite): Promise<SettingRowWithLayer[]> {
+    const { key, value, layer, workspaceId } = input;
+    if (layer === "workspace") {
+      if (workspaceId === undefined) {
+        throw new HostError(
+          "invalid-params",
+          "input-invalid",
+          "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`",
+          { entity: "setting", settingKey: key, field: "workspaceId" },
+        );
+      }
+      const scope = await this.forWorkspace(workspaceId);
+      await this.writeInto(scope, key, value);
+      return [...scope.rows()];
+    }
+
+    const view = await this.viewOf(workspaceId);
+    await this.writeInto(this, key, value);
+    return [...view.rows()];
+  }
+
+  private async writeInto(
+    target: Settings | SettingsScope,
+    key: string,
+    value: unknown,
+  ): Promise<void> {
+    if (value === null) {
+      await target.reset(key);
+      return;
+    }
+    this.assertReference(key, value);
+    await target.write(key, value);
+  }
+
+  private assertReference(key: string, value: unknown): void {
+    if (typeof value !== "string") return;
+
+    const refs = this.refs;
+    if (refs === undefined) {
+      throw new Error("设置引用校验需要 App 的 definitions/store/seed：该 Settings 未经 App 装配");
+    }
+
+    if (key === "defaultAgent") {
+      if (refs.definitions.list().some((definition) => definition.id === value)) return;
+      throw new HostError(
+        "invalid-params",
+        "default-agent-missing",
+        `数据根上没有助手定义「${value}」（agents/${value}.json）`,
+        { entity: "agentDefinition", agentDefinitionId: value },
+      );
+    }
+
+    if (key === "defaultImageModel") {
+      if (hasId(listImageModels(refs), value)) return;
+      throw new HostError(
+        "invalid-params",
+        "default-image-model-missing",
+        `配置中没有 id 为「${value}」的图片模型`,
+        { entity: "imageModel", imageModelId: value },
+      );
+    }
+
+    if (key === "defaultModel" || key === "defaultMigrationModel" || key === "namingModel") {
+      if (hasId(listModels(refs), value)) return;
+      throw new HostError(
+        "invalid-params",
+        "default-model-missing",
+        `配置中没有 id 为「${value}」的模型`,
+        { entity: "model", modelId: value },
+      );
+    }
   }
 
   async reset(key: string): Promise<void> {
@@ -352,7 +457,7 @@ export class Settings extends SettingsReads {
     return entry.default;
   }
 
-  rowsOf(project: Layer | undefined): readonly SettingRowWithLayer[] {
+  rowsIn(project: Layer | undefined): readonly SettingRowWithLayer[] {
     return [...this.entries.values()].map((entry) => ({
       key: entry.key,
       type: entry.type,
@@ -424,7 +529,7 @@ export class SettingsScope extends SettingsReads {
   }
 
   rows(): readonly SettingRowWithLayer[] {
-    return this.settings.rowsOf(this.layer);
+    return this.settings.rowsIn(this.layer);
   }
 
   async write(key: string, value: unknown): Promise<void> {
@@ -489,4 +594,8 @@ function shown(value: unknown): string {
 
 function idOf(value: string | null): string | null {
   return value === null || value === "" ? null : value;
+}
+
+function hasId(value: unknown, id: string): boolean {
+  return asArray(value).some((row) => textOf(asRecord(row).id) === id);
 }

@@ -13,7 +13,6 @@ import type { Listening } from "../plugins/trpc/listen.js";
 import { listen } from "../plugins/trpc/listen.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
 import { MemoryStore } from "../store/MemoryStore.js";
-import { wsServe } from "../server/ws.js";
 import { HostError } from "../app/errors.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
 import { connectHostApi } from "./connectHostApi.js";
@@ -67,7 +66,6 @@ async function startHost(): Promise<{ listening: Listening; dir: string; token: 
   const listening = await listen({
     app: {
       routes: [probe],
-      serve: wsServe(),
       credentials,
       log: { warn: () => undefined, error: () => undefined },
     } as unknown as App,

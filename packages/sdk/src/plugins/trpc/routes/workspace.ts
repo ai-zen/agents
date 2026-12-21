@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 import { dimensionSchema } from "../../../modules/definition/Permissions.js";
-import { mentionFileList } from "../../../modules/workspace/mentions.js";
 import { workspaceRowSchema } from "../../../modules/workspace/records.js";
-import { REREAD_STAGES, reloadWorkspace } from "../../../modules/workspace/reload.js";
+import { REREAD_STAGES } from "../../../modules/workspace/reload.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());
@@ -68,12 +67,12 @@ export const workspaceRoutes = {
         files: z.array(z.string()),
       }),
     )
-    .query(({ input, ctx }) => mentionFileList(ctx.app, input.workspaceId, input.query)),
+    .query(({ input, ctx }) => ctx.app.workspaces.mentionFileList(input.workspaceId, input.query)),
   "workspace.reload": hostProcedure
     .input(z.object({ workspaceId: z.string().min(1) }))
     .output(workspaceReloadOutput)
     .mutation(async ({ input, ctx }) => {
-      const report = await reloadWorkspace(ctx.app, input.workspaceId);
+      const report = await ctx.app.workspaces.reload(input.workspaceId);
       return {
         ...report,
         errors: [...report.errors],

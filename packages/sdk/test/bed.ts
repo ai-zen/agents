@@ -15,7 +15,6 @@ import { userTools } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
 import { pathsFor } from "../src/app/paths.js";
-import { wsServe } from "../src/server/ws.js";
 import type { FactoryDocuments } from "../src/app/seed.js";
 import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
 import { MemoryStore } from "../src/store/MemoryStore.js";
@@ -115,8 +114,6 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
     blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
-
-    serve: wsServe(),
   });
 
   for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {

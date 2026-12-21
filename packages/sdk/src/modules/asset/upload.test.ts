@@ -9,7 +9,6 @@ import type { Fetch } from "../../app/ports.js";
 import { GenerateImageTool } from "../../plugins/builtin-tools/GenerateImageTool.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
-import { uploadAsset } from "./upload.js";
 import {
   pathsUnder,
   tempDir,
@@ -306,7 +305,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
   it("不给 `sessionId`：`asset.upload` 不传、不记，素材照样落地", async () => {
     const { app, sent } = await testbed();
-    const uploaded = await uploadAsset(app, {
+    const uploaded = await app.assets.upload({
       base64: PNG.toString("base64"),
       mime: "image/png",
       name: "pasted.png",
@@ -329,7 +328,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       modelId: "m-a",
     });
 
-    const first = await uploadAsset(app, {
+    const first = await app.assets.upload({
       base64: PNG.toString("base64"),
       mime: "image/png",
       name: "pasted.png",
@@ -343,7 +342,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     expect(uploadsTo(sent, "http://plain.test/v1")).toEqual([]);
 
     await app.sessions.wake(row.id);
-    const second = await uploadAsset(app, {
+    const second = await app.assets.upload({
       base64: PNG2.toString("base64"),
       mime: "image/png",
       name: "pasted-2.png",
@@ -356,7 +355,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
   it("`sessionId` 认不出来：照旧落地，不传、不记", async () => {
     const { app, sent } = await testbed();
-    const uploaded = await uploadAsset(app, {
+    const uploaded = await app.assets.upload({
       base64: PNG.toString("base64"),
       mime: "image/png",
       name: "pasted.png",

@@ -4,12 +4,35 @@ import { createHash } from "node:crypto";
 import { type AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import type { ConfigEndpoint } from "../config/Config.js";
+import { HostError } from "../../app/errors.js";
+import { type ConfigEndpoint, endpointOf } from "../config/Config.js";
+import { resolveModel } from "../models/resolveModel.js";
 import { blocksOf } from "../session/updates.js";
 import { uploadFile } from "./filesApi.js";
+import { base64ByteLength, MAX_ASSET_BYTES } from "./limits.js";
 import { type AssetRow } from "./records.js";
 
-export type AssetDeps = Pick<App, "store" | "blobs" | "sessions" | "clock" | "ids" | "log" | "fetch">;
+export type AssetDeps = Pick<
+  App,
+  | "store"
+  | "blobs"
+  | "sessions"
+  | "clock"
+  | "ids"
+  | "log"
+  | "fetch"
+  | "config"
+  | "settings"
+  | "definitions"
+  | "assets"
+>;
+
+export interface UploadAssetInput {
+  readonly name?: string | null;
+  readonly mime: string;
+  readonly base64: string;
+  readonly sessionId?: string;
+}
 
 export interface NewAsset {
   readonly mime: string;
@@ -26,6 +49,76 @@ export class Assets {
 
   constructor(private readonly app: AssetDeps) {}
 
+  async upload(input: UploadAssetInput): Promise<AssetRow> {
+    const { base64, mime, name, sessionId } = input;
+    const bytes = base64ByteLength(base64);
+    if (bytes > MAX_ASSET_BYTES) {
+      throw new HostError(
+        "invalid-params",
+        "asset-too-large",
+        `单张图片最大 ${MAX_ASSET_BYTES} 字节（4MB），当前图片为 ${bytes} 字节；超出上限将直接报错，不会截断`,
+        { max: MAX_ASSET_BYTES, bytes },
+      );
+    }
+    const endpoint = sessionId === undefined ? undefined : await this.endpointOfSession(sessionId);
+
+    return await this.put(Buffer.from(base64, "base64"), {
+      mime,
+
+      ...(name === undefined || name === null ? {} : { name }),
+      ...(endpoint === undefined ? {} : { endpoint }),
+
+      ...(sessionId === undefined ? {} : { providerSessionId: sessionId }),
+    });
+  }
+
+  private async endpointOfSession(sessionId: string): Promise<ConfigEndpoint | undefined> {
+    const live = this.app.sessions.get(sessionId);
+    if (live !== undefined) {
+      const session = await this.app.sessions.liveIfAssembled(sessionId, live);
+      return endpointOf(this.app.config, session?.agent.model.endpointId);
+    }
+    const row = this.app.sessions.row(sessionId);
+    if (row === undefined) return undefined;
+    try {
+      const resolved = resolveModel(this.app, {
+        sessionModelId: row.modelId,
+        sessionThinkingLevel: row.thinkingLevel,
+        agentId: row.agentId,
+
+        settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
+      });
+      return endpointOf(this.app.config, resolved.model.endpointId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  base64Of(assetId: string): { mime: string; base64: string } {
+    const row = this.get(assetId);
+    if (row === undefined) {
+      throw new HostError(
+        "not-found",
+        "asset-missing",
+        `无法读取素材「${assetId}」：存储中没有该记录`,
+        {
+          entity: "asset",
+          assetId,
+        },
+      );
+    }
+    const bytes = this.bytesOf(assetId);
+    if (bytes === undefined) {
+      throw new HostError(
+        "not-found",
+        "asset-bytes-missing",
+        `无法读取素材「${assetId}」：记录存在，但字节内容缺失`,
+        { entity: "asset", assetId, sha256: row.sha256 },
+      );
+    }
+    return { mime: row.mime, base64: Buffer.from(bytes).toString("base64") };
+  }
+
   async put(bytes: Uint8Array, options: NewAsset): Promise<AssetRow> {
     const row = this.storeBytes(bytes, options);
     await this.uploadOne(row, bytes, options);
@@ -36,7 +129,6 @@ export class Assets {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const known = this.rows().find((row) => row.sha256 === sha256);
     if (known !== undefined) {
-
       this.bytes.set(known.id, bytes);
       return known;
     }
@@ -181,7 +273,6 @@ function probeImageSize(bytes: Uint8Array): { width: number; height: number } | 
     if (first.width === undefined || first.height === undefined) return undefined;
     return { width: first.width, height: first.height };
   } catch {
-
     return undefined;
   }
 }

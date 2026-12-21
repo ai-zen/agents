@@ -13,7 +13,6 @@ import { MemoryStore } from "../../store/MemoryStore.js";
 import { SqliteStore } from "../../store/SqliteStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import type { Source } from "../workspace/Sources.js";
-import { reloadWorkspace } from "../workspace/reload.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
 import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "./tools.js";
 
@@ -264,7 +263,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     const frozen = toolsRecordOf(library);
 
     library = [tool("alpha", "alpha now takes a path"), tool("beta"), tool("gamma")];
-    await reloadWorkspace(app, workspaceId);
+    await app.workspaces.reload(workspaceId);
 
     expect(live.agent.tools.map((one) => one.name)).toEqual(["alpha", "beta", "gamma"]);
     expect(live.agent.sentTools).toEqual(frozen);
@@ -364,7 +363,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     const rowsBefore = rowsOf(app, id);
     const recordBefore = app.store.sessionTools.get(id);
 
-    await reloadWorkspace(app, workspaceId);
+    await app.workspaces.reload(workspaceId);
     expect(rowsOf(app, id).map((row) => row.id)).toEqual(rowsBefore.map((row) => row.id));
     expect(live.agent.messages.map((message) => message.id)).toEqual(
       rowsBefore.map((row) => row.id),
@@ -412,7 +411,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     await ask(live, "第一句");
 
     library = [tool("alpha")];
-    await reloadWorkspace(app, workspaceId);
+    await app.workspaces.reload(workspaceId);
     expect(live.agent.tools.map((one) => one.name)).toEqual(["alpha"]);
     expect(live.agent.sentTools.map((one) => one.name)).toEqual(["alpha", "beta"]);
     expect(payloadOf(notesIn(app, id).at(-1)?.content as string | undefined)).toEqual({
@@ -438,7 +437,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     await ask(live, "第一句");
 
     library = [tool("alpha"), tool("beta")];
-    await reloadWorkspace(app, workspaceId);
+    await app.workspaces.reload(workspaceId);
 
     expect(labelOf(rowsOf(app, id).at(-1)?.source)).toBe(TOOLS_CHANGED_SOURCE_LABEL);
 

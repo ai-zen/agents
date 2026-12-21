@@ -6,7 +6,6 @@ import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type AppDeps, type Paths } from "../../app/App.js";
-import { updateDefinition } from "../definition/writes.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
@@ -199,7 +198,7 @@ describe("头部那几条提示词跟着历史走", () => {
     expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
     expect(fixture.requests[0]?.[0]).toEqual({ role: "system", content: PROMPT_V1 });
 
-    const updated = await updateDefinition(app, "default", {
+    const updated = await app.definitions.update("default", {
       messages: [{ role: "system", content: PROMPT_V2 }],
     });
     expect(JSON.stringify(updated.messages)).toContain(PROMPT_V2);
@@ -270,7 +269,7 @@ describe("头部那几条提示词跟着历史走", () => {
     const first = newSession();
     expect(textOf(headOf(app, first)[0])).toBe(PROMPT_V1);
 
-    await updateDefinition(app, "default", { messages: [{ role: "system", content: PROMPT_V2 }] });
+    await app.definitions.update("default", { messages: [{ role: "system", content: PROMPT_V2 }] });
     const second = newSession();
     expect(textOf(headOf(app, second)[0])).toBe(PROMPT_V2);
 

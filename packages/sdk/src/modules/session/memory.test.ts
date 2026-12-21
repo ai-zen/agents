@@ -14,7 +14,6 @@ import type { MessageRow } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed } from "../../../test/bed.js";
 import { builtinTools } from "../../plugins/builtin-tools/index.js";
 import { commitSwap } from "../../plugins/handoff/Swap.js";
-import { runOneShot } from "./oneShot.js";
 
 const REPLY = "假答复";
 
@@ -303,7 +302,7 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     const childLive = await app.sessions.wake(child.id);
     expect(childLive.agent.messages.map((message) => message.role)).toEqual(["system"]);
 
-    const once = await runOneShot(app, { cwd, agentId: "default", content: "说一句" });
+    const once = await app.sessions.runOneShot({ cwd, agentId: "default", content: "说一句" });
     expect(JSON.stringify(once.messages)).not.toContain(paths.memoryFile);
   }, 30_000);
 

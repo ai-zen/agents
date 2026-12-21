@@ -1,11 +1,28 @@
 import type { App } from "../../app/App.js";
 import { forgetHandoffAsk } from "./Ask.js";
 import { extWithHandoff, handoffCellsOf, type ExtBag, type HandoffCells } from "./cells.js";
+import {
+  cancelDocument as cancelHandoffDocument,
+  startDocument as startHandoffDocument,
+  type HandoffKind,
+  type HandoffMode,
+} from "./Document.js";
 import type { HandoffGates, SelfHandoffWatch } from "./Gate.js";
 import { HandoffGate } from "./Gate.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/records.js";
 
-export type HandoffDeps = Pick<App, "sessions" | "rows">;
+export type HandoffDeps = Pick<
+  App,
+  "sessions" | "rows" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator"
+>;
+
+export interface HandoffStart {
+  readonly sessionId: string;
+  readonly mode?: HandoffMode;
+  readonly kind?: HandoffKind;
+  readonly now?: () => Date;
+  readonly minHandoffBytes?: number;
+}
 
 export class Handoff implements HandoffGates {
   private readonly gates = new Map<string, HandoffGate>();
@@ -18,6 +35,16 @@ export class Handoff implements HandoffGates {
 
   withCells(ext: Record<string, unknown>, changes: Partial<HandoffCells>): Record<string, unknown> {
     return extWithHandoff(ext, changes);
+  }
+
+  async startDocument(
+    input: HandoffStart,
+  ): Promise<{ sessionId: string; mode: HandoffMode; kind: HandoffKind }> {
+    return await startHandoffDocument(this.app, input);
+  }
+
+  cancelDocument(sessionId: string): boolean {
+    return cancelHandoffDocument(this.app, sessionId);
   }
 
   updateAutoHandoff(sessionId: string, autoHandoff: boolean): SessionWireRow {

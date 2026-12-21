@@ -2,6 +2,7 @@ import type { WebSocket } from "ws";
 
 import type { App } from "../../app/App.js";
 import { writeHostFile } from "../../server/HostFile.js";
+import { wsServe } from "../../server/ws.js";
 import { createHostApiRouter, hostRoutesOf, type HostApiRouter } from "./router.js";
 import type { ConnectionContext } from "./t.js";
 
@@ -34,13 +35,7 @@ export async function listen(options: ListenOptions): Promise<Listening> {
 
   const router = createHostApiRouter(hostRoutesOf(app));
 
-  const serve = app.serve;
-  if (serve === undefined) {
-    throw new Error(
-      "无法启动服务：根上缺少 serve 字段（`AppDeps.serve`）。请由装配方提供 ws 实现（`wsServe()`），或自行实现",
-    );
-  }
-  const serving = await serve.listen({
+  const serving = await wsServe().listen({
     host,
     port,
     router,

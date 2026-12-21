@@ -1,5 +1,5 @@
 import type { AssetRow } from "../../modules/asset/records.js";
-import type { UploadAssetInput } from "../../modules/asset/upload.js";
+import type { UploadAssetInput } from "../../modules/asset/Assets.js";
 import type { Forms } from "../../modules/form/registry.js";
 import type { Sessions } from "../../modules/session/Sessions.js";
 import type { Workspaces } from "../../modules/workspace/Workspaces.js";

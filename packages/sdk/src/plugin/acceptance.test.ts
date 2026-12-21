@@ -10,7 +10,6 @@ import { trpcServe } from "../plugins/trpc/index.js";
 import { listen, type Listening } from "../plugins/trpc/listen.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
-import { wsServe } from "../server/ws.js";
 import { MemoryBlobs } from "../store/MemoryBlobs.js";
 import { MemoryStore } from "../store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../test/bed.js";
@@ -59,7 +58,6 @@ async function boot(
     blobs: new MemoryBlobs(),
     paths,
     seed: { ...seed, config: { ...seed.config, language: options.language ?? "zh" } },
-    serve: wsServe(),
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
   });
   app.use(autoRefresh);

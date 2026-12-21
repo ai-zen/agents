@@ -1,14 +1,13 @@
 import { z } from "zod";
 
 import { assetRowSchema } from "../../../modules/asset/records.js";
-import { assetBytesOf, uploadAsset } from "../../../modules/asset/upload.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const assetRoutes = {
   "asset.get": hostProcedure
     .input(z.object({ assetId: z.string() }))
     .output(z.object({ mime: z.string(), base64: z.string() }))
-    .query(({ input, ctx }) => assetBytesOf(ctx.app, input.assetId)),
+    .query(({ input, ctx }) => ctx.app.assets.base64Of(input.assetId)),
   "asset.upload": hostProcedure
     .input(
       z.object({
@@ -20,7 +19,7 @@ export const assetRoutes = {
     )
     .output(z.object({ asset: assetRowSchema }))
     .mutation(async ({ input, ctx }) => ({
-      asset: await uploadAsset(ctx.app, {
+      asset: await ctx.app.assets.upload({
         base64: input.base64,
         mime: input.mime,
         name: input.name,

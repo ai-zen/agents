@@ -10,7 +10,7 @@ export { coreIds, globalFetch, stderrLog, systemClock } from "./app/ports.js";
 export type { Clock, Fetch, Ids, Log } from "./app/ports.js";
 
 export { wsServe } from "./server/ws.js";
-export type { Serve, ServeListen, Serving } from "./app/serve.js";
+export type { Serve, ServeListen, Serving } from "./server/ws.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type {
   ConfigEndpoint,
@@ -47,8 +47,6 @@ export type {
 } from "./modules/settings/Settings.js";
 export { projectSettingsFile, settingsFileAt } from "./modules/settings/file.js";
 export { settingsRoutes } from "./plugins/trpc/routes/settings.js";
-export { settingsRowsOf, settingsViewOf, writeSetting } from "./modules/settings/writes.js";
-export type { SettingWrite, SettingsWriteDeps } from "./modules/settings/writes.js";
 
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
@@ -71,32 +69,6 @@ export type { AutoHandoffDeps, AutoHandoffTarget } from "./plugins/handoff/Auto.
 
 export { HandoffGate } from "./plugins/handoff/Gate.js";
 export type { SelfHandoffOutcome, SelfHandoffWatch } from "./plugins/handoff/Gate.js";
-export {
-  cancelDocument,
-  createHandoffFileName,
-  createHandoffInstruction,
-  HANDOFF_CANCELLED_NOTICE_CODE,
-  HandoffCancelledError,
-  HANDOFF_DOCUMENT_NOTICE_CODE,
-  HANDOFF_FAILED_NOTICE_CODE,
-  HandoffGoneError,
-  HandoffNotWrittenError,
-  handoffDir,
-  handoffPlan,
-  isCancelled,
-  isHandoffEntry,
-  MIN_HANDOFF_BYTES,
-  serializeMessages,
-  startDocument,
-  writeDocument,
-} from "./plugins/handoff/Document.js";
-export type {
-  DocumentDeps,
-  DocumentOutcome,
-  DocumentRequest,
-  HandoffKind,
-  HandoffMode,
-} from "./plugins/handoff/Document.js";
 export { handoffRoutes } from "./plugins/trpc/routes/handoff.js";
 
 export {
@@ -312,8 +284,6 @@ export type { RowChange } from "./modules/session/Sessions.js";
 export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./modules/session/tools.js";
 export type { SessionTools, ToolsDiff } from "./modules/session/tools.js";
 
-export { runOneShot } from "./modules/session/oneShot.js";
-export type { OneShotRequest } from "./modules/session/oneShot.js";
 export { MemoryBlobs } from "./store/MemoryBlobs.js";
 export { FileBlobs } from "./store/FileBlobs.js";
 export { HostError, internalError } from "./app/errors.js";
@@ -368,13 +338,11 @@ export type { Candidate, Candidates, Source } from "./modules/workspace/Sources.
 export { Sources } from "./modules/workspace/Sources.js";
 export { Workspace } from "./modules/workspace/Workspace.js";
 export { Workspaces } from "./modules/workspace/Workspaces.js";
-export { reloadWorkspace } from "./modules/workspace/reload.js";
 export type {
   NotRefreshedWorkspace,
   ReloadCounts,
   ReloadedSource,
   ReloadStage,
-  WorkspaceReloadDeps,
   WorkspaceReloadReport,
 } from "./modules/workspace/reload.js";
 export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./modules/session/updates.js";

@@ -37,7 +37,6 @@ import {
   type Ids,
   type Log,
 } from "./ports.js";
-import type { Serve } from "./serve.js";
 
 export interface Paths {
   readonly dataRoot: string;
@@ -88,8 +87,6 @@ export interface AppDeps {
 
   readonly fetch?: Fetch;
 
-  readonly serve?: Serve;
-
   readonly versions?: Versions;
 
   readonly launcher?: boolean;
@@ -124,8 +121,6 @@ export class App {
   readonly log: Log;
 
   readonly fetch: Fetch;
-
-  readonly serve: Serve | undefined;
 
   readonly versions: Versions;
 
@@ -190,7 +185,6 @@ export class App {
     this.ids = deps.ids ?? coreIds;
     this.log = deps.log ?? stderrLog;
     this.fetch = deps.fetch ?? globalFetch;
-    this.serve = deps.serve;
     this.versions = deps.versions ?? UNKNOWN_VERSIONS;
     this.launcher = deps.launcher ?? false;
     this.events = new Events(this.log, (undo) => this.record(undo));
@@ -202,6 +196,7 @@ export class App {
       (undo) => this.record(undo),
 
       (workspaceId) => this.workspaces.row(workspaceId)?.cwd,
+      this,
     );
     registerCoreSettings(this.settings, this.seed.config);
 
@@ -211,7 +206,7 @@ export class App {
 
     this.imageModels = new Images(this.config, this.settings);
 
-    this.definitions = new Definitions({ paths: this.paths, log: this.log, rows: this.rows });
+    this.definitions = new Definitions(this);
     this.assets = new Assets(this);
 
     this.credentials = new Credentials(this);

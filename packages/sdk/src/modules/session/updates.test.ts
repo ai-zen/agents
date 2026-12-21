@@ -11,7 +11,6 @@ import { Credentials } from "../credential/Credentials.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { listen, type Listening } from "../../plugins/trpc/listen.js";
-import { wsServe } from "../../server/ws.js";
 import { connectHostApi, type ConnectedHostApi } from "../../server-client/connectHostApi.js";
 import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
@@ -126,9 +125,6 @@ async function hostWithSession(): Promise<{
     },
     paths,
     seed: testSeed(),
-
-    serve: wsServe(),
-
     log: { warn: () => undefined, error: () => undefined },
   });
   seedCatalog(app, HOLD_CONFIG);

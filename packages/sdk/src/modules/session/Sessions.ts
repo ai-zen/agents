@@ -1,11 +1,15 @@
-import { AgentError, AgentNS, Message } from "@ai-zen/agents-core";
+import { resolve } from "node:path";
+
+import { Agent, AgentError, AgentNS, Message } from "@ai-zen/agents-core";
 import type { Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { RowCells, RowCreationFacts } from "../../app/Rows.js";
 import { assetTransportHooks } from "../asset/transport.js";
+import type { AgentDefinitionRead } from "../definition/Definitions.js";
 import { DENY_ALL } from "../definition/Permissions.js";
 import { emitFact } from "../../app/events.js";
+import { hardLineOf } from "../../plugins/guard/hardLine.js";
 import { hoistsSystemMessages } from "../models/EndpointModel.js";
 import {
   paramsOf,
@@ -16,7 +20,7 @@ import {
 } from "../models/resolveModel.js";
 import { describe, textOf } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
-import type { AssemblyRequest, Rejection } from "../workspace/Assembly.js";
+import { assemble, type AssemblyRequest, type Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
 import { memoryMessage } from "./memory.js";
@@ -67,6 +71,9 @@ export type SessionsDeps = Pick<
   | "rows"
   | "events"
   | "paths"
+  | "sources"
+  | "translator"
+  | "has"
 >;
 
 export interface SessionGates {
@@ -121,6 +128,14 @@ function seededExt(
     ext[claim.key] = { ...fromClaim, ...(seed[claim.key] ?? {}) };
   }
   return ext;
+}
+
+interface OneShotRequest {
+  readonly cwd: string;
+  readonly agentId: string;
+  readonly content: AgentNS.MessageContent;
+  readonly messageId?: string;
+  readonly signal?: AbortSignal;
 }
 
 export interface Rewound {
@@ -1313,6 +1328,73 @@ export class Sessions {
     return await retitle(this.titleTarget, id);
   }
 
+  async runOneShot(request: OneShotRequest): Promise<{ messages: AgentNS.Message[] }> {
+    const cwd = resolve(request.cwd);
+
+    const read = readOrThrow(request.agentId, await this.app.definitions.refresh(request.agentId));
+    const definition = read.definition;
+
+    const settings = await this.app.settings.forCwd(cwd);
+    const resolved = resolveModel(this.app, { agentId: request.agentId, settings });
+
+    await this.discoverSources(cwd);
+    const assembly = assemble(this.app, {
+      cwd,
+      model: resolved.model.declaration,
+
+      permissions: definition.permissions,
+      shape: "one-shot",
+    });
+
+    const strategies = settings.interruptStrategies();
+    const agent = new Agent({
+      model: resolved.model,
+      params: resolved.params,
+
+      messages: read.messages,
+
+      tools: [...assembly.tools],
+      lifetime: "one-shot",
+
+      cwd,
+
+      abortedMessageStrategy: strategies.message,
+      abortedToolRoundStrategy: strategies.toolRound,
+      abortedToolRoundReason: strategies.toolRoundReason,
+    });
+
+    const guardLine = definition.guardThreshold;
+    if (guardLine !== undefined) {
+      agent.use(hardLineOf(guardLine, this.app.translator.at({ cwd })));
+    }
+    agent.use(assetTransportHooks(this.app));
+
+    const messages = await agent.runOnce(
+      {
+        content: request.content,
+
+        priority: "high",
+        source: { kind: "user" },
+        ...(request.messageId === undefined ? {} : { messageId: request.messageId }),
+      },
+      request.signal === undefined ? undefined : { signal: request.signal },
+    );
+
+    return { messages };
+  }
+
+  private async discoverSources(cwd: string): Promise<void> {
+    for (const source of this.app.sources.list()) {
+      try {
+        await source.discover(cwd);
+      } catch (cause) {
+        this.app.log.warn(
+          `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`,
+        );
+      }
+    }
+  }
+
   async viewOf(id: string): Promise<SessionView> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
@@ -1545,4 +1627,16 @@ function refusalOf(cause: unknown): PeerSessionSendRejectReason | undefined {
   if (cause.code === "input_paused") return "paused";
   if (cause.code === "closed") return "dead";
   return undefined;
+}
+
+function readOrThrow(agentId: string, read: AgentDefinitionRead | undefined): AgentDefinitionRead {
+  if (read === undefined) {
+    throw new HostError(
+      "not-found",
+      "agent-missing",
+      `无法启动一次性会话：数据根上没有 id 为「${agentId}」的助手定义`,
+      { entity: "agent", agentId },
+    );
+  }
+  return read;
 }

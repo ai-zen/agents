@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { settingsRowsOf, writeSetting } from "../../../modules/settings/writes.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 const settingRowSchema = z.object({
@@ -22,7 +21,7 @@ export const settingsRoutes = {
     .input(z.object({ workspaceId: z.string().optional() }).optional())
     .output(settingsResult)
     .query(async ({ input, ctx }) => ({
-      settings: await settingsRowsOf(ctx.app, input?.workspaceId),
+      settings: await ctx.app.settings.rowsOf(input?.workspaceId),
     })),
   "settings.set": hostProcedure
     .input(
@@ -35,7 +34,7 @@ export const settingsRoutes = {
     )
     .output(settingsResult)
     .mutation(async ({ input, ctx }) => ({
-      settings: await writeSetting(ctx.app, {
+      settings: await ctx.app.settings.write({
         key: input.key,
         value: input.value,
         layer: input.layer,
