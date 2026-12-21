@@ -11,6 +11,15 @@ export type { Clock, Fetch, Ids, Log } from "./app/ports.js";
 
 export { wsServe } from "./server/ws.js";
 export type { Serve, ServeListen, Serving } from "./server/ws.js";
+export { listen } from "./plugins/trpc/listen.js";
+export type { Listening, ListenOptions } from "./plugins/trpc/listen.js";
+export {
+  clearHostFile,
+  isProcessAlive,
+  readHostFile,
+  writeHostFile,
+  type HostFileInfo,
+} from "./server/HostFile.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
 export type {
   ConfigEndpoint,

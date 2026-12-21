@@ -2,15 +2,13 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { pathsFor } from "@ai-zen/agents-sdk";
-import { isProcessAlive, readHostFile } from "@ai-zen/agents-sdk/server";
+import { isProcessAlive, pathsFor, readHostFile } from "@ai-zen/agents-sdk";
 
 const ARRIVAL_TIMEOUT_MS = 20_000;
 
 const ARRIVAL_STEP_MS = 25;
 
 export interface RunningApp {
-
   readonly url: string;
   readonly pid: number;
 
@@ -18,7 +16,6 @@ export interface RunningApp {
 }
 
 export interface EnsuredApp extends RunningApp {
-
   readonly started: boolean;
 }
 
@@ -54,7 +51,6 @@ export async function ensureApp(dataRoot: string, flags: readonly string[]): Pro
       stdio: ["ignore", sink, sink],
     });
   } finally {
-
     closeSync(sink);
   }
   let exited: number | null | undefined;

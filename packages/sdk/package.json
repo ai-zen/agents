@@ -14,10 +14,6 @@
       "types": "./dist/server-client/index.d.ts",
       "default": "./dist/server-client/index.js"
     },
-    "./server": {
-      "types": "./dist/server/index.d.ts",
-      "default": "./dist/server/index.js"
-    },
     "./package.json": "./package.json"
   },
   "repository": {

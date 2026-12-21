@@ -22,6 +22,7 @@ export type AutoHandoffDeps = Pick<
   | "clock"
   | "ids"
   | "translator"
+  | "module"
 >;
 
 export interface AutoHandoffTarget {

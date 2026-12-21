@@ -17,6 +17,7 @@ export type AskDeps = Pick<
   | "clock"
   | "ids"
   | "translator"
+  | "module"
 >;
 
 export interface AskTarget {

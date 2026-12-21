@@ -175,7 +175,7 @@ export class HandoffCancelledError extends Error {
 
 export type DocumentDeps = Pick<
   App,
-  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator"
+  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator" | "module"
 >;
 
 export interface DocumentRequest {

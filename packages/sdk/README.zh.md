@@ -26,10 +26,10 @@ import {
   FileBlobs,
   SqliteStore,
   builtinTools,
+  listen,
   pathsFor,
   skills,
 } from "@ai-zen/agents-sdk";
-import { listen } from "@ai-zen/agents-sdk/server";
 import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
 const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
@@ -159,7 +159,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`listen({ app, host, port })`（从 `@ai-zen/agents-sdk/server` 导出）用 `builtinRoutes` 与 `app.routes` 拼出路由器，经 `wsServe()` 监听；`trpcServe` 在 `app.start()` 里做同样的事。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
+`listen({ app, host, port })`（从 `@ai-zen/agents-sdk` 导出）用 `builtinRoutes` 与 `app.routes` 拼出路由器，经 `wsServe()` 监听；`trpcServe` 在 `app.start()` 里做同样的事。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
 
 ## 数据与配置
 

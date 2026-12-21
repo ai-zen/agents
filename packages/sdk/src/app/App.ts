@@ -28,6 +28,7 @@ import { Rows } from "./Rows.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
 import { Models } from "../modules/models/Models.js";
+import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
 import type { HostRoutes } from "../plugins/trpc/t.js";
 import { factoryDocuments } from "../factory/index.js";
 import { SDK_VERSION } from "./version.js";
@@ -137,6 +138,10 @@ export class App {
   private readonly imageModels: Images;
   get images(): Images | undefined {
     return this.config.imageModels.length > 0 ? this.imageModels : undefined;
+  }
+
+  get trpc(): TrpcServe | undefined {
+    return this.module<TrpcServe>("trpc");
   }
 
   readonly notices: Notices;
@@ -304,8 +309,12 @@ export class App {
   }
 
   has(name: string): boolean {
-    const value = (this as unknown as Record<string, unknown>)[name];
-    return value !== undefined && typeof value !== "function";
+    const domains: Readonly<Record<string, unknown>> = {
+      assets: this.assets,
+      images: this.images,
+      sessions: this.sessions,
+    };
+    return domains[name] !== undefined || this.modules.has(name);
   }
 
   pipeline<K extends StageName>(stage: K, middleware: Middleware<K>): void {
@@ -321,16 +330,6 @@ export class App {
   }
 
   provide(name: string, value: unknown): void {
-    if (this.modules.has(name)) throw new Error(`模块名重复：${name}`);
-
-    if (name in this) {
-      throw new Error(`无法提供模块「${name}」：该名称已被占用，provide 不能覆盖已有模块`);
-    }
     this.modules.set(name, value);
-    (this as unknown as Record<string, unknown>)[name] = value;
-
-    this.record(() => {
-      delete (this as unknown as Record<string, unknown>)[name];
-    });
   }
 }

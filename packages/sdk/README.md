@@ -26,10 +26,10 @@ import {
   FileBlobs,
   SqliteStore,
   builtinTools,
+  listen,
   pathsFor,
   skills,
 } from "@ai-zen/agents-sdk";
-import { listen } from "@ai-zen/agents-sdk/server";
 import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
 const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
@@ -159,7 +159,7 @@ The entry default-exports `install(app)` or an object with an `install` method. 
 
 ## The wire
 
-`listen({ app, host, port })` (from `@ai-zen/agents-sdk/server`) builds the router from `builtinRoutes` and `app.routes` and listens through `wsServe()`; `trpcServe` does the same inside `app.start()`. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
+`listen({ app, host, port })` (exported from `@ai-zen/agents-sdk`) builds the router from `builtinRoutes` and `app.routes` and listens through `wsServe()`; `trpcServe` does the same inside `app.start()`. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
 
 ## Data and configuration
 

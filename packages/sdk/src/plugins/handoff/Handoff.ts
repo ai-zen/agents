@@ -13,7 +13,16 @@ import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/rec
 
 export type HandoffDeps = Pick<
   App,
-  "sessions" | "rows" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator"
+  | "sessions"
+  | "rows"
+  | "store"
+  | "notices"
+  | "paths"
+  | "log"
+  | "clock"
+  | "ids"
+  | "translator"
+  | "module"
 >;
 
 export interface HandoffStart {
@@ -78,11 +87,11 @@ export class Handoff implements HandoffGates {
     this.gates.delete(sessionId);
   }
 
-  static of(app: object): Handoff {
-    const cell = (app as { readonly handoff?: unknown }).handoff;
-    if (cell === undefined) {
-      throw new Error("根上没有 app.handoff：交接模块未加载，无法获取其服务");
+  static of(app: Pick<App, "module">): Handoff {
+    const service = app.module<Handoff>("handoff");
+    if (service === undefined) {
+      throw new Error("根上没有 handoff 模块：交接模块未加载，无法获取其服务");
     }
-    return cell as Handoff;
+    return service;
   }
 }

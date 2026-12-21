@@ -7,6 +7,8 @@ import type {
 } from "@ai-zen/agents-core";
 import { AgentNS } from "@ai-zen/agents-core";
 
+import type { App } from "../../app/App.js";
+
 import { BatchEditTool } from "../builtin-tools/BatchEditTool.js";
 import { EditTool } from "../builtin-tools/EditTool.js";
 import { resolveIn } from "../builtin-tools/resolve.js";
@@ -136,15 +138,15 @@ export interface HandoffGates {
   disarm(sessionId: string): void;
 }
 
-export function gatesOf(app: object): HandoffGates {
-  const cell = (app as { readonly handoff?: unknown }).handoff;
-  if (cell === undefined) {
+export function gatesOf(app: Pick<App, "module">): HandoffGates {
+  const service = app.module<HandoffGates>("handoff");
+  if (service === undefined) {
     throw new Error(
-      "根上没有 app.handoff：交接所需的服务未加载（交接模块可能未安装）。" +
+      "根上没有 handoff 模块：交接所需的服务未加载（交接模块可能未安装）。" +
         "`Document` 只应由该插件注册的调用路径使用",
     );
   }
-  return cell as HandoffGates;
+  return service;
 }
 
 export function sessionIdOf(agent: Agent | undefined): string | undefined {
