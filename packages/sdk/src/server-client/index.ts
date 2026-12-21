@@ -1,7 +1,6 @@
 export { HostApiMismatch, hostApiOf } from "./hostApi.js";
-export type { HostApi, HostApiOf, HostApiRoutes, HostTransport } from "./hostApi.js";
-export { HostFailure, HostGoneError } from "./failures.js";
-export { connectHost, hostTransportOf } from "./hostClient.js";
+export type { HostApi, HostApiOf, HostApiRoutes } from "./hostApi.js";
+export { connectHost } from "./hostClient.js";
 export type { HostClientOptions, HostConnection, HostStream, HostStreamEnd } from "./hostClient.js";
 
 export { CONNECTION_LOST_CODE, ClientError, clientErrorOf, isClientError } from "./errors.js";

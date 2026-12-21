@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../app/App.js";
 import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
-import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
+import { connectHost } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
@@ -181,16 +181,15 @@ describe("用户插件装进一台真根", () => {
     const { token } = app.credentials.create("test");
     const connection = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => connection.close();
-    const transport = hostTransportOf(connection);
 
-    const hello = (await transport.query("host.initialize", undefined)) as {
+    const hello = (await connection.query("host.initialize", undefined)) as {
       modules: string[];
       procedures: string[];
     };
     expect(hello.modules).toEqual(["trpc"]);
     expect(hello.procedures).toContain("smoke.ping");
 
-    const api = hostApiOf(transport, app.routes) as unknown as Record<
+    const api = hostApiOf(connection, app.routes) as unknown as Record<
       string,
       { query: (input: unknown) => Promise<unknown> }
     >;
@@ -652,9 +651,8 @@ export default function install(app) {
     const { token } = app.credentials.create("test");
     const connection = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => connection.close();
-    const transport = hostTransportOf(connection);
 
-    const hello = (await transport.query("host.initialize", undefined)) as {
+    const hello = (await connection.query("host.initialize", undefined)) as {
       procedures: string[];
     };
     expect(hello.procedures).toContain("plugins.reload");
@@ -665,7 +663,7 @@ export default function install(app) {
       { entry: "index.mjs" },
       "export default function install(app) { app.extra = { ok: 1 }; }",
     );
-    const listed = (await transport.mutate("plugins.reload", undefined)) as {
+    const listed = (await connection.mutate("plugins.reload", undefined)) as {
       plugins: { id: string }[];
     };
     expect(listed.plugins.map((row) => row.id)).toContain("extra");

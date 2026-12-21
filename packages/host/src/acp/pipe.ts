@@ -40,8 +40,7 @@ export async function pipeAcp(options: {
 
   let lines: Interface | undefined;
   try {
-
-    const stream = await connected.api["acp.attach"].subscribe(
+    const stream = connected.api["acp.attach"].subscribe(
       { connectionId },
       (frame) => {
         process.stdout.write(`${frame.frame}\n`);

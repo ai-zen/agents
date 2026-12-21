@@ -54,7 +54,6 @@ import {
 } from "./forms.js";
 import type { FormAnswer, FormRequest } from "../../modules/form/types.js";
 
-import { HostFailure } from "../../server-client/failures.js";
 import type { HostStream, HostStreamEnd } from "../../server-client/hostClient.js";
 import { promptText, type UploadImage } from "./promptText.js";
 import type { SessionView } from "../../modules/session/records.js";
@@ -707,7 +706,7 @@ export class AcpAgent {
     try {
       return await this.services.assets.bytesOf(assetId);
     } catch (cause) {
-      const deleted = cause instanceof HostFailure && cause.category === "not-found";
+      const deleted = cause instanceof HostError && cause.category === "not-found";
       if (!deleted) {
         writeStderr(`acp: cannot read the bytes of asset "${assetId}": ${describe(cause)}`);
       }
@@ -876,24 +875,11 @@ function attachFailure(sessionId: string, outcome: StreamOutcome | undefined): u
 
 function failureOf(cause: unknown, params: unknown): RequestError {
   if (cause instanceof RequestError) return cause;
-  const host = hostFailureIn(cause);
-  if (host === undefined) {
+  if (!(cause instanceof HostError)) {
     return failureOfCategory("internal", describe(cause), undefined);
   }
-  const sessionId = sessionIdIn(params) ?? sessionIdIn(host.details);
-  return failureOfCategory(host.category, host.message, sessionId);
-}
-
-function hostFailureIn(
-  cause: unknown,
-): { category: string | undefined; message: string; details: unknown } | undefined {
-  if (cause instanceof HostFailure) {
-    return { category: cause.category, message: cause.message, details: cause.details };
-  }
-  if (cause instanceof HostError) {
-    return { category: cause.category, message: cause.message, details: cause.details };
-  }
-  return undefined;
+  const sessionId = sessionIdIn(params) ?? sessionIdIn(cause.details);
+  return failureOfCategory(cause.category, cause.message, sessionId);
 }
 
 function sessionIdIn(value: unknown): string | undefined {

@@ -1,8 +1,6 @@
 import { isTRPCClientError } from "@trpc/client";
 
-import type { BoundaryCode, HostErrorCode } from "../app/errors.js";
-import type { HostErrorCategory } from "../app/errors.js";
-import { HostFailure, HostGoneError } from "./failures.js";
+import type { BoundaryCode, HostErrorCategory, HostErrorCode } from "../app/errors.js";
 
 const CONNECTION_LOST = "与宿主的连接已断开，该连接将不再接收任何更新";
 
@@ -32,57 +30,35 @@ export class ClientError extends Error {
 
 export const CONNECTION_LOST_CODE = "connection_lost";
 
-const CONNECTION_LOST_CATEGORY: HostErrorCategory = "internal";
-
 export function clientErrorOf(cause: unknown): ClientError {
   if (cause instanceof ClientError) return cause;
 
-  if (cause instanceof HostGoneError) return lost(cause);
-
-  if (cause instanceof HostFailure) {
-    return fromFrame(cause.category, cause.hostCode, cause.message, cause.details, cause);
-  }
-
   if (isTRPCClientError(cause)) {
     const data = (cause.data ?? {}) as Record<string, unknown>;
-    return fromFrame(
-      data["hostCategory"],
-      data["hostCode"],
-      cause.message,
-      data["hostDetails"],
-      cause,
-    );
+    const category = data["hostCategory"];
+    const code = data["hostCode"];
+    if (typeof category === "string" && typeof code === "string") {
+      return new ClientError(
+        category as HostErrorCategory,
+        code as HostErrorCode | BoundaryCode,
+        cause.message,
+        {
+          details: data["hostDetails"],
+          cause,
+        },
+      );
+    }
+    return connectionLost(cause);
   }
 
   const message = cause instanceof Error ? cause.message : String(cause);
   return new ClientError("internal", "internal", message, { cause });
 }
 
+export function connectionLost(cause?: unknown): ClientError {
+  return new ClientError("internal", CONNECTION_LOST_CODE, CONNECTION_LOST, { cause });
+}
+
 export function isClientError(cause: unknown): cause is ClientError {
   return cause instanceof ClientError;
-}
-
-function lost(cause: unknown): ClientError {
-  return new ClientError(CONNECTION_LOST_CATEGORY, CONNECTION_LOST_CODE, CONNECTION_LOST, {
-    cause,
-  });
-}
-
-function fromFrame(
-  category: unknown,
-  code: unknown,
-  message: string,
-  details: unknown,
-  cause: unknown,
-): ClientError {
-  if (typeof category !== "string" || typeof code !== "string") return lost(cause);
-  return new ClientError(
-    category as HostErrorCategory,
-    code as HostErrorCode | BoundaryCode,
-    message,
-    {
-      details,
-      cause,
-    },
-  );
 }

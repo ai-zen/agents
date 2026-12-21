@@ -72,7 +72,7 @@ true
 [ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-The client connects with the token minted on the host and calls typed procedures: `query` / `mutate` / `subscribe` per route, validated in both directions.
+The client connects with the token minted on the host and calls typed procedures: each route offers only its own verb (`query`, `mutate` or `subscribe`), validated in both directions.
 
 ## What's inside
 
@@ -177,7 +177,7 @@ The entry default-exports `install(app)` (sync or async) or an object with `inst
 
 ## The wire
 
-`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
+`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — each route offers only its own verb, `query`, `mutate` or `subscribe`, validated in both directions. `hostApiOf(connection)` builds the same typed `api` around any `HostConnection`, and `HostApiOf<typeof routes>` names its type. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
 
 ## Data and configuration
 

@@ -106,10 +106,10 @@ console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.
 await client.close();
 ```
 
-`connectHostApi(url, { token }, routes?)` 返回 `{ api, url, connection, close() }`。每条过程按它的 kind 给三个口：`query`、`mutate`、`subscribe`，入参与出参在两个方向都按 zod 校验（对不上抛 `HostApiMismatch`）。订阅是这样：
+`connectHostApi(url, { token }, routes?)` 返回 `{ api, url, connection, close() }`。每条过程只给它自己的那一个口：查询是 `query`、改动是 `mutate`、订阅是 `subscribe`，入参与出参在两个方向都按 zod 校验（对不上抛 `HostApiMismatch`）。订阅是这样：
 
 ```ts
-const stream = await client.api["session.update"].subscribe(
+const stream = client.api["session.update"].subscribe(
   { sessionId },
   (frame) => console.log(frame.sessionId, frame.update.sessionUpdate),
   () => console.log("stream ended"),
@@ -118,7 +118,7 @@ await stream.settled;
 stream.stop();
 ```
 
-客户端侧的失败统一成 `ClientError`（带 `code`，例如连接断了是 `CONNECTION_LOST_CODE`）；服务端回来的 `hostCode` / `hostCategory` / `hostDetails` 也在里面。
+客户端侧的失败只有一个类型 `ClientError`：断线是 `CONNECTION_LOST_CODE`，服务端回来的分类、码与细节落在 `category` / `code` / `details` 上。
 
 ## 导出面
 
@@ -133,12 +133,12 @@ stream.stop();
 | 行与结果 | `Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Events`、`sessionRowSchema`、`sessionViewSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`formRequestSchema`、`formAnswerSchema` |
 | 模型 | `resolveModel`、`modelById`、`ChatCompletionsModel`、`familyNames`、`mergedEndpoints`、`mergedModels`、`mergedImageModels` |
 | 连接面（服务端） | `TrpcServe`、`TrpcPlugin`、`LOOPBACK_ADDRESS`、`hostProcedure`、`hostStream`、`borrowedSchema`、`createHostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、各域的路由表（`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`definitionRoutes`、`pluginsRoutes`、`hostRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`oneShotRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`） |
-| 连接面（客户端） | 根入口：`hostApiOf`、`HostApiMismatch`、类型 `HostApi`、`HostTransport`；`./server-client` 另有 `connectHostApi`、`connectHost`、`hostTransportOf`、`ensureHost`、`ClientError`、`clientErrorOf`、`isClientError`、`HostFailure`、`HostGoneError`、`CONNECTION_LOST_CODE`、`readHostFile`、`isProcessAlive`、`localToken`，以及类型 `ConnectedHostApi`、`HostApiOf`、`HostApiRoutes`、`HostConnection`、`HostStream` |
+| 连接面（客户端） | 根入口：`hostApiOf`、`HostApiMismatch`、类型 `HostApi`；`./server-client` 另有 `connectHostApi`、`connectHost`、`ensureHost`、`ClientError`、`clientErrorOf`、`isClientError`、`CONNECTION_LOST_CODE`、`readHostFile`、`isProcessAlive`、`localToken`，以及类型 `ConnectedHostApi`、`HostApiOf`、`HostApiRoutes`、`HostConnection`、`HostStream`、`HostStreamEnd` |
 | 宿主文件与令牌 | `writeHostFile`、`readHostFile`、`clearHostFile`、`isProcessAlive`、`ensureLocalToken`、`localToken`、`Credentials` |
 | 升级与错误 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`、`HostError`、`internalError`、`HOST_ERROR_CODES`、`BOUNDARY_CODES`、`SECOND_CATEGORY_OF` |
 | 阈值与常量 | `DEFAULT_HANDOFF_LINE`、`DEFAULT_GUARD_LINE`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`handoffCellsOf`、`DENY_ALL`、`dimensionSchema`、`verdictOf`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`LOAD_MCP_TOOL`、`CALL_MCP_TOOL`、`READ_MCP_RESOURCE_TOOL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL` |
 
-`HostApiOf<typeof routes>` 给的是"内置路由 + 你额外传进去的路由"的调用口形状；`hostApiOf(transport)` 用同一条派生不建连接也能拿到它。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
+`HostApiOf<typeof routes>` 给的是"内置路由 + 你额外传进去的路由"的调用口形状；`hostApiOf(connection)` 用同一条派生，拿一条 `HostConnection`（真的，或测试里替身的）就得到同一份调用口。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
 
 ## 加自己的路由与插件
 

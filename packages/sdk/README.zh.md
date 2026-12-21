@@ -72,7 +72,7 @@ true
 [ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-客户端凭宿主发出的令牌连上，调用带类型的路由：每条路由是 `query` / `mutate` / `subscribe`，入参出参两边都校验。
+客户端凭宿主发出的令牌连上，调用带类型的路由：每条路由只有它自己那一个口（`query`、`mutate` 或 `subscribe`），入参出参两边都校验。
 
 ## 里面有什么
 
@@ -177,7 +177,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
+`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由只有它自己那一个口（`query`、`mutate` 或 `subscribe`），入参与出参双向校验。`hostApiOf(connection)` 围着任意一条 `HostConnection` 给出同一份带类型的 `api`，`HostApiOf<typeof routes>` 是它的类型名。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
 
 ## 数据与配置
 

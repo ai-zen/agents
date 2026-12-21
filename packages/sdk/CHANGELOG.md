@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+### Breaking
+
+- **`ClientError` is the only client-side failure type.** `HostFailure` and `HostGoneError` are removed; the tRPC data
+  fields land on `ClientError` as `category` / `code` / `details`, and `clientErrorOf` is the single mapping
+  function. `connectHost` folds tRPC client failures, the `goneAfterMs` expiry and a closed connection into
+  `ClientError` where they cross the connection; `connectHostApi` drops its `folded` / `foldedEnd` wrappers.
+- **`HostTransport`, `Subscribed` and `hostTransportOf` are gone.** `hostApiOf(connection)` takes a `HostConnection`
+  directly, and `subscribe` hands back a `HostStream` synchronously — frames arrive later. The start-up connect
+  wait is folded into the one `connectionState` subscription, and a stream queues by awaiting `ready()` inside
+  `subscribe`.
+- **Each `hostApi` entry carries only its own verb.** `kind`, `MisusedVerb` and the runtime verb check are removed:
+  a query entry is `{ query }`, a mutation entry `{ mutate }`, a subscription entry `{ subscribe }`;
+  `HostApiMismatch.cell` is `"input" | "output"`.
+- **`HostConnection.onGone` and `HostConnection.lostAt` are removed**, together with the `now` option of
+  `HostClientOptions` (and of the CLI's `OpenHostOptions`). `connection.gone` still reports whether the connection
+  was declared gone, and a reconnect after that clears it.
+
 ## [2.0.0-alpha.14] - 2026-12-21
 
 ### Breaking

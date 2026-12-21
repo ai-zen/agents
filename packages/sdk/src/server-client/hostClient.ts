@@ -1,19 +1,9 @@
 import { describe } from "../app/document.js";
-import {
-  createTRPCClient,
-  createWSClient,
-  getUntypedClient,
-  isTRPCClientError,
-  wsLink,
-  type TRPCWebSocketClient,
-} from "@trpc/client";
+import { createTRPCClient, createWSClient, getUntypedClient, wsLink } from "@trpc/client";
 import type { AnyRouter } from "@trpc/server";
 import WebSocket from "ws";
 
-import type { HostTransport } from "./hostApi.js";
-import { HostFailure, HostGoneError } from "./failures.js";
-
-export { HostFailure, HostGoneError } from "./failures.js";
+import { clientErrorOf, connectionLost, type ClientError } from "./errors.js";
 
 export type HostStreamEnd =
   { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };
@@ -33,27 +23,12 @@ export interface HostConnection {
     path: string,
     input: unknown,
     onFrame: (frame: unknown) => void,
-    onEnd: (end: HostStreamEnd) => void,
+    onEnd: (end?: HostStreamEnd) => void,
   ): HostStream;
-
-  onGone(listener: (cause: HostGoneError) => void): () => void;
 
   readonly gone: boolean;
 
-  readonly lostAt: number | undefined;
-
   close(): Promise<void>;
-}
-
-export function hostTransportOf(connection: HostConnection): HostTransport {
-  return {
-    query: (name, input) => connection.query(name, input),
-    mutate: (name, input) => connection.mutate(name, input),
-    subscribe: async (name, input, onFrame, onEnd) => {
-      const stream = connection.subscribe(name, input, onFrame, (end) => onEnd(end));
-      return { settled: stream.settled, stop: () => stream.stop() };
-    },
-  };
 }
 
 const HOST_GONE_AFTER_MS = 5_000;
@@ -78,14 +53,14 @@ interface LiveStream extends HostStream {
   end(outcome: HostStreamEnd | undefined): void;
 }
 
-type Waiting = (cause: Error | undefined) => void;
+type Waiting = (cause: ClientError | undefined) => void;
+
+type LinkState = "up" | "down" | "gone" | "closed";
 
 export interface HostClientOptions {
   readonly goneAfterMs?: number;
 
   readonly token: string;
-
-  readonly now?: () => number;
 }
 
 export async function connectHost(
@@ -93,8 +68,6 @@ export async function connectHost(
   options: HostClientOptions,
 ): Promise<HostConnection> {
   const goneAfterMs = options.goneAfterMs ?? HOST_GONE_AFTER_MS;
-
-  const now = options.now ?? Date.now;
   const socket = createWSClient({
     url,
 
@@ -112,12 +85,6 @@ export async function connectHost(
   const host = getUntypedClient(
     createTRPCClient<AnyRouter>({ links: [wsLink({ client: socket })] }),
   );
-  try {
-    await connected(socket, url);
-  } catch (cause) {
-    await socket.close();
-    throw cause;
-  }
 
   const streams = new Set<LiveStream>();
 
@@ -125,31 +92,16 @@ export async function connectHost(
 
   const inflight = new AbortController();
 
-  const goneOnlookers = new Set<(cause: HostGoneError) => void>();
-
-  let lostAt: number | undefined;
-
-  let gone: HostGoneError | undefined;
+  let state: LinkState = "down";
   let goneTimer: ReturnType<typeof setTimeout> | undefined;
-  let closed = false;
+  let dialled: ((cause?: unknown) => void) | undefined;
 
-  const unlinked = (): void => {
-    if (lostAt !== undefined) return;
-    lostAt = now();
-    goneTimer = setTimeout(declareGone, goneAfterMs);
+  const dial = new Promise<void>((resolve, reject) => {
+    dialled = (cause) => (cause === undefined ? resolve() : reject(cause));
+  });
 
-    goneTimer.unref?.();
-  };
-
-  const linked = (): void => {
-    lostAt = undefined;
-    gone = undefined;
-    stopGoneTimer();
-    for (const waiter of [...waiting]) {
-      waiting.delete(waiter);
-      waiter(undefined);
-    }
-  };
+  const goneError = (): ClientError =>
+    connectionLost(new Error(`无法连接宿主「${url}」：连接断开后 ${goneAfterMs}ms 内未能重新连接`));
 
   const stopGoneTimer = (): void => {
     if (goneTimer === undefined) return;
@@ -157,36 +109,69 @@ export async function connectHost(
     goneTimer = undefined;
   };
 
-  function declareGone(): void {
-    goneTimer = undefined;
-    const cause = new HostGoneError(url, goneAfterMs);
-    gone = cause;
+  const wakeWaiters = (cause: ClientError | undefined): void => {
     for (const waiter of [...waiting]) {
       waiting.delete(waiter);
       waiter(cause);
     }
+  };
+
+  function declareGone(): void {
+    goneTimer = undefined;
+    state = "gone";
+    const cause = goneError();
+    wakeWaiters(cause);
     for (const stream of [...streams]) stream.end({ kind: "lost", cause });
-    for (const listener of [...goneOnlookers]) listener(cause);
   }
 
-  const watch = socket.connectionState.subscribe({
-    next(state) {
-      if (state.state === "pending") linked();
-      else unlinked();
+  let watch: { unsubscribe(): void } | undefined;
+  watch = socket.connectionState.subscribe({
+    next(next) {
+      if (next.state === "pending") {
+        state = "up";
+        stopGoneTimer();
+        const up = dialled;
+        dialled = undefined;
+        up?.();
+        wakeWaiters(undefined);
+        return;
+      }
+      if (next.state === "connecting" && next.error !== null && dialled !== undefined) {
+        const refuse = dialled;
+        dialled = undefined;
+        watch?.unsubscribe();
+        refuse(new Error(`无法连接宿主「${url}」：${describe(next.error)}`, { cause: next.error }));
+        return;
+      }
+      if (state !== "up") return;
+      state = "down";
+      goneTimer = setTimeout(declareGone, goneAfterMs);
+      goneTimer.unref?.();
     },
   });
-
-  const closedError = (): Error =>
-    new Error(`与宿主「${url}」的连接已关闭：本次调用无法发送，请重新创建一个客户端后重试`);
+  try {
+    await dial;
+  } catch (cause) {
+    await socket.close();
+    throw clientErrorOf(cause);
+  }
 
   function ready(): Promise<void> {
-    if (closed) return Promise.reject(closedError());
-    if (gone !== undefined) return Promise.reject(gone);
-    if (lostAt === undefined) return Promise.resolve();
+    if (state === "closed") return Promise.reject(connectionLost());
+    if (state === "gone") return Promise.reject(goneError());
+    if (state === "up") return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
       waiting.add((cause) => (cause === undefined ? resolve() : reject(cause)));
     });
   }
+
+  const ask = async (call: () => Promise<unknown>): Promise<unknown> => {
+    try {
+      return await call();
+    } catch (cause) {
+      throw state === "closed" ? connectionLost(cause) : clientErrorOf(cause);
+    }
+  };
 
   return {
     query: async (path, input) => {
@@ -209,15 +194,9 @@ export async function connectHost(
 
       let unsubscribe: (() => void) | undefined;
 
-      let queued: Waiting | undefined;
-
       const end = (outcome: HostStreamEnd | undefined): void => {
         if (ended) return;
         ended = true;
-        if (queued !== undefined) {
-          waiting.delete(queued);
-          queued = undefined;
-        }
         const drop = unsubscribe;
         unsubscribe = undefined;
         streams.delete(stream);
@@ -231,84 +210,53 @@ export async function connectHost(
         get ended(): boolean {
           return ended;
         },
-        stop(): void {
-          if (ended) return;
-          end(undefined);
-        },
+        stop: () => end(undefined),
         end,
       };
 
       streams.add(stream);
 
-      const open = (): void => {
+      void (async () => {
+        try {
+          await ready();
+        } catch (cause) {
+          end({ kind: "lost", cause });
+          return;
+        }
+        if (ended) return;
         const subscription = host.subscription(path, input, {
           onStarted: () => settle(),
 
           onData: (frame) => {
+            if (ended) return;
             settle();
             onFrame(frame);
           },
 
-          onError: (cause) => end({ kind: "lost", cause }),
+          onError: (cause) => end({ kind: "lost", cause: clientErrorOf(cause) }),
 
           onComplete: () => end({ kind: "completed" }),
         });
-
         if (ended) {
           subscription.unsubscribe();
           return;
         }
         unsubscribe = () => subscription.unsubscribe();
-      };
+      })();
 
-      if (closed || gone !== undefined) {
-        const cause = closed ? closedError() : gone;
-        queueMicrotask(() => end({ kind: "lost", cause }));
-      } else if (lostAt === undefined) {
-        open();
-      } else {
-        queued = (cause) => {
-          queued = undefined;
-          if (ended) return;
-          if (cause !== undefined) {
-            end({ kind: "lost", cause });
-            return;
-          }
-          open();
-        };
-        waiting.add(queued);
-      }
       return stream;
     },
 
-    onGone(listener: (cause: HostGoneError) => void): () => void {
-      goneOnlookers.add(listener);
-      return () => {
-        goneOnlookers.delete(listener);
-      };
-    },
-
     get gone(): boolean {
-      return gone !== undefined;
-    },
-
-    get lostAt(): number | undefined {
-      return lostAt;
+      return state === "gone";
     },
 
     async close(): Promise<void> {
-      if (closed) return;
-      closed = true;
+      if (state === "closed") return;
+      state = "closed";
       stopGoneTimer();
 
-      goneOnlookers.clear();
-
-      const closing = closedError();
-      for (const waiter of [...waiting]) {
-        waiting.delete(waiter);
-        waiter(closing);
-      }
-      watch.unsubscribe();
+      wakeWaiters(connectionLost());
       for (const stream of [...streams]) stream.stop();
 
       inflight.abort();
@@ -316,50 +264,4 @@ export async function connectHost(
       await socket.close();
     },
   };
-}
-
-async function ask(call: () => Promise<unknown>): Promise<unknown> {
-  try {
-    return await call();
-  } catch (cause) {
-    throw failureOf(cause);
-  }
-}
-
-function failureOf(cause: unknown): unknown {
-  if (!isTRPCClientError(cause)) return cause;
-  const data = (cause.data ?? {}) as Record<string, unknown>;
-  return new HostFailure(
-    typeof data["hostCategory"] === "string" ? data["hostCategory"] : undefined,
-    typeof data["hostCode"] === "string" ? data["hostCode"] : undefined,
-    cause.message,
-    data["hostDetails"],
-  );
-}
-
-function connected(socket: TRPCWebSocketClient, url: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let watch: { unsubscribe(): void } | undefined;
-    const settle = (outcome: () => void): void => {
-      if (settled) return;
-      settled = true;
-      watch?.unsubscribe();
-      outcome();
-    };
-    watch = socket.connectionState.subscribe({
-      next(state) {
-        if (state.state === "pending") settle(resolve);
-        else if (state.state === "connecting" && state.error !== null) {
-          settle(() =>
-            reject(
-              new Error(`无法连接宿主「${url}」：${describe(state.error)}`, { cause: state.error }),
-            ),
-          );
-        }
-      },
-    });
-
-    if (settled) watch.unsubscribe();
-  });
 }

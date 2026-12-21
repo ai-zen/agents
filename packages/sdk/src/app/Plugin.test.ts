@@ -7,7 +7,7 @@ import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
 import { RegistrationScope } from "./scope.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
-import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
+import { connectHost } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { ConfigPlugin } from "../plugins/config/index.js";
@@ -386,9 +386,8 @@ describe("插件那条口", () => {
     const { token } = bed.app.credentials.create("test");
     const connection = await connectHost(url, { token });
     one.close = () => connection.close();
-    const transport = hostTransportOf(connection);
 
-    const hello = (await transport.query("host.initialize", undefined)) as {
+    const hello = (await connection.query("host.initialize", undefined)) as {
       modules: string[];
       procedures: string[];
     };
@@ -396,7 +395,7 @@ describe("插件那条口", () => {
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 
-    const api = hostApiOf(transport, bed.app.routes) as unknown as Record<
+    const api = hostApiOf(connection, bed.app.routes) as unknown as Record<
       string,
       { query: (input: unknown) => Promise<unknown> }
     >;

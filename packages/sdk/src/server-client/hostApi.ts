@@ -9,6 +9,7 @@ import type { z } from "zod";
 
 import { builtinRoutes } from "../plugins/trpc/routes/index.js";
 import type { HostRoutes } from "../plugins/trpc/t.js";
+import type { HostConnection, HostStream, HostStreamEnd } from "./hostClient.js";
 
 export type HostApiRoutes = readonly HostRoutes[];
 
@@ -25,27 +26,10 @@ export type HostApiOf<Routes extends HostApiRoutes = readonly []> = CallersOf<
 
 export type HostApi = HostApiOf;
 
-export interface Subscribed {
-  readonly settled: Promise<void>;
-  stop(): void;
-}
-
-export interface HostTransport {
-  query(name: string, input: unknown): Promise<unknown>;
-  mutate(name: string, input: unknown): Promise<unknown>;
-
-  subscribe(
-    name: string,
-    input: unknown,
-    onFrame: (frame: unknown) => void,
-    onEnd: (end?: unknown) => void,
-  ): Promise<Subscribed>;
-}
-
 export class HostApiMismatch extends Error {
   constructor(
     readonly procedure: string,
-    readonly cell: "input" | "output" | "verb",
+    readonly cell: "input" | "output",
     message: string,
     readonly issues?: unknown,
   ) {
@@ -62,10 +46,6 @@ export type OutputOf<P extends AnyProcedure> = P extends AnySubscriptionProcedur
   ? inferSubscriptionOutput<P>
   : inferProcedureOutput<P>;
 
-export interface MisusedVerb {
-  (...args: never[]): never;
-}
-
 export type UnaryHand<P extends AnyProcedure> =
   undefined extends InputOf<P>
     ? (input?: InputOf<P>) => Promise<OutputOf<P>>
@@ -74,50 +54,43 @@ export type UnaryHand<P extends AnyProcedure> =
 export type StreamHand<P extends AnyProcedure> = (
   input: InputOf<P>,
   onFrame: (frame: OutputOf<P>) => void,
-  onEnd?: (end?: unknown) => void,
-) => Promise<Subscribed>;
+  onEnd?: (end?: HostStreamEnd) => void,
+) => HostStream;
 
-export type CallerOf<P extends AnyProcedure> = {
-  readonly kind: KindOf<P>;
-  readonly query: KindOf<P> extends "query" ? UnaryHand<P> : MisusedVerb;
-  readonly mutate: KindOf<P> extends "mutation" ? UnaryHand<P> : MisusedVerb;
-  readonly subscribe: KindOf<P> extends "subscription" ? StreamHand<P> : MisusedVerb;
-};
+export type CallerOf<P extends AnyProcedure> =
+  KindOf<P> extends "query"
+    ? { readonly query: UnaryHand<P> }
+    : KindOf<P> extends "mutation"
+      ? { readonly mutate: UnaryHand<P> }
+      : KindOf<P> extends "subscription"
+        ? { readonly subscribe: StreamHand<P> }
+        : never;
 
 export type CallersOf<T extends HostRoutes> = { readonly [K in keyof T]: CallerOf<T[K]> };
-
-const SAID: Record<KindOf<AnyProcedure>, string> = {
-  query: "查询",
-  mutation: "改动",
-  subscription: "订阅",
-};
-
-const VERB: Record<KindOf<AnyProcedure>, string> = {
-  query: "query",
-  mutation: "mutate",
-  subscription: "subscribe",
-};
 
 const CELL = { input: "入参", output: "出参" } as const;
 
 export function hostApiOf<Routes extends HostApiRoutes = readonly []>(
-  transport: HostTransport,
+  connection: HostConnection,
   routes?: Routes,
 ): HostApiOf<Routes> {
-  const api: Record<string, CallerOf<AnyProcedure>> = {};
+  const api: Record<string, unknown> = {};
   for (const [name, procedure] of proceduresOf([...builtinRoutes, ...(routes ?? [])])) {
-    api[name] = {
-      kind: procedure._def.type,
-      query: (input: unknown) => unary(transport, name, procedure, "query", input),
-      mutate: (input: unknown) => unary(transport, name, procedure, "mutation", input),
-      subscribe: (
-        input: unknown,
-        onFrame: (frame: unknown) => void,
-        onEnd?: (end?: unknown) => void,
-      ) => streaming(transport, name, procedure, input, onFrame, onEnd),
-    } as unknown as CallerOf<AnyProcedure>;
+    const kind = procedure._def.type;
+    api[name] =
+      kind === "query"
+        ? { query: (input: unknown) => unary(connection, name, procedure, "query", input) }
+        : kind === "mutation"
+          ? { mutate: (input: unknown) => unary(connection, name, procedure, "mutation", input) }
+          : {
+              subscribe: (
+                input: unknown,
+                onFrame: (frame: unknown) => void,
+                onEnd?: (end?: HostStreamEnd) => void,
+              ) => streaming(connection, name, procedure, input, onFrame, onEnd),
+            };
   }
-  return api as unknown as HostApiOf<Routes>;
+  return api as HostApiOf<Routes>;
 }
 
 function proceduresOf(routes: readonly HostRoutes[]): readonly (readonly [string, AnyProcedure])[] {
@@ -125,77 +98,46 @@ function proceduresOf(routes: readonly HostRoutes[]): readonly (readonly [string
 }
 
 async function unary(
-  transport: HostTransport,
+  connection: HostConnection,
   name: string,
   procedure: AnyProcedure,
   verb: "query" | "mutation",
   input: unknown,
 ): Promise<unknown> {
-  onlyVerb(name, procedure, verb);
   const given = parseCell(name, "input", inputSchemaOf(procedure), input);
   const answer =
-    verb === "query" ? await transport.query(name, given) : await transport.mutate(name, given);
+    verb === "query" ? await connection.query(name, given) : await connection.mutate(name, given);
   return parseCell(name, "output", outputSchemaOf(procedure), answer);
 }
 
-async function streaming(
-  transport: HostTransport,
+function streaming(
+  connection: HostConnection,
   name: string,
   procedure: AnyProcedure,
   input: unknown,
   onFrame: (frame: unknown) => void,
-  onEnd?: (end?: unknown) => void,
-): Promise<Subscribed> {
-  onlyVerb(name, procedure, "subscription");
+  onEnd?: (end?: HostStreamEnd) => void,
+): HostStream {
   const given = parseCell(name, "input", inputSchemaOf(procedure), input);
   const frames = framesOf(procedure);
 
-  // 第一片可能比 subscribe 的答复先到，那一刻手里还没有能停的把手。
-  let handle: Subscribed | undefined;
-
-  let dropped = false;
-
   let arrived = 0;
 
-  const stream = await transport.subscribe(
+  const stream = connection.subscribe(
     name,
     given,
     (frame) => {
-      if (dropped) return;
       arrived += 1;
       const parsed = frames.safeParse(frame);
       if (!parsed.success) {
-        dropped = true;
-
-        handle?.stop();
+        stream.stop();
         throw frameMismatch(name, arrived, parsed.error);
       }
       onFrame(parsed.data);
     },
     (end) => onEnd?.(end),
   );
-  handle = stream;
-
-  if (dropped) stream.stop();
-
-  return {
-    settled: stream.settled,
-
-    stop: () => {
-      dropped = true;
-      stream.stop();
-    },
-  };
-}
-
-function onlyVerb(name: string, procedure: AnyProcedure, verb: KindOf<AnyProcedure>): void {
-  const kind = procedure._def.type;
-  if (kind === verb) return;
-  throw new HostApiMismatch(
-    name,
-    "verb",
-    `「${name}」是${SAID[kind]}接口，不是${SAID[verb]}接口：该条目需使用 \`${VERB[kind]}\` 调用，使用 \`${VERB[verb]}\` 调用会被对端以「该路径没有此方法」拒绝`,
-  );
+  return stream;
 }
 
 interface Checking {

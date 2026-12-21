@@ -113,7 +113,7 @@ describe("客户端那条路", () => {
     const ended = new Promise<unknown>((resolve) => {
       resolveEnd = resolve;
     });
-    const stream = await host.api["session.watch"].subscribe(
+    const stream = host.api["session.watch"].subscribe(
       {},
       (frame) => frames.push(frame),
       (end) => resolveEnd(end),
@@ -182,7 +182,7 @@ describe("客户端那条路", () => {
     const ended = new Promise<unknown>((resolve) => {
       resolveEnd = resolve;
     });
-    const stream = await host.api["session.watch"].subscribe(
+    const stream = host.api["session.watch"].subscribe(
       {},
       () => undefined,
       (end) => resolveEnd(end),
@@ -196,8 +196,12 @@ describe("客户端那条路", () => {
     expect(end.kind).toBe("lost");
     expect(isClientError(end.cause)).toBe(true);
     expect((end.cause as { code: string }).code).toBe("connection_lost");
-
-    expect((end.cause as { cause?: { waitedMs?: number } }).cause?.waitedMs).toBe(GONE_AFTER_MS);
+    expect((end.cause as { message: string }).message).toBe(
+      "与宿主的连接已断开，该连接将不再接收任何更新",
+    );
+    expect(String((end.cause as { cause?: unknown }).cause)).toContain(
+      `连接断开后 ${String(GONE_AFTER_MS)}ms 内未能重新连接`,
+    );
 
     const error = await host.api["host.diagnostics"].query({ sessionId: "s-1" }).then(
       () => undefined,
@@ -205,31 +209,5 @@ describe("客户端那条路", () => {
     );
     expect(isClientError(error)).toBe(true);
     expect((error as { code: string }).code).toBe("connection_lost");
-  }, 15_000);
-
-  it("断线那一刻写下的就是注入的那一格钟，真时间一格都进不去", async () => {
-    sound.frames = [];
-    sound.holdOpen = true;
-
-    const FIXED = 1_700_000_000_000;
-    const { app, url, token } = await startHost();
-    const host = await connect(url, { token, goneAfterMs: GONE_AFTER_MS, now: () => FIXED });
-
-    expect(host.connection.lostAt).toBeUndefined();
-
-    let resolveEnd: (end: unknown) => void = () => {};
-    const ended = new Promise<unknown>((resolve) => {
-      resolveEnd = resolve;
-    });
-    const stream = await host.api["session.watch"].subscribe(
-      {},
-      () => undefined,
-      (end) => resolveEnd(end),
-    );
-    await stream.settled;
-    await app.stop();
-
-    expect(((await ended) as { kind: string }).kind).toBe("lost");
-    expect(host.connection.lostAt).toBe(FIXED);
   }, 15_000);
 });

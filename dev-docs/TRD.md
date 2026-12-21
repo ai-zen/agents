@@ -51,8 +51,8 @@
 - **路由表**按域一份，在 `plugins/trpc/routes/<域>.ts`（内置的那几份由 `routes/index.ts` 拼成 `builtinRoutes`），外加 `plugins/acp/controller.ts` 那一份；模块目录与插件目录里没有自己的 `controller.ts`。插件自己那几份（`routes/{handoff,guard,mcp,upgrades}.ts`）由各插件在 `install` 里 `app.routes.push(...)`，JS 用户插件用 `app.trpc?.procedure` 建自己的 procedure。
 - **拼路由器**（`plugins/trpc/router.ts`）：`hostRoutesOf(app)` = 内置那几份 + `app.routes`，`createHostApiRouter(routes)` 把它们 `hostTrpc.router` 成一个 tRPC 路由表。`TrpcServe.start()`（`plugins/trpc/TrpcServe.ts`，由 `TrpcPlugin` 装进 `app.trpc`）在 `start()` 里监听，发现文件写到 `app.paths.hostFile`。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `app.credentials.verify(token)`。
 - **握手** `host.initialize`：返回 `protocolVersion`、`procedures`（全部路由名，`routeNames(hostRoutesOf(app))`）、`modules`（已装服务名，`app.serviceNames`）、`versions`（host / sdk / core）与 `launcher`。
-- **客户端调用口**（`server-client/hostApi.ts`）：`hostApiOf(transport, routes?)` 就着路由定义来 —— `_def.type` 当 kind、`_def.inputs` / `_def.output` 当入参 / 出参的 schema、`_def.meta.frames` 当订阅帧的 schema，生成 `query` / `mutate` / `subscribe`，先验入参、再验出参（不合抛 `HostApiMismatch`）。类型那边同理：`HostApiOf<typeof HOST_ROUTES>` 从 procedure 类型反推。
-- **连接**：`connectHost(url, { token, ... })`（`hostClient.ts`）起 ws + tRPC 客户端并处理重连；`connectHostApi` 把失败折成 `ClientError`；`ensureHost` 负责在需要时拉起宿主。
+- **客户端调用口**（`server-client/hostApi.ts`）：`hostApiOf(connection, routes?)` 直接吃 `HostConnection`，就着路由定义来 —— `_def.type` 定它只有哪一个口（`query` 条目只有 `query`、`mutation` 条目只有 `mutate`、`subscription` 条目只有 `subscribe`）、`_def.inputs` / `_def.output` 当入参 / 出参的 schema、`_def.meta.frames` 当订阅帧的 schema，先验入参、再验出参（不合抛 `HostApiMismatch`）。类型那边同理：`HostApiOf<typeof HOST_ROUTES>` 从 procedure 类型反推。
+- **连接**：`connectHost(url, { token, ... })`（`hostClient.ts`）起 ws + tRPC 客户端并处理重连，tRPC 客户端失败、掉线判死与连接已关闭一律在出界那一处折成 `ClientError`（`clientErrorOf` 是唯一映射函数）；`connectHostApi` 只是把连接与调用口拼到一起；`ensureHost` 负责在需要时拉起宿主。
 - **错误**（`app/errors.ts`）：`HostError` 带分类（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`）与业务码；错误码表也在同一文件。
 
 ## 六、会话运行时

@@ -256,7 +256,7 @@ async function runOneTurn(
   text: string,
 ): Promise<Frame[]> {
   const frames: Frame[] = [];
-  const stream = await api["session.update"].subscribe({ sessionId }, (frame) => {
+  const stream = api["session.update"].subscribe({ sessionId }, (frame) => {
     frames.push(frame as Frame);
   });
   await stream.settled;

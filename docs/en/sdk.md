@@ -106,10 +106,10 @@ console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.
 await client.close();
 ```
 
-`connectHostApi(url, { token }, routes?)` returns `{ api, url, connection, close() }`. Each procedure offers three verbs according to its kind — `query`, `mutate`, `subscribe` — and input and output are validated by zod in both directions (a mismatch throws `HostApiMismatch`). Subscriptions look like this:
+`connectHostApi(url, { token }, routes?)` returns `{ api, url, connection, close() }`. Each procedure offers only its own verb — `query` for a query, `mutate` for a mutation, `subscribe` for a subscription — and input and output are validated by zod in both directions (a mismatch throws `HostApiMismatch`). Subscriptions look like this:
 
 ```ts
-const stream = await client.api["session.update"].subscribe(
+const stream = client.api["session.update"].subscribe(
   { sessionId },
   (frame) => console.log(frame.sessionId, frame.update.sessionUpdate),
   () => console.log("stream ended"),
@@ -118,7 +118,7 @@ await stream.settled;
 stream.stop();
 ```
 
-Failures on the client side are normalised into `ClientError` (with a `code`; a lost connection is `CONNECTION_LOST_CODE`), and the server's `hostCode` / `hostCategory` / `hostDetails` are carried along.
+Failures on the client side have a single type, `ClientError`: a lost connection is `CONNECTION_LOST_CODE`, and the server's category, code and details land in `category` / `code` / `details`.
 
 ## The exported surface
 
@@ -133,12 +133,12 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 | Rows and results | `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Events`, `sessionRowSchema`, `sessionViewSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `formRequestSchema`, `formAnswerSchema` |
 | Models | `resolveModel`, `modelById`, `ChatCompletionsModel`, `familyNames`, `mergedEndpoints`, `mergedModels`, `mergedImageModels` |
 | Wire (server) | `TrpcServe`, `TrpcPlugin`, `LOOPBACK_ADDRESS`, `hostProcedure`, `hostStream`, `borrowedSchema`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, and the per-domain tables (`sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `hostRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`) |
-| Wire (client) | root: `hostApiOf`, `HostApiMismatch`, types `HostApi`, `HostTransport`; `./server-client` adds `connectHostApi`, `connectHost`, `hostTransportOf`, `ensureHost`, `ClientError`, `clientErrorOf`, `isClientError`, `HostFailure`, `HostGoneError`, `CONNECTION_LOST_CODE`, `readHostFile`, `isProcessAlive`, `localToken`, and types `ConnectedHostApi`, `HostApiOf`, `HostApiRoutes`, `HostConnection`, `HostStream` |
+| Wire (client) | root: `hostApiOf`, `HostApiMismatch`, type `HostApi`; `./server-client` adds `connectHostApi`, `connectHost`, `ensureHost`, `ClientError`, `clientErrorOf`, `isClientError`, `CONNECTION_LOST_CODE`, `readHostFile`, `isProcessAlive`, `localToken`, and types `ConnectedHostApi`, `HostApiOf`, `HostApiRoutes`, `HostConnection`, `HostStream`, `HostStreamEnd` |
 | Host files and tokens | `writeHostFile`, `readHostFile`, `clearHostFile`, `isProcessAlive`, `ensureLocalToken`, `localToken`, `Credentials` |
 | Upgrades and errors | `readVersionPin`, `writeVersionPin`, `clearVersionPin`, `HostError`, `internalError`, `HOST_ERROR_CODES`, `BOUNDARY_CODES`, `SECOND_CATEGORY_OF` |
 | Thresholds and constants | `DEFAULT_HANDOFF_LINE`, `DEFAULT_GUARD_LINE`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `handoffCellsOf`, `DENY_ALL`, `dimensionSchema`, `verdictOf`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `LOAD_MCP_TOOL`, `CALL_MCP_TOOL`, `READ_MCP_RESOURCE_TOOL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL` |
 
-`HostApiOf<typeof routes>` gives the calling shape for the built-in routes plus the ones you pass in; `hostApiOf(transport)` derives the same shape without opening a connection. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
+`HostApiOf<typeof routes>` gives the calling shape for the built-in routes plus the ones you pass in; `hostApiOf(connection)` runs the same derivation over any `HostConnection` (a real one or a stand-in in tests). The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
 
 ## Adding your own routes and plugins
 

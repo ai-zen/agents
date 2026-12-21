@@ -170,9 +170,10 @@ async function watch(
   sessionId: string,
 ): Promise<{ readonly updates: StateUpdate[] }> {
   const updates: StateUpdate[] = [];
-  await api["session.update"].subscribe({ sessionId }, (frame) => {
+  const stream = api["session.update"].subscribe({ sessionId }, (frame) => {
     if (frame.update.sessionUpdate === "state_update") updates.push(frame.update);
   });
+  await stream.settled;
   return { updates };
 }
 
