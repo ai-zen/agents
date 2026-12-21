@@ -45,7 +45,7 @@ export const hostApiRouter = hostTrpc.router(
 
 export type HostRouter = typeof hostApiRouter;
 
-export function createHostApiRouter(routes: readonly HostRoutes[] = builtinRoutes): HostApiRouter {
+export function createHostApiRouter(routes: readonly HostRoutes[]): HostApiRouter {
   return hostTrpc.router(nest(mergedFlat(routes)) as unknown as HostRoutes);
 }
 

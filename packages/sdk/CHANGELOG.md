@@ -21,6 +21,28 @@
   `host.initialize.procedures` are unchanged. `hostApiRouter` (built-ins plus `handoffRoutes`, `guardRoutes`,
   `mcpRoutes`, `upgradesRoutes`) and `HostRouter` are exported from the root entry and from `./server-client`; add
   typed routes of your own with tRPC's `mergeRouters(hostApiRouter, yourRouter)`.
+- **The error code tables and their guard test are removed.** `HOST_ERROR_CODES`, `SECOND_CATEGORY_OF`,
+  `BORROWED_CODES`, `BOUNDARY_CODES` and `src/app/errors.test.ts` are gone; `HostErrorCode` and `BoundaryCode` are
+  string literal unions carrying the same codes. The root entry no longer exports those four values.
+- **The 18 event names without subscribers are removed**: `agent.created`, `agent.state`, `agent.paused`,
+  `workspace.created`, `workspace.removed`, `session.created`, `session.changed`, `message.created`,
+  `message.changed`, `message.delta`, `message.finished`, `message.removed`, `inbox.changed`, `notice.changed`,
+  `notice.cleared`, `form.answered`, `request.blocked`, `definitions.changed`, together with their `emitFact` /
+  `events.emit` call sites. Those facts already travel to clients on the session update stream; the remaining
+  names are `workspace.refreshed`, `agent.failed`, `agent.removed`, `session.removed`, `form.requested`.
+- **Single-implementation types and option tabs are removed.** `SettingsView` is deleted (`SettingsReads` is the
+  type, exported from the root entry); `SettingRow` is folded into `SettingRowWithLayer`;
+  `WorkspaceAssemblyRequest` is deleted in favour of `AssemblyRequest`; `HandoffGates` is deleted (`Handoff` no
+  longer declares `implements`); `EnsureHostOptions.log` is removed. `plugins/mcp/index.ts` no longer re-exports
+  `Mcp`, `ListedMcpServer`, `McpDeps` or `mcpRoutes`.
+- **The host CLI's assembly shell is flattened.** `HostCliDeps`, `AssembleAt` and `AssembledApp` are removed: the
+  product plugin list and `AcpPlugin` / `TrpcPlugin` / `UpgradesPlugin` are assembled inside `cli.ts`, and
+  `runHostCli(argv)` no longer takes dependencies.
+
+### Changed
+
+- `createHostApiRouter(routes)` no longer defaults `routes` to `builtinRoutes`; every caller passes its route
+  tables explicitly.
 
 ## [2.0.0-alpha.14] - 2026-12-21
 

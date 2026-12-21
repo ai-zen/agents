@@ -7,7 +7,7 @@ import {
   type HandoffKind,
   type HandoffMode,
 } from "./Document.js";
-import type { HandoffGates, SelfHandoffWatch } from "./Gate.js";
+import type { SelfHandoffWatch } from "./Gate.js";
 import { HandoffGate } from "./Gate.js";
 import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/records.js";
 
@@ -33,7 +33,7 @@ export interface HandoffStart {
   readonly minHandoffBytes?: number;
 }
 
-export class Handoff implements HandoffGates {
+export class Handoff {
   private readonly gates = new Map<string, HandoffGate>();
 
   constructor(private readonly app: HandoffDeps) {}

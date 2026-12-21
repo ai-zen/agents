@@ -1,19 +1,10 @@
-import type { ModelDeclaration } from "@ai-zen/agents-core";
-
 import type { App } from "../../app/App.js";
-import type { Permissions } from "../definition/Permissions.js";
 import { HostError } from "../../app/errors.js";
 import { describe } from "../../app/document.js";
-import { type Assembly, type AssemblyShape, assemble } from "./Assembly.js";
+import { type Assembly, type AssemblyRequest, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 
 export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has" | "log">;
-
-export interface WorkspaceAssemblyRequest {
-  readonly model: ModelDeclaration;
-  readonly permissions: Permissions;
-  readonly shape: AssemblyShape;
-}
 
 export class Workspace {
   private discovered = false;
@@ -47,7 +38,7 @@ export class Workspace {
     this.discovered = false;
   }
 
-  assembly(request: WorkspaceAssemblyRequest): Assembly {
+  assembly(request: AssemblyRequest): Assembly {
     const row = this.row();
     if (row === undefined) {
       throw new HostError(

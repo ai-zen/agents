@@ -8,7 +8,7 @@ import type { Log } from "../../app/ports.js";
 import { type ConfigModel } from "../config/Config.js";
 import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
-import type { SettingsView } from "../settings/Settings.js";
+import type { SettingsReads } from "../settings/Settings.js";
 
 export type ModelDeps = Pick<
   App,
@@ -24,7 +24,7 @@ export interface ModelRequest {
 
   readonly providerSessionId?: string;
 
-  readonly settings?: SettingsView;
+  readonly settings?: SettingsReads;
 }
 
 export interface ResolvedModel {

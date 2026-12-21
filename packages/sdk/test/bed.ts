@@ -8,7 +8,8 @@ import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { BuiltinToolsPlugin } from "../src/plugins/builtin-tools/index.js";
 import { HandoffPlugin } from "../src/plugins/handoff/index.js";
-import { Mcp, McpPlugin } from "../src/plugins/mcp/index.js";
+import { McpPlugin } from "../src/plugins/mcp/index.js";
+import { Mcp } from "../src/plugins/mcp/Mcp.js";
 import { PeerSessionsPlugin } from "../src/plugins/peer-sessions/index.js";
 import { SkillsPlugin } from "../src/plugins/skills/index.js";
 import { UserToolsPlugin } from "../src/plugins/user-tools/index.js";

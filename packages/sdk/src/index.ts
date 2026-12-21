@@ -35,11 +35,10 @@ export type { EndpointRow, ImageModelRow, ModelRow } from "./modules/models/reco
 export { Settings } from "./modules/settings/Settings.js";
 export type {
   SettingEntry,
-  SettingRow,
   SettingRowWithLayer,
   SettingType,
   SettingsFile,
-  SettingsView,
+  SettingsReads,
 } from "./modules/settings/Settings.js";
 export { projectSettingsFile, settingsFileAt } from "./modules/settings/file.js";
 export { settingsRoutes } from "./plugins/trpc/routes/settings.js";
@@ -232,12 +231,6 @@ export type { SessionTools } from "./modules/session/tools.js";
 export { HostError, internalError } from "./app/errors.js";
 export type { HostErrorCategory } from "./app/errors.js";
 
-export {
-  BORROWED_CODES,
-  BOUNDARY_CODES,
-  HOST_ERROR_CODES,
-  SECOND_CATEGORY_OF,
-} from "./app/errors.js";
 export type { BoundaryCode, HostErrorCode } from "./app/errors.js";
 
 export { databaseArchivedNotice } from "./store/archived.js";

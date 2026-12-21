@@ -81,7 +81,7 @@
 
 - **设置**（`modules/settings/Settings.ts`）：注册表（键、类型、取值、默认、标签）；两层文件（数据根 `settings.json` 与 `<项目>/.ai-zen/settings.json`，JSONC，项目覆盖）；`settings.get` 每行带 `layer`，`settings.set` 写一格；未知键点名一次；坏文件按默认跑不改写。核心格在 `modules/settings/core.ts`，插件格用 `settings.register` 登记（如 `auto-refresh` 的 `autoRefreshTools`）。
 - **出厂默认**来自 `factory/`（`factoryDocuments()`）注入到 App，sdk 不内置一份。
-- **定义**（`modules/definition/Definitions.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、工具 / 技能 / MCP 权限、交接开关、两条阈值等）。写口（`Definitions.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `modules/definition/reload.ts` 重启该定义下的活会话、推一条 `definition_reloaded` 通知，并发出 `definitions.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("definition")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `definitions` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `tokenThresholds` 误报成未知键。
+- **定义**（`modules/definition/Definitions.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、工具 / 技能 / MCP 权限、交接开关、两条阈值等）。写口（`Definitions.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `modules/definition/reload.ts` 重启该定义下的活会话、推一条 `definition_reloaded` 通知。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("definition")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `definitions` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `tokenThresholds` 误报成未知键。
 
 ## 十、插件一览
 

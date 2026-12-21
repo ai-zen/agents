@@ -2,17 +2,35 @@ import { sendToSession } from "./send/send.js";
 import { ensureApp, runningApp } from "./app/ensure.js";
 import { pipeAcp } from "./acp/pipe.js";
 import {
+  AcpPlugin,
+  App,
+  AsyncTasksPlugin,
+  AutoRefreshPlugin,
+  BuiltinToolsPlugin,
+  ConfigPlugin,
+  CrashPlugin,
   Credentials,
+  DefinitionsPlugin,
+  FileBlobsPlugin,
+  GuardPlugin,
+  HandoffPlugin,
   LOOPBACK_ADDRESS,
+  McpPlugin,
+  PeerSessionsPlugin,
+  ScanGuardPlugin,
+  SettingsPlugin,
+  SkillsPlugin,
   SqliteStore,
+  SqliteStorePlugin,
+  TrpcPlugin,
+  UnknownToolHintPlugin,
+  UpgradesPlugin,
+  UserToolsPlugin,
   pathsFor,
   resolveDataRoot,
   systemClock,
-  type App,
   type CredentialRow,
-  type Paths,
   type RelayDial,
-  type Versions,
 } from "@ai-zen/agents-sdk";
 import { hostVersion, hostVersions } from "./version.js";
 import { connectHost, localToken } from "@ai-zen/agents-sdk/server-client";
@@ -410,31 +428,28 @@ async function waitForSignal(): Promise<void> {
   });
 }
 
-export interface HostCliDeps {
-  readonly assemble: (at: AssembleAt) => AssembledApp | Promise<AssembledApp>;
-}
+const PRODUCT_PLUGINS = [
+  new SqliteStorePlugin(),
+  new FileBlobsPlugin(),
+  new SettingsPlugin(),
+  new ConfigPlugin(),
+  new DefinitionsPlugin(),
+  new BuiltinToolsPlugin(),
 
-export interface AssembleAt {
-  readonly paths: Paths;
-  readonly versions: Versions;
-  readonly log: (line: string) => void;
+  new AsyncTasksPlugin(),
+  new UserToolsPlugin(),
+  new SkillsPlugin(),
 
-  readonly launcher: boolean;
+  new McpPlugin(),
+  new PeerSessionsPlugin(),
+  new HandoffPlugin(),
+  new GuardPlugin(),
+  new ScanGuardPlugin(),
+  new UnknownToolHintPlugin(),
+  new CrashPlugin(),
 
-  readonly host: string;
-
-  readonly port: number;
-
-  readonly relay: RelayDial | undefined;
-
-  readonly requestExit: (code: number) => void;
-
-  readonly requestShutdown: () => void;
-}
-
-export interface AssembledApp {
-  readonly app: App;
-}
+  new AutoRefreshPlugin(),
+] as const;
 
 interface Lifetime {
   attach(app: App): void;
@@ -477,23 +492,24 @@ function lifetimeOf(): Lifetime {
   };
 }
 
-async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number> {
+async function runApp(options: ServeOptions): Promise<number> {
   const paths = pathsFor(options.dataRoot);
 
   const relay = relayDialOf(options, paths);
 
   const lifetime = lifetimeOf();
-  const { app } = await deps.assemble({
-    paths,
-    versions: hostVersions(),
-    log: writeStderr,
-    launcher: options.launcher,
-    host: options.host,
-    port: options.port,
-    relay: relay === undefined ? undefined : relayLinkOf(relay),
-    requestExit: lifetime.requestExit,
-    requestShutdown: lifetime.requestShutdown,
-  });
+  const app = new App({ paths, versions: hostVersions(), launcher: options.launcher });
+  for (const plugin of PRODUCT_PLUGINS) app.use(plugin);
+  app.use(new AcpPlugin());
+  app.use(
+    new TrpcPlugin({
+      host: options.host,
+      port: options.port,
+      relay: relay === undefined ? undefined : relayLinkOf(relay),
+      requestShutdown: lifetime.requestShutdown,
+    }),
+  );
+  app.use(new UpgradesPlugin({ requestExit: lifetime.requestExit }));
   lifetime.attach(app);
   try {
     await app.start();
@@ -582,7 +598,7 @@ function helpAsked(argv: readonly string[]): boolean {
   return (dash < 0 ? argv : argv.slice(0, dash)).includes("--help");
 }
 
-export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Promise<number> {
+export async function runHostCli(argv: readonly string[]): Promise<number> {
   if (helpAsked(argv)) {
     process.stdout.write(USAGE);
     return 0;
@@ -590,7 +606,7 @@ export async function runHostCli(argv: readonly string[], deps: HostCliDeps): Pr
 
   try {
     const { command, options } = splitCommand(argv);
-    if (command === "app") return await runApp(parseOptions(options, true), deps);
+    if (command === "app") return await runApp(parseOptions(options, true));
     if (command === "serve") return await serve(parseOptions(options, true));
     if (command === "stop") return await runStop(parseOptions(options, false).dataRoot);
     if (command === "acp") return await runAcp(parseOptions(options, false).dataRoot);

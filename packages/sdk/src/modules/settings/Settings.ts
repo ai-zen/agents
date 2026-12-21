@@ -44,7 +44,7 @@ export interface SettingEntry<T = unknown> {
 
 export type SettingLayer = "workspace" | "user" | "default";
 
-export interface SettingRow {
+export interface SettingRowWithLayer {
   readonly key: string;
   readonly type: SettingType;
   readonly values?: string[];
@@ -53,9 +53,6 @@ export interface SettingRow {
   readonly default: unknown;
   readonly label: string;
   readonly value: unknown;
-}
-
-export interface SettingRowWithLayer extends SettingRow {
   readonly layer: SettingLayer;
 }
 
@@ -67,19 +64,7 @@ export interface InterruptStrategies {
   readonly toolRoundReason: string;
 }
 
-export interface SettingsView {
-  read<T>(key: string): T;
-  readonly language: string;
-  readonly autoTitle: boolean;
-  readonly maxToolOutput: number;
-  readonly defaultAgent: string | null;
-  readonly defaultModel: string | null;
-  readonly defaultImageModel: string | null;
-  readonly namingModel: string | null;
-  interruptStrategies(): InterruptStrategies;
-}
-
-abstract class SettingsReads implements SettingsView {
+export abstract class SettingsReads {
   abstract read<T>(key: string): T;
 
   get language(): string {
@@ -444,7 +429,7 @@ export class Settings extends SettingsReads {
     return new SettingsScope(this, layer);
   }
 
-  scoped(where: SettingsWhere): SettingsView {
+  scoped(where: SettingsWhere): SettingsReads {
     const cwd =
       where.cwd ?? (where.workspaceId === undefined ? undefined : this.cwdOf(where.workspaceId));
     const layer = cwd === undefined ? undefined : this.projects.get(resolve(cwd));

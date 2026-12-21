@@ -130,12 +130,6 @@ export class HandoffGate implements AgentHooks {
   }
 }
 
-export interface HandoffGates {
-  arm(sessionId: string, handoffPath: string, cwd: string): SelfHandoffWatch;
-
-  disarm(sessionId: string): void;
-}
-
 export function sessionIdOf(agent: Agent | undefined): string | undefined {
   return agent?.sessionId;
 }

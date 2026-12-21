@@ -7,7 +7,6 @@ import type { ModelDeclaration } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
-import { emitFact } from "../../app/events.js";
 import { HostError } from "../../app/errors.js";
 import type { Log } from "../../app/ports.js";
 import { dimensionSchema, type Dimension } from "../definition/Permissions.js";
@@ -103,7 +102,6 @@ export class Workspaces {
     };
     this.app.store.workspaces.put(row);
 
-    emitFact(this.app.events, { name: "workspace.created", workspaceId: row.id, cwd: row.cwd });
     return row;
   }
 
@@ -168,11 +166,6 @@ export class Workspaces {
 
     if (cwd !== undefined) this.app.settings.forgetProject(cwd);
 
-    emitFact(this.app.events, {
-      name: "workspace.removed",
-      workspaceId: id,
-      sessions: sessions.length,
-    });
     return { sessions, messages, inbox };
   }
 

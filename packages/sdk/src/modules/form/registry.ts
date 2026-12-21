@@ -58,12 +58,6 @@ export class Forms {
     );
 
     this.take(request);
-    this.deps.events.emit({
-      name: "form.answered",
-      sessionId: request.sessionId,
-      formId: id,
-      answer: normalized,
-    });
     this.publishStream(request.sessionId);
     const settle = this.waiting.get(id);
     this.waiting.delete(id);
