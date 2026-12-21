@@ -7,7 +7,7 @@ export const asyncTasks: Plugin = {
   id: "async-tasks",
   install(app: App): void {
     const tasks = new AsyncTasks(app);
-    app.provide("tasks", tasks);
+    app.tasks = tasks;
     app.sources.register(asyncTaskSource(tasks));
   },
 };

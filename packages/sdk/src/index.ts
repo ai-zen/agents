@@ -112,13 +112,14 @@ export { Credentials } from "./modules/credential/Credentials.js";
 
 export { ensureLocalToken, localToken } from "./modules/credential/local.js";
 export type { CredentialRow } from "./modules/credential/records.js";
-export { Modules } from "./app/Modules.js";
 export { builtinTools } from "./plugins/builtin-tools/index.js";
 export { asyncTasks } from "./plugins/async-tasks/index.js";
+export { AsyncTasks } from "./plugins/async-tasks/AsyncTasks.js";
 
 export { AUTO_REFRESH_TIERS, autoRefresh } from "./plugins/auto-refresh/index.js";
 export type { AutoRefreshTier } from "./plugins/auto-refresh/index.js";
 export { handoff } from "./plugins/handoff/index.js";
+export { Handoff } from "./plugins/handoff/Handoff.js";
 export { guard } from "./plugins/guard/index.js";
 
 export { guardRoutes } from "./plugins/trpc/routes/guard.js";
@@ -142,7 +143,7 @@ export { skills } from "./plugins/skills/index.js";
 export { mcp } from "./plugins/mcp/index.js";
 
 export { mcpRoutes } from "./plugins/trpc/routes/mcp.js";
-export { MCP_MODULE, Mcp } from "./plugins/mcp/Mcp.js";
+export { Mcp } from "./plugins/mcp/Mcp.js";
 export type { McpDeps } from "./plugins/mcp/Mcp.js";
 export { peerSessions } from "./plugins/peer-sessions/index.js";
 export type { Plugin } from "./app/Plugin.js";

@@ -28,18 +28,6 @@ export class AcpServe {
 
   constructor(private readonly app: App) {}
 
-  static of(app: Pick<App, "module">): AcpServe {
-    const service = app.module<AcpServe>("acp");
-    if (service === undefined) {
-      throw new HostError(
-        "unsupported",
-        "acp-missing",
-        "该 App 上没有 ACP 服务（app.acp）：需安装 acpServe() 插件后才能使用 ACP",
-      );
-    }
-    return service;
-  }
-
   attach(io: AcpStdio): AcpConnection {
     return this.connect(io);
   }
@@ -145,7 +133,7 @@ export function acpServe(): Plugin {
   return {
     id: "acp",
     install(app: App): void {
-      app.provide("acp", new AcpServe(app));
+      app.acp = new AcpServe(app);
     },
   };
 }

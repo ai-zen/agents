@@ -119,14 +119,16 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   for (const plugin of [builtinTools, userTools, skills, mcp, peerSessions, handoff]) {
     app.use(plugin);
   }
+  const mcpService = app.mcp;
+  if (mcpService === undefined) throw new Error("测试台没有装上 mcp 服务");
   return {
     root,
     cwd,
     paths,
     app,
-    mcp: Mcp.of(app),
+    mcp: mcpService,
     async dispose() {
-      await Mcp.of(app).close();
+      await mcpService.close();
       await rm(root, { recursive: true, force: true });
     },
   };

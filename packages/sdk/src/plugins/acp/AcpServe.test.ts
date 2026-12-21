@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { testbed, type McpTestbed } from "../../../test/bed.js";
 import type { App } from "../../app/App.js";
 
-import { AcpServe, acpServe } from "./AcpServe.js";
+import { acpServe } from "./AcpServe.js";
 
 const beds: McpTestbed[] = [];
 
@@ -54,7 +54,7 @@ interface Attached {
 }
 
 function attach(app: App, name: string): Attached {
-  const exit = app.module<AcpServe>("acp");
+  const exit = app.acp;
   if (exit === undefined) throw new Error("这根根上没有 app.acp：用例装的那一颗不见了");
 
   const toExit = pipe();
@@ -136,7 +136,7 @@ describe("app.acp：一根 App 上的几条 stdio 连接", () => {
 describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的那一道）", () => {
   it("一帧进、一帧出；认不出的 id 是 not-found，同一串 id 开两次是 invalid-params", async () => {
     const { app } = await started();
-    const exit = app.module<AcpServe>("acp");
+    const exit = app.acp;
     if (exit === undefined) throw new Error("这根根上没有 app.acp：用例装的那一颗不见了");
 
     const remote = exit.openRemote("tunnel-one");

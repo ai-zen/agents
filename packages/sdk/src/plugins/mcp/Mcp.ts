@@ -5,8 +5,6 @@ import { McpConfig } from "./McpConfig.js";
 import { McpConnections } from "./McpConnections.js";
 import type { McpEntry, McpLayer, McpServer, McpWriteResult } from "./records.js";
 
-export const MCP_MODULE = "mcp";
-
 export type McpDeps = Pick<App, "paths" | "versions" | "sessions" | "forms" | "log" | "workspaces">;
 
 export interface ListedMcpServer {
@@ -65,14 +63,6 @@ export class Mcp {
     const cwd = cwdOf(this.app, workspaceId);
     accept(await this.config.remove(cwd, scope, name));
     return listed(await this.config.entries(cwd));
-  }
-
-  static of(app: Pick<App, "module">): Mcp {
-    const service = app.module<Mcp>(MCP_MODULE);
-    if (service === undefined) {
-      throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
-    }
-    return service;
   }
 }
 

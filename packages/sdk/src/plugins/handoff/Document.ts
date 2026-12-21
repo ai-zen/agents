@@ -14,7 +14,7 @@ import type { SessionRow } from "../../modules/session/records.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
 import type { Store } from "../../store/Store.js";
-import { gatesOf, type SelfHandoffOutcome } from "./Gate.js";
+import { type SelfHandoffOutcome } from "./Gate.js";
 import {
   commitSwap,
   createResumeInstruction,
@@ -175,7 +175,7 @@ export class HandoffCancelledError extends Error {
 
 export type DocumentDeps = Pick<
   App,
-  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator" | "module"
+  "sessions" | "store" | "notices" | "paths" | "log" | "clock" | "ids" | "translator" | "handoff"
 >;
 
 export interface DocumentRequest {
@@ -327,7 +327,13 @@ async function writeBySelf(
     toolsAvailable: true,
   });
 
-  const gates = gatesOf(app);
+  const gates = app.handoff;
+  if (gates === undefined) {
+    throw new Error(
+      "根上没有 app.handoff：交接所需的服务未加载（交接模块可能未安装）。" +
+        "`Document` 只应由该插件注册的调用路径使用",
+    );
+  }
   const watch = gates.arm(request.sessionId, handoffPath, agent.cwd);
 
   const blocked: string[] = [];

@@ -6,7 +6,6 @@ import { describe } from "../../app/document.js";
 import { askThenHandoff, hasDeclinedHandoff } from "./Ask.js";
 import { handoffCellsOf } from "./cells.js";
 import { HANDOFF_FAILED_NOTICE_CODE } from "./Document.js";
-import { Handoff } from "./Handoff.js";
 import { sessionIdOf } from "./Gate.js";
 import { thresholdsOf } from "./thresholds.js";
 
@@ -22,7 +21,7 @@ export type AutoHandoffDeps = Pick<
   | "clock"
   | "ids"
   | "translator"
-  | "module"
+  | "handoff"
 >;
 
 export interface AutoHandoffTarget {
@@ -62,7 +61,11 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
         return undefined;
       }
 
-      void Handoff.of(app)
+      const handoff = app.handoff;
+      if (handoff === undefined) {
+        throw new Error("根上没有 app.handoff：交接模块未加载，无法获取其服务");
+      }
+      void handoff
         .startDocument({
           sessionId,
           mode: "self",

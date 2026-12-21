@@ -1,7 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { FormAnswer, FormSchema } from "../../modules/form/types.js";
 import type { HandoffMode } from "./Document.js";
-import { Handoff } from "./Handoff.js";
 
 export type HandoffChoice = HandoffMode | "no" | undefined;
 
@@ -17,7 +16,7 @@ export type AskDeps = Pick<
   | "clock"
   | "ids"
   | "translator"
-  | "module"
+  | "handoff"
 >;
 
 export interface AskTarget {
@@ -65,7 +64,11 @@ async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
     bookOf(app).declined.add(sessionId);
     return;
   }
-  await Handoff.of(app).startDocument({ sessionId, mode: choice, kind: "swap" });
+  const handoff = app.handoff;
+  if (handoff === undefined) {
+    throw new Error("根上没有 app.handoff：交接模块未加载，无法获取其服务");
+  }
+  await handoff.startDocument({ sessionId, mode: choice, kind: "swap" });
 }
 
 function ask(app: AskDeps, sessionId: string): Promise<HandoffChoice> {

@@ -23,7 +23,7 @@ export function upgrades(options: UpgradesOptions): Plugin {
         registryHas: (version) => registryHasVersion(version, app),
       });
 
-      app.provide("upgrades", service);
+      app.upgrades = service;
 
       app.routes.push(upgradesRoutes);
     },

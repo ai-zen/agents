@@ -6,7 +6,6 @@ import { describe } from "../../app/document.js";
 import { type ConfigEndpoint, endpointOf } from "../../modules/config/Config.js";
 import { imageSectionOf } from "../../modules/asset/records.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
-import { Mcp } from "./Mcp.js";
 import { withElicitationSession } from "./McpElicitation.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
@@ -20,10 +19,12 @@ export const READ_MCP_RESOURCE_TOOL = "read_mcp_resource";
 
 const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
 
-export type McpToolDeps = Pick<App, "config" | "settings" | "assets" | "module" | "clock">;
+export type McpToolDeps = Pick<App, "config" | "settings" | "assets" | "mcp" | "clock">;
 
 function connectionsOf(deps: McpToolDeps): McpConnections {
-  return Mcp.of(deps).connections;
+  const mcp = deps.mcp;
+  if (mcp === undefined) throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
+  return mcp.connections;
 }
 
 export class LoadMcpTool implements Tool {
@@ -175,7 +176,6 @@ export class CallMcpTool implements Tool {
       const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
 
       return await withElicitationSession(client, ctx.sessionId, async () => {
-
         if (bridge === undefined) {
           const result = await client.callTool(
             { name: toolName, arguments: toolArguments },
@@ -476,7 +476,6 @@ async function mediaSection(
   }
 
   try {
-
     const row = await deps.assets.put(new Uint8Array(Buffer.from(data, "base64")), {
       mime,
       name: filename,
@@ -534,7 +533,6 @@ async function toMessageSection(
       );
 
     case "audio":
-
       return await mediaSection(
         typeof content.data === "string" ? content.data : "",
         typeof content.mimeType === "string" ? content.mimeType : "audio/wav",
@@ -556,13 +554,11 @@ async function toMessageSection(
       return { type: "text", text: typeof content.text === "string" ? content.text : "" };
 
     default:
-
       return { type: "text", text: JSON.stringify(block) };
   }
 }
 
 interface McpCallOutput {
-
   readonly sections: readonly AgentNS.MessageContentSection[];
 
   readonly fullText: string;
@@ -580,7 +576,6 @@ async function protectCallOutput(
   const { sections, fullText, chars, isError } = output;
 
   const guarded = await guardOutput({
-
     tool,
     content: output,
     isOverLimit: (value) => value.chars > limit,

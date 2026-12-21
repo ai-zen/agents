@@ -38,7 +38,7 @@ export const hostRoutes = {
       protocolVersion: 1 as const,
 
       procedures: routeNames(hostRoutesOf(ctx.app)),
-      modules: ctx.app.modules.names(),
+      modules: ctx.app.modules,
       versions: ctx.app.versions,
       version: ctx.app.versions.host,
       deps: { core: ctx.app.versions.core, sdk: ctx.app.versions.sdk },

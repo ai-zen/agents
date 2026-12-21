@@ -8,7 +8,6 @@ import {
   writeServers,
   type McpTestbed,
 } from "../../../test/bed.js";
-import { Mcp } from "./Mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { mcpSource } from "./McpSource.js";
 
@@ -21,7 +20,7 @@ afterEach(async () => {
 const NAME = "legacy";
 
 describe("mcp 这一模块", () => {
-  it("停宿主：连接由模块自己断（`App.stop()` 的最后一步等的是 `Modules.close()`）", async () => {
+  it("停宿主：连接由模块自己断（`App.stop()` 的最后一步收的是它）", async () => {
     const tag = "mcp-module-close";
     const bed = await testbed("agents-mcp-module-");
     beds.push(bed);
@@ -44,7 +43,7 @@ describe("mcp 这一模块", () => {
     await until(() => pidsOf(tag).length === 0, "停宿主之后那条子进程退出");
   }, 30_000);
 
-  it("起来与收尾两头各一格：起来按装序、收尾按反序，一个抛错其余照做", async () => {
+  it("起来与收尾两头各一格：`App.start()` 起 mcp、`App.stop()` 收 mcp", async () => {
     const bed = await testbed("agents-mcp-module-");
     beds.push(bed);
     const trail: string[] = [];
@@ -56,37 +55,16 @@ describe("mcp 这一模块", () => {
       trail.push("mcp.close");
     });
 
-    const cell = (name: string, boom = false) => ({
-      start: () => {
-        trail.push(`${name}.start`);
-        if (boom) throw new Error(`${name} 起不来`);
-      },
-      close: () => {
-        trail.push(`${name}.close`);
-      },
-    });
-    for (const [id, name, boom] of [
-      ["probe-one", "one", false],
-      ["probe-two", "two", true],
-      ["probe-three", "three", false],
-    ] as const) {
-      bed.app.use({ id, install: (app) => app.provide(id, cell(name, boom)) });
-    }
-
-    await expect(bed.app.modules.start()).rejects.toThrow("以下模块启动失败：probe-two");
-    expect(trail).toEqual(["mcp.start", "one.start", "two.start", "three.start"]);
-
-    trail.length = 0;
-    await bed.app.modules.close();
-    expect(trail).toEqual(["three.close", "two.close", "one.close", "mcp.close"]);
+    await bed.app.start();
+    await bed.app.stop();
+    expect(trail).toEqual(["mcp.start", "mcp.close"]);
   }, 30_000);
 
-  it("服务只有一份：`app.mcp` 与 `Mcp.of(app)` 拿到的是同一个对象", async () => {
+  it("服务只有一份：`app.mcp` 就是测试台拿到的那一颗", async () => {
     const bed = await testbed("agents-mcp-module-");
     beds.push(bed);
 
-    expect(Mcp.of(bed.app)).toBe(bed.mcp);
-    expect(Mcp.of(bed.app)).toBe(bed.app.module<Mcp>("mcp"));
+    expect(bed.app.mcp).toBe(bed.mcp);
   }, 30_000);
 
   it("项目刷新：这一模块自己重读自己那份清单，回执里没有它一格（核心不认识 `mcp`）", async () => {

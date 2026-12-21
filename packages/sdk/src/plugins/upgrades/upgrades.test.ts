@@ -158,8 +158,8 @@ describe("upgrades 这一模块", () => {
     await first.app.start();
     expect(readVersionPin(first.paths.versionPinFile)).toBeUndefined();
 
-    const one = first.app.module<Upgrades>("upgrades");
-    if (one === undefined) throw new Error("模块表上没有 app.upgrades");
+    const one = first.app.upgrades;
+    if (one === undefined) throw new Error("这根上没有 app.upgrades");
     await expect(one.upgrade(RUNNING)).resolves.toEqual({ version: RUNNING, restarting: true });
     await first.app.stop();
     expect(readVersionPin(first.paths.versionPinFile)?.version).toBe(RUNNING);
@@ -176,12 +176,12 @@ describe("upgrades 这一模块", () => {
     expect(second.exits).toEqual([]);
   });
 
-  it("装上之后两样一起出现：模块名报得出来、`host.upgrade` 进了模块表", async () => {
+  it("装上之后两样一起出现：服务挂在 `app.upgrades` 上、`host.upgrade` 进了路由表", async () => {
     const bed = await testbed();
     await bed.app.start();
 
-    expect(bed.app.modules.names()).toEqual(["upgrades"]);
-    expect(bed.app.has("upgrades")).toBe(true);
+    expect(bed.app.modules).toEqual(["upgrades"]);
+    expect(bed.app.upgrades).toBeDefined();
     expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toEqual(["host.upgrade"]);
     expect(upgradesRoutes["host.upgrade"]._def.type).toBe("mutation");
   });

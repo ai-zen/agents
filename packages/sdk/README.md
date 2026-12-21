@@ -71,7 +71,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts modules. `listen` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts the built-in services. `listen` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
 
 ## What's inside
 
@@ -117,10 +117,17 @@ import { z } from "zod";
 import { hostProcedure } from "@ai-zen/agents-sdk";
 import type { App, Plugin } from "@ai-zen/agents-sdk";
 
+interface Greeting {
+  greet(name: string): string;
+}
+
+type GreetingApp = App & { greeting?: Greeting };
+
 export const greeting: Plugin = {
   id: "greeting",
-  install(app: App): void {
-    app.provide("greeting", { greet: (name: string) => `Hello, ${name}!` });
+  install(app: GreetingApp): void {
+    const service: Greeting = { greet: (name) => `Hello, ${name}!` };
+    app.greeting = service;
 
     app.settings.register({
       key: "greetingStyle",
@@ -134,9 +141,7 @@ export const greeting: Plugin = {
       "greeting.hello": hostProcedure
         .input(z.object({ name: z.string().min(1) }))
         .output(z.object({ text: z.string() }))
-        .query(({ input, ctx }) => ({
-          text: ctx.app.module<{ greet(name: string): string }>("greeting")!.greet(input.name),
-        })),
+        .query(({ input }) => ({ text: service.greet(input.name) })),
     });
   },
 };
@@ -144,8 +149,8 @@ export const greeting: Plugin = {
 
 Inside `install`, `app` is the object the host uses:
 
-- `provide(name, value)` adds a service, read back with `app.module<T>(name)` or `ctx.app` in a route.
-- `routes.push(table)` adds a tRPC route table. `hostProcedure` already carries the token gate; `hostStream(schema)` names the frame schema of a subscription. In a user plugin loaded by the host, `app.trpc.procedure` is the same base procedure.
+- Plugin services are plain fields on `App`: `app.trpc`, `app.handoff`, `app.guard`, `app.mcp`, `app.upgrades`, `app.acp`, `app.tasks`. A plugin assigns the services it adds (`app.greeting = service`); when it depends on another plugin's service, it narrows the parameter type instead, e.g. `install(app: App & { handoff: Handoff }): void`.
+- `routes.push(table)` adds a tRPC route table. `hostProcedure` already carries the token gate; `hostStream(schema)` names the frame schema of a subscription. In a user plugin loaded by the host, `app.trpc?.procedure` is the same base procedure.
 - `settings.register(entry)` declares a setting; `sources.register(source)` adds a per-directory source of tools, skills or MCP servers.
 - `pipeline(stage, middleware)` hooks a gate in the agent loop (`toolStart`, `unknownTool`, `innerLoopStart`, `idle`, …); returning a string refuses that step with the message. `on(event, handler)` subscribes to `AppEvent`s, and `rows.claim("session" | "definition", cells)` extends session or definition rows.
 

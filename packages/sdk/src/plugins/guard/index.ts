@@ -17,7 +17,7 @@ export const guard: Plugin = {
 
     app.rows.claim("definition", guardDefinitionCells);
 
-    app.provide("guard", service);
+    app.guard = service;
     app.pipeline("innerLoopStart", async (ctx, next) => {
       const denied = service.judge(ctx.agent);
 

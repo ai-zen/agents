@@ -35,6 +35,10 @@ afterEach(async () => {
   }
 });
 
+function fieldOf<T>(app: App, name: string): T | undefined {
+  return (app as unknown as Record<string, T | undefined>)[name];
+}
+
 interface Booted {
   readonly root: string;
   readonly app: App;
@@ -91,7 +95,7 @@ async function putPlugin(
 
 const SMOKE = `
 export default function install(app) {
-  app.provide("smoke", { ping: () => "pong" });
+  app.smoke = { ping: () => "pong" };
   app.pipeline("unknownTool", async () => "这一档被用户插件拦下了");
   app.settings.register({
     key: "smokeNote",
@@ -110,7 +114,7 @@ const pass = {
 };
 
 export default function install(app) {
-  app.provide("smokeRoute", { ok: true });
+  app.smokeRoute = { ok: true };
   app.routes.push({
     "smoke.ping": app.trpc.procedure
       .input(pass)
@@ -126,7 +130,7 @@ describe("用户插件装进一台真根", () => {
 
     await expect(stat(pluginsDir)).rejects.toThrow();
     await expect(stat(pluginsFile)).rejects.toThrow();
-    expect(app.modules.names()).toEqual([]);
+    expect(app.modules).toEqual([]);
     expect(app.routes).toEqual([]);
 
     expect(await app.plugins.listing()).toEqual({
@@ -134,7 +138,7 @@ describe("用户插件装进一台真根", () => {
     });
   });
 
-  it("放一颗进去：`provide` 挂得上服务、`pipeline` 拦得下一条，`routes` 里没有它那一份", async () => {
+  it("放一颗进去：直接挂的服务字段在、`pipeline` 拦得下一条，`routes` 里没有它那一份", async () => {
     const first = await boot();
     await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, SMOKE);
     await first.app.stop();
@@ -143,7 +147,7 @@ describe("用户插件装进一台真根", () => {
 
     expect(await app.pipelines.hooks().onUnknownTool?.({} as never)).toBe("这一档被用户插件拦下了");
 
-    expect(app.modules.names()).toEqual(["smoke"]);
+    expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("pong");
     expect(app.routes).toEqual([]);
 
     const note = app.settings.rows().find((row) => row.key === "smokeNote");
@@ -174,7 +178,7 @@ describe("用户插件装进一台真根", () => {
       modules: string[];
       procedures: string[];
     };
-    expect(hello.modules).toEqual(["trpc", "smokeRoute"]);
+    expect(hello.modules).toEqual(["trpc"]);
     expect(hello.procedures).toContain("smoke.ping");
 
     const api = hostApiOf(transport, app.routes) as unknown as Record<
@@ -202,7 +206,7 @@ describe("用户插件装进一台真根", () => {
     await live.app.stop();
 
     const off = await boot({ root: first.root });
-    expect(off.app.modules.names()).toEqual([]);
+    expect(off.app.modules).toEqual([]);
     expect(off.app.routes).toEqual([]);
     expect(off.app.pipelines.of("unknownTool")).toEqual([]);
     expect(off.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
@@ -230,7 +234,7 @@ describe("用户插件装进一台真根", () => {
     await back.app.stop();
 
     const again = await boot({ root: first.root });
-    expect(again.app.modules.names()).toEqual(["smoke"]);
+    expect(fieldOf<{ ping(): string }>(again.app, "smoke")?.ping()).toBe("pong");
     expect(again.app.routes).toEqual([]);
     expect(await again.app.pipelines.hooks().onUnknownTool?.({} as never)).toBe(
       "这一档被用户插件拦下了",
@@ -252,7 +256,7 @@ describe("用户插件装进一台真根", () => {
 const source = { id: "halfwaySource", discover: async () => {}, candidates: () => [], instantiate: () => [] };
 
 export default function install(app) {
-  app.provide("halfway", { ok: true });
+  app.halfway = { ok: true };
   app.routes.push({ "halfway.ping": app.trpc.procedure.query(() => ({})) });
   app.pipeline("unknownTool", async () => "这一档不该留下");
   app.on("agent.failed", () => {
@@ -296,17 +300,17 @@ export default function install(app) {
       dir,
       "good",
       { entry: "index.mjs" },
-      'export default function install(app) { app.provide("good", { ok: true }); }',
+      "export default function install(app) { app.good = { ok: true }; }",
     );
     await first.app.stop();
 
     const { app, warnings } = await boot({ root: first.root, trpc: true });
 
-    expect(app.modules.names()).toEqual(["trpc", "good"]);
+    expect(app.modules).toEqual(["trpc"]);
     expect(app.routes).toEqual([]);
     expect(app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 
-    expect(app.has("halfway")).toBe(false);
+    expect("halfway" in app).toBe(false);
     expect(app.routes).toEqual([]);
     expect(app.pipelines.of("unknownTool")).toEqual([]);
     expect(app.rows.claims("session")).toEqual([]);
@@ -359,7 +363,7 @@ export default function install(app) {
 
     await writeFile(pluginsFile, "{ not json");
     const broken = await boot({ root: first.root });
-    expect(broken.app.modules.names()).toEqual([]);
+    expect(broken.app.modules).toEqual([]);
     const brokenListing = await broken.app.plugins.listing();
     expect(brokenListing.plugins.find((row) => row.id === "smoke")).toEqual({
       id: "smoke",

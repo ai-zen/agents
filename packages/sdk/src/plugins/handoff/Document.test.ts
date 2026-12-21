@@ -21,7 +21,6 @@ import { MemoryBlobs } from "../../store/MemoryBlobs.js";
 import { MemoryStore } from "../../store/MemoryStore.js";
 import { builtinTools } from "../builtin-tools/index.js";
 import { HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
-import { Handoff } from "./Handoff.js";
 import { handoff } from "./index.js";
 
 function plain(content: AgentNS.MessageContent | undefined): string {
@@ -167,7 +166,9 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await app.sessions.wake(sessionId);
     const before = app.store.sessionMessages.listBySession(sessionId).length;
 
-    await Handoff.of(app).startDocument({
+    const handoff = app.handoff;
+    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
+    await handoff.startDocument({
       sessionId,
       mode: "self",
       kind: "document",

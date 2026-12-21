@@ -2,9 +2,9 @@ import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { mcpRoutes } from "../trpc/routes/mcp.js";
 import { mcpSource } from "./McpSource.js";
-import { MCP_MODULE, Mcp } from "./Mcp.js";
+import { Mcp } from "./Mcp.js";
 
-export { MCP_MODULE, Mcp } from "./Mcp.js";
+export { Mcp } from "./Mcp.js";
 export type { ListedMcpServer, McpDeps } from "./Mcp.js";
 export { mcpRoutes } from "../trpc/routes/mcp.js";
 
@@ -13,7 +13,7 @@ export const mcp: Plugin = {
   install(app: App): void {
     const service = new Mcp(app);
 
-    app.provide(MCP_MODULE, service);
+    app.mcp = service;
 
     app.routes.push(mcpRoutes);
 

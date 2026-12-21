@@ -7,6 +7,7 @@ import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
 import { listen, type Listening } from "../plugins/trpc/listen.js";
+import type { Handoff } from "../plugins/handoff/Handoff.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
 
 const opened: { readonly bed: McpTestbed; listening?: Listening; close?: () => Promise<void> }[] =
@@ -29,11 +30,23 @@ const probeRoutes = {
 
 const stages: string[] = [];
 
+interface ProbeService {
+  ping(): string;
+}
+
+type ProbeFields = App & {
+  probe?: ProbeService;
+  probeBase?: ProbeService;
+};
+
+let seenHandoff: Handoff | undefined;
+
 const probe: Plugin = {
   id: "probe",
   requires: ["probe-base"],
-  install(app: App): void {
-    app.provide("probe", { ping: () => "pong" });
+  install(app: ProbeFields & { probeBase: ProbeService; handoff: Handoff }): void {
+    app.probe = app.probeBase;
+    seenHandoff = app.handoff;
 
     app.routes.push(probeRoutes);
     app.pipeline("innerLoopStart", async (_input, next) => {
@@ -48,8 +61,8 @@ const probe: Plugin = {
 
 const probeBase: Plugin = {
   id: "probe-base",
-  install(app: App): void {
-    app.provide("probe-base", {});
+  install(app: ProbeFields): void {
+    app.probeBase = { ping: () => "pong" };
   },
 };
 
@@ -72,14 +85,16 @@ describe("插件那条口", () => {
     expect(installed.slice(-2)).toEqual(["probe-base", "probe"]);
   }, 30_000);
 
-  it("provide / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {
+  it("服务字段 / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {
     const bed = await testbed("agents-plugin-");
     const one: { bed: McpTestbed; listening?: Listening; close?: () => Promise<void> } = { bed };
     opened.push(one);
     bed.app.use(probeBase);
     bed.app.use(probe);
 
-    expect(bed.app.modules.names()).toEqual(["mcp", "handoff", "probe-base", "probe"]);
+    expect((bed.app as ProbeFields).probe?.ping()).toBe("pong");
+    expect(seenHandoff).toBe(bed.app.handoff);
+    expect(bed.app.modules).toEqual(["handoff", "mcp"]);
 
     const listening = await listen({
       app: bed.app,
@@ -97,7 +112,7 @@ describe("插件那条口", () => {
       modules: string[];
       procedures: string[];
     };
-    expect(hello.modules).toEqual(["mcp", "handoff", "probe-base", "probe"]);
+    expect(hello.modules).toEqual(["handoff", "mcp"]);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 

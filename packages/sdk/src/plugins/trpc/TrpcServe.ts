@@ -99,8 +99,8 @@ export class TrpcServe {
 }
 
 export function requestHostShutdown(app: App): void {
-  const trpc = app.module<{ requestShutdown?: () => void }>("trpc");
-  if (typeof trpc?.requestShutdown !== "function") {
+  const trpc = app.trpc;
+  if (trpc === undefined) {
     throw new HostError(
       "unsupported",
       "lifecycle-missing",

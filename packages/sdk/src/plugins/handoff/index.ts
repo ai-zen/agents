@@ -22,7 +22,7 @@ export const handoff: Plugin = {
     app.rows.claim("session", handoffRowCells);
     app.rows.claim("definition", handoffDefinitionCells);
 
-    app.provide("handoff", service);
+    app.handoff = service;
 
     const auto = autoHandoffHooks(app);
     app.pipeline("idle", async (ctx, next) => {

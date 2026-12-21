@@ -20,7 +20,6 @@ import type { Blobs, Store } from "../store/Store.js";
 import { Sources } from "../modules/workspace/Sources.js";
 import { takeAppLock, type AppLock } from "./AppLock.js";
 import { Workspaces } from "../modules/workspace/Workspaces.js";
-import { Modules } from "./Modules.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import type { Plugin } from "./Plugin.js";
 import { Plugins } from "../plugin/Plugins.js";
@@ -28,7 +27,13 @@ import { Rows } from "./Rows.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
 import { Models } from "../modules/models/Models.js";
+import type { AcpServe } from "../plugins/acp/AcpServe.js";
+import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
+import type { Guard } from "../plugins/guard/Guard.js";
+import type { Handoff } from "../plugins/handoff/Handoff.js";
+import type { Mcp } from "../plugins/mcp/Mcp.js";
 import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
+import type { Upgrades } from "../plugins/upgrades/Upgrades.js";
 import type { HostRoutes } from "../plugins/trpc/t.js";
 import { factoryDocuments } from "../factory/index.js";
 import { SDK_VERSION } from "./version.js";
@@ -42,6 +47,8 @@ import {
   type Ids,
   type Log,
 } from "./ports.js";
+
+const SERVICE_NAMES = ["handoff", "guard", "mcp", "upgrades", "acp", "trpc", "tasks"] as const;
 
 export interface Paths {
   readonly dataRoot: string;
@@ -140,10 +147,6 @@ export class App {
     return this.config.imageModels.length > 0 ? this.imageModels : undefined;
   }
 
-  get trpc(): TrpcServe | undefined {
-    return this.module<TrpcServe>("trpc");
-  }
-
   readonly notices: Notices;
 
   readonly forms: Forms;
@@ -154,7 +157,6 @@ export class App {
   readonly events: Events;
 
   readonly pipelines = new Pipelines((undo) => this.record(undo));
-  readonly modules = new Modules((undo) => this.record(undo));
 
   readonly routes: HostRoutes[] = [];
 
@@ -167,6 +169,18 @@ export class App {
   readonly models: Models;
 
   readonly plugins: Plugins;
+
+  handoff?: Handoff;
+  guard?: Guard;
+  mcp?: Mcp;
+  upgrades?: Upgrades;
+  acp?: AcpServe;
+  trpc?: TrpcServe;
+  tasks?: AsyncTasks;
+
+  get modules(): string[] {
+    return SERVICE_NAMES.filter((name) => this[name] !== undefined);
+  }
 
   private readonly installedPlugins = new Map<string, Plugin>();
 
@@ -242,6 +256,8 @@ export class App {
     const scope = new RegistrationScope();
     this.scope = scope;
 
+    const fields = this as unknown as Record<string, unknown>;
+    const before = { ...fields };
     // 装到一半抛了：路由表也要截回去。
     const routes = this.routes.length;
     try {
@@ -251,6 +267,10 @@ export class App {
       plugin.install(this);
     } catch (cause) {
       scope.rollback();
+      for (const key of Object.keys(fields)) {
+        if (!(key in before)) delete fields[key];
+      }
+      for (const [key, value] of Object.entries(before)) fields[key] = value;
       throw cause;
     } finally {
       this.scope = undefined;
@@ -286,7 +306,9 @@ export class App {
     await this.config.reload();
     await this.definitions.load();
 
-    await this.modules.start();
+    await this.mcp?.start();
+    await this.trpc?.start();
+    this.upgrades?.start();
   }
 
   async stop(): Promise<void> {
@@ -301,7 +323,10 @@ export class App {
   private async settle(): Promise<void> {
     try {
       await this.sessions.closeAll();
-      await this.modules.close();
+      this.upgrades?.close();
+      await this.trpc?.close();
+      await this.acp?.close();
+      await this.mcp?.close();
     } finally {
       this.appLock?.release();
       this.appLock = undefined;
@@ -309,12 +334,13 @@ export class App {
   }
 
   has(name: string): boolean {
-    const domains: Readonly<Record<string, unknown>> = {
-      assets: this.assets,
-      images: this.images,
-      sessions: this.sessions,
+    const domains: Readonly<Record<string, boolean>> = {
+      assets: true,
+      images: this.images !== undefined,
+      sessions: true,
+      tasks: this.tasks !== undefined,
     };
-    return domains[name] !== undefined || this.modules.has(name);
+    return domains[name] === true;
   }
 
   pipeline<K extends StageName>(stage: K, middleware: Middleware<K>): void {
@@ -323,13 +349,5 @@ export class App {
 
   on(name: AppEventName, handler: EventHandler): void {
     this.events.on(name, handler);
-  }
-
-  module<T>(name: string): T | undefined {
-    return this.modules.get<T>(name);
-  }
-
-  provide(name: string, value: unknown): void {
-    this.modules.set(name, value);
   }
 }

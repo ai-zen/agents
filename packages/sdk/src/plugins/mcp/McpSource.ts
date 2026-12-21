@@ -2,7 +2,6 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Permissions } from "../../modules/definition/Permissions.js";
-import { Mcp } from "./Mcp.js";
 import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import type { McpConnectable } from "./records.js";
 import {
@@ -17,7 +16,7 @@ import {
 } from "./mcpTools.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 
-export type McpSourceDeps = Pick<App, "config" | "settings" | "assets" | "module" | "clock" | "log">;
+export type McpSourceDeps = Pick<App, "config" | "settings" | "assets" | "mcp" | "clock" | "log">;
 
 export function mcpSource(app: McpSourceDeps): Source {
   return new McpSource(app);
@@ -31,8 +30,9 @@ class McpSource implements Source {
   constructor(private readonly app: McpSourceDeps) {}
 
   async discover(cwd: string): Promise<void> {
-
-    const { config, connections } = Mcp.of(this.app);
+    const mcp = this.app.mcp;
+    if (mcp === undefined) throw new Error("根上没有 app.mcp：mcp 模块未加载，无法获取其服务");
+    const { config, connections } = mcp;
     const available = await config.servers(cwd);
 
     const stale = staleMcpConnections(this.servers.get(cwd) ?? [], available);

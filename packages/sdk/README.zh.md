@@ -71,7 +71,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.use` 装上插件，`app.start()` 写入出厂默认、读取设置与定义并启动模块。`listen` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.use` 装上插件，`app.start()` 写入出厂默认、读取设置与定义并启动内置服务。`listen` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
 
 ## 里面有什么
 
@@ -117,10 +117,17 @@ import { z } from "zod";
 import { hostProcedure } from "@ai-zen/agents-sdk";
 import type { App, Plugin } from "@ai-zen/agents-sdk";
 
+interface Greeting {
+  greet(name: string): string;
+}
+
+type GreetingApp = App & { greeting?: Greeting };
+
 export const greeting: Plugin = {
   id: "greeting",
-  install(app: App): void {
-    app.provide("greeting", { greet: (name: string) => `Hello, ${name}!` });
+  install(app: GreetingApp): void {
+    const service: Greeting = { greet: (name) => `Hello, ${name}!` };
+    app.greeting = service;
 
     app.settings.register({
       key: "greetingStyle",
@@ -134,9 +141,7 @@ export const greeting: Plugin = {
       "greeting.hello": hostProcedure
         .input(z.object({ name: z.string().min(1) }))
         .output(z.object({ text: z.string() }))
-        .query(({ input, ctx }) => ({
-          text: ctx.app.module<{ greet(name: string): string }>("greeting")!.greet(input.name),
-        })),
+        .query(({ input }) => ({ text: service.greet(input.name) })),
     });
   },
 };
@@ -144,8 +149,8 @@ export const greeting: Plugin = {
 
 `install` 拿到的 `app` 就是宿主用的那个对象：
 
-- `provide(name, value)` 挂一个服务，之后用 `app.module<T>(name)` 或在路由里用 `ctx.app` 取回。
-- `routes.push(table)` 加一张 tRPC 路由表。`hostProcedure` 已经带好令牌校验；`hostStream(schema)` 给订阅标明每一帧的 schema。宿主加载的用户插件里，`app.trpc.procedure` 就是同一个基础 procedure。
+- 插件服务就是 `App` 上的普通字段：`app.trpc`、`app.handoff`、`app.guard`、`app.mcp`、`app.upgrades`、`app.acp`、`app.tasks`。插件自己加的服务直接赋值（`app.greeting = service`）；依赖别的插件的服务时，把参数类型收窄即可，例如 `install(app: App & { handoff: Handoff }): void`。
+- `routes.push(table)` 加一张 tRPC 路由表。`hostProcedure` 已经带好令牌校验；`hostStream(schema)` 给订阅标明每一帧的 schema。宿主加载的用户插件里，`app.trpc?.procedure` 就是同一个基础 procedure。
 - `settings.register(entry)` 登记一格设置；`sources.register(source)` 加一个按目录发现工具、技能或 MCP 服务器的来源。
 - `pipeline(stage, middleware)` 在 agent 循环的某个关口挂中间件（`toolStart`、`unknownTool`、`innerLoopStart`、`idle`……），返回字符串就用那句话拒绝这一步。`on(event, handler)` 订阅 `AppEvent`，`rows.claim("session" | "definition", cells)` 给会话行或定义行加字段。
 
