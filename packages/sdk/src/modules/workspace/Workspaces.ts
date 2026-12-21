@@ -10,6 +10,7 @@ import { describe } from "../../app/document.js";
 import { emitFact } from "../../app/events.js";
 import { HostError } from "../../app/errors.js";
 import type { Log } from "../../app/ports.js";
+import type { Translator } from "../translator/index.js";
 import { dimensionSchema, type Dimension } from "../definition/Permissions.js";
 import type { Candidates } from "./Sources.js";
 import type { ReloadCounts, ReloadedSource, ReloadStage, WorkspaceReloadReport } from "./reload.js";
@@ -28,6 +29,7 @@ export type WorkspacesDeps = Pick<
   | "log"
   | "settings"
   | "config"
+  | "translator"
   | "definitions"
 >;
 
@@ -242,12 +244,19 @@ export class Workspaces {
 
     const errors: { stage: ReloadStage; reason: string }[] = [];
     const reread = {
-      config: await rereadStage("config", () => this.app.config.reload(), errors, this.app.log),
+      config: await rereadStage(
+        "config",
+        () => this.app.config.reload(),
+        errors,
+        this.app.log,
+        this.app.translator.t,
+      ),
       definitions: await rereadStage(
         "definitions",
         () => this.app.definitions.load(),
         errors,
         this.app.log,
+        this.app.translator.t,
       ),
     };
 
@@ -262,7 +271,11 @@ export class Workspaces {
       } catch (cause) {
         failed.add(source.id);
         this.app.log.warn(
-          `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`,
+          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+            source: source.id,
+            cwd,
+            why: describe(cause),
+          }),
         );
       }
     }
@@ -335,7 +348,7 @@ function filterOf(files: readonly string[], query: string | undefined): readonly
 }
 
 function readingsOf(
-  app: Pick<WorkspacesDeps, "sources" | "log">,
+  app: Pick<WorkspacesDeps, "sources" | "log" | "translator">,
   cwd: string,
   failed: ReadonlySet<string>,
 ): Readings {
@@ -348,7 +361,11 @@ function readingsOf(
       listed = source.candidates({ cwd, model: COUNTING_DECLARATION });
     } catch (cause) {
       app.log.warn(
-        `Source "${source.id}" failed to report its candidates for "${cwd}": ${describe(cause)}; skipped`,
+        app.translator.t("来源「{source}」未能报出「{cwd}」的候选：{why}；已跳过", {
+          source: source.id,
+          cwd,
+          why: describe(cause),
+        }),
       );
       sources.push({ id: source.id, counts: emptyCounts(), failed: true });
       continue;
@@ -375,6 +392,7 @@ async function rereadStage(
   run: () => Promise<void>,
   errors: { stage: ReloadStage; reason: string }[],
   log: Log,
+  t: Translator,
 ): Promise<boolean> {
   try {
     await run();
@@ -382,7 +400,10 @@ async function rereadStage(
   } catch (cause) {
     const reason = describe(cause);
     log.warn(
-      `Reloading "${stage}" failed: ${reason}; this project keeps running on the previous one`,
+      t("重新读取「{stage}」失败：{why}；这个项目继续使用上一次的那一份", {
+        stage,
+        why: reason,
+      }),
     );
     errors.push({ stage, reason });
     return false;

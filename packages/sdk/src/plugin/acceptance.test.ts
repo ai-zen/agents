@@ -228,7 +228,7 @@ describe("用户插件装进一台真根", () => {
 
     expect(await readFile(off.settingsFile, "utf-8")).toBe('{\n  "smokeNote": "b"\n}\n');
     expect(
-      off.warnings.filter((line) => line.includes("smokeNote") && line.includes("unknown field")),
+      off.warnings.filter((line) => line.includes("smokeNote") && line.includes("是未知字段")),
     ).toHaveLength(1);
 
     const listed = off.app.plugins.listing();
@@ -350,9 +350,7 @@ export default function install(app) {
     expect(failed("auto-refresh")?.reason).toContain("该 id 已是出厂插件");
 
     for (const id of ["bad-entry", "bad-install", "needs-ghost", "ring-a", "ring-b"]) {
-      expect(warnings.some((line) => line.startsWith(`Plugin "${id}" was not installed:`))).toBe(
-        true,
-      );
+      expect(warnings.some((line) => line.startsWith(`插件「${id}」未安装：`))).toBe(true);
     }
   }, 30_000);
 
@@ -386,8 +384,8 @@ export default function install(app) {
     });
     expect(brokenListing.stateError).toContain(`「${pluginsFile}」不是有效的 JSON`);
 
-    expect(broken.errors.some((line) => line.includes(`No user plugin was installed`))).toBe(true);
-    expect(broken.errors.some((line) => line.includes(`"${pluginsFile}" is not valid JSON`))).toBe(
+    expect(broken.errors.some((line) => line.includes(`没有任何用户插件被安装`))).toBe(true);
+    expect(broken.errors.some((line) => line.includes(`「${pluginsFile}」不是有效的 JSON`))).toBe(
       true,
     );
     await expect(broken.app.plugins.setEnabled("smoke", true)).rejects.toMatchObject({
@@ -397,7 +395,7 @@ export default function install(app) {
     expect(await readFile(pluginsFile, "utf-8")).toBe("{ not json");
   }, 30_000);
 
-  it("`plugins.list` 的 `reason` 跟着宿主的语言走（zh / en 各起一次），日志那一行两趟都是英文", async () => {
+  it("`plugins.list` 的 `reason` 与日志那一行都跟着宿主的语言走（zh / en 各起一次）", async () => {
     const first = await boot();
 
     await mkdir(join(first.pluginsDir, "no-manifest"), { recursive: true });
@@ -407,9 +405,7 @@ export default function install(app) {
     expect(
       (await zh.app.plugins.listing()).plugins.find((row) => row.id === "no-manifest")?.reason,
     ).toBe("插件「no-manifest」未安装：该目录中没有 plugin.json");
-    expect(zh.warnings).toContain(
-      'Plugin "no-manifest" was not installed: this directory has no plugin.json',
-    );
+    expect(zh.warnings).toContain("插件「no-manifest」未安装：该目录中没有 plugin.json");
     await zh.app.stop();
 
     const en = await boot({ root: first.root, language: "en" });
@@ -438,7 +434,7 @@ export default function install(app) {
     );
 
     expect(errors).toContain(
-      `No user plugin was installed: "${pluginsFile}" has an invalid structure: expected { "disabled": ["id", …] }`,
+      `没有任何用户插件被安装：「${pluginsFile}」的结构不符合要求：应为 { "disabled": ["id", …] }`,
     );
   }, 30_000);
 

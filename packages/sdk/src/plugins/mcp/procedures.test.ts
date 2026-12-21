@@ -126,7 +126,9 @@ describe("config.mcp.update", () => {
     const file = mcpFilePath("workspace", bed.cwd, bed.paths);
     expect(failure.category).toBe("unsupported");
     expect(failure.code).toBe("mcp-layer-not-writable");
-    expect(failure.message).toBe(`MCP 配置「${file}」不是由宿主写入的，无法修改`);
+    expect(failure.message).toBe(
+      `MCP configuration "${file}" is not written by the host, so it cannot be modified`,
+    );
   });
 
   it("这一层的文件解不开：折成 invalid-params / mcp-config-unreadable，不拿宿主那一份去覆盖它", async () => {
@@ -138,7 +140,9 @@ describe("config.mcp.update", () => {
     );
     expect(failure.category).toBe("invalid-params");
     expect(failure.code).toBe("mcp-config-unreadable");
-    expect(failure.message).toBe(`无法读取 MCP 配置「${fileOf("user")}」：mcpServers 字段不是对象`);
+    expect(failure.message).toBe(
+      `Could not read MCP configuration "${fileOf("user")}": the mcpServers field is not an object`,
+    );
   });
 });
 
@@ -163,7 +167,7 @@ describe("config.mcp.delete", () => {
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("mcp-server-missing");
     expect(failure.message).toBe(
-      `MCP 配置「${fileOf("workspaceAiZen")}」中没有名为「ghost」的服务器`,
+      `MCP configuration "${fileOf("workspaceAiZen")}" has no server named "ghost"`,
     );
   });
 

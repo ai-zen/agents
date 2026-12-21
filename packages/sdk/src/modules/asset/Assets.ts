@@ -25,6 +25,7 @@ export type AssetDeps = Pick<
   | "settings"
   | "definitions"
   | "assets"
+  | "translator"
 >;
 
 export interface UploadAssetInput {
@@ -163,10 +164,15 @@ export class Assets {
           ? {}
           : { providerSessionId: options.providerSessionId }),
       },
+      this.app.translator.t,
     );
     if (!outcome.ok) {
       this.app.log.warn(
-        `Cannot upload asset "${row.id}" to "${endpoint.baseUrl}/files": ${outcome.message}`,
+        this.app.translator.t("无法将素材「{id}」上传到「{url}/files」：{why}", {
+          id: row.id,
+          url: endpoint.baseUrl,
+          why: outcome.message,
+        }),
       );
       return;
     }

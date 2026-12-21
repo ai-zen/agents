@@ -3,7 +3,19 @@ import { stderrLog, type Log } from "../../app/ports.js";
 
 export type Language = "zh" | "en";
 
+export const LANGUAGES: readonly Language[] = ["zh", "en"];
+
 export type Translator = (text: string, params?: Record<string, string | number>) => string;
+
+// 没有 translator 可用的地方（纯函数、测试、还没装设置的单例）：源串照旧，参数照填。
+export const passThrough: Translator = (text, params) =>
+  params === undefined ? text : fill(text, params);
+
+export type TranslationReader = (language: Language, source: string) => string | undefined;
+
+export function translatedLog(log: Log, t: Translator): Log {
+  return { warn: (line) => log.warn(t(line)), error: (line) => log.error(t(line)) };
+}
 
 export function languageOf(tag: string, log: Log = stderrLog): Language {
   const primary = tag.trim().toLowerCase().split("-")[0] ?? "";
@@ -13,18 +25,30 @@ export function languageOf(tag: string, log: Log = stderrLog): Language {
   return "zh";
 }
 
-export function createTranslator(readLanguage: () => Language, log: Log = stderrLog): Translator {
+export function createTranslator(
+  readLanguage: () => Language,
+  log: Log = stderrLog,
+  read: TranslationReader = () => undefined,
+): Translator {
   return (text, params) => {
-    const template = readLanguage() === "en" ? englishOf(text, log) : text;
+    const template = textOf(readLanguage(), text, log, read);
     return params === undefined ? template : fill(template, params);
   };
 }
 
-function englishOf(text: string, log: Log): string {
-  const translated = Object.hasOwn(en, text) ? en[text] : undefined;
-  if (translated !== undefined) return translated;
-  warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`, log);
+function textOf(language: Language, text: string, log: Log, read: TranslationReader): string {
+  const registered = read(language, text);
+  if (registered !== undefined) return registered;
+  if (language === "en") {
+    const builtin = englishOf(text);
+    if (builtin !== undefined) return builtin;
+    warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`, log);
+  }
   return text;
+}
+
+function englishOf(text: string): string | undefined {
+  return Object.hasOwn(en, text) ? en[text] : undefined;
 }
 
 function fill(template: string, params: Record<string, string | number>): string {

@@ -1,6 +1,8 @@
 import { describe } from "../../app/document.js";
 import { resolve } from "node:path";
 
+import type { Translator } from "../../modules/translator/index.js";
+
 import { stderrLog } from "../../app/ports.js";
 import { imageSectionOf } from "../../modules/asset/records.js";
 import { HostError, internalError } from "../../app/errors.js";
@@ -169,6 +171,10 @@ export class AcpAgent {
 
   constructor(private readonly services: AcpServices) {}
 
+  private get t(): Translator {
+    return this.services.translator;
+  }
+
   async serve(stream: Stream): Promise<void> {
     const app: AgentApp = agent({ name: AGENT_NAME })
       .onRequest(
@@ -272,8 +278,8 @@ export class AcpAgent {
   }
 
   private async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
-    refuseUnsupportedInputs(params, "create");
-    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "create");
+    refuseUnsupportedInputs(params, "create", this.t);
+    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "create", this.t);
 
     const cwd = params.cwd;
     const workspace = this.services.workspaces.ensure(cwd);
@@ -299,7 +305,7 @@ export class AcpAgent {
 
   private async prompt(params: PromptRequest): Promise<PromptResponse> {
     const sessionId = params.sessionId;
-    const content = await promptText(params.prompt, this.uploadImageIn(sessionId));
+    const content = await promptText(params.prompt, this.uploadImageIn(sessionId), this.t);
     const key = params.idempotencyKey;
     const pushed = await this.services.sessions.pushInto(sessionId, {
       content,
@@ -345,10 +351,10 @@ export class AcpAgent {
   }
 
   private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
-    refuseUnsupportedInputs(params, "resume");
+    refuseUnsupportedInputs(params, "resume", this.t);
     const sessionId = params.sessionId;
-    const replay = replayCursorOf(params.replayFrom);
-    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "resume");
+    const replay = replayCursorOf(params.replayFrom, this.t);
+    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "resume", this.t);
 
     const row = await this.assertCwd(sessionId, params.cwd);
     await this.services.sessions.resume(sessionId, systemPrompt);
@@ -418,7 +424,11 @@ export class AcpAgent {
 
     if (home === undefined || home === wanted) return row;
     throw invalidParams(
-      `Cannot resume session "${sessionId}": it belongs to ${home}, not ${wanted}`,
+      this.t("无法继续会话「{sessionId}」：它属于 {home}，不属于 {wanted}", {
+        sessionId,
+        home,
+        wanted,
+      }),
     );
   }
 
@@ -446,7 +456,9 @@ export class AcpAgent {
     try {
       await this.services.sessions.cancel(sessionId);
     } catch (cause) {
-      writeStderr(`acp: cannot cancel session "${sessionId}": ${describe(cause)}`);
+      writeStderr(
+        this.t("acp：取消会话「{sessionId}」失败：{why}", { sessionId, why: describe(cause) }),
+      );
     }
   }
 
@@ -500,7 +512,12 @@ export class AcpAgent {
     try {
       await this.services.sessions.close(sessionId);
     } catch (cause) {
-      writeStderr(`acp: cannot close session "${sessionId}" it never attached: ${describe(cause)}`);
+      writeStderr(
+        this.t("acp：关闭会话「{sessionId}」（它从未挂上过）失败：{why}", {
+          sessionId,
+          why: describe(cause),
+        }),
+      );
     }
   }
 
@@ -511,8 +528,14 @@ export class AcpAgent {
     this.forgetSession(sessionId);
     writeStderr(
       end.kind === "completed"
-        ? `acp: session "${sessionId}" lost its update stream (ended): the host finished it, no more updates until session/resume`
-        : `acp: session "${sessionId}" lost its update stream (broke): ${describe(end.cause)}`,
+        ? this.t(
+            "acp：会话「{sessionId}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
+            { sessionId },
+          )
+        : this.t("acp：会话「{sessionId}」的更新流断了（出错）：{why}", {
+            sessionId,
+            why: describe(end.cause),
+          }),
     );
     if (!alive) return;
     this.forward({
@@ -564,7 +587,11 @@ export class AcpAgent {
     if (this.tornDown(sessionId)) return;
     try {
       if (sessionId !== undefined) this.usage.note(sessionId, frame);
-      for (const notification of await translated(frame, (assetId) => this.assetBytesOf(assetId))) {
+      for (const notification of await translated(
+        frame,
+        (assetId) => this.assetBytesOf(assetId),
+        this.t,
+      )) {
         if (this.tornDown(sessionId)) return;
         if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
         await client.notify(methods.client.session.update, notification);
@@ -574,7 +601,7 @@ export class AcpAgent {
 
       if (sessionId !== undefined) await this.announceUsage(client, sessionId, frame);
     } catch (cause) {
-      writeStderr(`acp: cannot send an update: ${describe(cause)}`);
+      writeStderr(this.t("acp：发送更新失败：{why}", { why: describe(cause) }));
     }
     this.routeForms(client, frame);
   }
@@ -620,7 +647,12 @@ export class AcpAgent {
           if (view.lineage === parentId) this.sendSubagent(parentId, view);
         }
       } catch (cause) {
-        writeStderr(`acp: cannot report the sub-sessions of "${parentId}": ${describe(cause)}`);
+        writeStderr(
+          this.t("acp：上报「{parentId}」的子会话失败：{why}", {
+            parentId,
+            why: describe(cause),
+          }),
+        );
       }
     });
   }
@@ -638,7 +670,11 @@ export class AcpAgent {
           return;
         }
         writeStderr(
-          `未能上报会话的子会话「${childId}」（父会话「${parentId}」）：${describe(cause)}`,
+          this.t("未能上报会话的子会话「{childId}」（父会话「{parentId}」）：{why}", {
+            childId,
+            parentId,
+            why: describe(cause),
+          }),
         );
       }
     });
@@ -656,7 +692,7 @@ export class AcpAgent {
   }
 
   private async configOptionsFor(facts: SessionConfigFacts): Promise<SessionConfigOption[]> {
-    return configOptionsOf(facts, this.services.textModels());
+    return configOptionsOf(facts, this.services.textModels(), this.t);
   }
 
   private async announceConfigOptions(
@@ -680,7 +716,7 @@ export class AcpAgent {
     params: SetSessionConfigOptionRequest,
   ): Promise<{ configOptions: SessionConfigOption[] }> {
     const sessionId = params.sessionId;
-    const choice = configChoiceOf(params);
+    const choice = configChoiceOf(params, this.t);
     const changed = await this.services.sessions.setModel(sessionId, choice);
     const facts = configFactsOf(changed);
     const configOptions = await this.configOptionsFor(facts);
@@ -715,7 +751,12 @@ export class AcpAgent {
     } catch (cause) {
       const deleted = cause instanceof HostError && cause.category === "not-found";
       if (!deleted) {
-        writeStderr(`acp: cannot read the bytes of asset "${assetId}": ${describe(cause)}`);
+        writeStderr(
+          this.t("acp：读取素材「{assetId}」的字节失败：{why}", {
+            assetId,
+            why: describe(cause),
+          }),
+        );
       }
       return undefined;
     }
@@ -725,7 +766,7 @@ export class AcpAgent {
     const shown = formFrameOf(frame);
     if (shown.kind === "other") return;
     if (shown.kind === "broken") {
-      writeStderr(`acp: cannot read the forms in an update: ${shown.why}`);
+      writeStderr(this.t("acp：无法从一次更新中读出表单：{why}", { why: this.t(shown.why) }));
       return;
     }
     this.formAsks.retain(
@@ -745,9 +786,14 @@ export class AcpAgent {
     form: FormRequest,
     controller: AbortController,
   ): void {
-    const route = formRouteOf(form, this.elicitationForm);
+    const route = formRouteOf(form, this.elicitationForm, this.t);
     if (route.kind === "cancel") {
-      writeStderr(`acp: form "${form.id}" is answered "cancel" here: ${route.reason}`);
+      writeStderr(
+        this.t("acp：客户端的请求表单「{formId}」按取消处理：{why}", {
+          formId: form.id,
+          why: route.reason,
+        }),
+      );
       this.track(this.answerForm(form.id, { action: "cancel" }));
       return;
     }
@@ -762,7 +808,9 @@ export class AcpAgent {
             const answer = formAnswerOf(response);
             if (answer === undefined) {
               writeStderr(
-                `acp: the answer for form "${form.id}" holds a value that cannot go back to the host`,
+                this.t("acp：表单「{formId}」的答复里有一个无法交还宿主的取值", {
+                  formId: form.id,
+                }),
               );
               this.track(this.answerForm(form.id, { action: "cancel" }));
               return;
@@ -771,7 +819,12 @@ export class AcpAgent {
           },
           (cause: unknown) => {
             if (controller.signal.aborted) return;
-            writeStderr(`acp: cannot ask the client for form "${form.id}": ${describe(cause)}`);
+            writeStderr(
+              this.t("acp：向客户端请求表单「{formId}」失败：{why}", {
+                formId: form.id,
+                why: describe(cause),
+              }),
+            );
             this.track(this.answerForm(form.id, { action: "cancel" }));
           },
         ),
@@ -782,7 +835,7 @@ export class AcpAgent {
     try {
       await this.services.forms.answer(formId, answer);
     } catch (cause) {
-      writeStderr(`acp: cannot answer form "${formId}": ${describe(cause)}`);
+      writeStderr(this.t("acp：答复表单「{formId}」失败：{why}", { formId, why: describe(cause) }));
     }
   }
 }
@@ -790,14 +843,15 @@ export class AcpAgent {
 async function translated(
   frame: unknown,
   bytesOf: AssetBytesOf,
+  t: Translator,
 ): Promise<UpdateSessionNotification[]> {
   const update = updateIn(frame);
   if (update === undefined) return [frame as UpdateSessionNotification];
   let folded: AcpUpdate[] | undefined;
   try {
-    folded = await acpFrameUpdatesOf(update, bytesOf);
+    folded = await acpFrameUpdatesOf(update, bytesOf, t);
   } catch (cause) {
-    writeStderr(`acp: cannot translate an update: ${describe(cause)}`);
+    writeStderr(t("acp：翻译一次更新失败：{why}", { why: describe(cause) }));
     return [frame as UpdateSessionNotification];
   }
 
@@ -813,17 +867,25 @@ function refuseUnsupportedInputs(
     readonly additionalDirectories?: readonly unknown[] | null;
   },
   what: "create" | "resume",
+  t: Translator,
 ): void {
+  const which = what === "create" ? t("创建会话") : t("继续会话");
   const servers = params.mcpServers ?? [];
   if (servers.length > 0) {
     throw invalidParams(
-      `Cannot ${what} a session: this host connects to no MCP servers, it cannot take the ${servers.length} it was given`,
+      t("无法{what}：本宿主不连接任何 MCP 服务器，无法接受传入的 {count} 个", {
+        what: which,
+        count: servers.length,
+      }),
     );
   }
   const dirs = params.additionalDirectories ?? [];
   if (dirs.length > 0) {
     throw invalidParams(
-      `Cannot ${what} a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given ${dirs.length} additionalDirectories)`,
+      t(
+        "无法{what}：本宿主没有额外的工作区根目录，一个会话只属于它创建时所在的那个目录（传入的是 {count} 个 additionalDirectories）",
+        { what: which, count: dirs.length },
+      ),
     );
   }
 }
@@ -831,20 +893,25 @@ function refuseUnsupportedInputs(
 async function systemPromptTextOf(
   systemPrompt: unknown,
   what: "create" | "resume",
+  t: Translator,
 ): Promise<string | undefined> {
+  const which = what === "create" ? t("创建会话") : t("继续会话");
   if (systemPrompt === undefined || systemPrompt === null) return undefined;
   if (typeof systemPrompt !== "object" || Array.isArray(systemPrompt)) {
-    throw invalidParams(`Cannot ${what} a session: systemPrompt has to be an object`);
+    throw invalidParams(t("无法{what}：systemPrompt 必须是对象", { what: which }));
   }
   const { mode, content } = systemPrompt as { mode?: unknown; content?: unknown };
   if (mode !== "append") {
     throw invalidParams(
-      `Cannot ${what} a session: this agent takes systemPrompt in "append" mode only, not ${JSON.stringify(mode)}`,
+      t("无法{what}：本 agent 只接受「append」模式的 systemPrompt，不接受 {mode}", {
+        what: which,
+        mode: JSON.stringify(mode),
+      }),
     );
   }
   if (!Array.isArray(content) || content.length === 0) {
     throw invalidParams(
-      `Cannot ${what} a session: systemPrompt.content is empty — it needs at least one text block`,
+      t("无法{what}：systemPrompt.content 是空的，它至少需要一个文本块", { what: which }),
     );
   }
   for (const block of content) {
@@ -852,20 +919,25 @@ async function systemPromptTextOf(
       typeof block === "object" && block !== null ? (block as { type?: unknown }).type : undefined;
     if (type !== "text") {
       throw invalidParams(
-        `Cannot ${what} a session: this agent takes text blocks in systemPrompt.content only, not ${JSON.stringify(type)}`,
+        t("无法{what}：本 agent 的 systemPrompt.content 只接受文本块，不接受 {kind}", {
+          what: which,
+          kind: JSON.stringify(type),
+        }),
       );
     }
   }
-  const folded = await promptText(content, () => {
-    throw invalidParams(
-      `Cannot ${what} a session: this agent takes text blocks in systemPrompt.content only`,
-    );
-  });
+  const folded = await promptText(
+    content,
+    () => {
+      throw invalidParams(
+        t("无法{what}：本 agent 的 systemPrompt.content 只接受文本块", { what: which }),
+      );
+    },
+    t,
+  );
 
   if (typeof folded !== "string") {
-    throw invalidParams(
-      `Cannot ${what} a session: systemPrompt.content did not fold into a single text`,
-    );
+    throw invalidParams(t("无法{what}：systemPrompt.content 没有归并成单一文本", { what: which }));
   }
   return folded;
 }

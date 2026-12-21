@@ -1,6 +1,7 @@
 import { describe } from "./document.js";
 import { stderrLog, type Log } from "./ports.js";
 import type { RecordUndo } from "./scope.js";
+import { passThrough, type Translator } from "../modules/translator/index.js";
 
 export type AppEventName =
   | "agent.created"
@@ -37,6 +38,7 @@ export class Events {
   constructor(
     readonly log: Log = stderrLog,
     private readonly record?: RecordUndo,
+    readonly t: Translator = passThrough,
   ) {}
 
   on(name: AppEventName, handler: EventHandler): void {
@@ -67,6 +69,8 @@ export function emitFact(events: Events, event: AppEvent): void {
   try {
     events.emit(event);
   } catch (cause) {
-    events.log.warn(`A subscriber of "${event.name}" threw: ${describe(cause)}`);
+    events.log.warn(
+      events.t("「{name}」的一个订阅者抛错：{why}", { name: event.name, why: describe(cause) }),
+    );
   }
 }

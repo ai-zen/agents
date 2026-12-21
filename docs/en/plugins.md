@@ -131,7 +131,9 @@ export const greeting: Plugin = {
       type: "string",
       values: ["plain", "loud"],
       default: "plain",
-      label: "How the greeting tool answers",
+      // A setting's label is a Chinese source string as well; register the English one
+      // with app.translator.register inside install (see the end of this section)
+      label: "问候工具的回答方式",
     });
 
     app.routes.push({
@@ -168,3 +170,35 @@ export default {
 ```
 
 Put it in `<data root>/v2/plugins/hello/`, then `plugins.reload` (or a host restart) installs it, and `plugins.list` shows a row `{ id: "hello", origin: "user", state: "installed" }`. Entries on disk are imported as ESM without being transpiled; if you want type annotations inside, compile to `.mjs` first.
+
+## Your own plugin text (i18n)
+
+The SDK keys its text by the **Chinese source string**; the built-in English dictionary is `modules/translator/en.ts`. When your plugin writes new sentences, register their translations in `install`:
+
+```ts
+install(app: App): void {
+  app.translator.register({
+    en: {
+      "问候工具的回答方式": "How the greeting tool answers",
+      "你好，{name}！": "Hello, {name}!",
+    },
+  });
+
+  app.settings.register({
+    key: "greetingStyle",
+    type: "string",
+    values: ["plain", "loud"],
+    default: "plain",
+    label: "问候工具的回答方式",
+  });
+
+  const t = app.translator.t;
+  app.log.warn(t("你好，{name}！", { name: "world" }));
+}
+```
+
+- The key is the Chinese source string itself; `zh` needs no registration (the source text is shown as it is). Register a `zh` table as well when you want different Chinese wording.
+- `t` looks up the registered tables first, then the built-in `en` dictionary (when the language is `en`), then the source string itself (warning once when a translation is missing).
+- The registration is recorded in the plugin's scope (`app.record`), so `uninstall` takes it back automatically.
+- A setting's `label` is a Chinese source string too: the host translates it, and `settings.get` hands the client the label in the current language, so no client has to guess.
+- Inside a session, use `app.translator.at({ workspaceId })`: the language comes from that workspace's `settings.language`.

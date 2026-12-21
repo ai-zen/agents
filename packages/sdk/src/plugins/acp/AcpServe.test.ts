@@ -127,9 +127,7 @@ describe("app.acp：一根 App 上的几条 stdio 连接", () => {
     const { app } = await started();
     await app.stop();
 
-    expect(() => attach(app, "acp-late")).toThrow(
-      "Cannot attach an ACP connection: this exit is already closed with the app",
-    );
+    expect(() => attach(app, "acp-late")).toThrow("无法挂载 ACP 连接：该连接出口已随 App 一起关闭");
   });
 });
 

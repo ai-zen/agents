@@ -31,7 +31,11 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
       if (restarted !== undefined) reloaded.push(row.id);
     } catch (cause) {
       app.log.warn(
-        `Cannot reload the definition "${agentId}" for session "${row.id}": ${describe(cause)}`,
+        app.translator.t("无法为会话「{sessionId}」重新加载助手定义「{agentId}」：{why}", {
+          sessionId: row.id,
+          agentId,
+          why: describe(cause),
+        }),
       );
     }
   }
@@ -49,7 +53,9 @@ function announce(app: ReloadDeps, agentId: string, reloaded: readonly string[])
       sessionIds: [...reloaded],
     });
   } catch (cause) {
-    app.log.warn(`A subscriber of "definitions.changed" threw: ${describe(cause)}`);
+    app.log.warn(
+      app.translator.t("「definitions.changed」的一个订阅者抛错：{why}", { why: describe(cause) }),
+    );
   }
 }
 

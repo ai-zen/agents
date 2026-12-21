@@ -4,7 +4,7 @@ import { describe } from "../../app/document.js";
 import { type Assembly, type AssemblyRequest, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 
-export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has" | "log">;
+export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has" | "log" | "translator">;
 
 export class Workspace {
   private discovered = false;
@@ -27,7 +27,11 @@ export class Workspace {
         await source.discover(row.cwd);
       } catch (cause) {
         this.app.log.warn(
-          `Source "${source.id}" failed to discover "${row.cwd}": ${describe(cause)}; skipped`,
+          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+            source: source.id,
+            cwd: row.cwd,
+            why: describe(cause),
+          }),
         );
       }
     }

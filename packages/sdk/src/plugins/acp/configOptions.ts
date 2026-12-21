@@ -1,4 +1,5 @@
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 
 import type { SessionConfigOption } from "@agentclientprotocol/sdk/experimental/v2";
 
@@ -45,17 +46,19 @@ export function sessionConfigFactsOf(update: unknown): SessionConfigFacts | unde
 export function configOptionsOf(
   facts: SessionConfigFacts,
   models: readonly ConfigModelRow[],
+  t: Translator = passThrough,
 ): SessionConfigOption[] {
   const options: SessionConfigOption[] = [];
-  const model = modelOptionOf(facts, models);
+  const model = modelOptionOf(facts, models, t);
   if (model !== undefined) options.push(model);
-  options.push(thinkingOptionOf(facts, models));
+  options.push(thinkingOptionOf(facts, models, t));
   return options;
 }
 
 function modelOptionOf(
   facts: SessionConfigFacts,
   models: readonly ConfigModelRow[],
+  t: Translator,
 ): SessionConfigOption | undefined {
   const current = facts.modelId;
   if (current === null) return undefined;
@@ -74,7 +77,7 @@ function modelOptionOf(
   return {
     type: "select",
     configId: MODEL_CONFIG_ID,
-    name: "Model",
+    name: t("模型"),
     category: "model",
     currentValue: current,
     options,
@@ -84,13 +87,14 @@ function modelOptionOf(
 function thinkingOptionOf(
   facts: SessionConfigFacts,
   models: readonly ConfigModelRow[],
+  t: Translator,
 ): SessionConfigOption {
   const levels = levelsOf(facts.modelId, models);
   const options: { value: string; name: string; description?: string }[] = [
     {
       value: DEFAULT_THINKING_VALUE,
-      name: "Model default",
-      description: "Use the reasoning level the model's own defaults set",
+      name: t("模型默认"),
+      description: t("采用模型自带默认值设定的思考强度"),
     },
   ];
   const current = facts.thinkingLevel ?? DEFAULT_THINKING_VALUE;
@@ -102,7 +106,7 @@ function thinkingOptionOf(
   return {
     type: "select",
     configId: THINKING_CONFIG_ID,
-    name: "Thinking",
+    name: t("思考强度"),
     category: "thought_level",
     currentValue: current,
     options,
@@ -118,27 +122,35 @@ function levelsOf(modelId: string | null, models: readonly ConfigModelRow[]): re
 
 export type ConfigChoice = { readonly modelId: string } | { readonly thinkingLevel: string | null };
 
-export function configChoiceOf(request: {
-  readonly configId?: unknown;
-  readonly type?: unknown;
-  readonly value?: unknown;
-}): ConfigChoice {
+export function configChoiceOf(
+  request: {
+    readonly configId?: unknown;
+    readonly type?: unknown;
+    readonly value?: unknown;
+  },
+  t: Translator = passThrough,
+): ConfigChoice {
   const configId = request.configId;
   if (configId !== MODEL_CONFIG_ID && configId !== THINKING_CONFIG_ID) {
     throw invalidParams(
-      `Unknown config option ${JSON.stringify(configId)}: this agent has "${MODEL_CONFIG_ID}" and "${THINKING_CONFIG_ID}"`,
+      t("未知的配置项 {configId}：本 agent 只有「{model}」与「{thinking}」", {
+        configId: JSON.stringify(configId),
+        model: MODEL_CONFIG_ID,
+        thinking: THINKING_CONFIG_ID,
+      }),
     );
   }
   if (request.type !== "id") {
     throw invalidParams(
-      `Cannot set config option "${configId}": this agent takes {"type":"id"} values only, not ${JSON.stringify(request.type)}`,
+      t('无法设置配置项「{configId}」：本 agent 只接受 {"type":"id"} 形式的值，不接受 {kind}', {
+        configId,
+        kind: JSON.stringify(request.type),
+      }),
     );
   }
   const id = request.value;
   if (typeof id !== "string" || id === "") {
-    throw invalidParams(
-      `Cannot set config option "${configId}": the value has to be a non-empty value id`,
-    );
+    throw invalidParams(t("无法设置配置项「{configId}」：值必须是一个非空的取值 id", { configId }));
   }
   if (configId === MODEL_CONFIG_ID) return { modelId: id };
   return { thinkingLevel: id === DEFAULT_THINKING_VALUE ? null : id };

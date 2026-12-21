@@ -1,4 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -9,17 +10,21 @@ import type { Clock, Log } from "../../app/ports.js";
 
 const DEFAULT_IMPORT_TIMEOUT_MS = 5000;
 
-export interface DiscoverUserToolsOptions {
+function say(options: DiscoverUserToolsOptions): Translator {
+  return options.translator ?? passThrough;
+}
 
+export interface DiscoverUserToolsOptions {
   readonly clock: Clock;
 
   readonly log: Log;
+
+  readonly translator?: Translator;
 
   readonly importTimeoutMs?: number;
 }
 
 export interface UserToolFile {
-
   readonly name: string;
 
   readonly path: string;
@@ -33,7 +38,6 @@ export async function discoverUserTools(
   dirs: readonly string[],
   options: DiscoverUserToolsOptions,
 ): Promise<UserToolFile[]> {
-
   const seenFiles = new Set<string>();
 
   const byToolName = new Map<string, string>();
@@ -51,7 +55,11 @@ export async function discoverUserTools(
       const taken = byToolName.get(tool.name);
       if (taken !== undefined) {
         options.log.warn(
-          `[usertools] ${path} — tool name "${tool.name}" is already exported by ${taken}; skipped`,
+          say(options)("[usertools] {path} — 工具名「{name}」已由 {taken} 导出；已跳过", {
+            path,
+            name: tool.name,
+            taken,
+          }),
         );
         continue;
       }
@@ -95,12 +103,20 @@ async function loadToolFile(
   const outerImporting = importingFile;
   importingFile = filepath;
   try {
-
     const url = `${pathToFileURL(filepath).href}?t=${options.clock.now()}`;
-    const mod = await importWithTimeout(url, options.importTimeoutMs ?? DEFAULT_IMPORT_TIMEOUT_MS);
+    const mod = await importWithTimeout(
+      url,
+      options.importTimeoutMs ?? DEFAULT_IMPORT_TIMEOUT_MS,
+      say(options),
+    );
     return adaptExport(mod, filepath, options);
   } catch (cause) {
-    options.log.warn(`[usertools] ${filepath} — failed to load — ${describe(cause)}`);
+    options.log.warn(
+      say(options)("[usertools] {path} — 加载失败 — {why}", {
+        path: filepath,
+        why: describe(cause),
+      }),
+    );
     return undefined;
   } finally {
     importingFile = outerImporting;
@@ -123,9 +139,9 @@ let importingFile: string | null = null;
 class UserToolExitError extends Error {
   constructor(code?: number) {
     super(
-      `process.exit(${code ?? "?"}) was called while evaluating a user tool file` +
-        (importingFile === null ? "" : `: ${importingFile}`) +
-        " — the call was suppressed to keep the host process alive",
+      `评估用户工具文件时调用了 process.exit(${code ?? "?"})` +
+        (importingFile === null ? "" : `：${importingFile}`) +
+        " —— 该调用已被拦截，以免宿主进程退出",
     );
     this.name = "UserToolExitError";
   }
@@ -161,12 +177,19 @@ function installHostGuards(): () => void {
   };
 }
 
-async function importWithTimeout(url: string, timeoutMs: number): Promise<unknown> {
+async function importWithTimeout(
+  url: string,
+  timeoutMs: number,
+  t: Translator,
+): Promise<unknown> {
   if (timeoutMs <= 0) return import(url);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`import timed out after ${timeoutMs}ms`)), timeoutMs);
+    timer = setTimeout(
+      () => reject(new Error(t("导入用户工具模块超时：{timeoutMs}ms", { timeoutMs }))),
+      timeoutMs,
+    );
   });
   try {
     return await Promise.race([import(url), timeout]);
@@ -204,7 +227,7 @@ function adaptExport(
     }
   }
 
-  options.log.warn(`[usertools] ${filepath} — Unrecognized tool format`);
+  options.log.warn(say(options)("[usertools] {path} — 无法识别的工具导出形式", { path: filepath }));
   return undefined;
 }
 

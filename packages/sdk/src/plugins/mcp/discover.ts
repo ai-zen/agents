@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { join } from "node:path";
 
 import type { Paths } from "../../app/App.js";
@@ -44,7 +45,6 @@ export function mcpFilePath(layer: McpLayer, cwd: string, paths: Paths): string 
     case "workspaceAgents":
       return join(cwd, ".agents", "mcp.json");
     case "user":
-
       return join(paths.generationDir, "mcp.json");
     case "userAgents":
       return join(paths.homeDir, ".agents", "mcp.json");
@@ -54,22 +54,27 @@ export function mcpFilePath(layer: McpLayer, cwd: string, paths: Paths): string 
 export async function scanMcpFiles(
   files: readonly McpFile[],
   log: Log,
+  t: Translator = passThrough,
 ): Promise<readonly ScannedLayer[]> {
   const scanned: ScannedLayer[] = [];
-  for (const file of files) scanned.push(await readLayer(file, log));
+  for (const file of files) scanned.push(await readLayer(file, log, t));
   return scanned;
 }
 
-async function readLayer(file: McpFile, log: Log): Promise<ScannedLayer> {
+async function readLayer(file: McpFile, log: Log, t: Translator): Promise<ScannedLayer> {
   const empty: ScannedLayer = { ...file, servers: {} };
 
   let text: string;
   try {
     text = await readFile(file.path, "utf-8");
   } catch (cause) {
-
     if (isMissing(cause)) return empty;
-    log.warn(`[mcp] Cannot read "${file.path}": ${describe(cause)}; this layer contributes nothing`);
+    log.warn(
+      t("[mcp] 无法读取「{file}」：{why}；这一层不提供任何配置", {
+        file: file.path,
+        why: describe(cause),
+      }),
+    );
     return empty;
   }
 
@@ -77,11 +82,20 @@ async function readLayer(file: McpFile, log: Log): Promise<ScannedLayer> {
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    log.warn(`[mcp] Cannot parse "${file.path}": ${describe(cause)}; this layer contributes nothing`);
+    log.warn(
+      t("[mcp] 无法解析「{file}」：{why}；这一层不提供任何配置", {
+        file: file.path,
+        why: describe(cause),
+      }),
+    );
     return empty;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    log.warn(`[mcp] Cannot read "${file.path}": it is not a JSON object; this layer contributes nothing`);
+    log.warn(
+      t("[mcp] 无法读取「{file}」：它的内容不是 JSON 对象；这一层不提供任何配置", {
+        file: file.path,
+      }),
+    );
     return empty;
   }
 
@@ -91,7 +105,9 @@ async function readLayer(file: McpFile, log: Log): Promise<ScannedLayer> {
   if (declared === undefined) return empty;
   if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
     log.warn(
-      `[mcp] Cannot read "${file.path}": its "mcpServers" is not an object; this layer contributes nothing`,
+      t("[mcp] 无法读取「{file}」：它的「mcpServers」不是对象；这一层不提供任何配置", {
+        file: file.path,
+      }),
     );
     return empty;
   }

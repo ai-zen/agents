@@ -10,7 +10,10 @@ import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../../modules/sess
 import { HostError } from "../../app/errors.js";
 import { extWithHandoff } from "./cells.js";
 
-export type SwapDeps = Pick<App, "sessions" | "store" | "log" | "clock" | "ids" | "paths">;
+export type SwapDeps = Pick<
+  App,
+  "sessions" | "store" | "log" | "clock" | "ids" | "paths" | "translator"
+>;
 
 export function buildArchiveRow(row: SessionRow, at: number, id: string): SessionRow {
   return {
@@ -117,7 +120,10 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     }
   } catch (cause) {
     app.log.warn(
-      `Cannot announce the memory swap of session "${sessionId}": ${cause instanceof Error ? cause.message : String(cause)}`,
+      app.translator.t("无法宣布会话「{sessionId}」的记忆换班：{why}", {
+        sessionId,
+        why: cause instanceof Error ? cause.message : String(cause),
+      }),
     );
   }
   return { archivedSessionId: archived.id, moved };

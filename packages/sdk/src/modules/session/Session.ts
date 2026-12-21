@@ -36,6 +36,7 @@ export type SessionDeps = Pick<
   | "clock"
   | "ids"
   | "log"
+  | "translator"
 >;
 
 export interface KillOptions {
@@ -538,7 +539,10 @@ export class Session {
     const workspace = row === undefined ? undefined : this.store.workspaces.get(row.workspaceId);
     if (workspace === undefined) {
       this.app.log.warn(
-        `Cannot resolve the workspace directory of session "${this.id}": its row points at no workspace, tools run in "${process.cwd()}"`,
+        this.app.translator.t(
+          "无法确定会话「{id}」的工作区目录：它的行记录没有指向任何工作区，工具在当前目录「{cwd}」下运行",
+          { id: this.id, cwd: process.cwd() },
+        ),
       );
       return process.cwd();
     }

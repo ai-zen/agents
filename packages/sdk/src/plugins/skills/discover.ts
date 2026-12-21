@@ -1,4 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { join } from "node:path";
 
 import type { Log } from "../../app/ports.js";
@@ -31,16 +32,18 @@ export interface SkillInfo {
   readonly problems: readonly SkillProblem[];
 }
 
-export async function discoverSkills(dirs: readonly string[], log: Log): Promise<SkillInfo[]> {
+export async function discoverSkills(
+  dirs: readonly string[],
+  log: Log,
+  t: Translator = passThrough,
+): Promise<SkillInfo[]> {
   const seen = new Set<string>();
   const skills: SkillInfo[] = [];
 
   for (const dir of dirs) {
-
     for (const id of (await skillDirsIn(dir)).sort()) {
-
       if (seen.has(id)) continue;
-      const skill = await readSkill(dir, id, log);
+      const skill = await readSkill(dir, id, log, t);
       if (skill === undefined) continue;
       seen.add(id);
       skills.push(skill);
@@ -59,7 +62,12 @@ async function skillDirsIn(dir: string): Promise<string[]> {
   }
 }
 
-async function readSkill(root: string, id: string, log: Log): Promise<SkillInfo | undefined> {
+async function readSkill(
+  root: string,
+  id: string,
+  log: Log,
+  t: Translator,
+): Promise<SkillInfo | undefined> {
   const dirPath = join(root, id);
   let content: string;
   try {
@@ -70,9 +78,11 @@ async function readSkill(root: string, id: string, log: Log): Promise<SkillInfo 
 
   const frontmatter = parseFrontmatter(content);
 
-  const problems = validateSkill(id, frontmatter);
+  const problems = validateSkill(id, frontmatter, t);
   for (const problem of problems) {
-    log.warn(`[skills] ${id}: ${problem.field} — ${problem.message}`);
+    log.warn(
+      t("[skills] {id}：{field} — {why}", { id, field: problem.field, why: problem.message }),
+    );
   }
   const name = frontmatter.name;
   if (name === undefined || name === "") return undefined;
@@ -155,40 +165,43 @@ function stripQuotes(value: string): string {
 
 const VALID_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-function validateSkill(id: string, frontmatter: SkillFrontmatter): SkillProblem[] {
+function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator): SkillProblem[] {
   const problems: SkillProblem[] = [];
 
   const name = frontmatter.name ?? "";
   if (name === "") {
-    problems.push({ field: "name", message: "Must be present and non-empty" });
+    problems.push({ field: "name", message: t("必须提供且不得为空") });
   } else {
     if (name.length > 64) {
       problems.push({
         field: "name",
-        message: `Exceeds 64 characters (currently ${name.length})`,
+        message: t("超过 64 个字符（当前 {count} 个）", { count: name.length }),
       });
     }
     if (!VALID_NAME_RE.test(name)) {
       problems.push({
         field: "name",
-        message: `"${name}" is not valid: only lowercase letters, digits and hyphens are allowed, and it must not start, end or contain consecutive hyphens`,
+        message: t(
+          "「{name}」无效：只允许小写字母、数字与连字符，且连字符不得位于开头、结尾，也不得连续出现",
+          { name },
+        ),
       });
     }
     if (name !== id) {
       problems.push({
         field: "name",
-        message: `"${name}" does not match the directory name "${id}"`,
+        message: t("「{name}」与目录名「{id}」不一致", { name, id }),
       });
     }
   }
 
   const description = frontmatter.description ?? "";
   if (description === "") {
-    problems.push({ field: "description", message: "Must be present and non-empty" });
+    problems.push({ field: "description", message: t("必须提供且不得为空") });
   } else if (description.length > 1024) {
     problems.push({
       field: "description",
-      message: `Exceeds 1024 characters (currently ${description.length})`,
+      message: t("超过 1024 个字符（当前 {count} 个）", { count: description.length }),
     });
   }
 
@@ -196,7 +209,7 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter): SkillProblem[
   if (compatibility !== undefined && compatibility.length > 500) {
     problems.push({
       field: "compatibility",
-      message: `Exceeds 500 characters (currently ${compatibility.length})`,
+      message: t("超过 500 个字符（当前 {count} 个）", { count: compatibility.length }),
     });
   }
 

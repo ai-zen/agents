@@ -42,6 +42,32 @@
 - **Notice codes are kebab-case:** `crash-dump`, `guard-blocked`, `handoff-document`, `handoff-failed`,
   `handoff-cancelled`, `database-archived`, `config-recovered`, `definition-reloaded`.
 
+### Added
+
+- **Plugins can register their own translations.** `app.translator.register({ en: { "中文源串": "English" } })` takes a
+  table per language (`Partial<Record<Language, Record<string, string>>>`); the key is the Chinese source string, so
+  Chinese needs no entry. `t` looks up the registered tables first, then the built-in `en` dictionary (when the
+  language is `en`), then the source string itself (warning once when a translation is missing). Register inside
+  `install`: the registration goes through `app.record`, so `uninstall` takes it back (and two plugins registering
+  the same string no longer take each other's entries away).
+
+### Changed
+
+- **All SDK text goes through the translator.** User-visible text — log lines, notices, errors thrown to callers,
+  setting labels, ACP client text — is now a Chinese source string passed through `t(...)` (logs written in plain
+  English, and the handful of English errors, are converted rather than kept bilingual); `modules/translator/en.ts`
+  carries the English for every source string the SDK writes, and a plugin-local translator forced to `en` (the
+  `Plugins.english()` path) is gone. Model-facing text — tool descriptions, what a tool hands back to the model,
+  prompt templates, `scan-guard` verdicts, the endpoint and model descriptions in `factory/` — stays English: it is
+  model input, not interface.
+- **Setting labels come out translated.** `Settings.register` keeps a Chinese source `label`; `Settings.rowsIn`
+  translates it for the layer's language (`Settings` takes a `translatorAt(where)`, `SettingsPlugin` passes
+  `app.translator.at`), so `settings.get` and `settings.set` hand the client a label in the current language and no
+  client has to guess.
+- **`JSONC` parse errors are translatable source strings.** `JsoncError` carries `source` (and optional `params`)
+  instead of a ready-made English `message`, so the settings layer translates both the wrapper sentence and the
+  reason inside it.
+
 ## [2.0.0-alpha.14] - 2026-12-21
 
 ### Breaking

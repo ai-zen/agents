@@ -2,6 +2,7 @@ import type { ConfigEndpoint } from "../config/Config.js";
 import type { Fetch } from "../../app/ports.js";
 import { wireHeadersOf } from "../models/wireHeaders.js";
 import { describe } from "../../app/document.js";
+import { passThrough, type Translator } from "../translator/index.js";
 
 const FILE_ID = /"id"\s*:\s*"([^"]+)"/;
 
@@ -14,6 +15,7 @@ export async function uploadFile(
   file: { readonly bytes: Uint8Array; readonly mime: string; readonly name: string },
 
   options: { readonly fetch: Fetch; readonly providerSessionId?: string },
+  t: Translator = passThrough,
 ): Promise<FileUpload> {
   const url = `${endpoint.baseUrl}/files`;
   const form = new FormData();
@@ -41,16 +43,28 @@ export async function uploadFile(
     return {
       ok: false,
       status: undefined,
-      message: `无法上传到「${url}」：无法连接端点（${describe(cause)}）`,
+      message: t("无法上传到「{url}」：无法连接端点（{why}）", { url, why: describe(cause) }),
     };
   }
   if (!response.ok) {
     const said = await response.text().catch(() => "");
-    const detail = said.trim() === "" ? "" : `：${clip(said)}`;
+    const body = clip(said);
     return {
       ok: false,
       status: response.status,
-      message: `无法上传到「${url}」：端点返回 HTTP ${response.status} ${response.statusText}${detail}`,
+      message:
+        body === ""
+          ? t("无法上传到「{url}」：端点返回 HTTP {status} {text}", {
+              url,
+              status: response.status,
+              text: response.statusText,
+            })
+          : t("无法上传到「{url}」：端点返回 HTTP {status} {text}：{body}", {
+              url,
+              status: response.status,
+              text: response.statusText,
+              body,
+            }),
     };
   }
 
@@ -60,7 +74,10 @@ export async function uploadFile(
     return {
       ok: false,
       status: response.status,
-      message: `无法从「${url}」的响应中读取 file id：响应内容为「${clip(text)}」`,
+      message: t("无法从「{url}」的响应中读取 file id：响应内容为「{body}」", {
+        url,
+        body: clip(text),
+      }),
     };
   }
   return { ok: true, fileId: found[1] as string };

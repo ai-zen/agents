@@ -2,12 +2,11 @@ import type { AgentNS, AgentHooks, InnerLoopContext } from "@ai-zen/agents-core"
 
 import type { App } from "../../app/App.js";
 
-export type AssetTransportDeps = Pick<App, "assets">;
+export type AssetTransportDeps = Pick<App, "assets" | "translator">;
 
 export function assetTransportHooks(deps: AssetTransportDeps): AgentHooks {
   return {
     onInnerLoopStart({ agent, request }: InnerLoopContext): void {
-
       const acceptsImages = agent.model.declaration.input.includes("image");
 
       const encoded = new Map<string, string>();
@@ -40,22 +39,27 @@ function wireSectionOf(
   encoded: Map<string, string>,
   endpointId: string | undefined,
 ): AgentNS.MessageContentSection {
-
   const row = deps.assets.get(block.assetId);
   if (row === undefined) {
-    return note(`Attachment ${block.assetId} is gone (it may have been deleted)`);
+    return note(
+      deps.translator.t("附件 {assetId} 已不存在（可能已被删除）", { assetId: block.assetId }),
+    );
   }
   const bytes = deps.assets.bytesOf(block.assetId);
   if (bytes === undefined) {
     return note(
-      `Attachment ${row.name ?? block.assetId} is gone: this host has no bytes for it (it may have been deleted)`,
+      deps.translator.t("附件 {name} 已不存在：本宿主上没有它的字节（可能已被删除）", {
+        name: row.name ?? block.assetId,
+      }),
     );
   }
 
   if (!acceptsImages) {
     return note(
-      `Attachment ${row.name ?? block.assetId} was not sent: the current model does not support image input ` +
-        `(use a vision-capable model to view it)`,
+      deps.translator.t(
+        "附件 {name} 没有随本次请求发出：当前模型不支持图片输入（请改用支持视觉的模型查看它）",
+        { name: row.name ?? block.assetId },
+      ),
     );
   }
 

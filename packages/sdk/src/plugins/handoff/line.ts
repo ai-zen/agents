@@ -9,6 +9,6 @@ export function lineInFile(
 ): number {
   if (value === undefined) return fallback;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.floor(value);
-  log.warn(`Cannot read ${path} of "${where}": it is not a non-negative number, using ${fallback}`);
+  log.warn(`无法读取「${where}」的 ${path}：它不是非负数，改用 ${fallback}`);
   return fallback;
 }

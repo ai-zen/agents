@@ -24,9 +24,7 @@ export class McpPlugin implements Plugin {
       const cwd = event.cwd;
 
       if (typeof cwd !== "string") {
-        app.log.warn(
-          'workspace.refreshed arrived without a "cwd": the MCP list was not read again',
-        );
+        app.log.warn(app.translator.t("workspace.refreshed 事件未带 cwd：MCP 列表未被重新读取"));
         return;
       }
       void service.refresh(cwd);

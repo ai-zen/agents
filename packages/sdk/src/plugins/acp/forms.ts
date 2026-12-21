@@ -9,6 +9,7 @@ import type {
 } from "@agentclientprotocol/sdk/experimental/v2";
 
 import type { FormAnswer, FormField, FormRequest, FormSchema } from "../../modules/form/types.js";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { sessionUpdateFrameSchema } from "../../modules/session/updates.js";
 
 type StringField = Extract<FormField, { type: "string" }>;
@@ -26,18 +27,22 @@ export type FormRoute =
   | { readonly kind: "ask"; readonly params: CreateElicitationRequest }
   | { readonly kind: "cancel"; readonly reason: string };
 
-export function formRouteOf(form: FormRequest, advertised: boolean): FormRoute {
+export function formRouteOf(
+  form: FormRequest,
+  advertised: boolean,
+  t: Translator = passThrough,
+): FormRoute {
   if (!advertised) {
     return {
       kind: "cancel",
-      reason: "the client advertised no form elicitation capability on this connection",
+      reason: t("对方客户端在本连接上未声明表单式征询能力"),
     };
   }
   const requestedSchema = elicitationSchemaOf(form.requestedSchema);
   if (requestedSchema === undefined) {
     return {
       kind: "cancel",
-      reason: "the form's schema has a shape that cannot be put on the ACP wire",
+      reason: t("该表单的 schema 形状无法放到 ACP 协议上"),
     };
   }
   return {
@@ -227,7 +232,7 @@ export function formFrameOf(frame: unknown): FormFrame {
   }
   const read = parsed.data.update;
   if (read.sessionUpdate !== "_form") {
-    return { kind: "broken", why: "the frame parsed as something other than a form update" };
+    return { kind: "broken", why: "该帧解析后不是表单更新" };
   }
   return { kind: "shown", sessionId: parsed.data.sessionId, forms: read.forms };
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { asArray, asRecord } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
+import { passThrough, type Translator } from "../translator/index.js";
 
 export const dimensionSchema = z.enum(["tools", "skills", "mcps"]);
 
@@ -38,15 +39,18 @@ export function verdictOf(
   return listed(rule.deny, name) ? "denied" : undefined;
 }
 
-export function permissionsIn(value: unknown, where: string, log: Log): Permissions {
+export function permissionsIn(
+  value: unknown,
+  where: string,
+  log: Log,
+  t: Translator = passThrough,
+): Permissions {
   const given = asRecord(value);
   const topAllow = given.allow === undefined ? undefined : asRecord(given.allow);
   const topDeny = given.deny === undefined ? undefined : asRecord(given.deny);
 
   if (topAllow !== undefined && topDeny !== undefined) {
-    log.warn(
-      `Cannot read the permissions of "${where}": allow and deny are both present at the top level, nothing is allowed`,
-    );
+    log.warn(t("无法读取「{where}」的权限：顶层同时写了 allow 与 deny，改为全部不允许", { where }));
     return DENY_ALL;
   }
 
@@ -62,7 +66,10 @@ export function permissionsIn(value: unknown, where: string, log: Log): Permissi
       const deny = raw.deny === undefined ? undefined : namesIn(raw.deny);
       if ((allow === undefined) === (deny === undefined)) {
         log.warn(
-          `Cannot read permissions.${dimension} of "${where}": exactly one of { allow } or { deny } is required, nothing is allowed in that dimension`,
+          t(
+            "无法读取「{where}」的 permissions.{dimension}：{ allow } 与 { deny } 中必须恰好写一个，因此该维度改为全部不允许",
+            { where, dimension },
+          ),
         );
         rules[dimension] = { allow: [] };
       } else if (allow !== undefined) {
@@ -84,7 +91,12 @@ export function permissionsIn(value: unknown, where: string, log: Log): Permissi
 
   if (cells === 0 && topAllow === undefined && topDeny === undefined && value !== undefined) {
     log.warn(
-      `Cannot read the permissions of "${where}": neither a cell per dimension nor a top-level allow/deny, nothing is allowed`,
+      t(
+        "无法读取「{where}」的权限：既没有逐维度的单元格，也没有顶层的 allow/deny，改为全部不允许",
+        {
+          where,
+        },
+      ),
     );
   }
   return rules;

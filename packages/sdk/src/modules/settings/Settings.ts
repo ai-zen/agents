@@ -9,6 +9,7 @@ import type { Log } from "../../app/ports.js";
 import type { RecordUndo } from "../../app/scope.js";
 import { HostError } from "../../app/errors.js";
 import { listImageModels, listModels } from "../models/catalog.js";
+import { passThrough, type Translator } from "../translator/index.js";
 import { projectSettingsFile, settingsFileAt } from "./file.js";
 import {
   memberOf,
@@ -126,6 +127,7 @@ class Layer {
     readonly at: string,
     private readonly entries: ReadonlyMap<string, SettingEntry>,
     private readonly log: Log,
+    private readonly t: Translator = passThrough,
   ) {}
 
   get broken(): string | undefined {
@@ -137,7 +139,7 @@ class Layer {
     try {
       text = await this.file.read();
     } catch (cause) {
-      this.markBroken(`Cannot read "${this.at}": ${describe(cause)}`);
+      this.markBroken(this.t("无法读取「{file}」：{why}", { file: this.at, why: describe(cause) }));
       return;
     }
     this.text = text;
@@ -153,13 +155,23 @@ class Layer {
 
     const parsed = parseJsonc(text);
     if (!parsed.ok) {
-      const { message, line, column } = parsed.error;
-      this.markBroken(`Cannot read "${this.at}": ${message} (line ${line}, column ${column})`);
+      const { source, params, line, column } = parsed.error;
+      this.markBroken(
+        this.t("无法读取「{file}」：{why}（第 {line} 行、第 {column} 列）", {
+          file: this.at,
+          why: this.t(source, params),
+          line,
+          column,
+        }),
+      );
       return;
     }
     if (parsed.root.kind !== "object") {
       this.markBroken(
-        `Cannot read "${this.at}": the document is a ${parsed.root.kind}, not a JSON object`,
+        this.t("无法读取「{file}」：该文档是 {kind}，不是 JSON 对象", {
+          file: this.at,
+          kind: parsed.root.kind,
+        }),
       );
       return;
     }
@@ -202,7 +214,10 @@ class Layer {
       this.unknown,
       this.unknownWarned,
       (key) => key,
-      (key) => this.log.warn(`Cannot read ${key} of "${this.at}": unknown field, ignored`),
+      (key) =>
+        this.log.warn(
+          this.t("无法读取「{file}」的 {key}：是未知字段，已忽略", { file: this.at, key }),
+        ),
     );
   }
 
@@ -244,7 +259,15 @@ class Layer {
     if (this.badWarned.get(entry.key) === raw) return;
     this.badWarned = new Map(this.badWarned).set(entry.key, raw);
     this.log.warn(
-      `Cannot use ${entry.key} of "${this.at}": this setting${requirementInLog(entry)}, so its default is in force (wrote ${raw})`,
+      this.t(
+        "无法使用「{file}」中的 {key}：该设置项{requirement}，改为使用其默认值（写入的是 {raw}）",
+        {
+          file: this.at,
+          key: entry.key,
+          requirement: requirementOf(entry, this.t),
+          raw,
+        },
+      ),
     );
   }
 }
@@ -279,9 +302,10 @@ export class Settings extends SettingsReads {
     private readonly record?: RecordUndo,
     private readonly cwdOf: (workspaceId: string) => string | undefined = () => undefined,
     private readonly refs?: SettingsRefs,
+    private readonly translatorAt: (where: SettingsWhere) => Translator = () => passThrough,
   ) {
     super();
-    this.user = new Layer(file, at, this.entries, log);
+    this.user = new Layer(file, at, this.entries, log, this.translatorAt({}));
   }
 
   register(entry: SettingEntry): void {
@@ -448,6 +472,7 @@ export class Settings extends SettingsReads {
   rowsIn(project: Layer | undefined): readonly SettingRowWithLayer[] {
     this.user.reportUnknowns();
     project?.reportUnknowns();
+    const t = this.translatorAt(this.whereOf(project));
     return [...this.entries.values()].map((entry) => ({
       key: entry.key,
       type: entry.type,
@@ -455,7 +480,7 @@ export class Settings extends SettingsReads {
       ...(entry.range === undefined ? {} : { range: entry.range }),
       ...(entry.choices === undefined ? {} : { choices: entry.choices }),
       default: entry.default,
-      label: entry.label,
+      label: t(entry.label),
       value: this.valueOf(entry.key, project),
       layer: this.layerOf(entry.key, project),
     }));
@@ -465,9 +490,14 @@ export class Settings extends SettingsReads {
     const entry = this.entryOf(key);
     if (value === undefined) return;
     if (accepts(entry, value)) return;
+    const t = this.translatorAt({});
     throw new HostError(
       "input-invalid",
-      `设置「${key}」不接受值 ${shown(value)}：该字段${requirementOf(entry)}`,
+      t("设置「{key}」不接受值 {value}：该字段{requirement}", {
+        key,
+        value: shown(value),
+        requirement: requirementOf(entry, t),
+      }),
       { entity: "setting", settingKey: key },
     );
   }
@@ -483,9 +513,21 @@ export class Settings extends SettingsReads {
     const known = this.projects.get(at);
     if (known !== undefined) return known;
     const path = projectSettingsFile(at);
-    const layer = new Layer(settingsFileAt(path), path, this.entries, this.log);
+    const layer = new Layer(
+      settingsFileAt(path),
+      path,
+      this.entries,
+      this.log,
+      this.translatorAt({ cwd: at }),
+    );
     this.projects.set(at, layer);
     return layer;
+  }
+
+  private whereOf(project: Layer | undefined): SettingsWhere {
+    if (project === undefined) return {};
+    for (const [cwd, one] of this.projects) if (one === project) return { cwd };
+    return {};
   }
 
   private entryOf(key: string): SettingEntry {
@@ -547,33 +589,22 @@ function withinRange(entry: SettingEntry, value: unknown): boolean {
   return true;
 }
 
-function requirementOf(entry: SettingEntry): string {
-  if (entry.type === "boolean") return "只能为 true 或 false";
-  if (entry.type === "number") return `必须是一个数字${rangeOf(entry)}`;
-  if (entry.values !== undefined) return `只能为 ${entry.values.join("、")} 之一`;
-  return "必须是一个字符串";
+function requirementOf(entry: SettingEntry, t: Translator): string {
+  if (entry.type === "boolean") return t("只能为 true 或 false");
+  if (entry.type === "number") return `${t("必须是一个数字")}${rangeOf(entry, t)}`;
+  if (entry.values !== undefined) {
+    return t("只能为 {values} 之一", { values: entry.values.join(t("、")) });
+  }
+  return t("必须是一个字符串");
 }
 
-function requirementInLog(entry: SettingEntry): string {
-  if (entry.type === "boolean") return " must be true or false";
-  if (entry.type === "number") return ` must be a number${rangeInLog(entry)}`;
-  if (entry.values !== undefined) return ` must be one of ${entry.values.join(", ")}`;
-  return " must be a string";
-}
-
-function rangeOf(entry: SettingEntry): string {
+function rangeOf(entry: SettingEntry, t: Translator): string {
   const { min, max } = entry.range ?? {};
-  if (min !== undefined && max !== undefined) return `，取值范围为 ${min} 到 ${max}`;
-  if (min !== undefined) return `，不得小于 ${min}`;
-  if (max !== undefined) return `，不得大于 ${max}`;
-  return "";
-}
-
-function rangeInLog(entry: SettingEntry): string {
-  const { min, max } = entry.range ?? {};
-  if (min !== undefined && max !== undefined) return ` between ${min} and ${max}`;
-  if (min !== undefined) return ` of at least ${min}`;
-  if (max !== undefined) return ` of at most ${max}`;
+  if (min !== undefined && max !== undefined) {
+    return t("，取值范围为 {min} 到 {max}", { min, max });
+  }
+  if (min !== undefined) return t("，不得小于 {min}", { min });
+  if (max !== undefined) return t("，不得大于 {max}", { max });
   return "";
 }
 

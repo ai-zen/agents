@@ -6,7 +6,7 @@ import type { App, Paths } from "../../app/App.js";
 import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { type UserToolFile, discoverUserTools } from "./discover.js";
 
-export type UserToolDeps = Pick<App, "paths" | "clock" | "log">;
+export type UserToolDeps = Pick<App, "paths" | "clock" | "log" | "translator">;
 
 export function userToolSource(app: UserToolDeps): Source {
   return new UserToolSource(app);
@@ -26,6 +26,7 @@ class UserToolSource implements Source {
       await discoverUserTools(toolDirs(cwd, this.app.paths), {
         clock: this.app.clock,
         log: this.app.log,
+        translator: this.app.translator.t,
       }),
     );
   }

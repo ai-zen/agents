@@ -5,6 +5,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
+import type { Translator } from "../../modules/translator/index.js";
 import { WriteTool } from "../builtin-tools/WriteTool.js";
 import { EndpointModel } from "../../modules/models/EndpointModel.js";
 import { discoverSkills } from "../skills/discover.js";
@@ -80,7 +81,7 @@ async function handoffTemplateOf(app: DocumentDeps, sessionId: string): Promise<
   const row: SessionRow | undefined = app.sessions.row(sessionId);
   const cwd = row === undefined ? undefined : app.store.workspaces.get(row.workspaceId)?.cwd;
   if (cwd === undefined) return FALLBACK_HANDOFF_TEMPLATE;
-  const skills = await discoverSkills(skillDirs(cwd, app.paths), app.log);
+  const skills = await discoverSkills(skillDirs(cwd, app.paths), app.log, app.translator.t);
   return skills.find((one) => one.id === HANDOFF_SKILL_ID)?.content ?? FALLBACK_HANDOFF_TEMPLATE;
 }
 
@@ -381,14 +382,14 @@ async function writeBySelf(
 
     const bytes = await writtenBytes(handoffPath, minBytes).catch(() => undefined);
     if (outcome === "written" && bytes === undefined) {
-      noteDisagreement(app.log, request.sessionId, "written", bytes, handoffPath);
+      noteDisagreement(app.log, request.sessionId, "written", bytes, handoffPath, app.translator.t);
       throw notWrittenError(handoffPath, minBytes, blocked);
     }
     if (outcome === "missing" && bytes === undefined) {
       throw notWrittenError(handoffPath, minBytes, blocked);
     }
     if (outcome === "missing") {
-      noteDisagreement(app.log, request.sessionId, "missing", bytes, handoffPath);
+      noteDisagreement(app.log, request.sessionId, "missing", bytes, handoffPath, app.translator.t);
     }
 
     kept = request.keepTurn === true;
@@ -408,7 +409,7 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
       : await app.sessions.liveIfAssembled(
           sessionId,
           live,
-          "its handoff document cannot be written",
+          app.translator.t("它的交接文档无法写入"),
         );
   if (session === undefined) {
     throw new HostError(
@@ -455,13 +456,17 @@ function noteDisagreement(
   outcome: SelfHandoffOutcome,
   bytes: number | undefined,
   handoffPath: string,
+  t: Translator,
 ): void {
   const disk =
-    bytes === undefined
-      ? "there is no usable document on disk"
-      : `the document on disk is ${bytes} bytes`;
+    bytes === undefined ? t("磁盘上没有可用的文档") : t("磁盘上的文档为 {bytes} 字节", { bytes });
   log.warn(
-    `Handoff of session "${sessionId}": the gate reported "${outcome}" but ${disk} (${handoffPath}); taking the disk as the truth`,
+    t("会话「{sessionId}」的交接：闸门报告的是「{outcome}」，但{disk}（{path}）；以磁盘上的为准", {
+      sessionId,
+      outcome,
+      disk,
+      path: handoffPath,
+    }),
   );
 }
 
@@ -519,7 +524,12 @@ export async function startDocument(
     ...(input.minHandoffBytes === undefined ? {} : { minHandoffBytes: input.minHandoffBytes }),
   };
   void runDocument(app, request).catch((cause: unknown) => {
-    app.log.warn(`Cannot finish the handoff of session "${input.sessionId}": ${describe(cause)}`);
+    app.log.warn(
+      app.translator.t("无法完成会话「{sessionId}」的交接：{why}", {
+        sessionId: input.sessionId,
+        why: describe(cause),
+      }),
+    );
   });
   return { sessionId: input.sessionId, mode, kind };
 }
@@ -611,7 +621,10 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         discardDocument: cancelled,
       }).catch((failure: unknown) => {
         app.log.warn(
-          `Cannot roll back the handoff of session "${request.sessionId}": ${describe(failure)}`,
+          app.translator.t("无法回退会话「{sessionId}」的交接：{why}", {
+            sessionId: request.sessionId,
+            why: describe(failure),
+          }),
         );
       });
     }
@@ -668,7 +681,10 @@ async function pushResumeInstruction(
     });
   } catch (cause) {
     app.log.warn(
-      `Cannot push the resume instruction of session "${sessionId}": ${describe(cause)}`,
+      app.translator.t("无法推送会话「{sessionId}」的继续指令：{why}", {
+        sessionId,
+        why: describe(cause),
+      }),
     );
   }
 }

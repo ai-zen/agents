@@ -6,7 +6,7 @@ export class ConfigPlugin implements Plugin {
   readonly id = "config";
 
   async install(app: App): Promise<void> {
-    const config = new Config(app.seed.config, app.log, () => app.store);
+    const config = new Config(app.seed.config, app.log, () => app.store, app.translator.t);
 
     app.config = config;
     await config.reload();

@@ -27,7 +27,7 @@ export const settingsRoutes = {
     .input(
       z.object({
         key: z.string(),
-        value: z.unknown().refine((one) => one !== undefined, "value is required"),
+        value: z.unknown().refine((one) => one !== undefined, "必须提供 value"),
         layer: z.enum(["user", "workspace"]).optional(),
         workspaceId: z.string().optional(),
       }),

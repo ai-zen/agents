@@ -87,7 +87,7 @@ true
 - `config` — 端点、模型与图片模型配置，以及数据根的初始化。
 - `settings` — 建在两层 JSONC 文件（用户与项目）上的带类型设置登记表。
 - `asset` — 按内容寻址的素材存储、向支持 Files API 的端点上送文件、图片模型选择。
-- `notice`、`form`、`search`、`credential`、`translator` — 会话通知、只在内存里的用户提问、消息与会话的 FTS 搜索、哈希保存的访问令牌，以及按宿主语言渲染消息。
+- `notice`、`form`、`search`、`credential`、`translator` — 会话通知、只在内存里的用户提问、消息与会话的 FTS 搜索、哈希保存的访问令牌，以及按宿主语言输出的文案（中文源串对 `modules/translator/en.ts`；插件在 `install` 里用 `app.translator.register({ en: { "中文源串": "English" } })` 登记自己的句子）。
 
 **插件**（`plugins/<插件>`，实现 `Plugin` 的类，用 `app.use(new X())` 登记）：
 

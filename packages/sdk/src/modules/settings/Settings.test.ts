@@ -148,9 +148,7 @@ describe("不认得的键与写坏的值", () => {
     const { settings, writes } = settingsOn(text, warnings);
     await settings.load();
     settings.rows();
-    expect(warnings).toEqual([
-      'Cannot read polInterval of "/data/settings.json": unknown field, ignored',
-    ]);
+    expect(warnings).toEqual(["无法读取「/data/settings.json」的 polInterval：是未知字段，已忽略"]);
 
     await settings.load();
     await settings.write("autoTitle", true);
@@ -165,7 +163,7 @@ describe("不认得的键与写坏的值", () => {
     expect(settings.read<string>("language")).toBe("en");
     expect(settings.read<boolean>("autoTitle")).toBe(true);
     expect(warnings).toEqual([
-      'Cannot use language of "/data/settings.json": this setting must be one of en, zh, so its default is in force (wrote "fr")',
+      '无法使用「/data/settings.json」中的 language：该设置项只能为 en、zh 之一，改为使用其默认值（写入的是 "fr"）',
     ]);
   });
 });
@@ -181,7 +179,7 @@ describe("坏文件", () => {
     expect(settings.read<boolean>("autoTitle")).toBe(false);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("/data/settings.json");
-    expect(errors[0]).toContain("line 3");
+    expect(errors[0]).toContain("第 3 行");
     expect(writes).toEqual([]);
   });
 

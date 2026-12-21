@@ -4,12 +4,18 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Paths } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
+import type { Translations } from "../../modules/translator/Translations.js";
+import type { Translator } from "../../modules/translator/index.js";
+import { passThrough } from "../../modules/translator/index.js";
 import { MCP_LAYERS, type McpLayer, type McpServer } from "./records.js";
 import { mcpFilePath } from "./discover.js";
 import { McpConfig } from "./McpConfig.js";
 import { pathsUnder, readJson, tempDir, writeJson, writeServers } from "../../../test/bed.js";
 
 const roots: string[] = [];
+
+// 这一组只看中文源串（键就是源串本身），所以直接给一个不翻译的 t。
+const fakeTranslator: Translator = passThrough;
 
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
@@ -35,7 +41,11 @@ async function bench(): Promise<Bench> {
     cwd,
     paths,
     lines: captured.lines,
-    mcp: new McpConfig({ paths, log: captured.log }),
+    mcp: new McpConfig({
+      paths,
+      log: captured.log,
+      translator: { t: fakeTranslator } as unknown as Translations,
+    }),
     fileOf: (layer) => mcpFilePath(layer, cwd, paths),
   };
 }
@@ -162,8 +172,8 @@ describe("McpConfig 读五层", () => {
     expect(servers.map((server) => server.id)).toEqual(["alpha"]);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("[mcp] ");
-    expect(lines[0]).toContain(`Cannot parse "${userFile}"`);
-    expect(lines[0]).toContain("this layer contributes nothing");
+    expect(lines[0]).toContain(`无法解析「${userFile}」`);
+    expect(lines[0]).toContain("这一层不提供任何配置");
   });
 
   it("mcpServers 不是对象的那一层当空层并记一句，不把整份清单拖坏", async () => {
@@ -176,7 +186,7 @@ describe("McpConfig 读五层", () => {
 
     expect(servers.map((server) => server.id)).toEqual(["beta"]);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('its "mcpServers" is not an object');
+    expect(lines[0]).toContain("它的「mcpServers」不是对象");
   });
 
   it("不是对象的那一条连名字都不占（远层同名照旧生效），而数组算对象：占住名字却给不出服务器", async () => {

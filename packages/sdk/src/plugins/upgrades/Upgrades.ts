@@ -70,14 +70,19 @@ export class Upgrades {
 
 export async function registryHasVersion(
   version: string,
-  app: Pick<App, "fetch" | "log">,
+  app: Pick<App, "fetch" | "log" | "translator">,
 ): Promise<boolean> {
   const url = `${REGISTRY}/${version}`;
   try {
     const response = await app.fetch(url);
     return response.ok;
   } catch (error) {
-    app.log.warn(`Cannot reach the registry for "${url}": ${describeFailure(error)}`);
+    app.log.warn(
+      app.translator.t("无法访问「{url}」上的 registry：{why}", {
+        url,
+        why: describeFailure(error),
+      }),
+    );
     return false;
   }
 }

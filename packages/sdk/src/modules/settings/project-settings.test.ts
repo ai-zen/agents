@@ -158,7 +158,7 @@ describe("项目层坏文件", () => {
 
     const named = bed.errors.filter((line) => line.includes(projectSettingsFile(a.cwd)));
     expect(named).toHaveLength(1);
-    expect(named[0]).toContain("line 3");
+    expect(named[0]).toContain("第 3 行");
 
     expect(bed.errors.filter((line) => line.includes(bed.userFile))).toEqual([]);
 
@@ -201,7 +201,7 @@ describe("未知键：两个文件各点名一次", () => {
     expect(said).toHaveLength(2);
     expect(said[0]).toContain(bed.userFile);
     expect(said[1]).toContain(projectSettingsFile(a.cwd));
-    expect(said.every((line) => line.includes("unknown field, ignored"))).toBe(true);
+    expect(said.every((line) => line.includes("是未知字段，已忽略"))).toBe(true);
 
     await rowsOf(bed.app, a.workspaceId);
     expect(bed.warnings.filter((line) => line.includes("polInterval"))).toHaveLength(2);

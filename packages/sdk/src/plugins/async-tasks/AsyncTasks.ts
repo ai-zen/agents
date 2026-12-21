@@ -4,21 +4,20 @@ import type { App } from "../../app/App.js";
 import { commandOutputContent } from "../builtin-tools/commandOutput.js";
 import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
 import { describe } from "../../app/document.js";
+import type { Translator } from "../../modules/translator/index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 
-export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log">;
+export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "translator">;
 
 const MAX_TIMER_MS = 2_147_483_647;
 
 interface InFlight {
-
   readonly sessionId: string;
 
   cancel(): void;
 }
 
 export class AsyncTasks {
-
   private readonly inflight = new Map<string, InFlight>();
 
   private readonly supervised = new Set<string>();
@@ -63,13 +62,17 @@ export class AsyncTasks {
             taskId,
             command,
             ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
-            message: outcomeMessage(result, command, timeoutMs),
+            message: outcomeMessage(result, command, timeoutMs, this.app.translator.t),
           }),
         });
       })
       .catch((cause: unknown) => {
-
-        this.app.log.warn(`[async-tasks] task "${taskId}" ended but its result was not delivered: ${describe(cause)}`);
+        this.app.log.warn(
+          this.app.translator.t("[async-tasks] 任务「{taskId}」已结束，但它的结果没有送达：{why}", {
+            taskId,
+            why: describe(cause),
+          }),
+        );
       })
       .finally(() => {
         this.inflight.delete(taskId);
@@ -99,7 +102,10 @@ export class AsyncTasks {
           task: ASYNC_TIMEOUT_TOOL,
           taskId,
           ms,
-          message: `Time is up: timer "${taskId}" was set for ${ms}ms and has fired.`,
+          message: this.app.translator.t("时间到了：定时器「{taskId}」设定的 {ms}ms 已到期", {
+            taskId,
+            ms,
+          }),
         }),
       });
     };
@@ -131,16 +137,21 @@ export class AsyncTasks {
       live === undefined ? undefined : await this.app.sessions.liveIfAssembled(sessionId, live);
     if (session === undefined) {
       this.app.log.warn(
-        `[async-tasks] [${label}] result could not be delivered to session "${sessionId}" (it has no agent); dropped`,
+        this.app.translator.t(
+          "[async-tasks] [{label}] 结果无法送达会话「{sessionId}」（该会话没有 agent）；已丢弃",
+          { label, sessionId },
+        ),
       );
       return;
     }
     try {
       session.push({ content, priority: "high", source: { kind: "system", label } });
     } catch (cause) {
-
       this.app.log.warn(
-        `[async-tasks] [${label}] result could not be delivered to session "${sessionId}" (${describe(cause)}); dropped`,
+        this.app.translator.t(
+          "[async-tasks] [{label}] 结果无法送达会话「{sessionId}」（{why}）；已丢弃",
+          { label, sessionId, why: describe(cause) },
+        ),
       );
     }
   }
@@ -158,7 +169,16 @@ export class AsyncTasks {
         .filter(([, task]) => task.sessionId === sessionId)
         .map(([taskId]) => taskId);
       for (const taskId of mine) this.cancel(taskId);
-      if (mine.length > 0) this.app.log.warn(`[async-tasks] session "${sessionId}" ${how}: ${mine.length} task(s) cancelled`);
+      if (mine.length > 0) {
+        const t = this.app.translator.t;
+        this.app.log.warn(
+          t("[async-tasks] 会话「{sessionId}」{how}：{count} 个任务已取消", {
+            sessionId,
+            how: how === "stopped" ? t("已停止") : t("已终止"),
+            count: mine.length,
+          }),
+        );
+      }
     };
     agent.on("stop", () => reap("stopped"));
     agent.on("kill", () => reap("killed"));
@@ -178,18 +198,24 @@ function outcomeMessage(
   result: CommandResult,
   command: string,
   timeoutMs: number | undefined,
+  t: Translator,
 ): string {
   if (result.terminated === "timeout") {
-    return `Command "${command}" was killed by its ${timeoutMs}ms timeout, together with every process it started; the output below is what it produced before that.`;
+    return t(
+      "命令「{command}」因 {timeout}ms 超时被杀，它启动的每个进程一并被终止；下面是它在此之前的输出。",
+      { command, timeout: timeoutMs ?? "?" },
+    );
   }
   if (result.terminated === "aborted") {
-    return `Command "${command}" was stopped before it finished; the output below is what it produced before that.`;
+    return t("命令「{command}」在结束前被中止；下面是它在此之前产生的输出。", { command });
   }
   if (result.truncated) {
-    return `Command "${command}" wrote more than the in-memory cap, so it was killed there and the tail of its output is lost.`;
+    return t("命令「{command}」的输出超过了内存上限，进程因此被杀，其输出的尾部已经丢失。", {
+      command,
+    });
   }
   if (result.exitCode === null) {
-    return `Command "${command}" ended without an exit code; what came back is below.`;
+    return t("命令「{command}」结束时没有退出码；以下是它返回的内容。", { command });
   }
-  return `Command "${command}" finished with exit code ${result.exitCode}.`;
+  return t("命令「{command}」已结束，退出码为 {code}。", { command, code: result.exitCode });
 }

@@ -15,6 +15,7 @@ export class SettingsPlugin implements Plugin {
       (undo) => app.record(undo),
       (workspaceId) => app.workspaces.row(workspaceId)?.cwd,
       app,
+      (where) => app.translator.at(where),
     );
 
     app.settings = settings;

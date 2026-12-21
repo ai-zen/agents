@@ -8,7 +8,7 @@ import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { LoadSkillTool, LOAD_SKILL_TOOL } from "./LoadSkillTool.js";
 import { type SkillInfo, discoverSkills } from "./discover.js";
 
-export type SkillDeps = Pick<App, "paths" | "log">;
+export type SkillDeps = Pick<App, "paths" | "log" | "translator">;
 
 export function skillSource(app: SkillDeps): Source {
   return new SkillSource(app);
@@ -23,7 +23,10 @@ class SkillSource implements Source {
 
   async discover(cwd: string): Promise<void> {
     if (this.skills.has(cwd)) return;
-    this.skills.set(cwd, await discoverSkills(skillDirs(cwd, this.app.paths), this.app.log));
+    this.skills.set(
+      cwd,
+      await discoverSkills(skillDirs(cwd, this.app.paths), this.app.log, this.app.translator.t),
+    );
   }
 
   forget(cwd: string): void {
@@ -31,7 +34,6 @@ class SkillSource implements Source {
   }
 
   candidates(ctx: { cwd: string }): Candidates {
-
     return [
       ...this.listIn(ctx.cwd).map((skill) => ({
         name: skill.id,

@@ -19,7 +19,7 @@ Reads go **project > user > factory**: the project file wins when it writes that
 
 ## Every cell
 
-Kernel and plugins together register these keys (`settings.get` lists `key` / `type` / `values` or `choices` / `range` / `default` / `label` / `value` / `layer` for each):
+Kernel and plugins together register these keys (`settings.get` lists `key` / `type` / `values` or `choices` / `range` / `default` / `label` / `value` / `layer` for each; the host translates `label` into the current language, so a client gets the text in its own language):
 
 | Key | Type | Values / reference | Factory | What it controls |
 |---|---|---|---|---|

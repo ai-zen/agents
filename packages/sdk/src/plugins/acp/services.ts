@@ -5,6 +5,7 @@ import type { Sessions } from "../../modules/session/Sessions.js";
 import type { Workspaces } from "../../modules/workspace/Workspaces.js";
 import type { ConfigModelRow } from "./configOptions.js";
 import type { Versions } from "../../app/App.js";
+import type { Translator } from "../../modules/translator/index.js";
 
 export type { Versions };
 
@@ -36,4 +37,6 @@ export interface AcpServices {
   readonly forms: Pick<Forms, "answer">;
 
   readonly textModels: () => readonly ConfigModelRow[];
+
+  readonly translator: Translator;
 }

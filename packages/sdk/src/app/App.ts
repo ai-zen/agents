@@ -212,7 +212,11 @@ export class App {
       core: CORE_VERSION,
     };
     this.launcher = deps.launcher ?? false;
-    this.events = new Events(this.log, (undo) => this.record(undo));
+    this.events = new Events(
+      this.log,
+      (undo) => this.record(undo),
+      (text, params) => this.translator.t(text, params),
+    );
 
     this.translator = new Translations(this);
 
@@ -407,10 +411,11 @@ export class App {
   async start(): Promise<void> {
     this.started = true;
     // 插件 install 里就起服务（trpc 会立刻写 host.json）：数据根得先铺好，发现文件不能先于目录出现。
-    this.appLock ??= takeAppLock(this.paths, this.log);
+    this.appLock ??= takeAppLock(this.paths, this.log, this.translator.t);
     const bootstrap = await bootstrapDataRoot(this.paths, this.seed, {
       clock: this.clock,
       log: this.log,
+      t: this.translator.t,
     });
     if (bootstrap.archived.length > 0) {
       this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
@@ -441,7 +446,12 @@ export class App {
       try {
         await one.plugin.uninstall?.(this);
       } catch (cause) {
-        this.log.error(`Plugin "${id}" failed to uninstall: ${describe(cause)}`);
+        this.log.error(
+          this.translator.t("插件「{id}」的 uninstall 失败：{why}", {
+            id,
+            why: describe(cause),
+          }),
+        );
       }
     }
   }

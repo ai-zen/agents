@@ -170,7 +170,7 @@ function launchPlan(
 
 class UpgradeRequested extends Error {
   constructor() {
-    super("the host exited to be replaced by the version its pin asks for");
+    super("宿主按版本固定值的要求退出，以便换成它要求的那个版本");
   }
 }
 

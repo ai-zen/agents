@@ -4,15 +4,20 @@ import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
+import { passThrough, type Translator } from "../translator/index.js";
 
 export const MEMORY_SOURCE_LABEL = "记忆";
 
 export const MEMORY_MAX_CHARS = 4096;
 
-export function memoryMessage(file: string, log: Log): AgentNS.Message {
+export function memoryMessage(
+  file: string,
+  log: Log,
+  t: Translator = passThrough,
+): AgentNS.Message {
   return new Message({
     role: AgentNS.Role.System,
-    content: noteText(file, readText(file, log)),
+    content: noteText(file, readText(file, log, t)),
     status: AgentNS.MessageStatus.Completed,
     hidden: true,
     source: { kind: "system", label: MEMORY_SOURCE_LABEL },
@@ -32,13 +37,12 @@ function noteText(file: string, text: string): string {
   return [...usage, shown].join("\n\n");
 }
 
-function readText(file: string, log: Log): string {
+function readText(file: string, log: Log, t: Translator): string {
   try {
     return readFileSync(file, "utf-8");
   } catch (cause) {
-
     if ((cause as NodeJS.ErrnoException).code !== "ENOENT") {
-      log.warn(`Cannot read the memory file "${file}": ${describe(cause)}`);
+      log.warn(t("无法读取记忆文件「{file}」：{why}", { file, why: describe(cause) }));
     }
     return "";
   }

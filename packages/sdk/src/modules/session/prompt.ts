@@ -1,22 +1,27 @@
 import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import type { Log } from "../../app/ports.js";
+import { passThrough, type Translator } from "../translator/index.js";
 
 export const PROMPT_SOURCE_LABEL = "助手定义";
 
-export function promptMessages(value: unknown, log: Log): AgentNS.Message[] {
+export function promptMessages(
+  value: unknown,
+  log: Log,
+  t: Translator = passThrough,
+): AgentNS.Message[] {
   if (!Array.isArray(value)) return [];
   const messages: AgentNS.Message[] = [];
   for (const raw of value) {
-    const message = promptMessage(raw, log);
+    const message = promptMessage(raw, log, t);
     if (message !== undefined) messages.push(message);
   }
   return messages;
 }
 
-function promptMessage(raw: unknown, log: Log): AgentNS.Message | undefined {
+function promptMessage(raw: unknown, log: Log, t: Translator): AgentNS.Message | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    log.warn("Cannot read a message of the agent definition: it is not an object; skipped");
+    log.warn(t("无法读取助手定义中的一条消息：该条不是对象，已跳过"));
     return undefined;
   }
   const document = raw as Record<string, unknown>;
@@ -29,7 +34,9 @@ function promptMessage(raw: unknown, log: Log): AgentNS.Message | undefined {
     role !== "function"
   ) {
     log.warn(
-      `Cannot read a message of the agent definition: its role is ${JSON.stringify(role)}; skipped`,
+      t("无法读取助手定义中的一条消息：它的 role 是 {role}，已跳过", {
+        role: JSON.stringify(role),
+      }),
     );
     return undefined;
   }

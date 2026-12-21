@@ -128,3 +128,22 @@
 ## 十三、测试
 
 `vitest`。`packages/sdk/test/bed.ts` 起一台内存 store 的真 `App`；`e2e-relay.test.ts` 与 `e2e-acp.test.ts` 要 `relay` / `host` 已构建。基线数字见 [`DEVELOPING.md`](DEVELOPING.md)。
+
+## 十四、i18n
+
+**SDK：中文源串当键。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `label`、ACP 客户端文案）一律写中文源串，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数，由调用方把自己手上的 `t` 传下来。英文在 `modules/translator/en.ts`（`Record<string, string>`），缺译时 warn 一次并回退源串。`translator` 自己的 `[i18n] …` 诊断行仍是英文，它不走 `t` 也不可能走。
+
+**模型侧文案不走 translator。** 工具描述、工具回给模型的结果与错误、提示词模板、`scan-guard` 的拦截理由、`factory/` 里的端点与模型描述保持英文：它们是给模型的输入，不是界面。
+
+**插件登记自己的文案。** 扩展点是 `app.translator.register(table)`：
+
+```ts
+app.translator.register({ en: { "中文源串": "English" }, zh: { "中文源串": "换一种中文写法" } });
+```
+
+键就是中文源串（所以中文不必登记）。查表顺序：已登记的各语言表 → 内置 `en`（语言为 `en` 时）→ 源串。登记在 `install` 里做，记进插件的作用域（`app.record`），`uninstall` 时撤回；`Translations` 的 deps 因此是 `Pick<App, "settings" | "log" | "record" | "seed">`，App 构造处直接把 `this` 传进去。
+
+**设置项 `label` 在宿主侧翻。** `Settings.register` 的 `label` 写中文源串，`Settings.rowsIn` 按该层所在语言翻（`Settings` 收一个 `translatorAt(where)`，`SettingsPlugin` 传 `app.translator.at`），所以 `settings.get` / `settings.set` 发给客户端的 `label` 已经是当前语言，客户端不用猜。
+
+**CLI：dotted 键。** `cli/src/i18n/{zh,en}.ts` 用稳定的键名（`session.notVisible`、`cmd.upgrade.remoteHost`、`stdio.savedSession`），界面文案一律 `t("key", params)`，`stdio` 那一档与 TUI 一样先按偏好 / 系统语言定语言；`src/i18n/dict-guard.test.ts` 守住「键在词典里」与「词典里没有取不到的死键」。两套机制不做强合：SDK 用源串当键是为了插件能就地登记自己新写的句子（源码即文案），CLI 用 dotted 键是因为那是它自家的界面、键名要稳。
+

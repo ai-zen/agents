@@ -18,7 +18,8 @@ export interface JsoncMember {
 }
 
 export interface JsoncError {
-  readonly message: string;
+  readonly source: string;
+  readonly params?: Record<string, string | number>;
   readonly line: number;
   readonly column: number;
 }
@@ -33,7 +34,7 @@ export function parseJsonc(text: string): JsoncParse {
     reader.skip();
     const root = reader.value();
     reader.skip();
-    if (!reader.atEnd()) reader.fail("Unexpected content after the document");
+    if (!reader.atEnd()) reader.fail("文档之后还有多余内容");
     return { ok: true, root };
   } catch (error) {
     if (error instanceof SyntaxProblem) return { ok: false, error: error.at };
@@ -67,7 +68,9 @@ export function withMemberAdded(
   const comma = commaAfter(text, last.end);
 
   const sameLine = lineStartAt(text, last.start) <= root.start;
-  const memberIndent = sameLine ? `${lineIndentAt(text, root.start)}  ` : lineIndentAt(text, last.start);
+  const memberIndent = sameLine
+    ? `${lineIndentAt(text, root.start)}  `
+    : lineIndentAt(text, last.start);
   if (comma !== undefined) {
     const at = comma + 1;
     return `${text.slice(0, at)}\n${memberIndent}${written},${text.slice(at)}`;
@@ -83,12 +86,10 @@ export function withMemberRemoved(text: string, member: JsoncMember): string {
   const comma = commaAfter(text, member.end);
   const tail = text.slice(comma === undefined ? member.end : comma + 1, to);
   if (head.trim() === "" && tail.trim() === "") {
-
     return `${text.slice(0, from)}${text.slice(Math.min(to + 1, text.length))}`;
   }
 
   if (comma !== undefined) {
-
     let end = comma + 1;
     while (text[end] === " " || text[end] === "\t") end += 1;
     return `${text.slice(0, member.start)}${text.slice(end)}`;
@@ -157,7 +158,7 @@ function blank(text: string, at: number): number | undefined {
 
 class SyntaxProblem extends Error {
   constructor(readonly at: JsoncError) {
-    super(at.message);
+    super(at.source);
     this.name = "SyntaxProblem";
   }
 }
@@ -171,10 +172,15 @@ class Reader {
     return this.at >= this.text.length;
   }
 
-  fail(message: string): never {
+  fail(source: string, params?: Record<string, string | number>): never {
     const lineStart = this.text.lastIndexOf("\n", this.at - 1) + 1;
     const line = this.text.slice(0, this.at).split("\n").length;
-    throw new SyntaxProblem({ message, line, column: this.at - lineStart + 1 });
+    throw new SyntaxProblem({
+      source,
+      ...(params === undefined ? {} : { params }),
+      line,
+      column: this.at - lineStart + 1,
+    });
   }
 
   skip(): void {
@@ -188,7 +194,7 @@ class Reader {
   value(): JsoncNode {
     this.skip();
     const char = this.text[this.at];
-    if (char === undefined) this.fail("Unexpected end of the document");
+    if (char === undefined) this.fail("文档意外结束");
     if (char === "{") return this.object();
     if (char === "[") return this.array();
     if (char === '"') return this.string();
@@ -196,7 +202,7 @@ class Reader {
     if (this.text.startsWith("true", this.at)) return this.literal("boolean", true, 4);
     if (this.text.startsWith("false", this.at)) return this.literal("boolean", false, 5);
     if (this.text.startsWith("null", this.at)) return this.literal("null", null, 4);
-    return this.fail(`Unexpected character ${JSON.stringify(char)}`);
+    return this.fail("意外的字符 {char}", { char: JSON.stringify(char) });
   }
 
   private object(): JsoncNode {
@@ -211,14 +217,13 @@ class Reader {
     for (;;) {
       this.skip();
       if (this.text[this.at] === "}") {
-
         this.at += 1;
         return { kind: "object", start, end: this.at, value: undefined, members, elements: [] };
       }
-      if (this.text[this.at] !== '"') this.fail("Expected a double-quoted key");
+      if (this.text[this.at] !== '"') this.fail("键需要双引号");
       const key = this.string();
       this.skip();
-      if (this.text[this.at] !== ":") this.fail("Expected \":\" after the key");
+      if (this.text[this.at] !== ":") this.fail("键之后应为「:」");
       this.at += 1;
       const value = this.value();
       members.push({ key: String(key.value), start: key.start, end: value.end, value });
@@ -231,7 +236,7 @@ class Reader {
         this.at += 1;
         return { kind: "object", start, end: this.at, value: undefined, members, elements: [] };
       }
-      this.fail("Expected \",\" or \"}\"");
+      this.fail("应为「,」或「}」");
     }
   }
 
@@ -260,20 +265,20 @@ class Reader {
         this.at += 1;
         return { kind: "array", start, end: this.at, value: undefined, members: [], elements };
       }
-      this.fail("Expected \",\" or \"]\"");
+      this.fail("应为「,」或「]」");
     }
   }
 
   private string(): JsoncNode {
     const start = this.at;
     const end = closingQuote(this.text, start);
-    if (end === undefined) this.fail("Unterminated string");
+    if (end === undefined) this.fail("字符串没有结束引号");
     const raw = this.text.slice(start, end + 1);
     let value: unknown;
     try {
       value = JSON.parse(raw) as unknown;
     } catch {
-      this.fail("Invalid escape in the string");
+      this.fail("字符串中的转义无效");
     }
     this.at = end + 1;
     return { kind: "string", start, end: this.at, value, members: [], elements: [] };
@@ -282,7 +287,7 @@ class Reader {
   private number(): JsoncNode {
     const start = this.at;
     const matched = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/.exec(this.text.slice(start));
-    if (matched === null) this.fail("Invalid number");
+    if (matched === null) this.fail("数字无效");
     this.at = start + matched[0].length;
     return {
       kind: "number",

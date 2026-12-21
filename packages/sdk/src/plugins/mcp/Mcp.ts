@@ -5,7 +5,10 @@ import { McpConfig } from "./McpConfig.js";
 import { McpConnections } from "./McpConnections.js";
 import type { McpEntry, McpLayer, McpServer, McpWriteResult } from "./records.js";
 
-export type McpDeps = Pick<App, "paths" | "versions" | "sessions" | "forms" | "log" | "workspaces">;
+export type McpDeps = Pick<
+  App,
+  "paths" | "versions" | "sessions" | "forms" | "log" | "workspaces" | "translator"
+>;
 
 export interface ListedMcpServer {
   readonly scope: McpLayer;
@@ -31,7 +34,10 @@ export class Mcp {
       await this.config.reload(cwd);
     } catch (cause) {
       this.app.log.warn(
-        `[mcp] Reloading the MCP list for "${cwd}" failed: ${describe(cause)}; this project keeps running on the previous one`,
+        this.app.translator.t(
+          "[mcp] 重新读取「{cwd}」的 MCP 列表失败：{why}；这个项目继续使用上一次的那一份",
+          { cwd, why: describe(cause) },
+        ),
       );
     }
   }

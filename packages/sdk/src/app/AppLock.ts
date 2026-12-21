@@ -5,12 +5,13 @@ import { isProcessAlive } from "../server-client/hostFile.js";
 
 import type { Paths } from "./App.js";
 import type { Log } from "./ports.js";
+import { passThrough, type Translator } from "../modules/translator/index.js";
 
 export interface AppLock {
   release(): void;
 }
 
-export function takeAppLock(paths: Paths, log: Log): AppLock {
+export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough): AppLock {
   const lockFile = paths.appLockFile;
   mkdirSync(dirname(lockFile), { recursive: true });
   const mine = `${lockFile}.${process.pid}`;
@@ -39,14 +40,19 @@ export function takeAppLock(paths: Paths, log: Log): AppLock {
 
         if (attempt > 0) {
           throw new Error(
-            `Cannot take the app lock at "${lockFile}": another process took it over at the same moment`,
+            t("无法取得「{lockFile}」上的 App 锁：另一个进程在同一时刻抢先取得了它", {
+              lockFile,
+            }),
           );
         }
 
         log.warn(
           holder === undefined
-            ? `Taking over an unreadable app lock at "${lockFile}": it names no running process`
-            : `Taking over the app lock left by pid ${holder.pid} (started ${holder.startedAt}): that process is gone`,
+            ? t("接管「{lockFile}」上无法读取的 App 锁：该锁没有指明任何存活的进程", { lockFile })
+            : t("接管 pid {pid}（启动于 {startedAt}）留下的 App 锁：那个进程已经不存在了", {
+                pid: holder.pid,
+                startedAt: holder.startedAt,
+              }),
         );
         rmSync(lockFile, { force: true });
       }

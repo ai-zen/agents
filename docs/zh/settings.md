@@ -19,7 +19,7 @@
 
 ## 每一格
 
-内核与插件一共登记这些键（`settings.get` 会把 `key` / `type` / `values` 或 `choices` / `range` / `default` / `label` / `value` / `layer` 一并列出来）：
+内核与插件一共登记这些键（`settings.get` 会把 `key` / `type` / `values` 或 `choices` / `range` / `default` / `label` / `value` / `layer` 一并列出来；`label` 在宿主侧按当前语言翻好，客户端拿到的就是该语言的文案）：
 
 | 键 | 类型 | 取值 / 引用 | 出厂 | 管什么 |
 |---|---|---|---|---|

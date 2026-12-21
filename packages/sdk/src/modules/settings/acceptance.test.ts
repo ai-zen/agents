@@ -13,6 +13,7 @@ import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
 import { ConfigPlugin } from "../../plugins/config/index.js";
 import { SettingsPlugin } from "../../plugins/settings/index.js";
+import { en } from "../translator/en.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -86,7 +87,7 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["en", "zh"],
       default: "en",
-      label: "宿主输出内容使用的语言",
+      label: en["宿主输出内容使用的语言"],
       value: "en",
       layer: "default",
     });
@@ -97,10 +98,26 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["detailed", "brief"],
       default: "detailed",
-      label: "终端回复的显示级别（详细 / 简洁）",
+      label: en["终端回复的显示级别（详细 / 简洁）"],
       value: "detailed",
       layer: "default",
     });
+  });
+
+  it("settings.get：`label` 跟着当前语言走，中英各一份", async () => {
+    const { app } = await testbed("");
+
+    const english = await app.settings.rowsOf();
+    expect(english.find((row) => row.key === "autoTitle")?.label).toBe(
+      en["新会话首次回复后是否自动生成会话名称"],
+    );
+
+    await app.settings.write("language", "zh");
+    const chinese = await app.settings.rowsOf();
+    expect(chinese.find((row) => row.key === "autoTitle")?.label).toBe(
+      "新会话首次回复后是否自动生成会话名称",
+    );
+    expect(chinese.find((row) => row.key === "language")?.label).toBe("宿主输出内容使用的语言");
   });
 
   it("settings.get：数字那一格带着它的范围上线（`maxToolOutput` 有 `{ min: 1 }`，一列里挑的那种没有）", async () => {
@@ -177,17 +194,17 @@ describe("设置这一域装进一台真根", () => {
     const { app, settingsFile } = await testbed(text);
 
     await expect(app.settings.write({ key: "language", value: "fr" })).rejects.toThrow(
-      /language.*只能为 en、zh 之一/,
+      /language.*must be one of en, zh/,
     );
     await expect(app.settings.write({ key: "maxToolOutput", value: "many" })).rejects.toThrow(
-      /maxToolOutput.*必须是一个数字/,
+      /maxToolOutput.*must be a number of at least 1/,
     );
 
     await expect(app.settings.write({ key: "maxToolOutput", value: 0 })).rejects.toThrow(
-      /maxToolOutput.*不得小于 1/,
+      /maxToolOutput.*must be a number of at least 1/,
     );
     await expect(app.settings.write({ key: "maxToolOutput", value: -5 })).rejects.toThrow(
-      /maxToolOutput.*不得小于 1/,
+      /maxToolOutput.*must be a number of at least 1/,
     );
     expect(await readFile(settingsFile, "utf-8")).toBe(text);
   });

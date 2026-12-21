@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
@@ -269,6 +270,7 @@ function archiveDatabase(file: string): string {
 function openSchema(
   file: string,
   log: Log,
+  t: Translator,
 ): {
   readonly db: DatabaseSync;
   readonly archived: ArchivedDatabase | undefined;
@@ -328,8 +330,10 @@ function openSchema(
       ledger.push(`版本不同（${reading.version} ≠ ${SCHEMA_VERSION}）——归档为 ${kept}，并创建空库`);
 
       log.warn(
-        `Cannot use "${file}": database schema version ${reading.version} is not ${SCHEMA_VERSION}; ` +
-          `archived as "${kept}" and created an empty one`,
+        t(
+          "无法使用「{file}」：它的数据库结构版本为 {version}，不是 {wanted}；已将其归档为「{archived}」，并新建了一个空库",
+          { file, version: reading.version, wanted: SCHEMA_VERSION, archived: kept },
+        ),
       );
       db = new DatabaseSync(file);
     } else {
@@ -360,8 +364,8 @@ export class SqliteStore implements Store {
 
   private inBatch = false;
 
-  constructor(file: string, log: Log = stderrLog) {
-    const opened = openSchema(file, log);
+  constructor(file: string, log: Log = stderrLog, t: Translator = passThrough) {
+    const opened = openSchema(file, log, t);
     this.db = opened.db;
     this.archivedDatabase = opened.archived;
   }

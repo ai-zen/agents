@@ -334,7 +334,9 @@ describe("`_notice` 那一片过 ACP", () => {
     try {
       const folded = await fold(noticeRow({ message: "", code: "quiet" }));
       expect(folded).toEqual([]);
-      expect(lines.mock.calls.some((call) => String(call[0]).includes("no message"))).toBe(true);
+      expect(lines.mock.calls.some((call) => String(call[0]).includes("没有正文的通知"))).toBe(
+        true,
+      );
     } finally {
       lines.mockRestore();
     }

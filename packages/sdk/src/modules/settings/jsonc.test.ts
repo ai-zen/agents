@@ -11,7 +11,7 @@ import {
 
 function rootOf(text: string): JsoncNode {
   const parsed = parseJsonc(text);
-  if (!parsed.ok) throw new Error(`解析失败：${parsed.error.message}`);
+  if (!parsed.ok) throw new Error(`解析失败：${parsed.error.source}`);
   return parsed.root;
 }
 
@@ -50,7 +50,7 @@ describe("JSONC 的读", () => {
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
     expect(parsed.error.line).toBe(4);
-    expect(parsed.error.message).toMatch(/Unexpected character/);
+    expect(parsed.error.source).toContain("意外的字符");
 
     const unterminated = parseJsonc('{\n  "a": "没有收尾\n}');
     expect(unterminated.ok).toBe(false);

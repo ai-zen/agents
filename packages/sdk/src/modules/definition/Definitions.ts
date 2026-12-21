@@ -5,6 +5,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
+import { translatedLog, type Translator } from "../translator/index.js";
 import { writeJsonFile } from "../config/bootstrap.js";
 import { asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
 import { ownGenerationProblem, stamped } from "../../app/generation.js";
@@ -64,7 +65,7 @@ export class Definitions {
   constructor(private readonly app: DefinitionsDeps) {}
 
   async load(): Promise<void> {
-    const reads = await readDir(this.app.paths.agentsDir, this.app.log);
+    const reads = await readDir(this.app.paths.agentsDir, this.app.log, this.app.translator.t);
     const entries = new Map<string, DefinitionEntry>();
     for (const read of reads) entries.set(read.row.id, read);
     this.entries = entries;
@@ -78,7 +79,12 @@ export class Definitions {
   async refresh(id: string): Promise<AgentDefinitionRead | undefined> {
     if (!isAgentId(id)) return undefined;
 
-    const read = await readOne(join(this.app.paths.agentsDir, `${id}.json`), this.app.log, true);
+    const read = await readOne(
+      join(this.app.paths.agentsDir, `${id}.json`),
+      this.app.log,
+      this.app.translator.t,
+      true,
+    );
     if (read === undefined) {
       this.entries.delete(id);
       return undefined;
@@ -104,10 +110,22 @@ export class Definitions {
     if (folded !== undefined && sameCells(folded.claims, claims)) return folded.definition;
 
     const { file, row, document } = entry;
-    reportUnknownFields(document, file, claims, this.app.log, this.unknownSaid);
+    reportUnknownFields(
+      document,
+      file,
+      claims,
+      this.app.log,
+      this.app.translator.t,
+      this.unknownSaid,
+    );
     const definition = agentDefinitionWireRowOf(claims, {
       ...row,
-      ext: definitionExtOf(document, claims, file, this.app.log),
+      ext: definitionExtOf(
+        document,
+        claims,
+        file,
+        translatedLog(this.app.log, this.app.translator.t),
+      ),
     });
     entry.folded = { claims, definition };
     return definition;
@@ -358,7 +376,7 @@ function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
   });
 }
 
-async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
+async function readDir(dir: string, log: Log, t: Translator): Promise<DefinitionEntry[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -370,7 +388,7 @@ async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
   const reads: DefinitionEntry[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(".json")) continue;
-    const read = await readOne(join(dir, name), log, false);
+    const read = await readOne(join(dir, name), log, t, false);
     if (read !== undefined) reads.push(read);
   }
   return reads;
@@ -379,6 +397,7 @@ async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
 async function readOne(
   file: string,
   log: Log,
+  t: Translator,
   missingIsSilent = false,
 ): Promise<DefinitionEntry | undefined> {
   let parsed: unknown;
@@ -386,11 +405,11 @@ async function readOne(
     parsed = JSON.parse(await readFile(file, "utf8"));
   } catch (cause) {
     const silent = missingIsSilent && (cause as NodeJS.ErrnoException).code === "ENOENT";
-    if (!silent) log.warn(`Cannot read agent definition "${file}": ${describe(cause)}`);
+    if (!silent) log.warn(t("无法读取助手定义「{file}」：{why}", { file, why: describe(cause) }));
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    log.warn(`Cannot read agent definition "${file}": it is not a JSON object`);
+    log.warn(t("无法读取助手定义「{file}」：该文件的内容不是 JSON 对象", { file }));
     return undefined;
   }
 
@@ -405,7 +424,10 @@ async function readOne(
   const self = textOf(raw.id);
   if (self !== undefined && self !== name) {
     log.warn(
-      `Cannot read agent definition "${file}": it calls itself "${self}", while a definition's id is its file name "${name}" (agents/<id>.json)`,
+      t(
+        "无法读取助手定义「{file}」：该定义自称「{self}」，而定义的 id 就是文件名「{name}」（agents/<id>.json）",
+        { file, self, name },
+      ),
     );
     return undefined;
   }
@@ -415,7 +437,7 @@ async function readOne(
     row: {
       id,
       modelId: textOf(raw.modelId) ?? null,
-      permissions: permissionsOf(raw.permissions, `${file}`, log),
+      permissions: permissionsOf(raw.permissions, `${file}`, log, t),
     },
     document: { id, ...raw },
   };
@@ -453,6 +475,7 @@ function reportUnknownFields(
   file: string,
   claims: readonly RowCells[],
   log: Log,
+  t: Translator,
   unknownSaid: Map<string, ReadonlySet<string>>,
 ): void {
   const known = new Set<string>([
@@ -468,14 +491,14 @@ function reportUnknownFields(
       keys,
       unknownSaid.get(file),
       (key) => key,
-      (key) => log.warn(`Cannot read ${key} of "${file}": unknown field, ignored`),
+      (key) => log.warn(t("无法读取助手定义「{file}」的 {key}：是未知字段，已忽略", { file, key })),
     ),
   );
 }
 
-function permissionsOf(value: unknown, where: string, log: Log): Permissions {
+function permissionsOf(value: unknown, where: string, log: Log, t: Translator): Permissions {
   if (value === undefined || value === null) return DENY_ALL;
-  return permissionsIn(value, where, log);
+  return permissionsIn(value, where, log, t);
 }
 
 function messagesOf(value: unknown): AgentNS.Message[] {

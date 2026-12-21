@@ -1,4 +1,5 @@
 import { describe } from "../../app/document.js";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import {
   createApplicationInputHandler,
   createSessionPortFromClient,
@@ -43,6 +44,8 @@ export class McpTaskBridge {
     private readonly port?: McpTaskNoticePort,
 
     elicitation?: McpElicitationPort,
+
+    private readonly t: Translator = passThrough,
   ) {
     this.adapter = createSessionPortFromClient(client, server);
     this.session = withTasks<McpInputContext>(this.adapter, {
@@ -54,12 +57,17 @@ export class McpTaskBridge {
                 elicitation(context.applicationContext.sessionId, request.params),
               sampling: () => {
                 throw new Error(
-                  `Cannot answer an MCP sampling request on "${server}": this host declares only the elicitation capability`,
+                  this.t(
+                    "无法答复「{server}」的 MCP sampling 请求：本宿主只声明了 elicitation 能力",
+                    { server },
+                  ),
                 );
               },
               roots: () => {
                 throw new Error(
-                  `Cannot answer an MCP roots request on "${server}": this host declares only the elicitation capability`,
+                  this.t("无法答复「{server}」的 MCP roots 请求：本宿主只声明了 elicitation 能力", {
+                    server,
+                  }),
                 );
               },
             }),
@@ -141,7 +149,11 @@ export class McpTaskBridge {
       await this.report(taskId, outcome.status, statusMessage, sessionId);
     } catch (cause) {
       this.log.warn(
-        `[mcp] task "${taskId}" of "${this.server}" ended without an outcome: ${describe(cause)}`,
+        this.t("[mcp] 「{server}」的任务「{taskId}」结束时没有给出结果：{why}", {
+          server: this.server,
+          taskId,
+          why: describe(cause),
+        }),
       );
     } finally {
       this.executions.delete(taskId);
@@ -168,7 +180,11 @@ export class McpTaskBridge {
       await port.deliver(sessionId, notice);
     } catch (cause) {
       this.log.warn(
-        `[mcp] could not deliver the end of task "${taskId}" of "${this.server}": ${describe(cause)}`,
+        this.t("[mcp] 「{server}」的任务「{taskId}」的结束通知未能送达：{why}", {
+          server: this.server,
+          taskId,
+          why: describe(cause),
+        }),
       );
     }
   }

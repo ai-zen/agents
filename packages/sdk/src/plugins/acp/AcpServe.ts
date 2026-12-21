@@ -79,7 +79,7 @@ export class AcpServe {
 
   private connect(io: AcpStdio): Connection {
     if (this.closed) {
-      throw new Error("Cannot attach an ACP connection: this exit is already closed with the app");
+      throw new Error("无法挂载 ACP 连接：该连接出口已随 App 一起关闭");
     }
     const connection = new Connection(this.app, io);
     this.connections.add(connection);
@@ -124,6 +124,7 @@ function servicesOf(app: App): AcpServices {
     },
     forms: app.forms,
     textModels: () => listModels(app),
+    translator: app.translator.t,
   };
 }
 

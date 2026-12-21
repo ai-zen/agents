@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 
 import type { App } from "../../app/App.js";
 import { asRecord, describe } from "../../app/document.js";
+import type { Translator } from "../../modules/translator/index.js";
 import { mcpEntries, mcpFilePath, mcpFiles, mcpServers, scanMcpFiles } from "./discover.js";
 import {
   MCP_WRITABLE_LAYERS,
@@ -14,13 +15,17 @@ import {
   type McpWriteResult,
 } from "./records.js";
 
-export type McpConfigDeps = Pick<App, "paths" | "log">;
+export type McpConfigDeps = Pick<App, "paths" | "log" | "translator">;
 
 export class McpConfig {
   constructor(private readonly app: McpConfigDeps) {}
 
+  private get t(): Translator {
+    return this.app.translator.t;
+  }
+
   async reload(cwd?: string): Promise<void> {
-    await scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log);
+    await scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log, this.app.translator.t);
   }
 
   async servers(cwd?: string): Promise<readonly McpConnectable[]> {
@@ -54,7 +59,10 @@ export class McpConfig {
         ok: false,
         reason: "not-found",
         path: opened.path,
-        message: `MCP 配置「${opened.path}」中没有名为「${name}」的服务器`,
+        message: this.t("MCP 配置「{path}」中没有名为「{name}」的服务器", {
+          path: opened.path,
+          name,
+        }),
       };
     }
 
@@ -64,7 +72,7 @@ export class McpConfig {
   }
 
   private async scan(cwd?: string) {
-    return scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log);
+    return scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log, this.app.translator.t);
   }
 
   private async openForWrite(
@@ -91,7 +99,7 @@ export class McpConfig {
         ok: false,
         reason: "not-writable",
         path,
-        message: `MCP 配置「${path}」不是由宿主写入的，无法修改`,
+        message: this.t("MCP 配置「{path}」不是由宿主写入的，无法修改", { path }),
       };
     }
 
@@ -109,7 +117,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `无法读取 MCP 配置「${path}」：${describe(cause)}`,
+        message: this.t("无法读取 MCP 配置「{path}」：{why}", { path, why: describe(cause) }),
       };
     }
 
@@ -121,7 +129,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `无法解析 MCP 配置「${path}」：${describe(cause)}`,
+        message: this.t("无法解析 MCP 配置「{path}」：{why}", { path, why: describe(cause) }),
       };
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -129,7 +137,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `无法读取 MCP 配置「${path}」：内容不是 JSON 对象`,
+        message: this.t("无法读取 MCP 配置「{path}」：内容不是 JSON 对象", { path }),
       };
     }
 
@@ -144,7 +152,7 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: `无法读取 MCP 配置「${path}」：mcpServers 字段不是对象`,
+        message: this.t("无法读取 MCP 配置「{path}」：mcpServers 字段不是对象", { path }),
       };
     }
     const servers = asRecord(declared);

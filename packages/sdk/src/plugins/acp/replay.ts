@@ -1,16 +1,21 @@
 import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
+import { passThrough, type Translator } from "../../modules/translator/index.js";
 import { invalidParams } from "./failures.js";
 
 export type ReplayCursor = "start";
 
-export function replayCursorOf(replayFrom: unknown): ReplayCursor | undefined {
+export function replayCursorOf(
+  replayFrom: unknown,
+  t: Translator = passThrough,
+): ReplayCursor | undefined {
   if (replayFrom === undefined || replayFrom === null) return undefined;
 
   const type = typeof replayFrom === "object" ? (replayFrom as { type?: unknown }).type : undefined;
   if (type === "start") return "start";
   throw invalidParams(
-    `Cannot resume this session: unsupported replayFrom cursor ${JSON.stringify(replayFrom)} — ` +
-      `this agent replays from {"type":"start"} only`,
+    t('无法继续该会话：不支持的 replayFrom 游标 {cursor}，本 agent 只从 {"type":"start"} 重放', {
+      cursor: JSON.stringify(replayFrom),
+    }),
   );
 }
 

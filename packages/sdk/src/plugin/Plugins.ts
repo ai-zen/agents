@@ -1,7 +1,6 @@
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
 import { HostError } from "../app/errors.js";
-import { createTranslator, type Translator } from "../modules/translator/index.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
 import {
@@ -157,11 +156,7 @@ export class Plugins {
 
   private fail(id: string, problem: InstallProblem): void {
     this.replaceRow({ id, state: "failed", problem });
-    this.app.log.warn(installProblemText(id, problem, this.english()));
-  }
-
-  private english(): Translator {
-    return createTranslator(() => "en", this.app.log);
+    this.app.log.warn(installProblemText(id, problem, this.app.translator.t));
   }
 
   private replaceRow(next: UserRow): void {
@@ -199,13 +194,15 @@ export class Plugins {
     }
     this.user = [...rows.values()].sort((left, right) => byName(left.id, right.id));
 
-    const english = this.english();
+    const t = this.app.translator.t;
     if (this.broken !== undefined) {
-      this.app.log.error(`No user plugin was installed: ${stateProblemText(this.broken, english)}`);
+      this.app.log.error(
+        t("没有任何用户插件被安装：{why}", { why: stateProblemText(this.broken, t) }),
+      );
     }
     for (const row of this.user) {
       if (row.problem === undefined) continue;
-      this.app.log.warn(installProblemText(row.id, row.problem, english));
+      this.app.log.warn(installProblemText(row.id, row.problem, t));
     }
   }
 

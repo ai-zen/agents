@@ -87,7 +87,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 - `config` — the endpoint, model and image-model configuration, plus data-root bootstrap.
 - `settings` — a typed settings registry over two JSONC layers (user and project).
 - `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
-- `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and message rendering in the host language.
+- `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and text in the host language (Chinese source strings keyed to `modules/translator/en.ts`; a plugin adds its own wordings with `app.translator.register({ en: { "中文源串": "English" } })` inside `install`).
 
 **Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, registered with `app.use(new X())`):
 

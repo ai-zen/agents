@@ -5,6 +5,7 @@ import type { Model, Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { RowCells, RowCreationFacts } from "../../app/Rows.js";
+import type { Translator } from "../translator/index.js";
 import { assetTransportHooks } from "../asset/transport.js";
 import type { AgentDefinitionRead } from "../definition/Definitions.js";
 import { DENY_ALL } from "../definition/Permissions.js";
@@ -282,7 +283,10 @@ export class Sessions {
       return await live;
     } catch (cause) {
       if (what !== undefined) {
-        this.app.log.warn(`Session "${id}" was not assembled, so ${what}: ${describe(cause)}`);
+        const t = this.app.translator.t;
+        this.app.log.warn(
+          t("会话「{id}」未能组装，因此{what}：{why}", { id, what: t(what), why: describe(cause) }),
+        );
       }
       return undefined;
     }
@@ -325,20 +329,21 @@ export class Sessions {
           listener(row);
         } catch (cause) {
           this.app.log.warn(
-            `Cannot announce the row of session "${sessionId}" to one of its listeners: ${
-              cause instanceof Error ? cause.message : String(cause)
-            }`,
+            this.app.translator.t("无法向会话「{sessionId}」的一个行监听器报出行记录：{why}", {
+              sessionId,
+              why: cause instanceof Error ? cause.message : String(cause),
+            }),
           );
         }
       }
     }
-    this.announceToWatchers(sessionId, row, "the row");
+    this.announceToWatchers(sessionId, row, "行记录");
   }
 
   noteRuntime(id: string): void {
     const row = this.row(id);
     if (row === undefined) return;
-    this.announceToWatchers(id, row, "the runtime state");
+    this.announceToWatchers(id, row, "运行状态");
   }
 
   register(row: SessionRow): SessionRow {
@@ -353,9 +358,11 @@ export class Sessions {
         listener({ sessionId, row });
       } catch (cause) {
         this.app.log.warn(
-          `Cannot announce ${what} of session "${sessionId}" to the watchers of the whole table: ${
-            cause instanceof Error ? cause.message : String(cause)
-          }`,
+          this.app.translator.t("无法向整张表的观察者报出会话「{sessionId}」的{what}：{why}", {
+            sessionId,
+            what: this.app.translator.t(what),
+            why: cause instanceof Error ? cause.message : String(cause),
+          }),
         );
       }
     }
@@ -435,7 +442,7 @@ export class Sessions {
       const session = await this.liveIfAssembled(
         id,
         live,
-        "there is no agent to put the new model on (only the row was changed)",
+        this.app.translator.t("没有可以挂上新模型的 agent（只改了行记录）"),
       );
       if (session === undefined) return next;
 
@@ -445,6 +452,7 @@ export class Sessions {
         next.thinkingLevel,
         next.modelId === null ? undefined : this.app.config.model(next.modelId)?.model,
         this.app.log,
+        this.app.translator.t,
       );
     }
     return next;
@@ -519,6 +527,7 @@ export class Sessions {
       clock: this.app.clock,
       ids: this.app.ids,
       log: this.app.log,
+      translator: this.app.translator,
       fetch: this.app.fetch,
     };
   }
@@ -568,6 +577,7 @@ export class Sessions {
     for (const message of promptMessages(
       this.app.definitions.promptOf(agent.agentId),
       this.app.log,
+      this.app.translator.t,
     )) {
       this.app.store.sessionMessages.upsert(created.id, message);
     }
@@ -575,7 +585,7 @@ export class Sessions {
     if (created.lineage === null) {
       this.app.store.sessionMessages.upsert(
         created.id,
-        memoryMessage(this.app.paths.memoryFile, this.app.log),
+        memoryMessage(this.app.paths.memoryFile, this.app.log, this.app.translator.t),
       );
     }
 
@@ -629,8 +639,14 @@ export class Sessions {
     const placeholder = this.app.ids.next();
     this.app.log.warn(
       configured === null
-        ? `A session was created without an agent: the configuration has no "defaultAgent", so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions. Set one with config.update { defaultAgent } and sessions created afterwards use it`
-        : `A session was created without an agent: the configuration's "defaultAgent" is "${configured}" but no agent definition has that id, so its row carries the placeholder id "${placeholder}" and it wakes with an empty prompt and no permissions`,
+        ? this.app.translator.t(
+            "创建会话时没有助手：配置中没有「defaultAgent」，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限。可以用 config.update { defaultAgent } 设置一个，之后创建的会话就会使用它",
+            { placeholder },
+          )
+        : this.app.translator.t(
+            "创建会话时没有助手：配置中的「defaultAgent」是「{configured}」，但没有任何助手定义的 id 是它，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限",
+            { configured, placeholder },
+          ),
     );
     return { agentId: placeholder, placeholder: true };
   }
@@ -675,7 +691,10 @@ export class Sessions {
     const sent = await this.post({ from: input.from, to: row.id, content: input.prompt });
     if (!sent.ok) {
       this.app.log.warn(
-        `Peer session "${row.id}" was created but its prompt was not delivered: ${sent.reason}`,
+        this.app.translator.t("对等会话「{id}」已创建，但发给它的那一句没有投递成功：{why}", {
+          id: row.id,
+          why: rejectWhyOf(sent.reason, this.app.translator.t),
+        }),
       );
     }
 
@@ -786,7 +805,7 @@ export class Sessions {
     const session = await this.liveIfAssembled(
       id,
       live,
-      "there is no agent to rebuild from the new definition",
+      this.app.translator.t("无法按新定义重建它的 agent"),
     );
     if (session === undefined) return undefined;
 
@@ -837,7 +856,7 @@ export class Sessions {
       const session = await this.liveIfAssembled(
         id,
         live,
-        "its model cannot be refreshed (there is no agent to put it on)",
+        this.app.translator.t("它所用的模型无法刷新（没有可以挂上模型的 agent）"),
       );
       if (session === undefined) continue;
       let resolved: ResolvedModel;
@@ -851,7 +870,10 @@ export class Sessions {
         });
       } catch (cause) {
         this.app.log.warn(
-          `Session "${id}" keeps the model it has: the current configuration cannot resolve it (${describe(cause)})`,
+          this.app.translator.t("会话「{id}」保留它手上的模型：当前配置无法解析它（{why}）", {
+            id,
+            why: describe(cause),
+          }),
         );
         continue;
       }
@@ -896,7 +918,12 @@ export class Sessions {
         try {
           await this.settleOne(id);
         } catch (cause) {
-          this.app.log.error(`Session "${id}" did not settle on shutdown: ${describe(cause)}`);
+          this.app.log.error(
+            this.app.translator.t("会话「{id}」在关闭时没有收完：{why}", {
+              id,
+              why: describe(cause),
+            }),
+          );
         } finally {
           finished.add(id);
         }
@@ -906,7 +933,10 @@ export class Sessions {
 
     const abandoned = ids.filter((id) => !finished.has(id));
     this.app.log.error(
-      `[shutdown] ${abandoned.length} live session(s) did not settle within ${SESSION_SETTLE_BOUND_MS} ms, abandoning them so that the host can exit: ${abandoned.join(", ")}`,
+      this.app.translator.t(
+        "[shutdown] {count} 个会话在 {bound} ms 内没有收完，现将它们抛弃以便宿主退出：{ids}",
+        { count: abandoned.length, bound: SESSION_SETTLE_BOUND_MS, ids: abandoned.join("、") },
+      ),
     );
     return abandoned;
   }
@@ -956,6 +986,7 @@ export class Sessions {
         clock: this.app.clock,
         ids: this.app.ids,
         log: this.app.log,
+        translator: this.app.translator,
       },
       id,
       resolved.model,
@@ -1005,13 +1036,20 @@ export class Sessions {
         if (sent.ok) return;
 
         this.app.log.warn(
-          `An answer of session "${session.id}" was not delivered to its owner "${owner}": ${sent.reason}`,
+          this.app.translator.t("会话「{id}」的答复没有送达它的发起者「{owner}」：{why}", {
+            id: session.id,
+            owner,
+            why: rejectWhyOf(sent.reason, this.app.translator.t),
+          }),
         );
       })
 
       .catch((cause: unknown) => {
         this.app.log.warn(
-          `An answer of session "${session.id}" could not be posted: ${describe(cause)}`,
+          this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
+            id: session.id,
+            why: describe(cause),
+          }),
         );
       });
   }
@@ -1072,7 +1110,7 @@ export class Sessions {
         : await this.liveIfAssembled(
             id,
             live,
-            "its history cannot be rewound (there is no agent holding it)",
+            this.app.translator.t("它的历史无法回退（没有持有历史的 agent）"),
           );
     if (session === undefined) {
       throw new HostError(
@@ -1173,7 +1211,9 @@ export class Sessions {
         : await this.liveIfAssembled(
             id,
             live,
-            "its live agent cannot be killed before the rows go (the rows and both ledgers are deleted anyway)",
+            this.app.translator.t(
+              "它的活动 agent 无法在行记录消失之前停掉（行记录与两份账本本来就要删除）",
+            ),
           );
     const referenced = this.referencedAssets(rows, session);
     if (session !== undefined) session.kill();
@@ -1265,7 +1305,7 @@ export class Sessions {
         : await this.liveIfAssembled(
             id,
             live,
-            "its queued messages cannot be dropped from the queue it holds (the stored rows are cleared anyway)",
+            this.app.translator.t("它手上的排队区无法清空（已存储的行记录本来也要清掉）"),
           );
     if (session === undefined) return this.app.store.sessionInbox.clear(id);
     return session.clearInbox();
@@ -1378,7 +1418,11 @@ export class Sessions {
         await source.discover(cwd);
       } catch (cause) {
         this.app.log.warn(
-          `Source "${source.id}" failed to discover "${cwd}": ${describe(cause)}; skipped`,
+          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+            source: source.id,
+            cwd,
+            why: describe(cause),
+          }),
         );
       }
     }
@@ -1511,7 +1555,7 @@ export class Sessions {
     const session =
       live === undefined
         ? undefined
-        : await this.liveIfAssembled(id, live, "its agent cannot be killed (there is none)");
+        : await this.liveIfAssembled(id, live, this.app.translator.t("它没有 agent 可以停掉"));
     session?.kill();
   }
 
@@ -1598,6 +1642,12 @@ function refusalOf(cause: unknown): PeerSessionSendRejectReason | undefined {
   if (cause.code === "input-paused") return "paused";
   if (cause.code === "closed") return "dead";
   return undefined;
+}
+
+function rejectWhyOf(reason: PeerSessionSendRejectReason, t: Translator): string {
+  if (reason === "gone") return t("该会话已不存在");
+  if (reason === "paused") return t("该会话已暂停受理新消息");
+  return t("该会话此时收不了消息");
 }
 
 function readOrThrow(agentId: string, read: AgentDefinitionRead | undefined): AgentDefinitionRead {

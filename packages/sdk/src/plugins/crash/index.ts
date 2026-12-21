@@ -53,7 +53,11 @@ async function captured(
     );
   } catch (cause) {
     app.log.error(
-      `Cannot write the crash dump of session "${sessionId}" under "${dir}": ${describe(cause)}`,
+      app.translator.t("无法在「{dir}」下写入会话「{sessionId}」的错误现场：{why}", {
+        dir,
+        sessionId,
+        why: describe(cause),
+      }),
     );
     return;
   }
@@ -83,7 +87,11 @@ function announce(app: App, sessionId: string, file: string): void {
     });
   } catch (cause) {
     app.log.error(
-      `Cannot report the crash dump "${file}" of session "${sessionId}": ${describe(cause)}`,
+      app.translator.t("无法上报会话「{sessionId}」的错误现场「{file}」：{why}", {
+        file,
+        sessionId,
+        why: describe(cause),
+      }),
     );
   }
 }

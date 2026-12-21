@@ -48,7 +48,7 @@ describe("configOptionsOf：两个下拉", () => {
     const model = optionOf(options, MODEL_CONFIG_ID);
     expect(model).toMatchObject({
       type: "select",
-      name: "Model",
+      name: "模型",
       category: "model",
       currentValue: "model-a",
     });
@@ -64,7 +64,7 @@ describe("configOptionsOf：两个下拉", () => {
     const thinking = optionOf(options, THINKING_CONFIG_ID);
     expect(thinking).toMatchObject({
       type: "select",
-      name: "Thinking",
+      name: "思考强度",
       category: "thought_level",
       currentValue: DEFAULT_THINKING_VALUE,
     });
@@ -72,7 +72,7 @@ describe("configOptionsOf：两个下拉", () => {
 
     expect((thinking["options"] as { value: string; name: string }[])[0]).toMatchObject({
       value: DEFAULT_THINKING_VALUE,
-      name: "Model default",
+      name: "模型默认",
     });
   });
 

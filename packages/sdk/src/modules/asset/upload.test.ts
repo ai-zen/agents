@@ -388,10 +388,10 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     expect(app.assets.bytesOf(section.assetId)?.byteLength).toBe(PNG.byteLength);
 
     expect(
-      warns.filter((line) => line.includes(`Cannot upload asset "${section.assetId}"`)),
+      warns.filter((line) => line.includes(`Could not upload asset "${section.assetId}"`)),
     ).toEqual([
-      `Cannot upload asset "${section.assetId}" to "http://a.test/v1/files": ` +
-        `无法上传到「http://a.test/v1/files」：端点返回 HTTP 500 Oops：nope`,
+      `Could not upload asset "${section.assetId}" to "http://a.test/v1/files": ` +
+        `Could not upload to "http://a.test/v1/files": the endpoint answered HTTP 500 Oops: nope`,
     ]);
   }, 30_000);
 });

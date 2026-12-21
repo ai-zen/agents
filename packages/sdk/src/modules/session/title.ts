@@ -2,6 +2,7 @@ import { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import type { App } from "../../app/App.js";
+import type { Translator } from "../translator/index.js";
 import { EndpointModel } from "../models/EndpointModel.js";
 import { modelById, resolveModel } from "../models/resolveModel.js";
 import { describe } from "../../app/document.js";
@@ -20,6 +21,7 @@ export type TitleDeps = Pick<
   | "clock"
   | "ids"
   | "log"
+  | "translator"
   | "fetch"
 >;
 
@@ -39,16 +41,24 @@ export const titleOutcomeSchema = z.union([
 export type TitleOutcome = z.infer<typeof titleOutcomeSchema>;
 
 export async function autoTitle(app: TitleDeps, sessionId: string): Promise<void> {
+  const t = app.translator.t;
   try {
     const row = app.sessions.row(sessionId);
     if (row === undefined || !due(app, row)) return;
     const outcome = await retitle(app, sessionId);
     if (outcome.name === null) {
-      app.log.warn(`Cannot title session "${sessionId}": ${outcome.why}`);
+      app.log.warn(
+        t("无法为会话「{sessionId}」起名：{why}", { sessionId, why: titleWhyOf(outcome.why, t) }),
+      );
     }
   } catch (cause) {
-    app.log.warn(`Cannot title session "${sessionId}": ${describe(cause)}`);
+    app.log.warn(t("无法为会话「{sessionId}」起名：{why}", { sessionId, why: describe(cause) }));
   }
+}
+
+function titleWhyOf(why: "model-gave-nothing" | "row-changed", t: Translator): string {
+  if (why === "model-gave-nothing") return t("模型没有给出名称");
+  return t("该会话的行记录在起名期间变了");
 }
 
 export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleOutcome> {

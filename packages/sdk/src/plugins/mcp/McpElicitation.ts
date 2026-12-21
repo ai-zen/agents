@@ -1,5 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { FormField, FormSchema } from "../../modules/form/types.js";
+import type { Translator } from "../../modules/translator/index.js";
 
 export type ElicitAnswer =
   | { readonly action: "accept"; readonly content: Record<string, ElicitContentValue> }
@@ -36,7 +37,7 @@ export function currentElicitationSession(client: object): string | undefined {
   return inFlight.get(client)?.at(-1);
 }
 
-export type McpElicitationDeps = Pick<App, "forms" | "sessions" | "log">;
+export type McpElicitationDeps = Pick<App, "forms" | "sessions" | "log" | "translator">;
 
 export class McpElicitation {
   constructor(private readonly app: McpElicitationDeps) {}
@@ -47,23 +48,25 @@ export class McpElicitation {
     server: string,
   ): Promise<ElicitAnswer> {
     if (sessionId === undefined) {
-      return this.cancel(`"${server}" asked for a form while no session was behind that call`);
+      return this.cancel(this.t("「{server}」在一个没有会话的调用上索要表单", { server }));
     }
     if (this.app.sessions.get(sessionId) === undefined) {
-      return this.cancel(`"${server}" asked for a form on a session that is not live any more`);
+      return this.cancel(this.t("「{server}」在一个已不在运行的会话上索要表单", { server }));
     }
     if (!isRecord(params)) {
-      return this.cancel(`"${server}" sent a form request with no parameters`);
+      return this.cancel(this.t("「{server}」发来的表单请求没有参数", { server }));
     }
 
     if (params.mode === "url") {
-      return this.cancel(`"${server}" asked for a url form, which this host does not declare`);
+      return this.cancel(
+        this.t("「{server}」索要 url 形式的表单，而本宿主并未声明支持这种形式", { server }),
+      );
     }
 
     const message = typeof params.message === "string" ? params.message : "";
     const requestedSchema = formSchemaOf(params.requestedSchema);
     if (message === "" || requestedSchema === undefined) {
-      return this.cancel(`"${server}" asked for a form this host cannot render`);
+      return this.cancel(this.t("「{server}」索要的表单本宿主无法呈现", { server }));
     }
 
     const asked = this.app.forms.askAwaitable({
@@ -76,28 +79,33 @@ export class McpElicitation {
 
     if (!asked.created) {
       return this.cancel(
-        `"${server}" asked for a form while another one is already hanging on that session`,
+        this.t("「{server}」索要表单时，该会话上已经有一个表单在等着答复", { server }),
       );
     }
 
     const answer = await asked.answer;
     if (answer === undefined) {
-      return this.cancel(`the form "${server}" asked for was gone before anyone answered it`);
+      return this.cancel(this.t("「{server}」索要的表单在有人答复之前就不在了", { server }));
     }
     if (answer.action !== "accept") {
-
       return { action: answer.action };
     }
 
     const content = elicitContentOf(answer.content ?? {});
     if (content === undefined) {
-      return this.cancel(`the answer for "${server}" holds a value that cannot go on the MCP wire`);
+      return this.cancel(
+        this.t("「{server}」的表单答复里有一个无法送上 MCP 协议的取值", { server }),
+      );
     }
     return { action: "accept", content };
   }
 
+  private get t(): Translator {
+    return this.app.translator.t;
+  }
+
   private cancel(why: string): ElicitAnswer {
-    this.app.log.warn(`[mcp] ${why}; the server is told "cancel"`);
+    this.app.log.warn(this.t("[mcp] {why}；已告知该服务器「cancel」", { why }));
     return { action: "cancel" };
   }
 }
@@ -226,7 +234,11 @@ function choiceOf(raw: unknown): { values: string[]; names?: string[] } | undefi
     return names === undefined ? { values } : { values, names };
   }
 
-  const titled = Array.isArray(raw.oneOf) ? raw.oneOf : Array.isArray(raw.anyOf) ? raw.anyOf : undefined;
+  const titled = Array.isArray(raw.oneOf)
+    ? raw.oneOf
+    : Array.isArray(raw.anyOf)
+      ? raw.anyOf
+      : undefined;
   if (titled === undefined || titled.length === 0) return undefined;
   if (!titled.every((one) => isRecord(one) && typeof one.const === "string")) return undefined;
 

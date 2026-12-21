@@ -5,6 +5,7 @@ import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-ze
 
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
+import { passThrough, type Translator } from "../translator/index.js";
 import { type ConfigModel } from "../config/Config.js";
 import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
@@ -12,7 +13,7 @@ import type { SettingsReads } from "../settings/Settings.js";
 
 export type ModelDeps = Pick<
   App,
-  "config" | "settings" | "definitions" | "assets" | "log" | "fetch"
+  "config" | "settings" | "definitions" | "assets" | "log" | "translator" | "fetch"
 >;
 
 export interface ModelRequest {
@@ -109,7 +110,7 @@ function at(
     );
   }
 
-  const params = paramsOf(thinkingLevel, found.model, app.log);
+  const params = paramsOf(thinkingLevel, found.model, app.log, app.translator.t);
 
   const providerSession = providerSessionId ?? newProviderSessionId();
 
@@ -174,19 +175,27 @@ export function paramsOf(
   thinkingLevel: string | null,
   found: ConfigModel | undefined,
   log: Log,
+  t: Translator = passThrough,
 ): ChatParams {
-  const defaults = defaultsOf(found, log);
+  const defaults = defaultsOf(found, log, t);
   if (thinkingLevel === null) return defaults;
   if (!isReasoningLevel(thinkingLevel)) {
     log.warn(
-      `Cannot apply thinkingLevel "${thinkingLevel}" on session model "${found?.id ?? "none"}": the kernel takes ${REASONING_LEVELS.join(", ")}, so this request goes without reasoningLevel`,
+      t(
+        "无法为会话模型「{modelId}」应用 thinkingLevel「{level}」：内核只收 {allowed} 之一，因此本次请求不带 reasoningLevel",
+        {
+          modelId: found?.id ?? "none",
+          level: thinkingLevel,
+          allowed: REASONING_LEVELS.join("、"),
+        },
+      ),
     );
     return defaults;
   }
   return { ...defaults, reasoningLevel: thinkingLevel };
 }
 
-function defaultsOf(found: ConfigModel | undefined, log: Log): ChatParams {
+function defaultsOf(found: ConfigModel | undefined, log: Log, t: Translator): ChatParams {
   if (found === undefined) return {};
   const params: ChatParams = {};
   for (const [key, value] of Object.entries(found.defaultParams)) {
@@ -194,29 +203,43 @@ function defaultsOf(found: ConfigModel | undefined, log: Log): ChatParams {
       if (typeof value === "number" && Number.isFinite(value)) {
         if (key === "maxOutputTokens") params.maxOutputTokens = value;
         else params.temperature = value;
-      } else ignoredParam(found, key, value, log);
+      } else ignoredParam(found, key, value, log, t);
       continue;
     }
     if (key === "reasoningLevel") {
       if (typeof value === "string" && isReasoningLevel(value)) params.reasoningLevel = value;
-      else ignoredParam(found, key, value, log);
+      else ignoredParam(found, key, value, log, t);
       continue;
     }
     if (key === "stop") {
       const stops = stringsOf(value);
       if (stops !== undefined) params.stop = stops;
-      else ignoredParam(found, key, value, log);
+      else ignoredParam(found, key, value, log, t);
       continue;
     }
 
-    ignoredParam(found, key, value, log);
+    ignoredParam(found, key, value, log, t);
   }
   return params;
 }
 
-function ignoredParam(found: ConfigModel, key: string, value: unknown, log: Log): void {
+function ignoredParam(
+  found: ConfigModel,
+  key: string,
+  value: unknown,
+  log: Log,
+  t: Translator,
+): void {
   log.warn(
-    `Cannot apply defaultParams.${key} of model "${found.id}": the kernel takes maxOutputTokens (number), reasoningLevel (${REASONING_LEVELS.join(", ")}), temperature (number) and stop (string[]), so this request goes without it (wrote ${describeValue(value)})`,
+    t(
+      "无法应用模型「{modelId}」的 defaultParams.{key}：内核只收 maxOutputTokens（数字）、reasoningLevel（{allowed}）、temperature（数字）与 stop（字符串数组），因此本次请求不带它（写入的是 {wrote}）",
+      {
+        modelId: found.id,
+        key,
+        allowed: REASONING_LEVELS.join("、"),
+        wrote: describeValue(value),
+      },
+    ),
   );
 }
 

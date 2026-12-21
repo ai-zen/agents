@@ -16,6 +16,7 @@ import {
   WAKE_SESSION_TOOL,
 } from "../session/peers/names.js";
 import { describe } from "../../app/document.js";
+import type { Translator } from "../translator/index.js";
 import type { Candidate, DomainName, Source } from "./Sources.js";
 
 export type AssemblyShape = "human" | "child" | "one-shot";
@@ -50,7 +51,7 @@ export interface AssemblyRequest {
   readonly shape: AssemblyShape;
 }
 
-export type AssemblyDeps = Pick<App, "sources" | "has" | "log">;
+export type AssemblyDeps = Pick<App, "sources" | "has" | "log" | "translator">;
 
 const ONE_SHOT_EXCLUDED = [
   CREATE_SESSION_TOOL,
@@ -70,10 +71,12 @@ const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
 };
 
 export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: string }): Assembly {
+  const t = app.translator.t;
   const permissions = permissionsIn(
     request.permissions,
-    `the assembly request of "${request.cwd}"`,
+    t("「{cwd}」的组装请求", { cwd: request.cwd }),
     app.log,
+    t,
   );
   const sources = app.sources.list();
 
@@ -86,7 +89,11 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       });
     } catch (cause) {
       app.log.warn(
-        `Source "${source.id}" failed to report its candidates for "${request.cwd}": ${describe(cause)}; skipped`,
+        t("来源「{source}」未能报出「{cwd}」的候选：{why}；已跳过", {
+          source: source.id,
+          cwd: request.cwd,
+          why: describe(cause),
+        }),
       );
     }
   }
@@ -106,7 +113,11 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       const winner = owner.get(candidate.name);
       if (winner !== source) {
         app.log.warn(
-          `Source "${source.id}": "${candidate.name}" is taken by source "${winner?.id ?? "unknown"}" (later registration wins); dropped`,
+          t("来源「{source}」：「{name}」已被来源「{winner}」占用（后登记的生效）；已丢弃", {
+            source: source.id,
+            name: candidate.name,
+            winner: winner?.id ?? t("未知"),
+          }),
         );
         continue;
       }
@@ -150,7 +161,9 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   }
 
   for (const rejection of report) {
-    app.log.warn(`Assembly rejected "${rejection.name}": ${reasonOf(rejection)}`);
+    app.log.warn(
+      t("组装时剔除了「{name}」：{why}", { name: rejection.name, why: reasonOf(rejection, t) }),
+    );
   }
 
   const perDimension: Permissions = {
@@ -173,18 +186,18 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   return { tools, allowed: { allow: allowed }, report };
 }
 
-function reasonOf(rejection: Rejection): string {
+function reasonOf(rejection: Rejection, t: Translator): string {
   switch (rejection.why) {
     case "missing-domain":
-      return `the "${rejection.domain}" domain is not installed`;
+      return t("未安装「{domain}」域", { domain: rejection.domain });
     case "model-input":
-      return `the model does not take "${rejection.needs}" input`;
+      return t("该模型不收「{needs}」输入", { needs: rejection.needs });
     case "not-allowed":
-      return `not listed in the "${rejection.dimension}" permission allow list`;
+      return t("不在「{dimension}」权限的允许清单中", { dimension: rejection.dimension });
     case "denied":
-      return `listed in the "${rejection.dimension}" permission deny list`;
+      return t("在「{dimension}」权限的禁止清单中", { dimension: rejection.dimension });
     case "excluded":
-      return `never given to a "${rejection.by}" assembly`;
+      return t("不提供给「{by}」那种组装", { by: rejection.by });
   }
 }
 

@@ -49,6 +49,8 @@ export interface BootstrapDeps {
   readonly clock: Clock;
 
   readonly log: Log;
+
+  readonly t: Translator;
 }
 
 export async function bootstrapDataRoot(
@@ -84,14 +86,21 @@ async function ensureDefaultAgent(
   deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
   const path = join(agentsDir, `${seed.agent.id}.json`);
-  const read = await readJsonFile(path);
+  const read = await readJsonFile(path, deps.t);
 
   if (read.kind === "missing") return seedDefinition(agentsDir, path, seed.agent);
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
     deps.log.warn(
-      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default agent`,
+      deps.t(
+        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的助手定义",
+        {
+          path,
+          why: read.why,
+          archived: kept,
+        },
+      ),
     );
     await writeDefinition(path, seed.agent);
     return "recovered";
@@ -120,7 +129,7 @@ async function ensureDefaultMcpConfig(
   archived: { path: string; archived: string }[],
   deps: BootstrapDeps,
 ): Promise<BootstrapOutcome> {
-  const read = await readJsonFile(path);
+  const read = await readJsonFile(path, deps.t);
 
   if (read.kind === "missing") {
     await writeJsonFile(path, seed.mcp);
@@ -130,7 +139,14 @@ async function ensureDefaultMcpConfig(
     const kept = await archiveBroken(path, deps.clock);
     archived.push({ path, archived: kept });
     deps.log.warn(
-      `[config] Cannot read "${path}": ${read.why}; archived as "${kept}" and wrote the factory default`,
+      deps.t(
+        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的 MCP 配置",
+        {
+          path,
+          why: read.why,
+          archived: kept,
+        },
+      ),
     );
     await writeJsonFile(path, seed.mcp);
     return "recovered";
@@ -163,7 +179,7 @@ function refuseForeign(path: string, document: Record<string, unknown>): void {
   if (problem !== null) throw new Error(problem);
 }
 
-async function readJsonFile(path: string): Promise<ReadOutcome> {
+async function readJsonFile(path: string, t: Translator): Promise<ReadOutcome> {
   let text: string;
   try {
     text = await readFile(path, "utf-8");
@@ -176,10 +192,10 @@ async function readJsonFile(path: string): Promise<ReadOutcome> {
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    return { kind: "broken", why: `it is not valid JSON (${describe(cause)})` };
+    return { kind: "broken", why: t("不是有效的 JSON：{why}", { why: describe(cause) }) };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "broken", why: "it is not a JSON object" };
+    return { kind: "broken", why: t("不是 JSON 对象") };
   }
   return { kind: "document", document: parsed as Record<string, unknown> };
 }

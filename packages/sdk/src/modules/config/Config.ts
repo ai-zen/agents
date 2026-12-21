@@ -3,6 +3,7 @@ import type { Log } from "../../app/ports.js";
 import type { FactoryConfigDocument } from "../../app/seed.js";
 import { mergedEndpoints, mergedImageModels, mergedModels } from "../models/catalog.js";
 import type { Store } from "../../store/Store.js";
+import { passThrough, type Translator } from "../translator/index.js";
 
 export interface ConfigImageModel {
   readonly id: string;
@@ -71,6 +72,8 @@ export class Config {
     private readonly log: Log,
 
     private readonly storeOf: () => Store,
+
+    private readonly t: Translator = passThrough,
   ) {}
 
   async reload(): Promise<void> {
@@ -81,13 +84,13 @@ export class Config {
 
     const models = new Map<string, ConfigModel>();
     for (const item of modelRows) {
-      const model = readModel(item, this.log);
+      const model = readModel(item, this.log, this.t);
       if (model !== undefined) models.set(model.id, model);
     }
 
     const endpoints = new Map<string, ConfigEndpoint>();
     for (const item of endpointRows) {
-      const endpoint = readEndpoint(item, this.log);
+      const endpoint = readEndpoint(item, this.log, this.t);
       if (endpoint !== undefined) endpoints.set(endpoint.id, endpoint);
     }
 
@@ -131,7 +134,10 @@ export class Config {
       (item) => item.cell,
       (item) => {
         this.log.warn(
-          `Cannot read ${group}[${item.at}].${item.key} of "${item.id}": unknown field, ignored`,
+          this.t("无法读取「{id}」的 {cell}：是未知字段，已忽略", {
+            id: item.id,
+            cell: `${group}[${item.at}].${item.key}`,
+          }),
         );
       },
     );
@@ -155,13 +161,13 @@ export class Config {
   }
 }
 
-function readModel(value: unknown, log: Log): ConfigModel | undefined {
+function readModel(value: unknown, log: Log, t: Translator): ConfigModel | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
   const contextWindow = positiveOf(raw.contextWindow);
   const maxOutputTokens = positiveOf(raw.maxOutputTokens);
-  const reasoningVisibility = visibilityOf(raw.reasoningVisibility, id, log);
+  const reasoningVisibility = visibilityOf(raw.reasoningVisibility, id, log, t);
   return {
     id,
     name: textOf(raw.name) ?? id,
@@ -175,7 +181,7 @@ function readModel(value: unknown, log: Log): ConfigModel | undefined {
     ...(contextWindow === undefined ? {} : { contextWindow }),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
     ...(reasoningVisibility === undefined ? {} : { reasoningVisibility }),
-    defaultParams: defaultParamsOf(raw.defaultParams, id, log),
+    defaultParams: defaultParamsOf(raw.defaultParams, id, log, t),
   };
 }
 
@@ -201,11 +207,19 @@ function visibilityOf(
   value: unknown,
   modelId: string,
   log: Log,
+  t: Translator,
 ): "text" | "summary" | "encrypted" | undefined {
   if (value === undefined || value === null) return undefined;
   if (isOneOf(value, REASONING_VISIBILITIES)) return value;
   log.warn(
-    `Cannot use "reasoningVisibility" of model "${modelId}": it takes ${REASONING_VISIBILITIES.join(", ")}, so the model's declaration carries no visibility (wrote ${JSON.stringify(value)})`,
+    t(
+      "无法使用模型「{modelId}」的「reasoningVisibility」：该字段只取 {allowed} 之一，因此该模型不声明推理可见性（写入的是 {wrote}）",
+      {
+        modelId,
+        allowed: REASONING_VISIBILITIES.join("、"),
+        wrote: JSON.stringify(value),
+      },
+    ),
   );
   return undefined;
 }
@@ -258,11 +272,11 @@ const IMAGE_MODEL_FIELDS = [
   "custom",
 ] as const;
 
-function readEndpoint(value: unknown, log: Log): ConfigEndpoint | undefined {
+function readEndpoint(value: unknown, log: Log, t: Translator): ConfigEndpoint | undefined {
   const raw = asRecord(value);
   const id = textOf(raw.id);
   if (id === undefined) return undefined;
-  const providerSessionHeader = endpointSessionHeaderOf(raw.providerSessionHeader, id, log);
+  const providerSessionHeader = endpointSessionHeaderOf(raw.providerSessionHeader, id, log, t);
   return {
     id,
     name: textOf(raw.name) ?? id,
@@ -271,7 +285,7 @@ function readEndpoint(value: unknown, log: Log): ConfigEndpoint | undefined {
     description: textOf(raw.description) ?? "",
 
     capabilities: { filesApi: asRecord(raw.capabilities).filesApi === true },
-    headers: endpointHeadersOf(raw.headers, id, log),
+    headers: endpointHeadersOf(raw.headers, id, log, t),
     ...(providerSessionHeader === undefined ? {} : { providerSessionHeader }),
   };
 }
@@ -280,11 +294,17 @@ function endpointHeadersOf(
   value: unknown,
   endpointId: string,
   log: Log,
+  t: Translator,
 ): Readonly<Record<string, string>> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) {
     log.warn(
-      `Cannot use "headers" of endpoint "${endpointId}": the configuration writes something that is not an object, so this endpoint's requests go without those headers`,
+      t(
+        "无法使用端点「{endpointId}」的「headers」：配置写入的不是对象，因此该端点的请求不带这些请求头",
+        {
+          endpointId,
+        },
+      ),
     );
     return {};
   }
@@ -292,7 +312,10 @@ function endpointHeadersOf(
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (typeof entry !== "string") {
       log.warn(
-        `Cannot use header "${key}" of endpoint "${endpointId}": its value is not a string, so that header is not sent`,
+        t("无法使用端点「{endpointId}」的请求头「{key}」：该值不是字符串，因此不发送该请求头", {
+          endpointId,
+          key,
+        }),
       );
       continue;
     }
@@ -301,11 +324,22 @@ function endpointHeadersOf(
   return headers;
 }
 
-function endpointSessionHeaderOf(value: unknown, endpointId: string, log: Log): string | undefined {
+function endpointSessionHeaderOf(
+  value: unknown,
+  endpointId: string,
+  log: Log,
+  t: Translator,
+): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === "string") return value === "" ? undefined : value;
   log.warn(
-    `Cannot use "providerSessionHeader" of endpoint "${endpointId}": the configuration writes a ${typeof value} instead of a header name, so no session header is sent`,
+    t(
+      "无法使用端点「{endpointId}」的「providerSessionHeader」：配置写入的是 {kind}，不是请求头名称，因此不发送会话头",
+      {
+        endpointId,
+        kind: typeof value,
+      },
+    ),
   );
   return undefined;
 }
@@ -314,11 +348,17 @@ function defaultParamsOf(
   value: unknown,
   modelId: string,
   log: Log,
+  t: Translator,
 ): Readonly<Record<string, unknown>> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) {
     log.warn(
-      `Cannot use "defaultParams" of model "${modelId}": the configuration writes something that is not an object, so this model's requests go without those defaults`,
+      t(
+        "无法使用模型「{modelId}」的「defaultParams」：配置写入的不是对象，因此该模型的请求不带这些默认参数",
+        {
+          modelId,
+        },
+      ),
     );
     return {};
   }

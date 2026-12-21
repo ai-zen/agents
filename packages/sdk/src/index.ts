@@ -69,6 +69,7 @@ export { modelById } from "./modules/models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 
 export { Translations } from "./modules/translator/Translations.js";
+export type { TranslationTable } from "./modules/translator/Translations.js";
 export { createTranslator } from "./modules/translator/index.js";
 export type { Language, Translator } from "./modules/translator/index.js";
 

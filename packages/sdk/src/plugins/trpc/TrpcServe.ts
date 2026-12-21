@@ -64,7 +64,7 @@ export class TrpcServe {
 
   async start(): Promise<void> {
     if (this.listening !== undefined) {
-      throw new Error("Cannot listen twice: this exit is already serving");
+      throw new Error("无法重复开始监听：该连接出口已经在提供服务");
     }
     const { app, options } = this;
     const { host, port } = options;
@@ -107,15 +107,16 @@ export class TrpcServe {
     };
     this.listening = listening;
 
-    app.log.warn(`listening on ${url}`);
+    const t = app.translator.t;
+    app.log.warn(t("正在监听 {url}", { url }));
     // 下面几行要等绑完才知道端口。
-    app.log.warn(`version: ${app.versions.host}`);
-    app.log.warn(`discovery file: ${app.paths.hostFile}`);
-    app.log.warn(`logs: ${app.paths.logs}`);
+    app.log.warn(t("版本：{version}", { version: app.versions.host }));
+    app.log.warn(t("发现文件：{file}", { file: app.paths.hostFile }));
+    app.log.warn(t("日志目录：{dir}", { dir: app.paths.logs }));
     app.log.warn(
       local
-        ? `credential file: ${app.paths.tokenFile}`
-        : 'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
+        ? t("令牌文件：{file}", { file: app.paths.tokenFile })
+        : t("用「agents-host token create --note <说明>」生成一份令牌，再把它交给要连接的设备"),
     );
 
     if (options.relay !== undefined) {

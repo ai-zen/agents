@@ -131,7 +131,8 @@ export const greeting: Plugin = {
       type: "string",
       values: ["plain", "loud"],
       default: "plain",
-      label: "How the greeting tool answers",
+      // 设置项 label 也是中文源串；英文在 install 里用 app.translator.register 登记（见本节末尾）
+      label: "问候工具的回答方式",
     });
 
     app.routes.push({
@@ -168,3 +169,35 @@ export default {
 ```
 
 放进 `<数据根>/v2/plugins/hello/` 之后，`plugins.reload`（或重启宿主）就装上；`plugins.list` 里能看到一行 `{ id: "hello", origin: "user", state: "installed" }`。盘上的入口按 ESM 直接导入，不做转译；要写带类型注解的插件，先编译成 `.mjs`。
+
+## 插件自己的文案（i18n）
+
+SDK 的文案以**中文源串当键**，内置英文字典在 `modules/translator/en.ts`。插件自己新写的句子要跟着宿主语言走，在 `install` 里登记译文：
+
+```ts
+install(app: App): void {
+  app.translator.register({
+    en: {
+      "问候工具的回答方式": "How the greeting tool answers",
+      "你好，{name}！": "Hello, {name}!",
+    },
+  });
+
+  app.settings.register({
+    key: "greetingStyle",
+    type: "string",
+    values: ["plain", "loud"],
+    default: "plain",
+    label: "问候工具的回答方式",
+  });
+
+  const t = app.translator.t;
+  app.log.warn(t("你好，{name}！", { name: "world" }));
+}
+```
+
+- 键就是中文源串本身，`zh` 不必登记（源串直接显示）；要换一种中文说法或给别的语言登记，照样写进 `register` 的那张表。
+- `t` 的查表顺序：已登记的各语言表 → 内置 `en`（语言为 `en` 时）→ 源串（缺译时 warn 一次）。
+- 登记记在插件的作用域里（`app.record`），`uninstall` 时自动撤回，不用自己撤。
+- 设置项 `label` 也写中文源串：翻译在宿主侧做，`settings.get` 发出去的就是当前语言的 label，客户端不用自己猜。
+- 会话上下文里的文案用 `app.translator.at({ workspaceId })`：语言取自该工作区的 `settings.language`。
