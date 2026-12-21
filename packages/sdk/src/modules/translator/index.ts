@@ -13,25 +13,11 @@ export function languageOf(tag: string, log: Log = stderrLog): Language {
   return "zh";
 }
 
-export function createTranslator(
-  readLanguage: () => Language,
-  log: Log = stderrLog,
-): Translator {
+export function createTranslator(readLanguage: () => Language, log: Log = stderrLog): Translator {
   return (text, params) => {
     const template = readLanguage() === "en" ? englishOf(text, log) : text;
     return params === undefined ? template : fill(template, params);
   };
-}
-
-function languageReaderOf(settings: { readonly language: string }, log: Log): () => Language {
-  return () => languageOf(settings.language, log);
-}
-
-export function configTranslator(
-  settings: { readonly language: string },
-  log: Log,
-): Translator {
-  return createTranslator(languageReaderOf(settings, log), log);
 }
 
 function englishOf(text: string, log: Log): string {

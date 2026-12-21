@@ -15,7 +15,7 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 
 `serve` checks whether the App of this data root is running and starts it (detached) when it is not, then exits 0. The process that actually serves is `agents-host app`, one per data root, held by `<data root>/v2/run/app.lock`; it writes `<data root>/v2/run/host.json` (pid, url, version, data root, start time) and logs to `<data root>/v2/logs/app.log`. `agents-host stop` shuts it down.
 
-`serve` hands the App `--port 0` unless you name a port, so the listening port is picked by the system and written into the discovery file — read it there. `--port 8790` pins the usual one; `agents-host app` on its own defaults to 8790.
+`serve` starts the App on the port you name and on 8790 when you name none, so clients that go to the usual port find it; `--port 0` lets the system pick a free one — read it in the discovery file. `agents-host app` on its own defaults to 8790 too.
 
 The data root is `--ai-zen-dir`, then `AI_ZEN_DIR`, then `~/.ai-zen`. Everything this version writes sits under `<data root>/v2/`: `ai-zen.db`, `settings.json`, `mcp.json`, `agents/`, `skills/`, `tools/`, `memory/memory.md`, `plugins/`, `plugins.json`, `assets/`, `logs/`, `run/`. Files directly under the data root belong to older versions and are never read or migrated.
 

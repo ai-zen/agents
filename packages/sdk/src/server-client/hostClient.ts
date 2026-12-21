@@ -13,7 +13,7 @@ import WebSocket from "ws";
 import type { HostTransport } from "./hostApi.js";
 import { HostFailure, HostGoneError } from "./failures.js";
 
-export { HostFailure, HostGoneError, isHostGone } from "./failures.js";
+export { HostFailure, HostGoneError } from "./failures.js";
 
 export type HostStreamEnd =
   { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };

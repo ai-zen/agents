@@ -19,7 +19,3 @@ export class HostGoneError extends Error {
     this.name = "HostGoneError";
   }
 }
-
-export function isHostGone(cause: unknown): cause is HostGoneError {
-  return cause instanceof HostGoneError;
-}

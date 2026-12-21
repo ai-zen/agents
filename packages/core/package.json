@@ -1,7 +1,7 @@
 {
   "name": "@ai-zen/agents-core",
   "version": "5.0.0-alpha.10",
-  "description": "Core framework for building LLM agents: plugin-driven Agent runtime on the official OpenAI SDK, Messages, Tools",
+  "description": "The kernel of AI-Zen Agents: one Agent over an inbox queue, a Model adapter and tools, extended through Agent.use hooks, with every step reported as an event",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",

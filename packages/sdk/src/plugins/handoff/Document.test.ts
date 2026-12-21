@@ -25,7 +25,7 @@ import { SettingsPlugin } from "../settings/index.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
-import { HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
+import { HANDOFF_CANCELLED_NOTICE_CODE, HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
 import { HandoffPlugin } from "./index.js";
 
 function plain(content: AgentNS.MessageContent | undefined): string {
@@ -43,6 +43,8 @@ const BODY = "# Handoff Document\n\n## 🎬 交接点\n\n自交接这一条路�
 
 let writes = 0;
 
+let hold: Promise<void> | undefined;
+
 class HandoffModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly id = "handoff-model";
   readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
@@ -56,6 +58,7 @@ class HandoffModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
     init?: { signal?: AbortSignal; onopen?: () => void },
   ): AsyncIterable<AgentNS.Delta> {
     init?.onopen?.();
+    if (hold !== undefined) await hold;
     const instruction = request.messages.map((message) => plain(message.content)).join("\n");
     const path = PATH_LINE.exec(instruction)?.[1]?.trim();
     if (writes === 0 && path !== undefined) {
@@ -109,6 +112,7 @@ const opened: { readonly root: string; readonly app: App }[] = [];
 
 afterEach(async () => {
   writes = 0;
+  hold = undefined;
   for (const one of opened.splice(0)) {
     await one.app.stop().catch(() => undefined);
     await rm(one.root, { recursive: true, force: true });
@@ -199,5 +203,42 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     expect(app.store.sessionMessages.listBySession(sessionId)).toHaveLength(before);
 
     expect(app.sessions.isHandingOff(sessionId)).toBe(false);
+  }, 45_000);
+
+  it("取消之后输出闸重新打开：会话照旧接话", async () => {
+    const { app, sessionId } = await testbed();
+
+    await app.sessions.wake(sessionId);
+
+    let release!: () => void;
+    hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const handoff = app.handoff;
+    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
+    await handoff.startDocument({
+      sessionId,
+      mode: "self",
+      kind: "document",
+      minHandoffBytes: 1,
+    });
+
+    const pending = app.sessions.get(sessionId);
+    if (pending === undefined) throw new Error("这个会话不在运行：取不到那一根 live session");
+    const session = await pending;
+
+    await until(() => session.agent.isInboxOutputPaused, "交接轮次把输出闸关上");
+
+    expect(handoff.cancelDocument(sessionId)).toBe(true);
+
+    await until(
+      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
+      "取消的结局落到通知上",
+    );
+    await until(() => !app.sessions.isHandingOff(sessionId), "交接态放开");
+    expect(session.agent.isInboxOutputPaused).toBe(false);
+
+    release();
   }, 45_000);
 });

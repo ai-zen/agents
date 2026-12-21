@@ -5,7 +5,7 @@ import type { Paths } from "@ai-zen/agents-sdk";
 import { UsageError } from "../usage.js";
 import { hostIdProblem, readOrCreateHostId, readRelayKey, relayKeyProblem } from "./identity.js";
 
-export interface RelayDial {
+export interface RelayTarget {
   readonly url: string;
   readonly hostId: string;
   readonly hostKey: string;
@@ -80,7 +80,7 @@ export function relayKeyOf(flags: RelayFlags, paths: Paths): string {
   return key;
 }
 
-export function relayDialOf(flags: RelayFlags, paths: Paths): RelayDial | undefined {
+export function relayDialOf(flags: RelayFlags, paths: Paths): RelayTarget | undefined {
   if (flags.relay === undefined) {
     if (flags.relayId !== undefined) {
       throw new UsageError("Cannot read command line: --relay-id needs --relay");

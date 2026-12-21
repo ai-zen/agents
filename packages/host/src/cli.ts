@@ -16,7 +16,7 @@ import {
 } from "@ai-zen/agents-sdk";
 import { hostVersion, hostVersions } from "./version.js";
 import { connectHostApi, localToken } from "@ai-zen/agents-sdk/server-client";
-import { relayDialOf, type RelayDial as RelayTarget } from "./relay/dial.js";
+import { relayDialOf, type RelayTarget } from "./relay/dial.js";
 import { startRelayLink } from "./relay/RelayLink.js";
 import { UsageError } from "./usage.js";
 
@@ -96,7 +96,6 @@ interface ServeOptions {
   readonly relayKey: string | undefined;
 
   readonly hostAsked: boolean;
-  readonly portAsked: boolean;
 }
 
 function parseOptions(options: readonly string[], acceptListen: boolean): ServeOptions {
@@ -105,7 +104,6 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
   let port = DEFAULT_PORT;
   let publicAsked = false;
   let hostAsked = false;
-  let portAsked = false;
   let launcher = false;
   let relay: string | undefined;
   let relayId: string | undefined;
@@ -168,7 +166,6 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
         throw new UsageError(`Cannot read --port: "${value}" is not a port number`);
       }
       port = parsed;
-      portAsked = true;
       at += 1;
       continue;
     }
@@ -183,7 +180,6 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
     relayId,
     relayKey,
     hostAsked: hostAsked || publicAsked,
-    portAsked,
   };
 }
 
@@ -523,7 +519,7 @@ async function serve(options: ServeOptions): Promise<number> {
 }
 
 function appFlagsOf(options: ServeOptions): string[] {
-  const flags = ["--port", options.portAsked ? String(options.port) : "0"];
+  const flags = ["--port", String(options.port)];
   if (options.hostAsked) flags.push("--host", options.host);
   if (options.launcher) flags.push("--launcher");
   if (options.relay !== undefined) flags.push("--relay", options.relay);

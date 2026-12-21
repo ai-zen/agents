@@ -70,7 +70,7 @@ export { modelById } from "./modules/models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 
 export { Translations } from "./modules/translator/Translations.js";
-export { configTranslator, createTranslator } from "./modules/translator/index.js";
+export { createTranslator } from "./modules/translator/index.js";
 export type { Language, Translator } from "./modules/translator/index.js";
 
 export { thresholdsOf } from "./plugins/handoff/thresholds.js";

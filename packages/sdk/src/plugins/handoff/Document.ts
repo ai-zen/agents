@@ -568,8 +568,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
   let closedGate = false;
 
-  let ending: "done" | "cancelled" | "failed" = "failed";
-
   let stopWatchingRound: (() => void) | undefined;
 
   let trace: SwapTrace | undefined;
@@ -602,8 +600,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
               sessionId: swapped.archivedSessionId,
             }),
     });
-
-    ending = "done";
   } catch (cause) {
     if (kind === "swap" && trace !== undefined && swapped === undefined) {
       await rollbackSwap(app, {
@@ -616,8 +612,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       });
     }
     if (isCancelled(cause, request.signal)) {
-      ending = swapped === undefined ? "cancelled" : "done";
-
       const reason = cancelledReason(cause);
       app.notices.push({
         level: "info",
@@ -632,7 +626,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       return;
     }
 
-    ending = "failed";
     app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
@@ -644,7 +637,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
   } finally {
     stopWatchingRound?.();
 
-    if (closedGate && ending !== "cancelled") await openOutputGate(app, request.sessionId);
+    if (closedGate) await openOutputGate(app, request.sessionId);
     app.sessions.endHandoff(request.sessionId);
 
     if (swapped !== undefined) {

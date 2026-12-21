@@ -1,7 +1,7 @@
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
 import { HostError } from "../app/errors.js";
-import { createTranslator } from "../modules/translator/index.js";
+import { createTranslator, type Translator } from "../modules/translator/index.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
 import {
@@ -159,12 +159,11 @@ export class Plugins {
 
   private fail(id: string, problem: InstallProblem): void {
     this.replaceRow({ id, state: "failed", problem });
-    this.logProblem(id, problem);
+    this.app.log.warn(installProblemText(id, problem, this.english()));
   }
 
-  private logProblem(id: string, problem: InstallProblem): void {
-    const english = createTranslator(() => "en", this.app.log);
-    this.app.log.warn(installProblemText(id, problem, english));
+  private english(): Translator {
+    return createTranslator(() => "en", this.app.log);
   }
 
   private replaceRow(next: UserRow): void {
@@ -202,7 +201,7 @@ export class Plugins {
     }
     this.user = [...rows.values()].sort((left, right) => byName(left.id, right.id));
 
-    const english = createTranslator(() => "en", this.app.log);
+    const english = this.english();
     if (this.broken !== undefined) {
       this.app.log.error(`No user plugin was installed: ${stateProblemText(this.broken, english)}`);
     }

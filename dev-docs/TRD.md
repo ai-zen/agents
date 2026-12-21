@@ -118,7 +118,7 @@
 
 ## 十二、宿主（host）
 
-- `agents-host serve`：`ensureApp` 检查 `<数据根>/v2/run/app.lock` 与发现文件，必要时以 `agents-host app` 起一个分离的后台进程（不给 `--port` 时传 `--port 0`，端口由系统挑，写进 `host.json`）；`app` 子命令装配产品（装哪些插件、给什么端口 / 中继 / `--launcher`）并保持运行，收到停止请求时收尾。
+- `agents-host serve`：`ensureApp` 检查 `<数据根>/v2/run/app.lock` 与发现文件，必要时以 `agents-host app` 起一个分离的后台进程（`--port` 原样交给 `app`，没给就是 8790；`--port 0` 时端口由系统挑，写进 `host.json`）；`app` 子命令装配产品（装哪些插件、给什么端口 / 中继 / `--launcher`）并保持运行，收到停止请求时收尾。
 - `agents-host stop`：向运行中的 App 发停止请求（`host.shutdown`）；没有 App 在跑不算错。
 - `agents-host send`：确保这台数据根上的 App 在跑（不在就拉起），再投一句话。
 - `agents-host acp`：确保 App 在跑，然后在 stdio 上说 ACP。
