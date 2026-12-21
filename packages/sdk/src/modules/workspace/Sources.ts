@@ -3,13 +3,15 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 import type { Dimension, Permissions } from "../definition/Permissions.js";
 import type { RecordUndo } from "../../app/scope.js";
 
+export type DomainName = "assets" | "images" | "sessions" | "tasks";
+
 export interface Candidate {
   readonly name: string;
   readonly dimension: Dimension;
 
   readonly tool: Tool | (() => Tool);
 
-  readonly requires?: string;
+  readonly requires?: DomainName;
 
   readonly requiresModelInput?: "image" | "file";
 }

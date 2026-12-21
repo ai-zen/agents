@@ -2,13 +2,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { Paths } from "./App.js";
+import { DATA_GENERATION } from "./generation.js";
 
-const GENERATION_DIR = "v2";
+const GENERATION_DIR = `v${DATA_GENERATION}`;
 
-export function resolveDataRoot(): string {
-  const fromEnv = process.env.AI_ZEN_DIR;
-  if (fromEnv === undefined || fromEnv === "") return join(homedir(), ".ai-zen");
-  return fromEnv;
+export function resolveDataRoot(env: NodeJS.ProcessEnv = process.env): string {
+  const fromEnv = env.AI_ZEN_DIR;
+  if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
+  return join(env.HOME || env.USERPROFILE || homedir(), ".ai-zen");
 }
 
 export function pathsFor(dataRoot: string): Paths {

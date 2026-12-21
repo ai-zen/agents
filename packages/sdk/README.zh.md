@@ -158,7 +158,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 经 `wsServe()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
+`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
 
 ## 数据与配置
 

@@ -5,7 +5,7 @@ import { HostError } from "../../app/errors.js";
 import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
 import { clearHostFile, writeHostFile } from "../../server/HostFile.js";
-import { wsServe } from "../../server/ws.js";
+import { wsListen } from "../../server/ws.js";
 import { createHostApiRouter, hostRoutesOf } from "./router.js";
 import { hostProcedure, type ConnectionContext } from "./t.js";
 
@@ -56,8 +56,8 @@ export class TrpcServe {
     return hostProcedure;
   }
 
-  requestShutdown(): void {
-    const shutdown = this.options.requestShutdown;
+  static requestShutdown(app: App): void {
+    const shutdown = app.trpc?.options.requestShutdown;
     if (shutdown === undefined) throw lifecycleMissing();
     shutdown();
   }
@@ -74,7 +74,7 @@ export class TrpcServe {
     if (local) ensureLocalToken(new Credentials(app), app.paths.tokenFile);
 
     const router = createHostApiRouter(hostRoutesOf(app));
-    const serving = await wsServe().listen({
+    const serving = await wsListen({
       host,
       port,
       router,
@@ -137,12 +137,6 @@ export class TrpcServe {
     // 门没开过时这个文件可能是别人的，不能清。
     clearHostFile(this.app.paths.hostFile);
   }
-}
-
-export function requestHostShutdown(app: App): void {
-  const trpc = app.trpc;
-  if (trpc === undefined) throw lifecycleMissing();
-  trpc.requestShutdown();
 }
 
 function lifecycleMissing(): HostError {

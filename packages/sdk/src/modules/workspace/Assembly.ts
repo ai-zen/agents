@@ -16,7 +16,7 @@ import {
   WAKE_SESSION_TOOL,
 } from "../session/peers/names.js";
 import { describe } from "../../app/document.js";
-import type { Candidate, Source } from "./Sources.js";
+import type { Candidate, DomainName, Source } from "./Sources.js";
 
 export type AssemblyShape = "human" | "child" | "one-shot";
 
@@ -70,7 +70,6 @@ const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
 };
 
 export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: string }): Assembly {
-
   const permissions = permissionsIn(
     request.permissions,
     `the assembly request of "${request.cwd}"`,
@@ -104,7 +103,6 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   for (const { source, candidates } of listed) {
     const names: string[] = [];
     for (const candidate of candidates) {
-
       const winner = owner.get(candidate.name);
       if (winner !== source) {
         app.log.warn(
@@ -137,7 +135,6 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       }
 
       if (request.shape !== "human" && EXCLUDED[request.shape].includes(candidate.name)) {
-
         report.push({
           name: candidate.name,
           why: "excluded",
@@ -192,7 +189,7 @@ function reasonOf(rejection: Rejection): string {
 }
 
 function availabilityOf(candidate: Candidate): {
-  requires?: string;
+  requires?: DomainName;
   requiresModelInput?: "image" | "file";
 } {
   if (typeof candidate.tool === "function") {
@@ -204,7 +201,7 @@ function availabilityOf(candidate: Candidate): {
     };
   }
   return {
-    requires: candidate.requires ?? candidate.tool.requires,
+    requires: (candidate.requires ?? candidate.tool.requires) as DomainName | undefined,
     requiresModelInput: candidate.requiresModelInput ?? candidate.tool.requiresModelInput,
   };
 }

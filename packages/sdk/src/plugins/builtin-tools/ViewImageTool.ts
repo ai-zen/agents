@@ -4,6 +4,7 @@ import { basename, extname } from "node:path";
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { imageSectionOf } from "../../modules/asset/records.js";
+import type { DomainName } from "../../modules/workspace/Sources.js";
 
 import { endpointOf } from "../../modules/config/Config.js";
 import type { ToolDeps } from "./BuiltinSource.js";
@@ -41,7 +42,7 @@ export class ViewImageTool implements Tool {
 
   readonly requiresModelInput = "image";
 
-  readonly requires = "assets";
+  readonly requires: DomainName = "assets";
 
   constructor(private readonly deps: ToolDeps) {}
 

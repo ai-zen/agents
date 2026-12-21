@@ -180,7 +180,7 @@ describe("upgrades 这一模块", () => {
     const bed = await testbed();
     await bed.app.start();
 
-    expect(bed.app.modules).toEqual(["upgrades"]);
+    expect(bed.app.serviceNames).toEqual(["upgrades"]);
     expect(bed.app.upgrades).toBeDefined();
     expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toEqual(["host.upgrade"]);
     expect(upgradesRoutes["host.upgrade"]._def.type).toBe("mutation");

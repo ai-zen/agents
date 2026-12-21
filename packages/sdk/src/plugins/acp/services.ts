@@ -4,12 +4,9 @@ import type { Forms } from "../../modules/form/registry.js";
 import type { Sessions } from "../../modules/session/Sessions.js";
 import type { Workspaces } from "../../modules/workspace/Workspaces.js";
 import type { ConfigModelRow } from "./configOptions.js";
+import type { Versions } from "../../app/App.js";
 
-export interface Versions {
-  readonly host: string;
-  readonly sdk: string;
-  readonly core: string;
-}
+export type { Versions };
 
 export interface AcpServices {
   readonly versions: Versions;

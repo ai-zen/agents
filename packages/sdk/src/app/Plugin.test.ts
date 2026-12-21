@@ -92,7 +92,7 @@ describe("插件那条口", () => {
 
     expect((bed.app as ProbeFields).probe?.ping()).toBe("pong");
     expect(seenHandoff).toBe(bed.app.handoff);
-    expect(bed.app.modules).toEqual(["handoff", "mcp"]);
+    expect(bed.app.serviceNames).toEqual(["handoff", "mcp"]);
 
     bed.app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
     await bed.app.start();

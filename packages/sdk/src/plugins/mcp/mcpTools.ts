@@ -5,6 +5,7 @@ import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { type ConfigEndpoint, endpointOf } from "../../modules/config/Config.js";
 import { imageSectionOf } from "../../modules/asset/records.js";
+import type { DomainName } from "../../modules/workspace/Sources.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { withElicitationSession } from "./McpElicitation.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
@@ -138,7 +139,7 @@ export class CallMcpTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires = "assets";
+  readonly requires: DomainName = "assets";
 
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;
@@ -220,7 +221,7 @@ export class GetMcpTaskResultTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires = "assets";
+  readonly requires: DomainName = "assets";
 
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;
@@ -365,7 +366,7 @@ export class ReadMcpResourceTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires = "assets";
+  readonly requires: DomainName = "assets";
 
   private readonly allowed: ReadonlySet<string>;
   private readonly allowList: string;

@@ -158,7 +158,7 @@ The entry default-exports `install(app)` or an object with an `install` method. 
 
 ## The wire
 
-`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens through `wsServe()` inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
+`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
 
 ## Data and configuration
 

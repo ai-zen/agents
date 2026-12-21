@@ -7,11 +7,9 @@ import {
 } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
-import { EndpointModel, type EndpointModelOptions } from "./EndpointModel.js";
+import { EndpointModel } from "./EndpointModel.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";
-
-export type ChatCompletionsModelOptions = EndpointModelOptions;
 
 interface WireToolCall {
   index?: number;

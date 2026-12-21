@@ -1,13 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { CORE_VERSION } from "@ai-zen/agents-core";
-import { SDK_VERSION } from "@ai-zen/agents-sdk";
-
-export interface Versions {
-  readonly host: string;
-  readonly sdk: string;
-  readonly core: string;
-}
+import { SDK_VERSION, type Versions } from "@ai-zen/agents-sdk";
 
 export function hostVersion(): string {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {

@@ -10,9 +10,6 @@ export { connectHostApi } from "./connectHostApi.js";
 export type { ConnectedHostApi } from "./connectHostApi.js";
 export { ensureHost } from "./ensureHost.js";
 export type { EnsureHostOptions, HostAt, HostLaunchStage } from "./ensureHost.js";
-export { linkHost } from "./hostLink.js";
-export type { HostLink, HostLinkOptions } from "./hostLink.js";
-
 export { isProcessAlive, readHostFile } from "../server/HostFile.js";
 export type { HostFileInfo } from "../server/HostFile.js";
 

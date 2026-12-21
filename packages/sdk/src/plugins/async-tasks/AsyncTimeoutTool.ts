@@ -1,5 +1,6 @@
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
+import type { DomainName } from "../../modules/workspace/Sources.js";
 import { numberArg, objectArg } from "../builtin-tools/args.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_TIMEOUT_TOOL } from "./names.js";
@@ -24,7 +25,7 @@ export class AsyncTimeoutTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires = "tasks";
+  readonly requires: DomainName = "tasks";
 
   constructor(private readonly tasks: AsyncTasks) {}
 

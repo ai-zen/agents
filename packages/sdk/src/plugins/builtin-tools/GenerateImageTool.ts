@@ -1,6 +1,7 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import { imageSectionOf } from "../../modules/asset/records.js";
+import type { DomainName } from "../../modules/workspace/Sources.js";
 
 import {
   type ConfigEndpoint,
@@ -52,7 +53,7 @@ export class GenerateImageTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires = "images";
+  readonly requires: DomainName = "images";
 
   constructor(private readonly deps: ToolDeps) {}
 

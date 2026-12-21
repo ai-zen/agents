@@ -244,7 +244,7 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
 describe("只占四样口里的「干预」那一列", () => {
   it("不挂服务、不登记来源、不注册路由（模块名册里没有它）", async () => {
     const { app } = await testbed();
-    expect(app.modules).not.toContain("scan-guard");
-    expect(app.modules).toEqual([]);
+    expect(app.serviceNames).not.toContain("scan-guard");
+    expect(app.serviceNames).toEqual([]);
   });
 });

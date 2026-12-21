@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { dimensionSchema } from "../../../modules/definition/Permissions.js";
-import { requestHostShutdown } from "../TrpcServe.js";
+import { TrpcServe } from "../TrpcServe.js";
 import { hostRoutesOf, routeNames } from "../router.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -29,8 +29,6 @@ export const hostRoutes = {
         procedures: z.array(z.string()),
         modules: z.array(z.string()),
         versions: z.object({ host: z.string(), sdk: z.string(), core: z.string() }),
-        version: z.string(),
-        deps: z.object({ core: z.string(), sdk: z.string() }),
         launcher: z.boolean().optional(),
       }),
     )
@@ -38,10 +36,8 @@ export const hostRoutes = {
       protocolVersion: 1 as const,
 
       procedures: routeNames(hostRoutesOf(ctx.app)),
-      modules: ctx.app.modules,
+      modules: ctx.app.serviceNames,
       versions: ctx.app.versions,
-      version: ctx.app.versions.host,
-      deps: { core: ctx.app.versions.core, sdk: ctx.app.versions.sdk },
       launcher: ctx.app.launcher,
     })),
   "host.diagnostics": hostProcedure
@@ -54,7 +50,7 @@ export const hostRoutes = {
     .input(z.void())
     .output(z.object({ accepted: z.literal(true) }))
     .mutation(({ ctx }) => {
-      requestHostShutdown(ctx.app);
+      TrpcServe.requestShutdown(ctx.app);
       return { accepted: true as const };
     }),
 } as const satisfies HostRoutes;

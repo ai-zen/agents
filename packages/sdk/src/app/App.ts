@@ -17,7 +17,7 @@ import { Search } from "../modules/search/Search.js";
 import { Sessions } from "../modules/session/Sessions.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import type { Blobs, Store } from "../store/Store.js";
-import { Sources } from "../modules/workspace/Sources.js";
+import { Sources, type DomainName } from "../modules/workspace/Sources.js";
 import { takeAppLock, type AppLock } from "./AppLock.js";
 import { Workspaces } from "../modules/workspace/Workspaces.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
@@ -178,7 +178,7 @@ export class App {
   trpc?: TrpcServe;
   tasks?: AsyncTasks;
 
-  get modules(): string[] {
+  get serviceNames(): string[] {
     return SERVICE_NAMES.filter((name) => this[name] !== undefined);
   }
 
@@ -270,7 +270,7 @@ export class App {
       for (const key of Object.keys(fields)) {
         if (!(key in before)) delete fields[key];
       }
-      for (const [key, value] of Object.entries(before)) fields[key] = value;
+      Object.assign(fields, before);
       throw cause;
     } finally {
       this.scope = undefined;
@@ -333,14 +333,14 @@ export class App {
     }
   }
 
-  has(name: string): boolean {
-    const domains: Readonly<Record<string, boolean>> = {
+  has(name: DomainName): boolean {
+    const domains: Readonly<Record<DomainName, boolean>> = {
       assets: true,
       images: this.images !== undefined,
       sessions: true,
       tasks: this.tasks !== undefined,
     };
-    return domains[name] === true;
+    return domains[name];
   }
 
   pipeline<K extends StageName>(stage: K, middleware: Middleware<K>): void {

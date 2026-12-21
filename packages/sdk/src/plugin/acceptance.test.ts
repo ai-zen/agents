@@ -127,7 +127,7 @@ describe("用户插件装进一台真根", () => {
 
     await expect(stat(pluginsDir)).rejects.toThrow();
     await expect(stat(pluginsFile)).rejects.toThrow();
-    expect(app.modules).toEqual([]);
+    expect(app.serviceNames).toEqual([]);
     expect(app.routes).toEqual([]);
 
     expect(await app.plugins.listing()).toEqual({
@@ -199,7 +199,7 @@ describe("用户插件装进一台真根", () => {
     await live.app.stop();
 
     const off = await boot({ root: first.root });
-    expect(off.app.modules).toEqual([]);
+    expect(off.app.serviceNames).toEqual([]);
     expect(off.app.routes).toEqual([]);
     expect(off.app.pipelines.of("unknownTool")).toEqual([]);
     expect(off.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
@@ -299,7 +299,7 @@ export default function install(app) {
 
     const { app, warnings } = await boot({ root: first.root, trpc: true });
 
-    expect(app.modules).toEqual(["trpc"]);
+    expect(app.serviceNames).toEqual(["trpc"]);
     expect(app.routes).toEqual([]);
     expect(app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 
@@ -356,7 +356,7 @@ export default function install(app) {
 
     await writeFile(pluginsFile, "{ not json");
     const broken = await boot({ root: first.root });
-    expect(broken.app.modules).toEqual([]);
+    expect(broken.app.serviceNames).toEqual([]);
     const brokenListing = await broken.app.plugins.listing();
     expect(brokenListing.plugins.find((row) => row.id === "smoke")).toEqual({
       id: "smoke",
