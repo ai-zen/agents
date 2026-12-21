@@ -383,7 +383,14 @@ export class Sessions {
     this.app.store.sessions.put(next);
 
     const changed = changedCellsOf(row, next);
-    if (changed.length > 0) this.announce(next.id, next);
+    if (changed.length > 0) {
+      this.announce(next.id, next);
+      emitFact(this.app.events, {
+        name: "session.changed",
+        sessionId: next.id,
+        changed: [...changed],
+      });
+    }
     return next;
   }
 
@@ -581,6 +588,11 @@ export class Sessions {
       this.app.store.sessionMessages.upsert(created.id, clientSystemPromptMessage(systemPrompt));
     }
 
+    emitFact(this.app.events, {
+      name: "session.created",
+      sessionId: created.id,
+      workspaceId: created.workspaceId,
+    });
     return created;
   }
 

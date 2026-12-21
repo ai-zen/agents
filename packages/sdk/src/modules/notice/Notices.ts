@@ -2,7 +2,10 @@ import type { App } from "../../app/App.js";
 import type { Translator } from "../translator/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
-export type NoticeDeps = Pick<App, "store" | "sessions" | "translator" | "clock" | "ids">;
+export type NoticeDeps = Pick<
+  App,
+  "store" | "sessions" | "translator" | "events" | "clock" | "ids"
+>;
 
 export interface NewNotice {
   readonly level: NoticeLevel;
@@ -33,6 +36,14 @@ export class Notices {
     };
     this.app.store.notices.put(row);
     this.emit(row);
+
+    this.app.events.emit({
+      name: "notice.changed",
+      noticeId: row.id,
+      level: row.level,
+      code: row.code,
+      sessionId: row.sessionId ?? null,
+    });
     return row;
   }
 
@@ -45,12 +56,20 @@ export class Notices {
   clear(sessionId?: string): void {
     if (sessionId === undefined) this.app.store.notices.clear();
     else this.app.store.notices.clearBySession(sessionId);
+
+    this.app.events.emit({ name: "notice.cleared", sessionId: sessionId ?? null });
   }
 
   clearOne(id: string): NoticeRow | undefined {
     const row = this.app.store.notices.get(id);
     if (row === undefined) return undefined;
     this.app.store.notices.delete(id);
+
+    this.app.events.emit({
+      name: "notice.cleared",
+      sessionId: row.sessionId ?? null,
+      noticeId: id,
+    });
     return row;
   }
 

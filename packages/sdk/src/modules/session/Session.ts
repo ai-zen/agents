@@ -283,6 +283,29 @@ export class Session {
     this.agent.on("stop", buried);
     this.agent.on("kill", buried);
 
+    this.agent.on("start", () => {
+      emitFact(this.app.events, { name: "agent.created", sessionId: this.id });
+    });
+
+    for (const state of ["working", "pending", "idle"] as const) {
+      this.agent.on(state, () => {
+        emitFact(this.app.events, { name: "agent.state", sessionId: this.id, state });
+      });
+    }
+
+    const notePaused = (side: "input" | "output"): void => {
+      emitFact(this.app.events, {
+        name: "agent.paused",
+        sessionId: this.id,
+        side,
+        paused: side === "input" ? this.agent.isInboxInputPaused : this.agent.isInboxOutputPaused,
+      });
+    };
+    this.agent.on("inbox-input-paused", () => notePaused("input"));
+    this.agent.on("inbox-input-resumed", () => notePaused("input"));
+    this.agent.on("inbox-output-paused", () => notePaused("output"));
+    this.agent.on("inbox-output-resumed", () => notePaused("output"));
+
     this.agent.on("failed", ({ error, message }) => {
       emitFact(this.app.events, {
         name: "agent.failed",
@@ -291,6 +314,63 @@ export class Session {
         code: error instanceof AgentError ? error.code : null,
         reason: error.message,
       });
+    });
+    this.agent.on("message-added", ({ message }) => {
+      emitFact(this.app.events, {
+        name: "message.created",
+        sessionId: this.id,
+        messageId: message.id,
+        role: message.role,
+      });
+    });
+
+    this.agent.on("message-changed", ({ message }) => {
+      emitFact(this.app.events, {
+        name: "message.changed",
+        sessionId: this.id,
+        messageId: message.id,
+        status: message.status,
+      });
+    });
+
+    this.agent.on("message-finished", ({ message }) => {
+      emitFact(this.app.events, {
+        name: "message.finished",
+        sessionId: this.id,
+        messageId: message.id,
+        status: message.status,
+      });
+    });
+    this.agent.on("message-removed", ({ message }) => {
+      emitFact(this.app.events, {
+        name: "message.removed",
+        sessionId: this.id,
+        messageId: message.id,
+      });
+    });
+
+    this.agent.on("delta", ({ source }) => {
+      emitFact(this.app.events, {
+        name: "message.delta",
+        sessionId: this.id,
+        messageId: source.message.id,
+      });
+    });
+
+    const noteInbox = (): void => {
+      emitFact(this.app.events, {
+        name: "inbox.changed",
+        sessionId: this.id,
+        queued: this.agent.inboxSize,
+      });
+    };
+    this.agent.on("inbox-added", noteInbox);
+    this.agent.on("inbox-taken", noteInbox);
+    this.agent.on("inbox-cleared", noteInbox);
+
+    this.agent.on("denied", ({ hook, reason }) => {
+      if (hook !== "onInnerLoopStart") return;
+      emitFact(this.app.events, { name: "request.blocked", sessionId: this.id, reason });
     });
   }
 

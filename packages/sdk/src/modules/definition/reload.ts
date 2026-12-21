@@ -2,7 +2,10 @@ import type { App } from "../../app/App.js";
 import type { Translator } from "../translator/index.js";
 import { describe, textOf } from "../../app/document.js";
 
-export type ReloadDeps = Pick<App, "sessions" | "notices" | "definitions" | "log" | "translator">;
+export type ReloadDeps = Pick<
+  App,
+  "sessions" | "notices" | "events" | "definitions" | "log" | "translator"
+>;
 
 export const DEFINITION_RELOADED_NOTICE_CODE = "definition_reloaded";
 
@@ -33,7 +36,21 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
     }
   }
 
+  announce(app, agentId, reloaded);
   return reloaded;
+}
+
+function announce(app: ReloadDeps, agentId: string, reloaded: readonly string[]): void {
+  try {
+    app.events.emit({
+      name: "definitions.changed",
+      agentId,
+      reloaded: reloaded.length,
+      sessionIds: [...reloaded],
+    });
+  } catch (cause) {
+    app.log.warn(`A subscriber of "definitions.changed" threw: ${describe(cause)}`);
+  }
 }
 
 function reloadNoticeText(document: Record<string, unknown> | undefined, t: Translator): string {

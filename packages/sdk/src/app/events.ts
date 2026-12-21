@@ -3,7 +3,29 @@ import { stderrLog, type Log } from "./ports.js";
 import type { RecordUndo } from "./scope.js";
 
 export type AppEventName =
-  "agent.removed" | "agent.failed" | "workspace.refreshed" | "session.removed" | "form.requested";
+  | "agent.created"
+  | "agent.removed"
+  | "agent.state"
+  | "agent.paused"
+  | "agent.failed"
+  | "workspace.created"
+  | "workspace.refreshed"
+  | "workspace.removed"
+  | "session.created"
+  | "session.changed"
+  | "session.removed"
+  | "message.created"
+  | "message.changed"
+  | "message.delta"
+  | "message.finished"
+  | "message.removed"
+  | "inbox.changed"
+  | "notice.changed"
+  | "notice.cleared"
+  | "form.requested"
+  | "form.answered"
+  | "request.blocked"
+  | "definitions.changed";
 
 export type AppEvent = { readonly name: AppEventName } & Readonly<Record<string, unknown>>;
 
