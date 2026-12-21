@@ -23,18 +23,24 @@ export interface EnsureHostOptions {
 
   readonly range?: string;
 
+  readonly log?: (line: string) => void;
+
   readonly onStage?: (stage: HostLaunchStage) => void;
 
   readonly signal?: AbortSignal;
 }
 
 export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt> {
+  const log = options?.log;
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) return { info: found };
 
   const first = await launchOnce(paths, options);
   if (first.kind === "ready") return first.at;
 
+  log?.(
+    `宿主请求按磁盘上记录的版本更换后重启（退出码 ${String(UPGRADE_EXIT_CODE)}），将重新启动：数据根「${paths.dataRoot}」`,
+  );
   const second = await launchOnce(paths, options);
   if (second.kind === "ready") return second.at;
   throw new Error(
@@ -46,14 +52,14 @@ export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Pro
 type LaunchOutcome = { readonly kind: "ready"; readonly at: HostAt } | { readonly kind: "upgrade" };
 
 async function launchOnce(paths: Paths, options: EnsureHostOptions = {}): Promise<LaunchOutcome> {
-  const { entry, onStage, signal, range } = options;
+  const { entry, log, onStage, signal, range } = options;
 
   const stale = readHostFile(paths.hostFile)?.pid;
 
   if (signal?.aborted === true) throw cancelledError(paths);
 
   onStage?.("resolving");
-  const child = await startHost(paths, entry, range, { onStage, signal });
+  const child = await startHost(paths, entry, range, { log, onStage, signal });
   try {
     const info = await waitForHostFile(paths, child, stale, options);
     return { kind: "ready", at: { info, spawned: child } };
@@ -68,11 +74,12 @@ async function startHost(
   paths: Paths,
   entry: string | undefined,
   range: string | undefined,
-  hooks: Pick<EnsureHostOptions, "onStage" | "signal">,
+  hooks: Pick<EnsureHostOptions, "log" | "onStage" | "signal">,
 ): Promise<ChildProcess> {
   mkdirSync(paths.logs, { recursive: true });
   const plan = launchPlan(paths, entry, range);
   const output = join(paths.logs, SPAWN_LOG);
+  hooks.log?.(`正在启动宿主：${plan.command} ${plan.args.join(" ")}（输出位于「${output}」）`);
 
   const fd = openSync(output, "a");
   const launch = spawnPlanOf(plan.command, plan.args);
@@ -173,10 +180,11 @@ async function waitForHostFile(
   stale: number | undefined,
   options: EnsureHostOptions = {},
 ): Promise<HostFileInfo> {
-  const { onStage, signal } = options;
+  const { log, onStage, signal } = options;
   const directory = dirname(paths.hostFile);
 
   mkdirSync(directory, { recursive: true });
+  log?.(`等待宿主生成「${paths.hostFile}」`);
 
   const wakeup = createWakeup();
   let stopped: string | undefined;

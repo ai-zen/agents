@@ -231,6 +231,13 @@ export type { SessionTools } from "./modules/session/tools.js";
 export { HostError, internalError } from "./app/errors.js";
 export type { HostErrorCategory } from "./app/errors.js";
 
+export {
+  BORROWED_CODES,
+  BOUNDARY_CODES,
+  HOST_ERROR_CODES,
+  SECOND_CATEGORY_OF,
+} from "./app/errors.js";
+
 export type { BoundaryCode, HostErrorCode } from "./app/errors.js";
 
 export { databaseArchivedNotice } from "./store/archived.js";
