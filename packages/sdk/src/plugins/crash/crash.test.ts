@@ -89,6 +89,7 @@ async function testbed(): Promise<{
       id: "default",
       name: "Crash testbed",
       messages: [{ role: "system", content: "You are the crash testbed assistant." }],
+      custom: true,
       permissions: { tools: { allow: ["*"] }, skills: { allow: [] }, mcps: { allow: [] } },
     }),
     "utf-8",
@@ -106,9 +107,7 @@ async function testbed(): Promise<{
   seedCatalog(app, BROKEN_CONFIG);
   app.use(new CrashPlugin());
 
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
   opened.push({ root, app });
   return { root, app, cwd, dataRoot: paths.dataRoot };
 }

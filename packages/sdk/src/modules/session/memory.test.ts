@@ -134,6 +134,7 @@ async function bench(): Promise<Bench> {
       id: "default",
       name: "Memory testbed",
       messages: [{ role: "system", content: "You are the memory testbed assistant." }],
+      custom: true,
       permissions: {
         tools: { allow: ["*"] },
         skills: { allow: [] },
@@ -153,10 +154,8 @@ async function bench(): Promise<Bench> {
     log: { warn: () => undefined, error: () => undefined },
   });
   seedCatalog(app, MEMORY_CONFIG);
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
   app.use(new BuiltinToolsPlugin());
+  await app.start();
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

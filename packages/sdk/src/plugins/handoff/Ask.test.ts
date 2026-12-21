@@ -48,6 +48,7 @@ async function testbed(): Promise<{
       id: "default",
       name: "Ask testbed assistant",
       messages: [{ role: "system", content: "You are the ask testbed assistant." }],
+      custom: true,
       tokenThresholds: LINES,
     }),
     "utf-8",
@@ -73,9 +74,7 @@ async function testbed(): Promise<{
   ]) {
     app.use(plugin);
   }
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
 
   const workspace = app.workspaces.ensure(cwd);
   const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });

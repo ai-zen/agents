@@ -89,7 +89,7 @@ async function hello(one: Attached, name: string, host: string): Promise<void> {
 }
 
 async function started(): Promise<{ app: App; bed: McpTestbed }> {
-  const bed = await testbed("agents-acp-exit-");
+  const bed = await testbed("agents-acp-exit-", { start: false });
   beds.push(bed);
   bed.app.use(new AcpPlugin());
   await bed.app.start();

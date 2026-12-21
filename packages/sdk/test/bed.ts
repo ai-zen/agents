@@ -104,7 +104,10 @@ export function testSeed(): FactoryDocuments {
   };
 }
 
-export async function testbed(prefix?: string): Promise<McpTestbed> {
+export async function testbed(
+  prefix?: string,
+  options: { readonly start?: boolean } = {},
+): Promise<McpTestbed> {
   const root = await tempDir(prefix);
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
@@ -126,17 +129,23 @@ export async function testbed(prefix?: string): Promise<McpTestbed> {
   ]) {
     app.use(plugin);
   }
-  const mcpService = app.mcp;
-  if (mcpService === undefined) throw new Error("测试台没有装上 mcp 服务");
+  if (options.start ?? true) await app.start();
   return {
     root,
     cwd,
     paths,
     app,
-    mcp: mcpService,
+    get mcp(): Mcp {
+      const service = app.mcp;
+      if (service === undefined) throw new Error("测试台没有装上 mcp 服务");
+      return service;
+    },
     async dispose() {
-      await mcpService.close();
-      await rm(root, { recursive: true, force: true });
+      try {
+        await app.stop();
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
     },
   };
 }

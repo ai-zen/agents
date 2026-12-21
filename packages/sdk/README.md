@@ -65,7 +65,7 @@ true
 [ 'builtin-tools', 'skills' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` adds plugins, and `app.start()` seeds the data root, loads settings and definitions and starts the built-in services. `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` registers plugins, and `app.start()` installs them, seeds the data root, loads settings and definitions and starts the built-in services. `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
 
 ## What's inside
 
@@ -82,7 +82,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 - `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
 - `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and message rendering in the host language.
 
-**Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, installed with `app.use(new X())`):
+**Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, registered with `app.use(new X())`):
 
 | Export            | Adds                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 
 ## Extending
 
-A plugin is `{ id, requires?, install(app) }`. Install it before `app.start()`; if `install` throws halfway, everything it registered is rolled back.
+A plugin is `{ id, requires?, install(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise) and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back.
 
 ```ts
 import { z } from "zod";

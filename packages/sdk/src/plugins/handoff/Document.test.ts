@@ -128,6 +128,7 @@ async function testbed(): Promise<{
       id: "default",
       name: "Handoff document testbed",
       messages: [{ role: "system", content: "You are the handoff document testbed assistant." }],
+      custom: true,
       permissions: {
         tools: { allow: ["*"] },
         skills: { allow: [] },
@@ -149,9 +150,7 @@ async function testbed(): Promise<{
   const app = new App(deps);
   for (const plugin of [new BuiltinToolsPlugin(), new HandoffPlugin()]) app.use(plugin);
   seedCatalog(app, CATALOG);
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
 
   const workspace = app.workspaces.ensure(cwd);
   const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });

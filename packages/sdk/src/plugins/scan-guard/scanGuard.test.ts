@@ -139,6 +139,7 @@ async function testbed(): Promise<{
       id: "default",
       name: "Scan guard testbed",
       messages: [{ role: "system", content: "You are the scan-guard testbed assistant." }],
+      custom: true,
       permissions: { tools: { allow: ["*"] }, skills: { allow: [] }, mcps: { allow: [] } },
     }),
     "utf-8",
@@ -154,9 +155,6 @@ async function testbed(): Promise<{
     seed: testSeed(),
   });
   seedCatalog(app, CALL_CONFIG);
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
 
   const recorder: Recorder = { calls: [] };
   app.sources.register({
@@ -167,6 +165,7 @@ async function testbed(): Promise<{
   });
 
   app.use(new ScanGuardPlugin());
+  await app.start();
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

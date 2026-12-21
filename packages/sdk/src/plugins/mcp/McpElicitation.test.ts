@@ -125,9 +125,7 @@ async function testbed(model?: Model): Promise<{
     app.use(plugin);
   }
 
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
 
   const service = app.mcp;
   if (service === undefined) throw new Error("这根上没有 app.mcp：用例装的那一颗不见了");

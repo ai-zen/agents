@@ -48,6 +48,7 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     const { app, agentsDir } = await appWith();
     app.use(new HandoffPlugin());
     app.use(new GuardPlugin());
+    await app.start();
     await writeAgent(agentsDir, "written", { tokenThresholds: { handoff: 1_000, guard: 2_000 } });
     await writeAgent(agentsDir, "silent", {});
     await app.definitions.load();
@@ -84,6 +85,7 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
 
     const withHandoff = (await appWith()).app;
     withHandoff.use(new HandoffPlugin());
+    await withHandoff.start();
     expect(() => withHandoff.definitions.toAdd(document)).toThrowError(
       /交接阈值必须是数字：tokenThresholds\.handoff/,
     );
@@ -91,6 +93,7 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     const both = (await appWith()).app;
     both.use(new HandoffPlugin());
     both.use(new GuardPlugin());
+    await both.start();
     expect(() =>
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000 } }),
     ).toThrowError(/防护阈值必须是数字：tokenThresholds\.guard/);

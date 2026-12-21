@@ -46,7 +46,7 @@ export class Plugins {
   private broken: StateProblem | undefined;
 
   constructor(
-    private readonly app: Pick<App, "paths" | "log" | "use" | "installed" | "translator">,
+    private readonly app: Pick<App, "paths" | "log" | "install" | "installed" | "translator">,
   ) {}
 
   async start(): Promise<void> {
@@ -173,7 +173,7 @@ export class Plugins {
       if (ready.length === 0) break;
       for (const plugin of ready) {
         try {
-          this.app.use(plugin);
+          this.app.install(plugin);
           installed.add(plugin.id);
           rows.set(plugin.id, { id: plugin.id, state: "installed" });
         } catch (cause) {

@@ -111,6 +111,7 @@ async function bench(withPeerTools = false): Promise<{
       id: "default",
       name: "Peers testbed",
       messages: [{ role: "system", content: "You are the peers testbed assistant." }],
+      custom: true,
       permissions: {
         tools: { allow: ["*"] },
         skills: { allow: [] },
@@ -131,9 +132,7 @@ async function bench(withPeerTools = false): Promise<{
   });
   seedCatalog(app, REPLY_CONFIG);
   if (withPeerTools) app.use(new PeerSessionsPlugin());
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);

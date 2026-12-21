@@ -29,7 +29,7 @@
 
 - **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`store`、`blobs`、`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
 - **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`search`、`credentials`、`translator`、`plugins`、`routes`、`rows`、`pipelines`、`events` 等；内置插件的服务挂在可选字段上（`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks`），`app.serviceNames` 报出装上的那几颗。
-- **`app.use(plugin)`**：在安装作用域里执行插件的 `install(app)`，登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里，装到一半抛了一起撤回。
+- **`app.use(plugin)`**：只登记（查 id 重复、记登记顺序）；`app.start()` 先按 `requires` 拓扑排序安装已登记的插件（无依赖的保持登记顺序；依赖未登记或成环就报错并中断），再走数据根 bootstrap → `plugins.start()`（发现并安装用户插件，走 `app.install`）→ 设置 / 配置 / 定义加载 → `mcp` / `trpc` / `upgrades` 启动；`start()` 之后再 `app.use` 报错。安装时在安装作用域里执行插件的 `install(app)`，登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里，装到一半抛了一起撤回（前面已装的保留，`start()` 中断）。`app.installed()` 列出已安装的插件 id（安装顺序）。
 - **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
 - **`rows`**：会话行与定义行上的可扩展格，插件认领自己的键（如 handoff 的扩展格），同名认领抛错；`foldRowCells` 把认领的格折进行视图。
 - **`Pipelines`**：按阶段挂中间件（如 `unknownTool` 管线）。

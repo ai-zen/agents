@@ -8,6 +8,7 @@ import {
   writeServers,
   type McpTestbed,
 } from "../../../test/bed.js";
+import { Mcp } from "./Mcp.js";
 import { mcpFilePath } from "./discover.js";
 import { mcpSource } from "./McpSource.js";
 
@@ -44,20 +45,24 @@ describe("mcp 这一模块", () => {
   }, 30_000);
 
   it("起来与收尾两头各一格：`App.start()` 起 mcp、`App.stop()` 收 mcp", async () => {
-    const bed = await testbed("agents-mcp-module-");
+    const bed = await testbed("agents-mcp-module-", { start: false });
     beds.push(bed);
     const trail: string[] = [];
 
-    vi.spyOn(bed.mcp, "start").mockImplementation(async () => {
+    const startSpy = vi.spyOn(Mcp.prototype, "start").mockImplementation(async () => {
       trail.push("mcp.start");
     });
-    vi.spyOn(bed.mcp, "close").mockImplementation(async () => {
+    const closeSpy = vi.spyOn(Mcp.prototype, "close").mockImplementation(async () => {
       trail.push("mcp.close");
     });
-
-    await bed.app.start();
-    await bed.app.stop();
-    expect(trail).toEqual(["mcp.start", "mcp.close"]);
+    try {
+      await bed.app.start();
+      await bed.app.stop();
+      expect(trail).toEqual(["mcp.start", "mcp.close"]);
+    } finally {
+      startSpy.mockRestore();
+      closeSpy.mockRestore();
+    }
   }, 30_000);
 
   it("服务只有一份：`app.mcp` 就是测试台拿到的那一颗", async () => {

@@ -182,7 +182,11 @@ export class App {
     return SERVICE_NAMES.filter((name) => this[name] !== undefined);
   }
 
+  private readonly registeredPlugins = new Map<string, Plugin>();
+
   private readonly installedPlugins = new Map<string, Plugin>();
+
+  private started = false;
 
   private scope: RegistrationScope | undefined;
 
@@ -244,14 +248,17 @@ export class App {
   }
 
   use(plugin: Plugin): void {
-    if (this.installedPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
-    for (const need of plugin.requires ?? []) {
-      if (!this.installedPlugins.has(need)) {
-        throw new Error(
-          `无法安装插件「${plugin.id}」：它依赖的插件「${need}」尚未安装（可能被遗漏，或两个插件相互依赖形成循环）`,
-        );
-      }
+    if (this.started) {
+      throw new Error(
+        `无法登记插件「${plugin.id}」：app.start() 之后不能再 app.use，插件必须在 start() 之前登记`,
+      );
     }
+    if (this.registeredPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
+    this.registeredPlugins.set(plugin.id, plugin);
+  }
+
+  install(plugin: Plugin): void {
+    if (this.installedPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
 
     const scope = new RegistrationScope();
     this.scope = scope;
@@ -282,11 +289,43 @@ export class App {
     return [...this.installedPlugins.keys()];
   }
 
+  private pluginOrder(): Plugin[] {
+    const order: Plugin[] = [];
+    const done = new Set<string>();
+    const visiting: string[] = [];
+    const visit = (plugin: Plugin): void => {
+      if (done.has(plugin.id)) return;
+      const at = visiting.indexOf(plugin.id);
+      if (at >= 0) {
+        throw new Error(
+          `无法安装插件「${plugin.id}」：插件依赖成环：${[...visiting.slice(at), plugin.id].join(" → ")}`,
+        );
+      }
+      visiting.push(plugin.id);
+      for (const need of plugin.requires ?? []) {
+        const dependency = this.registeredPlugins.get(need);
+        if (dependency === undefined) {
+          throw new Error(
+            `无法安装插件「${plugin.id}」：它依赖的插件「${need}」没有登记（先用 app.use 登记它）`,
+          );
+        }
+        visit(dependency);
+      }
+      visiting.pop();
+      done.add(plugin.id);
+      order.push(plugin);
+    };
+    for (const plugin of this.registeredPlugins.values()) visit(plugin);
+    return order;
+  }
+
   private record(undo: Undo): void {
     this.scope?.record(undo);
   }
 
   async start(): Promise<void> {
+    this.started = true;
+    for (const plugin of this.pluginOrder()) this.install(plugin);
     this.appLock ??= takeAppLock(this.paths, this.log);
     const archivedDatabase = this.store.archivedDatabase;
     if (archivedDatabase !== undefined) {

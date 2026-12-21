@@ -48,6 +48,8 @@ async function bedWithSkill(skillName: string): Promise<{
   });
 
   app.use(new SkillsPlugin());
+  await app.start();
+  lines.length = 0;
   return { app, cwd, lines };
 }
 

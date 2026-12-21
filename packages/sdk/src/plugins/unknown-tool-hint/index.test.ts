@@ -72,10 +72,15 @@ async function bench(options?: {
   readonly permissions?: Record<string, unknown>;
   readonly servers?: Readonly<Record<string, unknown>>;
 }): Promise<Bench> {
-  const bed = await testbed("agents-mcp-alias-");
+  const bed = await testbed("agents-mcp-alias-", { start: false });
   beds.push(bed);
   seedCatalog(bed.app, CATALOG);
-  await bed.app.config.reload();
+  await writeServers(
+    mcpFilePath("workspace", bed.cwd, bed.paths),
+    options?.servers ?? { [NAME]: stdioServer("official-legacy-elicit-server.mjs", "alias") },
+  );
+  bed.app.use(new UnknownToolHintPlugin());
+  await bed.app.start();
   await mkdir(bed.paths.agentsDir, { recursive: true });
   await writeFile(
     join(bed.paths.agentsDir, "default.json"),
@@ -90,12 +95,6 @@ async function bench(options?: {
     "utf-8",
   );
   await bed.app.definitions.load();
-  await writeServers(
-    mcpFilePath("workspace", bed.cwd, bed.paths),
-    options?.servers ?? { [NAME]: stdioServer("official-legacy-elicit-server.mjs", "alias") },
-  );
-
-  bed.app.use(new UnknownToolHintPlugin());
 
   const workspace = bed.app.workspaces.ensure(bed.cwd);
   const row = bed.app.sessions.create({ workspaceId: workspace.id, agentId: "default" });

@@ -197,9 +197,7 @@ async function testbed(model: Model): Promise<{
   app.use(new AsyncTasksPlugin());
   app.sources.register(slowSource);
 
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
   opened.push({ root, app });
   return { root, app, cwd, lines };
 }
