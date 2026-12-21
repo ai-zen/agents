@@ -81,7 +81,7 @@ true
 **模块**（`modules/<域>`，每个都是 `App` 上的一个服务）：
 
 - `session` — `Sessions` 存会话行，并为每个打开的会话持有一个活的 `Session`，各自驱动一个 core 的 `Agent`：排队区（inbox）、流式更新、标题、记忆注入、平级会话与 `runOneShot`。
-- `workspace` — `Workspaces` 把目录绑定到一个 id；`Sources` 收集工具、技能与 MCP 候选；`assemble` 按权限与会话形态过滤；`reloadWorkspace` 刷新它们。
+- `workspace` — `Workspaces` 把目录绑定到一个 id；`Sources` 收集工具、技能与 MCP 候选；`assemble` 按权限与会话形态过滤；`Workspaces.reload` 刷新它们。
 - `definition` — `agents/*.json` 里的助手定义、按维度（`tools` / `skills` / `mcps`）的权限、写入与重读。
 - `models` — 合并后的目录、模型解析，以及各模型方言的适配（`chat-completions`、`openai-responses`、`anthropic-messages`、DeepSeek 与智谱变体、OpenCode Go）。
 - `config` — 端点、模型与图片模型配置，以及数据根的初始化。
@@ -107,7 +107,7 @@ true
 | `GuardPlugin`           | 令牌用量上的硬线防护                                                             |
 | `AsyncTasksPlugin`      | 后台 `async_exec` / `async_timeout` 与结果回投                                   |
 | `UserToolsPlugin`       | 来自 `.agents/tools` 与 `<数据根>/v2/tools` 的 JS 工具                           |
-| `PeerSessionsPlugin`    | `create_session`、`post_message`、`read_session_status`                          |
+| `PeerSessionsPlugin`    | `create_session`、`post_message`、`read_session_status`、`wake_session`          |
 | `AutoRefreshPlugin`     | 按 `autoRefreshTools` 约定的时机重装工作区工具                                   |
 | `CrashPlugin`           | 出错时写 `logs/crash/` 并留一条通知                                              |
 | `ScanGuardPlugin`       | 拦下全盘扫描与递归扫描 `node_modules` 的命令                                     |
@@ -177,11 +177,11 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装模块名与版本。
+`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。客户端调用 `@ai-zen/agents-sdk/server-client` 的 `connectHostApi(url, { token }, routes?)`，拿到带类型的 `api`——每条路由对应 `query`、`mutate` 或 `subscribe`，入参与出参双向校验。`hostApiOf` 与 `HostApiOf<typeof routes>` 类型不连连接也能给出同样的形状。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
 
 ## 数据与配置
 
-`pathsFor(dataRoot)` 把东西都摆在 `<数据根>/v2/` 下：`ai-zen.db`（SQLite）、`settings.json`、`agents/`、`skills/`、`tools/`、`plugins/`、`assets/`、`memory/memory.md`、`logs/`，以及 `run/`（`host.json`、`token`、`app.lock`、版本 pin、中继文件）。`resolveDataRoot()` 取 `AI_ZEN_DIR`，否则用 `~/.ai-zen`。设置是两层 JSONC——`<数据根>/v2/settings.json`，再到 `<项目>/.ai-zen/settings.json`；端点、模型与图片模型由出厂种子与 SQLite 合并；MCP 服务器读项目里的 `.mcp.json`、`.ai-zen/mcp.json`、`.agents/mcp.json`，以及 `<数据根>/v2/mcp.json` 和 `~/.agents/mcp.json`。
+`pathsFor(dataRoot)` 把东西都摆在 `<数据根>/v2/` 下：`ai-zen.db`（SQLite）、`settings.json`、`mcp.json`、`agents/`、`skills/`、`tools/`、`plugins/`、`plugins.json`、`assets/`、`memory/memory.md`、`logs/`，以及 `run/`（`host.json`、`token`、`app.lock`、版本 pin、中继文件）。`resolveDataRoot()` 取 `AI_ZEN_DIR`，否则用 `~/.ai-zen`。设置是两层 JSONC——`<数据根>/v2/settings.json`，再到 `<项目>/.ai-zen/settings.json`；端点、模型与图片模型由出厂种子与 SQLite 合并；MCP 服务器读项目里的 `.mcp.json`、`.ai-zen/mcp.json`、`.agents/mcp.json`，以及 `<数据根>/v2/mcp.json` 和 `~/.agents/mcp.json`。
 
 ## 更多
 

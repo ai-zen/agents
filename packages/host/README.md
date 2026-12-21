@@ -8,14 +8,16 @@ The command line and the product assembly of AI-Zen Agents: it picks which plugi
 ## Run it
 
 ```console
-$ npx -y @ai-zen/agents-host@alpha serve
+$ npx -y @ai-zen/agents-host@alpha serve --port 8790
 serving at ws://127.0.0.1:8790 (pid 41822, data root /home/you/.ai-zen)
 logs: /home/you/.ai-zen/v2/logs/app.log
 ```
 
-`serve` checks whether the App of this data root is running and starts it (detached) when it is not, then exits 0. The process that actually serves is `agents-host app`, one per data root, held by `<data root>/v2/run/app.lock`; it writes `<data root>/v2/run/host.json` (pid, host, port, version, …) and logs to `<data root>/v2/logs/app.log`. `agents-host stop` shuts it down.
+`serve` checks whether the App of this data root is running and starts it (detached) when it is not, then exits 0. The process that actually serves is `agents-host app`, one per data root, held by `<data root>/v2/run/app.lock`; it writes `<data root>/v2/run/host.json` (pid, url, version, data root, start time) and logs to `<data root>/v2/logs/app.log`. `agents-host stop` shuts it down.
 
-The data root is `--ai-zen-dir`, then `AI_ZEN_DIR`, then `~/.ai-zen`. Everything this version writes sits under `<data root>/v2/`: `ai-zen.db`, `settings.json`, `agents/`, `skills/`, `memory/memory.md`, `plugins/`, `plugins.json`, `assets/`, `logs/`, `run/`. Files directly under the data root belong to older versions and are never read or migrated.
+`serve` hands the App `--port 0` unless you name a port, so the listening port is picked by the system and written into the discovery file — read it there. `--port 8790` pins the usual one; `agents-host app` on its own defaults to 8790.
+
+The data root is `--ai-zen-dir`, then `AI_ZEN_DIR`, then `~/.ai-zen`. Everything this version writes sits under `<data root>/v2/`: `ai-zen.db`, `settings.json`, `mcp.json`, `agents/`, `skills/`, `tools/`, `memory/memory.md`, `plugins/`, `plugins.json`, `assets/`, `logs/`, `run/`. Files directly under the data root belong to older versions and are never read or migrated.
 
 ## Commands
 
@@ -31,15 +33,53 @@ commands:
   token      manage access tokens
   version    print the host version
   --help     print this message
+
+options of serve:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --port <number>      listen port; 0 picks a free one; defaults to 8790
+  --host <address>     listen address; defaults to 127.0.0.1
+  --public             listen on every interface (0.0.0.0); plain WebSocket only, no TLS
+  --launcher           the machine has a launcher that reinstalls and restarts this host after an upgrade
+  --relay <url>        dial this relay and register under the relay id; wss:// (ws:// only to loopback)
+  --relay-id <id>      relay id to register under; defaults to <ai-zen-dir>/v2/run/relay-id, minted once
+  --relay-key <key>    pre-shared relay key; defaults to reading <ai-zen-dir>/v2/run/relay.key
+  --help               print this message
+
+options of stop:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --help               print this message
+
+options of send:
+  --session <id|name>      the session to deliver to; its id, or its name when exactly one session has it
+  --priority <high|low>    delivery priority; defaults to high
+  --source <label>         where the message comes from; without it the message reads as the user's own
+  --idempotency-key <key>  re-sending with the same key and the same body adds no second message
+  --ai-zen-dir <path>      data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --help                   print this message
+
+  everything after -- is the message body, joined into one message by single spaces
+
+options of acp:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
+  --help               print this message
+
+commands of token:
+  create --note <note>  mint a credential; the token is printed once and only its SHA-256 is kept
+  list                  print the credentials of this data root, with their state
+  revoke <id>           revoke one; a second revoke says that it already was
+
+options of token:
+  --ai-zen-dir <path>  data root; defaults to AI_ZEN_DIR, then ~/.ai-zen
 ```
 
 | Command | What it does |
 |---|---|
-| `serve` | Starts the App when needed; `--port` (default 8790, `0` picks a free one), `--host` (default 127.0.0.1), `--public` (0.0.0.0, plain WebSocket), `--launcher`, `--relay <url>` with `--relay-id` / `--relay-key` |
-| `stop` | Asks the App to shut down; nothing running is not an error |
-| `send` | Delivers one message to a live session: `--session <id\|name>`, `--priority <high\|low>` (default high), `--source <label>`, `--idempotency-key <key>`, body after `--`. Never starts the App |
-| `acp` | Speaks ACP on stdio against the App of this data root |
-| `token create --note <note>` / `list` / `revoke <id>` | Credentials: the token is printed once, only its SHA-256 digest is stored. None of these starts the App |
+| `serve` | Makes sure the App is running, then exits 0 |
+| `app` | The App itself — the internal subcommand `serve` starts |
+| `stop` | Asks the App to shut down (`host.shutdown`); nothing running is not an error |
+| `send` | Starts the App when it is not running, then delivers one message to a live session; the body goes after `--` |
+| `acp` | Starts the App when it is not running, then speaks ACP on stdio |
+| `token create --note <note>` / `list` / `revoke <id>` | Credentials: the token is printed once, only its SHA-256 digest is stored. These only open the store and never start the App |
 | `version` | Prints the host version |
 
 ## Talk to it
@@ -55,25 +95,26 @@ const host = JSON.parse(await readFile(`${root}/v2/run/host.json`, "utf8"));
 const token = (await readFile(`${root}/v2/run/token`, "utf8")).trim();
 
 const socket = createWSClient({
-  url: `ws://${host.host}:${host.port}`,
+  url: host.url,
   connectionParams: async () => ({ token }),
 });
 const api = createTRPCClient({ links: [wsLink({ client: socket })] });
 
-console.log(await api.host.version.query());
+const hello = await api["host.initialize"].query();
+console.log(hello.procedures.length, hello.modules, hello.versions);
 ```
 
-The procedures are registered by the plugins and modules the App installs (`packages/sdk/src/modules/*`, `packages/sdk/src/plugins/*`); the full list is what the client receives at connect time.
+The procedures are registered by the plugins and modules the App installs (`packages/sdk/src/modules/*`, `packages/sdk/src/plugins/*`); the full list is what `host.initialize` returns at connect time.
 
 ## Build and test
 
 ```bash
 npm run build     # tsc, then rolldown: dist/cli.js and dist/index.js
-npm test          # tsc --noEmit, then the tests
+npm test          # tsc --noEmit, then the tests (no test files in this package)
 pnpm -r build     # from the repo root: core → sdk → host → relay
 ```
 
-`dist/cli.js` is a single bundle (only Node builtins left external); the version is injected at build time from `package.json`.
+`dist/cli.js` is a single bundle (only Node builtins left external). The host version is read from this package's `package.json` at run time; the SDK and core versions are injected at build time.
 
 ## License
 

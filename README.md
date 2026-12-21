@@ -20,7 +20,7 @@ The local agent host of AI-Zen. It runs on your machine, keeps sessions, project
 The host ships as a single executable and needs no prior install; start it with `npx`:
 
 ```console
-$ npx -y @ai-zen/agents-host@alpha serve
+$ npx -y @ai-zen/agents-host@alpha serve --port 8790
 serving at ws://127.0.0.1:8790 (pid 41822, data root /home/you/.ai-zen)
 logs: /home/you/.ai-zen/v2/logs/app.log
 ```

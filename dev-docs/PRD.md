@@ -4,7 +4,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 
 ## 会话
 
-- **一段会话**有 id、名字、所属项目（工作目录，可空）、模型、助手定义、血缘（由哪段会话创建，可空）与状态。
+- **一段会话**有 id、名字、所属项目（工作目录）、模型、助手定义、血缘（由哪段会话创建，可空）与状态。
 - **排队区（inbox）** 收所有投进来的消息：用户输入、别的会话递来的话、后台任务回来的结果、交接后的提示。条目带优先级：`high` 在当前批的工具调用之间就会被取走，`low` 等当前批跑完。
 - **状态** 只有三格：`working`（有一批在手上）、`pending`（没在跑，队列里有东西）、`idle`（空）。另外两个独立的开关是输入闸（关了拒收新条目）与输出闸（关了不再取件）。
 - **中止、停止、杀死**：`abort` 掐掉在途请求与工具并关输出闸（还能继续）；`stop` 排空队列后结束；`kill` 立即结束并作废队列。
@@ -22,7 +22,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 ## 工具与能力
 
 - **内置工具十二把**：`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`、`async_exec`、`async_timeout`。`exec` 在 POSIX 走 `/bin/sh`，在 Windows 走 PowerShell；`async_exec` 与 `async_timeout` 立刻返回一个任务，完成后把结果作为一条消息投回会话。
-- **按需加载**：`skills`（`load_skill`）、MCP（`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / `get_mcp_task_result` / `cancel_mcp_task`）、平级会话（`create_session` / `post_message` / `read_session_status`）、用户工具（项目目录里的脚本）。
+- **按需加载**：`skills`（`load_skill`）、MCP（`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / `get_mcp_task_result` / `cancel_mcp_task`）、平级会话（`create_session` / `post_message` / `read_session_status` / `wake_session`）、用户工具（项目目录里的 `.js` / `.mjs` 脚本）。
 - **权限** 按三个维度写 allow / deny：`tools` / `skills` / `mcps`。被拒的能力根本不会出现在模型看到的清单里。
 - **列出与可用性**：工具会按模型模态（视觉 / 出图）与会话形态（一次性会话摘掉需要后台回调的工具）过滤。
 - **工具清单的变更**：会话记住自己发出去的工具声明（`sentTools`），刷新工具时原地替换可派发的那份清单，并把差额写成一条隐藏消息，不改请求前缀。
@@ -32,15 +32,15 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 
 ## 交接与防护
 
-- **交接**：会话上下文快满时，在空闲那一刻由一个干净的一次性 agent 写一份交接文档（目标、现状、做完与没做、关键决定、限制、改过的文件、下一步），新一段会话读它接着干；旧会话存档。
-- **两条阈值**（会话上可设，缺省按窗口的 40% 触发交接、80% 拦请求）：输入用量到硬线时这次请求不发，并留一条通知说清用量与阈值。
-- **自动交接**由助手的开关决定；也可以手动 `/handoff` 或 `/migrate`，不带参数时先问用哪种交接方式。交接期间输入闸照收，完成后开闸。
+- **交接**：会话上下文快满时，在空闲那一刻由一个干净的一次性 agent 写一份交接文档（目标、现状、做完与没做、关键决定、限制、改过的文件、下一步），本会话读它接着干，旧的那段历史挪进一段存档会话。
+- **两条阈值**（会话上可设，助手定义里给缺省值：出厂交接线 `400_000`、防护线 `800_000` token）：输入用量到硬线时这次请求不发，并留一条通知说清用量与阈值。两条都是绝对 token 数，不按窗口折算。
+- **自动交接**由助手的开关决定；也可以手动 `/handoff`（只出文档）或 `/migrate`（写完就换手），不带参数时先问用哪种交接方式。交接写文档那一段把输出闸关上（输入闸照收），结束后再打开。
 - **平级会话**：一段会话可以另开一段正常会话（`create_session`）或给已有会话递话（`post_message`），双向、不等待；子会话也能继续开子会话，回音按血缘回到直接上级。
 
 ## 记忆、附件、通知、搜索
 
 - **用户级记忆**：`<数据根>/v2/memory/memory.md`，只在新会话创建时注入一次（写成一条隐藏系统消息），也随交接再注入一次。不做自动蒸馏。
-- **附件**：`asset.upload` 上传（默认上限 20MB），原样入库；发给模型时按模型能读的类型重建（图片可带宽高与标签，PDF 等按文本或文件段）。素材在没有任何会话或消息引用时才删。
+- **附件**：`asset.upload` 上传（上限 4MB，超了直接报错、不截断），原样入库；发给模型时按模型能读的类型重建（图片可带宽高与标签，PDF 等按文本或文件段）。素材在没有任何会话或消息引用时才删。
 - **通知**（`notice.*`）：有语气（信息 / 警告 / 成功 / 错误）、可带寿命（秒数到点消失）、可持久；一段会话只留一条同因的通知，免得刷屏。
 - **表单**（`form.*`）：需要人回答的问题挂在会话上，只活在内存里；答了就办，不跨重启。
 - **崩溃记录**：`agent.failed` 时把当时的消息写到 `<数据根>/v2/logs/crash/`，并留一条通知。
@@ -53,9 +53,9 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 
 ## 客户端接口
 
-- **tRPC over WebSocket**：各域与插件各自有一份 tRPC 路由表（见 [`TRD.md`](TRD.md)），握手 `host.initialize` 交回全部路由名、已装模块名与版本。凭证在握手帧里交（`connectionParams: { token }`），每条本地连接读 `<数据根>/v2/run/token`；对外的机器（`--public`）不写这个文件，用 `agents-host token create` 造。
+- **tRPC over WebSocket**：各域与插件各自有一份 tRPC 路由表（见 [`TRD.md`](TRD.md)），握手 `host.initialize` 交回全部路由名、已装服务名与版本。凭证在握手帧里交（`connectionParams: { token }`），每条本地连接读 `<数据根>/v2/run/token`；对外的机器（`--public`）不写这个文件，用 `agents-host token create` 造。
 - **ACP**：`agents-host acp` 在 stdio 上说 ACP，经已开的 App 进出；支持会话建立 / 恢复 / 删除、模型与思考档位选项、系统提示、图片、表单（elicitation）、用量与子会话更新、通知。
-- **发现文件** `<数据根>/v2/run/host.json`（pid、地址、端口、版本）与升级 pin `<数据根>/v2/run/next-version.json`。
+- **发现文件** `<数据根>/v2/run/host.json`（pid、url、版本、数据根、起于何时）与升级 pin `<数据根>/v2/run/next-version.json`。
 
 ## 明确不做
 

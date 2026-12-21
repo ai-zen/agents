@@ -81,7 +81,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 **Modules** (`modules/<domain>`, each a service on `App`):
 
 - `session` — `Sessions` stores session rows and holds one live `Session` per open session, each driving a core `Agent`: inbox, streaming updates, titles, memory injection, peer sessions and `runOneShot`.
-- `workspace` — `Workspaces` bind a directory to an id; `Sources` collects tool, skill and MCP candidates; `assemble` filters them by permissions and session shape; `reloadWorkspace` refreshes them.
+- `workspace` — `Workspaces` bind a directory to an id; `Sources` collects tool, skill and MCP candidates; `assemble` filters them by permissions and session shape; `Workspaces.reload` refreshes them.
 - `definition` — agent definitions in `agents/*.json`, permissions per dimension (`tools` / `skills` / `mcps`), writes and reload.
 - `models` — merged catalog, model resolution, and adapters for the model dialects (`chat-completions`, `openai-responses`, `anthropic-messages`, DeepSeek and Zhipu variants, OpenCode Go).
 - `config` — the endpoint, model and image-model configuration, plus data-root bootstrap.
@@ -107,7 +107,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 | `GuardPlugin`           | hard-line guard on token usage                                                                               |
 | `AsyncTasksPlugin`      | background `async_exec` / `async_timeout` and result delivery                                                |
 | `UserToolsPlugin`       | JS tools from `.agents/tools` and `<data root>/v2/tools`                                                     |
-| `PeerSessionsPlugin`    | `create_session`, `post_message`, `read_session_status`                                                      |
+| `PeerSessionsPlugin`    | `create_session`, `post_message`, `read_session_status`, `wake_session`                                       |
 | `AutoRefreshPlugin`     | reloads workspace tools on the schedule set by `autoRefreshTools`                                            |
 | `CrashPlugin`           | crash dump in `logs/crash/` and a notice on `agent.failed`                                                   |
 | `ScanGuardPlugin`       | blocks whole-disk and recursive `node_modules` scans                                                         |
@@ -177,11 +177,11 @@ The entry default-exports `install(app)` (sync or async) or an object with `inst
 
 ## The wire
 
-`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, loaded modules and versions.
+`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Clients call `connectHostApi(url, { token }, routes?)` from `@ai-zen/agents-sdk/server-client` and get a typed `api` — `query`, `mutate` or `subscribe` per route, validated in both directions. `hostApiOf` and the `HostApiOf<typeof routes>` type give the same shape without a connection. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
 
 ## Data and configuration
 
-`pathsFor(dataRoot)` lays everything out under `<data root>/v2/`: `ai-zen.db` (SQLite), `settings.json`, `agents/`, `skills/`, `tools/`, `plugins/`, `assets/`, `memory/memory.md`, `logs/`, and `run/` (`host.json`, `token`, `app.lock`, version pin, relay files). `resolveDataRoot()` picks `AI_ZEN_DIR` or `~/.ai-zen`. Settings are JSONC in two layers — `<data root>/v2/settings.json`, then `<project>/.ai-zen/settings.json`; endpoints, models and image models are merged from the factory seed and SQLite, and MCP servers come from `.mcp.json`, `.ai-zen/mcp.json` and `.agents/mcp.json` in the project, `<data root>/v2/mcp.json`, and `~/.agents/mcp.json`.
+`pathsFor(dataRoot)` lays everything out under `<data root>/v2/`: `ai-zen.db` (SQLite), `settings.json`, `mcp.json`, `agents/`, `skills/`, `tools/`, `plugins/`, `plugins.json`, `assets/`, `memory/memory.md`, `logs/`, and `run/` (`host.json`, `token`, `app.lock`, version pin, relay files). `resolveDataRoot()` picks `AI_ZEN_DIR` or `~/.ai-zen`. Settings are JSONC in two layers — `<data root>/v2/settings.json`, then `<project>/.ai-zen/settings.json`; endpoints, models and image models are merged from the factory seed and SQLite, and MCP servers come from `.mcp.json`, `.ai-zen/mcp.json` and `.agents/mcp.json` in the project, `<data root>/v2/mcp.json`, and `~/.agents/mcp.json`.
 
 ## More
 

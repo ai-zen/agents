@@ -18,8 +18,8 @@
 `models` `notice` `search` `session` `settings` `translator` `workspace`）；插件在
 `packages/sdk/src/plugins/<插件>/`（tRPC 的路由也在插件那层：`plugins/trpc/`，按域一份路由表；`acp` 在
 `plugins/acp/`）；不属任何域的壳留在 `packages/sdk/src/` 顶层：`app` `server` `server-client`
-`store` `factory` `link` `plugin`。`exports` 的 `./server` `./server-client` 指着顶层那两个目录
-（`acp` 不再单独开子路径，`acpServe` 走主入口）。
+`store` `factory` `plugin`。`exports` 只有 `./server-client` 一个子路径，指着顶层那个目录；其余全在
+主入口。
 
 ## 构建、测试
 
@@ -30,13 +30,14 @@ $ pnpm --filter @ai-zen/agents-sdk test               # 只跑 sdk
 $ pnpm --filter @ai-zen/agents-sdk exec tsc --noEmit -p tsconfig.test.json
 ```
 
-基线（本机 2 核）：`sdk` 70 文件 / 529 条 ≈ 19–22 s；`core` 1 文件 / 1 条；`host` 与 `relay` 没有用例
-（`--passWithNoTests`）。`sdk` 的 `vitest.config.ts` 把文件级并行限在 `maxWorkers: 2` —— **别同时跑两套
-vitest**。
+基线（本机 2 核）：`sdk` 70 文件 / 551 条 ≈ 17–22 s；`core` 1 文件 / 1 条；`relay` 2 文件 / 6 条；
+`host` 没有用例（`--passWithNoTests`）。`sdk` 的 `vitest.config.ts` 把文件级并行限在 `maxWorkers: 2`
+—— **别同时跑两套 vitest**。客户端那一仓（`ai-zen/cli`）的基线是 73 文件 / 1385 条，另 e2e 11 条。
 
-用例台面在 `packages/sdk/test/`（`bed.ts` 起一台真 App，`fixtures/` 是 MCP elicitation 那两个小服务器）。
-`test/e2e-relay.test.ts` 与 `test/e2e-acp.test.ts` 要 `packages/{relay,host}/dist` 已经 build 过（根
-`pnpm test` 的 build 链会先把它们编出来）。默认套件只收不依赖仓库外夹具、真实 API 或本机服务的用例。
+用例台面在 `packages/sdk/test/`（`bed.ts` 起一台内存 store 的真 `App`，`fixtures/` 是 MCP elicitation
+那两个小服务器）。`test/e2e-relay.test.ts` 与 `test/e2e-acp.test.ts` 也在默认套件里（`vitest.config.ts`
+的 include 列着它们），要 `packages/{relay,host}/dist` 已经 build 过（根 `pnpm test` 的 build 链会先把
+它们编出来）；其余用例不需要仓库外的夹具、真实 API 或本机服务。
 
 ## 改完自检
 

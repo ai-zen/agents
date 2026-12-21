@@ -20,7 +20,7 @@ AI-Zen 的本机 agent 宿主。它在你的机器上运行，把会话、项目
 宿主以单个可执行文件发布，不需要预先安装，用 `npx` 直接启动：
 
 ```console
-$ npx -y @ai-zen/agents-host@alpha serve
+$ npx -y @ai-zen/agents-host@alpha serve --port 8790
 serving at ws://127.0.0.1:8790 (pid 41822, data root /home/you/.ai-zen)
 logs: /home/you/.ai-zen/v2/logs/app.log
 ```

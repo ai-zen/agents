@@ -10,24 +10,23 @@ The kernel of AI-Zen Agents: one `Agent` that takes deliveries from an input que
 npm i @ai-zen/agents-core
 ```
 
-The package is ESM only. No `node:` module is imported from `src`, so the kernel runs wherever a JavaScript engine and a `Model` exist.
+The package is ESM only. Nothing in the kernel imports a `node:` module (only the version lookup reads this package's `package.json`), so it runs wherever a JavaScript engine and a `Model` exist.
 
 ## The smallest agent
 
-A `Model` adapter is the only thing the caller has to supply: `id`, `declaration`, and a request that turns into a stream of neutral events. This one answers without a network call.
+A `Model` adapter is the only thing the caller has to supply: `id`, `declaration`, and a request that turns into a stream of message-shaped deltas (`AgentNS.Delta`). This one answers without a network call.
 
 ```ts
 import { Agent, AgentError, AgentNS, Message, Model } from "@ai-zen/agents-core";
-import type { ChatRequest, ModelDeclaration, ModelEvent } from "@ai-zen/agents-core";
+import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 
 class PingModel extends Model {
   readonly id = "ping";
   readonly declaration: ModelDeclaration = { input: ["text"], tools: false };
   protected formatBody(request: ChatRequest) { return request; }
   protected async post(): Promise<AsyncIterable<unknown>> { return (async function* () {})(); }
-  protected async *formatStream(): AsyncIterable<ModelEvent> {
-    yield { kind: "text", text: "pong" };
-    yield { kind: "finish", reason: AgentNS.FinishReason.Stop };
+  protected async *formatStream(): AsyncIterable<AgentNS.Delta> {
+    yield { content: "pong" };
   }
   protected formatError(error: unknown) { return new AgentError("request-failed", String(error)); }
 }
@@ -80,7 +79,7 @@ The actions that act on those three, and on nothing else: `start()`, `stop()` (d
 
 ## Events and hooks
 
-Events are facts and cannot be stopped: `inbox-added`, `inbox-taken`, `inbox-cleared`, `message-added`, `message-changed`, `delta`, `tool-start`, `tool-end`, `request-ready`, `request-open`, `response-finished`, `idle`, `denied`, `failed`, `observer-failed`. Each carries `agent`, a monotonic `seq` and `at`. A subscriber is a bypass: a handler that throws is caught, reported as `observer-failed`, and does not disturb the loop.
+Events are facts and cannot be stopped: `start`, `stop`, `kill`, `abort`, `working`, `pending`, `idle`, `inbox-added`, `inbox-taken`, `inbox-cleared`, `message-added`, `message-changed`, `message-removed`, `message-finished`, `delta`, `request-ready`, `request-open`, `response-finished`, `outer-loop-start`, `outer-loop-end`, `inner-loop-start`, `inner-loop-end`, `tool-start`, `tool-end`, `unknown-tool`, `inbox-input-paused`, `inbox-input-resumed`, `inbox-output-paused`, `inbox-output-resumed`, `denied`, `failed`, `observer-failed`. Each carries `agent`, a monotonic `seq` and `at`. A subscriber is a bypass: a handler that throws is caught, reported as `observer-failed`, and does not disturb the loop.
 
 Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse and fail closed: `onInnerLoopStart`, `onToolStart`, `onUnknownTool`. The rest cannot refuse, and a hook that throws opens rather than closes. A refusal emits `denied` and that iteration of the loop does not run; a failure emits `failed` and leaves a half message with `status: "error"`.
 
@@ -88,7 +87,7 @@ Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse an
 
 - The messages array is the whole state: no shadow copy, no snapshot, no diff. A repair at the head of the next batch fixes a half-written message or an unpaired tool result.
 - An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled or removed. Both are constructor options.
-- Errors stay attached to what failed: `AgentError` carries one of four codes (`request-failed`, `stream-failed`, `closed`, `input_paused`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
+- Errors stay attached to what failed: `AgentError` carries one of five codes (`request-failed`, `stream-failed`, `closed`, `input_paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
 - Observation and intervention are separate: `on()` reports, `use()` decides, and only the gates above can veto.
 
 ## What it does not do
@@ -110,6 +109,7 @@ Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse an
 | `runOnce(input?, { signal })` | Starts, sends, closes, waits until dead, returns the messages; one-shot only, never on a started agent |
 | `restore(entries)` | Puts stored entries back unchanged: same `createdAt`, no defaults, no `inbox-added`. Refuses a one-shot agent, a closed one, or an incomplete entry |
 | `clearInbox()` | Voids the queue and returns the entries it dropped |
+| `rewind(messageId)` | Drops that message and everything after it, and returns what it dropped |
 | `inboxPending` / `inboxSize` | Reads the queue without taking anything |
 
 ## Testing
