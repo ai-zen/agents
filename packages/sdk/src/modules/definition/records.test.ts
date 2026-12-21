@@ -19,13 +19,19 @@ import { DefinitionsPlugin } from "../../plugins/definitions/index.js";
 import { ConfigPlugin } from "../../plugins/config/index.js";
 import { SettingsPlugin } from "../../plugins/settings/index.js";
 
-async function appWith(plugins: readonly Plugin[] = []): Promise<{ app: App; agentsDir: string }> {
+async function appWith(
+  plugins: readonly Plugin[] = [],
+  prepare?: (agentsDir: string) => Promise<void>,
+): Promise<{ app: App; agentsDir: string; warnings: string[] }> {
   const root = await mkdtemp(join(tmpdir(), "agents-definition-rows-"));
   const paths = { ...pathsFor(root), homeDir: root };
   await mkdir(paths.agentsDir, { recursive: true });
+  if (prepare !== undefined) await prepare(paths.agentsDir);
+  const warnings: string[] = [];
   const app = new App({
     seed: testSeed(),
     paths,
+    log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
@@ -34,7 +40,7 @@ async function appWith(plugins: readonly Plugin[] = []): Promise<{ app: App; age
   app.use(new DefinitionsPlugin());
   for (const plugin of plugins) app.use(plugin);
   await app.start();
-  return { app, agentsDir: paths.agentsDir };
+  return { app, agentsDir: paths.agentsDir, warnings };
 }
 
 async function writeAgent(
@@ -107,5 +113,43 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000, guard: 2_000 } })
         .document.id,
     ).toBe("fresh");
+  });
+
+  it("产品装序（definitions 先装、handoff / guard 后装）：不重读也带文件里写的阈值", async () => {
+    const { app } = await appWith([new HandoffPlugin(), new GuardPlugin()], async (agentsDir) => {
+      await writeAgent(agentsDir, "written", { tokenThresholds: { handoff: 1_000, guard: 2_000 } });
+    });
+
+    const written = app.definitions.get("written");
+    expect(written?.handoffThreshold).toBe(1_000);
+    expect(written?.guardThreshold).toBe(2_000);
+    expect(app.definitions.list().find((one) => one.id === "written")?.guardThreshold).toBe(2_000);
+  });
+
+  it("首起：出厂默认定义的 tokenThresholds 不当未知键点名，阈值读得出来", async () => {
+    const { app, warnings } = await appWith([new HandoffPlugin(), new GuardPlugin()]);
+
+    const listed = app.definitions.list();
+    expect(listed.find((one) => one.id === "default")?.handoffThreshold).toBe(400_000);
+    expect(listed.find((one) => one.id === "default")?.guardThreshold).toBe(800_000);
+
+    expect(warnings.filter((line) => line.includes("unknown field"))).toEqual([]);
+  });
+
+  it("真未知的键：读的时候点名一次，读几遍都只报一条", async () => {
+    const { app, agentsDir, warnings } = await appWith(
+      [new HandoffPlugin(), new GuardPlugin()],
+      async (agentsDir) => {
+        await writeAgent(agentsDir, "extra", { smokeNote: "x" });
+      },
+    );
+
+    expect(app.definitions.get("extra")?.id).toBe("extra");
+    expect(app.definitions.get("extra")?.id).toBe("extra");
+    expect(app.definitions.list().some((one) => one.id === "extra")).toBe(true);
+
+    expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual([
+      `Cannot read smokeNote of "${join(agentsDir, "extra.json")}": unknown field, ignored`,
+    ]);
   });
 });

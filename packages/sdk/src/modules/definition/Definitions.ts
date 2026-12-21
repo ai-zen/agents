@@ -64,41 +64,53 @@ export class Definitions {
   constructor(private readonly app: DefinitionsDeps) {}
 
   async load(): Promise<void> {
-    const reads = await readDir(
-      this.app.paths.agentsDir,
-      this.app.rows.claims("definition"),
-      this.app.log,
-      this.unknownSaid,
-    );
+    const reads = await readDir(this.app.paths.agentsDir, this.app.log);
     const entries = new Map<string, DefinitionEntry>();
-    for (const read of reads) entries.set(read.definition.id, read);
+    for (const read of reads) entries.set(read.row.id, read);
     this.entries = entries;
   }
 
   get(id: string): AgentDefinition | undefined {
-    return this.entries.get(id)?.definition;
+    const entry = this.entries.get(id);
+    return entry === undefined ? undefined : this.definitionOf(entry, this.claims());
   }
 
   async refresh(id: string): Promise<AgentDefinitionRead | undefined> {
     if (!isAgentId(id)) return undefined;
 
-    const read = await readOne(
-      join(this.app.paths.agentsDir, `${id}.json`),
-      this.app.rows.claims("definition"),
-      this.app.log,
-      true,
-      this.unknownSaid,
-    );
+    const read = await readOne(join(this.app.paths.agentsDir, `${id}.json`), this.app.log, true);
     if (read === undefined) {
       this.entries.delete(id);
       return undefined;
     }
     this.entries.set(id, read);
-    return { definition: read.definition, messages: messagesCopyOf(read.document.messages) };
+    return {
+      definition: this.definitionOf(read, this.claims()),
+      messages: messagesCopyOf(read.document.messages),
+    };
   }
 
   list(): AgentDefinition[] {
-    return byFileName(this.entries).map(([, entry]) => entry.definition);
+    const claims = this.claims();
+    return byFileName(this.entries).map(([, entry]) => this.definitionOf(entry, claims));
+  }
+
+  private claims(): readonly RowCells[] {
+    return this.app.rows.claims("definition");
+  }
+
+  private definitionOf(entry: DefinitionEntry, claims: readonly RowCells[]): AgentDefinition {
+    const folded = entry.folded;
+    if (folded !== undefined && sameCells(folded.claims, claims)) return folded.definition;
+
+    const { file, row, document } = entry;
+    reportUnknownFields(document, file, claims, this.app.log, this.unknownSaid);
+    const definition = agentDefinitionWireRowOf(claims, {
+      ...row,
+      ext: definitionExtOf(document, claims, file, this.app.log),
+    });
+    entry.folded = { claims, definition };
+    return definition;
   }
 
   promptOf(id: string): AgentNS.Message[] {
@@ -335,8 +347,15 @@ export class Definitions {
 }
 
 interface DefinitionEntry {
-  readonly definition: AgentDefinition;
+  readonly file: string;
+  readonly row: Omit<AgentDefinitionRow, "ext">;
   readonly document: Record<string, unknown>;
+
+  folded?: { readonly claims: readonly RowCells[]; readonly definition: AgentDefinition };
+}
+
+function sameCells(left: readonly RowCells[], right: readonly RowCells[]): boolean {
+  return left.length === right.length && left.every((one, at) => one === right[at]);
 }
 
 function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
@@ -348,12 +367,7 @@ function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
   });
 }
 
-async function readDir(
-  dir: string,
-  claims: readonly RowCells[],
-  log: Log,
-  unknownSaid: Map<string, ReadonlySet<string>>,
-): Promise<DefinitionEntry[]> {
+async function readDir(dir: string, log: Log): Promise<DefinitionEntry[]> {
   let names: string[];
   try {
     names = await readdir(dir);
@@ -365,7 +379,7 @@ async function readDir(
   const reads: DefinitionEntry[] = [];
   for (const name of names.sort()) {
     if (!name.endsWith(".json")) continue;
-    const read = await readOne(join(dir, name), claims, log, false, unknownSaid);
+    const read = await readOne(join(dir, name), log, false);
     if (read !== undefined) reads.push(read);
   }
   return reads;
@@ -373,10 +387,8 @@ async function readDir(
 
 async function readOne(
   file: string,
-  claims: readonly RowCells[],
   log: Log,
   missingIsSilent = false,
-  unknownSaid: Map<string, ReadonlySet<string>> = new Map(),
 ): Promise<DefinitionEntry | undefined> {
   let parsed: unknown;
   try {
@@ -407,17 +419,13 @@ async function readOne(
     return undefined;
   }
   const id = name;
-  reportUnknownFields(raw, file, claims, log, unknownSaid);
-  const row: AgentDefinitionRow = {
-    id,
-    modelId: textOf(raw.modelId) ?? null,
-    permissions: permissionsOf(raw.permissions, `${file}`, log),
-
-    ext: definitionExtOf(raw, claims, file, log),
-  };
   return {
-    definition: agentDefinitionWireRowOf(claims, row),
-
+    file,
+    row: {
+      id,
+      modelId: textOf(raw.modelId) ?? null,
+      permissions: permissionsOf(raw.permissions, `${file}`, log),
+    },
     document: { id, ...raw },
   };
 }
