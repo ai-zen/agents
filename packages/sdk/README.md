@@ -16,11 +16,9 @@ The package is ESM only and runs on Node.js. `@ai-zen/agents-core` is a dependen
 
 ## A host in one file
 
-```ts
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+`host.mjs`:
 
+```ts
 import {
   App,
   BuiltinToolsPlugin,
@@ -33,11 +31,8 @@ import {
   TrpcPlugin,
   pathsFor,
 } from "@ai-zen/agents-sdk";
-import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
-const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
-const paths = pathsFor(dataRoot);
-const app = new App({ paths });
+const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new SqliteStorePlugin());
 app.use(new FileBlobsPlugin());
@@ -46,28 +41,38 @@ app.use(new ConfigPlugin());
 app.use(new DefinitionsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
-app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
-await app.start();
+app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
+await app.start();
 const { token } = app.credentials.create("demo");
-const client = await connectHostApi(app.trpc!.url, { token });
+console.log(token);
+```
+
+`node host.mjs` prints a token and keeps serving (the open socket holds the process; `Ctrl+C` ends it). `pathsFor` lays out `<data root>/v2`; `SqliteStorePlugin` / `FileBlobsPlugin` supply storage (`SqliteStore` / `FileBlobs` are the implementations; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the in-memory pair for tests), and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` put the settings registry, the merged endpoint/model catalog and the agent definitions on `App`. `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds only the shell and the domain services from `AppDeps` (paths and options only), `app.use` registers plugins, and `app.start()` installs them in registration order (dependencies first; each `install` wires up and starts what its plugin owns; storage plugins go before the plugins that read them). `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file.
+
+## A client in one file
+
+`client.mjs`:
+
+```ts
+import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+
+const client = await connectHostApi("ws://127.0.0.1:8790", { token: process.argv[2] });
 
 const hello = await client.api["host.initialize"].query();
 console.log(hello.procedures.includes("plugins.list"));
 console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
 
 await client.close();
-await app.stop();
-await rm(dataRoot, { recursive: true, force: true });
 ```
 
 ```console
-$ node demo.mjs
+$ node client.mjs <token>
 true
 [ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStorePlugin` / `FileBlobsPlugin` supply storage (`SqliteStore` / `FileBlobs` are the implementations; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the in-memory pair for tests), and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` put the settings registry, the merged endpoint/model catalog and the agent definitions on `App`. `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds only the shell and the domain services from `AppDeps` (paths and options only), `app.use` registers plugins, and `app.start()` installs them in registration order (dependencies first; each `install` wires up and starts what its plugin owns; storage plugins go before the plugins that read them). `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+The client connects with the token minted on the host and calls typed procedures: `query` / `mutate` / `subscribe` per route, validated in both directions.
 
 ## What's inside
 
@@ -86,30 +91,30 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 
 **Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, registered with `app.use(new X())`):
 
-| Export            | Adds                                                                                            |
-| ----------------- | ----------------------------------------------------------------------------------------------- |
-| `SqliteStorePlugin` | `app.store`: a SQLite store at `paths.databaseFile`, closed on `uninstall`                     |
-| `MemoryStorePlugin` | `app.store`: an in-memory store (tests)                                                        |
-| `FileBlobsPlugin` | `app.blobs`: blob files under `paths.blobDir`                                                   |
-| `MemoryBlobsPlugin` | `app.blobs`: in-memory blobs (tests)                                                           |
-| `SettingsPlugin`  | `app.settings`: the settings registry over the JSONC layers, core entries registered and loaded on `install` |
-| `ConfigPlugin`    | `app.config`: the merged endpoint, model and image-model catalog, loaded on `install`           |
-| `DefinitionsPlugin` | `app.definitions`: agent definitions in `agents/*.json`, loaded on `install`                   |
-| `BuiltinToolsPlugin` | file, edit, exec, spawn and image tools                                                         |
-| `SkillsPlugin`    | `load_skill` over skill directories                                                             |
-| `McpPlugin`       | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools |
-| `HandoffPlugin`   | handoff document, session swap, thresholds and prompts                                          |
-| `GuardPlugin`     | hard-line guard on token usage                                                                  |
-| `AsyncTasksPlugin` | background `async_exec` / `async_timeout` and result delivery                                   |
-| `UserToolsPlugin` | JS tools from `.agents/tools` and `<data root>/v2/tools`                                        |
-| `PeerSessionsPlugin` | `create_session`, `post_message`, `read_session_status`                                         |
-| `AutoRefreshPlugin` | reloads workspace tools on the schedule set by `autoRefreshTools`                               |
-| `CrashPlugin`     | crash dump in `logs/crash/` and a notice on `agent.failed`                                      |
-| `ScanGuardPlugin` | blocks whole-disk and recursive `node_modules` scans                                            |
-| `UnknownToolHintPlugin` | answer for unknown tools, including `mcp__<server>__<method>` aliases                           |
-| `TrpcPlugin`      | WebSocket listener, discovery file, local token, optional relay                                 |
-| `AcpPlugin`       | Agent Client Protocol connections and routes                                                    |
-| `UpgradesPlugin`  | `host.upgrade`: version pin and exit for the launcher                                           |
+| Export                  | Adds                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `SqliteStorePlugin`     | `app.store`: a SQLite store at `paths.databaseFile`, closed on `uninstall`                                   |
+| `MemoryStorePlugin`     | `app.store`: an in-memory store (tests)                                                                      |
+| `FileBlobsPlugin`       | `app.blobs`: blob files under `paths.blobDir`                                                                |
+| `MemoryBlobsPlugin`     | `app.blobs`: in-memory blobs (tests)                                                                         |
+| `SettingsPlugin`        | `app.settings`: the settings registry over the JSONC layers, core entries registered and loaded on `install` |
+| `ConfigPlugin`          | `app.config`: the merged endpoint, model and image-model catalog, loaded on `install`                        |
+| `DefinitionsPlugin`     | `app.definitions`: agent definitions in `agents/*.json`, loaded on `install`                                 |
+| `BuiltinToolsPlugin`    | file, edit, exec, spawn and image tools                                                                      |
+| `SkillsPlugin`          | `load_skill` over skill directories                                                                          |
+| `McpPlugin`             | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools              |
+| `HandoffPlugin`         | handoff document, session swap, thresholds and prompts                                                       |
+| `GuardPlugin`           | hard-line guard on token usage                                                                               |
+| `AsyncTasksPlugin`      | background `async_exec` / `async_timeout` and result delivery                                                |
+| `UserToolsPlugin`       | JS tools from `.agents/tools` and `<data root>/v2/tools`                                                     |
+| `PeerSessionsPlugin`    | `create_session`, `post_message`, `read_session_status`                                                      |
+| `AutoRefreshPlugin`     | reloads workspace tools on the schedule set by `autoRefreshTools`                                            |
+| `CrashPlugin`           | crash dump in `logs/crash/` and a notice on `agent.failed`                                                   |
+| `ScanGuardPlugin`       | blocks whole-disk and recursive `node_modules` scans                                                         |
+| `UnknownToolHintPlugin` | answer for unknown tools, including `mcp__<server>__<method>` aliases                                        |
+| `TrpcPlugin`            | WebSocket listener, discovery file, local token, optional relay                                              |
+| `AcpPlugin`             | Agent Client Protocol connections and routes                                                                 |
+| `UpgradesPlugin`        | `host.upgrade`: version pin and exit for the launcher                                                        |
 
 ## Extending
 
@@ -130,6 +135,7 @@ type GreetingApp = App & { greeting?: Greeting };
 
 export const greeting: Plugin = {
   id: "greeting",
+  requires: ["settings"],
   install(app: GreetingApp): void {
     const service: Greeting = { greet: (name) => `Hello, ${name}!` };
     app.greeting = service;
@@ -151,6 +157,8 @@ export const greeting: Plugin = {
   },
 };
 ```
+
+`greeting` declares `requires: ["settings"]` because it calls `app.settings.register(...)`; add `"trpc"` as well when the plugin uses `app.trpc?.procedure` or relies on its routes being served.
 
 Inside `install`, `app` is the object the host uses:
 

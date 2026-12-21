@@ -16,11 +16,9 @@ npm i @ai-zen/agents-sdk
 
 ## 一个文件起一台宿主
 
-```ts
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+`host.mjs`：
 
+```ts
 import {
   App,
   BuiltinToolsPlugin,
@@ -33,11 +31,8 @@ import {
   TrpcPlugin,
   pathsFor,
 } from "@ai-zen/agents-sdk";
-import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
-const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
-const paths = pathsFor(dataRoot);
-const app = new App({ paths });
+const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new SqliteStorePlugin());
 app.use(new FileBlobsPlugin());
@@ -46,28 +41,38 @@ app.use(new ConfigPlugin());
 app.use(new DefinitionsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
-app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
-await app.start();
+app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
+await app.start();
 const { token } = app.credentials.create("demo");
-const client = await connectHostApi(app.trpc!.url, { token });
+console.log(token);
+```
+
+`node host.mjs` 打印一串令牌后继续服务（打开的端口撑着进程，`Ctrl+C` 结束）。`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`），`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 把设置表、合并后的端点/模型目录与助手定义挂上 `App`。`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 只建外壳与各域服务（`AppDeps` 只有路径与选项），`app.use` 登记插件，`app.start()` 按登记顺序（依赖先）安装它们（每颗的 `install` 连同起自己的服务一起做完；存储类插件排在要读它们的插件之前）。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。
+
+## 一个文件连上它
+
+`client.mjs`：
+
+```ts
+import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
+
+const client = await connectHostApi("ws://127.0.0.1:8790", { token: process.argv[2] });
 
 const hello = await client.api["host.initialize"].query();
 console.log(hello.procedures.includes("plugins.list"));
 console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.id));
 
 await client.close();
-await app.stop();
-await rm(dataRoot, { recursive: true, force: true });
 ```
 
 ```console
-$ node demo.mjs
+$ node client.mjs <令牌>
 true
 [ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`），`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 把设置表、合并后的端点/模型目录与助手定义挂上 `App`。`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 只建外壳与各域服务（`AppDeps` 只有路径与选项），`app.use` 登记插件，`app.start()` 按登记顺序（依赖先）安装它们（每颗的 `install` 连同起自己的服务一起做完；存储类插件排在要读它们的插件之前）。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+客户端凭宿主发出的令牌连上，调用带类型的路由：每条路由是 `query` / `mutate` / `subscribe`，入参出参两边都校验。
 
 ## 里面有什么
 
@@ -86,30 +91,30 @@ true
 
 **插件**（`plugins/<插件>`，实现 `Plugin` 的类，用 `app.use(new X())` 登记）：
 
-| 导出              | 加什么                                                                           |
-| ----------------- | -------------------------------------------------------------------------------- |
-| `SqliteStorePlugin` | `app.store`：建在 `paths.databaseFile` 上的 SQLite 存储，`uninstall` 时关掉              |
-| `MemoryStorePlugin` | `app.store`：内存存储（测试用）                                                     |
-| `FileBlobsPlugin` | `app.blobs`：`paths.blobDir` 下的块文件                                              |
-| `MemoryBlobsPlugin` | `app.blobs`：内存块存储（测试用）                                                   |
-| `SettingsPlugin`  | `app.settings`：跨 JSONC 两层的设置表，`install` 里登记核心几格并读取                 |
-| `ConfigPlugin`    | `app.config`：合并后的端点、模型与图片模型目录，`install` 里读一次                     |
-| `DefinitionsPlugin` | `app.definitions`：`agents/*.json` 里的助手定义，`install` 里读一次                  |
-| `BuiltinToolsPlugin` | 文件、编辑、exec、spawn 与图片工具                                               |
-| `SkillsPlugin`    | 在技能目录上提供 `load_skill`                                                    |
-| `McpPlugin`       | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
-| `HandoffPlugin`   | 交接文档、会话切换、阈值与提示                                                   |
-| `GuardPlugin`     | 令牌用量上的硬线防护                                                             |
-| `AsyncTasksPlugin` | 后台 `async_exec` / `async_timeout` 与结果回投                                   |
-| `UserToolsPlugin` | 来自 `.agents/tools` 与 `<数据根>/v2/tools` 的 JS 工具                           |
-| `PeerSessionsPlugin` | `create_session`、`post_message`、`read_session_status`                          |
-| `AutoRefreshPlugin` | 按 `autoRefreshTools` 约定的时机重装工作区工具                                   |
-| `CrashPlugin`     | 出错时写 `logs/crash/` 并留一条通知                                              |
-| `ScanGuardPlugin` | 拦下全盘扫描与递归扫描 `node_modules` 的命令                                     |
+| 导出                    | 加什么                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `SqliteStorePlugin`     | `app.store`：建在 `paths.databaseFile` 上的 SQLite 存储，`uninstall` 时关掉      |
+| `MemoryStorePlugin`     | `app.store`：内存存储（测试用）                                                  |
+| `FileBlobsPlugin`       | `app.blobs`：`paths.blobDir` 下的块文件                                          |
+| `MemoryBlobsPlugin`     | `app.blobs`：内存块存储（测试用）                                                |
+| `SettingsPlugin`        | `app.settings`：跨 JSONC 两层的设置表，`install` 里登记核心几格并读取            |
+| `ConfigPlugin`          | `app.config`：合并后的端点、模型与图片模型目录，`install` 里读一次               |
+| `DefinitionsPlugin`     | `app.definitions`：`agents/*.json` 里的助手定义，`install` 里读一次              |
+| `BuiltinToolsPlugin`    | 文件、编辑、exec、spawn 与图片工具                                               |
+| `SkillsPlugin`          | 在技能目录上提供 `load_skill`                                                    |
+| `McpPlugin`             | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
+| `HandoffPlugin`         | 交接文档、会话切换、阈值与提示                                                   |
+| `GuardPlugin`           | 令牌用量上的硬线防护                                                             |
+| `AsyncTasksPlugin`      | 后台 `async_exec` / `async_timeout` 与结果回投                                   |
+| `UserToolsPlugin`       | 来自 `.agents/tools` 与 `<数据根>/v2/tools` 的 JS 工具                           |
+| `PeerSessionsPlugin`    | `create_session`、`post_message`、`read_session_status`                          |
+| `AutoRefreshPlugin`     | 按 `autoRefreshTools` 约定的时机重装工作区工具                                   |
+| `CrashPlugin`           | 出错时写 `logs/crash/` 并留一条通知                                              |
+| `ScanGuardPlugin`       | 拦下全盘扫描与递归扫描 `node_modules` 的命令                                     |
 | `UnknownToolHintPlugin` | 对未知工具给出提示，包括 `mcp__<server>__<method>` 别名                          |
-| `TrpcPlugin`      | WebSocket 监听、发现文件、本机令牌、可选的中继                                   |
-| `AcpPlugin`       | Agent Client Protocol 连接与路由                                                 |
-| `UpgradesPlugin`  | `host.upgrade`：写版本 pin 并退出，交给启动器换版本                              |
+| `TrpcPlugin`            | WebSocket 监听、发现文件、本机令牌、可选的中继                                   |
+| `AcpPlugin`             | Agent Client Protocol 连接与路由                                                 |
+| `UpgradesPlugin`        | `host.upgrade`：写版本 pin 并退出，交给启动器换版本                              |
 
 ## 扩展
 
@@ -130,6 +135,7 @@ type GreetingApp = App & { greeting?: Greeting };
 
 export const greeting: Plugin = {
   id: "greeting",
+  requires: ["settings"],
   install(app: GreetingApp): void {
     const service: Greeting = { greet: (name) => `Hello, ${name}!` };
     app.greeting = service;
@@ -151,6 +157,8 @@ export const greeting: Plugin = {
   },
 };
 ```
+
+`greeting` 写了 `requires: ["settings"]`，因为它调了 `app.settings.register(...)`；若插件还用 `app.trpc?.procedure` 或要靠 `trpc` 把它的路由服务出去，再加上 `"trpc"`。
 
 `install` 拿到的 `app` 就是宿主用的那个对象：
 
