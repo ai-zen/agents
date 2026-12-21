@@ -1,0 +1,170 @@
+# 插件
+
+`App` 本身只有壳：路径、时钟、事件总线、域服务与几块空着的字段（`store` / `blobs` / `settings` / `config` / `definitions` 以及 `handoff` / `guard` / `mcp` / `upgrades` / `acp` / `trpc` / `tasks`）。**装插件才是把东西挂上去** —— 不装存储插件就没有库，不装 `TrpcPlugin` 就没有对外的门。
+
+## 一个插件是什么
+
+```ts
+interface Plugin {
+  readonly id: string;
+  readonly requires?: readonly string[];
+  install(app: App): void | Promise<void>;
+  uninstall?(app: App): void | Promise<void>;
+}
+```
+
+- `app.use(plugin)` 只**登记**；登记之后、`app.start()` 之前才能再改主意。`start()` 之后再 `app.use` 会被拒；同一个 id 登记两次会被拒。
+- `app.start()` 按 `requires` 排一遍（被依赖的先装；没写依赖的按登记顺序），逐个 `await install(app)`。`requires` 指到没登记的插件、或者依赖成环，都在 `start()` 时失败并点名。
+- 一个插件的 `install` 既挂东西也起东西（`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里就把自己的服务起起来，`AcpPlugin` 挂上 `app.acp`）。`install` 中途抛错，它这一轮登记过的（路由、来源、设置键、管线、服务字段、行扩展）全部回滚。
+- `app.unuse(id)` 调这个插件的 `uninstall(app)`，再撤掉它登记过的一切。还有别的插件 `requires` 着它时不许卸（`plugin-in-use`，会点名是谁）。
+- `app.stop()` 关掉所有会话，再按安装的逆序逐个调 `uninstall(app)`（某一个抛错就记日志、继续下一个），最后放掉 `app.lock`。
+
+`install` 里拿到的就是宿主自己用的那个 `App`：
+
+| 你能做的 | 说明 |
+|---|---|
+| 赋服务字段 | 自己起的服务挂到 `app` 上（例如 `app.greeting = service`）；要用别人挂的，就把参数类型收窄：`install(app: App & { handoff: Handoff })` |
+| `app.routes.push(table)` | 加一张 tRPC 路由表；`hostProcedure` 自带令牌闸与统一错误形，`hostStream(schema)` 声明订阅每帧的形状 |
+| `app.settings.register(entry)` | 声明一格设置（`key`、`type`、`values`/`range`/`choices`、`default`、`label`） |
+| `app.sources.register(source)` | 加一个按目录报候选（工具 / 技能 / MCP）的来源 |
+| `app.pipeline(stage, middleware)` | 挂到 agent 循环的某个关口上；`middleware` 回字符串就表示拦住这一步并把这个字符串当原因 |
+| `app.on(event, handler)` | 订阅事件 |
+| `app.rows.claim("session" \| "definition", cells)` | 给会话行或定义行加一格扩展字段 |
+
+可挂的关口（`StageName`，由各 `on…` 钩子名首字母小写而来）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
+
+还没装对应插件就读那些字段会抛具名错误：`没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`、`没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`、`没有设置：先装 SettingsPlugin`、`没有配置：先装 ConfigPlugin`、`没有定义：先装 DefinitionsPlugin`。所以存储插件排在读它的插件前面。
+
+## 内置插件清单
+
+| 导出 | id | 挂上什么 |
+|---|---|---|
+| `SqliteStorePlugin` | `sqlite-store` | `app.store`：`<数据根>/v2/ai-zen.db` 上的 SQLite；`uninstall` 时关库 |
+| `MemoryStorePlugin` | `memory-store` | `app.store`：内存库（测试用） |
+| `FileBlobsPlugin` | `file-blobs` | `app.blobs`：字节落在 `<数据根>/v2/assets/` |
+| `MemoryBlobsPlugin` | `memory-blobs` | `app.blobs`：内存（测试用） |
+| `SettingsPlugin` | `settings` | `app.settings`：两份 JSONC 上的设置登记表，`install` 时登记核心那几格并读盘 |
+| `ConfigPlugin` | `config` | `app.config`：合并后的端点 / 模型 / 图片模型目录 |
+| `DefinitionsPlugin` | `definitions` | `app.definitions`：`agents/*.json` |
+| `BuiltinToolsPlugin` | `builtin-tools` | 十把内置工具的来源 |
+| `AsyncTasksPlugin` | `async-tasks` | 后台任务：`async_exec`、`async_timeout` 与结果回投 |
+| `UserToolsPlugin` | `user-tools` | 盘上 `.js` / `.mjs` 用户工具 |
+| `SkillsPlugin` | `skills` | 技能与 `load_skill` |
+| `McpPlugin` | `mcp` | MCP 配置、连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / 任务两把工具、`config.mcp.*` 路由 |
+| `PeerSessionsPlugin` | `peer-sessions` | `create_session`、`post_message`、`read_session_status`、`wake_session` |
+| `HandoffPlugin` | `handoff` | `app.handoff`、交接文档与换手、阈值、自动交接、交接路由（`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`） |
+| `GuardPlugin` | `guard` | `app.guard`、防护线拦截、`session.updateThresholds`（依赖 `handoff`） |
+| `ScanGuardPlugin` | `scan-guard` | 在 `toolStart` 上拦住全盘 / 递归 `node_modules` 扫描 |
+| `UnknownToolHintPlugin` | `unknown-tool-hint` | 给不认识的工具名回一句（含 `mcp__<server>__<tool>` 别名代理） |
+| `CrashPlugin` | `crash` | 崩了写一份 dump 到 `logs/crash/`，并发一条通知 |
+| `AutoRefreshPlugin` | `auto-refresh` | 登记 `autoRefreshTools` 并按它的档位重扫工作区 |
+| `AcpPlugin` | `acp` | `app.acp`：ACP 服务 |
+| `TrpcPlugin` | `trpc` | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继 |
+| `UpgradesPlugin` | `upgrades` | `app.upgrades`：版本 pin 与升级退出、`host.upgrade` |
+
+`agents-host` 装配的那一份（`packages/host/src/index.ts`）按这个顺序登记：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。这些 `origin` 是 `factory`，不能停用。
+
+## 盘上的用户插件
+
+一个插件一个目录，放在 `<数据根>/v2/plugins/<id>/`：
+
+```
+<数据根>/v2/plugins/greeting/
+├── plugin.json
+└── index.mjs
+```
+
+`plugin.json`：
+
+```json
+{ "entry": "index.mjs", "requires": ["settings"] }
+```
+
+- `entry` 必填：相对路径，解析之后必须还落在这个插件目录里（绝对路径、越出目录都不认）。
+- `requires` 可选，缺省 `[]`；它遇到的是**已安装的插件 id**（可以指出厂插件，例如 `trpc`、`settings`）。
+- 可以写 `id`，但写了就必须与目录名一致。
+- 入口的默认导出是一个函数（`install(app)`，同步或异步都行），或者一个带 `install`（以及可选 `uninstall`）方法的对象。入口按 ESM 动态导入，每次重载带一个新的查询参数，所以模块级状态每次都从头来。
+
+状态记在 `<数据根>/v2/plugins.json`（停用了哪些 id）。`app.start()` 装完出厂插件之后扫描这个目录，按依赖顺序安装；每个插件都有一行状态：
+
+| 字段 | 取值 |
+|---|---|
+| `origin` | `factory` / `user` |
+| `enabled` | 你希望它开着没有（出厂一律 `true`） |
+| `state` | `installed` / `disabled` / `failed` |
+| `reason` | 失败或停用的原因（`manifest-missing`、`entry-unloadable`、`install-threw`、`requires-missing`、`id-is-factory` 等，翻成一句话） |
+
+管理走这三条过程，都在运行中的 App 上即时生效：
+
+| 过程 | 做什么 |
+|---|---|
+| `plugins.list` | 列出所有行（`{ plugins: [...], stateError? }`） |
+| `plugins.setEnabled { id, enabled }` | 停用：卸掉它并记进 `plugins.json`；启用：从盘上读出来装上。出厂插件报 `plugin-not-toggleable`，用户插件依赖没装齐时报 `requires-missing` |
+| `plugins.reload` | 把已装的用户插件全部卸掉，重扫目录、重读文件、重新安装 |
+
+`plugins.reload` 之后模块是重新导入的，改了文件不用重启宿主。某个用户插件还依赖着另一个时，被依赖的那个卸不掉，那一行会停在原状态并在 `reason` 里说清。
+
+## 写一个最小插件
+
+**作为 TS 模块**（例如自己装配 SDK 时）：
+
+```ts
+import { z } from "zod";
+import { hostProcedure } from "@ai-zen/agents-sdk";
+import type { App, Plugin } from "@ai-zen/agents-sdk";
+
+interface Greeting {
+  greet(name: string): string;
+}
+
+type GreetingApp = App & { greeting?: Greeting };
+
+export const greeting: Plugin = {
+  id: "greeting",
+  requires: ["settings"],
+  install(app: GreetingApp): void {
+    const service: Greeting = { greet: (name) => `Hello, ${name}!` };
+    app.greeting = service;
+
+    app.settings.register({
+      key: "greetingStyle",
+      type: "string",
+      values: ["plain", "loud"],
+      default: "plain",
+      label: "How the greeting tool answers",
+    });
+
+    app.routes.push({
+      "greeting.hello": hostProcedure
+        .input(z.object({ name: z.string().min(1) }))
+        .output(z.object({ text: z.string() }))
+        .query(({ input }) => ({ text: service.greet(input.name) })),
+    });
+  },
+};
+```
+
+`requires: ["settings"]` 是因为 `install` 里用了 `app.settings.register(...)`；若还要用 `app.trpc?.procedure` 或者指望自己的路由被服务出去，把 `"trpc"` 也写上。要看另一个插件挂的服务就把参数类型收窄成 `App & { handoff: Handoff }`，并把对方的 id 写进 `requires`。
+
+**作为盘上的用户插件**：把同样的 `install` 写成默认导出，加一份 `plugin.json`：
+
+```js
+// <数据根>/v2/plugins/hello/index.mjs
+export default {
+  install(app) {
+    app.pipeline("unknownTool", async (ctx, next) => {
+      if (ctx.toolCall.function?.name === "hello") return "hello（这个工具不存在，请直接用可用工具完成工作）";
+      return await next();
+    });
+  },
+  uninstall(app) {
+    // 这里撤掉 install 里挂的东西；路由/来源/设置键/管线会被自动撤掉
+  },
+};
+```
+
+```json
+{ "entry": "index.mjs", "requires": [] }
+```
+
+放进 `<数据根>/v2/plugins/hello/` 之后，`plugins.reload`（或重启宿主）就装上；`plugins.list` 里能看到一行 `{ id: "hello", origin: "user", state: "installed" }`。盘上的入口按 ESM 直接导入，不做转译；要写带类型注解的插件，先编译成 `.mjs`。

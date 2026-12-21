@@ -1,0 +1,170 @@
+# Plugins
+
+`App` on its own is a shell: paths, clock, an event bus, the domain services and a set of empty fields (`store` / `blobs` / `settings` / `config` / `definitions`, plus `handoff` / `guard` / `mcp` / `upgrades` / `acp` / `trpc` / `tasks`). **Installing plugins is what puts things there** — without a storage plugin there is no database, without `TrpcPlugin` there is no door to the outside.
+
+## What a plugin is
+
+```ts
+interface Plugin {
+  readonly id: string;
+  readonly requires?: readonly string[];
+  install(app: App): void | Promise<void>;
+  uninstall?(app: App): void | Promise<void>;
+}
+```
+
+- `app.use(plugin)` only **registers**; you can still change your mind after that and before `app.start()`. `app.use` after `start()` is refused, and registering the same id twice is refused.
+- `app.start()` orders the registered plugins by `requires` (dependencies first; otherwise registration order) and awaits each `install(app)`. A `requires` naming an unregistered plugin, or a dependency cycle, fails `start()` and names the culprit.
+- A plugin's `install` both wires up and starts what it owns (`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service inside `install`, `AcpPlugin` puts `app.acp` there). If `install` throws halfway, everything that plugin registered (routes, sources, settings keys, pipelines, service fields, row cells) is rolled back.
+- `app.unuse(id)` calls that plugin's `uninstall(app)` and then undoes what its `install` recorded. While another installed plugin `requires` it, it refuses (`plugin-in-use`, naming who depends on it).
+- `app.stop()` closes every session, then calls each installed plugin's `uninstall(app)` in reverse install order (a throwing one is logged and the loop goes on), and finally releases `app.lock`.
+
+Inside `install` you get the very `App` object the host uses:
+
+| What you can do | Notes |
+|---|---|
+| Assign a service field | Put your service on `app` (for example `app.greeting = service`); to use a service someone else put there, narrow the parameter type: `install(app: App & { handoff: Handoff })` |
+| `app.routes.push(table)` | Add a tRPC route table; `hostProcedure` already carries the token gate and the uniform error shape, `hostStream(schema)` names the frame shape of a subscription |
+| `app.settings.register(entry)` | Declare a setting (`key`, `type`, `values`/`range`/`choices`, `default`, `label`) |
+| `app.sources.register(source)` | Add a per-directory source of candidates (tools / skills / MCP) |
+| `app.pipeline(stage, middleware)` | Hook a stage of the agent loop; returning a string refuses that step with that string as the reason |
+| `app.on(event, handler)` | Subscribe to events |
+| `app.rows.claim("session" \| "definition", cells)` | Extend session or definition rows with a cell |
+
+Stages you can hook (`StageName`, the `on…` hook names with a lowercase first letter): `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
+
+Reading one of those fields before the plugin that owns it is installed throws a named error: `没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`, `没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`, `没有设置：先装 SettingsPlugin`, `没有配置：先装 ConfigPlugin`, `没有定义：先装 DefinitionsPlugin`. Storage therefore goes before the plugins that read it.
+
+## The built-in plugins
+
+| Export | id | What it puts there |
+|---|---|---|
+| `SqliteStorePlugin` | `sqlite-store` | `app.store`: SQLite at `<data root>/v2/ai-zen.db`, closed on `uninstall` |
+| `MemoryStorePlugin` | `memory-store` | `app.store`: an in-memory store (tests) |
+| `FileBlobsPlugin` | `file-blobs` | `app.blobs`: bytes under `<data root>/v2/assets/` |
+| `MemoryBlobsPlugin` | `memory-blobs` | `app.blobs`: in memory (tests) |
+| `SettingsPlugin` | `settings` | `app.settings`: the settings registry over the two JSONC layers; registers the core cells and reads the files on `install` |
+| `ConfigPlugin` | `config` | `app.config`: the merged endpoint / model / image-model catalog |
+| `DefinitionsPlugin` | `definitions` | `app.definitions`: `agents/*.json` |
+| `BuiltinToolsPlugin` | `builtin-tools` | The source of the ten built-in tools |
+| `AsyncTasksPlugin` | `async-tasks` | Background tasks: `async_exec`, `async_timeout` and result delivery |
+| `UserToolsPlugin` | `user-tools` | `.js` / `.mjs` user tools on disk |
+| `SkillsPlugin` | `skills` | Skills and `load_skill` |
+| `McpPlugin` | `mcp` | MCP config, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` / the two task tools, and the `config.mcp.*` routes |
+| `PeerSessionsPlugin` | `peer-sessions` | `create_session`, `post_message`, `read_session_status`, `wake_session` |
+| `HandoffPlugin` | `handoff` | `app.handoff`, the handoff document and swap, thresholds, automatic handoff, the handoff routes (`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`) |
+| `GuardPlugin` | `guard` | `app.guard`, the guard-line block, `session.updateThresholds` (requires `handoff`) |
+| `ScanGuardPlugin` | `scan-guard` | Refuses whole-disk and recursive `node_modules` scans at `toolStart` |
+| `UnknownToolHintPlugin` | `unknown-tool-hint` | Answers for unknown tool names (including the `mcp__<server>__<tool>` alias proxy) |
+| `CrashPlugin` | `crash` | Writes a dump under `logs/crash/` and pushes a notice |
+| `AutoRefreshPlugin` | `auto-refresh` | Registers `autoRefreshTools` and rescans workspaces on its tier's schedule |
+| `AcpPlugin` | `acp` | `app.acp`: the ACP service |
+| `TrpcPlugin` | `trpc` | `app.trpc`: WebSocket listener, `host.json`, the local token, the relay |
+| `UpgradesPlugin` | `upgrades` | `app.upgrades`: the version pin and upgrade exit, `host.upgrade` |
+
+The list `agents-host` assembles (`packages/host/src/index.ts`) registers in this order: `sqlite-store`, `file-blobs`, `settings`, `config`, `definitions`, `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. These have `origin: "factory"` and cannot be disabled.
+
+## User plugins on disk
+
+One directory per plugin, under `<data root>/v2/plugins/<id>/`:
+
+```
+<data root>/v2/plugins/greeting/
+├── plugin.json
+└── index.mjs
+```
+
+`plugin.json`:
+
+```json
+{ "entry": "index.mjs", "requires": ["settings"] }
+```
+
+- `entry` is required: a relative path that, once resolved, still sits inside the plugin directory (an absolute path or one leaving the directory is rejected).
+- `requires` is optional, defaulting to `[]`; the names are **installed plugin ids** (factory ids such as `trpc` or `settings` are fine).
+- `id` may be written, but then it has to match the directory name.
+- The default export of the entry is either a function (`install(app)`, sync or async) or an object with an `install` method (and an optional `uninstall`). Entries are imported as ESM with a fresh query parameter on every reload, so module-level state starts over each time.
+
+State lives in `<data root>/v2/plugins.json` (which ids are disabled). `app.start()` scans this directory after installing the factory plugins and installs them in dependency order; every plugin has a row:
+
+| Field | Values |
+|---|---|
+| `origin` | `factory` / `user` |
+| `enabled` | Whether you want it on (factory rows are always `true`) |
+| `state` | `installed` / `disabled` / `failed` |
+| `reason` | Why it failed or was disabled (`manifest-missing`, `entry-unloadable`, `install-threw`, `requires-missing`, `id-is-factory`, … turned into a sentence) |
+
+Management goes through three routes, all taking effect on the running app at once:
+
+| Route | What it does |
+|---|---|
+| `plugins.list` | Lists every row (`{ plugins: [...], stateError? }`) |
+| `plugins.setEnabled { id, enabled }` | Disabling uninstalls it and records it in `plugins.json`; enabling loads it from disk and installs it. A factory plugin answers `plugin-not-toggleable`; a user plugin with missing dependencies shows up as `requires-missing` |
+| `plugins.reload` | Uninstalls every installed user plugin, rescans the directory, re-reads the files and installs them again |
+
+After `plugins.reload` the modules are imported again, so edited files take effect without restarting the host. When one user plugin still depends on another, the one depended on cannot be uninstalled and keeps its row with `reason` explaining why.
+
+## A minimal plugin
+
+**As a TS module** (when you assemble the SDK yourself):
+
+```ts
+import { z } from "zod";
+import { hostProcedure } from "@ai-zen/agents-sdk";
+import type { App, Plugin } from "@ai-zen/agents-sdk";
+
+interface Greeting {
+  greet(name: string): string;
+}
+
+type GreetingApp = App & { greeting?: Greeting };
+
+export const greeting: Plugin = {
+  id: "greeting",
+  requires: ["settings"],
+  install(app: GreetingApp): void {
+    const service: Greeting = { greet: (name) => `Hello, ${name}!` };
+    app.greeting = service;
+
+    app.settings.register({
+      key: "greetingStyle",
+      type: "string",
+      values: ["plain", "loud"],
+      default: "plain",
+      label: "How the greeting tool answers",
+    });
+
+    app.routes.push({
+      "greeting.hello": hostProcedure
+        .input(z.object({ name: z.string().min(1) }))
+        .output(z.object({ text: z.string() }))
+        .query(({ input }) => ({ text: service.greet(input.name) })),
+    });
+  },
+};
+```
+
+`requires: ["settings"]` is there because `install` calls `app.settings.register(...)`; add `"trpc"` as well when the plugin uses `app.trpc?.procedure` or relies on its routes being served. To use a service another plugin put on `app`, narrow the parameter type to `App & { handoff: Handoff }` and list that plugin's id in `requires`.
+
+**As a user plugin on disk**: write the same `install` as a default export and add a `plugin.json`:
+
+```js
+// <data root>/v2/plugins/hello/index.mjs
+export default {
+  install(app) {
+    app.pipeline("unknownTool", async (ctx, next) => {
+      if (ctx.toolCall.function?.name === "hello") return "hello (there is no such tool; use the tools you have)";
+      return await next();
+    });
+  },
+  uninstall(app) {
+    // undo what install put on app; routes/sources/settings keys/pipelines are undone for you
+  },
+};
+```
+
+```json
+{ "entry": "index.mjs", "requires": [] }
+```
+
+Put it in `<data root>/v2/plugins/hello/`, then `plugins.reload` (or a host restart) installs it, and `plugins.list` shows a row `{ id: "hello", origin: "user", state: "installed" }`. Entries on disk are imported as ESM without being transpiled; if you want type annotations inside, compile to `.mjs` first.

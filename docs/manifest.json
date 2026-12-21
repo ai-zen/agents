@@ -1,0 +1,37 @@
+{
+  "name": "agents",
+  "npm": "@ai-zen/agents-host",
+  "description": {
+    "zh": "AI-Zen 的 agent 宿主：一条命令起一台后台 App，会话、工作区、模型目录、能力、设置与插件都落在自己的数据根上，终端、桌面与 SDK 连上来读写",
+    "en": "The AI-Zen agent host: one command starts a background app; sessions, workspaces, the model catalog, capabilities, settings and plugins all live under your own data root, and terminal, desktop and SDK clients connect to read and write them"
+  },
+  "docsRoot": "docs",
+  "locales": ["zh", "en"],
+  "defaultLocale": "zh",
+  "entry": {
+    "zh": "zh/index.md",
+    "en": "en/index.md"
+  },
+  "sections": {
+    "zh": [
+      { "title": "快速开始", "path": "zh/getting-started.md" },
+      { "title": "宿主", "path": "zh/host.md" },
+      { "title": "会话", "path": "zh/sessions.md" },
+      { "title": "能力", "path": "zh/capabilities.md" },
+      { "title": "设置", "path": "zh/settings.md" },
+      { "title": "插件", "path": "zh/plugins.md" },
+      { "title": "SDK", "path": "zh/sdk.md" },
+      { "title": "ACP", "path": "zh/acp.md" }
+    ],
+    "en": [
+      { "title": "Getting started", "path": "en/getting-started.md" },
+      { "title": "Host", "path": "en/host.md" },
+      { "title": "Sessions", "path": "en/sessions.md" },
+      { "title": "Capabilities", "path": "en/capabilities.md" },
+      { "title": "Settings", "path": "en/settings.md" },
+      { "title": "Plugins", "path": "en/plugins.md" },
+      { "title": "SDK", "path": "en/sdk.md" },
+      { "title": "ACP", "path": "en/acp.md" }
+    ]
+  }
+}
