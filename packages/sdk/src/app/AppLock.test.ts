@@ -5,11 +5,13 @@ import { dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsUnder, tempDir, testSeed } from "../../test/bed.js";
-import { MemoryBlobs } from "../store/MemoryBlobs.js";
-import { MemoryStore } from "../store/MemoryStore.js";
+import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 
 import { App } from "./App.js";
 import type { Log } from "./ports.js";
+import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
 
 const roots: string[] = [];
 
@@ -20,13 +22,14 @@ afterEach(async () => {
 const quiet: Log = { warn: () => undefined, error: () => undefined };
 
 function appAt(root: string, log: Log = quiet): App {
-  return new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
+  const app = new App({
     paths: pathsUnder(root),
     seed: testSeed(),
     log,
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  return app;
 }
 
 describe("一个数据根只许一台 App", () => {

@@ -74,7 +74,7 @@ async function bench(options?: {
 }): Promise<Bench> {
   const bed = await testbed("agents-mcp-alias-", { start: false });
   beds.push(bed);
-  seedCatalog(bed.app, CATALOG);
+  seedCatalog(bed.store, CATALOG);
   await writeServers(
     mcpFilePath("workspace", bed.cwd, bed.paths),
     options?.servers ?? { [NAME]: stdioServer("official-legacy-elicit-server.mjs", "alias") },

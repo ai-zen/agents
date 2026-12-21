@@ -16,8 +16,11 @@ import { UserToolsPlugin } from "../src/plugins/user-tools/index.js";
 import { App, type Paths } from "../src/app/App.js";
 import { pathsFor } from "../src/app/paths.js";
 import type { FactoryDocuments } from "../src/app/seed.js";
-import { MemoryBlobs } from "../src/store/MemoryBlobs.js";
-import { MemoryStore } from "../src/store/MemoryStore.js";
+import { MemoryBlobs } from "../src/plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../src/plugins/memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../src/plugins/memory-store/index.js";
+import type { Store } from "../src/store/Store.js";
+import { MemoryBlobsPlugin } from "../src/plugins/memory-blobs/index.js";
 
 export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-server.mjs";
 
@@ -49,6 +52,8 @@ export interface McpTestbed {
   readonly cwd: string;
   readonly paths: Paths;
   readonly app: App;
+
+  readonly store: MemoryStore;
 
   readonly mcp: Mcp;
 
@@ -113,11 +118,12 @@ export async function testbed(
   await mkdir(cwd, { recursive: true });
   const paths = pathsUnder(root);
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
   });
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
   for (const plugin of [
     new BuiltinToolsPlugin(),
@@ -135,6 +141,7 @@ export async function testbed(
     cwd,
     paths,
     app,
+    store,
     get mcp(): Mcp {
       const service = app.mcp;
       if (service === undefined) throw new Error("测试台没有装上 mcp 服务");
@@ -228,11 +235,11 @@ export function toolContext(options: {
   } as unknown as ToolCallContext;
 }
 
-export function seedCatalog(app: App, document: Record<string, unknown>): void {
+export function seedCatalog(store: Store, document: Record<string, unknown>): void {
   const rowsOf = (value: unknown): record[] => (Array.isArray(value) ? (value as record[]) : []);
-  for (const row of rowsOf(document.endpoints)) app.store.endpoints.put(row);
-  for (const row of rowsOf(document.models)) app.store.models.put(row);
-  for (const row of rowsOf(document.imageModels)) app.store.imageModels.put(row);
+  for (const row of rowsOf(document.endpoints)) store.endpoints.put(row);
+  for (const row of rowsOf(document.models)) store.models.put(row);
+  for (const row of rowsOf(document.imageModels)) store.imageModels.put(row);
 }
 
 export interface FrameFeed {

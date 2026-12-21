@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import {
   pathsUnder,
   tempDir,
@@ -21,6 +21,8 @@ import {
 import type { Candidates, Source } from "../../modules/workspace/Sources.js";
 import { AsyncTasksPlugin } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -185,14 +187,15 @@ async function testbed(model: Model): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "polling" }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     log: { warn: push, error: push },
     paths,
 
     seed: testSeed(),
   });
-  seedCatalog(app, POLLING_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, POLLING_CONFIG);
 
   app.use(new AsyncTasksPlugin());
   app.sources.register(slowSource);

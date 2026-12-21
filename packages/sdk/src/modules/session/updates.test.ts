@@ -12,8 +12,8 @@ import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { TrpcPlugin } from "../../plugins/trpc/index.js";
 import { connectHostApi, type ConnectedHostApi } from "../../server-client/connectHostApi.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import {
   pathsUnder,
   tempDir,
@@ -22,6 +22,8 @@ import {
   seedCatalog,
   writeSettings,
 } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 type StateUpdate = Extract<import("./updates.js").SessionUpdate, { sessionUpdate: "state_update" }>;
 
@@ -125,13 +127,14 @@ async function hostWithSession(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "holding" }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   });
-  seedCatalog(app, HOLD_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, HOLD_CONFIG);
 
   const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock });
   const { token } = credentials.create("state-stream");

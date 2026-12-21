@@ -9,8 +9,8 @@ import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
 import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "../../modules/session/tools.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
@@ -18,6 +18,8 @@ import { McpPlugin } from "../mcp/index.js";
 import { SkillsPlugin } from "../skills/index.js";
 import { UserToolsPlugin } from "../user-tools/index.js";
 import { AutoRefreshPlugin } from "./index.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const REPLY = "假答复";
 
@@ -156,15 +158,16 @@ async function testbed(cell?: unknown): Promise<Bench> {
 
   await writeSettings(paths, settingsText);
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
 
     seed: testSeed(),
 
     log: { warn: () => undefined, error: () => undefined },
   });
-  seedCatalog(app, CACHE_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, CACHE_CONFIG);
 
   for (const plugin of [
     new BuiltinToolsPlugin(),

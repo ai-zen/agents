@@ -1,4 +1,4 @@
-import type { Blobs } from "./Store.js";
+import type { Blobs } from "../../store/Store.js";
 
 export class MemoryBlobs implements Blobs {
   private readonly bytes = new Map<string, Uint8Array>();

@@ -6,31 +6,37 @@ import { describe, expect, it } from "vitest";
 
 import { factoryDocuments } from "../factory/index.js";
 import { pathsFor } from "./paths.js";
-import { MemoryBlobs } from "../store/MemoryBlobs.js";
-import { MemoryStore } from "../store/MemoryStore.js";
+import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
+import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
 import { testSeed } from "../../test/bed.js";
 import { App } from "./App.js";
 
 async function deps() {
   const root = await mkdtemp(join(tmpdir(), "agents-seed-"));
   return {
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths: { ...pathsFor(root), homeDir: root },
   };
+}
+
+function withMemory(app: App): App {
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  return app;
 }
 
 describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
   it("传了 seed：`app.seed` 交回的就是交进去的那一份", async () => {
     const seed = testSeed();
-    const app = new App({ ...(await deps()), seed });
+    const app = withMemory(new App({ ...(await deps()), seed }));
 
     expect(app.seed).toBe(seed);
     expect(app.seed.config.defaultAgent).toBe("default");
   });
 
   it("完全没交 seed：构造照常成功，`app.seed` 是出厂清单", async () => {
-    const app = new App(await deps());
+    const app = withMemory(new App(await deps()));
 
     expect(app.seed.config.defaultAgent).toBe("default");
     expect(app.seed.config.models.length).toBe(34);
@@ -38,7 +44,7 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
   });
 
   it("显式 `seed: undefined`：同样落回出厂清单", async () => {
-    const app = new App({ ...(await deps()), seed: undefined });
+    const app = withMemory(new App({ ...(await deps()), seed: undefined }));
 
     expect(app.seed.config.defaultAgent).toBe("default");
     expect(app.seed.config.models.length).toBe(34);

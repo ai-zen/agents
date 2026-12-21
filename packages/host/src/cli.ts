@@ -438,25 +438,23 @@ export interface AssembleAt {
 
 export interface AssembledApp {
   readonly app: App;
-  readonly closeStore: () => void;
 }
 
 interface Lifetime {
-  attach(app: App, closeStore: () => void): void;
+  attach(app: App): void;
   stop(): Promise<void>;
   requestShutdown(): void;
   requestExit(code: number): void;
 }
 
 function lifetimeOf(): Lifetime {
-  let target: Pick<AssembledApp, "app" | "closeStore"> | undefined;
+  let target: App | undefined;
   let closing: Promise<void> | undefined;
 
   const stop = (): Promise<void> =>
     (closing ??= (async () => {
       if (target === undefined) throw new Error("Cannot stop: nothing has been assembled yet");
-      await target.app.stop();
-      target.closeStore();
+      await target.stop();
     })());
 
   const exitAfterStop = (code: number, failureCode: number, what: string): void => {
@@ -474,8 +472,8 @@ function lifetimeOf(): Lifetime {
   };
 
   return {
-    attach: (app, closeStore) => {
-      target = { app, closeStore };
+    attach: (app) => {
+      target = app;
     },
     stop,
     requestShutdown: () => exitAfterStop(0, 1, "Shutdown"),
@@ -489,7 +487,7 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
   const relay = relayDialOf(options, paths);
 
   const lifetime = lifetimeOf();
-  const { app, closeStore } = await deps.assemble({
+  const { app } = await deps.assemble({
     paths,
     versions: hostVersions(),
     log: writeStderr,
@@ -500,7 +498,7 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
     requestExit: lifetime.requestExit,
     requestShutdown: lifetime.requestShutdown,
   });
-  lifetime.attach(app, closeStore);
+  lifetime.attach(app);
   try {
     await app.start();
     await waitForSignal();

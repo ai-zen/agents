@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import {
   pathsUnder,
@@ -27,6 +27,8 @@ import {
 } from "../../modules/session/peers/names.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
 import { PeerSessionsPlugin } from "./index.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const REPLY = "下级把活干完了";
 
@@ -124,13 +126,14 @@ async function bench(withPeerTools = false): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "replying" }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: { warn: (line) => warns.push(line), error: () => undefined },
   });
-  seedCatalog(app, REPLY_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, REPLY_CONFIG);
   if (withPeerTools) app.use(new PeerSessionsPlugin());
   await app.start();
   opened.push({ root, app });

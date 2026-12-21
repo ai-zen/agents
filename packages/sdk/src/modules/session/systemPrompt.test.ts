@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const CHAT = "chat-face";
 const RESPONSES = "responses-face";
@@ -67,6 +69,7 @@ async function hostFor(defaultModel: string): Promise<Bench> {
       id: "default",
       name: "System prompt testbed",
       messages: [{ role: "system", content: DEFINITION_PROMPT }],
+      custom: true,
       permissions: {
         tools: { allow: ["*"] },
         skills: { allow: [] },
@@ -79,17 +82,16 @@ async function hostFor(defaultModel: string): Promise<Bench> {
   await writeSettings(paths, JSON.stringify({ defaultModel }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   });
-  seedCatalog(app, CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, CONFIG);
 
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  await app.start();
 
   const workspaceId = app.workspaces.ensure(cwd).id;
 

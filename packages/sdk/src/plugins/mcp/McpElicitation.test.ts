@@ -27,8 +27,10 @@ import { UserToolsPlugin } from "../user-tools/index.js";
 import { mcpFilePath } from "./discover.js";
 import { Mcp, McpPlugin } from "./index.js";
 import { CallMcpTool } from "./mcpTools.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const NAME = "legacy";
 
@@ -107,13 +109,14 @@ async function testbed(model?: Model): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });
-  seedCatalog(app, ELICIT_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, ELICIT_CONFIG);
   for (const plugin of [
     new BuiltinToolsPlugin(),
     new UserToolsPlugin(),

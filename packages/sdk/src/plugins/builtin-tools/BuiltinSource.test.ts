@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Permissions } from "../../modules/definition/Permissions.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
 import { AsyncTasksPlugin } from "../async-tasks/index.js";
 import { BuiltinToolsPlugin } from "./index.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const TOOL_NAMES = [
   "cwd",
@@ -66,8 +68,6 @@ async function assembledTools(): Promise<{
 
   const base = testSeed();
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths: pathsUnder(root),
     seed: {
       ...base,
@@ -86,6 +86,8 @@ async function assembledTools(): Promise<{
       },
     },
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
   app.use(new BuiltinToolsPlugin());
   app.use(new AsyncTasksPlugin());

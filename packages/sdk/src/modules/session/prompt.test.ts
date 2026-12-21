@@ -8,10 +8,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App, type AppDeps, type Paths } from "../../app/App.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
-import { SqliteStore } from "../../store/SqliteStore.js";
-import type { MessageRow } from "../../store/Store.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { SqliteStore } from "../../plugins/sqlite-store/SqliteStore.js";
+import { SqliteStorePlugin } from "../../plugins/sqlite-store/index.js";
+import type { MessageRow, Store } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { PROMPT_SOURCE_LABEL } from "./prompt.js";
 
@@ -96,6 +99,7 @@ function definitionOf(prompt: string): Record<string, unknown> {
     id: "default",
     name: "Prompt history testbed",
     messages: [{ role: "system", content: prompt }],
+    custom: true,
     permissions: {
       tools: { allow: ["*"] },
       skills: { allow: [] },
@@ -125,10 +129,10 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
     "utf-8",
   );
 
-  const app = await mount(paths, database);
+  const { app, store } = await mount(paths, database);
 
   opened.push({ root, app });
-  await boot(app);
+  await boot(app, store);
   return {
     app,
     paths,
@@ -149,23 +153,31 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
   };
 }
 
-async function mount(paths: Paths, database: "memory" | "sqlite"): Promise<App> {
+async function mount(
+  paths: Paths,
+  database: "memory" | "sqlite",
+): Promise<{ readonly app: App; readonly store: Store }> {
   const deps: AppDeps = {
-    store: database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   };
   await writeSettings(paths, JSON.stringify({ defaultModel: "prompt-model" }));
-  return new App(deps);
+  const store: Store =
+    database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore();
+  const app = new App(deps);
+  app.use(
+    database === "sqlite"
+      ? new SqliteStorePlugin(store as SqliteStore)
+      : new MemoryStorePlugin(store as MemoryStore),
+  );
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  return { app, store };
 }
 
-async function boot(app: App): Promise<void> {
-  seedCatalog(app, PROMPT_CONFIG);
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+async function boot(app: App, store: Store): Promise<void> {
+  seedCatalog(store, PROMPT_CONFIG);
+  await app.start();
 }
 
 function rowsOf(app: App, sessionId: string): MessageRow[] {
@@ -232,16 +244,15 @@ describe("头部那几条提示词跟着历史走", () => {
     expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
 
     await app.stop();
-    app.store.close();
     await writeFile(
       join(paths.agentsDir, "default.json"),
       JSON.stringify(definitionOf(PROMPT_V2)),
       "utf-8",
     );
 
-    const restarted = await mount(paths, "sqlite");
+    const { app: restarted, store: restartedStore } = await mount(paths, "sqlite");
     opened.push({ root: paths.dataRoot, app: restarted });
-    await boot(restarted);
+    await boot(restarted, restartedStore);
     expect(JSON.stringify(restarted.definitions.document("default")?.messages)).toContain(
       PROMPT_V2,
     );

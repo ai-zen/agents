@@ -9,10 +9,12 @@ import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../..
 import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { ScanGuardPlugin } from "./index.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const REPLY = "假答复";
 
@@ -148,13 +150,14 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "scan-model" }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });
-  seedCatalog(app, CALL_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, CALL_CONFIG);
 
   const recorder: Recorder = { calls: [] };
   app.sources.register({

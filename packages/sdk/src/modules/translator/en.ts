@@ -63,6 +63,7 @@ export const en: Record<string, string> = {
   "插件「{id}」未安装：该 id 已是出厂插件，用户目录中的同名插件不会覆盖它":
     'Plugin "{id}" was not installed: that id is already a factory plugin, so the plugin with the same name in the user directory does not replace it',
   "插件「{id}」未安装：{why}": 'Plugin "{id}" was not installed: {why}',
+  "插件「{id}」未启动：{why}": 'Plugin "{id}" did not start: {why}',
   "插件「{id}」未安装：它依赖的插件「{needs}」未安装（当前层级没有该插件、已被禁用，或加载失败）":
     'Plugin "{id}" was not installed: the required plugin "{needs}" is not installed (this layer has no such plugin, it is disabled, or it failed to load)',
   "无法读取「{file}」：{why}": 'Could not read "{file}": {why}',

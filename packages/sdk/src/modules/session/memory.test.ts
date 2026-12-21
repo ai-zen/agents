@@ -8,12 +8,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App, type Paths } from "../../app/App.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { BuiltinToolsPlugin } from "../../plugins/builtin-tools/index.js";
 import { commitSwap } from "../../plugins/handoff/Swap.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const REPLY = "假答复";
 
@@ -147,13 +149,14 @@ async function bench(): Promise<Bench> {
   await writeSettings(paths, JSON.stringify({ defaultModel: "memory-model" }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   });
-  seedCatalog(app, MEMORY_CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, MEMORY_CONFIG);
   app.use(new BuiltinToolsPlugin());
   await app.start();
   opened.push({ root, app });

@@ -27,13 +27,13 @@
 
 ## 三、sdk：App 与装配
 
-- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`store`、`blobs`、`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
+- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`——不含存储：`app.store` / `app.blobs` 是可写访问器，由 `SqliteStorePlugin` / `MemoryStorePlugin` 与 `FileBlobsPlugin` / `MemoryBlobsPlugin` 在 `install` 里赋值（没装时访问报「没有存储：先装 …」）；`Config` 用时取 store，不在构造期就要。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
 - **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`search`、`credentials`、`translator`、`plugins`、`routes`、`rows`、`pipelines`、`events` 等；内置插件的服务挂在可选字段上（`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks`），`app.serviceNames` 报出装上的那几颗。
-- **`app.use(plugin)`**：只登记（查 id 重复、记登记顺序）；`app.start()` 先按 `requires` 拓扑排序安装已登记的插件（无依赖的保持登记顺序；依赖未登记或成环就报错并中断），再走数据根 bootstrap → `plugins.start()`（发现并安装用户插件，走 `app.install`）→ 设置 / 配置 / 定义加载 → `mcp` / `trpc` / `upgrades` 启动；`start()` 之后再 `app.use` 报错。安装时在安装作用域里执行插件的 `install(app)`，登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里，装到一半抛了一起撤回（前面已装的保留，`start()` 中断）。`app.installed()` 列出已安装的插件 id（安装顺序）。
+- **插件生命周期**（`app/Plugin.ts`）：`{ id, requires?, install(app), start?(app), uninstall?(app) }`。`app.use(plugin)` 只登记（查 id 重复、记登记顺序）；`app.start()` 先按 `requires` 拓扑排序安装已登记的插件（无依赖的保持登记顺序；依赖未登记或成环就报错并中断）——在安装作用域里执行 `install(app)`，登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里（成功后按插件 id 留存，失败一起撤回）——再走数据根 bootstrap → `plugins.start()`（发现并安装用户插件，走 `app.install`）→ 设置 / 配置 / 定义加载 → 按安装序调已装插件的 `start?.(app)`；`start()` 之后再 `app.use` 报错。`app.unuse(id)`：未装过的报错（只登记未 start 的只从登记表删）；还被别的已装插件 `requires` 的点名就报 `plugin-in-use`；否则先调 `uninstall?.(app)`（抛错中止卸载并在 listing/错误里报 `plugin-uninstall-failed`），再把它的 `scope` 逆序撤掉、字段恢复并移出已装表。`app.unuseAll(ids)` 按安装逆序卸（依赖方先走）。`app.startPlugin(id)` 跑那一颗的 `start?.(app)`（`app.start()` 末尾按安装序逐颗调，盘上插件在运行期启用 / 重载时由 `Plugins` 调）。`app.stop()` 按安装逆序调各颗的 `uninstall?.(app)`，单颗抛错只记日志、不挡其余与 `appLock.release()`。`app.installed()` 列出已安装的插件 id（安装顺序）。
 - **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
 - **`rows`**：会话行与定义行上的可扩展格，插件认领自己的键（如 handoff 的扩展格），同名认领抛错；`foldRowCells` 把认领的格折进行视图。
 - **`Pipelines`**：按阶段挂中间件（如 `unknownTool` 管线）。
-- **插件真实清单**（由 host 装配）：`builtin-tools`、`skills`、`mcp`、`handoff`、`guard`、`async-tasks`、`user-tools`、`peer-sessions`、`auto-refresh`、`crash`、`scan-guard`、`trpc`、`upgrades`、`unknown-tool-hint`、`acp`（`AcpPlugin`；`acp.*` 两条路由是内置的，不装它调用就会回 `acp-missing`）。
+- **插件真实清单**（由 host 装配）：`sqlite-store`、`file-blobs`、`builtin-tools`、`skills`、`mcp`、`handoff`、`guard`、`async-tasks`、`user-tools`、`peer-sessions`、`auto-refresh`、`crash`、`scan-guard`、`trpc`、`upgrades`、`unknown-tool-hint`、`acp`（`AcpPlugin`；`acp.*` 两条路由是内置的，不装它调用就会回 `acp-missing`）。
 
 ## 四、数据布局
 
@@ -41,7 +41,7 @@
 - **本代目录** `<数据根>/v2/`（`v2` 是 sdk 主版本，与 `generation.ts` 里 `GENERATION = 2`、SQLite `PRAGMA user_version = 2`、agent 文件里的 `"version": 2` 是同一个数）：`ai-zen.db`、`settings.json`、`memory/memory.md`、`agents/`、`skills/`、`plugins/`、`plugins.json`、`assets/`、`logs/`、`run/{host.json,token,app.lock,next-version.json,relay-id,relay.key}`。
 - **不读第一层**：旧版本写在数据根第一层的文件不读、不迁、不动。
 - **`pathsFor(dataRoot)`**（`app/paths.ts`）算全部运行期路径。
-- **Store**（`store/SqliteStore.ts`）：表有 meta、settings、endpoints、models、image_models、agents（定义）、workspaces、sessions、session_messages、session_inbox、assets、session_assets、notices、plugins、session_tools、credentials 等（以 `Store.ts` 接口与 `SqliteStore.ts` 建表语句为准）。
+- **Store**（实现 `plugins/sqlite-store/SqliteStore.ts`，契约在 `store/Store.ts`）：表有 meta、settings、endpoints、models、image_models、agents（定义）、workspaces、sessions、session_messages、session_inbox、assets、session_assets、notices、plugins、session_tools、credentials 等（以 `Store.ts` 接口与 `SqliteStore.ts` 建表语句为准）；`MemoryStore`（`plugins/memory-store/`）是测试用内存实现。
 
 ## 五、服务与路由
 
@@ -87,6 +87,8 @@
 
 | 插件 | 做什么 |
 |---|---|
+| `sqlite-store` | `app.store`：`SqliteStore`（`paths.databaseFile`），`uninstall` 时 `close()` |
+| `file-blobs` | `app.blobs`：`FileBlobs`（`paths.blobDir`） |
 | `builtin-tools` | 十二把内置工具与来源（`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`、`async_exec`、`async_timeout`） |
 | `skills` | `load_skill`，从 `skills/` 目录发现 |
 | `mcp` | MCP 服务器连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / 任务工具、elicitation 表单 |
@@ -102,6 +104,9 @@
 | `upgrades` | `host.upgrade`：验版本、写 pin、请示退出（宿主接上生命周期端口） |
 | `trpc` | tRPC/ws 出口：`TrpcServe`，监听、发现文件、本机令牌、启动日志、可选中继 |
 | `acp` | ACP 服务：`AcpServe`（`app.acp`，插件类 `AcpPlugin`） |
+
+- **服务起停归插件**：`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 的 `start(app)` 起自己那颗服务，`McpPlugin` / `TrpcPlugin` / `AcpPlugin` / `UpgradesPlugin` / `SqliteStorePlugin` 的 `uninstall(app)` 关自己那颗；`App` 不再点名任何内置插件。
+- **用户插件的运行时管理**（`plugin/Plugins.ts`）：`plugins.setEnabled(id, enabled)` 写盘后立即生效——停用先校验依赖（被依赖报 `plugin-in-use`、不改盘）再 `app.unuse(id)`，启用从盘上重读（`loadPlugin` 用 `?v=N` 让 ESM 不拿旧模块）并 `app.install`，再 `app.startPlugin`（`start` 抛错就 `app.unuse` 撤回去）；失败记进该行的 `state` / `reason`，不抛半截。`plugins.reload`（路由 `plugins.reload`，mutation，无入参，返回 `PluginsListing`）先按依赖逆序 `app.unuseAll` 卸掉当前已装的用户插件，再重新 `discoverPlugins` + 读状态 + 加载安装（新增装上、改过重装、删掉卸下、坏入口只让自己 `failed`），并给装上的那些调 `app.startPlugin`。用户插件入口默认导出 `install(app)` 函数或带 `install` / `start` / `uninstall` 方法的对象。
 
 ## 十一、ACP
 

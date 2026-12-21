@@ -9,9 +9,11 @@ import { pathsFor } from "../../app/paths.js";
 import { GuardPlugin } from "../../plugins/guard/index.js";
 import { DEFAULT_GUARD_LINE } from "../../plugins/guard/cells.js";
 import { DEFAULT_HANDOFF_LINE, HandoffPlugin } from "../../plugins/handoff/index.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 async function appWith(): Promise<{ app: App; agentsDir: string }> {
   const root = await mkdtemp(join(tmpdir(), "agents-definition-rows-"));
@@ -19,10 +21,10 @@ async function appWith(): Promise<{ app: App; agentsDir: string }> {
   await mkdir(paths.agentsDir, { recursive: true });
   const app = new App({
     seed: testSeed(),
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   return { app, agentsDir: paths.agentsDir };
 }
 

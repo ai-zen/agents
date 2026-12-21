@@ -41,6 +41,7 @@ export const HOST_ERROR_CODES = {
   "model-reasoning-level-unknown": "invalid-params",
   "model-reset-endpoint-mismatch": "invalid-params",
 
+  "plugin-in-use": "invalid-params",
   "plugin-not-toggleable": "invalid-params",
   "thinking-level-invalid": "invalid-params",
   "thinking-level-unavailable": "invalid-params",
@@ -82,6 +83,8 @@ export const HOST_ERROR_CODES = {
   "input-paused": "busy",
 
   "model-not-completable": "internal",
+
+  "plugin-uninstall-failed": "internal",
 
   internal: "internal",
 

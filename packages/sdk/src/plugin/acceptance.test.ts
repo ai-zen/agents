@@ -9,13 +9,16 @@ import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
-import { MemoryBlobs } from "../store/MemoryBlobs.js";
-import { MemoryStore } from "../store/MemoryStore.js";
+import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../test/bed.js";
 import type { PluginsListing } from "./Plugins.js";
+import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
 
 declare global {
   var __halfwayHeard: boolean | undefined;
+  var __pluginEvents: string[] | undefined;
 }
 
 const opened: {
@@ -55,12 +58,12 @@ async function boot(
   const errors: string[] = [];
   const seed = testSeed();
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: { ...seed, config: { ...seed.config, language: options.language ?? "zh" } },
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   app.use(new AutoRefreshPlugin());
   if (options.trpc === true) {
     app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
@@ -131,7 +134,11 @@ describe("用户插件装进一台真根", () => {
     expect(app.routes).toEqual([]);
 
     expect(await app.plugins.listing()).toEqual({
-      plugins: [{ id: "auto-refresh", origin: "factory", enabled: true, state: "installed" }],
+      plugins: [
+        { id: "memory-store", origin: "factory", enabled: true, state: "installed" },
+        { id: "memory-blobs", origin: "factory", enabled: true, state: "installed" },
+        { id: "auto-refresh", origin: "factory", enabled: true, state: "installed" },
+      ],
     });
   });
 
@@ -190,10 +197,15 @@ describe("用户插件装进一台真根", () => {
 
     await live.app.settings.write("smokeNote", "b");
     await live.app.plugins.setEnabled("smoke", false);
+    expect(fieldOf(live.app, "smoke")).toBeUndefined();
+    expect(live.app.pipelines.of("unknownTool")).toEqual([]);
+    expect(live.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
     const plugins = live.app.plugins.listing().plugins;
     expect(plugins).toEqual([
+      { id: "memory-store", origin: "factory", enabled: true, state: "installed" },
+      { id: "memory-blobs", origin: "factory", enabled: true, state: "installed" },
       { id: "auto-refresh", origin: "factory", enabled: true, state: "installed" },
-      { id: "smoke", origin: "user", enabled: false, state: "installed" },
+      { id: "smoke", origin: "user", enabled: false, state: "disabled" },
     ]);
     expect(JSON.parse(await readFile(live.pluginsFile, "utf-8"))).toEqual({ disabled: ["smoke"] });
     await live.app.stop();
@@ -431,12 +443,280 @@ export default function install(app) {
     const { app, pluginsFile } = await boot({ root: first.root });
 
     expect((await app.plugins.listing()).plugins.map((row) => row.id)).toEqual([
+      "memory-store",
+      "memory-blobs",
       "auto-refresh",
       "smoke",
     ]);
     await app.plugins.setEnabled("smoke", false);
     expect(JSON.parse(await readFile(pluginsFile, "utf-8"))).toEqual({
       disabled: ["gone", "smoke"],
+    });
+  }, 30_000);
+
+  it("setEnabled 即时生效：停用立刻卸掉字段/管线/设置，启用立刻从盘上装回来", async () => {
+    const first = await boot();
+    await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, SMOKE);
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root });
+    expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("pong");
+
+    await app.plugins.setEnabled("smoke", false);
+    expect(fieldOf(app, "smoke")).toBeUndefined();
+    expect(app.pipelines.of("unknownTool")).toEqual([]);
+    expect(app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
+    expect((await app.plugins.listing()).plugins.find((row) => row.id === "smoke")).toEqual({
+      id: "smoke",
+      origin: "user",
+      enabled: false,
+      state: "disabled",
+    });
+
+    await app.plugins.setEnabled("smoke", true);
+    expect((await app.plugins.listing()).plugins.find((row) => row.id === "smoke")).toEqual({
+      id: "smoke",
+      origin: "user",
+      enabled: true,
+      state: "installed",
+    });
+    expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("pong");
+    expect(app.pipelines.of("unknownTool")).toHaveLength(1);
+    expect(app.settings.rows().some((row) => row.key === "smokeNote")).toBe(true);
+  }, 30_000);
+
+  it("setEnabled 禁用被依赖的插件：按依赖拒绝不改盘；启用时缺依赖进 failed/reason", async () => {
+    const first = await boot();
+    await putPlugin(
+      first.pluginsDir,
+      "base",
+      { entry: "index.mjs" },
+      "export default function install(app) { app.baseSvc = { ok: true }; }",
+    );
+    await putPlugin(
+      first.pluginsDir,
+      "dep",
+      { entry: "index.mjs", requires: ["base"] },
+      "export default function install(app) { app.depSvc = { ok: true }; }",
+    );
+    await first.app.stop();
+
+    const { app, pluginsFile } = await boot({ root: first.root });
+    expect(fieldOf(app, "baseSvc")).toEqual({ ok: true });
+    await expect(app.plugins.setEnabled("base", false)).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "plugin-in-use",
+      message: "不能卸载插件「base」：「dep」依赖它",
+    });
+    expect(fieldOf(app, "baseSvc")).toEqual({ ok: true });
+    await expect(readFile(pluginsFile, "utf-8")).rejects.toThrow();
+
+    await app.plugins.setEnabled("dep", false);
+    expect(fieldOf(app, "depSvc")).toBeUndefined();
+    await app.plugins.setEnabled("base", false);
+    expect(fieldOf(app, "baseSvc")).toBeUndefined();
+
+    await app.plugins.setEnabled("dep", true);
+    expect((await app.plugins.listing()).plugins.find((row) => row.id === "dep")).toEqual({
+      id: "dep",
+      origin: "user",
+      enabled: true,
+      state: "failed",
+      reason:
+        "插件「dep」未安装：它依赖的插件「base」未安装（当前层级没有该插件、已被禁用，或加载失败）",
+    });
+    expect(fieldOf(app, "depSvc")).toBeUndefined();
+  }, 30_000);
+
+  it("setEnabled 启用失败：坏入口 / 装到一半抛了只记 failed/reason，不抛半截", async () => {
+    const first = await boot();
+    await putPlugin(
+      first.pluginsDir,
+      "bad-entry",
+      { entry: "index.mjs" },
+      "export default function install( {",
+    );
+    await putPlugin(
+      first.pluginsDir,
+      "bad-install",
+      { entry: "index.mjs" },
+      "export default function install() { throw new Error('装到一半抛了'); }",
+    );
+    await writeFile(first.pluginsFile, JSON.stringify({ disabled: ["bad-entry", "bad-install"] }));
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root });
+    await app.plugins.setEnabled("bad-entry", true);
+    await app.plugins.setEnabled("bad-install", true);
+    const rows = (await app.plugins.listing()).plugins;
+    expect(rows.find((row) => row.id === "bad-entry")).toMatchObject({ state: "failed" });
+    expect(rows.find((row) => row.id === "bad-entry")?.reason).toContain("无法加载入口");
+    expect(rows.find((row) => row.id === "bad-install")).toMatchObject({
+      state: "failed",
+      enabled: true,
+      reason: "插件「bad-install」未安装：装到一半抛了",
+    });
+  }, 30_000);
+
+  it("plugins.reload：新增装上、改文件重装（模块不复用旧实例）、删掉卸下", async () => {
+    const first = await boot();
+    const dir = first.pluginsDir;
+    const versioned = (text: string): string =>
+      `export default function install(app) { app.smoke = { ping: () => ${JSON.stringify(text)} }; }`;
+    await putPlugin(dir, "smoke", { entry: "index.mjs" }, versioned("v1"));
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root });
+    expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("v1");
+
+    await putPlugin(
+      dir,
+      "extra",
+      { entry: "index.mjs" },
+      "export default function install(app) { app.extra = { ok: 1 }; }",
+    );
+    await putPlugin(dir, "smoke", { entry: "index.mjs" }, versioned("v2"));
+    const added = await app.plugins.reload();
+    expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("v2");
+    expect(fieldOf<{ ok: number }>(app, "extra")).toEqual({ ok: 1 });
+    expect(added.plugins.filter((row) => row.origin === "user").map((row) => row.id)).toEqual([
+      "extra",
+      "smoke",
+    ]);
+
+    await rm(join(dir, "smoke"), { recursive: true, force: true });
+    const removed = await app.plugins.reload();
+    expect(fieldOf(app, "smoke")).toBeUndefined();
+    expect(fieldOf<{ ok: number }>(app, "extra")).toEqual({ ok: 1 });
+    expect(removed.plugins.filter((row) => row.origin === "user").map((row) => row.id)).toEqual([
+      "extra",
+    ]);
+  }, 30_000);
+
+  it("plugins.reload：依赖链逆序卸再按依赖顺序装回；坏入口只让自己失败", async () => {
+    const first = await boot();
+    const dir = first.pluginsDir;
+    const baseSrc = (text: string): string =>
+      `export default function install(app) { app.baseSvc = { name: ${JSON.stringify(text)} }; }`;
+    await putPlugin(dir, "base", { entry: "index.mjs" }, baseSrc("v1"));
+    await putPlugin(
+      dir,
+      "dep",
+      { entry: "index.mjs", requires: ["base"] },
+      "export default function install(app) { app.depSvc = { ok: true }; }",
+    );
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root });
+    await putPlugin(dir, "base", { entry: "index.mjs" }, baseSrc("v2"));
+    await putPlugin(dir, "bad-entry", { entry: "index.mjs" }, "export default function install( {");
+    const listed = await app.plugins.reload();
+
+    expect(fieldOf<{ name: string }>(app, "baseSvc")).toEqual({ name: "v2" });
+    expect(fieldOf(app, "depSvc")).toEqual({ ok: true });
+    expect(listed.plugins.find((row) => row.id === "base")).toMatchObject({
+      origin: "user",
+      state: "installed",
+    });
+    expect(listed.plugins.find((row) => row.id === "dep")).toMatchObject({
+      origin: "user",
+      state: "installed",
+    });
+    expect(listed.plugins.find((row) => row.id === "bad-entry")).toMatchObject({ state: "failed" });
+  }, 30_000);
+
+  it("plugins.reload 路由：握手列得出来，线上调用返回最新清单", async () => {
+    const first = await boot({ trpc: true });
+    await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, SMOKE);
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root, trpc: true });
+    const url = app.trpc?.url;
+    if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
+    const { token } = app.credentials.create("test");
+    const connection = await connectHost(url, { token });
+    opened[opened.length - 1]!.close = () => connection.close();
+    const transport = hostTransportOf(connection);
+
+    const hello = (await transport.query("host.initialize", undefined)) as {
+      procedures: string[];
+    };
+    expect(hello.procedures).toContain("plugins.reload");
+
+    await putPlugin(
+      first.pluginsDir,
+      "extra",
+      { entry: "index.mjs" },
+      "export default function install(app) { app.extra = { ok: 1 }; }",
+    );
+    const listed = (await transport.mutate("plugins.reload", undefined)) as {
+      plugins: { id: string }[];
+    };
+    expect(listed.plugins.map((row) => row.id)).toContain("extra");
+    expect(fieldOf(app, "extra")).toEqual({ ok: 1 });
+  }, 30_000);
+
+  it("盘上插件的 start / uninstall：启动时跑 start，停用卸、启用重装再起，重载先卸再起，stop 卸自己", async () => {
+    const events: string[] = [];
+    globalThis.__pluginEvents = events;
+    const source = (version: string): string => `
+export default {
+  install(app) { app.smoke = { version: ${JSON.stringify(version)} }; },
+  start() { globalThis.__pluginEvents.push("start:${version}"); },
+  async uninstall() { globalThis.__pluginEvents.push("uninstall:${version}"); },
+};
+`;
+    const first = await boot();
+    await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, source("v1"));
+    await first.app.stop();
+    expect(events).toEqual([]);
+
+    const { app } = await boot({ root: first.root });
+    expect(events).toEqual(["start:v1"]);
+
+    await app.plugins.setEnabled("smoke", false);
+    expect(events).toEqual(["start:v1", "uninstall:v1"]);
+    expect(fieldOf(app, "smoke")).toBeUndefined();
+
+    await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, source("v2"));
+    await app.plugins.setEnabled("smoke", true);
+    expect(events).toEqual(["start:v1", "uninstall:v1", "start:v2"]);
+    expect(fieldOf<{ version: string }>(app, "smoke")).toEqual({ version: "v2" });
+
+    await app.plugins.reload();
+    expect(events).toEqual(["start:v1", "uninstall:v1", "start:v2", "uninstall:v2", "start:v2"]);
+
+    await app.stop();
+    expect(events).toEqual([
+      "start:v1",
+      "uninstall:v1",
+      "start:v2",
+      "uninstall:v2",
+      "start:v2",
+      "uninstall:v2",
+    ]);
+  }, 30_000);
+
+  it("setEnabled 启用时 start 抛错：装过的撤掉、行记 failed/reason（不抛半截）", async () => {
+    const first = await boot();
+    await putPlugin(
+      first.pluginsDir,
+      "bad-start",
+      { entry: "index.mjs" },
+      "export default { install(app) { app.badSvc = { ok: 1 }; }, start() { throw new Error('起不来'); } };",
+    );
+    await writeFile(first.pluginsFile, JSON.stringify({ disabled: ["bad-start"] }));
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root });
+    await app.plugins.setEnabled("bad-start", true);
+    expect(fieldOf(app, "badSvc")).toBeUndefined();
+    expect((await app.plugins.listing()).plugins.find((row) => row.id === "bad-start")).toEqual({
+      id: "bad-start",
+      origin: "user",
+      enabled: true,
+      state: "failed",
+      reason: "插件「bad-start」未启动：起不来",
     });
   }, 30_000);
 });

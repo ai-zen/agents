@@ -9,8 +9,10 @@ import { App, type AppDeps, type Paths } from "../../app/App.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { resolveModel } from "../models/resolveModel.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import type { Session } from "./Session.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 
@@ -132,8 +134,6 @@ async function bench(): Promise<Bench> {
   await writeSettings(paths, JSON.stringify({ defaultModel: "ep-model" }));
   const warnings: string[] = [];
   const deps: AppDeps = {
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: {
@@ -144,11 +144,12 @@ async function bench(): Promise<Bench> {
     },
   };
   const app = new App(deps);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   opened.push({ root, app });
-  seedCatalog(app, CONFIG);
-  await app.settings.load();
-  await app.config.reload();
-  await app.definitions.load();
+  seedCatalog(store, CONFIG);
+  await app.start();
   const workspaceId = app.workspaces.ensure(cwd).id;
   return {
     app,

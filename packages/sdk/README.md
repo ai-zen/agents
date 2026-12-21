@@ -24,9 +24,9 @@ import { join } from "node:path";
 import {
   App,
   BuiltinToolsPlugin,
-  FileBlobs,
+  FileBlobsPlugin,
   SkillsPlugin,
-  SqliteStore,
+  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
 } from "@ai-zen/agents-sdk";
@@ -34,13 +34,10 @@ import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
 const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
 const paths = pathsFor(dataRoot);
-const store = new SqliteStore(paths.databaseFile);
-const app = new App({
-  store,
-  blobs: new FileBlobs(paths.blobDir),
-  paths,
-});
+const app = new App({ paths });
 
+app.use(new SqliteStorePlugin());
+app.use(new FileBlobsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
@@ -55,17 +52,16 @@ console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.
 
 await client.close();
 await app.stop();
-store.close();
 await rm(dataRoot, { recursive: true, force: true });
 ```
 
 ```console
 $ node demo.mjs
 true
-[ 'builtin-tools', 'skills' ]
+[ 'sqlite-store', 'file-blobs', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` lays out `<data root>/v2`; `SqliteStore` and `FileBlobs` are storage; `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps`, `app.use` registers plugins, and `app.start()` installs them, seeds the data root, loads settings and definitions and starts the built-in services. `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
+`pathsFor` lays out `<data root>/v2`; `SqliteStorePlugin` / `FileBlobsPlugin` supply storage (`SqliteStore` / `FileBlobs` are the implementations; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the in-memory pair for tests); `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds the domain services from `AppDeps` (paths and options only — no storage), `app.use` registers plugins, and `app.start()` installs them, seeds the data root, loads settings and definitions and runs the plugins' own `start(app)` hooks. `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file. The client then connects with a token and calls typed procedures.
 
 ## What's inside
 
@@ -86,6 +82,10 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 
 | Export            | Adds                                                                                            |
 | ----------------- | ----------------------------------------------------------------------------------------------- |
+| `SqliteStorePlugin` | `app.store`: a SQLite store at `paths.databaseFile`, closed on `uninstall`                     |
+| `MemoryStorePlugin` | `app.store`: an in-memory store (tests)                                                        |
+| `FileBlobsPlugin` | `app.blobs`: blob files under `paths.blobDir`                                                   |
+| `MemoryBlobsPlugin` | `app.blobs`: in-memory blobs (tests)                                                           |
 | `BuiltinToolsPlugin` | file, edit, exec, spawn and image tools                                                         |
 | `SkillsPlugin`    | `load_skill` over skill directories                                                             |
 | `McpPlugin`       | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools |
@@ -104,7 +104,9 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 
 ## Extending
 
-A plugin is `{ id, requires?, install(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise) and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back.
+A plugin is `{ id, requires?, install(app), start?(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), then runs each `start(app)` in install order, and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back.
+
+A plugin owns what it creates: `app.unuse(id)` calls that plugin's `uninstall(app)` (refusing while another installed plugin's `requires` names it) and then undoes everything its `install` recorded; `app.stop()` calls every installed plugin's `uninstall(app)` in reverse install order, continuing past a throwing one. `app.startPlugin(id)` runs an installed plugin's `start(app)` — `app.start()` calls it for every installed plugin in install order, and enabling or reloading a disk plugin runs it too (a throwing `start` uninstalls that plugin and marks its row `failed`). The built-in plugins do their own start and close in these hooks — `SqliteStorePlugin` closes the store, `McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` / `AcpPlugin` start and close their services.
 
 ```ts
 import { z } from "zod";
@@ -154,7 +156,7 @@ A plugin on disk is a directory `<data root>/v2/plugins/<id>/` with a `plugin.js
 { "entry": "index.mjs", "requires": [] }
 ```
 
-The entry default-exports `install(app)` or an object with an `install` method. `app.start()` discovers and installs these; `plugins.list` and `plugins.setEnabled` manage them at runtime.
+The entry default-exports `install(app)` or an object with `install` (and optional `start` / `uninstall`) methods. `app.start()` discovers and installs these; `plugins.list`, `plugins.setEnabled` and `plugins.reload` manage them at runtime — enabling, disabling and reloading take effect on the running app immediately (disabling uninstalls, enabling loads from disk, installs and starts, reloading re-reads the files, reinstalls and starts; a plugin kept from unloading by a dependent or a failing entry shows up in its row's `state` / `reason`).
 
 ## The wire
 

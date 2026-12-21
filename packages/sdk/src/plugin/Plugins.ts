@@ -1,7 +1,7 @@
 import type { App } from "../app/App.js";
 import { describe } from "../app/document.js";
-import { createTranslator } from "../modules/translator/index.js";
 import { HostError } from "../app/errors.js";
+import { createTranslator } from "../modules/translator/index.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
 import {
@@ -46,41 +46,32 @@ export class Plugins {
   private broken: StateProblem | undefined;
 
   constructor(
-    private readonly app: Pick<App, "paths" | "log" | "install" | "installed" | "translator">,
+    private readonly app: Pick<
+      App,
+      | "paths"
+      | "log"
+      | "install"
+      | "startPlugin"
+      | "unuse"
+      | "unuseAll"
+      | "installed"
+      | "translator"
+    >,
   ) {}
 
   async start(): Promise<void> {
     this.factory = this.app.installed();
+    await this.scan();
+  }
 
-    const reading = await readPluginState(this.app.paths.pluginsFile);
-    if (reading.ok) {
-      this.disabled = reading.disabled;
-    } else {
-      this.broken = reading.problem;
-    }
-
-    const discovered = await discoverPlugins(this.app.paths.pluginsDir);
-    const rows = new Map<string, UserRow>();
-    for (const failure of discovered.failures) {
-      rows.set(failure.id, { id: failure.id, state: "failed", problem: failure.problem });
-    }
-    if (this.broken !== undefined) {
-      for (const candidate of discovered.candidates) {
-        rows.set(candidate.id, { id: candidate.id, state: "failed" });
-      }
-    } else {
-      await this.installAll(discovered.candidates, rows);
-    }
-    this.user = [...rows.values()].sort((left, right) => byName(left.id, right.id));
-
-    const english = createTranslator(() => "en", this.app.log);
-    if (this.broken !== undefined) {
-      this.app.log.error(`No user plugin was installed: ${stateProblemText(this.broken, english)}`);
-    }
+  async reload(): Promise<PluginsListing> {
+    const user = this.app.installed().filter((id) => !this.factory.includes(id));
+    await this.app.unuseAll(user);
+    await this.scan();
     for (const row of this.user) {
-      if (row.problem === undefined) continue;
-      this.app.log.warn(installProblemText(row.id, row.problem, english));
+      if (row.state === "installed") await this.startUser(row.id);
     }
+    return this.listing();
   }
 
   listing(): PluginsListing {
@@ -133,12 +124,114 @@ export class Plugins {
     const wasDisabled = this.disabled.includes(id);
     if (wasDisabled === !enabled) return;
     const next = enabled ? this.disabled.filter((one) => one !== id) : [...this.disabled, id];
+    if (!enabled) {
+      if (this.app.installed().includes(id)) await this.app.unuse(id);
+      await writePluginState(this.app.paths.pluginsFile, next);
+      this.disabled = next;
+      this.replaceRow({ id, state: "disabled" });
+      return;
+    }
     await writePluginState(this.app.paths.pluginsFile, next);
     this.disabled = next;
+    await this.enable(id);
+  }
+
+  private async enable(id: string): Promise<void> {
+    const discovered = await discoverPlugins(this.app.paths.pluginsDir);
+    const failure = discovered.failures.find((one) => one.id === id);
+    if (failure !== undefined) {
+      this.fail(id, failure.problem);
+      return;
+    }
+    const candidate = discovered.candidates.find((one) => one.id === id);
+    if (candidate === undefined) {
+      this.fail(id, { key: "manifest-missing" });
+      return;
+    }
+    const missing = candidate.requires.filter((need) => !this.app.installed().includes(need));
+    if (missing.length > 0) {
+      this.fail(id, { key: "requires-missing", needs: missing.join("」「") });
+      return;
+    }
+    const loaded = await loadPlugin(candidate);
+    if (!loaded.ok) {
+      this.fail(id, loaded.problem);
+      return;
+    }
+    try {
+      this.app.install(loaded.plugin);
+    } catch (cause) {
+      this.fail(id, { key: "install-threw", why: describe(cause) });
+      return;
+    }
+    if (!(await this.startUser(id))) return;
+    this.replaceRow({ id, state: "installed" });
+  }
+
+  private async startUser(id: string): Promise<boolean> {
+    try {
+      await this.app.startPlugin(id);
+      return true;
+    } catch (cause) {
+      await this.app.unuse(id).catch(() => undefined);
+      this.fail(id, { key: "start-threw", why: describe(cause) });
+      return false;
+    }
+  }
+
+  private fail(id: string, problem: InstallProblem): void {
+    this.replaceRow({ id, state: "failed", problem });
+    this.logProblem(id, problem);
+  }
+
+  private logProblem(id: string, problem: InstallProblem): void {
+    const english = createTranslator(() => "en", this.app.log);
+    this.app.log.warn(installProblemText(id, problem, english));
+  }
+
+  private replaceRow(next: UserRow): void {
+    const at = this.user.findIndex((row) => row.id === next.id);
+    this.user =
+      at < 0
+        ? [...this.user, next].sort((left, right) => byName(left.id, right.id))
+        : this.user.map((row, index) => (index === at ? next : row));
   }
 
   private wishOf(id: string): boolean {
     return this.broken === undefined && !this.disabled.includes(id);
+  }
+
+  private async scan(): Promise<void> {
+    const reading = await readPluginState(this.app.paths.pluginsFile);
+    if (reading.ok) {
+      this.disabled = reading.disabled;
+      this.broken = undefined;
+    } else {
+      this.broken = reading.problem;
+    }
+
+    const discovered = await discoverPlugins(this.app.paths.pluginsDir);
+    const rows = new Map<string, UserRow>();
+    for (const failure of discovered.failures) {
+      rows.set(failure.id, { id: failure.id, state: "failed", problem: failure.problem });
+    }
+    if (this.broken !== undefined) {
+      for (const candidate of discovered.candidates) {
+        rows.set(candidate.id, { id: candidate.id, state: "failed" });
+      }
+    } else {
+      await this.installAll(discovered.candidates, rows);
+    }
+    this.user = [...rows.values()].sort((left, right) => byName(left.id, right.id));
+
+    const english = createTranslator(() => "en", this.app.log);
+    if (this.broken !== undefined) {
+      this.app.log.error(`No user plugin was installed: ${stateProblemText(this.broken, english)}`);
+    }
+    for (const row of this.user) {
+      if (row.problem === undefined) continue;
+      this.app.log.warn(installProblemText(row.id, row.problem, english));
+    }
   }
 
   private async installAll(

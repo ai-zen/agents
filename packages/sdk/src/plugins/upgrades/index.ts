@@ -28,4 +28,12 @@ export class UpgradesPlugin implements Plugin {
 
     app.routes.push(upgradesRoutes);
   }
+
+  start(app: App): void {
+    app.upgrades?.start();
+  }
+
+  uninstall(app: App): void {
+    app.upgrades?.close();
+  }
 }

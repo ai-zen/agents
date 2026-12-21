@@ -28,4 +28,8 @@ export const pluginsRoutes = {
       await ctx.app.plugins.setEnabled(input.id, input.enabled);
       return ctx.app.plugins.listing();
     }),
+  "plugins.reload": hostProcedure
+    .input(z.void())
+    .output(pluginsResult)
+    .mutation(({ ctx }) => ctx.app.plugins.reload()),
 } as const satisfies HostRoutes;

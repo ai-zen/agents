@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Blobs } from "./Store.js";
+import type { Blobs } from "../../store/Store.js";
 
 export class FileBlobs implements Blobs {
   constructor(private readonly dir: string) {}

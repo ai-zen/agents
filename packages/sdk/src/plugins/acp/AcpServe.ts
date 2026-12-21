@@ -135,6 +135,10 @@ export class AcpPlugin implements Plugin {
   install(app: App): void {
     app.acp = new AcpServe(app);
   }
+
+  async uninstall(app: App): Promise<void> {
+    await app.acp?.close();
+  }
 }
 
 async function* framesOf(remote: Remote): AsyncIterable<{ frame: string }> {

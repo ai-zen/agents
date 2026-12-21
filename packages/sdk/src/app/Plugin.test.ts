@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { stat } from "node:fs/promises";
+
 import { z } from "zod";
 
 import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
+import { RegistrationScope } from "./scope.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { connectHost, hostTransportOf } from "../server-client/hostClient.js";
 import { hostApiOf } from "../server-client/hostApi.js";
@@ -72,6 +75,8 @@ describe("插件那条口", () => {
     expect(bed.app.installed()).toEqual([]);
     expect(bed.app.serviceNames).toEqual([]);
     expect(bed.app.handoff).toBeUndefined();
+    expect(() => bed.app.store).toThrow("没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin");
+    expect(() => bed.app.blobs).toThrow("没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin");
 
     bed.app.use(probeBase);
     expect(bed.app.installed()).toEqual([]);
@@ -79,6 +84,8 @@ describe("插件那条口", () => {
 
     await bed.app.start();
     expect(bed.app.installed()).toEqual([
+      "memory-store",
+      "memory-blobs",
       "builtin-tools",
       "user-tools",
       "skills",
@@ -161,6 +168,172 @@ describe("插件那条口", () => {
     expect(bed.app.pipelines.of("innerLoopStart")).toEqual([]);
     expect(bed.app.installed()).not.toContain("bad");
     expect(bed.app.installed()).not.toContain("after-bad");
+  }, 30_000);
+
+  it("RegistrationScope.rollback 按登记逆序跑 undo", () => {
+    const scope = new RegistrationScope();
+    const order: number[] = [];
+    scope.record(() => order.push(1));
+    scope.record(() => order.push(2));
+    scope.record(() => order.push(3));
+    scope.rollback();
+    expect(order).toEqual([3, 2, 1]);
+  });
+
+  it("unuse：没装过就报；被依赖的拒；uninstall 先于 undo，登记物一起撤", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    const trail: string[] = [];
+    const base: Plugin = {
+      id: "base",
+      install(app: ProbeFields) {
+        app.probeBase = { ping: () => "base" };
+        app.routes.push(probeRoutes);
+        app.settings.register({ key: "baseKey", type: "boolean", default: false, label: "base" });
+        app.pipeline("innerLoopStart", async (_input, next) => await next());
+        app.sources.register({
+          id: "base-source",
+          discover: async () => undefined,
+          candidates: () => [],
+          instantiate: () => [],
+        });
+        app.rows.claim("session", { key: "baseCell", fold: () => ({}) });
+      },
+      uninstall(app: ProbeFields) {
+        trail.push(`uninstall:${app.probeBase?.ping()}`);
+      },
+    };
+    const dependent: Plugin = {
+      id: "dependent",
+      requires: ["base"],
+      install: () => undefined,
+    };
+    bed.app.use(base);
+    bed.app.use(dependent);
+    await bed.app.start();
+
+    await expect(bed.app.unuse("ghost")).rejects.toThrow("没有装过插件「ghost」");
+    await expect(bed.app.unuse("base")).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "plugin-in-use",
+      message: "不能卸载插件「base」：「dependent」依赖它",
+    });
+    expect((bed.app as ProbeFields).probeBase?.ping()).toBe("base");
+
+    await bed.app.unuse("dependent");
+    expect(bed.app.installed()).not.toContain("dependent");
+    expect(bed.app.installed()).toContain("base");
+
+    await bed.app.unuse("base");
+    expect(trail).toEqual(["uninstall:base"]);
+    expect((bed.app as ProbeFields).probeBase).toBeUndefined();
+    expect(bed.app.routes.flatMap((table) => Object.keys(table))).not.toContain("probe.ping");
+    expect(bed.app.settings.rows().some((row) => row.key === "baseKey")).toBe(false);
+    expect(bed.app.pipelines.of("innerLoopStart")).toEqual([]);
+    expect(bed.app.sources.list().some((one) => one.id === "base-source")).toBe(false);
+    expect(bed.app.rows.claims("session").map((one) => one.key)).not.toContain("baseCell");
+    expect(bed.app.installed()).not.toContain("base");
+  }, 30_000);
+
+  it("uninstall 抛错：中止卸载并抛出来，插件与登记物原样留着", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    const stubborn: Plugin = {
+      id: "stubborn",
+      install(app: ProbeFields) {
+        app.probe = { ping: () => "still here" };
+        app.routes.push(probeRoutes);
+      },
+      uninstall() {
+        throw new Error("还不想走");
+      },
+    };
+    bed.app.use(stubborn);
+    await bed.app.start();
+
+    await expect(bed.app.unuse("stubborn")).rejects.toMatchObject({
+      category: "internal",
+      code: "plugin-uninstall-failed",
+      message: "插件「stubborn」的 uninstall 抛错：还不想走",
+    });
+    expect((bed.app as ProbeFields).probe?.ping()).toBe("still here");
+    expect(bed.app.routes.flatMap((table) => Object.keys(table))).toContain("probe.ping");
+    expect(bed.app.installed()).toContain("stubborn");
+  }, 30_000);
+
+  it("use 了还没 start：unuse 只从登记表删，start() 不会装它", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    bed.app.use(probeBase);
+    await bed.app.unuse("probe-base");
+    await bed.app.start();
+    expect((bed.app as ProbeFields).probeBase).toBeUndefined();
+    expect(bed.app.installed()).not.toContain("probe-base");
+  }, 30_000);
+
+  it("unuseAll：依赖方先卸、被依赖的后卸（即使登记顺序相反）", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    const order: string[] = [];
+    const hook = (id: string): Plugin => ({
+      id,
+      install: () => undefined,
+      uninstall: () => {
+        order.push(id);
+      },
+    });
+    const base = hook("base");
+    const dependent: Plugin = { ...hook("dependent"), requires: ["base"] };
+    bed.app.use(dependent);
+    bed.app.use(base);
+    await bed.app.start();
+
+    await bed.app.unuseAll(["base", "dependent"]);
+    expect(order).toEqual(["dependent", "base"]);
+    expect(bed.app.installed()).not.toContain("dependent");
+    expect(bed.app.installed()).not.toContain("base");
+  }, 30_000);
+
+  it("stop()：按安装逆序调 uninstall；一颗抛错不挡其余与解锁；unuse 过的不再调", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    const calls: string[] = [];
+    const un: Plugin = {
+      id: "un",
+      install: () => undefined,
+      uninstall: () => {
+        calls.push("un");
+      },
+    };
+    const throwing: Plugin = {
+      id: "throwing",
+      install: () => undefined,
+      uninstall: () => {
+        calls.push("throwing");
+        throw new Error("收尾炸了");
+      },
+    };
+    const afterThrow: Plugin = {
+      id: "after-throw",
+      requires: ["throwing"],
+      install: () => undefined,
+      uninstall: () => {
+        calls.push("after-throw");
+      },
+    };
+    bed.app.use(un);
+    bed.app.use(throwing);
+    bed.app.use(afterThrow);
+    await bed.app.start();
+    await bed.app.unuse("un");
+    calls.length = 0;
+
+    await bed.app.stop();
+    expect(calls).toEqual(["after-throw", "throwing"]);
+    await expect(stat(bed.paths.appLockFile)).rejects.toThrow();
+
+    await bed.app.stop();
+    expect(calls).toEqual(["after-throw", "throwing"]);
   }, 30_000);
 
   it("服务字段 / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {

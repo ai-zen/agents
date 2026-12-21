@@ -70,13 +70,14 @@ export class Config {
 
     private readonly log: Log,
 
-    private readonly store: Store,
+    private readonly storeOf: () => Store,
   ) {}
 
   async reload(): Promise<void> {
-    const modelRows = mergedModels(this.store, this.seed);
-    const endpointRows = mergedEndpoints(this.store, this.seed);
-    const imageModelRows = mergedImageModels(this.store, this.seed);
+    const store = this.storeOf();
+    const modelRows = mergedModels(store, this.seed);
+    const endpointRows = mergedEndpoints(store, this.seed);
+    const imageModelRows = mergedImageModels(store, this.seed);
 
     const models = new Map<string, ConfigModel>();
     for (const item of modelRows) {

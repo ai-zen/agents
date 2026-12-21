@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { MemoryStore } from "./MemoryStore.js";
-import { SqliteStore } from "./SqliteStore.js";
+import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
+import { SqliteStore } from "../plugins/sqlite-store/SqliteStore.js";
 import type { Store } from "./Store.js";
 
 const IMPLEMENTATIONS: readonly { readonly name: string; readonly open: () => Store }[] = [
@@ -32,7 +32,12 @@ describe.each(IMPLEMENTATIONS)("三组实体（$name）", ({ open }) => {
       description: "用户写的说明",
       primary: true,
     });
-    store.imageModels.put({ id: "img1", endpointId: "ep", modelName: "img1", defaultQuality: "hd" });
+    store.imageModels.put({
+      id: "img1",
+      endpointId: "ep",
+      modelName: "img1",
+      defaultQuality: "hd",
+    });
 
     expect(store.models.get("m1")).toMatchObject({ description: "用户写的说明", primary: true });
     expect(store.imageModels.get("img1")).toMatchObject({ defaultQuality: "hd" });

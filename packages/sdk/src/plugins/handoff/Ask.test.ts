@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pathsUnder, tempDir, testSeed, until, writeSettings } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { GuardPlugin } from "../guard/index.js";
 import { McpPlugin } from "../mcp/index.js";
@@ -17,6 +17,8 @@ import { UserToolsPlugin } from "../user-tools/index.js";
 import { hasDeclinedHandoff } from "./Ask.js";
 import { autoHandoffHooks } from "./Auto.js";
 import { HandoffPlugin } from "./index.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const USED = 500_000;
 
@@ -57,12 +59,12 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "test-model" }));
 
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     log: { warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   for (const plugin of [
     new BuiltinToolsPlugin(),
     new UserToolsPlugin(),

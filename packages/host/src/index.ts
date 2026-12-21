@@ -3,16 +3,16 @@ import {
   App,
   AsyncTasksPlugin,
   AutoRefreshPlugin,
+  FileBlobsPlugin,
   BuiltinToolsPlugin,
   CrashPlugin,
-  FileBlobs,
   GuardPlugin,
   HandoffPlugin,
   McpPlugin,
   PeerSessionsPlugin,
   ScanGuardPlugin,
   SkillsPlugin,
-  SqliteStore,
+  SqliteStorePlugin,
   TrpcPlugin,
   UnknownToolHintPlugin,
   UpgradesPlugin,
@@ -21,6 +21,8 @@ import {
 import { runHostCli } from "./cli.js";
 
 const PRODUCT_PLUGINS = [
+  new SqliteStorePlugin(),
+  new FileBlobsPlugin(),
   new BuiltinToolsPlugin(),
 
   new AsyncTasksPlugin(),
@@ -40,14 +42,7 @@ const PRODUCT_PLUGINS = [
 
 process.exitCode = await runHostCli(process.argv.slice(2), {
   assemble: ({ paths, versions, launcher, host, port, relay, requestExit, requestShutdown }) => {
-    const store = new SqliteStore(paths.databaseFile);
-    const app = new App({
-      store,
-      blobs: new FileBlobs(paths.blobDir),
-      paths,
-      versions,
-      launcher,
-    });
+    const app = new App({ paths, versions, launcher });
 
     for (const plugin of PRODUCT_PLUGINS) app.use(plugin);
 
@@ -55,6 +50,6 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
 
     app.use(new TrpcPlugin({ host, port, relay, requestShutdown }));
     app.use(new UpgradesPlugin({ requestExit }));
-    return { app, closeStore: () => store.close() };
+    return { app };
   },
 });

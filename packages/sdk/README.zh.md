@@ -24,9 +24,9 @@ import { join } from "node:path";
 import {
   App,
   BuiltinToolsPlugin,
-  FileBlobs,
+  FileBlobsPlugin,
   SkillsPlugin,
-  SqliteStore,
+  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
 } from "@ai-zen/agents-sdk";
@@ -34,13 +34,10 @@ import { connectHostApi } from "@ai-zen/agents-sdk/server-client";
 
 const dataRoot = await mkdtemp(join(tmpdir(), "agents-demo-"));
 const paths = pathsFor(dataRoot);
-const store = new SqliteStore(paths.databaseFile);
-const app = new App({
-  store,
-  blobs: new FileBlobs(paths.blobDir),
-  paths,
-});
+const app = new App({ paths });
 
+app.use(new SqliteStorePlugin());
+app.use(new FileBlobsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
@@ -55,17 +52,16 @@ console.log((await client.api["plugins.list"].query()).plugins.map((one) => one.
 
 await client.close();
 await app.stop();
-store.close();
 await rm(dataRoot, { recursive: true, force: true });
 ```
 
 ```console
 $ node demo.mjs
 true
-[ 'builtin-tools', 'skills' ]
+[ 'sqlite-store', 'file-blobs', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
-`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStore` 与 `FileBlobs` 提供存储；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps` 建出各域服务，`app.use` 登记插件，`app.start()` 安装已登记的插件，并写入出厂默认、读取设置与定义、启动内置服务。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
+`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`）；`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 依据 `AppDeps`（只有路径与选项，不含存储）建出各域服务，`app.use` 登记插件，`app.start()` 安装已登记的插件、写入出厂默认、读取设置与定义，并跑各插件自己的 `start(app)` 钩子。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。客户端随后凭令牌连上，调用带类型的路由。
 
 ## 里面有什么
 
@@ -86,6 +82,10 @@ true
 
 | 导出              | 加什么                                                                           |
 | ----------------- | -------------------------------------------------------------------------------- |
+| `SqliteStorePlugin` | `app.store`：建在 `paths.databaseFile` 上的 SQLite 存储，`uninstall` 时关掉              |
+| `MemoryStorePlugin` | `app.store`：内存存储（测试用）                                                     |
+| `FileBlobsPlugin` | `app.blobs`：`paths.blobDir` 下的块文件                                              |
+| `MemoryBlobsPlugin` | `app.blobs`：内存块存储（测试用）                                                   |
 | `BuiltinToolsPlugin` | 文件、编辑、exec、spawn 与图片工具                                               |
 | `SkillsPlugin`    | 在技能目录上提供 `load_skill`                                                    |
 | `McpPlugin`       | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
@@ -104,7 +104,9 @@ true
 
 ## 扩展
 
-插件是 `{ id, requires?, install(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序安装已登记的插件（依赖先装，其余保持登记顺序），之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install` 抛错时，那颗插件登记过的东西会一起撤回。
+插件是 `{ id, requires?, install(app), start?(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序安装已登记的插件（依赖先装，其余保持登记顺序），再按安装顺序跑每颗的 `start(app)`，之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install` 抛错时，那颗插件登记过的东西会一起撤回。
+
+插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。`app.startPlugin(id)` 跑已装插件的那颗 `start(app)`——`app.start()` 末尾按安装序逐颗调，运行期启用或重载盘上插件也调（`start` 抛错就把那颗卸回去、行记 `failed`）。内置插件就在这些钩子里起停自己的服务——`SqliteStorePlugin` 负责关存储，`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` / `AcpPlugin` 各自启动与关闭自己的服务。
 
 ```ts
 import { z } from "zod";
@@ -154,7 +156,7 @@ export const greeting: Plugin = {
 { "entry": "index.mjs", "requires": [] }
 ```
 
-入口默认导出 `install(app)`，或导出带 `install` 方法的对象。`app.start()` 会发现并安装它们；运行期通过 `plugins.list` 与 `plugins.setEnabled` 管理。
+入口默认导出 `install(app)`，或导出带 `install`（以及可选 `start` / `uninstall`）方法的对象。`app.start()` 会发现并安装它们；运行期通过 `plugins.list`、`plugins.setEnabled` 与 `plugins.reload` 管理——启用、停用、重载立刻在当前 App 上生效（停用即卸载，启用从盘上加载、安装并启动，重载重读文件、重装并启动；因被依赖或入口坏掉没卸成/没装上的那颗会记在 listing 的 `state` / `reason` 里）。
 
 ## 接线
 

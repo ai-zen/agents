@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type Paths } from "../../app/App.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const roots: string[] = [];
 
@@ -27,12 +29,13 @@ async function bench(): Promise<Bench> {
   const paths = pathsUnder(root);
   const warnings: string[] = [];
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
     seed: testSeed(),
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  await app.start();
   return { app, paths, warnings };
 }
 

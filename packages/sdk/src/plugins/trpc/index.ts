@@ -17,4 +17,12 @@ export class TrpcPlugin implements Plugin {
   install(app: App): void {
     app.trpc = new TrpcServe(app, this.options);
   }
+
+  async start(app: App): Promise<void> {
+    await app.trpc?.start();
+  }
+
+  async uninstall(app: App): Promise<void> {
+    await app.trpc?.close();
+  }
 }

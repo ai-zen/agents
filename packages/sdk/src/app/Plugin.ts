@@ -5,4 +5,6 @@ export interface Plugin {
 
   readonly requires?: readonly string[];
   install(app: App): void;
+  start?(app: App): void | Promise<void>;
+  uninstall?(app: App): void | Promise<void>;
 }

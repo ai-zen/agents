@@ -81,6 +81,10 @@ export { Credentials } from "./modules/credential/Credentials.js";
 
 export { ensureLocalToken, localToken } from "./modules/credential/local.js";
 export type { CredentialRow } from "./modules/credential/records.js";
+export { SqliteStore, SqliteStorePlugin } from "./plugins/sqlite-store/index.js";
+export { MemoryStore, MemoryStorePlugin } from "./plugins/memory-store/index.js";
+export { FileBlobs, FileBlobsPlugin } from "./plugins/file-blobs/index.js";
+export { MemoryBlobs, MemoryBlobsPlugin } from "./plugins/memory-blobs/index.js";
 export { BuiltinToolsPlugin } from "./plugins/builtin-tools/index.js";
 export { AsyncTasksPlugin } from "./plugins/async-tasks/index.js";
 export { AsyncTasks } from "./plugins/async-tasks/AsyncTasks.js";
@@ -219,8 +223,6 @@ export type { RowChange } from "./modules/session/Sessions.js";
 export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./modules/session/tools.js";
 export type { SessionTools } from "./modules/session/tools.js";
 
-export { MemoryBlobs } from "./store/MemoryBlobs.js";
-export { FileBlobs } from "./store/FileBlobs.js";
 export { HostError, internalError } from "./app/errors.js";
 export type { HostErrorCategory } from "./app/errors.js";
 
@@ -238,8 +240,6 @@ export {
   clientErrorOf,
   isClientError,
 } from "./server-client/errors.js";
-export { MemoryStore } from "./store/MemoryStore.js";
-export { SqliteStore } from "./store/SqliteStore.js";
 
 export { databaseArchivedNotice } from "./store/archived.js";
 export type { ArchivedDatabase } from "./store/archived.js";

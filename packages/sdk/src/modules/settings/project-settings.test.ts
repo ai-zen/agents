@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App, type Paths } from "../../app/App.js";
 import { DEFINITION_RELOADED_NOTICE_CODE } from "../definition/reload.js";
 import { BuiltinToolsPlugin } from "../../plugins/builtin-tools/index.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, toolContext } from "../../../test/bed.js";
 import { projectSettingsFile } from "./file.js";
 import type { SettingRowWithLayer } from "./Settings.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -41,12 +43,12 @@ async function bench(userText = ""): Promise<Bench> {
   const warnings: string[] = [];
   const errors: string[] = [];
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => errors.push(line) },
     seed: testSeed(),
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   app.use(new BuiltinToolsPlugin());
   await app.start();
   opened.push({ root, app });

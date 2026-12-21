@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import type { Fetch } from "../../app/ports.js";
 import { GenerateImageTool } from "../../plugins/builtin-tools/GenerateImageTool.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import {
   pathsUnder,
   tempDir,
@@ -17,6 +17,8 @@ import {
   until,
   seedCatalog,
 } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
@@ -156,8 +158,6 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
 
   const warns: string[] = [];
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     fetch,
@@ -166,7 +166,10 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
       error: (line) => warns.push(line),
     },
   });
-  seedCatalog(app, CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd, sent, warns };

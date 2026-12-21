@@ -4,22 +4,22 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { stderrLog, type Log } from "../app/ports.js";
-import { DATA_GENERATION } from "../app/generation.js";
-import { assetRowSchema } from "../modules/asset/records.js";
-import { credentialRowSchema, type CredentialRow } from "../modules/credential/records.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "../modules/models/records.js";
-import { noticeRowSchema, type NoticeRow } from "../modules/notice/records.js";
+import { stderrLog, type Log } from "../../app/ports.js";
+import { DATA_GENERATION } from "../../app/generation.js";
+import { assetRowSchema } from "../../modules/asset/records.js";
+import { credentialRowSchema, type CredentialRow } from "../../modules/credential/records.js";
+import type { EndpointRow, ImageModelRow, ModelRow } from "../../modules/models/records.js";
+import { noticeRowSchema, type NoticeRow } from "../../modules/notice/records.js";
 import {
   SNIPPET_LEAD,
   SNIPPET_LENGTH,
   TRIGRAM_MIN_LENGTH,
   searchTextOf,
-} from "../modules/search/text.js";
-import { sessionRowSchema, type SessionRow } from "../modules/session/records.js";
-import { sessionToolsSchema } from "../modules/session/tools.js";
-import { workspaceRowSchema, type WorkspaceRow } from "../modules/workspace/records.js";
-import type { ArchivedDatabase } from "./archived.js";
+} from "../../modules/search/text.js";
+import { sessionRowSchema, type SessionRow } from "../../modules/session/records.js";
+import { sessionToolsSchema } from "../../modules/session/tools.js";
+import { workspaceRowSchema, type WorkspaceRow } from "../../modules/workspace/records.js";
+import type { ArchivedDatabase } from "../../store/archived.js";
 import type {
   AssetsStore,
   CredentialsStore,
@@ -36,7 +36,7 @@ import type {
   SessionToolsStore,
   Store,
   WorkspacesStore,
-} from "./Store.js";
+} from "../../store/Store.js";
 
 const IN_MEMORY = ":memory:";
 

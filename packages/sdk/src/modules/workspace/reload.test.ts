@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const opened: { root: string }[] = [];
 
@@ -24,11 +26,12 @@ async function bed(names: readonly string[]): Promise<{ app: App; projects: Proj
   const root = await mkdtemp(join(tmpdir(), "agents-reload-"));
   opened.push({ root });
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths: pathsUnder(root),
     seed: testSeed(),
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  await app.start();
   const projects: Project[] = [];
   for (const name of names) {
     const cwd = join(root, name);

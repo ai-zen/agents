@@ -32,4 +32,12 @@ export class McpPlugin implements Plugin {
       void service.refresh(cwd);
     });
   }
+
+  async start(app: App): Promise<void> {
+    await app.mcp?.start();
+  }
+
+  async uninstall(app: App): Promise<void> {
+    await app.mcp?.close();
+  }
 }

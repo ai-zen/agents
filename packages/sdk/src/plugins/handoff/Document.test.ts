@@ -17,8 +17,10 @@ import { App } from "../../app/App.js";
 import type { AppDeps, Paths } from "../../app/App.js";
 import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { HANDOFF_DOCUMENT_NOTICE_CODE } from "./Document.js";
 import { HandoffPlugin } from "./index.js";
@@ -141,15 +143,16 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "handoff-model" }));
 
   const deps: AppDeps = {
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
     log: { warn: () => undefined, error: () => undefined },
   };
   const app = new App(deps);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   for (const plugin of [new BuiltinToolsPlugin(), new HandoffPlugin()]) app.use(plugin);
-  seedCatalog(app, CATALOG);
+  seedCatalog(store, CATALOG);
   await app.start();
 
   const workspace = app.workspaces.ensure(cwd);

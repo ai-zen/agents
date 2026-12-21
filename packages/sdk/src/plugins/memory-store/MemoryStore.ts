@@ -1,16 +1,16 @@
-import type { AssetRow } from "../modules/asset/records.js";
-import type { CredentialRow } from "../modules/credential/records.js";
-import type { NoticeRow } from "../modules/notice/records.js";
+import type { AssetRow } from "../../modules/asset/records.js";
+import type { CredentialRow } from "../../modules/credential/records.js";
+import type { NoticeRow } from "../../modules/notice/records.js";
 import {
   messageTextMatches,
   searchTextOf,
   sessionNameMatches,
   snippetOf,
-} from "../modules/search/text.js";
-import type { SearchHit } from "../modules/search/records.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "../modules/models/records.js";
-import type { SessionRow } from "../modules/session/records.js";
-import type { SessionTools } from "../modules/session/tools.js";
+} from "../../modules/search/text.js";
+import type { SearchHit } from "../../modules/search/records.js";
+import type { EndpointRow, ImageModelRow, ModelRow } from "../../modules/models/records.js";
+import type { SessionRow } from "../../modules/session/records.js";
+import type { SessionTools } from "../../modules/session/tools.js";
 import type {
   AssetsStore,
   CredentialsStore,
@@ -27,8 +27,8 @@ import type {
   SessionsStore,
   Store,
   WorkspacesStore,
-} from "./Store.js";
-import type { WorkspaceRow } from "../modules/workspace/records.js";
+} from "../../store/Store.js";
+import type { WorkspaceRow } from "../../modules/workspace/records.js";
 
 interface MessageSlot {
   sessionId: string;

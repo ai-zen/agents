@@ -6,14 +6,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Session } from "../../modules/session/Session.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, seedCatalog, writeSettings } from "../../../test/bed.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { McpPlugin } from "../mcp/index.js";
 import { SkillsPlugin } from "../skills/index.js";
 import { UserToolsPlugin } from "../user-tools/index.js";
 import { AutoRefreshPlugin } from "./index.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -75,13 +77,14 @@ async function testbed(cell?: unknown): Promise<Testbed> {
 
   await writeSettings(paths, settingsText);
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
 
     seed: testSeed(),
   });
-  seedCatalog(app, document);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, document);
 
   for (const plugin of [
     new BuiltinToolsPlugin(),

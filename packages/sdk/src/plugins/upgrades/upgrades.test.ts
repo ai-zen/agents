@@ -9,12 +9,14 @@ import { App } from "../../app/App.js";
 import { pathsFor } from "../../app/paths.js";
 import type { Paths } from "../../app/App.js";
 import { readVersionPin, writeVersionPin } from "./versionPin.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
 import { Upgrades } from "./Upgrades.js";
 import { UpgradesPlugin } from "./index.js";
 import { upgradesRoutes } from "../trpc/routes/upgrades.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const RUNNING = "2.0.0-alpha.11";
 
@@ -39,13 +41,13 @@ async function testbed(available = true): Promise<Testbed> {
   const root = await mkdtemp(join(tmpdir(), "agents-upgrades-"));
   const paths: Paths = { ...pathsFor(root), homeDir: join(root, "home") };
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
 
     seed: testSeed(),
     versions: { host: RUNNING, sdk: "test", core: "test" },
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   const exits: number[] = [];
   app.use(new UpgradesPlugin({ requestExit: (code) => exits.push(code) }));
   opened.push({ root, app });

@@ -10,13 +10,15 @@ import { pathsFor } from "../app/paths.js";
 import { sessionWatchFrameSchema } from "../modules/session/watch.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
-import { MemoryBlobs } from "../store/MemoryBlobs.js";
-import { MemoryStore } from "../store/MemoryStore.js";
+import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { HostError } from "../app/errors.js";
 import type { ConnectedHostApi } from "./connectHostApi.js";
 import { connectHostApi } from "./connectHostApi.js";
 import { isClientError } from "./errors.js";
 import type { HostClientOptions } from "./hostClient.js";
+import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
 
 const sound = {
   answer: (): unknown => ({ report: [] }),
@@ -56,12 +58,12 @@ afterEach(async () => {
 async function startHost(): Promise<{ app: App; url: string; dir: string; token: string }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-connect-host-"));
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths: pathsFor(dir),
     versions: { host: "0.0.0-test", sdk: "test", core: "test" },
     log: { warn: () => undefined, error: () => undefined },
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   app.routes.push(probe);
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();

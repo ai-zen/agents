@@ -7,8 +7,8 @@ import type { AgentNS, ChatRequest } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { messageContentSchema } from "../session/updates.js";
 import type { EndpointModel } from "../models/EndpointModel.js";
@@ -21,6 +21,8 @@ import {
   seedCatalog,
   writeSettings,
 } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -46,12 +48,13 @@ async function testbed(): Promise<{ app: App; cwd: string }> {
   const paths = pathsUnder(root);
   await writeSettings(paths, JSON.stringify({ defaultModel: "m", defaultAgent: "default" }));
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     seed: testSeed(),
   });
-  seedCatalog(app, CONFIG);
+  const store = new MemoryStore();
+  app.use(new MemoryStorePlugin(store));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  seedCatalog(store, CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd };

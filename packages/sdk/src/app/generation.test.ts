@@ -9,9 +9,11 @@ import { pathsFor } from "./paths.js";
 import type { Paths } from "./App.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import { McpPlugin } from "../plugins/mcp/index.js";
-import { MemoryBlobs } from "../store/MemoryBlobs.js";
-import { MemoryStore } from "../store/MemoryStore.js";
+import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { App } from "./App.js";
+import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
 
 async function dataRoot(prefix: string): Promise<{ root: string; paths: Paths }> {
   const root = await mkdtemp(join(tmpdir(), prefix));
@@ -19,13 +21,14 @@ async function dataRoot(prefix: string): Promise<{ root: string; paths: Paths }>
 }
 
 function appAt(paths: Paths, warnings: string[] = []): App {
-  return new App({
+  const app = new App({
     seed: testSeed(),
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
     paths,
     log: { warn: (line) => warnings.push(line), error: (line) => warnings.push(line) },
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  return app;
 }
 
 describe("内容里的代：内部 JSON 的 version 那一格", () => {

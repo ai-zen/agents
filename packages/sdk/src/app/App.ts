@@ -9,6 +9,8 @@ import { registerCoreSettings } from "../modules/settings/core.js";
 import { settingsFileAt } from "../modules/settings/file.js";
 import { Settings } from "../modules/settings/Settings.js";
 import { Definitions } from "../modules/definition/Definitions.js";
+import { describe } from "./document.js";
+import { HostError } from "./errors.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
 import { Forms } from "../modules/form/registry.js";
 import { Translations } from "../modules/translator/Translations.js";
@@ -49,6 +51,11 @@ import {
 } from "./ports.js";
 
 const SERVICE_NAMES = ["handoff", "guard", "mcp", "upgrades", "acp", "trpc", "tasks"] as const;
+
+interface InstalledPlugin {
+  readonly plugin: Plugin;
+  readonly undo: Undo;
+}
 
 export interface Paths {
   readonly dataRoot: string;
@@ -92,9 +99,6 @@ export interface Versions {
 }
 
 export interface AppDeps {
-  readonly store: Store;
-  readonly blobs: Blobs;
-
   readonly paths: Paths;
 
   readonly seed?: FactoryDocuments;
@@ -113,8 +117,10 @@ export interface AppDeps {
 }
 
 export class App {
-  readonly store: Store;
-  readonly blobs: Blobs;
+  private storeService: Store | undefined;
+
+  private blobsService: Blobs | undefined;
+
   readonly paths: Paths;
 
   readonly clock: Clock;
@@ -184,7 +190,7 @@ export class App {
 
   private readonly registeredPlugins = new Map<string, Plugin>();
 
-  private readonly installedPlugins = new Map<string, Plugin>();
+  private readonly installedPlugins = new Map<string, InstalledPlugin>();
 
   private started = false;
 
@@ -196,8 +202,6 @@ export class App {
 
   constructor(deps: AppDeps) {
     this.seed = deps.seed ?? factoryDocuments();
-    this.store = deps.store;
-    this.blobs = deps.blobs;
     this.paths = deps.paths;
     this.clock = deps.clock ?? systemClock;
     this.ids = deps.ids ?? coreIds;
@@ -222,7 +226,7 @@ export class App {
     );
     registerCoreSettings(this.settings, this.seed.config);
 
-    this.config = new Config(this.seed.config, this.log, this.store);
+    this.config = new Config(this.seed.config, this.log, () => this.store);
 
     this.translator = new Translations(this);
 
@@ -245,6 +249,26 @@ export class App {
     this.models = new Models(this);
 
     this.plugins = new Plugins(this);
+  }
+
+  get store(): Store {
+    if (this.storeService === undefined)
+      throw new Error("没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin");
+    return this.storeService;
+  }
+
+  set store(store: Store | undefined) {
+    this.storeService = store;
+  }
+
+  get blobs(): Blobs {
+    if (this.blobsService === undefined)
+      throw new Error("没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin");
+    return this.blobsService;
+  }
+
+  set blobs(blobs: Blobs | undefined) {
+    this.blobsService = blobs;
   }
 
   use(plugin: Plugin): void {
@@ -282,11 +306,67 @@ export class App {
     } finally {
       this.scope = undefined;
     }
-    this.installedPlugins.set(plugin.id, plugin);
+    const changed = [...new Set([...Object.keys(before), ...Object.keys(fields)])].filter(
+      (key) => !(key in before) || !(key in fields) || before[key] !== fields[key],
+    );
+    this.installedPlugins.set(plugin.id, {
+      plugin,
+      undo: () => {
+        scope.rollback();
+        for (const key of changed) {
+          if (key in before) fields[key] = before[key];
+          else delete fields[key];
+        }
+      },
+    });
   }
 
   installed(): string[] {
     return [...this.installedPlugins.keys()];
+  }
+
+  async unuse(id: string): Promise<void> {
+    const one = this.installedPlugins.get(id);
+    if (one === undefined) {
+      if (this.registeredPlugins.delete(id)) return;
+      throw new Error(`没有装过插件「${id}」`);
+    }
+    const dependents = [...this.installedPlugins.values()]
+      .filter((other) => other.plugin.requires?.includes(id) === true)
+      .map((other) => `「${other.plugin.id}」`);
+    if (dependents.length > 0) {
+      throw new HostError(
+        "invalid-params",
+        "plugin-in-use",
+        `不能卸载插件「${id}」：${dependents.join("、")}依赖它`,
+      );
+    }
+    try {
+      await one.plugin.uninstall?.(this);
+    } catch (cause) {
+      throw new HostError(
+        "internal",
+        "plugin-uninstall-failed",
+        `插件「${id}」的 uninstall 抛错：${describe(cause)}`,
+        { entity: "plugin", pluginId: id },
+      );
+    }
+    one.undo();
+    this.installedPlugins.delete(id);
+    this.registeredPlugins.delete(id);
+  }
+
+  async unuseAll(ids: readonly string[]): Promise<void> {
+    const wanted = new Set(ids);
+    for (const id of [...this.installedPlugins.keys()].reverse()) {
+      if (wanted.has(id)) await this.unuse(id);
+    }
+  }
+
+  async startPlugin(id: string): Promise<void> {
+    const one = this.installedPlugins.get(id);
+    if (one === undefined) throw new Error(`没有装过插件「${id}」`);
+    await one.plugin.start?.(this);
   }
 
   private pluginOrder(): Plugin[] {
@@ -325,7 +405,9 @@ export class App {
 
   async start(): Promise<void> {
     this.started = true;
-    for (const plugin of this.pluginOrder()) this.install(plugin);
+    for (const plugin of this.pluginOrder()) {
+      if (!this.installedPlugins.has(plugin.id)) this.install(plugin);
+    }
     this.appLock ??= takeAppLock(this.paths, this.log);
     const archivedDatabase = this.store.archivedDatabase;
     if (archivedDatabase !== undefined) {
@@ -345,9 +427,7 @@ export class App {
     await this.config.reload();
     await this.definitions.load();
 
-    await this.mcp?.start();
-    await this.trpc?.start();
-    this.upgrades?.start();
+    for (const id of [...this.installedPlugins.keys()]) await this.startPlugin(id);
   }
 
   async stop(): Promise<void> {
@@ -359,13 +439,20 @@ export class App {
     return stopping;
   }
 
+  private async closePlugins(): Promise<void> {
+    for (const [id, one] of [...this.installedPlugins].reverse()) {
+      try {
+        await one.plugin.uninstall?.(this);
+      } catch (cause) {
+        this.log.error(`Plugin "${id}" failed to uninstall: ${describe(cause)}`);
+      }
+    }
+  }
+
   private async settle(): Promise<void> {
     try {
       await this.sessions.closeAll();
-      this.upgrades?.close();
-      await this.trpc?.close();
-      await this.acp?.close();
-      await this.mcp?.close();
+      await this.closePlugins();
     } finally {
       this.appLock?.release();
       this.appLock = undefined;

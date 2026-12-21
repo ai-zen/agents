@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App.js";
 import type { Permissions } from "../definition/Permissions.js";
 import { SkillsPlugin } from "../../plugins/skills/index.js";
-import { MemoryBlobs } from "../../store/MemoryBlobs.js";
-import { MemoryStore } from "../../store/MemoryStore.js";
+import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
+import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
 
 const opened: { root: string }[] = [];
 
@@ -39,13 +41,12 @@ async function bedWithSkill(skillName: string): Promise<{
     lines.push(line);
   };
   const app = new App({
-    store: new MemoryStore(),
-    blobs: new MemoryBlobs(),
-
     log: { warn: push, error: push },
     paths: pathsUnder(root),
     seed: testSeed(),
   });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
   app.use(new SkillsPlugin());
   await app.start();
