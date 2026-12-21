@@ -10,7 +10,7 @@ import { writeCrashDump, type CrashErrorCells } from "./CrashDump.js";
 
 export type { CrashDumpInput, CrashErrorCells } from "./CrashDump.js";
 
-export const CRASH_DUMP_NOTICE_CODE = "crash_dump";
+export const CRASH_DUMP_NOTICE_CODE = "crash-dump";
 
 const CRASH_DIR = join("logs", "crash");
 

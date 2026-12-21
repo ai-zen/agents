@@ -8,7 +8,7 @@ import { DEFAULT_GUARD_LINE } from "./cells.js";
 import { blockedSentence } from "./hardLine.js";
 import type { NoticeRow } from "../../modules/notice/records.js";
 
-export const GUARD_BLOCKED_NOTICE_CODE = "guard_blocked";
+export const GUARD_BLOCKED_NOTICE_CODE = "guard-blocked";
 
 export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "definitions" | "translator">;
 

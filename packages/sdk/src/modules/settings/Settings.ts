@@ -172,7 +172,7 @@ class Layer {
 
   async store(key: string, value: unknown): Promise<void> {
     if (this.trouble !== undefined) {
-      throw new HostError("invalid-params", "config-unreadable", `未写入任何内容：${this.trouble}`);
+      throw new HostError("config-unreadable", `未写入任何内容：${this.trouble}`);
     }
 
     const member = this.tree === undefined ? undefined : memberOf(this.tree, key);
@@ -337,7 +337,6 @@ export class Settings extends SettingsReads {
     if (layer === "workspace") {
       if (workspaceId === undefined) {
         throw new HostError(
-          "invalid-params",
           "input-invalid",
           "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`",
           { entity: "setting", settingKey: key, field: "workspaceId" },
@@ -377,7 +376,6 @@ export class Settings extends SettingsReads {
     if (key === "defaultAgent") {
       if (refs.definitions.list().some((definition) => definition.id === value)) return;
       throw new HostError(
-        "invalid-params",
         "default-agent-missing",
         `数据根上没有助手定义「${value}」（agents/${value}.json）`,
         { entity: "agentDefinition", agentDefinitionId: value },
@@ -386,22 +384,18 @@ export class Settings extends SettingsReads {
 
     if (key === "defaultImageModel") {
       if (hasId(listImageModels(refs), value)) return;
-      throw new HostError(
-        "invalid-params",
-        "default-image-model-missing",
-        `配置中没有 id 为「${value}」的图片模型`,
-        { entity: "imageModel", imageModelId: value },
-      );
+      throw new HostError("default-image-model-missing", `配置中没有 id 为「${value}」的图片模型`, {
+        entity: "imageModel",
+        imageModelId: value,
+      });
     }
 
     if (key === "defaultModel" || key === "defaultMigrationModel" || key === "namingModel") {
       if (hasId(listModels(refs), value)) return;
-      throw new HostError(
-        "invalid-params",
-        "default-model-missing",
-        `配置中没有 id 为「${value}」的模型`,
-        { entity: "model", modelId: value },
-      );
+      throw new HostError("default-model-missing", `配置中没有 id 为「${value}」的模型`, {
+        entity: "model",
+        modelId: value,
+      });
     }
   }
 
@@ -414,7 +408,6 @@ export class Settings extends SettingsReads {
     const cwd = this.cwdOf(workspaceId);
     if (cwd === undefined) {
       throw new HostError(
-        "not-found",
         "workspace-missing",
         `无法读取项目「${workspaceId}」的设置：存储中没有该记录`,
         { entity: "workspace", workspaceId },
@@ -473,7 +466,6 @@ export class Settings extends SettingsReads {
     if (value === undefined) return;
     if (accepts(entry, value)) return;
     throw new HostError(
-      "invalid-params",
       "input-invalid",
       `设置「${key}」不接受值 ${shown(value)}：该字段${requirementOf(entry)}`,
       { entity: "setting", settingKey: key },

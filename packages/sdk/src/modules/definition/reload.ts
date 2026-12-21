@@ -7,7 +7,7 @@ export type ReloadDeps = Pick<
   "sessions" | "notices" | "events" | "definitions" | "log" | "translator"
 >;
 
-export const DEFINITION_RELOADED_NOTICE_CODE = "definition_reloaded";
+export const DEFINITION_RELOADED_NOTICE_CODE = "definition-reloaded";
 
 export async function reloadDefinition(app: ReloadDeps, agentId: string): Promise<string[]> {
   const reloaded: string[] = [];

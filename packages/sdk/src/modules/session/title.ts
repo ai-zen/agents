@@ -55,7 +55,6 @@ export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleO
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
     throw new HostError(
-      "not-found",
       "session-missing",
       `无法识别会话「${sessionId}」：存储中没有该记录，无法生成名称`,
       { entity: "session", sessionId },
@@ -99,7 +98,6 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
 
   if (!(model instanceof EndpointModel)) {
     throw new HostError(
-      "internal",
       "model-not-completable",
       `无法为会话「${row.id}」生成名称：解析出的模型（${row.modelId ?? "会话未指定 modelId"}）不支持非流式请求`,
       { entity: "session", sessionId: row.id },

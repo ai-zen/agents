@@ -386,7 +386,6 @@ export class Session {
 
     if (this.agent.isInboxInputPaused) {
       throw new HostError(
-        "busy",
         "input-paused",
         `无法向会话「${this.id}」投递消息：输入开关已关闭，当前不接收新消息`,
         { entity: "session", sessionId: this.id, reason: "input-paused" },
@@ -398,7 +397,6 @@ export class Session {
       if (seen !== undefined) {
         if (!isSameContent(seen.content, input.content)) {
           throw new HostError(
-            "invalid-params",
             "idempotency-key-mismatch",
             `无法向会话「${this.id}」投递消息：idempotencyKey「${key}」已用于另一条消息`,
             { entity: "session", sessionId: this.id, field: "idempotencyKey" },
@@ -607,12 +605,11 @@ const MAX_ASSETS_PER_MESSAGE = 4;
 
 function assertDeliverable(sessionId: string, content: AgentNS.MessageContent): void {
   if (typeof content === "string" && content.trim() === "") {
-    throw new HostError(
-      "invalid-params",
-      "input-invalid",
-      `无法向会话「${sessionId}」投递消息：正文为空`,
-      { entity: "session", sessionId, field: "content" },
-    );
+    throw new HostError("input-invalid", `无法向会话「${sessionId}」投递消息：正文为空`, {
+      entity: "session",
+      sessionId,
+      field: "content",
+    });
   }
   assertAssetCount(sessionId, content);
 }
@@ -621,7 +618,6 @@ function assertAssetCount(sessionId: string, content: AgentNS.MessageContent): v
   const count = blocksOf(content).filter((block) => block.type === "image").length;
   if (count <= MAX_ASSETS_PER_MESSAGE) return;
   throw new HostError(
-    "invalid-params",
     "asset-count-exceeded",
     `无法向会话「${sessionId}」投递消息：单条消息最多包含 ${MAX_ASSETS_PER_MESSAGE} 张图片，该消息包含 ${count} 张`,
     { entity: "session", sessionId, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },

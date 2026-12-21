@@ -54,7 +54,6 @@ export class Assets {
     const bytes = base64ByteLength(base64);
     if (bytes > MAX_ASSET_BYTES) {
       throw new HostError(
-        "invalid-params",
         "asset-too-large",
         `单张图片最大 ${MAX_ASSET_BYTES} 字节（4MB），当前图片为 ${bytes} 字节；超出上限将直接报错，不会截断`,
         { max: MAX_ASSET_BYTES, bytes },
@@ -97,20 +96,14 @@ export class Assets {
   base64Of(assetId: string): { mime: string; base64: string } {
     const row = this.get(assetId);
     if (row === undefined) {
-      throw new HostError(
-        "not-found",
-        "asset-missing",
-        `无法读取素材「${assetId}」：存储中没有该记录`,
-        {
-          entity: "asset",
-          assetId,
-        },
-      );
+      throw new HostError("asset-missing", `无法读取素材「${assetId}」：存储中没有该记录`, {
+        entity: "asset",
+        assetId,
+      });
     }
     const bytes = this.bytesOf(assetId);
     if (bytes === undefined) {
       throw new HostError(
-        "not-found",
         "asset-bytes-missing",
         `无法读取素材「${assetId}」：记录存在，但字节内容缺失`,
         { entity: "asset", assetId, sha256: row.sha256 },

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- **`AgentError` code `input_paused` is `input-paused`**, keeping every error code kebab-case; `Agent.push` and
+  `Agent.restore` throw the renamed code.
+
 ## [5.0.0-alpha.10] - 2026-12-21
 
 ### Breaking

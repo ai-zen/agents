@@ -34,10 +34,10 @@ function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError): HostError 
   if (cause instanceof HostError) return cause;
 
   if (error.code === "NOT_FOUND") {
-    return new HostError("not-found", "procedure-missing", `路由中没有该名称：${shape.message}`);
+    return new HostError("procedure-missing", `路由中没有该名称：${shape.message}`);
   }
   if (error.code === "BAD_REQUEST") {
-    return new HostError("invalid-params", "input-invalid", `本次调用的入参无效：${shape.message}`);
+    return new HostError("input-invalid", `本次调用的入参无效：${shape.message}`);
   }
   return internalError(cause);
 }
@@ -46,8 +46,7 @@ const CODE_OF_CATEGORY: Readonly<Record<HostErrorCategory, TRPC_ERROR_CODE_KEY>>
   "invalid-params": "BAD_REQUEST",
   "not-found": "NOT_FOUND",
   unsupported: "METHOD_NOT_SUPPORTED",
-  cancelled: "CLIENT_CLOSED_REQUEST",
-  auth: "UNAUTHORIZED",
+  unauthorized: "UNAUTHORIZED",
   busy: "CONFLICT",
   internal: "INTERNAL_SERVER_ERROR",
 };
@@ -77,7 +76,7 @@ export const hostTrpc = initTRPC.context<ConnectionContext>().create({
 const gate = hostTrpc.middleware(({ ctx, next }) => {
   const token = ctx.token;
   if (token === null || ctx.app.credentials.verify(token) === undefined) {
-    throw new HostError("auth", "unauthorized", TOKEN_REJECTED);
+    throw new HostError("unauthorized", TOKEN_REJECTED);
   }
   return next();
 });

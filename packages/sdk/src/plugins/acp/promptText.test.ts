@@ -187,14 +187,9 @@ describe("仍然拒的几样：句子说清是哪一种块", () => {
 
 describe("图落不了域：这一条 prompt 就失败，不退回成「只发文字」", () => {
   it("素材域拒了：那一条失败原样上抛，一个字都没折出去", async () => {
-    const refused = new HostError(
-      "invalid-params",
-      "asset-too-large",
-      "一张最多 4194304 字节（4MB）",
-      {
-        max: MAX_ASSET_BYTES,
-      },
-    );
+    const refused = new HostError("asset-too-large", "一张最多 4194304 字节（4MB）", {
+      max: MAX_ASSET_BYTES,
+    });
     const failing: UploadImage = async () => {
       throw refused;
     };
@@ -213,7 +208,7 @@ describe("图落不了域：这一条 prompt 就失败，不退回成「只发�
     const asked: string[] = [];
     const upload: UploadImage = async ({ base64 }) => {
       asked.push(base64);
-      if (asked.length === 2) throw new HostError("internal", "internal", "宿主这条查询没成", {});
+      if (asked.length === 2) throw new HostError("internal", "宿主这条查询没成", {});
       return { type: "image", assetId: "asset-1", mimeType: "image/png" };
     };
 

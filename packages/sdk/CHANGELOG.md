@@ -25,6 +25,22 @@
 - **Single-implementation types are folded.** `SettingsView` is deleted (`SettingsReads` is the type, exported from
   the root entry); `SettingRow` is folded into `SettingRowWithLayer`; `WorkspaceAssemblyRequest` is deleted in
   favour of `AssemblyRequest`; `HandoffGates` is deleted (`Handoff` no longer declares `implements`).
+- **One error-code table and fixed categories.** `HOST_ERROR_CODES` is now the only code table: `BOUNDARY_CODES`,
+  `SECOND_CATEGORY_OF`, `BORROWED_CODES` and the `BoundaryCode` type are removed, and the boundary codes
+  (`procedure-missing`, `input-invalid`) and the core `AgentError` codes (`request-failed`, `stream-failed`, `closed`,
+  `input-paused`, `asset-unsupported`) are entries in it. `HostErrorCategory` has six values: `invalid-params`,
+  `not-found`, `unsupported`, `unauthorized` (renamed from `auth`), `busy` and `internal`; `cancelled` is gone.
+- **`HostError` takes the code only:** `new HostError(code, message, details?)`, and its `category` is derived from
+  `HOST_ERROR_CODES[code]`. Code names follow kebab-case `<subject>-<situation>` and no category word doubles as a
+  code: the `busy` code is `session-busy` (`Sessions.rewind` conflict refusals use it), while `internal` stays the
+  single fallback code used by `internalError`. Core's `AgentError` code `input_paused` is `input-paused`, so
+  `internalError(AgentError("input-paused"))` now carries category `busy` instead of `internal`.
+- **ACP failures carry host codes.** `CODE_OF_CATEGORY` is typed `Record<HostErrorCategory, number>` (no `cancelled`,
+  `unauthorized`); `rpcErrorOf` resolves a host code through `HOST_ERROR_CODES` (falling back to `internal`) before
+  mapping it; code-bearing ACP errors put the host code on `data.code` (with `sessionId` kept on not-found), and
+  failures without a host code carry no `code`.
+- **Notice codes are kebab-case:** `crash-dump`, `guard-blocked`, `handoff-document`, `handoff-failed`,
+  `handoff-cancelled`, `database-archived`, `config-recovered`, `definition-reloaded`.
 
 ## [2.0.0-alpha.14] - 2026-12-21
 

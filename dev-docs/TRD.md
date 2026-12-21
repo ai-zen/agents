@@ -22,7 +22,7 @@
 - **工具**：`Tool` 是个接口（`name`、`description`、`parameters`、`call`），`CallbackTool` 用回调造一把；`agent.tools` 里放的就是这些对象。请求体里的 `tools` 来自 `AgentContext.sentTools`（`ToolDeclaration`，不带 `call`，缺省为 `tools`），宿主可冻结它来保住前缀缓存。
 - **钩子与事件**：`use(plugin)` 挂钩子（`AgentHooks`）；`on()` 订阅事件（带 `agent` / `seq` / `at`）。三个钩子可以拒绝并 fail-closed：`onInnerLoopStart`、`onToolStart`、`onUnknownTool`。事件由内部 `dispatch` 统一发出。
 - **`Model`**：适配器基类（`declaration`、`formatBody`、`post`、`formatStream`、`formatError`）。具体方言在 sdk 的 `modules/models/`。
-- **`AgentError`**：五码（`request-failed`、`stream-failed`、`closed`、`input_paused`、`asset-unsupported`），可 `toJSON` / `fromJSON`，挂在消息的 `error` 上。
+- **`AgentError`**：五码（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`），可 `toJSON` / `fromJSON`，挂在消息的 `error` 上。
 - **`lifetime: "one-shot"`**：不常驻，`runOnce` / `sendAndWait` 只对它开放；它没有接收后续工具结果的通道。
 
 ## 三、sdk：App 与装配
@@ -53,7 +53,7 @@
 - **握手** `host.initialize`：返回 `protocolVersion`、`procedures`（全部路由名，`routeNames(hostRoutesOf(app))`）、`modules`（已装服务名，`app.serviceNames`）、`versions`（host / sdk / core）与 `launcher`。
 - **客户端调用口**：就是 tRPC 自己的客户端，SDK 不另造一层——`client.session.history.query(...)`、`client.session.push.mutate(...)`、`client.session.update.subscribe(...)`（observer 得 `{ unsubscribe() }`，或 `for await`）；类型由 `createTRPCClient<HostRouter>` 推出来。用户要加自己带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 自己的 router)`。
 - **连接**：`connectHost(url, { token })`（`server-client/hostClient.ts`）起 tRPC 的 `createWSClient` 并等第一次连上（连不上就关掉它再报一句带地址的话），交回 `{ client, socket }`；重连、挂着的调用与订阅的续跑都由 `createWSClient` 自己管。错误就是 `TRPCClientError`，宿主归的类与码在 `error.data.hostCategory` / `hostCode` 上。`ensureHost` 负责在需要时拉起宿主。
-- **错误**（`app/errors.ts`）：`HostError` 带分类（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`）与业务码；错误码表也在同一文件。
+- **错误**（`app/errors.ts`）：唯一码表 `HOST_ERROR_CODES`（码 → 分类）收齐宿主码、边界码（`procedure-missing` / `input-invalid`）与 core 的码（`request-failed` / `stream-failed` / `closed` / `input-paused` / `asset-unsupported`）。分类固定六个：`invalid-params`、`not-found`、`unsupported`、`unauthorized`、`busy`、`internal`。`HostError(code, message, details?)` 只收码，分类由码表派生；`internalError(cause)` 用 `AgentError` 的码（否则 `internal`）。码一律小写 kebab-case、`<主体>-<情形>`，分类词不作码（`session-busy` 替代 `busy`，`internal` 是唯一兜底码）。tRPC 与 ACP 各有一张 `Record<HostErrorCategory, …>` 映射；线上 `data.hostCode` / `hostCategory` / 可选 `hostDetails` 与 ACP 的 `data.code` 都是宿主码，会话更新流的 `error.code` 也是同一套码（`AgentError` 码或 `internal`）。
 
 ## 六、会话运行时
 
@@ -81,7 +81,7 @@
 
 - **设置**（`modules/settings/Settings.ts`）：注册表（键、类型、取值、默认、标签）；两层文件（数据根 `settings.json` 与 `<项目>/.ai-zen/settings.json`，JSONC，项目覆盖）；`settings.get` 每行带 `layer`，`settings.set` 写一格；未知键点名一次；坏文件按默认跑不改写。核心格在 `modules/settings/core.ts`，插件格用 `settings.register` 登记（如 `auto-refresh` 的 `autoRefreshTools`）。
 - **出厂默认**来自 `factory/`（`factoryDocuments()`）注入到 App，sdk 不内置一份。
-- **定义**（`modules/definition/Definitions.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、工具 / 技能 / MCP 权限、交接开关、两条阈值等）。写口（`Definitions.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `modules/definition/reload.ts` 重启该定义下的活会话、推一条 `definition_reloaded` 通知，并发出 `definitions.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("definition")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `definitions` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `tokenThresholds` 误报成未知键。
+- **定义**（`modules/definition/Definitions.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、工具 / 技能 / MCP 权限、交接开关、两条阈值等）。写口（`Definitions.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `modules/definition/reload.ts` 重启该定义下的活会话、推一条 `definition-reloaded` 通知，并发出 `definitions.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("definition")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `definitions` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `tokenThresholds` 误报成未知键。
 
 ## 十、插件一览
 

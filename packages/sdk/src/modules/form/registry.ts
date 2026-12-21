@@ -131,7 +131,6 @@ export class Forms {
 
   private missing(id: string): HostError {
     return new HostError(
-      "not-found",
       "form-missing",
       this.deps.translator.t("没有 id 为 {formId} 的表单在等待答复（可能已经答复过）", {
         formId: id,
@@ -202,7 +201,6 @@ function rangeProblem(
 
 function invalid(t: Translator, formId: string, reason: string): HostError {
   return new HostError(
-    "invalid-params",
     "form-answer-invalid",
     t("表单「{formId}」的答复不符合要求：{reason}", { formId, reason }),
     { entity: "form", formId, reason },

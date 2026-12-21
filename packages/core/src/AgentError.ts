@@ -1,20 +1,10 @@
 export type AgentErrorCode =
-
-  | "request-failed"
-
-  | "stream-failed"
-
-  | "closed"
-
-  | "input_paused"
-
-  | "asset-unsupported";
+  "request-failed" | "stream-failed" | "closed" | "input-paused" | "asset-unsupported";
 
 export class AgentError extends Error {
   readonly code: AgentErrorCode;
 
   constructor(code: AgentErrorCode, message: string, options?: { cause?: unknown }) {
-
     super(message, options);
     this.name = "AgentError";
     this.code = code;

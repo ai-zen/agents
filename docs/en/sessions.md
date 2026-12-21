@@ -74,7 +74,7 @@ The beginning of a session's history is fixed when the session is created:
 
 After that the history only grows at the end — the prefix stays put, so the provider keeps hitting its prefix cache. Memory is read once at creation, not on every request; to pick up a new memory, create a session (or hand off, which re-reads it).
 
-When an agent definition is edited the host pushes a notice (`definition_reloaded`) to every live session using it and restarts them under the new definition: running turns are interrupted, queued messages are kept, and **new prompt text applies only to sessions created afterwards** — this session's prompt stays as it was.
+When an agent definition is edited the host pushes a notice (`definition-reloaded`) to every live session using it and restarts them under the new definition: running turns are interrupted, queued messages are kept, and **new prompt text applies only to sessions created afterwards** — this session's prompt stays as it was.
 
 ## Talking to a session
 
@@ -167,7 +167,7 @@ After a swap:
 - The moved history sits in a new **archive session**: same workspace, same model, same `lineage`, `nameSource` is `handoff`, `autoHandoff` is off, and it takes no new messages;
 - The preset messages are untouched and memory is re-read from the same file — if the file did not change the text is byte-identical, so the prefix cache still hits.
 
-Failures and cancellations raise notices (`handoff_failed` / `handoff_cancelled` / `handoff_document`); `handoff.cancel` leaves the handoff state and leaves history alone. The document round closes the output gate and reopens it when it ends (success, failure or cancellation); only when you stop the round yourself (`session.cancel` / `agent.abort()`, which is not a handoff cancellation and is reported as `handoff_failed`) does the gate stay closed until you continue explicitly.
+Failures and cancellations raise notices (`handoff-failed` / `handoff-cancelled` / `handoff-document`); `handoff.cancel` leaves the handoff state and leaves history alone. The document round closes the output gate and reopens it when it ends (success, failure or cancellation); only when you stop the round yourself (`session.cancel` / `agent.abort()`, which is not a handoff cancellation and is reported as `handoff-failed`) does the gate stay closed until you continue explicitly.
 
 ## Two live streams
 

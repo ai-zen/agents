@@ -31,6 +31,7 @@ export const HOST_ERROR_CODES = {
   "image-model-factory-managed": "invalid-params",
   "image-model-id-immutable": "invalid-params",
   "image-model-id-missing": "invalid-params",
+  "input-invalid": "invalid-params",
   "mcp-config-unreadable": "invalid-params",
   "model-endpoint-missing": "invalid-params",
   "model-exists": "invalid-params",
@@ -64,19 +65,20 @@ export const HOST_ERROR_CODES = {
   "model-not-in-catalog": "not-found",
 
   "plugin-missing": "not-found",
+  "procedure-missing": "not-found",
   "session-missing": "not-found",
   "version-not-available": "not-found",
   "workspace-cwd-missing": "not-found",
   "workspace-missing": "not-found",
 
-  unauthorized: "auth",
+  unauthorized: "unauthorized",
 
   "acp-missing": "unsupported",
   "handoff-no-write-tool": "unsupported",
   "lifecycle-missing": "unsupported",
   "mcp-layer-not-writable": "unsupported",
 
-  busy: "busy",
+  "session-busy": "busy",
   "handoff-busy": "busy",
   "handoff-in-progress": "busy",
   "handoff-output-paused": "busy",
@@ -91,54 +93,32 @@ export const HOST_ERROR_CODES = {
   "request-failed": "internal",
   "stream-failed": "internal",
   closed: "internal",
-  input_paused: "internal",
   "asset-unsupported": "internal",
 } as const satisfies Record<string, HostErrorCategory>;
 
 export type HostErrorCode = keyof typeof HOST_ERROR_CODES;
 
-export const SECOND_CATEGORY_OF = {
-  "agent-missing": "invalid-params",
-  "model-missing": "invalid-params",
-} as const satisfies Partial<Record<HostErrorCode, HostErrorCategory>>;
-
-export const BORROWED_CODES = [
-  "internal",
-  "request-failed",
-  "stream-failed",
-  "closed",
-  "input_paused",
-  "asset-unsupported",
-] as const satisfies readonly HostErrorCode[];
-
-export const BOUNDARY_CODES = {
-  "procedure-missing": "not-found",
-  "input-invalid": "invalid-params",
-} as const satisfies Record<string, HostErrorCategory>;
-
-export type BoundaryCode = keyof typeof BOUNDARY_CODES;
-
 export type HostErrorCategory =
-  "invalid-params" | "not-found" | "unsupported" | "cancelled" | "auth" | "busy" | "internal";
+  "invalid-params" | "not-found" | "unsupported" | "unauthorized" | "busy" | "internal";
 
 export class HostError extends Error {
+  readonly category: HostErrorCategory;
+
   constructor(
-    readonly category: HostErrorCategory,
-
-    readonly code: HostErrorCode | BoundaryCode,
-
+    readonly code: HostErrorCode,
     message: string,
     readonly details?: unknown,
   ) {
     super(message);
     this.name = "HostError";
+    this.category = HOST_ERROR_CODES[code];
   }
 }
 
 export function internalError(cause: unknown): HostError {
   const code = cause instanceof AgentError ? cause.code : "internal";
   const message = cause instanceof Error ? cause.message : String(cause);
-  const error = new HostError("internal", code, message);
+  const error = new HostError(code, message);
   error.cause = cause;
   return error;
 }

@@ -172,7 +172,7 @@ describe("崩溃现场", () => {
       () =>
         app.notices.list(row.id).filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE)
           .length === 1,
-      "第一次失败之后推出一条 crash_dump 通知",
+      "第一次失败之后推出一条 crash-dump 通知",
     );
 
     const secondEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));

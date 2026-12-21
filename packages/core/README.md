@@ -87,7 +87,7 @@ Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse an
 
 - The messages array is the whole state: no shadow copy, no snapshot, no diff. A repair at the head of the next batch fixes a half-written message or an unpaired tool result.
 - An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled or removed. Both are constructor options.
-- Errors stay attached to what failed: `AgentError` carries one of five codes (`request-failed`, `stream-failed`, `closed`, `input_paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
+- Errors stay attached to what failed: `AgentError` carries one of five codes (`request-failed`, `stream-failed`, `closed`, `input-paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
 - Observation and intervention are separate: `on()` reports, `use()` decides, and only the gates above can veto.
 
 ## What it does not do

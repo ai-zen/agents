@@ -1,21 +1,24 @@
 import { RequestError } from "@agentclientprotocol/sdk/experimental/v2";
 
+import { HOST_ERROR_CODES, type HostErrorCategory, type HostErrorCode } from "../../app/errors.js";
+
 const INVALID_PARAMS = -32602;
 const RESOURCE_NOT_FOUND = -32002;
 const INTERNAL_ERROR = -32603;
 
-const CODE_OF_CATEGORY: Readonly<Record<string, number>> = {
+const CODE_OF_CATEGORY: Readonly<Record<HostErrorCategory, number>> = {
   "invalid-params": INVALID_PARAMS,
   "not-found": RESOURCE_NOT_FOUND,
   unsupported: -32601,
-  cancelled: -32800,
-  auth: -32000,
+  unauthorized: -32000,
   busy: INVALID_PARAMS,
   internal: INTERNAL_ERROR,
 };
 
-function codeOfCategory(category: string | undefined): number {
-  return category === undefined ? INTERNAL_ERROR : (CODE_OF_CATEGORY[category] ?? INTERNAL_ERROR);
+function categoryOf(code: string): HostErrorCategory {
+  return Object.prototype.hasOwnProperty.call(HOST_ERROR_CODES, code)
+    ? HOST_ERROR_CODES[code as HostErrorCode]
+    : "internal";
 }
 
 export function invalidParams(message: string): RequestError {
@@ -23,13 +26,19 @@ export function invalidParams(message: string): RequestError {
 }
 
 export function failureOfCategory(
-  category: string | undefined,
+  code: HostErrorCode | undefined,
   message: string,
   sessionId: string | undefined,
 ): RequestError {
-  const code = codeOfCategory(category);
-  const data = code === RESOURCE_NOT_FOUND && sessionId !== undefined ? { sessionId } : undefined;
-  return new RequestError(code, message, data);
+  const category = code === undefined ? "internal" : HOST_ERROR_CODES[code];
+  const data: { code?: HostErrorCode; sessionId?: string } = {};
+  if (code !== undefined) data.code = code;
+  if (category === "not-found" && sessionId !== undefined) data.sessionId = sessionId;
+  return new RequestError(
+    CODE_OF_CATEGORY[category],
+    message,
+    Object.keys(data).length === 0 ? undefined : data,
+  );
 }
 
 export interface RpcErrorObject {
@@ -39,5 +48,5 @@ export interface RpcErrorObject {
 }
 
 export function rpcErrorOf(code: string, message: string): RpcErrorObject {
-  return { code: codeOfCategory(code), message, data: { code } };
+  return { code: CODE_OF_CATEGORY[categoryOf(code)], message, data: { code } };
 }

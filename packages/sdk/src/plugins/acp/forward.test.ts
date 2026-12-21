@@ -150,12 +150,10 @@ function fakeHost(
       async viewOf(sessionId: string): Promise<unknown> {
         const child = children.get(sessionId);
         if (child === undefined) {
-          throw new HostError(
-            "not-found",
-            "session-missing",
-            `认不出会话「${sessionId}」：库上没有这一行`,
-            { entity: "session", sessionId },
-          );
+          throw new HostError("session-missing", `认不出会话「${sessionId}」：库上没有这一行`, {
+            entity: "session",
+            sessionId,
+          });
         }
         return child;
       },
@@ -204,19 +202,17 @@ function fakeHost(
         renames.push({ sessionId, name });
 
         if (sessionId !== "s1") {
-          throw new HostError("not-found", "session-missing", `会话「${sessionId}」不在`, {
+          throw new HostError("session-missing", `会话「${sessionId}」不在`, {
             entity: "session",
             sessionId,
           });
         }
         const trimmed = name.trim();
         if (trimmed === "") {
-          throw new HostError(
-            "invalid-params",
-            "input-invalid",
-            `会话「${sessionId}」改不了名字：给的名字是空的`,
-            { entity: "session", sessionId },
-          );
+          throw new HostError("input-invalid", `会话「${sessionId}」改不了名字：给的名字是空的`, {
+            entity: "session",
+            sessionId,
+          });
         }
         return rowOf({ name: trimmed, nameSource: "user", updatedAt: 2 });
       },
@@ -485,7 +481,7 @@ describe("转发那一串帧的先后", () => {
   it("素材已删（not-found）：那一帧照旧发出去，图退成占位，链上后面那帧也跟着到", async () => {
     const { wire, host } = await connect(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      throw new HostError("not-found", "asset-missing", "读不出素材「asset-gone」", {});
+      throw new HostError("asset-missing", "读不出素材「asset-gone」", {});
     });
 
     host.push(imageFrame("asset-gone"));
@@ -507,7 +503,7 @@ describe("转发那一串帧的先后", () => {
 
   it("这一条查询没成（不是素材已删）：记一行，帧照旧发出去，链不断", async () => {
     const { wire, host } = await connect(async () => {
-      throw new HostError("internal", "internal", "宿主这一条查询没成", {});
+      throw new HostError("internal", "宿主这一条查询没成", {});
     });
 
     host.push(imageFrame("asset-7"));
@@ -677,12 +673,7 @@ describe("入站：session/prompt 里的一张图", () => {
     const { wire, host } = await connect(
       async () => undefined,
       async () => {
-        throw new HostError(
-          "invalid-params",
-          "asset-too-large",
-          "一张最多 4194304 字节（4MB）",
-          {},
-        );
+        throw new HostError("asset-too-large", "一张最多 4194304 字节（4MB）", {});
       },
     );
 
@@ -692,7 +683,11 @@ describe("入站：session/prompt 里的一张图", () => {
     ]);
 
     expect(reply).toMatchObject({
-      error: { code: -32602, message: "一张最多 4194304 字节（4MB）" },
+      error: {
+        code: -32602,
+        data: { code: "asset-too-large" },
+        message: "一张最多 4194304 字节（4MB）",
+      },
     });
 
     expect(host.pushed).toEqual([]);
@@ -816,11 +811,11 @@ describe("session/resume 的历史重放（replayFrom）", () => {
     const { wire, resumed } = await connect(async () => undefined, undefined, {
       replayFrom: { type: "start" },
       history: async () => {
-        throw new HostError("internal", "internal", "读不出这个会话的历史", {});
+        throw new HostError("internal", "读不出这个会话的历史", {});
       },
     });
 
-    expect(resumed).toMatchObject({ error: { code: -32603 } });
+    expect(resumed).toMatchObject({ error: { code: -32603, data: { code: "internal" } } });
     expect(completeCount(wire)).toBe(0);
   });
 
@@ -1334,7 +1329,9 @@ describe("session/delete 与 session/set_title", () => {
 
     const reply = await request(wire, 5, "session/set_title", { sessionId: "s1", title: "   " });
 
-    expect(reply).toMatchObject({ error: { code: -32602 } });
+    expect(reply).toMatchObject({
+      error: { code: -32602, data: { code: "input-invalid" } },
+    });
     expect(host.renames).toHaveLength(1);
   });
 
@@ -1346,7 +1343,9 @@ describe("session/delete 与 session/set_title", () => {
       title: "新的名字",
     });
 
-    expect(reply).toMatchObject({ error: { code: -32002, data: { sessionId: "s9" } } });
+    expect(reply).toMatchObject({
+      error: { code: -32002, data: { code: "session-missing", sessionId: "s9" } },
+    });
   });
 });
 

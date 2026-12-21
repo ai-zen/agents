@@ -101,7 +101,6 @@ export interface DeltaSource {
 }
 
 export interface DeltaEvent extends EventBase {
-
   chunk: unknown;
   source: DeltaSource;
 }
@@ -110,12 +109,10 @@ export interface MessageFinishedEvent extends EventBase {
   message: AgentNS.Message;
 }
 export interface RequestReadyEvent extends EventBase {
-
   request: ChatRequest & { messages: AgentNS.Message[] };
 }
 
 export interface RequestOpenEvent extends EventBase {
-
   message: AgentNS.Message;
 }
 
@@ -157,14 +154,12 @@ export interface FailedEvent extends EventBase {
 }
 
 export interface ObserverFailedEvent extends EventBase {
-
   event: keyof AgentEvents;
 
   error: Error;
 }
 
 export interface AgentEvents {
-
   start: LifecycleEvent;
   stop: LifecycleEvent;
   kill: LifecycleEvent;
@@ -260,27 +255,17 @@ function markOf(message: AgentNS.Message): string {
   return `${message.status ?? ""}|${message.omit === true ? "1" : "0"}`;
 }
 
-export const DENIABLE_HOOKS = new Set<string>([
-  "onInnerLoopStart",
-  "onToolStart",
-  "onUnknownTool",
-]);
+export const DENIABLE_HOOKS = new Set<string>(["onInnerLoopStart", "onToolStart", "onUnknownTool"]);
 
 export type HookContext =
-  | LifecycleContext
-  | OuterLoopContext
-  | InnerLoopContext
-  | ToolHookContext
-  | UnknownToolContext;
+  LifecycleContext | OuterLoopContext | InnerLoopContext | ToolHookContext | UnknownToolContext;
 
 function denialDetailOf(hook: keyof AgentHooks, ctx: HookContext): { detail?: unknown } {
   switch (hook) {
     case "onToolStart": {
-
       return { detail: { toolCall: (ctx as ToolHookContext).toolCall.tool_call } };
     }
     case "onUnknownTool": {
-
       return { detail: { toolCall: (ctx as UnknownToolContext).toolCall } };
     }
     default:
@@ -295,7 +280,6 @@ interface Inflight {
 }
 
 export class Agent extends AgentContext {
-
   private _state: AgentNS.AgentState = "idle";
 
   get state(): AgentNS.AgentState {
@@ -360,7 +344,6 @@ export class Agent extends AgentContext {
   }
 
   emit<K extends keyof AgentEvents>(type: K, payload: Omit<AgentEvents[K], "seq" | "at">): void {
-
     if (this.gone) return;
     this.bus.emit(type as string, {
       ...payload,
@@ -391,7 +374,6 @@ export class Agent extends AgentContext {
 
         if (deniable && r !== undefined) return r;
       } catch (error) {
-
         const wrapped = error instanceof Error ? error : new Error(String(error));
         this.emit("failed", { agent: this, error: wrapped });
 
@@ -499,7 +481,6 @@ export class Agent extends AgentContext {
   }
 
   pauseInboxOutput(): void {
-
     if (this.inbox.isDone || this.inbox.isOutputPaused) return;
     this.inbox.pauseOutput();
     void this.dispatch(
@@ -538,7 +519,6 @@ export class Agent extends AgentContext {
   }
 
   send(input?: AgentNS.InboxInput): void {
-
     if (this.lifetime === "one-shot") {
       if (this.fed) {
         throw new AgentError("closed", `一次性 agent(${this.id}) 只接受第一次投递`);
@@ -551,12 +531,11 @@ export class Agent extends AgentContext {
     try {
       this.inbox.push(entry);
     } catch (error) {
-
       if (error instanceof QueueInputPausedError) {
         if (this.inbox.isDone) {
           throw new AgentError("closed", `往已经关了的 agent(${this.id}) 投递`);
         }
-        throw new AgentError("input_paused", `agent(${this.id}) 的输入开关暂时关着`);
+        throw new AgentError("input-paused", `agent(${this.id}) 的输入开关暂时关着`);
       }
       throw error;
     }
@@ -593,9 +572,8 @@ export class Agent extends AgentContext {
     try {
       this.inbox.push(...restored);
     } catch (error) {
-
       if (error instanceof QueueInputPausedError) {
-        throw new AgentError("input_paused", `agent(${this.id}) 的输入开关暂时关着`);
+        throw new AgentError("input-paused", `agent(${this.id}) 的输入开关暂时关着`);
       }
       throw error;
     }
@@ -647,7 +625,6 @@ export class Agent extends AgentContext {
     options?.signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
-
       await this.sendAndWait(input, options);
       this.stop();
       await death;
@@ -664,7 +641,6 @@ export class Agent extends AgentContext {
   clearInbox(): AgentNS.InboxEntry[] {
     const entries = this.inbox.clear();
     if (entries.length) {
-
       if (!this.killed) this.refreshStateFromInbox();
       this.emit("inbox-cleared", { agent: this, entries });
     }
@@ -723,7 +699,6 @@ export class Agent extends AgentContext {
   }
 
   private repair(): void {
-
     const before = new Map(this.messages.map((m) => [m, markOf(m)]));
 
     const removed = [
@@ -867,7 +842,6 @@ export class Agent extends AgentContext {
 
       return inflight.controller.signal.aborted ? false : hadTools;
     } catch (error) {
-
       if (inflight.controller.signal.aborted) {
         assistant.status = AgentNS.MessageStatus.Aborted;
         this.touch(assistant);
@@ -955,7 +929,6 @@ export class Agent extends AgentContext {
 
     let denied: string | undefined;
     try {
-
       denied = matched
         ? await this.dispatch(
             "onToolStart",
@@ -973,15 +946,12 @@ export class Agent extends AgentContext {
         result.content = denied;
         finalize(AgentNS.MessageStatus.Completed);
       } else if (!matched) {
-
         result.content = `未知工具: ${call.function?.name}，没有找到对应的工具实现。`;
         finalize(AgentNS.MessageStatus.Completed);
       } else if (ctx.parseError) {
-
         result.content = `参数解析错误: ${ctx.parseError}\n请检查你提供的参数格式，确保是合法的 JSON。`;
         finalize(AgentNS.MessageStatus.Completed);
       } else {
-
         const running = matched.call(ctx.parsedArgs ?? {}, ctx);
         const outcome: AgentNS.ToolResult | undefined = await Promise.race([
           running,
@@ -995,13 +965,11 @@ export class Agent extends AgentContext {
             new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined))),
           ]));
         if (settled !== undefined) {
-
           result.content = typeof settled === "string" ? settled : [...settled];
         }
         finalize(AgentNS.MessageStatus.Completed);
       }
     } catch (error: any) {
-
       result.content = `执行工具 ${call.function?.name} 时出错: ${error?.message ?? String(error)}`;
       finalize(AgentNS.MessageStatus.Completed);
     }

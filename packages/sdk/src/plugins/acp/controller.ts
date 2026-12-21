@@ -12,7 +12,6 @@ export const acpRoutes = {
       const acp = ctx.app.acp;
       if (acp === undefined) {
         throw new HostError(
-          "unsupported",
           "acp-missing",
           "该 App 上没有 ACP 服务（app.acp）：需安装 AcpPlugin 插件后才能使用 ACP",
         );
@@ -26,7 +25,6 @@ export const acpRoutes = {
       const acp = ctx.app.acp;
       if (acp === undefined) {
         throw new HostError(
-          "unsupported",
           "acp-missing",
           "该 App 上没有 ACP 服务（app.acp）：需安装 AcpPlugin 插件后才能使用 ACP",
         );

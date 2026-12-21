@@ -27,7 +27,7 @@ const missing = hostProcedure
   .input(input)
   .output(output)
   .query(() => {
-    throw new HostError("not-found", "session-missing", "会话「x」不在");
+    throw new HostError("session-missing", "会话「x」不在");
   });
 
 const streamed = hostStream(z.object({ frame: z.string() }))

@@ -35,7 +35,6 @@ export class AcpServe {
   openRemote(connectionId: string): Remote {
     if (this.remote.has(connectionId)) {
       throw new HostError(
-        "invalid-params",
         "acp-connection-taken",
         `该 App 上已存在名为「${connectionId}」的 ACP 连接：请更换连接 id 后重试`,
       );
@@ -54,7 +53,6 @@ export class AcpServe {
     const remote = this.remote.get(connectionId);
     if (remote === undefined) {
       throw new HostError(
-        "not-found",
         "acp-connection-missing",
         `该 App 上没有名为「${connectionId}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载`,
       );

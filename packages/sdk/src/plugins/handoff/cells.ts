@@ -82,7 +82,6 @@ export const handoffDefinitionCells: RowCells = {
     const written = asRecord(document.tokenThresholds).handoff;
     if (typeof written !== "number") {
       throw new HostError(
-        "invalid-params",
         "agent-thresholds-missing",
         `助手定义「${id}」的交接阈值必须是数字：tokenThresholds.handoff`,
         { entity: "agentDefinition", agentDefinitionId: id },

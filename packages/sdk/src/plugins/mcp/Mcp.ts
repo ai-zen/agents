@@ -70,7 +70,6 @@ function cwdOf(app: Pick<App, "workspaces">, workspaceId: string): string {
   const row = app.workspaces.row(workspaceId);
   if (row === undefined) {
     throw new HostError(
-      "not-found",
       "workspace-missing",
       `无法读取项目「${workspaceId}」的 MCP 配置：存储中没有该记录`,
       { entity: "workspace", workspaceId },
@@ -87,17 +86,17 @@ function accept(result: McpWriteResult): void {
   if (result.ok) return;
   switch (result.reason) {
     case "not-writable":
-      throw new HostError("unsupported", "mcp-layer-not-writable", result.message, {
+      throw new HostError("mcp-layer-not-writable", result.message, {
         path: result.path,
         reason: result.reason,
       });
     case "not-found":
-      throw new HostError("not-found", "mcp-server-missing", result.message, {
+      throw new HostError("mcp-server-missing", result.message, {
         path: result.path,
         reason: result.reason,
       });
     case "unreadable":
-      throw new HostError("invalid-params", "mcp-config-unreadable", result.message, {
+      throw new HostError("mcp-config-unreadable", result.message, {
         path: result.path,
         reason: result.reason,
       });

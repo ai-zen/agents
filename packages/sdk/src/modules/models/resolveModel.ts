@@ -52,7 +52,6 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   const definition = agentId === null ? undefined : app.definitions.get(agentId);
   if (agentId !== null && definition === undefined) {
     throw new HostError(
-      "invalid-params",
       "agent-missing",
       `无法为该会话解析模型：数据根上没有 id 为「${agentId}」的助手定义`,
       { entity: "agent", agentId },
@@ -78,7 +77,6 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     agentId === null ? "也未指定助手" : `助手定义「${agentId}」也没有指定 modelId`,
   ];
   throw new HostError(
-    "invalid-params",
     "model-missing",
     `无法为该会话解析模型：${missed.join("，")}，且配置中也没有 defaultModel`,
     { entity: "model" },
@@ -105,7 +103,6 @@ function at(
   const found = app.config.model(modelId);
   if (found === undefined) {
     throw new HostError(
-      "invalid-params",
       "model-missing",
       `无法使用${source}：配置中没有 id 为「${modelId}」的模型，或该模型所在端点缺少 baseUrl`,
       { entity: "model", modelId },
@@ -121,7 +118,6 @@ function at(
 
   if (Constructor === undefined) {
     throw new HostError(
-      "invalid-params",
       "model-family-unsupported",
       `无法使用${source}：模型「${found.model.id}」的 family 为「${family}」，当前版本不支持该类型，无法发送此类请求（当前版本支持 ${familyNames().join("、")}）`,
       { entity: "model", modelId: found.model.id, family },

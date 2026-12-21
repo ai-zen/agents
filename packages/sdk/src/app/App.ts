@@ -347,17 +347,12 @@ export class App {
       .filter((other) => other.plugin.requires?.includes(id) === true)
       .map((other) => `「${other.plugin.id}」`);
     if (dependents.length > 0) {
-      throw new HostError(
-        "invalid-params",
-        "plugin-in-use",
-        `不能卸载插件「${id}」：${dependents.join("、")}依赖它`,
-      );
+      throw new HostError("plugin-in-use", `不能卸载插件「${id}」：${dependents.join("、")}依赖它`);
     }
     try {
       await one.plugin.uninstall?.(this);
     } catch (cause) {
       throw new HostError(
-        "internal",
         "plugin-uninstall-failed",
         `插件「${id}」的 uninstall 抛错：${describe(cause)}`,
         { entity: "plugin", pluginId: id },

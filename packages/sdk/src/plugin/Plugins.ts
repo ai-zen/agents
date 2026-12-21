@@ -91,21 +91,19 @@ export class Plugins {
   async setEnabled(id: string, enabled: boolean): Promise<void> {
     if (this.factory.includes(id)) {
       throw new HostError(
-        "invalid-params",
         "plugin-not-toggleable",
         `无法停用出厂插件「${id}」：出厂插件由产品预置，不能停用`,
         { entity: "plugin", pluginId: id },
       );
     }
     if (!this.user.some((row) => row.id === id)) {
-      throw new HostError("not-found", "plugin-missing", `当前层级没有 id 为「${id}」的用户插件`, {
+      throw new HostError("plugin-missing", `当前层级没有 id 为「${id}」的用户插件`, {
         entity: "plugin",
         pluginId: id,
       });
     }
     if (this.broken !== undefined) {
       throw new HostError(
-        "invalid-params",
         "config-unreadable",
         `未写入任何内容：${stateProblemText(this.broken, this.app.translator.t)}`,
       );

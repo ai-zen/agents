@@ -19,7 +19,7 @@ export interface BootstrapReport {
   readonly archived: readonly { readonly path: string; readonly archived: string }[];
 }
 
-export const CONFIG_RECOVERED_NOTICE_CODE = "config_recovered";
+export const CONFIG_RECOVERED_NOTICE_CODE = "config-recovered";
 
 export function configRecoveredNotice(
   archived: readonly { readonly path: string; readonly archived: string }[],

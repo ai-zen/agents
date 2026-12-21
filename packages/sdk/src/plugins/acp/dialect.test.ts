@@ -69,8 +69,28 @@ describe("state_update 的 error 那一格过 ACP", () => {
     expect((onAcp as { stopReason?: unknown } | undefined)?.stopReason).toBe("error");
   });
 
+  it("码表里的码按分类落到数字码，原来的宿主码跟着过线", () => {
+    const expected = [
+      { code: "request-failed", rpc: -32603 },
+      { code: "closed", rpc: -32603 },
+      { code: "asset-unsupported", rpc: -32603 },
+      { code: "input-paused", rpc: -32602 },
+      { code: "session-missing", rpc: -32002 },
+    ];
+    for (const { code, rpc } of expected) {
+      const onAcp = acpStateUpdateOf({
+        sessionUpdate: "state_update",
+        state: "idle",
+        stopReason: "error",
+        error: { code, message: "这个会话没能跑完" },
+      });
+      expect(onAcp?.error?.code, `「${code}」没有落到 ${rpc}`).toBe(rpc);
+      expect(onAcp?.error?.data?.code).toBe(code);
+    }
+  });
+
   it("表里没有的字符串码落在内部错误那一档，原来的码跟着过线", () => {
-    for (const code of ["request-failed", "closed", "input_paused", "asset-unsupported"]) {
+    for (const code of ["not-a-host-code", "legacy-code"]) {
       const onAcp = acpStateUpdateOf({
         sessionUpdate: "state_update",
         state: "idle",

@@ -45,11 +45,11 @@ export function isHandoffEntry(entry: AgentNS.InboxEntry): boolean {
   return source.kind === "system" && source.label === HANDOFF_SOURCE_LABEL;
 }
 
-export const HANDOFF_DOCUMENT_NOTICE_CODE = "handoff_document";
+export const HANDOFF_DOCUMENT_NOTICE_CODE = "handoff-document";
 
-export const HANDOFF_FAILED_NOTICE_CODE = "handoff_failed";
+export const HANDOFF_FAILED_NOTICE_CODE = "handoff-failed";
 
-export const HANDOFF_CANCELLED_NOTICE_CODE = "handoff_cancelled";
+export const HANDOFF_CANCELLED_NOTICE_CODE = "handoff-cancelled";
 
 const WRITE_TOOL = new WriteTool();
 
@@ -144,7 +144,6 @@ export function handoffDir(store: Store, row: SessionRow): string {
   const workspace = store.workspaces.get(row.workspaceId);
   if (workspace === undefined) {
     throw new HostError(
-      "not-found",
       "workspace-missing",
       `无法为会话「${row.id}」生成交接文档：该会话指向项目「${row.workspaceId}」，而该项目已不存在`,
       { entity: "workspace", workspaceId: row.workspaceId, sessionId: row.id },
@@ -218,7 +217,6 @@ export function handoffPlan(
   const row = app.sessions.row(request.sessionId);
   if (row === undefined) {
     throw new HostError(
-      "not-found",
       "session-missing",
       `无法为会话「${request.sessionId}」生成交接文档：存储中没有该记录`,
       { entity: "session", sessionId: request.sessionId },
@@ -270,7 +268,6 @@ async function summarize(
   const model = session.agent.model;
   if (!(model instanceof EndpointModel)) {
     throw new HostError(
-      "internal",
       "model-not-completable",
       `无法为会话「${request.sessionId}」生成交接摘要：该会话使用的模型（${model.id}）不支持非流式请求`,
       { entity: "session", sessionId: request.sessionId },
@@ -317,7 +314,6 @@ async function writeBySelf(
 
   if (!agent.tools.some((tool) => tool.name === WRITE_TOOL.name)) {
     throw new HostError(
-      "unsupported",
       "handoff-no-write-tool",
       `该会话无法生成交接文档：会话中没有 ${WRITE_TOOL.name} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。`,
       { entity: "session", sessionId: request.sessionId, reason: "no-write-tool" },
@@ -326,7 +322,6 @@ async function writeBySelf(
 
   if (agent.isInboxOutputPaused) {
     throw new HostError(
-      "busy",
       "handoff-output-paused",
       `该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。`,
       { entity: "session", sessionId: request.sessionId, reason: "output-paused" },
@@ -417,7 +412,6 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
         );
   if (session === undefined) {
     throw new HostError(
-      "not-found",
       "session-missing",
       `无法为会话「${sessionId}」生成交接文档：该会话未在运行，请先唤醒该会话`,
       { entity: "session", sessionId, reason: "no-agent" },
@@ -537,17 +531,14 @@ async function assertStartable(
 ): Promise<void> {
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
-    throw new HostError(
-      "not-found",
-      "session-missing",
-      `无法为会话「${sessionId}」发起交接：存储中没有该记录`,
-      { entity: "session", sessionId },
-    );
+    throw new HostError("session-missing", `无法为会话「${sessionId}」发起交接：存储中没有该记录`, {
+      entity: "session",
+      sessionId,
+    });
   }
   const session = await liveSession(app, sessionId);
   if (session.agent.state === "working") {
     throw new HostError(
-      "busy",
       "handoff-busy",
       `会话「${sessionId}」当前无法交接：本轮仍在运行，请等待本轮结束`,
       { entity: "session", sessionId, reason: "working" },
@@ -555,7 +546,6 @@ async function assertStartable(
   }
   if (session.agent.inboxSize > 0) {
     throw new HostError(
-      "busy",
       "handoff-busy",
       `会话「${sessionId}」当前无法交接：还有 ${session.agent.inboxSize} 条消息在队列中等待处理，请等待其完成`,
       { entity: "session", sessionId, reason: "queued" },
@@ -564,7 +554,6 @@ async function assertStartable(
 
   if (mode === "self" && session.agent.isInboxOutputPaused) {
     throw new HostError(
-      "busy",
       "handoff-output-paused",
       `会话「${sessionId}」当前无法交接：输出开关已关闭，请先将其重新开启`,
       { entity: "session", sessionId, reason: "output-paused" },

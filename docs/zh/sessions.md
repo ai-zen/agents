@@ -74,7 +74,7 @@ session.setModel { sessionId, modelId?, thinkingLevel? }   // level 是 thinking
 
 之后整段历史只在末尾变化 —— 前缀保持不动，服务方那边能持续命中前缀缓存。记忆只在开会话时读一次，不是在每次请求时读；想换记忆就开会话（或交接，交接会把记忆重读一遍）。
 
-助手定义被改之后，宿主会给这个定义名下活着的会话各发一条通知（`definition_reloaded`），按新定义重启它们：正在跑的回合中断、排队的消息保留；**新的提示词只对之后新建的会话生效**，这一段的提示词不变。
+助手定义被改之后，宿主会给这个定义名下活着的会话各发一条通知（`definition-reloaded`），按新定义重启它们：正在跑的回合中断、排队的消息保留；**新的提示词只对之后新建的会话生效**，这一段的提示词不变。
 
 ## 往会话里说话
 
@@ -167,7 +167,7 @@ handoff.cancel { sessionId }  →  { cancelled }
 - 挪走的历史落在一段新的**存档会话**里：同工作区、同模型、同 `lineage`，`nameSource` 是 `handoff`，`autoHandoff` 关着，不再接新消息；
 - 前面那几条预设消息原样不动，记忆按同一份文件重读 —— 文件没变就是一字不差，前缀缓存仍然命中。
 
-失败、取消都会发通知（`handoff_failed` / `handoff_cancelled` / `handoff_document`），`handoff.cancel` 退出交接状态、历史不动。写文档那一段会把输出闸关上，收尾（成功、失败或取消）再打开；只有你把这一轮掐停（`session.cancel` / `agent.abort()`，那不算取消交接，按 `handoff_failed` 报）时闸留在关闭，等显式继续。
+失败、取消都会发通知（`handoff-failed` / `handoff-cancelled` / `handoff-document`），`handoff.cancel` 退出交接状态、历史不动。写文档那一段会把输出闸关上，收尾（成功、失败或取消）再打开；只有你把这一轮掐停（`session.cancel` / `agent.abort()`，那不算取消交接，按 `handoff-failed` 报）时闸留在关闭，等显式继续。
 
 ## 两条实时流
 

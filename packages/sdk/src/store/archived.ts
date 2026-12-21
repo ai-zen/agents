@@ -1,7 +1,7 @@
 import type { Translator } from "../modules/translator/index.js";
 import type { NewNotice } from "../modules/notice/Notices.js";
 
-export const DATABASE_ARCHIVED_NOTICE_CODE = "database_archived";
+export const DATABASE_ARCHIVED_NOTICE_CODE = "database-archived";
 
 export interface ArchivedDatabase {
   readonly file: string;

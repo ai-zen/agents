@@ -883,10 +883,10 @@ function attachFailure(sessionId: string, outcome: StreamOutcome | undefined): u
 function failureOf(cause: unknown, params: unknown): RequestError {
   if (cause instanceof RequestError) return cause;
   if (!(cause instanceof HostError)) {
-    return failureOfCategory("internal", describe(cause), undefined);
+    return failureOfCategory(undefined, describe(cause), undefined);
   }
   const sessionId = sessionIdIn(params) ?? sessionIdIn(cause.details);
-  return failureOfCategory(cause.category, cause.message, sessionId);
+  return failureOfCategory(cause.code, cause.message, sessionId);
 }
 
 function sessionIdIn(value: unknown): string | undefined {

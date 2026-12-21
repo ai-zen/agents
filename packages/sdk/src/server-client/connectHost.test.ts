@@ -124,7 +124,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     expect(isTRPCClientError(error)).toBe(true);
     expect((error as { message: string }).message).toBe("宿主访问令牌无效");
     expect((error as { data: { hostCode: string } }).data.hostCode).toBe("unauthorized");
-    expect((error as { data: { hostCategory: string } }).data.hostCategory).toBe("auth");
+    expect((error as { data: { hostCategory: string } }).data.hostCategory).toBe("unauthorized");
   });
 
   it("地址上没人听：reject 一句带地址的实话，cause 是底下那一个错", async () => {
@@ -167,7 +167,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
   it("宿主抛 HostError：句子是宿主那一句，分类与码在 data 上", async () => {
     const SENTENCE = "会话「s-1」不在：它可能刚被别处关掉，该连接此后收不到更新";
     sound.answer = () => {
-      throw new HostError("not-found", "session-missing", SENTENCE);
+      throw new HostError("session-missing", SENTENCE);
     };
     const { url, token } = await startHost();
     const { client, socket } = await connectHost(url, { token });

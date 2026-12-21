@@ -141,7 +141,6 @@ export class TrpcServe {
 
 function lifecycleMissing(): HostError {
   return new HostError(
-    "unsupported",
     "lifecycle-missing",
     `该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`,
     { procedure: "host.shutdown" },

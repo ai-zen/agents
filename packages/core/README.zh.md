@@ -89,7 +89,7 @@ start() → outer loop
 
 - 消息数组就是全部状态：没有影子副本、没有快照、没有 diff。下一批开头那次修复把半截消息或没配对的工具结果收拾掉。
 - 中断是数据，不是回滚：`abortedMessageStrategy` 决定半截回答留（`keep`）还是删（`drop`），`abortedToolRoundStrategy` 决定被中断的工具轮补原因（`fill`）还是整轮出列（`drop`）。两者都是构造选项。
-- 失败挂在该失败的东西上：`AgentError` 带五个码之一（`request-failed`、`stream-failed`、`closed`、`input_paused`、`asset-unsupported`），同一个实例既是 `failed` 的载荷、又是那条消息的 `error`，所以能用 `AgentError.fromJSON()` 从存储里把它重建出来。
+- 失败挂在该失败的东西上：`AgentError` 带五个码之一（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`），同一个实例既是 `failed` 的载荷、又是那条消息的 `error`，所以能用 `AgentError.fromJSON()` 从存储里把它重建出来。
 - 观察与干预分开：`on()` 只是报告，`use()` 参与决定，而真正能否决的只有上面那三个钩子。
 
 ## 它不做什么

@@ -134,7 +134,6 @@ export class Definitions {
   ): Promise<Record<string, unknown> | undefined> {
     if (!isAgentId(id)) {
       throw new HostError(
-        "invalid-params",
         "agent-id-invalid",
         `「${id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头`,
         { entity: "agentDefinition", agentDefinitionId: id },
@@ -151,7 +150,6 @@ export class Definitions {
 
     if (textOf(document.id) !== id) {
       throw new HostError(
-        "invalid-params",
         "agent-id-mismatch",
         `定义中的 id 为「${String(document.id)}」，但文件名为「${id}」：文件内的 id 必须与文件名一致`,
         { entity: "agentDefinition", agentDefinitionId: id },
@@ -187,7 +185,6 @@ export class Definitions {
 
     if (this.document(id) !== undefined) {
       throw new HostError(
-        "invalid-params",
         "agent-exists",
         `已存在 id 为「${id}」的助手定义：如需修改，请使用 update`,
         { entity: "agentDefinition", agentDefinitionId: id },
@@ -280,7 +277,6 @@ export class Definitions {
     const id = textOf(document.id);
     if (id === undefined || !isAgentId(id)) {
       throw new HostError(
-        "invalid-params",
         "agent-id-invalid",
         `「${String(document.id ?? "")}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头`,
         { entity: "agentDefinition", agentDefinitionId: document.id },
@@ -292,7 +288,6 @@ export class Definitions {
       !document.messages.some((message) => asRecord(message).role === AgentNS.Role.System)
     ) {
       throw new HostError(
-        "invalid-params",
         "agent-system-message-missing",
         `助手定义「${id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词`,
         { entity: "agentDefinition", agentDefinitionId: id },
@@ -311,7 +306,6 @@ export class Definitions {
 
         if ((allow === undefined) === (deny === undefined)) {
           throw new HostError(
-            "invalid-params",
             "agent-permission-ambiguous",
             `助手定义「${id}」的 ${dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出`,
             { entity: "agentDefinition", agentDefinitionId: id, dimension },
@@ -321,7 +315,6 @@ export class Definitions {
         const names = allow ?? deny;
         if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) {
           throw new HostError(
-            "invalid-params",
             "agent-permission-names",
             `助手定义「${id}」的 ${dimension} 权限必须是名称列表（字符串数组）`,
             { entity: "agentDefinition", agentDefinitionId: id, dimension },
@@ -332,12 +325,10 @@ export class Definitions {
 
     const modelId = textOf(document.modelId);
     if (modelId !== undefined && !listModels(this.app).some((row) => textOf(row.id) === modelId)) {
-      throw new HostError(
-        "invalid-params",
-        "agent-model-missing",
-        `配置中没有 id 为「${modelId}」的模型`,
-        { entity: "model", modelId },
-      );
+      throw new HostError("agent-model-missing", `配置中没有 id 为「${modelId}」的模型`, {
+        entity: "model",
+        modelId,
+      });
     }
 
     for (const cells of this.app.rows.claims("definition")) cells.checkFile?.(document);
@@ -498,7 +489,6 @@ function withoutTimestamps(document: Record<string, unknown>): string {
 
 function agentMissing(id: string): HostError {
   return new HostError(
-    "not-found",
     "agent-missing",
     `数据根上没有 id 为「${id}」的助手定义：agents/${id}.json 不存在`,
     { entity: "agentDefinition", agentDefinitionId: id },
@@ -507,7 +497,6 @@ function agentMissing(id: string): HostError {
 
 function agentNotInCatalog(id: string): HostError {
   return new HostError(
-    "not-found",
     "agent-not-in-catalog",
     `「${id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义`,
     { entity: "agentDefinition", agentDefinitionId: id },
@@ -516,7 +505,6 @@ function agentNotInCatalog(id: string): HostError {
 
 function agentIdImmutable(id: string, next: unknown): HostError {
   return new HostError(
-    "invalid-params",
     "agent-id-immutable",
     `助手定义「${id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用`,
     { entity: "agentDefinition", agentDefinitionId: id, nextId: next },

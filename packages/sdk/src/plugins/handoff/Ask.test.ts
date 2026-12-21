@@ -142,7 +142,7 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
 
     await new Promise((done) => setTimeout(done, 0));
 
-    expect(app.notices.list(sessionId).map((one) => one.code)).toEqual(["handoff_failed"]);
+    expect(app.notices.list(sessionId).map((one) => one.code)).toEqual(["handoff-failed"]);
   }, 30_000);
 
   it("答「不交接」之后这一段不再问第二次，行上那一格一个字都不写", async () => {

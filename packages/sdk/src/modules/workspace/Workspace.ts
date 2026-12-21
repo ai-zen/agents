@@ -42,7 +42,6 @@ export class Workspace {
     const row = this.row();
     if (row === undefined) {
       throw new HostError(
-        "not-found",
         "workspace-missing",
         `无法加载项目「${this.id}」的能力：存储中没有该记录`,
         { entity: "workspace", workspaceId: this.id },

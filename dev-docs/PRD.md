@@ -49,7 +49,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 
 ## 错误
 
-跨线的失败是一个 `HostError`：一个分类（`invalid-params` / `not-found` / `unsupported` / `cancelled` / `auth` / `busy` / `internal`）加一个业务码（如 `session-missing`、`unsupported` 上的 `lifecycle-missing`），带一句给人看的话与可选细节。tRPC 那一帧上分类映到它自己的码，业务码与分类挂在 `data.hostCode` / `data.hostCategory`。
+跨线的失败是一个 `HostError`：一个分类（`invalid-params` / `not-found` / `unsupported` / `unauthorized` / `busy` / `internal`）加一个业务码（如 `session-missing`、`unsupported` 上的 `lifecycle-missing`），带一句给人看的话与可选细节。分类由唯一码表 `HOST_ERROR_CODES` 从码派生；tRPC 那一帧上分类映到它自己的码，业务码与分类挂在 `data.hostCode` / `data.hostCategory`。
 
 ## 客户端接口
 

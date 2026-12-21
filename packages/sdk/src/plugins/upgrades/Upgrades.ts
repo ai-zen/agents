@@ -38,7 +38,6 @@ export class Upgrades {
   async upgrade(version: string): Promise<{ version: string; restarting: true }> {
     if (!VERSION.test(version)) {
       throw new HostError(
-        "invalid-params",
         "version-invalid",
         `「${version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号`,
         { version },
@@ -50,7 +49,6 @@ export class Upgrades {
 
     if (!available) {
       throw new HostError(
-        "not-found",
         "version-not-available",
         `无法升级到「${version}」：registry 中没有该版本，磁盘上也不是该版本`,
         { version },
