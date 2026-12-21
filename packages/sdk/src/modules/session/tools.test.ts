@@ -215,7 +215,7 @@ async function mount(paths: Paths, database: "memory" | "sqlite"): Promise<App> 
   const app = new App(deps);
   app.sources.register(librarySource());
 
-  app.pipeline("unknownTool").use(async (ctx) => {
+  app.pipeline("unknownTool", async (ctx) => {
     unknown.push({
       name: ctx.toolCall.function?.name ?? "",
       available: ctx.availableTools.map((one) => one.name),

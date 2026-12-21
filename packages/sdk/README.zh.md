@@ -120,7 +120,7 @@ import type { App, Plugin } from "@ai-zen/agents-sdk";
 export const greeting: Plugin = {
   id: "greeting",
   install(app: App): void {
-    app.provide("greeting", () => ({ greet: (name: string) => `Hello, ${name}!` }));
+    app.provide("greeting", { greet: (name: string) => `Hello, ${name}!` });
 
     app.settings.register({
       key: "greetingStyle",
@@ -144,10 +144,10 @@ export const greeting: Plugin = {
 
 `install` 拿到的 `app` 就是宿主用的那个对象：
 
-- `provide(name, factory)` 挂一个服务，之后用 `app.module<T>(name)` 或在路由里用 `ctx.app` 取回。
+- `provide(name, value)` 挂一个服务，之后用 `app.module<T>(name)` 或在路由里用 `ctx.app` 取回。
 - `routes.push(table)` 加一张 tRPC 路由表。`hostProcedure` 已经带好令牌校验；`hostStream(schema)` 给订阅标明每一帧的 schema。宿主加载的用户插件里，`app.trpc.procedure` 就是同一个基础 procedure。
 - `settings.register(entry)` 登记一格设置；`sources.register(source)` 加一个按目录发现工具、技能或 MCP 服务器的来源。
-- `pipeline(stage).use(middleware)` 在 agent 循环的某个关口挂中间件（`toolStart`、`unknownTool`、`innerLoopStart`、`idle`……），返回字符串就用那句话拒绝这一步。`on(event, handler)` 订阅 `AppEvent`，`rows.claim("session" | "definition", cells)` 给会话行或定义行加字段。
+- `pipeline(stage, middleware)` 在 agent 循环的某个关口挂中间件（`toolStart`、`unknownTool`、`innerLoopStart`、`idle`……），返回字符串就用那句话拒绝这一步。`on(event, handler)` 订阅 `AppEvent`，`rows.claim("session" | "definition", cells)` 给会话行或定义行加字段。
 
 磁盘上的插件是 `<数据根>/v2/plugins/<id>/` 目录，里面放 `plugin.json` 和入口模块：
 

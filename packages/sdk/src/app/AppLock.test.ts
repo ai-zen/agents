@@ -35,17 +35,22 @@ describe("一个数据根只许一台 App", () => {
     roots.push(root);
 
     const first = appAt(root);
-    expect(() => appAt(root)).toThrow(
-      `数据根上已有一个 App 在运行（pid ${process.pid}，数据根 ${pathsUnder(root).dataRoot}）：同一数据根只允许运行一个 App`,
-    );
+    expect(existsSync(pathsUnder(root).appLockFile)).toBe(false);
+    await first.start();
 
     expect(JSON.parse(await readFile(pathsUnder(root).appLockFile, "utf-8")).pid).toBe(process.pid);
+
+    const second = appAt(root);
+    await expect(second.start()).rejects.toThrow(
+      `数据根上已有一个 App 在运行（pid ${process.pid}，数据根 ${pathsUnder(root).dataRoot}）：同一数据根只允许运行一个 App`,
+    );
 
     await first.stop();
 
     expect(existsSync(pathsUnder(root).appLockFile)).toBe(false);
-    const second = appAt(root);
-    await second.stop();
+    const third = appAt(root);
+    await third.start();
+    await third.stop();
   });
 
   it("陈旧锁（那个 pid 已经不在）被接管，日志里说一句，锁里换成这一台的 pid", async () => {
@@ -63,6 +68,9 @@ describe("一个数据根只许一台 App", () => {
 
     const lines: string[] = [];
     const app = appAt(root, { warn: (line) => lines.push(line), error: () => undefined });
+
+    expect(JSON.parse(await readFile(paths.appLockFile, "utf-8")).pid).toBe(dead);
+    await app.start();
 
     expect(lines.join("\n")).toContain(
       `Taking over the app lock left by pid ${dead} (started 2026-12-18T00:00:00.000Z): that process is gone`,

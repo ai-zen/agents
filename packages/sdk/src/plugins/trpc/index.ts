@@ -16,7 +16,7 @@ export function trpcServe(options: TrpcServeOptions): Plugin {
     id: "trpc",
     install(app: App): void {
       const service = new TrpcServe(app, options);
-      app.provide("trpc", () => service);
+      app.provide("trpc", service);
     },
   };
 }

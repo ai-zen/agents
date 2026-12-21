@@ -67,7 +67,6 @@ export interface Paths {
 
   readonly logs: string;
 
-  readonly cliDir: string;
   readonly hostFile: string;
   readonly tokenFile: string;
 
@@ -170,7 +169,7 @@ export class App {
 
   private stopping?: Promise<void>;
 
-  private readonly appLock: AppLock;
+  private appLock: AppLock | undefined;
 
   constructor(deps: AppDeps) {
     this.seed = deps.seed ?? factoryDocuments();
@@ -223,8 +222,6 @@ export class App {
     this.models = new Models(this);
 
     this.plugins = new Plugins(this);
-
-    this.appLock = takeAppLock(this.paths, this.log);
   }
 
   use(plugin: Plugin): void {
@@ -243,9 +240,11 @@ export class App {
     // 装到一半抛了：路由表也要截回去。
     const routes = this.routes.length;
     try {
+      this.record(() => {
+        this.routes.length = routes;
+      });
       plugin.install(this);
     } catch (cause) {
-      this.routes.length = routes;
       scope.rollback();
       throw cause;
     } finally {
@@ -263,6 +262,7 @@ export class App {
   }
 
   async start(): Promise<void> {
+    this.appLock ??= takeAppLock(this.paths, this.log);
     const archivedDatabase = this.store.archivedDatabase;
     if (archivedDatabase !== undefined) {
       this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
@@ -298,7 +298,8 @@ export class App {
       await this.sessions.closeAll();
       await this.modules.close();
     } finally {
-      this.appLock.release();
+      this.appLock?.release();
+      this.appLock = undefined;
     }
   }
 
@@ -307,8 +308,8 @@ export class App {
     return value !== undefined && typeof value !== "function";
   }
 
-  pipeline<K extends StageName>(stage: K): { use(middleware: Middleware<K>): void } {
-    return { use: (middleware) => this.pipelines.use(stage, middleware) };
+  pipeline<K extends StageName>(stage: K, middleware: Middleware<K>): void {
+    this.pipelines.use(stage, middleware);
   }
 
   on(name: AppEventName, handler: EventHandler): void {
@@ -319,13 +320,12 @@ export class App {
     return this.modules.get<T>(name);
   }
 
-  provide(name: string, factory: (app: App) => unknown): void {
+  provide(name: string, value: unknown): void {
     if (this.modules.has(name)) throw new Error(`模块名重复：${name}`);
 
     if (name in this) {
       throw new Error(`无法提供模块「${name}」：该名称已被占用，provide 不能覆盖已有模块`);
     }
-    const value = factory(this);
     this.modules.set(name, value);
     (this as unknown as Record<string, unknown>)[name] = value;
 

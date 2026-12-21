@@ -28,14 +28,14 @@ export const autoRefresh: Plugin = {
     const tierOf = tierReader(app);
     const refresher = createRefresher(app);
 
-    app.pipeline("innerLoopStart").use(async (ctx, next) => {
+    app.pipeline("innerLoopStart", async (ctx, next) => {
       const tier = await tierOf(ctx.agent);
       if (tier === "inner-loop-start") await refreshOne(app, refresher, ctx.agent);
 
       return await next();
     });
 
-    app.pipeline("outerLoopStart").use(async (ctx, next) => {
+    app.pipeline("outerLoopStart", async (ctx, next) => {
       const tier = await tierOf(ctx.agent);
       if (tier === "outer-loop-start") await refreshOne(app, refresher, ctx.agent);
       return await next();

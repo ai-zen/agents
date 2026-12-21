@@ -13,7 +13,7 @@ export const mcp: Plugin = {
   install(app: App): void {
     const service = new Mcp(app);
 
-    app.provide(MCP_MODULE, () => service);
+    app.provide(MCP_MODULE, service);
 
     app.routes.push(mcpRoutes);
 

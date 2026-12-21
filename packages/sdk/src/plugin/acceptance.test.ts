@@ -91,8 +91,8 @@ async function putPlugin(
 
 const SMOKE = `
 export default function install(app) {
-  app.provide("smoke", () => ({ ping: () => "pong" }));
-  app.pipeline("unknownTool").use(async () => "这一档被用户插件拦下了");
+  app.provide("smoke", { ping: () => "pong" });
+  app.pipeline("unknownTool", async () => "这一档被用户插件拦下了");
   app.settings.register({
     key: "smokeNote",
     type: "string",
@@ -110,7 +110,7 @@ const pass = {
 };
 
 export default function install(app) {
-  app.provide("smokeRoute", () => ({ ok: true }));
+  app.provide("smokeRoute", { ok: true });
   app.routes.push({
     "smoke.ping": app.trpc.procedure
       .input(pass)
@@ -252,9 +252,9 @@ describe("用户插件装进一台真根", () => {
 const source = { id: "halfwaySource", discover: async () => {}, candidates: () => [], instantiate: () => [] };
 
 export default function install(app) {
-  app.provide("halfway", () => ({ ok: true }));
+  app.provide("halfway", { ok: true });
   app.routes.push({ "halfway.ping": app.trpc.procedure.query(() => ({})) });
-  app.pipeline("unknownTool").use(async () => "这一档不该留下");
+  app.pipeline("unknownTool", async () => "这一档不该留下");
   app.on("agent.failed", () => {
     globalThis.__halfwayHeard = true;
   });
@@ -296,7 +296,7 @@ export default function install(app) {
       dir,
       "good",
       { entry: "index.mjs" },
-      'export default function install(app) { app.provide("good", () => ({ ok: true })); }',
+      'export default function install(app) { app.provide("good", { ok: true }); }',
     );
     await first.app.stop();
 

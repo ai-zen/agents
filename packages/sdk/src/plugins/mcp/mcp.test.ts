@@ -70,7 +70,7 @@ describe("mcp 这一模块", () => {
       ["probe-two", "two", true],
       ["probe-three", "three", false],
     ] as const) {
-      bed.app.use({ id, install: (app) => app.provide(id, () => cell(name, boom)) });
+      bed.app.use({ id, install: (app) => app.provide(id, cell(name, boom)) });
     }
 
     await expect(bed.app.modules.start()).rejects.toThrow("以下模块启动失败：probe-two");

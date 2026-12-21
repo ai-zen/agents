@@ -15,10 +15,6 @@ import {
   skills,
   unknownToolHint,
   userTools,
-  coreIds,
-  globalFetch,
-  stderrLog,
-  systemClock,
   trpcServe,
   upgrades,
 } from "@ai-zen/agents-sdk";
@@ -51,10 +47,6 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
       paths,
       versions,
       launcher,
-      clock: systemClock,
-      ids: coreIds,
-      log: stderrLog,
-      fetch: globalFetch,
     });
 
     for (const plugin of PRODUCT_PLUGINS) app.use(plugin);

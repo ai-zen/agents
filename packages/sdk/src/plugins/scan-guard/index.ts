@@ -12,7 +12,7 @@ export type { ScanVerdict } from "./verdict.js";
 export const scanGuard: Plugin = {
   id: "scan-guard",
   install(app: App): void {
-    app.pipeline("toolStart").use(async (ctx, next) => {
+    app.pipeline("toolStart", async (ctx, next) => {
       const denied = verdictOfCall(ctx);
 
       if (denied === undefined) return await next();

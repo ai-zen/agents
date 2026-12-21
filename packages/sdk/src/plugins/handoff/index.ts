@@ -22,41 +22,41 @@ export const handoff: Plugin = {
     app.rows.claim("session", handoffRowCells);
     app.rows.claim("definition", handoffDefinitionCells);
 
-    app.provide("handoff", () => service);
+    app.provide("handoff", service);
 
     const auto = autoHandoffHooks(app);
-    app.pipeline("idle").use(async (ctx, next) => {
+    app.pipeline("idle", async (ctx, next) => {
       auto.onIdle(ctx);
       return await next();
     });
 
-    app.pipeline("toolStart").use(async (ctx, next) => {
+    app.pipeline("toolStart", async (ctx, next) => {
       const denied = gateOf(service, ctx)?.onToolStart(ctx);
       if (denied === undefined) return await next();
       return denied;
     });
 
-    app.pipeline("toolEnd").use(async (ctx, next) => {
+    app.pipeline("toolEnd", async (ctx, next) => {
       gateOf(service, ctx)?.onToolEnd(ctx);
       return await next();
     });
-    app.pipeline("outerLoopStart").use(async (ctx, next) => {
+    app.pipeline("outerLoopStart", async (ctx, next) => {
       gateOf(service, ctx)?.onOuterLoopStart(ctx);
       return await next();
     });
-    app.pipeline("outerLoopEnd").use(async (ctx, next) => {
+    app.pipeline("outerLoopEnd", async (ctx, next) => {
       gateOf(service, ctx)?.onOuterLoopEnd();
       return await next();
     });
-    app.pipeline("abort").use(async (ctx, next) => {
+    app.pipeline("abort", async (ctx, next) => {
       gateOf(service, ctx)?.onAbort();
       return await next();
     });
-    app.pipeline("stop").use(async (ctx, next) => {
+    app.pipeline("stop", async (ctx, next) => {
       gateOf(service, ctx)?.onStop();
       return await next();
     });
-    app.pipeline("kill").use(async (ctx, next) => {
+    app.pipeline("kill", async (ctx, next) => {
       gateOf(service, ctx)?.onKill();
       return await next();
     });

@@ -29,7 +29,6 @@ export function pathsFor(dataRoot: string): Paths {
 
     homeDir: homedir(),
     logs: join(mine, "logs"),
-    cliDir: join(mine, "cli"),
     hostFile: join(run, "host.json"),
     appLockFile: join(run, "app.lock"),
     tokenFile: join(run, "token"),

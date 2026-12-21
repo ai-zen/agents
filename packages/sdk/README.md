@@ -120,7 +120,7 @@ import type { App, Plugin } from "@ai-zen/agents-sdk";
 export const greeting: Plugin = {
   id: "greeting",
   install(app: App): void {
-    app.provide("greeting", () => ({ greet: (name: string) => `Hello, ${name}!` }));
+    app.provide("greeting", { greet: (name: string) => `Hello, ${name}!` });
 
     app.settings.register({
       key: "greetingStyle",
@@ -144,10 +144,10 @@ export const greeting: Plugin = {
 
 Inside `install`, `app` is the object the host uses:
 
-- `provide(name, factory)` adds a service, read back with `app.module<T>(name)` or `ctx.app` in a route.
+- `provide(name, value)` adds a service, read back with `app.module<T>(name)` or `ctx.app` in a route.
 - `routes.push(table)` adds a tRPC route table. `hostProcedure` already carries the token gate; `hostStream(schema)` names the frame schema of a subscription. In a user plugin loaded by the host, `app.trpc.procedure` is the same base procedure.
 - `settings.register(entry)` declares a setting; `sources.register(source)` adds a per-directory source of tools, skills or MCP servers.
-- `pipeline(stage).use(middleware)` hooks a gate in the agent loop (`toolStart`, `unknownTool`, `innerLoopStart`, `idle`, …); returning a string refuses that step with the message. `on(event, handler)` subscribes to `AppEvent`s, and `rows.claim("session" | "definition", cells)` extends session or definition rows.
+- `pipeline(stage, middleware)` hooks a gate in the agent loop (`toolStart`, `unknownTool`, `innerLoopStart`, `idle`, …); returning a string refuses that step with the message. `on(event, handler)` subscribes to `AppEvent`s, and `rows.claim("session" | "definition", cells)` extends session or definition rows.
 
 A plugin on disk is a directory `<data root>/v2/plugins/<id>/` with a `plugin.json` and its entry module:
 

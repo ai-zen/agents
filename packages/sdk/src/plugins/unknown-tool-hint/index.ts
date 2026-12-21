@@ -18,8 +18,7 @@ type UnknownToolHintDeps = Pick<App, "module" | "sessions" | "definitions">;
 export const unknownToolHint: Plugin = {
   id: "unknown-tool-hint",
   install(app: App): void {
-    app.pipeline("unknownTool").use(async (ctx: UnknownToolContext) => {
-
+    app.pipeline("unknownTool", async (ctx: UnknownToolContext) => {
       const toolName = ctx.toolCall.function?.name ?? "unknown";
 
       if (toolName.startsWith(ALIAS_PREFIX)) return await aliasedCall(app, ctx, toolName);

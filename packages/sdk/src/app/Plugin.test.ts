@@ -33,10 +33,10 @@ const probe: Plugin = {
   id: "probe",
   requires: ["probe-base"],
   install(app: App): void {
-    app.provide("probe", () => ({ ping: () => "pong" }));
+    app.provide("probe", { ping: () => "pong" });
 
     app.routes.push(probeRoutes);
-    app.pipeline("innerLoopStart").use(async (_input, next) => {
+    app.pipeline("innerLoopStart", async (_input, next) => {
       stages.push("enter");
       const result = await next();
 
@@ -49,7 +49,7 @@ const probe: Plugin = {
 const probeBase: Plugin = {
   id: "probe-base",
   install(app: App): void {
-    app.provide("probe-base", () => ({}));
+    app.provide("probe-base", {});
   },
 };
 
@@ -122,24 +122,24 @@ describe("插件那条口", () => {
     const app = bed.app;
 
     const order: string[] = [];
-    app.pipeline("toolEnd").use(async (_input, next) => {
+    app.pipeline("toolEnd", async (_input, next) => {
       order.push("outer-enter");
       const result = await next();
       order.push("outer-leave");
       return result;
     });
-    app.pipeline("toolEnd").use(async () => {
+    app.pipeline("toolEnd", async () => {
       order.push("inner");
 
       return "这一下不跑了";
     });
 
-    app.pipeline("init").use(async () => {
+    app.pipeline("init", async () => {
       throw new Error("中间件炸了");
     });
 
     const hooks = app.pipelines.hooks();
-    app.pipeline("toolEnd").use(async () => {
+    app.pipeline("toolEnd", async () => {
       order.push("late");
       return undefined;
     });

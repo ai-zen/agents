@@ -145,7 +145,7 @@ export function acpServe(): Plugin {
   return {
     id: "acp",
     install(app: App): void {
-      app.provide("acp", () => new AcpServe(app));
+      app.provide("acp", new AcpServe(app));
     },
   };
 }
