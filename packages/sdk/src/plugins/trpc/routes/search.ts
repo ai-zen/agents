@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { serviceOf } from "../../../app/App.js";
 import { searchHitSchema } from "../../search/records.js";
 import { sessionWireRowSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
@@ -18,7 +17,7 @@ export const searchRoutes = {
     )
     .output(z.object({ messages: z.array(searchHitSchema) }))
     .query(({ input, ctx }) => ({
-      messages: serviceOf(ctx.app, "search").messages(input.keyword, {
+      messages: ctx.app.search.messages(input.keyword, {
         within: input.within,
         limit: input.limit,
       }),
@@ -33,7 +32,7 @@ export const searchRoutes = {
     )
     .output(z.object({ sessions: z.array(sessionWireRowSchema) }))
     .query(({ input, ctx }) => ({
-      sessions: serviceOf(ctx.app, "search")
+      sessions: ctx.app.search
         .sessions(input.keyword, { workspaceId: input.workspaceId, limit: input.limit })
         .map((row) => ctx.app.sessions.wireRowOf(row)),
     })),

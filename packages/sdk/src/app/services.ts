@@ -1,5 +1,47 @@
-import type { App } from "./App.js";
-import { HostError } from "./errors.js";
+import type { AcpServe } from "../plugins/acp/AcpServe.js";
+import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
+import type { Assets } from "../plugins/asset/Assets.js";
+import type { Config } from "../plugins/config/Config.js";
+import type { Credentials } from "../plugins/credentials/Credentials.js";
+import type { Definitions } from "../plugins/definitions/Definitions.js";
+import type { Forms } from "../plugins/form/registry.js";
+import type { Guard } from "../plugins/guard/Guard.js";
+import type { Handoff } from "../plugins/handoff/Handoff.js";
+import type { Mcp } from "../plugins/mcp/Mcp.js";
+import type { Models } from "../plugins/models/Models.js";
+import type { Notices } from "../plugins/notice/Notices.js";
+import type { Search } from "../plugins/search/Search.js";
+import type { Sessions } from "../plugins/session/Sessions.js";
+import type { Settings } from "../plugins/settings/Settings.js";
+import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
+import type { Upgrades } from "../plugins/upgrades/Upgrades.js";
+import type { Workspaces } from "../plugins/workspace/Workspaces.js";
+import type { Blobs, Store } from "../store/Store.js";
+
+export interface ServiceMap {
+  store: Store;
+  blobs: Blobs;
+  assets: Assets;
+  settings: Settings;
+  config: Config;
+  definitions: Definitions;
+  forms: Forms;
+  models: Models;
+  notices: Notices;
+  sessions: Sessions;
+  workspaces: Workspaces;
+  credentials: Credentials;
+  search: Search;
+  handoff: Handoff;
+  guard: Guard;
+  mcp: Mcp;
+  upgrades: Upgrades;
+  acp: AcpServe;
+  trpc: TrpcServe;
+  tasks: AsyncTasks;
+}
+
+export type ServiceName = keyof ServiceMap;
 
 // images 不在其中：它是配置生成的视图，不是插件装上的服务。
 export const SERVICE_NAMES = [
@@ -23,35 +65,4 @@ export const SERVICE_NAMES = [
   "acp",
   "trpc",
   "tasks",
-] as const;
-
-export type ServiceName = (typeof SERVICE_NAMES)[number];
-
-export class MissingServiceError extends Error {
-  constructor(
-    readonly service: ServiceName,
-    message: string,
-  ) {
-    super(message);
-    this.name = "MissingServiceError";
-  }
-}
-
-export function serviceOf<K extends ServiceName>(
-  app: Pick<App, K | "translator">,
-  name: K,
-): NonNullable<App[K]> {
-  let service: App[K] | undefined;
-  try {
-    service = app[name];
-  } catch (cause) {
-    if (!(cause instanceof MissingServiceError)) throw cause;
-  }
-  if (service === undefined) {
-    throw new HostError(
-      `${name}-missing`,
-      app.translator.t("根上没有 app.{name}：该服务未安装，无法获取它", { name }),
-    );
-  }
-  return service as NonNullable<App[K]>;
-}
+] as const satisfies readonly ServiceName[];

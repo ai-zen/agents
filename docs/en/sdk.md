@@ -17,7 +17,6 @@ import {
   SkillsPlugin,
   TrpcPlugin,
   pathsFor,
-  serviceOf,
 } from "@ai-zen/agents-sdk";
 
 // The preinstalled plugins (the twelve domains plus storage and bytes) come with App:
@@ -29,7 +28,7 @@ app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = serviceOf(app, "credentials").create("demo");
+const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
@@ -61,7 +60,7 @@ Every field of `AppDeps` can be omitted: `seed` defaults to `factoryDocuments()`
 
 1. Takes `app.lock` (one app per data root);
 2. Runs `bootstrapDataRoot`: creates directories, seeds or syncs the default agent definition and the user-level `mcp.json`;
-3. Installs the registered plugins in `requires` and registration order (preinstalled first; each `install` both wires up and starts); a plugin whose service is not there yet is set aside and retried after every plugin that does install;
+3. Installs the registered plugins in `requires` and registration order (preinstalled first; each `install` both wires up and starts); a plugin lists the services its `install` reads in `needs`, and one of those not installed yet is set aside and retried after every plugin that does install;
 4. Pushes the two startup notices (recovered config, archived database) once the `notices` service is in place;
 5. Scans `<data root>/v2/plugins/` and installs the user plugins.
 
@@ -82,11 +81,11 @@ new TrpcPlugin({
 });
 ```
 
-`install` starts `TrpcServe`: it first writes the local token to `run/token` (on a loopback address) through `serviceOf(app, "credentials")`, then starts the WebSocket listener, writes its address to `run/host.json`, and logs the line. The token-before-port order means a token that cannot be written fails before a port is taken. `TrpcPlugin` declares `requires: ["credentials"]`: the token gate and the local token both belong to the `credentials` plugin, and `start()` refuses to install `trpc` without it registered.
+`install` starts `TrpcServe`: it first writes the local token to `run/token` (on a loopback address) through `app.credentials`, then starts the WebSocket listener, writes its address to `run/host.json`, and logs the line. The token-before-port order means a token that cannot be written fails before a port is taken. `TrpcPlugin` declares `requires: ["credentials"]`: the token gate and the local token both belong to the `credentials` plugin, and `start()` refuses to install `trpc` without it registered.
 
 - The route table is rebuilt per connection from tRPC's own two tables (`hostRoutes` / `pluginsRoutes`, always carried by `hostRoutesOf(app)`) plus `app.routes` (the domain tables each plugin pushes in `install`), so a user plugin installed at runtime only has to push its table into `app.routes` and the next connection has it.
 - Connecting clients present a `token` in the handshake, and every `hostProcedure` passes a token gate: no token, a token that is not of this host, or a revoked one answers `unauthorized`.
-- Afterwards `app.trpc?.url` and `app.trpc?.port` give the bound address and port; `app.trpc?.procedure` is the very `hostProcedure` the host uses.
+- Afterwards `app.trpc.url` and `app.trpc.port` give the bound address and port; `app.trpc.procedure` is the very `hostProcedure` the host uses.
 - Without `requestShutdown`, the exit step of `host.shutdown` and of upgrades answers `lifecycle-missing` (such an app's lifetime is up to whoever called it).
 
 You can do plenty with the SDK without `TrpcPlugin`: `app.sessions`, `app.workspaces` and `app.settings` are objects in this process, there is simply no door to the outside.
@@ -137,7 +136,7 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 
 | Group | Exports |
 |---|---|
-| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`), `builtinPlugins`, `serviceOf`, `SERVICE_NAMES` (type `ServiceName`), `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
+| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`, `ServiceMap`, `ServiceName`), `builtinPlugins` (`presets.ts`), `SERVICE_NAMES`, `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
 | Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
 | Storage implementations | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs` |
 | Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials` (every one of them belongs to a plugin except `Translations`, which stays in the shell) |
@@ -179,4 +178,4 @@ app.use(new MemoryStorePlugin(new MemoryStore()));
 app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 ```
 
-The other preinstalled domain services are all there (`app.sessions`, `app.workspaces`, `app.settings`, `app.config`, …); `app.credentials` appears once `CredentialsPlugin` is installed (`app.use(new CredentialsPlugin())`), and then `app.credentials.create(note)` mints a token. The `seed` in `new App({ paths, seed })` can be your own as well (it defaults to `factoryDocuments()`), which is handy for starting a test app with edited endpoints, models or defaults.
+The other preinstalled domain services are all there (`app.sessions`, `app.workspaces`, `app.settings`, `app.config`, …); `app.credentials` is among them, so `app.credentials.create(note)` mints a token. Leave a preinstalled plugin out with `without` and its service field is `undefined` (`app.hasService("credentials")` is `false`); to bring it back on the same app call `app.install(new CredentialsPlugin())`, or assemble a host that `app.use`s it before `start()`. The `seed` in `new App({ paths, seed })` can be your own as well (it defaults to `factoryDocuments()`), which is handy for starting a test app with edited endpoints, models or defaults.

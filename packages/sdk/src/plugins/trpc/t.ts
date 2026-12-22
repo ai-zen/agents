@@ -11,7 +11,7 @@ import {
 } from "@trpc/server/unstable-core-do-not-import";
 import type { z } from "zod";
 
-import { serviceOf, type App } from "../../app/App.js";
+import type { App } from "../../app/App.js";
 import { HostError, internalError } from "../../app/errors.js";
 import type { HostErrorCategory } from "../../app/errors.js";
 
@@ -75,7 +75,7 @@ export const hostTrpc = initTRPC.context<ConnectionContext>().create({
 
 const gate = hostTrpc.middleware(({ ctx, next }) => {
   const token = ctx.token;
-  if (token === null || serviceOf(ctx.app, "credentials").verify(token) === undefined) {
+  if (token === null || ctx.app.credentials.verify(token) === undefined) {
     throw new HostError("unauthorized", TOKEN_REJECTED);
   }
   return next();

@@ -162,7 +162,6 @@ describe("upgrades 这一模块", () => {
     expect(readVersionPin(first.paths.versionPinFile)).toBeUndefined();
 
     const one = first.app.upgrades;
-    if (one === undefined) throw new Error("这根上没有 app.upgrades");
     await expect(one.upgrade(RUNNING)).resolves.toEqual({ version: RUNNING, restarting: true });
     await first.app.stop();
     expect(readVersionPin(first.paths.versionPinFile)?.version).toBe(RUNNING);

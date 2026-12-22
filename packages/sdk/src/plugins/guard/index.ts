@@ -12,6 +12,7 @@ export { guardRoutes } from "../trpc/routes/guard.js";
 export class GuardPlugin implements Plugin {
   readonly id = "guard";
   readonly requires = ["handoff"];
+  readonly needs = ["definitions", "sessions"] as const;
 
   install(app: App): void {
     const service = new Guard(app);

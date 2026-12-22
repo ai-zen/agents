@@ -57,8 +57,4 @@ export class SessionPlugin implements Plugin {
 
     app.routes.push(sessionRoutes, oneShotRoutes);
   }
-
-  uninstall(app: App): void {
-    app.sessions = undefined;
-  }
 }

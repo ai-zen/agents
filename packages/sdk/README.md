@@ -25,7 +25,6 @@ import {
   SkillsPlugin,
   TrpcPlugin,
   pathsFor,
-  serviceOf,
 } from "@ai-zen/agents-sdk";
 
 // The preinstalled plugins (the twelve domains plus storage and blobs) come with App.
@@ -36,7 +35,7 @@ app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = serviceOf(app, "credentials").create("demo");
+const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
@@ -72,9 +71,9 @@ true
 
 ## What's inside
 
-The source has two tiers: the shell in `app/` (`App`, `Events`, `Rows`, `Pipelines`, `errors`, `paths`, `ports`, `AppLock`, `seed`, `generation`, `document`, `scope`, `services.ts`, `Plugin.ts`, and `translator/`), and the plugins in `plugins/<domain or plugin>/` — all twelve domains are plugins, implementation and plugin in the same directory with `index.ts` exporting `<Xxx>Plugin` — plus `store`, `factory`, `plugin`, `server-client` and `index.ts`. There is no `modules/` directory any more. tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, each pushed into `app.routes` by its domain plugin (`routes/index.ts` holds the packaged whole, `builtinRoutes`, plus tRPC's own two tables); the ACP routes are in `plugins/acp/controller.ts`.
+The source has two tiers: the shell in `app/` (`App`, `Events`, `Rows`, `Pipelines`, `errors`, `paths`, `ports`, `AppLock`, `seed`, `generation`, `document`, `scope`, `services.ts`, `presets.ts`, `Plugin.ts`, and `translator/`), and the plugins in `plugins/<domain or plugin>/` — all twelve domains are plugins, implementation and plugin in the same directory with `index.ts` exporting `<Xxx>Plugin` — plus `store`, `factory`, `plugin`, `server-client` and `index.ts`. There is no `modules/` directory any more. tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, each pushed into `app.routes` by its domain plugin (`routes/index.ts` holds the packaged whole, `builtinRoutes`, plus tRPC's own two tables); the ACP routes are in `plugins/acp/controller.ts`.
 
-`translator` stays in the shell (`app/translator/`): `App` needs it when it takes the lock, seeds the data root, writes a log line and composes the `serviceOf` error, so it sits next to `Events` / `Rows` / `Pipelines`.
+`translator` stays in the shell (`app/translator/`): `App` needs it when it takes the lock, seeds the data root and writes a log line, so it sits next to `Events` / `Rows` / `Pipelines`.
 
 **Preinstalled** (`builtinPlugins()`, registered by the `App` constructor — no `app.use` needed):
 
@@ -122,7 +121,7 @@ A preinstalled plugin can be left out with `AppDeps.without` (`new App({ paths, 
 
 ## Extending
 
-A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A plugin whose service is not there yet is set aside and retried after every plugin that does install. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. `app.store`, `app.blobs`, `app.settings`, `app.config`, `app.definitions`, `app.assets`, `app.forms`, `app.models`, `app.notices`, `app.sessions` and `app.workspaces` are optional accessors backed by the plugins: reading one before its plugin is installed throws a named error (such as `没有会话：先装 SessionPlugin`, or `没有设置：先装 SettingsPlugin`). Their plugins are preinstalled, so this only happens after `without` or `unuse`. `app.search` and `app.credentials` are plain optional fields: they stay undefined until `SearchPlugin` / `CredentialsPlugin` is installed, and `serviceOf(app, "search")` answers `search-missing` before that (the same holds for every service name in `SERVICE_NAMES`; `app.serviceNames` lists the ones present right now, and `app.hasService(name)` asks without throwing).
+A plugin is `{ id, requires?, needs?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. `needs` lists the service names `install` reads: a plugin whose service is not there yet is set aside and retried after every plugin that does install, and a service still missing when the queue runs out fails `start()`. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks`) are plain optional fields on `App`, with the name-to-type map in `ServiceMap` (`app/services.ts`) and the `App` type being `AppCore & ServiceMap` — so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install` (`app.credentials = new Credentials(app)`); clearing is the snapshot/undo of `App.install`, so `uninstall` never writes `= undefined`. When the plugin is not installed the field is `undefined` at runtime (reading it does not throw): ask `app.hasService(name)` instead, and `app.serviceNames` lists the services present right now. `app.images` is not one of the twenty: it stays `Images | undefined` (available only when the config lists image models).
 
 A plugin owns what it creates: `app.unuse(id)` calls that plugin's `uninstall(app)` (refusing while another installed plugin's `requires` names it) and then undoes everything its `install` recorded; `app.stop()` calls every installed plugin's `uninstall(app)` in reverse install order, continuing past a throwing one. The built-in plugins start and close their services in these two hooks — `McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service in `install` and close it in `uninstall`, `AcpPlugin` closes `app.acp`, and `SqliteStorePlugin` closes the store.
 
@@ -162,12 +161,12 @@ export const greeting: Plugin = {
 };
 ```
 
-`greeting` declares `requires: ["settings"]` because it calls `app.settings.register(...)`; add `"trpc"` as well when the plugin uses `app.trpc?.procedure` or relies on its routes being served.
+`greeting` declares `requires: ["settings"]` because it calls `app.settings.register(...)`; add `"trpc"` as well when the plugin uses `app.trpc.procedure` or relies on its routes being served.
 
 Inside `install`, `app` is the object the host uses:
 
-- Plugin services are plain fields on `App`: `app.trpc`, `app.handoff`, `app.guard`, `app.mcp`, `app.upgrades`, `app.acp`, `app.tasks`. A plugin assigns the services it adds (`app.greeting = service`); when it depends on another plugin's service, it narrows the parameter type instead, e.g. `install(app: App & { handoff: Handoff }): void`.
-- `routes.push(table)` adds a tRPC route table. `hostProcedure` already carries the token gate; `hostStream(schema)` names the frame schema of a subscription. In a user plugin loaded by the host, `app.trpc?.procedure` is the same base procedure.
+- Services on `App` are plain fields typed through `ServiceMap`: `app.trpc`, `app.handoff`, `app.guard`, `app.mcp`, `app.upgrades`, `app.acp`, `app.tasks` and the rest carry their service type; when the plugin is not installed the field is `undefined` at runtime, so ask `app.hasService(name)`. A plugin assigns the service it adds (`app.greeting = service`); to use a service another plugin added, narrow the parameter type, e.g. `install(app: App & { greeting: Greeting }): void`. Listing a plugin's id in `requires` is what puts its service there first; a plugin whose `install` reads a service declares that service name in `needs` and `start()` installs it once the service is there.
+- `routes.push(table)` adds a tRPC route table. `hostProcedure` already carries the token gate; `hostStream(schema)` names the frame schema of a subscription. In a user plugin loaded by the host, `app.trpc.procedure` is the same base procedure.
 - `settings.register(entry)` declares a setting; `sources.register(source)` adds a per-directory source of tools, skills or MCP servers.
 - `pipeline(stage, middleware)` hooks a gate in the agent loop (`toolStart`, `unknownTool`, `innerLoopStart`, `idle`, …); returning a string refuses that step with the message. `on(event, handler)` subscribes to `AppEvent`s, and `rows.claim("session" | "definition", cells)` extends session or definition rows.
 
@@ -181,7 +180,7 @@ The entry default-exports `install(app)` (sync or async) or an object with `inst
 
 ## The wire
 
-`TrpcPlugin` builds the router from tRPC's own two tables (`hostRoutes` / `pluginsRoutes`) and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Routes are written as dotted keys (`"session.history"`) and nested by segment before they are handed to tRPC, so a client reaches them as `client.session.history.query(...)` while the path on the wire stays the same. `hostApiRouter` is that router as a value and `HostRouter` its type — both cover every route table the SDK ships (`builtinRoutes`), so the client type does not depend on which plugins are installed; `connectHost(url, { token })` from `@ai-zen/agents-sdk/server-client` returns `{ client, socket }` — a `TRPCClient<HostRouter>` over tRPC's own `createWSClient`, which reconnects and resumes hanging calls and subscriptions by itself. Subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) or `for await`. Failures are `TRPCClientError`: the message is the host's sentence, the host's category, code and details sit on `error.data.hostCategory`, `hostCode` and `hostDetails`. To add typed routes of your own, use tRPC's `mergeRouters(hostApiRouter, yourRouter)`. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
+`TrpcPlugin` builds the router from tRPC's own two tables (`hostRoutes` / `pluginsRoutes`) and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc.url` and `app.trpc.port` give the bound address. Routes are written as dotted keys (`"session.history"`) and nested by segment before they are handed to tRPC, so a client reaches them as `client.session.history.query(...)` while the path on the wire stays the same. `hostApiRouter` is that router as a value and `HostRouter` its type — both cover every route table the SDK ships (`builtinRoutes`), so the client type does not depend on which plugins are installed; `connectHost(url, { token })` from `@ai-zen/agents-sdk/server-client` returns `{ client, socket }` — a `TRPCClient<HostRouter>` over tRPC's own `createWSClient`, which reconnects and resumes hanging calls and subscriptions by itself. Subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) or `for await`. Failures are `TRPCClientError`: the message is the host's sentence, the host's category, code and details sit on `error.data.hostCategory`, `hostCode` and `hostDetails`. To add typed routes of your own, use tRPC's `mergeRouters(hostApiRouter, yourRouter)`. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
 
 ## Data and configuration
 

@@ -3,7 +3,6 @@ import { dirname, join } from "node:path";
 
 import { AgentNS } from "@ai-zen/agents-core";
 
-import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import type { Translator } from "../../app/translator/index.js";
@@ -338,7 +337,7 @@ async function writeBySelf(
   });
 
   // `Document` 只应由 handoff 插件注册的调用路径使用：能走到这里就意味着 app.handoff 已经在了。
-  const gates = serviceOf(app, "handoff");
+  const gates = app.handoff;
   const watch = gates.arm(request.sessionId, handoffPath, agent.cwd);
 
   const blocked: string[] = [];

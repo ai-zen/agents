@@ -34,6 +34,6 @@ export class McpPlugin implements Plugin {
   }
 
   async uninstall(app: App): Promise<void> {
-    await app.mcp?.close();
+    await app.mcp.close();
   }
 }

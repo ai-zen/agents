@@ -111,7 +111,6 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     await app.start();
 
     const service = app.mcp;
-    if (service === undefined) throw new Error("这根上没有 app.mcp");
     expect((await service.config.servers(project))?.map((one) => one.id)).toContain("handwritten");
 
     expect(warned.join("\n")).not.toContain("不是当前版本的文件");

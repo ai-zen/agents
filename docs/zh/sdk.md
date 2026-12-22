@@ -15,7 +15,6 @@ import {
   App,
   BuiltinToolsPlugin,
   SkillsPlugin,
-  serviceOf,
   TrpcPlugin,
   pathsFor,
 } from "@ai-zen/agents-sdk";
@@ -28,7 +27,7 @@ app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = serviceOf(app, "credentials").create("demo");
+const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
@@ -60,7 +59,7 @@ app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
 1. 抢 `app.lock`（一个数据根只能有一台 App）；
 2. `bootstrapDataRoot`：建目录，把默认助手定义与用户级 `mcp.json` 播下去（已有就同步或留着）；
-3. 按 `requires` 与登记顺序安装已登记的插件（预装在前，每个 `install` 里连挂带起）；某一颗要的服务还没挂上来就先搁着，每当又装上一颗再试一遍；
+3. 按 `requires` 与登记顺序安装已登记的插件（预装在前，每个 `install` 里连挂带起）；插件在 `needs` 里写明 `install` 要用的服务，那些服务还没装上就先搁着，每当又装上一颗再试一遍；
 4. 两条启动通知（配置已归档 / 数据库已归档）等插件的 `notices` 就位之后再推；
 5. 扫 `<数据根>/v2/plugins/`，装上用户插件。
 
@@ -81,11 +80,11 @@ new TrpcPlugin({
 });
 ```
 
-`install` 里起 `TrpcServe`：先（回环地址时）经 `serviceOf(app, "credentials")` 把本机令牌写进 `run/token`，再起 WebSocket 监听，把自己的地址写进 `run/host.json`，并把这条日志打进 `logs`。"先令牌后端口"这个顺序是为了写不出令牌就不占端口。`TrpcPlugin` 写了 `requires: ["credentials"]`：令牌闸与本机令牌都归 `credentials` 插件，没登记它 `start()` 就不装 `trpc`。
+`install` 里起 `TrpcServe`：先（回环地址时）经 `app.credentials` 把本机令牌写进 `run/token`，再起 WebSocket 监听，把自己的地址写进 `run/host.json`，并把这条日志打进 `logs`。"先令牌后端口"这个顺序是为了写不出令牌就不占端口。`TrpcPlugin` 写了 `requires: ["credentials"]`：令牌闸与本机令牌都归 `credentials` 插件，没登记它 `start()` 就不装 `trpc`。
 
 - 路由表按每条连接重建：tRPC 自己的两张表（`hostRoutesOf(app)` 带的 `hostRoutes` / `pluginsRoutes`）加 `app.routes`（各插件在 `install` 里推的域路由），所以运行期装上来的用户插件只要往 `app.routes` 推了表，下一次连接就有。
 - 连上来的客户端在握手时带 `token`，每一条 `hostProcedure` 都过令牌闸：没有令牌、令牌不是本机的、或者已被撤销，都回 `unauthorized`。
-- 起完之后 `app.trpc?.url` 与 `app.trpc?.port` 给出实际绑定的地址与端口；`app.trpc?.procedure` 就是宿主自己用的那个 `hostProcedure`。
+- 起完之后 `app.trpc.url` 与 `app.trpc.port` 给出实际绑定的地址与端口；`app.trpc.procedure` 就是宿主自己用的那个 `hostProcedure`。
 - 不传 `requestShutdown` 时，`host.shutdown` 与 `host.upgrade` 的退出那一步会回 `lifecycle-missing`（这种 App 的生死由召唤它的人管）。
 
 不装 `TrpcPlugin` 也能用 SDK 做很多事 —— `app.sessions`、`app.workspaces`、`app.settings` 都是本进程里的对象，只是没有对外的门。
@@ -136,7 +135,7 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 
 | 组 | 导出 |
 |---|---|
-| App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`）、`builtinPlugins`、`serviceOf`、`SERVICE_NAMES`（类型 `ServiceName`）、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
+| App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`）、`builtinPlugins`（`presets.ts`）、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
 | 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`；类型 `Plugin` |
 | 存储实现 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs` |
 | 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Definitions`、`Models`、`Config`、`Settings`、`Assets`、`Notices`、`Forms`、`Translations`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`（除 `Translations` 留在壳里，其余都归插件） |
@@ -178,4 +177,4 @@ app.use(new MemoryStorePlugin(new MemoryStore()));
 app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 ```
 
-其余预装的域服务都在（`app.sessions`、`app.workspaces`、`app.settings`、`app.config` …）；`app.credentials` 要装 `CredentialsPlugin` 才有（`app.use(new CredentialsPlugin())`），装上之后 `app.credentials.create(note)` 造一条令牌。`new App({ paths, seed })` 里的 `seed` 也可以自己传一份（缺省是 `factoryDocuments()`），改了端点、模型或默认值之后拿它起测试用的 App 很顺手。
+其余预装的域服务都在（`app.sessions`、`app.workspaces`、`app.settings`、`app.config` …）；`app.credentials` 也在其中，`app.credentials.create(note)` 造一条令牌。用 `without` 把某颗预装插件落下之后，那个服务字段就是 `undefined`（`app.hasService("credentials")` 为 `false`）；要在同一台 App 上装回来就 `app.install(new CredentialsPlugin())`，或者另组装一台在 `start()` 之前 `app.use(new CredentialsPlugin())` 的宿主。`new App({ paths, seed })` 里的 `seed` 也可以自己传一份（缺省是 `factoryDocuments()`），改了端点、模型或默认值之后拿它起测试用的 App 很顺手。

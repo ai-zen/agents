@@ -8,7 +8,7 @@ import type { TRPCWebSocketClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { App, serviceOf } from "../app/App.js";
+import { App } from "../app/App.js";
 import { HostError } from "../app/errors.js";
 import { pathsFor } from "../app/paths.js";
 import { sessionWatchFrameSchema } from "../plugins/session/watch.js";
@@ -73,9 +73,9 @@ async function startHost(): Promise<{ app: App; url: string; dir: string; token:
   });
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();
-  const url = app.trpc?.url;
-  if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
-  const { token } = serviceOf(app, "credentials").create("test");
+  const url = app.trpc.url;
+  if (url === undefined) throw new Error("app.trpc 还没绑上端口");
+  const { token } = app.credentials.create("test");
   running.push({ app, dir });
   return { app, url, dir, token };
 }

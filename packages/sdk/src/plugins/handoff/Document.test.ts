@@ -200,7 +200,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     const before = app.store.sessionMessages.listBySession(sessionId).length;
 
     const handoff = app.handoff;
-    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
     await handoff.startDocument({
       sessionId,
       mode: "self",
@@ -237,7 +236,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     });
 
     const handoff = app.handoff;
-    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
     await handoff.startDocument({
       sessionId,
       mode: "self",
@@ -274,7 +272,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     });
 
     const handoff = app.handoff;
-    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
     await handoff.startDocument({
       sessionId,
       mode: "self",
@@ -321,7 +318,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await app.sessions.wake(sessionId);
 
     const handoff = app.handoff;
-    if (handoff === undefined) throw new Error("这根上没有 app.handoff：用例装的那一颗不见了");
     await handoff.startDocument({
       sessionId,
       mode: "summary",

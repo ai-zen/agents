@@ -132,7 +132,6 @@ async function testbed(model?: Model): Promise<{
   await app.start();
 
   const service = app.mcp;
-  if (service === undefined) throw new Error("这根上没有 app.mcp：用例装的那一颗不见了");
   opened.push({ root, app, mcp: service, cwd });
   return { app, mcp: service, cwd, paths };
 }

@@ -4,15 +4,12 @@ import { Config } from "./Config.js";
 
 export class ConfigPlugin implements Plugin {
   readonly id = "config";
+  readonly needs = ["store"] as const;
 
   async install(app: App): Promise<void> {
     const config = new Config(app.seed.config, app.log, () => app.store, app.translator.t);
 
     app.config = config;
     await config.reload();
-  }
-
-  uninstall(app: App): void {
-    app.config = undefined;
   }
 }

@@ -23,6 +23,7 @@ export const autoRefreshSetting: SettingEntry<AutoRefreshTier> = {
 
 export class AutoRefreshPlugin implements Plugin {
   readonly id = "auto-refresh";
+  readonly needs = ["settings"] as const;
 
   install(app: App): void {
     app.settings.register(autoRefreshSetting);

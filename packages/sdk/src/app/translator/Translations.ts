@@ -10,7 +10,7 @@ import {
 
 export type TranslationTable = Partial<Record<Language, Record<string, string>>>;
 
-export type TranslationsDeps = Pick<App, "settings" | "log" | "record" | "seed">;
+export type TranslationsDeps = Pick<App, "settings" | "hasService" | "log" | "record" | "seed">;
 
 export class Translations {
   private defaultT: Translator | undefined;
@@ -36,11 +36,8 @@ export class Translations {
 
   // App.start 在地装插件之前就要拿 App 锁、就要写日志，那会儿设置还没装：退回出厂那一档。
   private configuredLanguage(where: SettingsWhere): string {
-    try {
-      return this.app.settings.scoped(where).language;
-    } catch {
-      return this.app.seed.config.language;
-    }
+    if (!this.app.hasService("settings")) return this.app.seed.config.language;
+    return this.app.settings.scoped(where).language;
   }
 
   register(table: TranslationTable): void {

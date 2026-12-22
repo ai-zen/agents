@@ -1,6 +1,5 @@
 import type { LifecycleContext } from "@ai-zen/agents-core";
 
-import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
 import { lastPromptTokens } from "../session/usage.js";
 import { describe } from "../../app/document.js";
@@ -62,7 +61,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
         return undefined;
       }
 
-      const handoff = serviceOf(app, "handoff");
+      const handoff = app.handoff;
       void handoff
         .startDocument({
           sessionId,

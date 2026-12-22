@@ -89,7 +89,6 @@ import {
   SkillsPlugin,
   TrpcPlugin,
   pathsFor,
-  serviceOf,
 } from "@ai-zen/agents-sdk";
 
 // The preinstalled plugins (the twelve domains plus sqlite-store / file-blobs) come with App.
@@ -100,7 +99,7 @@ app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();                  // installs plugins in requires order; install both wires up and starts
-const { token } = serviceOf(app, "credentials").create("demo");
+const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 

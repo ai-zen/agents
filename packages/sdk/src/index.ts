@@ -2,8 +2,10 @@ export { Assets, assetIdsOf } from "./plugins/asset/Assets.js";
 export { assetRowSchema } from "./plugins/asset/records.js";
 export type { AssetRow } from "./plugins/asset/records.js";
 export type { AppDeps, Paths, Versions } from "./app/App.js";
-export { App, builtinPlugins, serviceOf, SERVICE_NAMES } from "./app/App.js";
-export type { ServiceName } from "./app/App.js";
+export { App } from "./app/App.js";
+export { builtinPlugins } from "./presets.js";
+export { SERVICE_NAMES } from "./app/services.js";
+export type { ServiceMap, ServiceName } from "./app/services.js";
 export { SDK_VERSION } from "./app/version.js";
 
 export { coreIds, globalFetch, stderrLog, systemClock } from "./app/ports.js";

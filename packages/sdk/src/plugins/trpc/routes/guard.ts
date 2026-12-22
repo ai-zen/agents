@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { serviceOf } from "../../../app/App.js";
 import { sessionWireRowSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -15,7 +14,7 @@ export const guardRoutes = {
     )
     .output(z.object({ session: sessionWireRowSchema }))
     .mutation(({ input, ctx }) => ({
-      session: serviceOf(ctx.app, "guard").updateThresholds(input.sessionId, {
+      session: ctx.app.guard.updateThresholds(input.sessionId, {
         handoffThreshold: input.handoffThreshold,
         guardThreshold: input.guardThreshold,
       }),

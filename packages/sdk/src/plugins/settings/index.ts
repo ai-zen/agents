@@ -36,8 +36,4 @@ export class SettingsPlugin implements Plugin {
 
     app.routes.push(settingsRoutes);
   }
-
-  uninstall(app: App): void {
-    app.settings = undefined;
-  }
 }

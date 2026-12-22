@@ -55,7 +55,6 @@ interface Attached {
 
 function attach(app: App, name: string): Attached {
   const exit = app.acp;
-  if (exit === undefined) throw new Error("这根根上没有 app.acp：用例装的那一颗不见了");
 
   const toExit = pipe();
   const toClient = pipe();
@@ -135,7 +134,6 @@ describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的
   it("一帧进、一帧出；认不出的 id 是 not-found，同一串 id 开两次是 invalid-params", async () => {
     const { app } = await started();
     const exit = app.acp;
-    if (exit === undefined) throw new Error("这根根上没有 app.acp：用例装的那一颗不见了");
 
     const remote = exit.openRemote("tunnel-one");
     remote.deliver(

@@ -18,8 +18,4 @@ export class NoticePlugin implements Plugin {
 
     app.routes.push(noticeRoutes);
   }
-
-  uninstall(app: App): void {
-    app.notices = undefined;
-  }
 }

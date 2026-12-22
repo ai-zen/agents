@@ -8,13 +8,14 @@
 interface Plugin {
   readonly id: string;
   readonly requires?: readonly string[];
+  readonly needs?: readonly ServiceName[];
   install(app: App): void | Promise<void>;
   uninstall?(app: App): void | Promise<void>;
 }
 ```
 
 - `app.use(plugin)` only **registers**; you can still change your mind after that and before `app.start()`. `app.use` after `start()` is refused, and registering the same id twice is refused (to swap the preinstalled storage or blobs plugin, use `AppDeps.without`: `new App({ paths, without: ["sqlite-store", "file-blobs"] })`, then `app.use(new MemoryStorePlugin(store))`).
-- `app.start()` orders the registered plugins by `requires` (dependencies first; otherwise registration order) and awaits each `install(app)`; a plugin whose service is not there yet is set aside and retried after every plugin that does install, and a service still missing when the queue runs out fails `start()`. A `requires` naming an unregistered plugin, or a dependency cycle, fails `start()` and names the culprit.
+- `app.start()` orders the registered plugins by `requires` (dependencies first; otherwise registration order) and awaits each `install(app)`; a plugin lists the services its `install` reads in `needs`, and one of those not installed yet is set aside and retried after every plugin that does install, with a service still missing when the queue runs out failing `start()`. A `requires` naming an unregistered plugin, or a dependency cycle, fails `start()` and names the culprit.
 - A plugin's `install` both wires up and starts what it owns (`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service inside `install`, `AcpPlugin` puts `app.acp` there). If `install` throws halfway, everything that plugin registered (routes, sources, settings keys, pipelines, service fields, row cells) is rolled back.
 - `app.unuse(id)` calls that plugin's `uninstall(app)` and then undoes what its `install` recorded. While another installed plugin `requires` it, it refuses (`plugin-in-use`, naming who depends on it).
 - `app.stop()` closes every session (skipped when `SessionPlugin` is not installed), then calls each installed plugin's `uninstall(app)` in reverse install order (a throwing one is logged and the loop goes on), and finally releases `app.lock`.
@@ -23,7 +24,7 @@ Inside `install` you get the very `App` object the host uses:
 
 | What you can do | Notes |
 |---|---|
-| Assign a service field | Put your service on `app` (for example `app.greeting = service`); to use a service someone else put there, narrow the parameter type: `install(app: App & { handoff: Handoff })` |
+| Assign a service field | Put your service on `app` (for example `app.greeting = service`); to use a service another plugin added, narrow the parameter type: `install(app: App & { greeting: Greeting })`. Services of the built-in plugins already carry their type on `App`, so `app.handoff` needs only `requires: ["handoff"]` |
 | `app.routes.push(table)` | Add a tRPC route table; `hostProcedure` already carries the token gate and the uniform error shape, `hostStream(schema)` names the frame shape of a subscription |
 | `app.settings.register(entry)` | Declare a setting (`key`, `type`, `values`/`range`/`choices`, `default`, `label`) |
 | `app.sources.register(source)` | Add a per-directory source of candidates (tools / skills / MCP) |
@@ -33,9 +34,7 @@ Inside `install` you get the very `App` object the host uses:
 
 Stages you can hook (`StageName`, the `on…` hook names with a lowercase first letter): `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-Reading one of those fields before the plugin that owns it is installed throws a named error: `没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`, `没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`, `没有设置：先装 SettingsPlugin`, `没有配置：先装 ConfigPlugin`, `没有定义：先装 DefinitionsPlugin`, `没有会话：先装 SessionPlugin`, `没有工作区：先装 WorkspacePlugin`, `没有素材：先装 AssetPlugin`, `没有表单：先装 FormPlugin`, `没有模型：先装 ModelsPlugin`, `没有通知：先装 NoticePlugin`. The preinstalled ones are all there by default; you only hit these after `without` or `unuse`.
-
-Take a service with `serviceOf(app, "<name>")` (it covers the preinstalled ones as well as `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks`): when that plugin is not installed the call answers `<name>-missing` (`mcp-missing`, `sessions-missing`, `search-missing`, …; category `unsupported`, sentence "The root has no app.{name}: the service is not installed and cannot be obtained") instead of leaving callers to check for `undefined`. To ask whether a service is there without throwing, use `app.hasService(name)`; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list).
+All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks`) are plain optional fields on `App`: the name-to-type map is `ServiceMap` (`app/services.ts`) and the `App` type is `AppCore & ServiceMap`, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing is the snapshot/undo of `App.install`, and a field whose plugin is not installed is `undefined` at runtime (reading it does not throw). Ask `app.hasService(name)` to tell whether a service is present, and `app.serviceNames` for the service names that are present (the handshake's `modules` is that list). `app.images` is not one of the twenty: it stays `Images | undefined` (available only when the config lists image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` all live in `app/services.ts` and are re-exported from the root entry.
 
 ## The built-in plugins
 
@@ -156,7 +155,7 @@ export const greeting: Plugin = {
 };
 ```
 
-`requires: ["settings"]` is there because `install` calls `app.settings.register(...)`; add `"trpc"` as well when the plugin uses `app.trpc?.procedure` or relies on its routes being served. To use a service another plugin put on `app`, narrow the parameter type to `App & { handoff: Handoff }` and list that plugin's id in `requires`.
+`requires: ["settings"]` is there because `install` calls `app.settings.register(...)`; add `"trpc"` as well when the plugin uses `app.trpc.procedure` or relies on its routes being served. Services of the built-in plugins already carry their type on `App`, so listing the plugin id in `requires` is enough; for a service another plugin added, narrow the parameter type to `App & { greeting: Greeting }` and list that plugin's id in `requires`.
 
 **As a user plugin on disk**: write the same `install` as a default export and add a `plugin.json`:
 

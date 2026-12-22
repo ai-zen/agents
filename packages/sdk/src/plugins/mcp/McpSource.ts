@@ -1,6 +1,5 @@
 import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
-import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
 import type { Permissions } from "../definitions/Permissions.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
@@ -34,8 +33,7 @@ class McpSource implements Source {
   constructor(private readonly app: McpSourceDeps) {}
 
   async discover(cwd: string): Promise<void> {
-    const mcp = serviceOf(this.app, "mcp");
-    const { config, connections } = mcp;
+    const { config, connections } = this.app.mcp;
     const available = await config.servers(cwd);
 
     const stale = staleMcpConnections(this.servers.get(cwd) ?? [], available);

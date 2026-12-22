@@ -89,7 +89,6 @@ import {
   SkillsPlugin,
   TrpcPlugin,
   pathsFor,
-  serviceOf,
 } from "@ai-zen/agents-sdk";
 
 // 预装插件（十二个域加 sqlite-store / file-blobs）由 App 默认带上。
@@ -100,7 +99,7 @@ app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();                  // 按 requires 顺序安装插件；install 里连读盘、起服务一起做完
-const { token } = serviceOf(app, "credentials").create("demo");
+const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 

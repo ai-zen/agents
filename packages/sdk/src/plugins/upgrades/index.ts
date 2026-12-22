@@ -32,6 +32,6 @@ export class UpgradesPlugin implements Plugin {
   }
 
   uninstall(app: App): void {
-    app.upgrades?.close();
+    app.upgrades.close();
   }
 }

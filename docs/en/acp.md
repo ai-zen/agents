@@ -39,7 +39,7 @@ Frames are one JSON document per line (ndjson); the host's ACP service reads and
 
 Both sit behind the token gate. Two connections on the same app cannot share a `connectionId` (a duplicate is `acp-connection-taken`); once the connection ends (the `acp.attach` subscription stops) the id can be used again. Delivering a frame to a connection that is gone answers `acp-connection-missing`.
 
-Both names are part of the built-in route table, so they are recognised even without `AcpPlugin` — in that case they answer `acp-missing` ("The root has no app.acp: the service is not installed and cannot be obtained"). `agents-host` installs `AcpPlugin` (id `acp`): its `install` puts `app.acp` in place, its `uninstall` closes every connection.
+`AcpPlugin` (id `acp`) pushes both routes into `app.routes` in `install` and puts `app.acp` in place there too; `agents-host` installs it, and its `uninstall` closes every connection. Without `AcpPlugin` those two names are not in the route table (calls answer `procedure-missing`), and `app.acp` is `undefined` (`app.hasService("acp")` is `false`).
 
 ## How ACP requests map onto the host
 
@@ -57,4 +57,4 @@ Additional working directories (`additionalDirectories`) are not supported: a se
 
 ## When you do not need it
 
-The host's other clients (terminal, desktop) use the WebSocket tRPC face and have nothing to do with ACP. ACP is needed only when an editor plugs in with its own protocol: with `AcpPlugin` installed there is a working ACP path, without it those two routes answer `acp-missing`.
+The host's other clients (terminal, desktop) use the WebSocket tRPC face and have nothing to do with ACP. ACP is needed only when an editor plugs in with its own protocol: with `AcpPlugin` installed there is a working ACP path, without it those two routes are not there and `app.acp` is `undefined`.

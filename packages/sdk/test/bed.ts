@@ -145,9 +145,7 @@ export async function testbed(
     app,
     store,
     get mcp(): Mcp {
-      const service = app.mcp;
-      if (service === undefined) throw new Error("测试台没有装上 mcp 服务");
-      return service;
+      return app.mcp;
     },
     async dispose() {
       try {

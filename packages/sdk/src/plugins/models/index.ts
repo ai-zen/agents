@@ -30,8 +30,4 @@ export class ModelsPlugin implements Plugin {
 
     app.routes.push(modelsRoutes);
   }
-
-  uninstall(app: App): void {
-    app.models = undefined;
-  }
 }

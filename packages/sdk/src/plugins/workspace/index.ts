@@ -25,8 +25,4 @@ export class WorkspacePlugin implements Plugin {
 
     app.routes.push(workspaceRoutes);
   }
-
-  uninstall(app: App): void {
-    app.workspaces = undefined;
-  }
 }

@@ -25,8 +25,4 @@ export class FormPlugin implements Plugin {
 
     app.routes.push(formRoutes);
   }
-
-  uninstall(app: App): void {
-    app.forms = undefined;
-  }
 }

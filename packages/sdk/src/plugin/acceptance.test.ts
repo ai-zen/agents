@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { getUntypedClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { App, serviceOf } from "../app/App.js";
+import { App } from "../app/App.js";
 import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { connectHost } from "../server-client/hostClient.js";
@@ -213,9 +213,9 @@ describe("用户插件装进一台真根", () => {
 
     expect(app.routes.flatMap((routes) => Object.keys(routes))).toContain("smoke.ping");
 
-    const url = app.trpc?.url;
-    if (url === undefined) throw new Error("这根上没有 app.trpc：trpc 插件没装上？");
-    const { token } = serviceOf(app, "credentials").create("test");
+    const url = app.trpc.url;
+    if (url === undefined) throw new Error("app.trpc 还没绑上端口");
+    const { token } = app.credentials.create("test");
     const { client, socket } = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => socket.close();
 
@@ -663,9 +663,9 @@ export default function install(app) {
     await first.app.stop();
 
     const { app } = await boot({ root: first.root, trpc: true });
-    const url = app.trpc?.url;
-    if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
-    const { token } = serviceOf(app, "credentials").create("test");
+    const url = app.trpc.url;
+    if (url === undefined) throw new Error("app.trpc 还没绑上端口");
+    const { token } = app.credentials.create("test");
     const { client, socket } = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => socket.close();
 

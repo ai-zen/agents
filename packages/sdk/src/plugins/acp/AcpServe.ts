@@ -153,7 +153,7 @@ export class AcpPlugin implements Plugin {
   }
 
   async uninstall(app: App): Promise<void> {
-    await app.acp?.close();
+    await app.acp.close();
   }
 }
 

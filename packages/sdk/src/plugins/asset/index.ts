@@ -22,9 +22,4 @@ export class AssetPlugin implements Plugin {
 
     app.routes.push(assetRoutes);
   }
-
-  uninstall(app: App): void {
-    app.assets = undefined;
-    app.images = undefined;
-  }
 }

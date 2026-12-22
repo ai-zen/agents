@@ -25,7 +25,6 @@ import {
   SkillsPlugin,
   TrpcPlugin,
   pathsFor,
-  serviceOf,
 } from "@ai-zen/agents-sdk";
 
 // 预装插件（十二个域加存储与字节）由 App 默认带上。
@@ -36,11 +35,11 @@ app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = serviceOf(app, "credentials").create("demo");
+const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
-`node host.mjs` 打印一串令牌后继续服务（打开的端口撑着进程，`Ctrl+C` 结束）。`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`），`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 把设置表、合并后的端点/模型目录与助手定义挂上 `App`。`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 只建外壳与各域服务（`AppDeps` 只有路径与选项），`app.use` 登记插件，`app.start()` 按登记顺序（依赖先）安装它们（每颗的 `install` 连同起自己的服务一起做完；存储类插件排在要读它们的插件之前）。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。
+`node host.mjs` 打印一串令牌后继续服务（打开的端口撑着进程，`Ctrl+C` 结束）。`pathsFor` 铺开 `<数据根>/v2` 目录；`SqliteStorePlugin` / `FileBlobsPlugin` 提供存储（实现是 `SqliteStore` / `FileBlobs`；测试用内存的一对是 `MemoryStorePlugin` / `MemoryBlobsPlugin`），`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 把设置表、合并后的端点/模型目录与助手定义挂上 `App`。`factoryDocuments()` 是出厂目录（端点、模型、默认助手、MCP 服务器）。`App` 只建外壳（`AppDeps` 只有路径与选项），并登记预装插件（`builtinPlugins()`：`SqliteStorePlugin`、`FileBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`）；`app.use` 登记可选插件，`app.start()` 按登记顺序（依赖先）安装它们（每颗的 `install` 连同起自己的服务一起做完；读别家服务的插件把服务名写进 `needs`，等它挂上才装）。`TrpcPlugin` 挂上内置路由与插件推进 `app.routes` 的每一张表，并写出发现文件。
 
 ## 一个文件连上它
 
@@ -68,9 +67,9 @@ true
 
 ## 里面有什么
 
-源码分两档：壳在 `app/`（`App`、`Events`、`Rows`、`Pipelines`、`errors`、`paths`、`ports`、`AppLock`、`seed`、`generation`、`document`、`scope`、`services.ts`、`Plugin.ts` 与 `translator/`），其余在 `plugins/<域或插件>/`——十二个域全是插件，实现与插件同目录、`index.ts` 出 `<Xxx>Plugin`——另有 `store`、`factory`、`plugin`、`server-client` 与 `index.ts`；`modules/` 已经撤掉。tRPC 路由按域一份放在 `plugins/trpc/routes/*.ts`，由各域插件在 `install` 里推进 `app.routes`（`routes/index.ts` 里是 `builtinRoutes` 那份全集，加 tRPC 自己的两张表）；ACP 路由在 `plugins/acp/controller.ts`。
+源码分两档：壳在 `app/`（`App`、`Events`、`Rows`、`Pipelines`、`errors`、`paths`、`ports`、`AppLock`、`seed`、`generation`、`document`、`scope`、`services.ts`、`presets.ts`、`Plugin.ts` 与 `translator/`），其余在 `plugins/<域或插件>/`——十二个域全是插件，实现与插件同目录、`index.ts` 出 `<Xxx>Plugin`——另有 `store`、`factory`、`plugin`、`server-client` 与 `index.ts`；`modules/` 已经撤掉。tRPC 路由按域一份放在 `plugins/trpc/routes/*.ts`，由各域插件在 `install` 里推进 `app.routes`（`routes/index.ts` 里是 `builtinRoutes` 那份全集，加 tRPC 自己的两张表）；ACP 路由在 `plugins/acp/controller.ts`。
 
-`translator` 留在壳里（`app/translator/`）：`App` 起锁、铺数据根、写日志和 `serviceOf` 那句错误时就要用它，所以与 `Events` / `Rows` / `Pipelines` 同层。
+`translator` 留在壳里（`app/translator/`）：`App` 起锁、铺数据根、写日志时就要用它，所以与 `Events` / `Rows` / `Pipelines` 同层。
 
 **预装**（`builtinPlugins()`，`App` 构造时自动登记，不用逐个 `app.use`）：
 
@@ -118,7 +117,7 @@ true
 
 ## 扩展
 
-插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。某一颗要的服务还没挂上来时会先搁着，每当又装上一颗就把它再试一遍。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。`app.store`、`app.blobs`、`app.settings`、`app.config`、`app.definitions`、`app.assets`、`app.forms`、`app.models`、`app.notices`、`app.sessions`、`app.workspaces` 都是插件挂上的可选访问器：属主插件装好之前读会报点名错误（如「没有会话：先装 SessionPlugin」「没有设置：先装 SettingsPlugin」）。它们的插件都是预装的，所以只有 `without` 或 `unuse` 之后才碰得上。`app.search` 与 `app.credentials` 是普通可选字段：装上 `SearchPlugin` / `CredentialsPlugin` 才有，在那之前 `serviceOf(app, "search")` 报 `search-missing`（`SERVICE_NAMES` 里每个服务名都如此；`app.serviceNames` 列出此刻在的那些，`app.hasService(name)` 问在不在而不报错）。
+插件是 `{ id, requires?, needs?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`needs` 列出 `install` 要用的服务名：对应的服务还没挂上就先搁着，每当又装上一颗再试一遍，队列走完还缺服务才报错。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。二十个服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc` 与 `tasks`）是 `App` 上的普通可选字段，名字到类型的映射写在 `ServiceMap`（`app/services.ts`），`App` 类型是 `AppCore & ServiceMap`，所以 `app.credentials` 的类型就是 `Credentials`，直接读 `app.sessions` / `app.mcp` 都带类型。插件在 `install` 里直接赋值（`app.credentials = new Credentials(app)`），字段清除由 `App.install` 的快照/undo 负责，`uninstall` 里不写 `= undefined`。没装时运行期字段就是 `undefined`（读不抛错）：要判断在不在用 `app.hasService(name)`，`app.serviceNames` 列出此刻在的服务名。`app.images` 不是这二十个之一：它读出 `Images | undefined`（配置里有图片模型时才算可用）。
 
 插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。内置插件就在这一对钩子里起停自己的服务——`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里起服务、`uninstall` 里关，`AcpPlugin` 关 `app.acp`，`SqliteStorePlugin` 负责关存储。
 
@@ -158,12 +157,12 @@ export const greeting: Plugin = {
 };
 ```
 
-`greeting` 写了 `requires: ["settings"]`，因为它调了 `app.settings.register(...)`；若插件还用 `app.trpc?.procedure` 或要靠 `trpc` 把它的路由服务出去，再加上 `"trpc"`。
+`greeting` 写了 `requires: ["settings"]`，因为它调了 `app.settings.register(...)`；若插件还用 `app.trpc.procedure` 或要靠 `trpc` 把它的路由服务出去，再加上 `"trpc"`。
 
 `install` 拿到的 `app` 就是宿主用的那个对象：
 
-- 插件服务就是 `App` 上的普通字段：`app.trpc`、`app.handoff`、`app.guard`、`app.mcp`、`app.upgrades`、`app.acp`、`app.tasks`。插件自己加的服务直接赋值（`app.greeting = service`）；依赖别的插件的服务时，把参数类型收窄即可，例如 `install(app: App & { handoff: Handoff }): void`。
-- `routes.push(table)` 加一张 tRPC 路由表。`hostProcedure` 已经带好令牌校验；`hostStream(schema)` 给订阅标明每一帧的 schema。宿主加载的用户插件里，`app.trpc?.procedure` 就是同一个基础 procedure。
+- `App` 上的服务是普通字段，类型由 `ServiceMap` 给出：`app.trpc`、`app.handoff`、`app.guard`、`app.mcp`、`app.upgrades`、`app.acp`、`app.tasks` 及其余全部都是各自的服务类型；插件没装时运行期是 `undefined`，用 `app.hasService(name)` 判在不在。插件自己加的服务直接赋值（`app.greeting = service`）；要用别的插件加的服务，把参数类型收窄，例如 `install(app: App & { greeting: Greeting }): void`。把插件 id 写进 `requires` 才能保证它的服务先挂上来；`install` 里就读取某项服务时，把那项服务名写进 `needs`，`start()` 会等它挂上再装。
+- `routes.push(table)` 加一张 tRPC 路由表。`hostProcedure` 已经带好令牌校验；`hostStream(schema)` 给订阅标明每一帧的 schema。宿主加载的用户插件里，`app.trpc.procedure` 就是同一个基础 procedure。
 - `settings.register(entry)` 登记一格设置；`sources.register(source)` 加一个按目录发现工具、技能或 MCP 服务器的来源。
 - `pipeline(stage, middleware)` 在 agent 循环的某个关口挂中间件（`toolStart`、`unknownTool`、`innerLoopStart`、`idle`……），返回字符串就用那句话拒绝这一步。`on(event, handler)` 订阅 `AppEvent`，`rows.claim("session" | "definition", cells)` 给会话行或定义行加字段。
 
@@ -177,7 +176,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`TrpcPlugin` 用 tRPC 自己的两张表（`hostRoutes` / `pluginsRoutes`）与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。路由表写的是点串键（`"session.history"`），交给 tRPC 之前按段嵌好，所以客户端那边是 `client.session.history.query(...)`，而线路上还是同一条路径。`hostApiRouter` 是那颗路由器的值，`HostRouter` 是它的类型——两者都盖 SDK 随包的全部路由表（`builtinRoutes`），客户端类型不随运行时装了哪几颗插件变；`@ai-zen/agents-sdk/server-client` 的 `connectHost(url, { token })` 交回 `{ client, socket }`——底下是 tRPC 自己的 `createWSClient`，断线重连与挂着的调用、订阅的续跑都由它管。订阅走 observer（`{ onData, onError, onComplete }`，回 `{ unsubscribe() }`）或 `for await`。失败是 `TRPCClientError`：`message` 是宿主那一句，宿主归的类、码与细节挂在 `error.data.hostCategory`、`hostCode` 与 `hostDetails` 上。自己再加带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 你的 router)`。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
+`TrpcPlugin` 用 tRPC 自己的两张表（`hostRoutes` / `pluginsRoutes`）与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc.url` 与 `app.trpc.port` 取。路由表写的是点串键（`"session.history"`），交给 tRPC 之前按段嵌好，所以客户端那边是 `client.session.history.query(...)`，而线路上还是同一条路径。`hostApiRouter` 是那颗路由器的值，`HostRouter` 是它的类型——两者都盖 SDK 随包的全部路由表（`builtinRoutes`），客户端类型不随运行时装了哪几颗插件变；`@ai-zen/agents-sdk/server-client` 的 `connectHost(url, { token })` 交回 `{ client, socket }`——底下是 tRPC 自己的 `createWSClient`，断线重连与挂着的调用、订阅的续跑都由它管。订阅走 observer（`{ onData, onError, onComplete }`，回 `{ unsubscribe() }`）或 `for await`。失败是 `TRPCClientError`：`message` 是宿主那一句，宿主归的类、码与细节挂在 `error.data.hostCategory`、`hostCode` 与 `hostDetails` 上。自己再加带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 你的 router)`。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
 
 ## 数据与配置
 

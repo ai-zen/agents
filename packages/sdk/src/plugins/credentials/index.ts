@@ -11,8 +11,4 @@ export class CredentialsPlugin implements Plugin {
   install(app: App): void {
     app.credentials = new Credentials(app);
   }
-
-  uninstall(app: App): void {
-    app.credentials = undefined;
-  }
 }

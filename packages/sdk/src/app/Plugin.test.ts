@@ -3,7 +3,7 @@ import { stat } from "node:fs/promises";
 
 import { z } from "zod";
 
-import { serviceOf, type App } from "./App.js";
+import type { App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
 import { RegistrationScope } from "./scope.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
@@ -78,12 +78,12 @@ describe("插件那条口", () => {
 
     expect(bed.app.installed()).toEqual([]);
     expect(bed.app.serviceNames).toEqual([]);
-    expect(bed.app.handoff).toBeUndefined();
-    expect(() => bed.app.store).toThrow("没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin");
-    expect(() => bed.app.blobs).toThrow("没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin");
-    expect(() => bed.app.settings).toThrow("没有设置：先装 SettingsPlugin");
-    expect(() => bed.app.config).toThrow("没有配置：先装 ConfigPlugin");
-    expect(() => bed.app.definitions).toThrow("没有定义：先装 DefinitionsPlugin");
+    expect(bed.app.hasService("handoff")).toBe(false);
+    expect(bed.app.store).toBeUndefined();
+    expect(bed.app.blobs).toBeUndefined();
+    expect(bed.app.settings).toBeUndefined();
+    expect(bed.app.config).toBeUndefined();
+    expect(bed.app.definitions).toBeUndefined();
 
     bed.app.use(probeBase);
     expect(bed.app.installed()).toEqual([]);
@@ -354,23 +354,26 @@ describe("插件那条口", () => {
     expect(calls).toEqual(["after-throw", "throwing"]);
   }, 30_000);
 
-  it("settings / config / definitions 三颗：卸了字段就报缺、重装回来照旧", async () => {
+  it("settings / config / definitions 三颗：卸了字段就没了、重装回来照旧", async () => {
     const bed = await testbed("agents-plugin-", { start: false });
     opened.push({ bed });
     await bed.app.start();
 
     await bed.app.unuse("definitions");
-    expect(() => bed.app.definitions).toThrow("没有定义：先装 DefinitionsPlugin");
+    expect(bed.app.hasService("definitions")).toBe(false);
+    expect(bed.app.definitions).toBeUndefined();
     await bed.app.install(new DefinitionsPlugin());
     expect(bed.app.definitions.list().map((one) => one.id)).toContain("default");
 
     await bed.app.unuse("config");
-    expect(() => bed.app.config).toThrow("没有配置：先装 ConfigPlugin");
+    expect(bed.app.hasService("config")).toBe(false);
+    expect(bed.app.config).toBeUndefined();
     await bed.app.install(new ConfigPlugin());
     expect(bed.app.config.endpoint("test-endpoint")).toBeDefined();
 
     await bed.app.unuse("settings");
-    expect(() => bed.app.settings).toThrow("没有设置：先装 SettingsPlugin");
+    expect(bed.app.hasService("settings")).toBe(false);
+    expect(bed.app.settings).toBeUndefined();
     await bed.app.install(new SettingsPlugin());
     expect(bed.app.settings.read<string>("language")).toBe("en");
     expect(bed.app.translator.t("请选择交接方式")).toBe(en["请选择交接方式"]);
@@ -405,10 +408,10 @@ describe("插件那条口", () => {
       "mcp",
       "trpc",
     ]);
-    const url = bed.app.trpc?.url;
-    if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
+    const url = bed.app.trpc.url;
+    if (url === undefined) throw new Error("app.trpc 还没绑上端口");
 
-    const { token } = serviceOf(bed.app, "credentials").create("test");
+    const { token } = bed.app.credentials.create("test");
     const { client, socket } = await connectHost(url, { token });
     one.close = () => socket.close();
 

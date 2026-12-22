@@ -2,8 +2,8 @@ import { rm } from "node:fs/promises";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { App, builtinPlugins, serviceOf } from "./App.js";
-import { HostError } from "./errors.js";
+import { App } from "./App.js";
+import { builtinPlugins } from "../presets.js";
 import { hostRoutesOf, routeNames } from "../plugins/trpc/router.js";
 import { pathsUnder, tempDir, testSeed } from "../../test/bed.js";
 
@@ -46,16 +46,6 @@ async function defaultApp(without?: readonly string[]): Promise<App> {
   });
   opened.push({ app, root });
   return app;
-}
-
-function failureOf(run: () => unknown): HostError {
-  try {
-    run();
-  } catch (cause) {
-    if (cause instanceof HostError) return cause;
-    throw cause;
-  }
-  throw new Error("这一次调用本该失败");
 }
 
 describe("预装插件：`new App({ paths })` 就带齐十二域与存储", () => {
@@ -109,18 +99,16 @@ describe("预装插件：`new App({ paths })` 就带齐十二域与存储", () =
     }
   }, 30_000);
 
-  it('`without: ["search"]`：serviceOf 报 search-missing，search.* 路由不在 hostRoutesOf 里', async () => {
+  it('`without: ["search"]`：hasService 说不在、app.search 是 undefined，search.* 路由不在 hostRoutesOf 里', async () => {
     const app = await defaultApp(["search"]);
     await app.start();
 
     expect(app.installed()).not.toContain("search");
     expect(app.serviceNames).not.toContain("search");
+    expect(app.hasService("search")).toBe(false);
+    expect(app.search).toBeUndefined();
     expect(routeNames(hostRoutesOf(app))).not.toContain("search.messages");
     expect(routeNames(hostRoutesOf(app))).toContain("session.history");
-
-    const failure = failureOf(() => serviceOf(app, "search"));
-    expect(failure.code).toBe("search-missing");
-    expect(failure.category).toBe("unsupported");
   }, 30_000);
 
   it("builtinPlugins() 每次交回新的实例：id 一样，对象不共用", () => {

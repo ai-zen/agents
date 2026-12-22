@@ -2,7 +2,6 @@ import type { AgentNS, ModelDeclaration, Tool, ToolCallContext } from "@ai-zen/a
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
 
 import type { App } from "../../app/App.js";
-import { serviceOf } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { type ConfigEndpoint, endpointOf } from "../config/Config.js";
 import { imageSectionOf } from "../asset/records.js";
@@ -27,7 +26,7 @@ export type McpToolDeps = Pick<
 >;
 
 function connectionsOf(deps: McpToolDeps): McpConnections {
-  return serviceOf(deps, "mcp").connections;
+  return deps.mcp.connections;
 }
 
 export class LoadMcpTool implements Tool {

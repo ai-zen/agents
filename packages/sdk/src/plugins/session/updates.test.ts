@@ -6,7 +6,7 @@ import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core
 import type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { App, serviceOf } from "../../app/App.js";
+import { App } from "../../app/App.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { TrpcPlugin } from "../trpc/index.js";
@@ -139,10 +139,10 @@ async function hostWithSession(): Promise<{
 
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();
-  const url = app.trpc?.url;
-  if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
+  const url = app.trpc.url;
+  if (url === undefined) throw new Error("app.trpc 还没绑上端口");
 
-  const { token } = serviceOf(app, "credentials").create("state-stream");
+  const { token } = app.credentials.create("state-stream");
 
   const { client, socket } = await connectHost(url, { token });
   opened.push({ app, socket, root });

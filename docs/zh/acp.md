@@ -39,7 +39,7 @@ ACP（Agent Client Protocol）是编辑器与 agent 之间那条 stdio 协议。
 
 两条都带令牌闸。同一个 App 上 `connectionId` 不能重复（重名报 `acp-connection-taken`）；连接结束（`acp.attach` 的订阅收掉）之后，那个 id 就能再用。往一个不存在的连接送帧报 `acp-connection-missing`。
 
-这两条路由属于内置路由表，所以就算没装 `AcpPlugin` 也认得出这两个名字 —— 那时它们回 `acp-missing`（"根上没有 app.acp：该服务未安装，无法获取它"）。`agents-host` 装的就是 `AcpPlugin`（id `acp`），`install` 里挂上 `app.acp`，`uninstall` 里关掉所有连接。
+这两条路由由 `AcpPlugin`（id `acp`）在 `install` 里推进 `app.routes`，`app.acp` 也在同一处挂上；`agents-host` 装的就是它，`uninstall` 里关掉所有连接。没装 `AcpPlugin` 时这两个名字不在路由表里（调用回 `procedure-missing`），`app.acp` 是 `undefined`（`app.hasService("acp")` 为 `false`）。
 
 ## ACP 那边的请求映射成什么
 
@@ -57,4 +57,4 @@ ACP（Agent Client Protocol）是编辑器与 agent 之间那条 stdio 协议。
 
 ## 什么时候不需要它
 
-宿主自带的其它客户端（终端、桌面）走的是 WebSocket 那条 tRPC 面，与 ACP 无关。ACP 只在"编辑器按自己的协议接进来"这个场合需要：装了 `AcpPlugin` 才有一条可用的 ACP 路，不装就只有那两条路由回 `acp-missing`。
+宿主自带的其它客户端（终端、桌面）走的是 WebSocket 那条 tRPC 面，与 ACP 无关。ACP 只在"编辑器按自己的协议接进来"这个场合需要：装了 `AcpPlugin` 才有一条可用的 ACP 路，不装就没有那两条路由，`app.acp` 也是 `undefined`。

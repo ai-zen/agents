@@ -8,13 +8,14 @@
 interface Plugin {
   readonly id: string;
   readonly requires?: readonly string[];
+  readonly needs?: readonly ServiceName[];
   install(app: App): void | Promise<void>;
   uninstall?(app: App): void | Promise<void>;
 }
 ```
 
 - `app.use(plugin)` 只**登记**；登记之后、`app.start()` 之前才能再改主意。`start()` 之后再 `app.use` 会被拒；同一个 id 登记两次会被拒（想换预装的存储或字节插件，用 `AppDeps.without`：`new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))`）。
-- `app.start()` 按 `requires` 排一遍（被依赖的先装；没写依赖的按登记顺序），逐个 `await install(app)`；某一颗要的服务还没挂上来就先搁着，每当又装上一颗再试一遍，队列走完还缺服务才报错。`requires` 指到没登记的插件、或者依赖成环，都在 `start()` 时失败并点名。
+- `app.start()` 按 `requires` 排一遍（被依赖的先装；没写依赖的按登记顺序），逐个 `await install(app)`；插件在 `needs` 里写明 `install` 要用的服务，那些服务还没装上就先搁着，每当又装上一颗再试一遍，队列走完还缺服务才报错。`requires` 指到没登记的插件、或者依赖成环，都在 `start()` 时失败并点名。
 - 一个插件的 `install` 既挂东西也起东西（`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里就把自己的服务起起来，`AcpPlugin` 挂上 `app.acp`）。`install` 中途抛错，它这一轮登记过的（路由、来源、设置键、管线、服务字段、行扩展）全部回滚。
 - `app.unuse(id)` 调这个插件的 `uninstall(app)`，再撤掉它登记过的一切。还有别的插件 `requires` 着它时不许卸（`plugin-in-use`，会点名是谁）。
 - `app.stop()` 关掉所有会话，再按安装的逆序逐个调 `uninstall(app)`（某一个抛错就记日志、继续下一个），最后放掉 `app.lock`。
@@ -23,7 +24,7 @@ interface Plugin {
 
 | 你能做的 | 说明 |
 |---|---|
-| 赋服务字段 | 自己起的服务挂到 `app` 上（例如 `app.greeting = service`）；要用别人挂的，就把参数类型收窄：`install(app: App & { handoff: Handoff })` |
+| 赋服务字段 | 自己起的服务挂到 `app` 上（例如 `app.greeting = service`）；要用别的插件加的服务，就把参数类型收窄：`install(app: App & { greeting: Greeting })`。内置插件的服务在 `App` 上已经带好类型，所以 `app.handoff` 只需写 `requires: ["handoff"]` |
 | `app.routes.push(table)` | 加一张 tRPC 路由表；`hostProcedure` 自带令牌闸与统一错误形，`hostStream(schema)` 声明订阅每帧的形状 |
 | `app.settings.register(entry)` | 声明一格设置（`key`、`type`、`values`/`range`/`choices`、`default`、`label`） |
 | `app.sources.register(source)` | 加一个按目录报候选（工具 / 技能 / MCP）的来源 |
@@ -33,9 +34,7 @@ interface Plugin {
 
 可挂的关口（`StageName`，由各 `on…` 钩子名首字母小写而来）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-还没装对应插件就读那些字段会抛具名错误：`没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`、`没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`、`没有设置：先装 SettingsPlugin`、`没有配置：先装 ConfigPlugin`、`没有定义：先装 DefinitionsPlugin`、`没有会话：先装 SessionPlugin`、`没有工作区：先装 WorkspacePlugin`、`没有素材：先装 AssetPlugin`、`没有表单：先装 FormPlugin`、`没有模型：先装 ModelsPlugin`、`没有通知：先装 NoticePlugin`。它们预装默认都在，只有 `without` 掉了或 `unuse` 掉之后才碰得上。
-
-取服务用 `serviceOf(app, "<名字>")`（`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks` 与预装那些都收）：那颗插件没装就报 `<名字>-missing`（`mcp-missing`、`sessions-missing`、`search-missing` …，分类 `unsupported`，句子是「根上没有 app.{name}：该服务未安装，无法获取它」），而不是让调用方去判 `undefined`。要看某颗在不在而不报错，用 `app.hasService(name)`；`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。
+二十个服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc` 与 `tasks`）是 `App` 上的普通可选字段：名字到类型的映射写在 `ServiceMap`（`app/services.ts`），`App` 类型是 `AppCore & ServiceMap`，所以 `app.credentials` 的类型就是 `Credentials`、直接读 `app.sessions` / `app.mcp` 都带类型。插件在 `install` 里直接赋值，字段清除由 `App.install` 的快照/undo 负责；没装时运行期字段就是 `undefined`，读它不抛错。要判断某个服务在不在用 `app.hasService(name)`，`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。`app.images` 不是这二十个之一：它读出 `Images | undefined`（配置里有图片模型时才算可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 都在 `app/services.ts`，根入口一并导出。
 
 ## 内置插件清单
 
@@ -155,7 +154,7 @@ export const greeting: Plugin = {
 };
 ```
 
-`requires: ["settings"]` 是因为 `install` 里用了 `app.settings.register(...)`；若还要用 `app.trpc?.procedure` 或者指望自己的路由被服务出去，把 `"trpc"` 也写上。要看另一个插件挂的服务就把参数类型收窄成 `App & { handoff: Handoff }`，并把对方的 id 写进 `requires`。
+`requires: ["settings"]` 是因为 `install` 里用了 `app.settings.register(...)`；若还要用 `app.trpc.procedure` 或者指望自己的路由被服务出去，把 `"trpc"` 也写上。内置插件的服务在 `App` 上已经带好类型，把插件 id 写进 `requires` 就够了；要用别的插件加的服务，就把参数类型收窄成 `App & { greeting: Greeting }`，并把对方的 id 写进 `requires`。
 
 **作为盘上的用户插件**：把同样的 `install` 写成默认导出，加一份 `plugin.json`：
 

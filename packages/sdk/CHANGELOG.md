@@ -7,38 +7,42 @@
   `DefinitionsPlugin` (`definitions`), `SearchPlugin` (`search`), `CredentialsPlugin` (`credentials`), `FormPlugin`
   (`form`), `ModelsPlugin` (`models`), `NoticePlugin` (`notice`), `SessionPlugin` (`session`), `SettingsPlugin`
   (`settings`), `WorkspacePlugin` (`workspace`). **Preinstalled** plugins — those eleven plus `sqlite-store` and
-  `file-blobs` — are registered by the `App` constructor (`builtinPlugins()` returns fresh instances; exported from
-  `app/App.ts` and the root entry), so `new App({ paths })` followed by `app.start()` already has storage, blobs,
+  `file-blobs` — are registered by the `App` constructor (`builtinPlugins()` returns fresh instances; it lives in
+  `app/presets.ts`, and the root entry exports it), so `new App({ paths })` followed by `app.start()` already has storage, blobs,
   settings, config, definitions, search, credentials, assets, forms, models, notices, sessions and workspaces. The
   rest stay **optional** and are still `app.use`d by hand (`acp`, `mcp`, `handoff`, `guard`, `skills`,
   `builtin-tools`, `user-tools`, `peer-sessions`, `async-tasks`, `crash`, `auto-refresh`, `scan-guard`,
   `unknown-tool-hint`, `upgrades`, `trpc`); `memory-store` / `memory-blobs` are the in-memory swap and are not
   preinstalled. `translator` is not a plugin: `modules/translator/*` moved to `app/translator/`, next to `Events` /
-  `Rows` / `Pipelines`, because `App` needs it to take the lock, seed the data root, write a log line and compose the
-  `serviceOf` sentence.
+  `Rows` / `Pipelines`, because `App` needs it to take the lock, seed the data root and write a log line.
 - **`AppDeps.without` leaves preinstalled plugins out.** `new App({ paths, without: ["sqlite-store",
   "file-blobs"] })` followed by `app.use(new MemoryStorePlugin(store))` and `app.use(new MemoryBlobsPlugin())` is how
   you swap storage now; tests no longer register `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` /
-  `SearchPlugin` / `CredentialsPlugin` themselves. Because the replacement storage plugin is registered after the
-  preinstalled ones, `app.start()` sets a plugin whose service is missing aside and retries it after every plugin
-  that does install (a service still missing when the queue runs out throws).
-- **`app.<domain>` services are optional accessors.** `assets`, `forms`, `models`, `notices`, `sessions` and
-  `workspaces` (beside `store`, `blobs`, `settings`, `config`, `definitions`) are private fields with a public
-  getter/setter: the plugin assigns in `install` and clears in `uninstall`, and reading one before its plugin is
-  installed throws a named Chinese sentence (`没有会话：先装 SessionPlugin`, `没有素材：先装 AssetPlugin`, …).
-  `app.images` stays `Images | undefined` (it only has a value when the config lists image models). `credentials`,
-  `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks` stay plain optional fields. New
-  `app.hasService(name)` answers whether a service is there without throwing, and `app.has(domain)` now consults the
-  installed services (`assets`, `sessions`) while `images` / `tasks` keep their old `!== undefined` meaning.
-- **`ServiceName`, `SERVICE_NAMES` and `app.serviceNames` cover every service.** `SERVICE_NAMES` (`app/services.ts`,
-  re-exported from `app/App.ts` and the root entry) lists all twenty service names (`store`, `blobs`, `assets`,
+  `SearchPlugin` / `CredentialsPlugin` themselves. A plugin declares the services its `install` reads in `needs`
+  (`ConfigPlugin` needs `store`, `AutoRefreshPlugin` needs `settings`, `GuardPlugin` needs `definitions` and
+  `sessions`); because the replacement storage plugin is registered after the preinstalled ones, `app.start()` sets a
+  plugin whose needed service is not there yet aside and retries it after every plugin that does install, and throws
+  with the missing service named when the queue runs out.
+- **All twenty `app.<domain>` services are plain fields typed through `ServiceMap`.** `store`, `blobs`, `assets`,
   `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`,
-  `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks`); `app.serviceNames` — the handshake's
-  `modules` — reports the ones installed right now, so a default app reports the preinstalled set.
-  `serviceOf(app, name)` is typed over all of them and answers `<name>-missing` (category `unsupported`) for each;
-  `store-missing`, `blobs-missing`, `assets-missing`, `settings-missing`, `config-missing`, `definitions-missing`,
-  `forms-missing`, `models-missing`, `notices-missing`, `sessions-missing`, `workspaces-missing`, `trpc-missing`
-  and `tasks-missing` are new entries in `HOST_ERROR_CODES` beside the existing `*-missing` codes.
+  `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks` are ordinary optional fields on the core
+  class; `ServiceMap` (`app/services.ts`) maps each service name to its service type and the exported `App` type is
+  `AppCore & ServiceMap`, so `app.sessions`, `app.credentials` or `app.mcp` are typed as the service with neither `?`
+  nor `| undefined`. There are no hand-written getters or setters and no `MissingServiceError`: a plugin assigns the
+  field in `install` (`app.credentials = new Credentials(app)`), clearing is done by the snapshot/undo of
+  `App.install` (so `uninstall` no longer writes `= undefined`), and a field whose plugin is not installed simply
+  reads `undefined` at runtime. `app.images` stays `Images | undefined` (it only has a value when the config lists
+  image models), and `app.has(domain)` checks `assets`, `sessions` and `tasks` with `hasService` while `images`
+  keeps its config-gated rule.
+- **`ServiceMap`, `ServiceName` and `SERVICE_NAMES` cover every service; `serviceOf` is gone.** `SERVICE_NAMES`
+  (`app/services.ts`, `satisfies readonly ServiceName[]`, re-exported from the root entry) lists all twenty service
+  names (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`,
+  `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks`);
+  `app.serviceNames` — the handshake's `modules` — reports the ones installed right now (`SERVICE_NAMES` filtered by
+  `hasService`), so a default app reports the preinstalled set. `serviceOf(app, name)` and its `<name>-missing` codes
+  are removed: present-or-not is `app.hasService(name)`, and the removal takes the twenty `<name>-missing` entries
+  out of `HOST_ERROR_CODES` (`lifecycle-missing` stays, thrown by `TrpcServe.requestShutdown` when `trpc` is absent
+  or no `requestShutdown` was given).
 - **Domain route tables are pushed by their plugins.** `plugins/trpc/routes/*.ts` stays where it was, but the domain
   tables are out of `builtinRoutes`' runtime role: `SettingsPlugin`, `DefinitionsPlugin`, `AssetPlugin`,
   `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin` (`sessionRoutes` and `oneShotRoutes`) and
@@ -57,15 +61,13 @@
   exported from the root entry; `Search` and `Credentials` moved to `plugins/search/Search.ts` and
   `plugins/credentials/Credentials.ts` (`modules/search/{text,records}.ts` and `modules/credential/{local,records}.ts`
   stay where they are, so the FTS stores and `ensureLocalToken` are unchanged). `App.search` and `App.credentials` are
-  optional fields now, set in `install` and cleared in `uninstall`; the `search.messages` / `search.sessions` routes
-  are pushed by `SearchPlugin` instead of being part of `builtinRoutes` (`hostApiRouter` and the `HostRouter` type
-  still carry them). `serviceOf(app, "search")` and `serviceOf(app, "credentials")` answer `search-missing` /
-  `credentials-missing` (category `unsupported`) when the plugin is not installed. `TrpcPlugin` declares
-  `requires: ["credentials"]`: the token gate in `t.ts` and the loopback `run/token` write in `TrpcServe.start()` both
-  go through `serviceOf(app, "credentials")`, and `TrpcServeDeps` is `paths | log | translator | versions | routes |
-  credentials` (the `store` / `clock` / `ids` picks are gone). `agents-host` installs both plugins, so the product is
-  unchanged; a host assembled by hand has to add them, otherwise search routes are missing from the router and `trpc`
-  refuses to install.
+  plain optional fields assigned in `install` (cleared by `install`'s undo); the `search.messages` /
+  `search.sessions` routes are pushed by `SearchPlugin` instead of being part of `builtinRoutes` (`hostApiRouter` and
+  the `HostRouter` type still carry them). `TrpcPlugin` declares `requires: ["credentials"]`: the token gate in `t.ts`
+  and the loopback `run/token` write in `TrpcServe.start()` read `app.credentials` directly, and `TrpcServeDeps` is
+  `paths | log | translator | versions | routes | credentials` (the `store` / `clock` / `ids` picks are gone).
+  `agents-host` installs both plugins, so the product is unchanged; a host assembled by hand has to add them,
+  otherwise search routes are missing from the router and `trpc` refuses to install.
 - **The client is a plain tRPC client now.** `connectHost(url, { token })` returns `{ client, socket }`: `client` is
   `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })`, `socket` is tRPC's own
   `TRPCWebSocketClient`. `connectHostApi`, `hostApiOf`, `HostApi`, `HostApiOf`, `HostApiRoutes`, `HostApiMismatch`,
@@ -119,11 +121,6 @@
 - **`search.messages` takes `within`, not `scope`.** The option on `Search.messages` (`MessageSearchOptions.within`)
   and the route input field are renamed so the settings layer's own name keeps its meaning; the type
   `MessageSearchScope` keeps its name.
-- **A missing plugin service is a `HostError`.** New codes `mcp-missing`, `handoff-missing`, `guard-missing` and
-  `upgrades-missing` (category `unsupported`, beside the existing `acp-missing`) replace the ad-hoc `Error`s that
-  routes and helpers threw; every one of them comes from `serviceOf(app, name)`, which takes the translator and
-  throws the same sentence (「根上没有 app.{name}：该服务未安装，无法获取它」). `acp.*` uses it too, so its message text
-  changed as well.
 - **`Log` has three levels.** `info(line)` joins `warn` / `error` (all three write to stderr; the listener banner that
   `TrpcServe.start` prints is `info` now). ACP's log lines use the `[acp]` prefix like every other component's
   `[component]`, and `acpStandardUpdatesOf` / `acpFrameUpdatesOf` / `replayUpdatesOf` take the injected `log`

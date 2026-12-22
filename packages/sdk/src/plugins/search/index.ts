@@ -15,8 +15,4 @@ export class SearchPlugin implements Plugin {
 
     app.routes.push(searchRoutes);
   }
-
-  uninstall(app: App): void {
-    app.search = undefined;
-  }
 }

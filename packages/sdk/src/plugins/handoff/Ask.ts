@@ -1,4 +1,3 @@
-import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
 import type { FormAnswer, FormSchema } from "../form/types.js";
 import type { HandoffMode } from "./Document.js";
@@ -65,7 +64,7 @@ async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
     bookOf(app).declined.add(sessionId);
     return;
   }
-  const handoff = serviceOf(app, "handoff");
+  const handoff = app.handoff;
   await handoff.startDocument({ sessionId, mode: choice, kind: "swap" });
 }
 

@@ -21,6 +21,6 @@ export class TrpcPlugin implements Plugin {
   }
 
   async uninstall(app: App): Promise<void> {
-    await app.trpc?.close();
+    await app.trpc.close();
   }
 }

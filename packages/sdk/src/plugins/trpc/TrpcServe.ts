@@ -1,6 +1,6 @@
 import type { WebSocket } from "ws";
 
-import { serviceOf, type App } from "../../app/App.js";
+import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
 import { ensureLocalToken } from "../credentials/local.js";
 import { clearHostFile, writeHostFile } from "../../server-client/hostFile.js";
@@ -61,7 +61,8 @@ export class TrpcServe {
   }
 
   static requestShutdown(app: App): void {
-    const shutdown = app.trpc?.options.requestShutdown;
+    if (!app.hasService("trpc")) throw lifecycleMissing();
+    const shutdown = app.trpc.options.requestShutdown;
     if (shutdown === undefined) throw lifecycleMissing();
     shutdown();
   }
@@ -75,7 +76,7 @@ export class TrpcServe {
 
     const local = host === LOOPBACK_ADDRESS;
     // 令牌先落盘再绑端口：写不进去就当场失败，不会先占住端口。
-    if (local) ensureLocalToken(serviceOf(app, "credentials"), app.paths.tokenFile);
+    if (local) ensureLocalToken(app.credentials, app.paths.tokenFile);
 
     const serving = await wsListen({
       host,

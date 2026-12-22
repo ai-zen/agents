@@ -22,8 +22,4 @@ export class DefinitionsPlugin implements Plugin {
 
     app.routes.push(definitionRoutes);
   }
-
-  uninstall(app: App): void {
-    app.definitions = undefined;
-  }
 }

@@ -12,7 +12,7 @@ const ALIAS_PREFIX = "mcp__";
 
 const ALIAS_SEPARATOR = "__";
 
-type UnknownToolHintDeps = Pick<App, "mcp" | "sessions" | "definitions">;
+type UnknownToolHintDeps = Pick<App, "mcp" | "sessions" | "definitions" | "hasService">;
 
 export class UnknownToolHintPlugin implements Plugin {
   readonly id = "unknown-tool-hint";
@@ -44,10 +44,10 @@ async function aliasedCall(
   toolName: string,
 ): Promise<string> {
   const cwd = ctx.agent.cwd;
+
+  if (!app.hasService("mcp")) return noSuchServer(toolName, []);
+
   const mcp = app.mcp;
-
-  if (mcp === undefined) return noSuchServer(toolName, []);
-
   const servers = await mcp.config.servers(cwd);
   const known = servers.map((entry) => entry.id);
 
@@ -132,9 +132,8 @@ function nestedContextOf(ctx: UnknownToolContext, tool: Tool): ToolCallContext {
 }
 
 async function hasMcpServers(app: UnknownToolHintDeps, cwd: string): Promise<boolean> {
-  const mcp = app.mcp;
-  if (mcp === undefined) return false;
-  const entries = await mcp.config.entries(cwd);
+  if (!app.hasService("mcp")) return false;
+  const entries = await app.mcp.config.entries(cwd);
 
   return entries.some((entry) => entry.server.disabled !== true);
 }

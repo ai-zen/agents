@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { serviceOf } from "../../../app/App.js";
 import { sessionWireRowSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -19,7 +18,7 @@ export const handoffRoutes = {
     )
     .output(z.object({ sessionId: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await serviceOf(ctx.app, "handoff").startDocument({
+      await ctx.app.handoff.startDocument({
         sessionId: input.sessionId,
         mode: input.mode,
         kind: input.kind,
@@ -30,7 +29,7 @@ export const handoffRoutes = {
     .input(z.object({ sessionId: z.string() }))
     .output(z.object({ sessionId: z.string(), cancelled: z.boolean() }))
     .mutation(({ input, ctx }) => {
-      const handoff = serviceOf(ctx.app, "handoff");
+      const handoff = ctx.app.handoff;
       return { sessionId: input.sessionId, cancelled: handoff.cancelDocument(input.sessionId) };
     }),
   "handoff.status": hostProcedure
@@ -44,6 +43,6 @@ export const handoffRoutes = {
     .input(z.object({ sessionId: z.string(), autoHandoff: z.boolean() }))
     .output(z.object({ session: sessionWireRowSchema }))
     .mutation(({ input, ctx }) => ({
-      session: serviceOf(ctx.app, "handoff").updateAutoHandoff(input.sessionId, input.autoHandoff),
+      session: ctx.app.handoff.updateAutoHandoff(input.sessionId, input.autoHandoff),
     })),
 } as const satisfies HostRoutes;
