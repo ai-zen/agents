@@ -7,21 +7,15 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "scan:secrets": "node scripts/scan-secrets.mjs --all",
     "scan:secrets:history": "node scripts/scan-secrets.mjs --history",
-    "build-core": "pnpm --filter @ai-zen/agents-core build",
-    "build-relay": "pnpm --filter @ai-zen/agents-relay build",
-    "build-sdk": "pnpm --filter @ai-zen/agents-sdk build",
-    "build-host": "pnpm --filter @ai-zen/agents-host build",
-    "test": "pnpm build-relay && pnpm build-sdk && pnpm build-host && pnpm --filter @ai-zen/agents-core test && pnpm --filter @ai-zen/agents-relay test && pnpm --filter @ai-zen/agents-sdk test && pnpm --filter @ai-zen/agents-host test",
+    "build": "pnpm -r build",
+    "test": "pnpm build && pnpm -r test",
     "format": "prettier --write --ignore-path .prettierignore \"**/*.{ts,tsx,js,mjs,cjs,json}\"",
     "format:check": "prettier --check --ignore-path .prettierignore \"**/*.{ts,tsx,js,mjs,cjs,json}\"",
     "dev": "pnpm -r --filter '@ai-zen/agents-host...' build && node packages/host/dist/cli.js serve"
   },
-  "keywords": [],
   "author": "LZQCN",
   "license": "MIT",
   "devDependencies": {
-    "@ai-zen/fake-llm": "^0.0.1",
-    "@trpc/client": "^11.29.5",
     "prettier": "^3.9.5"
   }
 }

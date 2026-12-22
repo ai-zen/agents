@@ -2,6 +2,15 @@
   "name": "@ai-zen/agents-relay",
   "version": "2.0.0-alpha.1",
   "description": "AI-Zen Agents Relay — a blind WebSocket pipe that joins a host's outbound connection with its clients",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ai-zen/agents.git",
+    "directory": "packages/relay"
+  },
+  "homepage": "https://github.com/ai-zen/agents/tree/main/packages/relay#readme",
+  "bugs": {
+    "url": "https://github.com/ai-zen/agents/issues"
+  },
   "type": "module",
   "types": "dist/index.d.ts",
   "exports": {

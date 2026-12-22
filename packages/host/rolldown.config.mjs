@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 
 import { defineConfig } from "rolldown";
 
-
 const corePkg = JSON.parse(readFileSync(new URL("../core/package.json", import.meta.url), "utf-8"));
 const sdkPkg = JSON.parse(readFileSync(new URL("../sdk/package.json", import.meta.url), "utf-8"));
 
@@ -12,7 +11,6 @@ const define = {
 };
 
 export default defineConfig({
-
   input: { cli: "src/index.ts" },
   platform: "node",
   transform: { define },

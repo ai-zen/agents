@@ -1,17 +1,11 @@
 import { defineConfig } from "vitest/config";
-import { config } from "dotenv";
-import { resolve, dirname } from "path";
-import { fileURLToPath } from "url";
+import dotenv from "dotenv";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-config({ path: resolve(__dirname, "./.env.local") });
+dotenv.config({ path: ".env.local" });
 
 export default defineConfig({
   test: {
-    globals: true,
-    environment: "node",
     include: ["src/**/*.test.ts"],
-
     isolate: false,
   },
 });

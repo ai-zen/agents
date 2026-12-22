@@ -18,12 +18,6 @@ importers:
 
   .:
     devDependencies:
-      '@ai-zen/fake-llm':
-        specifier: ^0.0.1
-        version: 0.0.1
-      '@trpc/client':
-        specifier: ^11.29.5
-        version: 11.29.5(@trpc/server@11.29.5(@types/ws@8.18.2)(typescript@7.0.2))(typescript@7.0.2)
       prettier:
         specifier: ^3.9.5
         version: 3.9.5
@@ -37,9 +31,6 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
     devDependencies:
-      '@types/json-schema':
-        specifier: ^7.0.15
-        version: 7.0.15
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
@@ -82,12 +73,6 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
-      vite:
-        specifier: ^8.4.4
-        version: 8.4.4(@types/node@24.13.2)
-      vitest:
-        specifier: ^5.1.0
-        version: 5.1.0(@types/node@24.13.2)(vite@8.4.4(@types/node@24.13.2))
       ws:
         specifier: ^8.23.1
         version: 8.23.1
@@ -135,9 +120,6 @@ importers:
         specifier: ^2.3.0
         version: 2.3.0
       '@modelcontextprotocol/client':
-        specifier: ^2.4.0
-        version: 2.4.0
-      '@modelcontextprotocol/core':
         specifier: ^2.4.0
         version: 2.4.0
       '@modelcontextprotocol/ext-tasks':
@@ -189,8 +171,6 @@ importers:
       vitest:
         specifier: ^5.1.0
         version: 5.1.0(@types/node@24.13.2)(vite@8.4.4(@types/node@24.13.2))
-
-  packages/test-project: {}
 
 packages:
 
@@ -492,9 +472,6 @@ packages:
 
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
-
-  '@types/json-schema@7.0.15':
-    resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
   '@types/node@24.13.2':
     resolution: {integrity: sha512-fRa09kZTgu8o71KFcDjUFuc7F+dEbZYZmkI0mg5YBTRs0yMKjYHsq/c0urDKeDb+D5qVgXOdFcuu+DZPKOITwA==}
@@ -1202,8 +1179,6 @@ snapshots:
   '@types/deep-eql@4.0.2': {}
 
   '@types/estree@1.0.9': {}
-
-  '@types/json-schema@7.0.15': {}
 
   '@types/node@24.13.2':
     dependencies:

@@ -9,6 +9,15 @@
     "dist",
     "CHANGELOG.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ai-zen/agents.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/ai-zen/agents/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/ai-zen/agents/issues"
+  },
   "scripts": {
     "clean": "rimraf ./dist",
     "prebuild": "npm run clean",
@@ -17,11 +26,9 @@
     "pretest": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run --passWithNoTests"
   },
-  "keywords": [],
   "author": "LZQCN",
   "license": "MIT",
   "devDependencies": {
-    "@types/json-schema": "^7.0.15",
     "dotenv": "^17.4.2",
     "rimraf": "^6.1.4",
     "typescript": "^7.0.2",

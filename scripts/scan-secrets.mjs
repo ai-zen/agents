@@ -68,6 +68,7 @@ const WEAK =
 const PLACEHOLDER =
   /^(?:sk-(?:test|fake|dummy|example|placeholder|xxx+|aaa+|bbb+|mock|sample|demo|new|old|inv|real|1$)|(?:x{4,}|y{4,}|0{4,})|your[-_]?|example|placeholder|changeme|<.*>|\$\{|%[A-Z_]+%)/i;
 
+// 阈值：最长升/降序段 ≥ 值的 70% 才算假数据。放宽会把合法格式里的顺序填充当假数据而漏报。
 function looksSequential(s) {
   let maxRun = 1;
   let run = 1;
@@ -83,6 +84,7 @@ function looksSequential(s) {
   return maxRun >= 8 && maxRun / s.length >= 0.7;
 }
 
+// 判噪音必须落在「值」上，不能落在「行」上：按行跳过会把同一行里真正的明文一起吞掉。
 function isNoise(value, cfg) {
   if (/…|\*{2,}/.test(value)) return true;
   if (/^(?:process\.env|import\.meta\.env|os\.environ|env\.|getenv)/.test(value)) return true;
@@ -136,9 +138,7 @@ function makeFilter(cfg, root) {
     if (res.some((r) => r.test(p))) return false;
     try {
       if (fs.statSync(path.join(root, p)).size > MAX_BYTES) return false;
-    } catch {
-
-    }
+    } catch {}
     return true;
   };
 }
