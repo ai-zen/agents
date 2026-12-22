@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { HOST_PACKAGE, UPGRADE_EXIT_CODE } from "../plugins/upgrades/Upgrades.js";
 import { readVersionPin } from "../plugins/upgrades/versionPin.js";
 import type { Paths } from "../app/App.js";
+import { passThrough, type Translator } from "../app/translator/index.js";
 
 import { isProcessAlive, readHostFile, type HostFileInfo } from "./hostFile.js";
 
@@ -28,10 +29,13 @@ export interface EnsureHostOptions {
   readonly onStage?: (stage: HostLaunchStage) => void;
 
   readonly signal?: AbortSignal;
+
+  readonly t?: Translator;
 }
 
 export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt> {
   const log = options?.log;
+  const t = options?.t ?? passThrough;
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) return { info: found };
 
@@ -39,13 +43,23 @@ export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Pro
   if (first.kind === "ready") return first.at;
 
   log?.(
-    `宿主请求按磁盘上记录的版本更换后重启（退出码 ${String(UPGRADE_EXIT_CODE)}），将重新启动：数据根「${paths.dataRoot}」`,
+    t("宿主请求按磁盘上记录的版本更换后重启（退出码 {code}），将重新启动：数据根「{dataRoot}」", {
+      code: String(UPGRADE_EXIT_CODE),
+      dataRoot: paths.dataRoot,
+    }),
   );
   const second = await launchOnce(paths, options);
   if (second.kind === "ready") return second.at;
   throw new Error(
-    `无法启动宿主：数据根「${paths.dataRoot}」上新拉起的宿主再次请求更换版本（退出码 ${String(UPGRADE_EXIT_CODE)}），` +
-      `但未生成「${paths.hostFile}」；其输出见「${join(paths.logs, SPAWN_LOG)}」`,
+    t(
+      "无法启动宿主：数据根「{dataRoot}」上新拉起的宿主再次请求更换版本（退出码 {code}），但未生成「{hostFile}」；其输出见「{spawnLog}」",
+      {
+        dataRoot: paths.dataRoot,
+        code: String(UPGRADE_EXIT_CODE),
+        hostFile: paths.hostFile,
+        spawnLog: join(paths.logs, SPAWN_LOG),
+      },
+    ),
   );
 }
 
@@ -56,10 +70,15 @@ async function launchOnce(paths: Paths, options: EnsureHostOptions = {}): Promis
 
   const stale = readHostFile(paths.hostFile)?.pid;
 
-  if (signal?.aborted === true) throw cancelledError(paths);
+  if (signal?.aborted === true) throw cancelledError(paths, options.t ?? passThrough);
 
   onStage?.("resolving");
-  const child = await startHost(paths, entry, range, { log, onStage, signal });
+  const child = await startHost(paths, entry, range, {
+    log,
+    onStage,
+    signal,
+    ...(options.t === undefined ? {} : { t: options.t }),
+  });
   try {
     const info = await waitForHostFile(paths, child, stale, options);
     return { kind: "ready", at: { info, spawned: child } };
@@ -74,12 +93,19 @@ async function startHost(
   paths: Paths,
   entry: string | undefined,
   range: string | undefined,
-  hooks: Pick<EnsureHostOptions, "log" | "onStage" | "signal">,
+  hooks: Pick<EnsureHostOptions, "log" | "onStage" | "signal" | "t">,
 ): Promise<ChildProcess> {
   mkdirSync(paths.logs, { recursive: true });
-  const plan = launchPlan(paths, entry, range);
+  const t = hooks.t ?? passThrough;
+  const plan = launchPlan(paths, entry, range, t);
   const output = join(paths.logs, SPAWN_LOG);
-  hooks.log?.(`正在启动宿主：${plan.command} ${plan.args.join(" ")}（输出位于「${output}」）`);
+  hooks.log?.(
+    t("正在启动宿主：{command} {args}（输出位于「{output}」）", {
+      command: plan.command,
+      args: plan.args.join(" "),
+      output,
+    }),
+  );
 
   const fd = openSync(output, "a");
   const launch = spawnPlanOf(plan.command, plan.args);
@@ -149,6 +175,7 @@ function launchPlan(
   paths: Paths,
   entry: string | undefined,
   range: string | undefined,
+  t: Translator,
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
   const app = ["app", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
   const pin = readVersionPin(paths.versionPinFile);
@@ -164,13 +191,13 @@ function launchPlan(
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...app], via: "npx" };
   }
   throw new Error(
-    "无法启动宿主：当前进程不是通过脚本启动的，无法重新执行，且未提供宿主版本范围（range）",
+    t("无法启动宿主：当前进程不是通过脚本启动的，无法重新执行，且未提供宿主版本范围（range）"),
   );
 }
 
 class UpgradeRequested extends Error {
   constructor() {
-    super("宿主按版本固定值的要求退出，以便换成它要求的那个版本");
+    super("the host exited to be replaced by the version it pins");
   }
 }
 
@@ -181,10 +208,11 @@ async function waitForHostFile(
   options: EnsureHostOptions = {},
 ): Promise<HostFileInfo> {
   const { log, onStage, signal } = options;
+  const t = options.t ?? passThrough;
   const directory = dirname(paths.hostFile);
 
   mkdirSync(directory, { recursive: true });
-  log?.(`等待宿主生成「${paths.hostFile}」`);
+  log?.(t("等待宿主生成「{file}」", { file: paths.hostFile }));
 
   const wakeup = createWakeup();
   let stopped: string | undefined;
@@ -196,7 +224,9 @@ async function waitForHostFile(
   };
 
   const watcher = watch(directory, () => wakeup.fire());
-  watcher.on("error", (cause) => stop(`监听目录「${directory}」失败：${cause.message}`));
+  watcher.on("error", (cause) =>
+    stop(t("监听目录「{dir}」失败：{why}", { dir: directory, why: cause.message })),
+  );
 
   const onAbort = (): void => {
     cancelled = true;
@@ -209,17 +239,21 @@ async function waitForHostFile(
       wakeup.fire();
       return;
     }
-    stop(`宿主已退出（${signal ?? `退出码 ${String(code)}`}）`);
+    stop(
+      t("宿主已退出（{how}）", {
+        how: signal === null ? t("退出码 {code}", { code: String(code) }) : signal,
+      }),
+    );
   };
   child.once("exit", onExit);
-  child.once("error", (cause) => stop(`宿主启动失败：${cause.message}`));
+  child.once("error", (cause) => stop(t("宿主启动失败：{why}", { why: cause.message })));
 
   if (child.exitCode !== null || child.signalCode !== null)
     onExit(child.exitCode, child.signalCode);
 
   try {
     for (;;) {
-      if (cancelled) throw cancelledError(paths);
+      if (cancelled) throw cancelledError(paths, t);
       const found = readHostFile(paths.hostFile);
       if (found !== undefined && found.pid !== stale) {
         onStage?.("starting");
@@ -228,8 +262,15 @@ async function waitForHostFile(
       if (replacing) throw new UpgradeRequested();
       if (stopped !== undefined) {
         throw new Error(
-          `无法启动宿主：数据根「${paths.dataRoot}」上的宿主在写入「${paths.hostFile}」之前${stopped}；` +
-            `其输出位于「${join(paths.logs, SPAWN_LOG)}」`,
+          t(
+            "无法启动宿主：数据根「{dataRoot}」上的宿主在写入「{hostFile}」之前{stopped}；其输出位于「{spawnLog}」",
+            {
+              dataRoot: paths.dataRoot,
+              hostFile: paths.hostFile,
+              stopped,
+              spawnLog: join(paths.logs, SPAWN_LOG),
+            },
+          ),
         );
       }
       await wakeup.next();
@@ -240,8 +281,12 @@ async function waitForHostFile(
   }
 }
 
-function cancelledError(paths: Paths): Error {
-  return new Error(`已取消启动宿主：数据根「${paths.dataRoot}」上的启动过程被中止，宿主未启动`);
+function cancelledError(paths: Paths, t: Translator): Error {
+  return new Error(
+    t("已取消启动宿主：数据根「{dataRoot}」上的启动过程被中止，宿主未启动", {
+      dataRoot: paths.dataRoot,
+    }),
+  );
 }
 
 function kill(child: ChildProcess): void {

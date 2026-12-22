@@ -308,7 +308,7 @@ describe("用户插件装进一台真根", () => {
     expect(routeNamesOf(off.app)).not.toContain("smoke.ping");
     expect(off.app.pipelines.of("unknownTool")).toEqual([]);
     expect(off.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
-    expect(() => off.app.settings.read("smokeNote")).toThrow(/未注册/);
+    expect(() => off.app.settings.read("smokeNote")).toThrow(/is not registered/);
 
     expect(off.app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 

@@ -44,7 +44,7 @@ export class Sources {
 
   register(source: Source): void {
     if (this.registered.some((known) => known.id === source.id)) {
-      throw new Error(`来源 id 重复：${source.id}`);
+      throw new Error(`duplicate source id: ${source.id}`);
     }
     this.registered.push(source);
 

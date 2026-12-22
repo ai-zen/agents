@@ -189,7 +189,10 @@ class Layer {
 
   async store(key: string, value: unknown): Promise<void> {
     if (this.trouble !== undefined) {
-      throw new HostError("config-unreadable", `未写入任何内容：${this.trouble}`);
+      throw new HostError(
+        "config-unreadable",
+        this.t("未写入任何内容：{why}", { why: this.trouble }),
+      );
     }
 
     const member = this.tree === undefined ? undefined : memberOf(this.tree, key);
@@ -315,7 +318,9 @@ export class Settings extends SettingsReads {
 
   register(entry: SettingEntry): void {
     if (this.entries.has(entry.key)) {
-      throw new Error(`设置项「${entry.key}」被重复注册：同一设置项只能由一个模块注册`);
+      throw new Error(
+        `setting "${entry.key}" is registered twice: a setting can be claimed by one module only`,
+      );
     }
     this.entries.set(entry.key, entry);
     this.user.reapply();
@@ -367,7 +372,9 @@ export class Settings extends SettingsReads {
       if (workspaceId === undefined) {
         throw new HostError(
           "input-invalid",
-          "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`",
+          this.translatorAt({})(
+            "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`",
+          ),
           { entity: "setting", settingKey: key, field: "workspaceId" },
         );
       }
@@ -399,32 +406,44 @@ export class Settings extends SettingsReads {
 
     const refs = this.refs;
     if (refs === undefined) {
-      throw new Error("设置引用校验需要 App 的 definitions/store/seed：该 Settings 未经 App 装配");
+      throw new Error(
+        "setting reference checking needs the App's definitions/store/seed: this Settings was not assembled by an App",
+      );
     }
+
+    const t = this.translatorAt({});
 
     if (key === "defaultAgent") {
       if (refs.definitions.list().some((definition) => definition.id === value)) return;
       throw new HostError(
         "default-agent-missing",
-        `数据根上没有助手定义「${value}」（agents/${value}.json）`,
+        t("数据根上没有助手定义「{id}」（agents/{id}.json）", { id: value }),
         { entity: "agentDefinition", agentDefinitionId: value },
       );
     }
 
     if (key === "defaultImageModel") {
       if (hasId(listImageModels(refs), value)) return;
-      throw new HostError("default-image-model-missing", `配置中没有 id 为「${value}」的图片模型`, {
-        entity: "imageModel",
-        imageModelId: value,
-      });
+      throw new HostError(
+        "default-image-model-missing",
+        t("配置中没有 id 为「{id}」的图片模型", { id: value }),
+        {
+          entity: "imageModel",
+          imageModelId: value,
+        },
+      );
     }
 
     if (key === "defaultModel" || key === "defaultMigrationModel" || key === "namingModel") {
       if (hasId(listModels(refs), value)) return;
-      throw new HostError("default-model-missing", `配置中没有 id 为「${value}」的模型`, {
-        entity: "model",
-        modelId: value,
-      });
+      throw new HostError(
+        "default-model-missing",
+        t("配置中没有 id 为「{id}」的模型", { id: value }),
+        {
+          entity: "model",
+          modelId: value,
+        },
+      );
     }
   }
 
@@ -438,7 +457,9 @@ export class Settings extends SettingsReads {
     if (cwd === undefined) {
       throw new HostError(
         "workspace-missing",
-        `无法读取项目「${workspaceId}」的设置：存储中没有该记录`,
+        this.translatorAt({})("无法读取项目「{workspaceId}」的设置：存储中没有该记录", {
+          workspaceId,
+        }),
         { entity: "workspace", workspaceId },
       );
     }
@@ -465,7 +486,7 @@ export class Settings extends SettingsReads {
   valueOf(key: string, project: Layer | undefined): unknown {
     const entry = this.entries.get(key);
     if (entry === undefined) {
-      throw new Error(`设置项「${key}」未注册：未注册的设置项无法读取`);
+      throw new Error(`setting "${key}" is not registered: an unregistered setting cannot be read`);
     }
     const fromProject = project?.overrides.get(key);
     if (fromProject !== undefined) return fromProject;
@@ -538,7 +559,9 @@ export class Settings extends SettingsReads {
   private entryOf(key: string): SettingEntry {
     const entry = this.entries.get(key);
     if (entry === undefined) {
-      throw new Error(`设置项「${key}」未注册：要写入的设置项必须已注册，否则不存在`);
+      throw new Error(
+        `setting "${key}" is not registered: only registered settings can be written`,
+      );
     }
     return entry;
   }

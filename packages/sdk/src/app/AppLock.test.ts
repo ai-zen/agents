@@ -46,7 +46,7 @@ describe("一个数据根只许一台 App", () => {
 
     const second = appAt(root);
     await expect(second.start()).rejects.toThrow(
-      `数据根上已有一个 App 在运行（pid ${process.pid}，数据根 ${pathsUnder(root).dataRoot}）：同一数据根只允许运行一个 App`,
+      `An App is already running on this data root (pid ${process.pid}, data root ${pathsUnder(root).dataRoot}): only one App may run per data root`,
     );
 
     await first.stop();

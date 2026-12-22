@@ -140,13 +140,13 @@ describe("插件那条口", () => {
     opened.push({ bed: missing });
     missing.app.use({ id: "orphan", requires: ["ghost"], install: () => undefined });
     expect(() => missing.app.use({ id: "orphan", install: () => undefined })).toThrow(
-      "插件 id 重复：orphan",
+      "duplicate plugin id: orphan",
     );
     await expect(missing.app.start()).rejects.toThrow(
-      "无法安装插件「orphan」：它依赖的插件「ghost」没有登记（先用 app.use 登记它）",
+      "cannot install plugin orphan: required plugin ghost is not registered (call app.use first)",
     );
     expect(() => missing.app.use({ id: "late", install: () => undefined })).toThrow(
-      "无法登记插件「late」：app.start() 之后不能再 app.use，插件必须在 start() 之前登记",
+      "app.use(late): plugins must be registered before start()",
     );
 
     const ring = await testbed("agents-plugin-", { start: false });
@@ -154,7 +154,7 @@ describe("插件那条口", () => {
     ring.app.use({ id: "ring-a", requires: ["ring-b"], install: () => undefined });
     ring.app.use({ id: "ring-b", requires: ["ring-a"], install: () => undefined });
     await expect(ring.app.start()).rejects.toThrow(
-      "无法安装插件「ring-a」：插件依赖成环：ring-a → ring-b → ring-a",
+      "cannot install plugin ring-a: dependency cycle: ring-a -> ring-b -> ring-a",
     );
   }, 30_000);
 
@@ -292,11 +292,13 @@ describe("插件那条口", () => {
     bed.app.use(dependent);
     await bed.app.start();
 
-    await expect(bed.app.unuse("ghost")).rejects.toThrow("没有装过插件「ghost」");
+    await expect(bed.app.unuse("ghost")).rejects.toThrow(
+      "app.unuse(ghost): no such installed plugin",
+    );
     await expect(bed.app.unuse("base")).rejects.toMatchObject({
       category: "invalid-params",
       code: "plugin-in-use",
-      message: "不能卸载插件「base」：「dependent」依赖它",
+      message: 'Cannot uninstall plugin "base": "dependent" depends on it',
     });
     expect((bed.app as ProbeFields).probeBase?.ping()).toBe("base");
 
@@ -334,7 +336,7 @@ describe("插件那条口", () => {
     await expect(bed.app.unuse("stubborn")).rejects.toMatchObject({
       category: "internal",
       code: "plugin-uninstall-failed",
-      message: "插件「stubborn」的 uninstall 抛错：还不想走",
+      message: 'The uninstall of plugin "stubborn" threw: 还不想走',
     });
     expect((bed.app as ProbeFields).probe?.ping()).toBe("still here");
     expect(bed.app.routes.flatMap((table) => Object.keys(table))).toContain("probe.ping");

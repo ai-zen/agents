@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createInterface, type Interface } from "node:readline";
 
-import { pathsFor } from "@ai-zen/agents-sdk";
+import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import { connectHost, localToken } from "@ai-zen/agents-sdk/server-client";
 
 export type AcpPipeOutcome =
@@ -27,7 +27,7 @@ export async function pipeAcp(options: {
 
   let connected: Awaited<ReturnType<typeof connectHost>>;
   try {
-    connected = await connectHost(options.url, { token });
+    connected = await connectHost(options.url, { token, t: translatorFor("en") });
   } catch (cause) {
     return refused(`Cannot connect to the app at ${options.url}: ${describe(cause)}`);
   }

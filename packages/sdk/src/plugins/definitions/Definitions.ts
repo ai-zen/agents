@@ -153,7 +153,10 @@ export class Definitions {
     if (!isAgentId(id)) {
       throw new HostError(
         "agent-id-invalid",
-        `「${id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头`,
+        this.app.translator.t(
+          "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
+          { id },
+        ),
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }
@@ -169,7 +172,10 @@ export class Definitions {
     if (textOf(document.id) !== id) {
       throw new HostError(
         "agent-id-mismatch",
-        `定义中的 id 为「${String(document.id)}」，但文件名为「${id}」：文件内的 id 必须与文件名一致`,
+        this.app.translator.t(
+          "定义中的 id 为「{given}」，但文件名为「{id}」：文件内的 id 必须与文件名一致",
+          { given: String(document.id), id },
+        ),
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }
@@ -186,7 +192,7 @@ export class Definitions {
 
   documentOrThrow(id: string): Record<string, unknown> {
     const document = this.document(id);
-    if (document === undefined) throw agentMissing(id);
+    if (document === undefined) throw agentMissing(id, this.app.translator.t);
     return document;
   }
 
@@ -204,7 +210,7 @@ export class Definitions {
     if (this.document(id) !== undefined) {
       throw new HostError(
         "agent-exists",
-        `已存在 id 为「${id}」的助手定义：如需修改，请使用 update`,
+        this.app.translator.t("已存在 id 为「{id}」的助手定义：如需修改，请使用 update", { id }),
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }
@@ -216,7 +222,9 @@ export class Definitions {
 
     const patch: Record<string, unknown> = { ...change };
     if ("id" in patch) {
-      if (textOf(patch.id) !== id) throw agentIdImmutable(id, patch.id);
+      if (textOf(patch.id) !== id) {
+        throw agentIdImmutable(id, patch.id, this.app.translator.t);
+      }
 
       delete patch.id;
     }
@@ -234,7 +242,7 @@ export class Definitions {
 
   private toReset(id: string): PendingDefinition {
     const factory = id === this.app.seed.agent.id ? this.app.seed.agent : undefined;
-    if (factory === undefined) throw agentNotInCatalog(id);
+    if (factory === undefined) throw agentNotInCatalog(id, this.app.translator.t);
 
     const current = this.document(id);
     const now = new Date().toISOString();
@@ -296,7 +304,10 @@ export class Definitions {
     if (id === undefined || !isAgentId(id)) {
       throw new HostError(
         "agent-id-invalid",
-        `「${String(document.id ?? "")}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头`,
+        this.app.translator.t(
+          "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
+          { id: String(document.id ?? "") },
+        ),
         { entity: "agentDefinition", agentDefinitionId: document.id },
       );
     }
@@ -307,7 +318,10 @@ export class Definitions {
     ) {
       throw new HostError(
         "agent-system-message-missing",
-        `助手定义「${id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词`,
+        this.app.translator.t(
+          "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词",
+          { id },
+        ),
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }
@@ -325,7 +339,10 @@ export class Definitions {
         if ((allow === undefined) === (deny === undefined)) {
           throw new HostError(
             "agent-permission-ambiguous",
-            `助手定义「${id}」的 ${dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出`,
+            this.app.translator.t(
+              "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出",
+              { id, dimension },
+            ),
             { entity: "agentDefinition", agentDefinitionId: id, dimension },
           );
         }
@@ -334,7 +351,10 @@ export class Definitions {
         if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) {
           throw new HostError(
             "agent-permission-names",
-            `助手定义「${id}」的 ${dimension} 权限必须是名称列表（字符串数组）`,
+            this.app.translator.t(
+              "助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）",
+              { id, dimension },
+            ),
             { entity: "agentDefinition", agentDefinitionId: id, dimension },
           );
         }
@@ -343,13 +363,19 @@ export class Definitions {
 
     const modelId = textOf(document.modelId);
     if (modelId !== undefined && !listModels(this.app).some((row) => textOf(row.id) === modelId)) {
-      throw new HostError("agent-model-missing", `配置中没有 id 为「${modelId}」的模型`, {
-        entity: "model",
-        modelId,
-      });
+      throw new HostError(
+        "agent-model-missing",
+        this.app.translator.t("配置中没有 id 为「{modelId}」的模型", { modelId }),
+        {
+          entity: "model",
+          modelId,
+        },
+      );
     }
 
-    for (const cells of this.app.rows.claims("definition")) cells.checkFile?.(document);
+    for (const cells of this.app.rows.claims("definition")) {
+      cells.checkFile?.(document, this.app.translator.t);
+    }
 
     return document;
   }
@@ -415,7 +441,7 @@ async function readOne(
 
   const raw = asRecord(parsed);
 
-  const foreign = ownGenerationProblem(raw, file);
+  const foreign = ownGenerationProblem(raw, file, t);
   if (foreign !== null) {
     log.warn(foreign);
     return undefined;
@@ -510,26 +536,29 @@ function withoutTimestamps(document: Record<string, unknown>): string {
   return JSON.stringify(rest);
 }
 
-function agentMissing(id: string): HostError {
+function agentMissing(id: string, t: Translator): HostError {
   return new HostError(
     "agent-missing",
-    `数据根上没有 id 为「${id}」的助手定义：agents/${id}.json 不存在`,
+    t("数据根上没有 id 为「{id}」的助手定义：agents/{id}.json 不存在", { id }),
     { entity: "agentDefinition", agentDefinitionId: id },
   );
 }
 
-function agentNotInCatalog(id: string): HostError {
+function agentNotInCatalog(id: string, t: Translator): HostError {
   return new HostError(
     "agent-not-in-catalog",
-    `「${id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义`,
+    t("「{id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义", { id }),
     { entity: "agentDefinition", agentDefinitionId: id },
   );
 }
 
-function agentIdImmutable(id: string, next: unknown): HostError {
+function agentIdImmutable(id: string, next: unknown, t: Translator): HostError {
   return new HostError(
     "agent-id-immutable",
-    `助手定义「${id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用`,
+    t(
+      "助手定义「{id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用",
+      { id },
+    ),
     { entity: "agentDefinition", agentDefinitionId: id, nextId: next },
   );
 }

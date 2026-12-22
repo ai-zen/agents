@@ -112,7 +112,7 @@ function sessionIdOf(agent: Agent): string {
   const sessionId = agent.sessionId;
   if (sessionId === undefined) {
     throw new Error(
-      "防护线绑定到了一个不属于任何会话的执行体：该执行体没有 sessionId，无法判断该会话的两条阈值（`app.pipelines.hooks()` 只应交给会话执行体）",
+      "the guard line is bound to an executor that belongs to no session: it has no sessionId, so the session's two thresholds cannot be decided (`app.pipelines.hooks()` must be given a session executor only)",
     );
   }
   return sessionId;
@@ -122,7 +122,7 @@ function definitionOf(app: GuardDeps, sessionId: string): string {
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
     throw new Error(
-      `判断会话「${sessionId}」的防护线时无法读取该会话记录：该会话没有可用的定义，无法得出两条阈值`,
+      `cannot read session "${sessionId}" while deciding its guard line: the session has no usable definition, so the two thresholds cannot be derived`,
     );
   }
   return row.agentId;

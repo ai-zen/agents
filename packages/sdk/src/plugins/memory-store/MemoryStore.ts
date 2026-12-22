@@ -79,7 +79,7 @@ export class MemoryStore implements Store {
     put: (row) => {
       for (const existing of this.workspaceRows.values()) {
         if (existing.id !== row.id && existing.cwd === row.cwd) {
-          throw new Error(`该目录已存在项目记录：${row.cwd}`);
+          throw new Error(`a workspace row already exists for this directory: ${row.cwd}`);
         }
       }
       this.workspaceRows.set(row.id, row);

@@ -117,12 +117,12 @@ describe("McpConnections 连一台真服务器", () => {
     expect(
       await rejectionOf(bed.mcp.connections.connect(bed.cwd, { id: "half", transport: "stdio" })),
     ).toBe(
-      "MCP 服务器「half」的传输方式为 stdio，但未配置 command：无法连接该服务器，请在配置中补充「command」",
+      'MCP server "half" uses the stdio transport but has no command configured: the server cannot be connected, so add "command" to the configuration',
     );
     expect(
       await rejectionOf(bed.mcp.connections.connect(bed.cwd, { id: "httpy", transport: "http" })),
     ).toBe(
-      "MCP 服务器「httpy」的传输方式为 http，但未配置 url：无法连接该服务器，请在配置中补充「url」",
+      'MCP server "httpy" uses the http transport but has no url configured: the server cannot be connected, so add "url" to the configuration',
     );
 
     expect(bed.mcp.connections.state(bed.cwd, "half")).toBe("error");

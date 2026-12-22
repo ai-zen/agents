@@ -40,7 +40,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   if (sessionModelId !== null) {
     return at(
       app,
-      `会话指定的模型「${sessionModelId}」`,
+      app.translator.t("会话指定的模型「{modelId}」", { modelId: sessionModelId }),
       sessionModelId,
       thinkingLevel,
       request.providerSessionId,
@@ -52,14 +52,16 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   if (agentId !== null && definition === undefined) {
     throw new HostError(
       "agent-missing",
-      `无法为该会话解析模型：数据根上没有 id 为「${agentId}」的助手定义`,
+      app.translator.t("无法为该会话解析模型：数据根上没有 id 为「{agentId}」的助手定义", {
+        agentId,
+      }),
       { entity: "agent", agentId },
     );
   }
   if (definition !== undefined && definition.modelId !== null) {
     return at(
       app,
-      `助手定义「${agentId}」绑定的模型`,
+      app.translator.t("助手定义「{agentId}」绑定的模型", { agentId: agentId ?? "" }),
       definition.modelId,
       thinkingLevel,
       request.providerSessionId,
@@ -68,16 +70,26 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
 
   const fallback = (request.settings ?? app.settings).defaultModel;
   if (fallback !== null) {
-    return at(app, `配置中的 defaultModel`, fallback, thinkingLevel, request.providerSessionId);
+    return at(
+      app,
+      app.translator.t("配置中的 defaultModel"),
+      fallback,
+      thinkingLevel,
+      request.providerSessionId,
+    );
   }
 
   const missed = [
-    "会话未指定模型 id",
-    agentId === null ? "也未指定助手" : `助手定义「${agentId}」也没有指定 modelId`,
+    app.translator.t("会话未指定模型 id"),
+    agentId === null
+      ? app.translator.t("也未指定助手")
+      : app.translator.t("助手定义「{agentId}」也没有指定 modelId", { agentId }),
   ];
   throw new HostError(
     "model-missing",
-    `无法为该会话解析模型：${missed.join("，")}，且配置中也没有 defaultModel`,
+    app.translator.t("无法为该会话解析模型：{reasons}，且配置中也没有 defaultModel", {
+      reasons: missed.join(app.translator.t("，")),
+    }),
     { entity: "model" },
   );
 }
@@ -103,7 +115,10 @@ function at(
   if (found === undefined) {
     throw new HostError(
       "model-missing",
-      `无法使用${source}：配置中没有 id 为「${modelId}」的模型，或该模型所在端点缺少 baseUrl`,
+      app.translator.t(
+        "无法使用{source}：配置中没有 id 为「{modelId}」的模型，或该模型所在端点缺少 baseUrl",
+        { source, modelId },
+      ),
       { entity: "model", modelId },
     );
   }
@@ -118,7 +133,10 @@ function at(
   if (Constructor === undefined) {
     throw new HostError(
       "model-family-unsupported",
-      `无法使用${source}：模型「${found.model.id}」的 family 为「${family}」，当前版本不支持该类型，无法发送此类请求（当前版本支持 ${familyNames().join("、")}）`,
+      app.translator.t(
+        "无法使用{source}：模型「{modelId}」的 family 为「{family}」，当前版本不支持该类型，无法发送此类请求（当前版本支持 {families}）",
+        { source, modelId: found.model.id, family, families: familyNames().join("、") },
+      ),
       { entity: "model", modelId: found.model.id, family },
     );
   }
@@ -140,6 +158,8 @@ function at(
       providerSessionId: providerSession,
 
       fetch: app.fetch,
+
+      t: app.translator.t,
 
       assets: {
         fileIdOf: (assetId, endpointId) => app.assets.fileIdOf(assetId, endpointId),

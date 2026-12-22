@@ -78,7 +78,7 @@ export { hardLineOf } from "./plugins/guard/hardLine.js";
 
 export { Translations } from "./app/translator/Translations.js";
 export type { TranslationTable } from "./app/translator/Translations.js";
-export { createTranslator } from "./app/translator/index.js";
+export { createTranslator, translatorFor } from "./app/translator/index.js";
 export type { Language, Translator } from "./app/translator/index.js";
 
 export { thresholdsOf } from "./plugins/handoff/thresholds.js";

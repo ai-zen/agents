@@ -219,16 +219,16 @@ export class AppCore {
 
   use(plugin: Plugin): void {
     if (this.started) {
-      throw new Error(
-        `无法登记插件「${plugin.id}」：app.start() 之后不能再 app.use，插件必须在 start() 之前登记`,
-      );
+      throw new Error(`app.use(${plugin.id}): plugins must be registered before start()`);
     }
-    if (this.registeredPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
+    if (this.registeredPlugins.has(plugin.id)) {
+      throw new Error(`duplicate plugin id: ${plugin.id}`);
+    }
     this.registeredPlugins.set(plugin.id, plugin);
   }
 
   async install(plugin: Plugin): Promise<void> {
-    if (this.installedPlugins.has(plugin.id)) throw new Error(`插件 id 重复：${plugin.id}`);
+    if (this.installedPlugins.has(plugin.id)) throw new Error(`duplicate plugin id: ${plugin.id}`);
     if (!this.needsReady(plugin)) throw this.unmetNeedsError(plugin);
 
     const scope = new RegistrationScope();
@@ -280,20 +280,29 @@ export class AppCore {
     const one = this.installedPlugins.get(id);
     if (one === undefined) {
       if (this.registeredPlugins.delete(id)) return;
-      throw new Error(`没有装过插件「${id}」`);
+      throw new Error(`app.unuse(${id}): no such installed plugin`);
     }
     const dependents = [...this.installedPlugins.values()]
       .filter((other) => other.plugin.requires?.includes(id) === true)
-      .map((other) => `「${other.plugin.id}」`);
+      .map((other) => this.translator.t("「{id}」", { id: other.plugin.id }));
     if (dependents.length > 0) {
-      throw new HostError("plugin-in-use", `不能卸载插件「${id}」：${dependents.join("、")}依赖它`);
+      throw new HostError(
+        "plugin-in-use",
+        this.translator.t("不能卸载插件「{id}」：{dependents}依赖它", {
+          id,
+          dependents: dependents.join(this.translator.t("、")),
+        }),
+      );
     }
     try {
       await one.plugin.uninstall?.(this as unknown as App);
     } catch (cause) {
       throw new HostError(
         "plugin-uninstall-failed",
-        `插件「${id}」的 uninstall 抛错：${describe(cause)}`,
+        this.translator.t("插件「{id}」的 uninstall 抛出错误：{why}", {
+          id,
+          why: describe(cause),
+        }),
         { entity: "plugin", pluginId: id },
       );
     }
@@ -318,7 +327,7 @@ export class AppCore {
       const at = visiting.indexOf(plugin.id);
       if (at >= 0) {
         throw new Error(
-          `无法安装插件「${plugin.id}」：插件依赖成环：${[...visiting.slice(at), plugin.id].join(" → ")}`,
+          `cannot install plugin ${plugin.id}: dependency cycle: ${[...visiting.slice(at), plugin.id].join(" -> ")}`,
         );
       }
       visiting.push(plugin.id);
@@ -326,7 +335,7 @@ export class AppCore {
         const dependency = this.registeredPlugins.get(need);
         if (dependency === undefined) {
           throw new Error(
-            `无法安装插件「${plugin.id}」：它依赖的插件「${need}」没有登记（先用 app.use 登记它）`,
+            `cannot install plugin ${plugin.id}: required plugin ${need} is not registered (call app.use first)`,
           );
         }
         visit(dependency);
@@ -414,7 +423,7 @@ export class AppCore {
 
   private unmetNeedsError(plugin: Plugin): Error {
     return new Error(
-      `无法安装插件「${plugin.id}」：它要的服务「${this.unmetNeedsOf(plugin).join("」「")}」没有装上（先装提供它的插件）`,
+      `cannot install plugin ${plugin.id}: required services not installed: ${this.unmetNeedsOf(plugin).join(", ")}`,
     );
   }
 

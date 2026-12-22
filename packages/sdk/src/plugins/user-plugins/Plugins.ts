@@ -102,20 +102,26 @@ export class Plugins {
     if (this.factory.includes(id)) {
       throw new HostError(
         "plugin-not-toggleable",
-        `无法停用出厂插件「${id}」：出厂插件由产品预置，不能停用`,
+        this.app.translator.t("无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用", { id }),
         { entity: "plugin", pluginId: id },
       );
     }
     if (!this.user.some((row) => row.id === id)) {
-      throw new HostError("plugin-missing", `当前层级没有 id 为「${id}」的用户插件`, {
-        entity: "plugin",
-        pluginId: id,
-      });
+      throw new HostError(
+        "plugin-missing",
+        this.app.translator.t("当前层级没有 id 为「{id}」的用户插件", { id }),
+        {
+          entity: "plugin",
+          pluginId: id,
+        },
+      );
     }
     if (this.broken !== undefined) {
       throw new HostError(
         "config-unreadable",
-        `未写入任何内容：${stateProblemText(this.broken, this.app.translator.t)}`,
+        this.app.translator.t("未写入任何内容：{why}", {
+          why: stateProblemText(this.broken, this.app.translator.t),
+        }),
       );
     }
 

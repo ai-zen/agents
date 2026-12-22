@@ -1,5 +1,6 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
+import type { Translator } from "../../app/translator/index.js";
 import type { Sessions } from "../session/Sessions.js";
 import {
   CREATE_SESSION_TOOL,
@@ -126,11 +127,14 @@ export function createPeerSessionTools(sessions: Sessions): Tool[] {
   ];
 }
 
-function callerOf(ctx: ToolCallContext, tool: string): string {
+function callerOf(ctx: ToolCallContext, tool: string, t: Translator): string {
   const caller = ctx.sessionId;
   if (caller === undefined || caller === "") {
     throw new Error(
-      `无法使用「${tool}」：该 agent 不属于任何会话（被作为工具派出的 agent，通过调用它的会话通信）`,
+      t(
+        "无法使用「{tool}」：该 agent 不属于任何会话（被作为工具派出的 agent，通过调用它的会话通信）",
+        { tool },
+      ),
     );
   }
   return caller;
@@ -302,7 +306,7 @@ class PostMessageTool implements Tool {
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const sent = await this.sessions.post({
-      from: callerOf(ctx, POST_MESSAGE_TOOL),
+      from: callerOf(ctx, POST_MESSAGE_TOOL, this.sessions.t),
       to: requiredText(input, "sessionId"),
       content: requiredText(input, "content"),
     });
@@ -347,7 +351,7 @@ class WakeSessionTool implements Tool {
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const woken = await this.sessions.wakeForPeer({
-      from: callerOf(ctx, WAKE_SESSION_TOOL),
+      from: callerOf(ctx, WAKE_SESSION_TOOL, this.sessions.t),
       sessionId: requiredText(input, "sessionId"),
       ...optionalText("message", input),
     });

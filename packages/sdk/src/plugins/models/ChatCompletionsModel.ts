@@ -7,6 +7,7 @@ import {
 } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
+import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel } from "./EndpointModel.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";
@@ -192,7 +193,7 @@ export class ChatCompletionsModel extends EndpointModel {
       const data = (raw as { readonly data?: unknown }).data;
       if (typeof data !== "string") continue;
       if (data === "[DONE]") return;
-      const delta = readDelta(data);
+      const delta = readDelta(data, this.t);
       if (delta !== undefined) yield delta;
     }
   }
@@ -242,12 +243,18 @@ function readReceipts(pieces: unknown): AgentNS.ReasoningReceipt[] | undefined {
   return receipts.length === 0 ? undefined : receipts;
 }
 
-function readDelta(payload: string): AgentNS.Delta | undefined {
+function readDelta(payload: string, t: Translator): AgentNS.Delta | undefined {
   let chunk: WireChunk;
   try {
     chunk = JSON.parse(payload) as WireChunk;
   } catch (cause) {
-    throw new AgentError("stream-failed", `无法解析流中的分片：${describe(cause)}`, { cause });
+    throw new AgentError(
+      "stream-failed",
+      t("无法解析流中的分片：{why}", { why: describe(cause) }),
+      {
+        cause,
+      },
+    );
   }
 
   const delta: AgentNS.Delta = {};
@@ -275,7 +282,7 @@ function readDelta(payload: string): AgentNS.Delta | undefined {
 
   const finishReason = choice?.finish_reason;
   if (typeof finishReason === "string" && finishReason !== "") {
-    delta.finish_reason = formatFinishReason(finishReason);
+    delta.finish_reason = formatFinishReason(finishReason, t);
   }
 
   const usage = chunk.usage;
@@ -296,7 +303,7 @@ function readDelta(payload: string): AgentNS.Delta | undefined {
   return Object.keys(delta).length > 0 ? delta : undefined;
 }
 
-function formatFinishReason(reason: string): AgentNS.FinishReason {
+function formatFinishReason(reason: string, t: Translator): AgentNS.FinishReason {
   switch (reason) {
     case "stop":
       return AgentNS.FinishReason.Stop;
@@ -309,7 +316,7 @@ function formatFinishReason(reason: string): AgentNS.FinishReason {
     case "tool_calls":
       return AgentNS.FinishReason.ToolCalls;
     default:
-      throw new AgentError("stream-failed", `无法识别 finish_reason「${reason}」`);
+      throw new AgentError("stream-failed", t("无法识别 finish_reason「{reason}」", { reason }));
   }
 }
 

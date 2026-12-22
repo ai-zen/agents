@@ -24,9 +24,11 @@ standard client and its socket, with reconnection and resubscription left to tRP
 
 Seen from the inside the same rewrite means: one error table with kebab-case codes in six
 categories; all text translated from one Chinese source dictionary, with plugins able to register
-their own translations; ten built-in tools with `exec` capped at 10 s; MCP on the v2 client with
-tasks and elicitation; a model described by a dialect and a row of facts instead of a guess from
-the endpoint; the factory catalog kept in code; and the handoff and guard thresholds (400k and
+their own translations — the sentences an error carries to a caller are translated too, while the
+errors that only signal a broken invariant are plain English; a row cell's file check is handed the
+translator for the same reason; ten built-in tools with `exec` capped at 10 s; MCP on the v2 client
+with tasks and elicitation; a model described by a dialect and a row of facts instead of a guess
+from the endpoint; the factory catalog kept in code; and the handoff and guard thresholds (400k and
 800k tokens by default) read at every check rather than once at startup. Attachment bytes are read
 and written asynchronously, so moving an image on or off disk no longer blocks the event loop.
 

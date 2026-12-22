@@ -7,6 +7,7 @@ import {
 } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
+import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel } from "./EndpointModel.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -207,7 +208,7 @@ export class MessagesModel extends EndpointModel {
     if (content === undefined) {
       throw new AgentError(
         "asset-unsupported",
-        `无法发送图片「${block.assetId}」：该图片的字节未加载`,
+        this.t("无法发送图片「{assetId}」：该图片的字节未加载", { assetId: block.assetId }),
       );
     }
     return {
@@ -252,7 +253,7 @@ export class MessagesModel extends EndpointModel {
       const data = (raw as { readonly data?: unknown }).data;
       if (typeof data !== "string") continue;
       if (data === "[DONE]") return;
-      const event = readEvent(data);
+      const event = readEvent(data, this.t);
 
       switch (event.type) {
         case "message_start": {
@@ -349,15 +350,15 @@ export class MessagesModel extends EndpointModel {
           if (snapshot !== undefined) delta.usage = snapshot;
           const stopReason = event.delta?.stop_reason;
           if (stopReason !== undefined && stopReason !== "") {
-            delta.finish_reason = finishReasonOf(stopReason);
+            delta.finish_reason = finishReasonOf(stopReason, this.t);
           }
           if (Object.keys(delta).length > 0) yield delta;
           break;
         }
 
         case "error": {
-          const message = event.error?.message ?? "服务方未提供原因";
-          throw new AgentError("stream-failed", `流返回错误：${message}`);
+          const message = event.error?.message ?? this.t("服务方未提供原因");
+          throw new AgentError("stream-failed", this.t("流返回错误：{message}", { message }));
         }
 
         default:
@@ -367,11 +368,17 @@ export class MessagesModel extends EndpointModel {
   }
 }
 
-function readEvent(payload: string): WireEvent {
+function readEvent(payload: string, t: Translator): WireEvent {
   try {
     return JSON.parse(payload) as WireEvent;
   } catch (cause) {
-    throw new AgentError("stream-failed", `无法解析流中的分片：${describe(cause)}`, { cause });
+    throw new AgentError(
+      "stream-failed",
+      t("无法解析流中的分片：{why}", { why: describe(cause) }),
+      {
+        cause,
+      },
+    );
   }
 }
 
@@ -426,7 +433,7 @@ function slotOf(slots: Map<number, number>, index: number): number {
   return slot;
 }
 
-function finishReasonOf(reason: string): AgentNS.FinishReason {
+function finishReasonOf(reason: string, t: Translator): AgentNS.FinishReason {
   switch (reason) {
     case "end_turn":
     case "stop_sequence":
@@ -438,7 +445,7 @@ function finishReasonOf(reason: string): AgentNS.FinishReason {
     case "refusal":
       return AgentNS.FinishReason.ContentFilter;
     default:
-      throw new AgentError("stream-failed", `无法识别 stop_reason「${reason}」`);
+      throw new AgentError("stream-failed", t("无法识别 stop_reason「{reason}」", { reason }));
   }
 }
 

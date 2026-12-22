@@ -43,7 +43,9 @@ export class Translations {
   register(table: TranslationTable): void {
     for (const language of Object.keys(table)) {
       if (!LANGUAGES.includes(language as Language)) {
-        throw new Error(`不支持的语言「${language}」：可登记的语言为 ${LANGUAGES.join("、")}`);
+        throw new Error(
+          `unsupported language "${language}": the registerable languages are ${LANGUAGES.join(", ")}`,
+        );
       }
     }
 
@@ -54,7 +56,7 @@ export class Translations {
       const into = this.tables[language];
       for (const [source, translated] of Object.entries(dict)) {
         if (typeof translated !== "string") {
-          throw new Error(`译文必须是字符串：「${source}」（${language}）`);
+          throw new Error(`a translation must be a string: "${source}" (${language})`);
         }
         written.push({ language, source, before: into.get(source) });
         into.set(source, translated);

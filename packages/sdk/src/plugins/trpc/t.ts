@@ -14,6 +14,7 @@ import type { z } from "zod";
 import type { App } from "../../app/App.js";
 import { HostError, internalError } from "../../app/errors.js";
 import type { HostErrorCategory } from "../../app/errors.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
 export interface HostApiContext {
   readonly app: App;
@@ -29,15 +30,15 @@ export type HostRoutes = Readonly<Record<string, AnyProcedure>>;
 
 const TOKEN_REJECTED = "宿主访问令牌无效";
 
-function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError): HostError {
+function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError, t: Translator): HostError {
   const cause = error.cause ?? error;
   if (cause instanceof HostError) return cause;
 
   if (error.code === "NOT_FOUND") {
-    return new HostError("procedure-missing", `路由中没有该名称：${shape.message}`);
+    return new HostError("procedure-missing", t("路由中没有该名称：{why}", { why: shape.message }));
   }
   if (error.code === "BAD_REQUEST") {
-    return new HostError("input-invalid", `本次调用的入参无效：${shape.message}`);
+    return new HostError("input-invalid", t("本次调用的入参无效：{why}", { why: shape.message }));
   }
   return internalError(cause);
 }
@@ -52,8 +53,8 @@ const CODE_OF_CATEGORY: Readonly<Record<HostErrorCategory, TRPC_ERROR_CODE_KEY>>
 };
 
 export const hostTrpc = initTRPC.context<ConnectionContext>().create({
-  errorFormatter: ({ shape, error }) => {
-    const host = foldFailure(shape, error);
+  errorFormatter: ({ shape, error, ctx }) => {
+    const host = foldFailure(shape, error, ctx?.app?.translator?.t ?? passThrough);
     // code、data.code、data.httpStatus 是同一件事的三处，少改一处就会互相打架。
     const code = CODE_OF_CATEGORY[host.category];
     const onWire = TRPC_ERROR_CODES_BY_KEY[code];
@@ -76,7 +77,7 @@ export const hostTrpc = initTRPC.context<ConnectionContext>().create({
 const gate = hostTrpc.middleware(({ ctx, next }) => {
   const token = ctx.token;
   if (token === null || ctx.app.credentials.verify(token) === undefined) {
-    throw new HostError("unauthorized", TOKEN_REJECTED);
+    throw new HostError("unauthorized", ctx.app.translator.t(TOKEN_REJECTED));
   }
   return next();
 });

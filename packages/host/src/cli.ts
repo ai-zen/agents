@@ -9,6 +9,7 @@ import {
   pathsFor,
   resolveDataRoot,
   systemClock,
+  translatorFor,
   type App,
   type CredentialRow,
   type Paths,
@@ -563,7 +564,7 @@ async function runStop(dataRoot: string): Promise<number> {
     writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
     return 1;
   }
-  const connected = await connectHost(running.url, { token });
+  const connected = await connectHost(running.url, { token, t: translatorFor("en") });
   try {
     await connected.client.host.shutdown.mutate();
   } finally {

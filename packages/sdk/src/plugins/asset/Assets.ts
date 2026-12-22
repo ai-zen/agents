@@ -56,7 +56,10 @@ export class Assets {
     if (bytes > MAX_ASSET_BYTES) {
       throw new HostError(
         "asset-too-large",
-        `单张图片最大 ${MAX_ASSET_BYTES} 字节（4MB），当前图片为 ${bytes} 字节；超出上限将直接报错，不会截断`,
+        this.app.translator.t(
+          "单张图片最大 {max} 字节（4MB），当前图片为 {bytes} 字节；超出上限将直接报错，不会截断",
+          { max: MAX_ASSET_BYTES, bytes },
+        ),
         { max: MAX_ASSET_BYTES, bytes },
       );
     }
@@ -97,16 +100,20 @@ export class Assets {
   async base64Of(assetId: string): Promise<{ mime: string; base64: string }> {
     const row = this.get(assetId);
     if (row === undefined) {
-      throw new HostError("asset-missing", `无法读取素材「${assetId}」：存储中没有该记录`, {
-        entity: "asset",
-        assetId,
-      });
+      throw new HostError(
+        "asset-missing",
+        this.app.translator.t("无法读取素材「{assetId}」：存储中没有该记录", { assetId }),
+        {
+          entity: "asset",
+          assetId,
+        },
+      );
     }
     const bytes = await this.bytesOf(assetId);
     if (bytes === undefined) {
       throw new HostError(
         "asset-bytes-missing",
-        `无法读取素材「${assetId}」：记录存在，但字节内容缺失`,
+        this.app.translator.t("无法读取素材「{assetId}」：记录存在，但字节内容缺失", { assetId }),
         { entity: "asset", assetId, sha256: row.sha256 },
       );
     }

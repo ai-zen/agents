@@ -126,7 +126,9 @@ describe("app.acp：一根 App 上的几条 stdio 连接", () => {
     const { app } = await started();
     await app.stop();
 
-    expect(() => attach(app, "acp-late")).toThrow("无法挂载 ACP 连接：该连接出口已随 App 一起关闭");
+    expect(() => attach(app, "acp-late")).toThrow(
+      "cannot mount an ACP connection: this connection outlet was closed with the App",
+    );
   });
 });
 
@@ -152,9 +154,9 @@ describe("app.acp 的线上口子（acp.attach / acp.frame 那两条过程开的
     expect(answer).toContain('"id":1');
     expect(answer).toContain(app.versions.host);
 
-    expect(() => exit.openRemote("tunnel-one")).toThrow(/已存在名为/);
+    expect(() => exit.openRemote("tunnel-one")).toThrow(/already exists on this App/);
     expect(() => exit.deliverRemote("tunnel-none", "{}")).toThrow(
-      /没有名为「tunnel-none」的 ACP 连接/,
+      /has no ACP connection named "tunnel-none"/,
     );
 
     await app.stop();

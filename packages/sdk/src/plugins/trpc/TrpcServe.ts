@@ -61,15 +61,15 @@ export class TrpcServe {
   }
 
   static requestShutdown(app: App): void {
-    if (!app.hasService("trpc")) throw lifecycleMissing();
+    if (!app.hasService("trpc")) throw lifecycleMissing(app);
     const shutdown = app.trpc.options.requestShutdown;
-    if (shutdown === undefined) throw lifecycleMissing();
+    if (shutdown === undefined) throw lifecycleMissing(app);
     shutdown();
   }
 
   async start(): Promise<void> {
     if (this.listening !== undefined) {
-      throw new Error("无法重复开始监听：该连接出口已经在提供服务");
+      throw new Error("cannot start listening twice: this connection outlet is already serving");
     }
     const { app, options } = this;
     const { host, port } = options;
@@ -146,10 +146,12 @@ export class TrpcServe {
   }
 }
 
-function lifecycleMissing(): HostError {
+function lifecycleMissing(app: Pick<App, "translator">): HostError {
   return new HostError(
     "lifecycle-missing",
-    `该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`,
+    app.translator.t(
+      "该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程",
+    ),
     { procedure: "host.shutdown" },
   );
 }

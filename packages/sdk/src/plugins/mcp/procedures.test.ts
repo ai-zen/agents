@@ -87,7 +87,9 @@ describe("config.mcp.list", () => {
     const failure = await failureOf(() => mcp.listServers("gone"));
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("workspace-missing");
-    expect(failure.message).toBe("无法读取项目「gone」的 MCP 配置：存储中没有该记录");
+    expect(failure.message).toBe(
+      'Cannot read the MCP configuration of workspace "gone": the store holds no such record',
+    );
   });
 });
 

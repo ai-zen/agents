@@ -40,6 +40,11 @@ export function createTranslator(
   };
 }
 
+// 不装 App 的调用方（客户端、命令行）只用得上 SDK 自带的英文表。
+export function translatorFor(language: Language, log: Log = stderrLog): Translator {
+  return createTranslator(() => language, log);
+}
+
 function textOf(language: Language, text: string, log: Log, read: TranslationReader): string {
   const registered = read(language, text);
   if (registered !== undefined) return registered;

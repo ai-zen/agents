@@ -34,7 +34,10 @@ export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough)
         const holder = holderOf(lockFile);
         if (holder !== undefined && isProcessAlive(holder.pid)) {
           throw new Error(
-            `数据根上已有一个 App 在运行（pid ${holder.pid}，数据根 ${paths.dataRoot}）：同一数据根只允许运行一个 App`,
+            t(
+              "数据根上已有一个 App 在运行（pid {pid}，数据根 {dataRoot}）：同一数据根只允许运行一个 App",
+              { pid: holder.pid, dataRoot: paths.dataRoot },
+            ),
           );
         }
 

@@ -15,6 +15,7 @@ import {
 import { wireHeadersOf } from "./wireHeaders.js";
 import { describe } from "../../app/document.js";
 import { globalFetch, type Fetch } from "../../app/ports.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
 export interface ModelAssetSource {
   fileIdOf(assetId: string, endpointId: string): string | undefined;
@@ -44,6 +45,8 @@ export interface EndpointModelOptions {
   readonly assets?: ModelAssetSource;
 
   readonly fetch?: Fetch;
+
+  readonly t?: Translator;
 }
 
 export type SystemMessagePlacement = "in-place" | "hoisted-to-top";
@@ -71,6 +74,8 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
 
   private readonly fetch: Fetch;
 
+  protected readonly t: Translator;
+
   constructor(options: EndpointModelOptions) {
     super();
     this.id = options.id;
@@ -84,6 +89,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     this.providerSessionId = options.providerSessionId;
     this.assets = options.assets;
     this.fetch = options.fetch ?? globalFetch;
+    this.t = options.t ?? passThrough;
   }
 
   protected abstract formatBody(request: ChatRequest, stream?: boolean): Promise<unknown>;
@@ -110,7 +116,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     if (content === undefined) {
       throw new AgentError(
         "asset-unsupported",
-        `无法发送图片「${block.assetId}」：该图片的字节未加载`,
+        this.t("无法发送图片「{assetId}」：该图片的字节未加载", { assetId: block.assetId }),
       );
     }
     const mime = block.mimeType ?? content.mimeType;
@@ -124,14 +130,18 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     body: unknown,
     init?: FetchEventSourceInit,
   ): Promise<AsyncIterable<EventSourceMessage>> {
-    return eventsFrom(`${this.baseUrl}${this.facePath}`, {
-      ...init,
+    return eventsFrom(
+      `${this.baseUrl}${this.facePath}`,
+      {
+        ...init,
 
-      fetch: this.fetch,
-      method: "POST",
-      headers: this.wireHeaders(),
-      body: JSON.stringify(body),
-    });
+        fetch: this.fetch,
+        method: "POST",
+        headers: this.wireHeaders(),
+        body: JSON.stringify(body),
+      },
+      this.t,
+    );
   }
 
   async complete(request: ChatRequest, signal?: AbortSignal): Promise<string> {
@@ -152,14 +162,19 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     try {
       payload = JSON.parse(text) as unknown;
     } catch (cause) {
-      if (!response.ok)
-        throw new AgentError("request-failed", statusSentence(response.status, text));
-      throw new AgentError("request-failed", `无法读取端点响应：${describe(cause)}`, {
-        cause,
-      });
+      if (!response.ok) {
+        throw new AgentError("request-failed", statusSentence(response.status, text, this.t));
+      }
+      throw new AgentError(
+        "request-failed",
+        this.t("无法读取端点响应：{why}", { why: describe(cause) }),
+        { cause },
+      );
     }
 
-    if (!response.ok) throw new AgentError("request-failed", statusSentence(response.status, text));
+    if (!response.ok) {
+      throw new AgentError("request-failed", statusSentence(response.status, text, this.t));
+    }
     return this.textOfComplete(payload);
   }
 
@@ -171,7 +186,9 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     const message = wire?.error?.message ?? wire?.message ?? String(error);
     const status = typeof wire?.status === "number" ? `HTTP ${wire.status}: ` : "";
 
-    return new AgentError(code, `请求发送失败：${status}${message}`, { cause: error });
+    return new AgentError(code, this.t("请求发送失败：{status}{message}", { status, message }), {
+      cause: error,
+    });
   }
 }
 
@@ -179,14 +196,18 @@ export function hoistsSystemMessages(model: Model): boolean {
   return model instanceof EndpointModel && model.systemMessages === "hoisted-to-top";
 }
 
-function statusSentence(status: number, text: string): string {
+function statusSentence(status: number, text: string, t: Translator): string {
   const detail = text.replace(/\s+/g, " ").trim().slice(0, 300);
-  return `无法读取端点响应：HTTP ${status}${detail === "" ? "" : ` ${detail}`}`;
+  return t("无法读取端点响应：HTTP {status}{detail}", {
+    status,
+    detail: detail === "" ? "" : ` ${detail}`,
+  });
 }
 
 export function eventsFrom(
   url: string,
   init: FetchEventSourceInit,
+  t: Translator = passThrough,
 ): AsyncIterable<EventSourceMessage> {
   const callerOnopen = init.onopen;
 
@@ -211,7 +232,10 @@ export function eventsFrom(
         const detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 300);
         throw new AgentError(
           "request-failed",
-          `无法读取端点响应：HTTP ${response.status}${detail === "" ? "" : ` ${detail}`}`,
+          t("无法读取端点响应：HTTP {status}{detail}", {
+            status: response.status,
+            detail: detail === "" ? "" : ` ${detail}`,
+          }),
         );
       }
 
@@ -235,16 +259,19 @@ export function eventsFrom(
 
     if (failure === undefined) {
       if (init.signal?.aborted === true) {
-        throw new AgentError("request-failed", `无法读取「${url}」的流：请求已中止`);
+        throw new AgentError("request-failed", t("无法读取「{url}」的流：请求已中止", { url }));
       }
       return;
     }
     if (failure instanceof AgentError) throw failure;
 
     if (received === 0) {
-      throw new AgentError("request-failed", `无法连接「${url}」：${describe(failure)}`);
+      throw new AgentError(
+        "request-failed",
+        t("无法连接「{url}」：{why}", { url, why: describe(failure) }),
+      );
     }
-    throw new AgentError("stream-failed", `无法读取该流：${describe(failure)}`, {
+    throw new AgentError("stream-failed", t("无法读取该流：{why}", { why: describe(failure) }), {
       cause: failure,
     });
   })();

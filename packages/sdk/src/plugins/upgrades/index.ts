@@ -22,6 +22,7 @@ export class UpgradesPlugin implements Plugin {
       installedVersion: () => app.versions.host,
       requestExit: this.options.requestExit,
       registryHas: (version) => registryHasVersion(version, app),
+      translator: app.translator,
     });
 
     app.upgrades = service;

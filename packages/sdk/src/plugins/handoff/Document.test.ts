@@ -296,7 +296,7 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     const notices = app.notices.list(sessionId);
     expect(notices.some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE)).toBe(false);
     expect(notices.find((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)?.message).toContain(
-      "本轮被中止",
+      "this round was aborted",
     );
     expect(session.agent.isInboxOutputPaused).toBe(true);
 

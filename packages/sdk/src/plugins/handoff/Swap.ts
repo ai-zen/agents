@@ -73,10 +73,14 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   const sessionId = session.id;
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
-    throw new HostError("session-missing", `无法转移会话「${sessionId}」的记忆：存储中没有该记录`, {
-      entity: "session",
-      sessionId,
-    });
+    throw new HostError(
+      "session-missing",
+      app.translator.t("无法转移会话「{sessionId}」的记忆：存储中没有该记录", { sessionId }),
+      {
+        entity: "session",
+        sessionId,
+      },
+    );
   }
 
   const before = app.store.sessionMessages.listBySession(sessionId);

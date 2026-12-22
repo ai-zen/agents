@@ -47,7 +47,7 @@ describe("内置设置对象", () => {
     const { settings } = settingsOn("");
     expect(settings.read<boolean>("autoTitle")).toBe(false);
     expect(settings.read<string>("language")).toBe("en");
-    expect(() => settings.read("nobodyRegisteredThis")).toThrow(/未注册/);
+    expect(() => settings.read("nobodyRegisteredThis")).toThrow(/is not registered/);
   });
 
   it("登记表交回的是五样加现在的值与它来自哪一层（界面照它长出来）", async () => {
@@ -78,7 +78,7 @@ describe("内置设置对象", () => {
     const { settings } = settingsOn("");
     expect(() =>
       settings.register({ key: "language", type: "string", default: "en", label: "语言" }),
-    ).toThrow(/被重复注册/);
+    ).toThrow(/is registered twice/);
   });
 });
 

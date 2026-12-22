@@ -16,6 +16,7 @@ import type {
 } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import type { Translator } from "../../app/translator/index.js";
 import { assetIdsOf } from "../asset/Assets.js";
 import { emitFact } from "../../app/events.js";
 import { HostError } from "../../app/errors.js";
@@ -384,12 +385,15 @@ export class Session {
 
     source?: AgentNS.MessageSource;
   }): { messageId: string } {
-    assertDeliverable(this.id, input.content);
+    assertDeliverable(this.id, input.content, this.app.translator.t);
 
     if (this.agent.isInboxInputPaused) {
       throw new HostError(
         "input-paused",
-        `无法向会话「${this.id}」投递消息：输入开关已关闭，当前不接收新消息`,
+        this.app.translator.t(
+          "无法向会话「{sessionId}」投递消息：输入开关已关闭，当前不接收新消息",
+          { sessionId: this.id },
+        ),
         { entity: "session", sessionId: this.id, reason: "input-paused" },
       );
     }
@@ -400,7 +404,10 @@ export class Session {
         if (!isSameContent(seen.content, input.content)) {
           throw new HostError(
             "idempotency-key-mismatch",
-            `无法向会话「${this.id}」投递消息：idempotencyKey「${key}」已用于另一条消息`,
+            this.app.translator.t(
+              "无法向会话「{sessionId}」投递消息：idempotencyKey「{key}」已用于另一条消息",
+              { sessionId: this.id, key },
+            ),
             { entity: "session", sessionId: this.id, field: "idempotencyKey" },
           );
         }
@@ -421,7 +428,12 @@ export class Session {
 
     const message = inboxEntryMessage(entry);
     if (message === undefined) {
-      throw new Error(`无法向会话「${this.id}」投递消息：该排队条目中没有可写入存储的正文`);
+      throw new Error(
+        this.app.translator.t(
+          "无法向会话「{sessionId}」投递消息：该排队条目中没有可写入存储的正文",
+          { sessionId: this.id },
+        ),
+      );
     }
 
     if (!this.app.sessions.suppressesPersist(this.id)) {
@@ -608,23 +620,35 @@ function owesRound(
 
 const MAX_ASSETS_PER_MESSAGE = 4;
 
-function assertDeliverable(sessionId: string, content: AgentNS.MessageContent): void {
+function assertDeliverable(
+  sessionId: string,
+  content: AgentNS.MessageContent,
+  t: Translator,
+): void {
   if (typeof content === "string" && content.trim() === "") {
-    throw new HostError("input-invalid", `无法向会话「${sessionId}」投递消息：正文为空`, {
-      entity: "session",
-      sessionId,
-      field: "content",
-    });
+    throw new HostError(
+      "input-invalid",
+      t("无法向会话「{sessionId}」投递消息：正文为空", { sessionId }),
+      {
+        entity: "session",
+        sessionId,
+        field: "content",
+      },
+    );
   }
-  assertAssetCount(sessionId, content);
+  assertAssetCount(sessionId, content, t);
 }
 
-function assertAssetCount(sessionId: string, content: AgentNS.MessageContent): void {
+function assertAssetCount(sessionId: string, content: AgentNS.MessageContent, t: Translator): void {
   const count = blocksOf(content).filter((block) => block.type === "image").length;
   if (count <= MAX_ASSETS_PER_MESSAGE) return;
   throw new HostError(
     "asset-count-exceeded",
-    `无法向会话「${sessionId}」投递消息：单条消息最多包含 ${MAX_ASSETS_PER_MESSAGE} 张图片，该消息包含 ${count} 张`,
+    t("无法向会话「{sessionId}」投递消息：单条消息最多包含 {max} 张图片，该消息包含 {count} 张", {
+      sessionId,
+      max: MAX_ASSETS_PER_MESSAGE,
+      count,
+    }),
     { entity: "session", sessionId, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },
   );
 }

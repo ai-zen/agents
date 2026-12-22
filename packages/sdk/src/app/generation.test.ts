@@ -53,7 +53,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     await writeFile(target, `${legacy}\n`, "utf-8");
 
     const app = appAt(paths);
-    await expect(app.start()).rejects.toThrow(/不是当前版本的文件/);
+    await expect(app.start()).rejects.toThrow(/is not a file of this version/);
     await expect(app.start()).rejects.toThrow(/default\.json/);
 
     expect(await readFile(target, "utf-8")).toBe(`${legacy}\n`);
@@ -70,8 +70,8 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     );
 
     const app = appAt(paths);
-    await expect(app.start()).rejects.toThrow(/不是当前版本的文件/);
-    await expect(app.start()).rejects.toThrow(/写的是 "version": 1/);
+    await expect(app.start()).rejects.toThrow(/is not a file of this version/);
+    await expect(app.start()).rejects.toThrow(/says "version": 1/);
   }, 30_000);
 
   it("④ 写必带：写出去的定义都带着 2，读回来还是 2", async () => {

@@ -190,6 +190,7 @@ export const en: Record<string, string> = {
   "设置「{key}」不接受值 {value}：该字段{requirement}":
     'Setting "{key}" does not accept the value {value}: the field{requirement}',
   "、": ", ",
+  "「{id}」": '"{id}"',
   "只能为 true 或 false": " must be true or false",
   必须是一个数字: " must be a number",
   "只能为 {values} 之一": " must be one of {values}",
@@ -453,4 +454,315 @@ export const en: Record<string, string> = {
   "[usertools] {path} — 无法识别的工具导出形式": "[usertools] {path} — Unrecognized tool format",
   "导入用户工具模块超时：{timeoutMs}ms":
     "Importing the user tool module timed out after {timeoutMs}ms",
+
+  "MCP 服务器「{server}」上不存在任务「{taskId}」：该任务不是本次运行发起的，或在本进程获知前已结束":
+    'MCP server "{server}" has no task "{taskId}": the task was not started by this run, or it ended before this process learned of it',
+  "MCP 服务器「{server}」的传输方式为 stdio，但未配置 command：无法连接该服务器，请在配置中补充「command」":
+    'MCP server "{server}" uses the stdio transport but has no command configured: the server cannot be connected, so add "command" to the configuration',
+  "MCP 服务器「{server}」的传输方式为 {transport}，但未配置 url：无法连接该服务器，请在配置中补充「url」":
+    'MCP server "{server}" uses the {transport} transport but has no url configured: the server cannot be connected, so add "url" to the configuration',
+  "[skills] {id}：{field} — {why}": "[skills] {id}: {field} — {why}",
+  "「{file}」中的数据库不是当前版本：其 user_version 为 {found}，当前版本为 {wanted}。请移走该文件（或将 user_version 改回 {wanted}）后重试——当前版本不会读取它，也不会自动替换。":
+    'The database in "{file}" is not this version\'s: its user_version is {found} while this version wants {wanted}. Move that file away (or set user_version back to {wanted}) and try again — this version will neither read it nor replace it automatically.',
+  "「{file}」无法读取数据库结构版本：{why}。该文件保持不变（不归档，也不创建空库）—— 请先确认其来源，再决定如何处理。":
+    'Could not read the schema version of "{file}": {why}. The file is left untouched (neither archived nor replaced with an empty database) — confirm where it came from before deciding what to do with it.',
+  "「{id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义":
+    '"{id}" is not an agent definition built into this version: there is no factory definition to restore',
+  "「{id}」不是当前版本出厂内置的图片模型：没有可恢复的出厂定义":
+    '"{id}" is not an image model built into this version: there is no factory definition to restore',
+  "「{id}」不是当前版本出厂内置的模型：没有可恢复的出厂定义":
+    '"{id}" is not a model built into this version: there is no factory definition to restore',
+  "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头":
+    '"{id}" cannot be used as an agent definition id: the id is also the file name (agents/<id>.json), so it may contain only letters, digits, dots, underscores and hyphens, and it must not start with a dot, an underscore or a hyphen',
+  "「{id}」是出厂内置的图片模型，不能删除：修改后会变为自定义图片模型（之后可以删除），也可以不选用它":
+    '"{id}" is an image model built into the product and cannot be deleted: once modified it becomes a custom image model (which can then be deleted), and it can simply be left unselected',
+  "「{version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号":
+    '"{version}" is not a valid concrete version: the client chooses versions, and the host accepts explicit version numbers only',
+  '「{where}」不是当前版本的文件：当前版本写出的文件均为 "version": {generation}，但该文件写的是 "version": {shown}。该文件可能由旧版本留下，或从别处复制而来；当前版本不会读取它，也不会自动替换：请将它移走（或将字段改回 {generation}），下次启动时会重新生成一份。':
+    '"{where}" is not a file of this version: every file this version writes carries "version": {generation}, but this file says "version": {shown}. The file may have been left by an older version or copied from elsewhere; this version will neither read it nor replace it automatically: move it away (or set the field back to {generation}) and a fresh one will be generated on the next start.',
+  '「{where}」不是当前版本的文件：当前版本写出的文件均为 "version": {generation}，但该文件里没有 "version": {generation} 这个字段。该文件可能由旧版本留下，或从别处复制而来；当前版本不会读取它，也不会自动替换：请将它移走（或将字段改回 {generation}），下次启动时会重新生成一份。':
+    '"{where}" is not a file of this version: every file this version writes carries "version": {generation}, but this file has no "version": {generation} field. The file may have been left by an older version or copied from elsewhere; this version will neither read it nor replace it automatically: move it away (or set the field back to {generation}) and a fresh one will be generated on the next start.',
+  "不能卸载插件「{id}」：{dependents}依赖它":
+    'Cannot uninstall plugin "{id}": {dependents} depends on it',
+  也未指定助手: "and no agent was named either",
+  "会话「{sessionId}」当前无法交接：本轮仍在运行，请等待本轮结束":
+    'Session "{sessionId}" cannot be handed off now: a round is still running, so wait for it to end',
+  "会话「{sessionId}」当前无法交接：输出开关已关闭，请先将其重新开启":
+    'Session "{sessionId}" cannot be handed off now: the output gate is closed, so reopen it first',
+  "会话「{sessionId}」当前无法交接：还有 {count} 条消息在队列中等待处理，请等待其完成":
+    'Session "{sessionId}" cannot be handed off now: {count} messages are still waiting in the queue, so wait for them to finish',
+  "会话「{sessionId}」正在交接：请在本次交接完成后重试":
+    'Session "{sessionId}" is being handed off: try again once this handoff has finished',
+  "会话指定的模型「{modelId}」": 'the model named by the session, "{modelId}"',
+  "会话未指定 modelId": "the session names no modelId",
+  "会话未指定模型 id": "the session names no model id",
+  修改: "be modified",
+  "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`":
+    "Writing a project-level setting needs `workspaceId`: without it there is no way to tell which `settings.json` to change",
+  删除: "be deleted",
+  "助手定义「{agentId}」也没有指定 modelId": 'agent definition "{agentId}" names no modelId either',
+  "助手定义「{agentId}」绑定的模型": 'the model bound by agent definition "{agentId}"',
+  "助手定义「{id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用":
+    'The id of agent definition "{id}" cannot be changed: the defaults, session rows and the permission lists of other definitions all refer to it by id, so renaming it would change those references too',
+  "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出":
+    'The {dimension} permission of agent definition "{id}" must be either { allow: [...] } or { deny: [...] }: never both and never neither',
+  "助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）":
+    'The {dimension} permission of agent definition "{id}" must be a list of names (an array of strings)',
+  "助手定义「{id}」的交接阈值必须是数字：tokenThresholds.handoff":
+    'The handoff threshold of agent definition "{id}" must be a number: tokenThresholds.handoff',
+  "助手定义「{id}」的交接阈值是 {handoff}，防护阈值是 {guard}：交接阈值必须低于防护阈值，否则请求被拦截后才能触发交接":
+    'Agent definition "{id}" has a handoff threshold of {handoff} and a guard threshold of {guard}: the handoff threshold must be lower than the guard threshold, otherwise a handoff would only start after a request has been blocked',
+  "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词":
+    'The template of agent definition "{id}" needs at least one message whose role is system: without it the definition has no system prompt',
+  "助手定义「{id}」的防护阈值必须是数字：tokenThresholds.guard":
+    'The guard threshold of agent definition "{id}" must be a number: tokenThresholds.guard',
+  "单张图片最大 {max} 字节（4MB），当前图片为 {bytes} 字节；超出上限将直接报错，不会截断":
+    "A single image may be at most {max} bytes (4MB) and this one is {bytes} bytes; going over the limit is reported as an error rather than truncated",
+  "图片模型 {ids}": "image model {ids}",
+  "图片模型「{id}」是出厂内置的：存储中没有对应记录，无法删除（修改后会变为自定义图片模型，届时可以删除）":
+    'Image model "{id}" is built into the product: the store holds no record of it, so it cannot be deleted (once modified it becomes a custom image model and can then be deleted)',
+  "图片模型「{id}」的 id 不能修改：默认项按 id 引用图片模型，改名会同时改变这些引用":
+    'The id of image model "{id}" cannot be changed: the defaults refer to image models by id, so renaming it would change those references',
+  它在输出任何数据前已关闭: "it closed before outputting any data",
+  "定义中的 id 为「{given}」，但文件名为「{id}」：文件内的 id 必须与文件名一致":
+    'The id inside the definition is "{given}" while the file name is "{id}": the id in the file must match the file name',
+  "宿主启动失败：{why}": "the host failed to start: {why}",
+  "宿主已退出（{how}）": "the host exited ({how})",
+  "已取消启动宿主：数据根「{dataRoot}」上的启动过程被中止，宿主未启动":
+    'Host start cancelled: the launch under the data root "{dataRoot}" was aborted and no host was started',
+  "已存在 id 为「{id}」的助手定义：如需修改，请使用 update":
+    'An agent definition with id "{id}" already exists: use update to change it',
+  "已存在 id 为「{id}」的图片模型": 'An image model with id "{id}" already exists',
+  "已存在 id 为「{id}」的模型": 'A model with id "{id}" already exists',
+  "已存在 id 为「{id}」的端点": 'An endpoint with id "{id}" already exists',
+  "已连接 MCP 服务器「{server}」，但本次连接未返回清单":
+    'Connected to MCP server "{server}", but this connection returned no manifest',
+  "当前层级没有 id 为「{id}」的用户插件": 'This layer has no user plugin with id "{id}"',
+  指向出厂端点: "be pointed at a factory endpoint",
+  "插件「{id}」的 uninstall 抛出错误：{why}": 'The uninstall of plugin "{id}" threw: {why}',
+  "数据根上已有一个 App 在运行（pid {pid}，数据根 {dataRoot}）：同一数据根只允许运行一个 App":
+    "An App is already running on this data root (pid {pid}, data root {dataRoot}): only one App may run per data root",
+  "数据根上没有 id 为「{id}」的助手定义：agents/{id}.json 不存在":
+    'The data root has no agent definition with id "{id}": agents/{id}.json does not exist',
+  "数据根上没有助手定义「{id}」（agents/{id}.json）":
+    'The data root has no agent definition "{id}" (agents/{id}.json)',
+  新增: "be added",
+  "无法为会话「{sessionId}」发起交接：存储中没有该记录":
+    'Cannot start a handoff for session "{sessionId}": the store holds no such record',
+  "无法为会话「{sessionId}」生成交接摘要：该会话使用的模型（{modelId}）不支持非流式请求":
+    'Cannot write a handoff summary for session "{sessionId}": the model this session uses ({modelId}) does not support non-streaming requests',
+  "无法为会话「{sessionId}」生成交接文档：存储中没有该记录":
+    'Cannot write a handoff document for session "{sessionId}": the store holds no such record',
+  "无法为会话「{sessionId}」生成交接文档：该会话指向项目「{workspaceId}」，而该项目已不存在":
+    'Cannot write a handoff document for session "{sessionId}": the session points at workspace "{workspaceId}", and that workspace no longer exists',
+  "无法为会话「{sessionId}」生成交接文档：该会话未在运行，请先唤醒该会话":
+    'Cannot write a handoff document for session "{sessionId}": the session is not running, so wake it first',
+  "无法为会话「{sessionId}」生成名称：解析出的模型（{modelId}）不支持非流式请求":
+    'Cannot name session "{sessionId}": the resolved model ({modelId}) does not support non-streaming requests',
+  "无法为会话「{sessionId}」设置 thinkingLevel「{level}」：模型「{modelId}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoningLevels 中的名称":
+    'Cannot set thinkingLevel "{level}" for session "{sessionId}": model "{modelId}" declares that level but the core does not support it, so a request cannot carry it. Correct the names in the model\'s reasoningLevels',
+  "无法为会话「{sessionId}」设置 thinkingLevel「{level}」：模型「{modelId}」未声明任何思考档位":
+    'Cannot set thinkingLevel "{level}" for session "{sessionId}": model "{modelId}" declares no thinking levels',
+  "无法为会话「{sessionId}」设置 thinkingLevel「{level}」：模型「{modelId}」未声明该档位，已声明的档位为 {levels}":
+    'Cannot set thinkingLevel "{level}" for session "{sessionId}": model "{modelId}" does not declare that level; the declared levels are {levels}',
+  "无法为该会话解析模型：{reasons}，且配置中也没有 defaultModel":
+    "Cannot resolve a model for this session: {reasons}, and the configuration has no defaultModel either",
+  "无法为该会话解析模型：数据根上没有 id 为「{agentId}」的助手定义":
+    'Cannot resolve a model for this session: the data root has no agent definition with id "{agentId}"',
+  "无法使用{source}：模型「{modelId}」的 family 为「{family}」，当前版本不支持该类型，无法发送此类请求（当前版本支持 {families}）":
+    'Cannot use {source}: model "{modelId}" has family "{family}", which this version does not support, so this kind of request cannot be sent (this version supports {families})',
+  "无法使用{source}：配置中没有 id 为「{modelId}」的模型，或该模型所在端点缺少 baseUrl":
+    'Cannot use {source}: the configuration has no model with id "{modelId}", or the endpoint that model belongs to has no baseUrl',
+  "无法使用「{tool}」：该 agent 不属于任何会话（被作为工具派出的 agent，通过调用它的会话通信）":
+    'Cannot use "{tool}": this agent belongs to no session (an agent dispatched as a tool communicates through the session that called it)',
+  "无法修改会话「{sessionId}」的名称：提供的名称为空":
+    'Cannot rename session "{sessionId}": the name given is empty',
+  "无法修改会话「{sessionId}」的开关：inputPaused 与 outputPaused 均未提供":
+    'Cannot change the gates of session "{sessionId}": neither inputPaused nor outputPaused was given',
+  "无法修改会话「{sessionId}」：存储中没有该记录":
+    'Cannot modify session "{sessionId}": the store holds no such record',
+  "无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用":
+    'Cannot disable factory plugin "{id}": factory plugins ship with the product and cannot be disabled',
+  "无法创建项目：提供的路径「{path}」不是现有目录":
+    'Cannot create a workspace: the path given, "{path}", is not an existing directory',
+  "无法加载项目「{workspaceId}」的能力：存储中没有该记录":
+    'Cannot load the capabilities of workspace "{workspaceId}": the store holds no such record',
+  "无法升级到「{version}」：registry 中没有该版本，磁盘上也不是该版本":
+    'Cannot upgrade to "{version}": the registry has no such version, and neither does the disk',
+  "无法发送图片「{assetId}」：该图片的字节未加载":
+    'Cannot send image "{assetId}": the bytes of that image were not loaded',
+  "无法向会话「{sessionId}」投递消息：idempotencyKey 长度为 {length} 个字符，仅接受 1 到 {max} 个字符":
+    'Cannot deliver a message to session "{sessionId}": idempotencyKey is {length} characters long, and only 1 to {max} characters are accepted',
+  "无法向会话「{sessionId}」投递消息：idempotencyKey「{key}」已用于另一条消息":
+    'Cannot deliver a message to session "{sessionId}": idempotencyKey "{key}" was already used for another message',
+  "无法向会话「{sessionId}」投递消息：source 为空字符串；该字段可以不提供，或提供非空标签":
+    'Cannot deliver a message to session "{sessionId}": source is an empty string; omit the field, or give it a non-empty label',
+  "无法向会话「{sessionId}」投递消息：单条消息最多包含 {max} 张图片，该消息包含 {count} 张":
+    'Cannot deliver a message to session "{sessionId}": a single message may carry at most {max} images, and this one carries {count}',
+  "无法向会话「{sessionId}」投递消息：正文为空":
+    'Cannot deliver a message to session "{sessionId}": the content is empty',
+  "无法向会话「{sessionId}」投递消息：该排队条目中没有可写入存储的正文":
+    'Cannot deliver a message to session "{sessionId}": this queued entry carries no content that can be written to the store',
+  "无法向会话「{sessionId}」投递消息：输入开关已关闭，当前不接收新消息":
+    'Cannot deliver a message to session "{sessionId}": the input gate is closed and no new messages are accepted',
+  "无法启动一次性会话：数据根上没有 id 为「{agentId}」的助手定义":
+    'Cannot start a one-shot session: the data root has no agent definition with id "{agentId}"',
+  "无法启动宿主：当前进程不是通过脚本启动的，无法重新执行，且未提供宿主版本范围（range）":
+    "Cannot start the host: this process was not started from a script, so it cannot re-exec itself, and no host version range was given",
+  "无法启动宿主：数据根「{dataRoot}」上新拉起的宿主再次请求更换版本（退出码 {code}），但未生成「{hostFile}」；其输出见「{spawnLog}」":
+    'Cannot start the host: the host launched under the data root "{dataRoot}" asked to switch versions again (exit code {code}) but never wrote "{hostFile}"; its output is in "{spawnLog}"',
+  "无法启动宿主：数据根「{dataRoot}」上的宿主在写入「{hostFile}」之前{stopped}；其输出位于「{spawnLog}」":
+    'Cannot start the host: the host under the data root "{dataRoot}" {stopped} before writing "{hostFile}"; its output is in "{spawnLog}"',
+  "无法在项目「{workspaceId}」中创建会话：存储中没有该记录":
+    'Cannot create a session in workspace "{workspaceId}": the store holds no such record',
+  "无法打开会话「{sessionId}」：存储中没有该记录":
+    'Cannot open session "{sessionId}": the store holds no such record',
+  "无法打开项目「{workspaceId}」：存储中没有该记录":
+    'Cannot open workspace "{workspaceId}": the store holds no such record',
+  "无法撤回会话「{sessionId}」的消息：历史中没有 id 为「{messageId}」的消息":
+    'Cannot withdraw messages from session "{sessionId}": the history has no message with id "{messageId}"',
+  "无法撤回会话「{sessionId}」的消息：当前轮次仍在运行，请等待其结束":
+    'Cannot withdraw messages from session "{sessionId}": the current round is still running, so wait for it to end',
+  "无法撤回会话「{sessionId}」的消息：消息「{messageId}」是 {role} 消息，撤回点只能是用户消息":
+    'Cannot withdraw messages from session "{sessionId}": message "{messageId}" is a {role} message, and the withdrawal point can only be a user message',
+  "无法撤回会话「{sessionId}」的消息：该会话未在运行，请先唤醒该会话":
+    'Cannot withdraw messages from session "{sessionId}": the session is not running, so wake it first',
+  "无法撤回会话「{sessionId}」的消息：还有 {count} 条消息在队列中等待处理，请等待其完成或清空队列":
+    'Cannot withdraw messages from session "{sessionId}": {count} messages are still waiting in the queue, so wait for them to finish or clear the queue',
+  "无法更换会话「{sessionId}」的模型：modelId 与 thinkingLevel 均未提供":
+    'Cannot change the model of session "{sessionId}": neither modelId nor thinkingLevel was given',
+  "无法清空会话「{sessionId}」的排队区：存储中没有该记录":
+    'Cannot clear the queue of session "{sessionId}": the store holds no such record',
+  '无法继续该会话：不支持的 replayFrom 游标 {cursor}，本 agent 只从 {\\"type\\":\\"start\\"} 重放':
+    'Cannot resume this session: unsupported replayFrom cursor {cursor}; this agent replays only from {"type":"start"}',
+  "无法解析流中的分片：{why}": "Cannot parse a chunk of the stream: {why}",
+  "无法计算删除会话「{sessionId}」的影响：存储中没有该记录":
+    'Cannot work out the impact of deleting session "{sessionId}": the store holds no such record',
+  '无法设置配置项「{configId}」：本 agent 只接受 {\\"type\\":\\"id\\"} 形式的值，不接受 {kind}':
+    'Cannot set configuration option "{configId}": this agent accepts only values of the form {"type":"id"}, not {kind}',
+  "无法识别 finish_reason「{reason}」": 'Unrecognized finish_reason "{reason}"',
+  "无法识别 incomplete_details.reason「{reason}」":
+    'Unrecognized incomplete_details.reason "{reason}"',
+  "无法识别 stop_reason「{reason}」": 'Unrecognized stop_reason "{reason}"',
+  "无法识别会话「{sessionId}」：存储中没有该记录":
+    'Cannot identify session "{sessionId}": the store holds no such record',
+  "无法识别会话「{sessionId}」：存储中没有该记录，无法唤醒":
+    'Cannot identify session "{sessionId}": the store holds no such record, so it cannot be woken',
+  "无法识别会话「{sessionId}」：存储中没有该记录，无法生成名称":
+    'Cannot identify session "{sessionId}": the store holds no such record, so no name can be generated',
+  "无法识别会话「{sessionId}」：该会话未在运行，请先唤醒该会话":
+    'Cannot identify session "{sessionId}": the session is not running, so wake it first',
+  "无法识别响应中的 status「{status}」": 'Unrecognized status "{status}" in the response',
+  "无法识别思考档位 {level}：仅支持 {levels}":
+    "Unrecognized thinking level {level}: only {levels} are supported",
+  "无法读取「{url}」的流：请求已中止": 'Cannot read the stream of "{url}": the request was aborted',
+  "无法读取会话「{sessionId}」的历史：存储中没有该记录":
+    'Cannot read the history of session "{sessionId}": the store holds no such record',
+  "无法读取会话「{sessionId}」的排队区：存储中没有该记录":
+    'Cannot read the queue of session "{sessionId}": the store holds no such record',
+  "无法读取会话「{sessionId}」的能力报告：存储中没有该记录":
+    'Cannot read the capability report of session "{sessionId}": the store holds no such record',
+  "无法读取端点响应：HTTP {status}{detail}":
+    "Cannot read the endpoint response: HTTP {status}{detail}",
+  "无法读取端点响应：{why}": "Cannot read the endpoint response: {why}",
+  "无法读取素材「{assetId}」：存储中没有该记录":
+    'Cannot read asset "{assetId}": the store holds no such record',
+  "无法读取素材「{assetId}」：记录存在，但字节内容缺失":
+    'Cannot read asset "{assetId}": the record exists but its bytes are missing',
+  "无法读取该流：{why}": "Cannot read this stream: {why}",
+  "无法读取项目「{workspaceId}」的 MCP 配置：存储中没有该记录":
+    'Cannot read the MCP configuration of workspace "{workspaceId}": the store holds no such record',
+  "无法读取项目「{workspaceId}」的设置：存储中没有该记录":
+    'Cannot read the settings of workspace "{workspaceId}": the store holds no such record',
+  "无法转移会话「{sessionId}」的记忆：存储中没有该记录":
+    'Cannot move the memory of session "{sessionId}": the store holds no such record',
+  "无法连接 MCP 服务器「{server}」：并发的建连请求返回时未提供清单，请再次调用 load_mcp":
+    'Cannot connect to MCP server "{server}": a concurrent connection request returned without a manifest, so call load_mcp again',
+  "无法连接「{url}」：{why}": 'Cannot connect to "{url}": {why}',
+  "无法连接会话「{sessionId}」的更新流：{why}":
+    'Cannot attach to the update stream of session "{sessionId}": {why}',
+  "无法连接宿主「{url}」：{why}": 'Cannot connect to the host "{url}": {why}',
+  "无法重命名项目「{workspaceId}」：存储中没有该记录":
+    'Cannot rename workspace "{workspaceId}": the store holds no such record',
+  "无法重新加载项目「{workspaceId}」：存储中没有该记录":
+    'Cannot reload workspace "{workspaceId}": the store holds no such record',
+  服务方未提供原因: "the provider gave no reason",
+  "未写入任何内容：{why}": "Nothing was written: {why}",
+  "未找到项目「{workspaceId}」：存储中没有该记录":
+    'No workspace "{workspaceId}" was found: the store holds no such record',
+  "未生成可用的交接文档：本轮未将文档写入 {handoffPath}（模型未调用 write，或写入内容不足 {minBytes} 字节）":
+    "No usable handoff document was produced: this round did not write the document to {handoffPath} (the model never called write, or wrote fewer than {minBytes} bytes)",
+  "未生成可用的交接文档：本轮请求被防护线拦截，模型无法输出任何内容——{reason}":
+    "No usable handoff document was produced: this round's request was blocked by the guard line, so the model could output nothing — {reason}",
+  "未生成可用的交接文档：模型仅输出 {bytes} 字节，不足 {minBytes} 字节（未向 {handoffPath} 写入任何内容）":
+    "No usable handoff document was produced: the model output only {bytes} bytes, fewer than the {minBytes} required (nothing was written to {handoffPath})",
+  "未生成可用的交接文档：磁盘上不存在 {handoffPath}，或其大小不足 {minBytes} 字节":
+    "No usable handoff document was produced: {handoffPath} does not exist on disk, or it is smaller than {minBytes} bytes",
+  "未生成可用的交接文档：该次调用没有返回任何正文（未向 {handoffPath} 写入内容）":
+    "No usable handoff document was produced: the call returned no body at all (nothing was written to {handoffPath})",
+  "本会话不支持 systemPrompt：模型「{modelId}」将 system 消息提升到请求体顶层，历史中段的 system 消息无法保持原有位置":
+    'This session does not support systemPrompt: model "{modelId}" hoists system messages to the top of the request body, so a system message in the middle of the history cannot keep its position',
+  "本次调用的入参无效：{why}": "The input of this call is not valid: {why}",
+  本轮被中止: "this round was aborted",
+  "模型 {ids}": "model {ids}",
+  "模型「{id}」当前位于端点「{current}」，而出厂定义将其放在端点「{catalog}」：恢复后它会移到由代码提供的端点下":
+    'Model "{id}" is currently on endpoint "{current}", while the factory definition puts it on endpoint "{catalog}": restoring it would move it under the endpoint provided by code',
+  "模型「{id}」是出厂内置的：名称、族、上下文窗口与思考档位由代码决定，存储中没有对应记录，无法修改或删除":
+    'Model "{id}" is built into the product: its name, family, context window and thinking levels are decided by code and the store holds no record of it, so it cannot be modified or deleted',
+  "模型「{id}」的 id 不能修改：默认项与会话行按 id 引用模型，改名会同时改变这些引用":
+    'The id of model "{id}" cannot be changed: the defaults and session rows refer to models by id, so renaming it would change those references',
+  "流返回错误：{message}": "The stream returned an error: {message}",
+  '用 {tool} 取回结果，参数为 {\\"server\\":\\"{server}\\",\\"task_id\\":\\"{taskId}\\"}。':
+    'Retrieve the result with {tool}, passing the arguments {"server":"{server}","task_id":"{taskId}"}.',
+  "监听目录「{dir}」失败：{why}": 'watching the directory "{dir}" failed: {why}',
+  "端点「{endpointId}」是内置目录，其上的模型由代码提供，不能{action}":
+    'Endpoint "{endpointId}" is a built-in catalog endpoint whose models are provided by code and cannot {action}',
+  "端点「{id}」仍被 {holders} 引用：请先将它们改到其他端点，或删除它们":
+    'Endpoint "{id}" is still referenced by {holders}: point them at another endpoint first, or delete them',
+  "端点「{id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）":
+    'Endpoint "{id}" is built into the product: it is defined in code and the store holds no record of it, so it cannot be deleted (only endpoints you created yourself can be deleted)',
+  "端点「{id}」的 id 不能修改：模型按 id 引用端点，改名会同时改变这些引用":
+    'The id of endpoint "{id}" cannot be changed: models refer to endpoints by id, so renaming it would change those references',
+  "端点报告本次调用失败：{message}": "The endpoint reported that this call failed: {message}",
+  "该 App 上已存在名为「{connectionId}」的 ACP 连接：请更换连接 id 后重试":
+    'An ACP connection named "{connectionId}" already exists on this App: pick another connection id and try again',
+  "该 App 上没有名为「{connectionId}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载":
+    'This App has no ACP connection named "{connectionId}": the connection may have ended, or acp.attach has not been loaded yet',
+  "该会话已不存在：在交接轮次中被关闭或强制终止，无法继续写入该文档（{handoffPath} 中没有产出）":
+    "The session no longer exists: it was closed or forcibly terminated during the handoff round, so the document can no longer be written (nothing was produced at {handoffPath})",
+  "该会话无法生成交接文档：会话中没有 {toolName} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。":
+    "This session cannot produce a handoff document: it has no {toolName} tool, so the document cannot be written to disk. No other executor was used to continue writing — name a separate summary explicitly if that is what you want.",
+  "该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。":
+    "This session cannot produce a handoff document: the output gate is closed, so it handles no new tasks and a delivered instruction would only sit in the queue. No other executor was used to continue writing.",
+  该图片模型没有指定端点: "This image model names no endpoint",
+  "该图片模型缺少非空 id：默认项通过 id 引用图片模型，请提供一个 id":
+    "This image model has no non-empty id: the defaults refer to image models by id, so provide one",
+  "该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程":
+    'This host does not support "host.shutdown": it was started without a lifecycle port, so the process cannot be stopped or upgraded',
+  该模型没有指定端点: "This model names no endpoint",
+  "该模型缺少非空 id：默认项与会话行通过 id 引用模型，请提供一个 id":
+    "This model has no non-empty id: the defaults and session rows refer to models by id, so provide one",
+  "该端点缺少非空 id：模型通过 id 引用端点，请提供一个 id":
+    "This endpoint has no non-empty id: models refer to endpoints by id, so provide one",
+  "请求发送失败：{status}{message}": "Sending the request failed: {status}{message}",
+  "路由中没有该名称：{why}": "The router has no route by that name: {why}",
+  "连接 MCP 服务器「{server}」已取消：连接过程中被断开，使用时将重新连接":
+    'Connecting to MCP server "{server}" was cancelled: the connection was dropped while connecting, and it will reconnect when used',
+  "连接 MCP 服务器「{server}」超时：{timeoutMs}ms 内未建立连接，请检查其传输配置（command / url / headers）":
+    'Connecting to MCP server "{server}" timed out: no connection was established within {timeoutMs}ms; check its transport configuration (command / url / headers)',
+  "退出码 {code}": "exit code {code}",
+  "配置中没有 id 为「{id}」的图片模型": 'The configuration has no image model with id "{id}"',
+  "配置中没有 id 为「{id}」的模型": 'The configuration has no model with id "{id}"',
+  "配置中没有 id 为「{id}」的端点": 'The configuration has no endpoint with id "{id}"',
+  "配置中没有 id 为「{modelId}」的模型": 'The configuration has no model with id "{modelId}"',
+  "配置中的 defaultModel": "defaultModel in the configuration",
+  "配置中的 namingModel": "namingModel in the configuration",
+  "项目「{workspaceId}」的目录「{cwd}」不存在":
+    'The directory "{cwd}" of workspace "{workspaceId}" does not exist',
+  "正在启动宿主：{command} {args}（输出位于「{output}」）":
+    'Starting the host: {command} {args} (output goes to "{output}")',
+  "等待宿主生成「{file}」": 'Waiting for the host to write "{file}"',
+  "宿主请求按磁盘上记录的版本更换后重启（退出码 {code}），将重新启动：数据根「{dataRoot}」":
+    'The host asked to be replaced by the version pinned on disk (exit code {code}); starting it again: data root "{dataRoot}"',
+  "，": ", ",
 };

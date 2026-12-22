@@ -72,12 +72,14 @@ export class Mcp {
   }
 }
 
-function cwdOf(app: Pick<App, "workspaces">, workspaceId: string): string {
+function cwdOf(app: Pick<App, "workspaces" | "translator">, workspaceId: string): string {
   const row = app.workspaces.row(workspaceId);
   if (row === undefined) {
     throw new HostError(
       "workspace-missing",
-      `无法读取项目「${workspaceId}」的 MCP 配置：存储中没有该记录`,
+      app.translator.t("无法读取项目「{workspaceId}」的 MCP 配置：存储中没有该记录", {
+        workspaceId,
+      }),
       { entity: "workspace", workspaceId },
     );
   }

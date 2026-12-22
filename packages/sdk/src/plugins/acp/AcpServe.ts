@@ -50,7 +50,10 @@ export class AcpServe {
     if (this.remote.has(connectionId)) {
       throw new HostError(
         "acp-connection-taken",
-        `该 App 上已存在名为「${connectionId}」的 ACP 连接：请更换连接 id 后重试`,
+        this.app.translator.t(
+          "该 App 上已存在名为「{connectionId}」的 ACP 连接：请更换连接 id 后重试",
+          { connectionId },
+        ),
       );
     }
     const remote = new Remote((io) => this.connect(io));
@@ -68,7 +71,10 @@ export class AcpServe {
     if (remote === undefined) {
       throw new HostError(
         "acp-connection-missing",
-        `该 App 上没有名为「${connectionId}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载`,
+        this.app.translator.t(
+          "该 App 上没有名为「{connectionId}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载",
+          { connectionId },
+        ),
       );
     }
     remote.deliver(frame);
@@ -93,7 +99,9 @@ export class AcpServe {
 
   private connect(io: AcpStdio): Connection {
     if (this.closed) {
-      throw new Error("无法挂载 ACP 连接：该连接出口已随 App 一起关闭");
+      throw new Error(
+        "cannot mount an ACP connection: this connection outlet was closed with the App",
+      );
     }
     const connection = new Connection(this.app, io);
     this.connections.add(connection);

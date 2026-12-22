@@ -117,7 +117,10 @@ export class McpTaskBridge {
     const running = this.executions.get(taskId);
     if (running === undefined) {
       throw new Error(
-        `MCP 服务器「${this.server}」上不存在任务「${taskId}」：该任务不是本次运行发起的，或在本进程获知前已结束`,
+        this.t(
+          "MCP 服务器「{server}」上不存在任务「{taskId}」：该任务不是本次运行发起的，或在本进程获知前已结束",
+          { server: this.server, taskId },
+        ),
       );
     }
     return await running.result();

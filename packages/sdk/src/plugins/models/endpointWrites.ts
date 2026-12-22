@@ -1,5 +1,6 @@
 import { asArray, asRecord, textOf } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
+import type { Translator } from "../../app/translator/index.js";
 
 export type ConfigPatch = Readonly<Record<string, unknown>>;
 
@@ -14,19 +15,20 @@ function idOf(row: Record<string, unknown>): string | undefined {
 export function createEndpoint(
   document: Record<string, unknown>,
   endpoint: Record<string, unknown>,
+  t: Translator,
 ): ConfigPatch {
   const id = textOf(endpoint.id);
   if (id === undefined) {
     throw new HostError(
       "endpoint-id-missing",
-      "该端点缺少非空 id：模型通过 id 引用端点，请提供一个 id",
+      t("该端点缺少非空 id：模型通过 id 引用端点，请提供一个 id"),
       { entity: "endpoint" },
     );
   }
 
   const endpoints = endpointsOf(document);
   if (endpoints.some((row) => idOf(row) === id)) {
-    throw new HostError("endpoint-exists", `已存在 id 为「${id}」的端点`, {
+    throw new HostError("endpoint-exists", t("已存在 id 为「{id}」的端点", { id }), {
       entity: "endpoint",
       endpointId: id,
     });
@@ -39,17 +41,18 @@ export function updateEndpoint(
   document: Record<string, unknown>,
   id: string,
   change: Record<string, unknown>,
+  t: Translator,
 ): ConfigPatch {
   const endpoints = endpointsOf(document);
   const index = endpoints.findIndex((row) => idOf(row) === id);
-  if (index < 0) throw notFound(id);
+  if (index < 0) throw notFound(id, t);
 
   const patch: Record<string, unknown> = { ...change };
   if ("id" in patch) {
     if (textOf(patch.id) !== id) {
       throw new HostError(
         "endpoint-id-immutable",
-        `端点「${id}」的 id 不能修改：模型按 id 引用端点，改名会同时改变这些引用`,
+        t("端点「{id}」的 id 不能修改：模型按 id 引用端点，改名会同时改变这些引用", { id }),
         { entity: "endpoint", endpointId: id, nextId: patch.id },
       );
     }
@@ -64,20 +67,31 @@ export function updateEndpoint(
   };
 }
 
-export function removeEndpoint(document: Record<string, unknown>, id: string): ConfigPatch {
+export function removeEndpoint(
+  document: Record<string, unknown>,
+  id: string,
+  t: Translator,
+): ConfigPatch {
   const endpoints = endpointsOf(document);
-  if (!endpoints.some((row) => idOf(row) === id)) throw notFound(id);
+  if (!endpoints.some((row) => idOf(row) === id)) throw notFound(id, t);
 
   const models = idsOn(document.models, id);
   const imageModels = idsOn(document.imageModels, id);
   if (models.length > 0 || imageModels.length > 0) {
     const hanging: string[] = [];
-    if (models.length > 0) hanging.push(`模型 ${models.join(" / ")}`);
-    if (imageModels.length > 0) hanging.push(`图片模型 ${imageModels.join(" / ")}`);
+    if (models.length > 0) {
+      hanging.push(t("模型 {ids}", { ids: models.join(" / ") }));
+    }
+    if (imageModels.length > 0) {
+      hanging.push(t("图片模型 {ids}", { ids: imageModels.join(" / ") }));
+    }
 
     throw new HostError(
       "endpoint-in-use",
-      `端点「${id}」仍被 ${hanging.join(" 和 ")} 引用：请先将它们改到其他端点，或删除它们`,
+      t("端点「{id}」仍被 {holders} 引用：请先将它们改到其他端点，或删除它们", {
+        id,
+        holders: hanging.join(t("、")),
+      }),
       { entity: "endpoint", endpointId: id, models, imageModels },
     );
   }
@@ -108,8 +122,8 @@ function idsOn(value: unknown, endpointId: string): string[] {
     .filter((id): id is string => id !== undefined);
 }
 
-function notFound(id: string): HostError {
-  return new HostError("endpoint-missing", `配置中没有 id 为「${id}」的端点`, {
+function notFound(id: string, t: Translator): HostError {
+  return new HostError("endpoint-missing", t("配置中没有 id 为「{id}」的端点", { id }), {
     entity: "endpoint",
     endpointId: id,
   });

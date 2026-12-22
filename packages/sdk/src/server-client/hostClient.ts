@@ -3,6 +3,7 @@ import type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
 import WebSocket from "ws";
 
 import type { HostRouter } from "../plugins/trpc/router.js";
+import { passThrough, type Translator } from "../app/translator/index.js";
 
 const KEEP_ALIVE_INTERVAL_MS = 5_000;
 const KEEP_ALIVE_PONG_TIMEOUT_MS = 3_000;
@@ -23,8 +24,9 @@ class WatchingWebSocket extends WebSocket {
 
 export async function connectHost(
   url: string,
-  options: { token: string },
+  options: { token: string; t?: Translator },
 ): Promise<{ client: TRPCClient<HostRouter>; socket: TRPCWebSocketClient }> {
+  const t = options.t ?? passThrough;
   const socket = createWSClient({
     url,
 
@@ -41,7 +43,7 @@ export async function connectHost(
   });
 
   try {
-    await firstConnection(socket, url);
+    await firstConnection(socket, url, t);
   } catch (cause) {
     await socket.close();
     throw cause;
@@ -51,7 +53,11 @@ export async function connectHost(
 }
 
 // 连不上要当场说：不等 tRPC 自己一回回重试，先给调用方一句带地址的实话。
-async function firstConnection(socket: TRPCWebSocketClient, url: string): Promise<void> {
+async function firstConnection(
+  socket: TRPCWebSocketClient,
+  url: string,
+  t: Translator,
+): Promise<void> {
   let watch: { unsubscribe(): void } | undefined;
   let settled = false;
   try {
@@ -67,7 +73,9 @@ async function firstConnection(socket: TRPCWebSocketClient, url: string): Promis
           if (state.state === "connecting" && state.error !== null) {
             settled = true;
             reject(
-              new Error(`无法连接宿主「${url}」：${describe(state.error)}`, { cause: state.error }),
+              new Error(t("无法连接宿主「{url}」：{why}", { url, why: describe(state.error) }), {
+                cause: state.error,
+              }),
             );
           }
         },

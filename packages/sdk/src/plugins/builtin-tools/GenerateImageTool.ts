@@ -63,7 +63,9 @@ export class GenerateImageTool implements Tool {
 
     const images = this.deps.images;
     if (images === undefined) {
-      throw new Error("generate_image: 该宿主的装配未通过 `images` 检查（根上没有图片模型字段）");
+      throw new Error(
+        "generate_image: this host's assembly did not pass the `images` check (the root has no image-model field)",
+      );
     }
     const imageModels = images.models;
     if (imageModels.length === 0) {

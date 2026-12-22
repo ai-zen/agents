@@ -98,16 +98,18 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
 
     const withHandoff = (await appWith([new HandoffPlugin()])).app;
     expect(() => withHandoff.definitions.toAdd(document)).toThrowError(
-      /交接阈值必须是数字：tokenThresholds\.handoff/,
+      /handoff threshold of agent definition "fresh" must be a number: tokenThresholds\.handoff/,
     );
 
     const both = (await appWith([new HandoffPlugin(), new GuardPlugin()])).app;
     expect(() =>
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000 } }),
-    ).toThrowError(/防护阈值必须是数字：tokenThresholds\.guard/);
+    ).toThrowError(
+      /guard threshold of agent definition "fresh" must be a number: tokenThresholds\.guard/,
+    );
     expect(() =>
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 2_000, guard: 1_000 } }),
-    ).toThrowError(/交接阈值必须低于防护阈值/);
+    ).toThrowError(/handoff threshold must be lower than the guard threshold/);
     expect(
       both.definitions.toAdd({ ...document, tokenThresholds: { handoff: 1_000, guard: 2_000 } })
         .document.id,

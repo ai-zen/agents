@@ -1,5 +1,5 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
-import { pathsFor } from "@ai-zen/agents-sdk";
+import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import {
   connectHost,
   isProcessAlive,
@@ -53,7 +53,7 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
 
   let connected: Connected;
   try {
-    connected = await connectHost(found.url, { token });
+    connected = await connectHost(found.url, { token, t: translatorFor("en") });
   } catch (cause) {
     return refused(`Cannot connect to the host at ${found.url}: ${describe(cause)}`);
   }

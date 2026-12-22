@@ -2,6 +2,7 @@ import type { App } from "../../app/App.js";
 import type { FactoryConfigDocument } from "../../app/seed.js";
 import type { Store } from "../../store/Store.js";
 import type { SettingRowWithLayer } from "../settings/Settings.js";
+import type { Translator } from "../../app/translator/index.js";
 import { HostError } from "../../app/errors.js";
 import type { EndpointRow, ImageModelRow, ModelRow } from "./records.js";
 
@@ -109,25 +110,35 @@ export function assertNotFactoryRow(
   factory: FactoryConfigDocument,
   group: CatalogGroup,
   id: string,
+  t: Translator,
 ): void {
   if (factoryRowOf(factory, group, id) === undefined) return;
   if (group === "endpoints") {
     throw new HostError(
       "endpoint-factory-managed",
-      `端点「${id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）`,
+      t(
+        "端点「{id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）",
+        { id },
+      ),
       { entity: "endpoint", endpointId: id },
     );
   }
   if (group === "models") {
     throw new HostError(
       "model-on-catalog-endpoint",
-      `模型「${id}」是出厂内置的：名称、族、上下文窗口与思考档位由代码决定，存储中没有对应记录，无法修改或删除`,
+      t(
+        "模型「{id}」是出厂内置的：名称、族、上下文窗口与思考档位由代码决定，存储中没有对应记录，无法修改或删除",
+        { id },
+      ),
       { entity: "model", modelId: id },
     );
   }
   throw new HostError(
     "image-model-factory-managed",
-    `图片模型「${id}」是出厂内置的：存储中没有对应记录，无法删除（修改后会变为自定义图片模型，届时可以删除）`,
+    t(
+      "图片模型「{id}」是出厂内置的：存储中没有对应记录，无法删除（修改后会变为自定义图片模型，届时可以删除）",
+      { id },
+    ),
     { entity: "imageModel", imageModelId: id },
   );
 }

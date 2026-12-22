@@ -66,7 +66,9 @@ export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleO
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      `无法识别会话「${sessionId}」：存储中没有该记录，无法生成名称`,
+      app.translator.t("无法识别会话「{sessionId}」：存储中没有该记录，无法生成名称", {
+        sessionId,
+      }),
       { entity: "session", sessionId },
     );
   }
@@ -103,13 +105,16 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
   const resolved =
     naming === null
       ? resolveModel(app, { sessionModelId: row.modelId, providerSessionId: row.id, settings })
-      : modelById(app, naming, "配置中的 namingModel", null, row.id);
+      : modelById(app, naming, app.translator.t("配置中的 namingModel"), null, row.id);
   const model = resolved.model;
 
   if (!(model instanceof EndpointModel)) {
     throw new HostError(
       "model-not-completable",
-      `无法为会话「${row.id}」生成名称：解析出的模型（${row.modelId ?? "会话未指定 modelId"}）不支持非流式请求`,
+      app.translator.t(
+        "无法为会话「{sessionId}」生成名称：解析出的模型（{modelId}）不支持非流式请求",
+        { sessionId: row.id, modelId: row.modelId ?? app.translator.t("会话未指定 modelId") },
+      ),
       { entity: "session", sessionId: row.id },
     );
   }

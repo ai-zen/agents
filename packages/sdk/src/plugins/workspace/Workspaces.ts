@@ -90,7 +90,9 @@ export class Workspaces {
     if (stat === undefined || !stat.isDirectory()) {
       throw new HostError(
         "cwd-not-directory",
-        `无法创建项目：提供的路径「${absolute}」不是现有目录`,
+        this.app.translator.t("无法创建项目：提供的路径「{path}」不是现有目录", {
+          path: absolute,
+        }),
         { field: "cwd", value: cwd },
       );
     }
@@ -115,10 +117,16 @@ export class Workspaces {
   rename(id: string, name: string): WorkspaceRow {
     const row = this.row(id);
     if (row === undefined) {
-      throw new HostError("workspace-missing", `无法重命名项目「${id}」：存储中没有该记录`, {
-        entity: "workspace",
-        workspaceId: id,
-      });
+      throw new HostError(
+        "workspace-missing",
+        this.app.translator.t("无法重命名项目「{workspaceId}」：存储中没有该记录", {
+          workspaceId: id,
+        }),
+        {
+          entity: "workspace",
+          workspaceId: id,
+        },
+      );
     }
     const next: WorkspaceRow = { ...row, name };
     this.app.store.workspaces.put(next);
@@ -129,10 +137,16 @@ export class Workspaces {
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
     if (this.row(id) === undefined) {
-      throw new HostError("workspace-missing", `无法打开项目「${id}」：存储中没有该记录`, {
-        entity: "workspace",
-        workspaceId: id,
-      });
+      throw new HostError(
+        "workspace-missing",
+        this.app.translator.t("无法打开项目「{workspaceId}」：存储中没有该记录", {
+          workspaceId: id,
+        }),
+        {
+          entity: "workspace",
+          workspaceId: id,
+        },
+      );
     }
     const workspace = new Workspace(this.app, id);
     const opened = workspace.discover().then(
@@ -179,10 +193,14 @@ export class Workspaces {
   private async listMentionFiles(workspaceId: string, query?: string): Promise<MentionFiles> {
     const row = this.row(workspaceId);
     if (row === undefined) {
-      throw new HostError("workspace-missing", `未找到项目「${workspaceId}」：存储中没有该记录`, {
-        entity: "workspace",
-        workspaceId,
-      });
+      throw new HostError(
+        "workspace-missing",
+        this.app.translator.t("未找到项目「{workspaceId}」：存储中没有该记录", { workspaceId }),
+        {
+          entity: "workspace",
+          workspaceId,
+        },
+      );
     }
 
     const cwd = row.cwd;
@@ -197,11 +215,15 @@ export class Workspaces {
 
     const info = await stat(cwd).catch(() => null);
     if (info === null || !info.isDirectory()) {
-      throw new HostError("workspace-cwd-missing", `项目「${workspaceId}」的目录「${cwd}」不存在`, {
-        entity: "workspace",
-        workspaceId,
-        cwd,
-      });
+      throw new HostError(
+        "workspace-cwd-missing",
+        this.app.translator.t("项目「{workspaceId}」的目录「{cwd}」不存在", { workspaceId, cwd }),
+        {
+          entity: "workspace",
+          workspaceId,
+          cwd,
+        },
+      );
     }
 
     if (!this.mentionInFlight.has(workspaceId)) {
@@ -222,7 +244,9 @@ export class Workspaces {
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
-        `无法重新加载项目「${workspaceId}」：存储中没有该记录`,
+        this.app.translator.t("无法重新加载项目「{workspaceId}」：存储中没有该记录", {
+          workspaceId,
+        }),
         { entity: "workspace", workspaceId },
       );
     }

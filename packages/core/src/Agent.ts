@@ -521,7 +521,7 @@ export class Agent extends AgentContext {
   send(input?: AgentNS.InboxInput): void {
     if (this.lifetime === "one-shot") {
       if (this.fed) {
-        throw new AgentError("closed", `一次性 agent(${this.id}) 只接受第一次投递`);
+        throw new AgentError("closed", `one-shot agent(${this.id}) takes only its first delivery`);
       }
       this.fed = true;
     }
@@ -533,9 +533,9 @@ export class Agent extends AgentContext {
     } catch (error) {
       if (error instanceof QueueInputPausedError) {
         if (this.inbox.isDone) {
-          throw new AgentError("closed", `往已经关了的 agent(${this.id}) 投递`);
+          throw new AgentError("closed", `agent(${this.id}): delivering after it was closed`);
         }
-        throw new AgentError("input-paused", `agent(${this.id}) 的输入开关暂时关着`);
+        throw new AgentError("input-paused", `agent(${this.id}): the input gate is closed`);
       }
       throw error;
     }
@@ -548,22 +548,29 @@ export class Agent extends AgentContext {
   restore(entries: readonly AgentNS.InboxEntry[]): void {
     if (this.lifetime === "one-shot") {
       throw new Error(
-        `restore() 不能用在一次性 agent(${this.id}) 上：它的寿命在调用栈里，没有「重启之后接着等」这回事`,
+        `restore() cannot be used on one-shot agent(${this.id}): its lifetime lives on the call stack, there is no "wait again after a restart"`,
       );
     }
     if (this.inbox.isDone) {
-      throw new AgentError("closed", `往已经关了的 agent(${this.id}) 恢复InboxEntry`);
+      throw new AgentError(
+        "closed",
+        `agent(${this.id}): restoring inbox entries after it was closed`,
+      );
     }
 
     for (const entry of entries) {
       if (typeof entry.createdAt !== "string" || entry.createdAt === "") {
-        throw new Error("restore() 收到形状不全的InboxEntry：createdAt 必须是被存下来的那个时刻串");
+        throw new Error(
+          "restore() received a malformed InboxEntry: createdAt must be the stored timestamp string",
+        );
       }
       if (entry.priority !== "high" && entry.priority !== "low") {
-        throw new Error("restore() 收到形状不全的InboxEntry：priority 只能是 high / low");
+        throw new Error("restore() received a malformed InboxEntry: priority must be high or low");
       }
       if (entry.content !== undefined && entry.source === undefined) {
-        throw new Error("restore() 收到形状不全的InboxEntry：带正文的InboxEntry必须带 source");
+        throw new Error(
+          "restore() received a malformed InboxEntry: an entry carrying content must also carry source",
+        );
       }
     }
     if (entries.length === 0) return;
@@ -573,7 +580,7 @@ export class Agent extends AgentContext {
       this.inbox.push(...restored);
     } catch (error) {
       if (error instanceof QueueInputPausedError) {
-        throw new AgentError("input-paused", `agent(${this.id}) 的输入开关暂时关着`);
+        throw new AgentError("input-paused", `agent(${this.id}): the input gate is closed`);
       }
       throw error;
     }
@@ -587,14 +594,16 @@ export class Agent extends AgentContext {
   ): Promise<AgentNS.Message[]> {
     if (this.lifetime !== "one-shot") {
       throw new Error(
-        `sendAndWait() 只能用在 lifetime 为 "one-shot" 的 agent 上：常驻会话没有「等到跑完」这回事，那边只有 send()`,
+        `sendAndWait() only works on an agent whose lifetime is "one-shot": a resident session has no "wait until the round is done", it only has send()`,
       );
     }
 
     const hasContent =
       typeof input === "string" || Array.isArray(input) || input?.content !== undefined;
     if (!hasContent && this.messages.length === 0) {
-      throw new Error("sendAndWait() 时 messages 是空的：没有燃料，拧钥匙只会发一个空请求");
+      throw new Error(
+        "sendAndWait() was called with no messages: there is no fuel, turning the key would only send an empty request",
+      );
     }
 
     this.start();
@@ -609,11 +618,13 @@ export class Agent extends AgentContext {
   ): Promise<AgentNS.Message[]> {
     if (this.lifetime !== "one-shot") {
       throw new Error(
-        'runOnce() 只能用在 lifetime 为 "one-shot" 的 agent 上：它会把这个 agent 关掉',
+        'runOnce() only works on an agent whose lifetime is "one-shot": it closes that agent',
       );
     }
     if (this.runPromise) {
-      throw new Error("runOnce() 只能用在还没 start() 的 agent 上：它会把这个 agent 关掉");
+      throw new Error(
+        "runOnce() only works on an agent that has not been started yet: it closes that agent",
+      );
     }
 
     const death = this.start();

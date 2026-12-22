@@ -502,7 +502,7 @@ export class AcpAgent {
     this.streams.set(sessionId, stream);
     await stream.settled;
     alive = !stream.ended;
-    if (!alive) throw attachFailure(sessionId, outcome);
+    if (!alive) throw attachFailure(sessionId, outcome, this.t);
 
     this.reportChildren(sessionId);
     return { firstFrame };
@@ -958,9 +958,13 @@ function updateIn(frame: unknown): unknown {
   return (frame as Record<string, unknown>)["update"];
 }
 
-function attachFailure(sessionId: string, outcome: StreamOutcome | undefined): unknown {
-  const why = outcome?.kind === "lost" ? describe(outcome.cause) : "它在输出任何数据前已关闭";
-  return new Error(`无法连接会话「${sessionId}」的更新流：${why}`);
+function attachFailure(
+  sessionId: string,
+  outcome: StreamOutcome | undefined,
+  t: Translator,
+): unknown {
+  const why = outcome?.kind === "lost" ? describe(outcome.cause) : t("它在输出任何数据前已关闭");
+  return new Error(t("无法连接会话「{sessionId}」的更新流：{why}", { sessionId, why }));
 }
 
 function failureOf(cause: unknown, params: unknown): RequestError {

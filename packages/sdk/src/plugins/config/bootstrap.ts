@@ -112,7 +112,7 @@ async function ensureDefaultAgent(
     return { outcome: "recovered", archived: { path, archived: kept }, warning };
   }
 
-  refuseForeign(path, read.document);
+  refuseForeign(path, read.document, deps.t);
 
   if (read.document.custom === true) return { outcome: "kept" };
 
@@ -176,8 +176,8 @@ async function writeDefinition(
   await writeJsonFile(path, stamped({ ...template, createdAt: now, updatedAt: now }));
 }
 
-function refuseForeign(path: string, document: Record<string, unknown>): void {
-  const problem = ownGenerationProblem(document, path);
+function refuseForeign(path: string, document: Record<string, unknown>, t: Translator): void {
+  const problem = ownGenerationProblem(document, path, t);
   if (problem !== null) throw new Error(problem);
 }
 

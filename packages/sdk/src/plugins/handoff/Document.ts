@@ -141,12 +141,15 @@ export function serializeMessages(messages: readonly AgentNS.Message[]): string 
     .join("\n\n");
 }
 
-export function handoffDir(store: Store, row: SessionRow): string {
+export function handoffDir(store: Store, row: SessionRow, t: Translator): string {
   const workspace = store.workspaces.get(row.workspaceId);
   if (workspace === undefined) {
     throw new HostError(
       "workspace-missing",
-      `无法为会话「${row.id}」生成交接文档：该会话指向项目「${row.workspaceId}」，而该项目已不存在`,
+      t(
+        "无法为会话「{sessionId}」生成交接文档：该会话指向项目「{workspaceId}」，而该项目已不存在",
+        { sessionId: row.id, workspaceId: row.workspaceId },
+      ),
       { entity: "workspace", workspaceId: row.workspaceId, sessionId: row.id },
     );
   }
@@ -175,8 +178,8 @@ export class HandoffCancelledError extends Error {
 }
 
 class HandoffInterruptedError extends Error {
-  constructor() {
-    super("本轮被中止");
+  constructor(t: Translator) {
+    super(t("本轮被中止"));
     this.name = "HandoffInterruptedError";
   }
 }
@@ -219,11 +222,13 @@ export function handoffPlan(
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      `无法为会话「${request.sessionId}」生成交接文档：存储中没有该记录`,
+      app.translator.t("无法为会话「{sessionId}」生成交接文档：存储中没有该记录", {
+        sessionId: request.sessionId,
+      }),
       { entity: "session", sessionId: request.sessionId },
     );
   }
-  const dir = handoffDir(app.store, row);
+  const dir = handoffDir(app.store, row, app.translator.t);
 
   const now = request.now ?? (() => new Date());
   return {
@@ -243,10 +248,10 @@ export async function writeDocument(
   } else {
     const document = await summarize(app, request, handoffPath);
     throwIfCancelled(request.ticket);
-    await persist(handoffPath, document, minBytes);
+    await persist(handoffPath, document, minBytes, app.translator.t);
   }
 
-  const bytes = await writtenBytes(handoffPath, minBytes);
+  const bytes = await writtenBytes(handoffPath, minBytes, app.translator.t);
 
   throwIfCancelled(request.ticket);
   return { handoffPath, mode: request.mode, bytes };
@@ -270,7 +275,10 @@ async function summarize(
   if (!(model instanceof EndpointModel)) {
     throw new HostError(
       "model-not-completable",
-      `无法为会话「${request.sessionId}」生成交接摘要：该会话使用的模型（${model.id}）不支持非流式请求`,
+      app.translator.t(
+        "无法为会话「{sessionId}」生成交接摘要：该会话使用的模型（{modelId}）不支持非流式请求",
+        { sessionId: request.sessionId, modelId: model.id },
+      ),
       { entity: "session", sessionId: request.sessionId },
     );
   }
@@ -298,7 +306,10 @@ async function summarize(
   throwIfCancelled(request.ticket);
   if (document.trim() === "") {
     throw new HandoffNotWrittenError(
-      `未生成可用的交接文档：该次调用没有返回任何正文（未向 ${handoffPath} 写入内容）`,
+      app.translator.t(
+        "未生成可用的交接文档：该次调用没有返回任何正文（未向 {handoffPath} 写入内容）",
+        { handoffPath },
+      ),
     );
   }
   return document;
@@ -316,7 +327,10 @@ async function writeBySelf(
   if (!agent.tools.some((tool) => tool.name === WRITE_TOOL.name)) {
     throw new HostError(
       "handoff-no-write-tool",
-      `该会话无法生成交接文档：会话中没有 ${WRITE_TOOL.name} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。`,
+      app.translator.t(
+        "该会话无法生成交接文档：会话中没有 {toolName} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。",
+        { toolName: WRITE_TOOL.name },
+      ),
       { entity: "session", sessionId: request.sessionId, reason: "no-write-tool" },
     );
   }
@@ -324,7 +338,9 @@ async function writeBySelf(
   if (agent.isInboxOutputPaused) {
     throw new HostError(
       "handoff-output-paused",
-      `该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。`,
+      app.translator.t(
+        "该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。",
+      ),
       { entity: "session", sessionId: request.sessionId, reason: "output-paused" },
     );
   }
@@ -364,24 +380,29 @@ async function writeBySelf(
     );
 
     if (outcome === "cancelled") throw new HandoffCancelledError();
-    if (outcome === "interrupted") throw new HandoffInterruptedError();
+    if (outcome === "interrupted") throw new HandoffInterruptedError(app.translator.t);
 
     if (outcome === "gone") {
       throw new HandoffGoneError(
-        `该会话已不存在：在交接轮次中被关闭或强制终止，无法继续写入该文档（${handoffPath} 中没有产出）`,
+        app.translator.t(
+          "该会话已不存在：在交接轮次中被关闭或强制终止，无法继续写入该文档（{handoffPath} 中没有产出）",
+          { handoffPath },
+        ),
       );
     }
 
     if (outcome === "written") await raceSignal(watch.over, request.ticket?.signal, undefined);
     throwIfCancelled(request.ticket);
 
-    const bytes = await writtenBytes(handoffPath, minBytes).catch(() => undefined);
+    const bytes = await writtenBytes(handoffPath, minBytes, app.translator.t).catch(
+      () => undefined,
+    );
     if (outcome === "written" && bytes === undefined) {
       noteDisagreement(app.log, request.sessionId, "written", bytes, handoffPath, app.translator.t);
-      throw notWrittenError(handoffPath, minBytes, blocked);
+      throw notWrittenError(handoffPath, minBytes, blocked, app.translator.t);
     }
     if (outcome === "missing" && bytes === undefined) {
-      throw notWrittenError(handoffPath, minBytes, blocked);
+      throw notWrittenError(handoffPath, minBytes, blocked, app.translator.t);
     }
     if (outcome === "missing") {
       noteDisagreement(app.log, request.sessionId, "missing", bytes, handoffPath, app.translator.t);
@@ -409,7 +430,9 @@ async function liveSession(app: DocumentDeps, sessionId: string): Promise<Sessio
   if (session === undefined) {
     throw new HostError(
       "session-missing",
-      `无法为会话「${sessionId}」生成交接文档：该会话未在运行，请先唤醒该会话`,
+      app.translator.t("无法为会话「{sessionId}」生成交接文档：该会话未在运行，请先唤醒该会话", {
+        sessionId,
+      }),
       { entity: "session", sessionId, reason: "no-agent" },
     );
   }
@@ -433,15 +456,21 @@ function notWrittenError(
   handoffPath: string,
   minBytes: number,
   blocked: readonly string[],
+  t: Translator,
 ): HandoffNotWrittenError {
   const blockedReason = blocked[0];
   if (blockedReason !== undefined) {
     return new HandoffNotWrittenError(
-      `未生成可用的交接文档：本轮请求被防护线拦截，模型无法输出任何内容——${blockedReason}`,
+      t("未生成可用的交接文档：本轮请求被防护线拦截，模型无法输出任何内容——{reason}", {
+        reason: blockedReason,
+      }),
     );
   }
   return new HandoffNotWrittenError(
-    `未生成可用的交接文档：本轮未将文档写入 ${handoffPath}（模型未调用 write，或写入内容不足 ${minBytes} 字节）`,
+    t(
+      "未生成可用的交接文档：本轮未将文档写入 {handoffPath}（模型未调用 write，或写入内容不足 {minBytes} 字节）",
+      { handoffPath, minBytes },
+    ),
   );
 }
 
@@ -465,25 +494,36 @@ function noteDisagreement(
   );
 }
 
-async function persist(handoffPath: string, document: string, minBytes: number): Promise<void> {
+async function persist(
+  handoffPath: string,
+  document: string,
+  minBytes: number,
+  t: Translator,
+): Promise<void> {
   const bytes = Buffer.byteLength(document, "utf-8");
   if (bytes < minBytes) {
     throw new HandoffNotWrittenError(
-      `未生成可用的交接文档：模型仅输出 ${bytes} 字节，不足 ${minBytes} 字节（未向 ${handoffPath} 写入任何内容）`,
+      t(
+        "未生成可用的交接文档：模型仅输出 {bytes} 字节，不足 {minBytes} 字节（未向 {handoffPath} 写入任何内容）",
+        { bytes, minBytes, handoffPath },
+      ),
     );
   }
   await mkdir(dirname(handoffPath), { recursive: true });
   await writeFile(handoffPath, document, "utf-8");
 }
 
-async function writtenBytes(handoffPath: string, minBytes: number): Promise<number> {
+async function writtenBytes(handoffPath: string, minBytes: number, t: Translator): Promise<number> {
   try {
     const info = await stat(handoffPath);
     if (info.isFile() && info.size >= minBytes) return info.size;
   } catch {}
   await unlink(handoffPath).catch(() => undefined);
   throw new HandoffNotWrittenError(
-    `未生成可用的交接文档：磁盘上不存在 ${handoffPath}，或其大小不足 ${minBytes} 字节`,
+    t("未生成可用的交接文档：磁盘上不存在 {handoffPath}，或其大小不足 {minBytes} 字节", {
+      handoffPath,
+      minBytes,
+    }),
   );
 }
 
@@ -536,23 +576,32 @@ async function assertStartable(
 ): Promise<void> {
   const row = app.sessions.row(sessionId);
   if (row === undefined) {
-    throw new HostError("session-missing", `无法为会话「${sessionId}」发起交接：存储中没有该记录`, {
-      entity: "session",
-      sessionId,
-    });
+    throw new HostError(
+      "session-missing",
+      app.translator.t("无法为会话「{sessionId}」发起交接：存储中没有该记录", { sessionId }),
+      {
+        entity: "session",
+        sessionId,
+      },
+    );
   }
   const session = await liveSession(app, sessionId);
   if (session.agent.state === "working") {
     throw new HostError(
       "handoff-busy",
-      `会话「${sessionId}」当前无法交接：本轮仍在运行，请等待本轮结束`,
+      app.translator.t("会话「{sessionId}」当前无法交接：本轮仍在运行，请等待本轮结束", {
+        sessionId,
+      }),
       { entity: "session", sessionId, reason: "working" },
     );
   }
   if (session.agent.inboxSize > 0) {
     throw new HostError(
       "handoff-busy",
-      `会话「${sessionId}」当前无法交接：还有 ${session.agent.inboxSize} 条消息在队列中等待处理，请等待其完成`,
+      app.translator.t(
+        "会话「{sessionId}」当前无法交接：还有 {count} 条消息在队列中等待处理，请等待其完成",
+        { sessionId, count: session.agent.inboxSize },
+      ),
       { entity: "session", sessionId, reason: "queued" },
     );
   }
@@ -560,7 +609,9 @@ async function assertStartable(
   if (mode === "self" && session.agent.isInboxOutputPaused) {
     throw new HostError(
       "handoff-output-paused",
-      `会话「${sessionId}」当前无法交接：输出开关已关闭，请先将其重新开启`,
+      app.translator.t("会话「{sessionId}」当前无法交接：输出开关已关闭，请先将其重新开启", {
+        sessionId,
+      }),
       { entity: "session", sessionId, reason: "output-paused" },
     );
   }

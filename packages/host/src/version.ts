@@ -8,7 +8,7 @@ export function hostVersion(): string {
     version?: unknown;
   };
   if (typeof pkg.version !== "string" || pkg.version.length === 0) {
-    throw new Error("无法读取宿主版本：package.json 没有 version");
+    throw new Error("cannot read the host version: package.json has no version");
   }
   return pkg.version;
 }

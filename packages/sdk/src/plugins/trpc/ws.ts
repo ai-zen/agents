@@ -43,7 +43,7 @@ export async function wsListen(options: WsListenOptions): Promise<WsListening> {
   const address = wss.address();
   if (address === null || typeof address === "string") {
     wss.close();
-    throw new Error(`WebSocket 服务未返回端口：${String(address)}`);
+    throw new Error(`the WebSocket server returned no port: ${String(address)}`);
   }
 
   const onConnection = (client: WebSocket, req: IncomingMessage): void => {

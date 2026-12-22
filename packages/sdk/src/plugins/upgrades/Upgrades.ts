@@ -2,6 +2,7 @@ import { describe as describeFailure } from "../../app/document.js";
 import type { App } from "../../app/App.js";
 import { clearVersionPin, readVersionPin, writeVersionPin } from "./versionPin.js";
 import { HostError } from "../../app/errors.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
 export const UPGRADE_EXIT_CODE = 75;
 
@@ -19,12 +20,18 @@ export interface UpgradesDeps {
   readonly requestExit: (code: number) => void;
 
   readonly registryHas: (version: string) => Promise<boolean>;
+
+  readonly translator?: App["translator"];
 }
 
 export class Upgrades {
   private upgrading?: string;
 
   constructor(private readonly deps: UpgradesDeps) {}
+
+  private get t(): Translator {
+    return this.deps.translator?.t ?? passThrough;
+  }
 
   start(): void {
     const pin = readVersionPin(this.deps.versionPinFile);
@@ -39,7 +46,9 @@ export class Upgrades {
     if (!VERSION.test(version)) {
       throw new HostError(
         "version-invalid",
-        `「${version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号`,
+        this.t("「{version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号", {
+          version,
+        }),
         { version },
       );
     }
@@ -50,7 +59,7 @@ export class Upgrades {
     if (!available) {
       throw new HostError(
         "version-not-available",
-        `无法升级到「${version}」：registry 中没有该版本，磁盘上也不是该版本`,
+        this.t("无法升级到「{version}」：registry 中没有该版本，磁盘上也不是该版本", { version }),
         { version },
       );
     }

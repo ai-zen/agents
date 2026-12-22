@@ -28,7 +28,6 @@ import {
 } from "./protocol.js";
 
 export interface RelayOptions {
-
   readonly host: string;
 
   readonly port: number;
@@ -39,7 +38,6 @@ export interface RelayOptions {
 }
 
 export interface Relay {
-
   readonly port: number;
 
   close(): Promise<void>;
@@ -82,7 +80,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     socket.destroy();
   };
 
-  const upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer, next: (ws: WebSocket) => void): void => {
+  const upgrade = (
+    req: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    next: (ws: WebSocket) => void,
+  ): void => {
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.add(ws);
       ws.once("close", () => sockets.delete(ws));
@@ -123,7 +126,6 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       heartbeat = setInterval(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
         pongTimer = setTimeout(() => {
-
           reason = "heartbeat";
           ws.terminate();
         }, CONTROL_PONG_WAIT_MS);
@@ -141,7 +143,6 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
     ws.on("message", (data: RawData, isBinary: boolean) => {
       if (hostId !== undefined) {
-
         ws.close(CLOSE_POLICY, "unexpected control message");
         return;
       }
@@ -160,7 +161,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       }
       ws.send(
         JSON.stringify(
-          registeredMessageSchema.parse({ type: "registered", hostId, replaced: retired !== undefined }),
+          registeredMessageSchema.parse({
+            type: "registered",
+            hostId,
+            replaced: retired !== undefined,
+          }),
         ),
       );
       options.log(
@@ -180,9 +185,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       retire(retired, CLOSE_GOING_AWAY);
     });
 
-    ws.on("error", () => {
-
-    });
+    ws.on("error", () => {});
   };
 
   const stitch = (slot: HostSlot, client: WebSocket, host: WebSocket): void => {
@@ -199,7 +202,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       closeWith(client, forwardableCloseCode(code));
     };
 
-    const forward = (from: WebSocket, to: WebSocket): ((data: RawData, isBinary: boolean) => void) => {
+    const forward = (
+      from: WebSocket,
+      to: WebSocket,
+    ): ((data: RawData, isBinary: boolean) => void) => {
       return (data: RawData, isBinary: boolean) => {
         if (to.readyState !== WebSocket.OPEN) return;
         to.send(data, { binary: isBinary });
@@ -247,9 +253,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     ws.on("close", () => {
       clearTimeout(deadline);
     });
-    ws.on("error", () => {
-
-    });
+    ws.on("error", () => {});
   };
 
   const onClient = (ws: WebSocket, hostId: string): void => {
@@ -283,9 +287,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       clearTimeout(deadline);
       online.dropPending(attachId);
     });
-    ws.on("error", () => {
-
-    });
+    ws.on("error", () => {});
   };
 
   const pathnameOf = (req: IncomingMessage): string => {
@@ -344,7 +346,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const address = server.address();
   if (address === null || typeof address === "string") {
     server.close();
-    throw new Error(`中转没有交回一个端口：${String(address)}`);
+    throw new Error(`the relay returned no port: ${String(address)}`);
   }
 
   let closing: Promise<void> | undefined;

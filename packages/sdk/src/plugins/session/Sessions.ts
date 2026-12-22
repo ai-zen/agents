@@ -126,7 +126,9 @@ function extBagWith(
 ): Record<string, unknown> {
   const claim = claims.find((one) => one.key === bag);
   if (claim === undefined) {
-    throw new Error(`行扩展字段「${bag}」未注册：写入的内容不会发布到线上`);
+    throw new Error(
+      `row extension "${bag}" is not registered: what is written will not reach the wire`,
+    );
   }
   return { ...row.ext, [bag]: { ...claim.fold(row), ...cells } };
 }
@@ -216,6 +218,10 @@ export class Sessions {
 
   constructor(private readonly app: SessionsDeps) {}
 
+  get t(): Translator {
+    return this.app.translator.t;
+  }
+
   isHandingOff(id: string): boolean {
     return this.handing.has(id);
   }
@@ -226,11 +232,17 @@ export class Sessions {
 
   beginHandoff(id: string, options?: { readonly suppressPersist?: boolean }): HandoffTicket {
     if (this.handing.has(id)) {
-      throw new HostError("handoff-in-progress", `会话「${id}」正在交接：请在本次交接完成后重试`, {
-        entity: "session",
-        sessionId: id,
-        reason: "handoff-in-progress",
-      });
+      throw new HostError(
+        "handoff-in-progress",
+        this.app.translator.t("会话「{sessionId}」正在交接：请在本次交接完成后重试", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+          reason: "handoff-in-progress",
+        },
+      );
     }
     const entry: HandoffEntry = { controller: new AbortController(), cancelled: false };
     this.handing.set(id, entry);
@@ -416,7 +428,12 @@ export class Sessions {
     if (input.modelId === undefined && input.thinkingLevel === undefined) {
       throw new HostError(
         "input-invalid",
-        `无法更换会话「${id}」的模型：modelId 与 thinkingLevel 均未提供`,
+        this.app.translator.t(
+          "无法更换会话「{sessionId}」的模型：modelId 与 thinkingLevel 均未提供",
+          {
+            sessionId: id,
+          },
+        ),
         { entity: "session", sessionId: id },
       );
     }
@@ -473,7 +490,10 @@ export class Sessions {
     if (declared.length === 0) {
       throw new HostError(
         "thinking-level-unavailable",
-        `无法为会话「${sessionId}」设置 thinkingLevel「${level}」：模型「${modelId}」未声明任何思考档位`,
+        this.app.translator.t(
+          "无法为会话「{sessionId}」设置 thinkingLevel「{level}」：模型「{modelId}」未声明任何思考档位",
+          { sessionId, level, modelId: modelId ?? "" },
+        ),
         {
           entity: "session",
           sessionId,
@@ -488,7 +508,10 @@ export class Sessions {
       if (declared.includes(level)) {
         throw new HostError(
           "thinking-level-invalid",
-          `无法为会话「${sessionId}」设置 thinkingLevel「${level}」：模型「${modelId}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoningLevels 中的名称`,
+          this.app.translator.t(
+            "无法为会话「{sessionId}」设置 thinkingLevel「{level}」：模型「{modelId}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoningLevels 中的名称",
+            { sessionId, level, modelId: modelId ?? "" },
+          ),
           {
             entity: "session",
             sessionId,
@@ -502,7 +525,10 @@ export class Sessions {
       }
       throw new HostError(
         "thinking-level-invalid",
-        `无法为会话「${sessionId}」设置 thinkingLevel「${level}」：模型「${modelId}」未声明该档位，已声明的档位为 ${declared.join("、")}`,
+        this.app.translator.t(
+          "无法为会话「{sessionId}」设置 thinkingLevel「{level}」：模型「{modelId}」未声明该档位，已声明的档位为 {levels}",
+          { sessionId, level, modelId: modelId ?? "", levels: declared.join("、") },
+        ),
         {
           entity: "session",
           sessionId,
@@ -609,8 +635,10 @@ export class Sessions {
     if (!hoistsSystemMessages(model)) return;
     throw new HostError(
       "input-invalid",
-      `本会话不支持 systemPrompt：模型「${modelId}」将 system 消息提升到请求体顶层，` +
-        "历史中段的 system 消息无法保持原有位置",
+      this.app.translator.t(
+        "本会话不支持 systemPrompt：模型「{modelId}」将 system 消息提升到请求体顶层，历史中段的 system 消息无法保持原有位置",
+        { modelId },
+      ),
       { entity: "model", modelId, field: "systemPrompt" },
     );
   }
@@ -785,10 +813,16 @@ export class Sessions {
   wake(id: string, options?: WakeOptions): Promise<Session> {
     const row = this.row(id);
     if (row === undefined) {
-      throw new HostError("session-missing", `无法识别会话「${id}」：存储中没有该记录，无法唤醒`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法识别会话「{sessionId}」：存储中没有该记录，无法唤醒", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
 
     const existing = this.live.get(id);
@@ -1099,10 +1133,16 @@ export class Sessions {
   async diagnostics(id: string): Promise<readonly Rejection[]> {
     const row = this.row(id);
     if (row === undefined) {
-      throw new HostError("session-missing", `无法读取会话「${id}」的能力报告：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法读取会话「{sessionId}」的能力报告：存储中没有该记录", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     const model = this.pickModel({
       sessionModelId: row.modelId,
@@ -1129,7 +1169,9 @@ export class Sessions {
     if (session === undefined) {
       throw new HostError(
         "session-missing",
-        `无法撤回会话「${id}」的消息：该会话未在运行，请先唤醒该会话`,
+        this.app.translator.t("无法撤回会话「{sessionId}」的消息：该会话未在运行，请先唤醒该会话", {
+          sessionId: id,
+        }),
         { entity: "session", sessionId: id },
       );
     }
@@ -1139,14 +1181,19 @@ export class Sessions {
     if (queued > 0) {
       throw new HostError(
         "session-busy",
-        `无法撤回会话「${id}」的消息：还有 ${queued} 条消息在队列中等待处理，请等待其完成或清空队列`,
+        this.app.translator.t(
+          "无法撤回会话「{sessionId}」的消息：还有 {count} 条消息在队列中等待处理，请等待其完成或清空队列",
+          { sessionId: id, count: queued },
+        ),
         { entity: "session", sessionId: id, reason: "pending" },
       );
     }
     if (agent.state === "working") {
       throw new HostError(
         "session-busy",
-        `无法撤回会话「${id}」的消息：当前轮次仍在运行，请等待其结束`,
+        this.app.translator.t("无法撤回会话「{sessionId}」的消息：当前轮次仍在运行，请等待其结束", {
+          sessionId: id,
+        }),
         {
           entity: "session",
           sessionId: id,
@@ -1160,14 +1207,20 @@ export class Sessions {
     if (target === undefined) {
       throw new HostError(
         "message-missing",
-        `无法撤回会话「${id}」的消息：历史中没有 id 为「${messageId}」的消息`,
+        this.app.translator.t(
+          "无法撤回会话「{sessionId}」的消息：历史中没有 id 为「{messageId}」的消息",
+          { sessionId: id, messageId },
+        ),
         { entity: "message", sessionId: id, messageId },
       );
     }
     if (target.role !== "user") {
       throw new HostError(
         "input-invalid",
-        `无法撤回会话「${id}」的消息：消息「${messageId}」是 ${target.role} 消息，撤回点只能是用户消息`,
+        this.app.translator.t(
+          "无法撤回会话「{sessionId}」的消息：消息「{messageId}」是 {role} 消息，撤回点只能是用户消息",
+          { sessionId: id, messageId, role: target.role },
+        ),
         { entity: "message", sessionId: id, messageId, field: "messageId" },
       );
     }
@@ -1185,10 +1238,16 @@ export class Sessions {
   async cost(id: string): Promise<SessionCost> {
     const row = this.row(id);
     if (row === undefined) {
-      throw new HostError("session-missing", `无法计算删除会话「${id}」的影响：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法计算删除会话「{sessionId}」的影响：存储中没有该记录", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     const rows = this.app.store.sessionMessages.listBySession(id);
 
@@ -1280,7 +1339,9 @@ export class Sessions {
     if (live === undefined) {
       throw new HostError(
         "session-missing",
-        `无法识别会话「${id}」：该会话未在运行，请先唤醒该会话`,
+        this.app.translator.t("无法识别会话「{sessionId}」：该会话未在运行，请先唤醒该会话", {
+          sessionId: id,
+        }),
         { entity: "session", sessionId: id },
       );
     }
@@ -1298,20 +1359,32 @@ export class Sessions {
 
   inboxOf(id: string): WireInboxEntry[] {
     if (this.row(id) === undefined) {
-      throw new HostError("session-missing", `无法读取会话「${id}」的排队区：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法读取会话「{sessionId}」的排队区：存储中没有该记录", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return inboxEntriesOf(this.app.store.sessionInbox.listBySession(id));
   }
 
   async clearInbox(id: string): Promise<number> {
     if (this.row(id) === undefined) {
-      throw new HostError("session-missing", `无法清空会话「${id}」的排队区：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法清空会话「{sessionId}」的排队区：存储中没有该记录", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     const live = this.live.get(id);
     const session =
@@ -1330,7 +1403,12 @@ export class Sessions {
     if (gates.inputPaused === undefined && gates.outputPaused === undefined) {
       throw new HostError(
         "input-invalid",
-        `无法修改会话「${id}」的开关：inputPaused 与 outputPaused 均未提供`,
+        this.app.translator.t(
+          "无法修改会话「{sessionId}」的开关：inputPaused 与 outputPaused 均未提供",
+          {
+            sessionId: id,
+          },
+        ),
         { entity: "session", sessionId: id },
       );
     }
@@ -1356,10 +1434,14 @@ export class Sessions {
   async open(id: string): Promise<OpenedSession> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError("session-missing", `无法打开会话「${id}」：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法打开会话「{sessionId}」：存储中没有该记录", { sessionId: id }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return {
       session: sessionViewOf(this.app.rows.claims("session"), resolved.row, resolved.session),
@@ -1375,7 +1457,11 @@ export class Sessions {
   async runOneShot(request: OneShotRequest): Promise<{ messages: AgentNS.Message[] }> {
     const cwd = resolve(request.cwd);
 
-    const read = readOrThrow(request.agentId, await this.app.definitions.refresh(request.agentId));
+    const read = readOrThrow(
+      request.agentId,
+      await this.app.definitions.refresh(request.agentId),
+      this.app.translator.t,
+    );
     const definition = read.definition;
 
     const settings = await this.app.settings.forCwd(cwd);
@@ -1446,10 +1532,14 @@ export class Sessions {
   async viewOf(id: string): Promise<SessionView> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError("session-missing", `无法识别会话「${id}」：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法识别会话「{sessionId}」：存储中没有该记录", { sessionId: id }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return sessionViewOf(this.app.rows.claims("session"), resolved.row, resolved.session);
   }
@@ -1463,10 +1553,16 @@ export class Sessions {
   async historyOf(id: string, after?: string): Promise<AgentNS.Message[]> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError("session-missing", `无法读取会话「${id}」的历史：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法读取会话「{sessionId}」的历史：存储中没有该记录", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return this.messagesOf(id, resolved.session, after);
   }
@@ -1490,7 +1586,9 @@ export class Sessions {
     if (this.app.workspaces.row(workspaceId) === undefined) {
       throw new HostError(
         "workspace-missing",
-        `无法在项目「${workspaceId}」中创建会话：存储中没有该记录`,
+        this.app.translator.t("无法在项目「{workspaceId}」中创建会话：存储中没有该记录", {
+          workspaceId,
+        }),
         { entity: "workspace", workspaceId },
       );
     }
@@ -1509,12 +1607,18 @@ export class Sessions {
   rename(id: string, name: string): SessionWireRow {
     const trimmed = name.trim();
     if (trimmed === "") {
-      throw new HostError("input-invalid", `无法修改会话「${id}」的名称：提供的名称为空`, {
-        entity: "session",
-        sessionId: id,
-        field: "name",
-        value: name,
-      });
+      throw new HostError(
+        "input-invalid",
+        this.app.translator.t("无法修改会话「{sessionId}」的名称：提供的名称为空", {
+          sessionId: id,
+        }),
+        {
+          entity: "session",
+          sessionId: id,
+          field: "name",
+          value: name,
+        },
+      );
     }
     return sessionWireRowOf(
       this.app.rows.claims("session"),
@@ -1538,7 +1642,10 @@ export class Sessions {
     ) {
       throw new HostError(
         "input-invalid",
-        `无法向会话「${id}」投递消息：idempotencyKey 长度为 ${idempotencyKey.length} 个字符，仅接受 1 到 ${IDEMPOTENCY_KEY_MAX} 个字符`,
+        this.app.translator.t(
+          "无法向会话「{sessionId}」投递消息：idempotencyKey 长度为 {length} 个字符，仅接受 1 到 {max} 个字符",
+          { sessionId: id, length: idempotencyKey.length, max: IDEMPOTENCY_KEY_MAX },
+        ),
         { entity: "session", sessionId: id, field: "idempotencyKey" },
       );
     }
@@ -1546,7 +1653,10 @@ export class Sessions {
     if (source === "") {
       throw new HostError(
         "input-invalid",
-        `无法向会话「${id}」投递消息：source 为空字符串；该字段可以不提供，或提供非空标签`,
+        this.app.translator.t(
+          "无法向会话「{sessionId}」投递消息：source 为空字符串；该字段可以不提供，或提供非空标签",
+          { sessionId: id },
+        ),
         { entity: "session", sessionId: id, field: "source" },
       );
     }
@@ -1607,10 +1717,14 @@ export class Sessions {
   private mustRow(id: string): SessionRow {
     const row = this.row(id);
     if (row === undefined) {
-      throw new HostError("session-missing", `无法修改会话「${id}」：存储中没有该记录`, {
-        entity: "session",
-        sessionId: id,
-      });
+      throw new HostError(
+        "session-missing",
+        this.app.translator.t("无法修改会话「{sessionId}」：存储中没有该记录", { sessionId: id }),
+        {
+          entity: "session",
+          sessionId: id,
+        },
+      );
     }
     return row;
   }
@@ -1680,11 +1794,17 @@ function rejectWhyOf(reason: PeerSessionSendRejectReason, t: Translator): string
   return t("该会话此时收不了消息");
 }
 
-function readOrThrow(agentId: string, read: AgentDefinitionRead | undefined): AgentDefinitionRead {
+function readOrThrow(
+  agentId: string,
+  read: AgentDefinitionRead | undefined,
+  t: Translator,
+): AgentDefinitionRead {
   if (read === undefined) {
     throw new HostError(
       "agent-missing",
-      `无法启动一次性会话：数据根上没有 id 为「${agentId}」的助手定义`,
+      t("无法启动一次性会话：数据根上没有 id 为「{agentId}」的助手定义", {
+        agentId,
+      }),
       { entity: "agent", agentId },
     );
   }

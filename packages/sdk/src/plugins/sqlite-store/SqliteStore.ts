@@ -168,7 +168,7 @@ function escapeLike(keyword: string): string {
 function jsonOf(row: Record<string, SQLOutputValue>): unknown {
   const payload = row.payload;
   if (typeof payload !== "string") {
-    throw new Error(`读取到的 payload 字段不是字符串：${String(payload)}`);
+    throw new Error(`the payload column that was read is not a string: ${String(payload)}`);
   }
   return JSON.parse(payload) as unknown;
 }
@@ -180,7 +180,7 @@ function jsonOfRow(row: Record<string, SQLOutputValue> | undefined): unknown {
 function idOfPayload(payload: unknown, what: string, sessionId: string): string {
   const id = (payload as { id?: unknown } | null | undefined)?.id;
   if (typeof id !== "string") {
-    throw new Error(`${what}缺少字符串 id，SQLite 存储按 id 建立索引：${sessionId}`);
+    throw new Error(`${what} has no string id, and the SQLite store indexes by id: ${sessionId}`);
   }
   return id;
 }
@@ -302,9 +302,10 @@ function openSchema(
     db.close();
     appendStoreLog(file, ledger);
     throw new Error(
-      `「${file}」中的数据库不是当前版本：其 user_version 为 ${String(generation)}，当前版本为 ${String(
-        DATA_GENERATION,
-      )}。请移走该文件（或将 user_version 改回 ${String(DATA_GENERATION)}）后重试——当前版本不会读取它，也不会自动替换。`,
+      t(
+        "「{file}」中的数据库不是当前版本：其 user_version 为 {found}，当前版本为 {wanted}。请移走该文件（或将 user_version 改回 {wanted}）后重试——当前版本不会读取它，也不会自动替换。",
+        { file, found: String(generation), wanted: String(DATA_GENERATION) },
+      ),
     );
   }
 
@@ -320,8 +321,10 @@ function openSchema(
       db.close();
       appendStoreLog(file, ledger);
       throw new Error(
-        `「${file}」无法读取数据库结构版本：${reading.why}。该文件保持不变（不归档，也不创建空库）` +
-          `—— 请先确认其来源，再决定如何处理。`,
+        t(
+          "「{file}」无法读取数据库结构版本：{why}。该文件保持不变（不归档，也不创建空库）—— 请先确认其来源，再决定如何处理。",
+          { file, why: reading.why },
+        ),
       );
     }
     ledger.push(`schema_version=${reading.version}（当前要求的版本为 ${SCHEMA_VERSION}）`);
@@ -776,7 +779,9 @@ export class SqliteStore implements Store {
 
   batch<T>(work: () => T): T {
     if (this.inBatch) {
-      throw new Error("batch 不支持嵌套：内层回滚会同时撤销外层事务");
+      throw new Error(
+        "batch does not nest: an inner rollback would also undo the outer transaction",
+      );
     }
     this.db.exec("BEGIN");
     this.inBatch = true;
@@ -784,7 +789,9 @@ export class SqliteStore implements Store {
     try {
       result = work();
       if (typeof (result as { then?: unknown } | null | undefined)?.then === "function") {
-        throw new Error("batch 只接受同步的 work：COMMIT 会在其第一个 await 之前执行");
+        throw new Error(
+          "batch accepts synchronous work only: COMMIT would run before its first await",
+        );
       }
     } catch (cause) {
       this.inBatch = false;

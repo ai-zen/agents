@@ -1,5 +1,6 @@
 import type { Log } from "./ports.js";
 import type { RecordUndo } from "./scope.js";
+import type { Translator } from "./translator/index.js";
 
 export type RowEntity = "session" | "definition";
 
@@ -18,7 +19,7 @@ export interface RowCells {
 
   readonly fromFile?: (value: unknown, where: string, log: Log) => Record<string, unknown>;
 
-  readonly checkFile?: (document: Record<string, unknown>) => void;
+  readonly checkFile?: (document: Record<string, unknown>, t: Translator) => void;
 }
 
 export class Rows {
@@ -35,8 +36,7 @@ export class Rows {
     const taken = table.get(cells.key);
     if (taken !== undefined) {
       throw new Error(
-        `行扩展字段「${cells.key}」（${entity}）被两个模块同时注册：同一字段只能由一个模块注册，` +
-          `请更换键名，或将两处合并为一个模块`,
+        `row extension "${cells.key}" (${entity}) is registered twice: a field can be claimed by one module only`,
       );
     }
     table.set(cells.key, cells);

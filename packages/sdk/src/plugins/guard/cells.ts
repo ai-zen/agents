@@ -24,14 +24,14 @@ export const guardDefinitionCells: RowCells = {
   }),
   fold: (row) => ({ guardThreshold: guardLineOf(row) }),
 
-  checkFile: (document) => {
+  checkFile: (document, t) => {
     const id = textOf(document.id) ?? "";
     const thresholds = asRecord(document.tokenThresholds);
     const guard = thresholds.guard;
     if (typeof guard !== "number") {
       throw new HostError(
         "agent-thresholds-missing",
-        `助手定义「${id}」的防护阈值必须是数字：tokenThresholds.guard`,
+        t("助手定义「{id}」的防护阈值必须是数字：tokenThresholds.guard", { id }),
         { entity: "agentDefinition", agentDefinitionId: id },
       );
     }
@@ -40,7 +40,10 @@ export const guardDefinitionCells: RowCells = {
     if (typeof handoff === "number" && handoff >= guard) {
       throw new HostError(
         "agent-thresholds-inverted",
-        `助手定义「${id}」的交接阈值是 ${handoff}，防护阈值是 ${guard}：交接阈值必须低于防护阈值，否则请求被拦截后才能触发交接`,
+        t(
+          "助手定义「{id}」的交接阈值是 {handoff}，防护阈值是 {guard}：交接阈值必须低于防护阈值，否则请求被拦截后才能触发交接",
+          { id, handoff, guard },
+        ),
         { entity: "agentDefinition", agentDefinitionId: id, handoff, guard },
       );
     }

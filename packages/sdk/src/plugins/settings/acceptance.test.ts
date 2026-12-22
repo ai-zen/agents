@@ -151,7 +151,7 @@ describe("设置这一域装进一台真根", () => {
     const settings = await app.settings.rowsOf();
 
     expect(settings.some((row) => row.key === "autoRefreshTools")).toBe(false);
-    expect(() => app.settings.read("autoRefreshTools")).toThrow(/未注册/);
+    expect(() => app.settings.read("autoRefreshTools")).toThrow(/is not registered/);
     expect(warnings.filter((line) => line.includes("autoRefreshTools"))).toHaveLength(1);
     expect(warnings[0]).toContain("unknown field, ignored");
   });
