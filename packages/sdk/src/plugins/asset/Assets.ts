@@ -94,7 +94,7 @@ export class Assets {
     }
   }
 
-  base64Of(assetId: string): { mime: string; base64: string } {
+  async base64Of(assetId: string): Promise<{ mime: string; base64: string }> {
     const row = this.get(assetId);
     if (row === undefined) {
       throw new HostError("asset-missing", `无法读取素材「${assetId}」：存储中没有该记录`, {
@@ -102,7 +102,7 @@ export class Assets {
         assetId,
       });
     }
-    const bytes = this.bytesOf(assetId);
+    const bytes = await this.bytesOf(assetId);
     if (bytes === undefined) {
       throw new HostError(
         "asset-bytes-missing",
@@ -114,12 +114,12 @@ export class Assets {
   }
 
   async put(bytes: Uint8Array, options: NewAsset): Promise<AssetRow> {
-    const row = this.storeBytes(bytes, options);
+    const row = await this.storeBytes(bytes, options);
     await this.uploadOne(row, bytes, options);
     return row;
   }
 
-  private storeBytes(bytes: Uint8Array, options: NewAsset): AssetRow {
+  private async storeBytes(bytes: Uint8Array, options: NewAsset): Promise<AssetRow> {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     const known = this.rows().find((row) => row.sha256 === sha256);
     if (known !== undefined) {
@@ -138,7 +138,7 @@ export class Assets {
       ...probeImageSize(bytes),
     };
 
-    this.app.blobs.put(sha256, bytes);
+    await this.app.blobs.put(sha256, bytes);
     this.app.store.assets.put(row);
     this.bytes.set(row.id, bytes);
     return row;
@@ -220,11 +220,11 @@ export class Assets {
     );
   }
 
-  remember(assetId: string, endpointId?: string): void {
+  async remember(assetId: string, endpointId?: string): Promise<void> {
     const row = this.get(assetId);
     if (row === undefined) return;
     if (!this.bytes.has(assetId)) {
-      const stored = this.app.blobs.get(row.sha256);
+      const stored = await this.app.blobs.get(row.sha256);
       if (stored !== undefined) this.bytes.set(assetId, stored);
     }
     if (endpointId === undefined) return;
@@ -236,10 +236,10 @@ export class Assets {
     else byEndpoint.set(endpointId, fileId);
   }
 
-  bytesOf(assetId: string): Uint8Array | undefined {
+  async bytesOf(assetId: string): Promise<Uint8Array | undefined> {
     const cached = this.bytes.get(assetId);
     if (cached !== undefined) return cached;
-    this.remember(assetId);
+    await this.remember(assetId);
     return this.bytes.get(assetId);
   }
 
@@ -247,12 +247,12 @@ export class Assets {
     return this.fileIds.get(assetId)?.get(endpointId);
   }
 
-  forget(assetId: string): void {
+  async forget(assetId: string): Promise<void> {
     const row = this.get(assetId);
     this.fileIds.delete(assetId);
     this.bytes.delete(assetId);
     this.app.store.assets.delete(assetId);
-    if (row !== undefined) this.app.blobs.delete(row.sha256);
+    if (row !== undefined) await this.app.blobs.delete(row.sha256);
   }
 }
 

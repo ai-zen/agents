@@ -19,7 +19,9 @@ import { globalFetch, type Fetch } from "../../app/ports.js";
 export interface ModelAssetSource {
   fileIdOf(assetId: string, endpointId: string): string | undefined;
 
-  contentOf(assetId: string): { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  contentOf(
+    assetId: string,
+  ): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string } | undefined>;
 }
 
 export interface EndpointModelOptions {
@@ -84,7 +86,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     this.fetch = options.fetch ?? globalFetch;
   }
 
-  protected abstract formatBody(request: ChatRequest, stream?: boolean): unknown;
+  protected abstract formatBody(request: ChatRequest, stream?: boolean): Promise<unknown>;
 
   protected wireHeaders(): Record<string, string> {
     return wireHeadersOf({
@@ -99,12 +101,12 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     });
   }
 
-  protected wireAsset(block: AgentNS.AssetImageSection): WireAsset {
+  protected async wireAsset(block: AgentNS.AssetImageSection): Promise<WireAsset> {
     if (this.endpointId !== undefined) {
       const fileId = this.assets?.fileIdOf(block.assetId, this.endpointId);
       if (fileId !== undefined) return { fileId };
     }
-    const content = this.assets?.contentOf(block.assetId);
+    const content = await this.assets?.contentOf(block.assetId);
     if (content === undefined) {
       throw new AgentError(
         "asset-unsupported",
@@ -138,7 +140,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
       response = await this.fetch(`${this.baseUrl}${this.facePath}`, {
         method: "POST",
         headers: this.wireHeaders(),
-        body: JSON.stringify(this.formatBody(request, false)),
+        body: JSON.stringify(await this.formatBody(request, false)),
         ...(signal === undefined ? {} : { signal }),
       });
     } catch (cause) {

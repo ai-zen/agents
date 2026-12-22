@@ -193,6 +193,16 @@ function userVersionOf(db: DatabaseSync): number {
 type SchemaVersionReading =
   { readonly ok: true; readonly version: number } | { readonly ok: false; readonly why: string };
 
+function metaValueOf(db: DatabaseSync, key: string): string | undefined {
+  try {
+    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as
+      { value?: unknown } | undefined;
+    return typeof row?.value === "string" ? row.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function schemaVersionOf(db: DatabaseSync): SchemaVersionReading {
   try {
     const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(SCHEMA_VERSION_KEY) as
@@ -339,12 +349,27 @@ function openSchema(
   db.exec("PRAGMA foreign_keys = ON");
 
   db.exec("PRAGMA journal_mode = WAL");
-  db.exec(SCHEMA);
-  db.exec(`PRAGMA user_version = ${DATA_GENERATION}`);
-  db.prepare(
-    `INSERT INTO meta (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
+
+  const sameSchema = metaValueOf(db, SCHEMA_VERSION_KEY) === String(SCHEMA_VERSION);
+  if (!sameSchema || generation !== DATA_GENERATION) {
+    db.exec("BEGIN");
+    try {
+      if (!sameSchema) db.exec(SCHEMA);
+      db.exec(`PRAGMA user_version = ${DATA_GENERATION}`);
+      if (!sameSchema) {
+        db.prepare(
+          `INSERT INTO meta (key, value) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
+      }
+      db.exec("COMMIT");
+    } catch (cause) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {}
+      throw cause;
+    }
+  }
   ledger.push(
     `建表与版本设置完成：user_version=${DATA_GENERATION} schema_version=${SCHEMA_VERSION}`,
   );

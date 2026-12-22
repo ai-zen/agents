@@ -53,6 +53,12 @@ export interface BootstrapDeps {
   readonly t: Translator;
 }
 
+interface BootstrapStep {
+  readonly outcome: BootstrapOutcome;
+  readonly archived?: { readonly path: string; readonly archived: string };
+  readonly warning?: string;
+}
+
 export async function bootstrapDataRoot(
   paths: Paths,
   seed: FactoryDocuments,
@@ -62,56 +68,56 @@ export async function bootstrapDataRoot(
 
   await ensureDirs(paths);
 
-  const agent = await ensureDefaultAgent(paths.agentsDir, seed, archived, deps);
+  const [agentStep, mcpStep] = await Promise.all([
+    ensureDefaultAgent(paths.agentsDir, seed, deps),
+    ensureDefaultMcpConfig(mcpFilePath("user", paths.dataRoot, paths), seed, deps),
+  ]);
 
-  const mcp = await ensureDefaultMcpConfig(
-    mcpFilePath("user", paths.dataRoot, paths),
-    seed,
-    archived,
-    deps,
-  );
+  for (const step of [agentStep, mcpStep]) {
+    if (step.archived !== undefined) archived.push({ ...step.archived });
+    if (step.warning !== undefined) deps.log.warn(step.warning);
+  }
 
-  return { agent, mcp, archived };
+  return { agent: agentStep.outcome, mcp: mcpStep.outcome, archived };
 }
 
 async function ensureDirs(paths: Paths): Promise<void> {
-  await mkdir(paths.generationDir, { recursive: true });
-  await mkdir(paths.agentsDir, { recursive: true });
+  await Promise.all([
+    mkdir(paths.generationDir, { recursive: true }),
+    mkdir(paths.agentsDir, { recursive: true }),
+  ]);
 }
 
 async function ensureDefaultAgent(
   agentsDir: string,
   seed: FactoryDocuments,
-  archived: { path: string; archived: string }[],
   deps: BootstrapDeps,
-): Promise<BootstrapOutcome> {
+): Promise<BootstrapStep> {
   const path = join(agentsDir, `${seed.agent.id}.json`);
   const read = await readJsonFile(path, deps.t);
 
-  if (read.kind === "missing") return seedDefinition(agentsDir, path, seed.agent);
+  if (read.kind === "missing")
+    return { outcome: await seedDefinition(agentsDir, path, seed.agent) };
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
-    archived.push({ path, archived: kept });
-    deps.log.warn(
-      deps.t(
-        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的助手定义",
-        {
-          path,
-          why: read.why,
-          archived: kept,
-        },
-      ),
+    const warning = deps.t(
+      "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的助手定义",
+      {
+        path,
+        why: read.why,
+        archived: kept,
+      },
     );
     await writeDefinition(path, seed.agent);
-    return "recovered";
+    return { outcome: "recovered", archived: { path, archived: kept }, warning };
   }
 
   refuseForeign(path, read.document);
 
-  if (read.document.custom === true) return "kept";
+  if (read.document.custom === true) return { outcome: "kept" };
 
   const messages = seed.agent.messages;
-  if (sameMessages(read.document.messages, messages)) return "kept";
+  if (sameMessages(read.document.messages, messages)) return { outcome: "kept" };
   await writeJsonFile(
     path,
     stamped({
@@ -120,38 +126,34 @@ async function ensureDefaultAgent(
       updatedAt: new Date().toISOString(),
     }),
   );
-  return "synced";
+  return { outcome: "synced" };
 }
 
 async function ensureDefaultMcpConfig(
   path: string,
   seed: FactoryDocuments,
-  archived: { path: string; archived: string }[],
   deps: BootstrapDeps,
-): Promise<BootstrapOutcome> {
+): Promise<BootstrapStep> {
   const read = await readJsonFile(path, deps.t);
 
   if (read.kind === "missing") {
     await writeJsonFile(path, seed.mcp);
-    return "seeded";
+    return { outcome: "seeded" };
   }
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
-    archived.push({ path, archived: kept });
-    deps.log.warn(
-      deps.t(
-        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的 MCP 配置",
-        {
-          path,
-          why: read.why,
-          archived: kept,
-        },
-      ),
+    const warning = deps.t(
+      "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的 MCP 配置",
+      {
+        path,
+        why: read.why,
+        archived: kept,
+      },
     );
     await writeJsonFile(path, seed.mcp);
-    return "recovered";
+    return { outcome: "recovered", archived: { path, archived: kept }, warning };
   }
-  return "kept";
+  return { outcome: "kept" };
 }
 
 async function seedDefinition(

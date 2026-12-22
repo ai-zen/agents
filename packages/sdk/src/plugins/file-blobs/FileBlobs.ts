@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Blobs } from "../../store/Store.js";
@@ -6,22 +6,27 @@ import type { Blobs } from "../../store/Store.js";
 export class FileBlobs implements Blobs {
   constructor(private readonly dir: string) {}
 
-  has(id: string): boolean {
-    return existsSync(this.pathOf(id));
+  async has(id: string): Promise<boolean> {
+    try {
+      await access(this.pathOf(id));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  get(id: string): Uint8Array | undefined {
+  async get(id: string): Promise<Uint8Array | undefined> {
     try {
-      return new Uint8Array(readFileSync(this.pathOf(id)));
+      return new Uint8Array(await readFile(this.pathOf(id)));
     } catch {
       return undefined;
     }
   }
 
-  put(id: string, bytes: Uint8Array): void {
+  async put(id: string, bytes: Uint8Array): Promise<void> {
     const target = this.pathOf(id);
-    mkdirSync(this.dir, { recursive: true });
-    writeFileSync(target, bytes);
+    await mkdir(this.dir, { recursive: true });
+    await writeFile(target, bytes);
   }
 
   pathOf(id: string): string {
@@ -31,7 +36,7 @@ export class FileBlobs implements Blobs {
     return join(this.dir, id);
   }
 
-  delete(id: string): void {
-    rmSync(this.pathOf(id), { force: true });
+  async delete(id: string): Promise<void> {
+    await rm(this.pathOf(id), { force: true });
   }
 }

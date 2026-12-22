@@ -421,7 +421,7 @@ function fakeHost(forms: readonly FormRequest[]) {
       },
     },
     workspaces: { list: (): unknown[] => [], ensure: (cwd: string) => ({ id: "w1", cwd }) },
-    assets: { upload: async () => undefined, bytesOf: () => undefined },
+    assets: { upload: async () => undefined, bytesOf: async () => undefined },
     forms: {
       answer(formId: string, answer: unknown): unknown {
         mutates.push("answer");

@@ -133,18 +133,19 @@ export class Session {
     return this.app.sessions.isHandingOff(this.id);
   }
 
-  restore(): void {
-    const history = this.restoreHistory();
+  async restore(): Promise<void> {
+    const history = await this.restoreHistory();
     this.restoreQueued(this.store.sessionInbox.listBySession(this.id), history);
   }
 
-  restoreHistory(): AgentNS.Message[] {
+  async restoreHistory(): Promise<AgentNS.Message[]> {
     const history = this.store.sessionMessages.listBySession(this.id);
     for (const message of history) this.agent.append(message);
 
     for (const message of history) {
-      for (const assetId of assetIdsOf(blocksOf(message.content)))
-        this.app.assets.remember(assetId, this.agent.model.endpointId);
+      for (const assetId of assetIdsOf(blocksOf(message.content))) {
+        await this.app.assets.remember(assetId, this.agent.model.endpointId);
+      }
     }
     return history;
   }

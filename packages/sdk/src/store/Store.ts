@@ -169,10 +169,10 @@ export interface Store {
 }
 
 export interface Blobs {
-  has(id: string): boolean;
-  get(id: string): Uint8Array | undefined;
-  put(id: string, bytes: Uint8Array): void;
+  has(id: string): Promise<boolean>;
+  get(id: string): Promise<Uint8Array | undefined>;
+  put(id: string, bytes: Uint8Array): Promise<void>;
 
   pathOf(id: string): string | undefined;
-  delete(id: string): void;
+  delete(id: string): Promise<void>;
 }

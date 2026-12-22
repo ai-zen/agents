@@ -33,7 +33,7 @@ export interface AcpServices {
   readonly assets: {
     upload(input: UploadAssetInput): Promise<AssetRow>;
 
-    bytesOf(assetId: string): { mime: string; base64: string };
+    bytesOf(assetId: string): Promise<{ mime: string; base64: string }>;
   };
   readonly forms: Pick<Forms, "answer">;
 

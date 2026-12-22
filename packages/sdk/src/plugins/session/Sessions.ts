@@ -1014,8 +1014,8 @@ export class Sessions {
 
     session.agent.use(this.app.pipelines.hooks());
 
-    if (options?.queue === "caller") session.restoreHistory();
-    else session.restore();
+    if (options?.queue === "caller") await session.restoreHistory();
+    else await session.restore();
 
     session.attach();
 
@@ -1268,7 +1268,7 @@ export class Sessions {
     let released = 0;
     for (const assetId of candidates) {
       if (stillUsed.has(assetId)) continue;
-      if (this.app.hasService("assets")) this.app.assets.forget(assetId);
+      if (this.app.hasService("assets")) await this.app.assets.forget(assetId);
       released += 1;
     }
 

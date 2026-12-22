@@ -27,7 +27,8 @@ categories; all text translated from one Chinese source dictionary, with plugins
 their own translations; ten built-in tools with `exec` capped at 10 s; MCP on the v2 client with
 tasks and elicitation; a model described by a dialect and a row of facts instead of a guess from
 the endpoint; the factory catalog kept in code; and the handoff and guard thresholds (400k and
-800k tokens by default) read at every check rather than once at startup.
+800k tokens by default) read at every check rather than once at startup. Attachment bytes are read
+and written asynchronously, so moving an image on or off disk no longer blocks the event loop.
 
 ## [1.1.0] - 2026-11-09
 

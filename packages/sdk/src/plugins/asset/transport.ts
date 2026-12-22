@@ -6,7 +6,7 @@ export type AssetTransportDeps = Pick<App, "assets" | "translator">;
 
 export function assetTransportHooks(deps: AssetTransportDeps): AgentHooks {
   return {
-    onInnerLoopStart({ agent, request }: InnerLoopContext): void {
+    async onInnerLoopStart({ agent, request }: InnerLoopContext): Promise<void> {
       const acceptsImages = agent.model.declaration.input.includes("image");
 
       const encoded = new Map<string, string>();
@@ -24,7 +24,7 @@ export function assetTransportHooks(deps: AssetTransportDeps): AgentHooks {
         for (let at = 0; at < outgoing.length; at += 1) {
           const block = outgoing[at]!;
           if (block.type !== "image") continue;
-          outgoing[at] = wireSectionOf(deps, block, acceptsImages, encoded, endpointId);
+          outgoing[at] = await wireSectionOf(deps, block, acceptsImages, encoded, endpointId);
         }
         message.content = outgoing;
       }
@@ -32,20 +32,20 @@ export function assetTransportHooks(deps: AssetTransportDeps): AgentHooks {
   };
 }
 
-function wireSectionOf(
+async function wireSectionOf(
   deps: AssetTransportDeps,
   block: AgentNS.AssetImageSection,
   acceptsImages: boolean,
   encoded: Map<string, string>,
   endpointId: string | undefined,
-): AgentNS.MessageContentSection {
+): Promise<AgentNS.MessageContentSection> {
   const row = deps.assets.get(block.assetId);
   if (row === undefined) {
     return note(
       deps.translator.t("附件 {assetId} 已不存在（可能已被删除）", { assetId: block.assetId }),
     );
   }
-  const bytes = deps.assets.bytesOf(block.assetId);
+  const bytes = await deps.assets.bytesOf(block.assetId);
   if (bytes === undefined) {
     return note(
       deps.translator.t("附件 {name} 已不存在：本宿主上没有它的字节（可能已被删除）", {

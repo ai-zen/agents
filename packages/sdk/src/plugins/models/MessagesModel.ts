@@ -60,8 +60,8 @@ export class MessagesModel extends EndpointModel {
     return headers;
   }
 
-  protected formatBody(request: ChatRequest, stream = true): unknown {
-    const { system, messages } = this.formatMessages(request.messages);
+  protected async formatBody(request: ChatRequest, stream = true): Promise<unknown> {
+    const { system, messages } = await this.formatMessages(request.messages);
     return {
       ...this.formatParams(request.params),
 
@@ -104,10 +104,10 @@ export class MessagesModel extends EndpointModel {
     return { output_config: { effort: level } };
   }
 
-  protected formatMessages(messages: readonly AgentNS.Message[]): {
+  protected async formatMessages(messages: readonly AgentNS.Message[]): Promise<{
     system?: string;
     messages: unknown[];
-  } {
+  }> {
     const system: string[] = [];
     const formatted: { role: "user" | "assistant"; content: unknown }[] = [];
 
@@ -124,7 +124,7 @@ export class MessagesModel extends EndpointModel {
           const block = {
             type: "tool_result",
             tool_use_id: message.tool_call_id ?? message.name ?? "function",
-            content: this.formatContent(message),
+            content: await this.formatContent(message),
           };
           const last = formatted.at(-1);
 
@@ -164,7 +164,7 @@ export class MessagesModel extends EndpointModel {
         }
 
         default: {
-          formatted.push({ role: "user", content: this.formatContent(message) });
+          formatted.push({ role: "user", content: await this.formatContent(message) });
           break;
         }
       }
@@ -180,14 +180,16 @@ export class MessagesModel extends EndpointModel {
     };
   }
 
-  protected formatContent(message: AgentNS.Message): unknown {
+  protected async formatContent(message: AgentNS.Message): Promise<unknown> {
     const content = message.content;
     if (content === undefined) return "";
     if (typeof content === "string") return content;
-    return content.map((section) => this.wireSection(section));
+    return Promise.all(content.map((section) => this.wireSection(section)));
   }
 
-  private wireSection(section: AgentNS.MessageContentSection): Record<string, unknown> {
+  private async wireSection(
+    section: AgentNS.MessageContentSection,
+  ): Promise<Record<string, unknown>> {
     if (section.type === "text") return { type: "text", text: section.text };
     if (section.type === "image_url") {
       const source = imageSource(section.image_url.url);
@@ -196,12 +198,12 @@ export class MessagesModel extends EndpointModel {
         ? { type: "text", text: `[image: ${section.image_url.url.slice(0, 80)}]` }
         : { type: "image", source };
     }
-    if (section.type === "image") return this.wireAssetImage(section);
+    if (section.type === "image") return await this.wireAssetImage(section);
     return this.wireFile(section);
   }
 
-  private wireAssetImage(block: AgentNS.AssetImageSection): Record<string, unknown> {
-    const content = this.assets?.contentOf(block.assetId);
+  private async wireAssetImage(block: AgentNS.AssetImageSection): Promise<Record<string, unknown>> {
+    const content = await this.assets?.contentOf(block.assetId);
     if (content === undefined) {
       throw new AgentError(
         "asset-unsupported",

@@ -152,7 +152,7 @@ describe("图片段上的那三个本地格", () => {
 
         assets: {
           fileIdOf: () => undefined,
-          contentOf: () => ({ bytes: pngBytes(3, 2), mimeType: "image/png" }),
+          contentOf: async () => ({ bytes: pngBytes(3, 2), mimeType: "image/png" }),
         },
         fetch: async (_url, init) => {
           sent = JSON.parse(String(init?.body)) as unknown;

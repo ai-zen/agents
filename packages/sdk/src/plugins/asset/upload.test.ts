@@ -321,7 +321,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     expect(app.store.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
 
     expect(app.assets.get(uploaded.id)?.name).toBe("pasted.png");
-    expect(app.assets.bytesOf(uploaded.id)?.byteLength).toBe(PNG.byteLength);
+    expect((await app.assets.bytesOf(uploaded.id))?.byteLength).toBe(PNG.byteLength);
   }, 30_000);
 
   it("给 `sessionId` 上传：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值", async () => {
@@ -381,7 +381,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     expect(app.assets.fileIdOf(section.assetId, "ep-a")).toBeUndefined();
     expect(app.store.assets.fileIdOf(section.assetId, "ep-a")).toBeUndefined();
     expect(app.assets.get(section.assetId)).toBeDefined();
-    expect(app.assets.bytesOf(section.assetId)?.byteLength).toBe(PNG.byteLength);
+    expect((await app.assets.bytesOf(section.assetId))?.byteLength).toBe(PNG.byteLength);
 
     expect(
       warns.filter((line) => line.includes(`Could not upload asset "${section.assetId}"`)),

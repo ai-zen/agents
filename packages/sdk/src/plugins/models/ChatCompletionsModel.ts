@@ -43,7 +43,7 @@ export class ChatCompletionsModel extends EndpointModel {
 
   readonly systemMessages = "in-place";
 
-  protected formatBody(request: ChatRequest, stream = true): unknown {
+  protected async formatBody(request: ChatRequest, stream = true): Promise<unknown> {
     return {
       ...this.formatParams(request.params),
 
@@ -55,7 +55,7 @@ export class ChatCompletionsModel extends EndpointModel {
             stream_options: { include_usage: true },
           }
         : {}),
-      messages: this.formatMessages(request.messages),
+      messages: await this.formatMessages(request.messages),
 
       ...(request.tools.length === 0 ? {} : { tools: request.tools }),
     };
@@ -74,28 +74,30 @@ export class ChatCompletionsModel extends EndpointModel {
     return text;
   }
 
-  private formatMessages(messages: readonly AgentNS.Message[]): Record<string, unknown>[] {
+  private async formatMessages(
+    messages: readonly AgentNS.Message[],
+  ): Promise<Record<string, unknown>[]> {
     const wire: Record<string, unknown>[] = [];
     for (const message of messages) {
       const content = message.content;
 
       if (message.role === AgentNS.Role.Tool && Array.isArray(content)) {
-        wire.push(...this.wireToolResult(message, content));
+        wire.push(...(await this.wireToolResult(message, content)));
         continue;
       }
-      wire.push(this.wireMessage(message));
+      wire.push(await this.wireMessage(message));
     }
     return wire;
   }
 
-  private wireMessage(message: AgentNS.Message): Record<string, unknown> {
+  private async wireMessage(message: AgentNS.Message): Promise<Record<string, unknown>> {
     const wire: Record<string, unknown> = {
       role: message.role,
 
       content:
         typeof message.content === "string" || message.content === undefined
           ? message.content
-          : this.wireContent(message.content),
+          : await this.wireContent(message.content),
     };
     if (message.tool_calls !== undefined && message.tool_calls.length > 0) {
       wire.tool_calls = message.tool_calls.map(wireToolCall);
@@ -110,10 +112,10 @@ export class ChatCompletionsModel extends EndpointModel {
     return wire;
   }
 
-  private wireToolResult(
+  private async wireToolResult(
     message: AgentNS.Message,
     blocks: readonly AgentNS.MessageContentSection[],
-  ): Record<string, unknown>[] {
+  ): Promise<Record<string, unknown>[]> {
     const texts: string[] = [];
     const media: AgentNS.MessageContentSection[] = [];
     for (const block of blocks) {
@@ -129,13 +131,14 @@ export class ChatCompletionsModel extends EndpointModel {
     if (message.tool_call_id !== undefined) tool.tool_call_id = message.tool_call_id;
     if (media.length === 0) return [tool];
 
+    const sections = await Promise.all(media.map((block) => this.wireSection(block)));
     return [
       tool,
       {
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: `[${message.tool_call_id ?? "工具"} 的输出]` },
-          ...media.map((block) => this.wireSection(block)),
+          ...sections,
         ],
       },
     ];
@@ -148,19 +151,21 @@ export class ChatCompletionsModel extends EndpointModel {
     return receipts;
   }
 
-  private wireContent(blocks: readonly AgentNS.MessageContentSection[]): string | unknown[] {
+  private async wireContent(
+    blocks: readonly AgentNS.MessageContentSection[],
+  ): Promise<string | unknown[]> {
     if (blocks.every((block) => block.type === "text")) return textOf(blocks);
-    return blocks.map((block) => this.wireSection(block));
+    return Promise.all(blocks.map((block) => this.wireSection(block)));
   }
 
-  private wireSection(block: AgentNS.MessageContentSection): unknown {
+  private async wireSection(block: AgentNS.MessageContentSection): Promise<unknown> {
     if (block.type === "text") return { type: "text", text: block.text };
-    if (block.type === "image") return this.wireImage(block);
+    if (block.type === "image") return await this.wireImage(block);
     return block;
   }
 
-  private wireImage(block: AgentNS.AssetImageSection): Record<string, unknown> {
-    const asset = this.wireAsset(block);
+  private async wireImage(block: AgentNS.AssetImageSection): Promise<Record<string, unknown>> {
+    const asset = await this.wireAsset(block);
     if ("fileId" in asset) return { type: "file", file: { file_id: asset.fileId } };
     return { type: "image_url", image_url: { url: asset.url } };
   }

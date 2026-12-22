@@ -3,15 +3,15 @@ import type { Blobs } from "../../store/Store.js";
 export class MemoryBlobs implements Blobs {
   private readonly bytes = new Map<string, Uint8Array>();
 
-  has(id: string): boolean {
+  async has(id: string): Promise<boolean> {
     return this.bytes.has(id);
   }
 
-  get(id: string): Uint8Array | undefined {
+  async get(id: string): Promise<Uint8Array | undefined> {
     return this.bytes.get(id);
   }
 
-  put(id: string, bytes: Uint8Array): void {
+  async put(id: string, bytes: Uint8Array): Promise<void> {
     this.bytes.set(id, bytes);
   }
 
@@ -19,7 +19,7 @@ export class MemoryBlobs implements Blobs {
     return undefined;
   }
 
-  delete(id: string): void {
+  async delete(id: string): Promise<void> {
     this.bytes.delete(id);
   }
 }
