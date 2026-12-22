@@ -6,9 +6,8 @@ import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core
 import type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { App } from "../../app/App.js";
-import { coreIds, systemClock } from "../../app/ports.js";
-import { Credentials } from "../credential/Credentials.js";
+import { App, serviceOf } from "../../app/App.js";
+import { CredentialsPlugin } from "../../plugins/credentials/index.js";
 import type { EndpointModelOptions } from "../models/EndpointModel.js";
 import { MODEL_FAMILIES } from "../models/registry.js";
 import { TrpcPlugin } from "../../plugins/trpc/index.js";
@@ -144,19 +143,14 @@ async function hostWithSession(): Promise<{
   app.use(new DefinitionsPlugin());
   seedCatalog(store, HOLD_CONFIG);
 
-  const credentials = new Credentials({
-    store: new MemoryStore(),
-    clock: systemClock,
-    ids: coreIds,
-  });
-  const { token } = credentials.create("state-stream");
-
-  (app as unknown as { credentials: Credentials }).credentials = credentials;
+  app.use(new CredentialsPlugin());
 
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();
   const url = app.trpc?.url;
   if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
+
+  const { token } = serviceOf(app, "credentials").create("state-stream");
 
   const { client, socket } = await connectHost(url, { token });
   opened.push({ app, socket, root });

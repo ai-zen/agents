@@ -1,8 +1,7 @@
 import type { WebSocket } from "ws";
 
-import type { App } from "../../app/App.js";
+import { serviceOf, type App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
-import { Credentials } from "../../modules/credential/Credentials.js";
 import { ensureLocalToken } from "../../modules/credential/local.js";
 import { clearHostFile, writeHostFile } from "../../server-client/hostFile.js";
 import { wsListen } from "./ws.js";
@@ -18,7 +17,7 @@ export type RelayDial = (
 
 export type TrpcServeDeps = Pick<
   App,
-  "paths" | "log" | "translator" | "versions" | "routes" | "store" | "clock" | "ids"
+  "paths" | "log" | "translator" | "versions" | "routes" | "credentials"
 >;
 
 export interface TrpcServeOptions {
@@ -76,7 +75,7 @@ export class TrpcServe {
 
     const local = host === LOOPBACK_ADDRESS;
     // 令牌先落盘再绑端口：写不进去就当场失败，不会先占住端口。
-    if (local) ensureLocalToken(new Credentials(app), app.paths.tokenFile);
+    if (local) ensureLocalToken(serviceOf(app, "credentials"), app.paths.tokenFile);
 
     const serving = await wsListen({
       host,

@@ -5,6 +5,7 @@ import { builtinRoutes } from "./routes/index.js";
 import { guardRoutes } from "./routes/guard.js";
 import { handoffRoutes } from "./routes/handoff.js";
 import { mcpRoutes } from "./routes/mcp.js";
+import { searchRoutes } from "./routes/search.js";
 import { upgradesRoutes } from "./routes/upgrades.js";
 import { hostTrpc, type HostRoutes } from "./t.js";
 
@@ -35,10 +36,11 @@ const hostRouteTables = [
   handoffRoutes,
   guardRoutes,
   mcpRoutes,
+  searchRoutes,
   upgradesRoutes,
 ] as const satisfies readonly HostRoutes[];
 
-/** 全部内置路由：`builtinRoutes` 加上各插件挂上来的那四张表。 */
+/** 全部内置路由：`builtinRoutes` 加上各插件挂上来的那几张表。 */
 export const hostApiRouter = hostTrpc.router(
   nest(mergedFlat(hostRouteTables)) as unknown as NestedRoutes<MergedFlat<typeof hostRouteTables>>,
 );

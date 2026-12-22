@@ -7,7 +7,6 @@ import { modelsRoutes } from "./models.js";
 import { noticeRoutes } from "./notice.js";
 import { oneShotRoutes } from "./oneShot.js";
 import { pluginsRoutes } from "./plugins.js";
-import { searchRoutes } from "./search.js";
 import { sessionRoutes } from "./session.js";
 import { settingsRoutes } from "./settings.js";
 import { workspaceRoutes } from "./workspace.js";
@@ -22,7 +21,6 @@ export const builtinRoutes = [
   oneShotRoutes,
   noticeRoutes,
   assetRoutes,
-  searchRoutes,
   formRoutes,
   pluginsRoutes,
   hostRoutes,

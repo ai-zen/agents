@@ -11,6 +11,7 @@ export type { ConnectionContext, HostApiContext, HostRoutes } from "./t.js";
 
 export class TrpcPlugin implements Plugin {
   readonly id = "trpc";
+  readonly requires = ["credentials"];
 
   constructor(private readonly options: TrpcServeOptions) {}
 

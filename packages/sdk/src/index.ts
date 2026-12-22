@@ -83,7 +83,7 @@ export { thresholdsOf } from "./plugins/handoff/thresholds.js";
 export type { ThresholdsDeps } from "./plugins/handoff/thresholds.js";
 export { DENY_ALL, dimensionSchema, verdictOf } from "./modules/definition/Permissions.js";
 export type { Dimension, PermissionNames, Permissions } from "./modules/definition/Permissions.js";
-export { Credentials } from "./modules/credential/Credentials.js";
+export { Credentials, CredentialsPlugin } from "./plugins/credentials/index.js";
 
 export { ensureLocalToken, localToken } from "./modules/credential/local.js";
 export type { CredentialRow } from "./modules/credential/records.js";
@@ -175,7 +175,7 @@ export { resolveModel } from "./modules/models/resolveModel.js";
 
 export { familyNames } from "./modules/models/registry.js";
 
-export { Search } from "./modules/search/Search.js";
+export { Search, SearchPlugin } from "./plugins/search/index.js";
 export { searchHitSchema } from "./modules/search/records.js";
 export type { MessageSearchScope, SearchHit } from "./modules/search/records.js";
 export { Notices } from "./modules/notice/Notices.js";

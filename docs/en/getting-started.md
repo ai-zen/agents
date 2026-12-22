@@ -87,6 +87,7 @@ import {
   App,
   BuiltinToolsPlugin,
   ConfigPlugin,
+  CredentialsPlugin,
   DefinitionsPlugin,
   FileBlobsPlugin,
   SettingsPlugin,
@@ -103,6 +104,7 @@ app.use(new FileBlobsPlugin());     // bytes: MemoryBlobsPlugin is the in-memory
 app.use(new SettingsPlugin());      // the settings registry
 app.use(new ConfigPlugin());        // the model catalog
 app.use(new DefinitionsPlugin());   // agent definitions
+app.use(new CredentialsPlugin());   // access tokens (the token gate and run/token rest on it)
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));

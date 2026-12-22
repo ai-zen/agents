@@ -35,7 +35,7 @@ Stages you can hook (`StageName`, the `on…` hook names with a lowercase first 
 
 Reading one of those fields before the plugin that owns it is installed throws a named error: `没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`, `没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`, `没有设置：先装 SettingsPlugin`, `没有配置：先装 ConfigPlugin`, `没有定义：先装 DefinitionsPlugin`. Storage therefore goes before the plugins that read it.
 
-A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `app.acp`) is taken with `serviceOf(app, "mcp")` and the like: when that plugin is not installed the call answers `<name>-missing` (`mcp-missing`, `handoff-missing`, `guard-missing`, `upgrades-missing`, `acp-missing`; category `unsupported`, sentence "The root has no app.{name}: the service is not installed and cannot be obtained") instead of leaving callers to check for `undefined`.
+A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `app.acp`, `app.search`, `app.credentials`) is taken with `serviceOf(app, "mcp")` and the like: when that plugin is not installed the call answers `<name>-missing` (`mcp-missing`, `handoff-missing`, `guard-missing`, `upgrades-missing`, `acp-missing`, `search-missing`, `credentials-missing`; category `unsupported`, sentence "The root has no app.{name}: the service is not installed and cannot be obtained") instead of leaving callers to check for `undefined`.
 
 ## The built-in plugins
 
@@ -48,6 +48,8 @@ A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `
 | `SettingsPlugin` | `settings` | `app.settings`: the settings registry over the two JSONC layers; registers the core cells and reads the files on `install` |
 | `ConfigPlugin` | `config` | `app.config`: the merged endpoint / model / image-model catalog |
 | `DefinitionsPlugin` | `definitions` | `app.definitions`: `agents/*.json` |
+| `SearchPlugin` | `search` | `app.search`: FTS search over messages and sessions, and the `search.messages` / `search.sessions` routes |
+| `CredentialsPlugin` | `credentials` | `app.credentials`: creating, listing, revoking and verifying access tokens |
 | `BuiltinToolsPlugin` | `builtin-tools` | The source of the ten built-in tools |
 | `AsyncTasksPlugin` | `async-tasks` | Background tasks: `async_exec`, `async_timeout` and result delivery |
 | `UserToolsPlugin` | `user-tools` | `.js` / `.mjs` user tools on disk |
@@ -61,10 +63,10 @@ A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `
 | `CrashPlugin` | `crash` | Writes a dump under `logs/crash/` and pushes a notice |
 | `AutoRefreshPlugin` | `auto-refresh` | Registers `autoRefreshTools` and rescans workspaces on its tier's schedule |
 | `AcpPlugin` | `acp` | `app.acp`: the ACP service |
-| `TrpcPlugin` | `trpc` | `app.trpc`: WebSocket listener, `host.json`, the local token, the relay |
+| `TrpcPlugin` | `trpc` | `app.trpc`: WebSocket listener, `host.json`, the local token, the relay (requires `credentials`) |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`: the version pin and upgrade exit, `host.upgrade` |
 
-The list `agents-host` assembles (`packages/host/src/index.ts`) registers in this order: `sqlite-store`, `file-blobs`, `settings`, `config`, `definitions`, `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. These have `origin: "factory"` and cannot be disabled.
+The list `agents-host` assembles (`packages/host/src/index.ts`) registers in this order: `sqlite-store`, `file-blobs`, `settings`, `config`, `definitions`, `search`, `credentials`, `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. These have `origin: "factory"` and cannot be disabled.
 
 ## User plugins on disk
 

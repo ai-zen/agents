@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { getUntypedClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { App } from "../app/App.js";
+import { App, serviceOf } from "../app/App.js";
 import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
+import { CredentialsPlugin } from "../plugins/credentials/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { connectHost } from "../server-client/hostClient.js";
 import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
@@ -76,6 +77,7 @@ async function boot(
   app.use(new DefinitionsPlugin());
   app.use(new AutoRefreshPlugin());
   if (options.trpc === true) {
+    app.use(new CredentialsPlugin());
     app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   }
   opened.push({ app, root: dir });
@@ -182,12 +184,12 @@ describe("用户插件装进一台真根", () => {
 
     const url = app.trpc?.url;
     if (url === undefined) throw new Error("这根上没有 app.trpc：trpc 插件没装上？");
-    const { token } = app.credentials.create("test");
+    const { token } = serviceOf(app, "credentials").create("test");
     const { client, socket } = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => socket.close();
 
     const hello = await client.host.initialize.query();
-    expect(hello.modules).toEqual(["trpc"]);
+    expect(hello.modules).toEqual(["credentials", "trpc"]);
     expect(hello.procedures).toContain("smoke.ping");
 
     // 用户插件挂上来的路由不在静态的 hostApiRouter 里，走不带类型的那一个
@@ -323,7 +325,7 @@ export default function install(app) {
 
     const { app, warnings } = await boot({ root: first.root, trpc: true });
 
-    expect(app.serviceNames).toEqual(["trpc"]);
+    expect(app.serviceNames).toEqual(["credentials", "trpc"]);
     expect(app.routes).toEqual([]);
     expect(app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 
@@ -644,7 +646,7 @@ export default function install(app) {
     const { app } = await boot({ root: first.root, trpc: true });
     const url = app.trpc?.url;
     if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
-    const { token } = app.credentials.create("test");
+    const { token } = serviceOf(app, "credentials").create("test");
     const { client, socket } = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => socket.close();
 

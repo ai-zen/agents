@@ -15,6 +15,7 @@ import {
   App,
   BuiltinToolsPlugin,
   ConfigPlugin,
+  CredentialsPlugin,
   DefinitionsPlugin,
   FileBlobsPlugin,
   SettingsPlugin,
@@ -31,6 +32,7 @@ app.use(new FileBlobsPlugin());
 app.use(new SettingsPlugin());
 app.use(new ConfigPlugin());
 app.use(new DefinitionsPlugin());
+app.use(new CredentialsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
@@ -51,6 +53,7 @@ console.log(token);
 | Storage | `SqliteStorePlugin` (on disk) or `MemoryStorePlugin` (in memory) |
 | Bytes | `FileBlobsPlugin` (on disk) or `MemoryBlobsPlugin` (in memory) |
 | Settings and catalog | `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin` |
+| Search and tokens | `SearchPlugin` (the `search.*` routes), `CredentialsPlugin` (the token gate and `run/token` rest on it; `TrpcPlugin` requires it) |
 | Capability sources | `BuiltinToolsPlugin`, `SkillsPlugin`, `UserToolsPlugin`, `McpPlugin`, `AsyncTasksPlugin`, `PeerSessionsPlugin` |
 | Behaviour | `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin` |
 | Doors and lifetime | `TrpcPlugin`, `AcpPlugin`, `UpgradesPlugin` |
@@ -81,7 +84,7 @@ new TrpcPlugin({
 });
 ```
 
-`install` starts `TrpcServe`: it first writes the local token to `run/token` (on a loopback address), then starts the WebSocket listener, writes its address to `run/host.json`, and logs the line. The token-before-port order means a token that cannot be written fails before a port is taken.
+`install` starts `TrpcServe`: it first writes the local token to `run/token` (on a loopback address) through `serviceOf(app, "credentials")`, then starts the WebSocket listener, writes its address to `run/host.json`, and logs the line. The token-before-port order means a token that cannot be written fails before a port is taken. `TrpcPlugin` declares `requires: ["credentials"]`: the token gate and the local token both belong to the `credentials` plugin, and `start()` refuses to install `trpc` without it registered.
 
 - The route table is rebuilt per connection from `builtinRoutes` plus `app.routes`, so a user plugin installed at runtime only has to push its table into `app.routes` and the next connection has it.
 - Connecting clients present a `token` in the handshake, and every `hostProcedure` passes a token gate: no token, a token that is not of this host, or a revoked one answers `unauthorized`.
@@ -137,9 +140,9 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 | Group | Exports |
 |---|---|
 | App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`), `serviceOf`, `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
-| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
+| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
 | Storage implementations | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs` |
-| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Credentials`, `Search`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks` |
+| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks` (`Search` and `Credentials` are plugin services, see the row above) |
 | Rows and results | `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Events`, `sessionRowSchema`, `sessionViewSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `formRequestSchema`, `formAnswerSchema`, `settingRowSchema`, `endpointRowSchema`, `modelRowSchema`, `imageModelRowSchema` |
 | Models | `resolveModel`, `modelById`, `ChatCompletionsModel`, `familyNames`, `mergedEndpoints`, `mergedModels`, `mergedImageModels` |
 | Wire (server) | `TrpcServe` (type `TrpcServeDeps`), `TrpcPlugin`, `LOOPBACK_ADDRESS`, `hostProcedure`, `hostStream`, `borrowedSchema`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, and the per-domain tables (`sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `hostRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`) |
@@ -148,7 +151,7 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 | Upgrades and errors | `readVersionPin`, `writeVersionPin`, `clearVersionPin`, `HostError`, `internalError`, `HOST_ERROR_CODES` |
 | Thresholds and constants | `DEFAULT_HANDOFF_LINE`, `DEFAULT_GUARD_LINE`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `handoffCellsOf`, `DENY_ALL`, `dimensionSchema`, `verdictOf`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `LOAD_MCP_TOOL`, `CALL_MCP_TOOL`, `READ_MCP_RESOURCE_TOOL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL` |
 
-`HostRouter` is the type of every built-in route (`builtinRoutes` plus `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
+`HostRouter` is the type of every built-in route (`builtinRoutes` plus `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `searchRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
 
 ## Adding your own routes and plugins
 
@@ -177,4 +180,4 @@ app.use(new MemoryStorePlugin());
 app.use(new MemoryBlobsPlugin());
 ```
 
-`app.sessions` and `app.workspaces` work as usual, and `app.credentials.create(note)` mints a token. The `seed` in `new App({ paths, seed })` can be your own as well (it defaults to `factoryDocuments()`), which is handy for starting a test app with edited endpoints, models or defaults.
+`app.sessions` and `app.workspaces` work as usual; `app.credentials` is there once `CredentialsPlugin` is installed (`app.use(new CredentialsPlugin())`), and then `app.credentials.create(note)` mints a token. The `seed` in `new App({ paths, seed })` can be your own as well (it defaults to `factoryDocuments()`), which is handy for starting a test app with edited endpoints, models or defaults.

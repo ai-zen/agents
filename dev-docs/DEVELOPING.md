@@ -15,7 +15,8 @@
 依赖方向单向：`core` ← `sdk` ← `host`。
 
 `sdk` 的域代码在 `packages/sdk/src/modules/<域>/`（`asset` `config` `credential` `definition` `form`
-`models` `notice` `search` `session` `settings` `translator` `workspace`）；插件在
+`models` `notice` `search` `session` `settings` `translator` `workspace`；`credential` 与 `search` 两个目录里只留
+`local.ts` / `records.ts` / `text.ts` 这些纯函数与表结构，服务本身 `Credentials` / `Search` 在 `plugins/` 里）；插件在
 `packages/sdk/src/plugins/<插件>/`（tRPC 的路由也在插件那层：`plugins/trpc/`，按域一份路由表；`acp` 在
 `plugins/acp/`）；不属任何域的壳留在 `packages/sdk/src/` 顶层：`app` `server-client`
 `store` `factory` `plugin`。`exports` 只有 `./server-client` 一个子路径，指着顶层那个目录；其余全在

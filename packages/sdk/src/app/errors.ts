@@ -74,12 +74,14 @@ export const HOST_ERROR_CODES = {
   unauthorized: "unauthorized",
 
   "acp-missing": "unsupported",
+  "credentials-missing": "unsupported",
   "guard-missing": "unsupported",
   "handoff-missing": "unsupported",
   "handoff-no-write-tool": "unsupported",
   "lifecycle-missing": "unsupported",
   "mcp-layer-not-writable": "unsupported",
   "mcp-missing": "unsupported",
+  "search-missing": "unsupported",
   "upgrades-missing": "unsupported",
 
   "session-busy": "busy",

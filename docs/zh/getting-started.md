@@ -87,6 +87,7 @@ import {
   App,
   BuiltinToolsPlugin,
   ConfigPlugin,
+  CredentialsPlugin,
   DefinitionsPlugin,
   FileBlobsPlugin,
   SettingsPlugin,
@@ -103,6 +104,7 @@ app.use(new FileBlobsPlugin());     // 字节：换 MemoryBlobsPlugin 就是内�
 app.use(new SettingsPlugin());      // 设置登记表
 app.use(new ConfigPlugin());        // 模型目录
 app.use(new DefinitionsPlugin());   // 助手定义
+app.use(new CredentialsPlugin());   // 访问令牌（TrpcPlugin 的令牌闸与 run/token 靠它）
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));

@@ -1,10 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { Credentials } from "./Credentials.js";
+import type { Credentials } from "../../plugins/credentials/Credentials.js";
 
 export function ensureLocalToken(credentials: Credentials, file: string): void {
-
   const delivered = localToken(file);
   if (delivered !== "" && credentials.verify(delivered) !== undefined) return;
 

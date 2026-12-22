@@ -4,10 +4,10 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { SqliteStore } from "../../plugins/sqlite-store/SqliteStore.js";
+import { SqliteStore } from "../sqlite-store/SqliteStore.js";
 import { coreIds, systemClock } from "../../app/ports.js";
+import { ensureLocalToken } from "../../modules/credential/local.js";
 import { Credentials } from "./Credentials.js";
-import { ensureLocalToken } from "./local.js";
 
 const tempDirs: string[] = [];
 

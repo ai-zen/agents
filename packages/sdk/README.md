@@ -23,6 +23,7 @@ import {
   App,
   BuiltinToolsPlugin,
   ConfigPlugin,
+  CredentialsPlugin,
   DefinitionsPlugin,
   FileBlobsPlugin,
   SettingsPlugin,
@@ -39,6 +40,7 @@ app.use(new FileBlobsPlugin());
 app.use(new SettingsPlugin());
 app.use(new ConfigPlugin());
 app.use(new DefinitionsPlugin());
+app.use(new CredentialsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
@@ -87,7 +89,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 - `config` — the endpoint, model and image-model configuration, plus data-root bootstrap.
 - `settings` — a typed settings registry over two JSONC layers (user and project).
 - `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
-- `notice`, `form`, `search`, `credential`, `translator` — session notices, in-memory questions to the user, FTS search over messages and sessions, hashed access tokens, and text in the host language (Chinese source strings keyed to `modules/translator/en.ts`; a plugin adds its own wordings with `app.translator.register({ en: { "中文源串": "English" } })` inside `install`).
+- `notice`, `form`, `translator` — session notices, in-memory questions to the user, and text in the host language (Chinese source strings keyed to `modules/translator/en.ts`; a plugin adds its own wordings with `app.translator.register({ en: { "中文源串": "English" } })` inside `install`).
 
 **Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, registered with `app.use(new X())`):
 
@@ -100,6 +102,8 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 | `SettingsPlugin`        | `app.settings`: the settings registry over the JSONC layers, core entries registered and loaded on `install` |
 | `ConfigPlugin`          | `app.config`: the merged endpoint, model and image-model catalog, loaded on `install`                        |
 | `DefinitionsPlugin`     | `app.definitions`: agent definitions in `agents/*.json`, loaded on `install`                                 |
+| `SearchPlugin`          | `app.search`: FTS search over messages and sessions, and the `search.messages` / `search.sessions` routes   |
+| `CredentialsPlugin`     | `app.credentials`: access tokens (hashed in the store, verified on every call)                              |
 | `BuiltinToolsPlugin`    | file, edit, exec, spawn and image tools                                                                      |
 | `SkillsPlugin`          | `load_skill` over skill directories                                                                          |
 | `McpPlugin`             | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools              |
@@ -112,13 +116,13 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 | `CrashPlugin`           | crash dump in `logs/crash/` and a notice on `agent.failed`                                                   |
 | `ScanGuardPlugin`       | blocks whole-disk and recursive `node_modules` scans                                                         |
 | `UnknownToolHintPlugin` | answer for unknown tools, including `mcp__<server>__<method>` aliases                                        |
-| `TrpcPlugin`            | WebSocket listener, discovery file, local token, optional relay                                              |
+| `TrpcPlugin`            | WebSocket listener, discovery file, local token, optional relay (requires `credentials`)                      |
 | `AcpPlugin`             | Agent Client Protocol connections and routes                                                                 |
 | `UpgradesPlugin`        | `host.upgrade`: version pin and exit for the launcher                                                        |
 
 ## Extending
 
-A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. A plain `App` has no storage, settings, catalog or definitions of its own: `app.store`, `app.blobs`, `app.settings`, `app.config` and `app.definitions` throw a named error (such as `没有设置：先装 SettingsPlugin`) until the plugin that owns the field is installed, so register `SqliteStorePlugin` / `FileBlobsPlugin` (or the `Memory*` pair) and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` ahead of the plugins that read them.
+A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. A plain `App` has no storage, settings, catalog or definitions of its own: `app.store`, `app.blobs`, `app.settings`, `app.config` and `app.definitions` throw a named error (such as `没有设置：先装 SettingsPlugin`) until the plugin that owns the field is installed, so register `SqliteStorePlugin` / `FileBlobsPlugin` (or the `Memory*` pair) and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` ahead of the plugins that read them. `app.search` and `app.credentials` are plugin fields as well: they stay undefined until `SearchPlugin` / `CredentialsPlugin` is installed, and `serviceOf(app, "search")` answers `search-missing` before that.
 
 A plugin owns what it creates: `app.unuse(id)` calls that plugin's `uninstall(app)` (refusing while another installed plugin's `requires` names it) and then undoes everything its `install` recorded; `app.stop()` calls every installed plugin's `uninstall(app)` in reverse install order, continuing past a throwing one. The built-in plugins start and close their services in these two hooks — `McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service in `install` and close it in `uninstall`, `AcpPlugin` closes `app.acp`, and `SqliteStorePlugin` closes the store.
 

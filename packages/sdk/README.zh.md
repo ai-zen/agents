@@ -23,6 +23,7 @@ import {
   App,
   BuiltinToolsPlugin,
   ConfigPlugin,
+  CredentialsPlugin,
   DefinitionsPlugin,
   FileBlobsPlugin,
   SettingsPlugin,
@@ -39,6 +40,7 @@ app.use(new FileBlobsPlugin());
 app.use(new SettingsPlugin());
 app.use(new ConfigPlugin());
 app.use(new DefinitionsPlugin());
+app.use(new CredentialsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
@@ -87,7 +89,7 @@ true
 - `config` — 端点、模型与图片模型配置，以及数据根的初始化。
 - `settings` — 建在两层 JSONC 文件（用户与项目）上的带类型设置登记表。
 - `asset` — 按内容寻址的素材存储、向支持 Files API 的端点上送文件、图片模型选择。
-- `notice`、`form`、`search`、`credential`、`translator` — 会话通知、只在内存里的用户提问、消息与会话的 FTS 搜索、哈希保存的访问令牌，以及按宿主语言输出的文案（中文源串对 `modules/translator/en.ts`；插件在 `install` 里用 `app.translator.register({ en: { "中文源串": "English" } })` 登记自己的句子）。
+- `notice`、`form`、`translator` — 会话通知、只在内存里的用户提问，以及按宿主语言输出的文案（中文源串对 `modules/translator/en.ts`；插件在 `install` 里用 `app.translator.register({ en: { "中文源串": "English" } })` 登记自己的句子）。
 
 **插件**（`plugins/<插件>`，实现 `Plugin` 的类，用 `app.use(new X())` 登记）：
 
@@ -100,6 +102,8 @@ true
 | `SettingsPlugin`        | `app.settings`：跨 JSONC 两层的设置表，`install` 里登记核心几格并读取            |
 | `ConfigPlugin`          | `app.config`：合并后的端点、模型与图片模型目录，`install` 里读一次               |
 | `DefinitionsPlugin`     | `app.definitions`：`agents/*.json` 里的助手定义，`install` 里读一次              |
+| `SearchPlugin`          | `app.search`：消息与会话的 FTS 搜索，及 `search.messages` / `search.sessions` 两条路由 |
+| `CredentialsPlugin`     | `app.credentials`：访问令牌（库里只留哈希，每次调用都校验）                      |
 | `BuiltinToolsPlugin`    | 文件、编辑、exec、spawn 与图片工具                                               |
 | `SkillsPlugin`          | 在技能目录上提供 `load_skill`                                                    |
 | `McpPlugin`             | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
@@ -112,13 +116,13 @@ true
 | `CrashPlugin`           | 出错时写 `logs/crash/` 并留一条通知                                              |
 | `ScanGuardPlugin`       | 拦下全盘扫描与递归扫描 `node_modules` 的命令                                     |
 | `UnknownToolHintPlugin` | 对未知工具给出提示，包括 `mcp__<server>__<method>` 别名                          |
-| `TrpcPlugin`            | WebSocket 监听、发现文件、本机令牌、可选的中继                                   |
+| `TrpcPlugin`            | WebSocket 监听、发现文件、本机令牌、可选的中继（依赖 `credentials`）            |
 | `AcpPlugin`             | Agent Client Protocol 连接与路由                                                 |
 | `UpgradesPlugin`        | `host.upgrade`：写版本 pin 并退出，交给启动器换版本                              |
 
 ## 扩展
 
-插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。光秃的 `App` 不自带存储、设置、目录与定义：`app.store`、`app.blobs`、`app.settings`、`app.config`、`app.definitions` 在那颗属主插件装好之前报点名错误（如「没有设置：先装 SettingsPlugin」），所以 `SqliteStorePlugin` / `FileBlobsPlugin`（或内存那对）与 `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 要登记在要读它们的插件前面。
+插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。光秃的 `App` 不自带存储、设置、目录与定义：`app.store`、`app.blobs`、`app.settings`、`app.config`、`app.definitions` 在那颗属主插件装好之前报点名错误（如「没有设置：先装 SettingsPlugin」），所以 `SqliteStorePlugin` / `FileBlobsPlugin`（或内存那对）与 `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 要登记在要读它们的插件前面。`app.search` 与 `app.credentials` 同样是插件字段：装上 `SearchPlugin` / `CredentialsPlugin` 才有，在那之前 `serviceOf(app, "search")` 报 `search-missing`。
 
 插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。内置插件就在这一对钩子里起停自己的服务——`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里起服务、`uninstall` 里关，`AcpPlugin` 关 `app.acp`，`SqliteStorePlugin` 负责关存储。
 

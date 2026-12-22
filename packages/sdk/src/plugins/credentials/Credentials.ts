@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import type { App } from "../../app/App.js";
-import type { CredentialRow } from "./records.js";
+import type { CredentialRow } from "../../modules/credential/records.js";
 
 export type CredentialsDeps = Pick<App, "store" | "clock" | "ids">;
 

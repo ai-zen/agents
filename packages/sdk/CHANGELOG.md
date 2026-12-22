@@ -2,6 +2,19 @@
 
 ### Breaking
 
+- **`search` and `credentials` are plugins.** `SearchPlugin` (id `search`) and `CredentialsPlugin` (id `credentials`) are
+  exported from the root entry; `Search` and `Credentials` moved to `plugins/search/Search.ts` and
+  `plugins/credentials/Credentials.ts` (`modules/search/{text,records}.ts` and `modules/credential/{local,records}.ts`
+  stay where they are, so the FTS stores and `ensureLocalToken` are unchanged). `App.search` and `App.credentials` are
+  optional fields now, set in `install` and cleared in `uninstall`; the `search.messages` / `search.sessions` routes
+  are pushed by `SearchPlugin` instead of being part of `builtinRoutes` (`hostApiRouter` and the `HostRouter` type
+  still carry them). `serviceOf(app, "search")` and `serviceOf(app, "credentials")` answer `search-missing` /
+  `credentials-missing` (category `unsupported`) when the plugin is not installed. `TrpcPlugin` declares
+  `requires: ["credentials"]`: the token gate in `t.ts` and the loopback `run/token` write in `TrpcServe.start()` both
+  go through `serviceOf(app, "credentials")`, and `TrpcServeDeps` is `paths | log | translator | versions | routes |
+  credentials` (the `store` / `clock` / `ids` picks are gone). `agents-host` installs both plugins, so the product is
+  unchanged; a host assembled by hand has to add them, otherwise search routes are missing from the router and `trpc`
+  refuses to install.
 - **The client is a plain tRPC client now.** `connectHost(url, { token })` returns `{ client, socket }`: `client` is
   `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })`, `socket` is tRPC's own
   `TRPCWebSocketClient`. `connectHostApi`, `hostApiOf`, `HostApi`, `HostApiOf`, `HostApiRoutes`, `HostApiMismatch`,
@@ -82,6 +95,9 @@
 
 ### Changed
 
+- **`app.serviceNames` and `host.initialize.modules` name `credentials` and `search`.** Both are service names of
+  their plugins now, so an app with those plugins installed reports them alongside `handoff`, `guard`, `mcp`,
+  `upgrades`, `acp`, `trpc` and `tasks`.
 - **All SDK text goes through the translator.** User-visible text — log lines, notices, errors thrown to callers,
   setting labels, ACP client text — is now a Chinese source string passed through `t(...)` (logs written in plain
   English, and the handful of English errors, are converted rather than kept bilingual); `modules/translator/en.ts`

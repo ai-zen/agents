@@ -35,7 +35,7 @@ interface Plugin {
 
 还没装对应插件就读那些字段会抛具名错误：`没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`、`没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`、`没有设置：先装 SettingsPlugin`、`没有配置：先装 ConfigPlugin`、`没有定义：先装 DefinitionsPlugin`。所以存储插件排在读它的插件前面。
 
-插件服务（`app.mcp`、`app.handoff`、`app.guard`、`app.upgrades`、`app.acp`）取的时候用 `serviceOf(app, "mcp")` 这一类：那颗插件没装就报 `<名字>-missing`（`mcp-missing`、`handoff-missing`、`guard-missing`、`upgrades-missing`、`acp-missing`，分类 `unsupported`，句子是「根上没有 app.{name}：该服务未安装，无法获取它」），而不是让调用方去判 `undefined`。
+插件服务（`app.mcp`、`app.handoff`、`app.guard`、`app.upgrades`、`app.acp`、`app.search`、`app.credentials`）取的时候用 `serviceOf(app, "mcp")` 这一类：那颗插件没装就报 `<名字>-missing`（`mcp-missing`、`handoff-missing`、`guard-missing`、`upgrades-missing`、`acp-missing`、`search-missing`、`credentials-missing`，分类 `unsupported`，句子是「根上没有 app.{name}：该服务未安装，无法获取它」），而不是让调用方去判 `undefined`。
 
 ## 内置插件清单
 
@@ -48,6 +48,8 @@ interface Plugin {
 | `SettingsPlugin` | `settings` | `app.settings`：两份 JSONC 上的设置登记表，`install` 时登记核心那几格并读盘 |
 | `ConfigPlugin` | `config` | `app.config`：合并后的端点 / 模型 / 图片模型目录 |
 | `DefinitionsPlugin` | `definitions` | `app.definitions`：`agents/*.json` |
+| `SearchPlugin` | `search` | `app.search`：消息与会话的 FTS 搜索，`search.messages` / `search.sessions` 两条路由 |
+| `CredentialsPlugin` | `credentials` | `app.credentials`：访问令牌的创建、列表、吊销与校验 |
 | `BuiltinToolsPlugin` | `builtin-tools` | 十把内置工具的来源 |
 | `AsyncTasksPlugin` | `async-tasks` | 后台任务：`async_exec`、`async_timeout` 与结果回投 |
 | `UserToolsPlugin` | `user-tools` | 盘上 `.js` / `.mjs` 用户工具 |
@@ -61,10 +63,10 @@ interface Plugin {
 | `CrashPlugin` | `crash` | 崩了写一份 dump 到 `logs/crash/`，并发一条通知 |
 | `AutoRefreshPlugin` | `auto-refresh` | 登记 `autoRefreshTools` 并按它的档位重扫工作区 |
 | `AcpPlugin` | `acp` | `app.acp`：ACP 服务 |
-| `TrpcPlugin` | `trpc` | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继 |
+| `TrpcPlugin` | `trpc` | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继（依赖 `credentials`） |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`：版本 pin 与升级退出、`host.upgrade` |
 
-`agents-host` 装配的那一份（`packages/host/src/index.ts`）按这个顺序登记：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。这些 `origin` 是 `factory`，不能停用。
+`agents-host` 装配的那一份（`packages/host/src/index.ts`）按这个顺序登记：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`search`、`credentials`、`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。这些 `origin` 是 `factory`，不能停用。
 
 ## 盘上的用户插件
 

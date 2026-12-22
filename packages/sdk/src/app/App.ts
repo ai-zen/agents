@@ -3,10 +3,8 @@ import { CORE_VERSION } from "@ai-zen/agents-core";
 import { Assets } from "../modules/asset/Assets.js";
 import { Images } from "../modules/asset/Images.js";
 import { bootstrapDataRoot, configRecoveredNotice } from "../modules/config/bootstrap.js";
-import { Credentials } from "../modules/credential/Credentials.js";
 import { Translations } from "../modules/translator/Translations.js";
 import { Notices } from "../modules/notice/Notices.js";
-import { Search } from "../modules/search/Search.js";
 import { Sessions } from "../modules/session/Sessions.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import type { Blobs, Store } from "../store/Store.js";
@@ -29,9 +27,11 @@ import type { Settings } from "../modules/settings/Settings.js";
 import { Models } from "../modules/models/Models.js";
 import type { AcpServe } from "../plugins/acp/AcpServe.js";
 import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
+import type { Credentials } from "../plugins/credentials/Credentials.js";
 import type { Guard } from "../plugins/guard/Guard.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
 import type { Mcp } from "../plugins/mcp/Mcp.js";
+import type { Search } from "../plugins/search/Search.js";
 import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
 import type { Upgrades } from "../plugins/upgrades/Upgrades.js";
 import type { HostRoutes } from "../plugins/trpc/t.js";
@@ -48,9 +48,20 @@ import {
   type Log,
 } from "./ports.js";
 
-const SERVICE_NAMES = ["handoff", "guard", "mcp", "upgrades", "acp", "trpc", "tasks"] as const;
+const SERVICE_NAMES = [
+  "credentials",
+  "search",
+  "handoff",
+  "guard",
+  "mcp",
+  "upgrades",
+  "acp",
+  "trpc",
+  "tasks",
+] as const;
 
-export type ServiceName = "acp" | "guard" | "handoff" | "mcp" | "upgrades";
+export type ServiceName =
+  "acp" | "credentials" | "guard" | "handoff" | "mcp" | "search" | "upgrades";
 
 export function serviceOf<K extends ServiceName>(
   app: Pick<App, K | "translator">,
@@ -161,10 +172,6 @@ export class App {
 
   readonly assets: Assets;
 
-  readonly credentials: Credentials;
-
-  readonly search: Search;
-
   private readonly imageModels: Images;
   get images(): Images | undefined {
     return this.config.imageModels.length > 0 ? this.imageModels : undefined;
@@ -191,6 +198,8 @@ export class App {
 
   readonly plugins: Plugins;
 
+  credentials?: Credentials;
+  search?: Search;
   handoff?: Handoff;
   guard?: Guard;
   mcp?: Mcp;
@@ -239,10 +248,6 @@ export class App {
     this.imageModels = new Images(this);
 
     this.assets = new Assets(this);
-
-    this.credentials = new Credentials(this);
-
-    this.search = new Search(this);
 
     this.sessions = new Sessions(this);
     this.workspaces = new Workspaces(this);

@@ -3,12 +3,13 @@ import { stat } from "node:fs/promises";
 
 import { z } from "zod";
 
-import type { App } from "./App.js";
+import { serviceOf, type App } from "./App.js";
 import type { Plugin } from "./Plugin.js";
 import { RegistrationScope } from "./scope.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { getUntypedClient } from "@trpc/client";
 import { connectHost } from "../server-client/hostClient.js";
+import { CredentialsPlugin } from "../plugins/credentials/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { ConfigPlugin } from "../plugins/config/index.js";
 import { DefinitionsPlugin } from "../plugins/definitions/index.js";
@@ -374,21 +375,22 @@ describe("插件那条口", () => {
     opened.push(one);
     bed.app.use(probeBase);
     bed.app.use(probe);
+    bed.app.use(new CredentialsPlugin());
     bed.app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
     await bed.app.start();
 
     expect((bed.app as ProbeFields).probe?.ping()).toBe("pong");
     expect(seenHandoff).toBe(bed.app.handoff);
-    expect(bed.app.serviceNames).toEqual(["handoff", "mcp", "trpc"]);
+    expect(bed.app.serviceNames).toEqual(["credentials", "handoff", "mcp", "trpc"]);
     const url = bed.app.trpc?.url;
     if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
 
-    const { token } = bed.app.credentials.create("test");
+    const { token } = serviceOf(bed.app, "credentials").create("test");
     const { client, socket } = await connectHost(url, { token });
     one.close = () => socket.close();
 
     const hello = await client.host.initialize.query();
-    expect(hello.modules).toEqual(["handoff", "mcp", "trpc"]);
+    expect(hello.modules).toEqual(["credentials", "handoff", "mcp", "trpc"]);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 

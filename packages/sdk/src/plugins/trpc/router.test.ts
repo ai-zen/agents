@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { HostError } from "../../app/errors.js";
 import { coreIds, systemClock } from "../../app/ports.js";
-import { Credentials } from "../../modules/credential/Credentials.js";
+import { Credentials } from "../credentials/Credentials.js";
 import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
 import { createHostApiRouter, type HostApiRouter } from "./router.js";
 import { hostProcedure, hostStream, type ConnectionContext } from "./t.js";
