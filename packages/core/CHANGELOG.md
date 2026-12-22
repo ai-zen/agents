@@ -2,95 +2,20 @@
 
 ## [Unreleased]
 
-### Breaking
+5.0 turns an agent from a call you make into a resident assistant you talk to.
 
-- **The engine is a resident agent: lifecycle, two gates, an inbox and events instead of `run()`.**
-  `Agent.run()`, `Agent.send(content)` and the `AgentPlugin` hook object (`onBeforeSend`,
-  `onAfterSend`, `onInnerLoopStart`, `onInnerLoopEnd`, `onToolCall`, `onUnknownTool`,
-  `onSubAgentStart`, `onSubAgentEnd`) are gone, together with `AgentPlugin`, `SendContext`,
-  `SubAgentContext`, `ToolCallEndContext` and `FunctionCallContext`. What an `Agent` has is
-  `start()` / `stop()` / `kill()` / `abort()`, `send()` / `sendAndWait()` / `runOnce()`,
-  `restore(entries)` / `clearInbox()` / `rewind(messageId)`, the four queue switches
-  `pauseInboxInput` / `resumeInboxInput` / `pauseInboxOutput` / `resumeInboxOutput` with their `is*`
-  reads, `started`, `inboxSize` and `inboxPending`. `start()` resolves only at death and never
-  rejects; `send()` only enqueues; `sendAndWait()` and `runOnce()` refuse a `lifetime` that is not
-  `"one-shot"`.
-- **Hooks and events are one vocabulary.** Every event is kebab-case (`start`, `stop`, `kill`,
-  `abort`, `idle`, `pending`, `working`, `inbox-output-paused` / `inbox-output-resumed`,
-  `inbox-input-paused` / `inbox-input-resumed`, `outer-loop-start` / `outer-loop-end`,
-  `inner-loop-start` / `inner-loop-end`, `tool-start` / `tool-end`, `unknown-tool`, `inbox-added` /
-  `inbox-taken` / `inbox-cleared`, `message-added` / `message-changed` / `message-removed` /
-  `message-finished`, `delta`, `request-ready`, `request-open`, `response-finished`, `denied`,
-  `failed`, `observer-failed`), and a hook is the same name with `on` in front (`onInnerLoopStart`,
-  `onToolEnd`, …). `agent.use(hooks)` registers hooks, `agent.on(type, fn)` registers an event
-  listener and returns an unsubscribe function. Only `DENIABLE_HOOKS` (`onInnerLoopStart`,
-  `onToolStart`, `onUnknownTool`) can refuse by returning a string, which is the text the model
-  reads; a throwing hook fails closed on those three and open everywhere else, and a throwing
-  subscriber is isolated as `observer-failed`.
-- **`AgentContext` carries a `Model` and `ChatParams`, not an OpenAI client.** `client`, `model`
-  (the name string) and `modelConfig` are gone; `AgentContext` carries `model: Model`,
-  `params: ChatParams`, `messages`, `tools`, `sentTools`, `lifetime`, `cwd` and `sessionId`, and
-  `Agent` is constructed as `new Agent({ model, … })`. The provider wire shapes (`Choice`,
-  `StreamChoice`, `StreamResponseData` and the OpenAI chunk types) have left this package.
-- **A model is the kernel's own contract.** `Model` (abstract: `id`, `declaration`, `run(request)`
-  and the `formatBody` / `post` / `formatStream` / `formatError` seams), `ModelDeclaration`,
-  `ChatRequest` and `ChatParams` (`maxOutputTokens`, `reasoningLevel`, `temperature`, `stop`) with
-  `REASONING_LEVELS` / `ReasoningLevel` live here, so a provider's keys never reach `ChatParams`.
-- **Reasoning is structured, and an answer records its model.** `Message.reasoning_content` is gone
-  in favour of `Message.reasoning` (`{ text?, receipts? }`), `Message.modelId` names the model that
-  produced the answer, `Message.createdAt` and `Message.error` are new, and `Delta` gained
-  `reasoning` and `usage`. `applyChunk` merges receipts by `id`; `Usage` gained `cached_tokens`,
-  `cache_write_tokens` and `reasoning_tokens`.
-- **`AgentState` has three values: `working` / `pending` / `idle`.** `pending` means the batch is
-  done while entries are still waiting in the inbox, reported as the `pending` event beside
-  `working` and `idle`.
-- **`AgentError` is the one error class, with five kebab-case codes.** `request-failed`,
-  `stream-failed`, `closed`, `input-paused` and `asset-unsupported`; `toJSON()` / `fromJSON()` keep
-  it an `AgentError` when read back from storage. `Agent.send` and `Agent.restore` throw
-  `input-paused` while the input gate is shut, `closed` on a finished agent.
-- **The sub-agent tool is gone from the kernel.** `AgentTool`, `AgentToolLazy`, `CodeTool`,
-  `IndexedSearchTool` (with `IndexedSearchEntry`), the sub-agent hooks and events (`onSubAgentStart`
-  / `onSubAgentEnd`, `sub-agent-start` / `sub-agent-end`), `SubAgentContext` and
-  `Message.subAgentUsage` are removed, and `sumUsage()` with them. Delegation between sessions is
-  the host's peer-session feature now, not a tool inside `Agent`; `Usage` is summed per message
-  only.
+4.5 ran one turn when asked and handed the answer back. 5.0 keeps the agent alive: messages go
+into its inbox and it works through them in order; you can close what it accepts or what it says,
+stop the turn it is running, and pick up later with the same history. Everything that happens —
+messages, the request, the tool calls, the streamed answer, a finished turn, a gate that refused —
+can be observed, and a hook can refuse a turn or a tool call by returning the sentence the model
+reads.
 
-### Added
-
-- **The inbox is a real type.** `InboxEntryWithContent`, `InboxKey` (a bodyless entry that only
-  wakes the loop), `InboxEntry`, `InboxInput`, `inboxEntryContent` and `inboxEntryMessage`;
-  `Agent.send` / `restore` / `clearInbox` and `inboxPending` / `inboxSize` read and write it.
-- **`Message.source` records who wrote a user message**: `{ kind: "user" }`,
-  `{ kind: "agent", label }` or `{ kind: "system", label }`, so an injected hidden message can no
-  longer be counted as the user's own.
-- **`AgentContext.sentTools` and `ToolDeclaration`.** The declarations a request sends come from
-  `sentTools` — `name` / `description` / `parameters`, no `call` — defaulting to `tools`, so a
-  caller can keep the request prefix frozen while the dispatchable tool set changes.
-- **`UnknownToolContext.agent`** and the hooks around the tool path: `onToolStart` (deniable) sees
-  the `ToolCallContext`, `onToolEnd` and `tool-end` fire with the result message.
-- **`keepsAbortedAnswer(message, strategy)`** and `reconcileAbortedMessages` beside the
-  aborted-tool-round strategies, so "the history still owes a round" and the kernel's repair ask one
-  predicate.
-- **`applyChunk(receiver, delta)`** — the one place a streamed delta is folded into a message,
-  exported.
-- **`generateMessageId()`** — the message id generator, exported beside `Message` (`Message.Tool`,
-  `Message.Function`, `Message.User`, `Message.System` and `Message.Assistant` are the factories).
-- **`CORE_VERSION`** is exported from the root and read from the package's own `package.json` (or
-  injected as `__CORE_VERSION__` at build time), so the version is defined in one place only.
-
-### Changed
-
-- **The reported state follows the inbox.** `send`, `restore` and `clearInbox` recompute it after
-  touching the queue, so a closed take switch or a drained inbox no longer leaves a stale `working`
-  behind.
-- **`dispatch(hook, ctx, { before, allowed })` is the one place a hook and its event are emitted.**
-  A denied gate emits no event and leaves no placeholder, and `tool-start` fires only once the gate
-  has passed.
-- **The request is built from the neutral contract.** `tools[].function` carries `name`,
-  `description` and `parameters` from `agent.sentTools`, and `AgentNS.FunctionDefine` declares the
-  optional `strict` a face may set; an aborted round is reconciled at the head of the loop by
-  `reconcileAbortedToolRounds` / `reconcileAbortedMessages`, where a `drop` is a real delete plus
-  `message-removed`.
+The kernel no longer carries a provider's client: a model is a small contract any provider can
+satisfy, a request is provider-neutral (output cap, reasoning level, temperature, stop), reasoning
+is structured, an answer records which model wrote it, and the state is only working, pending or
+idle. One error type with five codes covers every failure. The built-in sub-agent tool is gone:
+delegating to another session is the host's job now.
 
 ## [4.5.5] - 2026-11-09
 
