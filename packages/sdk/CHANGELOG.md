@@ -2,804 +2,269 @@
 
 ### Breaking
 
-- **All eleven domains are plugins, in two tiers.** `modules/` is gone: every domain's implementation now lives in
-  `plugins/<domain>/` with its plugin class in `index.ts` — `AssetPlugin` (`asset`), `ConfigPlugin` (`config`),
-  `DefinitionsPlugin` (`definitions`), `SearchPlugin` (`search`), `CredentialsPlugin` (`credentials`), `FormPlugin`
-  (`form`), `ModelsPlugin` (`models`), `NoticePlugin` (`notice`), `SessionPlugin` (`session`), `SettingsPlugin`
-  (`settings`), `WorkspacePlugin` (`workspace`). **Preinstalled** plugins — those eleven plus `sqlite-store` and
-  `file-blobs` — are registered by the `App` constructor (`builtinPlugins()` returns fresh instances; it lives in
-  `app/presets.ts`, and the root entry exports it), so `new App({ paths })` followed by `app.start()` already has storage, blobs,
-  settings, config, definitions, search, credentials, assets, forms, models, notices, sessions and workspaces. The
-  rest stay **optional** and are still `app.use`d by hand (`acp`, `mcp`, `handoff`, `guard`, `skills`,
-  `builtin-tools`, `user-tools`, `peer-sessions`, `async-tasks`, `crash`, `auto-refresh`, `scan-guard`,
-  `unknown-tool-hint`, `upgrades`, `trpc`); `memory-store` / `memory-blobs` are the in-memory swap and are not
-  preinstalled. `translator` is not a plugin: `modules/translator/*` moved to `app/translator/`, next to `Events` /
-  `Rows` / `Pipelines`, because `App` needs it to take the lock, seed the data root and write a log line.
-- **`AppDeps.without` leaves preinstalled plugins out.** `new App({ paths, without: ["sqlite-store",
-  "file-blobs"] })` followed by `app.use(new MemoryStorePlugin(store))` and `app.use(new MemoryBlobsPlugin())` is how
-  you swap storage now; tests no longer register `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` /
-  `SearchPlugin` / `CredentialsPlugin` themselves. A plugin declares the services its `install` reads in `needs`
-  (`ConfigPlugin` needs `store`, `AutoRefreshPlugin` needs `settings`, `GuardPlugin` needs `definitions` and
-  `sessions`); because the replacement storage plugin is registered after the preinstalled ones, `app.start()` sets a
-  plugin whose needed service is not there yet aside and retries it after every plugin that does install, and throws
-  with the missing service named when the queue runs out.
-- **All twenty `app.<domain>` services are plain fields typed through `ServiceMap`.** `store`, `blobs`, `assets`,
-  `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`,
-  `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks` are ordinary optional fields on the core
-  class; `ServiceMap` (`app/services.ts`) maps each service name to its service type and the exported `App` type is
-  `AppCore & ServiceMap`, so `app.sessions`, `app.credentials` or `app.mcp` are typed as the service with neither `?`
-  nor `| undefined`. There are no hand-written getters or setters and no `MissingServiceError`: a plugin assigns the
-  field in `install` (`app.credentials = new Credentials(app)`), clearing is done by the snapshot/undo of
-  `App.install` (so `uninstall` no longer writes `= undefined`), and a field whose plugin is not installed simply
-  reads `undefined` at runtime. `app.images` stays `Images | undefined` (it only has a value when the config lists
-  image models), and `app.has(domain)` checks `assets`, `sessions` and `tasks` with `hasService` while `images`
-  keeps its config-gated rule.
-- **`ServiceMap`, `ServiceName` and `SERVICE_NAMES` cover every service; `serviceOf` is gone.** `SERVICE_NAMES`
-  (`app/services.ts`, `satisfies readonly ServiceName[]`, re-exported from the root entry) lists all twenty service
-  names (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`,
-  `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks`);
-  `app.serviceNames` — the handshake's `modules` — reports the ones installed right now (`SERVICE_NAMES` filtered by
-  `hasService`), so a default app reports the preinstalled set. `serviceOf(app, name)` and its `<name>-missing` codes
-  are removed: present-or-not is `app.hasService(name)`, and the removal takes the twenty `<name>-missing` entries
-  out of `HOST_ERROR_CODES` (`lifecycle-missing` stays, thrown by `TrpcServe.requestShutdown` when `trpc` is absent
-  or no `requestShutdown` was given).
-- **Domain route tables are pushed by their plugins.** `plugins/trpc/routes/*.ts` stays where it was, but the domain
-  tables are out of `builtinRoutes`' runtime role: `SettingsPlugin`, `DefinitionsPlugin`, `AssetPlugin`,
-  `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin` (`sessionRoutes` and `oneShotRoutes`) and
-  `WorkspacePlugin` push theirs in `install`, `AcpPlugin` pushes `acpRoutes`, and `host.*` / `plugins.*` are tRPC's
-  own two tables (`trpcRoutes`) that `hostRoutesOf(app)` always carries. `builtinRoutes` is now the packaged whole
-  used for client typing and as the default argument of `createHostApiRouter(routes)`; `hostApiRouter` and
-  `HostRouter` still cover every table the SDK ships, so the client type does not depend on which plugins are
-  installed. Because domain tables land in `app.routes` during `start()`, a route table pushed by `app.use`d
-  plugin still overrides same-named built-in routes — a manual `app.routes.push` before `start()` comes before
-  them and no longer wins.
-- **Startup notices are pushed after the plugins are installed.** `notices` is a plugin now, so `app.start()` keeps
-  the bootstrap result and pushes the `config-recovered` and `database-archived` notices once installs are done;
-  `app.stop()` tolerates a missing `sessions` (`without` can drop `SessionPlugin`), and `Sessions.delete` /
-  `releaseAssets` check `hasService("forms")` / `hasService("assets")` before calling `forget`.
-- **`search` and `credentials` are plugins.** `SearchPlugin` (id `search`) and `CredentialsPlugin` (id `credentials`) are
-  exported from the root entry; `Search` and `Credentials` moved to `plugins/search/Search.ts` and
-  `plugins/credentials/Credentials.ts` (`plugins/search/{text,records}.ts` and
-  `plugins/credentials/{local,records}.ts` came along, so the FTS stores and `ensureLocalToken` are unchanged). `App.search` and `App.credentials` are
-  plain optional fields assigned in `install` (cleared by `install`'s undo); the `search.messages` /
-  `search.sessions` routes are pushed by `SearchPlugin` instead of being part of `builtinRoutes` (`hostApiRouter` and
-  the `HostRouter` type still carry them). `TrpcPlugin` declares `requires: ["credentials"]`: the token gate in `t.ts`
-  and the loopback `run/token` write in `TrpcServe.start()` read `app.credentials` directly, and `TrpcServeDeps` is
-  `paths | log | translator | versions | routes | credentials` (the `store` / `clock` / `ids` picks are gone).
-  `agents-host` installs both plugins, so the product is unchanged; a host assembled by hand has to add them,
-  otherwise search routes are missing from the router and `trpc` refuses to install.
-- **The client is a plain tRPC client now.** `connectHost(url, { token })` returns `{ client, socket }`: `client` is
-  `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })`, `socket` is tRPC's own
-  `TRPCWebSocketClient`. `connectHostApi`, `hostApiOf`, `HostApi`, `HostApiOf`, `HostApiRoutes`, `HostApiMismatch`,
-  `HostStream`, `HostStreamEnd`, `HostConnection`, `ConnectedHostApi`, `HostClientOptions` and `server-client/errors.ts`
-  (`ClientError`, `clientErrorOf`, `isClientError`, `CONNECTION_LOST_CODE`) are removed: routes are nested by segment
-  (`client.session.history.query(...)`), subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, giving
-  back `{ unsubscribe() }`) or `for await`, and failures are `TRPCClientError` with the host's category, code and
-  details on `error.data.hostCategory` / `hostCode` / `hostDetails`. Reconnecting, and resuming the calls and
-  subscriptions that were hanging, is `createWSClient`'s own business: the `goneAfterMs` expiry and the client-side
-  zod re-validation are gone.
-- **`@ai-zen/agents-sdk/server-client` re-exports tRPC's own `TRPCClientError`, `isTRPCClientError`,
-  `getUntypedClient` and the types `TRPCClient` / `TRPCWebSocketClient`.** Class checks and unwrapping an untyped
-  client are tied to the module instance the SDK's `@trpc/client` copy lives in; with two copies installed, check
-  against this one.
-- **The router is nested by segment and exported as a value.** `createHostApiRouter(routes)` folds the flat dotted
-  tables into a nested object before handing it to `hostTrpc.router(...)`; the path on the wire, `routeNames` and
-  `host.initialize.procedures` are unchanged. `hostApiRouter` (built-ins plus `handoffRoutes`, `guardRoutes`,
-  `mcpRoutes`, `upgradesRoutes`) and `HostRouter` are exported from the root entry and from `./server-client`; add
-  typed routes of your own with tRPC's `mergeRouters(hostApiRouter, yourRouter)`.
-- **`src/app/errors.test.ts` is removed** (the code-table guard test); the tables themselves and their exports stay.
-- **Single-implementation types are folded.** `SettingsView` is deleted (`SettingsReads` is the type, exported from
-  the root entry); `SettingRow` is folded into `SettingRowWithLayer`; `WorkspaceAssemblyRequest` is deleted in
-  favour of `AssemblyRequest`; `HandoffGates` is deleted (`Handoff` no longer declares `implements`).
-- **One error-code table and fixed categories.** `HOST_ERROR_CODES` is now the only code table: `BOUNDARY_CODES`,
-  `SECOND_CATEGORY_OF`, `BORROWED_CODES` and the `BoundaryCode` type are removed, and the boundary codes
-  (`procedure-missing`, `input-invalid`) and the core `AgentError` codes (`request-failed`, `stream-failed`, `closed`,
-  `input-paused`, `asset-unsupported`) are entries in it. `HostErrorCategory` has six values: `invalid-params`,
-  `not-found`, `unsupported`, `unauthorized` (renamed from `auth`), `busy` and `internal`; `cancelled` is gone.
-- **`HostError` takes the code only:** `new HostError(code, message, details?)`, and its `category` is derived from
-  `HOST_ERROR_CODES[code]`. Code names follow kebab-case `<subject>-<situation>` and no category word doubles as a
-  code: the `busy` code is `session-busy` (`Sessions.rewind` conflict refusals use it), while `internal` stays the
-  single fallback code used by `internalError`. Core's `AgentError` code `input_paused` is `input-paused`, so
-  `internalError(AgentError("input-paused"))` now carries category `busy` instead of `internal`.
-- **ACP failures carry host codes.** `CODE_OF_CATEGORY` is typed `Record<HostErrorCategory, number>` (no `cancelled`,
-  `unauthorized`); `rpcErrorOf` resolves a host code through `HOST_ERROR_CODES` (falling back to `internal`) before
-  mapping it; code-bearing ACP errors put the host code on `data.code` (with `sessionId` kept on not-found), and
-  failures without a host code carry no `code`.
-- **Notice codes are kebab-case:** `crash-dump`, `guard-blocked`, `handoff-document`, `handoff-failed`,
-  `handoff-cancelled`, `database-archived`, `config-recovered`, `definition-reloaded`.
-- **Every route answers with a named field.** Reading many gives `{ <resource plural>: [...] }` and reading one or
-  changing a resource gives `{ <singular>: row }`; there are no bare arrays and no bare rows or views left. Changed
-  shapes: `asset.list` → `{ assets }`, `config.agents.list` → `{ definitions }`, `form.list` → `{ forms }`,
-  `form.answer` → `{ form }`, `workspace.list` → `{ workspaces }`, `search.messages` → `{ messages }`,
-  `search.sessions` → `{ sessions }`, `session.continue` → `{ session }`, `session.gates` → `{ session }`. Routes
-  that already answered a named composite (`session.open`, `workspace.files`, `{ changed }`, `{ cleared }`,
-  `{ ok, sessionId }`, …) and the two fire-and-forget mutations (`notice.clear`, `acp.frame`, answering `{}`) are
-  unchanged; route names are unchanged.
-- **`SessionView` has one id field: `id`.** The duplicate `sessionId` (always equal to `id`) is gone from the
-  session view and its schema; the `sessionId` on `session.update` / `session.watch` frames is the frame's own field
-  and stays.
-- **`search.messages` takes `within`, not `scope`.** The option on `Search.messages` (`MessageSearchOptions.within`)
-  and the route input field are renamed so the settings layer's own name keeps its meaning; the type
-  `MessageSearchScope` keeps its name.
-- **`Log` has three levels.** `info(line)` joins `warn` / `error` (all three write to stderr; the listener banner that
-  `TrpcServe.start` prints is `info` now). ACP's log lines use the `[acp]` prefix like every other component's
-  `[component]`, and `acpStandardUpdatesOf` / `acpFrameUpdatesOf` / `replayUpdatesOf` take the injected `log`
-  instead of writing to stderr themselves.
-- **`Settings` layers name their file `where`**. `Layer.at`, `Settings`' second constructor argument and
-  `SettingsScope.at` are `where` (`SettingsScope.where`), matching `SettingsWhere`.
-- **Timestamps are named `*At`.** `SwapInput.at` is `swappedAt` (the swap's own timestamp, used for the archive
-  row's `createdAt` / `updatedAt`); the mention-file cache entry in `Workspaces` renamed `at` to `scannedAt`. On the
-  wire, in memory and in rows these are epoch milliseconds; metadata written to files (`host.json`, the app lock,
-  crash dumps, `next-version.json`, bootstrap records) stays ISO strings.
+- **The package is an `App` of plugins now, not a capability pipeline.** Everything the last
+  released version exported as the pipeline is gone: `Scope`, `ScopePlugin` / `ScopeCandidates`,
+  `allInOne`, `PermissionEvaluator`, `createDisclosureParam`, the five `discover*` helpers,
+  `ConfigManager` with its `DEFAULT_*` / `FACTORY_*` tables (`DEFAULT_AGENT_DEFINITION`,
+  `FACTORY_SKILLS`, `FACTORY_REASONING_PRESETS`, …), `EntityRepository` / `AgentRepository`,
+  `SdkAgent` / `createAgent` / `CreateAgentOptions`, `createModel`, `McpConnectionManager`,
+  `HandoffService` / `HandoffGuardPlugin` / `HandoffAbortedError`, `SdkCallbackTool`, the
+  `create*Tool` factories, `BUILTIN_TOOL_CLASSES` and the exported tool classes,
+  `fileToContentSection` and the other content-block helpers, `getLogger` / `setLogger`, and
+  `SdkError` / `ContextOverflowError`. The root entry exports `App` with `AppDeps` / `Paths` /
+  `Versions`, `ServiceMap` / `ServiceName` / `SERVICE_NAMES`, `builtinPlugins`, `HOST_ERROR_CODES` /
+  `HostError` / `internalError`, the route tables with the tRPC helpers, one class per plugin, and
+  the services they mount.
+- **A plugin is `{ id, requires?, needs?, install, uninstall? }`, and the `App` registers the
+  preinstalled set itself.** `builtinPlugins()` (`src/presets.ts`, exported from the root entry)
+  returns thirteen plugins that `new App({ paths })` already `use`s: `SqliteStorePlugin`
+  (`sqlite-store`), `FileBlobsPlugin` (`file-blobs`), `SettingsPlugin` (`settings`), `ConfigPlugin`
+  (`config`), `DefinitionsPlugin` (`definitions`), `SearchPlugin` (`search`), `CredentialsPlugin`
+  (`credentials`), `AssetPlugin` (`asset`), `FormPlugin` (`form`), `ModelsPlugin` (`models`),
+  `NoticePlugin` (`notice`), `SessionPlugin` (`session`) and `WorkspacePlugin` (`workspace`). The
+  rest stay optional and are registered by hand: `BuiltinToolsPlugin`, `AsyncTasksPlugin`,
+  `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`,
+  `GuardPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AutoRefreshPlugin`,
+  `AcpPlugin`, `TrpcPlugin` and `UpgradesPlugin`; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the
+  in-memory swap. `AppDeps` is
+  `{ paths, seed?, clock?, ids?, log?, fetch?, versions?, launcher?, without? }` — no store, blobs,
+  serve or required seed — and `without` names preinstalled plugin ids to skip, so swapping storage
+  is `without: ["sqlite-store", "file-blobs"]` followed by `app.use(new MemoryStorePlugin(store))`
+  and `app.use(new MemoryBlobsPlugin())`. `app.use(plugin)` only registers (and refuses once
+  `start()` ran); `app.start()` installs the registered plugins in order, respecting `requires`
+  (`TrpcPlugin` declares `requires: ["credentials"]`), holding a plugin back while a service named
+  in its `needs` is missing and retrying it after every install, and throwing with the missing
+  service named when the queue runs out. `app.install(plugin)` installs one at once, `app.unuse(id)`
+  rolls it back — every registration goes through `app.record`, so uninstalling is the scope's undo
+  — and `app.installed()` reports the installed ids.
+- **The twenty services are plain fields of `App`, typed through `ServiceMap`.** `store`, `blobs`,
+  `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`,
+  `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and
+  `tasks` are optional fields on `AppCore`, and the exported `App` type is `AppCore & ServiceMap`,
+  so `app.sessions`, `app.credentials` or `app.search` reads as the service without `?`.
+  `ServiceMap` and `ServiceName` do the mapping, `SERVICE_NAMES` (`src/app/services.ts`, exported)
+  lists all twenty and `app.serviceNames` reports the ones installed right now — it is what
+  `host.initialize` returns as `modules`, so a default app reports its thirteen preinstalled
+  services. `app.hasService(name)` is the runtime test; `app.has` answers `assets`, `sessions` and
+  `tasks` from `hasService` and `images` from the config, since `images` only has a value while the
+  config lists image models.
+- **One error table: `HOST_ERROR_CODES` maps a kebab-case code to one of six categories.**
+  `HostError` is `new HostError(code, message, details?)` and derives its `category` from the table;
+  `HostErrorCategory` is `invalid-params` / `not-found` / `unsupported` / `unauthorized` / `busy` /
+  `internal`, and `HostErrorCode` is `keyof typeof HOST_ERROR_CODES`. The boundary codes and the
+  kernel's own failures are entries in the same table (`procedure-missing`, `input-invalid`,
+  `request-failed`, `stream-failed`, `closed`, `input-paused`, `asset-unsupported`); `session-busy`
+  is the busy code (`Sessions.rewind` refuses a session with a working turn or a queued inbox with
+  it), `internal` is the one fallback, and `internalError(cause)` hands back an `AgentError`'s own
+  code with the category the table gives it — `internalError(AgentError("input-paused"))` is `busy`.
+- **The wire is tRPC over one WebSocket, nested by segment.** A route table is a `HostRoutes` object
+  of `hostProcedure.input(zod).output(zod).query / .mutation / .subscription` (long streams use
+  `hostStream`), keyed by its dotted path (`session.history`, `models.text.create`,
+  `config.agents.list`). `createHostApiRouter(routes)` splits each path into segments before handing
+  it to tRPC, so a client calls `client.session.history.query(...)` and subscribes with an observer
+  (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) or `for await`, while the
+  dotted name is still the procedure name on the wire. `hostApiRouter` and its type `HostRouter`
+  (root entry and `./server-client`), `builtinRoutes`, `trpcRoutes` (`host.*` and `plugins.*`, which
+  `hostRoutesOf(app)` always carries beside `app.routes`), `routeNames` and `createHostApiRouter`
+  are exported. Each domain plugin pushes its own table in `install` (`SearchPlugin` →
+  `searchRoutes`, `SettingsPlugin` → `settingsRoutes`, `SessionPlugin` → `sessionRoutes` and
+  `oneShotRoutes`, `DefinitionsPlugin` → `definitionRoutes`, `ModelsPlugin` → `modelsRoutes`,
+  `NoticePlugin` → `noticeRoutes`, `AssetPlugin` → `assetRoutes`, `FormPlugin` → `formRoutes`,
+  `WorkspacePlugin` → `workspaceRoutes`, `AcpPlugin` → `acpRoutes`, `HandoffPlugin` →
+  `handoffRoutes`, `GuardPlugin` → `guardRoutes`, `McpPlugin` → `mcpRoutes`, `UpgradesPlugin` →
+  `upgradesRoutes`), and a route table of your own joins with tRPC's `mergeRouters`.
+- **`connectHost(url, { token })` returns tRPC's own client.** It answers `{ client, socket }`:
+  `client` is `TRPCClient<HostRouter>` built with `wsLink({ client: socket })`, and `socket` is
+  tRPC's `TRPCWebSocketClient` — reconnection and keep-alive are tRPC's, `await socket.close()`
+  closes it, and the token travels in the handshake (`connectionParams: { token }`), never in the
+  query string. Failures are `TRPCClientError` carrying the host's category, code and details on
+  `error.data.hostCategory` / `hostCode` / `hostDetails`. `@ai-zen/agents-sdk/server-client` exports
+  `connectHost`, `ensureHost` (starts the host of a data root and waits for `host.json`),
+  `hostApiRouter`, `HostRouter`, `isProcessAlive`, `readHostFile`, `localToken`, and re-exports
+  `TRPCClientError`, `isTRPCClientError`, `getUntypedClient`, `TRPCClient` and `TRPCWebSocketClient`
+  from the SDK's own `@trpc/client` copy, so a class check holds when two copies are installed.
+- **Every route answers with a named field.** A multi-row read answers `{ <plural>: [...] }` and a
+  single-row read or a mutation answers `{ <singular>: row }`; no bare array and no bare row is
+  left. Changed shapes: `asset.list` → `{ assets }`, `config.agents.list` → `{ definitions }`,
+  `form.list` → `{ forms }`, `form.answer` → `{ form }`, `workspace.list` → `{ workspaces }`,
+  `search.messages` → `{ messages }`, `search.sessions` → `{ sessions }`, `settings.get` /
+  `settings.set` → `{ settings }`, `models.endpoints.list` → `{ endpoints }`, `models.text.list` →
+  `{ models }`, `models.image.list` → `{ imageModels }`, `notice.list` → `{ notices }`,
+  `session.history` → `{ messages }`, `session.list` → `{ sessions }`, `session.continue` /
+  `session.gates` → `{ session }`. The `session.update` / `session.watch` frames keep their own
+  shape (`{ sessionId, update }` / the watch frame), and the two fire-and-forget calls
+  (`notice.clear`, `acp.frame`) answer `{}`.
+- **`SessionView` carries one id field: `id`.** The duplicate `sessionId` is gone from the view and
+  its schema; the `sessionId` on the live frames (`session.update`, `session.watch`) is the frame's
+  own field and stays.
+- **`search.messages` takes `within`.** The option on `Search.messages`
+  (`MessageSearchOptions.within`) and the input field of the route are renamed from `scope`, so the
+  settings layer keeps that word; `MessageSearchScope` keeps its name.
+- **The data root is data generation `v2`.** Every file written sits under `<data root>/v2/`: the
+  SQLite database (`databaseFile`), `settings.json`, `agents/`, `memory/`, `plugins/`,
+  `plugins.json`, blob bytes, `run/` (`host.json`, `token`, `app.lock`, the relay and version-pin
+  files), `logs/` and `cli/`. SQLite's `PRAGMA user_version` records the generation (2) and a
+  database with any other value is refused rather than migrated, and an agent definition carries
+  `"version": 2`. `pathsFor(dataRoot)` (`Paths`) names each of those files.
+- **The built-in tool set is ten tools, and `exec`'s timeout is capped at 10 s.** What
+  `BuiltinToolsPlugin` contributes is `cwd`, `read`, `inspect_file`, `write`, `edit`, `batch_edit`,
+  `exec`, `spawn`, `view_image` and `generate_image`; the ten `exec` already covered are gone (`ls`,
+  `glob`, `find_text`, `exist`, `copy`, `mkdir`, `rename`, `rm`, `download_file`, `sleep`), and
+  `AsyncTasksPlugin` adds `async_exec` / `async_timeout`. `exec` refuses a `timeout` longer than 10
+  s and points at `async_exec`.
+- **MCP runs on the v2 client and carries tasks and elicitation.** `@modelcontextprotocol/client`
+  and `@modelcontextprotocol/core` 2.4.x replace `@modelcontextprotocol/sdk` 1.x, with
+  `@modelcontextprotocol/ext-tasks` for the task extension: `call_mcp_tool` lost its `task`
+  parameter (the server's `execution.taskSupport` decides, and its reply says whether a task came
+  back), a handle is fetched with `get_mcp_task_result` and cancelled with `cancel_mcp_task`, and a
+  terminal state is delivered to the asking session through the task notice port — a handle lives in
+  the process, so after a restart an old task id answers "no such task". `McpElicitation` answers a
+  server's `elicitation/create` as the host's own form (`capabilities.elicitation.form` is declared;
+  the `url` kind is answered `cancel`, and so is a form nobody can answer). `load_mcp` lists the
+  skills a server publishes (`ext/skills`), and reading one is `read_mcp_resource`.
+- **A model is a dialect class plus one row of facts.** `ConfigModel.family`
+  (`ModelDefinition.family`) names one of `MODEL_FAMILIES` — `chat-completions` (the default when
+  empty), `openai-chat`, `deepseek-chat`, `zhipu-chat`, `openai-responses`, `opencode-go-chat`,
+  `opencode-go-responses`, `anthropic-messages` — instead of being guessed from the endpoint;
+  `familyNames()` lists them. `reasoningLevels` on the model row is the menu of levels a model
+  accepts, the reasoning-preset table and `reasoning-presets.json` are gone, and parameters are the
+  kernel's `ChatParams` (`maxOutputTokens`, `reasoningLevel`, `temperature`, `stop`) with the
+  dialect translating a level into whatever its family spells.
+- **The factory catalog lives in code and its rows belong to whoever ships them.** The factory
+  endpoints (OpenAI, Zhipu, DeepSeek, OpenCode Go), 34 text models and 4 image models are documents
+  in `src/factory/`, injected through `AppDeps.seed` and never read from `config.json`. A row on a
+  catalog endpoint is rebuilt from code on every load, a row on any other endpoint belongs to the
+  user, and `models.image.reset` hands an image model back to the factory copy. The factory
+  definitions pin no model, so the default agent resolves to the global `defaultModel`.
 
 ### Added
 
-- **Plugins can register their own translations.** `app.translator.register({ en: { "中文源串": "English" } })` takes a
-  table per language (`Partial<Record<Language, Record<string, string>>>`); the key is the Chinese source string, so
-  Chinese needs no entry. `t` looks up the registered tables first, then the built-in `en` dictionary (when the
-  language is `en`), then the source string itself (warning once when a translation is missing). Register inside
-  `install`: the registration goes through `app.record`, so `uninstall` takes it back (and two plugins registering
-  the same string no longer take each other's entries away).
+- **Settings, as a plugin and a two-layer registry.** `SettingsPlugin` mounts `app.settings`:
+  `<data root>/v2/settings.json` plus `<project>/.ai-zen/settings.json` (JSONC, the project file
+  overriding per cell), served as `settings.get` / `settings.set` with each row carrying its `layer`
+  (`user`, `workspace` or `default`). Eleven core cells ship (`language`, `autoTitle`,
+  `maxToolOutput`, `abortedMessageStrategy`, `abortedToolRoundStrategy`, `defaultAgent`,
+  `defaultModel`, `defaultMigrationModel`, `defaultImageModel`, `namingModel`, `viewMode`), a plugin
+  registers its own with `Settings.register` (`autoRefreshTools`), and `Settings.rowsOf` hands out
+  the rows with their labels.
+- **Credentials.** `Credentials` (`CredentialsPlugin`) mints tokens and stores only their SHA-256
+  digest, returning the plaintext once from `create()`; `list()`, `revoke()` and `CredentialRow`
+  come with it, and a local instance writes one usable token to `<data root>/v2/run/token`
+  (`ensureLocalToken`, `localToken`). Every connection presents a token in the handshake, and a
+  revoked one no longer gets in.
+- **Notices.** `Notices` (`NoticePlugin`) with `notice.list` / `notice.clear` / `notice.delete` and
+  a scope and level per notice, every code kebab-case: `crash-dump`, `guard-blocked`,
+  `handoff-document`, `handoff-failed`, `handoff-cancelled`, `database-archived`,
+  `config-recovered`, `definition-reloaded`.
+- **Forms.** `Forms` (`FormPlugin`) is the host's one question: `form.list` / `form.answer` with a
+  `FormRequest` (`message`, `requestedSchema`, `buttons`) answered as
+  `{ action: "accept" | "decline" | "cancel", content? }`, and `Forms.askAwaitable` hangs one and
+  waits for it. The guard, the handoff flow and MCP elicitation all raise one.
+- **Workspaces.** `Workspaces` (`WorkspacePlugin`) with `workspace.list` / `ensure` / `rename` /
+  `remove` / `files` / `reload`: path completion from the host's file list, assembly of a session's
+  tools and sources (`assemble`, `AssemblyRequest`), and a reload that re-reads config, forgets and
+  rediscovers sources and reassembles live sessions' tools.
+- **Sessions and the one update stream.** `Sessions` / `Session` (`SessionPlugin`) own the session
+  rows and `session.*` (`list`, `create`, `open`, `rename`, `pin`, `setModel`, `rewind`, `continue`,
+  `gates`, `inbox`, `clearInbox`, `push`, `wake`, `close`, `delete`, `cost`, `history`, `watch`,
+  `update`); `Sessions.updatesOf` is the single update stream that `session.update` and the ACP
+  notifications read.
+- **The other services.** `Assets` (`asset.list` / `asset.get` / `asset.upload`, an 8192-pixel size
+  floor read from the file header, `file_id` reused per `<assetId>@<endpointId>`, and a section that
+  already carries its bytes sent as-is); `Search` (`search.messages` / `search.sessions` over SQLite
+  FTS); `Definitions` (`config.agents.*`, `reloadDefinition`); `Models` (`models.endpoints.*`,
+  `models.text.*`, `models.image.*`, `resolveModel`); `Handoff` (`handoff.start` / `status` /
+  `cancel`, the document, the swap and the archive); `Guard` (`DEFAULT_GUARD_LINE` 800 000 tokens
+  beside `DEFAULT_HANDOFF_LINE` 400 000, read from the definition and the session row at every
+  check).
+- **User plugins.** `<data root>/v2/plugins/<id>/` is discovered and loaded in `App.start()`
+  (`Plugins`, `src/plugin/`), with enable state in `plugins.json` and the procedures `plugins.list`,
+  `plugins.setEnabled` and `plugins.reload`; an install that throws rolls its registrations back,
+  and a factory plugin cannot be disabled.
+- **The plugin set the app does not preinstall.** `BuiltinToolsPlugin`, `AsyncTasksPlugin`
+  (`async_exec`, `async_timeout`, results delivered back as messages), `UserToolsPlugin`,
+  `SkillsPlugin`, `McpPlugin` (`config.mcp.list` / `update` / `delete`, `call_mcp_tool`, `load_mcp`,
+  `read_mcp_resource`, `McpTaskBridge`), `PeerSessionsPlugin` (`create_session`, `post_message`,
+  `read_session_status`, `wake_session`), `HandoffPlugin`, `GuardPlugin`, `ScanGuardPlugin` (refuses
+  a command that scans the whole disk or recurses without excluding `node_modules`;
+  `ALLOW_NODE_MODULES` is the escape hatch), `UnknownToolHintPlugin` (the `unknownTool` pipeline and
+  the `mcp__<server>__<method>` aliases), `CrashPlugin` (a dump of the messages under
+  `<data root>/v2/logs/crash/` plus one notice), `AutoRefreshPlugin` (the `autoRefreshTools` cell:
+  `inner-loop-start`, `outer-loop-start` or `off`), `AcpPlugin`, `TrpcPlugin`, and `UpgradesPlugin`
+  (`host.upgrade`, the version pin in `<data root>/v2/run/next-version.json`).
+- **ACP.** `AcpPlugin` / `AcpServe` serve ACP over stdio (`acp.attach` / `acp.frame`), several
+  connections at a time: `configOptions` for model and reasoning effort, `systemPrompt` on a new
+  session and on resume, `replayFrom` on resume, `session/delete` and `session/set_title`,
+  `tool_call_update`, image content in and out, forms as `elicitation/create`, the `notice` and
+  `session_info_update` frames, `usage_update` once per turn, and `subagent_update` for the
+  session's child sessions.
+- **Relay dialling and host ensuring.** `TrpcPlugin` takes `{ host, port, relay, requestShutdown }`,
+  and a relay is a `RelayDial`: the host dials out and registers, so a client reaches it at one
+  `wss://` address. `ensureHost(paths, options)` starts a host for a data root and reports its
+  launch stages (`resolving`, `downloading`, `installing`, `starting`, `connected`).
 
 ### Changed
 
-- **`app.serviceNames` and `host.initialize.modules` name `credentials` and `search`.** Both are service names of
-  their plugins now, so an app with those plugins installed reports them alongside `handoff`, `guard`, `mcp`,
-  `upgrades`, `acp`, `trpc` and `tasks`.
-- **All SDK text goes through the translator.** User-visible text — log lines, notices, errors thrown to callers,
-  setting labels, ACP client text — is now a Chinese source string passed through `t(...)` (logs written in plain
-  English, and the handful of English errors, are converted rather than kept bilingual); `app/translator/en.ts`
-  carries the English for every source string the SDK writes, and a plugin-local translator forced to `en` (the
-  `Plugins.english()` path) is gone. Model-facing text — tool descriptions, what a tool hands back to the model,
-  prompt templates, `scan-guard` verdicts, the endpoint and model descriptions in `factory/` — stays English: it is
-  model input, not interface.
-- **Setting labels come out translated.** `Settings.register` keeps a Chinese source `label`; `Settings.rowsIn`
-  translates it for the layer's language (`Settings` takes a `translatorAt(where)`, `SettingsPlugin` passes
-  `app.translator.at`), so `settings.get` and `settings.set` hand the client a label in the current language and no
-  client has to guess.
-- **`JSONC` parse errors are translatable source strings.** `JsoncError` carries `source` (and optional `params`)
-  instead of a ready-made English `message`, so the settings layer translates both the wrapper sentence and the
-  reason inside it.
-- **One source per zod schema.** `settingRowSchema` now lives in `plugins/settings/Settings.ts`
-  (`SettingRowWithLayer = z.infer<…>`), `pluginRowSchema` / `pluginsResultSchema` in `plugin/Plugins.ts`
-  (`PluginRow` / `PluginsListing = z.infer<…>`), and `plugins/models/records.ts` carries
-  `endpointRowSchema` / `modelRowSchema` / `imageModelRowSchema` (`z.looseObject`, pinning `id` only) —
-  `routes/settings.ts`, `routes/plugins.ts` and `routes/models.ts` import them instead of copying the shapes.
-  Routes without an input use `.input(z.void())` throughout (the last `z.object({})` ones — `session.watch` — are
-  done), so a stream with no input is subscribed with `undefined`.
-- **Narrower constructor dependencies.** `TrpcServe` takes `TrpcServeDeps`, `AcpServe` takes `AcpServeDeps` and
-  `Images` takes `ImageDeps` (all `Pick<App, …>`) instead of the whole `App`; `AcpServices` carries the injected
-  `log`. `Workspaces`, `Credentials` and `resolveModel` mint their ids with `app.ids.next()` rather than
-  `randomUUID()` (`CredentialsDeps` and `ModelDeps` gained `ids`; `packages/host/src/acp/pipe.ts`'s connection id is
-  not an app id and stays as it is).
+- **All SDK text goes through the translator.** Log lines, notices, errors thrown to callers,
+  setting labels and ACP text are Chinese source strings passed through `t()`, with the English for
+  every source string in `src/app/translator/en.ts`; model-facing text — tool descriptions, what a
+  tool returns to the model, prompt templates, `scan-guard` verdicts, the factory endpoint and model
+  descriptions — stays English.
+- **A plugin can register its own translations.**
+  `app.translator.register({ en: { "中文源串": "English" } })` takes a table per language and keys it by
+  the Chinese source string; `t` consults the registered tables first, then the built-in `en`
+  dictionary, then the source string itself. It goes through `app.record`, so uninstalling the
+  plugin takes its entries back.
+- **Setting labels come out translated.** `Settings.register` keeps a Chinese source string as the
+  label; `Settings.rowsOf` translates it for the layer's language (`Settings` takes a
+  `translatorAt(where)`), so `settings.get` / `settings.set` hand the client the label in the
+  current language.
+- **JSONC parse errors are translatable.** `JsoncError` carries `source` (and optional `params`)
+  instead of a ready-made English sentence, so the settings layer translates both the wrapper and
+  the reason inside.
+- **One zod schema per shape.** `settingRowSchema` lives in `plugins/settings/Settings.ts`,
+  `pluginRowSchema` / `pluginsResultSchema` in `plugin/Plugins.ts`, `endpointRowSchema` /
+  `modelRowSchema` / `imageModelRowSchema` in `plugins/models/records.ts`; the route tables import
+  them instead of copying the shapes. Routes without an input take `.input(z.void())` throughout, so
+  a stream with no input (`session.watch`) is subscribed with `undefined`.
+- **Schemas hold up in strict mode.** The Responses family sends `strict: true` on every tool, so
+  every built-in tool schema carries `additionalProperties: false` at every object level and lists
+  every declared property in `required` (optional parameters are "required but nullable" and the
+  implementations treat `null` as absent); `call_mcp_tool.arguments` is a JSON string, since strict
+  mode cannot declare an object with arbitrary keys, and `tools[].function.strict` is part of the
+  kernel's `FunctionDefine`.
+- **Tools and models reach a live session without rewriting its prefix.** A session keeps the
+  declarations it sent (`agent.sentTools`, `ToolDeclaration`) and a refresh replaces `agent.tools`,
+  announcing the difference as one hidden `user` message; a write to a model or endpoint takes
+  effect at once (the config reloads, `Sessions.refreshModels()` re-resolves live sessions in
+  place), and the system prompt and the user-level memory are written into the history when the
+  session is created.
+- **Every agent carries a provider session id.** `providerSessionId` is minted per agent and sent in
+  the header an endpoint declares (`ConfigEndpoint.providerSessionHeader`), so a provider can route
+  and cache on one conversation; it stays the same across restarts, and switching models keeps it.
+- **`Log` has three levels and the services take narrow shapes.** `Log` is `{ info, warn, error }`
+  and comes through `AppDeps` (`stderrLog` writes to stderr); `TrpcServe` and `AcpServe` take
+  `TrpcServeDeps` / `AcpServeDeps` (`Pick<App, …>`) instead of the whole `App`, and ids are minted
+  with `app.ids.next()`.
+- **Timestamps are named `*At` and files are named `where`.** `SwapInput.swappedAt` and the
+  mention-file cache entry's `scannedAt` replace the shorter names, and `Settings` names its file
+  `where` (`SettingsWhere`, `SettingsScope.where`); on the wire and in rows these are epoch
+  milliseconds, and metadata written to files stays ISO strings.
 
 ### Fixed
 
-- **A session's update stream survives a definition reload.** `Sessions.restart` swaps the live `Session` for a new
-  one; `Sessions.updatesOf` — and with it `session.update` and ACP session updates — now follows the session into the
-  new `Session` instead of ending at the swap: it emits an `_session` frame carrying the new view (`alive: true`) and
-  keeps streaming. The stream ends with the same closing `_session` frame as before (`alive: false`, or `session:
-  null` once the row is gone) only when nothing takes over: `session.close`, `session.delete`, or a restart whose
-  wake fails.
-
-## [2.0.0-alpha.14] - 2026-12-21
-
-### Breaking
-
-- **The `@ai-zen/agents-sdk/host` subpath export is gone.** `pathsFor`, `resolveDataRoot`, `Paths`, the version-pin
-  functions and `SDK_VERSION` / `Versions` are exported from the main entry; `hostVersion` / `hostVersions` moved to
-  `@ai-zen/agents-host`.
-- **`app.install(plugin)` is `app.use(plugin)` now** (the plugin's own `install(app)` method is unchanged).
-- **`streamOf` and `Sessions.watch()` are removed.** `HostStream` / `HostStreamEnd` live in `server-client`;
-  the ACP plugin reads `Sessions.updatesOf()` directly.
-
-### Changed
-
-- `src/host/` is gone: `paths.ts` → `app/paths.ts`, `versionPin.ts` → `plugins/upgrades/versionPin.ts`, the isolation
-  test → `server-client/isolation.test.ts`.
-- User-visible messages are written in a plain, professional tone (Chinese and English alike).
-
-## [2.0.0-alpha.13] - 2026-12-21
-
-### Breaking
-
-- **The procedure tables are gone.** `procedure()`, the per-domain `procedures.ts`, `mergeProcedures`,
-  `builtinProcedures`, `builtinHandlers`, `HandlersOf`, `ProcedureTable`, and the `procedures` / `handlers` options of
-  `listen()` are removed.
-- **Routes are tRPC route definitions now.** Each domain / plugin has a route table under
-  `src/plugins/trpc/routes/*.ts`: `hostProcedure.input(zod).output(zod).query / .mutation / .subscription`.
-  The exported tables are named `*Routes` (`sessionRoutes`, `handoffRoutes`, …). `*Controller`, `Controller`,
-  `ControllerEntry`, `query` / `mutation` / `subscription`, `Controllers`, `builtinControllers`,
-  `builtinControllerNames`, `HostApiRouterOptions` are removed. Plugins register their table with
-  `app.routes.push(...)` (`app.controllers` is gone); a duplicate route name follows tRPC's merge (later one wins)
-  instead of throwing.
-- **ACP moved to `src/plugins/acp/`.** `AcpExit` → `AcpServe`, `acpExit()` → `acpServe()`. The
-  `@ai-zen/agents-sdk/acp` subpath export is removed; `acpServe` / `AcpServe` are exported from the main entry.
-
-### Added
-
-- `hostProcedure`, `hostStream`, `HostRoutes`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`.
-- `Models` service (`app.models`); `settingsViewOf` / `settingsRowsOf` / `writeSetting`;
-  `createDefinition` / `updateDefinition` / `removeDefinition` / `resetDefinition`.
-- **`exec`: `timeout` is capped at 10 s** (`MAX_EXEC_TIMEOUT_MS`); longer requests fail and point at `async_exec`.
-
-### Changed
-
-- **Logic that sat in route handlers moved into the services**: `Sessions.setPinned` / `inboxOf` / `clearInbox` /
-  `setGates` / `continueRun` / `open` / `retitle` / `watchAll` / `wireRowOf`, `modules/settings/writes.ts`,
-  `modules/definition/writes.ts`, `Models`, `Mcp.listServers` / `saveServer` / `removeServer`, `mentionFileList`,
-  `Guard.of(app)` / `Upgrades.of(app)`. Route handlers only read input, call a service and return the result.
-- `listen()` takes `{ app, host, port, discoveryFile, version, dataRoot }` only.
-- User-visible messages cleaned up: no bare `this/that + classifier` wording.
-
-### Removed
-
-- Explanatory comments; only short notes on real pitfalls remain.
-- Zero-reference exports, unused imports / parameters and five dead scripts.
-
-## [2.0.0-alpha.12] - 2026-12-20
-
-### Breaking
-
-- **The package is rebuilt for the second data generation.** Every file it writes sits under
-  `<data root>/v2/` (the SQLite database, `settings.json`, `agents/`, `skills/`, `memory/memory.md`,
-  `plugins/`, `plugins.json`, asset bytes, `run/*`, `logs/`). SQLite's `PRAGMA user_version` records
-  the generation (2): a database with any other value is refused — not archived, not rebuilt — and
-  the schema version lives in the database's `meta` table. An agent definition carries `"version": 2`
-  and a data-root one without it, or with another value, is refused. Nothing at the top of the data
-  root is read, migrated or renamed. The two session tables are `session_messages` /
-  `session_inbox` (were `messages` / `inbox`).
-- **Procedures regrouped: `config.*` is gone, `models.*` and `settings.*` are in.** Endpoints, text
-  models and image models are three store groups exposed as `models.endpoints.*`, `models.text.*`
-  and `models.image.*` (fourteen procedures: list, create, update, delete, and `reset` for both model
-  kinds). Preferences are `settings.get` / `settings.set`. `config.json` is neither read nor
-  migrated nor touched: factory rows live in code (`src/factory/`, injected through `AppDeps.seed`)
-  and cannot be deleted, user rows live in the store, and list reads merge the two by id.
-- **`App` is composed from injected services, and there is no model fallback.** `AppDeps` takes
-  `store`, `blobs`, `paths`, `seed`, `settings`, `clock`, `ids`, `log`, `fetch`, `serve`, `versions`
-  and `launcher`; `AppDeps.model` / `App.model` are removed, so the three-level model resolution is
-  the only way to a model. Reads of `process.env`, `Date.now()`, `process.stderr` and `fetch` in the
-  SDK go through those cells.
-- **Plugins own each capability, and the app installs none.** The source tree is split into
-  `src/modules/<domain>/` (asset, config, credential, definition, form, models, notice, search,
-  session, settings, translator, workspace) and `src/plugins/<plugin>/` (builtin-tools, skills, mcp,
-  handoff, guard, async-tasks, user-tools, peer-sessions, auto-refresh, crash, scan-guard, trpc,
-  upgrades, unknown-tool-hint); the host decides which plugins to install. Permissions have three
-  dimensions (`tools` / `skills` / `mcps`): the `subagents` dimension and the `_subagent` variants
-  are gone.
-- **Sub-agent-as-tool is removed; delegation runs through peer sessions.** `plugins/subagents`,
-  `CallSkillSubAgentTool`, the `sub-agents/` directory and the factory sub-agent definitions are
-  gone. A session opened by another one (the `child` shape) keeps all four peer-session tools:
-  child sessions may open sessions as well — there is no depth limit any more (it used to be one
-  level) — and an answer still goes to the direct parent (`lineage`). The tool descriptions no
-  longer say "one level".
-- **The built-in tool set is twelve tools.** Ten that `exec` covers were removed (`ls`, `glob`,
-  `find_text`, `exist`, `copy`, `mkdir`, `rename`, `rm`, `download_file`, `sleep`). What remains:
-  `cwd`, `read`, `inspect_file`, `write`, `edit`, `batch_edit`, `exec`, `spawn`, `view_image`,
-  `generate_image`, `async_exec`, `async_timeout`. Skills, MCP and peer sessions contribute their
-  tools from their own plugins.
-
-### Added
-
-- **Settings domain: two layers, a registry, eleven core cells.** `<data root>/v2/settings.json` and
-  `<project>/.ai-zen/settings.json` (JSONC; the project file overrides the data root per cell). A
-  cell is registered with key, type, allowed values, default and a label; `settings.get` returns each
-  row with its `layer` and `settings.set` writes one cell to one layer. Core cells:
-  `language`, `autoTitle`, `maxToolOutput`, `abortedMessageStrategy`, `abortedToolRoundStrategy`,
-  `defaultAgent`, `defaultModel`, `defaultMigrationModel`, `defaultImageModel`, `namingModel`,
-  `viewMode`. `viewMode` is new — the terminal client's display mode, `detailed` / `brief`, default
-  `detailed`. Unknown keys are named once, a broken file falls back to defaults untouched, and
-  plugins can register cells of their own (`autoRefreshTools`).
-- **Credential domain.** `app.credentials` mints tokens and stores only their SHA-256 digests; the
-  plaintext is returned once from `create()`. A local instance writes `<data root>/v2/run/token`.
-- **User plugins.** `<data root>/v2/plugins/<id>/` is discovered and loaded in `App.start()`, with
-  enable state in `plugins.json` and the two procedures `plugins.list` / `plugins.setEnabled`. An
-  install that throws rolls back the registrations it made; factory plugins cannot be disabled.
-- **Crash module.** On `agent.failed` the messages as they stand are written under
-  `<data root>/v2/logs/crash/` and one permanent notice per session says where.
-- **Scan guard.** An `exec` / `async_exec` / `spawn` command that scans the whole disk, or recurses
-  without excluding `node_modules`, is refused with a reason that tells the model what to change;
-  the `ALLOW_NODE_MODULES` literal in the command is the escape hatch.
-- **Auto-refresh plugin.** The `autoRefreshTools` cell chooses when freshly discovered tools, skills
-  and MCP servers become visible: `inner-loop-start` (default: re-read before every request),
-  `outer-loop-start` (when the agent is woken next) or `off` (only via `workspace.reload`).
-- **Unknown-tool pipeline and `mcp__<server>__<method>` aliases.** The SDK exposes an `unknownTool`
-  pipeline (`app.pipeline("unknownTool")`); the hint plugin answers a model call to a tool that is
-  not on the list, and resolves
-  `mcp__<server>__<method>` calls against the configured MCP servers (longest-prefix match, same
-  two-dimension permission check as `call_mcp_tool`). `call_mcp_tool`'s description says so too.
-- **ACP additions.** `configOptions` for model and reasoning effort; `session/new` and
-  `session/resume` accept `systemPrompt`; `session/delete`, `session/set_title`, `tool_call_update`,
-  and `replayFrom` on resume; image blocks in and out; forms surface as `elicitation/create` and a
-  connection without form capability answers cancel. `_notice` / `_session` were renamed `notice` /
-  `session_info_update`, and `session_info_update` is new. The host reports `usage_update` once per
-  turn (used = last request's `prompt_tokens`, size = the model's `contextWindow`) and
-  `subagent_update` when this session's child sessions appear, change or are deleted. ACP is an
-  exit plugin (`app.acp` accepts several connections).
-
-### Changed
-
-- **The factory model catalog is re-read from both `/models` responses (2026-12-18).** OpenCode Go
-  went from 36 entries to 37 and the catalog keeps 21 of them: `glm-5.4`, `minimax-m4` and
-  `deepseek-v4.1-flash-fast` are new and in; `kimi-k2.7-code` is gone upstream and is out;
-  `step-5-preview` shipped as `step-5` (same vendor, same 1M/65536 window, so the id follows);
-  `deepseek-v4.1-flash` is the December 14 revision (name `DeepSeek V4.1 Flash 1214`);
-  `minimax-m3.1-flash`'s output limit is 524288 (was 512000); `longcat-2.5` declares `vision`;
-  `kimi-k3` and `minimax-m3.1-flash` now carry the effort levels upstream advertises for them.
-  DeepSeek's own endpoint lists two models: `deepseek-v4-pro` (text-only, `low`/`high`/`max`) joins
-  `deepseek-flash`, taking the factory to 30 text models. Every added or changed row was checked the
-  way `factory/opencode-go.ts` demands — the real SDK, real builtin tool declarations and a live
-  endpoint: one tool call out, its result fed back, a text answer to close (the three new rows, the
-  renamed one, `deepseek-v4-pro`, `deepseek-v4.1-flash`, and the two rows that gained levels).
-- **OpenAI and Zhipu rows brought up to models.dev (2026-12-18) — without a live round trip.**
-  Neither endpoint's own `/models` can be reached from this machine (OpenAI answers 403
-  `unsupported_country_region_territory`, Zhipu wants an `Authorization` header and no key is
-  configured here), so these rows come from models.dev and carry no probe: `gpt-6.3-astra`
-  (12-11, flagship, audio input), `gpt-6.2-sol` and `gpt-6.1-terra` join the OpenAI list, and
-  `glm-5.4` (11-23) joins Zhipu's; `gpt-6.3-astra` and `glm-5.4` become their endpoint's `primary`.
-  The three older OpenAI rows lose `off`/`minimal` and gain `xhigh`/`max` — models.dev's
-  `reasoning_options` for them today is `low/medium/high/xhigh/max` (plus `none`, written `off`,
-  for `gpt-6-luna` and `gpt-6.1-terra`). 30 text models in the factory, now 34.
-  The factory's image models grow from three to four: `gpt-image-2` on the OpenAI endpoint. Its
-  `defaultSize` is `1024x1024` and no `defaultQuality` is written — models.dev carries neither, and
-  neither was checked against the live endpoint, which this machine cannot reach.
-- **One waiting slot per form, one de-dup for the handoff question.** `Forms.waiting` is a single
-  resolver per form again: only a newly created form (`created: true`) registers one, and a caller
-  that arrives on a form somebody else asked for (`created: false`) gets `undefined` instead of that
-  other form's answer. With one waiter per form the handoff side needs one de-dup cell instead of
-  two — `asking` now holds the whole trip (ask, wait for the answer, act on it) and `running` is
-  gone, so two soft-line hits still hang one form and start one handoff. Answering "no handoff" no
-  longer rewrites `autoHandoff: false` on the session row: the question is only asked while that
-  switch is already off.
-- **A handoff trip that fails is reported once.** Two soft-line hits in a row share one trip (they get
-  the same promise back), and each hit used to attach its own `catch`, so a single failure pushed two
-  identical `handoff_failed` notices. The notice is now attached to the trip itself (`reportOnce` in
-  `plugins/handoff/Auto.ts`), keyed on that promise: one trip, one notice.
-- **A child session's answer comes back to the session that created it — restored, 2026-12-15.** The
-  old host did this (`reference/agents/packages/sdk/src/runtime/AgentRuntime.ts:453`, hung on the
-  same `idle` fact at `:290`) and `dev-docs/prd/00-frame.md` rule 1 counts code that really ran as
-  a source of requirements, so it is back: on `idle`, the host posts that turn's answer (the text as
-  it was written, untruncated) to the session that created this one — once per answer, keyed on the
-  answer's own message id and never on its text — and logs one `warn` line when that creator is
-  gone. Four cases report nothing: the session row is gone, the session was not opened by another
-  session (`lineage === null`, its reader is the human), the turn produced no text answer, or that
-  answer was already reported. The four peer-session tools now say two cases instead of one: a
-  session I created answers me on its own — `post_message` returns `{ accepted: true, owned: true }`
-  and every answer it gives is delivered to me as a message from it, nothing to poll and nothing it
-  has to remember; a session I did not create answers the session that created it, not me
-  (`owned: false`) — nothing comes back on my side, `read_session_status` is how I see what it
-  said, and a reply has to be asked for in the message itself. Delivery still promises nothing
-  about the future: whether or when that session acts on a message is not promised, and that the
-  answer comes back is a fact about the mechanism, not a promise that it answers. Nothing on the
-  host's procedure surface changes: `owned` lives only in a model-facing tool result.
-- **Changing a model or endpoint takes effect at once.** `writeCatalog` reloads the in-memory
-  configuration after writing (`app.config.reload()`) and refreshes live sessions
-  (`Sessions.refreshModels()`): the same session keeps running with a newly resolved model object
-  for the same model id (key, base URL, headers, default params; `agent.params` comes along) with no
-  rebuild — queue, history and gates stay untouched. `workspace.reload` calls it after re-reading
-  the config, before reassembling tools. Before, the config was only read at start and on explicit
-  reload, so a new key took effect on the next wake while already-awake sessions kept the old one.
-- **A live session's tools are replaced in place, and the sent list stays frozen.** A session keeps
-  the tool declarations it sent (`agent.sentTools`, `ToolDeclaration`); a refresh replaces what can
-  be dispatched (`agent.tools`) and records the difference, which the model sees as an appended
-  hidden `user` message (`sessionTools` table) — so a tool change no longer rewrites the request
-  prefix. `workspace.reload` forgets and re-discovers each source for that directory, reports the
-  projects it did not refresh, and reassembles live sessions' tools.
-- **Session history is written once, at creation.** The system prompt rows and the user-level memory
-  (`<data root>/v2/memory/memory.md`, one hidden system message) are persisted when the session is
-  created and read back from the store afterwards: editing a definition affects only new sessions,
-  and a handoff keeps the header (`keep`) while the old rows stay in the old session. Whether the
-  history owes a round is asked of the kernel's `keepsAbortedAnswer`.
-- **`session.push` takes `source` as a free label** (it was `session` | `background`).
-- **The SDK test suite runs in about half the time.** Two vitest workers, a 5 ms poll in the test
-  bed, and ACP tests waiting for `serve()` to settle instead of fixed sleeps took the suite from
-  ~37 s to ~19 s (72 files, 533 tests).
-
-### Removed
-
-- **The `./send` and `./relay` subpaths.** Both existed for the host CLI alone: `./send` held the
-  second half of `agents-host send`, `./relay` held the two modules behind `serve --relay`. Neither
-  had a caller inside the SDK, a test of its own, or a consumer in the `cli` repo, so both moved
-  into `packages/host/src/send/` and `packages/host/src/relay/` — and `@ai-zen/agents-relay` moved
-  with them (out of this package's `dependencies`, into the host's `devDependencies`, which is where
-  a bundled package keeps everything). Nothing on the wire changes: the five frozen tables are
-  byte-for-byte the same, and the two procedures `send` calls (`session.list` and `session.push`)
-  were not touched.
-- **`createHostLifecycle` from `@ai-zen/agents-sdk/host`.** A one-line alias for
-  `new HostLifecycle(deps)` with a single caller — `serve` in `packages/host/src/cli.ts`, which now
-  constructs the class itself. `HostLifecycle` and `lifecycleHandlers` stay.
-- **`Forms.ask()`** — the non-awaitable "hang a form, wait for nobody" entry. Both places that ask
-  for a form (the handoff question and MCP elicitation) wait for an answer, so nothing ever called
-  it; `Forms.askAwaitable` is now the only way to hang a form, and that is what the class documents.
-- **The sub-agent tool in the SDK**, the old `config.*` procedures and `config.json`, and ten
-  built-in tools — see Breaking above.
-
-## [2.0.0-alpha.11] - 2026-12-09
-
-### Added
-
-- **`wake_session`: a fourth peer-session tool.** None of the other three could start an agent, so
-  after a host restart every stored session reported `alive: false` and `post_message` could only
-  answer `dead` — work that was finished stayed finished. `wake_session({ sessionId, message? })`
-  reads the session row, prepares the same materials as the host's `agent.wake` procedure and calls
-  `runtime.wake()`. Waking a session that is already running does not restart it; the message that
-  came with the call goes through the same delivery path as `post`, and an agent that came up
-  without accepting that message is reported as `delivered: false`. A session that is not there is
-  `found: false`.
-
-### Changed
-
-- **`read_session_status` reads the store when a session is not in memory.** `AgentRuntime.status()`
-  only looked at the registry of live agents, and a host that has just restarted has an empty
-  registry — so a session whose row and messages were both in the store came back as "no such
-  session", and the `alive: false` value (`the session is there, nothing is picking its messages
-  up`) had never been produced by anything. `RuntimePorts.nameOf` became `stored(sessionId)`, which
-  answers three things at once: the name, an excerpt of the last message, and whether the row
-  exists. `status()` falls back to that port: present → `found: true` with `alive: false` and
-  `status: null` (no agent means no busy/idle reading, and `idle` is not a stand-in for it), absent
-  → `found: false`. `post` and `labelOf` read the same port.
-- **`read_mcp_resource` and `call_mcp_tool` finish in one place.** Both tools repeated the same
-  ending, so the result of one call is assembled once instead of twice.
-- **The `spawn` tool drops its 500 ms fallback timer.** The tool already answers by its result; the
-  timer only added a delay that could outlive the call.
-
-### Removed
-
-- **Two blocks written for situations that no longer exist**: releasing factory skills, and
-  migrating a configuration written by an older release.
-- **Members nothing called, one layer of pure forwarding, and one block duplicated twice**
-  (`ConfigManager`, `testing.ts`).
-
-## [2.0.0-alpha.10] - 2026-12-04
-
-### Changed
-
-- **An attachment section that already carries its bytes is sent as-is.** The transport step used to
-  read every referenced asset back out of the asset store and re-encode it on every single request;
-  now a section whose `image_url.url` (or `file_data`) is already filled, on an endpoint that does
-  not want a `file_id`, and for a model that accepts images, goes out untouched. Two consequences:
-  what is sent no longer depends on the asset row still existing (the bytes are in the message), and
-  a request no longer re-reads and re-encodes every image in the history. Rebuilding is now what the
-  PRD calls it — a fallback for a shape mismatch (Files API, a non-vision model, an empty url).
-- **`file_id` is reused per endpoint.** The vendor file id is the product of one send, so uploading
-  the same bytes to the same endpoint again only buys a new id — and a new id breaks the prefix that
-  prompt caching depends on. Ids are now remembered per `<assetId>@<endpointId>` and reused; a new
-  endpoint still uploads.
-- **`too_many_peers` is gone.** It was a structured rejection nothing ever produced, and it told the
-  model that a concurrency limit exists when there is none.
-
-## [2.0.0-alpha.9] - 2026-12-04
-
-### Added
-
-- **`SILENT_LOG` is exported.** Consumers that take an optional `LogSink` used to have to write
-  their own no-op sink for the default; the one this package already uses internally is now public,
-  so there is still exactly one definition of "do not log".
-
-### Changed
-
-- **A peer session answers the session that created it, not whoever posted.** Every reply a child
-  session gives is delivered to its creator as a message from it — one message per answer, on their
-  own, with nothing for the child to remember and nothing for the creator to poll. `post_message`
-  keeps its freedom, but it no longer implies an answer: posting to a session you did not create
-  means its replies go to *its* creator, so a reply has to be asked for in the message itself. The
-  creator is also told when a child is gone (`session-gone`), so it never waits for an answer that
-  cannot arrive. `post_message`'s result gained `owned` (whether the target is a session the caller
-  created), which is the one fact that decides whether an answer comes back.
-
-## [2.0.0-alpha.8] - 2026-12-04
-
-## [2.0.0-alpha.7] - 2026-12-04
-
-### Breaking
-
-- **A model is now an instance of a dialect class plus one row of facts, not a class per model.**
-  `ModelDefinition.family` is required (`openai-chat`, `openai-responses`, `deepseek-chat`,
-  `zhipu-chat`, `opencode-go-chat`, `opencode-go-responses`); a missing or unknown family is a
-  `config_invalid` error rather than a guess from the endpoint.
-- **`ModelDefinition.defaultParams` and `AgentDefinition.modelParams` are `ChatParams`.** Provider
-  keys (`thinking`, `reasoning_effort`, `provider_options`) are no longer written into config: the
-  dialect translates a level into whatever that family spells.
-- **`reasoningPresets` retired** — `reasoning-presets.json`, `PresetService` and the level-to-patch
-  table are gone. A model declares the levels it accepts in `reasoningLevels`; the menu is that list.
-- **`createModel` returns `{ model, params, client }`** (`client` is the bare client for auxiliary,
-  non-streaming requests such as session naming).
-
-### Changed
-
-- **Image models are factory entries the user can take over (`ImageModelDefinition.custom`).**
-  `syncManagedConfig` used to treat `imageModels` exactly like text models: every row on a catalog
-  endpoint was replaced by the factory copy on each load. Image models carry no code-only facts —
-  no family, no window, no level list; the name, endpoint, default size and quality are all things a
-  user can type. So ownership moves onto the row itself, not onto the endpoint: a row the user has
-  touched (`custom: true`) is never replaced again, and until then the factory copy keeps coming
-  from code, so a release can still fix a default size or add a new image model for existing users.
-- **Factory agent definitions no longer pin a model.** `DEFAULT_AGENT_DEFINITION.modelId` is gone and
-  `ensureDefaultAgent()` no longer backfills it, so the default agent resolves to
-  `AppConfig.defaultModel` — the third level of the resolution chain. Definitions that already carry
-  a `modelId` keep it: that is what the user actually runs, not something we should rewrite.
-- **`opencode-go`'s primary model is `deepseek-v4.1-flash`** (it was `qwen4-max`). Picking that
-  provider in first-run onboarding lands on DeepSeek.
-
-### Added
-
-- **`PeerSessionActivity` gained `queued`.** `read_session_status` used to answer only "working" or
-  "idle" from `agent.state`; with core's third state it can now say "messages are stacked up over
-  there and nobody is taking them" — a different situation for the calling model, because nobody on
-  its side can resume that session and waiting is pointless.
-- **Three families.** `MessagesModel` joins the two: same gateway also serves `/messages`
-  (probed: claude / deepseek / glm / gpt all 200), and on that face thinking comes back as a content
-  block whose `signature` must be echoed verbatim — 1124–1284 bytes for claude. `opencode-go:claude-haiku-5-5`
-  now uses it (`anthropic-messages`).
-- **Two families.** `ChatCompletionsModel` (285 of 326 providers speak this shape) and
-  `ResponsesModel`. The second one exists because chat-completions tool messages only accept text
-  parts, while `function_call_output` accepts images and files — so a tool result that carries an
-  image is legal there and would have been a rejected request on the other face.
-- **Media in tool results is projected per face.** The chat face moves it into the following user
-  message tagged with the call id; the Responses face inlines `input_image`.
-- **OpenAI models go through the Responses face** (`openai-responses`, and `opencode-go-responses`
-  for the two Luna models on the gateway, which exposes `/responses` too).
-- **A model row is owned by code if its endpoint is in the built-in catalog.** `custom: true` is
-  gone: ownership is `isCatalogEndpoint(endpointId)`, not a flag a user can set. Catalog models
-  (name, wire name, family, window, limits, modalities, levels) are rebuilt from code on every
-  start; rows on endpoints the catalog does not know (self-hosted gateways) are the user's and are
-  kept. Adding or editing a catalog model is a release, not a config action.
-- **Old configs are upgraded once**: a model that matches a factory model by id adopts the factory
-  family (and levels) during normalization, and its parameters are migrated (`reasoning_effort` →
-  `reasoningLevel`, `thinking: { type: "enabled" }` → `high` — DeepSeek documents thinking as
-  on-by-default at `high`, so that is the same request). User-created models are left alone and fail
-  loudly.
-
-## [2.0.0-alpha.6] - 2026-11-30
-
-### Added
-
-- **`SDK_VERSION`** — the package version as a constant, exported from the package root, for the same
-  reason `CORE_VERSION` exists: this package is inlined into client bundles and has no
-  `package.json` to read at runtime. A test in `@ai-zen/agents-host` asserts it matches the real one.
-
-## [2.0.0-alpha.5] - 2026-11-30
-
-> Follows the kernel's event rename: the runtime forwards kernel events under their own names, so the
-> forwarding table and every `event.type === …` check moved with it.
-
-### Changed
-
-- **The forwarded event list is the kernel's** — this package relays `start`, `stop`, `kill`,
-  `abort`, `idle`, `working`, the four `inbox-*` switches, `outer-loop-*`, `inner-loop-*`, `tool-*`,
-  `unknown-tool`, `sub-agent-*`, `inbox-*`, `message-*`, `delta`, `request-ready`, `request-open`,
-  `response-finished`, `denied`, `failed` and `observer-failed` under those names.
-- **The queue switches are `pauseInboxOutput` / `resumeInboxOutput` / `isInboxOutputPaused`** — the
-  handoff and guard plugins call the renamed methods.
-
-## [2.0.0-alpha.4] - 2026-11-30
-
-> One gap closed: a factory endpoint missing from `config.json` is now added back at startup. The
-> model list was always managed as a whole, so a factory release that brought new models could leave
-> them pointing at an endpoint that was never in the file — visible in every picker, failing only
-> when a request was actually made.
-
-### Added
-
-- **`withFactoryEndpoints()`** — every factory endpoint whose id is absent from the configuration is
-  appended in factory order with an empty `apiKey`, while endpoints that are already there keep every
-  field: keys, `capabilities`, user-added `headers`. A user-created endpoint stays where it was, in
-  front of the ones added back.
-
-### Changed
-
-- **`syncManagedModels()` → `syncManagedConfig()`** — it now looks after two managed lists, models
-  (with image models) and endpoints, so the old name had stopped describing it.
-
-## [2.0.0-alpha.3] - 2026-11-30
-
-> Two protocol layers moved under this package and one provider was added on top of it. MCP went to
-> v2, which deleted the 1.x task side-channel and left tasks on the extension track; MCP also
-> learned to ask the user a question mid-call. OpenCode Go arrived as an endpoint with nineteen
-> models. The rest is a long tail of wire correctness: schemas that strict mode rejects, images
-> larger than any provider accepts, a session identifier that some providers require.
-
-### Added
-
-- **MCP client v2** — `@modelcontextprotocol/client` and `@modelcontextprotocol/core` at `2.4.x` in
-  place of `@modelcontextprotocol/sdk` `1.29.0`.
-
-- **MCP tasks on the official extension** — `io.modelcontextprotocol/tasks` (beta, headed for the
-  core spec) through `@modelcontextprotocol/ext-tasks`, one task session per connection
-  (`McpTaskBridge`). `call_mcp_tool` lost its `task` parameter: the preference now comes from the
-  catalog's `execution.taskSupport` (`required` proposes, `optional` prefers, `forbidden` does not
-  ask), and the server decides in its own reply whether to answer or hand back a handle.
-  `get_mcp_task_result` waits for it, `cancel_mcp_task` lets the server decide whether it can stop,
-  and a terminal state is delivered to the session that asked through `McpTaskNoticePort` —
-  intermediate states are not. A handle lives in the process: after a restart an old task id
-  answers "no such task".
-
-- **MCP elicitation** — a server can ask the user for a table in the middle of a tool call.
-  Connections declare `capabilities.elicitation.form` (only the form kind: the `url` kind needs a
-  browser surface that does not exist yet) and `elicitation/create` is translated into the host's
-  own question, answered with the same three states. With nobody able to answer — a one-shot agent,
-  a sub-agent, `runOnce` — or for the `url` kind, the answer is `cancel`; an asker that throws also
-  yields `cancel`, so the call is not left hanging. The 2026-07-28 era settles `input_required`
-  inside this package (collect, then resend with `requestState`), so `client.callTool()` still
-  returns an ordinary result.
-
-  Correction, 2026-12-13: this release does not implement elicitation, and the entry above
-  describes a capability the code does not have. The file header of
-  `packages/sdk/src/mcp/McpConnections.ts` states that this layer does not do elicitation: no
-  `elicitation` capability is declared and `elicitation/create` is not handled. The handshake
-  stays at the 2025-11-25 generation (`packages/sdk/src/mcp/McpTaskBridge.ts:50`), and a server
-  that asks for a table in the middle of a tool call is answered `cancel` by the client library's
-  own fallback.
-
-  Restored, 2026-12-15: elicitation is implemented, so the entry above holds again. The layers are
-  `packages/sdk/src/plugins/mcp/McpConnections.ts` (declares `capabilities.elicitation.form` and
-  answers `elicitation/create`), `McpElicitation.ts` (the server's `requestedSchema` turned into
-  the host's one table, hung on the session behind the call, three states back) and `mcpTools.ts`
-  (which session is in flight). The handshake still stays at the 2025-11-25 generation, so the
-  2026-07-28 `input_required` rounds are wired but not reachable; nobody able to answer — a one-shot
-  agent, a sub-agent, a deleted session — is still answered `cancel`, never `decline`.
-
-- **MCP skills in the manifest** — `@modelcontextprotocol/client` ships `ext/skills` (SEP-2640), so
-  `load_mcp` now lists the skills a server publishes (uri, frontmatter, attached files). Reading
-  them needs no new tool: the bodies are `resources/read` and `read_mcp_resource` already does that.
-  A malformed entry is skipped with one warning instead of hiding the whole server's skills.
-
-- **OpenCode Go** — the subscription endpoint (`opencode.ai/inference/go/v1`) with nineteen models,
-  collected by hand from `GET /models` and kept only where a real tool round completes. It needs a
-  stable `x-opencode-session` on every request, which the endpoint now declares through
-  `providerSessionHeader`. Each model carries its own reasoning preset; the two Luna models also ask
-  for a reasoning summary, without which the endpoint returns encrypted reasoning only and no client
-  can show anything.
-
-- **`providerSessionId`** — one per live agent, sent in the header an endpoint names. Some providers
-  route and cache on a stable conversation identifier. `createModel` / `createAgent` accept it and
-  mint `az-<uuid>` when absent, `useModel()` keeps it across a model switch, `AgentRuntime.wake`
-  passes the session id (stable across restarts), and both sub-agent paths get their own rather
-  than sharing the parent's. `shared/clientInfo.ts` holds this client's own name, version and user
-  agent.
-
-- **`ModelDefinition.primary`** — the model an endpoint lands on when only the provider was chosen.
-
-- **An image size floor** — neither side may exceed 8192 px. `shared/imageSize.ts` reads only the
-  file header (PNG `IHDR`, JPEG `SOFn`, GIF screen descriptor, the three WebP variants) and
-  `fileToContentSection()` refuses before the image leaves the process, naming the file and the
-  size. Rejecting rather than scaling keeps this to a few bytes: scaling needs an encoder, and the
-  decision point stays the same one if that ever arrives.
-
-### Changed
-
-- **All twenty-two builtin tool schemas are strict-compliant.** Hosting `strict: true` obliges every
-  object level to carry `additionalProperties: false` and every declared property to be `required`.
-  Twelve of them did not, and the whole request failed: `gpt-5.6-luna` / `gpt-6-luna` could not
-  finish a single tool round and `claude-haiku-5-5` answered 400. Optional parameters are now
-  "required but nullable" and the implementations treat `null` as absent; `call_mcp_tool.arguments`
-  became JSON text, since strict mode cannot declare an object with arbitrary keys. A guard test
-  (`strictSchemas.test.ts`) turns red when a new tool misses either rule.
-
-- **Factory thresholds follow the window**: handoff at 40%, guard at 80%.
-
-- **Internal deliveries are `high`** — background tool results and the "go read the document"
-  instruction after a handoff no longer queue behind a chain of tool calls. `low` is kept for
-  external notifications that do not exist yet.
-
-- **Tool descriptions describe only their own tool** — no "use X instead", no "call Y first". The
-  tool list is disclosed per agent, so naming a tool the reader does not have sends it down a path
-  that cannot work.
-
-- **The one-shot tool list lives in one place** (`scope/plugins/oneShotTools.ts`). `createAgent` and
-  the sub-agent path build from it; the skill sub-agent strips with the same list. It used to
-  inherit the parent's tools untouched, which is how `async_*` ended up in an agent that closes
-  before their results can arrive.
-
-- **Factory config declares `language: "en"`**, the same language the client's factory value uses.
-
-- **Handoff posts an instruction after the swap** — the new session is told to read the handoff
-  document, instead of relying on the user to say it.
-
-- **MCP connections negotiate the protocol version on connect**, so the 2026-07-28 features
-  (elicitation, skills) are only used where the server announced them.
-
-  Correction, 2026-12-13: connections do not negotiate. `McpConnections.ts` passes no second
-  argument to `new Client` (`packages/sdk/src/mcp/McpConnections.ts:410`), so the client library's
-  default `versionNegotiation: 'legacy'` applies: the handshake is the `initialize` exchange and
-  `getProtocolEra()` always answers `'legacy'`. A server that speaks only the 2026-07-28 generation
-  answers `-32601` and cannot be connected at all, and the task capabilities of a modern-era
-  server are read from the 2025-era `capabilities.tasks`.
-
-### Removed
-
-- **`allowed-tools` in skill frontmatter** — it never took effect. The tools a skill sub-agent gets
-  are decided by the assembly step, not by the skill's own declaration.
-
-- **`@ai-zen/agents-testing`** — it only forwarded to the packages it re-exported.
-
-## [2.0.0-alpha.2] - 2026-11-23
-
-> Follows `@ai-zen/agents-core` `5.0.0-alpha.2`, and it is a major bump for the same reason the
-> kernel's was one: this package used to be business logic sitting on `send()`. A handoff awaited
-> the round it had started, a sub-agent awaited the agent it had built, auto-migration reacted to
-> "this round ended". None of that survives — a resident session has no "deliver and wait" any
-> more, because any other party can push it from idle to busy — so the same behaviour had to be
-> rebuilt on facts instead of promises.
->
-> Rebuilding it is what split the package in two. The **capability face** is what `1.1.0` already
-> was: `Scope` with its five capability sources behind `allInOne()`, `PermissionEvaluator`, the
-> configuration and definition repositories, model resolution, `createAgent` / `SdkAgent`, handoff.
-> The **runtime** is what the package never had: the thing that keeps those agents alive and lets
-> them talk to each other. The line between the two halves is the line the package is now measured
-> by — the runtime is the only place that knows who is alive, who knows whom, and when to build and
-> when to tear down, and it still imports no host.
-
-### Added
-
-- **`AgentRuntime`** — one resident agent per session, with `wake(sessionId, materials)`
-  (idempotent; concurrent calls share one assembly), `post({ from, to, content })`,
-  `status(sessionId)`, `openPeer({ from, prompt, agentId?, modelId?, label? })`, `kill(sessionId)`,
-  `close()`, `observe(listener)` and the snapshots `get` / `sessionOf` / `aliveOn`. It waits for
-  nobody: a delivery is what wakes a session, and there is no "one run" object to settle. Its facts
-  are a discriminated union — `resident:appeared` / `resident:gone` of its own, `scope:appeared` /
-  `scope:refreshed` / `scope:gone` from the container registry, and every kernel event of every
-  agent unchanged in name and payload with the `sessionId` added.
-- **`Scopes`** — containers live by directory: one per `cwd`, built on first use, shared by every
-  session working there, with `for(cwd)`, `dispose(cwd)`, `refreshAll()` and `disposeAll()`.
-  `dispose()` refuses while a session is still alive on that directory instead of cascading,
-  because a cascade would silently kill sessions that are in the middle of work. No idle timer, no
-  reference counting: "nobody is using it" is not a decidable state.
-- **Four ports** the runtime borrows and never implements: `openScope(cwd, peers)`, `open(input)`
-  (write the session, choose the identity, hand back `WakeMaterials`), `nameOf(sessionId)` and
-  `log`. A session is an opaque `string` here; a cast that fakes an instance of something in this
-  package now means a port is missing.
-- **Peer sessions** — three tools under `scope/plugins/peers/`: `create_session` answers
-  `{ sessionId, label }` at once, `read_session_status` answers working / idle, alive, name and an
-  excerpt of the last thing said, and `post_message` says only that the message was accepted. They
-  implement none of it themselves: `PeerSessionsScopePlugin` takes a `PeerSessionPort` (`create` /
-  `status` / `send`) and without a port it produces no tools at all. `RuntimePeerSessions` is that
-  port, which is why the three tools also work with no host around. A delegated one-shot agent has
-  none of the three: it has no identity to sign a message with and can open nothing that anybody
-  would own.
-- **One level deep, structurally** — an agent that was itself opened as a peer is created with
-  `canOpenPeers: false`, so `create_session` is not among its tools at all and the model cannot even
-  try; `post_message` and `read_session_status` stay, because peers talk both ways. Refusals are
-  structured rather than sentences: `gone` / `dead` for a delivery, `depth_exceeded` /
-  `model_unresolved` for a creation.
-- **`async_exec` / `async_timeout`** — two tools that return at once and report later. The result
-  is delivered back into the same session at low priority, so it never lands inside the batch that
-  is currently running, and whatever is still running is reaped when the agent stops. A one-shot
-  agent gets neither (`ASYNC_TASK_TOOL_NAMES` is stripped when the tools are chosen): its call
-  stack has returned by the time the result arrives.
-- **MCP tasks** — `call_mcp_tool` hands back the task id at once and the server pushes status
-  notifications; a terminal status goes to `McpTaskNoticePort` (`sessionOf` / `deliver`), which the
-  caller implements, while `isTerminalTaskStatus` is the single test for "this task is over". The
-  result itself is fetched by task id with `get_mcp_task_result`; `cancel_mcp_task` cancels it.
-- **`completeOnce`** — one non-streaming call with no tools and no history, the request shape both
-  the handoff summary and auto-naming need. **`lastPromptTokens`** is the read behind the context
-  guard: the last assistant message that carries usage, never a second copy of the count.
-
-### Changed
-
-- Every plugin was re-seated on the seams the new kernel offers, and each had to justify the seam
-  it picked. `ContextGuardPlugin` refuses by **returning a string** from `onInnerLoopStart` instead
-  of throwing: throwing tears the whole loop down, while refusing leaves no placeholder behind and
-  reports `denied`. `AutoMigratePlugin` moved to `onIdle`, because migration means "nothing is
-  moving any more", not "this round ended".
-- `HandoffService` judges a handoff round by one fact — whether the write to that path happened
-  inside that batch — instead of waiting for the agent to go idle, and there is no timer either: a
-  model that replies "done" without calling the tool is answered by the batch closing. Cancellation
-  surfaces as `HandoffAbortedError` and is never retried with the other writer.
-- Sub-agents are built with `lifetime: "one-shot"`, and every `role: user` message injected from a
-  template carries a `source` naming the injecting tool, so a delegated task's history is never
-  mistaken for something the user said.
-
-### Renamed
-
-- **`PeerSessionPort.send()` → `post()`**, and `PeerSessionSendInput` / `PeerSessionSent` →
-  `PeerSessionPostInput` / `PeerSessionPosted`. Handing a sentence to another session is the same
-  action `AgentRuntime.post()` performs, and it now carries the same name on both sides; the third
-  of the three sending verbs is settled — `send()` into one's own inbox, `sendAndWait()` into it
-  and wait, `post()` to somebody else.
-- Configuration types carry `Definition` (`ModelDefinition`, `EndpointDefinition`,
-  `ImageModelDefinition`, `McpServerDefinition`), matching `AgentDefinition`; rows carrying a
-  table behind them are named by the host as `…Record`, and `Scope` / `Agent` keep no suffix.
+- **A session's update stream survives a definition reload.** `Sessions.restart` swaps the live
+  `Session` for a new one, and `Sessions.updatesOf` — with it `session.update` and the ACP session
+  notifications — follows the session into the new one instead of ending at the swap: it emits a
+  `_session` frame carrying the new view and keeps streaming. The stream ends the way it always did
+  — a `_session` frame whose `session` is `null` once the row is gone, or the view with
+  `alive: false` — only when nothing takes over: `session.close`, `session.delete`, or a restart
+  whose wake fails.
+- **A handoff trip that fails is reported once.** Two soft-line hits in a row share one trip and one
+  notice, instead of one notice per hit.
+- **One waiting slot per form.** Only a newly created `FormRequest` registers a waiter; a second
+  caller arriving on a form somebody else asked for gets `undefined` instead of that other form's
+  answer.
 
 ## [1.1.0] - 2026-11-09
 
