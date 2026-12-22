@@ -6,11 +6,11 @@ import type { ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "../../modules/session/tools.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { EndpointModelOptions } from "../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../models/registry.js";
+import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "../session/tools.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
@@ -20,9 +20,6 @@ import { UserToolsPlugin } from "../user-tools/index.js";
 import { AutoRefreshPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const REPLY = "假答复";
 
@@ -161,6 +158,7 @@ async function testbed(cell?: unknown): Promise<Bench> {
 
   await writeSettings(paths, settingsText);
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths,
 
     seed: testSeed(),
@@ -170,9 +168,6 @@ async function testbed(cell?: unknown): Promise<Bench> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   seedCatalog(store, CACHE_CONFIG);
 
   for (const plugin of [

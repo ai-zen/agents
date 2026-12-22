@@ -4,20 +4,13 @@ import {
   AsyncTasksPlugin,
   AutoRefreshPlugin,
   BuiltinToolsPlugin,
-  ConfigPlugin,
   CrashPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
-  FileBlobsPlugin,
   GuardPlugin,
   HandoffPlugin,
   McpPlugin,
   PeerSessionsPlugin,
   ScanGuardPlugin,
-  SearchPlugin,
-  SettingsPlugin,
   SkillsPlugin,
-  SqliteStorePlugin,
   TrpcPlugin,
   UnknownToolHintPlugin,
   UpgradesPlugin,
@@ -25,14 +18,8 @@ import {
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
 
+/** 可选插件：预装的那十二域与存储（`builtinPlugins()`）由 App 默认带上，这里只列要显式 `app.use` 的。 */
 const PRODUCT_PLUGINS = [
-  new SqliteStorePlugin(),
-  new FileBlobsPlugin(),
-  new SettingsPlugin(),
-  new ConfigPlugin(),
-  new DefinitionsPlugin(),
-  new SearchPlugin(),
-  new CredentialsPlugin(),
   new BuiltinToolsPlugin(),
 
   new AsyncTasksPlugin(),

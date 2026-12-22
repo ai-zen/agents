@@ -5,9 +5,9 @@ import type { AgentHooks, InnerLoopContext, OuterLoopContext } from "@ai-zen/age
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { Session } from "../../modules/session/Session.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { Session } from "../session/Session.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed, seedCatalog, writeSettings } from "../../../test/bed.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { McpPlugin } from "../mcp/index.js";
@@ -16,9 +16,6 @@ import { UserToolsPlugin } from "../user-tools/index.js";
 import { AutoRefreshPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -80,6 +77,7 @@ async function testbed(cell?: unknown): Promise<Testbed> {
 
   await writeSettings(paths, settingsText);
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths,
 
     seed: testSeed(),
@@ -87,9 +85,6 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   seedCatalog(store, document);
 
   for (const plugin of [

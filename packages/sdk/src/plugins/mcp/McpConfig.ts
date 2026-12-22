@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import type { App } from "../../app/App.js";
 import { asRecord, describe } from "../../app/document.js";
-import type { Translator } from "../../modules/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 import { mcpEntries, mcpFilePath, mcpFiles, mcpServers, scanMcpFiles } from "./discover.js";
 import {
   MCP_WRITABLE_LAYERS,

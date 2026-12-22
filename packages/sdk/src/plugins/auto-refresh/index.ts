@@ -1,9 +1,9 @@
-import type { SettingEntry } from "../../modules/settings/Settings.js";
+import type { SettingEntry } from "../settings/Settings.js";
 import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import type { WorkspaceReloadReport } from "../../modules/workspace/reload.js";
+import type { WorkspaceReloadReport } from "../workspace/reload.js";
 
 export const AUTO_REFRESH_CELL = "autoRefreshTools";
 

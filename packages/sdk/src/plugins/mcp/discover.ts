@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 import { join } from "node:path";
 
 import type { Paths } from "../../app/App.js";

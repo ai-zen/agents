@@ -1,14 +1,14 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { sessionViewSchema, sessionWireRowSchema } from "../../../modules/session/records.js";
-import { titleOutcomeSchema } from "../../../modules/session/title.js";
+import { sessionViewSchema, sessionWireRowSchema } from "../../session/records.js";
+import { titleOutcomeSchema } from "../../session/title.js";
 import {
   inboxEntrySchema,
   messageContentSchema,
   sessionUpdateFrameSchema,
-} from "../../../modules/session/updates.js";
-import { sessionWatchFrameSchema } from "../../../modules/session/watch.js";
+} from "../../session/updates.js";
+import { sessionWatchFrameSchema } from "../../session/watch.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../t.js";
 

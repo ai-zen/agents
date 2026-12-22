@@ -1,5 +1,5 @@
 import type { App } from "../../app/App.js";
-import type { SessionRow } from "../../modules/session/records.js";
+import type { SessionRow } from "../session/records.js";
 import { DEFAULT_HANDOFF_LINE, handoffCellsOf } from "./cells.js";
 
 export interface SessionRowReader {

@@ -1,5 +1,5 @@
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
 import type { SessionConfigOption } from "@agentclientprotocol/sdk/experimental/v2";
 

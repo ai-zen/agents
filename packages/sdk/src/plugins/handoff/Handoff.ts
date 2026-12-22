@@ -9,7 +9,7 @@ import {
 } from "./Document.js";
 import type { SelfHandoffWatch } from "./Gate.js";
 import { HandoffGate } from "./Gate.js";
-import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/records.js";
+import { type SessionWireRow, sessionWireRowOf } from "../session/records.js";
 
 export type HandoffDeps = Pick<
   App,

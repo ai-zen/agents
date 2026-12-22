@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -177,11 +177,7 @@ function installHostGuards(): () => void {
   };
 }
 
-async function importWithTimeout(
-  url: string,
-  timeoutMs: number,
-  t: Translator,
-): Promise<unknown> {
+async function importWithTimeout(url: string, timeoutMs: number, t: Translator): Promise<unknown> {
   if (timeoutMs <= 0) return import(url);
 
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,30 +1,42 @@
 import { CORE_VERSION } from "@ai-zen/agents-core";
 
-import { Assets } from "../modules/asset/Assets.js";
-import { Images } from "../modules/asset/Images.js";
-import { bootstrapDataRoot, configRecoveredNotice } from "../modules/config/bootstrap.js";
-import { Translations } from "../modules/translator/Translations.js";
-import { Notices } from "../modules/notice/Notices.js";
-import { Sessions } from "../modules/session/Sessions.js";
+import { bootstrapDataRoot, configRecoveredNotice } from "../plugins/config/bootstrap.js";
+import type { Notices } from "../plugins/notice/Notices.js";
+import type { Sessions } from "../plugins/session/Sessions.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import type { Blobs, Store } from "../store/Store.js";
-import { Sources, type DomainName } from "../modules/workspace/Sources.js";
+import { Sources, type DomainName } from "../plugins/workspace/Sources.js";
 import { takeAppLock, type AppLock } from "./AppLock.js";
-import { Workspaces } from "../modules/workspace/Workspaces.js";
+import type { Workspaces } from "../plugins/workspace/Workspaces.js";
 import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import { describe } from "./document.js";
 import { HostError } from "./errors.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
-import { Forms } from "../modules/form/registry.js";
+import type { Forms } from "../plugins/form/registry.js";
 import type { Plugin } from "./Plugin.js";
 import { Plugins } from "../plugin/Plugins.js";
 import { Rows } from "./Rows.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
-import type { Config } from "../modules/config/Config.js";
-import type { Definitions } from "../modules/definition/Definitions.js";
-import type { Settings } from "../modules/settings/Settings.js";
-import { Models } from "../modules/models/Models.js";
+import type { Assets } from "../plugins/asset/Assets.js";
+import type { Images } from "../plugins/asset/Images.js";
+import type { Config } from "../plugins/config/Config.js";
+import type { Definitions } from "../plugins/definitions/Definitions.js";
+import type { Models } from "../plugins/models/Models.js";
+import type { Settings } from "../plugins/settings/Settings.js";
+import { AssetPlugin } from "../plugins/asset/index.js";
+import { ConfigPlugin } from "../plugins/config/index.js";
+import { CredentialsPlugin } from "../plugins/credentials/index.js";
+import { DefinitionsPlugin } from "../plugins/definitions/index.js";
+import { FileBlobsPlugin } from "../plugins/file-blobs/index.js";
+import { FormPlugin } from "../plugins/form/index.js";
+import { ModelsPlugin } from "../plugins/models/index.js";
+import { NoticePlugin } from "../plugins/notice/index.js";
+import { SearchPlugin } from "../plugins/search/index.js";
+import { SessionPlugin } from "../plugins/session/index.js";
+import { SettingsPlugin } from "../plugins/settings/index.js";
+import { SqliteStorePlugin } from "../plugins/sqlite-store/index.js";
+import { WorkspacePlugin } from "../plugins/workspace/index.js";
 import type { AcpServe } from "../plugins/acp/AcpServe.js";
 import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
 import type { Credentials } from "../plugins/credentials/Credentials.js";
@@ -36,7 +48,9 @@ import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
 import type { Upgrades } from "../plugins/upgrades/Upgrades.js";
 import type { HostRoutes } from "../plugins/trpc/t.js";
 import { factoryDocuments } from "../factory/index.js";
+import { Translations } from "./translator/Translations.js";
 import { SDK_VERSION } from "./version.js";
+import { MissingServiceError, SERVICE_NAMES, type ServiceName } from "./services.js";
 import {
   coreIds,
   globalFetch,
@@ -48,33 +62,25 @@ import {
   type Log,
 } from "./ports.js";
 
-const SERVICE_NAMES = [
-  "credentials",
-  "search",
-  "handoff",
-  "guard",
-  "mcp",
-  "upgrades",
-  "acp",
-  "trpc",
-  "tasks",
-] as const;
+export { SERVICE_NAMES, serviceOf } from "./services.js";
+export type { ServiceName } from "./services.js";
 
-export type ServiceName =
-  "acp" | "credentials" | "guard" | "handoff" | "mcp" | "search" | "upgrades";
-
-export function serviceOf<K extends ServiceName>(
-  app: Pick<App, K | "translator">,
-  name: K,
-): NonNullable<App[K]> {
-  const service = app[name];
-  if (service === undefined) {
-    throw new HostError(
-      `${name}-missing`,
-      app.translator.t("根上没有 app.{name}：该服务未安装，无法获取它", { name }),
-    );
-  }
-  return service as NonNullable<App[K]>;
+export function builtinPlugins(): Plugin[] {
+  return [
+    new SqliteStorePlugin(),
+    new FileBlobsPlugin(),
+    new SettingsPlugin(),
+    new ConfigPlugin(),
+    new DefinitionsPlugin(),
+    new SearchPlugin(),
+    new CredentialsPlugin(),
+    new AssetPlugin(),
+    new FormPlugin(),
+    new ModelsPlugin(),
+    new NoticePlugin(),
+    new SessionPlugin(),
+    new WorkspacePlugin(),
+  ];
 }
 
 interface InstalledPlugin {
@@ -139,6 +145,9 @@ export interface AppDeps {
   readonly versions?: Versions;
 
   readonly launcher?: boolean;
+
+  /** 预装插件里不装的 id。 */
+  readonly without?: readonly string[];
 }
 
 export class App {
@@ -151,6 +160,20 @@ export class App {
   private configService: Config | undefined;
 
   private definitionsService: Definitions | undefined;
+
+  private assetsService: Assets | undefined;
+
+  private imagesService: Images | undefined;
+
+  private formsService: Forms | undefined;
+
+  private modelsService: Models | undefined;
+
+  private noticesService: Notices | undefined;
+
+  private sessionsService: Sessions | undefined;
+
+  private workspacesService: Workspaces | undefined;
 
   readonly paths: Paths;
 
@@ -170,20 +193,6 @@ export class App {
 
   readonly translator: Translations;
 
-  readonly assets: Assets;
-
-  private readonly imageModels: Images;
-  get images(): Images | undefined {
-    return this.config.imageModels.length > 0 ? this.imageModels : undefined;
-  }
-
-  readonly notices: Notices;
-
-  readonly forms: Forms;
-
-  readonly workspaces: Workspaces;
-  readonly sessions: Sessions;
-
   readonly events: Events;
 
   readonly pipelines = new Pipelines((undo) => this.record(undo));
@@ -193,8 +202,6 @@ export class App {
   readonly sources = new Sources((undo) => this.record(undo));
 
   readonly rows = new Rows((undo) => this.record(undo));
-
-  readonly models: Models;
 
   readonly plugins: Plugins;
 
@@ -209,7 +216,7 @@ export class App {
   tasks?: AsyncTasks;
 
   get serviceNames(): string[] {
-    return SERVICE_NAMES.filter((name) => this[name] !== undefined);
+    return SERVICE_NAMES.filter((name) => this.hasService(name));
   }
 
   private readonly registeredPlugins = new Map<string, Plugin>();
@@ -245,25 +252,21 @@ export class App {
 
     this.translator = new Translations(this);
 
-    this.imageModels = new Images(this);
-
-    this.assets = new Assets(this);
-
-    this.sessions = new Sessions(this);
-    this.workspaces = new Workspaces(this);
-
-    this.notices = new Notices(this);
-
-    this.forms = new Forms(this);
-
-    this.models = new Models(this);
-
     this.plugins = new Plugins(this);
+
+    const skipped = new Set(deps.without ?? []);
+    for (const plugin of builtinPlugins()) {
+      if (skipped.has(plugin.id)) continue;
+      this.use(plugin);
+    }
   }
 
   get store(): Store {
     if (this.storeService === undefined)
-      throw new Error("没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin");
+      throw new MissingServiceError(
+        "store",
+        "没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin",
+      );
     return this.storeService;
   }
 
@@ -273,7 +276,10 @@ export class App {
 
   get blobs(): Blobs {
     if (this.blobsService === undefined)
-      throw new Error("没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin");
+      throw new MissingServiceError(
+        "blobs",
+        "没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin",
+      );
     return this.blobsService;
   }
 
@@ -282,7 +288,8 @@ export class App {
   }
 
   get settings(): Settings {
-    if (this.settingsService === undefined) throw new Error("没有设置：先装 SettingsPlugin");
+    if (this.settingsService === undefined)
+      throw new MissingServiceError("settings", "没有设置：先装 SettingsPlugin");
     return this.settingsService;
   }
 
@@ -291,7 +298,8 @@ export class App {
   }
 
   get config(): Config {
-    if (this.configService === undefined) throw new Error("没有配置：先装 ConfigPlugin");
+    if (this.configService === undefined)
+      throw new MissingServiceError("config", "没有配置：先装 ConfigPlugin");
     return this.configService;
   }
 
@@ -300,12 +308,82 @@ export class App {
   }
 
   get definitions(): Definitions {
-    if (this.definitionsService === undefined) throw new Error("没有定义：先装 DefinitionsPlugin");
+    if (this.definitionsService === undefined)
+      throw new MissingServiceError("definitions", "没有定义：先装 DefinitionsPlugin");
     return this.definitionsService;
   }
 
   set definitions(definitions: Definitions | undefined) {
     this.definitionsService = definitions;
+  }
+
+  get assets(): Assets {
+    if (this.assetsService === undefined)
+      throw new MissingServiceError("assets", "没有素材：先装 AssetPlugin");
+    return this.assetsService;
+  }
+
+  set assets(assets: Assets | undefined) {
+    this.assetsService = assets;
+  }
+
+  get images(): Images | undefined {
+    if (this.imagesService === undefined || this.configService === undefined) return undefined;
+    return this.configService.imageModels.length > 0 ? this.imagesService : undefined;
+  }
+
+  set images(images: Images | undefined) {
+    this.imagesService = images;
+  }
+
+  get forms(): Forms {
+    if (this.formsService === undefined)
+      throw new MissingServiceError("forms", "没有表单：先装 FormPlugin");
+    return this.formsService;
+  }
+
+  set forms(forms: Forms | undefined) {
+    this.formsService = forms;
+  }
+
+  get models(): Models {
+    if (this.modelsService === undefined)
+      throw new MissingServiceError("models", "没有模型：先装 ModelsPlugin");
+    return this.modelsService;
+  }
+
+  set models(models: Models | undefined) {
+    this.modelsService = models;
+  }
+
+  get notices(): Notices {
+    if (this.noticesService === undefined)
+      throw new MissingServiceError("notices", "没有通知：先装 NoticePlugin");
+    return this.noticesService;
+  }
+
+  set notices(notices: Notices | undefined) {
+    this.noticesService = notices;
+  }
+
+  get sessions(): Sessions {
+    if (this.sessionsService === undefined)
+      throw new MissingServiceError("sessions", "没有会话：先装 SessionPlugin");
+    return this.sessionsService;
+  }
+
+  set sessions(sessions: Sessions | undefined) {
+    this.sessionsService = sessions;
+  }
+
+  get workspaces(): Workspaces {
+    if (this.workspacesService === undefined)
+      throw new MissingServiceError("workspaces", "没有工作区：先装 WorkspacePlugin");
+    return this.workspacesService;
+  }
+
+  set workspaces(workspaces: Workspaces | undefined) {
+    this.workspacesService = workspaces;
   }
 
   use(plugin: Plugin): void {
@@ -438,19 +516,57 @@ export class App {
       log: this.log,
       t: this.translator.t,
     });
-    if (bootstrap.archived.length > 0) {
-      this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
-    }
 
-    for (const plugin of this.pluginOrder()) {
-      if (!this.installedPlugins.has(plugin.id)) await this.install(plugin);
-    }
-    const archivedDatabase = this.store.archivedDatabase;
-    if (archivedDatabase !== undefined) {
-      this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
+    await this.installRegistered();
+
+    // 通知是插件（NoticePlugin）：两条启动通知都要等插件装好之后再推，bootstrap 的结果先留着。
+    if (this.hasService("notices")) {
+      if (bootstrap.archived.length > 0) {
+        this.notices.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
+      }
+      if (this.hasService("store")) {
+        const archivedDatabase = this.store.archivedDatabase;
+        if (archivedDatabase !== undefined) {
+          this.notices.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
+        }
+      }
     }
 
     await this.plugins.start();
+  }
+
+  /**
+   * 按登记顺序装。某一颗要的服务还没挂上来（换存储时 `MemoryStorePlugin` 登记在预装插件之后，
+   * 而 `ConfigPlugin` 一装就要读存储）就先搁着，每当又装上一颗就把它再试一遍；
+   * 队列走完还是缺服务才把那条报错抛出来。
+   */
+  private async installRegistered(): Promise<void> {
+    const queue = this.pluginOrder().filter((plugin) => !this.installedPlugins.has(plugin.id));
+    const waiting: { plugin: Plugin; cause: MissingServiceError }[] = [];
+    let at = 0;
+    while (at < queue.length || waiting.length > 0) {
+      const next = at < queue.length ? queue[at++] : undefined;
+      if (next !== undefined) {
+        try {
+          await this.install(next);
+        } catch (cause) {
+          if (!(cause instanceof MissingServiceError)) throw cause;
+          waiting.push({ plugin: next, cause });
+          continue;
+        }
+      }
+
+      const retry = waiting.splice(0);
+      for (const one of retry) {
+        try {
+          await this.install(one.plugin);
+        } catch (cause) {
+          if (!(cause instanceof MissingServiceError)) throw cause;
+          waiting.push({ plugin: one.plugin, cause });
+        }
+      }
+      if (next === undefined && waiting.length === retry.length) throw waiting[0].cause;
+    }
   }
 
   async stop(): Promise<void> {
@@ -479,7 +595,8 @@ export class App {
 
   private async settle(): Promise<void> {
     try {
-      await this.sessions.closeAll();
+      // 会话是插件：`without` 掉之后这里没有它。
+      await this.sessionsService?.closeAll();
       await this.closePlugins();
     } finally {
       this.appLock?.release();
@@ -487,11 +604,40 @@ export class App {
     }
   }
 
+  hasService(name: ServiceName): boolean {
+    switch (name) {
+      case "store":
+        return this.storeService !== undefined;
+      case "blobs":
+        return this.blobsService !== undefined;
+      case "assets":
+        return this.assetsService !== undefined;
+      case "settings":
+        return this.settingsService !== undefined;
+      case "config":
+        return this.configService !== undefined;
+      case "definitions":
+        return this.definitionsService !== undefined;
+      case "forms":
+        return this.formsService !== undefined;
+      case "models":
+        return this.modelsService !== undefined;
+      case "notices":
+        return this.noticesService !== undefined;
+      case "sessions":
+        return this.sessionsService !== undefined;
+      case "workspaces":
+        return this.workspacesService !== undefined;
+      default:
+        return this[name] !== undefined;
+    }
+  }
+
   has(name: DomainName): boolean {
     const domains: Readonly<Record<DomainName, boolean>> = {
-      assets: true,
+      assets: this.hasService("assets"),
       images: this.images !== undefined,
-      sessions: true,
+      sessions: this.hasService("sessions"),
       tasks: this.tasks !== undefined,
     };
     return domains[name];

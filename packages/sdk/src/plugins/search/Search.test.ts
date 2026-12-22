@@ -1,7 +1,7 @@
 import { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it } from "vitest";
 
-import type { SessionRow } from "../../modules/session/records.js";
+import type { SessionRow } from "../session/records.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { Search } from "./Search.js";
 

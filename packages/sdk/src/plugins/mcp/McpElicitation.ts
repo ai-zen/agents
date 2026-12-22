@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
-import type { FormField, FormSchema } from "../../modules/form/types.js";
-import type { Translator } from "../../modules/translator/index.js";
+import type { FormField, FormSchema } from "../form/types.js";
+import type { Translator } from "../../app/translator/index.js";
 
 export type ElicitAnswer =
   | { readonly action: "accept"; readonly content: Record<string, ElicitContentValue> }

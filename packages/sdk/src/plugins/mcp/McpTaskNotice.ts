@@ -1,7 +1,7 @@
 import { describe } from "../../app/document.js";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 import type { Log } from "../../app/ports.js";
-import type { Sessions } from "../../modules/session/Sessions.js";
+import type { Sessions } from "../session/Sessions.js";
 
 export const GET_MCP_TASK_RESULT_TOOL = "get_mcp_task_result";
 

@@ -1,4 +1,4 @@
-import type { SessionView } from "../../modules/session/records.js";
+import type { SessionView } from "../session/records.js";
 
 export interface AcpSubagentUpdate {
   readonly sessionUpdate: "subagent_update";

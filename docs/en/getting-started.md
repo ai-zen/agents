@@ -86,35 +86,25 @@ The host is not mandatory. `@ai-zen/agents-sdk` is a library: an `App` plus a ha
 import {
   App,
   BuiltinToolsPlugin,
-  ConfigPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
-  FileBlobsPlugin,
-  SettingsPlugin,
   SkillsPlugin,
-  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
+  serviceOf,
 } from "@ai-zen/agents-sdk";
 
+// The preinstalled plugins (the twelve domains plus sqlite-store / file-blobs) come with App.
 const app = new App({ paths: pathsFor("./demo-data") });
 
-app.use(new SqliteStorePlugin());   // storage: MemoryStorePlugin is the in-memory one
-app.use(new FileBlobsPlugin());     // bytes: MemoryBlobsPlugin is the in-memory one
-app.use(new SettingsPlugin());      // the settings registry
-app.use(new ConfigPlugin());        // the model catalog
-app.use(new DefinitionsPlugin());   // agent definitions
-app.use(new CredentialsPlugin());   // access tokens (the token gate and run/token rest on it)
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();                  // installs plugins in requires order; install both wires up and starts
-const { token } = app.credentials.create("demo");
+const { token } = serviceOf(app, "credentials").create("demo");
 console.log(token);
 ```
 
-`app.use` only registers; `app.start()` installs. `TrpcPlugin` opens the WebSocket, writes `run/host.json` and (on loopback) mints `run/token`; without it there is no door to the outside. `pathsFor` lays out the `<data root>/v2/` layout. The whole exported surface is in [SDK](sdk.md).
+`app.use` only registers; `app.start()` installs (the preinstalled ones are registered when `App` is constructed). `TrpcPlugin` opens the WebSocket, writes `run/host.json` and (on loopback) mints `run/token`; without it there is no door to the outside. To swap in the in-memory store, `new App({ paths, without: ["sqlite-store", "file-blobs"] })` and then `app.use(new MemoryStorePlugin(store))` with `app.use(new MemoryBlobsPlugin())`. `pathsFor` lays out the `<data root>/v2/` layout. The whole exported surface is in [SDK](sdk.md).
 
 ## From source
 

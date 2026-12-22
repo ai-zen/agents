@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { Config } from "../../modules/config/Config.js";
+import { Config } from "./Config.js";
 
 export class ConfigPlugin implements Plugin {
   readonly id = "config";

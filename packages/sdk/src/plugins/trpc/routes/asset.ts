@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { assetRowSchema } from "../../../modules/asset/records.js";
+import { assetRowSchema } from "../../asset/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const assetRoutes = {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { settingRowSchema } from "../../../modules/settings/Settings.js";
+import { settingRowSchema } from "../../settings/Settings.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 const settingsResult = z.object({ settings: z.array(settingRowSchema) });

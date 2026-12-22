@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import { HostError } from "../../app/errors.js";
-import { MAX_ASSET_BYTES } from "../../modules/asset/limits.js";
+import { MAX_ASSET_BYTES } from "../asset/limits.js";
 import { promptText, type UploadImage } from "./promptText.js";
 
 function uploader(): {

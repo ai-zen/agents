@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { serviceOf } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
 import { testbed, type McpTestbed } from "../../../test/bed.js";
-import { CredentialsPlugin } from "./index.js";
 
 const opened: McpTestbed[] = [];
 
@@ -25,11 +24,9 @@ function failureOf(run: () => unknown): HostError {
 }
 
 describe("CredentialsPlugin：`app.credentials` 归它", () => {
-  it("装上：令牌造得出、验得过；卸载之后服务不在", async () => {
-    const bed = await testbed("agents-credentials-plugin-", { start: false });
+  it("预装默认就在：令牌造得出、验得过；卸载之后服务不在", async () => {
+    const bed = await testbed("agents-credentials-plugin-");
     opened.push(bed);
-    bed.app.use(new CredentialsPlugin());
-    await bed.app.start();
 
     const credentials = serviceOf(bed.app, "credentials");
     const { credential, token } = credentials.create("test");
@@ -40,8 +37,8 @@ describe("CredentialsPlugin：`app.credentials` 归它", () => {
     expect(bed.app.credentials).toBeUndefined();
   }, 30_000);
 
-  it("不装：`app.credentials` 不在，serviceOf 报 unsupported / credentials-missing", async () => {
-    const bed = await testbed("agents-credentials-plugin-");
+  it('`without: ["credentials"]`：`app.credentials` 不在，serviceOf 报 unsupported / credentials-missing', async () => {
+    const bed = await testbed("agents-credentials-plugin-", { without: ["credentials"] });
     opened.push(bed);
 
     expect(bed.app.credentials).toBeUndefined();

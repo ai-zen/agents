@@ -2,7 +2,7 @@ import { RequestError } from "@agentclientprotocol/sdk/experimental/v2";
 import { describe, expect, it } from "vitest";
 
 import { stderrLog } from "../../app/ports.js";
-import { passThrough } from "../../modules/translator/index.js";
+import { passThrough } from "../../app/translator/index.js";
 import type { AssetBytesOf } from "./dialect.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 

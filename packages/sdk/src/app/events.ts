@@ -1,7 +1,7 @@
 import { describe } from "./document.js";
 import { stderrLog, type Log } from "./ports.js";
 import type { RecordUndo } from "./scope.js";
-import { passThrough, type Translator } from "../modules/translator/index.js";
+import { passThrough, type Translator } from "./translator/index.js";
 
 export type AppEventName =
   | "agent.created"

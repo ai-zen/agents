@@ -1,5 +1,5 @@
 import type { Log } from "../../app/ports.js";
-import type { Translator } from "../../modules/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 
 import type { AcpUpdate } from "./dialect.js";
 

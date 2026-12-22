@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../sqlite-store/SqliteStore.js";
 import { coreIds, systemClock } from "../../app/ports.js";
-import { ensureLocalToken } from "../../modules/credential/local.js";
+import { ensureLocalToken } from "./local.js";
 import { Credentials } from "./Credentials.js";
 
 const tempDirs: string[] = [];

@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { serviceOf } from "../../../app/App.js";
-import { searchHitSchema } from "../../../modules/search/records.js";
-import { sessionWireRowSchema } from "../../../modules/session/records.js";
+import { searchHitSchema } from "../../search/records.js";
+import { sessionWireRowSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const searchRoutes = {

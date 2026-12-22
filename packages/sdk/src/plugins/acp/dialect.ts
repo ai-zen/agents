@@ -1,6 +1,6 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import type { Log } from "../../app/ports.js";
-import type { Translator } from "../../modules/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 
 import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
 import {

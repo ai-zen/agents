@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { frameFeed, until } from "../../../test/bed.js";
 import { HostError } from "../../app/errors.js";
 import { stderrLog } from "../../app/ports.js";
-import { passThrough } from "../../modules/translator/index.js";
+import { passThrough } from "../../app/translator/index.js";
 import type { AcpServices } from "./services.js";
 import { AcpAgent } from "./agent.js";
 

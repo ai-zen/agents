@@ -15,16 +15,13 @@ import {
 } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
 import type { AppDeps, Paths } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { ChatCompletionsModel } from "../../modules/models/ChatCompletionsModel.js";
-import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryBlobsPlugin } from "../../plugins/memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
-import { MemoryStorePlugin } from "../../plugins/memory-store/index.js";
+import type { EndpointModelOptions } from "../models/EndpointModel.js";
+import { ChatCompletionsModel } from "../models/ChatCompletionsModel.js";
+import { MODEL_FAMILIES } from "../models/registry.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import {
   HANDOFF_CANCELLED_NOTICE_CODE,
@@ -176,6 +173,7 @@ async function testbed(model = "handoff-model"): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: model }));
 
   const deps: AppDeps = {
+    without: ["sqlite-store", "file-blobs"],
     paths,
     seed: testSeed(),
     log: { info: () => undefined, warn: () => undefined, error: () => undefined },
@@ -184,9 +182,6 @@ async function testbed(model = "handoff-model"): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   for (const plugin of [new BuiltinToolsPlugin(), new HandoffPlugin()]) app.use(plugin);
   seedCatalog(store, CATALOG);
   await app.start();

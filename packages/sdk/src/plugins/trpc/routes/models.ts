@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  endpointRowSchema,
-  imageModelRowSchema,
-  modelRowSchema,
-} from "../../../modules/models/records.js";
+import { endpointRowSchema, imageModelRowSchema, modelRowSchema } from "../../models/records.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 

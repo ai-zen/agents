@@ -3,10 +3,10 @@ import { basename, extname } from "node:path";
 
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { imageSectionOf } from "../../modules/asset/records.js";
-import type { DomainName } from "../../modules/workspace/Sources.js";
+import { imageSectionOf } from "../asset/records.js";
+import type { DomainName } from "../workspace/Sources.js";
 
-import { endpointOf } from "../../modules/config/Config.js";
+import { endpointOf } from "../config/Config.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";

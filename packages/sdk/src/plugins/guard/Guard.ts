@@ -2,11 +2,11 @@ import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { thresholdsOf, type ThresholdsDeps } from "../handoff/thresholds.js";
-import { type SessionWireRow, sessionWireRowOf } from "../../modules/session/records.js";
-import { lastPromptTokens } from "../../modules/session/usage.js";
+import { type SessionWireRow, sessionWireRowOf } from "../session/records.js";
+import { lastPromptTokens } from "../session/usage.js";
 import { DEFAULT_GUARD_LINE } from "./cells.js";
 import { blockedSentence } from "./hardLine.js";
-import type { NoticeRow } from "../../modules/notice/records.js";
+import type { NoticeRow } from "../notice/records.js";
 
 export const GUARD_BLOCKED_NOTICE_CODE = "guard-blocked";
 

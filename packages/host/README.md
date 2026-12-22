@@ -104,7 +104,7 @@ const hello = await api["host.initialize"].query();
 console.log(hello.procedures.length, hello.modules, hello.versions);
 ```
 
-The procedures are registered by the plugins and modules the App installs (`packages/sdk/src/modules/*`, `packages/sdk/src/plugins/*`); the full list is what `host.initialize` returns at connect time.
+The procedures are registered by the plugins the App installs (`packages/sdk/src/plugins/*`; each domain plugin pushes its own route table on `install`); the full list is what `host.initialize` returns at connect time.
 
 ## Build and test
 

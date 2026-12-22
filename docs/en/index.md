@@ -30,7 +30,7 @@ The kernel `@ai-zen/agents-core` owns one agent's loop: the queue, requests, too
 | Package | Layer |
 |---|---|
 | `@ai-zen/agents-core` | The kernel: one agent's loop and events |
-| `@ai-zen/agents-sdk` | Business logic: the domain services (sessions, workspaces, definitions, models, config, settings, assets, notices, forms, translations), the plugins (search and credentials among them), the wire |
+| `@ai-zen/agents-sdk` | Business logic: the shell (`App`) and the plugins (sessions, workspaces, definitions, models, config, settings, assets, notices, forms, search, credentials — every domain is a plugin, preinstalled by default), the wire |
 | `@ai-zen/agents-host` | The product: the `agents-host` command line, the plugin list, ports and lifetime |
 | `@ai-zen/agents-relay` | The relay that joins remote clients to a host; plain `ws://` only to loopback |
 

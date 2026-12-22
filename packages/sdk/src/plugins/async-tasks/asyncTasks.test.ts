@@ -6,10 +6,10 @@ import type { Agent, ChatRequest, ModelDeclaration, Tool } from "@ai-zen/agents-
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { EndpointModelOptions } from "../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../models/registry.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import {
   pathsUnder,
   tempDir,
@@ -18,14 +18,11 @@ import {
   seedCatalog,
   writeSettings,
 } from "../../../test/bed.js";
-import type { Candidates, Source } from "../../modules/workspace/Sources.js";
+import type { Candidates, Source } from "../workspace/Sources.js";
 import { AsyncTasksPlugin } from "./index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -190,6 +187,7 @@ async function testbed(model: Model): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "polling" }));
 
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     log: { info: push, warn: push, error: push },
     paths,
 
@@ -198,9 +196,6 @@ async function testbed(model: Model): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   seedCatalog(store, POLLING_CONFIG);
 
   app.use(new AsyncTasksPlugin());

@@ -22,31 +22,21 @@ npm i @ai-zen/agents-sdk
 import {
   App,
   BuiltinToolsPlugin,
-  ConfigPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
-  FileBlobsPlugin,
-  SettingsPlugin,
   SkillsPlugin,
-  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
+  serviceOf,
 } from "@ai-zen/agents-sdk";
 
+// 预装插件（十二个域加存储与字节）由 App 默认带上。
 const app = new App({ paths: pathsFor("./demo-data") });
 
-app.use(new SqliteStorePlugin());
-app.use(new FileBlobsPlugin());
-app.use(new SettingsPlugin());
-app.use(new ConfigPlugin());
-app.use(new DefinitionsPlugin());
-app.use(new CredentialsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = app.credentials.create("demo");
+const { token } = serviceOf(app, "credentials").create("demo");
 console.log(token);
 ```
 
@@ -71,39 +61,45 @@ await socket.close();
 ```console
 $ node client.mjs <令牌>
 true
-[ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
+[ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'search', 'credentials', 'asset', 'form', 'models', 'notice', 'session', 'workspace', 'builtin-tools', 'skills', 'trpc' ]
 ```
 
 `client` 就是 tRPC 自己的 `TRPCClient<HostRouter>`：路由按段嵌套，每条过程只挂它那一个动词（`query`、`mutate` 或 `subscribe`），订阅走 tRPC 自己的 observer 或 `for await`。失败是 tRPC 的 `TRPCClientError`，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上。
 
 ## 里面有什么
 
-源码分三层：`modules/<域>` 里的域服务，`plugins/<插件>` 里的可选能力，以及外壳（`app`、`store`、`server-client`、`factory`、`plugin`）。tRPC 路由按域一份放在 `plugins/trpc/routes/*.ts`，内置的几份由 `routes/index.ts` 收拢；ACP 路由在 `plugins/acp/controller.ts`。
+源码分两档：壳在 `app/`（`App`、`Events`、`Rows`、`Pipelines`、`errors`、`paths`、`ports`、`AppLock`、`seed`、`generation`、`document`、`scope`、`services.ts`、`Plugin.ts` 与 `translator/`），其余在 `plugins/<域或插件>/`——十二个域全是插件，实现与插件同目录、`index.ts` 出 `<Xxx>Plugin`——另有 `store`、`factory`、`plugin`、`server-client` 与 `index.ts`；`modules/` 已经撤掉。tRPC 路由按域一份放在 `plugins/trpc/routes/*.ts`，由各域插件在 `install` 里推进 `app.routes`（`routes/index.ts` 里是 `builtinRoutes` 那份全集，加 tRPC 自己的两张表）；ACP 路由在 `plugins/acp/controller.ts`。
 
-**模块**（`modules/<域>`，每个都是 `App` 上的一个服务）：
+`translator` 留在壳里（`app/translator/`）：`App` 起锁、铺数据根、写日志和 `serviceOf` 那句错误时就要用它，所以与 `Events` / `Rows` / `Pipelines` 同层。
 
-- `session` — `Sessions` 存会话行，并为每个打开的会话持有一个活的 `Session`，各自驱动一个 core 的 `Agent`：排队区（inbox）、流式更新、标题、记忆注入、平级会话与 `runOneShot`。
-- `workspace` — `Workspaces` 把目录绑定到一个 id；`Sources` 收集工具、技能与 MCP 候选；`assemble` 按权限与会话形态过滤；`Workspaces.reload` 刷新它们。
-- `definition` — `agents/*.json` 里的助手定义、按维度（`tools` / `skills` / `mcps`）的权限、写入与重读。
-- `models` — 合并后的目录、模型解析，以及各模型方言的适配（`chat-completions`、`openai-responses`、`anthropic-messages`、DeepSeek 与智谱变体、OpenCode Go）。
-- `config` — 端点、模型与图片模型配置，以及数据根的初始化。
-- `settings` — 建在两层 JSONC 文件（用户与项目）上的带类型设置登记表。
-- `asset` — 按内容寻址的素材存储、向支持 Files API 的端点上送文件、图片模型选择。
-- `notice`、`form`、`translator` — 会话通知、只在内存里的用户提问，以及按宿主语言输出的文案（中文源串对 `modules/translator/en.ts`；插件在 `install` 里用 `app.translator.register({ en: { "中文源串": "English" } })` 登记自己的句子）。
+**预装**（`builtinPlugins()`，`App` 构造时自动登记，不用逐个 `app.use`）：
 
-**插件**（`plugins/<插件>`，实现 `Plugin` 的类，用 `app.use(new X())` 登记）：
+- `sqlite-store` / `file-blobs` — 存储（`SqliteStore` 落在 `paths.databaseFile`）与字节（`FileBlobs` 落在 `paths.blobDir`）。
+- `settings` / `config` / `definitions` — 跨两层 JSONC 的设置登记表、合并后的端点与模型目录、`agents/*.json` 里的助手定义。
+- `search` / `credentials` — 消息与会话的 FTS 搜索，以及访问令牌。
+- `asset` / `form` / `models` / `notice` / `session` / `workspace` — `Sessions` 存会话行并为每个打开的会话持有一个活的 `Session`（inbox、流式更新、标题、记忆注入、平级会话与 `runOneShot`）；`Workspaces` 把目录绑定到 id，`assemble` 按权限与会话形态过滤候选；`Models` 解析目录并带着各方言的适配（`chat-completions`、`openai-responses`、`anthropic-messages`、DeepSeek 与智谱变体、OpenCode Go）；`Assets` 是按内容寻址的素材存储（含 Files API 上传与图片模型选择）；`Forms` 是只在内存里的用户提问；`Notices` 管会话通知。数据根初始化也归 `config`。
+
+要换掉预装插件就用 `AppDeps.without`（`new App({ paths, without: ["sqlite-store", "file-blobs"] })`）——测试就是用它换成内存那对。
+
+**可选**（`plugins/<插件>`，实现 `Plugin` 的类，用 `app.use(new X())` 登记）：
 
 | 导出                    | 加什么                                                                           |
 | ----------------------- | -------------------------------------------------------------------------------- |
 | `SqliteStorePlugin`     | `app.store`：建在 `paths.databaseFile` 上的 SQLite 存储，`uninstall` 时关掉      |
-| `MemoryStorePlugin`     | `app.store`：内存存储（测试用）                                                  |
 | `FileBlobsPlugin`       | `app.blobs`：`paths.blobDir` 下的块文件                                          |
-| `MemoryBlobsPlugin`     | `app.blobs`：内存块存储（测试用）                                                |
-| `SettingsPlugin`        | `app.settings`：跨 JSONC 两层的设置表，`install` 里登记核心几格并读取            |
+| `SettingsPlugin`        | `app.settings`：跨 JSONC 两层的设置表，`install` 里登记核心几格并读取；推 `settings.*` |
 | `ConfigPlugin`          | `app.config`：合并后的端点、模型与图片模型目录，`install` 里读一次               |
-| `DefinitionsPlugin`     | `app.definitions`：`agents/*.json` 里的助手定义，`install` 里读一次              |
-| `SearchPlugin`          | `app.search`：消息与会话的 FTS 搜索，及 `search.messages` / `search.sessions` 两条路由 |
+| `DefinitionsPlugin`     | `app.definitions`：`agents/*.json` 里的助手定义，`install` 里读一次；推 `definition.*` |
+| `SearchPlugin`          | `app.search`：消息与会话的 FTS 搜索；推 `search.messages` / `search.sessions`    |
 | `CredentialsPlugin`     | `app.credentials`：访问令牌（库里只留哈希，每次调用都校验）                      |
+| `AssetPlugin`           | `app.assets` 与 `app.images`；推 `asset.*` 路由                                  |
+| `FormPlugin`            | `app.forms`；推 `form.*` 路由                                                    |
+| `ModelsPlugin`          | `app.models`；推 `models.*` 路由                                                 |
+| `NoticePlugin`          | `app.notices`；推 `notice.*` 路由                                                |
+| `SessionPlugin`         | `app.sessions`；推 `session.*` 路由与 `runtime.agent.runOnce`                    |
+| `WorkspacePlugin`       | `app.workspaces`；推 `workspace.*` 路由                                          |
+| `MemoryStorePlugin`     | `app.store`：内存存储（测试用，不预装）                                          |
+| `MemoryBlobsPlugin`     | `app.blobs`：内存块存储（测试用，不预装）                                        |
 | `BuiltinToolsPlugin`    | 文件、编辑、exec、spawn 与图片工具                                               |
 | `SkillsPlugin`          | 在技能目录上提供 `load_skill`                                                    |
 | `McpPlugin`             | MCP 服务器配置与连接，`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、任务工具 |
@@ -122,7 +118,7 @@ true
 
 ## 扩展
 
-插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。光秃的 `App` 不自带存储、设置、目录与定义：`app.store`、`app.blobs`、`app.settings`、`app.config`、`app.definitions` 在那颗属主插件装好之前报点名错误（如「没有设置：先装 SettingsPlugin」），所以 `SqliteStorePlugin` / `FileBlobsPlugin`（或内存那对）与 `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 要登记在要读它们的插件前面。`app.search` 与 `app.credentials` 同样是插件字段：装上 `SearchPlugin` / `CredentialsPlugin` 才有，在那之前 `serviceOf(app, "search")` 报 `search-missing`。
+插件是 `{ id, requires?, install(app), uninstall?(app) }` 对象。`app.use(plugin)` 只登记；`app.start()` 按 `requires` 顺序逐颗 `await install(app)` 安装已登记的插件（依赖先装，其余保持登记顺序）——`install` 一次做完挂接与起服务——之后再 `app.use` 会被拒。某一颗要的服务还没挂上来时会先搁着，每当又装上一颗就把它再试一遍。`requires` 指向未登记的插件或成环会让 `start()` 报错；`install`（同步或异步）抛错时，那颗插件登记过的东西会一起撤回。`app.store`、`app.blobs`、`app.settings`、`app.config`、`app.definitions`、`app.assets`、`app.forms`、`app.models`、`app.notices`、`app.sessions`、`app.workspaces` 都是插件挂上的可选访问器：属主插件装好之前读会报点名错误（如「没有会话：先装 SessionPlugin」「没有设置：先装 SettingsPlugin」）。它们的插件都是预装的，所以只有 `without` 或 `unuse` 之后才碰得上。`app.search` 与 `app.credentials` 是普通可选字段：装上 `SearchPlugin` / `CredentialsPlugin` 才有，在那之前 `serviceOf(app, "search")` 报 `search-missing`（`SERVICE_NAMES` 里每个服务名都如此；`app.serviceNames` 列出此刻在的那些，`app.hasService(name)` 问在不在而不报错）。
 
 插件自己建的东西归它管：`app.unuse(id)` 先调那颗的 `uninstall(app)`（若别的已装插件的 `requires` 点名它则拒绝），再把 `install` 期间记下的登记物逆序撤掉；`app.stop()` 按安装逆序调每颗已装插件的 `uninstall(app)`，某颗抛错不影响其余。内置插件就在这一对钩子里起停自己的服务——`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里起服务、`uninstall` 里关，`AcpPlugin` 关 `app.acp`，`SqliteStorePlugin` 负责关存储。
 
@@ -181,7 +177,7 @@ export const greeting: Plugin = {
 
 ## 接线
 
-`TrpcPlugin` 用 `builtinRoutes` 与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。路由表写的是点串键（`"session.history"`），交给 tRPC 之前按段嵌好，所以客户端那边是 `client.session.history.query(...)`，而线路上还是同一条路径。`hostApiRouter` 是那颗路由器的值，`HostRouter` 是它的类型；`@ai-zen/agents-sdk/server-client` 的 `connectHost(url, { token })` 交回 `{ client, socket }`——底下是 tRPC 自己的 `createWSClient`，断线重连与挂着的调用、订阅的续跑都由它管。订阅走 observer（`{ onData, onError, onComplete }`，回 `{ unsubscribe() }`）或 `for await`。失败是 `TRPCClientError`：`message` 是宿主那一句，宿主归的类、码与细节挂在 `error.data.hostCategory`、`hostCode` 与 `hostDetails` 上。自己再加带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 你的 router)`。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
+`TrpcPlugin` 用 tRPC 自己的两张表（`hostRoutes` / `pluginsRoutes`）与 `app.routes` 拼出路由器，随 `app.start()` 监听并写出发现文件；绑定的地址从 `app.trpc?.url` 与 `app.trpc?.port` 取。路由表写的是点串键（`"session.history"`），交给 tRPC 之前按段嵌好，所以客户端那边是 `client.session.history.query(...)`，而线路上还是同一条路径。`hostApiRouter` 是那颗路由器的值，`HostRouter` 是它的类型——两者都盖 SDK 随包的全部路由表（`builtinRoutes`），客户端类型不随运行时装了哪几颗插件变；`@ai-zen/agents-sdk/server-client` 的 `connectHost(url, { token })` 交回 `{ client, socket }`——底下是 tRPC 自己的 `createWSClient`，断线重连与挂着的调用、订阅的续跑都由它管。订阅走 observer（`{ onData, onError, onComplete }`，回 `{ unsubscribe() }`）或 `for await`。失败是 `TRPCClientError`：`message` 是宿主那一句，宿主归的类、码与细节挂在 `error.data.hostCategory`、`hostCode` 与 `hostDetails` 上。自己再加带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 你的 router)`。`host.initialize` 是握手：协议版本、全部路由名、已装服务名与版本。
 
 ## 数据与配置
 

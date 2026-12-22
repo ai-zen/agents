@@ -1,10 +1,10 @@
 import { describe } from "../../app/document.js";
 import { resolve } from "node:path";
 
-import type { Translator } from "../../modules/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 
 import type { Log } from "../../app/ports.js";
-import { imageSectionOf } from "../../modules/asset/records.js";
+import { imageSectionOf } from "../asset/records.js";
 import { HostError, internalError } from "../../app/errors.js";
 import {
   agent,
@@ -54,10 +54,10 @@ import {
   formRouteOf,
   FormAsks,
 } from "./forms.js";
-import type { FormAnswer, FormRequest } from "../../modules/form/types.js";
+import type { FormAnswer, FormRequest } from "../form/types.js";
 
 import { promptText, type UploadImage } from "./promptText.js";
-import type { SessionView } from "../../modules/session/records.js";
+import type { SessionView } from "../session/records.js";
 import type { AcpServices, Versions } from "./services.js";
 import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
@@ -69,7 +69,7 @@ import {
   subagentUpdateOf,
   type AcpSubagentUpdate,
 } from "./subagents.js";
-import type { RowChange } from "../../modules/session/Sessions.js";
+import type { RowChange } from "../session/Sessions.js";
 
 const AGENT_NAME = "ai-zen";
 

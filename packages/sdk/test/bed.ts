@@ -21,9 +21,6 @@ import { MemoryStore } from "../src/plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../src/plugins/memory-store/index.js";
 import type { Store } from "../src/store/Store.js";
 import { MemoryBlobsPlugin } from "../src/plugins/memory-blobs/index.js";
-import { DefinitionsPlugin } from "../src/plugins/definitions/index.js";
-import { ConfigPlugin } from "../src/plugins/config/index.js";
-import { SettingsPlugin } from "../src/plugins/settings/index.js";
 
 export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-server.mjs";
 
@@ -114,22 +111,21 @@ export function testSeed(): FactoryDocuments {
 
 export async function testbed(
   prefix?: string,
-  options: { readonly start?: boolean } = {},
+  options: { readonly start?: boolean; readonly without?: readonly string[] } = {},
 ): Promise<McpTestbed> {
   const root = await tempDir(prefix);
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
   const paths = pathsUnder(root);
+  // 预装插件由 App 默认带上；存储换成内存的，可选插件在这里 `app.use`。
   const app = new App({
+    without: ["sqlite-store", "file-blobs", ...(options.without ?? [])],
     paths,
     seed: testSeed(),
   });
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
 
   for (const plugin of [
     new BuiltinToolsPlugin(),

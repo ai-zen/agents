@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import { pathsFor } from "../../app/paths.js";
-import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { EndpointModelOptions } from "../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../models/registry.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import {
   pathsUnder,
   tempDir,
@@ -22,9 +22,6 @@ import {
 import { CRASH_DUMP_NOTICE_CODE, CrashPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -103,6 +100,7 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "broken" }));
 
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths,
 
     seed: testSeed(),
@@ -110,9 +108,6 @@ async function testbed(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   seedCatalog(store, BROKEN_CONFIG);
   app.use(new CrashPlugin());
 

@@ -3,8 +3,9 @@ import { ndJsonStream } from "@agentclientprotocol/sdk/experimental/v2";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { HostError } from "../../app/errors.js";
-import { listModels } from "../../modules/models/catalog.js";
+import { listModels } from "../models/catalog.js";
 import { AcpAgent } from "./agent.js";
+import { acpRoutes } from "./controller.js";
 import { Remote } from "./Remote.js";
 import type { AcpServices } from "./services.js";
 
@@ -147,6 +148,8 @@ export class AcpPlugin implements Plugin {
 
   install(app: App): void {
     app.acp = new AcpServe(app);
+
+    app.routes.push(acpRoutes);
   }
 
   async uninstall(app: App): Promise<void> {

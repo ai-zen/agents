@@ -1,5 +1,5 @@
-import type { Translator } from "../modules/translator/index.js";
-import type { NewNotice } from "../modules/notice/Notices.js";
+import type { Translator } from "../app/translator/index.js";
+import type { NewNotice } from "../plugins/notice/Notices.js";
 
 export const DATABASE_ARCHIVED_NOTICE_CODE = "database-archived";
 

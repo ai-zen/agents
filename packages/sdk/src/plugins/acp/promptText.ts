@@ -1,7 +1,7 @@
 import type { AgentNS } from "@ai-zen/agents-core";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
-import { base64ByteLength, MAX_ASSET_BYTES } from "../../modules/asset/limits.js";
+import { base64ByteLength, MAX_ASSET_BYTES } from "../asset/limits.js";
 import { invalidParams } from "./failures.js";
 
 export type UploadImage = (image: {

@@ -1,6 +1,6 @@
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { DomainName } from "../../modules/workspace/Sources.js";
+import type { DomainName } from "../workspace/Sources.js";
 import { numberArg, objectArg } from "../builtin-tools/args.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_TIMEOUT_TOOL } from "./names.js";

@@ -14,13 +14,15 @@
 
 依赖方向单向：`core` ← `sdk` ← `host`。
 
-`sdk` 的域代码在 `packages/sdk/src/modules/<域>/`（`asset` `config` `credential` `definition` `form`
-`models` `notice` `search` `session` `settings` `translator` `workspace`；`credential` 与 `search` 两个目录里只留
-`local.ts` / `records.ts` / `text.ts` 这些纯函数与表结构，服务本身 `Credentials` / `Search` 在 `plugins/` 里）；插件在
-`packages/sdk/src/plugins/<插件>/`（tRPC 的路由也在插件那层：`plugins/trpc/`，按域一份路由表；`acp` 在
-`plugins/acp/`）；不属任何域的壳留在 `packages/sdk/src/` 顶层：`app` `server-client`
-`store` `factory` `plugin`。`exports` 只有 `./server-client` 一个子路径，指着顶层那个目录；其余全在
-主入口。
+`sdk` 的代码只有两档：壳在 `packages/sdk/src/app/`（`App`、`Events`、`Rows`、`Pipelines`、`errors`、`paths`、
+`ports`、`AppLock`、`seed`、`generation`、`document`、`scope`、`services.ts`、`Plugin.ts`，`translator` 也留在这里：
+`app/translator/`），其余全在 `packages/sdk/src/plugins/<域或插件>/`：十二个域全拆成了插件
+（`asset` `config` `definitions` `search` `credentials` `form` `models` `notice` `session` `settings` `workspace`），
+实现与插件同目录、`index.ts` 出 `<Xxx>Plugin`；tRPC 的路由也在插件那层（`plugins/trpc/`，按域一份路由表），
+`acp` 在 `plugins/acp/`。插件分两档：预装（`App` 默认就装，`builtinPlugins()`：上述十一颗加 `sqlite-store`
+与 `file-blobs`）与可选（显式 `app.use`）；换存储用 `AppDeps.without: ["sqlite-store", "file-blobs"]`。
+不属任何域的壳还有 `server-client`、`store`、`factory`、`plugin`。`exports` 只有 `./server-client` 一个子路径，
+指着顶层那个目录；其余全在主入口。
 
 ## 构建、测试
 

@@ -10,7 +10,7 @@
 ```
 
 - **core**（`packages/core/src`）：一个 `Agent` 的全部行为。不认识文件、存储、权限、配置；运行期不 import 任何 `node:` 模块（只有取版本的 `version.ts` 读一次本包的 `package.json`）。
-- **sdk**（`packages/sdk/src`）：一切业务。域在 `modules/<域>/`，插件在 `plugins/<插件>/`（tRPC 路由与 `acp` 也在那里：`plugins/trpc/`、`plugins/acp/`），壳在顶层 `app/`、`store/`、`factory/`、`plugin/`、`server-client/`、`index.ts`。
+- **sdk**（`packages/sdk/src`）：一切业务。代码只有两档：`app/` 是壳（`App`、`Events`、`Rows`、`Pipelines`、`errors`、`paths`、`ports`、`AppLock`、`seed`、`generation`、`document`、`scope`、`services.ts`、`Plugin.ts` 与 `translator/`），`plugins/<域>/` 是插件（十二个域全部是插件：实现与插件同目录，`index.ts` 出 `<Xxx>Plugin`），另有 `store/`、`factory/`、`plugin/`、`server-client/`、`index.ts`；`modules/` 已经撤掉。tRPC 路由与 `acp` 也在 `plugins/` 里（`plugins/trpc/`、`plugins/acp/`）。
 - **host**（`packages/host/src`）：命令行（`cli.ts`）、产品装配（`index.ts`）、后台 App 的拉起与中止（`app/ensure.ts`）、`send`、`acp` 桥、中继拨号。
 - **relay**（`packages/relay/src`）：`wss://` 中继，回环才允许 `ws://`。协议见 `protocol.ts`。
 
@@ -21,20 +21,26 @@
 - **状态**：`working` / `pending` / `idle`；另有两个独立开关 `pauseInboxInput` / `pauseInboxOutput`；`abort()` 掐在途并关输出闸，`stop()` 排空后结束，`kill()` 立即结束并作废队列。
 - **工具**：`Tool` 是个接口（`name`、`description`、`parameters`、`call`），`CallbackTool` 用回调造一把；`agent.tools` 里放的就是这些对象。请求体里的 `tools` 来自 `AgentContext.sentTools`（`ToolDeclaration`，不带 `call`，缺省为 `tools`），宿主可冻结它来保住前缀缓存。
 - **钩子与事件**：`use(plugin)` 挂钩子（`AgentHooks`）；`on()` 订阅事件（带 `agent` / `seq` / `at`）。三个钩子可以拒绝并 fail-closed：`onInnerLoopStart`、`onToolStart`、`onUnknownTool`。事件由内部 `dispatch` 统一发出。
-- **`Model`**：适配器基类（`declaration`、`formatBody`、`post`、`formatStream`、`formatError`）。具体方言在 sdk 的 `modules/models/`。
+- **`Model`**：适配器基类（`declaration`、`formatBody`、`post`、`formatStream`、`formatError`）。具体方言在 sdk 的 `plugins/models/`。
 - **`AgentError`**：五码（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`），可 `toJSON` / `fromJSON`，挂在消息的 `error` 上。
 - **`lifetime: "one-shot"`**：不常驻，`runOnce` / `sendAndWait` 只对它开放；它没有接收后续工具结果的通道。
 
 ## 三、sdk：App 与装配
 
-- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`——只建外壳与域服务，不自建存储 / 设置 / 配置 / 定义：`app.store` / `app.blobs` / `app.settings` / `app.config` / `app.definitions` 都是可写访问器，由 `SqliteStorePlugin` / `MemoryStorePlugin` / `FileBlobsPlugin` / `MemoryBlobsPlugin` / `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 在 `install` 里赋值（没装时访问报「没有存储：先装 …」「没有块存储：先装 …」「没有设置：先装 SettingsPlugin」「没有配置：先装 ConfigPlugin」「没有定义：先装 DefinitionsPlugin」）；`Config` 用时取 store、`Images` / `Translations` 用时取 config / settings，都不在构造期就要。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走这些格（用例可替换）。
-- **App 上的服务**：`store`、`blobs`、`paths`、`sessions`、`workspaces`、`definitions`、`config`、`models`、`settings`、`assets`、`notices`、`forms`、`translator`、`plugins`、`routes`、`rows`、`pipelines`、`sources`、`events` 等；内置插件的服务挂在可选字段上（`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks`），`app.serviceNames` 报出装上的那几颗。
-- **插件生命周期**（`app/Plugin.ts`）：`{ id, requires?, install(app), uninstall?(app) }`，`install` 可同步可异步。`app.use(plugin)` 只登记（查 id 重复、记登记顺序）；`app.start()` 先拿 `appLock` 并 `bootstrapDataRoot`（建目录、写种子）——插件 `install` 里就起服务，trpc 会立刻写 `run/host.json`，发现文件不能先于数据根——再按 `requires` 拓扑排序逐颗 `await app.install(plugin)`（无依赖的保持登记顺序；依赖未登记或成环就报错并中断）——在安装作用域里执行 `install(app)`（挂服务/路由/设置格/管线与起服务一次做完），登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里（成功后按插件 id 留存，失败一起撤回）——归档库通知 → `plugins.start()`（发现并安装用户插件，走 `app.install`）；`start()` 之后再 `app.use` 报错。设置 / 配置 / 定义也在各自插件的 `install` 里建好并读一次（`app.start()` 不再单独调）。`app.unuse(id)`：未装过的报错（只登记未装的只从登记表删）；还被别的已装插件 `requires` 的点名就报 `plugin-in-use`；否则先调 `uninstall?.(app)`（抛错中止卸载并在 listing/错误里报 `plugin-uninstall-failed`），再把它的 `scope` 逆序撤掉、字段恢复并移出已装表。`app.unuseAll(ids)` 按安装逆序卸（依赖方先走）。`app.stop()` 按安装逆序调各颗的 `uninstall?.(app)`，单颗抛错只记日志、不挡其余与 `appLock.release()`。`app.installed()` 列出已安装的插件 id（安装顺序）。
+- **`App`**（`app/App.ts`）由一个 `AppDeps` 构造：`paths`、可选 `seed`（缺省 `factoryDocuments()`）、`clock`、`ids`、`log`、`fetch`、可选 `versions`（缺省 `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }`）、`launcher`、可选 `without`（不装的预装插件 id）。构造只建外壳（`events`、`rows`、`pipelines`、`sources`、`plugins`、`translator`）并把预装插件登记进 `registeredPlugins`（走 `app.use`）；域服务一个都不在这里 new。`Config` 用时取 store、`Images` / `Translations` 用时取 config / settings，都不在构造期就要。读 `process.env`、`Date.now`、`fetch`、`stderr` 的地方都走注入的那几格（用例可替换）。
+- **两档插件**：预装由 `app/App.ts` 的 `builtinPlugins()` 交（每次调用给新实例，根入口同名导出）。
+  - **预装**（`App` 构造时自动 `app.use`，不用逐个装）：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`search`、`credentials`、`asset`、`form`、`models`、`notice`、`session`、`workspace`。
+  - **可选**（显式 `app.use`）：`acp`、`mcp`、`handoff`、`guard`、`skills`、`builtin-tools`、`user-tools`、`peer-sessions`、`async-tasks`、`crash`、`auto-refresh`、`scan-guard`、`unknown-tool-hint`、`upgrades`、`trpc`。`memory-store` / `memory-blobs` 是替换存储与字节用的，不预装。
+  - **`AppDeps.without`** 列要跳过的预装插件 id：换内存存储就 `new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))`、`app.use(new MemoryBlobsPlugin())`（用例都这么起）。`app.use` 撞上已登记的 id 仍报「插件 id 重复」。
+- **`app.<域>` 可选访问器**：`store` / `blobs` / `settings` / `config` / `definitions` / `assets` / `forms` / `models` / `notices` / `sessions` / `workspaces` 都是「私有字段 + 公有 getter/setter」，由插件在 `install` 里赋值、`uninstall` 里清掉；缺省时 getter 抛 `MissingServiceError`，句子是给人看的中文（「没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin」「没有会话：先装 SessionPlugin」这类）。`images` 是例外：读出 `Images | undefined`（配置里有图片模型时才有值），不抛。`credentials` / `search` / `handoff` / `guard` / `mcp` / `upgrades` / `acp` / `trpc` / `tasks` 仍是可选字段（缺省 `undefined`），取用走 `serviceOf(app, "<名字>")`。
+- **`serviceOf` 与服务名**（`app/services.ts`）：`SERVICE_NAMES` 列全部服务名（`store` `blobs` `assets` `settings` `config` `definitions` `forms` `models` `notices` `sessions` `workspaces` `credentials` `search` `handoff` `guard` `mcp` `upgrades` `acp` `trpc` `tasks`），`app.serviceNames` 报出此刻在的那些（握手 `host.initialize.modules` 就是它），`app.hasService(name)` 看在不在（不触发 getter 那句中文），`app.has(domain)`（能力装配用的 `assets` / `images` / `sessions` / `tasks`）改由已装服务回答（`images` 仍看 `app.images !== undefined`）。`serviceOf(app, name)` 取服务，缺了就抛 `<name>-missing`（分类 `unsupported`，码表 `app/errors.ts`，句子是同一条中文源串经 `t` 出：“根上没有 app.{name}：该服务未安装，无法获取它”）。
+- **翻译器留壳里**：`translator`（`app/translator/`：`Translations.ts`、`en.ts`、`index.ts`）不做插件——`App` 起锁、铺数据根、写日志与 `serviceOf` 那句错误时就要用它，跟 `Events` / `Rows` / `Pipelines` 同层。
+- **插件生命周期**（`app/Plugin.ts`）：`{ id, requires?, install(app), uninstall?(app) }`，`install` 可同步可异步。`app.use(plugin)` 只登记（查 id 重复、记登记顺序）；`app.start()` 先拿 `appLock` 并 `bootstrapDataRoot`（建目录、写种子）——插件 `install` 里就起服务，trpc 会立刻写 `run/host.json`，发现文件不能先于数据根——再按 `requires` 拓扑排序逐颗 `await app.install(plugin)`（无依赖的保持登记顺序；依赖未登记或成环就报错并中断；某一颗要的服务还没挂上来——换内存存储时 `MemoryStorePlugin` 登记在预装插件之后，而 `ConfigPlugin` 一装就要读存储——就先搁着，每当又装上一颗就把它再试一遍，队列走完还缺服务才把那条报错抛出去）——在安装作用域里执行 `install(app)`（挂服务/路由/设置格/管线与起服务一次做完），登记的行扩展（`rows.claim`）、管线中间件、设置格、通知码、路由表与 `app` 上的字段赋值记在同一份 `scope` 里（成功后按插件 id 留存，失败一起撤回）——两条启动通知（`config-recovered` 与 `database-archived`，`bootstrap` 的结果和 `store.archivedDatabase` 先留着，在插件的 `notices` 就位之后才推）——`plugins.start()`（发现并安装用户插件，走 `app.install`）；`start()` 之后再 `app.use` 报错。预装插件在 `App` 构造时已登记，之后不必再 `app.use`。设置 / 配置 / 定义也在各自插件的 `install` 里建好并读一次（`app.start()` 不再单独调）。`app.unuse(id)`：未装过的报错（只登记未装的只从登记表删）；还被别的已装插件 `requires` 的点名就报 `plugin-in-use`；否则先调 `uninstall?.(app)`（抛错中止卸载并在 listing/错误里报 `plugin-uninstall-failed`），再把它的 `scope` 逆序撤掉、字段恢复并移出已装表。`app.unuseAll(ids)` 按安装逆序卸（依赖方先走）。`app.stop()` 按安装逆序调各颗的 `uninstall?.(app)`（`uninstall` 里清各自的字段），单颗抛错只记日志、不挡其余与 `appLock.release()`；收尾那句 `sessions.closeAll()` 容忍没装（`without` 掉 `session` 时）。`app.installed()` 列出已安装的插件 id（安装顺序）。
 - **`routes`**：插件在 `install` 里往 `app.routes` 里推自己那份路由表（一张表 = `{ 路由名 → tRPC procedure }`）；没有登记类、没有撞名规矩，合并就是 tRPC 自己那套（拼一个对象，同名后写的顶前面的）；装到一半抛了就按长度截回去。
 - **`rows`**：会话行与定义行上的可扩展格，插件认领自己的键（如 handoff 的扩展格），同名认领抛错；`foldRowCells` 把认领的格折进行视图。
 - **`Pipelines`**：按阶段挂中间件（如 `unknownTool` 管线）。
-- **插件真实清单**（由 host 装配，按登记序）：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`search`、`credentials`、`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，之后是 `acp`（`AcpPlugin`；`acp.*` 两条路由是内置的，不装它调用就会回 `acp-missing`）、`trpc`、`upgrades`。无 `requires` 时按这个登记序安装（`guard` 写了 `requires: ["handoff"]`、`trpc` 写了 `requires: ["credentials"]`）；存储、blobs、设置、配置、定义排在前面，因为后面的插件给它们赋值、也要有 store 才读得到盘上的东西。
-- **日志**：`Log`（`app/ports.ts`）三档 `info(line)` / `warn(line)` / `error(line)`，三个都写 stderr，区别只在语义：启动播报（监听地址、版本、发现文件、日志目录、令牌）走 `info`，留心的事走 `warn`，失败走 `error`；每条日志的前缀是方括号式的 `[component]`（`[acp]`、`[mcp]`、`[config]`、`[usertools]`、`[skills]`、`[i18n]`），前缀写在中文源串里跟着 `t` 一起翻。组件一律用注入的 `log`：不直接 `process.stderr.write`，也不自己 `stderrLog.warn`（`modules/translator/index.ts` 与 `plugins/sqlite-store` 的默认参数是给单例与测试留的）。
+- **插件清单**（由 host 装配）：预装那 13 颗由 `App` 带上（`sqlite-store`、`file-blobs` 先装，后面才轮到要它们的域）；host 只 `app.use` 可选那批：`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，之后是 `acp`、`trpc`、`upgrades`。无 `requires` 时按登记序安装（`guard` 写了 `requires: ["handoff"]`、`trpc` 写了 `requires: ["credentials"]`）；存储、blobs 排在预装表最前面，后面的插件要有 store 才读得到盘上的东西，缺 store 时就报「没有存储：先装 …」。
+- **日志**：`Log`（`app/ports.ts`）三档 `info(line)` / `warn(line)` / `error(line)`，三个都写 stderr，区别只在语义：启动播报（监听地址、版本、发现文件、日志目录、令牌）走 `info`，留心的事走 `warn`，失败走 `error`；每条日志的前缀是方括号式的 `[component]`（`[acp]`、`[mcp]`、`[config]`、`[usertools]`、`[skills]`、`[i18n]`），前缀写在中文源串里跟着 `t` 一起翻。组件一律用注入的 `log`：不直接 `process.stderr.write`，也不自己 `stderrLog.warn`（`app/translator/index.ts` 与 `plugins/sqlite-store` 的默认参数是给单例与测试留的）。
 
 ## 四、数据布局
 
@@ -46,61 +52,69 @@
 
 ## 五、服务与路由
 
-- **两层**：模块是服务（`Sessions` / `Settings` / `Config` / `Models` / `Workspaces` / `Assets` / `Definitions` / `Notices` / `Forms` / `Plugins`，`Search` / `Credentials` 是 `search` / `credentials` 插件的服务）；路由只是 tRPC 那一层接线（`plugins/trpc/`）。
+- **两层**：服务归插件（十二域都是插件：`Sessions` / `Settings` / `Config` / `Models` / `Workspaces` / `Assets` / `Definitions` / `Notices` / `Forms` / `Search` / `Credentials`，`Plugins` 在壳里；`translator` 也留壳），路由只是 tRPC 那一层接线（`plugins/trpc/`）。
 - **时间戳**：数据行、内存与线上的时间字段一律 `*At`（`createdAt` / `updatedAt` / `revokedAt` / `swappedAt` / `scannedAt`），值是 epoch 毫秒；写文件的元数据（`run/host.json` 的 `startedAt`、`run/app.lock`、crash dump、`run/next-version.json`、`bootstrap` 迁移记录）一律 ISO 字符串。两类名字各管一边，不互换。
 - **业务在服务里**：拿参数、调服务、返结果；有分支、有编排、好几步的都在服务那边（比如 `Sessions.open` / `Sessions.setGates`、`writeSetting`、`Models.createEndpoint`、`Definitions.create`、`Mcp.saveServer`、`AcpServe.remoteFrames`）。服务里不为了路由方便塞奇怪的东西。
 - **一条路由**就是一条 tRPC procedure：`hostProcedure.input(zod).output(zod).query / .mutation / .subscription`（`plugins/trpc/t.ts` 里的 `hostProcedure` 已经接好了鉴权中间件），处理函数就地调 `ctx.app` 上的服务。订阅的出参逐片校验挂不到 `.output()` 上，让 `hostStream(frames)` 把它记在 `.meta({ frames })`。没有入参的路由一律 `.input(z.void())`。
 - **线上形状**（返回）：读多条回 `{ <资源复数>: [...] }`（`sessions`、`workspaces`、`assets`、`forms`、`agents`、`notices`、`plugins`、`messages`…）；读单条与变更一个资源回 `{ <单数>: row }`，或者本来就有明确具名字段的复合对象（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`workspace.remove` 的 `{ sessions, messages, inbox }`、`session.cost` 的 `{ messages, assets }`、`session.retitle` 的 `{ name, nameSource }`、`{ changed }`、`{ cleared }`、`{ ok, sessionId }` 这类）；一次就完、没有东西可回的开关（`notice.clear`、`acp.frame`）回 `{}`。不得有裸数组、裸的行、裸的视图；路由名（单复数与动词）不因形状改。
-- **出参 schema 只有一份**：行与出参的 zod schema 写在 `<模块>/records.ts`（或在模块文件里导出，如 `settings/Settings.ts` 的 `settingRowSchema`、`plugin/Plugins.ts` 的 `pluginRowSchema` / `pluginsResultSchema`），类型一律 `z.infer` 出来，路由 import 那一份——不在 `plugins/trpc/routes/*.ts` 里手抄第二遍。外加的格子用 `z.looseObject`（端点与模型的行只钉住 `id`，其余字段照原样过线）。
+- **出参 schema 只有一份**：行与出参的 zod schema 写在 `plugins/<域>/records.ts`（或在域文件里导出，如 `plugins/settings/Settings.ts` 的 `settingRowSchema`、`plugin/Plugins.ts` 的 `pluginRowSchema` / `pluginsResultSchema`），类型一律 `z.infer` 出来，路由 import 那一份——不在 `plugins/trpc/routes/*.ts` 里手抄第二遍。外加的格子用 `z.looseObject`（端点与模型的行只钉住 `id`，其余字段照原样过线）。
 - **会话视图的 id**只有 `id` 一格（没有同值的第二个 `sessionId`）；`session.update` / `session.watch` 帧上的 `sessionId` 是帧自己的字段，与视图无关。搜索的定位字段叫 `within`（`{ sessionId }` / `{ workspaceId }`），不叫 `scope` —— 层名那一档的名字已经被设置占了。
-- **插件服务不在根上**：`serviceOf(app, "mcp")`（`app/App.ts`）取那几颗插件的服务，没装就报 `<名字>-missing`（`acp-missing` / `credentials-missing` / `guard-missing` / `handoff-missing` / `mcp-missing` / `search-missing` / `upgrades-missing`，分类 `unsupported`），句子是同一条中文源串经 `t` 出：“根上没有 app.{name}：该服务未安装，无法获取它”。
+- **服务不在根上**：`serviceOf(app, "<名字>")`（`app/services.ts`）取服务，没装就报 `<名字>-missing`（`acp-missing` / `assets-missing` / `blobs-missing` / `config-missing` / `credentials-missing` / `definitions-missing` / `forms-missing` / `guard-missing` / `handoff-missing` / `mcp-missing` / `models-missing` / `notices-missing` / `search-missing` / `sessions-missing` / `settings-missing` / `store-missing` / `tasks-missing` / `trpc-missing` / `upgrades-missing` / `workspaces-missing`，分类 `unsupported`），句子是同一条中文源串经 `t` 出：“根上没有 app.{name}：该服务未安装，无法获取它”。可选那几颗（`credentials` `search` `handoff` `guard` `mcp` `upgrades` `acp` `trpc` `tasks`）的字段本身仍是 `undefined`，只有访问器那几颗才会抛 `MissingServiceError`；`Sessions` 里对 `forms.forget` / `assets.forget` 两处先看 `hasService`，拆成插件之后 `without` 掉它们也不拦着删会话。
 - **构造收它真读的那几格**：服务与出口的构造参数写 `Pick<App, …>`，名字叫 `XxxDeps`（`TrpcServeDeps`、`AcpServeDeps`、`ImageDeps`、`SearchDeps`…），不收整个 `App`；例外是 `TrpcServe` 的 tRPC 连接上下文要整个 `App`（路由处理函数的 `ctx.app.<服务>`），那一处由 deps 下转。需要新 id 的地方走 `app.ids.next()`，不直接 `randomUUID()`。
-- **路由表**按域一份，在 `plugins/trpc/routes/<域>.ts`（内置的那几份由 `routes/index.ts` 拼成 `builtinRoutes`），外加 `plugins/acp/controller.ts` 那一份；模块目录与插件目录里没有自己的 `controller.ts`。插件自己那几份（`routes/{handoff,guard,mcp,search,upgrades}.ts`）由各插件在 `install` 里 `app.routes.push(...)`，JS 用户插件用 `app.trpc?.procedure` 建自己的 procedure。
-- **拼路由器**（`plugins/trpc/router.ts`）：`hostRoutesOf(app)` = 内置那几份 + `app.routes`，`createHostApiRouter(routes)` 把平的点串表按 `.` 嵌成分段对象再交给 `hostTrpc.router`（线路上的路径不变，客户端的 `client.session.history` 就是这么来的）；`hostApiRouter` 是内置全部路由（`builtinRoutes` + `handoffRoutes` / `guardRoutes` / `mcpRoutes` / `searchRoutes` / `upgradesRoutes`）的静态那一颗，类型是 `HostRouter`。`TrpcServe.start()`（`plugins/trpc/TrpcServe.ts`，由 `TrpcPlugin` 装进 `app.trpc`）在 `start()` 里监听，发现文件写到 `app.paths.hostFile`。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `serviceOf(app, "credentials").verify(token)`。
-- **握手** `host.initialize`：返回 `protocolVersion`、`procedures`（全部路由名，`routeNames(hostRoutesOf(app))`）、`modules`（已装服务名，`app.serviceNames`）、`versions`（host / sdk / core）与 `launcher`。
+- **路由表**按域一份，仍在 `plugins/trpc/routes/<域>.ts`，但**不在** `builtinRoutes` 里：各域插件在 `install` 里 `app.routes.push(<域>Routes)`（`settings` `definitions` `asset` `form` `models` `notice` `session`（带 `oneShotRoutes`）`workspace` `search`），`handoff` / `guard` / `mcp` / `upgrades` 同样由各自插件推，`acp.*` 由 `AcpPlugin` 推（`plugins/acp/controller.ts`）；`host.*` 与 `plugins.*` 不是域路由，是 tRPC 自己的两张表（`trpcRoutes`，`routes/index.ts`），不进 `app.routes`，`hostRoutesOf` 一直带着它们。域目录与插件目录里没有自己的 `controller.ts`；JS 用户插件用 `app.trpc?.procedure` 建自己的 procedure。
+- **拼路由器**（`plugins/trpc/router.ts`）：`hostRoutesOf(app)` = `trpcRoutes` + `app.routes`（路由表按连接重建，后推的盖前面的），`createHostApiRouter(routes)` 把平的点串表按 `.` 嵌成分段对象再交给 `hostTrpc.router`（线路上的路径不变，客户端的 `client.session.history` 就是这么来的）；`builtinRoutes`（`routes/index.ts`）是 SDK 随包的路由表全集（十二域 + `host` + `plugins` + `oneShot` + `acp` + `handoff` + `guard` + `mcp` + `upgrades`），`hostApiRouter` 是它的静态那一颗、类型是 `HostRouter`，`createHostApiRouter()` 的默认参也是它——客户端类型不随运行时装了哪几颗插件变。`TrpcServe.start()`（`plugins/trpc/TrpcServe.ts`，由 `TrpcPlugin` 装进 `app.trpc`）在 `start()` 里监听，发现文件写到 `app.paths.hostFile`。`errorFormatter` 把 `HostError` 的分类映到 tRPC 的码，并把 `hostCode` / `hostCategory` / 可选 `hostDetails` 挂在 `data` 上。鉴权是每条调用的中间件：查 `serviceOf(app, "credentials").verify(token)`。
+- **握手** `host.initialize`：返回 `protocolVersion`、`procedures`（全部路由名，`routeNames(hostRoutesOf(app))`）、`modules`（已装服务名，`app.serviceNames`：二十粒服务名里此刻在的那些）、`versions`（host / sdk / core）与 `launcher`。
 - **客户端调用口**：就是 tRPC 自己的客户端，SDK 不另造一层——`client.session.history.query(...)`、`client.session.push.mutate(...)`、`client.session.update.subscribe(...)`（observer 得 `{ unsubscribe() }`，或 `for await`）；类型由 `createTRPCClient<HostRouter>` 推出来。用户要加自己带类型的路由就用 tRPC 的 `mergeRouters(hostApiRouter, 自己的 router)`。
 - **连接**：`connectHost(url, { token })`（`server-client/hostClient.ts`）起 tRPC 的 `createWSClient` 并等第一次连上（连不上就关掉它再报一句带地址的话），交回 `{ client, socket }`；重连、挂着的调用与订阅的续跑都由 `createWSClient` 自己管。错误就是 `TRPCClientError`，宿主归的类与码在 `error.data.hostCategory` / `hostCode` 上。`ensureHost` 负责在需要时拉起宿主。
 - **错误**（`app/errors.ts`）：唯一码表 `HOST_ERROR_CODES`（码 → 分类）收齐宿主码、边界码（`procedure-missing` / `input-invalid`）与 core 的码（`request-failed` / `stream-failed` / `closed` / `input-paused` / `asset-unsupported`）。分类固定六个：`invalid-params`、`not-found`、`unsupported`、`unauthorized`、`busy`、`internal`。`HostError(code, message, details?)` 只收码，分类由码表派生；`internalError(cause)` 用 `AgentError` 的码（否则 `internal`）。码一律小写 kebab-case、`<主体>-<情形>`，分类词不作码（`session-busy` 替代 `busy`，`internal` 是唯一兜底码）。tRPC 与 ACP 各有一张 `Record<HostErrorCategory, …>` 映射；线上 `data.hostCode` / `hostCategory` / 可选 `hostDetails` 与 ACP 的 `data.code` 都是宿主码，会话更新流的 `error.code` 也是同一套码（`AgentError` 码或 `internal`）。
 
 ## 六、会话运行时
 
-- **`Sessions`**（`modules/session/Sessions.ts`）：行（store）与活物（每个会话一个 `Session`）两张表。创建会话时解析模型并落库行；唤醒时装配能力、起 `Agent`。
-- **`Session`**（`modules/session/Session.ts`）：持有一个活的 `Agent`，接投递、暂停 / 恢复 / 中止 / 杀死、换模型、刷新工具；把 agent 事件翻成会话更新流（`modules/session/updates.ts`）。
+- **`Sessions`**（`plugins/session/Sessions.ts`）：行（store）与活物（每个会话一个 `Session`）两张表。创建会话时解析模型并落库行；唤醒时装配能力、起 `Agent`。
+- **`Session`**（`plugins/session/Session.ts`）：持有一个活的 `Agent`，接投递、暂停 / 恢复 / 中止 / 杀死、换模型、刷新工具；把 agent 事件翻成会话更新流（`plugins/session/updates.ts`）。
 - **实时流**：`session.update`（单会话事件）与 `session.watch`（列表快照 + 变更 / 移除）。
 - **`refreshModels(workspaceId?)`**：写库改端点 / 模型后，按同一套解析把活会话的 `agent.model` / `agent.params` 换成新对象（同模型 id，不重建会话）；解析失败跳过。`writeCatalog` 写完库调 `config.reload()` 与 `sessions.refreshModels()`；`workspace.reload` 重读配置后也先刷新模型再重装工具。
-- **`runOneShot`**（`Sessions.runOneShot`，`modules/session/Sessions.ts`；路由是 `runtime.agent.runOnce`）：走一次性 agent，不建会话行。
+- **`runOneShot`**（`Sessions.runOneShot`，`plugins/session/Sessions.ts`；路由是 `runtime.agent.runOnce`）：走一次性 agent，不建会话行。
 - **记忆**：`memory/memory.md` 在会话创建时读一次，写成隐藏系统消息。
 
 ## 七、模型
 
-- **解析**（`modules/models/resolveModel.ts`）：会话行上的模型 → 助手定义的模型 → 全局兜底（设置 `defaultModel`）。输入类型（文本 / 图片）、推理档位也在这一层定。
-- **目录**（`modules/models/catalog.ts`、`MessagesModel.ts`、`EndpointModel.ts`、`ChatCompletionsModel.ts`、`ResponsesModel.ts`）：出厂目录在 `factory/`（代码里的数据），用户条目在 Store，列表读口按 id 合并。方言（OpenAI chat / Responses、Anthropic、DeepSeek、智谱、OpenCode Go 等）在 `MODEL_FAMILIES`（`modules/models/registry.ts`）。
-- **写口**（`modules/models/endpointWrites.ts`、`modules/models/modelWrites.ts`）：端点与文本 / 图片模型的创建、更新、删除、reset，带校验（端点存在、出厂条目不可删等）。
+- **解析**（`plugins/models/resolveModel.ts`）：会话行上的模型 → 助手定义的模型 → 全局兜底（设置 `defaultModel`）。输入类型（文本 / 图片）、推理档位也在这一层定。
+- **目录**（`plugins/models/catalog.ts`、`MessagesModel.ts`、`EndpointModel.ts`、`ChatCompletionsModel.ts`、`ResponsesModel.ts`）：出厂目录在 `factory/`（代码里的数据），用户条目在 Store，列表读口按 id 合并。方言（OpenAI chat / Responses、Anthropic、DeepSeek、智谱、OpenCode Go 等）在 `MODEL_FAMILIES`（`plugins/models/registry.ts`）。
+- **写口**（`plugins/models/endpointWrites.ts`、`plugins/models/modelWrites.ts`）：端点与文本 / 图片模型的创建、更新、删除、reset，带校验（端点存在、出厂条目不可删等）。
 
 ## 八、能力装配
 
-- **来源**（`modules/workspace/Sources.ts`、`plugins/*/` 里的 source）：工具 / 技能 / MCP 的来源在这里登记，按工作目录发现。
-- **装配**（`modules/workspace/Assembly.ts`）：来源 → 权限过滤（`tools` / `skills` / `mcps` 三维，allow / deny）→ 形态过滤（一次性会话摘掉需要回调的工具；子会话不摘 `create_session`）→ 得到可用工具集与拒绝报告（`host.diagnostics` 给出）。
-- **刷新**（`modules/workspace/reload.ts`）：`workspace.reload` 重发现来源、刷新活会话工具、重读配置、刷新模型，回报哪些工作目录没刷新。`auto-refresh` 插件按 `autoRefreshTools` 设置决定何时调它（`inner-loop-start` / `outer-loop-start` / `off`）。
+- **来源**（`plugins/workspace/Sources.ts`、`plugins/*/` 里的 source）：工具 / 技能 / MCP 的来源在这里登记，按工作目录发现。
+- **装配**（`plugins/workspace/Assembly.ts`）：来源 → 权限过滤（`tools` / `skills` / `mcps` 三维，allow / deny）→ 形态过滤（一次性会话摘掉需要回调的工具；子会话不摘 `create_session`）→ 得到可用工具集与拒绝报告（`host.diagnostics` 给出）。
+- **刷新**（`plugins/workspace/reload.ts`）：`workspace.reload` 重发现来源、刷新活会话工具、重读配置、刷新模型，回报哪些工作目录没刷新。`auto-refresh` 插件按 `autoRefreshTools` 设置决定何时调它（`inner-loop-start` / `outer-loop-start` / `off`）。
 - **工具原地更换**：会话保留发出去的 `sentTools`，刷新只换 `agent.tools`，差额写成一条隐藏 user 消息（`session_tools` 表）。
 
 ## 九、设置与定义
 
-- **设置**（`modules/settings/Settings.ts`）：注册表（键、类型、取值、默认、标签）；两层文件（数据根 `settings.json` 与 `<项目>/.ai-zen/settings.json`，JSONC，项目覆盖）；`settings.get` 每行带 `layer`，`settings.set` 写一格；未知键点名一次；坏文件按默认跑不改写。核心格在 `modules/settings/core.ts`，插件格用 `settings.register` 登记（如 `auto-refresh` 的 `autoRefreshTools`）。
+- **设置**（`plugins/settings/Settings.ts`）：注册表（键、类型、取值、默认、标签）；两层文件（数据根 `settings.json` 与 `<项目>/.ai-zen/settings.json`，JSONC，项目覆盖）；`settings.get` 每行带 `layer`，`settings.set` 写一格；未知键点名一次；坏文件按默认跑不改写。核心格在 `plugins/settings/core.ts`，插件格用 `settings.register` 登记（如 `auto-refresh` 的 `autoRefreshTools`）。
 - **出厂默认**来自 `factory/`（`factoryDocuments()`）注入到 App，sdk 不内置一份。
-- **定义**（`modules/definition/Definitions.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、工具 / 技能 / MCP 权限、交接开关、两条阈值等）。写口（`Definitions.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `modules/definition/reload.ts` 重启该定义下的活会话、推一条 `definition-reloaded` 通知，并发出 `definitions.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("definition")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `definitions` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `tokenThresholds` 误报成未知键。
+- **定义**（`plugins/definitions/Definitions.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、工具 / 技能 / MCP 权限、交接开关、两条阈值等）。写口（`Definitions.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `plugins/definitions/reload.ts` 重启该定义下的活会话、推一条 `definition-reloaded` 通知，并发出 `definitions.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("definition")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `definitions` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `tokenThresholds` 误报成未知键。
 
 ## 十、插件一览
 
+十二个域全是插件（`plugins/<域>/`，`index.ts` 出 `<Xxx>Plugin`）；带 ⭐ 的是预装（`builtinPlugins()`），其余显式 `app.use`。
+
 | 插件 | 做什么 |
 |---|---|
-| `sqlite-store` | `app.store`：`SqliteStore`（`paths.databaseFile`），`uninstall` 时 `app.store.close()` |
-| `file-blobs` | `app.blobs`：`FileBlobs`（`paths.blobDir`） |
-| `settings` | `app.settings`：`Settings`（`paths.settingsFile`）+ `registerCoreSettings`，`install` 里 `load()`；`uninstall` 清字段（核心格的登记记在同一份 scope 里一起撤） |
-| `config` | `app.config`：`Config(app.seed.config, app.log, () => app.store)`，`install` 里 `reload()` |
-| `definitions` | `app.definitions`：`Definitions(app)`，`install` 里 `load()` |
-| `search` | `app.search`：`Search`（消息与会话的 FTS 搜索），`search.messages` / `search.sessions` 两条路由；`uninstall` 清字段 |
-| `credentials` | `app.credentials`：`Credentials`（访问令牌）；`trpc` 依赖它 |
+| ⭐ `sqlite-store` | `app.store`：`SqliteStore`（`paths.databaseFile`），`uninstall` 时 `app.store.close()` |
+| ⭐ `file-blobs` | `app.blobs`：`FileBlobs`（`paths.blobDir`） |
+| ⭐ `settings` | `app.settings`：`Settings`（`paths.settingsFile`）+ `registerCoreSettings`，`install` 里 `load()`；`uninstall` 清字段（核心格的登记记在同一份 scope 里一起撤）；推 `settingsRoutes` |
+| ⭐ `config` | `app.config`：`Config(app.seed.config, app.log, () => app.store)`，`install` 里 `reload()`；没有路由表 |
+| ⭐ `definitions` | `app.definitions`：`Definitions(app)`，`install` 里 `load()`；推 `definitionRoutes` |
+| ⭐ `search` | `app.search`：`Search`（消息与会话的 FTS 搜索），推 `searchRoutes`（`search.messages` / `search.sessions`）；`uninstall` 清字段 |
+| ⭐ `credentials` | `app.credentials`：`Credentials`（访问令牌）；`trpc` 依赖它；没有路由表 |
+| ⭐ `asset` | `app.assets`（`Assets`）与 `app.images`（`Images`，配置里有图片模型时才有值），推 `assetRoutes` |
+| ⭐ `form` | `app.forms`（`Forms`），推 `formRoutes` |
+| ⭐ `models` | `app.models`（`Models`：目录、解析、各种方言、写口与 records），推 `modelsRoutes` |
+| ⭐ `notice` | `app.notices`（`Notices`），推 `noticeRoutes`；启动那两条通知也靠它 |
+| ⭐ `session` | `app.sessions`（`Sessions` / `Session` / updates / title / watch / memory / prompt / peers），推 `sessionRoutes` 与 `oneShotRoutes` |
+| ⭐ `workspace` | `app.workspaces`（`Workspaces` / `Workspace` / `Sources` / `Assembly` / records），推 `workspaceRoutes` |
 | `builtin-tools` | 十把内置工具与来源（`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`） |
 | `async-tasks` | `app.tasks`：`async_exec` / `async_timeout` 这两把工具、任务表与结果回投 |
 | `user-tools` | 项目目录里的用户工具（`.js` / `.mjs` 脚本）发现 |
@@ -113,12 +127,12 @@
 | `unknown-tool-hint` | 未知工具提示与 `mcp__<server>__<method>` 别名 |
 | `crash` | `agent.failed` 时把消息写到 `logs/crash/` 并发通知 |
 | `auto-refresh` | 按 `autoRefreshTools` 调 `workspaces.reload` |
-| `acp` | ACP 服务：`AcpServe`（`app.acp`，插件类 `AcpPlugin`） |
+| `acp` | ACP 服务：`AcpServe`（`app.acp`，插件类 `AcpPlugin`），推 `acpRoutes` |
 | `trpc` | tRPC/ws 出口：`TrpcServe`（`app.trpc`），监听、发现文件、本机令牌、启动日志、可选中继（`requires: ["credentials"]`） |
 | `upgrades` | `app.upgrades`：`host.upgrade`：验版本、写 pin、请示退出（宿主接上生命周期端口） |
-| `memory-store` / `memory-blobs` | 测试用的内存替身，与 `sqlite-store` / `file-blobs` 对位；host 不装它们 |
+| `memory-store` / `memory-blobs` | 测试用的内存替身，与 `sqlite-store` / `file-blobs` 对位（`without: ["sqlite-store", "file-blobs"]` 后自己 `app.use`）；不预装，host 也不装它们 |
 
-- **服务起停归插件**：`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 的 `install(app)` 里起自己那颗服务（`mcp.start()`（即重读 MCP 表）/ `trpc.start()` / `upgrades.start()`），`uninstall(app)` 里关（`mcp.close()` / `trpc.close()` / `acp.close()` / `upgrades.close()` / `app.store.close()`）；`App` 自己不点名任何内置插件。`TrpcServe.start()` 在回环地址上经 `serviceOf(app, "credentials")` 把本机令牌写进 `run/token`（写不出就不占端口）；`t.ts` 的令牌闸同样走 `serviceOf(app, "credentials")`，没装 `credentials` 就报 `credentials-missing`。`TrpcServe.start` 的 tRPC 路由表按连接重建（`wsListen` 收 `routerOf`）——用户插件在 trpc 之后才装，推入 `app.routes` 的路由照样过线调得到。存储与 blobs 插件、`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 都先 `app.use`（无 `requires` 时按登记顺序安装），所以后面起服务的插件要用 `app.store` / `app.blobs` / `app.settings` / `app.config` / `app.definitions` 时已经在了；缺 store 时就报「没有存储：先装 …」。`app.settings.register` 允许发生在 `load()` 之后（插件晚于 `SettingsPlugin` 装）：登记新格时拿已读的文件原文重填，值照样生效；文件里那格若当时还没认领不报未知，行表第一次被读（`rows()` / `rowsOf()`）时才把仍然无主的键点名一次。
+- **服务起停归插件**：`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 的 `install(app)` 里起自己那颗服务（`mcp.start()`（即重读 MCP 表）/ `trpc.start()` / `upgrades.start()`），`uninstall(app)` 里关（`mcp.close()` / `trpc.close()` / `acp.close()` / `upgrades.close()` / `app.store.close()`）；`App` 自己不点名任何内置插件。`TrpcServe.start()` 在回环地址上经 `serviceOf(app, "credentials")` 把本机令牌写进 `run/token`（写不出就不占端口）；`t.ts` 的令牌闸同样走 `serviceOf(app, "credentials")`，没装 `credentials` 就报 `credentials-missing`。`TrpcServe.start` 的 tRPC 路由表按连接重建（`wsListen` 收 `routerOf`）——用户插件在 trpc 之后才装，推入 `app.routes` 的路由照样过线调得到。存储与 blobs 插件、`SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` 都是预装（`builtinPlugins()` 里排在最前面），所以后面起服务的可选插件要用 `app.store` / `app.blobs` / `app.settings` / `app.config` / `app.definitions` 时已经在了；缺 store 时就报「没有存储：先装 …」。`app.settings.register` 允许发生在 `load()` 之后（插件晚于 `SettingsPlugin` 装）：登记新格时拿已读的文件原文重填，值照样生效；文件里那格若当时还没认领不报未知，行表第一次被读（`rows()` / `rowsOf()`）时才把仍然无主的键点名一次。
 - **用户插件的运行时管理**（`plugin/Plugins.ts`）：`plugins.setEnabled(id, enabled)` 写盘后立即生效——停用先校验依赖（被依赖报 `plugin-in-use`、不改盘）再 `app.unuse(id)`，启用从盘上重读（`loadPlugin` 用 `?v=N` 让 ESM 不拿旧模块）并 `await app.install`（`install` 已含起服务）；失败（含 `install` 同步/异步抛错）记进该行的 `state` / `reason`，不抛半截。`plugins.reload`（路由 `plugins.reload`，mutation，无入参，返回 `PluginsListing`）先按依赖逆序 `app.unuseAll` 卸掉当前已装的用户插件，再重新 `discoverPlugins` + 读状态 + 加载安装（新增装上、改过重装、删掉卸下、坏入口只让自己 `failed`）。用户插件入口默认导出 `install(app)` 函数（同步或异步）或带 `install` / `uninstall` 方法的对象。
 
 ## 十一、ACP
@@ -136,11 +150,11 @@
 
 ## 十三、测试
 
-`vitest`。`packages/sdk/test/bed.ts` 起一台内存 store 的真 `App`；`e2e-relay.test.ts` 与 `e2e-acp.test.ts` 要 `relay` / `host` 已构建。基线数字见 [`DEVELOPING.md`](DEVELOPING.md)。
+`vitest`。`packages/sdk/test/bed.ts` 起一台内存 store 的真 `App`（`without: ["sqlite-store", "file-blobs"]` 换内存存储，只 `app.use` 可选插件；预装的不必手装）；`e2e-relay.test.ts` 与 `e2e-acp.test.ts` 要 `relay` / `host` 已构建。基线数字见 [`DEVELOPING.md`](DEVELOPING.md)。
 
 ## 十四、i18n
 
-**SDK：中文源串当键。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `label`、ACP 客户端文案）一律写中文源串，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数，由调用方把自己手上的 `t` 传下来。英文在 `modules/translator/en.ts`（`Record<string, string>`），缺译时 warn 一次并回退源串。`translator` 自己的 `[i18n] …` 诊断行仍是英文，它不走 `t` 也不可能走。
+**SDK：中文源串当键。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `label`、ACP 客户端文案）一律写中文源串，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数，由调用方把自己手上的 `t` 传下来。英文在 `app/translator/en.ts`（`Record<string, string>`），缺译时 warn 一次并回退源串。`translator` 自己的 `[i18n] …` 诊断行仍是英文，它不走 `t` 也不可能走。
 
 **模型侧文案不走 translator。** 工具描述、工具回给模型的结果与错误、提示词模板、`scan-guard` 的拦截理由、`factory/` 里的端点与模型描述保持英文：它们是给模型的输入，不是界面。
 

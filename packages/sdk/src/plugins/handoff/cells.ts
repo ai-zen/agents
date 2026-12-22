@@ -90,11 +90,11 @@ export const handoffDefinitionCells: RowCells = {
   },
 };
 
-declare module "../../modules/session/records.js" {
+declare module "../session/records.js" {
   interface SessionWireCells extends HandoffCells {}
 }
 
-declare module "../../modules/definition/records.js" {
+declare module "../definitions/records.js" {
   interface DefinitionWireCells {
     readonly handoffThreshold?: number;
   }

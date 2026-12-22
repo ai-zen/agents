@@ -12,4 +12,4 @@ export type { TRPCClient, TRPCWebSocketClient } from "@trpc/client";
 export { isProcessAlive, readHostFile } from "./hostFile.js";
 export type { HostFileInfo } from "./hostFile.js";
 
-export { localToken } from "../modules/credential/local.js";
+export { localToken } from "../plugins/credentials/local.js";

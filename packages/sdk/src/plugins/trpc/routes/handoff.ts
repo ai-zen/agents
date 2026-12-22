@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { serviceOf } from "../../../app/App.js";
-import { sessionWireRowSchema } from "../../../modules/session/records.js";
+import { sessionWireRowSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 const handoffModeSchema = z.enum(["self", "summary"]);

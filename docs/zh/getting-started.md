@@ -80,41 +80,31 @@ $ npx -y @ai-zen/agents-host@alpha send --session <id或名字> -- "把这段错
 
 ## 没有终端也能用
 
-宿主不是必需品。`@ai-zen/agents-sdk` 是个库，`App` 加几颗插件就是一台可用的根 —— 同样的域服务，没有后台进程，也不开端口：
+宿主不是必需品。`@ai-zen/agents-sdk` 是个库，`App` 加几颗可选插件就是一台可用的根 —— 同样的域服务，没有后台进程，也不开端口：
 
 ```ts
 import {
   App,
   BuiltinToolsPlugin,
-  ConfigPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
-  FileBlobsPlugin,
-  SettingsPlugin,
   SkillsPlugin,
-  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
+  serviceOf,
 } from "@ai-zen/agents-sdk";
 
+// 预装插件（十二个域加 sqlite-store / file-blobs）由 App 默认带上。
 const app = new App({ paths: pathsFor("./demo-data") });
 
-app.use(new SqliteStorePlugin());   // 存储：换 MemoryStorePlugin 就是内存库
-app.use(new FileBlobsPlugin());     // 字节：换 MemoryBlobsPlugin 就是内存
-app.use(new SettingsPlugin());      // 设置登记表
-app.use(new ConfigPlugin());        // 模型目录
-app.use(new DefinitionsPlugin());   // 助手定义
-app.use(new CredentialsPlugin());   // 访问令牌（TrpcPlugin 的令牌闸与 run/token 靠它）
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();                  // 按 requires 顺序安装插件；install 里连读盘、起服务一起做完
-const { token } = app.credentials.create("demo");
+const { token } = serviceOf(app, "credentials").create("demo");
 console.log(token);
 ```
 
-`app.use` 只登记，`app.start()` 才安装。`TrpcPlugin` 起 WebSocket、写 `run/host.json` 并（回环地址时）生成 `run/token`；不装它就没有对外的门。`pathsFor` 摆出的是 `<数据根>/v2/` 那套布局。整个导出面见 [SDK](sdk.md)。
+`app.use` 只登记，`app.start()` 才安装（预装在 `new App` 时已经登记）。`TrpcPlugin` 起 WebSocket、写 `run/host.json` 并（回环地址时）生成 `run/token`；不装它就没有对外的门。要换内存存储就 `new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))` 与 `app.use(new MemoryBlobsPlugin())`。`pathsFor` 摆出的是 `<数据根>/v2/` 那套布局。整个导出面见 [SDK](sdk.md)。
 
 ## 从源码起
 

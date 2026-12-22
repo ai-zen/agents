@@ -4,7 +4,7 @@ import type { App } from "../../app/App.js";
 import { commandOutputContent } from "../builtin-tools/commandOutput.js";
 import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
 import { describe } from "../../app/document.js";
-import type { Translator } from "../../modules/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 
 export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "translator">;

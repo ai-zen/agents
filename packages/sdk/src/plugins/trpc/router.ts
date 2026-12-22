@@ -1,12 +1,7 @@
 import type { AnyProcedure, AnyRouter } from "@trpc/server";
 
 import type { App } from "../../app/App.js";
-import { builtinRoutes } from "./routes/index.js";
-import { guardRoutes } from "./routes/guard.js";
-import { handoffRoutes } from "./routes/handoff.js";
-import { mcpRoutes } from "./routes/mcp.js";
-import { searchRoutes } from "./routes/search.js";
-import { upgradesRoutes } from "./routes/upgrades.js";
+import { builtinRoutes, trpcRoutes } from "./routes/index.js";
 import { hostTrpc, type HostRoutes } from "./t.js";
 
 export type HostApiRouter = AnyRouter;
@@ -31,18 +26,8 @@ export type NestedRoutes<Flat extends HostRoutes> = SimplifyDeep<
 
 type MergedFlat<Routes extends readonly HostRoutes[]> = UnionToIntersection<Routes[number]>;
 
-const hostRouteTables = [
-  ...builtinRoutes,
-  handoffRoutes,
-  guardRoutes,
-  mcpRoutes,
-  searchRoutes,
-  upgradesRoutes,
-] as const satisfies readonly HostRoutes[];
-
-/** 全部内置路由：`builtinRoutes` 加上各插件挂上来的那几张表。 */
 export const hostApiRouter = hostTrpc.router(
-  nest(mergedFlat(hostRouteTables)) as unknown as NestedRoutes<MergedFlat<typeof hostRouteTables>>,
+  nest(mergedFlat(builtinRoutes)) as unknown as NestedRoutes<MergedFlat<typeof builtinRoutes>>,
 );
 
 export type HostRouter = typeof hostApiRouter;
@@ -56,7 +41,7 @@ export function routeNames(routes: readonly HostRoutes[]): string[] {
 }
 
 export function hostRoutesOf(app: Pick<App, "routes">): HostRoutes[] {
-  return [...builtinRoutes, ...app.routes];
+  return [...trpcRoutes, ...app.routes];
 }
 
 function mergedFlat(tables: readonly HostRoutes[]): HostRoutes {

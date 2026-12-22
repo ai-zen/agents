@@ -14,31 +14,22 @@ The package is ESM and runs on Node.js; `@ai-zen/agents-core` is a dependency an
 import {
   App,
   BuiltinToolsPlugin,
-  ConfigPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
-  FileBlobsPlugin,
-  SettingsPlugin,
   SkillsPlugin,
-  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
+  serviceOf,
 } from "@ai-zen/agents-sdk";
 
+// The preinstalled plugins (the twelve domains plus storage and bytes) come with App:
+// once it has started there are sessions, workspaces, settings and the model catalog.
 const app = new App({ paths: pathsFor("./demo-data") });
 
-app.use(new SqliteStorePlugin());
-app.use(new FileBlobsPlugin());
-app.use(new SettingsPlugin());
-app.use(new ConfigPlugin());
-app.use(new DefinitionsPlugin());
-app.use(new CredentialsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = app.credentials.create("demo");
+const { token } = serviceOf(app, "credentials").create("demo");
 console.log(token);
 ```
 
@@ -46,17 +37,23 @@ console.log(token);
 
 ## The order of assembly
 
-`new App({ paths, … })` builds only the shell: paths, a clock, an id generator, a log, `fetch`, versions, the event bus, the domain services and those empty plugin fields. It **installs no plugin**, so it carries no storage, settings or catalog. Your code puts things on in this order:
+`new App({ paths, … })` builds only the shell (paths, a clock, an id generator, a log, `fetch`, versions, the event bus, `rows` / `pipelines` / `sources` / `plugins` / `translator`) and registers the **preinstalled plugins** — so `new App({ paths })` followed by `app.start()` is a working app:
 
-| Layer | Plugins |
+| Tier | Plugins |
 |---|---|
-| Storage | `SqliteStorePlugin` (on disk) or `MemoryStorePlugin` (in memory) |
-| Bytes | `FileBlobsPlugin` (on disk) or `MemoryBlobsPlugin` (in memory) |
-| Settings and catalog | `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin` |
-| Search and tokens | `SearchPlugin` (the `search.*` routes), `CredentialsPlugin` (the token gate and `run/token` rest on it; `TrpcPlugin` requires it) |
-| Capability sources | `BuiltinToolsPlugin`, `SkillsPlugin`, `UserToolsPlugin`, `McpPlugin`, `AsyncTasksPlugin`, `PeerSessionsPlugin` |
-| Behaviour | `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin` |
-| Doors and lifetime | `TrpcPlugin`, `AcpPlugin`, `UpgradesPlugin` |
+| Preinstalled (`App` installs them by default; `builtinPlugins()`) | `SqliteStorePlugin`, `FileBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin` |
+| Optional (explicit `app.use`) | Capability sources: `BuiltinToolsPlugin`, `SkillsPlugin`, `UserToolsPlugin`, `McpPlugin`, `AsyncTasksPlugin`, `PeerSessionsPlugin`; behaviour: `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`; doors and lifetime: `TrpcPlugin`, `AcpPlugin`, `UpgradesPlugin` |
+| Storage swaps (not preinstalled) | `MemoryStorePlugin`, `MemoryBlobsPlugin` |
+
+To swap storage, leave the preinstalled pair out and `app.use` your own:
+
+```ts
+const app = new App({ paths, without: ["sqlite-store", "file-blobs"] });
+app.use(new MemoryStorePlugin(new MemoryStore()));
+app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+```
+
+`AppDeps.without` lists ids of preinstalled plugins: they are not registered and do not reserve their ids.
 
 Every field of `AppDeps` can be omitted: `seed` defaults to `factoryDocuments()` (the factory endpoints, models, default agent and MCP list), `clock` / `ids` / `log` / `fetch` default to the real implementations, `versions` defaults to `{ host: "unknown", sdk, core }` and `launcher` to `false`. `log` has three levels, `info` / `warn` / `error` (all going to stderr; the startup banner is `info`), every log line carries its `[component]` prefix in square brackets, and anywhere a new id is needed it comes from `app.ids.next()`.
 
@@ -64,10 +61,11 @@ Every field of `AppDeps` can be omitted: `seed` defaults to `factoryDocuments()`
 
 1. Takes `app.lock` (one app per data root);
 2. Runs `bootstrapDataRoot`: creates directories, seeds or syncs the default agent definition and the user-level `mcp.json`;
-3. Installs the registered plugins in `requires` order (each `install` both wires up and starts);
-4. Scans `<data root>/v2/plugins/` and installs the user plugins.
+3. Installs the registered plugins in `requires` and registration order (preinstalled first; each `install` both wires up and starts); a plugin whose service is not there yet is set aside and retried after every plugin that does install;
+4. Pushes the two startup notices (recovered config, archived database) once the `notices` service is in place;
+5. Scans `<data root>/v2/plugins/` and installs the user plugins.
 
-`app.stop()` runs the other way: closes every live session, calls every installed plugin's `uninstall` in reverse install order, releases the lock.
+`app.stop()` runs the other way: closes every live session (skipped when `SessionPlugin` is not installed), calls every installed plugin's `uninstall` in reverse install order, releases the lock.
 
 ## Paths
 
@@ -86,7 +84,7 @@ new TrpcPlugin({
 
 `install` starts `TrpcServe`: it first writes the local token to `run/token` (on a loopback address) through `serviceOf(app, "credentials")`, then starts the WebSocket listener, writes its address to `run/host.json`, and logs the line. The token-before-port order means a token that cannot be written fails before a port is taken. `TrpcPlugin` declares `requires: ["credentials"]`: the token gate and the local token both belong to the `credentials` plugin, and `start()` refuses to install `trpc` without it registered.
 
-- The route table is rebuilt per connection from `builtinRoutes` plus `app.routes`, so a user plugin installed at runtime only has to push its table into `app.routes` and the next connection has it.
+- The route table is rebuilt per connection from tRPC's own two tables (`hostRoutes` / `pluginsRoutes`, always carried by `hostRoutesOf(app)`) plus `app.routes` (the domain tables each plugin pushes in `install`), so a user plugin installed at runtime only has to push its table into `app.routes` and the next connection has it.
 - Connecting clients present a `token` in the handshake, and every `hostProcedure` passes a token gate: no token, a token that is not of this host, or a revoked one answers `unauthorized`.
 - Afterwards `app.trpc?.url` and `app.trpc?.port` give the bound address and port; `app.trpc?.procedure` is the very `hostProcedure` the host uses.
 - Without `requestShutdown`, the exit step of `host.shutdown` and of upgrades answers `lifecycle-missing` (such an app's lifetime is up to whoever called it).
@@ -139,10 +137,10 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 
 | Group | Exports |
 |---|---|
-| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`), `serviceOf`, `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
-| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
+| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`), `builtinPlugins`, `serviceOf`, `SERVICE_NAMES` (type `ServiceName`), `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
+| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
 | Storage implementations | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs` |
-| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks` (`Search` and `Credentials` are plugin services, see the row above) |
+| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials` (every one of them belongs to a plugin except `Translations`, which stays in the shell) |
 | Rows and results | `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Events`, `sessionRowSchema`, `sessionViewSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `formRequestSchema`, `formAnswerSchema`, `settingRowSchema`, `endpointRowSchema`, `modelRowSchema`, `imageModelRowSchema` |
 | Models | `resolveModel`, `modelById`, `ChatCompletionsModel`, `familyNames`, `mergedEndpoints`, `mergedModels`, `mergedImageModels` |
 | Wire (server) | `TrpcServe` (type `TrpcServeDeps`), `TrpcPlugin`, `LOOPBACK_ADDRESS`, `hostProcedure`, `hostStream`, `borrowedSchema`, `createHostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, and the per-domain tables (`sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `hostRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`) |
@@ -151,7 +149,7 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 | Upgrades and errors | `readVersionPin`, `writeVersionPin`, `clearVersionPin`, `HostError`, `internalError`, `HOST_ERROR_CODES` |
 | Thresholds and constants | `DEFAULT_HANDOFF_LINE`, `DEFAULT_GUARD_LINE`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `handoffCellsOf`, `DENY_ALL`, `dimensionSchema`, `verdictOf`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `LOAD_MCP_TOOL`, `CALL_MCP_TOOL`, `READ_MCP_RESOURCE_TOOL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL` |
 
-`HostRouter` is the type of every built-in route (`builtinRoutes` plus `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `searchRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
+`HostRouter` is the type of every route the SDK ships (`builtinRoutes`: the twelve domains plus `hostRoutes`, `pluginsRoutes`, `oneShotRoutes`, `acpRoutes`, `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `searchRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value — it is also the default argument of `createHostApiRouter()`: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
 
 ## Adding your own routes and plugins
 
@@ -176,8 +174,9 @@ How to write a plugin, how `requires` and the type narrowing work, and what a us
 Swap storage and blobs for the in-memory pair and there is no file, no database and no port:
 
 ```ts
-app.use(new MemoryStorePlugin());
-app.use(new MemoryBlobsPlugin());
+const app = new App({ paths, seed, without: ["sqlite-store", "file-blobs"] });
+app.use(new MemoryStorePlugin(new MemoryStore()));
+app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 ```
 
-`app.sessions` and `app.workspaces` work as usual; `app.credentials` is there once `CredentialsPlugin` is installed (`app.use(new CredentialsPlugin())`), and then `app.credentials.create(note)` mints a token. The `seed` in `new App({ paths, seed })` can be your own as well (it defaults to `factoryDocuments()`), which is handy for starting a test app with edited endpoints, models or defaults.
+The other preinstalled domain services are all there (`app.sessions`, `app.workspaces`, `app.settings`, `app.config`, …); `app.credentials` appears once `CredentialsPlugin` is installed (`app.use(new CredentialsPlugin())`), and then `app.credentials.create(note)` mints a token. The `seed` in `new App({ paths, seed })` can be your own as well (it defaults to `factoryDocuments()`), which is handy for starting a test app with edited endpoints, models or defaults.

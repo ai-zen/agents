@@ -1,6 +1,6 @@
 import type { Tool } from "@ai-zen/agents-core";
 
-import type { Candidates, Source } from "../../modules/workspace/Sources.js";
+import type { Candidates, Source } from "../workspace/Sources.js";
 import { AsyncExecTool } from "./AsyncExecTool.js";
 import { AsyncTimeoutTool } from "./AsyncTimeoutTool.js";
 import type { AsyncTasks } from "./AsyncTasks.js";

@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pathsUnder, tempDir, testSeed, until, writeSettings } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { GuardPlugin } from "../guard/index.js";
 import { McpPlugin } from "../mcp/index.js";
@@ -19,9 +19,6 @@ import { autoHandoffHooks } from "./Auto.js";
 import { HandoffPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const USED = 500_000;
 
@@ -62,15 +59,13 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "test-model" }));
 
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     log: { info: () => undefined, warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   for (const plugin of [
     new BuiltinToolsPlugin(),
     new UserToolsPlugin(),

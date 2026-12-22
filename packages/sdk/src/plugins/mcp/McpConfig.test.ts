@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Paths } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
-import type { Translations } from "../../modules/translator/Translations.js";
-import type { Translator } from "../../modules/translator/index.js";
-import { passThrough } from "../../modules/translator/index.js";
+import type { Translations } from "../../app/translator/Translations.js";
+import type { Translator } from "../../app/translator/index.js";
+import { passThrough } from "../../app/translator/index.js";
 import { MCP_LAYERS, type McpLayer, type McpServer } from "./records.js";
 import { mcpFilePath } from "./discover.js";
 import { McpConfig } from "./McpConfig.js";

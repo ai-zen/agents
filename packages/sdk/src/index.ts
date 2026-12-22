@@ -1,8 +1,8 @@
-export { Assets, assetIdsOf } from "./modules/asset/Assets.js";
-export { assetRowSchema } from "./modules/asset/records.js";
-export type { AssetRow } from "./modules/asset/records.js";
+export { Assets, assetIdsOf } from "./plugins/asset/Assets.js";
+export { assetRowSchema } from "./plugins/asset/records.js";
+export type { AssetRow } from "./plugins/asset/records.js";
 export type { AppDeps, Paths, Versions } from "./app/App.js";
-export { App, serviceOf } from "./app/App.js";
+export { App, builtinPlugins, serviceOf, SERVICE_NAMES } from "./app/App.js";
 export type { ServiceName } from "./app/App.js";
 export { SDK_VERSION } from "./app/version.js";
 
@@ -17,11 +17,11 @@ export {
   type HostFileInfo,
 } from "./server-client/hostFile.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
-export type { ConfigEndpoint, ConfigImageModel, ConfigModel } from "./modules/config/Config.js";
-export { Config } from "./modules/config/Config.js";
-export { writeJsonFile } from "./modules/config/bootstrap.js";
+export type { ConfigEndpoint, ConfigImageModel, ConfigModel } from "./plugins/config/Config.js";
+export { Config } from "./plugins/config/Config.js";
+export { writeJsonFile } from "./plugins/config/bootstrap.js";
 
-export { Models } from "./modules/models/Models.js";
+export { Models } from "./plugins/models/Models.js";
 export { modelsRoutes } from "./plugins/trpc/routes/models.js";
 export {
   listEndpoints,
@@ -30,30 +30,30 @@ export {
   mergedEndpoints,
   mergedImageModels,
   mergedModels,
-} from "./modules/models/catalog.js";
+} from "./plugins/models/catalog.js";
 export {
   endpointRowSchema,
   imageModelRowSchema,
   modelRowSchema,
-} from "./modules/models/records.js";
-export type { EndpointRow, ImageModelRow, ModelRow } from "./modules/models/records.js";
+} from "./plugins/models/records.js";
+export type { EndpointRow, ImageModelRow, ModelRow } from "./plugins/models/records.js";
 
-export { settingRowSchema, Settings } from "./modules/settings/Settings.js";
+export { settingRowSchema, Settings } from "./plugins/settings/Settings.js";
 export type {
   SettingEntry,
   SettingRowWithLayer,
   SettingType,
   SettingsFile,
   SettingsReads,
-} from "./modules/settings/Settings.js";
-export { projectSettingsFile, settingsFileAt } from "./modules/settings/file.js";
+} from "./plugins/settings/Settings.js";
+export { projectSettingsFile, settingsFileAt } from "./plugins/settings/file.js";
 export { settingsRoutes } from "./plugins/trpc/routes/settings.js";
 
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
-export type { AgentDefinition, AgentDefinitionRow } from "./modules/definition/records.js";
-export { Definitions } from "./modules/definition/Definitions.js";
-export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./modules/definition/reload.js";
+export type { AgentDefinition, AgentDefinitionRow } from "./plugins/definitions/records.js";
+export { Definitions } from "./plugins/definitions/Definitions.js";
+export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./plugins/definitions/reload.js";
 export { DEFAULT_GUARD_LINE } from "./plugins/guard/cells.js";
 export { DEFAULT_HANDOFF_LINE, handoffCellsOf } from "./plugins/handoff/cells.js";
 export type { HandoffCells } from "./plugins/handoff/cells.js";
@@ -71,22 +71,22 @@ export {
   traceBeforeSwap,
 } from "./plugins/handoff/Swap.js";
 export type { SwapTrace } from "./plugins/handoff/Swap.js";
-export { modelById } from "./modules/models/resolveModel.js";
+export { modelById } from "./plugins/models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 
-export { Translations } from "./modules/translator/Translations.js";
-export type { TranslationTable } from "./modules/translator/Translations.js";
-export { createTranslator } from "./modules/translator/index.js";
-export type { Language, Translator } from "./modules/translator/index.js";
+export { Translations } from "./app/translator/Translations.js";
+export type { TranslationTable } from "./app/translator/Translations.js";
+export { createTranslator } from "./app/translator/index.js";
+export type { Language, Translator } from "./app/translator/index.js";
 
 export { thresholdsOf } from "./plugins/handoff/thresholds.js";
 export type { ThresholdsDeps } from "./plugins/handoff/thresholds.js";
-export { DENY_ALL, dimensionSchema, verdictOf } from "./modules/definition/Permissions.js";
-export type { Dimension, PermissionNames, Permissions } from "./modules/definition/Permissions.js";
+export { DENY_ALL, dimensionSchema, verdictOf } from "./plugins/definitions/Permissions.js";
+export type { Dimension, PermissionNames, Permissions } from "./plugins/definitions/Permissions.js";
 export { Credentials, CredentialsPlugin } from "./plugins/credentials/index.js";
 
-export { ensureLocalToken, localToken } from "./modules/credential/local.js";
-export type { CredentialRow } from "./modules/credential/records.js";
+export { ensureLocalToken, localToken } from "./plugins/credentials/local.js";
+export type { CredentialRow } from "./plugins/credentials/records.js";
 export { SqliteStore, SqliteStorePlugin } from "./plugins/sqlite-store/index.js";
 export { MemoryStore, MemoryStorePlugin } from "./plugins/memory-store/index.js";
 export { FileBlobs, FileBlobsPlugin } from "./plugins/file-blobs/index.js";
@@ -94,6 +94,12 @@ export { MemoryBlobs, MemoryBlobsPlugin } from "./plugins/memory-blobs/index.js"
 export { SettingsPlugin } from "./plugins/settings/index.js";
 export { ConfigPlugin } from "./plugins/config/index.js";
 export { DefinitionsPlugin } from "./plugins/definitions/index.js";
+export { AssetPlugin } from "./plugins/asset/index.js";
+export { FormPlugin } from "./plugins/form/index.js";
+export { ModelsPlugin } from "./plugins/models/index.js";
+export { NoticePlugin } from "./plugins/notice/index.js";
+export { SessionPlugin } from "./plugins/session/index.js";
+export { WorkspacePlugin } from "./plugins/workspace/index.js";
 export { BuiltinToolsPlugin } from "./plugins/builtin-tools/index.js";
 export { AsyncTasksPlugin } from "./plugins/async-tasks/index.js";
 export { AsyncTasks } from "./plugins/async-tasks/AsyncTasks.js";
@@ -140,7 +146,7 @@ export {
   routeNames,
 } from "./plugins/trpc/router.js";
 export type { HostApiRouter, HostRouter } from "./plugins/trpc/router.js";
-export { builtinRoutes } from "./plugins/trpc/routes/index.js";
+export { builtinRoutes, trpcRoutes } from "./plugins/trpc/routes/index.js";
 export { assetRoutes } from "./plugins/trpc/routes/asset.js";
 export { definitionRoutes } from "./plugins/trpc/routes/definition.js";
 export { formRoutes } from "./plugins/trpc/routes/form.js";
@@ -169,21 +175,21 @@ export type {
   McpTransport,
   McpWriteResult,
 } from "./plugins/mcp/records.js";
-export { ChatCompletionsModel } from "./modules/models/ChatCompletionsModel.js";
-export type { ModelRequest, ResolvedModel } from "./modules/models/resolveModel.js";
-export { resolveModel } from "./modules/models/resolveModel.js";
+export { ChatCompletionsModel } from "./plugins/models/ChatCompletionsModel.js";
+export type { ModelRequest, ResolvedModel } from "./plugins/models/resolveModel.js";
+export { resolveModel } from "./plugins/models/resolveModel.js";
 
-export { familyNames } from "./modules/models/registry.js";
+export { familyNames } from "./plugins/models/registry.js";
 
 export { Search, SearchPlugin } from "./plugins/search/index.js";
-export { searchHitSchema } from "./modules/search/records.js";
-export type { MessageSearchScope, SearchHit } from "./modules/search/records.js";
-export { Notices } from "./modules/notice/Notices.js";
-export type { NewNotice } from "./modules/notice/Notices.js";
+export { searchHitSchema } from "./plugins/search/records.js";
+export type { MessageSearchScope, SearchHit } from "./plugins/search/records.js";
+export { Notices } from "./plugins/notice/Notices.js";
+export type { NewNotice } from "./plugins/notice/Notices.js";
 
-export { Forms } from "./modules/form/registry.js";
-export type { AskedForm } from "./modules/form/registry.js";
-export { formAnswerSchema, formRequestSchema } from "./modules/form/types.js";
+export { Forms } from "./plugins/form/registry.js";
+export type { AskedForm } from "./plugins/form/registry.js";
+export { formAnswerSchema, formRequestSchema } from "./plugins/form/types.js";
 export type {
   AskInput,
   FormAction,
@@ -191,22 +197,22 @@ export type {
   FormField,
   FormRequest,
   FormSchema,
-} from "./modules/form/types.js";
+} from "./plugins/form/types.js";
 
-export { noticeRowSchema } from "./modules/notice/records.js";
-export type { NoticeLevel, NoticeRow } from "./modules/notice/records.js";
-export { lastPromptTokens } from "./modules/session/usage.js";
+export { noticeRowSchema } from "./plugins/notice/records.js";
+export type { NoticeLevel, NoticeRow } from "./plugins/notice/records.js";
+export { lastPromptTokens } from "./plugins/session/usage.js";
 export {
   EXCERPT_CHARS,
   lastAssistantAnswer,
   lastAssistantExcerpt,
-} from "./modules/session/excerpt.js";
+} from "./plugins/session/excerpt.js";
 export {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
   WAKE_SESSION_TOOL,
-} from "./modules/session/peers/names.js";
+} from "./plugins/session/peers/names.js";
 export type {
   PeerSessionActivity,
   PeerSessionCreated,
@@ -215,26 +221,26 @@ export type {
   PeerSessionSendRejectReason,
   PeerSessionStatus,
   PeerSessionWoken,
-} from "./modules/session/peers/names.js";
+} from "./plugins/session/peers/names.js";
 export { createPeerSessionTools } from "./plugins/peer-sessions/peerSessionTools.js";
 export { peerSessionSource } from "./plugins/peer-sessions/PeerSessionSource.js";
 export { skillSource } from "./plugins/skills/SkillSource.js";
 export { userToolSource } from "./plugins/user-tools/UserToolSource.js";
-export { sessionRowSchema, sessionViewSchema } from "./modules/session/records.js";
-export { sessionWireRowOf, sessionWireRowSchema } from "./modules/session/records.js";
+export { sessionRowSchema, sessionViewSchema } from "./plugins/session/records.js";
+export { sessionWireRowOf, sessionWireRowSchema } from "./plugins/session/records.js";
 export type {
   SessionNameSource,
   SessionRow,
   SessionView,
   SessionWireRow,
-} from "./modules/session/records.js";
-export { Session } from "./modules/session/Session.js";
-export { titleOutcomeSchema } from "./modules/session/title.js";
-export type { TitleOutcome } from "./modules/session/title.js";
-export { Sessions } from "./modules/session/Sessions.js";
-export type { RowChange } from "./modules/session/Sessions.js";
-export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./modules/session/tools.js";
-export type { SessionTools } from "./modules/session/tools.js";
+} from "./plugins/session/records.js";
+export { Session } from "./plugins/session/Session.js";
+export { titleOutcomeSchema } from "./plugins/session/title.js";
+export type { TitleOutcome } from "./plugins/session/title.js";
+export { Sessions } from "./plugins/session/Sessions.js";
+export type { RowChange } from "./plugins/session/Sessions.js";
+export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./plugins/session/tools.js";
+export type { SessionTools } from "./plugins/session/tools.js";
 
 export { HostError, internalError } from "./app/errors.js";
 export type { HostErrorCategory } from "./app/errors.js";
@@ -262,34 +268,34 @@ export type {
 export { acpRoutes } from "./plugins/acp/controller.js";
 export { AcpPlugin, AcpServe } from "./plugins/acp/AcpServe.js";
 export type { AcpConnection, AcpServeDeps, AcpStdio } from "./plugins/acp/AcpServe.js";
-export { workspaceRowSchema } from "./modules/workspace/records.js";
-export type { WorkspaceRow } from "./modules/workspace/records.js";
+export { workspaceRowSchema } from "./plugins/workspace/records.js";
+export type { WorkspaceRow } from "./plugins/workspace/records.js";
 export type {
   Assembly,
   AssemblyRequest,
   AssemblyShape,
   Rejection,
-} from "./modules/workspace/Assembly.js";
-export { assemble } from "./modules/workspace/Assembly.js";
-export type { Candidate, Candidates, Source } from "./modules/workspace/Sources.js";
-export { Sources } from "./modules/workspace/Sources.js";
-export { Workspace } from "./modules/workspace/Workspace.js";
-export { Workspaces } from "./modules/workspace/Workspaces.js";
+} from "./plugins/workspace/Assembly.js";
+export { assemble } from "./plugins/workspace/Assembly.js";
+export type { Candidate, Candidates, Source } from "./plugins/workspace/Sources.js";
+export { Sources } from "./plugins/workspace/Sources.js";
+export { Workspace } from "./plugins/workspace/Workspace.js";
+export { Workspaces } from "./plugins/workspace/Workspaces.js";
 export type {
   ReloadCounts,
   ReloadedSource,
   ReloadStage,
   WorkspaceReloadReport,
-} from "./modules/workspace/reload.js";
-export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./modules/session/updates.js";
+} from "./plugins/workspace/reload.js";
+export type { SessionUpdate, SessionUpdateFrame, StopReason } from "./plugins/session/updates.js";
 export {
   inboxEntrySchema,
   messageContentSchema,
   sessionUpdateFrameSchema,
   sessionUpdateSchema,
-} from "./modules/session/updates.js";
-export { sessionWatch, sessionWatchFrameSchema } from "./modules/session/watch.js";
-export type { SessionWatchFrame } from "./modules/session/watch.js";
+} from "./plugins/session/updates.js";
+export { sessionWatch, sessionWatchFrameSchema } from "./plugins/session/watch.js";
+export type { SessionWatchFrame } from "./plugins/session/watch.js";
 
 export { pathsFor, resolveDataRoot } from "./app/paths.js";
 export { clearVersionPin, readVersionPin, writeVersionPin } from "./plugins/upgrades/versionPin.js";

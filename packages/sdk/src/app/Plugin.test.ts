@@ -9,14 +9,13 @@ import { RegistrationScope } from "./scope.js";
 import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { getUntypedClient } from "@trpc/client";
 import { connectHost } from "../server-client/hostClient.js";
-import { CredentialsPlugin } from "../plugins/credentials/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { ConfigPlugin } from "../plugins/config/index.js";
 import { DefinitionsPlugin } from "../plugins/definitions/index.js";
 import { SettingsPlugin } from "../plugins/settings/index.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
-import { en } from "../modules/translator/en.js";
+import { en } from "./translator/en.js";
 
 const opened: { readonly bed: McpTestbed; close?: () => Promise<void> }[] = [];
 
@@ -92,11 +91,19 @@ describe("插件那条口", () => {
 
     await bed.app.start();
     expect(bed.app.installed()).toEqual([
-      "memory-store",
-      "memory-blobs",
       "settings",
-      "config",
       "definitions",
+      "search",
+      "credentials",
+      "asset",
+      "form",
+      "models",
+      "notice",
+      "session",
+      "workspace",
+      "memory-store",
+      "config",
+      "memory-blobs",
       "builtin-tools",
       "user-tools",
       "skills",
@@ -375,13 +382,29 @@ describe("插件那条口", () => {
     opened.push(one);
     bed.app.use(probeBase);
     bed.app.use(probe);
-    bed.app.use(new CredentialsPlugin());
     bed.app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
     await bed.app.start();
 
     expect((bed.app as ProbeFields).probe?.ping()).toBe("pong");
     expect(seenHandoff).toBe(bed.app.handoff);
-    expect(bed.app.serviceNames).toEqual(["credentials", "handoff", "mcp", "trpc"]);
+    expect(bed.app.serviceNames).toEqual([
+      "store",
+      "blobs",
+      "assets",
+      "settings",
+      "config",
+      "definitions",
+      "forms",
+      "models",
+      "notices",
+      "sessions",
+      "workspaces",
+      "credentials",
+      "search",
+      "handoff",
+      "mcp",
+      "trpc",
+    ]);
     const url = bed.app.trpc?.url;
     if (url === undefined) throw new Error("这根上没有 app.trpc：用例装的那一颗不见了");
 
@@ -390,7 +413,7 @@ describe("插件那条口", () => {
     one.close = () => socket.close();
 
     const hello = await client.host.initialize.query();
-    expect(hello.modules).toEqual(["credentials", "handoff", "mcp", "trpc"]);
+    expect(hello.modules).toEqual(bed.app.serviceNames);
     expect(hello.procedures).toContain("probe.ping");
     expect(hello.procedures).toContain("session.history");
 

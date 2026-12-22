@@ -7,17 +7,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { EndpointModelOptions } from "../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../models/registry.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import { ScanGuardPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const REPLY = "假答复";
 
@@ -153,6 +150,7 @@ async function testbed(): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "scan-model" }));
 
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     log: { info: () => undefined, warn: () => undefined, error: () => undefined },
     paths,
     seed: testSeed(),
@@ -160,9 +158,6 @@ async function testbed(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   seedCatalog(store, CALL_CONFIG);
 
   const recorder: Recorder = { calls: [] };
@@ -253,6 +248,5 @@ describe("只占四样口里的「干预」那一列", () => {
   it("不挂服务、不登记来源、不注册路由（模块名册里没有它）", async () => {
     const { app } = await testbed();
     expect(app.serviceNames).not.toContain("scan-guard");
-    expect(app.serviceNames).toEqual([]);
   });
 });

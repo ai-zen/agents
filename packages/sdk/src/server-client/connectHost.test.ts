@@ -11,15 +11,11 @@ import { z } from "zod";
 import { App, serviceOf } from "../app/App.js";
 import { HostError } from "../app/errors.js";
 import { pathsFor } from "../app/paths.js";
-import { sessionWatchFrameSchema } from "../modules/session/watch.js";
-import { ConfigPlugin } from "../plugins/config/index.js";
-import { CredentialsPlugin } from "../plugins/credentials/index.js";
-import { DefinitionsPlugin } from "../plugins/definitions/index.js";
+import { sessionWatchFrameSchema } from "../plugins/session/watch.js";
 import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
 import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
-import { SettingsPlugin } from "../plugins/settings/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
 import { connectHost } from "./hostClient.js";
@@ -60,17 +56,21 @@ afterEach(async () => {
 async function startHost(): Promise<{ app: App; url: string; dir: string; token: string }> {
   const dir = await mkdtemp(join(tmpdir(), "agents-connect-host-"));
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths: pathsFor(dir),
     versions: { host: "0.0.0-test", sdk: "test", core: "test" },
     log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
-  app.routes.push(probe);
-  app.use(new CredentialsPlugin());
+  // 探针的两条要盖住内置的同名路由：各行路由表由各插件在 install 里推进 `app.routes`，
+  // 后推的盖前面的，所以探针也走插件这条路——登记的插件最后装。
+  app.use({
+    id: "probe-routes",
+    install: (at) => {
+      at.routes.push(probe);
+    },
+  });
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();
   const url = app.trpc?.url;

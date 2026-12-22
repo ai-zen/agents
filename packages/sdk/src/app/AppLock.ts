@@ -5,7 +5,7 @@ import { isProcessAlive } from "../server-client/hostFile.js";
 
 import type { Paths } from "./App.js";
 import type { Log } from "./ports.js";
-import { passThrough, type Translator } from "../modules/translator/index.js";
+import { passThrough, type Translator } from "./translator/index.js";
 
 export interface AppLock {
   release(): void;

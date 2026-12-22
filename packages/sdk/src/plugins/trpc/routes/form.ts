@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { formAnswerSchema, formRequestSchema } from "../../../modules/form/types.js";
+import { formAnswerSchema, formRequestSchema } from "../../form/types.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const formRoutes = {

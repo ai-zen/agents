@@ -1,7 +1,7 @@
 import type { AgentHooks } from "@ai-zen/agents-core";
 
-import type { Translator } from "../../modules/translator/index.js";
-import { lastPromptTokens } from "../../modules/session/usage.js";
+import type { Translator } from "../../app/translator/index.js";
+import { lastPromptTokens } from "../session/usage.js";
 
 export function blockedSentence(t: Translator, used: number, guard: number): string {
   return t(

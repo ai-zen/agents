@@ -9,17 +9,14 @@ import { App } from "../../app/App.js";
 import { pathsFor } from "../../app/paths.js";
 import type { Paths } from "../../app/App.js";
 import { readVersionPin, writeVersionPin } from "./versionPin.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { testSeed } from "../../../test/bed.js";
 import { Upgrades } from "./Upgrades.js";
 import { UpgradesPlugin } from "./index.js";
 import { upgradesRoutes } from "../trpc/routes/upgrades.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const RUNNING = "2.0.0-alpha.11";
 
@@ -44,6 +41,7 @@ async function testbed(available = true): Promise<Testbed> {
   const root = await mkdtemp(join(tmpdir(), "agents-upgrades-"));
   const paths: Paths = { ...pathsFor(root), homeDir: join(root, "home") };
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths,
 
     seed: testSeed(),
@@ -51,9 +49,6 @@ async function testbed(available = true): Promise<Testbed> {
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   const exits: number[] = [];
   app.use(new UpgradesPlugin({ requestExit: (code) => exits.push(code) }));
   opened.push({ root, app });
@@ -188,9 +183,9 @@ describe("upgrades 这一模块", () => {
     const bed = await testbed();
     await bed.app.start();
 
-    expect(bed.app.serviceNames).toEqual(["upgrades"]);
+    expect(bed.app.serviceNames).toContain("upgrades");
     expect(bed.app.upgrades).toBeDefined();
-    expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toEqual(["host.upgrade"]);
+    expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toContain("host.upgrade");
     expect(upgradesRoutes["host.upgrade"]._def.type).toBe("mutation");
   });
 });

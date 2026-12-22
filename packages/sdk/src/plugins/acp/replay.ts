@@ -1,6 +1,6 @@
 import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
 import type { Log } from "../../app/ports.js";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 import { invalidParams } from "./failures.js";
 
 export type ReplayCursor = "start";

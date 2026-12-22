@@ -1,6 +1,6 @@
 # 插件
 
-`App` 本身只有壳：路径、时钟、事件总线、域服务与几块空着的字段（`store` / `blobs` / `settings` / `config` / `definitions` 以及 `handoff` / `guard` / `mcp` / `upgrades` / `acp` / `trpc` / `tasks`）。**装插件才是把东西挂上去** —— 不装存储插件就没有库，不装 `TrpcPlugin` 就没有对外的门。
+`App` 本身只有壳：路径、时钟、事件总线、`rows` / `pipelines` / `sources` / `plugins` / `translator`。**装插件才是把东西挂上去** —— 所以 `App` 构造时先登记一批**预装插件**（十二个域加 `sqlite-store` / `file-blobs`，`builtinPlugins()` 那份清单），`new App({ paths })` 直接 `app.start()` 就有存储、设置、会话、工作区、模型目录与基础路由；可选那批能力（工具、MCP、交接、出口……）由你自己 `app.use`。
 
 ## 一个插件是什么
 
@@ -13,8 +13,8 @@ interface Plugin {
 }
 ```
 
-- `app.use(plugin)` 只**登记**；登记之后、`app.start()` 之前才能再改主意。`start()` 之后再 `app.use` 会被拒；同一个 id 登记两次会被拒。
-- `app.start()` 按 `requires` 排一遍（被依赖的先装；没写依赖的按登记顺序），逐个 `await install(app)`。`requires` 指到没登记的插件、或者依赖成环，都在 `start()` 时失败并点名。
+- `app.use(plugin)` 只**登记**；登记之后、`app.start()` 之前才能再改主意。`start()` 之后再 `app.use` 会被拒；同一个 id 登记两次会被拒（想换预装的存储或字节插件，用 `AppDeps.without`：`new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))`）。
+- `app.start()` 按 `requires` 排一遍（被依赖的先装；没写依赖的按登记顺序），逐个 `await install(app)`；某一颗要的服务还没挂上来就先搁着，每当又装上一颗再试一遍，队列走完还缺服务才报错。`requires` 指到没登记的插件、或者依赖成环，都在 `start()` 时失败并点名。
 - 一个插件的 `install` 既挂东西也起东西（`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` 在 `install` 里就把自己的服务起起来，`AcpPlugin` 挂上 `app.acp`）。`install` 中途抛错，它这一轮登记过的（路由、来源、设置键、管线、服务字段、行扩展）全部回滚。
 - `app.unuse(id)` 调这个插件的 `uninstall(app)`，再撤掉它登记过的一切。还有别的插件 `requires` 着它时不许卸（`plugin-in-use`，会点名是谁）。
 - `app.stop()` 关掉所有会话，再按安装的逆序逐个调 `uninstall(app)`（某一个抛错就记日志、继续下一个），最后放掉 `app.lock`。
@@ -33,9 +33,9 @@ interface Plugin {
 
 可挂的关口（`StageName`，由各 `on…` 钩子名首字母小写而来）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-还没装对应插件就读那些字段会抛具名错误：`没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`、`没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`、`没有设置：先装 SettingsPlugin`、`没有配置：先装 ConfigPlugin`、`没有定义：先装 DefinitionsPlugin`。所以存储插件排在读它的插件前面。
+还没装对应插件就读那些字段会抛具名错误：`没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`、`没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`、`没有设置：先装 SettingsPlugin`、`没有配置：先装 ConfigPlugin`、`没有定义：先装 DefinitionsPlugin`、`没有会话：先装 SessionPlugin`、`没有工作区：先装 WorkspacePlugin`、`没有素材：先装 AssetPlugin`、`没有表单：先装 FormPlugin`、`没有模型：先装 ModelsPlugin`、`没有通知：先装 NoticePlugin`。它们预装默认都在，只有 `without` 掉了或 `unuse` 掉之后才碰得上。
 
-插件服务（`app.mcp`、`app.handoff`、`app.guard`、`app.upgrades`、`app.acp`、`app.search`、`app.credentials`）取的时候用 `serviceOf(app, "mcp")` 这一类：那颗插件没装就报 `<名字>-missing`（`mcp-missing`、`handoff-missing`、`guard-missing`、`upgrades-missing`、`acp-missing`、`search-missing`、`credentials-missing`，分类 `unsupported`，句子是「根上没有 app.{name}：该服务未安装，无法获取它」），而不是让调用方去判 `undefined`。
+取服务用 `serviceOf(app, "<名字>")`（`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks` 与预装那些都收）：那颗插件没装就报 `<名字>-missing`（`mcp-missing`、`sessions-missing`、`search-missing` …，分类 `unsupported`，句子是「根上没有 app.{name}：该服务未安装，无法获取它」），而不是让调用方去判 `undefined`。要看某颗在不在而不报错，用 `app.hasService(name)`；`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。
 
 ## 内置插件清单
 
@@ -48,8 +48,14 @@ interface Plugin {
 | `SettingsPlugin` | `settings` | `app.settings`：两份 JSONC 上的设置登记表，`install` 时登记核心那几格并读盘 |
 | `ConfigPlugin` | `config` | `app.config`：合并后的端点 / 模型 / 图片模型目录 |
 | `DefinitionsPlugin` | `definitions` | `app.definitions`：`agents/*.json` |
-| `SearchPlugin` | `search` | `app.search`：消息与会话的 FTS 搜索，`search.messages` / `search.sessions` 两条路由 |
+| `SearchPlugin` | `search` | `app.search`：消息与会话的 FTS 搜索，推 `search.messages` / `search.sessions` 两条路由 |
 | `CredentialsPlugin` | `credentials` | `app.credentials`：访问令牌的创建、列表、吊销与校验 |
+| `AssetPlugin` | `asset` | `app.assets`（素材）与 `app.images`（图片模型视图），推 `asset.*` 路由 |
+| `FormPlugin` | `form` | `app.forms`：表单提问与应答，推 `form.*` 路由 |
+| `ModelsPlugin` | `models` | `app.models`：模型目录的解析与写口，推 `models.*` 路由 |
+| `NoticePlugin` | `notice` | `app.notices`：会话与宿主通知，推 `notice.*` 路由 |
+| `SessionPlugin` | `session` | `app.sessions`：会话行与活会话，推 `session.*` 与 `runtime.agent.runOnce` |
+| `WorkspacePlugin` | `workspace` | `app.workspaces`：工作目录、来源与装配，推 `workspace.*` 路由 |
 | `BuiltinToolsPlugin` | `builtin-tools` | 十把内置工具的来源 |
 | `AsyncTasksPlugin` | `async-tasks` | 后台任务：`async_exec`、`async_timeout` 与结果回投 |
 | `UserToolsPlugin` | `user-tools` | 盘上 `.js` / `.mjs` 用户工具 |
@@ -66,7 +72,7 @@ interface Plugin {
 | `TrpcPlugin` | `trpc` | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继（依赖 `credentials`） |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`：版本 pin 与升级退出、`host.upgrade` |
 
-`agents-host` 装配的那一份（`packages/host/src/index.ts`）按这个顺序登记：`sqlite-store`、`file-blobs`、`settings`、`config`、`definitions`、`search`、`credentials`、`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。这些 `origin` 是 `factory`，不能停用。
+`agents-host` 装配的那一份（`packages/host/src/index.ts`）：预装那 13 颗由 `App` 带上，host 只 `app.use` 可选那批——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。预装与这些的 `origin` 都是 `factory`，不能停用。
 
 ## 盘上的用户插件
 
@@ -176,7 +182,7 @@ export default {
 
 ## 插件自己的文案（i18n）
 
-SDK 的文案以**中文源串当键**，内置英文字典在 `modules/translator/en.ts`。插件自己新写的句子要跟着宿主语言走，在 `install` 里登记译文：
+SDK 的文案以**中文源串当键**，内置英文字典在 `app/translator/en.ts`。插件自己新写的句子要跟着宿主语言走，在 `install` 里登记译文：
 
 ```ts
 install(app: App): void {

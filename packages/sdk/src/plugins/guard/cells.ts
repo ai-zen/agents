@@ -47,7 +47,7 @@ export const guardDefinitionCells: RowCells = {
   },
 };
 
-declare module "../../modules/definition/records.js" {
+declare module "../definitions/records.js" {
   interface DefinitionWireCells {
     readonly guardThreshold?: number;
   }

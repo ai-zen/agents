@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { dimensionSchema } from "../../../modules/definition/Permissions.js";
-import { workspaceRowSchema } from "../../../modules/workspace/records.js";
-import { REREAD_STAGES } from "../../../modules/workspace/reload.js";
+import { dimensionSchema } from "../../definitions/Permissions.js";
+import { workspaceRowSchema } from "../../workspace/records.js";
+import { REREAD_STAGES } from "../../workspace/reload.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());

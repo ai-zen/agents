@@ -1,4 +1,4 @@
-import type { Translator } from "../modules/translator/index.js";
+import type { Translator } from "../app/translator/index.js";
 
 export type InstallProblem =
   | { readonly key: "manifest-not-object" }

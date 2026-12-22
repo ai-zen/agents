@@ -6,10 +6,10 @@ import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { EndpointModelOptions } from "../../modules/models/EndpointModel.js";
-import { MODEL_FAMILIES } from "../../modules/models/registry.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { EndpointModelOptions } from "../models/EndpointModel.js";
+import { MODEL_FAMILIES } from "../models/registry.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import type { MessageRow } from "../../store/Store.js";
 import {
   pathsUnder,
@@ -24,14 +24,11 @@ import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
-} from "../../modules/session/peers/names.js";
+} from "../session/peers/names.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
 import { PeerSessionsPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const REPLY = "下级把活干完了";
 
@@ -129,6 +126,7 @@ async function bench(withPeerTools = false): Promise<{
   await writeSettings(paths, JSON.stringify({ defaultModel: "replying" }));
 
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths,
     seed: testSeed(),
     log: {
@@ -140,9 +138,6 @@ async function bench(withPeerTools = false): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   seedCatalog(store, REPLY_CONFIG);
   if (withPeerTools) app.use(new PeerSessionsPlugin());
   await app.start();

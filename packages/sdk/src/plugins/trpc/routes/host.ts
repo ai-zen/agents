@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { dimensionSchema } from "../../../modules/definition/Permissions.js";
+import { dimensionSchema } from "../../definitions/Permissions.js";
 import { TrpcServe } from "../TrpcServe.js";
 import { hostRoutesOf, routeNames } from "../router.js";
 import { hostProcedure, type HostRoutes } from "../t.js";

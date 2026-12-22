@@ -2,7 +2,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import { describe, expect, it } from "vitest";
 
 import { stderrLog } from "../../app/ports.js";
-import { passThrough } from "../../modules/translator/index.js";
+import { passThrough } from "../../app/translator/index.js";
 import { acpContentOf, acpFrameUpdatesOf, type AssetBytesOf } from "./dialect.js";
 import { acpToolCallUpdatesOf, ToolCallStates, type AcpToolCallUpdate } from "./tools.js";
 

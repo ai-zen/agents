@@ -22,35 +22,25 @@ The package is ESM only and runs on Node.js. `@ai-zen/agents-core` is a dependen
 import {
   App,
   BuiltinToolsPlugin,
-  ConfigPlugin,
-  CredentialsPlugin,
-  DefinitionsPlugin,
-  FileBlobsPlugin,
-  SettingsPlugin,
   SkillsPlugin,
-  SqliteStorePlugin,
   TrpcPlugin,
   pathsFor,
+  serviceOf,
 } from "@ai-zen/agents-sdk";
 
+// The preinstalled plugins (the twelve domains plus storage and blobs) come with App.
 const app = new App({ paths: pathsFor("./demo-data") });
 
-app.use(new SqliteStorePlugin());
-app.use(new FileBlobsPlugin());
-app.use(new SettingsPlugin());
-app.use(new ConfigPlugin());
-app.use(new DefinitionsPlugin());
-app.use(new CredentialsPlugin());
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
 
 await app.start();
-const { token } = app.credentials.create("demo");
+const { token } = serviceOf(app, "credentials").create("demo");
 console.log(token);
 ```
 
-`node host.mjs` prints a token and keeps serving (the open socket holds the process; `Ctrl+C` ends it). `pathsFor` lays out `<data root>/v2`; `SqliteStorePlugin` / `FileBlobsPlugin` supply storage (`SqliteStore` / `FileBlobs` are the implementations; `MemoryStorePlugin` / `MemoryBlobsPlugin` are the in-memory pair for tests), and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` put the settings registry, the merged endpoint/model catalog and the agent definitions on `App`. `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `App` builds only the shell and the domain services from `AppDeps` (paths and options only), `app.use` registers plugins, and `app.start()` installs them in registration order (dependencies first; each `install` wires up and starts what its plugin owns; storage plugins go before the plugins that read them). `TrpcPlugin` mounts the built-in routes plus every table plugins pushed into `app.routes` and writes the discovery file.
+`node host.mjs` prints a token and keeps serving (the open socket holds the process; `Ctrl+C` ends it). `pathsFor` lays out `<data root>/v2`. `App` builds the shell from `AppDeps` (paths and options only) and registers the preinstalled plugins (`builtinPlugins()`: `SqliteStorePlugin`, `FileBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`), so `new App({ paths })` followed by `app.start()` already has storage, settings, sessions, workspaces and the model catalog. `app.use` registers the optional plugins; `app.start()` installs the registered ones in registration order (dependencies first; each `install` wires up and starts what its plugin owns). To swap storage, leave the preinstalled pair out and `app.use` your own: `new App({ paths, without: ["sqlite-store", "file-blobs"] })`, then `app.use(new MemoryStorePlugin(store))` and `app.use(new MemoryBlobsPlugin())`. `factoryDocuments()` is the factory catalog (endpoints, models, default agent, MCP servers). `TrpcPlugin` mounts tRPC's own two tables plus every table plugins pushed into `app.routes` and writes the discovery file.
 
 ## A client in one file
 
@@ -71,39 +61,49 @@ await socket.close();
 ```console
 $ node client.mjs <token>
 true
-[ 'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'builtin-tools', 'skills', 'trpc' ]
+[
+  'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'search',
+  'credentials', 'asset', 'form', 'models', 'notice', 'session', 'workspace',
+  'builtin-tools', 'skills', 'trpc'
+]
 ```
 
 `client` is tRPC's own `TRPCClient<HostRouter>`: routes nest by segment, each procedure offers only its own verb (`query`, `mutate` or `subscribe`), and subscriptions take tRPC's observer or `for await`. Failures are tRPC's `TRPCClientError`, with the host's category and code on `error.data.hostCategory` / `error.data.hostCode`.
 
 ## What's inside
 
-The source is arranged in three layers: domain services in `modules/<domain>`, optional capabilities in `plugins/<plugin>`, and the shell (`app`, `store`, `server-client`, `factory`, `plugin`). tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, with the built-ins collected in `routes/index.ts`; the ACP routes are in `plugins/acp/controller.ts`.
+The source has two tiers: the shell in `app/` (`App`, `Events`, `Rows`, `Pipelines`, `errors`, `paths`, `ports`, `AppLock`, `seed`, `generation`, `document`, `scope`, `services.ts`, `Plugin.ts`, and `translator/`), and the plugins in `plugins/<domain or plugin>/` — all twelve domains are plugins, implementation and plugin in the same directory with `index.ts` exporting `<Xxx>Plugin` — plus `store`, `factory`, `plugin`, `server-client` and `index.ts`. There is no `modules/` directory any more. tRPC routes live in `plugins/trpc/routes/*.ts`, one table per domain, each pushed into `app.routes` by its domain plugin (`routes/index.ts` holds the packaged whole, `builtinRoutes`, plus tRPC's own two tables); the ACP routes are in `plugins/acp/controller.ts`.
 
-**Modules** (`modules/<domain>`, each a service on `App`):
+`translator` stays in the shell (`app/translator/`): `App` needs it when it takes the lock, seeds the data root, writes a log line and composes the `serviceOf` error, so it sits next to `Events` / `Rows` / `Pipelines`.
 
-- `session` — `Sessions` stores session rows and holds one live `Session` per open session, each driving a core `Agent`: inbox, streaming updates, titles, memory injection, peer sessions and `runOneShot`.
-- `workspace` — `Workspaces` bind a directory to an id; `Sources` collects tool, skill and MCP candidates; `assemble` filters them by permissions and session shape; `Workspaces.reload` refreshes them.
-- `definition` — agent definitions in `agents/*.json`, permissions per dimension (`tools` / `skills` / `mcps`), writes and reload.
-- `models` — merged catalog, model resolution, and adapters for the model dialects (`chat-completions`, `openai-responses`, `anthropic-messages`, DeepSeek and Zhipu variants, OpenCode Go).
-- `config` — the endpoint, model and image-model configuration, plus data-root bootstrap.
-- `settings` — a typed settings registry over two JSONC layers (user and project).
-- `asset` — content-addressed asset storage, uploads to endpoints with a Files API, image-model selection.
-- `notice`, `form`, `translator` — session notices, in-memory questions to the user, and text in the host language (Chinese source strings keyed to `modules/translator/en.ts`; a plugin adds its own wordings with `app.translator.register({ en: { "中文源串": "English" } })` inside `install`).
+**Preinstalled** (`builtinPlugins()`, registered by the `App` constructor — no `app.use` needed):
 
-**Plugins** (`plugins/<plugin>`, classes implementing `Plugin`, registered with `app.use(new X())`):
+- `sqlite-store` / `file-blobs` — storage (`SqliteStore` at `paths.databaseFile`) and blobs (`FileBlobs` under `paths.blobDir`).
+- `settings` / `config` / `definitions` — the settings registry over two JSONC layers, the merged endpoint/model catalog, and agent definitions in `agents/*.json`.
+- `search` / `credentials` — FTS search over messages and sessions, and access tokens.
+- `asset` / `form` / `models` / `notice` / `session` / `workspace` — `Sessions` stores session rows and holds one live `Session` per open session (inbox, streaming updates, titles, memory injection, peer sessions and `runOneShot`); `Workspaces` bind a directory to an id and `assemble` filters sources by permissions and session shape; `Models` resolves the catalog and carries the model dialects (`chat-completions`, `openai-responses`, `anthropic-messages`, DeepSeek and Zhipu variants, OpenCode Go); `Assets` is content-addressed storage with Files-API uploads and image-model selection; `Forms` asks the user; `Notices` carries session notices. `config` also owns data-root bootstrap.
 
-| Export                  | Adds                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `SqliteStorePlugin`     | `app.store`: a SQLite store at `paths.databaseFile`, closed on `uninstall`                                   |
-| `MemoryStorePlugin`     | `app.store`: an in-memory store (tests)                                                                      |
-| `FileBlobsPlugin`       | `app.blobs`: blob files under `paths.blobDir`                                                                |
-| `MemoryBlobsPlugin`     | `app.blobs`: in-memory blobs (tests)                                                                         |
-| `SettingsPlugin`        | `app.settings`: the settings registry over the JSONC layers, core entries registered and loaded on `install` |
-| `ConfigPlugin`          | `app.config`: the merged endpoint, model and image-model catalog, loaded on `install`                        |
-| `DefinitionsPlugin`     | `app.definitions`: agent definitions in `agents/*.json`, loaded on `install`                                 |
-| `SearchPlugin`          | `app.search`: FTS search over messages and sessions, and the `search.messages` / `search.sessions` routes   |
-| `CredentialsPlugin`     | `app.credentials`: access tokens (hashed in the store, verified on every call)                              |
+A preinstalled plugin can be left out with `AppDeps.without` (`new App({ paths, without: ["sqlite-store", "file-blobs"] })`) — that is how tests swap in the in-memory pair.
+
+**Optional** (`plugins/<plugin>`, classes implementing `Plugin`, registered with `app.use(new X())`):
+
+| Export                  | Adds                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `SqliteStorePlugin`     | `app.store`: a SQLite store at `paths.databaseFile`, closed on `uninstall`                                         |
+| `FileBlobsPlugin`       | `app.blobs`: blob files under `paths.blobDir`                                                                      |
+| `SettingsPlugin`        | `app.settings`: the settings registry over the JSONC layers, core entries registered and loaded on `install`; pushes `settings.*` |
+| `ConfigPlugin`          | `app.config`: the merged endpoint, model and image-model catalog, loaded on `install`                              |
+| `DefinitionsPlugin`     | `app.definitions`: agent definitions in `agents/*.json`, loaded on `install`; pushes `definition.*`                 |
+| `SearchPlugin`          | `app.search`: FTS search over messages and sessions; pushes `search.messages` / `search.sessions`                  |
+| `CredentialsPlugin`     | `app.credentials`: access tokens (hashed in the store, verified on every call)                                    |
+| `AssetPlugin`           | `app.assets` and `app.images`; pushes the `asset.*` routes                                                          |
+| `FormPlugin`            | `app.forms`; pushes the `form.*` routes                                                                             |
+| `ModelsPlugin`          | `app.models`; pushes the `models.*` routes                                                                          |
+| `NoticePlugin`          | `app.notices`; pushes the `notice.*` routes                                                                         |
+| `SessionPlugin`         | `app.sessions`; pushes the `session.*` routes and `runtime.agent.runOnce`                                           |
+| `WorkspacePlugin`       | `app.workspaces`; pushes the `workspace.*` routes                                                                   |
+| `MemoryStorePlugin`     | `app.store`: an in-memory store (tests; not preinstalled)                                                           |
+| `MemoryBlobsPlugin`     | `app.blobs`: in-memory blobs (tests; not preinstalled)                                                              |
 | `BuiltinToolsPlugin`    | file, edit, exec, spawn and image tools                                                                      |
 | `SkillsPlugin`          | `load_skill` over skill directories                                                                          |
 | `McpPlugin`             | MCP server config and connections, `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, task tools              |
@@ -122,7 +122,7 @@ The source is arranged in three layers: domain services in `modules/<domain>`, o
 
 ## Extending
 
-A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. A plain `App` has no storage, settings, catalog or definitions of its own: `app.store`, `app.blobs`, `app.settings`, `app.config` and `app.definitions` throw a named error (such as `没有设置：先装 SettingsPlugin`) until the plugin that owns the field is installed, so register `SqliteStorePlugin` / `FileBlobsPlugin` (or the `Memory*` pair) and `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` ahead of the plugins that read them. `app.search` and `app.credentials` are plugin fields as well: they stay undefined until `SearchPlugin` / `CredentialsPlugin` is installed, and `serviceOf(app, "search")` answers `search-missing` before that.
+A plugin is `{ id, requires?, install(app), uninstall?(app) }`. `app.use(plugin)` only registers it; `app.start()` installs the registered plugins in `requires` order (dependencies first, registration order otherwise), awaiting each `install(app)` — a plugin's `install` both wires up and starts what it owns — and rejects `app.use` after that. A plugin whose service is not there yet is set aside and retried after every plugin that does install. A `requires` naming an unregistered plugin, or a cycle, fails `start()`; if `install` throws halfway, everything that plugin registered is rolled back. `app.store`, `app.blobs`, `app.settings`, `app.config`, `app.definitions`, `app.assets`, `app.forms`, `app.models`, `app.notices`, `app.sessions` and `app.workspaces` are optional accessors backed by the plugins: reading one before its plugin is installed throws a named error (such as `没有会话：先装 SessionPlugin`, or `没有设置：先装 SettingsPlugin`). Their plugins are preinstalled, so this only happens after `without` or `unuse`. `app.search` and `app.credentials` are plain optional fields: they stay undefined until `SearchPlugin` / `CredentialsPlugin` is installed, and `serviceOf(app, "search")` answers `search-missing` before that (the same holds for every service name in `SERVICE_NAMES`; `app.serviceNames` lists the ones present right now, and `app.hasService(name)` asks without throwing).
 
 A plugin owns what it creates: `app.unuse(id)` calls that plugin's `uninstall(app)` (refusing while another installed plugin's `requires` names it) and then undoes everything its `install` recorded; `app.stop()` calls every installed plugin's `uninstall(app)` in reverse install order, continuing past a throwing one. The built-in plugins start and close their services in these two hooks — `McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service in `install` and close it in `uninstall`, `AcpPlugin` closes `app.acp`, and `SqliteStorePlugin` closes the store.
 
@@ -181,7 +181,7 @@ The entry default-exports `install(app)` (sync or async) or an object with `inst
 
 ## The wire
 
-`TrpcPlugin` builds the router from `builtinRoutes` and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Routes are written as dotted keys (`"session.history"`) and nested by segment before they are handed to tRPC, so a client reaches them as `client.session.history.query(...)` while the path on the wire stays the same. `hostApiRouter` is that router as a value and `HostRouter` its type; `connectHost(url, { token })` from `@ai-zen/agents-sdk/server-client` returns `{ client, socket }` — a `TRPCClient<HostRouter>` over tRPC's own `createWSClient`, which reconnects and resumes hanging calls and subscriptions by itself. Subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) or `for await`. Failures are `TRPCClientError`: the message is the host's sentence, the host's category, code and details sit on `error.data.hostCategory`, `hostCode` and `hostDetails`. To add typed routes of your own, use tRPC's `mergeRouters(hostApiRouter, yourRouter)`. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
+`TrpcPlugin` builds the router from tRPC's own two tables (`hostRoutes` / `pluginsRoutes`) and `app.routes`, listens inside `app.start()`, and writes the discovery file; `app.trpc?.url` and `app.trpc?.port` give the bound address. Routes are written as dotted keys (`"session.history"`) and nested by segment before they are handed to tRPC, so a client reaches them as `client.session.history.query(...)` while the path on the wire stays the same. `hostApiRouter` is that router as a value and `HostRouter` its type — both cover every route table the SDK ships (`builtinRoutes`), so the client type does not depend on which plugins are installed; `connectHost(url, { token })` from `@ai-zen/agents-sdk/server-client` returns `{ client, socket }` — a `TRPCClient<HostRouter>` over tRPC's own `createWSClient`, which reconnects and resumes hanging calls and subscriptions by itself. Subscriptions take tRPC's observer (`{ onData, onError, onComplete }`, returning `{ unsubscribe() }`) or `for await`. Failures are `TRPCClientError`: the message is the host's sentence, the host's category, code and details sit on `error.data.hostCategory`, `hostCode` and `hostDetails`. To add typed routes of your own, use tRPC's `mergeRouters(hostApiRouter, yourRouter)`. `host.initialize` is the handshake: protocol version, procedure names, the installed services and versions.
 
 ## Data and configuration
 

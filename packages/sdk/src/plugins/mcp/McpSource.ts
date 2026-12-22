@@ -2,8 +2,8 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
-import type { Permissions } from "../../modules/definition/Permissions.js";
-import type { Candidates, Source } from "../../modules/workspace/Sources.js";
+import type { Permissions } from "../definitions/Permissions.js";
+import type { Candidates, Source } from "../workspace/Sources.js";
 import type { McpConnectable } from "./records.js";
 import {
   CALL_MCP_TOOL,

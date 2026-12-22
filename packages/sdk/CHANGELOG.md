@@ -2,6 +2,57 @@
 
 ### Breaking
 
+- **All twelve domains are plugins, in two tiers.** `modules/` is gone: every domain's implementation now lives in
+  `plugins/<domain>/` with its plugin class in `index.ts` — `AssetPlugin` (`asset`), `ConfigPlugin` (`config`),
+  `DefinitionsPlugin` (`definitions`), `SearchPlugin` (`search`), `CredentialsPlugin` (`credentials`), `FormPlugin`
+  (`form`), `ModelsPlugin` (`models`), `NoticePlugin` (`notice`), `SessionPlugin` (`session`), `SettingsPlugin`
+  (`settings`), `WorkspacePlugin` (`workspace`). **Preinstalled** plugins — those eleven plus `sqlite-store` and
+  `file-blobs` — are registered by the `App` constructor (`builtinPlugins()` returns fresh instances; exported from
+  `app/App.ts` and the root entry), so `new App({ paths })` followed by `app.start()` already has storage, blobs,
+  settings, config, definitions, search, credentials, assets, forms, models, notices, sessions and workspaces. The
+  rest stay **optional** and are still `app.use`d by hand (`acp`, `mcp`, `handoff`, `guard`, `skills`,
+  `builtin-tools`, `user-tools`, `peer-sessions`, `async-tasks`, `crash`, `auto-refresh`, `scan-guard`,
+  `unknown-tool-hint`, `upgrades`, `trpc`); `memory-store` / `memory-blobs` are the in-memory swap and are not
+  preinstalled. `translator` is not a plugin: `modules/translator/*` moved to `app/translator/`, next to `Events` /
+  `Rows` / `Pipelines`, because `App` needs it to take the lock, seed the data root, write a log line and compose the
+  `serviceOf` sentence.
+- **`AppDeps.without` leaves preinstalled plugins out.** `new App({ paths, without: ["sqlite-store",
+  "file-blobs"] })` followed by `app.use(new MemoryStorePlugin(store))` and `app.use(new MemoryBlobsPlugin())` is how
+  you swap storage now; tests no longer register `SettingsPlugin` / `ConfigPlugin` / `DefinitionsPlugin` /
+  `SearchPlugin` / `CredentialsPlugin` themselves. Because the replacement storage plugin is registered after the
+  preinstalled ones, `app.start()` sets a plugin whose service is missing aside and retries it after every plugin
+  that does install (a service still missing when the queue runs out throws).
+- **`app.<domain>` services are optional accessors.** `assets`, `forms`, `models`, `notices`, `sessions` and
+  `workspaces` (beside `store`, `blobs`, `settings`, `config`, `definitions`) are private fields with a public
+  getter/setter: the plugin assigns in `install` and clears in `uninstall`, and reading one before its plugin is
+  installed throws a named Chinese sentence (`没有会话：先装 SessionPlugin`, `没有素材：先装 AssetPlugin`, …).
+  `app.images` stays `Images | undefined` (it only has a value when the config lists image models). `credentials`,
+  `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks` stay plain optional fields. New
+  `app.hasService(name)` answers whether a service is there without throwing, and `app.has(domain)` now consults the
+  installed services (`assets`, `sessions`) while `images` / `tasks` keep their old `!== undefined` meaning.
+- **`ServiceName`, `SERVICE_NAMES` and `app.serviceNames` cover every service.** `SERVICE_NAMES` (`app/services.ts`,
+  re-exported from `app/App.ts` and the root entry) lists all twenty service names (`store`, `blobs`, `assets`,
+  `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`,
+  `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks`); `app.serviceNames` — the handshake's
+  `modules` — reports the ones installed right now, so a default app reports the preinstalled set.
+  `serviceOf(app, name)` is typed over all of them and answers `<name>-missing` (category `unsupported`) for each;
+  `store-missing`, `blobs-missing`, `assets-missing`, `settings-missing`, `config-missing`, `definitions-missing`,
+  `forms-missing`, `models-missing`, `notices-missing`, `sessions-missing`, `workspaces-missing`, `trpc-missing`
+  and `tasks-missing` are new entries in `HOST_ERROR_CODES` beside the existing `*-missing` codes.
+- **Domain route tables are pushed by their plugins.** `plugins/trpc/routes/*.ts` stays where it was, but the domain
+  tables are out of `builtinRoutes`' runtime role: `SettingsPlugin`, `DefinitionsPlugin`, `AssetPlugin`,
+  `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin` (`sessionRoutes` and `oneShotRoutes`) and
+  `WorkspacePlugin` push theirs in `install`, `AcpPlugin` pushes `acpRoutes`, and `host.*` / `plugins.*` are tRPC's
+  own two tables (`trpcRoutes`) that `hostRoutesOf(app)` always carries. `builtinRoutes` is now the packaged whole
+  used for client typing and as the default argument of `createHostApiRouter(routes)`; `hostApiRouter` and
+  `HostRouter` still cover every table the SDK ships, so the client type does not depend on which plugins are
+  installed. Because domain tables land in `app.routes` during `start()`, a route table pushed by `app.use`d
+  plugin still overrides same-named built-in routes — a manual `app.routes.push` before `start()` comes before
+  them and no longer wins.
+- **Startup notices are pushed after the plugins are installed.** `notices` is a plugin now, so `app.start()` keeps
+  the bootstrap result and pushes the `config-recovered` and `database-archived` notices once installs are done;
+  `app.stop()` tolerates a missing `sessions` (`without` can drop `SessionPlugin`), and `Sessions.delete` /
+  `releaseAssets` check `hasService("forms")` / `hasService("assets")` before calling `forget`.
 - **`search` and `credentials` are plugins.** `SearchPlugin` (id `search`) and `CredentialsPlugin` (id `credentials`) are
   exported from the root entry; `Search` and `Credentials` moved to `plugins/search/Search.ts` and
   `plugins/credentials/Credentials.ts` (`modules/search/{text,records}.ts` and `modules/credential/{local,records}.ts`

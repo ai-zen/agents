@@ -16,6 +16,7 @@ import { App } from "./App.js";
 async function deps() {
   const root = await mkdtemp(join(tmpdir(), "agents-seed-"));
   return {
+    without: ["sqlite-store", "file-blobs"] as const,
     paths: { ...pathsFor(root), homeDir: root },
   };
 }

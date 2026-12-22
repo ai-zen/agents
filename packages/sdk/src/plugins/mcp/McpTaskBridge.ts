@@ -1,5 +1,5 @@
 import { describe } from "../../app/document.js";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 import {
   createApplicationInputHandler,
   createSessionPortFromClient,

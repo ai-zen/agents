@@ -2,7 +2,7 @@ import type { WebSocket } from "ws";
 
 import { serviceOf, type App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
-import { ensureLocalToken } from "../../modules/credential/local.js";
+import { ensureLocalToken } from "../credentials/local.js";
 import { clearHostFile, writeHostFile } from "../../server-client/hostFile.js";
 import { wsListen } from "./ws.js";
 import { createHostApiRouter, hostRoutesOf } from "./router.js";

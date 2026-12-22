@@ -1,7 +1,7 @@
 import type { App } from "../../app/App.js";
-import type { SessionRow } from "../../modules/session/records.js";
-import type { MessageSearchScope, SearchHit } from "../../modules/search/records.js";
-import { keywordOf } from "../../modules/search/text.js";
+import type { SessionRow } from "../session/records.js";
+import type { MessageSearchScope, SearchHit } from "./records.js";
+import { keywordOf } from "./text.js";
 
 export type SearchDeps = Pick<App, "store">;
 

@@ -5,17 +5,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { Permissions } from "../../modules/definition/Permissions.js";
-import { MemoryBlobs } from "../../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../../plugins/memory-store/MemoryStore.js";
+import type { Permissions } from "../definitions/Permissions.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
 import { AsyncTasksPlugin } from "../async-tasks/index.js";
 import { BuiltinToolsPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { DefinitionsPlugin } from "../definitions/index.js";
-import { ConfigPlugin } from "../config/index.js";
-import { SettingsPlugin } from "../settings/index.js";
 
 const TOOL_NAMES = [
   "cwd",
@@ -71,6 +68,7 @@ async function assembledTools(): Promise<{
 
   const base = testSeed();
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     paths: pathsUnder(root),
     seed: {
       ...base,
@@ -91,9 +89,6 @@ async function assembledTools(): Promise<{
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
 
   app.use(new BuiltinToolsPlugin());
   app.use(new AsyncTasksPlugin());

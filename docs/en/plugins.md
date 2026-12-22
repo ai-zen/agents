@@ -1,6 +1,6 @@
 # Plugins
 
-`App` on its own is a shell: paths, clock, an event bus, the domain services and a set of empty fields (`store` / `blobs` / `settings` / `config` / `definitions`, plus `handoff` / `guard` / `mcp` / `upgrades` / `acp` / `trpc` / `tasks`). **Installing plugins is what puts things there** — without a storage plugin there is no database, without `TrpcPlugin` there is no door to the outside.
+`App` on its own is a shell: paths, clock, an event bus, `rows` / `pipelines` / `sources` / `plugins` / `translator`. **Installing plugins is what puts things there** — so the `App` constructor registers a set of **preinstalled plugins** (the twelve domains plus `sqlite-store` / `file-blobs`; that is the `builtinPlugins()` list), and `new App({ paths })` followed by `app.start()` has storage, settings, sessions, workspaces, the model catalog and the base routes; the optional capabilities (tools, MCP, handoff, the doors, …) are yours to `app.use`.
 
 ## What a plugin is
 
@@ -13,11 +13,11 @@ interface Plugin {
 }
 ```
 
-- `app.use(plugin)` only **registers**; you can still change your mind after that and before `app.start()`. `app.use` after `start()` is refused, and registering the same id twice is refused.
-- `app.start()` orders the registered plugins by `requires` (dependencies first; otherwise registration order) and awaits each `install(app)`. A `requires` naming an unregistered plugin, or a dependency cycle, fails `start()` and names the culprit.
+- `app.use(plugin)` only **registers**; you can still change your mind after that and before `app.start()`. `app.use` after `start()` is refused, and registering the same id twice is refused (to swap the preinstalled storage or blobs plugin, use `AppDeps.without`: `new App({ paths, without: ["sqlite-store", "file-blobs"] })`, then `app.use(new MemoryStorePlugin(store))`).
+- `app.start()` orders the registered plugins by `requires` (dependencies first; otherwise registration order) and awaits each `install(app)`; a plugin whose service is not there yet is set aside and retried after every plugin that does install, and a service still missing when the queue runs out fails `start()`. A `requires` naming an unregistered plugin, or a dependency cycle, fails `start()` and names the culprit.
 - A plugin's `install` both wires up and starts what it owns (`McpPlugin` / `TrpcPlugin` / `UpgradesPlugin` start their service inside `install`, `AcpPlugin` puts `app.acp` there). If `install` throws halfway, everything that plugin registered (routes, sources, settings keys, pipelines, service fields, row cells) is rolled back.
 - `app.unuse(id)` calls that plugin's `uninstall(app)` and then undoes what its `install` recorded. While another installed plugin `requires` it, it refuses (`plugin-in-use`, naming who depends on it).
-- `app.stop()` closes every session, then calls each installed plugin's `uninstall(app)` in reverse install order (a throwing one is logged and the loop goes on), and finally releases `app.lock`.
+- `app.stop()` closes every session (skipped when `SessionPlugin` is not installed), then calls each installed plugin's `uninstall(app)` in reverse install order (a throwing one is logged and the loop goes on), and finally releases `app.lock`.
 
 Inside `install` you get the very `App` object the host uses:
 
@@ -33,9 +33,9 @@ Inside `install` you get the very `App` object the host uses:
 
 Stages you can hook (`StageName`, the `on…` hook names with a lowercase first letter): `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-Reading one of those fields before the plugin that owns it is installed throws a named error: `没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`, `没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`, `没有设置：先装 SettingsPlugin`, `没有配置：先装 ConfigPlugin`, `没有定义：先装 DefinitionsPlugin`. Storage therefore goes before the plugins that read it.
+Reading one of those fields before the plugin that owns it is installed throws a named error: `没有存储：先装 SqliteStorePlugin 或 MemoryStorePlugin`, `没有块存储：先装 FileBlobsPlugin 或 MemoryBlobsPlugin`, `没有设置：先装 SettingsPlugin`, `没有配置：先装 ConfigPlugin`, `没有定义：先装 DefinitionsPlugin`, `没有会话：先装 SessionPlugin`, `没有工作区：先装 WorkspacePlugin`, `没有素材：先装 AssetPlugin`, `没有表单：先装 FormPlugin`, `没有模型：先装 ModelsPlugin`, `没有通知：先装 NoticePlugin`. The preinstalled ones are all there by default; you only hit these after `without` or `unuse`.
 
-A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `app.acp`, `app.search`, `app.credentials`) is taken with `serviceOf(app, "mcp")` and the like: when that plugin is not installed the call answers `<name>-missing` (`mcp-missing`, `handoff-missing`, `guard-missing`, `upgrades-missing`, `acp-missing`, `search-missing`, `credentials-missing`; category `unsupported`, sentence "The root has no app.{name}: the service is not installed and cannot be obtained") instead of leaving callers to check for `undefined`.
+Take a service with `serviceOf(app, "<name>")` (it covers the preinstalled ones as well as `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks`): when that plugin is not installed the call answers `<name>-missing` (`mcp-missing`, `sessions-missing`, `search-missing`, …; category `unsupported`, sentence "The root has no app.{name}: the service is not installed and cannot be obtained") instead of leaving callers to check for `undefined`. To ask whether a service is there without throwing, use `app.hasService(name)`; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list).
 
 ## The built-in plugins
 
@@ -48,8 +48,14 @@ A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `
 | `SettingsPlugin` | `settings` | `app.settings`: the settings registry over the two JSONC layers; registers the core cells and reads the files on `install` |
 | `ConfigPlugin` | `config` | `app.config`: the merged endpoint / model / image-model catalog |
 | `DefinitionsPlugin` | `definitions` | `app.definitions`: `agents/*.json` |
-| `SearchPlugin` | `search` | `app.search`: FTS search over messages and sessions, and the `search.messages` / `search.sessions` routes |
+| `SearchPlugin` | `search` | `app.search`: FTS search over messages and sessions; pushes the `search.messages` / `search.sessions` routes |
 | `CredentialsPlugin` | `credentials` | `app.credentials`: creating, listing, revoking and verifying access tokens |
+| `AssetPlugin` | `asset` | `app.assets` (assets) and `app.images` (the image-model view); pushes the `asset.*` routes |
+| `FormPlugin` | `form` | `app.forms`: questions to the user and their answers; pushes the `form.*` routes |
+| `ModelsPlugin` | `models` | `app.models`: resolving and writing the model catalog; pushes the `models.*` routes |
+| `NoticePlugin` | `notice` | `app.notices`: session and host notices; pushes the `notice.*` routes |
+| `SessionPlugin` | `session` | `app.sessions`: session rows and live sessions; pushes `session.*` and `runtime.agent.runOnce` |
+| `WorkspacePlugin` | `workspace` | `app.workspaces`: working directories, sources and assembly; pushes the `workspace.*` routes |
 | `BuiltinToolsPlugin` | `builtin-tools` | The source of the ten built-in tools |
 | `AsyncTasksPlugin` | `async-tasks` | Background tasks: `async_exec`, `async_timeout` and result delivery |
 | `UserToolsPlugin` | `user-tools` | `.js` / `.mjs` user tools on disk |
@@ -66,7 +72,7 @@ A plugin's own service (`app.mcp`, `app.handoff`, `app.guard`, `app.upgrades`, `
 | `TrpcPlugin` | `trpc` | `app.trpc`: WebSocket listener, `host.json`, the local token, the relay (requires `credentials`) |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`: the version pin and upgrade exit, `host.upgrade` |
 
-The list `agents-host` assembles (`packages/host/src/index.ts`) registers in this order: `sqlite-store`, `file-blobs`, `settings`, `config`, `definitions`, `search`, `credentials`, `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. These have `origin: "factory"` and cannot be disabled.
+The list `agents-host` assembles (`packages/host/src/index.ts`): the 13 preinstalled plugins come with `App`, so host only `app.use`s the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. Both the preinstalled ones and these have `origin: "factory"` and cannot be disabled.
 
 ## User plugins on disk
 
@@ -177,7 +183,7 @@ Put it in `<data root>/v2/plugins/hello/`, then `plugins.reload` (or a host rest
 
 ## Your own plugin text (i18n)
 
-The SDK keys its text by the **Chinese source string**; the built-in English dictionary is `modules/translator/en.ts`. When your plugin writes new sentences, register their translations in `install`:
+The SDK keys its text by the **Chinese source string**; the built-in English dictionary is `app/translator/en.ts`. When your plugin writes new sentences, register their translations in `install`:
 
 ```ts
 install(app: App): void {

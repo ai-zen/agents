@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { passThrough, type Translator } from "../../modules/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
@@ -7,19 +7,14 @@ import type { AgentNS } from "@ai-zen/agents-core";
 
 import { stderrLog, type Log } from "../../app/ports.js";
 import { DATA_GENERATION } from "../../app/generation.js";
-import { assetRowSchema } from "../../modules/asset/records.js";
-import { credentialRowSchema, type CredentialRow } from "../../modules/credential/records.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "../../modules/models/records.js";
-import { noticeRowSchema, type NoticeRow } from "../../modules/notice/records.js";
-import {
-  SNIPPET_LEAD,
-  SNIPPET_LENGTH,
-  TRIGRAM_MIN_LENGTH,
-  searchTextOf,
-} from "../../modules/search/text.js";
-import { sessionRowSchema, type SessionRow } from "../../modules/session/records.js";
-import { sessionToolsSchema } from "../../modules/session/tools.js";
-import { workspaceRowSchema, type WorkspaceRow } from "../../modules/workspace/records.js";
+import { assetRowSchema } from "../asset/records.js";
+import { credentialRowSchema, type CredentialRow } from "../credentials/records.js";
+import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
+import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
+import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
+import { sessionRowSchema, type SessionRow } from "../session/records.js";
+import { sessionToolsSchema } from "../session/tools.js";
+import { workspaceRowSchema, type WorkspaceRow } from "../workspace/records.js";
 import type { ArchivedDatabase } from "../../store/archived.js";
 import type {
   AssetsStore,

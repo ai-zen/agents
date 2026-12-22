@@ -14,9 +14,6 @@ import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { App } from "./App.js";
 import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
 import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
-import { DefinitionsPlugin } from "../plugins/definitions/index.js";
-import { ConfigPlugin } from "../plugins/config/index.js";
-import { SettingsPlugin } from "../plugins/settings/index.js";
 
 async function dataRoot(prefix: string): Promise<{ root: string; paths: Paths }> {
   const root = await mkdtemp(join(tmpdir(), prefix));
@@ -25,6 +22,7 @@ async function dataRoot(prefix: string): Promise<{ root: string; paths: Paths }>
 
 function appAt(paths: Paths, warnings: string[] = []): App {
   const app = new App({
+    without: ["sqlite-store", "file-blobs"],
     seed: testSeed(),
     paths,
     log: {
@@ -35,9 +33,6 @@ function appAt(paths: Paths, warnings: string[] = []): App {
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  app.use(new SettingsPlugin());
-  app.use(new ConfigPlugin());
-  app.use(new DefinitionsPlugin());
   return app;
 }
 

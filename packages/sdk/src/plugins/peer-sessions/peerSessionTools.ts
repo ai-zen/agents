@@ -1,6 +1,6 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import type { Sessions } from "../../modules/session/Sessions.js";
+import type { Sessions } from "../session/Sessions.js";
 import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -10,7 +10,7 @@ import {
   type PeerSessionRejectReason,
   type PeerSessionSendRejectReason,
   type PeerSessionWakeRejectReason,
-} from "../../modules/session/peers/names.js";
+} from "../session/peers/names.js";
 
 const OWNED_REPLY_HINT =
   "I created that session, so its answer comes back to me on its own: when it answers, that answer " +

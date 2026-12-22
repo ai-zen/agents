@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { noticeRowSchema } from "../../../modules/notice/records.js";
+import { noticeRowSchema } from "../../notice/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const noticeRoutes = {

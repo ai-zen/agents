@@ -1,6 +1,6 @@
 import { serviceOf } from "../../app/App.js";
 import type { App } from "../../app/App.js";
-import type { FormAnswer, FormSchema } from "../../modules/form/types.js";
+import type { FormAnswer, FormSchema } from "../form/types.js";
 import type { HandoffMode } from "./Document.js";
 
 export type HandoffChoice = HandoffMode | "no" | undefined;
