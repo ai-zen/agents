@@ -74,7 +74,7 @@ The beginning of a session's history is fixed when the session is created:
 
 After that the history only grows at the end — the prefix stays put, so the provider keeps hitting its prefix cache. Memory is read once at creation, not on every request; to pick up a new memory, create a session (or hand off, which re-reads it).
 
-When an agent definition is edited the host pushes a notice (`definition-reloaded`) to every live session using it and restarts them under the new definition: running turns are interrupted, queued messages are kept, and **new prompt text applies only to sessions created afterwards** — this session's prompt stays as it was.
+When an agent definition is edited the host pushes a notice (`definition-reloaded`) to every live session using it and restarts them under the new definition: running turns are interrupted, queued messages are kept, and **new prompt text applies only to sessions created afterwards** — this session's prompt stays as it was. The restart does not break the session's update stream: `session.update` delivers a fresh `_session` frame (`alive: true`) and the new session's updates keep arriving on the same subscription.
 
 ## Talking to a session
 

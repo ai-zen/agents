@@ -49,6 +49,7 @@ import { diffTools, toolsChangedMessage, toolsRecordOf, type SessionTools } from
 import {
   blocksOf,
   inboxEntriesOf,
+  sessionFrameOf,
   sessionUpdates,
   type SessionUpdateFrame,
   type WireInboxEntry,
@@ -200,6 +201,8 @@ function assetIdsIn(messages: readonly { content?: AgentNS.MessageContent }[]): 
 
 export class Sessions {
   private readonly live = new Map<string, Promise<Session>>();
+
+  private readonly restarting = new Map<string, Promise<Session | undefined>>();
 
   private readonly reported = new Set<string>();
 
@@ -800,6 +803,16 @@ export class Sessions {
   }
 
   async restart(id: string): Promise<Session | undefined> {
+    const trip = this.restartTrip(id);
+    this.restarting.set(id, trip);
+    try {
+      return await trip;
+    } finally {
+      if (this.restarting.get(id) === trip) this.restarting.delete(id);
+    }
+  }
+
+  private async restartTrip(id: string): Promise<Session | undefined> {
     const live = this.live.get(id);
     if (live === undefined) return undefined;
 
@@ -1572,8 +1585,23 @@ export class Sessions {
   }
 
   async *updatesOf(id: string): AsyncIterable<SessionUpdateFrame> {
-    const session = await this.running(id);
-    yield* sessionUpdates(session, id, this.app.rows.claims("session"), this.app.log);
+    const claims = this.app.rows.claims("session");
+    let session = await this.running(id);
+    for (;;) {
+      yield* sessionUpdates(session, id);
+
+      const trip = this.restarting.get(id);
+      if (trip !== undefined) await trip.catch(() => undefined);
+      const live = this.live.get(id);
+      const settled = live === undefined ? undefined : await this.liveIfAssembled(id, live);
+
+      // 同一个 Session 不算后继
+      const next = settled === session ? undefined : settled;
+      const frame = sessionFrameOf(id, claims, this.row(id), next, this.app.log);
+      if (frame !== undefined) yield frame;
+      if (next === undefined) return;
+      session = next;
+    }
   }
 
   private mustRow(id: string): SessionRow {

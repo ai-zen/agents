@@ -9,7 +9,7 @@ import type { InboxEntry } from "../../store/Store.js";
 import type { RowCells } from "../../app/Rows.js";
 import type { Log } from "../../app/ports.js";
 
-import { sessionViewSchema, sessionViewOf } from "./records.js";
+import { sessionViewSchema, sessionViewOf, type SessionRow } from "./records.js";
 import type { Session } from "./Session.js";
 
 export const stopReasonSchema = z.enum([
@@ -205,13 +205,34 @@ function carriesWholeMessage(chunk: unknown): boolean {
   );
 }
 
+export function sessionFrameOf(
+  sessionId: string,
+  claims: readonly RowCells[],
+  row: SessionRow | undefined,
+  session: Session | undefined,
+  log: Log,
+): SessionUpdateFrame | undefined {
+  try {
+    return {
+      sessionId,
+      update: {
+        sessionUpdate: "_session",
+        session: row === undefined ? null : sessionViewOf(claims, row, session),
+      },
+    };
+  } catch (cause) {
+    log.warn(
+      `Cannot announce the end of the update stream of session "${sessionId}": ${
+        cause instanceof Error ? cause.message : String(cause)
+      }`,
+    );
+    return undefined;
+  }
+}
+
 export async function* sessionUpdates(
   session: Session,
   sessionId: string,
-
-  claims: readonly RowCells[],
-
-  log: Log,
 ): AsyncIterable<SessionUpdateFrame> {
   const agent = session.agent;
   const queue: SessionUpdateFrame[] = [];
@@ -372,26 +393,6 @@ export async function* sessionUpdates(
     wakeUp();
   });
 
-  const endingFrame = (): SessionUpdateFrame | undefined => {
-    try {
-      const row = session.row();
-      return {
-        sessionId,
-        update: {
-          sessionUpdate: "_session",
-          session: row === undefined ? null : sessionViewOf(claims, row),
-        },
-      };
-    } catch (cause) {
-      log.warn(
-        `Cannot announce the end of the update stream of session "${sessionId}": ${
-          cause instanceof Error ? cause.message : String(cause)
-        }`,
-      );
-      return undefined;
-    }
-  };
-
   const offUpdate = session.onUpdate((update) => send(update));
 
   if (agent.state === "working") sendRunning();
@@ -405,11 +406,7 @@ export async function* sessionUpdates(
         yield next;
         continue;
       }
-      if (closed) {
-        const end = endingFrame();
-        if (end !== undefined) yield end;
-        break;
-      }
+      if (closed) break;
       await new Promise<void>((resolve) => {
         notify = resolve;
 

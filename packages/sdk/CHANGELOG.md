@@ -173,6 +173,15 @@
   `randomUUID()` (`CredentialsDeps` and `ModelDeps` gained `ids`; `packages/host/src/acp/pipe.ts`'s connection id is
   not an app id and stays as it is).
 
+### Fixed
+
+- **A session's update stream survives a definition reload.** `Sessions.restart` swaps the live `Session` for a new
+  one; `Sessions.updatesOf` — and with it `session.update` and ACP session updates — now follows the session into the
+  new `Session` instead of ending at the swap: it emits an `_session` frame carrying the new view (`alive: true`) and
+  keeps streaming. The stream ends with the same closing `_session` frame as before (`alive: false`, or `session:
+  null` once the row is gone) only when nothing takes over: `session.close`, `session.delete`, or a restart whose
+  wake fails.
+
 ## [2.0.0-alpha.14] - 2026-12-21
 
 ### Breaking
