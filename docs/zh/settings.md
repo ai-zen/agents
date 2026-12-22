@@ -15,7 +15,7 @@
 | 用户级 | `<数据根>/v2/settings.json` | `user` |
 | 出厂默认 | 代码里的 `default` | `default` |
 
-读的时候按 **项目 > 用户 > 出厂** 取值：项目那份写了这一格就用它，否则用户那份，否则出厂值。两份都是 JSONC —— 可以写注释，写错了（读不出来、不是对象、语法错在某行某列）那份层贡献零格，并各自报一次原因；报错的状态下写这一层会被拒（`config-unreadable`），不会盲目覆盖文件。文件里不认识的键会告警点名，读的时候忽略。
+读的时候按 **项目 > 用户 > 出厂** 取值：项目层写了这一格就用它，否则用用户层，否则出厂值。两份都是 JSONC —— 可以写注释，写错了（读不出来、不是对象、语法错在某行某列）那份层贡献零格，并各自报一次原因；报错的状态下写这一层会被拒（`config-unreadable`），不会盲目覆盖文件。文件里不认识的键会告警点名，读的时候忽略。
 
 ## 每一格
 
@@ -47,7 +47,7 @@ settings.set { key, value, layer?, workspaceId? }  →  { settings: […] }
 
 - `settings.set` 缺省写用户层；写项目层要 `layer: "workspace"` 并给 `workspaceId`（缺 `workspaceId` 会报 input-invalid）。
 - `value: null` 表示清掉那一层上的这一格（回到下一层或默认）。
-- 写入前按那一格的类型、取值清单、`range` 校验，不合就报 `input-invalid`，并说清该字段要什么。
+- 写入前按这个字段的类型、取值清单、`range` 校验，不合就报 `input-invalid`，并说清该字段要什么。
 - 按值区分两次写的是一格还是两类：`settings.set` 改的是标量；模型目录不在这里改（见下），目录里删掉一个模型时，默认引用会被带着改道。
 
 ## 助手定义 `agents/<id>.json`
@@ -64,7 +64,7 @@ settings.set { key, value, layer?, workspaceId? }  →  { settings: […] }
 | `custom` | 出厂那份助手定义的 `messages` 与代码同步；`custom: true` 表示这份被改过、不要再同步 |
 | `createdAt` / `updatedAt` | ISO 时间，宿主写文件时带上 |
 
-管理走 `config.agents.list` / `config.agents.get` / `config.agents.create` / `config.agents.update` / `config.agents.delete` / `config.agents.reset`（`reset` 把出厂那份还原回去）。`update` 写的是合并后的整份文档，`id` 不可改。
+管理走 `config.agents.list`（无入参，回 `{ definitions }`）/ `get`（`{ agentId }`）/ `create`（`{ definition }`）/ `update`（`{ agentId, change }`）/ `delete`（`{ agentId }`，回 `{ agentId }`）/ `reset`（`{ agentId }`，把出厂那份还原回去）；除 `list` 与 `delete` 之外都回 `{ definition }`。`update` 的 `change` 与库里那份做顶层浅合并，`id` 不可改。
 
 ## 模型目录
 
@@ -134,7 +134,7 @@ settings.set { key, value, layer?, workspaceId? }  →  { settings: […] }
 | 文本模型 | `models.text.list` / `create` / `update` / `delete` / `reset` |
 | 图片模型 | `models.image.list` / `create` / `update` / `delete` / `reset` |
 
-写完宿主会把目录重新读一遍（`config.reload`），并刷新活着的会话的模型选择。
+写完宿主会把目录重读一遍，并刷新活着的会话的模型选择。
 
 ## 模型解析（回顾）
 

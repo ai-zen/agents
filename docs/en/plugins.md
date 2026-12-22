@@ -1,6 +1,6 @@
 # Plugins
 
-`App` on its own is a shell: paths, clock, an event bus, `rows` / `pipelines` / `sources` / `plugins` / `translator`. **Installing plugins is what puts things there** — so the `App` constructor registers a set of **preinstalled plugins** (the twelve domains plus `sqlite-store` / `file-blobs`; that is the `builtinPlugins()` list), and `new App({ paths })` followed by `app.start()` has storage, settings, sessions, workspaces, the model catalog and the base routes; the optional capabilities (tools, MCP, handoff, the doors, …) are yours to `app.use`.
+`App` on its own is a shell: paths, clock, an event bus, `rows` / `pipelines` / `sources` / `plugins` / `translator`. **Installing plugins is what puts things there** — so the `App` constructor registers a set of **preinstalled plugins** (the eleven domains plus `sqlite-store` / `file-blobs`; that is the `builtinPlugins()` list), and `new App({ paths })` followed by `app.start()` has storage, settings, sessions, workspaces, the model catalog and the base routes; the optional capabilities (tools, MCP, handoff, the doors, …) are yours to `app.use`.
 
 ## What a plugin is
 
@@ -34,7 +34,7 @@ Inside `install` you get the very `App` object the host uses:
 
 Stages you can hook (`StageName`, the `on…` hook names with a lowercase first letter): `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks`) are plain optional fields on `App`: the name-to-type map is `ServiceMap` (`app/services.ts`) and the `App` type is `AppCore & ServiceMap`, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing is the snapshot/undo of `App.install`, and a field whose plugin is not installed is `undefined` at runtime (reading it does not throw). Ask `app.hasService(name)` to tell whether a service is present, and `app.serviceNames` for the service names that are present (the handshake's `modules` is that list). `app.images` is not one of the twenty: it stays `Images | undefined` (available only when the config lists image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` all live in `app/services.ts` and are re-exported from the root entry.
+All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks`) are plain optional fields on `App`: the name-to-type map is `ServiceMap` and the `App` type is the shell plus that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing is the snapshot/rollback of a plugin install, and a field whose plugin is not installed is `undefined` at runtime (reading it does not throw). Ask `app.hasService(name)` to tell whether a service is present, and `app.serviceNames` for the service names that are present (the handshake's `modules` is that list). `app.images` is not one of the twenty: it stays `Images | undefined` (available only when the config lists image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are re-exported from the package root.
 
 ## The built-in plugins
 
@@ -71,7 +71,7 @@ All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definiti
 | `TrpcPlugin` | `trpc` | `app.trpc`: WebSocket listener, `host.json`, the local token, the relay (requires `credentials`) |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`: the version pin and upgrade exit, `host.upgrade` |
 
-The list `agents-host` assembles (`packages/host/src/index.ts`): the 13 preinstalled plugins come with `App`, so host only `app.use`s the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. Both the preinstalled ones and these have `origin: "factory"` and cannot be disabled.
+The list `agents-host` assembles: the 13 preinstalled plugins come with `App`, so host only `app.use`s the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. Both the preinstalled ones and these have `origin: "factory"` and cannot be disabled.
 
 ## User plugins on disk
 
@@ -182,7 +182,7 @@ Put it in `<data root>/v2/plugins/hello/`, then `plugins.reload` (or a host rest
 
 ## Your own plugin text (i18n)
 
-The SDK keys its text by the **Chinese source string**; the built-in English dictionary is `app/translator/en.ts`. When your plugin writes new sentences, register their translations in `install`:
+The SDK keys its text by the **Chinese source string** and ships its own English dictionary. When your plugin writes new sentences, register their translations in `install`:
 
 ```ts
 install(app: App): void {

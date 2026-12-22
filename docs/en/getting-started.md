@@ -91,7 +91,7 @@ import {
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
-// The preinstalled plugins (the twelve domains plus sqlite-store / file-blobs) come with App.
+// The preinstalled plugins (the eleven domains plus sqlite-store / file-blobs) come with App.
 const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new BuiltinToolsPlugin());

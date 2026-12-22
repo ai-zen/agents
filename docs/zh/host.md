@@ -1,6 +1,6 @@
 # 宿主
 
-`agents-host` 是这一仓交出的命令。它有两个角色：`serve` 是**叫人的那一个**（确保这份数据根上的 App 在跑，然后退出），`app` 是**干活的那个后台进程**（库、会话、端口、凭证都在它手里）。别的子命令 (`stop` / `send` / `acp` / `token`) 都是这两者之上的小工具。
+`agents-host` 是这一仓交出的命令。它有两个角色：`serve` 只负责把宿主叫起来（确保这份数据根上的 App 在跑，然后退出），`app` 是真正干活的那个后台进程（库、会话、端口、凭证都在它手里）。别的子命令 (`stop` / `send` / `acp` / `token`) 都是这两者之上的小工具。
 
 ## 命令一览
 
@@ -105,9 +105,14 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>]
 
 中继是另一个可执行文件 `agents-relay`（包 `@ai-zen/agents-relay`）：一条不解析内容的 WebSocket 管道，把宿主的一条出站连接和它的客户端接在一起。
 
+这个包目前还没有发布到 npm，所以装不到、也没有 `npx agents-relay`。现在要跑就从本仓构建后执行：
+
 ```console
-$ npx agents-relay --port 8787 --key <至少 32 个字符的密钥>
+$ pnpm --filter @ai-zen/agents-relay build
+$ node packages/relay/dist/cli.js --port 8787 --key <至少 32 个字符的密钥>
 ```
+
+发版之后包与上面那个 `npx agents-relay` 的写法就都成立。
 
 | 选项 | 含义 |
 |---|---|
@@ -139,7 +144,7 @@ $ npx agents-relay --port 8787 --key <至少 32 个字符的密钥>
 
 `host.shutdown` 与升级的退出都走同一份生命周期端口；若 App 启动时没有接这个端口（自己嵌 SDK 的场合），这两条会回 `lifecycle-missing`。
 
-## 数据根里 run 那一格
+## 数据根里的 `run/` 目录
 
 | 文件 | 是什么 |
 |---|---|

@@ -10,7 +10,7 @@
 { "id": "…", "cwd": "/home/you/project", "name": "project", "createdAt": 1766300000000 }
 ```
 
-- `workspace.ensure { cwd, name? }`：`cwd` 会被解成绝对路径，必须是现有目录；这个目录已经有工作区就直接返回那一条，否则新建，`name` 缺省取目录名。
+- `workspace.ensure { cwd, name? }`：`cwd` 会被解成绝对路径，必须是现有目录；这个目录已经有工作区就直接返回那一行，否则新建，`name` 缺省取目录名。
 - `workspace.list`、`workspace.rename { workspaceId, name }`、`workspace.remove { workspaceId }`（连它的会话一起删）、`workspace.files { workspaceId, query? }`（给 `@` 补全用的文件清单，返回 `state: "scanning" | "ready"`）。
 - `workspace.reload { workspaceId }`：重读配置与助手定义、重扫工具/技能/MCP 来源，返回一份报告 —— 见[能力](capabilities.md)。
 
@@ -30,7 +30,7 @@
 | `createdAt` / `updatedAt` | 毫秒时间 |
 | `ext` | 扩展格，由插件认领（例如 `handoff` 那一格里的 `autoHandoff` 与两条阈值） |
 
-列表与流里给出的「会话视图」（`sessionView`）在这之外还有 `alive`、`state`（`working` / `pending` / `idle`）、`queued`（队列里几条）、`inputPaused`、`outputPaused`、`handingOff`。`alive: false` 说明库里还有这一行但没有 agent 在跑它。视图的 id 只有 `id` 这一格；实时帧上的 `sessionId` 是帧自己的字段（它说这条帧属于哪一段），与视图无关。
+列表与流里给出的「会话视图」（`sessionView`）在这之外还有 `alive`、`state`（`working` / `pending` / `idle`）、`queued`（队列里几条）、`inputPaused`、`outputPaused`、`handingOff`。`alive: false` 说明库里还有这一行但没有 agent 在跑它。视图的 id 只有 `id` 这一个字段；实时帧上的 `sessionId` 是帧自己的字段（它说这条帧属于哪段会话），与视图无关。
 
 ## 开会话
 
@@ -69,12 +69,12 @@ session.setModel { sessionId, modelId?, thinkingLevel? }   // level 是 thinking
 一个会话的历史开头在开会话那一刻就定下：
 
 1. 助手定义里的 `messages`（通常一条 `system`），复制一份；
-2. 根会话（`lineage` 为 `null`）再追加一条**记忆**消息：读 `<数据根>/v2/memory/memory.md`，作为隐藏的系统消息注入，来源标签「记忆」。文件超过 4096 个字符时只取前 4096 个并说明被截断；文件不存在就是一段"记忆在哪、怎么改"的说明。这条消息同时告诉模型：改动在之后新建的会话里生效，不在当前这一段。
+2. 根会话（`lineage` 为 `null`）再追加一条**记忆**消息：读 `<数据根>/v2/memory/memory.md`，作为隐藏的系统消息注入，来源标签「记忆」。文件超过 4096 个字符时只取前 4096 个并说明被截断；文件不存在就是一段"记忆在哪、怎么改"的说明。这条消息同时告诉模型：改动在之后新建的会话里生效，不在当前这段会话。
 3. 调用方给了 `systemPrompt` 时，再追加一条隐藏消息。
 
 之后整段历史只在末尾变化 —— 前缀保持不动，服务方那边能持续命中前缀缓存。记忆只在开会话时读一次，不是在每次请求时读；想换记忆就开会话（或交接，交接会把记忆重读一遍）。
 
-助手定义被改之后，宿主会给这个定义名下活着的会话各发一条通知（`definition-reloaded`），按新定义重启它们：正在跑的回合中断、排队的消息保留；**新的提示词只对之后新建的会话生效**，这一段的提示词不变。
+助手定义被改之后，宿主会给这个定义名下活着的会话各发一条通知（`definition-reloaded`），按新定义重启它们：正在跑的回合中断、排队的消息保留；**新的提示词只对之后新建的会话生效**，这段会话的提示词不变。
 
 ## 往会话里说话
 
@@ -96,7 +96,7 @@ session.push { sessionId, content, priority?, source?, idempotencyKey? }
 
 | 状态 | 意思 |
 |---|---|
-| `working` | 这一批在跑 |
+| `working` | 这一批请求在跑 |
 | `pending` | 队列里还有输入没人取 |
 | `idle` | 都不欠 |
 
@@ -163,18 +163,18 @@ handoff.cancel { sessionId }  →  { cancelled }
 
 换手（`swap`）之后：
 
-- 你说话的这一段还是原来那一段（同一个 `id`），手里只剩预设那几条、一条指向文档路径的隐藏断点消息、**一份重读的记忆**，以及一条高优先级的嘱咐（来源标签 `handoff-resume`）叫它先读文档再接着做；
+- 你说话这段会话还是原来那段会话（同一个 `id`），手里只剩预设那几条、一条指向文档路径的隐藏断点消息、**一份重读的记忆**，以及一条高优先级的嘱咐（来源标签 `handoff-resume`）叫它先读文档再接着做；
 - 挪走的历史落在一段新的**存档会话**里：同工作区、同模型、同 `lineage`，`nameSource` 是 `handoff`，`autoHandoff` 关着，不再接新消息；
 - 前面那几条预设消息原样不动，记忆按同一份文件重读 —— 文件没变就是一字不差，前缀缓存仍然命中。
 
-失败、取消都会发通知（`handoff-failed` / `handoff-cancelled` / `handoff-document`），`handoff.cancel` 退出交接状态、历史不动。写文档那一段会把输出闸关上，收尾（成功、失败或取消）再打开；只有你把这一轮掐停（`session.cancel` / `agent.abort()`，那不算取消交接，按 `handoff-failed` 报）时闸留在关闭，等显式继续。
+失败、取消都会发通知（`handoff-failed` / `handoff-cancelled` / `handoff-document`），`handoff.cancel` 退出交接状态、历史不动。写文档那段会话会把输出闸关上，收尾（成功、失败或取消）再打开；只有你把这一轮掐停（`session.cancel` / `agent.abort()`，那不算取消交接，按 `handoff-failed` 报）时闸留在关闭，等显式继续。
 
 ## 两条实时流
 
 | 流 | 入参 | 你能拿到什么 |
 |---|---|---|
 | `session.update` | `{ sessionId }` | 会话里正在发生的事：帧形如 `{ sessionId, update }` |
-| `session.watch` | `{}` | 所有会话的视图变化：`snapshot`（先来一片全量）→ `changed` → `removed` |
+| `session.watch` | 无入参（`z.void()`；客户端 `subscribe(undefined, …)`） | 所有会话的视图变化：`snapshot`（先来一片全量）→ `changed` → `removed` |
 
 `session.watch` 的第一片是 `{ kind: "snapshot", sessions: [...] }`，之后每次变一条 `{ kind: "changed", session }`，删掉一条 `{ kind: "removed", sessionId }`。
 
@@ -213,5 +213,5 @@ handoff.cancel { sessionId }  →  { cancelled }
 - 新会话带上 `lineage`（谁开的它），开它的那段会话是它的"主人"。**它的回答自动回投给主人**，主人不用轮询；往不是自己开的会话递话则相反的 —— 回答去它的主人那里，递话的人想知道说了什么只能 `read_session_status` 一次，而不是等。
 - 开会话不等待：`create_session` 在会话建好时就返回（`sessionId` 与 `label`）；开会话不限层级，递话也不限（任何会话可以投给任何会话）。
 - 解析不出模型（会话没指定、定义没绑、也没有 `defaultModel`）时 `create_session` 回 `model_unresolved`，`wake_session` 同；递给一段已经没有 agent 或已删掉的会话时 `post_message` 回 `dead` / `gone` / `paused`。
-- 子会话的 `lineage` 不为 `null`，所以它开会话时不注入记忆那一条。
+- 子会话的 `lineage` 不为 `null`，所以它开会话时不注入那条记忆消息。
 - 一次性调用（`runtime.agent.runOnce`）没有会话，这四把工具与 `async_exec` / `async_timeout` 都不给它。

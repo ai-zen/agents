@@ -19,7 +19,7 @@ import {
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
-// The preinstalled plugins (the twelve domains plus storage and bytes) come with App:
+// The preinstalled plugins (the eleven domains plus storage and bytes) come with App:
 // once it has started there are sessions, workspaces, settings and the model catalog.
 const app = new App({ paths: pathsFor("./demo-data") });
 
@@ -136,7 +136,7 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 
 | Group | Exports |
 |---|---|
-| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`, `ServiceMap`, `ServiceName`), `builtinPlugins` (`presets.ts`), `SERVICE_NAMES`, `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
+| App and assembly | `App` (types `AppDeps`, `Paths`, `Versions`, `ServiceMap`, `ServiceName`), `builtinPlugins`, `SERVICE_NAMES`, `pathsFor`, `resolveDataRoot`, `factoryDocuments`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch` |
 | Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`; type `Plugin` |
 | Storage implementations | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs` |
 | Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Translations`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials` (every one of them belongs to a plugin except `Translations`, which stays in the shell) |
@@ -148,7 +148,7 @@ Taken from the root entry of `@ai-zen/agents-sdk`, the ones you will touch:
 | Upgrades and errors | `readVersionPin`, `writeVersionPin`, `clearVersionPin`, `HostError`, `internalError`, `HOST_ERROR_CODES` |
 | Thresholds and constants | `DEFAULT_HANDOFF_LINE`, `DEFAULT_GUARD_LINE`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `handoffCellsOf`, `DENY_ALL`, `dimensionSchema`, `verdictOf`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `LOAD_MCP_TOOL`, `CALL_MCP_TOOL`, `READ_MCP_RESOURCE_TOOL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL` |
 
-`HostRouter` is the type of every route the SDK ships (`builtinRoutes`: the twelve domains plus `hostRoutes`, `pluginsRoutes`, `oneShotRoutes`, `acpRoutes`, `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `searchRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value — it is also the default argument of `createHostApiRouter()`: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
+`HostRouter` is the type of every route the SDK ships (`builtinRoutes`: the eleven domains plus `hostRoutes`, `pluginsRoutes`, `oneShotRoutes`, `acpRoutes`, `handoffRoutes`, `guardRoutes`, `mcpRoutes`, `searchRoutes`, `upgradesRoutes`), and `hostApiRouter` is that same router as a value — it is also the default argument of `createHostApiRouter()`: `createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` infers the nested proxy from it. To add typed routes of your own, use tRPC's own `mergeRouters(hostApiRouter, yourRouter)` and pass its type where a `HostRouter` is expected; on the runtime side, pushing the table onto `app.routes` makes it callable over the wire. The `procedures` field of `host.initialize` is `routeNames(hostRoutesOf(app))`: whatever names are in the table are the names clients see.
 
 ## Adding your own routes and plugins
 

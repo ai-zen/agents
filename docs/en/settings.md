@@ -64,7 +64,7 @@ settings.set { key, value, layer?, workspaceId? }  →  { settings: […] }
 | `custom` | The factory definition's `messages` follow the code; `custom: true` means this one was edited and must not be overwritten |
 | `createdAt` / `updatedAt` | ISO times, written by the host |
 
-Management goes through `config.agents.list` / `config.agents.get` / `config.agents.create` / `config.agents.update` / `config.agents.delete` / `config.agents.reset` (`reset` restores the factory definition). `update` takes the merged document, and `id` cannot be changed.
+Management goes through `config.agents.list` (no input, answers `{ definitions }`) / `get` (`{ agentId }`) / `create` (`{ definition }`) / `update` (`{ agentId, change }`) / `delete` (`{ agentId }`, answers `{ agentId }`) / `reset` (`{ agentId }`, restores the factory definition); everything but `list` and `delete` answers `{ definition }`. The `change` of `update` is merged into the stored document as a shallow top-level patch, and `id` cannot be changed.
 
 ## The model catalog
 
@@ -134,7 +134,7 @@ Writing the catalog goes through these routes only:
 | Text models | `models.text.list` / `create` / `update` / `delete` / `reset` |
 | Image models | `models.image.list` / `create` / `update` / `delete` / `reset` |
 
-After a write the host reloads the catalog (`config.reload`) and refreshes the model choice of live sessions.
+After a write the host rereads the catalog and refreshes the model choice of live sessions.
 
 ## Model resolution (recap)
 

@@ -2,6 +2,8 @@
 
 The kernel of AI-Zen Agents: one `Agent` that takes deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model asks for, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it does not know which vendor answers.
 
+[English](README.md) | [中文](README.zh.md)
+
 [![npm](https://img.shields.io/npm/v/@ai-zen/agents-core.svg)](https://www.npmjs.com/package/@ai-zen/agents-core) ![ESM only](https://img.shields.io/badge/module-ESM-blue.svg) [![license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ai-zen/agents/blob/main/LICENSE)
 
 ## Install
@@ -48,7 +50,7 @@ pong
 
 `runOnce()` takes one delivery, waits until the batch is done, closes the agent and returns the messages. It exists only on an agent whose `lifetime` is `"one-shot"`, and that lifetime is a capability difference, not a duration: a one-shot agent has no receiver left when a tool result arrives later, so it cannot host one.
 
-A resident agent is the same object without `lifetime`: `start()` waits for deliveries, `send()` puts one in the queue at any time, `stop()` drains and ends it, and the `idle` event reports that a batch finished. Assembly from files and the resident runtime belong to `@ai-zen/agents-sdk`.
+A resident agent is the same object without `lifetime`: `start()` waits for deliveries, `send()` puts one in the queue at any time, `stop()` drains and ends it, and the `idle` event reports that a batch finished. Assembly from files and the resident runtime belong to [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk).
 
 ## The shape
 
@@ -79,9 +81,9 @@ The actions that act on those three, and on nothing else: `start()`, `stop()` (d
 
 ## Events and hooks
 
-Events are facts and cannot be stopped: `start`, `stop`, `kill`, `abort`, `working`, `pending`, `idle`, `inbox-added`, `inbox-taken`, `inbox-cleared`, `message-added`, `message-changed`, `message-removed`, `message-finished`, `delta`, `request-ready`, `request-open`, `response-finished`, `outer-loop-start`, `outer-loop-end`, `inner-loop-start`, `inner-loop-end`, `tool-start`, `tool-end`, `unknown-tool`, `inbox-input-paused`, `inbox-input-resumed`, `inbox-output-paused`, `inbox-output-resumed`, `denied`, `failed`, `observer-failed`. Each carries `agent`, a monotonic `seq` and `at`. A subscriber is a bypass: a handler that throws is caught, reported as `observer-failed`, and does not disturb the loop.
+`on(event, handler)` observes: every step of the loop is an event, each carrying `agent`, a monotonic `seq` and `at`. Events are facts and cannot be stopped, and a handler that throws is caught and reported as `observer-failed` without disturbing the loop.
 
-Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse and fail closed: `onInnerLoopStart`, `onToolStart`, `onUnknownTool`. The rest cannot refuse, and a hook that throws opens rather than closes. A refusal emits `denied` and that iteration of the loop does not run; a failure emits `failed` and leaves a half message with `status: "error"`.
+`use(plugin)` decides: hooks are positions in the loop. `onInnerLoopStart`, `onToolStart` and `onUnknownTool` may refuse, and they fail closed; the rest cannot refuse, and a hook that throws opens rather than closes. A refusal emits `denied` and that iteration does not run; a failure emits `failed` and leaves a half message with `status: "error"`. The full list of events and hook names is in `dist/index.d.ts`.
 
 ## Why use it
 
@@ -112,6 +114,8 @@ Hooks are positions in the loop, mounted with `use(plugin)`. Three may refuse an
 | `rewind(messageId)` | Drops that message and everything after it, and returns what it dropped |
 | `inboxPending` / `inboxSize` | Reads the queue without taking anything |
 
+The rest of the exported surface (`Model`, `Message`, `Tool`, `CallbackTool`, `ToolCallContext`, `applyChunk`, `AgentError`, the `AgentNS` namespace, `CORE_VERSION`) is typed in `dist/index.d.ts`. Design notes are in [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md).
+
 ## Testing
 
 ```bash
@@ -123,4 +127,4 @@ The suite needs no network and no key: the model is handed in, so a test supplie
 
 ## License
 
-MIT
+MIT, see [`LICENSE`](LICENSE).

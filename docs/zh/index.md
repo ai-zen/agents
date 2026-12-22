@@ -8,7 +8,7 @@
 |---|---|---|
 | Agent 宿主 | 后台进程 `agents-host`：持有库与设置，开一条 WebSocket | 本仓 `packages/host`，包 `@ai-zen/agents-host` |
 | SDK | 装配宿主用的库：域服务、插件、连接面 | 本仓 `packages/sdk`，包 `@ai-zen/agents-sdk` |
-| 客户端 | 终端界面与纯 stdio 两条路，连到宿主 | 另一个仓 [`ai-zen/cli`](../cli/index.md) |
+| 客户端 | 终端界面与纯 stdio 两条路，连到宿主 | 另一个仓 [`ai-zen/cli`](https://github.com/ai-zen/cli)（包 `@ai-zen/cli`） |
 
 内核 `@ai-zen/agents-core` 只管一个 agent 的循环：队列、请求、工具调用、事件流。它不认识文件、存储、权限与配置，也不认识任何厂商的模型协议 —— 协议适配在 SDK 的模型层。SDK 把内核装成一份可用的能力集合，宿主把 SDK 装配成一个进程。中继 `@ai-zen/agents-relay`（`agents-relay`）则让远端客户端借一台有出网能力的机器接回来。
 

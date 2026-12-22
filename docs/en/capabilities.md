@@ -72,7 +72,7 @@ The earlier layer wins (the nearer one speaks). The file shape is `{ "mcpServers
 
 The transport is the first recognised of `type`, `transport`, `transportType` (`stdio` / `http` / `sse`); with none of them, a `command` means `stdio` and a `url` means `http`. `disabled: true` keeps the entry out of the candidates — disabling is written in the field, not by deleting the entry (deleting it lets a same-named one further away come alive again). Entries with no recognisable transport are skipped.
 
-Management goes through `config.mcp.list` / `config.mcp.update` / `config.mcp.delete` (all take `workspaceId`); they only write the two writable layers above and answer `not-writable` for the others.
+Management goes through `config.mcp.list` / `config.mcp.update` / `config.mcp.delete` (all take `workspaceId`); they only write the two writable layers above and answer `mcp-layer-not-writable` for the others.
 
 ### At runtime
 
@@ -160,7 +160,7 @@ The shape comes from `lineage`: `null` is `human`, anything else is `child`; nei
 
 After changing tool, skill or MCP files on disk:
 
-- **Manually**: `workspace.reload { workspaceId }`. It re-reads the catalog and configuration, re-reads agent definitions (`reread: { config, definitions }`), lets every source `forget` and `discover` that directory again, then answers how much each source reported (`sources: [{ id, counts: { tools, skills, mcps }, failed }]`), how much is available (`available`), the errors (`errors: [{ stage: "config" | "definitions", reason }]`) and which other workspaces were not refreshed (`notRefreshed`). When the catalog was re-read, the live sessions' model choices are refreshed too (`refreshModels`).
+- **Manually**: `workspace.reload { workspaceId }`. It re-reads the catalog and configuration, re-reads agent definitions (`reread: { config, definitions }`), lets every source `forget` and `discover` that directory again, then answers how much each source reported (`sources: [{ id, counts: { tools, skills, mcps }, failed }]`), how much is available (`available`), the errors (`errors: [{ stage: "config" | "definitions", reason }]`) and which other workspaces were not refreshed (`notRefreshed`). When the catalog was re-read, the live sessions' model choices are refreshed too.
 - **Automatically**: the setting `autoRefreshTools` has three tiers:
 
 | Tier | When a rescan happens |

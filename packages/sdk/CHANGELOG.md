@@ -2,7 +2,7 @@
 
 ### Breaking
 
-- **All twelve domains are plugins, in two tiers.** `modules/` is gone: every domain's implementation now lives in
+- **All eleven domains are plugins, in two tiers.** `modules/` is gone: every domain's implementation now lives in
   `plugins/<domain>/` with its plugin class in `index.ts` — `AssetPlugin` (`asset`), `ConfigPlugin` (`config`),
   `DefinitionsPlugin` (`definitions`), `SearchPlugin` (`search`), `CredentialsPlugin` (`credentials`), `FormPlugin`
   (`form`), `ModelsPlugin` (`models`), `NoticePlugin` (`notice`), `SessionPlugin` (`session`), `SettingsPlugin`
@@ -59,8 +59,8 @@
   `releaseAssets` check `hasService("forms")` / `hasService("assets")` before calling `forget`.
 - **`search` and `credentials` are plugins.** `SearchPlugin` (id `search`) and `CredentialsPlugin` (id `credentials`) are
   exported from the root entry; `Search` and `Credentials` moved to `plugins/search/Search.ts` and
-  `plugins/credentials/Credentials.ts` (`modules/search/{text,records}.ts` and `modules/credential/{local,records}.ts`
-  stay where they are, so the FTS stores and `ensureLocalToken` are unchanged). `App.search` and `App.credentials` are
+  `plugins/credentials/Credentials.ts` (`plugins/search/{text,records}.ts` and
+  `plugins/credentials/{local,records}.ts` came along, so the FTS stores and `ensureLocalToken` are unchanged). `App.search` and `App.credentials` are
   plain optional fields assigned in `install` (cleared by `install`'s undo); the `search.messages` /
   `search.sessions` routes are pushed by `SearchPlugin` instead of being part of `builtinRoutes` (`hostApiRouter` and
   the `HostRouter` type still carry them). `TrpcPlugin` declares `requires: ["credentials"]`: the token gate in `t.ts`
@@ -109,7 +109,7 @@
   `handoff-cancelled`, `database-archived`, `config-recovered`, `definition-reloaded`.
 - **Every route answers with a named field.** Reading many gives `{ <resource plural>: [...] }` and reading one or
   changing a resource gives `{ <singular>: row }`; there are no bare arrays and no bare rows or views left. Changed
-  shapes: `asset.list` → `{ assets }`, `config.agents.list` → `{ agents }`, `form.list` → `{ forms }`,
+  shapes: `asset.list` → `{ assets }`, `config.agents.list` → `{ definitions }`, `form.list` → `{ forms }`,
   `form.answer` → `{ form }`, `workspace.list` → `{ workspaces }`, `search.messages` → `{ messages }`,
   `search.sessions` → `{ sessions }`, `session.continue` → `{ session }`, `session.gates` → `{ session }`. Routes
   that already answered a named composite (`session.open`, `workspace.files`, `{ changed }`, `{ cleared }`,
@@ -148,7 +148,7 @@
   `upgrades`, `acp`, `trpc` and `tasks`.
 - **All SDK text goes through the translator.** User-visible text — log lines, notices, errors thrown to callers,
   setting labels, ACP client text — is now a Chinese source string passed through `t(...)` (logs written in plain
-  English, and the handful of English errors, are converted rather than kept bilingual); `modules/translator/en.ts`
+  English, and the handful of English errors, are converted rather than kept bilingual); `app/translator/en.ts`
   carries the English for every source string the SDK writes, and a plugin-local translator forced to `en` (the
   `Plugins.english()` path) is gone. Model-facing text — tool descriptions, what a tool hands back to the model,
   prompt templates, `scan-guard` verdicts, the endpoint and model descriptions in `factory/` — stays English: it is
@@ -160,9 +160,9 @@
 - **`JSONC` parse errors are translatable source strings.** `JsoncError` carries `source` (and optional `params`)
   instead of a ready-made English `message`, so the settings layer translates both the wrapper sentence and the
   reason inside it.
-- **One source per zod schema.** `settingRowSchema` now lives in `modules/settings/Settings.ts`
+- **One source per zod schema.** `settingRowSchema` now lives in `plugins/settings/Settings.ts`
   (`SettingRowWithLayer = z.infer<…>`), `pluginRowSchema` / `pluginsResultSchema` in `plugin/Plugins.ts`
-  (`PluginRow` / `PluginsListing = z.infer<…>`), and `modules/models/records.ts` carries
+  (`PluginRow` / `PluginsListing = z.infer<…>`), and `plugins/models/records.ts` carries
   `endpointRowSchema` / `modelRowSchema` / `imageModelRowSchema` (`z.looseObject`, pinning `id` only) —
   `routes/settings.ts`, `routes/plugins.ts` and `routes/models.ts` import them instead of copying the shapes.
   Routes without an input use `.input(z.void())` throughout (the last `z.object({})` ones — `session.watch` — are

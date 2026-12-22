@@ -24,7 +24,7 @@
 | `inspect_file` | 只报结构不读正文：行数、字符数、最长行的列数与行号、平均列宽、行尾（LF / CRLF / 混合）；流式扫，没有大小上限 |
 | `write` | 写文件，缺的父目录会建 |
 | `edit` | 精确替换一处，或 `isReplaceAll` 时替换全部 |
-| `batch_edit` | 一次调用里做多处替换：按顺序应用，各自作用于前一条改完的内容；不匹配的那条回原因，别的照旧落地 |
+| `batch_edit` | 一次调用里做多处替换：按顺序应用，各自作用于前一条改完的内容；不匹配的那条替换回原因，别的照旧落地 |
 | `exec` | 在会话的工作目录里跑一条命令并回输出与退出码；`timeout` 必填；每次调用起一个新进程，`cd` 不带过去；Windows 上走 PowerShell |
 | `spawn` | 起一条命令立刻返回，只报 pid，不给退出码与输出；长跑的东西（服务、watcher）用它，输出自己重定向进文件 |
 | `view_image` | 把一张本地图片收成素材并发给模型看；远程 URL 与 `file://` 不支持，先下载 |
@@ -41,7 +41,7 @@
 3. `<数据根>/v2/skills`
 4. `~/.agents/skills`
 
-frontmatter 认 `name`、`description`、`license`、`compatibility`、`metadata`；`name` 不给或为空那份技能就不算数，`SKILL.md` 读不出来的目录按坏文件跳过并点名。
+frontmatter 认 `name`、`description`、`license`、`compatibility`、`metadata`；`name` 不给或为空，这个技能就不算数，`SKILL.md` 读不出来的目录按坏文件跳过并点名。
 
 技能**不进模型的能力清单**。它进的是 `load_skill` 这把工具的参数说明（每个技能一行：id 与 `description`）。模型真要用某个技能时调 `load_skill { name }`，拿回四样东西：技能正文、这个技能目录的绝对路径、目录里的文件清单、`---` 包起来的正文块。于是只被用到的技能正文才进上下文。
 
@@ -70,9 +70,9 @@ frontmatter 认 `name`、`description`、`license`、`compatibility`、`metadata
 }
 ```
 
-传输方式取 `type`、`transport`、`transportType` 里第一个认得的（`stdio` / `http` / `sse`）；都没写时有 `command` 算 `stdio`，有 `url` 算 `http`。`disabled: true` 让这条不进候选 —— 停用写在字段上，不是把条目删掉（删掉会让远处同名的又活过来）。解析不出传输方式的条目被跳过。
+传输方式取 `type`、`transport`、`transportType` 里第一个认得的（`stdio` / `http` / `sse`）；都没写时有 `command` 算 `stdio`，有 `url` 算 `http`。`disabled: true` 让这条配置不进候选 —— 停用写在字段上，不是把条目删掉（删掉会让远处同名的又活过来）。解析不出传输方式的条目被跳过。
 
-管理走 `config.mcp.list` / `config.mcp.update` / `config.mcp.delete`（入参都带 `workspaceId`），它们只写得进上面那两层可写的文件；写别的层回 `not-writable`。
+管理走 `config.mcp.list` / `config.mcp.update` / `config.mcp.delete`（入参都带 `workspaceId`），它们只写得进上面那两层可写的文件；写别的层回 `mcp-layer-not-writable`。
 
 ### 运行期
 
@@ -112,7 +112,7 @@ export default {
 
 - 文件里没有 `export` 字样就不求值，直接跳过并点名；
 - 求值有 5 秒超时；`console.log` / `info` / `debug` 改道到 stderr；`process.exit` / `abort` 被挡下来，算这一个文件加载失败，不影响别的文件；
-- 加载失败、格式不认识、工具名与已加载的撞车，都只在日志里点名，然后跳过那一个。
+- 加载失败、格式不认识、工具名与已加载的撞车，都只在日志里点名，然后跳过那个文件。
 
 ## 权限是三个维度
 
@@ -160,7 +160,7 @@ export default {
 
 改了盘上的工具、技能、MCP 文件之后：
 
-- **手动**：`workspace.reload { workspaceId }`。它重读模型目录与配置、重读助手定义（`reread: { config, definitions }`）、让每个来源 `forget` 再 `discover` 这个目录，然后把每个来源交了多少（`sources: [{ id, counts: { tools, skills, mcps }, failed }]`）、可用多少（`available`）、错误（`errors: [{ stage: "config" | "definitions", reason }]`）、没被刷到的其它工作区（`notRefreshed`）一并回给你。模型目录重读过之后，活着的会话的模型选择也一起刷（`refreshModels`）。
+- **手动**：`workspace.reload { workspaceId }`。它重读模型目录与配置、重读助手定义（`reread: { config, definitions }`）、让每个来源 `forget` 再 `discover` 这个目录，然后把每个来源交了多少（`sources: [{ id, counts: { tools, skills, mcps }, failed }]`）、可用多少（`available`）、错误（`errors: [{ stage: "config" | "definitions", reason }]`）、没被刷到的其它工作区（`notRefreshed`）一并回给你。模型目录重读之后，活着的会话的模型选择也一起刷。
 - **自动**：设置格 `autoRefreshTools` 有三个档位：
 
 | 档 | 什么时候重扫 |

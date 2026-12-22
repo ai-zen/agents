@@ -50,7 +50,7 @@ pong
 
 `runOnce()` 取一次投递，等这一批做完，关掉 agent，把消息交回来。它只长在 `lifetime: "one-shot"` 的 agent 上，而这个寿命说的是本事上的差别，不是活多久：一次性 agent 手上没有留着接后续工具结果的通道，所以它长不出这个本事。
 
-常驻 agent 是同一个对象去掉 `lifetime`：`start()` 起来等投递，`send()` 随时往队列里放一条，`stop()` 排空后结束，`idle` 事件报告一批做完了。从文件装配出一个 agent、以及常驻运行时，属于 `@ai-zen/agents-sdk`。
+常驻 agent 是同一个对象去掉 `lifetime`：`start()` 起来等投递，`send()` 随时往队列里放一条，`stop()` 排空后结束，`idle` 事件报告一批做完了。从文件装配出一个 agent、以及常驻运行时，属于 [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk)。
 
 ## 它是怎么拼出来的
 
@@ -81,9 +81,9 @@ start() → outer loop
 
 ## 事件与钩子
 
-事件是事实，拦不住：`start`、`stop`、`kill`、`abort`、`working`、`pending`、`idle`、`inbox-added`、`inbox-taken`、`inbox-cleared`、`message-added`、`message-changed`、`message-removed`、`message-finished`、`delta`、`request-ready`、`request-open`、`response-finished`、`outer-loop-start`、`outer-loop-end`、`inner-loop-start`、`inner-loop-end`、`tool-start`、`tool-end`、`unknown-tool`、`inbox-input-paused`、`inbox-input-resumed`、`inbox-output-paused`、`inbox-output-resumed`、`denied`、`failed`、`observer-failed`。每条都带 `agent`、一个只增的 `seq` 和 `at`。订阅者是旁路：抛了就被接住、报成 `observer-failed`，不打扰循环。
+`on(event, handler)` 只是观察：循环的每一步都是一个事件，每条都带 `agent`、一个只增的 `seq` 和 `at`。事件是事实，拦不住；处理函数抛了就被接住、报成 `observer-failed`，不打扰循环。
 
-钩子是循环里的位置，用 `use(plugin)` 挂。三个位置可以拒绝，并且 fail-closed：`onInnerLoopStart`、`onToolStart`、`onUnknownTool`。其余位置拒不了；钩子抛错时是放行而不是拦下。拒绝会发出 `denied`，且那一轮不跑；失败会发出 `failed`，并留下一条 `status: "error"` 的半截消息。
+`use(plugin)` 才参与决定：钩子是循环里的位置。`onInnerLoopStart`、`onToolStart`、`onUnknownTool` 三个位置可以拒绝，并且 fail-closed；其余位置拒不了，钩子抛错时是放行而不是拦下。拒绝会发出 `denied`，且那一轮不跑；失败会发出 `failed`，并留下一条 `status: "error"` 的半截消息。全部事件名与钩子名见 `dist/index.d.ts`。
 
 ## 为什么用它
 
@@ -114,25 +114,7 @@ start() → outer loop
 | `rewind(messageId)` | 把那条消息以及它之后的都丢掉，交回丢掉的那些 |
 | `inboxPending` / `inboxSize` | 不取走，只读队列 |
 
-## 导出
-
-| 导出 | 是什么 |
-|---|---|
-| `Agent` | 上面这个对象；`use()` 挂钩子、`on()` 订事件 |
-| `AgentContext` | `Agent` 的父类：`model`、`messages`、`tools`、`sentTools`、`cwd`、`sessionId`、`params`、`lifetime` 与两项中断策略都在这里，构造时给 |
-| `Model` | 适配器基类：`declaration` 与 `formatBody` / `post` / `formatStream` / `formatError` |
-| `Message` | 消息类；`Message.System()` / `Assistant()` / `User()` / `Tool()` 造一条，`id` 与 `createdAt` 由构造函数补 |
-| `Tool` | 工具的形状：`name`、`description`、`parameters`、`call(input, ctx)`，可选 `requires` 与 `requiresModelInput` |
-| `CallbackTool` | 用一个回调而不是一个类来交出一把工具 |
-| `ToolCallContext` | 工具收到的东西：`agent`、`tool_call`、`parsedArgs`、`parseError`、`resultMessage`、`signal` |
-| `applyChunk` | 一片流增量就地攒进一条消息——这件事唯一的实现 |
-| `reconcileAbortedMessages` / `reconcileAbortedToolRounds` | 每批开头那两项修复，策略由调用方给 |
-| `ZERO_USAGE` / `addUsage` | 空的用量，以及把两份用量加在一起 |
-| `AgentError` | 五个码的失败，可 `toJSON()` / `fromJSON()` |
-| `AgentNS` | 消息、工具调用、内容块、用量这些线上形状都在这个命名空间里 |
-| `CORE_VERSION` | 本包的版本号 |
-
-工具停不下循环：它交回什么，就是一条交回模型的工具消息。能停的两种办法是钩子拒绝和 `abort()`。
+其余导出面（`Model`、`Message`、`Tool`、`CallbackTool`、`ToolCallContext`、`applyChunk`、`AgentError`、`AgentNS` 命名空间、`CORE_VERSION`）的类型见 `dist/index.d.ts`；设计说明见 [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md)。
 
 ## 测试
 
@@ -141,8 +123,8 @@ cd packages/core
 npm test
 ```
 
-用例不需要网络，也不需要密钥：模型是传进来的，用例自己给一个。
+用例不需要网络，也不需要密钥：模型是传进来的，用例自己给一个。缺陷与问题提到 [issue 跟踪](https://github.com/ai-zen/agents/issues)。
 
 ## 许可
 
-MIT，见 [`LICENSE`](LICENSE)。缺陷与问题提到 [issue 跟踪](https://github.com/ai-zen/agents/issues)。
+MIT，见 [`LICENSE`](LICENSE)。

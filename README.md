@@ -47,8 +47,8 @@ To use it from an editor that supports ACP, put this command into the editor's A
 
 ## Documentation
 
-- Documentation index: [`dev-docs/LEDGER.md`](dev-docs/LEDGER.md)
-- Build and test: [`dev-docs/DEVELOPING.md`](dev-docs/DEVELOPING.md)
+- For users: [`docs/en/index.md`](docs/en/index.md) — getting started, the host, sessions, capabilities, settings, plugins, the SDK, ACP
+- For developers: [`dev-docs/LEDGER.md`](dev-docs/LEDGER.md) (documentation map), [`dev-docs/TRD.md`](dev-docs/TRD.md) (design), [`dev-docs/DEVELOPING.md`](dev-docs/DEVELOPING.md) (build and test)
 - Contributing: [`AGENTS.md`](AGENTS.md)
 
 ## License

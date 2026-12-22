@@ -19,7 +19,7 @@ import {
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
-// 预装插件（十二个域加存储与字节）由 App 默认带上：起完就有会话、工作区、设置、模型目录。
+// 预装插件（十一个域加存储与字节）由 App 默认带上：起完就有会话、工作区、设置、模型目录。
 const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new BuiltinToolsPlugin());
@@ -125,7 +125,7 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 }
 ```
 
-失败就是 tRPC 的 `TRPCClientError`：`message` 是宿主那一句，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上，细节点在 `hostDetails` 上。断线重连、挂着的调用与订阅的续跑都由 tRPC `createWSClient` 自己管，SDK 不再包一层。`./server-client` 把 `TRPCClientError`、`isTRPCClientError`、`getUntypedClient` 与类型 `TRPCClient` / `TRPCWebSocketClient` 从 SDK 自己那份 `@trpc/client` 上转了出来：认类（`instanceof`）与拆无类型客户端认的是模块实例，装出两份时要认这一份。
+失败就是 tRPC 的 `TRPCClientError`：`message` 是宿主给的那句话，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上，细节点在 `hostDetails` 上。断线重连、挂着的调用与订阅的续跑都由 tRPC `createWSClient` 自己管，SDK 不再包一层。`./server-client` 把 `TRPCClientError`、`isTRPCClientError`、`getUntypedClient` 与类型 `TRPCClient` / `TRPCWebSocketClient` 从 SDK 自己那份 `@trpc/client` 上转了出来：认类（`instanceof`）与拆无类型客户端认的是模块实例，装出两份时要认 SDK 自己这一份。
 
 每条路由的回话形状按同一套规则：读多条回 `{ <资源复数>: [...] }`（`session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`），读单条与变更一个资源回 `{ <单数>: row }`（`session.continue` / `session.gates` 的 `session`、`workspace.ensure` 的 `workspace`、`form.answer` 的 `form`），本来就有明确具名字段的复合对象照旧（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`）；没有裸数组，也没有裸的行或裸的视图。
 
@@ -135,7 +135,7 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 
 | 组 | 导出 |
 |---|---|
-| App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`）、`builtinPlugins`（`presets.ts`）、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
+| App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`）、`builtinPlugins`、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
 | 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`；类型 `Plugin` |
 | 存储实现 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs` |
 | 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Definitions`、`Models`、`Config`、`Settings`、`Assets`、`Notices`、`Forms`、`Translations`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`（除 `Translations` 留在壳里，其余都归插件） |
@@ -147,7 +147,7 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 | 升级与错误 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`、`HostError`、`internalError`、`HOST_ERROR_CODES` |
 | 阈值与常量 | `DEFAULT_HANDOFF_LINE`、`DEFAULT_GUARD_LINE`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`handoffCellsOf`、`DENY_ALL`、`dimensionSchema`、`verdictOf`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`LOAD_MCP_TOOL`、`CALL_MCP_TOOL`、`READ_MCP_RESOURCE_TOOL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL` |
 
-`HostRouter` 是 SDK 随包全部路由（`builtinRoutes`：十二域加 `hostRoutes`、`pluginsRoutes`、`oneShotRoutes`、`acpRoutes`、`handoffRoutes`、`guardRoutes`、`mcpRoutes`、`searchRoutes`、`upgradesRoutes`）的类型，`hostApiRouter` 是同一份的静态值，`createHostApiRouter()` 的默认参也是它：`createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` 推得出嵌套代理。自己再加带类型的路由就用 tRPC 自己的 `mergeRouters(hostApiRouter, 你的 router)`，拿它的类型当 `HostRouter` 用；运行期那一边把表推给 `app.routes` 就过线可调。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
+`HostRouter` 是 SDK 随包全部路由（`builtinRoutes`：十一个域加 `hostRoutes`、`pluginsRoutes`、`oneShotRoutes`、`acpRoutes`、`handoffRoutes`、`guardRoutes`、`mcpRoutes`、`searchRoutes`、`upgradesRoutes`）的类型，`hostApiRouter` 是同一份的静态值，`createHostApiRouter()` 的默认参也是它：`createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` 推得出嵌套代理。自己再加带类型的路由就用 tRPC 自己的 `mergeRouters(hostApiRouter, 你的 router)`，拿它的类型当 `HostRouter` 用；运行期那一边把表推给 `app.routes` 就过线可调。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
 
 ## 加自己的路由与插件
 
@@ -169,7 +169,7 @@ const routes = {
 
 ## 用 SDK 测自己的东西
 
-把存储与字节换成内存那对，就没有文件、没有库、没有端口：
+把存储与字节换成内存那一对插件，就没有文件、没有库、没有端口：
 
 ```ts
 const app = new App({ paths, seed, without: ["sqlite-store", "file-blobs"] });

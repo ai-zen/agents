@@ -18,7 +18,7 @@ import {
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
 
-/** 可选插件：预装的那十二域与存储（`builtinPlugins()`）由 App 默认带上，这里只列要显式 `app.use` 的。 */
+/** 可选插件：预装的那十一域与存储（`builtinPlugins()`）由 App 默认带上，这里只列要显式 `app.use` 的。 */
 const PRODUCT_PLUGINS = [
   new BuiltinToolsPlugin(),
 

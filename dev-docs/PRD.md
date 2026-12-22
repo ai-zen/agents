@@ -21,7 +21,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 
 ## 工具与能力
 
-- **内置工具十二把**：`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`、`async_exec`、`async_timeout`。`exec` 在 POSIX 走 `/bin/sh`，在 Windows 走 PowerShell；`async_exec` 与 `async_timeout` 立刻返回一个任务，完成后把结果作为一条消息投回会话。
+- **内置工具十把**：`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`；另有 `async_exec` 与 `async_timeout` 两把后台任务工具（由 `async-tasks` 插件给出）。`exec` 在 POSIX 走 `/bin/sh`，在 Windows 走 PowerShell；`async_exec` 与 `async_timeout` 立刻返回一个任务，完成后把结果作为一条消息投回会话。
 - **按需加载**：`skills`（`load_skill`）、MCP（`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / `get_mcp_task_result` / `cancel_mcp_task`）、平级会话（`create_session` / `post_message` / `read_session_status` / `wake_session`）、用户工具（项目目录里的 `.js` / `.mjs` 脚本）。
 - **权限** 按三个维度写 allow / deny：`tools` / `skills` / `mcps`。被拒的能力根本不会出现在模型看到的清单里。
 - **列出与可用性**：工具会按模型模态（视觉 / 出图）与会话形态（一次性会话摘掉需要后台回调的工具）过滤。

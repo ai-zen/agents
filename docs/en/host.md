@@ -105,9 +105,14 @@ One line of the log (`<data root>/v2/logs/app.log`, written by `TrpcPlugin` once
 
 The relay is a separate executable, `agents-relay` (package `@ai-zen/agents-relay`): a WebSocket pipe that does not parse what flows through it, joining a host's outbound connection with its clients.
 
+That package is not published to npm yet, so there is no `npx agents-relay` to install. To run it today, build it from this repository and start it from there:
+
 ```console
-$ npx agents-relay --port 8787 --key <a secret of at least 32 characters>
+$ pnpm --filter @ai-zen/agents-relay build
+$ node packages/relay/dist/cli.js --port 8787 --key <a secret of at least 32 characters>
 ```
+
+Once the package ships, `npx agents-relay` works as written.
 
 | Option | Meaning |
 |---|---|
@@ -139,7 +144,7 @@ An upgrade is something a client asks for; the host only carries it out:
 
 Both `host.shutdown` and the upgrade exit go through the same lifetime port; an app started without that port (when you embed the SDK yourself) answers `lifecycle-missing` for both.
 
-## The `run` slot of the data root
+## The `run/` directory of the data root
 
 | File | What it is |
 |---|---|

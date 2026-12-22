@@ -50,7 +50,7 @@ $ npm i -g @ai-zen/cli
 $ ai --server ws://127.0.0.1:8790
 ```
 
-不带 `--server` 时客户端先到连接屏：选「本机」就在本机确保宿主在跑，选「远程」就填地址与令牌。令牌那一列不用手填本机的 —— 本机实例起来时把凭证写进 `<数据根>/v2/run/token`（文件权限 `0600`），客户端读它。别的设备要令牌就用 `agents-host token create --note <名字>`，明文只在创建时印一次，库里只留 SHA-256。
+不带 `--server` 时客户端先到连接屏：选「本机」就在本机确保宿主在跑，选「远程」就填地址与令牌。令牌栏不用手填本机的 —— 本机实例起来时把凭证写进 `<数据根>/v2/run/token`（文件权限 `0600`），客户端读它。别的设备要令牌就用 `agents-host token create --note <名字>`，明文只在创建时印一次，库里只留 SHA-256。
 
 ## 配一个模型
 
@@ -91,7 +91,7 @@ import {
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
-// 预装插件（十二个域加 sqlite-store / file-blobs）由 App 默认带上。
+// 预装插件（十一个域加 sqlite-store / file-blobs）由 App 默认带上。
 const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new BuiltinToolsPlugin());
@@ -103,7 +103,7 @@ const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
-`app.use` 只登记，`app.start()` 才安装（预装在 `new App` 时已经登记）。`TrpcPlugin` 起 WebSocket、写 `run/host.json` 并（回环地址时）生成 `run/token`；不装它就没有对外的门。要换内存存储就 `new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))` 与 `app.use(new MemoryBlobsPlugin())`。`pathsFor` 摆出的是 `<数据根>/v2/` 那套布局。整个导出面见 [SDK](sdk.md)。
+`app.use` 只登记，`app.start()` 才安装（预装在 `new App` 时已经登记）。`TrpcPlugin` 起 WebSocket、写 `run/host.json` 并（回环地址时）生成 `run/token`；不装它就没有对外的门。要换内存存储就 `new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))` 与 `app.use(new MemoryBlobsPlugin())`。`pathsFor` 摆出的是 `<数据根>/v2/` 那套目录布局。整个导出面见 [SDK](sdk.md)。
 
 ## 从源码起
 

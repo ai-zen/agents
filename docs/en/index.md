@@ -8,7 +8,7 @@ A self-hosted agent host. It runs on your machine; sessions, workspaces, message
 |---|---|---|
 | Agent host | A background process `agents-host`: holds the database and the settings, opens one WebSocket | `packages/host` in this repo, package `@ai-zen/agents-host` |
 | SDK | The library for assembling a host: domain services, plugins, the wire | `packages/sdk` in this repo, package `@ai-zen/agents-sdk` |
-| Client | A terminal interface and a pure stdio path, connecting to the host | another repo, [`ai-zen/cli`](../cli/index.md) |
+| Client | A terminal interface and a pure stdio path, connecting to the host | another repo, [`ai-zen/cli`](https://github.com/ai-zen/cli) (package `@ai-zen/cli`) |
 
 The kernel `@ai-zen/agents-core` owns one agent's loop: the queue, requests, tool calls, the event stream. It knows no files, no storage, no permissions and no configuration, and it knows no vendor's model protocol either — protocol adapters live in the SDK's model layer. The SDK turns the kernel into a usable set of capabilities; the host assembles the SDK into one process. The relay `@ai-zen/agents-relay` (`agents-relay`) lets remote clients come back in through a machine that can dial out.
 

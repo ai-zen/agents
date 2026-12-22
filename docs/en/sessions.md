@@ -174,7 +174,7 @@ Failures and cancellations raise notices (`handoff-failed` / `handoff-cancelled`
 | Stream | Input | What you get |
 |---|---|---|
 | `session.update` | `{ sessionId }` | What is happening in one session: each frame is `{ sessionId, update }` |
-| `session.watch` | `{}` | View changes across sessions: `snapshot` first, then `changed` and `removed` |
+| `session.watch` | none (`z.void()`; a client calls `subscribe(undefined, …)`) | View changes across sessions: `snapshot` first, then `changed` and `removed` |
 
 `session.watch` opens with `{ kind: "snapshot", sessions: [...] }`, then `{ kind: "changed", session }` per change and `{ kind: "removed", sessionId }` per removal.
 

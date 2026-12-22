@@ -1,6 +1,6 @@
 # 插件
 
-`App` 本身只有壳：路径、时钟、事件总线、`rows` / `pipelines` / `sources` / `plugins` / `translator`。**装插件才是把东西挂上去** —— 所以 `App` 构造时先登记一批**预装插件**（十二个域加 `sqlite-store` / `file-blobs`，`builtinPlugins()` 那份清单），`new App({ paths })` 直接 `app.start()` 就有存储、设置、会话、工作区、模型目录与基础路由；可选那批能力（工具、MCP、交接、出口……）由你自己 `app.use`。
+`App` 本身只有壳：路径、时钟、事件总线、`rows` / `pipelines` / `sources` / `plugins` / `translator`。**装插件才是把东西挂上去** —— 所以 `App` 构造时先登记一批**预装插件**（十一个域加 `sqlite-store` / `file-blobs`，`builtinPlugins()` 那份清单），`new App({ paths })` 直接 `app.start()` 就有存储、设置、会话、工作区、模型目录与基础路由；可选那批能力（工具、MCP、交接、出口……）由你自己 `app.use`。
 
 ## 一个插件是什么
 
@@ -34,7 +34,7 @@ interface Plugin {
 
 可挂的关口（`StageName`，由各 `on…` 钩子名首字母小写而来）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-二十个服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc` 与 `tasks`）是 `App` 上的普通可选字段：名字到类型的映射写在 `ServiceMap`（`app/services.ts`），`App` 类型是 `AppCore & ServiceMap`，所以 `app.credentials` 的类型就是 `Credentials`、直接读 `app.sessions` / `app.mcp` 都带类型。插件在 `install` 里直接赋值，字段清除由 `App.install` 的快照/undo 负责；没装时运行期字段就是 `undefined`，读它不抛错。要判断某个服务在不在用 `app.hasService(name)`，`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。`app.images` 不是这二十个之一：它读出 `Images | undefined`（配置里有图片模型时才算可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 都在 `app/services.ts`，根入口一并导出。
+二十个服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc` 与 `tasks`）是 `App` 上的普通可选字段：服务名到服务类型的映射就是 `ServiceMap`，`App` 的类型是壳加上这张表，所以 `app.credentials` 的类型就是 `Credentials`、直接读 `app.sessions` / `app.mcp` 都带类型。插件在 `install` 里直接赋值，字段清除由插件安装的快照/回滚负责；没装时运行期字段就是 `undefined`，读它不抛错。要判断某个服务在不在用 `app.hasService(name)`，`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。`app.images` 不是这二十个之一：它读出 `Images | undefined`（配置里有图片模型时才算可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
 
 ## 内置插件清单
 
@@ -71,7 +71,7 @@ interface Plugin {
 | `TrpcPlugin` | `trpc` | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继（依赖 `credentials`） |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`：版本 pin 与升级退出、`host.upgrade` |
 
-`agents-host` 装配的那一份（`packages/host/src/index.ts`）：预装那 13 颗由 `App` 带上，host 只 `app.use` 可选那批——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。预装与这些的 `origin` 都是 `factory`，不能停用。
+`agents-host` 装配的插件清单：预装那 13 颗由 `App` 带上，host 只 `app.use` 可选那批——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。预装与这些的 `origin` 都是 `factory`，不能停用。
 
 ## 盘上的用户插件
 
@@ -181,7 +181,7 @@ export default {
 
 ## 插件自己的文案（i18n）
 
-SDK 的文案以**中文源串当键**，内置英文字典在 `app/translator/en.ts`。插件自己新写的句子要跟着宿主语言走，在 `install` 里登记译文：
+SDK 的文案以**中文源串当键**，包内自带一份英文字典（`en`）。插件自己新写的句子要跟着宿主语言走，在 `install` 里登记译文：
 
 ```ts
 install(app: App): void {
