@@ -10,9 +10,10 @@ and the storage pair are preinstalled, so a fresh data root already has sessions
 settings, agent definitions, models, credentials, search, assets, forms, notices and config; every
 other capability — the built-in tools, skills, MCP servers, sessions that delegate to each other,
 handoff and the guard line, the ACP bridge, the WebSocket service, upgrades — is a plugin you
-install by hand, and a plugin dropped into the data root is picked up at startup. A plugin
-declares what it needs; one that cannot install says what is missing; uninstalling it takes back
-everything it registered.
+install by hand; the data root's own plugins are discovered and loaded by one optional plugin of
+their own (`UserPluginsPlugin`, id `user-plugins`), so nothing under `<data root>/v2/plugins/` is
+scanned until you install it. A plugin declares what it needs; one that cannot install says what
+is missing; uninstalling it takes back everything it registered.
 
 Clients see one connection and one set of names. Routes are grouped by domain and named after it
 (`session.history`, `workspace.list`, `config.agents.update`, …), reads answer with the thing they

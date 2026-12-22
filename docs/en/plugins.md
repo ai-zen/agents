@@ -1,6 +1,6 @@
 # Plugins
 
-`App` on its own is a shell: paths, clock, an event bus, `rows` / `pipelines` / `sources` / `plugins` / `translator`. **Installing plugins is what puts things there** — so the `App` constructor registers a set of **preinstalled plugins** (the eleven domains plus `sqlite-store` / `file-blobs`; that is the `builtinPlugins()` list), and `new App({ paths })` followed by `app.start()` has storage, settings, sessions, workspaces, the model catalog and the base routes; the optional capabilities (tools, MCP, handoff, the doors, …) are yours to `app.use`.
+`App` on its own is a shell: paths, clock, an event bus, `rows` / `pipelines` / `sources` / `translator`. **Installing plugins is what puts things there** — so the `App` constructor registers a set of **preinstalled plugins** (the eleven domains plus `sqlite-store` / `file-blobs`; that is the `builtinPlugins()` list), and `new App({ paths })` followed by `app.start()` has storage, settings, sessions, workspaces, the model catalog and the base routes; the optional capabilities (tools, MCP, handoff, the doors, …) are yours to `app.use`.
 
 ## What a plugin is
 
@@ -34,7 +34,7 @@ Inside `install` you get the very `App` object the host uses:
 
 Stages you can hook (`StageName`, the `on…` hook names with a lowercase first letter): `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc` and `tasks`) are plain optional fields on `App`: the name-to-type map is `ServiceMap` and the `App` type is the shell plus that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing is the snapshot/rollback of a plugin install, and a field whose plugin is not installed is `undefined` at runtime (reading it does not throw). Ask `app.hasService(name)` to tell whether a service is present, and `app.serviceNames` for the service names that are present (the handshake's `modules` is that list). `app.images` is not one of the twenty: it stays `Images | undefined` (available only when the config lists image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are re-exported from the package root.
+All twenty-one services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks` and `plugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap` and the `App` type is the shell plus that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing is the snapshot/rollback of a plugin install, and a field whose plugin is not installed is `undefined` at runtime (reading it does not throw). Ask `app.hasService(name)` to tell whether a service is present, and `app.serviceNames` for the service names that are present (the handshake's `modules` is that list). `app.images` is not one of the twenty-one: it stays `Images | undefined` (available only when the config lists image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are re-exported from the package root.
 
 ## The built-in plugins
 
@@ -70,10 +70,13 @@ All twenty services (`store`, `blobs`, `assets`, `settings`, `config`, `definiti
 | `AcpPlugin` | `acp` | `app.acp`: the ACP service |
 | `TrpcPlugin` | `trpc` | `app.trpc`: WebSocket listener, `host.json`, the local token, the relay (requires `credentials`) |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`: the version pin and upgrade exit, `host.upgrade` |
+| `UserPluginsPlugin` | `user-plugins` | `app.plugins`: scans `<data root>/v2/plugins/`, reads the manifests, imports the entry modules and `app.install`s the user plugins, and owns the enabled state in `plugins.json` plus the `plugins.list` / `plugins.setEnabled` / `plugins.reload` routes |
 
-The list `agents-host` assembles: the 13 preinstalled plugins come with `App`, so host only `app.use`s the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`. Both the preinstalled ones and these have `origin: "factory"` and cannot be disabled.
+The list `agents-host` assembles: the 13 preinstalled plugins come with `App`, so host only `app.use`s the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`, and last `user-plugins` (a user plugin may `requires` the ones before it, so it goes last). Both the preinstalled ones and these have `origin: "factory"` and cannot be disabled.
 
 ## User plugins on disk
+
+All of it belongs to the optional `UserPluginsPlugin` (id `user-plugins`): install it and `<data root>/v2/plugins/` is discovered and loaded, leave it out and not one line is scanned — `app.plugins` is `undefined` and the three `plugins.*` routes are not in `app.routes`.
 
 One directory per plugin, under `<data root>/v2/plugins/<id>/`:
 
@@ -94,7 +97,7 @@ One directory per plugin, under `<data root>/v2/plugins/<id>/`:
 - `id` may be written, but then it has to match the directory name.
 - The default export of the entry is either a function (`install(app)`, sync or async) or an object with an `install` method (and an optional `uninstall`). Entries are imported as ESM with a fresh query parameter on every reload, so module-level state starts over each time.
 
-State lives in `<data root>/v2/plugins.json` (which ids are disabled). `app.start()` scans this directory after installing the factory plugins and installs them in dependency order; every plugin has a row:
+State lives in `<data root>/v2/plugins.json` (which ids are disabled). The `install` of `UserPluginsPlugin` scans this directory and installs them in dependency order; every plugin has a row:
 
 | Field | Values |
 |---|---|
@@ -103,7 +106,7 @@ State lives in `<data root>/v2/plugins.json` (which ids are disabled). `app.star
 | `state` | `installed` / `disabled` / `failed` |
 | `reason` | Why it failed or was disabled (`manifest-missing`, `entry-unloadable`, `install-threw`, `requires-missing`, `id-is-factory`, … turned into a sentence) |
 
-Management goes through three routes, all taking effect on the running app at once:
+Management goes through three routes (pushed by `UserPluginsPlugin`), all taking effect on the running app at once:
 
 | Route | What it does |
 |---|---|
@@ -111,7 +114,7 @@ Management goes through three routes, all taking effect on the running app at on
 | `plugins.setEnabled { id, enabled }` | Disabling uninstalls it and records it in `plugins.json`; enabling loads it from disk and installs it. A factory plugin answers `plugin-not-toggleable`; a user plugin with missing dependencies shows up as `requires-missing` |
 | `plugins.reload` | Uninstalls every installed user plugin, rescans the directory, re-reads the files and installs them again |
 
-After `plugins.reload` the modules are imported again, so edited files take effect without restarting the host. When one user plugin still depends on another, the one depended on cannot be uninstalled and keeps its row with `reason` explaining why.
+After `plugins.reload` the modules are imported again, so edited files take effect without restarting the host. When one user plugin still depends on another, the one depended on cannot be uninstalled and keeps its row with `reason` explaining why. `app.unuse("user-plugins")` takes the user plugins it loaded down with it.
 
 ## A minimal plugin
 
@@ -178,7 +181,7 @@ export default {
 { "entry": "index.mjs", "requires": [] }
 ```
 
-Put it in `<data root>/v2/plugins/hello/`, then `plugins.reload` (or a host restart) installs it, and `plugins.list` shows a row `{ id: "hello", origin: "user", state: "installed" }`. Entries on disk are imported as ESM without being transpiled; if you want type annotations inside, compile to `.mjs` first.
+Put it in `<data root>/v2/plugins/hello/`, then `plugins.reload` (or a host restart, provided `UserPluginsPlugin` is installed) installs it, and `plugins.list` shows a row `{ id: "hello", origin: "user", state: "installed" }`. Entries on disk are imported as ESM without being transpiled; if you want type annotations inside, compile to `.mjs` first.
 
 ## Your own plugin text (i18n)
 

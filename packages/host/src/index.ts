@@ -14,6 +14,7 @@ import {
   TrpcPlugin,
   UnknownToolHintPlugin,
   UpgradesPlugin,
+  UserPluginsPlugin,
   UserToolsPlugin,
 } from "@ai-zen/agents-sdk";
 import { runHostCli } from "./cli.js";
@@ -47,6 +48,9 @@ process.exitCode = await runHostCli(process.argv.slice(2), {
 
     app.use(new TrpcPlugin({ host, port, relay, requestShutdown }));
     app.use(new UpgradesPlugin({ requestExit }));
+
+    // 排在最后：数据根里的用户插件可能 `requires` 前面那些插件，装的时候它们必须已经就位。
+    app.use(new UserPluginsPlugin());
     return { app };
   },
 });

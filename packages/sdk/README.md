@@ -24,6 +24,7 @@ import {
   BuiltinToolsPlugin,
   SkillsPlugin,
   TrpcPlugin,
+  UserPluginsPlugin,
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
@@ -33,6 +34,8 @@ const app = new App({ paths: pathsFor("./demo-data") });
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
+// Optional: without it the data root's `<data root>/v2/plugins/` is not scanned at all.
+app.use(new UserPluginsPlugin());
 
 await app.start();
 const { token } = app.credentials.create("demo");
@@ -63,7 +66,7 @@ true
 [
   'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'search',
   'credentials', 'asset', 'form', 'models', 'notice', 'session', 'workspace',
-  'builtin-tools', 'skills', 'trpc'
+  'builtin-tools', 'skills', 'trpc', 'user-plugins'
 ]
 ```
 

@@ -5,17 +5,18 @@ import { join } from "node:path";
 import { getUntypedClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { App } from "../app/App.js";
-import { AutoRefreshPlugin } from "../plugins/auto-refresh/index.js";
-import { TrpcPlugin } from "../plugins/trpc/index.js";
-import { connectHost } from "../server-client/hostClient.js";
-import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
-import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
-import { pathsUnder, testSeed } from "../../test/bed.js";
+import { App } from "../../app/App.js";
+import { AutoRefreshPlugin } from "../auto-refresh/index.js";
+import { TrpcPlugin } from "../trpc/index.js";
+import { connectHost } from "../../server-client/hostClient.js";
+import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
+import { MemoryStore } from "../memory-store/MemoryStore.js";
+import { pathsUnder, testSeed } from "../../../test/bed.js";
 import type { PluginsListing } from "./Plugins.js";
-import { hostRoutesOf } from "../plugins/trpc/router.js";
-import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
-import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
+import { hostRoutesOf } from "../trpc/router.js";
+import { MemoryStorePlugin } from "../memory-store/index.js";
+import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
+import { UserPluginsPlugin } from "./index.js";
 
 declare global {
   var __halfwayHeard: boolean | undefined;
@@ -57,7 +58,7 @@ const PREINSTALLED_SERVICES = [
   "search",
 ];
 
-/** 测试台 `boot()` 装上的那些插件：预装（存储换成内存的）加自动刷新。 */
+/** 测试台 `boot()` 装上的那些插件：预装（存储换成内存的）加自动刷新，最后是用户插件加载。 */
 const FACTORY_IDS = [
   "settings",
   "definitions",
@@ -73,7 +74,11 @@ const FACTORY_IDS = [
   "config",
   "memory-blobs",
   "auto-refresh",
+  "user-plugins",
 ];
+
+/** `boot()` 装完之后的全部服务名（预装那批加 `plugins`）。 */
+const BOOTED_SERVICES = [...PREINSTALLED_SERVICES, "plugins"];
 
 const factoryRows = FACTORY_IDS.map((id) => ({
   id,
@@ -97,7 +102,7 @@ interface Booted {
 }
 
 async function boot(
-  options: { root?: string; language?: "zh" | "en"; trpc?: boolean } = {},
+  options: { root?: string; language?: "zh" | "en"; trpc?: boolean; userPlugins?: boolean } = {},
 ): Promise<Booted> {
   const dir = options.root ?? (await mkdtemp(join(tmpdir(), "agents-plugin-")));
   const paths = pathsUnder(dir);
@@ -120,6 +125,7 @@ async function boot(
   if (options.trpc === true) {
     app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   }
+  if (options.userPlugins !== false) app.use(new UserPluginsPlugin());
   opened.push({ app, root: dir });
   await app.start();
   return {
@@ -177,12 +183,60 @@ export default function install(app) {
 `;
 
 describe("用户插件装进一台真根", () => {
+  it("不装 `UserPluginsPlugin`：数据根里的插件一颗都不加载、`app.plugins` 是 undefined、`plugins.*` 路由不在 `app.routes` 里", async () => {
+    const first = await boot();
+    await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, SMOKE);
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root, userPlugins: false });
+
+    expect(app.installed()).not.toContain("smoke");
+    expect(fieldOf(app, "smoke")).toBeUndefined();
+    expect(app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
+    expect(app.plugins).toBeUndefined();
+    expect(app.hasService("plugins")).toBe(false);
+    expect(app.serviceNames).toEqual(PREINSTALLED_SERVICES);
+    expect(app.routes.flatMap((table) => Object.keys(table))).not.toContain("plugins.list");
+    expect(routeNamesOf(app)).not.toContain("plugins.list");
+    expect(routeNamesOf(app)).toContain("session.history");
+  }, 30_000);
+
+  it("装上它：用户插件被加载、`plugins.list` 里它在出厂名单里、`unuse` 它把用户插件一并卸掉", async () => {
+    const first = await boot();
+    await putPlugin(first.pluginsDir, "smoke", { entry: "index.mjs" }, SMOKE);
+    await first.app.stop();
+
+    const { app } = await boot({ root: first.root });
+    expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("pong");
+    expect(routeNamesOf(app)).toContain("plugins.list");
+
+    expect((await app.plugins.listing()).plugins.find((row) => row.id === "user-plugins")).toEqual({
+      id: "user-plugins",
+      origin: "factory",
+      enabled: true,
+      state: "installed",
+    });
+    await expect(app.plugins.setEnabled("user-plugins", false)).rejects.toMatchObject({
+      category: "invalid-params",
+      code: "plugin-not-toggleable",
+    });
+
+    await app.unuse("user-plugins");
+    expect(app.installed()).not.toContain("smoke");
+    expect(app.installed()).not.toContain("user-plugins");
+    expect(fieldOf(app, "smoke")).toBeUndefined();
+    expect(app.plugins).toBeUndefined();
+    expect(app.serviceNames).toEqual(PREINSTALLED_SERVICES);
+    expect(routeNamesOf(app)).not.toContain("plugins.list");
+    expect(routeNamesOf(app)).toContain("session.history");
+  }, 30_000);
+
   it("空数据根：盘上不出现 `plugins/`，一颗用户插件都没有，出厂照旧", async () => {
     const { app, pluginsDir, pluginsFile } = await boot();
 
     await expect(stat(pluginsDir)).rejects.toThrow();
     await expect(stat(pluginsFile)).rejects.toThrow();
-    expect(app.serviceNames).toEqual(PREINSTALLED_SERVICES);
+    expect(app.serviceNames).toEqual(BOOTED_SERVICES);
     expect(routeNamesOf(app)).toContain("session.history");
 
     expect(await app.plugins.listing()).toEqual({ plugins: factoryRows });
@@ -220,7 +274,7 @@ describe("用户插件装进一台真根", () => {
     opened[opened.length - 1]!.close = () => socket.close();
 
     const hello = await client.host.initialize.query();
-    expect(hello.modules).toEqual([...PREINSTALLED_SERVICES, "trpc"]);
+    expect(hello.modules).toEqual([...PREINSTALLED_SERVICES, "trpc", "plugins"]);
     expect(hello.procedures).toContain("smoke.ping");
 
     // 用户插件挂上来的路由不在静态的 hostApiRouter 里，走不带类型的那一个
@@ -250,7 +304,7 @@ describe("用户插件装进一台真根", () => {
     await live.app.stop();
 
     const off = await boot({ root: first.root });
-    expect(off.app.serviceNames).toEqual(PREINSTALLED_SERVICES);
+    expect(off.app.serviceNames).toEqual(BOOTED_SERVICES);
     expect(routeNamesOf(off.app)).not.toContain("smoke.ping");
     expect(off.app.pipelines.of("unknownTool")).toEqual([]);
     expect(off.app.settings.rows().some((row) => row.key === "smokeNote")).toBe(false);
@@ -350,7 +404,7 @@ export default function install(app) {
 
     const { app, warnings } = await boot({ root: first.root, trpc: true });
 
-    expect(app.serviceNames).toEqual([...PREINSTALLED_SERVICES, "trpc"]);
+    expect(app.serviceNames).toEqual([...PREINSTALLED_SERVICES, "trpc", "plugins"]);
     expect(app.settings.rows().some((row) => row.key === "autoRefreshTools")).toBe(true);
 
     expect("halfway" in app).toBe(false);
@@ -404,7 +458,7 @@ export default function install(app) {
 
     await writeFile(pluginsFile, "{ not json");
     const broken = await boot({ root: first.root });
-    expect(broken.app.serviceNames).toEqual(PREINSTALLED_SERVICES);
+    expect(broken.app.serviceNames).toEqual(BOOTED_SERVICES);
     const brokenListing = await broken.app.plugins.listing();
     expect(brokenListing.plugins.find((row) => row.id === "smoke")).toEqual({
       id: "smoke",

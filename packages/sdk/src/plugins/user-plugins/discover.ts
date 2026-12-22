@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { describe } from "../app/document.js";
+import { describe } from "../../app/document.js";
 import { entryPathOf, readManifest } from "./manifest.js";
 import type { InstallProblem } from "./reason.js";
 
@@ -29,7 +29,6 @@ export async function discoverPlugins(dir: string): Promise<Discovery> {
   try {
     entries = await readdir(dir, { withFileTypes: true });
   } catch (cause) {
-
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return { candidates: [], failures: [] };
     throw cause;
   }

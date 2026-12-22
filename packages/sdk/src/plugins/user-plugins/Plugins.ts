@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import type { App } from "../app/App.js";
-import { describe } from "../app/document.js";
-import { HostError } from "../app/errors.js";
+import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
+import { HostError } from "../../app/errors.js";
 import { discoverPlugins, type PluginCandidate } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
 import {
@@ -53,16 +53,25 @@ export class Plugins {
     >,
   ) {}
 
-  async start(): Promise<void> {
-    this.factory = this.app.installed();
+  /**
+   * `Plugins` 服务起在 `App.install` 写完 `installedPlugins` 之前，自己的 id 由调用方传进来，
+   * 一并记进出厂名单。
+   */
+  async start(self: string): Promise<void> {
+    this.factory = [...new Set([...this.app.installed(), self])];
     await this.scan();
   }
 
   async reload(): Promise<PluginsListing> {
-    const user = this.app.installed().filter((id) => !this.factory.includes(id));
-    await this.app.unuseAll(user);
+    await this.unload();
     await this.scan();
     return this.listing();
+  }
+
+  /** 卸掉不在出厂名单里的用户插件（逆序，依赖方先卸）。 */
+  async unload(): Promise<void> {
+    const user = this.app.installed().filter((id) => !this.factory.includes(id));
+    await this.app.unuseAll(user);
   }
 
   listing(): PluginsListing {

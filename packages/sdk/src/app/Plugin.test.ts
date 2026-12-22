@@ -198,6 +198,68 @@ describe("插件那条口", () => {
     expect(order).toEqual([3, 2, 1]);
   });
 
+  it("install 允许嵌套：内层只弹自己那层，外层在后面登记的照样按外层撤", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    const inner: Plugin = {
+      id: "inner",
+      install(app: ProbeFields) {
+        app.probe = { ping: () => "inner" };
+      },
+    };
+    const outer: Plugin = {
+      id: "outer",
+      async install(app: ProbeFields) {
+        await app.install(inner);
+        app.probeBase = { ping: () => "outer" };
+        app.pipeline("innerLoopStart", async (_input, next) => await next());
+        app.settings.register({ key: "outerKey", type: "boolean", default: false, label: "outer" });
+      },
+    };
+    bed.app.use(outer);
+    await bed.app.start();
+
+    expect(bed.app.installed()).toEqual(expect.arrayContaining(["inner", "outer"]));
+    expect((bed.app as ProbeFields).probe?.ping()).toBe("inner");
+    expect((bed.app as ProbeFields).probeBase?.ping()).toBe("outer");
+    expect(bed.app.pipelines.of("innerLoopStart")).toHaveLength(1);
+    expect(bed.app.settings.rows().some((row) => row.key === "outerKey")).toBe(true);
+
+    await bed.app.unuse("inner");
+    expect((bed.app as ProbeFields).probe).toBeUndefined();
+    expect(bed.app.pipelines.of("innerLoopStart")).toHaveLength(1);
+    expect(bed.app.settings.rows().some((row) => row.key === "outerKey")).toBe(true);
+
+    await bed.app.unuse("outer");
+    expect(bed.app.pipelines.of("innerLoopStart")).toEqual([]);
+    expect(bed.app.settings.rows().some((row) => row.key === "outerKey")).toBe(false);
+    expect(bed.app.installed()).not.toContain("outer");
+  }, 30_000);
+
+  it("外层 install 抛错：它嵌套装上的内层跟着卸掉、字段不留", async () => {
+    const bed = await testbed("agents-plugin-", { start: false });
+    opened.push({ bed });
+    const inner: Plugin = {
+      id: "inner",
+      install(app: ProbeFields) {
+        app.probe = { ping: () => "inner" };
+      },
+    };
+    const outer: Plugin = {
+      id: "outer",
+      async install(app: ProbeFields) {
+        await app.install(inner);
+        throw new Error("outer 装到一半抛了");
+      },
+    };
+    bed.app.use(outer);
+    await expect(bed.app.start()).rejects.toThrow("outer 装到一半抛了");
+
+    expect(bed.app.installed()).not.toContain("inner");
+    expect(bed.app.installed()).not.toContain("outer");
+    expect((bed.app as ProbeFields).probe).toBeUndefined();
+  }, 30_000);
+
   it("unuse：没装过就报；被依赖的拒；uninstall 先于 undo，登记物一起撤", async () => {
     const bed = await testbed("agents-plugin-", { start: false });
     opened.push({ bed });

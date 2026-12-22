@@ -1,6 +1,6 @@
 # 插件
 
-`App` 本身只有壳：路径、时钟、事件总线、`rows` / `pipelines` / `sources` / `plugins` / `translator`。**装插件才是把东西挂上去** —— 所以 `App` 构造时先登记一批**预装插件**（十一个域加 `sqlite-store` / `file-blobs`，`builtinPlugins()` 那份清单），`new App({ paths })` 直接 `app.start()` 就有存储、设置、会话、工作区、模型目录与基础路由；可选那批能力（工具、MCP、交接、出口……）由你自己 `app.use`。
+`App` 本身只有壳：路径、时钟、事件总线、`rows` / `pipelines` / `sources` / `translator`。**装插件才是把东西挂上去** —— 所以 `App` 构造时先登记一批**预装插件**（十一个域加 `sqlite-store` / `file-blobs`，`builtinPlugins()` 那份清单），`new App({ paths })` 直接 `app.start()` 就有存储、设置、会话、工作区、模型目录与基础路由；可选那批能力（工具、MCP、交接、出口……）由你自己 `app.use`。
 
 ## 一个插件是什么
 
@@ -34,7 +34,7 @@ interface Plugin {
 
 可挂的关口（`StageName`，由各 `on…` 钩子名首字母小写而来）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-二十个服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc` 与 `tasks`）是 `App` 上的普通可选字段：服务名到服务类型的映射就是 `ServiceMap`，`App` 的类型是壳加上这张表，所以 `app.credentials` 的类型就是 `Credentials`、直接读 `app.sessions` / `app.mcp` 都带类型。插件在 `install` 里直接赋值，字段清除由插件安装的快照/回滚负责；没装时运行期字段就是 `undefined`，读它不抛错。要判断某个服务在不在用 `app.hasService(name)`，`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。`app.images` 不是这二十个之一：它读出 `Images | undefined`（配置里有图片模型时才算可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
+二十一个服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks` 与 `plugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射就是 `ServiceMap`，`App` 的类型是壳加上这张表，所以 `app.credentials` 的类型就是 `Credentials`、直接读 `app.sessions` / `app.mcp` 都带类型。插件在 `install` 里直接赋值，字段清除由插件安装的快照/回滚负责；没装时运行期字段就是 `undefined`，读它不抛错。要判断某个服务在不在用 `app.hasService(name)`，`app.serviceNames` 列出此刻在的服务名（握手的 `modules` 就是它）。`app.images` 不是这二十一个之一：它读出 `Images | undefined`（配置里有图片模型时才算可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
 
 ## 内置插件清单
 
@@ -70,10 +70,13 @@ interface Plugin {
 | `AcpPlugin` | `acp` | `app.acp`：ACP 服务 |
 | `TrpcPlugin` | `trpc` | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继（依赖 `credentials`） |
 | `UpgradesPlugin` | `upgrades` | `app.upgrades`：版本 pin 与升级退出、`host.upgrade` |
+| `UserPluginsPlugin` | `user-plugins` | `app.plugins`：扫 `<数据根>/v2/plugins/`、读清单、导入入口代码、把用户插件 `app.install` 上，`plugins.json` 的启停状态与 `plugins.list` / `plugins.setEnabled` / `plugins.reload` 三张路由也归它 |
 
-`agents-host` 装配的插件清单：预装那 13 颗由 `App` 带上，host 只 `app.use` 可选那批——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`。预装与这些的 `origin` 都是 `factory`，不能停用。
+`agents-host` 装配的插件清单：预装那 13 颗由 `App` 带上，host 只 `app.use` 可选那批——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，再 `acp`、`trpc`、`upgrades`，最后 `user-plugins`（用户插件可能 `requires` 前面那些，所以它排最后）。预装与这些的 `origin` 都是 `factory`，不能停用。
 
 ## 盘上的用户插件
+
+这些都由可选插件 `UserPluginsPlugin`（id `user-plugins`）做：装上它才有对 `<数据根>/v2/plugins/` 的发现与加载，不装就一行都不扫——`app.plugins` 是 `undefined`，`plugins.*` 三张路由也不在 `app.routes` 里。
 
 一个插件一个目录，放在 `<数据根>/v2/plugins/<id>/`：
 
@@ -94,7 +97,7 @@ interface Plugin {
 - 可以写 `id`，但写了就必须与目录名一致。
 - 入口的默认导出是一个函数（`install(app)`，同步或异步都行），或者一个带 `install`（以及可选 `uninstall`）方法的对象。入口按 ESM 动态导入，每次重载带一个新的查询参数，所以模块级状态每次都从头来。
 
-状态记在 `<数据根>/v2/plugins.json`（停用了哪些 id）。`app.start()` 装完出厂插件之后扫描这个目录，按依赖顺序安装；每个插件都有一行状态：
+状态记在 `<数据根>/v2/plugins.json`（停用了哪些 id）。`UserPluginsPlugin` 的 `install` 里扫描这个目录，按依赖顺序安装；每个插件都有一行状态：
 
 | 字段 | 取值 |
 |---|---|
@@ -103,7 +106,7 @@ interface Plugin {
 | `state` | `installed` / `disabled` / `failed` |
 | `reason` | 失败或停用的原因（`manifest-missing`、`entry-unloadable`、`install-threw`、`requires-missing`、`id-is-factory` 等，翻成一句话） |
 
-管理走这三条过程，都在运行中的 App 上即时生效：
+管理走这三条过程（`UserPluginsPlugin` 推的三张路由），都在运行中的 App 上即时生效：
 
 | 过程 | 做什么 |
 |---|---|
@@ -111,7 +114,7 @@ interface Plugin {
 | `plugins.setEnabled { id, enabled }` | 停用：卸掉它并记进 `plugins.json`；启用：从盘上读出来装上。出厂插件报 `plugin-not-toggleable`，用户插件依赖没装齐时报 `requires-missing` |
 | `plugins.reload` | 把已装的用户插件全部卸掉，重扫目录、重读文件、重新安装 |
 
-`plugins.reload` 之后模块是重新导入的，改了文件不用重启宿主。某个用户插件还依赖着另一个时，被依赖的那个卸不掉，那一行会停在原状态并在 `reason` 里说清。
+`plugins.reload` 之后模块是重新导入的，改了文件不用重启宿主。某个用户插件还依赖着另一个时，被依赖的那个卸不掉，那一行会停在原状态并在 `reason` 里说清。`app.unuse("user-plugins")` 会把它加载过的用户插件一并卸掉。
 
 ## 写一个最小插件
 
@@ -177,7 +180,7 @@ export default {
 { "entry": "index.mjs", "requires": [] }
 ```
 
-放进 `<数据根>/v2/plugins/hello/` 之后，`plugins.reload`（或重启宿主）就装上；`plugins.list` 里能看到一行 `{ id: "hello", origin: "user", state: "installed" }`。盘上的入口按 ESM 直接导入，不做转译；要写带类型注解的插件，先编译成 `.mjs`。
+放进 `<数据根>/v2/plugins/hello/` 之后，`plugins.reload`（或重启宿主，前提是装了 `UserPluginsPlugin`）就装上；`plugins.list` 里能看到一行 `{ id: "hello", origin: "user", state: "installed" }`。盘上的入口按 ESM 直接导入，不做转译；要写带类型注解的插件，先编译成 `.mjs`。
 
 ## 插件自己的文案（i18n）
 

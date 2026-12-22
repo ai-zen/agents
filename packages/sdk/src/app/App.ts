@@ -10,7 +10,6 @@ import { HostError } from "./errors.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
 import type { Images } from "../plugins/asset/Images.js";
 import type { Plugin } from "./Plugin.js";
-import { Plugins } from "../plugin/Plugins.js";
 import { Rows } from "./Rows.js";
 import { RegistrationScope, type Undo } from "./scope.js";
 import type { FactoryDocuments } from "./seed.js";
@@ -142,6 +141,8 @@ export class AppCore {
 
   tasks?: ServiceMap["tasks"];
 
+  plugins?: ServiceMap["plugins"];
+
   images?: Images;
 
   readonly paths: Paths;
@@ -172,8 +173,6 @@ export class AppCore {
 
   readonly rows = new Rows((undo) => this.record(undo));
 
-  readonly plugins: Plugins;
-
   get serviceNames(): string[] {
     return SERVICE_NAMES.filter((name) => this.hasService(name));
   }
@@ -184,7 +183,7 @@ export class AppCore {
 
   private started = false;
 
-  private scope: RegistrationScope | undefined;
+  private readonly scopes: RegistrationScope[] = [];
 
   private stopping?: Promise<void>;
 
@@ -211,8 +210,6 @@ export class AppCore {
 
     this.translator = new Translations(this as unknown as App);
 
-    this.plugins = new Plugins(this);
-
     const skipped = new Set(deps.without ?? []);
     for (const plugin of builtinPlugins()) {
       if (skipped.has(plugin.id)) continue;
@@ -235,18 +232,22 @@ export class AppCore {
     if (!this.needsReady(plugin)) throw this.unmetNeedsError(plugin);
 
     const scope = new RegistrationScope();
-    this.scope = scope;
+    this.scopes.push(scope);
 
     const fields = this as unknown as Record<string, unknown>;
     const before = { ...fields };
     // 装到一半抛了：路由表也要截回去。
     const routes = this.routes.length;
+    const known = new Set(this.installedPlugins.keys());
     try {
       this.record(() => {
         this.routes.length = routes;
       });
       await plugin.install(this as unknown as App);
     } catch (cause) {
+      for (const id of [...this.installedPlugins.keys()].reverse()) {
+        if (!known.has(id)) await this.unuse(id).catch(() => undefined);
+      }
       scope.rollback();
       for (const key of Object.keys(fields)) {
         if (!(key in before)) delete fields[key];
@@ -254,7 +255,7 @@ export class AppCore {
       Object.assign(fields, before);
       throw cause;
     } finally {
-      this.scope = undefined;
+      this.scopes.pop();
     }
     const changed = [...new Set([...Object.keys(before), ...Object.keys(fields)])].filter(
       (key) => !(key in before) || !(key in fields) || before[key] !== fields[key],
@@ -339,7 +340,7 @@ export class AppCore {
   }
 
   record(undo: Undo): void {
-    this.scope?.record(undo);
+    this.scopes.at(-1)?.record(undo);
   }
 
   async start(): Promise<void> {
@@ -366,8 +367,6 @@ export class AppCore {
         }
       }
     }
-
-    await this.plugins.start();
   }
 
   /**
@@ -430,6 +429,10 @@ export class AppCore {
 
   private async closePlugins(): Promise<void> {
     for (const [id, one] of [...this.installedPlugins].reverse()) {
+      // 前一颗的 uninstall 可能已经把后面那些插件卸掉了（`UserPluginsPlugin` 会卸用户插件）；
+      // 先把自己的登记摘掉，免得自己的 uninstall 里又被别人卸一遍。
+      if (this.installedPlugins.get(id) !== one) continue;
+      this.installedPlugins.delete(id);
       try {
         await one.plugin.uninstall?.(this as unknown as App);
       } catch (cause) {

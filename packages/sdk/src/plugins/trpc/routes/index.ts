@@ -17,8 +17,8 @@ import { upgradesRoutes } from "./upgrades.js";
 import { workspaceRoutes } from "./workspace.js";
 import type { HostRoutes } from "../t.js";
 
-// 不是域路由：`hostRoutesOf(app)` 一直带着这两张。
-export const trpcRoutes = [hostRoutes, pluginsRoutes] as const satisfies readonly HostRoutes[];
+// 不是域路由：`hostRoutesOf(app)` 一直带着这一张。
+export const trpcRoutes = [hostRoutes] as const satisfies readonly HostRoutes[];
 
 // 全部随包路由表：客户端类型与 `createHostApiRouter()` 默认参用它；运行时由各插件推。
 export const builtinRoutes = [
@@ -33,6 +33,7 @@ export const builtinRoutes = [
   formRoutes,
   searchRoutes,
   ...trpcRoutes,
+  pluginsRoutes,
   acpRoutes,
   handoffRoutes,
   guardRoutes,

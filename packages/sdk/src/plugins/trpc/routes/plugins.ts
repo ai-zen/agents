@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { pluginsResultSchema } from "../../../plugin/Plugins.js";
+import { pluginsResultSchema } from "../../user-plugins/Plugins.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const pluginsRoutes = {

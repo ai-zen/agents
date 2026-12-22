@@ -33,7 +33,7 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 | `mcp.json` | 用户级 MCP 服务器配置 |
 | `agents/<id>.json` | 助手定义，文件名就是 id |
 | `skills/`、`tools/` | 用户级技能与用户工具 |
-| `plugins/`、`plugins.json` | 用户插件目录与启停状态 |
+| `plugins/`、`plugins.json` | 用户插件目录与启停状态（由可选插件 `UserPluginsPlugin` 发现与加载） |
 | `assets/` | 素材的字节，按内容摘要分文件 |
 | `memory/memory.md` | 跨会话记忆 |
 | `logs/app.log` | 后台 App 的日志 |
@@ -103,7 +103,7 @@ const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
-`app.use` 只登记，`app.start()` 才安装（预装在 `new App` 时已经登记）。`TrpcPlugin` 起 WebSocket、写 `run/host.json` 并（回环地址时）生成 `run/token`；不装它就没有对外的门。要换内存存储就 `new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))` 与 `app.use(new MemoryBlobsPlugin())`。`pathsFor` 摆出的是 `<数据根>/v2/` 那套目录布局。整个导出面见 [SDK](sdk.md)。
+`app.use` 只登记，`app.start()` 才安装（预装在 `new App` 时已经登记）。`TrpcPlugin` 起 WebSocket、写 `run/host.json` 并（回环地址时）生成 `run/token`；不装它就没有对外的门。要数据根里的用户插件也被发现和加载，再 `app.use(new UserPluginsPlugin())`（不装就一行都不扫）。要换内存存储就 `new App({ paths, without: ["sqlite-store", "file-blobs"] })`，再 `app.use(new MemoryStorePlugin(store))` 与 `app.use(new MemoryBlobsPlugin())`。`pathsFor` 摆出的是 `<数据根>/v2/` 那套目录布局。整个导出面见 [SDK](sdk.md)。
 
 ## 从源码起
 

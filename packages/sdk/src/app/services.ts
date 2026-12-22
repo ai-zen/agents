@@ -15,6 +15,7 @@ import type { Sessions } from "../plugins/session/Sessions.js";
 import type { Settings } from "../plugins/settings/Settings.js";
 import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
 import type { Upgrades } from "../plugins/upgrades/Upgrades.js";
+import type { Plugins } from "../plugins/user-plugins/Plugins.js";
 import type { Workspaces } from "../plugins/workspace/Workspaces.js";
 import type { Blobs, Store } from "../store/Store.js";
 
@@ -39,6 +40,7 @@ export interface ServiceMap {
   acp: AcpServe;
   trpc: TrpcServe;
   tasks: AsyncTasks;
+  plugins: Plugins;
 }
 
 export type ServiceName = keyof ServiceMap;
@@ -65,4 +67,5 @@ export const SERVICE_NAMES = [
   "acp",
   "trpc",
   "tasks",
+  "plugins",
 ] as const satisfies readonly ServiceName[];

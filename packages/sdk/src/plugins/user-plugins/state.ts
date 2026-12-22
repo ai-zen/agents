@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { describe } from "../app/document.js";
+import { describe } from "../../app/document.js";
 import type { StateProblem } from "./reason.js";
 
 export type PluginStateReading =
@@ -13,7 +13,6 @@ export async function readPluginState(file: string): Promise<PluginStateReading>
   try {
     text = await readFile(file, "utf-8");
   } catch (cause) {
-
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return { ok: true, disabled: [] };
     return { ok: false, problem: { key: "state-unreadable", file, why: describe(cause) } };
   }

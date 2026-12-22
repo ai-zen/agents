@@ -16,7 +16,7 @@ revokes access tokens without starting anything.
 What used to live here — sessions, the network service, the store, credentials, the question
 registry — is the SDK's application now. The host keeps what belongs to the command line and to
 the product: which plugins the product installs, starting and stopping the background application,
-the relay link and the `send` path. Everything it writes sits under `<data root>/v2/`: the
+the relay link and the `send` path. That list ends with `UserPluginsPlugin`, so plugins dropped into `<data root>/v2/plugins/` are discovered and loaded when the application starts. Everything it writes sits under `<data root>/v2/`: the
 database, settings, agent definitions, plugins, the running application's address and token in
 `run/`, and logs. The `serve` options were rebuilt around it: port (8790 by default, `0` for a
 free one, read back from `host.json`), listen address and `--public`, `--launcher` for installers

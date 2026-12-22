@@ -19,9 +19,9 @@
 `app/translator/`），其余全在 `packages/sdk/src/plugins/<域或插件>/`：十一个域全拆成了插件
 （`asset` `config` `definitions` `search` `credentials` `form` `models` `notice` `session` `settings` `workspace`），
 实现与插件同目录、`index.ts` 出 `<Xxx>Plugin`；tRPC 的路由也在插件那层（`plugins/trpc/`，按域一份路由表），
-`acp` 在 `plugins/acp/`。插件分两档：预装（`App` 默认就装，`builtinPlugins()`：上述十一颗加 `sqlite-store`
+`acp` 在 `plugins/acp/`；发现并加载数据根用户插件那颗也是插件（`plugins/user-plugins/`，`UserPluginsPlugin`）。插件分两档：预装（`App` 默认就装，`builtinPlugins()`：上述十一颗加 `sqlite-store`
 与 `file-blobs`）与可选（显式 `app.use`）；换存储用 `AppDeps.without: ["sqlite-store", "file-blobs"]`。
-不属任何域的壳还有 `server-client`、`store`、`factory`、`plugin`。`exports` 只有 `./server-client` 一个子路径，
+不属任何域的壳还有 `server-client`、`store`、`factory`。`exports` 只有 `./server-client` 一个子路径，
 指着顶层那个目录；其余全在主入口。
 
 ## 构建、测试
@@ -33,7 +33,7 @@ $ pnpm --filter @ai-zen/agents-sdk test               # 只跑 sdk
 $ pnpm --filter @ai-zen/agents-sdk exec tsc --noEmit -p tsconfig.test.json
 ```
 
-基线（本机 2 核）：`sdk` 70 文件 / 555 条 ≈ 17–22 s；`core` 1 文件 / 1 条；`relay` 2 文件 / 6 条；
+基线（本机 2 核）：`sdk` 71 文件 / 565 条 ≈ 17–22 s；`core` 1 文件 / 1 条；`relay` 2 文件 / 6 条；
 `host` 没有用例，也没有 `test` 脚本（`pnpm -r test` 跑的是 core / relay / sdk 三包）。`sdk` 的 `vitest.config.ts`
 把文件级并行限在 `maxWorkers: 2` —— **别同时跑两套 vitest**。客户端那一仓（`ai-zen/cli`）的基线是 73 文件 /
 1385 条，另 e2e 11 条。

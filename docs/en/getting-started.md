@@ -33,7 +33,7 @@ Everything this generation writes sits under `<data root>/v2/`:
 | `mcp.json` | User-level MCP server configuration |
 | `agents/<id>.json` | Agent definitions; the file name is the id |
 | `skills/`, `tools/` | User-level skills and user tools |
-| `plugins/`, `plugins.json` | User plugin directories and their enabled state |
+| `plugins/`, `plugins.json` | User plugin directories and their enabled state (discovered and loaded by the optional `UserPluginsPlugin`) |
 | `assets/` | Asset bytes, one file per content digest |
 | `memory/memory.md` | Memory shared across sessions |
 | `logs/app.log` | The background app's log |
@@ -103,7 +103,7 @@ const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
-`app.use` only registers; `app.start()` installs (the preinstalled ones are registered when `App` is constructed). `TrpcPlugin` opens the WebSocket, writes `run/host.json` and (on loopback) mints `run/token`; without it there is no door to the outside. To swap in the in-memory store, `new App({ paths, without: ["sqlite-store", "file-blobs"] })` and then `app.use(new MemoryStorePlugin(store))` with `app.use(new MemoryBlobsPlugin())`. `pathsFor` lays out the `<data root>/v2/` layout. The whole exported surface is in [SDK](sdk.md).
+`app.use` only registers; `app.start()` installs (the preinstalled ones are registered when `App` is constructed). `TrpcPlugin` opens the WebSocket, writes `run/host.json` and (on loopback) mints `run/token`; without it there is no door to the outside. To have the user plugins in the data root discovered and loaded as well, add `app.use(new UserPluginsPlugin())` (without it not one line is scanned). To swap in the in-memory store, `new App({ paths, without: ["sqlite-store", "file-blobs"] })` and then `app.use(new MemoryStorePlugin(store))` with `app.use(new MemoryBlobsPlugin())`. `pathsFor` lays out the `<data root>/v2/` layout. The whole exported surface is in [SDK](sdk.md).
 
 ## From source
 

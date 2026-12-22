@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 
-import type { App } from "../app/App.js";
-import { describe } from "../app/document.js";
+import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import type { PluginCandidate } from "./discover.js";
 import type { InstallProblem } from "./reason.js";
 

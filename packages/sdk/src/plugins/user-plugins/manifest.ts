@@ -1,10 +1,9 @@
 import { isAbsolute, resolve, sep } from "node:path";
 
-import { asRecord } from "../app/document.js";
+import { asRecord } from "../../app/document.js";
 import type { InstallProblem } from "./reason.js";
 
 export interface PluginManifest {
-
   readonly entry: string;
 
   readonly requires: readonly string[];

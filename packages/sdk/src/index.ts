@@ -128,6 +128,7 @@ export { ALLOW_NODE_MODULES, ScanGuardPlugin, scanVerdictOf } from "./plugins/sc
 export { UserToolsPlugin } from "./plugins/user-tools/index.js";
 export { SkillsPlugin } from "./plugins/skills/index.js";
 export { McpPlugin } from "./plugins/mcp/index.js";
+export { UserPluginsPlugin } from "./plugins/user-plugins/index.js";
 
 export { mcpRoutes } from "./plugins/trpc/routes/mcp.js";
 export { Mcp } from "./plugins/mcp/Mcp.js";

@@ -15,7 +15,7 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 
 `serve` checks whether the App of this data root is running and starts it detached when it is not, then exits 0. The process that actually serves is one background App per data root, held by `<data root>/v2/run/app.lock`; it writes `<data root>/v2/run/host.json` (pid, url, version, data root, start time) and logs to `<data root>/v2/logs/app.log`. `agents-host stop` shuts it down.
 
-The port defaults to 8790, so clients that go to the usual port find it; `--port 0` lets the system pick a free one — read it in the discovery file. The data root is `--ai-zen-dir`, then `AI_ZEN_DIR`, then `~/.ai-zen`. Everything this version writes sits under `<data root>/v2/`.
+The port defaults to 8790, so clients that go to the usual port find it; `--port 0` lets the system pick a free one — read it in the discovery file. The data root is `--ai-zen-dir`, then `AI_ZEN_DIR`, then `~/.ai-zen`. Everything this version writes sits under `<data root>/v2/`. The product also `app.use`s `UserPluginsPlugin` (last, after `trpc` and `upgrades`), so plugins dropped into `<data root>/v2/plugins/` are discovered and loaded on start, and `plugins.list` / `plugins.setEnabled` / `plugins.reload` are served.
 
 ## Commands
 

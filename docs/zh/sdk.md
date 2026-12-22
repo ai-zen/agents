@@ -35,12 +35,12 @@ console.log(token);
 
 ## 装配的次序
 
-`new App({ paths, … })` 只造壳（路径、时钟、id 发生器、日志、`fetch`、版本、事件总线、`rows` / `pipelines` / `sources` / `plugins` / `translator`），再把**预装插件**登记上——所以 `new App({ paths })` 直接 `app.start()` 就能用：
+`new App({ paths, … })` 只造壳（路径、时钟、id 发生器、日志、`fetch`、版本、事件总线、`rows` / `pipelines` / `sources` / `translator`），再把**预装插件**登记上——所以 `new App({ paths })` 直接 `app.start()` 就能用：
 
 | 档 | 插件 |
 |---|---|
 | 预装（`App` 默认就装，`builtinPlugins()`） | `SqliteStorePlugin`、`FileBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin` |
-| 可选（显式 `app.use`） | 能力来源：`BuiltinToolsPlugin`、`SkillsPlugin`、`UserToolsPlugin`、`McpPlugin`、`AsyncTasksPlugin`、`PeerSessionsPlugin`；行为：`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`；出口与进程：`TrpcPlugin`、`AcpPlugin`、`UpgradesPlugin` |
+| 可选（显式 `app.use`） | 能力来源：`BuiltinToolsPlugin`、`SkillsPlugin`、`UserToolsPlugin`、`McpPlugin`、`AsyncTasksPlugin`、`PeerSessionsPlugin`；行为：`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`；出口与进程：`TrpcPlugin`、`AcpPlugin`、`UpgradesPlugin`；数据根：`UserPluginsPlugin`（装上才有 `<数据根>/v2/plugins/` 的发现、加载与 `plugins.*` 路由） |
 | 换存储（不预装） | `MemoryStorePlugin`、`MemoryBlobsPlugin` |
 
 换存储就把预装的两颗拒掉，再自己 `app.use`：
@@ -60,8 +60,9 @@ app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 1. 抢 `app.lock`（一个数据根只能有一台 App）；
 2. `bootstrapDataRoot`：建目录，把默认助手定义与用户级 `mcp.json` 播下去（已有就同步或留着）；
 3. 按 `requires` 与登记顺序安装已登记的插件（预装在前，每个 `install` 里连挂带起）；插件在 `needs` 里写明 `install` 要用的服务，那些服务还没装上就先搁着，每当又装上一颗再试一遍；
-4. 两条启动通知（配置已归档 / 数据库已归档）等插件的 `notices` 就位之后再推；
-5. 扫 `<数据根>/v2/plugins/`，装上用户插件。
+4. 两条启动通知（配置已归档 / 数据库已归档）等插件的 `notices` 就位之后再推。
+
+`app.start()` 不扫描 `<数据根>/v2/plugins/`：那件事归可选插件 `UserPluginsPlugin`（id `user-plugins`），它 `install` 里扫目录、装用户插件、推 `plugins.*` 三张路由；不装它就一行都不扫，`app.plugins` 是 `undefined`。
 
 `app.stop()` 相反：关掉所有活着的会话（没装 `SessionPlugin` 就跳过），按安装的逆序调每个插件的 `uninstall`，放锁。
 
@@ -82,7 +83,7 @@ new TrpcPlugin({
 
 `install` 里起 `TrpcServe`：先（回环地址时）经 `app.credentials` 把本机令牌写进 `run/token`，再起 WebSocket 监听，把自己的地址写进 `run/host.json`，并把这条日志打进 `logs`。"先令牌后端口"这个顺序是为了写不出令牌就不占端口。`TrpcPlugin` 写了 `requires: ["credentials"]`：令牌闸与本机令牌都归 `credentials` 插件，没登记它 `start()` 就不装 `trpc`。
 
-- 路由表按每条连接重建：tRPC 自己的两张表（`hostRoutesOf(app)` 带的 `hostRoutes` / `pluginsRoutes`）加 `app.routes`（各插件在 `install` 里推的域路由），所以运行期装上来的用户插件只要往 `app.routes` 推了表，下一次连接就有。
+- 路由表按每条连接重建：tRPC 自己的那张表（`hostRoutesOf(app)` 带的 `hostRoutes`）加 `app.routes`（各插件在 `install` 里推的域路由，`pluginsRoutes` 由 `UserPluginsPlugin` 推），所以运行期装上来的用户插件只要往 `app.routes` 推了表，下一次连接就有。
 - 连上来的客户端在握手时带 `token`，每一条 `hostProcedure` 都过令牌闸：没有令牌、令牌不是本机的、或者已被撤销，都回 `unauthorized`。
 - 起完之后 `app.trpc.url` 与 `app.trpc.port` 给出实际绑定的地址与端口；`app.trpc.procedure` 就是宿主自己用的那个 `hostProcedure`。
 - 不传 `requestShutdown` 时，`host.shutdown` 与 `host.upgrade` 的退出那一步会回 `lifecycle-missing`（这种 App 的生死由召唤它的人管）。
@@ -136,7 +137,7 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 | 组 | 导出 |
 |---|---|
 | App 与装配 | `App`（类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`）、`builtinPlugins`、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`factoryDocuments`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch` |
-| 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`；类型 `Plugin` |
+| 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`、`UserPluginsPlugin`；类型 `Plugin` |
 | 存储实现 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs` |
 | 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Definitions`、`Models`、`Config`、`Settings`、`Assets`、`Notices`、`Forms`、`Translations`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`（除 `Translations` 留在壳里，其余都归插件） |
 | 行与结果 | `Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Events`、`sessionRowSchema`、`sessionViewSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`formRequestSchema`、`formAnswerSchema`、`settingRowSchema`、`endpointRowSchema`、`modelRowSchema`、`imageModelRowSchema` |
@@ -147,7 +148,7 @@ for await (const frame of client.session.update.subscribe({ sessionId })) {
 | 升级与错误 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`、`HostError`、`internalError`、`HOST_ERROR_CODES` |
 | 阈值与常量 | `DEFAULT_HANDOFF_LINE`、`DEFAULT_GUARD_LINE`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`handoffCellsOf`、`DENY_ALL`、`dimensionSchema`、`verdictOf`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`LOAD_MCP_TOOL`、`CALL_MCP_TOOL`、`READ_MCP_RESOURCE_TOOL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL` |
 
-`HostRouter` 是 SDK 随包全部路由（`builtinRoutes`：十一个域加 `hostRoutes`、`pluginsRoutes`、`oneShotRoutes`、`acpRoutes`、`handoffRoutes`、`guardRoutes`、`mcpRoutes`、`searchRoutes`、`upgradesRoutes`）的类型，`hostApiRouter` 是同一份的静态值，`createHostApiRouter()` 的默认参也是它：`createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` 推得出嵌套代理。自己再加带类型的路由就用 tRPC 自己的 `mergeRouters(hostApiRouter, 你的 router)`，拿它的类型当 `HostRouter` 用；运行期那一边把表推给 `app.routes` 就过线可调。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
+`HostRouter` 是 SDK 随包全部路由（`builtinRoutes`：十一个域加 `hostRoutes`、`pluginsRoutes`、`oneShotRoutes`、`acpRoutes`、`handoffRoutes`、`guardRoutes`、`mcpRoutes`、`searchRoutes`、`upgradesRoutes`）的类型，`hostApiRouter` 是同一份的静态值，`createHostApiRouter()` 的默认参也是它：`createTRPCClient<HostRouter>({ links: [wsLink({ client: socket })] })` 推得出嵌套代理。（`trpcRoutes` 只剩 `hostRoutes` 一张；`pluginsRoutes` 不再铜在里面，装上 `UserPluginsPlugin` 才进 `app.routes`，在 `builtinRoutes` 里照旧有。）自己再加带类型的路由就用 tRPC 自己的 `mergeRouters(hostApiRouter, 你的 router)`，拿它的类型当 `HostRouter` 用；运行期那一边把表推给 `app.routes` 就过线可调。`host.initialize` 的应答里 `procedures` 就是 `routeNames(hostRoutesOf(app))` —— 表里有什么名字，客户端就看得见什么名字。
 
 ## 加自己的路由与插件
 
