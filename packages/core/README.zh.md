@@ -1,6 +1,6 @@
 # @ai-zen/agents-core
 
-AI-Zen Agents 的内核：一个 `Agent` 从输入队列接收投递，将每次请求交给 `Model` 适配器，执行模型请求的工具，并将每一步作为事件报告。内核不涉及文件、存储、权限、配置，也不包含面向用户的文案，且不感知具体模型供应方。
+AI-Zen Agents 的内核：一个 `Agent` 从输入队列接收投递，将每次请求交给 `Model` 适配器，执行模型请求的工具，并将每一步作为事件报告。内核不涉及文件、存储、权限、配置，也不包含面向用户的文案，且不内置厂商协议适配（只提供一个包装 OpenAI 兼容客户端的 `fromOpenAI`）。
 
 [English](README.md) | 中文
 
@@ -51,6 +51,25 @@ pong
 `runOnce()` 接收一次投递，等待该批次完成，关闭 Agent 并返回消息。它仅适用于 `lifetime` 为 `"one-shot"` 的 Agent。该生命周期描述的是一种能力差异，而非持续时间：一次性 Agent 没有接收后续工具结果的通道，因此不能用作常驻会话。
 
 常驻 Agent 是省略 `lifetime` 的同一对象（默认值为 `"resident"`）：`start()` 启动并等待投递，`send()` 可随时向队列添加条目，`stop()` 排空队列后结束，`idle` 事件报告一批处理完成。从文件装配 Agent 以及常驻运行时属于 [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk)。
+
+## 用 OpenAI 客户端作为模型
+
+`fromOpenAI` 把官方 `openai` 客户端（或任何具有 `chat.completions.create` 的客户端）包成 `Model`，不需要自己实现适配器：
+
+```ts
+import OpenAI from "openai";
+import { Agent, Message, fromOpenAI } from "@ai-zen/agents-core";
+
+const model = fromOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), {
+  model: "gpt-4.1-mini",
+});
+const agent = new Agent({
+  model,
+  messages: [Message.System("Answer in one word.")],
+  lifetime: "one-shot",
+});
+console.log((await agent.runOnce("ping")).at(-1)?.content);
+```
 
 ## 循环结构
 

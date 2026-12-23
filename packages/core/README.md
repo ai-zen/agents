@@ -1,6 +1,6 @@
 # @ai-zen/agents-core
 
-The kernel of AI-Zen Agents: one `Agent` that receives deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model requests, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it is independent of the model vendor.
+The kernel of AI-Zen Agents: one `Agent` that receives deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model requests, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it carries no vendor protocol adapters beyond the small `fromOpenAI` wrapper for an OpenAI-compatible client.
 
 [English](README.md) | [中文](README.zh.md)
 
@@ -51,6 +51,25 @@ pong
 `runOnce()` takes one delivery, waits until the batch is done, closes the agent and returns the messages. It exists only on an agent whose `lifetime` is `"one-shot"`. That lifetime describes a capability difference rather than a duration: a one-shot agent has no receiver for tool results delivered later, so it cannot serve as a resident session.
 
 A resident agent is the same object with `lifetime` omitted (the default is `"resident"`): `start()` waits for deliveries, `send()` adds an entry to the queue at any time, `stop()` drains the queue and ends it, and the `idle` event reports that a batch has finished. Assembly from files and the resident runtime belong to [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk).
+
+## Using an OpenAI client as the model
+
+`fromOpenAI` wraps the official `openai` client (or any client with `chat.completions.create`) into a `Model`, so no adapter class is needed:
+
+```ts
+import OpenAI from "openai";
+import { Agent, Message, fromOpenAI } from "@ai-zen/agents-core";
+
+const model = fromOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), {
+  model: "gpt-4.1-mini",
+});
+const agent = new Agent({
+  model,
+  messages: [Message.System("Answer in one word.")],
+  lifetime: "one-shot",
+});
+console.log((await agent.runOnce("ping")).at(-1)?.content);
+```
 
 ## Loop structure
 

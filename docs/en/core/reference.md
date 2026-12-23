@@ -24,9 +24,9 @@ Every export of `packages/core/src/index.ts`:
 |---|---|
 | Version and constants | `CORE_VERSION`, `DENIABLE_HOOKS`, `REASONING_LEVELS`, `DEFAULT_ABORTED_TOOL_ROUND_REASON` |
 | Classes | `Agent`, `AgentContext`, `Message`, `Model`, `ToolCallContext`, `CallbackTool`, `AgentError` |
-| Functions | `generateMessageId`, `applyChunk`, `inboxEntryContent`, `inboxEntryMessage`, `addUsage`, `keepsAbortedAnswer`, `reconcileAbortedMessages`, `reconcileAbortedToolRounds` |
+| Functions | `generateMessageId`, `applyChunk`, `inboxEntryContent`, `inboxEntryMessage`, `addUsage`, `keepsAbortedAnswer`, `reconcileAbortedMessages`, `reconcileAbortedToolRounds`, `fromOpenAI` |
 | Namespaces and constant objects | `AgentNS` (the `Role`, `MessageStatus` and `FinishReason` enums, and the types for messages, entries, deltas and so on), `ZERO_USAGE` |
-| Types | `AgentErrorCode`, `HookResult`, `HookContext`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `DeltaSource`, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `Tool`, `ToolDeclaration`, `AbortedMessageStrategy` (`"drop" \| "keep"`), `AbortedToolRoundStrategy` (`"drop" \| "fill"`), `PickRequired<T, K>` |
+| Types | `AgentErrorCode`, `HookResult`, `HookContext`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `DeltaSource`, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `OpenAIClient`, `OpenAIChatCompletions`, `FromOpenAIOptions`, `Tool`, `ToolDeclaration`, `AbortedMessageStrategy` (`"drop" \| "keep"`), `AbortedToolRoundStrategy` (`"drop" \| "fill"`), `PickRequired<T, K>` |
 
 ## Agent options
 
@@ -157,6 +157,23 @@ The optional field is `endpointId?: string`. The implemented `run(request, init?
 Every field of `AgentNS.Delta` is optional: `content` (a string or a `MessageContentSection[]` whose sections carry `index`), `tool_calls`, `function_call`, `tool_call_id`, `name`, `role`, `status`, `finish_reason`, `reasoning`, `hidden`, `omit`, `usage`. The accumulation rules of `applyChunk(receiver, delta)`: a string `content` is appended; an array `content` is merged by `index` (`text` and `image_url.url` are appended, `detail` overwrites); `tool_calls` are merged by `index`, `id` and the function name overwrite, and `arguments` replace the accumulated value as a whole when the delta already starts with what was accumulated and are appended otherwise; `function_call.name` overwrites while `arguments` is appended; `reasoning.text` is appended and `receipts` overwrite or append by `id`; `usage` and `finish_reason` are assigned as they are.
 
 Error contract: an error thrown before the first delta is wrapped by the agent as `AgentError("request-failed", message, { cause })`, and an error thrown while the stream is read is wrapped as `stream-failed`; an instance that already is an `AgentError` is kept as it is; when the round was aborted, the abort itself is thrown and the message is recorded as `abort`.
+
+## fromOpenAI
+
+`fromOpenAI(client, options)` returns a `Model` that wraps an OpenAI-compatible client (object shape: `{ chat: { completions: { create(body, options?) } } }`).
+
+| Field | Type | Description |
+|---|---|---|
+| `client` | `OpenAIClient` | Provides `chat.completions.create(body, { signal })`, returning an async iterable of raw chunks (the stream of the official `openai` client has this shape) |
+| `options.model` | `string` | The `model` in the request body |
+| `options.id` | `string?` | Value of `Model.id`; defaults to `model` |
+| `options.declaration` | `ModelDeclaration?` | Defaults to `{ input: ["text"], tools: true }` |
+
+Request body: `model`, `messages`, `stream: true`, `stream_options: { include_usage: true }`, with `tools` sent only when non-empty; `params` map to `max_tokens` (`maxOutputTokens`), `temperature`, `stop` and `reasoning_effort` (`reasoningLevel`, not sent when it is `off`). `post` passes `init.signal` as the second argument of `create`.
+
+Message conversion: `role`, `content` (a string, or an array of `text` / `image_url` / `file` blocks), `tool_calls` (`{ id, type, function: { name, arguments } }`), `tool_call_id` and `name`; an `image` asset block raises `AgentError("asset-unsupported")`.
+
+Stream conversion: `content`, `role`, `tool_calls` (by `index`) and `reasoning_content` from `choices[0].delta`; `choices[0].finish_reason` (`stop` / `length` / `content_filter` / `function_call` / `tool_calls`, anything else raises `stream-failed`); and `usage` (all three numbers must be present).
 
 ## Tool calling contract
 

@@ -24,9 +24,9 @@ npm i @ai-zen/agents-core
 |---|---|
 | 版本与常量 | `CORE_VERSION`、`DENIABLE_HOOKS`、`REASONING_LEVELS`、`DEFAULT_ABORTED_TOOL_ROUND_REASON` |
 | 类 | `Agent`、`AgentContext`、`Message`、`Model`、`ToolCallContext`、`CallbackTool`、`AgentError` |
-| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`keepsAbortedAnswer`、`reconcileAbortedMessages`、`reconcileAbortedToolRounds` |
+| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`keepsAbortedAnswer`、`reconcileAbortedMessages`、`reconcileAbortedToolRounds`、`fromOpenAI` |
 | 命名空间与常量对象 | `AgentNS`（`Role`、`MessageStatus`、`FinishReason` 枚举，消息、条目、增量等类型）、`ZERO_USAGE` |
-| 类型 | `AgentErrorCode`、`HookResult`、`HookContext`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`DeltaSource`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`Tool`、`ToolDeclaration`、`AbortedMessageStrategy`（`"drop" \| "keep"`）、`AbortedToolRoundStrategy`（`"drop" \| "fill"`）、`PickRequired<T, K>` |
+| 类型 | `AgentErrorCode`、`HookResult`、`HookContext`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`DeltaSource`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`OpenAIClient`、`OpenAIChatCompletions`、`FromOpenAIOptions`、`Tool`、`ToolDeclaration`、`AbortedMessageStrategy`（`"drop" \| "keep"`）、`AbortedToolRoundStrategy`（`"drop" \| "fill"`）、`PickRequired<T, K>` |
 
 ## Agent 构造参数
 
@@ -155,6 +155,23 @@ npm i @ai-zen/agents-core
 `AgentNS.Delta` 字段均可选：`content`（字符串或带 `index` 的 `MessageContentSection[]`）、`tool_calls`、`function_call`、`tool_call_id`、`name`、`role`、`status`、`finish_reason`、`reasoning`、`hidden`、`omit`、`usage`。`applyChunk(receiver, delta)` 的累加规则：字符串 `content` 追加；数组 `content` 按 `index` 合并（`text` 与 `image_url.url` 累加，`detail` 覆盖）；`tool_calls` 按 `index` 合并，`id` 与函数名覆盖，`arguments` 在「增量以已累积内容开头」时整体替换、否则追加；`function_call.name` 覆盖、`arguments` 追加；`reasoning.text` 追加，`receipts` 按 `id` 覆盖或追加；`usage` 与 `finish_reason` 直接赋值。
 
 错误约定：首个增量之前抛出的错误由 Agent 包装为 `AgentError("request-failed", message, { cause })`，流读取过程中抛出的错误包装为 `stream-failed`；已是 `AgentError` 的实例原样保留；当轮被中止时抛出的是中止本身，消息记为 `abort`。
+
+## fromOpenAI
+
+`fromOpenAI(client, options)` 返回一个 `Model`，用于包装 OpenAI 兼容客户端（对象形状：`{ chat: { completions: { create(body, options?) } } }`）。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `client` | `OpenAIClient` | 提供 `chat.completions.create(body, { signal })`，返回原始块的异步可迭代对象（官方 `openai` 客户端的流满足此形状） |
+| `options.model` | `string` | 请求体中的 `model` |
+| `options.id` | `string?` | `Model.id` 的取值；默认等于 `model` |
+| `options.declaration` | `ModelDeclaration?` | 默认 `{ input: ["text"], tools: true }` |
+
+请求体：`model`、`messages`、`stream: true`、`stream_options: { include_usage: true }`，`tools` 仅在非空时发送；`params` 映射为 `max_tokens`（`maxOutputTokens`）、`temperature`、`stop`、`reasoning_effort`（`reasoningLevel`，值为 `off` 时不发送）。`post` 把 `init.signal` 传给 `create` 的第二个参数。
+
+消息转换：`role`、`content`（字符串，或 `text` / `image_url` / `file` 内容块数组）、`tool_calls`（`{ id, type, function: { name, arguments } }`）、`tool_call_id`、`name`；`image` 素材块抛出 `AgentError("asset-unsupported")`。
+
+流转换：`choices[0].delta` 的 `content`、`role`、`tool_calls`（按 `index`）、`reasoning_content`，`choices[0].finish_reason`（`stop` / `length` / `content_filter` / `function_call` / `tool_calls`，其它值抛出 `stream-failed`），以及 `usage`（需三项数字齐全）。
 
 ## 工具调用约定
 
