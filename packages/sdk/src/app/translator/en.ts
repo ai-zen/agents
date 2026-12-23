@@ -527,7 +527,7 @@ export const en: Record<string, string> = {
   "定义中的 id 为「{given}」，但文件名为「{id}」：文件内的 id 必须与文件名一致":
     'The id inside the definition is "{given}" while the file name is "{id}": the id in the file must match the file name',
   "宿主启动失败：{why}": "the host failed to start: {why}",
-  "宿主已退出（{how}）": "the host exited ({how})",
+  "已退出（{how}）": "exited ({how})",
   "已取消启动宿主：数据根「{dataRoot}」上的启动过程被中止，宿主未启动":
     'Host start cancelled: the launch under the data root "{dataRoot}" was aborted and no host was started',
   "已存在 id 为「{id}」的助手定义：如需修改，请使用 update":
@@ -607,8 +607,8 @@ export const en: Record<string, string> = {
     'Cannot deliver a message to session "{sessionId}": the input gate is closed and no new messages are accepted',
   "无法启动一次性会话：数据根上没有 id 为「{agentId}」的助手定义":
     'Cannot start a one-shot session: the data root has no agent definition with id "{agentId}"',
-  "无法启动宿主：当前进程不是通过脚本启动的，无法重新执行，且未提供宿主版本范围（range）":
-    "Cannot start the host: this process was not started from a script, so it cannot re-exec itself, and no host version range was given",
+  "无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）":
+    "Cannot start the host: no host entry was given and no host version range either",
   "无法启动宿主：数据根「{dataRoot}」上新拉起的宿主再次请求更换版本（退出码 {code}），但未生成「{hostFile}」；其输出见「{spawnLog}」":
     'Cannot start the host: the host launched under the data root "{dataRoot}" asked to switch versions again (exit code {code}) but never wrote "{hostFile}"; its output is in "{spawnLog}"',
   "无法启动宿主：数据根「{dataRoot}」上的宿主在写入「{hostFile}」之前{stopped}；其输出位于「{spawnLog}」":

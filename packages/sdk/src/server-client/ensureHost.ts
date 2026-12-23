@@ -183,16 +183,13 @@ function launchPlan(
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${pin.version}`, ...app], via: "npx" };
   }
 
-  const script = entry ?? process.argv[1];
-  if (script !== undefined) {
-    return { command: process.execPath, args: [script, ...app], via: "local" };
+  if (entry !== undefined) {
+    return { command: process.execPath, args: [entry, ...app], via: "local" };
   }
   if (range !== undefined && range !== "") {
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...app], via: "npx" };
   }
-  throw new Error(
-    t("无法启动宿主：当前进程不是通过脚本启动的，无法重新执行，且未提供宿主版本范围（range）"),
-  );
+  throw new Error(t("无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）"));
 }
 
 class UpgradeRequested extends Error {
@@ -240,7 +237,7 @@ async function waitForHostFile(
       return;
     }
     stop(
-      t("宿主已退出（{how}）", {
+      t("已退出（{how}）", {
         how: signal === null ? t("退出码 {code}", { code: String(code) }) : signal,
       }),
     );

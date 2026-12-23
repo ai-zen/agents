@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { readFileSync } from "node:fs";
 
 import { startRelay } from "./Relay.js";
@@ -92,7 +93,9 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
     throw new UsageError("Cannot read command line: give either --key or --key-file, not both");
   }
   if (key === undefined && keyFile === undefined) {
-    throw new UsageError("Cannot start the relay without a key: give --key <secret> or --key-file <path>");
+    throw new UsageError(
+      "Cannot start the relay without a key: give --key <secret> or --key-file <path>",
+    );
   }
   return { host, port, key, keyFile };
 }
@@ -100,7 +103,9 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
 function keyOf(options: RelayCliOptions): string {
   const key = options.key ?? readKeyFile(options.keyFile ?? "");
   if (key.trim().length < MIN_KEY_LENGTH) {
-    throw new UsageError(`Cannot use this relay key: it must be at least ${MIN_KEY_LENGTH} characters`);
+    throw new UsageError(
+      `Cannot use this relay key: it must be at least ${MIN_KEY_LENGTH} characters`,
+    );
   }
   return key.trim();
 }
@@ -135,7 +140,12 @@ export async function runRelayCli(argv: readonly string[]): Promise<number> {
   try {
     const options = parseArgs(argv);
     const key = keyOf(options);
-    const relay = await startRelay({ host: options.host, port: options.port, key, log: writeStderr });
+    const relay = await startRelay({
+      host: options.host,
+      port: options.port,
+      key,
+      log: writeStderr,
+    });
     writeStderr(`listening on ws://${options.host}:${relay.port}`);
     await waitForSignal();
     await relay.close();

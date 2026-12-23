@@ -62,17 +62,6 @@ async function waitFor(probe: () => boolean, what: string, timeoutMs: number): P
   throw new Error(`等「${what}」超时（${String(timeoutMs)}ms）`);
 }
 
-async function withArgv1<T>(value: string | undefined, run: () => Promise<T>): Promise<T> {
-  const original = process.argv[1];
-  const argv = process.argv as unknown as (string | undefined)[];
-  argv[1] = value;
-  try {
-    return await run();
-  } finally {
-    argv[1] = original;
-  }
-}
-
 describe("ensureHost：拉起的到底是哪一份", () => {
   it("给了 entry：起的是那一份，与本进程的 argv[1] 无关", async () => {
     const { dir, paths, at } = await launch({ entry: HOST_ENTRY });
@@ -108,20 +97,11 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     }
   }, 30_000);
 
-  it("没给 entry：回落 argv[1]（ACP 那一路就是这么用的）", async () => {
-    const at = await withArgv1(HOST_ENTRY, () => launch());
-    expect(at.at.spawned?.spawnargs.slice(0, 2)).toEqual([process.execPath, HOST_ENTRY]);
-    expect(at.at.info.dataRoot).toBe(at.dir);
-    expect(isProcessAlive(at.at.info.pid)).toBe(true);
-  }, 30_000);
-
   it("两样都没有：说清「没有能再跑一遍的东西」，一台也不起", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
     try {
       const paths = pathsFor(dir);
-      await expect(withArgv1(undefined, () => ensureHost(paths))).rejects.toThrow(
-        "当前进程不是通过脚本启动的，无法重新执行",
-      );
+      await expect(ensureHost(paths)).rejects.toThrow("没有给宿主入口，也没有提供宿主版本范围");
 
       expect(readHostFile(paths.hostFile)).toBeUndefined();
     } finally {
@@ -160,9 +140,7 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
       const paths = pathsFor(dir);
 
       await withFakeNpx(async ({ marker }) => {
-        await expect(
-          withArgv1(undefined, () => ensureHost(paths, { range: "^9.8.7" })),
-        ).rejects.toThrow("无法启动宿主");
+        await expect(ensureHost(paths, { range: "^9.8.7" })).rejects.toThrow("无法启动宿主");
         const lines = (await readFile(marker, "utf8")).trim().split("\n");
         expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
         expect(lines).toContain("app");
@@ -180,15 +158,13 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
       await withFakeNpx(async () => {
         const startedAt = Date.now();
         for (let attempt = 0; attempt < 5; attempt += 1) {
-          const cause = await withArgv1(undefined, () =>
-            ensureHost(paths, { range: "^9.8.7" }),
-          ).then(
+          const cause = await ensureHost(paths, { range: "^9.8.7" }).then(
             () => undefined,
             (error: unknown) => error,
           );
           expect(cause).toBeInstanceOf(Error);
           expect((cause as Error).message).toContain("无法启动宿主");
-          expect((cause as Error).message).toContain("宿主已退出（退出码 1）");
+          expect((cause as Error).message).toContain("已退出（退出码 1）");
         }
         expect(Date.now() - startedAt).toBeLessThan(5000);
       }, "instant");

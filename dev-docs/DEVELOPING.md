@@ -33,7 +33,7 @@ $ pnpm --filter @ai-zen/agents-sdk test               # 只跑 sdk
 $ pnpm --filter @ai-zen/agents-sdk exec tsc --noEmit -p tsconfig.test.json
 ```
 
-基线（本机 2 核）：`sdk` 71 文件 / 565 条 ≈ 17–22 s；`core` 1 文件 / 1 条；`relay` 2 文件 / 6 条；
+基线（本机 2 核）：`sdk` 71 文件 / 564 条 ≈ 17–22 s；`core` 1 文件 / 1 条；`relay` 2 文件 / 6 条；
 `host` 没有用例，也没有 `test` 脚本（`pnpm -r test` 跑的是 core / relay / sdk 三包）。`sdk` 的 `vitest.config.ts`
 把文件级并行限在 `maxWorkers: 2` —— **别同时跑两套 vitest**。客户端那一仓（`ai-zen/cli`）的基线是 73 文件 /
 1385 条，另 e2e 11 条。
