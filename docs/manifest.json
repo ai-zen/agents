@@ -26,7 +26,7 @@
         "path": "zh/getting-started.md"
       },
       {
-        "title": "agents-core",
+        "title": "core",
         "items": [
           {
             "title": "使用文档",
@@ -39,7 +39,7 @@
         ]
       },
       {
-        "title": "agents-sdk",
+        "title": "sdk",
         "items": [
           {
             "title": "使用文档",
@@ -209,7 +209,7 @@
         ]
       },
       {
-        "title": "agents-host",
+        "title": "host",
         "items": [
           {
             "title": "使用文档",
@@ -243,7 +243,7 @@
         ]
       },
       {
-        "title": "agents-relay",
+        "title": "relay",
         "items": [
           {
             "title": "使用文档",
@@ -266,7 +266,7 @@
         "path": "en/getting-started.md"
       },
       {
-        "title": "agents-core",
+        "title": "core",
         "items": [
           {
             "title": "Guide",
@@ -279,7 +279,7 @@
         ]
       },
       {
-        "title": "agents-sdk",
+        "title": "sdk",
         "items": [
           {
             "title": "Guide",
@@ -449,7 +449,7 @@
         ]
       },
       {
-        "title": "agents-host",
+        "title": "host",
         "items": [
           {
             "title": "Guide",
@@ -483,7 +483,7 @@
         ]
       },
       {
-        "title": "agents-relay",
+        "title": "relay",
         "items": [
           {
             "title": "Guide",
