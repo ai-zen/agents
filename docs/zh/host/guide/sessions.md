@@ -110,7 +110,7 @@ handoff.start { sessionId, mode?, kind? }  →  { sessionId }
 
 `mode` 决定文档由谁撰写：`self` 由该会话自身的 Agent 在停止当前工作后撰写，可用工具核实磁盘状态；该轮只放行写入交接文档的 `write`，其余写操作（`edit`、`batch_edit`）会被拦截并说明原因。`summary` 另行发起一次调用，把序列化后的历史交给模型，不使用当前会话的工具。不带参数执行 `/handoff` 或 `/migrate` 时，客户端会先询问用哪种模式。发起交接要求会话当前未运行且队列为空，否则返回 `handoff-busy`（`self` 还要求输出闸开启，否则返回 `handoff-output-paused`）；`handoff.status` 查看状态（返回 `{ sessionId, handingOff }`），`handoff.cancel` 退出交接状态。
 
-换手完成后：当前会话保留预设消息、一条指向文档路径的隐藏断点消息、重新读取的记忆（仅根会话）、以及一条高优先级提示（来源标签 `handoff-resume`），要求先阅读文档再继续工作；被移出的历史保存在新的存档会话中（同工作区、同模型、同 `lineage`，`nameSource` 为 `handoff`，不再接收新消息）。交接文档写入 `<工作目录>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`，小于 400 字节视为未生成。
+换手完成后：当前会话保留预设消息、一条指向文档路径的隐藏断点消息、重新读取的记忆（仅根会话）、以及一条高优先级提示（来源标签 `handoff-resume`），要求先阅读文档再继续工作；被移出的历史保存在新的存档会话中（同工作区、同模型、同 `lineage`，`nameSource` 为 `handoff`，不再接收新消息）。换手时冻结的工具清单也刷新为当前装配的一份（原先的「工具变更」消息已随旧历史归档）。交接文档写入 `<工作目录>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`，小于 400 字节视为未生成。
 
 ## 平级会话
 

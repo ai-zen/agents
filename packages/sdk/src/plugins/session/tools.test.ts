@@ -17,6 +17,7 @@ import { SqliteStorePlugin } from "../sqlite-store/index.js";
 import type { MessageRow, Store } from "../../store/Store.js";
 import type { Source } from "../workspace/Sources.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
+import { commitSwap } from "../handoff/Swap.js";
 import { TOOLS_CHANGED_SOURCE_LABEL, toolsRecordOf } from "./tools.js";
 
 const REPLY = "假答复";
@@ -471,5 +472,37 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
         .map((one) => one.startsWith("Tools changed")),
     ).toEqual([true, false]);
     expect(notesIn(restarted, id)).toHaveLength(1);
+  }, 30_000);
+});
+
+describe("交接换手（swap）：冻结的工具清单跟着换成当前这一份", () => {
+  it("交接后 sent 与 sentTools 都是当前工具，下一轮请求带新描述且没有工具变更消息", async () => {
+    library = [tool("alpha"), tool("beta")];
+    const { app, paths, workspaceId, open } = await bench();
+    const { id, live } = await open();
+    await ask(live, "第一句");
+
+    library = [tool("alpha", "alpha 现在要路径"), tool("beta"), tool("gamma")];
+    await app.workspaces.reload(workspaceId);
+    expect(live.agent.sentTools.map((one) => one.name)).toEqual(["alpha", "beta"]);
+    expect(notesIn(app, id)).toHaveLength(1);
+
+    commitSwap(app, { session: live, handoffPath: join(paths.dataRoot, "handoff.md") });
+    const current = toolsRecordOf(library);
+    expect(app.store.sessionTools.get(id)).toEqual({ sent: current, told: current });
+    expect(live.agent.sentTools).toEqual(current);
+
+    fixture.seen = [];
+    await ask(live, "接着干");
+    expect(fixture.seen).toHaveLength(1);
+    expect(JSON.parse(fixture.seen[0]?.tools ?? "[]")).toEqual(
+      current.map((one) => ({
+        type: "function",
+        function: { name: one.name, description: one.description, parameters: one.parameters },
+      })),
+    );
+    const messages = fixture.seen[0]?.messages ?? [];
+    expect(messages.map((one) => one.label)).not.toContain(TOOLS_CHANGED_SOURCE_LABEL);
+    expect(notesIn(app, id)).toEqual([]);
   }, 30_000);
 });

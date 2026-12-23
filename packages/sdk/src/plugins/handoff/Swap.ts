@@ -7,6 +7,7 @@ import type { Session } from "../session/Session.js";
 import type { SessionRow } from "../session/records.js";
 import { memoryMessage } from "../session/memory.js";
 import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../session/prompt.js";
+import { toolsRecordOf } from "../session/tools.js";
 import { HostError } from "../../app/errors.js";
 import { extWithHandoff } from "./cells.js";
 
@@ -83,16 +84,18 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     );
   }
 
-  const before = app.store.sessionMessages.listBySession(sessionId);
+  const archiveId = input.archiveId ?? app.ids.next();
 
+  const before = app.store.sessionMessages.listBySession(sessionId);
   const head = before.filter((message) => isPromptRow(message));
   const kept = head.map((message) => message.id);
   const swappedAt = input.swappedAt ?? app.clock.now();
 
-  const archived = buildArchiveRow(row, swappedAt, input.archiveId ?? app.ids.next());
+  const archived = buildArchiveRow(row, swappedAt, archiveId);
   const breakpoint = breakpointMessage(input.handoffPath);
 
   const memory = row.lineage === null ? [memoryMessage(app.paths.memoryFile, app.log)] : [];
+  const tools = toolsRecordOf(session.agent.tools);
 
   const moved = app.store.batch(() => {
     app.sessions.register(archived);
@@ -104,12 +107,15 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
     app.store.sessionMessages.upsert(sessionId, breakpoint);
     for (const message of memory) app.store.sessionMessages.upsert(sessionId, message);
+    // 换手后是全新的上下文，冻结的首启工具清单必须跟着换：不然交接前的「工具变更」消息已被归档，模型只剩旧表
+    app.store.sessionTools.put(sessionId, { sent: tools, told: tools.map((one) => ({ ...one })) });
     return moved;
   });
 
   const messages = session.agent.messages;
   const from = Math.min(promptHeadCountOf(messages), messages.length);
   messages.splice(from, messages.length - from, breakpoint, ...memory);
+  session.agent.sentTools.splice(0, session.agent.sentTools.length, ...tools);
 
   try {
     app.sessions.touch(sessionId);
