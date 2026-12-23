@@ -12,7 +12,7 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 | Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update`, `session.watch` (`sessionRoutes`), plus `runtime.agent.runOnce` (`oneShotRoutes`) |
 | Tables | `sessions`, `session_tools`, `session_messages` (with the FTS5 index `session_messages_fts`), `session_inbox` |
 | Events | `session.created`, `session.changed`, `session.removed`, `message.created`, `message.changed`, `message.delta`, `message.finished`, `message.removed`, `inbox.changed`, `agent.paused`, `agent.failed`, `request.blocked` |
-| Settings | Registers no field; reads `defaultAgent`, `defaultModel`, `namingModel`, `autoTitle`, `abortedMessageStrategy`, `abortedToolRoundStrategy` |
+| Settings | Registers no field; reads `defaultAgent`, `defaultModel`, `namingModel`, `autoTitle`, `abortedStrategy` |
 
 `install` creates the `Sessions` instance, puts it on `app.sessions` and adds its route tables to `app.routes`. `runtime.agent.runOnce` belongs to this plugin because a one-shot run shares model resolution, source discovery and assembly with sessions.
 

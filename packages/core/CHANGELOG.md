@@ -15,7 +15,11 @@ The kernel no longer carries a provider's client: a model is a small contract an
 satisfy, a request is provider-neutral (output cap, reasoning level, temperature, stop), reasoning
 is structured, an answer records which model wrote it, and the state is only working, pending or
 idle. One error type with five codes covers every failure. The built-in sub-agent tool is gone:
-delegating to another session is the host's job now.
+delegating to another session is the host's job now. An interruption is data, not a rollback: one
+`abortedStrategy` decides whether the round the user interrupted is kept in the next request — the
+answer keeps what the model had already said, and a tool call left without a result gets one
+carrying `abortedReason` (by default `用户中断了会话`) — or dropped whole; a half-typed tool call that
+could never be sent is taken out instead of being sent.
 
 ## [4.5.5] - 2026-11-09
 

@@ -22,11 +22,11 @@ npm i @ai-zen/agents-core
 
 | 类别 | 导出 |
 |---|---|
-| 版本与常量 | `CORE_VERSION`、`DENIABLE_HOOKS`、`REASONING_LEVELS`、`DEFAULT_ABORTED_TOOL_ROUND_REASON` |
+| 版本与常量 | `CORE_VERSION`、`DENIABLE_HOOKS`、`REASONING_LEVELS`、`DEFAULT_ABORTED_REASON` |
 | 类 | `Agent`、`AgentContext`、`Message`、`Model`、`ToolCallContext`、`CallbackTool`、`AgentError` |
-| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`keepsAbortedAnswer`、`reconcileAbortedMessages`、`reconcileAbortedToolRounds`、`fromOpenAI` |
+| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`keepsAbortedAnswer`、`reconcileAborted`、`fromOpenAI` |
 | 命名空间与常量对象 | `AgentNS`（`Role`、`MessageStatus`、`FinishReason` 枚举，消息、条目、增量等类型）、`ZERO_USAGE` |
-| 类型 | `AgentErrorCode`、`HookResult`、`HookContext`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`DeltaSource`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`OpenAIClient`、`OpenAIChatCompletions`、`FromOpenAIOptions`、`Tool`、`ToolDeclaration`、`AbortedMessageStrategy`（`"drop" \| "keep"`）、`AbortedToolRoundStrategy`（`"drop" \| "fill"`）、`PickRequired<T, K>` |
+| 类型 | `AgentErrorCode`、`HookResult`、`HookContext`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`DeltaSource`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`OpenAIClient`、`OpenAIChatCompletions`、`FromOpenAIOptions`、`Tool`、`ToolDeclaration`、`AbortedStrategy`（`"drop" \| "keep"`）、`PickRequired<T, K>` |
 
 ## Agent 构造参数
 
@@ -43,9 +43,8 @@ npm i @ai-zen/agents-core
 | `sentTools` | `ToolDeclaration[]` | 等于 `tools` | 请求中声明给模型的工具，可与 `tools` 分开 |
 | `lifetime` | `"resident" \| "one-shot"` | `"resident"` | 见下文生命周期差异 |
 | `newMessageId` | `() => string` | `generateMessageId` | 消息 id 生成器 |
-| `abortedMessageStrategy` | `"drop" \| "keep"` | `"drop"` | 被中断的部分回答在下一批开头的修复步骤中删除或保留 |
-| `abortedToolRoundStrategy` | `"drop" \| "fill"` | `"fill"` | 被中断的工具轮移除，或补全为已完成 |
-| `abortedToolRoundReason` | `string` | `用户中断了会话` | `fill` 时写入空工具结果的文本 |
+| `abortedStrategy` | `"drop" \| "keep"` | `"keep"` | 被中断的那一轮在下一批开头的修复步骤中整块丢掉，还是保留进请求（缺的工具结果按 `abortedReason` 补全） |
+| `abortedReason` | `string` | `用户中断了会话` | `keep` 时写入空工具结果与补出来的结果的文本 |
 
 ## 入口方法
 
@@ -198,10 +197,13 @@ interface Tool {
 
 ## 中止策略
 
-`repair()` 在每批开始时调用两个函数，二者的返回值都是被移除的消息数组（Agent 据此发出 `message-removed`）：
+`abortedStrategy` 决定被中断的那一轮怎么办：`drop` 整块丢掉，`keep`（默认）原样保留进下一轮请求。`repair()` 在每批开始时调用 `reconcileAborted(messages, strategy, reason)`，返回被移除的消息数组（Agent 据此发出 `message-removed`；修复中新添的消息发出 `message-added`）：
 
-- `reconcileAbortedToolRounds(messages, strategy, reason)`：检查 `assistant` 的 `tool_calls` / `function_call` 与其后连续的 `tool` / `function` 结果消息；当该轮被中止（`assistant` 为 `abort` 或某个结果为 `abort`）且「是否进入请求」不一致时，`drop` 移除该 `assistant` 消息与相关结果消息，`fill` 把二者置为 `omit: false`、`status: "completed"`，结果正文为空时写入 `reason`。
-- `reconcileAbortedMessages(messages, strategy)`：对 `status: "abort"`、没有工具调用、`omit !== true` 的 `assistant` 消息，`drop` 移除，`keep` 保留并把 `status` 改为 `"completed"`；`keep` 下既无正文也无 `reasoning.text` 的消息会被跳过。`keepsAbortedAnswer(message, strategy)` 可单独判断一条消息是否被保留。
+- `assistant` 为 `abort`，或它的某个结果为 `abort` 的轮次算被中断：
+  - `drop`：移除该 `assistant` 消息与它已有的结果；
+  - `keep`：`assistant` 置为 `omit: false`、`status: "completed"`；没有结果的 `tool_call`（回复还没吐完就被打断）在结果位置补一条正文为 `reason` 的消息，已有结果正文为空时也写 `reason`；不能发送的 `tool_call`（没有 `id` 或没有 `function.name`）从 `tool_calls` 里剔掉，剔完没有调用时按纯文本回答处理。
+- 没有工具调用的被中断回答：有正文或 `reasoning.text` 就保留为 `"completed"`，什么都没有则丢掉（两种策略都一样）。
+- `keepsAbortedAnswer(message, strategy)` 单独判断一条被中断的 `assistant` 消息会不会被保留（`keep` 下且有正文、`reasoning.text` 或可发送的调用）。
 
 ## AgentError
 

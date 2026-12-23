@@ -17,11 +17,11 @@ The `settings` plugin provides `app.settings`: it registers setting fields, turn
 
 ## Registering a setting
 
-- A plugin registers a field from its own `install` with `app.settings.register(entry)`; the entry carries `key`, `type` (`boolean` / `number` / `string`), `values` or `range` or `choices`, `default` and `label`.
+- A plugin registers a field from its own `install` with `app.settings.register(entry)`; the entry carries `key`, `type` (`boolean` / `number` / `string`), `values` or `range` or `choices`, `default`, and the optional short name `title` and description `label`.
 - A `key` can be registered once only; registering it again throws `setting "<key>" is registered twice: a setting can be claimed by one module only`.
 - Registrations are recorded in the install snapshot, so the fields disappear when the plugin is uninstalled or the install is rolled back; no manual cleanup is needed.
 - Unregistered fields can be neither read nor written: reading throws `setting "<key>" is not registered: an unregistered setting cannot be read`, writing throws `setting "<key>" is not registered: only registered settings can be written`.
-- `label` holds the Chinese source string; `settings.get` returns it translated into the current language, see [Plugin text](i18n.md).
+- `title` and `label` hold Chinese source strings; `settings.get` returns them translated into the current language (`title` is the short name at the start of a settings row, `label` the description below it), see [Plugin text](i18n.md).
 
 ## Reading, writing and layering
 
@@ -47,5 +47,5 @@ The plugin has no `uninstall`: `app.unuse("settings")` and `app.stop()` remove t
 - [Settings](../../host/guide/settings.md): the field list, the two files and credentials
 - [Model catalog](../../host/guide/settings.md): the endpoints and models that `choices` refers to
 - [Agent definitions](../../host/guide/settings.md): the definition files that `defaultAgent` refers to
-- [Plugin text](i18n.md): registering translations for `label` and the lookup order
+- [Plugin text](i18n.md): registering translations for `title` and `label` and the lookup order
 - [Sessions](../../host/guide/sessions.md): where the project directory comes from

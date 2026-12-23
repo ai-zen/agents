@@ -12,7 +12,7 @@
 | 路由 | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.history`、`session.open`、`session.update`、`session.watch`（`sessionRoutes`），以及 `runtime.agent.runOnce`（`oneShotRoutes`） |
 | 库表 | `sessions`、`session_tools`、`session_messages`（另建 FTS5 索引 `session_messages_fts`）、`session_inbox` |
 | 事件 | `session.created`、`session.changed`、`session.removed`、`message.created`、`message.changed`、`message.delta`、`message.finished`、`message.removed`、`inbox.changed`、`agent.paused`、`agent.failed`、`request.blocked` |
-| 设置项 | 不登记字段；读取 `defaultAgent`、`defaultModel`、`namingModel`、`autoTitle`、`abortedMessageStrategy`、`abortedToolRoundStrategy` |
+| 设置项 | 不登记字段；读取 `defaultAgent`、`defaultModel`、`namingModel`、`autoTitle`、`abortedStrategy` |
 
 `install` 创建 `Sessions` 实例、挂到 `app.sessions`，并把它提供的路由表一并加入 `app.routes`；`runtime.agent.runOnce` 之所以归本插件，是因为一次性调用与会话装配共用同一套模型解析、来源发现与装配流程。
 

@@ -9,8 +9,7 @@ import { PickRequired } from "./Common.js";
 import { ToolCallContext } from "./ToolCallContext.js";
 import { Message } from "./Message.js";
 import { inboxEntryMessage } from "./Inbox.js";
-import { reconcileAbortedToolRounds } from "./AbortedToolRounds.js";
-import { reconcileAbortedMessages } from "./AbortedMessages.js";
+import { reconcileAborted } from "./Aborted.js";
 import { applyChunk } from "./applyChunk.js";
 
 export type HookResult = string | void | Promise<string | void>;
@@ -712,15 +711,12 @@ export class Agent extends AgentContext {
   private repair(): void {
     const before = new Map(this.messages.map((m) => [m, markOf(m)]));
 
-    const removed = [
-      ...reconcileAbortedToolRounds(
-        this.messages,
-        this.abortedToolRoundStrategy,
-        this.abortedToolRoundReason,
-      ),
-      ...reconcileAbortedMessages(this.messages, this.abortedMessageStrategy),
-    ];
+    const removed = reconcileAborted(this.messages, this.abortedStrategy, this.abortedReason);
     for (const message of removed) this.emit("message-removed", { agent: this, message });
+
+    for (const message of this.messages) {
+      if (!before.has(message)) this.emit("message-added", { agent: this, message });
+    }
 
     for (const message of this.messages) {
       if (before.get(message) !== undefined && before.get(message) !== markOf(message)) {

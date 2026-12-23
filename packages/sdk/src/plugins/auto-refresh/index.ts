@@ -18,6 +18,7 @@ export const autoRefreshSetting: SettingEntry<AutoRefreshTier> = {
   type: "string",
   values: AUTO_REFRESH_TIERS,
   default: FACTORY_TIER,
+  title: "工具刷新时机",
   label: "在目录中新增工具、技能或 MCP 服务器后，模型何时可见",
 };
 

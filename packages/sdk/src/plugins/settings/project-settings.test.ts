@@ -272,7 +272,7 @@ describe("真读口按项目那一份生效", () => {
     const b = await addProject(bed.app, bed, "b");
     await writeProject(
       a.cwd,
-      '{\n  "abortedMessageStrategy": "drop",\n  "maxToolOutput": 100\n}\n',
+      '{\n  "abortedStrategy": "drop",\n  "maxToolOutput": 100\n}\n',
     );
 
     const wakeIn = async (
@@ -285,8 +285,8 @@ describe("真读口按项目那一份生效", () => {
 
     const sessionA = await wakeIn(a);
     const sessionB = await wakeIn(b);
-    expect(sessionA.agent.abortedMessageStrategy).toBe("drop");
-    expect(sessionB.agent.abortedMessageStrategy).toBe("keep");
+    expect(sessionA.agent.abortedStrategy).toBe("drop");
+    expect(sessionB.agent.abortedStrategy).toBe("keep");
 
     const command = `${JSON.stringify(process.execPath)} -e "console.log('x'.repeat(300))"`;
     const run = async (

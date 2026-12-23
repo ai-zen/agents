@@ -187,7 +187,7 @@ The table lists the preinstalled plugins with `origin` `factory` and the optiona
 | [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`, the `session.*` routes and `runtime.agent.runOnce` |
 | [`workspace`](./plugins/workspace.md) | `WorkspacePlugin` | `app.workspaces`, the `workspace.*` routes |
 | [`builtin-tools`](./plugins/builtin-tools.md) | `BuiltinToolsPlugin` | The source of the built-in tools |
-| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`, `async_exec` / `async_timeout` |
+| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`, `async_exec` / `async_timeout` / `async_cancel` |
 | [`user-tools`](./plugins/user-tools.md) | `UserToolsPlugin` | User tools on disk |
 | [`skills`](./plugins/skills.md) | `SkillsPlugin` | Skills and `load_skill` |
 | [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`, the `config.mcp.*` routes and `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |

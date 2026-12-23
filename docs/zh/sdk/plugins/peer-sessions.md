@@ -35,7 +35,7 @@
 - 回答自动回投：会话的创建者（其 `lineage` 指向的会话）是它的「主人」。子会话每次产生新的 assistant 回答（在 agent 进入 `idle` 时取最近一条 assistant 文本）时，宿主把该回答作为一条来自子会话的消息投给主人；同一条回答只投一次。`post_message` 在消息被对方收下后即返回，`create_session` 也不等待子会话的回答。
 - 层级不限：子会话同样可以获得这四条工具，也可以再创建子会话；回答只回到直接创建它的那一层。
 - 子会话的 `lineage` 不为 `null`，因此创建子会话时不注入记忆消息（见[上下文与模型](../../host/guide/sessions.md)）。
-- 形态过滤：会话形态由 `lineage` 决定（`null` 为 `human`，其余为 `child`）。这四个工具在 `human` 与 `child` 下都可用，仅一次性调用（`one-shot`）将它们排除（同时排除 `async_exec` 与 `async_timeout`），见[能力概览与权限](../../host/guide/capabilities.md)。
+- 形态过滤：会话形态由 `lineage` 决定（`null` 为 `human`，其余为 `child`）。这四个工具在 `human` 与 `child` 下都可用，仅一次性调用（`one-shot`）将它们排除（同时排除 `async_exec`、`async_timeout` 与 `async_cancel`），见[能力概览与权限](../../host/guide/capabilities.md)。
 - 这四个工具没有所需域与模型输入要求；未安装提供 `app.sessions` 的 `session` 插件时，`requires: "sessions"` 使它们以 `missing-domain` 被剔除。
 - 工具说明与 `hint` 文案为固定英文文本，不随宿主语言变化。
 

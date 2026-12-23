@@ -133,6 +133,19 @@ export class MemoryStore implements Store {
       }
       seq.push(message.id);
     },
+    insertAfter: (sessionId, afterId, messages) => {
+      for (const message of messages) this.messageRows.set(message.id, { sessionId, message });
+
+      const seq = this.messageSeq.get(sessionId);
+      const ids = messages.map((message) => message.id);
+      if (seq === undefined) {
+        this.messageSeq.set(sessionId, ids);
+        return;
+      }
+      const at = seq.indexOf(afterId);
+      if (at < 0) seq.push(...ids);
+      else seq.splice(at + 1, 0, ...ids);
+    },
     get: (id) => this.messageRows.get(id)?.message,
     listBySession: (sessionId, options) => {
       const seq = this.messageSeq.get(sessionId);

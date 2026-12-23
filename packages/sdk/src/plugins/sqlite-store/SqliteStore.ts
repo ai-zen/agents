@@ -484,6 +484,29 @@ export class SqliteStore implements Store {
         )
         .run(id, sessionId, sessionId, JSON.stringify(message), searchTextOf(message));
     },
+    insertAfter: (sessionId, afterId, messages) => {
+      if (messages.length === 0) return;
+
+      const found = this.db
+        .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
+        .get(afterId, sessionId)?.seq;
+      const last = this.db
+        .prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM session_messages WHERE sessionId = ?")
+        .get(sessionId);
+      const at = typeof found === "number" ? found : Number(last?.seq ?? 0);
+
+      this.db
+        .prepare("UPDATE session_messages SET seq = seq + ? WHERE sessionId = ? AND seq > ?")
+        .run(messages.length, sessionId, at);
+
+      const insert = this.db.prepare(
+        `INSERT INTO session_messages (id, sessionId, seq, payload, searchText) VALUES (?, ?, ?, ?, ?)`,
+      );
+      for (const [index, message] of messages.entries()) {
+        const id = idOfPayload(message, "消息载荷", sessionId);
+        insert.run(id, sessionId, at + 1 + index, JSON.stringify(message), searchTextOf(message));
+      }
+    },
     get: (id) =>
       jsonOfRow(this.db.prepare("SELECT payload FROM session_messages WHERE id = ?").get(id)) as
         MessageRow | undefined,

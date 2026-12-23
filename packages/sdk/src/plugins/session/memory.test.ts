@@ -306,6 +306,28 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     expect(JSON.stringify(once.messages)).not.toContain(paths.memoryFile);
   }, 30_000);
 
+  it("㉚ 子会话交接换手也拿不到那一条：接手的那一代只有断点，没有记忆", async () => {
+    const { app, newSession, writeMemory } = await bench();
+    await writeMemory("只有人开的会话看得到这份记忆");
+    const parent = newSession();
+    await app.sessions.wake(parent);
+
+    const child = app.sessions.create({
+      workspaceId: app.sessions.row(parent)?.workspaceId ?? "",
+      agentId: "default",
+      lineage: parent,
+    });
+    const live = await app.sessions.wake(child.id);
+    const handoffPath = join(app.paths.generationDir, "handoff.md");
+
+    commitSwap(app, { session: live, handoffPath });
+
+    expect(live.agent.messages.map((message) => message.role)).toEqual(["system", "system"]);
+    expect(textOf(live.agent.messages[1])).toBe(handoffPath);
+    expect(JSON.stringify(live.agent.messages)).not.toContain("只有人开的会话看得到这份记忆");
+    expect(memoryRowsOf(app, child.id)).toEqual([]);
+  }, 30_000);
+
   it("⑥ 超 4096 字符：只注前 4096 个字符，正文里明说被截断", async () => {
     const { app, newSession, writeMemory } = await bench();
     const body = "0123456789".repeat(500);

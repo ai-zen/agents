@@ -28,7 +28,7 @@ Inside `install` you receive the same `App` the host itself uses:
 |---|---|
 | Assign a service field | Put your own service on `app` (for example `app.greeting = service`); to use a service another plugin provides, narrow the parameter type: `install(app: App & { greeting: Greeting })`. Services of the built-in plugins already carry their type on `App`, so using `app.handoff` only needs `requires: ["handoff"]` |
 | `app.routes.push(table)` | Add a tRPC route table; `hostProcedure` already carries the token check and the uniform error shape, and `hostStream(schema)` declares the frame shape of a subscription |
-| `app.settings.register(entry)` | Declare a setting (`key`, `type`, `values` / `range` / `choices`, `default`, `label`) |
+| `app.settings.register(entry)` | Declare a setting (`key`, `type`, `values` / `range` / `choices`, `default`, optional `title`, `label`) |
 | `app.sources.register(source)` | Add a source that offers candidates (tools / skills / MCP) for a directory |
 | `app.pipeline(stage, middleware)` | Hook a stage of the agent loop; returning a string from `middleware` blocks that step and uses the string as the reason |
 | `app.on(event, handler)` | Subscribe to an event |
@@ -58,7 +58,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `
 | `SessionPlugin` | [`session`](session.md) | `app.sessions`: session records and running sessions, with `session.*` and `runtime.agent.runOnce` |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`: working directories, sources and assembly, with the `workspace.*` routes |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | The source of the built-in tools |
-| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_timeout` and result delivery |
+| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_timeout`, `async_cancel` and result delivery |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | `.js` / `.mjs` user tools on disk |
 | `SkillsPlugin` | [`skills`](skills.md) | Skills and `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP configuration, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` and the two task tools, with the `config.mcp.*` routes |

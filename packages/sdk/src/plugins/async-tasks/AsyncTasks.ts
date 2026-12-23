@@ -81,8 +81,13 @@ export class AsyncTasks {
     return taskId;
   }
 
-  timer(input: { readonly sessionId: string; readonly agent: Agent; readonly ms: number }): string {
-    const { sessionId, agent, ms } = input;
+  timer(input: {
+    readonly sessionId: string;
+    readonly agent: Agent;
+    readonly ms: number;
+    readonly label?: string;
+  }): string {
+    const { sessionId, agent, ms, label } = input;
     const taskId = this.nextId(ASYNC_TIMEOUT_TOOL);
     let remaining = ms;
     let timer: NodeJS.Timeout;
@@ -102,6 +107,7 @@ export class AsyncTasks {
           task: ASYNC_TIMEOUT_TOOL,
           taskId,
           ms,
+          ...(label === undefined ? {} : { label }),
           message: this.app.translator.t("时间到了：定时器「{taskId}」设定的 {ms}ms 已到期", {
             taskId,
             ms,
@@ -116,9 +122,10 @@ export class AsyncTasks {
     return taskId;
   }
 
-  cancel(taskId: string): boolean {
+  cancel(taskId: string, sessionId?: string): boolean {
     const task = this.inflight.get(taskId);
     if (task === undefined) return false;
+    if (sessionId !== undefined && task.sessionId !== sessionId) return false;
     this.inflight.delete(taskId);
     task.cancel();
     return true;

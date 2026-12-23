@@ -1,7 +1,7 @@
 import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import type { DomainName } from "../workspace/Sources.js";
-import { numberArg, objectArg } from "../builtin-tools/args.js";
+import { numberArg, objectArg, stringArg } from "../builtin-tools/args.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_TIMEOUT_TOOL } from "./names.js";
 
@@ -9,9 +9,9 @@ export class AsyncTimeoutTool implements Tool {
   readonly name = ASYNC_TIMEOUT_TOOL;
   readonly description =
     "Set a timer and return immediately: the message arrives later as a push into this session, " +
-    "carrying the timer's id. Nothing checks a timer, so do not wait and do not poll. Use it when " +
-    "the wait itself is the point: give another process a head start, or return to a value later. " +
-    "No upper limit on ms.";
+    "carrying the timer's id and its label. Nothing checks a timer, so do not wait and do not poll. " +
+    "Use it when the wait itself is the point: give another process a head start, or return to a " +
+    "value later. No upper limit on ms. Cancel a timer with async_cancel.";
   readonly parameters = {
     type: "object",
     properties: {
@@ -20,8 +20,13 @@ export class AsyncTimeoutTool implements Tool {
         description:
           "Milliseconds to wait before the message is delivered (a positive number, no upper limit).",
       },
+      label: {
+        type: ["string", "null"],
+        description:
+          "Optional label: comes back in the message when the timer fires (null means none).",
+      },
     },
-    required: ["ms"],
+    required: ["ms", "label"],
     additionalProperties: false,
   };
 
@@ -37,6 +42,12 @@ export class AsyncTimeoutTool implements Tool {
       return `${ASYNC_TIMEOUT_TOOL} expects "ms" to be a positive number of milliseconds, got ${JSON.stringify(args.ms)}`;
     }
 
+    const given = args.label;
+    const label = given === null || given === undefined ? undefined : stringArg(args, "label");
+    if (given !== null && given !== undefined && label === undefined) {
+      return `${ASYNC_TIMEOUT_TOOL} expects "label" to be a string when given, got ${JSON.stringify(given)}`;
+    }
+
     const sessionId = ctx.sessionId;
     if (sessionId === undefined) {
       throw new Error(
@@ -45,12 +56,13 @@ export class AsyncTimeoutTool implements Tool {
       );
     }
 
-    const taskId = this.tasks.timer({ sessionId, agent: ctx.agent, ms });
+    const taskId = this.tasks.timer({ sessionId, agent: ctx.agent, ms, label });
 
     return JSON.stringify({
       started: true,
       taskId,
       ms,
+      ...(label === undefined ? {} : { label }),
       note: `The timer runs as task "${taskId}". Do not wait for it: the system will notify you in ${ms}ms. Nothing checks a timer, so do not poll.`,
     });
   }

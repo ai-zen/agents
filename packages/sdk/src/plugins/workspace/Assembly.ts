@@ -8,7 +8,7 @@ import {
   permissionsIn,
   verdictOf,
 } from "../definitions/Permissions.js";
-import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "../async-tasks/names.js";
+import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "../async-tasks/names.js";
 import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
@@ -61,6 +61,7 @@ const ONE_SHOT_EXCLUDED = [
 
   ASYNC_EXEC_TOOL,
   ASYNC_TIMEOUT_TOOL,
+  ASYNC_CANCEL_TOOL,
 ] as const;
 
 const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {

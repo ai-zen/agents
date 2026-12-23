@@ -886,11 +886,8 @@ export class Sessions {
 
       const row = this.row(id);
       if (row === undefined) continue;
-      const strategies = (
-        await this.app.settings.forWorkspace(row.workspaceId)
-      ).interruptStrategies();
-      session.agent.abortedMessageStrategy = strategies.message;
-      session.agent.abortedToolRoundStrategy = strategies.toolRound;
+      const settings = await this.app.settings.forWorkspace(row.workspaceId);
+      session.agent.abortedStrategy = settings.abortedStrategy;
       applied += 1;
     }
     return applied;
@@ -1481,7 +1478,6 @@ export class Sessions {
       shape: "one-shot",
     });
 
-    const strategies = settings.interruptStrategies();
     const agent = new Agent({
       model: resolved.model,
       params: resolved.params,
@@ -1493,9 +1489,7 @@ export class Sessions {
 
       cwd,
 
-      abortedMessageStrategy: strategies.message,
-      abortedToolRoundStrategy: strategies.toolRound,
-      abortedToolRoundReason: strategies.toolRoundReason,
+      abortedStrategy: settings.abortedStrategy,
     });
 
     const guardLine = definition.guardThreshold;

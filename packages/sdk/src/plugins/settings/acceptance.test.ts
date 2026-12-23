@@ -61,7 +61,7 @@ async function testbed(
 }
 
 describe("设置这一域装进一台真根", () => {
-  it("settings.get：核心那十一格都在，带上五样与现在的值", async () => {
+  it("settings.get：核心那十格都在，带上五样与现在的值", async () => {
     const { app } = await testbed("");
     const settings = await app.settings.rowsOf();
 
@@ -70,8 +70,7 @@ describe("设置这一域装进一台真根", () => {
       "language",
       "autoTitle",
       "maxToolOutput",
-      "abortedMessageStrategy",
-      "abortedToolRoundStrategy",
+      "abortedStrategy",
       "defaultAgent",
       "defaultModel",
       "defaultMigrationModel",
@@ -86,6 +85,7 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["en", "zh"],
       default: "en",
+      title: en["语言"],
       label: en["宿主输出内容使用的语言"],
       value: "en",
       layer: "default",
@@ -97,6 +97,7 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["detailed", "brief"],
       default: "detailed",
+      title: en["显示级别"],
       label: en["终端回复的显示级别（详细 / 简洁）"],
       value: "detailed",
       layer: "default",
@@ -110,12 +111,14 @@ describe("设置这一域装进一台真根", () => {
     expect(english.find((row) => row.key === "autoTitle")?.label).toBe(
       en["新会话首次回复后是否自动生成会话名称"],
     );
+    expect(english.find((row) => row.key === "autoTitle")?.title).toBe(en["自动命名"]);
 
     await app.settings.write("language", "zh");
     const chinese = await app.settings.rowsOf();
     expect(chinese.find((row) => row.key === "autoTitle")?.label).toBe(
       "新会话首次回复后是否自动生成会话名称",
     );
+    expect(chinese.find((row) => row.key === "autoTitle")?.title).toBe("自动命名");
     expect(chinese.find((row) => row.key === "language")?.label).toBe("宿主输出内容使用的语言");
   });
 

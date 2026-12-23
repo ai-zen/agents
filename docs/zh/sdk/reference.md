@@ -186,7 +186,7 @@ app.routes.push({
 | [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`，`session.*` 与 `runtime.agent.runOnce` |
 | [`workspace`](./plugins/workspace.md) | `WorkspacePlugin` | `app.workspaces`，`workspace.*` 路由 |
 | [`builtin-tools`](./plugins/builtin-tools.md) | `BuiltinToolsPlugin` | 内置工具的来源 |
-| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`，`async_exec` / `async_timeout` |
+| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`，`async_exec` / `async_timeout` / `async_cancel` |
 | [`user-tools`](./plugins/user-tools.md) | `UserToolsPlugin` | 磁盘上的用户工具 |
 | [`skills`](./plugins/skills.md) | `SkillsPlugin` | 技能与 `load_skill` |
 | [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`，`config.mcp.*` 路由与 `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |

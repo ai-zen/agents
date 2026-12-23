@@ -17,7 +17,7 @@
 ## 二、core：Agent
 
 - **两重循环**：外循环从 inbox 取一批条目（`asTakeAll`），落成消息，再进内循环；内循环发请求（`Model.run`）、执行工具调用、再发请求，直到模型不再要工具。队列空且这批条目做完 → `idle`。
-- **消息数组就是全部状态**：没有影子状态。每批开始前 `reconcileAbortedMessages` / `reconcileAbortedToolRounds` 修复半截消息与没配对的工具结果；两项策略（`keep` / `drop`、补原因 / 出列）由构造参数传入。
+- **消息数组就是全部状态**：没有影子状态。每批开始前 `reconcileAborted` 收摊被中断的那一轮：`keep` 保留并给缺结果的 `tool_calls` 补一条带理由的结果，`drop` 整块丢掉；策略（`keep` / `drop`）与理由由构造参数传入。
 - **状态**：`working` / `pending` / `idle`；另有两个独立开关 `pauseInboxInput` / `pauseInboxOutput`；`abort()` 掐在途并关输出闸，`stop()` 排空后结束，`kill()` 立即结束并作废队列。
 - **工具**：`Tool` 是个接口（`name`、`description`、`parameters`、`call`），`CallbackTool` 用回调造一把；`agent.tools` 里放的就是这些对象。请求体里的 `tools` 来自 `AgentContext.sentTools`（`ToolDeclaration`，不带 `call`，缺省为 `tools`），宿主可冻结它来保住前缀缓存。
 - **钩子与事件**：`use(plugin)` 挂钩子（`AgentHooks`）；`on()` 订阅事件（带 `agent` / `seq` / `at`）。三个钩子可以拒绝并 fail-closed：`onInnerLoopStart`、`onToolStart`、`onUnknownTool`。事件由内部 `dispatch` 统一发出。

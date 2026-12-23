@@ -27,6 +27,7 @@ const TOOL_NAMES = [
   "generate_image",
   "async_exec",
   "async_timeout",
+  "async_cancel",
 ];
 
 const REMOVED_NAMES = [

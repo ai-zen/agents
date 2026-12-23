@@ -17,11 +17,11 @@
 
 ## 设置字段登记
 
-- 插件在自身的 `install` 中调用 `app.settings.register(entry)` 登记字段，条目包含 `key`、`type`（`boolean` / `number` / `string`）、`values` 或 `range` 或 `choices`、`default` 与 `label`。
+- 插件在自身的 `install` 中调用 `app.settings.register(entry)` 登记字段，条目包含 `key`、`type`（`boolean` / `number` / `string`）、`values` 或 `range` 或 `choices`、`default`，以及可选的短名 `title` 与说明 `label`。
 - 同一 `key` 只能登记一次，重复登记抛出 `setting "<key>" is registered twice: a setting can be claimed by one module only`。
 - 登记记录在安装快照中，插件卸载或安装回滚时对应字段一并移除，无需手写撤回。
 - 未登记的字段不能读写：读取抛出 `setting "<key>" is not registered: an unregistered setting cannot be read`，写入抛出 `setting "<key>" is not registered: only registered settings can be written`。
-- `label` 写入中文源串，`settings.get` 返回按当前语言翻译后的文案，见[插件文案](i18n.md)。
+- `title` 与 `label` 写入中文源串，`settings.get` 返回按当前语言翻译后的文案（`title` 为设置页列表行首的短名，`label` 为行下的说明），见[插件文案](i18n.md)。
 
 ## 读写与分层
 
@@ -47,5 +47,5 @@
 - [设置](../../host/guide/settings.md)：字段清单、两层文件与凭据
 - [模型目录](../../host/guide/settings.md)：`choices` 引用的端点与模型
 - [助手定义](../../host/guide/settings.md)：`defaultAgent` 引用的定义文件
-- [插件文案](i18n.md)：`label` 的译文登记与查表顺序
+- [插件文案](i18n.md)：`title` 与 `label` 的译文登记与查表顺序
 - [工作区](../../host/guide/sessions.md)：项目目录的来源

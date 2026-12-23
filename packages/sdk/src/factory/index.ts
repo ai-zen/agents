@@ -48,6 +48,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "openai-responses",
     reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     vision: true,
+    contextWindow: 1050000,
     description:
       "OpenAI flagship (2026-09): advanced analysis, software engineering, deep research and scientific work",
   },
@@ -59,6 +60,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "openai-responses",
     reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     vision: true,
+    contextWindow: 1050000,
     description:
       "OpenAI latest flagship (2026-09-29): agentic coding, computer operation and document-intensive professional tasks",
   },
@@ -70,6 +72,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "openai-responses",
     reasoningLevels: ["off", "low", "medium", "high", "xhigh", "max"],
     vision: true,
+    contextWindow: 1050000,
     description:
       "OpenAI GPT-6 series fast, low-cost model: suited for high-throughput, low-latency scenarios",
   },
@@ -84,6 +87,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
 
     primary: true,
     vision: true,
+    contextWindow: 1050000,
     description:
       "OpenAI's flagship reasoning model for complex coding, visual design, research and professional work, with native audio understanding",
   },
@@ -95,6 +99,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "openai-responses",
     reasoningLevels: ["low", "medium", "high", "xhigh", "max"],
     vision: true,
+    contextWindow: 1050000,
     description:
       "An efficient reasoning model for everyday work, multistep agentic workflows, and coding",
   },
@@ -106,6 +111,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "openai-responses",
     reasoningLevels: ["off", "low", "medium", "high", "xhigh", "max"],
     vision: true,
+    contextWindow: 1050000,
     description:
       "Fast, efficient model for visual reasoning, precise computer use, and clear, natural writing",
   },
@@ -119,6 +125,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
 
     primary: true,
     vision: true,
+    contextWindow: 1000000,
     description: "Multimodal GLM flagship model for coding, agents, and complex project delivery",
   },
   {
@@ -129,6 +136,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "zhipu-chat",
     reasoningLevels: ["low", "high", "max"],
     defaultParams: { reasoningLevel: "max" },
+    contextWindow: 1000000,
     description:
       "Zhipu latest flagship: complex software engineering and long-horizon agent tasks (thinking always on, 1M context)",
   },
@@ -141,6 +149,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     reasoningLevels: ["low", "high", "max"],
     defaultParams: { reasoningLevel: "max" },
     vision: true,
+    contextWindow: 1000000,
     description: "Zhipu native multimodal model (image/video/file): visual coding, 1M context",
   },
   {
@@ -152,6 +161,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     reasoningLevels: ["low", "high", "max"],
     defaultParams: { reasoningLevel: "max" },
     vision: true,
+    contextWindow: 1000000,
     description: "GLM-5.3-Flash high-speed edition (200 tokens/s), native multimodal",
   },
   {
@@ -161,6 +171,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     modelName: "glm-4.7-flash",
     family: "zhipu-chat",
 
+    contextWindow: 202752,
     description: "Zhipu free text model: 200K context, suited for lightweight tasks",
   },
   {
@@ -172,6 +183,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     reasoningLevels: ["off", "low", "high", "max"],
     primary: true,
     vision: true,
+    contextWindow: 1048576,
     description:
       "DeepSeek flagship (2026-09-10): 552B MoE asymmetric architecture, native multimodal, 1M context",
   },
@@ -183,6 +195,7 @@ const FACTORY_MODELS: readonly FactoryModelDocument[] = [
     family: "deepseek-chat",
 
     reasoningLevels: ["low", "high", "max"],
+    contextWindow: 1048576,
   },
   ...OPENCODE_GO_MODELS,
 ];
@@ -211,7 +224,6 @@ const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
     defaultSize: "1024x1024",
   },
   {
-
     id: "gpt-image-2",
     name: "gpt-image-2",
     endpointId: "openai",
@@ -232,8 +244,7 @@ const FACTORY_CONFIG: FactoryConfigDocument = {
 
   maxToolOutput: 32_768,
 
-  abortedMessageStrategy: "keep",
-  abortedToolRoundStrategy: "fill",
+  abortedStrategy: "keep",
 
   language: "en",
 

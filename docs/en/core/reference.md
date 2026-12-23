@@ -22,11 +22,11 @@ Every export of `packages/core/src/index.ts`:
 
 | Kind | Exports |
 |---|---|
-| Version and constants | `CORE_VERSION`, `DENIABLE_HOOKS`, `REASONING_LEVELS`, `DEFAULT_ABORTED_TOOL_ROUND_REASON` |
+| Version and constants | `CORE_VERSION`, `DENIABLE_HOOKS`, `REASONING_LEVELS`, `DEFAULT_ABORTED_REASON` |
 | Classes | `Agent`, `AgentContext`, `Message`, `Model`, `ToolCallContext`, `CallbackTool`, `AgentError` |
-| Functions | `generateMessageId`, `applyChunk`, `inboxEntryContent`, `inboxEntryMessage`, `addUsage`, `keepsAbortedAnswer`, `reconcileAbortedMessages`, `reconcileAbortedToolRounds`, `fromOpenAI` |
+| Functions | `generateMessageId`, `applyChunk`, `inboxEntryContent`, `inboxEntryMessage`, `addUsage`, `keepsAbortedAnswer`, `reconcileAborted`, `fromOpenAI` |
 | Namespaces and constant objects | `AgentNS` (the `Role`, `MessageStatus` and `FinishReason` enums, and the types for messages, entries, deltas and so on), `ZERO_USAGE` |
-| Types | `AgentErrorCode`, `HookResult`, `HookContext`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `DeltaSource`, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `OpenAIClient`, `OpenAIChatCompletions`, `FromOpenAIOptions`, `Tool`, `ToolDeclaration`, `AbortedMessageStrategy` (`"drop" \| "keep"`), `AbortedToolRoundStrategy` (`"drop" \| "fill"`), `PickRequired<T, K>` |
+| Types | `AgentErrorCode`, `HookResult`, `HookContext`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `DeltaSource`, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `OpenAIClient`, `OpenAIChatCompletions`, `FromOpenAIOptions`, `Tool`, `ToolDeclaration`, `AbortedStrategy` (`"drop" \| "keep"`), `PickRequired<T, K>` |
 
 ## Agent options
 
@@ -43,9 +43,8 @@ Every export of `packages/core/src/index.ts`:
 | `sentTools` | `ToolDeclaration[]` | equal to `tools` | The tools declared to the model in a request; may differ from `tools` |
 | `lifetime` | `"resident" \| "one-shot"` | `"resident"` | See the lifetime differences below |
 | `newMessageId` | `() => string` | `generateMessageId` | The message id generator |
-| `abortedMessageStrategy` | `"drop" \| "keep"` | `"drop"` | Whether a partially received answer is removed or kept by the repair step at the start of the next batch |
-| `abortedToolRoundStrategy` | `"drop" \| "fill"` | `"fill"` | Whether an interrupted tool round is removed or completed as if it had finished |
-| `abortedToolRoundReason` | `string` | `用户中断了会话` (`DEFAULT_ABORTED_TOOL_ROUND_REASON`) | The text written into an empty tool result under `fill`; a Chinese source string |
+| `abortedStrategy` | `"drop" \| "keep"` | `"keep"` | Whether an interrupted round is dropped whole by the repair step at the start of the next batch, or kept in the request (missing tool results filled with `abortedReason`) |
+| `abortedReason` | `string` | `用户中断了会话` (`DEFAULT_ABORTED_REASON`) | The text written under `keep` into an empty tool result and into a result that had to be made; a Chinese source string |
 
 ## Entry methods
 
@@ -198,12 +197,15 @@ The order in which one tool call is handled:
 4. Decide the result text: the rejection text of the hook; when nothing matched and nothing rejected, `未知工具: <name>，没有找到对应的工具实现。`; when `parseError` is present, `参数解析错误: <parseError>` plus a line `请检查你提供的参数格式，确保是合法的 JSON。`; otherwise `tool.call(ctx.parsedArgs ?? {}, ctx)` runs, a string is written as it is and an array is copied first, and a thrown error is written as `执行工具 <name> 时出错: <message>` (all four are Chinese source strings);
 5. The `status` of the result message becomes `aborted` (when the round was aborted) or `completed`; when an implementation was matched and nothing rejected, `onToolEnd` runs and `tool-end` is emitted.
 
-## Abort strategies
+## Abort strategy
 
-At the start of every batch, `repair()` calls two functions; both return the array of messages they removed (the agent emits `message-removed` for each):
+`abortedStrategy` decides what happens to an interrupted round: `drop` throws it away whole, `keep` (the default) leaves it in the next request as it was. At the start of every batch, `repair()` calls `reconcileAborted(messages, strategy, reason)`, which returns the array of messages it removed (the agent emits `message-removed` for each; a message the repair added emits `message-added`):
 
-- `reconcileAbortedToolRounds(messages, strategy, reason)`: inspects the `tool_calls` / `function_call` of an `assistant` message and the consecutive `tool` / `function` result messages after it; when that round was aborted (the `assistant` is `abort`, or one of the results is `abort`) and whether the messages enter requests is inconsistent, `drop` removes that `assistant` message and the result messages concerned, while `fill` sets both to `omit: false` and `status: "completed"`, writing `reason` into a result whose body is empty.
-- `reconcileAbortedMessages(messages, strategy)`: for an `assistant` message with `status: "abort"`, no tool calls and `omit !== true`, `drop` removes it and `keep` keeps it and changes `status` to `"completed"`; under `keep`, a message with neither a body nor a `reasoning.text` is skipped. `keepsAbortedAnswer(message, strategy)` decides whether a single message would be kept.
+- A round whose `assistant` is `abort`, or one of whose results is `abort`, counts as interrupted:
+  - under `drop`, that `assistant` message and the results it has are removed;
+  - under `keep`, the `assistant` gets `omit: false` and `status: "completed"`; a `tool_call` without a result yet (an answer cut off before it finished) gets a result carrying `reason` at the result position, an existing result with an empty body gets `reason` too, and a `tool_call` that can never be sent (no `id` or no `function.name`) is taken out of `tool_calls` — with none left, the message counts as a plain text answer.
+- An interrupted answer with no tool calls is kept as `"completed"` when it has a body or a `reasoning.text`, and dropped when it has neither (both ways).
+- `keepsAbortedAnswer(message, strategy)` decides on its own whether an interrupted `assistant` message would be kept (under `keep`, with a body, a `reasoning.text` or a sendable call).
 
 ## AgentError
 

@@ -20,7 +20,7 @@ import {
 } from "../../../test/bed.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { AsyncTasksPlugin } from "./index.js";
-import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
+import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
@@ -251,6 +251,85 @@ async function callTool(
 }
 
 describe("后台任务的结果投回会话", () => {
+  it("定时器带标签：到点的那条消息原样带回来", async () => {
+    const { app, cwd } = await testbed(new PollingModel());
+    const sessionId = await wokenSession(app, cwd);
+    const agent = await agentOf(app, sessionId);
+    const tool = await toolOf(app, sessionId, ASYNC_TIMEOUT_TOOL);
+
+    const receipt = JSON.parse(
+      await callTool(tool, agent, cwd, sessionId, { ms: TIMER_MS, label: "回来看看那句" }),
+    ) as { started: boolean; taskId: string; label?: string };
+    expect(receipt.started).toBe(true);
+    expect(receipt.label).toBe("回来看看那句");
+
+    await until(
+      () => agent.messages.some((message) => textOf(message).includes(receipt.taskId)),
+      "定时器到点的那条消息进了历史",
+    );
+    const delivered = agent.messages.find((message) => textOf(message).includes(receipt.taskId))!;
+    expect(textOf(delivered)).toContain('"label":"回来看看那句"');
+    expect(textOf(delivered)).toContain(`"taskId":"${receipt.taskId}"`);
+
+    const bare = JSON.parse(
+      await callTool(tool, agent, cwd, sessionId, { ms: TIMER_MS, label: null }),
+    ) as Record<string, unknown>;
+    expect(bare.label).toBeUndefined();
+    expect(await callTool(tool, agent, cwd, sessionId, { ms: TIMER_MS, label: 7 })).toContain(
+      'async_timeout expects "label" to be a string when given',
+    );
+  }, 30_000);
+
+  it("async_cancel：取消还在跑的定时器与命令，别人的任务与已经结束的任务不归它管", async () => {
+    const { app, cwd } = await testbed(new PollingModel());
+    const sessionId = await wokenSession(app, cwd);
+    const agent = await agentOf(app, sessionId);
+    const timeout = await toolOf(app, sessionId, ASYNC_TIMEOUT_TOOL);
+    const exec = await toolOf(app, sessionId, ASYNC_EXEC_TOOL);
+    const cancel = await toolOf(app, sessionId, ASYNC_CANCEL_TOOL);
+
+    const receipt = JSON.parse(
+      await callTool(timeout, agent, cwd, sessionId, { ms: 60_000, label: null }),
+    ) as { taskId: string };
+
+    const cancelled = JSON.parse(
+      await callTool(cancel, agent, cwd, sessionId, { taskId: receipt.taskId }),
+    ) as { taskId: string; cancelled: boolean };
+    expect(cancelled).toEqual({ taskId: receipt.taskId, cancelled: true });
+
+    expect(
+      JSON.parse(await callTool(cancel, agent, cwd, sessionId, { taskId: receipt.taskId })),
+    ).toEqual({ taskId: receipt.taskId, cancelled: false });
+
+    const running = JSON.parse(
+      await callTool(exec, agent, cwd, sessionId, {
+        command: "sleep 30",
+        cwd: null,
+        timeout: null,
+      }),
+    ) as { taskId: string };
+    expect(
+      JSON.parse(await callTool(cancel, agent, cwd, sessionId, { taskId: running.taskId })),
+    ).toEqual({ taskId: running.taskId, cancelled: true });
+
+    const otherSession = await wokenSession(app, cwd);
+    const theirs = JSON.parse(
+      await callTool(timeout, agent, cwd, sessionId, { ms: 60_000, label: null }),
+    ) as { taskId: string };
+    expect(
+      JSON.parse(
+        await callTool(cancel, await agentOf(app, otherSession), cwd, otherSession, {
+          taskId: theirs.taskId,
+        }),
+      ),
+    ).toEqual({ taskId: theirs.taskId, cancelled: false });
+    expect(app.tasks.cancel(theirs.taskId)).toBe(true);
+
+    expect(await callTool(cancel, agent, cwd, sessionId, { taskId: "" })).toContain(
+      'async_cancel expects "taskId" to be a non-empty string',
+    );
+  }, 30_000);
+
   it("定时器的结果按「急」那一档回来：一次回答里堵着别的工具，它照样在下一个请求里就到", async () => {
     const model = new PollingModel();
     const { app, cwd } = await testbed(model);

@@ -92,7 +92,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   const archived = buildArchiveRow(row, swappedAt, input.archiveId ?? app.ids.next());
   const breakpoint = breakpointMessage(input.handoffPath);
 
-  const memory = memoryMessage(app.paths.memoryFile, app.log);
+  const memory = row.lineage === null ? [memoryMessage(app.paths.memoryFile, app.log)] : [];
 
   const moved = app.store.batch(() => {
     app.sessions.register(archived);
@@ -103,13 +103,13 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
     const moved = app.store.sessionMessages.reassign(sessionId, archived.id, { keep: kept });
 
     app.store.sessionMessages.upsert(sessionId, breakpoint);
-    app.store.sessionMessages.upsert(sessionId, memory);
+    for (const message of memory) app.store.sessionMessages.upsert(sessionId, message);
     return moved;
   });
 
   const messages = session.agent.messages;
   const from = Math.min(promptHeadCountOf(messages), messages.length);
-  messages.splice(from, messages.length - from, breakpoint, memory);
+  messages.splice(from, messages.length - from, breakpoint, ...memory);
 
   try {
     app.sessions.touch(sessionId);

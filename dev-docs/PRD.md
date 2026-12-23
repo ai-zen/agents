@@ -17,7 +17,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 - **端点**（`models.endpoints.*`）：名字、baseUrl、apiKey、自定义请求头、上下文标识头、一组模型。出厂端点写在代码里（`packages/sdk/src/factory/`），用户自建的存进库里，列表读口按 id 合并两份。
 - **文本模型**（`models.text.*`）与**图片模型**（`models.image.*`）：归属于端点，带上下文窗口、模态、推理档位等；可 `reset` 回出厂值。
 - **模型解析**：会话行上的模型优先，其次助手定义，最后全局兜底；详情见 [`TRD.md`](TRD.md)。
-- **设置**（`settings.get` / `settings.set`）：不是数据、是偏好。两层文件 `<数据根>/v2/settings.json` 与 `<项目>/.ai-zen/settings.json`（项目覆盖数据根，按格合并），JSONC。核心十一格：`language`、`autoTitle`、`maxToolOutput`（默认 32768 字符）、`abortedMessageStrategy`、`abortedToolRoundStrategy`、`defaultAgent`、`defaultModel`、`defaultMigrationModel`、`defaultImageModel`、`namingModel`、`viewMode`（`detailed` / `brief`）。插件可登记自己的格（`autoRefreshTools`）。未知的键不删不改，但会被点名一次；坏文件按默认值跑，不改写原文件。
+- **设置**（`settings.get` / `settings.set`）：不是数据、是偏好。两层文件 `<数据根>/v2/settings.json` 与 `<项目>/.ai-zen/settings.json`（项目覆盖数据根，按格合并），JSONC。核心十格：`language`、`autoTitle`、`maxToolOutput`（默认 32768 字符）、`abortedStrategy`、`defaultAgent`、`defaultModel`、`defaultMigrationModel`、`defaultImageModel`、`namingModel`、`viewMode`（`detailed` / `brief`）。插件可登记自己的格（`autoRefreshTools`）。未知的键不删不改，但会被点名一次；坏文件按默认值跑，不改写原文件。
 
 ## 工具与能力
 

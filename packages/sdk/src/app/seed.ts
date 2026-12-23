@@ -67,8 +67,7 @@ export interface FactoryConfigDocument {
 
   readonly maxToolOutput: number;
 
-  readonly abortedMessageStrategy: string;
-  readonly abortedToolRoundStrategy: string;
+  readonly abortedStrategy: string;
 
   readonly language: string;
 

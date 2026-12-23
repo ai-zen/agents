@@ -30,7 +30,17 @@ translator for the same reason; ten built-in tools with `exec` capped at 10 s; M
 with tasks and elicitation; a model described by a dialect and a row of facts instead of a guess
 from the endpoint; the factory catalog kept in code; and the handoff and guard thresholds (400k and
 800k tokens by default) read at every check rather than once at startup. Attachment bytes are read
-and written asynchronously, so moving an image on or off disk no longer blocks the event loop.
+and written asynchronously, so moving an image on or off disk no longer blocks the event loop. A tool
+result claims its place in the session ledger the moment it enters the history, so a sentence that
+arrives while the tool is still running can no longer land in front of it; and a row the previous
+process left pending is taken as interrupted when the session is loaded, and a round whose result
+rows never made it keeps its assistant and gets a placeholder result at that spot, so a restored
+`tool_calls` message always keeps the result it has to be followed by. The two interruption settings
+become one: `abortedStrategy` (`keep` / `drop`) says what happens to the round the user interrupted,
+whether it ended in a half sentence or in a tool call without a result. A timer can carry a label
+that comes back with its message, and a task that is still running — a command or a timer — can be
+cancelled with `async_cancel`. The memory file stays a root-session matter: a child session no
+longer receives it when a handoff swaps it.
 
 ## [1.1.0] - 2026-11-09
 
@@ -132,7 +142,7 @@ and written asynchronously, so moving an image on or off disk no longer blocks t
 
 - `content.replace(oldText, newText)` treats `$&`, `` $` ``, `$'` and `$$` inside
   `newText` as replacement patterns. Writing `cost: $& ($$)` produced `cost: PRICE
-  ($)` — a corrupted file reported as `success`. Both tools now use the callback
+($)` — a corrupted file reported as `success`. Both tools now use the callback
   form of the replacer, where the return value is always taken literally. The
   shared logic moved to `builtin/textEdit.ts`.
 - `batch_edit` keeps its cascading semantics (each replacement applies to the
@@ -275,7 +285,7 @@ and written asynchronously, so moving an image on or off disk no longer blocks t
 - **`EntityRepository.path()`** now validates the resolved target:
   `resolve()` + a `root + sep` prefix check, instead of `join(dir, `${id}.json`)`.
   - A bare `startsWith(root)` would not have been enough: `../agents-evil/x` normalizes to
-    `<root>-evil/x.json`, which still *starts with* `<root>`.
+    `<root>-evil/x.json`, which still _starts with_ `<root>`.
   - `join` cannot normalize absolute paths, so `/etc/passwd` used to land in
     `<dir>/etc/passwd.json`; `resolve` catches it.
 - The check lives in `path()` rather than in `write()` / `delete()`: `read`, `write` and
@@ -291,7 +301,7 @@ and written asynchronously, so moving an image on or off disk no longer blocks t
 
 ### ✅ Tests
 
-- `AgentRepository.test.ts` +5: `../escaped` rejected *and* no file written outside,
+- `AgentRepository.test.ts` +5: `../escaped` rejected _and_ no file written outside,
   `../agents-evil/x` rejected, `read` / `delete` share the same gate, absolute path
   rejected, normal id unaffected. Uses a two-level temp directory so an escape would land
   inside the test's own tmpdir instead of `/tmp`.
@@ -343,7 +353,7 @@ neutralised.
 
 - **Static pre-check: files without `export` are never evaluated.** A module with
   no `export` cannot export a `Tool`, so `normalizeToolExport()` was already going
-  to discard it — the only difference is that the old code found out *after*
+  to discard it — the only difference is that the old code found out _after_
   evaluating it, i.e. after the side effects had happened. Reading the source
   first costs one `fs.readFile` and buys complete immunity from that class of
   file. Read failures fail open (the file is still imported) so an unreadable but
@@ -352,14 +362,14 @@ neutralised.
   swapped for a thrown `UserToolExitError`, which lands in the existing
   `try/catch` and rejects just that one file. The originals are restored in a
   `finally` — the guard must never outlive the import, or the host itself could
-  not exit. What was saved is the *current* value, not the value at module load,
+  not exit. What was saved is the _current_ value, not the value at module load,
   so nested/concurrent discoveries restore correctly.
 - **`console.log` / `info` / `debug` are redirected to stderr while evaluating.**
   stdout belongs to the host's UI; a tool file writing to it tears an Ink frame
   apart. This is also why the stray scripts visibly corrupted the TUI.
 - **Per-file import timeout (`importTimeoutMs`, default 5000).** A module whose
   top-level `await` never settles no longer blocks startup. A timeout only stops
-  *waiting* — ESM evaluation cannot be cancelled, so the module may still finish
+  _waiting_ — ESM evaluation cannot be cancelled, so the module may still finish
   later; this is stated at the call site rather than pretended away.
 
 ### 🔧 Changed
@@ -659,7 +669,6 @@ neutralised.
 - `docs/{zh,en}/sdk.md` added a "Local file → content block (unified entry point)" section, plus the `Endpoint` capability bit and notes on MCP media / degradation / output protection.
 - `docs/{zh,en}/mcp.md` synced on the media transport and output protection rules for `call_mcp_tool` / `read_mcp_resource`.
 
-
 ## [1.0.0-alpha.11] - 2026-10-20
 
 ### 💥 Breaking Changes
@@ -685,7 +694,6 @@ neutralised.
 ### 📄 Docs
 
 - `docs/sdk-design-v1.md` §9 on `call_mcp_tool` gained the content block mapping table, the output protection rules, and the folding rule that preserves order when over the limit; `../docs/{zh,en}/mcp.md` and the website mirror were synced.
-
 
 ## [1.0.0-alpha.10] - 2026-10-20
 
@@ -722,7 +730,6 @@ neutralised.
 - `docs/sdk-design-v1.md` §18 rewritten as "Task handoff (HandoffService)" (two-layer semantics, Template as the single source of truth, two kinds of executor, three safeguards for self-handoff, the interface, breakpoint gives only the path); the §17 plugin chapter, the directory tree and the consumption examples were synced.
 - `README.md` / `README.zh.md`, `../docs/{en,zh}/sdk.md`, `architecture.md`, `getting-started.md` and the website mirror synced.
 
-
 ## [1.0.0-alpha.9] - 2026-10-14
 
 ### ⚠️ Dependency
@@ -758,16 +765,16 @@ neutralised.
 
 - **All built-in tool names unified on `snake_case`** — the multi-word tools that used camelCase were renamed. A tool name is the API contract the model sees and is matched **verbatim** by the permission system, so any `permissions.allow` / `deny` list, skill `allowed-tools` entry or prompt that names a tool must be updated:
 
-  | old | new |
-  |---|---|
-  | `readFile` | `read` |
-  | `writeFile` | `write` |
-  | `inspectFile` | `inspect_file` |
-  | `findText` | `find_text` |
-  | `batchEdit` | `batch_edit` |
-  | `downloadFile` | `download_file` |
+  | old             | new              |
+  | --------------- | ---------------- |
+  | `readFile`      | `read`           |
+  | `writeFile`     | `write`          |
+  | `inspectFile`   | `inspect_file`   |
+  | `findText`      | `find_text`      |
+  | `batchEdit`     | `batch_edit`     |
+  | `downloadFile`  | `download_file`  |
   | `generateImage` | `generate_image` |
-  | `viewImage` | `view_image` |
+  | `viewImage`     | `view_image`     |
 
   Single-word tools (`cwd`, `edit`, `glob`, `ls`, `mkdir`, `rm`, `rename`, `copy`, `exec`, `exist`, `sleep`), the already-`snake_case` `exec_async`, the MCP / skill wrapper tools and core's `indexed_search` are unchanged. Tool descriptions and docs were updated in the same pass.
 
@@ -992,7 +999,7 @@ neutralised.
   - The default can be set via `strategy` when constructing `TaskMigrationService`, and overridden per `migrate()` call (`MigrationStrategy` type is exported).
   - `agent.messages` is rebuilt via a **shallow copy** to avoid mutating objects referenced by `definition.messages` (prevents polluting the template).
   - `historyText` (fed to the model to generate the handoff doc) now **filters omitted history**, so repeated migrations don't re-feed old omitted history to the model.
-  - `AutoMigratePlugin` still only decides *when* to trigger — no changes needed.
+  - `AutoMigratePlugin` still only decides _when_ to trigger — no changes needed.
 
 ### ✅ Tests
 

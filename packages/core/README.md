@@ -107,7 +107,7 @@ The actions that operate on these state and gate fields, and on nothing else, ar
 ## Design rationale
 
 - The messages array is the entire state: there is no shadow copy, snapshot or diff. A repair step at the head of the next batch fixes a half-written message or an unpaired tool result.
-- An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled (`fill`) or removed (`drop`). Both are constructor options.
+- An interruption is data, not a rollback: `abortedStrategy` decides whether the interrupted round stays (`keep`: the answer keeps what the model had already said and a tool call without a result gets one carrying `abortedReason`) or is deleted (`drop`). Both are constructor options.
 - Errors stay attached to what failed: `AgentError` carries one of the codes (`request-failed`, `stream-failed`, `closed`, `input-paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
 - Observation and intervention are separate: `on()` reports, `use()` decides, and only the three hooks named above can refuse.
 

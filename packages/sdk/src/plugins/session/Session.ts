@@ -8,7 +8,7 @@ import {
   keepsAbortedAnswer,
 } from "@ai-zen/agents-core";
 import type {
-  AbortedMessageStrategy,
+  AbortedStrategy,
   ChatParams,
   Model,
   Tool,
@@ -73,7 +73,7 @@ export class Session {
     sentTools: readonly ToolDeclaration[],
   ) {
     const cwd = this.workspaceCwd();
-    const strategies = app.settings.scoped({ cwd }).interruptStrategies();
+    const settings = app.settings.scoped({ cwd });
     this.agent = new Agent({
       model,
       params,
@@ -87,9 +87,7 @@ export class Session {
 
       sessionId: id,
       cwd,
-      abortedMessageStrategy: strategies.message,
-      abortedToolRoundStrategy: strategies.toolRound,
-      abortedToolRoundReason: strategies.toolRoundReason,
+      abortedStrategy: settings.abortedStrategy,
     });
 
     app.sessions.onRowChanged(id, (row) => {
@@ -140,15 +138,55 @@ export class Session {
   }
 
   async restoreHistory(): Promise<AgentNS.Message[]> {
-    const history = this.store.sessionMessages.listBySession(this.id);
+    const rows = this.store.sessionMessages.listBySession(this.id);
+    const supplied = this.supplyLostToolResults(rows);
+
+    const history: AgentNS.Message[] = [];
+    for (const row of rows) {
+      // 上一趟进程留下的 pending / writing 等不到结果了：算作被中断，交给中止策略收场
+      if (
+        row.status === AgentNS.MessageStatus.Pending ||
+        row.status === AgentNS.MessageStatus.Writing
+      ) {
+        row.status = AgentNS.MessageStatus.Aborted;
+      }
+      history.push(row, ...(supplied.get(row.id) ?? []));
+    }
+
     for (const message of history) this.agent.append(message);
 
-    for (const message of history) {
-      for (const assetId of assetIdsOf(blocksOf(message.content))) {
+    for (const row of rows) {
+      for (const assetId of assetIdsOf(blocksOf(row.content))) {
         await this.app.assets.remember(assetId, this.agent.model.endpointId);
       }
     }
     return history;
+  }
+
+  private supplyLostToolResults(rows: readonly MessageRow[]): Map<string, MessageRow[]> {
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (row.role === AgentNS.Role.Tool || row.role === AgentNS.Role.Function) {
+        seen.add(resultKeyOf(row));
+      }
+    }
+
+    const supplied = new Map<string, MessageRow[]>();
+    for (const row of rows) {
+      if (!isIncluded(row)) continue;
+      const missing = callsOf(row).filter((call) => !seen.has(callKeyOf(call)));
+      if (missing.length === 0) continue;
+
+      for (const call of missing) seen.add(callKeyOf(call));
+      const placeholders = missing.map((call) =>
+        placeholderRowOf(call, LOST_TOOL_RESULT_REASON, this.app.ids.next(), this.app.clock.now()),
+      );
+      supplied.set(row.id, placeholders);
+      this.store.batch(() => {
+        this.store.sessionMessages.insertAfter(this.id, row.id, placeholders);
+      });
+    }
+    return supplied;
   }
 
   restoreQueued(
@@ -164,7 +202,7 @@ export class Session {
       this.agent.restore(queued.map(queuedEntry));
       return;
     }
-    if (owesRound(history, this.agent.abortedMessageStrategy)) this.agent.send();
+    if (owesRound(history, this.agent.abortedStrategy)) this.agent.send();
   }
 
   attach(): void {
@@ -195,13 +233,30 @@ export class Session {
       this.app.sessions.noteRuntime(this.id);
     });
 
-    this.agent.on("message-finished", ({ message }) => {
+    const claim = (message: AgentNS.Message): void => {
       if (!landsInLedger(message)) return;
       if (this.app.sessions.suppressesPersist(this.id)) return;
 
       if (this.store.sessionMessages.get(message.id) !== undefined) return;
+
+      const at = this.agent.messages.indexOf(message);
+      const previous = at > 0 ? this.agent.messages[at - 1] : undefined;
+      if (previous !== undefined && this.store.sessionMessages.get(previous.id) !== undefined) {
+        this.store.sessionMessages.insertAfter(this.id, previous.id, [
+          ledgerRowOf(message, undefined),
+        ]);
+        return;
+      }
       this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, undefined));
+    };
+
+    // 工具结果一进历史就落账：等它跑完才落的话，中途插进来的用户消息会排到它前面，重载后 tool_calls 后面就跟不上结果了
+    this.agent.on("message-added", ({ message }) => {
+      if (message.role === AgentNS.Role.Tool || message.role === AgentNS.Role.Function) {
+        claim(message);
+      }
     });
+    this.agent.on("message-finished", ({ message }) => claim(message));
 
     this.agent.on("message-changed", ({ message }) => {
       const landing = this.store.sessionMessages.get(message.id);
@@ -571,6 +626,61 @@ function landsInLedger(message: AgentNS.Message): boolean {
   return message.role === "assistant" || message.role === "tool" || message.role === "function";
 }
 
+interface ToolCallKey {
+  readonly id: string | undefined;
+  readonly name: string | undefined;
+}
+
+function callsOf(message: AgentNS.Message): ToolCallKey[] {
+  if (message.role !== AgentNS.Role.Assistant) return [];
+  const calls = message.tool_calls ?? [];
+  if (calls.length > 0) return calls.map((call) => ({ id: call.id, name: call.function?.name }));
+  const legacy = message.function_call;
+  return legacy === undefined ? [] : [{ id: undefined, name: legacy.name }];
+}
+
+function callKeyOf(call: ToolCallKey): string {
+  return call.id != null ? `id:${call.id}` : `fn:${call.name ?? ""}`;
+}
+
+function resultKeyOf(message: AgentNS.Message): string {
+  return message.tool_call_id != null ? `id:${message.tool_call_id}` : `fn:${message.name ?? ""}`;
+}
+
+function isIncluded(message: AgentNS.Message): boolean {
+  return (
+    (message.status == undefined || message.status === AgentNS.MessageStatus.Completed) &&
+    !message.omit
+  );
+}
+
+function placeholderRowOf(
+  call: ToolCallKey,
+  reason: string,
+  id: string,
+  createdAt: number,
+): MessageRow {
+  if (call.id === undefined) {
+    return {
+      id,
+      createdAt,
+      role: AgentNS.Role.Function,
+      name: call.name,
+      content: reason,
+      status: AgentNS.MessageStatus.Completed,
+    };
+  }
+  return {
+    id,
+    createdAt,
+    role: AgentNS.Role.Tool,
+    tool_call_id: call.id,
+    name: call.name,
+    content: reason,
+    status: AgentNS.MessageStatus.Completed,
+  };
+}
+
 function queuedEntry(entry: InboxEntry): AgentNS.InboxEntryWithContent {
   return {
     messageId: entry.id,
@@ -589,10 +699,7 @@ function ledgerRowOf(message: AgentNS.Message, landing: MessageRow | undefined):
   };
 }
 
-function owesRound(
-  history: readonly AgentNS.Message[],
-  messageStrategy: AbortedMessageStrategy,
-): boolean {
+function owesRound(history: readonly AgentNS.Message[], strategy: AbortedStrategy): boolean {
   const tail = history.at(-1);
   if (tail === undefined) return false;
   switch (tail.role) {
@@ -608,7 +715,7 @@ function owesRound(
       if (tail.status === AgentNS.MessageStatus.Completed) return false;
 
       if (tail.status === AgentNS.MessageStatus.Aborted) {
-        return !keepsAbortedAnswer(tail, messageStrategy);
+        return !keepsAbortedAnswer(tail, strategy);
       }
 
       return true;
@@ -619,6 +726,8 @@ function owesRound(
 }
 
 const MAX_ASSETS_PER_MESSAGE = 4;
+
+const LOST_TOOL_RESULT_REASON = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
 
 function assertDeliverable(
   sessionId: string,

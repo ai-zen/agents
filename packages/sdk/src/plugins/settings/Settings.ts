@@ -1,7 +1,6 @@
 import { resolve } from "node:path";
 
-import { DEFAULT_ABORTED_TOOL_ROUND_REASON } from "@ai-zen/agents-core";
-import type { AbortedMessageStrategy, AbortedToolRoundStrategy } from "@ai-zen/agents-core";
+import type { AbortedStrategy } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import type { App } from "../../app/App.js";
@@ -32,6 +31,7 @@ export type SettingChoices = "agents" | "models" | "imageModels";
 
 export interface SettingEntry<T = unknown> {
   readonly key: string;
+  readonly title?: string;
   readonly type: SettingType;
 
   readonly values?: readonly string[];
@@ -53,20 +53,13 @@ export const settingRowSchema = z.object({
   range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
   choices: z.enum(["agents", "models", "imageModels"]).optional(),
   default: z.unknown(),
+  title: z.string().optional(),
   label: z.string(),
   value: z.unknown(),
   layer: z.enum(["workspace", "user", "default"]),
 });
 
 export type SettingRowWithLayer = z.infer<typeof settingRowSchema>;
-
-export interface InterruptStrategies {
-  readonly message: AbortedMessageStrategy;
-
-  readonly toolRound: AbortedToolRoundStrategy;
-
-  readonly toolRoundReason: string;
-}
 
 export abstract class SettingsReads {
   abstract read<T>(key: string): T;
@@ -99,12 +92,8 @@ export abstract class SettingsReads {
     return idOf(this.read<string | null>("namingModel"));
   }
 
-  interruptStrategies(): InterruptStrategies {
-    return {
-      message: this.read<AbortedMessageStrategy>("abortedMessageStrategy"),
-      toolRound: this.read<AbortedToolRoundStrategy>("abortedToolRoundStrategy"),
-      toolRoundReason: DEFAULT_ABORTED_TOOL_ROUND_REASON,
-    };
+  get abortedStrategy(): AbortedStrategy {
+    return this.read<AbortedStrategy>("abortedStrategy");
   }
 }
 
@@ -506,6 +495,7 @@ export class Settings extends SettingsReads {
       ...(entry.range === undefined ? {} : { range: entry.range }),
       ...(entry.choices === undefined ? {} : { choices: entry.choices }),
       default: entry.default,
+      ...(entry.title === undefined ? {} : { title: t(entry.title) }),
       label: t(entry.label),
       value: this.valueOf(entry.key, project),
       layer: this.layerOf(entry.key, project),

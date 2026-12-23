@@ -33,8 +33,7 @@ Writes go through `settings.set { key, value, layer?, workspaceId? }`: the user 
 | `namingModel` | model id, may be empty | `null` | The model used for automatic naming; empty means the session's own model |
 | `viewMode` | `detailed`, `brief` | `detailed` | Display level of replies in the terminal |
 | `autoRefreshTools` | `inner-loop-start`, `outer-loop-start`, `off` | `inner-loop-start` | When tools, skills or MCP servers added to the directory become visible to the model |
-| `abortedMessageStrategy` | `keep`, `drop` | `keep` | Whether content the model has already produced is kept when a request is interrupted |
-| `abortedToolRoundStrategy` | `fill`, `drop` | `fill` | How a group of tool calls is handled on interruption |
+| `abortedStrategy` | `keep`, `drop` | `keep` | Whether an interrupted round is kept in the next request (missing tool results filled with the reason) or dropped whole |
 | `defaultMigrationModel` | model id | `deepseek-flash` | The model used for migration |
 
 `defaultAgent`, `defaultModel`, `defaultImageModel`, `namingModel` and `defaultMigrationModel` are references: the id written must exist in the catalog, otherwise `default-agent-missing` / `default-model-missing` / `default-image-model-missing` is returned. The complete field table and the validation rules of each field are in the [settings plugin reference](../../sdk/plugins/settings.md).

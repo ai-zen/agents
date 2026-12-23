@@ -35,7 +35,7 @@ Every tool answers with JSON:
 - Answers come back on their own: the creator of a session (the session its `lineage` points at) is its owner. Whenever a child session produces a new assistant answer (the latest assistant text, read when the agent goes `idle`), the host posts that answer to the owner as a message from the child; each answer is posted once. The call returns before that answer exists, and `create_session` does not wait for it either.
 - Depth is unlimited: a child session receives the same four tools and may open sessions of its own; an answer goes only to the session that created it directly.
 - A child session has a non-null `lineage`, so creating one injects no memory message (see [Context and models](../../host/guide/sessions.md)).
-- Shape filtering: a session's shape comes from its `lineage` (`null` means `human`, anything else `child`). These four tools are available in both `human` and `child` sessions; only one-shot calls exclude them (together with `async_exec` and `async_timeout`), see [Capabilities overview and permissions](../../host/guide/capabilities.md).
+- Shape filtering: a session's shape comes from its `lineage` (`null` means `human`, anything else `child`). These four tools are available in both `human` and `child` sessions; only one-shot calls exclude them (together with `async_exec`, `async_timeout` and `async_cancel`), see [Capabilities overview and permissions](../../host/guide/capabilities.md).
 - The four tools require no domain and no model input. Without the `session` plugin that provides `app.sessions`, `requires: "sessions"` makes them drop out with `missing-domain`.
 - The tool descriptions and the `hint` texts are fixed English strings and do not follow the host language.
 

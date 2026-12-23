@@ -4,15 +4,10 @@ import { PickRequired } from "./Common.js";
 import { Tool, type ToolDeclaration } from "./Tool.js";
 
 import type { Agent } from "./Agent.js";
-import {
-  DEFAULT_ABORTED_TOOL_ROUND_REASON,
-  type AbortedToolRoundStrategy,
-} from "./AbortedToolRounds.js";
-import { type AbortedMessageStrategy } from "./AbortedMessages.js";
+import { DEFAULT_ABORTED_REASON, type AbortedStrategy } from "./Aborted.js";
 import { generateMessageId } from "./Message.js";
 
 export interface UnknownToolContext {
-
   toolCall: AgentNS.ToolCall;
 
   availableTools: Tool[];
@@ -21,7 +16,6 @@ export interface UnknownToolContext {
 }
 
 export class AgentContext {
-
   id: string;
 
   cwd: string;
@@ -37,11 +31,9 @@ export class AgentContext {
 
   sentTools: ToolDeclaration[];
 
-  abortedToolRoundStrategy: AbortedToolRoundStrategy;
+  abortedStrategy: AbortedStrategy;
 
-  abortedToolRoundReason: string;
-
-  abortedMessageStrategy: AbortedMessageStrategy;
+  abortedReason: string;
 
   lifetime: AgentNS.AgentLifetime;
 
@@ -59,10 +51,8 @@ export class AgentContext {
     this.messages = options.messages ?? [];
     this.tools = options.tools ?? [];
     this.sentTools = options.sentTools ?? this.tools;
-    this.abortedToolRoundStrategy = options.abortedToolRoundStrategy ?? "fill";
-    this.abortedToolRoundReason =
-      options.abortedToolRoundReason ?? DEFAULT_ABORTED_TOOL_ROUND_REASON;
-    this.abortedMessageStrategy = options.abortedMessageStrategy ?? "drop";
+    this.abortedStrategy = options.abortedStrategy ?? "keep";
+    this.abortedReason = options.abortedReason ?? DEFAULT_ABORTED_REASON;
   }
 
   append(message: AgentNS.Message) {

@@ -1,6 +1,7 @@
 import type { Tool } from "@ai-zen/agents-core";
 
 import type { Candidates, Source } from "../workspace/Sources.js";
+import { AsyncCancelTool } from "./AsyncCancelTool.js";
 import { AsyncExecTool } from "./AsyncExecTool.js";
 import { AsyncTimeoutTool } from "./AsyncTimeoutTool.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
@@ -32,7 +33,11 @@ class AsyncTaskSource implements Source {
   }
 
   private get list(): readonly Tool[] {
-    this.instances ??= [new AsyncExecTool(this.tasks), new AsyncTimeoutTool(this.tasks)];
+    this.instances ??= [
+      new AsyncExecTool(this.tasks),
+      new AsyncTimeoutTool(this.tasks),
+      new AsyncCancelTool(this.tasks),
+    ];
     return this.instances;
   }
 }

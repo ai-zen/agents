@@ -28,7 +28,7 @@ interface Plugin {
 |---|---|
 | 赋值服务字段 | 将自建服务挂到 `app` 上（例如 `app.greeting = service`）；使用其他插件提供的服务时，可收窄参数类型：`install(app: App & { greeting: Greeting })`。内置插件的服务在 `App` 上已带有类型，因此使用 `app.handoff` 只需声明 `requires: ["handoff"]` |
 | `app.routes.push(table)` | 添加一张 tRPC 路由表；`hostProcedure` 自带令牌校验与统一错误格式，`hostStream(schema)` 声明订阅每帧的结构 |
-| `app.settings.register(entry)` | 登记一个设置字段（`key`、`type`、`values`/`range`/`choices`、`default`、`label`） |
+| `app.settings.register(entry)` | 登记一个设置字段（`key`、`type`、`values`/`range`/`choices`、`default`、可选的 `title`、`label`） |
 | `app.sources.register(source)` | 添加一个按目录提供候选（工具 / 技能 / MCP）的来源 |
 | `app.pipeline(stage, middleware)` | 挂接到 Agent 循环的某个阶段；`middleware` 返回字符串表示拦截该步骤，并将该字符串作为原因 |
 | `app.on(event, handler)` | 订阅事件 |
@@ -58,7 +58,7 @@ interface Plugin {
 | `SessionPlugin` | [`session`](session.md) | `app.sessions`：会话记录与运行中会话，提供 `session.*` 与 `runtime.agent.runOnce` |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`：工作目录、来源与装配，提供 `workspace.*` 路由 |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | 内置工具的来源 |
-| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | 后台任务：`async_exec`、`async_timeout` 与结果回投 |
+| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | 后台任务：`async_exec`、`async_timeout`、`async_cancel` 与结果回投 |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | 磁盘上的 `.js` / `.mjs` 用户工具 |
 | `SkillsPlugin` | [`skills`](skills.md) | 技能与 `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP 配置、连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` 与两个任务工具、`config.mcp.*` 路由 |
