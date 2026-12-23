@@ -13,6 +13,7 @@ import { emitFact } from "../../app/events.js";
 import { hardLineOf } from "../guard/hardLine.js";
 import { hoistsSystemMessages } from "../models/EndpointModel.js";
 import {
+  effectiveThinkingLevel,
   paramsOf,
   resolveModel,
   selectableLevelsOf,
@@ -444,6 +445,7 @@ export class Sessions {
         ? undefined
         : resolveModel(this.app, {
             sessionModelId: input.modelId,
+            agentId: row.agentId,
 
             providerSessionId: id,
           });
@@ -470,7 +472,7 @@ export class Sessions {
       if (resolved !== undefined) session.agent.model = resolved.model;
 
       session.agent.params = paramsOf(
-        next.thinkingLevel,
+        effectiveThinkingLevel(this.app, row.agentId, next.thinkingLevel),
         next.modelId === null ? undefined : this.app.config.model(next.modelId)?.model,
         this.app.log,
         this.app.translator.t,
@@ -672,7 +674,7 @@ export class Sessions {
     this.app.log.warn(
       configured === null
         ? this.app.translator.t(
-            "创建会话时没有助手：配置中没有「defaultAgent」，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限。可以用 config.update { defaultAgent } 设置一个，之后创建的会话就会使用它",
+            '创建会话时没有助手：配置中没有「defaultAgent」，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限。可以用 settings.set { key: "defaultAgent", value } 设置一个，之后创建的会话就会使用它',
             { placeholder },
           )
         : this.app.translator.t(
@@ -913,6 +915,7 @@ export class Sessions {
           sessionModelId: row.modelId,
 
           sessionThinkingLevel: row.thinkingLevel,
+          agentId: row.agentId,
           providerSessionId: id,
           settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
         });
@@ -1011,6 +1014,7 @@ export class Sessions {
       sessionModelId: row.modelId,
 
       sessionThinkingLevel: row.thinkingLevel,
+      agentId: row.agentId,
 
       providerSessionId: id,
 
@@ -1146,6 +1150,7 @@ export class Sessions {
     }
     const model = this.pickModel({
       sessionModelId: row.modelId,
+      agentId: row.agentId,
       providerSessionId: id,
       settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
     }).model;

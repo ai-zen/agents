@@ -78,7 +78,7 @@ const routes = {
 };
 ```
 
-For how to write a plugin, the rules on `requires` and types, and the format of a user plugin on disk, see [Plugins](../plugins.md).
+For how to write a plugin, the rules on `requires` and types, and the format of a user plugin on disk, see [Plugins](../plugins/index.md) and [User plugins](../plugins/user-plugins.md).
 
 ## Using the SDK in tests
 

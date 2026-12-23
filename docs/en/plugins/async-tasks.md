@@ -1,0 +1,63 @@
+# Background tasks (async-tasks)
+
+`AsyncTasksPlugin` mounts `app.tasks` and registers the source `async-tasks`, giving sessions `async_exec` and `async_timeout`: the call returns at once, and when the command ends or the timer fires the result is pushed back into the session that started the task with high priority. Install the plugin when commands exceed the `exec` time limit, or when the session should come back to something later.
+
+## What it provides
+
+| Item | Value |
+|---|---|
+| Export | `AsyncTasksPlugin`, `AsyncTasks` (the type of `app.tasks`) |
+| Plugin id | `async-tasks` |
+| Source id | `async-tasks` |
+| Service | `app.tasks`: `exec`, `timer`, `cancel(taskId)` |
+| Candidate dimension | `tools` |
+| Routes, settings, app events | None |
+| `requires` / `needs` | None |
+
+## Tools
+
+| Tool | Purpose | Parameters | Required domain |
+|---|---|---|---|
+| `async_exec` | Runs a command in the background and returns a task id at once | `command`, `cwd` (`null` means the current working directory), `timeout` (positive milliseconds, `null` means no timeout) | `tasks` |
+| `async_timeout` | Sets a timer that pushes one message into the session when it fires | `ms` (positive milliseconds, no upper limit) | `tasks` |
+
+- Both tools declare `requires: "tasks"`, that is `app.tasks` must exist (this plugin provides it). Without the plugin the assembly report records `missing-domain` (`tasks`).
+- One-shot calls do not offer these tools, while human and child sessions do; see [Capabilities overview and permissions](../capabilities/index.md).
+- The immediate JSON answer is `{"started":true,"taskId":"async_exec-1","command":"...","note":"..."}` for `async_exec` (with `timeout` included when one was given) and `{"started":true,"taskId":"async_timeout-2","ms":<n>,"note":"..."}` for `async_timeout`. A task id is the tool name plus a counter inside the module.
+- Invalid arguments answer with text, for example `async_exec expects "command" to be a string`, `async_exec expects "timeout" to be a positive number of milliseconds when given, got ...` or `async_timeout expects "ms" to be a positive number of milliseconds, got ...`.
+- Both tools need the session that started them: with `ctx.sessionId` missing, `AsyncExecTool` and `AsyncTimeoutTool` throw (`async_exec needs a session to deliver its result to, and this call has none: an executor without an inbox (one-shot) can never take it back`, with the matching text for `async_timeout`).
+
+## Result delivery
+
+- When a command ends, `async_exec` pushes its result into the starting session's inbox with `priority: "high"` and `source: { kind: "system", label: "async_exec" }`. The body is JSON with `task`, `taskId`, `command`, an optional `timeout`, `message` and the command output fields (`stdout`, `stderr`, `exitCode`, `killed`, `terminated`, plus `truncated` when cut); when the output exceeds `maxToolOutput` the body carries `outputTooLarge`, `warning`, `files` and head/tail previews instead.
+- `message` states how the command ended: normally, killed by the timeout, aborted, killed for exceeding the in-memory output cap, or ended without an exit code. The wording follows the host language, for example `Command "{command}" finished with exit code {code}.` (Chinese source string: `命令「{command}」已结束，退出码为 {code}。`).
+- When a timer fires, `async_timeout` pushes JSON of the shape `{"task":"async_timeout","taskId":"async_timeout-2","ms":<n>,"message":"..."}`, where `message` is `Time is up: timer "{taskId}" was set for {ms}ms and has fired.` in English (Chinese source string: `时间到了：定时器「{taskId}」设定的 {ms}ms 已到期`).
+- A result that cannot be delivered is dropped and logged: if the session no longer exists or has no agent the log reads `[async-tasks] [async_exec] result could not be delivered to session "{sessionId}" (it has no agent); dropped`; if the inbox refuses it the log reads `[async-tasks] [async_exec] result could not be delivered to session "{sessionId}" ({why}); dropped`.
+- Commands run through the built-in tools' `runCommand`: `/bin/sh -c` off Windows and `powershell.exe -NoProfile -NonInteractive -Command` on Windows; a timeout or cancellation kills the whole process group; the in-memory output cap is 16 MiB.
+- `async_timeout` has no upper limit on `ms`: values above 2147483647 milliseconds are timed in segments of that length.
+
+## Cancellation and session lifetime
+
+- `app.tasks.cancel(taskId)` cancels a task that is still running and returns `true`; for a task that has ended or does not exist it returns `false`. `async_exec` kills the process group through an `AbortSignal`, and `async_timeout` clears its timer.
+- When the session that started a task stops or is killed (the agent's `stop` / `kill`), the module cancels that session's unfinished tasks and logs `[async-tasks] session "{sessionId}" stopped: {count} task(s) cancelled` (or `killed`).
+
+## Usage and configuration
+
+```ts
+app.use(new AsyncTasksPlugin());
+```
+
+- Optional plugin, assembled by `agents-host`; register it before `app.start()`.
+- The plugin declares neither `requires` nor `needs`. Delivering results uses `app.sessions` from the preinstalled plugins, and the output limit is read from the `maxToolOutput` setting. Excluding the `session` or `settings` plugin through `AppDeps.without` prevents task results from being delivered.
+- The permission dimension is `permissions.tools`; neither tool name has a prefix.
+
+## Relations to other modules
+
+- [Built-in tools](builtin-tools.md): `exec` caps `timeout` at 10000 ms, so longer commands belong in `async_exec`; both share the command runner and output guard.
+- [Sessions](../sessions/index.md): inboxes and the input/output gates; while input is paused `push` throws and a result is treated as undeliverable.
+- [Capabilities overview and permissions](../capabilities/index.md): domain checks and the one-shot exclusion.
+
+## Related links
+
+- [Plugins](index.md)
+- [Tools](../capabilities/tools.md)

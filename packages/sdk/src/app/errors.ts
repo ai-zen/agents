@@ -7,6 +7,7 @@ export const HOST_ERROR_CODES = {
   "agent-id-invalid": "invalid-params",
   "agent-id-mismatch": "invalid-params",
   "agent-model-missing": "invalid-params",
+  "agent-model-params-invalid": "invalid-params",
   "agent-permission-ambiguous": "invalid-params",
   "agent-permission-names": "invalid-params",
   "agent-system-message-missing": "invalid-params",

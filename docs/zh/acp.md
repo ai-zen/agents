@@ -52,6 +52,7 @@ ACP（Agent Client Protocol）是编辑器与 Agent 之间的 stdio 协议。宿
 | session/resume / session/close / session/delete | 对应会话的唤醒、关闭与删除 |
 | session/setTitle | 修改会话名称（`session.rename`） |
 | session/setConfigOption | 切换模型与思考档位（`session.setModel`） |
+| session/cancel（通知） | 中断该会话正在进行的请求（`session.cancel`） |
 
 `additionalDirectories`（附加工作目录）不受支持：一个会话只属于创建它的目录，携带多个目录的请求会被明确拒绝。模型清单取自目录中的 `models` 记录，因此编辑器中可选的模型与目录中的一致。
 

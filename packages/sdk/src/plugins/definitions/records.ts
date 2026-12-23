@@ -1,10 +1,17 @@
+import type { ReasoningLevel } from "@ai-zen/agents-core";
+
 import { foldRowCells, type RowCells } from "../../app/Rows.js";
 import type { Log } from "../../app/ports.js";
 import type { Permissions } from "./Permissions.js";
 
+export interface AgentModelParams {
+  readonly reasoningLevel: ReasoningLevel | null;
+}
+
 export interface AgentDefinitionRow {
   readonly id: string;
   readonly modelId: string | null;
+  readonly modelParams: AgentModelParams;
   readonly permissions: Permissions;
 
   readonly ext: Record<string, unknown>;

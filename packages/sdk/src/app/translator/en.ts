@@ -117,6 +117,14 @@ export const en: Record<string, string> = {
     'Could not read agent definition "{file}": it calls itself "{self}", while a definition\'s id is its file name "{name}" (agents/<id>.json)',
   "无法读取助手定义「{file}」的 {key}：是未知字段，已忽略":
     'Cannot read {key} of "{file}": unknown field, ignored',
+  "助手定义「{id}」的 modelParams 必须是对象":
+    'The modelParams of agent definition "{id}" must be an object',
+  "助手定义「{id}」的 modelParams.reasoningLevel 必须是 {levels} 之一，实际写入的是 {wrote}":
+    'The modelParams.reasoningLevel of agent definition "{id}" must be one of {levels}; it was written as {wrote}',
+  "无法使用助手定义「{file}」的「modelParams」：写入的不是对象，因此该定义下的会话不设默认思考档位":
+    'Cannot use "modelParams" of agent definition "{file}": it is not an object, so sessions under that definition have no default thinking level',
+  "无法读取助手定义「{file}」的 modelParams.reasoningLevel：实际写入的是 {wrote}，不是内核支持的思考档位（{levels}），因此该字段不生效":
+    'Cannot read modelParams.reasoningLevel of agent definition "{file}": it was written as {wrote}, which is not a thinking level the kernel supports ({levels}), so that field has no effect',
   "无法读取「{where}」的权限：顶层同时写了 allow 与 deny，改为全部不允许":
     'Cannot read the permissions of "{where}": allow and deny are both present at the top level, nothing is allowed',
   "无法读取「{where}」的 permissions.{dimension}：{ allow } 与 { deny } 中必须恰好写一个，因此该维度改为全部不允许":
@@ -142,8 +150,8 @@ export const en: Record<string, string> = {
   运行状态: "the runtime state",
   "没有可以挂上新模型的 agent（只改了行记录）":
     "there is no agent to put the new model on (only the row was changed)",
-  "创建会话时没有助手：配置中没有「defaultAgent」，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限。可以用 config.update { defaultAgent } 设置一个，之后创建的会话就会使用它":
-    'A session was created without an agent: the configuration has no "defaultAgent", so its row carries the placeholder id "{placeholder}" and it wakes with an empty prompt and no permissions. Set one with config.update { defaultAgent } and sessions created afterwards use it',
+  '创建会话时没有助手：配置中没有「defaultAgent」，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限。可以用 settings.set { key: "defaultAgent", value } 设置一个，之后创建的会话就会使用它':
+    'A session was created without an agent: the configuration has no "defaultAgent", so its row carries the placeholder id "{placeholder}" and it wakes with an empty prompt and no permissions. Set one with settings.set { key: "defaultAgent", value } and sessions created afterwards use it',
   "创建会话时没有助手：配置中的「defaultAgent」是「{configured}」，但没有任何助手定义的 id 是它，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限":
     'A session was created without an agent: the configuration\'s "defaultAgent" is "{configured}" but no agent definition has that id, so its row carries the placeholder id "{placeholder}" and it wakes with an empty prompt and no permissions',
   "对等会话「{id}」已创建，但发给它的那一句没有投递成功：{why}":
@@ -519,8 +527,8 @@ export const en: Record<string, string> = {
   "单张图片最大 {max} 字节（4MB），当前图片为 {bytes} 字节；超出上限将直接报错，不会截断":
     "A single image may be at most {max} bytes (4MB) and this one is {bytes} bytes; going over the limit is reported as an error rather than truncated",
   "图片模型 {ids}": "image model {ids}",
-  "图片模型「{id}」是出厂内置的：存储中没有对应记录，无法删除（修改后会变为自定义图片模型，届时可以删除）":
-    'Image model "{id}" is built into the product: the store holds no record of it, so it cannot be deleted (once modified it becomes a custom image model and can then be deleted)',
+  "图片模型「{id}」是出厂内置的：定义在代码中，无法删除；如需恢复出厂定义，请执行 reset（只有自行创建的图片模型可以删除）":
+    'Image model "{id}" is built into the product (defined in code) and cannot be deleted; run reset to restore the factory definition (only image models you created yourself can be deleted)',
   "图片模型「{id}」的 id 不能修改：默认项按 id 引用图片模型，改名会同时改变这些引用":
     'The id of image model "{id}" cannot be changed: the defaults refer to image models by id, so renaming it would change those references',
   它在输出任何数据前已关闭: "it closed before outputting any data",
@@ -765,4 +773,21 @@ export const en: Record<string, string> = {
   "宿主请求按磁盘上记录的版本更换后重启（退出码 {code}），将重新启动：数据根「{dataRoot}」":
     'The host asked to be replaced by the version pinned on disk (exit code {code}); starting it again: data root "{dataRoot}"',
   "，": ", ",
+
+  "宿主访问令牌无效": "invalid host access token",
+  "应为字符串": "must be a string",
+  "不在候选值中": "not one of the allowed values",
+  "长度不足": "too short",
+  "超过长度上限": "too long",
+  "应为数字": "must be a number",
+  "应为整数": "must be an integer",
+  "应为布尔值": "must be a boolean",
+  "应为数组": "must be an array",
+  "包含不在候选值中的项": "contains an item that is not one of the allowed values",
+  "项数少于下限": "too few items",
+  "项数超过上限": "too many items",
+  "小于最小值": "below the minimum",
+  "大于最大值": "above the maximum",
+  "缺少字段 {name}": "missing field {name}",
+  "表单中没有字段 {name}": "the form has no field named {name}",
 };

@@ -13,7 +13,7 @@
 
 取值顺序为：**会话上的阈值 > 助手定义中的 `tokenThresholds` > 出厂值**。
 
-- 在定义文件中写入 `tokenThresholds: { handoff: 400000, guard: 800000 }`。安装 `handoff` 与 `guard` 两个插件时，两个字段均为必填数字，且 `handoff` 必须小于 `guard`（不满足时返回 `agent-thresholds-inverted`；缺少数字时返回 `agent-thresholds-missing`）。
+- 在定义文件中写入 `tokenThresholds: { handoff: 400000, guard: 800000 }`。两个字段各自受所属插件校验：安装 `handoff` 时 `tokenThresholds.handoff` 必填数字，安装 `guard` 时 `tokenThresholds.guard` 必填数字，缺少时返回 `agent-thresholds-missing`；同时给出两者时 `handoff` 必须小于 `guard`，否则返回 `agent-thresholds-inverted`。
 - 单个会话可通过 `session.updateThresholds { sessionId, handoffThreshold, guardThreshold }` 覆盖，传入 `null` 表示该字段恢复为定义值或出厂值。若没有任何字段定义防护线，则防护不启用。
 - `session.gates` 等操作不影响这两项阈值；阈值仅在回合边界判断。
 

@@ -11,8 +11,9 @@ An agent definition describes the identity and behaviour of an agent: the system
 | `name` / `description` | Display name and description |
 | `messages` | Preset messages, usually one with `role: "system"`; a new session's history starts with them |
 | `modelId` | Bound model, may be empty (in which case `defaultModel` applies) |
+| `modelParams` | Default request parameters at the definition level: currently `reasoningLevel` (one of the thinking levels the kernel accepts), used as the default thinking level for sessions under this definition. A session's own `thinkingLevel` takes precedence when set; when the session does not set it, this value applies, and when it is absent the model's `defaultParams.reasoningLevel` applies. Writes are validated: `modelParams` must be an object and `reasoningLevel` must be a level the kernel accepts, otherwise `agent-model-params-invalid` is returned |
 | `permissions` | Allow/deny lists for three dimensions: `tools` / `skills` / `mcps`; see [Permissions](../capabilities/index.md#permissions) |
-| `tokenThresholds` | The two token thresholds `{ handoff, guard }`; with `handoff` / `guard` installed both are required, and `handoff` must be smaller than `guard` |
+| `tokenThresholds` | The token thresholds `{ handoff, guard }`; with `handoff` installed `handoff` must be a number, with `guard` installed `guard` must be a number, and when both are given `handoff` must be smaller than `guard` |
 | `custom` | The `messages` of a factory definition are kept in sync with code; `custom: true` marks a definition that has been changed and is no longer synchronised |
 | `createdAt` / `updatedAt` | ISO timestamps that the host writes to the file |
 

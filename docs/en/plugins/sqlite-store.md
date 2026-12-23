@@ -1,0 +1,69 @@
+# SQLite store (sqlite-store)
+
+The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, sessions, messages, assets, notices, credentials and the model catalog all live in `<data root>/v2/ai-zen.db`. It is preinstalled on `App`, so anyone running `agents-host` needs no configuration for it; for tests or embedded use that want an in-memory implementation, see [Memory store](memory-store.md).
+
+## What it provides
+
+| Item | Content |
+|---|---|
+| Exports | `SqliteStorePlugin`, `SqliteStore` (package root) |
+| Plugin id | `sqlite-store` |
+| Service field | `app.store` (`Store`) |
+| Data file | `<data root>/v2/ai-zen.db`; in WAL mode the sibling files `ai-zen.db-wal` and `ai-zen.db-shm` appear as well |
+| Opening log | `<data root>/v2/logs/store.log`, with one appended line per opening and version-handling record |
+| Routes, settings | none |
+
+`install` mounts `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`; passing an instance to the constructor (`new SqliteStorePlugin(store)`) uses that instance instead.
+
+`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, assets and their file mapping, access-token credentials, endpoints, text models and image models. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages`.
+
+`batch(work)` wraps the callback in a single transaction; it takes synchronous callbacks only and does not nest. Nesting throws `batch does not nest: an inner rollback would also undo the outer transaction`, and a callback that returns a Promise throws `batch accepts synchronous work only: COMMIT would run before its first await`.
+
+## Use and configuration
+
+- Preinstalled: `builtinPlugins()` includes `new SqliteStorePlugin()`, so `App` registers it on construction and installs it on `app.start()`; `agents-host` runs this instance.
+- No `requires` or `needs`. A plugin that declares `needs: ["store"]` (for example `ConfigPlugin`) requires the storage service to be present first.
+- To replace it with the in-memory implementation, exclude this plugin with `AppDeps.without` and then `app.use(new MemoryStorePlugin())`. With no plugin providing `store` at all, `app.start()` fails on the missing service. See [Memory store](memory-store.md) for an example.
+- The database path comes from `paths.databaseFile`; `resolveDataRoot()` picks the data root in the order `AI_ZEN_DIR` → `~/.ai-zen` and `pathsFor(dir)` builds the paths below it, see [Runtime environment](../host/runtime.md).
+
+## Version handling when opening
+
+Opening the database checks two versions in order and appends the outcome to `logs/store.log`:
+
+| Check | Location | Current | When it differs |
+|---|---|---|---|
+| Data format version | `PRAGMA user_version` | `2` (`DATA_GENERATION`) | Anything other than `0` or `2`: opening is refused, nothing is archived or rebuilt, and `install` throws |
+| Schema version | `schema_version` in the `meta` table | `6` | Unreadable: opening is refused and the file is left as it is; readable but different: the old database is archived and a new empty one is created |
+
+- A file that does not exist or is 0 bytes is created with the current schema, including `PRAGMA user_version` and `meta.schema_version`.
+- A different schema version renames the old database together with `-wal` / `-shm` to `ai-zen.db.bak-<timestamp>` (appending `-1`, `-2` on name clashes) and creates an empty database; the old history is not migrated. `SqliteStore.archivedDatabase` records `{ file, archived }`, `app.start()` pushes a `database-archived` warning notice when the `notice` plugin is installed, and a `log.warn` line is written as well.
+- Opening runs `PRAGMA foreign_keys = ON` and `PRAGMA journal_mode = WAL`.
+
+Messages when opening is refused:
+
+- Different data format version: `The database in "{file}" is not this version's: its user_version is {found} while this version wants {wanted}. Move that file away (or set user_version back to {wanted}) and try again — this version will neither read it nor replace it automatically.`
+- Unreadable schema version: `Could not read the schema version of "{file}": {why}. The file is left untouched (neither archived nor replaced with an empty database) — confirm where it came from before deciding what to do with it.`
+
+Warning when the schema version differs:
+
+`Cannot use "{file}": database schema version {version} is not {wanted}; archived as "{archived}" and created an empty one`
+
+`database-archived` notice:
+
+`The database format was upgraded: the old database in "{file}" was archived to "{archived}", and the new database is empty (the old history was not migrated)`
+
+## Uninstalling
+
+`uninstall(app)` calls `app.store.close()` to close the database connection. It deletes neither `ai-zen.db`, the `-wal` / `-shm` files, the archived files, nor `logs/store.log`. Both `app.stop()` and `app.unuse("sqlite-store")` take this path, and the data is available again the next time the database is opened.
+
+No built-in plugin depends on this plugin through `requires`, so `app.unuse("sqlite-store")` is not refused. Plugins such as `ConfigPlugin` state their dependency on the storage service in `needs`, which is checked at install time only.
+
+## Related pages
+
+- [Plugins](index.md): the plugin interface, assembly order and the built-in plugin list
+- [Memory store](memory-store.md): the in-memory replacement for the preinstalled store
+- [File blobs](file-blobs.md): the byte store that goes with the database
+- [Runtime environment](../host/runtime.md): the file layout under the data root
+- [SDK](../sdk/index.md): `AppDeps`, `pathsFor` and `without`
+- [Sessions](../sessions/index.md): session, message and inbox records
+- [Model catalog](../settings/models.md): endpoints, text models and image models

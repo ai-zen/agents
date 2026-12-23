@@ -11,7 +11,7 @@ AI-Zen Agents 是一套自托管的 Agent 宿主。宿主运行在您的机器�
 | 管理会话、模型、记忆与自动交接 | [会话](sessions/index.md) |
 | 添加工具、技能、MCP，或限制 Agent 权限 | [能力](capabilities/index.md) |
 | 修改偏好设置、助手定义或模型目录 | [设置](settings/index.md) |
-| 编写插件、嵌入 SDK 或接入编辑器 | [扩展](plugins.md) |
+| 编写插件、嵌入 SDK 或接入编辑器 | [扩展](plugins/index.md) |
 
 ## 组成部分
 

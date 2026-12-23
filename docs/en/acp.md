@@ -52,6 +52,7 @@ Both procedures require a valid token. A `connectionId` cannot be used twice on 
 | session/resume / session/close / session/delete | Wakes, closes and deletes the session |
 | session/setTitle | Changes the session name (`session.rename`) |
 | session/setConfigOption | Switches the model and thinking level (`session.setModel`) |
+| session/cancel (notification) | Interrupts the request in flight for that session (`session.cancel`) |
 
 Additional working directories (`additionalDirectories`) are not supported: a session belongs to the directory it was created in, and a request carrying several directories is refused explicitly. The model list comes from the `models` rows of the catalog, so the models offered in the editor are the ones in your catalog.
 

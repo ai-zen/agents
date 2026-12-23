@@ -136,7 +136,7 @@ export function assertNotFactoryRow(
   throw new HostError(
     "image-model-factory-managed",
     t(
-      "图片模型「{id}」是出厂内置的：存储中没有对应记录，无法删除（修改后会变为自定义图片模型，届时可以删除）",
+      "图片模型「{id}」是出厂内置的：定义在代码中，无法删除；如需恢复出厂定义，请执行 reset（只有自行创建的图片模型可以删除）",
       { id },
     ),
     { entity: "imageModel", imageModelId: id },

@@ -149,42 +149,42 @@ function normalize(request: FormRequest, answer: FormAnswer, t: Translator): For
   const { properties, required } = request.requestedSchema;
 
   for (const name of required ?? []) {
-    if (!(name in content)) throw invalid(t, request.id, `缺少字段 ${name}`);
+    if (!(name in content)) throw invalid(t, request.id, t("缺少字段 {name}", { name }));
   }
 
   for (const [name, value] of Object.entries(content)) {
     const field = properties[name];
-    if (field === undefined) throw invalid(t, request.id, `表单中没有字段 ${name}`);
-    const problem = checkField(field, value);
+    if (field === undefined) throw invalid(t, request.id, t("表单中没有字段 {name}", { name }));
+    const problem = checkField(field, value, t);
     if (problem !== undefined) throw invalid(t, request.id, `${name}：${problem}`);
   }
 
   return { action: "accept", content };
 }
 
-function checkField(field: FormField, value: unknown): string | undefined {
+function checkField(field: FormField, value: unknown, t: Translator): string | undefined {
   switch (field.type) {
     case "string":
-      if (typeof value !== "string") return "应为字符串";
-      if (field.enum !== undefined && !field.enum.includes(value)) return "不在候选值中";
-      if (field.minLength !== undefined && value.length < field.minLength) return "长度不足";
-      if (field.maxLength !== undefined && value.length > field.maxLength) return "超过长度上限";
+      if (typeof value !== "string") return t("应为字符串");
+      if (field.enum !== undefined && !field.enum.includes(value)) return t("不在候选值中");
+      if (field.minLength !== undefined && value.length < field.minLength) return t("长度不足");
+      if (field.maxLength !== undefined && value.length > field.maxLength) return t("超过长度上限");
       return undefined;
     case "number":
-      if (typeof value !== "number" || !Number.isFinite(value)) return "应为数字";
-      return rangeProblem(field, value);
+      if (typeof value !== "number" || !Number.isFinite(value)) return t("应为数字");
+      return rangeProblem(field, value, t);
     case "integer":
-      if (typeof value !== "number" || !Number.isInteger(value)) return "应为整数";
-      return rangeProblem(field, value);
+      if (typeof value !== "number" || !Number.isInteger(value)) return t("应为整数");
+      return rangeProblem(field, value, t);
     case "boolean":
-      return typeof value === "boolean" ? undefined : "应为布尔值";
+      return typeof value === "boolean" ? undefined : t("应为布尔值");
     case "array": {
-      if (!Array.isArray(value)) return "应为数组";
+      if (!Array.isArray(value)) return t("应为数组");
       if (!value.every((item) => typeof item === "string" && field.items.enum.includes(item))) {
-        return "包含不在候选值中的项";
+        return t("包含不在候选值中的项");
       }
-      if (field.minItems !== undefined && value.length < field.minItems) return "项数少于下限";
-      if (field.maxItems !== undefined && value.length > field.maxItems) return "项数超过上限";
+      if (field.minItems !== undefined && value.length < field.minItems) return t("项数少于下限");
+      if (field.maxItems !== undefined && value.length > field.maxItems) return t("项数超过上限");
       return undefined;
     }
   }
@@ -193,9 +193,10 @@ function checkField(field: FormField, value: unknown): string | undefined {
 function rangeProblem(
   field: { minimum?: number; maximum?: number },
   value: number,
+  t: Translator,
 ): string | undefined {
-  if (field.minimum !== undefined && value < field.minimum) return "小于最小值";
-  if (field.maximum !== undefined && value > field.maximum) return "大于最大值";
+  if (field.minimum !== undefined && value < field.minimum) return t("小于最小值");
+  if (field.maximum !== undefined && value > field.maximum) return t("大于最大值");
   return undefined;
 }
 

@@ -11,7 +11,7 @@ A skill is a directory containing a `SKILL.md`; the directory name is the skill 
 3. `<data root>/v2/skills`
 4. `~/.agents/skills`
 
-The frontmatter supports `name`, `description`, `license`, `compatibility` and `metadata`; a skill whose `name` is missing or empty does not take effect. A directory whose `SKILL.md` cannot be read is skipped as a broken file and recorded in the log.
+The frontmatter supports `name`, `description`, `license`, `compatibility` and `metadata`; a skill whose `name` is missing or empty, or whose frontmatter fields are invalid, is logged as a warning and skipped. A directory without a readable `SKILL.md` is skipped silently (nothing is logged).
 
 ## How the model uses a skill
 

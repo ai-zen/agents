@@ -78,7 +78,7 @@ true
 |---|---|
 | [SDK](https://github.com/ai-zen/agents/blob/main/docs/zh/sdk/index.md) | 嵌入宿主：`App` 装配、预装与可选插件、路径、对外服务 |
 | [客户端与扩展](https://github.com/ai-zen/agents/blob/main/docs/zh/sdk/client.md) | 连接宿主、SDK 导出内容、自定义路由、使用 SDK 测试 |
-| [插件](https://github.com/ai-zen/agents/blob/main/docs/zh/plugins.md) | `App` 上的插件、内置插件清单、磁盘上的用户插件、最小示例、插件文案 |
+| [插件](https://github.com/ai-zen/agents/blob/main/docs/zh/plugins/index.md) | `App` 上的插件、内置插件清单、磁盘上的用户插件、最小示例、插件文案 |
 | [宿主](https://github.com/ai-zen/agents/blob/main/docs/zh/host/index.md) | `agents-host` 的子命令与退出码、运行环境、中继与升级 |
 | [TRD](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md) | 设计与数据布局，面向开发者 |
 | [DEVELOPING](https://github.com/ai-zen/agents/blob/main/dev-docs/DEVELOPING.md) | 本仓库的构建与测试方法 |

@@ -13,7 +13,7 @@ Both thresholds count **absolute tokens**, measured on `usage.prompt_tokens` of 
 
 Precedence: **thresholds on the session > `tokenThresholds` on the agent definition > factory values**.
 
-- Write `tokenThresholds: { handoff: 400000, guard: 800000 }` in the definition file. With the `handoff` and `guard` plugins installed both fields are required numbers and `handoff` must be smaller than `guard` (otherwise `agent-thresholds-inverted`; a missing number gives `agent-thresholds-missing`).
+- Write `tokenThresholds: { handoff: 400000, guard: 800000 }` in the definition file. Each field is checked by its own plugin: with `handoff` installed, `tokenThresholds.handoff` must be a number; with `guard` installed, `tokenThresholds.guard` must be a number; a missing number gives `agent-thresholds-missing`. When both are given, `handoff` must be smaller than `guard`, otherwise `agent-thresholds-inverted`.
 - A session can override them with `session.updateThresholds { sessionId, handoffThreshold, guardThreshold }`; `null` restores the definition or factory value. When no guard line is defined anywhere, guarding is off.
 - Operations such as `session.gates` do not affect the thresholds; they are judged at turn boundaries only.
 

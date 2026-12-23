@@ -14,7 +14,7 @@
 
 ## 思考档位
 
-`thinkingLevel` 是会话记录的字段，内核接受的取值为：`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。该字段为空时，使用模型的 `defaultParams.reasoningLevel`（模型自带的默认值）；记录中存有内核不接受的取值时该值不会被使用，系统会记录一条告警，并按「未设置思考档位」发送本次请求。`session.setModel` 会按模型声明的档位校验：模型不支持的档位返回 `thinking-level-invalid`，模型未声明任何档位时返回 `thinking-level-unavailable`。
+`thinkingLevel` 是会话记录的字段，内核接受的取值为：`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。思考档位按以下优先级取值：会话的 `thinkingLevel` > 助手定义的 `modelParams.reasoningLevel` > 模型的 `defaultParams.reasoningLevel`（模型自带的默认值）。即会话未设置该字段时，使用助手定义的默认思考档位；助手定义也未配置时，使用模型自带的默认值。记录中存有内核不接受的取值时该值不会被使用，系统会记录一条告警，并按「未设置思考档位」发送本次请求。`session.setModel` 会按模型声明的档位校验：模型不支持的档位返回 `thinking-level-invalid`，模型未声明任何档位时返回 `thinking-level-unavailable`。
 
 ```
 session.setModel { sessionId, modelId?, thinkingLevel? }   // level 为 thinkingLevel 的旧名称，同样接受

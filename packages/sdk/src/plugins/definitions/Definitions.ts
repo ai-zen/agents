@@ -1,7 +1,8 @@
 import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
-import { AgentNS } from "@ai-zen/agents-core";
+import { AgentNS, REASONING_LEVELS } from "@ai-zen/agents-core";
+import type { ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
@@ -17,6 +18,7 @@ import { reloadDefinition } from "./reload.js";
 import {
   type AgentDefinition,
   type AgentDefinitionRow,
+  type AgentModelParams,
   agentDefinitionWireRowOf,
   definitionExtOf,
 } from "./records.js";
@@ -361,6 +363,43 @@ export class Definitions {
       }
     }
 
+    if (document.modelParams !== undefined) {
+      if (
+        document.modelParams === null ||
+        typeof document.modelParams !== "object" ||
+        Array.isArray(document.modelParams)
+      ) {
+        throw new HostError(
+          "agent-model-params-invalid",
+          this.app.translator.t("助手定义「{id}」的 modelParams 必须是对象", { id }),
+          { entity: "agentDefinition", agentDefinitionId: id, field: "modelParams" },
+        );
+      }
+      const params = asRecord(document.modelParams);
+      if (params.reasoningLevel !== undefined) {
+        const level = params.reasoningLevel;
+        if (typeof level !== "string" || !isReasoningLevel(level)) {
+          throw new HostError(
+            "agent-model-params-invalid",
+            this.app.translator.t(
+              "助手定义「{id}」的 modelParams.reasoningLevel 必须是 {levels} 之一，实际写入的是 {wrote}",
+              {
+                id,
+                levels: REASONING_LEVELS.join("、"),
+                wrote: wroteOf(level),
+              },
+            ),
+            {
+              entity: "agentDefinition",
+              agentDefinitionId: id,
+              field: "modelParams.reasoningLevel",
+              value: level,
+            },
+          );
+        }
+      }
+    }
+
     const modelId = textOf(document.modelId);
     if (modelId !== undefined && !listModels(this.app).some((row) => textOf(row.id) === modelId)) {
       throw new HostError(
@@ -463,6 +502,7 @@ async function readOne(
     row: {
       id,
       modelId: textOf(raw.modelId) ?? null,
+      modelParams: modelParamsOf(raw.modelParams, file, log, t),
       permissions: permissionsOf(raw.permissions, `${file}`, log, t),
     },
     document: { id, ...raw },
@@ -488,6 +528,7 @@ const DEFINITION_FIELDS = [
   "name",
   "description",
   "modelId",
+  "modelParams",
   "permissions",
   "messages",
   "custom",
@@ -510,7 +551,10 @@ function reportUnknownFields(
       .map((cells) => cells.fileKey?.split(".")[0])
       .filter((key): key is string => key !== undefined),
   ]);
-  const keys = Object.keys(raw).filter((key) => !known.has(key));
+  const keys = [
+    ...Object.keys(raw).filter((key) => !known.has(key)),
+    ...nestedModelParamsKeys(raw.modelParams),
+  ];
   unknownSaid.set(
     file,
     reportUnknownKeys(
@@ -520,6 +564,50 @@ function reportUnknownFields(
       (key) => log.warn(t("无法读取助手定义「{file}」的 {key}：是未知字段，已忽略", { file, key })),
     ),
   );
+}
+
+function nestedModelParamsKeys(value: unknown): string[] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.keys(value)
+    .filter((key) => key !== "reasoningLevel")
+    .map((key) => `modelParams.${key}`);
+}
+
+function modelParamsOf(value: unknown, file: string, log: Log, t: Translator): AgentModelParams {
+  if (value === undefined || value === null) return { reasoningLevel: null };
+  if (typeof value !== "object" || Array.isArray(value)) {
+    log.warn(
+      t(
+        "无法使用助手定义「{file}」的「modelParams」：写入的不是对象，因此该定义下的会话不设默认思考档位",
+        { file },
+      ),
+    );
+    return { reasoningLevel: null };
+  }
+  const level = asRecord(value).reasoningLevel;
+  if (level === undefined || level === null) return { reasoningLevel: null };
+  if (typeof level !== "string" || !isReasoningLevel(level)) {
+    log.warn(
+      t(
+        "无法读取助手定义「{file}」的 modelParams.reasoningLevel：实际写入的是 {wrote}，不是内核支持的思考档位（{levels}），因此该字段不生效",
+        { file, wrote: wroteOf(level), levels: REASONING_LEVELS.join("、") },
+      ),
+    );
+    return { reasoningLevel: null };
+  }
+  return { reasoningLevel: level };
+}
+
+function isReasoningLevel(level: string): level is ReasoningLevel {
+  return REASONING_LEVELS.some((known) => known === level);
+}
+
+function wroteOf(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
 }
 
 function permissionsOf(value: unknown, where: string, log: Log, t: Translator): Permissions {

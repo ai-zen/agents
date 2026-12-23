@@ -32,7 +32,7 @@
 | `contextWindow` / `maxOutputTokens` | 声明值 |
 | `reasoningVisibility` | `text` / `summary` / `encrypted` |
 
-图片模型字段为 `id` / `name` / `endpointId` / `modelName` / `defaultSize` / `defaultQuality`，自行创建的条目在列表中带有 `custom: true`。
+图片模型字段为 `id` / `name` / `endpointId` / `modelName` / `defaultSize` / `defaultQuality`；模型列表不返回 `custom` 字段（该标记只出现在目录文档中，用于标明数据库里已有对应记录）。
 
 出厂文本模型按协议族分布（id 前缀可区分端点）：OpenAI 一组默认使用 `openai-responses`，智谱一组使用 `zhipu-chat`，DeepSeek 一组使用 `deepseek-chat`，`opencode-go` 一组绝大多数使用 `opencode-go-chat`，其中 `opencode-go:gpt-5.6-luna` 与 `opencode-go:gpt-6-luna` 使用 `opencode-go-responses`，`opencode-go:claude-haiku-5-5` 使用 `anthropic-messages`。出厂图片模型：`cogview-4`、`glm-image`、`cogview-3-flash`、`gpt-image-2`。
 
@@ -55,7 +55,7 @@
 
 - **端点**：出厂端点可以修改（`models.endpoints.update` 将修改存入数据库记录），不可删除（`endpoint-factory-managed`）；仍挂有文本模型或图片模型的端点删除时返回 `endpoint-in-use`。填写 `apiKey` 时若尚未设置 `defaultModel`，该端点中标记为 `primary` 的模型会被设为 `defaultModel`。
 - **文本模型**：出厂内置模型由代码决定，不可修改或删除；挂载在出厂端点（内置目录）上的模型一律不能新建、修改或删除（`model-on-catalog-endpoint`）。如需让模型使用其他地址，请修改对应端点的 `baseUrl`；如需新增模型，请先通过 `models.endpoints.create` 创建自有端点，再将模型挂载其下，即可自由增改删。`reset` 将出厂内置模型恢复为出厂定义，要求该模型仍位于原出厂端点（否则返回 `model-reset-endpoint-mismatch`）。
-- **图片模型**：可自行新建；出厂内置模型可修改（修改后带有 `custom: true`），但出厂 id 不可删除（`image-model-factory-managed`），自建模型可以删除。`reset` 将出厂内置模型恢复为出厂定义。
+- **图片模型**：可自行新建；出厂内置模型可修改，但出厂 id 不可删除（`image-model-factory-managed`，修改后仍然如此），自建模型可以删除。`reset` 将出厂内置模型恢复为出厂定义。
 - 删除文本模型时，若 `defaultModel` / `namingModel` 指向该模型，会改为同一端点上剩余的第一个模型；`defaultMigrationModel` 找不到替代项时恢复为出厂默认；项目层设置中指向该模型的默认值也会一并调整。删除图片模型时的 `defaultImageModel` 同理。
 
 ## 目录写入接口

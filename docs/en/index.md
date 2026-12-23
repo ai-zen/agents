@@ -11,7 +11,7 @@ AI-Zen Agents is a self-hosted agent host. The host runs on your machine and kee
 | Manage sessions, models, memory and automatic handoff | [Sessions](sessions/index.md) |
 | Add tools, skills or MCP servers, or restrict what an agent may use | [Capabilities](capabilities/index.md) |
 | Change preferences, agent definitions or the model catalog | [Settings](settings/index.md) |
-| Write a plugin, embed the SDK or connect an editor | [Extending](plugins.md) |
+| Write a plugin, embed the SDK or connect an editor | [Extending](plugins/index.md) |
 
 ## Components
 

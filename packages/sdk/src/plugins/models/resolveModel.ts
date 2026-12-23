@@ -5,6 +5,7 @@ import type { App } from "../../app/App.js";
 import type { Ids, Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { type ConfigModel } from "../config/Config.js";
+import type { AgentDefinition } from "../definitions/records.js";
 import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 import type { SettingsReads } from "../settings/Settings.js";
@@ -35,8 +36,10 @@ export interface ResolvedModel {
 
 export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedModel {
   const sessionModelId = request.sessionModelId ?? null;
+  const agentId = request.agentId ?? null;
+  const definition = agentId === null ? undefined : app.definitions.get(agentId);
 
-  const thinkingLevel = request.sessionThinkingLevel ?? null;
+  const thinkingLevel = thinkingLevelWith(definition, request.sessionThinkingLevel);
   if (sessionModelId !== null) {
     return at(
       app,
@@ -47,8 +50,6 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     );
   }
 
-  const agentId = request.agentId ?? null;
-  const definition = agentId === null ? undefined : app.definitions.get(agentId);
   if (agentId !== null && definition === undefined) {
     throw new HostError(
       "agent-missing",
@@ -102,6 +103,26 @@ export function modelById(
   providerSessionId?: string,
 ): ResolvedModel {
   return at(app, source, modelId, thinkingLevel, providerSessionId);
+}
+
+export function effectiveThinkingLevel(
+  app: Pick<ModelDeps, "definitions">,
+  agentId: string | null | undefined,
+  sessionThinkingLevel: string | null | undefined,
+): string | null {
+  if (sessionThinkingLevel !== null && sessionThinkingLevel !== undefined)
+    return sessionThinkingLevel;
+  if (agentId === null || agentId === undefined) return null;
+  return app.definitions.get(agentId)?.modelParams.reasoningLevel ?? null;
+}
+
+function thinkingLevelWith(
+  definition: AgentDefinition | undefined,
+  sessionThinkingLevel: string | null | undefined,
+): string | null {
+  if (sessionThinkingLevel !== null && sessionThinkingLevel !== undefined)
+    return sessionThinkingLevel;
+  return definition?.modelParams.reasoningLevel ?? null;
 }
 
 function at(

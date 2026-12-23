@@ -14,7 +14,7 @@ When no level resolves, the host returns `model-missing` and names the missing l
 
 ## Thinking levels
 
-`thinkingLevel` is a field of the session record; the kernel accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. When the field is empty, the model's `defaultParams.reasoningLevel` applies. A value stored in the record that the kernel does not accept is not used: the host logs a warning and sends the request as if no thinking level were set. `session.setModel` checks the value against the levels the model declares, so a level the model does not declare answers `thinking-level-invalid`, and a model that declares no level at all answers `thinking-level-unavailable`.
+`thinkingLevel` is a field of the session record; the kernel accepts `off`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. The thinking level is taken in this order of precedence: the session's `thinkingLevel`, then the agent definition's `modelParams.reasoningLevel`, then the model's `defaultParams.reasoningLevel` (the model's own default). In other words, when the session does not set the field, the default thinking level from the agent definition applies; when the definition does not configure one either, the model's own default applies. A value stored in the record that the kernel does not accept is not used: the host logs a warning and sends the request as if no thinking level were set. `session.setModel` checks the value against the levels the model declares, so a level the model does not declare answers `thinking-level-invalid`, and a model that declares no level at all answers `thinking-level-unavailable`.
 
 ```
 session.setModel { sessionId, modelId?, thinkingLevel? }   // `level` is the old name of thinkingLevel and is accepted

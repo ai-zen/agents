@@ -8,7 +8,7 @@ npm i @ai-zen/agents-sdk
 
 该包为 ESM，运行于 Node.js；`@ai-zen/agents-core` 是其依赖，会一并安装。
 
-本页说明嵌入宿主的基本方式；客户端连接、导出内容与测试请参阅[客户端与扩展](client.md)，插件编写请参阅[插件](../plugins.md)。
+本页说明嵌入宿主的基本方式；客户端连接、导出内容与测试请参阅[客户端与扩展](client.md)，插件编写请参阅[插件](../plugins/index.md)。
 
 ## 最小示例：一个文件中的宿主
 

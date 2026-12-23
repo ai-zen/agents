@@ -11,8 +11,9 @@
 | `name` / `description` | 显示名称与说明 |
 | `messages` | 预设消息，通常为一条 `role: "system"`；新会话历史的开头即为该内容 |
 | `modelId` | 绑定的模型，可为空（此时回退到 `defaultModel`） |
+| `modelParams` | 助手定义层面的默认请求参数：目前支持 `reasoningLevel`（取值为内核接受的思考档位之一），作为该定义名下会话的默认思考档位。会话自身设置 `thinkingLevel` 后以会话为准；会话未设置时使用该值，未配置时回退到模型的 `defaultParams.reasoningLevel`。写入时校验 `modelParams` 须为对象、`reasoningLevel` 须为内核接受的档位，不合法时返回 `agent-model-params-invalid` |
 | `permissions` | 分维度的权限：`tools` / `skills` / `mcps`，见[权限](../capabilities/index.md#权限) |
-| `tokenThresholds` | `{ handoff, guard }` 的 token 阈值；安装 `handoff` / `guard` 时两者均为必填数字，且 `handoff` 小于 `guard` |
+| `tokenThresholds` | `{ handoff, guard }` 的 token 阈值；安装 `handoff` 时 `handoff` 必填数字、安装 `guard` 时 `guard` 必填数字，同时给出时 `handoff` 须小于 `guard` |
 | `custom` | 出厂助手定义的 `messages` 与代码保持同步；`custom: true` 表示已被修改，不再同步 |
 | `createdAt` / `updatedAt` | ISO 时间，宿主写入文件时附带 |
 

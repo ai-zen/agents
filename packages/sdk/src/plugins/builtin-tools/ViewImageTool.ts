@@ -33,7 +33,7 @@ export class ViewImageTool implements Tool {
       path_or_url: {
         type: "string",
         description:
-          "Local image path (relative or absolute) or an http(s) image URL. Supported formats: JPEG, PNG, GIF, WebP. Local URLs are not supported (such as the file:// protocol, or http(s) addresses pointing to localhost/127.0.0.1 on this machine); use a file path for local images.",
+          "Local image path (relative or absolute). Supported formats: JPEG, PNG, GIF, WebP. Local URLs are not supported (such as the file:// protocol, or http(s) addresses pointing to localhost/127.0.0.1 on this machine); use a file path for local images.",
       },
     },
     required: ["path_or_url"],
@@ -54,7 +54,7 @@ export class ViewImageTool implements Tool {
     if (typeof args === "string") return args;
     const target = stringArg(args, "path_or_url")?.trim();
     if (target === undefined || target === "") {
-      return "view_image requires the path_or_url parameter (a local image path or an http(s) URL)";
+      return "view_image requires the path_or_url parameter (a local image path)";
     }
 
     if (isLocalUrl(target)) {

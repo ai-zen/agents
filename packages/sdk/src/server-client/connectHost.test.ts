@@ -124,7 +124,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const error = await failureOf(client.host.initialize.query());
 
     expect(isTRPCClientError(error)).toBe(true);
-    expect((error as { message: string }).message).toBe("宿主访问令牌无效");
+    expect((error as { message: string }).message).toBe("invalid host access token");
     expect((error as { data: { hostCode: string } }).data.hostCode).toBe("unauthorized");
     expect((error as { data: { hostCategory: string } }).data.hostCategory).toBe("unauthorized");
   });

@@ -78,7 +78,7 @@ const routes = {
 };
 ```
 
-插件编写方法、`requires` 与类型约束、磁盘上的用户插件格式，请参阅[插件](../plugins.md)。
+插件编写方法、`requires` 与类型约束、磁盘上的用户插件格式，请参阅[插件](../plugins/index.md)与[用户插件](../plugins/user-plugins.md)。
 
 ## 使用 SDK 测试
 

@@ -206,7 +206,6 @@ export function removeImageModel(
   const imageModels = rowsOf(document.imageModels);
   const removed = imageModels.find((row) => idOf(row) === id);
   if (removed === undefined) throw imageModelNotFound(id, t);
-  assertNotFactoryManaged(factory, removed, t);
 
   const removedEndpointId = endpointIdOf(removed);
   const remaining = imageModels.filter((row) => idOf(row) !== id);
@@ -314,24 +313,6 @@ function assertImageEndpoint(
   );
 }
 
-function assertNotFactoryManaged(
-  factory: FactoryConfigDocument,
-  model: Record<string, unknown>,
-  t: Translator,
-): void {
-  if (model.custom === true) return;
-  const id = idOf(model);
-  if (!factory.imageModels.some((row) => row.id === id)) return;
-
-  throw new HostError(
-    "image-model-factory-managed",
-    t(
-      "「{id}」是出厂内置的图片模型，不能删除：修改后会变为自定义图片模型（之后可以删除），也可以不选用它",
-      { id: String(id) },
-    ),
-    { entity: "imageModel", imageModelId: id },
-  );
-}
 
 function isReasoningLevel(level: string): boolean {
   return REASONING_LEVELS.some((known) => known === level);

@@ -11,7 +11,7 @@
 3. `<数据根>/v2/skills`
 4. `~/.agents/skills`
 
-frontmatter 支持 `name`、`description`、`license`、`compatibility`、`metadata`；`name` 缺失或为空时该技能不生效；无法读取的 `SKILL.md` 所在目录会按坏文件跳过并在日志中记录。
+frontmatter 支持 `name`、`description`、`license`、`compatibility`、`metadata`；`name` 缺失或为空、或 frontmatter 字段不合法时会记录告警并跳过该技能；目录中没有可读取的 `SKILL.md` 时该目录直接跳过（不记录日志）。
 
 ## 模型如何使用技能
 

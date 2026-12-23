@@ -78,7 +78,7 @@ true
 |---|---|
 | [SDK](https://github.com/ai-zen/agents/blob/main/docs/en/sdk/index.md) | Embedding the host: `App` assembly, preinstalled and optional plugins, paths, the exposed service |
 | [Client and extensions](https://github.com/ai-zen/agents/blob/main/docs/en/sdk/client.md) | Connecting a client, SDK exports, custom routes, testing with the SDK |
-| [Plugins](https://github.com/ai-zen/agents/blob/main/docs/en/plugins.md) | Plugins on `App`, the built-in list, plugins on disk, a minimal example, plugin text |
+| [Plugins](https://github.com/ai-zen/agents/blob/main/docs/en/plugins/index.md) | Plugins on `App`, the built-in list, plugins on disk, a minimal example, plugin text |
 | [Host](https://github.com/ai-zen/agents/blob/main/docs/en/host/index.md) | `agents-host` subcommands and exit codes, runtime environment, relay and upgrades |
 | [TRD](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md) | Design and data layout, for developers |
 | [DEVELOPING](https://github.com/ai-zen/agents/blob/main/dev-docs/DEVELOPING.md) | How to build and test this repository |

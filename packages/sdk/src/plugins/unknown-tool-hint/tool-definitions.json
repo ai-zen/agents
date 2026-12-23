@@ -187,7 +187,7 @@
       "properties": {
         "path_or_url": {
           "type": "string",
-          "description": "Local image path (relative or absolute) or an http(s) image URL. Supported formats: JPEG, PNG, GIF, WebP. Local URLs are not supported (such as the file:// protocol, or http(s) addresses pointing to localhost/127.0.0.1 on this machine); use a file path for local images."
+          "description": "Local image path (relative or absolute). Supported formats: JPEG, PNG, GIF, WebP. Local URLs are not supported (such as the file:// protocol, or http(s) addresses pointing to localhost/127.0.0.1 on this machine); use a file path for local images."
         }
       },
       "required": ["path_or_url"],

@@ -8,7 +8,7 @@ npm i @ai-zen/agents-sdk
 
 The package is ESM and runs on Node.js; `@ai-zen/agents-core` is a dependency and is installed along with it.
 
-This page covers the basic way to embed a host. For connecting as a client, the exports and testing, see [Client and extensions](client.md); for writing plugins, see [Plugins](../plugins.md).
+This page covers the basic way to embed a host. For connecting as a client, the exports and testing, see [Client and extensions](client.md); for writing plugins, see [Plugins](../plugins/index.md).
 
 ## Minimal example: a host in one file
 

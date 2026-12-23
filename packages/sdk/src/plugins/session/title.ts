@@ -104,7 +104,12 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
 
   const resolved =
     naming === null
-      ? resolveModel(app, { sessionModelId: row.modelId, providerSessionId: row.id, settings })
+      ? resolveModel(app, {
+          sessionModelId: row.modelId,
+          agentId: row.agentId,
+          providerSessionId: row.id,
+          settings,
+        })
       : modelById(app, naming, app.translator.t("配置中的 namingModel"), null, row.id);
   const model = resolved.model;
 

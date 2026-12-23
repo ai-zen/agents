@@ -174,4 +174,34 @@ describe("出厂那几条删不掉（「删了会回来」的答案：它从来�
     expect(app.store.imageModels.get(factoryImage.id)).toBeUndefined();
     expect(listImageModels(app).find((row) => row.id === factoryImage.id)).toEqual(factoryImage);
   });
+
+  it("出厂图片模型：无论是否改过都删不掉（image-model-factory-managed）", async () => {
+    const seed = testSeed();
+    const withImage = {
+      ...seed,
+      config: {
+        ...seed.config,
+        imageModels: [
+          {
+            id: "factory-image",
+            name: "F",
+            endpointId: "test-endpoint",
+            modelName: "f",
+            defaultSize: "1024x1024",
+          },
+        ],
+        defaultImageModel: "factory-image",
+      },
+    };
+    const app = await testbed(withImage);
+
+    await expect(app.models.removeImageModel("factory-image")).rejects.toMatchObject({
+      code: "image-model-factory-managed",
+    });
+
+    await app.models.updateImageModel("factory-image", { defaultQuality: "standard" });
+    await expect(app.models.removeImageModel("factory-image")).rejects.toMatchObject({
+      code: "image-model-factory-managed",
+    });
+  });
 });
