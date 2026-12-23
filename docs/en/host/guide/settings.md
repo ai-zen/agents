@@ -1,0 +1,87 @@
+---
+title: Settings, agent definitions and the model catalog
+description: "How the two settings.json layers override each other, the settings you are most likely to change, agent definition files, the rules for creating and deleting catalog entries, and where access tokens and endpoint keys are kept"
+locale: en
+---
+
+# Settings, agent definitions and the model catalog
+
+This page describes the three kinds of configuration and the changes you are most likely to make: scalar settings in two JSONC files, agent definitions in `agents/<id>.json`, and the model catalog (endpoints, text models, image models) as database entities. For the full field tables and validation rules see the [settings plugin](../../sdk/plugins/settings.md), [model catalog](../../sdk/plugins/models.md), [agent definitions](../../sdk/plugins/definitions.md) and [credentials](../../sdk/plugins/credentials.md) references.
+
+## The two layers
+
+| Layer | File | `layer` in `settings.get` |
+|---|---|---|
+| Project-level | `<working directory>/.ai-zen/settings.json` | `workspace` |
+| User-level | `<data root>/v2/settings.json` | `user` |
+| Factory default | The defaults in code | `default` |
+
+Reads take the value in the order **project, then user, then factory**. Both files are JSONC, so comments are allowed. When a layer cannot be read, is not an object or contains a syntax error, that layer provides no field at all (the error, with line and column, goes to the log), and writing to that layer returns `config-unreadable` without overwriting the file. Keys that are not recognised produce a warning and are ignored.
+
+Writes go through `settings.set { key, value, layer?, workspaceId? }`: the user layer by default; the project layer needs `layer: "workspace"` together with a `workspaceId`. `value: null` removes the key from that layer, so the value falls back to the next layer or to the factory default. Before writing, the value is checked against the field type, its list of values and its range; a value that does not fit returns `input-invalid`.
+
+## Settings you are likely to change
+
+| Key | Values | Factory value | Effect |
+|---|---|---|---|
+| `language` | `en`, `zh` | `en` | Language of host output (notices, errors, hints) |
+| `autoTitle` | boolean | `true` | Whether a new session is named automatically after its first reply |
+| `maxToolOutput` | number | `32768` | Maximum characters of one tool call output that is given to the model |
+| `defaultAgent` | agent definition id | `default` | The definition used when no agent is specified |
+| `defaultModel` | model id, may be empty | `null` | The model used when neither the session nor the agent definition names one |
+| `defaultImageModel` | image model id | `cogview-4` | The image model used when none is specified |
+| `namingModel` | model id, may be empty | `null` | The model used for automatic naming; empty means the session's own model |
+| `viewMode` | `detailed`, `brief` | `detailed` | Display level of replies in the terminal |
+| `autoRefreshTools` | `inner-loop-start`, `outer-loop-start`, `off` | `inner-loop-start` | When tools, skills or MCP servers added to the directory become visible to the model |
+| `abortedMessageStrategy` | `keep`, `drop` | `keep` | Whether content the model has already produced is kept when a request is interrupted |
+| `abortedToolRoundStrategy` | `fill`, `drop` | `fill` | How a group of tool calls is handled on interruption |
+| `defaultMigrationModel` | model id | `deepseek-flash` | The model used for migration |
+
+`defaultAgent`, `defaultModel`, `defaultImageModel`, `namingModel` and `defaultMigrationModel` are references: the id written must exist in the catalog, otherwise `default-agent-missing` / `default-model-missing` / `default-image-model-missing` is returned. The complete field table and the validation rules of each field are in the [settings plugin reference](../../sdk/plugins/settings.md).
+
+## Agent definitions
+
+Each definition is one file at `<data root>/v2/agents/<id>.json`, and the file name is the id (letters, digits, dots, underscores and hyphens only, and it may not start with a dot, an underscore or a hyphen). The fields you are most likely to use:
+
+| Field | Meaning |
+|---|---|
+| `version` | Data format version, currently `2`; a file that is missing it or does not have `2` is not read |
+| `messages` | Preset messages, of which at least one must have `role: "system"` (otherwise writing returns `agent-system-message-missing`); a new session's history starts with them |
+| `modelId` | The bound model, may be empty (falls back to `defaultModel`); when given it must exist in the catalog, otherwise `agent-model-missing` |
+| `modelParams.reasoningLevel` | The default thinking level of the sessions under this definition |
+| `permissions` | Permissions on the three dimensions `tools` / `skills` / `mcps`, see [Capabilities and permissions](./capabilities.md) |
+| `tokenThresholds` | The token thresholds `{ handoff, guard }`, see [Sessions](./sessions.md) |
+| `custom` | A factory definition's `messages` stay in sync with code; `custom: true` marks a definition that has been changed and is no longer synchronised |
+
+Typical changes are replacing the system prompt, binding a model, narrowing permissions and adjusting thresholds. Write them with `config.agents.update { agentId, change }` (a shallow top-level merge into the existing definition; `id` cannot be changed); `config.agents.list` / `get` / `create` / `delete` cover the other operations, and `config.agents.reset { agentId }` restores a factory definition to its factory content. You can also edit the file directly — `workspace.reload` re-reads agent definitions as well.
+
+After a definition changes, the host restarts the running sessions under it with the new definition: the round in progress is interrupted and queued messages are kept, and **the new system prompt applies only to sessions created afterwards**. For field validation and error codes see the [agent definitions reference](../../sdk/plugins/definitions.md).
+
+## The model catalog
+
+The model catalog contains endpoints, text models and image models; when it is read, database records are laid over the factory entries and the database record wins for the same id. The key fields of an endpoint are `baseUrl` and `apiKey`, and the models under an endpoint without a `baseUrl` are not usable. The key fields of a model are `endpointId`, `modelName` and `family` (which selects the adapter that sends the request); image models also carry `defaultSize` and `defaultQuality`.
+
+The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already provide an address, so only `apiKey` is missing. When a key is written and `defaultModel` is still unset, the host makes the model marked `primary` on that endpoint the `defaultModel`:
+
+```ts
+await client.models.endpoints.update.mutate({ id: "deepseek", change: { apiKey: "sk-…" } });
+```
+
+Adding models follows these rules:
+
+- **Text models**: a model on a factory endpoint can never be created, changed or deleted (`model-on-catalog-endpoint`). To point a model at another address, change the `baseUrl` of the endpoint; to add a model, create an endpoint of your own with `models.endpoints.create` and mount the model under it, after which it can be created, changed and deleted freely.
+- **Image models**: you can create your own; factory image models can be changed, but a factory id cannot be deleted (`image-model-factory-managed`, even after it has been changed), while an image model you created can be deleted.
+- **Endpoints**: factory endpoints can be changed but not deleted (`endpoint-factory-managed`); deleting an endpoint that still carries text models or image models returns `endpoint-in-use`.
+- **`reset`**: restores an entry to its factory definition. `reset` on a text model requires that the model still sits on its original factory endpoint, otherwise `model-reset-endpoint-mismatch`; entries outside the factory ids have no definition to restore.
+- **What a deletion adjusts**: when a text model is deleted, a `defaultModel` or `namingModel` that points at it is moved to the first remaining model on the same endpoint, and when no other model is left on that endpoint both fields become unset again. `defaultMigrationModel` falls back to the factory default when no replacement is found. References to the model in project-level settings are adjusted as well, and the same applies to `defaultImageModel` when an image model is deleted.
+
+Model lists do not return a `custom` field. Once a catalog write completes, the host reads the catalog again and refreshes the model choice of running sessions. The read and write procedures are listed in the [model catalog reference](../../sdk/plugins/models.md).
+
+## Credentials
+
+| Credential | Where it is kept | How it is used |
+|---|---|---|
+| Access token (a client connecting to the host) | The `credentials` table in the database, keeping only the SHA-256 digest; on this machine the plaintext is in `<data root>/v2/run/token` (mode `0600`) | `agents-host token create / list / revoke`; a client carries `token` in the handshake |
+| Endpoint key | The `apiKey` of that endpoint record | Used by the host when it sends a model request |
+
+Neither kind of credential is kept in `settings.json`. Creating, listing and revoking tokens is described under [Running the host](./index.md); a local token is written automatically only while the data root listens on a loopback address, and other devices need tokens created for them. For the details of the credentials implementation see the [credentials reference](../../sdk/plugins/credentials.md).

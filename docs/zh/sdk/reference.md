@@ -1,0 +1,272 @@
+---
+title: agents-sdk API 参考
+description: "@ai-zen/agents-sdk 的包结构、App 装配、服务表、路由总览、错误模型、导出面与客户端连接"
+locale: zh
+---
+
+# agents-sdk API 参考
+
+本页按「查得到的符号」组织 `@ai-zen/agents-sdk`：包结构、`App` 装配参数与语义、服务表、全部路由名称与返回结构规则、`HostError` 错误模型、根入口导出面与插件清单，以及 `@ai-zen/agents-sdk/server-client` 的连接接口。嵌入宿主的操作步骤见[使用文档](./guide.md)，插件细节见[插件概览](./plugins/index.md)，客户端承载进程见 [`agents-host` 参考](../host/reference.md)，内核见 [`agents-core` 参考](../core/reference.md)。
+
+## 包结构与入口
+
+| 路径 | 内容 |
+|---|---|
+| `src/index.ts` | 包根导出面（服务端侧全部符号） |
+| `src/app/` | `App` 装配：`App.ts`（`App`、`AppDeps`、`Paths`、`Versions`）、`paths.ts`（`pathsFor`、`resolveDataRoot`）、`services.ts`（`ServiceMap`、`SERVICE_NAMES`）、`errors.ts`（`HostError`、`HOST_ERROR_CODES`）、`AppLock.ts`、`Plugin.ts`、`seed.ts`、`ports.ts`、`events.ts`、`Rows.ts`、`Pipelines.ts`、`scope.ts`、`translator/` |
+| `src/plugins/*` | 每个内置插件一个目录，目录内 `index.ts` 导出插件类，其余为实现与路由表（`plugins/trpc/routes/*.ts`） |
+| `src/store/` | 存储接口 `Store.ts`、`archived.ts` |
+| `src/server-client/` | 客户端入口 `index.ts`、`hostFile.ts`、`hostClient.ts`、`ensureHost.ts` |
+| `src/factory/` | 出厂清单 `factoryDocuments()` |
+| `src/presets.ts` | 预装插件清单 `builtinPlugins()` |
+
+两个子路径导出：`@ai-zen/agents-sdk`（根入口）与 `@ai-zen/agents-sdk/server-client`（客户端）。该包仅支持 ESM，运行于 Node.js，依赖 `@ai-zen/agents-core`。
+
+## App 装配
+
+```ts
+new App(deps: AppDeps)
+```
+
+| `AppDeps` 字段 | 类型 | 默认值 |
+|---|---|---|
+| `paths` | `Paths` | 必填，通常由 `pathsFor(dataRoot)` 生成 |
+| `seed` | `FactoryDocuments` | `factoryDocuments()`（出厂端点、模型、默认助手与 MCP 清单） |
+| `clock` | `Clock`（`now(): number`） | `systemClock` |
+| `ids` | `Ids`（`next(): string`） | `coreIds`（`generateMessageId`） |
+| `log` | `Log`（`info` / `warn` / `error`） | `stderrLog` |
+| `fetch` | `Fetch` | `globalFetch` |
+| `versions` | `Versions`（`host` / `sdk` / `core`） | `{ host: "unknown", sdk: SDK_VERSION, core: CORE_VERSION }` |
+| `launcher` | `boolean` | `false` |
+| `without` | `readonly string[]` | 无；列出**预装插件**的 id，被排除的插件不登记也不占用同名 id |
+
+`Paths` 字段（`pathsFor(dataRoot)` 生成，全部位于 `<数据根>/v2/` 下）：`dataRoot`、`generationDir`、`databaseFile`（`ai-zen.db`）、`blobDir`（`assets`）、`settingsFile`、`memoryFile`（`memory/memory.md`）、`pluginsDir`（`plugins`）、`pluginsFile`（`plugins.json`）、`agentsDir`（`agents`）、`homeDir`、`logs`（`logs`）、`hostFile`（`run/host.json`）、`tokenFile`（`run/token`）、`appLockFile`（`run/app.lock`）、`versionPinFile`（`run/next-version.json`）、`relayIdFile`（`run/relay-id`）、`relayKeyFile`（`run/relay.key`）。`resolveDataRoot(env?)` 依次读取 `AI_ZEN_DIR`、`~/.ai-zen`。
+
+`builtinPlugins()` 返回预装插件实例的数组，顺序为 `SqliteStorePlugin`、`FileBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`；`App` 构造时跳过 `without` 中的 id 后逐个 `use()`。
+
+| 成员 | 语义 |
+|---|---|
+| `app.use(plugin)` | 仅登记。`start()` 之后再调用抛出 `app.use(<id>): plugins must be registered before start()`；同一 id 重复登记抛出 `duplicate plugin id: <id>` |
+| `app.install(plugin)` | 立即安装并启动一个插件。`needs` 未满足时抛出 `cannot install plugin <id>: required services not installed: <names>`；`install` 中途抛错时回滚该次安装登记的路由、来源、设置键、管线、服务字段与行扩展 |
+| `app.unuse(id)` | 调用 `uninstall(app)` 并撤销登记；有插件通过 `requires` 依赖它时抛出 `HostError("plugin-in-use")`；`uninstall` 抛错时抛出 `plugin-uninstall-failed`；未安装且未登记时抛出 `app.unuse(<id>): no such installed plugin` |
+| `app.unuseAll(ids)` | 按安装逆序卸载给定 id |
+| `app.installed()` | 已安装插件的 id 列表 |
+| `app.start()` | 取 `app.lock` → `bootstrapDataRoot` → 按 `requires` 与登记顺序安装已登记插件 → 推送启动通知 |
+| `app.stop()` | 关停全部会话 → 按安装逆序调用 `uninstall` → 释放 `app.lock`；重复调用返回同一 promise |
+
+`app.lock` 由 `takeAppLock` 以 `run/app.lock` 上的硬链接实现，内容为 `{ pid, startedAt }`；持有者进程已不存在时接管陈旧锁并写一条告警；同一数据根上第二个 App 抛出 `数据根上已有一个 App 在运行（pid <pid>，数据根 <dataRoot>）：同一数据根只允许运行一个 App`。`bootstrapDataRoot(paths, seed, deps)` 建立目录、写入 `agents/default.json` 与用户级 `mcp.json`（已存在时同步或保留，损坏时改名归档），返回 `{ agent, mcp, archived }`，`archived` 中的文件各推一条 `config-recovered` 通知；数据库被归档时另推 `database-archived` 通知。
+
+插件声明 `requires?: readonly string[]`（插件 id 依赖）与 `needs?: readonly ServiceName[]`（安装所需服务）：`requires` 指向未登记的 id 时 `start()` 抛出 `cannot install plugin <id>: required plugin <id> is not registered (call app.use first)`，成环时抛出 `cannot install plugin <id>: dependency cycle: <a> -> <b>`；`needs` 尚未满足时该插件暂缓安装，每装上其他插件后重试暂缓队列。
+
+`app.serviceNames` 返回存在的服务名（按 `SERVICE_NAMES` 顺序过滤），`app.hasService(name)` 判断服务字段是否有值。基础结构字段：`paths`、`clock`、`ids`、`log`、`fetch`、`versions`、`launcher`、`seed`、`translator`、`events`、`pipelines`、`routes`、`sources`、`rows`，方法 `app.pipeline(stage, middleware)`、`app.on(event, handler)`、`app.has(domain)`。
+## 服务表
+
+服务名到服务类型的映射即 `ServiceMap`（导出 `ServiceMap`、`ServiceName`、`SERVICE_NAMES`）；`App` 的类型为外壳与该映射的组合，未安装时字段为 `undefined`，读取不抛错。服务字段如下（`app.images` 不在其中）：
+
+| 服务字段 | 类型 | 提供插件 |
+|---|---|---|
+| `store` | `Store` | `sqlite-store`（`SqliteStorePlugin`）或 `memory-store`（`MemoryStorePlugin`） |
+| `blobs` | `Blobs` | `file-blobs` 或 `memory-blobs` |
+| `assets` | `Assets` | `asset` |
+| `settings` | `Settings` | `settings` |
+| `config` | `Config` | `config` |
+| `definitions` | `Definitions` | `definitions` |
+| `forms` | `Forms` | `form` |
+| `models` | `Models` | `models` |
+| `notices` | `Notices` | `notice` |
+| `sessions` | `Sessions` | `session` |
+| `workspaces` | `Workspaces` | `workspace` |
+| `credentials` | `Credentials` | `credentials` |
+| `search` | `Search` | `search` |
+| `handoff` | `Handoff` | `handoff` |
+| `guard` | `Guard` | `guard` |
+| `mcp` | `Mcp` | `mcp` |
+| `upgrades` | `Upgrades` | `upgrades` |
+| `acp` | `AcpServe` | `acp` |
+| `trpc` | `TrpcServe` | `trpc` |
+| `tasks` | `AsyncTasks` | `async-tasks` |
+| `plugins` | `Plugins` | `user-plugins` |
+
+`app.images` 不在服务表内：它返回 `Images | undefined`，由 `asset` 插件挂载，仅当配置中存在图片模型时可用（`app.has("images")` 即「存在 `app.images` 且 `config.imageModels` 非空」）。
+
+## 路由总览
+
+路由名统一为 `域.动作` 形式（`models.endpoints.list` 为三段），线路上为同一点串，客户端侧通过嵌套代理调用（`client.models.endpoints.list`）。路由表由各插件在 `install` 中推入 `app.routes`，`hostRoutesOf(app)` 返回 `trpcRoutes`（`hostRoutes`）加 `app.routes`；客户端类型 `HostRouter` 来自包内静态合并的 `builtinRoutes`。`routeNames(routes)` 列出表中全部名称，`host.initialize` 的 `procedures` 即 `routeNames(hostRoutesOf(app))`。
+
+| 域 | 路由名 |
+|---|---|
+| `host` | `host.initialize`、`host.diagnostics`、`host.shutdown`、`host.upgrade` |
+| `session` | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.history`、`session.open`、`session.update`（订阅）、`session.watch`（订阅）、`session.updateAutoHandoff`、`session.updateThresholds` |
+| `runtime` | `runtime.agent.runOnce` |
+| `workspace` | `workspace.list`、`workspace.ensure`、`workspace.remove`、`workspace.rename`、`workspace.files`、`workspace.reload` |
+| `config` | `config.agents.list`、`config.agents.get`、`config.agents.create`、`config.agents.update`、`config.agents.delete`、`config.agents.reset`、`config.mcp.list`、`config.mcp.update`、`config.mcp.delete` |
+| `models` | `models.endpoints.list`、`models.endpoints.create`、`models.endpoints.update`、`models.endpoints.delete`、`models.text.list`、`models.text.create`、`models.text.update`、`models.text.delete`、`models.text.reset`、`models.image.list`、`models.image.create`、`models.image.update`、`models.image.delete`、`models.image.reset` |
+| `settings` | `settings.get`、`settings.set` |
+| `notice` | `notice.list`、`notice.clear`、`notice.delete` |
+| `asset` | `asset.get`、`asset.upload`、`asset.list` |
+| `form` | `form.list`、`form.answer` |
+| `search` | `search.messages`、`search.sessions` |
+| `plugins` | `plugins.list`、`plugins.setEnabled`、`plugins.reload` |
+| `acp` | `acp.attach`（订阅）、`acp.frame` |
+| `handoff` | `handoff.start`、`handoff.cancel`、`handoff.status` |
+
+返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`models.text.list` 的 `models`）；单条或单个变更返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`config.agents.get` 的 `definition`）；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`session.cost` 的 `{ messages, assets }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
+
+`hostProcedure` 是已带令牌校验与统一错误格式的过程基座，`hostStream(frameSchema)` 在其上记 `meta.frames` 声明订阅每帧结构。自定义路由表以对象形式写点串名，推入 `app.routes` 即可被下一次连接使用：
+
+```ts
+import { z } from "zod";
+import { hostProcedure } from "@ai-zen/agents-sdk";
+
+app.routes.push({
+  "hello.say": hostProcedure
+    .input(z.object({ name: z.string() }))
+    .output(z.object({ text: z.string() }))
+    .query(({ input }) => ({ text: `hi ${input.name}` })),
+});
+```
+
+## 错误模型
+
+`HostError extends Error`：字段 `code: HostErrorCode`、`category: HostErrorCategory`、`details?: unknown`，`name` 为 `HostError`。`HostErrorCategory` 取 `invalid-params`、`not-found`、`unsupported`、`unauthorized`、`busy`、`internal`；`HOST_ERROR_CODES` 是错误码到分类的只读映射，`HostErrorCode = keyof typeof HOST_ERROR_CODES`。`internalError(cause)` 把任意异常转成 `HostError`（`AgentError` 保留其 `code`，其余为 `internal`）。
+
+`hostTrpc` 的 `errorFormatter` 把 `HostError` 折叠为 tRPC 错误：`data.hostCode` 为宿主错误码、`data.hostCategory` 为分类、`data.hostDetails` 为 `details`（未定义时不出现），同时给出 `data.code` 与 `data.httpStatus`，`message` 为宿主文案。分类到 tRPC 错误码的映射为 `invalid-params` → `BAD_REQUEST`、`not-found` → `NOT_FOUND`、`unsupported` → `METHOD_NOT_SUPPORTED`、`unauthorized` → `UNAUTHORIZED`、`busy` → `CONFLICT`、`internal` → `INTERNAL_SERVER_ERROR`。路由名不存在时折叠为 `procedure-missing`，入参不符时为 `input-invalid`。
+
+`HOST_ERROR_CODES` 按分类列出全部错误码：
+
+| 分类 | 错误码 |
+|---|---|
+| `invalid-params` | 全部 `agent-*`（`agent-exists`、`agent-id-immutable`、`agent-id-invalid`、`agent-id-mismatch`、`agent-model-missing`、`agent-model-params-invalid`、`agent-permission-ambiguous`、`agent-permission-names`、`agent-system-message-missing`、`agent-thresholds-inverted`、`agent-thresholds-missing`）、`asset-count-exceeded`、`asset-too-large`、`acp-connection-taken`、`config-unreadable`、`cwd-not-directory`、`default-agent-missing`、`default-image-model-missing`、`default-model-missing`、`endpoint-exists`、`endpoint-factory-managed`、`endpoint-id-immutable`、`endpoint-id-missing`、`endpoint-in-use`、`form-answer-invalid`、`idempotency-key-mismatch`、`image-model-endpoint-missing`、`image-model-exists`、`image-model-factory-managed`、`image-model-id-immutable`、`image-model-id-missing`、`input-invalid`、`mcp-config-unreadable`、`model-endpoint-missing`、`model-exists`、`model-family-unsupported`、`model-id-immutable`、`model-id-missing`、`model-on-catalog-endpoint`、`model-reasoning-level-unknown`、`model-reset-endpoint-mismatch`、`plugin-in-use`、`plugin-not-toggleable`、`thinking-level-invalid`、`thinking-level-unavailable`、`version-invalid` |
+| `not-found` | `acp-connection-missing`、`agent-missing`、`agent-not-in-catalog`、`asset-bytes-missing`、`asset-missing`、`endpoint-missing`、`form-missing`、`image-model-missing`、`image-model-not-in-catalog`、`mcp-server-missing`、`message-missing`、`model-missing`、`model-not-in-catalog`、`plugin-missing`、`procedure-missing`、`session-missing`、`version-not-available`、`workspace-cwd-missing`、`workspace-missing` |
+| `unauthorized` | `unauthorized` |
+| `unsupported` | `handoff-no-write-tool`、`lifecycle-missing`、`mcp-layer-not-writable` |
+| `busy` | `session-busy`、`handoff-busy`、`handoff-in-progress`、`handoff-output-paused`、`input-paused` |
+| `internal` | `internal`、`model-not-completable`、`plugin-uninstall-failed`、`request-failed`、`stream-failed`、`closed`、`asset-unsupported` |
+
+## 导出面
+
+以 `packages/sdk/src/index.ts` 为准，按类别列出；同名类型与值一并列出。
+
+| 组 | 导出 |
+|---|---|
+| App 与装配 | `App`、`builtinPlugins`、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch`、`factoryDocuments`、`Events`、`Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Translations`、`createTranslator`、`translatorFor`；类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`、`Plugin`、`Clock`、`Fetch`、`Ids`、`Log`、`AppEvent`、`AppEventName`、`EventHandler`、`RowCells`、`Middleware`、`StageName`、`FactoryDocuments`、`Language`、`Translator`、`TranslationTable` |
+| 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`、`UserPluginsPlugin` |
+| 存储与字节 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs`；类型 `Store`、`Blobs`、`AssetsStore`、`CredentialsStore`、`SessionInboxStore`、`SessionMessagesStore`、`NoticesStore`、`SearchStore`、`SessionsStore`、`WorkspacesStore`、`InboxEntry`、`MessageRow` |
+| 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Definitions`、`Models`、`Config`、`Settings`、`Assets`、`Notices`、`Forms`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`、`Upgrades`、`TrpcServe`、`AcpServe`；类型 `AcpConnection`、`AcpServeDeps`、`AcpStdio` |
+| 会话与工作区辅助 | `lastPromptTokens`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`EXCERPT_CHARS`、`sessionWatch`、`sessionWireRowOf`、`createPeerSessionTools`、`skillSource`、`userToolSource`、`builtinSource`、`mcpSource`、`peerSessionSource`、常量 `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`；类型 `SessionView`、`SessionRow`、`SessionWireRow`、`SessionNameSource`、`TitleOutcome`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`SessionWatchFrame`、`WorkspaceRow`、`RowChange`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`Candidate`、`Candidates`、`Source`、`WorkspaceReloadReport`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`McpServer`、`McpEntry`、`McpLayer`、`McpServerManifest`、`McpConnectable`、`McpRejectReason`、`McpTransport`、`McpWriteResult`、`NewNotice`、`NoticeRow`、`NoticeLevel`、`SearchHit`、`MessageSearchScope`、`AssetRow`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`、`AskedForm`、`CredentialRow`、`SettingEntry`、`SettingRowWithLayer`、`SettingType`、`SettingsFile`、`SettingsReads`、`EndpointRow`、`ImageModelRow`、`ModelRow`、`ConfigEndpoint`、`ConfigImageModel`、`ConfigModel`、`AgentDefinition`、`AgentDefinitionRow`、`PeerSessionActivity`、`PeerSessionCreated`、`PeerSessionPosted`、`PeerSessionRejectReason`、`PeerSessionSendRejectReason`、`PeerSessionStatus`、`PeerSessionWoken` |
+| 模型适配 | `ChatCompletionsModel`、`resolveModel`、`modelById`、`familyNames`、`listEndpoints`、`listImageModels`、`listModels`、`mergedEndpoints`、`mergedImageModels`、`mergedModels`；类型 `ModelRequest`、`ResolvedModel` |
+| 校验 schema | `sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`noticeRowSchema`、`settingRowSchema`、`endpointRowSchema`、`imageModelRowSchema`、`modelRowSchema`、`formRequestSchema`、`formAnswerSchema`、`searchHitSchema`、`titleOutcomeSchema`、`inboxEntrySchema`、`messageContentSchema`、`sessionToolsSchema`、`dimensionSchema`、`borrowedSchema` |
+| 路由与连接（服务端） | `hostProcedure`、`hostStream`、`createHostApiRouter`、`hostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、`trpcRoutes`、`LOOPBACK_ADDRESS`、各路由表 `hostRoutes`、`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`definitionRoutes`、`pluginsRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`oneShotRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`；类型 `HostApiRouter`、`HostRouter`、`HostRoutes`、`ConnectionContext`、`TrpcServeDeps`、`RelayDial` |
+| 宿主文件与令牌 | `readHostFile`、`writeHostFile`、`clearHostFile`、`isProcessAlive`、`localToken`、`ensureLocalToken`；类型 `HostFileInfo` |
+| 升级 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`（`HOST_PACKAGE`、`UPGRADE_EXIT_CODE` 由 `plugins/upgrades/index.ts` 导出，根入口未转出） |
+| 错误 | `HostError`、`internalError`、`HOST_ERROR_CODES`；类型 `HostErrorCode`、`HostErrorCategory` |
+| 常量与判定 | `DEFAULT_GUARD_LINE`、`DEFAULT_HANDOFF_LINE`、`handoffCellsOf`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`HandoffGate`、`commitSwap`、`rollbackSwap`、`traceBeforeSwap`、`createResumeInstruction`、`HANDOFF_RESUME_SOURCE_LABEL`、`DENY_ALL`、`verdictOf`、`ALLOW_NODE_MODULES`、`scanVerdictOf`、`DEFINITION_RELOADED_NOTICE_CODE`、`reloadDefinition`、`databaseArchivedNotice`、`writeJsonFile`、`settingsFileAt`、`projectSettingsFile`、`assetIdsOf`；类型 `ThresholdsDeps`、`HandoffCells`、`SelfHandoffOutcome`、`SelfHandoffWatch`、`SwapTrace`、`Dimension`、`PermissionNames`、`Permissions`、`ArchivedDatabase` |
+
+`HostRouter` 是 `builtinRoutes` 的类型，`hostApiRouter` 是同一份路由的静态值，`createHostApiRouter(routes?)` 的默认参数也是它，因此 `createTRPCClient<HostRouter>(...)` 可推导出嵌套代理类型。如需增加带类型的路由，使用 tRPC 的 `mergeRouters(hostApiRouter, 您的路由)`。
+
+## 插件清单
+
+`origin` 为 `factory` 的预装插件与 `agents-host` 装配的可选插件见下表；每行的链接指向该插件的专页，插件接口与装配细节见[插件概览](./plugins/index.md)。
+
+| id | 导出类 | 服务与工具 |
+|---|---|---|
+| [`sqlite-store`](./plugins/sqlite-store.md) | `SqliteStorePlugin` | `app.store`：`<数据根>/v2/ai-zen.db` |
+| [`memory-store`](./plugins/memory-store.md) | `MemoryStorePlugin` | `app.store`：内存存储 |
+| [`file-blobs`](./plugins/file-blobs.md) | `FileBlobsPlugin` | `app.blobs`：`<数据根>/v2/assets/` |
+| [`memory-blobs`](./plugins/memory-blobs.md) | `MemoryBlobsPlugin` | `app.blobs`：内存存储 |
+| [`settings`](./plugins/settings.md) | `SettingsPlugin` | `app.settings`，`settings.*` 路由 |
+| [`config`](./plugins/config.md) | `ConfigPlugin` | `app.config`（`needs: ["store"]`） |
+| [`definitions`](./plugins/definitions.md) | `DefinitionsPlugin` | `app.definitions`，`config.agents.*` 路由 |
+| [`search`](./plugins/search.md) | `SearchPlugin` | `app.search`，`search.*` 路由 |
+| [`credentials`](./plugins/credentials.md) | `CredentialsPlugin` | `app.credentials` |
+| [`asset`](./plugins/asset.md) | `AssetPlugin` | `app.assets`、`app.images`，`asset.*` 路由 |
+| [`form`](./plugins/form.md) | `FormPlugin` | `app.forms`，`form.*` 路由 |
+| [`models`](./plugins/models.md) | `ModelsPlugin` | `app.models`，`models.*` 路由 |
+| [`notice`](./plugins/notice.md) | `NoticePlugin` | `app.notices`，`notice.*` 路由 |
+| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`，`session.*` 与 `runtime.agent.runOnce` |
+| [`workspace`](./plugins/workspace.md) | `WorkspacePlugin` | `app.workspaces`，`workspace.*` 路由 |
+| [`builtin-tools`](./plugins/builtin-tools.md) | `BuiltinToolsPlugin` | 内置工具的来源 |
+| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`，`async_exec` / `async_timeout` |
+| [`user-tools`](./plugins/user-tools.md) | `UserToolsPlugin` | 磁盘上的用户工具 |
+| [`skills`](./plugins/skills.md) | `SkillsPlugin` | 技能与 `load_skill` |
+| [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`，`config.mcp.*` 路由与 `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |
+| [`peer-sessions`](./plugins/peer-sessions.md) | `PeerSessionsPlugin` | `create_session` / `post_message` / `read_session_status` / `wake_session` |
+| [`handoff`](./plugins/handoff.md) | `HandoffPlugin` | `app.handoff`，`handoff.*` 与 `session.updateAutoHandoff` |
+| [`guard`](./plugins/guard.md) | `GuardPlugin` | `app.guard`，`session.updateThresholds`（`requires: ["handoff"]`） |
+| [`scan-guard`](./plugins/scan-guard.md) | `ScanGuardPlugin` | 扫描拦截 |
+| [`unknown-tool-hint`](./plugins/unknown-tool-hint.md) | `UnknownToolHintPlugin` | 未知工具提示 |
+| [`crash`](./plugins/crash.md) | `CrashPlugin` | 崩溃转储与通知 |
+| [`auto-refresh`](./plugins/auto-refresh.md) | `AutoRefreshPlugin` | 工具列表自动刷新（`needs: ["settings"]`） |
+| [`acp`](./plugins/acp.md) | `AcpPlugin` | `app.acp`，`acp.attach` / `acp.frame` |
+| [`trpc`](./plugins/trpc.md) | `TrpcPlugin` | `app.trpc`，`host.*` 路由（`requires: ["credentials"]`） |
+| [`upgrades`](./plugins/upgrades.md) | `UpgradesPlugin` | `app.upgrades`，`host.upgrade` |
+| [`user-plugins`](./plugins/user-plugins.md) | `UserPluginsPlugin` | `app.plugins`，`plugins.*` 路由 |
+
+## 客户端：`@ai-zen/agents-sdk/server-client`
+
+`src/server-client/index.ts` 的导出：`connectHost`、`ensureHost`（类型 `EnsureHostOptions`、`HostAt`、`HostLaunchStage`）、`hostApiRouter`（类型 `HostRouter`）、`readHostFile`、`isProcessAlive`（类型 `HostFileInfo`）、`localToken`，以及从 `@trpc/client` 转出的 `TRPCClientError`、`getUntypedClient`、`isTRPCClientError` 与类型 `TRPCClient`、`TRPCWebSocketClient`。`instanceof` 判断依赖模块实例，安装了两份 `@trpc/client` 时请使用 SDK 转出的符号。
+
+### connectHost
+
+```ts
+connectHost(url: string, options: { token: string; t?: Translator })
+  : Promise<{ client: TRPCClient<HostRouter>; socket: TRPCWebSocketClient }>
+```
+
+内部创建 `createWSClient`：`connectionParams` 为 `{ token }`，`wsLink` 挂到 `createTRPCClient<HostRouter>`，keep-alive 间隔 5000 ms、pong 超时 3000 ms、重连延迟依次为 0、250、500、1000 ms（上限 1000 ms）。首次连接失败时立即以 `无法连接宿主「{url}」：{why}` 抛出（`t` 缺省为透传，即中文源串），并关闭 socket。返回值中的 `socket` 需由调用方 `close()`；断线重连、挂起调用与订阅续跑由 tRPC 的 `createWSClient` 负责。
+
+### ensureHost
+
+```ts
+ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt>
+```
+
+`EnsureHostOptions` 字段：`entry`（本地宿主入口脚本）、`range`（npm 版本范围）、`log`（日志行回调）、`onStage`（阶段回调）、`signal`（中止信号）、`t`（翻译器）。`HostLaunchStage` 取 `resolving`、`downloading`、`installing`、`starting`、`connected`；`ensureHost` 自身会报告 `resolving`、走 `npx` 时的 `downloading` 与 `installing`、以及发现文件出现后的 `starting`（`connected` 留给调用方在建立连接后自己报告）。`HostAt` 为 `{ info: HostFileInfo; spawned?: ChildProcess }`。
+
+行为：`run/host.json` 存在且其中 `pid` 存活时直接返回；否则按以下优先级选择启动方式 —— 存在版本锁定 `run/next-version.json` 时使用 `npx -y @ai-zen/agents-host@<锁定版本> app --ai-zen-dir <数据根> --port 0`；否则给了 `entry` 时使用 `node <entry> app --ai-zen-dir <数据根> --port 0`；否则给了非空 `range` 时使用 `npx -y @ai-zen/agents-host@<range> app --ai-zen-dir <数据根> --port 0`；三者都没有时抛出 `无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）`。子进程输出写入 `<数据根>/v2/logs/acp-spawn.log`，通过监视 `run/` 目录等待 `host.json` 出现且 `pid` 变化；子进程以退出码 75 结束时重新启动一次（`UPGRADE_EXIT_CODE`），第二次仍未生成发现文件则报错并指向该日志。
+
+### 发现文件与令牌
+
+`readHostFile(path)` 解析 `<数据根>/v2/run/host.json`：`{ pid, url, version, dataRoot, startedAt }`（zod 校验，文件不存在或字段不符时返回 `undefined`；非 `ENOENT` 的读取错误照常抛出）。`writeHostFile` / `clearHostFile` 以临时文件加重命名写入、直接删除。`isProcessAlive(pid)` 通过 `process.kill(pid, 0)` 判断，`ESRCH` 之外的错误视为存活。`localToken(tokenFile)` 读取 `run/token` 并去除首尾空白（文件不存在时返回空字符串，两个函数均由包根入口导出）；`ensureLocalToken(credentials, file)` 在文件内容不是有效令牌时新建一条 note 为 `local` 的凭证并以 `0600` 写入。
+
+令牌通过握手参数传递：服务端在每次连接上读取 `connectionParams.token` 作为 `ConnectionContext.token`，每条 `hostProcedure` 校验，缺少或无效时返回 `unauthorized`（文案 `宿主访问令牌无效`）。
+
+### host.initialize
+
+`client.host.initialize.query()`（入参 `z.void()`）返回：`protocolVersion: 1`、`procedures: string[]`（`routeNames(hostRoutesOf(app))`）、`modules: string[]`（`app.serviceNames`）、`versions: { host, sdk, core }`、`launcher: boolean`（`AppDeps.launcher` 的值；schema 中为可选字段，宿主实际总是给出 `true` 或 `false`）。
+
+### 订阅与错误读取
+
+```ts
+// observer
+const sub = client.session.update.subscribe(
+  { sessionId },
+  { onData: (frame) => {}, onError: (error) => {}, onComplete: () => {} },
+);
+sub.unsubscribe();
+
+// for await
+for await (const frame of client.session.update.subscribe({ sessionId })) {
+  console.log(frame.sessionId, frame.update.sessionUpdate);
+}
+```
+
+无参数的订阅（`session.watch`）入参为 `z.void()`，调用时传 `undefined`。失败时抛出 `TRPCClientError`：`message` 为宿主文案，`error.data.hostCode`、`error.data.hostCategory`、`error.data.hostDetails` 为宿主错误码、分类与细节，`isTRPCClientError(error)` 用于收窄类型。
+
+### 典型调用
+
+```ts
+const { client, socket } = await connectHost(url, { token });
+
+const hello = await client.host.initialize.query();
+console.log(hello.versions.host, hello.modules.includes("credentials"));
+
+const { sessions } = await client.session.list.query({});
+const { session } = await client.session.create.mutate({ workspaceId });
+const { sessionId, messageId } = await client.session.push.mutate({
+  sessionId: session.id,
+  content: "继续",
+});
+
+await socket.close();
+```

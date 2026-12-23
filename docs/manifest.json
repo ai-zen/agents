@@ -18,7 +18,7 @@
   "sections": {
     "zh": [
       {
-        "title": "文档首页",
+        "title": "首页",
         "path": "zh/index.md"
       },
       {
@@ -26,109 +26,54 @@
         "path": "zh/getting-started.md"
       },
       {
-        "title": "宿主",
+        "title": "agents-core",
         "items": [
           {
-            "title": "概览",
-            "path": "zh/host/index.md"
+            "title": "使用文档",
+            "path": "zh/core/guide.md"
           },
           {
-            "title": "运行环境",
-            "path": "zh/host/runtime.md"
-          },
-          {
-            "title": "中继",
-            "path": "zh/host/relay.md"
-          },
-          {
-            "title": "升级",
-            "path": "zh/host/upgrade.md"
+            "title": "API 参考",
+            "path": "zh/core/reference.md"
           }
         ]
       },
       {
-        "title": "会话",
+        "title": "agents-sdk",
         "items": [
           {
-            "title": "概览",
-            "path": "zh/sessions/index.md"
+            "title": "使用文档",
+            "path": "zh/sdk/guide.md"
           },
           {
-            "title": "上下文与模型",
-            "path": "zh/sessions/context.md"
+            "title": "API 参考",
+            "path": "zh/sdk/reference.md"
           },
-          {
-            "title": "阈值与交接",
-            "path": "zh/sessions/handoff.md"
-          }
-        ]
-      },
-      {
-        "title": "能力",
-        "items": [
-          {
-            "title": "概览与权限",
-            "path": "zh/capabilities/index.md"
-          },
-          {
-            "title": "工具",
-            "path": "zh/capabilities/tools.md"
-          },
-          {
-            "title": "技能",
-            "path": "zh/capabilities/skills.md"
-          },
-          {
-            "title": "MCP",
-            "path": "zh/capabilities/mcp.md"
-          }
-        ]
-      },
-      {
-        "title": "设置",
-        "items": [
-          {
-            "title": "概览与字段",
-            "path": "zh/settings/index.md"
-          },
-          {
-            "title": "助手定义",
-            "path": "zh/settings/agents.md"
-          },
-          {
-            "title": "模型目录",
-            "path": "zh/settings/models.md"
-          }
-        ]
-      },
-      {
-        "title": "扩展",
-        "items": [
           {
             "title": "插件",
             "items": [
               {
                 "title": "概览",
-                "path": "zh/plugins/index.md"
+                "path": "zh/sdk/plugins/index.md"
               },
               {
                 "title": "存储插件",
                 "items": [
                   {
                     "title": "SQLite 存储",
-                    "path": "zh/plugins/sqlite-store.md"
+                    "path": "zh/sdk/plugins/sqlite-store.md"
                   },
                   {
                     "title": "内存存储",
-                    "path": "zh/plugins/memory-store.md"
+                    "path": "zh/sdk/plugins/memory-store.md"
                   },
                   {
                     "title": "文件字节存储",
-                    "path": "zh/plugins/file-blobs.md"
+                    "path": "zh/sdk/plugins/file-blobs.md"
                   },
                   {
                     "title": "内存字节存储",
-                    "path": "zh/plugins/memory-blobs.md"
+                    "path": "zh/sdk/plugins/memory-blobs.md"
                   }
                 ]
               },
@@ -137,47 +82,47 @@
                 "items": [
                   {
                     "title": "设置",
-                    "path": "zh/plugins/settings.md"
+                    "path": "zh/sdk/plugins/settings.md"
                   },
                   {
                     "title": "配置视图",
-                    "path": "zh/plugins/config.md"
+                    "path": "zh/sdk/plugins/config.md"
                   },
                   {
                     "title": "助手定义",
-                    "path": "zh/plugins/definitions.md"
+                    "path": "zh/sdk/plugins/definitions.md"
                   },
                   {
                     "title": "模型目录",
-                    "path": "zh/plugins/models.md"
+                    "path": "zh/sdk/plugins/models.md"
                   },
                   {
                     "title": "素材",
-                    "path": "zh/plugins/asset.md"
+                    "path": "zh/sdk/plugins/asset.md"
                   },
                   {
                     "title": "表单",
-                    "path": "zh/plugins/form.md"
+                    "path": "zh/sdk/plugins/form.md"
                   },
                   {
                     "title": "通知",
-                    "path": "zh/plugins/notice.md"
+                    "path": "zh/sdk/plugins/notice.md"
                   },
                   {
                     "title": "搜索",
-                    "path": "zh/plugins/search.md"
+                    "path": "zh/sdk/plugins/search.md"
                   },
                   {
                     "title": "访问凭据",
-                    "path": "zh/plugins/credentials.md"
+                    "path": "zh/sdk/plugins/credentials.md"
                   },
                   {
                     "title": "会话",
-                    "path": "zh/plugins/session.md"
+                    "path": "zh/sdk/plugins/session.md"
                   },
                   {
                     "title": "工作区",
-                    "path": "zh/plugins/workspace.md"
+                    "path": "zh/sdk/plugins/workspace.md"
                   }
                 ]
               },
@@ -186,27 +131,27 @@
                 "items": [
                   {
                     "title": "内置工具",
-                    "path": "zh/plugins/builtin-tools.md"
+                    "path": "zh/sdk/plugins/builtin-tools.md"
                   },
                   {
                     "title": "后台任务",
-                    "path": "zh/plugins/async-tasks.md"
+                    "path": "zh/sdk/plugins/async-tasks.md"
                   },
                   {
                     "title": "用户工具",
-                    "path": "zh/plugins/user-tools.md"
+                    "path": "zh/sdk/plugins/user-tools.md"
                   },
                   {
                     "title": "技能",
-                    "path": "zh/plugins/skills.md"
+                    "path": "zh/sdk/plugins/skills.md"
                   },
                   {
                     "title": "MCP",
-                    "path": "zh/plugins/mcp.md"
+                    "path": "zh/sdk/plugins/mcp.md"
                   },
                   {
                     "title": "平级会话",
-                    "path": "zh/plugins/peer-sessions.md"
+                    "path": "zh/sdk/plugins/peer-sessions.md"
                   }
                 ]
               },
@@ -215,80 +160,105 @@
                 "items": [
                   {
                     "title": "交接",
-                    "path": "zh/plugins/handoff.md"
+                    "path": "zh/sdk/plugins/handoff.md"
                   },
                   {
                     "title": "防护",
-                    "path": "zh/plugins/guard.md"
+                    "path": "zh/sdk/plugins/guard.md"
                   },
                   {
                     "title": "扫描拦截",
-                    "path": "zh/plugins/scan-guard.md"
+                    "path": "zh/sdk/plugins/scan-guard.md"
                   },
                   {
                     "title": "未知工具提示",
-                    "path": "zh/plugins/unknown-tool-hint.md"
+                    "path": "zh/sdk/plugins/unknown-tool-hint.md"
                   },
                   {
                     "title": "崩溃现场",
-                    "path": "zh/plugins/crash.md"
+                    "path": "zh/sdk/plugins/crash.md"
                   },
                   {
                     "title": "自动刷新",
-                    "path": "zh/plugins/auto-refresh.md"
+                    "path": "zh/sdk/plugins/auto-refresh.md"
                   },
                   {
                     "title": "ACP",
-                    "path": "zh/plugins/acp.md"
+                    "path": "zh/sdk/plugins/acp.md"
                   },
                   {
                     "title": "对外服务",
-                    "path": "zh/plugins/trpc.md"
+                    "path": "zh/sdk/plugins/trpc.md"
                   },
                   {
                     "title": "升级",
-                    "path": "zh/plugins/upgrades.md"
+                    "path": "zh/sdk/plugins/upgrades.md"
                   }
                 ]
               },
               {
-                "title": "指南",
-                "items": [
-                  {
-                    "title": "用户插件",
-                    "path": "zh/plugins/user-plugins.md"
-                  },
-                  {
-                    "title": "插件文案",
-                    "path": "zh/plugins/i18n.md"
-                  }
-                ]
+                "title": "用户插件",
+                "path": "zh/sdk/plugins/user-plugins.md"
+              },
+              {
+                "title": "插件文案",
+                "path": "zh/sdk/plugins/i18n.md"
               }
             ]
-          },
+          }
+        ]
+      },
+      {
+        "title": "agents-host",
+        "items": [
           {
-            "title": "SDK",
+            "title": "使用文档",
             "items": [
               {
-                "title": "嵌入宿主",
-                "path": "zh/sdk/index.md"
+                "title": "部署与运维",
+                "path": "zh/host/guide/index.md"
               },
               {
-                "title": "客户端与扩展",
-                "path": "zh/sdk/client.md"
+                "title": "会话",
+                "path": "zh/host/guide/sessions.md"
+              },
+              {
+                "title": "能力",
+                "path": "zh/host/guide/capabilities.md"
+              },
+              {
+                "title": "配置",
+                "path": "zh/host/guide/settings.md"
+              },
+              {
+                "title": "编辑器接入（ACP）",
+                "path": "zh/host/guide/acp.md"
               }
             ]
           },
           {
-            "title": "ACP",
-            "path": "zh/acp.md"
+            "title": "API 参考",
+            "path": "zh/host/reference.md"
+          }
+        ]
+      },
+      {
+        "title": "agents-relay",
+        "items": [
+          {
+            "title": "使用文档",
+            "path": "zh/relay/guide.md"
+          },
+          {
+            "title": "API 参考",
+            "path": "zh/relay/reference.md"
           }
         ]
       }
     ],
     "en": [
       {
-        "title": "Documentation home",
+        "title": "Home",
         "path": "en/index.md"
       },
       {
@@ -296,109 +266,54 @@
         "path": "en/getting-started.md"
       },
       {
-        "title": "Host",
+        "title": "agents-core",
         "items": [
           {
-            "title": "Overview",
-            "path": "en/host/index.md"
+            "title": "Guide",
+            "path": "en/core/guide.md"
           },
           {
-            "title": "Runtime environment",
-            "path": "en/host/runtime.md"
-          },
-          {
-            "title": "Relay",
-            "path": "en/host/relay.md"
-          },
-          {
-            "title": "Upgrade",
-            "path": "en/host/upgrade.md"
+            "title": "API reference",
+            "path": "en/core/reference.md"
           }
         ]
       },
       {
-        "title": "Sessions",
+        "title": "agents-sdk",
         "items": [
           {
-            "title": "Overview",
-            "path": "en/sessions/index.md"
+            "title": "Guide",
+            "path": "en/sdk/guide.md"
           },
           {
-            "title": "Context and models",
-            "path": "en/sessions/context.md"
+            "title": "API reference",
+            "path": "en/sdk/reference.md"
           },
-          {
-            "title": "Thresholds and handoff",
-            "path": "en/sessions/handoff.md"
-          }
-        ]
-      },
-      {
-        "title": "Capabilities",
-        "items": [
-          {
-            "title": "Overview and permissions",
-            "path": "en/capabilities/index.md"
-          },
-          {
-            "title": "Tools",
-            "path": "en/capabilities/tools.md"
-          },
-          {
-            "title": "Skills",
-            "path": "en/capabilities/skills.md"
-          },
-          {
-            "title": "MCP",
-            "path": "en/capabilities/mcp.md"
-          }
-        ]
-      },
-      {
-        "title": "Settings",
-        "items": [
-          {
-            "title": "Overview and fields",
-            "path": "en/settings/index.md"
-          },
-          {
-            "title": "Agent definitions",
-            "path": "en/settings/agents.md"
-          },
-          {
-            "title": "Model catalog",
-            "path": "en/settings/models.md"
-          }
-        ]
-      },
-      {
-        "title": "Extending",
-        "items": [
           {
             "title": "Plugins",
             "items": [
               {
                 "title": "Overview",
-                "path": "en/plugins/index.md"
+                "path": "en/sdk/plugins/index.md"
               },
               {
                 "title": "Storage plugins",
                 "items": [
                   {
                     "title": "SQLite store",
-                    "path": "en/plugins/sqlite-store.md"
+                    "path": "en/sdk/plugins/sqlite-store.md"
                   },
                   {
                     "title": "Memory store",
-                    "path": "en/plugins/memory-store.md"
+                    "path": "en/sdk/plugins/memory-store.md"
                   },
                   {
                     "title": "File blobs",
-                    "path": "en/plugins/file-blobs.md"
+                    "path": "en/sdk/plugins/file-blobs.md"
                   },
                   {
                     "title": "Memory blobs",
-                    "path": "en/plugins/memory-blobs.md"
+                    "path": "en/sdk/plugins/memory-blobs.md"
                   }
                 ]
               },
@@ -407,47 +322,47 @@
                 "items": [
                   {
                     "title": "Settings",
-                    "path": "en/plugins/settings.md"
+                    "path": "en/sdk/plugins/settings.md"
                   },
                   {
                     "title": "Configuration view",
-                    "path": "en/plugins/config.md"
+                    "path": "en/sdk/plugins/config.md"
                   },
                   {
                     "title": "Agent definitions",
-                    "path": "en/plugins/definitions.md"
+                    "path": "en/sdk/plugins/definitions.md"
                   },
                   {
                     "title": "Model catalog",
-                    "path": "en/plugins/models.md"
+                    "path": "en/sdk/plugins/models.md"
                   },
                   {
                     "title": "Assets",
-                    "path": "en/plugins/asset.md"
+                    "path": "en/sdk/plugins/asset.md"
                   },
                   {
                     "title": "Forms",
-                    "path": "en/plugins/form.md"
+                    "path": "en/sdk/plugins/form.md"
                   },
                   {
                     "title": "Notices",
-                    "path": "en/plugins/notice.md"
+                    "path": "en/sdk/plugins/notice.md"
                   },
                   {
                     "title": "Search",
-                    "path": "en/plugins/search.md"
+                    "path": "en/sdk/plugins/search.md"
                   },
                   {
                     "title": "Credentials",
-                    "path": "en/plugins/credentials.md"
+                    "path": "en/sdk/plugins/credentials.md"
                   },
                   {
                     "title": "Sessions",
-                    "path": "en/plugins/session.md"
+                    "path": "en/sdk/plugins/session.md"
                   },
                   {
                     "title": "Workspaces",
-                    "path": "en/plugins/workspace.md"
+                    "path": "en/sdk/plugins/workspace.md"
                   }
                 ]
               },
@@ -456,27 +371,27 @@
                 "items": [
                   {
                     "title": "Built-in tools",
-                    "path": "en/plugins/builtin-tools.md"
+                    "path": "en/sdk/plugins/builtin-tools.md"
                   },
                   {
                     "title": "Background tasks",
-                    "path": "en/plugins/async-tasks.md"
+                    "path": "en/sdk/plugins/async-tasks.md"
                   },
                   {
                     "title": "User tools",
-                    "path": "en/plugins/user-tools.md"
+                    "path": "en/sdk/plugins/user-tools.md"
                   },
                   {
                     "title": "Skills",
-                    "path": "en/plugins/skills.md"
+                    "path": "en/sdk/plugins/skills.md"
                   },
                   {
                     "title": "MCP",
-                    "path": "en/plugins/mcp.md"
+                    "path": "en/sdk/plugins/mcp.md"
                   },
                   {
                     "title": "Peer sessions",
-                    "path": "en/plugins/peer-sessions.md"
+                    "path": "en/sdk/plugins/peer-sessions.md"
                   }
                 ]
               },
@@ -485,73 +400,98 @@
                 "items": [
                   {
                     "title": "Handoff",
-                    "path": "en/plugins/handoff.md"
+                    "path": "en/sdk/plugins/handoff.md"
                   },
                   {
                     "title": "Guard",
-                    "path": "en/plugins/guard.md"
+                    "path": "en/sdk/plugins/guard.md"
                   },
                   {
                     "title": "Scan guard",
-                    "path": "en/plugins/scan-guard.md"
+                    "path": "en/sdk/plugins/scan-guard.md"
                   },
                   {
                     "title": "Unknown tool hint",
-                    "path": "en/plugins/unknown-tool-hint.md"
+                    "path": "en/sdk/plugins/unknown-tool-hint.md"
                   },
                   {
                     "title": "Crash capture",
-                    "path": "en/plugins/crash.md"
+                    "path": "en/sdk/plugins/crash.md"
                   },
                   {
                     "title": "Automatic refresh",
-                    "path": "en/plugins/auto-refresh.md"
+                    "path": "en/sdk/plugins/auto-refresh.md"
                   },
                   {
                     "title": "ACP",
-                    "path": "en/plugins/acp.md"
+                    "path": "en/sdk/plugins/acp.md"
                   },
                   {
                     "title": "Outward service",
-                    "path": "en/plugins/trpc.md"
+                    "path": "en/sdk/plugins/trpc.md"
                   },
                   {
                     "title": "Upgrades",
-                    "path": "en/plugins/upgrades.md"
+                    "path": "en/sdk/plugins/upgrades.md"
                   }
                 ]
               },
               {
-                "title": "Guides",
-                "items": [
-                  {
-                    "title": "User plugins",
-                    "path": "en/plugins/user-plugins.md"
-                  },
-                  {
-                    "title": "Plugin text",
-                    "path": "en/plugins/i18n.md"
-                  }
-                ]
+                "title": "User plugins",
+                "path": "en/sdk/plugins/user-plugins.md"
+              },
+              {
+                "title": "Plugin text",
+                "path": "en/sdk/plugins/i18n.md"
               }
             ]
-          },
+          }
+        ]
+      },
+      {
+        "title": "agents-host",
+        "items": [
           {
-            "title": "SDK",
+            "title": "Guide",
             "items": [
               {
-                "title": "Embedding the host",
-                "path": "en/sdk/index.md"
+                "title": "Running the host",
+                "path": "en/host/guide/index.md"
               },
               {
-                "title": "Client and extensions",
-                "path": "en/sdk/client.md"
+                "title": "Sessions",
+                "path": "en/host/guide/sessions.md"
+              },
+              {
+                "title": "Capabilities",
+                "path": "en/host/guide/capabilities.md"
+              },
+              {
+                "title": "Settings",
+                "path": "en/host/guide/settings.md"
+              },
+              {
+                "title": "Editor integration (ACP)",
+                "path": "en/host/guide/acp.md"
               }
             ]
           },
           {
-            "title": "ACP",
-            "path": "en/acp.md"
+            "title": "API reference",
+            "path": "en/host/reference.md"
+          }
+        ]
+      },
+      {
+        "title": "agents-relay",
+        "items": [
+          {
+            "title": "Guide",
+            "path": "en/relay/guide.md"
+          },
+          {
+            "title": "API reference",
+            "path": "en/relay/reference.md"
           }
         ]
       }
