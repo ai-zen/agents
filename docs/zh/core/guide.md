@@ -84,9 +84,19 @@ console.log((await agent.runOnce("ping")).at(-1)?.content);
 
 ## 模型与工具的提供方式
 
-- **模型**：实现 `Model` 的四个受保护方法即可。`formatBody` 转换请求体，`post` 发送并返回原始流，`formatStream` 把原始流转成 `AgentNS.Delta` 增量流，`formatError` 把异常转成 `AgentError`。`declaration` 声明输入类型（`text` / `image` / `file`）、是否支持工具，以及可选的上下文与思考档位；内核据此决定是否把图片发送给模型。若只需对接 OpenAI 兼容的 Chat Completions 接口，用 `fromOpenAI` 包装客户端即可（见上节）；其它方言（OpenAI Responses、DeepSeek、智谱、Anthropic Messages、opencode-go）的适配器位于 SDK。
+- **模型**：实现 `Model` 的四个受保护方法即可。`formatBody` 转换请求体，`post` 发送并返回原始流，`formatStream` 把原始流转成 `AgentNS.Delta` 增量流，`formatError` 把异常转成 `AgentError`。`declaration` 声明输入类型（`text` / `image` / `file`）、是否支持工具，以及可选的上下文与思考档位；内核原样传递消息，不读取该声明，它供调用方（例如 SDK 的工具与模型能力判定）使用。若只需对接 OpenAI 兼容的 Chat Completions 接口，用 `fromOpenAI` 包装客户端即可（见上节）；其它方言（OpenAI Responses、DeepSeek、智谱、Anthropic Messages、opencode-go）的适配器位于 SDK。
 - **工具**：把实现了 `name`、`description`、`parameters` 与 `call` 的对象放入 `tools` 数组即可；`CallbackTool` 用回调实现同一接口。`requires` 与 `requiresModelInput` 由使用方判定，内核只负责在模型请求工具时按名称查找并并发执行。
 - **消息**：构造时传入 `messages` 作为历史开头；此后消息数组就是全部状态，下一批开始时由修复步骤纠正半截消息与未配对的工具结果。
+- **图片与文件**：在用户消息中放入 `image_url`（`url` 可以是 http(s) 地址或 `data:` URL）或 `file`（`file_id` / `file_data` / `filename`）内容块；`fromOpenAI` 会把它们原样放进 `content` 数组。`type: "image"` 的素材块属于 SDK 的素材存储，core 中没有对应的解析器（`fromOpenAI` 遇到它抛出 `asset-unsupported`）。
+  ```ts
+  const model = fromOpenAI(client, { model: "gpt-4.1-mini", declaration: { input: ["text", "image"], tools: true } });
+  const agent = new Agent({ model, messages: [Message.System("Describe the image.")], lifetime: "one-shot" });
+  const image = await readFile("photo.png");
+  const messages = await agent.runOnce([
+    { type: "text", text: "What is in this image?" },
+    { type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` } },
+  ]);
+  ```
 - **请求参数**：`params` 提供 `maxOutputTokens`、`reasoningLevel`、`temperature` 与 `stop`，每次请求原样交给模型适配器。
 
 ## 一次性与常驻

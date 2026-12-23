@@ -84,9 +84,19 @@ console.log((await agent.runOnce("ping")).at(-1)?.content);
 
 ## Who provides the model and the tools
 
-- **Model**: implement the four protected methods of `Model`. `formatBody` turns the request into a body, `post` sends it and returns the raw stream, `formatStream` turns that stream into `AgentNS.Delta` increments, and `formatError` turns an exception into an `AgentError`. The `declaration` states the input kinds (`text` / `image` / `file`), whether tools are supported, and optionally the context window and the thinking levels; the kernel uses it to decide whether an image may be sent to the model. If you only need an OpenAI-compatible Chat Completions endpoint, wrap the client with `fromOpenAI` (see above); adapters for the other dialects (OpenAI Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) live in the SDK.
+- **Model**: implement the four protected methods of `Model`. `formatBody` turns the request into a body, `post` sends it and returns the raw stream, `formatStream` turns that stream into `AgentNS.Delta` increments, and `formatError` turns an exception into an `AgentError`. The `declaration` states the input kinds (`text` / `image` / `file`), whether tools are supported, and optionally the context window and the thinking levels; the kernel passes messages through and does not read the declaration — it is for the caller (for example the SDK's tool and model capability checks). If you only need an OpenAI-compatible Chat Completions endpoint, wrap the client with `fromOpenAI` (see above); adapters for the other dialects (OpenAI Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) live in the SDK.
 - **Tools**: put objects that implement `name`, `description`, `parameters` and `call` into the `tools` array; `CallbackTool` implements the same interface with a callback. `requires` and `requiresModelInput` are judged by the caller — the kernel only looks a tool up by name when the model asks for it and runs the requested tools concurrently.
 - **Messages**: pass `messages` at construction as the beginning of the history. From then on the message array is the whole state, and at the start of the next batch a repair step corrects half-written messages and unpaired tool results.
+- **Images and files**: put `image_url` (`url` may be an http(s) address or a `data:` URL) or `file` (`file_id` / `file_data` / `filename`) content blocks into a user message; `fromOpenAI` passes them through into the `content` array. An `image` section with an asset id belongs to the SDK asset store; core has no resolver for it (`fromOpenAI` raises `asset-unsupported`).
+  ```ts
+  const model = fromOpenAI(client, { model: "gpt-4.1-mini", declaration: { input: ["text", "image"], tools: true } });
+  const agent = new Agent({ model, messages: [Message.System("Describe the image.")], lifetime: "one-shot" });
+  const image = await readFile("photo.png");
+  const messages = await agent.runOnce([
+    { type: "text", text: "What is in this image?" },
+    { type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` } },
+  ]);
+  ```
 - **Request parameters**: `params` supplies `maxOutputTokens`, `reasoningLevel`, `temperature` and `stop`, which are passed to the model adapter as they are on every request.
 
 ## One-shot and resident lifetimes
