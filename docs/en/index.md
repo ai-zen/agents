@@ -1,37 +1,35 @@
 # AI-Zen Agents Documentation
 
-A self-hosted agent host. It runs on your machine; sessions, workspaces, messages, attachments, the model catalog, settings and credentials all live under a data root you choose. Terminal and desktop clients connect to read and write them, and a client disconnecting, restarting or being replaced never takes the history with it.
+AI-Zen Agents is a self-hosted agent host. The host runs on your machine and keeps sessions, workspaces, messages, attachments, the model catalog, settings and credentials under a data root you choose. Terminal and desktop clients connect to the host to read and write; disconnecting, restarting or replacing a client never loses history.
 
-## Three things
+## Where to start
 
-| Thing | What it is | Where |
+| You want to | Read |
+|---|---|
+| Start a host on this machine and have a first conversation | [Getting started](getting-started.md) |
+| Deploy, stop or upgrade a host, or expose it remotely | [Host](host/index.md) |
+| Manage sessions, models, memory and automatic handoff | [Sessions](sessions/index.md) |
+| Add tools, skills or MCP servers, or restrict what an agent may use | [Capabilities](capabilities/index.md) |
+| Change preferences, agent definitions or the model catalog | [Settings](settings/index.md) |
+| Write a plugin, embed the SDK or connect an editor | [Extending](plugins.md) |
+
+## Components
+
+| Component | Description | Location |
 |---|---|---|
-| Agent host | A background process `agents-host`: holds the database and the settings, opens one WebSocket | `packages/host` in this repo, package `@ai-zen/agents-host` |
-| SDK | The library for assembling a host: domain services, plugins, the wire | `packages/sdk` in this repo, package `@ai-zen/agents-sdk` |
-| Client | A terminal interface and a pure stdio path, connecting to the host | another repo, [`ai-zen/cli`](https://github.com/ai-zen/cli) (package `@ai-zen/cli`) |
+| Agent host | The background process `agents-host`: holds the database and settings and serves one WebSocket | `packages/host` in this repository, package `@ai-zen/agents-host` |
+| SDK | The library for assembling a host: domain services, plugins and the connection interfaces | `packages/sdk` in this repository, package `@ai-zen/agents-sdk` |
+| Client | An interactive terminal interface and a pure stdio mode, connecting to the host | Another repository, [`ai-zen/cli`](https://github.com/ai-zen/cli) (package `@ai-zen/cli`) |
 
-The kernel `@ai-zen/agents-core` owns one agent's loop: the queue, requests, tool calls, the event stream. It knows no files, no storage, no permissions and no configuration, and it knows no vendor's model protocol either — protocol adapters live in the SDK's model layer. The SDK turns the kernel into a usable set of capabilities; the host assembles the SDK into one process. The relay `@ai-zen/agents-relay` (`agents-relay`) lets remote clients come back in through a machine that can dial out.
+The kernel `@ai-zen/agents-core` owns one agent's loop: the queue, requests, tool calls and the event stream. It knows nothing about files, storage, permissions or configuration, and nothing about any vendor's model protocol — protocol adapters live in the SDK's model layer. The SDK turns the kernel into a set of usable capabilities; the host assembles the SDK into one process. The relay `@ai-zen/agents-relay` (`agents-relay`) lets remote clients reach a host through a machine that can dial out.
 
-## Documentation map
+## Repository layout
 
-| Page | Contents |
+| Package | Responsibility |
 |---|---|
-| [Getting started](getting-started.md) | Start a host, the data root, connecting to it, one model, the first message; embedding it without the host |
-| [Host](host.md) | Every subcommand and option of `agents-host`, the background app, the data root and `host.json`, credentials, upgrades, the relay |
-| [Sessions](sessions.md) | Workspaces and sessions, three-level model resolution, thinking levels, context and memory, the two thresholds, handoff, live streams, peer sessions |
-| [Capabilities](capabilities.md) | Built-in tools, skills, MCP and user tools and where they live; three permission dimensions; refresh; tool swaps; forms |
-| [Settings](settings.md) | The two JSONC layers and every cell, the model catalog and endpoints, three-level resolution, credentials |
-| [Plugins](plugins.md) | What a plugin is on `App`, the built-in list, plugins on disk, a minimal example |
-| [SDK](sdk.md) | Embedding the SDK in your own program: assembly, plugins, the client, the exported surface, the shape of the wire |
-| [ACP](acp.md) | The pipe between `agents-host acp` and an editor |
+| `@ai-zen/agents-core` | Kernel: one agent's loop and events |
+| `@ai-zen/agents-sdk` | Business layer: the base framework (`App`) and the plugins (sessions, workspaces, definitions, models, config, settings, assets, notices, forms, search and credentials are all provided as plugins and preinstalled by default), plus the connection interfaces |
+| `@ai-zen/agents-host` | Product layer: the `agents-host` command line, the plugin list, listening ports and process lifetime |
+| `@ai-zen/agents-relay` | Relay: joins remote clients to a host; plain `ws://` only to loopback |
 
-## What this repository looks like
-
-| Package | Layer |
-|---|---|
-| `@ai-zen/agents-core` | The kernel: one agent's loop and events |
-| `@ai-zen/agents-sdk` | Business logic: the shell (`App`) and the plugins (sessions, workspaces, definitions, models, config, settings, assets, notices, forms, search, credentials — every domain is a plugin, preinstalled by default), the wire |
-| `@ai-zen/agents-host` | The product: the `agents-host` command line, the plugin list, ports and lifetime |
-| `@ai-zen/agents-relay` | The relay that joins remote clients to a host; plain `ws://` only to loopback |
-
-The repository also carries `dev-docs/` (`TRD.md`, `PRD.md`, `LEDGER.md`, `DEVELOPING.md`), which is the internal ledger, not user documentation. This `docs/` set is written for users and describes only visible behaviour.
+The repository also carries `dev-docs/` (`TRD.md`, `PRD.md`, `LEDGER.md`, `DEVELOPING.md`), which is an internal record rather than user documentation. This `docs/` set is written for users and describes visible behaviour only.

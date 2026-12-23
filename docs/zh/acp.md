@@ -1,6 +1,6 @@
 # ACP
 
-ACP（Agent Client Protocol）是编辑器与 agent 之间那条 stdio 协议。宿主这一侧由 `AcpPlugin` 提供，命令行用一个子命令把它接到当前的 App 上：
+ACP（Agent Client Protocol）是编辑器与 Agent 之间的 stdio 协议。宿主侧由 `AcpPlugin` 提供，命令行通过 `acp` 子命令将其接入当前的 App。若您使用的编辑器支持 ACP，可通过以下配置接入本宿主：
 
 ```json
 {
@@ -9,7 +9,7 @@ ACP（Agent Client Protocol）是编辑器与 agent 之间那条 stdio 协议。
 }
 ```
 
-把这段配置填进编辑器的 ACP 配置就是全部设置。要指向别处（另一份数据根）加参数：
+如需指定其他数据根，请追加参数：
 
 ```json
 {
@@ -18,43 +18,43 @@ ACP（Agent Client Protocol）是编辑器与 agent 之间那条 stdio 协议。
 }
 ```
 
-## `agents-host acp` 做什么
+## `agents-host acp` 的工作方式
 
-1. 确保这份数据根上的 App 在跑（不在跑就以 `--port 0` 起一个后台 App，日志照旧写 `logs/app.log`）；
-2. 读本机令牌 `<数据根>/v2/run/token`，连上那台 App；
-3. 开一条连接（一个 `connectionId`），订阅 `acp.attach { connectionId }`：宿主发来的 ACP 帧逐行写进 stdout；
-4. 读 stdin 的每一行，非空行原样通过 `acp.frame { connectionId, frame }` 交给宿主；
-5. stdin 关了就把订阅收掉、连接关掉。
+1. 确保该数据根上的 App 正在运行（未运行时以 `--port 0` 启动后台 App，日志仍写入 `logs/app.log`）；
+2. 读取本机令牌 `<数据根>/v2/run/token`，连接该 App；
+3. 创建一条连接（一个 `connectionId`），订阅 `acp.attach { connectionId }`：宿主发送的 ACP 帧逐行写入 stdout；
+4. 读取 stdin 的每一行，非空行通过 `acp.frame { connectionId, frame }` 原样提交给宿主；
+5. stdin 关闭时取消订阅并关闭连接。
 
-所以 `acp` 自己不解析 ACP 内容，它是一根管子 —— 会话、模型、工具、表单都在 App 里。这也意味着编辑器那一头拿到的会话与宿主其它客户端看到的是同一批：编辑器里建的会话在会话列表里看得见，历史落在同一个库里。
+`acp` 子命令本身不解析 ACP 内容，只负责转发：会话、模型、工具与表单均由 App 处理。因此编辑器中的会话与宿主其他客户端看到的是同一批：编辑器创建的会话会出现在会话列表中，历史记录保存在同一个数据库中。
 
-帧的形状要求是一行一份 JSON（ndjson），宿主的 ACP 服务按这个格式读写；下游的每一帧在宿主侧对应一条 `AcpAgent`，一条连接一套。
+帧格式为每行一份 JSON（ndjson），宿主的 ACP 服务按此格式读写；下游的每一帧在宿主侧对应一条 `AcpAgent`，一条连接对应一套。
 
-## 它用的两条过程
+## 宿主过程
 
 | 过程 | 方向 | 说明 |
 |---|---|---|
-| `acp.attach { connectionId }` | 宿主 → 客户端 | 订阅；每帧 `{ frame }`，一个字符串就是一行 ACP |
-| `acp.frame { connectionId, frame }` | 客户端 → 宿主 | 把编辑器发来的一行交给这条连接 |
+| `acp.attach { connectionId }` | 宿主 → 客户端 | 订阅；每帧为 `{ frame }`，字符串即一行 ACP |
+| `acp.frame { connectionId, frame }` | 客户端 → 宿主 | 将编辑器发来的一行交给对应连接 |
 
-两条都带令牌闸。同一个 App 上 `connectionId` 不能重复（重名报 `acp-connection-taken`）；连接结束（`acp.attach` 的订阅收掉）之后，那个 id 就能再用。往一个不存在的连接送帧报 `acp-connection-missing`。
+上述过程均带令牌校验。同一个 App 上 `connectionId` 不能重复（重复时返回 `acp-connection-taken`）；连接结束（`acp.attach` 订阅关闭）后，该 id 可以再次使用。向不存在的连接发送帧时返回 `acp-connection-missing`。
 
-这两条路由由 `AcpPlugin`（id `acp`）在 `install` 里推进 `app.routes`，`app.acp` 也在同一处挂上；`agents-host` 装的就是它，`uninstall` 里关掉所有连接。没装 `AcpPlugin` 时这两个名字不在路由表里（调用回 `procedure-missing`），`app.acp` 是 `undefined`（`app.hasService("acp")` 为 `false`）。
+这两条路由由 `AcpPlugin`（id `acp`）在 `install` 中登记到 `app.routes`，`app.acp` 也在同一位置挂载；`agents-host` 默认安装该插件，`uninstall` 时关闭所有连接。未安装 `AcpPlugin` 时，这两个名称不在路由表中（调用返回 `procedure-missing`），`app.acp` 为 `undefined`（`app.hasService("acp")` 为 `false`）。
 
-## ACP 那边的请求映射成什么
+## ACP 请求与宿主操作的对应关系
 
-| ACP 请求 | 在宿主里 |
+| ACP 请求 | 宿主操作 |
 |---|---|
-| initialize | 报到版本与能力 |
-| session/new | 用 `cwd` 做 `workspace.ensure`，在这个工作区里建一段会话 |
-| session/prompt | 往那段会话投消息并跟着它的更新流走 |
-| session/list | 按 `cwd` 过滤，列出这个工作区的会话 |
-| session/resume / session/close / session/delete | 对应会话的唤醒、掐掉、删除 |
-| session/setTitle | 改会话名（`session.rename` 那一路） |
-| session/setConfigOption | 换模型、换思考档位（`session.setModel` 那一路） |
+| initialize | 报告版本与能力 |
+| session/new | 使用 `cwd` 执行 `workspace.ensure`，并在该工作区中创建会话 |
+| session/prompt | 向该会话投递消息，并跟随其更新流 |
+| session/list | 按 `cwd` 过滤，列出该工作区的会话 |
+| session/resume / session/close / session/delete | 对应会话的唤醒、关闭与删除 |
+| session/setTitle | 修改会话名称（`session.rename`） |
+| session/setConfigOption | 切换模型与思考档位（`session.setModel`） |
 
-额外的附加工作目录（`additionalDirectories`）不支持：一段会话只属于它被建出来的那一个目录，带多个目录的请求会被明确拒掉。模型清单取自目录（`models` 那些行），所以编辑器里能选的模型就是你目录里有的那些。
+`additionalDirectories`（附加工作目录）不受支持：一个会话只属于创建它的目录，携带多个目录的请求会被明确拒绝。模型清单取自目录中的 `models` 记录，因此编辑器中可选的模型与目录中的一致。
 
-## 什么时候不需要它
+## 使用场景
 
-宿主自带的其它客户端（终端、桌面）走的是 WebSocket 那条 tRPC 面，与 ACP 无关。ACP 只在"编辑器按自己的协议接进来"这个场合需要：装了 `AcpPlugin` 才有一条可用的 ACP 路，不装就没有那两条路由，`app.acp` 也是 `undefined`。
+宿主自带的终端与桌面客户端通过 WebSocket 上的 tRPC 接口通信，与 ACP 无关。仅在编辑器按 ACP 协议接入时需要使用本页功能：安装 `AcpPlugin` 后才有可用的 ACP 路由，未安装时既没有这两条路由，`app.acp` 也为 `undefined`。

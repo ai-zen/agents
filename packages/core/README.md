@@ -1,6 +1,6 @@
 # @ai-zen/agents-core
 
-The kernel of AI-Zen Agents: one `Agent` that takes deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model asks for, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it does not know which vendor answers.
+The kernel of AI-Zen Agents: one `Agent` that receives deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model requests, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it is independent of the model vendor.
 
 [English](README.md) | [中文](README.zh.md)
 
@@ -12,11 +12,11 @@ The kernel of AI-Zen Agents: one `Agent` that takes deliveries from an input que
 npm i @ai-zen/agents-core
 ```
 
-The package is ESM only. Nothing in the kernel imports a `node:` module (only the version lookup reads this package's `package.json`), so it runs wherever a JavaScript engine and a `Model` exist.
+The package is ESM only. Apart from the version lookup in `version.ts`, which reads this package's `package.json` through `node:fs`, the kernel imports no `node:` module.
 
-## The smallest agent
+## Minimal agent
 
-A `Model` adapter is the only thing the caller has to supply: `id`, `declaration`, and a request that turns into a stream of message-shaped deltas (`AgentNS.Delta`). This one answers without a network call.
+A `Model` adapter is the only thing the caller has to supply: `id`, `declaration`, and an implementation that turns a request into a stream of message-shaped deltas (`AgentNS.Delta`). The adapter below produces its response without a network call.
 
 ```ts
 import { Agent, AgentError, AgentNS, Message, Model } from "@ai-zen/agents-core";
@@ -48,11 +48,11 @@ $ node ping.mjs
 pong
 ```
 
-`runOnce()` takes one delivery, waits until the batch is done, closes the agent and returns the messages. It exists only on an agent whose `lifetime` is `"one-shot"`, and that lifetime is a capability difference, not a duration: a one-shot agent has no receiver left when a tool result arrives later, so it cannot host one.
+`runOnce()` takes one delivery, waits until the batch is done, closes the agent and returns the messages. It exists only on an agent whose `lifetime` is `"one-shot"`. That lifetime describes a capability difference rather than a duration: a one-shot agent has no receiver for tool results delivered later, so it cannot serve as a resident session.
 
-A resident agent is the same object without `lifetime`: `start()` waits for deliveries, `send()` puts one in the queue at any time, `stop()` drains and ends it, and the `idle` event reports that a batch finished. Assembly from files and the resident runtime belong to [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk).
+A resident agent is the same object with `lifetime` omitted (the default is `"resident"`): `start()` waits for deliveries, `send()` adds an entry to the queue at any time, `stop()` drains the queue and ends it, and the `idle` event reports that a batch has finished. Assembly from files and the resident runtime belong to [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk).
 
-## The shape
+## Loop structure
 
 The queue is both the inbox and the wake-up signal: while it is empty, the loop waits on its own notification, and nothing else is signalled.
 
@@ -67,54 +67,54 @@ start() → outer loop
       queue empty → state = idle
 ```
 
-Nothing is taken between batches. An entry that arrives while a batch runs waits for the boundary, except at priority `"high"`, which is taken between tool executions of the current batch.
+Nothing is taken between batches. An entry that arrives while a batch is running waits for the boundary, except at priority `"high"`, which is taken between tool executions of the current batch.
 
-Three separate answers, so that "paused" never has to mean five things:
+State and the gates are independent, so that "paused" has only one meaning:
 
-| Place | Member | Says |
+| Layer | Member | Meaning |
 |---|---|---|
-| Outward state | `agent.state` | `working` (a batch is in hand), `pending` (nothing running, entries waiting), `idle` (nothing left) |
-| Input switch | `isInboxInputPaused` | `true` means `send()` is refused |
-| Output switch | `isInboxOutputPaused` | `true` means nothing is taken from the next batch on |
+| Outward state | `agent.state` | `working` (a batch is in progress), `pending` (no batch is running, entries are waiting), `idle` (nothing is left) |
+| Input gate | `isInboxInputPaused` | `true` means `send()` is refused |
+| Output gate | `isInboxOutputPaused` | `true` means nothing is taken from the next batch onward |
 
-The actions that act on those three, and on nothing else: `start()`, `stop()` (drain, then die), `kill()` (die now, discard the queue), `pauseInboxInput()` / `resumeInboxInput()`, `pauseInboxOutput()` / `resumeInboxOutput()`, and `abort()`, which cuts the in-flight request and tools and turns the output switch on.
+The actions that operate on these state and gate fields, and on nothing else, are `start()`, `stop()` (drain, then end), `kill()` (end immediately and discard the queue), `pauseInboxInput()` / `resumeInboxInput()`, `pauseInboxOutput()` / `resumeInboxOutput()`, and `abort()`, which cancels the in-flight request and tools and pauses the output gate.
 
 ## Events and hooks
 
-`on(event, handler)` observes: every step of the loop is an event, each carrying `agent`, a monotonic `seq` and `at`. Events are facts and cannot be stopped, and a handler that throws is caught and reported as `observer-failed` without disturbing the loop.
+`on(event, handler)` observes: every step of the loop is an event, each carrying `agent`, a monotonic `seq` and `at`. Events are facts and cannot be stopped. A handler that throws is caught and reported as `observer-failed` without disturbing the loop.
 
-`use(plugin)` decides: hooks are positions in the loop. `onInnerLoopStart`, `onToolStart` and `onUnknownTool` may refuse, and they fail closed; the rest cannot refuse, and a hook that throws opens rather than closes. A refusal emits `denied` and that iteration does not run; a failure emits `failed` and leaves a half message with `status: "error"`. The full list of events and hook names is in `dist/index.d.ts`.
+`use(hooks)` participates in decisions: hooks are positions in the loop. `onInnerLoopStart`, `onToolStart` and `onUnknownTool` can refuse, and they fail closed: a hook that throws is treated as a refusal and reported as `failed`. The other hooks cannot refuse; a throw there is reported as `failed` and the step continues. A refusal emits `denied` and the refused step does not run; for a tool hook, the refusal text becomes the tool result. A failed request emits `failed` and leaves a message with `status: "error"`. The full list of events and hook names is in `dist/index.d.ts`.
 
-## Why use it
+## Design rationale
 
-- The messages array is the whole state: no shadow copy, no snapshot, no diff. A repair at the head of the next batch fixes a half-written message or an unpaired tool result.
-- An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled or removed. Both are constructor options.
-- Errors stay attached to what failed: `AgentError` carries one of five codes (`request-failed`, `stream-failed`, `closed`, `input-paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
-- Observation and intervention are separate: `on()` reports, `use()` decides, and only the gates above can veto.
+- The messages array is the entire state: there is no shadow copy, snapshot or diff. A repair step at the head of the next batch fixes a half-written message or an unpaired tool result.
+- An interruption is data, not a rollback: `abortedMessageStrategy` decides whether a partial answer stays (`keep`) or is deleted (`drop`), and `abortedToolRoundStrategy` decides whether an interrupted tool round is filled (`fill`) or removed (`drop`). Both are constructor options.
+- Errors stay attached to what failed: `AgentError` carries one of the codes (`request-failed`, `stream-failed`, `closed`, `input-paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
+- Observation and intervention are separate: `on()` reports, `use()` decides, and only the three hooks named above can refuse.
 
-## What it does not do
+## Scope
 
-| Not here | Alternative |
+| Not in this package | Where it lives |
 |---|---|
 | A model adapter. Concrete dialects (OpenAI chat and Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) are in the SDK's model registry | `@ai-zen/agents-sdk` |
-| Retrying, backoff, classifying an error as retryable, turning a 401 into "wrong key" | A wrapper above the agent; the kernel reports the failure and waits for the next entry |
-| Persistence, sessions, configuration files, capability discovery | `@ai-zen/agents-sdk` for assembly, the host for rows |
-| Translations or user-facing copy. Engine text is English | The layer that renders for a person |
-| Idle collection, reference counting, timers. The agent lives until `stop()` or `kill()` ends it | The caller's registry |
+| Retries, backoff, retry classification, and mapping a 401 to a credential message | A wrapper above the agent; the kernel reports the failure and waits for the next entry |
+| Persistence, sessions, configuration files and capability discovery | `@ai-zen/agents-sdk` for assembly, the host for records |
+| Translations and user-facing copy. The kernel has no translation layer | The layer that renders for a person |
+| Idle collection, reference counting and timers. The agent lives until `stop()` or `kill()` ends it | The caller's registry |
 
 ## Entry points
 
-| Member | What it does |
+| Member | Behavior |
 |---|---|
-| `send(input?)` | Puts one entry in the queue and returns; throws `closed` on a closed agent; no input turns the key only |
-| `sendAndWait(input?, { signal })` | Starts if needed, sends, waits until idle, returns the messages; one-shot only |
-| `runOnce(input?, { signal })` | Starts, sends, closes, waits until dead, returns the messages; one-shot only, never on a started agent |
-| `restore(entries)` | Puts stored entries back unchanged: same `createdAt`, no defaults, no `inbox-added`. Refuses a one-shot agent, a closed one, or an incomplete entry |
-| `clearInbox()` | Voids the queue and returns the entries it dropped |
-| `rewind(messageId)` | Drops that message and everything after it, and returns what it dropped |
+| `send(input?)` | Adds one entry to the queue and returns; throws `closed` on a closed agent and `input-paused` when the input gate is closed; with no input, the entry carries no content and only wakes the loop |
+| `sendAndWait(input?, { signal })` | Starts if needed, sends, waits until idle and returns the messages; one-shot only |
+| `runOnce(input?, { signal })` | Starts, sends, closes, waits until the agent ends and returns the messages; one-shot only, and only before the agent has started |
+| `restore(entries)` | Puts stored entries back unchanged: same `createdAt`, no defaults, no `inbox-added`. Refuses a one-shot agent, a closed agent or a malformed entry |
+| `clearInbox()` | Clears the queue and returns the entries it removed |
+| `rewind(messageId)` | Drops that message and everything after it, and returns the dropped messages |
 | `inboxPending` / `inboxSize` | Reads the queue without taking anything |
 
-The rest of the exported surface (`Model`, `Message`, `Tool`, `CallbackTool`, `ToolCallContext`, `applyChunk`, `AgentError`, the `AgentNS` namespace, `CORE_VERSION`) is typed in `dist/index.d.ts`. Design notes are in [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md).
+The rest of the exported surface (`Model`, `Message`, `Tool`, `CallbackTool`, `ToolCallContext`, `applyChunk`, `AgentError`, the `AgentNS` namespace, `CORE_VERSION` and others) is typed in `dist/index.d.ts`. Design notes are in [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md).
 
 ## Testing
 
@@ -123,7 +123,7 @@ cd packages/core
 npm test
 ```
 
-The suite needs no network and no key: the model is handed in, so a test supplies its own. Bugs and questions belong in [the issue tracker](https://github.com/ai-zen/agents/issues).
+The test suite needs no network and no API key. Bug reports and questions can be filed in [the issue tracker](https://github.com/ai-zen/agents/issues).
 
 ## License
 

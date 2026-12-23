@@ -1,6 +1,6 @@
 # @ai-zen/agents-core
 
-AI-Zen Agents 的内核：一个 `Agent` 从输入队列里取投递，把每次请求交给一个 `Model` 适配器，跑模型点名的工具，并把每一步都作为事件报出来。它没有文件、没有存储、没有权限、没有配置、也没有面向人的文案，并且不知道是谁在回答。
+AI-Zen Agents 的内核：一个 `Agent` 从输入队列接收投递，将每次请求交给 `Model` 适配器，执行模型请求的工具，并将每一步作为事件报告。内核不涉及文件、存储、权限、配置，也不包含面向用户的文案，且不感知具体模型供应方。
 
 [English](README.md) | 中文
 
@@ -12,11 +12,11 @@ AI-Zen Agents 的内核：一个 `Agent` 从输入队列里取投递，把每次
 npm i @ai-zen/agents-core
 ```
 
-这一包只支持 ESM。内核里没有任何一处 import `node:` 模块（只有取版本的 `version.ts` 读一次本包的 `package.json`），所以只要有 JavaScript 引擎和一个 `Model`，它就能跑。
+该包仅支持 ESM。除 `version.ts` 中的版本查询通过 `node:fs` 读取本包的 `package.json` 外，内核不导入任何 `node:` 模块。
 
-## 最小的一个 Agent
+## 最小 Agent 示例
 
-调用方唯一必须给的是一个 `Model` 适配器：`id`、`declaration`，以及一个把请求变成一串消息形状增量（`AgentNS.Delta`）的实现。下面这个不发网络请求。
+调用方唯一必须提供的是 `Model` 适配器：`id`、`declaration`，以及将请求转换为消息形状增量流（`AgentNS.Delta`）的实现。下面的适配器不发起网络请求。
 
 ```ts
 import { Agent, AgentError, AgentNS, Message, Model } from "@ai-zen/agents-core";
@@ -48,73 +48,73 @@ $ node ping.mjs
 pong
 ```
 
-`runOnce()` 取一次投递，等这一批做完，关掉 agent，把消息交回来。它只长在 `lifetime: "one-shot"` 的 agent 上，而这个寿命说的是本事上的差别，不是活多久：一次性 agent 手上没有留着接后续工具结果的通道，所以它长不出这个本事。
+`runOnce()` 接收一次投递，等待该批次完成，关闭 Agent 并返回消息。它仅适用于 `lifetime` 为 `"one-shot"` 的 Agent。该生命周期描述的是一种能力差异，而非持续时间：一次性 Agent 没有接收后续工具结果的通道，因此不能用作常驻会话。
 
-常驻 agent 是同一个对象去掉 `lifetime`：`start()` 起来等投递，`send()` 随时往队列里放一条，`stop()` 排空后结束，`idle` 事件报告一批做完了。从文件装配出一个 agent、以及常驻运行时，属于 [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk)。
+常驻 Agent 是省略 `lifetime` 的同一对象（默认值为 `"resident"`）：`start()` 启动并等待投递，`send()` 可随时向队列添加条目，`stop()` 排空队列后结束，`idle` 事件报告一批处理完成。从文件装配 Agent 以及常驻运行时属于 [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk)。
 
-## 它是怎么拼出来的
+## 循环结构
 
-队列既是收件箱也是唤醒信号：队列空着的时候循环就挂在自己的通知上，除此之外没有任何东西被 signal。
+队列同时是收件箱与唤醒信号：队列为空时，循环等待其自身通知，不会有其他信号。
 
 ```text
 start() → outer loop
   for await (batch of inbox.asTakeAll())
       state = working
-      repair history            ← 唯一回头看消息的地方
+      repair history            ← 唯一回看消息的步骤
       land the batch            ← 带正文的条目各落成一条 user 消息
       emit inbox-taken
-      inner loop                ← 刚才那次响应要了工具就再转一圈
+      inner loop                ← 响应请求了工具时继续循环
       queue empty → state = idle
 ```
 
-批与批之间不取走。一批在跑时到达的条目等下一个边界，只有优先级 `high` 的那一档例外：它在当前批的工具执行之间就被取走。
+批与批之间不取走消息。批次运行期间到达的条目等待下一个边界，优先级为 `high` 的条目除外：它在当前批次的工具执行间隙被取用。
 
-三个各自独立的答案，「暂停」因此不必同时意味着五件事：
+状态与闸相互独立，因此「暂停」只有一种含义：
 
-| 位置 | 成员 | 说的是 |
+| 层面 | 成员 | 含义 |
 |---|---|---|
-| 对外状态 | `agent.state` | `working`（手上有批）、`pending`（没在跑，队列里有东西）、`idle`（都不欠） |
-| 输入开关 | `isInboxInputPaused` | `true` 时 `send()` 被拒 |
-| 输出开关 | `isInboxOutputPaused` | `true` 时从下一批起不取走 |
+| 对外状态 | `agent.state` | `working`（批次正在处理）、`pending`（没有批次在运行，条目正在等待）、`idle`（无待处理内容） |
+| 输入闸 | `isInboxInputPaused` | 为 `true` 时 `send()` 会被拒绝 |
+| 输出闸 | `isInboxOutputPaused` | 为 `true` 时从下一批起不取用条目 |
 
-动这三处的动作，也只动这三处：`start()`、`stop()`（排空，然后结束）、`kill()`（立刻结束并作废队列）、`pauseInboxInput()` / `resumeInboxInput()`、`pauseInboxOutput()` / `resumeInboxOutput()`，以及 `abort()`——它掐掉在途请求与工具，并把输出开关翻上。
+作用于这些状态与闸字段（且仅作用于这些字段）的操作有 `start()`、`stop()`（排空后结束）、`kill()`（立即结束并作废队列）、`pauseInboxInput()` / `resumeInboxInput()`、`pauseInboxOutput()` / `resumeInboxOutput()`，以及 `abort()`：取消在途请求与工具，并暂停输出闸。
 
 ## 事件与钩子
 
-`on(event, handler)` 只是观察：循环的每一步都是一个事件，每条都带 `agent`、一个只增的 `seq` 和 `at`。事件是事实，拦不住；处理函数抛了就被接住、报成 `observer-failed`，不打扰循环。
+`on(event, handler)` 用于观察：循环的每一步都是一个事件，每个事件都携带 `agent`、单调递增的 `seq` 与 `at`。事件是事实，无法被阻止。处理函数抛出错误时会被捕获，并以 `observer-failed` 报告，不影响循环运行。
 
-`use(plugin)` 才参与决定：钩子是循环里的位置。`onInnerLoopStart`、`onToolStart`、`onUnknownTool` 三个位置可以拒绝，并且 fail-closed；其余位置拒不了，钩子抛错时是放行而不是拦下。拒绝会发出 `denied`，且那一轮不跑；失败会发出 `failed`，并留下一条 `status: "error"` 的半截消息。全部事件名与钩子名见 `dist/index.d.ts`。
+`use(hooks)` 参与决策：钩子是循环中的位置。`onInnerLoopStart`、`onToolStart` 与 `onUnknownTool` 可以拒绝，且采用 fail-closed 行为：钩子抛出错误也按拒绝处理，并报告为 `failed`。其余钩子不能拒绝；其中抛出的错误会报告为 `failed`，步骤继续执行。拒绝会发出 `denied`，被拒绝的步骤不会执行；对于工具钩子，拒绝文本会作为工具结果。请求失败会发出 `failed`，并留下一条 `status: "error"` 的消息。全部事件与钩子名称见 `dist/index.d.ts`。
 
-## 为什么用它
+## 设计原则
 
-- 消息数组就是全部状态：没有影子副本、没有快照、没有 diff。下一批开头那次修复把半截消息或没配对的工具结果收拾掉。
-- 中断是数据，不是回滚：`abortedMessageStrategy` 决定半截回答留（`keep`）还是删（`drop`），`abortedToolRoundStrategy` 决定被中断的工具轮补原因（`fill`）还是整轮出列（`drop`）。两者都是构造选项。
-- 失败挂在该失败的东西上：`AgentError` 带五个码之一（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`），同一个实例既是 `failed` 的载荷、又是那条消息的 `error`，所以能用 `AgentError.fromJSON()` 从存储里把它重建出来。
-- 观察与干预分开：`on()` 只是报告，`use()` 参与决定，而真正能否决的只有上面那三个钩子。
+- 消息数组即为全部状态：没有影子副本、快照或 diff。下一批开头的修复步骤会修正半截消息或未配对的工具结果。
+- 中断是数据而非回滚：`abortedMessageStrategy` 决定部分回答保留（`keep`）还是删除（`drop`），`abortedToolRoundStrategy` 决定被中断的工具轮补充原因（`fill`）还是移除（`drop`）。两者均为构造选项。
+- 错误保留在失败对象上：`AgentError` 携带以下错误码之一（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`）；同一实例既是 `failed` 事件的载荷，也是消息的 `error`，因此可通过 `AgentError.fromJSON()` 从存储中重建。
+- 观察与干预分离：`on()` 报告，`use()` 决策，只有上文列出的可拒绝钩子拥有否决权。
 
-## 它不做什么
+## 职责范围
 
-| 不在这儿 | 去哪儿找 |
+| 不在此包内 | 所在位置 |
 |---|---|
-| 模型适配器。具体方言（OpenAI chat 与 Responses、DeepSeek、智谱、Anthropic Messages、opencode-go）在 SDK 的模型登记表里 | `@ai-zen/agents-sdk` |
-| 重试、退避、判断一个错误能不能重试、把 401 翻成「密钥错了」 | agent 外面包一层；内核只报失败，然后等下一个条目 |
-| 持久化、会话、配置文件、能力发现 | 装配找 `@ai-zen/agents-sdk`，行找宿主 |
-| 翻译或面向人的文案。引擎的文字是英文 | 渲染给人看的那一层 |
-| 空闲回收、引用计数、定时器。agent 活到 `stop()` 或 `kill()` 把它结束 | 调用方自己的登记表 |
+| 模型适配器。具体方言（OpenAI chat 与 Responses、DeepSeek、智谱、Anthropic Messages、opencode-go）位于 SDK 的模型登记表 | `@ai-zen/agents-sdk` |
+| 重试、退避、可重试错误分类，以及将 401 映射为密钥错误提示 | Agent 外层的封装；内核只报告失败，并等待下一个条目 |
+| 持久化、会话、配置文件与能力发现 | 装配由 `@ai-zen/agents-sdk` 负责，记录由宿主负责 |
+| 翻译与面向用户的文案。内核不包含翻译层 | 面向用户渲染的层 |
+| 空闲回收、引用计数与定时器。Agent 会一直存活，直到 `stop()` 或 `kill()` 将其结束 | 调用方的登记表 |
 
 ## 入口
 
-| 成员 | 做什么 |
+| 成员 | 行为 |
 |---|---|
-| `send(input?)` | 往队列里放一个条目就返回；已关门的 agent 上抛 `closed`；不给 input 只拧一下钥匙 |
-| `sendAndWait(input?, { signal })` | 需要就先起，递进去，等到闲，交回消息；只有一次性 agent 有 |
-| `runOnce(input?, { signal })` | 起、递、关、等到死透，交回消息；只有一次性 agent 有，且不能是已经起来的 |
-| `restore(entries)` | 把存下的条目原样放回去：`createdAt` 不变、不补默认值、不发 `inbox-added`。一次性 agent、已关门或形状不全的条目都拒 |
-| `clearInbox()` | 作废队列，交回被作废的条目 |
-| `rewind(messageId)` | 把那条消息以及它之后的都丢掉，交回丢掉的那些 |
-| `inboxPending` / `inboxSize` | 不取走，只读队列 |
+| `send(input?)` | 向队列添加一个条目后返回；在已关闭的 Agent 上抛出 `closed`，输入闸关闭时抛出 `input-paused`；未提供 input 时，条目不含正文，仅用于唤醒循环 |
+| `sendAndWait(input?, { signal })` | 必要时启动，发送，等待至空闲并返回消息；仅限一次性 Agent |
+| `runOnce(input?, { signal })` | 启动、发送、关闭，等待 Agent 结束并返回消息；仅限一次性 Agent，且仅在 Agent 尚未启动时可用 |
+| `restore(entries)` | 将存储的条目原样放回：`createdAt` 不变、不补默认值、不发出 `inbox-added`。一次性 Agent、已关闭的 Agent 或格式不完整的条目会被拒绝 |
+| `clearInbox()` | 清空队列并返回被清除的条目 |
+| `rewind(messageId)` | 丢弃该消息及其后的全部消息，并返回被丢弃的消息 |
+| `inboxPending` / `inboxSize` | 读取队列而不取走任何内容 |
 
-其余导出面（`Model`、`Message`、`Tool`、`CallbackTool`、`ToolCallContext`、`applyChunk`、`AgentError`、`AgentNS` 命名空间、`CORE_VERSION`）的类型见 `dist/index.d.ts`；设计说明见 [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md)。
+其余导出内容（`Model`、`Message`、`Tool`、`CallbackTool`、`ToolCallContext`、`applyChunk`、`AgentError`、`AgentNS` 命名空间、`CORE_VERSION` 等）的类型定义见 `dist/index.d.ts`。设计说明见 [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md)。
 
 ## 测试
 
@@ -123,7 +123,7 @@ cd packages/core
 npm test
 ```
 
-用例不需要网络，也不需要密钥：模型是传进来的，用例自己给一个。缺陷与问题提到 [issue 跟踪](https://github.com/ai-zen/agents/issues)。
+测试套件不需要网络与 API 密钥。问题与缺陷可在 [issue 跟踪](https://github.com/ai-zen/agents/issues) 中提交。
 
 ## 许可
 

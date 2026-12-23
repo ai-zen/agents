@@ -1,6 +1,6 @@
 # @ai-zen/agents-sdk
 
-`@ai-zen/agents-sdk` is the host-side runtime of AI-Zen Agents. It takes one agent from [`@ai-zen/agents-core`](https://github.com/ai-zen/agents/tree/main/packages/core) and gives it what a real assistant needs: sessions in a working directory, a model resolved from a catalog, tools, skills, MCP servers and permissions, plus settings, assets, forms, notices, search, credentials, handoff, background tasks and an editor-facing ACP endpoint. Terminal and desktop clients reach it over one WebSocket. It is a library, not a CLI: [`@ai-zen/agents-host`](https://github.com/ai-zen/agents/tree/main/packages/host) assembles these pieces into the `agents-host` executable, and you can assemble a host of your own the same way.
+`@ai-zen/agents-sdk` is the host-side runtime of AI-Zen Agents. It builds on [`@ai-zen/agents-core`](https://github.com/ai-zen/agents/tree/main/packages/core) and supplies the business capabilities a host requires: sessions under workspaces, models resolved from the catalog, tools, skills, MCP servers and permissions, as well as settings, assets, forms, notices, search, credentials, handoff, background tasks and an ACP endpoint for editors. Terminal and desktop clients connect to it through one WebSocket. The package is a library rather than a command-line tool: [`@ai-zen/agents-host`](https://github.com/ai-zen/agents/tree/main/packages/host) assembles it into the `agents-host` executable, and you can assemble your own host in the same way.
 
 [English](README.md) | [中文](README.zh.md)
 
@@ -14,7 +14,7 @@ npm i @ai-zen/agents-sdk
 
 The package is ESM only and runs on Node.js. `@ai-zen/agents-core` is a dependency and is installed with it.
 
-## A host in one file
+## Minimal host example
 
 `host.mjs`:
 
@@ -28,13 +28,13 @@ import {
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
-// The preinstalled plugins (the eleven domains plus storage and blobs) come with App.
+// The preinstalled plugins (the domain plugins plus storage and blobs) come with App.
 const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
-// Optional: without it the data root's `<data root>/v2/plugins/` is not scanned at all.
+// Optional: without it nothing under `<data root>/v2/plugins/` is scanned.
 app.use(new UserPluginsPlugin());
 
 await app.start();
@@ -42,9 +42,9 @@ const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
-`node host.mjs` prints a token and keeps serving (the open socket holds the process; `Ctrl+C` ends it).
+`node host.mjs` prints a token and keeps serving: the open socket keeps the process alive, and `Ctrl+C` ends it. To stop gracefully, call `await app.stop()`.
 
-## A client in one file
+## Minimal client example
 
 `client.mjs`:
 
@@ -70,15 +70,16 @@ true
 ]
 ```
 
-`client` is tRPC's own `TRPCClient<HostRouter>`: routes nest by segment, subscriptions take tRPC's observer or `for await`, and failures are tRPC's `TRPCClientError`, with the host's category and code on `error.data.hostCategory` / `error.data.hostCode`.
+`client` is tRPC's own `TRPCClient<HostRouter>`: routes nest by segment, subscriptions use tRPC's observer or `for await`, and failures are tRPC's `TRPCClientError`, with the host category and code on `error.data.hostCategory` and `error.data.hostCode`.
 
 ## Documentation
 
 | Page | Contents |
 |---|---|
-| [SDK](https://github.com/ai-zen/agents/blob/main/docs/en/sdk.md) | Assembly, preinstalled and optional plugins, swapping storage, the client, the exported surface, the shape of the wire |
-| [Plugins](https://github.com/ai-zen/agents/blob/main/docs/en/plugins.md) | What a plugin is on `App`, the built-in list, plugins on disk, a minimal example, your own plugin text |
-| [Host](https://github.com/ai-zen/agents/blob/main/docs/en/host.md) | Every subcommand and option of `agents-host`, the data root, credentials, upgrades, the relay |
+| [SDK](https://github.com/ai-zen/agents/blob/main/docs/en/sdk/index.md) | Embedding the host: `App` assembly, preinstalled and optional plugins, paths, the exposed service |
+| [Client and extensions](https://github.com/ai-zen/agents/blob/main/docs/en/sdk/client.md) | Connecting a client, SDK exports, custom routes, testing with the SDK |
+| [Plugins](https://github.com/ai-zen/agents/blob/main/docs/en/plugins.md) | Plugins on `App`, the built-in list, plugins on disk, a minimal example, plugin text |
+| [Host](https://github.com/ai-zen/agents/blob/main/docs/en/host/index.md) | `agents-host` subcommands and exit codes, runtime environment, relay and upgrades |
 | [TRD](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md) | Design and data layout, for developers |
 | [DEVELOPING](https://github.com/ai-zen/agents/blob/main/dev-docs/DEVELOPING.md) | How to build and test this repository |
 

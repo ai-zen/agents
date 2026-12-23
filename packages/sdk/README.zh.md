@@ -1,6 +1,6 @@
 # @ai-zen/agents-sdk
 
-`@ai-zen/agents-sdk` 是 AI-Zen Agents 的宿主侧运行时。它从 [`@ai-zen/agents-core`](https://github.com/ai-zen/agents/tree/main/packages/core) 取来单个 agent，再补上真正可用的助手所需的一切：工作目录里的会话、从模型目录解析出的模型、工具、技能、MCP 服务器与权限，以及设置、素材、表单、通知、搜索、凭据、交接、后台任务与面向编辑器的 ACP 端点。终端与桌面客户端通过一条 WebSocket 连上它。它是库而不是命令行工具：[`@ai-zen/agents-host`](https://github.com/ai-zen/agents/tree/main/packages/host) 把这些部件装配成 `agents-host` 可执行文件，你也可以照同样的方式装配自己的宿主。
+`@ai-zen/agents-sdk` 是 AI-Zen Agents 的宿主侧运行时。它以 [`@ai-zen/agents-core`](https://github.com/ai-zen/agents/tree/main/packages/core) 为基础，提供宿主所需的业务能力：工作区中的会话、从模型目录解析得到的模型、工具、技能、MCP 服务器与权限，以及设置、素材、表单、通知、检索、凭据、交接、后台任务和面向编辑器的 ACP 端点。终端与桌面客户端通过一条 WebSocket 连接它。该包是库而非命令行工具：[`@ai-zen/agents-host`](https://github.com/ai-zen/agents/tree/main/packages/host) 将其装配为 `agents-host` 可执行文件，您也可以按同样方式装配自己的宿主。
 
 [English](README.md) | 中文
 
@@ -12,9 +12,9 @@
 npm i @ai-zen/agents-sdk
 ```
 
-这一包只支持 ESM，运行在 Node.js 上。`@ai-zen/agents-core` 是它的依赖，随它一起装上。
+该包仅支持 ESM，运行于 Node.js。`@ai-zen/agents-core` 是其依赖，随包一同安装。
 
-## 一个文件起一台宿主
+## 单文件宿主示例
 
 `host.mjs`：
 
@@ -28,13 +28,13 @@ import {
   pathsFor,
 } from "@ai-zen/agents-sdk";
 
-// 预装插件（十一个域加存储与字节）由 App 默认带上。
+// 预装插件（各域插件以及存储与字节插件）由 App 默认提供。
 const app = new App({ paths: pathsFor("./demo-data") });
 
 app.use(new BuiltinToolsPlugin());
 app.use(new SkillsPlugin());
 app.use(new TrpcPlugin({ host: "127.0.0.1", port: 8790 }));
-// 可选：不装它，数据根里的 `<数据根>/v2/plugins/` 一行都不扫。
+// 可选：未安装时不会扫描 `<数据根>/v2/plugins/` 下的内容。
 app.use(new UserPluginsPlugin());
 
 await app.start();
@@ -42,9 +42,9 @@ const { token } = app.credentials.create("demo");
 console.log(token);
 ```
 
-`node host.mjs` 印出一串令牌后继续服务（开着的 socket 撑着进程，`Ctrl+C` 结束）。
+`node host.mjs` 会输出一个令牌并继续提供服务：打开的 socket 维持进程存活，`Ctrl+C` 可结束进程。如需正常停止，请调用 `await app.stop()`。
 
-## 一个文件连上它
+## 单文件客户端示例
 
 `client.mjs`：
 
@@ -70,17 +70,18 @@ true
 ]
 ```
 
-`client` 就是 tRPC 自己的 `TRPCClient<HostRouter>`：路由按段嵌套，订阅走 tRPC 自己的 observer 或 `for await`，失败是 tRPC 的 `TRPCClientError`，宿主归的类与码挂在 `error.data.hostCategory` / `error.data.hostCode` 上。
+`client` 即 tRPC 原生的 `TRPCClient<HostRouter>`：路由按路径段嵌套，订阅可使用 tRPC 的 observer 或 `for await`，失败时抛出 tRPC 的 `TRPCClientError`，宿主分类与错误码位于 `error.data.hostCategory` 与 `error.data.hostCode`。
 
 ## 文档
 
-| 页 | 讲什么 |
+| 页面 | 内容 |
 |---|---|
-| [SDK](https://github.com/ai-zen/agents/blob/main/docs/zh/sdk.md) | 装配、预装与可选插件、换存储、客户端、导出面、连接面的形状 |
-| [插件](https://github.com/ai-zen/agents/blob/main/docs/zh/plugins.md) | 插件在 `App` 上是什么、内置插件清单、盘上的用户插件、最小示例、插件自己的文案 |
-| [宿主](https://github.com/ai-zen/agents/blob/main/docs/zh/host.md) | `agents-host` 的每个子命令与选项、数据根、凭证、升级、中继 |
-| [TRD](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md) | 设计与数据布局，给开发者 |
-| [DEVELOPING](https://github.com/ai-zen/agents/blob/main/dev-docs/DEVELOPING.md) | 怎么搭、怎么测这一仓 |
+| [SDK](https://github.com/ai-zen/agents/blob/main/docs/zh/sdk/index.md) | 嵌入宿主：`App` 装配、预装与可选插件、路径、对外服务 |
+| [客户端与扩展](https://github.com/ai-zen/agents/blob/main/docs/zh/sdk/client.md) | 连接宿主、SDK 导出内容、自定义路由、使用 SDK 测试 |
+| [插件](https://github.com/ai-zen/agents/blob/main/docs/zh/plugins.md) | `App` 上的插件、内置插件清单、磁盘上的用户插件、最小示例、插件文案 |
+| [宿主](https://github.com/ai-zen/agents/blob/main/docs/zh/host/index.md) | `agents-host` 的子命令与退出码、运行环境、中继与升级 |
+| [TRD](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md) | 设计与数据布局，面向开发者 |
+| [DEVELOPING](https://github.com/ai-zen/agents/blob/main/dev-docs/DEVELOPING.md) | 本仓库的构建与测试方法 |
 
 ## 许可
 
