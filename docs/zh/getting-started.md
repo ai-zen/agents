@@ -27,7 +27,7 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 终端客户端位于另一个仓库，指定地址即可连接：
 
 ```console
-$ npm i -g @ai-zen/cli
+$ npm i -g @ai-zen/cli@alpha
 $ ai --server ws://127.0.0.1:8790
 ```
 

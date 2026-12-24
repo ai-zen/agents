@@ -27,7 +27,7 @@ The data root is taken from `--ai-zen-dir <path>`, then the environment variable
 The terminal client lives in another repository. Install it and point it at the address:
 
 ```console
-$ npm i -g @ai-zen/cli
+$ npm i -g @ai-zen/cli@alpha
 $ ai --server ws://127.0.0.1:8790
 ```
 
