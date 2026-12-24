@@ -47,7 +47,7 @@ Running `node host.mjs` prints a token and keeps going (the open socket keeps th
 
 ## Adding optional plugins
 
-`new App({ paths })` registers the preinstalled plugins only, so storage, settings, configuration, agent definitions, the model catalog, sessions, workspaces, assets, forms, notices, search and credentials work as soon as `app.start()` has returned. Everything else is added with `app.use`:
+`new App({ paths })` registers the preinstalled plugins only, so storage, settings, agent definitions, the model catalog (`<data root>/v2/models.json`), sessions, workspaces, assets, forms, notices, search and credentials work as soon as `app.start()` has returned. Everything else is added with `app.use`:
 
 | Group | Plugins |
 |---|---|
@@ -77,7 +77,7 @@ app.use(new MemoryStorePlugin(new MemoryStore()));
 app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 ```
 
-`without` lists ids of preinstalled plugins; an excluded plugin is neither registered nor does it occupy its id, and the remaining preinstalled services (`app.sessions`, `app.workspaces`, `app.settings`, `app.credentials` and so on) stay available. `AppDeps.seed` can also be supplied; it defaults to `factoryDocuments()`, which is what you use to start a test app after changing endpoints, models or defaults.
+`without` lists ids of preinstalled plugins; an excluded plugin is neither registered nor does it occupy its id, and the remaining preinstalled services (`app.sessions`, `app.workspaces`, `app.settings`, `app.credentials` and so on) stay available. `AppDeps.seed` can also be supplied; it defaults to `factoryDocuments()` (four documents: `models`, `settings`, `agent` and `mcp`), which is what you use to start a test app after changing factory endpoints, models, defaults or agent definitions.
 
 ## Starting and stopping
 

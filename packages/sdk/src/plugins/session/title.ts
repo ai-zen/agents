@@ -14,7 +14,7 @@ export type TitleDeps = Pick<
   App,
   | "sessions"
   | "store"
-  | "config"
+  | "models"
   | "settings"
   | "agents"
   | "assets"

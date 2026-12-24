@@ -94,7 +94,7 @@ describe("mcp 这一模块", () => {
     try {
       const report = await bed.app.workspaces.reload(row.id);
 
-      expect(report.reread).toEqual({ config: true, agents: true });
+      expect(report.reread).toEqual({ models: true, agents: true });
       expect(report.errors).toEqual([]);
       expect(Object.keys(report).sort()).toEqual(
         [

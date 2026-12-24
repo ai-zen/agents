@@ -51,7 +51,7 @@ app.use(new BuiltinToolsPlugin());
 ```
 
 - Optional plugin, assembled by `agents-host`. Without it, none of the tools above appear.
-- At call time the tools read `app.settings.scoped({ cwd }).maxToolOutput`, and `generate_image` also reads `app.config` and `app.images`. Those services come from the preinstalled plugins; if the corresponding plugin is excluded through `AppDeps.without`, the affected tools cannot work during assembly or when called.
+- At call time the tools read `app.settings.scoped({ cwd }).maxToolOutput`, and `generate_image` also reads `app.models` and `app.images`. Those services come from the preinstalled plugins; if the corresponding plugin is excluded through `AppDeps.without`, the affected tools cannot work during assembly or when called.
 - The permission dimension is `permissions.tools`. Tools excluded by permissions stay out of the model's capability list, and the reason shows up in the assembly report and in `host.diagnostics`.
 - Command execution uses `/bin/sh -c` on platforms other than Windows and `powershell.exe -NoProfile -NonInteractive -Command` on Windows. The in-memory output cap is 16 MiB; beyond it the process is terminated and the tail of its output is lost.
 

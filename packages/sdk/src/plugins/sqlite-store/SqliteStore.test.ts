@@ -186,7 +186,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const same = new SqliteStore(file);
     same.close();
     let text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=6（当前要求的版本为 6）");
+    expect(text).toContain("schema_version=7（当前要求的版本为 7）");
     expect(text).toContain("版本一致，直接使用");
 
     setSchemaVersion(file, 999);
@@ -194,7 +194,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const kept = archived.archivedDatabase?.archived as string;
     archived.close();
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=999（当前要求的版本为 6）");
+    expect(text).toContain("schema_version=999（当前要求的版本为 7）");
     expect(text).toContain(`归档为 ${kept}`);
 
     const db = new DatabaseSync(file);
@@ -248,5 +248,142 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     }
 
     expect(archivesIn(dir)).toEqual([]);
+  });
+});
+
+function makeOldCatalogTables(
+  file: string,
+  rows: { endpoints?: Record<string, unknown>[]; models?: Record<string, unknown>[]; imageModels?: Record<string, unknown>[] },
+): void {
+  const db = new DatabaseSync(file);
+  try {
+    db.exec(`
+      CREATE TABLE endpoints (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE models (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+      CREATE TABLE image_models (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+    `);
+    for (const row of rows.endpoints ?? []) {
+      db.prepare("INSERT INTO endpoints (id, payload) VALUES (?, ?)").run(
+        String(row.id),
+        JSON.stringify(row),
+      );
+    }
+    for (const row of rows.models ?? []) {
+      db.prepare("INSERT INTO models (id, payload) VALUES (?, ?)").run(
+        String(row.id),
+        JSON.stringify(row),
+      );
+    }
+    for (const row of rows.imageModels ?? []) {
+      db.prepare("INSERT INTO image_models (id, payload) VALUES (?, ?)").run(
+        String(row.id),
+        JSON.stringify(row),
+      );
+    }
+    db.prepare("UPDATE meta SET value = '6' WHERE key = 'schema_version'").run();
+  } finally {
+    db.close();
+  }
+}
+
+function catalogTablesIn(file: string): string[] {
+  const db = new DatabaseSync(file);
+  try {
+    return db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('endpoints', 'models', 'image_models') ORDER BY name",
+      )
+      .all()
+      .map((row) => String(row.name));
+  } finally {
+    db.close();
+  }
+}
+
+function schemaVersionIn(file: string): string | undefined {
+  const db = new DatabaseSync(file);
+  try {
+    const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+      { value?: unknown } | undefined;
+    return typeof row?.value === "string" ? row.value : undefined;
+  } finally {
+    db.close();
+  }
+}
+
+describe("旧库的模型目录表：导出到 models.json 再删表", () => {
+  it("三张表有行且 models.json 不存在：导出（0600）、删表、schema_version 升到 7，业务数据保留", () => {
+    const dir = tempDir();
+    const file = writeStore(dir);
+    makeOldCatalogTables(file, {
+      endpoints: [
+        { id: "ep", name: "EP", apiKey: "sk-real", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+      ],
+      models: [{ id: "m", endpointId: "ep", modelName: "m", family: "chat-completions" }],
+      imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
+    });
+    const modelsPath = join(dir, "models.json");
+
+    const store = new SqliteStore(file);
+    try {
+      expect(store.archivedDatabase).toBeUndefined();
+      expect(store.sessions.list().map((row) => row.id)).toEqual([SESSION.id]);
+    } finally {
+      store.close();
+    }
+
+    expect(catalogTablesIn(file)).toEqual([]);
+    expect(schemaVersionIn(file)).toBe("7");
+    expect(archivesIn(dir)).toEqual([]);
+
+    const doc = JSON.parse(readFileSync(modelsPath, "utf-8")) as {
+      endpoints: { id: string; apiKey: string }[];
+      textModels: { id: string }[];
+      imageModels: { id: string }[];
+    };
+    expect(doc).toEqual({
+      endpoints: [
+        { id: "ep", name: "EP", apiKey: "sk-real", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+      ],
+      textModels: [{ id: "m", endpointId: "ep", modelName: "m", family: "chat-completions" }],
+      imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
+    });
+    expect(statSync(modelsPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("models.json 已存在：不覆盖文件，直接删表并升版本", () => {
+    const dir = tempDir();
+    const file = writeStore(dir);
+    makeOldCatalogTables(file, {
+      endpoints: [{ id: "old", name: "OLD", apiKey: "old-key", baseUrl: "http://x/v1", description: "" }],
+    });
+    const modelsPath = join(dir, "models.json");
+    const existing = '{\n  "endpoints": [],\n  "textModels": [],\n  "imageModels": []\n}\n';
+    writeFileSync(modelsPath, existing, "utf8");
+
+    const store = new SqliteStore(file);
+    try {
+      expect(store.archivedDatabase).toBeUndefined();
+    } finally {
+      store.close();
+    }
+
+    expect(catalogTablesIn(file)).toEqual([]);
+    expect(schemaVersionIn(file)).toBe("7");
+    expect(readFileSync(modelsPath, "utf8")).toBe(existing);
+  });
+
+  it("表在但没有行且没有 models.json：删表但不建文件", () => {
+    const dir = tempDir();
+    const file = writeStore(dir);
+    makeOldCatalogTables(file, {});
+
+    const store = new SqliteStore(file);
+    store.close();
+
+    expect(catalogTablesIn(file)).toEqual([]);
+    expect(schemaVersionIn(file)).toBe("7");
+    expect(archivesIn(dir)).toEqual([]);
+    expect(readdirSync(dir).includes("models.json")).toBe(false);
   });
 });

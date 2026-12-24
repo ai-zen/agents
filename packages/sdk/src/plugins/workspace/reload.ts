@@ -1,6 +1,6 @@
 import type { Dimension } from "../agents/Permissions.js";
 
-export const REREAD_STAGES = ["config", "agents"] as const;
+export const REREAD_STAGES = ["models", "agents"] as const;
 
 export type ReloadStage = (typeof REREAD_STAGES)[number];
 

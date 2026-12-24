@@ -92,7 +92,7 @@ MODEL_FAMILIES[MEMORY_FAMILY] = MemoryModel;
 const MEMORY_CONFIG = {
   version: 2,
   endpoints: [{ id: "memory-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "memory-test" }],
-  models: [
+  textModels: [
     {
       id: "memory-model",
       endpointId: "memory-endpoint",
@@ -157,7 +157,7 @@ async function bench(): Promise<Bench> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, MEMORY_CONFIG);
+  await seedCatalog(paths, MEMORY_CONFIG);
   app.use(new BuiltinToolsPlugin());
   await app.start();
   opened.push({ root, app });
@@ -302,7 +302,7 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     const childLive = await app.sessions.wake(child.id);
     expect(childLive.agent.messages.map((message) => message.role)).toEqual(["system"]);
 
-    const once = await app.sessions.runOneShot({ cwd, agentId: "default", content: "说一句" });
+    const once = await app.sessions.runOnce({ cwd, agentId: "default", content: "说一句" });
     expect(JSON.stringify(once.messages)).not.toContain(paths.memoryFile);
   }, 30_000);
 

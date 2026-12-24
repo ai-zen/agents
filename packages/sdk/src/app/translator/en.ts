@@ -623,8 +623,8 @@ export const en: Record<string, string> = {
     'Cannot deliver a message to session "{sessionId}": this queued entry carries no content that can be written to the store',
   "无法向会话「{sessionId}」投递消息：输入开关已关闭，当前不接收新消息":
     'Cannot deliver a message to session "{sessionId}": the input gate is closed and no new messages are accepted',
-  "无法启动一次性会话：数据根上没有 id 为「{agentId}」的助手定义":
-    'Cannot start a one-shot session: the data root has no agent definition with id "{agentId}"',
+  "无法一次性运行：数据根上没有 id 为「{agentId}」的助手定义":
+    'Cannot run once: the data root has no agent definition with id "{agentId}"',
   "无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）":
     "Cannot start the host: no host entry was given and no host version range either",
   "无法启动宿主：数据根「{dataRoot}」上新拉起的宿主再次请求更换版本（退出码 {code}），但未生成「{hostFile}」；其输出见「{spawnLog}」":

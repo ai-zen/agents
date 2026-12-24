@@ -211,4 +211,20 @@ export const sessionRoutes = {
   "session.watch": hostStream(sessionWatchFrameSchema)
     .input(z.void())
     .subscription(({ ctx }) => ctx.app.sessions.watchAll()),
+  "session.runOnce": hostProcedure
+    .input(
+      z.object({
+        cwd: z.string().min(1),
+        agentId: z.string().min(1),
+        content: z.union([z.string(), z.array(borrowedSchema<AgentNS.MessageContentSection>())]),
+        messageId: z.string().optional(),
+      }),
+    )
+    .output(z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }))
+    .mutation(({ input, ctx }) =>
+      ctx.app.sessions.runOnce({
+        ...input,
+        ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+      }),
+    ),
 } as const satisfies HostRoutes;

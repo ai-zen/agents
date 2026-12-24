@@ -1,11 +1,12 @@
 import {
   type FactoryAgentDefinitionDocument,
-  type FactoryConfigDocument,
   type FactoryDocuments,
   type FactoryEndpointDocument,
   type FactoryImageModelDocument,
   type FactoryMcpConfigDocument,
-  type FactoryModelDocument,
+  type FactoryModelsDocument,
+  type FactorySettingsDocument,
+  type FactoryTextModelDocument,
 } from "../app/seed.js";
 import { OPENCODE_GO_ENDPOINT, OPENCODE_GO_MODELS } from "./opencode-go.js";
 
@@ -39,7 +40,7 @@ const FACTORY_ENDPOINTS: readonly FactoryEndpointDocument[] = [
   OPENCODE_GO_ENDPOINT,
 ];
 
-const FACTORY_MODELS: readonly FactoryModelDocument[] = [
+const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   {
     id: "gpt-6-astra",
     name: "GPT-6 Astra",
@@ -232,10 +233,13 @@ const FACTORY_IMAGE_MODELS: readonly FactoryImageModelDocument[] = [
   },
 ];
 
-const FACTORY_CONFIG: FactoryConfigDocument = {
+const FACTORY_MODELS: FactoryModelsDocument = {
   endpoints: FACTORY_ENDPOINTS,
-  models: FACTORY_MODELS,
+  textModels: FACTORY_TEXT_MODELS,
   imageModels: FACTORY_IMAGE_MODELS,
+};
+
+const FACTORY_SETTINGS: FactorySettingsDocument = {
   defaultImageModel: "cogview-4",
   defaultAgent: DEFAULT_AGENT_ID,
   defaultMigrationModel: "deepseek-flash",
@@ -297,7 +301,8 @@ const FACTORY_MCP_CONFIG: FactoryMcpConfigDocument = {
 
 export function factoryDocuments(): FactoryDocuments {
   return copyOf({
-    config: FACTORY_CONFIG,
+    models: FACTORY_MODELS,
+    settings: FACTORY_SETTINGS,
     agent: FACTORY_AGENT_DEFINITION,
     mcp: FACTORY_MCP_CONFIG,
   });

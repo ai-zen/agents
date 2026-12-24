@@ -51,7 +51,7 @@ app.use(new BuiltinToolsPlugin());
 ```
 
 - 可选插件，`agents-host` 已装配；未安装时上述工具不会出现。
-- 工具在调用时读取 `app.settings.scoped({ cwd }).maxToolOutput`，`generate_image` 另读取 `app.config` 与 `app.images`；这些服务由预装插件提供。通过 `AppDeps.without` 排除对应插件时，相关工具在装配或调用阶段无法工作。
+- 工具在调用时读取 `app.settings.scoped({ cwd }).maxToolOutput`，`generate_image` 另读取 `app.models` 与 `app.images`；这些服务由预装插件提供。通过 `AppDeps.without` 排除对应插件时，相关工具在装配或调用阶段无法工作。
 - 权限维度为 `permissions.tools`；被排除的工具不进入模型的能力清单，原因出现在装配报告与 `host.diagnostics` 中。
 - 命令执行：非 Windows 使用 `/bin/sh -c`，Windows 使用 `powershell.exe -NoProfile -NonInteractive -Command`；内存中的输出上限为 16 MiB，超过后进程被终止且输出的尾部丢失。
 

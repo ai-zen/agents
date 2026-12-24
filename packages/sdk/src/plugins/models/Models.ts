@@ -1,13 +1,34 @@
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
+import { HostError } from "../../app/errors.js";
+import type { Translator } from "../../app/translator/index.js";
+import {
+  EMPTY_MODELS_ROWS,
+  modelsFileAt,
+  parseModelsDocument,
+  writeModelsDocument,
+  type ModelsDocumentRows,
+  type ModelsFile,
+} from "./file.js";
 import {
   assertNotFactoryRow,
-  catalogDocument,
-  listEndpoints,
-  listImageModels,
-  listModels,
-  redirectProjectDefaults,
-  writeCatalog,
+  factoryRowsOf,
+  isFileRow,
+  withoutCustom,
 } from "./catalog.js";
+import { CATALOG_GROUPS, type CatalogGroup } from "./read.js";
+import {
+  readEndpoint,
+  readImageModel,
+  readTextModel,
+  reportUnknownCatalogFields,
+} from "./read.js";
+import type {
+  EndpointRow,
+  ImageModelRow,
+  TextModelRow,
+  TextModelWithEndpoint,
+} from "./records.js";
 import { createEndpoint, removeEndpoint, updateEndpoint } from "./endpointWrites.js";
 import {
   createImageModel,
@@ -19,111 +40,353 @@ import {
   updateImageModel,
   updateModel,
 } from "./modelWrites.js";
-import type { EndpointRow, ImageModelRow, TextModelRow } from "./records.js";
 
 export type ModelsDeps = Pick<
   App,
-  "store" | "seed" | "settings" | "config" | "sessions" | "workspaces" | "translator"
+  "paths" | "seed" | "settings" | "sessions" | "workspaces" | "log" | "translator"
 >;
 
+type RawRow = Readonly<Record<string, unknown>>;
+
+interface SettingsRows {
+  rows(): readonly { readonly key: string; readonly value: unknown }[];
+}
+
+const DEFAULT_KEYS = [
+  "defaultModel",
+  "defaultImageModel",
+  "defaultMigrationModel",
+  "namingModel",
+  "defaultAgent",
+] as const;
+
 export class Models {
-  constructor(private readonly app: ModelsDeps) {}
+  private readonly file: ModelsFile;
+
+  private rawFile: ModelsDocumentRows = EMPTY_MODELS_ROWS;
+
+  private effectiveRaw: ModelsDocumentRows = EMPTY_MODELS_ROWS;
+
+  private endpointRows: EndpointRow[] = [];
+
+  private textModelRows: TextModelRow[] = [];
+
+  private imageModelRows: ImageModelRow[] = [];
+
+  private readonly endpointById = new Map<string, EndpointRow>();
+
+  private readonly textModelById = new Map<string, TextModelRow>();
+
+  private unknownSaid: ReadonlySet<string> = new Set();
+
+  private broken: string | undefined;
+
+  private brokenSaid = "";
+
+  constructor(private readonly app: ModelsDeps) {
+    this.file = modelsFileAt(app.paths.modelsFile);
+  }
+
+  private get where(): string {
+    return this.app.paths.modelsFile;
+  }
+
+  private get t(): Translator {
+    return this.app.translator.t;
+  }
+
+  async reload(): Promise<void> {
+    let text: string;
+    try {
+      text = await this.file.read();
+    } catch (cause) {
+      this.markBroken(this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }));
+      this.rawFile = EMPTY_MODELS_ROWS;
+      this.applyRaw(this.mergeRaw());
+      return;
+    }
+
+    const parsed = parseModelsDocument(text, this.where, this.app.log, this.t);
+    if (!parsed.ok) {
+      this.markBroken(parsed.why);
+      this.rawFile = EMPTY_MODELS_ROWS;
+      this.applyRaw(this.mergeRaw());
+      return;
+    }
+
+    this.broken = undefined;
+    this.brokenSaid = "";
+    this.rawFile = parsed.rows;
+    this.applyRaw(this.mergeRaw());
+  }
 
   endpoints(): EndpointRow[] {
-    return [...listEndpoints(this.app)];
+    return [...this.endpointRows];
+  }
+
+  textModels(): TextModelRow[] {
+    return [...this.textModelRows];
+  }
+
+  imageModels(): ImageModelRow[] {
+    return [...this.imageModelRows];
+  }
+
+  endpoint(id: string): EndpointRow | undefined {
+    return this.endpointById.get(id);
+  }
+
+  model(id: string): TextModelWithEndpoint | undefined {
+    const model = this.textModelById.get(id);
+    if (model === undefined) return undefined;
+    const endpoint = this.endpointById.get(model.endpointId);
+    if (endpoint === undefined || endpoint.baseUrl === "") return undefined;
+    return { model, endpoint };
   }
 
   async createEndpoint(endpoint: Record<string, unknown>): Promise<EndpointRow[]> {
-    await this.write(createEndpoint(this.document(), endpoint, this.app.translator.t));
+    this.assertWritable();
+    await this.write(createEndpoint(this.document(), endpoint, this.t));
     return this.endpoints();
   }
 
   async updateEndpoint(id: string, change: Record<string, unknown>): Promise<EndpointRow[]> {
-    await this.write(updateEndpoint(this.document(), id, change, this.app.translator.t));
+    this.assertWritable();
+    await this.write(updateEndpoint(this.document(), id, change, this.t));
     return this.endpoints();
   }
 
   async removeEndpoint(id: string): Promise<EndpointRow[]> {
-    assertNotFactoryRow(this.app.seed.config, "endpoints", id, this.app.translator.t);
-    await this.write(removeEndpoint(this.document(), id, this.app.translator.t));
+    this.assertWritable();
+    assertNotFactoryRow(this.app.seed.models, "endpoints", id, this.t);
+    await this.write(removeEndpoint(this.document(), id, this.t));
     return this.endpoints();
   }
 
-  textModels(): TextModelRow[] {
-    return [...listModels(this.app)];
-  }
-
   async createTextModel(model: Record<string, unknown>): Promise<TextModelRow[]> {
+    this.assertWritable();
     await this.write(
-      createModel(this.app.seed.config, this.document(), model, this.app.translator.t),
+      createModel(this.app.seed.models, this.document(), model, this.t),
     );
     return this.textModels();
   }
 
   async updateTextModel(id: string, change: Record<string, unknown>): Promise<TextModelRow[]> {
+    this.assertWritable();
     await this.write(
-      updateModel(this.app.seed.config, this.document(), id, change, this.app.translator.t),
+      updateModel(this.app.seed.models, this.document(), id, change, this.t),
     );
     return this.textModels();
   }
 
   async removeTextModel(id: string): Promise<TextModelRow[]> {
-    assertNotFactoryRow(this.app.seed.config, "models", id, this.app.translator.t);
+    this.assertWritable();
+    assertNotFactoryRow(this.app.seed.models, "textModels", id, this.t);
     await this.redirectDefaults((document) =>
-      removeModel(this.app.seed.config, document, id, this.app.translator.t),
+      removeModel(this.app.seed.models, this.app.seed.settings, document, id, this.t),
     );
-    await this.write(removeModel(this.app.seed.config, this.document(), id, this.app.translator.t));
+    await this.write(
+      removeModel(this.app.seed.models, this.app.seed.settings, this.document(), id, this.t),
+    );
     return this.textModels();
   }
 
   async resetTextModel(id: string): Promise<TextModelRow[]> {
-    await this.write(resetModel(this.app.seed.config, this.document(), id, this.app.translator.t));
+    this.assertWritable();
+    await this.write(
+      resetModel(this.app.seed.models, this.document(), id, this.t),
+    );
     return this.textModels();
   }
 
-  imageModels(): ImageModelRow[] {
-    return [...listImageModels(this.app)];
-  }
-
   async createImageModel(model: Record<string, unknown>): Promise<ImageModelRow[]> {
-    await this.write(createImageModel(this.document(), model, this.app.translator.t));
+    this.assertWritable();
+    await this.write(createImageModel(this.document(), model, this.t));
     return this.imageModels();
   }
 
   async updateImageModel(id: string, change: Record<string, unknown>): Promise<ImageModelRow[]> {
-    await this.write(updateImageModel(this.document(), id, change, this.app.translator.t));
+    this.assertWritable();
+    await this.write(updateImageModel(this.document(), id, change, this.t));
     return this.imageModels();
   }
 
   async removeImageModel(id: string): Promise<ImageModelRow[]> {
-    assertNotFactoryRow(this.app.seed.config, "imageModels", id, this.app.translator.t);
+    this.assertWritable();
+    assertNotFactoryRow(this.app.seed.models, "imageModels", id, this.t);
     await this.redirectDefaults((document) =>
-      removeImageModel(this.app.seed.config, document, id, this.app.translator.t),
+      removeImageModel(
+        this.app.seed.models,
+        this.app.seed.settings,
+        document,
+        id,
+        this.t,
+      ),
     );
     await this.write(
-      removeImageModel(this.app.seed.config, this.document(), id, this.app.translator.t),
+      removeImageModel(
+        this.app.seed.models,
+        this.app.seed.settings,
+        this.document(),
+        id,
+        this.t,
+      ),
     );
     return this.imageModels();
   }
 
   async resetImageModel(id: string): Promise<ImageModelRow[]> {
+    this.assertWritable();
     await this.write(
-      resetImageModel(this.app.seed.config, this.document(), id, this.app.translator.t),
+      resetImageModel(this.app.seed.models, this.document(), id, this.t),
     );
     return this.imageModels();
   }
 
-  private document(): Record<string, unknown> {
-    return catalogDocument(this.app);
+  private assertWritable(): void {
+    if (this.broken === undefined) return;
+    throw new HostError("config-unreadable", this.t("未写入任何内容：{why}", { why: this.broken }), {
+      file: this.where,
+      why: this.broken,
+    });
+  }
+
+  private markBroken(why: string): void {
+    this.broken = why;
+    if (this.brokenSaid === why) return;
+    this.brokenSaid = why;
+    this.app.log.error(why);
+  }
+
+  private mergeRaw(): ModelsDocumentRows {
+    const factory = this.app.seed.models;
+    return {
+      endpoints: mergeGroup(factoryRowsOf(factory, "endpoints"), this.rawFile.endpoints),
+      textModels: mergeGroup(factoryRowsOf(factory, "textModels"), this.rawFile.textModels),
+      imageModels: mergeGroup(factoryRowsOf(factory, "imageModels"), this.rawFile.imageModels),
+    };
+  }
+
+  private applyRaw(rows: ModelsDocumentRows): void {
+    this.effectiveRaw = rows;
+    this.unknownSaid = reportUnknownCatalogFields(rows, this.unknownSaid, this.app.log, this.t);
+
+    const endpoints: EndpointRow[] = [];
+    const endpointById = new Map<string, EndpointRow>();
+    for (const raw of rows.endpoints) {
+      const row = readEndpoint(raw, this.app.log, this.t);
+      if (row === undefined) continue;
+      endpoints.push(row);
+      endpointById.set(row.id, row);
+    }
+
+    const textModels: TextModelRow[] = [];
+    const textModelById = new Map<string, TextModelRow>();
+    for (const raw of rows.textModels) {
+      const row = readTextModel(raw, this.app.log, this.t);
+      if (row === undefined) continue;
+      textModels.push(row);
+      textModelById.set(row.id, row);
+    }
+
+    const imageModels: ImageModelRow[] = [];
+    for (const raw of rows.imageModels) {
+      const row = readImageModel(raw);
+      if (row === undefined) continue;
+      imageModels.push(row);
+    }
+
+    this.endpointRows = endpoints;
+    this.textModelRows = textModels;
+    this.imageModelRows = imageModels;
+    this.endpointById.clear();
+    for (const [id, row] of endpointById) this.endpointById.set(id, row);
+    this.textModelById.clear();
+    for (const [id, row] of textModelById) this.textModelById.set(id, row);
+  }
+
+  private document(settings: SettingsRows = this.app.settings): Record<string, unknown> {
+    const document: Record<string, unknown> = {
+      endpoints: this.effectiveRaw.endpoints,
+      textModels: this.effectiveRaw.textModels,
+      imageModels: this.effectiveRaw.imageModels,
+    };
+    for (const row of settings.rows()) {
+      if (row.value === null || row.value === undefined) continue;
+      document[row.key] = row.value;
+    }
+    return document;
   }
 
   private async write(patch: Readonly<Record<string, unknown>>): Promise<void> {
-    await writeCatalog(this.app, patch);
+    this.assertWritable();
+
+    const next: Record<CatalogGroup, readonly RawRow[]> = {
+      endpoints: this.rawFile.endpoints,
+      textModels: this.rawFile.textModels,
+      imageModels: this.rawFile.imageModels,
+    };
+    for (const group of CATALOG_GROUPS) {
+      const rows = patch[group];
+      if (rows === undefined) continue;
+      next[group] = rowsOf(rows)
+        .filter((row) => isFileRow(this.app.seed.models, group, row))
+        .map(withoutCustom);
+    }
+
+    for (const key of DEFAULT_KEYS) {
+      if (!(key in patch)) continue;
+      const value = patch[key];
+      if (typeof value === "string") await this.app.settings.write(key, value);
+      else await this.app.settings.reset(key);
+    }
+
+    await writeModelsDocument(this.where, next);
+    await this.reload();
+    await this.app.sessions.refreshModels();
   }
 
   private async redirectDefaults(
     patchOf: (document: Record<string, unknown>) => Readonly<Record<string, unknown>>,
   ): Promise<void> {
-    await redirectProjectDefaults(this.app, patchOf);
+    this.assertWritable();
+    for (const workspace of this.app.workspaces.list()) {
+      const scope = await this.app.settings.forCwd(workspace.cwd);
+      const patch = patchOf(this.document(scope));
+      for (const row of scope.rows()) {
+        if (row.layer !== "workspace" || !(row.key in patch)) continue;
+        const value = patch[row.key];
+        if (typeof value === "string") await scope.write(row.key, value);
+        else await scope.reset(row.key);
+      }
+    }
   }
+}
+
+function mergeGroup(factory: readonly RawRow[], user: readonly RawRow[]): RawRow[] {
+  const byId = new Map<string, RawRow>();
+  for (const row of user) {
+    const id = typeof row.id === "string" ? row.id : "";
+    if (id === "") continue;
+    byId.set(id, row);
+  }
+  const taken = new Set<string>();
+  for (const row of factory) {
+    if (typeof row.id === "string") taken.add(row.id);
+  }
+  return [
+    ...factory.map((row) => {
+      const id = typeof row.id === "string" ? row.id : "";
+      return byId.get(id) ?? row;
+    }),
+    ...user.filter((row) => {
+      const id = typeof row.id === "string" ? row.id : "";
+      return id !== "" && !taken.has(id);
+    }),
+  ];
+}
+
+function rowsOf(value: unknown): readonly RawRow[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((row) => row as RawRow);
 }

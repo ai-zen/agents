@@ -7,7 +7,7 @@ import type { ReasoningLevel } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { translatedLog, type Translator } from "../../app/translator/index.js";
-import { writeJsonFile } from "../config/bootstrap.js";
+import { writeJsonFile } from "../../app/bootstrap.js";
 import { asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
 import { ownGenerationProblem, stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
@@ -30,8 +30,8 @@ export type AgentsDeps = Pick<
   | "paths"
   | "log"
   | "rows"
-  | "config"
   | "seed"
+  | "models"
   | "store"
   | "settings"
   | "workspaces"

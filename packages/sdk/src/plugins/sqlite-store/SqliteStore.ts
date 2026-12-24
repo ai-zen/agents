@@ -5,11 +5,12 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
+import { writeModelsDocumentSync } from "../models/file.js";
+
 import { stderrLog, type Log } from "../../app/ports.js";
 import { DATA_GENERATION } from "../../app/generation.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credentials/records.js";
-import type { EndpointRow, ImageModelRow, TextModelRow } from "../models/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
@@ -19,9 +20,6 @@ import type { ArchivedDatabase } from "../../store/archived.js";
 import type {
   AssetsStore,
   CredentialsStore,
-  EndpointsStore,
-  ImageModelsStore,
-  ModelsStore,
   InboxEntry,
   SessionInboxStore,
   MessageRow,
@@ -36,7 +34,9 @@ import type {
 
 const IN_MEMORY = ":memory:";
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
+
+const PREVIOUS_SCHEMA_VERSION = 6;
 
 const SCHEMA_VERSION_KEY = "schema_version";
 
@@ -133,21 +133,6 @@ const SCHEMA = `
     createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
   );
   CREATE INDEX IF NOT EXISTS credentials_digest ON credentials (digest);
-
-  CREATE TABLE IF NOT EXISTS endpoints (
-    id      TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS models (
-    id      TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS image_models (
-    id      TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-  );
 
   CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
@@ -272,6 +257,78 @@ function archiveDatabase(file: string): string {
   return target;
 }
 
+function tableExists(db: DatabaseSync, name: string): boolean {
+  return (
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
+    undefined
+  );
+}
+
+function payloadRowsOf(db: DatabaseSync, table: string): Record<string, unknown>[] {
+  if (!tableExists(db, table)) return [];
+  const rows = db.prepare(`SELECT payload FROM ${table} ORDER BY rowid`).all();
+  return rows.map((row) => {
+    const payload = row.payload;
+    if (typeof payload !== "string") {
+      throw new Error(`${table} 的行没有字符串 payload`);
+    }
+    const parsed = JSON.parse(payload) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error(`${table} 的行 payload 不是 JSON 对象`);
+    }
+    return parsed as Record<string, unknown>;
+  });
+}
+
+function migrateCatalogTables(
+  db: DatabaseSync,
+  file: string,
+  t: Translator,
+  ledger: string[],
+): void {
+  const modelsPath = join(dirname(resolve(file)), "models.json");
+  const endpoints = payloadRowsOf(db, "endpoints");
+  const textModels = payloadRowsOf(db, "models");
+  const imageModels = payloadRowsOf(db, "image_models");
+  const anyRows = endpoints.length + textModels.length + imageModels.length > 0;
+  const hasFile = existsSync(modelsPath);
+
+  if (!hasFile && anyRows) {
+    try {
+      writeModelsDocumentSync(modelsPath, { endpoints, textModels, imageModels });
+    } catch (cause) {
+      throw new Error(
+        t("无法把旧模型目录导出到「{path}」：{why}；数据库未改动", {
+          path: modelsPath,
+          why: describeCause(cause),
+        }),
+      );
+    }
+    ledger.push(`旧模型目录表导出到 ${modelsPath}（endpoints=${endpoints.length} / textModels=${textModels.length} / imageModels=${imageModels.length}）`);
+  } else if (hasFile) {
+    ledger.push(`「${modelsPath}」已存在：直接删除旧模型目录表（不覆盖该文件）`);
+  } else {
+    ledger.push("旧模型目录表没有记录：直接删除");
+  }
+
+  db.exec("BEGIN");
+  try {
+    db.exec(
+      "DROP TABLE IF EXISTS endpoints; DROP TABLE IF EXISTS models; DROP TABLE IF EXISTS image_models;",
+    );
+    db.prepare(
+      `INSERT INTO meta (key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
+    db.exec("COMMIT");
+  } catch (cause) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw cause;
+  }
+}
+
 function openSchema(
   file: string,
   log: Log,
@@ -328,7 +385,16 @@ function openSchema(
       );
     }
     ledger.push(`schema_version=${reading.version}（当前要求的版本为 ${SCHEMA_VERSION}）`);
-    if (reading.version !== SCHEMA_VERSION) {
+    if (reading.version === PREVIOUS_SCHEMA_VERSION) {
+      try {
+        migrateCatalogTables(db, file, t, ledger);
+      } catch (cause) {
+        db.close();
+        appendStoreLog(file, ledger);
+        throw cause;
+      }
+      ledger.push(`旧版本迁移完成：schema_version=${SCHEMA_VERSION}`);
+    } else if (reading.version !== SCHEMA_VERSION) {
       try {
         db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
       } catch {}
@@ -634,59 +700,6 @@ export class SqliteStore implements Store {
       return value === undefined ? undefined : credentialRowSchema.parse(value);
     },
     list: () => this.credentialRows("SELECT payload FROM credentials ORDER BY createdAt DESC, id"),
-  };
-
-  readonly endpoints: EndpointsStore = {
-    put: (row) => {
-      this.db
-        .prepare(
-          `INSERT INTO endpoints (id, payload) VALUES (?, ?)
-           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
-        )
-        .run(row.id, JSON.stringify(row));
-    },
-    get: (id) => {
-      const value = jsonOfRow(
-        this.db.prepare("SELECT payload FROM endpoints WHERE id = ?").get(id),
-      );
-      return value === undefined ? undefined : (value as EndpointRow);
-    },
-    list: () => this.plainRows<EndpointRow>("SELECT payload FROM endpoints ORDER BY rowid"),
-    delete: (id) => this.db.prepare("DELETE FROM endpoints WHERE id = ?").run(id).changes > 0,
-  };
-  readonly models: ModelsStore = {
-    put: (row) => {
-      this.db
-        .prepare(
-          `INSERT INTO models (id, payload) VALUES (?, ?)
-           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
-        )
-        .run(row.id, JSON.stringify(row));
-    },
-    get: (id) => {
-      const value = jsonOfRow(this.db.prepare("SELECT payload FROM models WHERE id = ?").get(id));
-      return value === undefined ? undefined : (value as TextModelRow);
-    },
-    list: () => this.plainRows<TextModelRow>("SELECT payload FROM models ORDER BY rowid"),
-    delete: (id) => this.db.prepare("DELETE FROM models WHERE id = ?").run(id).changes > 0,
-  };
-  readonly imageModels: ImageModelsStore = {
-    put: (row) => {
-      this.db
-        .prepare(
-          `INSERT INTO image_models (id, payload) VALUES (?, ?)
-           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
-        )
-        .run(row.id, JSON.stringify(row));
-    },
-    get: (id) => {
-      const value = jsonOfRow(
-        this.db.prepare("SELECT payload FROM image_models WHERE id = ?").get(id),
-      );
-      return value === undefined ? undefined : (value as ImageModelRow);
-    },
-    list: () => this.plainRows<ImageModelRow>("SELECT payload FROM image_models ORDER BY rowid"),
-    delete: (id) => this.db.prepare("DELETE FROM image_models WHERE id = ?").run(id).changes > 0,
   };
 
   readonly search: SearchStore = {

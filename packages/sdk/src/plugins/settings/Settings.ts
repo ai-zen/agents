@@ -278,7 +278,7 @@ interface SettingWrite {
   readonly workspaceId?: string;
 }
 
-export type SettingsRefs = Pick<App, "agents" | "store" | "seed">;
+export type SettingsRefs = Pick<App, "agents" | "models">;
 
 export interface SettingsWhere {
   readonly workspaceId?: string;

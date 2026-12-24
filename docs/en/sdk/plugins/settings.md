@@ -13,7 +13,7 @@ The `settings` plugin provides `app.settings`: it registers setting fields, turn
 | Files | user level `<data root>/v2/settings.json`; project level `<working directory>/.ai-zen/settings.json` |
 | Own settings | none; the plugin registers the core fields |
 
-`install` creates the `Settings` instance and puts it on `app.settings`, registers the core fields with the factory values from `app.seed.config` as defaults, loads the user-level file, and adds `settingsRoutes` to `app.routes`.
+`install` creates the `Settings` instance and puts it on `app.settings`, registers the core fields with the factory values from `app.seed.settings` as defaults, loads the user-level file, and adds `settingsRoutes` to `app.routes`.
 
 ## Registering a setting
 

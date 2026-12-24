@@ -113,7 +113,7 @@ MODEL_FAMILIES[TOOLS_FAMILY] = ToolsModel;
 const TOOLS_CONFIG = {
   version: 2,
   endpoints: [{ id: "tools-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "tools-test" }],
-  models: [
+  textModels: [
     {
       id: "tools-model",
       endpointId: "tools-endpoint",
@@ -237,11 +237,11 @@ async function mount(
     });
     return `No such tool: ${ctx.toolCall.function?.name ?? ""}`;
   });
+  await seedCatalog(paths, TOOLS_CONFIG);
   return { app, store };
 }
 
 async function boot(app: App, store: Store): Promise<void> {
-  seedCatalog(store, TOOLS_CONFIG);
   await app.start();
 }
 

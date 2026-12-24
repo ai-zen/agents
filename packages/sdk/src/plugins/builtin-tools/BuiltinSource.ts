@@ -13,7 +13,7 @@ import { SpawnTool } from "./SpawnTool.js";
 import { ViewImageTool } from "./ViewImageTool.js";
 import { WriteTool } from "./WriteTool.js";
 
-export type ToolDeps = Pick<App, "config" | "settings" | "assets" | "images" | "clock" | "fetch">;
+export type ToolDeps = Pick<App, "models" | "settings" | "assets" | "images" | "clock" | "fetch">;
 
 const TOOL_CLASSES: readonly (new (deps: ToolDeps) => Tool)[] = [
   CwdTool,

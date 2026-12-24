@@ -19,12 +19,11 @@ afterEach(async () => {
   }
 });
 
-/** 预装插件：十一域加存储两颗。 */
+/** 预装插件：十域加存储两颗。 */
 const PREINSTALLED_IDS = [
   "sqlite-store",
   "file-blobs",
   "settings",
-  "config",
   "agents",
   "search",
   "credentials",
@@ -48,7 +47,7 @@ async function defaultApp(without?: readonly string[]): Promise<App> {
   return app;
 }
 
-describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () => {
+describe("预装插件：`new App({ paths })` 就带齐十域与存储", () => {
   it("默认 start() 之后服务全在、installed() 列出预装 id、路由表齐", async () => {
     const app = await defaultApp();
     await app.start();
@@ -59,7 +58,6 @@ describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () =
       "blobs",
       "assets",
       "settings",
-      "config",
       "agents",
       "forms",
       "models",
@@ -77,7 +75,6 @@ describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () =
     expect(app.sessions).toBeDefined();
     expect(app.workspaces).toBeDefined();
     expect(app.settings).toBeDefined();
-    expect(app.config).toBeDefined();
     expect(app.agents).toBeDefined();
     expect(app.store).toBeDefined();
     expect(app.blobs).toBeDefined();
@@ -92,7 +89,7 @@ describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () =
       "form.list",
       "notice.list",
       "search.messages",
-      "agents.runOnce",
+      "session.runOnce",
       "host.initialize",
     ]) {
       expect(names).toContain(name);

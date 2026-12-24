@@ -84,7 +84,7 @@ MODEL_FAMILIES[CALL_FAMILY] = CallModel;
 const CALL_CONFIG = {
   version: 2,
   endpoints: [{ id: "scan-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "scan-test" }],
-  models: [
+  textModels: [
     { id: "scan-model", endpointId: "scan-endpoint", modelName: "scan-model", family: CALL_FAMILY },
   ],
 };
@@ -158,7 +158,7 @@ async function testbed(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, CALL_CONFIG);
+  await seedCatalog(paths, CALL_CONFIG);
 
   const recorder: Recorder = { calls: [] };
   app.sources.register({

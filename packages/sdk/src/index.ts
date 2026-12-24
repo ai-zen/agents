@@ -19,9 +19,7 @@ export {
   type HostFileInfo,
 } from "./server-client/hostFile.js";
 export { builtinSource } from "./plugins/builtin-tools/BuiltinSource.js";
-export type { ConfigEndpoint, ConfigImageModel, ConfigModel } from "./plugins/config/Config.js";
-export { Config } from "./plugins/config/Config.js";
-export { writeJsonFile } from "./plugins/config/bootstrap.js";
+export { writeJsonFile } from "./app/bootstrap.js";
 
 export { Models } from "./plugins/models/Models.js";
 export { modelsRoutes } from "./plugins/trpc/routes/models.js";
@@ -29,16 +27,20 @@ export {
   listEndpoints,
   listImageModels,
   listModels,
-  mergedEndpoints,
-  mergedImageModels,
-  mergedModels,
+  merged,
 } from "./plugins/models/catalog.js";
 export {
   endpointRowSchema,
   imageModelRowSchema,
   textModelRowSchema,
 } from "./plugins/models/records.js";
-export type { EndpointRow, ImageModelRow, TextModelRow } from "./plugins/models/records.js";
+export type {
+  EndpointCapabilities,
+  EndpointRow,
+  ImageModelRow,
+  TextModelRow,
+  TextModelWithEndpoint,
+} from "./plugins/models/records.js";
 
 export { settingRowSchema, Settings } from "./plugins/settings/Settings.js";
 export type {
@@ -94,7 +96,6 @@ export { MemoryStore, MemoryStorePlugin } from "./plugins/memory-store/index.js"
 export { FileBlobs, FileBlobsPlugin } from "./plugins/file-blobs/index.js";
 export { MemoryBlobs, MemoryBlobsPlugin } from "./plugins/memory-blobs/index.js";
 export { SettingsPlugin } from "./plugins/settings/index.js";
-export { ConfigPlugin } from "./plugins/config/index.js";
 export { AgentsPlugin } from "./plugins/agents/index.js";
 export { AssetPlugin } from "./plugins/asset/index.js";
 export { FormPlugin } from "./plugins/form/index.js";
@@ -240,7 +241,7 @@ export { Session } from "./plugins/session/Session.js";
 export { titleOutcomeSchema } from "./plugins/session/title.js";
 export type { TitleOutcome } from "./plugins/session/title.js";
 export { Sessions } from "./plugins/session/Sessions.js";
-export type { RowChange } from "./plugins/session/Sessions.js";
+export type { RowChange, RunOnceRequest } from "./plugins/session/Sessions.js";
 export { sessionToolsSchema, TOOLS_CHANGED_SOURCE_LABEL } from "./plugins/session/tools.js";
 export type { SessionTools } from "./plugins/session/tools.js";
 
@@ -300,4 +301,6 @@ export { sessionWatch, sessionWatchFrameSchema } from "./plugins/session/watch.j
 export type { SessionWatchFrame } from "./plugins/session/watch.js";
 
 export { pathsFor, resolveDataRoot } from "./app/paths.js";
+export { modelsFileAt, parseModelsDocument, writeModelsDocument } from "./plugins/models/file.js";
+export type { ModelsDocumentRows, ModelsFile, ModelsParse } from "./plugins/models/file.js";
 export { clearVersionPin, readVersionPin, writeVersionPin } from "./plugins/upgrades/versionPin.js";

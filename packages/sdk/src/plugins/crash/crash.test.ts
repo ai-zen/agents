@@ -70,7 +70,7 @@ MODEL_FAMILIES[BROKEN_FAMILY] = BrokenModel;
 const BROKEN_CONFIG = {
   version: 2,
   endpoints: [{ id: "broken", baseUrl: BROKEN_URL, apiKey: "crash-test" }],
-  models: [{ id: "broken", endpointId: "broken", modelName: "broken", family: BROKEN_FAMILY }],
+  textModels: [{ id: "broken", endpointId: "broken", modelName: "broken", family: BROKEN_FAMILY }],
 };
 
 async function testbed(): Promise<{
@@ -108,7 +108,7 @@ async function testbed(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, BROKEN_CONFIG);
+  await seedCatalog(paths, BROKEN_CONFIG);
   app.use(new CrashPlugin());
 
   await app.start();

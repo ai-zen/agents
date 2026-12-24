@@ -73,7 +73,7 @@ MODEL_FAMILIES[PROMPT_FAMILY] = EchoModel;
 const PROMPT_CONFIG = {
   version: 2,
   endpoints: [{ id: "prompt-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "prompt-test" }],
-  models: [
+  textModels: [
     {
       id: "prompt-model",
       endpointId: "prompt-endpoint",
@@ -173,11 +173,11 @@ async function mount(
       : new MemoryStorePlugin(store as MemoryStore),
   );
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  await seedCatalog(paths, PROMPT_CONFIG);
   return { app, store };
 }
 
 async function boot(app: App, store: Store): Promise<void> {
-  seedCatalog(store, PROMPT_CONFIG);
   await app.start();
 }
 

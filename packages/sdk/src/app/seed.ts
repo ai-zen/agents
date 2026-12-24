@@ -10,7 +10,7 @@ export interface FactoryEndpointDocument {
   readonly providerSessionHeader?: string;
 }
 
-export interface FactoryModelDocument {
+export interface FactoryTextModelDocument {
   readonly id: string;
   readonly name: string;
   readonly endpointId: string;
@@ -55,10 +55,13 @@ export interface FactoryAgentDefinitionDocument {
   readonly permissions: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 }
 
-export interface FactoryConfigDocument {
+export interface FactoryModelsDocument {
   readonly endpoints: readonly FactoryEndpointDocument[];
-  readonly models: readonly FactoryModelDocument[];
+  readonly textModels: readonly FactoryTextModelDocument[];
   readonly imageModels: readonly FactoryImageModelDocument[];
+}
+
+export interface FactorySettingsDocument {
   readonly defaultImageModel: string;
   readonly defaultAgent: string;
   readonly defaultMigrationModel: string;
@@ -79,7 +82,8 @@ export interface FactoryMcpConfigDocument {
 }
 
 export interface FactoryDocuments {
-  readonly config: FactoryConfigDocument;
+  readonly models: FactoryModelsDocument;
+  readonly settings: FactorySettingsDocument;
   readonly agent: FactoryAgentDefinitionDocument;
   readonly mcp: FactoryMcpConfigDocument;
 }

@@ -39,13 +39,13 @@ The result of `workspace.reload` (`WorkspaceReloadReport`):
 |---|---|
 | `workspaceId` / `cwd` | The refreshed workspace and its directory |
 | `live` | Whether that workspace had a running workspace object at that moment |
-| `reread` | Whether each of the two re-read steps succeeded: `config` (`app.config.reload()`) and `agents` (`app.agents.load()`) |
-| `errors` | Failed steps with their reasons; `stage` is `config` or `agents` |
+| `reread` | Whether each of the two re-read steps succeeded: `models` (`app.models.reload()`) and `agents` (`app.agents.load()`) |
+| `errors` | Failed steps with their reasons; `stage` is `models` or `agents` |
 | `sources` | Per source, the candidate counts (`counts` over the `tools`, `skills` and `mcps` dimensions) and a `failed` flag |
 | `available` | Total candidate counts per dimension |
 | `notRefreshed` | The id, `cwd` and `live` flag of the other workspaces (only the given workspace is refreshed) |
 
-The flow: the configuration and the agent definitions are read again (a failure is logged as a warning and its reason goes into `errors`, while the workspace keeps using the previous reading); when the configuration re-read succeeded, the model choice of running sessions is refreshed; the running workspace object forgets its discovery results and every source is asked to `forget` and then to `discover` (a failing source is recorded in `failed` and logged); candidate counts are collected per source; running sessions are re-assembled with the new tool list. When it is done, `workspace.refreshed` is emitted (`workspaceId`, `cwd`, `live`, `available`, `seated`), where `seated` is the number of re-assembled sessions and does not appear in the procedure result.
+The flow: the model catalog and the agent definitions are read again (a failure is logged as a warning and its reason goes into `errors`, while the workspace keeps using the previous reading); when the model catalog re-read succeeded, the model choice of running sessions is refreshed; the running workspace object forgets its discovery results and every source is asked to `forget` and then to `discover` (a failing source is recorded in `failed` and logged); candidate counts are collected per source; running sessions are re-assembled with the new tool list. When it is done, `workspace.refreshed` is emitted (`workspaceId`, `cwd`, `live`, `available`, `seated`), where `seated` is the number of re-assembled sessions and does not appear in the procedure result.
 
 ## Workspace objects and assembly
 
@@ -70,7 +70,7 @@ An empty `cwd` given to `workspace.ensure` is rejected by the input schema (`inp
 - Sessions: `session.create` checks that the workspace exists and waking passes through `app.workspaces.open` to obtain the assembly; `session.list { workspaceId }` filters by workspace, see [Sessions](../../host/guide/sessions.md).
 - Settings: the project layer is read from the workspace directory (`<cwd>/.ai-zen/settings.json`), see [Settings](../../host/guide/settings.md).
 - Capability sources: built-in tools, skills, MCP servers, user tools and peer-session tools are all registered on `app.sources` as `Source` objects, see [Capabilities](../../host/guide/capabilities.md).
-- MCP and the model catalog: `workspace.reload` re-reads the configuration and the agent definitions, so changes written to the model catalog and to the MCP configuration on disk take effect through this procedure.
+- MCP and the model catalog: `workspace.reload` re-reads the model catalog (`models.json`) and the agent definitions, so changes written to the model catalog and to the MCP configuration on disk take effect through this procedure.
 
 ## Uninstalling
 
@@ -82,5 +82,4 @@ The plugin has no `uninstall`: `app.unuse("workspace")` and `app.stop()` remove 
 - [Sessions](../../host/guide/sessions.md): the relation between a workspace and its sessions
 - [Capabilities](../../host/guide/capabilities.md): sources, permissions and refresh
 - [Settings](../../host/guide/settings.md): the project-level settings file
-- [Config plugin](config.md): reading and re-reading `app.config`
 - [SQLite store](sqlite-store.md): the `workspaces` table

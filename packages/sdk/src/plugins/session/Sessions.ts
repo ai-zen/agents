@@ -64,7 +64,7 @@ export type SessionsDeps = Pick<
   | "log"
   | "fetch"
   | "workspaces"
-  | "config"
+  | "models"
   | "settings"
   | "agents"
   | "assets"
@@ -147,7 +147,7 @@ function seededExt(
   return ext;
 }
 
-interface OneShotRequest {
+export interface RunOnceRequest {
   readonly cwd: string;
   readonly agentId: string;
   readonly content: AgentNS.MessageContent;
@@ -473,7 +473,7 @@ export class Sessions {
 
       session.agent.params = paramsOf(
         effectiveThinkingLevel(this.app, row.agentId, next.thinkingLevel),
-        next.modelId === null ? undefined : this.app.config.model(next.modelId)?.model,
+        next.modelId === null ? undefined : this.app.models.model(next.modelId)?.model,
         this.app.log,
         this.app.translator.t,
       );
@@ -552,7 +552,7 @@ export class Sessions {
     return {
       sessions: this,
       store: this.app.store,
-      config: this.app.config,
+      models: this.app.models,
       settings: this.app.settings,
       agents: this.app.agents,
       assets: this.app.assets,
@@ -1026,7 +1026,6 @@ export class Sessions {
         sessions: this,
         store: this.app.store,
         assets: this.app.assets,
-        config: this.app.config,
         settings: this.app.settings,
 
         rows: this.app.rows,
@@ -1456,7 +1455,7 @@ export class Sessions {
     return await retitle(this.titleTarget, id);
   }
 
-  async runOneShot(request: OneShotRequest): Promise<{ messages: AgentNS.Message[] }> {
+  async runOnce(request: RunOnceRequest): Promise<{ messages: AgentNS.Message[] }> {
     const cwd = resolve(request.cwd);
 
     const read = readOrThrow(
@@ -1801,7 +1800,7 @@ function readOrThrow(
   if (read === undefined) {
     throw new HostError(
       "agent-missing",
-      t("无法启动一次性会话：数据根上没有 id 为「{agentId}」的助手定义", {
+      t("无法一次性运行：数据根上没有 id 为「{agentId}」的助手定义", {
         agentId,
       }),
       { entity: "agent", agentId },

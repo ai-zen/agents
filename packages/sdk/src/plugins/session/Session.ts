@@ -30,7 +30,6 @@ export type SessionDeps = Pick<
   | "sessions"
   | "store"
   | "assets"
-  | "config"
   | "settings"
   | "rows"
   | "events"

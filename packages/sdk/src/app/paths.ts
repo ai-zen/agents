@@ -21,6 +21,7 @@ export function pathsFor(dataRoot: string): Paths {
     databaseFile: join(mine, "ai-zen.db"),
     blobDir: join(mine, "assets"),
     settingsFile: join(mine, "settings.json"),
+    modelsFile: join(mine, "models.json"),
 
     memoryFile: join(mine, "memory", "memory.md"),
 

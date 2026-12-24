@@ -60,7 +60,7 @@ app.use(new McpPlugin());
 ```
 
 - 可选插件，`agents-host` 已装配；`new McpPlugin()` 不带参数，安装时即读取各层配置。
-- 插件不声明 `requires` 或 `needs`；它使用预装插件提供的 `workspaces`、`sessions`、`forms`、`config`、`settings` 与 `assets`。通过 `AppDeps.without` 排除这些插件时，相应功能（工作区清单、表单、任务通知、媒体存为素材）不可用。
+- 插件不声明 `requires` 或 `needs`；它使用预装插件提供的 `workspaces`、`sessions`、`forms`、`models`、`settings` 与 `assets`。通过 `AppDeps.without` 排除这些插件时，相应功能（工作区清单、表单、任务通知、媒体存为素材）不可用。
 
 ## 与其他模块的关系
 

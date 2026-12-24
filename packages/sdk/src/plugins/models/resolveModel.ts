@@ -4,7 +4,7 @@ import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-ze
 import type { App } from "../../app/App.js";
 import type { Ids, Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
-import { type ConfigModel } from "../config/Config.js";
+import type { TextModelRow } from "./records.js";
 import type { AgentDefinition } from "../agents/records.js";
 import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
@@ -12,7 +12,7 @@ import type { SettingsReads } from "../settings/Settings.js";
 
 export type ModelDeps = Pick<
   App,
-  "config" | "settings" | "agents" | "assets" | "log" | "translator" | "fetch" | "ids"
+  "models" | "settings" | "agents" | "assets" | "log" | "translator" | "fetch" | "ids"
 >;
 
 export interface ModelRequest {
@@ -132,7 +132,7 @@ function at(
   thinkingLevel: string | null,
   providerSessionId: string | undefined,
 ): ResolvedModel {
-  const found = app.config.model(modelId);
+  const found = app.models.model(modelId);
   if (found === undefined) {
     throw new HostError(
       "model-missing",
@@ -203,7 +203,7 @@ export interface SelectableLevels {
 }
 
 export function selectableLevelsOf(app: ModelDeps, modelId: string | null): SelectableLevels {
-  const declared = modelId === null ? [] : (app.config.model(modelId)?.model.reasoningLevels ?? []);
+  const declared = modelId === null ? [] : (app.models.model(modelId)?.model.reasoningLevels ?? []);
   return {
     declared,
     selectable: REASONING_LEVELS.filter((known) => declared.includes(known)),
@@ -212,7 +212,7 @@ export function selectableLevelsOf(app: ModelDeps, modelId: string | null): Sele
 
 export function paramsOf(
   thinkingLevel: string | null,
-  found: ConfigModel | undefined,
+  found: TextModelRow | undefined,
   log: Log,
   t: Translator = passThrough,
 ): ChatParams {
@@ -234,7 +234,7 @@ export function paramsOf(
   return { ...defaults, reasoningLevel: thinkingLevel };
 }
 
-function defaultsOf(found: ConfigModel | undefined, log: Log, t: Translator): ChatParams {
+function defaultsOf(found: TextModelRow | undefined, log: Log, t: Translator): ChatParams {
   if (found === undefined) return {};
   const params: ChatParams = {};
   for (const [key, value] of Object.entries(found.defaultParams)) {
@@ -263,7 +263,7 @@ function defaultsOf(found: ConfigModel | undefined, log: Log, t: Translator): Ch
 }
 
 function ignoredParam(
-  found: ConfigModel,
+  found: TextModelRow,
   key: string,
   value: unknown,
   log: Log,
@@ -306,7 +306,7 @@ function isReasoningLevel(level: string): level is ReasoningLevel {
   return REASONING_LEVELS.some((known) => known === level);
 }
 
-function declarationOf(model: ConfigModel): ModelDeclaration {
+function declarationOf(model: TextModelRow): ModelDeclaration {
   return {
     ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
     ...(model.maxOutputTokens === undefined ? {} : { maxOutputTokens: model.maxOutputTokens }),

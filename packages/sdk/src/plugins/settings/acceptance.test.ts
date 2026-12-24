@@ -53,7 +53,7 @@ async function testbed(
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
-  seedCatalog(store, catalog);
+  await seedCatalog(paths, catalog);
   for (const plugin of plugins) app.use(plugin);
   await app.start();
   opened.push({ root, app });
@@ -246,7 +246,7 @@ describe("删一条模型：指着它的默认项跟着清（清的是设置那�
       endpoints: [
         { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },
       ],
-      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
+      textModels: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
     });
 
     await app.models.removeTextModel("m");
@@ -262,7 +262,7 @@ describe("五格默认项的引用校验", () => {
       endpoints: [
         { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },
       ],
-      models: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
+      textModels: [{ id: "m", endpointId: "ep", modelName: "m", vision: false }],
       imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
     });
     await expect(app.settings.write({ key: "defaultModel", value: "nope" })).rejects.toMatchObject({

@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { App, type Paths } from "../../app/App.js";
 import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { pathsUnder, tempDir, testSeed } from "../../../test/bed.js";
+import { writeModelsDocument } from "../models/file.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
@@ -45,35 +46,41 @@ async function bench(): Promise<Bench> {
 }
 
 describe("实体行里的未知格：点名一次", () => {
-  it("`models` 与 `imageModels` 各多一个格：各说一句，重读不再说；那一格不删也不改", async () => {
-    const { app, warnings } = await bench();
+  it("`textModels` 与 `imageModels` 各多一个格：各说一句，重读不再说；那一格不删也不改", async () => {
+    const { app, paths, warnings } = await bench();
+    const doc = {
+      endpoints: [],
+      textModels: [
+        {
+          id: "mine",
+          endpointId: "test-endpoint",
+          modelName: "mine",
+          family: "chat-completions",
+          smokeNote: 1,
+        },
+      ],
+      imageModels: [
+        {
+          id: "img",
+          endpointId: "test-endpoint",
+          modelName: "img",
+          smokeNote: 1,
+        },
+      ],
+    };
+    await writeModelsDocument(paths.modelsFile, doc);
 
-    app.store.models.put({
-      id: "mine",
-      endpointId: "test-endpoint",
-      modelName: "mine",
-      family: "chat-completions",
-      smokeNote: 1,
-    });
-    app.store.imageModels.put({
-      id: "img",
-      endpointId: "test-endpoint",
-      modelName: "img",
-      smokeNote: 1,
-    });
-
-    await app.config.reload();
+    await app.models.reload();
 
     const said = warnings.filter((line) => line.includes("smokeNote"));
     expect(said).toEqual([
-      'Cannot read models[1].smokeNote of "mine": unknown field, ignored',
+      'Cannot read textModels[1].smokeNote of "mine": unknown field, ignored',
       'Cannot read imageModels[0].smokeNote of "img": unknown field, ignored',
     ]);
 
-    expect(app.store.models.get("mine")?.smokeNote).toBe(1);
-    expect(app.store.imageModels.get("img")?.smokeNote).toBe(1);
+    expect(await readFile(paths.modelsFile, "utf-8")).toContain("smokeNote");
 
-    await app.config.reload();
+    await app.models.reload();
     expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual(said);
   });
 });

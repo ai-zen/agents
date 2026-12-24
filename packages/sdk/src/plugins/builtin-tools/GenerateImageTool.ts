@@ -3,7 +3,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import { imageSectionOf } from "../asset/records.js";
 import type { DomainName } from "../workspace/Sources.js";
 
-import { type ConfigEndpoint, type ConfigImageModel, endpointOf } from "../config/Config.js";
+import type { EndpointRow, ImageModelRow } from "../models/records.js";
 import { wireHeadersOf } from "../models/wireHeaders.js";
 import { describe } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
@@ -80,7 +80,7 @@ export class GenerateImageTool implements Tool {
         .map((one) => one.id)
         .join(", ")}`;
     }
-    const endpoint = endpointOf(this.deps.config, imageModel.endpointId);
+    const endpoint = this.deps.models.endpoint(imageModel.endpointId);
     if (endpoint === undefined) {
       return `generate_image: the endpoint "${imageModel.endpointId}" of image model "${imageModel.name}" is not configured`;
     }
@@ -111,7 +111,7 @@ export class GenerateImageTool implements Tool {
   }
 
   private async post(
-    endpoint: ConfigEndpoint,
+    endpoint: EndpointRow,
     body: Record<string, string>,
     headers: Record<string, string>,
     signal: AbortSignal,
@@ -147,8 +147,8 @@ export class GenerateImageTool implements Tool {
 
   private async storeOf(
     payload: ImagesPayload,
-    imageModel: ConfigImageModel,
-    endpoint: ConfigEndpoint,
+    imageModel: ImageModelRow,
+    endpoint: EndpointRow,
     providerSessionId: string | undefined,
   ): Promise<AgentNS.ToolResult> {
     const items = payload.data ?? [];

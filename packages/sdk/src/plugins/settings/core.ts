@@ -1,7 +1,7 @@
-import type { FactoryConfigDocument } from "../../app/seed.js";
+import type { FactorySettingsDocument } from "../../app/seed.js";
 import type { Settings } from "./Settings.js";
 
-export function registerCoreSettings(settings: Settings, factory: FactoryConfigDocument): void {
+export function registerCoreSettings(settings: Settings, factory: FactorySettingsDocument): void {
   settings.register({
     key: "language",
     type: "string",

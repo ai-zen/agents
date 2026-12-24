@@ -33,22 +33,22 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const app = withMemory(new App({ ...(await deps()), seed }));
 
     expect(app.seed).toBe(seed);
-    expect(app.seed.config.defaultAgent).toBe("default");
+    expect(app.seed.settings.defaultAgent).toBe("default");
   });
 
   it("完全没交 seed：构造照常成功，`app.seed` 是出厂清单", async () => {
     const app = withMemory(new App(await deps()));
 
-    expect(app.seed.config.defaultAgent).toBe("default");
-    expect(app.seed.config.models.length).toBe(34);
+    expect(app.seed.settings.defaultAgent).toBe("default");
+    expect(app.seed.models.textModels.length).toBe(34);
     expect(app.seed.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 
   it("显式 `seed: undefined`：同样落回出厂清单", async () => {
     const app = withMemory(new App({ ...(await deps()), seed: undefined }));
 
-    expect(app.seed.config.defaultAgent).toBe("default");
-    expect(app.seed.config.models.length).toBe(34);
+    expect(app.seed.settings.defaultAgent).toBe("default");
+    expect(app.seed.models.textModels.length).toBe(34);
     expect(app.seed.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 
@@ -56,16 +56,16 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const first = factoryDocuments();
     const second = factoryDocuments();
 
-    const mutable = first.config as unknown as { endpoints: { id: string }[] };
+    const mutable = first.models as unknown as { endpoints: { id: string }[] };
     mutable.endpoints.push({ id: "added-by-a-test" });
-    expect(second.config.endpoints.some((row) => row.id === "added-by-a-test")).toBe(false);
-    expect(factoryDocuments().config.endpoints.some((row) => row.id === "added-by-a-test")).toBe(
+    expect(second.models.endpoints.some((row) => row.id === "added-by-a-test")).toBe(false);
+    expect(factoryDocuments().models.endpoints.some((row) => row.id === "added-by-a-test")).toBe(
       false,
     );
 
-    expect(second.config.endpoints.length).toBe(4);
-    expect(second.config.models.length).toBe(34);
-    expect(second.config.imageModels.length).toBe(4);
+    expect(second.models.endpoints.length).toBe(4);
+    expect(second.models.textModels.length).toBe(34);
+    expect(second.models.imageModels.length).toBe(4);
     expect(second.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 });

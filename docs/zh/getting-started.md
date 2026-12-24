@@ -50,7 +50,7 @@ console.log((await client.host.initialize.query()).versions.host);
 
 ## 配置模型密钥
 
-模型目录是数据库中的实体，不是设置文件里的文本。出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址与模型，只缺密钥。填写 `apiKey` 可在终端客户端中使用 `/key`，或由任何已连接的客户端调用 `models.endpoints.update`，入参为 `{ id, change: { apiKey } }`。
+模型目录保存在 `<数据根>/v2/models.json`（JSONC，可写注释），不是设置文件里的文本。出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址与模型，只缺密钥。填写 `apiKey` 可在终端客户端中使用 `/key`，或由任何已连接的客户端调用 `models.endpoints.update`，入参为 `{ id, change: { apiKey } }`。
 
 填写密钥时若 `defaultModel` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `defaultModel`。如需指定其他模型，用 `settings.set` 写入 `defaultModel`，取值必须是目录中的 id。
 

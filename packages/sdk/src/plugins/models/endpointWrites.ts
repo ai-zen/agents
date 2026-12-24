@@ -75,7 +75,7 @@ export function removeEndpoint(
   const endpoints = endpointsOf(document);
   if (!endpoints.some((row) => idOf(row) === id)) throw notFound(id, t);
 
-  const models = idsOn(document.models, id);
+  const models = idsOn(document.textModels, id);
   const imageModels = idsOn(document.imageModels, id);
   if (models.length > 0 || imageModels.length > 0) {
     const hanging: string[] = [];
@@ -108,7 +108,7 @@ function firstKeyDefaultModel(
   const current = textOf(document.defaultModel);
   if (current !== undefined) return undefined;
 
-  const primary = asArray(document.models)
+  const primary = asArray(document.textModels)
     .map((row) => asRecord(row))
     .find((model) => textOf(model.endpointId) === endpointId && model.primary === true);
   return primary === undefined ? undefined : textOf(primary.id);

@@ -6,7 +6,7 @@ locale: en
 
 # Settings, agent definitions and the model catalog
 
-This page describes the three kinds of configuration and the changes you are most likely to make: scalar settings in two JSONC files, agent definitions in `agents/<id>.json`, and the model catalog (endpoints, text models, image models) as database entities. For the full field tables and validation rules see the [settings plugin](../../sdk/plugins/settings.md), [model catalog](../../sdk/plugins/models.md), [agent definitions](../../sdk/plugins/agents.md) and [credentials](../../sdk/plugins/credentials.md) references.
+This page describes the three kinds of configuration and the changes you are most likely to make: scalar settings in two JSONC files, agent definitions in `agents/<id>.json`, and the model catalog (endpoints, text models, image models) in the user-level JSONC file `<data root>/v2/models.json`. For the full field tables and validation rules see the [settings plugin](../../sdk/plugins/settings.md), [model catalog](../../sdk/plugins/models.md), [agent definitions](../../sdk/plugins/agents.md) and [credentials](../../sdk/plugins/credentials.md) references.
 
 ## The two layers
 
@@ -58,7 +58,7 @@ After a definition changes, the host restarts the running sessions under it with
 
 ## The model catalog
 
-The model catalog contains endpoints, text models and image models; when it is read, database records are laid over the factory entries and the database record wins for the same id. The key fields of an endpoint are `baseUrl` and `apiKey`, and the models under an endpoint without a `baseUrl` are not usable. The key fields of a model are `endpointId`, `modelName` and `family` (which selects the adapter that sends the request); image models also carry `defaultSize` and `defaultQuality`.
+The model catalog contains endpoints, text models and image models and lives in `<data root>/v2/models.json` (JSONC, comments allowed, mode `0600`) with the shape `{ "endpoints": [...], "textModels": [...], "imageModels": [...] }`; each row is a record object (`id` plus that group's fields). Factory entries live in code, and when the catalog is read file rows are laid over the factory entries by `id`: a row with the same `id` is an override, other ids are custom entries, and ids only in the file come after the factory entries; when the file does not exist only the factory entries are provided. If the file cannot be read, is not an object or has a syntax error, the error is logged, the catalog provides the factory entries only, and writes answer `config-unreadable` without overwriting the original file. The key fields of an endpoint are `baseUrl` and `apiKey`, and the models under an endpoint without a `baseUrl` are not usable. The key fields of a model are `endpointId`, `modelName` and `family` (which selects the adapter that sends the request); image models also carry `defaultSize` and `defaultQuality`.
 
 The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already provide an address, so only `apiKey` is missing. When a key is written and `defaultModel` is still unset, the host makes the model marked `primary` on that endpoint the `defaultModel`:
 
@@ -74,13 +74,13 @@ Adding models follows these rules:
 - **`reset`**: restores an entry to its factory definition. `reset` on a text model requires that the model still sits on its original factory endpoint, otherwise `model-reset-endpoint-mismatch`; entries outside the factory ids have no definition to restore.
 - **What a deletion adjusts**: when a text model is deleted, a `defaultModel` or `namingModel` that points at it is moved to the first remaining model on the same endpoint, and when no other model is left on that endpoint both fields become unset again. `defaultMigrationModel` falls back to the factory default when no replacement is found. References to the model in project-level settings are adjusted as well, and the same applies to `defaultImageModel` when an image model is deleted.
 
-Model lists do not return a `custom` field. Once a catalog write completes, the host reads the catalog again and refreshes the model choice of running sessions. The read and write procedures are listed in the [model catalog reference](../../sdk/plugins/models.md).
+Model lists do not return a `custom` field. Writes go through a temporary file and a rename and leave mode `0600`; once a catalog write completes, the host reads the catalog again and refreshes the model choice of running sessions. The read and write procedures are listed in the [model catalog reference](../../sdk/plugins/models.md).
 
 ## Credentials
 
 | Credential | Where it is kept | How it is used |
 |---|---|---|
 | Access token (a client connecting to the host) | The `credentials` table in the database, keeping only the SHA-256 digest; on this machine the plaintext is in `<data root>/v2/run/token` (mode `0600`) | `agents-host token create / list / revoke`; a client carries `token` in the handshake |
-| Endpoint key | The `apiKey` of that endpoint record | Used by the host when it sends a model request |
+| Endpoint key | The `apiKey` of that endpoint record in `<data root>/v2/models.json` (file mode `0600`) | Used by the host when it sends a model request |
 
 Neither kind of credential is kept in `settings.json`. Creating, listing and revoking tokens is described under [Running the host](./index.md); a local token is written automatically only while the data root listens on a loopback address, and other devices need tokens created for them. For the details of the credentials implementation see the [credentials reference](../../sdk/plugins/credentials.md).

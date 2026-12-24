@@ -53,7 +53,7 @@ locale: zh
 | `session/setConfigOption` | 切换模型与思考档位（`session.setModel`） |
 | `session/cancel`（通知） | 中断该会话正在进行的请求（`session.cancel`） |
 
-模型清单取自目录中的 `models` 记录，因此编辑器中可选的模型与目录中的一致；思考档位按模型的声明提供。
+模型清单取自 `<数据根>/v2/models.json` 的模型目录，因此编辑器中可选的模型与目录中的一致；思考档位按模型的声明提供。
 
 ## 单目录限制
 

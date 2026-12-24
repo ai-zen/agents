@@ -39,13 +39,13 @@
 |---|---|
 | `workspaceId` / `cwd` | 被刷新的工作区与目录 |
 | `live` | 该工作区当时是否有运行中的工作区对象 |
-| `reread` | 两个重新读取步骤是否成功：`config`（`app.config.reload()`）与 `agents`（`app.agents.load()`） |
-| `errors` | 失败步骤与原因，`stage` 取 `config` 或 `agents` |
+| `reread` | 两个重新读取步骤是否成功：`models`（`app.models.reload()`）与 `agents`（`app.agents.load()`） |
+| `errors` | 失败步骤与原因，`stage` 取 `models` 或 `agents` |
 | `sources` | 每个来源的候选数量（`counts` 按 `tools` / `skills` / `mcps` 三个维度）与 `failed` 标记 |
 | `available` | 各维度候选总数 |
 | `notRefreshed` | 其他工作区的 id、`cwd` 与 `live`（本过程只刷新指定工作区） |
 
-流程：重新读取配置与助手定义（失败时记录告警并把原因放进 `errors`，该工作区继续使用上一次的读取结果）；配置重新读取成功后刷新运行中会话的模型选择；丢弃运行中工作区对象的发现结果，对每个来源先 `forget` 再 `discover`（某个来源出错时记入 `failed` 并告警）；统计各来源的候选数量；按新的装配结果为运行中会话重新装配工具清单。完成后发出 `workspace.refreshed`（`workspaceId`、`cwd`、`live`、`available`、`seated`），其中 `seated` 为重新装配的会话数量，该字段不出现在过程的返回值中。
+流程：重新读取模型目录与助手定义（失败时记录告警并把原因放进 `errors`，该工作区继续使用上一次的读取结果）；模型目录重新读取成功后刷新运行中会话的模型选择；丢弃运行中工作区对象的发现结果，对每个来源先 `forget` 再 `discover`（某个来源出错时记入 `failed` 并告警）；统计各来源的候选数量；按新的装配结果为运行中会话重新装配工具清单。完成后发出 `workspace.refreshed`（`workspaceId`、`cwd`、`live`、`available`、`seated`），其中 `seated` 为重新装配的会话数量，该字段不出现在过程的返回值中。
 
 ## 工作区对象与能力装配
 
@@ -70,7 +70,7 @@
 - 会话：`session.create` 校验工作区存在，唤醒时经 `app.workspaces.open` 取得装配结果；`session.list { workspaceId }` 按工作区过滤，见[会话](../../host/guide/sessions.md)。
 - 设置：项目层设置按工作区目录读取（`<cwd>/.ai-zen/settings.json`），见[设置](../../host/guide/settings.md)。
 - 能力来源：内置工具、技能、MCP、用户工具与平级会话工具都以 `Source` 的形式登记在 `app.sources`，见[能力](../../host/guide/capabilities.md)。
-- MCP 与模型目录：`workspace.reload` 会重新读取配置与助手定义，因此模型目录与 MCP 配置的磁盘改动随该过程生效。
+- MCP 与模型目录：`workspace.reload` 会重新读取模型目录（`models.json`）与助手定义，因此模型目录与 MCP 配置的磁盘改动随该过程生效。
 
 ## 卸载
 
@@ -82,5 +82,4 @@
 - [会话](../../host/guide/sessions.md)：工作区记录与会话的关系
 - [能力](../../host/guide/capabilities.md)：来源、权限与刷新
 - [设置](../../host/guide/settings.md)：项目层设置文件
-- [配置插件](config.md)：`app.config` 的读取与重新读取
 - [SQLite 存储](sqlite-store.md)：`workspaces` 表

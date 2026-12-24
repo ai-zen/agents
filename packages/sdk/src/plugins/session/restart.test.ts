@@ -60,7 +60,7 @@ MODEL_FAMILIES[FAMILY] = FakeModel;
 const CONFIG = {
   version: 2,
   endpoints: [{ id: "fake", baseUrl: "http://127.0.0.1:1/v1", apiKey: "restart-test" }],
-  models: [{ id: "fake", endpointId: "fake", modelName: "fake", family: FAMILY }],
+  textModels: [{ id: "fake", endpointId: "fake", modelName: "fake", family: FAMILY }],
 };
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -105,7 +105,7 @@ async function testbed(): Promise<{ readonly app: App; readonly cwd: string }> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, CONFIG);
+  await seedCatalog(paths, CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd };

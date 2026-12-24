@@ -78,7 +78,7 @@ MODEL_FAMILIES[HOLD_FAMILY] = HoldingModel;
 const HOLD_CONFIG = {
   version: 2,
   endpoints: [{ id: "holding", baseUrl: "http://127.0.0.1:1/v1", apiKey: "updates-test" }],
-  models: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
+  textModels: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
 };
 
 const opened: {
@@ -135,7 +135,7 @@ async function hostWithSession(): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, HOLD_CONFIG);
+  await seedCatalog(paths, HOLD_CONFIG);
 
   app.use(new TrpcPlugin({ host: "127.0.0.1", port: 0 }));
   await app.start();

@@ -47,7 +47,6 @@ const PREINSTALLED_SERVICES = [
   "blobs",
   "assets",
   "settings",
-  "config",
   "agents",
   "forms",
   "models",
@@ -71,7 +70,6 @@ const FACTORY_IDS = [
   "session",
   "workspace",
   "memory-store",
-  "config",
   "memory-blobs",
   "auto-refresh",
   "user-plugins",
@@ -112,7 +110,7 @@ async function boot(
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
     paths,
-    seed: { ...seed, config: { ...seed.config, language: options.language ?? "zh" } },
+    seed: { ...seed, settings: { ...seed.settings, language: options.language ?? "zh" } },
     log: {
       info: (line) => warnings.push(line),
       warn: (line) => warnings.push(line),

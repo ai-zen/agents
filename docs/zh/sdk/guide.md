@@ -46,7 +46,7 @@ console.log(token);
 
 ## 选装插件
 
-`new App({ paths })` 只登记预装插件，因此存储、设置、配置、助手定义、模型目录、会话、工作区、素材、表单、通知、检索与凭据在 `app.start()` 之后即可使用。其余能力由您 `app.use` 添加：
+`new App({ paths })` 只登记预装插件，因此存储、设置、助手定义、模型目录（`<数据根>/v2/models.json`）、会话、工作区、素材、表单、通知、检索与凭据在 `app.start()` 之后即可使用。其余能力由您 `app.use` 添加：
 
 | 类别 | 插件 |
 |---|---|
@@ -76,7 +76,7 @@ app.use(new MemoryStorePlugin(new MemoryStore()));
 app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 ```
 
-`without` 列出的是预装插件的 id，被排除的插件既不登记也不占用同名 id；其余预装服务（`app.sessions`、`app.workspaces`、`app.settings`、`app.credentials` 等）照常可用。`AppDeps.seed` 也可自行提供，默认是 `factoryDocuments()`，在修改端点、模型或默认值后用于启动测试 App。
+`without` 列出的是预装插件的 id，被排除的插件既不登记也不占用同名 id；其余预装服务（`app.sessions`、`app.workspaces`、`app.settings`、`app.credentials` 等）照常可用。`AppDeps.seed` 也可自行提供，默认是 `factoryDocuments()`（`models` / `settings` / `agent` / `mcp` 四份），在修改出厂端点、模型、默认值或助手定义后用于启动测试 App。
 
 ## 启动与停止
 

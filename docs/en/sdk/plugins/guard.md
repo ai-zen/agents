@@ -40,7 +40,7 @@ A single session is overridden through `session.updateThresholds { sessionId, ha
 
 ## One-shot calls
 
-A one-shot call (`agents.runOnce`) gets the same sentence from the sessions module, through `hardLineOf` in `guard/hardLine`; that path reads the `guardThreshold` of the definition only, ignores the override on the session, and pushes no extra notice. The `guardThreshold` cell of a definition row only carries a value while this plugin is installed; without it, one-shot calls have no such check either.
+A one-shot call (`session.runOnce`) gets the same sentence from the sessions module, through `hardLineOf` in `guard/hardLine`; that path reads the `guardThreshold` of the definition only, ignores the override on the session, and pushes no extra notice. The `guardThreshold` cell of a definition row only carries a value while this plugin is installed; without it, one-shot calls have no such check either.
 
 ## Limits
 

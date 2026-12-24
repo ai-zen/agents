@@ -53,7 +53,7 @@ The editor talks to that command over stdio, one JSON document per line (ndjson)
 | `session/setConfigOption` | Switches the model and thinking level (`session.setModel`) |
 | `session/cancel` (notification) | Interrupts the request in flight for that session (`session.cancel`) |
 
-The model list comes from the `models` rows in the catalog, so the models offered in the editor are the ones in your catalog; thinking levels are offered as the model declares them.
+The model list comes from the model catalog in `<data root>/v2/models.json`, so the models offered in the editor are the ones in your catalog; thinking levels are offered as the model declares them.
 
 ## The single-directory limitation
 

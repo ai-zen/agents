@@ -1,4 +1,4 @@
-import type { FactoryEndpointDocument, FactoryModelDocument } from "../app/seed.js";
+import type { FactoryEndpointDocument, FactoryTextModelDocument } from "../app/seed.js";
 
 export const OPENCODE_GO_ID = "opencode-go";
 
@@ -12,7 +12,7 @@ export const OPENCODE_GO_ENDPOINT: FactoryEndpointDocument = {
   providerSessionHeader: "x-opencode-session",
 };
 
-export const OPENCODE_GO_MODELS: readonly FactoryModelDocument[] = [
+export const OPENCODE_GO_MODELS: readonly FactoryTextModelDocument[] = [
   {
     id: "opencode-go:deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash 1214",

@@ -135,7 +135,7 @@ MODEL_FAMILIES[HOLD_FAMILY] = HoldingModel;
 const HOLD_CONFIG = {
   version: 2,
   endpoints: [{ id: "holding", baseUrl: "http://127.0.0.1:1/v1", apiKey: "restore-test" }],
-  models: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
+  textModels: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
 };
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -190,7 +190,7 @@ async function testbed(
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, HOLD_CONFIG);
+  await seedCatalog(paths, HOLD_CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd };

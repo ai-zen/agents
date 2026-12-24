@@ -36,7 +36,8 @@ Everything this version writes lives under `<data root>/v2/`. The paths you are 
 
 | Path | Content |
 |---|---|
-| `ai-zen.db` | SQLite database: workspaces, sessions, messages, assets, notices, credentials, model catalog |
+| `ai-zen.db` | SQLite database: workspaces, sessions, messages, assets, notices, credentials |
+| `models.json` | Model catalog (endpoints, text models, image models; JSONC, mode `0600`) |
 | `settings.json` | User-level settings (JSONC) |
 | `mcp.json` | User-level MCP server configuration |
 | `agents/<id>.json` | Agent definitions; the file name is the id |

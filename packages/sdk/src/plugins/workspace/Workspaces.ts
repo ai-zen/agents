@@ -28,7 +28,7 @@ export type WorkspacesDeps = Pick<
   | "ids"
   | "log"
   | "settings"
-  | "config"
+  | "models"
   | "translator"
   | "agents"
 >;
@@ -272,9 +272,9 @@ export class Workspaces {
 
     const errors: { stage: ReloadStage; reason: string }[] = [];
     const reread = {
-      config: await rereadStage(
-        "config",
-        () => this.app.config.reload(),
+      models: await rereadStage(
+        "models",
+        () => this.app.models.reload(),
         errors,
         this.app.log,
         this.app.translator.t,
@@ -288,7 +288,7 @@ export class Workspaces {
       ),
     };
 
-    if (reread.config) await this.app.sessions.refreshModels();
+    if (reread.models) await this.app.sessions.refreshModels();
 
     liveWorkspace?.forget();
     const failed = new Set<string>();

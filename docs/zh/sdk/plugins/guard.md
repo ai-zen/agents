@@ -40,7 +40,7 @@
 
 ## 一次性调用
 
-一次性调用（`agents.runOnce`）由会话模块挂上同一句说明的拦截，判定函数为 `guard/hardLine` 中的 `hardLineOf`；该处只读取定义中的 `guardThreshold`，不读取会话上的覆盖值，也不额外推送通知。安装本插件后定义行的 `guardThreshold` 才有值；未安装时该字段不存在，一次性调用也没有这条拦截。
+一次性调用（`session.runOnce`）由会话模块挂上同一句说明的拦截，判定函数为 `guard/hardLine` 中的 `hardLineOf`；该处只读取定义中的 `guardThreshold`，不读取会话上的覆盖值，也不额外推送通知。安装本插件后定义行的 `guardThreshold` 才有值；未安装时该字段不存在，一次性调用也没有这条拦截。
 
 ## 限制
 

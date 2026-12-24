@@ -1,6 +1,6 @@
 import { CORE_VERSION } from "@ai-zen/agents-core";
 
-import { bootstrapDataRoot, configRecoveredNotice } from "../plugins/config/bootstrap.js";
+import { bootstrapDataRoot, configRecoveredNotice } from "./bootstrap.js";
 import { databaseArchivedNotice } from "../store/archived.js";
 import { Sources, type DomainName } from "../plugins/workspace/Sources.js";
 import { takeAppLock, type AppLock } from "./AppLock.js";
@@ -48,6 +48,8 @@ export interface Paths {
   readonly blobDir: string;
 
   readonly settingsFile: string;
+
+  readonly modelsFile: string;
 
   readonly memoryFile: string;
 
@@ -108,8 +110,6 @@ export class AppCore {
   assets?: ServiceMap["assets"];
 
   settings?: ServiceMap["settings"];
-
-  config?: ServiceMap["config"];
 
   agents?: ServiceMap["agents"];
 
@@ -379,8 +379,8 @@ export class AppCore {
   }
 
   /**
-   * 按登记顺序装。某一颗要的服务还没挂上来（换存储时 `MemoryStorePlugin` 登记在预装插件之后，
-   * 而 `ConfigPlugin` 一装就要读存储）就先搁着，每当又装上一颗就把它再试一遍；
+   * 按登记顺序装。某一颗要的服务还没挂上来（例如换存储时 `MemoryStorePlugin` 登记在预装插件之后，
+   * 而某颗插件一装就要读存储）就先搁着，每当又装上一颗就把它再试一遍；
    * 队列走完还是缺服务才把那条报错抛出来。
    */
   private async installRegistered(): Promise<void> {
@@ -473,7 +473,7 @@ export class AppCore {
   has(name: DomainName): boolean {
     const domains: Readonly<Record<DomainName, boolean>> = {
       assets: this.hasService("assets"),
-      images: this.images !== undefined && (this.config?.imageModels.length ?? 0) > 0,
+      images: this.images !== undefined && (this.models?.imageModels().length ?? 0) > 0,
       sessions: this.hasService("sessions"),
       asyncTasks: this.hasService("asyncTasks"),
     };

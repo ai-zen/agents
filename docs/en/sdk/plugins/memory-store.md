@@ -28,13 +28,13 @@ app.use(new MemoryStorePlugin());
 app.use(new MemoryBlobsPlugin());
 ```
 
-- No `requires` or `needs`; it satisfies `needs: ["store"]` for plugins such as `ConfigPlugin`.
+- No `requires` or `needs`; it satisfies plugins that declare `needs: ["store"]`.
 - Registration order does not matter: a plugin that is still missing a service is set aside and retried after the others install, see [Plugins](index.md).
 - When only the store is being replaced, `without: ["sqlite-store"]` is enough and the blob store can stay on disk ([File blobs](file-blobs.md)).
 
 ## Differences from the SQLite store
 
-- Records are kept in process memory: workspaces, sessions, session tools, messages, the inbox, notices, assets and their file mapping, credentials, endpoints, text models and image models. They are empty after a restart.
+- Records are kept in process memory: workspaces, sessions, session tools, messages, the inbox, notices, assets and their file mapping, credentials. The model catalog is not part of the store; it lives in `models.json`. They are empty after a restart.
 - `archivedDatabase` is always `undefined`: nothing is archived and no `database-archived` notice is pushed.
 - `batch(work)` runs the callback directly: no transaction is opened, a Promise may be returned, and records already written stay when the callback throws.
 - `close()` clears all of the records above instead of closing a file handle.

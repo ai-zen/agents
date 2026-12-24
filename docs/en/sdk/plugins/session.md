@@ -1,6 +1,6 @@
 # Session plugin (session)
 
-The `session` plugin provides `app.sessions`: reading and writing session rows, assembling and starting running sessions, delivering messages and queueing them, the live streams and one-shot runs (`runOneShot`); it mounts the `session.*` route table. It is preinstalled on `App`. What sessions are, and what creating, delivering, the states and the live streams mean, is described in [Sessions](../../host/guide/sessions.md); this page covers what the plugin provides, what it stores and what it depends on.
+The `session` plugin provides `app.sessions`: reading and writing session rows, assembling and starting running sessions, delivering messages and queueing them, the live streams and one-shot runs (`runOnce`); it mounts the `session.*` route table. It is preinstalled on `App`. What sessions are, and what creating, delivering, the states and the live streams mean, is described in [Sessions](../../host/guide/sessions.md); this page covers what the plugin provides, what it stores and what it depends on.
 
 ## What it provides
 
@@ -9,12 +9,12 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 | Exports | `SessionPlugin`, `Sessions`, `Session`, `sessionRoutes`, `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionWireRowOf`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `sessionWatch`, `sessionWatchFrameSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `inboxEntrySchema`, `messageContentSchema`, `titleOutcomeSchema`, `lastPromptTokens`, `EXCERPT_CHARS`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`, and the types `SessionRow`, `SessionView`, `SessionWireRow`, `SessionNameSource`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `TitleOutcome`, `RowChange` from the package root; the plugin directory also exports the types `SessionsDeps`, `SessionDeps`, `SessionWatchFrame` |
 | Plugin id | `session` |
 | Service field | `app.sessions` (`Sessions`) |
-| Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update`, `session.watch` (`sessionRoutes`) |
+| Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update`, `session.watch`, `session.runOnce` (`sessionRoutes`) |
 | Tables | `sessions`, `session_tools`, `session_messages` (with the FTS5 index `session_messages_fts`), `session_inbox` |
 | Events | `session.created`, `session.changed`, `session.removed`, `session.agentCreated`, `session.agentRemoved`, `session.agentState`, `session.agentPaused`, `session.agentFailed`, `session.messageCreated`, `session.messageChanged`, `session.messageDelta`, `session.messageFinished`, `session.messageRemoved`, `session.inboxChanged`, `session.requestBlocked` |
 | Settings | Registers no field; reads `defaultAgent`, `defaultModel`, `namingModel`, `autoTitle`, `abortedStrategy` |
 
-`install` creates the `Sessions` instance, puts it on `app.sessions` and adds `sessionRoutes` to `app.routes`. The one-shot route `agents.runOnce` belongs to the agents plugin; the service method `runOneShot` is still here.
+`install` creates the `Sessions` instance, puts it on `app.sessions` and adds `sessionRoutes` to `app.routes`. Both the one-shot route `session.runOnce` and the service method `app.sessions.runOnce` live in this plugin.
 
 ## Procedures
 
@@ -42,6 +42,7 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 | `session.open` | `{ sessionId }` | `{ session, messages, inbox }` |
 | `session.update` | `{ sessionId }` | subscription: frames of `{ sessionId, update }` |
 | `session.watch` | no argument | subscription: `snapshot` → `changed` → `removed` |
+| `session.runOnce` | `{ cwd, agentId, content, messageId? }` | `{ messages }`; runs a one-shot agent until the batch is done and hands the messages back, creating no session row and writing nothing to the store; returns `agent-missing` when the `agentId` has no definition |
 
 `session.update` and `session.watch` declare their frame schema through `hostStream` (`sessionUpdateFrameSchema`, `sessionWatchFrameSchema`); the values of `update.sessionUpdate` are listed in [Sessions](../../host/guide/sessions.md).
 
@@ -52,9 +53,10 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 | Method | Purpose |
 |---|---|
 | `row(id)` / `list(workspaceId?)` / `get(id)` | Session rows and running sessions; `get` returns `Promise<Session>` and `undefined` while the session is not running |
+| `runOnce(request)` | One-shot run: reads the definition by `agentId` (`agents.refresh`), resolves the model from that definition, discovers sources and assembles the tools, then runs a `lifetime: "one-shot"` agent for one batch and returns the messages; creates no session and writes nothing to the store (request type `RunOnceRequest`) |
 | `liveIfAssembled(id, live)` | Waits for a running session to finish assembling; when assembly fails it logs a warning and returns `undefined` |
 | `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | The handoff ticket: calling `beginHandoff` again while a handoff is in progress answers `handoff-in-progress`; while `suppressPersist` is set the session writes no message rows to the database; `handingOff` in a session view comes from `isHandingOff` |
-| `refreshModels(workspaceId?)` / `reassemble(workspaceId?)` | Re-resolves models and re-assembles the tool list of running sessions; called when the configuration is written and by `workspace.reload` |
+| `refreshModels(workspaceId?)` / `reassemble(workspaceId?)` | Re-resolves models and re-assembles the tool list of running sessions; called when the model catalog is written and by `workspace.reload` |
 | `diagnostics(id)` | Reads the capability report of rejections from that session's assembly, see [Capabilities](../../host/guide/capabilities.md) |
 | `closeAll()` | Closes all running sessions; called by `app.stop()` |
 | `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | Creating, posting to, reading the status of and waking peer sessions, used by the `peer-sessions` plugin |

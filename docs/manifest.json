@@ -85,10 +85,6 @@
                     "path": "zh/sdk/plugins/settings.md"
                   },
                   {
-                    "title": "配置视图",
-                    "path": "zh/sdk/plugins/config.md"
-                  },
-                  {
                     "title": "助手定义",
                     "path": "zh/sdk/plugins/agents.md"
                   },
@@ -323,10 +319,6 @@
                   {
                     "title": "Settings",
                     "path": "en/sdk/plugins/settings.md"
-                  },
-                  {
-                    "title": "Configuration view",
-                    "path": "en/sdk/plugins/config.md"
                   },
                   {
                     "title": "Agent definitions",

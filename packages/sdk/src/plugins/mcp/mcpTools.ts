@@ -3,7 +3,7 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
-import { type ConfigEndpoint, endpointOf } from "../config/Config.js";
+import type { EndpointRow } from "../models/records.js";
 import { imageSectionOf } from "../asset/records.js";
 import type { DomainName } from "../workspace/Sources.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
@@ -22,7 +22,7 @@ const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
 
 export type McpToolDeps = Pick<
   App,
-  "config" | "settings" | "assets" | "mcp" | "clock" | "translator"
+  "models" | "settings" | "assets" | "mcp" | "clock" | "translator"
 >;
 
 function connectionsOf(deps: McpToolDeps): McpConnections {
@@ -429,7 +429,7 @@ async function callResultToContent(
 
 interface MediaContext {
   readonly model: ModelDeclaration | undefined;
-  readonly endpoint: ConfigEndpoint | undefined;
+  readonly endpoint: EndpointRow | undefined;
   readonly providerSessionId: string | undefined;
 
   readonly limit: number;
@@ -439,7 +439,7 @@ function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
   return {
     model: ctx.agent?.model?.declaration,
 
-    endpoint: endpointOf(deps.config, ctx.agent?.model?.endpointId),
+    endpoint: deps.models.endpoint(ctx.agent?.model?.endpointId ?? ""),
     providerSessionId: ctx.sessionId,
 
     limit: deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput,

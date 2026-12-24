@@ -9,7 +9,7 @@
 | 导出 | `AgentsPlugin`、`Agents`、`agentsRoutes`、`reloadDefinition`、`AGENT_RELOADED_NOTICE_CODE`、`DENY_ALL`、`dimensionSchema`、`verdictOf`（包根出口），以及类型 `AgentDefinition`、`AgentDefinitionRow`、`Dimension`、`PermissionNames`、`Permissions` |
 | 插件 id | `agents` |
 | 服务字段 | `app.agents`（`Agents`） |
-| 路由 | `agents.list`、`agents.get`、`agents.create`、`agents.update`、`agents.delete`、`agents.reset`、`agents.runOnce`（`agentsRoutes`） |
+| 路由 | `agents.list`、`agents.get`、`agents.create`、`agents.update`、`agents.delete`、`agents.reset`（`agentsRoutes`） |
 | 数据位置 | `<数据根>/v2/agents/<id>.json`，文件名即定义 id |
 | 设置项 | 无 |
 
@@ -56,14 +56,10 @@
 - 重启失败时记录告警 `无法为会话「{sessionId}」重新加载助手定义「{agentId}」：{why}`，其余会话继续处理。
 - 处理结束后发出事件 `agents.changed`，负载为 `{ agentId, reloaded, sessionIds }`；订阅者抛出错误时记录告警 `「agents.changed」的一个订阅者抛错：{why}`。
 
-## 一次性调用
-
-`agents.runOnce`（`{ cwd, agentId, content, messageId? }` → `{ messages }`）按 `agentId` 把一个一次性 agent 跑完一轮并把消息交回来，不建会话行；实现调用 `app.sessions.runOneShot(...)`，与创建会话共用同一套模型解析、来源发现与装配流程。会话服务在调用时取：`needs` 不为它声明 `sessions`（`session` 已依赖 `agents`，声明会成环）。
-
 ## 使用与配置
 
 - 预装：`builtinPlugins()` 包含 `new AgentsPlugin()`，`App` 构造时自动登记，`app.start()` 时安装。
-- `requires` 与 `needs` 均为空：`install` 只读取 `paths.agentsDir`；写入、重新加载与一次性调用在调用时使用模型目录、设置、工作区、会话与通知服务。
+- `requires` 与 `needs` 均为空：`install` 只读取 `paths.agentsDir`；写入与重新加载在调用时使用模型目录、设置、工作区、会话与通知服务。
 - 修改定义文件不会自动重新读取：通过过程写入会触发重新加载，直接编辑磁盘文件时请调用 `refresh(id)`、`load()`，或使用 `workspace.reload` 过程。
 
 ## 卸载
@@ -75,6 +71,6 @@
 - [插件](index.md)：插件接口与装配顺序
 - [助手定义](../../host/guide/settings.md)：定义字段与过程清单
 - [设置插件](settings.md)：`defaultAgent` 的引用与清除
-- [配置视图](config.md)：`modelId` 引用的模型目录
+- [模型目录](models.md)：`modelId` 引用的模型目录
 - [能力与权限](../../host/guide/capabilities.md)：权限维度与判定
 - [会话](../../host/guide/sessions.md)：写入定义后的会话重启

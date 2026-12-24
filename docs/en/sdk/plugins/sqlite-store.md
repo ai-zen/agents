@@ -1,6 +1,6 @@
 # SQLite store (sqlite-store)
 
-The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, sessions, messages, assets, notices, credentials and the model catalog all live in `<data root>/v2/ai-zen.db`. It is preinstalled on `App`, so anyone running `agents-host` needs no configuration for it; for tests or embedded use that want an in-memory implementation, see [Memory store](memory-store.md).
+The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, sessions, messages, assets, notices and credentials live in `<data root>/v2/ai-zen.db` (the model catalog lives in `<data root>/v2/models.json`). It is preinstalled on `App`, so anyone running `agents-host` needs no configuration for it; for tests or embedded use that want an in-memory implementation, see [Memory store](memory-store.md).
 
 ## What it provides
 
@@ -15,14 +15,14 @@ The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, se
 
 `install` mounts `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`; passing an instance to the constructor (`new SqliteStorePlugin(store)`) uses that instance instead.
 
-`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, assets and their file mapping, access-token credentials, endpoints, text models and image models. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages`.
+`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, assets and their file mapping, access-token credentials. The model catalog is not in the database; the `models` plugin reads and writes `models.json`. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages`.
 
 `batch(work)` wraps the callback in a single transaction; it takes synchronous callbacks only and does not nest. Nesting throws `batch does not nest: an inner rollback would also undo the outer transaction`, and a callback that returns a Promise throws `batch accepts synchronous work only: COMMIT would run before its first await`.
 
 ## Use and configuration
 
 - Preinstalled: `builtinPlugins()` includes `new SqliteStorePlugin()`, so `App` registers it on construction and installs it on `app.start()`; `agents-host` runs this instance.
-- No `requires` or `needs`. A plugin that declares `needs: ["store"]` (for example `ConfigPlugin`) requires the storage service to be present first.
+- No `requires` or `needs`. A plugin that declares `needs: ["store"]` requires the storage service to be present first.
 - To replace it with the in-memory implementation, exclude this plugin with `AppDeps.without` and then `app.use(new MemoryStorePlugin())`. With no plugin providing `store` at all, `app.start()` fails on the missing service. See [Memory store](memory-store.md) for an example.
 - The database path comes from `paths.databaseFile`; `resolveDataRoot()` picks the data root in the order `AI_ZEN_DIR` → `~/.ai-zen` and `pathsFor(dir)` builds the paths below it, see [Runtime environment](../../host/reference.md).
 
@@ -33,10 +33,10 @@ Opening the database checks two versions in order and appends the outcome to `lo
 | Check | Location | Current | When it differs |
 |---|---|---|---|
 | Data format version | `PRAGMA user_version` | `2` (`DATA_GENERATION`) | Anything other than `0` or `2`: opening is refused, nothing is archived or rebuilt, and `install` throws |
-| Schema version | `schema_version` in the `meta` table | `6` | Unreadable: opening is refused and the file is left as it is; readable but different: the old database is archived and a new empty one is created |
+| Schema version | `schema_version` in the `meta` table | `7` | Unreadable: opening is refused and the file is left as it is; readable but different: the old database is archived and a new empty one is created; version `6` first exports the old three catalog tables to `models.json` (unless the file already exists), drops them and upgrades to `7` |
 
 - A file that does not exist or is 0 bytes is created with the current schema, including `PRAGMA user_version` and `meta.schema_version`.
-- A different schema version renames the old database together with `-wal` / `-shm` to `ai-zen.db.bak-<timestamp>` (appending `-1`, `-2` on name clashes) and creates an empty database; the old history is not migrated. `SqliteStore.archivedDatabase` records `{ file, archived }`, `app.start()` pushes a `database-archived` warning notice when the `notice` plugin is installed, and a `log.warn` line is written as well.
+- A different schema version (except the version `6` model-catalog migration) renames the old database together with `-wal` / `-shm` to `ai-zen.db.bak-<timestamp>` (appending `-1`, `-2` on name clashes) and creates an empty database; the old history is not migrated. `SqliteStore.archivedDatabase` records `{ file, archived }`, `app.start()` pushes a `database-archived` warning notice when the `notice` plugin is installed, and a `log.warn` line is written as well.
 - Opening runs `PRAGMA foreign_keys = ON` and `PRAGMA journal_mode = WAL`.
 
 Messages when opening is refused:
@@ -56,7 +56,7 @@ Warning when the schema version differs:
 
 `uninstall(app)` calls `app.store.close()` to close the database connection. It deletes neither `ai-zen.db`, the `-wal` / `-shm` files, the archived files, nor `logs/store.log`. Both `app.stop()` and `app.unuse("sqlite-store")` take this path, and the data is available again the next time the database is opened.
 
-No built-in plugin depends on this plugin through `requires`, so `app.unuse("sqlite-store")` is not refused. Plugins such as `ConfigPlugin` state their dependency on the storage service in `needs`, which is checked at install time only.
+No built-in plugin depends on this plugin through `requires`, so `app.unuse("sqlite-store")` is not refused. Plugins state their dependency on the storage service in `needs`, which is checked at install time only.
 
 ## Related pages
 
@@ -66,4 +66,4 @@ No built-in plugin depends on this plugin through `requires`, so `app.unuse("sql
 - [Runtime environment](../../host/reference.md): the file layout under the data root
 - [SDK](../reference.md): `AppDeps`, `pathsFor` and `without`
 - [Sessions](../../host/guide/sessions.md): session, message and inbox records
-- [Model catalog](../../host/guide/settings.md): endpoints, text models and image models
+- [Model catalog](../../host/guide/settings.md): endpoints, text models and image models (`models.json`)

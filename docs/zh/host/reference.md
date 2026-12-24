@@ -142,7 +142,8 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 
 | 路径 | 内容 |
 |---|---|
-| `ai-zen.db` | SQLite 数据库：工作区、会话、消息、素材、通知、凭证、模型目录 |
+| `ai-zen.db` | SQLite 数据库：工作区、会话、消息、素材、通知、凭证 |
+| `models.json` | 模型目录（端点、文本模型、图片模型；JSONC，权限 `0600`） |
 | `settings.json` | 用户级设置（JSONC） |
 | `mcp.json` | 用户级 MCP 服务器配置 |
 | `agents/<id>.json` | 助手定义，文件名即 id |

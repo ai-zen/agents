@@ -18,7 +18,7 @@ import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.
 
 export type McpSourceDeps = Pick<
   App,
-  "config" | "settings" | "assets" | "mcp" | "clock" | "log" | "translator"
+  "models" | "settings" | "assets" | "mcp" | "clock" | "log" | "translator"
 >;
 
 export function mcpSource(app: McpSourceDeps): Source {

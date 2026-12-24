@@ -145,7 +145,7 @@ function useModel(model: Model): void {
 const POLLING_CONFIG = {
   version: 2,
   endpoints: [{ id: "polling", baseUrl: "http://127.0.0.1:1/v1", apiKey: "async-tasks-test" }],
-  models: [{ id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY }],
+  textModels: [{ id: "polling", endpointId: "polling", modelName: "polling", family: POLLING_FAMILY }],
 };
 
 async function testbed(model: Model): Promise<{
@@ -196,7 +196,7 @@ async function testbed(model: Model): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, POLLING_CONFIG);
+  await seedCatalog(paths, POLLING_CONFIG);
 
   app.use(new AsyncTasksPlugin());
   app.sources.register(slowSource);

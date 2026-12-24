@@ -36,7 +36,7 @@ export class Translations {
 
   // App.start 在地装插件之前就要拿 App 锁、就要写日志，那会儿设置还没装：退回出厂那一档。
   private configuredLanguage(where: SettingsWhere): string {
-    if (!this.app.hasService("settings")) return this.app.seed.config.language;
+    if (!this.app.hasService("settings")) return this.app.seed.settings.language;
     return this.app.settings.scoped(where).language;
   }
 

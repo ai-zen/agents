@@ -4,7 +4,7 @@ import { sessionRoutes } from "../trpc/routes/session.js";
 import { Sessions } from "./Sessions.js";
 
 export { Sessions } from "./Sessions.js";
-export type { RowChange, SessionsDeps } from "./Sessions.js";
+export type { RowChange, RunOnceRequest, SessionsDeps } from "./Sessions.js";
 export { Session } from "./Session.js";
 export type { SessionDeps } from "./Session.js";
 export {
@@ -46,7 +46,7 @@ export type {
 } from "./peers/names.js";
 export { sessionRoutes } from "../trpc/routes/session.js";
 
-/** 会话：`app.sessions` 与 `session.*` 路由表归它；一次性调用（`agents.runOnce`）的路由在 agents 插件那边。 */
+/** 会话：`app.sessions` 与 `session.*` 路由表（含一次性调用 `session.runOnce`）归它。 */
 export class SessionPlugin implements Plugin {
   readonly id = "session";
 

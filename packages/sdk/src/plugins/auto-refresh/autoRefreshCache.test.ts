@@ -104,7 +104,7 @@ const CACHE_CONFIG = {
       description: "nobody listens here",
     },
   ],
-  models: [
+  textModels: [
     {
       id: "cache-model",
       endpointId: "cache-endpoint",
@@ -168,7 +168,7 @@ async function testbed(cell?: unknown): Promise<Bench> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, CACHE_CONFIG);
+  await seedCatalog(paths, CACHE_CONFIG);
 
   for (const plugin of [
     new BuiltinToolsPlugin(),

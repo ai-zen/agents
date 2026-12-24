@@ -76,7 +76,7 @@ MODEL_FAMILIES[REPLY_FAMILY] = ReplyingModel;
 const REPLY_CONFIG = {
   version: 2,
   endpoints: [{ id: "replying", baseUrl: "http://127.0.0.1:1/v1", apiKey: "peers-test" }],
-  models: [{ id: "replying", endpointId: "replying", modelName: "replying", family: REPLY_FAMILY }],
+  textModels: [{ id: "replying", endpointId: "replying", modelName: "replying", family: REPLY_FAMILY }],
 };
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -138,7 +138,7 @@ async function bench(withPeerTools = false): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, REPLY_CONFIG);
+  await seedCatalog(paths, REPLY_CONFIG);
   if (withPeerTools) app.use(new PeerSessionsPlugin());
   await app.start();
   opened.push({ root, app });

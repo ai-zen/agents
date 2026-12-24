@@ -14,12 +14,12 @@ import { SkillsPlugin } from "../src/plugins/skills/index.js";
 import { UserToolsPlugin } from "../src/plugins/user-tools/index.js";
 
 import { App, type Paths } from "../src/app/App.js";
+import { writeModelsDocument } from "../src/plugins/models/file.js";
 import { pathsFor } from "../src/app/paths.js";
 import type { FactoryDocuments } from "../src/app/seed.js";
 import { MemoryBlobs } from "../src/plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../src/plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../src/plugins/memory-store/index.js";
-import type { Store } from "../src/store/Store.js";
 import { MemoryBlobsPlugin } from "../src/plugins/memory-blobs/index.js";
 
 export type McpFixture = "official-elicit-server.mjs" | "official-legacy-elicit-server.mjs";
@@ -62,7 +62,7 @@ export interface McpTestbed {
 
 export function testSeed(): FactoryDocuments {
   return {
-    config: {
+    models: {
       endpoints: [
         {
           id: "test-endpoint",
@@ -72,7 +72,7 @@ export function testSeed(): FactoryDocuments {
           description: "Test endpoint (nothing listens here)",
         },
       ],
-      models: [
+      textModels: [
         {
           id: "test-model",
           name: "Test model",
@@ -82,6 +82,8 @@ export function testSeed(): FactoryDocuments {
         },
       ],
       imageModels: [],
+    },
+    settings: {
       defaultImageModel: "",
       defaultAgent: "default",
       defaultMigrationModel: "test-model",
@@ -234,11 +236,13 @@ export function toolContext(options: {
   } as unknown as ToolCallContext;
 }
 
-export function seedCatalog(store: Store, document: Record<string, unknown>): void {
+export async function seedCatalog(paths: Paths, document: Record<string, unknown>): Promise<void> {
   const rowsOf = (value: unknown): record[] => (Array.isArray(value) ? (value as record[]) : []);
-  for (const row of rowsOf(document.endpoints)) store.endpoints.put(row);
-  for (const row of rowsOf(document.models)) store.models.put(row);
-  for (const row of rowsOf(document.imageModels)) store.imageModels.put(row);
+  await writeModelsDocument(paths.modelsFile, {
+    endpoints: rowsOf(document.endpoints),
+    textModels: rowsOf(document.textModels ?? document.models),
+    imageModels: rowsOf(document.imageModels),
+  });
 }
 
 export interface FrameFeed {

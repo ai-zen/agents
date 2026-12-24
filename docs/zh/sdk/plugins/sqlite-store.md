@@ -1,6 +1,6 @@
 # SQLite 存储（sqlite-store）
 
-`sqlite-store` 插件为宿主提供基于 SQLite 的持久化存储：工作区、会话、消息、素材、通知、凭据与模型目录都保存在 `<数据根>/v2/ai-zen.db` 中。该插件预装于 `App`，使用 `agents-host` 时无需任何配置；如需在测试或嵌入式场景中改用内存实现，请参阅[内存存储](memory-store.md)。
+`sqlite-store` 插件为宿主提供基于 SQLite 的持久化存储：工作区、会话、消息、素材、通知与凭据都保存在 `<数据根>/v2/ai-zen.db` 中（模型目录在 `<数据根>/v2/models.json`）。该插件预装于 `App`，使用 `agents-host` 时无需任何配置；如需在测试或嵌入式场景中改用内存实现，请参阅[内存存储](memory-store.md)。
 
 ## 提供内容
 
@@ -15,14 +15,14 @@
 
 `install` 中挂载 `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`；构造时传入实例（`new SqliteStorePlugin(store)`）则直接使用该实例。
 
-`Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、素材与素材文件映射、访问令牌凭据、端点、文本模型、图片模型。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用。
+`Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、素材与素材文件映射、访问令牌凭据。模型目录不在库表中，由 `models` 插件读写成 `models.json`。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用。
 
 `batch(work)` 把回调包在一个事务中，只接受同步回调，且不支持嵌套：嵌套调用抛出 `batch does not nest: an inner rollback would also undo the outer transaction`，回调返回 Promise 时抛出 `batch accepts synchronous work only: COMMIT would run before its first await`。
 
 ## 使用与配置
 
 - 预装：`builtinPlugins()` 包含 `new SqliteStorePlugin()`，`App` 构造时自动登记，`app.start()` 时安装；`agents-host` 装配的即该实例。
-- 无 `requires` 与 `needs`；声明 `needs: ["store"]` 的插件（例如 `ConfigPlugin`）要求存储服务先就绪。
+- 无 `requires` 与 `needs`；声明 `needs: ["store"]` 的插件要求存储服务先就绪。
 - 替换为内存实现：用 `AppDeps.without` 排除本插件，再 `app.use(new MemoryStorePlugin())`。若没有任何插件提供 `store` 服务，`app.start()` 会因缺少服务而失败。示例见[内存存储](memory-store.md)。
 - 数据库路径取自 `paths.databaseFile`；数据根由 `resolveDataRoot()` 按 `AI_ZEN_DIR` → `~/.ai-zen` 的顺序确定，`pathsFor(dir)` 生成其下的路径，见[运行环境](../../host/reference.md)。
 
@@ -33,10 +33,10 @@
 | 检查项 | 位置 | 当前版本 | 与当前版本不同时 |
 |---|---|---|---|
 | 数据格式版本 | `PRAGMA user_version` | `2`（`DATA_GENERATION`） | 既不为 `0` 也不为 `2` 时拒绝打开：不归档、不重建，`install` 抛出错误 |
-| 结构版本 | `meta` 表的 `schema_version` | `6` | 读不到时拒绝打开，文件保持原样；读到且与当前版本不同则归档旧库并新建空库 |
+| 结构版本 | `meta` 表的 `schema_version` | `7` | 读不到时拒绝打开，文件保持原样；读到且与当前版本不同则归档旧库并新建空库；版本 `6` 会先把旧模型目录三张表导出到 `models.json`（文件已存在则不覆盖）再删表并升到 `7` |
 
 - 文件不存在或为 0 字节：按当前结构直接创建，写入 `PRAGMA user_version` 与 `meta.schema_version`。
-- 结构版本不同：旧库连同 `-wal` / `-shm` 一起改名为 `ai-zen.db.bak-<时间戳>`（重名时依次追加 `-1`、`-2`），随后新建空库；旧历史不会迁移。归档路径记录在 `SqliteStore.archivedDatabase`（`{ file, archived }`）中，`app.start()` 在已安装 `notice` 插件时推送一条 `database-archived` 告警通知，同时输出 `log.warn` 告警。
+- 结构版本不同（版本 `6` 的模型目录迁移除外）：旧库连同 `-wal` / `-shm` 一起改名为 `ai-zen.db.bak-<时间戳>`（重名时依次追加 `-1`、`-2`），随后新建空库；旧历史不会迁移。归档路径记录在 `SqliteStore.archivedDatabase`（`{ file, archived }`）中，`app.start()` 在已安装 `notice` 插件时推送一条 `database-archived` 告警通知，同时输出 `log.warn` 告警。
 - 打开时执行 `PRAGMA foreign_keys = ON` 与 `PRAGMA journal_mode = WAL`。
 
 拒绝打开时的错误文案：
@@ -56,7 +56,7 @@
 
 `uninstall(app)` 调用 `app.store.close()` 关闭数据库连接，不删除 `ai-zen.db`、`-wal` / `-shm`、归档文件与 `logs/store.log`。`app.stop()` 与 `app.unuse("sqlite-store")` 都会执行该步骤，数据在下次打开时继续可用。
 
-内置插件中没有通过 `requires` 依赖本插件的项，因此 `app.unuse("sqlite-store")` 不会被拒绝；`ConfigPlugin` 等插件对存储服务的依赖写在 `needs` 中，而 `needs` 只在安装时检查。
+内置插件中没有通过 `requires` 依赖本插件的项，因此 `app.unuse("sqlite-store")` 不会被拒绝；插件对存储服务的依赖写在 `needs` 中，而 `needs` 只在安装时检查。
 
 ## 相关链接
 
@@ -66,4 +66,4 @@
 - [运行环境](../../host/reference.md)：数据根目录的文件布局
 - [SDK](../reference.md)：`AppDeps`、`pathsFor` 与 `without`
 - [会话](../../host/guide/sessions.md)：会话、消息与收件箱记录
-- [模型目录](../../host/guide/settings.md)：端点、文本模型与图片模型
+- [模型目录](../../host/guide/settings.md)：端点、文本模型与图片模型（`models.json`）

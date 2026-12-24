@@ -3,7 +3,6 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { AssetRow } from "../plugins/asset/records.js";
 import type { CredentialRow } from "../plugins/credentials/records.js";
 import type { NoticeRow } from "../plugins/notice/records.js";
-import type { EndpointRow, ImageModelRow, TextModelRow } from "../plugins/models/records.js";
 import type { MessageSearchScope, SearchHit } from "../plugins/search/records.js";
 import type { SessionRow } from "../plugins/session/records.js";
 import type { SessionTools } from "../plugins/session/tools.js";
@@ -99,28 +98,6 @@ export interface NoticesStore {
   clearBySession(sessionId: string): void;
 }
 
-export interface EndpointsStore {
-  get(id: string): EndpointRow | undefined;
-  put(row: EndpointRow): void;
-  list(): EndpointRow[];
-
-  delete(id: string): boolean;
-}
-
-export interface ModelsStore {
-  get(id: string): TextModelRow | undefined;
-  put(row: TextModelRow): void;
-  list(): TextModelRow[];
-  delete(id: string): boolean;
-}
-
-export interface ImageModelsStore {
-  get(id: string): ImageModelRow | undefined;
-  put(row: ImageModelRow): void;
-  list(): ImageModelRow[];
-  delete(id: string): boolean;
-}
-
 export interface AssetsStore {
   get(id: string): AssetRow | undefined;
   put(row: AssetRow): void;
@@ -160,10 +137,6 @@ export interface Store {
   readonly assets: AssetsStore;
   readonly credentials: CredentialsStore;
   readonly search: SearchStore;
-
-  readonly endpoints: EndpointsStore;
-  readonly models: ModelsStore;
-  readonly imageModels: ImageModelsStore;
 
   readonly archivedDatabase: ArchivedDatabase | undefined;
   batch<T>(work: () => T): T;

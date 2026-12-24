@@ -36,7 +36,7 @@ Inside `install` you receive the same `App` the host itself uses:
 
 The stages that can be hooked (`StageName`, the `on…` hook names with a lower-case first letter) are: `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-The services (`store`, `blobs`, `assets`, `settings`, `config`, `agents`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `asyncTasks` and `userPlugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap`, and the type of `App` is the shell combined with that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing it is handled by the install snapshot and rollback. A service whose plugin is not installed is `undefined` at runtime, and reading it does not throw. Use `app.hasService(name)` to check whether a service is present; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list). `app.images` is not one of those services: it returns `Images | undefined` (available only when the configuration contains image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are exported from the package root.
+The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `asyncTasks` and `userPlugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap`, and the type of `App` is the shell combined with that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing it is handled by the install snapshot and rollback. A service whose plugin is not installed is `undefined` at runtime, and reading it does not throw. Use `app.hasService(name)` to check whether a service is present; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list). `app.images` is not one of those services: it returns `Images | undefined` (available only when the model catalog contains image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are exported from the package root.
 
 ## The built-in plugins
 
@@ -47,13 +47,12 @@ The services (`store`, `blobs`, `assets`, `settings`, `config`, `agents`, `forms
 | `FileBlobsPlugin` | [`file-blobs`](file-blobs.md) | `app.blobs`: bytes stored under `<data root>/v2/assets/` |
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`: an in-memory store (for tests) |
 | `SettingsPlugin` | [`settings`](settings.md) | `app.settings`: the settings registry over the two JSONC layers; registers the core fields and reads the files on `install` |
-| `ConfigPlugin` | [`config`](config.md) | `app.config`: the merged endpoint / model / image-model catalog |
 | `AgentsPlugin` | [`agents`](agents.md) | `app.agents`: `agents/*.json`, with the `agents.*` routes |
 | `SearchPlugin` | [`search`](search.md) | `app.search`: full-text search over messages and sessions, with the `search.messages` / `search.sessions` routes |
 | `CredentialsPlugin` | [`credentials`](credentials.md) | `app.credentials`: creating, listing, revoking and verifying access tokens |
 | `AssetPlugin` | [`asset`](asset.md) | `app.assets` (assets) and `app.images` (the image-model view), with the `asset.*` routes |
 | `FormPlugin` | [`form`](form.md) | `app.forms`: questions to the user and their answers, with the `form.*` routes |
-| `ModelsPlugin` | [`models`](models.md) | `app.models`: resolving and writing the model catalog, with the `models.*` routes |
+| `ModelsPlugin` | [`models`](models.md) | `app.models`: reading, resolving and writing the model catalog file `models.json`, with the `models.*` routes |
 | `NoticePlugin` | [`notice`](notice.md) | `app.notices`: session and host notices, with the `notice.*` routes |
 | `SessionPlugin` | [`session`](session.md) | `app.sessions`: session records and running sessions, with the `session.*` routes |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`: working directories, sources and assembly, with the `workspace.*` routes |

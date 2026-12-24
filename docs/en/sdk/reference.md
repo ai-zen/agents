@@ -31,7 +31,7 @@ new App(deps: AppDeps)
 | `AppDeps` field | Type | Default |
 |---|---|---|
 | `paths` | `Paths` | Required; normally produced by `pathsFor(dataRoot)` |
-| `seed` | `FactoryDocuments` | `factoryDocuments()` (the factory endpoints, models, default agent and MCP list) |
+| `seed` | `FactoryDocuments` | `factoryDocuments()` (the factory `models`, `settings`, `agent` and `mcp` documents) |
 | `clock` | `Clock` (`now(): number`) | `systemClock` |
 | `ids` | `Ids` (`next(): string`) | `coreIds` (`generateMessageId`) |
 | `log` | `Log` (`info` / `warn` / `error`) | `stderrLog` |
@@ -42,7 +42,7 @@ new App(deps: AppDeps)
 
 The `Paths` fields (`pathsFor(dataRoot)` produces them, all under `<data root>/v2/`): `dataRoot`, `generationDir`, `databaseFile` (`ai-zen.db`), `blobDir` (`assets`), `settingsFile`, `memoryFile` (`memory/memory.md`), `pluginsDir` (`plugins`), `pluginsFile` (`plugins.json`), `agentsDir` (`agents`), `homeDir`, `logs` (`logs`), `hostFile` (`run/host.json`), `tokenFile` (`run/token`), `appLockFile` (`run/app.lock`), `versionPinFile` (`run/next-version.json`), `relayIdFile` (`run/relay-id`), `relayKeyFile` (`run/relay.key`). `resolveDataRoot(env?)` reads `AI_ZEN_DIR` first and falls back to `~/.ai-zen`.
 
-`builtinPlugins()` returns the array of preinstalled plugin instances, in this order: `SqliteStorePlugin`, `FileBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `AgentsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`. The `App` constructor skips the ids listed in `without` and calls `use()` on each of the rest.
+`builtinPlugins()` returns the array of preinstalled plugin instances, in this order: `SqliteStorePlugin`, `FileBlobsPlugin`, `SettingsPlugin`, `AgentsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`. The `App` constructor skips the ids listed in `without` and calls `use()` on each of the rest.
 
 | Member | Meaning |
 |---|---|
@@ -70,7 +70,6 @@ The map from service names to service types is `ServiceMap` (which exports `Serv
 | `blobs` | `Blobs` | `file-blobs` or `memory-blobs` |
 | `assets` | `Assets` | `asset` |
 | `settings` | `Settings` | `settings` |
-| `config` | `Config` | `config` |
 | `agents` | `Agents` | `agents` |
 | `forms` | `Forms` | `form` |
 | `models` | `Models` | `models` |
@@ -88,7 +87,7 @@ The map from service names to service types is `ServiceMap` (which exports `Serv
 | `asyncTasks` | `AsyncTasks` | `async-tasks` |
 | `userPlugins` | `UserPlugins` | `user-plugins` |
 
-`app.images` is not in the service table: it returns `Images | undefined`, is mounted by the `asset` plugin, and is available only when the configuration holds image models (`app.has("images")` means `app.images` exists and `config.imageModels` is not empty).
+`app.images` is not in the service table: it returns `Images | undefined`, is mounted by the `asset` plugin, and is available only when the configuration holds image models (`app.has("images")` means `app.images` exists and `models.imageModels()` is not empty).
 
 ## Route overview
 
@@ -97,8 +96,8 @@ A route name is always `domain.action` (`models.endpoints.list` has three segmen
 | Domain | Route names |
 |---|---|
 | `host` | `host.initialize`, `host.diagnostics`, `host.shutdown` |
-| `session` | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update` (subscription), `session.watch` (subscription), `session.updateAutoHandoff`, `session.updateThresholds` |
-| `agents` | `agents.list`, `agents.get`, `agents.create`, `agents.update`, `agents.delete`, `agents.reset`, `agents.runOnce` |
+| `session` | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update` (subscription), `session.watch` (subscription), `session.runOnce`, `session.updateAutoHandoff`, `session.updateThresholds` |
+| `agents` | `agents.list`, `agents.get`, `agents.create`, `agents.update`, `agents.delete`, `agents.reset` |
 | `workspace` | `workspace.list`, `workspace.ensure`, `workspace.remove`, `workspace.rename`, `workspace.files`, `workspace.reload` |
 | `mcp` | `mcp.servers.list`, `mcp.servers.update`, `mcp.servers.delete` |
 | `models` | `models.endpoints.list`, `models.endpoints.create`, `models.endpoints.update`, `models.endpoints.delete`, `models.textModels.list`, `models.textModels.create`, `models.textModels.update`, `models.textModels.delete`, `models.textModels.reset`, `models.imageModels.list`, `models.imageModels.create`, `models.imageModels.update`, `models.imageModels.delete`, `models.imageModels.reset` |
@@ -151,12 +150,12 @@ Taken from `packages/sdk/src/index.ts`, by category; a name that is both a type 
 
 | Group | Exports |
 |---|---|
-| App and assembly | `App`, `builtinPlugins`, `SERVICE_NAMES`, `pathsFor`, `resolveDataRoot`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch`, `factoryDocuments`, `Events`, `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Translations`, `createTranslator`, `translatorFor`; types `AppDeps`, `Paths`, `Versions`, `ServiceMap`, `ServiceName`, `Plugin`, `Clock`, `Fetch`, `Ids`, `Log`, `AppEvent`, `AppEventName`, `EventHandler`, `RowCells`, `Middleware`, `StageName`, `FactoryDocuments`, `Language`, `Translator`, `TranslationTable` |
-| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `AgentsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`, `UserPluginsPlugin` |
+| App and assembly | `App`, `builtinPlugins`, `SERVICE_NAMES`, `pathsFor`, `resolveDataRoot`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch`, `factoryDocuments`, `Events`, `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Translations`, `createTranslator`, `translatorFor`; types `AppDeps`, `Paths`, `Versions`, `ServiceMap`, `ServiceName`, `Plugin`, `Clock`, `Fetch`, `Ids`, `Log`, `AppEvent`, `AppEventName`, `EventHandler`, `RowCells`, `Middleware`, `StageName`, `FactoryDocuments` (`models` / `settings` / `agent` / `mcp`), `Language`, `Translator`, `TranslationTable` |
+| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `AgentsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`, `UserPluginsPlugin` |
 | Storage and bytes | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs`; types `Store`, `Blobs`, `AssetsStore`, `CredentialsStore`, `SessionInboxStore`, `SessionMessagesStore`, `NoticesStore`, `SearchStore`, `SessionsStore`, `WorkspacesStore`, `InboxEntry`, `MessageRow` |
-| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Agents`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials`, `Upgrades`, `TrpcServe`, `AcpServe`; types `AcpConnection`, `AcpServeDeps`, `AcpStdio` |
-| Session and workspace helpers | `lastPromptTokens`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `EXCERPT_CHARS`, `sessionWatch`, `sessionWireRowOf`, `createPeerSessionTools`, `skillSource`, `userToolSource`, `builtinSource`, `mcpSource`, `peerSessionSource`, the constants `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`; types `SessionView`, `SessionRow`, `SessionWireRow`, `SessionNameSource`, `TitleOutcome`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `SessionWatchFrame`, `WorkspaceRow`, `RowChange`, `Assembly`, `AssemblyRequest`, `AssemblyShape`, `Rejection`, `Candidate`, `Candidates`, `Source`, `WorkspaceReloadReport`, `ReloadCounts`, `ReloadedSource`, `ReloadStage`, `McpServer`, `McpEntry`, `McpLayer`, `McpServerManifest`, `McpConnectable`, `McpRejectReason`, `McpTransport`, `McpWriteResult`, `NewNotice`, `NoticeRow`, `NoticeLevel`, `SearchHit`, `MessageSearchScope`, `AssetRow`, `AskInput`, `FormAction`, `FormAnswer`, `FormField`, `FormRequest`, `FormSchema`, `AskedForm`, `CredentialRow`, `SettingEntry`, `SettingRowWithLayer`, `SettingType`, `SettingsFile`, `SettingsReads`, `EndpointRow`, `ImageModelRow`, `TextModelRow`, `ConfigEndpoint`, `ConfigImageModel`, `ConfigModel`, `AgentDefinition`, `AgentDefinitionRow`, `PeerSessionActivity`, `PeerSessionCreated`, `PeerSessionPosted`, `PeerSessionRejectReason`, `PeerSessionSendRejectReason`, `PeerSessionStatus`, `PeerSessionWoken` |
-| Model adapters | `ChatCompletionsModel`, `resolveModel`, `modelById`, `familyNames`, `listEndpoints`, `listImageModels`, `listModels`, `mergedEndpoints`, `mergedImageModels`, `mergedModels`; types `ModelRequest`, `ResolvedModel` |
+| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Agents`, `Models`, `Settings`, `Assets`, `Notices`, `Forms`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials`, `Upgrades`, `TrpcServe`, `AcpServe`; types `AcpConnection`, `AcpServeDeps`, `AcpStdio` |
+| Session and workspace helpers | `lastPromptTokens`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `EXCERPT_CHARS`, `sessionWatch`, `sessionWireRowOf`, `createPeerSessionTools`, `skillSource`, `userToolSource`, `builtinSource`, `mcpSource`, `peerSessionSource`, the constants `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`; types `SessionView`, `SessionRow`, `SessionWireRow`, `SessionNameSource`, `TitleOutcome`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `SessionWatchFrame`, `WorkspaceRow`, `RowChange`, `Assembly`, `AssemblyRequest`, `AssemblyShape`, `Rejection`, `Candidate`, `Candidates`, `Source`, `WorkspaceReloadReport`, `ReloadCounts`, `ReloadedSource`, `ReloadStage`, `McpServer`, `McpEntry`, `McpLayer`, `McpServerManifest`, `McpConnectable`, `McpRejectReason`, `McpTransport`, `McpWriteResult`, `NewNotice`, `NoticeRow`, `NoticeLevel`, `SearchHit`, `MessageSearchScope`, `AssetRow`, `AskInput`, `FormAction`, `FormAnswer`, `FormField`, `FormRequest`, `FormSchema`, `AskedForm`, `CredentialRow`, `SettingEntry`, `SettingRowWithLayer`, `SettingType`, `SettingsFile`, `SettingsReads`, `EndpointCapabilities`, `EndpointRow`, `ImageModelRow`, `TextModelRow`, `TextModelWithEndpoint`, `AgentDefinition`, `AgentDefinitionRow`, `PeerSessionActivity`, `PeerSessionCreated`, `PeerSessionPosted`, `PeerSessionRejectReason`, `PeerSessionSendRejectReason`, `PeerSessionStatus`, `PeerSessionWoken` |
+| Model adapters | `ChatCompletionsModel`, `resolveModel`, `modelById`, `familyNames`, `listEndpoints`, `listImageModels`, `listModels`, `merged`, `modelsFileAt`, `parseModelsDocument`, `writeModelsDocument`; types `ModelsDocumentRows`, `ModelsFile`, `ModelsParse`; types `ModelRequest`, `ResolvedModel` |
 | Validation schemas | `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `noticeRowSchema`, `settingRowSchema`, `endpointRowSchema`, `imageModelRowSchema`, `textModelRowSchema`, `formRequestSchema`, `formAnswerSchema`, `searchHitSchema`, `titleOutcomeSchema`, `inboxEntrySchema`, `messageContentSchema`, `sessionToolsSchema`, `dimensionSchema`, `borrowedSchema` |
 | Routes and connection (server side) | `hostProcedure`, `hostStream`, `createHostApiRouter`, `hostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, `trpcRoutes`, `LOOPBACK_ADDRESS`, the route tables `hostRoutes`, `sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `agentsRoutes`, `userPluginsRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`; types `HostApiRouter`, `HostRouter`, `HostRoutes`, `ConnectionContext`, `TrpcServeDeps`, `RelayDial` |
 | Host file and token | `readHostFile`, `writeHostFile`, `clearHostFile`, `isProcessAlive`, `localToken`, `ensureLocalToken`; type `HostFileInfo` |
@@ -177,15 +176,14 @@ The table lists the preinstalled plugins with `origin` `factory` and the optiona
 | [`file-blobs`](./plugins/file-blobs.md) | `FileBlobsPlugin` | `app.blobs`: `<data root>/v2/assets/` |
 | [`memory-blobs`](./plugins/memory-blobs.md) | `MemoryBlobsPlugin` | `app.blobs`: an in-memory store |
 | [`settings`](./plugins/settings.md) | `SettingsPlugin` | `app.settings`, the `settings.*` routes |
-| [`config`](./plugins/config.md) | `ConfigPlugin` | `app.config` (`needs: ["store"]`) |
-| [`agents`](./plugins/agents.md) | `AgentsPlugin` | `app.agents`, the `agents.*` routes (including `agents.runOnce`) |
+| [`agents`](./plugins/agents.md) | `AgentsPlugin` | `app.agents`, the `agents.*` routes |
 | [`search`](./plugins/search.md) | `SearchPlugin` | `app.search`, the `search.*` routes |
 | [`credentials`](./plugins/credentials.md) | `CredentialsPlugin` | `app.credentials` |
 | [`asset`](./plugins/asset.md) | `AssetPlugin` | `app.assets` and `app.images`, the `asset.*` routes |
 | [`form`](./plugins/form.md) | `FormPlugin` | `app.forms`, the `form.*` routes |
-| [`models`](./plugins/models.md) | `ModelsPlugin` | `app.models`, the `models.*` routes |
+| [`models`](./plugins/models.md) | `ModelsPlugin` | `app.models` (`models.json`), the `models.*` routes |
 | [`notice`](./plugins/notice.md) | `NoticePlugin` | `app.notices`, the `notice.*` routes |
-| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`, the `session.*` routes |
+| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`, the `session.*` routes (including `session.runOnce`) |
 | [`workspace`](./plugins/workspace.md) | `WorkspacePlugin` | `app.workspaces`, the `workspace.*` routes |
 | [`builtin-tools`](./plugins/builtin-tools.md) | `BuiltinToolsPlugin` | The source of the built-in tools |
 | [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.asyncTasks`, `async_exec` / `async_timeout` / `async_cancel` |

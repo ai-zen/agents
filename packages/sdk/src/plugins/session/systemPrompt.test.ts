@@ -17,7 +17,7 @@ const MESSAGES = "messages-face";
 const CONFIG = {
   version: 2,
   endpoints: [{ id: "face", baseUrl: "http://127.0.0.1:1/v1", apiKey: "system-prompt-test" }],
-  models: [
+  textModels: [
     { id: CHAT, endpointId: "face", modelName: CHAT, family: "chat-completions" },
     { id: RESPONSES, endpointId: "face", modelName: RESPONSES, family: "openai-responses" },
     { id: MESSAGES, endpointId: "face", modelName: MESSAGES, family: "anthropic-messages" },
@@ -90,7 +90,7 @@ async function hostFor(defaultModel: string): Promise<Bench> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, CONFIG);
+  await seedCatalog(paths, CONFIG);
 
   await app.start();
 

@@ -1,7 +1,6 @@
 import type { AcpServe } from "../plugins/acp/AcpServe.js";
 import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
 import type { Assets } from "../plugins/asset/Assets.js";
-import type { Config } from "../plugins/config/Config.js";
 import type { Credentials } from "../plugins/credentials/Credentials.js";
 import type { Agents } from "../plugins/agents/Agents.js";
 import type { Forms } from "../plugins/form/registry.js";
@@ -24,7 +23,6 @@ export interface ServiceMap {
   blobs: Blobs;
   assets: Assets;
   settings: Settings;
-  config: Config;
   agents: Agents;
   forms: Forms;
   models: Models;
@@ -51,7 +49,6 @@ export const SERVICE_NAMES = [
   "blobs",
   "assets",
   "settings",
-  "config",
   "agents",
   "forms",
   "models",

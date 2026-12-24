@@ -1,7 +1,7 @@
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 
 import { asArray, asRecord, textOf } from "../../app/document.js";
-import type { FactoryConfigDocument } from "../../app/seed.js";
+import type { FactoryModelsDocument, FactorySettingsDocument } from "../../app/seed.js";
 import { HostError } from "../../app/errors.js";
 import type { Translator } from "../../app/translator/index.js";
 import type { ConfigPatch } from "./endpointWrites.js";
@@ -19,7 +19,7 @@ function endpointIdOf(row: Record<string, unknown>): string | undefined {
 }
 
 function isCatalogEndpoint(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
   endpointId: string | undefined,
 ): boolean {
   if (endpointId === undefined) return false;
@@ -32,7 +32,7 @@ function hasEndpoint(document: Record<string, unknown>, endpointId: string | und
 }
 
 export function createModel(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
   document: Record<string, unknown>,
   model: Record<string, unknown>,
   t: Translator,
@@ -49,7 +49,7 @@ export function createModel(
   const endpointId = endpointIdOf(model);
   assertUserEndpoint(factory, endpointId, t("新增"), t);
 
-  const models = rowsOf(document.models);
+  const models = rowsOf(document.textModels);
   if (models.some((row) => idOf(row) === id)) {
     throw new HostError("model-exists", t("已存在 id 为「{id}」的模型", { id }), {
       entity: "model",
@@ -59,17 +59,17 @@ export function createModel(
 
   const next: Record<string, unknown> = { ...model, id };
   assertTextModelWritable(document, next, t);
-  return { models: [...models, next] };
+  return { textModels: [...models, next] };
 }
 
 export function updateModel(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
   document: Record<string, unknown>,
   id: string,
   change: Record<string, unknown>,
   t: Translator,
 ): ConfigPatch {
-  const models = rowsOf(document.models);
+  const models = rowsOf(document.textModels);
   const found = models.find((row) => idOf(row) === id);
   if (found === undefined) throw modelNotFound(id, t);
 
@@ -84,16 +84,17 @@ export function updateModel(
   assertUserEndpoint(factory, endpointIdOf(next), t("指向出厂端点"), t);
 
   assertTextModelWritable(document, next, t);
-  return { models: models.map((row) => (idOf(row) === id ? next : row)) };
+  return { textModels: models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 export function removeModel(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
+  defaults: FactorySettingsDocument,
   document: Record<string, unknown>,
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const models = rowsOf(document.models);
+  const models = rowsOf(document.textModels);
   const removed = models.find((row) => idOf(row) === id);
   if (removed === undefined) throw modelNotFound(id, t);
   assertUserEndpoint(factory, endpointIdOf(removed), t("删除"), t);
@@ -104,27 +105,27 @@ export function removeModel(
   const replacement = remaining.find((row) => endpointIdOf(row) === removedEndpointId);
   const replacementId = replacement === undefined ? undefined : idOf(replacement);
 
-  const patch: Record<string, unknown> = { models: remaining };
+  const patch: Record<string, unknown> = { textModels: remaining };
   for (const field of ["defaultModel", "namingModel"] as const) {
     if (textOf(document[field]) === id) patch[field] = replacementId;
   }
   if (textOf(document.defaultMigrationModel) === id) {
-    patch.defaultMigrationModel = replacementId ?? factory.defaultMigrationModel;
+    patch.defaultMigrationModel = replacementId ?? defaults.defaultMigrationModel;
   }
   return patch;
 }
 
 export function resetModel(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
   document: Record<string, unknown>,
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const models = rowsOf(document.models);
+  const models = rowsOf(document.textModels);
   const found = models.find((row) => idOf(row) === id);
   if (found === undefined) throw modelNotFound(id, t);
 
-  const definition = factory.models.find((row) => row.id === id);
+  const definition = factory.textModels.find((row) => row.id === id);
   if (definition === undefined) {
     throw new HostError(
       "model-not-in-catalog",
@@ -146,7 +147,7 @@ export function resetModel(
 
   const next: Record<string, unknown> = { ...definition };
   assertEndpointExists(document, definition.endpointId, t);
-  return { models: models.map((row) => (idOf(row) === id ? next : row)) };
+  return { textModels: models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 export function createImageModel(
@@ -171,7 +172,7 @@ export function createImageModel(
     });
   }
 
-  const created: Record<string, unknown> = { ...model, id, custom: true };
+  const created: Record<string, unknown> = { ...model, id };
   assertImageEndpoint(document, created, t);
   return { imageModels: [...imageModels, created] };
 }
@@ -192,13 +193,14 @@ export function updateImageModel(
     delete patch.id;
   }
 
-  const next: Record<string, unknown> = { ...found, ...patch, custom: true };
+  const next: Record<string, unknown> = { ...found, ...patch };
   assertImageEndpoint(document, next, t);
   return { imageModels: imageModels.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 export function removeImageModel(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
+  defaults: FactorySettingsDocument,
   document: Record<string, unknown>,
   id: string,
   t: Translator,
@@ -214,13 +216,13 @@ export function removeImageModel(
   const patch: Record<string, unknown> = { imageModels: remaining };
   if (textOf(document.defaultImageModel) === id) {
     patch.defaultImageModel =
-      replacement === undefined ? factory.defaultImageModel : idOf(replacement);
+      replacement === undefined ? defaults.defaultImageModel : idOf(replacement);
   }
   return patch;
 }
 
 export function resetImageModel(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
   document: Record<string, unknown>,
   id: string,
   t: Translator,
@@ -238,13 +240,13 @@ export function resetImageModel(
     );
   }
 
-  const next: Record<string, unknown> = { ...definition, custom: false };
+  const next: Record<string, unknown> = { ...definition };
   assertImageEndpoint(document, next, t);
   return { imageModels: imageModels.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 function assertUserEndpoint(
-  factory: FactoryConfigDocument,
+  factory: FactoryModelsDocument,
   endpointId: string | undefined,
   action: string,
   t: Translator,

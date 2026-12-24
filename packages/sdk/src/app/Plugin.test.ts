@@ -10,7 +10,6 @@ import { hostProcedure, type HostRoutes } from "../plugins/trpc/t.js";
 import { getUntypedClient } from "@trpc/client";
 import { connectHost } from "../server-client/hostClient.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
-import { ConfigPlugin } from "../plugins/config/index.js";
 import { AgentsPlugin } from "../plugins/agents/index.js";
 import { SettingsPlugin } from "../plugins/settings/index.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
@@ -82,7 +81,6 @@ describe("插件那条口", () => {
     expect(bed.app.store).toBeUndefined();
     expect(bed.app.blobs).toBeUndefined();
     expect(bed.app.settings).toBeUndefined();
-    expect(bed.app.config).toBeUndefined();
     expect(bed.app.agents).toBeUndefined();
 
     bed.app.use(probeBase);
@@ -102,7 +100,6 @@ describe("插件那条口", () => {
       "session",
       "workspace",
       "memory-store",
-      "config",
       "memory-blobs",
       "builtin-tools",
       "user-tools",
@@ -418,7 +415,7 @@ describe("插件那条口", () => {
     expect(calls).toEqual(["after-throw", "throwing"]);
   }, 30_000);
 
-  it("settings / config / agents 三颗：卸了字段就没了、重装回来照旧", async () => {
+  it("settings / agents 两颗：卸了字段就没了、重装回来照旧", async () => {
     const bed = await testbed("agents-plugin-", { start: false });
     opened.push({ bed });
     await bed.app.start();
@@ -428,12 +425,6 @@ describe("插件那条口", () => {
     expect(bed.app.agents).toBeUndefined();
     await bed.app.install(new AgentsPlugin());
     expect(bed.app.agents.list().map((one) => one.id)).toContain("default");
-
-    await bed.app.unuse("config");
-    expect(bed.app.hasService("config")).toBe(false);
-    expect(bed.app.config).toBeUndefined();
-    await bed.app.install(new ConfigPlugin());
-    expect(bed.app.config.endpoint("test-endpoint")).toBeDefined();
 
     await bed.app.unuse("settings");
     expect(bed.app.hasService("settings")).toBe(false);
@@ -459,7 +450,6 @@ describe("插件那条口", () => {
       "blobs",
       "assets",
       "settings",
-      "config",
       "agents",
       "forms",
       "models",

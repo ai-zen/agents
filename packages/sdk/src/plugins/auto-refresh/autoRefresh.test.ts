@@ -57,7 +57,7 @@ async function testbed(cell?: unknown): Promise<Testbed> {
     endpoints: [
       { id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" },
     ],
-    models: [
+    textModels: [
       {
         id: "m",
         endpointId: "ep",
@@ -85,7 +85,7 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, document);
+  await seedCatalog(paths, document);
 
   for (const plugin of [
     new BuiltinToolsPlugin(),

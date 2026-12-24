@@ -13,7 +13,7 @@
 | 文件 | 用户级 `<数据根>/v2/settings.json`；项目级 `<工作目录>/.ai-zen/settings.json` |
 | 自有设置项 | 无；核心字段由本插件登记 |
 
-`install` 依次完成：创建 `Settings` 实例并挂到 `app.settings`；以 `app.seed.config` 的出厂值为默认值登记核心字段；读取用户级文件；把 `settingsRoutes` 加入 `app.routes`。
+`install` 依次完成：创建 `Settings` 实例并挂到 `app.settings`；以 `app.seed.settings` 的出厂值为默认值登记核心字段；读取用户级文件；把 `settingsRoutes` 加入 `app.routes`。
 
 ## 设置字段登记
 

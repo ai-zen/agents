@@ -6,7 +6,6 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import { imageSectionOf } from "../asset/records.js";
 import type { DomainName } from "../workspace/Sources.js";
 
-import { endpointOf } from "../config/Config.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
@@ -78,7 +77,7 @@ export class ViewImageTool implements Tool {
     try {
       const bytes = await readFile(filePath);
 
-      const endpoint = endpointOf(this.deps.config, ctx.agent?.model?.endpointId);
+      const endpoint = this.deps.models.endpoint(ctx.agent?.model?.endpointId ?? "");
       const row = await this.deps.assets.put(bytes, {
         mime,
         name: basename(filePath),

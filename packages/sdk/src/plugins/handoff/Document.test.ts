@@ -115,7 +115,7 @@ MODEL_FAMILIES[SUMMARY_FAMILY] = SummaryModel;
 const CATALOG = {
   version: 2,
   endpoints: [{ id: "handoff-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "handoff-test" }],
-  models: [
+  textModels: [
     {
       id: "handoff-model",
       endpointId: "handoff-endpoint",
@@ -183,7 +183,7 @@ async function testbed(model = "handoff-model"): Promise<{
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   for (const plugin of [new BuiltinToolsPlugin(), new HandoffPlugin()]) app.use(plugin);
-  seedCatalog(store, CATALOG);
+  await seedCatalog(paths, CATALOG);
   await app.start();
 
   const workspace = app.workspaces.ensure(cwd);

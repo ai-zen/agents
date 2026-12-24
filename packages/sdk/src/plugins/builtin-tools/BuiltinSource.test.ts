@@ -73,8 +73,8 @@ async function assembledTools(): Promise<{
     paths: pathsUnder(root),
     seed: {
       ...base,
-      config: {
-        ...base.config,
+      models: {
+        ...base.models,
         imageModels: [
           {
             id: "test-image-model",
@@ -84,8 +84,8 @@ async function assembledTools(): Promise<{
             defaultSize: "1024x1024",
           },
         ],
-        defaultImageModel: "test-image-model",
       },
+      settings: { ...base.settings, defaultImageModel: "test-image-model" },
     },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));

@@ -9,24 +9,30 @@ export {
   listEndpoints,
   listImageModels,
   listModels,
-  mergedEndpoints,
-  mergedImageModels,
-  mergedModels,
+  merged,
 } from "./catalog.js";
 export { ChatCompletionsModel } from "./ChatCompletionsModel.js";
 export { familyNames, MODEL_FAMILIES } from "./registry.js";
 export { modelById, resolveModel } from "./resolveModel.js";
 export type { ModelRequest, ResolvedModel } from "./resolveModel.js";
 export { endpointRowSchema, imageModelRowSchema, textModelRowSchema } from "./records.js";
-export type { EndpointRow, ImageModelRow, TextModelRow } from "./records.js";
+export type {
+  EndpointCapabilities,
+  EndpointRow,
+  ImageModelRow,
+  TextModelRow,
+  TextModelWithEndpoint,
+} from "./records.js";
 export { modelsRoutes } from "../trpc/routes/models.js";
 
 /** 模型目录：`app.models` 与 `models.*` 路由。 */
 export class ModelsPlugin implements Plugin {
   readonly id = "models";
 
-  install(app: App): void {
-    app.models = new Models(app);
+  async install(app: App): Promise<void> {
+    const models = new Models(app);
+    app.models = models;
+    await models.reload();
 
     app.routes.push(modelsRoutes);
   }

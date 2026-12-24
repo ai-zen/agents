@@ -16,6 +16,7 @@ export type AcpServeDeps = Pick<
   | "workspaces"
   | "assets"
   | "forms"
+  | "models"
   | "store"
   | "seed"
   | "translator"

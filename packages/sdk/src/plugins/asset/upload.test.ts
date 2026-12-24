@@ -71,7 +71,7 @@ const CONFIG = {
       description: "",
     },
   ],
-  models: [
+  textModels: [
     {
       id: "m-a",
       endpointId: "ep-a",
@@ -171,7 +171,7 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, CONFIG);
+  await seedCatalog(paths, CONFIG);
   await app.start();
   opened.push({ root, app });
   return { app, cwd, sent, warns };

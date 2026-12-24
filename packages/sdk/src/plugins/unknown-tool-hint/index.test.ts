@@ -29,7 +29,7 @@ const ALLOW_ALL = {
 
 const CATALOG = {
   endpoints: [{ id: "nowhere", baseUrl: "http://127.0.0.1:1/v1", apiKey: "alias-test" }],
-  models: [
+  textModels: [
     { id: "nowhere", endpointId: "nowhere", modelName: "nowhere", family: "chat-completions" },
   ],
 };
@@ -74,7 +74,7 @@ async function bench(options?: {
 }): Promise<Bench> {
   const bed = await testbed("agents-mcp-alias-", { start: false });
   beds.push(bed);
-  seedCatalog(bed.store, CATALOG);
+  await seedCatalog(bed.paths, CATALOG);
   await writeServers(
     mcpFilePath("workspace", bed.cwd, bed.paths),
     options?.servers ?? { [NAME]: stdioServer("official-legacy-elicit-server.mjs", "alias") },

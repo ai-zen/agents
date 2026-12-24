@@ -28,13 +28,13 @@ app.use(new MemoryStorePlugin());
 app.use(new MemoryBlobsPlugin());
 ```
 
-- 无 `requires` 与 `needs`；可满足 `ConfigPlugin` 等插件的 `needs: ["store"]`。
+- 无 `requires` 与 `needs`；可满足声明 `needs: ["store"]` 的插件。
 - 登记顺序不影响装配：先登记的插件若缺少服务会被暂缓，其他插件装好后重试，见[插件](index.md)。
 - 只需替换存储时，`without` 写 `"sqlite-store"` 即可；字节存储可保留[文件字节存储](file-blobs.md)。
 
 ## 与 SQLite 存储的行为差异
 
-- 记录保存在进程内存中：工作区、会话、会话工具、消息、收件箱、通知、素材与素材文件映射、凭据、端点、文本模型、图片模型；重启后为空。
+- 记录保存在进程内存中：工作区、会话、会话工具、消息、收件箱、通知、素材与素材文件映射、凭据；模型目录不属于存储，位于 `models.json`；重启后为空。
 - `archivedDatabase` 恒为 `undefined`：不产生归档，也不会推送 `database-archived` 通知。
 - `batch(work)` 直接执行回调：不建立事务，不限制回调返回 Promise，回调抛错时已写入的记录保留。
 - `close()` 清空上述全部记录，而不是关闭某个文件句柄。

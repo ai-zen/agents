@@ -5,7 +5,7 @@ import { type AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
-import { type ConfigEndpoint, endpointOf } from "../config/Config.js";
+import type { EndpointRow } from "../models/records.js";
 import { resolveModel } from "../models/resolveModel.js";
 import { blocksOf } from "../session/updates.js";
 import { uploadFile } from "./filesApi.js";
@@ -21,7 +21,7 @@ export type AssetDeps = Pick<
   | "ids"
   | "log"
   | "fetch"
-  | "config"
+  | "models"
   | "settings"
   | "agents"
   | "assets"
@@ -39,7 +39,7 @@ export interface NewAsset {
   readonly mime: string;
   readonly name?: string;
 
-  readonly endpoint?: ConfigEndpoint;
+  readonly endpoint?: EndpointRow;
 
   readonly providerSessionId?: string;
 }
@@ -75,11 +75,11 @@ export class Assets {
     });
   }
 
-  private async endpointOfSession(sessionId: string): Promise<ConfigEndpoint | undefined> {
+  private async endpointOfSession(sessionId: string): Promise<EndpointRow | undefined> {
     const live = this.app.sessions.get(sessionId);
     if (live !== undefined) {
       const session = await this.app.sessions.liveIfAssembled(sessionId, live);
-      return endpointOf(this.app.config, session?.agent.model.endpointId);
+      return this.app.models.endpoint(session?.agent.model.endpointId ?? "");
     }
     const row = this.app.sessions.row(sessionId);
     if (row === undefined) return undefined;
@@ -91,7 +91,9 @@ export class Assets {
 
         settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
       });
-      return endpointOf(this.app.config, resolved.model.endpointId);
+      return resolved.model.endpointId === undefined
+        ? undefined
+        : this.app.models.endpoint(resolved.model.endpointId);
     } catch {
       return undefined;
     }

@@ -9,7 +9,7 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 | Exports | `AgentsPlugin`, `Agents`, `agentsRoutes`, `reloadDefinition`, `AGENT_RELOADED_NOTICE_CODE`, `DENY_ALL`, `dimensionSchema`, `verdictOf` (package root), and the types `AgentDefinition`, `AgentDefinitionRow`, `Dimension`, `PermissionNames`, `Permissions` |
 | Plugin id | `agents` |
 | Service field | `app.agents` (`Agents`) |
-| Routes | `agents.list`, `agents.get`, `agents.create`, `agents.update`, `agents.delete`, `agents.reset`, `agents.runOnce` (`agentsRoutes`) |
+| Routes | `agents.list`, `agents.get`, `agents.create`, `agents.update`, `agents.delete`, `agents.reset` (`agentsRoutes`) |
 | Storage | `<data root>/v2/agents/<id>.json`, where the file name is the definition id |
 | Settings | none |
 
@@ -56,14 +56,10 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 - A failed restart is logged as `Cannot reload the definition "{agentId}" for session "{sessionId}": {why}`, and the remaining sessions are still processed.
 - The run ends by emitting `agents.changed` with the payload `{ agentId, reloaded, sessionIds }`; a subscriber that throws is logged as `A subscriber of "agents.changed" threw: {why}`.
 
-## One-shot calls
-
-`agents.runOnce` (`{ cwd, agentId, content, messageId? }` → `{ messages }`) runs a one-shot agent for the given `agentId` until the batch is done and hands the messages back, creating no session row; it calls `app.sessions.runOneShot(...)` and shares model resolution, source discovery and assembly with sessions. The sessions service is read at call time: `needs` does not declare `sessions` for it (`session` already depends on `agents`, so declaring it would form a cycle).
-
 ## Use and configuration
 
 - Preinstalled: `builtinPlugins()` includes `new AgentsPlugin()`, so `App` registers it on construction and installs it on `app.start()`.
-- Both `requires` and `needs` are empty: `install` only reads `paths.agentsDir`, while writing, reloading and one-shot calls use the model catalog, the settings, the workspaces, the sessions and the notices at call time.
+- Both `requires` and `needs` are empty: `install` only reads `paths.agentsDir`, while writing and reloading use the model catalog, the settings, the workspaces, the sessions and the notices at call time.
 - Editing a definition file does not read it again by itself: a write through a procedure triggers the reload, while after editing a file on disk use `refresh(id)`, `load()` or the `workspace.reload` procedure.
 
 ## Uninstalling
@@ -75,6 +71,6 @@ The plugin has no `uninstall`: `app.unuse("agents")` and `app.stop()` remove the
 - [Plugins](index.md): the plugin interface and assembly order
 - [Agent definitions](../../host/guide/settings.md): the definition fields and the procedure list
 - [Settings plugin](settings.md): the `defaultAgent` reference and its removal
-- [Configuration view](config.md): the model catalog that `modelId` refers to
+- [Model catalog](models.md): the model catalog that `modelId` refers to
 - [Capabilities and permissions](../../host/guide/capabilities.md): the permission dimensions and how they decide
 - [Sessions](../../host/guide/sessions.md): reloading sessions after a definition is written

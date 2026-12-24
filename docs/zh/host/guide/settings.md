@@ -6,7 +6,7 @@ locale: zh
 
 # 设置、助手定义与模型目录
 
-本页说明配置的三类载体与常见修改：标量设置写在两层 JSONC 文件中，助手定义是 `agents/<id>.json`，模型目录（端点、文本模型、图片模型）是数据库中的实体。字段全表与校验规则见[设置插件参考](../../sdk/plugins/settings.md)、[模型目录参考](../../sdk/plugins/models.md)、[助手定义参考](../../sdk/plugins/agents.md)、[访问凭据参考](../../sdk/plugins/credentials.md)。
+本页说明配置的三类载体与常见修改：标量设置写在两层 JSONC 文件中，助手定义是 `agents/<id>.json`，模型目录（端点、文本模型、图片模型）写在用户级 JSONC 文件 `<数据根>/v2/models.json` 中。字段全表与校验规则见[设置插件参考](../../sdk/plugins/settings.md)、[模型目录参考](../../sdk/plugins/models.md)、[助手定义参考](../../sdk/plugins/agents.md)、[访问凭据参考](../../sdk/plugins/credentials.md)。
 
 ## 两层覆盖
 
@@ -58,7 +58,7 @@ locale: zh
 
 ## 模型目录
 
-模型目录包含端点、文本模型与图片模型，读取时数据库记录叠加在出厂条目之上，同 id 以数据库记录为准。端点的关键字段是 `baseUrl` 与 `apiKey`，端点缺少 `baseUrl` 时其下的模型不可用；模型的关键字段是 `endpointId`、`modelName` 与 `family`（决定使用哪个适配器发送请求），图片模型另有 `defaultSize` 与 `defaultQuality`。
+模型目录包含端点、文本模型与图片模型，保存在 `<数据根>/v2/models.json`（JSONC，可写注释，权限 `0600`），文档形状为 `{ "endpoints": [...], "textModels": [...], "imageModels": [...] }`，每行是一个记录对象（`id` 加该组字段）。出厂条目写在代码中，读取时文件行按 `id` 叠加在出厂条目之上：同 `id` 的行是覆盖，其它 `id` 是自定义，文件独有的行排在出厂条目之后；文件不存在时只提供出厂条目。文件无法读取、不是对象或有语法错误时错误记入日志，目录只提供出厂条目，写入返回 `config-unreadable` 且不覆盖原文件。端点的关键字段是 `baseUrl` 与 `apiKey`，端点缺少 `baseUrl` 时其下的模型不可用；模型的关键字段是 `endpointId`、`modelName` 与 `family`（决定使用哪个适配器发送请求），图片模型另有 `defaultSize` 与 `defaultQuality`。
 
 出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址，只需填写 `apiKey`。填写密钥时若 `defaultModel` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `defaultModel`：
 
@@ -74,13 +74,13 @@ await client.models.endpoints.update.mutate({ id: "deepseek", change: { apiKey: 
 - **`reset`**：把条目恢复为出厂定义。文本模型的 `reset` 要求该模型仍位于原出厂端点，否则返回 `model-reset-endpoint-mismatch`；出厂 id 之外的条目没有可恢复的定义。
 - **删除的连带调整**：删除文本模型时，`defaultModel` 与 `namingModel` 若指向它，会改为同一端点上剩余的模型；该端点上已无其他模型时，这两个字段恢复为未设置。`defaultMigrationModel` 找不到替代项时恢复为出厂默认。项目层设置中指向该模型的引用也会一并调整；删除图片模型时的 `defaultImageModel` 同理。
 
-模型列表不返回 `custom` 字段。目录写入完成后宿主重新读取目录并刷新运行中会话的模型选择。目录的读写接口见[模型目录参考](../../sdk/plugins/models.md)。
+模型列表不返回 `custom` 字段。目录写入经临时文件加改名完成并保持 `0600`，写完后宿主重新读取目录并刷新运行中会话的模型选择。目录的读写接口见[模型目录参考](../../sdk/plugins/models.md)。
 
 ## 凭据
 
 | 凭据 | 存放位置 | 使用方式 |
 |---|---|---|
 | 访问令牌（客户端连接宿主） | 数据库 `credentials` 表，仅保存 SHA-256 摘要；本机明文位于 `<数据根>/v2/run/token`（权限 `0600`） | `agents-host token create / list / revoke`；客户端连接时在握手参数中携带 `token` |
-| 端点密钥 | 该端点记录的 `apiKey` | 宿主发送模型请求时使用 |
+| 端点密钥 | `<数据根>/v2/models.json` 中端点记录的 `apiKey`（文件权限 `0600`） | 宿主发送模型请求时使用 |
 
 两类凭据都不存放在 `settings.json` 中。令牌的创建、列出与撤销见 [agents-host 部署与运维](./index.md)；本机令牌仅在该数据根监听回环地址时自动写入，其他设备需单独创建。凭据的实现细节见[访问凭据参考](../../sdk/plugins/credentials.md)。

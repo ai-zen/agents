@@ -1,14 +1,14 @@
 import { access, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import type { Paths } from "../../app/App.js";
-import type { Clock, Log } from "../../app/ports.js";
-import type { Translator } from "../../app/translator/index.js";
-import { describe } from "../../app/document.js";
-import { ownGenerationProblem, stamped } from "../../app/generation.js";
-import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "../../app/seed.js";
-import { mcpFilePath } from "../mcp/discover.js";
-import type { NewNotice } from "../notice/Notices.js";
+import type { Paths } from "./App.js";
+import type { Clock, Log } from "./ports.js";
+import type { Translator } from "./translator/index.js";
+import { describe } from "./document.js";
+import { ownGenerationProblem, stamped } from "./generation.js";
+import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "./seed.js";
+import { mcpFilePath } from "../plugins/mcp/discover.js";
+import type { NewNotice } from "../plugins/notice/Notices.js";
 
 export type BootstrapOutcome = "seeded" | "recovered" | "synced" | "kept" | "skipped";
 

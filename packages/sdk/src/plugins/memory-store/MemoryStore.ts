@@ -3,15 +3,11 @@ import type { CredentialRow } from "../credentials/records.js";
 import type { NoticeRow } from "../notice/records.js";
 import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from "../search/text.js";
 import type { SearchHit } from "../search/records.js";
-import type { EndpointRow, ImageModelRow, TextModelRow } from "../models/records.js";
 import type { SessionRow } from "../session/records.js";
 import type { SessionTools } from "../session/tools.js";
 import type {
   AssetsStore,
   CredentialsStore,
-  EndpointsStore,
-  ImageModelsStore,
-  ModelsStore,
   InboxEntry,
   SessionInboxStore,
   MessageRow,
@@ -61,10 +57,6 @@ export class MemoryStore implements Store {
   private readonly assetRows = new Map<string, AssetRow>();
   private readonly noticeRows = new Map<string, NoticeRow>();
   private readonly credentialRows = new Map<string, CredentialRow>();
-
-  private readonly endpointRows = new Map<string, EndpointRow>();
-  private readonly modelRows = new Map<string, TextModelRow>();
-  private readonly imageModelRows = new Map<string, ImageModelRow>();
 
   private readonly assetFiles = new Map<string, Map<string, string>>();
 
@@ -272,31 +264,6 @@ export class MemoryStore implements Store {
       return undefined;
     },
     list: () => [...this.credentialRows.values()].sort(byNewestThenId),
-  };
-
-  readonly endpoints: EndpointsStore = {
-    put: (row) => {
-      this.endpointRows.set(row.id, row);
-    },
-    get: (id) => this.endpointRows.get(id),
-    list: () => [...this.endpointRows.values()],
-    delete: (id) => this.endpointRows.delete(id),
-  };
-  readonly models: ModelsStore = {
-    put: (row) => {
-      this.modelRows.set(row.id, row);
-    },
-    get: (id) => this.modelRows.get(id),
-    list: () => [...this.modelRows.values()],
-    delete: (id) => this.modelRows.delete(id),
-  };
-  readonly imageModels: ImageModelsStore = {
-    put: (row) => {
-      this.imageModelRows.set(row.id, row);
-    },
-    get: (id) => this.imageModelRows.get(id),
-    list: () => [...this.imageModelRows.values()],
-    delete: (id) => this.imageModelRows.delete(id),
   };
 
   readonly search: SearchStore = {

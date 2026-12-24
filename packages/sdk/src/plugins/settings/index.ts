@@ -31,7 +31,7 @@ export class SettingsPlugin implements Plugin {
     );
 
     app.settings = settings;
-    registerCoreSettings(settings, app.seed.config);
+    registerCoreSettings(settings, app.seed.settings);
     await settings.load();
 
     app.routes.push(settingsRoutes);

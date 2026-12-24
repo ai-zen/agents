@@ -1,6 +1,6 @@
 # 会话插件（session）
 
-`session` 插件提供 `app.sessions`：会话记录的读写、运行中会话的装配与启停、消息投递与队列、实时流以及一次性调用（`runOneShot`），并挂出 `session.*` 路由表。它预装于 `App`；会话的创建、投递、状态与实时流的语义见[会话](../../host/guide/sessions.md)，本页说明插件提供的内容、数据与依赖。
+`session` 插件提供 `app.sessions`：会话记录的读写、运行中会话的装配与启停、消息投递与队列、实时流以及一次性调用（`runOnce`），并挂出 `session.*` 路由表。它预装于 `App`；会话的创建、投递、状态与实时流的语义见[会话](../../host/guide/sessions.md)，本页说明插件提供的内容、数据与依赖。
 
 ## 提供内容
 
@@ -9,12 +9,12 @@
 | 导出 | 包根导出 `SessionPlugin`、`Sessions`、`Session`、`sessionRoutes`、`sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionWireRowOf`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`sessionWatch`、`sessionWatchFrameSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`inboxEntrySchema`、`messageContentSchema`、`titleOutcomeSchema`、`lastPromptTokens`、`EXCERPT_CHARS`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`，以及类型 `SessionRow`、`SessionView`、`SessionWireRow`、`SessionNameSource`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`TitleOutcome`、`RowChange`；插件目录内另导出类型 `SessionsDeps`、`SessionDeps`、`SessionWatchFrame` |
 | 插件 id | `session` |
 | 服务字段 | `app.sessions`（`Sessions`） |
-| 路由 | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.history`、`session.open`、`session.update`、`session.watch`（`sessionRoutes`） |
+| 路由 | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.history`、`session.open`、`session.update`、`session.watch`、`session.runOnce`（`sessionRoutes`） |
 | 库表 | `sessions`、`session_tools`、`session_messages`（另建 FTS5 索引 `session_messages_fts`）、`session_inbox` |
 | 事件 | `session.created`、`session.changed`、`session.removed`、`session.agentCreated`、`session.agentRemoved`、`session.agentState`、`session.agentPaused`、`session.agentFailed`、`session.messageCreated`、`session.messageChanged`、`session.messageDelta`、`session.messageFinished`、`session.messageRemoved`、`session.inboxChanged`、`session.requestBlocked` |
 | 设置项 | 不登记字段；读取 `defaultAgent`、`defaultModel`、`namingModel`、`autoTitle`、`abortedStrategy` |
 
-`install` 创建 `Sessions` 实例、挂到 `app.sessions`，并把 `sessionRoutes` 加入 `app.routes`。一次性调用的路由 `agents.runOnce` 在 agents 插件那边，服务方法 `runOneShot` 仍在本插件。
+`install` 创建 `Sessions` 实例、挂到 `app.sessions`，并把 `sessionRoutes` 加入 `app.routes`。一次性调用的路由 `session.runOnce` 与服务方法 `app.sessions.runOnce` 都在本插件。
 
 ## 过程
 
@@ -42,6 +42,7 @@
 | `session.open` | `{ sessionId }` | `{ session, messages, inbox }` |
 | `session.update` | `{ sessionId }` | 订阅：帧为 `{ sessionId, update }` |
 | `session.watch` | 无参数 | 订阅：`snapshot` → `changed` → `removed` |
+| `session.runOnce` | `{ cwd, agentId, content, messageId? }` | `{ messages }`；把一个一次性 agent 跑完一轮并交回消息，不建会话行、不写库；`agentId` 没有定义时返回 `agent-missing` |
 
 `session.update` 与 `session.watch` 以 `hostStream` 声明每帧结构（`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`）；`update.sessionUpdate` 的取值见[会话](../../host/guide/sessions.md)。
 
@@ -52,9 +53,10 @@
 | 方法 | 用途 |
 |---|---|
 | `row(id)` / `list(workspaceId?)` / `get(id)` | 会话记录与运行中会话的查找；`get` 返回 `Promise<Session>`，会话未运行时为 `undefined` |
+| `runOnce(request)` | 一次性调用：按 `agentId` 读定义（`agents.refresh`）、按该定义解析模型、发现来源并装配工具，用 `lifetime: "one-shot"` 的 Agent 跑完一轮后返回消息；不建会话、不写库（入参类型 `RunOnceRequest`） |
 | `liveIfAssembled(id, live)` | 等待运行中会话装配完成；装配失败时记录告警并返回 `undefined` |
 | `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | 交接手牌：交接进行中再次调用 `beginHandoff` 返回 `handoff-in-progress`；`suppressPersist` 标记期间会话不把消息写入数据库；会话视图的 `handingOff` 取自 `isHandingOff` |
-| `refreshModels(workspaceId?)` / `reassemble(workspaceId?)` | 按当前目录重新解析模型、重新装配运行中会话的工具清单，由配置写入与 `workspace.reload` 调用 |
+| `refreshModels(workspaceId?)` / `reassemble(workspaceId?)` | 按当前目录重新解析模型、重新装配运行中会话的工具清单，由模型目录写入与 `workspace.reload` 调用 |
 | `diagnostics(id)` | 读取该会话装配时被剔除的能力报告（见[能力](../../host/guide/capabilities.md)） |
 | `closeAll()` | 关闭全部运行中会话，由 `app.stop()` 调用 |
 | `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | 平级会话的创建、投递、状态与唤醒，供 `peer-sessions` 插件使用 |

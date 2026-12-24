@@ -51,7 +51,7 @@ const ELICIT_FAMILY = "test-elicit";
 const ELICIT_CONFIG = {
   version: 2,
   endpoints: [{ id: "elicit", baseUrl: "http://127.0.0.1:1/v1", apiKey: "" }],
-  models: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
+  textModels: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
 };
 
 const opened: {
@@ -117,7 +117,7 @@ async function testbed(model?: Model): Promise<{
   const store = new MemoryStore();
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
-  seedCatalog(store, ELICIT_CONFIG);
+  await seedCatalog(paths, ELICIT_CONFIG);
   for (const plugin of [
     new BuiltinToolsPlugin(),
     new UserToolsPlugin(),
@@ -231,7 +231,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
     expect(await calling).toBe("action=decline");
   }, 30_000);
 
-  it("一次性那条路（`agents.runOnce`）：没有会话就没有表，服务器收到的是 cancel", async () => {
+  it("一次性那条路（`session.runOnce`）：没有会话就没有表，服务器收到的是 cancel", async () => {
     const { app, cwd } = await connected("once", new DeployOnceModel());
 
     const forms: unknown[] = [];
@@ -239,7 +239,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
       forms.push(event);
     });
 
-    const run = await app.sessions.runOneShot({ cwd, agentId: "default", content: "deploy it" });
+    const run = await app.sessions.runOnce({ cwd, agentId: "default", content: "deploy it" });
 
     const tool = run.messages.find((message) => message.role === "tool");
     if (tool === undefined) throw new Error("这次运行没有工具结果：模型那句话没叫上 call_mcp_tool");

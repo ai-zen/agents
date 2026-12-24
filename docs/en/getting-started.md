@@ -50,7 +50,7 @@ console.log((await client.host.initialize.query()).versions.host);
 
 ## Add a model key
 
-The model catalog consists of database entities, not of text in a settings file. The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already carry an address and their models, so only the key is missing. You can set `apiKey` with `/key` in the terminal client, or from any connected client with `models.endpoints.update` and the argument `{ id, change: { apiKey } }`.
+The model catalog lives in `<data root>/v2/models.json` (JSONC, comments allowed), not in the settings files. The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already carry an address and their models, so only the key is missing. You can set `apiKey` with `/key` in the terminal client, or from any connected client with `models.endpoints.update` and the argument `{ id, change: { apiKey } }`.
 
 When a key is set and `defaultModel` is still unset, the host makes the model marked `primary` on that endpoint the `defaultModel`. To choose a different model, write `defaultModel` with `settings.set`; the value must be an id from the catalog.
 

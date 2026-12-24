@@ -67,7 +67,7 @@ const CONFIG = {
       description: "",
     },
   ],
-  models: [
+  textModels: [
     {
       id: "ep-model",
       name: "EP model",
@@ -149,7 +149,7 @@ async function bench(): Promise<Bench> {
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   opened.push({ root, app });
-  seedCatalog(store, CONFIG);
+  await seedCatalog(paths, CONFIG);
   await app.start();
   const workspaceId = app.workspaces.ensure(cwd).id;
   return {
@@ -247,13 +247,13 @@ describe("助手定义的 modelParams.reasoningLevel", () => {
     expect(plain.live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "low" });
   });
 
-  it("runOneShot 也按助手定义的默认思考档位发送", async () => {
+  it("runOnce 也按助手定义的默认思考档位发送", async () => {
     const { app, cwd } = await bench();
 
-    await app.sessions.runOneShot({ cwd, agentId: "default", content: "说一句" });
+    await app.sessions.runOnce({ cwd, agentId: "default", content: "说一句" });
     expect(seen.at(-1)).toEqual({ temperature: 0.2, reasoningLevel: "high" });
 
-    await app.sessions.runOneShot({ cwd, agentId: "plain", content: "说一句" });
+    await app.sessions.runOnce({ cwd, agentId: "plain", content: "说一句" });
     expect(seen.at(-1)).toEqual({ temperature: 0.2, reasoningLevel: "low" });
   });
 });

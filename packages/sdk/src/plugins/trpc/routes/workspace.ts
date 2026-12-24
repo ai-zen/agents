@@ -14,7 +14,7 @@ const workspaceReloadOutput = z.object({
 
   live: z.boolean(),
 
-  reread: z.object({ config: z.boolean(), agents: z.boolean() }),
+  reread: z.object({ models: z.boolean(), agents: z.boolean() }),
 
   errors: z.array(z.object({ stage: z.enum(REREAD_STAGES), reason: z.string() })),
 

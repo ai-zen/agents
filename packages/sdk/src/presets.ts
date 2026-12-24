@@ -1,6 +1,5 @@
 import type { Plugin } from "./app/Plugin.js";
 import { AssetPlugin } from "./plugins/asset/index.js";
-import { ConfigPlugin } from "./plugins/config/index.js";
 import { CredentialsPlugin } from "./plugins/credentials/index.js";
 import { AgentsPlugin } from "./plugins/agents/index.js";
 import { FileBlobsPlugin } from "./plugins/file-blobs/index.js";
@@ -18,7 +17,6 @@ export function builtinPlugins(): Plugin[] {
     new SqliteStorePlugin(),
     new FileBlobsPlugin(),
     new SettingsPlugin(),
-    new ConfigPlugin(),
     new AgentsPlugin(),
     new SearchPlugin(),
     new CredentialsPlugin(),

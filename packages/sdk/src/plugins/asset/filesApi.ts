@@ -1,4 +1,4 @@
-import type { ConfigEndpoint } from "../config/Config.js";
+import type { EndpointRow } from "../models/records.js";
 import type { Fetch } from "../../app/ports.js";
 import { wireHeadersOf } from "../models/wireHeaders.js";
 import { describe } from "../../app/document.js";
@@ -11,7 +11,7 @@ export type FileUpload =
   | { readonly ok: false; readonly status: number | undefined; readonly message: string };
 
 export async function uploadFile(
-  endpoint: ConfigEndpoint,
+  endpoint: EndpointRow,
   file: { readonly bytes: Uint8Array; readonly mime: string; readonly name: string },
 
   options: { readonly fetch: Fetch; readonly providerSessionId?: string },

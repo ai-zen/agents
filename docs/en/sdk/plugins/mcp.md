@@ -60,7 +60,7 @@ app.use(new McpPlugin());
 ```
 
 - Optional plugin, assembled by `agents-host`; `new McpPlugin()` takes no arguments and reads the layers as soon as it is installed.
-- The plugin declares neither `requires` nor `needs`; it uses the preinstalled `workspaces`, `sessions`, `forms`, `config`, `settings` and `assets`. Excluding those plugins through `AppDeps.without` disables the matching features (workspace lists, forms, task notices, storing media as assets).
+- The plugin declares neither `requires` nor `needs`; it uses the preinstalled `workspaces`, `sessions`, `forms`, `models`, `settings` and `assets`. Excluding those plugins through `AppDeps.without` disables the matching features (workspace lists, forms, task notices, storing media as assets).
 
 ## Relations to other modules
 

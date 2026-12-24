@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { AgentNS, Model } from "@ai-zen/agents-core";
@@ -15,6 +15,7 @@ import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import type { Session } from "./Session.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
+import { writeModelsDocument } from "../models/file.js";
 
 class KeyModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
   readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
@@ -70,7 +71,7 @@ const CONFIG = {
       description: "",
     },
   ],
-  models: [
+  textModels: [
     {
       id: "ep-model",
       name: "EP model",
@@ -152,7 +153,7 @@ async function bench(): Promise<Bench> {
   app.use(new MemoryStorePlugin(store));
   app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
   opened.push({ root, app });
-  seedCatalog(store, CONFIG);
+  await seedCatalog(paths, CONFIG);
   await app.start();
   const workspaceId = app.workspaces.ensure(cwd).id;
   return {
@@ -177,28 +178,42 @@ function modelOf(live: Session): KeyModel {
   return live.agent.model as KeyModel;
 }
 
-function writeEndpointRow(app: App, id: string, change: Record<string, unknown>): void {
-  const row = app.store.endpoints.get(id);
-  if (row === undefined) throw new Error(`库里没有端点「${id}」`);
-  app.store.endpoints.put({ ...row, ...change });
+async function writeEndpointRow(
+  app: App,
+  id: string,
+  change: Record<string, unknown>,
+): Promise<void> {
+  const doc = JSON.parse(await readFile(app.paths.modelsFile, "utf-8")) as {
+    endpoints?: Record<string, unknown>[];
+    textModels?: Record<string, unknown>[];
+    imageModels?: Record<string, unknown>[];
+  };
+  const rows = doc.endpoints ?? [];
+  const row = rows.find((one) => one.id === id);
+  if (row === undefined) throw new Error(`models.json 里没有端点「${id}」`);
+  await writeModelsDocument(app.paths.modelsFile, {
+    endpoints: rows.map((one) => (one.id === id ? { ...one, ...change } : one)),
+    textModels: doc.textModels ?? [],
+    imageModels: doc.imageModels ?? [],
+  });
 }
 
 describe("改模型配置之后：内存跟上、活着的会话跟着换新模型", () => {
-  it("① models.endpoints.update 写完库：app.config 立刻看得见新 key，不必等重启或 /reload", async () => {
+  it("① models.endpoints.update 写完 models.json：app.models 立刻看得见新 key，不必等重启或 /reload", async () => {
     const { app } = await bench();
-    expect(app.config.endpoint("ep")?.apiKey).toBe("key-1");
+    expect(app.models.endpoint("ep")?.apiKey).toBe("key-1");
 
     await app.models.updateEndpoint("ep", { apiKey: "key-1-new" });
-    expect(app.config.endpoint("ep")?.apiKey).toBe("key-1-new");
+    expect(app.models.endpoint("ep")?.apiKey).toBe("key-1-new");
 
     const resolved = resolveModel(app, { sessionModelId: "ep-model" });
     expect((resolved.model as KeyModel).options.apiKey).toBe("key-1-new");
 
-    writeEndpointRow(app, "ep", { apiKey: "key-written-by-hand" });
+    await writeEndpointRow(app, "ep", { apiKey: "key-written-by-hand" });
     await expect(
       app.models.updateEndpoint("no-such-endpoint", { apiKey: "whatever" }),
     ).rejects.toMatchObject({ code: "endpoint-missing" });
-    expect(app.config.endpoint("ep")?.apiKey).toBe("key-1-new");
+    expect(app.models.endpoint("ep")?.apiKey).toBe("key-1-new");
   }, 30_000);
 
   it("② 活着的会话：换上新解析的那一台（同一个 id），agent.params 一起换，不重建会话", async () => {
@@ -237,14 +252,14 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     expect(workspaceId).not.toBe(otherWorkspace);
   }, 30_000);
 
-  it("③ 只重读配置（config.reload）不动活着的会话：换得调 refreshModels", async () => {
+  it("③ 只重读模型目录（models.reload）不动活着的会话：换得调 refreshModels", async () => {
     const { app, open } = await bench();
     const { live } = await open();
     const before = modelOf(live);
 
-    writeEndpointRow(app, "ep", { apiKey: "key-from-db" });
-    await app.config.reload();
-    expect(app.config.endpoint("ep")?.apiKey).toBe("key-from-db");
+    await writeEndpointRow(app, "ep", { apiKey: "key-from-db" });
+    await app.models.reload();
+    expect(app.models.endpoint("ep")?.apiKey).toBe("key-from-db");
     expect(modelOf(live)).toBe(before);
     expect(modelOf(live).options.apiKey).toBe("key-1");
 
@@ -274,13 +289,23 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     const brokenBefore = modelOf(broken.live);
     const followBefore = modelOf(followDefault.live);
 
-    app.store.models.delete("ep2-model");
-    writeEndpointRow(app, "ep", { apiKey: "key-1-new" });
+    const doc = JSON.parse(await readFile(app.paths.modelsFile, "utf-8")) as {
+      endpoints?: Record<string, unknown>[];
+      textModels?: Record<string, unknown>[];
+      imageModels?: Record<string, unknown>[];
+    };
+    await writeModelsDocument(app.paths.modelsFile, {
+      endpoints: (doc.endpoints ?? []).map((one) =>
+        one.id === "ep" ? { ...one, apiKey: "key-1-new" } : one,
+      ),
+      textModels: (doc.textModels ?? []).filter((one) => one.id !== "ep2-model"),
+      imageModels: doc.imageModels ?? [],
+    });
 
     const row = app.store.sessions.get(followDefault.id);
     if (row === undefined) throw new Error("会话行不见了");
     app.store.sessions.put({ ...row, modelId: null });
-    await app.config.reload();
+    await app.models.reload();
 
     expect(await app.sessions.refreshModels()).toBe(1);
 
@@ -300,11 +325,11 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     const before = modelOf(live);
     expect(before.options.apiKey).toBe("key-1");
 
-    writeEndpointRow(app, "ep", { apiKey: "key-after-reload" });
+    await writeEndpointRow(app, "ep", { apiKey: "key-after-reload" });
 
     await app.workspaces.reload(workspaceId);
 
-    expect(app.config.endpoint("ep")?.apiKey).toBe("key-after-reload");
+    expect(app.models.endpoint("ep")?.apiKey).toBe("key-after-reload");
     expect(modelOf(live)).not.toBe(before);
     expect(modelOf(live).options.apiKey).toBe("key-after-reload");
   }, 30_000);
