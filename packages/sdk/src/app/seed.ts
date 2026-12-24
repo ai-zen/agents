@@ -84,6 +84,6 @@ export interface FactoryMcpConfigDocument {
 export interface FactoryDocuments {
   readonly models: FactoryModelsDocument;
   readonly settings: FactorySettingsDocument;
-  readonly agent: FactoryAgentDefinitionDocument;
+  readonly agents: FactoryAgentDefinitionDocument;
   readonly mcp: FactoryMcpConfigDocument;
 }

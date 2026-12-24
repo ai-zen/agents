@@ -62,7 +62,7 @@ session.push { sessionId, content, priority?, source?, idempotencyKey? }  →  {
 | 撤回 | `session.rewind { messageId }` | 撤回该消息之后的部分，返回被撤回的内容与条数；会话不在运行时返回 `session-missing`，当前仍在执行或队列非空时返回 `session-busy`，撤回点不是用户消息时返回 `input-invalid` |
 | 重命名 | `session.rename { sessionId, name }` | 名称去除首尾空白后为空时返回 `input-invalid` |
 | 置顶 | `session.pin { sessionId, pinned? }` | 不传 `pinned` 表示取反 |
-| 重新命名 | `session.retitle { sessionId }` | 由模型根据对话重新起名，返回 `{ name, nameSource }` |
+| 重新命名 | `session.retitle { sessionId }` | 由模型根据对话重新起名，返回 `{ session }`（新名字与 `nameSource: "auto"` 在行上；未起成时另带 `why`，取 `model-gave-nothing` 或 `row-changed`） |
 
 自动命名在一个回合成功结束后执行，且只对名称仍为初始 ISO 时间字符串、`nameSource` 为 `default` 且只有一条用户消息的会话生效；它受设置项 `autoTitle` 控制，使用 `namingModel`（未设置时用会话自身的模型）发送一次非流式请求，要求返回不超过 60 个字符、6 个词的名称。`session.cost` 返回该会话名下的消息与素材数量。
 
@@ -98,7 +98,7 @@ session.setModel { sessionId, modelId?, thinkingLevel? }  →  { session }
 手动发起交接：
 
 ```
-handoff.start { sessionId, mode?, kind? }  →  { sessionId }
+handoff.start { sessionId, mode?, kind? }  →  { session }
 ```
 
 `mode` 取 `self`（默认）或 `summary`，`kind` 取 `swap`（默认）或 `document`。终端客户端的两个命令对应不同的 `kind`：
@@ -108,7 +108,7 @@ handoff.start { sessionId, mode?, kind? }  →  { sessionId }
 | `/handoff` | `kind: "document"` | 仅生成交接文档，上下文与历史不变 |
 | `/migrate` | `kind: "swap"` | 生成文档后换手：除预设消息外的历史移入新的存档会话，当前会话继续 |
 
-`mode` 决定文档由谁撰写：`self` 由该会话自身的 Agent 在停止当前工作后撰写，可用工具核实磁盘状态；该轮只放行写入交接文档的 `write`，其余写操作（`edit`、`batch_edit`）会被拦截并说明原因。`summary` 另行发起一次调用，把序列化后的历史交给模型，不使用当前会话的工具。不带参数执行 `/handoff` 或 `/migrate` 时，客户端会先询问用哪种模式。发起交接要求会话当前未运行且队列为空，否则返回 `handoff-busy`（`self` 还要求输出闸开启，否则返回 `handoff-output-paused`）；`handoff.status` 查看状态（返回 `{ sessionId, handingOff }`），`handoff.cancel` 退出交接状态。
+`mode` 决定文档由谁撰写：`self` 由该会话自身的 Agent 在停止当前工作后撰写，可用工具核实磁盘状态；该轮只放行写入交接文档的 `write`，其余写操作（`edit`、`batch_edit`）会被拦截并说明原因。`summary` 另行发起一次调用，把序列化后的历史交给模型，不使用当前会话的工具。不带参数执行 `/handoff` 或 `/migrate` 时，客户端会先询问用哪种模式。发起交接要求会话当前未运行且队列为空，否则返回 `handoff-busy`（`self` 还要求输出闸开启，否则返回 `handoff-output-paused`）；`handoff.status` 查看状态（返回 `{ session }`，`handingOff` 在会话视图上），`handoff.cancel` 退出交接状态并返回 `{ session }`。
 
 换手完成后：当前会话保留预设消息、一条指向文档路径的隐藏断点消息、重新读取的记忆（仅根会话）、以及一条高优先级提示（来源标签 `handoff-resume`），要求先阅读文档再继续工作；被移出的历史保存在新的存档会话中（同工作区、同模型、同 `lineage`，`nameSource` 为 `handoff`，不再接收新消息）。换手时冻结的工具清单也刷新为当前装配的一份（原先的「工具变更」消息已随旧历史归档）。交接文档写入 `<工作目录>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`，小于 400 字节视为未生成。
 

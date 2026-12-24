@@ -31,7 +31,7 @@ new App(deps: AppDeps)
 | `AppDeps` 字段 | 类型 | 默认值 |
 |---|---|---|
 | `paths` | `Paths` | 必填，通常由 `pathsFor(dataRoot)` 生成 |
-| `seed` | `FactoryDocuments` | `factoryDocuments()`（出厂端点、模型、默认助手与 MCP 清单） |
+| `seed` | `FactoryDocuments` | `factoryDocuments()`（出厂端点、模型、默认助手定义与 MCP 清单；`seed.models` / `seed.settings` / `seed.agents` / `seed.mcp`） |
 | `clock` | `Clock`（`now(): number`） | `systemClock` |
 | `ids` | `Ids`（`next(): string`） | `coreIds`（`generateMessageId`） |
 | `log` | `Log`（`info` / `warn` / `error`） | `stderrLog` |
@@ -61,7 +61,7 @@ new App(deps: AppDeps)
 `app.serviceNames` 返回存在的服务名（按 `SERVICE_NAMES` 顺序过滤），`app.hasService(name)` 判断服务字段是否有值。基础结构字段：`paths`、`clock`、`ids`、`log`、`fetch`、`versions`、`launcher`、`seed`、`translator`、`events`、`pipelines`、`routes`、`sources`、`rows`，方法 `app.pipeline(stage, middleware)`、`app.on(event, handler)`、`app.has(domain)`。
 ## 服务表
 
-服务名到服务类型的映射即 `ServiceMap`（导出 `ServiceMap`、`ServiceName`、`SERVICE_NAMES`）；`App` 的类型为外壳与该映射的组合，未安装时字段为 `undefined`，读取不抛错。服务字段如下（`app.images` 不在其中）：
+服务名到服务类型的映射即 `ServiceMap`（导出 `ServiceMap`、`ServiceName`、`SERVICE_NAMES`）；`App` 的类型为外壳与该映射的组合，未安装时字段为 `undefined`，读取不抛错。服务字段如下：
 
 | 服务字段 | 类型 | 提供插件 |
 |---|---|---|
@@ -86,8 +86,6 @@ new App(deps: AppDeps)
 | `asyncTasks` | `AsyncTasks` | `async-tasks` |
 | `userPlugins` | `UserPlugins` | `user-plugins` |
 
-`app.images` 不在服务表内：它返回 `Images | undefined`，由 `asset` 插件挂载，仅当配置中存在图片模型时可用（`app.has("images")` 即「存在 `app.images` 且 `models.imageModels()` 非空」）。
-
 ## 路由总览
 
 路由名统一为 `域.动作` 形式（`models.endpoints.list` 为三段），线路上为同一点串，客户端侧通过嵌套代理调用（`client.models.endpoints.list`）。路由表由各插件在 `install` 中推入 `app.routes`，`hostRoutesOf(app)` 返回 `trpcRoutes`（`hostRoutes`）加 `app.routes`；客户端类型 `HostRouter` 来自包内静态合并的 `builtinRoutes`。`routeNames(routes)` 列出表中全部名称，`host.initialize` 的 `procedures` 即 `routeNames(hostRoutesOf(app))`。
@@ -109,8 +107,9 @@ new App(deps: AppDeps)
 | `acp` | `acp.attach`（订阅）、`acp.frame` |
 | `upgrades` | `upgrades.upgrade` |
 | `handoff` | `handoff.start`、`handoff.cancel`、`handoff.status` |
+| `credentials` | `credentials.create`、`credentials.list`、`credentials.revoke` |
 
-返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`agents.list` 的 `agents`、`models.textModels.list` 的 `textModels`）；单条或单个变更返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`agents.get` 的 `agent`）；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`session.cost` 的 `{ messages, assets }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
+返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`agents.list` 的 `agents`、`models.textModels.list` 的 `textModels`）；单条读取与单个写入返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`agents.get` 的 `agent`、`models.endpoints.create/update` 的 `endpoint`、`models.textModels.create/update/reset` 的 `textModel`、`models.imageModels.create/update/reset` 的 `imageModel`、`mcp.servers.update` 的 `server`、`userPlugins.setEnabled` 的 `plugin`、`credentials.create` 的 `{ credential, token }` 与 `credentials.revoke` 的 `credential`）；会话的单条读与单条写统一为 `sessionViewSchema` 的 `{ session }`（`session.retitle` 未起成时另带 `why`）；删除返回 `{ changed }`；清空类返回 `{ cleared }`；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`session.cost` 的 `{ messages, assets }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
 
 `hostProcedure` 是已带令牌校验与统一错误格式的过程基座，`hostStream(frameSchema)` 在其上记 `meta.frames` 声明订阅每帧结构。自定义路由表以对象形式写点串名，推入 `app.routes` 即可被下一次连接使用：
 
@@ -137,7 +136,7 @@ app.routes.push({
 | 分类 | 错误码 |
 |---|---|
 | `invalid-params` | 全部 `agent-*`（`agent-exists`、`agent-id-immutable`、`agent-id-invalid`、`agent-id-mismatch`、`agent-model-missing`、`agent-model-params-invalid`、`agent-permission-ambiguous`、`agent-permission-names`、`agent-system-message-missing`、`agent-thresholds-inverted`、`agent-thresholds-missing`）、`asset-count-exceeded`、`asset-too-large`、`acp-connection-taken`、`config-unreadable`、`cwd-not-directory`、`default-agent-missing`、`default-image-model-missing`、`default-model-missing`、`endpoint-exists`、`endpoint-factory-managed`、`endpoint-id-immutable`、`endpoint-id-missing`、`endpoint-in-use`、`form-answer-invalid`、`idempotency-key-mismatch`、`image-model-endpoint-missing`、`image-model-exists`、`image-model-factory-managed`、`image-model-id-immutable`、`image-model-id-missing`、`input-invalid`、`mcp-config-unreadable`、`model-endpoint-missing`、`model-exists`、`model-family-unsupported`、`model-id-immutable`、`model-id-missing`、`model-on-catalog-endpoint`、`model-reasoning-level-unknown`、`model-reset-endpoint-mismatch`、`plugin-in-use`、`plugin-not-toggleable`、`thinking-level-invalid`、`thinking-level-unavailable`、`version-invalid` |
-| `not-found` | `acp-connection-missing`、`agent-missing`、`agent-not-in-catalog`、`asset-bytes-missing`、`asset-missing`、`endpoint-missing`、`form-missing`、`image-model-missing`、`image-model-not-in-catalog`、`mcp-server-missing`、`message-missing`、`model-missing`、`model-not-in-catalog`、`plugin-missing`、`procedure-missing`、`session-missing`、`version-not-available`、`workspace-cwd-missing`、`workspace-missing` |
+| `not-found` | `acp-connection-missing`、`agent-missing`、`agent-not-in-catalog`、`asset-bytes-missing`、`asset-missing`、`credential-missing`、`endpoint-missing`、`form-missing`、`image-model-missing`、`image-model-not-in-catalog`、`mcp-server-missing`、`message-missing`、`model-missing`、`model-not-in-catalog`、`plugin-missing`、`procedure-missing`、`session-missing`、`version-not-available`、`workspace-cwd-missing`、`workspace-missing` |
 | `unauthorized` | `unauthorized` |
 | `unsupported` | `handoff-no-write-tool`、`lifecycle-missing`、`mcp-layer-not-writable` |
 | `busy` | `session-busy`、`handoff-busy`、`handoff-in-progress`、`handoff-output-paused`、`input-paused` |
@@ -149,14 +148,14 @@ app.routes.push({
 
 | 组 | 导出 |
 |---|---|
-| App 与装配 | `App`、`builtinPlugins`、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch`、`factoryDocuments`、`Events`、`Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Translations`、`createTranslator`、`translatorFor`；类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`、`Plugin`、`Clock`、`Fetch`、`Ids`、`Log`、`AppEvent`、`AppEventName`、`EventHandler`、`RowCells`、`Middleware`、`StageName`、`FactoryDocuments`（`models` / `settings` / `agent` / `mcp`）、`Language`、`Translator`、`TranslationTable` |
+| App 与装配 | `App`、`builtinPlugins`、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch`、`factoryDocuments`、`Events`、`Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Translations`、`createTranslator`、`translatorFor`；类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`、`Plugin`、`Clock`、`Fetch`、`Ids`、`Log`、`AppEvent`、`AppEventName`、`EventHandler`、`RowCells`、`Middleware`、`StageName`、`FactoryDocuments`（`models` / `settings` / `agents` / `mcp`）、`Language`、`Translator`、`TranslationTable` |
 | 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`AgentsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`、`UserPluginsPlugin` |
 | 存储与字节 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs`；类型 `Store`、`Blobs`、`AssetsStore`、`CredentialsStore`、`SessionInboxStore`、`SessionMessagesStore`、`NoticesStore`、`SearchStore`、`SessionsStore`、`WorkspacesStore`、`InboxEntry`、`MessageRow` |
 | 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Agents`、`Models`、`Settings`、`Assets`、`Notices`、`Forms`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`、`Upgrades`、`TrpcServe`、`AcpServe`；类型 `AcpConnection`、`AcpServeDeps`、`AcpStdio` |
 | 会话与工作区辅助 | `lastPromptTokens`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`EXCERPT_CHARS`、`sessionWatch`、`sessionWireRowOf`、`createPeerSessionTools`、`skillSource`、`userToolSource`、`builtinSource`、`mcpSource`、`peerSessionSource`、常量 `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`；类型 `SessionView`、`SessionRow`、`SessionWireRow`、`SessionNameSource`、`TitleOutcome`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`SessionWatchFrame`、`WorkspaceRow`、`RowChange`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`Candidate`、`Candidates`、`Source`、`WorkspaceReloadReport`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`McpServer`、`McpEntry`、`McpLayer`、`McpServerManifest`、`McpConnectable`、`McpRejectReason`、`McpTransport`、`McpWriteResult`、`NewNotice`、`NoticeRow`、`NoticeLevel`、`SearchHit`、`MessageSearchScope`、`AssetRow`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`、`AskedForm`、`CredentialRow`、`SettingEntry`、`SettingRowWithLayer`、`SettingType`、`SettingsFile`、`SettingsReads`、`EndpointCapabilities`、`EndpointRow`、`ImageModelRow`、`TextModelRow`、`TextModelWithEndpoint`、`AgentDefinition`、`AgentDefinitionRow`、`PeerSessionActivity`、`PeerSessionCreated`、`PeerSessionPosted`、`PeerSessionRejectReason`、`PeerSessionSendRejectReason`、`PeerSessionStatus`、`PeerSessionWoken` |
 | 模型适配 | `ChatCompletionsModel`、`resolveModel`、`modelById`、`familyNames`、`listEndpoints`、`listImageModels`、`listModels`、`merged`、`modelsFileAt`、`parseModelsDocument`、`writeModelsDocument`；类型 `ModelsDocumentRows`、`ModelsFile`、`ModelsParse`；类型 `ModelRequest`、`ResolvedModel` |
 | 校验 schema | `sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`noticeRowSchema`、`settingRowSchema`、`endpointRowSchema`、`imageModelRowSchema`、`textModelRowSchema`、`formRequestSchema`、`formAnswerSchema`、`searchHitSchema`、`titleOutcomeSchema`、`inboxEntrySchema`、`messageContentSchema`、`sessionToolsSchema`、`dimensionSchema`、`borrowedSchema` |
-| 路由与连接（服务端） | `hostProcedure`、`hostStream`、`createHostApiRouter`、`hostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、`trpcRoutes`、`LOOPBACK_ADDRESS`、各路由表 `hostRoutes`、`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`agentsRoutes`、`userPluginsRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`；类型 `HostApiRouter`、`HostRouter`、`HostRoutes`、`ConnectionContext`、`TrpcServeDeps`、`RelayDial` |
+| 路由与连接（服务端） | `hostProcedure`、`hostStream`、`createHostApiRouter`、`hostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、`trpcRoutes`、`LOOPBACK_ADDRESS`、各路由表 `hostRoutes`、`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`agentsRoutes`、`credentialsRoutes`、`userPluginsRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`；类型 `HostApiRouter`、`HostRouter`、`HostRoutes`、`ConnectionContext`、`TrpcServeDeps`、`RelayDial` |
 | 宿主文件与令牌 | `readHostFile`、`writeHostFile`、`clearHostFile`、`isProcessAlive`、`localToken`、`ensureLocalToken`；类型 `HostFileInfo` |
 | 升级 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`（`HOST_PACKAGE`、`UPGRADE_EXIT_CODE` 由 `plugins/upgrades/index.ts` 导出，根入口未转出） |
 | 错误 | `HostError`、`internalError`、`HOST_ERROR_CODES`；类型 `HostErrorCode`、`HostErrorCategory` |
@@ -177,8 +176,8 @@ app.routes.push({
 | [`settings`](./plugins/settings.md) | `SettingsPlugin` | `app.settings`，`settings.*` 路由 |
 | [`agents`](./plugins/agents.md) | `AgentsPlugin` | `app.agents`，`agents.*` 路由 |
 | [`search`](./plugins/search.md) | `SearchPlugin` | `app.search`，`search.*` 路由 |
-| [`credentials`](./plugins/credentials.md) | `CredentialsPlugin` | `app.credentials` |
-| [`asset`](./plugins/asset.md) | `AssetPlugin` | `app.assets`、`app.images`，`asset.*` 路由 |
+| [`credentials`](./plugins/credentials.md) | `CredentialsPlugin` | `app.credentials`，`credentials.*` 路由 |
+| [`asset`](./plugins/asset.md) | `AssetPlugin` | `app.assets`，`asset.*` 路由 |
 | [`form`](./plugins/form.md) | `FormPlugin` | `app.forms`，`form.*` 路由 |
 | [`models`](./plugins/models.md) | `ModelsPlugin` | `app.models`（`models.json`），`models.*` 路由 |
 | [`notice`](./plugins/notice.md) | `NoticePlugin` | `app.notices`，`notice.*` 路由 |

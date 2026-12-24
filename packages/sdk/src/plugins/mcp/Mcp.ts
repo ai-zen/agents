@@ -55,20 +55,23 @@ export class Mcp {
     workspaceId: string,
     scope: McpLayer,
     server: McpServer,
-  ): Promise<ListedMcpServer[]> {
+  ): Promise<McpServer> {
     const cwd = cwdOf(this.app, workspaceId);
     accept(await this.config.save(cwd, scope, server));
-    return listed(await this.config.entries(cwd));
+    const entries = await this.config.layerEntries(cwd, scope);
+    const saved = entries.find((entry) => entry.server.id === server.id);
+    if (saved === undefined) throw new Error(`the MCP write left no server "${server.id}"`);
+    return saved.server;
   }
 
   async removeServer(
     workspaceId: string,
     scope: McpLayer,
-    name: string,
-  ): Promise<ListedMcpServer[]> {
+    serverId: string,
+  ): Promise<{ changed: boolean }> {
     const cwd = cwdOf(this.app, workspaceId);
-    accept(await this.config.remove(cwd, scope, name));
-    return listed(await this.config.entries(cwd));
+    accept(await this.config.remove(cwd, scope, serverId));
+    return { changed: true };
   }
 }
 

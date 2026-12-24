@@ -243,7 +243,7 @@ export class Agents {
   }
 
   private toReset(id: string): PendingDefinition {
-    const factory = id === this.app.seed.agent.id ? this.app.seed.agent : undefined;
+    const factory = id === this.app.seed.agents.id ? this.app.seed.agents : undefined;
     if (factory === undefined) throw agentNotInCatalog(id, this.app.translator.t);
 
     const current = this.document(id);

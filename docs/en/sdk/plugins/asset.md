@@ -1,22 +1,22 @@
 # Asset plugin (asset)
 
-The `asset` plugin provides `app.assets` (the asset service) and `app.images` (the image model view), and mounts the `asset.get`, `asset.upload` and `asset.list` procedures. It is preinstalled on `App`: image input and the assets behind `view_image` and `generate_image` are its responsibility.
+The `asset` plugin provides `app.assets` (the asset service), and mounts the `asset.get`, `asset.upload` and `asset.list` procedures. It is preinstalled on `App`: image input and the assets behind `view_image` and `generate_image` are its responsibility.
 
 ## What it provides
 
 | Item | Content |
 |---|---|
-| Exports | `AssetPlugin`, `Assets`, `assetIdsOf`, `assetRoutes`, `assetRowSchema` and the type `AssetRow` from the package root; the plugin directory also exports `Images` and the types `AssetDeps`, `ImageDeps`, and `imageSectionOf` is defined in its `records.ts` |
+| Exports | `AssetPlugin`, `Assets`, `assetIdsOf`, `assetRoutes`, `assetRowSchema` and the type `AssetRow` from the package root; the plugin directory also exports the type `AssetDeps`, and `imageSectionOf` is defined in its `records.ts` |
 | Plugin id | `asset` |
-| Service field | `app.assets` (`Assets`); `app.images` (`Images`) |
+| Service field | `app.assets` (`Assets`) |
 | Routes | `asset.get`, `asset.upload`, `asset.list` (`assetRoutes`) |
 | Tables | `assets` (`id`, `payload`, generated columns `sha256` and `createdAt`, unique index on `sha256`), `asset_files` (composite primary key `assetId`, `endpointId`, `fileId`) |
 | Bytes | Stored through `app.blobs`; with `file-blobs` they live in `<data root>/v2/assets/<sha256>` |
-| Settings | Registers no field; `Images.pick` reads `defaultImageModel` |
+| Settings | Registers no field; `Models.pickImageModel` reads `defaultImageModel` |
 
-`install` creates `Assets` and `Images`, puts them on `app.assets` and `app.images`, and adds `assetRoutes` to `app.routes`.
+`install` creates `Assets`, puts it on `app.assets`, and adds `assetRoutes` to `app.routes`.
 
-`app.images` is not part of `ServiceMap`, so `app.hasService("images")` says nothing about it: during capability assembly the `images` domain counts as present when `app.images` exists and the configuration holds an image model, see [Capabilities](../../host/guide/capabilities.md).
+The image-model view now lives on `app.models` (`imageModels()` / `pickImageModel()`): besides the `assets` domain, `generate_image` also requires at least one image model in the catalog, and is otherwise dropped during capability assembly with `image-models-missing`, see [Capabilities](../../host/guide/capabilities.md).
 
 ## Asset rows and bytes
 
@@ -62,7 +62,7 @@ The upload happens after the row is written:
 
 ## Uninstalling
 
-The plugin has no `uninstall`: `app.unuse("asset")` and `app.stop()` remove the `asset.*` routes and the `app.assets` / `app.images` fields, while stored rows and byte files stay as they are. Without the plugin the `assets` domain is absent, tools that require it (`view_image`, `generate_image`) are rejected during assembly with `missing-domain`, and the image rewrite is no longer attached to sessions.
+The plugin has no `uninstall`: `app.unuse("asset")` and `app.stop()` remove the `asset.*` routes and the `app.assets` field, while stored rows and byte files stay as they are. Without the plugin the `assets` domain is absent, tools that require it (`view_image`, `generate_image`) are rejected during assembly with `missing-domain`, and the image rewrite is no longer attached to sessions.
 
 ## Related pages
 

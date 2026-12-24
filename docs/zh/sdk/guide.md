@@ -76,7 +76,7 @@ app.use(new MemoryStorePlugin(new MemoryStore()));
 app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 ```
 
-`without` 列出的是预装插件的 id，被排除的插件既不登记也不占用同名 id；其余预装服务（`app.sessions`、`app.workspaces`、`app.settings`、`app.credentials` 等）照常可用。`AppDeps.seed` 也可自行提供，默认是 `factoryDocuments()`（`models` / `settings` / `agent` / `mcp` 四份），在修改出厂端点、模型、默认值或助手定义后用于启动测试 App。
+`without` 列出的是预装插件的 id，被排除的插件既不登记也不占用同名 id；其余预装服务（`app.sessions`、`app.workspaces`、`app.settings`、`app.credentials` 等）照常可用。`AppDeps.seed` 也可自行提供，默认是 `factoryDocuments()`（`models` / `settings` / `agents` / `mcp` 四份），在修改出厂端点、模型、默认值或助手定义后用于启动测试 App。
 
 ## 启动与停止
 

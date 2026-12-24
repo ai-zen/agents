@@ -3,7 +3,7 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 import type { Dimension, Permissions } from "../agents/Permissions.js";
 import type { RecordUndo } from "../../app/scope.js";
 
-export type DomainName = "assets" | "images" | "sessions" | "asyncTasks";
+export type DomainName = "assets" | "sessions" | "asyncTasks";
 
 export interface Candidate {
   readonly name: string;
@@ -14,6 +14,8 @@ export interface Candidate {
   readonly requires?: DomainName;
 
   readonly requiresModelInput?: "image" | "file";
+
+  readonly requiresImageModels?: boolean;
 }
 
 export type Candidates = readonly Candidate[];

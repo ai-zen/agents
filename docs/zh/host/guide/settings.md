@@ -63,7 +63,7 @@ locale: zh
 出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址，只需填写 `apiKey`。填写密钥时若 `defaultModel` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `defaultModel`：
 
 ```ts
-await client.models.endpoints.update.mutate({ id: "deepseek", change: { apiKey: "sk-…" } });
+await client.models.endpoints.update.mutate({ endpointId: "deepseek", change: { apiKey: "sk-…" } });
 ```
 
 新增模型遵循以下规则：

@@ -31,14 +31,15 @@ export const mcpRoutes = {
         server: borrowedSchema<McpServer>(),
       }),
     )
-    .output(serversResult)
+    .output(z.object({ server: borrowedSchema<McpServer>() }))
     .mutation(async ({ input, ctx }) => ({
-      servers: await ctx.app.mcp.saveServer(input.workspaceId, input.scope, input.server),
+      server: await ctx.app.mcp.saveServer(input.workspaceId, input.scope, input.server),
     })),
   "mcp.servers.delete": hostProcedure
-    .input(z.object({ workspaceId: z.string(), scope: scopeSchema, name: z.string() }))
-    .output(serversResult)
+    .input(z.object({ workspaceId: z.string(), scope: scopeSchema, serverId: z.string() }))
+    .output(z.object({ changed: z.boolean() }))
     .mutation(async ({ input, ctx }) => ({
-      servers: await ctx.app.mcp.removeServer(input.workspaceId, input.scope, input.name),
+      changed: (await ctx.app.mcp.removeServer(input.workspaceId, input.scope, input.serverId))
+        .changed,
     })),
 } as const satisfies HostRoutes;

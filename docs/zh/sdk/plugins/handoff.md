@@ -20,10 +20,10 @@
 
 | 过程 | 说明 |
 |---|---|
-| `handoff.start { sessionId, mode?, kind? }` → `{ sessionId }` | `mode` 取 `self`（默认）或 `summary`，`kind` 取 `swap`（默认）或 `document`。调用在发起后立即返回，文档生成在后台进行，结果以通知与 `handoff.status` 观察 |
-| `handoff.status { sessionId }` → `{ sessionId, handingOff }` | 该会话当前是否有进行中的交接 |
-| `handoff.cancel { sessionId }` → `{ sessionId, cancelled }` | 取消进行中的交接；没有进行中的交接时 `cancelled` 为 `false` |
-| `session.updateAutoHandoff { sessionId, autoHandoff }` → `{ session }` | 设置该会话的自动交接开关，返回更新后的会话行 |
+| `handoff.start { sessionId, mode?, kind? }` → `{ session }` | `mode` 取 `self`（默认）或 `summary`，`kind` 取 `swap`（默认）或 `document`。调用在发起后立即返回，文档生成在后台进行，结果以通知与 `handoff.status` 观察 |
+| `handoff.status { sessionId }` → `{ session }` | 返回该会话视图，`handingOff` 表示当前是否有进行中的交接 |
+| `handoff.cancel { sessionId }` → `{ session }` | 取消进行中的交接并返回会话视图；没有进行中的交接时 `handingOff` 仍为 `false` |
+| `session.updateAutoHandoff { sessionId, autoHandoff }` → `{ session }` | 设置该会话的自动交接开关，返回更新后的会话视图 |
 
 `handoff.start` 在发起时检查会话状态，下列情况直接返回错误：
 

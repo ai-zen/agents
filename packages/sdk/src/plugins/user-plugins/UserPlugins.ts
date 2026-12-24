@@ -98,7 +98,7 @@ export class UserPlugins {
     };
   }
 
-  async setEnabled(id: string, enabled: boolean): Promise<void> {
+  async setEnabled(id: string, enabled: boolean): Promise<PluginRow> {
     if (this.factory.includes(id)) {
       throw new HostError(
         "plugin-not-toggleable",
@@ -126,18 +126,25 @@ export class UserPlugins {
     }
 
     const wasDisabled = this.disabled.includes(id);
-    if (wasDisabled === !enabled) return;
+    if (wasDisabled === !enabled) return this.pluginOf(id);
     const next = enabled ? this.disabled.filter((one) => one !== id) : [...this.disabled, id];
     if (!enabled) {
       if (this.app.installed().includes(id)) await this.app.unuse(id);
       await writePluginState(this.app.paths.pluginsFile, next);
       this.disabled = next;
       this.replaceRow({ id, state: "disabled" });
-      return;
+      return this.pluginOf(id);
     }
     await writePluginState(this.app.paths.pluginsFile, next);
     this.disabled = next;
     await this.enable(id);
+    return this.pluginOf(id);
+  }
+
+  pluginOf(id: string): PluginRow {
+    const plugin = this.listing().plugins.find((row) => row.id === id);
+    if (plugin === undefined) throw new Error(`the user plugin list has no plugin "${id}"`);
+    return plugin;
   }
 
   private async enable(id: string): Promise<void> {

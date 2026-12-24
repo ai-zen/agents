@@ -8,7 +8,6 @@ import { Pipelines, type Middleware, type StageName } from "./Pipelines.js";
 import { describe } from "./document.js";
 import { HostError } from "./errors.js";
 import { Events, type AppEventName, type EventHandler } from "./events.js";
-import type { Images } from "../plugins/asset/Images.js";
 import type { Plugin } from "./Plugin.js";
 import { Rows } from "./Rows.js";
 import { RegistrationScope, type Undo } from "./scope.js";
@@ -143,7 +142,6 @@ export class AppCore {
 
   userPlugins?: ServiceMap["userPlugins"];
 
-  images?: Images;
 
   readonly paths: Paths;
 
@@ -473,7 +471,6 @@ export class AppCore {
   has(name: DomainName): boolean {
     const domains: Readonly<Record<DomainName, boolean>> = {
       assets: this.hasService("assets"),
-      images: this.images !== undefined && (this.models?.imageModels().length ?? 0) > 0,
       sessions: this.hasService("sessions"),
       asyncTasks: this.hasService("asyncTasks"),
     };

@@ -669,13 +669,15 @@ export class SqliteStore implements Store {
         sessionId,
       ),
     clear: () => {
-      this.db.prepare("DELETE FROM notices").run();
+      return Number(this.db.prepare("DELETE FROM notices").run().changes);
     },
     delete: (id) => {
       this.db.prepare("DELETE FROM notices WHERE id = ?").run(id);
     },
     clearBySession: (sessionId) => {
-      this.db.prepare("DELETE FROM notices WHERE sessionId = ?").run(sessionId);
+      return Number(
+        this.db.prepare("DELETE FROM notices WHERE sessionId = ?").run(sessionId).changes,
+      );
     },
   };
   readonly credentials: CredentialsStore = {

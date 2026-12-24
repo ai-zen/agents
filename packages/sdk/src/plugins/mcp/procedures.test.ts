@@ -94,7 +94,7 @@ describe("mcp.servers.list", () => {
 });
 
 describe("mcp.servers.update", () => {
-  it("写一条之后回的是写完之后那一份（不必再发一次 list），盘上也确实是那一份", async () => {
+  it("写一条之后回的是写完之后那一条，盘上也确实是那一份", async () => {
     const { workspaceId, mcp, fileOf } = await bench();
 
     const result = await mcp.saveServer(workspaceId, "workspaceAiZen", {
@@ -103,12 +103,11 @@ describe("mcp.servers.update", () => {
       command: "/bin/sh",
     });
 
-    expect(result).toEqual([
-      {
-        scope: "workspaceAiZen",
-        server: { id: "mine", transport: "stdio", command: "/bin/sh" },
-      },
-    ]);
+    expect(result).toEqual({
+      id: "mine",
+      transport: "stdio",
+      command: "/bin/sh",
+    });
 
     expect(await readJson(fileOf("workspaceAiZen"))).toEqual({
       mcpServers: { mine: { command: "/bin/sh", type: "stdio" } },
@@ -149,16 +148,16 @@ describe("mcp.servers.update", () => {
 });
 
 describe("mcp.servers.delete", () => {
-  it("删掉一条之后回的是删完之后那一份：那一层还剩几条就是几条", async () => {
+  it("删掉一条之后回的是 changed: true，盘上那一层剩下的照旧", async () => {
     const { workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), {
       keep: { command: "node" },
       gone: { command: "node" },
     });
 
-    expect(await mcp.removeServer(workspaceId, "workspaceAiZen", "gone")).toEqual([
-      { scope: "workspaceAiZen", server: { id: "keep", transport: "stdio", command: "node" } },
-    ]);
+    expect(await mcp.removeServer(workspaceId, "workspaceAiZen", "gone")).toEqual({
+      changed: true,
+    });
   });
 
   it("这一层里没有这个名字：折成 not-found / mcp-server-missing（删这一层什么也删不掉）", async () => {
@@ -193,7 +192,7 @@ describe("mcp.servers.delete", () => {
     expect(pidsOf("mcp-procedures-delete")).toHaveLength(1);
 
     const deleted = await mcp.removeServer(workspaceId, "workspaceAiZen", NAME);
-    expect(deleted).toEqual([]);
+    expect(deleted).toEqual({ changed: true });
 
     await source.discover(bed.cwd);
     expect(connections.state(bed.cwd, NAME)).toBe("disconnected");

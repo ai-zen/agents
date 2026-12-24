@@ -327,7 +327,8 @@
         },
         "modelId": {
           "type": ["string", "null"],
-          "description": "Model id for the new session (null means the usual resolution: session > agent definition > global default)"
+          "description": "Model id for the new session (null means the usual resolution: session > agent definition > global default)",
+          "enum": ["test-model", "nowhere", null]
         },
         "label": {
           "type": ["string", "null"],

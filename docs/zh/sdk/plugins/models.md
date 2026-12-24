@@ -28,19 +28,19 @@
 
 ## 目录写入
 
-每条写入过程都先按合并后的目录组装完整文档、算出新文档，再更新 `models.json`（出厂 id 的新行写成覆盖行，等于出厂定义的行被删掉，其它 id 的行写成自定义行），随后重新读取目录（`app.models.reload()`）并刷新运行中会话的模型选择（`app.sessions.refreshModels()`）。写入过程返回该组的最新清单。
+每条写入过程都先按合并后的目录组装完整文档、算出新文档，再更新 `models.json`（出厂 id 的新行写成覆盖行，等于出厂定义的行被删掉，其它 id 的行写成自定义行），随后重新读取目录（`app.models.reload()`）并刷新运行中会话的模型选择（`app.sessions.refreshModels()`）。新增、修改与复位返回写后的那一条（`{ endpoint }` / `{ textModel }` / `{ imageModel }`），删除返回 `{ changed }`。
 
 | 组 | 过程 | 说明 |
 |---|---|---|
 | 端点 | `models.endpoints.list` | `{ endpoints }` |
 | 端点 | `models.endpoints.create` | 入参 `{ endpoint }`；`endpoint.id` 必填且不得与现有 id 重复 |
-| 端点 | `models.endpoints.update` | 入参 `{ id, change }`；`change.id` 只能与 `id` 相同；填写非空 `apiKey` 且尚未设置 `defaultModel` 时，该端点上标记 `primary: true` 的模型被设为 `defaultModel` |
-| 端点 | `models.endpoints.delete` | 入参 `{ id }`；端点下仍有文本模型或图片模型时返回 `endpoint-in-use` |
+| 端点 | `models.endpoints.update` | 入参 `{ endpointId, change }`；`change.id` 只能与 `endpointId` 相同；填写非空 `apiKey` 且尚未设置 `defaultModel` 时，该端点上标记 `primary: true` 的模型被设为 `defaultModel` |
+| 端点 | `models.endpoints.delete` | 入参 `{ endpointId }`，返回 `{ changed }`；端点下仍有文本模型或图片模型时返回 `endpoint-in-use` |
 | 文本模型 | `models.textModels.list` | `{ textModels }` |
-| 文本模型 | `models.textModels.create` / `update` / `delete` | 入参 `{ textModel }` 或 `{ id, change }` 或 `{ id }`；`reasoningLevels` 中的取值必须是内核支持的档位 |
-| 文本模型 | `models.textModels.reset` | 删除文件中该出厂模型的覆盖行，恢复为出厂定义 |
+| 文本模型 | `models.textModels.create` / `update` / `delete` | 入参 `{ textModel }`、`{ textModelId, change }` 或 `{ textModelId }`（删除返回 `{ changed }`）；`reasoningLevels` 中的取值必须是内核支持的档位 |
+| 文本模型 | `models.textModels.reset` | 入参 `{ textModelId }`；删除文件中该出厂模型的覆盖行，恢复为出厂定义并返回 `{ textModel }` |
 | 图片模型 | `models.imageModels.list` | `{ imageModels }` |
-| 图片模型 | `models.imageModels.create` / `update` / `delete` / `reset` | 入参同文本模型一组（创建为 `{ imageModel }`） |
+| 图片模型 | `models.imageModels.create` / `update` / `delete` / `reset` | 入参同文本模型一组（创建为 `{ imageModel }`，更新为 `{ imageModelId, change }`，删除与复位为 `{ imageModelId }`；删除返回 `{ changed }`，其余返回 `{ imageModel }`） |
 
 删除文本模型或图片模型时，指向被删条目的默认项会被改到同一端点上的剩余条目（`defaultModel`、`namingModel`、`defaultImageModel`），`defaultMigrationModel` 找不到同端点的替代项时恢复为出厂值；工作区层的默认值也一并调整。
 

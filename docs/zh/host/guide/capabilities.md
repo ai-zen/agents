@@ -31,7 +31,7 @@ locale: zh
 | `view_image` | 把本地图片作为素材发送给模型；不支持远程 URL 与 `file://`，需先下载 |
 | `generate_image` | 按描述生成图片并作为素材返回，不返回 URL 或路径 |
 
-各工具的参数、结果与命令执行方式见[内置工具参考](../../sdk/plugins/builtin-tools.md)。`view_image` 要求模型支持图片输入且存在素材域，`generate_image` 要求配置了图片模型，后台任务工具要求任务域。
+各工具的参数、结果与命令执行方式见[内置工具参考](../../sdk/plugins/builtin-tools.md)。`view_image` 要求模型支持图片输入且存在素材域（`assets`），`generate_image` 要求存在素材域且配置了图片模型，后台任务工具要求任务域（`asyncTasks`）。
 
 ## 用户工具
 
@@ -101,7 +101,7 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 - 同一维度同时填写 `allow` 与 `deny`、或两者都未填写时，读取该定义会告警并按该维度全部拒绝处理；经 `agents.create` / `agents.update` 写入这种写法时返回 `agent-permission-ambiguous`。
 - 也支持顶层按维度分开的写法 `{ "allow": { "tools": […], "skills": […], "mcps": […] } }`（`deny` 同理）：某个维度写了逐维度的规则时以该规则为准。
 
-被权限排除的能力**不会进入模型的能力清单**：模型看不到它，而不是调用后才被拒绝。拒绝原因写入日志，也可由 `host.diagnostics { sessionId }` 读取，取值为 `not-allowed`（不在白名单）、`denied`（在黑名单）、`missing-domain`（所需域不存在）、`model-input`（模型不支持相应输入）与 `excluded`（一次性调用按形态排除）。
+被权限排除的能力**不会进入模型的能力清单**：模型看不到它，而不是调用后才被拒绝。拒绝原因写入日志，也可由 `host.diagnostics { sessionId }` 读取，取值为 `not-allowed`（不在白名单）、`denied`（在黑名单）、`missing-domain`（所需域不存在）、`image-models-missing`（模型目录中没有图片模型）、`model-input`（模型不支持相应输入）与 `excluded`（一次性调用按形态排除）。
 
 ## 使变更生效
 

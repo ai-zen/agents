@@ -28,19 +28,19 @@ Model resolution is done by `resolveModel`, in the order: the `modelId` on the s
 
 ## Writing the catalog
 
-Every write procedure first builds the full document from the merged catalog, computes the new document, then updates `models.json` (a new row with a factory id becomes an override row, a row equal to the factory definition is removed, other ids become custom rows), reloads the catalog (`app.models.reload()`) and refreshes the model choice of running sessions (`app.sessions.refreshModels()`). The procedure returns the updated list of that group.
+Every write procedure first builds the full document from the merged catalog, computes the new document, then updates `models.json` (a new row with a factory id becomes an override row, a row equal to the factory definition is removed, other ids become custom rows), reloads the catalog (`app.models.reload()`) and refreshes the model choice of running sessions (`app.sessions.refreshModels()`). Creating, updating and resetting return the written row (`{ endpoint }` / `{ textModel }` / `{ imageModel }`), while deleting returns `{ changed }`.
 
 | Group | Procedure | Notes |
 |---|---|---|
 | Endpoints | `models.endpoints.list` | `{ endpoints }` |
 | Endpoints | `models.endpoints.create` | Input `{ endpoint }`; `endpoint.id` is required and must not collide |
-| Endpoints | `models.endpoints.update` | Input `{ id, change }`; `change.id` may only equal `id`; when a non-empty `apiKey` is written and `defaultModel` is not set yet, the model marked `primary: true` on that endpoint becomes `defaultModel` |
-| Endpoints | `models.endpoints.delete` | Input `{ id }`; answers `endpoint-in-use` while text or image models still hang on that endpoint |
+| Endpoints | `models.endpoints.update` | Input `{ endpointId, change }`; `change.id` may only equal `endpointId`; when a non-empty `apiKey` is written and `defaultModel` is not set yet, the model marked `primary: true` on that endpoint becomes `defaultModel` |
+| Endpoints | `models.endpoints.delete` | Input `{ endpointId }`, answers `{ changed }`; answers `endpoint-in-use` while text or image models still hang on that endpoint |
 | Text models | `models.textModels.list` | `{ textModels }` |
-| Text models | `models.textModels.create` / `update` / `delete` | Input `{ textModel }`, `{ id, change }` or `{ id }`; every entry of `reasoningLevels` must be a level the kernel supports |
-| Text models | `models.textModels.reset` | Removes that factory model's override row from the file, restoring its factory definition |
+| Text models | `models.textModels.create` / `update` / `delete` | Input `{ textModel }`, `{ textModelId, change }` or `{ textModelId }` (deleting answers `{ changed }`); every entry of `reasoningLevels` must be a level the kernel supports |
+| Text models | `models.textModels.reset` | Input `{ textModelId }`; removes that factory model's override row from the file, restoring its factory definition and answering `{ textModel }` |
 | Image models | `models.imageModels.list` | `{ imageModels }` |
-| Image models | `models.imageModels.create` / `update` / `delete` / `reset` | Same inputs as the text model group (creation takes `{ imageModel }`) |
+| Image models | `models.imageModels.create` / `update` / `delete` / `reset` | Same inputs as the text model group (creation takes `{ imageModel }`, updates `{ imageModelId, change }`, deletion and reset `{ imageModelId }`; deletion answers `{ changed }` and the others `{ imageModel }`) |
 
 When a text or image model is deleted, defaults that point at it move to the remaining entry on the same endpoint (`defaultModel`, `namingModel`, `defaultImageModel`), and `defaultMigrationModel` falls back to the factory value when no replacement exists on that endpoint; workspace-level defaults are adjusted as well.
 

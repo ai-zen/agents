@@ -23,6 +23,7 @@ export type AssemblyShape = "human" | "child" | "one-shot";
 
 export type Rejection =
   | { readonly name: string; readonly why: "missing-domain"; readonly domain: string }
+  | { readonly name: string; readonly why: "image-models-missing" }
   | { readonly name: string; readonly why: "model-input"; readonly needs: "image" | "file" }
   | {
       readonly name: string;
@@ -51,7 +52,7 @@ export interface AssemblyRequest {
   readonly shape: AssemblyShape;
 }
 
-export type AssemblyDeps = Pick<App, "sources" | "has" | "log" | "translator">;
+export type AssemblyDeps = Pick<App, "sources" | "has" | "log" | "translator" | "models">;
 
 const ONE_SHOT_EXCLUDED = [
   CREATE_SESSION_TOOL,
@@ -106,6 +107,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
 
   const report: Rejection[] = [];
   const allowed: Record<Dimension, string[]> = { tools: [], skills: [], mcps: [] };
+  const hasImageModels = (app.models?.imageModels().length ?? 0) > 0;
   const kept: { source: Source; names: string[] }[] = [];
 
   for (const { source, candidates } of listed) {
@@ -126,6 +128,10 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       const available = availabilityOf(candidate);
       if (available.requires !== undefined && !app.has(available.requires)) {
         report.push({ name: candidate.name, why: "missing-domain", domain: available.requires });
+        continue;
+      }
+      if (available.requiresImageModels === true && !hasImageModels) {
+        report.push({ name: candidate.name, why: "image-models-missing" });
         continue;
       }
       if (
@@ -191,6 +197,8 @@ function reasonOf(rejection: Rejection, t: Translator): string {
   switch (rejection.why) {
     case "missing-domain":
       return t("未安装「{domain}」域", { domain: rejection.domain });
+    case "image-models-missing":
+      return t("模型目录中没有图片模型");
     case "model-input":
       return t("该模型不收「{needs}」输入", { needs: rejection.needs });
     case "not-allowed":
@@ -205,6 +213,7 @@ function reasonOf(rejection: Rejection, t: Translator): string {
 function availabilityOf(candidate: Candidate): {
   requires?: DomainName;
   requiresModelInput?: "image" | "file";
+  requiresImageModels?: boolean;
 } {
   if (typeof candidate.tool === "function") {
     return {
@@ -212,10 +221,17 @@ function availabilityOf(candidate: Candidate): {
       ...(candidate.requiresModelInput === undefined
         ? {}
         : { requiresModelInput: candidate.requiresModelInput }),
+      ...(candidate.requiresImageModels === undefined
+        ? {}
+        : { requiresImageModels: candidate.requiresImageModels }),
     };
   }
+  const tool = candidate.tool as Tool & { readonly requiresImageModels?: boolean };
   return {
     requires: (candidate.requires ?? candidate.tool.requires) as DomainName | undefined,
     requiresModelInput: candidate.requiresModelInput ?? candidate.tool.requiresModelInput,
+    ...(candidate.requiresImageModels ?? tool.requiresImageModels
+      ? { requiresImageModels: true }
+      : {}),
   };
 }

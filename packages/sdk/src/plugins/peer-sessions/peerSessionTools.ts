@@ -119,7 +119,7 @@ const WAKE_ONLY_HINT =
   "is addressable again, and later post_message calls will reach it instead of failing with " +
   "`dead`.";
 
-export type PeerSessionToolsDeps = Pick<App, "sessions" | "agents">;
+export type PeerSessionToolsDeps = Pick<App, "sessions" | "agents" | "models">;
 
 export function createPeerSessionTools(app: PeerSessionToolsDeps): Tool[] {
   return [
@@ -182,6 +182,7 @@ class CreateSessionTool implements Tool {
           description:
             "Model id for the new session (null means the usual resolution: session " +
             "> agent definition > global default)",
+          enum: modelIdChoices(this.app),
         },
         label: {
           type: ["string", "null"],
@@ -391,6 +392,15 @@ function agentIdChoices(app: PeerSessionToolsDeps): (string | null)[] {
   const ids: string[] = [];
   for (const definition of app.agents.list()) {
     if (!ids.includes(definition.id)) ids.push(definition.id);
+  }
+  return [...ids, null];
+}
+
+/** `modelId` 的可填值：当前文本模型 id（`textModels()` 的顺序，不重复），末位是 `null`。 */
+function modelIdChoices(app: PeerSessionToolsDeps): (string | null)[] {
+  const ids: string[] = [];
+  for (const model of app.models.textModels()) {
+    if (!ids.includes(model.id)) ids.push(model.id);
   }
   return [...ids, null];
 }

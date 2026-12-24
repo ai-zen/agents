@@ -4,7 +4,7 @@ import type { App } from "../../app/App.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
 
-export type PeerSessionDeps = Pick<App, "sessions" | "agents">;
+export type PeerSessionDeps = Pick<App, "sessions" | "agents" | "models">;
 
 export function peerSessionSource(app: PeerSessionDeps): Source {
   return new PeerSessionSource(app);

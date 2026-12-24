@@ -36,6 +36,15 @@ export class McpConfig {
     return mcpEntries(await this.scan(cwd));
   }
 
+  async layerEntries(cwd: string, layer: McpLayer): Promise<readonly McpEntry[]> {
+    const scanned = await scanMcpFiles(
+      [{ layer, path: mcpFilePath(layer, cwd, this.app.paths) }],
+      this.app.log,
+      this.t,
+    );
+    return mcpEntries(scanned);
+  }
+
   async save(cwd: string, layer: McpLayer, server: McpServer): Promise<McpWriteResult> {
     const opened = await this.openForWrite(cwd, layer);
     if (!opened.ok) return opened;

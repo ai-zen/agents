@@ -26,9 +26,9 @@
 | `edit` | 精确替换一处匹配；`isReplaceAll` 为真时替换全部匹配 | — |
 | `spawn` | 启动命令后立即返回进程号，不等待结束 | — |
 | `view_image` | 将本地图片存为素材并作为图片内容发送给模型 | `assets` 域；模型输入需含 `image` |
-| `generate_image` | 按文字描述生成图片并作为素材返回 | `images` 域 |
+| `generate_image` | 按文字描述生成图片并作为素材返回 | `assets` 域且目录中有图片模型 |
 
-`view_image` 与 `generate_image` 在工具类上声明所需域（分别为 `assets` 与 `images`，`view_image` 另声明 `requiresModelInput = "image"`）。域不存在时装配报告记为 `missing-domain`，模型不支持图片输入时记为 `model-input`。各工具的使用总览见[工具](../../host/guide/capabilities.md)。
+`view_image` 与 `generate_image` 都在工具类上声明所需域 `assets`（`view_image` 另声明 `requiresModelInput = "image"`），`generate_image` 另要求模型目录中存在图片模型（`app.models.imageModels()` 非空）。域不存在时装配报告记为 `missing-domain`，没有图片模型时记为 `image-models-missing`，模型不支持图片输入时记为 `model-input`。各工具的使用总览见[工具](../../host/guide/capabilities.md)。
 
 ## 参数与结果
 
@@ -51,7 +51,7 @@ app.use(new BuiltinToolsPlugin());
 ```
 
 - 可选插件，`agents-host` 已装配；未安装时上述工具不会出现。
-- 工具在调用时读取 `app.settings.scoped({ cwd }).maxToolOutput`，`generate_image` 另读取 `app.models` 与 `app.images`；这些服务由预装插件提供。通过 `AppDeps.without` 排除对应插件时，相关工具在装配或调用阶段无法工作。
+- 工具在调用时读取 `app.settings.scoped({ cwd }).maxToolOutput`，`generate_image` 另读取 `app.models`；这些服务由预装插件提供。通过 `AppDeps.without` 排除对应插件时，相关工具在装配或调用阶段无法工作。
 - 权限维度为 `permissions.tools`；被排除的工具不进入模型的能力清单，原因出现在装配报告与 `host.diagnostics` 中。
 - 命令执行：非 Windows 使用 `/bin/sh -c`，Windows 使用 `powershell.exe -NoProfile -NonInteractive -Command`；内存中的输出上限为 16 MiB，超过后进程被终止且输出的尾部丢失。
 

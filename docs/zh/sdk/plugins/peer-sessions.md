@@ -11,7 +11,7 @@
 | 来源 id | `peer-sessions` |
 | 候选维度 | `tools`；四条候选均声明 `requires: "sessions"` |
 | 路由、设置项、事件、服务 | 无 |
-| `requires` / `needs` | `needs`：`agents`（`agentId` 的枚举取 `app.agents`）；`install` 仅调用 `app.sources.register(peerSessionSource(app))`，运行时使用 `app.sessions` 与 `app.agents` |
+| `requires` / `needs` | `needs`：`agents`、`models`（`agentId` 的枚举取 `app.agents`，`modelId` 的枚举取 `app.models`）；`install` 仅调用 `app.sources.register(peerSessionSource(app))`，运行时使用 `app.sessions`、`app.agents` 与 `app.models` |
 
 ## 工具
 
@@ -24,7 +24,7 @@
 
 返回值为 JSON：
 
-- `create_session`：成功为 `{"sessionId":"...","label":"..."}`（另附 `hint`）；被拒绝时为 `{"rejected":"<原因>","hint":"..."}`，原因为 `model_unresolved`（无法解析模型：会话未指定、定义未绑定且无 `defaultModel`）或 `no-caller`（调用方会话记录已不在）。`agentId` 未给时沿用调用方记录中的助手（其参数 schema 的 `enum` 取当前 agent 定义的 id，另加 `null` 表示本会话的 agent）；`modelId` 未给时按常规的会话 → 定义 → 全局默认顺序解析；`label` 非空时成为该会话的名称，返回值中的 `label` 是会话当前名称（未给时为默认名称）。
+- `create_session`：成功为 `{"sessionId":"...","label":"..."}`（另附 `hint`）；被拒绝时为 `{"rejected":"<原因>","hint":"..."}`，原因为 `model_unresolved`（无法解析模型：会话未指定、定义未绑定且无 `defaultModel`）或 `no-caller`（调用方会话记录已不在）。`agentId` 未给时沿用调用方记录中的助手（其参数 schema 的 `enum` 取当前 agent 定义的 id，另加 `null` 表示本会话的 agent）；`modelId` 未给时按常规的会话 → 定义 → 全局默认顺序解析（其参数 schema 的 `enum` 取当前文本模型 id，即 `app.models.textModels()` 的 id，另加 `null`）；`label` 非空时成为该会话的名称，返回值中的 `label` 是会话当前名称（未给时为默认名称）。
 - `read_session_status`：无该会话记录时为 `{"found":false,"status":null,"hint":"..."}`；找到时为 `{"found":true,"status":...,"alive":...,"label":...,"lastMessage":...,"hint":"..."}`。`alive` 为 `false` 表示该会话没有 agent，此时 `status` 为 `null`；`status` 取值为 `working`、`pending` 或 `idle`；`lastMessage` 是最近一条 assistant 文本的前 300 个字符，没有时为 `null`。该调用只给出单一时刻的状态与摘要，不返回历史与消息条数。
 - `post_message`：成功为 `{"accepted":true,"owned":...,"hint":"..."}`，`owned` 表示目标会话的 `lineage` 等于调用方；被拒绝时为 `{"rejected":"<原因>","hint":"..."}`，原因为 `gone`（没有该会话记录）、`dead`（没有 agent 或 agent 已不在）或 `paused`（收件箱暂时不收消息，`push` 抛 `input-paused`）。
 - `wake_session`：没有该会话记录时为 `{"found":false,"hint":"..."}`；成功为 `{"found":true,"label":"...","delivered":<bool>,"hint":"..."}`，`delivered` 表示随附的 `message` 是否投递成功（未传时为 `false`）；模型无法解析时为 `{"found":true,"label":"...","rejected":"model_unresolved","delivered":false,"hint":"..."}`。

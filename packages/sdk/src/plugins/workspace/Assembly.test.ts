@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
 import type { Permissions } from "../agents/Permissions.js";
+import type { Rejection } from "./Assembly.js";
 import { SkillsPlugin } from "../skills/index.js";
+import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { pathsUnder, testSeed } from "../../../test/bed.js";
@@ -55,10 +57,38 @@ async function bedWithSkill(skillName: string): Promise<{
   return { app, cwd, lines };
 }
 
+async function bedWithTools(): Promise<{
+  readonly app: App;
+  readonly cwd: string;
+  readonly lines: string[];
+}> {
+  const root = await mkdtemp(join(tmpdir(), "agents-assembly-"));
+  opened.push({ root });
+  const cwd = join(root, "project");
+  await mkdir(cwd, { recursive: true });
+
+  const lines: string[] = [];
+  const push = (line: string): void => {
+    lines.push(line);
+  };
+  const app = new App({
+    without: ["sqlite-store", "file-blobs"],
+    log: { info: push, warn: push, error: push },
+    paths: pathsUnder(root),
+    seed: testSeed(),
+  });
+  app.use(new MemoryStorePlugin(new MemoryStore()));
+  app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+  app.use(new BuiltinToolsPlugin());
+  await app.start();
+  lines.length = 0;
+  return { app, cwd, lines };
+}
+
 async function assembled(
   bed: { readonly app: App; readonly cwd: string },
   permissions: Permissions,
-): Promise<{ readonly report: readonly { readonly name: string }[] }> {
+): Promise<{ readonly report: readonly Rejection[] }> {
   const row = bed.app.workspaces.ensure(bed.cwd);
   const workspace = await bed.app.workspaces.open(row.id);
   return workspace.assembly({ model: testModel, permissions, shape: "human" });
@@ -92,5 +122,17 @@ describe("装配的日志出口", () => {
 
     expect(result.report).toHaveLength(0);
     expect(bed.lines).toHaveLength(0);
+  });
+
+  it("模型目录里没有图片模型：generate_image 以 image-models-missing 剔除并记一行", async () => {
+    const bed = await bedWithTools();
+    const result = await assembled(bed, {
+      tools: { allow: ["*"] },
+      skills: { allow: [] },
+      mcps: { allow: [] },
+    });
+
+    expect(result.report).toContainEqual({ name: "generate_image", why: "image-models-missing" });
+    expect(bed.lines.some((line) => line.includes("generate_image"))).toBe(true);
   });
 });

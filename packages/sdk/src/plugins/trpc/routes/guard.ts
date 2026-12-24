@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { sessionWireRowSchema } from "../../session/records.js";
+import { sessionViewSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const guardRoutes = {
@@ -12,11 +12,12 @@ export const guardRoutes = {
         guardThreshold: z.number().nullable(),
       }),
     )
-    .output(z.object({ session: sessionWireRowSchema }))
-    .mutation(({ input, ctx }) => ({
-      session: ctx.app.guard.updateThresholds(input.sessionId, {
+    .output(z.object({ session: sessionViewSchema }))
+    .mutation(async ({ input, ctx }) => {
+      ctx.app.guard.updateThresholds(input.sessionId, {
         handoffThreshold: input.handoffThreshold,
         guardThreshold: input.guardThreshold,
-      }),
-    })),
+      });
+      return { session: await ctx.app.sessions.viewOf(input.sessionId) };
+    }),
 } as const satisfies HostRoutes;

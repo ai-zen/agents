@@ -49,7 +49,9 @@ export class GenerateImageTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires: DomainName = "images";
+  readonly requires: DomainName = "assets";
+
+  readonly requiresImageModels = true;
 
   constructor(private readonly deps: ToolDeps) {}
 
@@ -61,20 +63,14 @@ export class GenerateImageTool implements Tool {
       return "generate_image requires the prompt parameter: a non-empty text description of the image";
     }
 
-    const images = this.deps.images;
-    if (images === undefined) {
-      throw new Error(
-        "generate_image: this host's assembly did not pass the `images` check (the root has no image-model field)",
-      );
-    }
-    const imageModels = images.models;
+    const imageModels = this.deps.models.imageModels();
     if (imageModels.length === 0) {
       return "generate_image: no image model is configured (imageModels is empty in the configuration), so there is nothing to draw with. Add an image model to the configuration first";
     }
 
     const wanted =
       stringArg(args, "model") ?? this.deps.settings.scoped({ cwd: ctx.cwd }).defaultImageModel;
-    const imageModel = images.pick(wanted);
+    const imageModel = this.deps.models.pickImageModel(wanted);
     if (imageModel === undefined) {
       return `generate_image: image model "${wanted}" does not exist. Available image models: ${imageModels
         .map((one) => one.id)

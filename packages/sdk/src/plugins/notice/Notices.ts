@@ -53,11 +53,14 @@ export class Notices {
       : this.app.store.notices.listBySession(sessionId);
   }
 
-  clear(sessionId?: string): void {
-    if (sessionId === undefined) this.app.store.notices.clear();
-    else this.app.store.notices.clearBySession(sessionId);
+  clear(sessionId?: string): number {
+    const cleared =
+      sessionId === undefined
+        ? this.app.store.notices.clear()
+        : this.app.store.notices.clearBySession(sessionId);
 
     this.app.events.emit({ name: "notice.cleared", sessionId: sessionId ?? null });
+    return cleared;
   }
 
   clearOne(id: string): NoticeRow | undefined {

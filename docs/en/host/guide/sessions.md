@@ -62,7 +62,7 @@ The session state is `working` (a batch is running), `pending` (the queue holds 
 | `session.rewind { messageId }` | Withdraws everything from that message on and returns the withdrawn content and count; `session-missing` when the session is not running, `session-busy` while a round is still running or the queue is not empty, and `input-invalid` when the point is not a user message |
 | `session.rename { sessionId, name }` | Returns `input-invalid` when the name is empty after trimming |
 | `session.pin { sessionId, pinned? }` | Without `pinned`, the current state is toggled |
-| `session.retitle { sessionId }` | Asks the model for a new name based on the conversation; returns `{ name, nameSource }` |
+| `session.retitle { sessionId }` | Asks the model for a new name based on the conversation; returns `{ session }` (the new name and `nameSource: "auto"` are on the row, plus `why` — `model-gave-nothing` or `row-changed` — when no name was produced) |
 
 Automatic naming runs after a round finishes successfully, and only for sessions whose name is still the initial ISO time string, whose `nameSource` is `default` and which have exactly one user message; it is controlled by the `autoTitle` setting, uses `namingModel` (the session's own model when that is unset) and sends one non-streaming request asking for a name of at most 60 characters and 6 words. `session.retitle` is a separate, explicit request: it is not restricted by `nameSource`, so a session you renamed yourself can still be re-titled. `session.cost` returns the number of messages and assets under the session.
 
@@ -98,7 +98,7 @@ Automatic handoff is decided by the `ext.handoff.autoHandoff` switch on the sess
 To start a handoff yourself:
 
 ```
-handoff.start { sessionId, mode?, kind? }  →  { sessionId }
+handoff.start { sessionId, mode?, kind? }  →  { session }
 ```
 
 `mode` is `self` (the default) or `summary`, and `kind` is `swap` (the default) or `document`. The two commands of the terminal client use different kinds:
@@ -108,7 +108,7 @@ handoff.start { sessionId, mode?, kind? }  →  { sessionId }
 | `/handoff` | `kind: "document"` | Writes the handoff document only; context and history stay as they are |
 | `/migrate` | `kind: "swap"` | Writes the document and then swaps: history other than the preset messages moves into a new archive session and the current session continues |
 
-`mode` decides who writes the document: with `self` the session's own agent writes it after stopping its current work, so it can verify the state on disk with tools; in that round only `write` to the handoff document is allowed, and other write tools (`edit`, `batch_edit`) are blocked with a reason. `summary` starts a separate call that gives the serialised history to the model and uses none of the session's tools. Running `/handoff` or `/migrate` with no arguments makes the client ask which mode to use first. Starting a handoff requires the session to be idle with an empty queue, otherwise `handoff-busy` is returned (`self` also requires the output gate to be open, otherwise `handoff-output-paused`). `handoff.status` reports the state (`{ sessionId, handingOff }`) and `handoff.cancel` leaves the handoff state.
+`mode` decides who writes the document: with `self` the session's own agent writes it after stopping its current work, so it can verify the state on disk with tools; in that round only `write` to the handoff document is allowed, and other write tools (`edit`, `batch_edit`) are blocked with a reason. `summary` starts a separate call that gives the serialised history to the model and uses none of the session's tools. Running `/handoff` or `/migrate` with no arguments makes the client ask which mode to use first. Starting a handoff requires the session to be idle with an empty queue, otherwise `handoff-busy` is returned (`self` also requires the output gate to be open, otherwise `handoff-output-paused`). `handoff.status` reports the state as `{ session }` (`handingOff` is on the session view) and `handoff.cancel` leaves the handoff state and returns `{ session }`.
 
 After a swap: the current session keeps the preset messages, one hidden breakpoint message pointing at the document, a freshly read memory (root sessions only), and a high-priority note (source label `handoff-resume`) asking the agent to read the document before continuing. The history that moved out lives in a new archive session (same workspace, same model, same `lineage`, `nameSource` set to `handoff`, taking no new messages). The swap also refreshes the frozen tool list to the current assembly (earlier tool-changed notes moved out with the old history). The document is written to `<working directory>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`, and anything under 400 bytes counts as not written.
 

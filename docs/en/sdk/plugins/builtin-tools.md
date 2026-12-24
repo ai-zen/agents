@@ -26,9 +26,9 @@
 | `edit` | Replaces one exact match; replaces every match when `isReplaceAll` is true | — |
 | `spawn` | Starts a command and returns its pid immediately without waiting for it | — |
 | `view_image` | Stores a local image as an asset and sends it to the model as image content | `assets` domain; the model must accept `image` input |
-| `generate_image` | Generates an image from a text description and returns it as an asset | `images` domain |
+| `generate_image` | Generates an image from a text description and returns it as an asset | `assets` domain with an image model in the catalog |
 
-`view_image` and `generate_image` declare their required domain on the tool class (`assets` and `images`; `view_image` also declares `requiresModelInput = "image"`). A missing domain is recorded as `missing-domain` in the assembly report, and a model without image input as `model-input`. For a usage overview of each tool see [Tools](../../host/guide/capabilities.md).
+Both `view_image` and `generate_image` declare `assets` as their required domain on the tool class (`view_image` also declares `requiresModelInput = "image"`), and `generate_image` additionally requires an image model in the catalog (`app.models.imageModels()` not empty). A missing domain is recorded as `missing-domain`, no image model as `image-models-missing`, and a model without image input as `model-input`. For a usage overview of each tool see [Tools](../../host/guide/capabilities.md).
 
 ## Parameters and results
 
@@ -51,7 +51,7 @@ app.use(new BuiltinToolsPlugin());
 ```
 
 - Optional plugin, assembled by `agents-host`. Without it, none of the tools above appear.
-- At call time the tools read `app.settings.scoped({ cwd }).maxToolOutput`, and `generate_image` also reads `app.models` and `app.images`. Those services come from the preinstalled plugins; if the corresponding plugin is excluded through `AppDeps.without`, the affected tools cannot work during assembly or when called.
+- At call time the tools read `app.settings.scoped({ cwd }).maxToolOutput`, and `generate_image` also reads `app.models`. Those services come from the preinstalled plugins; if the corresponding plugin is excluded through `AppDeps.without`, the affected tools cannot work during assembly or when called.
 - The permission dimension is `permissions.tools`. Tools excluded by permissions stay out of the model's capability list, and the reason shows up in the assembly report and in `host.diagnostics`.
 - Command execution uses `/bin/sh -c` on platforms other than Windows and `powershell.exe -NoProfile -NonInteractive -Command` on Windows. The in-memory output cap is 16 MiB; beyond it the process is terminated and the tail of its output is lost.
 

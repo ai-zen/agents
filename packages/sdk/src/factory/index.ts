@@ -303,7 +303,7 @@ export function factoryDocuments(): FactoryDocuments {
   return copyOf({
     models: FACTORY_MODELS,
     settings: FACTORY_SETTINGS,
-    agent: FACTORY_AGENT_DEFINITION,
+    agents: FACTORY_AGENT_DEFINITION,
     mcp: FACTORY_MCP_CONFIG,
   });
 }

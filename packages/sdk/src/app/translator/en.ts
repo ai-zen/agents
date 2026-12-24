@@ -88,6 +88,8 @@ export const en: Record<string, string> = {
     'Could not read a file id from the response of "{url}": the response body was "{body}"',
   "附件 {assetId} 已不存在（可能已被删除）":
     "Attachment {assetId} is gone (it may have been deleted)",
+  "存储中没有 id 为「{credentialId}」的凭证":
+    'The store has no credential with id "{credentialId}"',
   "附件 {name} 已不存在：本宿主上没有它的字节（可能已被删除）":
     "Attachment {name} is gone: this host has no bytes for it (it may have been deleted)",
   "附件 {name} 没有随本次请求发出：当前模型不支持图片输入（请改用支持视觉的模型查看它）":
@@ -224,6 +226,7 @@ export const en: Record<string, string> = {
   未知: "unknown",
   "组装时剔除了「{name}」：{why}": 'Assembly rejected "{name}": {why}',
   "未安装「{domain}」域": 'the "{domain}" domain is not installed',
+  "模型目录中没有图片模型": "no image model is configured in the model catalog",
   "该模型不收「{needs}」输入": 'the model does not take "{needs}" input',
   "不在「{dimension}」权限的允许清单中": 'not listed in the "{dimension}" permission allow list',
   "在「{dimension}」权限的禁止清单中": 'listed in the "{dimension}" permission deny list',

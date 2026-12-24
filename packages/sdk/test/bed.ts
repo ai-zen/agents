@@ -93,7 +93,7 @@ export function testSeed(): FactoryDocuments {
       language: "en",
       viewMode: "detailed",
     },
-    agent: {
+    agents: {
       id: "default",
       name: "Test assistant",
       description: "The assistant the tests boot a data root with.",

@@ -13,7 +13,7 @@ import { SpawnTool } from "./SpawnTool.js";
 import { ViewImageTool } from "./ViewImageTool.js";
 import { WriteTool } from "./WriteTool.js";
 
-export type ToolDeps = Pick<App, "models" | "settings" | "assets" | "images" | "clock" | "fetch">;
+export type ToolDeps = Pick<App, "models" | "settings" | "assets" | "clock" | "fetch">;
 
 const TOOL_CLASSES: readonly (new (deps: ToolDeps) => Tool)[] = [
   CwdTool,
@@ -41,7 +41,16 @@ class BuiltinSource implements Source {
   async discover(): Promise<void> {}
 
   candidates(): Candidates {
-    return this.list.map((tool) => ({ name: tool.name, dimension: "tools", tool }));
+    return this.list.map((tool) => {
+      const imageModels =
+        (tool as Tool & { readonly requiresImageModels?: boolean }).requiresImageModels === true;
+      return {
+        name: tool.name,
+        dimension: "tools",
+        tool,
+        ...(imageModels ? { requiresImageModels: true } : {}),
+      };
+    });
   }
 
   instantiate(ctx: { readonly names: readonly string[] }): readonly Tool[] {

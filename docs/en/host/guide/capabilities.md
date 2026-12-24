@@ -31,7 +31,7 @@ The built-in tools have no prefix in their names, and whether one is available d
 | `view_image` | Sends a local image to the model as an asset; remote URLs and `file://` are not supported, so the image has to be downloaded first |
 | `generate_image` | Generates an image from a description and returns it as an asset, without a URL or a path |
 
-The arguments, results and command execution of each tool are described in the [built-in tools reference](../../sdk/plugins/builtin-tools.md). `view_image` requires a model that accepts image input and an asset domain, `generate_image` requires a configured image model, and the background task tools require the task domain.
+The arguments, results and command execution of each tool are described in the [built-in tools reference](../../sdk/plugins/builtin-tools.md). `view_image` requires a model that accepts image input and an asset domain (`assets`); `generate_image` requires an asset domain and a configured image model; the background task tools require the task domain (`asyncTasks`).
 
 ## User tools
 
@@ -101,7 +101,7 @@ Without an explicit transport, an entry with `command` is treated as `stdio` and
 - A dimension that gives both `allow` and `deny`, or neither, produces a warning when the definition is read and is then treated as denying everything in that dimension; writing that form through `agents.create` / `agents.update` returns `agent-permission-ambiguous`.
 - The per-dimension top-level form `{ "allow": { "tools": […], "skills": […], "mcps": […] } }` is also accepted (`deny` likewise): when a dimension has a rule in the per-dimension form, that rule is used for it.
 
-Capabilities excluded by permissions **never enter the capability list of the model**: the model cannot see them, rather than being refused after calling them. The reason is written to the log and can be read with `host.diagnostics { sessionId }`: `not-allowed` (not in the allow-list), `denied` (in the deny-list), `missing-domain` (the domain it requires does not exist), `model-input` (the model does not accept the input it needs) and `excluded` (excluded by shape in a one-shot call).
+Capabilities excluded by permissions **never enter the capability list of the model**: the model cannot see them, rather than being refused after calling them. The reason is written to the log and can be read with `host.diagnostics { sessionId }`: `not-allowed` (not in the allow-list), `denied` (in the deny-list), `missing-domain` (the domain it requires does not exist), `image-models-missing` (no image model in the catalog), `model-input` (the model does not accept the input it needs) and `excluded` (excluded by shape in a one-shot call).
 
 ## Making a change take effect
 

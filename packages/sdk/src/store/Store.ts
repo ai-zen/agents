@@ -94,8 +94,8 @@ export interface NoticesStore {
   listBySession(sessionId: string): NoticeRow[];
 
   delete(id: string): void;
-  clear(): void;
-  clearBySession(sessionId: string): void;
+  clear(): number;
+  clearBySession(sessionId: string): number;
 }
 
 export interface AssetsStore {

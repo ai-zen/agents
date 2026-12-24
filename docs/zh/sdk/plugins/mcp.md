@@ -9,7 +9,7 @@
 | 导出（包根） | `McpPlugin`、`Mcp`（`app.mcp` 的类型）、`mcpRoutes`、`McpConfig`、`McpConnections`、`mcpSource`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS` 等 |
 | 插件 id | `mcp` |
 | 来源 id | `mcp` |
-| 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspaceId)`、`saveServer(workspaceId, scope, server)`、`removeServer(workspaceId, scope, name)` |
+| 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspaceId)`、`saveServer(workspaceId, scope, server)`、`removeServer(workspaceId, scope, serverId)` |
 | 候选 | 每台可连接的服务器一条（维度 `mcps`，名称为服务器名）；`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、`get_mcp_task_result`、`cancel_mcp_task`（维度 `tools`） |
 | 路由 | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
 | 应用事件 | 订阅 `workspace.refreshed`，对 `event.cwd` 调用 `service.refresh(cwd)` |
@@ -39,8 +39,8 @@
 ## 配置路由
 
 - `mcp.servers.list`：输入 `workspaceId`，返回 `{ servers: [{ scope, server }] }`。
-- `mcp.servers.update`：输入 `workspaceId`、`scope`、`server`，返回写入后的同一份清单。
-- `mcp.servers.delete`：输入 `workspaceId`、`scope`、`name`，返回删除后的同一份清单。
+- `mcp.servers.update`：输入 `workspaceId`、`scope`、`server`，返回写入后的那一条 `{ server }`。
+- `mcp.servers.delete`：输入 `workspaceId`、`scope`、`serverId`，返回 `{ changed }`。
 
 `scope` 取 `workspace`、`workspaceAiZen`、`workspaceAgents`、`user`、`userAgents` 之一；只有 `workspaceAiZen`（`<项目>/.ai-zen/mcp.json`）与 `user`（`<数据根>/v2/mcp.json`）可写。各层路径与传输方式推断见 [MCP](../../host/guide/capabilities.md)。
 

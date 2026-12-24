@@ -7,6 +7,7 @@ import { hostProcedure, type HostRoutes } from "../t.js";
 
 const rejectionSchema = z.union([
   z.object({ name: z.string(), why: z.literal("missing-domain"), domain: z.string() }),
+  z.object({ name: z.string(), why: z.literal("image-models-missing") }),
   z.object({ name: z.string(), why: z.literal("model-input"), needs: z.enum(["image", "file"]) }),
   z.object({
     name: z.string(),

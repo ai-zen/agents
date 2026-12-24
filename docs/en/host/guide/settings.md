@@ -63,7 +63,7 @@ The model catalog contains endpoints, text models and image models and lives in 
 The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already provide an address, so only `apiKey` is missing. When a key is written and `defaultModel` is still unset, the host makes the model marked `primary` on that endpoint the `defaultModel`:
 
 ```ts
-await client.models.endpoints.update.mutate({ id: "deepseek", change: { apiKey: "sk-…" } });
+await client.models.endpoints.update.mutate({ endpointId: "deepseek", change: { apiKey: "sk-…" } });
 ```
 
 Adding models follows these rules:

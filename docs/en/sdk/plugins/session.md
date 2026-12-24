@@ -20,24 +20,24 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 
 | Procedure | Input | Output |
 |---|---|---|
-| `session.create` | `{ workspaceId, agentId? }` | `{ session }` |
-| `session.rename` | `{ sessionId, name }` | `{ session }`; a `name` that is empty after trimming answers `input-invalid` |
-| `session.pin` | `{ sessionId, pinned? }` | `{ session }`; omitting `pinned` flips the flag |
-| `session.setModel` | `{ sessionId, modelId?, thinkingLevel?, level? }` | `{ session }`; when both are given, `thinkingLevel` wins over `level` |
-| `session.retitle` | `{ sessionId }` | `{ name, nameSource }` or `{ name: null, why }` (`model-gave-nothing` / `row-changed`) |
+| `session.create` | `{ workspaceId, agentId? }` | `{ session }` (session view) |
+| `session.rename` | `{ sessionId, name }` | `{ session }` (session view); a `name` that is empty after trimming answers `input-invalid` |
+| `session.pin` | `{ sessionId, pinned? }` | `{ session }` (session view); omitting `pinned` flips the flag |
+| `session.setModel` | `{ sessionId, modelId?, thinkingLevel?, level? }` | `{ session }` (session view); when both are given, `thinkingLevel` wins over `level` |
+| `session.retitle` | `{ sessionId }` | `{ session }` (session view; the new name and `nameSource` are on the row), plus `why` (`model-gave-nothing` / `row-changed`) when no name was produced |
 | `session.rewind` | `{ sessionId, messageId }` | `{ content, removed }` |
 | `session.cost` | `{ sessionId }` | `{ messages, assets }` |
 | `session.delete` | `{ sessionId }` | `{ messages, assets, inbox, sessions }` |
-| `session.wake` | `{ sessionId }` | `{ sessionId, alive: true }` |
-| `session.resume` | `{ sessionId }` | `{ sessionId }` |
+| `session.wake` | `{ sessionId }` | `{ session }` (session view) |
+| `session.resume` | `{ sessionId }` | `{ session }` (session view) |
 | `session.list` | `{ workspaceId? }` | `{ sessions }` (session views) |
 | `session.push` | `{ sessionId, content, idempotencyKey?, priority?, source? }` | `{ sessionId, messageId }` |
 | `session.inbox` | `{ sessionId }` | `{ entries }` |
 | `session.clearInbox` | `{ sessionId }` | `{ cleared }` |
-| `session.cancel` | `{ sessionId }` | `{ ok: true, sessionId }` |
+| `session.cancel` | `{ sessionId }` | `{ session }` (session view) |
 | `session.continue` | `{ sessionId }` | `{ session }` (session view) |
 | `session.gates` | `{ sessionId, inputPaused?, outputPaused? }` | `{ session }` (session view) |
-| `session.close` | `{ sessionId }` | `{ sessionId }` |
+| `session.close` | `{ sessionId }` | `{ session }` (session view) |
 | `session.history` | `{ sessionId, after? }` | `{ messages }` |
 | `session.open` | `{ sessionId }` | `{ session, messages, inbox }` |
 | `session.update` | `{ sessionId }` | subscription: frames of `{ sessionId, update }` |
@@ -74,7 +74,7 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 
 | Error code | Condition |
 |---|---|
-| `session-missing` | The session row does not exist (`wake`, `rename`, `pin`, `setModel`, `retitle`, `cost`, `open`, `history`, `inbox`, `clearInbox`, `viewOf` and the like), or the session has no running agent right now (`push`, `cancel`, `gates`, `continue`, `rewind`) |
+| `session-missing` | The session row does not exist (`wake`, `rename`, `pin`, `setModel`, `retitle`, `cost`, `open`, `history`, `inbox`, `clearInbox`, `close`, `viewOf` and the like), or the session has no running agent right now (`push`, `cancel`, `gates`, `continue`, `rewind`) |
 | `workspace-missing` | The workspace given to `session.create` does not exist |
 | `session-busy` | `session.rewind` while the session is working or still has queued entries (`pending`) |
 | `input-invalid` | `setModel` without `modelId` or `thinkingLevel`, `gates` without either switch, an empty name, an `idempotencyKey` outside 1 to 255 characters, an empty `source`, a rewind point that is not a user message, or a model that does not accept `systemPrompt` |
@@ -84,7 +84,7 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 | `input-paused` / `idempotency-key-mismatch` | Delivering while the input gate is closed, or the same `idempotencyKey` used for content that differs |
 | `handoff-in-progress` | `beginHandoff` called again while that session is already handing off |
 
-`session.push` answers `input-invalid` for an empty body, and `asset-count-exceeded` when one message carries more than 4 images. `session.close` and `session.delete` do not fail for an unknown session id: `close` does nothing and `delete` answers `sessions: 0` with zero counts.
+`session.push` answers `input-invalid` for an empty body, and `asset-count-exceeded` when one message carries more than 4 images. `session.delete` answers `sessions: 0` with zero counts for an unknown session id; `session.close` needs the session to exist to answer `{ session }`.
 
 ## Uninstalling
 

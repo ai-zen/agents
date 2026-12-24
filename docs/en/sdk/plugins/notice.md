@@ -34,7 +34,7 @@ The `notice` plugin provides `app.notices`: it stores the notices raised by the 
 |---|---|
 | `push(input)` | Stores a notice and returns the row; when `sessionId` is present and that session is running, a `_notice` session update is sent as well |
 | `list(sessionId?)` | Lists all notices without an argument and that session's notices with one; ordered by `createdAt` descending, then `id` |
-| `clear(sessionId?)` | Clears all notices without an argument, or that session's notices with one |
+| `clear(sessionId?)` | Clears all notices without an argument, or that session's notices with one; returns how many rows were cleared |
 | `clearOne(id)` | Deletes one notice and returns it; `undefined` when it does not exist |
 
 `push` emits `notice.changed` (`noticeId`, `level`, `code`, `sessionId`); `clear` emits `notice.cleared` (`sessionId`), and `notice.cleared` emitted by `clearOne` also carries `noticeId`. When a notice has no session, `sessionId` is `null`.
@@ -44,8 +44,8 @@ The `notice` plugin provides `app.notices`: it stores the notices raised by the 
 | Procedure | Input | Output |
 |---|---|---|
 | `notice.list` | `{ sessionId? }` | `{ notices }` |
-| `notice.clear` | `{ sessionId? }` | `{}` |
-| `notice.delete` | `{ id }` | `{ changed }`: `true` when that id existed and was removed |
+| `notice.clear` | `{ sessionId? }` | `{ cleared }`: how many notices were cleared |
+| `notice.delete` | `{ noticeId }` | `{ changed }`: `true` when that id existed and was removed |
 
 ## Where notices come from
 

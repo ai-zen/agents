@@ -1,5 +1,5 @@
 import type { App } from "../../app/App.js";
-import { describe } from "../../app/document.js";
+import { describe, textOf } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
 import type { Translator } from "../../app/translator/index.js";
 import {
@@ -132,6 +132,13 @@ export class Models {
     return [...this.imageModelRows];
   }
 
+  pickImageModel(id: string | null): ImageModelRow | undefined {
+    const wanted = id ?? this.app.settings.defaultImageModel;
+    return wanted === null
+      ? this.imageModels()[0]
+      : this.imageModels().find((one) => one.id === wanted);
+  }
+
   endpoint(id: string): EndpointRow | undefined {
     return this.endpointById.get(id);
   }
@@ -144,42 +151,42 @@ export class Models {
     return { model, endpoint };
   }
 
-  async createEndpoint(endpoint: Record<string, unknown>): Promise<EndpointRow[]> {
+  async createEndpoint(endpoint: Record<string, unknown>): Promise<EndpointRow> {
     this.assertWritable();
     await this.write(createEndpoint(this.document(), endpoint, this.t));
-    return this.endpoints();
+    return written(this.endpoint(textOf(endpoint.id) ?? ""), "endpoint");
   }
 
-  async updateEndpoint(id: string, change: Record<string, unknown>): Promise<EndpointRow[]> {
+  async updateEndpoint(id: string, change: Record<string, unknown>): Promise<EndpointRow> {
     this.assertWritable();
     await this.write(updateEndpoint(this.document(), id, change, this.t));
-    return this.endpoints();
+    return written(this.endpoint(id), "endpoint");
   }
 
-  async removeEndpoint(id: string): Promise<EndpointRow[]> {
+  async removeEndpoint(id: string): Promise<{ changed: boolean }> {
     this.assertWritable();
     assertNotFactoryRow(this.app.seed.models, "endpoints", id, this.t);
     await this.write(removeEndpoint(this.document(), id, this.t));
-    return this.endpoints();
+    return { changed: true };
   }
 
-  async createTextModel(model: Record<string, unknown>): Promise<TextModelRow[]> {
+  async createTextModel(model: Record<string, unknown>): Promise<TextModelRow> {
     this.assertWritable();
     await this.write(
       createModel(this.app.seed.models, this.document(), model, this.t),
     );
-    return this.textModels();
+    return written(this.textModelById.get(textOf(model.id) ?? ""), "text model");
   }
 
-  async updateTextModel(id: string, change: Record<string, unknown>): Promise<TextModelRow[]> {
+  async updateTextModel(id: string, change: Record<string, unknown>): Promise<TextModelRow> {
     this.assertWritable();
     await this.write(
       updateModel(this.app.seed.models, this.document(), id, change, this.t),
     );
-    return this.textModels();
+    return written(this.textModelById.get(id), "text model");
   }
 
-  async removeTextModel(id: string): Promise<TextModelRow[]> {
+  async removeTextModel(id: string): Promise<{ changed: boolean }> {
     this.assertWritable();
     assertNotFactoryRow(this.app.seed.models, "textModels", id, this.t);
     await this.redirectDefaults((document) =>
@@ -188,30 +195,31 @@ export class Models {
     await this.write(
       removeModel(this.app.seed.models, this.app.seed.settings, this.document(), id, this.t),
     );
-    return this.textModels();
+    return { changed: true };
   }
 
-  async resetTextModel(id: string): Promise<TextModelRow[]> {
+  async resetTextModel(id: string): Promise<TextModelRow> {
     this.assertWritable();
     await this.write(
       resetModel(this.app.seed.models, this.document(), id, this.t),
     );
-    return this.textModels();
+    return written(this.textModelById.get(id), "text model");
   }
 
-  async createImageModel(model: Record<string, unknown>): Promise<ImageModelRow[]> {
+  async createImageModel(model: Record<string, unknown>): Promise<ImageModelRow> {
     this.assertWritable();
     await this.write(createImageModel(this.document(), model, this.t));
-    return this.imageModels();
+    const id = textOf(model.id) ?? "";
+    return written(this.imageModels().find((row) => row.id === id), "image model");
   }
 
-  async updateImageModel(id: string, change: Record<string, unknown>): Promise<ImageModelRow[]> {
+  async updateImageModel(id: string, change: Record<string, unknown>): Promise<ImageModelRow> {
     this.assertWritable();
     await this.write(updateImageModel(this.document(), id, change, this.t));
-    return this.imageModels();
+    return written(this.imageModels().find((row) => row.id === id), "image model");
   }
 
-  async removeImageModel(id: string): Promise<ImageModelRow[]> {
+  async removeImageModel(id: string): Promise<{ changed: boolean }> {
     this.assertWritable();
     assertNotFactoryRow(this.app.seed.models, "imageModels", id, this.t);
     await this.redirectDefaults((document) =>
@@ -232,15 +240,15 @@ export class Models {
         this.t,
       ),
     );
-    return this.imageModels();
+    return { changed: true };
   }
 
-  async resetImageModel(id: string): Promise<ImageModelRow[]> {
+  async resetImageModel(id: string): Promise<ImageModelRow> {
     this.assertWritable();
     await this.write(
       resetImageModel(this.app.seed.models, this.document(), id, this.t),
     );
-    return this.imageModels();
+    return written(this.imageModels().find((row) => row.id === id), "image model");
   }
 
   private assertWritable(): void {
@@ -361,6 +369,12 @@ export class Models {
       }
     }
   }
+}
+
+
+function written<T>(row: T | undefined, what: string): T {
+  if (row === undefined) throw new Error(`the catalog write left no ${what}`);
+  return row;
 }
 
 function mergeGroup(factory: readonly RawRow[], user: readonly RawRow[]): RawRow[] {

@@ -1,22 +1,22 @@
 # 素材插件（asset）
 
-`asset` 插件提供 `app.assets`（素材服务）与 `app.images`（图片模型视图），并挂出 `asset.get`、`asset.upload` 与 `asset.list`。它预装于 `App`：图片输入、`view_image` 与 `generate_image` 所依赖的素材去向都由它决定。
+`asset` 插件提供 `app.assets`（素材服务），并挂出 `asset.get`、`asset.upload` 与 `asset.list`。它预装于 `App`：图片输入、`view_image` 与 `generate_image` 所依赖的素材去向都由它决定。
 
 ## 提供内容
 
 | 项 | 内容 |
 |---|---|
-| 导出 | 包根导出 `AssetPlugin`、`Assets`、`assetIdsOf`、`assetRoutes`、`assetRowSchema` 与类型 `AssetRow`；插件目录内另导出 `Images` 与类型 `AssetDeps`、`ImageDeps`，`records.ts` 中定义了 `imageSectionOf` |
+| 导出 | 包根导出 `AssetPlugin`、`Assets`、`assetIdsOf`、`assetRoutes`、`assetRowSchema` 与类型 `AssetRow`；插件目录内另导出类型 `AssetDeps`，`records.ts` 中定义了 `imageSectionOf` |
 | 插件 id | `asset` |
-| 服务字段 | `app.assets`（`Assets`）；`app.images`（`Images`） |
+| 服务字段 | `app.assets`（`Assets`） |
 | 路由 | `asset.get`、`asset.upload`、`asset.list`（`assetRoutes`） |
 | 库表 | `assets`（`id`、`payload`，生成列 `sha256`、`createdAt`，`sha256` 唯一索引）、`asset_files`（`assetId`、`endpointId`、`fileId` 联合主键） |
 | 字节 | 经 `app.blobs` 存取；使用 `file-blobs` 时位于 `<数据根>/v2/assets/<sha256>` |
-| 设置项 | 不登记字段；`Images.pick` 读取 `defaultImageModel` |
+| 设置项 | 不登记字段；`Models.pickImageModel` 读取 `defaultImageModel` |
 
-`install` 创建 `Assets` 与 `Images`，分别挂到 `app.assets` 与 `app.images`，并把 `assetRoutes` 加入 `app.routes`。
+`install` 创建 `Assets` 并挂到 `app.assets`，再把 `assetRoutes` 加入 `app.routes`。
 
-`app.images` 不属于 `ServiceMap`，因此 `app.hasService("images")` 不反映它是否存在：能力装配中的 `images` 域按「`app.images` 存在且配置中有图片模型」判定，见[能力](../../host/guide/capabilities.md)。
+图片模型视图已并入 `app.models`（`imageModels()` / `pickImageModel()`）：`generate_image` 除要求 `assets` 域外，还要求模型目录中存在图片模型，否则在能力装配时以 `image-models-missing` 剔除，见[能力](../../host/guide/capabilities.md)。
 
 ## 素材记录与字节
 
@@ -62,7 +62,7 @@
 
 ## 卸载
 
-插件未定义 `uninstall`：`app.unuse("asset")` 与 `app.stop()` 移除 `asset.*` 路由与 `app.assets`、`app.images` 字段，已写入的记录与字节文件保持不变。未安装时 `assets` 域不成立，要求该域的工具（`view_image`、`generate_image`）在装配时按 `missing-domain` 剔除，会话侧的图片改写也不再挂接。
+插件未定义 `uninstall`：`app.unuse("asset")` 与 `app.stop()` 移除 `asset.*` 路由与 `app.assets` 字段，已写入的记录与字节文件保持不变。未安装时 `assets` 域不成立，要求该域的工具（`view_image`、`generate_image`）在装配时按 `missing-domain` 剔除，会话侧的图片改写也不再挂接。
 
 ## 相关链接
 

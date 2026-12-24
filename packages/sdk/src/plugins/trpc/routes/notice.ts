@@ -10,13 +10,12 @@ export const noticeRoutes = {
     .query(({ input, ctx }) => ({ notices: ctx.app.notices.list(input.sessionId) })),
   "notice.clear": hostProcedure
     .input(z.object({ sessionId: z.string().optional() }))
-    .output(z.object({}))
-    .mutation(({ input, ctx }) => {
-      ctx.app.notices.clear(input.sessionId);
-      return {};
-    }),
+    .output(z.object({ cleared: z.number() }))
+    .mutation(({ input, ctx }) => ({ cleared: ctx.app.notices.clear(input.sessionId) })),
   "notice.delete": hostProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ noticeId: z.string() }))
     .output(z.object({ changed: z.boolean() }))
-    .mutation(({ input, ctx }) => ({ changed: ctx.app.notices.clearOne(input.id) !== undefined })),
+    .mutation(({ input, ctx }) => ({
+      changed: ctx.app.notices.clearOne(input.noticeId) !== undefined,
+    })),
 } as const satisfies HostRoutes;

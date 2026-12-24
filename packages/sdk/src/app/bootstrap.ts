@@ -93,11 +93,11 @@ async function ensureDefaultAgent(
   seed: FactoryDocuments,
   deps: BootstrapDeps,
 ): Promise<BootstrapStep> {
-  const path = join(agentsDir, `${seed.agent.id}.json`);
+  const path = join(agentsDir, `${seed.agents.id}.json`);
   const read = await readJsonFile(path, deps.t);
 
   if (read.kind === "missing")
-    return { outcome: await seedDefinition(agentsDir, path, seed.agent) };
+    return { outcome: await seedDefinition(agentsDir, path, seed.agents) };
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     const warning = deps.t(
@@ -108,7 +108,7 @@ async function ensureDefaultAgent(
         archived: kept,
       },
     );
-    await writeDefinition(path, seed.agent);
+    await writeDefinition(path, seed.agents);
     return { outcome: "recovered", archived: { path, archived: kept }, warning };
   }
 
@@ -116,7 +116,7 @@ async function ensureDefaultAgent(
 
   if (read.document.custom === true) return { outcome: "kept" };
 
-  const messages = seed.agent.messages;
+  const messages = seed.agents.messages;
   if (sameMessages(read.document.messages, messages)) return { outcome: "kept" };
   await writeJsonFile(
     path,

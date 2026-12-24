@@ -34,7 +34,7 @@
 |---|---|
 | `push(input)` | 写入一条通知并返回该记录；带 `sessionId` 且该会话正在运行时，同时发出 `_notice` 会话更新 |
 | `list(sessionId?)` | 不带参数时列出全部通知，带参数时列出该会话的通知；均按 `createdAt` 倒序、`id` 排序 |
-| `clear(sessionId?)` | 不带参数时清空全部通知，带参数时清除该会话的通知 |
+| `clear(sessionId?)` | 不带参数时清空全部通知，带参数时清除该会话的通知；返回被清除的条数 |
 | `clearOne(id)` | 删除一条通知并返回它；不存在时返回 `undefined` |
 
 `push` 之后发出事件 `notice.changed`（`noticeId`、`level`、`code`、`sessionId`）；`clear` 发出 `notice.cleared`（`sessionId`），`clearOne` 发出的 `notice.cleared` 另带 `noticeId`。没有所属会话时 `sessionId` 为 `null`。
@@ -44,8 +44,8 @@
 | 过程 | 入参 | 返回 |
 |---|---|---|
 | `notice.list` | `{ sessionId? }` | `{ notices }` |
-| `notice.clear` | `{ sessionId? }` | `{}` |
-| `notice.delete` | `{ id }` | `{ changed }`：该 id 存在并被删除时为 `true` |
+| `notice.clear` | `{ sessionId? }` | `{ cleared }`：被清除的通知条数 |
+| `notice.delete` | `{ noticeId }` | `{ changed }`：该 id 存在并被删除时为 `true` |
 
 ## 通知的来源
 

@@ -111,7 +111,7 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 | `token list` | 每行 `<id>  <状态>`，状态为 `valid` 或 `revoked (<ISO 时间>)`，note 非空时行末追加；无凭证时输出 `No credentials yet. Create one with "agents-host token create --note <note>"` |
 | `token revoke <id>` | `Revoked <id>`；已撤销时追加 `Already revoked at <ISO 时间>`；id 不存在时 stderr 输出 `Cannot revoke a credential the store does not have: "<id>"`，退出码 1 |
 
-`token` 直接打开该数据根的 SQLite 数据库写入凭证，不要求宿主正在运行；存储只保留令牌的 SHA-256 摘要。用法错误（退出码 2）包括 `Cannot run token: expected one of "create", "list" or "revoke"`、`Cannot run token: the subcommand comes first, and "<flag>" is an option`、`Cannot run token: unknown subcommand "<name>"`、`Cannot read command line: --note is not an option of "token <sub>"`、`Cannot read --note: no text follows`、`Cannot run token revoke: missing the credential id`、`Cannot read command line: unexpected argument "<word>"`。
+`token` 直接打开该数据根的 SQLite 数据库写入凭证，不要求宿主正在运行；宿主运行时也可以用 `credentials.create` / `credentials.list` / `credentials.revoke` 路由完成同一件事（见[访问凭据](../../sdk/plugins/credentials.md)）；存储只保留令牌的 SHA-256 摘要。用法错误（退出码 2）包括 `Cannot run token: expected one of "create", "list" or "revoke"`、`Cannot run token: the subcommand comes first, and "<flag>" is an option`、`Cannot run token: unknown subcommand "<name>"`、`Cannot read command line: --note is not an option of "token <sub>"`、`Cannot read --note: no text follows`、`Cannot run token revoke: missing the credential id`、`Cannot read command line: unexpected argument "<word>"`。
 
 ## 退出码
 

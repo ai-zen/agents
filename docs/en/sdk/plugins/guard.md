@@ -36,7 +36,7 @@ The guard line is read in this order: `guardThreshold` on the session row > `tok
 - A definition that gives both `handoff` and `guard` with `handoff` not lower than `guard` answers `agent-thresholds-inverted`.
 - A value in the file that is not a non-negative number falls back to the factory value and is logged as a warning.
 
-A single session is overridden through `session.updateThresholds { sessionId, handoffThreshold, guardThreshold }`: both fields are required and each takes a number or `null`, where `null` restores the definition value or the factory value. The procedure returns the updated session row (`{ session }`). Thresholds are checked at round boundaries only; operations such as `session.gates` do not affect them.
+A single session is overridden through `session.updateThresholds { sessionId, handoffThreshold, guardThreshold }`: both fields are required and each takes a number or `null`, where `null` restores the definition value or the factory value. The procedure returns the updated session view (`{ session }`). Thresholds are checked at round boundaries only; operations such as `session.gates` do not affect them.
 
 ## One-shot calls
 

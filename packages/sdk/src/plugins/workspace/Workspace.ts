@@ -4,7 +4,10 @@ import { describe } from "../../app/document.js";
 import { type Assembly, type AssemblyRequest, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
 
-export type WorkspaceDeps = Pick<App, "workspaces" | "sources" | "has" | "log" | "translator">;
+export type WorkspaceDeps = Pick<
+  App,
+  "workspaces" | "sources" | "has" | "log" | "translator" | "models"
+>;
 
 export class Workspace {
   private discovered = false;

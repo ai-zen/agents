@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-import { sessionWireRowSchema } from "../../session/records.js";
+import { sessionViewSchema } from "../../session/records.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 const handoffModeSchema = z.enum(["self", "summary"]);
 
 const handoffKindSchema = z.enum(["document", "swap"]);
+
+const sessionResult = z.object({ session: sessionViewSchema });
 
 export const handoffRoutes = {
   "handoff.start": hostProcedure
@@ -16,33 +18,33 @@ export const handoffRoutes = {
         kind: handoffKindSchema.optional(),
       }),
     )
-    .output(z.object({ sessionId: z.string() }))
+    .output(sessionResult)
     .mutation(async ({ input, ctx }) => {
       await ctx.app.handoff.startDocument({
         sessionId: input.sessionId,
         mode: input.mode,
         kind: input.kind,
       });
-      return { sessionId: input.sessionId };
+      return { session: await ctx.app.sessions.viewOf(input.sessionId) };
     }),
   "handoff.cancel": hostProcedure
     .input(z.object({ sessionId: z.string() }))
-    .output(z.object({ sessionId: z.string(), cancelled: z.boolean() }))
-    .mutation(({ input, ctx }) => {
-      const handoff = ctx.app.handoff;
-      return { sessionId: input.sessionId, cancelled: handoff.cancelDocument(input.sessionId) };
+    .output(sessionResult)
+    .mutation(async ({ input, ctx }) => {
+      ctx.app.handoff.cancelDocument(input.sessionId);
+      return { session: await ctx.app.sessions.viewOf(input.sessionId) };
     }),
   "handoff.status": hostProcedure
     .input(z.object({ sessionId: z.string() }))
-    .output(z.object({ sessionId: z.string(), handingOff: z.boolean() }))
-    .query(({ input, ctx }) => ({
-      sessionId: input.sessionId,
-      handingOff: ctx.app.sessions.isHandingOff(input.sessionId),
+    .output(sessionResult)
+    .query(async ({ input, ctx }) => ({
+      session: await ctx.app.sessions.viewOf(input.sessionId),
     })),
   "session.updateAutoHandoff": hostProcedure
     .input(z.object({ sessionId: z.string(), autoHandoff: z.boolean() }))
-    .output(z.object({ session: sessionWireRowSchema }))
-    .mutation(({ input, ctx }) => ({
-      session: ctx.app.handoff.updateAutoHandoff(input.sessionId, input.autoHandoff),
-    })),
+    .output(sessionResult)
+    .mutation(async ({ input, ctx }) => {
+      ctx.app.handoff.updateAutoHandoff(input.sessionId, input.autoHandoff);
+      return { session: await ctx.app.sessions.viewOf(input.sessionId) };
+    }),
 } as const satisfies HostRoutes;

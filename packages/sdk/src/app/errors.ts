@@ -16,6 +16,7 @@ export const HOST_ERROR_CODES = {
   "asset-count-exceeded": "invalid-params",
   "asset-too-large": "invalid-params",
   "config-unreadable": "invalid-params",
+  "credential-missing": "not-found",
   "cwd-not-directory": "invalid-params",
   "default-agent-missing": "invalid-params",
   "default-image-model-missing": "invalid-params",

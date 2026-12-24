@@ -243,12 +243,19 @@ export class MemoryStore implements Store {
       this.noticeRows.delete(id);
     },
     clear: () => {
+      const cleared = this.noticeRows.size;
       this.noticeRows.clear();
+      return cleared;
     },
     clearBySession: (sessionId) => {
+      let cleared = 0;
       for (const [id, row] of this.noticeRows) {
-        if (row.sessionId === sessionId) this.noticeRows.delete(id);
+        if (row.sessionId === sessionId) {
+          this.noticeRows.delete(id);
+          cleared += 1;
+        }
       }
+      return cleared;
     },
   };
   readonly credentials: CredentialsStore = {

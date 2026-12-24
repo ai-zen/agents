@@ -20,10 +20,10 @@
 
 | Procedure | Notes |
 |---|---|
-| `handoff.start { sessionId, mode?, kind? }` → `{ sessionId }` | `mode` is `self` (default) or `summary`; `kind` is `swap` (default) or `document`. The call returns as soon as the handoff has started; the document is written in the background, and the outcome is observed through notices and `handoff.status` |
-| `handoff.status { sessionId }` → `{ sessionId, handingOff }` | Whether this session has a handoff in progress |
-| `handoff.cancel { sessionId }` → `{ sessionId, cancelled }` | Cancels the handoff in progress; `cancelled` is `false` when there is none |
-| `session.updateAutoHandoff { sessionId, autoHandoff }` → `{ session }` | Sets the automatic handoff switch of the session and returns the updated session row |
+| `handoff.start { sessionId, mode?, kind? }` → `{ session }` | `mode` is `self` (default) or `summary`; `kind` is `swap` (default) or `document`. The call returns as soon as the handoff has started; the document is written in the background, and the outcome is observed through notices and `handoff.status` |
+| `handoff.status { sessionId }` → `{ session }` | Returns the session view; `handingOff` says whether a handoff is in progress |
+| `handoff.cancel { sessionId }` → `{ session }` | Cancels the handoff in progress and returns the session view; `handingOff` stays `false` when there is none |
+| `session.updateAutoHandoff { sessionId, autoHandoff }` → `{ session }` | Sets the automatic handoff switch of the session and returns the updated session view |
 
 `handoff.start` checks the session before it starts and answers with an error when:
 

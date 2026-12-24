@@ -1,6 +1,7 @@
 import { acpRoutes } from "../../acp/controller.js";
 import { assetRoutes } from "./asset.js";
 import { agentsRoutes } from "./agents.js";
+import { credentialsRoutes } from "./credentials.js";
 import { formRoutes } from "./form.js";
 import { guardRoutes } from "./guard.js";
 import { handoffRoutes } from "./handoff.js";
@@ -24,6 +25,7 @@ export const builtinRoutes = [
   modelsRoutes,
   settingsRoutes,
   agentsRoutes,
+  credentialsRoutes,
   workspaceRoutes,
   sessionRoutes,
   noticeRoutes,

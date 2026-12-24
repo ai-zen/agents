@@ -1,6 +1,6 @@
 # 访问凭据插件（credentials）
 
-`credentials` 插件提供 `app.credentials`：创建、列出、撤销与校验访问令牌。它预装于 `App`，本身不挂任何路由；`hostProcedure` 的令牌校验与 `trpc` 的本机令牌都依赖该服务。
+`credentials` 插件提供 `app.credentials`：创建、列出、撤销与校验访问令牌，并挂出 `credentials.create`、`credentials.list` 与 `credentials.revoke`。它预装于 `App`；`hostProcedure` 的令牌校验与 `trpc` 的本机令牌都依赖该服务。
 
 ## 提供内容
 
@@ -9,12 +9,12 @@
 | 导出 | 包根导出 `CredentialsPlugin`、`Credentials`、`ensureLocalToken`、`localToken` 与类型 `CredentialRow`；插件目录内另导出类型 `CredentialsDeps`，记录结构 `credentialRowSchema` 定义在其中的 `records.ts` |
 | 插件 id | `credentials` |
 | 服务字段 | `app.credentials`（`Credentials`） |
-| 路由 | 无 |
+| 路由 | `credentials.create`、`credentials.list`、`credentials.revoke` |
 | 库表 | `credentials`（`id`、`payload`，生成列 `digest`、`createdAt`，`digest` 索引） |
 | 数据文件 | 本机令牌 `<数据根>/v2/run/token`（权限 `0600`，单行） |
 | 设置项 | 不登记字段 |
 
-`install` 创建 `Credentials` 实例并挂到 `app.credentials`，不向 `app.routes` 添加路由表。
+`install` 创建 `Credentials` 实例并挂到 `app.credentials`，并把 `credentialsRoutes` 加入 `app.routes`。
 
 ## 凭据记录
 
@@ -25,6 +25,16 @@
 | `note` | 说明：`token create --note` 的值，本机令牌为 `local` |
 | `createdAt` | 毫秒时间戳 |
 | `revokedAt` | 撤销时间，未撤销时为 `null` |
+
+## 管理路由
+
+| 路由 | 入参 | 返回 |
+|---|---|---|
+| `credentials.create` | `{ note }` | `{ credential, token }`；`token` 明文仅此一次返回，记录中只有摘要 |
+| `credentials.list` | 无 | `{ credentials }`（全部凭据记录，按 `createdAt` 倒序、`id` 排序） |
+| `credentials.revoke` | `{ credentialId }` | `{ credential }`：返回撤销后的记录；`revokedAt` 为撤销时间（已撤销的保留首次时间，因此可区分是否已撤销）；id 不存在返回 `credential-missing` |
+
+这三条路由与 `agents-host token create / list / revoke` 走同一套 `Credentials` 方法，区别只是路由要求宿主正在运行并由客户端连上，而 CLI 子命令直接打开该数据根的数据库。
 
 ## 服务方法
 
@@ -50,7 +60,7 @@
 
 ## 卸载
 
-插件未定义 `uninstall`：`app.unuse("credentials")` 与 `app.stop()` 移除 `app.credentials` 字段，已写入的凭据与 `run/token` 保持不变。`trpc` 通过 `requires` 依赖本插件，因此 `trpc` 仍在运行时该卸载以 `plugin-in-use` 被拒绝；令牌校验（`hostProcedure`）同样依赖该服务。
+插件未定义 `uninstall`：`app.unuse("credentials")` 与 `app.stop()` 移除 `credentials.*` 路由与 `app.credentials` 字段，已写入的凭据与 `run/token` 保持不变。`trpc` 通过 `requires` 依赖本插件，因此 `trpc` 仍在运行时该卸载以 `plugin-in-use` 被拒绝；令牌校验（`hostProcedure`）同样依赖该服务。
 
 ## 相关链接
 

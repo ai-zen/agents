@@ -9,7 +9,7 @@
 | Exports (package root) | `McpPlugin`, `Mcp` (the type of `app.mcp`), `mcpRoutes`, `McpConfig`, `McpConnections`, `mcpSource`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS` and others |
 | Plugin id | `mcp` |
 | Source id | `mcp` |
-| Service | `app.mcp`: `config`, `connections`, `start()`, `refresh(cwd)`, `close()`, `listServers(workspaceId)`, `saveServer(workspaceId, scope, server)`, `removeServer(workspaceId, scope, name)` |
+| Service | `app.mcp`: `config`, `connections`, `start()`, `refresh(cwd)`, `close()`, `listServers(workspaceId)`, `saveServer(workspaceId, scope, server)`, `removeServer(workspaceId, scope, serverId)` |
 | Candidates | One per connectable server (dimension `mcps`, named by the server name); `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, `get_mcp_task_result`, `cancel_mcp_task` (dimension `tools`) |
 | Routes | `mcp.servers.list`, `mcp.servers.update`, `mcp.servers.delete` |
 | App events | Subscribes to `workspace.refreshed` and calls `service.refresh(cwd)` with `event.cwd` |
@@ -39,8 +39,8 @@
 ## Configuration routes
 
 - `mcp.servers.list`: takes `workspaceId`, answers `{ servers: [{ scope, server }] }`.
-- `mcp.servers.update`: takes `workspaceId`, `scope`, `server`, answers the same list after writing.
-- `mcp.servers.delete`: takes `workspaceId`, `scope`, `name`, answers the same list after deleting.
+- `mcp.servers.update`: takes `workspaceId`, `scope`, `server` and answers the written server as `{ server }`.
+- `mcp.servers.delete`: takes `workspaceId`, `scope`, `serverId` and answers `{ changed }`.
 
 `scope` is one of `workspace`, `workspaceAiZen`, `workspaceAgents`, `user` and `userAgents`; only `workspaceAiZen` (`<project>/.ai-zen/mcp.json`) and `user` (`<data root>/v2/mcp.json`) are writable. See [MCP](../../host/guide/capabilities.md) for the layer paths, the file format and transport inference.
 

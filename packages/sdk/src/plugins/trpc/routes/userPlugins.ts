@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { userPluginsListingSchema } from "../../user-plugins/UserPlugins.js";
+import { pluginRowSchema, userPluginsListingSchema } from "../../user-plugins/UserPlugins.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
 export const userPluginsRoutes = {
@@ -9,12 +9,11 @@ export const userPluginsRoutes = {
     .output(userPluginsListingSchema)
     .query(({ ctx }) => ctx.app.userPlugins.listing()),
   "userPlugins.setEnabled": hostProcedure
-    .input(z.object({ id: z.string().min(1), enabled: z.boolean() }))
-    .output(userPluginsListingSchema)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.userPlugins.setEnabled(input.id, input.enabled);
-      return ctx.app.userPlugins.listing();
-    }),
+    .input(z.object({ pluginId: z.string().min(1), enabled: z.boolean() }))
+    .output(z.object({ plugin: pluginRowSchema }))
+    .mutation(async ({ input, ctx }) => ({
+      plugin: await ctx.app.userPlugins.setEnabled(input.pluginId, input.enabled),
+    })),
   "userPlugins.reload": hostProcedure
     .input(z.void())
     .output(userPluginsListingSchema)

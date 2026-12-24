@@ -36,7 +36,7 @@
 - 定义文件同时给出 `handoff` 与 `guard` 且 `handoff` 不小于 `guard` 时返回 `agent-thresholds-inverted`。
 - 文件中写着的阈值不是非负数时改用出厂值并记录一行告警。
 
-单个会话通过 `session.updateThresholds { sessionId, handoffThreshold, guardThreshold }` 覆盖：两个字段都必填，取值为数字或 `null`，`null` 表示该字段恢复为定义值或出厂值。过程返回更新后的会话行（`{ session }`）。阈值只在回合边界判断，`session.gates` 等操作不影响它们。
+单个会话通过 `session.updateThresholds { sessionId, handoffThreshold, guardThreshold }` 覆盖：两个字段都必填，取值为数字或 `null`，`null` 表示该字段恢复为定义值或出厂值。过程返回更新后的会话视图（`{ session }`）。阈值只在回合边界判断，`session.gates` 等操作不影响它们。
 
 ## 一次性调用
 

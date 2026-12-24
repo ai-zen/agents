@@ -20,24 +20,24 @@
 
 | 过程 | 入参 | 返回 |
 |---|---|---|
-| `session.create` | `{ workspaceId, agentId? }` | `{ session }` |
-| `session.rename` | `{ sessionId, name }` | `{ session }`；`name` 去除首尾空白后为空时返回 `input-invalid` |
-| `session.pin` | `{ sessionId, pinned? }` | `{ session }`；不传 `pinned` 表示取反 |
-| `session.setModel` | `{ sessionId, modelId?, thinkingLevel?, level? }` | `{ session }`；`thinkingLevel` 与 `level` 同时提供时以 `thinkingLevel` 为准 |
-| `session.retitle` | `{ sessionId }` | `{ name, nameSource }` 或 `{ name: null, why }`（`model-gave-nothing` / `row-changed`） |
+| `session.create` | `{ workspaceId, agentId? }` | `{ session }`（会话视图） |
+| `session.rename` | `{ sessionId, name }` | `{ session }`（会话视图）；`name` 去除首尾空白后为空时返回 `input-invalid` |
+| `session.pin` | `{ sessionId, pinned? }` | `{ session }`（会话视图）；不传 `pinned` 表示取反 |
+| `session.setModel` | `{ sessionId, modelId?, thinkingLevel?, level? }` | `{ session }`（会话视图）；`thinkingLevel` 与 `level` 同时提供时以 `thinkingLevel` 为准 |
+| `session.retitle` | `{ sessionId }` | `{ session }`（会话视图；新名字与 `nameSource` 在行上）；未起成时另带 `why`（`model-gave-nothing` / `row-changed`） |
 | `session.rewind` | `{ sessionId, messageId }` | `{ content, removed }` |
 | `session.cost` | `{ sessionId }` | `{ messages, assets }` |
 | `session.delete` | `{ sessionId }` | `{ messages, assets, inbox, sessions }` |
-| `session.wake` | `{ sessionId }` | `{ sessionId, alive: true }` |
-| `session.resume` | `{ sessionId }` | `{ sessionId }` |
+| `session.wake` | `{ sessionId }` | `{ session }`（会话视图） |
+| `session.resume` | `{ sessionId }` | `{ session }`（会话视图） |
 | `session.list` | `{ workspaceId? }` | `{ sessions }`（会话视图） |
 | `session.push` | `{ sessionId, content, idempotencyKey?, priority?, source? }` | `{ sessionId, messageId }` |
 | `session.inbox` | `{ sessionId }` | `{ entries }` |
 | `session.clearInbox` | `{ sessionId }` | `{ cleared }` |
-| `session.cancel` | `{ sessionId }` | `{ ok: true, sessionId }` |
+| `session.cancel` | `{ sessionId }` | `{ session }`（会话视图） |
 | `session.continue` | `{ sessionId }` | `{ session }`（会话视图） |
 | `session.gates` | `{ sessionId, inputPaused?, outputPaused? }` | `{ session }`（会话视图） |
-| `session.close` | `{ sessionId }` | `{ sessionId }` |
+| `session.close` | `{ sessionId }` | `{ session }`（会话视图） |
 | `session.history` | `{ sessionId, after? }` | `{ messages }` |
 | `session.open` | `{ sessionId }` | `{ session, messages, inbox }` |
 | `session.update` | `{ sessionId }` | 订阅：帧为 `{ sessionId, update }` |
@@ -74,7 +74,7 @@
 
 | 错误码 | 触发条件 |
 |---|---|
-| `session-missing` | 会话记录不存在（`wake`、`rename`、`pin`、`setModel`、`retitle`、`cost`、`open`、`history`、`inbox`、`clearInbox`、`viewOf` 一类），或该会话当前没有运行中的 Agent（`push`、`cancel`、`gates`、`continue`、`rewind`） |
+| `session-missing` | 会话记录不存在（`wake`、`rename`、`pin`、`setModel`、`retitle`、`cost`、`open`、`history`、`inbox`、`clearInbox`、`close`、`viewOf` 一类），或该会话当前没有运行中的 Agent（`push`、`cancel`、`gates`、`continue`、`rewind`） |
 | `workspace-missing` | `session.create` 指定的工作区不存在 |
 | `session-busy` | `session.rewind` 时会话仍在运行（`working`）或队列中仍有条目（`pending`） |
 | `input-invalid` | `setModel` 未给出 `modelId` 与 `thinkingLevel`、`gates` 未给出两个开关、名称为空、`idempotencyKey` 长度不在 1 到 255 之间、`source` 为空字符串、撤回点不是用户消息，或模型不支持 `systemPrompt` |
@@ -84,7 +84,7 @@
 | `input-paused` / `idempotency-key-mismatch` | 投递时输入闸关闭，或同一个 `idempotencyKey` 已用于内容不同的消息 |
 | `handoff-in-progress` | 会话已在交接中时再次调用 `beginHandoff` |
 
-`session.push` 的 `content` 为空正文时返回 `input-invalid`；单条消息内的图片超过 4 张时返回 `asset-count-exceeded`。`session.close` 与 `session.delete` 对不存在的会话 id 不报错：`close` 无操作，`delete` 返回 `sessions: 0` 与各类计数。
+`session.push` 的 `content` 为空正文时返回 `input-invalid`；单条消息内的图片超过 4 张时返回 `asset-count-exceeded`。`session.delete` 对不存在的会话 id 返回 `sessions: 0` 与各类计数；`session.close` 需要该会话存在才能交回 `{ session }`。
 
 ## 卸载
 

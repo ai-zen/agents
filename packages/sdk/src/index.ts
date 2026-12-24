@@ -153,6 +153,7 @@ export type { HostApiRouter, HostRouter } from "./plugins/trpc/router.js";
 export { builtinRoutes, trpcRoutes } from "./plugins/trpc/routes/index.js";
 export { assetRoutes } from "./plugins/trpc/routes/asset.js";
 export { agentsRoutes } from "./plugins/trpc/routes/agents.js";
+export { credentialsRoutes } from "./plugins/trpc/routes/credentials.js";
 export { formRoutes } from "./plugins/trpc/routes/form.js";
 export { hostRoutes } from "./plugins/trpc/routes/host.js";
 export { noticeRoutes } from "./plugins/trpc/routes/notice.js";
