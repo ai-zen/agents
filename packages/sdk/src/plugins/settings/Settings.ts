@@ -355,6 +355,15 @@ export class Settings extends SettingsReads {
     return await this.writeSetting(keyOrInput);
   }
 
+  async setOne(input: SettingWrite): Promise<SettingRowWithLayer> {
+    const rows = await this.writeSetting(input);
+    const row = rows.find((one) => one.key === input.key);
+    if (row === undefined) {
+      throw new Error(`setting "${input.key}" is not registered: only registered settings can be written`);
+    }
+    return row;
+  }
+
   private async writeSetting(input: SettingWrite): Promise<SettingRowWithLayer[]> {
     const { key, value, layer, workspaceId } = input;
     if (layer === "workspace") {

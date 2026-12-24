@@ -5,6 +5,8 @@ import { hostProcedure, type HostRoutes } from "../t.js";
 
 const settingsResult = z.object({ settings: z.array(settingRowSchema) });
 
+const settingResult = z.object({ setting: settingRowSchema });
+
 export const settingsRoutes = {
   "settings.get": hostProcedure
     .input(z.object({ workspaceId: z.string().optional() }).optional())
@@ -21,9 +23,9 @@ export const settingsRoutes = {
         workspaceId: z.string().optional(),
       }),
     )
-    .output(settingsResult)
+    .output(settingResult)
     .mutation(async ({ input, ctx }) => ({
-      settings: await ctx.app.settings.write({
+      setting: await ctx.app.settings.setOne({
         key: input.key,
         value: input.value,
         layer: input.layer,
