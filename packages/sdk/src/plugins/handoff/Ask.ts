@@ -10,7 +10,7 @@ export type AskDeps = Pick<
   | "sessions"
   | "notices"
   | "store"
-  | "definitions"
+  | "agents"
   | "paths"
   | "log"
   | "clock"

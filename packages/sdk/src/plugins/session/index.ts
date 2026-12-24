@@ -1,6 +1,5 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { oneShotRoutes } from "../trpc/routes/oneShot.js";
 import { sessionRoutes } from "../trpc/routes/session.js";
 import { Sessions } from "./Sessions.js";
 
@@ -46,15 +45,14 @@ export type {
   PeerSessionWoken,
 } from "./peers/names.js";
 export { sessionRoutes } from "../trpc/routes/session.js";
-export { oneShotRoutes } from "../trpc/routes/oneShot.js";
 
-/** 会话：`app.sessions`、`session.*` 与 `runtime.agent.runOnce` 两张路由表都归它。 */
+/** 会话：`app.sessions` 与 `session.*` 路由表归它；一次性调用（`agents.runOnce`）的路由在 agents 插件那边。 */
 export class SessionPlugin implements Plugin {
   readonly id = "session";
 
   install(app: App): void {
     app.sessions = new Sessions(app);
 
-    app.routes.push(sessionRoutes, oneShotRoutes);
+    app.routes.push(sessionRoutes);
   }
 }

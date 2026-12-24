@@ -241,7 +241,7 @@ describe("坏文件", () => {
 });
 
 describe("删一条模型：指着它的默认项跟着清（清的是设置那一份）", () => {
-  it("`models.text.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
+  it("`models.textModels.delete` 之后，设置里那一格被删掉、读到的是登记里的默认", async () => {
     const { app, settingsFile } = await testbed('{\n  "defaultModel": "m"\n}\n', [], {
       endpoints: [
         { id: "ep", name: "EP", apiKey: "", baseUrl: "http://127.0.0.1:1/v1", description: "" },

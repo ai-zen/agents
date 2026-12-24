@@ -2,7 +2,7 @@ import type { Log } from "./ports.js";
 import type { RecordUndo } from "./scope.js";
 import type { Translator } from "./translator/index.js";
 
-export type RowEntity = "session" | "definition";
+export type RowEntity = "session" | "agent";
 
 export interface RowCreationFacts {
   readonly lineage: string | null;

@@ -4,14 +4,14 @@ import type { App } from "../../app/App.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
 
-export type PeerSessionDeps = Pick<App, "sessions">;
+export type PeerSessionDeps = Pick<App, "sessions" | "agents">;
 
 export function peerSessionSource(app: PeerSessionDeps): Source {
   return new PeerSessionSource(app);
 }
 
 class PeerSessionSource implements Source {
-  readonly id = "session-peers";
+  readonly id = "peer-sessions";
   private instances: readonly Tool[] | undefined;
 
   constructor(private readonly app: PeerSessionDeps) {}
@@ -38,7 +38,7 @@ class PeerSessionSource implements Source {
   }
 
   private get list(): readonly Tool[] {
-    this.instances ??= createPeerSessionTools(this.app.sessions);
+    this.instances ??= createPeerSessionTools(this.app);
     return this.instances;
   }
 }

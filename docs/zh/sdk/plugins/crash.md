@@ -1,6 +1,6 @@
 # 崩溃现场（crash）
 
-`CrashPlugin`（id `crash`）在会话因错误结束（`agent.failed` 事件）时，把出错时的消息与错误信息写成一份转储文件，并向该会话推送一条通知。需要在事后查看排障现场时安装该插件。
+`CrashPlugin`（id `crash`）在会话因错误结束（`session.agentFailed` 事件）时，把出错时的消息与错误信息写成一份转储文件，并向该会话推送一条通知。需要在事后查看排障现场时安装该插件。
 
 ## 提供内容
 
@@ -8,7 +8,7 @@
 |---|---|
 | 导出 | `CrashPlugin`；`CRASH_DUMP_NOTICE_CODE` 的值即 `crash-dump` |
 | 插件 id | `crash` |
-| 事件 | 订阅 `agent.failed`；`sessionId` 取不到、或该会话当前没有运行中的 Agent 时不处理 |
+| 事件 | 订阅 `session.agentFailed`；`sessionId` 取不到、或该会话当前没有运行中的 Agent 时不处理 |
 | 通知 | `crash-dump`（`warning`），每次失败替换该会话原有的同码通知 |
 | 服务、路由、设置项、管线 | 无 |
 | `requires` / `needs` | 无 |

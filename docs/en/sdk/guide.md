@@ -54,7 +54,7 @@ Running `node host.mjs` prints a token and keeps going (the open socket keeps th
 | Capability sources | `BuiltinToolsPlugin`, `SkillsPlugin`, `UserToolsPlugin`, `McpPlugin`, `AsyncTasksPlugin`, `PeerSessionsPlugin` |
 | Session behaviour | `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin` |
 | Outward interfaces and process | `TrpcPlugin`, `AcpPlugin`, `UpgradesPlugin` |
-| User plugins under the data root | `UserPluginsPlugin`: `<data root>/v2/plugins/` is scanned and the `plugins.*` routes are provided only after this plugin is installed |
+| User plugins under the data root | `UserPluginsPlugin`: `<data root>/v2/plugins/` is scanned and the `userPlugins.*` routes are provided only after this plugin is installed |
 
 `app.use` works before `app.start()` only; registering a plugin after `app.start()` is refused. Registering the same id twice is refused as well — to replace a preinstalled plugin, use `AppDeps.without` (see the next section).
 

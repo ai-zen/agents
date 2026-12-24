@@ -10,7 +10,7 @@ import type { NoticeRow } from "../notice/records.js";
 
 export const GUARD_BLOCKED_NOTICE_CODE = "guard-blocked";
 
-export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "definitions" | "translator">;
+export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "agents" | "translator">;
 
 export interface ThresholdWrites {
   readonly handoffThreshold: number | null;
@@ -29,7 +29,7 @@ export class Guard {
   private readonly lines: ThresholdsDeps;
 
   constructor(private readonly app: GuardDeps) {
-    this.lines = { definitions: app.definitions, rows: app.sessions };
+    this.lines = { agents: app.agents, rows: app.sessions };
   }
 
   judge(agent: Agent): string | undefined {

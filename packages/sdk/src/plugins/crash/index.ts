@@ -18,7 +18,7 @@ export class CrashPlugin implements Plugin {
   readonly id = "crash";
 
   install(app: App): void {
-    app.on("agent.failed", (event) => {
+    app.on("session.agentFailed", (event) => {
       const sessionId = textOf(event.sessionId);
       if (sessionId === undefined) return;
 

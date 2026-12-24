@@ -3,7 +3,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { AssetRow } from "../plugins/asset/records.js";
 import type { CredentialRow } from "../plugins/credentials/records.js";
 import type { NoticeRow } from "../plugins/notice/records.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "../plugins/models/records.js";
+import type { EndpointRow, ImageModelRow, TextModelRow } from "../plugins/models/records.js";
 import type { MessageSearchScope, SearchHit } from "../plugins/search/records.js";
 import type { SessionRow } from "../plugins/session/records.js";
 import type { SessionTools } from "../plugins/session/tools.js";
@@ -108,9 +108,9 @@ export interface EndpointsStore {
 }
 
 export interface ModelsStore {
-  get(id: string): ModelRow | undefined;
-  put(row: ModelRow): void;
-  list(): ModelRow[];
+  get(id: string): TextModelRow | undefined;
+  put(row: TextModelRow): void;
+  list(): TextModelRow[];
   delete(id: string): boolean;
 }
 

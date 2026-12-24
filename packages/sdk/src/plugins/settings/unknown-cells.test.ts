@@ -95,18 +95,18 @@ describe("助手定义文件里的未知格：点名一次", () => {
       "utf8",
     );
 
-    await app.definitions.load();
+    await app.agents.load();
     expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual([]);
 
-    expect(app.definitions.list().some((one) => one.id === "mine")).toBe(true);
+    expect(app.agents.list().some((one) => one.id === "mine")).toBe(true);
     expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual([
       `Cannot read smokeNote of "${file}": unknown field, ignored`,
     ]);
 
-    expect(app.definitions.document("mine")?.smokeNote).toBe(true);
+    expect(app.agents.document("mine")?.smokeNote).toBe(true);
 
-    await app.definitions.refresh("mine");
-    await app.definitions.refresh("mine");
+    await app.agents.refresh("mine");
+    await app.agents.refresh("mine");
     expect(warnings.filter((line) => line.includes("smokeNote"))).toHaveLength(1);
   });
 });

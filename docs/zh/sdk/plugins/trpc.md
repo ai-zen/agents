@@ -54,7 +54,7 @@ new TrpcPlugin({
 - [SDK](../reference.md)：嵌入宿主、装配顺序与客户端连接示例。
 - [访问凭据（credentials）](credentials.md)：本机令牌与令牌校验由该插件提供，即 `requires` 中的依赖。
 - [客户端与扩展](../reference.md)：`connectHost`、`client` 的类型、订阅写法与错误对象字段。
-- [用户插件（user-plugins）](user-plugins.md)：`plugins.*` 路由由该插件提供，运行期安装的用户插件路由在下一次连接生效。
+- [用户插件（user-plugins）](user-plugins.md)：`userPlugins.*` 路由由该插件提供，运行期安装的用户插件路由在下一次连接生效。
 - [ACP（acp）](acp.md)、[升级（upgrades）](upgrades.md)：两者的路由同样经 `app.routes` 暴露。
 - [运行环境](../../host/reference.md)：`run/` 下的发现文件、本机令牌与日志位置。
 

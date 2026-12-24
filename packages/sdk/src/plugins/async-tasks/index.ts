@@ -8,7 +8,7 @@ export class AsyncTasksPlugin implements Plugin {
 
   install(app: App): void {
     const tasks = new AsyncTasks(app);
-    app.tasks = tasks;
+    app.asyncTasks = tasks;
     app.sources.register(asyncTaskSource(tasks));
   }
 }

@@ -84,7 +84,7 @@ export const handoffDefinitionCells: RowCells = {
       throw new HostError(
         "agent-thresholds-missing",
         t("助手定义「{id}」的交接阈值必须是数字：tokenThresholds.handoff", { id }),
-        { entity: "agentDefinition", agentDefinitionId: id },
+        { entity: "agent", agentId: id },
       );
     }
   },
@@ -94,7 +94,7 @@ declare module "../session/records.js" {
   interface SessionWireCells extends HandoffCells {}
 }
 
-declare module "../definitions/records.js" {
+declare module "../agents/records.js" {
   interface DefinitionWireCells {
     readonly handoffThreshold?: number;
   }

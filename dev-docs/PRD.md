@@ -15,7 +15,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 ## 模型与配置
 
 - **端点**（`models.endpoints.*`）：名字、baseUrl、apiKey、自定义请求头、上下文标识头、一组模型。出厂端点写在代码里（`packages/sdk/src/factory/`），用户自建的存进库里，列表读口按 id 合并两份。
-- **文本模型**（`models.text.*`）与**图片模型**（`models.image.*`）：归属于端点，带上下文窗口、模态、推理档位等；可 `reset` 回出厂值。
+- **文本模型**（`models.textModels.*`）与**图片模型**（`models.imageModels.*`）：归属于端点，带上下文窗口、模态、推理档位等；可 `reset` 回出厂值。
 - **模型解析**：会话行上的模型优先，其次助手定义，最后全局兜底；详情见 [`TRD.md`](TRD.md)。
 - **设置**（`settings.get` / `settings.set`）：不是数据、是偏好。两层文件 `<数据根>/v2/settings.json` 与 `<项目>/.ai-zen/settings.json`（项目覆盖数据根，按格合并），JSONC。核心十格：`language`、`autoTitle`、`maxToolOutput`（默认 32768 字符）、`abortedStrategy`、`defaultAgent`、`defaultModel`、`defaultMigrationModel`、`defaultImageModel`、`namingModel`、`viewMode`（`detailed` / `brief`）。插件可登记自己的格（`autoRefreshTools`）。未知的键不删不改，但会被点名一次；坏文件按默认值跑，不改写原文件。
 
@@ -43,7 +43,7 @@ AI-Zen Agents 是一台跑在本机的 agent 宿主。它在一个数据根里�
 - **附件**：`asset.upload` 上传（上限 4MB，超了直接报错、不截断），原样入库；发给模型时按模型能读的类型重建（图片可带宽高与标签，PDF 等按文本或文件段）。素材在没有任何会话或消息引用时才删。
 - **通知**（`notice.*`）：有语气（信息 / 警告 / 成功 / 错误）、可带寿命（秒数到点消失）、可持久；一段会话只留一条同因的通知，免得刷屏。
 - **表单**（`form.*`）：需要人回答的问题挂在会话上，只活在内存里；答了就办，不跨重启。
-- **崩溃记录**：`agent.failed` 时把当时的消息写到 `<数据根>/v2/logs/crash/`，并留一条通知。
+- **崩溃记录**：`session.agentFailed` 时把当时的消息写到 `<数据根>/v2/logs/crash/`，并留一条通知。
 - **搜索**：`search.messages` / `search.sessions`，走 SQLite FTS。
 - **语言与文案**：宿主侧一份语言（`language` 设置），文案在产生处渲染；跨线的句子是中文成品句，进程日志与内部事故留英文。
 

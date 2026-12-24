@@ -50,7 +50,7 @@
 ## 通知的来源
 
 - 启动通知由 `app.start()` 在插件安装完成之后推送：配置文件无法读取并已归档时推 `config-recovered`，数据库结构版本不同并已归档时推 `database-archived`，两者均为 `warning`，且需要 `notices` 服务存在。
-- 崩溃转储（`crash-dump`）、防护线拦截（`guard-blocked`）、交接文档与交接的取消或失败（`handoff-document`、`handoff-cancelled`、`handoff-failed`）以及助手定义重载（`definition-reloaded`）由相应插件经 `push` 写入。
+- 崩溃转储（`crash-dump`）、防护线拦截（`guard-blocked`）、交接文档与交接的取消或失败（`handoff-document`、`handoff-cancelled`、`handoff-failed`）以及助手定义重载（`agent-reloaded`）由相应插件经 `push` 写入。
 - 删除会话时该会话的通知随之删除（由会话插件在删除流程中完成）。
 
 ## 文案与语言

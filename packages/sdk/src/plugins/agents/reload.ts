@@ -4,14 +4,14 @@ import { describe, textOf } from "../../app/document.js";
 
 export type ReloadDeps = Pick<
   App,
-  "sessions" | "notices" | "events" | "definitions" | "log" | "translator"
+  "sessions" | "notices" | "events" | "agents" | "log" | "translator"
 >;
 
-export const DEFINITION_RELOADED_NOTICE_CODE = "definition-reloaded";
+export const AGENT_RELOADED_NOTICE_CODE = "agent-reloaded";
 
 export async function reloadDefinition(app: ReloadDeps, agentId: string): Promise<string[]> {
   const reloaded: string[] = [];
-  const document = app.definitions.document(agentId);
+  const document = app.agents.document(agentId);
 
   for (const row of app.sessions.list()) {
     if (row.agentId !== agentId) continue;
@@ -21,7 +21,7 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
     try {
       app.notices.push({
         level: "warning",
-        code: DEFINITION_RELOADED_NOTICE_CODE,
+        code: AGENT_RELOADED_NOTICE_CODE,
         sessionId: row.id,
 
         durationMs: null,
@@ -47,14 +47,14 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
 function announce(app: ReloadDeps, agentId: string, reloaded: readonly string[]): void {
   try {
     app.events.emit({
-      name: "definitions.changed",
+      name: "agents.changed",
       agentId,
       reloaded: reloaded.length,
       sessionIds: [...reloaded],
     });
   } catch (cause) {
     app.log.warn(
-      app.translator.t("「definitions.changed」的一个订阅者抛错：{why}", { why: describe(cause) }),
+      app.translator.t("「agents.changed」的一个订阅者抛错：{why}", { why: describe(cause) }),
     );
   }
 }

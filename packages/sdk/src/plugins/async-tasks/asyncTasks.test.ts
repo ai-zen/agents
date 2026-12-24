@@ -323,7 +323,7 @@ describe("后台任务的结果投回会话", () => {
         }),
       ),
     ).toEqual({ taskId: theirs.taskId, cancelled: false });
-    expect(app.tasks.cancel(theirs.taskId)).toBe(true);
+    expect(app.asyncTasks.cancel(theirs.taskId)).toBe(true);
 
     expect(await callTool(cancel, agent, cwd, sessionId, { taskId: "" })).toContain(
       'async_cancel expects "taskId" to be a non-empty string',

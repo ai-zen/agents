@@ -17,8 +17,8 @@ export { ChatCompletionsModel } from "./ChatCompletionsModel.js";
 export { familyNames, MODEL_FAMILIES } from "./registry.js";
 export { modelById, resolveModel } from "./resolveModel.js";
 export type { ModelRequest, ResolvedModel } from "./resolveModel.js";
-export { endpointRowSchema, imageModelRowSchema, modelRowSchema } from "./records.js";
-export type { EndpointRow, ImageModelRow, ModelRow } from "./records.js";
+export { endpointRowSchema, imageModelRowSchema, textModelRowSchema } from "./records.js";
+export type { EndpointRow, ImageModelRow, TextModelRow } from "./records.js";
 export { modelsRoutes } from "../trpc/routes/models.js";
 
 /** 模型目录：`app.models` 与 `models.*` 路由。 */

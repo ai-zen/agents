@@ -1,15 +1,15 @@
 # 后台任务（async-tasks）
 
-`AsyncTasksPlugin` 挂载 `app.tasks` 并注册来源 `async-tasks`，为会话提供 `async_exec`、`async_timeout` 与 `async_cancel`：调用立即返回，命令结束或定时器到期时，结果以高优先级消息推回发起该任务的会话。需要执行超出 `exec` 时限的命令，或需要过一段时间再回到某件事时装配该插件。
+`AsyncTasksPlugin` 挂载 `app.asyncTasks` 并注册来源 `async-tasks`，为会话提供 `async_exec`、`async_timeout` 与 `async_cancel`：调用立即返回，命令结束或定时器到期时，结果以高优先级消息推回发起该任务的会话。需要执行超出 `exec` 时限的命令，或需要过一段时间再回到某件事时装配该插件。
 
 ## 提供内容
 
 | 项 | 值 |
 |---|---|
-| 导出 | `AsyncTasksPlugin`、`AsyncTasks`（`app.tasks` 的类型） |
+| 导出 | `AsyncTasksPlugin`、`AsyncTasks`（`app.asyncTasks` 的类型） |
 | 插件 id | `async-tasks` |
 | 来源 id | `async-tasks` |
-| 服务 | `app.tasks`：`exec`、`timer`、`cancel(taskId, sessionId?)` |
+| 服务 | `app.asyncTasks`：`exec`、`timer`、`cancel(taskId, sessionId?)` |
 | 候选维度 | `tools` |
 | 路由、设置项、应用事件 | 无 |
 | `requires` / `needs` | 无 |
@@ -18,11 +18,11 @@
 
 | 工具 | 作用 | 参数 | 所需域 |
 |---|---|---|---|
-| `async_exec` | 在后台执行一条命令，立即返回任务 id | `command`、`cwd`（`null` 表示当前工作目录）、`timeout`（正整数毫秒，`null` 表示不超时） | `tasks` |
-| `async_timeout` | 设定一个定时器，到期后向会话推送一条消息 | `ms`（正整数毫秒，无上限）、`label`（可选标签，`null` 表示不带，到点原样带回来） | `tasks` |
-| `async_cancel` | 取消仍在进行中的任务 | `taskId`（工具返回的任务 id） | `tasks` |
+| `async_exec` | 在后台执行一条命令，立即返回任务 id | `command`、`cwd`（`null` 表示当前工作目录）、`timeout`（正整数毫秒，`null` 表示不超时） | `asyncTasks` |
+| `async_timeout` | 设定一个定时器，到期后向会话推送一条消息 | `ms`（正整数毫秒，无上限）、`label`（可选标签，`null` 表示不带，到点原样带回来） | `asyncTasks` |
+| `async_cancel` | 取消仍在进行中的任务 | `taskId`（工具返回的任务 id） | `asyncTasks` |
 
-- 三个工具都声明 `requires: "tasks"`，即要求 `app.tasks` 存在（由本插件提供）；未安装本插件时装配报告记为 `missing-domain`（`tasks`）。
+- 三个工具都声明 `requires: "asyncTasks"`，即要求 `app.asyncTasks` 存在（由本插件提供）；未安装本插件时装配报告记为 `missing-domain`（`asyncTasks`）。
 - 一次性调用（`one-shot`）不提供这三个工具；人类会话与子会话不受此限制，见[能力概览与权限](../../host/guide/capabilities.md)。
 - 立即返回的 JSON：`async_exec` 为 `{"started":true,"taskId":"async_exec-1","command":"...","note":"..."}`，给出 `timeout` 时附带该字段；`async_timeout` 为 `{"started":true,"taskId":"async_timeout-2","ms":<n>,"label":"...","note":"..."}`（不带标签时没有 `label`）；`async_cancel` 为 `{"taskId":"...","cancelled":true|false}`。任务 id 由工具名与模块内的递增序号组成。
 - 参数不合法时返回文本，例如 `async_exec expects "command" to be a string`、`async_exec expects "timeout" to be a positive number of milliseconds when given, got ...`、`async_timeout expects "ms" to be a positive number of milliseconds, got ...`、`async_timeout expects "label" to be a string when given, got ...`、`async_cancel expects "taskId" to be a non-empty string, got ...`。
@@ -39,7 +39,7 @@
 
 ## 取消与会话生命周期
 
-- `app.tasks.cancel(taskId, sessionId?)` 取消仍在进行中的任务并返回 `true`；任务已结束或不存在时返回 `false`，给了 `sessionId` 且任务属于别的会话时也返回 `false`。`async_exec` 通过 `AbortSignal` 终止进程组，`async_timeout` 清除定时器。`async_cancel` 走的就是它，带上发起调用的会话，返回 `{"taskId":"...","cancelled":true|false}`。
+- `app.asyncTasks.cancel(taskId, sessionId?)` 取消仍在进行中的任务并返回 `true`；任务已结束或不存在时返回 `false`，给了 `sessionId` 且任务属于别的会话时也返回 `false`。`async_exec` 通过 `AbortSignal` 终止进程组，`async_timeout` 清除定时器。`async_cancel` 走的就是它，带上发起调用的会话，返回 `{"taskId":"...","cancelled":true|false}`。
 - 会话停止或终止（agent 的 `stop` / `kill`）时，本模块取消该会话尚未结束的任务，并记录 `[async-tasks] 会话「{sessionId}」已停止：{count} 个任务已取消`（终止时为「已终止」）。
 
 ## 使用与配置

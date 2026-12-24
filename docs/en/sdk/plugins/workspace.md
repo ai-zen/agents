@@ -39,8 +39,8 @@ The result of `workspace.reload` (`WorkspaceReloadReport`):
 |---|---|
 | `workspaceId` / `cwd` | The refreshed workspace and its directory |
 | `live` | Whether that workspace had a running workspace object at that moment |
-| `reread` | Whether each of the two re-read steps succeeded: `config` (`app.config.reload()`) and `definitions` (`app.definitions.load()`) |
-| `errors` | Failed steps with their reasons; `stage` is `config` or `definitions` |
+| `reread` | Whether each of the two re-read steps succeeded: `config` (`app.config.reload()`) and `agents` (`app.agents.load()`) |
+| `errors` | Failed steps with their reasons; `stage` is `config` or `agents` |
 | `sources` | Per source, the candidate counts (`counts` over the `tools`, `skills` and `mcps` dimensions) and a `failed` flag |
 | `available` | Total candidate counts per dimension |
 | `notRefreshed` | The id, `cwd` and `live` flag of the other workspaces (only the given workspace is refreshed) |

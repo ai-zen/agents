@@ -177,7 +177,7 @@ describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);
-    await app.definitions.update("default", {
+    await app.agents.update("default", {
       tokenThresholds: { handoff: 400_000, guard: 900_000 },
     });
 

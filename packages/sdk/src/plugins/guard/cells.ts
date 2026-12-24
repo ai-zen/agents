@@ -32,7 +32,7 @@ export const guardDefinitionCells: RowCells = {
       throw new HostError(
         "agent-thresholds-missing",
         t("助手定义「{id}」的防护阈值必须是数字：tokenThresholds.guard", { id }),
-        { entity: "agentDefinition", agentDefinitionId: id },
+        { entity: "agent", agentId: id },
       );
     }
     const handoff = thresholds.handoff;
@@ -44,13 +44,13 @@ export const guardDefinitionCells: RowCells = {
           "助手定义「{id}」的交接阈值是 {handoff}，防护阈值是 {guard}：交接阈值必须低于防护阈值，否则请求被拦截后才能触发交接",
           { id, handoff, guard },
         ),
-        { entity: "agentDefinition", agentDefinitionId: id, handoff, guard },
+        { entity: "agent", agentId: id, handoff, guard },
       );
     }
   },
 };
 
-declare module "../definitions/records.js" {
+declare module "../agents/records.js" {
   interface DefinitionWireCells {
     readonly guardThreshold?: number;
   }

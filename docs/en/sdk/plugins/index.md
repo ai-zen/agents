@@ -32,11 +32,11 @@ Inside `install` you receive the same `App` the host itself uses:
 | `app.sources.register(source)` | Add a source that offers candidates (tools / skills / MCP) for a directory |
 | `app.pipeline(stage, middleware)` | Hook a stage of the agent loop; returning a string from `middleware` blocks that step and uses the string as the reason |
 | `app.on(event, handler)` | Subscribe to an event |
-| `app.rows.claim("session" \| "definition", cells)` | Add one extension field to session rows or definition rows |
+| `app.rows.claim("session" \| "agent", cells)` | Add one extension field to session rows or agent rows |
 
 The stages that can be hooked (`StageName`, the `on…` hook names with a lower-case first letter) are: `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-The services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `tasks` and `plugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap`, and the type of `App` is the shell combined with that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing it is handled by the install snapshot and rollback. A service whose plugin is not installed is `undefined` at runtime, and reading it does not throw. Use `app.hasService(name)` to check whether a service is present; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list). `app.images` is not one of those services: it returns `Images | undefined` (available only when the configuration contains image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are exported from the package root.
+The services (`store`, `blobs`, `assets`, `settings`, `config`, `agents`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `asyncTasks` and `userPlugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap`, and the type of `App` is the shell combined with that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing it is handled by the install snapshot and rollback. A service whose plugin is not installed is `undefined` at runtime, and reading it does not throw. Use `app.hasService(name)` to check whether a service is present; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list). `app.images` is not one of those services: it returns `Images | undefined` (available only when the configuration contains image models). `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are exported from the package root.
 
 ## The built-in plugins
 
@@ -48,20 +48,20 @@ The services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`: an in-memory store (for tests) |
 | `SettingsPlugin` | [`settings`](settings.md) | `app.settings`: the settings registry over the two JSONC layers; registers the core fields and reads the files on `install` |
 | `ConfigPlugin` | [`config`](config.md) | `app.config`: the merged endpoint / model / image-model catalog |
-| `DefinitionsPlugin` | [`definitions`](definitions.md) | `app.definitions`: `agents/*.json` |
+| `AgentsPlugin` | [`agents`](agents.md) | `app.agents`: `agents/*.json`, with the `agents.*` routes |
 | `SearchPlugin` | [`search`](search.md) | `app.search`: full-text search over messages and sessions, with the `search.messages` / `search.sessions` routes |
 | `CredentialsPlugin` | [`credentials`](credentials.md) | `app.credentials`: creating, listing, revoking and verifying access tokens |
 | `AssetPlugin` | [`asset`](asset.md) | `app.assets` (assets) and `app.images` (the image-model view), with the `asset.*` routes |
 | `FormPlugin` | [`form`](form.md) | `app.forms`: questions to the user and their answers, with the `form.*` routes |
 | `ModelsPlugin` | [`models`](models.md) | `app.models`: resolving and writing the model catalog, with the `models.*` routes |
 | `NoticePlugin` | [`notice`](notice.md) | `app.notices`: session and host notices, with the `notice.*` routes |
-| `SessionPlugin` | [`session`](session.md) | `app.sessions`: session records and running sessions, with `session.*` and `runtime.agent.runOnce` |
+| `SessionPlugin` | [`session`](session.md) | `app.sessions`: session records and running sessions, with the `session.*` routes |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`: working directories, sources and assembly, with the `workspace.*` routes |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | The source of the built-in tools |
 | `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_timeout`, `async_cancel` and result delivery |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | `.js` / `.mjs` user tools on disk |
 | `SkillsPlugin` | [`skills`](skills.md) | Skills and `load_skill` |
-| `McpPlugin` | [`mcp`](mcp.md) | MCP configuration, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` and the two task tools, with the `config.mcp.*` routes |
+| `McpPlugin` | [`mcp`](mcp.md) | MCP configuration, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` and the two task tools, with the `mcp.servers.*` routes |
 | `PeerSessionsPlugin` | [`peer-sessions`](peer-sessions.md) | `create_session`, `post_message`, `read_session_status`, `wake_session` |
 | `HandoffPlugin` | [`handoff`](handoff.md) | `app.handoff`, the handoff document and swap, thresholds, automatic handoff, and the handoff routes (`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`) |
 | `GuardPlugin` | [`guard`](guard.md) | `app.guard`, the guard-line block and `session.updateThresholds` (requires `handoff`) |
@@ -71,8 +71,8 @@ The services (`store`, `blobs`, `assets`, `settings`, `config`, `definitions`, `
 | `AutoRefreshPlugin` | [`auto-refresh`](auto-refresh.md) | Registers `autoRefreshTools` and rescans workspaces on the tier it selects |
 | `AcpPlugin` | [`acp`](acp.md) | `app.acp`: the ACP service |
 | `TrpcPlugin` | [`trpc`](trpc.md) | `app.trpc`: the WebSocket listener, `host.json`, the local token and the relay (requires `credentials`) |
-| `UpgradesPlugin` | [`upgrades`](upgrades.md) | `app.upgrades`: the version pin, the upgrade exit and `host.upgrade` |
-| `UserPluginsPlugin` | [`user-plugins`](user-plugins.md) | `app.plugins`: scans `<data root>/v2/plugins/`, reads the manifests, imports the entry modules and installs the user plugins; it also provides the enabled state in `plugins.json` and the `plugins.list` / `plugins.setEnabled` / `plugins.reload` routes |
+| `UpgradesPlugin` | [`upgrades`](upgrades.md) | `app.upgrades`: the version pin, the upgrade exit and `upgrades.upgrade` |
+| `UserPluginsPlugin` | [`user-plugins`](user-plugins.md) | `app.userPlugins`: scans `<data root>/v2/plugins/`, reads the manifests, imports the entry modules and installs the user plugins; it also provides the enabled state in `plugins.json` and the `userPlugins.list` / `userPlugins.setEnabled` / `userPlugins.reload` routes |
 
 ## Plugins assembled by `agents-host`
 

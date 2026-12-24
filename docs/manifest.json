@@ -90,7 +90,7 @@
                   },
                   {
                     "title": "助手定义",
-                    "path": "zh/sdk/plugins/definitions.md"
+                    "path": "zh/sdk/plugins/agents.md"
                   },
                   {
                     "title": "模型目录",
@@ -330,7 +330,7 @@
                   },
                   {
                     "title": "Agent definitions",
-                    "path": "en/sdk/plugins/definitions.md"
+                    "path": "en/sdk/plugins/agents.md"
                   },
                   {
                     "title": "Model catalog",

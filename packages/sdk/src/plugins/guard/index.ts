@@ -12,12 +12,12 @@ export { guardRoutes } from "../trpc/routes/guard.js";
 export class GuardPlugin implements Plugin {
   readonly id = "guard";
   readonly requires = ["handoff"];
-  readonly needs = ["definitions", "sessions"] as const;
+  readonly needs = ["agents", "sessions"] as const;
 
   install(app: App): void {
     const service = new Guard(app);
 
-    app.rows.claim("definition", guardDefinitionCells);
+    app.rows.claim("agent", guardDefinitionCells);
 
     app.guard = service;
     app.pipeline("innerLoopStart", async (ctx, next) => {

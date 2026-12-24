@@ -184,7 +184,7 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 
 ## 升级与版本锁定
 
-`host.upgrade`（由 `UpgradesPlugin` 提供，入参 `{ version }`）按以下规则处理：
+`upgrades.upgrade`（由 `UpgradesPlugin` 提供，入参 `{ version }`）按以下规则处理：
 
 1. `version` 必须匹配 `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$`，否则返回 `HostError("version-invalid")`，文案 `「<version>」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号`；
 2. 与已安装版本相同视为可用，否则以 `GET https://registry.npmjs.org/@ai-zen/agents-host/<version>` 校验，非 2xx 或请求失败时返回 `HostError("version-not-available")`，文案 `无法升级到「<version>」：registry 中没有该版本，磁盘上也不是该版本`（registry 访问失败另写一条告警 `无法访问「<url>」上的 registry：<原因>`）；

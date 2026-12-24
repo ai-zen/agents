@@ -333,7 +333,7 @@ export class Session {
       if (this.dead) return;
       this.dead = true;
 
-      emitFact(this.app.events, { name: "agent.removed", sessionId: this.id });
+      emitFact(this.app.events, { name: "session.agentRemoved", sessionId: this.id });
       for (const listener of this.closeListeners) listener();
 
       this.app.sessions.noteRuntime(this.id);
@@ -342,18 +342,18 @@ export class Session {
     this.agent.on("kill", buried);
 
     this.agent.on("start", () => {
-      emitFact(this.app.events, { name: "agent.created", sessionId: this.id });
+      emitFact(this.app.events, { name: "session.agentCreated", sessionId: this.id });
     });
 
     for (const state of ["working", "pending", "idle"] as const) {
       this.agent.on(state, () => {
-        emitFact(this.app.events, { name: "agent.state", sessionId: this.id, state });
+        emitFact(this.app.events, { name: "session.agentState", sessionId: this.id, state });
       });
     }
 
     const notePaused = (side: "input" | "output"): void => {
       emitFact(this.app.events, {
-        name: "agent.paused",
+        name: "session.agentPaused",
         sessionId: this.id,
         side,
         paused: side === "input" ? this.agent.isInboxInputPaused : this.agent.isInboxOutputPaused,
@@ -366,7 +366,7 @@ export class Session {
 
     this.agent.on("failed", ({ error, message }) => {
       emitFact(this.app.events, {
-        name: "agent.failed",
+        name: "session.agentFailed",
         sessionId: this.id,
         messageId: message?.id ?? null,
         code: error instanceof AgentError ? error.code : null,
@@ -375,7 +375,7 @@ export class Session {
     });
     this.agent.on("message-added", ({ message }) => {
       emitFact(this.app.events, {
-        name: "message.created",
+        name: "session.messageCreated",
         sessionId: this.id,
         messageId: message.id,
         role: message.role,
@@ -384,7 +384,7 @@ export class Session {
 
     this.agent.on("message-changed", ({ message }) => {
       emitFact(this.app.events, {
-        name: "message.changed",
+        name: "session.messageChanged",
         sessionId: this.id,
         messageId: message.id,
         status: message.status,
@@ -393,7 +393,7 @@ export class Session {
 
     this.agent.on("message-finished", ({ message }) => {
       emitFact(this.app.events, {
-        name: "message.finished",
+        name: "session.messageFinished",
         sessionId: this.id,
         messageId: message.id,
         status: message.status,
@@ -401,7 +401,7 @@ export class Session {
     });
     this.agent.on("message-removed", ({ message }) => {
       emitFact(this.app.events, {
-        name: "message.removed",
+        name: "session.messageRemoved",
         sessionId: this.id,
         messageId: message.id,
       });
@@ -409,7 +409,7 @@ export class Session {
 
     this.agent.on("delta", ({ source }) => {
       emitFact(this.app.events, {
-        name: "message.delta",
+        name: "session.messageDelta",
         sessionId: this.id,
         messageId: source.message.id,
       });
@@ -417,7 +417,7 @@ export class Session {
 
     const noteInbox = (): void => {
       emitFact(this.app.events, {
-        name: "inbox.changed",
+        name: "session.inboxChanged",
         sessionId: this.id,
         queued: this.agent.inboxSize,
       });
@@ -428,7 +428,7 @@ export class Session {
 
     this.agent.on("denied", ({ hook, reason }) => {
       if (hook !== "onInnerLoopStart") return;
-      emitFact(this.app.events, { name: "request.blocked", sessionId: this.id, reason });
+      emitFact(this.app.events, { name: "session.requestBlocked", sessionId: this.id, reason });
     });
   }
 

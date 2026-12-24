@@ -2,7 +2,7 @@ import type { Plugin } from "./app/Plugin.js";
 import { AssetPlugin } from "./plugins/asset/index.js";
 import { ConfigPlugin } from "./plugins/config/index.js";
 import { CredentialsPlugin } from "./plugins/credentials/index.js";
-import { DefinitionsPlugin } from "./plugins/definitions/index.js";
+import { AgentsPlugin } from "./plugins/agents/index.js";
 import { FileBlobsPlugin } from "./plugins/file-blobs/index.js";
 import { FormPlugin } from "./plugins/form/index.js";
 import { ModelsPlugin } from "./plugins/models/index.js";
@@ -19,7 +19,7 @@ export function builtinPlugins(): Plugin[] {
     new FileBlobsPlugin(),
     new SettingsPlugin(),
     new ConfigPlugin(),
-    new DefinitionsPlugin(),
+    new AgentsPlugin(),
     new SearchPlugin(),
     new CredentialsPlugin(),
     new AssetPlugin(),

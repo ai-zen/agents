@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Model } from "@ai-zen/agents-core";
-import type { AgentNS, ChatRequest, ModelDeclaration } from "@ai-zen/agents-core";
+import type { AgentNS, ChatRequest, ModelDeclaration, Tool } from "@ai-zen/agents-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
@@ -185,7 +185,7 @@ async function settle(): Promise<void> {
 }
 
 async function delegate(app: App, cwd: string, parent: string, label = "干活的"): Promise<string> {
-  const tool = createPeerSessionTools(app.sessions).find((one) => one.name === CREATE_SESSION_TOOL);
+  const tool = createPeerSessionTools(app).find((one) => one.name === CREATE_SESSION_TOOL);
   if (tool === undefined) throw new Error("`create_session` 没有造出来");
   const created = await tool.call(
     { prompt: "把那件活干了", label },
@@ -203,7 +203,7 @@ async function post(
   to: string,
   content: string,
 ): Promise<Record<string, unknown>> {
-  const tool = createPeerSessionTools(app.sessions).find((one) => one.name === POST_MESSAGE_TOOL);
+  const tool = createPeerSessionTools(app).find((one) => one.name === POST_MESSAGE_TOOL);
   if (tool === undefined) throw new Error("`post_message` 没有造出来");
   const sent = await tool.call({ sessionId: to, content }, toolContext({ cwd, sessionId: from }));
   return JSON.parse(String(sent)) as Record<string, unknown>;
@@ -246,7 +246,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     await until(() => answersOf(app, child).length === 1, "下级答完第一句");
     await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
 
-    const status = createPeerSessionTools(app.sessions).find(
+    const status = createPeerSessionTools(app).find(
       (one) => one.name === READ_SESSION_STATUS_TOOL,
     );
     if (status === undefined) throw new Error("`read_session_status` 没有造出来");
@@ -389,5 +389,57 @@ describe("不限层：子会话也能开子会话", () => {
     expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
     expect(arrivalsOf(app, child).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
     expect(warns).toEqual([]);
+  });
+});
+
+interface AgentIdSchema {
+  readonly type?: unknown;
+  readonly enum?: unknown;
+}
+
+function createSessionToolOf(app: App): Tool {
+  const tool = createPeerSessionTools(app).find((one) => one.name === CREATE_SESSION_TOOL);
+  if (tool === undefined) throw new Error("`create_session` 没有造出来");
+  return tool;
+}
+
+function agentIdSchemaOf(tool: Tool): AgentIdSchema {
+  const parameters = tool.parameters as {
+    readonly properties?: Readonly<Record<string, AgentIdSchema>>;
+  };
+  return parameters.properties?.agentId ?? {};
+}
+
+describe("`create_session` 的 `agentId` 枚举当前已加载的 agent 定义", () => {
+  it("enum 列着当前每一条定义的 id 与 null，type 仍是 [\"string\",\"null\"]，没有重复", async () => {
+    const { app } = await bench();
+    const schema = agentIdSchemaOf(createSessionToolOf(app));
+
+    expect(schema.type).toEqual(["string", "null"]);
+
+    const choices = schema.enum as unknown[];
+    expect(choices).toEqual([...app.agents.list().map((one) => one.id), null]);
+    expect(choices).toEqual(["default", null]);
+    expect(choices.at(-1)).toBeNull();
+    expect(new Set(choices).size).toBe(choices.length);
+  });
+
+  it("新增或删掉一条定义后，再读 `parameters` 就跟着变（不是写死的一份）", async () => {
+    const { app } = await bench();
+    const tool = createSessionToolOf(app);
+    expect(agentIdSchemaOf(tool).enum).toEqual(["default", null]);
+
+    await app.agents.create({
+      id: "extra",
+      name: "另一条定义",
+      messages: [{ role: "system", content: "你是另一条定义。" }],
+    });
+    const added = agentIdSchemaOf(tool).enum as unknown[];
+    expect(added).toEqual(["default", "extra", null]);
+    expect(added).toEqual([...app.agents.list().map((one) => one.id), null]);
+    expect(new Set(added).size).toBe(added.length);
+
+    await app.agents.remove("extra");
+    expect(agentIdSchemaOf(tool).enum).toEqual(["default", null]);
   });
 });

@@ -60,7 +60,7 @@ async function failureOf(run: () => unknown): Promise<HostError> {
   throw new Error("这一次调用本该失败");
 }
 
-describe("config.mcp.list", () => {
+describe("mcp.servers.list", () => {
   it("回的是线上那一份：每条只有 scope 与 server 两格（文件路径不出网），停用的那一条也在", async () => {
     const { bed, workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), { alpha: { command: "node" } });
@@ -93,7 +93,7 @@ describe("config.mcp.list", () => {
   });
 });
 
-describe("config.mcp.update", () => {
+describe("mcp.servers.update", () => {
   it("写一条之后回的是写完之后那一份（不必再发一次 list），盘上也确实是那一份", async () => {
     const { workspaceId, mcp, fileOf } = await bench();
 
@@ -148,7 +148,7 @@ describe("config.mcp.update", () => {
   });
 });
 
-describe("config.mcp.delete", () => {
+describe("mcp.servers.delete", () => {
   it("删掉一条之后回的是删完之后那一份：那一层还剩几条就是几条", async () => {
     const { workspaceId, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), {

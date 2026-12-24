@@ -21,7 +21,7 @@ export const pluginRowSchema = z.object({
   reason: z.string().optional(),
 });
 
-export const pluginsResultSchema = z.object({
+export const userPluginsListingSchema = z.object({
   plugins: z.array(pluginRowSchema),
 
   stateError: z.string().optional(),
@@ -29,7 +29,7 @@ export const pluginsResultSchema = z.object({
 
 export type PluginRow = z.infer<typeof pluginRowSchema>;
 
-export type PluginsListing = z.infer<typeof pluginsResultSchema>;
+export type UserPluginsListing = z.infer<typeof userPluginsListingSchema>;
 
 interface UserRow {
   readonly id: string;
@@ -38,7 +38,7 @@ interface UserRow {
   readonly problem?: InstallProblem;
 }
 
-export class Plugins {
+export class UserPlugins {
   private factory: readonly string[] = [];
   private user: readonly UserRow[] = [];
 
@@ -54,7 +54,7 @@ export class Plugins {
   ) {}
 
   /**
-   * `Plugins` 服务起在 `App.install` 写完 `installedPlugins` 之前，自己的 id 由调用方传进来，
+   * `UserPlugins` 服务起在 `App.install` 写完 `installedPlugins` 之前，自己的 id 由调用方传进来，
    * 一并记进出厂名单。
    */
   async start(self: string): Promise<void> {
@@ -62,7 +62,7 @@ export class Plugins {
     await this.scan();
   }
 
-  async reload(): Promise<PluginsListing> {
+  async reload(): Promise<UserPluginsListing> {
     await this.unload();
     await this.scan();
     return this.listing();
@@ -74,7 +74,7 @@ export class Plugins {
     await this.app.unuseAll(user);
   }
 
-  listing(): PluginsListing {
+  listing(): UserPluginsListing {
     const t = this.app.translator.t;
     return {
       plugins: [

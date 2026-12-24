@@ -14,7 +14,7 @@
 | Notices | `guard-blocked` (`warning`) |
 | Pipeline | `innerLoopStart` |
 | `requires` | `handoff` |
-| `needs` | `definitions`, `sessions` |
+| `needs` | `agents`, `sessions` |
 
 `requires: ["handoff"]` is there because the two threshold cells on session rows and definition rows are claimed by `handoff`: without it, `start()` does not install this plugin.
 
@@ -32,7 +32,7 @@ At the same time a `guard-blocked` warning notice is pushed to the session, with
 
 The guard line is read in this order: `guardThreshold` on the session row > `tokenThresholds.guard` in the agent definition file > the factory value `800000`.
 
-- With this plugin installed, `tokenThresholds.guard` is required and must be a number when a definition is created or modified (`config.agents.create` / `config.agents.update`); a missing value answers `agent-thresholds-missing`.
+- With this plugin installed, `tokenThresholds.guard` is required and must be a number when a definition is created or modified (`agents.create` / `agents.update`); a missing value answers `agent-thresholds-missing`.
 - A definition that gives both `handoff` and `guard` with `handoff` not lower than `guard` answers `agent-thresholds-inverted`.
 - A value in the file that is not a non-negative number falls back to the factory value and is logged as a warning.
 
@@ -40,7 +40,7 @@ A single session is overridden through `session.updateThresholds { sessionId, ha
 
 ## One-shot calls
 
-A one-shot call (`runtime.agent.runOnce`) gets the same sentence from the sessions module, through `hardLineOf` in `guard/hardLine`; that path reads the `guardThreshold` of the definition only, ignores the override on the session, and pushes no extra notice. The `guardThreshold` cell of a definition row only carries a value while this plugin is installed; without it, one-shot calls have no such check either.
+A one-shot call (`agents.runOnce`) gets the same sentence from the sessions module, through `hardLineOf` in `guard/hardLine`; that path reads the `guardThreshold` of the definition only, ignores the override on the session, and pushes no extra notice. The `guardThreshold` cell of a definition row only carries a value while this plugin is installed; without it, one-shot calls have no such check either.
 
 ## Limits
 
@@ -49,7 +49,7 @@ Thresholds are read per session, so the verdict needs an agent that belongs to o
 ## Relations to other modules
 
 - [Handoff (handoff)](handoff.md): this plugin requires it, and both the threshold cells and the automatic handoff live there. For the two thresholds as a whole, see [Thresholds and handoff](../../host/guide/sessions.md).
-- [Session (session)](session.md) and [Agent definitions (definitions)](definitions.md): this plugin reads the override on the session row through `app.sessions` and the threshold in the definition through `app.definitions`, the two services listed in `needs`.
+- [Session (session)](session.md) and [Agent definitions (agents)](agents.md): this plugin reads the override on the session row through `app.sessions` and the threshold in the definition through `app.agents`, the two services listed in `needs`.
 - [Agent definitions](../../host/guide/settings.md): how `tokenThresholds` is validated on write.
 - [Plugins](index.md): the plugin interface and the built-in plugin list.
 

@@ -1,6 +1,6 @@
 # MCP (mcp)
 
-`McpPlugin` provides the `app.mcp` service, the source `mcp` and the `config.mcp.*` routes: it reads the `mcp.json` layers, decides which MCP servers and runtime tools are usable through `permissions.mcps` and `permissions.tools`, and re-reads the project's list when a workspace is refreshed. Install the plugin to make MCP servers available.
+`McpPlugin` provides the `app.mcp` service, the source `mcp` and the `mcp.servers.*` routes: it reads the `mcp.json` layers, decides which MCP servers and runtime tools are usable through `permissions.mcps` and `permissions.tools`, and re-reads the project's list when a workspace is refreshed. Install the plugin to make MCP servers available.
 
 ## What it provides
 
@@ -11,7 +11,7 @@
 | Source id | `mcp` |
 | Service | `app.mcp`: `config`, `connections`, `start()`, `refresh(cwd)`, `close()`, `listServers(workspaceId)`, `saveServer(workspaceId, scope, server)`, `removeServer(workspaceId, scope, name)` |
 | Candidates | One per connectable server (dimension `mcps`, named by the server name); `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, `get_mcp_task_result`, `cancel_mcp_task` (dimension `tools`) |
-| Routes | `config.mcp.list`, `config.mcp.update`, `config.mcp.delete` |
+| Routes | `mcp.servers.list`, `mcp.servers.update`, `mcp.servers.delete` |
 | App events | Subscribes to `workspace.refreshed` and calls `service.refresh(cwd)` with `event.cwd` |
 | Settings | None; the output limit is read from `maxToolOutput` |
 | Lifecycle | `install` ends with `await service.start()` (reads every layer); `uninstall` calls `app.mcp.close()` to disconnect everything |
@@ -38,14 +38,14 @@
 
 ## Configuration routes
 
-- `config.mcp.list`: takes `workspaceId`, answers `{ servers: [{ scope, server }] }`.
-- `config.mcp.update`: takes `workspaceId`, `scope`, `server`, answers the same list after writing.
-- `config.mcp.delete`: takes `workspaceId`, `scope`, `name`, answers the same list after deleting.
+- `mcp.servers.list`: takes `workspaceId`, answers `{ servers: [{ scope, server }] }`.
+- `mcp.servers.update`: takes `workspaceId`, `scope`, `server`, answers the same list after writing.
+- `mcp.servers.delete`: takes `workspaceId`, `scope`, `name`, answers the same list after deleting.
 
 `scope` is one of `workspace`, `workspaceAiZen`, `workspaceAgents`, `user` and `userAgents`; only `workspaceAiZen` (`<project>/.ai-zen/mcp.json`) and `user` (`<data root>/v2/mcp.json`) are writable. See [MCP](../../host/guide/capabilities.md) for the layer paths, the file format and transport inference.
 
 - The returned list merges the layers from nearest to farthest, keeps the nearest entry for a duplicate name, includes entries with `disabled: true`, and never exposes file paths.
-- `config.mcp.update` changes only the named entry: fields of the given object overwrite the same keys, other keys of that entry and of the rest of the file are kept, and `transport` is written as `type`; when `server.disabled` is not `true` the `disabled` key is removed. The file is replaced through a temporary file and a rename.
+- `mcp.servers.update` changes only the named entry: fields of the given object overwrite the same keys, other keys of that entry and of the rest of the file are kept, and `transport` is written as `type`; when `server.disabled` is not `true` the `disabled` key is removed. The file is replaced through a temporary file and a rename.
 - Error codes: `workspace-missing` (`not-found`, no record for `workspaceId`), `mcp-layer-not-writable` (`unsupported`, writing to a non-writable layer leaves no file behind), `mcp-config-unreadable` (`invalid-params`, the layer file cannot be parsed or its `mcpServers` is not an object, and the file on disk is left untouched), `mcp-server-missing` (`not-found`, the layer has no such entry).
 
 ## Workspace refresh

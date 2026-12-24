@@ -42,7 +42,7 @@ new App(deps: AppDeps)
 
 `Paths` 字段（`pathsFor(dataRoot)` 生成，全部位于 `<数据根>/v2/` 下）：`dataRoot`、`generationDir`、`databaseFile`（`ai-zen.db`）、`blobDir`（`assets`）、`settingsFile`、`memoryFile`（`memory/memory.md`）、`pluginsDir`（`plugins`）、`pluginsFile`（`plugins.json`）、`agentsDir`（`agents`）、`homeDir`、`logs`（`logs`）、`hostFile`（`run/host.json`）、`tokenFile`（`run/token`）、`appLockFile`（`run/app.lock`）、`versionPinFile`（`run/next-version.json`）、`relayIdFile`（`run/relay-id`）、`relayKeyFile`（`run/relay.key`）。`resolveDataRoot(env?)` 依次读取 `AI_ZEN_DIR`、`~/.ai-zen`。
 
-`builtinPlugins()` 返回预装插件实例的数组，顺序为 `SqliteStorePlugin`、`FileBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`；`App` 构造时跳过 `without` 中的 id 后逐个 `use()`。
+`builtinPlugins()` 返回预装插件实例的数组，顺序为 `SqliteStorePlugin`、`FileBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`AgentsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`；`App` 构造时跳过 `without` 中的 id 后逐个 `use()`。
 
 | 成员 | 语义 |
 |---|---|
@@ -70,7 +70,7 @@ new App(deps: AppDeps)
 | `assets` | `Assets` | `asset` |
 | `settings` | `Settings` | `settings` |
 | `config` | `Config` | `config` |
-| `definitions` | `Definitions` | `definitions` |
+| `agents` | `Agents` | `agents` |
 | `forms` | `Forms` | `form` |
 | `models` | `Models` | `models` |
 | `notices` | `Notices` | `notice` |
@@ -84,8 +84,8 @@ new App(deps: AppDeps)
 | `upgrades` | `Upgrades` | `upgrades` |
 | `acp` | `AcpServe` | `acp` |
 | `trpc` | `TrpcServe` | `trpc` |
-| `tasks` | `AsyncTasks` | `async-tasks` |
-| `plugins` | `Plugins` | `user-plugins` |
+| `asyncTasks` | `AsyncTasks` | `async-tasks` |
+| `userPlugins` | `UserPlugins` | `user-plugins` |
 
 `app.images` 不在服务表内：它返回 `Images | undefined`，由 `asset` 插件挂载，仅当配置中存在图片模型时可用（`app.has("images")` 即「存在 `app.images` 且 `config.imageModels` 非空」）。
 
@@ -95,22 +95,23 @@ new App(deps: AppDeps)
 
 | 域 | 路由名 |
 |---|---|
-| `host` | `host.initialize`、`host.diagnostics`、`host.shutdown`、`host.upgrade` |
+| `host` | `host.initialize`、`host.diagnostics`、`host.shutdown` |
 | `session` | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.history`、`session.open`、`session.update`（订阅）、`session.watch`（订阅）、`session.updateAutoHandoff`、`session.updateThresholds` |
-| `runtime` | `runtime.agent.runOnce` |
+| `agents` | `agents.list`、`agents.get`、`agents.create`、`agents.update`、`agents.delete`、`agents.reset`、`agents.runOnce` |
 | `workspace` | `workspace.list`、`workspace.ensure`、`workspace.remove`、`workspace.rename`、`workspace.files`、`workspace.reload` |
-| `config` | `config.agents.list`、`config.agents.get`、`config.agents.create`、`config.agents.update`、`config.agents.delete`、`config.agents.reset`、`config.mcp.list`、`config.mcp.update`、`config.mcp.delete` |
-| `models` | `models.endpoints.list`、`models.endpoints.create`、`models.endpoints.update`、`models.endpoints.delete`、`models.text.list`、`models.text.create`、`models.text.update`、`models.text.delete`、`models.text.reset`、`models.image.list`、`models.image.create`、`models.image.update`、`models.image.delete`、`models.image.reset` |
+| `mcp` | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
+| `models` | `models.endpoints.list`、`models.endpoints.create`、`models.endpoints.update`、`models.endpoints.delete`、`models.textModels.list`、`models.textModels.create`、`models.textModels.update`、`models.textModels.delete`、`models.textModels.reset`、`models.imageModels.list`、`models.imageModels.create`、`models.imageModels.update`、`models.imageModels.delete`、`models.imageModels.reset` |
 | `settings` | `settings.get`、`settings.set` |
 | `notice` | `notice.list`、`notice.clear`、`notice.delete` |
 | `asset` | `asset.get`、`asset.upload`、`asset.list` |
 | `form` | `form.list`、`form.answer` |
 | `search` | `search.messages`、`search.sessions` |
-| `plugins` | `plugins.list`、`plugins.setEnabled`、`plugins.reload` |
+| `user-plugins` | `userPlugins.list`、`userPlugins.setEnabled`、`userPlugins.reload` |
 | `acp` | `acp.attach`（订阅）、`acp.frame` |
+| `upgrades` | `upgrades.upgrade` |
 | `handoff` | `handoff.start`、`handoff.cancel`、`handoff.status` |
 
-返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`models.text.list` 的 `models`）；单条或单个变更返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`config.agents.get` 的 `definition`）；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`session.cost` 的 `{ messages, assets }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
+返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`agents.list` 的 `agents`、`models.textModels.list` 的 `textModels`）；单条或单个变更返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`agents.get` 的 `agent`）；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`session.cost` 的 `{ messages, assets }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
 
 `hostProcedure` 是已带令牌校验与统一错误格式的过程基座，`hostStream(frameSchema)` 在其上记 `meta.frames` 声明订阅每帧结构。自定义路由表以对象形式写点串名，推入 `app.routes` 即可被下一次连接使用：
 
@@ -150,17 +151,17 @@ app.routes.push({
 | 组 | 导出 |
 |---|---|
 | App 与装配 | `App`、`builtinPlugins`、`SERVICE_NAMES`、`pathsFor`、`resolveDataRoot`、`SDK_VERSION`、`coreIds`、`systemClock`、`stderrLog`、`globalFetch`、`factoryDocuments`、`Events`、`Rows`、`foldRowCells`、`Pipelines`、`Sources`、`assemble`、`Translations`、`createTranslator`、`translatorFor`；类型 `AppDeps`、`Paths`、`Versions`、`ServiceMap`、`ServiceName`、`Plugin`、`Clock`、`Fetch`、`Ids`、`Log`、`AppEvent`、`AppEventName`、`EventHandler`、`RowCells`、`Middleware`、`StageName`、`FactoryDocuments`、`Language`、`Translator`、`TranslationTable` |
-| 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`DefinitionsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`、`UserPluginsPlugin` |
+| 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`ConfigPlugin`、`AgentsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`、`UserPluginsPlugin` |
 | 存储与字节 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs`；类型 `Store`、`Blobs`、`AssetsStore`、`CredentialsStore`、`SessionInboxStore`、`SessionMessagesStore`、`NoticesStore`、`SearchStore`、`SessionsStore`、`WorkspacesStore`、`InboxEntry`、`MessageRow` |
-| 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Definitions`、`Models`、`Config`、`Settings`、`Assets`、`Notices`、`Forms`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`、`Upgrades`、`TrpcServe`、`AcpServe`；类型 `AcpConnection`、`AcpServeDeps`、`AcpStdio` |
-| 会话与工作区辅助 | `lastPromptTokens`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`EXCERPT_CHARS`、`sessionWatch`、`sessionWireRowOf`、`createPeerSessionTools`、`skillSource`、`userToolSource`、`builtinSource`、`mcpSource`、`peerSessionSource`、常量 `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`；类型 `SessionView`、`SessionRow`、`SessionWireRow`、`SessionNameSource`、`TitleOutcome`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`SessionWatchFrame`、`WorkspaceRow`、`RowChange`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`Candidate`、`Candidates`、`Source`、`WorkspaceReloadReport`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`McpServer`、`McpEntry`、`McpLayer`、`McpServerManifest`、`McpConnectable`、`McpRejectReason`、`McpTransport`、`McpWriteResult`、`NewNotice`、`NoticeRow`、`NoticeLevel`、`SearchHit`、`MessageSearchScope`、`AssetRow`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`、`AskedForm`、`CredentialRow`、`SettingEntry`、`SettingRowWithLayer`、`SettingType`、`SettingsFile`、`SettingsReads`、`EndpointRow`、`ImageModelRow`、`ModelRow`、`ConfigEndpoint`、`ConfigImageModel`、`ConfigModel`、`AgentDefinition`、`AgentDefinitionRow`、`PeerSessionActivity`、`PeerSessionCreated`、`PeerSessionPosted`、`PeerSessionRejectReason`、`PeerSessionSendRejectReason`、`PeerSessionStatus`、`PeerSessionWoken` |
+| 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Agents`、`Models`、`Config`、`Settings`、`Assets`、`Notices`、`Forms`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`、`Upgrades`、`TrpcServe`、`AcpServe`；类型 `AcpConnection`、`AcpServeDeps`、`AcpStdio` |
+| 会话与工作区辅助 | `lastPromptTokens`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`EXCERPT_CHARS`、`sessionWatch`、`sessionWireRowOf`、`createPeerSessionTools`、`skillSource`、`userToolSource`、`builtinSource`、`mcpSource`、`peerSessionSource`、常量 `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`；类型 `SessionView`、`SessionRow`、`SessionWireRow`、`SessionNameSource`、`TitleOutcome`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`SessionWatchFrame`、`WorkspaceRow`、`RowChange`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`Candidate`、`Candidates`、`Source`、`WorkspaceReloadReport`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`McpServer`、`McpEntry`、`McpLayer`、`McpServerManifest`、`McpConnectable`、`McpRejectReason`、`McpTransport`、`McpWriteResult`、`NewNotice`、`NoticeRow`、`NoticeLevel`、`SearchHit`、`MessageSearchScope`、`AssetRow`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`、`AskedForm`、`CredentialRow`、`SettingEntry`、`SettingRowWithLayer`、`SettingType`、`SettingsFile`、`SettingsReads`、`EndpointRow`、`ImageModelRow`、`TextModelRow`、`ConfigEndpoint`、`ConfigImageModel`、`ConfigModel`、`AgentDefinition`、`AgentDefinitionRow`、`PeerSessionActivity`、`PeerSessionCreated`、`PeerSessionPosted`、`PeerSessionRejectReason`、`PeerSessionSendRejectReason`、`PeerSessionStatus`、`PeerSessionWoken` |
 | 模型适配 | `ChatCompletionsModel`、`resolveModel`、`modelById`、`familyNames`、`listEndpoints`、`listImageModels`、`listModels`、`mergedEndpoints`、`mergedImageModels`、`mergedModels`；类型 `ModelRequest`、`ResolvedModel` |
-| 校验 schema | `sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`noticeRowSchema`、`settingRowSchema`、`endpointRowSchema`、`imageModelRowSchema`、`modelRowSchema`、`formRequestSchema`、`formAnswerSchema`、`searchHitSchema`、`titleOutcomeSchema`、`inboxEntrySchema`、`messageContentSchema`、`sessionToolsSchema`、`dimensionSchema`、`borrowedSchema` |
-| 路由与连接（服务端） | `hostProcedure`、`hostStream`、`createHostApiRouter`、`hostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、`trpcRoutes`、`LOOPBACK_ADDRESS`、各路由表 `hostRoutes`、`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`definitionRoutes`、`pluginsRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`oneShotRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`；类型 `HostApiRouter`、`HostRouter`、`HostRoutes`、`ConnectionContext`、`TrpcServeDeps`、`RelayDial` |
+| 校验 schema | `sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`noticeRowSchema`、`settingRowSchema`、`endpointRowSchema`、`imageModelRowSchema`、`textModelRowSchema`、`formRequestSchema`、`formAnswerSchema`、`searchHitSchema`、`titleOutcomeSchema`、`inboxEntrySchema`、`messageContentSchema`、`sessionToolsSchema`、`dimensionSchema`、`borrowedSchema` |
+| 路由与连接（服务端） | `hostProcedure`、`hostStream`、`createHostApiRouter`、`hostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、`trpcRoutes`、`LOOPBACK_ADDRESS`、各路由表 `hostRoutes`、`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`agentsRoutes`、`userPluginsRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`；类型 `HostApiRouter`、`HostRouter`、`HostRoutes`、`ConnectionContext`、`TrpcServeDeps`、`RelayDial` |
 | 宿主文件与令牌 | `readHostFile`、`writeHostFile`、`clearHostFile`、`isProcessAlive`、`localToken`、`ensureLocalToken`；类型 `HostFileInfo` |
 | 升级 | `readVersionPin`、`writeVersionPin`、`clearVersionPin`（`HOST_PACKAGE`、`UPGRADE_EXIT_CODE` 由 `plugins/upgrades/index.ts` 导出，根入口未转出） |
 | 错误 | `HostError`、`internalError`、`HOST_ERROR_CODES`；类型 `HostErrorCode`、`HostErrorCategory` |
-| 常量与判定 | `DEFAULT_GUARD_LINE`、`DEFAULT_HANDOFF_LINE`、`handoffCellsOf`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`HandoffGate`、`commitSwap`、`rollbackSwap`、`traceBeforeSwap`、`createResumeInstruction`、`HANDOFF_RESUME_SOURCE_LABEL`、`DENY_ALL`、`verdictOf`、`ALLOW_NODE_MODULES`、`scanVerdictOf`、`DEFINITION_RELOADED_NOTICE_CODE`、`reloadDefinition`、`databaseArchivedNotice`、`writeJsonFile`、`settingsFileAt`、`projectSettingsFile`、`assetIdsOf`；类型 `ThresholdsDeps`、`HandoffCells`、`SelfHandoffOutcome`、`SelfHandoffWatch`、`SwapTrace`、`Dimension`、`PermissionNames`、`Permissions`、`ArchivedDatabase` |
+| 常量与判定 | `DEFAULT_GUARD_LINE`、`DEFAULT_HANDOFF_LINE`、`handoffCellsOf`、`thresholdsOf`、`hardLineOf`、`autoHandoffHooks`、`HandoffGate`、`commitSwap`、`rollbackSwap`、`traceBeforeSwap`、`createResumeInstruction`、`HANDOFF_RESUME_SOURCE_LABEL`、`DENY_ALL`、`verdictOf`、`ALLOW_NODE_MODULES`、`scanVerdictOf`、`AGENT_RELOADED_NOTICE_CODE`、`reloadDefinition`、`databaseArchivedNotice`、`writeJsonFile`、`settingsFileAt`、`projectSettingsFile`、`assetIdsOf`；类型 `ThresholdsDeps`、`HandoffCells`、`SelfHandoffOutcome`、`SelfHandoffWatch`、`SwapTrace`、`Dimension`、`PermissionNames`、`Permissions`、`ArchivedDatabase` |
 
 `HostRouter` 是 `builtinRoutes` 的类型，`hostApiRouter` 是同一份路由的静态值，`createHostApiRouter(routes?)` 的默认参数也是它，因此 `createTRPCClient<HostRouter>(...)` 可推导出嵌套代理类型。如需增加带类型的路由，使用 tRPC 的 `mergeRouters(hostApiRouter, 您的路由)`。
 
@@ -176,20 +177,20 @@ app.routes.push({
 | [`memory-blobs`](./plugins/memory-blobs.md) | `MemoryBlobsPlugin` | `app.blobs`：内存存储 |
 | [`settings`](./plugins/settings.md) | `SettingsPlugin` | `app.settings`，`settings.*` 路由 |
 | [`config`](./plugins/config.md) | `ConfigPlugin` | `app.config`（`needs: ["store"]`） |
-| [`definitions`](./plugins/definitions.md) | `DefinitionsPlugin` | `app.definitions`，`config.agents.*` 路由 |
+| [`agents`](./plugins/agents.md) | `AgentsPlugin` | `app.agents`，`agents.*` 路由（含 `agents.runOnce`） |
 | [`search`](./plugins/search.md) | `SearchPlugin` | `app.search`，`search.*` 路由 |
 | [`credentials`](./plugins/credentials.md) | `CredentialsPlugin` | `app.credentials` |
 | [`asset`](./plugins/asset.md) | `AssetPlugin` | `app.assets`、`app.images`，`asset.*` 路由 |
 | [`form`](./plugins/form.md) | `FormPlugin` | `app.forms`，`form.*` 路由 |
 | [`models`](./plugins/models.md) | `ModelsPlugin` | `app.models`，`models.*` 路由 |
 | [`notice`](./plugins/notice.md) | `NoticePlugin` | `app.notices`，`notice.*` 路由 |
-| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`，`session.*` 与 `runtime.agent.runOnce` |
+| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`，`session.*` 路由 |
 | [`workspace`](./plugins/workspace.md) | `WorkspacePlugin` | `app.workspaces`，`workspace.*` 路由 |
 | [`builtin-tools`](./plugins/builtin-tools.md) | `BuiltinToolsPlugin` | 内置工具的来源 |
-| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`，`async_exec` / `async_timeout` / `async_cancel` |
+| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.asyncTasks`，`async_exec` / `async_timeout` / `async_cancel` |
 | [`user-tools`](./plugins/user-tools.md) | `UserToolsPlugin` | 磁盘上的用户工具 |
 | [`skills`](./plugins/skills.md) | `SkillsPlugin` | 技能与 `load_skill` |
-| [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`，`config.mcp.*` 路由与 `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |
+| [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`，`mcp.servers.*` 路由与 `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |
 | [`peer-sessions`](./plugins/peer-sessions.md) | `PeerSessionsPlugin` | `create_session` / `post_message` / `read_session_status` / `wake_session` |
 | [`handoff`](./plugins/handoff.md) | `HandoffPlugin` | `app.handoff`，`handoff.*` 与 `session.updateAutoHandoff` |
 | [`guard`](./plugins/guard.md) | `GuardPlugin` | `app.guard`，`session.updateThresholds`（`requires: ["handoff"]`） |
@@ -199,8 +200,8 @@ app.routes.push({
 | [`auto-refresh`](./plugins/auto-refresh.md) | `AutoRefreshPlugin` | 工具列表自动刷新（`needs: ["settings"]`） |
 | [`acp`](./plugins/acp.md) | `AcpPlugin` | `app.acp`，`acp.attach` / `acp.frame` |
 | [`trpc`](./plugins/trpc.md) | `TrpcPlugin` | `app.trpc`，`host.*` 路由（`requires: ["credentials"]`） |
-| [`upgrades`](./plugins/upgrades.md) | `UpgradesPlugin` | `app.upgrades`，`host.upgrade` |
-| [`user-plugins`](./plugins/user-plugins.md) | `UserPluginsPlugin` | `app.plugins`，`plugins.*` 路由 |
+| [`upgrades`](./plugins/upgrades.md) | `UpgradesPlugin` | `app.upgrades`，`upgrades.upgrade` |
+| [`user-plugins`](./plugins/user-plugins.md) | `UserPluginsPlugin` | `app.userPlugins`，`userPlugins.*` 路由 |
 
 ## 客户端：`@ai-zen/agents-sdk/server-client`
 

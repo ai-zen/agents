@@ -1,6 +1,6 @@
 # Peer sessions (peer-sessions)
 
-`PeerSessionsPlugin` registers the source `session-peers` and offers `create_session`, `read_session_status`, `post_message` and `wake_session`, which let one session open a parallel session, post messages into an existing session, and inspect or wake them. Install the plugin when work should be delegated in parallel or when sessions need to talk to each other.
+`PeerSessionsPlugin` registers the source `peer-sessions` and offers `create_session`, `read_session_status`, `post_message` and `wake_session`, which let one session open a parallel session, post messages into an existing session, and inspect or wake them. Install the plugin when work should be delegated in parallel or when sessions need to talk to each other.
 
 ## What it provides
 
@@ -8,10 +8,10 @@
 |---|---|
 | Export | `PeerSessionsPlugin` |
 | Plugin id | `peer-sessions` |
-| Source id | `session-peers` |
+| Source id | `peer-sessions` |
 | Candidate dimension | `tools`; all four candidates declare `requires: "sessions"` |
 | Routes, settings, events, services | None |
-| `requires` / `needs` | None; `install` only calls `app.sources.register(peerSessionSource(app))`, and the tools use `app.sessions` at run time |
+| `requires` / `needs` | `needs`: `agents` (the `agentId` enum comes from `app.agents`); `install` only calls `app.sources.register(peerSessionSource(app))`, and the tools use `app.sessions` and `app.agents` at run time |
 
 ## Tools
 
@@ -24,7 +24,7 @@
 
 Every tool answers with JSON:
 
-- `create_session`: `{"sessionId":"...","label":"..."}` plus a `hint` on success; `{"rejected":"<reason>","hint":"..."}` when refused, where the reason is `model_unresolved` (no model could be resolved: none on the session, none on the definition and no `defaultModel`) or `no-caller` (the caller's session record is gone). An absent `agentId` keeps the agent recorded on the caller; an absent `modelId` follows the usual resolution order of session, definition and global default. A non-empty `label` becomes the session's name, and the returned `label` is the session's current name (the default name when none was given).
+- `create_session`: `{"sessionId":"...","label":"..."}` plus a `hint` on success; `{"rejected":"<reason>","hint":"..."}` when refused, where the reason is `model_unresolved` (no model could be resolved: none on the session, none on the definition and no `defaultModel`) or `no-caller` (the caller's session record is gone). An absent `agentId` keeps the agent recorded on the caller (its parameter schema enumerates the ids of the current agent definitions plus `null`, which means this session's agent); an absent `modelId` follows the usual resolution order of session, definition and global default. A non-empty `label` becomes the session's name, and the returned `label` is the session's current name (the default name when none was given).
 - `read_session_status`: with no such record the answer is `{"found":false,"status":null,"hint":"..."}`; otherwise `{"found":true,"status":...,"alive":...,"label":...,"lastMessage":...,"hint":"..."}`. `alive: false` means no agent is behind the session, and then `status` is `null`; `status` is one of `working`, `pending` and `idle`; `lastMessage` is the first 300 characters of the latest assistant text, or `null` when there is none. The call reports a single moment's state and excerpt, never history or message counts.
 - `post_message`: `{"accepted":true,"owned":...,"hint":"..."}` on success, where `owned` says whether the target session's `lineage` is the caller; `{"rejected":"<reason>","hint":"..."}` when refused, where the reason is `gone` (no such session record), `dead` (no agent, or the agent is gone) or `paused` (the inbox is not taking messages right now because `push` threw `input-paused`).
 - `wake_session`: `{"found":false,"hint":"..."}` when there is no such session record; `{"found":true,"label":"...","delivered":<bool>,"hint":"..."}` on success, where `delivered` says whether the accompanying `message` was accepted (it is `false` when none was passed); `{"found":true,"label":"...","rejected":"model_unresolved","delivered":false,"hint":"..."}` when no model can be resolved.

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 
 import type { App, Paths } from "../../app/App.js";
-import type { Permissions } from "../definitions/Permissions.js";
+import type { Permissions } from "../agents/Permissions.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { LoadSkillTool, LOAD_SKILL_TOOL } from "./LoadSkillTool.js";
 import { type SkillInfo, discoverSkills } from "./discover.js";

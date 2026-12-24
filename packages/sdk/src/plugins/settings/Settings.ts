@@ -278,7 +278,7 @@ interface SettingWrite {
   readonly workspaceId?: string;
 }
 
-export type SettingsRefs = Pick<App, "definitions" | "store" | "seed">;
+export type SettingsRefs = Pick<App, "agents" | "store" | "seed">;
 
 export interface SettingsWhere {
   readonly workspaceId?: string;
@@ -396,18 +396,18 @@ export class Settings extends SettingsReads {
     const refs = this.refs;
     if (refs === undefined) {
       throw new Error(
-        "setting reference checking needs the App's definitions/store/seed: this Settings was not assembled by an App",
+        "setting reference checking needs the App's agents/store/seed: this Settings was not assembled by an App",
       );
     }
 
     const t = this.translatorAt({});
 
     if (key === "defaultAgent") {
-      if (refs.definitions.list().some((definition) => definition.id === value)) return;
+      if (refs.agents.list().some((definition) => definition.id === value)) return;
       throw new HostError(
         "default-agent-missing",
         t("数据根上没有助手定义「{id}」（agents/{id}.json）", { id: value }),
-        { entity: "agentDefinition", agentDefinitionId: value },
+        { entity: "agent", agentId: value },
       );
     }
 

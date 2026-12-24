@@ -53,7 +53,7 @@ console.log(token);
 | 能力来源 | `BuiltinToolsPlugin`、`SkillsPlugin`、`UserToolsPlugin`、`McpPlugin`、`AsyncTasksPlugin`、`PeerSessionsPlugin` |
 | 会话行为 | `HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin` |
 | 对外接口与进程 | `TrpcPlugin`、`AcpPlugin`、`UpgradesPlugin` |
-| 数据根内的用户插件 | `UserPluginsPlugin`（安装后才扫描 `<数据根>/v2/plugins/`，并提供 `plugins.*` 路由） |
+| 数据根内的用户插件 | `UserPluginsPlugin`（安装后才扫描 `<数据根>/v2/plugins/`，并提供 `userPlugins.*` 路由） |
 
 `app.use` 只在 `app.start()` 之前有效；`app.start()` 之后登记会被拒绝。同一 id 两次登记也会被拒绝，替换预装插件请改用 `AppDeps.without`（见下一节）。
 

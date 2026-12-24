@@ -79,7 +79,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const app = appAt(paths);
     await app.start();
 
-    const written = await app.definitions.write("stamped", {
+    const written = await app.agents.write("stamped", {
       id: "stamped",
       name: "Stamped",
       messages: [{ role: "system", content: "写下这条定义的那句话" }],
@@ -89,7 +89,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
       version?: unknown;
     };
     expect(onDisk.version).toBe(2);
-    expect(app.definitions.document("stamped")?.version).toBe(2);
+    expect(app.agents.document("stamped")?.version).toBe(2);
   }, 30_000);
 
   it("⑤ `mcp.json` 不受这一格管：没有那一格照样读，这一代写出去的也不带它", async () => {

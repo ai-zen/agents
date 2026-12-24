@@ -10,7 +10,7 @@ import { emitFact } from "../../app/events.js";
 import { HostError } from "../../app/errors.js";
 import type { Log } from "../../app/ports.js";
 import type { Translator } from "../../app/translator/index.js";
-import { dimensionSchema, type Dimension } from "../definitions/Permissions.js";
+import { dimensionSchema, type Dimension } from "../agents/Permissions.js";
 import type { Candidates } from "./Sources.js";
 import type { ReloadCounts, ReloadedSource, ReloadStage, WorkspaceReloadReport } from "./reload.js";
 import type { WorkspaceRow } from "./records.js";
@@ -30,7 +30,7 @@ export type WorkspacesDeps = Pick<
   | "settings"
   | "config"
   | "translator"
-  | "definitions"
+  | "agents"
 >;
 
 const MENTION_LIMIT = 500;
@@ -279,9 +279,9 @@ export class Workspaces {
         this.app.log,
         this.app.translator.t,
       ),
-      definitions: await rereadStage(
-        "definitions",
-        () => this.app.definitions.load(),
+      agents: await rereadStage(
+        "agents",
+        () => this.app.agents.load(),
         errors,
         this.app.log,
         this.app.translator.t,

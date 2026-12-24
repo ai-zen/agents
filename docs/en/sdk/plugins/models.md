@@ -6,10 +6,10 @@ The `models` plugin provides `app.models`: it reads the merged catalog of endpoi
 
 | Item | Content |
 |---|---|
-| Exports | `ModelsPlugin`, `Models`, `modelsRoutes`, `ChatCompletionsModel`, `familyNames`, `listEndpoints`, `listImageModels`, `listModels`, `mergedEndpoints`, `mergedImageModels`, `mergedModels`, `modelById`, `resolveModel`, `endpointRowSchema`, `imageModelRowSchema`, `modelRowSchema` and the types `EndpointRow`, `ImageModelRow`, `ModelRow`, `ModelRequest`, `ResolvedModel` from the package root; the plugin directory also exports `MODEL_FAMILIES` and the type `ModelsDeps` |
+| Exports | `ModelsPlugin`, `Models`, `modelsRoutes`, `ChatCompletionsModel`, `familyNames`, `listEndpoints`, `listImageModels`, `listModels`, `mergedEndpoints`, `mergedImageModels`, `mergedModels`, `modelById`, `resolveModel`, `endpointRowSchema`, `imageModelRowSchema`, `textModelRowSchema` and the types `EndpointRow`, `ImageModelRow`, `TextModelRow`, `ModelRequest`, `ResolvedModel` from the package root; the plugin directory also exports `MODEL_FAMILIES` and the type `ModelsDeps` |
 | Plugin id | `models` |
 | Service field | `app.models` (`Models`) |
-| Routes | `models.endpoints.list` / `create` / `update` / `delete`, `models.text.list` / `create` / `update` / `delete` / `reset`, `models.image.list` / `create` / `update` / `delete` / `reset` (`modelsRoutes`) |
+| Routes | `models.endpoints.list` / `create` / `update` / `delete`, `models.textModels.list` / `create` / `update` / `delete` / `reset`, `models.imageModels.list` / `create` / `update` / `delete` / `reset` (`modelsRoutes`) |
 | Tables | `endpoints`, `models`, `image_models`, each with an `id` and a `payload` column |
 | Settings | Registers no field; writes change the values of `defaultModel`, `defaultImageModel`, `defaultMigrationModel` and `namingModel` |
 
@@ -20,7 +20,7 @@ The `models` plugin provides `app.models`: it reads the merged catalog of endpoi
 `Models.endpoints()`, `textModels()` and `imageModels()` return the merged list: factory entries and database records are overlaid by `id`, a database record wins for the same `id`, and ids that exist only in the database come after the factory entries.
 
 - The catalog document is assembled by `catalogDocument`: the three merged groups plus the current default values from the settings.
-- In that document, an image model that has a record in the database carries `custom: true` (both entries created by you and modified factory entries); the flag is removed before the row reaches the database, so entries returned by `models.image.list` have no `custom` field, and neither do entries of `models.text.list` or `models.endpoints.list`.
+- In that document, an image model that has a record in the database carries `custom: true` (both entries created by you and modified factory entries); the flag is removed before the row reaches the database, so entries returned by `models.imageModels.list` have no `custom` field, and neither do entries of `models.textModels.list` or `models.endpoints.list`.
 
 Model resolution is done by `resolveModel`, in the order: the `modelId` on the session row, the `modelId` of the agent definition, the `defaultModel` read in workspace scope; when all three are absent it answers `model-missing`, and so it does when the id is not in the catalog or its endpoint has no `baseUrl`. `modelById` resolves a given id and returns the model with its request parameters, and `familyNames()` returns the protocol family names currently supported.
 
@@ -34,11 +34,11 @@ Every write procedure first builds the full document from the merged catalog, co
 | Endpoints | `models.endpoints.create` | Input `{ endpoint }`; `endpoint.id` is required and must not collide |
 | Endpoints | `models.endpoints.update` | Input `{ id, change }`; `change.id` may only equal `id`; when a non-empty `apiKey` is written and `defaultModel` is not set yet, the model marked `primary: true` on that endpoint becomes `defaultModel` |
 | Endpoints | `models.endpoints.delete` | Input `{ id }`; answers `endpoint-in-use` while text or image models still hang on that endpoint |
-| Text models | `models.text.list` | `{ models }` |
-| Text models | `models.text.create` / `update` / `delete` | Input `{ model }`, `{ id, change }` or `{ id }`; every entry of `reasoningLevels` must be a level the kernel supports |
-| Text models | `models.text.reset` | Restores a factory model to its factory definition |
-| Image models | `models.image.list` | `{ imageModels }` |
-| Image models | `models.image.create` / `update` / `delete` / `reset` | Same inputs as the text model group |
+| Text models | `models.textModels.list` | `{ models }` |
+| Text models | `models.textModels.create` / `update` / `delete` | Input `{ textModel }`, `{ id, change }` or `{ id }`; every entry of `reasoningLevels` must be a level the kernel supports |
+| Text models | `models.textModels.reset` | Restores a factory model to its factory definition |
+| Image models | `models.imageModels.list` | `{ imageModels }` |
+| Image models | `models.imageModels.create` / `update` / `delete` / `reset` | Same inputs as the text model group (creation takes `{ imageModel }`) |
 
 When a text or image model is deleted, defaults that point at it move to the remaining entry on the same endpoint (`defaultModel`, `namingModel`, `defaultImageModel`), and `defaultMigrationModel` falls back to the factory value when no replacement exists on that endpoint; workspace-level defaults are adjusted as well.
 

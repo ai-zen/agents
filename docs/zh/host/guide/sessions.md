@@ -84,7 +84,7 @@ session.setModel { sessionId, modelId?, thinkingLevel? }  →  { session }
 
 记忆文件位于 `<数据根>/v2/memory/memory.md`，**仅在创建会话时读取一次**，超过 4096 个字符时只取前 4096 个字符并说明截断。记忆消息同时告知模型：对记忆的修改在之后新建的会话中生效，对当前会话不生效。需要让记忆立即生效时，请新建会话或对根会话执行交接（交接会重新读取记忆）。由其他会话创建的会话（`lineage` 非 `null`）不注入记忆消息，创建、交接都一样。
 
-修改助手定义后，宿主会向该定义名下运行中的会话发送 `definition-reloaded` 通知并按新定义重启它们：正在执行的回合被中断，排队中的消息保留；新的系统提示词仅对之后新建的会话生效。
+修改助手定义后，宿主会向该定义名下运行中的会话发送 `agent-reloaded` 通知并按新定义重启它们：正在执行的回合被中断，排队中的消息保留；新的系统提示词仅对之后新建的会话生效。
 
 ## 阈值与自动交接
 
@@ -123,4 +123,4 @@ handoff.start { sessionId, mode?, kind? }  →  { sessionId }
 | `read_session_status` | 查看会话当前状态与最近一次回答的摘要（截断到 300 字符） |
 | `wake_session` | 唤醒空闲会话，可同时投递一条消息 |
 
-创建者即「主人」：新会话的 `lineage` 指向创建它的会话，**其回答会自动回投给主人**，主人无需轮询。向并非自己创建的会话发送消息时，回答仍回到该会话的主人，发送方可用 `read_session_status` 查询一次。创建与发送都不限层级；无法解析模型时 `create_session` 与 `wake_session` 返回 `model_unresolved`，向没有 Agent 或已删除的会话发送消息时 `post_message` 返回 `dead` / `gone` / `paused`。一次性调用（`runtime.agent.runOnce`）没有会话，不提供这些工具。细节见[平级会话参考](../../sdk/plugins/peer-sessions.md)。
+创建者即「主人」：新会话的 `lineage` 指向创建它的会话，**其回答会自动回投给主人**，主人无需轮询。向并非自己创建的会话发送消息时，回答仍回到该会话的主人，发送方可用 `read_session_status` 查询一次。创建与发送都不限层级；无法解析模型时 `create_session` 与 `wake_session` 返回 `model_unresolved`，向没有 Agent 或已删除的会话发送消息时 `post_message` 返回 `dead` / `gone` / `paused`。一次性调用（`agents.runOnce`）没有会话，不提供这些工具。细节见[平级会话参考](../../sdk/plugins/peer-sessions.md)。

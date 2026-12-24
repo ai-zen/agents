@@ -184,7 +184,7 @@ The priority of the token: the local token is written to disk before the port is
 
 ## Upgrade and the version pin
 
-`host.upgrade` (provided by `UpgradesPlugin`, input `{ version }`) works by these rules:
+`upgrades.upgrade` (provided by `UpgradesPlugin`, input `{ version }`) works by these rules:
 
 1. `version` must match `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$`, otherwise `HostError("version-invalid")` is returned with the text `"{version}" is not a valid concrete version: the client chooses versions, and the host accepts explicit version numbers only`;
 2. A version equal to the installed one counts as available; otherwise it is checked with `GET https://registry.npmjs.org/@ai-zen/agents-host/<version>`, and a non-2xx answer or a failed request returns `HostError("version-not-available")` with the text `Cannot upgrade to "{version}": the registry has no such version, and neither does the disk`; a failed registry request additionally logs the warning `Cannot reach the registry for "{url}": {why}`;

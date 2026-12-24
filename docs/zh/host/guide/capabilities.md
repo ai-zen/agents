@@ -80,7 +80,7 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 }
 ```
 
-未写传输方式时，有 `command` 视为 `stdio`，有 `url` 视为 `http`；`disabled: true` 使该条目退出候选（删除条目会让较远层的同名配置重新生效）。已连接的服务器提供的工具不逐个进入清单，而是由 `load_mcp`、`call_mcp_tool`、`read_mcp_resource` 与任务工具调用；服务器名与工具名也可连写为别名 `mcp__<服务器>__<工具>`。配置的读写通过 `config.mcp.list` / `config.mcp.update` / `config.mcp.delete` 完成，三者只能写入上述两个可写层。细节见 [MCP 参考](../../sdk/plugins/mcp.md)。
+未写传输方式时，有 `command` 视为 `stdio`，有 `url` 视为 `http`；`disabled: true` 使该条目退出候选（删除条目会让较远层的同名配置重新生效）。已连接的服务器提供的工具不逐个进入清单，而是由 `load_mcp`、`call_mcp_tool`、`read_mcp_resource` 与任务工具调用；服务器名与工具名也可连写为别名 `mcp__<服务器>__<工具>`。配置的读写通过 `mcp.servers.list` / `mcp.servers.update` / `mcp.servers.delete` 完成，三者只能写入上述两个可写层。细节见 [MCP 参考](../../sdk/plugins/mcp.md)。
 
 ## 权限
 
@@ -98,7 +98,7 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 
 - `allow` 为白名单，`*` 表示全部允许；`deny` 为黑名单，`*` 表示全部禁止。
 - **未填写的维度等于全部拒绝**：缺少某个维度时该维度不放行任何项；定义中完全未写 `permissions` 时，所有维度均拒绝。
-- 同一维度同时填写 `allow` 与 `deny`、或两者都未填写时，读取该定义会告警并按该维度全部拒绝处理；经 `config.agents.create` / `config.agents.update` 写入这种写法时返回 `agent-permission-ambiguous`。
+- 同一维度同时填写 `allow` 与 `deny`、或两者都未填写时，读取该定义会告警并按该维度全部拒绝处理；经 `agents.create` / `agents.update` 写入这种写法时返回 `agent-permission-ambiguous`。
 - 也支持顶层按维度分开的写法 `{ "allow": { "tools": […], "skills": […], "mcps": […] } }`（`deny` 同理）：某个维度写了逐维度的规则时以该规则为准。
 
 被权限排除的能力**不会进入模型的能力清单**：模型看不到它，而不是调用后才被拒绝。拒绝原因写入日志，也可由 `host.diagnostics { sessionId }` 读取，取值为 `not-allowed`（不在白名单）、`denied`（在黑名单）、`missing-domain`（所需域不存在）、`model-input`（模型不支持相应输入）与 `excluded`（一次性调用按形态排除）。

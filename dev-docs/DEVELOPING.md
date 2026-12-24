@@ -17,7 +17,7 @@
 `sdk` 的代码只有两档：壳在 `packages/sdk/src/app/`（`App`、`Events`、`Rows`、`Pipelines`、`errors`、`paths`、
 `ports`、`AppLock`、`seed`、`generation`、`document`、`scope`、`services.ts`、`presets.ts`、`Plugin.ts`，`translator` 也留在这里：
 `app/translator/`），其余全在 `packages/sdk/src/plugins/<域或插件>/`：十一个域全拆成了插件
-（`asset` `config` `definitions` `search` `credentials` `form` `models` `notice` `session` `settings` `workspace`），
+（`asset` `config` `agents` `search` `credentials` `form` `models` `notice` `session` `settings` `workspace`），
 实现与插件同目录、`index.ts` 出 `<Xxx>Plugin`；tRPC 的路由也在插件那层（`plugins/trpc/`，按域一份路由表），
 `acp` 在 `plugins/acp/`；发现并加载数据根用户插件那颗也是插件（`plugins/user-plugins/`，`UserPluginsPlugin`）。插件分两档：预装（`App` 默认就装，`builtinPlugins()`：上述十一颗加 `sqlite-store`
 与 `file-blobs`）与可选（显式 `app.use`）；换存储用 `AppDeps.without: ["sqlite-store", "file-blobs"]`。

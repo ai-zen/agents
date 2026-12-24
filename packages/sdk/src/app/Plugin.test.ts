@@ -11,7 +11,7 @@ import { getUntypedClient } from "@trpc/client";
 import { connectHost } from "../server-client/hostClient.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { ConfigPlugin } from "../plugins/config/index.js";
-import { DefinitionsPlugin } from "../plugins/definitions/index.js";
+import { AgentsPlugin } from "../plugins/agents/index.js";
 import { SettingsPlugin } from "../plugins/settings/index.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
@@ -83,7 +83,7 @@ describe("插件那条口", () => {
     expect(bed.app.blobs).toBeUndefined();
     expect(bed.app.settings).toBeUndefined();
     expect(bed.app.config).toBeUndefined();
-    expect(bed.app.definitions).toBeUndefined();
+    expect(bed.app.agents).toBeUndefined();
 
     bed.app.use(probeBase);
     expect(bed.app.installed()).toEqual([]);
@@ -92,7 +92,7 @@ describe("插件那条口", () => {
     await bed.app.start();
     expect(bed.app.installed()).toEqual([
       "settings",
-      "definitions",
+      "agents",
       "search",
       "credentials",
       "asset",
@@ -418,16 +418,16 @@ describe("插件那条口", () => {
     expect(calls).toEqual(["after-throw", "throwing"]);
   }, 30_000);
 
-  it("settings / config / definitions 三颗：卸了字段就没了、重装回来照旧", async () => {
+  it("settings / config / agents 三颗：卸了字段就没了、重装回来照旧", async () => {
     const bed = await testbed("agents-plugin-", { start: false });
     opened.push({ bed });
     await bed.app.start();
 
-    await bed.app.unuse("definitions");
-    expect(bed.app.hasService("definitions")).toBe(false);
-    expect(bed.app.definitions).toBeUndefined();
-    await bed.app.install(new DefinitionsPlugin());
-    expect(bed.app.definitions.list().map((one) => one.id)).toContain("default");
+    await bed.app.unuse("agents");
+    expect(bed.app.hasService("agents")).toBe(false);
+    expect(bed.app.agents).toBeUndefined();
+    await bed.app.install(new AgentsPlugin());
+    expect(bed.app.agents.list().map((one) => one.id)).toContain("default");
 
     await bed.app.unuse("config");
     expect(bed.app.hasService("config")).toBe(false);
@@ -460,7 +460,7 @@ describe("插件那条口", () => {
       "assets",
       "settings",
       "config",
-      "definitions",
+      "agents",
       "forms",
       "models",
       "notices",

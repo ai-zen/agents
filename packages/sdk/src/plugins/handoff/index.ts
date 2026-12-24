@@ -21,7 +21,7 @@ export class HandoffPlugin implements Plugin {
     const service = new Handoff(app);
 
     app.rows.claim("session", handoffRowCells);
-    app.rows.claim("definition", handoffDefinitionCells);
+    app.rows.claim("agent", handoffDefinitionCells);
 
     app.handoff = service;
 
@@ -62,7 +62,7 @@ export class HandoffPlugin implements Plugin {
       return await next();
     });
 
-    app.on("agent.removed", (event) => {
+    app.on("session.agentRemoved", (event) => {
       const sessionId = textOf(event.sessionId);
       if (sessionId === undefined) return;
       service.forgetAgent(sessionId);

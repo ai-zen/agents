@@ -71,7 +71,7 @@ Hand it to the device that connects, as the token that device presents
 
 ## 升级
 
-升级由客户端发起、宿主执行。在终端客户端中执行 `/upgrade`：客户端选定具体版本后调用 `host.upgrade`，宿主校验该版本（与已安装版本相同视为可用，否则访问 npm registry 确认），可用时写入 `<数据根>/v2/run/next-version.json` 并以退出码 `75` 退出，等待重新安装与启动。会话与历史保存在数据库中，重启后仍在，但正在进行的请求会被中断。宿主只接受完整的三段式版本号，不接受「最新版」这类选择。
+升级由客户端发起、宿主执行。在终端客户端中执行 `/upgrade`：客户端选定具体版本后调用 `upgrades.upgrade`，宿主校验该版本（与已安装版本相同视为可用，否则访问 npm registry 确认），可用时写入 `<数据根>/v2/run/next-version.json` 并以退出码 `75` 退出，等待重新安装与启动。会话与历史保存在数据库中，重启后仍在，但正在进行的请求会被中断。宿主只接受完整的三段式版本号，不接受「最新版」这类选择。
 
 `--launcher` 用于声明本机存在启动器：
 

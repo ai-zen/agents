@@ -1,19 +1,19 @@
-# Agent definitions plugin (definitions)
+# Agent definitions plugin (agents)
 
-The `definitions` plugin provides `app.definitions`: it reads and writes the agent definitions stored in `<data root>/v2/agents/<id>.json` and mounts the `config.agents.*` procedures. It is preinstalled on `App`; the meaning of the definition fields is described under [Agent definitions](../../host/guide/settings.md), while this page covers loading, writing and reloading.
+The `agents` plugin provides `app.agents`: it reads and writes the agent definitions stored in `<data root>/v2/agents/<id>.json` and mounts the `agents.*` procedures. It is preinstalled on `App`; the meaning of the definition fields is described under [Agent definitions](../../host/guide/settings.md), while this page covers loading, writing and reloading.
 
 ## What it provides
 
 | Item | Content |
 |---|---|
-| Exports | `DefinitionsPlugin`, `Definitions`, `definitionRoutes`, `reloadDefinition`, `DEFINITION_RELOADED_NOTICE_CODE`, `DENY_ALL`, `dimensionSchema`, `verdictOf` (package root), and the types `AgentDefinition`, `AgentDefinitionRow`, `Dimension`, `PermissionNames`, `Permissions` |
-| Plugin id | `definitions` |
-| Service field | `app.definitions` (`Definitions`) |
-| Routes | `config.agents.list`, `config.agents.get`, `config.agents.create`, `config.agents.update`, `config.agents.delete`, `config.agents.reset` (`definitionRoutes`) |
+| Exports | `AgentsPlugin`, `Agents`, `agentsRoutes`, `reloadDefinition`, `AGENT_RELOADED_NOTICE_CODE`, `DENY_ALL`, `dimensionSchema`, `verdictOf` (package root), and the types `AgentDefinition`, `AgentDefinitionRow`, `Dimension`, `PermissionNames`, `Permissions` |
+| Plugin id | `agents` |
+| Service field | `app.agents` (`Agents`) |
+| Routes | `agents.list`, `agents.get`, `agents.create`, `agents.update`, `agents.delete`, `agents.reset`, `agents.runOnce` (`agentsRoutes`) |
 | Storage | `<data root>/v2/agents/<id>.json`, where the file name is the definition id |
 | Settings | none |
 
-`install` creates `new Definitions(app)`, puts it on `app.definitions`, runs `await definitions.load()`, and adds `definitionRoutes` to `app.routes`.
+`install` creates `new Agents(app)`, puts it on `app.agents`, runs `await agents.load()`, and adds `agentsRoutes` to `app.routes`.
 
 ## Loading and reading
 
@@ -27,7 +27,7 @@ The `definitions` plugin provides `app.definitions`: it reads and writes the age
 
 ## Writing and validation
 
-`create`, `update`, `remove` and `reset` (behind `config.agents.create` / `update` / `delete` / `reset`) and `write(id, document)` are what touch the disk; written files carry `version: 2`, and a document whose content would not change is not rewritten. A failed check answers one of these codes:
+`create`, `update`, `remove` and `reset` (behind `agents.create` / `update` / `delete` / `reset`) and `write(id, document)` are what touch the disk; written files carry `version: 2`, and a document whose content would not change is not rewritten. A failed check answers one of these codes:
 
 | Code | When it is returned |
 |---|---|
@@ -35,7 +35,7 @@ The `definitions` plugin provides `app.definitions`: it reads and writes the age
 | `agent-id-mismatch` | A direct `write(id, document)` whose `id` differs from the file name |
 | `agent-id-immutable` | `update` tries to change the id |
 | `agent-exists` | `create` names an id that already exists |
-| `agent-missing` | The definition does not exist (`config.agents.get`, `update`, `remove` and others) |
+| `agent-missing` | The definition does not exist (`agents.get`, `update`, `remove` and others) |
 | `agent-not-in-catalog` | `reset` names an id that is not the factory default agent (`default`) |
 | `agent-system-message-missing` | `messages` holds no message whose `role` is `system` |
 | `agent-permission-ambiguous` | A dimension gives both `allow` and `deny`, or neither |
@@ -46,25 +46,29 @@ The `definitions` plugin provides `app.definitions`: it reads and writes the age
 - `update` merges `change` into the existing definition at the top level; `id` cannot be changed. When the merged result equals the existing definition, the existing one is returned without writing or reloading.
 - After `remove` deletes the file, a `defaultAgent` that pointed at that definition is also cleared from the user layer and from the settings of every project that referred to it.
 - `reset` rewrites the file from the factory default agent, keeps `createdAt`, sets `updatedAt` and sets `custom` to `false`.
-- An extension field claimed through `app.rows.claim("definition", …)` can refuse the write through its `checkFile`.
+- An extension field claimed through `app.rows.claim("agent", …)` can refuse the write through its `checkFile`.
 
 ## Reloading after a write
 
 `create`, `update` and `reset` call `reloadDefinition(app, agentId)` (also exported from the package root) when the document changed; `remove` and a direct `write` do not trigger a reload.
 
-- For every session whose `agentId` matches and which is currently open, a `warning` notice with code `definition-reloaded` is pushed and `app.sessions.restart(sessionId)` reloads that session with the new definition. The notice text is `The agent definition "{name}" has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.`; a definition without a `name` gets the variant without the name.
+- For every session whose `agentId` matches and which is currently open, a `warning` notice with code `agent-reloaded` is pushed and `app.sessions.restart(sessionId)` reloads that session with the new definition. The notice text is `The agent definition "{name}" has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.`; a definition without a `name` gets the variant without the name.
 - A failed restart is logged as `Cannot reload the definition "{agentId}" for session "{sessionId}": {why}`, and the remaining sessions are still processed.
-- The run ends by emitting `definitions.changed` with the payload `{ agentId, reloaded, sessionIds }`; a subscriber that throws is logged as `A subscriber of "definitions.changed" threw: {why}`.
+- The run ends by emitting `agents.changed` with the payload `{ agentId, reloaded, sessionIds }`; a subscriber that throws is logged as `A subscriber of "agents.changed" threw: {why}`.
+
+## One-shot calls
+
+`agents.runOnce` (`{ cwd, agentId, content, messageId? }` → `{ messages }`) runs a one-shot agent for the given `agentId` until the batch is done and hands the messages back, creating no session row; it calls `app.sessions.runOneShot(...)` and shares model resolution, source discovery and assembly with sessions. The sessions service is read at call time: `needs` does not declare `sessions` for it (`session` already depends on `agents`, so declaring it would form a cycle).
 
 ## Use and configuration
 
-- Preinstalled: `builtinPlugins()` includes `new DefinitionsPlugin()`, so `App` registers it on construction and installs it on `app.start()`.
-- Both `requires` and `needs` are empty: `install` only reads `paths.agentsDir`, while writing and reloading use the model catalog, the settings, the workspaces, the sessions and the notices at call time.
+- Preinstalled: `builtinPlugins()` includes `new AgentsPlugin()`, so `App` registers it on construction and installs it on `app.start()`.
+- Both `requires` and `needs` are empty: `install` only reads `paths.agentsDir`, while writing, reloading and one-shot calls use the model catalog, the settings, the workspaces, the sessions and the notices at call time.
 - Editing a definition file does not read it again by itself: a write through a procedure triggers the reload, while after editing a file on disk use `refresh(id)`, `load()` or the `workspace.reload` procedure.
 
 ## Uninstalling
 
-The plugin has no `uninstall`: `app.unuse("definitions")` and `app.stop()` remove the `config.agents.*` routes and the `app.definitions` field, leaving the files under `agents/` and any data already produced untouched. No built-in plugin depends on this one through `requires`, so uninstalling is not refused; the `guard` plugin declares the service in `needs`, which is checked at install time only. Session creation, model resolution and the guard line read `app.definitions`, so those features lack the service once it is uninstalled.
+The plugin has no `uninstall`: `app.unuse("agents")` and `app.stop()` remove the `agents.*` routes and the `app.agents` field, leaving the files under `agents/` and any data already produced untouched. No built-in plugin depends on this one through `requires`, so uninstalling is not refused; the `guard` and `peer-sessions` plugins declare the service in `needs`, which is checked at install time only. Session creation, model resolution and the guard line read `app.agents`, so those features lack the service once it is uninstalled.
 
 ## Related pages
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
-import type { Permissions } from "../definitions/Permissions.js";
+import type { Permissions } from "../agents/Permissions.js";
 import { SkillsPlugin } from "../skills/index.js";
 import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";

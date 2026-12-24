@@ -1,6 +1,6 @@
 # Crash capture (crash)
 
-`CrashPlugin` (id `crash`) writes the messages and the error of a session that failed (`agent.failed`) into a dump file and pushes one notice to that session. Install it when a record of a failure should be kept for later investigation.
+`CrashPlugin` (id `crash`) writes the messages and the error of a session that failed (`session.agentFailed`) into a dump file and pushes one notice to that session. Install it when a record of a failure should be kept for later investigation.
 
 ## What it provides
 
@@ -8,7 +8,7 @@
 |---|---|
 | Exports | `CrashPlugin`; `CRASH_DUMP_NOTICE_CODE` is `crash-dump` |
 | Plugin id | `crash` |
-| Events | Subscribes to `agent.failed`; nothing is done when no `sessionId` can be read, or when the session has no running agent |
+| Events | Subscribes to `session.agentFailed`; nothing is done when no `sessionId` can be read, or when the session has no running agent |
 | Notices | `crash-dump` (`warning`), replacing the previous notice of that code in the session |
 | Services, procedures, settings, pipeline | None |
 | `requires` / `needs` | None |

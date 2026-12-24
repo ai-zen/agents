@@ -19,7 +19,7 @@ import {
   updateImageModel,
   updateModel,
 } from "./modelWrites.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "./records.js";
+import type { EndpointRow, ImageModelRow, TextModelRow } from "./records.js";
 
 export type ModelsDeps = Pick<
   App,
@@ -49,25 +49,25 @@ export class Models {
     return this.endpoints();
   }
 
-  textModels(): ModelRow[] {
+  textModels(): TextModelRow[] {
     return [...listModels(this.app)];
   }
 
-  async createTextModel(model: Record<string, unknown>): Promise<ModelRow[]> {
+  async createTextModel(model: Record<string, unknown>): Promise<TextModelRow[]> {
     await this.write(
       createModel(this.app.seed.config, this.document(), model, this.app.translator.t),
     );
     return this.textModels();
   }
 
-  async updateTextModel(id: string, change: Record<string, unknown>): Promise<ModelRow[]> {
+  async updateTextModel(id: string, change: Record<string, unknown>): Promise<TextModelRow[]> {
     await this.write(
       updateModel(this.app.seed.config, this.document(), id, change, this.app.translator.t),
     );
     return this.textModels();
   }
 
-  async removeTextModel(id: string): Promise<ModelRow[]> {
+  async removeTextModel(id: string): Promise<TextModelRow[]> {
     assertNotFactoryRow(this.app.seed.config, "models", id, this.app.translator.t);
     await this.redirectDefaults((document) =>
       removeModel(this.app.seed.config, document, id, this.app.translator.t),
@@ -76,7 +76,7 @@ export class Models {
     return this.textModels();
   }
 
-  async resetTextModel(id: string): Promise<ModelRow[]> {
+  async resetTextModel(id: string): Promise<TextModelRow[]> {
     await this.write(resetModel(this.app.seed.config, this.document(), id, this.app.translator.t));
     return this.textModels();
   }

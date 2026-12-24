@@ -39,8 +39,8 @@
 |---|---|
 | `workspaceId` / `cwd` | 被刷新的工作区与目录 |
 | `live` | 该工作区当时是否有运行中的工作区对象 |
-| `reread` | 两个重新读取步骤是否成功：`config`（`app.config.reload()`）与 `definitions`（`app.definitions.load()`） |
-| `errors` | 失败步骤与原因，`stage` 取 `config` 或 `definitions` |
+| `reread` | 两个重新读取步骤是否成功：`config`（`app.config.reload()`）与 `agents`（`app.agents.load()`） |
+| `errors` | 失败步骤与原因，`stage` 取 `config` 或 `agents` |
 | `sources` | 每个来源的候选数量（`counts` 按 `tools` / `skills` / `mcps` 三个维度）与 `failed` 标记 |
 | `available` | 各维度候选总数 |
 | `notRefreshed` | 其他工作区的 id、`cwd` 与 `live`（本过程只刷新指定工作区） |

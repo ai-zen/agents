@@ -7,7 +7,7 @@ import {
   type Permissions,
   permissionsIn,
   verdictOf,
-} from "../definitions/Permissions.js";
+} from "../agents/Permissions.js";
 import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "../async-tasks/names.js";
 import {
   CREATE_SESSION_TOOL,

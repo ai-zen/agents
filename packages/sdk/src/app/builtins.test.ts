@@ -25,7 +25,7 @@ const PREINSTALLED_IDS = [
   "file-blobs",
   "settings",
   "config",
-  "definitions",
+  "agents",
   "search",
   "credentials",
   "asset",
@@ -60,7 +60,7 @@ describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () =
       "assets",
       "settings",
       "config",
-      "definitions",
+      "agents",
       "forms",
       "models",
       "notices",
@@ -78,7 +78,7 @@ describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () =
     expect(app.workspaces).toBeDefined();
     expect(app.settings).toBeDefined();
     expect(app.config).toBeDefined();
-    expect(app.definitions).toBeDefined();
+    expect(app.agents).toBeDefined();
     expect(app.store).toBeDefined();
     expect(app.blobs).toBeDefined();
 
@@ -92,7 +92,7 @@ describe("预装插件：`new App({ paths })` 就带齐十一域与存储", () =
       "form.list",
       "notice.list",
       "search.messages",
-      "runtime.agent.runOnce",
+      "agents.runOnce",
       "host.initialize",
     ]) {
       expect(names).toContain(name);

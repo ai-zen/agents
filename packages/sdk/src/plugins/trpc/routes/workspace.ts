@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { dimensionSchema } from "../../definitions/Permissions.js";
+import { dimensionSchema } from "../../agents/Permissions.js";
 import { workspaceRowSchema } from "../../workspace/records.js";
 import { REREAD_STAGES } from "../../workspace/reload.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
@@ -14,7 +14,7 @@ const workspaceReloadOutput = z.object({
 
   live: z.boolean(),
 
-  reread: z.object({ config: z.boolean(), definitions: z.boolean() }),
+  reread: z.object({ config: z.boolean(), agents: z.boolean() }),
 
   errors: z.array(z.object({ stage: z.enum(REREAD_STAGES), reason: z.string() })),
 

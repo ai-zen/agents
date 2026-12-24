@@ -23,7 +23,7 @@ export type AssetDeps = Pick<
   | "fetch"
   | "config"
   | "settings"
-  | "definitions"
+  | "agents"
   | "assets"
   | "translator"
 >;

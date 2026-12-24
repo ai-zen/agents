@@ -16,7 +16,7 @@ export type TitleDeps = Pick<
   | "store"
   | "config"
   | "settings"
-  | "definitions"
+  | "agents"
   | "assets"
   | "clock"
   | "ids"

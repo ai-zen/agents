@@ -32,11 +32,11 @@ interface Plugin {
 | `app.sources.register(source)` | 添加一个按目录提供候选（工具 / 技能 / MCP）的来源 |
 | `app.pipeline(stage, middleware)` | 挂接到 Agent 循环的某个阶段；`middleware` 返回字符串表示拦截该步骤，并将该字符串作为原因 |
 | `app.on(event, handler)` | 订阅事件 |
-| `app.rows.claim("session" \| "definition", cells)` | 为会话记录或定义记录添加一个扩展字段 |
+| `app.rows.claim("session" \| "agent", cells)` | 为会话记录或助手记录添加一个扩展字段 |
 
 可挂接的阶段（`StageName`，由各 `on…` 钩子名首字母小写得到）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-以下服务（`store`、`blobs`、`assets`、`settings`、`config`、`definitions`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`tasks` 与 `plugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射即 `ServiceMap`，`App` 的类型为外壳与该映射的组合，因此 `app.credentials` 的类型为 `Credentials`，直接读取 `app.sessions` / `app.mcp` 均有类型。插件在 `install` 中直接赋值，字段的清除由安装快照与回滚负责；未安装时运行期该字段为 `undefined`，读取不会抛错。判断某个服务是否存在请使用 `app.hasService(name)`；`app.serviceNames` 列出当前存在的服务名（握手的 `modules` 即为该列表）。`app.images` 不在上述服务之列：它返回 `Images | undefined`（配置中存在图片模型时才可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
+以下服务（`store`、`blobs`、`assets`、`settings`、`config`、`agents`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`asyncTasks` 与 `userPlugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射即 `ServiceMap`，`App` 的类型为外壳与该映射的组合，因此 `app.credentials` 的类型为 `Credentials`，直接读取 `app.sessions` / `app.mcp` 均有类型。插件在 `install` 中直接赋值，字段的清除由安装快照与回滚负责；未安装时运行期该字段为 `undefined`，读取不会抛错。判断某个服务是否存在请使用 `app.hasService(name)`；`app.serviceNames` 列出当前存在的服务名（握手的 `modules` 即为该列表）。`app.images` 不在上述服务之列：它返回 `Images | undefined`（配置中存在图片模型时才可用）。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
 
 ## 内置插件清单
 
@@ -48,20 +48,20 @@ interface Plugin {
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`：内存存储（测试用） |
 | `SettingsPlugin` | [`settings`](settings.md) | `app.settings`：两份 JSONC 上的设置登记表，`install` 时登记核心字段并读取文件 |
 | `ConfigPlugin` | [`config`](config.md) | `app.config`：合并后的端点 / 模型 / 图片模型目录 |
-| `DefinitionsPlugin` | [`definitions`](definitions.md) | `app.definitions`：`agents/*.json` |
+| `AgentsPlugin` | [`agents`](agents.md) | `app.agents`：`agents/*.json`，提供 `agents.*` 路由 |
 | `SearchPlugin` | [`search`](search.md) | `app.search`：消息与会话的全文搜索，提供 `search.messages` / `search.sessions` 路由 |
 | `CredentialsPlugin` | [`credentials`](credentials.md) | `app.credentials`：访问令牌的创建、列表、吊销与校验 |
 | `AssetPlugin` | [`asset`](asset.md) | `app.assets`（素材）与 `app.images`（图片模型视图），提供 `asset.*` 路由 |
 | `FormPlugin` | [`form`](form.md) | `app.forms`：表单提问与应答，提供 `form.*` 路由 |
 | `ModelsPlugin` | [`models`](models.md) | `app.models`：模型目录的解析与写入接口，提供 `models.*` 路由 |
 | `NoticePlugin` | [`notice`](notice.md) | `app.notices`：会话与宿主通知，提供 `notice.*` 路由 |
-| `SessionPlugin` | [`session`](session.md) | `app.sessions`：会话记录与运行中会话，提供 `session.*` 与 `runtime.agent.runOnce` |
+| `SessionPlugin` | [`session`](session.md) | `app.sessions`：会话记录与运行中会话，提供 `session.*` 路由 |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`：工作目录、来源与装配，提供 `workspace.*` 路由 |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | 内置工具的来源 |
 | `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | 后台任务：`async_exec`、`async_timeout`、`async_cancel` 与结果回投 |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | 磁盘上的 `.js` / `.mjs` 用户工具 |
 | `SkillsPlugin` | [`skills`](skills.md) | 技能与 `load_skill` |
-| `McpPlugin` | [`mcp`](mcp.md) | MCP 配置、连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` 与两个任务工具、`config.mcp.*` 路由 |
+| `McpPlugin` | [`mcp`](mcp.md) | MCP 配置、连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` 与两个任务工具、`mcp.servers.*` 路由 |
 | `PeerSessionsPlugin` | [`peer-sessions`](peer-sessions.md) | `create_session`、`post_message`、`read_session_status`、`wake_session` |
 | `HandoffPlugin` | [`handoff`](handoff.md) | `app.handoff`、交接文档与换手、阈值、自动交接、交接路由（`handoff.start` / `handoff.cancel` / `handoff.status` / `session.updateAutoHandoff`） |
 | `GuardPlugin` | [`guard`](guard.md) | `app.guard`、防护线拦截、`session.updateThresholds`（依赖 `handoff`） |
@@ -71,8 +71,8 @@ interface Plugin {
 | `AutoRefreshPlugin` | [`auto-refresh`](auto-refresh.md) | 登记 `autoRefreshTools` 并按档位重新扫描工作区 |
 | `AcpPlugin` | [`acp`](acp.md) | `app.acp`：ACP 服务 |
 | `TrpcPlugin` | [`trpc`](trpc.md) | `app.trpc`：WebSocket 监听、`host.json`、本机令牌、中继（依赖 `credentials`） |
-| `UpgradesPlugin` | [`upgrades`](upgrades.md) | `app.upgrades`：版本锁定与升级退出、`host.upgrade` |
-| `UserPluginsPlugin` | [`user-plugins`](user-plugins.md) | `app.plugins`：扫描 `<数据根>/v2/plugins/`、读取清单、导入入口代码、安装用户插件；`plugins.json` 的启停状态与 `plugins.list` / `plugins.setEnabled` / `plugins.reload` 路由也由它提供 |
+| `UpgradesPlugin` | [`upgrades`](upgrades.md) | `app.upgrades`：版本锁定与升级退出、`upgrades.upgrade` |
+| `UserPluginsPlugin` | [`user-plugins`](user-plugins.md) | `app.userPlugins`：扫描 `<数据根>/v2/plugins/`、读取清单、导入入口代码、安装用户插件；`plugins.json` 的启停状态与 `userPlugins.list` / `userPlugins.setEnabled` / `userPlugins.reload` 路由也由它提供 |
 
 ## 宿主装配的插件清单
 

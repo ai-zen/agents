@@ -1,6 +1,6 @@
 import { acpRoutes } from "../../acp/controller.js";
 import { assetRoutes } from "./asset.js";
-import { definitionRoutes } from "./definition.js";
+import { agentsRoutes } from "./agents.js";
 import { formRoutes } from "./form.js";
 import { guardRoutes } from "./guard.js";
 import { handoffRoutes } from "./handoff.js";
@@ -8,8 +8,7 @@ import { hostRoutes } from "./host.js";
 import { mcpRoutes } from "./mcp.js";
 import { modelsRoutes } from "./models.js";
 import { noticeRoutes } from "./notice.js";
-import { oneShotRoutes } from "./oneShot.js";
-import { pluginsRoutes } from "./plugins.js";
+import { userPluginsRoutes } from "./userPlugins.js";
 import { searchRoutes } from "./search.js";
 import { sessionRoutes } from "./session.js";
 import { settingsRoutes } from "./settings.js";
@@ -24,16 +23,15 @@ export const trpcRoutes = [hostRoutes] as const satisfies readonly HostRoutes[];
 export const builtinRoutes = [
   modelsRoutes,
   settingsRoutes,
-  definitionRoutes,
+  agentsRoutes,
   workspaceRoutes,
   sessionRoutes,
-  oneShotRoutes,
   noticeRoutes,
   assetRoutes,
   formRoutes,
   searchRoutes,
   ...trpcRoutes,
-  pluginsRoutes,
+  userPluginsRoutes,
   acpRoutes,
   handoffRoutes,
   guardRoutes,

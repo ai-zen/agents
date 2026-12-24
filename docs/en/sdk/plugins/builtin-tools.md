@@ -1,6 +1,6 @@
 # Built-in tools (builtin-tools)
 
-`BuiltinToolsPlugin` registers the source `builtin` and offers the built-in file, command and image tools for a workspace. Whether a tool enters the model's capability list is decided during assembly by the domain it requires, the model's input capabilities and `permissions.tools` in the agent definition; the rules are in [Capabilities overview and permissions](../../host/guide/capabilities.md). Install the plugin when a host needs file access and command execution.
+`BuiltinToolsPlugin` registers the source `builtin-tools` and offers the built-in file, command and image tools for a workspace. Whether a tool enters the model's capability list is decided during assembly by the domain it requires, the model's input capabilities and `permissions.tools` in the agent definition; the rules are in [Capabilities overview and permissions](../../host/guide/capabilities.md). Install the plugin when a host needs file access and command execution.
 
 ## What it provides
 
@@ -8,7 +8,7 @@
 |---|---|
 | Export | `BuiltinToolsPlugin`; `builtinSource` is also exported from the package root |
 | Plugin id | `builtin-tools` |
-| Source id | `builtin` |
+| Source id | `builtin-tools` |
 | Candidate dimension | `tools`, named by the tool name with no prefix |
 | Routes, settings, events, services | None |
 | `requires` / `needs` | None; `install` only calls `app.sources.register(builtinSource(app))` |

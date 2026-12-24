@@ -4,29 +4,29 @@ import type { RecordUndo } from "./scope.js";
 import { passThrough, type Translator } from "./translator/index.js";
 
 export type AppEventName =
-  | "agent.created"
-  | "agent.removed"
-  | "agent.state"
-  | "agent.paused"
-  | "agent.failed"
+  | "session.agentCreated"
+  | "session.agentRemoved"
+  | "session.agentState"
+  | "session.agentPaused"
+  | "session.agentFailed"
   | "workspace.created"
   | "workspace.refreshed"
   | "workspace.removed"
   | "session.created"
   | "session.changed"
   | "session.removed"
-  | "message.created"
-  | "message.changed"
-  | "message.delta"
-  | "message.finished"
-  | "message.removed"
-  | "inbox.changed"
+  | "session.messageCreated"
+  | "session.messageChanged"
+  | "session.messageDelta"
+  | "session.messageFinished"
+  | "session.messageRemoved"
+  | "session.inboxChanged"
   | "notice.changed"
   | "notice.cleared"
   | "form.requested"
   | "form.answered"
-  | "request.blocked"
-  | "definitions.changed";
+  | "session.requestBlocked"
+  | "agents.changed";
 
 export type AppEvent = { readonly name: AppEventName } & Readonly<Record<string, unknown>>;
 

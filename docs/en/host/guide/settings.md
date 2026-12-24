@@ -6,7 +6,7 @@ locale: en
 
 # Settings, agent definitions and the model catalog
 
-This page describes the three kinds of configuration and the changes you are most likely to make: scalar settings in two JSONC files, agent definitions in `agents/<id>.json`, and the model catalog (endpoints, text models, image models) as database entities. For the full field tables and validation rules see the [settings plugin](../../sdk/plugins/settings.md), [model catalog](../../sdk/plugins/models.md), [agent definitions](../../sdk/plugins/definitions.md) and [credentials](../../sdk/plugins/credentials.md) references.
+This page describes the three kinds of configuration and the changes you are most likely to make: scalar settings in two JSONC files, agent definitions in `agents/<id>.json`, and the model catalog (endpoints, text models, image models) as database entities. For the full field tables and validation rules see the [settings plugin](../../sdk/plugins/settings.md), [model catalog](../../sdk/plugins/models.md), [agent definitions](../../sdk/plugins/agents.md) and [credentials](../../sdk/plugins/credentials.md) references.
 
 ## The two layers
 
@@ -52,9 +52,9 @@ Each definition is one file at `<data root>/v2/agents/<id>.json`, and the file n
 | `tokenThresholds` | The token thresholds `{ handoff, guard }`, see [Sessions](./sessions.md) |
 | `custom` | A factory definition's `messages` stay in sync with code; `custom: true` marks a definition that has been changed and is no longer synchronised |
 
-Typical changes are replacing the system prompt, binding a model, narrowing permissions and adjusting thresholds. Write them with `config.agents.update { agentId, change }` (a shallow top-level merge into the existing definition; `id` cannot be changed); `config.agents.list` / `get` / `create` / `delete` cover the other operations, and `config.agents.reset { agentId }` restores a factory definition to its factory content. You can also edit the file directly — `workspace.reload` re-reads agent definitions as well.
+Typical changes are replacing the system prompt, binding a model, narrowing permissions and adjusting thresholds. Write them with `agents.update { agentId, change }` (a shallow top-level merge into the existing definition; `id` cannot be changed); `agents.list` / `get` / `create` / `delete` cover the other operations, and `agents.reset { agentId }` restores a factory definition to its factory content. You can also edit the file directly — `workspace.reload` re-reads agent definitions as well.
 
-After a definition changes, the host restarts the running sessions under it with the new definition: the round in progress is interrupted and queued messages are kept, and **the new system prompt applies only to sessions created afterwards**. For field validation and error codes see the [agent definitions reference](../../sdk/plugins/definitions.md).
+After a definition changes, the host restarts the running sessions under it with the new definition: the round in progress is interrupted and queued messages are kept, and **the new system prompt applies only to sessions created afterwards**. For field validation and error codes see the [agent definitions reference](../../sdk/plugins/agents.md).
 
 ## The model catalog
 

@@ -231,7 +231,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
     expect(await calling).toBe("action=decline");
   }, 30_000);
 
-  it("一次性那条路（`runtime.agent.runOnce`）：没有会话就没有表，服务器收到的是 cancel", async () => {
+  it("一次性那条路（`agents.runOnce`）：没有会话就没有表，服务器收到的是 cancel", async () => {
     const { app, cwd } = await connected("once", new DeployOnceModel());
 
     const forms: unknown[] = [];

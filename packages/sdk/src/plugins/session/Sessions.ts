@@ -7,8 +7,8 @@ import type { App } from "../../app/App.js";
 import type { RowCells, RowCreationFacts } from "../../app/Rows.js";
 import type { Translator } from "../../app/translator/index.js";
 import { assetTransportHooks } from "../asset/transport.js";
-import type { AgentDefinitionRead } from "../definitions/Definitions.js";
-import { DENY_ALL } from "../definitions/Permissions.js";
+import type { AgentDefinitionRead } from "../agents/Agents.js";
+import { DENY_ALL } from "../agents/Permissions.js";
 import { emitFact } from "../../app/events.js";
 import { hardLineOf } from "../guard/hardLine.js";
 import { hoistsSystemMessages } from "../models/EndpointModel.js";
@@ -66,7 +66,7 @@ export type SessionsDeps = Pick<
   | "workspaces"
   | "config"
   | "settings"
-  | "definitions"
+  | "agents"
   | "assets"
   | "notices"
   | "forms"
@@ -554,7 +554,7 @@ export class Sessions {
       store: this.app.store,
       config: this.app.config,
       settings: this.app.settings,
-      definitions: this.app.definitions,
+      agents: this.app.agents,
       assets: this.app.assets,
       clock: this.app.clock,
       ids: this.app.ids,
@@ -607,7 +607,7 @@ export class Sessions {
     const created = this.register(row);
 
     for (const message of promptMessages(
-      this.app.definitions.promptOf(agent.agentId),
+      this.app.agents.promptOf(agent.agentId),
       this.app.log,
       this.app.translator.t,
     )) {
@@ -666,7 +666,7 @@ export class Sessions {
     if (asked !== undefined) return { agentId: asked, placeholder: false };
 
     const configured = this.app.settings.scoped({ workspaceId }).defaultAgent;
-    if (configured !== null && this.app.definitions.get(configured) !== undefined) {
+    if (configured !== null && this.app.agents.get(configured) !== undefined) {
       return { agentId: configured, placeholder: false };
     }
 
@@ -698,7 +698,7 @@ export class Sessions {
 
     const agentId =
       input.agentId ??
-      (this.app.definitions.get(opener.agentId) === undefined ? undefined : opener.agentId);
+      (this.app.agents.get(opener.agentId) === undefined ? undefined : opener.agentId);
 
     let row: SessionRow;
 
@@ -1004,7 +1004,7 @@ export class Sessions {
   }
 
   private async bootstrap(id: string, row: SessionRow, options?: WakeOptions): Promise<Session> {
-    await this.app.definitions.refresh(row.agentId);
+    await this.app.agents.refresh(row.agentId);
 
     await this.app.settings.forWorkspace(row.workspaceId);
     const resolved = this.pickModel({
@@ -1123,7 +1123,7 @@ export class Sessions {
   }
 
   private assemblyRequest(row: SessionRow, model: Model): AssemblyRequest {
-    const definition = this.app.definitions.get(row.agentId);
+    const definition = this.app.agents.get(row.agentId);
     return {
       model: model.declaration,
       permissions: definition?.permissions ?? DENY_ALL,
@@ -1461,7 +1461,7 @@ export class Sessions {
 
     const read = readOrThrow(
       request.agentId,
-      await this.app.definitions.refresh(request.agentId),
+      await this.app.agents.refresh(request.agentId),
       this.app.translator.t,
     );
     const definition = read.definition;

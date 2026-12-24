@@ -9,7 +9,7 @@ import { stderrLog, type Log } from "../../app/ports.js";
 import { DATA_GENERATION } from "../../app/generation.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credentials/records.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
+import type { EndpointRow, ImageModelRow, TextModelRow } from "../models/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
@@ -665,9 +665,9 @@ export class SqliteStore implements Store {
     },
     get: (id) => {
       const value = jsonOfRow(this.db.prepare("SELECT payload FROM models WHERE id = ?").get(id));
-      return value === undefined ? undefined : (value as ModelRow);
+      return value === undefined ? undefined : (value as TextModelRow);
     },
-    list: () => this.plainRows<ModelRow>("SELECT payload FROM models ORDER BY rowid"),
+    list: () => this.plainRows<TextModelRow>("SELECT payload FROM models ORDER BY rowid"),
     delete: (id) => this.db.prepare("DELETE FROM models WHERE id = ?").run(id).changes > 0,
   };
   readonly imageModels: ImageModelsStore = {

@@ -1,6 +1,6 @@
 # 升级（upgrades）
 
-`UpgradesPlugin`（id `upgrades`）挂载 `app.upgrades`（`Upgrades`）并提供 `host.upgrade`，负责版本校验、写入版本锁定记录与请求进程退出。由客户端发起宿主升级时安装该插件；升级流程与启动器选项见[升级](../../host/reference.md)。
+`UpgradesPlugin`（id `upgrades`）挂载 `app.upgrades`（`Upgrades`）并提供 `upgrades.upgrade`，负责版本校验、写入版本锁定记录与请求进程退出。由客户端发起宿主升级时安装该插件；升级流程与启动器选项见[升级](../../host/reference.md)。
 
 ## 选项与提供内容
 
@@ -14,13 +14,13 @@ new UpgradesPlugin({ requestExit: (code) => process.exit(code) });
 | 插件 id | `upgrades` |
 | 构造参数 | `{ requestExit }`：升级请求被接受后以退出码 `75` 请求进程退出 |
 | 服务 | `app.upgrades`（`Upgrades`）：`upgrade`、`start`、`close` |
-| 路由 | `host.upgrade { version }` → `{ version, restarting: true }` |
+| 路由 | `upgrades.upgrade { version }` → `{ version, restarting: true }` |
 | 锁定记录 | `<数据根>/v2/run/next-version.json`（`{ version, requestedAt }`） |
 | `requires` / `needs` | 无 |
 
 `install` 挂载服务、添加路由后立即执行 `start()`；`uninstall` 执行 `close()`。
 
-## `host.upgrade`
+## `upgrades.upgrade`
 
 | 步骤 | 行为 |
 |---|---|
@@ -39,8 +39,8 @@ new UpgradesPlugin({ requestExit: (code) => process.exit(code) });
 
 ## 与其他模块的关系
 
-- [升级](../../host/reference.md)：客户端如何调用 `host.upgrade`、`--launcher` 与自动重启。
-- [对外服务（trpc）](trpc.md)：`host.upgrade` 经 WebSocket 上的 tRPC 暴露；`host.shutdown` 由该插件的 `requestShutdown` 接入生命周期。
+- [升级](../../host/reference.md)：客户端如何调用 `upgrades.upgrade`、`--launcher` 与自动重启。
+- [对外服务（trpc）](trpc.md)：`upgrades.upgrade` 经 WebSocket 上的 tRPC 暴露；`host.shutdown` 由该插件的 `requestShutdown` 接入生命周期。
 - [运行环境](../../host/reference.md)：`run/` 下的锁定记录与发现文件。
 - [插件](index.md)：插件接口与内置插件清单。
 

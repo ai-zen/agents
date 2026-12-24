@@ -54,7 +54,7 @@ Entries without an `id` are skipped while reading and never reach the result.
 
 ## Uninstalling
 
-The plugin has no `uninstall`: `app.unuse("config")` and `app.stop()` only remove the `app.config` field. The `models.*` procedures belong to the model catalog plugin and `config.agents.*` to the agent definitions plugin; catalog data stays in the store when this plugin is uninstalled.
+The plugin has no `uninstall`: `app.unuse("config")` and `app.stop()` only remove the `app.config` field. The `models.*` procedures belong to the model catalog plugin and `agents.*` to the agent definitions plugin; catalog data stays in the store when this plugin is uninstalled.
 
 ## Related pages
 

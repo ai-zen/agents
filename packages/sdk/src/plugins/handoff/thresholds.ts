@@ -6,7 +6,7 @@ export interface SessionRowReader {
   row(id: string): SessionRow | undefined;
 }
 
-export type ThresholdsDeps = Pick<App, "definitions"> & { readonly rows: SessionRowReader };
+export type ThresholdsDeps = Pick<App, "agents"> & { readonly rows: SessionRowReader };
 
 export interface ThresholdTarget {
   readonly sessionId: string;
@@ -22,7 +22,7 @@ export function thresholdsOf(app: ThresholdsDeps, target: ThresholdTarget): Thre
   const row = app.rows.row(target.sessionId);
   const cells = handoffCellsOf(row);
 
-  const declared = app.definitions.get(row?.agentId ?? target.agentId);
+  const declared = app.agents.get(row?.agentId ?? target.agentId);
 
   return {
     handoff: cells.handoffThreshold ?? declared?.handoffThreshold ?? DEFAULT_HANDOFF_LINE,

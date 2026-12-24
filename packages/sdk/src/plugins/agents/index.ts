@@ -1,25 +1,25 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
-import { definitionRoutes } from "../trpc/routes/definition.js";
-import { Definitions } from "./Definitions.js";
+import { agentsRoutes } from "../trpc/routes/agents.js";
+import { Agents } from "./Agents.js";
 
-export { Definitions } from "./Definitions.js";
-export type { AgentDefinitionRead, DefinitionsDeps } from "./Definitions.js";
-export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./reload.js";
+export { Agents } from "./Agents.js";
+export type { AgentDefinitionRead, AgentsDeps } from "./Agents.js";
+export { AGENT_RELOADED_NOTICE_CODE, reloadDefinition } from "./reload.js";
 export { DENY_ALL, dimensionSchema, permissionsIn, verdictOf } from "./Permissions.js";
 export type { Dimension, PermissionNames, Permissions } from "./Permissions.js";
 export type { AgentDefinition, AgentDefinitionRow } from "./records.js";
-export { definitionRoutes } from "../trpc/routes/definition.js";
+export { agentsRoutes } from "../trpc/routes/agents.js";
 
-export class DefinitionsPlugin implements Plugin {
-  readonly id = "definitions";
+export class AgentsPlugin implements Plugin {
+  readonly id = "agents";
 
   async install(app: App): Promise<void> {
-    const definitions = new Definitions(app);
+    const agents = new Agents(app);
 
-    app.definitions = definitions;
-    await definitions.load();
+    app.agents = agents;
+    await agents.load();
 
-    app.routes.push(definitionRoutes);
+    app.routes.push(agentsRoutes);
   }
 }

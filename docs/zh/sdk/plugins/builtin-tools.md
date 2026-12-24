@@ -1,6 +1,6 @@
 # 内置工具（builtin-tools）
 
-`BuiltinToolsPlugin` 注册来源 `builtin`，为工作区提供内置的文件、命令与图片工具。工具是否进入模型的能力清单，由所需域、模型输入能力与助手定义的 `permissions.tools` 在装配时决定，规则见[能力概览与权限](../../host/guide/capabilities.md)。需要文件读写与命令执行的宿主装配该插件。
+`BuiltinToolsPlugin` 注册来源 `builtin-tools`，为工作区提供内置的文件、命令与图片工具。工具是否进入模型的能力清单，由所需域、模型输入能力与助手定义的 `permissions.tools` 在装配时决定，规则见[能力概览与权限](../../host/guide/capabilities.md)。需要文件读写与命令执行的宿主装配该插件。
 
 ## 提供内容
 
@@ -8,7 +8,7 @@
 |---|---|
 | 导出 | `BuiltinToolsPlugin`；`builtinSource` 同样从包根导出 |
 | 插件 id | `builtin-tools` |
-| 来源 id | `builtin` |
+| 来源 id | `builtin-tools` |
 | 候选维度 | `tools`，名称即工具名，不带前缀 |
 | 路由、设置项、事件、服务 | 无 |
 | `requires` / `needs` | 无；`install` 仅调用 `app.sources.register(builtinSource(app))` |

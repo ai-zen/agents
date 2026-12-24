@@ -173,24 +173,24 @@ describe("助手定义的 modelParams.reasoningLevel", () => {
   it("写入校验：modelParams 必须是对象，reasoningLevel 必须是内核接受的档位", async () => {
     const { app } = await bench();
 
-    await expect(app.definitions.update("plain", { modelParams: "high" })).rejects.toMatchObject({
+    await expect(app.agents.update("plain", { modelParams: "high" })).rejects.toMatchObject({
       code: "agent-model-params-invalid",
     });
-    await expect(app.definitions.update("plain", { modelParams: null })).rejects.toMatchObject({
+    await expect(app.agents.update("plain", { modelParams: null })).rejects.toMatchObject({
       code: "agent-model-params-invalid",
     });
     await expect(
-      app.definitions.update("plain", { modelParams: { reasoningLevel: "turbo" } }),
+      app.agents.update("plain", { modelParams: { reasoningLevel: "turbo" } }),
     ).rejects.toMatchObject({ code: "agent-model-params-invalid" });
     await expect(
-      app.definitions.update("plain", { modelParams: { reasoningLevel: 3 } }),
+      app.agents.update("plain", { modelParams: { reasoningLevel: 3 } }),
     ).rejects.toMatchObject({ code: "agent-model-params-invalid" });
 
-    const updated = await app.definitions.update("plain", {
+    const updated = await app.agents.update("plain", {
       modelParams: { reasoningLevel: "max" },
     });
     expect(updated.modelParams).toEqual({ reasoningLevel: "max" });
-    expect(app.definitions.get("plain")?.modelParams.reasoningLevel).toBe("max");
+    expect(app.agents.get("plain")?.modelParams.reasoningLevel).toBe("max");
   });
 
   it("读取时未知的 modelParams 键按未知字段告警", async () => {
@@ -199,9 +199,9 @@ describe("助手定义的 modelParams.reasoningLevel", () => {
       "default",
       definitionOf("default", { reasoningLevel: "high", smokeNote: 1 }),
     );
-    await app.definitions.load();
+    await app.agents.load();
 
-    expect(app.definitions.get("default")?.modelParams.reasoningLevel).toBe("high");
+    expect(app.agents.get("default")?.modelParams.reasoningLevel).toBe("high");
     expect(warnings).toContain(
       `Cannot read modelParams.smokeNote of "${join(paths.agentsDir, "default.json")}": unknown field, ignored`,
     );
@@ -235,7 +235,7 @@ describe("助手定义的 modelParams.reasoningLevel", () => {
     expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "high" });
 
     await writeDefinition("default", definitionOf("default", { reasoningLevel: "max" }));
-    await app.definitions.load();
+    await app.agents.load();
     expect(await app.sessions.refreshModels()).toBe(1);
     expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "max" });
 

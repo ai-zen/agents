@@ -1,6 +1,6 @@
 # Upgrades (upgrades)
 
-`UpgradesPlugin` (id `upgrades`) puts `app.upgrades` (`Upgrades`) on the host and provides `host.upgrade`: it checks the version, writes the version pin and asks the process to exit. Install it when a client starts an upgrade of the host; the upgrade flow and the launcher option are described under [Upgrades](../../host/reference.md).
+`UpgradesPlugin` (id `upgrades`) puts `app.upgrades` (`Upgrades`) on the host and provides `upgrades.upgrade`: it checks the version, writes the version pin and asks the process to exit. Install it when a client starts an upgrade of the host; the upgrade flow and the launcher option are described under [Upgrades](../../host/reference.md).
 
 ## Options and what it provides
 
@@ -14,13 +14,13 @@ new UpgradesPlugin({ requestExit: (code) => process.exit(code) });
 | Plugin id | `upgrades` |
 | Constructor option | `{ requestExit }`: called with the exit code `75` once the upgrade request is accepted |
 | Service | `app.upgrades` (`Upgrades`): `upgrade`, `start`, `close` |
-| Procedures | `host.upgrade { version }` → `{ version, restarting: true }` |
+| Procedures | `upgrades.upgrade { version }` → `{ version, restarting: true }` |
 | Pin file | `<data root>/v2/run/next-version.json` (`{ version, requestedAt }`) |
 | `requires` / `needs` | None |
 
 `install` mounts the service, adds the procedure and then runs `start()`; `uninstall` runs `close()`.
 
-## `host.upgrade`
+## `upgrades.upgrade`
 
 | Step | Behaviour |
 |---|---|
@@ -39,8 +39,8 @@ A failed write leaves no partial pin file (a temporary file is written and then 
 
 ## Relations to other modules
 
-- [Upgrades](../../host/reference.md): how a client calls `host.upgrade`, what `--launcher` means and how the host restarts.
-- [Outward service (trpc)](trpc.md): `host.upgrade` is exposed over tRPC on WebSocket, and `host.shutdown` uses that plugin's `requestShutdown` for the lifecycle.
+- [Upgrades](../../host/reference.md): how a client calls `upgrades.upgrade`, what `--launcher` means and how the host restarts.
+- [Outward service (trpc)](trpc.md): `upgrades.upgrade` is exposed over tRPC on WebSocket, and `host.shutdown` uses that plugin's `requestShutdown` for the lifecycle.
 - [Runtime](../../host/reference.md): the pin and the discovery file under `run/`.
 - [Plugins](index.md): the plugin interface and the built-in plugin list.
 

@@ -6,7 +6,7 @@ locale: zh
 
 # 设置、助手定义与模型目录
 
-本页说明配置的三类载体与常见修改：标量设置写在两层 JSONC 文件中，助手定义是 `agents/<id>.json`，模型目录（端点、文本模型、图片模型）是数据库中的实体。字段全表与校验规则见[设置插件参考](../../sdk/plugins/settings.md)、[模型目录参考](../../sdk/plugins/models.md)、[助手定义参考](../../sdk/plugins/definitions.md)、[访问凭据参考](../../sdk/plugins/credentials.md)。
+本页说明配置的三类载体与常见修改：标量设置写在两层 JSONC 文件中，助手定义是 `agents/<id>.json`，模型目录（端点、文本模型、图片模型）是数据库中的实体。字段全表与校验规则见[设置插件参考](../../sdk/plugins/settings.md)、[模型目录参考](../../sdk/plugins/models.md)、[助手定义参考](../../sdk/plugins/agents.md)、[访问凭据参考](../../sdk/plugins/credentials.md)。
 
 ## 两层覆盖
 
@@ -52,9 +52,9 @@ locale: zh
 | `tokenThresholds` | `{ handoff, guard }` 的 token 阈值，见[会话](./sessions.md) |
 | `custom` | 出厂定义的 `messages` 与代码保持同步；`custom: true` 表示已被修改，不再同步 |
 
-常见修改包括更换系统提示词、绑定某个模型、收窄权限与调整阈值；写入通过 `config.agents.update { agentId, change }`（与现有定义做顶层浅合并，`id` 不可修改），`config.agents.list` / `get` / `create` / `delete` 管理其余操作，`config.agents.reset { agentId }` 把出厂定义恢复为出厂内容。也可以直接编辑文件，`workspace.reload` 会一并重新读取助手定义。
+常见修改包括更换系统提示词、绑定某个模型、收窄权限与调整阈值；写入通过 `agents.update { agentId, change }`（与现有定义做顶层浅合并，`id` 不可修改），`agents.list` / `get` / `create` / `delete` 管理其余操作，`agents.reset { agentId }` 把出厂定义恢复为出厂内容。也可以直接编辑文件，`workspace.reload` 会一并重新读取助手定义。
 
-修改定义后，宿主按新定义重启该定义名下运行中的会话：正在执行的回合被中断，排队中的消息保留；**新的系统提示词仅对之后新建的会话生效**。字段校验与错误码见[助手定义参考](../../sdk/plugins/definitions.md)。
+修改定义后，宿主按新定义重启该定义名下运行中的会话：正在执行的回合被中断，排队中的消息保留；**新的系统提示词仅对之后新建的会话生效**。字段校验与错误码见[助手定义参考](../../sdk/plugins/agents.md)。
 
 ## 模型目录
 

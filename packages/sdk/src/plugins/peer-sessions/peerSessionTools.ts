@@ -1,5 +1,6 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
+import type { App } from "../../app/App.js";
 import type { Translator } from "../../app/translator/index.js";
 import type { Sessions } from "../session/Sessions.js";
 import {
@@ -118,12 +119,14 @@ const WAKE_ONLY_HINT =
   "is addressable again, and later post_message calls will reach it instead of failing with " +
   "`dead`.";
 
-export function createPeerSessionTools(sessions: Sessions): Tool[] {
+export type PeerSessionToolsDeps = Pick<App, "sessions" | "agents">;
+
+export function createPeerSessionTools(app: PeerSessionToolsDeps): Tool[] {
   return [
-    new CreateSessionTool(sessions),
-    new ReadSessionStatusTool(sessions),
-    new PostMessageTool(sessions),
-    new WakeSessionTool(sessions),
+    new CreateSessionTool(app),
+    new ReadSessionStatusTool(app.sessions),
+    new PostMessageTool(app.sessions),
+    new WakeSessionTool(app.sessions),
   ];
 }
 
@@ -158,41 +161,44 @@ class CreateSessionTool implements Tool {
     "Remember the returned `label` as well as `sessionId`: in a long session I may no",
     "longer recall the id, and the label is how I refer to this session.",
   ].join(" ");
-  readonly parameters = {
-    type: "object",
-    properties: {
-      prompt: {
-        type: "string",
-        description:
-          "What that session should do. Write it as a self-contained task: the new session " +
-          "starts from an empty context and cannot see this session.",
+  get parameters(): AgentNS.ToolParameters {
+    return {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          description:
+            "What that session should do. Write it as a self-contained task: the new session " +
+            "starts from an empty context and cannot see this session.",
+        },
+        agentId: {
+          type: ["string", "null"],
+          description:
+            "Agent (by id) that runs the new session (null means the agent of this session)",
+          enum: agentIdChoices(this.app),
+        },
+        modelId: {
+          type: ["string", "null"],
+          description:
+            "Model id for the new session (null means the usual resolution: session " +
+            "> agent definition > global default)",
+        },
+        label: {
+          type: ["string", "null"],
+          description:
+            'Short readable name for this session (null means no label, e.g. "run the tests"). It is what ' +
+            "read_session_status shows and what I use to refer to it later.",
+        },
       },
-      agentId: {
-        type: ["string", "null"],
-        description:
-          "Agent (by id) that runs the new session (null means the agent of this session)",
-      },
-      modelId: {
-        type: ["string", "null"],
-        description:
-          "Model id for the new session (null means the usual resolution: session " +
-          "> agent definition > global default)",
-      },
-      label: {
-        type: ["string", "null"],
-        description:
-          'Short readable name for this session (null means no label, e.g. "run the tests"). It is what ' +
-          "read_session_status shows and what I use to refer to it later.",
-      },
-    },
-    required: ["prompt", "agentId", "modelId", "label"],
-    additionalProperties: false,
-  };
+      required: ["prompt", "agentId", "modelId", "label"],
+      additionalProperties: false,
+    };
+  }
 
-  constructor(private readonly sessions: Sessions) {}
+  constructor(private readonly app: PeerSessionToolsDeps) {}
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const created = await this.sessions.openPeerSession({
+    const created = await this.app.sessions.openPeerSession({
       from: ctx.sessionId ?? "",
       prompt: requiredText(input, "prompt"),
       ...optionalText("agentId", input),
@@ -378,6 +384,15 @@ class WakeSessionTool implements Tool {
 
 function json(value: unknown): string {
   return JSON.stringify(value);
+}
+
+/** `agentId` 的可填值：当前已加载的 agent 定义 id（`list()` 的顺序，不重复），末位是 `null`。 */
+function agentIdChoices(app: PeerSessionToolsDeps): (string | null)[] {
+  const ids: string[] = [];
+  for (const definition of app.agents.list()) {
+    if (!ids.includes(definition.id)) ids.push(definition.id);
+  }
+  return [...ids, null];
 }
 
 function requiredText(input: unknown, key: string): string {

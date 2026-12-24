@@ -13,7 +13,7 @@
 | 行扩展 | 会话行的 `handoff` 格（`autoHandoff`、`handoffThreshold`、`guardThreshold`）与定义行的 `handoff` 格（`handoffThreshold`） |
 | 通知 | `handoff-document`（`success`）、`handoff-cancelled`（`info`）、`handoff-failed`（`error`） |
 | 管线 | `idle`（自动交接）、`toolStart` / `toolEnd` / `outerLoopStart` / `outerLoopEnd` / `abort` / `stop` / `kill`（自交接轮次的写入限制与结束判定） |
-| 事件 | 订阅 `agent.removed` 与 `session.removed`，丢弃该会话的交接状态 |
+| 事件 | 订阅 `session.agentRemoved` 与 `session.removed`，丢弃该会话的交接状态 |
 | `requires` / `needs` | 无 |
 
 ## 发起与取消
@@ -44,7 +44,7 @@
 
 交接线的读取顺序为：会话行的 `handoffThreshold`（由 `session.updateThresholds` 写入，见[防护（guard）](guard.md)）> 助手定义文件的 `tokenThresholds.handoff` > 出厂值 `400000`。
 
-- 安装本插件后，创建或修改助手定义（`config.agents.create` / `config.agents.update`）时 `tokenThresholds.handoff` 必须为数字，缺少时返回 `agent-thresholds-missing`；文件中写着的值不是非负数时改用出厂值并记录一行告警。
+- 安装本插件后，创建或修改助手定义（`agents.create` / `agents.update`）时 `tokenThresholds.handoff` 必须为数字，缺少时返回 `agent-thresholds-missing`；文件中写着的值不是非负数时改用出厂值并记录一行告警。
 - 会话行的 `handoffThreshold` 为 `null` 时使用定义值或出厂值。
 
 ## 自动交接

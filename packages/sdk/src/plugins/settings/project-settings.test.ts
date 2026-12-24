@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App, type Paths } from "../../app/App.js";
-import { DEFINITION_RELOADED_NOTICE_CODE } from "../definitions/reload.js";
+import { AGENT_RELOADED_NOTICE_CODE } from "../agents/reload.js";
 import { BuiltinToolsPlugin } from "../builtin-tools/index.js";
 import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";
@@ -328,9 +328,9 @@ describe("语言按项目那一份说", () => {
     const sessionA = await wakeIn(a);
     const sessionB = await wakeIn(b);
 
-    await bed.app.definitions.update("default", { name: "新名字" });
+    await bed.app.agents.update("default", { name: "新名字" });
     const noticeOf = (sessionId: string): string =>
-      bed.app.notices.list(sessionId).find((one) => one.code === DEFINITION_RELOADED_NOTICE_CODE)
+      bed.app.notices.list(sessionId).find((one) => one.code === AGENT_RELOADED_NOTICE_CODE)
         ?.message ?? "";
     expect(noticeOf(sessionA.id)).toContain("助手定义「新名字」已更新");
     expect(noticeOf(sessionB.id)).toContain('The agent definition "新名字" has been updated');
@@ -399,14 +399,14 @@ describe("删实体：各层里指着它的默认项跟着清或改指", () => {
   it("⑨ 项目那一份写着某助手为默认 → 删那条定义 → 那一格被清掉（读回数据根那一份的默认）", async () => {
     const bed = await bench();
     const b = await addProject(bed.app, bed, "b");
-    await bed.app.definitions.create({
+    await bed.app.agents.create({
       id: "extra",
       name: "Extra",
       messages: [{ role: "system", content: "你是 extra" }],
     });
     await writeProject(b.cwd, '{\n  "defaultAgent": "extra"\n}\n');
 
-    await bed.app.definitions.remove("extra");
+    await bed.app.agents.remove("extra");
 
     expect(await readFile(projectSettingsFile(b.cwd), "utf-8")).toBe("{\n}\n");
     expect(rowOf(await rowsOf(bed.app, b.workspaceId), "defaultAgent")).toMatchObject({

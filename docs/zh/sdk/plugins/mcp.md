@@ -1,6 +1,6 @@
 # MCP（mcp）
 
-`McpPlugin` 提供 `app.mcp` 服务、来源 `mcp` 与 `config.mcp.*` 路由：读取各层 `mcp.json`，按 `permissions.mcps` 与 `permissions.tools` 决定可用的 MCP 服务器与运行时工具，并在工作区刷新时重读本项目的清单。需要接入 MCP 服务器时安装该插件。
+`McpPlugin` 提供 `app.mcp` 服务、来源 `mcp` 与 `mcp.servers.*` 路由：读取各层 `mcp.json`，按 `permissions.mcps` 与 `permissions.tools` 决定可用的 MCP 服务器与运行时工具，并在工作区刷新时重读本项目的清单。需要接入 MCP 服务器时安装该插件。
 
 ## 提供内容
 
@@ -11,7 +11,7 @@
 | 来源 id | `mcp` |
 | 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspaceId)`、`saveServer(workspaceId, scope, server)`、`removeServer(workspaceId, scope, name)` |
 | 候选 | 每台可连接的服务器一条（维度 `mcps`，名称为服务器名）；`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、`get_mcp_task_result`、`cancel_mcp_task`（维度 `tools`） |
-| 路由 | `config.mcp.list`、`config.mcp.update`、`config.mcp.delete` |
+| 路由 | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
 | 应用事件 | 订阅 `workspace.refreshed`，对 `event.cwd` 调用 `service.refresh(cwd)` |
 | 设置项 | 无；输出上限读取 `maxToolOutput` |
 | 生命周期 | `install` 末尾执行 `await service.start()`（读取各层文件）；`uninstall` 调用 `app.mcp.close()` 断开全部连接 |
@@ -38,14 +38,14 @@
 
 ## 配置路由
 
-- `config.mcp.list`：输入 `workspaceId`，返回 `{ servers: [{ scope, server }] }`。
-- `config.mcp.update`：输入 `workspaceId`、`scope`、`server`，返回写入后的同一份清单。
-- `config.mcp.delete`：输入 `workspaceId`、`scope`、`name`，返回删除后的同一份清单。
+- `mcp.servers.list`：输入 `workspaceId`，返回 `{ servers: [{ scope, server }] }`。
+- `mcp.servers.update`：输入 `workspaceId`、`scope`、`server`，返回写入后的同一份清单。
+- `mcp.servers.delete`：输入 `workspaceId`、`scope`、`name`，返回删除后的同一份清单。
 
 `scope` 取 `workspace`、`workspaceAiZen`、`workspaceAgents`、`user`、`userAgents` 之一；只有 `workspaceAiZen`（`<项目>/.ai-zen/mcp.json`）与 `user`（`<数据根>/v2/mcp.json`）可写。各层路径与传输方式推断见 [MCP](../../host/guide/capabilities.md)。
 
 - 返回的清单按层由近到远合并，同名服务器取较近的一层，包含 `disabled: true` 的条目，不回传文件路径。
-- `config.mcp.update` 只改指定条目：传入对象的字段覆盖同名键，文件中该条目的其他键与其他条目保持不变，`transport` 落盘为 `type`；`server.disabled` 不为 `true` 时删除 `disabled` 键。写入经临时文件重命名完成。
+- `mcp.servers.update` 只改指定条目：传入对象的字段覆盖同名键，文件中该条目的其他键与其他条目保持不变，`transport` 落盘为 `type`；`server.disabled` 不为 `true` 时删除 `disabled` 键。写入经临时文件重命名完成。
 - 错误码：`workspace-missing`（`not-found`，`workspaceId` 没有记录）、`mcp-layer-not-writable`（`unsupported`，写入不可写层，不创建文件）、`mcp-config-unreadable`（`invalid-params`，该层文件无法解析或 `mcpServers` 不是对象，盘上文件保持原样）、`mcp-server-missing`（`not-found`，该层没有该名称的条目）。
 
 ## 工作区刷新

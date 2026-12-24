@@ -50,7 +50,7 @@ The `notice` plugin provides `app.notices`: it stores the notices raised by the 
 ## Where notices come from
 
 - Start-up notices are pushed by `app.start()` once the plugins are installed: `config-recovered` when a configuration file could not be read and was archived, and `database-archived` when a database of a different structure version was archived. Both are `warning` and require the `notices` service to be present.
-- Crash dumps (`crash-dump`), guard blocks (`guard-blocked`), handoff documents and cancelled or failed handoffs (`handoff-document`, `handoff-cancelled`, `handoff-failed`) and agent definition reloads (`definition-reloaded`) are written by the respective plugins through `push`.
+- Crash dumps (`crash-dump`), guard blocks (`guard-blocked`), handoff documents and cancelled or failed handoffs (`handoff-document`, `handoff-cancelled`, `handoff-failed`) and agent definition reloads (`agent-reloaded`) are written by the respective plugins through `push`.
 - Deleting a session removes that session's notices, done by the session plugin inside its delete flow.
 
 ## Text and language

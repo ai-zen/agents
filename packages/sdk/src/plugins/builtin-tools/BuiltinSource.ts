@@ -33,7 +33,7 @@ export function builtinSource(app: ToolDeps): Source {
 }
 
 class BuiltinSource implements Source {
-  readonly id = "builtin";
+  readonly id = "builtin-tools";
   private instances: readonly Tool[] | undefined;
 
   constructor(private readonly app: ToolDeps) {}

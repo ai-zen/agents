@@ -1,15 +1,15 @@
 # Background tasks (async-tasks)
 
-`AsyncTasksPlugin` mounts `app.tasks` and registers the source `async-tasks`, giving sessions `async_exec`, `async_timeout` and `async_cancel`: the call returns at once, and when the command ends or the timer fires the result is pushed back into the session that started the task with high priority. Install the plugin when commands exceed the `exec` time limit, or when the session should come back to something later.
+`AsyncTasksPlugin` mounts `app.asyncTasks` and registers the source `async-tasks`, giving sessions `async_exec`, `async_timeout` and `async_cancel`: the call returns at once, and when the command ends or the timer fires the result is pushed back into the session that started the task with high priority. Install the plugin when commands exceed the `exec` time limit, or when the session should come back to something later.
 
 ## What it provides
 
 | Item | Value |
 |---|---|
-| Export | `AsyncTasksPlugin`, `AsyncTasks` (the type of `app.tasks`) |
+| Export | `AsyncTasksPlugin`, `AsyncTasks` (the type of `app.asyncTasks`) |
 | Plugin id | `async-tasks` |
 | Source id | `async-tasks` |
-| Service | `app.tasks`: `exec`, `timer`, `cancel(taskId, sessionId?)` |
+| Service | `app.asyncTasks`: `exec`, `timer`, `cancel(taskId, sessionId?)` |
 | Candidate dimension | `tools` |
 | Routes, settings, app events | None |
 | `requires` / `needs` | None |
@@ -18,11 +18,11 @@
 
 | Tool | Purpose | Parameters | Required domain |
 |---|---|---|---|
-| `async_exec` | Runs a command in the background and returns a task id at once | `command`, `cwd` (`null` means the current working directory), `timeout` (positive milliseconds, `null` means no timeout) | `tasks` |
-| `async_timeout` | Sets a timer that pushes one message into the session when it fires | `ms` (positive milliseconds, no upper limit), `label` (optional label, `null` for none; comes back in the message when it fires) | `tasks` |
-| `async_cancel` | Cancels a task that is still running | `taskId` (the id a tool returned) | `tasks` |
+| `async_exec` | Runs a command in the background and returns a task id at once | `command`, `cwd` (`null` means the current working directory), `timeout` (positive milliseconds, `null` means no timeout) | `asyncTasks` |
+| `async_timeout` | Sets a timer that pushes one message into the session when it fires | `ms` (positive milliseconds, no upper limit), `label` (optional label, `null` for none; comes back in the message when it fires) | `asyncTasks` |
+| `async_cancel` | Cancels a task that is still running | `taskId` (the id a tool returned) | `asyncTasks` |
 
-- All three tools declare `requires: "tasks"`, that is `app.tasks` must exist (this plugin provides it). Without the plugin the assembly report records `missing-domain` (`tasks`).
+- All three tools declare `requires: "asyncTasks"`, that is `app.asyncTasks` must exist (this plugin provides it). Without the plugin the assembly report records `missing-domain` (`asyncTasks`).
 - One-shot calls do not offer these three tools, while human and child sessions do; see [Capabilities overview and permissions](../../host/guide/capabilities.md).
 - The immediate JSON answer is `{"started":true,"taskId":"async_exec-1","command":"...","note":"..."}` for `async_exec` (with `timeout` included when one was given) and `{"started":true,"taskId":"async_timeout-2","ms":<n>,"note":"..."}` for `async_timeout` (with `label` when one was given), and `{"taskId":"...","cancelled":true|false}` for `async_cancel`. A task id is the tool name plus a counter inside the module.
 - Invalid arguments answer with text, for example `async_exec expects "command" to be a string`, `async_exec expects "timeout" to be a positive number of milliseconds when given, got ...`, `async_timeout expects "ms" to be a positive number of milliseconds, got ...`, `async_timeout expects "label" to be a string when given, got ...` or `async_cancel expects "taskId" to be a non-empty string, got ...`.
@@ -39,7 +39,7 @@
 
 ## Cancellation and session lifetime
 
-- `app.tasks.cancel(taskId, sessionId?)` cancels a task that is still running and returns `true`; for a task that has ended or does not exist it returns `false`, and it returns `false` too when a `sessionId` is given and the task belongs to another session. `async_exec` kills the process group through an `AbortSignal`, and `async_timeout` clears its timer. `async_cancel` goes through it with the session that made the call.
+- `app.asyncTasks.cancel(taskId, sessionId?)` cancels a task that is still running and returns `true`; for a task that has ended or does not exist it returns `false`, and it returns `false` too when a `sessionId` is given and the task belongs to another session. `async_exec` kills the process group through an `AbortSignal`, and `async_timeout` clears its timer. `async_cancel` goes through it with the session that made the call.
 - When the session that started a task stops or is killed (the agent's `stop` / `kill`), the module cancels that session's unfinished tasks and logs `[async-tasks] session "{sessionId}" stopped: {count} task(s) cancelled` (or `killed`).
 
 ## Usage and configuration

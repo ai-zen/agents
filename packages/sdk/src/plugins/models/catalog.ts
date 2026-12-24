@@ -4,7 +4,7 @@ import type { Store } from "../../store/Store.js";
 import type { SettingRowWithLayer } from "../settings/Settings.js";
 import type { Translator } from "../../app/translator/index.js";
 import { HostError } from "../../app/errors.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "./records.js";
+import type { EndpointRow, ImageModelRow, TextModelRow } from "./records.js";
 
 export type CatalogGroup = "endpoints" | "models" | "imageModels";
 
@@ -51,8 +51,8 @@ export function mergedEndpoints(store: Store, factory: FactoryConfigDocument): E
   );
 }
 
-export function mergedModels(store: Store, factory: FactoryConfigDocument): ModelRow[] {
-  return merged(factoryRows(factory, "models") as readonly ModelRow[], store.models.list());
+export function mergedModels(store: Store, factory: FactoryConfigDocument): TextModelRow[] {
+  return merged(factoryRows(factory, "models") as readonly TextModelRow[], store.models.list());
 }
 
 export function mergedImageModels(store: Store, factory: FactoryConfigDocument): ImageModelRow[] {
@@ -68,7 +68,7 @@ export function listEndpoints(app: CatalogDeps): readonly EndpointRow[] {
   return mergedEndpoints(app.store, app.seed.config);
 }
 
-export function listModels(app: CatalogDeps): readonly ModelRow[] {
+export function listModels(app: CatalogDeps): readonly TextModelRow[] {
   return mergedModels(app.store, app.seed.config);
 }
 

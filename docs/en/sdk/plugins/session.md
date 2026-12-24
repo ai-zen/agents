@@ -1,20 +1,20 @@
 # Session plugin (session)
 
-The `session` plugin provides `app.sessions`: reading and writing session rows, assembling and starting running sessions, delivering messages and queueing them, the live streams and one-shot runs; it mounts the `session.*` route table together with `runtime.agent.runOnce`. It is preinstalled on `App`. What sessions are, and what creating, delivering, the states and the live streams mean, is described in [Sessions](../../host/guide/sessions.md); this page covers what the plugin provides, what it stores and what it depends on.
+The `session` plugin provides `app.sessions`: reading and writing session rows, assembling and starting running sessions, delivering messages and queueing them, the live streams and one-shot runs (`runOneShot`); it mounts the `session.*` route table. It is preinstalled on `App`. What sessions are, and what creating, delivering, the states and the live streams mean, is described in [Sessions](../../host/guide/sessions.md); this page covers what the plugin provides, what it stores and what it depends on.
 
 ## What it provides
 
 | Item | Content |
 |---|---|
-| Exports | `SessionPlugin`, `Sessions`, `Session`, `sessionRoutes`, `oneShotRoutes`, `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionWireRowOf`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `sessionWatch`, `sessionWatchFrameSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `inboxEntrySchema`, `messageContentSchema`, `titleOutcomeSchema`, `lastPromptTokens`, `EXCERPT_CHARS`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`, and the types `SessionRow`, `SessionView`, `SessionWireRow`, `SessionNameSource`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `TitleOutcome`, `RowChange` from the package root; the plugin directory also exports the types `SessionsDeps`, `SessionDeps`, `SessionWatchFrame` |
+| Exports | `SessionPlugin`, `Sessions`, `Session`, `sessionRoutes`, `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionWireRowOf`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `sessionWatch`, `sessionWatchFrameSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `inboxEntrySchema`, `messageContentSchema`, `titleOutcomeSchema`, `lastPromptTokens`, `EXCERPT_CHARS`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`, and the types `SessionRow`, `SessionView`, `SessionWireRow`, `SessionNameSource`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `TitleOutcome`, `RowChange` from the package root; the plugin directory also exports the types `SessionsDeps`, `SessionDeps`, `SessionWatchFrame` |
 | Plugin id | `session` |
 | Service field | `app.sessions` (`Sessions`) |
-| Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update`, `session.watch` (`sessionRoutes`), plus `runtime.agent.runOnce` (`oneShotRoutes`) |
+| Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update`, `session.watch` (`sessionRoutes`) |
 | Tables | `sessions`, `session_tools`, `session_messages` (with the FTS5 index `session_messages_fts`), `session_inbox` |
-| Events | `session.created`, `session.changed`, `session.removed`, `message.created`, `message.changed`, `message.delta`, `message.finished`, `message.removed`, `inbox.changed`, `agent.paused`, `agent.failed`, `request.blocked` |
+| Events | `session.created`, `session.changed`, `session.removed`, `session.agentCreated`, `session.agentRemoved`, `session.agentState`, `session.agentPaused`, `session.agentFailed`, `session.messageCreated`, `session.messageChanged`, `session.messageDelta`, `session.messageFinished`, `session.messageRemoved`, `session.inboxChanged`, `session.requestBlocked` |
 | Settings | Registers no field; reads `defaultAgent`, `defaultModel`, `namingModel`, `autoTitle`, `abortedStrategy` |
 
-`install` creates the `Sessions` instance, puts it on `app.sessions` and adds its route tables to `app.routes`. `runtime.agent.runOnce` belongs to this plugin because a one-shot run shares model resolution, source discovery and assembly with sessions.
+`install` creates the `Sessions` instance, puts it on `app.sessions` and adds `sessionRoutes` to `app.routes`. The one-shot route `agents.runOnce` belongs to the agents plugin; the service method `runOneShot` is still here.
 
 ## Procedures
 
@@ -42,7 +42,6 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 | `session.open` | `{ sessionId }` | `{ session, messages, inbox }` |
 | `session.update` | `{ sessionId }` | subscription: frames of `{ sessionId, update }` |
 | `session.watch` | no argument | subscription: `snapshot` → `changed` → `removed` |
-| `runtime.agent.runOnce` | `{ cwd, agentId, content, messageId? }` | `{ messages }` |
 
 `session.update` and `session.watch` declare their frame schema through `hostStream` (`sessionUpdateFrameSchema`, `sessionWatchFrameSchema`); the values of `update.sessionUpdate` are listed in [Sessions](../../host/guide/sessions.md).
 
@@ -63,7 +62,7 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 
 ## Assembly and dependencies
 
-- Waking a session (`session.wake`) refreshes the agent definition (`app.definitions.refresh`), reads the project-level settings, resolves the model, opens the workspace (`app.workspaces.open`) and takes the tool list from that workspace's assembly, restores the history and starts the agent. Without the workspace service this flow cannot complete.
+- Waking a session (`session.wake`) refreshes the agent definition (`app.agents.refresh`), reads the project-level settings, resolves the model, opens the workspace (`app.workspaces.open`) and takes the tool list from that workspace's assembly, restores the history and starts the agent. Without the workspace service this flow cannot complete.
 - The assembly request comes from the session row: `permissions` are those of the agent definition (all denied when the definition is missing), and `shape` is `human` or `child` depending on `lineage`, see [Capabilities](../../host/guide/capabilities.md).
 - Agent hooks: `assetTransportHooks` (rewriting image sections for the wire, see [Asset plugin](asset.md)), every pipeline hook of `app.pipelines`, and the guard threshold of the agent definition (`hardLineOf`).
 - When the form service is present, deleting a session calls `app.forms.forget`; when the asset service is present, deleting a session releases assets that are no longer referenced.
@@ -78,7 +77,7 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 | `session-busy` | `session.rewind` while the session is working or still has queued entries (`pending`) |
 | `input-invalid` | `setModel` without `modelId` or `thinkingLevel`, `gates` without either switch, an empty name, an `idempotencyKey` outside 1 to 255 characters, an empty `source`, a rewind point that is not a user message, or a model that does not accept `systemPrompt` |
 | `message-missing` | The history has no message with that `messageId` (`session.rewind`) |
-| `model-missing` / `agent-missing` | Model resolution failed: the model is not in the catalog, its endpoint has no `baseUrl`, or the agent definition given to `runtime.agent.runOnce` does not exist |
+| `model-missing` / `agent-missing` | Model resolution failed: the model is not in the catalog, its endpoint has no `baseUrl`, or the agent definition named by a one-shot call does not exist |
 | `thinking-level-unavailable` / `thinking-level-invalid` | The thinking level given to `setModel` is not declared by the model, or is declared but not supported by the kernel |
 | `input-paused` / `idempotency-key-mismatch` | Delivering while the input gate is closed, or the same `idempotencyKey` used for content that differs |
 | `handoff-in-progress` | `beginHandoff` called again while that session is already handing off |

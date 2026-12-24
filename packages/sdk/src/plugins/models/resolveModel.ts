@@ -5,14 +5,14 @@ import type { App } from "../../app/App.js";
 import type { Ids, Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { type ConfigModel } from "../config/Config.js";
-import type { AgentDefinition } from "../definitions/records.js";
+import type { AgentDefinition } from "../agents/records.js";
 import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 import type { SettingsReads } from "../settings/Settings.js";
 
 export type ModelDeps = Pick<
   App,
-  "config" | "settings" | "definitions" | "assets" | "log" | "translator" | "fetch" | "ids"
+  "config" | "settings" | "agents" | "assets" | "log" | "translator" | "fetch" | "ids"
 >;
 
 export interface ModelRequest {
@@ -37,7 +37,7 @@ export interface ResolvedModel {
 export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedModel {
   const sessionModelId = request.sessionModelId ?? null;
   const agentId = request.agentId ?? null;
-  const definition = agentId === null ? undefined : app.definitions.get(agentId);
+  const definition = agentId === null ? undefined : app.agents.get(agentId);
 
   const thinkingLevel = thinkingLevelWith(definition, request.sessionThinkingLevel);
   if (sessionModelId !== null) {
@@ -106,14 +106,14 @@ export function modelById(
 }
 
 export function effectiveThinkingLevel(
-  app: Pick<ModelDeps, "definitions">,
+  app: Pick<ModelDeps, "agents">,
   agentId: string | null | undefined,
   sessionThinkingLevel: string | null | undefined,
 ): string | null {
   if (sessionThinkingLevel !== null && sessionThinkingLevel !== undefined)
     return sessionThinkingLevel;
   if (agentId === null || agentId === undefined) return null;
-  return app.definitions.get(agentId)?.modelParams.reasoningLevel ?? null;
+  return app.agents.get(agentId)?.modelParams.reasoningLevel ?? null;
 }
 
 function thinkingLevelWith(

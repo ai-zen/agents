@@ -36,9 +36,9 @@ export {
 export {
   endpointRowSchema,
   imageModelRowSchema,
-  modelRowSchema,
+  textModelRowSchema,
 } from "./plugins/models/records.js";
-export type { EndpointRow, ImageModelRow, ModelRow } from "./plugins/models/records.js";
+export type { EndpointRow, ImageModelRow, TextModelRow } from "./plugins/models/records.js";
 
 export { settingRowSchema, Settings } from "./plugins/settings/Settings.js";
 export type {
@@ -53,9 +53,9 @@ export { settingsRoutes } from "./plugins/trpc/routes/settings.js";
 
 export { factoryDocuments } from "./factory/index.js";
 export type { FactoryDocuments } from "./app/seed.js";
-export type { AgentDefinition, AgentDefinitionRow } from "./plugins/definitions/records.js";
-export { Definitions } from "./plugins/definitions/Definitions.js";
-export { DEFINITION_RELOADED_NOTICE_CODE, reloadDefinition } from "./plugins/definitions/reload.js";
+export type { AgentDefinition, AgentDefinitionRow } from "./plugins/agents/records.js";
+export { Agents } from "./plugins/agents/Agents.js";
+export { AGENT_RELOADED_NOTICE_CODE, reloadDefinition } from "./plugins/agents/reload.js";
 export { DEFAULT_GUARD_LINE } from "./plugins/guard/cells.js";
 export { DEFAULT_HANDOFF_LINE, handoffCellsOf } from "./plugins/handoff/cells.js";
 export type { HandoffCells } from "./plugins/handoff/cells.js";
@@ -83,8 +83,8 @@ export type { Language, Translator } from "./app/translator/index.js";
 
 export { thresholdsOf } from "./plugins/handoff/thresholds.js";
 export type { ThresholdsDeps } from "./plugins/handoff/thresholds.js";
-export { DENY_ALL, dimensionSchema, verdictOf } from "./plugins/definitions/Permissions.js";
-export type { Dimension, PermissionNames, Permissions } from "./plugins/definitions/Permissions.js";
+export { DENY_ALL, dimensionSchema, verdictOf } from "./plugins/agents/Permissions.js";
+export type { Dimension, PermissionNames, Permissions } from "./plugins/agents/Permissions.js";
 export { Credentials, CredentialsPlugin } from "./plugins/credentials/index.js";
 
 export { ensureLocalToken, localToken } from "./plugins/credentials/local.js";
@@ -95,7 +95,7 @@ export { FileBlobs, FileBlobsPlugin } from "./plugins/file-blobs/index.js";
 export { MemoryBlobs, MemoryBlobsPlugin } from "./plugins/memory-blobs/index.js";
 export { SettingsPlugin } from "./plugins/settings/index.js";
 export { ConfigPlugin } from "./plugins/config/index.js";
-export { DefinitionsPlugin } from "./plugins/definitions/index.js";
+export { AgentsPlugin } from "./plugins/agents/index.js";
 export { AssetPlugin } from "./plugins/asset/index.js";
 export { FormPlugin } from "./plugins/form/index.js";
 export { ModelsPlugin } from "./plugins/models/index.js";
@@ -151,12 +151,11 @@ export {
 export type { HostApiRouter, HostRouter } from "./plugins/trpc/router.js";
 export { builtinRoutes, trpcRoutes } from "./plugins/trpc/routes/index.js";
 export { assetRoutes } from "./plugins/trpc/routes/asset.js";
-export { definitionRoutes } from "./plugins/trpc/routes/definition.js";
+export { agentsRoutes } from "./plugins/trpc/routes/agents.js";
 export { formRoutes } from "./plugins/trpc/routes/form.js";
 export { hostRoutes } from "./plugins/trpc/routes/host.js";
 export { noticeRoutes } from "./plugins/trpc/routes/notice.js";
-export { oneShotRoutes } from "./plugins/trpc/routes/oneShot.js";
-export { pluginsRoutes } from "./plugins/trpc/routes/plugins.js";
+export { userPluginsRoutes } from "./plugins/trpc/routes/userPlugins.js";
 export { searchRoutes } from "./plugins/trpc/routes/search.js";
 export { sessionRoutes } from "./plugins/trpc/routes/session.js";
 export { workspaceRoutes } from "./plugins/trpc/routes/workspace.js";

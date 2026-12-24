@@ -80,7 +80,7 @@ The file format is `{ "mcpServers": { "<name>": … } }`:
 }
 ```
 
-Without an explicit transport, an entry with `command` is treated as `stdio` and one with `url` as `http`; `disabled: true` takes the entry out of the candidates (deleting an entry lets an equally named entry in a farther layer take effect again). The tools of a connected server do not enter the capability list one by one; they are reached through `load_mcp`, `call_mcp_tool`, `read_mcp_resource` and the task tools, and a server name and a tool name can also be joined into the alias `mcp__<server>__<tool>`. Read and write the configuration with `config.mcp.list` / `config.mcp.update` / `config.mcp.delete`; all three write to the two writable layers only. For details see the [MCP reference](../../sdk/plugins/mcp.md).
+Without an explicit transport, an entry with `command` is treated as `stdio` and one with `url` as `http`; `disabled: true` takes the entry out of the candidates (deleting an entry lets an equally named entry in a farther layer take effect again). The tools of a connected server do not enter the capability list one by one; they are reached through `load_mcp`, `call_mcp_tool`, `read_mcp_resource` and the task tools, and a server name and a tool name can also be joined into the alias `mcp__<server>__<tool>`. Read and write the configuration with `mcp.servers.list` / `mcp.servers.update` / `mcp.servers.delete`; all three write to the two writable layers only. For details see the [MCP reference](../../sdk/plugins/mcp.md).
 
 ## Permissions
 
@@ -98,7 +98,7 @@ Without an explicit transport, an entry with `command` is treated as `stdio` and
 
 - `allow` is an allow-list, and `*` means everything is allowed; `deny` is a deny-list, and `*` means everything is denied.
 - **A dimension that is not written denies everything in it**: when a dimension is missing, nothing is allowed in that dimension; when `permissions` is absent entirely, all three dimensions deny.
-- A dimension that gives both `allow` and `deny`, or neither, produces a warning when the definition is read and is then treated as denying everything in that dimension; writing that form through `config.agents.create` / `config.agents.update` returns `agent-permission-ambiguous`.
+- A dimension that gives both `allow` and `deny`, or neither, produces a warning when the definition is read and is then treated as denying everything in that dimension; writing that form through `agents.create` / `agents.update` returns `agent-permission-ambiguous`.
 - The per-dimension top-level form `{ "allow": { "tools": […], "skills": […], "mcps": […] } }` is also accepted (`deny` likewise): when a dimension has a rule in the per-dimension form, that rule is used for it.
 
 Capabilities excluded by permissions **never enter the capability list of the model**: the model cannot see them, rather than being refused after calling them. The reason is written to the log and can be read with `host.diagnostics { sessionId }`: `not-allowed` (not in the allow-list), `denied` (in the deny-list), `missing-domain` (the domain it requires does not exist), `model-input` (the model does not accept the input it needs) and `excluded` (excluded by shape in a one-shot call).

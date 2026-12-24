@@ -13,7 +13,7 @@
 | Row cells | The `handoff` cell of session rows (`autoHandoff`, `handoffThreshold`, `guardThreshold`) and the `handoff` cell of definition rows (`handoffThreshold`) |
 | Notices | `handoff-document` (`success`), `handoff-cancelled` (`info`), `handoff-failed` (`error`) |
 | Pipeline | `idle` (automatic handoff); `toolStart` / `toolEnd` / `outerLoopStart` / `outerLoopEnd` / `abort` / `stop` / `kill` (write restriction and end detection for a self-handoff round) |
-| Events | Subscribes to `agent.removed` and `session.removed` to drop that session's handoff state |
+| Events | Subscribes to `session.agentRemoved` and `session.removed` to drop that session's handoff state |
 | `requires` / `needs` | None |
 
 ## Starting and cancelling
@@ -44,7 +44,7 @@ Failures while the document is being written are not reported to the caller: suc
 
 The handoff line is read in this order: `handoffThreshold` on the session row (written by `session.updateThresholds`, see [Guard (guard)](guard.md)) > `tokenThresholds.handoff` in the agent definition file > the factory value `400000`.
 
-- With this plugin installed, `tokenThresholds.handoff` is required and must be a number when a definition is created or modified (`config.agents.create` / `config.agents.update`); a missing value answers `agent-thresholds-missing`.
+- With this plugin installed, `tokenThresholds.handoff` is required and must be a number when a definition is created or modified (`agents.create` / `agents.update`); a missing value answers `agent-thresholds-missing`.
 - A value in the file that is not a non-negative number falls back to the factory value and is logged as a warning.
 - When `handoffThreshold` on the session row is `null`, the definition value or the factory value applies.
 

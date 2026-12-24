@@ -3,7 +3,7 @@ import type { CredentialRow } from "../credentials/records.js";
 import type { NoticeRow } from "../notice/records.js";
 import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from "../search/text.js";
 import type { SearchHit } from "../search/records.js";
-import type { EndpointRow, ImageModelRow, ModelRow } from "../models/records.js";
+import type { EndpointRow, ImageModelRow, TextModelRow } from "../models/records.js";
 import type { SessionRow } from "../session/records.js";
 import type { SessionTools } from "../session/tools.js";
 import type {
@@ -63,7 +63,7 @@ export class MemoryStore implements Store {
   private readonly credentialRows = new Map<string, CredentialRow>();
 
   private readonly endpointRows = new Map<string, EndpointRow>();
-  private readonly modelRows = new Map<string, ModelRow>();
+  private readonly modelRows = new Map<string, TextModelRow>();
   private readonly imageModelRows = new Map<string, ImageModelRow>();
 
   private readonly assetFiles = new Map<string, Map<string, string>>();

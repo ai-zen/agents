@@ -13,7 +13,7 @@ export type AutoHandoffDeps = Pick<
   App,
   | "sessions"
   | "store"
-  | "definitions"
+  | "agents"
   | "notices"
   | "forms"
   | "paths"
@@ -48,7 +48,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const used = lastPromptTokens(agent.messages);
       if (used === undefined) return undefined;
 
-      const lines = thresholdsOf({ definitions: app.definitions, rows: app.sessions }, target);
+      const lines = thresholdsOf({ agents: app.agents, rows: app.sessions }, target);
 
       if (used <= lines.handoff) return undefined;
 

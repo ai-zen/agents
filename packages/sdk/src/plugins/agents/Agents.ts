@@ -25,7 +25,7 @@ import {
 
 export type { AgentDefinition } from "./records.js";
 
-export type DefinitionsDeps = Pick<
+export type AgentsDeps = Pick<
   App,
   | "paths"
   | "log"
@@ -39,7 +39,7 @@ export type DefinitionsDeps = Pick<
   | "notices"
   | "events"
   | "translator"
-  | "definitions"
+  | "agents"
 >;
 
 interface PendingDefinition {
@@ -59,12 +59,12 @@ export interface AgentDefinitionRead {
   readonly messages: AgentNS.Message[];
 }
 
-export class Definitions {
+export class Agents {
   private entries = new Map<string, DefinitionEntry>();
 
   private unknownSaid = new Map<string, ReadonlySet<string>>();
 
-  constructor(private readonly app: DefinitionsDeps) {}
+  constructor(private readonly app: AgentsDeps) {}
 
   async load(): Promise<void> {
     const reads = await readDir(this.app.paths.agentsDir, this.app.log, this.app.translator.t);
@@ -104,7 +104,7 @@ export class Definitions {
   }
 
   private claims(): readonly RowCells[] {
-    return this.app.rows.claims("definition");
+    return this.app.rows.claims("agent");
   }
 
   private definitionOf(entry: DefinitionEntry, claims: readonly RowCells[]): AgentDefinition {
@@ -159,7 +159,7 @@ export class Definitions {
           "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
           { id },
         ),
-        { entity: "agentDefinition", agentDefinitionId: id },
+        { entity: "agent", agentId: id },
       );
     }
 
@@ -178,7 +178,7 @@ export class Definitions {
           "定义中的 id 为「{given}」，但文件名为「{id}」：文件内的 id 必须与文件名一致",
           { given: String(document.id), id },
         ),
-        { entity: "agentDefinition", agentDefinitionId: id },
+        { entity: "agent", agentId: id },
       );
     }
 
@@ -213,7 +213,7 @@ export class Definitions {
       throw new HostError(
         "agent-exists",
         this.app.translator.t("已存在 id 为「{id}」的助手定义：如需修改，请使用 update", { id }),
-        { entity: "agentDefinition", agentDefinitionId: id },
+        { entity: "agent", agentId: id },
       );
     }
     return { id, document };
@@ -310,7 +310,7 @@ export class Definitions {
           "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
           { id: String(document.id ?? "") },
         ),
-        { entity: "agentDefinition", agentDefinitionId: document.id },
+        { entity: "agent", agentId: document.id },
       );
     }
 
@@ -324,7 +324,7 @@ export class Definitions {
           "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词",
           { id },
         ),
-        { entity: "agentDefinition", agentDefinitionId: id },
+        { entity: "agent", agentId: id },
       );
     }
 
@@ -345,7 +345,7 @@ export class Definitions {
               "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出",
               { id, dimension },
             ),
-            { entity: "agentDefinition", agentDefinitionId: id, dimension },
+            { entity: "agent", agentId: id, dimension },
           );
         }
 
@@ -357,7 +357,7 @@ export class Definitions {
               "助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）",
               { id, dimension },
             ),
-            { entity: "agentDefinition", agentDefinitionId: id, dimension },
+            { entity: "agent", agentId: id, dimension },
           );
         }
       }
@@ -372,7 +372,7 @@ export class Definitions {
         throw new HostError(
           "agent-model-params-invalid",
           this.app.translator.t("助手定义「{id}」的 modelParams 必须是对象", { id }),
-          { entity: "agentDefinition", agentDefinitionId: id, field: "modelParams" },
+          { entity: "agent", agentId: id, field: "modelParams" },
         );
       }
       const params = asRecord(document.modelParams);
@@ -390,8 +390,8 @@ export class Definitions {
               },
             ),
             {
-              entity: "agentDefinition",
-              agentDefinitionId: id,
+              entity: "agent",
+              agentId: id,
               field: "modelParams.reasoningLevel",
               value: level,
             },
@@ -412,7 +412,7 @@ export class Definitions {
       );
     }
 
-    for (const cells of this.app.rows.claims("definition")) {
+    for (const cells of this.app.rows.claims("agent")) {
       cells.checkFile?.(document, this.app.translator.t);
     }
 
@@ -628,7 +628,7 @@ function agentMissing(id: string, t: Translator): HostError {
   return new HostError(
     "agent-missing",
     t("数据根上没有 id 为「{id}」的助手定义：agents/{id}.json 不存在", { id }),
-    { entity: "agentDefinition", agentDefinitionId: id },
+    { entity: "agent", agentId: id },
   );
 }
 
@@ -636,7 +636,7 @@ function agentNotInCatalog(id: string, t: Translator): HostError {
   return new HostError(
     "agent-not-in-catalog",
     t("「{id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义", { id }),
-    { entity: "agentDefinition", agentDefinitionId: id },
+    { entity: "agent", agentId: id },
   );
 }
 
@@ -647,6 +647,6 @@ function agentIdImmutable(id: string, next: unknown, t: Translator): HostError {
       "助手定义「{id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用",
       { id },
     ),
-    { entity: "agentDefinition", agentDefinitionId: id, nextId: next },
+    { entity: "agent", agentId: id, nextId: next },
   );
 }

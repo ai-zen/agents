@@ -4,7 +4,7 @@ import type { Tool, UnknownToolContext } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
 import { describe } from "../../app/document.js";
-import { DENY_ALL, verdictOf } from "../definitions/Permissions.js";
+import { DENY_ALL, verdictOf } from "../agents/Permissions.js";
 import { CALL_MCP_TOOL } from "../mcp/mcpTools.js";
 import type { McpConnectable } from "../mcp/records.js";
 
@@ -12,7 +12,7 @@ const ALIAS_PREFIX = "mcp__";
 
 const ALIAS_SEPARATOR = "__";
 
-type UnknownToolHintDeps = Pick<App, "mcp" | "sessions" | "definitions" | "hasService">;
+type UnknownToolHintDeps = Pick<App, "mcp" | "sessions" | "agents" | "hasService">;
 
 export class UnknownToolHintPlugin implements Plugin {
   readonly id = "unknown-tool-hint";
@@ -115,7 +115,7 @@ function allowsServer(
 ): boolean {
   const row = sessionId === undefined ? undefined : app.sessions.row(sessionId);
   const permissions =
-    row === undefined ? DENY_ALL : (app.definitions.get(row.agentId)?.permissions ?? DENY_ALL);
+    row === undefined ? DENY_ALL : (app.agents.get(row.agentId)?.permissions ?? DENY_ALL);
   return verdictOf(permissions, "mcps", server) === undefined;
 }
 

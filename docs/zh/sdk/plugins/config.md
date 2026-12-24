@@ -54,7 +54,7 @@
 
 ## 卸载
 
-插件未定义 `uninstall`：`app.unuse("config")` 与 `app.stop()` 只移除 `app.config` 字段。模型目录的 `models.*` 过程由模型目录插件提供，`config.agents.*` 过程由助手定义插件提供；目录数据保存在存储中，不随本插件卸载而删除。
+插件未定义 `uninstall`：`app.unuse("config")` 与 `app.stop()` 只移除 `app.config` 字段。模型目录的 `models.*` 过程由模型目录插件提供，`agents.*` 过程由助手定义插件提供；目录数据保存在存储中，不随本插件卸载而删除。
 
 ## 相关链接
 

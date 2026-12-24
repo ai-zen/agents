@@ -24,7 +24,7 @@ export class AsyncCancelTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires: DomainName = "tasks";
+  readonly requires: DomainName = "asyncTasks";
 
   constructor(private readonly tasks: AsyncTasks) {}
 

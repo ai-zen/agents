@@ -1,46 +1,63 @@
+import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
-const definitionDocument = borrowedSchema<Record<string, unknown>>();
+const agentDocument = borrowedSchema<Record<string, unknown>>();
 
-const definitionResult = z.object({ definition: definitionDocument });
+const agentResult = z.object({ agent: agentDocument });
 
-export const definitionRoutes = {
-  "config.agents.list": hostProcedure
+export const agentsRoutes = {
+  "agents.list": hostProcedure
     .input(z.void())
-    .output(z.object({ definitions: z.array(definitionDocument) }))
-    .query(({ ctx }) => ({ definitions: ctx.app.definitions.documents() })),
-  "config.agents.get": hostProcedure
+    .output(z.object({ agents: z.array(agentDocument) }))
+    .query(({ ctx }) => ({ agents: ctx.app.agents.documents() })),
+  "agents.get": hostProcedure
     .input(z.object({ agentId: z.string() }))
-    .output(definitionResult)
+    .output(agentResult)
     .query(({ input, ctx }) => ({
-      definition: ctx.app.definitions.documentOrThrow(input.agentId),
+      agent: ctx.app.agents.documentOrThrow(input.agentId),
     })),
-  "config.agents.create": hostProcedure
-    .input(z.object({ definition: definitionDocument }))
-    .output(definitionResult)
+  "agents.create": hostProcedure
+    .input(z.object({ agent: agentDocument }))
+    .output(agentResult)
     .mutation(async ({ input, ctx }) => ({
-      definition: await ctx.app.definitions.create(input.definition),
+      agent: await ctx.app.agents.create(input.agent),
     })),
-  "config.agents.update": hostProcedure
+  "agents.update": hostProcedure
     .input(z.object({ agentId: z.string(), change: borrowedSchema<Record<string, unknown>>() }))
-    .output(definitionResult)
+    .output(agentResult)
     .mutation(async ({ input, ctx }) => ({
-      definition: await ctx.app.definitions.update(input.agentId, input.change),
+      agent: await ctx.app.agents.update(input.agentId, input.change),
     })),
-  "config.agents.delete": hostProcedure
+  "agents.delete": hostProcedure
     .input(z.object({ agentId: z.string() }))
-    .output(z.object({ agentId: z.string() }))
+    .output(z.object({ changed: z.boolean() }))
     .mutation(async ({ input, ctx }) => {
-      await ctx.app.definitions.remove(input.agentId);
-      return { agentId: input.agentId };
+      await ctx.app.agents.remove(input.agentId);
+      return { changed: true };
     }),
-  "config.agents.reset": hostProcedure
+  "agents.reset": hostProcedure
     .input(z.object({ agentId: z.string() }))
-    .output(definitionResult)
+    .output(agentResult)
     .mutation(async ({ input, ctx }) => ({
-      definition: await ctx.app.definitions.reset(input.agentId),
+      agent: await ctx.app.agents.reset(input.agentId),
     })),
+  "agents.runOnce": hostProcedure
+    .input(
+      z.object({
+        cwd: z.string().min(1),
+        agentId: z.string().min(1),
+        content: z.union([z.string(), z.array(borrowedSchema<AgentNS.MessageContentSection>())]),
+        messageId: z.string().optional(),
+      }),
+    )
+    .output(z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }))
+    .mutation(({ input, ctx }) =>
+      ctx.app.sessions.runOneShot({
+        ...input,
+        ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+      }),
+    ),
 } as const satisfies HostRoutes;

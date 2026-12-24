@@ -322,7 +322,8 @@
         },
         "agentId": {
           "type": ["string", "null"],
-          "description": "Agent (by id) that runs the new session (null means the agent of this session)"
+          "description": "Agent (by id) that runs the new session (null means the agent of this session)",
+          "enum": ["default", null]
         },
         "modelId": {
           "type": ["string", "null"],

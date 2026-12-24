@@ -54,7 +54,7 @@ new TrpcPlugin({
 - [SDK](../reference.md): embedding the host, the assembly order and the client example.
 - [Credentials (credentials)](credentials.md): the local token and the token check come from that plugin, which is what `requires` names.
 - [Client and extensions](../reference.md): `connectHost`, the client type, subscriptions and the fields of the error object.
-- [User plugins (user-plugins)](user-plugins.md): the `plugins.*` procedures come from that plugin, and procedures of user plugins installed at runtime take effect on the next connection.
+- [User plugins (user-plugins)](user-plugins.md): the `userPlugins.*` procedures come from that plugin, and procedures of user plugins installed at runtime take effect on the next connection.
 - [ACP (acp)](acp.md), [Upgrades (upgrades)](upgrades.md): their procedures are exposed through `app.routes` in the same way.
 - [Runtime](../../host/reference.md): the discovery file, the local token and the logs under `run/`.
 

@@ -3,7 +3,7 @@ import type { AsyncTasks } from "../plugins/async-tasks/AsyncTasks.js";
 import type { Assets } from "../plugins/asset/Assets.js";
 import type { Config } from "../plugins/config/Config.js";
 import type { Credentials } from "../plugins/credentials/Credentials.js";
-import type { Definitions } from "../plugins/definitions/Definitions.js";
+import type { Agents } from "../plugins/agents/Agents.js";
 import type { Forms } from "../plugins/form/registry.js";
 import type { Guard } from "../plugins/guard/Guard.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
@@ -15,7 +15,7 @@ import type { Sessions } from "../plugins/session/Sessions.js";
 import type { Settings } from "../plugins/settings/Settings.js";
 import type { TrpcServe } from "../plugins/trpc/TrpcServe.js";
 import type { Upgrades } from "../plugins/upgrades/Upgrades.js";
-import type { Plugins } from "../plugins/user-plugins/Plugins.js";
+import type { UserPlugins } from "../plugins/user-plugins/UserPlugins.js";
 import type { Workspaces } from "../plugins/workspace/Workspaces.js";
 import type { Blobs, Store } from "../store/Store.js";
 
@@ -25,7 +25,7 @@ export interface ServiceMap {
   assets: Assets;
   settings: Settings;
   config: Config;
-  definitions: Definitions;
+  agents: Agents;
   forms: Forms;
   models: Models;
   notices: Notices;
@@ -39,8 +39,8 @@ export interface ServiceMap {
   upgrades: Upgrades;
   acp: AcpServe;
   trpc: TrpcServe;
-  tasks: AsyncTasks;
-  plugins: Plugins;
+  asyncTasks: AsyncTasks;
+  userPlugins: UserPlugins;
 }
 
 export type ServiceName = keyof ServiceMap;
@@ -52,7 +52,7 @@ export const SERVICE_NAMES = [
   "assets",
   "settings",
   "config",
-  "definitions",
+  "agents",
   "forms",
   "models",
   "notices",
@@ -66,6 +66,6 @@ export const SERVICE_NAMES = [
   "upgrades",
   "acp",
   "trpc",
-  "tasks",
-  "plugins",
+  "asyncTasks",
+  "userPlugins",
 ] as const satisfies readonly ServiceName[];

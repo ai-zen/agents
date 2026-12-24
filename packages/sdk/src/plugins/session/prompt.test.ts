@@ -208,12 +208,12 @@ describe("头部那几条提示词跟着历史走", () => {
     expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
     expect(fixture.requests[0]?.[0]).toEqual({ role: "system", content: PROMPT_V1 });
 
-    const updated = await app.definitions.update("default", {
+    const updated = await app.agents.update("default", {
       messages: [{ role: "system", content: PROMPT_V2 }],
     });
     expect(JSON.stringify(updated.messages)).toContain(PROMPT_V2);
 
-    expect(JSON.stringify(app.definitions.document("default")?.messages)).toContain(PROMPT_V2);
+    expect(JSON.stringify(app.agents.document("default")?.messages)).toContain(PROMPT_V2);
 
     expect(JSON.stringify(rowsOf(app, sessionId))).toBe(JSON.stringify(before));
     expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
@@ -254,7 +254,7 @@ describe("头部那几条提示词跟着历史走", () => {
     const { app: restarted, store: restartedStore } = await mount(paths, "sqlite");
     opened.push({ root: paths.dataRoot, app: restarted });
     await boot(restarted, restartedStore);
-    expect(JSON.stringify(restarted.definitions.document("default")?.messages)).toContain(
+    expect(JSON.stringify(restarted.agents.document("default")?.messages)).toContain(
       PROMPT_V2,
     );
 
@@ -278,7 +278,7 @@ describe("头部那几条提示词跟着历史走", () => {
     const first = newSession();
     expect(textOf(headOf(app, first)[0])).toBe(PROMPT_V1);
 
-    await app.definitions.update("default", { messages: [{ role: "system", content: PROMPT_V2 }] });
+    await app.agents.update("default", { messages: [{ role: "system", content: PROMPT_V2 }] });
     const second = newSession();
     expect(textOf(headOf(app, second)[0])).toBe(PROMPT_V2);
 

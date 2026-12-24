@@ -133,8 +133,8 @@ export const en: Record<string, string> = {
     'Cannot read the permissions of "{where}": neither a cell per dimension nor a top-level allow/deny, nothing is allowed',
   "无法为会话「{sessionId}」重新加载助手定义「{agentId}」：{why}":
     'Cannot reload the definition "{agentId}" for session "{sessionId}": {why}',
-  "「definitions.changed」的一个订阅者抛错：{why}":
-    'A subscriber of "definitions.changed" threw: {why}',
+  "「agents.changed」的一个订阅者抛错：{why}":
+    'A subscriber of "agents.changed" threw: {why}',
   "无法为会话模型「{modelId}」应用 thinkingLevel「{level}」：内核只收 {allowed} 之一，因此本次请求不带 reasoningLevel":
     'Cannot apply thinkingLevel "{level}" on session model "{modelId}": the kernel takes {allowed} only, so this request goes without reasoningLevel',
   "无法应用模型「{modelId}」的 defaultParams.{key}：内核只收 maxOutputTokens（数字）、reasoningLevel（{allowed}）、temperature（数字）与 stop（字符串数组），因此本次请求不带它（写入的是 {wrote}）":

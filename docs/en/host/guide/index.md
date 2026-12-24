@@ -71,7 +71,7 @@ The host serves plain WebSocket and no TLS. For access across networks, use the 
 
 ## Upgrading
 
-An upgrade is initiated by a client and carried out by the host. In the terminal client, `/upgrade` lets you pick a concrete version and calls `host.upgrade`; the host checks that version (equal to the installed version counts as available, otherwise the npm registry is queried) and, when it is available, writes `<data root>/v2/run/next-version.json` and exits with code `75`, waiting to be reinstalled and started again. Sessions and history live in the database and survive the restart, but a request in flight is interrupted. The host accepts full three-part version numbers only, not choices such as "latest".
+An upgrade is initiated by a client and carried out by the host. In the terminal client, `/upgrade` lets you pick a concrete version and calls `upgrades.upgrade`; the host checks that version (equal to the installed version counts as available, otherwise the npm registry is queried) and, when it is available, writes `<data root>/v2/run/next-version.json` and exits with code `75`, waiting to be reinstalled and started again. Sessions and history live in the database and survive the restart, but a request in flight is interrupted. The host accepts full three-part version numbers only, not choices such as "latest".
 
 `--launcher` declares that a launcher exists on this machine:
 

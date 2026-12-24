@@ -125,8 +125,8 @@ async function seedModel(client: TRPCClient<HostRouter>, baseUrl: string): Promi
       description: "The fake endpoint of this run",
     },
   });
-  await client.models.text.create.mutate({
-    model: {
+  await client.models.textModels.create.mutate({
+    textModel: {
       id: "relay-model",
       name: "relay-model",
       endpointId: "relay-endpoint",

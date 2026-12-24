@@ -54,8 +54,8 @@ import { connectHost } from "@ai-zen/agents-sdk/server-client";
 const { client, socket } = await connectHost("ws://127.0.0.1:8790", { token: process.argv[2] });
 
 const hello = await client.host.initialize.query();
-console.log(hello.procedures.includes("plugins.list"));
-console.log((await client.plugins.list.query()).plugins.map((one) => one.id));
+console.log(hello.procedures.includes("userPlugins.list"));
+console.log((await client.userPlugins.list.query()).plugins.map((one) => one.id));
 
 await socket.close();
 ```
@@ -64,7 +64,7 @@ await socket.close();
 $ node client.mjs <token>
 true
 [
-  'sqlite-store', 'file-blobs', 'settings', 'config', 'definitions', 'search',
+  'sqlite-store', 'file-blobs', 'settings', 'config', 'agents', 'search',
   'credentials', 'asset', 'form', 'models', 'notice', 'session', 'workspace',
   'builtin-tools', 'skills', 'trpc', 'user-plugins'
 ]

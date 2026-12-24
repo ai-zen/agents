@@ -17,13 +17,13 @@ const serversResult = z.object({
 });
 
 export const mcpRoutes = {
-  "config.mcp.list": hostProcedure
+  "mcp.servers.list": hostProcedure
     .input(z.object({ workspaceId: z.string() }))
     .output(serversResult)
     .query(async ({ input, ctx }) => ({
       servers: await ctx.app.mcp.listServers(input.workspaceId),
     })),
-  "config.mcp.update": hostProcedure
+  "mcp.servers.update": hostProcedure
     .input(
       z.object({
         workspaceId: z.string(),
@@ -35,7 +35,7 @@ export const mcpRoutes = {
     .mutation(async ({ input, ctx }) => ({
       servers: await ctx.app.mcp.saveServer(input.workspaceId, input.scope, input.server),
     })),
-  "config.mcp.delete": hostProcedure
+  "mcp.servers.delete": hostProcedure
     .input(z.object({ workspaceId: z.string(), scope: scopeSchema, name: z.string() }))
     .output(serversResult)
     .mutation(async ({ input, ctx }) => ({

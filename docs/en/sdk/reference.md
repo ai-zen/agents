@@ -42,7 +42,7 @@ new App(deps: AppDeps)
 
 The `Paths` fields (`pathsFor(dataRoot)` produces them, all under `<data root>/v2/`): `dataRoot`, `generationDir`, `databaseFile` (`ai-zen.db`), `blobDir` (`assets`), `settingsFile`, `memoryFile` (`memory/memory.md`), `pluginsDir` (`plugins`), `pluginsFile` (`plugins.json`), `agentsDir` (`agents`), `homeDir`, `logs` (`logs`), `hostFile` (`run/host.json`), `tokenFile` (`run/token`), `appLockFile` (`run/app.lock`), `versionPinFile` (`run/next-version.json`), `relayIdFile` (`run/relay-id`), `relayKeyFile` (`run/relay.key`). `resolveDataRoot(env?)` reads `AI_ZEN_DIR` first and falls back to `~/.ai-zen`.
 
-`builtinPlugins()` returns the array of preinstalled plugin instances, in this order: `SqliteStorePlugin`, `FileBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`. The `App` constructor skips the ids listed in `without` and calls `use()` on each of the rest.
+`builtinPlugins()` returns the array of preinstalled plugin instances, in this order: `SqliteStorePlugin`, `FileBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `AgentsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`. The `App` constructor skips the ids listed in `without` and calls `use()` on each of the rest.
 
 | Member | Meaning |
 |---|---|
@@ -71,7 +71,7 @@ The map from service names to service types is `ServiceMap` (which exports `Serv
 | `assets` | `Assets` | `asset` |
 | `settings` | `Settings` | `settings` |
 | `config` | `Config` | `config` |
-| `definitions` | `Definitions` | `definitions` |
+| `agents` | `Agents` | `agents` |
 | `forms` | `Forms` | `form` |
 | `models` | `Models` | `models` |
 | `notices` | `Notices` | `notice` |
@@ -85,8 +85,8 @@ The map from service names to service types is `ServiceMap` (which exports `Serv
 | `upgrades` | `Upgrades` | `upgrades` |
 | `acp` | `AcpServe` | `acp` |
 | `trpc` | `TrpcServe` | `trpc` |
-| `tasks` | `AsyncTasks` | `async-tasks` |
-| `plugins` | `Plugins` | `user-plugins` |
+| `asyncTasks` | `AsyncTasks` | `async-tasks` |
+| `userPlugins` | `UserPlugins` | `user-plugins` |
 
 `app.images` is not in the service table: it returns `Images | undefined`, is mounted by the `asset` plugin, and is available only when the configuration holds image models (`app.has("images")` means `app.images` exists and `config.imageModels` is not empty).
 
@@ -96,22 +96,23 @@ A route name is always `domain.action` (`models.endpoints.list` has three segmen
 
 | Domain | Route names |
 |---|---|
-| `host` | `host.initialize`, `host.diagnostics`, `host.shutdown`, `host.upgrade` |
+| `host` | `host.initialize`, `host.diagnostics`, `host.shutdown` |
 | `session` | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update` (subscription), `session.watch` (subscription), `session.updateAutoHandoff`, `session.updateThresholds` |
-| `runtime` | `runtime.agent.runOnce` |
+| `agents` | `agents.list`, `agents.get`, `agents.create`, `agents.update`, `agents.delete`, `agents.reset`, `agents.runOnce` |
 | `workspace` | `workspace.list`, `workspace.ensure`, `workspace.remove`, `workspace.rename`, `workspace.files`, `workspace.reload` |
-| `config` | `config.agents.list`, `config.agents.get`, `config.agents.create`, `config.agents.update`, `config.agents.delete`, `config.agents.reset`, `config.mcp.list`, `config.mcp.update`, `config.mcp.delete` |
-| `models` | `models.endpoints.list`, `models.endpoints.create`, `models.endpoints.update`, `models.endpoints.delete`, `models.text.list`, `models.text.create`, `models.text.update`, `models.text.delete`, `models.text.reset`, `models.image.list`, `models.image.create`, `models.image.update`, `models.image.delete`, `models.image.reset` |
+| `mcp` | `mcp.servers.list`, `mcp.servers.update`, `mcp.servers.delete` |
+| `models` | `models.endpoints.list`, `models.endpoints.create`, `models.endpoints.update`, `models.endpoints.delete`, `models.textModels.list`, `models.textModels.create`, `models.textModels.update`, `models.textModels.delete`, `models.textModels.reset`, `models.imageModels.list`, `models.imageModels.create`, `models.imageModels.update`, `models.imageModels.delete`, `models.imageModels.reset` |
 | `settings` | `settings.get`, `settings.set` |
 | `notice` | `notice.list`, `notice.clear`, `notice.delete` |
 | `asset` | `asset.get`, `asset.upload`, `asset.list` |
 | `form` | `form.list`, `form.answer` |
 | `search` | `search.messages`, `search.sessions` |
-| `plugins` | `plugins.list`, `plugins.setEnabled`, `plugins.reload` |
+| `user-plugins` | `userPlugins.list`, `userPlugins.setEnabled`, `userPlugins.reload` |
 | `acp` | `acp.attach` (subscription), `acp.frame` |
+| `upgrades` | `upgrades.upgrade` |
 | `handoff` | `handoff.start`, `handoff.cancel`, `handoff.status` |
 
-Return structures follow one rule: a list returns `{ <plural>: [...] }` (the `sessions` of `session.list`, the `workspaces` of `workspace.list`, the `messages` of `search.messages`, the `models` of `models.text.list`); a single record or a single change returns `{ <singular>: row }` (the `workspace` of `workspace.ensure`, the `form` of `form.answer`, the `asset` of `asset.upload`, the `definition` of `config.agents.get`); a composite object that already has named fields stays as it is (`session.open` → `{ session, messages, inbox }`, `workspace.files` → `{ state, files }`, `session.cost` → `{ messages, assets }`, `host.initialize` → `{ protocolVersion, procedures, modules, versions, launcher? }`). There are no bare arrays and no bare records.
+Return structures follow one rule: a list returns `{ <plural>: [...] }` (the `sessions` of `session.list`, the `workspaces` of `workspace.list`, the `messages` of `search.messages`, the `agents` of `agents.list`, the `textModels` of `models.textModels.list`); a single record or a single change returns `{ <singular>: row }` (the `workspace` of `workspace.ensure`, the `form` of `form.answer`, the `asset` of `asset.upload`, the `agent` of `agents.get`); a composite object that already has named fields stays as it is (`session.open` → `{ session, messages, inbox }`, `workspace.files` → `{ state, files }`, `session.cost` → `{ messages, assets }`, `host.initialize` → `{ protocolVersion, procedures, modules, versions, launcher? }`). There are no bare arrays and no bare records.
 
 `hostProcedure` is the procedure base that already carries the token check and the uniform error shape, and `hostStream(frameSchema)` records `meta.frames` on it to declare the frame shape of a subscription. A custom route table is written as an object with dot-string names; pushing it to `app.routes` makes it usable by the next connection:
 
@@ -151,17 +152,17 @@ Taken from `packages/sdk/src/index.ts`, by category; a name that is both a type 
 | Group | Exports |
 |---|---|
 | App and assembly | `App`, `builtinPlugins`, `SERVICE_NAMES`, `pathsFor`, `resolveDataRoot`, `SDK_VERSION`, `coreIds`, `systemClock`, `stderrLog`, `globalFetch`, `factoryDocuments`, `Events`, `Rows`, `foldRowCells`, `Pipelines`, `Sources`, `assemble`, `Translations`, `createTranslator`, `translatorFor`; types `AppDeps`, `Paths`, `Versions`, `ServiceMap`, `ServiceName`, `Plugin`, `Clock`, `Fetch`, `Ids`, `Log`, `AppEvent`, `AppEventName`, `EventHandler`, `RowCells`, `Middleware`, `StageName`, `FactoryDocuments`, `Language`, `Translator`, `TranslationTable` |
-| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `DefinitionsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`, `UserPluginsPlugin` |
+| Plugin classes | `SqliteStorePlugin`, `MemoryStorePlugin`, `FileBlobsPlugin`, `MemoryBlobsPlugin`, `SettingsPlugin`, `ConfigPlugin`, `AgentsPlugin`, `SearchPlugin`, `CredentialsPlugin`, `AssetPlugin`, `FormPlugin`, `ModelsPlugin`, `NoticePlugin`, `SessionPlugin`, `WorkspacePlugin`, `BuiltinToolsPlugin`, `AsyncTasksPlugin`, `UserToolsPlugin`, `SkillsPlugin`, `McpPlugin`, `PeerSessionsPlugin`, `HandoffPlugin`, `GuardPlugin`, `AutoRefreshPlugin`, `ScanGuardPlugin`, `UnknownToolHintPlugin`, `CrashPlugin`, `AcpPlugin`, `TrpcPlugin`, `UpgradesPlugin`, `UserPluginsPlugin` |
 | Storage and bytes | `SqliteStore`, `MemoryStore`, `FileBlobs`, `MemoryBlobs`; types `Store`, `Blobs`, `AssetsStore`, `CredentialsStore`, `SessionInboxStore`, `SessionMessagesStore`, `NoticesStore`, `SearchStore`, `SessionsStore`, `WorkspacesStore`, `InboxEntry`, `MessageRow` |
-| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Definitions`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials`, `Upgrades`, `TrpcServe`, `AcpServe`; types `AcpConnection`, `AcpServeDeps`, `AcpStdio` |
-| Session and workspace helpers | `lastPromptTokens`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `EXCERPT_CHARS`, `sessionWatch`, `sessionWireRowOf`, `createPeerSessionTools`, `skillSource`, `userToolSource`, `builtinSource`, `mcpSource`, `peerSessionSource`, the constants `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`; types `SessionView`, `SessionRow`, `SessionWireRow`, `SessionNameSource`, `TitleOutcome`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `SessionWatchFrame`, `WorkspaceRow`, `RowChange`, `Assembly`, `AssemblyRequest`, `AssemblyShape`, `Rejection`, `Candidate`, `Candidates`, `Source`, `WorkspaceReloadReport`, `ReloadCounts`, `ReloadedSource`, `ReloadStage`, `McpServer`, `McpEntry`, `McpLayer`, `McpServerManifest`, `McpConnectable`, `McpRejectReason`, `McpTransport`, `McpWriteResult`, `NewNotice`, `NoticeRow`, `NoticeLevel`, `SearchHit`, `MessageSearchScope`, `AssetRow`, `AskInput`, `FormAction`, `FormAnswer`, `FormField`, `FormRequest`, `FormSchema`, `AskedForm`, `CredentialRow`, `SettingEntry`, `SettingRowWithLayer`, `SettingType`, `SettingsFile`, `SettingsReads`, `EndpointRow`, `ImageModelRow`, `ModelRow`, `ConfigEndpoint`, `ConfigImageModel`, `ConfigModel`, `AgentDefinition`, `AgentDefinitionRow`, `PeerSessionActivity`, `PeerSessionCreated`, `PeerSessionPosted`, `PeerSessionRejectReason`, `PeerSessionSendRejectReason`, `PeerSessionStatus`, `PeerSessionWoken` |
+| Domain services | `Sessions`, `Session`, `Workspaces`, `Workspace`, `Agents`, `Models`, `Config`, `Settings`, `Assets`, `Notices`, `Forms`, `Mcp`, `McpConfig`, `McpConnections`, `Handoff`, `AsyncTasks`, `Search`, `Credentials`, `Upgrades`, `TrpcServe`, `AcpServe`; types `AcpConnection`, `AcpServeDeps`, `AcpStdio` |
+| Session and workspace helpers | `lastPromptTokens`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `EXCERPT_CHARS`, `sessionWatch`, `sessionWireRowOf`, `createPeerSessionTools`, `skillSource`, `userToolSource`, `builtinSource`, `mcpSource`, `peerSessionSource`, the constants `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`; types `SessionView`, `SessionRow`, `SessionWireRow`, `SessionNameSource`, `TitleOutcome`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `SessionWatchFrame`, `WorkspaceRow`, `RowChange`, `Assembly`, `AssemblyRequest`, `AssemblyShape`, `Rejection`, `Candidate`, `Candidates`, `Source`, `WorkspaceReloadReport`, `ReloadCounts`, `ReloadedSource`, `ReloadStage`, `McpServer`, `McpEntry`, `McpLayer`, `McpServerManifest`, `McpConnectable`, `McpRejectReason`, `McpTransport`, `McpWriteResult`, `NewNotice`, `NoticeRow`, `NoticeLevel`, `SearchHit`, `MessageSearchScope`, `AssetRow`, `AskInput`, `FormAction`, `FormAnswer`, `FormField`, `FormRequest`, `FormSchema`, `AskedForm`, `CredentialRow`, `SettingEntry`, `SettingRowWithLayer`, `SettingType`, `SettingsFile`, `SettingsReads`, `EndpointRow`, `ImageModelRow`, `TextModelRow`, `ConfigEndpoint`, `ConfigImageModel`, `ConfigModel`, `AgentDefinition`, `AgentDefinitionRow`, `PeerSessionActivity`, `PeerSessionCreated`, `PeerSessionPosted`, `PeerSessionRejectReason`, `PeerSessionSendRejectReason`, `PeerSessionStatus`, `PeerSessionWoken` |
 | Model adapters | `ChatCompletionsModel`, `resolveModel`, `modelById`, `familyNames`, `listEndpoints`, `listImageModels`, `listModels`, `mergedEndpoints`, `mergedImageModels`, `mergedModels`; types `ModelRequest`, `ResolvedModel` |
-| Validation schemas | `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `noticeRowSchema`, `settingRowSchema`, `endpointRowSchema`, `imageModelRowSchema`, `modelRowSchema`, `formRequestSchema`, `formAnswerSchema`, `searchHitSchema`, `titleOutcomeSchema`, `inboxEntrySchema`, `messageContentSchema`, `sessionToolsSchema`, `dimensionSchema`, `borrowedSchema` |
-| Routes and connection (server side) | `hostProcedure`, `hostStream`, `createHostApiRouter`, `hostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, `trpcRoutes`, `LOOPBACK_ADDRESS`, the route tables `hostRoutes`, `sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `definitionRoutes`, `pluginsRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `oneShotRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`; types `HostApiRouter`, `HostRouter`, `HostRoutes`, `ConnectionContext`, `TrpcServeDeps`, `RelayDial` |
+| Validation schemas | `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `sessionWatchFrameSchema`, `workspaceRowSchema`, `assetRowSchema`, `noticeRowSchema`, `settingRowSchema`, `endpointRowSchema`, `imageModelRowSchema`, `textModelRowSchema`, `formRequestSchema`, `formAnswerSchema`, `searchHitSchema`, `titleOutcomeSchema`, `inboxEntrySchema`, `messageContentSchema`, `sessionToolsSchema`, `dimensionSchema`, `borrowedSchema` |
+| Routes and connection (server side) | `hostProcedure`, `hostStream`, `createHostApiRouter`, `hostApiRouter`, `hostRoutesOf`, `routeNames`, `builtinRoutes`, `trpcRoutes`, `LOOPBACK_ADDRESS`, the route tables `hostRoutes`, `sessionRoutes`, `workspaceRoutes`, `settingsRoutes`, `modelsRoutes`, `agentsRoutes`, `userPluginsRoutes`, `assetRoutes`, `noticeRoutes`, `formRoutes`, `searchRoutes`, `acpRoutes`, `mcpRoutes`, `handoffRoutes`, `guardRoutes`, `upgradesRoutes`; types `HostApiRouter`, `HostRouter`, `HostRoutes`, `ConnectionContext`, `TrpcServeDeps`, `RelayDial` |
 | Host file and token | `readHostFile`, `writeHostFile`, `clearHostFile`, `isProcessAlive`, `localToken`, `ensureLocalToken`; type `HostFileInfo` |
 | Upgrade | `readVersionPin`, `writeVersionPin`, `clearVersionPin` (`HOST_PACKAGE` and `UPGRADE_EXIT_CODE` are exported by `plugins/upgrades/index.ts`, not re-exported by the package root) |
 | Errors | `HostError`, `internalError`, `HOST_ERROR_CODES`; types `HostErrorCode`, `HostErrorCategory` |
-| Constants and verdicts | `DEFAULT_GUARD_LINE`, `DEFAULT_HANDOFF_LINE`, `handoffCellsOf`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `HandoffGate`, `commitSwap`, `rollbackSwap`, `traceBeforeSwap`, `createResumeInstruction`, `HANDOFF_RESUME_SOURCE_LABEL`, `DENY_ALL`, `verdictOf`, `ALLOW_NODE_MODULES`, `scanVerdictOf`, `DEFINITION_RELOADED_NOTICE_CODE`, `reloadDefinition`, `databaseArchivedNotice`, `writeJsonFile`, `settingsFileAt`, `projectSettingsFile`, `assetIdsOf`; types `ThresholdsDeps`, `HandoffCells`, `SelfHandoffOutcome`, `SelfHandoffWatch`, `SwapTrace`, `Dimension`, `PermissionNames`, `Permissions`, `ArchivedDatabase` |
+| Constants and verdicts | `DEFAULT_GUARD_LINE`, `DEFAULT_HANDOFF_LINE`, `handoffCellsOf`, `thresholdsOf`, `hardLineOf`, `autoHandoffHooks`, `HandoffGate`, `commitSwap`, `rollbackSwap`, `traceBeforeSwap`, `createResumeInstruction`, `HANDOFF_RESUME_SOURCE_LABEL`, `DENY_ALL`, `verdictOf`, `ALLOW_NODE_MODULES`, `scanVerdictOf`, `AGENT_RELOADED_NOTICE_CODE`, `reloadDefinition`, `databaseArchivedNotice`, `writeJsonFile`, `settingsFileAt`, `projectSettingsFile`, `assetIdsOf`; types `ThresholdsDeps`, `HandoffCells`, `SelfHandoffOutcome`, `SelfHandoffWatch`, `SwapTrace`, `Dimension`, `PermissionNames`, `Permissions`, `ArchivedDatabase` |
 
 `HostRouter` is the type of `builtinRoutes`, `hostApiRouter` is the static value of the same routes, and the default argument of `createHostApiRouter(routes?)` is that value as well, so `createTRPCClient<HostRouter>(...)` derives the nested proxy types. To add routes that carry types, use tRPC's `mergeRouters(hostApiRouter, yourRouter)`.
 
@@ -177,20 +178,20 @@ The table lists the preinstalled plugins with `origin` `factory` and the optiona
 | [`memory-blobs`](./plugins/memory-blobs.md) | `MemoryBlobsPlugin` | `app.blobs`: an in-memory store |
 | [`settings`](./plugins/settings.md) | `SettingsPlugin` | `app.settings`, the `settings.*` routes |
 | [`config`](./plugins/config.md) | `ConfigPlugin` | `app.config` (`needs: ["store"]`) |
-| [`definitions`](./plugins/definitions.md) | `DefinitionsPlugin` | `app.definitions`, the `config.agents.*` routes |
+| [`agents`](./plugins/agents.md) | `AgentsPlugin` | `app.agents`, the `agents.*` routes (including `agents.runOnce`) |
 | [`search`](./plugins/search.md) | `SearchPlugin` | `app.search`, the `search.*` routes |
 | [`credentials`](./plugins/credentials.md) | `CredentialsPlugin` | `app.credentials` |
 | [`asset`](./plugins/asset.md) | `AssetPlugin` | `app.assets` and `app.images`, the `asset.*` routes |
 | [`form`](./plugins/form.md) | `FormPlugin` | `app.forms`, the `form.*` routes |
 | [`models`](./plugins/models.md) | `ModelsPlugin` | `app.models`, the `models.*` routes |
 | [`notice`](./plugins/notice.md) | `NoticePlugin` | `app.notices`, the `notice.*` routes |
-| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`, the `session.*` routes and `runtime.agent.runOnce` |
+| [`session`](./plugins/session.md) | `SessionPlugin` | `app.sessions`, the `session.*` routes |
 | [`workspace`](./plugins/workspace.md) | `WorkspacePlugin` | `app.workspaces`, the `workspace.*` routes |
 | [`builtin-tools`](./plugins/builtin-tools.md) | `BuiltinToolsPlugin` | The source of the built-in tools |
-| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.tasks`, `async_exec` / `async_timeout` / `async_cancel` |
+| [`async-tasks`](./plugins/async-tasks.md) | `AsyncTasksPlugin` | `app.asyncTasks`, `async_exec` / `async_timeout` / `async_cancel` |
 | [`user-tools`](./plugins/user-tools.md) | `UserToolsPlugin` | User tools on disk |
 | [`skills`](./plugins/skills.md) | `SkillsPlugin` | Skills and `load_skill` |
-| [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`, the `config.mcp.*` routes and `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |
+| [`mcp`](./plugins/mcp.md) | `McpPlugin` | `app.mcp`, the `mcp.servers.*` routes and `call_mcp_tool` / `load_mcp` / `read_mcp_resource` |
 | [`peer-sessions`](./plugins/peer-sessions.md) | `PeerSessionsPlugin` | `create_session` / `post_message` / `read_session_status` / `wake_session` |
 | [`handoff`](./plugins/handoff.md) | `HandoffPlugin` | `app.handoff`, `handoff.*` and `session.updateAutoHandoff` |
 | [`guard`](./plugins/guard.md) | `GuardPlugin` | `app.guard`, `session.updateThresholds` (`requires: ["handoff"]`) |
@@ -200,8 +201,8 @@ The table lists the preinstalled plugins with `origin` `factory` and the optiona
 | [`auto-refresh`](./plugins/auto-refresh.md) | `AutoRefreshPlugin` | Automatic refresh of the tool list (`needs: ["settings"]`) |
 | [`acp`](./plugins/acp.md) | `AcpPlugin` | `app.acp`, `acp.attach` / `acp.frame` |
 | [`trpc`](./plugins/trpc.md) | `TrpcPlugin` | `app.trpc`, the `host.*` routes (`requires: ["credentials"]`) |
-| [`upgrades`](./plugins/upgrades.md) | `UpgradesPlugin` | `app.upgrades`, `host.upgrade` |
-| [`user-plugins`](./plugins/user-plugins.md) | `UserPluginsPlugin` | `app.plugins`, the `plugins.*` routes |
+| [`upgrades`](./plugins/upgrades.md) | `UpgradesPlugin` | `app.upgrades`, `upgrades.upgrade` |
+| [`user-plugins`](./plugins/user-plugins.md) | `UserPluginsPlugin` | `app.userPlugins`, the `userPlugins.*` routes |
 
 ## Client: `@ai-zen/agents-sdk/server-client`
 

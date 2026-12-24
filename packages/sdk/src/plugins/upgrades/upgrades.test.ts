@@ -178,13 +178,13 @@ describe("upgrades 这一模块", () => {
     expect(second.exits).toEqual([]);
   });
 
-  it("装上之后两样一起出现：服务挂在 `app.upgrades` 上、`host.upgrade` 进了路由表", async () => {
+  it("装上之后两样一起出现：服务挂在 `app.upgrades` 上、`upgrades.upgrade` 进了路由表", async () => {
     const bed = await testbed();
     await bed.app.start();
 
     expect(bed.app.serviceNames).toContain("upgrades");
     expect(bed.app.upgrades).toBeDefined();
-    expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toContain("host.upgrade");
-    expect(upgradesRoutes["host.upgrade"]._def.type).toBe("mutation");
+    expect(bed.app.routes.flatMap((routes) => Object.keys(routes))).toContain("upgrades.upgrade");
+    expect(upgradesRoutes["upgrades.upgrade"]._def.type).toBe("mutation");
   });
 });

@@ -111,7 +111,7 @@ export class AppCore {
 
   config?: ServiceMap["config"];
 
-  definitions?: ServiceMap["definitions"];
+  agents?: ServiceMap["agents"];
 
   forms?: ServiceMap["forms"];
 
@@ -139,9 +139,9 @@ export class AppCore {
 
   trpc?: ServiceMap["trpc"];
 
-  tasks?: ServiceMap["tasks"];
+  asyncTasks?: ServiceMap["asyncTasks"];
 
-  plugins?: ServiceMap["plugins"];
+  userPlugins?: ServiceMap["userPlugins"];
 
   images?: Images;
 
@@ -475,7 +475,7 @@ export class AppCore {
       assets: this.hasService("assets"),
       images: this.images !== undefined && (this.config?.imageModels.length ?? 0) > 0,
       sessions: this.hasService("sessions"),
-      tasks: this.hasService("tasks"),
+      asyncTasks: this.hasService("asyncTasks"),
     };
     return domains[name];
   }
