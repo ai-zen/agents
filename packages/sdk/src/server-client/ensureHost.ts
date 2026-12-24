@@ -156,14 +156,16 @@ export function quoteWindowsArg(arg: string): string {
   return out + '"';
 }
 
-// Windows 上 shell:true 不会给 command 加引号，带空格的 execPath（C:\\Program Files\\…）会被截成 C:\\Program；这里自己拼引号再交给 cmd.exe。
+// Windows 上 shell:true 不会给 command 加引号，带空格的 execPath（C:\Program Files\…）会被截成 C:\Program；这里自己拼引号再交给 cmd.exe。
+// 裸命令（npx）不能加引号：cmd 按引号裸名调 .cmd 时 %~dp0 变成当前目录，npx.cmd 会去找当前目录下的 node_modules\npm\bin\npm-prefix.js。
 export function spawnPlanOf(
   command: string,
   args: readonly string[],
   platform: NodeJS.Platform = process.platform,
 ): SpawnPlan {
   if (platform !== "win32") return { command, args, windowsVerbatimArguments: false };
-  const line = [command, ...args].map(quoteWindowsArg).join(" ");
+  const head = /[\s"&|<>^()]/.test(command) ? quoteWindowsArg(command) : command;
+  const line = [head, ...args.map(quoteWindowsArg)].join(" ");
   return {
     command: process.env.ComSpec ?? "cmd.exe",
     args: ["/d", "/s", "/c", `"${line}"`],

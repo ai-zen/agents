@@ -238,9 +238,9 @@ describe("Windows 上的拉起命令行", () => {
     );
   });
 
-  it("npx 那条路同样带引号（.cmd 经 cmd.exe 才跑得起来）", () => {
+  it("裸命令 npx 不加引号（加了 .cmd 的 %~dp0 会变成当前目录），参数照旧引号", () => {
     const plan = spawnPlanOf("npx", ["-y", "@ai-zen/agents-host@2.0.0-alpha.13", "app"], "win32");
-    expect(plan.args[3]).toBe('""npx" "-y" "@ai-zen/agents-host@2.0.0-alpha.13" "app""');
+    expect(plan.args[3]).toBe('"npx "-y" "@ai-zen/agents-host@2.0.0-alpha.13" "app""');
   });
 
   it("非 Windows 原样交命令与参数，不包 shell", () => {
