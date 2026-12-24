@@ -6,11 +6,11 @@ locale: en
 
 # Getting started
 
-This page takes you to a first conversation by the shortest route: start the host, connect to it, add a model key and send one message. When you are done, continue from the navigation on the [documentation home](index.md).
+This page is the shortest route on the host side: start the host, connect to it, add a model key and send one message. If you only use the terminal client you can skip the `serve` command below — when you pick Local on the connect screen, `ai` downloads the host and starts it in the background for you. When you are done, continue from the navigation on the [documentation home](index.md).
 
 ## Start the host
 
-The host ships as a command-line program, so no global install is needed first:
+When you want to deploy the host yourself (for remote clients, or one host machine shared by several clients), the host ships as a command-line program, so no global install is needed first:
 
 ```console
 $ npx -y @ai-zen/agents-host@alpha serve --port 8790
