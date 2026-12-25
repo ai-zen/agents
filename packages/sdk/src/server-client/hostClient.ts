@@ -17,6 +17,9 @@ export interface HostKeepAlive {
   readonly pongTimeoutMs?: number;
 }
 
+// 重启宿主后刚监听的那一阵它可能还在收尾启动，3 秒握手超时会把一次正常重启打成连不上。
+export const HOST_HANDSHAKE_TIMEOUT_MS = 15_000;
+
 function reconnectDelay(attemptIndex: number): number {
   return attemptIndex === 0 ? 0 : Math.min(250 * 2 ** (attemptIndex - 1), 1_000);
 }
@@ -26,7 +29,10 @@ type TunedOptions = WebSocket.ClientOptions & { closeTimeout?: number };
 // closeTimeout 要短：`socket.close()` 得在 1 秒内返回，拔了网线也一样。
 class WatchingWebSocket extends WebSocket {
   constructor(url: string | URL) {
-    const tuned: TunedOptions = { closeTimeout: 1_000, handshakeTimeout: 3_000 };
+    const tuned: TunedOptions = {
+      closeTimeout: 1_000,
+      handshakeTimeout: HOST_HANDSHAKE_TIMEOUT_MS,
+    };
     super(url, [], tuned);
   }
 }

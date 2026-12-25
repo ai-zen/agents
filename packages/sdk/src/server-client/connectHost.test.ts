@@ -19,7 +19,7 @@ import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
-import { HOST_KEEP_ALIVE, connectHost } from "./hostClient.js";
+import { HOST_HANDSHAKE_TIMEOUT_MS, HOST_KEEP_ALIVE, connectHost } from "./hostClient.js";
 
 const sound = {
   answer: (): unknown => ({ report: [] }),
@@ -272,6 +272,7 @@ describe("connectHost：keepalive 容忍慢宿主", () => {
   it("默认值放宽到能容忍宿主忙一阵：不再是 5s/3s 那种一卡就断", () => {
     expect(HOST_KEEP_ALIVE.intervalMs).toBeGreaterThanOrEqual(10_000);
     expect(HOST_KEEP_ALIVE.pongTimeoutMs).toBeGreaterThanOrEqual(10_000);
+    expect(HOST_HANDSHAKE_TIMEOUT_MS).toBeGreaterThanOrEqual(10_000);
   });
 
   it("PONG 慢但在超时内连接保持；超过超时才关掉重连", async () => {
