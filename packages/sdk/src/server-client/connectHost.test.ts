@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { getUntypedClient, isTRPCClientError } from "@trpc/client";
 import type { TRPCWebSocketClient } from "@trpc/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { WebSocketServer } from "ws";
 import { z } from "zod";
 
 import { App } from "../app/App.js";
@@ -18,7 +19,7 @@ import { MemoryStore } from "../plugins/memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../plugins/memory-store/index.js";
 import { TrpcPlugin } from "../plugins/trpc/index.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../plugins/trpc/t.js";
-import { connectHost } from "./hostClient.js";
+import { HOST_KEEP_ALIVE, connectHost } from "./hostClient.js";
 
 const sound = {
   answer: (): unknown => ({ report: [] }),
@@ -248,5 +249,66 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const startedAt = Date.now();
     await socket.close();
     expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
+});
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitState(
+  socket: TRPCWebSocketClient,
+  wanted: (state: string) => boolean,
+  timeoutMs: number,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!wanted(socket.connectionState.get().state)) {
+    if (Date.now() > deadline) {
+      throw new Error(`等不到连接状态变成预期值（当前 ${socket.connectionState.get().state}）`);
+    }
+    await sleep(20);
+  }
+}
+
+describe("connectHost：keepalive 容忍慢宿主", () => {
+  it("默认值放宽到能容忍宿主忙一阵：不再是 5s/3s 那种一卡就断", () => {
+    expect(HOST_KEEP_ALIVE.intervalMs).toBeGreaterThanOrEqual(10_000);
+    expect(HOST_KEEP_ALIVE.pongTimeoutMs).toBeGreaterThanOrEqual(10_000);
+  });
+
+  it("PONG 慢但在超时内连接保持；超过超时才关掉重连", async () => {
+    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await new Promise<void>((resolve, reject) => {
+      wss.once("listening", () => resolve());
+      wss.once("error", reject);
+    });
+    const address = wss.address();
+    const port = typeof address === "object" && address !== null ? address.port : 0;
+    const url = `ws://127.0.0.1:${String(port)}`;
+    let pongDelayMs = 80;
+    wss.on("connection", (ws) => {
+      ws.on("error", () => undefined);
+      ws.on("message", (data) => {
+        if (data.toString() !== "PING") return;
+        const delay = pongDelayMs;
+        setTimeout(() => {
+          if (ws.readyState === ws.OPEN) ws.send("PONG");
+        }, delay);
+      });
+    });
+
+    const { socket } = await connectHost(url, {
+      token: "tok",
+      keepAlive: { intervalMs: 100, pongTimeoutMs: 250 },
+    });
+    try {
+      await sleep(450);
+      expect(socket.connectionState.get().state).toBe("pending");
+
+      pongDelayMs = 600;
+      await waitState(socket, (state) => state !== "pending", 1_500);
+    } finally {
+      await socket.close().catch(() => undefined);
+      for (const client of wss.clients) client.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+    }
   });
 });

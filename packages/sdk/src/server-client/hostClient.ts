@@ -5,8 +5,17 @@ import WebSocket from "ws";
 import type { HostRouter } from "../plugins/trpc/router.js";
 import { passThrough, type Translator } from "../app/translator/index.js";
 
-const KEEP_ALIVE_INTERVAL_MS = 5_000;
-const KEEP_ALIVE_PONG_TIMEOUT_MS = 3_000;
+// 宿主是单线程 Node，2 核机器上跑多个会话/工具、大 JSON 与 SQLite 查询时事件循环停顿几秒很常见。
+// 3 秒没回 PONG 就关连接会把好好的链路自己掐断，这里放宽到能容忍一阵忙碌，但仍能在断网/失联时察觉。
+export const HOST_KEEP_ALIVE = {
+  intervalMs: 15_000,
+  pongTimeoutMs: 15_000,
+} as const;
+
+export interface HostKeepAlive {
+  readonly intervalMs?: number;
+  readonly pongTimeoutMs?: number;
+}
 
 function reconnectDelay(attemptIndex: number): number {
   return attemptIndex === 0 ? 0 : Math.min(250 * 2 ** (attemptIndex - 1), 1_000);
@@ -24,7 +33,7 @@ class WatchingWebSocket extends WebSocket {
 
 export async function connectHost(
   url: string,
-  options: { token: string; t?: Translator },
+  options: { token: string; t?: Translator; keepAlive?: HostKeepAlive },
 ): Promise<{ client: TRPCClient<HostRouter>; socket: TRPCWebSocketClient }> {
   const t = options.t ?? passThrough;
   const socket = createWSClient({
@@ -36,8 +45,8 @@ export async function connectHost(
 
     keepAlive: {
       enabled: true,
-      intervalMs: KEEP_ALIVE_INTERVAL_MS,
-      pongTimeoutMs: KEEP_ALIVE_PONG_TIMEOUT_MS,
+      intervalMs: options.keepAlive?.intervalMs ?? HOST_KEEP_ALIVE.intervalMs,
+      pongTimeoutMs: options.keepAlive?.pongTimeoutMs ?? HOST_KEEP_ALIVE.pongTimeoutMs,
     },
     retryDelayMs: reconnectDelay,
   });
