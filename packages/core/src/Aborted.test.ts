@@ -143,6 +143,33 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
     expect(shape(messages)).toEqual(["user"]);
   });
 
+  it("半截 arguments 发不了：改成 {}，调用与结果照样配对", () => {
+    const broken = (id: string, name: string): AgentNS.ToolCall => ({
+      index: 0,
+      id,
+      type: "function",
+      function: { name, arguments: '{"content": "说到一半' },
+    });
+
+    const fresh: AgentNS.Message[] = [
+      assistant({ status: AgentNS.MessageStatus.Aborted, tool_calls: [broken("call-1", "exec")] }),
+    ];
+    reconcileAborted(fresh, "keep", REASON);
+    expect(shape(fresh)).toEqual(["assistant[completed:call-1]", `tool:call-1=${REASON}`]);
+    expect(fresh[0]?.tool_calls?.[0]?.function?.arguments).toBe("{}");
+
+    const stale: AgentNS.Message[] = [
+      assistant({
+        status: AgentNS.MessageStatus.Completed,
+        tool_calls: [broken("call-1", "exec")],
+      }),
+      tool("call-1", "用户中断了会话"),
+    ];
+    expect(reconcileAborted(stale, "keep", REASON)).toEqual([]);
+    expect(shape(stale)).toEqual(["assistant[completed:call-1]", "tool:call-1=用户中断了会话"]);
+    expect(stale[0]?.tool_calls?.[0]?.function?.arguments).toBe("{}");
+  });
+
   it("没被打断的轮次一个字也不动", () => {
     const messages: AgentNS.Message[] = [
       assistant({

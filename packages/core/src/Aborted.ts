@@ -35,6 +35,24 @@ function isSendableCall(call: AgentNS.ToolCall): boolean {
   );
 }
 
+function isJson(text: string | undefined): boolean {
+  if (text === undefined) return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function repairArguments(calls: readonly AgentNS.ToolCall[] | undefined): void {
+  for (const call of calls ?? []) {
+    if (call.function === undefined || isJson(call.function.arguments)) continue;
+    // 流式吐参数时被中断的调用，arguments 是半截 JSON：原样发出去会被端点 400 拒掉
+    call.function.arguments = "{}";
+  }
+}
+
 function callsOf(m: AgentNS.Message): CallKey[] {
   const toolCalls = (m.tool_calls ?? []).filter(isSendableCall);
   if (toolCalls.length > 0)
@@ -88,6 +106,8 @@ export function reconcileAborted(
     const assistant = messages[i]!;
     if (assistant.role !== AgentNS.Role.Assistant) continue;
     if (assistant.omit === true) continue;
+
+    repairArguments(assistant.tool_calls);
 
     const results: AgentNS.Message[] = [];
     let j = i + 1;
