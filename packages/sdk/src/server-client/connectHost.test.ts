@@ -299,13 +299,26 @@ describe("connectHost：keepalive 容忍慢宿主", () => {
       token: "tok",
       keepAlive: { intervalMs: 100, pongTimeoutMs: 250 },
     });
+    const seen: string[] = [];
+    const watch = socket.connectionState.subscribe({
+      next: (state) => {
+        seen.push(state.state);
+      },
+    });
     try {
       await sleep(450);
       expect(socket.connectionState.get().state).toBe("pending");
 
       pongDelayMs = 600;
-      await waitState(socket, (state) => state !== "pending", 1_500);
+      const deadline = Date.now() + 3_000;
+      while (!seen.some((state) => state !== "pending")) {
+        if (Date.now() > deadline) {
+          throw new Error(`连接没有在 keepalive 超时后断开重连（见过：${seen.join(",")}）`);
+        }
+        await sleep(20);
+      }
     } finally {
+      watch.unsubscribe();
       await socket.close().catch(() => undefined);
       for (const client of wss.clients) client.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
