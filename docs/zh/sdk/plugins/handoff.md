@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 导出 | `HandoffPlugin`、`Handoff` |
+| 导出 | `HandoffPlugin`、`Handoff`；包根另导出换手相关的 `commitSwap`、`createResumeInstruction`、`earlierArchivesOf`、`rollbackSwap`、`traceBeforeSwap` |
 | 插件 id | `handoff` |
 | 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`cellsOf` / `withCells` |
 | 路由 | `handoff.start`、`handoff.cancel`、`handoff.status`、`session.updateAutoHandoff` |
@@ -57,6 +57,16 @@
 | `autoHandoff: false` | 在该会话上挂一张表单询问交接方式（自交接 / 独立交接 / 不交接），`blocking: false`；选择「不交接」的会话之后不再询问，直到该会话被移除 |
 
 开关的默认值由会话创建时确定：根会话为 `false`，由其他会话创建的会话为 `true`。用量达到或超过防护线时不会自动交接。自动交接失败时推送 `handoff-failed` 通知。
+
+## 存档指针与恢复指令
+
+换手（`kind: "swap"`）成功时在会话行上写入两个字段（无结构迁移，见[会话（session）](session.md)）：
+
+- 重移出的历史落在新的存档会话行上，该行带 `archivedAt`（换手时刻）与 `handoffFrom`（旧行原本的 `handoffFrom`，即更早一代存档，没有则 `null`）。
+- 当前行的 `handoffFrom` 指向新存档会话 id。沿 `handoffFrom` 往回走就是完整存档链，`earlierArchivesOf` 返回某一存档行之前的链。
+- `kind: "document"` 不写这两个字段，也不建存档会话。
+
+换手后推入当前会话的高优先级提示（来源标签 `handoff-resume`）除了文档路径，还会写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。提示是普通的 user 消息，落在历史里。
 
 ## 与其他模块的关系
 

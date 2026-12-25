@@ -20,6 +20,7 @@ import { type SelfHandoffOutcome } from "./Gate.js";
 import {
   commitSwap,
   createResumeInstruction,
+  earlierArchivesOf,
   HANDOFF_RESUME_SOURCE_LABEL,
   rollbackSwap,
   traceBeforeSwap,
@@ -700,7 +701,12 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
     app.sessions.endHandoff(request.sessionId);
 
     if (swapped !== undefined) {
-      await pushResumeInstruction(app, request.sessionId, swapped.handoffPath);
+      await pushResumeInstruction(
+        app,
+        request.sessionId,
+        swapped.handoffPath,
+        swapped.archivedSessionId,
+      );
     }
     await emitHandoff(app, request.sessionId, false);
   }
@@ -716,12 +722,16 @@ async function pushResumeInstruction(
   app: DocumentDeps,
   sessionId: string,
   handoffPath: string,
+  archivedSessionId: string,
 ): Promise<void> {
   const session = await liveSessionOf(app, sessionId);
   if (session === undefined) return;
   try {
     session.push({
-      content: createResumeInstruction(handoffPath),
+      content: createResumeInstruction(handoffPath, {
+        archivedSessionId,
+        earlier: earlierArchivesOf(app, archivedSessionId),
+      }),
       priority: "high",
       source: { kind: "system", label: HANDOFF_RESUME_SOURCE_LABEL },
     });

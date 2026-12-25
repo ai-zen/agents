@@ -77,6 +77,22 @@ describe("app.search：搜消息、搜会话", () => {
     ).toEqual(["m-second"]);
   });
 
+  it("within 给一组 sessionIds：只在那几段里搜，给空数组就什么都不搜", () => {
+    const search = new Search({ store: storeWithRows() });
+
+    expect(
+      search
+        .messages("配色", { within: { sessionIds: [FIRST.id] }, limit: 10 })
+        .map((h) => h.messageId),
+    ).toEqual(["m-first"]);
+    expect(
+      search
+        .messages("配色", { within: { sessionIds: [FIRST.id, SECOND.id] }, limit: 10 })
+        .map((h) => h.messageId),
+    ).toEqual(["m-second", "m-first"]);
+    expect(search.messages("配色", { within: { sessionIds: [] }, limit: 10 })).toEqual([]);
+  });
+
   it("搜会话交回的是行（过线那三格由过程折叠，不在这里）", () => {
     const search = new Search({ store: storeWithRows() });
 

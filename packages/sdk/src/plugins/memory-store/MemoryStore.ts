@@ -152,6 +152,20 @@ export class MemoryStore implements Store {
       }
       return out;
     },
+    window: (sessionId, messageId, options) => {
+      const seq = this.messageSeq.get(sessionId);
+      if (seq === undefined) return undefined;
+      const at = seq.indexOf(messageId);
+      if (at < 0) return undefined;
+      const before = Math.max(0, options?.before ?? 0);
+      const after = Math.max(0, options?.after ?? 0);
+      const out: MessageRow[] = [];
+      for (const id of seq.slice(Math.max(0, at - before), at + after + 1)) {
+        const message = this.messageRows.get(id)?.message;
+        if (message !== undefined) out.push(message);
+      }
+      return out;
+    },
     byKey: (sessionId, key) => {
       const seq = this.messageSeq.get(sessionId);
       if (seq === undefined) return undefined;
@@ -282,10 +296,11 @@ export class MemoryStore implements Store {
 
         const session = this.sessionRows.get(slot.sessionId);
         if (session === undefined) continue;
-        if (scope !== undefined && "sessionId" in scope && slot.sessionId !== scope.sessionId) {
-          continue;
-        }
-        if (scope !== undefined && "workspaceId" in scope) {
+        if (scope !== undefined && "sessionIds" in scope) {
+          if (!scope.sessionIds.includes(slot.sessionId)) continue;
+        } else if (scope !== undefined && "sessionId" in scope) {
+          if (slot.sessionId !== scope.sessionId) continue;
+        } else if (scope !== undefined && "workspaceId" in scope) {
           if (session.workspaceId !== scope.workspaceId) continue;
         }
 

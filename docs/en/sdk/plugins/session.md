@@ -16,6 +16,8 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 
 `install` creates the `Sessions` instance, puts it on `app.sessions` and adds `sessionRoutes` to `app.routes`. Both the one-shot route `session.runOnce` and the service method `app.sessions.runOnce` live in this plugin.
 
+A session row optionally carries two fields: `handoffFrom` (the archived session id left by the latest swap; on an archived row it points at the earlier archived session) and `archivedAt` (only on archived rows, set to the moment of the swap). Both are `undefined` on older rows, `Sessions.patch` accepts both, and their changes are reported in `session.changed`.
+
 ## Procedures
 
 | Procedure | Input | Output |

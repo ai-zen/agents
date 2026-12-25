@@ -213,7 +213,7 @@ async function mount(
   database: "memory" | "sqlite",
 ): Promise<{ readonly app: App; readonly store: Store }> {
   const deps: AppDeps = {
-    without: ["sqlite-store", "file-blobs"],
+    without: ["sqlite-store", "file-blobs", "search"],
     paths,
     seed: testSeed(),
     log: { info: () => undefined, warn: () => undefined, error: () => undefined },

@@ -15,7 +15,7 @@ The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, se
 
 `install` mounts `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`; passing an instance to the constructor (`new SqliteStorePlugin(store)`) uses that instance instead.
 
-`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, assets and their file mapping, access-token credentials. The model catalog is not in the database; the `models` plugin reads and writes `models.json`. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages`.
+`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, assets and their file mapping, access-token credentials. The model catalog is not in the database; the `models` plugin reads and writes `models.json`. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages` (its `within` supports `sessionId`, `sessionIds` and `workspaceId`). `SessionMessagesStore.window` reads one message with its surrounding context by `seq` range, backing `read_session_content`.
 
 `batch(work)` wraps the callback in a single transaction; it takes synchronous callbacks only and does not nest. Nesting throws `batch does not nest: an inner rollback would also undo the outer transaction`, and a callback that returns a Promise throws `batch accepts synchronous work only: COMMIT would run before its first await`.
 

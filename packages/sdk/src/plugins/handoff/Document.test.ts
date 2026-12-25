@@ -223,6 +223,10 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     expect(app.store.sessionMessages.listBySession(sessionId)).toHaveLength(before);
 
     expect(app.sessions.isHandingOff(sessionId)).toBe(false);
+
+    expect(app.sessions.row(sessionId)?.handoffFrom ?? null).toBeNull();
+    expect(app.sessions.row(sessionId)?.archivedAt ?? null).toBeNull();
+    expect(app.store.sessions.list()).toHaveLength(1);
   }, 45_000);
 
   it("取消之后输出闸重新打开：会话照旧接话", async () => {

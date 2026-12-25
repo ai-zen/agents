@@ -48,7 +48,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`: an in-memory store (for tests) |
 | `SettingsPlugin` | [`settings`](settings.md) | `app.settings`: the settings registry over the two JSONC layers; registers the core fields and reads the files on `install` |
 | `AgentsPlugin` | [`agents`](agents.md) | `app.agents`: `agents/*.json`, with the `agents.*` routes |
-| `SearchPlugin` | [`search`](search.md) | `app.search`: full-text search over messages and sessions, with the `search.messages` / `search.sessions` routes |
+| `SearchPlugin` | [`search`](search.md) | `app.search`: full-text search over messages and sessions, with the `search.messages` / `search.sessions` routes and the `session-search` source (`find_session_content` / `read_session_content`) |
 | `CredentialsPlugin` | [`credentials`](credentials.md) | `app.credentials` and the `credentials.*` routes: creating, listing, revoking and verifying access tokens |
 | `AssetPlugin` | [`asset`](asset.md) | `app.assets` (assets), with the `asset.*` routes |
 | `FormPlugin` | [`form`](form.md) | `app.forms`: questions to the user and their answers, with the `form.*` routes |

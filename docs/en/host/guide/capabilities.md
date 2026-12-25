@@ -10,9 +10,9 @@ This page explains where the capabilities an agent can use come from, how to add
 
 ## Where capabilities come from
 
-The capabilities of a session are not a fixed list but a set of candidates offered by several sources at assembly time: built-in tools, background task tools, user tools, skills, MCP servers and peer-session tools, each provided by one plugin. Only one candidate per name survives, and **the later-registered source wins**; the source that loses is named in the log.
+The capabilities of a session are not a fixed list but a set of candidates offered by several sources at assembly time: built-in tools, background task tools, user tools, skills, MCP servers, peer-session tools and session retrieval tools, each provided by one plugin. Only one candidate per name survives, and **the later-registered source wins**; the source that loses is named in the log.
 
-Assembly proceeds in this order: each source offers its candidates, duplicates by name are removed, availability is checked (whether the required domain exists and whether the model accepts the input), permissions are applied, the session shape is applied (one-shot calls exclude peer-session tools and background task tools), and the remaining candidates are instantiated.
+Assembly proceeds in this order: each source offers its candidates, duplicates by name are removed, availability is checked (whether the required domain exists and whether the model accepts the input), permissions are applied, the session shape is applied (one-shot calls exclude peer-session tools, background task tools and session retrieval tools), and the remaining candidates are instantiated.
 
 ## Built-in tools
 
@@ -32,6 +32,17 @@ The built-in tools have no prefix in their names, and whether one is available d
 | `generate_image` | Generates an image from a description and returns it as an asset, without a URL or a path |
 
 The arguments, results and command execution of each tool are described in the [built-in tools reference](../../sdk/plugins/builtin-tools.md). `view_image` requires a model that accepts image input and an asset domain (`assets`); `generate_image` requires an asset domain and a configured image model; the background task tools require the task domain (`asyncTasks`).
+
+## Session retrieval tools
+
+The source `session-search` of the `search` plugin offers two read-only tools (they require the `sessions` domain, are offered only to agents that belong to a session, and are excluded from one-shot calls):
+
+| Tool | Purpose |
+|---|---|
+| `find_session_content` | Searches message bodies in the current workspace (archived sessions included) or in this session's handoff chain, returning snippets with `sessionId` / `messageId` |
+| `read_session_content` | Reads one message and its surrounding context by `sessionId` + `messageId` (hidden messages included) |
+
+The default search range includes archived sessions and there is no cross-workspace range; for details and arguments see the [search plugin reference](../../sdk/plugins/search.md).
 
 ## User tools
 

@@ -3,7 +3,8 @@ import { z } from "zod";
 
 import { borrowedSchema } from "../trpc/schema.js";
 
-export type MessageSearchScope = { sessionId: string } | { workspaceId: string } | undefined;
+export type MessageSearchScope =
+  { sessionId: string } | { sessionIds: readonly string[] } | { workspaceId: string } | undefined;
 
 export const searchHitSchema = z.object({
   messageId: z.string(),

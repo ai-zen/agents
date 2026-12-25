@@ -589,6 +589,21 @@ export class SqliteStore implements Store {
       return this.payloadsBySession<MessageRow>("session_messages", sessionId, from);
     },
 
+    window: (sessionId, messageId, options) => {
+      const at = this.db
+        .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
+        .get(messageId, sessionId)?.seq;
+      if (typeof at !== "number") return undefined;
+      const before = Math.max(0, options?.before ?? 0);
+      const after = Math.max(0, options?.after ?? 0);
+      return this.db
+        .prepare(
+          "SELECT payload FROM session_messages WHERE sessionId = ? AND seq BETWEEN ? AND ? ORDER BY seq",
+        )
+        .all(sessionId, at - before, at + after)
+        .map((row) => jsonOf(row) as MessageRow);
+    },
+
     byKey: (sessionId, key) =>
       jsonOfRow(
         this.db
@@ -722,7 +737,11 @@ export class SqliteStore implements Store {
         params.push(`%${escapeLike(keyword)}%`);
       }
 
-      if (scope !== undefined && "sessionId" in scope) {
+      if (scope !== undefined && "sessionIds" in scope) {
+        if (scope.sessionIds.length === 0) return [];
+        conditions.push(`m.sessionId IN (${scope.sessionIds.map(() => "?").join(", ")})`);
+        params.push(...scope.sessionIds);
+      } else if (scope !== undefined && "sessionId" in scope) {
         conditions.push("m.sessionId = ?");
         params.push(scope.sessionId);
       } else if (scope !== undefined) {

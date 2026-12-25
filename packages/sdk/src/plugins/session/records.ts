@@ -18,6 +18,8 @@ export const sessionRowSchema = z.object({
   thinkingLevel: z.string().nullable(),
 
   lineage: z.string().nullable(),
+  handoffFrom: z.string().nullable().optional(),
+  archivedAt: z.number().nullable().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 

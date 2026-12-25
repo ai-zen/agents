@@ -6,7 +6,7 @@
 
 | Item | Value |
 |---|---|
-| Exports | `HandoffPlugin`, `Handoff` |
+| Exports | `HandoffPlugin`, `Handoff`; the package root also exports the swap helpers `commitSwap`, `createResumeInstruction`, `earlierArchivesOf`, `rollbackSwap` and `traceBeforeSwap` |
 | Plugin id | `handoff` |
 | Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `cellsOf` / `withCells` |
 | Procedures | `handoff.start`, `handoff.cancel`, `handoff.status`, `session.updateAutoHandoff` |
@@ -58,6 +58,16 @@ The `idle` stage compares `usage.prompt_tokens` of the last assistant message wi
 | `autoHandoff: false` | Attaches a form to the session asking how to hand off (self handoff / separate handoff / no handoff) with `blocking: false`; once "no handoff" is chosen, the session is not asked again until it is removed |
 
 The default of the switch is set when the session is created: `false` for a root session, `true` for a session created by another session. A usage at or above the guard line never triggers an automatic handoff. A failed automatic handoff pushes a `handoff-failed` notice.
+
+## Archive pointer and resume instruction
+
+When a swap (`kind: "swap"`) succeeds, two fields are written on session rows (no schema migration, see [Session (session)](session.md)):
+
+- The moved history lands on a new archived session row carrying `archivedAt` (the moment of the swap) and `handoffFrom` (the old row's own `handoffFrom`, that is the earlier archive, or `null`).
+- The current row's `handoffFrom` points at the new archived session id. Following `handoffFrom` backwards walks the whole archive chain; `earlierArchivesOf` returns the chain before a given archived row.
+- `kind: "document"` writes neither field and creates no archived session.
+
+The high-priority message pushed into the current session after a swap (source label `handoff-resume`) states the archived session id taken over this time and, when present, the earlier archived chain, and mentions that `find_session_content` and `read_session_content` can search and read those old sessions. It is an ordinary user message stored in the history.
 
 ## Relations to other modules
 

@@ -69,7 +69,7 @@ async function assembledTools(): Promise<{
 
   const base = testSeed();
   const app = new App({
-    without: ["sqlite-store", "file-blobs"],
+    without: ["sqlite-store", "file-blobs", "search"],
     paths: pathsUnder(root),
     seed: {
       ...base,

@@ -16,6 +16,8 @@
 
 `install` 创建 `Sessions` 实例、挂到 `app.sessions`，并把 `sessionRoutes` 加入 `app.routes`。一次性调用的路由 `session.runOnce` 与服务方法 `app.sessions.runOnce` 都在本插件。
 
+会话行可选带两个字段：`handoffFrom`（指向上一次换手留下的存档会话 id；存档行则指向更早一代存档）与 `archivedAt`（仅存档行有，值即换手时刻）。两者在旧行上缺省为 `undefined`，`Sessions.patch` 接受这两个字段，变化计入 `session.changed`。
+
 ## 过程
 
 | 过程 | 入参 | 返回 |

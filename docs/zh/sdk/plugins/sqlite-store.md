@@ -15,7 +15,7 @@
 
 `install` 中挂载 `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`；构造时传入实例（`new SqliteStorePlugin(store)`）则直接使用该实例。
 
-`Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、素材与素材文件映射、访问令牌凭据。模型目录不在库表中，由 `models` 插件读写成 `models.json`。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用。
+`Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、素材与素材文件映射、访问令牌凭据。模型目录不在库表中，由 `models` 插件读写成 `models.json`。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用（`within` 支持 `sessionId`、`sessionIds` 与 `workspaceId`）。`SessionMessagesStore.window` 按 `seq` 区间读取一条消息及其前后上下文，供 `read_session_content` 使用。
 
 `batch(work)` 把回调包在一个事务中，只接受同步回调，且不支持嵌套：嵌套调用抛出 `batch does not nest: an inner rollback would also undo the outer transaction`，回调返回 Promise 时抛出 `batch accepts synchronous work only: COMMIT would run before its first await`。
 

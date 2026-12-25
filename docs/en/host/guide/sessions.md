@@ -112,6 +112,10 @@ handoff.start { sessionId, mode?, kind? }  →  { session }
 
 After a swap: the current session keeps the preset messages, one hidden breakpoint message pointing at the document, a freshly read memory (root sessions only), and a high-priority note (source label `handoff-resume`) asking the agent to read the document before continuing. The history that moved out lives in a new archive session (same workspace, same model, same `lineage`, `nameSource` set to `handoff`, taking no new messages). The swap also refreshes the frozen tool list to the current assembly (earlier tool-changed notes moved out with the old history). The document is written to `<working directory>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`, and anything under 400 bytes counts as not written.
 
+A swap also writes the archive pointer (no schema migration): the new archived session row carries `archivedAt` (the moment of the swap) and `handoffFrom` (the id of the earlier archive, `null` when there is none); the current session row's `handoffFrom` points at that new archive id, and following `handoffFrom` backwards walks the whole archive chain. The resume note states the archived session id taken over this time and, when present, the earlier chain, and mentions that `find_session_content` / `read_session_content` can search and read those old sessions.
+
+Archive sessions live in the same `sessions` / `session_messages` records as any other session, and `session.list` lists them as usual. The boundary of "everything stays" is deletion: `session.delete` and `workspace.remove` delete the archive sessions and messages under them as well, and assets are kept only while some session still references them.
+
 ## Peer sessions
 
 A session can create another session to work in parallel, and can send a message to an existing session. The tools come from the `peer-sessions` plugin:

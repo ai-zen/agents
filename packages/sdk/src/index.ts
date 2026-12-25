@@ -70,11 +70,12 @@ export { handoffRoutes } from "./plugins/trpc/routes/handoff.js";
 export {
   commitSwap,
   createResumeInstruction,
+  earlierArchivesOf,
   HANDOFF_RESUME_SOURCE_LABEL,
   rollbackSwap,
   traceBeforeSwap,
 } from "./plugins/handoff/Swap.js";
-export type { SwapTrace } from "./plugins/handoff/Swap.js";
+export type { ResumeArchiveFacts, SwapTrace } from "./plugins/handoff/Swap.js";
 export { modelById } from "./plugins/models/resolveModel.js";
 export { hardLineOf } from "./plugins/guard/hardLine.js";
 
@@ -188,6 +189,10 @@ export { familyNames } from "./plugins/models/registry.js";
 export { Search, SearchPlugin } from "./plugins/search/index.js";
 export { searchHitSchema } from "./plugins/search/records.js";
 export type { MessageSearchScope, SearchHit } from "./plugins/search/records.js";
+export { FIND_SESSION_CONTENT_TOOL, READ_SESSION_CONTENT_TOOL } from "./plugins/search/names.js";
+export { createSessionSearchTools } from "./plugins/search/sessionSearchTools.js";
+export type { SessionSearchDeps } from "./plugins/search/sessionSearchTools.js";
+export { SessionSearchSource } from "./plugins/search/SessionSearchSource.js";
 export { Notices } from "./plugins/notice/Notices.js";
 export type { NewNotice } from "./plugins/notice/Notices.js";
 

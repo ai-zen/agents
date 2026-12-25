@@ -25,12 +25,14 @@ describe("SearchPlugin：服务与 search.* 两条路由都归它", () => {
     expect(bed.app.search).toBeDefined();
     expect(routeNamesOf(bed.app)).toContain("search.messages");
     expect(routeNamesOf(bed.app)).toContain("search.sessions");
+    expect(bed.app.sources.list().map((source) => source.id)).toContain("session-search");
 
     await bed.app.unuse("search");
 
     expect(bed.app.hasService("search")).toBe(false);
     expect(routeNamesOf(bed.app)).not.toContain("search.messages");
     expect(routeNamesOf(bed.app)).not.toContain("search.sessions");
+    expect(bed.app.sources.list().map((source) => source.id)).not.toContain("session-search");
   }, 30_000);
 
   it('`without: ["search"]`：路由表里没有那两条，hasService 说不在、app.search 是 undefined', async () => {

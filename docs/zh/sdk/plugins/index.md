@@ -48,7 +48,7 @@ interface Plugin {
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`：内存存储（测试用） |
 | `SettingsPlugin` | [`settings`](settings.md) | `app.settings`：两份 JSONC 上的设置登记表，`install` 时登记核心字段并读取文件 |
 | `AgentsPlugin` | [`agents`](agents.md) | `app.agents`：`agents/*.json`，提供 `agents.*` 路由 |
-| `SearchPlugin` | [`search`](search.md) | `app.search`：消息与会话的全文搜索，提供 `search.messages` / `search.sessions` 路由 |
+| `SearchPlugin` | [`search`](search.md) | `app.search`：消息与会话的全文搜索，提供 `search.messages` / `search.sessions` 路由，以及来源 `session-search`（`find_session_content` / `read_session_content`） |
 | `CredentialsPlugin` | [`credentials`](credentials.md) | `app.credentials` 与 `credentials.*` 路由：访问令牌的创建、列表、吊销与校验 |
 | `AssetPlugin` | [`asset`](asset.md) | `app.assets`（素材），提供 `asset.*` 路由 |
 | `FormPlugin` | [`form`](form.md) | `app.forms`：表单提问与应答，提供 `form.*` 路由 |

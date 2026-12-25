@@ -112,6 +112,8 @@ export interface SessionPatch {
   readonly pinned?: boolean;
   readonly modelId?: string;
   readonly thinkingLevel?: string | null;
+  readonly handoffFrom?: string | null;
+  readonly archivedAt?: number | null;
 
   readonly ext?: {
     readonly key: string;
@@ -396,6 +398,8 @@ export class Sessions {
 
       thinkingLevel:
         changes.thinkingLevel === undefined ? row.thinkingLevel : changes.thinkingLevel,
+      handoffFrom: changes.handoffFrom === undefined ? row.handoffFrom : changes.handoffFrom,
+      archivedAt: changes.archivedAt === undefined ? row.archivedAt : changes.archivedAt,
 
       ext:
         changes.ext === undefined
@@ -1754,6 +1758,8 @@ function changedCellsOf(before: SessionRow, after: SessionRow): string[] {
   if (before.workspaceId !== after.workspaceId) changed.push("workspaceId");
   if (before.agentId !== after.agentId) changed.push("agentId");
   if (before.lineage !== after.lineage) changed.push("lineage");
+  if (before.handoffFrom !== after.handoffFrom) changed.push("handoffFrom");
+  if (before.archivedAt !== after.archivedAt) changed.push("archivedAt");
   if (JSON.stringify(before.ext) !== JSON.stringify(after.ext)) changed.push("ext");
   return changed;
 }

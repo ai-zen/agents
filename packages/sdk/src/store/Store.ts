@@ -62,6 +62,12 @@ export interface SessionMessagesStore {
 
   listBySession(sessionId: string, options?: { after?: string }): MessageRow[];
 
+  window(
+    sessionId: string,
+    messageId: string,
+    options?: { before?: number; after?: number },
+  ): MessageRow[] | undefined;
+
   insertAfter(sessionId: string, afterId: string, messages: readonly MessageRow[]): void;
 
   reassign(

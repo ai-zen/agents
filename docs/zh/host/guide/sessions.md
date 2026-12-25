@@ -112,6 +112,10 @@ handoff.start { sessionId, mode?, kind? }  →  { session }
 
 换手完成后：当前会话保留预设消息、一条指向文档路径的隐藏断点消息、重新读取的记忆（仅根会话）、以及一条高优先级提示（来源标签 `handoff-resume`），要求先阅读文档再继续工作；被移出的历史保存在新的存档会话中（同工作区、同模型、同 `lineage`，`nameSource` 为 `handoff`，不再接收新消息）。换手时冻结的工具清单也刷新为当前装配的一份（原先的「工具变更」消息已随旧历史归档）。交接文档写入 `<工作目录>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`，小于 400 字节视为未生成。
 
+换手同时写入存档指针（无结构迁移）：新的存档会话行带 `archivedAt`（换手时刻）与 `handoffFrom`（更早一代存档的 id，没有则 `null`）；当前会话行的 `handoffFrom` 指向这个新存档 id，沿 `handoffFrom` 往回走就是完整存档链。恢复提示里写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。
+
+存档会话与普通会话存在同一份 `sessions` / `session_messages` 记录里，`session.list` 照常列出它们；「一切都还在」的边界在删除：`session.delete` 与 `workspace.remove` 会连同其下的存档会话与消息一并删除，素材也只在仍被任何会话引用时保留。
+
 ## 平级会话
 
 一个会话可以创建另一个会话并行执行任务，也可以向已有会话投递消息。相关工具由 `peer-sessions` 插件提供：

@@ -38,7 +38,7 @@ app.use(new MemoryBlobsPlugin());
 - `archivedDatabase` 恒为 `undefined`：不产生归档，也不会推送 `database-archived` 通知。
 - `batch(work)` 直接执行回调：不建立事务，不限制回调返回 Promise，回调抛错时已写入的记录保留。
 - `close()` 清空上述全部记录，而不是关闭某个文件句柄。
-- 全文搜索在内存中比较字符串：`search.messages` 的匹配规则与 SQLite 存储一致（关键词达到 3 个字符时不区分大小写，不足 3 个字符时只折叠 ASCII 大小写），`search.sessions` 对会话名做 ASCII 大小写不敏感匹配。
+- 全文搜索在内存中比较字符串：`search.messages` 的匹配规则与 SQLite 存储一致（关键词达到 3 个字符时不区分大小写，不足 3 个字符时只折叠 ASCII 大小写），`search.sessions` 对会话名做 ASCII 大小写不敏感匹配；`within` 的 `sessionIds` 范围与 `SessionMessagesStore.window` 的窗口语义也与 SQLite 存储一致。
 - 同一工作目录已登记另一个工作区时，`workspaces.put` 抛出 `a workspace row already exists for this directory: <cwd>`；同一 id 的更新不受此限制。
 
 ## 卸载
