@@ -506,3 +506,106 @@ describe("交接换手（swap）：冻结的工具清单跟着换成当前这一
     expect(notesIn(app, id)).toEqual([]);
   }, 30_000);
 });
+
+describe("工具变更的两种模式：hint（默认，增量提示）与 refresh（强制刷新冻结清单）", () => {
+  it('⑧ workspace.reload 传 toolChange: "refresh"：工具栏直接换成当前清单，不追加差额消息', async () => {
+    library = [tool("alpha"), tool("beta")];
+    const { app, workspaceId, open } = await bench();
+    const { id, live } = await open();
+    await ask(live, "第一句");
+
+    library = [tool("alpha", "alpha now takes a path"), tool("gamma")];
+    await app.workspaces.reload(workspaceId, { toolChange: "refresh" });
+
+    expect(live.agent.sentTools.map((one) => one.name)).toEqual(["alpha", "gamma"]);
+    expect(app.store.sessionTools.get(id)).toEqual({
+      sent: toolsRecordOf(library),
+      told: toolsRecordOf(library),
+    });
+    expect(notesIn(app, id)).toEqual([]);
+
+    await ask(live, "第二句");
+    expect(JSON.parse(fixture.seen[1]?.tools ?? "[]")).toEqual(
+      toolsRecordOf(library).map((one) => ({
+        type: "function",
+        function: { name: one.name, description: one.description, parameters: one.parameters },
+      })),
+    );
+    expect(
+      (fixture.seen[1]?.messages ?? []).filter((one) => one.label === TOOLS_CHANGED_SOURCE_LABEL),
+    ).toEqual([]);
+  }, 30_000);
+
+  it("⑨ restart 的 toolChange：缺省仍冻结清单 + 差额消息；refresh 换成当前清单", async () => {
+    library = [tool("alpha")];
+    const { app, open } = await bench();
+    const { id, live } = await open();
+    await ask(live, "第一句");
+
+    library = [tool("alpha"), tool("beta")];
+    const hinted = await app.sessions.restart(id);
+    expect(hinted?.agent.sentTools.map((one) => one.name)).toEqual(["alpha"]);
+    expect(notesIn(app, id)).toHaveLength(1);
+    expect(payloadOf(notesIn(app, id)[0]?.content as string | undefined)).toEqual({
+      added: [
+        {
+          name: "beta",
+          description: "beta does something",
+          parameters: { type: "object", properties: {}, additionalProperties: false },
+        },
+      ],
+      replaced: [],
+      removed: [],
+    });
+
+    library = [tool("alpha"), tool("beta"), tool("gamma")];
+    const refreshed = await app.sessions.restart(id, { toolChange: "refresh" });
+    expect(refreshed?.agent.sentTools.map((one) => one.name)).toEqual(["alpha", "beta", "gamma"]);
+    expect(app.store.sessionTools.get(id)).toEqual({
+      sent: toolsRecordOf(library),
+      told: toolsRecordOf(library),
+    });
+    expect(notesIn(app, id)).toHaveLength(1);
+
+    fixture.seen = [];
+    await ask(refreshed!, "第二句");
+    expect(
+      JSON.parse(fixture.seen[0]?.tools ?? "[]").map(
+        (one: { function: { name: string } }) => one.function.name,
+      ),
+    ).toEqual(["alpha", "beta", "gamma"]);
+    expect(notesIn(app, id)).toHaveLength(1);
+  }, 30_000);
+
+  it("⑩ 改助手定义（权限收窄）触发的重启用强制刷新：新工具栏进下一次请求，不追加差额消息", async () => {
+    library = [tool("alpha"), tool("beta")];
+    const { app, open } = await bench();
+    const { id, live } = await open();
+    await ask(live, "第一句");
+    expect(
+      JSON.parse(fixture.seen[0]?.tools ?? "[]").map(
+        (one: { function: { name: string } }) => one.function.name,
+      ),
+    ).toEqual(["alpha", "beta"]);
+
+    await app.agents.update("default", {
+      permissions: { tools: { allow: ["alpha"] }, skills: { allow: [] }, mcps: { allow: [] } },
+    });
+    const restarted = await app.sessions.get(id);
+    expect(restarted?.agent.tools.map((one) => one.name)).toEqual(["alpha"]);
+    expect(restarted?.agent.sentTools.map((one) => one.name)).toEqual(["alpha"]);
+    expect(app.store.sessionTools.get(id)).toEqual({
+      sent: toolsRecordOf([tool("alpha")]),
+      told: toolsRecordOf([tool("alpha")]),
+    });
+    expect(notesIn(app, id)).toEqual([]);
+
+    fixture.seen = [];
+    await ask(restarted!, "第二句");
+    expect(
+      JSON.parse(fixture.seen[0]?.tools ?? "[]").map(
+        (one: { function: { name: string } }) => one.function.name,
+      ),
+    ).toEqual(["alpha"]);
+  }, 30_000);
+});

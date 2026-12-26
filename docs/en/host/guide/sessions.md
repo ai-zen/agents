@@ -18,7 +18,7 @@ A workspace binds a directory to an id; sessions belong to a workspace, and rela
 | List and rename | `workspace.list` / `workspace.rename { workspaceId, name }` | `workspace.list` returns `{ workspaces }` |
 | Remove | `workspace.remove { workspaceId }` | Removes the sessions under it as well |
 | File list | `workspace.files { workspaceId, query? }` | Used for `@` completion; returns `state: "scanning" \| "ready"` |
-| Refresh | `workspace.reload { workspaceId }` | Re-reads configuration and agent definitions and rescans tools, skills and MCP servers; see [Capabilities and permissions](./capabilities.md) |
+| Refresh | `workspace.reload { workspaceId, toolChange? }` | Re-reads configuration and agent definitions and rescans tools, skills and MCP servers; with `toolChange: "refresh"` the frozen tool list of running sessions is replaced with the current one (default `hint`: keep the list and append a diff message); see [Capabilities and permissions](./capabilities.md) |
 
 ## Creating a session
 

@@ -52,7 +52,7 @@
 
 `create` / `update` / `reset` 在文档发生变化时调用 `reloadDefinition(app, agentId)`（该函数也从包根导出）；`remove` 与直接调用 `write` 不触发重新加载。
 
-- 对每个 `agentId` 匹配且当前打开的会话，推送一条 `code` 为 `agent-reloaded` 的 `warning` 通知，然后调用 `app.sessions.restart(sessionId)` 按新定义重启该会话。通知文案为 `助手定义「{name}」已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。`；定义没有 `name` 时使用不带名称的同义文案。
+- 对每个 `agentId` 匹配且当前打开的会话，推送一条 `code` 为 `agent-reloaded` 的 `warning` 通知，然后调用 `app.sessions.restart(sessionId, { toolChange: "refresh" })` 按新定义重启该会话（新定义改变权限时，冻结的工具清单直接换成新装配的一份）。通知文案为 `助手定义「{name}」已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。`；定义没有 `name` 时使用不带名称的同义文案。
 - 重启失败时记录告警 `无法为会话「{sessionId}」重新加载助手定义「{agentId}」：{why}`，其余会话继续处理。
 - 处理结束后发出事件 `agents.changed`，负载为 `{ agentId, reloaded, sessionIds }`；订阅者抛出错误时记录告警 `「agents.changed」的一个订阅者抛错：{why}`。
 

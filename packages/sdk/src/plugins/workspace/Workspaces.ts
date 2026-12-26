@@ -14,6 +14,7 @@ import { dimensionSchema, type Dimension } from "../agents/Permissions.js";
 import type { Candidates } from "./Sources.js";
 import type { ReloadCounts, ReloadedSource, ReloadStage, WorkspaceReloadReport } from "./reload.js";
 import type { WorkspaceRow } from "./records.js";
+import type { ToolChangeMode } from "../session/tools.js";
 import { Workspace } from "./Workspace.js";
 
 export type WorkspacesDeps = Pick<
@@ -239,7 +240,10 @@ export class Workspaces {
     return { state: "scanning" };
   }
 
-  async reload(workspaceId: string): Promise<WorkspaceReloadReport> {
+  async reload(
+    workspaceId: string,
+    options?: { readonly toolChange?: ToolChangeMode },
+  ): Promise<WorkspaceReloadReport> {
     const row = this.row(workspaceId);
     if (row === undefined) {
       throw new HostError(
@@ -310,7 +314,7 @@ export class Workspaces {
 
     const readings = readingsOf(this.app, cwd, failed);
 
-    const seated = await this.app.sessions.reassemble(workspaceId);
+    const seated = await this.app.sessions.reassemble(workspaceId, options);
 
     this.app.events.emit({
       name: "workspace.refreshed",

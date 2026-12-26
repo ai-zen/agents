@@ -26,6 +26,8 @@ export function toolsRecordOf(tools: readonly Tool[]): ToolDeclaration[] {
   }));
 }
 
+export type ToolChangeMode = "refresh" | "hint";
+
 export interface ToolsDiff {
   readonly added: readonly ToolDeclaration[];
 

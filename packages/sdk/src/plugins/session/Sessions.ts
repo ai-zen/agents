@@ -46,7 +46,13 @@ import { resolveSession } from "./resolve.js";
 import { Session } from "./Session.js";
 import { sessionWatch, type SessionWatchFrame } from "./watch.js";
 import { autoTitle, retitle, type TitleDeps, type TitleOutcome } from "./title.js";
-import { diffTools, toolsChangedMessage, toolsRecordOf, type SessionTools } from "./tools.js";
+import {
+  diffTools,
+  toolsChangedMessage,
+  toolsRecordOf,
+  type SessionTools,
+  type ToolChangeMode,
+} from "./tools.js";
 import {
   blocksOf,
   inboxEntriesOf,
@@ -99,6 +105,7 @@ export interface SessionGates {
 export interface WakeOptions {
   readonly gates?: SessionGates;
   readonly queue?: "ledger" | "caller";
+  readonly toolChange?: ToolChangeMode;
 }
 
 export interface RowChange {
@@ -865,8 +872,11 @@ export class Sessions {
     return created;
   }
 
-  async restart(id: string): Promise<Session | undefined> {
-    const trip = this.restartTrip(id);
+  async restart(
+    id: string,
+    options?: { readonly toolChange?: ToolChangeMode },
+  ): Promise<Session | undefined> {
+    const trip = this.restartTrip(id, options);
     this.restarting.set(id, trip);
     try {
       return await trip;
@@ -875,7 +885,10 @@ export class Sessions {
     }
   }
 
-  private async restartTrip(id: string): Promise<Session | undefined> {
+  private async restartTrip(
+    id: string,
+    options?: { readonly toolChange?: ToolChangeMode },
+  ): Promise<Session | undefined> {
     const live = this.live.get(id);
     if (live === undefined) return undefined;
 
@@ -899,6 +912,7 @@ export class Sessions {
     const next = await this.wake(id, {
       gates: { outputPaused, inputPaused },
       queue: "caller",
+      ...(options?.toolChange === undefined ? {} : { toolChange: options.toolChange }),
     });
 
     next.restoreQueued(queued);
@@ -961,7 +975,10 @@ export class Sessions {
     return refreshed;
   }
 
-  async reassemble(workspaceId?: string): Promise<number> {
+  async reassemble(
+    workspaceId?: string,
+    options?: { readonly toolChange?: ToolChangeMode },
+  ): Promise<number> {
     let seated = 0;
     for (const [id, live] of this.live) {
       const row = this.row(id);
@@ -977,7 +994,7 @@ export class Sessions {
       const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
       session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
 
-      this.tellToolChanges(session);
+      this.applyToolChange(session, options?.toolChange);
       seated += 1;
     }
     return seated;
@@ -1080,7 +1097,7 @@ export class Sessions {
 
     session.attach();
 
-    this.tellToolChanges(session);
+    this.applyToolChange(session, options?.toolChange);
 
     session.agent.on("idle", () => this.reportAnswer(session));
 
@@ -1137,9 +1154,21 @@ export class Sessions {
     return first;
   }
 
-  private tellToolChanges(session: Session): void {
-    const record = this.sessionToolsOf(session.id, session.agent.tools);
+  private applyToolChange(session: Session, mode: ToolChangeMode = "hint"): void {
     const live = toolsRecordOf(session.agent.tools);
+    const record = this.sessionToolsOf(session.id, session.agent.tools);
+
+    if (mode === "refresh") {
+      const sentChanged = JSON.stringify(record.sent) !== JSON.stringify(live);
+      if (sentChanged) {
+        session.agent.sentTools.splice(0, session.agent.sentTools.length, ...live);
+      }
+      if (sentChanged || JSON.stringify(record.told) !== JSON.stringify(live)) {
+        this.app.store.sessionTools.put(session.id, { sent: live, told: live });
+      }
+      return;
+    }
+
     const diff = diffTools(record.told, live);
     if (diff === undefined) return;
     const message = toolsChangedMessage(diff);

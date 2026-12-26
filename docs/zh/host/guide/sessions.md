@@ -18,7 +18,7 @@ locale: zh
 | 列出与重命名 | `workspace.list` / `workspace.rename { workspaceId, name }` | `workspace.list` 返回 `{ workspaces }` |
 | 删除 | `workspace.remove { workspaceId }` | 同时删除其下的会话 |
 | 文件清单 | `workspace.files { workspaceId, query? }` | 供 `@` 补全使用，返回 `state: "scanning" \| "ready"` |
-| 刷新 | `workspace.reload { workspaceId }` | 重新读取配置与助手定义，重新扫描工具、技能与 MCP，见[能力概览与权限](./capabilities.md) |
+| 刷新 | `workspace.reload { workspaceId, toolChange? }` | 重新读取配置与助手定义，重新扫描工具、技能与 MCP；`toolChange: "refresh"` 时把运行中会话的冻结工具清单直接换成当前清单（缺省 `hint`：保留清单、追加差额消息），见[能力概览与权限](./capabilities.md) |
 
 ## 创建会话
 

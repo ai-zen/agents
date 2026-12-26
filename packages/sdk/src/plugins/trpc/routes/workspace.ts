@@ -69,10 +69,17 @@ export const workspaceRoutes = {
     )
     .query(({ input, ctx }) => ctx.app.workspaces.mentionFileList(input.workspaceId, input.query)),
   "workspace.reload": hostProcedure
-    .input(z.object({ workspaceId: z.string().min(1) }))
+    .input(
+      z.object({
+        workspaceId: z.string().min(1),
+        toolChange: z.enum(["refresh", "hint"]).optional(),
+      }),
+    )
     .output(workspaceReloadOutput)
     .mutation(async ({ input, ctx }) => {
-      const report = await ctx.app.workspaces.reload(input.workspaceId);
+      const report = await ctx.app.workspaces.reload(input.workspaceId, {
+        ...(input.toolChange === undefined ? {} : { toolChange: input.toolChange }),
+      });
       return {
         ...report,
         errors: [...report.errors],

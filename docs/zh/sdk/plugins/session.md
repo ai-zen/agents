@@ -58,7 +58,7 @@
 | `runOnce(request)` | 一次性调用：按 `agentId` 读定义（`agents.refresh`）、按该定义解析模型、发现来源并装配工具，用 `lifetime: "one-shot"` 的 Agent 跑完一轮后返回消息；不建会话、不写库（入参类型 `RunOnceRequest`） |
 | `liveIfAssembled(id, live)` | 等待运行中会话装配完成；装配失败时记录告警并返回 `undefined` |
 | `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | 交接手牌：交接进行中再次调用 `beginHandoff` 返回 `handoff-in-progress`；`suppressPersist` 标记期间会话不把消息写入数据库；会话视图的 `handingOff` 取自 `isHandingOff` |
-| `refreshModels(workspaceId?)` / `reassemble(workspaceId?)` | 按当前目录重新解析模型、重新装配运行中会话的工具清单，由模型目录写入与 `workspace.reload` 调用 |
+| `refreshModels(workspaceId?)` / `reassemble(workspaceId?, options?)` | 按当前目录重新解析模型、重新装配运行中会话的工具清单，由模型目录写入与 `workspace.reload` 调用；`options.toolChange` 取 `refresh` 时把冻结的工具清单直接换成当前装配的一份（缺省 `hint`：保留清单并按差额追加一条隐藏工具变更消息），见[能力概览与权限](../../host/guide/capabilities.md) |
 | `diagnostics(id)` | 读取该会话装配时被剔除的能力报告（见[能力](../../host/guide/capabilities.md)） |
 | `closeAll()` | 关闭全部运行中会话，由 `app.stop()` 调用 |
 | `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | 平级会话的创建、投递、状态与唤醒，供 `peer-sessions` 插件使用 |

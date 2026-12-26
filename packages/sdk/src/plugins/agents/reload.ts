@@ -27,7 +27,7 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
         durationMs: null,
         message: reloadNoticeText(document, app.translator.at({ workspaceId: row.workspaceId })),
       });
-      const restarted = await app.sessions.restart(row.id);
+      const restarted = await app.sessions.restart(row.id, { toolChange: "refresh" });
       if (restarted !== undefined) reloaded.push(row.id);
     } catch (cause) {
       app.log.warn(
