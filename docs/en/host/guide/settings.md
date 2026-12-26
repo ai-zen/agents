@@ -32,6 +32,7 @@ Writes go through `settings.set { key, value, layer?, workspaceId? }`: the user 
 | `defaultImageModel` | image model id | `cogview-4` | The image model used when none is specified |
 | `namingModel` | model id, may be empty | `null` | The model used for automatic naming; empty means the session's own model |
 | `viewMode` | `detailed`, `brief` | `detailed` | Display level of replies in the terminal |
+| `bellOnIdle` | boolean | `true` | Ring the terminal bell when a round ends or an answer is needed, if no key has been pressed for ten seconds |
 | `autoRefreshTools` | `inner-loop-start`, `outer-loop-start`, `off` | `inner-loop-start` | When tools, skills or MCP servers added to the directory become visible to the model |
 | `abortedStrategy` | `keep`, `drop` | `keep` | Whether an interrupted round is kept in the next request (missing tool results filled with the reason) or dropped whole |
 | `defaultMigrationModel` | model id | `deepseek-flash` | The model used for migration |

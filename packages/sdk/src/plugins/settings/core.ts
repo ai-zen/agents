@@ -82,4 +82,11 @@ export function registerCoreSettings(settings: Settings, factory: FactorySetting
     title: "显示级别",
     label: "终端回复的显示级别（详细 / 简洁）",
   });
+  settings.register({
+    key: "bellOnIdle",
+    type: "boolean",
+    default: factory.bellOnIdle,
+    title: "空闲响铃",
+    label: "一轮结束或需要作答时，若已经十秒没有按键就在终端响铃",
+  });
 }

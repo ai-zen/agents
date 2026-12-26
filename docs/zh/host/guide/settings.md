@@ -32,6 +32,7 @@ locale: zh
 | `defaultImageModel` | 图片模型 id | `cogview-4` | 未指定图片模型时使用的图片模型 |
 | `namingModel` | 模型 id，可为空 | `null` | 自动命名使用的模型；为空时用会话自身的模型 |
 | `viewMode` | `detailed`、`brief` | `detailed` | 终端回复的显示级别 |
+| `bellOnIdle` | 布尔 | `true` | 一轮结束或需要作答时，若已经十秒没有按键就在终端响铃 |
 | `autoRefreshTools` | `inner-loop-start`、`outer-loop-start`、`off` | `inner-loop-start` | 目录中新增工具、技能或 MCP 后模型何时可见 |
 | `abortedStrategy` | `keep`、`drop` | `keep` | 被中断的那一轮是保留进下一轮请求（缺的工具结果按理由补全），还是整块丢掉 |
 | `defaultMigrationModel` | 模型 id | `deepseek-flash` | 迁移使用的模型 |

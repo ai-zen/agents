@@ -61,7 +61,7 @@ async function testbed(
 }
 
 describe("设置这一域装进一台真根", () => {
-  it("settings.get：核心那十格都在，带上五样与现在的值", async () => {
+  it("settings.get：核心那十一格都在，带上五样与现在的值", async () => {
     const { app } = await testbed("");
     const settings = await app.settings.rowsOf();
 
@@ -77,6 +77,7 @@ describe("设置这一域装进一台真根", () => {
       "defaultImageModel",
       "namingModel",
       "viewMode",
+      "bellOnIdle",
     ]);
 
     const language = settings.find((row) => row.key === "language");
@@ -100,6 +101,16 @@ describe("设置这一域装进一台真根", () => {
       title: en["显示级别"],
       label: en["终端回复的显示级别（详细 / 简洁）"],
       value: "detailed",
+      layer: "default",
+    });
+    const bellOnIdle = settings.find((row) => row.key === "bellOnIdle");
+    expect(bellOnIdle).toEqual({
+      key: "bellOnIdle",
+      type: "boolean",
+      default: true,
+      title: en["空闲响铃"],
+      label: en["一轮结束或需要作答时，若已经十秒没有按键就在终端响铃"],
+      value: true,
       layer: "default",
     });
   });

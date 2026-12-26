@@ -92,6 +92,7 @@ export function testSeed(): FactoryDocuments {
       abortedStrategy: "keep",
       language: "en",
       viewMode: "detailed",
+      bellOnIdle: true,
     },
     agents: {
       id: "default",

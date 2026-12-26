@@ -253,6 +253,8 @@ const FACTORY_SETTINGS: FactorySettingsDocument = {
   language: "en",
 
   viewMode: "detailed",
+
+  bellOnIdle: true,
 };
 
 const FACTORY_AGENT_DEFINITION: FactoryAgentDefinitionDocument = {

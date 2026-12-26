@@ -75,6 +75,8 @@ export interface FactorySettingsDocument {
   readonly language: string;
 
   readonly viewMode: string;
+
+  readonly bellOnIdle: boolean;
 }
 
 export interface FactoryMcpConfigDocument {

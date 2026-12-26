@@ -459,6 +459,9 @@ export const en: Record<string, string> = {
   新会话命名使用的模型: "The model used to name new sessions",
   "终端回复的显示级别（详细 / 简洁）":
     "How much detail the terminal shows for a reply (detailed / brief)",
+  空闲响铃: "Idle bell",
+  "一轮结束或需要作答时，若已经十秒没有按键就在终端响铃":
+    "Ring the terminal bell when a round ends or an answer is needed, if no key has been pressed for ten seconds",
   "在目录中新增工具、技能或 MCP 服务器后，模型何时可见":
     "When the model sees tools, skills or MCP servers added to the directory",
   "正在监听 {url}": "listening on {url}",
