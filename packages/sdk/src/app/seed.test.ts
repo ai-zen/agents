@@ -69,3 +69,48 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     expect(second.mcp.mcpServers["socket-pty"]).toBeDefined();
   });
 });
+
+describe("出厂预装助手定义：default / router / worker", () => {
+  it("三份预装定义都在，各自的描述、提示词与 worker 的权限符合约定", () => {
+    const agents = factoryDocuments().agents;
+    expect(agents.map((one) => one.id)).toEqual(["default", "router", "worker"]);
+    for (const one of agents) {
+      expect(one.description.trim()).not.toBe("");
+    }
+    const router = agents.find((one) => one.id === "router")!;
+    expect(router.messages[0]!.content).toContain("Router");
+    expect(router.messages[0]!.content).toContain("do not execute tasks yourself");
+    const worker = agents.find((one) => one.id === "worker")!;
+    expect(worker.permissions.tools).toEqual({ deny: ["create_session"] });
+    expect(worker.permissions.skills).toEqual({ allow: ["*"] });
+    expect(worker.messages[0]!.content).toContain("Worker");
+    const fallback = agents.find((one) => one.id === "default")!;
+    expect(fallback.messages[0]!.content).toContain("Do simple tasks yourself");
+  });
+
+  it("默认 App 起起来：三份预装定义都写进 agents 目录，router 改过还能 reset 回出厂", async () => {
+    const d = await deps();
+    const app = withMemory(new App(d));
+    await app.start();
+    try {
+      const { readdir } = await import("node:fs/promises");
+      expect((await readdir(d.paths.agentsDir)).sort()).toEqual([
+        "default.json",
+        "router.json",
+        "worker.json",
+      ]);
+      await app.agents.update("router", {
+        messages: [{ role: "system", content: "被改过的 router 提示词" }],
+      });
+      expect(app.agents.document("router")?.messages).toEqual([
+        { role: "system", content: "被改过的 router 提示词" },
+      ]);
+      await app.agents.reset("router");
+      expect(
+        (app.agents.document("router")?.messages as { content: string }[])[0]?.content,
+      ).toContain("Router");
+    } finally {
+      await app.stop();
+    }
+  });
+});

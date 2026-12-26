@@ -46,6 +46,8 @@ locale: zh
 | 字段 | 含义 |
 |---|---|
 | `version` | 数据格式版本，当前为 `2`；缺失或不等于 `2` 的文件不被读取 |
+| `name` | 显示名；不填时用 id |
+| `description` | 一句话说明这个定义擅长什么；宜短，它会逐行列进 `create_session` 的 `agentId` 参数描述 |
 | `messages` | 预设消息，至少需要一条 `role: "system"` 的消息（否则写入返回 `agent-system-message-missing`）；新会话历史的开头即为该内容 |
 | `modelId` | 绑定的模型，可为空（回退到 `defaultModel`）；给出时必须是目录中存在的模型，否则返回 `agent-model-missing` |
 | `modelParams.reasoningLevel` | 该定义名下会话的默认思考档位 |
@@ -54,6 +56,8 @@ locale: zh
 | `custom` | 出厂定义的 `messages` 与代码保持同步；`custom: true` 表示已被修改，不再同步 |
 
 常见修改包括更换系统提示词、绑定某个模型、收窄权限与调整阈值；写入通过 `agents.update { agentId, change }`（与现有定义做顶层浅合并，`id` 不可修改），`agents.list` / `get` / `create` / `delete` 管理其余操作，`agents.reset { agentId }` 把出厂定义恢复为出厂内容。也可以直接编辑文件，`workspace.reload` 会一并重新读取助手定义。
+
+出厂预装三份定义：`default`（默认助手，简单任务自己做、复杂任务交给别的会话）、`router`（只分配任务、把活派给别的会话，不执行任务）与 `worker`（只执行任务；工具权限里禁了 `create_session`）。启动引导会为每份预装定义确保文件存在：缺失就补写，损坏的改名归档后写回，`custom: true` 的不动，其余的消息不同则同步出厂消息。
 
 修改定义后，宿主按新定义重启该定义名下运行中的会话：正在执行的回合被中断，排队中的消息保留；**新的系统提示词仅对之后新建的会话生效**。字段校验与错误码见[助手定义参考](../../sdk/plugins/agents.md)。
 

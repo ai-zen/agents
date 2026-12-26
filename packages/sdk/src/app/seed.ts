@@ -46,6 +46,7 @@ export interface FactoryMessageDocument {
 export interface FactoryAgentDefinitionDocument {
   readonly id: string;
   readonly name: string;
+  // 描述不要写太长：它会逐行列进 create_session 的 agentId 参数描述。
   readonly description: string;
 
   readonly tokenThresholds: { readonly handoff: number; readonly guard: number };
@@ -86,6 +87,6 @@ export interface FactoryMcpConfigDocument {
 export interface FactoryDocuments {
   readonly models: FactoryModelsDocument;
   readonly settings: FactorySettingsDocument;
-  readonly agents: FactoryAgentDefinitionDocument;
+  readonly agents: readonly FactoryAgentDefinitionDocument[];
   readonly mcp: FactoryMcpConfigDocument;
 }

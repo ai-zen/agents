@@ -371,7 +371,7 @@
   },
   {
     "name": "create_session",
-    "description": "Open a PEER SESSION: a separate session with its own agent that works on `prompt` alongside this one (own context, own usage, and it stays readable in the session list afterwards). Use it for work that can happen in parallel with mine instead of blocking me. This call returns as soon as the session exists: it does not wait for that session's answer. When it answers, that answer reaches me on its own: I created this session, so every answer it gives is delivered to me as a message from it. There is nothing to watch and nothing to poll — and nothing it has to remember to do. Posting to a session I did not create is the other case: its answers go to the session that created it, not to me. Creating is not limited by level either: a session I created can open sessions of its own, as deep as the work needs — and posting a message is not limited the same way, any session may post a message to any other. Remember the returned `label` as well as `sessionId`: in a long session I may no longer recall the id, and the label is how I refer to this session.",
+    "description": "Open a PEER SESSION: a separate session with its own agent that works on `prompt` alongside this one (own context, own usage, and it stays readable in the session list afterwards). Use it for work that can happen in parallel with mine instead of blocking me. This call returns as soon as the session exists: it does not wait for that session's answer. When it answers, that answer reaches me on its own: I created this session, so every answer it gives is delivered to me as a message from it. There is nothing to watch and nothing to poll — and nothing it has to remember to do. Posting to a session I did not create is the other case: its answers go to the session that created it, not to me. Creating is not limited by level either: a session I created can open sessions of its own, as deep as the work needs — and posting a message is not limited the same way, any session may post a message to any other. By default the new session works in this session's workspace; pass `cwd` to work in another directory (an existing workspace for it is reused, otherwise one is created). Remember the returned `label` as well as `sessionId`: in a long session I may no longer recall the id, and the label is how I refer to this session.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -381,7 +381,7 @@
         },
         "agentId": {
           "type": ["string", "null"],
-          "description": "Agent (by id) that runs the new session (null means the agent of this session)",
+          "description": "Agent (by id) that runs the new session (null means the agent of this session)\n\nAgent descriptions:\n  - default: No description",
           "enum": ["default", null]
         },
         "modelId": {
@@ -392,6 +392,10 @@
         "label": {
           "type": ["string", "null"],
           "description": "Short readable name for this session (null means no label, e.g. \"run the tests\"). It is what read_session_status shows and what I use to refer to it later."
+        },
+        "cwd": {
+          "type": ["string", "null"],
+          "description": "Working directory for the new session (null means the workspace of this session). Must be an existing directory: an existing workspace for that directory is reused, otherwise one is created."
         }
       },
       "required": ["prompt", "agentId", "modelId", "label"],

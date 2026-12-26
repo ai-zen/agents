@@ -37,6 +37,12 @@ const REJECT_HINTS: Record<PeerSessionRejectReason, string> = {
   "no-caller":
     "This session of mine is no longer in the session list (it was deleted), so there is no " +
     "workspace to open a new session in. Do the work here instead.",
+  agent_missing:
+    "There is no agent definition with that id: the `agentId` description of this tool lists the " +
+    "agents available right now. Pick one of them, or leave `agentId` null to keep this session's agent.",
+  workspace_missing:
+    "That `cwd` is not an existing directory, so no workspace could be opened for it. Pass an " +
+    "existing directory, or leave `cwd` null to use this session's workspace.",
 };
 
 const WAKE_REJECT_HINTS: Record<PeerSessionWakeRejectReason, string> = {
@@ -158,6 +164,8 @@ class CreateSessionTool implements Tool {
     "Creating is not limited by level either: a session I created can open sessions of its own,",
     "as deep as the work needs — and posting a message is not limited the same way, any session",
     "may post a message to any other.",
+    "By default the new session works in this session's workspace; pass `cwd` to work in another",
+    "directory (an existing workspace for it is reused, otherwise one is created).",
     "Remember the returned `label` as well as `sessionId`: in a long session I may no",
     "longer recall the id, and the label is how I refer to this session.",
   ].join(" ");
@@ -173,8 +181,7 @@ class CreateSessionTool implements Tool {
         },
         agentId: {
           type: ["string", "null"],
-          description:
-            "Agent (by id) that runs the new session (null means the agent of this session)",
+          description: agentIdDescription(this.app),
           enum: agentIdChoices(this.app),
         },
         modelId: {
@@ -189,6 +196,13 @@ class CreateSessionTool implements Tool {
           description:
             'Short readable name for this session (null means no label, e.g. "run the tests"). It is what ' +
             "read_session_status shows and what I use to refer to it later.",
+        },
+        cwd: {
+          type: ["string", "null"],
+          description:
+            "Working directory for the new session (null means the workspace of this session). " +
+            "Must be an existing directory: an existing workspace for that directory is reused, " +
+            "otherwise one is created.",
         },
       },
       required: ["prompt", "agentId", "modelId", "label"],
@@ -205,6 +219,7 @@ class CreateSessionTool implements Tool {
       ...optionalText("agentId", input),
       ...optionalText("modelId", input),
       ...optionalText("label", input),
+      ...optionalText("cwd", input),
     });
 
     if (!created.ok) {
@@ -394,6 +409,23 @@ function agentIdChoices(app: PeerSessionToolsDeps): (string | null)[] {
     if (!ids.includes(definition.id)) ids.push(definition.id);
   }
   return [...ids, null];
+}
+
+function agentIdDescription(app: PeerSessionToolsDeps): string {
+  const documents = app.agents.documents();
+  const descriptionOf = new Map(
+    documents.map((document) => [String(document.id), document.description] as const),
+  );
+  const lines = app.agents.list().map((definition) => {
+    const raw = descriptionOf.get(definition.id);
+    const description = typeof raw === "string" ? raw.trim() : "";
+    return `  - ${definition.id}: ${description === "" ? "No description" : description}`;
+  });
+  const list = lines.length === 0 ? "  No Agents available" : lines.join("\n");
+  return (
+    "Agent (by id) that runs the new session (null means the agent of this session)" +
+    `\n\nAgent descriptions:\n${list}`
+  );
 }
 
 /** `modelId` 的可填值：当前文本模型 id（`textModels()` 的顺序，不重复），末位是 `null`。 */

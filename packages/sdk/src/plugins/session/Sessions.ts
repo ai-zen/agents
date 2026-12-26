@@ -695,10 +695,20 @@ export class Sessions {
     agentId?: string;
     modelId?: string;
     label?: string;
+    cwd?: string;
   }): Promise<PeerSessionCreated> {
     const opener = this.row(input.from);
 
     if (opener === undefined) return { ok: false, reason: "no-caller" };
+    if (input.agentId !== undefined && this.app.agents.get(input.agentId) === undefined) {
+      return { ok: false, reason: "agent_missing" };
+    }
+
+    const workspaceId =
+      input.cwd === undefined
+        ? opener.workspaceId
+        : this.peerWorkspaceOf(opener.workspaceId, input.cwd);
+    if (workspaceId === undefined) return { ok: false, reason: "workspace_missing" };
 
     const agentId =
       input.agentId ??
@@ -706,10 +716,10 @@ export class Sessions {
 
     let row: SessionRow;
 
-    await this.app.settings.forWorkspace(opener.workspaceId);
+    await this.app.settings.forWorkspace(workspaceId);
     try {
       row = this.create({
-        workspaceId: opener.workspaceId,
+        workspaceId,
         ...(agentId === undefined ? {} : { agentId }),
         lineage: input.from,
         ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
@@ -737,6 +747,19 @@ export class Sessions {
     }
 
     return { ok: true, sessionId: row.id, label: named.name };
+  }
+
+  private peerWorkspaceOf(openerWorkspaceId: string, cwd: string): string | undefined {
+    const base = this.app.workspaces.row(openerWorkspaceId)?.cwd;
+    try {
+      const row = this.app.workspaces.ensure(
+        base === undefined ? resolve(cwd) : resolve(base, cwd),
+      );
+      return row.id;
+    } catch (cause) {
+      if (cause instanceof HostError && cause.code === "cwd-not-directory") return undefined;
+      throw cause;
+    }
   }
 
   async post(input: { from: string; to: string; content: string }): Promise<PeerSessionPosted> {

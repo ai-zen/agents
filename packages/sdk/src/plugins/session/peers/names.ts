@@ -8,7 +8,8 @@ export const WAKE_SESSION_TOOL = "wake_session";
 
 export type PeerSessionActivity = "working" | "pending" | "idle";
 
-export type PeerSessionRejectReason = "model_unresolved" | "no-caller";
+export type PeerSessionRejectReason =
+  "model_unresolved" | "no-caller" | "agent_missing" | "workspace_missing";
 
 export type PeerSessionCreated =
   | { ok: true; sessionId: string; label: string }

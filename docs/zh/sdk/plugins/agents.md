@@ -19,7 +19,7 @@
 
 - `load()` 扫描 `paths.agentsDir` 下的全部 `.json` 文件，目录不存在时视为空。以下文件各告警一次并跳过：无法读取、内容不是 JSON 对象、`version` 字段缺失或不是 `2`、文件内 `id` 与文件名不一致。
 - 助手定义 id 只接受匹配 `^[A-Za-z0-9][A-Za-z0-9._-]*$` 的取值；不合法时写入返回 `agent-id-invalid`。
-- 出厂默认助手定义（`agents/default.json`）的写入由 `app.start()` 的启动引导完成，发生在本插件安装之前：目录中没有任何 `.json` 文件时才写入；文件损坏时改名归档为 `<file>.broken` 并写回出厂定义；文件中 `version` 不是 `2` 时启动失败并指明该文件。
+- 出厂预装三份定义（`default`、`router`、`worker`）由 `app.start()` 的启动引导在插件安装之前确保存在：缺失就写入，文件损坏时改名归档为 `<file>.broken` 并写回出厂定义，`custom: true` 的不动，其余消息与出厂不同则同步；文件中 `version` 不是 `2` 时启动失败并指明该文件。
 - 读取接口：`list()` 按文件名排序返回定义；`get(id)` 返回单条；`refresh(id)` 重新读取单个文件，文件消失时从列表移除；`promptOf(id)` 返回预设消息的副本；`document(id)` / `documents()` 返回原始文档的副本；`documentOrThrow(id)` 在定义不存在时返回 `agent-missing`。
 - 权限：`permissions` 缺省或为 `null` 时按 `DENY_ALL` 处理（各维度 `{ allow: [] }`）；顶层同时写 `allow` 与 `deny`、某个维度 `allow` 与 `deny` 都没有或都有时，告警并把该范围改为全部不允许；名称列表只保留非空字符串。权限的含义见[能力与权限](../../host/guide/capabilities.md)。
 - `modelParams` 不是对象或 `reasoningLevel` 不在内核支持的档位中时告警，该定义的 `modelParams.reasoningLevel` 视为 `null`。
@@ -36,7 +36,7 @@
 | `agent-id-immutable` | `update` 试图修改 id |
 | `agent-exists` | `create` 的 id 已存在 |
 | `agent-missing` | 目标定义不存在（`agents.get`、`update`、`remove` 等） |
-| `agent-not-in-catalog` | `reset` 的 id 不是出厂默认助手（`default`） |
+| `agent-not-in-catalog` | `reset` 的 id 不是出厂预装定义（`default` / `router` / `worker`） |
 | `agent-system-message-missing` | `messages` 中没有 `role` 为 `system` 的消息 |
 | `agent-permission-ambiguous` | 某个维度的 `allow` 与 `deny` 同时给出或都未给出 |
 | `agent-permission-names` | 权限名称不是字符串数组 |
@@ -45,7 +45,7 @@
 
 - `update` 将 `change` 与现有定义做顶层浅合并，`id` 不可修改；合并结果与现有定义一致时返回原定义，不写盘也不重新加载。
 - `remove` 删除文件后，若 `defaultAgent` 指向该定义，会同时清除用户级与各项目层设置中的该引用。
-- `reset` 以出厂默认助手为模板重写文件，保留 `createdAt`，更新 `updatedAt`，并将 `custom` 置为 `false`。
+- `reset` 以该 id 的出厂定义（`default` / `router` / `worker`）为模板重写文件，保留 `createdAt`，更新 `updatedAt`，并将 `custom` 置为 `false`。
 - 行扩展字段可通过 `app.rows.claim("agent", …)` 声明的 `checkFile` 拒绝写入。
 
 ## 写入后的重新加载

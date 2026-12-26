@@ -31,7 +31,7 @@ new App(deps: AppDeps)
 | `AppDeps` 字段 | 类型 | 默认值 |
 |---|---|---|
 | `paths` | `Paths` | 必填，通常由 `pathsFor(dataRoot)` 生成 |
-| `seed` | `FactoryDocuments` | `factoryDocuments()`（出厂端点、模型、默认助手定义与 MCP 清单；`seed.models` / `seed.settings` / `seed.agents` / `seed.mcp`） |
+| `seed` | `FactoryDocuments` | `factoryDocuments()`（出厂端点、模型、三份预装助手定义与 MCP 清单；`seed.models` / `seed.settings` / `seed.agents` / `seed.mcp`） |
 | `clock` | `Clock`（`now(): number`） | `systemClock` |
 | `ids` | `Ids`（`next(): string`） | `coreIds`（`generateMessageId`） |
 | `log` | `Log`（`info` / `warn` / `error`） | `stderrLog` |
@@ -54,7 +54,7 @@ new App(deps: AppDeps)
 | `app.start()` | 取 `app.lock` → `bootstrapDataRoot` → 按 `requires` 与登记顺序安装已登记插件 → 推送启动通知 |
 | `app.stop()` | 关停全部会话 → 按安装逆序调用 `uninstall` → 释放 `app.lock`；重复调用返回同一 promise |
 
-`app.lock` 由 `takeAppLock` 以 `run/app.lock` 上的硬链接实现，内容为 `{ pid, startedAt }`；持有者进程已不存在时接管陈旧锁并写一条告警；同一数据根上第二个 App 抛出 `数据根上已有一个 App 在运行（pid <pid>，数据根 <dataRoot>）：同一数据根只允许运行一个 App`。`bootstrapDataRoot(paths, seed, deps)` 建立目录、写入 `agents/default.json` 与用户级 `mcp.json`（已存在时同步或保留，损坏时改名归档），返回 `{ agent, mcp, archived }`，`archived` 中的文件各推一条 `config-recovered` 通知；数据库被归档时另推 `database-archived` 通知。
+`app.lock` 由 `takeAppLock` 以 `run/app.lock` 上的硬链接实现，内容为 `{ pid, startedAt }`；持有者进程已不存在时接管陈旧锁并写一条告警；同一数据根上第二个 App 抛出 `数据根上已有一个 App 在运行（pid <pid>，数据根 <dataRoot>）：同一数据根只允许运行一个 App`。`bootstrapDataRoot(paths, seed, deps)` 建立目录、写入出厂预装定义（`agents/default.json`、`agents/router.json`、`agents/worker.json`）与用户级 `mcp.json`（已存在时同步或保留，损坏时改名归档），返回 `{ agent, mcp, archived }`，`archived` 中的文件各推一条 `config-recovered` 通知；数据库被归档时另推 `database-archived` 通知。
 
 插件声明 `requires?: readonly string[]`（插件 id 依赖）与 `needs?: readonly ServiceName[]`（安装所需服务）：`requires` 指向未登记的 id 时 `start()` 抛出 `cannot install plugin <id>: required plugin <id> is not registered (call app.use first)`，成环时抛出 `cannot install plugin <id>: dependency cycle: <a> -> <b>`；`needs` 尚未满足时该插件暂缓安装，每装上其他插件后重试暂缓队列。
 

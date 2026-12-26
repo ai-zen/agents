@@ -19,7 +19,7 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 
 - `load()` scans every `.json` file under `paths.agentsDir`; a directory that does not exist counts as empty. The following files are warned about once each and skipped: unreadable files, content that is not a JSON object, a missing `version` field or one that is not `2`, and a file whose `id` differs from its file name.
 - A definition id must match `^[A-Za-z0-9][A-Za-z0-9._-]*$`; a write with any other id answers `agent-id-invalid`.
-- The factory default agent definition (`agents/default.json`) is written by the start-up bootstrap of `app.start()`, before this plugin installs: it is written only when the directory holds no `.json` file at all; a broken file is renamed to `<file>.broken` for archival and the factory definition is written back; a file whose `version` is not `2` makes start-up fail and names that file.
+- The three factory-preinstalled definitions (`default`, `router`, `worker`) are ensured by the start-up bootstrap of `app.start()`, before this plugin installs: a missing file is written; a broken file is renamed to `<file>.broken` for archival and the factory definition is written back; a `custom: true` definition is left alone and any other one whose messages differ gets the factory messages synced; a file whose `version` is not `2` makes start-up fail and names that file.
 - Reading: `list()` returns the definitions sorted by file name; `get(id)` returns one definition; `refresh(id)` reads a single file again and drops the id from the list when the file is gone; `promptOf(id)` returns a copy of the preset messages; `document(id)` / `documents()` return copies of the raw documents; `documentOrThrow(id)` answers `agent-missing` when the definition does not exist.
 - Permissions: an absent or `null` `permissions` counts as `DENY_ALL` (`{ allow: [] }` on every dimension); when the top level carries both `allow` and `deny`, or a dimension carries neither or both, a warning is logged and that scope falls back to denying everything; name lists keep non-empty strings only. The meaning of the dimensions is described under [Capabilities and permissions](../../host/guide/capabilities.md).
 - A `modelParams` that is not an object, or a `reasoningLevel` outside the levels the kernel supports, is warned about and counts as a `null` `modelParams.reasoningLevel` for that definition.
@@ -36,7 +36,7 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 | `agent-id-immutable` | `update` tries to change the id |
 | `agent-exists` | `create` names an id that already exists |
 | `agent-missing` | The definition does not exist (`agents.get`, `update`, `remove` and others) |
-| `agent-not-in-catalog` | `reset` names an id that is not the factory default agent (`default`) |
+| `agent-not-in-catalog` | `reset` names an id that is not a factory-preinstalled definition (`default` / `router` / `worker`) |
 | `agent-system-message-missing` | `messages` holds no message whose `role` is `system` |
 | `agent-permission-ambiguous` | A dimension gives both `allow` and `deny`, or neither |
 | `agent-permission-names` | The permission names are not an array of strings |
@@ -45,7 +45,7 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 
 - `update` merges `change` into the existing definition at the top level; `id` cannot be changed. When the merged result equals the existing definition, the existing one is returned without writing or reloading.
 - After `remove` deletes the file, a `defaultAgent` that pointed at that definition is also cleared from the user layer and from the settings of every project that referred to it.
-- `reset` rewrites the file from the factory default agent, keeps `createdAt`, sets `updatedAt` and sets `custom` to `false`.
+- `reset` rewrites the file from the factory definition of that id (`default` / `router` / `worker`), keeps `createdAt`, sets `updatedAt` and sets `custom` to `false`.
 - An extension field claimed through `app.rows.claim("agent", …)` can refuse the write through its `checkFile`.
 
 ## Reloading after a write

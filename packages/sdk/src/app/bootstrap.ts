@@ -10,7 +10,7 @@ import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "./seed.js
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import type { NewNotice } from "../plugins/notice/Notices.js";
 
-export type BootstrapOutcome = "seeded" | "recovered" | "synced" | "kept" | "skipped";
+export type BootstrapOutcome = "seeded" | "recovered" | "synced" | "kept";
 
 export interface BootstrapReport {
   readonly agent: BootstrapOutcome;
@@ -68,17 +68,34 @@ export async function bootstrapDataRoot(
 
   await ensureDirs(paths);
 
-  const [agentStep, mcpStep] = await Promise.all([
-    ensureDefaultAgent(paths.agentsDir, seed, deps),
-    ensureDefaultMcpConfig(mcpFilePath("user", paths.dataRoot, paths), seed, deps),
-  ]);
-
-  for (const step of [agentStep, mcpStep]) {
+  const agentSteps = await Promise.all(
+    seed.agents.map((template) => ensureSeedAgent(paths.agentsDir, template, deps)),
+  );
+  for (const step of agentSteps) {
     if (step.archived !== undefined) archived.push({ ...step.archived });
     if (step.warning !== undefined) deps.log.warn(step.warning);
   }
 
-  return { agent: agentStep.outcome, mcp: mcpStep.outcome, archived };
+  const mcpStep = await ensureDefaultMcpConfig(
+    mcpFilePath("user", paths.dataRoot, paths),
+    seed,
+    deps,
+  );
+  if (mcpStep.archived !== undefined) archived.push({ ...mcpStep.archived });
+  if (mcpStep.warning !== undefined) deps.log.warn(mcpStep.warning);
+
+  return {
+    agent: combinedOutcome(agentSteps.map((step) => step.outcome)),
+    mcp: mcpStep.outcome,
+    archived,
+  };
+}
+
+function combinedOutcome(outcomes: readonly BootstrapOutcome[]): BootstrapOutcome {
+  if (outcomes.includes("recovered")) return "recovered";
+  if (outcomes.includes("seeded")) return "seeded";
+  if (outcomes.includes("synced")) return "synced";
+  return "kept";
 }
 
 async function ensureDirs(paths: Paths): Promise<void> {
@@ -88,16 +105,19 @@ async function ensureDirs(paths: Paths): Promise<void> {
   ]);
 }
 
-async function ensureDefaultAgent(
+async function ensureSeedAgent(
   agentsDir: string,
-  seed: FactoryDocuments,
+  template: FactoryAgentDefinitionDocument,
   deps: BootstrapDeps,
 ): Promise<BootstrapStep> {
-  const path = join(agentsDir, `${seed.agents.id}.json`);
+  const path = join(agentsDir, `${template.id}.json`);
   const read = await readJsonFile(path, deps.t);
 
-  if (read.kind === "missing")
-    return { outcome: await seedDefinition(agentsDir, path, seed.agents) };
+  if (read.kind === "missing") {
+    await mkdir(agentsDir, { recursive: true });
+    await writeDefinition(path, template);
+    return { outcome: "seeded" };
+  }
   if (read.kind === "broken") {
     const kept = await archiveBroken(path, deps.clock);
     const warning = deps.t(
@@ -108,7 +128,7 @@ async function ensureDefaultAgent(
         archived: kept,
       },
     );
-    await writeDefinition(path, seed.agents);
+    await writeDefinition(path, template);
     return { outcome: "recovered", archived: { path, archived: kept }, warning };
   }
 
@@ -116,7 +136,7 @@ async function ensureDefaultAgent(
 
   if (read.document.custom === true) return { outcome: "kept" };
 
-  const messages = seed.agents.messages;
+  const messages = template.messages;
   if (sameMessages(read.document.messages, messages)) return { outcome: "kept" };
   await writeJsonFile(
     path,
@@ -154,18 +174,6 @@ async function ensureDefaultMcpConfig(
     return { outcome: "recovered", archived: { path, archived: kept }, warning };
   }
   return { outcome: "kept" };
-}
-
-async function seedDefinition(
-  dir: string,
-  path: string,
-  template: FactoryAgentDefinitionDocument | Record<string, unknown>,
-): Promise<BootstrapOutcome> {
-  await mkdir(dir, { recursive: true });
-  const existing = await readdir(dir).catch(() => [] as string[]);
-  if (existing.some((file) => file.endsWith(".json"))) return "skipped";
-  await writeDefinition(path, template);
-  return "seeded";
 }
 
 async function writeDefinition(

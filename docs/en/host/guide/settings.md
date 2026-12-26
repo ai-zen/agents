@@ -46,6 +46,8 @@ Each definition is one file at `<data root>/v2/agents/<id>.json`, and the file n
 | Field | Meaning |
 |---|---|
 | `version` | Data format version, currently `2`; a file that is missing it or does not have `2` is not read |
+| `name` | Display name; the id is used when it is missing |
+| `description` | One line on what this definition is good at; keep it short — it is listed line by line in `create_session`'s `agentId` parameter description |
 | `messages` | Preset messages, of which at least one must have `role: "system"` (otherwise writing returns `agent-system-message-missing`); a new session's history starts with them |
 | `modelId` | The bound model, may be empty (falls back to `defaultModel`); when given it must exist in the catalog, otherwise `agent-model-missing` |
 | `modelParams.reasoningLevel` | The default thinking level of the sessions under this definition |
@@ -54,6 +56,8 @@ Each definition is one file at `<data root>/v2/agents/<id>.json`, and the file n
 | `custom` | A factory definition's `messages` stay in sync with code; `custom: true` marks a definition that has been changed and is no longer synchronised |
 
 Typical changes are replacing the system prompt, binding a model, narrowing permissions and adjusting thresholds. Write them with `agents.update { agentId, change }` (a shallow top-level merge into the existing definition; `id` cannot be changed); `agents.list` / `get` / `create` / `delete` cover the other operations, and `agents.reset { agentId }` restores a factory definition to its factory content. You can also edit the file directly — `workspace.reload` re-reads agent definitions as well.
+
+The factory ships three definitions: `default` (the default assistant: handles simple tasks itself and hands complex ones to another session), `router` (only assigns and dispatches work to other sessions, never executes it) and `worker` (only executes tasks; its tool permissions deny `create_session`). The start-up bootstrap ensures a file exists for each preinstalled definition: a missing one is written, a broken one is renamed for archival and written back, a `custom: true` definition is left alone, and any other definition whose messages differ gets the factory messages synced.
 
 After a definition changes, the host restarts the running sessions under it with the new definition: the round in progress is interrupted and queued messages are kept, and **the new system prompt applies only to sessions created afterwards**. For field validation and error codes see the [agent definitions reference](../../sdk/plugins/agents.md).
 

@@ -94,19 +94,21 @@ export function testSeed(): FactoryDocuments {
       viewMode: "detailed",
       bellOnIdle: true,
     },
-    agents: {
-      id: "default",
-      name: "Test assistant",
-      description: "The assistant the tests boot a data root with.",
-      tokenThresholds: { handoff: 400_000, guard: 800_000 },
-      messages: [{ role: "system", content: "You are a testbed assistant." }],
-      custom: false,
-      permissions: {
-        tools: { allow: ["*"] },
-        skills: { allow: ["*"] },
-        mcps: { allow: ["*"] },
+    agents: [
+      {
+        id: "default",
+        name: "Test assistant",
+        description: "The assistant the tests boot a data root with.",
+        tokenThresholds: { handoff: 400_000, guard: 800_000 },
+        messages: [{ role: "system", content: "You are a testbed assistant." }],
+        custom: false,
+        permissions: {
+          tools: { allow: ["*"] },
+          skills: { allow: ["*"] },
+          mcps: { allow: ["*"] },
+        },
       },
-    },
+    ],
     mcp: { mcpServers: {} },
   };
 }

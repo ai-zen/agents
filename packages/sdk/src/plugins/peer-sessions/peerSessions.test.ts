@@ -395,6 +395,7 @@ describe("不限层：子会话也能开子会话", () => {
 interface AgentIdSchema {
   readonly type?: unknown;
   readonly enum?: unknown;
+  readonly description?: unknown;
 }
 
 function createSessionToolOf(app: App): Tool {
@@ -441,5 +442,124 @@ describe("`create_session` 的 `agentId` 枚举当前已加载的 agent 定义",
 
     await app.agents.remove("extra");
     expect(agentIdSchemaOf(tool).enum).toEqual(["default", null]);
+  });
+});
+
+describe("`create_session` 的 agentId 描述、agentId 校验与 cwd 工作区", () => {
+  it("agentId 参数描述逐行列出已加载定义的描述；没描述写 No description；增删定义跟着变", async () => {
+    const { app, cwd, parent } = await bench();
+    const tool = createSessionToolOf(app);
+    const descOf = (): string =>
+      String((agentIdSchemaOf(tool) as { description?: unknown }).description ?? "");
+
+    expect(descOf()).toContain("Agent descriptions:\n  - default: No description");
+
+    await app.agents.create({
+      id: "extra",
+      name: "Extra",
+      description: "Handles extra work.",
+      messages: [{ role: "system", content: "你是 extra。" }],
+      modelId: "replying",
+    });
+    expect(descOf()).toContain(
+      "Agent descriptions:\n  - default: No description\n  - extra: Handles extra work.",
+    );
+
+    const created = JSON.parse(
+      String(
+        await tool.call(
+          { prompt: "干一点活", agentId: "extra", label: "指定助手" },
+          toolContext({ cwd, sessionId: parent }),
+        ),
+      ),
+    ) as { sessionId?: string };
+    expect(app.sessions.list().find((row) => row.id === created.sessionId)?.agentId).toBe(
+      "extra",
+    );
+
+    await app.agents.remove("extra");
+    expect(descOf()).not.toContain("extra");
+  });
+
+  it("显式传不存在的 agentId（即使带了合法 modelId）：被拒 agent_missing，不建会话", async () => {
+    const { app, cwd, workspaceId, parent } = await bench();
+    const tool = createSessionToolOf(app);
+    const before = app.sessions.list(workspaceId).length;
+
+    const answer = JSON.parse(
+      String(
+        await tool.call(
+          { prompt: "随便干点", agentId: "ghost", modelId: "replying", label: "ghost" },
+          toolContext({ cwd, sessionId: parent }),
+        ),
+      ),
+    ) as { rejected?: string; hint?: string };
+
+    expect(answer.rejected).toBe("agent_missing");
+    expect(answer.hint).toContain("agentId");
+    expect(app.sessions.list(workspaceId).length).toBe(before);
+  });
+
+  it("cwd：相对本会话工作区解析；已有目录建工作区、同目录复用；不传沿用本会话工作区", async () => {
+    const { app, cwd, workspaceId, parent } = await bench();
+    await mkdir(join(cwd, "sub"), { recursive: true });
+    const tool = createSessionToolOf(app);
+
+    const first = JSON.parse(
+      String(
+        await tool.call(
+          { prompt: "在那干", cwd: "sub", label: "子目录" },
+          toolContext({ cwd, sessionId: parent }),
+        ),
+      ),
+    ) as { sessionId?: string };
+    const firstRow = app.sessions.list().find((row) => row.id === first.sessionId);
+    expect(firstRow?.workspaceId).not.toBe(workspaceId);
+    expect(app.workspaces.row(firstRow!.workspaceId)?.cwd).toBe(join(cwd, "sub"));
+    expect(app.workspaces.list()).toHaveLength(2);
+
+    const again = JSON.parse(
+      String(
+        await tool.call(
+          { prompt: "再去一趟", cwd: join(cwd, "sub"), label: "复用" },
+          toolContext({ cwd, sessionId: parent }),
+        ),
+      ),
+    ) as { sessionId?: string };
+    expect(app.sessions.list().find((row) => row.id === again.sessionId)?.workspaceId).toBe(
+      firstRow!.workspaceId,
+    );
+    expect(app.workspaces.list()).toHaveLength(2);
+
+    const same = JSON.parse(
+      String(
+        await tool.call(
+          { prompt: "留在本工作区", label: "原地" },
+          toolContext({ cwd, sessionId: parent }),
+        ),
+      ),
+    ) as { sessionId?: string };
+    expect(app.sessions.list().find((row) => row.id === same.sessionId)?.workspaceId).toBe(
+      workspaceId,
+    );
+  });
+
+  it("cwd 不是存在的目录：被拒 workspace_missing，不建工作区也不建会话", async () => {
+    const { app, cwd, workspaceId, parent } = await bench();
+    const tool = createSessionToolOf(app);
+    const before = app.sessions.list(workspaceId).length;
+
+    const answer = JSON.parse(
+      String(
+        await tool.call(
+          { prompt: "去没有的地方", cwd: "no-such-dir", label: "坏路径" },
+          toolContext({ cwd, sessionId: parent }),
+        ),
+      ),
+    ) as { rejected?: string };
+
+    expect(answer.rejected).toBe("workspace_missing");
+    expect(app.sessions.list(workspaceId).length).toBe(before);
+    expect(app.workspaces.list()).toHaveLength(1);
   });
 });
