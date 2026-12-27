@@ -79,7 +79,8 @@ describe("出厂预装助手定义：default / router / worker", () => {
     }
     const router = agents.find((one) => one.id === "router")!;
     expect(router.messages[0]!.content).toContain("Router");
-    expect(router.messages[0]!.content).toContain("do not execute tasks yourself");
+    expect(router.messages[0]!.content).toContain("Read files, search, and run quick read-only checks yourself");
+    expect(router.messages[0]!.content).toContain("post_message");
     const worker = agents.find((one) => one.id === "worker")!;
     expect(worker.permissions.tools).toEqual({ deny: ["create_session"] });
     expect(worker.permissions.skills).toEqual({ allow: ["*"] });
