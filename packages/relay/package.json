@@ -32,7 +32,6 @@
   ],
   "scripts": {
     "clean": "rimraf ./dist",
-    "prebuild": "npm run clean",
     "build": "tsc",
     "pretest": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run --passWithNoTests"

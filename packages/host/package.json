@@ -25,7 +25,6 @@
   },
   "scripts": {
     "clean": "rimraf ./dist",
-    "prebuild": "npm run clean",
     "build": "tsc -p tsconfig.build.json && rolldown -c rolldown.config.mjs",
     "prepublishOnly": "node ../../scripts/check-publish-tool.mjs && npm run build"
   },

@@ -3,6 +3,8 @@
   // 若不单独检查，测试里的调用会长期不参与类型检查并悄悄漂移。
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.test.tsbuildinfo",
     "noEmit": true,
     "rootDir": "."
   },

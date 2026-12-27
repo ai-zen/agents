@@ -5,6 +5,8 @@
   // 这里单独一份：包含 src + test，只做 noEmit 检查，不产出任何文件。
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.test.tsbuildinfo",
     "noEmit": true,
     // 测试同时引用 src 与 test，根目录必须是包根，否则会被 rootDir=./src 拒绝
     "rootDir": "."
