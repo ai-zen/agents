@@ -146,6 +146,10 @@
                     "path": "zh/sdk/plugins/mcp.md"
                   },
                   {
+                    "title": "MCP 渐进式披露",
+                    "path": "zh/sdk/plugins/mcp-disclosure.md"
+                  },
+                  {
                     "title": "平级会话",
                     "path": "zh/sdk/plugins/peer-sessions.md"
                   }
@@ -380,6 +384,10 @@
                   {
                     "title": "MCP",
                     "path": "en/sdk/plugins/mcp.md"
+                  },
+                  {
+                    "title": "MCP progressive disclosure",
+                    "path": "en/sdk/plugins/mcp-disclosure.md"
                   },
                   {
                     "title": "Peer sessions",
