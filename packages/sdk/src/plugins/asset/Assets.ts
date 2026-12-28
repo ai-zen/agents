@@ -8,7 +8,7 @@ import { HostError } from "../../app/errors.js";
 import type { EndpointRow } from "../models/records.js";
 import { resolveModel } from "../models/resolveModel.js";
 import { blocksOf } from "../session/updates.js";
-import { uploadFile } from "./filesApi.js";
+import { uploadFile } from "./files_api.js";
 import { base64ByteLength, MAX_ASSET_BYTES } from "./limits.js";
 import { type AssetRow } from "./records.js";
 
@@ -32,7 +32,7 @@ export interface UploadAssetInput {
   readonly name?: string | null;
   readonly mime: string;
   readonly base64: string;
-  readonly sessionId?: string;
+  readonly session_id?: string;
 }
 
 export interface NewAsset {
@@ -41,7 +41,7 @@ export interface NewAsset {
 
   readonly endpoint?: EndpointRow;
 
-  readonly providerSessionId?: string;
+  readonly provider_session_id?: string;
 }
 
 export class Assets {
@@ -51,7 +51,7 @@ export class Assets {
   constructor(private readonly app: AssetDeps) {}
 
   async upload(input: UploadAssetInput): Promise<AssetRow> {
-    const { base64, mime, name, sessionId } = input;
+    const { base64, mime, name, session_id } = input;
     const bytes = base64ByteLength(base64);
     if (bytes > MAX_ASSET_BYTES) {
       throw new HostError(
@@ -63,7 +63,7 @@ export class Assets {
         { max: MAX_ASSET_BYTES, bytes },
       );
     }
-    const endpoint = sessionId === undefined ? undefined : await this.endpointOfSession(sessionId);
+    const endpoint = session_id === undefined ? undefined : await this.endpointOfSession(session_id);
 
     return await this.put(Buffer.from(base64, "base64"), {
       mime,
@@ -71,52 +71,52 @@ export class Assets {
       ...(name === undefined || name === null ? {} : { name }),
       ...(endpoint === undefined ? {} : { endpoint }),
 
-      ...(sessionId === undefined ? {} : { providerSessionId: sessionId }),
+      ...(session_id === undefined ? {} : { provider_session_id: session_id }),
     });
   }
 
-  private async endpointOfSession(sessionId: string): Promise<EndpointRow | undefined> {
-    const live = this.app.sessions.get(sessionId);
+  private async endpointOfSession(session_id: string): Promise<EndpointRow | undefined> {
+    const live = this.app.sessions.get(session_id);
     if (live !== undefined) {
-      const session = await this.app.sessions.liveIfAssembled(sessionId, live);
-      return this.app.models.endpoint(session?.agent.model.endpointId ?? "");
+      const session = await this.app.sessions.liveIfAssembled(session_id, live);
+      return this.app.models.endpoint(session?.agent.model.endpoint_id ?? "");
     }
-    const row = this.app.sessions.row(sessionId);
+    const row = this.app.sessions.row(session_id);
     if (row === undefined) return undefined;
     try {
       const resolved = resolveModel(this.app, {
-        sessionModelId: row.modelId,
-        sessionThinkingLevel: row.thinkingLevel,
-        agentId: row.agentId,
+        session_model_id: row.model_id,
+        session_reasoning_level: row.reasoning_level,
+        agent_id: row.agent_id,
 
-        settings: this.app.settings.scoped({ workspaceId: row.workspaceId }),
+        settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
       });
-      return resolved.model.endpointId === undefined
+      return resolved.model.endpoint_id === undefined
         ? undefined
-        : this.app.models.endpoint(resolved.model.endpointId);
+        : this.app.models.endpoint(resolved.model.endpoint_id);
     } catch {
       return undefined;
     }
   }
 
-  async base64Of(assetId: string): Promise<{ mime: string; base64: string }> {
-    const row = this.get(assetId);
+  async base64Of(asset_id: string): Promise<{ mime: string; base64: string }> {
+    const row = this.get(asset_id);
     if (row === undefined) {
       throw new HostError(
         "asset-missing",
-        this.app.translator.t("无法读取素材「{assetId}」：存储中没有该记录", { assetId }),
+        this.app.translator.t("无法读取素材「{asset_id}」：存储中没有该记录", { asset_id }),
         {
           entity: "asset",
-          assetId,
+          asset_id,
         },
       );
     }
-    const bytes = await this.bytesOf(assetId);
+    const bytes = await this.bytesOf(asset_id);
     if (bytes === undefined) {
       throw new HostError(
         "asset-bytes-missing",
-        this.app.translator.t("无法读取素材「{assetId}」：记录存在，但字节内容缺失", { assetId }),
-        { entity: "asset", assetId, sha256: row.sha256 },
+        this.app.translator.t("无法读取素材「{asset_id}」：记录存在，但字节内容缺失", { asset_id }),
+        { entity: "asset", asset_id, sha256: row.sha256 },
       );
     }
     return { mime: row.mime, base64: Buffer.from(bytes).toString("base64") };
@@ -142,7 +142,7 @@ export class Assets {
       mime: options.mime,
       ...(options.name === undefined ? {} : { name: options.name }),
       size: bytes.byteLength,
-      createdAt: this.app.clock.now(),
+      created_at: this.app.clock.now(),
 
       ...probeImageSize(bytes),
     };
@@ -156,7 +156,7 @@ export class Assets {
   private async uploadOne(row: AssetRow, bytes: Uint8Array, options: NewAsset): Promise<void> {
     const endpoint = options.endpoint;
 
-    if (endpoint === undefined || !endpoint.capabilities.filesApi) return;
+    if (endpoint === undefined || !endpoint.capabilities.files_api) return;
 
     if (this.fileIdOf(row.id, endpoint.id) !== undefined) return;
     const outcome = await uploadFile(
@@ -169,9 +169,9 @@ export class Assets {
       },
       {
         fetch: this.app.fetch,
-        ...(options.providerSessionId === undefined
+        ...(options.provider_session_id === undefined
           ? {}
-          : { providerSessionId: options.providerSessionId }),
+          : { provider_session_id: options.provider_session_id }),
       },
       this.app.translator.t,
     );
@@ -179,7 +179,7 @@ export class Assets {
       this.app.log.warn(
         this.app.translator.t("无法将素材「{id}」上传到「{url}/files」：{why}", {
           id: row.id,
-          url: endpoint.baseUrl,
+          url: endpoint.base_url,
           why: outcome.message,
         }),
       );
@@ -188,11 +188,11 @@ export class Assets {
     this.putFileId(row.id, endpoint.id, outcome.fileId);
   }
 
-  private putFileId(assetId: string, endpointId: string, fileId: string): void {
-    const byEndpoint = this.fileIds.get(assetId);
-    if (byEndpoint === undefined) this.fileIds.set(assetId, new Map([[endpointId, fileId]]));
-    else byEndpoint.set(endpointId, fileId);
-    this.app.store.assets.putFile(assetId, endpointId, fileId);
+  private putFileId(asset_id: string, endpoint_id: string, fileId: string): void {
+    const byEndpoint = this.fileIds.get(asset_id);
+    if (byEndpoint === undefined) this.fileIds.set(asset_id, new Map([[endpoint_id, fileId]]));
+    else byEndpoint.set(endpoint_id, fileId);
+    this.app.store.assets.putFile(asset_id, endpoint_id, fileId);
   }
 
   get(id: string): AssetRow | undefined {
@@ -203,17 +203,17 @@ export class Assets {
     return this.app.store.assets.list();
   }
 
-  async listBySession(sessionId: string): Promise<AssetRow[]> {
+  async listBySession(session_id: string): Promise<AssetRow[]> {
     const ids = new Set<string>();
-    for (const message of this.app.store.sessionMessages.listBySession(sessionId)) {
-      for (const assetId of assetIdsOf(blocksOf(message.content))) ids.add(assetId);
+    for (const message of this.app.store.sessionMessages.listBySession(session_id)) {
+      for (const asset_id of assetIdsOf(blocksOf(message.content))) ids.add(asset_id);
     }
-    const live = this.app.sessions.get(sessionId);
+    const live = this.app.sessions.get(session_id);
     const session =
-      live === undefined ? undefined : await this.app.sessions.liveIfAssembled(sessionId, live);
+      live === undefined ? undefined : await this.app.sessions.liveIfAssembled(session_id, live);
     if (session !== undefined) {
       for (const message of session.agent.messages) {
-        for (const assetId of assetIdsOf(blocksOf(message.content))) ids.add(assetId);
+        for (const asset_id of assetIdsOf(blocksOf(message.content))) ids.add(asset_id);
       }
     }
 
@@ -223,52 +223,52 @@ export class Assets {
       if (row !== undefined) rows.push(row);
     }
     return rows.sort((left, right) =>
-      left.createdAt === right.createdAt
+      left.created_at === right.created_at
         ? left.id.localeCompare(right.id)
-        : left.createdAt - right.createdAt,
+        : left.created_at - right.created_at,
     );
   }
 
-  async remember(assetId: string, endpointId?: string): Promise<void> {
-    const row = this.get(assetId);
+  async remember(asset_id: string, endpoint_id?: string): Promise<void> {
+    const row = this.get(asset_id);
     if (row === undefined) return;
-    if (!this.bytes.has(assetId)) {
+    if (!this.bytes.has(asset_id)) {
       const stored = await this.app.blobs.get(row.sha256);
-      if (stored !== undefined) this.bytes.set(assetId, stored);
+      if (stored !== undefined) this.bytes.set(asset_id, stored);
     }
-    if (endpointId === undefined) return;
-    if (this.fileIdOf(assetId, endpointId) !== undefined) return;
-    const fileId = this.app.store.assets.fileIdOf(assetId, endpointId);
+    if (endpoint_id === undefined) return;
+    if (this.fileIdOf(asset_id, endpoint_id) !== undefined) return;
+    const fileId = this.app.store.assets.fileIdOf(asset_id, endpoint_id);
     if (fileId === undefined) return;
-    const byEndpoint = this.fileIds.get(assetId);
-    if (byEndpoint === undefined) this.fileIds.set(assetId, new Map([[endpointId, fileId]]));
-    else byEndpoint.set(endpointId, fileId);
+    const byEndpoint = this.fileIds.get(asset_id);
+    if (byEndpoint === undefined) this.fileIds.set(asset_id, new Map([[endpoint_id, fileId]]));
+    else byEndpoint.set(endpoint_id, fileId);
   }
 
-  async bytesOf(assetId: string): Promise<Uint8Array | undefined> {
-    const cached = this.bytes.get(assetId);
+  async bytesOf(asset_id: string): Promise<Uint8Array | undefined> {
+    const cached = this.bytes.get(asset_id);
     if (cached !== undefined) return cached;
-    await this.remember(assetId);
-    return this.bytes.get(assetId);
+    await this.remember(asset_id);
+    return this.bytes.get(asset_id);
   }
 
-  fileIdOf(assetId: string, endpointId: string): string | undefined {
-    return this.fileIds.get(assetId)?.get(endpointId);
+  fileIdOf(asset_id: string, endpoint_id: string): string | undefined {
+    return this.fileIds.get(asset_id)?.get(endpoint_id);
   }
 
-  async forget(assetId: string): Promise<void> {
-    const row = this.get(assetId);
-    this.fileIds.delete(assetId);
-    this.bytes.delete(assetId);
-    this.app.store.assets.delete(assetId);
+  async forget(asset_id: string): Promise<void> {
+    const row = this.get(asset_id);
+    this.fileIds.delete(asset_id);
+    this.bytes.delete(asset_id);
+    this.app.store.assets.delete(asset_id);
     if (row !== undefined) await this.app.blobs.delete(row.sha256);
   }
 }
 
-export function assetIdsOf(content: readonly AgentNS.ContentBlock[]): string[] {
+export function assetIdsOf(content: readonly AgentNS.MessageContentSection[]): string[] {
   const ids = new Set<string>();
   for (const block of content) {
-    if (block.type === "image") ids.add(block.assetId);
+    if (block.type === "image") ids.add(block.asset_id);
   }
   return [...ids];
 }

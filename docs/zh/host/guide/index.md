@@ -21,7 +21,7 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 | 操作 | 命令 | 结果 |
 |---|---|---|
 | 启动宿主 | `agents-host serve --port 8790` | 已在运行时提示并正常结束 |
-| 查看状态 | `agents-host serve` 的输出，或阅读 `<数据根>/v2/run/host.json` | 该文件给出 `pid`、`url`、`version`、`dataRoot`、`startedAt` |
+| 查看状态 | `agents-host serve` 的输出，或阅读 `<数据根>/v2/run/host.json` | 该文件给出 `pid`、`url`、`version`、`dataRoot`、`started_at` |
 | 查看日志 | 打开 `<数据根>/v2/logs/app.log` | 开头几行含监听地址、版本、发现文件、日志目录与令牌文件路径 |
 | 停止宿主 | `agents-host stop` | 通过本机令牌调用 `host.shutdown`；没有运行中的 App 时提示 `no app is running on this data root (<数据根>): nothing to stop` |
 | 查看版本 | `agents-host version` | 输出一行版本号 |

@@ -7,10 +7,10 @@ export const noticeRowSchema = z.object({
 
   code: z.string(),
 
-  sessionId: z.string().nullable().optional(),
+  session_id: z.string().nullable().optional(),
   message: z.string(),
-  durationMs: z.number().nullable(),
-  createdAt: z.number(),
+  duration_ms: z.number().nullable(),
+  created_at: z.number(),
 });
 
 export type NoticeRow = z.infer<typeof noticeRowSchema>;

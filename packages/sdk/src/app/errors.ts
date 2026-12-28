@@ -46,8 +46,8 @@ export const HOST_ERROR_CODES = {
 
   "plugin-in-use": "invalid-params",
   "plugin-not-toggleable": "invalid-params",
-  "thinking-level-invalid": "invalid-params",
-  "thinking-level-unavailable": "invalid-params",
+  "reasoning-level-invalid": "invalid-params",
+  "reasoning-level-unavailable": "invalid-params",
   "version-invalid": "invalid-params",
 
   "acp-connection-missing": "not-found",

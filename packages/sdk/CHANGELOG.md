@@ -36,11 +36,29 @@ arrives while the tool is still running can no longer land in front of it; and a
 process left pending is taken as interrupted when the session is loaded, and a round whose result
 rows never made it keeps its assistant and gets a placeholder result at that spot, so a restored
 `tool_calls` message always keeps the result it has to be followed by. The two interruption settings
-become one: `abortedStrategy` (`keep` / `drop`) says what happens to the round the user interrupted,
+become one: `aborted_strategy` (`keep` / `drop`) says what happens to the round the user interrupted,
 whether it ended in a half sentence or in a tool call without a result. A timer can carry a label
 that comes back with its message, and a task that is still running — a command or a timer — can be
 cancelled with `async_cancel`. The memory file stays a root-session matter: a child session no
 longer receives it when a handoff swaps it.
+
+### 💥 The 2.0 naming and layering pass
+
+- All entity fields on rows, views, tRPC inputs and outputs, tool parameters, settings keys and files on disk are `snake_case`; the OpenAI / Anthropic / ACP spellings appear only on protocol-boundary objects.
+- One state vocabulary everywhere — `working` / `pending` / `idle` (`AGENT_STATES`): `session.update` frames and session views use the same words, and `state_update.state` no longer carries `running` or `unknown`. The ACP adapter converts only on the way out (`working` → `running`, `pending` → `_pending`, `idle` → `idle`; `unknown` is sent as ACP's lost-stream marker); `acp/dialect.ts` holds that table.
+- `Session.ts` reuses core's interruption helpers: a restored round whose last assistant message still owes tool results gets the placeholder immediately (with the injected ids and clock).
+- SQLite schema version is 9. A schema 7 or 8 database is migrated in place inside a transaction (7 → 8 renames columns and payload keys to `snake_case`; 8 → 9 folds `ext.handoff.auto_handoff` from a boolean into `off` / `on` / `smart`); a failed migration rolls back and archives the old database; version 6 and below, and unknown versions, are archived with a new empty database created.
+- `ext.handoff.auto_handoff` is a three-way switch: `off` asks, `on` starts a self handoff, `smart` (the default for child sessions; a root session defaults to `off`) starts it only while nobody is attending the session and asks otherwise; `session.updateAutoHandoff` takes the mode.
+- Sessions carry an in-memory `attended` flag on the session view, never persisted: clients set it with `session.attend { session_id, attended }` under the identity of their connection, several connections may hold it, and it is cleared when the connection drops or the session is closed or deleted.
+- A child session no longer relays its answers to the session that created it while someone is attending it.
+- While `SqliteStore` migrates the database schema, a marker file `ai-zen.db.migrating` (with the migrating pid) sits next to the database; `ensureHost` (and `runningHost`) report the new `migrating` stage while it is there and re-arm the 20-second wait for as long as it lasts.
+- An idle leaf child session is reclaimed from memory after `child_reclaim_minutes` (new setting, default 10, `0` disables it): `Sessions.reclaimIdle` runs once a minute (and `Sessions.gc`, behind `session.gc`, reclaims right away regardless of the limit and the setting) and closes a live leaf session whose row has a `lineage`, is unattended, is not handing off and has been idle past the limit; records and history stay.
+- `create_session` no longer takes `model_id` (nor does `Sessions.openPeerSession`): a peer session's model comes from the chosen agent definition and `default_model`, and the `peer-sessions` plugin no longer needs `models`.
+- Count fields end in `_count` (`message_count`, `asset_count`, `inbox_count`, `session_count`); `session.setModel` no longer accepts the `level` alias; `load_skill` takes `name` only; peer rejection reasons are `model-unresolved`, `agent-missing` and `workspace-missing`.
+- `SettingsReads` gains `default_migration_model`, `view_mode` (typed `ViewMode`, values in `VIEW_MODES`) and `bell_on_idle`; `settings/core.ts` uses `VIEW_MODES` for the `view_mode` field.
+- `MessagesModel` and `ResponsesModel` share `EndpointModel`'s `plainTextOf` / `slotOf`, and the title excerpt length is named `TITLE_EXCERPT_CHARS`.
+- `server-client`: `ensureHost` absorbs the host's own `ensureApp` — it waits on a live `app.lock` holder, times out after 20 s, takes extra `app` arguments through `flags`, returns `logFile` on `HostAt` and writes one log, `logs/app.log` (the separate `acp-spawn.log` is gone). `runningHost(paths)` checks readiness without launching, and `localHostOf(paths, givenToken?)` is the single lookup for discovery file + live pid + local token, used by the host commands and the CLI.
+- `value` shapes follow the field rules above: `AgentDefinition` reads expose `model_id` / `model_params` / `permissions` / `ext`, route results use `session` / `workspace` / `text_model` / `image_model` / `credential`, and `session.setModel` takes `reasoning_level` only.
 
 ## [1.1.0] - 2026-11-09
 

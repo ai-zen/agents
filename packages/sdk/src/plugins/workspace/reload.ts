@@ -14,13 +14,13 @@ export interface ReloadedSource {
 }
 
 export interface NotRefreshedWorkspace {
-  readonly workspaceId: string;
+  readonly workspace_id: string;
   readonly cwd: string;
   readonly live: boolean;
 }
 
 export interface WorkspaceReloadReport {
-  readonly workspaceId: string;
+  readonly workspace_id: string;
   readonly cwd: string;
 
   readonly live: boolean;
@@ -29,5 +29,5 @@ export interface WorkspaceReloadReport {
   readonly sources: readonly ReloadedSource[];
   readonly available: ReloadCounts;
 
-  readonly notRefreshed: readonly NotRefreshedWorkspace[];
+  readonly not_refreshed: readonly NotRefreshedWorkspace[];
 }

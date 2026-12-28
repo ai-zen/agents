@@ -27,9 +27,9 @@ export function factoryRowsOf(
   const rows =
     group === "endpoints"
       ? factory.endpoints
-      : group === "textModels"
-        ? factory.textModels
-        : factory.imageModels;
+      : group === "text_models"
+        ? factory.text_models
+        : factory.image_models;
   return rows.map((row) => row as unknown as Readonly<Record<string, unknown>>);
 }
 
@@ -55,17 +55,17 @@ export function assertNotFactoryRow(
         "端点「{id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）",
         { id },
       ),
-      { entity: "endpoint", endpointId: id },
+      { entity: "endpoint", endpoint_id: id },
     );
   }
-  if (group === "textModels") {
+  if (group === "text_models") {
     throw new HostError(
       "model-on-catalog-endpoint",
       t(
         "模型「{id}」是出厂内置的：名称、族、上下文窗口与思考档位由代码决定，存储中没有对应记录，无法修改或删除",
         { id },
       ),
-      { entity: "model", modelId: id },
+      { entity: "model", model_id: id },
     );
   }
   throw new HostError(
@@ -74,7 +74,7 @@ export function assertNotFactoryRow(
       "图片模型「{id}」是出厂内置的：定义在代码中，无法删除；如需恢复出厂定义，请执行 reset（只有自行创建的图片模型可以删除）",
       { id },
     ),
-    { entity: "imageModel", imageModelId: id },
+    { entity: "imageModel", image_model_id: id },
   );
 }
 
@@ -100,9 +100,9 @@ export function listEndpoints(app: Pick<App, "models">): readonly EndpointRow[] 
 }
 
 export function listModels(app: Pick<App, "models">): readonly TextModelRow[] {
-  return app.models.textModels();
+  return app.models.text_models();
 }
 
 export function listImageModels(app: Pick<App, "models">): readonly ImageModelRow[] {
-  return app.models.imageModels();
+  return app.models.image_models();
 }

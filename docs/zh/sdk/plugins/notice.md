@@ -11,7 +11,7 @@
 | 服务字段 | `app.notices`（`Notices`） |
 | 路由 | `notice.list`、`notice.clear`、`notice.delete`（`noticeRoutes`） |
 | 事件 | `notice.changed`、`notice.cleared` |
-| 库表 | `notices`（`id`、`payload`，生成列 `sessionId`、`createdAt`，索引 `notices_order` 与 `notices_session`） |
+| 库表 | `notices`（`id`、`payload`，生成列 `session_id`、`created_at`，索引 `notices_order` 与 `notices_session`） |
 | 设置项 | 不登记字段 |
 
 `install` 创建 `Notices` 实例，挂到 `app.notices`，并把 `noticeRoutes` 加入 `app.routes`。
@@ -23,28 +23,28 @@
 | `id` | 通知 id |
 | `level` | `info` / `success` / `warning` / `error` |
 | `code` | 代码，由写入方决定（如 `config-recovered`、`database-archived`） |
-| `sessionId` | 可选，所属会话 |
+| `session_id` | 可选，所属会话 |
 | `message` | 文案，由写入方给出，本插件不翻译 |
-| `durationMs` | 耗时（毫秒），无耗时时为 `null` |
-| `createdAt` | 毫秒时间戳 |
+| `duration_ms` | 耗时（毫秒），无耗时时为 `null` |
+| `created_at` | 毫秒时间戳 |
 
 ## 服务方法
 
 | 方法 | 作用 |
 |---|---|
-| `push(input)` | 写入一条通知并返回该记录；带 `sessionId` 且该会话正在运行时，同时发出 `_notice` 会话更新 |
-| `list(sessionId?)` | 不带参数时列出全部通知，带参数时列出该会话的通知；均按 `createdAt` 倒序、`id` 排序 |
-| `clear(sessionId?)` | 不带参数时清空全部通知，带参数时清除该会话的通知；返回被清除的条数 |
+| `push(input)` | 写入一条通知并返回该记录；带 `session_id` 且该会话正在运行时，同时发出 `_notice` 会话更新 |
+| `list(session_id?)` | 不带参数时列出全部通知，带参数时列出该会话的通知；均按 `created_at` 倒序、`id` 排序 |
+| `clear(session_id?)` | 不带参数时清空全部通知，带参数时清除该会话的通知；返回被清除的条数 |
 | `clearOne(id)` | 删除一条通知并返回它；不存在时返回 `undefined` |
 
-`push` 之后发出事件 `notice.changed`（`noticeId`、`level`、`code`、`sessionId`）；`clear` 发出 `notice.cleared`（`sessionId`），`clearOne` 发出的 `notice.cleared` 另带 `noticeId`。没有所属会话时 `sessionId` 为 `null`。
+`push` 之后发出事件 `notice.changed`（`noticeId`、`level`、`code`、`session_id`）；`clear` 发出 `notice.cleared`（`session_id`），`clearOne` 发出的 `notice.cleared` 另带 `noticeId`。没有所属会话时 `session_id` 为 `null`。
 
 ## 过程
 
 | 过程 | 入参 | 返回 |
 |---|---|---|
-| `notice.list` | `{ sessionId? }` | `{ notices }` |
-| `notice.clear` | `{ sessionId? }` | `{ cleared }`：被清除的通知条数 |
+| `notice.list` | `{ session_id? }` | `{ notices }` |
+| `notice.clear` | `{ session_id? }` | `{ cleared }`：被清除的通知条数 |
 | `notice.delete` | `{ noticeId }` | `{ changed }`：该 id 存在并被删除时为 `true` |
 
 ## 通知的来源

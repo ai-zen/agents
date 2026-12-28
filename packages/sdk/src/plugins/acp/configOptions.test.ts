@@ -14,12 +14,12 @@ import {
 } from "./configOptions.js";
 
 const MODELS: readonly ConfigModelRow[] = [
-  { id: "model-a", name: "Model A", reasoningLevels: ["low", "high"] },
-  { id: "model-b", name: "Model B", reasoningLevels: [] },
+  { id: "model-a", name: "Model A", reasoning_levels: ["low", "high"] },
+  { id: "model-b", name: "Model B", reasoning_levels: [] },
 ];
 
-const FACTS_A: SessionConfigFacts = { modelId: "model-a", thinkingLevel: null };
-const FACTS_B: SessionConfigFacts = { modelId: "model-b", thinkingLevel: null };
+const FACTS_A: SessionConfigFacts = { model_id: "model-a", reasoning_level: null };
+const FACTS_B: SessionConfigFacts = { model_id: "model-b", reasoning_level: null };
 
 function optionOf(options: readonly unknown[], configId: string): Record<string, unknown> {
   const found = options.find((one) => (one as Record<string, unknown>)["configId"] === configId) as
@@ -77,7 +77,7 @@ describe("configOptionsOf：两个下拉", () => {
   });
 
   it("思考档是行上点名的那一档：currentValue 是它", () => {
-    const options = configOptionsOf({ modelId: "model-a", thinkingLevel: "high" }, MODELS);
+    const options = configOptionsOf({ model_id: "model-a", reasoning_level: "high" }, MODELS);
 
     expect(optionOf(options, THINKING_CONFIG_ID)["currentValue"]).toBe("high");
   });
@@ -99,7 +99,7 @@ describe("configOptionsOf：两个下拉", () => {
   });
 
   it("模型那一格：行上那一台不在清单里时，它自己占一条候选（currentValue 才在候选里）", () => {
-    const options = configOptionsOf({ modelId: "gone-model", thinkingLevel: null }, MODELS);
+    const options = configOptionsOf({ model_id: "gone-model", reasoning_level: null }, MODELS);
 
     const model = optionOf(options, MODEL_CONFIG_ID);
     expect(valuesOf(model)).toEqual(["gone-model", "model-a", "model-b"]);
@@ -109,7 +109,7 @@ describe("configOptionsOf：两个下拉", () => {
   });
 
   it("思考那一格：行上那一档不在这台模型的候选里时，它自己占一条", () => {
-    const options = configOptionsOf({ modelId: "model-a", thinkingLevel: "max" }, MODELS);
+    const options = configOptionsOf({ model_id: "model-a", reasoning_level: "max" }, MODELS);
 
     const thinking = optionOf(options, THINKING_CONFIG_ID);
     expect(valuesOf(thinking)).toEqual([DEFAULT_THINKING_VALUE, "max", "low", "high"]);
@@ -118,7 +118,7 @@ describe("configOptionsOf：两个下拉", () => {
 
   it("配置里写着内核认不出的档位名：它不是候选（发不出去的档不摆出来）", () => {
     const options = configOptionsOf(FACTS_A, [
-      { id: "model-a", name: "Model A", reasoningLevels: ["turbo", "low"] },
+      { id: "model-a", name: "Model A", reasoning_levels: ["turbo", "low"] },
     ]);
 
     expect(valuesOf(optionOf(options, THINKING_CONFIG_ID))).toEqual([
@@ -128,7 +128,7 @@ describe("configOptionsOf：两个下拉", () => {
   });
 
   it("行上没有点名模型（null）：模型那一格整格不出现（说不出来是哪一台就不摆）", () => {
-    const options = configOptionsOf({ modelId: null, thinkingLevel: null }, MODELS);
+    const options = configOptionsOf({ model_id: null, reasoning_level: null }, MODELS);
 
     expect(options.map((one) => (one as { configId: string }).configId)).toEqual([
       THINKING_CONFIG_ID,
@@ -145,15 +145,15 @@ describe("configOptionsOf：两个下拉", () => {
 });
 
 describe("configChoiceOf：set_config_option 折成 session.setModel 的那一格", () => {
-  it("模型那一格：折成 modelId", () => {
+  it("模型那一格：折成 model_id", () => {
     expect(configChoiceOf({ configId: MODEL_CONFIG_ID, type: "id", value: "model-b" })).toEqual({
-      modelId: "model-b",
+      model_id: "model-b",
     });
   });
 
-  it("思考那一格：折成 thinkingLevel", () => {
+  it("思考那一格：折成 reasoning_level", () => {
     expect(configChoiceOf({ configId: THINKING_CONFIG_ID, type: "id", value: "low" })).toEqual({
-      thinkingLevel: "low",
+      reasoning_level: "low",
     });
   });
 
@@ -164,7 +164,7 @@ describe("configChoiceOf：set_config_option 折成 session.setModel 的那一�
         type: "id",
         value: DEFAULT_THINKING_VALUE,
       }),
-    ).toEqual({ thinkingLevel: null });
+    ).toEqual({ reasoning_level: null });
   });
 
   it("不认得的 configId：-32602", () => {
@@ -188,17 +188,17 @@ describe("configChoiceOf：set_config_option 折成 session.setModel 的那一�
 
 describe("configFactsOf 与 sessionConfigFactsOf：那两格从哪儿读", () => {
   it("一行上读那两格", () => {
-    expect(configFactsOf({ modelId: "model-a", thinkingLevel: "low" })).toEqual({
-      modelId: "model-a",
-      thinkingLevel: "low",
+    expect(configFactsOf({ model_id: "model-a", reasoning_level: "low" })).toEqual({
+      model_id: "model-a",
+      reasoning_level: "low",
     });
   });
 
   it("一格都不在（或者读不出来）就是 null", () => {
-    expect(configFactsOf({})).toEqual({ modelId: null, thinkingLevel: null });
-    expect(configFactsOf({ modelId: null, thinkingLevel: null })).toEqual({
-      modelId: null,
-      thinkingLevel: null,
+    expect(configFactsOf({})).toEqual({ model_id: null, reasoning_level: null });
+    expect(configFactsOf({ model_id: null, reasoning_level: null })).toEqual({
+      model_id: null,
+      reasoning_level: null,
     });
   });
 
@@ -206,9 +206,9 @@ describe("configFactsOf 与 sessionConfigFactsOf：那两格从哪儿读", () =>
     expect(
       sessionConfigFactsOf({
         sessionUpdate: "_session",
-        session: { modelId: "model-a", thinkingLevel: "high" },
+        session: { model_id: "model-a", reasoning_level: "high" },
       }),
-    ).toEqual({ modelId: "model-a", thinkingLevel: "high" });
+    ).toEqual({ model_id: "model-a", reasoning_level: "high" });
   });
 
   it("别的片、行已经没了（null）：都不是那张表的来源", () => {
@@ -244,7 +244,7 @@ describe("ConfigOptionStates：一张表只在真的变了时发", () => {
     states.advance("s1", FACTS_A, TABLE_A);
 
     expect(states.unchanged("s1", FACTS_A)).toBe(true);
-    expect(states.unchanged("s1", { modelId: "model-a", thinkingLevel: "low" })).toBe(false);
+    expect(states.unchanged("s1", { model_id: "model-a", reasoning_level: "low" })).toBe(false);
 
     expect(states.unchanged("s9", FACTS_A)).toBe(false);
   });

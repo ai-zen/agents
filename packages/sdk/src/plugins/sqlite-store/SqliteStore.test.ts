@@ -11,21 +11,21 @@ const WORKSPACE = {
   id: "ws-one",
   cwd: "/tmp/store-archive-project",
   name: "这一段会话的项目",
-  createdAt: 1_700_000_000_000,
+  created_at: 1_700_000_000_000,
 };
 
 const SESSION = {
   id: "s-one",
-  workspaceId: WORKSPACE.id,
+  workspace_id: WORKSPACE.id,
   name: "那一段会话",
-  nameSource: "user" as const,
+  name_source: "user" as const,
   pinned: false,
-  agentId: "default",
-  modelId: null,
-  thinkingLevel: null,
+  agent_id: "default",
+  model_id: null,
+  reasoning_level: null,
   lineage: null,
-  createdAt: 1_700_000_000_100,
-  updatedAt: 1_700_000_000_900,
+  created_at: 1_700_000_000_100,
+  updated_at: 1_700_000_000_900,
   ext: {},
 };
 
@@ -186,7 +186,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const same = new SqliteStore(file);
     same.close();
     let text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=7（当前要求的版本为 7）");
+    expect(text).toContain("schema_version=9（当前要求的版本为 9）");
     expect(text).toContain("版本一致，直接使用");
 
     setSchemaVersion(file, 999);
@@ -194,7 +194,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const kept = archived.archivedDatabase?.archived as string;
     archived.close();
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=999（当前要求的版本为 7）");
+    expect(text).toContain("schema_version=999（当前要求的版本为 9）");
     expect(text).toContain(`归档为 ${kept}`);
 
     const db = new DatabaseSync(file);
@@ -251,139 +251,562 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
   });
 });
 
-function makeOldCatalogTables(
-  file: string,
-  rows: { endpoints?: Record<string, unknown>[]; models?: Record<string, unknown>[]; imageModels?: Record<string, unknown>[] },
-): void {
+const LEGACY_SCHEMA_7 = `
+  CREATE TABLE workspaces (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    cwd       TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.cwd')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE UNIQUE INDEX workspaces_cwd ON workspaces (cwd);
+
+  CREATE TABLE sessions (
+    id          TEXT    PRIMARY KEY,
+    payload     TEXT    NOT NULL,
+    workspaceId TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.workspaceId')) STORED REFERENCES workspaces (id) ON DELETE CASCADE,
+    pinned      INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.pinned')) STORED,
+    updatedAt   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.updatedAt')) STORED,
+    createdAt   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+
+  CREATE TABLE session_tools (
+    sessionId TEXT PRIMARY KEY,
+    payload   TEXT NOT NULL
+  );
+
+  CREATE TABLE session_messages (
+    id         TEXT    PRIMARY KEY,
+    sessionId  TEXT    NOT NULL,
+    seq        INTEGER NOT NULL,
+    payload    TEXT    NOT NULL,
+    searchText TEXT    NOT NULL DEFAULT '',
+    hidden     INTEGER GENERATED ALWAYS AS (COALESCE(json_extract(payload, '$.hidden'), 0)) STORED,
+    createdAt  INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+
+  CREATE VIRTUAL TABLE session_messages_fts USING fts5 (
+    searchText,
+    content='session_messages',
+    content_rowid='rowid',
+    tokenize='trigram'
+  );
+  CREATE TRIGGER session_messages_fts_after_insert AFTER INSERT ON session_messages BEGIN
+    INSERT INTO session_messages_fts (rowid, searchText) VALUES (new.rowid, new.searchText);
+  END;
+  CREATE TRIGGER session_messages_fts_after_delete AFTER DELETE ON session_messages BEGIN
+    INSERT INTO session_messages_fts (session_messages_fts, rowid, searchText)
+      VALUES ('delete', old.rowid, old.searchText);
+  END;
+  CREATE TRIGGER session_messages_fts_after_update AFTER UPDATE OF searchText ON session_messages BEGIN
+    INSERT INTO session_messages_fts (session_messages_fts, rowid, searchText)
+      VALUES ('delete', old.rowid, old.searchText);
+    INSERT INTO session_messages_fts (rowid, searchText) VALUES (new.rowid, new.searchText);
+  END;
+
+  CREATE TABLE session_inbox (
+    id        TEXT    PRIMARY KEY,
+    sessionId TEXT    NOT NULL,
+    seq       INTEGER NOT NULL,
+    payload   TEXT    NOT NULL,
+    priority  TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.priority')) STORED
+  );
+
+  CREATE TABLE assets (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    sha256    TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.sha256')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE UNIQUE INDEX assets_sha256 ON assets (sha256);
+
+  CREATE TABLE asset_files (
+    assetId    TEXT NOT NULL,
+    endpointId TEXT NOT NULL,
+    fileId     TEXT NOT NULL,
+    PRIMARY KEY (assetId, endpointId)
+  );
+
+  CREATE TABLE notices (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    sessionId TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.sessionId')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE INDEX notices_order ON notices (createdAt DESC, id);
+  CREATE INDEX notices_session ON notices (sessionId, createdAt DESC, id);
+
+  CREATE TABLE credentials (
+    id        TEXT PRIMARY KEY,
+    payload   TEXT    NOT NULL,
+    digest    TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.digest')) STORED,
+    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+  );
+  CREATE INDEX credentials_digest ON credentials (digest);
+
+  CREATE TABLE meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`;
+
+function writeSchema7Store(dir: string): string {
+  const file = join(dir, "ai-zen.db");
   const db = new DatabaseSync(file);
   try {
-    db.exec(`
-      CREATE TABLE endpoints (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-      CREATE TABLE models (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-      CREATE TABLE image_models (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
-    `);
-    for (const row of rows.endpoints ?? []) {
-      db.prepare("INSERT INTO endpoints (id, payload) VALUES (?, ?)").run(
-        String(row.id),
-        JSON.stringify(row),
-      );
-    }
-    for (const row of rows.models ?? []) {
-      db.prepare("INSERT INTO models (id, payload) VALUES (?, ?)").run(
-        String(row.id),
-        JSON.stringify(row),
-      );
-    }
-    for (const row of rows.imageModels ?? []) {
-      db.prepare("INSERT INTO image_models (id, payload) VALUES (?, ?)").run(
-        String(row.id),
-        JSON.stringify(row),
-      );
-    }
-    db.prepare("UPDATE meta SET value = '6' WHERE key = 'schema_version'").run();
+    db.exec(LEGACY_SCHEMA_7);
+    db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run("schema_version", "7");
+
+    db.prepare("INSERT INTO workspaces (id, payload) VALUES (?, ?)").run(
+      "ws-legacy",
+      JSON.stringify({
+        id: "ws-legacy",
+        cwd: "/tmp/legacy-project",
+        name: "旧项目",
+        createdAt: 1_700_000_000_000,
+      }),
+    );
+
+    db.prepare("INSERT INTO sessions (id, payload) VALUES (?, ?)").run(
+      "s-legacy",
+      JSON.stringify({
+        id: "s-legacy",
+        workspaceId: "ws-legacy",
+        name: "旧会话",
+        nameSource: "user",
+        pinned: true,
+        agentId: "default",
+        modelId: "model-legacy",
+        thinkingLevel: "high",
+        lineage: null,
+        handoffFrom: null,
+        archivedAt: null,
+        createdAt: 1_700_000_000_100,
+        updatedAt: 1_700_000_000_900,
+        ext: { handoff: { autoHandoff: true, handoffThreshold: 1000, guardThreshold: 2000 } },
+      }),
+    );
+
+    db.prepare("INSERT INTO session_tools (sessionId, payload) VALUES (?, ?)").run(
+      "s-legacy",
+      JSON.stringify({
+        sent: [{ name: "exec", description: "run", parameters: { type: "object" } }],
+        told: [],
+      }),
+    );
+
+    const insertMessage = db.prepare(
+      "INSERT INTO session_messages (id, sessionId, seq, payload, searchText) VALUES (?, ?, ?, ?, ?)",
+    );
+    insertMessage.run(
+      "m-legacy-1",
+      "s-legacy",
+      1,
+      JSON.stringify({
+        id: "m-legacy-1",
+        createdAt: 1_700_000_000_200,
+        role: "user",
+        status: "completed",
+        content: [
+          { type: "text", text: "旧消息 hello" },
+          {
+            type: "image",
+            assetId: "asset-legacy",
+            mimeType: "image/png",
+            width: 8,
+            height: 6,
+          },
+        ],
+      }),
+      "旧消息 hello",
+    );
+    insertMessage.run(
+      "m-legacy-2",
+      "s-legacy",
+      2,
+      JSON.stringify({
+        id: "m-legacy-2",
+        createdAt: 1_700_000_000_300,
+        role: "assistant",
+        status: "completed",
+        modelId: "model-legacy",
+        content: "reply",
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      }),
+      "reply",
+    );
+
+    db.prepare("INSERT INTO session_inbox (id, sessionId, seq, payload) VALUES (?, ?, ?, ?)").run(
+      "inbox-legacy",
+      "s-legacy",
+      1,
+      JSON.stringify({
+        id: "inbox-legacy",
+        content: "排队的话",
+        createdAt: 1_700_000_000_400,
+        priority: "high",
+        source: { kind: "user" },
+        key: "idem-1",
+      }),
+    );
+
+    db.prepare("INSERT INTO notices (id, payload) VALUES (?, ?)").run(
+      "notice-legacy",
+      JSON.stringify({
+        id: "notice-legacy",
+        level: "info",
+        code: "legacy",
+        sessionId: "s-legacy",
+        message: "通知",
+        durationMs: 12,
+        createdAt: 1_700_000_000_500,
+      }),
+    );
+
+    db.prepare("INSERT INTO assets (id, payload) VALUES (?, ?)").run(
+      "asset-legacy",
+      JSON.stringify({
+        id: "asset-legacy",
+        sha256: "a".repeat(64),
+        mime: "image/png",
+        name: "a.png",
+        size: 123,
+        createdAt: 1_700_000_000_600,
+        width: 8,
+        height: 6,
+      }),
+    );
+
+    db.prepare("INSERT INTO asset_files (assetId, endpointId, fileId) VALUES (?, ?, ?)").run(
+      "asset-legacy",
+      "ep-legacy",
+      "file-legacy",
+    );
+
+    db.prepare("INSERT INTO credentials (id, payload) VALUES (?, ?)").run(
+      "cred-legacy",
+      JSON.stringify({
+        id: "cred-legacy",
+        digest: "b".repeat(16),
+        note: "note",
+        createdAt: 1_700_000_000_700,
+        revokedAt: null,
+      }),
+    );
+
+    db.exec("PRAGMA user_version = 2");
   } finally {
     db.close();
   }
+  return file;
 }
 
-function catalogTablesIn(file: string): string[] {
-  const db = new DatabaseSync(file);
-  try {
-    return db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('endpoints', 'models', 'image_models') ORDER BY name",
-      )
-      .all()
-      .map((row) => String(row.name));
-  } finally {
-    db.close();
-  }
-}
-
-function schemaVersionIn(file: string): string | undefined {
-  const db = new DatabaseSync(file);
-  try {
-    const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
-      { value?: unknown } | undefined;
-    return typeof row?.value === "string" ? row.value : undefined;
-  } finally {
-    db.close();
-  }
-}
-
-describe("旧库的模型目录表：导出到 models.json 再删表", () => {
-  it("三张表有行且 models.json 不存在：导出（0600）、删表、schema_version 升到 7，业务数据保留", () => {
+describe("sqlite 7 → 9 字段迁移", () => {
+  it("过旧版本（schema_version=6）：不做迁移，仍归档旧库并新建空库", () => {
     const dir = tempDir();
     const file = writeStore(dir);
-    makeOldCatalogTables(file, {
-      endpoints: [
-        { id: "ep", name: "EP", apiKey: "sk-real", baseUrl: "http://127.0.0.1:1/v1", description: "" },
-      ],
-      models: [{ id: "m", endpointId: "ep", modelName: "m", family: "chat-completions" }],
-      imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
-    });
-    const modelsPath = join(dir, "models.json");
+    setSchemaVersion(file, 6);
 
     const store = new SqliteStore(file);
     try {
-      expect(store.archivedDatabase).toBeUndefined();
-      expect(store.sessions.list().map((row) => row.id)).toEqual([SESSION.id]);
+      expect(store.archivedDatabase?.archived).toContain(".bak-");
+      expect(store.sessions.list()).toEqual([]);
+      expect(store.workspaces.list()).toEqual([]);
     } finally {
       store.close();
     }
 
-    expect(catalogTablesIn(file)).toEqual([]);
-    expect(schemaVersionIn(file)).toBe("7");
+    expect(archivesIn(dir)).toHaveLength(1);
+    const kept = store.archivedDatabase?.archived as string;
+    const db = new DatabaseSync(kept);
+    try {
+      expect(
+        Number(
+          (
+            db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+              { value?: unknown } | undefined
+          )?.value,
+        ),
+      ).toBe(6);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("旧列名与 payload 键搬到新结构：不归档、行数不变、关键字段读得出来", () => {
+    const dir = tempDir();
+    const file = writeSchema7Store(dir);
+
+    const store = new SqliteStore(file);
+    try {
+      expect(store.archivedDatabase).toBeUndefined();
+      expect(archivesIn(dir)).toEqual([]);
+
+      expect(store.workspaces.list()).toEqual([
+        {
+          id: "ws-legacy",
+          cwd: "/tmp/legacy-project",
+          name: "旧项目",
+          created_at: 1_700_000_000_000,
+        },
+      ]);
+
+      expect(store.workspaces.byCwd("/tmp/legacy-project")?.id).toBe("ws-legacy");
+      expect(store.sessions.listByWorkspace("ws-legacy").map((row) => row.id)).toEqual([
+        "s-legacy",
+      ]);
+
+      const session = store.sessions.get("s-legacy");
+      expect(session).toMatchObject({
+        id: "s-legacy",
+        workspace_id: "ws-legacy",
+        name_source: "user",
+        pinned: true,
+        agent_id: "default",
+        model_id: "model-legacy",
+        reasoning_level: "high",
+        handoff_from: null,
+        archived_at: null,
+        created_at: 1_700_000_000_100,
+        updated_at: 1_700_000_000_900,
+      });
+      expect(session?.ext).toEqual({
+        handoff: { auto_handoff: "on", handoff_threshold: 1000, guard_threshold: 2000 },
+      });
+
+      expect(store.sessionTools.get("s-legacy")?.sent[0]?.name).toBe("exec");
+
+      const messages = store.sessionMessages.listBySession("s-legacy");
+      expect(messages.map((row) => row.id)).toEqual(["m-legacy-1", "m-legacy-2"]);
+      expect(messages[0]).toMatchObject({
+        created_at: 1_700_000_000_200,
+        content: [
+          { type: "text", text: "旧消息 hello" },
+          { type: "image", asset_id: "asset-legacy", mime_type: "image/png", width: 8, height: 6 },
+        ],
+      });
+      expect(messages[1]).toMatchObject({
+        created_at: 1_700_000_000_300,
+        model_id: "model-legacy",
+        content: "reply",
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      });
+
+      const hits = store.search.messages("hello", { session_id: "s-legacy" }, 10);
+      expect(hits.map((hit) => hit.message_id)).toEqual(["m-legacy-1"]);
+      expect(hits[0]?.message.created_at).toBe(1_700_000_000_200);
+
+      expect(store.sessionInbox.listBySession("s-legacy")).toEqual([
+        {
+          id: "inbox-legacy",
+          content: "排队的话",
+          created_at: 1_700_000_000_400,
+          priority: "high",
+          source: { kind: "user" },
+          key: "idem-1",
+        },
+      ]);
+
+      expect(store.notices.listBySession("s-legacy").map((row) => row.id)).toEqual([
+        "notice-legacy",
+      ]);
+      expect(store.notices.get("notice-legacy")).toEqual({
+        id: "notice-legacy",
+        level: "info",
+        code: "legacy",
+        session_id: "s-legacy",
+        message: "通知",
+        duration_ms: 12,
+        created_at: 1_700_000_000_500,
+      });
+
+      expect(store.assets.get("asset-legacy")).toEqual({
+        id: "asset-legacy",
+        sha256: "a".repeat(64),
+        mime: "image/png",
+        name: "a.png",
+        size: 123,
+        created_at: 1_700_000_000_600,
+        width: 8,
+        height: 6,
+      });
+      expect(store.assets.fileIdOf("asset-legacy", "ep-legacy")).toBe("file-legacy");
+
+      expect(store.credentials.get("cred-legacy")).toEqual({
+        id: "cred-legacy",
+        digest: "b".repeat(16),
+        note: "note",
+        created_at: 1_700_000_000_700,
+        revoked_at: null,
+      });
+    } finally {
+      store.close();
+    }
+
+    const db = new DatabaseSync(file);
+    try {
+      const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+        { value?: unknown } | undefined;
+      expect(Number(version?.value)).toBe(9);
+      expect(Number(db.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM workspaces").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM sessions").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM session_tools").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM session_messages").get()?.n).toBe(2);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM session_inbox").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM notices").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM assets").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM asset_files").get()?.n).toBe(1);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM credentials").get()?.n).toBe(1);
+      const columns = (
+        db.prepare("PRAGMA table_xinfo(sessions)").all() as { name?: unknown }[]
+      ).map((row) => String(row.name));
+      expect(columns).toContain("workspace_id");
+      expect(columns).not.toContain("workspaceId");
+      expect(
+        db.prepare("SELECT session_id FROM session_messages WHERE id = ?").get("m-legacy-2")
+          ?.session_id,
+      ).toBe("s-legacy");
+      expect(
+        db.prepare("SELECT asset_id, endpoint_id, fileId FROM asset_files").get(),
+      ).toMatchObject({
+        asset_id: "asset-legacy",
+        endpoint_id: "ep-legacy",
+        fileId: "file-legacy",
+      });
+      expect(
+        db.prepare("SELECT searchText FROM session_messages WHERE id = ?").get("m-legacy-1")
+          ?.searchText,
+      ).toBe("旧消息 hello");
+    } finally {
+      db.close();
+    }
     expect(archivesIn(dir)).toEqual([]);
-
-    const doc = JSON.parse(readFileSync(modelsPath, "utf-8")) as {
-      endpoints: { id: string; apiKey: string }[];
-      textModels: { id: string }[];
-      imageModels: { id: string }[];
-    };
-    expect(doc).toEqual({
-      endpoints: [
-        { id: "ep", name: "EP", apiKey: "sk-real", baseUrl: "http://127.0.0.1:1/v1", description: "" },
-      ],
-      textModels: [{ id: "m", endpointId: "ep", modelName: "m", family: "chat-completions" }],
-      imageModels: [{ id: "img", endpointId: "ep", modelName: "img" }],
-    });
-    expect(statSync(modelsPath).mode & 0o777).toBe(0o600);
   });
 
-  it("models.json 已存在：不覆盖文件，直接删表并升版本", () => {
+  it("迁移后再次打开：不再迁移，行数与字段照旧，也不留档", () => {
     const dir = tempDir();
-    const file = writeStore(dir);
-    makeOldCatalogTables(file, {
-      endpoints: [{ id: "old", name: "OLD", apiKey: "old-key", baseUrl: "http://x/v1", description: "" }],
-    });
-    const modelsPath = join(dir, "models.json");
-    const existing = '{\n  "endpoints": [],\n  "textModels": [],\n  "imageModels": []\n}\n';
-    writeFileSync(modelsPath, existing, "utf8");
+    const file = writeSchema7Store(dir);
+    const first = new SqliteStore(file);
+    first.close();
+    const logFile = join(dir, "logs", "store.log");
+    const before = readFileSync(logFile, "utf8");
+    expect(before).toContain("从 schema_version=7 迁移到 9 完成");
 
-    const store = new SqliteStore(file);
+    const second = new SqliteStore(file);
     try {
-      expect(store.archivedDatabase).toBeUndefined();
+      expect(second.archivedDatabase).toBeUndefined();
+      expect(second.sessions.list().map((row) => row.id)).toEqual(["s-legacy"]);
+      expect(second.sessions.get("s-legacy")?.model_id).toBe("model-legacy");
+      expect(second.sessionMessages.listBySession("s-legacy")).toHaveLength(2);
     } finally {
-      store.close();
+      second.close();
     }
 
-    expect(catalogTablesIn(file)).toEqual([]);
-    expect(schemaVersionIn(file)).toBe("7");
-    expect(readFileSync(modelsPath, "utf8")).toBe(existing);
+    const after = readFileSync(logFile, "utf8").slice(before.length);
+    expect(after).toContain("版本一致，直接使用");
+    expect(after).not.toContain("迁移到 9 完成");
+    expect(archivesIn(dir)).toEqual([]);
   });
 
-  it("表在但没有行且没有 models.json：删表但不建文件", () => {
+  it("schema 8 的布尔开关并进三态：停在旧缺省的主会话取关闭、子会话取智能，改过的照旧，存档的是关闭", () => {
     const dir = tempDir();
-    const file = writeStore(dir);
-    makeOldCatalogTables(file, {});
-
+    const file = join(dir, "ai-zen.db");
     const store = new SqliteStore(file);
+    store.workspaces.put(WORKSPACE);
+    const withSwitch = (id: string, switchValue: boolean, rest: Record<string, unknown>) => ({
+      ...SESSION,
+      id,
+      ext: { handoff: { auto_handoff: switchValue, handoff_threshold: 1000, guard_threshold: 2000 } },
+      ...rest,
+    });
+    store.sessions.put(withSwitch("s-root-default", false, {}));
+    store.sessions.put(withSwitch("s-root-switched-on", true, {}));
+    store.sessions.put(withSwitch("s-child-default", true, { lineage: "s-root-default" }));
+    store.sessions.put(withSwitch("s-child-switched-off", false, { lineage: "s-root-default" }));
+    store.sessions.put(withSwitch("s-archived", false, { archived_at: 1_700_000_001_000 }));
     store.close();
+    setSchemaVersion(file, 8);
 
-    expect(catalogTablesIn(file)).toEqual([]);
-    expect(schemaVersionIn(file)).toBe("7");
-    expect(archivesIn(dir)).toEqual([]);
-    expect(readdirSync(dir).includes("models.json")).toBe(false);
+    const migrated = new SqliteStore(file);
+    try {
+      expect(migrated.archivedDatabase).toBeUndefined();
+      const modeOf = (id: string) =>
+        (migrated.sessions.get(id)?.ext.handoff as { auto_handoff?: unknown } | undefined)
+          ?.auto_handoff;
+      expect(modeOf("s-root-default")).toBe("off");
+      expect(modeOf("s-root-switched-on")).toBe("on");
+      expect(modeOf("s-child-default")).toBe("smart");
+      expect(modeOf("s-child-switched-off")).toBe("off");
+      expect(modeOf("s-archived")).toBe("off");
+    } finally {
+      migrated.close();
+    }
+  });
+
+  it("迁移中途失败：回滚后归档旧库并新建空库，日志写清原因，旧行留在归档里", () => {
+    const dir = tempDir();
+    const file = writeSchema7Store(dir);
+    const raw = new DatabaseSync(file);
+    try {
+      raw.exec("ALTER TABLE session_tools RENAME COLUMN sessionId TO legacySessionId");
+    } finally {
+      raw.close();
+    }
+
+    const warnings: string[] = [];
+    const store = new SqliteStore(file, {
+      info: () => undefined,
+      warn: (line) => warnings.push(line),
+      error: () => undefined,
+    });
+    try {
+      expect(store.archivedDatabase).toBeDefined();
+      expect(store.archivedDatabase?.archived).toContain(".bak-");
+      expect(store.sessions.list()).toEqual([]);
+      expect(store.workspaces.list()).toEqual([]);
+      expect(warnings.some((line) => line.includes("无法迁移"))).toBe(true);
+      expect(warnings.some((line) => line.includes("sessionId"))).toBe(true);
+    } finally {
+      store.close();
+    }
+
+    const log = readFileSync(join(dir, "logs", "store.log"), "utf8");
+    expect(log).toContain("迁移到 9 失败");
+    expect(log).toContain("归档旧库并创建空库");
+
+    const kept = store.archivedDatabase?.archived as string;
+    expect(archivesIn(dir)).toHaveLength(1);
+    const archived = new DatabaseSync(kept);
+    try {
+      expect(
+        Number(
+          (
+            archived.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+              { value?: unknown } | undefined
+          )?.value,
+        ),
+      ).toBe(7);
+      expect(Number(archived.prepare("SELECT COUNT(*) AS n FROM sessions").get()?.n)).toBe(1);
+      expect(Number(archived.prepare("SELECT COUNT(*) AS n FROM session_messages").get()?.n)).toBe(
+        2,
+      );
+    } finally {
+      archived.close();
+    }
+
+    const fresh = new DatabaseSync(file);
+    try {
+      expect(
+        Number(
+          (
+            fresh.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+              { value?: unknown } | undefined
+          )?.value,
+        ),
+      ).toBe(9);
+      expect(Number(fresh.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
+    } finally {
+      fresh.close();
+    }
   });
 });

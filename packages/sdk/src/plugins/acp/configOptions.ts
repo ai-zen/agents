@@ -11,26 +11,26 @@ export const THINKING_CONFIG_ID = "thinking";
 export const DEFAULT_THINKING_VALUE = "default";
 
 export interface SessionConfigFacts {
-  readonly modelId: string | null;
+  readonly model_id: string | null;
 
-  readonly thinkingLevel: string | null;
+  readonly reasoning_level: string | null;
 }
 
 export interface ConfigModelRow {
   readonly id?: unknown;
   readonly name?: unknown;
-  readonly reasoningLevels?: unknown;
+  readonly reasoning_levels?: unknown;
 
-  readonly contextWindow?: unknown;
+  readonly context_window?: unknown;
 }
 
 export function configFactsOf(row: unknown): SessionConfigFacts {
   const record = typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {};
-  const modelId = record["modelId"];
-  const thinkingLevel = record["thinkingLevel"];
+  const model_id = record["model_id"];
+  const reasoning_level = record["reasoning_level"];
   return {
-    modelId: typeof modelId === "string" && modelId !== "" ? modelId : null,
-    thinkingLevel: typeof thinkingLevel === "string" && thinkingLevel !== "" ? thinkingLevel : null,
+    model_id: typeof model_id === "string" && model_id !== "" ? model_id : null,
+    reasoning_level: typeof reasoning_level === "string" && reasoning_level !== "" ? reasoning_level : null,
   };
 }
 
@@ -60,7 +60,7 @@ function modelOptionOf(
   models: readonly ConfigModelRow[],
   t: Translator,
 ): SessionConfigOption | undefined {
-  const current = facts.modelId;
+  const current = facts.model_id;
   if (current === null) return undefined;
   const listed: { value: string; name: string }[] = [];
   for (const row of models) {
@@ -89,7 +89,7 @@ function thinkingOptionOf(
   models: readonly ConfigModelRow[],
   t: Translator,
 ): SessionConfigOption {
-  const levels = levelsOf(facts.modelId, models);
+  const levels = levelsOf(facts.model_id, models);
   const options: { value: string; name: string; description?: string }[] = [
     {
       value: DEFAULT_THINKING_VALUE,
@@ -97,7 +97,7 @@ function thinkingOptionOf(
       description: t("采用模型自带默认值设定的思考强度"),
     },
   ];
-  const current = facts.thinkingLevel ?? DEFAULT_THINKING_VALUE;
+  const current = facts.reasoning_level ?? DEFAULT_THINKING_VALUE;
 
   if (current !== DEFAULT_THINKING_VALUE && !levels.includes(current)) {
     options.push({ value: current, name: current });
@@ -113,14 +113,14 @@ function thinkingOptionOf(
   };
 }
 
-function levelsOf(modelId: string | null, models: readonly ConfigModelRow[]): readonly string[] {
-  if (modelId === null) return [];
-  const row = models.find((one) => one.id === modelId);
-  const declared = Array.isArray(row?.reasoningLevels) ? row.reasoningLevels : [];
+function levelsOf(model_id: string | null, models: readonly ConfigModelRow[]): readonly string[] {
+  if (model_id === null) return [];
+  const row = models.find((one) => one.id === model_id);
+  const declared = Array.isArray(row?.reasoning_levels) ? row.reasoning_levels : [];
   return REASONING_LEVELS.filter((known) => declared.includes(known));
 }
 
-export type ConfigChoice = { readonly modelId: string } | { readonly thinkingLevel: string | null };
+export type ConfigChoice = { readonly model_id: string } | { readonly reasoning_level: string | null };
 
 export function configChoiceOf(
   request: {
@@ -152,8 +152,8 @@ export function configChoiceOf(
   if (typeof id !== "string" || id === "") {
     throw invalidParams(t("无法设置配置项「{configId}」：值必须是一个非空的取值 id", { configId }));
   }
-  if (configId === MODEL_CONFIG_ID) return { modelId: id };
-  return { thinkingLevel: id === DEFAULT_THINKING_VALUE ? null : id };
+  if (configId === MODEL_CONFIG_ID) return { model_id: id };
+  return { reasoning_level: id === DEFAULT_THINKING_VALUE ? null : id };
 }
 
 export class ConfigOptionStates {
@@ -162,28 +162,28 @@ export class ConfigOptionStates {
     { readonly facts: SessionConfigFacts; readonly table: string }
   >();
 
-  unchanged(sessionId: string, facts: SessionConfigFacts): boolean {
-    const last = this.sent.get(sessionId);
+  unchanged(session_id: string, facts: SessionConfigFacts): boolean {
+    const last = this.sent.get(session_id);
     return last !== undefined && factsKeyOf(last.facts) === factsKeyOf(facts);
   }
 
   advance(
-    sessionId: string,
+    session_id: string,
     facts: SessionConfigFacts,
     options: readonly SessionConfigOption[],
   ): boolean {
     const table = JSON.stringify(options);
-    const last = this.sent.get(sessionId);
-    this.sent.set(sessionId, { facts, table });
+    const last = this.sent.get(session_id);
+    this.sent.set(session_id, { facts, table });
     return last === undefined || last.table !== table;
   }
 
-  factsOf(sessionId: string): SessionConfigFacts | undefined {
-    return this.sent.get(sessionId)?.facts;
+  factsOf(session_id: string): SessionConfigFacts | undefined {
+    return this.sent.get(session_id)?.facts;
   }
 
-  forget(sessionId: string): void {
-    this.sent.delete(sessionId);
+  forget(session_id: string): void {
+    this.sent.delete(session_id);
   }
 
   clear(): void {
@@ -192,5 +192,5 @@ export class ConfigOptionStates {
 }
 
 function factsKeyOf(facts: SessionConfigFacts): string {
-  return `${facts.modelId ?? ""}\u0000${facts.thinkingLevel ?? ""}`;
+  return `${facts.model_id ?? ""}\u0000${facts.reasoning_level ?? ""}`;
 }

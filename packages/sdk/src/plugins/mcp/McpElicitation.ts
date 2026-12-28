@@ -10,7 +10,7 @@ export type ElicitAnswer =
 export type ElicitContentValue = string | number | boolean | string[];
 
 export type McpElicitationPort = (
-  sessionId: string | undefined,
+  session_id: string | undefined,
   params: unknown,
 ) => Promise<ElicitAnswer>;
 
@@ -18,14 +18,14 @@ const inFlight = new WeakMap<object, (string | undefined)[]>();
 
 export async function withElicitationSession<T>(
   client: object | undefined,
-  sessionId: string | undefined,
+  session_id: string | undefined,
   run: () => Promise<T>,
 ): Promise<T> {
   if (client === undefined) return await run();
 
   const stack = inFlight.get(client) ?? [];
   inFlight.set(client, stack);
-  stack.push(sessionId);
+  stack.push(session_id);
   try {
     return await run();
   } finally {
@@ -43,14 +43,14 @@ export class McpElicitation {
   constructor(private readonly app: McpElicitationDeps) {}
 
   async answer(
-    sessionId: string | undefined,
+    session_id: string | undefined,
     params: unknown,
     server: string,
   ): Promise<ElicitAnswer> {
-    if (sessionId === undefined) {
+    if (session_id === undefined) {
       return this.cancel(this.t("「{server}」在一个没有会话的调用上索要表单", { server }));
     }
-    if (this.app.sessions.get(sessionId) === undefined) {
+    if (this.app.sessions.get(session_id) === undefined) {
       return this.cancel(this.t("「{server}」在一个已不在运行的会话上索要表单", { server }));
     }
     if (!isRecord(params)) {
@@ -70,7 +70,7 @@ export class McpElicitation {
     }
 
     const asked = this.app.forms.askAwaitable({
-      sessionId,
+      session_id,
       message,
       requestedSchema,
 

@@ -26,7 +26,7 @@ export interface SessionsStore {
 
   list(): SessionRow[];
 
-  listByWorkspace(workspaceId: string): SessionRow[];
+  listByWorkspace(workspace_id: string): SessionRow[];
   delete(id: string): void;
 }
 
@@ -41,7 +41,7 @@ export interface InboxEntry {
   readonly id: string;
 
   readonly content: AgentNS.MessageContent;
-  readonly createdAt: number;
+  readonly created_at: number;
 
   readonly priority: InboxPriority;
   readonly source?: InboxSource;
@@ -50,44 +50,44 @@ export interface InboxEntry {
 }
 
 export interface SessionToolsStore {
-  get(sessionId: string): SessionTools | undefined;
+  get(session_id: string): SessionTools | undefined;
 
-  put(sessionId: string, tools: SessionTools): void;
-  delete(sessionId: string): void;
+  put(session_id: string, tools: SessionTools): void;
+  delete(session_id: string): void;
 }
 
 export interface SessionMessagesStore {
-  upsert(sessionId: string, message: MessageRow): void;
+  upsert(session_id: string, message: MessageRow): void;
   get(id: string): MessageRow | undefined;
 
-  listBySession(sessionId: string, options?: { after?: string }): MessageRow[];
+  listBySession(session_id: string, options?: { after?: string }): MessageRow[];
 
   window(
-    sessionId: string,
-    messageId: string,
+    session_id: string,
+    message_id: string,
     options?: { before?: number; after?: number },
   ): MessageRow[] | undefined;
 
-  insertAfter(sessionId: string, afterId: string, messages: readonly MessageRow[]): void;
+  insertAfter(session_id: string, afterId: string, messages: readonly MessageRow[]): void;
 
   reassign(
-    fromSessionId: string,
-    toSessionId: string,
+    from_session_id: string,
+    to_session_id: string,
     options?: { readonly keep?: readonly string[] },
   ): number;
 
-  byKey(sessionId: string, key: string): MessageRow | undefined;
+  byKey(session_id: string, key: string): MessageRow | undefined;
 
   delete(id: string): boolean;
-  deleteBySession(sessionId: string): void;
+  deleteBySession(session_id: string): void;
 }
 
 export interface SessionInboxStore {
-  insert(sessionId: string, entry: InboxEntry): void;
-  listBySession(sessionId: string): InboxEntry[];
+  insert(session_id: string, entry: InboxEntry): void;
+  listBySession(session_id: string): InboxEntry[];
   delete(id: string): void;
 
-  clear(sessionId: string): number;
+  clear(session_id: string): number;
 }
 
 export interface NoticesStore {
@@ -97,11 +97,11 @@ export interface NoticesStore {
 
   list(): NoticeRow[];
 
-  listBySession(sessionId: string): NoticeRow[];
+  listBySession(session_id: string): NoticeRow[];
 
   delete(id: string): void;
   clear(): number;
-  clearBySession(sessionId: string): number;
+  clearBySession(session_id: string): number;
 }
 
 export interface AssetsStore {
@@ -110,8 +110,8 @@ export interface AssetsStore {
   delete(id: string): void;
   list(): AssetRow[];
 
-  putFile(assetId: string, endpointId: string, fileId: string): void;
-  fileIdOf(assetId: string, endpointId: string): string | undefined;
+  putFile(asset_id: string, endpoint_id: string, fileId: string): void;
+  fileIdOf(asset_id: string, endpoint_id: string): string | undefined;
 }
 
 export interface CredentialsStore {
@@ -127,7 +127,7 @@ export interface CredentialsStore {
 export interface SearchStore {
   messages(keyword: string, within: MessageSearchScope, limit: number): SearchHit[];
 
-  sessions(keyword: string, workspaceId: string | undefined, limit: number): SessionRow[];
+  sessions(keyword: string, workspace_id: string | undefined, limit: number): SessionRow[];
 }
 
 export interface Store {

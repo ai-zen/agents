@@ -20,7 +20,7 @@ export type AskDeps = Pick<
 >;
 
 export interface AskTarget {
-  readonly sessionId: string;
+  readonly session_id: string;
 }
 
 interface AskBook {
@@ -38,57 +38,57 @@ function bookOf(app: object): AskBook {
   return book;
 }
 
-export function hasDeclinedHandoff(app: object, sessionId: string): boolean {
-  return bookOf(app).declined.has(sessionId);
+export function hasDeclinedHandoff(app: object, session_id: string): boolean {
+  return bookOf(app).declined.has(session_id);
 }
 
 export function askThenHandoff(app: AskDeps, target: AskTarget): Promise<void> {
-  const { sessionId } = target;
+  const { session_id } = target;
   const book = bookOf(app);
-  if (hasDeclinedHandoff(app, sessionId)) return Promise.resolve();
+  if (hasDeclinedHandoff(app, session_id)) return Promise.resolve();
 
-  const asking = book.asking.get(sessionId);
+  const asking = book.asking.get(session_id);
   if (asking !== undefined) return asking;
 
-  const trip = askOnce(app, sessionId).finally(() => {
-    if (book.asking.get(sessionId) === trip) book.asking.delete(sessionId);
+  const trip = askOnce(app, session_id).finally(() => {
+    if (book.asking.get(session_id) === trip) book.asking.delete(session_id);
   });
-  book.asking.set(sessionId, trip);
+  book.asking.set(session_id, trip);
   return trip;
 }
 
-async function askOnce(app: AskDeps, sessionId: string): Promise<void> {
-  const choice = await ask(app, sessionId);
+async function askOnce(app: AskDeps, session_id: string): Promise<void> {
+  const choice = await ask(app, session_id);
   if (choice === undefined) return;
   if (choice === "no") {
-    bookOf(app).declined.add(sessionId);
+    bookOf(app).declined.add(session_id);
     return;
   }
   const handoff = app.handoff;
-  await handoff.startDocument({ sessionId, mode: choice, kind: "swap" });
+  await handoff.startDocument({ session_id, mode: choice, kind: "swap" });
 }
 
-function ask(app: AskDeps, sessionId: string): Promise<HandoffChoice> {
-  const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
+function ask(app: AskDeps, session_id: string): Promise<HandoffChoice> {
+  const t = app.translator.at({ workspace_id: app.sessions.row(session_id)?.workspace_id });
   return app.forms
     .askAwaitable({
-      sessionId,
+      session_id,
       message: t("请选择交接方式"),
-      requestedSchema: handoffModeSchema(app, sessionId),
+      requestedSchema: handoffModeSchema(app, session_id),
       blocking: false,
       buttons: [],
     })
     .answer.then(choiceOf);
 }
 
-export function forgetHandoffAsk(app: object, sessionId: string): void {
+export function forgetHandoffAsk(app: object, session_id: string): void {
   const book = bookOf(app);
-  book.declined.delete(sessionId);
-  book.asking.delete(sessionId);
+  book.declined.delete(session_id);
+  book.asking.delete(session_id);
 }
 
-function handoffModeSchema(app: AskDeps, sessionId: string): FormSchema {
-  const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
+function handoffModeSchema(app: AskDeps, session_id: string): FormSchema {
+  const t = app.translator.at({ workspace_id: app.sessions.row(session_id)?.workspace_id });
   return {
     type: "object",
     properties: {

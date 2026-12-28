@@ -9,42 +9,46 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 | Exports | `SessionPlugin`, `Sessions`, `Session`, `sessionRoutes`, `sessionRowSchema`, `sessionViewSchema`, `sessionWireRowSchema`, `sessionWireRowOf`, `sessionToolsSchema`, `TOOLS_CHANGED_SOURCE_LABEL`, `sessionWatch`, `sessionWatchFrameSchema`, `sessionUpdateSchema`, `sessionUpdateFrameSchema`, `inboxEntrySchema`, `messageContentSchema`, `titleOutcomeSchema`, `lastPromptTokens`, `EXCERPT_CHARS`, `lastAssistantAnswer`, `lastAssistantExcerpt`, `CREATE_SESSION_TOOL`, `POST_MESSAGE_TOOL`, `READ_SESSION_STATUS_TOOL`, `WAKE_SESSION_TOOL`, and the types `SessionRow`, `SessionView`, `SessionWireRow`, `SessionNameSource`, `SessionTools`, `SessionUpdate`, `SessionUpdateFrame`, `StopReason`, `TitleOutcome`, `RowChange` from the package root; the plugin directory also exports the types `SessionsDeps`, `SessionDeps`, `SessionWatchFrame` |
 | Plugin id | `session` |
 | Service field | `app.sessions` (`Sessions`) |
-| Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.history`, `session.open`, `session.update`, `session.watch`, `session.runOnce` (`sessionRoutes`) |
+| Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.attend`, `session.gc`, `session.history`, `session.open`, `session.update`, `session.watch`, `session.runOnce` (`sessionRoutes`) |
 | Tables | `sessions`, `session_tools`, `session_messages` (with the FTS5 index `session_messages_fts`), `session_inbox` |
 | Events | `session.created`, `session.changed`, `session.removed`, `session.agentCreated`, `session.agentRemoved`, `session.agentState`, `session.agentPaused`, `session.agentFailed`, `session.messageCreated`, `session.messageChanged`, `session.messageDelta`, `session.messageFinished`, `session.messageRemoved`, `session.inboxChanged`, `session.requestBlocked` |
-| Settings | Registers no field; reads `defaultAgent`, `defaultModel`, `namingModel`, `autoTitle`, `abortedStrategy` |
+| Settings | Registers no field; reads `default_agent`, `default_model`, `naming_model`, `auto_title`, `aborted_strategy` |
 
 `install` creates the `Sessions` instance, puts it on `app.sessions` and adds `sessionRoutes` to `app.routes`. Both the one-shot route `session.runOnce` and the service method `app.sessions.runOnce` live in this plugin.
 
-A session row optionally carries two fields: `handoffFrom` (the archived session id left by the latest swap; on an archived row it points at the earlier archived session) and `archivedAt` (only on archived rows, set to the moment of the swap). Both are `undefined` on older rows, `Sessions.patch` accepts both, and their changes are reported in `session.changed`.
+A session row optionally carries two fields: `handoff_from` (the archived session id left by the latest swap; on an archived row it points at the earlier archived session) and `archived_at` (only on archived rows, set to the moment of the swap). Both are `undefined` on older rows, `Sessions.patch` accepts both, and their changes are reported in `session.changed`.
+
+The `attended` field of a session view is in-memory state — whether anyone is attending the session — and is never written to the session row; see [attendance](../../host/guide/sessions.md#attendance).
 
 ## Procedures
 
 | Procedure | Input | Output |
 |---|---|---|
-| `session.create` | `{ workspaceId, agentId? }` | `{ session }` (session view) |
-| `session.rename` | `{ sessionId, name }` | `{ session }` (session view); a `name` that is empty after trimming answers `input-invalid` |
-| `session.pin` | `{ sessionId, pinned? }` | `{ session }` (session view); omitting `pinned` flips the flag |
-| `session.setModel` | `{ sessionId, modelId?, thinkingLevel?, level? }` | `{ session }` (session view); when both are given, `thinkingLevel` wins over `level` |
-| `session.retitle` | `{ sessionId }` | `{ session }` (session view; the new name and `nameSource` are on the row), plus `why` (`model-gave-nothing` / `row-changed`) when no name was produced |
-| `session.rewind` | `{ sessionId, messageId }` | `{ content, removed }` |
-| `session.cost` | `{ sessionId }` | `{ messages, assets }` |
-| `session.delete` | `{ sessionId }` | `{ messages, assets, inbox, sessions }` |
-| `session.wake` | `{ sessionId }` | `{ session }` (session view) |
-| `session.resume` | `{ sessionId }` | `{ session }` (session view) |
-| `session.list` | `{ workspaceId? }` | `{ sessions }` (session views) |
-| `session.push` | `{ sessionId, content, idempotencyKey?, priority?, source? }` | `{ sessionId, messageId }` |
-| `session.inbox` | `{ sessionId }` | `{ entries }` |
-| `session.clearInbox` | `{ sessionId }` | `{ cleared }` |
-| `session.cancel` | `{ sessionId }` | `{ session }` (session view) |
-| `session.continue` | `{ sessionId }` | `{ session }` (session view) |
-| `session.gates` | `{ sessionId, inputPaused?, outputPaused? }` | `{ session }` (session view) |
-| `session.close` | `{ sessionId }` | `{ session }` (session view) |
-| `session.history` | `{ sessionId, after? }` | `{ messages }` |
-| `session.open` | `{ sessionId }` | `{ session, messages, inbox }` |
-| `session.update` | `{ sessionId }` | subscription: frames of `{ sessionId, update }` |
+| `session.create` | `{ workspace_id, agent_id? }` | `{ session }` (session view) |
+| `session.rename` | `{ session_id, name }` | `{ session }` (session view); a `name` that is empty after trimming answers `input-invalid` |
+| `session.pin` | `{ session_id, pinned? }` | `{ session }` (session view); omitting `pinned` flips the flag |
+| `session.setModel` | `{ session_id, model_id?, reasoning_level? }` | `{ session }` (session view) |
+| `session.retitle` | `{ session_id }` | `{ session }` (session view; the new name and `name_source` are on the row), plus `why` (`model-gave-nothing` / `row-changed`) when no name was produced |
+| `session.rewind` | `{ session_id, message_id }` | `{ content, removed }` |
+| `session.cost` | `{ session_id }` | `{ message_count, asset_count }` |
+| `session.delete` | `{ session_id }` | `{ message_count, asset_count, inbox_count, session_count }` |
+| `session.wake` | `{ session_id }` | `{ session }` (session view) |
+| `session.resume` | `{ session_id }` | `{ session }` (session view) |
+| `session.list` | `{ workspace_id? }` | `{ sessions }` (session views) |
+| `session.push` | `{ session_id, content, idempotency_key?, priority?, source? }` | `{ session_id, message_id }` |
+| `session.inbox` | `{ session_id }` | `{ entries }` |
+| `session.clearInbox` | `{ session_id }` | `{ cleared }` |
+| `session.cancel` | `{ session_id }` | `{ session }` (session view) |
+| `session.continue` | `{ session_id }` | `{ session }` (session view) |
+| `session.gates` | `{ session_id, input_paused?, output_paused? }` | `{ session }` (session view) |
+| `session.close` | `{ session_id }` | `{ session }` (session view) |
+| `session.attend` | `{ session_id, attended }` | `{ session }` (session view); the caller's connection is its identity |
+| `session.gc` | no arguments | `{ reclaimed }`: how many idle leaf child sessions were reclaimed right away, see [child reclaim](../../host/guide/sessions.md#child-reclaim) |
+| `session.history` | `{ session_id, after? }` | `{ messages }` |
+| `session.open` | `{ session_id }` | `{ session, messages, inbox }` |
+| `session.update` | `{ session_id }` | subscription: frames of `{ session_id, update }` |
 | `session.watch` | no argument | subscription: `snapshot` → `changed` → `removed` |
-| `session.runOnce` | `{ cwd, agentId, content, messageId? }` | `{ messages }`; runs a one-shot agent until the batch is done and hands the messages back, creating no session row and writing nothing to the store; returns `agent-missing` when the `agentId` has no definition |
+| `session.runOnce` | `{ cwd, agent_id, content, message_id? }` | `{ messages }`; runs a one-shot agent until the batch is done and hands the messages back, creating no session row and writing nothing to the store; returns `agent-missing` when the `agent_id` has no definition |
 
 `session.update` and `session.watch` declare their frame schema through `hostStream` (`sessionUpdateFrameSchema`, `sessionWatchFrameSchema`); the values of `update.sessionUpdate` are listed in [Sessions](../../host/guide/sessions.md).
 
@@ -54,14 +58,16 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 
 | Method | Purpose |
 |---|---|
-| `row(id)` / `list(workspaceId?)` / `get(id)` | Session rows and running sessions; `get` returns `Promise<Session>` and `undefined` while the session is not running |
-| `runOnce(request)` | One-shot run: reads the definition by `agentId` (`agents.refresh`), resolves the model from that definition, discovers sources and assembles the tools, then runs a `lifetime: "one-shot"` agent for one batch and returns the messages; creates no session and writes nothing to the store (request type `RunOnceRequest`) |
+| `row(id)` / `list(workspace_id?)` / `get(id)` | Session rows and running sessions; `get` returns `Promise<Session>` and `undefined` while the session is not running |
+| `runOnce(request)` | One-shot run: reads the definition by `agent_id` (`agents.refresh`), resolves the model from that definition, discovers sources and assembles the tools, then runs a `lifetime: "one-shot"` agent for one batch and returns the messages; creates no session and writes nothing to the store (request type `RunOnceRequest`) |
 | `liveIfAssembled(id, live)` | Waits for a running session to finish assembling; when assembly fails it logs a warning and returns `undefined` |
-| `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | The handoff ticket: calling `beginHandoff` again while a handoff is in progress answers `handoff-in-progress`; while `suppressPersist` is set the session writes no message rows to the database; `handingOff` in a session view comes from `isHandingOff` |
-| `refreshModels(workspaceId?)` / `reassemble(workspaceId?, options?)` | Re-resolves models and re-assembles the tool list of running sessions; called when the model catalog is written and by `workspace.reload`; with `options.toolChange: "refresh"` the frozen tool list is replaced with the current assembly (default `hint`: keep the list and append one hidden tools-changed message describing the difference), see [Capabilities and permissions](../../host/guide/capabilities.md) |
+| `isAttended(id)` / `setAttended(id, attended, connection)` | Whether anyone is attending the session, and setting or releasing attendance under one connection (`AbortSignal`) as its identity; in memory only, cleared when the connection drops or the session is closed or deleted |
+| `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | The handoff ticket: calling `beginHandoff` again while a handoff is in progress answers `handoff-in-progress`; while `suppressPersist` is set the session writes no message rows to the database; `handing_off` in a session view comes from `isHandingOff` |
+| `refreshModels(workspace_id?)` / `reassemble(workspace_id?, options?)` | Re-resolves models and re-assembles the tool list of running sessions; called when the model catalog is written and by `workspace.reload`; with `options.tool_change: "refresh"` the frozen tool list is replaced with the current assembly (default `hint`: keep the list and append one hidden tools-changed message describing the difference), see [Capabilities and permissions](../../host/guide/capabilities.md) |
 | `diagnostics(id)` | Reads the capability report of rejections from that session's assembly, see [Capabilities](../../host/guide/capabilities.md) |
+| `reclaimIdle()` / `gc()` | Reclaims idle non-root leaf sessions: a live leaf child session that is unattended and is not handing off is closed (only its agent stops; record and history stay) and its id is returned; `reclaimIdle` also requires the session to have been idle for longer than the `child_reclaim_minutes` setting and that setting to be non-zero, and the host calls it once a minute; `gc` ignores the limit and the setting and reclaims right away |
 | `closeAll()` | Closes all running sessions; called by `app.stop()` |
-| `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | Creating, posting to, reading the status of and waking peer sessions, used by the `peer-sessions` plugin |
+| `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | Creating, posting to, reading the status of and waking peer sessions, used by the `peer-sessions` plugin; a child session posts its latest assistant answer to the session its `lineage` points at when it goes idle, except while someone is attending it |
 | `onRowChanged` / `watchRows` | Subscriptions to row changes, used by the live streams |
 
 ## Assembly and dependencies
@@ -79,14 +85,14 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 | `session-missing` | The session row does not exist (`wake`, `rename`, `pin`, `setModel`, `retitle`, `cost`, `open`, `history`, `inbox`, `clearInbox`, `close`, `viewOf` and the like), or the session has no running agent right now (`push`, `cancel`, `gates`, `continue`, `rewind`) |
 | `workspace-missing` | The workspace given to `session.create` does not exist |
 | `session-busy` | `session.rewind` while the session is working or still has queued entries (`pending`) |
-| `input-invalid` | `setModel` without `modelId` or `thinkingLevel`, `gates` without either switch, an empty name, an `idempotencyKey` outside 1 to 255 characters, an empty `source`, a rewind point that is not a user message, or a model that does not accept `systemPrompt` |
-| `message-missing` | The history has no message with that `messageId` (`session.rewind`) |
-| `model-missing` / `agent-missing` | Model resolution failed: the model is not in the catalog, its endpoint has no `baseUrl`, or the agent definition named by a one-shot call does not exist |
-| `thinking-level-unavailable` / `thinking-level-invalid` | The thinking level given to `setModel` is not declared by the model, or is declared but not supported by the kernel |
-| `input-paused` / `idempotency-key-mismatch` | Delivering while the input gate is closed, or the same `idempotencyKey` used for content that differs |
+| `input-invalid` | `setModel` without `model_id` or `reasoning_level`, `gates` without either switch, an empty name, an `idempotency_key` outside 1 to 255 characters, an empty `source`, a rewind point that is not a user message, or a model that does not accept `system_prompt` |
+| `message-missing` | The history has no message with that `message_id` (`session.rewind`) |
+| `model-missing` / `agent-missing` | Model resolution failed: the model is not in the catalog, its endpoint has no `base_url`, or the agent definition named by a one-shot call does not exist |
+| `reasoning-level-unavailable` / `reasoning-level-invalid` | The thinking level given to `setModel` is not declared by the model, or is declared but not supported by the kernel |
+| `input-paused` / `idempotency-key-mismatch` | Delivering while the input gate is closed, or the same `idempotency_key` used for content that differs |
 | `handoff-in-progress` | `beginHandoff` called again while that session is already handing off |
 
-`session.push` answers `input-invalid` for an empty body, and `asset-count-exceeded` when one message carries more than 4 images. `session.delete` answers `sessions: 0` with zero counts for an unknown session id; `session.close` needs the session to exist to answer `{ session }`.
+`session.push` answers `input-invalid` for an empty body, and `asset-count-exceeded` when one message carries more than 4 images. `session.delete` answers `session_count: 0` with zero counts for an unknown session id; `session.close` needs the session to exist to answer `{ session }`.
 
 ## Uninstalling
 

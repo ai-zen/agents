@@ -18,28 +18,28 @@ const serversResult = z.object({
 
 export const mcpRoutes = {
   "mcp.servers.list": hostProcedure
-    .input(z.object({ workspaceId: z.string() }))
+    .input(z.object({ workspace_id: z.string() }))
     .output(serversResult)
     .query(async ({ input, ctx }) => ({
-      servers: await ctx.app.mcp.listServers(input.workspaceId),
+      servers: await ctx.app.mcp.listServers(input.workspace_id),
     })),
   "mcp.servers.update": hostProcedure
     .input(
       z.object({
-        workspaceId: z.string(),
+        workspace_id: z.string(),
         scope: scopeSchema,
         server: borrowedSchema<McpServer>(),
       }),
     )
     .output(z.object({ server: borrowedSchema<McpServer>() }))
     .mutation(async ({ input, ctx }) => ({
-      server: await ctx.app.mcp.saveServer(input.workspaceId, input.scope, input.server),
+      server: await ctx.app.mcp.saveServer(input.workspace_id, input.scope, input.server),
     })),
   "mcp.servers.delete": hostProcedure
-    .input(z.object({ workspaceId: z.string(), scope: scopeSchema, serverId: z.string() }))
+    .input(z.object({ workspace_id: z.string(), scope: scopeSchema, server_id: z.string() }))
     .output(z.object({ changed: z.boolean() }))
     .mutation(async ({ input, ctx }) => ({
-      changed: (await ctx.app.mcp.removeServer(input.workspaceId, input.scope, input.serverId))
+      changed: (await ctx.app.mcp.removeServer(input.workspace_id, input.scope, input.server_id))
         .changed,
     })),
 } as const satisfies HostRoutes;

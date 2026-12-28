@@ -8,44 +8,44 @@ export class ToolCallContext {
 
   cwd: string;
 
-  sessionId?: string;
+  session_id?: string;
 
   tool_call: AgentNS.ToolCall;
 
   tool?: Tool;
 
-  parsedArgs: any;
+  parsed_args: any;
 
-  resultMessage: AgentNS.Message;
+  result_message: AgentNS.Message;
 
-  parseError?: string;
+  parse_error?: string;
 
   signal: AbortSignal;
 
   constructor(options: {
     agent: Agent;
     cwd: string;
-    sessionId?: string;
+    session_id?: string;
     tool_call: AgentNS.ToolCall;
     tool?: Tool;
-    resultMessage: AgentNS.Message;
+    result_message: AgentNS.Message;
     signal: AbortSignal;
   }) {
     this.agent = options.agent;
     this.cwd = options.cwd;
-    this.sessionId = options.sessionId;
+    this.session_id = options.session_id;
     this.tool_call = options.tool_call;
     this.tool = options.tool;
-    this.resultMessage = options.resultMessage;
+    this.result_message = options.result_message;
     this.signal = options.signal;
 
     const functionCall = this.tool_call.function;
     if (functionCall?.arguments) {
       try {
-        this.parsedArgs = JSON.parse(functionCall.arguments);
+        this.parsed_args = JSON.parse(functionCall.arguments);
       } catch (e: any) {
-        this.parsedArgs = undefined;
-        this.parseError = e?.message;
+        this.parsed_args = undefined;
+        this.parse_error = e?.message;
       }
     }
   }

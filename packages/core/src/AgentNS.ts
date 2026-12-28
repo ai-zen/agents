@@ -57,12 +57,11 @@ export namespace AgentNS {
   }
 
   export interface AssetImageSection {
-
     index?: number;
     type: "image";
 
-    assetId: string;
-    mimeType?: string;
+    asset_id: string;
+    mime_type?: string;
 
     width?: number;
     height?: number;
@@ -95,17 +94,16 @@ export namespace AgentNS {
   export type ReasoningReceipt = Record<string, unknown>;
 
   export interface Message {
-
     id: string;
 
-    createdAt: number;
+    created_at: number;
     name?: string;
     content?: MessageContent;
     function_call?: FunctionCall;
     tool_call_id?: string;
     tool_calls?: ToolCall[];
 
-    modelId?: string;
+    model_id?: string;
 
     reasoning?: Reasoning;
     role: Role;
@@ -122,18 +120,12 @@ export namespace AgentNS {
   }
 
   export type MessageSource =
-
-    | { kind: "user" }
-
-    | { kind: "agent"; label: string }
-
-    | { kind: "system"; label: string };
+    { kind: "user" } | { kind: "agent"; label: string } | { kind: "system"; label: string };
 
   export interface InboxEntryWithContent {
+    message_id?: string;
 
-    messageId?: string;
-
-    createdAt: string;
+    created_at: number;
 
     priority: "high" | "low";
     source: MessageSource;
@@ -142,7 +134,7 @@ export namespace AgentNS {
   }
 
   export interface InboxKey {
-    createdAt: string;
+    created_at: number;
     priority: "low";
     content?: undefined;
   }
@@ -151,10 +143,12 @@ export namespace AgentNS {
 
   export type InboxInput =
     | MessageContent
-    | (Omit<InboxEntryWithContent, "messageId" | "createdAt"> & { messageId?: string })
+    | (Omit<InboxEntryWithContent, "message_id" | "created_at"> & { message_id?: string })
     | { content?: undefined };
 
-  export type AgentState = "working" | "pending" | "idle";
+  export const AGENT_STATES = ["working", "pending", "idle"] as const;
+
+  export type AgentState = (typeof AGENT_STATES)[number];
 
   export type AgentLifetime = "resident" | "one-shot";
 

@@ -10,7 +10,7 @@
 | Plugin id | `auto-refresh` |
 | Setting | `autoRefreshTools`: `type: "string"`, values `inner-loop-start`, `outer-loop-start`, `off`, default `inner-loop-start`; its label is `When the model sees tools, skills or MCP servers added to the directory` |
 | Pipeline | `innerLoopStart`, `outerLoopStart` |
-| Services, procedures, notices, events | None (the rescan runs through `app.workspaces.reload(workspaceId)`, and the workspace emits `workspace.refreshed` afterwards) |
+| Services, procedures, notices, events | None (the rescan runs through `app.workspaces.reload(workspace_id)`, and the workspace emits `workspace.refreshed` afterwards) |
 | `needs` | `settings` |
 
 ## Tiers and timing

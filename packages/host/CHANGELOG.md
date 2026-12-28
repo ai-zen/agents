@@ -23,6 +23,12 @@ free one, read back from `host.json`), listen address and `--public`, `--launche
 that restart the host after an upgrade, and a relay address with its id and key. The package
 builds to one bundled executable, so it runs with no installed dependencies.
 
+### 💥 The 2.0 naming and layering pass
+
+- `serve`, `send` and `acp` now start and find the background app through the SDK's `ensureHost`: the host's own `app/ensure.ts` is gone. `ensureHost` waits for a live `app.lock` holder, accepts the forwarded `app` flags through `flags`, and writes every background app to the single log `logs/app.log` (`acp-spawn.log` is gone).
+- `stop` and the other commands use the SDK's `runningHost(paths)` and `localHostOf(paths)` — one lookup for discovery file + live pid + local token — instead of repeating the checks in each command.
+- Fields crossing between the host commands, the SDK and the files on disk are `snake_case`; the host's own CLI grammar and its English command sentences are unchanged, except the startup failure sentences now come from `ensureHost` (see the host reference).
+
 ## [0.1.0] - 2026-11-09
 
 First extraction step. The package exists so that CLI and Desktop stop maintaining two

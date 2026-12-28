@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function testbed(): Promise<{
   readonly app: App;
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly row: ReturnType<App["sessions"]["create"]>;
 }> {
   const root = await tempDir("agents-handoff-ask-");
@@ -51,12 +51,12 @@ async function testbed(): Promise<{
       name: "Ask testbed assistant",
       messages: [{ role: "system", content: "You are the ask testbed assistant." }],
       custom: true,
-      tokenThresholds: LINES,
+      token_thresholds: LINES,
     }),
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "test-model" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "test-model" }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -80,15 +80,15 @@ async function testbed(): Promise<{
   await app.start();
 
   const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   opened.push({ root, app });
-  return { app, sessionId: row.id, row };
+  return { app, session_id: row.id, row };
 }
 
-function idleContext(sessionId: string): LifecycleContext {
+function idleContext(session_id: string): LifecycleContext {
   return {
     agent: {
-      sessionId,
+      session_id,
       messages: [{ role: "assistant", content: "done", usage: { prompt_tokens: USED } }],
     },
   } as unknown as LifecycleContext;
@@ -96,18 +96,19 @@ function idleContext(sessionId: string): LifecycleContext {
 
 describe("撞软线连着来两次：一张表、一趟交接", () => {
   it("两次 `onIdle` 只挂出一张表、答完之后只起一趟交接", async () => {
-    const { app, sessionId } = await testbed();
+    const { app, session_id } = await testbed();
+    app.handoff.updateAutoHandoff(session_id, "off");
     const idle = autoHandoffHooks(app);
 
-    await app.sessions.wake(sessionId);
+    await app.sessions.wake(session_id);
     const begin = vi.spyOn(app.sessions, "beginHandoff");
 
-    idle.onIdle(idleContext(sessionId));
-    const first = await app.forms.list(sessionId);
+    idle.onIdle(idleContext(session_id));
+    const first = await app.forms.list(session_id);
     expect(first).toHaveLength(1);
 
-    idle.onIdle(idleContext(sessionId));
-    const second = await app.forms.list(sessionId);
+    idle.onIdle(idleContext(session_id));
+    const second = await app.forms.list(session_id);
     expect(second).toHaveLength(1);
     expect(second[0]?.id).toBe(first[0]?.id);
 
@@ -120,40 +121,94 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
     await new Promise((done) => setTimeout(done, 0));
     expect(begin).toHaveBeenCalledTimes(1);
 
-    expect(await app.forms.list(sessionId)).toEqual([]);
+    expect(await app.forms.list(session_id)).toEqual([]);
   }, 30_000);
 
   it("一趟失败只报一条：两次 `onIdle` 交回的是同一趟", async () => {
-    const { app, sessionId } = await testbed();
+    const { app, session_id } = await testbed();
+    app.handoff.updateAutoHandoff(session_id, "off");
     const idle = autoHandoffHooks(app);
 
-    idle.onIdle(idleContext(sessionId));
-    idle.onIdle(idleContext(sessionId));
-    const [form] = await app.forms.list(sessionId);
+    idle.onIdle(idleContext(session_id));
+    idle.onIdle(idleContext(session_id));
+    const [form] = await app.forms.list(session_id);
     if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "self" } });
-    await until(() => app.notices.list(sessionId).length > 0, "这次交接的失败落到通知上");
+    await until(() => app.notices.list(session_id).length > 0, "这次交接的失败落到通知上");
 
     await new Promise((done) => setTimeout(done, 0));
 
-    expect(app.notices.list(sessionId).map((one) => one.code)).toEqual(["handoff-failed"]);
+    expect(app.notices.list(session_id).map((one) => one.code)).toEqual(["handoff-failed"]);
   }, 30_000);
 
   it("答「不交接」之后这一段不再问第二次，行上那一格一个字都不写", async () => {
-    const { app, sessionId, row } = await testbed();
+    const { app, session_id } = await testbed();
+    app.handoff.updateAutoHandoff(session_id, "off");
+    const row = app.sessions.row(session_id);
     const idle = autoHandoffHooks(app);
 
-    idle.onIdle(idleContext(sessionId));
-    const [form] = await app.forms.list(sessionId);
+    idle.onIdle(idleContext(session_id));
+    const [form] = await app.forms.list(session_id);
     if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     app.forms.answer(form.id, { action: "accept", content: { mode: "no" } });
-    await until(() => hasDeclinedHandoff(app, sessionId), "「不交接」记进这个会话的记忆格");
+    await until(() => hasDeclinedHandoff(app, session_id), "「不交接」记进这个会话的记忆格");
 
-    idle.onIdle(idleContext(sessionId));
-    expect(await app.forms.list(sessionId)).toEqual([]);
+    idle.onIdle(idleContext(session_id));
+    expect(await app.forms.list(session_id)).toEqual([]);
 
-    expect(app.sessions.row(sessionId)).toEqual(row);
+    expect(app.sessions.row(session_id)).toEqual(row);
   }, 30_000);
+});
+
+describe("自动交接开关三档", () => {
+  it("缺省：主会话是关闭（询问），子会话是智能——无人值守直接发起自交接", async () => {
+    const { app, session_id, row } = await testbed();
+    expect(app.handoff.cellsOf(row).auto_handoff).toBe("off");
+
+    const child = app.sessions.create({
+      workspace_id: row.workspace_id,
+      agent_id: "default",
+      lineage: session_id,
+    });
+    expect(app.handoff.cellsOf(child).auto_handoff).toBe("smart");
+
+    const start = vi
+      .spyOn(app.handoff, "startDocument")
+      .mockResolvedValue({ session_id: child.id, mode: "self", kind: "swap" });
+    autoHandoffHooks(app).onIdle(idleContext(child.id));
+    expect(start).toHaveBeenCalledWith({ session_id: child.id, mode: "self", kind: "swap" });
+  });
+
+  it("智能 + 有人值守：挂一张表单询问", async () => {
+    const { app, session_id } = await testbed();
+    app.handoff.updateAutoHandoff(session_id, "smart");
+    app.sessions.setAttended(session_id, true, new AbortController().signal);
+    const start = vi.spyOn(app.handoff, "startDocument");
+    autoHandoffHooks(app).onIdle(idleContext(session_id));
+    expect(start).not.toHaveBeenCalled();
+    expect(await app.forms.list(session_id)).toHaveLength(1);
+  });
+
+  it("开启：有人值守也直接发起自交接", async () => {
+    const { app, session_id } = await testbed();
+    app.handoff.updateAutoHandoff(session_id, "on");
+    app.sessions.setAttended(session_id, true, new AbortController().signal);
+    const start = vi
+      .spyOn(app.handoff, "startDocument")
+      .mockResolvedValue({ session_id, mode: "self", kind: "swap" });
+    autoHandoffHooks(app).onIdle(idleContext(session_id));
+    expect(start).toHaveBeenCalledWith({ session_id, mode: "self", kind: "swap" });
+    expect(await app.forms.list(session_id)).toEqual([]);
+  });
+
+  it("关闭：无人值守也挂一张表单询问", async () => {
+    const { app, session_id } = await testbed();
+    app.handoff.updateAutoHandoff(session_id, "off");
+    const start = vi.spyOn(app.handoff, "startDocument");
+    autoHandoffHooks(app).onIdle(idleContext(session_id));
+    expect(start).not.toHaveBeenCalled();
+    expect(await app.forms.list(session_id)).toHaveLength(1);
+  });
 });

@@ -17,7 +17,8 @@ import {
 const OWNED_REPLY_HINT =
   "I created that session, so its answer comes back to me on its own: when it answers, that answer " +
   "is delivered to me as a message from it — the host delivers it, so nothing is owed by that " +
-  "session and there is nothing to poll.";
+  "session and there is nothing to poll. While someone is attending that session directly, its " +
+  "answers stay there instead and are not delivered to me.";
 
 const UNOWNED_REPLY_HINT =
   "I did not create that session, so nothing comes back to me on its own: its answers go to the " +
@@ -27,28 +28,27 @@ const UNOWNED_REPLY_HINT =
   "know I am waiting, and even then it may decide not to.";
 
 const LABEL_HINT =
-  "Keep `label` next to `sessionId`: if I forget the id later, `label` is how I name this session.";
+  "Keep `label` next to `session_id`: if I forget the id later, `label` is how I name this session.";
 
 const REJECT_HINTS: Record<PeerSessionRejectReason, string> = {
-  model_unresolved:
-    "No model could be resolved for that session (no session override, no modelId on the agent " +
-    "definition, no global default model). Pass `modelId`, or pass an `agentId` that has a model " +
-    "bound.",
+  "model-unresolved":
+    "No model could be resolved for that session (no model_id on the agent definition, no global " +
+    "default model). Pass an `agent_id` that has a model bound.",
   "no-caller":
     "This session of mine is no longer in the session list (it was deleted), so there is no " +
     "workspace to open a new session in. Do the work here instead.",
-  agent_missing:
-    "There is no agent definition with that id: the `agentId` description of this tool lists the " +
-    "agents available right now. Pick one of them, or leave `agentId` null to keep this session's agent.",
-  workspace_missing:
+  "agent-missing":
+    "There is no agent definition with that id: the `agent_id` description of this tool lists the " +
+    "agents available right now. Pick one of them, or leave `agent_id` null to keep this session's agent.",
+  "workspace-missing":
     "That `cwd` is not an existing directory, so no workspace could be opened for it. Pass an " +
     "existing directory, or leave `cwd` null to use this session's workspace.",
 };
 
 const WAKE_REJECT_HINTS: Record<PeerSessionWakeRejectReason, string> = {
-  model_unresolved:
+  "model-unresolved":
     "That session is still there but no agent could be given back to it: no model could be " +
-    "resolved for it (no model override on the session, no modelId on its agent definition, no " +
+    "resolved for it (no model override on the session, no model_id on its agent definition, no " +
     "global default model), so waking it again changes nothing. Nothing was delivered.",
 };
 
@@ -74,8 +74,9 @@ const EXCERPT_HINT =
 
 const ROUTING_HINT =
   "Its answers go to the session that created it, not to whoever asks: if that is me they arrive " +
-  "on their own, and if it is not, this check is how I see what it said (it may also post a " +
-  "message of its own — that is its decision, not something I can count on).";
+  "on their own (unless someone is attending that session directly), and if it is not, this check " +
+  "is how I see what it said (it may also post a message of its own — that is its decision, not " +
+  "something I can count on).";
 
 const NOW_ONLY_HINT =
   "This is a single check, not a waiting loop: which of those states it is in (or that it is " +
@@ -118,14 +119,15 @@ const NOT_FOUND_HINT =
 const WAKE_DELIVERED_HINT =
   "It is up and the message was taken, so it has work in hand now. Whether an answer reaches " +
   "me on its own is the question `post_message` answers — it does when that session is one I " +
-  "created, and it does not otherwise. Nothing is owed here beyond the wake.";
+  "created (and nobody is attending it directly), and it does not otherwise. Nothing is owed here " +
+  "beyond the wake.";
 
 const WAKE_ONLY_HINT =
   "It is up with nothing in hand, so it will be idle right away. That was the point — the session " +
   "is addressable again, and later post_message calls will reach it instead of failing with " +
   "`dead`.";
 
-export type PeerSessionToolsDeps = Pick<App, "sessions" | "agents" | "models">;
+export type PeerSessionToolsDeps = Pick<App, "sessions" | "agents">;
 
 export function createPeerSessionTools(app: PeerSessionToolsDeps): Tool[] {
   return [
@@ -137,7 +139,7 @@ export function createPeerSessionTools(app: PeerSessionToolsDeps): Tool[] {
 }
 
 function callerOf(ctx: ToolCallContext, tool: string, t: Translator): string {
-  const caller = ctx.sessionId;
+  const caller = ctx.session_id;
   if (caller === undefined || caller === "") {
     throw new Error(
       t(
@@ -158,7 +160,8 @@ class CreateSessionTool implements Tool {
     "This call returns as soon as the session exists: it does not wait for that session's answer.",
     "When it answers, that answer reaches me on its own: I created this session, so every answer",
     "it gives is delivered to me as a message from it. There is nothing to watch and nothing to",
-    "poll — and nothing it has to remember to do.",
+    "poll — and nothing it has to remember to do. While someone is attending that session",
+    "directly, its answers stay there instead and are not delivered to me.",
     "Posting to a session I did not create is the other case: its answers go to the session that",
     "created it, not to me.",
     "Creating is not limited by level either: a session I created can open sessions of its own,",
@@ -166,7 +169,7 @@ class CreateSessionTool implements Tool {
     "may post a message to any other.",
     "By default the new session works in this session's workspace; pass `cwd` to work in another",
     "directory (an existing workspace for it is reused, otherwise one is created).",
-    "Remember the returned `label` as well as `sessionId`: in a long session I may no",
+    "Remember the returned `label` as well as `session_id`: in a long session I may no",
     "longer recall the id, and the label is how I refer to this session.",
   ].join(" ");
   get parameters(): AgentNS.ToolParameters {
@@ -179,17 +182,10 @@ class CreateSessionTool implements Tool {
             "What that session should do. Write it as a self-contained task: the new session " +
             "starts from an empty context and cannot see this session.",
         },
-        agentId: {
+        agent_id: {
           type: ["string", "null"],
           description: agentIdDescription(this.app),
           enum: agentIdChoices(this.app),
-        },
-        modelId: {
-          type: ["string", "null"],
-          description:
-            "Model id for the new session (null means the usual resolution: session " +
-            "> agent definition > global default)",
-          enum: modelIdChoices(this.app),
         },
         label: {
           type: ["string", "null"],
@@ -205,7 +201,7 @@ class CreateSessionTool implements Tool {
             "otherwise one is created.",
         },
       },
-      required: ["prompt", "agentId", "modelId", "label"],
+      required: ["prompt", "agent_id", "label"],
       additionalProperties: false,
     };
   }
@@ -214,10 +210,9 @@ class CreateSessionTool implements Tool {
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const created = await this.app.sessions.openPeerSession({
-      from: ctx.sessionId ?? "",
+      from: ctx.session_id ?? "",
       prompt: requiredText(input, "prompt"),
-      ...optionalText("agentId", input),
-      ...optionalText("modelId", input),
+      ...optionalText("agent_id", input),
       ...optionalText("label", input),
       ...optionalText("cwd", input),
     });
@@ -226,7 +221,7 @@ class CreateSessionTool implements Tool {
       return json({ rejected: created.reason, hint: created.hint ?? REJECT_HINTS[created.reason] });
     }
     return json({
-      sessionId: created.sessionId,
+      session_id: created.session_id,
       label: created.label,
       hint: `${OWNED_REPLY_HINT} ${LABEL_HINT}`,
     });
@@ -252,19 +247,20 @@ class ReadSessionStatusTool implements Tool {
     "Use it when I need a snapshot — especially for a session I did not create: its answers go",
     "to the session that created it, so they never reach me on their own and this check is the",
     "only way I can see what it said. For a session I created, its answers arrive by themselves",
-    "and this check adds nothing to them.",
-    "If I no longer remember the `sessionId`, the `label` returned by create_session is what",
+    "unless someone is attending it directly — then they stay there and this check is how I see",
+    "them; otherwise this check adds nothing to them.",
+    "If I no longer remember the `session_id`, the `label` returned by create_session is what",
     "identifies the session — it comes back in the answer, so I can tell them apart.",
   ].join(" ");
   readonly parameters = {
     type: "object",
     properties: {
-      sessionId: {
+      session_id: {
         type: "string",
-        description: "The sessionId returned by create_session (that is the peer session's own id)",
+        description: "The session_id returned by create_session (that is the peer session's own id)",
       },
     },
-    required: ["sessionId"],
+    required: ["session_id"],
     additionalProperties: false,
   };
 
@@ -272,7 +268,7 @@ class ReadSessionStatusTool implements Tool {
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     void ctx;
-    const status = await this.sessions.statusOf(requiredText(input, "sessionId"));
+    const status = await this.sessions.statusOf(requiredText(input, "session_id"));
 
     if (!status.found) return json({ found: false, status: null, hint: NOT_FOUND_HINT });
 
@@ -303,15 +299,15 @@ class PostMessageTool implements Tool {
     "(that is what decides whether its answers reach me). That is all it confirms: whether or when",
     "it acts on the message is not promised. It does not wait for anything and it does not come",
     "back later.",
-    "If I no longer remember the `sessionId`, the `label` returned by create_session is how I",
+    "If I no longer remember the `session_id`, the `label` returned by create_session is how I",
     "identify that session.",
   ].join(" ");
   readonly parameters = {
     type: "object",
     properties: {
-      sessionId: {
+      session_id: {
         type: "string",
-        description: "The sessionId returned by create_session (that is the peer session's own id)",
+        description: "The session_id returned by create_session (that is the peer session's own id)",
       },
       content: {
         type: "string",
@@ -320,7 +316,7 @@ class PostMessageTool implements Tool {
           "this session, it only has its own history.",
       },
     },
-    required: ["sessionId", "content"],
+    required: ["session_id", "content"],
     additionalProperties: false,
   };
 
@@ -329,7 +325,7 @@ class PostMessageTool implements Tool {
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const sent = await this.sessions.post({
       from: callerOf(ctx, POST_MESSAGE_TOOL, this.sessions.t),
-      to: requiredText(input, "sessionId"),
+      to: requiredText(input, "session_id"),
       content: requiredText(input, "content"),
     });
 
@@ -357,7 +353,7 @@ class WakeSessionTool implements Tool {
   readonly parameters = {
     type: "object",
     properties: {
-      sessionId: { type: "string", description: "The sessionId of the session to wake" },
+      session_id: { type: "string", description: "The session_id of the session to wake" },
       message: {
         type: "string",
         description:
@@ -365,7 +361,7 @@ class WakeSessionTool implements Tool {
           "instruction, the same way post_message asks for it.",
       },
     },
-    required: ["sessionId"],
+    required: ["session_id"],
     additionalProperties: false,
   };
 
@@ -374,7 +370,7 @@ class WakeSessionTool implements Tool {
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const woken = await this.sessions.wakeForPeer({
       from: callerOf(ctx, WAKE_SESSION_TOOL, this.sessions.t),
-      sessionId: requiredText(input, "sessionId"),
+      session_id: requiredText(input, "session_id"),
       ...optionalText("message", input),
     });
 
@@ -402,7 +398,7 @@ function json(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** `agentId` 的可填值：当前已加载的 agent 定义 id（`list()` 的顺序，不重复），末位是 `null`。 */
+/** `agent_id` 的可填值：当前已加载的 agent 定义 id（`list()` 的顺序，不重复），末位是 `null`。 */
 function agentIdChoices(app: PeerSessionToolsDeps): (string | null)[] {
   const ids: string[] = [];
   for (const definition of app.agents.list()) {
@@ -426,15 +422,6 @@ function agentIdDescription(app: PeerSessionToolsDeps): string {
     "Agent (by id) that runs the new session (null means the agent of this session)" +
     `\n\nAgent descriptions:\n${list}`
   );
-}
-
-/** `modelId` 的可填值：当前文本模型 id（`textModels()` 的顺序，不重复），末位是 `null`。 */
-function modelIdChoices(app: PeerSessionToolsDeps): (string | null)[] {
-  const ids: string[] = [];
-  for (const model of app.models.textModels()) {
-    if (!ids.includes(model.id)) ids.push(model.id);
-  }
-  return [...ids, null];
 }
 
 function requiredText(input: unknown, key: string): string {

@@ -29,7 +29,7 @@
 
 ## `load_skill`
 
-- 参数：`name`（技能 id）；`skill_id` 作为兼容写法同样被接受。参数说明列出当前可用的技能（`  - <id>: <description>`，没有描述时为 `No description`，没有可用技能时为 `No Skills available`），有可用技能时附带 `enum`。
+- 参数：`name`（技能 id）；参数说明列出当前可用的技能（`  - <id>: <description>`，没有描述时为 `No description`，没有可用技能时为 `No Skills available`），有可用技能时附带 `enum`。
 - 返回值：`Skill "<name>" loaded:`、`Skill directory path: <技能目录>`、`Skill directory files:` 与目录清单（子目录以 `/` 结尾）、`--- Skill content starts ---` 与 `SKILL.md` 原文。
 - 未知技能返回 `Skill "<name>" is not available here. Available Skills: <ids>`（没有可用技能时为 `(none)`）；`name` 不是字符串时返回 `load_skill expects "name" to be a string`。
 - 技能本身不进入模型的能力清单：技能清单只出现在 `load_skill` 的参数说明中，只有被调用的技能正文进入上下文。

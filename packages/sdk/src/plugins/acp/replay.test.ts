@@ -6,8 +6,8 @@ import { passThrough } from "../../app/translator/index.js";
 import type { AssetBytesOf } from "./dialect.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 
-const bytesOf: AssetBytesOf = async (assetId) =>
-  assetId === "asset-7" ? { mime: "image/png", base64: "iVBORw0KGgo=" } : undefined;
+const bytesOf: AssetBytesOf = async (asset_id) =>
+  asset_id === "asset-7" ? { mime: "image/png", base64: "iVBORw0KGgo=" } : undefined;
 
 function rejected(replayFrom: unknown): RequestError {
   try {
@@ -111,7 +111,7 @@ describe("历史那几条消息折成重放的几片", () => {
 
   it("正文里的图照实时流那一份折算走（折成真正的 ImageContent）", async () => {
     const updates = await fold([
-      { id: "m1", role: "user", content: [{ type: "image", assetId: "asset-7" }] },
+      { id: "m1", role: "user", content: [{ type: "image", asset_id: "asset-7" }] },
     ]);
     expect(updates).toEqual([
       {
@@ -122,7 +122,7 @@ describe("历史那几条消息折成重放的几片", () => {
             type: "image",
             data: "iVBORw0KGgo=",
             mimeType: "image/png",
-            _meta: { assetId: "asset-7" },
+            _meta: { asset_id: "asset-7" },
           },
         ],
       },

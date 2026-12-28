@@ -104,17 +104,17 @@ function toolStatusOf(status: unknown): AcpToolStatus {
 export class ToolCallStates {
   private readonly sent = new Map<string, Map<string, AcpToolStatus>>();
 
-  advance(sessionId: string, toolCallId: string, status: AcpToolStatus): boolean {
-    const calls = this.sent.get(sessionId) ?? new Map<string, AcpToolStatus>();
+  advance(session_id: string, toolCallId: string, status: AcpToolStatus): boolean {
+    const calls = this.sent.get(session_id) ?? new Map<string, AcpToolStatus>();
     const seen = calls.get(toolCallId);
     if (seen !== undefined && RANK[status] <= RANK[seen]) return false;
     calls.set(toolCallId, status);
-    this.sent.set(sessionId, calls);
+    this.sent.set(session_id, calls);
     return true;
   }
 
-  forget(sessionId: string): void {
-    this.sent.delete(sessionId);
+  forget(session_id: string): void {
+    this.sent.delete(session_id);
   }
 
   clear(): void {

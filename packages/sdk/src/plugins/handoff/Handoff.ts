@@ -1,6 +1,12 @@
 import type { App } from "../../app/App.js";
 import { forgetHandoffAsk } from "./Ask.js";
-import { extWithHandoff, handoffCellsOf, type ExtBag, type HandoffCells } from "./cells.js";
+import {
+  extWithHandoff,
+  handoffCellsOf,
+  type AutoHandoff,
+  type ExtBag,
+  type HandoffCells,
+} from "./cells.js";
 import {
   cancelDocument as cancelHandoffDocument,
   startDocument as startHandoffDocument,
@@ -26,7 +32,7 @@ export type HandoffDeps = Pick<
 >;
 
 export interface HandoffStart {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly mode?: HandoffMode;
   readonly kind?: HandoffKind;
   readonly now?: () => Date;
@@ -48,42 +54,42 @@ export class Handoff {
 
   async startDocument(
     input: HandoffStart,
-  ): Promise<{ sessionId: string; mode: HandoffMode; kind: HandoffKind }> {
+  ): Promise<{ session_id: string; mode: HandoffMode; kind: HandoffKind }> {
     return await startHandoffDocument(this.app, input);
   }
 
-  cancelDocument(sessionId: string): boolean {
-    return cancelHandoffDocument(this.app, sessionId);
+  cancelDocument(session_id: string): boolean {
+    return cancelHandoffDocument(this.app, session_id);
   }
 
-  updateAutoHandoff(sessionId: string, autoHandoff: boolean): SessionWireRow {
-    const row = this.app.sessions.patch(sessionId, {
-      ext: { key: "handoff", changes: { autoHandoff } },
+  updateAutoHandoff(session_id: string, auto_handoff: AutoHandoff): SessionWireRow {
+    const row = this.app.sessions.patch(session_id, {
+      ext: { key: "handoff", changes: { auto_handoff } },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);
   }
 
-  arm(sessionId: string, handoffPath: string, cwd: string): SelfHandoffWatch {
-    const taken = this.gates.get(sessionId);
+  arm(session_id: string, handoffPath: string, cwd: string): SelfHandoffWatch {
+    const taken = this.gates.get(session_id);
     const gate = taken ?? new HandoffGate();
-    if (taken === undefined) this.gates.set(sessionId, gate);
+    if (taken === undefined) this.gates.set(session_id, gate);
     return gate.arm(handoffPath, cwd);
   }
 
-  disarm(sessionId: string): void {
-    this.gates.get(sessionId)?.disarm();
+  disarm(session_id: string): void {
+    this.gates.get(session_id)?.disarm();
   }
 
-  gateAt(sessionId: string): HandoffGate | undefined {
-    return this.gates.get(sessionId);
+  gateAt(session_id: string): HandoffGate | undefined {
+    return this.gates.get(session_id);
   }
 
-  forget(sessionId: string): void {
-    forgetHandoffAsk(this.app, sessionId);
-    this.gates.delete(sessionId);
+  forget(session_id: string): void {
+    forgetHandoffAsk(this.app, session_id);
+    this.gates.delete(session_id);
   }
 
-  forgetAgent(sessionId: string): void {
-    this.gates.delete(sessionId);
+  forgetAgent(session_id: string): void {
+    this.gates.delete(session_id);
   }
 }

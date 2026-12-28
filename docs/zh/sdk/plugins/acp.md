@@ -9,7 +9,7 @@
 | 导出 | `AcpPlugin` |
 | 插件 id | `acp` |
 | 服务 | `app.acp`（`AcpServe`）：`attach`、`openRemote`、`deliverRemote`、`remoteFrames`、`close` |
-| 路由 | `acp.attach { connectionId }`（订阅，每帧 `{ frame }`）、`acp.frame { connectionId, frame }`（返回 `{}`） |
+| 路由 | `acp.attach { connection_id }`（订阅，每帧 `{ frame }`）、`acp.frame { connection_id, frame }`（返回 `{}`） |
 | 设置项、通知、事件、管线 | 无 |
 | `requires` / `needs` | 无 |
 
@@ -17,8 +17,8 @@
 
 ## 连接与路由
 
-- 一条 ACP 连接对应一个 `AcpAgent`，按每行一份 JSON（ndjson）读写；订阅 `acp.attach` 即建立该连接，订阅关闭时连接结束且 `connectionId` 可以再次使用。
-- 同一 App 上 `connectionId` 不能重复，重复时返回 `acp-connection-taken`；向不存在的连接送帧返回 `acp-connection-missing`。`connectionId` 必须非空。
+- 一条 ACP 连接对应一个 `AcpAgent`，按每行一份 JSON（ndjson）读写；订阅 `acp.attach` 即建立该连接，订阅关闭时连接结束且 `connection_id` 可以再次使用。
+- 同一 App 上 `connection_id` 不能重复，重复时返回 `acp-connection-taken`；向不存在的连接送帧返回 `acp-connection-missing`。`connection_id` 必须非空。
 - `agents-host acp` 通过上述过程转发帧：读取本机令牌后创建连接、订阅 `acp.attach` 并把宿主发出的帧逐行写到 stdout，stdin 的非空行经 `acp.frame` 提交。
 - 未安装 `AcpPlugin` 时 `app.acp` 为 `undefined`，两者都不在路由表中（调用返回 `procedure-missing`）。`agents-host` 默认装配该插件。
 

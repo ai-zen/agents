@@ -12,13 +12,13 @@ export interface CrashErrorCells {
 
   readonly message: string | null;
 
-  readonly messageId: string | null;
+  readonly message_id: string | null;
 }
 
 export interface CrashDumpInput {
 
   readonly dir: string;
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly messages: readonly AgentNS.Message[];
 
   readonly error: Error | CrashErrorCells;
@@ -27,11 +27,11 @@ export interface CrashDumpInput {
 export async function writeCrashDump(input: CrashDumpInput, clock: Clock): Promise<string> {
   await mkdir(input.dir, { recursive: true });
 
-  const file = join(input.dir, `${input.sessionId.replace(/[^A-Za-z0-9._-]/g, "_")}-${clock.now()}.json`);
+  const file = join(input.dir, `${input.session_id.replace(/[^A-Za-z0-9._-]/g, "_")}-${clock.now()}.json`);
   const body = `${JSON.stringify(
     {
-      capturedAt: new Date().toISOString(),
-      sessionId: input.sessionId,
+      captured_at: new Date().toISOString(),
+      session_id: input.session_id,
       error: errorOf(input.error),
       messages: input.messages,
     },

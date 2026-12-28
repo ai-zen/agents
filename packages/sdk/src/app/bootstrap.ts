@@ -34,7 +34,7 @@ export function configRecoveredNotice(
   return {
     level: "warning",
     code: CONFIG_RECOVERED_NOTICE_CODE,
-    durationMs: null,
+    duration_ms: null,
 
     message: `${sentences.join(t("；"))}${t("。")}`,
   };
@@ -143,7 +143,7 @@ async function ensureSeedAgent(
     stamped({
       ...read.document,
       messages,
-      updatedAt: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     }),
   );
   return { outcome: "synced" };
@@ -181,7 +181,7 @@ async function writeDefinition(
   template: FactoryAgentDefinitionDocument | Record<string, unknown>,
 ): Promise<void> {
   const now = new Date().toISOString();
-  await writeJsonFile(path, stamped({ ...template, createdAt: now, updatedAt: now }));
+  await writeJsonFile(path, stamped({ ...template, created_at: now, updated_at: now }));
 }
 
 function refuseForeign(path: string, document: Record<string, unknown>, t: Translator): void {

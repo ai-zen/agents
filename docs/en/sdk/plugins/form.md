@@ -28,7 +28,7 @@ A form schema (`FormSchema`) is a subset of JSON Schema: `type: "object"` with `
 
 Every field may carry `title`, `description` and `default`.
 
-Fields of a form request (`FormRequest`): `id`, `sessionId`, `message`, `requestedSchema`, `blocking` (defaults to `true`; the host does not read it — the caller decides whether to wait for `answer`), `buttons` (optional, values `accept` / `decline` / `cancel`, duplicates removed), `createdAt`.
+Fields of a form request (`FormRequest`): `id`, `session_id`, `message`, `requestedSchema`, `blocking` (defaults to `true`; the host does not read it — the caller decides whether to wait for `answer`), `buttons` (optional, values `accept` / `decline` / `cancel`, duplicates removed), `created_at`.
 
 An answer (`FormAnswer`) is `{ action, content? }`.
 
@@ -37,10 +37,10 @@ An answer (`FormAnswer`) is `{ action, content? }`.
 | Method | Effect |
 |---|---|
 | `askAwaitable(input)` | Puts a form in place and returns `{ request, created, answer }`; when the session already has a form, that form is kept, `created` is `false` and `answer` settles at once with `undefined` |
-| `list(sessionId)` | The form waiting on that session; an empty array when there is none |
+| `list(session_id)` | The form waiting on that session; an empty array when there is none |
 | `get(id)` | Looks up a form request by id |
 | `answer(id, answer)` | Checks the answer and hands it back, returning the form request; an unknown id answers `form-missing` |
-| `forget(sessionId)` | Drops the form waiting on that session and settles the wait with `undefined` |
+| `forget(session_id)` | Drops the form waiting on that session and settles the wait with `undefined` |
 
 A session has at most one form waiting at a time. The promise returned by `answer` settles with the normalised answer when the form is answered, and with `undefined` when the form is dropped by `forget`.
 
@@ -52,13 +52,13 @@ When `action` is `accept`, `content` is checked and any mismatch answers `form-a
 - `content` holds a field that is not in `properties` (`表单中没有字段 {name}`);
 - a value does not fit the field type or its constraints (for example `应为字符串`, `长度不足`, `超过长度上限`, `不在候选值中`, `小于最小值`, `大于最大值`, `应为整数`, `应为布尔值`, `应为数组`).
 
-The message reads `The answer to form "{formId}" does not satisfy the form: {reason}`. The reason fragments listed above have no entries in `en.ts`, so an English host prints them as they are. When `action` is `decline` or `cancel`, `content` is not checked and the answer keeps `action` only.
+The message reads `The answer to form "{form_id}" does not satisfy the form: {reason}`. The reason fragments listed above have no entries in `en.ts`, so an English host prints them as they are. When `action` is `decline` or `cancel`, `content` is not checked and the answer keeps `action` only.
 
 ## Procedures and updates
 
-`form.list { sessionId }` answers `{ forms }` and `form.answer { formId, answer }` answers `{ form }`.
+`form.list { session_id }` answers `{ forms }` and `form.answer { form_id, answer }` answers `{ form }`.
 
-Both asking and answering are sent to clients subscribed to `session.update` (with `sessionUpdate` equal to `_form` and `forms` holding the session's current forms), and the events `form.requested` (`sessionId`, `request`) and `form.answered` (`sessionId`, `formId`, `answer`) are emitted.
+Both asking and answering are sent to clients subscribed to `session.update` (with `sessionUpdate` equal to `_form` and `forms` holding the session's current forms), and the events `form.requested` (`session_id`, `request`) and `form.answered` (`session_id`, `form_id`, `answer`) are emitted.
 
 ## Relation to other modules
 

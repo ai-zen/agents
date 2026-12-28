@@ -19,13 +19,13 @@ export class UnknownToolHintPlugin implements Plugin {
 
   install(app: App): void {
     app.pipeline("unknownTool", async (ctx: UnknownToolContext) => {
-      const toolName = ctx.toolCall.function?.name ?? "unknown";
+      const toolName = ctx.tool_call.function?.name ?? "unknown";
 
       if (toolName.startsWith(ALIAS_PREFIX)) return await aliasedCall(app, ctx, toolName);
 
       const hasMcp = await hasMcpServers(app, ctx.agent.cwd);
 
-      const hasCallMcpTool = ctx.availableTools.some((tool) => tool.name === CALL_MCP_TOOL);
+      const hasCallMcpTool = ctx.available_tools.some((tool) => tool.name === CALL_MCP_TOOL);
 
       if (hasMcp && !hasCallMcpTool) {
         return `Tool "${toolName}" does not exist. An MCP server is configured, but the ${CALL_MCP_TOOL} permission is disabled — adjust permissions if you need to use MCP tools.`;
@@ -55,12 +55,12 @@ async function aliasedCall(
   if (parsed === undefined) return noSuchServer(toolName, known);
   const { server, method } = parsed;
 
-  const callTool = ctx.availableTools.find((tool) => tool.name === CALL_MCP_TOOL);
+  const callTool = ctx.available_tools.find((tool) => tool.name === CALL_MCP_TOOL);
   if (callTool === undefined) {
     return `Tool "${toolName}" does not exist. Cannot call it as an MCP alias: the "tools" permission does not allow "${CALL_MCP_TOOL}" — adjust permissions if you need to use MCP tools.`;
   }
 
-  if (!allowsServer(app, ctx.agent.sessionId, server.id)) {
+  if (!allowsServer(app, ctx.agent.session_id, server.id)) {
     return `Tool "${toolName}" does not exist. Cannot call it as an MCP alias: the "mcps" permission does not allow the MCP server "${server.id}".`;
   }
 
@@ -78,7 +78,7 @@ async function aliasedCall(
   }
 
   const result = await callTool.call(
-    { server: server.id, tool: method, arguments: ctx.toolCall.function?.arguments ?? "" },
+    { server: server.id, tool: method, arguments: ctx.tool_call.function?.arguments ?? "" },
     nestedContextOf(ctx, callTool),
   );
 
@@ -110,12 +110,12 @@ function noSuchServer(toolName: string, known: readonly string[]): string {
 
 function allowsServer(
   app: UnknownToolHintDeps,
-  sessionId: string | undefined,
+  session_id: string | undefined,
   server: string,
 ): boolean {
-  const row = sessionId === undefined ? undefined : app.sessions.row(sessionId);
+  const row = session_id === undefined ? undefined : app.sessions.row(session_id);
   const permissions =
-    row === undefined ? DENY_ALL : (app.agents.get(row.agentId)?.permissions ?? DENY_ALL);
+    row === undefined ? DENY_ALL : (app.agents.get(row.agent_id)?.permissions ?? DENY_ALL);
   return verdictOf(permissions, "mcps", server) === undefined;
 }
 
@@ -123,10 +123,10 @@ function nestedContextOf(ctx: UnknownToolContext, tool: Tool): ToolCallContext {
   return new ToolCallContext({
     agent: ctx.agent,
     cwd: ctx.agent.cwd,
-    sessionId: ctx.agent.sessionId,
-    tool_call: ctx.toolCall,
+    session_id: ctx.agent.session_id,
+    tool_call: ctx.tool_call,
     tool,
-    resultMessage: Message.Tool(ctx.toolCall),
+    result_message: Message.Tool(ctx.tool_call),
     signal: new AbortController().signal,
   });
 }

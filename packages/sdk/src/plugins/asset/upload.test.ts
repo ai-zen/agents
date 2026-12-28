@@ -50,61 +50,61 @@ const CONFIG = {
     {
       id: "ep-a",
       name: "EP A",
-      apiKey: "k",
-      baseUrl: "http://a.test/v1",
+      api_key: "k",
+      base_url: "http://a.test/v1",
       description: "",
-      capabilities: { filesApi: true },
+      capabilities: { files_api: true },
     },
     {
       id: "ep-b",
       name: "EP B",
-      apiKey: "k",
-      baseUrl: "http://b.test/v1",
+      api_key: "k",
+      base_url: "http://b.test/v1",
       description: "",
-      capabilities: { filesApi: true },
+      capabilities: { files_api: true },
     },
     {
       id: "plain",
       name: "Plain",
-      apiKey: "k",
-      baseUrl: "http://plain.test/v1",
+      api_key: "k",
+      base_url: "http://plain.test/v1",
       description: "",
     },
   ],
-  textModels: [
+  text_models: [
     {
       id: "m-a",
-      endpointId: "ep-a",
-      modelName: "m",
+      endpoint_id: "ep-a",
+      model_name: "m",
       vision: true,
       tools: false,
       family: "chat-completions",
     },
     {
       id: "m-b",
-      endpointId: "ep-b",
-      modelName: "m",
+      endpoint_id: "ep-b",
+      model_name: "m",
       vision: true,
       tools: false,
       family: "chat-completions",
     },
     {
       id: "m-plain",
-      endpointId: "plain",
-      modelName: "m",
+      endpoint_id: "plain",
+      model_name: "m",
       vision: true,
       tools: false,
       family: "chat-completions",
     },
   ],
-  imageModels: [
-    { id: "img-a", name: "Img A", endpointId: "ep-a", modelName: "img" },
-    { id: "img-b", name: "Img B", endpointId: "ep-b", modelName: "img" },
-    { id: "img-plain", name: "Img Plain", endpointId: "plain", modelName: "img" },
+  image_models: [
+    { id: "img-a", name: "Img A", endpoint_id: "ep-a", model_name: "img" },
+    { id: "img-b", name: "Img B", endpoint_id: "ep-b", model_name: "img" },
+    { id: "img-plain", name: "Img Plain", endpoint_id: "plain", model_name: "img" },
   ],
-  defaultModel: "m-a",
-  defaultImageModel: "img-a",
-  defaultAgent: "default",
+  default_model: "m-a",
+  default_image_model: "img-a",
+  default_agent: "default",
 };
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -180,11 +180,11 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
 async function draw(
   app: App,
   cwd: string,
-  imageModelId: string,
+  image_model_id: string,
 ): Promise<AgentNS.AssetImageSection> {
   const blocks = (await new GenerateImageTool(app).call(
-    { ...DRAW, model: imageModelId },
-    toolContext({ cwd, sessionId: "s-gen" }),
+    { ...DRAW, model: image_model_id },
+    toolContext({ cwd, session_id: "s-gen" }),
   )) as readonly AgentNS.ContentBlock[];
   return blocks[0] as AgentNS.AssetImageSection;
 }
@@ -193,23 +193,23 @@ async function send(
   app: App,
   cwd: string,
   sent: Recorded[],
-  options: { readonly modelId: string; readonly assetId: string },
+  options: { readonly model_id: string; readonly asset_id: string },
 ): Promise<string> {
   const workspace = app.workspaces.ensure(cwd);
   const row = app.sessions.create({
-    workspaceId: workspace.id,
-    agentId: "default",
-    modelId: options.modelId,
+    workspace_id: workspace.id,
+    agent_id: "default",
+    model_id: options.model_id,
   });
 
-  app.sessions.patch(row.id, { name: "上传那一半", nameSource: "user" });
+  app.sessions.patch(row.id, { name: "上传那一半", name_source: "user" });
 
   const live = await app.sessions.wake(row.id);
   live.agent.pauseInboxOutput();
   live.push({
     content: [
       { type: "text", text: "这张图里是什么" },
-      { type: "image", assetId: options.assetId, mimeType: "image/png" },
+      { type: "image", asset_id: options.asset_id, mime_type: "image/png" },
     ],
   });
   await until(
@@ -221,7 +221,7 @@ async function send(
   );
 
   const landed = app.store.sessionMessages.listBySession(row.id).find((m) => m.role === "user");
-  expect(JSON.stringify(landed?.content)).toContain(options.assetId);
+  expect(JSON.stringify(landed?.content)).toContain(options.asset_id);
 
   await app.sessions.closeAll();
   const chats = sent.filter((one) => one.url.endsWith("/chat/completions")).length;
@@ -235,16 +235,16 @@ async function send(
   return sent.filter((one) => one.url.endsWith("/chat/completions")).at(-1)!.body;
 }
 
-function uploadsTo(sent: readonly Recorded[], baseUrl: string): Recorded[] {
-  return sent.filter((one) => one.url === `${baseUrl}/files`);
+function uploadsTo(sent: readonly Recorded[], base_url: string): Recorded[] {
+  return sent.filter((one) => one.url === `${base_url}/files`);
 }
 
-describe("上传在产生 assetId 的那一步，出网只查表", () => {
+describe("上传在产生 asset_id 的那一步，出网只查表", () => {
   it("真的同一步传：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值", async () => {
     const { app, cwd, sent } = await testbed();
 
     const section = await draw(app, cwd, "img-a");
-    const assetId = section.assetId;
+    const asset_id = section.asset_id;
 
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
     expect(sent.map((one) => one.url)).toEqual([
@@ -252,11 +252,11 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       "http://a.test/v1/files",
     ]);
 
-    expect(app.assets.fileIdOf(assetId, "ep-a")).toBe("file-1");
-    expect(app.store.assets.fileIdOf(assetId, "ep-a")).toBe("file-1");
+    expect(app.assets.fileIdOf(asset_id, "ep-a")).toBe("file-1");
+    expect(app.store.assets.fileIdOf(asset_id, "ep-a")).toBe("file-1");
 
-    expect(app.assets.fileIdOf(assetId, "ep-b")).toBeUndefined();
-    expect(app.store.assets.fileIdOf(assetId, "ep-b")).toBeUndefined();
+    expect(app.assets.fileIdOf(asset_id, "ep-b")).toBeUndefined();
+    expect(app.store.assets.fileIdOf(asset_id, "ep-b")).toBeUndefined();
   }, 30_000);
 
   it("真的复用：同一张图交给同一台端点两次，`/files` 只调一次，第二次请求体里是 `file_id` 块", async () => {
@@ -265,11 +265,11 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     const first = await draw(app, cwd, "img-a");
     const second = await draw(app, cwd, "img-a");
 
-    expect(second.assetId).toBe(first.assetId);
+    expect(second.asset_id).toBe(first.asset_id);
 
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
 
-    const body = await send(app, cwd, sent, { modelId: "m-a", assetId: first.assetId });
+    const body = await send(app, cwd, sent, { model_id: "m-a", asset_id: first.asset_id });
 
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
     expect(body).toContain('"file_id":"file-1"');
@@ -281,9 +281,9 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
     const section = await draw(app, cwd, "img-plain");
     expect(sent.filter((one) => one.url.endsWith("/files"))).toEqual([]);
-    expect(app.assets.fileIdOf(section.assetId, "plain")).toBeUndefined();
+    expect(app.assets.fileIdOf(section.asset_id, "plain")).toBeUndefined();
 
-    const body = await send(app, cwd, sent, { modelId: "m-plain", assetId: section.assetId });
+    const body = await send(app, cwd, sent, { model_id: "m-plain", asset_id: section.asset_id });
     expect(sent.filter((one) => one.url.endsWith("/files"))).toEqual([]);
     expect(body).toContain('"image_url"');
     expect(body).toContain(`data:image/png;base64,${PNG.toString("base64")}`);
@@ -295,9 +295,9 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
     const section = await draw(app, cwd, "img-a");
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
-    expect(app.assets.fileIdOf(section.assetId, "ep-b")).toBeUndefined();
+    expect(app.assets.fileIdOf(section.asset_id, "ep-b")).toBeUndefined();
 
-    const body = await send(app, cwd, sent, { modelId: "m-b", assetId: section.assetId });
+    const body = await send(app, cwd, sent, { model_id: "m-b", asset_id: section.asset_id });
 
     expect(uploadsTo(sent, "http://b.test/v1")).toEqual([]);
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
@@ -305,7 +305,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     expect(body).toContain(`data:image/png;base64,${PNG.toString("base64")}`);
     expect(body).not.toContain('"file_id"');
 
-    expect(app.store.assets.fileIdOf(section.assetId, "ep-b")).toBeUndefined();
+    expect(app.store.assets.fileIdOf(section.asset_id, "ep-b")).toBeUndefined();
   }, 30_000);
 
   it("不给 `sessionId`：`asset.upload` 不传、不记，素材照样落地", async () => {
@@ -328,16 +328,16 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
     const { app, cwd, sent } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({
-      workspaceId: workspace.id,
-      agentId: "default",
-      modelId: "m-a",
+      workspace_id: workspace.id,
+      agent_id: "default",
+      model_id: "m-a",
     });
 
     const first = await app.assets.upload({
       base64: PNG.toString("base64"),
       mime: "image/png",
       name: "pasted.png",
-      sessionId: row.id,
+      session_id: row.id,
     });
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
     expect(app.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
@@ -351,7 +351,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       base64: PNG2.toString("base64"),
       mime: "image/png",
       name: "pasted-2.png",
-      sessionId: row.id,
+      session_id: row.id,
     });
     expect(second.id).not.toBe(first.id);
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(2);
@@ -364,7 +364,7 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
       base64: PNG.toString("base64"),
       mime: "image/png",
       name: "pasted.png",
-      sessionId: "no-such-session",
+      session_id: "no-such-session",
     });
     expect(sent).toEqual([]);
     expect(app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
@@ -378,15 +378,15 @@ describe("上传在产生 assetId 的那一步，出网只查表", () => {
 
     expect(sent.filter((one) => one.url.endsWith("/files")).length).toBe(1);
 
-    expect(app.assets.fileIdOf(section.assetId, "ep-a")).toBeUndefined();
-    expect(app.store.assets.fileIdOf(section.assetId, "ep-a")).toBeUndefined();
-    expect(app.assets.get(section.assetId)).toBeDefined();
-    expect((await app.assets.bytesOf(section.assetId))?.byteLength).toBe(PNG.byteLength);
+    expect(app.assets.fileIdOf(section.asset_id, "ep-a")).toBeUndefined();
+    expect(app.store.assets.fileIdOf(section.asset_id, "ep-a")).toBeUndefined();
+    expect(app.assets.get(section.asset_id)).toBeDefined();
+    expect((await app.assets.bytesOf(section.asset_id))?.byteLength).toBe(PNG.byteLength);
 
     expect(
-      warns.filter((line) => line.includes(`Could not upload asset "${section.assetId}"`)),
+      warns.filter((line) => line.includes(`Could not upload asset "${section.asset_id}"`)),
     ).toEqual([
-      `Could not upload asset "${section.assetId}" to "http://a.test/v1/files": ` +
+      `Could not upload asset "${section.asset_id}" to "http://a.test/v1/files": ` +
         `Could not upload to "http://a.test/v1/files": the endpoint answered HTTP 500 Oops: nope`,
     ]);
   }, 30_000);

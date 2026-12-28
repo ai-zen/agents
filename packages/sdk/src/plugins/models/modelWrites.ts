@@ -15,20 +15,20 @@ function idOf(row: Record<string, unknown>): string | undefined {
 }
 
 function endpointIdOf(row: Record<string, unknown>): string | undefined {
-  return textOf(row.endpointId);
+  return textOf(row.endpoint_id);
 }
 
 function isCatalogEndpoint(
   factory: FactoryModelsDocument,
-  endpointId: string | undefined,
+  endpoint_id: string | undefined,
 ): boolean {
-  if (endpointId === undefined) return false;
-  return factory.endpoints.some((endpoint) => endpoint.id === endpointId);
+  if (endpoint_id === undefined) return false;
+  return factory.endpoints.some((endpoint) => endpoint.id === endpoint_id);
 }
 
-function hasEndpoint(document: Record<string, unknown>, endpointId: string | undefined): boolean {
-  if (endpointId === undefined) return false;
-  return rowsOf(document.endpoints).some((row) => idOf(row) === endpointId);
+function hasEndpoint(document: Record<string, unknown>, endpoint_id: string | undefined): boolean {
+  if (endpoint_id === undefined) return false;
+  return rowsOf(document.endpoints).some((row) => idOf(row) === endpoint_id);
 }
 
 export function createModel(
@@ -46,20 +46,20 @@ export function createModel(
     );
   }
 
-  const endpointId = endpointIdOf(model);
-  assertUserEndpoint(factory, endpointId, t("新增"), t);
+  const endpoint_id = endpointIdOf(model);
+  assertUserEndpoint(factory, endpoint_id, t("新增"), t);
 
-  const models = rowsOf(document.textModels);
+  const models = rowsOf(document.text_models);
   if (models.some((row) => idOf(row) === id)) {
     throw new HostError("model-exists", t("已存在 id 为「{id}」的模型", { id }), {
       entity: "model",
-      modelId: id,
+      model_id: id,
     });
   }
 
   const next: Record<string, unknown> = { ...model, id };
   assertTextModelWritable(document, next, t);
-  return { textModels: [...models, next] };
+  return { text_models: [...models, next] };
 }
 
 export function updateModel(
@@ -69,7 +69,7 @@ export function updateModel(
   change: Record<string, unknown>,
   t: Translator,
 ): ConfigPatch {
-  const models = rowsOf(document.textModels);
+  const models = rowsOf(document.text_models);
   const found = models.find((row) => idOf(row) === id);
   if (found === undefined) throw modelNotFound(id, t);
 
@@ -84,7 +84,7 @@ export function updateModel(
   assertUserEndpoint(factory, endpointIdOf(next), t("指向出厂端点"), t);
 
   assertTextModelWritable(document, next, t);
-  return { textModels: models.map((row) => (idOf(row) === id ? next : row)) };
+  return { text_models: models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 export function removeModel(
@@ -94,7 +94,7 @@ export function removeModel(
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const models = rowsOf(document.textModels);
+  const models = rowsOf(document.text_models);
   const removed = models.find((row) => idOf(row) === id);
   if (removed === undefined) throw modelNotFound(id, t);
   assertUserEndpoint(factory, endpointIdOf(removed), t("删除"), t);
@@ -105,12 +105,12 @@ export function removeModel(
   const replacement = remaining.find((row) => endpointIdOf(row) === removedEndpointId);
   const replacementId = replacement === undefined ? undefined : idOf(replacement);
 
-  const patch: Record<string, unknown> = { textModels: remaining };
-  for (const field of ["defaultModel", "namingModel"] as const) {
+  const patch: Record<string, unknown> = { text_models: remaining };
+  for (const field of ["default_model", "naming_model"] as const) {
     if (textOf(document[field]) === id) patch[field] = replacementId;
   }
-  if (textOf(document.defaultMigrationModel) === id) {
-    patch.defaultMigrationModel = replacementId ?? defaults.defaultMigrationModel;
+  if (textOf(document.default_migration_model) === id) {
+    patch.default_migration_model = replacementId ?? defaults.default_migration_model;
   }
   return patch;
 }
@@ -121,33 +121,33 @@ export function resetModel(
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const models = rowsOf(document.textModels);
+  const models = rowsOf(document.text_models);
   const found = models.find((row) => idOf(row) === id);
   if (found === undefined) throw modelNotFound(id, t);
 
-  const definition = factory.textModels.find((row) => row.id === id);
+  const definition = factory.text_models.find((row) => row.id === id);
   if (definition === undefined) {
     throw new HostError(
       "model-not-in-catalog",
       t("「{id}」不是当前版本出厂内置的模型：没有可恢复的出厂定义", { id }),
-      { entity: "model", modelId: id },
+      { entity: "model", model_id: id },
     );
   }
 
-  if (endpointIdOf(found) !== definition.endpointId) {
+  if (endpointIdOf(found) !== definition.endpoint_id) {
     throw new HostError(
       "model-reset-endpoint-mismatch",
       t(
         "模型「{id}」当前位于端点「{current}」，而出厂定义将其放在端点「{catalog}」：恢复后它会移到由代码提供的端点下",
-        { id, current: endpointIdOf(found) ?? "", catalog: String(definition.endpointId) },
+        { id, current: endpointIdOf(found) ?? "", catalog: String(definition.endpoint_id) },
       ),
-      { entity: "model", modelId: id, endpointId: endpointIdOf(found) },
+      { entity: "model", model_id: id, endpoint_id: endpointIdOf(found) },
     );
   }
 
   const next: Record<string, unknown> = { ...definition };
-  assertEndpointExists(document, definition.endpointId, t);
-  return { textModels: models.map((row) => (idOf(row) === id ? next : row)) };
+  assertEndpointExists(document, definition.endpoint_id, t);
+  return { text_models: models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 export function createImageModel(
@@ -164,17 +164,17 @@ export function createImageModel(
     );
   }
 
-  const imageModels = rowsOf(document.imageModels);
-  if (imageModels.some((row) => idOf(row) === id)) {
+  const image_models = rowsOf(document.image_models);
+  if (image_models.some((row) => idOf(row) === id)) {
     throw new HostError("image-model-exists", t("已存在 id 为「{id}」的图片模型", { id }), {
       entity: "imageModel",
-      imageModelId: id,
+      image_model_id: id,
     });
   }
 
   const created: Record<string, unknown> = { ...model, id };
   assertImageEndpoint(document, created, t);
-  return { imageModels: [...imageModels, created] };
+  return { image_models: [...image_models, created] };
 }
 
 export function updateImageModel(
@@ -183,8 +183,8 @@ export function updateImageModel(
   change: Record<string, unknown>,
   t: Translator,
 ): ConfigPatch {
-  const imageModels = rowsOf(document.imageModels);
-  const found = imageModels.find((row) => idOf(row) === id);
+  const image_models = rowsOf(document.image_models);
+  const found = image_models.find((row) => idOf(row) === id);
   if (found === undefined) throw imageModelNotFound(id, t);
 
   const patch: Record<string, unknown> = { ...change };
@@ -195,7 +195,7 @@ export function updateImageModel(
 
   const next: Record<string, unknown> = { ...found, ...patch };
   assertImageEndpoint(document, next, t);
-  return { imageModels: imageModels.map((row) => (idOf(row) === id ? next : row)) };
+  return { image_models: image_models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 export function removeImageModel(
@@ -205,18 +205,18 @@ export function removeImageModel(
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const imageModels = rowsOf(document.imageModels);
-  const removed = imageModels.find((row) => idOf(row) === id);
+  const image_models = rowsOf(document.image_models);
+  const removed = image_models.find((row) => idOf(row) === id);
   if (removed === undefined) throw imageModelNotFound(id, t);
 
   const removedEndpointId = endpointIdOf(removed);
-  const remaining = imageModels.filter((row) => idOf(row) !== id);
+  const remaining = image_models.filter((row) => idOf(row) !== id);
   const replacement = remaining.find((row) => endpointIdOf(row) === removedEndpointId);
 
-  const patch: Record<string, unknown> = { imageModels: remaining };
-  if (textOf(document.defaultImageModel) === id) {
-    patch.defaultImageModel =
-      replacement === undefined ? defaults.defaultImageModel : idOf(replacement);
+  const patch: Record<string, unknown> = { image_models: remaining };
+  if (textOf(document.default_image_model) === id) {
+    patch.default_image_model =
+      replacement === undefined ? defaults.default_image_model : idOf(replacement);
   }
   return patch;
 }
@@ -227,39 +227,39 @@ export function resetImageModel(
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const imageModels = rowsOf(document.imageModels);
-  const found = imageModels.find((row) => idOf(row) === id);
+  const image_models = rowsOf(document.image_models);
+  const found = image_models.find((row) => idOf(row) === id);
   if (found === undefined) throw imageModelNotFound(id, t);
 
-  const definition = factory.imageModels.find((row) => row.id === id);
+  const definition = factory.image_models.find((row) => row.id === id);
   if (definition === undefined) {
     throw new HostError(
       "image-model-not-in-catalog",
       t("「{id}」不是当前版本出厂内置的图片模型：没有可恢复的出厂定义", { id }),
-      { entity: "imageModel", imageModelId: id },
+      { entity: "imageModel", image_model_id: id },
     );
   }
 
   const next: Record<string, unknown> = { ...definition };
   assertImageEndpoint(document, next, t);
-  return { imageModels: imageModels.map((row) => (idOf(row) === id ? next : row)) };
+  return { image_models: image_models.map((row) => (idOf(row) === id ? next : row)) };
 }
 
 function assertUserEndpoint(
   factory: FactoryModelsDocument,
-  endpointId: string | undefined,
+  endpoint_id: string | undefined,
   action: string,
   t: Translator,
 ): void {
-  if (!isCatalogEndpoint(factory, endpointId)) return;
+  if (!isCatalogEndpoint(factory, endpoint_id)) return;
 
   throw new HostError(
     "model-on-catalog-endpoint",
-    t("端点「{endpointId}」是内置目录，其上的模型由代码提供，不能{action}", {
-      endpointId: String(endpointId),
+    t("端点「{endpoint_id}」是内置目录，其上的模型由代码提供，不能{action}", {
+      endpoint_id: String(endpoint_id),
       action,
     }),
-    { entity: "model", endpointId },
+    { entity: "model", endpoint_id },
   );
 }
 
@@ -268,9 +268,9 @@ function assertTextModelWritable(
   model: Record<string, unknown>,
   t: Translator,
 ): void {
-  assertEndpointExists(document, model.endpointId, t);
+  assertEndpointExists(document, model.endpoint_id, t);
 
-  for (const level of asArray(model.reasoningLevels)) {
+  for (const level of asArray(model.reasoning_levels)) {
     if (typeof level === "string" && isReasoningLevel(level)) continue;
     throw new HostError(
       "model-reasoning-level-unknown",
@@ -278,23 +278,23 @@ function assertTextModelWritable(
         level: JSON.stringify(level),
         levels: REASONING_LEVELS.join(" / "),
       }),
-      { entity: "model", modelId: idOf(model) },
+      { entity: "model", model_id: idOf(model) },
     );
   }
 }
 
 function assertEndpointExists(
   document: Record<string, unknown>,
-  endpointId: unknown,
+  endpoint_id: unknown,
   t: Translator,
 ): void {
-  const id = textOf(endpointId);
+  const id = textOf(endpoint_id);
   if (hasEndpoint(document, id)) return;
 
   throw new HostError(
     "model-endpoint-missing",
     id === undefined ? t("该模型没有指定端点") : t("配置中没有 id 为「{id}」的端点", { id }),
-    { entity: "model", endpointId: id },
+    { entity: "model", endpoint_id: id },
   );
 }
 
@@ -305,13 +305,13 @@ function assertImageEndpoint(
 ): void {
   if (hasEndpoint(document, endpointIdOf(model))) return;
 
-  const endpointId = endpointIdOf(model);
+  const endpoint_id = endpointIdOf(model);
   throw new HostError(
     "image-model-endpoint-missing",
-    endpointId === undefined
+    endpoint_id === undefined
       ? t("该图片模型没有指定端点")
-      : t("配置中没有 id 为「{id}」的端点", { id: endpointId }),
-    { entity: "imageModel", endpointId },
+      : t("配置中没有 id 为「{id}」的端点", { id: endpoint_id }),
+    { entity: "imageModel", endpoint_id },
   );
 }
 
@@ -323,14 +323,14 @@ function isReasoningLevel(level: string): boolean {
 function modelNotFound(id: string, t: Translator): HostError {
   return new HostError("model-missing", t("配置中没有 id 为「{id}」的模型", { id }), {
     entity: "model",
-    modelId: id,
+    model_id: id,
   });
 }
 
 function imageModelNotFound(id: string, t: Translator): HostError {
   return new HostError("image-model-missing", t("配置中没有 id 为「{id}」的图片模型", { id }), {
     entity: "imageModel",
-    imageModelId: id,
+    image_model_id: id,
   });
 }
 
@@ -340,7 +340,7 @@ function modelIdImmutable(id: string, next: unknown, t: Translator): HostError {
     t("模型「{id}」的 id 不能修改：默认项与会话行按 id 引用模型，改名会同时改变这些引用", {
       id,
     }),
-    { entity: "model", modelId: id, nextId: next },
+    { entity: "model", model_id: id, nextId: next },
   );
 }
 
@@ -350,6 +350,6 @@ function imageModelIdImmutable(id: string, next: unknown, t: Translator): HostEr
     t("图片模型「{id}」的 id 不能修改：默认项按 id 引用图片模型，改名会同时改变这些引用", {
       id,
     }),
-    { entity: "imageModel", imageModelId: id, nextId: next },
+    { entity: "imageModel", image_model_id: id, nextId: next },
   );
 }

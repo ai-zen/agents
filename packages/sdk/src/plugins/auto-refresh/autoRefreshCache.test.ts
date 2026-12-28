@@ -99,16 +99,16 @@ const CACHE_CONFIG = {
     {
       id: "cache-endpoint",
       name: "Cache endpoint",
-      apiKey: "k",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "k",
+      base_url: "http://127.0.0.1:1/v1",
       description: "nobody listens here",
     },
   ],
-  textModels: [
+  text_models: [
     {
       id: "cache-model",
-      endpointId: "cache-endpoint",
-      modelName: "cache-model",
+      endpoint_id: "cache-endpoint",
+      model_name: "cache-model",
       family: CACHE_FAMILY,
     },
   ],
@@ -152,7 +152,7 @@ async function testbed(cell?: unknown): Promise<Bench> {
   );
 
   const settingsText = JSON.stringify({
-    defaultModel: "cache-model",
+    default_model: "cache-model",
     ...(cell === undefined ? {} : { autoRefreshTools: cell }),
   });
 
@@ -183,9 +183,9 @@ async function testbed(cell?: unknown): Promise<Bench> {
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspaceId: workspace.id, agentId: "all-tools" });
+  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "all-tools" });
 
-  app.sessions.patch(row.id, { name: `会话 ${row.id}`, nameSource: "user" });
+  app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
   const live = await app.sessions.wake(row.id);
   return { app, cwd, id: row.id, live };
 }
@@ -213,9 +213,9 @@ function notesIn(request: SeenRequest): SeenMessage[] {
   );
 }
 
-function notesInLedger(app: App, sessionId: string): MessageRow[] {
+function notesInLedger(app: App, session_id: string): MessageRow[] {
   return app.store.sessionMessages
-    .listBySession(sessionId)
+    .listBySession(session_id)
     .filter(
       (row) => row.source?.kind === "system" && row.source.label === TOOLS_CHANGED_SOURCE_LABEL,
     );

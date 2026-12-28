@@ -41,7 +41,7 @@ export class LoadSkillTool implements Tool {
     const args = objectArg(input);
     if (typeof args === "string") return args;
 
-    const name = stringArg(args, "name") ?? stringArg(args, "skill_id");
+    const name = stringArg(args, "name");
     if (name === undefined) return 'load_skill expects "name" to be a string';
 
     const skill = this.byId.get(name);

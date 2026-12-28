@@ -33,9 +33,9 @@ const errorSchema = z.object({ code: z.string(), message: z.string() });
 type SessionError = z.infer<typeof errorSchema>;
 
 export const inboxEntrySchema = z.object({
-  messageId: z.string(),
+  message_id: z.string(),
 
-  createdAt: z.number(),
+  created_at: z.number(),
   priority: z.enum(["high", "low"]),
 
   source: borrowedSchema<AgentNS.MessageSource>().optional(),
@@ -47,23 +47,20 @@ export type WireInboxEntry = z.infer<typeof inboxEntrySchema>;
 
 export function inboxEntriesOf(entries: readonly InboxEntry[]): WireInboxEntry[] {
   return entries.map((entry) => ({
-    messageId: entry.id,
-    createdAt: entry.createdAt,
+    message_id: entry.id,
+    created_at: entry.created_at,
     priority: entry.priority,
     source: entry.source,
     content: entry.content,
   }));
 }
 
-export function blocksOf(content: AgentNS.MessageContent | undefined): AgentNS.ContentBlock[] {
+export function blocksOf(
+  content: AgentNS.MessageContent | undefined,
+): AgentNS.MessageContentSection[] {
   if (content === undefined) return [];
   if (typeof content === "string") return [{ type: "text", text: content }];
-  const blocks: AgentNS.ContentBlock[] = [];
-  for (const section of content) {
-    if (section.type === "text") blocks.push({ type: "text", text: section.text });
-    else if (section.type === "image") blocks.push(section);
-  }
-  return blocks;
+  return [...content];
 }
 
 function textOfChunk(chunk: unknown): string | undefined {
@@ -90,13 +87,13 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
 
   z.object({
     sessionUpdate: z.literal("agent_message_chunk"),
-    messageId: z.string(),
+    message_id: z.string(),
     content: textBlockSchema,
   }),
 
   z.object({
     sessionUpdate: z.literal("agent_thought_chunk"),
-    messageId: z.string(),
+    message_id: z.string(),
     content: textBlockSchema,
   }),
 
@@ -107,7 +104,7 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   z.object({
     sessionUpdate: z.literal("state_update"),
 
-    state: z.enum(["running", "pending", "idle", "unknown"]),
+    state: z.enum(AgentNS.AGENT_STATES),
     stopReason: stopReasonSchema.optional(),
 
     error: errorSchema.optional(),
@@ -116,7 +113,7 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
   z.object({
     sessionUpdate: z.literal("_message_removed"),
 
-    messageId: z.string(),
+    message_id: z.string(),
 
     removed: z.number(),
   }),
@@ -128,12 +125,12 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
 
   z.object({
     sessionUpdate: z.literal("_handoff"),
-    handingOff: z.boolean(),
+    handing_off: z.boolean(),
   }),
 
   z.object({
     sessionUpdate: z.literal("_request_open"),
-    messageId: z.string(),
+    message_id: z.string(),
   }),
 
   z.object({
@@ -163,7 +160,7 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
 ]);
 
 export const sessionUpdateFrameSchema = z.object({
-  sessionId: z.string(),
+  session_id: z.string(),
   update: sessionUpdateSchema,
 });
 
@@ -171,12 +168,10 @@ export type StopReason = z.infer<typeof stopReasonSchema>;
 export type SessionUpdate = z.infer<typeof sessionUpdateSchema>;
 export type SessionUpdateFrame = z.infer<typeof sessionUpdateFrameSchema>;
 
-type StateOnWire = "running" | "pending" | "idle";
-
-type StateOnWireUpdate = Omit<
+type StateUpdatePayload = Omit<
   Extract<SessionUpdate, { sessionUpdate: "state_update" }>,
   "sessionUpdate" | "state"
-> & { readonly state: StateOnWire };
+> & { readonly state: AgentNS.AgentState };
 
 function stopReasonOf(message: AgentNS.Message): StopReason {
   if (message.status === AgentNS.MessageStatus.Aborted) return "cancelled";
@@ -206,23 +201,24 @@ function carriesWholeMessage(chunk: unknown): boolean {
 }
 
 export function sessionFrameOf(
-  sessionId: string,
+  session_id: string,
   claims: readonly RowCells[],
   row: SessionRow | undefined,
   session: Session | undefined,
+  attended: boolean,
   log: Log,
 ): SessionUpdateFrame | undefined {
   try {
     return {
-      sessionId,
+      session_id,
       update: {
         sessionUpdate: "_session",
-        session: row === undefined ? null : sessionViewOf(claims, row, session),
+        session: row === undefined ? null : sessionViewOf(claims, row, session, attended),
       },
     };
   } catch (cause) {
     log.warn(
-      `Cannot announce the end of the update stream of session "${sessionId}": ${
+      `Cannot announce the end of the update stream of session "${session_id}": ${
         cause instanceof Error ? cause.message : String(cause)
       }`,
     );
@@ -232,7 +228,7 @@ export function sessionFrameOf(
 
 export async function* sessionUpdates(
   session: Session,
-  sessionId: string,
+  session_id: string,
 ): AsyncIterable<SessionUpdateFrame> {
   const agent = session.agent;
   const queue: SessionUpdateFrame[] = [];
@@ -241,7 +237,7 @@ export async function* sessionUpdates(
 
   let stopReason: StopReason | undefined;
 
-  let reported: StateOnWire | undefined;
+  let reported: AgentNS.AgentState | undefined;
 
   const wakeUp = (): void => {
     const once = notify;
@@ -250,18 +246,18 @@ export async function* sessionUpdates(
   };
 
   const send = (update: SessionUpdate): void => {
-    queue.push({ sessionId, update });
+    queue.push({ session_id, update });
     wakeUp();
   };
 
-  const sendState = (update: StateOnWireUpdate): void => {
+  const sendState = (update: StateUpdatePayload): void => {
     if (reported === update.state) return;
     reported = update.state;
     send({ sessionUpdate: "state_update", ...update });
   };
 
-  const sendRunning = (): void => {
-    sendState({ state: "running" });
+  const sendWorking = (): void => {
+    sendState({ state: "working" });
   };
 
   const sendPending = (): void => {
@@ -301,7 +297,7 @@ export async function* sessionUpdates(
     if (reasoning !== undefined && reasoning !== "") {
       send({
         sessionUpdate: "agent_thought_chunk",
-        messageId: source.message.id,
+        message_id: source.message.id,
         content: { type: "text", text: reasoning },
       });
     }
@@ -310,7 +306,7 @@ export async function* sessionUpdates(
     if (text !== undefined) {
       send({
         sessionUpdate: "agent_message_chunk",
-        messageId: source.message.id,
+        message_id: source.message.id,
         content: { type: "text", text },
       });
     }
@@ -318,7 +314,7 @@ export async function* sessionUpdates(
   });
 
   const offRequestOpen = agent.on("request-open", ({ message }) => {
-    send({ sessionUpdate: "_request_open", messageId: message.id });
+    send({ sessionUpdate: "_request_open", message_id: message.id });
   });
 
   let inboxFlushQueued = false;
@@ -375,7 +371,7 @@ export async function* sessionUpdates(
     sendMessage(message);
   });
 
-  const offWorking = agent.on("working", () => sendRunning());
+  const offWorking = agent.on("working", () => sendWorking());
   const offPending = agent.on("pending", () => sendPending());
   const offIdle = agent.on("idle", () => sendIdle(undefined));
 
@@ -395,7 +391,7 @@ export async function* sessionUpdates(
 
   const offUpdate = session.onUpdate((update) => send(update));
 
-  if (agent.state === "working") sendRunning();
+  if (agent.state === "working") sendWorking();
   else if (agent.state === "pending") sendPending();
   else sendIdle(undefined);
 

@@ -9,7 +9,7 @@
 | Export | `AcpPlugin` |
 | Plugin id | `acp` |
 | Service | `app.acp` (`AcpServe`): `attach`, `openRemote`, `deliverRemote`, `remoteFrames`, `close` |
-| Procedures | `acp.attach { connectionId }` (subscription, one `{ frame }` per frame), `acp.frame { connectionId, frame }` (answers `{}`) |
+| Procedures | `acp.attach { connection_id }` (subscription, one `{ frame }` per frame), `acp.frame { connection_id, frame }` (answers `{}`) |
 | Settings, notices, events, pipeline | None |
 | `requires` / `needs` | None |
 
@@ -17,8 +17,8 @@
 
 ## Connections and procedures
 
-- One ACP connection corresponds to one `AcpAgent` and speaks one JSON object per line (ndjson); subscribing to `acp.attach` opens that connection, and when the subscription ends the connection ends and its `connectionId` can be used again.
-- A `connectionId` cannot repeat on one app: a repeat answers `acp-connection-taken`, and a frame sent to a connection that does not exist answers `acp-connection-missing`. A `connectionId` must be non-empty.
+- One ACP connection corresponds to one `AcpAgent` and speaks one JSON object per line (ndjson); subscribing to `acp.attach` opens that connection, and when the subscription ends the connection ends and its `connection_id` can be used again.
+- A `connection_id` cannot repeat on one app: a repeat answers `acp-connection-taken`, and a frame sent to a connection that does not exist answers `acp-connection-missing`. A `connection_id` must be non-empty.
 - `agents-host acp` forwards frames through these procedures: after reading the local token it opens a connection, subscribes to `acp.attach` and writes the frames the host emits to stdout line by line, submitting every non-empty stdin line through `acp.frame`.
 - Without `AcpPlugin`, `app.acp` is `undefined` and neither procedure is in the routing table (calling one answers `procedure-missing`). `agents-host` assembles this plugin by default.
 

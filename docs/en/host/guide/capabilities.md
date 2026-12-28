@@ -24,7 +24,7 @@ The built-in tools have no prefix in their names, and whether one is available d
 | `read` | Reads a file or a range of it; with no range given and a file over 300 KiB, the read is refused and the file size is stated |
 | `inspect_file` | Returns only the structure of a file (line count, character count, line endings and so on); streams, with no size limit |
 | `write` | Writes a file, creating missing parent directories |
-| `edit` | Replaces exactly one place; with `isReplaceAll` true, replaces every match |
+| `edit` | Replaces exactly one place; with `is_replace_all` true, replaces every match |
 | `batch_edit` | Applies several replacements in one call; a replacement that does not match reports why while the others still land |
 | `exec` | Runs a command in the working directory of the session; `timeout` is required, in milliseconds and at most 10000 (use `async_exec` for longer commands) |
 | `spawn` | Starts a command and returns the process id at once, without exit code or output |
@@ -39,8 +39,8 @@ The source `session-search` of the `search` plugin offers two read-only tools (t
 
 | Tool | Purpose |
 |---|---|
-| `find_session_content` | Searches message bodies in the current workspace (archived sessions included) or in this session's handoff chain, returning snippets with `sessionId` / `messageId` |
-| `read_session_content` | Reads one message and its surrounding context by `sessionId` + `messageId` (hidden messages included) |
+| `find_session_content` | Searches message bodies in the current workspace (archived sessions included) or in this session's handoff chain, returning snippets with `session_id` / `message_id` |
+| `read_session_content` | Reads one message and its surrounding context by `session_id` + `message_id` (hidden messages included) |
 
 The default search range includes archived sessions and there is no cross-workspace range; for details and arguments see the [search plugin reference](../../sdk/plugins/search.md).
 
@@ -80,11 +80,11 @@ MCP servers provide external tools and resources to the agent. Configuration com
 | `user` | `<data root>/v2/mcp.json` | Yes |
 | `userAgents` | `~/.agents/mcp.json` | No |
 
-The file format is `{ "mcpServers": { "<name>": … } }`:
+The file format is `{ "mcp_servers": { "<name>": … } }`:
 
 ```json
 {
-  "mcpServers": {
+  "mcp_servers": {
     "demo": { "command": "node", "args": ["./server.mjs"], "env": { "TOKEN": "…" } },
     "remote": { "type": "http", "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer …" } }
   }
@@ -112,13 +112,13 @@ Without an explicit transport, an entry with `command` is treated as `stdio` and
 - A dimension that gives both `allow` and `deny`, or neither, produces a warning when the definition is read and is then treated as denying everything in that dimension; writing that form through `agents.create` / `agents.update` returns `agent-permission-ambiguous`.
 - The per-dimension top-level form `{ "allow": { "tools": […], "skills": […], "mcps": […] } }` is also accepted (`deny` likewise): when a dimension has a rule in the per-dimension form, that rule is used for it.
 
-Capabilities excluded by permissions **never enter the capability list of the model**: the model cannot see them, rather than being refused after calling them. The reason is written to the log and can be read with `host.diagnostics { sessionId }`: `not-allowed` (not in the allow-list), `denied` (in the deny-list), `missing-domain` (the domain it requires does not exist), `image-models-missing` (no image model in the catalog), `model-input` (the model does not accept the input it needs) and `excluded` (excluded by shape in a one-shot call).
+Capabilities excluded by permissions **never enter the capability list of the model**: the model cannot see them, rather than being refused after calling them. The reason is written to the log and can be read with `host.diagnostics { session_id }`: `not-allowed` (not in the allow-list), `denied` (in the deny-list), `missing-domain` (the domain it requires does not exist), `image-models-missing` (no image model in the catalog), `model-input` (the model does not accept the input it needs) and `excluded` (excluded by shape in a one-shot call).
 
 ## Making a change take effect
 
 After you change tool, skill or MCP files on disk, a manual refresh or automatic refresh makes the new list take effect:
 
-- **Manual refresh**: run `/reload` in the terminal client, or call `workspace.reload { workspaceId }`. It re-reads the model catalog and agent definitions, lets every source rescan the directory, and returns how many candidates each source offered, how many are available, and the errors; after the model catalog has been re-read, the model choices of running sessions are refreshed too.
+- **Manual refresh**: run `/reload` in the terminal client, or call `workspace.reload { workspace_id }`. It re-reads the model catalog and agent definitions, lets every source rescan the directory, and returns how many candidates each source offered, how many are available, and the errors; after the model catalog has been re-read, the model choices of running sessions are refreshed too.
 - **Automatic refresh**: the `autoRefreshTools` setting is `inner-loop-start` (the default: rescan before every request), `outer-loop-start` (at the start of every batch) or `off` (no automatic rescanning). Automatic rescans are deduplicated per workspace, so a workspace runs one refresh at a time.
 
 When the tool list changes there are two ways to handle it:
@@ -126,8 +126,8 @@ When the tool list changes there are two ways to handle it:
 - **Incremental hint (`hint`, the default)**: the tool list a session settled on at its first request is never reordered mid-session (reordering would invalidate the prefix cache); the host compares the current list with the list last reported to the model and appends a hidden message stating which tools were added, replaced or removed.
 - **Force refresh (`refresh`)**: the frozen tool list is replaced outright with the current assembly and no diff message is appended, so the next request's `tools` is the current list.
 
-Replying a session because its agent definition changed, and swap handoffs (`kind: "swap"`), use force refresh; source changes (`workspace.reload`, automatic refresh) use the incremental hint by default, and `workspace.reload` accepts `toolChange: "refresh"` to force a refresh. `wake` / `restart` also accept `toolChange` (default `hint`). For details see the [automatic refresh reference](../../sdk/plugins/auto-refresh.md).
+Replying a session because its agent definition changed, and swap handoffs (`kind: "swap"`), use force refresh; source changes (`workspace.reload`, automatic refresh) use the incremental hint by default, and `workspace.reload` accepts `tool_change: "refresh"` to force a refresh. `wake` / `restart` also accept `tool_change` (default `hint`). For details see the [automatic refresh reference](../../sdk/plugins/auto-refresh.md).
 
 ## Forms
 
-An MCP server asking for arguments and a handoff asking which mode to use share one form mechanism: the host places a form on the session (one at a time per session) carrying `message`, `requestedSchema` (a subset of JSON Schema), `blocking` and optional buttons. Clients read the attached form with `form.list { sessionId }` and answer it with `form.answer { formId, answer: { action, content? } }`, where `action` is `accept`, `decline` or `cancel`; the session's live stream also carries a `_form` frame. When the form cannot be presented or nobody answers, the host answers `cancel` on your behalf. For details see the [form reference](../../sdk/plugins/form.md).
+An MCP server asking for arguments and a handoff asking which mode to use share one form mechanism: the host places a form on the session (one at a time per session) carrying `message`, `requestedSchema` (a subset of JSON Schema), `blocking` and optional buttons. Clients read the attached form with `form.list { session_id }` and answer it with `form.answer { form_id, answer: { action, content? } }`, where `action` is `accept`, `decline` or `cancel`; the session's live stream also carries a `_form` frame. When the form cannot be presented or nobody answers, the host answers `cancel` on your behalf. For details see the [form reference](../../sdk/plugins/form.md).

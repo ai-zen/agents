@@ -50,11 +50,11 @@ console.log((await client.host.initialize.query()).versions.host);
 
 ## 配置模型密钥
 
-模型目录保存在 `<数据根>/v2/models.json`（JSONC，可写注释），不是设置文件里的文本。出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址与模型，只缺密钥。填写 `apiKey` 可在终端客户端中使用 `/key`，或由任何已连接的客户端调用 `models.endpoints.update`，入参为 `{ endpointId, change: { apiKey } }`。
+模型目录保存在 `<数据根>/v2/models.json`（JSONC，可写注释），不是设置文件里的文本。出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址与模型，只缺密钥。填写 `api_key` 可在终端客户端中使用 `/key`，或由任何已连接的客户端调用 `models.endpoints.update`，入参为 `{ endpoint_id, change: { api_key } }`。
 
-填写密钥时若 `defaultModel` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `defaultModel`。如需指定其他模型，用 `settings.set` 写入 `defaultModel`，取值必须是目录中的 id。
+填写密钥时若 `default_model` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `default_model`。如需指定其他模型，用 `settings.set` 写入 `default_model`，取值必须是目录中的 id。
 
-会话使用的模型按「会话 → 助手定义 → `defaultModel`」三级解析，三级都取不到时返回 `model-missing`，不会静默选择其他模型。端点、模型与默认值的完整说明见[设置、助手定义与模型目录](host/guide/settings.md)。
+会话使用的模型按「会话 → 助手定义 → `default_model`」三级解析，三级都取不到时返回 `model-missing`，不会静默选择其他模型。端点、模型与默认值的完整说明见[设置、助手定义与模型目录](host/guide/settings.md)。
 
 ## 发送第一条消息
 
@@ -62,9 +62,9 @@ console.log((await client.host.initialize.query()).versions.host);
 
 ```ts
 const { workspace } = await client.workspace.ensure.mutate({ cwd: process.cwd() });
-const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
-await client.session.wake.mutate({ sessionId: session.id });
-await client.session.push.mutate({ sessionId: session.id, content: "请将这段错误日志归类" });
+const { session } = await client.session.create.mutate({ workspace_id: workspace.id });
+await client.session.wake.mutate({ session_id: session.id });
+await client.session.push.mutate({ session_id: session.id, content: "请将这段错误日志归类" });
 await socket.close();
 ```
 
@@ -72,7 +72,7 @@ await socket.close();
 
 ```console
 $ npx -y @ai-zen/agents-host@alpha send --session <id或名称> -- "请将这段错误日志归类"
-{"sessionId":"...","messageId":"..."}
+{"session_id":"...","message_id":"..."}
 ```
 
 `send` 会在需要时拉起该数据根上的 App，`--priority` 默认为 `high`，`--session` 接受会话 id 或名称唯一匹配的会话。会话操作与交接见[会话](host/guide/sessions.md)，命令选项全表见 [agents-host 参考](host/reference.md)。

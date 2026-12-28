@@ -34,27 +34,27 @@ function updateIn(frame: unknown): Record<string, unknown> | undefined {
 }
 
 export function contextWindowOf(
-  modelId: string,
+  model_id: string,
   models: readonly ConfigModelRow[],
 ): number | undefined {
-  const row = models.find((one) => one.id === modelId);
-  const window = row?.contextWindow;
+  const row = models.find((one) => one.id === model_id);
+  const window = row?.context_window;
   return typeof window === "number" && Number.isFinite(window) && window > 0 ? window : undefined;
 }
 
 export class UsageStates {
   private readonly live = new Map<string, { used?: number; sent?: string }>();
 
-  note(sessionId: string, frame: unknown): void {
+  note(session_id: string, frame: unknown): void {
     const used = promptTokensIn(frame);
     if (used === undefined) return;
-    const one = this.live.get(sessionId) ?? {};
+    const one = this.live.get(session_id) ?? {};
     one.used = used;
-    this.live.set(sessionId, one);
+    this.live.set(session_id, one);
   }
 
-  take(sessionId: string, size: number | undefined): AcpUsageUpdate | undefined {
-    const one = this.live.get(sessionId);
+  take(session_id: string, size: number | undefined): AcpUsageUpdate | undefined {
+    const one = this.live.get(session_id);
     if (one?.used === undefined) return undefined;
     const line = `${one.used}\u0000${size === undefined ? "" : String(size)}`;
     if (one.sent === line) return undefined;
@@ -66,8 +66,8 @@ export class UsageStates {
     };
   }
 
-  forget(sessionId: string): void {
-    this.live.delete(sessionId);
+  forget(session_id: string): void {
+    this.live.delete(session_id);
   }
 
   clear(): void {

@@ -103,7 +103,7 @@ export class UserPlugins {
       throw new HostError(
         "plugin-not-toggleable",
         this.app.translator.t("无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用", { id }),
-        { entity: "plugin", pluginId: id },
+        { entity: "plugin", plugin_id: id },
       );
     }
     if (!this.user.some((row) => row.id === id)) {
@@ -112,7 +112,7 @@ export class UserPlugins {
         this.app.translator.t("当前层级没有 id 为「{id}」的用户插件", { id }),
         {
           entity: "plugin",
-          pluginId: id,
+          plugin_id: id,
         },
       );
     }

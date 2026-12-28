@@ -44,7 +44,7 @@ async function fileRows(paths: Paths): Promise<Record<string, unknown>> {
 describe("models.json：出厂在前、文件覆盖、文件独有的排在后面", () => {
   it("文件不存在时清单就是出厂那一份；写过之后文件只有用户那几条，权限 0600", async () => {
     const { app, paths } = await testbed();
-    const factoryIds = testSeed().models.textModels.map((row) => row.id);
+    const factoryIds = testSeed().models.text_models.map((row) => row.id);
 
     expect(listModels(app).map((row) => row.id)).toEqual(factoryIds);
     expect(await readFile(paths.modelsFile, "utf-8").catch(() => "")).toBe("");
@@ -52,22 +52,22 @@ describe("models.json：出厂在前、文件覆盖、文件独有的排在后�
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     await app.models.createTextModel({
       id: "mine",
-      endpointId: "ep",
-      modelName: "mine",
+      endpoint_id: "ep",
+      model_name: "mine",
       family: "chat-completions",
     });
 
     expect(listModels(app).map((row) => row.id)).toEqual([...factoryIds, "mine"]);
     const doc = await fileRows(paths);
     expect((doc.endpoints as { id: string }[]).map((row) => row.id)).toEqual(["ep"]);
-    expect((doc.textModels as { id: string }[]).map((row) => row.id)).toEqual(["mine"]);
-    expect((doc.imageModels as unknown[]).length).toBe(0);
+    expect((doc.text_models as { id: string }[]).map((row) => row.id)).toEqual(["mine"]);
+    expect((doc.image_models as unknown[]).length).toBe(0);
     expect((await stat(paths.modelsFile)).mode & 0o777).toBe(0o600);
   });
 
@@ -78,15 +78,15 @@ describe("models.json：出厂在前、文件覆盖、文件独有的排在后�
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     for (const id of ["m-b", "m-a"]) {
       await app.models.createTextModel({
         id,
-        endpointId: "ep",
-        modelName: id,
+        endpoint_id: "ep",
+        model_name: id,
         family: "chat-completions",
       });
     }
@@ -100,25 +100,25 @@ describe("models.json：出厂在前、文件覆盖、文件独有的排在后�
 
   it("同一个 id 撞上出厂那一条：建不了（拒），文件里也没有该行", async () => {
     const { app, paths } = await testbed();
-    const factoryModel = testSeed().models.textModels[0]!;
+    const factoryModel = testSeed().models.text_models[0]!;
 
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     await expect(
       app.models.createTextModel({
         id: factoryModel.id,
-        endpointId: "ep",
-        modelName: "x",
+        endpoint_id: "ep",
+        model_name: "x",
         family: "chat-completions",
       }),
     ).rejects.toMatchObject({ code: "model-exists" });
     const doc = await fileRows(paths);
-    expect((doc.textModels as { id: string }[]).some((row) => row.id === factoryModel.id)).toBe(
+    expect((doc.text_models as { id: string }[]).some((row) => row.id === factoryModel.id)).toBe(
       false,
     );
   });
@@ -127,26 +127,28 @@ describe("models.json：出厂在前、文件覆盖、文件独有的排在后�
     const { app, paths } = await testbed();
     const factoryEndpoint = testSeed().models.endpoints[0]!;
 
-    await app.models.updateEndpoint(factoryEndpoint.id, { apiKey: "sk-user" });
+    await app.models.updateEndpoint(factoryEndpoint.id, { api_key: "sk-user" });
 
     const doc = await fileRows(paths);
     expect(
-      (doc.endpoints as { id: string; apiKey: string }[]).find(
+      (doc.endpoints as { id: string; api_key: string }[]).find(
         (row) => row.id === factoryEndpoint.id,
-      )?.apiKey,
+      )?.api_key,
     ).toBe("sk-user");
     expect(listEndpoints(app).map((row) => row.id)).toEqual(
       testSeed().models.endpoints.map((row) => row.id),
     );
-    expect(listEndpoints(app).find((row) => row.id === factoryEndpoint.id)?.apiKey).toBe("sk-user");
-    expect(app.models.endpoint(factoryEndpoint.id)?.apiKey).toBe("sk-user");
+    expect(listEndpoints(app).find((row) => row.id === factoryEndpoint.id)?.api_key).toBe(
+      "sk-user",
+    );
+    expect(app.models.endpoint(factoryEndpoint.id)?.api_key).toBe("sk-user");
   });
 });
 
 describe("出厂那几条删不掉", () => {
   it("删一条出厂模型：拒（`model-on-catalog-endpoint`），它还在清单里", async () => {
     const { app } = await testbed();
-    const factoryModel = testSeed().models.textModels[0]!;
+    const factoryModel = testSeed().models.text_models[0]!;
 
     await expect(app.models.removeTextModel(factoryModel.id)).rejects.toMatchObject({
       code: "model-on-catalog-endpoint",
@@ -170,30 +172,30 @@ describe("出厂那几条删不掉", () => {
       ...seed,
       models: {
         ...seed.models,
-        imageModels: [
+        image_models: [
           {
             id: "factory-image",
             name: "F",
-            endpointId: "test-endpoint",
-            modelName: "f",
-            defaultSize: "1024x1024",
+            endpoint_id: "test-endpoint",
+            model_name: "f",
+            default_size: "1024x1024",
           },
         ],
       },
-      settings: { ...seed.settings, defaultImageModel: "factory-image" },
+      settings: { ...seed.settings, default_image_model: "factory-image" },
     };
     const { app, paths } = await testbed(withImage);
-    const factoryImage = withImage.models.imageModels[0]!;
+    const factoryImage = withImage.models.image_models[0]!;
 
-    await app.models.updateImageModel(factoryImage.id, { defaultQuality: "standard" });
-    expect((await fileRows(paths)).imageModels as unknown[]).toHaveLength(1);
+    await app.models.updateImageModel(factoryImage.id, { default_quality: "standard" });
+    expect((await fileRows(paths)).image_models as unknown[]).toHaveLength(1);
 
     expect(listImageModels(app).find((row) => row.id === factoryImage.id)).toMatchObject({
-      defaultQuality: "standard",
+      default_quality: "standard",
     });
 
     await app.models.resetImageModel(factoryImage.id);
-    expect((await fileRows(paths)).imageModels as unknown[]).toHaveLength(0);
+    expect((await fileRows(paths)).image_models as unknown[]).toHaveLength(0);
     expect(listImageModels(app).find((row) => row.id === factoryImage.id)).toEqual(factoryImage);
   });
 
@@ -203,17 +205,17 @@ describe("出厂那几条删不掉", () => {
       ...seed,
       models: {
         ...seed.models,
-        imageModels: [
+        image_models: [
           {
             id: "factory-image",
             name: "F",
-            endpointId: "test-endpoint",
-            modelName: "f",
-            defaultSize: "1024x1024",
+            endpoint_id: "test-endpoint",
+            model_name: "f",
+            default_size: "1024x1024",
           },
         ],
       },
-      settings: { ...seed.settings, defaultImageModel: "factory-image" },
+      settings: { ...seed.settings, default_image_model: "factory-image" },
     };
     const { app } = await testbed(withImage);
 
@@ -221,7 +223,7 @@ describe("出厂那几条删不掉", () => {
       code: "image-model-factory-managed",
     });
 
-    await app.models.updateImageModel("factory-image", { defaultQuality: "standard" });
+    await app.models.updateImageModel("factory-image", { default_quality: "standard" });
     await expect(app.models.removeImageModel("factory-image")).rejects.toMatchObject({
       code: "image-model-factory-managed",
     });
@@ -232,20 +234,20 @@ describe("出厂那几条删不掉", () => {
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     await app.models.createTextModel({
       id: "mine",
-      endpointId: "ep",
-      modelName: "mine",
+      endpoint_id: "ep",
+      model_name: "mine",
       family: "chat-completions",
     });
     await app.models.removeTextModel("mine");
-    expect((await fileRows(paths)).textModels as unknown[]).toHaveLength(0);
+    expect((await fileRows(paths)).text_models as unknown[]).toHaveLength(0);
     expect(listModels(app).map((row) => row.id)).toEqual(
-      testSeed().models.textModels.map((row) => row.id),
+      testSeed().models.text_models.map((row) => row.id),
     );
   });
 });
@@ -256,20 +258,20 @@ describe("自建端点还被引用着就删不掉", () => {
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     await app.models.createTextModel({
       id: "mine",
-      endpointId: "ep",
-      modelName: "mine",
+      endpoint_id: "ep",
+      model_name: "mine",
       family: "chat-completions",
     });
 
     await expect(app.models.removeEndpoint("ep")).rejects.toMatchObject({
       code: "endpoint-in-use",
-      details: { entity: "endpoint", endpointId: "ep", models: ["mine"], imageModels: [] },
+      details: { entity: "endpoint", endpoint_id: "ep", models: ["mine"], image_models: [] },
     });
     expect(listEndpoints(app).map((row) => row.id)).toContain("ep");
     expect(listModels(app).map((row) => row.id)).toContain("mine");
@@ -280,19 +282,19 @@ describe("自建端点还被引用着就删不掉", () => {
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     await app.models.createImageModel({
       id: "pic",
-      endpointId: "ep",
-      modelName: "pic",
+      endpoint_id: "ep",
+      model_name: "pic",
     });
 
     await expect(app.models.removeEndpoint("ep")).rejects.toMatchObject({
       code: "endpoint-in-use",
-      details: { entity: "endpoint", endpointId: "ep", models: [], imageModels: ["pic"] },
+      details: { entity: "endpoint", endpoint_id: "ep", models: [], image_models: ["pic"] },
     });
     expect(listEndpoints(app).map((row) => row.id)).toContain("ep");
     expect(listImageModels(app).map((row) => row.id)).toContain("pic");
@@ -303,14 +305,14 @@ describe("自建端点还被引用着就删不掉", () => {
     await app.models.createEndpoint({
       id: "ep",
       name: "EP",
-      apiKey: "",
-      baseUrl: "http://127.0.0.1:1/v1",
+      api_key: "",
+      base_url: "http://127.0.0.1:1/v1",
       description: "",
     });
     await app.models.createTextModel({
       id: "mine",
-      endpointId: "ep",
-      modelName: "mine",
+      endpoint_id: "ep",
+      model_name: "mine",
       family: "chat-completions",
     });
     await app.models.removeTextModel("mine");
@@ -328,7 +330,7 @@ describe("models.json 可注释；坏文件只拿出厂、写入拒且不覆盖"
     await mkdir(paths.generationDir, { recursive: true });
     await writeFile(
       paths.modelsFile,
-      '{\n  // 这条是自建的\n  "endpoints": [\n    { "id": "note-ep", "name": "Note", "apiKey": "", "baseUrl": "http://127.0.0.1:1/v1", "description": "" },\n  ],\n  "textModels": [\n    { "id": "note-model", "endpointId": "note-ep", "modelName": "m", "family": "chat-completions" },\n  ],\n  "imageModels": []\n}\n',
+      '{\n  // 这条是自建的\n  "endpoints": [\n    { "id": "note-ep", "name": "Note", "api_key": "", "base_url": "http://127.0.0.1:1/v1", "description": "" },\n  ],\n  "text_models": [\n    { "id": "note-model", "endpoint_id": "note-ep", "model_name": "m", "family": "chat-completions" },\n  ],\n  "image_models": []\n}\n',
       "utf-8",
     );
     const errors: string[] = [];
@@ -348,7 +350,7 @@ describe("models.json 可注释；坏文件只拿出厂、写入拒且不覆盖"
     await app.start();
     opened.push({ root, app });
     expect(errors).toEqual([]);
-    expect(app.models.textModels().map((row) => row.id)).toContain("note-model");
+    expect(app.models.text_models().map((row) => row.id)).toContain("note-model");
     expect(app.models.endpoints().map((row) => row.id)).toContain("note-ep");
   }, 30_000);
 
@@ -356,7 +358,7 @@ describe("models.json 可注释；坏文件只拿出厂、写入拒且不覆盖"
     const root = await tempDir("agents-catalog-broken-");
     const paths = pathsUnder(root);
     await mkdir(paths.generationDir, { recursive: true });
-    const broken = '{\n  "endpoints": [ oops ],\n  "textModels": []\n}\n';
+    const broken = '{\n  "endpoints": [ oops ],\n  "text_models": []\n}\n';
     await writeFile(paths.modelsFile, broken, "utf-8");
     const errors: string[] = [];
     const app = new App({
@@ -377,14 +379,14 @@ describe("models.json 可注释；坏文件只拿出厂、写入拒且不覆盖"
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(paths.modelsFile);
     expect(listModels(app).map((row) => row.id)).toEqual(
-      testSeed().models.textModels.map((row) => row.id),
+      testSeed().models.text_models.map((row) => row.id),
     );
     await expect(
       app.models.createEndpoint({
         id: "ep",
         name: "EP",
-        apiKey: "",
-        baseUrl: "http://127.0.0.1:1/v1",
+        api_key: "",
+        base_url: "http://127.0.0.1:1/v1",
         description: "",
       }),
     ).rejects.toMatchObject({ category: "invalid-params", code: "config-unreadable" });
@@ -413,17 +415,144 @@ describe("models.json 可注释；坏文件只拿出厂、写入拒且不覆盖"
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(paths.modelsFile);
     expect(listModels(app).map((row) => row.id)).toEqual(
-      testSeed().models.textModels.map((row) => row.id),
+      testSeed().models.text_models.map((row) => row.id),
     );
     await expect(
       app.models.createEndpoint({
         id: "ep",
         name: "EP",
-        apiKey: "",
-        baseUrl: "http://127.0.0.1:1/v1",
+        api_key: "",
+        base_url: "http://127.0.0.1:1/v1",
         description: "",
       }),
     ).rejects.toMatchObject({ code: "config-unreadable" });
     expect((await stat(paths.modelsFile)).isDirectory()).toBe(true);
+  }, 30_000);
+});
+
+describe("models.json 旧 camel 键迁移", () => {
+  it("旧顶层与行内键都能用，迁移后写回 snake，未知行字段保留", async () => {
+    const root = await tempDir("agents-catalog-legacy-");
+    const paths = pathsUnder(root);
+    await mkdir(paths.generationDir, { recursive: true });
+    await writeFile(
+      paths.modelsFile,
+      `${JSON.stringify(
+        {
+          endpoints: [
+            {
+              id: "legacy-ep",
+              name: "Legacy EP",
+              apiKey: "old-key",
+              baseUrl: "https://legacy.example/v1",
+              description: "legacy endpoint",
+              capabilities: { filesApi: true },
+              providerSessionHeader: "x-legacy-session",
+            },
+          ],
+          textModels: [
+            {
+              id: "legacy-model",
+              name: "Legacy Model",
+              endpointId: "legacy-ep",
+              modelName: "legacy-model-name",
+              family: "chat-completions",
+              reasoningLevels: ["low", "high"],
+              defaultParams: { temperature: 0.5 },
+              contextWindow: 64_000,
+              maxOutputTokens: 8_192,
+              reasoningVisibility: "text",
+              unknownRow: "keep-me",
+            },
+          ],
+          imageModels: [
+            {
+              id: "legacy-image",
+              name: "Legacy Image",
+              endpointId: "legacy-ep",
+              modelName: "legacy-image-name",
+              defaultSize: "1024x1024",
+              defaultQuality: "standard",
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+      "utf-8",
+    );
+
+    const app = new App({
+      without: ["sqlite-store", "file-blobs"],
+      paths,
+      seed: testSeed(),
+      log: {
+        info: () => undefined,
+        warn: () => undefined,
+        error: () => undefined,
+      },
+    });
+    app.use(new MemoryStorePlugin(new MemoryStore()));
+    app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
+    await app.start();
+    opened.push({ root, app });
+
+    const endpoint = listEndpoints(app).find((row) => row.id === "legacy-ep");
+    expect(endpoint).toMatchObject({
+      api_key: "old-key",
+      base_url: "https://legacy.example/v1",
+      provider_session_header: "x-legacy-session",
+      capabilities: { files_api: true },
+    });
+
+    const model = listModels(app).find((row) => row.id === "legacy-model");
+    expect(model).toMatchObject({
+      endpoint_id: "legacy-ep",
+      model_name: "legacy-model-name",
+      reasoning_levels: ["low", "high"],
+      default_params: { temperature: 0.5 },
+      context_window: 64_000,
+      max_output_tokens: 8_192,
+      reasoning_visibility: "text",
+    });
+
+    const image = listImageModels(app).find((row) => row.id === "legacy-image");
+    expect(image).toMatchObject({
+      endpoint_id: "legacy-ep",
+      model_name: "legacy-image-name",
+      default_size: "1024x1024",
+      default_quality: "standard",
+    });
+
+    const doc = (await fileRows(paths)) as Record<string, unknown>;
+    expect(doc).not.toHaveProperty("textModels");
+    expect(doc).not.toHaveProperty("imageModels");
+    const endpoints = doc.endpoints as Record<string, unknown>[];
+    expect(endpoints[0]).toMatchObject({
+      api_key: "old-key",
+      base_url: "https://legacy.example/v1",
+      provider_session_header: "x-legacy-session",
+      capabilities: { files_api: true },
+    });
+    expect(endpoints[0]).not.toHaveProperty("apiKey");
+    const textModels = doc.text_models as Record<string, unknown>[];
+    expect(textModels[0]).toMatchObject({
+      endpoint_id: "legacy-ep",
+      model_name: "legacy-model-name",
+      reasoning_levels: ["low", "high"],
+      default_params: { temperature: 0.5 },
+      context_window: 64_000,
+      max_output_tokens: 8_192,
+      reasoning_visibility: "text",
+      unknownRow: "keep-me",
+    });
+    expect(textModels[0]).not.toHaveProperty("endpointId");
+    const imageModels = doc.image_models as Record<string, unknown>[];
+    expect(imageModels[0]).toMatchObject({
+      endpoint_id: "legacy-ep",
+      model_name: "legacy-image-name",
+      default_size: "1024x1024",
+      default_quality: "standard",
+    });
   }, 30_000);
 });

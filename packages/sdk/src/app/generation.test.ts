@@ -101,7 +101,7 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
     const mcpFile = mcpFilePath("user", project, paths);
     await writeFile(
       mcpFile,
-      `${JSON.stringify({ mcpServers: { handwritten: { command: "echo", args: ["hi"] } } })}\n`,
+      `${JSON.stringify({ mcp_servers: { handwritten: { command: "echo", args: ["hi"] } } })}\n`,
       "utf-8",
     );
 
@@ -117,6 +117,6 @@ describe("内容里的代：内部 JSON 的 version 那一格", () => {
 
     const seeded = JSON.parse(await readFile(mcpFile, "utf-8")) as Record<string, unknown>;
     expect(seeded.version).toBeUndefined();
-    expect(Object.keys(seeded)).toEqual(["mcpServers"]);
+    expect(Object.keys(seeded)).toEqual(["mcp_servers"]);
   }, 30_000);
 });

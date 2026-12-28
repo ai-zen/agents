@@ -10,7 +10,7 @@
 | 插件 id | `credentials` |
 | 服务字段 | `app.credentials`（`Credentials`） |
 | 路由 | `credentials.create`、`credentials.list`、`credentials.revoke` |
-| 库表 | `credentials`（`id`、`payload`，生成列 `digest`、`createdAt`，`digest` 索引） |
+| 库表 | `credentials`（`id`、`payload`，生成列 `digest`、`created_at`，`digest` 索引） |
 | 数据文件 | 本机令牌 `<数据根>/v2/run/token`（权限 `0600`，单行） |
 | 设置项 | 不登记字段 |
 
@@ -23,16 +23,16 @@
 | `id` | 凭据 id |
 | `digest` | 令牌的 SHA-256 摘要（十六进制）；明文不保存 |
 | `note` | 说明：`token create --note` 的值，本机令牌为 `local` |
-| `createdAt` | 毫秒时间戳 |
-| `revokedAt` | 撤销时间，未撤销时为 `null` |
+| `created_at` | 毫秒时间戳 |
+| `revoked_at` | 撤销时间，未撤销时为 `null` |
 
 ## 管理路由
 
 | 路由 | 入参 | 返回 |
 |---|---|---|
 | `credentials.create` | `{ note }` | `{ credential, token }`；`token` 明文仅此一次返回，记录中只有摘要 |
-| `credentials.list` | 无 | `{ credentials }`（全部凭据记录，按 `createdAt` 倒序、`id` 排序） |
-| `credentials.revoke` | `{ credentialId }` | `{ credential }`：返回撤销后的记录；`revokedAt` 为撤销时间（已撤销的保留首次时间，因此可区分是否已撤销）；id 不存在返回 `credential-missing` |
+| `credentials.list` | 无 | `{ credentials }`（全部凭据记录，按 `created_at` 倒序、`id` 排序） |
+| `credentials.revoke` | `{ credential_id }` | `{ credential }`：返回撤销后的记录；`revoked_at` 为撤销时间（已撤销的保留首次时间，因此可区分是否已撤销）；id 不存在返回 `credential-missing` |
 
 这三条路由与 `agents-host token create / list / revoke` 走同一套 `Credentials` 方法，区别只是路由要求宿主正在运行并由客户端连上，而 CLI 子命令直接打开该数据根的数据库。
 
@@ -41,7 +41,7 @@
 | 方法 | 作用 |
 |---|---|
 | `create(note)` | 生成一条凭据并返回 `{ credential, token }`；令牌为 32 字节随机数的 base64url 编码，只在此时可见 |
-| `list()` | 列出全部凭据，按 `createdAt` 倒序、`id` 排序 |
+| `list()` | 列出全部凭据，按 `created_at` 倒序、`id` 排序 |
 | `revoke(id)` | 撤销一条凭据；id 不存在时返回 `undefined`；已撤销的凭据保留首次撤销时间，`alreadyRevoked` 为 `true` |
 | `verify(token)` | 按摘要查找凭据；不存在或已撤销时返回 `undefined` |
 

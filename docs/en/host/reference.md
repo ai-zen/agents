@@ -84,7 +84,7 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 | `--ai-zen-dir <path>` | same as `serve` | Data root |
 | the arguments after `--` | — | The message body, joined into one message by single spaces |
 
-Output and failure: on success one JSON line `{"sessionId":"…","messageId":"…"}` goes to stdout and the exit code is 0; on failure the reason goes to stderr and the exit code is 1. A missing `--` or an empty body after it is a usage error (exit code 2): `Cannot read command line: the message body goes after "--"` and `Cannot read command line: nothing follows "--", so there is no message body`; without `--session` the message is `Cannot run send: --session names the session to deliver to`. Runtime failures:
+Output and failure: on success one JSON line `{"session_id":"…","message_id":"…"}` goes to stdout and the exit code is 0; on failure the reason goes to stderr and the exit code is 1. A missing `--` or an empty body after it is a usage error (exit code 2): `Cannot read command line: the message body goes after "--"` and `Cannot read command line: nothing follows "--", so there is no message body`; without `--session` the message is `Cannot run send: --session names the session to deliver to`. Runtime failures:
 
 | Situation | Output |
 |---|---|
@@ -124,17 +124,15 @@ The subcommands of `token`:
 
 ## Start-up flow
 
-The division of work between `serve` and `app`: `serve` makes sure the app of this data root is running and then exits; `app` is the background process that holds the database, sessions, ports and credentials.
+The division of work between `serve` and `app`: `serve` makes sure the app of this data root is running and then exits; `app` is the background process that holds the database, sessions, ports and credentials. `serve`, `send` and `acp` all go through the SDK's `ensureHost`, which supplies these sentences:
 
-1. Read the `pid` in `<data root>/v2/run/app.lock` and decide whether that process is alive (`isProcessAlive`);
-2. When it is alive, read `run/host.json` and the `pid` in it; when both are alive the command ends with `already serving at … : nothing to do` and exit code 0; when the lock holder is alive but the discovery file has not appeared within 20 seconds it fails with `Cannot reach the app held by pid <pid>: no discovery file at "<host.json>" after 20000ms (see the log: <log path>)`;
-3. When nothing is running, start a detached background process with `node <script> app --ai-zen-dir <data root> --port <port> …` (`detached: true`), with its standard streams redirected to `<data root>/v2/logs/app.log`;
-4. Poll `run/host.json` until it appears and its `pid` is alive, for at most 20 seconds; when the child exits early the failure is `Cannot start the app: it exited with <code> before writing a discovery file (see the log: <log path>)`, and on timeout `Cannot reach the app this command started: no discovery file at "<host.json>" after 20000ms (see the log: <log path>)`;
-5. Write `serving at <url> (pid <pid>, data root <data root>)` and `logs: <log path>` to stderr and exit 0.
+1. Read `<data root>/v2/run/host.json`; when its `pid` is alive the command ends with `already serving at … : nothing to do` and exit code 0;
+2. Otherwise read the `pid` in `<data root>/v2/run/app.lock`; when that process is alive (another process is starting the app) wait up to 20 seconds for the discovery file, then as above; on timeout it fails with `Cannot reach the app held by pid <pid>: no discovery file at "<host.json>" after 20000ms (see the log: <log path>)`;
+3. When neither is the case, start a detached background process with `node <script> app --ai-zen-dir <data root> <flags>` (`detached: true`), with its standard streams redirected to `<data root>/v2/logs/app.log`; `serve` forwards `--port`, an explicit `--host` (`--public` becomes `0.0.0.0`), `--launcher` and the relay arguments, while `send` and `acp` always use `--port 0`; when a version pin exists in `run/next-version.json` it launches `npx -y @ai-zen/agents-host@<pinned version>` instead;
+4. Poll `run/host.json` until it appears and its `pid` is alive, for at most 20 seconds; when the child exits early the failure is `Cannot start the host: the host under the data root "<data root>" exited (exit code <code>) before writing "<host.json>"; its output is in "<log path>"`, and on timeout `Cannot start the host: the host under the data root "<data root>" did not write "<host.json>" within 20000ms; its output is in "<log path>"`;
+5. `serve` writes `serving at <url> (pid <pid>, data root <data root>)` and `logs: <log path>` to stderr and exits 0.
 
-The arguments `app` receives are forwarded by `serve`: `--port`, an explicit `--host` (`--public` becomes `0.0.0.0`), `--launcher` and the relay arguments. `send` and `acp` always start the app with `--port 0`; `stop` does not start an app.
-
-The behaviour of `stop`: when the process in `app.lock` is not alive it prints `no app is running on this data root (<data root>): nothing to stop` and exits 0; when `run/token` is empty it prints `Cannot present an app token: "<path>" holds none` and exits 1; otherwise it connects with the local token, calls `host.shutdown` and prints `stopped the app at <url> (pid <pid>)`.
+`stop` never starts an app: it uses the same readiness check (the discovery file's process is alive, or the `app.lock` holder is starting); when no app is ready it prints `no app is running on this data root (<data root>): nothing to stop` and exits 0; when `run/token` is empty it prints `Cannot present an app token: "<path>" holds none` and exits 1; otherwise it connects with the local token, calls `host.shutdown` and prints `stopped the app at <url> (pid <pid>)`.
 
 ## Data root layout
 
@@ -150,14 +148,13 @@ Everything this version writes lives under `<data root>/v2/` (the `App` side fie
 | `plugins/`, `plugins.json` | The user plugin directory and their enabled state |
 | `assets/` | Asset bytes, stored by content digest |
 | `memory/memory.md` | Memory shared across sessions |
-| `logs/app.log` | The log of the background app (written when `serve` / `send` / `acp` start it) |
-| `logs/acp-spawn.log` | The output of the host started by `ensureHost` |
+| `logs/app.log` | The log of the background app (written when `serve` / `send` / `acp` or a client's `ensureHost` starts it) |
 | `run/` | The run files listed below |
 
 | File under `run/` | Content |
 |---|---|
-| `host.json` | The discovery file: `pid`, `url`, `version`, `dataRoot`, `startedAt`; removed when the app stops normally |
-| `app.lock` | The single-instance lock: `pid`, `startedAt`; taken over by the next app when the holder is gone |
+| `host.json` | The discovery file: `pid`, `url`, `version`, `dataRoot`, `started_at`; removed when the app stops normally |
+| `app.lock` | The single-instance lock: `pid`, `started_at`; taken over by the next app when the holder is gone |
 | `token` | The local token, mode `0600`, one line; written only for a loopback listener |
 | `next-version.json` | The upgrade pin: `version`, `requestedAt` |
 | `relay-id`, `relay.key` | The relay id and key, mode `0600` |
@@ -170,7 +167,7 @@ An example of `run/host.json`:
   "url": "ws://127.0.0.1:8790",
   "version": "2.0.0-alpha.22",
   "dataRoot": "/home/you/.ai-zen",
-  "startedAt": "2026-12-21T09:00:00.000Z"
+  "started_at": "2026-12-21T09:00:00.000Z"
 }
 ```
 

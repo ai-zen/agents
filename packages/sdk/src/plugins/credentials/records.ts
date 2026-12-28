@@ -6,9 +6,9 @@ export const credentialRowSchema = z.object({
   digest: z.string(),
 
   note: z.string(),
-  createdAt: z.number(),
+  created_at: z.number(),
 
-  revokedAt: z.number().nullable(),
+  revoked_at: z.number().nullable(),
 });
 
 export type CredentialRow = z.infer<typeof credentialRowSchema>;

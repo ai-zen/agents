@@ -32,16 +32,16 @@ function rejected(reason: string, hint: string): string {
 }
 
 function callerRowOf(app: SessionSearchDeps, ctx: ToolCallContext, tool: string) {
-  const id = ctx.sessionId;
+  const id = ctx.session_id;
   if (id === undefined || id === "") {
     throw new Error(app.translator.t("无法使用「{tool}」：该 agent 不属于任何会话", { tool }));
   }
   const row = app.sessions.row(id);
   if (row === undefined) {
     throw new Error(
-      app.translator.t("无法使用「{tool}」：调用它的会话「{sessionId}」已不存在", {
+      app.translator.t("无法使用「{tool}」：调用它的会话「{session_id}」已不存在", {
         tool,
-        sessionId: id,
+        session_id: id,
       }),
     );
   }
@@ -50,17 +50,17 @@ function callerRowOf(app: SessionSearchDeps, ctx: ToolCallContext, tool: string)
 
 function lineageOf(
   app: SessionSearchDeps,
-  caller: { readonly id: string; readonly handoffFrom?: string | null },
+  caller: { readonly id: string; readonly handoff_from?: string | null },
 ): string[] {
   const ids: string[] = [caller.id];
   const seen = new Set(ids);
-  let next = caller.handoffFrom ?? null;
+  let next = caller.handoff_from ?? null;
   while (next !== null && !seen.has(next)) {
     const row = app.sessions.row(next);
     if (row === undefined) break;
     ids.push(next);
     seen.add(next);
-    next = row.handoffFrom ?? null;
+    next = row.handoff_from ?? null;
   }
   return ids;
 }
@@ -69,7 +69,7 @@ function messageView(message: MessageRow): Record<string, unknown> {
   return {
     id: message.id,
     role: message.role,
-    createdAt: message.createdAt,
+    created_at: message.created_at,
     content: message.content ?? null,
   };
 }
@@ -80,7 +80,7 @@ async function guardedResult(
   ctx: ToolCallContext,
   payload: string,
 ): Promise<string> {
-  const limit = app.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
+  const limit = app.settings.scoped({ cwd: ctx.cwd }).max_tool_output;
   const guarded = await guardOutput({
     tool,
     content: payload,
@@ -117,7 +117,7 @@ class FindSessionContentTool implements Tool {
         type: "string",
         description: "Text to look for; empty or whitespace-only text matches nothing",
       },
-      sessionId: {
+      session_id: {
         type: "string",
         description:
           "Optional: restrict the search to this one session. It has to lie inside the scope " +
@@ -175,9 +175,9 @@ class FindSessionContentTool implements Tool {
       limit = limitArg;
     }
 
-    const sessionIdArg = args.sessionId;
+    const sessionIdArg = args.session_id;
     if (sessionIdArg !== undefined && typeof sessionIdArg !== "string") {
-      return `find_session_content expects "sessionId" to be a string; got ${JSON.stringify(sessionIdArg)}`;
+      return `find_session_content expects "session_id" to be a string; got ${JSON.stringify(sessionIdArg)}`;
     }
 
     const caller = callerRowOf(this.app, ctx, FIND_SESSION_CONTENT_TOOL);
@@ -197,31 +197,31 @@ class FindSessionContentTool implements Tool {
               `covers only ${lineage?.join(", ") ?? ""}.`,
           );
         }
-      } else if (target.workspaceId !== caller.workspaceId) {
+      } else if (target.workspace_id !== caller.workspace_id) {
         return rejected(
           "out-of-scope",
           `Session ${target.id} is not in this workspace; scope "workspace" covers only ` +
-            `workspace ${caller.workspaceId}.`,
+            `workspace ${caller.workspace_id}.`,
         );
       }
-      within = { sessionId: target.id };
+      within = { session_id: target.id };
     } else if (scope === "lineage") {
-      within = { sessionIds: lineage ?? [caller.id] };
+      within = { session_ids: lineage ?? [caller.id] };
     } else {
-      within = { workspaceId: caller.workspaceId };
+      within = { workspace_id: caller.workspace_id };
     }
 
     const found = this.app.search.messages(query, { within, limit: limit + 1 });
     const truncated = found.length > limit;
     const hits = (truncated ? found.slice(0, limit) : found).map((hit) => {
-      const row = this.app.sessions.row(hit.sessionId);
+      const row = this.app.sessions.row(hit.session_id);
       return {
-        sessionId: hit.sessionId,
-        sessionName: hit.sessionName,
-        messageId: hit.messageId,
+        session_id: hit.session_id,
+        session_name: hit.session_name,
+        message_id: hit.message_id,
         role: hit.message.role,
-        createdAt: hit.message.createdAt,
-        archived: row?.archivedAt != null,
+        created_at: hit.message.created_at,
+        archived: row?.archived_at != null,
         snippet: hit.snippet,
       };
     });
@@ -243,11 +243,11 @@ class ReadSessionContentTool implements Tool {
   readonly parameters = {
     type: "object",
     properties: {
-      sessionId: {
+      session_id: {
         type: "string",
         description: "Session that holds the message",
       },
-      messageId: {
+      message_id: {
         type: "string",
         description: "Message id (from a search hit or from a session history listing)",
       },
@@ -262,7 +262,7 @@ class ReadSessionContentTool implements Tool {
         description: `Neighbouring messages after it (default ${DEFAULT_CONTEXT}, at most ${MAX_CONTEXT})`,
       },
     },
-    required: ["sessionId", "messageId"],
+    required: ["session_id", "message_id"],
     additionalProperties: false,
   };
 
@@ -272,13 +272,13 @@ class ReadSessionContentTool implements Tool {
     const args = objectArg(input);
     if (typeof args === "string") return args;
 
-    const sessionId = stringArg(args, "sessionId");
-    if (sessionId === undefined || sessionId === "") {
-      return 'read_session_content expects "sessionId" to be a non-empty string';
+    const session_id = stringArg(args, "session_id");
+    if (session_id === undefined || session_id === "") {
+      return 'read_session_content expects "session_id" to be a non-empty string';
     }
-    const messageId = stringArg(args, "messageId");
-    if (messageId === undefined || messageId === "") {
-      return 'read_session_content expects "messageId" to be a non-empty string';
+    const message_id = stringArg(args, "message_id");
+    if (message_id === undefined || message_id === "") {
+      return 'read_session_content expects "message_id" to be a non-empty string';
     }
 
     const before = contextArg(args, "before");
@@ -287,42 +287,42 @@ class ReadSessionContentTool implements Tool {
     if (typeof after === "string") return after;
 
     const caller = callerRowOf(this.app, ctx, READ_SESSION_CONTENT_TOOL);
-    const target = this.app.sessions.row(sessionId);
+    const target = this.app.sessions.row(session_id);
     if (target === undefined) {
-      return rejected("session-missing", `There is no session with id ${sessionId}.`);
+      return rejected("session-missing", `There is no session with id ${session_id}.`);
     }
     const allowed =
-      target.workspaceId === caller.workspaceId || lineageOf(this.app, caller).includes(target.id);
+      target.workspace_id === caller.workspace_id || lineageOf(this.app, caller).includes(target.id);
     if (!allowed) {
       return rejected(
         "out-of-scope",
-        `Session ${target.id} is neither in workspace ${caller.workspaceId} nor in this ` +
+        `Session ${target.id} is neither in workspace ${caller.workspace_id} nor in this ` +
           "session's handoff lineage.",
       );
     }
 
-    const window = this.app.store.sessionMessages.window(target.id, messageId, {
+    const window = this.app.store.sessionMessages.window(target.id, message_id, {
       before: before.value,
       after: after.value,
     });
     if (window === undefined) {
       return rejected(
         "message-missing",
-        `Session ${target.id} has no message with id ${messageId}.`,
+        `Session ${target.id} has no message with id ${message_id}.`,
       );
     }
-    const at = window.findIndex((one) => one.id === messageId);
+    const at = window.findIndex((one) => one.id === message_id);
     const center = window[at];
     if (center === undefined) {
       return rejected(
         "message-missing",
-        `Session ${target.id} has no message with id ${messageId}.`,
+        `Session ${target.id} has no message with id ${message_id}.`,
       );
     }
 
     const payload = JSON.stringify({
-      sessionId: target.id,
-      sessionName: target.name,
+      session_id: target.id,
+      session_name: target.name,
       message: messageView(center),
       before: window.slice(0, at).map(messageView),
       after: window.slice(at + 1).map(messageView),

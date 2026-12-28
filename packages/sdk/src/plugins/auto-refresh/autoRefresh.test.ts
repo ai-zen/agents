@@ -30,7 +30,7 @@ afterEach(async () => {
 interface Testbed {
   readonly app: App;
   readonly cwd: string;
-  readonly workspaceId: string;
+  readonly workspace_id: string;
   readonly session: Session;
 }
 
@@ -55,23 +55,23 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   const document: Record<string, unknown> = {
     version: 2,
     endpoints: [
-      { id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+      { id: "ep", name: "EP", api_key: "k", base_url: "http://127.0.0.1:1/v1", description: "" },
     ],
-    textModels: [
+    text_models: [
       {
         id: "m",
-        endpointId: "ep",
-        modelName: "m",
+        endpoint_id: "ep",
+        model_name: "m",
         vision: false,
         tools: true,
         family: "chat-completions",
       },
     ],
-    defaultModel: "m",
+    default_model: "m",
   };
 
   const settingsText = JSON.stringify({
-    defaultModel: "m",
+    default_model: "m",
     ...(cell === undefined ? {} : { autoRefreshTools: cell }),
   });
 
@@ -100,9 +100,9 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspaceId: workspace.id, agentId: "all-tools" });
+  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "all-tools" });
   const session = await app.sessions.wake(row.id);
-  return { app, cwd, workspaceId: workspace.id, session };
+  return { app, cwd, workspace_id: workspace.id, session };
 }
 
 async function writeTool(cwd: string, name: string): Promise<void> {
@@ -159,7 +159,7 @@ describe("自动刷新的时机", () => {
   }, 30_000);
 
   it("off：两档派发都不刷，只有显式 workspace.reload 才生效", async () => {
-    const { app, cwd, workspaceId, session } = await testbed("off");
+    const { app, cwd, workspace_id, session } = await testbed("off");
     const hooks = app.pipelines.hooks();
     let refreshed = 0;
     app.on("workspace.refreshed", () => {
@@ -172,7 +172,7 @@ describe("自动刷新的时机", () => {
     expect(toolNames(session)).not.toContain("late_off");
     expect(refreshed).toBe(0);
 
-    await app.workspaces.reload(workspaceId);
+    await app.workspaces.reload(workspace_id);
     expect(toolNames(session)).toContain("late_off");
   }, 30_000);
 

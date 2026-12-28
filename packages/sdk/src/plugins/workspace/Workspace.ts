@@ -50,10 +50,10 @@ export class Workspace {
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("无法加载项目「{workspaceId}」的能力：存储中没有该记录", {
-          workspaceId: this.id,
+        this.app.translator.t("无法加载项目「{workspace_id}」的能力：存储中没有该记录", {
+          workspace_id: this.id,
         }),
-        { entity: "workspace", workspaceId: this.id },
+        { entity: "workspace", workspace_id: this.id },
       );
     }
     return assemble(this.app, {

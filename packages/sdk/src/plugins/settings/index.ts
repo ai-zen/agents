@@ -5,13 +5,14 @@ import { registerCoreSettings } from "./core.js";
 import { settingsFileAt } from "./file.js";
 import { Settings } from "./Settings.js";
 
-export { Settings } from "./Settings.js";
+export { Settings, VIEW_MODES } from "./Settings.js";
 export type {
   SettingEntry,
   SettingRowWithLayer,
   SettingsFile,
   SettingsReads,
   SettingType,
+  ViewMode,
 } from "./Settings.js";
 export { projectSettingsFile, settingsFileAt } from "./file.js";
 export { settingsRoutes } from "../trpc/routes/settings.js";
@@ -25,7 +26,7 @@ export class SettingsPlugin implements Plugin {
       app.paths.settingsFile,
       app.log,
       (undo) => app.record(undo),
-      (workspaceId) => app.workspaces.row(workspaceId)?.cwd,
+      (workspace_id) => app.workspaces.row(workspace_id)?.cwd,
       app,
       (where) => app.translator.at(where),
     );

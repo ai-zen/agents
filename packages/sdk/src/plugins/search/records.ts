@@ -4,12 +4,12 @@ import { z } from "zod";
 import { borrowedSchema } from "../trpc/schema.js";
 
 export type MessageSearchScope =
-  { sessionId: string } | { sessionIds: readonly string[] } | { workspaceId: string } | undefined;
+  { session_id: string } | { session_ids: readonly string[] } | { workspace_id: string } | undefined;
 
 export const searchHitSchema = z.object({
-  messageId: z.string(),
-  sessionId: z.string(),
-  sessionName: z.string(),
+  message_id: z.string(),
+  session_id: z.string(),
+  session_name: z.string(),
   snippet: z.string(),
   message: borrowedSchema<AgentNS.Message>(),
 });

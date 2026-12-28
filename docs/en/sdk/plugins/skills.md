@@ -29,7 +29,7 @@ Skills are looked up in the following order, and for the same id the nearer laye
 
 ## `load_skill`
 
-- Parameters: `name` (the skill id); `skill_id` is accepted as a compatible spelling. The parameter description lists the available skills as `  - <id>: <description>` (`No description` when a skill has none, `No Skills available` when there are none) and carries an `enum` whenever there are skills.
+- Parameters: `name` (the skill id); The parameter description lists the available skills as `  - <id>: <description>` (`No description` when a skill has none, `No Skills available` when there are none) and carries an `enum` whenever there are skills.
 - The answer reads `Skill "<name>" loaded:`, `Skill directory path: <skill directory>`, `Skill directory files:` with the directory listing (subdirectories end with `/`), then `--- Skill content starts ---` followed by the raw `SKILL.md`.
 - An unknown skill answers `Skill "<name>" is not available here. Available Skills: <ids>` (`(none)` when there are none); a non-string `name` answers `load_skill expects "name" to be a string`.
 - Skills themselves never enter the model's capability list: the skill list only appears in `load_skill`'s parameter description, and only the text of a skill that is actually loaded enters the context.

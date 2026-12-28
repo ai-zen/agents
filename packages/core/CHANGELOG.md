@@ -16,10 +16,19 @@ satisfy, a request is provider-neutral (output cap, reasoning level, temperature
 is structured, an answer records which model wrote it, and the state is only working, pending or
 idle. One error type with five codes covers every failure. The built-in sub-agent tool is gone:
 delegating to another session is the host's job now. An interruption is data, not a rollback: one
-`abortedStrategy` decides whether the round the user interrupted is kept in the next request — the
+`aborted_strategy` decides whether the round the user interrupted is kept in the next request — the
 answer keeps what the model had already said, and a tool call left without a result gets one
-carrying `abortedReason` (by default `用户中断了会话`) — or dropped whole; a half-typed tool call that
+carrying `aborted_reason` (by default `用户中断了会话`) — or dropped whole; a half-typed tool call that
 could never be sent is taken out instead of being sent.
+
+### 💥 The 2.0 naming pass
+
+- Every field on an in-memory object, a persisted row, a tRPC payload and a settings key is `snake_case`; functions, methods, local variables, type names and event names keep their camelCase / PascalCase / kebab-case forms.
+- The state vocabulary is one set of three words — `working` / `pending` / `idle`, exported as `AGENT_STATES`; there is no second spelling for the session update stream.
+- `reasoning_level` is the single thinking-level name: the `level` alias is removed and the error codes are `reasoning-level-invalid` / `reasoning-level-unavailable`.
+- `AgentNS.InboxEntry.created_at` is milliseconds since the epoch (`Agent.restore` validates it as a number).
+- `Aborted.ts` exports the interruption helpers (`toolCallsOf`, `callKeyOf`, `resultKeyOf`, `owedToolCalls`, `owesToolResults`, `madeResult`) so core, the SDK and clients share one definition of an interrupted round.
+- `fromOpenAI` is removed: a model is a provider-neutral contract, not an OpenAI client wrapper.
 
 ## [4.5.5] - 2026-11-09
 

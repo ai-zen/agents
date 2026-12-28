@@ -9,11 +9,11 @@
 | 导出（包根） | `McpPlugin`、`Mcp`（`app.mcp` 的类型）、`mcpRoutes`、`McpConfig`、`McpConnections`、`mcpSource`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS` 等 |
 | 插件 id | `mcp` |
 | 来源 id | `mcp` |
-| 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspaceId)`、`saveServer(workspaceId, scope, server)`、`removeServer(workspaceId, scope, serverId)` |
+| 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspace_id)`、`saveServer(workspace_id, scope, server)`、`removeServer(workspace_id, scope, server_id)` |
 | 候选 | 每台可连接的服务器一条（维度 `mcps`，名称为服务器名）；`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、`get_mcp_task_result`、`cancel_mcp_task`（维度 `tools`） |
 | 路由 | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
 | 应用事件 | 订阅 `workspace.refreshed`，对 `event.cwd` 调用 `service.refresh(cwd)` |
-| 设置项 | 无；输出上限读取 `maxToolOutput` |
+| 设置项 | 无；输出上限读取 `max_tool_output` |
 | 生命周期 | `install` 末尾执行 `await service.start()`（读取各层文件）；`uninstall` 调用 `app.mcp.close()` 断开全部连接 |
 
 ## 运行时工具
@@ -30,23 +30,23 @@
 - `load_mcp`：服务器未配置时返回 `❌ MCP server "<name>" is not configured`；清单已在手上时复用连接、不重连；`include_manifest` 不为 `false` 时返回 `{ tools, resources, skills? }`（没有技能时不带 `skills` 键），为 `false` 时返回 `{ server, connected: true, tools, resources, skills }` 的数量。连接失败返回 `Failed to connect to "<name>": <why>`。
 - 服务器尚未连接时调用其他工具，返回 `Call load_mcp to connect "<name>" first`。
 - `call_mcp_tool` 与别名 `mcp__<server>__<tool>` 等价（别名由 `unknown-tool-hint` 插件转换）。`arguments` 需为 JSON 对象字符串：解析失败返回 `❌ call_mcp_tool: arguments is not valid JSON (...); expected a JSON object string such as {"key":"value"}`，解析结果不是对象时返回 `❌ call_mcp_tool: arguments must be a JSON object string, got: ...`。
-- 文本输出合计超过 `maxToolOutput` 时写入系统临时目录下的 `ai-zen/tool-output/<tool>-<stamp>-<rand>/result.txt`，并返回带 `outputTooLarge`、`warning`、`files`、`chars` 与头尾预览（`head`、`tail`、`omitted`）的 JSON；媒体块保留在结果中。图片存为素材并以图片内容块返回，当前模型不支持图片输入时降级为文本 `[Image] <filename> (the current model does not support image input; use a vision-capable model to view it)`；其他媒体以 base64 文件块内联。
-- 触发长时任务的调用返回 `{"task":true,"taskId":"...","hint":"..."}`。任务到达终态（`completed` / `failed` / `cancelled`）时，以高优先级、来源标签 `mcp:<服务器名>` 向发起会话推送消息，内容以 `「{server}」上的 MCP 任务 {taskId} {status}` 开头，完成后附上取回结果所需的参数；发起会话已不存在时记录 `[mcp] 「{server}」的 MCP 任务「{taskId}」已结束，但发起它的会话「{sessionId}」已不在；通知被丢弃`。
-- `get_mcp_task_result` 在任务未结束时等待；任务不是本次运行发起的、或在本进程获知前已结束时返回 `❌ Failed to get the result of task "<taskId>" on "<server>": ...`（其中原因为 `MCP 服务器「{server}」上不存在任务「{taskId}」：该任务不是本次运行发起的，或在本进程获知前已结束`）。`cancel_mcp_task` 成功时返回 `{"taskId":"...","cancelled":true}`。
+- 文本输出合计超过 `max_tool_output` 时写入系统临时目录下的 `ai-zen/tool-output/<tool>-<stamp>-<rand>/result.txt`，并返回带 `outputTooLarge`、`warning`、`files`、`chars` 与头尾预览（`head`、`tail`、`omitted`）的 JSON；媒体块保留在结果中。图片存为素材并以图片内容块返回，当前模型不支持图片输入时降级为文本 `[Image] <filename> (the current model does not support image input; use a vision-capable model to view it)`；其他媒体以 base64 文件块内联。
+- 触发长时任务的调用返回 `{"task":true,"task_id":"...","hint":"..."}`。任务到达终态（`completed` / `failed` / `cancelled`）时，以高优先级、来源标签 `mcp:<服务器名>` 向发起会话推送消息，内容以 `「{server}」上的 MCP 任务 {task_id} {status}` 开头，完成后附上取回结果所需的参数；发起会话已不存在时记录 `[mcp] 「{server}」的 MCP 任务「{task_id}」已结束，但发起它的会话「{session_id}」已不在；通知被丢弃`。
+- `get_mcp_task_result` 在任务未结束时等待；任务不是本次运行发起的、或在本进程获知前已结束时返回 `❌ Failed to get the result of task "<task_id>" on "<server>": ...`（其中原因为 `MCP 服务器「{server}」上不存在任务「{task_id}」：该任务不是本次运行发起的，或在本进程获知前已结束`）。`cancel_mcp_task` 成功时返回 `{"task_id":"...","cancelled":true}`。
 - 服务器发起的表单请求经 `app.forms.askAwaitable` 挂到发起会话（`blocking: true`），同一会话同时只能有一张表单；没有会话、会话不在运行、已有表单、`mode: "url"` 或无法呈现时，一律回 `cancel` 并记录告警。本宿主只声明 elicitation 能力，sampling 与 roots 请求被拒绝。
 - 连接按（工作目录、服务器名）保持：同一连接的并发 `connect` 共用一次建连；建连超时 60000 毫秒；空闲后在 `stdio` 30 分钟、`http` 与 `sse` 5 分钟断开；每次工具调用与命中已有清单都会重置空闲计时。服务器断开时记录 `[mcp] MCP 服务器「{name}」已断开`。
 
 ## 配置路由
 
-- `mcp.servers.list`：输入 `workspaceId`，返回 `{ servers: [{ scope, server }] }`。
-- `mcp.servers.update`：输入 `workspaceId`、`scope`、`server`，返回写入后的那一条 `{ server }`。
-- `mcp.servers.delete`：输入 `workspaceId`、`scope`、`serverId`，返回 `{ changed }`。
+- `mcp.servers.list`：输入 `workspace_id`，返回 `{ servers: [{ scope, server }] }`。
+- `mcp.servers.update`：输入 `workspace_id`、`scope`、`server`，返回写入后的那一条 `{ server }`。
+- `mcp.servers.delete`：输入 `workspace_id`、`scope`、`server_id`，返回 `{ changed }`。
 
 `scope` 取 `workspace`、`workspaceAiZen`、`workspaceAgents`、`user`、`userAgents` 之一；只有 `workspaceAiZen`（`<项目>/.ai-zen/mcp.json`）与 `user`（`<数据根>/v2/mcp.json`）可写。各层路径与传输方式推断见 [MCP](../../host/guide/capabilities.md)。
 
 - 返回的清单按层由近到远合并，同名服务器取较近的一层，包含 `disabled: true` 的条目，不回传文件路径。
 - `mcp.servers.update` 只改指定条目：传入对象的字段覆盖同名键，文件中该条目的其他键与其他条目保持不变，`transport` 落盘为 `type`；`server.disabled` 不为 `true` 时删除 `disabled` 键。写入经临时文件重命名完成。
-- 错误码：`workspace-missing`（`not-found`，`workspaceId` 没有记录）、`mcp-layer-not-writable`（`unsupported`，写入不可写层，不创建文件）、`mcp-config-unreadable`（`invalid-params`，该层文件无法解析或 `mcpServers` 不是对象，盘上文件保持原样）、`mcp-server-missing`（`not-found`，该层没有该名称的条目）。
+- 错误码：`workspace-missing`（`not-found`，`workspace_id` 没有记录）、`mcp-layer-not-writable`（`unsupported`，写入不可写层，不创建文件）、`mcp-config-unreadable`（`invalid-params`，该层文件无法解析或 `mcp_servers` 不是对象，盘上文件保持原样）、`mcp-server-missing`（`not-found`，该层没有该名称的条目）。
 
 ## 工作区刷新
 

@@ -14,9 +14,9 @@ export const REASONING_LEVELS = [
 export type ReasoningLevel = (typeof REASONING_LEVELS)[number];
 
 export interface ChatParams {
-  maxOutputTokens?: number;
+  max_output_tokens?: number;
 
-  reasoningLevel?: ReasoningLevel;
+  reasoning_level?: ReasoningLevel;
   temperature?: number;
   stop?: string[];
 }
@@ -29,9 +29,9 @@ export interface ChatRequest {
 }
 
 export interface ModelDeclaration {
-  contextWindow?: number;
+  context_window?: number;
 
-  maxOutputTokens?: number;
+  max_output_tokens?: number;
 
   input: ("text" | "image" | "file")[];
 
@@ -39,7 +39,7 @@ export interface ModelDeclaration {
 
   reasoning?: { levels: ReasoningLevel[] };
 
-  reasoningVisibility?: "text" | "summary" | "encrypted";
+  reasoning_visibility?: "text" | "summary" | "encrypted";
 }
 
 export abstract class Model<Init = object> {
@@ -47,7 +47,7 @@ export abstract class Model<Init = object> {
 
   abstract readonly declaration: ModelDeclaration;
 
-  readonly endpointId?: string;
+  readonly endpoint_id?: string;
 
   async *run(request: ChatRequest, init?: Init): AsyncIterable<AgentNS.Delta> {
     const stream = await this.post(await this.formatBody(request), init);

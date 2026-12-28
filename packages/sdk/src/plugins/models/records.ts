@@ -8,21 +8,21 @@ export const textModelRowSchema = z.looseObject({ id: z.string() });
 export const imageModelRowSchema = z.looseObject({ id: z.string() });
 
 export interface EndpointCapabilities {
-  readonly filesApi: boolean;
+  readonly files_api: boolean;
 }
 
 export interface EndpointRow {
   readonly id: string;
   readonly name: string;
-  readonly apiKey: string;
-  readonly baseUrl: string;
+  readonly api_key: string;
+  readonly base_url: string;
   readonly description: string;
 
   readonly capabilities: EndpointCapabilities;
 
   readonly headers: Readonly<Record<string, string>>;
 
-  readonly providerSessionHeader?: string;
+  readonly provider_session_header?: string;
 
   readonly [key: string]: unknown;
 }
@@ -30,20 +30,20 @@ export interface EndpointRow {
 export interface TextModelRow {
   readonly id: string;
   readonly name: string;
-  readonly endpointId: string;
-  readonly modelName: string;
+  readonly endpoint_id: string;
+  readonly model_name: string;
 
   readonly family: string;
   readonly vision: boolean;
-  readonly reasoningLevels: readonly string[];
+  readonly reasoning_levels: readonly string[];
 
-  readonly contextWindow?: number;
+  readonly context_window?: number;
 
-  readonly maxOutputTokens?: number;
+  readonly max_output_tokens?: number;
 
-  readonly reasoningVisibility?: "text" | "summary" | "encrypted";
+  readonly reasoning_visibility?: "text" | "summary" | "encrypted";
 
-  readonly defaultParams: Readonly<Record<string, unknown>>;
+  readonly default_params: Readonly<Record<string, unknown>>;
 
   readonly [key: string]: unknown;
 }
@@ -51,13 +51,13 @@ export interface TextModelRow {
 export interface ImageModelRow {
   readonly id: string;
   readonly name: string;
-  readonly endpointId: string;
+  readonly endpoint_id: string;
 
-  readonly modelName: string;
+  readonly model_name: string;
 
-  readonly defaultSize?: string;
+  readonly default_size?: string;
 
-  readonly defaultQuality?: string;
+  readonly default_quality?: string;
 
   readonly [key: string]: unknown;
 }

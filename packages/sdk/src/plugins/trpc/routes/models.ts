@@ -10,25 +10,25 @@ import { hostProcedure, type HostRoutes } from "../t.js";
 
 const endpointsResult = z.object({ endpoints: z.array(endpointRowSchema) });
 const endpointResult = z.object({ endpoint: endpointRowSchema });
-const textModelsResult = z.object({ textModels: z.array(textModelRowSchema) });
+const textModelsResult = z.object({ text_models: z.array(textModelRowSchema) });
 const textModelResult = z.object({ textModel: textModelRowSchema });
-const imageModelsResult = z.object({ imageModels: z.array(imageModelRowSchema) });
+const imageModelsResult = z.object({ image_models: z.array(imageModelRowSchema) });
 const imageModelResult = z.object({ imageModel: imageModelRowSchema });
 const changedResult = z.object({ changed: z.boolean() });
 
 const endpointInput = z.object({ endpoint: borrowedSchema<Record<string, unknown>>() });
 const endpointChangeInput = z.object({
-  endpointId: z.string(),
+  endpoint_id: z.string(),
   change: borrowedSchema<Record<string, unknown>>(),
 });
 const textModelInput = z.object({ textModel: borrowedSchema<Record<string, unknown>>() });
 const imageModelInput = z.object({ imageModel: borrowedSchema<Record<string, unknown>>() });
 const textModelChangeInput = z.object({
-  textModelId: z.string(),
+  text_model_id: z.string(),
   change: borrowedSchema<Record<string, unknown>>(),
 });
 const imageModelChangeInput = z.object({
-  imageModelId: z.string(),
+  image_model_id: z.string(),
   change: borrowedSchema<Record<string, unknown>>(),
 });
 
@@ -47,62 +47,62 @@ export const modelsRoutes = {
     .input(endpointChangeInput)
     .output(endpointResult)
     .mutation(async ({ input, ctx }) => ({
-      endpoint: await ctx.app.models.updateEndpoint(input.endpointId, input.change),
+      endpoint: await ctx.app.models.updateEndpoint(input.endpoint_id, input.change),
     })),
   "models.endpoints.delete": hostProcedure
-    .input(z.object({ endpointId: z.string() }))
+    .input(z.object({ endpoint_id: z.string() }))
     .output(changedResult)
-    .mutation(async ({ input, ctx }) => ({ changed: (await ctx.app.models.removeEndpoint(input.endpointId)).changed })),
-  "models.textModels.list": hostProcedure
+    .mutation(async ({ input, ctx }) => ({ changed: (await ctx.app.models.removeEndpoint(input.endpoint_id)).changed })),
+  "models.text_models.list": hostProcedure
     .input(z.void())
     .output(textModelsResult)
-    .query(({ ctx }) => ({ textModels: ctx.app.models.textModels() })),
-  "models.textModels.create": hostProcedure
+    .query(({ ctx }) => ({ text_models: ctx.app.models.text_models() })),
+  "models.text_models.create": hostProcedure
     .input(textModelInput)
     .output(textModelResult)
     .mutation(async ({ input, ctx }) => ({
       textModel: await ctx.app.models.createTextModel(input.textModel),
     })),
-  "models.textModels.update": hostProcedure
+  "models.text_models.update": hostProcedure
     .input(textModelChangeInput)
     .output(textModelResult)
     .mutation(async ({ input, ctx }) => ({
-      textModel: await ctx.app.models.updateTextModel(input.textModelId, input.change),
+      textModel: await ctx.app.models.updateTextModel(input.text_model_id, input.change),
     })),
-  "models.textModels.delete": hostProcedure
-    .input(z.object({ textModelId: z.string() }))
+  "models.text_models.delete": hostProcedure
+    .input(z.object({ text_model_id: z.string() }))
     .output(changedResult)
-    .mutation(async ({ input, ctx }) => ({ changed: (await ctx.app.models.removeTextModel(input.textModelId)).changed })),
-  "models.textModels.reset": hostProcedure
-    .input(z.object({ textModelId: z.string() }))
+    .mutation(async ({ input, ctx }) => ({ changed: (await ctx.app.models.removeTextModel(input.text_model_id)).changed })),
+  "models.text_models.reset": hostProcedure
+    .input(z.object({ text_model_id: z.string() }))
     .output(textModelResult)
     .mutation(async ({ input, ctx }) => ({
-      textModel: await ctx.app.models.resetTextModel(input.textModelId),
+      textModel: await ctx.app.models.resetTextModel(input.text_model_id),
     })),
-  "models.imageModels.list": hostProcedure
+  "models.image_models.list": hostProcedure
     .input(z.void())
     .output(imageModelsResult)
-    .query(({ ctx }) => ({ imageModels: ctx.app.models.imageModels() })),
-  "models.imageModels.create": hostProcedure
+    .query(({ ctx }) => ({ image_models: ctx.app.models.image_models() })),
+  "models.image_models.create": hostProcedure
     .input(imageModelInput)
     .output(imageModelResult)
     .mutation(async ({ input, ctx }) => ({
       imageModel: await ctx.app.models.createImageModel(input.imageModel),
     })),
-  "models.imageModels.update": hostProcedure
+  "models.image_models.update": hostProcedure
     .input(imageModelChangeInput)
     .output(imageModelResult)
     .mutation(async ({ input, ctx }) => ({
-      imageModel: await ctx.app.models.updateImageModel(input.imageModelId, input.change),
+      imageModel: await ctx.app.models.updateImageModel(input.image_model_id, input.change),
     })),
-  "models.imageModels.delete": hostProcedure
-    .input(z.object({ imageModelId: z.string() }))
+  "models.image_models.delete": hostProcedure
+    .input(z.object({ image_model_id: z.string() }))
     .output(changedResult)
-    .mutation(async ({ input, ctx }) => ({ changed: (await ctx.app.models.removeImageModel(input.imageModelId)).changed })),
-  "models.imageModels.reset": hostProcedure
-    .input(z.object({ imageModelId: z.string() }))
+    .mutation(async ({ input, ctx }) => ({ changed: (await ctx.app.models.removeImageModel(input.image_model_id)).changed })),
+  "models.image_models.reset": hostProcedure
+    .input(z.object({ image_model_id: z.string() }))
     .output(imageModelResult)
     .mutation(async ({ input, ctx }) => ({
-      imageModel: await ctx.app.models.resetImageModel(input.imageModelId),
+      imageModel: await ctx.app.models.resetImageModel(input.image_model_id),
     })),
 } as const satisfies HostRoutes;

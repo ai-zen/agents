@@ -8,7 +8,7 @@ import {
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel } from "./EndpointModel.js";
+import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
 
 interface WireEvent {
   type?: string;
@@ -85,9 +85,9 @@ export class ResponsesModel extends EndpointModel {
   protected formatParams(params: ChatParams | undefined): Record<string, unknown> {
     const wire: Record<string, unknown> = {};
     if (params === undefined) return wire;
-    if (params.maxOutputTokens !== undefined) wire.max_output_tokens = params.maxOutputTokens;
-    if (params.reasoningLevel !== undefined) {
-      Object.assign(wire, this.formatReasoningLevel(params.reasoningLevel));
+    if (params.max_output_tokens !== undefined) wire.max_output_tokens = params.max_output_tokens;
+    if (params.reasoning_level !== undefined) {
+      Object.assign(wire, this.formatReasoningLevel(params.reasoning_level));
     }
     if (params.temperature !== undefined) wire.temperature = params.temperature;
     if (params.stop !== undefined) wire.stop = params.stop;
@@ -112,11 +112,11 @@ export class ResponsesModel extends EndpointModel {
           break;
 
         case AgentNS.Role.Assistant: {
-          if (message.modelId === this.id) {
+          if (message.model_id === this.id) {
             items.push(...(message.reasoning?.receipts ?? []));
           }
 
-          const text = plainText(message);
+          const text = plainTextOf(message);
           if (text !== undefined) items.push({ role: "assistant", content: text });
 
           for (const call of message.tool_calls ?? []) {
@@ -293,15 +293,6 @@ function readDelta(
   }
 }
 
-function slotOf(slots: Map<number, number>, outputIndex: number | undefined): number {
-  const key = outputIndex ?? 0;
-  const known = slots.get(key);
-  if (known !== undefined) return known;
-  const slot = slots.size;
-  slots.set(key, slot);
-  return slot;
-}
-
 function usageOf(usage: WireUsage): AgentNS.Usage {
   const formatted: AgentNS.Usage = {
     prompt_tokens: usage.input_tokens ?? 0,
@@ -350,18 +341,4 @@ function finishReasonOf(
     "stream-failed",
     t("无法识别响应中的 status「{status}」", { status: response.status ?? "none" }),
   );
-}
-
-function plainText(message: AgentNS.Message): string | undefined {
-  const content = message.content;
-  if (typeof content === "string") return content === "" ? undefined : content;
-  if (content === undefined) return undefined;
-
-  let text = "";
-  for (const section of content) {
-    if (section.type !== "text") continue;
-    text += text === "" ? section.text : `\n${section.text}`;
-  }
-
-  return text === "" ? undefined : text;
 }

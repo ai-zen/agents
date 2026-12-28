@@ -36,8 +36,8 @@ export class Forms {
     return this.requests.get(id);
   }
 
-  list(sessionId: string): FormRequest[] {
-    const id = this.hanging.get(sessionId);
+  list(session_id: string): FormRequest[] {
+    const id = this.hanging.get(session_id);
     if (id === undefined) return [];
     const request = this.requests.get(id);
     return request === undefined ? [] : [request];
@@ -53,18 +53,18 @@ export class Forms {
       request,
       answer,
       this.deps.translator.at({
-        workspaceId: this.deps.sessions.row(request.sessionId)?.workspaceId,
+        workspace_id: this.deps.sessions.row(request.session_id)?.workspace_id,
       }),
     );
 
     this.take(request);
     this.deps.events.emit({
       name: "form.answered",
-      sessionId: request.sessionId,
-      formId: id,
+      session_id: request.session_id,
+      form_id: id,
       answer: normalized,
     });
-    this.publishStream(request.sessionId);
+    this.publishStream(request.session_id);
     const settle = this.waiting.get(id);
     this.waiting.delete(id);
 
@@ -72,8 +72,8 @@ export class Forms {
     return request;
   }
 
-  forget(sessionId: string): void {
-    const request = this.list(sessionId)[0];
+  forget(session_id: string): void {
+    const request = this.list(session_id)[0];
     if (request === undefined) return;
     this.take(request);
     const settle = this.waiting.get(request.id);
@@ -82,20 +82,20 @@ export class Forms {
   }
 
   private create(input: AskInput): { request: FormRequest; created: boolean } {
-    const existing = this.list(input.sessionId)[0];
+    const existing = this.list(input.session_id)[0];
     if (existing !== undefined) return { request: existing, created: false };
 
     return {
       created: true,
       request: {
         id: this.deps.ids.next(),
-        sessionId: input.sessionId,
+        session_id: input.session_id,
         message: input.message,
         requestedSchema: input.requestedSchema,
         ...(input.buttons === undefined ? {} : { buttons: [...new Set(input.buttons)] }),
 
         blocking: input.blocking ?? true,
-        createdAt: this.deps.clock.now(),
+        created_at: this.deps.clock.now(),
       },
     };
   }
@@ -104,27 +104,27 @@ export class Forms {
     if (this.requests.get(request.id) === request) return;
 
     this.requests.set(request.id, request);
-    this.hanging.set(request.sessionId, request.id);
+    this.hanging.set(request.session_id, request.id);
     this.deps.events.emit({
       name: "form.requested",
-      sessionId: request.sessionId,
+      session_id: request.session_id,
       request,
     });
-    this.publishStream(request.sessionId);
+    this.publishStream(request.session_id);
   }
 
   private take(request: FormRequest): void {
     this.requests.delete(request.id);
-    if (this.hanging.get(request.sessionId) === request.id) {
-      this.hanging.delete(request.sessionId);
+    if (this.hanging.get(request.session_id) === request.id) {
+      this.hanging.delete(request.session_id);
     }
   }
 
-  private publishStream(sessionId: string): void {
-    const live = this.deps.sessions.get(sessionId);
+  private publishStream(session_id: string): void {
+    const live = this.deps.sessions.get(session_id);
     if (live === undefined) return;
     void live.then(
-      (session) => session.emitUpdate({ sessionUpdate: "_form", forms: this.list(sessionId) }),
+      (session) => session.emitUpdate({ sessionUpdate: "_form", forms: this.list(session_id) }),
       () => undefined,
     );
   }
@@ -132,10 +132,10 @@ export class Forms {
   private missing(id: string): HostError {
     return new HostError(
       "form-missing",
-      this.deps.translator.t("没有 id 为 {formId} 的表单在等待答复（可能已经答复过）", {
-        formId: id,
+      this.deps.translator.t("没有 id 为 {form_id} 的表单在等待答复（可能已经答复过）", {
+        form_id: id,
       }),
-      { entity: "form", formId: id },
+      { entity: "form", form_id: id },
     );
   }
 }
@@ -200,10 +200,10 @@ function rangeProblem(
   return undefined;
 }
 
-function invalid(t: Translator, formId: string, reason: string): HostError {
+function invalid(t: Translator, form_id: string, reason: string): HostError {
   return new HostError(
     "form-answer-invalid",
-    t("表单「{formId}」的答复不符合要求：{reason}", { formId, reason }),
-    { entity: "form", formId, reason },
+    t("表单「{form_id}」的答复不符合要求：{reason}", { form_id, reason }),
+    { entity: "form", form_id, reason },
   );
 }

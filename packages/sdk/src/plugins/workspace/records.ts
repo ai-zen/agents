@@ -6,7 +6,7 @@ export const workspaceRowSchema = z.object({
   cwd: z.string(),
 
   name: z.string(),
-  createdAt: z.number(),
+  created_at: z.number(),
 });
 
 export type WorkspaceRow = z.infer<typeof workspaceRowSchema>;

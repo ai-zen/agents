@@ -140,37 +140,37 @@ function run(
   };
 }
 
-async function seedModel(client: TRPCClient<HostRouter>, baseUrl: string): Promise<void> {
+async function seedModel(client: TRPCClient<HostRouter>, base_url: string): Promise<void> {
   await client.models.endpoints.create.mutate({
     endpoint: {
       id: "acp-endpoint",
       name: "ACP fake endpoint",
-      apiKey: "acp",
-      baseUrl,
+      api_key: "acp",
+      base_url,
       description: "The fake endpoint of this run",
     },
   });
-  await client.models.textModels.create.mutate({
+  await client.models.text_models.create.mutate({
     textModel: {
       id: "acp-model",
       name: "ACP fake model",
-      endpointId: "acp-endpoint",
-      modelName: "fake-model",
+      endpoint_id: "acp-endpoint",
+      model_name: "fake-model",
       family: "chat-completions",
       vision: false,
     },
   });
-  await client.settings.set.mutate({ key: "defaultModel", value: "acp-model" });
-  await client.settings.set.mutate({ key: "autoTitle", value: false });
+  await client.settings.set.mutate({ key: "default_model", value: "acp-model" });
+  await client.settings.set.mutate({ key: "auto_title", value: false });
 }
 
 async function reloadModels(client: TRPCClient<HostRouter>, projectDir: string): Promise<void> {
   const { workspace } = await client.workspace.ensure.mutate({ cwd: projectDir });
-  await client.workspace.reload.mutate({ workspaceId: workspace.id });
+  await client.workspace.reload.mutate({ workspace_id: workspace.id });
 }
 
 interface Frame {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly update: Record<string, unknown>;
 }
 
@@ -337,7 +337,7 @@ describe("ACP 真机（真宿主 ＋ 假模型 ＋ 真 stdio）", () => {
           {
             id: "call_acp_1",
             name: "inspect_file",
-            arguments: { path: "probe.txt", withColCountMap: false },
+            arguments: { path: "probe.txt", with_col_count_map: false },
           },
         ],
       },
@@ -457,9 +457,9 @@ describe("ACP 真机（真宿主 ＋ 假模型 ＋ 真 stdio）", () => {
       expect(image["data"]).toBe(PNG_BASE64);
       expect(image["mimeType"]).toBe("image/png");
 
-      const assetId = (image["_meta"] as { assetId?: unknown } | undefined)?.assetId;
-      expect(typeof assetId).toBe("string");
-      expect(assetId).not.toBe("");
+      const asset_id = (image["_meta"] as { asset_id?: unknown } | undefined)?.asset_id;
+      expect(typeof asset_id).toBe("string");
+      expect(asset_id).not.toBe("");
     } finally {
       await stack.close();
     }
@@ -473,7 +473,7 @@ describe("ACP 真机（真宿主 ＋ 假模型 ＋ 真 stdio）", () => {
           {
             id: "call_acp_1",
             name: "inspect_file",
-            arguments: { path: "probe.txt", withColCountMap: false },
+            arguments: { path: "probe.txt", with_col_count_map: false },
           },
         ],
       },

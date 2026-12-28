@@ -17,7 +17,7 @@ export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough)
   const mine = `${lockFile}.${process.pid}`;
   writeFileSync(
     mine,
-    `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() })}\n`,
+    `${JSON.stringify({ pid: process.pid, started_at: new Date().toISOString() })}\n`,
     "utf-8",
   );
   try {
@@ -52,9 +52,9 @@ export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough)
         log.warn(
           holder === undefined
             ? t("接管「{lockFile}」上无法读取的 App 锁：该锁没有指明任何存活的进程", { lockFile })
-            : t("接管 pid {pid}（启动于 {startedAt}）留下的 App 锁：那个进程已经不存在了", {
+            : t("接管 pid {pid}（启动于 {started_at}）留下的 App 锁：那个进程已经不存在了", {
                 pid: holder.pid,
-                startedAt: holder.startedAt,
+                started_at: holder.started_at,
               }),
         );
         rmSync(lockFile, { force: true });
@@ -67,7 +67,7 @@ export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough)
 
 function holderOf(
   lockFile: string,
-): { readonly pid: number; readonly startedAt: string } | undefined {
+): { readonly pid: number; readonly started_at: string } | undefined {
   let raw: string;
   try {
     raw = readFileSync(lockFile, "utf-8");
@@ -80,7 +80,7 @@ function holderOf(
   } catch {
     return undefined;
   }
-  const { pid, startedAt } = parsed as { pid?: unknown; startedAt?: unknown };
-  if (typeof pid !== "number" || typeof startedAt !== "string") return undefined;
-  return { pid, startedAt };
+  const { pid, started_at } = parsed as { pid?: unknown; started_at?: unknown };
+  if (typeof pid !== "number" || typeof started_at !== "string") return undefined;
+  return { pid, started_at };
 }

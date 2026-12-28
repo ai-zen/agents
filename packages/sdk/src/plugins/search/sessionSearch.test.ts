@@ -37,8 +37,8 @@ async function bench(): Promise<{
 
   const wsA = app.workspaces.ensure(cwd);
   const wsB = app.workspaces.ensure(otherCwd);
-  const create = (workspaceId: string) =>
-    app.sessions.create({ workspaceId, agentId: "default", modelId: "test-model" }).id;
+  const create = (workspace_id: string) =>
+    app.sessions.create({ workspace_id, agent_id: "default", model_id: "test-model" }).id;
 
   const archive1 = create(wsA.id);
   const archive2 = create(wsA.id);
@@ -47,21 +47,21 @@ async function bench(): Promise<{
   const archivedA = create(wsA.id);
   const otherWorkspace = create(wsB.id);
 
-  app.sessions.patch(archive1, { archivedAt: 111 });
-  app.sessions.patch(archive2, { archivedAt: 222, handoffFrom: archive1 });
-  app.sessions.patch(caller, { handoffFrom: archive2 });
-  app.sessions.patch(archivedA, { archivedAt: 333 });
-  app.sessions.patch(sibling, { archivedAt: 444 });
+  app.sessions.patch(archive1, { archived_at: 111 });
+  app.sessions.patch(archive2, { archived_at: 222, handoff_from: archive1 });
+  app.sessions.patch(caller, { handoff_from: archive2 });
+  app.sessions.patch(archivedA, { archived_at: 333 });
+  app.sessions.patch(sibling, { archived_at: 444 });
 
   const add = (
-    sessionId: string,
+    session_id: string,
     id: string,
     content: string,
     extra: Record<string, unknown> = {},
   ) =>
-    app.store.sessionMessages.upsert(sessionId, {
+    app.store.sessionMessages.upsert(session_id, {
       id,
-      createdAt: 1_000,
+      created_at: 1_000,
       role: "user",
       content,
       ...extra,
@@ -88,8 +88,8 @@ function toolOf(app: App, name: string) {
 
 function findings(result: unknown): {
   hits: {
-    sessionId: string;
-    messageId: string;
+    session_id: string;
+    message_id: string;
     archived: boolean;
     snippet: string;
     role: string;
@@ -105,9 +105,9 @@ describe("find_session_content：按范围搜消息正文", () => {
     const tool = toolOf(app, FIND_SESSION_CONTENT_TOOL);
 
     const outcome = findings(
-      await tool.call({ query: KEYWORD }, toolContext({ cwd, sessionId: caller })),
+      await tool.call({ query: KEYWORD }, toolContext({ cwd, session_id: caller })),
     );
-    const ids = outcome.hits.map((hit) => hit.messageId);
+    const ids = outcome.hits.map((hit) => hit.message_id);
     expect(ids).toContain("c-visible");
     expect(ids).toContain("a1-1");
     expect(ids).toContain("a2-tool");
@@ -115,36 +115,36 @@ describe("find_session_content：按范围搜消息正文", () => {
     expect(ids).not.toContain("c-hidden");
     expect(ids).not.toContain("other-1");
 
-    const byId = new Map(outcome.hits.map((hit) => [hit.messageId, hit]));
-    expect(byId.get("a1-1")).toMatchObject({ sessionId: archive1, archived: true });
+    const byId = new Map(outcome.hits.map((hit) => [hit.message_id, hit]));
+    expect(byId.get("a1-1")).toMatchObject({ session_id: archive1, archived: true });
     expect(byId.get("a2-tool")).toMatchObject({
-      sessionId: archive2,
+      session_id: archive2,
       archived: true,
       role: "tool",
     });
-    expect(byId.get("c-visible")).toMatchObject({ sessionId: caller, archived: false });
-    expect(byId.get("sib-1")?.sessionId).toBe(sibling);
-    expect(outcome.hits.some((hit) => hit.sessionId === otherWorkspace)).toBe(false);
+    expect(byId.get("c-visible")).toMatchObject({ session_id: caller, archived: false });
+    expect(byId.get("sib-1")?.session_id).toBe(sibling);
+    expect(outcome.hits.some((hit) => hit.session_id === otherWorkspace)).toBe(false);
     expect(byId.get("a1-1")?.snippet).toContain(KEYWORD);
   });
 
-  it("scope=lineage：只有当前会话与 handoffFrom 链上的存档，同项目的兄弟会话不在内", async () => {
+  it("scope=lineage：只有当前会话与 handoff_from 链上的存档，同项目的兄弟会话不在内", async () => {
     const { app, cwd, caller, archive1, archive2 } = await bench();
     const tool = toolOf(app, FIND_SESSION_CONTENT_TOOL);
 
     const outcome = findings(
       await tool.call(
         { query: KEYWORD, scope: "lineage" },
-        toolContext({ cwd, sessionId: caller }),
+        toolContext({ cwd, session_id: caller }),
       ),
     );
-    const ids = outcome.hits.map((hit) => hit.messageId);
+    const ids = outcome.hits.map((hit) => hit.message_id);
     expect(ids).toContain("c-visible");
     expect(ids).toContain("a1-1");
     expect(ids).toContain("a2-tool");
     expect(ids).not.toContain("sib-1");
     expect(ids).not.toContain("c-hidden");
-    expect(new Set(outcome.hits.map((hit) => hit.sessionId))).toEqual(
+    expect(new Set(outcome.hits.map((hit) => hit.session_id))).toEqual(
       new Set([caller, archive1, archive2]),
     );
   });
@@ -155,17 +155,17 @@ describe("find_session_content：按范围搜消息正文", () => {
 
     const narrowed = findings(
       await tool.call(
-        { query: KEYWORD, sessionId: archive1 },
-        toolContext({ cwd, sessionId: caller }),
+        { query: KEYWORD, session_id: archive1 },
+        toolContext({ cwd, session_id: caller }),
       ),
     );
-    expect(narrowed.hits.map((hit) => hit.messageId)).toEqual(["a1-1"]);
+    expect(narrowed.hits.map((hit) => hit.message_id)).toEqual(["a1-1"]);
 
     const siblingInLineage = JSON.parse(
       String(
         await tool.call(
-          { query: KEYWORD, sessionId: sibling, scope: "lineage" },
-          toolContext({ cwd, sessionId: caller }),
+          { query: KEYWORD, session_id: sibling, scope: "lineage" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as { rejected?: string };
@@ -174,8 +174,8 @@ describe("find_session_content：按范围搜消息正文", () => {
     const otherInWorkspace = JSON.parse(
       String(
         await tool.call(
-          { query: KEYWORD, sessionId: otherWorkspace },
-          toolContext({ cwd, sessionId: caller }),
+          { query: KEYWORD, session_id: otherWorkspace },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as { rejected?: string };
@@ -184,8 +184,8 @@ describe("find_session_content：按范围搜消息正文", () => {
     const missing = JSON.parse(
       String(
         await tool.call(
-          { query: KEYWORD, sessionId: "s-nope" },
-          toolContext({ cwd, sessionId: caller }),
+          { query: KEYWORD, session_id: "s-nope" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as { rejected?: string };
@@ -197,24 +197,24 @@ describe("find_session_content：按范围搜消息正文", () => {
     const tool = toolOf(app, FIND_SESSION_CONTENT_TOOL);
 
     const one = findings(
-      await tool.call({ query: KEYWORD, limit: 1 }, toolContext({ cwd, sessionId: caller })),
+      await tool.call({ query: KEYWORD, limit: 1 }, toolContext({ cwd, session_id: caller })),
     );
     expect(one.hits).toHaveLength(1);
     expect(one.truncated).toBe(true);
 
     const tooMany = await tool.call(
       { query: KEYWORD, limit: 21 },
-      toolContext({ cwd, sessionId: caller }),
+      toolContext({ cwd, session_id: caller }),
     );
     expect(String(tooMany)).toContain("at most 20");
 
     const badScope = await tool.call(
       { query: KEYWORD, scope: "all" },
-      toolContext({ cwd, sessionId: caller }),
+      toolContext({ cwd, session_id: caller }),
     );
     expect(String(badScope)).toContain('"workspace" or "lineage"');
 
-    const empty = await tool.call({ query: "   " }, toolContext({ cwd, sessionId: caller }));
+    const empty = await tool.call({ query: "   " }, toolContext({ cwd, session_id: caller }));
     expect(String(empty)).toContain("non-empty string");
   });
 
@@ -235,8 +235,8 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const hidden = JSON.parse(
       String(
         await tool.call(
-          { sessionId: caller, messageId: "c-hidden" },
-          toolContext({ cwd, sessionId: caller }),
+          { session_id: caller, message_id: "c-hidden" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as {
@@ -250,17 +250,17 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const windowed = JSON.parse(
       String(
         await tool.call(
-          { sessionId: archive2, messageId: "a2-2", before: 1, after: 1 },
-          toolContext({ cwd, sessionId: caller }),
+          { session_id: archive2, message_id: "a2-2", before: 1, after: 1 },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as {
-      sessionId: string;
+      session_id: string;
       message: { id: string; content: string };
       before: { id: string }[];
       after: { id: string }[];
     };
-    expect(windowed.sessionId).toBe(archive2);
+    expect(windowed.session_id).toBe(archive2);
     expect(windowed.message.id).toBe("a2-2");
     expect(windowed.before.map((one) => one.id)).toContain("a2-1");
     expect(windowed.after.map((one) => one.id)).toContain("a2-3");
@@ -272,7 +272,7 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     for (let i = 0; i < 5; i += 1) {
       app.store.sessionMessages.upsert(archive1, {
         id: `b-${i}`,
-        createdAt: 3_000 + i,
+        created_at: 3_000 + i,
         role: "user",
         content: `第 ${i} 条`,
       } as never);
@@ -281,8 +281,8 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const short = JSON.parse(
       String(
         await tool.call(
-          { sessionId: archive1, messageId: "b-2" },
-          toolContext({ cwd, sessionId: caller }),
+          { session_id: archive1, message_id: "b-2" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as { before: { id: string }[]; after: { id: string }[] };
@@ -292,8 +292,8 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const outOfScope = JSON.parse(
       String(
         await tool.call(
-          { sessionId: otherWorkspace, messageId: "other-1" },
-          toolContext({ cwd, sessionId: caller }),
+          { session_id: otherWorkspace, message_id: "other-1" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as { rejected?: string };
@@ -302,8 +302,8 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const wrongSession = JSON.parse(
       String(
         await tool.call(
-          { sessionId: caller, messageId: "a1-1" },
-          toolContext({ cwd, sessionId: caller }),
+          { session_id: caller, message_id: "a1-1" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as { rejected?: string };
@@ -315,7 +315,7 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const tool = toolOf(app, READ_SESSION_CONTENT_TOOL);
     app.store.sessionMessages.upsert(caller, {
       id: "c-big",
-      createdAt: 2_000,
+      created_at: 2_000,
       role: "tool",
       content: "x".repeat(40_000),
     } as never);
@@ -323,8 +323,8 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const outcome = JSON.parse(
       String(
         await tool.call(
-          { sessionId: caller, messageId: "c-big" },
-          toolContext({ cwd, sessionId: caller }),
+          { session_id: caller, message_id: "c-big" },
+          toolContext({ cwd, session_id: caller }),
         ),
       ),
     ) as {

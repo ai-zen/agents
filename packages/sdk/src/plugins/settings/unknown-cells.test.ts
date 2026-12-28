@@ -46,24 +46,24 @@ async function bench(): Promise<Bench> {
 }
 
 describe("实体行里的未知格：点名一次", () => {
-  it("`textModels` 与 `imageModels` 各多一个格：各说一句，重读不再说；那一格不删也不改", async () => {
+  it("`text_models` 与 `image_models` 各多一个格：各说一句，重读不再说；那一格不删也不改", async () => {
     const { app, paths, warnings } = await bench();
     const doc = {
       endpoints: [],
-      textModels: [
+      text_models: [
         {
           id: "mine",
-          endpointId: "test-endpoint",
-          modelName: "mine",
+          endpoint_id: "test-endpoint",
+          model_name: "mine",
           family: "chat-completions",
           smokeNote: 1,
         },
       ],
-      imageModels: [
+      image_models: [
         {
           id: "img",
-          endpointId: "test-endpoint",
-          modelName: "img",
+          endpoint_id: "test-endpoint",
+          model_name: "img",
           smokeNote: 1,
         },
       ],
@@ -74,8 +74,8 @@ describe("实体行里的未知格：点名一次", () => {
 
     const said = warnings.filter((line) => line.includes("smokeNote"));
     expect(said).toEqual([
-      'Cannot read textModels[1].smokeNote of "mine": unknown field, ignored',
-      'Cannot read imageModels[0].smokeNote of "img": unknown field, ignored',
+      'Cannot read text_models[1].smokeNote of "mine": unknown field, ignored',
+      'Cannot read image_models[0].smokeNote of "img": unknown field, ignored',
     ]);
 
     expect(await readFile(paths.modelsFile, "utf-8")).toContain("smokeNote");

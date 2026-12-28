@@ -19,7 +19,7 @@ import {
 function handoffForm(overrides: Partial<FormRequest> = {}): FormRequest {
   return {
     id: "f1",
-    sessionId: "s1",
+    session_id: "s1",
     message: "这一轮接着跑还是交给我？",
     requestedSchema: {
       type: "object",
@@ -34,7 +34,7 @@ function handoffForm(overrides: Partial<FormRequest> = {}): FormRequest {
       required: ["mode"],
     },
     blocking: false,
-    createdAt: 1,
+    created_at: 1,
     ...overrides,
   };
 }
@@ -261,21 +261,21 @@ describe("客户端那份答复折回 form.answer", () => {
 describe("一片 _form 读得出读不出", () => {
   it("别的片一律不是它", () => {
     expect(
-      formFrameOf({ sessionId: "s1", update: { sessionUpdate: "state_update", state: "idle" } }),
+      formFrameOf({ session_id: "s1", update: { sessionUpdate: "state_update", state: "idle" } }),
     ).toEqual({ kind: "other" });
     expect(formFrameOf(undefined)).toEqual({ kind: "other" });
-    expect(formFrameOf({ sessionId: "s1" })).toEqual({ kind: "other" });
+    expect(formFrameOf({ session_id: "s1" })).toEqual({ kind: "other" });
   });
 
   it("读得出来的那一片交出会话与那几张表", () => {
     const form = handoffForm();
     expect(
-      formFrameOf({ sessionId: "s1", update: { sessionUpdate: "_form", forms: [form] } }),
-    ).toEqual({ kind: "shown", sessionId: "s1", forms: [form] });
+      formFrameOf({ session_id: "s1", update: { sessionUpdate: "_form", forms: [form] } }),
+    ).toEqual({ kind: "shown", session_id: "s1", forms: [form] });
   });
 
   it("是 _form 但那一份读不动：另记一种，留得到一行日志", () => {
-    const broken = formFrameOf({ sessionId: "s1", update: { sessionUpdate: "_form" } });
+    const broken = formFrameOf({ session_id: "s1", update: { sessionUpdate: "_form" } });
     expect(broken.kind).toBe("broken");
   });
 });
@@ -389,7 +389,7 @@ function requestIdOf(message: AnyMessage): string | number {
 }
 
 function fakeHost(forms: readonly FormRequest[]) {
-  const answers: { formId: string; answer: unknown }[] = [];
+  const answers: { form_id: string; answer: unknown }[] = [];
   const mutates: string[] = [];
   let stream = frameFeed();
 
@@ -399,23 +399,23 @@ function fakeHost(forms: readonly FormRequest[]) {
       async listViews(): Promise<unknown[]> {
         return [];
       },
-      async viewOf(sessionId: string): Promise<unknown> {
-        throw new Error(`这一架里没有这一段会话：${sessionId}`);
+      async viewOf(session_id: string): Promise<unknown> {
+        throw new Error(`这一架里没有这一段会话：${session_id}`);
       },
       watchRows: () => () => undefined,
-      async resume(sessionId: string) {
+      async resume(session_id: string) {
         mutates.push("resume");
-        return { id: sessionId };
+        return { id: session_id };
       },
-      async close(sessionId: string) {
+      async close(session_id: string) {
         mutates.push("close");
         return undefined;
       },
-      updatesOf(sessionId: string): AsyncIterable<unknown> {
+      updatesOf(session_id: string): AsyncIterable<unknown> {
         stream = frameFeed();
 
         queueMicrotask(() =>
-          stream.push({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+          stream.push({ session_id, update: { sessionUpdate: "state_update", state: "idle" } }),
         );
         return stream.iterable;
       },
@@ -423,14 +423,14 @@ function fakeHost(forms: readonly FormRequest[]) {
     workspaces: { list: (): unknown[] => [], ensure: (cwd: string) => ({ id: "w1", cwd }) },
     assets: { upload: async () => undefined, bytesOf: async () => undefined },
     forms: {
-      answer(formId: string, answer: unknown): unknown {
+      answer(form_id: string, answer: unknown): unknown {
         mutates.push("answer");
-        answers.push({ formId, answer });
+        answers.push({ form_id, answer });
 
-        return forms.find((one) => one.id === formId) ?? null;
+        return forms.find((one) => one.id === form_id) ?? null;
       },
     },
-    textModels: (): readonly unknown[] => [],
+    text_models: (): readonly unknown[] => [],
     translator: passThrough,
     log: stderrLog,
   } as unknown as AcpServices;
@@ -484,7 +484,7 @@ async function connect(options: {
 }
 
 function formFrame(forms: readonly FormRequest[]): unknown {
-  return { sessionId: "s1", update: { sessionUpdate: "_form", forms } };
+  return { session_id: "s1", update: { sessionUpdate: "_form", forms } };
 }
 
 let recorded: string[] = [];
@@ -523,7 +523,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
     host.push(formFrame([form]));
     await until(() => host.answers.length === 1, "宿主收到 form.answer");
 
-    expect(host.answers[0]).toEqual({ formId: "f1", answer: { action: "cancel" } });
+    expect(host.answers[0]).toEqual({ form_id: "f1", answer: { action: "cancel" } });
 
     await wire.until(
       (message) => (methodOf(message) === "session/update" ? true : undefined),
@@ -579,7 +579,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
     });
     await until(() => host.answers.length === 1, "宿主收到 form.answer");
     expect(host.answers[0]).toEqual({
-      formId: "f1",
+      form_id: "f1",
       answer: { action: "accept", content: { mode: "next" } },
     });
   });
@@ -701,7 +701,7 @@ describe("接线：一片 _form 进来之后线上发生了什么", () => {
       error: { code: -32602, message: "cannot render this form" },
     });
     await until(() => host.answers.length === 1, "宿主收到 form.answer");
-    expect(host.answers[0]).toEqual({ formId: "f1", answer: { action: "cancel" } });
+    expect(host.answers[0]).toEqual({ form_id: "f1", answer: { action: "cancel" } });
     expect(recorded.some((line) => line.includes("[acp] 向客户端请求表单「f1」失败"))).toBe(true);
   });
 

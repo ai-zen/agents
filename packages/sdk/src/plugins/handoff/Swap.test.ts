@@ -12,7 +12,7 @@ afterEach(async () => {
 
 async function awake(): Promise<{
   readonly app: McpTestbed["app"];
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly live: Awaited<ReturnType<McpTestbed["app"]["sessions"]["wake"]>>;
 }> {
   const bed = await testbed("agents-swap-fields-");
@@ -20,64 +20,64 @@ async function awake(): Promise<{
   const app = bed.app;
   const workspace = app.workspaces.ensure(bed.cwd);
   const row = app.sessions.create({
-    workspaceId: workspace.id,
-    agentId: "default",
-    modelId: "test-model",
+    workspace_id: workspace.id,
+    agent_id: "default",
+    model_id: "test-model",
   });
   const live = await app.sessions.wake(row.id);
-  return { app, sessionId: row.id, live };
+  return { app, session_id: row.id, live };
 }
 
-describe("交接换手写下的存档指针（handoffFrom / archivedAt）", () => {
-  it("换手一次：存档行带 archivedAt 与旧行的 handoffFrom，当前行 handoffFrom 指向存档，lineage 不动", async () => {
-    const { app, sessionId, live } = await awake();
+describe("交接换手写下的存档指针（handoff_from / archived_at）", () => {
+  it("换手一次：存档行带 archived_at 与旧行的 handoff_from，当前行 handoff_from 指向存档，lineage 不动", async () => {
+    const { app, session_id, live } = await awake();
 
     const outcome = commitSwap(app, {
       session: live,
       handoffPath: "/tmp/handoff.md",
-      swappedAt: 555,
+      swapped_at: 555,
     });
 
-    const active = app.sessions.row(sessionId);
-    const archived = app.sessions.row(outcome.archivedSessionId);
-    expect(active?.handoffFrom).toBe(outcome.archivedSessionId);
-    expect(active?.archivedAt ?? null).toBeNull();
-    expect(archived?.archivedAt).toBe(555);
-    expect(archived?.handoffFrom ?? null).toBeNull();
+    const active = app.sessions.row(session_id);
+    const archived = app.sessions.row(outcome.archived_session_id);
+    expect(active?.handoff_from).toBe(outcome.archived_session_id);
+    expect(active?.archived_at ?? null).toBeNull();
+    expect(archived?.archived_at).toBe(555);
+    expect(archived?.handoff_from ?? null).toBeNull();
     expect(archived?.lineage).toBeNull();
-    expect(archived?.nameSource).toBe("handoff");
+    expect(archived?.name_source).toBe("handoff");
   });
 
-  it("换手两次：新存档指向上一代存档，当前行指向新存档，沿 handoffFrom 能走完整条链", async () => {
-    const { app, sessionId, live } = await awake();
+  it("换手两次：新存档指向上一代存档，当前行指向新存档，沿 handoff_from 能走完整条链", async () => {
+    const { app, session_id, live } = await awake();
 
     const first = commitSwap(app, {
       session: live,
       handoffPath: "/tmp/one.md",
-      swappedAt: 555,
+      swapped_at: 555,
     });
     const second = commitSwap(app, {
       session: live,
       handoffPath: "/tmp/two.md",
-      swappedAt: 777,
+      swapped_at: 777,
     });
-    expect(second.archivedSessionId).not.toBe(first.archivedSessionId);
+    expect(second.archived_session_id).not.toBe(first.archived_session_id);
 
-    const active = app.sessions.row(sessionId);
-    const newest = app.sessions.row(second.archivedSessionId);
-    const oldest = app.sessions.row(first.archivedSessionId);
-    expect(active?.handoffFrom).toBe(second.archivedSessionId);
-    expect(newest?.handoffFrom).toBe(first.archivedSessionId);
-    expect(newest?.archivedAt).toBe(777);
-    expect(oldest?.handoffFrom ?? null).toBeNull();
-    expect(oldest?.archivedAt).toBe(555);
-    expect(earlierArchivesOf(app, second.archivedSessionId)).toEqual([first.archivedSessionId]);
-    expect(earlierArchivesOf(app, first.archivedSessionId)).toEqual([]);
+    const active = app.sessions.row(session_id);
+    const newest = app.sessions.row(second.archived_session_id);
+    const oldest = app.sessions.row(first.archived_session_id);
+    expect(active?.handoff_from).toBe(second.archived_session_id);
+    expect(newest?.handoff_from).toBe(first.archived_session_id);
+    expect(newest?.archived_at).toBe(777);
+    expect(oldest?.handoff_from ?? null).toBeNull();
+    expect(oldest?.archived_at).toBe(555);
+    expect(earlierArchivesOf(app, second.archived_session_id)).toEqual([first.archived_session_id]);
+    expect(earlierArchivesOf(app, first.archived_session_id)).toEqual([]);
   });
 
   it("恢复指令：带上本次接手的存档 id 与更早的存档链，并告知两件检索工具", async () => {
     const withArchive = createResumeInstruction("/tmp/handoff.md", {
-      archivedSessionId: "s-archive-2",
+      archived_session_id: "s-archive-2",
       earlier: ["s-archive-1"],
     });
     expect(withArchive).toContain("s-archive-2");
@@ -93,28 +93,28 @@ describe("交接换手写下的存档指针（handoffFrom / archivedAt）", () =
   it("旧库里的会话行没有这两个字段照样 parse；带着它们也 parse 得出来", () => {
     const old = {
       id: "s-old",
-      workspaceId: "ws",
+      workspace_id: "ws",
       name: "旧会话",
-      nameSource: "default",
+      name_source: "default",
       pinned: false,
-      agentId: "default",
-      modelId: null,
-      thinkingLevel: null,
+      agent_id: "default",
+      model_id: null,
+      reasoning_level: null,
       lineage: null,
-      createdAt: 1,
-      updatedAt: 2,
+      created_at: 1,
+      updated_at: 2,
       ext: {},
     };
     const parsed = sessionRowSchema.parse(old);
-    expect(parsed.handoffFrom).toBeUndefined();
-    expect(parsed.archivedAt).toBeUndefined();
+    expect(parsed.handoff_from).toBeUndefined();
+    expect(parsed.archived_at).toBeUndefined();
 
     const withFields = sessionRowSchema.parse({
       ...old,
-      handoffFrom: "s-archive",
-      archivedAt: 5,
+      handoff_from: "s-archive",
+      archived_at: 5,
     });
-    expect(withFields.handoffFrom).toBe("s-archive");
-    expect(withFields.archivedAt).toBe(5);
+    expect(withFields.handoff_from).toBe("s-archive");
+    expect(withFields.archived_at).toBe(5);
   });
 });

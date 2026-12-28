@@ -23,9 +23,9 @@ export class ScanGuardPlugin implements Plugin {
 }
 
 function verdictOfCall(ctx: ToolHookContext): string | undefined {
-  const call = ctx.toolCall;
+  const call = ctx.tool_call;
   const name = call.tool?.name ?? "";
-  return scanVerdictOf(name, call.parsedArgs, baseDirOf(call.cwd, call.parsedArgs));
+  return scanVerdictOf(name, call.parsed_args, baseDirOf(call.cwd, call.parsed_args));
 }
 
 function baseDirOf(cwd: string, args: unknown): string {

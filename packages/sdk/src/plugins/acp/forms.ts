@@ -49,7 +49,7 @@ export function formRouteOf(
     kind: "ask",
     params: {
       mode: "form",
-      sessionId: form.sessionId,
+      sessionId: form.session_id,
       message: form.message,
       requestedSchema,
     },
@@ -216,7 +216,7 @@ export type FormFrame =
   | { readonly kind: "broken"; readonly why: string }
   | {
       readonly kind: "shown";
-      readonly sessionId: string;
+      readonly session_id: string;
       readonly forms: readonly FormRequest[];
     };
 
@@ -234,37 +234,37 @@ export function formFrameOf(frame: unknown): FormFrame {
   if (read.sessionUpdate !== "_form") {
     return { kind: "broken", why: "该帧解析后不是表单更新" };
   }
-  return { kind: "shown", sessionId: parsed.data.sessionId, forms: read.forms };
+  return { kind: "shown", session_id: parsed.data.session_id, forms: read.forms };
 }
 
 export class FormAsks {
   private readonly asked = new Map<string, Map<string, AbortController>>();
 
-  claim(sessionId: string, formId: string): AbortController | undefined {
-    const forms = this.asked.get(sessionId) ?? new Map<string, AbortController>();
-    if (forms.has(formId)) return undefined;
+  claim(session_id: string, form_id: string): AbortController | undefined {
+    const forms = this.asked.get(session_id) ?? new Map<string, AbortController>();
+    if (forms.has(form_id)) return undefined;
     const controller = new AbortController();
-    forms.set(formId, controller);
-    this.asked.set(sessionId, forms);
+    forms.set(form_id, controller);
+    this.asked.set(session_id, forms);
     return controller;
   }
 
-  retain(sessionId: string, hanging: readonly string[]): void {
-    const forms = this.asked.get(sessionId);
+  retain(session_id: string, hanging: readonly string[]): void {
+    const forms = this.asked.get(session_id);
     if (forms === undefined) return;
-    for (const [formId, controller] of forms) {
-      if (hanging.includes(formId)) continue;
+    for (const [form_id, controller] of forms) {
+      if (hanging.includes(form_id)) continue;
       controller.abort();
-      forms.delete(formId);
+      forms.delete(form_id);
     }
-    if (forms.size === 0) this.asked.delete(sessionId);
+    if (forms.size === 0) this.asked.delete(session_id);
   }
 
-  forget(sessionId: string): void {
-    this.retain(sessionId, []);
+  forget(session_id: string): void {
+    this.retain(session_id, []);
   }
 
   clear(): void {
-    for (const sessionId of [...this.asked.keys()]) this.forget(sessionId);
+    for (const session_id of [...this.asked.keys()]) this.forget(session_id);
   }
 }

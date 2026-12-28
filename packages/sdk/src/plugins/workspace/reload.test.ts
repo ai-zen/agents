@@ -43,7 +43,7 @@ async function bed(names: readonly string[]): Promise<{ app: App; projects: Proj
 }
 
 describe("workspace.reload 的回执：这一趟没刷到的那几个项目", () => {
-  it("两个项目里刷了一个：`notRefreshed` 恰好是另一个，带上它的 cwd 与 live", async () => {
+  it("两个项目里刷了一个：`not_refreshed` 恰好是另一个，带上它的 cwd 与 live", async () => {
     const { app, projects } = await bed(["one", "two"]);
     const [one, two] = projects;
 
@@ -51,7 +51,7 @@ describe("workspace.reload 的回执：这一趟没刷到的那几个项目", ()
 
     const report = await app.workspaces.reload(one!.id);
 
-    expect(report.notRefreshed).toEqual([{ workspaceId: two!.id, cwd: two!.cwd, live: true }]);
+    expect(report.not_refreshed).toEqual([{ workspace_id: two!.id, cwd: two!.cwd, live: true }]);
   }, 30_000);
 
   it("只有一个项目：这一格是空数组（没有别的项目，不是没算出来）", async () => {
@@ -59,6 +59,6 @@ describe("workspace.reload 的回执：这一趟没刷到的那几个项目", ()
 
     const report = await app.workspaces.reload(projects[0]!.id);
 
-    expect(report.notRefreshed).toEqual([]);
+    expect(report.not_refreshed).toEqual([]);
   }, 30_000);
 });

@@ -69,8 +69,8 @@ MODEL_FAMILIES[BROKEN_FAMILY] = BrokenModel;
 
 const BROKEN_CONFIG = {
   version: 2,
-  endpoints: [{ id: "broken", baseUrl: BROKEN_URL, apiKey: "crash-test" }],
-  textModels: [{ id: "broken", endpointId: "broken", modelName: "broken", family: BROKEN_FAMILY }],
+  endpoints: [{ id: "broken", base_url: BROKEN_URL, api_key: "crash-test" }],
+  text_models: [{ id: "broken", endpoint_id: "broken", model_name: "broken", family: BROKEN_FAMILY }],
 };
 
 async function testbed(): Promise<{
@@ -97,7 +97,7 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "broken" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "broken" }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -139,9 +139,9 @@ describe("崩溃现场", () => {
 
     const crashDir = join(pathsFor(dataRoot).logs, "crash");
     const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-    app.sessions.patch(row.id, { name: "崩溃现场那个会话", nameSource: "user" });
+    app.sessions.patch(row.id, { name: "崩溃现场那个会话", name_source: "user" });
     const live = await app.sessions.wake(row.id);
 
     const firstEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));
@@ -151,11 +151,11 @@ describe("崩溃现场", () => {
     const [firstDump] = await dumpFiles(crashDir);
 
     const captured = JSON.parse(await readFile(join(crashDir, firstDump!), "utf8")) as {
-      sessionId: string;
+      session_id: string;
       error?: { message?: string };
       messages: { role: string; status?: string }[];
     };
-    expect(captured.sessionId).toBe(row.id);
+    expect(captured.session_id).toBe(row.id);
     expect(
       captured.messages.some(
         (message) => message.role === "assistant" && message.status === "error",
@@ -192,6 +192,6 @@ describe("崩溃现场", () => {
     expect(notices[0]!.message).toContain(join(crashDir, newest));
     expect(notices[0]!.message).not.toContain(join(crashDir, firstDump!));
 
-    expect(notices[0]!.durationMs).toBeNull();
+    expect(notices[0]!.duration_ms).toBeNull();
   }, 30_000);
 });

@@ -70,15 +70,15 @@
 | 过程 | 作用 |
 |---|---|
 | `userPlugins.list` | 返回全部记录：`{ plugins: [...], stateError? }` |
-| `userPlugins.setEnabled { pluginId, enabled }` | 停用：卸载插件并记录到 `plugins.json`；启用：写入状态文件后从磁盘读取并安装。返回该插件写后的记录 `{ plugin }` |
+| `userPlugins.setEnabled { plugin_id, enabled }` | 停用：卸载插件并记录到 `plugins.json`；启用：写入状态文件后从磁盘读取并安装。返回该插件写后的记录 `{ plugin }` |
 | `userPlugins.reload` | 卸载全部已安装的用户插件，重新扫描目录、读取文件并安装，返回最新清单 |
 
 `userPlugins.setEnabled` 的错误与边界情况：
 
 | 情况 | 结果 |
 |---|---|
-| `pluginId` 是出厂插件 | `plugin-not-toggleable`（`无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用`），不写入状态文件 |
-| 当前层级没有该 `pluginId` 的用户插件 | `plugin-missing`（`当前层级没有 id 为「{id}」的用户插件`） |
+| `plugin_id` 是出厂插件 | `plugin-not-toggleable`（`无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用`），不写入状态文件 |
+| 当前层级没有该 `plugin_id` 的用户插件 | `plugin-missing`（`当前层级没有 id 为「{id}」的用户插件`） |
 | `plugins.json` 已损坏 | `config-unreadable`，不写入任何内容 |
 | 停用的插件仍被其他插件依赖 | 卸载被拒绝（`plugin-in-use`），状态文件不变，其余插件不受影响 |
 | 启用的插件依赖未装齐、入口有问题或 `install` 抛出 | 不报错：该行停在 `state: "failed"`，`reason` 说明原因 |
@@ -95,7 +95,7 @@
 export default {
   install(app) {
     app.pipeline("unknownTool", async (ctx, next) => {
-      if (ctx.toolCall.function?.name === "hello") return "hello（该工具不存在，请使用可用工具完成工作）";
+      if (ctx.tool_call.function?.name === "hello") return "hello（该工具不存在，请使用可用工具完成工作）";
       return await next();
     });
   },

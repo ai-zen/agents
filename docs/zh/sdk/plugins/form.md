@@ -28,7 +28,7 @@
 
 每个字段都可带 `title`、`description` 与 `default`。
 
-表单请求（`FormRequest`）的字段：`id`、`sessionId`、`message`、`requestedSchema`、`blocking`（默认 `true`；宿主不读取该字段，等待答复与否取决于提出方是否等待 `answer`）、`buttons`（可选，取值为 `accept` / `decline` / `cancel`，重复项自动去重）、`createdAt`。
+表单请求（`FormRequest`）的字段：`id`、`session_id`、`message`、`requestedSchema`、`blocking`（默认 `true`；宿主不读取该字段，等待答复与否取决于提出方是否等待 `answer`）、`buttons`（可选，取值为 `accept` / `decline` / `cancel`，重复项自动去重）、`created_at`。
 
 答复（`FormAnswer`）为 `{ action, content? }`。
 
@@ -37,10 +37,10 @@
 | 方法 | 作用 |
 |---|---|
 | `askAwaitable(input)` | 挂出表单，返回 `{ request, created, answer }`；该会话已有表单时沿用既有表单，`created` 为 `false` 且 `answer` 立即以 `undefined` 结束 |
-| `list(sessionId)` | 该会话上等待答复的表单；没有时为空数组 |
+| `list(session_id)` | 该会话上等待答复的表单；没有时为空数组 |
 | `get(id)` | 按 id 取表单请求 |
 | `answer(id, answer)` | 校验并交还答复，返回该表单请求；没有该 id 时返回 `form-missing` |
-| `forget(sessionId)` | 丢弃该会话等待答复的表单，并以 `undefined` 结束等待 |
+| `forget(session_id)` | 丢弃该会话等待答复的表单，并以 `undefined` 结束等待 |
 
 一个会话同一时刻只有一个表单在等待答复。`answer` 返回的 Promise 在表单被答复时以标准化后的答复结束，在表单被 `forget` 丢弃时以 `undefined` 结束。
 
@@ -52,13 +52,13 @@
 - `content` 中出现 `properties` 之外的字段（`表单中没有字段 {name}`）；
 - 取值与字段类型或约束不符（例如 `应为字符串`、`长度不足`、`超过长度上限`、`不在候选值中`、`小于最小值`、`大于最大值`、`应为整数`、`应为布尔值`、`应为数组`）。
 
-错误文案形如 `表单「{formId}」的答复不符合要求：{reason}`。`action` 为 `decline` 或 `cancel` 时不校验 `content`，答复只保留 `action`。
+错误文案形如 `表单「{form_id}」的答复不符合要求：{reason}`。`action` 为 `decline` 或 `cancel` 时不校验 `content`，答复只保留 `action`。
 
 ## 过程与推送
 
-`form.list { sessionId }` 返回 `{ forms }`，`form.answer { formId, answer }` 返回 `{ form }`。
+`form.list { session_id }` 返回 `{ forms }`，`form.answer { form_id, answer }` 返回 `{ form }`。
 
-表单挂出与答复都会作为会话更新推送给订阅 `session.update` 的客户端（`sessionUpdate` 为 `_form`，`forms` 为该会话当前的表单），并发出事件 `form.requested`（`sessionId`、`request`）与 `form.answered`（`sessionId`、`formId`、`answer`）。
+表单挂出与答复都会作为会话更新推送给订阅 `session.update` 的客户端（`sessionUpdate` 为 `_form`，`forms` 为该会话当前的表单），并发出事件 `form.requested`（`session_id`、`request`）与 `form.answered`（`session_id`、`form_id`、`answer`）。
 
 ## 与其他模块的关系
 

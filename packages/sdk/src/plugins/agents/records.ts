@@ -5,13 +5,13 @@ import type { Log } from "../../app/ports.js";
 import type { Permissions } from "./Permissions.js";
 
 export interface AgentModelParams {
-  readonly reasoningLevel: ReasoningLevel | null;
+  readonly reasoning_level: ReasoningLevel | null;
 }
 
 export interface AgentDefinitionRow {
   readonly id: string;
-  readonly modelId: string | null;
-  readonly modelParams: AgentModelParams;
+  readonly model_id: string | null;
+  readonly model_params: AgentModelParams;
   readonly permissions: Permissions;
 
   readonly ext: Record<string, unknown>;

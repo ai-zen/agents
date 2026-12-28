@@ -19,14 +19,14 @@ export class CrashPlugin implements Plugin {
 
   install(app: App): void {
     app.on("session.agentFailed", (event) => {
-      const sessionId = textOf(event.sessionId);
-      if (sessionId === undefined) return;
+      const session_id = textOf(event.session_id);
+      if (session_id === undefined) return;
 
-      const live = app.sessions.get(sessionId);
+      const live = app.sessions.get(session_id);
       if (live === undefined) return;
 
       void live.then(
-        (session) => captured(app, sessionId, session.agent.messages, event),
+        (session) => captured(app, session_id, session.agent.messages, event),
         () => undefined,
       );
     });
@@ -35,7 +35,7 @@ export class CrashPlugin implements Plugin {
 
 async function captured(
   app: App,
-  sessionId: string,
+  session_id: string,
   messages: readonly AgentNS.Message[],
   event: AppEvent,
 ): Promise<void> {
@@ -45,7 +45,7 @@ async function captured(
     file = await writeCrashDump(
       {
         dir,
-        sessionId,
+        session_id,
         messages,
         error: liveErrorOf(messages, event) ?? errorCellsOf(event),
       },
@@ -53,43 +53,43 @@ async function captured(
     );
   } catch (cause) {
     app.log.error(
-      app.translator.t("无法在「{dir}」下写入会话「{sessionId}」的错误现场：{why}", {
+      app.translator.t("无法在「{dir}」下写入会话「{session_id}」的错误现场：{why}", {
         dir,
-        sessionId,
+        session_id,
         why: describe(cause),
       }),
     );
     return;
   }
-  announce(app, sessionId, file);
+  announce(app, session_id, file);
 }
 
-function announce(app: App, sessionId: string, file: string): void {
+function announce(app: App, session_id: string, file: string): void {
   try {
-    const current = app.sessions.row(sessionId);
+    const current = app.sessions.row(session_id);
     if (current === undefined) return;
 
-    for (const previous of app.notices.list(sessionId)) {
+    for (const previous of app.notices.list(session_id)) {
       if (previous.code !== CRASH_DUMP_NOTICE_CODE) continue;
       app.notices.clearOne(previous.id);
     }
 
-    const t = app.translator.at({ workspaceId: current.workspaceId });
+    const t = app.translator.at({ workspace_id: current.workspace_id });
     app.notices.push({
       level: "warning",
       code: CRASH_DUMP_NOTICE_CODE,
-      sessionId,
+      session_id,
 
-      durationMs: null,
+      duration_ms: null,
       message: t("会话发生错误，错误现场已写入 {path}：其中包含出错时的消息与错误信息。", {
         path: file,
       }),
     });
   } catch (cause) {
     app.log.error(
-      app.translator.t("无法上报会话「{sessionId}」的错误现场「{file}」：{why}", {
+      app.translator.t("无法上报会话「{session_id}」的错误现场「{file}」：{why}", {
         file,
-        sessionId,
+        session_id,
         why: describe(cause),
       }),
     );
@@ -102,13 +102,13 @@ function errorCellsOf(event: AppEvent): CrashErrorCells {
   return {
     code: typeof code === "string" ? code : null,
     message: textOf(reason) ?? null,
-    messageId: textOf(event.messageId) ?? null,
+    message_id: textOf(event.message_id) ?? null,
   };
 }
 
 function liveErrorOf(messages: readonly AgentNS.Message[], event: AppEvent): Error | undefined {
-  const messageId = textOf(event.messageId);
-  if (messageId === undefined) return undefined;
-  const found = messages.find((message) => message.id === messageId)?.error;
+  const message_id = textOf(event.message_id);
+  if (message_id === undefined) return undefined;
+  const found = messages.find((message) => message.id === message_id)?.error;
   return found instanceof Error ? found : undefined;
 }

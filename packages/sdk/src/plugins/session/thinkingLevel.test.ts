@@ -62,20 +62,20 @@ const CONFIG = {
     {
       id: "ep",
       name: "EP",
-      baseUrl: "http://127.0.0.1:1/v1",
-      apiKey: "key-1",
+      base_url: "http://127.0.0.1:1/v1",
+      api_key: "key-1",
       description: "",
     },
   ],
-  textModels: [
+  text_models: [
     {
       id: "ep-model",
       name: "EP model",
-      endpointId: "ep",
-      modelName: "ep-model",
+      endpoint_id: "ep",
+      model_name: "ep-model",
       family: THINK_FAMILY,
-      reasoningLevels: ["off", "low", "medium", "high", "max"],
-      defaultParams: { temperature: 0.2, reasoningLevel: "low" },
+      reasoning_levels: ["off", "low", "medium", "high", "max"],
+      default_params: { temperature: 0.2, reasoning_level: "low" },
     },
   ],
 };
@@ -90,14 +90,14 @@ afterEach(async () => {
   }
 });
 
-function definitionOf(id: string, modelParams?: Record<string, unknown>): Record<string, unknown> {
+function definitionOf(id: string, model_params?: Record<string, unknown>): Record<string, unknown> {
   return {
     version: 2,
     id,
     name: `定义 ${id}`,
-    modelId: "ep-model",
+    model_id: "ep-model",
     messages: [{ role: "system", content: `You are ${id}.` }],
-    ...(modelParams === undefined ? {} : { modelParams }),
+    ...(model_params === undefined ? {} : { model_params }),
     permissions: {
       tools: { allow: ["*"] },
       skills: { allow: [] },
@@ -110,10 +110,10 @@ interface Bench {
   readonly app: App;
   readonly paths: Paths;
   readonly cwd: string;
-  readonly workspaceId: string;
+  readonly workspace_id: string;
   readonly warnings: string[];
   readonly writeDefinition: (id: string, document: Record<string, unknown>) => Promise<void>;
-  readonly open: (agentId: string) => Promise<{ readonly id: string; readonly live: Session }>;
+  readonly open: (agent_id: string) => Promise<{ readonly id: string; readonly live: Session }>;
 }
 
 async function bench(): Promise<Bench> {
@@ -124,7 +124,7 @@ async function bench(): Promise<Bench> {
   await mkdir(paths.agentsDir, { recursive: true });
   await writeFile(
     join(paths.agentsDir, "default.json"),
-    JSON.stringify(definitionOf("default", { reasoningLevel: "high" })),
+    JSON.stringify(definitionOf("default", { reasoning_level: "high" })),
     "utf-8",
   );
   await writeFile(
@@ -132,7 +132,7 @@ async function bench(): Promise<Bench> {
     JSON.stringify(definitionOf("plain")),
     "utf-8",
   );
-  await writeSettings(paths, JSON.stringify({ defaultModel: "ep-model" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "ep-model" }));
 
   const warnings: string[] = [];
   const app = new App({
@@ -151,109 +151,109 @@ async function bench(): Promise<Bench> {
   opened.push({ root, app });
   await seedCatalog(paths, CONFIG);
   await app.start();
-  const workspaceId = app.workspaces.ensure(cwd).id;
+  const workspace_id = app.workspaces.ensure(cwd).id;
   return {
     app,
     paths,
     cwd,
-    workspaceId,
+    workspace_id,
     warnings,
     writeDefinition: async (id, document) => {
       await writeFile(join(paths.agentsDir, `${id}.json`), JSON.stringify(document), "utf-8");
     },
-    open: async (agentId) => {
-      const row = app.sessions.create({ workspaceId, agentId });
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, nameSource: "user" });
+    open: async (agent_id) => {
+      const row = app.sessions.create({ workspace_id, agent_id });
+      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return { id: row.id, live: await app.sessions.wake(row.id) };
     },
   };
 }
 
-describe("助手定义的 modelParams.reasoningLevel", () => {
-  it("写入校验：modelParams 必须是对象，reasoningLevel 必须是内核接受的档位", async () => {
+describe("助手定义的 model_params.reasoning_level", () => {
+  it("写入校验：model_params 必须是对象，reasoning_level 必须是内核接受的档位", async () => {
     const { app } = await bench();
 
-    await expect(app.agents.update("plain", { modelParams: "high" })).rejects.toMatchObject({
+    await expect(app.agents.update("plain", { model_params: "high" })).rejects.toMatchObject({
       code: "agent-model-params-invalid",
     });
-    await expect(app.agents.update("plain", { modelParams: null })).rejects.toMatchObject({
+    await expect(app.agents.update("plain", { model_params: null })).rejects.toMatchObject({
       code: "agent-model-params-invalid",
     });
     await expect(
-      app.agents.update("plain", { modelParams: { reasoningLevel: "turbo" } }),
+      app.agents.update("plain", { model_params: { reasoning_level: "turbo" } }),
     ).rejects.toMatchObject({ code: "agent-model-params-invalid" });
     await expect(
-      app.agents.update("plain", { modelParams: { reasoningLevel: 3 } }),
+      app.agents.update("plain", { model_params: { reasoning_level: 3 } }),
     ).rejects.toMatchObject({ code: "agent-model-params-invalid" });
 
     const updated = await app.agents.update("plain", {
-      modelParams: { reasoningLevel: "max" },
+      model_params: { reasoning_level: "max" },
     });
-    expect(updated.modelParams).toEqual({ reasoningLevel: "max" });
-    expect(app.agents.get("plain")?.modelParams.reasoningLevel).toBe("max");
+    expect(updated.model_params).toEqual({ reasoning_level: "max" });
+    expect(app.agents.get("plain")?.model_params.reasoning_level).toBe("max");
   });
 
-  it("读取时未知的 modelParams 键按未知字段告警", async () => {
+  it("读取时未知的 model_params 键按未知字段告警", async () => {
     const { app, paths, writeDefinition, warnings } = await bench();
     await writeDefinition(
       "default",
-      definitionOf("default", { reasoningLevel: "high", smokeNote: 1 }),
+      definitionOf("default", { reasoning_level: "high", smokeNote: 1 }),
     );
     await app.agents.load();
 
-    expect(app.agents.get("default")?.modelParams.reasoningLevel).toBe("high");
+    expect(app.agents.get("default")?.model_params.reasoning_level).toBe("high");
     expect(warnings).toContain(
-      `Cannot read modelParams.smokeNote of "${join(paths.agentsDir, "default.json")}": unknown field, ignored`,
+      `Cannot read model_params.smokeNote of "${join(paths.agentsDir, "default.json")}": unknown field, ignored`,
     );
   });
 
-  it("resolvedModel 的优先级：会话 thinkingLevel > 助手定义 modelParams.reasoningLevel > 模型 defaultParams.reasoningLevel", async () => {
+  it("resolvedModel 的优先级：会话 reasoning_level > 助手定义 model_params.reasoning_level > 模型 default_params.reasoning_level", async () => {
     const { app } = await bench();
 
-    const fromDefinition = resolveModel(app, { agentId: "default" });
-    expect(fromDefinition.params).toEqual({ temperature: 0.2, reasoningLevel: "high" });
+    const fromDefinition = resolveModel(app, { agent_id: "default" });
+    expect(fromDefinition.params).toEqual({ temperature: 0.2, reasoning_level: "high" });
 
     const fromSession = resolveModel(app, {
-      agentId: "default",
-      sessionThinkingLevel: "medium",
+      agent_id: "default",
+      session_reasoning_level: "medium",
     });
-    expect(fromSession.params).toEqual({ temperature: 0.2, reasoningLevel: "medium" });
+    expect(fromSession.params).toEqual({ temperature: 0.2, reasoning_level: "medium" });
 
-    const fromModel = resolveModel(app, { agentId: "plain" });
-    expect(fromModel.params).toEqual({ temperature: 0.2, reasoningLevel: "low" });
+    const fromModel = resolveModel(app, { agent_id: "plain" });
+    expect(fromModel.params).toEqual({ temperature: 0.2, reasoning_level: "low" });
   });
 
   it("bootstrap / setModel / refreshModels：会话级档位覆盖定义，清空会话档位回退定义，定义更新后刷新跟随", async () => {
     const { app, writeDefinition, open } = await bench();
     const { id, live } = await open("default");
-    expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "high" });
+    expect(live.agent.params).toEqual({ temperature: 0.2, reasoning_level: "high" });
 
-    await app.sessions.setModel(id, { thinkingLevel: "medium" });
-    expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "medium" });
+    await app.sessions.setModel(id, { reasoning_level: "medium" });
+    expect(live.agent.params).toEqual({ temperature: 0.2, reasoning_level: "medium" });
 
-    await app.sessions.setModel(id, { thinkingLevel: null });
-    expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "high" });
+    await app.sessions.setModel(id, { reasoning_level: null });
+    expect(live.agent.params).toEqual({ temperature: 0.2, reasoning_level: "high" });
 
-    await writeDefinition("default", definitionOf("default", { reasoningLevel: "max" }));
+    await writeDefinition("default", definitionOf("default", { reasoning_level: "max" }));
     await app.agents.load();
     expect(await app.sessions.refreshModels()).toBe(1);
-    expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "max" });
+    expect(live.agent.params).toEqual({ temperature: 0.2, reasoning_level: "max" });
 
-    await app.sessions.setModel(id, { thinkingLevel: "medium" });
+    await app.sessions.setModel(id, { reasoning_level: "medium" });
     expect(await app.sessions.refreshModels()).toBe(1);
-    expect(live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "medium" });
+    expect(live.agent.params).toEqual({ temperature: 0.2, reasoning_level: "medium" });
 
     const plain = await open("plain");
-    expect(plain.live.agent.params).toEqual({ temperature: 0.2, reasoningLevel: "low" });
+    expect(plain.live.agent.params).toEqual({ temperature: 0.2, reasoning_level: "low" });
   });
 
   it("runOnce 也按助手定义的默认思考档位发送", async () => {
     const { app, cwd } = await bench();
 
-    await app.sessions.runOnce({ cwd, agentId: "default", content: "说一句" });
-    expect(seen.at(-1)).toEqual({ temperature: 0.2, reasoningLevel: "high" });
+    await app.sessions.runOnce({ cwd, agent_id: "default", content: "说一句" });
+    expect(seen.at(-1)).toEqual({ temperature: 0.2, reasoning_level: "high" });
 
-    await app.sessions.runOnce({ cwd, agentId: "plain", content: "说一句" });
-    expect(seen.at(-1)).toEqual({ temperature: 0.2, reasoningLevel: "low" });
+    await app.sessions.runOnce({ cwd, agent_id: "plain", content: "说一句" });
+    expect(seen.at(-1)).toEqual({ temperature: 0.2, reasoning_level: "low" });
   });
 });

@@ -8,7 +8,7 @@ import { hostProcedure, type HostRoutes } from "../t.js";
 const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());
 
 const workspaceReloadOutput = z.object({
-  workspaceId: z.string(),
+  workspace_id: z.string(),
 
   cwd: z.string(),
 
@@ -29,7 +29,7 @@ const workspaceReloadOutput = z.object({
 
   available: dimensionCounts,
 
-  notRefreshed: z.array(z.object({ workspaceId: z.string(), cwd: z.string(), live: z.boolean() })),
+  not_refreshed: z.array(z.object({ workspace_id: z.string(), cwd: z.string(), live: z.boolean() })),
 });
 
 export const workspaceRoutes = {
@@ -44,47 +44,47 @@ export const workspaceRoutes = {
       workspace: ctx.app.workspaces.ensure(input.cwd, input.name),
     })),
   "workspace.remove": hostProcedure
-    .input(z.object({ workspaceId: z.string().min(1) }))
+    .input(z.object({ workspace_id: z.string().min(1) }))
     .output(
       z.object({
         sessions: z.array(z.string()),
-        messages: z.number(),
-        inbox: z.number(),
+        message_count: z.number(),
+        inbox_count: z.number(),
       }),
     )
-    .mutation(({ input, ctx }) => ctx.app.workspaces.remove(input.workspaceId)),
+    .mutation(({ input, ctx }) => ctx.app.workspaces.remove(input.workspace_id)),
   "workspace.rename": hostProcedure
-    .input(z.object({ workspaceId: z.string().min(1), name: z.string().min(1) }))
+    .input(z.object({ workspace_id: z.string().min(1), name: z.string().min(1) }))
     .output(z.object({ workspace: workspaceRowSchema }))
     .mutation(({ input, ctx }) => ({
-      workspace: ctx.app.workspaces.rename(input.workspaceId, input.name),
+      workspace: ctx.app.workspaces.rename(input.workspace_id, input.name),
     })),
   "workspace.files": hostProcedure
-    .input(z.object({ workspaceId: z.string().min(1), query: z.string().optional() }))
+    .input(z.object({ workspace_id: z.string().min(1), query: z.string().optional() }))
     .output(
       z.object({
         state: z.enum(["scanning", "ready"]),
         files: z.array(z.string()),
       }),
     )
-    .query(({ input, ctx }) => ctx.app.workspaces.mentionFileList(input.workspaceId, input.query)),
+    .query(({ input, ctx }) => ctx.app.workspaces.mentionFileList(input.workspace_id, input.query)),
   "workspace.reload": hostProcedure
     .input(
       z.object({
-        workspaceId: z.string().min(1),
-        toolChange: z.enum(["refresh", "hint"]).optional(),
+        workspace_id: z.string().min(1),
+        tool_change: z.enum(["refresh", "hint"]).optional(),
       }),
     )
     .output(workspaceReloadOutput)
     .mutation(async ({ input, ctx }) => {
-      const report = await ctx.app.workspaces.reload(input.workspaceId, {
-        ...(input.toolChange === undefined ? {} : { toolChange: input.toolChange }),
+      const report = await ctx.app.workspaces.reload(input.workspace_id, {
+        ...(input.tool_change === undefined ? {} : { tool_change: input.tool_change }),
       });
       return {
         ...report,
         errors: [...report.errors],
         sources: [...report.sources],
-        notRefreshed: [...report.notRefreshed],
+        not_refreshed: [...report.not_refreshed],
       };
     }),
 } as const satisfies HostRoutes;

@@ -9,8 +9,8 @@ const OPTIONS: EndpointModelOptions = {
   id: "test-model",
   wireName: "test-model",
   declaration: { input: ["text"], tools: false },
-  baseUrl: "http://127.0.0.1:1/v1",
-  apiKey: "system-messages-test",
+  base_url: "http://127.0.0.1:1/v1",
+  api_key: "system-messages-test",
 };
 
 describe("一条 system 消息在这一面的信封里落在哪儿", () => {

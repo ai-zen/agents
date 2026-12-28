@@ -11,7 +11,7 @@ The `notice` plugin provides `app.notices`: it stores the notices raised by the 
 | Service field | `app.notices` (`Notices`) |
 | Routes | `notice.list`, `notice.clear`, `notice.delete` (`noticeRoutes`) |
 | Events | `notice.changed`, `notice.cleared` |
-| Tables | `notices` (`id`, `payload`, generated columns `sessionId` and `createdAt`, indexes `notices_order` and `notices_session`) |
+| Tables | `notices` (`id`, `payload`, generated columns `session_id` and `created_at`, indexes `notices_order` and `notices_session`) |
 | Settings | Registers no field |
 
 `install` creates the `Notices` instance, puts it on `app.notices` and adds `noticeRoutes` to `app.routes`.
@@ -23,28 +23,28 @@ The `notice` plugin provides `app.notices`: it stores the notices raised by the 
 | `id` | Notice id |
 | `level` | `info` / `success` / `warning` / `error` |
 | `code` | Code chosen by the caller (for example `config-recovered`, `database-archived`) |
-| `sessionId` | Optional, the owning session |
+| `session_id` | Optional, the owning session |
 | `message` | Text supplied by the caller; this plugin does not translate it |
-| `durationMs` | Elapsed time in milliseconds, or `null` |
-| `createdAt` | Millisecond timestamp |
+| `duration_ms` | Elapsed time in milliseconds, or `null` |
+| `created_at` | Millisecond timestamp |
 
 ## Service methods
 
 | Method | Effect |
 |---|---|
-| `push(input)` | Stores a notice and returns the row; when `sessionId` is present and that session is running, a `_notice` session update is sent as well |
-| `list(sessionId?)` | Lists all notices without an argument and that session's notices with one; ordered by `createdAt` descending, then `id` |
-| `clear(sessionId?)` | Clears all notices without an argument, or that session's notices with one; returns how many rows were cleared |
+| `push(input)` | Stores a notice and returns the row; when `session_id` is present and that session is running, a `_notice` session update is sent as well |
+| `list(session_id?)` | Lists all notices without an argument and that session's notices with one; ordered by `created_at` descending, then `id` |
+| `clear(session_id?)` | Clears all notices without an argument, or that session's notices with one; returns how many rows were cleared |
 | `clearOne(id)` | Deletes one notice and returns it; `undefined` when it does not exist |
 
-`push` emits `notice.changed` (`noticeId`, `level`, `code`, `sessionId`); `clear` emits `notice.cleared` (`sessionId`), and `notice.cleared` emitted by `clearOne` also carries `noticeId`. When a notice has no session, `sessionId` is `null`.
+`push` emits `notice.changed` (`noticeId`, `level`, `code`, `session_id`); `clear` emits `notice.cleared` (`session_id`), and `notice.cleared` emitted by `clearOne` also carries `noticeId`. When a notice has no session, `session_id` is `null`.
 
 ## Procedures
 
 | Procedure | Input | Output |
 |---|---|---|
-| `notice.list` | `{ sessionId? }` | `{ notices }` |
-| `notice.clear` | `{ sessionId? }` | `{ cleared }`: how many notices were cleared |
+| `notice.list` | `{ session_id? }` | `{ notices }` |
+| `notice.clear` | `{ session_id? }` | `{ cleared }`: how many notices were cleared |
 | `notice.delete` | `{ noticeId }` | `{ changed }`: `true` when that id existed and was removed |
 
 ## Where notices come from

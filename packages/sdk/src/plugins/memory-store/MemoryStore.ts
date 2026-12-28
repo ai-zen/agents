@@ -22,7 +22,7 @@ import type {
 import type { WorkspaceRow } from "../workspace/records.js";
 
 interface MessageSlot {
-  sessionId: string;
+  session_id: string;
   message: MessageRow;
 }
 
@@ -33,15 +33,15 @@ interface InboxSlot {
 
 function byPinnedThenUpdated(a: SessionRow, b: SessionRow): number {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-  if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;
-  return b.createdAt - a.createdAt;
+  if (a.updated_at !== b.updated_at) return b.updated_at - a.updated_at;
+  return b.created_at - a.created_at;
 }
 
 function byNewestThenId(
-  a: { readonly createdAt: number; readonly id: string },
-  b: { readonly createdAt: number; readonly id: string },
+  a: { readonly created_at: number; readonly id: string },
+  b: { readonly created_at: number; readonly id: string },
 ): number {
-  if (a.createdAt !== b.createdAt) return b.createdAt - a.createdAt;
+  if (a.created_at !== b.created_at) return b.created_at - a.created_at;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
@@ -79,7 +79,7 @@ export class MemoryStore implements Store {
 
     list: () =>
       [...this.workspaceRows.values()].sort(
-        (a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+        (a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       ),
     delete: (id) => {
       this.workspaceRows.delete(id);
@@ -93,9 +93,9 @@ export class MemoryStore implements Store {
     },
 
     list: () => [...this.sessionRows.values()].sort(byPinnedThenUpdated),
-    listByWorkspace: (workspaceId) =>
+    listByWorkspace: (workspace_id) =>
       [...this.sessionRows.values()]
-        .filter((row) => row.workspaceId === workspaceId)
+        .filter((row) => row.workspace_id === workspace_id)
         .sort(byPinnedThenUpdated),
     delete: (id) => {
       this.sessionRows.delete(id);
@@ -103,35 +103,35 @@ export class MemoryStore implements Store {
   };
 
   readonly sessionTools: SessionToolsStore = {
-    get: (sessionId) => this.sessionToolsRows.get(sessionId),
-    put: (sessionId, tools) => {
-      this.sessionToolsRows.set(sessionId, tools);
+    get: (session_id) => this.sessionToolsRows.get(session_id),
+    put: (session_id, tools) => {
+      this.sessionToolsRows.set(session_id, tools);
     },
-    delete: (sessionId) => {
-      this.sessionToolsRows.delete(sessionId);
+    delete: (session_id) => {
+      this.sessionToolsRows.delete(session_id);
     },
   };
 
   readonly sessionMessages: SessionMessagesStore = {
-    upsert: (sessionId, message) => {
+    upsert: (session_id, message) => {
       const known = this.messageRows.has(message.id);
-      this.messageRows.set(message.id, { sessionId, message });
+      this.messageRows.set(message.id, { session_id, message });
 
       if (known) return;
-      const seq = this.messageSeq.get(sessionId);
+      const seq = this.messageSeq.get(session_id);
       if (seq === undefined) {
-        this.messageSeq.set(sessionId, [message.id]);
+        this.messageSeq.set(session_id, [message.id]);
         return;
       }
       seq.push(message.id);
     },
-    insertAfter: (sessionId, afterId, messages) => {
-      for (const message of messages) this.messageRows.set(message.id, { sessionId, message });
+    insertAfter: (session_id, afterId, messages) => {
+      for (const message of messages) this.messageRows.set(message.id, { session_id, message });
 
-      const seq = this.messageSeq.get(sessionId);
+      const seq = this.messageSeq.get(session_id);
       const ids = messages.map((message) => message.id);
       if (seq === undefined) {
-        this.messageSeq.set(sessionId, ids);
+        this.messageSeq.set(session_id, ids);
         return;
       }
       const at = seq.indexOf(afterId);
@@ -139,8 +139,8 @@ export class MemoryStore implements Store {
       else seq.splice(at + 1, 0, ...ids);
     },
     get: (id) => this.messageRows.get(id)?.message,
-    listBySession: (sessionId, options) => {
-      const seq = this.messageSeq.get(sessionId);
+    listBySession: (session_id, options) => {
+      const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return [];
       const after = options?.after;
       const at = after === undefined ? -1 : seq.indexOf(after);
@@ -152,10 +152,10 @@ export class MemoryStore implements Store {
       }
       return out;
     },
-    window: (sessionId, messageId, options) => {
-      const seq = this.messageSeq.get(sessionId);
+    window: (session_id, message_id, options) => {
+      const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return undefined;
-      const at = seq.indexOf(messageId);
+      const at = seq.indexOf(message_id);
       if (at < 0) return undefined;
       const before = Math.max(0, options?.before ?? 0);
       const after = Math.max(0, options?.after ?? 0);
@@ -166,8 +166,8 @@ export class MemoryStore implements Store {
       }
       return out;
     },
-    byKey: (sessionId, key) => {
-      const seq = this.messageSeq.get(sessionId);
+    byKey: (session_id, key) => {
+      const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return undefined;
       for (const id of seq) {
         const message = this.messageRows.get(id)?.message;
@@ -176,21 +176,21 @@ export class MemoryStore implements Store {
       return undefined;
     },
 
-    reassign: (fromSessionId, toSessionId, options) => {
-      const seq = this.messageSeq.get(fromSessionId);
+    reassign: (from_session_id, to_session_id, options) => {
+      const seq = this.messageSeq.get(from_session_id);
       if (seq === undefined) return 0;
 
       const kept = new Set(options?.keep ?? []);
       const moving = seq.filter((id) => !kept.has(id));
       const staying = seq.filter((id) => kept.has(id));
-      if (staying.length === 0) this.messageSeq.delete(fromSessionId);
-      else this.messageSeq.set(fromSessionId, staying);
+      if (staying.length === 0) this.messageSeq.delete(from_session_id);
+      else this.messageSeq.set(from_session_id, staying);
       for (const id of moving) {
         const slot = this.messageRows.get(id);
-        if (slot !== undefined) slot.sessionId = toSessionId;
+        if (slot !== undefined) slot.session_id = to_session_id;
       }
-      const target = this.messageSeq.get(toSessionId);
-      if (target === undefined) this.messageSeq.set(toSessionId, [...moving]);
+      const target = this.messageSeq.get(to_session_id);
+      if (target === undefined) this.messageSeq.set(to_session_id, [...moving]);
       else target.push(...moving);
       return moving.length;
     },
@@ -199,45 +199,45 @@ export class MemoryStore implements Store {
       const known = this.messageRows.get(id);
       if (known === undefined) return false;
       this.messageRows.delete(id);
-      const seq = this.messageSeq.get(known.sessionId);
+      const seq = this.messageSeq.get(known.session_id);
       const at = seq === undefined ? -1 : seq.indexOf(id);
       if (at >= 0) seq!.splice(at, 1);
       return true;
     },
-    deleteBySession: (sessionId) => {
-      const seq = this.messageSeq.get(sessionId);
+    deleteBySession: (session_id) => {
+      const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return;
       for (const id of seq) this.messageRows.delete(id);
-      this.messageSeq.delete(sessionId);
+      this.messageSeq.delete(session_id);
     },
   };
 
   readonly sessionInbox: SessionInboxStore = {
-    insert: (sessionId, entry) => {
-      const list = this.inboxRows.get(sessionId);
+    insert: (session_id, entry) => {
+      const list = this.inboxRows.get(session_id);
       if (list === undefined) {
-        this.inboxRows.set(sessionId, [{ id: entry.id, entry }]);
+        this.inboxRows.set(session_id, [{ id: entry.id, entry }]);
         return;
       }
       list.push({ id: entry.id, entry });
     },
-    listBySession: (sessionId) => {
-      const list = this.inboxRows.get(sessionId);
+    listBySession: (session_id) => {
+      const list = this.inboxRows.get(session_id);
       if (list === undefined) return [];
       return list.map((slot) => slot.entry);
     },
     delete: (id) => {
-      for (const [sessionId, list] of this.inboxRows) {
+      for (const [session_id, list] of this.inboxRows) {
         const at = list.findIndex((slot) => slot.id === id);
         if (at < 0) continue;
         list.splice(at, 1);
-        if (list.length === 0) this.inboxRows.delete(sessionId);
+        if (list.length === 0) this.inboxRows.delete(session_id);
         return;
       }
     },
-    clear: (sessionId) => {
-      const cleared = this.inboxRows.get(sessionId)?.length ?? 0;
-      this.inboxRows.delete(sessionId);
+    clear: (session_id) => {
+      const cleared = this.inboxRows.get(session_id)?.length ?? 0;
+      this.inboxRows.delete(session_id);
       return cleared;
     },
   };
@@ -249,9 +249,9 @@ export class MemoryStore implements Store {
     get: (id) => this.noticeRows.get(id),
 
     list: () => [...this.noticeRows.values()].sort(byNewestThenId),
-    listBySession: (sessionId) =>
+    listBySession: (session_id) =>
       [...this.noticeRows.values()]
-        .filter((row) => row.sessionId === sessionId)
+        .filter((row) => row.session_id === session_id)
         .sort(byNewestThenId),
     delete: (id) => {
       this.noticeRows.delete(id);
@@ -261,10 +261,10 @@ export class MemoryStore implements Store {
       this.noticeRows.clear();
       return cleared;
     },
-    clearBySession: (sessionId) => {
+    clearBySession: (session_id) => {
       let cleared = 0;
       for (const [id, row] of this.noticeRows) {
-        if (row.sessionId === sessionId) {
+        if (row.session_id === session_id) {
           this.noticeRows.delete(id);
           cleared += 1;
         }
@@ -289,19 +289,19 @@ export class MemoryStore implements Store {
 
   readonly search: SearchStore = {
     messages: (keyword, scope, limit) => {
-      const matched: { hit: SearchHit; createdAt: number; seq: number }[] = [];
+      const matched: { hit: SearchHit; created_at: number; seq: number }[] = [];
 
       for (const [id, slot] of this.messageRows) {
         if (slot.message.hidden === true) continue;
 
-        const session = this.sessionRows.get(slot.sessionId);
+        const session = this.sessionRows.get(slot.session_id);
         if (session === undefined) continue;
-        if (scope !== undefined && "sessionIds" in scope) {
-          if (!scope.sessionIds.includes(slot.sessionId)) continue;
-        } else if (scope !== undefined && "sessionId" in scope) {
-          if (slot.sessionId !== scope.sessionId) continue;
-        } else if (scope !== undefined && "workspaceId" in scope) {
-          if (session.workspaceId !== scope.workspaceId) continue;
+        if (scope !== undefined && "session_ids" in scope) {
+          if (!scope.session_ids.includes(slot.session_id)) continue;
+        } else if (scope !== undefined && "session_id" in scope) {
+          if (slot.session_id !== scope.session_id) continue;
+        } else if (scope !== undefined && "workspace_id" in scope) {
+          if (session.workspace_id !== scope.workspace_id) continue;
         }
 
         const text = searchTextOf(slot.message);
@@ -309,31 +309,31 @@ export class MemoryStore implements Store {
 
         matched.push({
           hit: {
-            messageId: id,
-            sessionId: slot.sessionId,
-            sessionName: session.name,
+            message_id: id,
+            session_id: slot.session_id,
+            session_name: session.name,
             snippet: snippetOf(text, keyword),
             message: slot.message,
           },
-          createdAt: slot.message.createdAt,
+          created_at: slot.message.created_at,
 
-          seq: this.seqOf(slot.sessionId, id),
+          seq: this.seqOf(slot.session_id, id),
         });
       }
 
       return matched
-        .sort((a, b) => b.createdAt - a.createdAt || b.seq - a.seq)
+        .sort((a, b) => b.created_at - a.created_at || b.seq - a.seq)
         .slice(0, limit)
         .map((entry) => entry.hit);
     },
 
-    sessions: (keyword, workspaceId, limit) =>
+    sessions: (keyword, workspace_id, limit) =>
       [...this.sessionRows.values()]
-        .filter((row) => workspaceId === undefined || row.workspaceId === workspaceId)
+        .filter((row) => workspace_id === undefined || row.workspace_id === workspace_id)
         .filter((row) => sessionNameMatches(row.name, keyword))
         .sort((a, b) => {
           if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-          return b.createdAt - a.createdAt;
+          return b.created_at - a.created_at;
         })
         .slice(0, limit),
   };
@@ -348,18 +348,18 @@ export class MemoryStore implements Store {
       this.assetRows.delete(id);
     },
 
-    list: () => [...this.assetRows.values()].sort((a, b) => b.createdAt - a.createdAt),
-    putFile: (assetId, endpointId, fileId) => {
-      const byEndpoint = this.assetFiles.get(assetId);
-      if (byEndpoint === undefined) this.assetFiles.set(assetId, new Map([[endpointId, fileId]]));
-      else byEndpoint.set(endpointId, fileId);
+    list: () => [...this.assetRows.values()].sort((a, b) => b.created_at - a.created_at),
+    putFile: (asset_id, endpoint_id, fileId) => {
+      const byEndpoint = this.assetFiles.get(asset_id);
+      if (byEndpoint === undefined) this.assetFiles.set(asset_id, new Map([[endpoint_id, fileId]]));
+      else byEndpoint.set(endpoint_id, fileId);
     },
-    fileIdOf: (assetId, endpointId) => this.assetFiles.get(assetId)?.get(endpointId),
+    fileIdOf: (asset_id, endpoint_id) => this.assetFiles.get(asset_id)?.get(endpoint_id),
   };
 
-  private seqOf(sessionId: string, messageId: string): number {
-    const seq = this.messageSeq.get(sessionId);
-    const at = seq === undefined ? -1 : seq.indexOf(messageId);
+  private seqOf(session_id: string, message_id: string): number {
+    const seq = this.messageSeq.get(session_id);
+    const at = seq === undefined ? -1 : seq.indexOf(message_id);
     return at + 1;
   }
 

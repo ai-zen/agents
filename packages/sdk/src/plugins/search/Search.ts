@@ -12,7 +12,7 @@ export interface MessageSearchOptions {
 }
 
 export interface SessionSearchOptions {
-  readonly workspaceId?: string;
+  readonly workspace_id?: string;
   readonly limit: number;
 }
 
@@ -30,6 +30,6 @@ export class Search {
     const searched = keywordOf(keyword);
     return searched === undefined
       ? []
-      : this.app.store.search.sessions(searched, opts.workspaceId, opts.limit);
+      : this.app.store.search.sessions(searched, opts.workspace_id, opts.limit);
   }
 }

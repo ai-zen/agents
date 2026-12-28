@@ -36,9 +36,9 @@ afterEach(async () => {
 const CONFIG = {
   version: 2,
   endpoints: [
-    { id: "ep", name: "EP", apiKey: "k", baseUrl: "http://127.0.0.1:1/v1", description: "" },
+    { id: "ep", name: "EP", api_key: "k", base_url: "http://127.0.0.1:1/v1", description: "" },
   ],
-  textModels: [{ id: "m", endpointId: "ep", modelName: "m", vision: true, family: "chat-completions" }],
+  text_models: [{ id: "m", endpoint_id: "ep", model_name: "m", vision: true, family: "chat-completions" }],
 };
 
 async function testbed(): Promise<{ app: App; cwd: string }> {
@@ -46,7 +46,7 @@ async function testbed(): Promise<{ app: App; cwd: string }> {
   const cwd = join(root, "project");
   await mkdir(cwd, { recursive: true });
   const paths = pathsUnder(root);
-  await writeSettings(paths, JSON.stringify({ defaultModel: "m", defaultAgent: "default" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "m", default_agent: "default" }));
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
     paths,
@@ -113,8 +113,8 @@ describe("图片段上的那三个本地格", () => {
     expect(blocks).toEqual([
       {
         type: "image",
-        assetId: expect.any(String),
-        mimeType: "image/png",
+        asset_id: expect.any(String),
+        mime_type: "image/png",
         width: 3,
         height: 2,
         label: "shot.png",
@@ -146,13 +146,13 @@ describe("图片段上的那三个本地格", () => {
         id: "m",
         wireName: "m",
         declaration: { input: ["text", "image"], tools: false },
-        baseUrl: "http://127.0.0.1:1/v1",
-        apiKey: "k",
-        endpointId: "ep",
+        base_url: "http://127.0.0.1:1/v1",
+        api_key: "k",
+        endpoint_id: "ep",
 
         assets: {
           fileIdOf: () => undefined,
-          contentOf: async () => ({ bytes: pngBytes(3, 2), mimeType: "image/png" }),
+          contentOf: async () => ({ bytes: pngBytes(3, 2), mime_type: "image/png" }),
         },
         fetch: async (_url, init) => {
           sent = JSON.parse(String(init?.body)) as unknown;
@@ -162,7 +162,7 @@ describe("图片段上的那三个本地格", () => {
       await model.complete(request);
 
       const keys = keysDeep(sent);
-      for (const local of ["width", "height", "label", "assetId", "mimeType", "index"]) {
+      for (const local of ["width", "height", "label", "asset_id", "mime_type", "index"]) {
         expect(keys.has(local), `family=${family} 的请求体里出现了本地格「${local}」`).toBe(false);
       }
 
@@ -173,7 +173,7 @@ describe("图片段上的那三个本地格", () => {
   it("客户端交上来的留得住：session.push 的正文过完边界，那三格还在消息上", async () => {
     const { app, cwd } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     const session = await app.sessions.wake(row.id);
 
     session.agent.pauseInboxOutput();
@@ -182,8 +182,8 @@ describe("图片段上的那三个本地格", () => {
       { type: "text", text: "这张图里是什么" },
       {
         type: "image",
-        assetId: "asset-1",
-        mimeType: "image/png",
+        asset_id: "asset-1",
+        mime_type: "image/png",
         width: 1200,
         height: 800,
         label: "screenshot.png",

@@ -10,11 +10,11 @@
 | 插件 id | `workspace` |
 | 服务字段 | `app.workspaces`（`Workspaces`） |
 | 路由 | `workspace.list`、`workspace.ensure`、`workspace.remove`、`workspace.rename`、`workspace.files`、`workspace.reload`（`workspaceRoutes`） |
-| 库表 | `workspaces`（`id`、`payload`，生成列 `cwd`（唯一索引）与 `createdAt`） |
+| 库表 | `workspaces`（`id`、`payload`，生成列 `cwd`（唯一索引）与 `created_at`） |
 | 事件 | `workspace.created`、`workspace.removed`、`workspace.refreshed` |
 | 设置项 | 不登记字段；删除工作区时丢弃该目录的项目层设置缓存 |
 
-工作区记录：`{ id, cwd, name, createdAt }`。`cwd` 为解析后的绝对路径。
+工作区记录：`{ id, cwd, name, created_at }`。`cwd` 为解析后的绝对路径。
 
 ## 过程
 
@@ -22,10 +22,10 @@
 |---|---|---|
 | `workspace.list` | 无 | `{ workspaces }` |
 | `workspace.ensure` | `{ cwd, name? }` | `{ workspace }`；`cwd` 解析为绝对路径后必须是已存在的目录，否则返回 `cwd-not-directory`；该目录已有工作区时返回既有记录，否则新建（`name` 默认为目录名） |
-| `workspace.remove` | `{ workspaceId }` | `{ sessions, messages, inbox }` |
-| `workspace.rename` | `{ workspaceId, name }` | `{ workspace }`；工作区不存在时返回 `workspace-missing` |
-| `workspace.files` | `{ workspaceId, query? }` | `{ state, files }`：`state` 为 `scanning` 或 `ready` |
-| `workspace.reload` | `{ workspaceId }` | 刷新报告（见下文） |
+| `workspace.remove` | `{ workspace_id }` | `{ sessions, message_count, inbox_count }` |
+| `workspace.rename` | `{ workspace_id, name }` | `{ workspace }`；工作区不存在时返回 `workspace-missing` |
+| `workspace.files` | `{ workspace_id, query? }` | `{ state, files }`：`state` 为 `scanning` 或 `ready` |
+| `workspace.reload` | `{ workspace_id }` | 刷新报告（见下文） |
 
 - `workspace.remove` 先逐个删除该工作区下的会话（复用 `session.delete`），再删除工作区记录与运行中的工作区对象，随后丢弃该项目目录的设置缓存；返回被删除的会话 id、消息数与队列条目数。
 - `workspace.rename` 只改动记录，不发出事件；`workspace.ensure` 只在新建记录时发出 `workspace.created`。
@@ -37,15 +37,15 @@
 
 | 字段 | 含义 |
 |---|---|
-| `workspaceId` / `cwd` | 被刷新的工作区与目录 |
+| `workspace_id` / `cwd` | 被刷新的工作区与目录 |
 | `live` | 该工作区当时是否有运行中的工作区对象 |
 | `reread` | 两个重新读取步骤是否成功：`models`（`app.models.reload()`）与 `agents`（`app.agents.load()`） |
 | `errors` | 失败步骤与原因，`stage` 取 `models` 或 `agents` |
 | `sources` | 每个来源的候选数量（`counts` 按 `tools` / `skills` / `mcps` 三个维度）与 `failed` 标记 |
 | `available` | 各维度候选总数 |
-| `notRefreshed` | 其他工作区的 id、`cwd` 与 `live`（本过程只刷新指定工作区） |
+| `not_refreshed` | 其他工作区的 id、`cwd` 与 `live`（本过程只刷新指定工作区） |
 
-流程：重新读取模型目录与助手定义（失败时记录告警并把原因放进 `errors`，该工作区继续使用上一次的读取结果）；模型目录重新读取成功后刷新运行中会话的模型选择；丢弃运行中工作区对象的发现结果，对每个来源先 `forget` 再 `discover`（某个来源出错时记入 `failed` 并告警）；统计各来源的候选数量；按新的装配结果为运行中会话重新装配工具清单。完成后发出 `workspace.refreshed`（`workspaceId`、`cwd`、`live`、`available`、`seated`），其中 `seated` 为重新装配的会话数量，该字段不出现在过程的返回值中。
+流程：重新读取模型目录与助手定义（失败时记录告警并把原因放进 `errors`，该工作区继续使用上一次的读取结果）；模型目录重新读取成功后刷新运行中会话的模型选择；丢弃运行中工作区对象的发现结果，对每个来源先 `forget` 再 `discover`（某个来源出错时记入 `failed` 并告警）；统计各来源的候选数量；按新的装配结果为运行中会话重新装配工具清单。完成后发出 `workspace.refreshed`（`workspace_id`、`cwd`、`live`、`available`、`seated`），其中 `seated` 为重新装配的会话数量，该字段不出现在过程的返回值中。
 
 ## 工作区对象与能力装配
 
@@ -67,7 +67,7 @@
 
 ## 与其他模块的关系
 
-- 会话：`session.create` 校验工作区存在，唤醒时经 `app.workspaces.open` 取得装配结果；`session.list { workspaceId }` 按工作区过滤，见[会话](../../host/guide/sessions.md)。
+- 会话：`session.create` 校验工作区存在，唤醒时经 `app.workspaces.open` 取得装配结果；`session.list { workspace_id }` 按工作区过滤，见[会话](../../host/guide/sessions.md)。
 - 设置：项目层设置按工作区目录读取（`<cwd>/.ai-zen/settings.json`），见[设置](../../host/guide/settings.md)。
 - 能力来源：内置工具、技能、MCP、用户工具与平级会话工具都以 `Source` 的形式登记在 `app.sources`，见[能力](../../host/guide/capabilities.md)。
 - MCP 与模型目录：`workspace.reload` 会重新读取模型目录（`models.json`）与助手定义，因此模型目录与 MCP 配置的磁盘改动随该过程生效。

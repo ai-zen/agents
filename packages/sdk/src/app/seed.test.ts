@@ -33,23 +33,23 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const app = withMemory(new App({ ...(await deps()), seed }));
 
     expect(app.seed).toBe(seed);
-    expect(app.seed.settings.defaultAgent).toBe("default");
+    expect(app.seed.settings.default_agent).toBe("default");
   });
 
   it("完全没交 seed：构造照常成功，`app.seed` 是出厂清单", async () => {
     const app = withMemory(new App(await deps()));
 
-    expect(app.seed.settings.defaultAgent).toBe("default");
-    expect(app.seed.models.textModels.length).toBe(34);
-    expect(app.seed.mcp.mcpServers["socket-pty"]).toBeDefined();
+    expect(app.seed.settings.default_agent).toBe("default");
+    expect(app.seed.models.text_models.length).toBe(34);
+    expect(app.seed.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 
   it("显式 `seed: undefined`：同样落回出厂清单", async () => {
     const app = withMemory(new App({ ...(await deps()), seed: undefined }));
 
-    expect(app.seed.settings.defaultAgent).toBe("default");
-    expect(app.seed.models.textModels.length).toBe(34);
-    expect(app.seed.mcp.mcpServers["socket-pty"]).toBeDefined();
+    expect(app.seed.settings.default_agent).toBe("default");
+    expect(app.seed.models.text_models.length).toBe(34);
+    expect(app.seed.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 
   it("`factoryDocuments()` 每交一份都是新的：改一份不影响另一份，更不改到常量", async () => {
@@ -64,9 +64,9 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     );
 
     expect(second.models.endpoints.length).toBe(4);
-    expect(second.models.textModels.length).toBe(34);
-    expect(second.models.imageModels.length).toBe(4);
-    expect(second.mcp.mcpServers["socket-pty"]).toBeDefined();
+    expect(second.models.text_models.length).toBe(34);
+    expect(second.models.image_models.length).toBe(4);
+    expect(second.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 });
 

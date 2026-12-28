@@ -12,7 +12,7 @@ export type McpTaskTerminalStatus = "completed" | "failed" | "cancelled";
 export interface McpTaskNotice {
   readonly server: string;
 
-  readonly taskId: string;
+  readonly task_id: string;
 
   readonly status: McpTaskTerminalStatus;
 
@@ -20,7 +20,7 @@ export interface McpTaskNotice {
 }
 
 export interface McpTaskNoticePort {
-  deliver(sessionId: string, notice: McpTaskNotice): Promise<boolean>;
+  deliver(session_id: string, notice: McpTaskNotice): Promise<boolean>;
 }
 
 export function createSessionNoticePort(
@@ -29,14 +29,14 @@ export function createSessionNoticePort(
   t: Translator = passThrough,
 ): McpTaskNoticePort {
   return {
-    async deliver(sessionId, notice) {
-      const live = sessions.get(sessionId);
+    async deliver(session_id, notice) {
+      const live = sessions.get(session_id);
 
       const session =
         live === undefined
           ? undefined
           : await sessions.liveIfAssembled(
-              sessionId,
+              session_id,
               live,
               t("它的任务通知无法送达（没有收下它的一方）"),
             );
@@ -44,8 +44,8 @@ export function createSessionNoticePort(
       if (session === undefined) {
         log.warn(
           t(
-            "[mcp] 「{server}」的 MCP 任务「{taskId}」已结束，但发起它的会话「{sessionId}」已不在；通知被丢弃",
-            { server: notice.server, taskId: notice.taskId, sessionId },
+            "[mcp] 「{server}」的 MCP 任务「{task_id}」已结束，但发起它的会话「{session_id}」已不在；通知被丢弃",
+            { server: notice.server, task_id: notice.task_id, session_id },
           ),
         );
         return false;
@@ -60,8 +60,8 @@ export function createSessionNoticePort(
       } catch (cause) {
         log.warn(
           t(
-            "[mcp] 「{server}」的 MCP 任务「{taskId}」的通知无法送达会话「{sessionId}」（{why}）；通知被丢弃",
-            { server: notice.server, taskId: notice.taskId, sessionId, why: describe(cause) },
+            "[mcp] 「{server}」的 MCP 任务「{task_id}」的通知无法送达会话「{session_id}」（{why}）；通知被丢弃",
+            { server: notice.server, task_id: notice.task_id, session_id, why: describe(cause) },
           ),
         );
         return false;
@@ -72,9 +72,9 @@ export function createSessionNoticePort(
 }
 
 function noticeText(notice: McpTaskNotice, t: Translator): string {
-  const head = t("「{server}」上的 MCP 任务 {taskId} {status}", {
+  const head = t("「{server}」上的 MCP 任务 {task_id} {status}", {
     server: notice.server,
-    taskId: notice.taskId,
+    task_id: notice.task_id,
     status: notice.status,
   });
   const reason = notice.statusMessage === undefined ? "" : `：${notice.statusMessage}`;
@@ -82,10 +82,10 @@ function noticeText(notice: McpTaskNotice, t: Translator): string {
 
   return (
     `${head}${reason}${t("。")}` +
-    t('用 {tool} 取回结果，参数为 {"server":"{server}","task_id":"{taskId}"}。', {
+    t('用 {tool} 取回结果，参数为 {"server":"{server}","task_id":"{task_id}"}。', {
       tool: GET_MCP_TASK_RESULT_TOOL,
       server: notice.server,
-      taskId: notice.taskId,
+      task_id: notice.task_id,
     })
   );
 }

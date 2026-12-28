@@ -34,8 +34,8 @@ locale: zh
 
 1. 确保该数据根上的 App 正在运行；未运行时以 `--port 0` 启动后台 App，日志仍写入 `<数据根>/v2/logs/app.log`。
 2. 读取本机令牌 `<数据根>/v2/run/token`，连接该 App。
-3. 创建一条连接（一个 `connectionId`），订阅 `acp.attach { connectionId }`，把宿主发出的 ACP 帧逐行写到 stdout。
-4. 读取 stdin 的每一行，非空行经 `acp.frame { connectionId, frame }` 原样提交给宿主。
+3. 创建一条连接（一个 `connection_id`），订阅 `acp.attach { connection_id }`，把宿主发出的 ACP 帧逐行写到 stdout。
+4. 读取 stdin 的每一行，非空行经 `acp.frame { connection_id, frame }` 原样提交给宿主。
 5. stdin 关闭时取消订阅并关闭连接。
 
 因此 `acp` 自身不解析协议，只负责转发：会话、模型、工具与表单都由 App 处理。本机令牌只在该 App 监听回环地址时写入，`acp` 也依赖该文件；以 `--host 0.0.0.0` 或 `--public` 启动的 App 不会写入令牌文件，此时命令会输出 `Cannot present an app token: "<路径>" holds none`。编辑器接入请使用默认监听地址的 App。
@@ -57,7 +57,7 @@ locale: zh
 
 ## 单目录限制
 
-一个会话只属于创建它时所在的那个目录。带 `additionalDirectories` 的 `session/new` 与 `session/resume` 会被明确拒绝（协议错误 `-32602`），不会创建任何会话；文案随宿主设置项 `language` 给出，英文为 `Cannot create a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given <N> additionalDirectories)`（`session/resume` 对应 `Cannot resume a session: …`）。带 `mcpServers` 的请求同样被拒绝（`Cannot create a session: this host connects to no MCP servers, it cannot take the <N> it was given`）：MCP 服务器由宿主侧的配置文件提供，不从编辑器请求中接收；需要为工作区添加 MCP 时，请按[能力概览与权限](./capabilities.md)修改 `<项目>/.ai-zen/mcp.json` 或 `<数据根>/v2/mcp.json`。
+一个会话只属于创建它时所在的那个目录。带 `additionalDirectories` 的 `session/new` 与 `session/resume` 会被明确拒绝（协议错误 `-32602`），不会创建任何会话；文案随宿主设置项 `language` 给出，英文为 `Cannot create a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given <N> additionalDirectories)`（`session/resume` 对应 `Cannot resume a session: …`）。带 `mcp_servers` 的请求同样被拒绝（`Cannot create a session: this host connects to no MCP servers, it cannot take the <N> it was given`）：MCP 服务器由宿主侧的配置文件提供，不从编辑器请求中接收；需要为工作区添加 MCP 时，请按[能力概览与权限](./capabilities.md)修改 `<项目>/.ai-zen/mcp.json` 或 `<数据根>/v2/mcp.json`。
 
 ## 与其他客户端共用会话
 

@@ -13,8 +13,8 @@ export const GUARD_BLOCKED_NOTICE_CODE = "guard-blocked";
 export type GuardDeps = Pick<App, "notices" | "sessions" | "rows" | "agents" | "translator">;
 
 export interface ThresholdWrites {
-  readonly handoffThreshold: number | null;
-  readonly guardThreshold: number | null;
+  readonly handoff_threshold: number | null;
+  readonly guard_threshold: number | null;
 }
 
 interface Book {
@@ -33,11 +33,11 @@ export class Guard {
   }
 
   judge(agent: Agent): string | undefined {
-    const sessionId = sessionIdOf(agent);
-    const book = this.bookOf(sessionId, agent.id);
+    const session_id = sessionIdOf(agent);
+    const book = this.bookOf(session_id, agent.id);
 
     const line =
-      thresholdsOf(this.lines, { sessionId, agentId: definitionOf(this.app, sessionId) }).guard ??
+      thresholdsOf(this.lines, { session_id, agent_id: definitionOf(this.app, session_id) }).guard ??
       DEFAULT_GUARD_LINE;
 
     const used = lastPromptTokens(agent.messages);
@@ -49,7 +49,7 @@ export class Guard {
     }
 
     const sentence = blockedSentence(
-      this.app.translator.at({ workspaceId: this.app.sessions.row(sessionId)?.workspaceId }),
+      this.app.translator.at({ workspace_id: this.app.sessions.row(session_id)?.workspace_id }),
       used,
       line,
     );
@@ -57,13 +57,13 @@ export class Guard {
     if (book.reported?.used !== used || book.reported.guard !== line) {
       book.reported = { used, guard: line };
 
-      if (!this.app.notices.list(sessionId).some((notice) => sameNotice(notice, sentence))) {
+      if (!this.app.notices.list(session_id).some((notice) => sameNotice(notice, sentence))) {
         this.app.notices.push({
           level: "warning",
           code: GUARD_BLOCKED_NOTICE_CODE,
-          sessionId,
+          session_id,
 
-          durationMs: null,
+          duration_ms: null,
           message: sentence,
         });
       }
@@ -71,31 +71,31 @@ export class Guard {
     return sentence;
   }
 
-  updateThresholds(sessionId: string, writes: ThresholdWrites): SessionWireRow {
-    const row = this.app.sessions.patch(sessionId, {
+  updateThresholds(session_id: string, writes: ThresholdWrites): SessionWireRow {
+    const row = this.app.sessions.patch(session_id, {
       ext: {
         key: "handoff",
         changes: {
-          handoffThreshold: writes.handoffThreshold,
-          guardThreshold: writes.guardThreshold,
+          handoff_threshold: writes.handoff_threshold,
+          guard_threshold: writes.guard_threshold,
         },
       },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);
   }
 
-  private bookOf(sessionId: string, body: string): Book {
-    const taken = this.books.get(sessionId);
+  private bookOf(session_id: string, body: string): Book {
+    const taken = this.books.get(session_id);
     if (taken !== undefined && taken.body === body) return taken;
     if (taken === undefined) this.forgetDead();
     const fresh: Book = { body };
-    this.books.set(sessionId, fresh);
+    this.books.set(session_id, fresh);
     return fresh;
   }
 
   private forgetDead(): void {
-    for (const sessionId of [...this.books.keys()]) {
-      if (this.app.sessions.get(sessionId) === undefined) this.books.delete(sessionId);
+    for (const session_id of [...this.books.keys()]) {
+      if (this.app.sessions.get(session_id) === undefined) this.books.delete(session_id);
     }
   }
 }
@@ -103,27 +103,27 @@ export class Guard {
 function sameNotice(notice: NoticeRow, sentence: string): boolean {
   return (
     notice.code === GUARD_BLOCKED_NOTICE_CODE &&
-    notice.durationMs === null &&
+    notice.duration_ms === null &&
     notice.message === sentence
   );
 }
 
 function sessionIdOf(agent: Agent): string {
-  const sessionId = agent.sessionId;
-  if (sessionId === undefined) {
+  const session_id = agent.session_id;
+  if (session_id === undefined) {
     throw new Error(
-      "the guard line is bound to an executor that belongs to no session: it has no sessionId, so the session's two thresholds cannot be decided (`app.pipelines.hooks()` must be given a session executor only)",
+      "the guard line is bound to an executor that belongs to no session: it has no session_id, so the session's two thresholds cannot be decided (`app.pipelines.hooks()` must be given a session executor only)",
     );
   }
-  return sessionId;
+  return session_id;
 }
 
-function definitionOf(app: GuardDeps, sessionId: string): string {
-  const row = app.sessions.row(sessionId);
+function definitionOf(app: GuardDeps, session_id: string): string {
+  const row = app.sessions.row(session_id);
   if (row === undefined) {
     throw new Error(
-      `cannot read session "${sessionId}" while deciding its guard line: the session has no usable definition, so the two thresholds cannot be derived`,
+      `cannot read session "${session_id}" while deciding its guard line: the session has no usable definition, so the two thresholds cannot be derived`,
     );
   }
-  return row.agentId;
+  return row.agent_id;
 }

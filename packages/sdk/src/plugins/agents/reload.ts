@@ -9,12 +9,12 @@ export type ReloadDeps = Pick<
 
 export const AGENT_RELOADED_NOTICE_CODE = "agent-reloaded";
 
-export async function reloadDefinition(app: ReloadDeps, agentId: string): Promise<string[]> {
+export async function reloadDefinition(app: ReloadDeps, agent_id: string): Promise<string[]> {
   const reloaded: string[] = [];
-  const document = app.agents.document(agentId);
+  const document = app.agents.document(agent_id);
 
   for (const row of app.sessions.list()) {
-    if (row.agentId !== agentId) continue;
+    if (row.agent_id !== agent_id) continue;
 
     if (app.sessions.get(row.id) === undefined) continue;
 
@@ -22,35 +22,35 @@ export async function reloadDefinition(app: ReloadDeps, agentId: string): Promis
       app.notices.push({
         level: "warning",
         code: AGENT_RELOADED_NOTICE_CODE,
-        sessionId: row.id,
+        session_id: row.id,
 
-        durationMs: null,
-        message: reloadNoticeText(document, app.translator.at({ workspaceId: row.workspaceId })),
+        duration_ms: null,
+        message: reloadNoticeText(document, app.translator.at({ workspace_id: row.workspace_id })),
       });
-      const restarted = await app.sessions.restart(row.id, { toolChange: "refresh" });
+      const restarted = await app.sessions.restart(row.id, { tool_change: "refresh" });
       if (restarted !== undefined) reloaded.push(row.id);
     } catch (cause) {
       app.log.warn(
-        app.translator.t("无法为会话「{sessionId}」重新加载助手定义「{agentId}」：{why}", {
-          sessionId: row.id,
-          agentId,
+        app.translator.t("无法为会话「{session_id}」重新加载助手定义「{agent_id}」：{why}", {
+          session_id: row.id,
+          agent_id,
           why: describe(cause),
         }),
       );
     }
   }
 
-  announce(app, agentId, reloaded);
+  announce(app, agent_id, reloaded);
   return reloaded;
 }
 
-function announce(app: ReloadDeps, agentId: string, reloaded: readonly string[]): void {
+function announce(app: ReloadDeps, agent_id: string, reloaded: readonly string[]): void {
   try {
     app.events.emit({
       name: "agents.changed",
-      agentId,
+      agent_id,
       reloaded: reloaded.length,
-      sessionIds: [...reloaded],
+      session_ids: [...reloaded],
     });
   } catch (cause) {
     app.log.warn(

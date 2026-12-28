@@ -50,8 +50,8 @@ const ELICIT_FAMILY = "test-elicit";
 
 const ELICIT_CONFIG = {
   version: 2,
-  endpoints: [{ id: "elicit", baseUrl: "http://127.0.0.1:1/v1", apiKey: "" }],
-  textModels: [{ id: "elicit", endpointId: "elicit", modelName: "elicit", family: ELICIT_FAMILY }],
+  endpoints: [{ id: "elicit", base_url: "http://127.0.0.1:1/v1", api_key: "" }],
+  text_models: [{ id: "elicit", endpoint_id: "elicit", model_name: "elicit", family: ELICIT_FAMILY }],
 };
 
 const opened: {
@@ -100,13 +100,13 @@ async function testbed(model?: Model): Promise<{
         mcps: { allow: ["*"] },
       },
       custom: true,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     }),
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "elicit", maxToolOutput: 32_768 }));
+  await writeSettings(paths, JSON.stringify({ default_model: "elicit", max_tool_output: 32_768 }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -156,7 +156,7 @@ async function connected(
 
 async function wokenSession(app: App, cwd: string): Promise<string> {
   const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   await app.sessions.wake(row.id);
   return row.id;
 }
@@ -170,15 +170,15 @@ function contentOf(text: string): unknown {
 describe("服务器在一次调用中途要人填一张表", () => {
   it("那张表挂在发起调用的那段会话下；答「接受」之后服务器收到的就是那几格内容", async () => {
     const { app, cwd } = await connected("accept");
-    const sessionId = await wokenSession(app, cwd);
+    const session_id = await wokenSession(app, cwd);
 
     const calling = new CallMcpTool(app, [NAME]).call(
       { server: NAME, tool: DEPLOY, arguments: '{"env":"staging"}' },
-      toolContext({ cwd, sessionId }),
+      toolContext({ cwd, session_id }),
     );
 
-    await until(() => app.forms.list(sessionId).length === 1, "这一段会话上挂出一张表");
-    const [form] = app.forms.list(sessionId);
+    await until(() => app.forms.list(session_id).length === 1, "这一段会话上挂出一张表");
+    const [form] = app.forms.list(session_id);
     if (form === undefined) throw new Error("表没挂上来");
     expect(form.message).toBe("deploy to staging?");
 
@@ -211,19 +211,19 @@ describe("服务器在一次调用中途要人填一张表", () => {
     expect(result.startsWith("action=accept")).toBe(true);
     expect(contentOf(result)).toEqual(ANSWER);
 
-    expect(app.forms.list(sessionId)).toEqual([]);
+    expect(app.forms.list(session_id)).toEqual([]);
   }, 30_000);
 
   it("用户明确拒绝：服务器收到的是 decline，不是 cancel", async () => {
     const { app, cwd } = await connected("decline");
-    const sessionId = await wokenSession(app, cwd);
+    const session_id = await wokenSession(app, cwd);
 
     const calling = new CallMcpTool(app, [NAME]).call(
       { server: NAME, tool: DEPLOY, arguments: '{"env":"prod"}' },
-      toolContext({ cwd, sessionId }),
+      toolContext({ cwd, session_id }),
     );
-    await until(() => app.forms.list(sessionId).length === 1, "这一段会话上挂出一张表");
-    const [form] = app.forms.list(sessionId);
+    await until(() => app.forms.list(session_id).length === 1, "这一段会话上挂出一张表");
+    const [form] = app.forms.list(session_id);
     if (form === undefined) throw new Error("表没挂上来");
 
     app.forms.answer(form.id, { action: "decline" });
@@ -239,7 +239,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
       forms.push(event);
     });
 
-    const run = await app.sessions.runOnce({ cwd, agentId: "default", content: "deploy it" });
+    const run = await app.sessions.runOnce({ cwd, agent_id: "default", content: "deploy it" });
 
     const tool = run.messages.find((message) => message.role === "tool");
     if (tool === undefined) throw new Error("这次运行没有工具结果：模型那句话没叫上 call_mcp_tool");
@@ -250,16 +250,16 @@ describe("服务器在一次调用中途要人填一张表", () => {
 
   it("会话被删：等在那张表上的那一句解出「没人答」，服务器收到 cancel", async () => {
     const { app, cwd } = await connected("gone");
-    const sessionId = await wokenSession(app, cwd);
+    const session_id = await wokenSession(app, cwd);
 
     const calling = new CallMcpTool(app, [NAME]).call(
       { server: NAME, tool: DEPLOY, arguments: '{"env":"staging"}' },
-      toolContext({ cwd, sessionId }),
+      toolContext({ cwd, session_id }),
     );
-    await until(() => app.forms.list(sessionId).length === 1, "这一段会话上挂出一张表");
+    await until(() => app.forms.list(session_id).length === 1, "这一段会话上挂出一张表");
 
-    await app.sessions.delete(sessionId);
-    expect(app.forms.list(sessionId)).toEqual([]);
+    await app.sessions.delete(session_id);
+    expect(app.forms.list(session_id)).toEqual([]);
 
     expect(await calling).toBe("action=cancel");
   }, 30_000);

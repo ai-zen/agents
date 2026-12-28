@@ -18,7 +18,7 @@ describe("中转的内存在线表", () => {
       hostId: "host-a",
       epoch: first.slot.epoch,
       client: oldClient,
-      expiresAt: 0,
+      expires_at: 0,
     });
 
     const second = online.register("host-a", socket("new-control"));
@@ -40,7 +40,7 @@ describe("中转的内存在线表", () => {
       hostId: "host-b",
       epoch: slot.epoch,
       client: socket("client"),
-      expiresAt: 0,
+      expires_at: 0,
     });
 
     const retired = online.unregister("host-b", slot.epoch);
@@ -53,7 +53,7 @@ describe("中转的内存在线表", () => {
       hostId: "host-b",
       epoch: again.epoch - 1,
       client: socket("client-2"),
-      expiresAt: 0,
+      expires_at: 0,
     });
     expect(online.takePending("attach-2-0000000000")).toBeUndefined();
   });
@@ -66,7 +66,7 @@ describe("中转的内存在线表", () => {
       hostId: "host-c",
       epoch: slot.epoch,
       client: socket("client"),
-      expiresAt: 0,
+      expires_at: 0,
     });
     expect(online.takePending("attach-3-0000000000")?.slot.hostId).toBe("host-c");
     expect(online.takePending("attach-3-0000000000")).toBeUndefined();
@@ -76,7 +76,7 @@ describe("中转的内存在线表", () => {
       hostId: "host-c",
       epoch: slot.epoch,
       client: socket("client"),
-      expiresAt: 0,
+      expires_at: 0,
     });
     expect(online.dropPending("attach-4-0000000000")).toBeDefined();
     expect(online.pendingCount).toBe(0);

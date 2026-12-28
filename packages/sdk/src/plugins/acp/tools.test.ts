@@ -6,8 +6,8 @@ import { passThrough } from "../../app/translator/index.js";
 import { acpContentOf, acpFrameUpdatesOf, type AssetBytesOf } from "./dialect.js";
 import { acpToolCallUpdatesOf, ToolCallStates, type AcpToolCallUpdate } from "./tools.js";
 
-const bytesOf: AssetBytesOf = async (assetId) =>
-  assetId === "asset-7" ? { mime: "image/png", base64: "iVBORw0KGgo=" } : undefined;
+const bytesOf: AssetBytesOf = async (asset_id) =>
+  asset_id === "asset-7" ? { mime: "image/png", base64: "iVBORw0KGgo=" } : undefined;
 
 const blocksOf = (message: AgentNS.Message) => acpContentOf(message, bytesOf);
 
@@ -111,7 +111,7 @@ describe("一条整消息折出来的工具调用", () => {
         status: "completed",
         content: [
           { type: "text", text: "先看图" },
-          { type: "image", assetId: "asset-7" },
+          { type: "image", asset_id: "asset-7" },
         ],
       }),
     );
@@ -123,7 +123,7 @@ describe("一条整消息折出来的工具调用", () => {
           type: "image",
           data: "iVBORw0KGgo=",
           mimeType: "image/png",
-          _meta: { assetId: "asset-7" },
+          _meta: { asset_id: "asset-7" },
         },
       },
     ]);
@@ -154,8 +154,8 @@ describe("一条整消息折出来的工具调用", () => {
     };
     const others: unknown[] = [
       subAgent,
-      { sessionUpdate: "agent_message_chunk", messageId: "m1", text: "嗯" },
-      { sessionUpdate: "state_update", state: "running" },
+      { sessionUpdate: "agent_message_chunk", message_id: "m1", text: "嗯" },
+      { sessionUpdate: "state_update", state: "working" },
       { sessionUpdate: "agent_message" },
       { sessionUpdate: "agent_message", message: null },
       { sessionUpdate: "agent_message", message: { id: "m3", role: "user", content: "问" } },
@@ -250,9 +250,9 @@ describe("一帧折出来是几片、什么次序", () => {
     ).toEqual(["state_update"]);
 
     const untouched: unknown[] = [
-      { sessionUpdate: "agent_message_chunk", messageId: "m1", text: "嗯" },
+      { sessionUpdate: "agent_message_chunk", message_id: "m1", text: "嗯" },
       { sessionUpdate: "_notice", code: "x", message: "y" },
-      { sessionUpdate: "state_update", state: "running" },
+      { sessionUpdate: "state_update", state: "idle" },
     ];
     for (const update of untouched) {
       expect(

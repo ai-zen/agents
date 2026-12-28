@@ -4,7 +4,7 @@ import { peerSessionSource } from "./PeerSessionSource.js";
 
 export class PeerSessionsPlugin implements Plugin {
   readonly id = "peer-sessions";
-  readonly needs = ["agents", "models"] as const;
+  readonly needs = ["agents"] as const;
 
   install(app: App): void {
     app.sources.register(peerSessionSource(app));

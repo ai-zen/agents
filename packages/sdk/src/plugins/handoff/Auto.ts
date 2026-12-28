@@ -25,8 +25,8 @@ export type AutoHandoffDeps = Pick<
 >;
 
 export interface AutoHandoffTarget {
-  readonly sessionId: string;
-  readonly agentId: string;
+  readonly session_id: string;
+  readonly agent_id: string;
 }
 
 export interface AutoHandoffHooks {
@@ -36,14 +36,14 @@ export interface AutoHandoffHooks {
 export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
   return {
     onIdle: ({ agent }: LifecycleContext) => {
-      const sessionId = sessionIdOf(agent);
-      if (sessionId === undefined) return;
+      const session_id = sessionIdOf(agent);
+      if (session_id === undefined) return;
 
-      const row = app.sessions.row(sessionId);
+      const row = app.sessions.row(session_id);
       if (row === undefined) return undefined;
-      const target: AutoHandoffTarget = { sessionId, agentId: row.agentId };
+      const target: AutoHandoffTarget = { session_id, agent_id: row.agent_id };
 
-      if (app.sessions.isHandingOff(sessionId)) return undefined;
+      if (app.sessions.isHandingOff(session_id)) return undefined;
 
       const used = lastPromptTokens(agent.messages);
       if (used === undefined) return undefined;
@@ -54,9 +54,10 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
 
       if (lines.guard !== null && used >= lines.guard) return undefined;
 
-      if (!handoffCellsOf(row).autoHandoff) {
-        if (!hasDeclinedHandoff(app, sessionId)) {
-          reportOnce(app, sessionId, askThenHandoff(app, target));
+      const mode = handoffCellsOf(row).auto_handoff;
+      if (mode === "off" || (mode === "smart" && app.sessions.isAttended(session_id))) {
+        if (!hasDeclinedHandoff(app, session_id)) {
+          reportOnce(app, session_id, askThenHandoff(app, target));
         }
         return undefined;
       }
@@ -64,11 +65,11 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const handoff = app.handoff;
       void handoff
         .startDocument({
-          sessionId,
+          session_id,
           mode: "self",
           kind: "swap",
         })
-        .catch(failure(app, sessionId));
+        .catch(failure(app, session_id));
       return undefined;
     },
   };
@@ -76,20 +77,20 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
 
 const reported = new WeakSet<Promise<void>>();
 
-function reportOnce(app: AutoHandoffDeps, sessionId: string, trip: Promise<void>): void {
+function reportOnce(app: AutoHandoffDeps, session_id: string, trip: Promise<void>): void {
   if (reported.has(trip)) return;
   reported.add(trip);
-  void trip.catch(failure(app, sessionId));
+  void trip.catch(failure(app, session_id));
 }
 
-function failure(app: AutoHandoffDeps, sessionId: string) {
+function failure(app: AutoHandoffDeps, session_id: string) {
   return (cause: unknown): void => {
-    const t = app.translator.at({ workspaceId: app.sessions.row(sessionId)?.workspaceId });
+    const t = app.translator.at({ workspace_id: app.sessions.row(session_id)?.workspace_id });
     app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
-      sessionId,
-      durationMs: null,
+      session_id,
+      duration_ms: null,
       message: t("交接失败：{reason}", { reason: describe(cause) }),
     });
   };

@@ -9,22 +9,22 @@ The `models` plugin provides `app.models`: it reads the merged catalog of endpoi
 | Exports | `ModelsPlugin`, `Models`, `modelsRoutes`, `ChatCompletionsModel`, `familyNames`, `listEndpoints`, `listImageModels`, `listModels`, `merged`, `modelById`, `resolveModel`, `modelsFileAt`, `parseModelsDocument`, `writeModelsDocument`, `endpointRowSchema`, `imageModelRowSchema`, `textModelRowSchema` and the types `ModelsDocumentRows`, `ModelsFile`, `ModelsParse`, `EndpointCapabilities`, `EndpointRow`, `ImageModelRow`, `TextModelRow`, `TextModelWithEndpoint`, `ModelRequest`, `ResolvedModel` from the package root; the plugin directory also exports `MODEL_FAMILIES` and the type `ModelsDeps` |
 | Plugin id | `models` |
 | Service field | `app.models` (`Models`) |
-| Routes | `models.endpoints.list` / `create` / `update` / `delete`, `models.textModels.list` / `create` / `update` / `delete` / `reset`, `models.imageModels.list` / `create` / `update` / `delete` / `reset` (`modelsRoutes`) |
+| Routes | `models.endpoints.list` / `create` / `update` / `delete`, `models.text_models.list` / `create` / `update` / `delete` / `reset`, `models.image_models.list` / `create` / `update` / `delete` / `reset` (`modelsRoutes`) |
 | File | user level `<data root>/v2/models.json` (JSONC, comments allowed, mode `0600`) |
-| Settings | Registers no field; writes change the values of `defaultModel`, `defaultImageModel`, `defaultMigrationModel` and `namingModel` |
+| Settings | Registers no field; writes change the values of `default_model`, `default_image_model`, `default_migration_model` and `naming_model` |
 
 `install` creates the `Models` instance, puts it on `app.models`, runs `await models.reload()` once and adds `modelsRoutes` to `app.routes`.
 
 ## Reading the catalog
 
-The catalog file has the shape `{ "endpoints": [...], "textModels": [...], "imageModels": [...] }`, and every row is a record object (`id` plus that group's fields). The file is the user layer: a row whose id is a factory id is an override, other ids are custom entries; the effective catalog is the factory entries overlaid with file rows by `id`, the file row wins for the same `id` (an override stays at the factory entry's position, custom entries come after the factory entries). When the file is missing the effective catalog is the factory entries.
+The catalog file has the shape `{ "endpoints": [...], "text_models": [...], "image_models": [...] }`, and every row is a record object (`id` plus that group's fields). The file is the user layer: a row whose id is a factory id is an override, other ids are custom entries; the effective catalog is the factory entries overlaid with file rows by `id`, the file row wins for the same `id` (an override stays at the factory entry's position, custom entries come after the factory entries). When the file is missing the effective catalog is the factory entries.
 
-- `Models.endpoints()`, `textModels()` and `imageModels()` return the merged list; `Models.endpoint(id)` returns the resolved endpoint, and `Models.model(id)` returns `{ model, endpoint }`, or `undefined` when the model is missing, its endpoint is missing, or the endpoint's `baseUrl` is empty.
+- `Models.endpoints()`, `text_models()` and `image_models()` return the merged list; `Models.endpoint(id)` returns the resolved endpoint, and `Models.model(id)` returns `{ model, endpoint }`, or `undefined` when the model is missing, its endpoint is missing, or the endpoint's `base_url` is empty.
 - Entries are normalised when read: a missing name, default parameters, request headers and capability bits take their defaults; unknown fields are warned about once and ignored, and invalid fields follow the rules listed on the [model catalog page](../../host/guide/settings.md). Catalog lists do not return a `custom` field.
 - The file accepts comments (JSONC). When the file cannot be read, is not an object or has a syntax error, the error is logged, the catalog provides the factory entries only and the original file stays untouched; every catalog write then answers `config-unreadable` instead of overwriting the broken file.
 - Writes go through a temporary file and a rename and leave the file with mode `0600`.
 
-Model resolution is done by `resolveModel`, in the order: the `modelId` on the session row, the `modelId` of the agent definition, the `defaultModel` read in workspace scope; when all three are absent it answers `model-missing`, and so it does when the id is not in the catalog or its endpoint has no `baseUrl`. `modelById` resolves a given id and returns the model with its request parameters, and `familyNames()` returns the protocol family names currently supported.
+Model resolution is done by `resolveModel`, in the order: the `model_id` on the session row, the `model_id` of the agent definition, the `default_model` read in workspace scope; when all three are absent it answers `model-missing`, and so it does when the id is not in the catalog or its endpoint has no `base_url`. `modelById` resolves a given id and returns the model with its request parameters, and `familyNames()` returns the protocol family names currently supported.
 
 ## Writing the catalog
 
@@ -34,15 +34,15 @@ Every write procedure first builds the full document from the merged catalog, co
 |---|---|---|
 | Endpoints | `models.endpoints.list` | `{ endpoints }` |
 | Endpoints | `models.endpoints.create` | Input `{ endpoint }`; `endpoint.id` is required and must not collide |
-| Endpoints | `models.endpoints.update` | Input `{ endpointId, change }`; `change.id` may only equal `endpointId`; when a non-empty `apiKey` is written and `defaultModel` is not set yet, the model marked `primary: true` on that endpoint becomes `defaultModel` |
-| Endpoints | `models.endpoints.delete` | Input `{ endpointId }`, answers `{ changed }`; answers `endpoint-in-use` while text or image models still hang on that endpoint |
-| Text models | `models.textModels.list` | `{ textModels }` |
-| Text models | `models.textModels.create` / `update` / `delete` | Input `{ textModel }`, `{ textModelId, change }` or `{ textModelId }` (deleting answers `{ changed }`); every entry of `reasoningLevels` must be a level the kernel supports |
-| Text models | `models.textModels.reset` | Input `{ textModelId }`; removes that factory model's override row from the file, restoring its factory definition and answering `{ textModel }` |
-| Image models | `models.imageModels.list` | `{ imageModels }` |
-| Image models | `models.imageModels.create` / `update` / `delete` / `reset` | Same inputs as the text model group (creation takes `{ imageModel }`, updates `{ imageModelId, change }`, deletion and reset `{ imageModelId }`; deletion answers `{ changed }` and the others `{ imageModel }`) |
+| Endpoints | `models.endpoints.update` | Input `{ endpoint_id, change }`; `change.id` may only equal `endpoint_id`; when a non-empty `api_key` is written and `default_model` is not set yet, the model marked `primary: true` on that endpoint becomes `default_model` |
+| Endpoints | `models.endpoints.delete` | Input `{ endpoint_id }`, answers `{ changed }`; answers `endpoint-in-use` while text or image models still hang on that endpoint |
+| Text models | `models.text_models.list` | `{ text_models }` |
+| Text models | `models.text_models.create` / `update` / `delete` | Input `{ textModel }`, `{ text_model_id, change }` or `{ text_model_id }` (deleting answers `{ changed }`); every entry of `reasoning_levels` must be a level the kernel supports |
+| Text models | `models.text_models.reset` | Input `{ text_model_id }`; removes that factory model's override row from the file, restoring its factory definition and answering `{ textModel }` |
+| Image models | `models.image_models.list` | `{ image_models }` |
+| Image models | `models.image_models.create` / `update` / `delete` / `reset` | Same inputs as the text model group (creation takes `{ imageModel }`, updates `{ image_model_id, change }`, deletion and reset `{ image_model_id }`; deletion answers `{ changed }` and the others `{ imageModel }`) |
 
-When a text or image model is deleted, defaults that point at it move to the remaining entry on the same endpoint (`defaultModel`, `namingModel`, `defaultImageModel`), and `defaultMigrationModel` falls back to the factory value when no replacement exists on that endpoint; workspace-level defaults are adjusted as well.
+When a text or image model is deleted, defaults that point at it move to the remaining entry on the same endpoint (`default_model`, `naming_model`, `default_image_model`), and `default_migration_model` falls back to the factory value when no replacement exists on that endpoint; workspace-level defaults are adjusted as well.
 
 ## Limits and error codes
 
@@ -57,7 +57,7 @@ When a text or image model is deleted, defaults that point at it move to the rem
 | `endpoint-in-use` | Deleting an endpoint that models still refer to |
 | `model-on-catalog-endpoint` | Creating, updating or deleting a text model on a factory endpoint, and deleting a factory text model |
 | `model-endpoint-missing` / `image-model-endpoint-missing` | No endpoint given, or the endpoint is not in the catalog |
-| `model-reasoning-level-unknown` | `reasoningLevels` holds a level the kernel does not support |
+| `model-reasoning-level-unknown` | `reasoning_levels` holds a level the kernel does not support |
 | `model-not-in-catalog` / `image-model-not-in-catalog` | The `id` to reset is not a factory entry |
 | `model-reset-endpoint-mismatch` | The model to reset sits on a different endpoint than its factory definition |
 | `image-model-factory-managed` | Deleting an image model whose id is a factory id (still refused after the entry has been modified) |
@@ -65,10 +65,10 @@ When a text or image model is deleted, defaults that point at it move to the rem
 
 ## Relation to settings, sessions and agent definitions
 
-- Defaults live in the settings: writing and resetting `defaultModel`, `defaultImageModel`, `defaultMigrationModel` and `namingModel` goes through `app.settings`, see [Settings](../../host/guide/settings.md).
-- Sessions call `resolveModel` when they are created, when the model is switched and when models are refreshed; the resolved `modelId` is stored on the session row, see [Context and models](../../host/guide/sessions.md).
-- The `modelId` of an agent definition is the second resolution step, see [Agent definitions](../../host/guide/settings.md).
-- The image model list is used by `generate_image`, read directly from `app.models.imageModels()`.
+- Defaults live in the settings: writing and resetting `default_model`, `default_image_model`, `default_migration_model` and `naming_model` goes through `app.settings`, see [Settings](../../host/guide/settings.md).
+- Sessions call `resolveModel` when they are created, when the model is switched and when models are refreshed; the resolved `model_id` is stored on the session row, see [Context and models](../../host/guide/sessions.md).
+- The `model_id` of an agent definition is the second resolution step, see [Agent definitions](../../host/guide/settings.md).
+- The image model list is used by `generate_image`, read directly from `app.models.image_models()`.
 
 ## Uninstalling
 

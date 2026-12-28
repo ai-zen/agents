@@ -270,7 +270,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       hostId,
       epoch: slot.epoch,
       client: ws,
-      expiresAt: Date.now() + ATTACH_TTL_MS,
+      expires_at: Date.now() + ATTACH_TTL_MS,
     });
     slot.control.send(JSON.stringify(attachMessageSchema.parse({ type: "attach", attachId })));
     options.log(`client connected hostId=${hostId}`);

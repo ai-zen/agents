@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,10 +7,10 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pathsFor } from "../app/paths.js";
+import { migratingMarkerFile, pathsFor } from "../app/paths.js";
 import type { Paths } from "../app/App.js";
 import { localToken } from "../plugins/credentials/local.js";
-import { isProcessAlive, readHostFile } from "./hostFile.js";
+import { isProcessAlive, readHostFile, writeHostFile } from "./hostFile.js";
 import type { HostAt } from "./ensureHost.js";
 import { ensureHost, quoteWindowsArg, spawnPlanOf } from "./ensureHost.js";
 import { connectHost } from "./hostClient.js";
@@ -24,7 +26,7 @@ afterEach(async () => {
   }
 });
 
-async function launch(options?: { entry?: string }): Promise<{
+async function launch(options?: { entry?: string; flags?: readonly string[] }): Promise<{
   dir: string;
   paths: Paths;
   at: HostAt;
@@ -83,9 +85,10 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     expect(at.info.dataRoot).toBe(dir);
     expect(at.info.url).toMatch(/^ws:\/\/127\.0\.0\.1:\d+$/);
     expect(at.info.version).not.toBe("");
-    expect(at.info.startedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
+    expect(at.info.started_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
     expect(readHostFile(paths.hostFile)).toEqual(at.info);
     expect(isProcessAlive(at.info.pid)).toBe(true);
+    expect(at.logFile).toBe(join(paths.logs, "app.log"));
 
     const { client, socket } = await connectHost(at.info.url, {
       token: localToken(paths.tokenFile),
@@ -95,6 +98,25 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     } finally {
       await socket.close();
     }
+  }, 30_000);
+
+  it("给了 flags：起的是那一份，app 收到的参数就是这些，且不再带上缺省的 --port 0", async () => {
+    const { paths, at } = await launch({
+      entry: HOST_ENTRY,
+      flags: ["--port", "0", "--host", "127.0.0.1"],
+    });
+
+    expect(at.spawned?.spawnargs).toEqual([
+      process.execPath,
+      HOST_ENTRY,
+      "app",
+      "--ai-zen-dir",
+      paths.dataRoot,
+      "--port",
+      "0",
+      "--host",
+      "127.0.0.1",
+    ]);
   }, 30_000);
 
   it("两样都没有：说清「没有能再跑一遍的东西」，一台也不起", async () => {
@@ -156,7 +178,7 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
     try {
       const paths = pathsFor(dir);
       await withFakeNpx(async () => {
-        const startedAt = Date.now();
+        const started_at = Date.now();
         for (let attempt = 0; attempt < 5; attempt += 1) {
           const cause = await ensureHost(paths, { range: "^9.8.7" }).then(
             () => undefined,
@@ -166,7 +188,7 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
           expect((cause as Error).message).toContain("无法启动宿主");
           expect((cause as Error).message).toContain("已退出（退出码 1）");
         }
-        expect(Date.now() - startedAt).toBeLessThan(5000);
+        expect(Date.now() - started_at).toBeLessThan(5000);
       }, "instant");
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -257,4 +279,42 @@ describe("Windows 上的拉起命令行", () => {
     expect(quoteWindowsArg("C:\\dir\\")).toBe('"C:\\dir\\\\"');
     expect(quoteWindowsArg("")).toBe('""');
   });
+});
+
+describe("ensureHost：宿主在迁移数据", () => {
+  it("看到迁移标记就把阶段报成 migrating，标记撤掉后回到 starting 并接上", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
+    const holder = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+      stdio: "ignore",
+    });
+    try {
+      const paths = pathsFor(dir);
+      mkdirSync(join(paths.generationDir, "run"), { recursive: true });
+      writeFileSync(paths.appLockFile, JSON.stringify({ pid: holder.pid }));
+      writeFileSync(
+        migratingMarkerFile(paths.databaseFile),
+        JSON.stringify({ pid: holder.pid, from: 8, to: 9 }),
+      );
+
+      const stages: string[] = [];
+      const waiting = ensureHost(paths, { onStage: (stage) => stages.push(stage) });
+      await waitFor(() => stages.includes("migrating"), "阶段报 migrating", 5_000);
+
+      rmSync(migratingMarkerFile(paths.databaseFile), { force: true });
+      writeHostFile(paths.hostFile, {
+        pid: holder.pid ?? 0,
+        url: "ws://127.0.0.1:1",
+        version: "2.0.0",
+        dataRoot: dir,
+        started_at: new Date().toISOString(),
+      });
+
+      const at = await waiting;
+      expect(at.info.pid).toBe(holder.pid);
+      expect(stages).toEqual(["migrating", "starting"]);
+    } finally {
+      holder.kill("SIGKILL");
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
 });

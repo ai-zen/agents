@@ -75,7 +75,7 @@ export class ReadTool implements Tool {
   }
 
   private async guard(text: string, statsLine: string, ctx: ToolCallContext): Promise<string> {
-    const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
+    const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).max_tool_output;
     return await guardOutput({
       tool: "read",
       content: text,

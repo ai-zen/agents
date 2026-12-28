@@ -21,7 +21,7 @@ logs: /home/you/.ai-zen/v2/logs/app.log
 | Task | Command | Result |
 |---|---|---|
 | Start the host | `agents-host serve --port 8790` | When it is already running, a notice is printed and the command ends normally |
-| See the state | The output of `agents-host serve`, or `<data root>/v2/run/host.json` | That file gives `pid`, `url`, `version`, `dataRoot` and `startedAt` |
+| See the state | The output of `agents-host serve`, or `<data root>/v2/run/host.json` | That file gives `pid`, `url`, `version`, `dataRoot` and `started_at` |
 | Read the log | `<data root>/v2/logs/app.log` | Its first lines name the listen address, version, discovery file, log directory and token file |
 | Stop the host | `agents-host stop` | Calls `host.shutdown` with the local token; with no app running it prints `no app is running on this data root (<data root>): nothing to stop` |
 | Check the version | `agents-host version` | Prints one line with the version |

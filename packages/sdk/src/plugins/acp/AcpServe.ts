@@ -47,42 +47,42 @@ export class AcpServe {
     return this.connect(io);
   }
 
-  openRemote(connectionId: string): Remote {
-    if (this.remote.has(connectionId)) {
+  openRemote(connection_id: string): Remote {
+    if (this.remote.has(connection_id)) {
       throw new HostError(
         "acp-connection-taken",
         this.app.translator.t(
-          "该 App 上已存在名为「{connectionId}」的 ACP 连接：请更换连接 id 后重试",
-          { connectionId },
+          "该 App 上已存在名为「{connection_id}」的 ACP 连接：请更换连接 id 后重试",
+          { connection_id },
         ),
       );
     }
     const remote = new Remote((io) => this.connect(io));
-    this.remote.set(connectionId, remote);
+    this.remote.set(connection_id, remote);
 
     const forget = (): void => {
-      this.remote.delete(connectionId);
+      this.remote.delete(connection_id);
     };
     void remote.closed.then(forget, forget);
     return remote;
   }
 
-  deliverRemote(connectionId: string, frame: string): void {
-    const remote = this.remote.get(connectionId);
+  deliverRemote(connection_id: string, frame: string): void {
+    const remote = this.remote.get(connection_id);
     if (remote === undefined) {
       throw new HostError(
         "acp-connection-missing",
         this.app.translator.t(
-          "该 App 上没有名为「{connectionId}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载",
-          { connectionId },
+          "该 App 上没有名为「{connection_id}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载",
+          { connection_id },
         ),
       );
     }
     remote.deliver(frame);
   }
 
-  remoteFrames(connectionId: string, signal?: AbortSignal): AsyncIterable<{ frame: string }> {
-    const remote = this.openRemote(connectionId);
+  remoteFrames(connection_id: string, signal?: AbortSignal): AsyncIterable<{ frame: string }> {
+    const remote = this.openRemote(connection_id);
     signal?.addEventListener(
       "abort",
       () => {
@@ -143,10 +143,10 @@ function servicesOf(app: AcpServeDeps): AcpServices {
     workspaces: app.workspaces,
     assets: {
       upload: (input) => app.assets.upload(input),
-      bytesOf: (assetId) => app.assets.base64Of(assetId),
+      bytesOf: (asset_id) => app.assets.base64Of(asset_id),
     },
     forms: app.forms,
-    textModels: () => listModels(app),
+    text_models: () => listModels(app),
     translator: app.translator.t,
     log: app.log,
   };

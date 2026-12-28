@@ -301,7 +301,7 @@ export class AppCore {
           id,
           why: describe(cause),
         }),
-        { entity: "plugin", pluginId: id },
+        { entity: "plugin", plugin_id: id },
       );
     }
     one.undo();

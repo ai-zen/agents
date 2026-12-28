@@ -98,7 +98,7 @@ export class TrpcServe {
         url,
         version: app.versions.host,
         dataRoot: app.paths.dataRoot,
-        startedAt: new Date().toISOString(),
+        started_at: new Date().toISOString(),
       });
     } catch (cause) {
       await serving.close();

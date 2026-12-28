@@ -6,7 +6,6 @@ export * from "./Agent.js";
 export * from "./AgentError.js";
 export * from "./applyChunk.js";
 export * from "./Model.js";
-export * from "./OpenAI.js";
 export * from "./Inbox.js";
 export * from "./AgentContext.js";
 export * from "./Aborted.js";

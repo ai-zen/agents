@@ -31,7 +31,7 @@ const sound = {
 
 const probe = {
   "host.diagnostics": hostProcedure
-    .input(z.object({ sessionId: z.string().min(1) }))
+    .input(z.object({ session_id: z.string().min(1) }))
     .output(z.object({ report: z.array(z.unknown()) }))
     .query(() => sound.answer() as { report: unknown[] }),
   "session.watch": hostStream(sessionWatchFrameSchema)
@@ -112,7 +112,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const { client, socket } = await connectHost(url, { token });
     track(socket);
 
-    await expect(client.host.diagnostics.query({ sessionId: "s-1" })).resolves.toEqual({
+    await expect(client.host.diagnostics.query({ session_id: "s-1" })).resolves.toEqual({
       report: [REJECTION],
     });
   });
@@ -147,7 +147,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     track(socket);
 
     const error = await failureOf(
-      getUntypedClient(client).query("host.diagnostics", { sessionId: 7 }),
+      getUntypedClient(client).query("host.diagnostics", { session_id: 7 }),
     );
 
     expect(isTRPCClientError(error)).toBe(true);
@@ -176,7 +176,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const { client, socket } = await connectHost(url, { token });
     track(socket);
 
-    const error = await failureOf(client.host.diagnostics.query({ sessionId: "s-1" }));
+    const error = await failureOf(client.host.diagnostics.query({ session_id: "s-1" }));
 
     expect(isTRPCClientError(error)).toBe(true);
     expect((error as { message: string }).message).toBe(SENTENCE);
@@ -186,9 +186,9 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
 
   it("订阅走 observer：推三片、按序收到三片，收完给 onComplete", async () => {
     sound.frames = [
-      { kind: "removed", sessionId: "a" },
-      { kind: "removed", sessionId: "b" },
-      { kind: "removed", sessionId: "c" },
+      { kind: "removed", session_id: "a" },
+      { kind: "removed", session_id: "b" },
+      { kind: "removed", session_id: "c" },
     ];
     sound.holdOpen = false;
     const { url, token } = await startHost();
@@ -212,8 +212,8 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
 
   it("订阅走 for await：同一段帧一片不漏", async () => {
     sound.frames = [
-      { kind: "removed", sessionId: "a" },
-      { kind: "removed", sessionId: "b" },
+      { kind: "removed", session_id: "a" },
+      { kind: "removed", session_id: "b" },
     ];
     sound.holdOpen = false;
     const { url, token } = await startHost();
@@ -239,16 +239,16 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const { client, socket } = await connectHost(url, { token });
     track(socket);
 
-    const call = failureOf(client.host.diagnostics.query({ sessionId: "hang" }));
+    const call = failureOf(client.host.diagnostics.query({ session_id: "hang" }));
     await inFlight;
     await app.stop();
 
     const error = await call;
     expect(isTRPCClientError(error)).toBe(true);
 
-    const startedAt = Date.now();
+    const started_at = Date.now();
     await socket.close();
-    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(Date.now() - started_at).toBeLessThan(1_000);
   });
 });
 

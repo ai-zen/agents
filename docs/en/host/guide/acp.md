@@ -34,8 +34,8 @@ The editor talks to that command over stdio, one JSON document per line (ndjson)
 
 1. Makes sure the app of this data root is running; when it is not, a background app is started with `--port 0`, and the log still goes to `<data root>/v2/logs/app.log`.
 2. Reads the local token `<data root>/v2/run/token` and connects to that app.
-3. Opens one connection (one `connectionId`), subscribes to `acp.attach { connectionId }`, and writes every ACP frame the host sends to stdout line by line.
-4. Reads stdin line by line and submits every non-empty line to the host unchanged through `acp.frame { connectionId, frame }`.
+3. Opens one connection (one `connection_id`), subscribes to `acp.attach { connection_id }`, and writes every ACP frame the host sends to stdout line by line.
+4. Reads stdin line by line and submits every non-empty line to the host unchanged through `acp.frame { connection_id, frame }`.
 5. When stdin closes, ends the subscription and closes the connection.
 
 `acp` therefore does not parse the protocol itself; it only forwards, and sessions, models, tools and forms are all handled by the app. A local token is written only while the app listens on a loopback address, and `acp` depends on that file: an app started with `--host 0.0.0.0` or with `--public` writes no token file, and the command then prints `Cannot present an app token: "<path>" holds none`. Use an app on the default listen address for editor integration.
@@ -57,7 +57,7 @@ The model list comes from the model catalog in `<data root>/v2/models.json`, so 
 
 ## The single-directory limitation
 
-A session belongs to the one directory it was created in. A `session/new` or `session/resume` carrying `additionalDirectories` is refused explicitly (protocol error `-32602`) and no session is created; the message follows the host setting `language`, and in English it reads `Cannot create a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given <N> additionalDirectories)`. Requests carrying `mcpServers` are refused as well, with `Cannot create a session: this host connects to no MCP servers, it cannot take the <N> it was given`: MCP servers come from the configuration files on the host side and are not taken from editor requests. To add MCP servers for a workspace, edit `<project>/.ai-zen/mcp.json` or `<data root>/v2/mcp.json` as described in [Capabilities and permissions](./capabilities.md).
+A session belongs to the one directory it was created in. A `session/new` or `session/resume` carrying `additionalDirectories` is refused explicitly (protocol error `-32602`) and no session is created; the message follows the host setting `language`, and in English it reads `Cannot create a session: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given <N> additionalDirectories)`. Requests carrying `mcp_servers` are refused as well, with `Cannot create a session: this host connects to no MCP servers, it cannot take the <N> it was given`: MCP servers come from the configuration files on the host side and are not taken from editor requests. To add MCP servers for a workspace, edit `<project>/.ai-zen/mcp.json` or `<data root>/v2/mcp.json` as described in [Capabilities and permissions](./capabilities.md).
 
 ## Sharing sessions with other clients
 

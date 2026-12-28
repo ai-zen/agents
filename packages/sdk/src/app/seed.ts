@@ -1,28 +1,28 @@
 export interface FactoryEndpointDocument {
   readonly id: string;
   readonly name: string;
-  readonly apiKey: string;
-  readonly baseUrl: string;
+  readonly api_key: string;
+  readonly base_url: string;
   readonly description: string;
 
-  readonly capabilities?: { readonly filesApi: boolean };
+  readonly capabilities?: { readonly files_api: boolean };
 
-  readonly providerSessionHeader?: string;
+  readonly provider_session_header?: string;
 }
 
 export interface FactoryTextModelDocument {
   readonly id: string;
   readonly name: string;
-  readonly endpointId: string;
-  readonly modelName: string;
+  readonly endpoint_id: string;
+  readonly model_name: string;
   readonly family: string;
-  readonly reasoningLevels?: readonly string[];
+  readonly reasoning_levels?: readonly string[];
 
-  readonly defaultParams?: Readonly<Record<string, string>>;
+  readonly default_params?: Readonly<Record<string, string>>;
 
   readonly primary?: boolean;
-  readonly contextWindow?: number;
-  readonly maxOutputTokens?: number;
+  readonly context_window?: number;
+  readonly max_output_tokens?: number;
   readonly vision?: boolean;
   readonly description?: string;
 }
@@ -30,10 +30,10 @@ export interface FactoryTextModelDocument {
 export interface FactoryImageModelDocument {
   readonly id: string;
   readonly name: string;
-  readonly endpointId: string;
-  readonly modelName: string;
-  readonly defaultSize: string;
-  readonly defaultQuality?: string;
+  readonly endpoint_id: string;
+  readonly model_name: string;
+  readonly default_size: string;
+  readonly default_quality?: string;
 
   readonly custom?: boolean;
 }
@@ -46,10 +46,10 @@ export interface FactoryMessageDocument {
 export interface FactoryAgentDefinitionDocument {
   readonly id: string;
   readonly name: string;
-  // 描述不要写太长：它会逐行列进 create_session 的 agentId 参数描述。
+  // 描述不要写太长：它会逐行列进 create_session 的 agent_id 参数描述。
   readonly description: string;
 
-  readonly tokenThresholds: { readonly handoff: number; readonly guard: number };
+  readonly token_thresholds: { readonly handoff: number; readonly guard: number };
   readonly messages: readonly FactoryMessageDocument[];
 
   readonly custom?: boolean;
@@ -58,30 +58,32 @@ export interface FactoryAgentDefinitionDocument {
 
 export interface FactoryModelsDocument {
   readonly endpoints: readonly FactoryEndpointDocument[];
-  readonly textModels: readonly FactoryTextModelDocument[];
-  readonly imageModels: readonly FactoryImageModelDocument[];
+  readonly text_models: readonly FactoryTextModelDocument[];
+  readonly image_models: readonly FactoryImageModelDocument[];
 }
 
 export interface FactorySettingsDocument {
-  readonly defaultImageModel: string;
-  readonly defaultAgent: string;
-  readonly defaultMigrationModel: string;
+  readonly default_image_model: string;
+  readonly default_agent: string;
+  readonly default_migration_model: string;
 
-  readonly autoTitle: boolean;
+  readonly auto_title: boolean;
 
-  readonly maxToolOutput: number;
+  readonly max_tool_output: number;
 
-  readonly abortedStrategy: string;
+  readonly aborted_strategy: string;
 
   readonly language: string;
 
-  readonly viewMode: string;
+  readonly view_mode: string;
 
-  readonly bellOnIdle: boolean;
+  readonly bell_on_idle: boolean;
+
+  readonly child_reclaim_minutes: number;
 }
 
 export interface FactoryMcpConfigDocument {
-  readonly mcpServers: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly mcp_servers: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
 export interface FactoryDocuments {

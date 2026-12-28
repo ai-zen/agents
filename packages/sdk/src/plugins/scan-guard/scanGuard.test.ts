@@ -83,9 +83,9 @@ MODEL_FAMILIES[CALL_FAMILY] = CallModel;
 
 const CALL_CONFIG = {
   version: 2,
-  endpoints: [{ id: "scan-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "scan-test" }],
-  textModels: [
-    { id: "scan-model", endpointId: "scan-endpoint", modelName: "scan-model", family: CALL_FAMILY },
+  endpoints: [{ id: "scan-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "scan-test" }],
+  text_models: [
+    { id: "scan-model", endpoint_id: "scan-endpoint", model_name: "scan-model", family: CALL_FAMILY },
   ],
 };
 
@@ -127,7 +127,7 @@ async function testbed(): Promise<{
   readonly app: App;
   readonly cwd: string;
   readonly recorder: Recorder;
-  readonly sessionId: string;
+  readonly session_id: string;
 }> {
   const root = await tempDir("agents-scan-guard-");
   const cwd = join(root, "project");
@@ -147,7 +147,7 @@ async function testbed(): Promise<{
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "scan-model" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "scan-model" }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -173,20 +173,20 @@ async function testbed(): Promise<{
   opened.push({ root, app });
 
   const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
-  app.sessions.patch(row.id, { name: `会话 ${row.id}`, nameSource: "user" });
-  return { app, cwd, recorder, sessionId: row.id };
+  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+  return { app, cwd, recorder, session_id: row.id };
 }
 
-function toolTextsOf(app: App, sessionId: string): string[] {
+function toolTextsOf(app: App, session_id: string): string[] {
   return app.store.sessionMessages
-    .listBySession(sessionId)
+    .listBySession(session_id)
     .filter((row: MessageRow) => row.role === "tool")
     .map((row) => plain(row.content));
 }
 
-async function runExec(app: App, sessionId: string, command: string): Promise<void> {
-  const live = await app.sessions.wake(sessionId);
+async function runExec(app: App, session_id: string, command: string): Promise<void> {
+  const live = await app.sessions.wake(session_id);
   fixture.call = { name: "exec", args: { command, timeout: 1000 } };
   const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
   live.push({ content: "跑一句" });
@@ -195,29 +195,29 @@ async function runExec(app: App, sessionId: string, command: string): Promise<vo
 
 describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () => {
   it("扫全盘 → 拒，工具一次都没被调到，模型读到的是那句 `whole-disk scan`", async () => {
-    const { app, sessionId, recorder } = await testbed();
-    await runExec(app, sessionId, "find / -name foo");
+    const { app, session_id, recorder } = await testbed();
+    await runExec(app, session_id, "find / -name foo");
 
     expect(recorder.calls).toEqual([]);
 
-    const texts = toolTextsOf(app, sessionId);
+    const texts = toolTextsOf(app, session_id);
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("whole-disk scan is not allowed");
     expect(texts[0]).toContain('"find / -name foo"');
 
     const assistantTexts = app.store.sessionMessages
-      .listBySession(sessionId)
+      .listBySession(session_id)
       .filter((row: MessageRow) => row.role === "assistant")
       .map((row) => plain(row.content));
     expect(assistantTexts).toContain(REPLY);
   }, 30_000);
 
   it("递归扫描没排除 node_modules → 拒，句子告诉模型怎么改", async () => {
-    const { app, sessionId, recorder } = await testbed();
-    await runExec(app, sessionId, "grep -r x .");
+    const { app, session_id, recorder } = await testbed();
+    await runExec(app, session_id, "grep -r x .");
 
     expect(recorder.calls).toEqual([]);
-    const texts = toolTextsOf(app, sessionId);
+    const texts = toolTextsOf(app, session_id);
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("does not exclude node_modules");
     expect(texts[0]).toContain("--exclude-dir=node_modules");
@@ -225,22 +225,22 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
   }, 30_000);
 
   it("排除写法给了 → 放行：工具真的被调到，那条 tool 消息里是工具自己回的那一句", async () => {
-    const { app, sessionId, recorder } = await testbed();
-    await runExec(app, sessionId, "grep -r --exclude-dir=node_modules x .");
+    const { app, session_id, recorder } = await testbed();
+    await runExec(app, session_id, "grep -r --exclude-dir=node_modules x .");
 
     expect(recorder.calls).toEqual([
       { command: "grep -r --exclude-dir=node_modules x .", timeout: 1000 },
     ]);
-    const texts = toolTextsOf(app, sessionId);
+    const texts = toolTextsOf(app, session_id);
     expect(texts).toEqual(["ran"]);
   }, 30_000);
 
   it("带着 ALLOW_NODE_MODULES 的递归扫描放行", async () => {
-    const { app, sessionId, recorder } = await testbed();
-    await runExec(app, sessionId, "ALLOW_NODE_MODULES=1 grep -r x .");
+    const { app, session_id, recorder } = await testbed();
+    await runExec(app, session_id, "ALLOW_NODE_MODULES=1 grep -r x .");
 
     expect(recorder.calls).toHaveLength(1);
-    expect(toolTextsOf(app, sessionId)).toEqual(["ran"]);
+    expect(toolTextsOf(app, session_id)).toEqual(["ran"]);
   }, 30_000);
 });
 

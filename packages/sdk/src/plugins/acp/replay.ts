@@ -41,30 +41,30 @@ export async function replayUpdatesOf(
   return updates;
 }
 
-export function replayCompleteFrame(sessionId: string): {
+export function replayCompleteFrame(session_id: string): {
   sessionId: string;
   update: { sessionUpdate: "replay_complete" };
 } {
-  return { sessionId, update: { sessionUpdate: "replay_complete" } };
+  return { sessionId: session_id, update: { sessionUpdate: "replay_complete" } };
 }
 
 export class HeldFrames {
   private readonly held = new Map<string, unknown[]>();
 
-  hold(sessionId: string): void {
-    if (!this.held.has(sessionId)) this.held.set(sessionId, []);
+  hold(session_id: string): void {
+    if (!this.held.has(session_id)) this.held.set(session_id, []);
   }
 
-  take(sessionId: string, frame: unknown): boolean {
-    const held = this.held.get(sessionId);
+  take(session_id: string, frame: unknown): boolean {
+    const held = this.held.get(session_id);
     if (held === undefined) return false;
     held.push(frame);
     return true;
   }
 
-  release(sessionId: string): unknown[] {
-    const held = this.held.get(sessionId) ?? [];
-    this.held.delete(sessionId);
+  release(session_id: string): unknown[] {
+    const held = this.held.get(session_id) ?? [];
+    this.held.delete(session_id);
     return held;
   }
 

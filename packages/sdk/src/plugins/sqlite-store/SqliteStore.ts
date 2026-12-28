@@ -1,14 +1,23 @@
-import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { writeModelsDocumentSync } from "../models/file.js";
+import { migrateSchema, MIGRATABLE_SCHEMA_VERSIONS } from "./migrate.js";
 
 import { stderrLog, type Log } from "../../app/ports.js";
 import { DATA_GENERATION } from "../../app/generation.js";
+import { migratingMarkerFile } from "../../app/paths.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credentials/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
@@ -34,9 +43,7 @@ import type {
 
 const IN_MEMORY = ":memory:";
 
-const SCHEMA_VERSION = 7;
-
-const PREVIOUS_SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 9;
 
 const SCHEMA_VERSION_KEY = "schema_version";
 
@@ -47,32 +54,32 @@ const SCHEMA = `
     id        TEXT PRIMARY KEY,
     payload   TEXT    NOT NULL,
     cwd       TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.cwd')) STORED,
-    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+    created_at INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
   );
   CREATE UNIQUE INDEX IF NOT EXISTS workspaces_cwd ON workspaces (cwd);
 
   CREATE TABLE IF NOT EXISTS sessions (
     id          TEXT    PRIMARY KEY,
     payload     TEXT    NOT NULL,
-    workspaceId TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.workspaceId')) STORED REFERENCES workspaces (id) ON DELETE CASCADE,
+    workspace_id TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.workspace_id')) STORED REFERENCES workspaces (id) ON DELETE CASCADE,
     pinned      INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.pinned')) STORED,
-    updatedAt   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.updatedAt')) STORED,
-    createdAt   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+    updated_at   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.updated_at')) STORED,
+    created_at   INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
   );
 
   CREATE TABLE IF NOT EXISTS session_tools (
-    sessionId TEXT PRIMARY KEY,
+    session_id TEXT PRIMARY KEY,
     payload   TEXT NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS session_messages (
     id         TEXT    PRIMARY KEY,
-    sessionId  TEXT    NOT NULL,
+    session_id  TEXT    NOT NULL,
     seq        INTEGER NOT NULL,
     payload    TEXT    NOT NULL,
     searchText TEXT    NOT NULL DEFAULT '',
     hidden     INTEGER GENERATED ALWAYS AS (COALESCE(json_extract(payload, '$.hidden'), 0)) STORED,
-    createdAt  INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+    created_at  INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
   );
 
   CREATE VIRTUAL TABLE IF NOT EXISTS session_messages_fts USING fts5 (
@@ -96,7 +103,7 @@ const SCHEMA = `
 
   CREATE TABLE IF NOT EXISTS session_inbox (
     id        TEXT    PRIMARY KEY,
-    sessionId TEXT    NOT NULL,
+    session_id TEXT    NOT NULL,
     seq       INTEGER NOT NULL,
     payload   TEXT    NOT NULL,
     priority  TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.priority')) STORED
@@ -106,31 +113,31 @@ const SCHEMA = `
     id        TEXT PRIMARY KEY,
     payload   TEXT    NOT NULL,
     sha256    TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.sha256')) STORED,
-    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+    created_at INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
   );
   CREATE UNIQUE INDEX IF NOT EXISTS assets_sha256 ON assets (sha256);
 
   CREATE TABLE IF NOT EXISTS asset_files (
-    assetId    TEXT NOT NULL,
-    endpointId TEXT NOT NULL,
+    asset_id    TEXT NOT NULL,
+    endpoint_id TEXT NOT NULL,
     fileId     TEXT NOT NULL,
-    PRIMARY KEY (assetId, endpointId)
+    PRIMARY KEY (asset_id, endpoint_id)
   );
 
   CREATE TABLE IF NOT EXISTS notices (
     id        TEXT PRIMARY KEY,
     payload   TEXT    NOT NULL,
-    sessionId TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.sessionId')) STORED,
-    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+    session_id TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.session_id')) STORED,
+    created_at INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
   );
-  CREATE INDEX IF NOT EXISTS notices_order ON notices (createdAt DESC, id);
-  CREATE INDEX IF NOT EXISTS notices_session ON notices (sessionId, createdAt DESC, id);
+  CREATE INDEX IF NOT EXISTS notices_order ON notices (created_at DESC, id);
+  CREATE INDEX IF NOT EXISTS notices_session ON notices (session_id, created_at DESC, id);
 
   CREATE TABLE IF NOT EXISTS credentials (
     id        TEXT PRIMARY KEY,
     payload   TEXT    NOT NULL,
     digest    TEXT    GENERATED ALWAYS AS (json_extract(payload, '$.digest')) STORED,
-    createdAt INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.createdAt')) STORED
+    created_at INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
   );
   CREATE INDEX IF NOT EXISTS credentials_digest ON credentials (digest);
 
@@ -162,10 +169,10 @@ function jsonOfRow(row: Record<string, SQLOutputValue> | undefined): unknown {
   return row === undefined ? undefined : jsonOf(row);
 }
 
-function idOfPayload(payload: unknown, what: string, sessionId: string): string {
+function idOfPayload(payload: unknown, what: string, session_id: string): string {
   const id = (payload as { id?: unknown } | null | undefined)?.id;
   if (typeof id !== "string") {
-    throw new Error(`${what} has no string id, and the SQLite store indexes by id: ${sessionId}`);
+    throw new Error(`${what} has no string id, and the SQLite store indexes by id: ${session_id}`);
   }
   return id;
 }
@@ -264,69 +271,18 @@ function tableExists(db: DatabaseSync, name: string): boolean {
   );
 }
 
-function payloadRowsOf(db: DatabaseSync, table: string): Record<string, unknown>[] {
-  if (!tableExists(db, table)) return [];
-  const rows = db.prepare(`SELECT payload FROM ${table} ORDER BY rowid`).all();
-  return rows.map((row) => {
-    const payload = row.payload;
-    if (typeof payload !== "string") {
-      throw new Error(`${table} 的行没有字符串 payload`);
-    }
-    const parsed = JSON.parse(payload) as unknown;
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new Error(`${table} 的行 payload 不是 JSON 对象`);
-    }
-    return parsed as Record<string, unknown>;
-  });
+function noteMigrating(file: string, from: number, to: number): string {
+  const marker = migratingMarkerFile(file);
+  try {
+    writeFileSync(marker, JSON.stringify({ pid: process.pid, from, to }), "utf8");
+  } catch {}
+  return marker;
 }
 
-function migrateCatalogTables(
-  db: DatabaseSync,
-  file: string,
-  t: Translator,
-  ledger: string[],
-): void {
-  const modelsPath = join(dirname(resolve(file)), "models.json");
-  const endpoints = payloadRowsOf(db, "endpoints");
-  const textModels = payloadRowsOf(db, "models");
-  const imageModels = payloadRowsOf(db, "image_models");
-  const anyRows = endpoints.length + textModels.length + imageModels.length > 0;
-  const hasFile = existsSync(modelsPath);
-
-  if (!hasFile && anyRows) {
-    try {
-      writeModelsDocumentSync(modelsPath, { endpoints, textModels, imageModels });
-    } catch (cause) {
-      throw new Error(
-        t("无法把旧模型目录导出到「{path}」：{why}；数据库未改动", {
-          path: modelsPath,
-          why: describeCause(cause),
-        }),
-      );
-    }
-    ledger.push(`旧模型目录表导出到 ${modelsPath}（endpoints=${endpoints.length} / textModels=${textModels.length} / imageModels=${imageModels.length}）`);
-  } else if (hasFile) {
-    ledger.push(`「${modelsPath}」已存在：直接删除旧模型目录表（不覆盖该文件）`);
-  } else {
-    ledger.push("旧模型目录表没有记录：直接删除");
-  }
-
-  db.exec("BEGIN");
+function clearMigrating(marker: string): void {
   try {
-    db.exec(
-      "DROP TABLE IF EXISTS endpoints; DROP TABLE IF EXISTS models; DROP TABLE IF EXISTS image_models;",
-    );
-    db.prepare(
-      `INSERT INTO meta (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    ).run(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
-    db.exec("COMMIT");
-  } catch (cause) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {}
-    throw cause;
-  }
+    rmSync(marker, { force: true });
+  } catch {}
 }
 
 function openSchema(
@@ -385,15 +341,45 @@ function openSchema(
       );
     }
     ledger.push(`schema_version=${reading.version}（当前要求的版本为 ${SCHEMA_VERSION}）`);
-    if (reading.version === PREVIOUS_SCHEMA_VERSION) {
+    if (MIGRATABLE_SCHEMA_VERSIONS.includes(reading.version)) {
+      const marker = noteMigrating(file, reading.version, SCHEMA_VERSION);
       try {
-        migrateCatalogTables(db, file, t, ledger);
+        const report = migrateSchema(db, SCHEMA, reading.version, SCHEMA_VERSION);
+        const counts = Object.entries(report.tables)
+          .map(([table, count]) => `${table}=${count}`)
+          .join(" / ");
+        ledger.push(
+          `从 schema_version=${reading.version} 迁移到 ${SCHEMA_VERSION} 完成：${counts}`,
+        );
       } catch (cause) {
-        db.close();
-        appendStoreLog(file, ledger);
-        throw cause;
+        const why = describeCause(cause);
+        ledger.push(
+          `从 schema_version=${reading.version} 迁移到 ${SCHEMA_VERSION} 失败：${why}——归档旧库并创建空库`,
+        );
+        try {
+          db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+        } catch {}
+        try {
+          db.close();
+        } catch {}
+        const kept = archiveDatabase(file);
+        archived = { file, archived: kept };
+        log.warn(
+          t(
+            "无法迁移「{file}」中的旧数据库（schema_version {version} → {wanted}）：{why}；已将其归档为「{archived}」，并新建了一个空库",
+            {
+              file,
+              version: reading.version,
+              wanted: SCHEMA_VERSION,
+              why,
+              archived: kept,
+            },
+          ),
+        );
+        db = new DatabaseSync(file);
+      } finally {
+        clearMigrating(marker);
       }
-      ledger.push(`旧版本迁移完成：schema_version=${SCHEMA_VERSION}`);
     } else if (reading.version !== SCHEMA_VERSION) {
       try {
         db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
@@ -482,7 +468,7 @@ export class SqliteStore implements Store {
         .run(row.id, JSON.stringify(row));
     },
 
-    list: () => this.workspaceRows("SELECT payload FROM workspaces ORDER BY createdAt DESC, id"),
+    list: () => this.workspaceRows("SELECT payload FROM workspaces ORDER BY created_at DESC, id"),
     delete: (id) => {
       this.db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
     },
@@ -505,13 +491,13 @@ export class SqliteStore implements Store {
 
     list: () =>
       this.sessionRows(
-        `SELECT payload FROM sessions ORDER BY pinned DESC, updatedAt DESC, createdAt DESC`,
+        `SELECT payload FROM sessions ORDER BY pinned DESC, updated_at DESC, created_at DESC`,
       ),
-    listByWorkspace: (workspaceId) =>
+    listByWorkspace: (workspace_id) =>
       this.sessionRows(
-        `SELECT payload FROM sessions WHERE workspaceId = ?
-         ORDER BY pinned DESC, updatedAt DESC, createdAt DESC`,
-        workspaceId,
+        `SELECT payload FROM sessions WHERE workspace_id = ?
+         ORDER BY pinned DESC, updated_at DESC, created_at DESC`,
+        workspace_id,
       ),
     delete: (id) => {
       this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
@@ -519,147 +505,147 @@ export class SqliteStore implements Store {
   };
 
   readonly sessionTools: SessionToolsStore = {
-    get: (sessionId) => {
+    get: (session_id) => {
       const value = jsonOfRow(
-        this.db.prepare("SELECT payload FROM session_tools WHERE sessionId = ?").get(sessionId),
+        this.db.prepare("SELECT payload FROM session_tools WHERE session_id = ?").get(session_id),
       );
       return value === undefined ? undefined : sessionToolsSchema.parse(value);
     },
 
-    put: (sessionId, tools) => {
+    put: (session_id, tools) => {
       this.db
         .prepare(
-          `INSERT INTO session_tools (sessionId, payload) VALUES (?, ?)
-           ON CONFLICT (sessionId) DO UPDATE SET payload = excluded.payload`,
+          `INSERT INTO session_tools (session_id, payload) VALUES (?, ?)
+           ON CONFLICT (session_id) DO UPDATE SET payload = excluded.payload`,
         )
-        .run(sessionId, JSON.stringify(tools));
+        .run(session_id, JSON.stringify(tools));
     },
-    delete: (sessionId) => {
-      this.db.prepare("DELETE FROM session_tools WHERE sessionId = ?").run(sessionId);
+    delete: (session_id) => {
+      this.db.prepare("DELETE FROM session_tools WHERE session_id = ?").run(session_id);
     },
   };
 
   readonly sessionMessages: SessionMessagesStore = {
-    upsert: (sessionId, message) => {
-      const id = idOfPayload(message, "消息载荷", sessionId);
+    upsert: (session_id, message) => {
+      const id = idOfPayload(message, "消息载荷", session_id);
       this.db
         .prepare(
-          `INSERT INTO session_messages (id, sessionId, seq, payload, searchText)
-           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM session_messages WHERE sessionId = ?), ?, ?)
+          `INSERT INTO session_messages (id, session_id, seq, payload, searchText)
+           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM session_messages WHERE session_id = ?), ?, ?)
            ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, searchText = excluded.searchText`,
         )
-        .run(id, sessionId, sessionId, JSON.stringify(message), searchTextOf(message));
+        .run(id, session_id, session_id, JSON.stringify(message), searchTextOf(message));
     },
-    insertAfter: (sessionId, afterId, messages) => {
+    insertAfter: (session_id, afterId, messages) => {
       if (messages.length === 0) return;
 
       const found = this.db
-        .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
-        .get(afterId, sessionId)?.seq;
+        .prepare("SELECT seq FROM session_messages WHERE id = ? AND session_id = ?")
+        .get(afterId, session_id)?.seq;
       const last = this.db
-        .prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM session_messages WHERE sessionId = ?")
-        .get(sessionId);
+        .prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM session_messages WHERE session_id = ?")
+        .get(session_id);
       const at = typeof found === "number" ? found : Number(last?.seq ?? 0);
 
       this.db
-        .prepare("UPDATE session_messages SET seq = seq + ? WHERE sessionId = ? AND seq > ?")
-        .run(messages.length, sessionId, at);
+        .prepare("UPDATE session_messages SET seq = seq + ? WHERE session_id = ? AND seq > ?")
+        .run(messages.length, session_id, at);
 
       const insert = this.db.prepare(
-        `INSERT INTO session_messages (id, sessionId, seq, payload, searchText) VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO session_messages (id, session_id, seq, payload, searchText) VALUES (?, ?, ?, ?, ?)`,
       );
       for (const [index, message] of messages.entries()) {
-        const id = idOfPayload(message, "消息载荷", sessionId);
-        insert.run(id, sessionId, at + 1 + index, JSON.stringify(message), searchTextOf(message));
+        const id = idOfPayload(message, "消息载荷", session_id);
+        insert.run(id, session_id, at + 1 + index, JSON.stringify(message), searchTextOf(message));
       }
     },
     get: (id) =>
       jsonOfRow(this.db.prepare("SELECT payload FROM session_messages WHERE id = ?").get(id)) as
         MessageRow | undefined,
-    listBySession: (sessionId, options) => {
+    listBySession: (session_id, options) => {
       const after = options?.after;
       if (after === undefined) {
-        return this.payloadsBySession<MessageRow>("session_messages", sessionId, -1);
+        return this.payloadsBySession<MessageRow>("session_messages", session_id, -1);
       }
       const found = this.db
-        .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
-        .get(after, sessionId)?.seq;
+        .prepare("SELECT seq FROM session_messages WHERE id = ? AND session_id = ?")
+        .get(after, session_id)?.seq;
 
       const from = typeof found === "number" ? found : -1;
-      return this.payloadsBySession<MessageRow>("session_messages", sessionId, from);
+      return this.payloadsBySession<MessageRow>("session_messages", session_id, from);
     },
 
-    window: (sessionId, messageId, options) => {
+    window: (session_id, message_id, options) => {
       const at = this.db
-        .prepare("SELECT seq FROM session_messages WHERE id = ? AND sessionId = ?")
-        .get(messageId, sessionId)?.seq;
+        .prepare("SELECT seq FROM session_messages WHERE id = ? AND session_id = ?")
+        .get(message_id, session_id)?.seq;
       if (typeof at !== "number") return undefined;
       const before = Math.max(0, options?.before ?? 0);
       const after = Math.max(0, options?.after ?? 0);
       return this.db
         .prepare(
-          "SELECT payload FROM session_messages WHERE sessionId = ? AND seq BETWEEN ? AND ? ORDER BY seq",
+          "SELECT payload FROM session_messages WHERE session_id = ? AND seq BETWEEN ? AND ? ORDER BY seq",
         )
-        .all(sessionId, at - before, at + after)
+        .all(session_id, at - before, at + after)
         .map((row) => jsonOf(row) as MessageRow);
     },
 
-    byKey: (sessionId, key) =>
+    byKey: (session_id, key) =>
       jsonOfRow(
         this.db
           .prepare(
             `SELECT payload FROM session_messages
-             WHERE sessionId = ? AND json_extract(payload, '$.key') = ?
+             WHERE session_id = ? AND json_extract(payload, '$.key') = ?
              ORDER BY seq LIMIT 1`,
           )
-          .get(sessionId, key),
+          .get(session_id, key),
       ) as MessageRow | undefined,
 
-    reassign: (fromSessionId, toSessionId, options) => {
+    reassign: (from_session_id, to_session_id, options) => {
       const kept = options?.keep ?? [];
 
       if (kept.length === 0) {
         const result = this.db
-          .prepare("UPDATE session_messages SET sessionId = ? WHERE sessionId = ?")
-          .run(toSessionId, fromSessionId);
+          .prepare("UPDATE session_messages SET session_id = ? WHERE session_id = ?")
+          .run(to_session_id, from_session_id);
         return Number(result.changes);
       }
       const placeholders = kept.map(() => "?").join(", ");
       const result = this.db
         .prepare(
-          `UPDATE session_messages SET sessionId = ? WHERE sessionId = ? AND id NOT IN (${placeholders})`,
+          `UPDATE session_messages SET session_id = ? WHERE session_id = ? AND id NOT IN (${placeholders})`,
         )
-        .run(toSessionId, fromSessionId, ...kept);
+        .run(to_session_id, from_session_id, ...kept);
       return Number(result.changes);
     },
 
     delete: (id) =>
       Number(this.db.prepare("DELETE FROM session_messages WHERE id = ?").run(id).changes) > 0,
-    deleteBySession: (sessionId) => {
-      this.db.prepare("DELETE FROM session_messages WHERE sessionId = ?").run(sessionId);
+    deleteBySession: (session_id) => {
+      this.db.prepare("DELETE FROM session_messages WHERE session_id = ?").run(session_id);
     },
   };
 
   readonly sessionInbox: SessionInboxStore = {
-    insert: (sessionId, entry) => {
-      const id = idOfPayload(entry, "收件箱条目", sessionId);
+    insert: (session_id, entry) => {
+      const id = idOfPayload(entry, "收件箱条目", session_id);
       this.db
         .prepare(
-          `INSERT INTO session_inbox (id, sessionId, seq, payload)
-           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM session_inbox WHERE sessionId = ?), ?)
+          `INSERT INTO session_inbox (id, session_id, seq, payload)
+           VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM session_inbox WHERE session_id = ?), ?)
            ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
         )
-        .run(id, sessionId, sessionId, JSON.stringify(entry));
+        .run(id, session_id, session_id, JSON.stringify(entry));
     },
-    listBySession: (sessionId) =>
-      this.payloadsBySession<InboxEntry>("session_inbox", sessionId, -1),
+    listBySession: (session_id) =>
+      this.payloadsBySession<InboxEntry>("session_inbox", session_id, -1),
     delete: (id) => {
       this.db.prepare("DELETE FROM session_inbox WHERE id = ?").run(id);
     },
-    clear: (sessionId) => {
+    clear: (session_id) => {
       const result = this.db
-        .prepare("DELETE FROM session_inbox WHERE sessionId = ?")
-        .run(sessionId);
+        .prepare("DELETE FROM session_inbox WHERE session_id = ?")
+        .run(session_id);
       return Number(result.changes);
     },
   };
@@ -677,11 +663,11 @@ export class SqliteStore implements Store {
       const value = jsonOfRow(this.db.prepare("SELECT payload FROM notices WHERE id = ?").get(id));
       return value === undefined ? undefined : noticeRowSchema.parse(value);
     },
-    list: () => this.noticeRows("SELECT payload FROM notices ORDER BY createdAt DESC, id"),
-    listBySession: (sessionId) =>
+    list: () => this.noticeRows("SELECT payload FROM notices ORDER BY created_at DESC, id"),
+    listBySession: (session_id) =>
       this.noticeRows(
-        "SELECT payload FROM notices WHERE sessionId = ? ORDER BY createdAt DESC, id",
-        sessionId,
+        "SELECT payload FROM notices WHERE session_id = ? ORDER BY created_at DESC, id",
+        session_id,
       ),
     clear: () => {
       return Number(this.db.prepare("DELETE FROM notices").run().changes);
@@ -689,9 +675,9 @@ export class SqliteStore implements Store {
     delete: (id) => {
       this.db.prepare("DELETE FROM notices WHERE id = ?").run(id);
     },
-    clearBySession: (sessionId) => {
+    clearBySession: (session_id) => {
       return Number(
-        this.db.prepare("DELETE FROM notices WHERE sessionId = ?").run(sessionId).changes,
+        this.db.prepare("DELETE FROM notices WHERE session_id = ?").run(session_id).changes,
       );
     },
   };
@@ -716,7 +702,7 @@ export class SqliteStore implements Store {
       );
       return value === undefined ? undefined : credentialRowSchema.parse(value);
     },
-    list: () => this.credentialRows("SELECT payload FROM credentials ORDER BY createdAt DESC, id"),
+    list: () => this.credentialRows("SELECT payload FROM credentials ORDER BY created_at DESC, id"),
   };
 
   readonly search: SearchStore = {
@@ -737,16 +723,16 @@ export class SqliteStore implements Store {
         params.push(`%${escapeLike(keyword)}%`);
       }
 
-      if (scope !== undefined && "sessionIds" in scope) {
-        if (scope.sessionIds.length === 0) return [];
-        conditions.push(`m.sessionId IN (${scope.sessionIds.map(() => "?").join(", ")})`);
-        params.push(...scope.sessionIds);
-      } else if (scope !== undefined && "sessionId" in scope) {
-        conditions.push("m.sessionId = ?");
-        params.push(scope.sessionId);
+      if (scope !== undefined && "session_ids" in scope) {
+        if (scope.session_ids.length === 0) return [];
+        conditions.push(`m.session_id IN (${scope.session_ids.map(() => "?").join(", ")})`);
+        params.push(...scope.session_ids);
+      } else if (scope !== undefined && "session_id" in scope) {
+        conditions.push("m.session_id = ?");
+        params.push(scope.session_id);
       } else if (scope !== undefined) {
-        conditions.push("s.workspaceId = ?");
-        params.push(scope.workspaceId);
+        conditions.push("s.workspace_id = ?");
+        params.push(scope.workspace_id);
       }
 
       const from = useFts
@@ -755,39 +741,39 @@ export class SqliteStore implements Store {
 
       return this.db
         .prepare(
-          `SELECT m.id AS messageId, m.sessionId AS sessionId,
-                  json_extract(s.payload, '$.name') AS sessionName,
+          `SELECT m.id AS message_id, m.session_id AS session_id,
+                  json_extract(s.payload, '$.name') AS session_name,
                   m.payload AS payload, ${SNIPPET}
              FROM ${from}
-             JOIN sessions s ON s.id = m.sessionId
+             JOIN sessions s ON s.id = m.session_id
             WHERE ${conditions.join(" AND ")}
-            ORDER BY m.createdAt DESC, m.seq DESC
+            ORDER BY m.created_at DESC, m.seq DESC
             LIMIT ?`,
         )
         .all(...params, limit)
         .map((row) => ({
-          messageId: String(row.messageId),
-          sessionId: String(row.sessionId),
-          sessionName: String(row.sessionName),
+          message_id: String(row.message_id),
+          session_id: String(row.session_id),
+          session_name: String(row.session_name),
           snippet: String(row.snippet),
           message: jsonOf(row) as AgentNS.Message,
         }));
     },
 
-    sessions: (keyword, workspaceId, limit) => {
+    sessions: (keyword, workspace_id, limit) => {
       const conditions = ["json_extract(payload, '$.name') LIKE ? ESCAPE '\\'"];
       const params: string[] = [`%${escapeLike(keyword)}%`];
 
-      if (workspaceId !== undefined) {
-        conditions.push("workspaceId = ?");
-        params.push(workspaceId);
+      if (workspace_id !== undefined) {
+        conditions.push("workspace_id = ?");
+        params.push(workspace_id);
       }
 
       return this.db
         .prepare(
           `SELECT payload FROM sessions
             WHERE ${conditions.join(" AND ")}
-            ORDER BY pinned DESC, createdAt DESC
+            ORDER BY pinned DESC, created_at DESC
             LIMIT ?`,
         )
         .all(...params, limit)
@@ -810,26 +796,26 @@ export class SqliteStore implements Store {
         .run(row.id, JSON.stringify(row));
     },
     delete: (id) => {
-      this.db.prepare("DELETE FROM asset_files WHERE assetId = ?").run(id);
+      this.db.prepare("DELETE FROM asset_files WHERE asset_id = ?").run(id);
       this.db.prepare("DELETE FROM assets WHERE id = ?").run(id);
     },
     list: () =>
       this.db
-        .prepare("SELECT payload FROM assets ORDER BY createdAt DESC, id")
+        .prepare("SELECT payload FROM assets ORDER BY created_at DESC, id")
         .all()
         .map((row) => assetRowSchema.parse(jsonOf(row))),
-    putFile: (assetId, endpointId, fileId) => {
+    putFile: (asset_id, endpoint_id, fileId) => {
       this.db
         .prepare(
-          `INSERT INTO asset_files (assetId, endpointId, fileId) VALUES (?, ?, ?)
-           ON CONFLICT (assetId, endpointId) DO UPDATE SET fileId = excluded.fileId`,
+          `INSERT INTO asset_files (asset_id, endpoint_id, fileId) VALUES (?, ?, ?)
+           ON CONFLICT (asset_id, endpoint_id) DO UPDATE SET fileId = excluded.fileId`,
         )
-        .run(assetId, endpointId, fileId);
+        .run(asset_id, endpoint_id, fileId);
     },
-    fileIdOf: (assetId, endpointId) => {
+    fileIdOf: (asset_id, endpoint_id) => {
       const found = this.db
-        .prepare("SELECT fileId FROM asset_files WHERE assetId = ? AND endpointId = ?")
-        .get(assetId, endpointId)?.fileId;
+        .prepare("SELECT fileId FROM asset_files WHERE asset_id = ? AND endpoint_id = ?")
+        .get(asset_id, endpoint_id)?.fileId;
       return typeof found === "string" ? found : undefined;
     },
   };
@@ -901,12 +887,12 @@ export class SqliteStore implements Store {
 
   private payloadsBySession<T>(
     table: "session_messages" | "session_inbox",
-    sessionId: string,
+    session_id: string,
     afterSeq: number,
   ): T[] {
     return this.db
-      .prepare(`SELECT payload FROM ${table} WHERE sessionId = ? AND seq > ? ORDER BY seq`)
-      .all(sessionId, afterSeq)
+      .prepare(`SELECT payload FROM ${table} WHERE session_id = ? AND seq > ? ORDER BY seq`)
+      .all(session_id, afterSeq)
       .map((row) => jsonOf(row) as T);
   }
 }

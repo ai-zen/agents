@@ -78,9 +78,9 @@ export const FALLBACK_HANDOFF_TEMPLATE = [
   'For anything you cannot verify, write "⚠️ Unverified"; speculation is forbidden.',
 ].join("\n");
 
-async function handoffTemplateOf(app: DocumentDeps, sessionId: string): Promise<string> {
-  const row: SessionRow | undefined = app.sessions.row(sessionId);
-  const cwd = row === undefined ? undefined : app.store.workspaces.get(row.workspaceId)?.cwd;
+async function handoffTemplateOf(app: DocumentDeps, session_id: string): Promise<string> {
+  const row: SessionRow | undefined = app.sessions.row(session_id);
+  const cwd = row === undefined ? undefined : app.store.workspaces.get(row.workspace_id)?.cwd;
   if (cwd === undefined) return FALLBACK_HANDOFF_TEMPLATE;
   const skills = await discoverSkills(skillDirs(cwd, app.paths), app.log, app.translator.t);
   return skills.find((one) => one.id === HANDOFF_SKILL_ID)?.content ?? FALLBACK_HANDOFF_TEMPLATE;
@@ -143,15 +143,15 @@ export function serializeMessages(messages: readonly AgentNS.Message[]): string 
 }
 
 export function handoffDir(store: Store, row: SessionRow, t: Translator): string {
-  const workspace = store.workspaces.get(row.workspaceId);
+  const workspace = store.workspaces.get(row.workspace_id);
   if (workspace === undefined) {
     throw new HostError(
       "workspace-missing",
       t(
-        "无法为会话「{sessionId}」生成交接文档：该会话指向项目「{workspaceId}」，而该项目已不存在",
-        { sessionId: row.id, workspaceId: row.workspaceId },
+        "无法为会话「{session_id}」生成交接文档：该会话指向项目「{workspace_id}」，而该项目已不存在",
+        { session_id: row.id, workspace_id: row.workspace_id },
       ),
-      { entity: "workspace", workspaceId: row.workspaceId, sessionId: row.id },
+      { entity: "workspace", workspace_id: row.workspace_id, session_id: row.id },
     );
   }
   return join(workspace.cwd, ".ai-zen", "handoffs");
@@ -191,7 +191,7 @@ export type DocumentDeps = Pick<
 >;
 
 export interface DocumentRequest {
-  readonly sessionId: string;
+  readonly session_id: string;
 
   readonly mode: HandoffMode;
 
@@ -219,14 +219,14 @@ export function handoffPlan(
   app: DocumentDeps,
   request: DocumentRequest,
 ): { handoffPath: string; minBytes: number } {
-  const row = app.sessions.row(request.sessionId);
+  const row = app.sessions.row(request.session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法为会话「{sessionId}」生成交接文档：存储中没有该记录", {
-        sessionId: request.sessionId,
+      app.translator.t("无法为会话「{session_id}」生成交接文档：存储中没有该记录", {
+        session_id: request.session_id,
       }),
-      { entity: "session", sessionId: request.sessionId },
+      { entity: "session", session_id: request.session_id },
     );
   }
   const dir = handoffDir(app.store, row, app.translator.t);
@@ -263,9 +263,9 @@ async function summarize(
   request: DocumentRequest,
   handoffPath: string,
 ): Promise<string> {
-  const session = await liveSession(app, request.sessionId);
+  const session = await liveSession(app, request.session_id);
   const instruction = createHandoffInstruction({
-    skillContent: await handoffTemplateOf(app, request.sessionId),
+    skillContent: await handoffTemplateOf(app, request.session_id),
     handoffPath,
 
     toolsAvailable: false,
@@ -277,10 +277,10 @@ async function summarize(
     throw new HostError(
       "model-not-completable",
       app.translator.t(
-        "无法为会话「{sessionId}」生成交接摘要：该会话使用的模型（{modelId}）不支持非流式请求",
-        { sessionId: request.sessionId, modelId: model.id },
+        "无法为会话「{session_id}」生成交接摘要：该会话使用的模型（{model_id}）不支持非流式请求",
+        { session_id: request.session_id, model_id: model.id },
       ),
-      { entity: "session", sessionId: request.sessionId },
+      { entity: "session", session_id: request.session_id },
     );
   }
 
@@ -291,7 +291,7 @@ async function summarize(
         messages: [
           {
             id: app.ids.next(),
-            createdAt: app.clock.now(),
+            created_at: app.clock.now(),
             role: AgentNS.Role.User,
             content: `${instruction}\n\n---\n\n## Session history\n\n${history}`,
           },
@@ -322,7 +322,7 @@ async function writeBySelf(
   handoffPath: string,
   minBytes: number,
 ): Promise<void> {
-  const session = await liveSession(app, request.sessionId);
+  const session = await liveSession(app, request.session_id);
   const agent = session.agent;
 
   if (!agent.tools.some((tool) => tool.name === WRITE_TOOL.name)) {
@@ -332,7 +332,7 @@ async function writeBySelf(
         "该会话无法生成交接文档：会话中没有 {toolName} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。",
         { toolName: WRITE_TOOL.name },
       ),
-      { entity: "session", sessionId: request.sessionId, reason: "no-write-tool" },
+      { entity: "session", session_id: request.session_id, reason: "no-write-tool" },
     );
   }
 
@@ -342,20 +342,20 @@ async function writeBySelf(
       app.translator.t(
         "该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。",
       ),
-      { entity: "session", sessionId: request.sessionId, reason: "output-paused" },
+      { entity: "session", session_id: request.session_id, reason: "output-paused" },
     );
   }
   throwIfCancelled(request.ticket);
 
   const instruction = createHandoffInstruction({
-    skillContent: await handoffTemplateOf(app, request.sessionId),
+    skillContent: await handoffTemplateOf(app, request.session_id),
     handoffPath,
     toolsAvailable: true,
   });
 
   // `Document` 只应由 handoff 插件注册的调用路径使用：能走到这里就意味着 app.handoff 已经在了。
   const gates = app.handoff;
-  const watch = gates.arm(request.sessionId, handoffPath, agent.cwd);
+  const watch = gates.arm(request.session_id, handoffPath, agent.cwd);
 
   const blocked: string[] = [];
   const stopWatchingDenials = agent.on("denied", ({ hook, reason }) => {
@@ -365,7 +365,7 @@ async function writeBySelf(
 
   let kept = false;
 
-  let pushed: { messageId: string } | undefined;
+  let pushed: { message_id: string } | undefined;
 
   try {
     pushed = session.push({
@@ -399,42 +399,42 @@ async function writeBySelf(
       () => undefined,
     );
     if (outcome === "written" && bytes === undefined) {
-      noteDisagreement(app.log, request.sessionId, "written", bytes, handoffPath, app.translator.t);
+      noteDisagreement(app.log, request.session_id, "written", bytes, handoffPath, app.translator.t);
       throw notWrittenError(handoffPath, minBytes, blocked, app.translator.t);
     }
     if (outcome === "missing" && bytes === undefined) {
       throw notWrittenError(handoffPath, minBytes, blocked, app.translator.t);
     }
     if (outcome === "missing") {
-      noteDisagreement(app.log, request.sessionId, "missing", bytes, handoffPath, app.translator.t);
+      noteDisagreement(app.log, request.session_id, "missing", bytes, handoffPath, app.translator.t);
     }
 
     kept = request.keepTurn === true;
   } finally {
     stopWatchingDenials();
 
-    gates.disarm(request.sessionId);
-    if (!kept && pushed !== undefined) agent.rewind(pushed.messageId);
+    gates.disarm(request.session_id);
+    if (!kept && pushed !== undefined) agent.rewind(pushed.message_id);
   }
 }
 
-async function liveSession(app: DocumentDeps, sessionId: string): Promise<Session> {
-  const live = app.sessions.get(sessionId);
+async function liveSession(app: DocumentDeps, session_id: string): Promise<Session> {
+  const live = app.sessions.get(session_id);
   const session =
     live === undefined
       ? undefined
       : await app.sessions.liveIfAssembled(
-          sessionId,
+          session_id,
           live,
           app.translator.t("它的交接文档无法写入"),
         );
   if (session === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法为会话「{sessionId}」生成交接文档：该会话未在运行，请先唤醒该会话", {
-        sessionId,
+      app.translator.t("无法为会话「{session_id}」生成交接文档：该会话未在运行，请先唤醒该会话", {
+        session_id,
       }),
-      { entity: "session", sessionId, reason: "no-agent" },
+      { entity: "session", session_id, reason: "no-agent" },
     );
   }
   return session;
@@ -477,7 +477,7 @@ function notWrittenError(
 
 function noteDisagreement(
   log: Log,
-  sessionId: string,
+  session_id: string,
   outcome: SelfHandoffOutcome,
   bytes: number | undefined,
   handoffPath: string,
@@ -486,8 +486,8 @@ function noteDisagreement(
   const disk =
     bytes === undefined ? t("磁盘上没有可用的文档") : t("磁盘上的文档为 {bytes} 字节", { bytes });
   log.warn(
-    t("会话「{sessionId}」的交接：闸门报告的是「{outcome}」，但{disk}（{path}）；以磁盘上的为准", {
-      sessionId,
+    t("会话「{session_id}」的交接：闸门报告的是「{outcome}」，但{disk}（{path}）；以磁盘上的为准", {
+      session_id,
       outcome,
       disk,
       path: handoffPath,
@@ -535,24 +535,24 @@ function throwIfCancelled(ticket: HandoffTicket | undefined): void {
 export async function startDocument(
   app: DocumentDeps,
   input: {
-    readonly sessionId: string;
+    readonly session_id: string;
     readonly mode?: HandoffMode;
     readonly kind?: HandoffKind;
     readonly now?: () => Date;
     readonly minHandoffBytes?: number;
   },
-): Promise<{ sessionId: string; mode: HandoffMode; kind: HandoffKind }> {
+): Promise<{ session_id: string; mode: HandoffMode; kind: HandoffKind }> {
   const kind = kindOf(input);
   const mode = input.mode ?? "self";
-  await assertStartable(app, input.sessionId, mode);
+  await assertStartable(app, input.session_id, mode);
 
-  const ticket = app.sessions.beginHandoff(input.sessionId, {
+  const ticket = app.sessions.beginHandoff(input.session_id, {
     suppressPersist: kind === "swap",
   });
 
-  await emitHandoff(app, input.sessionId, true);
+  await emitHandoff(app, input.session_id, true);
   const request: DocumentRequest = {
-    sessionId: input.sessionId,
+    session_id: input.session_id,
     mode,
     kind,
     ticket,
@@ -561,59 +561,59 @@ export async function startDocument(
   };
   void runDocument(app, request).catch((cause: unknown) => {
     app.log.warn(
-      app.translator.t("无法完成会话「{sessionId}」的交接：{why}", {
-        sessionId: input.sessionId,
+      app.translator.t("无法完成会话「{session_id}」的交接：{why}", {
+        session_id: input.session_id,
         why: describe(cause),
       }),
     );
   });
-  return { sessionId: input.sessionId, mode, kind };
+  return { session_id: input.session_id, mode, kind };
 }
 
 async function assertStartable(
   app: DocumentDeps,
-  sessionId: string,
+  session_id: string,
   mode: HandoffMode,
 ): Promise<void> {
-  const row = app.sessions.row(sessionId);
+  const row = app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法为会话「{sessionId}」发起交接：存储中没有该记录", { sessionId }),
+      app.translator.t("无法为会话「{session_id}」发起交接：存储中没有该记录", { session_id }),
       {
         entity: "session",
-        sessionId,
+        session_id,
       },
     );
   }
-  const session = await liveSession(app, sessionId);
+  const session = await liveSession(app, session_id);
   if (session.agent.state === "working") {
     throw new HostError(
       "handoff-busy",
-      app.translator.t("会话「{sessionId}」当前无法交接：本轮仍在运行，请等待本轮结束", {
-        sessionId,
+      app.translator.t("会话「{session_id}」当前无法交接：本轮仍在运行，请等待本轮结束", {
+        session_id,
       }),
-      { entity: "session", sessionId, reason: "working" },
+      { entity: "session", session_id, reason: "working" },
     );
   }
   if (session.agent.inboxSize > 0) {
     throw new HostError(
       "handoff-busy",
       app.translator.t(
-        "会话「{sessionId}」当前无法交接：还有 {count} 条消息在队列中等待处理，请等待其完成",
-        { sessionId, count: session.agent.inboxSize },
+        "会话「{session_id}」当前无法交接：还有 {count} 条消息在队列中等待处理，请等待其完成",
+        { session_id, count: session.agent.inboxSize },
       ),
-      { entity: "session", sessionId, reason: "queued" },
+      { entity: "session", session_id, reason: "queued" },
     );
   }
 
   if (mode === "self" && session.agent.isInboxOutputPaused) {
     throw new HostError(
       "handoff-output-paused",
-      app.translator.t("会话「{sessionId}」当前无法交接：输出开关已关闭，请先将其重新开启", {
-        sessionId,
+      app.translator.t("会话「{session_id}」当前无法交接：输出开关已关闭，请先将其重新开启", {
+        session_id,
       }),
-      { entity: "session", sessionId, reason: "output-paused" },
+      { entity: "session", session_id, reason: "output-paused" },
     );
   }
 }
@@ -621,7 +621,7 @@ async function assertStartable(
 async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise<void> {
   const kind = kindOf(request);
 
-  const t = app.translator.at({ workspaceId: app.sessions.row(request.sessionId)?.workspaceId });
+  const t = app.translator.at({ workspace_id: app.sessions.row(request.session_id)?.workspace_id });
 
   let closedGate = false;
 
@@ -631,7 +631,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
   let trace: SwapTrace | undefined;
 
-  let swapped: { readonly archivedSessionId: string; readonly handoffPath: string } | undefined;
+  let swapped: { readonly archived_session_id: string; readonly handoffPath: string } | undefined;
   try {
     stopWatchingRound = await closeGateForTrip(app, request, kind, () => {
       closedGate = true;
@@ -640,23 +640,23 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       onTrace: (made) => {
         trace = made;
       },
-      onSwapped: (archivedSessionId, handoffPath) => {
-        swapped = { archivedSessionId, handoffPath };
+      onSwapped: (archived_session_id, handoffPath) => {
+        swapped = { archived_session_id, handoffPath };
       },
     });
     app.notices.push({
       level: "success",
       code: HANDOFF_DOCUMENT_NOTICE_CODE,
-      sessionId: request.sessionId,
+      session_id: request.session_id,
 
-      durationMs: null,
+      duration_ms: null,
 
       message:
         swapped === undefined
           ? t("交接文档已写入 {path}", { path: outcome.handoffPath })
-          : t("交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {sessionId}", {
+          : t("交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {session_id}", {
               path: outcome.handoffPath,
-              sessionId: swapped.archivedSessionId,
+              session_id: swapped.archived_session_id,
             }),
     });
   } catch (cause) {
@@ -668,8 +668,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         discardDocument: cancelled,
       }).catch((failure: unknown) => {
         app.log.warn(
-          app.translator.t("无法回退会话「{sessionId}」的交接：{why}", {
-            sessionId: request.sessionId,
+          app.translator.t("无法回退会话「{session_id}」的交接：{why}", {
+            session_id: request.session_id,
             why: describe(failure),
           }),
         );
@@ -679,8 +679,8 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       app.notices.push({
         level: "info",
         code: HANDOFF_CANCELLED_NOTICE_CODE,
-        sessionId: request.sessionId,
-        durationMs: null,
+        session_id: request.session_id,
+        duration_ms: null,
         message: t("交接已取消：本会话未产出文档"),
       });
       return;
@@ -689,56 +689,56 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
     app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
-      sessionId: request.sessionId,
+      session_id: request.session_id,
 
-      durationMs: null,
+      duration_ms: null,
       message: t("交接失败：{reason}", { reason: describe(cause) }),
     });
   } finally {
     stopWatchingRound?.();
 
-    if (closedGate && !interrupted) await openOutputGate(app, request.sessionId);
-    app.sessions.endHandoff(request.sessionId);
+    if (closedGate && !interrupted) await openOutputGate(app, request.session_id);
+    app.sessions.endHandoff(request.session_id);
 
     if (swapped !== undefined) {
       await pushResumeInstruction(
         app,
-        request.sessionId,
+        request.session_id,
         swapped.handoffPath,
-        swapped.archivedSessionId,
+        swapped.archived_session_id,
       );
     }
-    await emitHandoff(app, request.sessionId, false);
+    await emitHandoff(app, request.session_id, false);
   }
 }
 
 interface TripReport {
   readonly onTrace: (trace: SwapTrace) => void;
 
-  readonly onSwapped: (archivedSessionId: string, handoffPath: string) => void;
+  readonly onSwapped: (archived_session_id: string, handoffPath: string) => void;
 }
 
 async function pushResumeInstruction(
   app: DocumentDeps,
-  sessionId: string,
+  session_id: string,
   handoffPath: string,
-  archivedSessionId: string,
+  archived_session_id: string,
 ): Promise<void> {
-  const session = await liveSessionOf(app, sessionId);
+  const session = await liveSessionOf(app, session_id);
   if (session === undefined) return;
   try {
     session.push({
       content: createResumeInstruction(handoffPath, {
-        archivedSessionId,
-        earlier: earlierArchivesOf(app, archivedSessionId),
+        archived_session_id,
+        earlier: earlierArchivesOf(app, archived_session_id),
       }),
       priority: "high",
       source: { kind: "system", label: HANDOFF_RESUME_SOURCE_LABEL },
     });
   } catch (cause) {
     app.log.warn(
-      app.translator.t("无法推送会话「{sessionId}」的继续指令：{why}", {
-        sessionId,
+      app.translator.t("无法推送会话「{session_id}」的继续指令：{why}", {
+        session_id,
         why: describe(cause),
       }),
     );
@@ -756,7 +756,7 @@ async function runTrip(
   }
 
   const plan = handoffPlan(app, request);
-  const trace = await traceBeforeSwap(app, request.sessionId, plan.handoffPath);
+  const trace = await traceBeforeSwap(app, request.session_id, plan.handoffPath);
   report.onTrace(trace);
 
   const outcome = await writeDocument(app, {
@@ -765,13 +765,13 @@ async function runTrip(
     keepTurn: true,
   });
 
-  const session = await liveSession(app, request.sessionId);
+  const session = await liveSession(app, request.session_id);
   const made = commitSwap(app, {
     session,
     handoffPath: outcome.handoffPath,
-    ...(request.now === undefined ? {} : { swappedAt: request.now().getTime() }),
+    ...(request.now === undefined ? {} : { swapped_at: request.now().getTime() }),
   });
-  report.onSwapped(made.archivedSessionId, outcome.handoffPath);
+  report.onSwapped(made.archived_session_id, outcome.handoffPath);
   return outcome;
 }
 
@@ -781,7 +781,7 @@ async function closeGateForTrip(
   kind: HandoffKind,
   onClosed: () => void,
 ): Promise<() => void> {
-  const session = await liveSessionOf(app, request.sessionId);
+  const session = await liveSessionOf(app, request.session_id);
   if (session === undefined) return () => undefined;
 
   const close = (): void => {
@@ -803,26 +803,26 @@ function closeOutputGate(session: Session): boolean {
   return session.agent.isInboxOutputPaused;
 }
 
-async function openOutputGate(app: DocumentDeps, sessionId: string): Promise<void> {
-  const session = await liveSessionOf(app, sessionId);
+async function openOutputGate(app: DocumentDeps, session_id: string): Promise<void> {
+  const session = await liveSessionOf(app, session_id);
   session?.agent.resumeInboxOutput();
 }
 
 async function emitHandoff(
   app: DocumentDeps,
-  sessionId: string,
-  handingOff: boolean,
+  session_id: string,
+  handing_off: boolean,
 ): Promise<void> {
-  const session = await liveSessionOf(app, sessionId);
-  session?.emitUpdate({ sessionUpdate: "_handoff", handingOff });
+  const session = await liveSessionOf(app, session_id);
+  session?.emitUpdate({ sessionUpdate: "_handoff", handing_off });
 }
 
-async function liveSessionOf(app: DocumentDeps, sessionId: string): Promise<Session | undefined> {
-  const live = app.sessions.get(sessionId);
+async function liveSessionOf(app: DocumentDeps, session_id: string): Promise<Session | undefined> {
+  const live = app.sessions.get(session_id);
   if (live === undefined) return undefined;
   return live.catch(() => undefined);
 }
 
-export function cancelDocument(app: DocumentDeps, sessionId: string): boolean {
-  return app.sessions.cancelHandoff(sessionId);
+export function cancelDocument(app: DocumentDeps, session_id: string): boolean {
+  return app.sessions.cancelHandoff(session_id);
 }

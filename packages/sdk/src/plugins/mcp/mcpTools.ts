@@ -177,7 +177,7 @@ export class CallMcpTool implements Tool {
       const media = mediaOf(ctx, this.deps);
       const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
 
-      return await withElicitationSession(client, ctx.sessionId, async () => {
+      return await withElicitationSession(client, ctx.session_id, async () => {
         if (bridge === undefined) {
           const result = await client.callTool(
             { name: toolName, arguments: toolArguments },
@@ -190,10 +190,10 @@ export class CallMcpTool implements Tool {
           tool: toolName,
           args: toolArguments,
           ...declarationOf(connectionsOf(this.deps).manifestOf(ctx.cwd, serverName), toolName),
-          ...(ctx.sessionId === undefined ? {} : { sessionId: ctx.sessionId }),
+          ...(ctx.session_id === undefined ? {} : { session_id: ctx.session_id }),
           ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
         });
-        if (call.kind === "task") return taskHandleText(serverName, call.taskId);
+        if (call.kind === "task") return taskHandleText(serverName, call.task_id);
         return await outcomeToContent(call.outcome, this.deps, media);
       });
     } catch (cause) {
@@ -248,13 +248,13 @@ export class GetMcpTaskResultTool implements Tool {
     const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
     if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
 
-    const taskId = String(args.task_id ?? "");
+    const task_id = String(args.task_id ?? "");
     try {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
-      const outcome = await bridge.getResult(taskId);
+      const outcome = await bridge.getResult(task_id);
       return await outcomeToContent(outcome, this.deps, mediaOf(ctx, this.deps));
     } catch (cause) {
-      return `❌ Failed to get the result of task "${taskId}" on "${serverName}": ${describe(cause)}`;
+      return `❌ Failed to get the result of task "${task_id}" on "${serverName}": ${describe(cause)}`;
     }
   }
 }
@@ -301,13 +301,13 @@ export class CancelMcpTaskTool implements Tool {
     const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
     if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
 
-    const taskId = String(args.task_id ?? "");
+    const task_id = String(args.task_id ?? "");
     try {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
-      await bridge.cancel(taskId);
-      return JSON.stringify({ taskId, cancelled: true });
+      await bridge.cancel(task_id);
+      return JSON.stringify({ task_id, cancelled: true });
     } catch (cause) {
-      return `❌ Failed to cancel task "${taskId}" on "${serverName}": ${describe(cause)}`;
+      return `❌ Failed to cancel task "${task_id}" on "${serverName}": ${describe(cause)}`;
     }
   }
 }
@@ -330,14 +330,14 @@ function declarationOf(
   };
 }
 
-function taskHandleText(server: string, taskId: string): string {
+function taskHandleText(server: string, task_id: string): string {
   return JSON.stringify({
     task: true,
-    taskId,
+    task_id,
     hint:
       `This is a TASK, not a result: the server accepted the call and is working on it. ` +
       `Nothing comes back through this call. Get the result with ${GET_MCP_TASK_RESULT_TOOL} ` +
-      `and the arguments {"server":"${server}","task_id":"${taskId}"}; ` +
+      `and the arguments {"server":"${server}","task_id":"${task_id}"}; ` +
       `give it up with ${CANCEL_MCP_TASK_TOOL} and the same two. ` +
       `When the task ends (completed / failed / cancelled) a message about it arrives in this session.`,
   });
@@ -399,7 +399,7 @@ export class ReadMcpResourceTool implements Tool {
     try {
       connectionsOf(this.deps).touch(ctx.cwd, serverName);
 
-      const result = await withElicitationSession(client, ctx.sessionId, () =>
+      const result = await withElicitationSession(client, ctx.session_id, () =>
         client.readResource({ uri }, { signal: ctx.signal }),
       );
 
@@ -430,7 +430,7 @@ async function callResultToContent(
 interface MediaContext {
   readonly model: ModelDeclaration | undefined;
   readonly endpoint: EndpointRow | undefined;
-  readonly providerSessionId: string | undefined;
+  readonly provider_session_id: string | undefined;
 
   readonly limit: number;
 }
@@ -439,10 +439,10 @@ function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
   return {
     model: ctx.agent?.model?.declaration,
 
-    endpoint: deps.models.endpoint(ctx.agent?.model?.endpointId ?? ""),
-    providerSessionId: ctx.sessionId,
+    endpoint: deps.models.endpoint(ctx.agent?.model?.endpoint_id ?? ""),
+    provider_session_id: ctx.session_id,
 
-    limit: deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput,
+    limit: deps.settings.scoped({ cwd: ctx.cwd }).max_tool_output,
   };
 }
 
@@ -483,9 +483,9 @@ async function mediaSection(
       name: filename,
 
       ...(media.endpoint === undefined ? {} : { endpoint: media.endpoint }),
-      ...(media.providerSessionId === undefined
+      ...(media.provider_session_id === undefined
         ? {}
-        : { providerSessionId: media.providerSessionId }),
+        : { provider_session_id: media.provider_session_id }),
     });
     return imageSectionOf(row);
   } catch (cause) {

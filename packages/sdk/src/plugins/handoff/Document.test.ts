@@ -114,18 +114,18 @@ MODEL_FAMILIES[SUMMARY_FAMILY] = SummaryModel;
 
 const CATALOG = {
   version: 2,
-  endpoints: [{ id: "handoff-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "handoff-test" }],
-  textModels: [
+  endpoints: [{ id: "handoff-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "handoff-test" }],
+  text_models: [
     {
       id: "handoff-model",
-      endpointId: "handoff-endpoint",
-      modelName: "handoff-model",
+      endpoint_id: "handoff-endpoint",
+      model_name: "handoff-model",
       family: HANDOFF_FAMILY,
     },
     {
       id: "summary-model",
-      endpointId: "handoff-endpoint",
-      modelName: "summary-model",
+      endpoint_id: "handoff-endpoint",
+      model_name: "summary-model",
       family: SUMMARY_FAMILY,
     },
   ],
@@ -144,7 +144,7 @@ afterEach(async () => {
 
 async function testbed(model = "handoff-model"): Promise<{
   readonly app: App;
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly cwd: string;
   readonly paths: Paths;
 }> {
@@ -170,7 +170,7 @@ async function testbed(model = "handoff-model"): Promise<{
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: model }));
+  await writeSettings(paths, JSON.stringify({ default_model: model }));
 
   const deps: AppDeps = {
     without: ["sqlite-store", "file-blobs"],
@@ -187,30 +187,30 @@ async function testbed(model = "handoff-model"): Promise<{
   await app.start();
 
   const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   opened.push({ root, app });
-  return { app, sessionId: row.id, cwd, paths };
+  return { app, session_id: row.id, cwd, paths };
 }
 
 describe("自交接那一趟（mode: self，只写文档）", () => {
   it("模型把文档写到指令给的那条路上：盘上有一份、历史一条都不多、交接态放开", async () => {
-    const { app, sessionId, cwd } = await testbed();
+    const { app, session_id, cwd } = await testbed();
 
-    await app.sessions.wake(sessionId);
-    const before = app.store.sessionMessages.listBySession(sessionId).length;
+    await app.sessions.wake(session_id);
+    const before = app.store.sessionMessages.listBySession(session_id).length;
 
     const handoff = app.handoff;
     await handoff.startDocument({
-      sessionId,
+      session_id,
       mode: "self",
       kind: "document",
       minHandoffBytes: 1,
     });
 
-    await until(() => app.sessions.isHandingOff(sessionId), "这个会话进交接态");
+    await until(() => app.sessions.isHandingOff(session_id), "这个会话进交接态");
 
     await until(
-      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_DOCUMENT_NOTICE_CODE),
+      () => app.notices.list(session_id).some((one) => one.code === HANDOFF_DOCUMENT_NOTICE_CODE),
       "这次交接的结局落到通知上",
       30_000,
     );
@@ -220,19 +220,19 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     expect(written).toHaveLength(1);
     expect(await readFile(join(dir, written[0] ?? ""), "utf-8")).toBe(BODY);
 
-    expect(app.store.sessionMessages.listBySession(sessionId)).toHaveLength(before);
+    expect(app.store.sessionMessages.listBySession(session_id)).toHaveLength(before);
 
-    expect(app.sessions.isHandingOff(sessionId)).toBe(false);
+    expect(app.sessions.isHandingOff(session_id)).toBe(false);
 
-    expect(app.sessions.row(sessionId)?.handoffFrom ?? null).toBeNull();
-    expect(app.sessions.row(sessionId)?.archivedAt ?? null).toBeNull();
+    expect(app.sessions.row(session_id)?.handoff_from ?? null).toBeNull();
+    expect(app.sessions.row(session_id)?.archived_at ?? null).toBeNull();
     expect(app.store.sessions.list()).toHaveLength(1);
   }, 45_000);
 
   it("取消之后输出闸重新打开：会话照旧接话", async () => {
-    const { app, sessionId } = await testbed();
+    const { app, session_id } = await testbed();
 
-    await app.sessions.wake(sessionId);
+    await app.sessions.wake(session_id);
 
     let release!: () => void;
     hold = new Promise<void>((resolve) => {
@@ -241,34 +241,34 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
 
     const handoff = app.handoff;
     await handoff.startDocument({
-      sessionId,
+      session_id,
       mode: "self",
       kind: "document",
       minHandoffBytes: 1,
     });
 
-    const pending = app.sessions.get(sessionId);
+    const pending = app.sessions.get(session_id);
     if (pending === undefined) throw new Error("这个会话不在运行：取不到那一根 live session");
     const session = await pending;
 
     await until(() => session.agent.isInboxOutputPaused, "交接轮次把输出闸关上");
 
-    expect(handoff.cancelDocument(sessionId)).toBe(true);
+    expect(handoff.cancelDocument(session_id)).toBe(true);
 
     await until(
-      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
+      () => app.notices.list(session_id).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
       "取消的结局落到通知上",
     );
-    await until(() => !app.sessions.isHandingOff(sessionId), "交接态放开");
+    await until(() => !app.sessions.isHandingOff(session_id), "交接态放开");
     expect(session.agent.isInboxOutputPaused).toBe(false);
 
     release();
   }, 45_000);
 
   it("外面把在跑的这一轮掐停（session.cancel）：不是取消交接，输出闸留在关闭、会话不自己接话", async () => {
-    const { app, sessionId } = await testbed();
+    const { app, session_id } = await testbed();
 
-    await app.sessions.wake(sessionId);
+    await app.sessions.wake(session_id);
 
     let release!: () => void;
     hold = new Promise<void>((resolve) => {
@@ -277,27 +277,27 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
 
     const handoff = app.handoff;
     await handoff.startDocument({
-      sessionId,
+      session_id,
       mode: "self",
       kind: "document",
       minHandoffBytes: 1,
     });
 
-    const pending = app.sessions.get(sessionId);
+    const pending = app.sessions.get(session_id);
     if (pending === undefined) throw new Error("这个会话不在运行：取不到那一根 live session");
     const session = await pending;
 
     await until(() => session.agent.isInboxOutputPaused, "交接轮次把输出闸关上");
 
-    await app.sessions.cancel(sessionId);
+    await app.sessions.cancel(session_id);
 
     await until(
-      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE),
+      () => app.notices.list(session_id).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE),
       "被掐停的结局落到失败通知上",
     );
-    await until(() => !app.sessions.isHandingOff(sessionId), "交接态放开");
+    await until(() => !app.sessions.isHandingOff(session_id), "交接态放开");
 
-    const notices = app.notices.list(sessionId);
+    const notices = app.notices.list(session_id);
     expect(notices.some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE)).toBe(false);
     expect(notices.find((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)?.message).toContain(
       "this round was aborted",
@@ -309,7 +309,7 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await new Promise((done) => setTimeout(done, 50));
 
     expect(
-      app.notices.list(sessionId).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
+      app.notices.list(session_id).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
     ).toBe(false);
     expect(session.agent.isInboxOutputPaused).toBe(true);
     expect(session.agent.inboxSize).toBe(1);
@@ -317,27 +317,27 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
   }, 45_000);
 
   it("独立交接（mode: summary）被取消：也算取消那一支，不发失败通知", async () => {
-    const { app, sessionId } = await testbed("summary-model");
+    const { app, session_id } = await testbed("summary-model");
 
-    await app.sessions.wake(sessionId);
+    await app.sessions.wake(session_id);
 
     const handoff = app.handoff;
     await handoff.startDocument({
-      sessionId,
+      session_id,
       mode: "summary",
       kind: "document",
       minHandoffBytes: 1,
     });
 
-    await until(() => app.sessions.isHandingOff(sessionId), "这个会话进交接态");
-    expect(handoff.cancelDocument(sessionId)).toBe(true);
+    await until(() => app.sessions.isHandingOff(session_id), "这个会话进交接态");
+    expect(handoff.cancelDocument(session_id)).toBe(true);
 
     await until(
-      () => app.notices.list(sessionId).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
+      () => app.notices.list(session_id).some((one) => one.code === HANDOFF_CANCELLED_NOTICE_CODE),
       "取消的结局落到通知上",
     );
-    await until(() => !app.sessions.isHandingOff(sessionId), "交接态放开");
-    expect(app.notices.list(sessionId).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)).toBe(
+    await until(() => !app.sessions.isHandingOff(session_id), "交接态放开");
+    expect(app.notices.list(session_id).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)).toBe(
       false,
     );
   }, 45_000);

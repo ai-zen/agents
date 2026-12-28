@@ -16,23 +16,23 @@ export type SwapDeps = Pick<
   "sessions" | "store" | "log" | "clock" | "ids" | "paths" | "translator"
 >;
 
-export function buildArchiveRow(row: SessionRow, swappedAt: number, id: string): SessionRow {
+export function buildArchiveRow(row: SessionRow, swapped_at: number, id: string): SessionRow {
   return {
     id,
-    workspaceId: row.workspaceId,
+    workspace_id: row.workspace_id,
     name: row.name,
-    nameSource: "handoff",
+    name_source: "handoff",
     pinned: false,
-    agentId: row.agentId,
-    modelId: row.modelId,
-    thinkingLevel: row.thinkingLevel,
+    agent_id: row.agent_id,
+    model_id: row.model_id,
+    reasoning_level: row.reasoning_level,
     lineage: row.lineage,
-    handoffFrom: row.handoffFrom ?? null,
-    archivedAt: swappedAt,
-    createdAt: swappedAt,
-    updatedAt: swappedAt,
+    handoff_from: row.handoff_from ?? null,
+    archived_at: swapped_at,
+    created_at: swapped_at,
+    updated_at: swapped_at,
 
-    ext: extWithHandoff(row.ext, { autoHandoff: false }),
+    ext: extWithHandoff(row.ext, { auto_handoff: "off" }),
   };
 }
 
@@ -48,7 +48,7 @@ export function breakpointMessage(handoffPath: string): AgentNS.Message {
 export const HANDOFF_RESUME_SOURCE_LABEL = "handoff-resume";
 
 export interface ResumeArchiveFacts {
-  readonly archivedSessionId: string;
+  readonly archived_session_id: string;
   readonly earlier: readonly string[];
 }
 
@@ -58,7 +58,7 @@ export function createResumeInstruction(handoffPath: string, archive?: ResumeArc
   ];
   if (archive !== undefined) {
     lines.push(
-      `The archived session is ${archive.archivedSessionId}: its full history is preserved.`,
+      `The archived session is ${archive.archived_session_id}: its full history is preserved.`,
     );
     if (archive.earlier.length > 0) {
       lines.push(
@@ -76,14 +76,14 @@ export function createResumeInstruction(handoffPath: string, archive?: ResumeArc
   return lines.join("\n");
 }
 
-export function earlierArchivesOf(app: SwapDeps, archivedSessionId: string): string[] {
+export function earlierArchivesOf(app: SwapDeps, archived_session_id: string): string[] {
   const earlier: string[] = [];
-  const seen = new Set<string>([archivedSessionId]);
-  let next = app.sessions.row(archivedSessionId)?.handoffFrom ?? null;
+  const seen = new Set<string>([archived_session_id]);
+  let next = app.sessions.row(archived_session_id)?.handoff_from ?? null;
   while (next !== null && !seen.has(next)) {
     earlier.push(next);
     seen.add(next);
-    next = app.sessions.row(next)?.handoffFrom ?? null;
+    next = app.sessions.row(next)?.handoff_from ?? null;
   }
   return earlier;
 }
@@ -93,40 +93,40 @@ export interface SwapInput {
 
   readonly handoffPath: string;
 
-  readonly swappedAt?: number;
+  readonly swapped_at?: number;
 
-  readonly archiveId?: string;
+  readonly archive_id?: string;
 }
 
 export interface SwapOutcome {
-  readonly archivedSessionId: string;
+  readonly archived_session_id: string;
 
   readonly moved: number;
 }
 
 export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   const session = input.session;
-  const sessionId = session.id;
-  const row = app.sessions.row(sessionId);
+  const session_id = session.id;
+  const row = app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法转移会话「{sessionId}」的记忆：存储中没有该记录", { sessionId }),
+      app.translator.t("无法转移会话「{session_id}」的记忆：存储中没有该记录", { session_id }),
       {
         entity: "session",
-        sessionId,
+        session_id,
       },
     );
   }
 
-  const archiveId = input.archiveId ?? app.ids.next();
+  const archive_id = input.archive_id ?? app.ids.next();
 
-  const before = app.store.sessionMessages.listBySession(sessionId);
+  const before = app.store.sessionMessages.listBySession(session_id);
   const head = before.filter((message) => isPromptRow(message));
   const kept = head.map((message) => message.id);
-  const swappedAt = input.swappedAt ?? app.clock.now();
+  const swapped_at = input.swapped_at ?? app.clock.now();
 
-  const archived = buildArchiveRow(row, swappedAt, archiveId);
+  const archived = buildArchiveRow(row, swapped_at, archive_id);
   const breakpoint = breakpointMessage(input.handoffPath);
 
   const memory = row.lineage === null ? [memoryMessage(app.paths.memoryFile, app.log)] : [];
@@ -134,47 +134,47 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
   const moved = app.store.batch(() => {
     app.sessions.register(archived);
-    app.sessions.patch(sessionId, { handoffFrom: archived.id });
+    app.sessions.patch(session_id, { handoff_from: archived.id });
 
     for (const message of head)
       app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
 
-    const moved = app.store.sessionMessages.reassign(sessionId, archived.id, { keep: kept });
+    const moved = app.store.sessionMessages.reassign(session_id, archived.id, { keep: kept });
 
-    app.store.sessionMessages.upsert(sessionId, breakpoint);
-    for (const message of memory) app.store.sessionMessages.upsert(sessionId, message);
+    app.store.sessionMessages.upsert(session_id, breakpoint);
+    for (const message of memory) app.store.sessionMessages.upsert(session_id, message);
     // 换手后是全新的上下文，冻结的首启工具清单必须跟着换：不然交接前的「工具变更」消息已被归档，模型只剩旧表
-    app.store.sessionTools.put(sessionId, { sent: tools, told: tools.map((one) => ({ ...one })) });
+    app.store.sessionTools.put(session_id, { sent: tools, told: tools.map((one) => ({ ...one })) });
     return moved;
   });
 
   const messages = session.agent.messages;
   const from = Math.min(promptHeadCountOf(messages), messages.length);
   messages.splice(from, messages.length - from, breakpoint, ...memory);
-  session.agent.sentTools.splice(0, session.agent.sentTools.length, ...tools);
+  session.agent.sent_tools.splice(0, session.agent.sent_tools.length, ...tools);
 
   try {
     const firstMoved = before.find((message) => !isPromptRow(message));
     if (firstMoved !== undefined && moved > 0) {
       session.emitUpdate({
         sessionUpdate: "_message_removed",
-        messageId: firstMoved.id,
+        message_id: firstMoved.id,
         removed: moved,
       });
     }
   } catch (cause) {
     app.log.warn(
-      app.translator.t("无法宣布会话「{sessionId}」的记忆换班：{why}", {
-        sessionId,
+      app.translator.t("无法宣布会话「{session_id}」的记忆换班：{why}", {
+        session_id,
         why: cause instanceof Error ? cause.message : String(cause),
       }),
     );
   }
-  return { archivedSessionId: archived.id, moved };
+  return { archived_session_id: archived.id, moved };
 }
 
 export interface SwapTrace {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly handoffPath: string;
 
   readonly messagesBefore: number;
@@ -190,12 +190,12 @@ export interface SwapRollback {
 
 export async function traceBeforeSwap(
   app: SwapDeps,
-  sessionId: string,
+  session_id: string,
   handoffPath: string,
 ): Promise<SwapTrace> {
-  const session = await liveOf(app, sessionId);
+  const session = await liveOf(app, session_id);
   return {
-    sessionId,
+    session_id,
     handoffPath,
 
     messagesBefore: session?.agent.messages.length ?? 0,
@@ -205,7 +205,7 @@ export async function traceBeforeSwap(
 
 export async function rollbackSwap(app: SwapDeps, rollback: SwapRollback): Promise<void> {
   const { trace } = rollback;
-  const session = await liveOf(app, trace.sessionId);
+  const session = await liveOf(app, trace.session_id);
   if (session !== undefined) {
     const messages = session.agent.messages;
     if (messages.length > trace.messagesBefore) {
@@ -217,8 +217,8 @@ export async function rollbackSwap(app: SwapDeps, rollback: SwapRollback): Promi
   await unlink(trace.handoffPath).catch(() => undefined);
 }
 
-async function liveOf(app: SwapDeps, sessionId: string): Promise<Session | undefined> {
-  const live = app.sessions.get(sessionId);
+async function liveOf(app: SwapDeps, session_id: string): Promise<Session | undefined> {
+  const live = app.sessions.get(session_id);
   if (live === undefined) return undefined;
   return live.catch(() => undefined);
 }

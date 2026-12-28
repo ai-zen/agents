@@ -140,7 +140,7 @@ export class McpConnections {
 
         createSessionNoticePort(this.app.sessions, this.app.log, this.t),
 
-        (sessionId, params) => this.elicitation.answer(sessionId, params, name),
+        (session_id, params) => this.elicitation.answer(session_id, params, name),
 
         this.t,
       );

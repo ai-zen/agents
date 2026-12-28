@@ -10,11 +10,11 @@ The `workspace` plugin provides `app.workspaces`: it binds a working directory t
 | Plugin id | `workspace` |
 | Service field | `app.workspaces` (`Workspaces`) |
 | Routes | `workspace.list`, `workspace.ensure`, `workspace.remove`, `workspace.rename`, `workspace.files`, `workspace.reload` (`workspaceRoutes`) |
-| Tables | `workspaces` (`id`, `payload`, generated columns `cwd` with a unique index and `createdAt`) |
+| Tables | `workspaces` (`id`, `payload`, generated columns `cwd` with a unique index and `created_at`) |
 | Events | `workspace.created`, `workspace.removed`, `workspace.refreshed` |
 | Settings | Registers no field; removing a workspace drops the cached project-level settings of that directory |
 
-A workspace row is `{ id, cwd, name, createdAt }`, where `cwd` is the resolved absolute path.
+A workspace row is `{ id, cwd, name, created_at }`, where `cwd` is the resolved absolute path.
 
 ## Procedures
 
@@ -22,10 +22,10 @@ A workspace row is `{ id, cwd, name, createdAt }`, where `cwd` is the resolved a
 |---|---|---|
 | `workspace.list` | none | `{ workspaces }` |
 | `workspace.ensure` | `{ cwd, name? }` | `{ workspace }`; `cwd` is resolved to an absolute path and must be an existing directory, otherwise `cwd-not-directory`; an existing workspace for that directory is returned as it is, otherwise a new one is created (`name` defaults to the directory name) |
-| `workspace.remove` | `{ workspaceId }` | `{ sessions, messages, inbox }` |
-| `workspace.rename` | `{ workspaceId, name }` | `{ workspace }`; `workspace-missing` when the workspace does not exist |
-| `workspace.files` | `{ workspaceId, query? }` | `{ state, files }` with `state` either `scanning` or `ready` |
-| `workspace.reload` | `{ workspaceId }` | the refresh report described below |
+| `workspace.remove` | `{ workspace_id }` | `{ sessions, message_count, inbox_count }` |
+| `workspace.rename` | `{ workspace_id, name }` | `{ workspace }`; `workspace-missing` when the workspace does not exist |
+| `workspace.files` | `{ workspace_id, query? }` | `{ state, files }` with `state` either `scanning` or `ready` |
+| `workspace.reload` | `{ workspace_id }` | the refresh report described below |
 
 - `workspace.remove` deletes the sessions of that workspace one by one (reusing `session.delete`), then deletes the workspace row and the running workspace object, and drops the cached project-level settings for that directory; it returns the deleted session ids together with the message and queue counts.
 - `workspace.rename` only changes the row and emits no event; `workspace.ensure` emits `workspace.created` only when it creates a record.
@@ -37,15 +37,15 @@ The result of `workspace.reload` (`WorkspaceReloadReport`):
 
 | Field | Meaning |
 |---|---|
-| `workspaceId` / `cwd` | The refreshed workspace and its directory |
+| `workspace_id` / `cwd` | The refreshed workspace and its directory |
 | `live` | Whether that workspace had a running workspace object at that moment |
 | `reread` | Whether each of the two re-read steps succeeded: `models` (`app.models.reload()`) and `agents` (`app.agents.load()`) |
 | `errors` | Failed steps with their reasons; `stage` is `models` or `agents` |
 | `sources` | Per source, the candidate counts (`counts` over the `tools`, `skills` and `mcps` dimensions) and a `failed` flag |
 | `available` | Total candidate counts per dimension |
-| `notRefreshed` | The id, `cwd` and `live` flag of the other workspaces (only the given workspace is refreshed) |
+| `not_refreshed` | The id, `cwd` and `live` flag of the other workspaces (only the given workspace is refreshed) |
 
-The flow: the model catalog and the agent definitions are read again (a failure is logged as a warning and its reason goes into `errors`, while the workspace keeps using the previous reading); when the model catalog re-read succeeded, the model choice of running sessions is refreshed; the running workspace object forgets its discovery results and every source is asked to `forget` and then to `discover` (a failing source is recorded in `failed` and logged); candidate counts are collected per source; running sessions are re-assembled with the new tool list. When it is done, `workspace.refreshed` is emitted (`workspaceId`, `cwd`, `live`, `available`, `seated`), where `seated` is the number of re-assembled sessions and does not appear in the procedure result.
+The flow: the model catalog and the agent definitions are read again (a failure is logged as a warning and its reason goes into `errors`, while the workspace keeps using the previous reading); when the model catalog re-read succeeded, the model choice of running sessions is refreshed; the running workspace object forgets its discovery results and every source is asked to `forget` and then to `discover` (a failing source is recorded in `failed` and logged); candidate counts are collected per source; running sessions are re-assembled with the new tool list. When it is done, `workspace.refreshed` is emitted (`workspace_id`, `cwd`, `live`, `available`, `seated`), where `seated` is the number of re-assembled sessions and does not appear in the procedure result.
 
 ## Workspace objects and assembly
 
@@ -67,7 +67,7 @@ An empty `cwd` given to `workspace.ensure` is rejected by the input schema (`inp
 
 ## Relation to other modules
 
-- Sessions: `session.create` checks that the workspace exists and waking passes through `app.workspaces.open` to obtain the assembly; `session.list { workspaceId }` filters by workspace, see [Sessions](../../host/guide/sessions.md).
+- Sessions: `session.create` checks that the workspace exists and waking passes through `app.workspaces.open` to obtain the assembly; `session.list { workspace_id }` filters by workspace, see [Sessions](../../host/guide/sessions.md).
 - Settings: the project layer is read from the workspace directory (`<cwd>/.ai-zen/settings.json`), see [Settings](../../host/guide/settings.md).
 - Capability sources: built-in tools, skills, MCP servers, user tools and peer-session tools are all registered on `app.sources` as `Source` objects, see [Capabilities](../../host/guide/capabilities.md).
 - MCP and the model catalog: `workspace.reload` re-reads the model catalog (`models.json`) and the agent definitions, so changes written to the model catalog and to the MCP configuration on disk take effect through this procedure.

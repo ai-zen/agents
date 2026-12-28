@@ -22,8 +22,8 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 - The three factory-preinstalled definitions (`default`, `router`, `worker`) are ensured by the start-up bootstrap of `app.start()`, before this plugin installs: a missing file is written; a broken file is renamed to `<file>.broken` for archival and the factory definition is written back; a `custom: true` definition is left alone and any other one whose messages differ gets the factory messages synced; a file whose `version` is not `2` makes start-up fail and names that file.
 - Reading: `list()` returns the definitions sorted by file name; `get(id)` returns one definition; `refresh(id)` reads a single file again and drops the id from the list when the file is gone; `promptOf(id)` returns a copy of the preset messages; `document(id)` / `documents()` return copies of the raw documents; `documentOrThrow(id)` answers `agent-missing` when the definition does not exist.
 - Permissions: an absent or `null` `permissions` counts as `DENY_ALL` (`{ allow: [] }` on every dimension); when the top level carries both `allow` and `deny`, or a dimension carries neither or both, a warning is logged and that scope falls back to denying everything; name lists keep non-empty strings only. The meaning of the dimensions is described under [Capabilities and permissions](../../host/guide/capabilities.md).
-- A `modelParams` that is not an object, or a `reasoningLevel` outside the levels the kernel supports, is warned about and counts as a `null` `modelParams.reasoningLevel` for that definition.
-- Unknown fields in a definition file (including unknown keys under `modelParams`) are warned about once per file and ignored: `Cannot read {key} of "{file}": unknown field, ignored`.
+- A `model_params` that is not an object, or a `reasoning_level` outside the levels the kernel supports, is warned about and counts as a `null` `model_params.reasoning_level` for that definition.
+- Unknown fields in a definition file (including unknown keys under `model_params`) are warned about once per file and ignored: `Cannot read {key} of "{file}": unknown field, ignored`.
 
 ## Writing and validation
 
@@ -40,21 +40,21 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 | `agent-system-message-missing` | `messages` holds no message whose `role` is `system` |
 | `agent-permission-ambiguous` | A dimension gives both `allow` and `deny`, or neither |
 | `agent-permission-names` | The permission names are not an array of strings |
-| `agent-model-params-invalid` | `modelParams` is not an object, or `modelParams.reasoningLevel` is not a level the kernel supports |
-| `agent-model-missing` | `modelId` is not in the model catalog |
+| `agent-model-params-invalid` | `model_params` is not an object, or `model_params.reasoning_level` is not a level the kernel supports |
+| `agent-model-missing` | `model_id` is not in the model catalog |
 
 - `update` merges `change` into the existing definition at the top level; `id` cannot be changed. When the merged result equals the existing definition, the existing one is returned without writing or reloading.
-- After `remove` deletes the file, a `defaultAgent` that pointed at that definition is also cleared from the user layer and from the settings of every project that referred to it.
-- `reset` rewrites the file from the factory definition of that id (`default` / `router` / `worker`), keeps `createdAt`, sets `updatedAt` and sets `custom` to `false`.
+- After `remove` deletes the file, a `default_agent` that pointed at that definition is also cleared from the user layer and from the settings of every project that referred to it.
+- `reset` rewrites the file from the factory definition of that id (`default` / `router` / `worker`), keeps `created_at`, sets `updated_at` and sets `custom` to `false`.
 - An extension field claimed through `app.rows.claim("agent", …)` can refuse the write through its `checkFile`.
 
 ## Reloading after a write
 
-`create`, `update` and `reset` call `reloadDefinition(app, agentId)` (also exported from the package root) when the document changed; `remove` and a direct `write` do not trigger a reload.
+`create`, `update` and `reset` call `reloadDefinition(app, agent_id)` (also exported from the package root) when the document changed; `remove` and a direct `write` do not trigger a reload.
 
-- For every session whose `agentId` matches and which is currently open, a `warning` notice with code `agent-reloaded` is pushed and `app.sessions.restart(sessionId, { toolChange: "refresh" })` reloads that session with the new definition (when the new definition changes permissions, the frozen tool list is replaced with the new assembly). The notice text is `The agent definition "{name}" has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.`; a definition without a `name` gets the variant without the name.
-- A failed restart is logged as `Cannot reload the definition "{agentId}" for session "{sessionId}": {why}`, and the remaining sessions are still processed.
-- The run ends by emitting `agents.changed` with the payload `{ agentId, reloaded, sessionIds }`; a subscriber that throws is logged as `A subscriber of "agents.changed" threw: {why}`.
+- For every session whose `agent_id` matches and which is currently open, a `warning` notice with code `agent-reloaded` is pushed and `app.sessions.restart(session_id, { tool_change: "refresh" })` reloads that session with the new definition (when the new definition changes permissions, the frozen tool list is replaced with the new assembly). The notice text is `The agent definition "{name}" has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.`; a definition without a `name` gets the variant without the name.
+- A failed restart is logged as `Cannot reload the definition "{agent_id}" for session "{session_id}": {why}`, and the remaining sessions are still processed.
+- The run ends by emitting `agents.changed` with the payload `{ agent_id, reloaded, session_ids }`; a subscriber that throws is logged as `A subscriber of "agents.changed" threw: {why}`.
 
 ## Use and configuration
 
@@ -70,7 +70,7 @@ The plugin has no `uninstall`: `app.unuse("agents")` and `app.stop()` remove the
 
 - [Plugins](index.md): the plugin interface and assembly order
 - [Agent definitions](../../host/guide/settings.md): the definition fields and the procedure list
-- [Settings plugin](settings.md): the `defaultAgent` reference and its removal
-- [Model catalog](models.md): the model catalog that `modelId` refers to
+- [Settings plugin](settings.md): the `default_agent` reference and its removal
+- [Model catalog](models.md): the model catalog that `model_id` refers to
 - [Capabilities and permissions](../../host/guide/capabilities.md): the permission dimensions and how they decide
 - [Sessions](../../host/guide/sessions.md): reloading sessions after a definition is written

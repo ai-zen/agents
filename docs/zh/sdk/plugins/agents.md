@@ -22,8 +22,8 @@
 - 出厂预装三份定义（`default`、`router`、`worker`）由 `app.start()` 的启动引导在插件安装之前确保存在：缺失就写入，文件损坏时改名归档为 `<file>.broken` 并写回出厂定义，`custom: true` 的不动，其余消息与出厂不同则同步；文件中 `version` 不是 `2` 时启动失败并指明该文件。
 - 读取接口：`list()` 按文件名排序返回定义；`get(id)` 返回单条；`refresh(id)` 重新读取单个文件，文件消失时从列表移除；`promptOf(id)` 返回预设消息的副本；`document(id)` / `documents()` 返回原始文档的副本；`documentOrThrow(id)` 在定义不存在时返回 `agent-missing`。
 - 权限：`permissions` 缺省或为 `null` 时按 `DENY_ALL` 处理（各维度 `{ allow: [] }`）；顶层同时写 `allow` 与 `deny`、某个维度 `allow` 与 `deny` 都没有或都有时，告警并把该范围改为全部不允许；名称列表只保留非空字符串。权限的含义见[能力与权限](../../host/guide/capabilities.md)。
-- `modelParams` 不是对象或 `reasoningLevel` 不在内核支持的档位中时告警，该定义的 `modelParams.reasoningLevel` 视为 `null`。
-- 定义文件中的未知字段（含 `modelParams` 下的未知键）每个文件各告警一次并忽略：`无法读取助手定义「{file}」的 {key}：是未知字段，已忽略`。
+- `model_params` 不是对象或 `reasoning_level` 不在内核支持的档位中时告警，该定义的 `model_params.reasoning_level` 视为 `null`。
+- 定义文件中的未知字段（含 `model_params` 下的未知键）每个文件各告警一次并忽略：`无法读取助手定义「{file}」的 {key}：是未知字段，已忽略`。
 
 ## 写入与校验
 
@@ -40,21 +40,21 @@
 | `agent-system-message-missing` | `messages` 中没有 `role` 为 `system` 的消息 |
 | `agent-permission-ambiguous` | 某个维度的 `allow` 与 `deny` 同时给出或都未给出 |
 | `agent-permission-names` | 权限名称不是字符串数组 |
-| `agent-model-params-invalid` | `modelParams` 不是对象，或 `modelParams.reasoningLevel` 不是内核支持的档位 |
-| `agent-model-missing` | `modelId` 不在模型目录中 |
+| `agent-model-params-invalid` | `model_params` 不是对象，或 `model_params.reasoning_level` 不是内核支持的档位 |
+| `agent-model-missing` | `model_id` 不在模型目录中 |
 
 - `update` 将 `change` 与现有定义做顶层浅合并，`id` 不可修改；合并结果与现有定义一致时返回原定义，不写盘也不重新加载。
-- `remove` 删除文件后，若 `defaultAgent` 指向该定义，会同时清除用户级与各项目层设置中的该引用。
-- `reset` 以该 id 的出厂定义（`default` / `router` / `worker`）为模板重写文件，保留 `createdAt`，更新 `updatedAt`，并将 `custom` 置为 `false`。
+- `remove` 删除文件后，若 `default_agent` 指向该定义，会同时清除用户级与各项目层设置中的该引用。
+- `reset` 以该 id 的出厂定义（`default` / `router` / `worker`）为模板重写文件，保留 `created_at`，更新 `updated_at`，并将 `custom` 置为 `false`。
 - 行扩展字段可通过 `app.rows.claim("agent", …)` 声明的 `checkFile` 拒绝写入。
 
 ## 写入后的重新加载
 
-`create` / `update` / `reset` 在文档发生变化时调用 `reloadDefinition(app, agentId)`（该函数也从包根导出）；`remove` 与直接调用 `write` 不触发重新加载。
+`create` / `update` / `reset` 在文档发生变化时调用 `reloadDefinition(app, agent_id)`（该函数也从包根导出）；`remove` 与直接调用 `write` 不触发重新加载。
 
-- 对每个 `agentId` 匹配且当前打开的会话，推送一条 `code` 为 `agent-reloaded` 的 `warning` 通知，然后调用 `app.sessions.restart(sessionId, { toolChange: "refresh" })` 按新定义重启该会话（新定义改变权限时，冻结的工具清单直接换成新装配的一份）。通知文案为 `助手定义「{name}」已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。`；定义没有 `name` 时使用不带名称的同义文案。
-- 重启失败时记录告警 `无法为会话「{sessionId}」重新加载助手定义「{agentId}」：{why}`，其余会话继续处理。
-- 处理结束后发出事件 `agents.changed`，负载为 `{ agentId, reloaded, sessionIds }`；订阅者抛出错误时记录告警 `「agents.changed」的一个订阅者抛错：{why}`。
+- 对每个 `agent_id` 匹配且当前打开的会话，推送一条 `code` 为 `agent-reloaded` 的 `warning` 通知，然后调用 `app.sessions.restart(session_id, { tool_change: "refresh" })` 按新定义重启该会话（新定义改变权限时，冻结的工具清单直接换成新装配的一份）。通知文案为 `助手定义「{name}」已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。`；定义没有 `name` 时使用不带名称的同义文案。
+- 重启失败时记录告警 `无法为会话「{session_id}」重新加载助手定义「{agent_id}」：{why}`，其余会话继续处理。
+- 处理结束后发出事件 `agents.changed`，负载为 `{ agent_id, reloaded, session_ids }`；订阅者抛出错误时记录告警 `「agents.changed」的一个订阅者抛错：{why}`。
 
 ## 使用与配置
 
@@ -70,7 +70,7 @@
 
 - [插件](index.md)：插件接口与装配顺序
 - [助手定义](../../host/guide/settings.md)：定义字段与过程清单
-- [设置插件](settings.md)：`defaultAgent` 的引用与清除
-- [模型目录](models.md)：`modelId` 引用的模型目录
+- [设置插件](settings.md)：`default_agent` 的引用与清除
+- [模型目录](models.md)：`model_id` 引用的模型目录
 - [能力与权限](../../host/guide/capabilities.md)：权限维度与判定
 - [会话](../../host/guide/sessions.md)：写入定义后的会话重启

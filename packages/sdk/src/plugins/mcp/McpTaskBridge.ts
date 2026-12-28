@@ -19,10 +19,10 @@ import type { McpTaskNotice, McpTaskNoticePort, McpTaskTerminalStatus } from "./
 
 export type McpTaskCall =
   | { readonly kind: "immediate"; readonly outcome: TaskOutcome<unknown> }
-  | { readonly kind: "task"; readonly taskId: string };
+  | { readonly kind: "task"; readonly task_id: string };
 
 export interface McpInputContext {
-  readonly sessionId?: string;
+  readonly session_id?: string;
 }
 
 export class McpTaskBridge {
@@ -54,7 +54,7 @@ export class McpTaskBridge {
         : {
             onInputRequest: createApplicationInputHandler<McpInputContext>({
               elicitation: (request, context) =>
-                elicitation(context.applicationContext.sessionId, request.params),
+                elicitation(context.applicationContext.session_id, request.params),
               sampling: () => {
                 throw new Error(
                   this.t(
@@ -83,7 +83,7 @@ export class McpTaskBridge {
     readonly tool: string;
     readonly args: Record<string, unknown>;
     readonly declaration?: ToolDeclaration;
-    readonly sessionId?: string;
+    readonly session_id?: string;
     readonly signal?: AbortSignal;
   }): Promise<McpTaskCall> {
     const preference = taskPreferenceOf(input.declaration?.taskSupport);
@@ -95,7 +95,7 @@ export class McpTaskBridge {
 
         ...(preference === undefined ? {} : { task: { preference } }),
 
-        applicationContext: input.sessionId === undefined ? {} : { sessionId: input.sessionId },
+        applicationContext: input.session_id === undefined ? {} : { session_id: input.session_id },
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       },
     );
@@ -104,30 +104,30 @@ export class McpTaskBridge {
       return { kind: "immediate", outcome: await execution.result() };
     }
 
-    const taskId = execution.handle.taskId;
-    this.executions.set(taskId, execution);
-    void this.watch(taskId, execution, input.sessionId);
-    return { kind: "task", taskId };
+    const task_id = execution.handle.taskId;
+    this.executions.set(task_id, execution);
+    void this.watch(task_id, execution, input.session_id);
+    return { kind: "task", task_id };
   }
 
-  async getResult(taskId: string): Promise<TaskOutcome<unknown>> {
-    const done = this.settled.get(taskId);
+  async getResult(task_id: string): Promise<TaskOutcome<unknown>> {
+    const done = this.settled.get(task_id);
     if (done !== undefined) return done;
 
-    const running = this.executions.get(taskId);
+    const running = this.executions.get(task_id);
     if (running === undefined) {
       throw new Error(
         this.t(
-          "MCP 服务器「{server}」上不存在任务「{taskId}」：该任务不是本次运行发起的，或在本进程获知前已结束",
-          { server: this.server, taskId },
+          "MCP 服务器「{server}」上不存在任务「{task_id}」：该任务不是本次运行发起的，或在本进程获知前已结束",
+          { server: this.server, task_id },
         ),
       );
     }
     return await running.result();
   }
 
-  async cancel(taskId: string): Promise<void> {
-    await this.session.cancelTask(taskId as TaskId);
+  async cancel(task_id: string): Promise<void> {
+    await this.session.cancelTask(task_id as TaskId);
   }
 
   async close(): Promise<void> {
@@ -139,53 +139,53 @@ export class McpTaskBridge {
   }
 
   private async watch(
-    taskId: string,
+    task_id: string,
     execution: ToolExecution<unknown, McpInputContext>,
-    sessionId?: string,
+    session_id?: string,
   ): Promise<void> {
     try {
       const outcome = await execution.result();
-      this.settled.set(taskId, outcome);
+      this.settled.set(task_id, outcome);
 
       const statusMessage =
         outcome.status === "failed" ? outcome.error.message : outcome.task?.statusMessage;
-      await this.report(taskId, outcome.status, statusMessage, sessionId);
+      await this.report(task_id, outcome.status, statusMessage, session_id);
     } catch (cause) {
       this.log.warn(
-        this.t("[mcp] 「{server}」的任务「{taskId}」结束时没有给出结果：{why}", {
+        this.t("[mcp] 「{server}」的任务「{task_id}」结束时没有给出结果：{why}", {
           server: this.server,
-          taskId,
+          task_id,
           why: describe(cause),
         }),
       );
     } finally {
-      this.executions.delete(taskId);
+      this.executions.delete(task_id);
     }
   }
 
   private async report(
-    taskId: string,
+    task_id: string,
     status: McpTaskTerminalStatus,
     statusMessage: string | undefined,
-    sessionId?: string,
+    session_id?: string,
   ): Promise<void> {
     const port = this.port;
 
-    if (port === undefined || sessionId === undefined) return;
+    if (port === undefined || session_id === undefined) return;
 
     const notice: McpTaskNotice = {
       server: this.server,
-      taskId,
+      task_id,
       status,
       ...(statusMessage === undefined ? {} : { statusMessage }),
     };
     try {
-      await port.deliver(sessionId, notice);
+      await port.deliver(session_id, notice);
     } catch (cause) {
       this.log.warn(
-        this.t("[mcp] 「{server}」的任务「{taskId}」的结束通知未能送达：{why}", {
+        this.t("[mcp] 「{server}」的任务「{task_id}」的结束通知未能送达：{why}", {
           server: this.server,
-          taskId,
+          task_id,
           why: describe(cause),
         }),
       );

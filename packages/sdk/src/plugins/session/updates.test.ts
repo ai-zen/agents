@@ -77,8 +77,10 @@ MODEL_FAMILIES[HOLD_FAMILY] = HoldingModel;
 
 const HOLD_CONFIG = {
   version: 2,
-  endpoints: [{ id: "holding", baseUrl: "http://127.0.0.1:1/v1", apiKey: "updates-test" }],
-  textModels: [{ id: "holding", endpointId: "holding", modelName: "holding", family: HOLD_FAMILY }],
+  endpoints: [{ id: "holding", base_url: "http://127.0.0.1:1/v1", api_key: "updates-test" }],
+  text_models: [
+    { id: "holding", endpoint_id: "holding", model_name: "holding", family: HOLD_FAMILY },
+  ],
 };
 
 const opened: {
@@ -100,7 +102,7 @@ afterEach(async () => {
 
 async function hostWithSession(): Promise<{
   readonly client: TRPCClient<HostRouter>;
-  readonly sessionId: string;
+  readonly session_id: string;
 }> {
   const root = await tempDir("agents-state-stream-");
   const cwd = join(root, "project");
@@ -124,7 +126,7 @@ async function hostWithSession(): Promise<{
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "holding" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "holding" }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -149,17 +151,17 @@ async function hostWithSession(): Promise<{
 
   const ensured = await client.workspace.ensure.mutate({ cwd });
   const created = await client.session.create.mutate({
-    workspaceId: ensured.workspace.id,
+    workspace_id: ensured.workspace.id,
   });
-  const sessionId = created.session.id;
-  await client.session.wake.mutate({ sessionId });
+  const session_id = created.session.id;
+  await client.session.wake.mutate({ session_id });
 
-  return { client, sessionId };
+  return { client, session_id };
 }
 
 async function watch(
   client: TRPCClient<HostRouter>,
-  sessionId: string,
+  session_id: string,
 ): Promise<{ readonly updates: StateUpdate[]; readonly stop: () => void }> {
   const updates: StateUpdate[] = [];
   let started: () => void = () => {};
@@ -167,7 +169,7 @@ async function watch(
     started = resolve;
   });
   const subscription = client.session.update.subscribe(
-    { sessionId },
+    { session_id },
     {
       onStarted: () => started(),
       onData: (frame) => {
@@ -184,18 +186,18 @@ function statesOf(updates: readonly StateUpdate[]): string[] {
 }
 
 describe("session.update 上那三档状态", () => {
-  it("三档都在同一条流上：idle 快照 → pending → running → idle 收尾 → pending → running → idle", async () => {
-    const { client, sessionId } = await hostWithSession();
-    const { updates, stop } = await watch(client, sessionId);
+  it("三档都在同一条流上：idle 快照 → pending → working → idle 收尾 → pending → working → idle", async () => {
+    const { client, session_id } = await hostWithSession();
+    const { updates, stop } = await watch(client, session_id);
 
     await until(() => updates.length > 0, "the snapshot frame");
     expect(statesOf(updates)).toEqual(["idle"]);
 
     holding.holdNext = true;
-    await client.session.push.mutate({ sessionId, content: "第一句" });
-    await until(() => holding.calls >= 1 && statesOf(updates).includes("running"), "这批消息开跑");
+    await client.session.push.mutate({ session_id, content: "第一句" });
+    await until(() => holding.calls >= 1 && statesOf(updates).includes("working"), "这批消息开跑");
 
-    await client.session.push.mutate({ sessionId, content: "第二句" });
+    await client.session.push.mutate({ session_id, content: "第二句" });
 
     holding.release();
     await until(
@@ -206,10 +208,10 @@ describe("session.update 上那三档状态", () => {
     expect(statesOf(updates)).toEqual([
       "idle",
       "pending",
-      "running",
+      "working",
       "idle",
       "pending",
-      "running",
+      "working",
       "idle",
     ]);
 
@@ -221,30 +223,30 @@ describe("session.update 上那三档状态", () => {
   }, 30_000);
 
   it("输出闸一开始就关着：队列里压着一条 → pending；开闸跑完 → idle", async () => {
-    const { client, sessionId } = await hostWithSession();
+    const { client, session_id } = await hostWithSession();
 
-    await client.session.gates.mutate({ sessionId, outputPaused: true });
-    await client.session.push.mutate({ sessionId, content: "压着的那句话" });
+    await client.session.gates.mutate({ session_id, output_paused: true });
+    await client.session.push.mutate({ session_id, content: "压着的那句话" });
 
-    const { updates, stop } = await watch(client, sessionId);
+    const { updates, stop } = await watch(client, session_id);
     await until(() => updates.length > 0, "the snapshot frame");
 
     expect(statesOf(updates)).toEqual(["pending"]);
 
-    const openedSession = await client.session.open.query({ sessionId });
+    const openedSession = await client.session.open.query({ session_id });
     expect(openedSession.session.queued).toBe(1);
-    expect(openedSession.session.outputPaused).toBe(true);
+    expect(openedSession.session.output_paused).toBe(true);
     expect(openedSession.session.state).toBe("pending");
 
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(holding.calls).toBe(0);
     expect(statesOf(updates)).toEqual(["pending"]);
 
-    await client.session.continue.mutate({ sessionId });
+    await client.session.continue.mutate({ session_id });
     await until(() => statesOf(updates).includes("idle"), "开闸之后那一轮跑完");
-    expect(statesOf(updates)).toEqual(["pending", "running", "idle"]);
+    expect(statesOf(updates)).toEqual(["pending", "working", "idle"]);
     expect(holding.calls).toBe(1);
-    const settled = await client.session.open.query({ sessionId });
+    const settled = await client.session.open.query({ session_id });
     expect(settled.session.queued).toBe(0);
     expect(settled.session.state).toBe("idle");
     stop();

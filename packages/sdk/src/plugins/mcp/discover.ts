@@ -1,10 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { passThrough, type Translator } from "../../app/translator/index.js";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { Paths } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { asArray, asRecord, describe, textOf } from "../../app/document.js";
+import { migrateMcpDocument } from "../../app/legacy.js";
 import {
   MCP_LAYERS,
   type McpConnectable,
@@ -100,12 +101,32 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
   }
 
   const raw = asRecord(parsed);
-  const declared = raw.mcpServers;
+  const migrated = migrateMcpDocument(raw);
+  const document = migrated.value;
+  const declared = document.mcp_servers;
+
+  if (
+    migrated.changed &&
+    typeof declared === "object" &&
+    declared !== null &&
+    !Array.isArray(declared)
+  ) {
+    try {
+      await writeMcpDocument(file.path, document);
+    } catch (cause) {
+      log.warn(
+        t("无法写回迁移后的 MCP 配置「{file}」：{why}", {
+          file: file.path,
+          why: describe(cause),
+        }),
+      );
+    }
+  }
 
   if (declared === undefined) return empty;
   if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
     log.warn(
-      t("[mcp] 无法读取「{file}」：它的「mcpServers」不是对象；这一层不提供任何配置", {
+      t("[mcp] 无法读取「{file}」：它的「mcp_servers」不是对象；这一层不提供任何配置", {
         file: file.path,
       }),
     );
@@ -114,7 +135,14 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
   return { ...file, servers: declared as Record<string, unknown> };
 }
 
-export function mcpServers(scanned: readonly ScannedLayer[]): readonly McpConnectable[] {
+async function writeMcpDocument(path: string, document: Record<string, unknown>): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = `${path}.${process.pid}.tmp`;
+  await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, "utf-8");
+  await rename(temporary, path);
+}
+
+export function mcp_servers(scanned: readonly ScannedLayer[]): readonly McpConnectable[] {
   const servers: McpConnectable[] = [];
   eachClaimed(scanned, (name, raw) => {
     const server = serverOf(name, raw);

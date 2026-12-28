@@ -6,11 +6,11 @@ export class CallbackTool implements Tool {
   readonly name: string;
   readonly description: string;
   readonly parameters: AgentNS.FunctionDefine["parameters"];
-  callback?: (parsedArgs: any, ctx: ToolCallContext) => any;
+  callback?: (parsed_args: any, ctx: ToolCallContext) => any;
 
   constructor(options: {
     function: AgentNS.FunctionDefine;
-    callback: (parsedArgs: any, ctx: ToolCallContext) => any;
+    callback: (parsed_args: any, ctx: ToolCallContext) => any;
   }) {
     this.name = options.function.name;
     this.description = options.function.description;

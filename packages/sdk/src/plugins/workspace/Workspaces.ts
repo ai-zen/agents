@@ -61,8 +61,8 @@ export interface MentionFileList {
 
 export interface RemovedWorkspace {
   readonly sessions: string[];
-  readonly messages: number;
-  readonly inbox: number;
+  readonly message_count: number;
+  readonly inbox_count: number;
 }
 
 export class Workspaces {
@@ -103,11 +103,11 @@ export class Workspaces {
       id: this.app.ids.next(),
       cwd: absolute,
       name: name === undefined || name === "" ? basename(absolute) : name,
-      createdAt: this.app.clock.now(),
+      created_at: this.app.clock.now(),
     };
     this.app.store.workspaces.put(row);
 
-    emitFact(this.app.events, { name: "workspace.created", workspaceId: row.id, cwd: row.cwd });
+    emitFact(this.app.events, { name: "workspace.created", workspace_id: row.id, cwd: row.cwd });
     return row;
   }
 
@@ -120,12 +120,12 @@ export class Workspaces {
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("无法重命名项目「{workspaceId}」：存储中没有该记录", {
-          workspaceId: id,
+        this.app.translator.t("无法重命名项目「{workspace_id}」：存储中没有该记录", {
+          workspace_id: id,
         }),
         {
           entity: "workspace",
-          workspaceId: id,
+          workspace_id: id,
         },
       );
     }
@@ -140,12 +140,12 @@ export class Workspaces {
     if (this.row(id) === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("无法打开项目「{workspaceId}」：存储中没有该记录", {
-          workspaceId: id,
+        this.app.translator.t("无法打开项目「{workspace_id}」：存储中没有该记录", {
+          workspace_id: id,
         }),
         {
           entity: "workspace",
-          workspaceId: id,
+          workspace_id: id,
         },
       );
     }
@@ -164,12 +164,12 @@ export class Workspaces {
   async remove(id: string): Promise<RemovedWorkspace> {
     const cwd = this.row(id)?.cwd;
     const sessions = this.app.store.sessions.listByWorkspace(id).map((row) => row.id);
-    let messages = 0;
-    let inbox = 0;
-    for (const sessionId of sessions) {
-      const removed = await this.app.sessions.delete(sessionId);
-      messages += removed.messages;
-      inbox += removed.inbox;
+    let message_count = 0;
+    let inbox_count = 0;
+    for (const session_id of sessions) {
+      const removed = await this.app.sessions.delete(session_id);
+      message_count += removed.message_count;
+      inbox_count += removed.inbox_count;
     }
     this.app.store.workspaces.delete(id);
 
@@ -179,33 +179,33 @@ export class Workspaces {
 
     emitFact(this.app.events, {
       name: "workspace.removed",
-      workspaceId: id,
+      workspace_id: id,
       sessions: sessions.length,
     });
-    return { sessions, messages, inbox };
+    return { sessions, message_count, inbox_count };
   }
 
-  async mentionFileList(workspaceId: string, query?: string): Promise<MentionFileList> {
-    const listed = await this.listMentionFiles(workspaceId, query);
+  async mentionFileList(workspace_id: string, query?: string): Promise<MentionFileList> {
+    const listed = await this.listMentionFiles(workspace_id, query);
     if (listed.state === "scanning") return { state: "scanning", files: [] };
     return { state: "ready", files: [...listed.files] };
   }
 
-  private async listMentionFiles(workspaceId: string, query?: string): Promise<MentionFiles> {
-    const row = this.row(workspaceId);
+  private async listMentionFiles(workspace_id: string, query?: string): Promise<MentionFiles> {
+    const row = this.row(workspace_id);
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("未找到项目「{workspaceId}」：存储中没有该记录", { workspaceId }),
+        this.app.translator.t("未找到项目「{workspace_id}」：存储中没有该记录", { workspace_id }),
         {
           entity: "workspace",
-          workspaceId,
+          workspace_id,
         },
       );
     }
 
     const cwd = row.cwd;
-    const hit = this.mentionCache.get(workspaceId);
+    const hit = this.mentionCache.get(workspace_id);
     if (
       hit !== undefined &&
       hit.cwd === cwd &&
@@ -218,45 +218,45 @@ export class Workspaces {
     if (info === null || !info.isDirectory()) {
       throw new HostError(
         "workspace-cwd-missing",
-        this.app.translator.t("项目「{workspaceId}」的目录「{cwd}」不存在", { workspaceId, cwd }),
+        this.app.translator.t("项目「{workspace_id}」的目录「{cwd}」不存在", { workspace_id, cwd }),
         {
           entity: "workspace",
-          workspaceId,
+          workspace_id,
           cwd,
         },
       );
     }
 
-    if (!this.mentionInFlight.has(workspaceId)) {
-      this.mentionInFlight.add(workspaceId);
+    if (!this.mentionInFlight.has(workspace_id)) {
+      this.mentionInFlight.add(workspace_id);
       void listIn(cwd, this.app.clock)
         .then((files) =>
-          this.mentionCache.set(workspaceId, { cwd, scannedAt: this.app.clock.now(), files }),
+          this.mentionCache.set(workspace_id, { cwd, scannedAt: this.app.clock.now(), files }),
         )
         .catch(() => undefined)
-        .finally(() => this.mentionInFlight.delete(workspaceId));
+        .finally(() => this.mentionInFlight.delete(workspace_id));
     }
 
     return { state: "scanning" };
   }
 
   async reload(
-    workspaceId: string,
-    options?: { readonly toolChange?: ToolChangeMode },
+    workspace_id: string,
+    options?: { readonly tool_change?: ToolChangeMode },
   ): Promise<WorkspaceReloadReport> {
-    const row = this.row(workspaceId);
+    const row = this.row(workspace_id);
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("无法重新加载项目「{workspaceId}」：存储中没有该记录", {
-          workspaceId,
+        this.app.translator.t("无法重新加载项目「{workspace_id}」：存储中没有该记录", {
+          workspace_id,
         }),
-        { entity: "workspace", workspaceId },
+        { entity: "workspace", workspace_id },
       );
     }
     const cwd = row.cwd;
 
-    const opened = this.get(workspaceId);
+    const opened = this.get(workspace_id);
     const liveWorkspace =
       opened === undefined
         ? undefined
@@ -266,10 +266,10 @@ export class Workspaces {
           );
     const live = liveWorkspace !== undefined;
 
-    const notRefreshed = this.list()
-      .filter((other) => other.id !== workspaceId)
+    const not_refreshed = this.list()
+      .filter((other) => other.id !== workspace_id)
       .map((other) => ({
-        workspaceId: other.id,
+        workspace_id: other.id,
         cwd: other.cwd,
         live: this.get(other.id) !== undefined,
       }));
@@ -314,11 +314,11 @@ export class Workspaces {
 
     const readings = readingsOf(this.app, cwd, failed);
 
-    const seated = await this.app.sessions.reassemble(workspaceId, options);
+    const seated = await this.app.sessions.reassemble(workspace_id, options);
 
     this.app.events.emit({
       name: "workspace.refreshed",
-      workspaceId,
+      workspace_id,
       cwd,
       live,
       available: { ...readings.counts },
@@ -327,14 +327,14 @@ export class Workspaces {
     });
 
     return {
-      workspaceId,
+      workspace_id,
       cwd,
       live,
       reread,
       errors,
       sources: readings.sources,
       available: readings.counts,
-      notRefreshed,
+      not_refreshed,
     };
   }
 }

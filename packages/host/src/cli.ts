@@ -1,5 +1,4 @@
 import { sendToSession } from "./send/send.js";
-import { ensureApp, runningApp } from "./app/ensure.js";
 import { pipeAcp } from "./acp/pipe.js";
 import {
   Credentials,
@@ -17,7 +16,14 @@ import {
   type Versions,
 } from "@ai-zen/agents-sdk";
 import { hostVersion, hostVersions } from "./version.js";
-import { connectHost, localToken } from "@ai-zen/agents-sdk/server-client";
+import {
+  connectHost,
+  ensureHost,
+  localHostOf,
+  runningHost,
+  type HostAt,
+  type LocalHostLookup,
+} from "@ai-zen/agents-sdk/server-client";
 import { relayDialOf, type RelayTarget } from "./relay/dial.js";
 import { startRelayLink } from "./relay/RelayLink.js";
 import { UsageError } from "./usage.js";
@@ -27,6 +33,20 @@ const PUBLIC = "0.0.0.0";
 const DEFAULT_PORT = 8790;
 
 const SPAWN_FLAGS: readonly string[] = ["--port", "0"];
+
+async function ensureLocalHost(dataRoot: string, flags: readonly string[]): Promise<HostAt> {
+  const entry = process.argv[1];
+  if (entry === undefined) {
+    throw new Error("Cannot start the app: this process has no argv[1] to run again");
+  }
+  const at = await ensureHost(pathsFor(dataRoot), {
+    entry,
+    flags,
+    t: translatorFor("en"),
+  });
+  at.spawned?.unref();
+  return at;
+}
 
 const USAGE = `usage: agents-host <command> [options]
 
@@ -289,10 +309,10 @@ async function runToken(command: TokenCommand): Promise<number> {
       return 1;
     }
     process.stdout.write(`Revoked ${revoked.credential.id}\n`);
-    const revokedAt = revoked.credential.revokedAt;
+    const revoked_at = revoked.credential.revoked_at;
 
-    if (revoked.alreadyRevoked && revokedAt !== null) {
-      process.stdout.write(`Already revoked at ${isoTime(revokedAt)}\n`);
+    if (revoked.alreadyRevoked && revoked_at !== null) {
+      process.stdout.write(`Already revoked at ${isoTime(revoked_at)}\n`);
     }
     return 0;
   } finally {
@@ -301,7 +321,7 @@ async function runToken(command: TokenCommand): Promise<number> {
 }
 
 function formatCredential(row: CredentialRow): string {
-  const status = row.revokedAt === null ? "valid" : `revoked (${isoTime(row.revokedAt)})`;
+  const status = row.revoked_at === null ? "valid" : `revoked (${isoTime(row.revoked_at)})`;
   return row.note === "" ? `${row.id}  ${status}` : `${row.id}  ${status}  ${row.note}`;
 }
 
@@ -311,7 +331,7 @@ interface SendCommand {
   readonly content: string;
   readonly priority?: "high" | "low";
   readonly source?: string;
-  readonly idempotencyKey?: string;
+  readonly idempotency_key?: string;
 }
 
 function parseSendCommand(words: readonly string[]): SendCommand {
@@ -330,7 +350,7 @@ function parseSendCommand(words: readonly string[]): SendCommand {
   let session: string | undefined;
   let priority: "high" | "low" | undefined;
   let source: string | undefined;
-  let idempotencyKey: string | undefined;
+  let idempotency_key: string | undefined;
   for (let at = 0; at < dash; at += 1) {
     const flag = words[at];
 
@@ -368,7 +388,7 @@ function parseSendCommand(words: readonly string[]): SendCommand {
     if (flag === "--idempotency-key") {
       if (value === undefined)
         throw new UsageError("Cannot read --idempotency-key: no key follows");
-      idempotencyKey = value;
+      idempotency_key = value;
       at += 1;
       continue;
     }
@@ -383,19 +403,19 @@ function parseSendCommand(words: readonly string[]): SendCommand {
     content: body.join(" "),
     ...(priority === undefined ? {} : { priority }),
     ...(source === undefined ? {} : { source }),
-    ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    ...(idempotency_key === undefined ? {} : { idempotency_key }),
   };
 }
 
 async function runSend(command: SendCommand): Promise<number> {
-  await ensureApp(command.dataRoot, SPAWN_FLAGS);
+  await ensureLocalHost(command.dataRoot, SPAWN_FLAGS);
   const outcome = await sendToSession(command);
   if (!outcome.ok) {
     writeStderr(outcome.sentence);
     return 1;
   }
   process.stdout.write(
-    `${JSON.stringify({ sessionId: outcome.sessionId, messageId: outcome.messageId })}\n`,
+    `${JSON.stringify({ session_id: outcome.session_id, message_id: outcome.message_id })}\n`,
   );
   return 0;
 }
@@ -508,14 +528,16 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
 
 async function serve(options: ServeOptions): Promise<number> {
   relayDialOf(options, pathsFor(options.dataRoot));
-  const ensured = await ensureApp(options.dataRoot, appFlagsOf(options));
-  if (ensured.started) {
-    writeStderr(`serving at ${ensured.url} (pid ${ensured.pid}, data root ${options.dataRoot})`);
+  const ensured = await ensureLocalHost(options.dataRoot, appFlagsOf(options));
+  if (ensured.spawned !== undefined) {
+    writeStderr(
+      `serving at ${ensured.info.url} (pid ${ensured.info.pid}, data root ${options.dataRoot})`,
+    );
     writeStderr(`logs: ${ensured.logFile}`);
     return 0;
   }
   writeStderr(
-    `already serving at ${ensured.url} (pid ${ensured.pid}, data root: ${options.dataRoot}): nothing to do`,
+    `already serving at ${ensured.info.url} (pid ${ensured.info.pid}, data root: ${options.dataRoot}): nothing to do`,
   );
   return 0;
 }
@@ -543,8 +565,8 @@ function relayLinkOf(relay: RelayTarget): RelayDial {
 }
 
 async function runAcp(dataRoot: string): Promise<number> {
-  const app = await ensureApp(dataRoot, SPAWN_FLAGS);
-  const outcome = await pipeAcp({ dataRoot, url: app.url });
+  const app = await ensureLocalHost(dataRoot, SPAWN_FLAGS);
+  const outcome = await pipeAcp({ dataRoot, url: app.info.url });
   if (!outcome.ok) {
     writeStderr(outcome.sentence);
     return 1;
@@ -553,18 +575,25 @@ async function runAcp(dataRoot: string): Promise<number> {
 }
 
 async function runStop(dataRoot: string): Promise<number> {
-  const running = await runningApp(dataRoot);
+  const paths = pathsFor(dataRoot);
+  const running = await runningHost(paths, { t: translatorFor("en") });
   if (running === undefined) {
     writeStderr(`no app is running on this data root (${dataRoot}): nothing to stop`);
     return 0;
   }
-  const paths = pathsFor(dataRoot);
-  const token = localToken(paths.tokenFile);
-  if (token === "") {
-    writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
+  const found = localHostOf(paths);
+  if (!found.ok) {
+    if (found.problem === "no-token") {
+      writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
+      return 1;
+    }
+    writeStderr(`Cannot reach the app at ${running.url}: ${localHostProblemText(found)}`);
     return 1;
   }
-  const connected = await connectHost(running.url, { token, t: translatorFor("en") });
+  const connected = await connectHost(found.info.url, {
+    token: found.token,
+    t: translatorFor("en"),
+  });
   try {
     await connected.client.host.shutdown.mutate();
   } finally {
@@ -572,6 +601,16 @@ async function runStop(dataRoot: string): Promise<number> {
   }
   writeStderr(`stopped the app at ${running.url} (pid ${running.pid})`);
   return 0;
+}
+
+function localHostProblemText(
+  found: Extract<LocalHostLookup, { ok: false; problem: "unreadable" | "missing" | "dead" }>,
+): string {
+  if (found.problem === "unreadable") {
+    return found.cause instanceof Error ? found.cause.message : String(found.cause);
+  }
+  if (found.problem === "missing") return "no discovery file";
+  return `process ${String(found.info.pid)} is not running`;
 }
 
 async function printVersion(): Promise<number> {

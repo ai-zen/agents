@@ -13,7 +13,7 @@ export interface PendingAttach {
   readonly hostId: string;
   readonly epoch: number;
   readonly client: WebSocket;
-  readonly expiresAt: number;
+  readonly expires_at: number;
 }
 
 export interface Retired {

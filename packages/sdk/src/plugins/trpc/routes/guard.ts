@@ -7,17 +7,17 @@ export const guardRoutes = {
   "session.updateThresholds": hostProcedure
     .input(
       z.object({
-        sessionId: z.string(),
-        handoffThreshold: z.number().nullable(),
-        guardThreshold: z.number().nullable(),
+        session_id: z.string(),
+        handoff_threshold: z.number().nullable(),
+        guard_threshold: z.number().nullable(),
       }),
     )
     .output(z.object({ session: sessionViewSchema }))
     .mutation(async ({ input, ctx }) => {
-      ctx.app.guard.updateThresholds(input.sessionId, {
-        handoffThreshold: input.handoffThreshold,
-        guardThreshold: input.guardThreshold,
+      ctx.app.guard.updateThresholds(input.session_id, {
+        handoff_threshold: input.handoff_threshold,
+        guard_threshold: input.guard_threshold,
       });
-      return { session: await ctx.app.sessions.viewOf(input.sessionId) };
+      return { session: await ctx.app.sessions.viewOf(input.session_id) };
     }),
 } as const satisfies HostRoutes;

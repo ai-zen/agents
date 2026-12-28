@@ -9,10 +9,10 @@ export const WAKE_SESSION_TOOL = "wake_session";
 export type PeerSessionActivity = "working" | "pending" | "idle";
 
 export type PeerSessionRejectReason =
-  "model_unresolved" | "no-caller" | "agent_missing" | "workspace_missing";
+  "model-unresolved" | "no-caller" | "agent-missing" | "workspace-missing";
 
 export type PeerSessionCreated =
-  | { ok: true; sessionId: string; label: string }
+  | { ok: true; session_id: string; label: string }
   | { ok: false; reason: PeerSessionRejectReason; hint?: string };
 
 export type PeerSessionStatus =
@@ -28,7 +28,7 @@ export type PeerSessionStatus =
       lastMessage: string | null;
     };
 
-export type PeerSessionWakeRejectReason = "model_unresolved";
+export type PeerSessionWakeRejectReason = "model-unresolved";
 
 export type PeerSessionWoken =
   | { found: false }

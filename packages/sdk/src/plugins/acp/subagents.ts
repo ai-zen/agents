@@ -1,4 +1,5 @@
 import type { SessionView } from "../session/records.js";
+import { acpStateOf } from "./dialect.js";
 
 export interface AcpSubagentUpdate {
   readonly sessionUpdate: "subagent_update";
@@ -30,11 +31,8 @@ export function subagentGoneOf(childId: string): AcpSubagentUpdate {
 }
 
 function stateOf(view: SessionView): AcpSubagentState {
-  if (!view.alive) return { state: "unknown" };
-  if (view.state === "working") return { state: "running" };
-  if (view.state === "pending") return { state: "_pending" };
-  if (view.state === "idle") return { state: "idle" };
-  return { state: "unknown" };
+  if (!view.alive || view.state === undefined) return { state: "unknown" };
+  return { state: acpStateOf(view.state) };
 }
 
 export class SubagentStates {

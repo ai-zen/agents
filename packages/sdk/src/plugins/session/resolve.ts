@@ -14,12 +14,12 @@ export interface SessionReader {
 
 export async function resolveSession(
   reader: SessionReader,
-  sessionId: string,
+  session_id: string,
 ): Promise<ResolvedSession | undefined> {
-  const row = reader.row(sessionId);
+  const row = reader.row(session_id);
   if (row === undefined) return undefined;
-  const live = reader.get(sessionId);
+  const live = reader.get(session_id);
 
-  const session = live === undefined ? undefined : await reader.liveIfAssembled(sessionId, live);
+  const session = live === undefined ? undefined : await reader.liveIfAssembled(session_id, live);
   return { row, session };
 }

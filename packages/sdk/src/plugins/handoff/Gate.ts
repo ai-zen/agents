@@ -69,14 +69,14 @@ export class HandoffGate implements AgentHooks {
     return this.handoffPath !== undefined;
   }
 
-  onToolStart({ toolCall }: ToolHookContext): string | undefined {
+  onToolStart({ tool_call }: ToolHookContext): string | undefined {
     const handoffPath = this.handoffPath;
     if (handoffPath === undefined) return undefined;
 
-    const name = toolCall.tool_call?.function?.name ?? "";
+    const name = tool_call.tool_call?.function?.name ?? "";
 
     if (name === WRITE_TOOL.name) {
-      if (this.documentPathOf(toolCall) === handoffPath) return undefined;
+      if (this.documentPathOf(tool_call) === handoffPath) return undefined;
       return `During the handoff round the only allowed write is the handoff document: ${handoffPath} (pass that path to ${WRITE_TOOL.name} exactly as given), start writing now.`;
     }
 
@@ -87,11 +87,11 @@ export class HandoffGate implements AgentHooks {
     return undefined;
   }
 
-  onToolEnd({ toolCall }: ToolHookContext): void {
+  onToolEnd({ tool_call }: ToolHookContext): void {
     const handoffPath = this.handoffPath;
     if (handoffPath === undefined) return;
-    if (this.documentPathOf(toolCall) !== handoffPath) return;
-    const status = toolCall.resultMessage?.status;
+    if (this.documentPathOf(tool_call) !== handoffPath) return;
+    const status = tool_call.result_message?.status;
     this.conclude?.(status === AgentNS.MessageStatus.Aborted ? "interrupted" : "written");
   }
 
@@ -122,14 +122,14 @@ export class HandoffGate implements AgentHooks {
     this.onStop();
   }
 
-  private documentPathOf(toolCall: ToolCallContext): string | undefined {
-    if (toolCall.tool_call?.function?.name !== WRITE_TOOL.name) return undefined;
-    const raw = toolCall.parsedArgs?.path;
+  private documentPathOf(tool_call: ToolCallContext): string | undefined {
+    if (tool_call.tool_call?.function?.name !== WRITE_TOOL.name) return undefined;
+    const raw = tool_call.parsed_args?.path;
     if (typeof raw !== "string" || raw.trim() === "") return undefined;
-    return resolveIn(toolCall.cwd, raw);
+    return resolveIn(tool_call.cwd, raw);
   }
 }
 
 export function sessionIdOf(agent: Agent | undefined): string | undefined {
-  return agent?.sessionId;
+  return agent?.session_id;
 }

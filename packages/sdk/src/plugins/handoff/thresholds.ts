@@ -9,8 +9,8 @@ export interface SessionRowReader {
 export type ThresholdsDeps = Pick<App, "agents"> & { readonly rows: SessionRowReader };
 
 export interface ThresholdTarget {
-  readonly sessionId: string;
-  readonly agentId: string;
+  readonly session_id: string;
+  readonly agent_id: string;
 }
 
 export interface ThresholdLines {
@@ -19,13 +19,13 @@ export interface ThresholdLines {
 }
 
 export function thresholdsOf(app: ThresholdsDeps, target: ThresholdTarget): ThresholdLines {
-  const row = app.rows.row(target.sessionId);
+  const row = app.rows.row(target.session_id);
   const cells = handoffCellsOf(row);
 
-  const declared = app.agents.get(row?.agentId ?? target.agentId);
+  const declared = app.agents.get(row?.agent_id ?? target.agent_id);
 
   return {
-    handoff: cells.handoffThreshold ?? declared?.handoffThreshold ?? DEFAULT_HANDOFF_LINE,
-    guard: cells.guardThreshold ?? declared?.guardThreshold ?? null,
+    handoff: cells.handoff_threshold ?? declared?.handoff_threshold ?? DEFAULT_HANDOFF_LINE,
+    guard: cells.guard_threshold ?? declared?.guard_threshold ?? null,
   };
 }

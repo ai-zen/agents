@@ -1,6 +1,6 @@
 # @ai-zen/agents-core
 
-AI-Zen Agents 的内核：一个 `Agent` 从输入队列接收投递，将每次请求交给 `Model` 适配器，执行模型请求的工具，并将每一步作为事件报告。内核不涉及文件、存储、权限、配置，也不包含面向用户的文案，且不内置厂商协议适配（只提供一个包装 OpenAI 兼容客户端的 `fromOpenAI`）。
+AI-Zen Agents 的内核：一个 `Agent` 从输入队列接收投递，将每次请求交给 `Model` 适配器，执行模型请求的工具，并将每一步作为事件报告。内核不涉及文件、存储、权限、配置，也不包含面向用户的文案，且不内置厂商协议适配（模型适配在 SDK 中）。
 
 [English](README.md) | 中文
 
@@ -52,24 +52,9 @@ pong
 
 常驻 Agent 是省略 `lifetime` 的同一对象（默认值为 `"resident"`）：`start()` 启动并等待投递，`send()` 可随时向队列添加条目，`stop()` 排空队列后结束，`idle` 事件报告一批处理完成。从文件装配 Agent 以及常驻运行时属于 [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk)。
 
-## 用 OpenAI 客户端作为模型
+## 模型适配器
 
-`fromOpenAI` 把官方 `openai` 客户端（或任何具有 `chat.completions.create` 的客户端）包成 `Model`，不需要自己实现适配器：
-
-```ts
-import OpenAI from "openai";
-import { Agent, Message, fromOpenAI } from "@ai-zen/agents-core";
-
-const model = fromOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), {
-  model: "gpt-4.1-mini",
-});
-const agent = new Agent({
-  model,
-  messages: [Message.System("Answer in one word.")],
-  lifetime: "one-shot",
-});
-console.log((await agent.runOnce("ping")).at(-1)?.content);
-```
+内核不自带厂商协议适配器：实现 `Model` 的四个受保护方法（`formatBody`、`post`、`formatStream`、`formatError`），或使用 [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk) 中的适配器（Chat Completions、Responses、Anthropic Messages、DeepSeek、智谱、opencode-go）。
 
 ## 循环结构
 
@@ -107,7 +92,7 @@ start() → outer loop
 ## 设计原则
 
 - 消息数组即为全部状态：没有影子副本、快照或 diff。下一批开头的修复步骤会修正半截消息或未配对的工具结果。
-- 中断是数据而非回滚：`abortedStrategy` 决定被中断的回合保留（`keep`：回答留下模型已说的内容，缺结果的工具调用补一条 `status: "abort"`、正文为 `abortedReason` 的结果）还是删除（`drop`）。两者均为构造选项。工具结果消息的 `status` 就是它的结局（`completed` / `error` / `abort`），修复与恢复都不改写它，被中断的消息照常进入下一轮请求。
+- 中断是数据而非回滚：`aborted_strategy` 决定被中断的回合保留（`keep`：回答留下模型已说的内容，缺结果的工具调用补一条 `status: "abort"`、正文为 `aborted_reason` 的结果）还是删除（`drop`）。两者均为构造选项。工具结果消息的 `status` 就是它的结局（`completed` / `error` / `abort`），修复与恢复都不改写它，被中断的消息照常进入下一轮请求。
 - 错误保留在失败对象上：`AgentError` 携带以下错误码之一（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`）；同一实例既是 `failed` 事件的载荷，也是消息的 `error`，因此可通过 `AgentError.fromJSON()` 从存储中重建。
 - 观察与干预分离：`on()` 报告，`use()` 决策，只有上文列出的可拒绝钩子拥有否决权。
 
@@ -128,9 +113,9 @@ start() → outer loop
 | `send(input?)` | 向队列添加一个条目后返回；在已关闭的 Agent 上抛出 `closed`，输入闸关闭时抛出 `input-paused`；未提供 input 时，条目不含正文，仅用于唤醒循环 |
 | `sendAndWait(input?, { signal })` | 必要时启动，发送，等待至空闲并返回消息；仅限一次性 Agent |
 | `runOnce(input?, { signal })` | 启动、发送、关闭，等待 Agent 结束并返回消息；仅限一次性 Agent，且仅在 Agent 尚未启动时可用 |
-| `restore(entries)` | 将存储的条目原样放回：`createdAt` 不变、不补默认值、不发出 `inbox-added`。一次性 Agent、已关闭的 Agent 或格式不完整的条目会被拒绝 |
+| `restore(entries)` | 将存储的条目原样放回：`created_at` 不变、不补默认值、不发出 `inbox-added`。一次性 Agent、已关闭的 Agent 或格式不完整的条目会被拒绝 |
 | `clearInbox()` | 清空队列并返回被清除的条目 |
-| `rewind(messageId)` | 丢弃该消息及其后的全部消息，并返回被丢弃的消息 |
+| `rewind(message_id)` | 丢弃该消息及其后的全部消息，并返回被丢弃的消息 |
 | `inboxPending` / `inboxSize` | 读取队列而不取走任何内容 |
 
 其余导出内容（`Model`、`Message`、`Tool`、`CallbackTool`、`ToolCallContext`、`applyChunk`、`AgentError`、`AgentNS` 命名空间、`CORE_VERSION` 等）的类型定义见 `dist/index.d.ts`。设计说明见 [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md)。

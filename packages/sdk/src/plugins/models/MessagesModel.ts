@@ -8,7 +8,7 @@ import {
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel } from "./EndpointModel.js";
+import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
 
@@ -54,8 +54,8 @@ export class MessagesModel extends EndpointModel {
 
   protected override wireHeaders(): Record<string, string> {
     const headers = super.wireHeaders();
-    if (headers["authorization"] === `Bearer ${this.apiKey}`) delete headers["authorization"];
-    if (headers["x-api-key"] === undefined) headers["x-api-key"] = this.apiKey;
+    if (headers["authorization"] === `Bearer ${this.api_key}`) delete headers["authorization"];
+    if (headers["x-api-key"] === undefined) headers["x-api-key"] = this.api_key;
     if (headers["anthropic-version"] === undefined)
       headers["anthropic-version"] = ANTHROPIC_VERSION;
     return headers;
@@ -89,11 +89,13 @@ export class MessagesModel extends EndpointModel {
   protected formatParams(params: ChatParams | undefined): Record<string, unknown> {
     const wire: Record<string, unknown> = {
       max_tokens:
-        params?.maxOutputTokens ?? this.declaration.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+        params?.max_output_tokens ??
+        this.declaration.max_output_tokens ??
+        DEFAULT_MAX_OUTPUT_TOKENS,
     };
     if (params === undefined) return wire;
-    if (params.reasoningLevel !== undefined) {
-      Object.assign(wire, this.formatReasoningLevel(params.reasoningLevel));
+    if (params.reasoning_level !== undefined) {
+      Object.assign(wire, this.formatReasoningLevel(params.reasoning_level));
     }
     if (params.temperature !== undefined) wire.temperature = params.temperature;
     if (params.stop !== undefined) wire.stop_sequences = params.stop;
@@ -148,7 +150,7 @@ export class MessagesModel extends EndpointModel {
         case AgentNS.Role.Assistant: {
           const content: unknown[] = [];
 
-          if (message.modelId === this.id) content.push(...(message.reasoning?.receipts ?? []));
+          if (message.model_id === this.id) content.push(...(message.reasoning?.receipts ?? []));
 
           const text = plainTextOf(message);
           if (text !== undefined) content.push({ type: "text", text });
@@ -208,18 +210,18 @@ export class MessagesModel extends EndpointModel {
   }
 
   private async wireAssetImage(block: AgentNS.AssetImageSection): Promise<Record<string, unknown>> {
-    const content = await this.assets?.contentOf(block.assetId);
+    const content = await this.assets?.contentOf(block.asset_id);
     if (content === undefined) {
       throw new AgentError(
         "asset-unsupported",
-        this.t("无法发送图片「{assetId}」：该图片的字节未加载", { assetId: block.assetId }),
+        this.t("无法发送图片「{asset_id}」：该图片的字节未加载", { asset_id: block.asset_id }),
       );
     }
     return {
       type: "image",
       source: {
         type: "base64",
-        media_type: block.mimeType ?? content.mimeType,
+        media_type: block.mime_type ?? content.mime_type,
         data: Buffer.from(content.bytes).toString("base64"),
       },
     };
@@ -429,14 +431,6 @@ function usageOf(usage: WireUsage): AgentNS.Usage | undefined {
   return formatted;
 }
 
-function slotOf(slots: Map<number, number>, index: number): number {
-  const known = slots.get(index);
-  if (known !== undefined) return known;
-  const slot = slots.size;
-  slots.set(index, slot);
-  return slot;
-}
-
 function finishReasonOf(reason: string, t: Translator): AgentNS.FinishReason {
   switch (reason) {
     case "end_turn":
@@ -451,19 +445,6 @@ function finishReasonOf(reason: string, t: Translator): AgentNS.FinishReason {
     default:
       throw new AgentError("stream-failed", t("无法识别 stop_reason「{reason}」", { reason }));
   }
-}
-
-function plainTextOf(message: AgentNS.Message): string | undefined {
-  const content = message.content;
-  if (typeof content === "string") return content === "" ? undefined : content;
-  if (content === undefined) return undefined;
-
-  let text = "";
-  for (const section of content) {
-    if (section.type !== "text") continue;
-    text += text === "" ? section.text : `\n${section.text}`;
-  }
-  return text === "" ? undefined : text;
 }
 
 function imageSource(url: string): Record<string, unknown> | undefined {

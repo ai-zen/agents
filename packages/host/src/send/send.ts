@@ -1,12 +1,6 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
 import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
-import {
-  connectHost,
-  isProcessAlive,
-  isTRPCClientError,
-  localToken,
-  readHostFile,
-} from "@ai-zen/agents-sdk/server-client";
+import { connectHost, isTRPCClientError, localHostOf } from "@ai-zen/agents-sdk/server-client";
 
 type Connected = Awaited<ReturnType<typeof connectHost>>;
 
@@ -19,61 +13,59 @@ export interface SendOptions {
 
   readonly priority?: "high" | "low";
 
-  readonly idempotencyKey?: string;
+  readonly idempotency_key?: string;
 
   readonly source?: string;
 }
 
 export type SendOutcome =
-  | { readonly ok: true; readonly sessionId: string; readonly messageId: string }
+  | { readonly ok: true; readonly session_id: string; readonly message_id: string }
   | { readonly ok: false; readonly sentence: string };
 
 export async function sendToSession(options: SendOptions): Promise<SendOutcome> {
   const paths = pathsFor(options.dataRoot);
 
-  let found: ReturnType<typeof readHostFile>;
-  try {
-    found = readHostFile(paths.hostFile);
-  } catch (cause) {
-    return refused(`Cannot read the discovery file ${paths.hostFile}: ${describe(cause)}`);
-  }
-  if (found === undefined) {
-    return refused(`Cannot reach a host: no discovery file at ${paths.hostFile}`);
-  }
-
-  if (!isProcessAlive(found.pid)) {
-    return refused(
-      `Cannot reach the host at ${found.url}: process ${String(found.pid)} is not running (${paths.hostFile})`,
-    );
-  }
-  const token = localToken(paths.tokenFile);
-  if (token === "") {
+  const found = localHostOf(paths);
+  if (!found.ok) {
+    if (found.problem === "unreadable") {
+      return refused(`Cannot read the discovery file ${paths.hostFile}: ${describe(found.cause)}`);
+    }
+    if (found.problem === "missing") {
+      return refused(`Cannot reach a host: no discovery file at ${paths.hostFile}`);
+    }
+    if (found.problem === "dead") {
+      return refused(
+        `Cannot reach the host at ${found.info.url}: process ${String(found.info.pid)} is not running (${paths.hostFile})`,
+      );
+    }
     return refused(`Cannot present a host token: "${paths.tokenFile}" holds none`);
   }
+  const url = found.info.url;
+  const token = found.token;
 
   let connected: Connected;
   try {
-    connected = await connectHost(found.url, { token, t: translatorFor("en") });
+    connected = await connectHost(url, { token, t: translatorFor("en") });
   } catch (cause) {
-    return refused(`Cannot connect to the host at ${found.url}: ${describe(cause)}`);
+    return refused(`Cannot connect to the host at ${url}: ${describe(cause)}`);
   }
   try {
     let sessions: readonly SessionView[];
     try {
       ({ sessions } = await connected.client.session.list.query({}));
     } catch (cause) {
-      return refused(`Cannot read the sessions of the host at ${found.url}: ${describe(cause)}`);
+      return refused(`Cannot read the sessions of the host at ${url}: ${describe(cause)}`);
     }
 
     const pick = pickSession(sessions, options.session);
     if (pick === undefined) {
       return refused(
-        `Cannot find the session "${options.session}": the host at ${found.url} has no session with that id or name`,
+        `Cannot find the session "${options.session}": the host at ${url} has no session with that id or name`,
       );
     }
     if (pick.kind === "shared") {
       return refused(
-        `Cannot tell which session "${options.session}" is meant: ${String(pick.sessionIds.length)} sessions share that name (${pick.sessionIds.join(", ")})`,
+        `Cannot tell which session "${options.session}" is meant: ${String(pick.session_ids.length)} sessions share that name (${pick.session_ids.join(", ")})`,
       );
     }
     if (!pick.view.alive) {
@@ -84,13 +76,15 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
 
     try {
       const receipt = await connected.client.session.push.mutate({
-        sessionId: pick.view.id,
+        session_id: pick.view.id,
         content: options.content,
         ...(options.priority === undefined ? {} : { priority: options.priority }),
-        ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
+        ...(options.idempotency_key === undefined
+          ? {}
+          : { idempotency_key: options.idempotency_key }),
         ...(options.source === undefined ? {} : { source: options.source }),
       });
-      return { ok: true, sessionId: receipt.sessionId, messageId: receipt.messageId };
+      return { ok: true, session_id: receipt.session_id, message_id: receipt.message_id };
     } catch (cause) {
       return refused(pushSentenceOf(cause, pick.view.id));
     }
@@ -101,26 +95,26 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
 
 type Pick =
   | { readonly kind: "found"; readonly view: SessionView }
-  | { readonly kind: "shared"; readonly sessionIds: readonly string[] };
+  | { readonly kind: "shared"; readonly session_ids: readonly string[] };
 
 function pickSession(rows: readonly SessionView[], asked: string): Pick | undefined {
   const byId = rows.find((row) => row.id === asked);
   if (byId !== undefined) return { kind: "found", view: byId };
   const named = rows.filter((row) => row.name === asked);
   if (named.length === 1) return { kind: "found", view: named[0] };
-  if (named.length > 1) return { kind: "shared", sessionIds: named.map((row) => row.id) };
+  if (named.length > 1) return { kind: "shared", session_ids: named.map((row) => row.id) };
   return undefined;
 }
 
-function pushSentenceOf(cause: unknown, sessionId: string): string {
+function pushSentenceOf(cause: unknown, session_id: string): string {
   if (!isTRPCClientError(cause)) return describe(cause);
   const code = hostCodeOf(cause.data);
   if (code === "input-paused") {
-    return `Cannot deliver to session "${sessionId}": the input gate is closed, it does not take new messages`;
+    return `Cannot deliver to session "${session_id}": the input gate is closed, it does not take new messages`;
   }
 
   if (code === "session-missing") {
-    return `Cannot deliver to session "${sessionId}": no agent is running it, wake it first`;
+    return `Cannot deliver to session "${session_id}": no agent is running it, wake it first`;
   }
   return cause.message;
 }

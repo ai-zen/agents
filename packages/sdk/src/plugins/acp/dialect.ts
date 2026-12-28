@@ -12,10 +12,10 @@ import { acpToolCallUpdatesOf, type AcpToolCallUpdate } from "./tools.js";
 
 export type AcpContentBlock =
   | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string; _meta: { assetId: string } };
+  | { type: "image"; data: string; mimeType: string; _meta: { asset_id: string } };
 
 export type AssetBytesOf = (
-  assetId: string,
+  asset_id: string,
 ) => Promise<{ readonly mime: string; readonly base64: string } | undefined>;
 
 export interface AcpMessageUpdate {
@@ -43,6 +43,18 @@ export async function acpMessageUpdateOf(
   };
 }
 
+export type AcpStateName = "running" | "idle" | "_pending";
+
+const ACP_STATE_OF: Readonly<Record<AgentNS.AgentState, AcpStateName>> = {
+  working: "running",
+  pending: "_pending",
+  idle: "idle",
+};
+
+export function acpStateOf(state: AgentNS.AgentState): AcpStateName {
+  return ACP_STATE_OF[state];
+}
+
 export interface AcpStateUpdate {
   readonly sessionUpdate: "state_update";
   readonly state: string;
@@ -56,9 +68,13 @@ export function acpStateUpdateOf(update: unknown): AcpStateUpdate | undefined {
   if (record["sessionUpdate"] !== "state_update") return undefined;
   const folded: Record<string, unknown> = { ...record, sessionUpdate: "state_update" };
   let changed = false;
-  if (record["state"] === "pending") {
-    folded["state"] = "_pending";
-    changed = true;
+  const state = record["state"];
+  if (state === "working" || state === "pending" || state === "idle") {
+    const onAcp = acpStateOf(state);
+    if (onAcp !== state) {
+      folded["state"] = onAcp;
+      changed = true;
+    }
   }
   const error = rpcErrorIn(record["error"]);
   if (error !== undefined) {
@@ -115,28 +131,28 @@ async function acpBlockOf(
 
 async function imageBlockOf(section: unknown, bytesOf: AssetBytesOf): Promise<AcpContentBlock> {
   const record = section as Record<string, unknown>;
-  const assetId = record["assetId"];
-  if (typeof assetId !== "string" || assetId === "") {
+  const asset_id = record["asset_id"];
+  if (typeof asset_id !== "string" || asset_id === "") {
     return { type: "text", text: assetNoteOf(record, "该内容块没有可用的素材 id") };
   }
-  const bytes = await bytesOf(assetId);
+  const bytes = await bytesOf(asset_id);
   if (bytes === undefined) {
     return {
       type: "text",
       text: assetNoteOf(record, "无法取得该素材的字节（素材已被删除，或该次查询失败）"),
     };
   }
-  return { type: "image", data: bytes.base64, mimeType: bytes.mime, _meta: { assetId } };
+  return { type: "image", data: bytes.base64, mimeType: bytes.mime, _meta: { asset_id } };
 }
 
 function assetNoteOf(section: Record<string, unknown>, why: string): string {
   const facts: string[] = [];
-  const assetId = section["assetId"];
-  if (typeof assetId === "string" && assetId !== "") facts.push(`素材 id「${assetId}」`);
+  const asset_id = section["asset_id"];
+  if (typeof asset_id === "string" && asset_id !== "") facts.push(`素材 id「${asset_id}」`);
   const label = section["label"];
   if (typeof label === "string" && label !== "") facts.push(`名字「${label}」`);
-  const mimeType = section["mimeType"];
-  if (typeof mimeType === "string" && mimeType !== "") facts.push(`类型 ${mimeType}`);
+  const mime_type = section["mime_type"];
+  if (typeof mime_type === "string" && mime_type !== "") facts.push(`类型 ${mime_type}`);
   const what = facts.length === 0 ? "一张本机素材图" : `一张本机素材图（${facts.join("、")}）`;
   return noteOf(`${what}，${why}。ACP 图片块需要的是字节，不是素材 id`);
 }

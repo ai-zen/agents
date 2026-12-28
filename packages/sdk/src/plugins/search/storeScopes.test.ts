@@ -17,91 +17,91 @@ afterEach(() => {
 
 function workspaceRows(root: string) {
   return [
-    { id: "ws-one", cwd: join(root, "one"), name: "one", createdAt: 1 },
-    { id: "ws-two", cwd: join(root, "two"), name: "two", createdAt: 2 },
+    { id: "ws-one", cwd: join(root, "one"), name: "one", created_at: 1 },
+    { id: "ws-two", cwd: join(root, "two"), name: "two", created_at: 2 },
   ];
 }
 
 const SESSIONS = [
   {
     id: "s-one",
-    workspaceId: "ws-one",
+    workspace_id: "ws-one",
     name: "第一段",
-    nameSource: "user" as const,
+    name_source: "user" as const,
     pinned: false,
-    agentId: "default",
-    modelId: null,
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: null,
+    reasoning_level: null,
     lineage: null,
-    createdAt: 10,
-    updatedAt: 10,
+    created_at: 10,
+    updated_at: 10,
     ext: {},
   },
   {
     id: "s-two",
-    workspaceId: "ws-one",
+    workspace_id: "ws-one",
     name: "第二段",
-    nameSource: "user" as const,
+    name_source: "user" as const,
     pinned: false,
-    agentId: "default",
-    modelId: null,
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: null,
+    reasoning_level: null,
     lineage: null,
-    createdAt: 11,
-    updatedAt: 11,
+    created_at: 11,
+    updated_at: 11,
     ext: {},
   },
   {
     id: "s-three",
-    workspaceId: "ws-two",
+    workspace_id: "ws-two",
     name: "别的项目",
-    nameSource: "user" as const,
+    name_source: "user" as const,
     pinned: false,
-    agentId: "default",
-    modelId: null,
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: null,
+    reasoning_level: null,
     lineage: null,
-    createdAt: 12,
-    updatedAt: 12,
+    created_at: 12,
+    updated_at: 12,
     ext: {},
   },
 ];
 
-const MESSAGES: readonly { readonly sessionId: string; readonly row: Record<string, unknown> }[] = [
+const MESSAGES: readonly { readonly session_id: string; readonly row: Record<string, unknown> }[] = [
   {
-    sessionId: "s-one",
-    row: { id: "m-one", createdAt: 101, role: AgentNS.Role.User, content: "配色方案按第一版来" },
+    session_id: "s-one",
+    row: { id: "m-one", created_at: 101, role: AgentNS.Role.User, content: "配色方案按第一版来" },
   },
   {
-    sessionId: "s-one",
+    session_id: "s-one",
     row: {
       id: "m-hidden",
-      createdAt: 102,
+      created_at: 102,
       role: AgentNS.Role.User,
       content: "配色方案：隐藏的那条",
       hidden: true,
     },
   },
   {
-    sessionId: "s-two",
+    session_id: "s-two",
     row: {
       id: "m-two",
-      createdAt: 103,
+      created_at: 103,
       role: AgentNS.Role.Tool,
       content: "工具输出里的配色方案",
     },
   },
   {
-    sessionId: "s-three",
-    row: { id: "m-three", createdAt: 104, role: AgentNS.Role.User, content: "配色方案在别的项目" },
+    session_id: "s-three",
+    row: { id: "m-three", created_at: 104, role: AgentNS.Role.User, content: "配色方案在别的项目" },
   },
 ];
 
 function seed(store: Store, root: string): void {
   for (const workspace of workspaceRows(root)) store.workspaces.put(workspace);
   for (const session of SESSIONS) store.sessions.put(session);
-  for (const { sessionId, row } of MESSAGES) {
-    store.sessionMessages.upsert(sessionId, row as never);
+  for (const { session_id, row } of MESSAGES) {
+    store.sessionMessages.upsert(session_id, row as never);
   }
 }
 
@@ -129,40 +129,40 @@ const STORES: readonly [
 ];
 
 describe.each(STORES)("%s：检索范围与读回窗口", (_name, open) => {
-  it("不给范围：跨工作区都能搜到；给了 workspaceId：只搜那个项目的会话", () => {
+  it("不给范围：跨工作区都能搜到；给了 workspace_id：只搜那个项目的会话", () => {
     const { store, root, close } = open();
     try {
       seed(store, root);
-      expect(store.search.messages("配色方案", undefined, 10).map((hit) => hit.messageId)).toEqual([
+      expect(store.search.messages("配色方案", undefined, 10).map((hit) => hit.message_id)).toEqual([
         "m-three",
         "m-two",
         "m-one",
       ]);
       expect(
         store.search
-          .messages("配色方案", { workspaceId: "ws-one" }, 10)
-          .map((hit) => hit.messageId),
+          .messages("配色方案", { workspace_id: "ws-one" }, 10)
+          .map((hit) => hit.message_id),
       ).toEqual(["m-two", "m-one"]);
     } finally {
       close();
     }
   });
 
-  it("给了 sessionIds：只在那几段里搜；空数组就是空结果", () => {
+  it("给了 session_ids：只在那几段里搜；空数组就是空结果", () => {
     const { store, root, close } = open();
     try {
       seed(store, root);
       expect(
         store.search
-          .messages("配色方案", { sessionIds: ["s-two"] }, 10)
-          .map((hit) => hit.messageId),
+          .messages("配色方案", { session_ids: ["s-two"] }, 10)
+          .map((hit) => hit.message_id),
       ).toEqual(["m-two"]);
       expect(
         store.search
-          .messages("配色方案", { sessionIds: ["s-one", "s-three"] }, 10)
-          .map((hit) => hit.messageId),
+          .messages("配色方案", { session_ids: ["s-one", "s-three"] }, 10)
+          .map((hit) => hit.message_id),
       ).toEqual(["m-three", "m-one"]);
-      expect(store.search.messages("配色方案", { sessionIds: [] }, 10)).toEqual([]);
+      expect(store.search.messages("配色方案", { session_ids: [] }, 10)).toEqual([]);
     } finally {
       close();
     }
@@ -172,7 +172,7 @@ describe.each(STORES)("%s：检索范围与读回窗口", (_name, open) => {
     const { store, root, close } = open();
     try {
       seed(store, root);
-      expect(store.search.messages("隐藏的那条", { sessionIds: ["s-one"] }, 10)).toEqual([]);
+      expect(store.search.messages("隐藏的那条", { session_ids: ["s-one"] }, 10)).toEqual([]);
     } finally {
       close();
     }

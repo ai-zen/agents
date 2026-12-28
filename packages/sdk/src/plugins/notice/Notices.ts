@@ -11,8 +11,8 @@ export interface NewNotice {
   readonly level: NoticeLevel;
   readonly code: string;
   readonly message: string;
-  readonly durationMs: number | null;
-  readonly sessionId?: string;
+  readonly duration_ms: number | null;
+  readonly session_id?: string;
 }
 
 export class Notices {
@@ -30,9 +30,9 @@ export class Notices {
       level: input.level,
       code: input.code,
       message: input.message,
-      durationMs: input.durationMs,
-      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
-      createdAt: this.app.clock.now(),
+      duration_ms: input.duration_ms,
+      ...(input.session_id === undefined ? {} : { session_id: input.session_id }),
+      created_at: this.app.clock.now(),
     };
     this.app.store.notices.put(row);
     this.emit(row);
@@ -42,24 +42,24 @@ export class Notices {
       noticeId: row.id,
       level: row.level,
       code: row.code,
-      sessionId: row.sessionId ?? null,
+      session_id: row.session_id ?? null,
     });
     return row;
   }
 
-  list(sessionId?: string): NoticeRow[] {
-    return sessionId === undefined
+  list(session_id?: string): NoticeRow[] {
+    return session_id === undefined
       ? this.app.store.notices.list()
-      : this.app.store.notices.listBySession(sessionId);
+      : this.app.store.notices.listBySession(session_id);
   }
 
-  clear(sessionId?: string): number {
+  clear(session_id?: string): number {
     const cleared =
-      sessionId === undefined
+      session_id === undefined
         ? this.app.store.notices.clear()
-        : this.app.store.notices.clearBySession(sessionId);
+        : this.app.store.notices.clearBySession(session_id);
 
-    this.app.events.emit({ name: "notice.cleared", sessionId: sessionId ?? null });
+    this.app.events.emit({ name: "notice.cleared", session_id: session_id ?? null });
     return cleared;
   }
 
@@ -70,16 +70,16 @@ export class Notices {
 
     this.app.events.emit({
       name: "notice.cleared",
-      sessionId: row.sessionId ?? null,
+      session_id: row.session_id ?? null,
       noticeId: id,
     });
     return row;
   }
 
   private emit(row: NoticeRow): void {
-    const sessionId = row.sessionId;
-    if (sessionId === undefined || sessionId === null) return;
-    const live = this.app.sessions.get(sessionId);
+    const session_id = row.session_id;
+    if (session_id === undefined || session_id === null) return;
+    const live = this.app.sessions.get(session_id);
     if (live === undefined) return;
     void live.then(
       (session) => session.emitUpdate({ sessionUpdate: "_notice", notice: row }),

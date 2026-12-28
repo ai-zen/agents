@@ -12,10 +12,11 @@ import { hostProcedure, hostStream, type ConnectionContext } from "./t.js";
 const credentials = new Credentials({ store: new MemoryStore(), clock: systemClock, ids: coreIds });
 const context: ConnectionContext = {
   app: { credentials } as unknown as ConnectionContext["app"],
+  signal: new AbortController().signal,
   token: credentials.create("test").token,
 };
 
-const input = z.object({ sessionId: z.string() });
+const input = z.object({ session_id: z.string() });
 const output = z.object({});
 
 const history = hostProcedure
@@ -70,7 +71,7 @@ describe("路由那一层", () => {
   it("路由里抛 HostError：那一帧的六格按分类算，句子是成品句", async () => {
     const router = createHostApiRouter([{ "session.history": missing }]);
 
-    const call = { sessionId: "x" };
+    const call = { session_id: "x" };
     const error = await failureOf(router, "session.history", call);
     const frame = frameOf(router, error, "session.history", call);
 
@@ -98,8 +99,8 @@ describe("路由那一层", () => {
   it("入参不合 route 上那份 schema：落进 invalid-params / input-invalid", async () => {
     const router = createHostApiRouter([{ "session.history": history }]);
 
-    const error = await failureOf(router, "session.history", { sessionId: 7 });
-    const frame = frameOf(router, error, "session.history", { sessionId: 7 });
+    const error = await failureOf(router, "session.history", { session_id: 7 });
+    const frame = frameOf(router, error, "session.history", { session_id: 7 });
 
     expect(frame.data.hostCode).toBe("input-invalid");
     expect(frame.data.hostCategory).toBe("invalid-params");
@@ -107,7 +108,7 @@ describe("路由那一层", () => {
 
   it("订阅那条路由：帧照常流出来，帧 schema 记在路由定义的 meta 上", async () => {
     const router = createHostApiRouter([{ "session.update": streamed }]);
-    const opened = procedureOf(router, "session.update")({ sessionId: "s1" }) as Promise<
+    const opened = procedureOf(router, "session.update")({ session_id: "s1" }) as Promise<
       AsyncIterable<unknown>
     >;
 

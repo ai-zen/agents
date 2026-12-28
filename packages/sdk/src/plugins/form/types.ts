@@ -67,7 +67,7 @@ export const formAnswerSchema = z.object({
 
 export const formRequestSchema = z.object({
   id: z.string(),
-  sessionId: z.string(),
+  session_id: z.string(),
 
   message: z.string(),
   requestedSchema: formSchemaSchema,
@@ -75,7 +75,7 @@ export const formRequestSchema = z.object({
   blocking: z.boolean(),
 
   buttons: z.array(formActionSchema).readonly().optional(),
-  createdAt: z.number(),
+  created_at: z.number(),
 });
 
 export type FormField = z.infer<typeof formFieldSchema>;
@@ -85,7 +85,7 @@ export type FormAnswer = z.infer<typeof formAnswerSchema>;
 export type FormRequest = z.infer<typeof formRequestSchema>;
 
 export interface AskInput {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly message: string;
   readonly requestedSchema: FormSchema;
   readonly blocking?: boolean;

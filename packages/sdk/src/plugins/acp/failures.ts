@@ -28,12 +28,12 @@ export function invalidParams(message: string): RequestError {
 export function failureOfCategory(
   code: HostErrorCode | undefined,
   message: string,
-  sessionId: string | undefined,
+  session_id: string | undefined,
 ): RequestError {
   const category = code === undefined ? "internal" : HOST_ERROR_CODES[code];
-  const data: { code?: HostErrorCode; sessionId?: string } = {};
+  const data: { code?: HostErrorCode; session_id?: string } = {};
   if (code !== undefined) data.code = code;
-  if (category === "not-found" && sessionId !== undefined) data.sessionId = sessionId;
+  if (category === "not-found" && session_id !== undefined) data.session_id = session_id;
   return new RequestError(
     CODE_OF_CATEGORY[category],
     message,

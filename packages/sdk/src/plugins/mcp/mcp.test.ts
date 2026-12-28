@@ -102,10 +102,10 @@ describe("mcp 这一模块", () => {
           "cwd",
           "errors",
           "live",
-          "notRefreshed",
+          "not_refreshed",
           "reread",
           "sources",
-          "workspaceId",
+          "workspace_id",
         ].sort(),
       );
 

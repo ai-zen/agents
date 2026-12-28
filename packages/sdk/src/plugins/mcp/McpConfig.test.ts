@@ -165,7 +165,7 @@ describe("McpConfig 读五层", () => {
     await writeServers(fileOf("workspace"), { alpha: { command: "node" } });
     const userFile = fileOf("user");
     await mkdir(`${userFile.slice(0, userFile.lastIndexOf("/"))}`, { recursive: true });
-    await writeFile(userFile, '{ "mcpServers": {', "utf-8");
+    await writeFile(userFile, '{ "mcp_servers": {', "utf-8");
 
     const servers = await mcp.servers(cwd);
 
@@ -176,24 +176,24 @@ describe("McpConfig 读五层", () => {
     expect(lines[0]).toContain("这一层不提供任何配置");
   });
 
-  it("mcpServers 不是对象的那一层当空层并记一句，不把整份清单拖坏", async () => {
+  it("mcp_servers 不是对象的那一层当空层并记一句，不把整份清单拖坏", async () => {
     const { mcp, cwd, fileOf, lines } = await bench();
     await writeServers(fileOf("workspaceAiZen"), { beta: { command: "node" } });
     const agentsFile = fileOf("workspaceAgents");
-    await writeJson(agentsFile, { mcpServers: [{ gamma: { command: "node" } }] });
+    await writeJson(agentsFile, { mcp_servers: [{ gamma: { command: "node" } }] });
 
     const servers = await mcp.servers(cwd);
 
     expect(servers.map((server) => server.id)).toEqual(["beta"]);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("它的「mcpServers」不是对象");
+    expect(lines[0]).toContain("它的「mcp_servers」不是对象");
   });
 
   it("不是对象的那一条连名字都不占（远层同名照旧生效），而数组算对象：占住名字却给不出服务器", async () => {
     const { mcp, cwd, fileOf } = await bench();
 
     await writeJson(fileOf("workspace"), {
-      mcpServers: { stringy: "node ./server.js", listy: [] },
+      mcp_servers: { stringy: "node ./server.js", listy: [] },
     });
     await writeServers(fileOf("user"), {
       stringy: { command: "far-node" },
@@ -217,7 +217,7 @@ describe("McpConfig 写回一层", () => {
     const file = fileOf("workspaceAiZen");
     await writeJson(file, {
       otherKey: 1,
-      mcpServers: {
+      mcp_servers: {
         keep: { command: "keep-cmd" },
         mine: { command: "node", disabled: true, custom: 7 },
       },
@@ -233,7 +233,7 @@ describe("McpConfig 写回一层", () => {
 
     const onDisk = await readJson(file);
     expect(onDisk["otherKey"]).toBe(1);
-    expect(onDisk["mcpServers"]).toEqual({
+    expect(onDisk["mcp_servers"]).toEqual({
       keep: { command: "keep-cmd" },
 
       mine: { command: "node", custom: 7, url: "https://new.example/mcp", type: "http" },
@@ -254,7 +254,7 @@ describe("McpConfig 写回一层", () => {
       }),
     ).toEqual({ ok: true, path: file });
 
-    expect((await readJson(file))["mcpServers"]).toEqual({
+    expect((await readJson(file))["mcp_servers"]).toEqual({
       mine: { command: "/bin/sh", type: "stdio", disabled: true },
     });
   });
@@ -271,7 +271,7 @@ describe("McpConfig 写回一层", () => {
       message: `MCP 配置「${file}」中没有名为「ghost」的服务器`,
     });
 
-    expect((await readJson(file))["mcpServers"]).toEqual({ keep: { command: "node" } });
+    expect((await readJson(file))["mcp_servers"]).toEqual({ keep: { command: "node" } });
   });
 
   it("不可写的那三层：写与删都交回 not-writable，且一个文件都不建", async () => {
@@ -296,7 +296,7 @@ describe("McpConfig 写回一层", () => {
     const { mcp, cwd, fileOf } = await bench();
     const file = fileOf("workspaceAiZen");
     await mkdir(`${file.slice(0, file.lastIndexOf("/"))}`, { recursive: true });
-    const original = '{ "mcpServers": { "half": { "command": "no';
+    const original = '{ "mcp_servers": { "half": { "command": "no';
     await writeFile(file, original, "utf-8");
 
     const saved = await mcp.save(cwd, "workspaceAiZen", {
@@ -313,10 +313,10 @@ describe("McpConfig 写回一层", () => {
     expect(await readFile(file, "utf-8")).toBe(original);
   });
 
-  it("文件里的 mcpServers 不是对象时同样不覆盖：交回 unreadable，句子说清是哪一格不对", async () => {
+  it("文件里的 mcp_servers 不是对象时同样不覆盖：交回 unreadable，句子说清是哪一格不对", async () => {
     const { mcp, cwd, fileOf } = await bench();
     const file = fileOf("user");
-    await writeJson(file, { mcpServers: [] });
+    await writeJson(file, { mcp_servers: [] });
 
     expect(
       await mcp.save(cwd, "user", { id: "mine", transport: "stdio", command: "node" }),
@@ -324,8 +324,51 @@ describe("McpConfig 写回一层", () => {
       ok: false,
       reason: "unreadable",
       path: file,
-      message: `无法读取 MCP 配置「${file}」：mcpServers 字段不是对象`,
+      message: `无法读取 MCP 配置「${file}」：mcp_servers 字段不是对象`,
     });
-    expect((await readJson(file))["mcpServers"]).toEqual([]);
+    expect((await readJson(file))["mcp_servers"]).toEqual([]);
+  });
+});
+
+describe("mcp.json 旧键迁移", () => {
+  it("旧顶层 mcpServers 读得出、写回 mcp_servers，别的键保留", async () => {
+    const { mcp, cwd, fileOf } = await bench();
+    const userFile = fileOf("user");
+    await writeJson(userFile, {
+      mcpServers: {
+        legacy: { command: "node", args: ["legacy-server.js"], description: "旧配置" },
+      },
+      otherKey: 1,
+    });
+
+    const servers = await mcp.servers(cwd);
+    expect(servers).toEqual([
+      {
+        id: "legacy",
+        transport: "stdio",
+        command: "node",
+        args: ["legacy-server.js"],
+        description: "旧配置",
+      },
+    ]);
+
+    const onDisk = await readJson(userFile);
+    expect(onDisk["mcp_servers"]).toEqual({
+      legacy: { command: "node", args: ["legacy-server.js"], description: "旧配置" },
+    });
+    expect(onDisk).not.toHaveProperty("mcpServers");
+    expect(onDisk["otherKey"]).toBe(1);
+  });
+
+  it("工作区层 .mcp.json 的旧键同样迁移", async () => {
+    const { mcp, cwd, fileOf } = await bench();
+    const workspaceFile = fileOf("workspace");
+    await writeJson(workspaceFile, { mcpServers: { local: { command: "node" } } });
+
+    const entries = await mcp.entries(cwd);
+    expect(entries.map((entry) => entry.server.id)).toEqual(["local"]);
+    const onDisk = await readJson(workspaceFile);
+    expect(onDisk["mcp_servers"]).toEqual({ local: { command: "node" } });
+    expect(onDisk).not.toHaveProperty("mcpServers");
   });
 });

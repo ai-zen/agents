@@ -29,7 +29,7 @@ new TrpcPlugin({
 
 1. 监听地址为 `127.0.0.1` 时，先把本机令牌写入 `run/token`（`ensureLocalToken`，不存在时新建，note 为 `local`）；写入失败即中止，不会先占用端口；
 2. 启动 WebSocket 监听，地址由 `port` 决定（`0` 由系统分配）；
-3. 写出 `run/host.json`（`pid`、`url`、`version`、`dataRoot`、`startedAt`）；写出失败时关闭监听并抛出原因；
+3. 写出 `run/host.json`（`pid`、`url`、`version`、`dataRoot`、`started_at`）；写出失败时关闭监听并抛出原因；
 4. 写入启动日志：`正在监听 {url}`、`版本：{version}`、`发现文件：{file}`、`日志目录：{dir}`，再按监听地址输出 `令牌文件：{file}` 或 `用「agents-host token create --note <说明>」生成一份令牌，再把它交给要连接的设备`；
 5. 传入 `relay` 时拨号注册。
 

@@ -56,40 +56,17 @@ $ node ping.mjs
 pong
 ```
 
-## Using an OpenAI client as the model
+## Model adapters
 
-With the official `openai` client (or any compatible client with the same `chat.completions.create` shape), `fromOpenAI` turns it into a `Model`; no adapter class is needed:
-
-```ts
-import OpenAI from "openai";
-import { Agent, Message, fromOpenAI } from "@ai-zen/agents-core";
-
-const model = fromOpenAI(
-  new OpenAI({ apiKey: process.env.OPENAI_API_KEY, baseURL: process.env.OPENAI_BASE_URL }),
-  { model: "gpt-4.1-mini" },
-);
-
-const agent = new Agent({
-  model,
-  messages: [Message.System("Answer in one word.")],
-  lifetime: "one-shot",
-});
-console.log((await agent.runOnce("ping")).at(-1)?.content);
-```
-
-- `fromOpenAI(client, { model, id?, declaration? })`: `id` defaults to `model` and `declaration` defaults to `{ input: ["text"], tools: true }`.
-- The request body always streams and adds `stream_options: { include_usage: true }`; `params.maxOutputTokens`, `temperature` and `stop` map to `max_tokens`, `temperature` and `stop`, and `reasoningLevel` maps to `reasoning_effort` (not sent when `off`).
-- Stream chunks are converted for you: content, tool calls, `reasoning_content`, `finish_reason` and usage all become `AgentNS.Delta`.
-- `text`, `image_url` and `file` content blocks are converted as they are; `image` asset blocks carry no URL and raise `asset-unsupported`. To send asset images, use the SDK model adapters instead.
+Core carries no vendor protocol adapter. Ready-made adapters live in [agents-sdk](../sdk/guide.md) (Chat Completions, Responses, Anthropic Messages, DeepSeek, Zhipu, opencode-go); for another dialect, implement the four protected methods of `Model` (see the next section).
 
 ## Who provides the model and the tools
 
-- **Model**: implement the four protected methods of `Model`. `formatBody` turns the request into a body, `post` sends it and returns the raw stream, `formatStream` turns that stream into `AgentNS.Delta` increments, and `formatError` turns an exception into an `AgentError`. The `declaration` states the input kinds (`text` / `image` / `file`), whether tools are supported, and optionally the context window and the thinking levels; the kernel passes messages through and does not read the declaration — it is for the caller (for example the SDK's tool and model capability checks). If you only need an OpenAI-compatible Chat Completions endpoint, wrap the client with `fromOpenAI` (see above); adapters for the other dialects (OpenAI Responses, DeepSeek, Zhipu, Anthropic Messages, opencode-go) live in the SDK.
+- **Model**: implement the four protected methods of `Model`. `formatBody` turns the request into a body, `post` sends it and returns the raw stream, `formatStream` turns that stream into `AgentNS.Delta` increments, and `formatError` turns an exception into an `AgentError`. The `declaration` states the input kinds (`text` / `image` / `file`), whether tools are supported, and optionally the context window and the thinking levels; the kernel passes messages through and does not read the declaration — it is for the caller (for example the SDK's tool and model capability checks).
 - **Tools**: put objects that implement `name`, `description`, `parameters` and `call` into the `tools` array; `CallbackTool` implements the same interface with a callback. `requires` and `requiresModelInput` are judged by the caller — the kernel only looks a tool up by name when the model asks for it and runs the requested tools concurrently.
 - **Messages**: pass `messages` at construction as the beginning of the history. From then on the message array is the whole state, and at the start of the next batch a repair step corrects half-written messages and unpaired tool results.
-- **Images and files**: put `image_url` (`url` may be an http(s) address or a `data:` URL) or `file` (`file_id` / `file_data` / `filename`) content blocks into a user message; `fromOpenAI` passes them through into the `content` array. An `image` section with an asset id belongs to the SDK asset store; core has no resolver for it (`fromOpenAI` raises `asset-unsupported`).
+- **Images and files**: put `image_url` (`url` may be an http(s) address or a `data:` URL) or `file` (`file_id` / `file_data` / `filename`) content blocks into a user message; the kernel hands them to the model adapter as they are. An `image` section with an asset id belongs to the SDK asset store and is resolved by the SDK model adapters.
   ```ts
-  const model = fromOpenAI(client, { model: "gpt-4.1-mini", declaration: { input: ["text", "image"], tools: true } });
   const agent = new Agent({ model, messages: [Message.System("Describe the image.")], lifetime: "one-shot" });
   const image = await readFile("photo.png");
   const messages = await agent.runOnce([
@@ -97,7 +74,7 @@ console.log((await agent.runOnce("ping")).at(-1)?.content);
     { type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` } },
   ]);
   ```
-- **Request parameters**: `params` supplies `maxOutputTokens`, `reasoningLevel`, `temperature` and `stop`, which are passed to the model adapter as they are on every request.
+- **Request parameters**: `params` supplies `max_output_tokens`, `reasoning_level`, `temperature` and `stop`, which are passed to the model adapter as they are on every request.
 
 ## One-shot and resident lifetimes
 

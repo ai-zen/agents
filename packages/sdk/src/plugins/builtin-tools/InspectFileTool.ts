@@ -36,14 +36,14 @@ export class InspectFileTool implements Tool {
     type: "object",
     properties: {
       path: { type: "string", description: "File path" },
-      withColCountMap: {
+      with_col_count_map: {
         type: ["boolean", "null"],
         description:
           "Whether to return a per-line column count map (object: line index → column count, line index is 0-based). null means false. When there are many lines the map may be too large; in that case only the overview fields are returned.",
         default: false,
       },
     },
-    required: ["path", "withColCountMap"],
+    required: ["path", "with_col_count_map"],
     additionalProperties: false,
   };
 
@@ -60,8 +60,8 @@ export class InspectFileTool implements Tool {
       const stats = await stat(filePath);
       if (!stats.isFile()) return `"${filePath}" is not a file`;
 
-      const withColCountMap = args.withColCountMap === true;
-      const result = await scan(filePath, withColCountMap);
+      const with_col_count_map = args.with_col_count_map === true;
+      const result = await scan(filePath, with_col_count_map);
 
       const summary = {
         path: filePath,
@@ -74,9 +74,9 @@ export class InspectFileTool implements Tool {
         lineEnding: result.lineEnding,
       };
 
-      if (!withColCountMap) return JSON.stringify(summary);
+      if (!with_col_count_map) return JSON.stringify(summary);
 
-      const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput;
+      const limit = this.deps.settings.scoped({ cwd: ctx.cwd }).max_tool_output;
       const payload = JSON.stringify({ ...summary, colCountMap: result.colCountMap });
       if (payload.length > limit) {
         return JSON.stringify({
@@ -95,7 +95,7 @@ export class InspectFileTool implements Tool {
   }
 }
 
-async function scan(filePath: string, withColCountMap: boolean): Promise<ScanResult> {
+async function scan(filePath: string, with_col_count_map: boolean): Promise<ScanResult> {
   const decoder = new StringDecoder("utf8");
   const colCountMap: Record<string, number> = {};
 
@@ -112,7 +112,7 @@ async function scan(filePath: string, withColCountMap: boolean): Promise<ScanRes
   let pendingCr = false;
 
   const endLine = (): void => {
-    if (withColCountMap) colCountMap[String(lines)] = col;
+    if (with_col_count_map) colCountMap[String(lines)] = col;
     if (col > maxCol) {
       maxCol = col;
       lineIndexOfMaxCol = lines;

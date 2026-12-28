@@ -16,7 +16,7 @@ locale: zh
 | `src/app/` | `App` 装配：`App.ts`（`App`、`AppDeps`、`Paths`、`Versions`）、`paths.ts`（`pathsFor`、`resolveDataRoot`）、`services.ts`（`ServiceMap`、`SERVICE_NAMES`）、`errors.ts`（`HostError`、`HOST_ERROR_CODES`）、`AppLock.ts`、`Plugin.ts`、`seed.ts`、`ports.ts`、`events.ts`、`Rows.ts`、`Pipelines.ts`、`scope.ts`、`translator/` |
 | `src/plugins/*` | 每个内置插件一个目录，目录内 `index.ts` 导出插件类，其余为实现与路由表（`plugins/trpc/routes/*.ts`） |
 | `src/store/` | 存储接口 `Store.ts`、`archived.ts` |
-| `src/server-client/` | 客户端入口 `index.ts`、`hostFile.ts`、`hostClient.ts`、`ensureHost.ts` |
+| `src/server-client/` | 客户端入口 `index.ts`、`hostFile.ts`、`hostClient.ts`、`ensureHost.ts`、`localHost.ts` |
 | `src/factory/` | 出厂清单 `factoryDocuments()` |
 | `src/presets.ts` | 预装插件清单 `builtinPlugins()` |
 
@@ -54,7 +54,7 @@ new App(deps: AppDeps)
 | `app.start()` | 取 `app.lock` → `bootstrapDataRoot` → 按 `requires` 与登记顺序安装已登记插件 → 推送启动通知 |
 | `app.stop()` | 关停全部会话 → 按安装逆序调用 `uninstall` → 释放 `app.lock`；重复调用返回同一 promise |
 
-`app.lock` 由 `takeAppLock` 以 `run/app.lock` 上的硬链接实现，内容为 `{ pid, startedAt }`；持有者进程已不存在时接管陈旧锁并写一条告警；同一数据根上第二个 App 抛出 `数据根上已有一个 App 在运行（pid <pid>，数据根 <dataRoot>）：同一数据根只允许运行一个 App`。`bootstrapDataRoot(paths, seed, deps)` 建立目录、写入出厂预装定义（`agents/default.json`、`agents/router.json`、`agents/worker.json`）与用户级 `mcp.json`（已存在时同步或保留，损坏时改名归档），返回 `{ agent, mcp, archived }`，`archived` 中的文件各推一条 `config-recovered` 通知；数据库被归档时另推 `database-archived` 通知。
+`app.lock` 由 `takeAppLock` 以 `run/app.lock` 上的硬链接实现，内容为 `{ pid, started_at }`；持有者进程已不存在时接管陈旧锁并写一条告警；同一数据根上第二个 App 抛出 `数据根上已有一个 App 在运行（pid <pid>，数据根 <dataRoot>）：同一数据根只允许运行一个 App`。`bootstrapDataRoot(paths, seed, deps)` 建立目录、写入出厂预装定义（`agents/default.json`、`agents/router.json`、`agents/worker.json`）与用户级 `mcp.json`（已存在时同步或保留，损坏时改名归档），返回 `{ agent, mcp, archived }`，`archived` 中的文件各推一条 `config-recovered` 通知；数据库被归档时另推 `database-archived` 通知。
 
 插件声明 `requires?: readonly string[]`（插件 id 依赖）与 `needs?: readonly ServiceName[]`（安装所需服务）：`requires` 指向未登记的 id 时 `start()` 抛出 `cannot install plugin <id>: required plugin <id> is not registered (call app.use first)`，成环时抛出 `cannot install plugin <id>: dependency cycle: <a> -> <b>`；`needs` 尚未满足时该插件暂缓安装，每装上其他插件后重试暂缓队列。
 
@@ -93,11 +93,11 @@ new App(deps: AppDeps)
 | 域 | 路由名 |
 |---|---|
 | `host` | `host.initialize`、`host.diagnostics`、`host.shutdown` |
-| `session` | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.history`、`session.open`、`session.update`（订阅）、`session.watch`（订阅）、`session.runOnce`、`session.updateAutoHandoff`、`session.updateThresholds` |
+| `session` | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.attend`、`session.gc`、`session.history`、`session.open`、`session.update`（订阅）、`session.watch`（订阅）、`session.runOnce`、`session.updateAutoHandoff`、`session.updateThresholds` |
 | `agents` | `agents.list`、`agents.get`、`agents.create`、`agents.update`、`agents.delete`、`agents.reset` |
 | `workspace` | `workspace.list`、`workspace.ensure`、`workspace.remove`、`workspace.rename`、`workspace.files`、`workspace.reload` |
 | `mcp` | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
-| `models` | `models.endpoints.list`、`models.endpoints.create`、`models.endpoints.update`、`models.endpoints.delete`、`models.textModels.list`、`models.textModels.create`、`models.textModels.update`、`models.textModels.delete`、`models.textModels.reset`、`models.imageModels.list`、`models.imageModels.create`、`models.imageModels.update`、`models.imageModels.delete`、`models.imageModels.reset` |
+| `models` | `models.endpoints.list`、`models.endpoints.create`、`models.endpoints.update`、`models.endpoints.delete`、`models.text_models.list`、`models.text_models.create`、`models.text_models.update`、`models.text_models.delete`、`models.text_models.reset`、`models.image_models.list`、`models.image_models.create`、`models.image_models.update`、`models.image_models.delete`、`models.image_models.reset` |
 | `settings` | `settings.get`、`settings.set` |
 | `notice` | `notice.list`、`notice.clear`、`notice.delete` |
 | `asset` | `asset.get`、`asset.upload`、`asset.list` |
@@ -109,7 +109,7 @@ new App(deps: AppDeps)
 | `handoff` | `handoff.start`、`handoff.cancel`、`handoff.status` |
 | `credentials` | `credentials.create`、`credentials.list`、`credentials.revoke` |
 
-返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`agents.list` 的 `agents`、`models.textModels.list` 的 `textModels`）；单条读取与单个写入返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`agents.get` 的 `agent`、`models.endpoints.create/update` 的 `endpoint`、`models.textModels.create/update/reset` 的 `textModel`、`models.imageModels.create/update/reset` 的 `imageModel`、`mcp.servers.update` 的 `server`、`userPlugins.setEnabled` 的 `plugin`、`credentials.create` 的 `{ credential, token }` 与 `credentials.revoke` 的 `credential`）；会话的单条读与单条写统一为 `sessionViewSchema` 的 `{ session }`（`session.retitle` 未起成时另带 `why`）；删除返回 `{ changed }`；清空类返回 `{ cleared }`；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`session.cost` 的 `{ messages, assets }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
+返回结构遵循统一规则：列表返回 `{ <复数>: [...] }`（如 `session.list` 的 `sessions`、`workspace.list` 的 `workspaces`、`search.messages` 的 `messages`、`agents.list` 的 `agents`、`models.text_models.list` 的 `text_models`）；单条读取与单个写入返回 `{ <单数>: row }`（如 `workspace.ensure` 的 `workspace`、`form.answer` 的 `form`、`asset.upload` 的 `asset`、`agents.get` 的 `agent`、`models.endpoints.create/update` 的 `endpoint`、`models.text_models.create/update/reset` 的 `text_model`、`models.image_models.create/update/reset` 的 `image_model`、`mcp.servers.update` 的 `server`、`userPlugins.setEnabled` 的 `plugin`、`credentials.create` 的 `{ credential, token }` 与 `credentials.revoke` 的 `credential`）；会话的单条读与单条写统一为 `sessionViewSchema` 的 `{ session }`（`session.retitle` 未起成时另带 `why`）；删除返回 `{ changed }`；清空类返回 `{ cleared }`；数量字段以 `_count` 结尾（`session.cost` 的 `{ message_count, asset_count }`、`session.delete` 的 `{ message_count, asset_count, inbox_count, session_count }`、`workspace.remove` 的 `{ sessions, message_count, inbox_count }`）；本身已有明确命名字段的复合对象保持原样（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`host.initialize` 的 `{ protocolVersion, procedures, modules, versions, launcher? }`）。不存在裸数组，也不存在裸记录。
 
 `hostProcedure` 是已带令牌校验与统一错误格式的过程基座，`hostStream(frameSchema)` 在其上记 `meta.frames` 声明订阅每帧结构。自定义路由表以对象形式写点串名，推入 `app.routes` 即可被下一次连接使用：
 
@@ -135,7 +135,7 @@ app.routes.push({
 
 | 分类 | 错误码 |
 |---|---|
-| `invalid-params` | 全部 `agent-*`（`agent-exists`、`agent-id-immutable`、`agent-id-invalid`、`agent-id-mismatch`、`agent-model-missing`、`agent-model-params-invalid`、`agent-permission-ambiguous`、`agent-permission-names`、`agent-system-message-missing`、`agent-thresholds-inverted`、`agent-thresholds-missing`）、`asset-count-exceeded`、`asset-too-large`、`acp-connection-taken`、`config-unreadable`、`cwd-not-directory`、`default-agent-missing`、`default-image-model-missing`、`default-model-missing`、`endpoint-exists`、`endpoint-factory-managed`、`endpoint-id-immutable`、`endpoint-id-missing`、`endpoint-in-use`、`form-answer-invalid`、`idempotency-key-mismatch`、`image-model-endpoint-missing`、`image-model-exists`、`image-model-factory-managed`、`image-model-id-immutable`、`image-model-id-missing`、`input-invalid`、`mcp-config-unreadable`、`model-endpoint-missing`、`model-exists`、`model-family-unsupported`、`model-id-immutable`、`model-id-missing`、`model-on-catalog-endpoint`、`model-reasoning-level-unknown`、`model-reset-endpoint-mismatch`、`plugin-in-use`、`plugin-not-toggleable`、`thinking-level-invalid`、`thinking-level-unavailable`、`version-invalid` |
+| `invalid-params` | 全部 `agent-*`（`agent-exists`、`agent-id-immutable`、`agent-id-invalid`、`agent-id-mismatch`、`agent-model-missing`、`agent-model-params-invalid`、`agent-permission-ambiguous`、`agent-permission-names`、`agent-system-message-missing`、`agent-thresholds-inverted`、`agent-thresholds-missing`）、`asset-count-exceeded`、`asset-too-large`、`acp-connection-taken`、`config-unreadable`、`cwd-not-directory`、`default-agent-missing`、`default-image-model-missing`、`default-model-missing`、`endpoint-exists`、`endpoint-factory-managed`、`endpoint-id-immutable`、`endpoint-id-missing`、`endpoint-in-use`、`form-answer-invalid`、`idempotency-key-mismatch`、`image-model-endpoint-missing`、`image-model-exists`、`image-model-factory-managed`、`image-model-id-immutable`、`image-model-id-missing`、`input-invalid`、`mcp-config-unreadable`、`model-endpoint-missing`、`model-exists`、`model-family-unsupported`、`model-id-immutable`、`model-id-missing`、`model-on-catalog-endpoint`、`model-reasoning-level-unknown`、`model-reset-endpoint-mismatch`、`plugin-in-use`、`plugin-not-toggleable`、`reasoning-level-invalid`、`reasoning-level-unavailable`、`version-invalid` |
 | `not-found` | `acp-connection-missing`、`agent-missing`、`agent-not-in-catalog`、`asset-bytes-missing`、`asset-missing`、`credential-missing`、`endpoint-missing`、`form-missing`、`image-model-missing`、`image-model-not-in-catalog`、`mcp-server-missing`、`message-missing`、`model-missing`、`model-not-in-catalog`、`plugin-missing`、`procedure-missing`、`session-missing`、`version-not-available`、`workspace-cwd-missing`、`workspace-missing` |
 | `unauthorized` | `unauthorized` |
 | `unsupported` | `handoff-no-write-tool`、`lifecycle-missing`、`mcp-layer-not-writable` |
@@ -152,7 +152,7 @@ app.routes.push({
 | 插件类 | `SqliteStorePlugin`、`MemoryStorePlugin`、`FileBlobsPlugin`、`MemoryBlobsPlugin`、`SettingsPlugin`、`AgentsPlugin`、`SearchPlugin`、`CredentialsPlugin`、`AssetPlugin`、`FormPlugin`、`ModelsPlugin`、`NoticePlugin`、`SessionPlugin`、`WorkspacePlugin`、`BuiltinToolsPlugin`、`AsyncTasksPlugin`、`UserToolsPlugin`、`SkillsPlugin`、`McpPlugin`、`PeerSessionsPlugin`、`HandoffPlugin`、`GuardPlugin`、`AutoRefreshPlugin`、`ScanGuardPlugin`、`UnknownToolHintPlugin`、`CrashPlugin`、`AcpPlugin`、`TrpcPlugin`、`UpgradesPlugin`、`UserPluginsPlugin` |
 | 存储与字节 | `SqliteStore`、`MemoryStore`、`FileBlobs`、`MemoryBlobs`；类型 `Store`、`Blobs`、`AssetsStore`、`CredentialsStore`、`SessionInboxStore`、`SessionMessagesStore`、`NoticesStore`、`SearchStore`、`SessionsStore`、`WorkspacesStore`、`InboxEntry`、`MessageRow` |
 | 域服务 | `Sessions`、`Session`、`Workspaces`、`Workspace`、`Agents`、`Models`、`Settings`、`Assets`、`Notices`、`Forms`、`Mcp`、`McpConfig`、`McpConnections`、`Handoff`、`AsyncTasks`、`Search`、`Credentials`、`Upgrades`、`TrpcServe`、`AcpServe`；类型 `AcpConnection`、`AcpServeDeps`、`AcpStdio` |
-| 会话与工作区辅助 | `lastPromptTokens`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`EXCERPT_CHARS`、`sessionWatch`、`sessionWireRowOf`、`createPeerSessionTools`、`createSessionSearchTools`、`SessionSearchSource`、`skillSource`、`userToolSource`、`builtinSource`、`mcpSource`、`peerSessionSource`、常量 `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`、`FIND_SESSION_CONTENT_TOOL`、`READ_SESSION_CONTENT_TOOL`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`、`commitSwap`、`createResumeInstruction`、`earlierArchivesOf`；类型 `SessionView`、`SessionRow`、`SessionWireRow`、`SessionNameSource`、`TitleOutcome`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`SessionWatchFrame`、`WorkspaceRow`、`RowChange`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`Candidate`、`Candidates`、`Source`、`WorkspaceReloadReport`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`McpServer`、`McpEntry`、`McpLayer`、`McpServerManifest`、`McpConnectable`、`McpRejectReason`、`McpTransport`、`McpWriteResult`、`NewNotice`、`NoticeRow`、`NoticeLevel`、`SearchHit`、`MessageSearchScope`、`SessionSearchDeps`、`ResumeArchiveFacts`、`AssetRow`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`、`AskedForm`、`CredentialRow`、`SettingEntry`、`SettingRowWithLayer`、`SettingType`、`SettingsFile`、`SettingsReads`、`EndpointCapabilities`、`EndpointRow`、`ImageModelRow`、`TextModelRow`、`TextModelWithEndpoint`、`AgentDefinition`、`AgentDefinitionRow`、`PeerSessionActivity`、`PeerSessionCreated`、`PeerSessionPosted`、`PeerSessionRejectReason`、`PeerSessionSendRejectReason`、`PeerSessionStatus`、`PeerSessionWoken` |
+| 会话与工作区辅助 | `lastPromptTokens`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`EXCERPT_CHARS`、`sessionWatch`、`sessionWireRowOf`、`createPeerSessionTools`、`createSessionSearchTools`、`SessionSearchSource`、`skillSource`、`userToolSource`、`builtinSource`、`mcpSource`、`peerSessionSource`、常量 `CALL_MCP_TOOL` / `LOAD_MCP_TOOL` / `READ_MCP_RESOURCE_TOOL`、`FIND_SESSION_CONTENT_TOOL`、`READ_SESSION_CONTENT_TOOL`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`、`commitSwap`、`createResumeInstruction`、`earlierArchivesOf`；类型 `SessionView`、`SessionRow`、`SessionWireRow`、`SessionNameSource`、`TitleOutcome`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`SessionWatchFrame`、`WorkspaceRow`、`RowChange`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`Candidate`、`Candidates`、`Source`、`WorkspaceReloadReport`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`McpServer`、`McpEntry`、`McpLayer`、`McpServerManifest`、`McpConnectable`、`McpRejectReason`、`McpTransport`、`McpWriteResult`、`NewNotice`、`NoticeRow`、`NoticeLevel`、`SearchHit`、`MessageSearchScope`、`SessionSearchDeps`、`ResumeArchiveFacts`、`AssetRow`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`、`AskedForm`、`CredentialRow`、`SettingEntry`、`SettingRowWithLayer`、`SettingType`、`SettingsFile`、`SettingsReads`、`ViewMode`、`EndpointCapabilities`、`EndpointRow`、`ImageModelRow`、`TextModelRow`、`TextModelWithEndpoint`、`AgentDefinition`、`AgentDefinitionRow`、`PeerSessionActivity`、`PeerSessionCreated`、`PeerSessionPosted`、`PeerSessionRejectReason`、`PeerSessionSendRejectReason`、`PeerSessionStatus`、`PeerSessionWoken` |
 | 模型适配 | `ChatCompletionsModel`、`resolveModel`、`modelById`、`familyNames`、`listEndpoints`、`listImageModels`、`listModels`、`merged`、`modelsFileAt`、`parseModelsDocument`、`writeModelsDocument`；类型 `ModelsDocumentRows`、`ModelsFile`、`ModelsParse`；类型 `ModelRequest`、`ResolvedModel` |
 | 校验 schema | `sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`sessionWatchFrameSchema`、`workspaceRowSchema`、`assetRowSchema`、`noticeRowSchema`、`settingRowSchema`、`endpointRowSchema`、`imageModelRowSchema`、`textModelRowSchema`、`formRequestSchema`、`formAnswerSchema`、`searchHitSchema`、`titleOutcomeSchema`、`inboxEntrySchema`、`messageContentSchema`、`sessionToolsSchema`、`dimensionSchema`、`borrowedSchema` |
 | 路由与连接（服务端） | `hostProcedure`、`hostStream`、`createHostApiRouter`、`hostApiRouter`、`hostRoutesOf`、`routeNames`、`builtinRoutes`、`trpcRoutes`、`LOOPBACK_ADDRESS`、各路由表 `hostRoutes`、`sessionRoutes`、`workspaceRoutes`、`settingsRoutes`、`modelsRoutes`、`agentsRoutes`、`credentialsRoutes`、`userPluginsRoutes`、`assetRoutes`、`noticeRoutes`、`formRoutes`、`searchRoutes`、`acpRoutes`、`mcpRoutes`、`handoffRoutes`、`guardRoutes`、`upgradesRoutes`；类型 `HostApiRouter`、`HostRouter`、`HostRoutes`、`ConnectionContext`、`TrpcServeDeps`、`RelayDial` |
@@ -202,7 +202,7 @@ app.routes.push({
 
 ## 客户端：`@ai-zen/agents-sdk/server-client`
 
-`src/server-client/index.ts` 的导出：`connectHost`、`ensureHost`（类型 `EnsureHostOptions`、`HostAt`、`HostLaunchStage`）、`hostApiRouter`（类型 `HostRouter`）、`readHostFile`、`isProcessAlive`（类型 `HostFileInfo`）、`localToken`，以及从 `@trpc/client` 转出的 `TRPCClientError`、`getUntypedClient`、`isTRPCClientError` 与类型 `TRPCClient`、`TRPCWebSocketClient`。`instanceof` 判断依赖模块实例，安装了两份 `@trpc/client` 时请使用 SDK 转出的符号。
+`src/server-client/index.ts` 的导出：`connectHost`、`ensureHost`、`runningHost`、`hostLogFile`（类型 `EnsureHostOptions`、`HostAt`、`HostLaunchStage`）、`localHostOf`（类型 `LocalHostLookup`）、`hostApiRouter`（类型 `HostRouter`）、`readHostFile`、`isProcessAlive`（类型 `HostFileInfo`）、`localToken`，以及从 `@trpc/client` 转出的 `TRPCClientError`、`getUntypedClient`、`isTRPCClientError` 与类型 `TRPCClient`、`TRPCWebSocketClient`。`instanceof` 判断依赖模块实例，安装了两份 `@trpc/client` 时请使用 SDK 转出的符号。
 
 ### connectHost
 
@@ -219,13 +219,15 @@ connectHost(url: string, options: { token: string; t?: Translator })
 ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt>
 ```
 
-`EnsureHostOptions` 字段：`entry`（本地宿主入口脚本）、`range`（npm 版本范围）、`log`（日志行回调）、`onStage`（阶段回调）、`signal`（中止信号）、`t`（翻译器）。`HostLaunchStage` 取 `resolving`、`downloading`、`installing`、`starting`、`connected`；`ensureHost` 自身会报告 `resolving`、走 `npx` 时的 `downloading` 与 `installing`、以及发现文件出现后的 `starting`（`connected` 留给调用方在建立连接后自己报告）。`HostAt` 为 `{ info: HostFileInfo; spawned?: ChildProcess }`。
+`EnsureHostOptions` 字段：`entry`（本地宿主入口脚本）、`range`（npm 版本范围）、`flags`（传给 `app` 的参数，缺省为 `--port 0`）、`log`（日志行回调）、`onStage`（阶段回调）、`signal`（中止信号）、`t`（翻译器）。`HostLaunchStage` 取 `resolving`、`downloading`、`installing`、`starting`、`migrating`、`connected`；`ensureHost` 自身会报告 `resolving`、走 `npx` 时的 `downloading` 与 `installing`、等待期间的 `migrating`（数据库旁出现迁移标记 `ai-zen.db.migrating` 且其中的 pid 存活时，20 秒时限在迁移期间重新计时），以及发现文件出现后的 `starting`（`connected` 留给调用方在建立连接后自己报告）。`HostAt` 为 `{ info: HostFileInfo; logFile: string; spawned?: ChildProcess }`。
 
-行为：`run/host.json` 存在且其中 `pid` 存活时直接返回；否则按以下优先级选择启动方式 —— 存在版本锁定 `run/next-version.json` 时使用 `npx -y @ai-zen/agents-host@<锁定版本> app --ai-zen-dir <数据根> --port 0`；否则给了 `entry` 时使用 `node <entry> app --ai-zen-dir <数据根> --port 0`；否则给了非空 `range` 时使用 `npx -y @ai-zen/agents-host@<range> app --ai-zen-dir <数据根> --port 0`；三者都没有时抛出 `无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）`。子进程输出写入 `<数据根>/v2/logs/acp-spawn.log`，通过监视 `run/` 目录等待 `host.json` 出现且 `pid` 变化；子进程以退出码 75 结束时重新启动一次（`UPGRADE_EXIT_CODE`），第二次仍未生成发现文件则报错并指向该日志。
+行为：`run/host.json` 存在且其中 `pid` 存活时直接返回；否则若 `run/app.lock` 的持有者存活（另一个进程正在启动），监视 `run/` 等它写出发现文件，20 秒内未出现则报错 `无法连接由 pid {pid} 持有的 App：{ms} 毫秒后仍未出现「{hostFile}」（其输出见「{spawnLog}」）`；否则按以下优先级选择启动方式 —— 存在版本锁定 `run/next-version.json` 时使用 `npx -y @ai-zen/agents-host@<锁定版本> app --ai-zen-dir <数据根> <flags>`；否则给了 `entry` 时使用 `node <entry> app --ai-zen-dir <数据根> <flags>`；否则给了非空 `range` 时使用 `npx -y @ai-zen/agents-host@<range> app --ai-zen-dir <数据根> <flags>`；三者都没有时抛出 `无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）`。子进程输出写入 `logs/app.log`（`hostLogFile(paths)`），通过监视 `run/` 目录与数据库所在目录等待 `host.json` 出现且 `pid` 变化，最长 20 秒（宿主迁移数据库结构期间不断顺延）；子进程在写入发现文件之前退出时报错并指向该日志，超时报错 `无法启动宿主：数据根「{dataRoot}」上的宿主在 {ms} 毫秒内没有写入「{hostFile}」；其输出位于「{spawnLog}」`；子进程以退出码 75 结束时重新启动一次（`UPGRADE_EXIT_CODE`），第二次仍未生成发现文件则报错并指向该日志。
+
+`runningHost(paths, options?)` 只查不拉起：发现文件存活时返回其 `HostFileInfo`，否则在 `app.lock` 持有者存活时等它写出发现文件（行为与 `ensureHost` 的就绪判定相同），否则返回 `undefined`。`localHostOf(paths, givenToken?)` 是一次判定的唯一入口：依次返回 `unreadable`（读发现文件失败，带 `cause`）、`missing`、`dead`（带 `info`）、`no-token`（带 `info`）或 `ok`（带 `info` 与 `token`；给了 `givenToken` 时不再读令牌文件）。
 
 ### 发现文件与令牌
 
-`readHostFile(path)` 解析 `<数据根>/v2/run/host.json`：`{ pid, url, version, dataRoot, startedAt }`（zod 校验，文件不存在或字段不符时返回 `undefined`；非 `ENOENT` 的读取错误照常抛出）。`writeHostFile` / `clearHostFile` 以临时文件加重命名写入、直接删除。`isProcessAlive(pid)` 通过 `process.kill(pid, 0)` 判断，`ESRCH` 之外的错误视为存活。`localToken(tokenFile)` 读取 `run/token` 并去除首尾空白（文件不存在时返回空字符串，两个函数均由包根入口导出）；`ensureLocalToken(credentials, file)` 在文件内容不是有效令牌时新建一条 note 为 `local` 的凭证并以 `0600` 写入。
+`readHostFile(path)` 解析 `<数据根>/v2/run/host.json`：`{ pid, url, version, dataRoot, started_at }`（zod 校验，文件不存在或字段不符时返回 `undefined`；非 `ENOENT` 的读取错误照常抛出）。`writeHostFile` / `clearHostFile` 以临时文件加重命名写入、直接删除。`isProcessAlive(pid)` 通过 `process.kill(pid, 0)` 判断，`ESRCH` 之外的错误视为存活。`localToken(tokenFile)` 读取 `run/token` 并去除首尾空白（文件不存在时返回空字符串，两个函数均由包根入口导出）；`ensureLocalToken(credentials, file)` 在文件内容不是有效令牌时新建一条 note 为 `local` 的凭证并以 `0600` 写入。
 
 令牌通过握手参数传递：服务端在每次连接上读取 `connectionParams.token` 作为 `ConnectionContext.token`，每条 `hostProcedure` 校验，缺少或无效时返回 `unauthorized`（文案 `宿主访问令牌无效`）。
 
@@ -238,14 +240,14 @@ ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt>
 ```ts
 // observer
 const sub = client.session.update.subscribe(
-  { sessionId },
+  { session_id },
   { onData: (frame) => {}, onError: (error) => {}, onComplete: () => {} },
 );
 sub.unsubscribe();
 
 // for await
-for await (const frame of client.session.update.subscribe({ sessionId })) {
-  console.log(frame.sessionId, frame.update.sessionUpdate);
+for await (const frame of client.session.update.subscribe({ session_id })) {
+  console.log(frame.session_id, frame.update.sessionUpdate);
 }
 ```
 
@@ -260,11 +262,21 @@ const hello = await client.host.initialize.query();
 console.log(hello.versions.host, hello.modules.includes("credentials"));
 
 const { sessions } = await client.session.list.query({});
-const { session } = await client.session.create.mutate({ workspaceId });
-const { sessionId, messageId } = await client.session.push.mutate({
-  sessionId: session.id,
+const { session } = await client.session.create.mutate({ workspace_id });
+const { session_id, message_id } = await client.session.push.mutate({
+  session_id: session.id,
   content: "继续",
 });
 
 await socket.close();
 ```
+
+## 命名与线协议
+
+字段一律 snake_case（行、视图、tRPC 入出参、设置 key、磁盘 JSON）。协议字段保持源协议拼写（OpenAI / Anthropic 见 core 参考；ACP 的 `sessionId`、`toolCallId`、`configId`、`currentValue`、`stopReason`、`updatedAt`、`_meta` 只在 ACP 出站对象上出现）。其它约定：
+
+- 事件名四层各一套：core `AgentEvents` 为 kebab-case；`AppEvent` 为 `<域>.<camelCase>`（`session.messageDelta`）；会话更新帧的 `sessionUpdate` 沿用 ACP 的值（snake），宿主私有帧以 `_` 开头（`_session`、`_inbox`、`_notice`、`_paused`、`_form`、`_handoff`、`_request_open`、`_message_removed`）。
+- 状态词表：`AgentState`、会话视图与宿主更新流上的 `state_update.state` 一律 `working` / `pending` / `idle`，不另起一套词；ACP 出站在 `plugins/acp/dialect.ts` 折成外部协议词（`working` → `running`、`pending` → `_pending`、`idle` → `idle`，`unknown` 仅作 ACP 出站的失联标记）。
+- 错误码与拒绝原因 kebab-case；数量字段以 `_count` 结尾（`message_count`、`asset_count`、`inbox_count`、`session_count`）。
+- 思考档位：模型与助手声明用 `reasoning_level` / `reasoning_levels` / `reasoning_visibility`；会话覆盖用 `reasoning_level`（`SessionView.reasoning_level`）；内核档位清单为 `REASONING_LEVELS`（`off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`）。
+- 设置 key：`language`、`auto_title`、`max_tool_output`、`aborted_strategy`、`default_agent`、`default_model`、`default_migration_model`、`default_image_model`、`naming_model`、`view_mode`（取值常量 `VIEW_MODES`，类型 `ViewMode`）、`bell_on_idle`、`child_reclaim_minutes`。

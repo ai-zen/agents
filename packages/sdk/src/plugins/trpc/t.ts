@@ -23,6 +23,7 @@ export interface HostApiContext {
 }
 
 export interface ConnectionContext extends HostApiContext {
+  readonly signal: AbortSignal;
   readonly token: string | null;
 }
 

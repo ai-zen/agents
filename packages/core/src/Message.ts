@@ -4,13 +4,13 @@ import { PickRequired } from "./Common.js";
 
 export class Message implements AgentNS.Message {
   id: string;
-  createdAt: number;
+  created_at: number;
   name?: string | undefined;
   content?: string | AgentNS.MessageContentSection[];
   function_call?: AgentNS.FunctionCall | undefined;
   tool_call_id?: string | undefined;
   tool_calls?: AgentNS.ToolCall[] | undefined;
-  modelId?: string | undefined;
+  model_id?: string | undefined;
   reasoning?: AgentNS.Reasoning | undefined;
   role: AgentNS.Role;
   status?: AgentNS.MessageStatus | undefined;
@@ -24,13 +24,13 @@ export class Message implements AgentNS.Message {
   constructor(options: PickRequired<Message | "role">) {
     if (!options.role) throw new Error("Message must have a role");
     this.id = options.id ?? generateMessageId();
-    this.createdAt = options.createdAt ?? Date.now();
+    this.created_at = options.created_at ?? Date.now();
     this.name = options.name;
     this.content = options.content;
     this.function_call = options.function_call;
     this.tool_call_id = options.tool_call_id;
     this.tool_calls = options.tool_calls;
-    this.modelId = options.modelId;
+    this.model_id = options.model_id;
     this.reasoning = options.reasoning;
     this.role = options.role;
     this.status = options.status;

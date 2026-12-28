@@ -77,12 +77,12 @@ export class ViewImageTool implements Tool {
     try {
       const bytes = await readFile(filePath);
 
-      const endpoint = this.deps.models.endpoint(ctx.agent?.model?.endpointId ?? "");
+      const endpoint = this.deps.models.endpoint(ctx.agent?.model?.endpoint_id ?? "");
       const row = await this.deps.assets.put(bytes, {
         mime,
         name: basename(filePath),
         ...(endpoint === undefined ? {} : { endpoint }),
-        ...(ctx.sessionId === undefined ? {} : { providerSessionId: ctx.sessionId }),
+        ...(ctx.session_id === undefined ? {} : { provider_session_id: ctx.session_id }),
       });
       return [imageSectionOf(row)];
     } catch (cause) {

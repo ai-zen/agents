@@ -12,7 +12,7 @@ export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "transl
 const MAX_TIMER_MS = 2_147_483_647;
 
 interface InFlight {
-  readonly sessionId: string;
+  readonly session_id: string;
 
   cancel(): void;
 }
@@ -27,18 +27,18 @@ export class AsyncTasks {
   constructor(private readonly app: AsyncTasksDeps) {}
 
   exec(input: {
-    readonly sessionId: string;
+    readonly session_id: string;
     readonly agent: Agent;
     readonly command: string;
     readonly cwd: string;
     readonly timeoutMs?: number;
   }): string {
-    const { sessionId, agent, command, cwd, timeoutMs } = input;
-    const taskId = this.nextId(ASYNC_EXEC_TOOL);
+    const { session_id, agent, command, cwd, timeoutMs } = input;
+    const task_id = this.nextId(ASYNC_EXEC_TOOL);
 
     const controller = new AbortController();
-    this.track(taskId, { sessionId, cancel: () => controller.abort() });
-    this.supervise(sessionId, agent);
+    this.track(task_id, { session_id, cancel: () => controller.abort() });
+    this.supervise(session_id, agent);
 
     const run = runCommand({
       command,
@@ -52,14 +52,14 @@ export class AsyncTasks {
           tool: ASYNC_EXEC_TOOL,
           result,
 
-          limit: this.app.settings.scoped({ cwd }).maxToolOutput,
+          limit: this.app.settings.scoped({ cwd }).max_tool_output,
         });
         await this.deliver({
-          sessionId,
+          session_id,
           label: ASYNC_EXEC_TOOL,
           content: withEnvelope(body, {
             task: ASYNC_EXEC_TOOL,
-            taskId,
+            task_id,
             command,
             ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
             message: outcomeMessage(result, command, timeoutMs, this.app.translator.t),
@@ -68,27 +68,27 @@ export class AsyncTasks {
       })
       .catch((cause: unknown) => {
         this.app.log.warn(
-          this.app.translator.t("[async-tasks] 任务「{taskId}」已结束，但它的结果没有送达：{why}", {
-            taskId,
+          this.app.translator.t("[async-tasks] 任务「{task_id}」已结束，但它的结果没有送达：{why}", {
+            task_id,
             why: describe(cause),
           }),
         );
       })
       .finally(() => {
-        this.inflight.delete(taskId);
+        this.inflight.delete(task_id);
       });
 
-    return taskId;
+    return task_id;
   }
 
   timer(input: {
-    readonly sessionId: string;
+    readonly session_id: string;
     readonly agent: Agent;
     readonly ms: number;
     readonly label?: string;
   }): string {
-    const { sessionId, agent, ms, label } = input;
-    const taskId = this.nextId(ASYNC_TIMEOUT_TOOL);
+    const { session_id, agent, ms, label } = input;
+    const task_id = this.nextId(ASYNC_TIMEOUT_TOOL);
     let remaining = ms;
     let timer: NodeJS.Timeout;
 
@@ -99,17 +99,17 @@ export class AsyncTasks {
         return;
       }
 
-      this.inflight.delete(taskId);
+      this.inflight.delete(task_id);
       void this.deliver({
-        sessionId,
+        session_id,
         label: ASYNC_TIMEOUT_TOOL,
         content: JSON.stringify({
           task: ASYNC_TIMEOUT_TOOL,
-          taskId,
+          task_id,
           ms,
           ...(label === undefined ? {} : { label }),
-          message: this.app.translator.t("时间到了：定时器「{taskId}」设定的 {ms}ms 已到期", {
-            taskId,
+          message: this.app.translator.t("时间到了：定时器「{task_id}」设定的 {ms}ms 已到期", {
+            task_id,
             ms,
           }),
         }),
@@ -117,36 +117,36 @@ export class AsyncTasks {
     };
 
     timer = setTimeout(tick, Math.min(ms, MAX_TIMER_MS));
-    this.track(taskId, { sessionId, cancel: () => clearTimeout(timer) });
-    this.supervise(sessionId, agent);
-    return taskId;
+    this.track(task_id, { session_id, cancel: () => clearTimeout(timer) });
+    this.supervise(session_id, agent);
+    return task_id;
   }
 
-  cancel(taskId: string, sessionId?: string): boolean {
-    const task = this.inflight.get(taskId);
+  cancel(task_id: string, session_id?: string): boolean {
+    const task = this.inflight.get(task_id);
     if (task === undefined) return false;
-    if (sessionId !== undefined && task.sessionId !== sessionId) return false;
-    this.inflight.delete(taskId);
+    if (session_id !== undefined && task.session_id !== session_id) return false;
+    this.inflight.delete(task_id);
     task.cancel();
     return true;
   }
 
   private async deliver(input: {
-    readonly sessionId: string;
+    readonly session_id: string;
 
     readonly label: string;
     readonly content: string;
   }): Promise<void> {
-    const { sessionId, label, content } = input;
-    const live = this.app.sessions.get(sessionId);
+    const { session_id, label, content } = input;
+    const live = this.app.sessions.get(session_id);
 
     const session =
-      live === undefined ? undefined : await this.app.sessions.liveIfAssembled(sessionId, live);
+      live === undefined ? undefined : await this.app.sessions.liveIfAssembled(session_id, live);
     if (session === undefined) {
       this.app.log.warn(
         this.app.translator.t(
-          "[async-tasks] [{label}] 结果无法送达会话「{sessionId}」（该会话没有 agent）；已丢弃",
-          { label, sessionId },
+          "[async-tasks] [{label}] 结果无法送达会话「{session_id}」（该会话没有 agent）；已丢弃",
+          { label, session_id },
         ),
       );
       return;
@@ -156,31 +156,31 @@ export class AsyncTasks {
     } catch (cause) {
       this.app.log.warn(
         this.app.translator.t(
-          "[async-tasks] [{label}] 结果无法送达会话「{sessionId}」（{why}）；已丢弃",
-          { label, sessionId, why: describe(cause) },
+          "[async-tasks] [{label}] 结果无法送达会话「{session_id}」（{why}）；已丢弃",
+          { label, session_id, why: describe(cause) },
         ),
       );
     }
   }
 
-  private track(taskId: string, task: InFlight): void {
-    this.inflight.set(taskId, task);
+  private track(task_id: string, task: InFlight): void {
+    this.inflight.set(task_id, task);
   }
 
-  private supervise(sessionId: string, agent: Agent): void {
-    if (this.supervised.has(sessionId)) return;
-    this.supervised.add(sessionId);
+  private supervise(session_id: string, agent: Agent): void {
+    if (this.supervised.has(session_id)) return;
+    this.supervised.add(session_id);
     const reap = (how: string): void => {
-      this.supervised.delete(sessionId);
+      this.supervised.delete(session_id);
       const mine = [...this.inflight]
-        .filter(([, task]) => task.sessionId === sessionId)
-        .map(([taskId]) => taskId);
-      for (const taskId of mine) this.cancel(taskId);
+        .filter(([, task]) => task.session_id === session_id)
+        .map(([task_id]) => task_id);
+      for (const task_id of mine) this.cancel(task_id);
       if (mine.length > 0) {
         const t = this.app.translator.t;
         this.app.log.warn(
-          t("[async-tasks] 会话「{sessionId}」{how}：{count} 个任务已取消", {
-            sessionId,
+          t("[async-tasks] 会话「{session_id}」{how}：{count} 个任务已取消", {
+            session_id,
             how: how === "stopped" ? t("已停止") : t("已终止"),
             count: mine.length,
           }),

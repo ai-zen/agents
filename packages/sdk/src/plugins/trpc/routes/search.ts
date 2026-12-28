@@ -10,7 +10,7 @@ export const searchRoutes = {
       z.object({
         keyword: z.string(),
         within: z
-          .union([z.object({ sessionId: z.string() }), z.object({ workspaceId: z.string() })])
+          .union([z.object({ session_id: z.string() }), z.object({ workspace_id: z.string() })])
           .optional(),
         limit: z.number().int().positive(),
       }),
@@ -26,14 +26,14 @@ export const searchRoutes = {
     .input(
       z.object({
         keyword: z.string(),
-        workspaceId: z.string().optional(),
+        workspace_id: z.string().optional(),
         limit: z.number().int().positive(),
       }),
     )
     .output(z.object({ sessions: z.array(sessionWireRowSchema) }))
     .query(({ input, ctx }) => ({
       sessions: ctx.app.search
-        .sessions(input.keyword, { workspaceId: input.workspaceId, limit: input.limit })
+        .sessions(input.keyword, { workspace_id: input.workspace_id, limit: input.limit })
         .map((row) => ctx.app.sessions.wireRowOf(row)),
     })),
 } as const satisfies HostRoutes;

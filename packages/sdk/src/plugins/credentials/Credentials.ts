@@ -14,8 +14,8 @@ export class Credentials {
       id: this.app.ids.next(),
       digest: digestOf(token),
       note,
-      createdAt: this.app.clock.now(),
-      revokedAt: null,
+      created_at: this.app.clock.now(),
+      revoked_at: null,
     };
     this.app.store.credentials.put(credential);
     return { credential, token };
@@ -31,15 +31,15 @@ export class Credentials {
 
     const credential: CredentialRow = {
       ...current,
-      revokedAt: current.revokedAt ?? this.app.clock.now(),
+      revoked_at: current.revoked_at ?? this.app.clock.now(),
     };
     this.app.store.credentials.put(credential);
-    return { credential, alreadyRevoked: current.revokedAt !== null };
+    return { credential, alreadyRevoked: current.revoked_at !== null };
   }
 
   verify(token: string): CredentialRow | undefined {
     const row = this.app.store.credentials.byDigest(digestOf(token));
-    if (row === undefined || row.revokedAt !== null) return undefined;
+    if (row === undefined || row.revoked_at !== null) return undefined;
     return row;
   }
 }

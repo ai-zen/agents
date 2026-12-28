@@ -8,9 +8,9 @@ import { DEFAULT_ABORTED_REASON, type AbortedStrategy } from "./Aborted.js";
 import { generateMessageId } from "./Message.js";
 
 export interface UnknownToolContext {
-  toolCall: AgentNS.ToolCall;
+  tool_call: AgentNS.ToolCall;
 
-  availableTools: Tool[];
+  available_tools: Tool[];
 
   agent: Agent;
 }
@@ -20,7 +20,7 @@ export class AgentContext {
 
   cwd: string;
 
-  sessionId?: string;
+  session_id?: string;
 
   model: Model;
 
@@ -29,30 +29,30 @@ export class AgentContext {
 
   tools: Tool[];
 
-  sentTools: ToolDeclaration[];
+  sent_tools: ToolDeclaration[];
 
-  abortedStrategy: AbortedStrategy;
+  aborted_strategy: AbortedStrategy;
 
-  abortedReason: string;
+  aborted_reason: string;
 
   lifetime: AgentNS.AgentLifetime;
 
-  newMessageId: () => string;
+  new_message_id: () => string;
 
   constructor(options: PickRequired<AgentContext, "model">) {
     if (!options.model) throw new Error("AgentContext must have a model");
     this.model = options.model;
     this.params = options.params ?? {};
     this.lifetime = options.lifetime ?? "resident";
-    this.newMessageId = options.newMessageId ?? generateMessageId;
-    this.id = options.id ?? this.newMessageId();
+    this.new_message_id = options.new_message_id ?? generateMessageId;
+    this.id = options.id ?? this.new_message_id();
     this.cwd = options.cwd ?? process.cwd();
-    this.sessionId = options.sessionId;
+    this.session_id = options.session_id;
     this.messages = options.messages ?? [];
     this.tools = options.tools ?? [];
-    this.sentTools = options.sentTools ?? this.tools;
-    this.abortedStrategy = options.abortedStrategy ?? "keep";
-    this.abortedReason = options.abortedReason ?? DEFAULT_ABORTED_REASON;
+    this.sent_tools = options.sent_tools ?? this.tools;
+    this.aborted_strategy = options.aborted_strategy ?? "keep";
+    this.aborted_reason = options.aborted_reason ?? DEFAULT_ABORTED_REASON;
   }
 
   append(message: AgentNS.Message) {

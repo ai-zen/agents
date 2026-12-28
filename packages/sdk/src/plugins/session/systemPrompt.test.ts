@@ -16,11 +16,11 @@ const MESSAGES = "messages-face";
 
 const CONFIG = {
   version: 2,
-  endpoints: [{ id: "face", baseUrl: "http://127.0.0.1:1/v1", apiKey: "system-prompt-test" }],
-  textModels: [
-    { id: CHAT, endpointId: "face", modelName: CHAT, family: "chat-completions" },
-    { id: RESPONSES, endpointId: "face", modelName: RESPONSES, family: "openai-responses" },
-    { id: MESSAGES, endpointId: "face", modelName: MESSAGES, family: "anthropic-messages" },
+  endpoints: [{ id: "face", base_url: "http://127.0.0.1:1/v1", api_key: "system-prompt-test" }],
+  text_models: [
+    { id: CHAT, endpoint_id: "face", model_name: CHAT, family: "chat-completions" },
+    { id: RESPONSES, endpoint_id: "face", model_name: RESPONSES, family: "openai-responses" },
+    { id: MESSAGES, endpoint_id: "face", model_name: MESSAGES, family: "anthropic-messages" },
   ],
 };
 
@@ -42,20 +42,20 @@ interface HistoryRow {
 
 interface Bench {
   readonly app: App;
-  readonly workspaceId: string;
+  readonly workspace_id: string;
 
   readonly memoryFile: string;
 
-  create(systemPrompt?: string): Promise<string>;
+  create(system_prompt?: string): Promise<string>;
 
-  historyOf(sessionId: string): Promise<readonly HistoryRow[]>;
+  historyOf(session_id: string): Promise<readonly HistoryRow[]>;
 
-  resume(sessionId: string, systemPrompt?: string): Promise<void>;
+  resume(session_id: string, system_prompt?: string): Promise<void>;
 
   count(): Promise<number>;
 }
 
-async function hostFor(defaultModel: string): Promise<Bench> {
+async function hostFor(default_model: string): Promise<Bench> {
   const root = await tempDir("agents-system-prompt-");
   opened.push({ root });
   const cwd = join(root, "project");
@@ -79,7 +79,7 @@ async function hostFor(defaultModel: string): Promise<Bench> {
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel }));
+  await writeSettings(paths, JSON.stringify({ default_model }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -94,24 +94,24 @@ async function hostFor(defaultModel: string): Promise<Bench> {
 
   await app.start();
 
-  const workspaceId = app.workspaces.ensure(cwd).id;
+  const workspace_id = app.workspaces.ensure(cwd).id;
 
   return {
     app,
-    workspaceId,
+    workspace_id,
     memoryFile: paths.memoryFile,
-    async create(systemPrompt) {
+    async create(system_prompt) {
       const created = await app.sessions.createIn(
-        workspaceId,
-        systemPrompt === undefined ? {} : { systemPrompt },
+        workspace_id,
+        system_prompt === undefined ? {} : { system_prompt },
       );
       return created.id;
     },
-    async resume(sessionId, systemPrompt) {
-      await app.sessions.resume(sessionId, systemPrompt);
+    async resume(session_id, system_prompt) {
+      await app.sessions.resume(session_id, system_prompt);
     },
-    async historyOf(sessionId) {
-      return await app.sessions.historyOf(sessionId);
+    async historyOf(session_id) {
+      return await app.sessions.historyOf(session_id);
     },
     async count() {
       return (await app.sessions.listViews()).length;
@@ -119,7 +119,7 @@ async function hostFor(defaultModel: string): Promise<Bench> {
   };
 }
 
-describe("Sessions.createIn 的 systemPrompt", () => {
+describe("Sessions.createIn 的 system_prompt", () => {
   it("messages 面：拒 -32602 那一档，而且一行会话都不建", async () => {
     const bench = await hostFor(MESSAGES);
     expect(await bench.count()).toBe(0);
@@ -138,8 +138,8 @@ describe("Sessions.createIn 的 systemPrompt", () => {
   it("chat 面：尾部多出一条 role: system，正文就是给的那一段", async () => {
     const bench = await hostFor(CHAT);
 
-    const sessionId = await bench.create(PROMPT);
-    const messages = await bench.historyOf(sessionId);
+    const session_id = await bench.create(PROMPT);
+    const messages = await bench.historyOf(session_id);
 
     expect(messages.at(-1)).toMatchObject({ role: "system", content: PROMPT });
 
@@ -152,8 +152,8 @@ describe("Sessions.createIn 的 systemPrompt", () => {
   it("responses 面：同样收得下（位置保得住的那一族）", async () => {
     const bench = await hostFor(RESPONSES);
 
-    const sessionId = await bench.create(PROMPT);
-    const messages = await bench.historyOf(sessionId);
+    const session_id = await bench.create(PROMPT);
+    const messages = await bench.historyOf(session_id);
 
     expect(messages.at(-1)).toMatchObject({ role: "system", content: PROMPT });
   });
@@ -161,34 +161,34 @@ describe("Sessions.createIn 的 systemPrompt", () => {
   it("不带这一格：历史上一条客户端提示词都没有（这一笔之前逐字相同）", async () => {
     const bench = await hostFor(MESSAGES);
 
-    const sessionId = await bench.create();
-    const messages = await bench.historyOf(sessionId);
+    const session_id = await bench.create();
+    const messages = await bench.historyOf(session_id);
 
     expect(messages.some((message) => message.content === PROMPT)).toBe(false);
   });
 });
 
-describe("Sessions.resume 的 systemPrompt", () => {
+describe("Sessions.resume 的 system_prompt", () => {
   it("同一段正文：历史长度不动，尾部还是那一条", async () => {
     const bench = await hostFor(CHAT);
-    const sessionId = await bench.create(PROMPT);
-    const before = await bench.historyOf(sessionId);
+    const session_id = await bench.create(PROMPT);
+    const before = await bench.historyOf(session_id);
 
-    await bench.resume(sessionId, PROMPT);
+    await bench.resume(session_id, PROMPT);
 
-    const after = await bench.historyOf(sessionId);
+    const after = await bench.historyOf(session_id);
     expect(after).toHaveLength(before.length);
     expect(after.filter((message) => message.content === PROMPT)).toHaveLength(1);
   });
 
   it("不同的正文：尾部多出一条（原来那一条留着）", async () => {
     const bench = await hostFor(CHAT);
-    const sessionId = await bench.create(PROMPT);
-    const before = await bench.historyOf(sessionId);
+    const session_id = await bench.create(PROMPT);
+    const before = await bench.historyOf(session_id);
 
-    await bench.resume(sessionId, "Answer in two sentences.");
+    await bench.resume(session_id, "Answer in two sentences.");
 
-    const after = await bench.historyOf(sessionId);
+    const after = await bench.historyOf(session_id);
     expect(after).toHaveLength(before.length + 1);
     expect(after.at(-1)).toMatchObject({ role: "system", content: "Answer in two sentences." });
 
@@ -197,36 +197,36 @@ describe("Sessions.resume 的 systemPrompt", () => {
 
   it("建会话时没带、现在带了：按同一道门追加在尾部", async () => {
     const bench = await hostFor(RESPONSES);
-    const sessionId = await bench.create();
-    const before = await bench.historyOf(sessionId);
+    const session_id = await bench.create();
+    const before = await bench.historyOf(session_id);
 
-    await bench.resume(sessionId, PROMPT);
+    await bench.resume(session_id, PROMPT);
 
-    const after = await bench.historyOf(sessionId);
+    const after = await bench.historyOf(session_id);
     expect(after).toHaveLength(before.length + 1);
     expect(after.at(-1)).toMatchObject({ role: "system", content: PROMPT });
   });
 
   it("messages 面：带新的一段就拒，历史一个字不动", async () => {
     const bench = await hostFor(MESSAGES);
-    const sessionId = await bench.create();
-    const before = await bench.historyOf(sessionId);
+    const session_id = await bench.create();
+    const before = await bench.historyOf(session_id);
 
-    await expect(bench.resume(sessionId, PROMPT)).rejects.toMatchObject({
+    await expect(bench.resume(session_id, PROMPT)).rejects.toMatchObject({
       category: "invalid-params",
     });
 
-    const after = await bench.historyOf(sessionId);
+    const after = await bench.historyOf(session_id);
     expect(after).toHaveLength(before.length);
   });
 
   it("不带这一格：什么都不做（叫醒照旧）", async () => {
     const bench = await hostFor(MESSAGES);
-    const sessionId = await bench.create();
-    const before = await bench.historyOf(sessionId);
+    const session_id = await bench.create();
+    const before = await bench.historyOf(session_id);
 
-    await bench.resume(sessionId);
+    await bench.resume(session_id);
 
-    expect(await bench.historyOf(sessionId)).toHaveLength(before.length);
+    expect(await bench.historyOf(session_id)).toHaveLength(before.length);
   });
 });

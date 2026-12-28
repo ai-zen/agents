@@ -13,7 +13,7 @@ serving at ws://127.0.0.1:8790 (pid 41822, data root /home/you/.ai-zen)
 logs: /home/you/.ai-zen/v2/logs/app.log
 ```
 
-`serve` checks whether the App of this data root is already running. If it is not, it starts it detached and prints the address and log location; if it is, it prints a notice that it is already serving. In both cases it exits with code 0. The process that provides the service is one background App per data root, held by `<data root>/v2/run/app.lock`; it writes `<data root>/v2/run/host.json` (`pid`, `url`, `version`, `dataRoot`, `startedAt`) and logs to `<data root>/v2/logs/app.log`. `agents-host stop` shuts it down.
+`serve` checks whether the App of this data root is already running. If it is not, it starts it detached and prints the address and log location; if it is, it prints a notice that it is already serving. In both cases it exits with code 0. The process that provides the service is one background App per data root, held by `<data root>/v2/run/app.lock`; it writes `<data root>/v2/run/host.json` (`pid`, `url`, `version`, `data_root`, `started_at`) and logs to `<data root>/v2/logs/app.log`. `agents-host stop` shuts it down.
 
 The default port is 8790. `--port 0` lets the system select a free port; the selected port is recorded in the discovery file. The data root is determined by `--ai-zen-dir`, then `AI_ZEN_DIR`, then `~/.ai-zen`. Everything this version writes is located under `<data root>/v2/`. The product also `app.use`s `UserPluginsPlugin` last (after `trpc` and `upgrades`): plugins placed in `<data root>/v2/plugins/` are discovered and loaded at start, and the `userPlugins.list`, `userPlugins.setEnabled` and `userPlugins.reload` procedures are served.
 

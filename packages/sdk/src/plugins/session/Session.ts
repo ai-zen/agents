@@ -4,9 +4,14 @@ import {
   Agent,
   AgentError,
   AgentNS,
+  callKeyOf,
   inboxEntryMessage,
   isSendableCall,
   keepsAbortedAnswer,
+  madeResult,
+  owesToolResults,
+  resultKeyOf,
+  toolCallsOf,
 } from "@ai-zen/agents-core";
 import type {
   AbortedStrategy,
@@ -55,7 +60,9 @@ export class Session {
 
   private dead = false;
 
-  private pendingRemovals: { messageId: string; at: number }[] = [];
+  lastActiveAt: number;
+
+  private pendingRemovals: { message_id: string; at: number }[] = [];
 
   private removalOrder: Map<string, number> | undefined;
 
@@ -70,7 +77,7 @@ export class Session {
 
     tools: readonly Tool[],
 
-    sentTools: readonly ToolDeclaration[],
+    sent_tools: readonly ToolDeclaration[],
   ) {
     const cwd = this.workspaceCwd();
     const settings = app.settings.scoped({ cwd });
@@ -82,18 +89,24 @@ export class Session {
 
       tools: [...tools],
 
-      sentTools: [...sentTools],
+      sent_tools: [...sent_tools],
       lifetime: "resident",
 
-      sessionId: id,
+      session_id: id,
       cwd,
-      abortedStrategy: settings.abortedStrategy,
+      aborted_strategy: settings.aborted_strategy,
     });
+    this.lastActiveAt = this.app.clock.now();
 
     app.sessions.onRowChanged(id, (row) => {
       this.emitUpdate({
         sessionUpdate: "_session",
-        session: sessionViewOf(this.app.rows.claims("session"), row, this),
+        session: sessionViewOf(
+          this.app.rows.claims("session"),
+          row,
+          this,
+          this.app.sessions.isAttended(this.id),
+        ),
       });
     });
   }
@@ -148,8 +161,8 @@ export class Session {
     for (const message of history) this.agent.append(message);
 
     for (const row of rows) {
-      for (const assetId of assetIdsOf(blocksOf(row.content))) {
-        await this.app.assets.remember(assetId, this.agent.model.endpointId);
+      for (const asset_id of assetIdsOf(blocksOf(row.content))) {
+        await this.app.assets.remember(asset_id, this.agent.model.endpoint_id);
       }
     }
     return history;
@@ -182,13 +195,13 @@ export class Session {
 
     const supplied = new Map<string, MessageRow[]>();
     for (const row of rows) {
-      if (!owesResults(row)) continue;
-      const missing = callsOf(row).filter((call) => !seen.has(callKeyOf(call)));
+      if (!owesToolResults(row)) continue;
+      const missing = toolCallsOf(row).filter((call) => !seen.has(callKeyOf(call)));
       if (missing.length === 0) continue;
 
       for (const call of missing) seen.add(callKeyOf(call));
       const placeholders = missing.map((call) =>
-        placeholderRowOf(call, LOST_TOOL_RESULT_REASON, this.app.ids.next(), this.app.clock.now()),
+        madeResult(call, LOST_TOOL_RESULT_REASON, this.app.ids.next(), this.app.clock.now()),
       );
       supplied.set(row.id, placeholders);
       this.store.batch(() => {
@@ -211,7 +224,7 @@ export class Session {
       this.agent.restore(queued.map(queuedEntry));
       return;
     }
-    if (owesRound(history, this.agent.abortedStrategy)) this.agent.send();
+    if (owesRound(history, this.agent.aborted_strategy)) this.agent.send();
   }
 
   attach(): void {
@@ -219,10 +232,10 @@ export class Session {
       try {
         for (const entry of entries) {
           if (entry.content === undefined) continue;
-          if (entry.messageId === undefined) continue;
+          if (entry.message_id === undefined) continue;
 
-          if (this.store.sessionMessages.get(entry.messageId) === undefined) continue;
-          this.store.sessionInbox.delete(entry.messageId);
+          if (this.store.sessionMessages.get(entry.message_id) === undefined) continue;
+          this.store.sessionInbox.delete(entry.message_id);
         }
       } catch (cause) {
         this.app.log.error(
@@ -300,6 +313,17 @@ export class Session {
       this.noteRemoval(message.id, at);
     });
 
+    const active = (): void => {
+      this.lastActiveAt = this.app.clock.now();
+    };
+    this.agent.on("working", active);
+    this.agent.on("pending", active);
+    this.agent.on("idle", active);
+    this.agent.on("message-added", active);
+    this.agent.on("message-finished", active);
+    this.agent.on("inbox-added", active);
+    this.agent.on("inbox-taken", active);
+
     this.agent.on("working", () => {
       this.touch();
       this.app.sessions.noteRuntime(this.id);
@@ -342,7 +366,7 @@ export class Session {
       if (this.dead) return;
       this.dead = true;
 
-      emitFact(this.app.events, { name: "session.agentRemoved", sessionId: this.id });
+      emitFact(this.app.events, { name: "session.agentRemoved", session_id: this.id });
       for (const listener of this.closeListeners) listener();
 
       this.app.sessions.noteRuntime(this.id);
@@ -351,19 +375,19 @@ export class Session {
     this.agent.on("kill", buried);
 
     this.agent.on("start", () => {
-      emitFact(this.app.events, { name: "session.agentCreated", sessionId: this.id });
+      emitFact(this.app.events, { name: "session.agentCreated", session_id: this.id });
     });
 
-    for (const state of ["working", "pending", "idle"] as const) {
+    for (const state of AgentNS.AGENT_STATES) {
       this.agent.on(state, () => {
-        emitFact(this.app.events, { name: "session.agentState", sessionId: this.id, state });
+        emitFact(this.app.events, { name: "session.agentState", session_id: this.id, state });
       });
     }
 
     const notePaused = (side: "input" | "output"): void => {
       emitFact(this.app.events, {
         name: "session.agentPaused",
-        sessionId: this.id,
+        session_id: this.id,
         side,
         paused: side === "input" ? this.agent.isInboxInputPaused : this.agent.isInboxOutputPaused,
       });
@@ -376,8 +400,8 @@ export class Session {
     this.agent.on("failed", ({ error, message }) => {
       emitFact(this.app.events, {
         name: "session.agentFailed",
-        sessionId: this.id,
-        messageId: message?.id ?? null,
+        session_id: this.id,
+        message_id: message?.id ?? null,
         code: error instanceof AgentError ? error.code : null,
         reason: error.message,
       });
@@ -385,8 +409,8 @@ export class Session {
     this.agent.on("message-added", ({ message }) => {
       emitFact(this.app.events, {
         name: "session.messageCreated",
-        sessionId: this.id,
-        messageId: message.id,
+        session_id: this.id,
+        message_id: message.id,
         role: message.role,
       });
     });
@@ -394,8 +418,8 @@ export class Session {
     this.agent.on("message-changed", ({ message }) => {
       emitFact(this.app.events, {
         name: "session.messageChanged",
-        sessionId: this.id,
-        messageId: message.id,
+        session_id: this.id,
+        message_id: message.id,
         status: message.status,
       });
     });
@@ -403,31 +427,31 @@ export class Session {
     this.agent.on("message-finished", ({ message }) => {
       emitFact(this.app.events, {
         name: "session.messageFinished",
-        sessionId: this.id,
-        messageId: message.id,
+        session_id: this.id,
+        message_id: message.id,
         status: message.status,
       });
     });
     this.agent.on("message-removed", ({ message }) => {
       emitFact(this.app.events, {
         name: "session.messageRemoved",
-        sessionId: this.id,
-        messageId: message.id,
+        session_id: this.id,
+        message_id: message.id,
       });
     });
 
     this.agent.on("delta", ({ source }) => {
       emitFact(this.app.events, {
         name: "session.messageDelta",
-        sessionId: this.id,
-        messageId: source.message.id,
+        session_id: this.id,
+        message_id: source.message.id,
       });
     });
 
     const noteInbox = (): void => {
       emitFact(this.app.events, {
         name: "session.inboxChanged",
-        sessionId: this.id,
+        session_id: this.id,
         queued: this.agent.inboxSize,
       });
     };
@@ -437,31 +461,31 @@ export class Session {
 
     this.agent.on("denied", ({ hook, reason }) => {
       if (hook !== "onInnerLoopStart") return;
-      emitFact(this.app.events, { name: "session.requestBlocked", sessionId: this.id, reason });
+      emitFact(this.app.events, { name: "session.requestBlocked", session_id: this.id, reason });
     });
   }
 
   push(input: {
     content: AgentNS.MessageContent;
-    idempotencyKey?: string;
+    idempotency_key?: string;
 
     priority?: "high" | "low";
 
     source?: AgentNS.MessageSource;
-  }): { messageId: string } {
+  }): { message_id: string } {
     assertDeliverable(this.id, input.content, this.app.translator.t);
 
     if (this.agent.isInboxInputPaused) {
       throw new HostError(
         "input-paused",
         this.app.translator.t(
-          "无法向会话「{sessionId}」投递消息：输入开关已关闭，当前不接收新消息",
-          { sessionId: this.id },
+          "无法向会话「{session_id}」投递消息：输入开关已关闭，当前不接收新消息",
+          { session_id: this.id },
         ),
-        { entity: "session", sessionId: this.id, reason: "input-paused" },
+        { entity: "session", session_id: this.id, reason: "input-paused" },
       );
     }
-    const key = input.idempotencyKey;
+    const key = input.idempotency_key;
     if (key !== undefined) {
       const seen = this.keyed(key);
       if (seen !== undefined) {
@@ -469,22 +493,22 @@ export class Session {
           throw new HostError(
             "idempotency-key-mismatch",
             this.app.translator.t(
-              "无法向会话「{sessionId}」投递消息：idempotencyKey「{key}」已用于另一条消息",
-              { sessionId: this.id, key },
+              "无法向会话「{session_id}」投递消息：idempotency_key「{key}」已用于另一条消息",
+              { session_id: this.id, key },
             ),
-            { entity: "session", sessionId: this.id, field: "idempotencyKey" },
+            { entity: "session", session_id: this.id, field: "idempotency_key" },
           );
         }
-        return { messageId: seen.id };
+        return { message_id: seen.id };
       }
     }
 
-    const messageId = this.app.ids.next();
+    const message_id = this.app.ids.next();
     const at = this.app.clock.now();
     const entry: AgentNS.InboxEntryWithContent = {
-      messageId,
+      message_id,
 
-      createdAt: new Date(at).toISOString(),
+      created_at: at,
       priority: input.priority ?? "high",
       source: input.source ?? { kind: "user" },
       content: input.content,
@@ -494,8 +518,8 @@ export class Session {
     if (message === undefined) {
       throw new Error(
         this.app.translator.t(
-          "无法向会话「{sessionId}」投递消息：该排队条目中没有可写入存储的正文",
-          { sessionId: this.id },
+          "无法向会话「{session_id}」投递消息：该排队条目中没有可写入存储的正文",
+          { session_id: this.id },
         ),
       );
     }
@@ -507,10 +531,10 @@ export class Session {
           key === undefined ? message : { ...message, key },
         );
         this.store.sessionInbox.insert(this.id, {
-          id: messageId,
+          id: message_id,
 
           content: entry.content,
-          createdAt: at,
+          created_at: at,
           priority: entry.priority,
           source: entry.source,
           ...(key === undefined ? {} : { key }),
@@ -519,12 +543,12 @@ export class Session {
     }
 
     this.agent.send({
-      messageId,
+      message_id,
       priority: entry.priority,
       source: entry.source,
       content: entry.content,
     });
-    return { messageId };
+    return { message_id };
   }
 
   clearInbox(): number {
@@ -561,16 +585,16 @@ export class Session {
     for (const listener of this.updateListeners) listener(update);
   }
 
-  private orderOf(messageId: string): number | undefined {
+  private orderOf(message_id: string): number | undefined {
     const order =
       this.removalOrder ??
       new Map(this.store.sessionMessages.listBySession(this.id).map((row, at) => [row.id, at]));
     this.removalOrder = order;
-    return order.get(messageId);
+    return order.get(message_id);
   }
 
-  private noteRemoval(messageId: string, at: number): void {
-    this.pendingRemovals.push({ messageId, at });
+  private noteRemoval(message_id: string, at: number): void {
+    this.pendingRemovals.push({ message_id, at });
     if (this.removalFlushQueued) return;
     this.removalFlushQueued = true;
     setImmediate(() => {
@@ -583,22 +607,22 @@ export class Session {
   private flushRemovals(): void {
     const pending = this.pendingRemovals;
     this.pendingRemovals = [];
-    let head: { messageId: string; at: number } | undefined;
+    let head: { message_id: string; at: number } | undefined;
     let count = 0;
     for (const item of pending) {
       if (head !== undefined && item.at === head.at + count) {
         count += 1;
         continue;
       }
-      if (head !== undefined) this.sendRemoval(head.messageId, count);
+      if (head !== undefined) this.sendRemoval(head.message_id, count);
       head = item;
       count = 1;
     }
-    if (head !== undefined) this.sendRemoval(head.messageId, count);
+    if (head !== undefined) this.sendRemoval(head.message_id, count);
   }
 
-  private sendRemoval(messageId: string, removed: number): void {
-    this.emitUpdate({ sessionUpdate: "_message_removed", messageId, removed });
+  private sendRemoval(message_id: string, removed: number): void {
+    this.emitUpdate({ sessionUpdate: "_message_removed", message_id, removed });
   }
 
   private keyed(
@@ -613,7 +637,7 @@ export class Session {
 
   private workspaceCwd(): string {
     const row = this.row();
-    const workspace = row === undefined ? undefined : this.store.workspaces.get(row.workspaceId);
+    const workspace = row === undefined ? undefined : this.store.workspaces.get(row.workspace_id);
     if (workspace === undefined) {
       this.app.log.warn(
         this.app.translator.t(
@@ -635,68 +659,10 @@ function landsInLedger(message: AgentNS.Message): boolean {
   return message.role === "assistant" || message.role === "tool" || message.role === "function";
 }
 
-interface ToolCallKey {
-  readonly id: string | undefined;
-  readonly name: string | undefined;
-}
-
-function callsOf(message: AgentNS.Message): ToolCallKey[] {
-  if (message.role !== AgentNS.Role.Assistant) return [];
-  const calls = (message.tool_calls ?? []).filter(isSendableCall);
-  if (calls.length > 0) return calls.map((call) => ({ id: call.id, name: call.function?.name }));
-  const legacy = message.function_call;
-  return legacy === undefined || legacy.name === undefined || legacy.name.trim() === ""
-    ? []
-    : [{ id: undefined, name: legacy.name }];
-}
-
-function callKeyOf(call: ToolCallKey): string {
-  return call.id != null ? `id:${call.id}` : `fn:${call.name ?? ""}`;
-}
-
-function resultKeyOf(message: AgentNS.Message): string {
-  return message.tool_call_id != null ? `id:${message.tool_call_id}` : `fn:${message.name ?? ""}`;
-}
-
-function owesResults(message: AgentNS.Message): boolean {
-  return (
-    message.role === AgentNS.Role.Assistant &&
-    message.omit !== true &&
-    (message.status === undefined || message.status === AgentNS.MessageStatus.Completed)
-  );
-}
-
-function placeholderRowOf(
-  call: ToolCallKey,
-  reason: string,
-  id: string,
-  createdAt: number,
-): MessageRow {
-  if (call.id === undefined) {
-    return {
-      id,
-      createdAt,
-      role: AgentNS.Role.Function,
-      name: call.name,
-      content: reason,
-      status: AgentNS.MessageStatus.Aborted,
-    };
-  }
-  return {
-    id,
-    createdAt,
-    role: AgentNS.Role.Tool,
-    tool_call_id: call.id,
-    name: call.name,
-    content: reason,
-    status: AgentNS.MessageStatus.Aborted,
-  };
-}
-
 function queuedEntry(entry: InboxEntry): AgentNS.InboxEntryWithContent {
   return {
-    messageId: entry.id,
-    createdAt: new Date(entry.createdAt).toISOString(),
+    message_id: entry.id,
+    created_at: entry.created_at,
     priority: entry.priority,
 
     source: entry.source ?? { kind: "user" },
@@ -742,53 +708,54 @@ const MAX_ASSETS_PER_MESSAGE = 4;
 const LOST_TOOL_RESULT_REASON = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
 
 function assertDeliverable(
-  sessionId: string,
+  session_id: string,
   content: AgentNS.MessageContent,
   t: Translator,
 ): void {
   if (typeof content === "string" && content.trim() === "") {
     throw new HostError(
       "input-invalid",
-      t("无法向会话「{sessionId}」投递消息：正文为空", { sessionId }),
+      t("无法向会话「{session_id}」投递消息：正文为空", { session_id }),
       {
         entity: "session",
-        sessionId,
+        session_id,
         field: "content",
       },
     );
   }
-  assertAssetCount(sessionId, content, t);
+  assertAssetCount(session_id, content, t);
 }
 
-function assertAssetCount(sessionId: string, content: AgentNS.MessageContent, t: Translator): void {
+function assertAssetCount(
+  session_id: string,
+  content: AgentNS.MessageContent,
+  t: Translator,
+): void {
   const count = blocksOf(content).filter((block) => block.type === "image").length;
   if (count <= MAX_ASSETS_PER_MESSAGE) return;
   throw new HostError(
     "asset-count-exceeded",
-    t("无法向会话「{sessionId}」投递消息：单条消息最多包含 {max} 张图片，该消息包含 {count} 张", {
-      sessionId,
+    t("无法向会话「{session_id}」投递消息：单条消息最多包含 {max} 张图片，该消息包含 {count} 张", {
+      session_id,
       max: MAX_ASSETS_PER_MESSAGE,
       count,
     }),
-    { entity: "session", sessionId, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },
+    { entity: "session", session_id, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },
   );
+}
+
+function contentKey(section: AgentNS.MessageContentSection): string {
+  const copy = { ...section } as Record<string, unknown>;
+  delete copy.index;
+  return JSON.stringify(copy);
 }
 
 function isSameContent(
   landed: AgentNS.MessageContent | undefined,
   asked: AgentNS.MessageContent,
 ): boolean {
-  const before = blocksOf(landed);
-  const after = blocksOf(asked);
+  const before = blocksOf(landed).map(contentKey);
+  const after = blocksOf(asked).map(contentKey);
   if (before.length !== after.length) return false;
-  for (let at = 0; at < before.length; at += 1) {
-    const landedBlock = before[at];
-    const askedBlock = after[at];
-    if (landedBlock.type === "text") {
-      if (askedBlock.type !== "text" || askedBlock.text !== landedBlock.text) return false;
-      continue;
-    }
-    if (askedBlock.type !== "image" || askedBlock.assetId !== landedBlock.assetId) return false;
-  }
-  return true;
+  return before.every((key, at) => key === after[at]);
 }

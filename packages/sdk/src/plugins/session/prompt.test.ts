@@ -72,12 +72,12 @@ MODEL_FAMILIES[PROMPT_FAMILY] = EchoModel;
 
 const PROMPT_CONFIG = {
   version: 2,
-  endpoints: [{ id: "prompt-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "prompt-test" }],
-  textModels: [
+  endpoints: [{ id: "prompt-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "prompt-test" }],
+  text_models: [
     {
       id: "prompt-model",
-      endpointId: "prompt-endpoint",
-      modelName: "prompt-model",
+      endpoint_id: "prompt-endpoint",
+      model_name: "prompt-model",
       family: PROMPT_FAMILY,
     },
   ],
@@ -145,9 +145,9 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
     },
     newSession: () => {
       const workspace = app.workspaces.ensure(cwd);
-      const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+      const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, nameSource: "user" });
+      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return row.id;
     },
   };
@@ -163,7 +163,7 @@ async function mount(
     seed: testSeed(),
     log: { info: () => undefined, warn: () => undefined, error: () => undefined },
   };
-  await writeSettings(paths, JSON.stringify({ defaultModel: "prompt-model" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "prompt-model" }));
   const store: Store =
     database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore();
   const app = new App(deps);
@@ -181,12 +181,12 @@ async function boot(app: App, store: Store): Promise<void> {
   await app.start();
 }
 
-function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.sessionMessages.listBySession(sessionId);
+function rowsOf(app: App, session_id: string): MessageRow[] {
+  return app.store.sessionMessages.listBySession(session_id);
 }
 
-function headOf(app: App, sessionId: string): MessageRow[] {
-  return rowsOf(app, sessionId).filter(
+function headOf(app: App, session_id: string): MessageRow[] {
+  return rowsOf(app, session_id).filter(
     (message) => message.source?.kind === "system" && message.source.label === PROMPT_SOURCE_LABEL,
   );
 }
@@ -198,14 +198,14 @@ function textOf(message: { readonly content?: AgentNS.MessageContent } | undefin
 describe("头部那几条提示词跟着历史走", () => {
   it("① 改定义（写盘 ＋ 重装）前后：头部与整段历史逐字节不变，给模型的请求体也照旧", async () => {
     const { app, newSession } = await bench();
-    const sessionId = newSession();
-    const live = await app.sessions.wake(sessionId);
+    const session_id = newSession();
+    const live = await app.sessions.wake(session_id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
     live.push({ content: "第一句" });
     await ended;
 
-    const before = rowsOf(app, sessionId);
-    expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
+    const before = rowsOf(app, session_id);
+    expect(textOf(headOf(app, session_id)[0])).toBe(PROMPT_V1);
     expect(fixture.requests[0]?.[0]).toEqual({ role: "system", content: PROMPT_V1 });
 
     const updated = await app.agents.update("default", {
@@ -215,10 +215,10 @@ describe("头部那几条提示词跟着历史走", () => {
 
     expect(JSON.stringify(app.agents.document("default")?.messages)).toContain(PROMPT_V2);
 
-    expect(JSON.stringify(rowsOf(app, sessionId))).toBe(JSON.stringify(before));
-    expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
+    expect(JSON.stringify(rowsOf(app, session_id))).toBe(JSON.stringify(before));
+    expect(textOf(headOf(app, session_id)[0])).toBe(PROMPT_V1);
 
-    const reloaded = await app.sessions.wake(sessionId);
+    const reloaded = await app.sessions.wake(session_id);
     expect(reloaded).not.toBe(live);
     expect(reloaded.agent.messages.map((message) => plain(message.content))).toEqual([
       PROMPT_V1,
@@ -236,13 +236,13 @@ describe("头部那几条提示词跟着历史走", () => {
 
   it("② 重启宿主之后：头部与重启前逐字节相同（盘上那份定义已经是新的一句）", async () => {
     const { app, paths, newSession } = await bench("sqlite");
-    const sessionId = newSession();
-    const live = await app.sessions.wake(sessionId);
+    const session_id = newSession();
+    const live = await app.sessions.wake(session_id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
     live.push({ content: "重启前那句话" });
     await ended;
-    const before = rowsOf(app, sessionId);
-    expect(textOf(headOf(app, sessionId)[0])).toBe(PROMPT_V1);
+    const before = rowsOf(app, session_id);
+    expect(textOf(headOf(app, session_id)[0])).toBe(PROMPT_V1);
 
     await app.stop();
     await writeFile(
@@ -258,8 +258,8 @@ describe("头部那几条提示词跟着历史走", () => {
       PROMPT_V2,
     );
 
-    expect(JSON.stringify(rowsOf(restarted, sessionId))).toBe(JSON.stringify(before));
-    const again = await restarted.sessions.wake(sessionId);
+    expect(JSON.stringify(rowsOf(restarted, session_id))).toBe(JSON.stringify(before));
+    const again = await restarted.sessions.wake(session_id);
     expect(again.agent.messages.map((message) => plain(message.content))).toEqual(
       before.map((message) => plain(message.content)),
     );

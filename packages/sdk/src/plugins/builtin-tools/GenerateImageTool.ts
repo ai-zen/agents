@@ -63,47 +63,47 @@ export class GenerateImageTool implements Tool {
       return "generate_image requires the prompt parameter: a non-empty text description of the image";
     }
 
-    const imageModels = this.deps.models.imageModels();
-    if (imageModels.length === 0) {
-      return "generate_image: no image model is configured (imageModels is empty in the configuration), so there is nothing to draw with. Add an image model to the configuration first";
+    const image_models = this.deps.models.image_models();
+    if (image_models.length === 0) {
+      return "generate_image: no image model is configured (image_models is empty in the configuration), so there is nothing to draw with. Add an image model to the configuration first";
     }
 
     const wanted =
-      stringArg(args, "model") ?? this.deps.settings.scoped({ cwd: ctx.cwd }).defaultImageModel;
+      stringArg(args, "model") ?? this.deps.settings.scoped({ cwd: ctx.cwd }).default_image_model;
     const imageModel = this.deps.models.pickImageModel(wanted);
     if (imageModel === undefined) {
-      return `generate_image: image model "${wanted}" does not exist. Available image models: ${imageModels
+      return `generate_image: image model "${wanted}" does not exist. Available image models: ${image_models
         .map((one) => one.id)
         .join(", ")}`;
     }
-    const endpoint = this.deps.models.endpoint(imageModel.endpointId);
+    const endpoint = this.deps.models.endpoint(imageModel.endpoint_id);
     if (endpoint === undefined) {
-      return `generate_image: the endpoint "${imageModel.endpointId}" of image model "${imageModel.name}" is not configured`;
+      return `generate_image: the endpoint "${imageModel.endpoint_id}" of image model "${imageModel.name}" is not configured`;
     }
 
-    if (endpoint.apiKey === "") {
+    if (endpoint.api_key === "") {
       return `generate_image: the API key of endpoint "${endpoint.name}" is not set`;
     }
 
-    const size = stringArg(args, "size") ?? imageModel.defaultSize;
-    const quality = stringArg(args, "quality") ?? imageModel.defaultQuality;
-    const body: Record<string, string> = { model: imageModel.modelName, prompt };
+    const size = stringArg(args, "size") ?? imageModel.default_size;
+    const quality = stringArg(args, "quality") ?? imageModel.default_quality;
+    const body: Record<string, string> = { model: imageModel.model_name, prompt };
     if (size !== undefined) body.size = size;
     if (quality !== undefined) body.quality = quality;
 
     const headers = wireHeadersOf({
-      apiKey: endpoint.apiKey,
+      api_key: endpoint.api_key,
       headers: endpoint.headers,
-      ...(endpoint.providerSessionHeader === undefined
+      ...(endpoint.provider_session_header === undefined
         ? {}
-        : { providerSessionHeader: endpoint.providerSessionHeader }),
-      ...(ctx.sessionId === undefined ? {} : { providerSessionId: ctx.sessionId }),
+        : { provider_session_header: endpoint.provider_session_header }),
+      ...(ctx.session_id === undefined ? {} : { provider_session_id: ctx.session_id }),
     });
 
     const payload = await this.post(endpoint, body, headers, ctx.signal);
     if (typeof payload === "string") return payload;
 
-    return await this.storeOf(payload, imageModel, endpoint, ctx.sessionId);
+    return await this.storeOf(payload, imageModel, endpoint, ctx.session_id);
   }
 
   private async post(
@@ -112,7 +112,7 @@ export class GenerateImageTool implements Tool {
     headers: Record<string, string>,
     signal: AbortSignal,
   ): Promise<ImagesPayload | string> {
-    const url = `${endpoint.baseUrl}/images/generations`;
+    const url = `${endpoint.base_url}/images/generations`;
     let response: Response;
     try {
       response = await this.deps.fetch(url, {
@@ -145,7 +145,7 @@ export class GenerateImageTool implements Tool {
     payload: ImagesPayload,
     imageModel: ImageModelRow,
     endpoint: EndpointRow,
-    providerSessionId: string | undefined,
+    provider_session_id: string | undefined,
   ): Promise<AgentNS.ToolResult> {
     const items = payload.data ?? [];
     const blocks: AgentNS.ContentBlock[] = [];
@@ -168,7 +168,7 @@ export class GenerateImageTool implements Tool {
           name: `generated-${imageModel.id}-${index}.${mime === "image/jpeg" ? "jpg" : mime.slice("image/".length)}`,
 
           endpoint,
-          ...(providerSessionId === undefined ? {} : { providerSessionId }),
+          ...(provider_session_id === undefined ? {} : { provider_session_id }),
         });
         blocks.push(imageSectionOf(row));
       } catch (cause) {

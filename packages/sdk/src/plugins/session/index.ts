@@ -55,4 +55,8 @@ export class SessionPlugin implements Plugin {
 
     app.routes.push(sessionRoutes);
   }
+
+  uninstall(app: App): void {
+    app.sessions?.dispose();
+  }
 }

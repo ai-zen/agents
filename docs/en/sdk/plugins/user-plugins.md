@@ -70,15 +70,15 @@ Management uses the following procedures (provided by `UserPluginsPlugin`), and 
 | Procedure | Effect |
 |---|---|
 | `userPlugins.list` | Returns every row: `{ plugins: [...], stateError? }` |
-| `userPlugins.setEnabled { pluginId, enabled }` | Disabling uninstalls the plugin and records it in `plugins.json`; enabling writes the state file and then reads and installs the plugin from disk. Returns the updated record of that plugin as `{ plugin }` |
+| `userPlugins.setEnabled { plugin_id, enabled }` | Disabling uninstalls the plugin and records it in `plugins.json`; enabling writes the state file and then reads and installs the plugin from disk. Returns the updated record of that plugin as `{ plugin }` |
 | `userPlugins.reload` | Uninstalls every installed user plugin, then scans the directory, reads the files again and installs them. Returns the fresh listing |
 
 Errors and edge cases of `userPlugins.setEnabled`:
 
 | Situation | Result |
 |---|---|
-| `pluginId` is a factory plugin | `plugin-not-toggleable` (`Cannot disable factory plugin "{id}": factory plugins ship with the product and cannot be disabled`), and the state file is not written |
-| No user plugin with that `pluginId` in this layer | `plugin-missing` (`This layer has no user plugin with id "{id}"`) |
+| `plugin_id` is a factory plugin | `plugin-not-toggleable` (`Cannot disable factory plugin "{id}": factory plugins ship with the product and cannot be disabled`), and the state file is not written |
+| No user plugin with that `plugin_id` in this layer | `plugin-missing` (`This layer has no user plugin with id "{id}"`) |
 | `plugins.json` is already broken | `config-unreadable`, nothing is written |
 | The plugin being disabled is required by another plugin | The uninstall is rejected (`plugin-in-use`), the state file is unchanged, and the other plugins are unaffected |
 | The plugin being enabled has unmet dependencies, an unusable entry, or its `install` throws | No error is raised: the row stays at `state: "failed"` and `reason` states why |
@@ -95,7 +95,7 @@ Errors and edge cases of `userPlugins.setEnabled`:
 export default {
   install(app) {
     app.pipeline("unknownTool", async (ctx, next) => {
-      if (ctx.toolCall.function?.name === "hello") return "hello（该工具不存在，请使用可用工具完成工作）";
+      if (ctx.tool_call.function?.name === "hello") return "hello（该工具不存在，请使用可用工具完成工作）";
       return await next();
     });
   },

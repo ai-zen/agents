@@ -39,3 +39,7 @@ export function pathsFor(dataRoot: string): Paths {
     relayKeyFile: join(run, "relay.key"),
   };
 }
+
+export function migratingMarkerFile(databaseFile: string): string {
+  return `${databaseFile}.migrating`;
+}

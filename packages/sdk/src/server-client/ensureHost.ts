@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, openSync, watch } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, watch } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { HOST_PACKAGE, UPGRADE_EXIT_CODE } from "../plugins/upgrades/Upgrades.js";
@@ -8,13 +8,24 @@ import type { Paths } from "../app/App.js";
 import { passThrough, type Translator } from "../app/translator/index.js";
 
 import { isProcessAlive, readHostFile, type HostFileInfo } from "./hostFile.js";
+import { migratingMarkerFile } from "../app/paths.js";
 
-const SPAWN_LOG = "acp-spawn.log";
+const HOST_LOG = "app.log";
 
-export type HostLaunchStage = "resolving" | "downloading" | "installing" | "starting" | "connected";
+const ARRIVAL_TIMEOUT_MS = 20_000;
+
+export type HostLaunchStage =
+  | "resolving"
+  | "downloading"
+  | "installing"
+  | "starting"
+  | "migrating"
+  | "connected";
 
 export interface HostAt {
   readonly info: HostFileInfo;
+
+  readonly logFile: string;
 
   readonly spawned?: ChildProcess;
 }
@@ -23,6 +34,8 @@ export interface EnsureHostOptions {
   readonly entry?: string;
 
   readonly range?: string;
+
+  readonly flags?: readonly string[];
 
   readonly log?: (line: string) => void;
 
@@ -33,11 +46,23 @@ export interface EnsureHostOptions {
   readonly t?: Translator;
 }
 
+export function hostLogFile(paths: Paths): string {
+  return join(paths.logs, HOST_LOG);
+}
+
 export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt> {
   const log = options?.log;
   const t = options?.t ?? passThrough;
+  const logFile = hostLogFile(paths);
+
   const found = readHostFile(paths.hostFile);
-  if (found !== undefined && isProcessAlive(found.pid)) return { info: found };
+  if (found !== undefined && isProcessAlive(found.pid)) return { info: found, logFile };
+
+  const holder = lockPidOf(paths.appLockFile);
+  if (holder !== undefined && isProcessAlive(holder)) {
+    const info = await waitForHostFile(paths, { holder, options: options ?? {} });
+    return { info, logFile };
+  }
 
   const first = await launchOnce(paths, options);
   if (first.kind === "ready") return first.at;
@@ -57,31 +82,36 @@ export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Pro
         dataRoot: paths.dataRoot,
         code: String(UPGRADE_EXIT_CODE),
         hostFile: paths.hostFile,
-        spawnLog: join(paths.logs, SPAWN_LOG),
+        spawnLog: logFile,
       },
     ),
   );
 }
 
+export async function runningHost(
+  paths: Paths,
+  options: Pick<EnsureHostOptions, "signal" | "t"> = {},
+): Promise<HostFileInfo | undefined> {
+  const found = readHostFile(paths.hostFile);
+  if (found !== undefined && isProcessAlive(found.pid)) return found;
+
+  const holder = lockPidOf(paths.appLockFile);
+  if (holder === undefined || !isProcessAlive(holder)) return undefined;
+  return await waitForHostFile(paths, { holder, options });
+}
+
 type LaunchOutcome = { readonly kind: "ready"; readonly at: HostAt } | { readonly kind: "upgrade" };
 
 async function launchOnce(paths: Paths, options: EnsureHostOptions = {}): Promise<LaunchOutcome> {
-  const { entry, log, onStage, signal, range } = options;
-
   const stale = readHostFile(paths.hostFile)?.pid;
 
-  if (signal?.aborted === true) throw cancelledError(paths, options.t ?? passThrough);
+  if (options.signal?.aborted === true) throw cancelledError(paths, options.t ?? passThrough);
 
-  onStage?.("resolving");
-  const child = await startHost(paths, entry, range, {
-    log,
-    onStage,
-    signal,
-    ...(options.t === undefined ? {} : { t: options.t }),
-  });
+  options.onStage?.("resolving");
+  const child = await startHost(paths, options);
   try {
-    const info = await waitForHostFile(paths, child, stale, options);
-    return { kind: "ready", at: { info, spawned: child } };
+    const info = await waitForHostFile(paths, { stale, child, options });
+    return { kind: "ready", at: { info, logFile: hostLogFile(paths), spawned: child } };
   } catch (cause) {
     if (cause instanceof UpgradeRequested) return { kind: "upgrade" };
     kill(child);
@@ -89,17 +119,12 @@ async function launchOnce(paths: Paths, options: EnsureHostOptions = {}): Promis
   }
 }
 
-async function startHost(
-  paths: Paths,
-  entry: string | undefined,
-  range: string | undefined,
-  hooks: Pick<EnsureHostOptions, "log" | "onStage" | "signal" | "t">,
-): Promise<ChildProcess> {
+async function startHost(paths: Paths, options: EnsureHostOptions): Promise<ChildProcess> {
   mkdirSync(paths.logs, { recursive: true });
-  const t = hooks.t ?? passThrough;
-  const plan = launchPlan(paths, entry, range, t);
-  const output = join(paths.logs, SPAWN_LOG);
-  hooks.log?.(
+  const t = options.t ?? passThrough;
+  const plan = launchPlan(paths, options);
+  const output = hostLogFile(paths);
+  options.log?.(
     t("正在启动宿主：{command} {args}（输出位于「{output}」）", {
       command: plan.command,
       args: plan.args.join(" "),
@@ -118,8 +143,8 @@ async function startHost(
   closeSync(fd);
 
   if (plan.via === "npx") {
-    hooks.onStage?.("downloading");
-    hooks.onStage?.("installing");
+    options.onStage?.("downloading");
+    options.onStage?.("installing");
   }
   return child;
 }
@@ -175,23 +200,23 @@ export function spawnPlanOf(
 
 function launchPlan(
   paths: Paths,
-  entry: string | undefined,
-  range: string | undefined,
-  t: Translator,
+  options: EnsureHostOptions,
 ): { command: string; args: readonly string[]; via: "npx" | "local" } {
-  const app = ["app", "--ai-zen-dir", paths.dataRoot, "--port", "0"];
+  const app = ["app", "--ai-zen-dir", paths.dataRoot, ...(options.flags ?? ["--port", "0"])];
   const pin = readVersionPin(paths.versionPinFile);
   if (pin !== undefined) {
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${pin.version}`, ...app], via: "npx" };
   }
 
-  if (entry !== undefined) {
-    return { command: process.execPath, args: [entry, ...app], via: "local" };
+  if (options.entry !== undefined) {
+    return { command: process.execPath, args: [options.entry, ...app], via: "local" };
   }
-  if (range !== undefined && range !== "") {
-    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${range}`, ...app], via: "npx" };
+  if (options.range !== undefined && options.range !== "") {
+    return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${options.range}`, ...app], via: "npx" };
   }
-  throw new Error(t("无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）"));
+  throw new Error(
+    (options.t ?? passThrough)("无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）"),
+  );
 }
 
 class UpgradeRequested extends Error {
@@ -200,39 +225,66 @@ class UpgradeRequested extends Error {
   }
 }
 
-async function waitForHostFile(
-  paths: Paths,
-  child: ChildProcess,
-  stale: number | undefined,
-  options: EnsureHostOptions = {},
-): Promise<HostFileInfo> {
+interface WaitForHost {
+  readonly stale?: number;
+  readonly child?: ChildProcess;
+  readonly holder?: number;
+  readonly options: EnsureHostOptions;
+}
+
+async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFileInfo> {
+  const { stale, child, holder, options } = wait;
   const { log, onStage, signal } = options;
   const t = options.t ?? passThrough;
+  const logFile = hostLogFile(paths);
   const directory = dirname(paths.hostFile);
 
   mkdirSync(directory, { recursive: true });
   log?.(t("等待宿主生成「{file}」", { file: paths.hostFile }));
 
   const wakeup = createWakeup();
-  let stopped: string | undefined;
+  let exited: string | undefined;
   let replacing = false;
   let cancelled = false;
+  let migrating = false;
   const stop = (reason: string): void => {
-    stopped ??= reason;
+    exited ??= reason;
     wakeup.fire();
   };
+  let deadline = Date.now() + ARRIVAL_TIMEOUT_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => wakeup.fire(), Math.max(0, deadline - Date.now()));
+  };
+  arm();
 
   const watcher = watch(directory, () => wakeup.fire());
   watcher.on("error", (cause) =>
     stop(t("监听目录「{dir}」失败：{why}", { dir: directory, why: cause.message })),
   );
+  const markerDirectory = dirname(paths.databaseFile);
+  let markerWatcher: ReturnType<typeof watch> | undefined;
+  const ensureMarkerWatch = (): void => {
+    if (markerWatcher !== undefined) return;
+    try {
+      markerWatcher = watch(markerDirectory, () => wakeup.fire());
+      markerWatcher.on("error", () => {
+        markerWatcher?.close();
+        markerWatcher = undefined;
+        wakeup.fire();
+      });
+    } catch {
+      markerWatcher = undefined;
+    }
+  };
 
   const onAbort = (): void => {
     cancelled = true;
     wakeup.fire();
   };
   signal?.addEventListener("abort", onAbort, { once: true });
-  const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
+  const onExit = (code: number | null, exitSignal: NodeJS.Signals | null): void => {
     if (code === UPGRADE_EXIT_CODE) {
       replacing = true;
       wakeup.fire();
@@ -240,34 +292,72 @@ async function waitForHostFile(
     }
     stop(
       t("已退出（{how}）", {
-        how: signal === null ? t("退出码 {code}", { code: String(code) }) : signal,
+        how: exitSignal === null ? t("退出码 {code}", { code: String(code) }) : exitSignal,
       }),
     );
   };
-  child.once("exit", onExit);
-  child.once("error", (cause) => stop(t("宿主启动失败：{why}", { why: cause.message })));
+  child?.once("exit", onExit);
+  child?.once("error", (cause) => stop(t("宿主启动失败：{why}", { why: cause.message })));
 
-  if (child.exitCode !== null || child.signalCode !== null)
+  if (child !== undefined && (child.exitCode !== null || child.signalCode !== null))
     onExit(child.exitCode, child.signalCode);
 
   try {
     for (;;) {
       if (cancelled) throw cancelledError(paths, t);
       const found = readHostFile(paths.hostFile);
-      if (found !== undefined && found.pid !== stale) {
+      if (found !== undefined && found.pid !== stale && isProcessAlive(found.pid)) {
         onStage?.("starting");
         return found;
       }
       if (replacing) throw new UpgradeRequested();
-      if (stopped !== undefined) {
+      ensureMarkerWatch();
+      if (migratingPidOf(paths.databaseFile) !== undefined) {
+        deadline = Date.now() + ARRIVAL_TIMEOUT_MS;
+        arm();
+        if (!migrating) {
+          migrating = true;
+          onStage?.("migrating");
+        }
+      } else if (migrating) {
+        migrating = false;
+        onStage?.("starting");
+      }
+      if (exited !== undefined) {
         throw new Error(
           t(
             "无法启动宿主：数据根「{dataRoot}」上的宿主在写入「{hostFile}」之前{stopped}；其输出位于「{spawnLog}」",
             {
               dataRoot: paths.dataRoot,
               hostFile: paths.hostFile,
-              stopped,
-              spawnLog: join(paths.logs, SPAWN_LOG),
+              stopped: exited,
+              spawnLog: logFile,
+            },
+          ),
+        );
+      }
+      if (Date.now() >= deadline) {
+        if (holder !== undefined) {
+          throw new Error(
+            t(
+              "无法连接由 pid {pid} 持有的 App：{ms} 毫秒后仍未出现「{hostFile}」（其输出见「{spawnLog}」）",
+              {
+                pid: String(holder),
+                ms: String(ARRIVAL_TIMEOUT_MS),
+                hostFile: paths.hostFile,
+                spawnLog: logFile,
+              },
+            ),
+          );
+        }
+        throw new Error(
+          t(
+            "无法启动宿主：数据根「{dataRoot}」上的宿主在 {ms} 毫秒内没有写入「{hostFile}」；其输出位于「{spawnLog}」",
+            {
+              dataRoot: paths.dataRoot,
+              ms: String(ARRIVAL_TIMEOUT_MS),
+              hostFile: paths.hostFile,
+              spawnLog: logFile,
             },
           ),
         );
@@ -275,8 +365,10 @@ async function waitForHostFile(
       await wakeup.next();
     }
   } finally {
+    if (timer !== undefined) clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
     watcher.close();
+    markerWatcher?.close();
   }
 }
 
@@ -300,6 +392,40 @@ function kill(child: ChildProcess): void {
   try {
     child.kill("SIGTERM");
   } catch {}
+}
+
+function migratingPidOf(databaseFile: string): number | undefined {
+  let raw: string;
+  try {
+    raw = readFileSync(migratingMarkerFile(databaseFile), "utf-8");
+  } catch {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  const { pid } = parsed as { pid?: unknown };
+  return typeof pid === "number" && isProcessAlive(pid) ? pid : undefined;
+}
+
+function lockPidOf(lockFile: string): number | undefined {
+  let raw: string;
+  try {
+    raw = readFileSync(lockFile, "utf-8");
+  } catch {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  const { pid } = parsed as { pid?: unknown };
+  return typeof pid === "number" ? pid : undefined;
 }
 
 function createWakeup(): { next(): Promise<void>; fire(): void } {

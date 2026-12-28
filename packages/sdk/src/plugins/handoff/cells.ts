@@ -7,18 +7,22 @@ import { lineInFile } from "./line.js";
 
 export const HANDOFF_EXT_KEY = "handoff";
 
+export const autoHandoffSchema = z.enum(["off", "on", "smart"]);
+
+export type AutoHandoff = z.infer<typeof autoHandoffSchema>;
+
 export const handoffCellsSchema = z.object({
-  autoHandoff: z.boolean(),
-  handoffThreshold: z.number().nullable(),
-  guardThreshold: z.number().nullable(),
+  auto_handoff: autoHandoffSchema,
+  handoff_threshold: z.number().nullable(),
+  guard_threshold: z.number().nullable(),
 });
 
 export type HandoffCells = z.infer<typeof handoffCellsSchema>;
 
 export const DEFAULT_HANDOFF_CELLS: HandoffCells = {
-  autoHandoff: false,
-  handoffThreshold: null,
-  guardThreshold: null,
+  auto_handoff: "smart",
+  handoff_threshold: null,
+  guard_threshold: null,
 };
 
 export interface ExtBag {
@@ -33,9 +37,9 @@ export function handoffCellsOf(row: ExtBag | undefined): HandoffCells {
   if (!read.success) return DEFAULT_HANDOFF_CELLS;
 
   return {
-    autoHandoff: read.data.autoHandoff ?? DEFAULT_HANDOFF_CELLS.autoHandoff,
-    handoffThreshold: read.data.handoffThreshold ?? null,
-    guardThreshold: read.data.guardThreshold ?? null,
+    auto_handoff: read.data.auto_handoff ?? DEFAULT_HANDOFF_CELLS.auto_handoff,
+    handoff_threshold: read.data.handoff_threshold ?? null,
+    guard_threshold: read.data.guard_threshold ?? null,
   };
 }
 
@@ -54,9 +58,9 @@ export const handoffRowCells: RowCells = {
   fold: (row) => handoffCellsOf(row),
 
   defaults: ({ lineage }) => ({
-    autoHandoff: lineage !== null,
-    handoffThreshold: null,
-    guardThreshold: null,
+    auto_handoff: lineage === null ? "off" : DEFAULT_HANDOFF_CELLS.auto_handoff,
+    handoff_threshold: null,
+    guard_threshold: null,
   }),
 };
 
@@ -71,20 +75,20 @@ function handoffLineOf(row: { readonly ext: Record<string, unknown> }): number {
 
 export const handoffDefinitionCells: RowCells = {
   key: HANDOFF_EXT_KEY,
-  fileKey: "tokenThresholds.handoff",
+  fileKey: "token_thresholds.handoff",
   fromFile: (value, where, log) => ({
-    threshold: lineInFile(value, "tokenThresholds.handoff", where, log, DEFAULT_HANDOFF_LINE),
+    threshold: lineInFile(value, "token_thresholds.handoff", where, log, DEFAULT_HANDOFF_LINE),
   }),
-  fold: (row) => ({ handoffThreshold: handoffLineOf(row) }),
+  fold: (row) => ({ handoff_threshold: handoffLineOf(row) }),
 
   checkFile: (document, t) => {
     const id = textOf(document.id) ?? "";
-    const written = asRecord(document.tokenThresholds).handoff;
+    const written = asRecord(document.token_thresholds).handoff;
     if (typeof written !== "number") {
       throw new HostError(
         "agent-thresholds-missing",
-        t("助手定义「{id}」的交接阈值必须是数字：tokenThresholds.handoff", { id }),
-        { entity: "agent", agentId: id },
+        t("助手定义「{id}」的交接阈值必须是数字：token_thresholds.handoff", { id }),
+        { entity: "agent", agent_id: id },
       );
     }
   },
@@ -96,6 +100,6 @@ declare module "../session/records.js" {
 
 declare module "../agents/records.js" {
   interface DefinitionWireCells {
-    readonly handoffThreshold?: number;
+    readonly handoff_threshold?: number;
   }
 }

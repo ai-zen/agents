@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { App } from "../../app/App.js";
 import { asRecord, describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { mcpEntries, mcpFilePath, mcpFiles, mcpServers, scanMcpFiles } from "./discover.js";
+import { mcpEntries, mcpFilePath, mcpFiles, mcp_servers, scanMcpFiles } from "./discover.js";
 import {
   MCP_WRITABLE_LAYERS,
   type McpConnectable,
@@ -29,7 +29,7 @@ export class McpConfig {
   }
 
   async servers(cwd?: string): Promise<readonly McpConnectable[]> {
-    return mcpServers(await this.scan(cwd));
+    return mcp_servers(await this.scan(cwd));
   }
 
   async entries(cwd?: string): Promise<readonly McpEntry[]> {
@@ -119,7 +119,7 @@ export class McpConfig {
       if ((cause as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
         const file: Record<string, unknown> = {};
         const servers: Record<string, unknown> = {};
-        file.mcpServers = servers;
+        file.mcp_servers = servers;
         return { ok: true, path, file, servers };
       }
       return {
@@ -151,7 +151,7 @@ export class McpConfig {
     }
 
     const file = parsed as Record<string, unknown>;
-    const declared = file.mcpServers;
+    const declared = file.mcp_servers;
 
     if (
       declared !== undefined &&
@@ -161,11 +161,11 @@ export class McpConfig {
         ok: false,
         reason: "unreadable",
         path,
-        message: this.t("无法读取 MCP 配置「{path}」：mcpServers 字段不是对象", { path }),
+        message: this.t("无法读取 MCP 配置「{path}」：mcp_servers 字段不是对象", { path }),
       };
     }
     const servers = asRecord(declared);
-    file.mcpServers = servers;
+    file.mcp_servers = servers;
     return { ok: true, path, file, servers };
   }
 

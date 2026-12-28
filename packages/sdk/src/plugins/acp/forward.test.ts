@@ -76,28 +76,29 @@ function contentOf(message: AnyMessage): unknown[] | undefined {
 function rowOf(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "s1",
-    sessionId: "s1",
-    workspaceId: "w1",
+    session_id: "s1",
+    workspace_id: "w1",
     name: "test session",
-    nameSource: "default",
+    name_source: "default",
     pinned: false,
-    agentId: "default",
-    modelId: "model-a",
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: "model-a",
+    reasoning_level: null,
     lineage: null,
-    createdAt: 1,
-    updatedAt: 1,
+    created_at: 1,
+    updated_at: 1,
     ext: {},
     alive: true,
     queued: 0,
-    handingOff: false,
+    handing_off: false,
+    attended: false,
     ...overrides,
   };
 }
 
 const FAKE_MODELS: readonly Record<string, unknown>[] = [
-  { id: "model-a", name: "Model A", reasoningLevels: ["low", "high"] },
-  { id: "model-b", name: "Model B", reasoningLevels: [] },
+  { id: "model-a", name: "Model A", reasoning_levels: ["low", "high"] },
+  { id: "model-b", name: "Model B", reasoning_levels: [] },
 ];
 
 interface FakeHostData {
@@ -106,13 +107,13 @@ interface FakeHostData {
 }
 
 function fakeHost(
-  readAsset: (assetId: string) => Promise<unknown>,
+  readAsset: (asset_id: string) => Promise<unknown>,
   uploadAsset: (input: { base64: string; mime: string }) => Promise<unknown> = async (input) => ({
     id: "asset-1",
     sha256: "0".repeat(64),
     mime: input.mime,
     size: 4,
-    createdAt: 1,
+    created_at: 1,
     width: 8,
     height: 6,
   }),
@@ -125,7 +126,7 @@ function fakeHost(
   const children = new Map<string, Record<string, unknown>>();
 
   let rowListener:
-    ((change: { sessionId: string; row: Record<string, unknown> | null }) => void) | undefined;
+    ((change: { session_id: string; row: Record<string, unknown> | null }) => void) | undefined;
 
   const setModels: Record<string, unknown>[] = [];
   const asked: string[] = [];
@@ -148,18 +149,18 @@ function fakeHost(
       async listViews(): Promise<unknown[]> {
         return [...(row === undefined ? [] : [row]), ...children.values()];
       },
-      async viewOf(sessionId: string): Promise<unknown> {
-        const child = children.get(sessionId);
+      async viewOf(session_id: string): Promise<unknown> {
+        const child = children.get(session_id);
         if (child === undefined) {
-          throw new HostError("session-missing", `认不出会话「${sessionId}」：库上没有这一行`, {
+          throw new HostError("session-missing", `认不出会话「${session_id}」：库上没有这一行`, {
             entity: "session",
-            sessionId,
+            session_id,
           });
         }
         return child;
       },
       watchRows(
-        listener: (change: { sessionId: string; row: Record<string, unknown> | null }) => void,
+        listener: (change: { session_id: string; row: Record<string, unknown> | null }) => void,
       ): () => void {
         rowListener = listener;
         return () => {
@@ -170,95 +171,95 @@ function fakeHost(
         const history = (await readHistory()) as { messages: unknown[] };
         return history.messages;
       },
-      async createIn(workspaceId: string, input: Record<string, unknown>) {
-        created.push({ workspaceId, ...input });
-        return rowOf({ id: "s-new", sessionId: "s-new", workspaceId });
+      async createIn(workspace_id: string, input: Record<string, unknown>) {
+        created.push({ workspace_id, ...input });
+        return rowOf({ id: "s-new", session_id: "s-new", workspace_id });
       },
-      async wake(sessionId: string) {
+      async wake(session_id: string) {
         mutates.push("wake");
-        return { id: sessionId };
+        return { id: session_id };
       },
-      async resume(sessionId: string, systemPrompt?: string) {
+      async resume(session_id: string, system_prompt?: string) {
         mutates.push("resume");
-        resumed.push({ sessionId, ...(systemPrompt === undefined ? {} : { systemPrompt }) });
-        return { id: sessionId };
+        resumed.push({ session_id, ...(system_prompt === undefined ? {} : { system_prompt }) });
+        return { id: session_id };
       },
-      async pushInto(sessionId: string, input: Record<string, unknown>) {
+      async pushInto(session_id: string, input: Record<string, unknown>) {
         mutates.push("push");
-        pushed.push({ sessionId, ...input });
+        pushed.push({ session_id, ...input });
 
-        return { sessionId, messageId: "m1" };
+        return { session_id, message_id: "m1" };
       },
-      async close(sessionId: string) {
+      async close(session_id: string) {
         mutates.push("close");
         return undefined;
       },
-      async delete(sessionId: string) {
+      async delete(session_id: string) {
         mutates.push("delete");
         endedWhenDeleted = stream.closed;
         return { messages: 2, assets: 1, inbox: 0, sessions: 1 };
       },
-      rename(sessionId: string, name: string) {
+      rename(session_id: string, name: string) {
         mutates.push("rename");
-        renames.push({ sessionId, name });
+        renames.push({ session_id, name });
 
-        if (sessionId !== "s1") {
-          throw new HostError("session-missing", `会话「${sessionId}」不在`, {
+        if (session_id !== "s1") {
+          throw new HostError("session-missing", `会话「${session_id}」不在`, {
             entity: "session",
-            sessionId,
+            session_id,
           });
         }
         const trimmed = name.trim();
         if (trimmed === "") {
-          throw new HostError("input-invalid", `会话「${sessionId}」改不了名字：给的名字是空的`, {
+          throw new HostError("input-invalid", `会话「${session_id}」改不了名字：给的名字是空的`, {
             entity: "session",
-            sessionId,
+            session_id,
           });
         }
-        return rowOf({ name: trimmed, nameSource: "user", updatedAt: 2 });
+        return rowOf({ name: trimmed, name_source: "user", updated_at: 2 });
       },
-      async cancel(sessionId: string) {
+      async cancel(session_id: string) {
         mutates.push("cancel");
         return undefined;
       },
-      async setModel(sessionId: string, input: Record<string, unknown>) {
+      async setModel(session_id: string, input: Record<string, unknown>) {
         mutates.push("setModel");
-        setModels.push({ sessionId, ...input });
+        setModels.push({ session_id, ...input });
 
         row = {
-          ...(row ?? rowOf({ id: sessionId, sessionId })),
-          ...(input["modelId"] === undefined ? {} : { modelId: input["modelId"] }),
-          thinkingLevel:
-            input["thinkingLevel"] === undefined
-              ? input["modelId"] === undefined
-                ? (row?.thinkingLevel ?? null)
+          ...(row ?? rowOf({ id: session_id, session_id })),
+          ...(input["model_id"] === undefined ? {} : { model_id: input["model_id"] }),
+          reasoning_level:
+            input["reasoning_level"] === undefined
+              ? input["model_id"] === undefined
+                ? (row?.reasoning_level ?? null)
                 : null
-              : input["thinkingLevel"],
+              : input["reasoning_level"],
         };
         return row;
       },
-      updatesOf(sessionId: string): AsyncIterable<unknown> {
+      updatesOf(session_id: string): AsyncIterable<unknown> {
         stream = frameFeed();
 
         queueMicrotask(() =>
-          stream.push({ sessionId, update: { sessionUpdate: "state_update", state: "idle" } }),
+          stream.push({ session_id, update: { sessionUpdate: "state_update", state: "idle" } }),
         );
         return stream.iterable;
       },
     },
     workspaces: {
-      list: (): unknown[] => [{ id: "w1", cwd: "/tmp/project", name: "project", createdAt: 1 }],
-      ensure: (cwd: string) => ({ id: "w1", cwd, name: "project", createdAt: 1 }),
+      list: (): unknown[] => [{ id: "w1", cwd: "/tmp/project", name: "project", created_at: 1 }],
+      ensure: (cwd: string) => ({ id: "w1", cwd, name: "project", created_at: 1 }),
     },
     assets: {
-      upload: (input: { base64: string; mime: string; sessionId?: string }) => uploadAsset(input),
-      bytesOf: async (assetId: string): Promise<unknown> => {
-        asked.push(assetId);
-        return await readAsset(assetId);
+      upload: (input: { base64: string; mime: string; session_id?: string }) => uploadAsset(input),
+      bytesOf: async (asset_id: string): Promise<unknown> => {
+        asked.push(asset_id);
+        return await readAsset(asset_id);
       },
     },
     forms: { answer: () => undefined },
-    textModels: (): readonly unknown[] => data.models ?? FAKE_MODELS,
+    text_models: (): readonly unknown[] => data.models ?? FAKE_MODELS,
     translator: passThrough,
     log: stderrLog,
   } as unknown as AcpServices;
@@ -278,7 +279,7 @@ function fakeHost(
 
     child(view: Record<string, unknown>): void {
       children.set(String(view["id"]), view);
-      rowListener?.({ sessionId: String(view["id"]), row: view });
+      rowListener?.({ session_id: String(view["id"]), row: view });
     },
 
     childChanged(id: string, changes: Record<string, unknown>): void {
@@ -286,12 +287,12 @@ function fakeHost(
       if (before === undefined) throw new Error(`这一架里没有这一段子会话：${id}`);
       const next = { ...before, ...changes };
       children.set(id, next);
-      rowListener?.({ sessionId: id, row: next });
+      rowListener?.({ session_id: id, row: next });
     },
 
     childRemoved(id: string): void {
       children.delete(id);
-      rowListener?.({ sessionId: id, row: null });
+      rowListener?.({ session_id: id, row: null });
     },
     push: (frame: unknown) => stream.push(frame),
     end: () => {
@@ -304,7 +305,7 @@ function fakeHost(
 }
 
 async function connect(
-  readAsset: (assetId: string) => Promise<unknown>,
+  readAsset: (asset_id: string) => Promise<unknown>,
   uploadAsset?: (input: { base64: string; mime: string }) => Promise<unknown>,
   options: {
     replayFrom?: unknown;
@@ -351,20 +352,20 @@ async function connect(
   return { wire, host, initialized, resumed };
 }
 
-function imageFrame(assetId: string): unknown {
+function imageFrame(asset_id: string): unknown {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     update: {
       sessionUpdate: "agent_message",
-      message: { id: "m1", content: [{ type: "image", assetId }] },
+      message: { id: "m1", content: [{ type: "image", asset_id }] },
     },
   };
 }
 
 function chunkFrame(text: string): unknown {
   return {
-    sessionId: "s1",
-    update: { sessionUpdate: "agent_message_chunk", messageId: "m1", text },
+    session_id: "s1",
+    update: { sessionUpdate: "agent_message_chunk", message_id: "m1", text },
   };
 }
 
@@ -395,7 +396,7 @@ function toolUpdatesOf(seen: readonly AnyMessage[]): Record<string, unknown>[] {
 
 function requestedFrame(toolCalls: readonly unknown[]): unknown {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     update: {
       sessionUpdate: "agent_message",
       message: { id: "m1", role: "assistant", tool_calls: toolCalls },
@@ -405,7 +406,7 @@ function requestedFrame(toolCalls: readonly unknown[]): unknown {
 
 function toolFrame(overrides: Record<string, unknown> = {}): unknown {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     update: {
       sessionUpdate: "agent_message",
       message: {
@@ -472,7 +473,7 @@ describe("转发那一串帧的先后", () => {
         type: "image",
         data: "iVBORw0KGgo=",
         mimeType: "image/png",
-        _meta: { assetId: "asset-7" },
+        _meta: { asset_id: "asset-7" },
       },
     ]);
 
@@ -631,22 +632,22 @@ describe("入站：session/prompt 里的一张图", () => {
     const reply = await sendPrompt(wire, [{ type: "text", text: "一句话" }]);
 
     expect(reply).toMatchObject({ result: { messageId: "m1" } });
-    expect(host.pushed).toEqual([{ sessionId: "s1", content: "一句话" }]);
+    expect(host.pushed).toEqual([{ session_id: "s1", content: "一句话" }]);
   });
 
   it("图先过 asset.upload（带上 sessionId），session.push 拿到的是一组内容段", async () => {
-    const uploaded: { base64: string; mime: string; sessionId?: string }[] = [];
+    const uploaded: { base64: string; mime: string; session_id?: string }[] = [];
     const { wire, host } = await connect(
       async () => undefined,
       async (input) => {
-        uploaded.push(input as { base64: string; mime: string; sessionId?: string });
+        uploaded.push(input as { base64: string; mime: string; session_id?: string });
 
         return {
           id: "asset-1",
           sha256: "0".repeat(64),
           mime: input.mime,
           size: 4,
-          createdAt: 1,
+          created_at: 1,
           width: 8,
           height: 6,
         };
@@ -660,13 +661,13 @@ describe("入站：session/prompt 里的一张图", () => {
 
     expect(reply).toMatchObject({ result: { messageId: "m1" } });
 
-    expect(uploaded).toEqual([{ base64: "iVBORw0KGgo=", mime: "image/png", sessionId: "s1" }]);
+    expect(uploaded).toEqual([{ base64: "iVBORw0KGgo=", mime: "image/png", session_id: "s1" }]);
     expect(host.pushed).toEqual([
       {
-        sessionId: "s1",
+        session_id: "s1",
         content: [
           { type: "text", text: "看图" },
-          { type: "image", assetId: "asset-1", mimeType: "image/png", width: 8, height: 6 },
+          { type: "image", asset_id: "asset-1", mime_type: "image/png", width: 8, height: 6 },
         ],
       },
     ]);
@@ -937,17 +938,17 @@ describe("session/resume 的历史重放（replayFrom）", () => {
 
 function noticeFrame(overrides: Record<string, unknown> = {}): unknown {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     update: {
       sessionUpdate: "_notice",
       notice: {
         id: "n1",
         level: "success",
         code: "handoff-done",
-        sessionId: "s1",
+        session_id: "s1",
         message: "交接完了",
-        durationMs: null,
-        createdAt: 1,
+        duration_ms: null,
+        created_at: 1,
         ...overrides,
       },
     },
@@ -956,13 +957,13 @@ function noticeFrame(overrides: Record<string, unknown> = {}): unknown {
 
 function sessionFrame(overrides: Record<string, unknown> = {}): unknown {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     update: {
       sessionUpdate: "_session",
       session: {
-        sessionId: "s1",
+        session_id: "s1",
         name: "读配置那个会话",
-        updatedAt: 1_700_000_000_000,
+        updated_at: 1_700_000_000_000,
         alive: true,
         ...overrides,
       },
@@ -983,7 +984,7 @@ function usageMessageFrame(
   },
 ): unknown {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     update: {
       sessionUpdate: "agent_message",
       message: { id: "m1", role: "assistant", content: "答一句", usage },
@@ -992,17 +993,17 @@ function usageMessageFrame(
 }
 
 function turnEndedFrame(stopReason = "end_turn"): unknown {
-  return { sessionId: "s1", update: { sessionUpdate: "state_update", state: "idle", stopReason } };
+  return { session_id: "s1", update: { sessionUpdate: "state_update", state: "idle", stopReason } };
 }
 
 const MODELS_WITH_WINDOW: readonly Record<string, unknown>[] = [
   {
     id: "model-a",
     name: "Model A",
-    reasoningLevels: ["low", "high"],
-    contextWindow: 200000,
+    reasoning_levels: ["low", "high"],
+    context_window: 200000,
   },
-  { id: "model-b", name: "Model B", reasoningLevels: [] },
+  { id: "model-b", name: "Model B", reasoning_levels: [] },
 ];
 
 function updatesNamed(wire: Wire, name: string): Record<string, unknown>[] {
@@ -1012,7 +1013,7 @@ function updatesNamed(wire: Wire, name: string): Record<string, unknown>[] {
 }
 
 describe("usage_update：一轮结束时报一次上下文用量", () => {
-  it("一轮结束收到一片：`used` 是那次请求的 `prompt_tokens`、`size` 是模型的 contextWindow、`cost` 不出现", async () => {
+  it("一轮结束收到一片：`used` 是那次请求的 `prompt_tokens`、`size` 是模型的 context_window、`cost` 不出现", async () => {
     const { wire, host } = await connect(async () => undefined, undefined, {
       session: rowOf(),
       models: MODELS_WITH_WINDOW,
@@ -1046,7 +1047,7 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
     expect(usageAt).toBeGreaterThan(idleAt);
   });
 
-  it("模型没有声明 contextWindow：`size` 不出现，`used` 照发", async () => {
+  it("模型没有声明 context_window：`size` 不出现，`used` 照发", async () => {
     const { wire, host } = await connect(async () => undefined);
 
     host.push(usageMessageFrame());
@@ -1093,7 +1094,7 @@ describe("usage_update：一轮结束时报一次上下文用量", () => {
 function childView(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return rowOf({
     id: "s-child",
-    sessionId: "s-child",
+    session_id: "s-child",
     name: "整理需求",
     lineage: "s1",
     alive: true,
@@ -1169,8 +1170,8 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
   it("不是这一段的子会话（`lineage` 是别的 id / `null`）：一条都不报", async () => {
     const { wire, host } = await connect(async () => undefined);
 
-    host.child(childView({ id: "s-other", sessionId: "s-other", lineage: "s9" }));
-    host.child(childView({ id: "s-root", sessionId: "s-root", lineage: null }));
+    host.child(childView({ id: "s-other", session_id: "s-other", lineage: "s9" }));
+    host.child(childView({ id: "s-root", session_id: "s-root", lineage: null }));
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
 
@@ -1184,7 +1185,7 @@ describe("subagent_update：这一段的子会话（`lineage` 指着这一段的
     host.push(chunkFrame("一"));
     await until(() => chunkAt(wire.seen, "一") >= 0, "出现那条消息到了");
 
-    host.childChanged("s-child", { updatedAt: 99 });
+    host.childChanged("s-child", { updated_at: 99 });
     host.push(chunkFrame("二"));
     await until(() => chunkAt(wire.seen, "二") >= 0, "第二声过完了");
 
@@ -1324,7 +1325,7 @@ describe("session/delete 与 session/set_title", () => {
 
     expect(reply).toMatchObject({ result: { title: "新的名字" } });
 
-    expect(host.renames).toEqual([{ sessionId: "s1", name: "  新的名字  " }]);
+    expect(host.renames).toEqual([{ session_id: "s1", name: "  新的名字  " }]);
   });
 
   it("空标题：落 -32602，而且是宿主那一条判的（这一层不另判一遍）", async () => {
@@ -1347,7 +1348,7 @@ describe("session/delete 与 session/set_title", () => {
     });
 
     expect(reply).toMatchObject({
-      error: { code: -32002, data: { code: "session-missing", sessionId: "s9" } },
+      error: { code: -32002, data: { code: "session-missing", session_id: "s9" } },
     });
   });
 });
@@ -1379,7 +1380,7 @@ describe("接不了的会话入参：明拒，不假装支持", () => {
     expect(host.mutates).toEqual(["resume"]);
   });
 
-  it("session/resume 带 mcpServers：同样 -32602，没走宿主", async () => {
+  it("session/resume 带 mcp_servers：同样 -32602，没走宿主", async () => {
     const { wire, host } = await connect(async () => undefined);
 
     const reply = await request(wire, 5, "session/resume", {
@@ -1402,8 +1403,8 @@ function sessionCapabilities(initialized: AnyMessage): Record<string, unknown> {
   return result?.capabilities?.session ?? {};
 }
 
-describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
-  it("initialize 广告 systemPrompt = {}：{} 说的就是只收 append 那一档，没有 override", async () => {
+describe("session/new 与 session/resume 的 system_prompt（D9）", () => {
+  it("initialize 广告 system_prompt = {}：{} 说的就是只收 append 那一档，没有 override", async () => {
     const { initialized } = await connect(async () => undefined);
 
     const session = sessionCapabilities(initialized);
@@ -1427,7 +1428,7 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
 
     expect(reply).toMatchObject({ result: { sessionId: "s-new" } });
     expect(host.created).toEqual([
-      { workspaceId: "w1", systemPrompt: "Always answer in one short sentence." },
+      { workspace_id: "w1", system_prompt: "Always answer in one short sentence." },
     ]);
   });
 
@@ -1441,7 +1442,7 @@ describe("session/new 与 session/resume 的 systemPrompt（D9）", () => {
     });
 
     expect(reply).toMatchObject({ result: {} });
-    expect(host.resumed.at(-1)).toEqual({ sessionId: "s1", systemPrompt: "Answer briefly." });
+    expect(host.resumed.at(-1)).toEqual({ session_id: "s1", system_prompt: "Answer briefly." });
   });
 
   it("mode 是 override：-32602，宿主一个字节都没收到（那一档我们没广告）", async () => {
@@ -1542,7 +1543,7 @@ describe("configOptions：换模型与换思考档（D10）", () => {
 
   it("session/resume 的答复也带整张表（行上那两格就是当前值）", async () => {
     const { resumed } = await connect(async () => undefined, undefined, {
-      session: rowOf({ modelId: "model-a", thinkingLevel: "low" }),
+      session: rowOf({ model_id: "model-a", reasoning_level: "low" }),
     });
 
     const table = configOptionsIn(resumed);
@@ -1560,14 +1561,14 @@ describe("configOptions：换模型与换思考档（D10）", () => {
       value: "model-b",
     });
 
-    expect(host.setModels).toEqual([{ sessionId: "s1", modelId: "model-b" }]);
+    expect(host.setModels).toEqual([{ session_id: "s1", model_id: "model-b" }]);
     const table = configOptionsIn(reply);
     expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-b" });
 
     expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default"]);
   });
 
-  it("session/set_config_option 换思考档：交宿主 thinkingLevel，答复里那张表的当前值跟着变", async () => {
+  it("session/set_config_option 换思考档：交宿主 reasoning_level，答复里那张表的当前值跟着变", async () => {
     const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
 
     const reply = await request(wire, 5, "session/set_config_option", {
@@ -1577,15 +1578,15 @@ describe("configOptions：换模型与换思考档（D10）", () => {
       value: "low",
     });
 
-    expect(host.setModels).toEqual([{ sessionId: "s1", thinkingLevel: "low" }]);
+    expect(host.setModels).toEqual([{ session_id: "s1", reasoning_level: "low" }]);
     expect(configOptionOf(configOptionsIn(reply), "thinking")).toMatchObject({
       currentValue: "low",
     });
   });
 
-  it("选回「跟随定义」：交给宿主的是 thinkingLevel: null（行上那一格清掉）", async () => {
+  it("选回「跟随定义」：交给宿主的是 reasoning_level: null（行上那一格清掉）", async () => {
     const { wire, host } = await connect(async () => undefined, undefined, {
-      session: rowOf({ thinkingLevel: "low" }),
+      session: rowOf({ reasoning_level: "low" }),
     });
 
     const reply = await request(wire, 5, "session/set_config_option", {
@@ -1595,7 +1596,7 @@ describe("configOptions：换模型与换思考档（D10）", () => {
       value: "default",
     });
 
-    expect(host.setModels).toEqual([{ sessionId: "s1", thinkingLevel: null }]);
+    expect(host.setModels).toEqual([{ session_id: "s1", reasoning_level: null }]);
     expect(configOptionOf(configOptionsIn(reply), "thinking")).toMatchObject({
       currentValue: "default",
     });
@@ -1632,7 +1633,7 @@ describe("configOptions：换模型与换思考档（D10）", () => {
   it("别处换了模型：`_session` 那一行变了就补一片 config_option_update（整份表），同一份重发不再补", async () => {
     const { wire, host } = await connect(async () => undefined, undefined, { session: rowOf() });
 
-    host.push(sessionFrame({ modelId: "model-b", thinkingLevel: null }));
+    host.push(sessionFrame({ model_id: "model-b", reasoning_level: null }));
     await until(() => updatesNamed(wire, "config_option_update").length === 1, "那一整张表到了");
 
     const table = updatesNamed(wire, "config_option_update")[0]!["configOptions"] as Record<
@@ -1642,7 +1643,7 @@ describe("configOptions：换模型与换思考档（D10）", () => {
     expect(configOptionOf(table, "model")).toMatchObject({ currentValue: "model-b" });
     expect(configValuesOf(configOptionOf(table, "thinking"))).toEqual(["default"]);
 
-    host.push(sessionFrame({ modelId: "model-b", thinkingLevel: null }));
+    host.push(sessionFrame({ model_id: "model-b", reasoning_level: null }));
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
     expect(updatesNamed(wire, "config_option_update")).toHaveLength(1);

@@ -90,28 +90,28 @@ function sessionUpdatesOf(record: Record<string, unknown>): AcpUpdate[] | undefi
 
 function sessionInfoOf(row: Record<string, unknown>): SessionInfo {
   const name = row["name"];
-  const updatedAt = row["updatedAt"];
+  const updated_at = row["updated_at"];
   return {
     ...(typeof name === "string" && name !== "" ? { title: name } : {}),
 
-    ...(typeof updatedAt === "number" ? { updatedAt: new Date(updatedAt).toISOString() } : {}),
+    ...(typeof updated_at === "number" ? { updatedAt: new Date(updated_at).toISOString() } : {}),
   };
 }
 
 export class SessionInfos {
   private readonly sent = new Map<string, SessionInfo>();
 
-  advance(sessionId: string, info: SessionInfo): boolean {
-    const last = this.sent.get(sessionId);
+  advance(session_id: string, info: SessionInfo): boolean {
+    const last = this.sent.get(session_id);
     if (last !== undefined && last.title === info.title && last.updatedAt === info.updatedAt) {
       return false;
     }
-    this.sent.set(sessionId, { ...info });
+    this.sent.set(session_id, { ...info });
     return true;
   }
 
-  forget(sessionId: string): void {
-    this.sent.delete(sessionId);
+  forget(session_id: string): void {
+    this.sent.delete(session_id);
   }
 
   clear(): void {

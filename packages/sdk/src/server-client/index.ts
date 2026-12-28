@@ -1,6 +1,8 @@
 export { connectHost } from "./hostClient.js";
-export { ensureHost } from "./ensureHost.js";
+export { ensureHost, hostLogFile, runningHost } from "./ensureHost.js";
 export type { EnsureHostOptions, HostAt, HostLaunchStage } from "./ensureHost.js";
+export { localHostOf } from "./localHost.js";
+export type { LocalHostLookup } from "./localHost.js";
 export { hostApiRouter } from "../plugins/trpc/router.js";
 export type { HostRouter } from "../plugins/trpc/router.js";
 

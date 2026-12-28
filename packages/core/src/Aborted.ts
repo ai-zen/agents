@@ -67,7 +67,7 @@ function repairArguments(calls: readonly AgentNS.ToolCall[] | undefined): void {
   }
 }
 
-function callsOf(m: AgentNS.Message): CallKey[] {
+export function toolCallsOf(m: AgentNS.Message): CallKey[] {
   const toolCalls = (m.tool_calls ?? []).filter(isSendableCall);
   if (toolCalls.length > 0)
     return toolCalls.map((call) => ({ id: call.id, name: call.function?.name }));
@@ -75,30 +75,40 @@ function callsOf(m: AgentNS.Message): CallKey[] {
   return legacy !== undefined && hasText(legacy.name) ? [{ id: undefined, name: legacy.name }] : [];
 }
 
-function keyOfCall(call: CallKey): string {
+export function callKeyOf(call: CallKey): string {
   return call.id != null ? `id:${call.id}` : `fn:${call.name ?? ""}`;
 }
 
-function keyOfResult(m: AgentNS.Message): string {
+export function resultKeyOf(m: AgentNS.Message): string {
   return m.tool_call_id != null ? `id:${m.tool_call_id}` : `fn:${m.name ?? ""}`;
 }
 
-function madeResult(call: CallKey, reason: string): AgentNS.Message {
-  if (call.id !== undefined) {
-    return new Message({
-      role: AgentNS.Role.Tool,
-      tool_call_id: call.id,
-      name: call.name,
-      content: reason,
-      status: AgentNS.MessageStatus.Aborted,
-    });
-  }
-  return new Message({
-    role: AgentNS.Role.Function,
+export function owedToolCalls(message: AgentNS.Message): CallKey[] {
+  if (message.role !== AgentNS.Role.Assistant || message.omit === true) return [];
+  return toolCallsOf(message);
+}
+
+export function owesToolResults(message: AgentNS.Message): boolean {
+  return owedToolCalls(message).length > 0;
+}
+
+export function madeResult(
+  call: CallKey,
+  reason: string,
+  id?: string,
+  created_at?: number,
+): AgentNS.Message {
+  const common = {
+    id,
+    created_at,
     name: call.name,
     content: reason,
     status: AgentNS.MessageStatus.Aborted,
-  });
+  };
+  if (call.id !== undefined) {
+    return new Message({ ...common, role: AgentNS.Role.Tool, tool_call_id: call.id });
+  }
+  return new Message({ ...common, role: AgentNS.Role.Function });
 }
 
 export function keepsAbortedAnswer(message: AgentNS.Message, strategy: AbortedStrategy): boolean {
@@ -106,7 +116,7 @@ export function keepsAbortedAnswer(message: AgentNS.Message, strategy: AbortedSt
   if (strategy === "drop") return false;
   if (message.omit === true) return false;
   if (hasContent(message) || hasText(message.reasoning?.text)) return true;
-  return callsOf(message).length > 0;
+  return toolCallsOf(message).length > 0;
 }
 
 export function reconcileAborted(
@@ -131,10 +141,10 @@ export function reconcileAborted(
     let j = i + 1;
     while (j < messages.length && isToolResult(messages[j]!)) results.push(messages[j++]!);
 
-    const calls = callsOf(assistant);
+    const calls = toolCallsOf(assistant);
     const pairs = new Set<AgentNS.Message>();
     for (const call of calls) {
-      const result = results.find((one) => keyOfResult(one) === keyOfCall(call));
+      const result = results.find((one) => resultKeyOf(one) === callKeyOf(call));
       if (result !== undefined) pairs.add(result);
     }
     for (const result of results) {
@@ -166,7 +176,7 @@ export function reconcileAborted(
 
     const added: AgentNS.Message[] = [];
     for (const call of calls) {
-      const result = results.find((one) => keyOfResult(one) === keyOfCall(call));
+      const result = results.find((one) => resultKeyOf(one) === callKeyOf(call));
       if (result === undefined) {
         added.push(madeResult(call, reason));
         continue;

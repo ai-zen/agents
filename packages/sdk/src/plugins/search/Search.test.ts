@@ -5,19 +5,19 @@ import type { SessionRow } from "../session/records.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { Search } from "./Search.js";
 
-function sessionRow(id: string, name: string, workspaceId: string, createdAt: number): SessionRow {
+function sessionRow(id: string, name: string, workspace_id: string, created_at: number): SessionRow {
   return {
     id,
-    workspaceId,
+    workspace_id,
     name,
-    nameSource: "user",
+    name_source: "user",
     pinned: false,
-    agentId: "default",
-    modelId: null,
-    thinkingLevel: null,
+    agent_id: "default",
+    model_id: null,
+    reasoning_level: null,
     lineage: null,
-    createdAt,
-    updatedAt: createdAt,
+    created_at,
+    updated_at: created_at,
     ext: {},
   };
 }
@@ -31,13 +31,13 @@ function storeWithRows(): MemoryStore {
   store.sessions.put(SECOND);
   store.sessionMessages.upsert(FIRST.id, {
     id: "m-first",
-    createdAt: 1_700_000_000_200,
+    created_at: 1_700_000_000_200,
     role: AgentNS.Role.User,
     content: "配色方案就按这一版来",
   });
   store.sessionMessages.upsert(SECOND.id, {
     id: "m-second",
-    createdAt: 1_700_000_000_300,
+    created_at: 1_700_000_000_300,
     role: AgentNS.Role.User,
     content: "配色方案换个方向试试",
   });
@@ -53,10 +53,10 @@ describe("app.search：搜消息、搜会话", () => {
     expect(search.sessions("　", { limit: 10 })).toEqual([]);
   });
 
-  it("不给 within 就是全库：两条消息都命中，`createdAt` 倒序", () => {
+  it("不给 within 就是全库：两条消息都命中，`created_at` 倒序", () => {
     const search = new Search({ store: storeWithRows() });
 
-    expect(search.messages("配色", { limit: 10 }).map((hit) => hit.messageId)).toEqual([
+    expect(search.messages("配色", { limit: 10 }).map((hit) => hit.message_id)).toEqual([
       "m-second",
       "m-first",
     ]);
@@ -67,30 +67,30 @@ describe("app.search：搜消息、搜会话", () => {
 
     expect(
       search
-        .messages("配色", { within: { sessionId: FIRST.id }, limit: 10 })
-        .map((h) => h.messageId),
+        .messages("配色", { within: { session_id: FIRST.id }, limit: 10 })
+        .map((h) => h.message_id),
     ).toEqual(["m-first"]);
     expect(
       search
-        .messages("配色", { within: { workspaceId: "ws-two" }, limit: 10 })
-        .map((h) => h.messageId),
+        .messages("配色", { within: { workspace_id: "ws-two" }, limit: 10 })
+        .map((h) => h.message_id),
     ).toEqual(["m-second"]);
   });
 
-  it("within 给一组 sessionIds：只在那几段里搜，给空数组就什么都不搜", () => {
+  it("within 给一组 session_ids：只在那几段里搜，给空数组就什么都不搜", () => {
     const search = new Search({ store: storeWithRows() });
 
     expect(
       search
-        .messages("配色", { within: { sessionIds: [FIRST.id] }, limit: 10 })
-        .map((h) => h.messageId),
+        .messages("配色", { within: { session_ids: [FIRST.id] }, limit: 10 })
+        .map((h) => h.message_id),
     ).toEqual(["m-first"]);
     expect(
       search
-        .messages("配色", { within: { sessionIds: [FIRST.id, SECOND.id] }, limit: 10 })
-        .map((h) => h.messageId),
+        .messages("配色", { within: { session_ids: [FIRST.id, SECOND.id] }, limit: 10 })
+        .map((h) => h.message_id),
     ).toEqual(["m-second", "m-first"]);
-    expect(search.messages("配色", { within: { sessionIds: [] }, limit: 10 })).toEqual([]);
+    expect(search.messages("配色", { within: { session_ids: [] }, limit: 10 })).toEqual([]);
   });
 
   it("搜会话交回的是行（过线那三格由过程折叠，不在这里）", () => {
@@ -99,6 +99,6 @@ describe("app.search：搜消息、搜会话", () => {
     const rows = search.sessions("配色", { limit: 10 });
     expect(rows.map((row) => row.id)).toEqual([FIRST.id]);
 
-    expect(Object.hasOwn(rows[0] ?? {}, "autoHandoff")).toBe(false);
+    expect(Object.hasOwn(rows[0] ?? {}, "auto_handoff")).toBe(false);
   });
 });

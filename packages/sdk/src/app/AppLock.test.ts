@@ -66,7 +66,7 @@ describe("一个数据根只许一台 App", () => {
     const dead = 0x7ffffff;
     await writeFile(
       paths.appLockFile,
-      `${JSON.stringify({ pid: dead, startedAt: "2026-12-18T00:00:00.000Z" })}\n`,
+      `${JSON.stringify({ pid: dead, started_at: "2026-12-18T00:00:00.000Z" })}\n`,
       "utf-8",
     );
 

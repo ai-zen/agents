@@ -12,7 +12,7 @@ export function databaseArchivedNotice(archived: ArchivedDatabase, t: Translator
   return {
     level: "warning",
     code: DATABASE_ARCHIVED_NOTICE_CODE,
-    durationMs: null,
+    duration_ms: null,
     message: t(
       "数据库格式已升级：「{file}」中的旧数据库已归档到「{archived}」，新数据库为空（旧历史未迁移）",
       { file: archived.file, archived: archived.archived },

@@ -91,12 +91,12 @@ MODEL_FAMILIES[MEMORY_FAMILY] = MemoryModel;
 
 const MEMORY_CONFIG = {
   version: 2,
-  endpoints: [{ id: "memory-endpoint", baseUrl: "http://127.0.0.1:1/v1", apiKey: "memory-test" }],
-  textModels: [
+  endpoints: [{ id: "memory-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "memory-test" }],
+  text_models: [
     {
       id: "memory-model",
-      endpointId: "memory-endpoint",
-      modelName: "memory-model",
+      endpoint_id: "memory-endpoint",
+      model_name: "memory-model",
       family: MEMORY_FAMILY,
     },
   ],
@@ -146,7 +146,7 @@ async function bench(): Promise<Bench> {
     "utf-8",
   );
 
-  await writeSettings(paths, JSON.stringify({ defaultModel: "memory-model" }));
+  await writeSettings(paths, JSON.stringify({ default_model: "memory-model" }));
 
   const app = new App({
     without: ["sqlite-store", "file-blobs"],
@@ -172,20 +172,20 @@ async function bench(): Promise<Bench> {
       await writeFile(paths.memoryFile, text, "utf-8");
     },
     newSession: () => {
-      const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+      const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, nameSource: "user" });
+      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return row.id;
     },
   };
 }
 
-function rowsOf(app: App, sessionId: string): MessageRow[] {
-  return app.store.sessionMessages.listBySession(sessionId);
+function rowsOf(app: App, session_id: string): MessageRow[] {
+  return app.store.sessionMessages.listBySession(session_id);
 }
 
-function memoryRowsOf(app: App, sessionId: string): MessageRow[] {
-  return rowsOf(app, sessionId).filter(
+function memoryRowsOf(app: App, session_id: string): MessageRow[] {
+  return rowsOf(app, session_id).filter(
     (message) => message.source?.kind === "system" && message.source.label === NOTE_SOURCE.label,
   );
 }
@@ -194,12 +194,12 @@ function textOf(message: { readonly content?: AgentNS.MessageContent } | undefin
   return typeof message?.content === "string" ? message.content : "";
 }
 
-async function idleAgain(app: App, sessionId: string): Promise<void> {
+async function idleAgain(app: App, session_id: string): Promise<void> {
   const deadline = Date.now() + 10_000;
   for (;;) {
-    const status = await app.sessions.statusOf(sessionId);
+    const status = await app.sessions.statusOf(session_id);
     if (status.found && status.alive && status.status === "idle") return;
-    if (Date.now() > deadline) throw new Error(`等了 10s：会话「${sessionId}」还没回到 idle`);
+    if (Date.now() > deadline) throw new Error(`等了 10s：会话「${session_id}」还没回到 idle`);
     await new Promise((done) => setTimeout(done, 20));
   }
 }
@@ -208,9 +208,9 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
   it("① 人开的新会话里有一条 hidden 的 system 消息：带路径、带用法那两句、带 memory.md 此刻的内容", async () => {
     const { app, paths, newSession, writeMemory } = await bench();
     await writeMemory("用户叫老王，做语音识别。");
-    const sessionId = newSession();
+    const session_id = newSession();
 
-    const notes = memoryRowsOf(app, sessionId);
+    const notes = memoryRowsOf(app, session_id);
     expect(notes).toHaveLength(1);
     const note = notes[0];
     expect(note?.role).toBe("system");
@@ -223,7 +223,7 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     );
     expect(textOf(note)).toContain("用户叫老王，做语音识别。");
 
-    const live = await app.sessions.wake(sessionId);
+    const live = await app.sessions.wake(session_id);
     expect(live.agent.messages.map((message) => message.role)).toEqual(["system", "system"]);
     expect(textOf(live.agent.messages[1])).toContain("用户叫老王，做语音识别。");
 
@@ -264,8 +264,8 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
   it("④ 交接完成那一趟再注一次：接手的那一代手里是交接那一刻的 memory.md", async () => {
     const { app, newSession, writeMemory } = await bench();
     await writeMemory("建会话那一刻的版本");
-    const sessionId = newSession();
-    const live = await app.sessions.wake(sessionId);
+    const session_id = newSession();
+    const live = await app.sessions.wake(session_id);
 
     await writeMemory("交接那一刻的版本");
     const outcome = commitSwap(app, {
@@ -282,9 +282,9 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     expect(textOf(note)).toContain("交接那一刻的版本");
     expect(textOf(note)).not.toContain("建会话那一刻的版本");
 
-    expect(memoryRowsOf(app, sessionId).map(textOf)).toEqual([textOf(note)]);
+    expect(memoryRowsOf(app, session_id).map(textOf)).toEqual([textOf(note)]);
 
-    expect(textOf(memoryRowsOf(app, outcome.archivedSessionId)[0])).toContain("建会话那一刻的版本");
+    expect(textOf(memoryRowsOf(app, outcome.archived_session_id)[0])).toContain("建会话那一刻的版本");
   }, 30_000);
 
   it("⑤ child / one-shot 两条路都没有那一条", async () => {
@@ -294,15 +294,15 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     await app.sessions.wake(parent);
 
     const child = app.sessions.create({
-      workspaceId: app.sessions.row(parent)?.workspaceId ?? "",
-      agentId: "default",
+      workspace_id: app.sessions.row(parent)?.workspace_id ?? "",
+      agent_id: "default",
       lineage: parent,
     });
     expect(memoryRowsOf(app, child.id)).toEqual([]);
     const childLive = await app.sessions.wake(child.id);
     expect(childLive.agent.messages.map((message) => message.role)).toEqual(["system"]);
 
-    const once = await app.sessions.runOnce({ cwd, agentId: "default", content: "说一句" });
+    const once = await app.sessions.runOnce({ cwd, agent_id: "default", content: "说一句" });
     expect(JSON.stringify(once.messages)).not.toContain(paths.memoryFile);
   }, 30_000);
 
@@ -313,8 +313,8 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     await app.sessions.wake(parent);
 
     const child = app.sessions.create({
-      workspaceId: app.sessions.row(parent)?.workspaceId ?? "",
-      agentId: "default",
+      workspace_id: app.sessions.row(parent)?.workspace_id ?? "",
+      agent_id: "default",
       lineage: parent,
     });
     const live = await app.sessions.wake(child.id);
@@ -332,9 +332,9 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     const { app, newSession, writeMemory } = await bench();
     const body = "0123456789".repeat(500);
     await writeMemory(body);
-    const sessionId = newSession();
+    const session_id = newSession();
 
-    const note = textOf(memoryRowsOf(app, sessionId)[0]);
+    const note = textOf(memoryRowsOf(app, session_id)[0]);
     expect(note).toContain(body.slice(0, MAX_CHARS));
     expect(note).not.toContain(body.slice(0, MAX_CHARS + 1));
     expect(note).toContain("truncated");

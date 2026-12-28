@@ -13,17 +13,17 @@ export function countOccurrences(content: string, text: string): number {
 
 export function replaceText(
   content: string,
-  oldText: string,
-  newText: string,
-  isReplaceAll: boolean,
+  old_text: string,
+  new_text: string,
+  is_replace_all: boolean,
 ): { content: string; replacedCount: number } {
-  const matches = countOccurrences(content, oldText);
+  const matches = countOccurrences(content, old_text);
   if (matches === 0) return { content, replacedCount: 0 };
 
   return {
-    content: isReplaceAll
-      ? content.replaceAll(oldText, () => newText)
-      : content.replace(oldText, () => newText),
-    replacedCount: isReplaceAll ? matches : 1,
+    content: is_replace_all
+      ? content.replaceAll(old_text, () => new_text)
+      : content.replace(old_text, () => new_text),
+    replacedCount: is_replace_all ? matches : 1,
   };
 }

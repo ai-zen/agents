@@ -10,7 +10,7 @@
 | 插件 id | `handoff` |
 | 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`cellsOf` / `withCells` |
 | 路由 | `handoff.start`、`handoff.cancel`、`handoff.status`、`session.updateAutoHandoff` |
-| 行扩展 | 会话行的 `handoff` 格（`autoHandoff`、`handoffThreshold`、`guardThreshold`）与定义行的 `handoff` 格（`handoffThreshold`） |
+| 行扩展 | 会话行的 `handoff` 格（`auto_handoff`、`handoff_threshold`、`guard_threshold`）与定义行的 `handoff` 格（`handoff_threshold`） |
 | 通知 | `handoff-document`（`success`）、`handoff-cancelled`（`info`）、`handoff-failed`（`error`） |
 | 管线 | `idle`（自动交接）、`toolStart` / `toolEnd` / `outerLoopStart` / `outerLoopEnd` / `abort` / `stop` / `kill`（自交接轮次的写入限制与结束判定） |
 | 事件 | 订阅 `session.agentRemoved` 与 `session.removed`，丢弃该会话的交接状态 |
@@ -20,10 +20,10 @@
 
 | 过程 | 说明 |
 |---|---|
-| `handoff.start { sessionId, mode?, kind? }` → `{ session }` | `mode` 取 `self`（默认）或 `summary`，`kind` 取 `swap`（默认）或 `document`。调用在发起后立即返回，文档生成在后台进行，结果以通知与 `handoff.status` 观察 |
-| `handoff.status { sessionId }` → `{ session }` | 返回该会话视图，`handingOff` 表示当前是否有进行中的交接 |
-| `handoff.cancel { sessionId }` → `{ session }` | 取消进行中的交接并返回会话视图；没有进行中的交接时 `handingOff` 仍为 `false` |
-| `session.updateAutoHandoff { sessionId, autoHandoff }` → `{ session }` | 设置该会话的自动交接开关，返回更新后的会话视图 |
+| `handoff.start { session_id, mode?, kind? }` → `{ session }` | `mode` 取 `self`（默认）或 `summary`，`kind` 取 `swap`（默认）或 `document`。调用在发起后立即返回，文档生成在后台进行，结果以通知与 `handoff.status` 观察 |
+| `handoff.status { session_id }` → `{ session }` | 返回该会话视图，`handing_off` 表示当前是否有进行中的交接 |
+| `handoff.cancel { session_id }` → `{ session }` | 取消进行中的交接并返回会话视图；没有进行中的交接时 `handing_off` 仍为 `false` |
+| `session.updateAutoHandoff { session_id, auto_handoff }` → `{ session }` | 设置该会话的自动交接开关（`off` / `on` / `smart`），返回更新后的会话视图 |
 
 `handoff.start` 在发起时检查会话状态，下列情况直接返回错误：
 
@@ -34,7 +34,7 @@
 | `handoff-output-paused` | `mode: "self"` 且输出闸已关闭 |
 | `handoff-in-progress` | 该会话已有进行中的交接 |
 
-文档生成阶段的失败不由调用方接收：成功、失败与取消分别以 `handoff-document`、`handoff-failed`、`handoff-cancelled` 通知报告；文档撰写过程中的意外失败还会写一行日志（`无法完成会话「{sessionId}」的交接：{why}`）。
+文档生成阶段的失败不由调用方接收：成功、失败与取消分别以 `handoff-document`、`handoff-failed`、`handoff-cancelled` 通知报告；文档撰写过程中的意外失败还会写一行日志（`无法完成会话「{session_id}」的交接：{why}`）。
 
 ## 文档与阈值
 
@@ -42,10 +42,10 @@
 - 文档模板取自技能目录中 id 为 `handoff` 的技能，找不到时使用内置模板；该查找不经过 `permissions.skills`（见[技能（skills）](skills.md)）。
 - `self` 方式由该会话自身的 Agent 撰写，此轮只放行写入该文档的 `write`；`summary` 方式另行发起一次非流式请求，要求模型支持该用法（否则返回 `model-not-completable`）。工作区记录不存在时返回 `workspace-missing`，会话中没有 `write` 工具时返回 `handoff-no-write-tool`。
 
-交接线的读取顺序为：会话行的 `handoffThreshold`（由 `session.updateThresholds` 写入，见[防护（guard）](guard.md)）> 助手定义文件的 `tokenThresholds.handoff` > 出厂值 `400000`。
+交接线的读取顺序为：会话行的 `handoff_threshold`（由 `session.updateThresholds` 写入，见[防护（guard）](guard.md)）> 助手定义文件的 `token_thresholds.handoff` > 出厂值 `400000`。
 
-- 安装本插件后，创建或修改助手定义（`agents.create` / `agents.update`）时 `tokenThresholds.handoff` 必须为数字，缺少时返回 `agent-thresholds-missing`；文件中写着的值不是非负数时改用出厂值并记录一行告警。
-- 会话行的 `handoffThreshold` 为 `null` 时使用定义值或出厂值。
+- 安装本插件后，创建或修改助手定义（`agents.create` / `agents.update`）时 `token_thresholds.handoff` 必须为数字，缺少时返回 `agent-thresholds-missing`；文件中写着的值不是非负数时改用出厂值并记录一行告警。
+- 会话行的 `handoff_threshold` 为 `null` 时使用定义值或出厂值。
 
 ## 自动交接
 
@@ -53,17 +53,18 @@
 
 | 会话开关 | 行为 |
 |---|---|
-| `autoHandoff: true` | 直接发起 `mode: "self"`、`kind: "swap"` 的交接 |
-| `autoHandoff: false` | 在该会话上挂一张表单询问交接方式（自交接 / 独立交接 / 不交接），`blocking: false`；选择「不交接」的会话之后不再询问，直到该会话被移除 |
+| `on` | 直接发起 `mode: "self"`、`kind: "swap"` 的交接 |
+| `smart`（缺省） | 无人值守时同 `on`；有人值守时同 `off` |
+| `off` | 在该会话上挂一张表单询问交接方式（自交接 / 独立交接 / 不交接），`blocking: false`；选择「不交接」的会话之后不再询问，直到该会话被移除 |
 
-开关的默认值由会话创建时确定：根会话为 `false`，由其他会话创建的会话为 `true`。用量达到或超过防护线时不会自动交接。自动交接失败时推送 `handoff-failed` 通知。
+开关的缺省值：主会话为 `off`，由其他会话创建的子会话为 `smart`。用量达到或超过防护线时不会自动交接。自动交接失败时推送 `handoff-failed` 通知。
 
 ## 存档指针与恢复指令
 
 换手（`kind: "swap"`）成功时在会话行上写入两个字段（无结构迁移，见[会话（session）](session.md)）：
 
-- 重移出的历史落在新的存档会话行上，该行带 `archivedAt`（换手时刻）与 `handoffFrom`（旧行原本的 `handoffFrom`，即更早一代存档，没有则 `null`）。
-- 当前行的 `handoffFrom` 指向新存档会话 id。沿 `handoffFrom` 往回走就是完整存档链，`earlierArchivesOf` 返回某一存档行之前的链。
+- 重移出的历史落在新的存档会话行上，该行带 `archived_at`（换手时刻）与 `handoff_from`（旧行原本的 `handoff_from`，即更早一代存档，没有则 `null`）。
+- 当前行的 `handoff_from` 指向新存档会话 id。沿 `handoff_from` 往回走就是完整存档链，`earlierArchivesOf` 返回某一存档行之前的链。
 - `kind: "document"` 不写这两个字段，也不建存档会话。
 
 换手后推入当前会话的高优先级提示（来源标签 `handoff-resume`）除了文档路径，还会写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。提示是普通的 user 消息，落在历史里。

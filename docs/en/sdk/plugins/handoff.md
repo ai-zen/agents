@@ -10,7 +10,7 @@
 | Plugin id | `handoff` |
 | Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `cellsOf` / `withCells` |
 | Procedures | `handoff.start`, `handoff.cancel`, `handoff.status`, `session.updateAutoHandoff` |
-| Row cells | The `handoff` cell of session rows (`autoHandoff`, `handoffThreshold`, `guardThreshold`) and the `handoff` cell of definition rows (`handoffThreshold`) |
+| Row cells | The `handoff` cell of session rows (`auto_handoff`, `handoff_threshold`, `guard_threshold`) and the `handoff` cell of definition rows (`handoff_threshold`) |
 | Notices | `handoff-document` (`success`), `handoff-cancelled` (`info`), `handoff-failed` (`error`) |
 | Pipeline | `idle` (automatic handoff); `toolStart` / `toolEnd` / `outerLoopStart` / `outerLoopEnd` / `abort` / `stop` / `kill` (write restriction and end detection for a self-handoff round) |
 | Events | Subscribes to `session.agentRemoved` and `session.removed` to drop that session's handoff state |
@@ -20,10 +20,10 @@
 
 | Procedure | Notes |
 |---|---|
-| `handoff.start { sessionId, mode?, kind? }` → `{ session }` | `mode` is `self` (default) or `summary`; `kind` is `swap` (default) or `document`. The call returns as soon as the handoff has started; the document is written in the background, and the outcome is observed through notices and `handoff.status` |
-| `handoff.status { sessionId }` → `{ session }` | Returns the session view; `handingOff` says whether a handoff is in progress |
-| `handoff.cancel { sessionId }` → `{ session }` | Cancels the handoff in progress and returns the session view; `handingOff` stays `false` when there is none |
-| `session.updateAutoHandoff { sessionId, autoHandoff }` → `{ session }` | Sets the automatic handoff switch of the session and returns the updated session view |
+| `handoff.start { session_id, mode?, kind? }` → `{ session }` | `mode` is `self` (default) or `summary`; `kind` is `swap` (default) or `document`. The call returns as soon as the handoff has started; the document is written in the background, and the outcome is observed through notices and `handoff.status` |
+| `handoff.status { session_id }` → `{ session }` | Returns the session view; `handing_off` says whether a handoff is in progress |
+| `handoff.cancel { session_id }` → `{ session }` | Cancels the handoff in progress and returns the session view; `handing_off` stays `false` when there is none |
+| `session.updateAutoHandoff { session_id, auto_handoff }` → `{ session }` | Sets the automatic handoff switch of the session (`off` / `on` / `smart`) and returns the updated session view |
 
 `handoff.start` checks the session before it starts and answers with an error when:
 
@@ -34,7 +34,7 @@
 | `handoff-output-paused` | `mode: "self"` and the output gate is closed |
 | `handoff-in-progress` | The session already has a handoff in progress |
 
-Failures while the document is being written are not reported to the caller: success, failure and cancellation arrive as the `handoff-document`, `handoff-failed` and `handoff-cancelled` notices, and a failure is also logged (`Cannot finish the handoff of session "{sessionId}": {why}`).
+Failures while the document is being written are not reported to the caller: success, failure and cancellation arrive as the `handoff-document`, `handoff-failed` and `handoff-cancelled` notices, and a failure is also logged (`Cannot finish the handoff of session "{session_id}": {why}`).
 
 ## Document and thresholds
 
@@ -42,11 +42,11 @@ Failures while the document is being written are not reported to the caller: suc
 - The template comes from the skill with id `handoff` in the skill directories, falling back to the built-in template; that lookup does not go through `permissions.skills` (see [Skills (skills)](skills.md)).
 - `self` has the session's own agent write the document, and during that round only the `write` call for that document is allowed. `summary` runs a separate non-streaming request, so the model must support that usage (otherwise the answer is `model-not-completable`). A missing workspace record answers `workspace-missing`; a session without a `write` tool answers `handoff-no-write-tool`.
 
-The handoff line is read in this order: `handoffThreshold` on the session row (written by `session.updateThresholds`, see [Guard (guard)](guard.md)) > `tokenThresholds.handoff` in the agent definition file > the factory value `400000`.
+The handoff line is read in this order: `handoff_threshold` on the session row (written by `session.updateThresholds`, see [Guard (guard)](guard.md)) > `token_thresholds.handoff` in the agent definition file > the factory value `400000`.
 
-- With this plugin installed, `tokenThresholds.handoff` is required and must be a number when a definition is created or modified (`agents.create` / `agents.update`); a missing value answers `agent-thresholds-missing`.
+- With this plugin installed, `token_thresholds.handoff` is required and must be a number when a definition is created or modified (`agents.create` / `agents.update`); a missing value answers `agent-thresholds-missing`.
 - A value in the file that is not a non-negative number falls back to the factory value and is logged as a warning.
-- When `handoffThreshold` on the session row is `null`, the definition value or the factory value applies.
+- When `handoff_threshold` on the session row is `null`, the definition value or the factory value applies.
 
 ## Automatic handoff
 
@@ -54,17 +54,18 @@ The `idle` stage compares `usage.prompt_tokens` of the last assistant message wi
 
 | Session switch | Behaviour |
 |---|---|
-| `autoHandoff: true` | Starts a handoff with `mode: "self"` and `kind: "swap"` |
-| `autoHandoff: false` | Attaches a form to the session asking how to hand off (self handoff / separate handoff / no handoff) with `blocking: false`; once "no handoff" is chosen, the session is not asked again until it is removed |
+| `on` | Starts a handoff with `mode: "self"` and `kind: "swap"` |
+| `smart` (default) | Same as `on` when nobody is attending the session; same as `off` when someone is |
+| `off` | Attaches a form to the session asking how to hand off (self handoff / separate handoff / no handoff) with `blocking: false`; once "no handoff" is chosen, the session is not asked again until it is removed |
 
-The default of the switch is set when the session is created: `false` for a root session, `true` for a session created by another session. A usage at or above the guard line never triggers an automatic handoff. A failed automatic handoff pushes a `handoff-failed` notice.
+The switch defaults to `off` for a root session and to `smart` for a session created by another session. A usage at or above the guard line never triggers an automatic handoff. A failed automatic handoff pushes a `handoff-failed` notice.
 
 ## Archive pointer and resume instruction
 
 When a swap (`kind: "swap"`) succeeds, two fields are written on session rows (no schema migration, see [Session (session)](session.md)):
 
-- The moved history lands on a new archived session row carrying `archivedAt` (the moment of the swap) and `handoffFrom` (the old row's own `handoffFrom`, that is the earlier archive, or `null`).
-- The current row's `handoffFrom` points at the new archived session id. Following `handoffFrom` backwards walks the whole archive chain; `earlierArchivesOf` returns the chain before a given archived row.
+- The moved history lands on a new archived session row carrying `archived_at` (the moment of the swap) and `handoff_from` (the old row's own `handoff_from`, that is the earlier archive, or `null`).
+- The current row's `handoff_from` points at the new archived session id. Following `handoff_from` backwards walks the whole archive chain; `earlierArchivesOf` returns the chain before a given archived row.
 - `kind: "document"` writes neither field and creates no archived session.
 
 The high-priority message pushed into the current session after a swap (source label `handoff-resume`) states the archived session id taken over this time and, when present, the earlier archived chain, and mentions that `find_session_content` and `read_session_content` can search and read those old sessions. It is an ordinary user message stored in the history.

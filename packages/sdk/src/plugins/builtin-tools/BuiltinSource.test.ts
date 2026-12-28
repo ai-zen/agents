@@ -75,17 +75,17 @@ async function assembledTools(): Promise<{
       ...base,
       models: {
         ...base.models,
-        imageModels: [
+        image_models: [
           {
             id: "test-image-model",
             name: "Test image model",
-            endpointId: "test-endpoint",
-            modelName: "test-image-model",
-            defaultSize: "1024x1024",
+            endpoint_id: "test-endpoint",
+            model_name: "test-image-model",
+            default_size: "1024x1024",
           },
         ],
       },
-      settings: { ...base.settings, defaultImageModel: "test-image-model" },
+      settings: { ...base.settings, default_image_model: "test-image-model" },
     },
   });
   app.use(new MemoryStorePlugin(new MemoryStore()));

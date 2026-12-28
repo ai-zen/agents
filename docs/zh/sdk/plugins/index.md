@@ -36,7 +36,7 @@ interface Plugin {
 
 可挂接的阶段（`StageName`，由各 `on…` 钩子名首字母小写得到）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-以下服务（`store`、`blobs`、`assets`、`settings`、`agents`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`asyncTasks` 与 `userPlugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射即 `ServiceMap`，`App` 的类型为外壳与该映射的组合，因此 `app.credentials` 的类型为 `Credentials`，直接读取 `app.sessions` / `app.mcp` 均有类型。插件在 `install` 中直接赋值，字段的清除由安装快照与回滚负责；未安装时运行期该字段为 `undefined`，读取不会抛错。判断某个服务是否存在请使用 `app.hasService(name)`；`app.serviceNames` 列出当前存在的服务名（握手的 `modules` 即为该列表）。图片模型视图属于 `app.models`：读取 `app.models.imageModels()`，按设置挑选用 `app.models.pickImageModel()`。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
+以下服务（`store`、`blobs`、`assets`、`settings`、`agents`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`asyncTasks` 与 `userPlugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射即 `ServiceMap`，`App` 的类型为外壳与该映射的组合，因此 `app.credentials` 的类型为 `Credentials`，直接读取 `app.sessions` / `app.mcp` 均有类型。插件在 `install` 中直接赋值，字段的清除由安装快照与回滚负责；未安装时运行期该字段为 `undefined`，读取不会抛错。判断某个服务是否存在请使用 `app.hasService(name)`；`app.serviceNames` 列出当前存在的服务名（握手的 `modules` 即为该列表）。图片模型视图属于 `app.models`：读取 `app.models.image_models()`，按设置挑选用 `app.models.pickImageModel()`。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
 
 ## 内置插件清单
 

@@ -42,13 +42,13 @@ class BuiltinSource implements Source {
 
   candidates(): Candidates {
     return this.list.map((tool) => {
-      const imageModels =
+      const image_models =
         (tool as Tool & { readonly requiresImageModels?: boolean }).requiresImageModels === true;
       return {
         name: tool.name,
         dimension: "tools",
         tool,
-        ...(imageModels ? { requiresImageModels: true } : {}),
+        ...(image_models ? { requiresImageModels: true } : {}),
       };
     });
   }

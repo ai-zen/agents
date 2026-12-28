@@ -14,17 +14,17 @@ export const credentialsRoutes = {
     .output(z.object({ credentials: z.array(credentialRowSchema) }))
     .query(({ ctx }) => ({ credentials: ctx.app.credentials.list() })),
   "credentials.revoke": hostProcedure
-    .input(z.object({ credentialId: z.string() }))
+    .input(z.object({ credential_id: z.string() }))
     .output(z.object({ credential: credentialRowSchema }))
     .mutation(({ input, ctx }) => {
-      const revoked = ctx.app.credentials.revoke(input.credentialId);
+      const revoked = ctx.app.credentials.revoke(input.credential_id);
       if (revoked === undefined) {
         throw new HostError(
           "credential-missing",
-          ctx.app.translator.t("存储中没有 id 为「{credentialId}」的凭证", {
-            credentialId: input.credentialId,
+          ctx.app.translator.t("存储中没有 id 为「{credential_id}」的凭证", {
+            credential_id: input.credential_id,
           }),
-          { entity: "credential", credentialId: input.credentialId },
+          { entity: "credential", credential_id: input.credential_id },
         );
       }
       return { credential: revoked.credential };

@@ -148,7 +148,7 @@ export class ChatCompletionsModel extends EndpointModel {
   private receiptsForWire(message: AgentNS.Message): AgentNS.ReasoningReceipt[] | undefined {
     const receipts = message.reasoning?.receipts;
     if (receipts === undefined || receipts.length === 0) return undefined;
-    if (message.modelId !== this.id) return undefined;
+    if (message.model_id !== this.id) return undefined;
     return receipts;
   }
 
@@ -175,9 +175,9 @@ export class ChatCompletionsModel extends EndpointModel {
     const wire: Record<string, unknown> = {};
 
     if (params === undefined) return wire;
-    if (params.maxOutputTokens !== undefined) wire.max_tokens = params.maxOutputTokens;
-    if (params.reasoningLevel !== undefined) {
-      Object.assign(wire, this.formatReasoningLevel(params.reasoningLevel));
+    if (params.max_output_tokens !== undefined) wire.max_tokens = params.max_output_tokens;
+    if (params.reasoning_level !== undefined) {
+      Object.assign(wire, this.formatReasoningLevel(params.reasoning_level));
     }
     if (params.temperature !== undefined) wire.temperature = params.temperature;
     if (params.stop !== undefined) wire.stop = params.stop;

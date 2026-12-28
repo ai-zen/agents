@@ -18,21 +18,21 @@ function guardLineOf(row: { readonly ext: Record<string, unknown> }): number {
 
 export const guardDefinitionCells: RowCells = {
   key: GUARD_EXT_KEY,
-  fileKey: "tokenThresholds.guard",
+  fileKey: "token_thresholds.guard",
   fromFile: (value, where, log) => ({
-    threshold: lineInFile(value, "tokenThresholds.guard", where, log, DEFAULT_GUARD_LINE),
+    threshold: lineInFile(value, "token_thresholds.guard", where, log, DEFAULT_GUARD_LINE),
   }),
-  fold: (row) => ({ guardThreshold: guardLineOf(row) }),
+  fold: (row) => ({ guard_threshold: guardLineOf(row) }),
 
   checkFile: (document, t) => {
     const id = textOf(document.id) ?? "";
-    const thresholds = asRecord(document.tokenThresholds);
+    const thresholds = asRecord(document.token_thresholds);
     const guard = thresholds.guard;
     if (typeof guard !== "number") {
       throw new HostError(
         "agent-thresholds-missing",
-        t("助手定义「{id}」的防护阈值必须是数字：tokenThresholds.guard", { id }),
-        { entity: "agent", agentId: id },
+        t("助手定义「{id}」的防护阈值必须是数字：token_thresholds.guard", { id }),
+        { entity: "agent", agent_id: id },
       );
     }
     const handoff = thresholds.handoff;
@@ -44,7 +44,7 @@ export const guardDefinitionCells: RowCells = {
           "助手定义「{id}」的交接阈值是 {handoff}，防护阈值是 {guard}：交接阈值必须低于防护阈值，否则请求被拦截后才能触发交接",
           { id, handoff, guard },
         ),
-        { entity: "agent", agentId: id, handoff, guard },
+        { entity: "agent", agent_id: id, handoff, guard },
       );
     }
   },
@@ -52,6 +52,6 @@ export const guardDefinitionCells: RowCells = {
 
 declare module "../agents/records.js" {
   interface DefinitionWireCells {
-    readonly guardThreshold?: number;
+    readonly guard_threshold?: number;
   }
 }

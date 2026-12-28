@@ -9,10 +9,10 @@ const settingResult = z.object({ setting: settingRowSchema });
 
 export const settingsRoutes = {
   "settings.get": hostProcedure
-    .input(z.object({ workspaceId: z.string().optional() }).optional())
+    .input(z.object({ workspace_id: z.string().optional() }).optional())
     .output(settingsResult)
     .query(async ({ input, ctx }) => ({
-      settings: await ctx.app.settings.rowsOf(input?.workspaceId),
+      settings: await ctx.app.settings.rowsOf(input?.workspace_id),
     })),
   "settings.set": hostProcedure
     .input(
@@ -20,7 +20,7 @@ export const settingsRoutes = {
         key: z.string(),
         value: z.unknown().refine((one) => one !== undefined, "必须提供 value"),
         layer: z.enum(["user", "workspace"]).optional(),
-        workspaceId: z.string().optional(),
+        workspace_id: z.string().optional(),
       }),
     )
     .output(settingResult)
@@ -29,7 +29,7 @@ export const settingsRoutes = {
         key: input.key,
         value: input.value,
         layer: input.layer,
-        workspaceId: input.workspaceId,
+        workspace_id: input.workspace_id,
       }),
     })),
 } as const satisfies HostRoutes;

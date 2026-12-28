@@ -279,44 +279,44 @@ export class AcpAgent {
 
   private async newSession(params: NewSessionRequest): Promise<NewSessionResponse> {
     refuseUnsupportedInputs(params, "create", this.t);
-    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "create", this.t);
+    const system_prompt = await systemPromptTextOf(params.systemPrompt, "create", this.t);
 
     const cwd = params.cwd;
     const workspace = this.services.workspaces.ensure(cwd);
     const created = await this.services.sessions.createIn(
       workspace.id,
-      systemPrompt === undefined ? {} : { systemPrompt },
+      system_prompt === undefined ? {} : { system_prompt },
     );
-    const sessionId = created.id;
+    const session_id = created.id;
 
     const facts = configFactsOf(created);
     const configOptions = await this.configOptionsFor(facts);
-    this.configOptionStates.advance(sessionId, facts, configOptions);
+    this.configOptionStates.advance(session_id, facts, configOptions);
 
-    await this.services.sessions.wake(sessionId);
+    await this.services.sessions.wake(session_id);
     try {
-      await this.attach(sessionId);
+      await this.attach(session_id);
     } catch (cause) {
-      await this.closeUnattached(sessionId);
+      await this.closeUnattached(session_id);
       throw cause;
     }
-    return { sessionId, configOptions };
+    return { sessionId: session_id, configOptions };
   }
 
   private async prompt(params: PromptRequest): Promise<PromptResponse> {
-    const sessionId = params.sessionId;
-    const content = await promptText(params.prompt, this.uploadImageIn(sessionId), this.t);
+    const session_id = params.sessionId;
+    const content = await promptText(params.prompt, this.uploadImageIn(session_id), this.t);
     const key = params.idempotencyKey;
-    const pushed = await this.services.sessions.pushInto(sessionId, {
+    const pushed = await this.services.sessions.pushInto(session_id, {
       content,
-      ...(typeof key === "string" ? { idempotencyKey: key } : {}),
+      ...(typeof key === "string" ? { idempotency_key: key } : {}),
     });
-    return { messageId: pushed.messageId };
+    return { messageId: pushed.message_id };
   }
 
-  private uploadImageIn(sessionId: string): UploadImage {
+  private uploadImageIn(session_id: string): UploadImage {
     return async ({ base64, mime }) => {
-      const uploaded = await this.services.assets.upload({ base64, mime, sessionId });
+      const uploaded = await this.services.assets.upload({ base64, mime, session_id });
       return imageSectionOf(uploaded);
     };
   }
@@ -325,16 +325,16 @@ export class AcpAgent {
     const wanted = typeof params.cwd === "string" ? resolve(params.cwd) : undefined;
 
     const spaces = this.services.workspaces.list();
-    const workspaceId =
+    const workspace_id =
       wanted === undefined ? undefined : spaces.find((row) => row.cwd === wanted)?.id;
 
-    if (wanted !== undefined && workspaceId === undefined) return { sessions: [] };
+    if (wanted !== undefined && workspace_id === undefined) return { sessions: [] };
 
-    const listed = await this.services.sessions.listViews(workspaceId);
+    const listed = await this.services.sessions.listViews(workspace_id);
     const cwdOf = new Map(spaces.map((row) => [row.id, row.cwd]));
 
     const sessions = listed.flatMap((row) => {
-      const rowCwd = cwdOf.get(row.workspaceId);
+      const rowCwd = cwdOf.get(row.workspace_id);
 
       if (rowCwd === undefined) return [];
       return [
@@ -343,7 +343,7 @@ export class AcpAgent {
           cwd: rowCwd,
           title: row.name,
 
-          updatedAt: new Date(row.updatedAt).toISOString(),
+          updatedAt: new Date(row.updated_at).toISOString(),
         },
       ];
     });
@@ -352,54 +352,54 @@ export class AcpAgent {
 
   private async resume(params: ResumeSessionRequest): Promise<ResumeSessionResponse> {
     refuseUnsupportedInputs(params, "resume", this.t);
-    const sessionId = params.sessionId;
+    const session_id = params.sessionId;
     const replay = replayCursorOf(params.replayFrom, this.t);
-    const systemPrompt = await systemPromptTextOf(params.systemPrompt, "resume", this.t);
+    const system_prompt = await systemPromptTextOf(params.systemPrompt, "resume", this.t);
 
-    const row = await this.assertCwd(sessionId, params.cwd);
-    await this.services.sessions.resume(sessionId, systemPrompt);
+    const row = await this.assertCwd(session_id, params.cwd);
+    await this.services.sessions.resume(session_id, system_prompt);
 
     const facts = row === undefined ? undefined : configFactsOf(row);
     const configOptions = facts === undefined ? undefined : await this.configOptionsFor(facts);
     if (facts !== undefined && configOptions !== undefined) {
-      this.configOptionStates.advance(sessionId, facts, configOptions);
+      this.configOptionStates.advance(session_id, facts, configOptions);
     }
     if (replay === undefined) {
-      const first = await this.attach(sessionId);
+      const first = await this.attach(session_id);
       await this.sendStateBeforeReply(first);
       return configOptions === undefined ? {} : { configOptions };
     }
 
-    this.heldFrames.hold(sessionId);
+    this.heldFrames.hold(session_id);
     let first: FirstFrame | undefined;
     try {
-      first = await this.attach(sessionId);
-      await this.replay(sessionId);
+      first = await this.attach(session_id);
+      await this.replay(session_id);
     } finally {
-      for (const frame of this.heldFrames.release(sessionId)) this.forward(frame);
+      for (const frame of this.heldFrames.release(session_id)) this.forward(frame);
     }
 
     await this.sendStateBeforeReply(first);
     return configOptions === undefined ? {} : { configOptions };
   }
 
-  private async replay(sessionId: string): Promise<void> {
+  private async replay(session_id: string): Promise<void> {
     const client = this.connection?.client;
 
     if (client === undefined) return;
-    const history = await this.services.sessions.historyOf(sessionId);
+    const history = await this.services.sessions.historyOf(session_id);
     const updates = await replayUpdatesOf(
       history,
-      (assetId) => this.assetBytesOf(assetId),
+      (asset_id) => this.assetBytesOf(asset_id),
       this.t,
       this.services.log,
     );
     const frames = updates.map(
-      (one) => ({ sessionId, update: one }) as unknown as UpdateSessionNotification,
+      (one) => ({ sessionId: session_id, update: one }) as unknown as UpdateSessionNotification,
     );
-    frames.push(replayCompleteFrame(sessionId) as unknown as UpdateSessionNotification);
-    this.toolCallStates.forget(sessionId);
-    const task = this.sending.then(() => this.sendReplay(client, sessionId, frames));
+    frames.push(replayCompleteFrame(session_id) as unknown as UpdateSessionNotification);
+    this.toolCallStates.forget(session_id);
+    const task = this.sending.then(() => this.sendReplay(client, session_id, frames));
 
     this.sending = task.then(
       () => undefined,
@@ -410,27 +410,27 @@ export class AcpAgent {
 
   private async sendReplay(
     client: AgentConnection["client"],
-    sessionId: string,
+    session_id: string,
     frames: readonly UpdateSessionNotification[],
   ): Promise<void> {
     for (const frame of frames) {
-      if (!this.keeps(sessionId, frame)) continue;
+      if (!this.keeps(session_id, frame)) continue;
       await client.notify(methods.client.session.update, frame);
     }
   }
 
-  private async assertCwd(sessionId: string, cwd: string): Promise<SessionView | undefined> {
+  private async assertCwd(session_id: string, cwd: string): Promise<SessionView | undefined> {
     const wanted = resolve(cwd);
     const listed = await this.services.sessions.listViews();
-    const row = listed.find((session) => session.id === sessionId);
+    const row = listed.find((session) => session.id === session_id);
     if (row === undefined) return undefined;
     const spaces = this.services.workspaces.list();
-    const home = spaces.find((space) => space.id === row.workspaceId)?.cwd;
+    const home = spaces.find((space) => space.id === row.workspace_id)?.cwd;
 
     if (home === undefined || home === wanted) return row;
     throw invalidParams(
-      this.t("无法继续会话「{sessionId}」：它属于 {home}，不属于 {wanted}", {
-        sessionId,
+      this.t("无法继续会话「{session_id}」：它属于 {home}，不属于 {wanted}", {
+        session_id,
         home,
         wanted,
       }),
@@ -438,16 +438,16 @@ export class AcpAgent {
   }
 
   private async closeSession(params: CloseSessionRequest): Promise<CloseSessionResponse> {
-    const sessionId = params.sessionId;
-    this.detach(sessionId);
-    await this.services.sessions.close(sessionId);
+    const session_id = params.sessionId;
+    this.detach(session_id);
+    await this.services.sessions.close(session_id);
     return {};
   }
 
   private async deleteSession(params: DeleteSessionRequest): Promise<DeleteSessionResponse> {
-    const sessionId = params.sessionId;
-    this.detach(sessionId);
-    await this.services.sessions.delete(sessionId);
+    const session_id = params.sessionId;
+    this.detach(session_id);
+    await this.services.sessions.delete(session_id);
     return {};
   }
 
@@ -457,25 +457,25 @@ export class AcpAgent {
   }
 
   private async cancel(params: CancelSessionNotification): Promise<void> {
-    const sessionId = params.sessionId;
+    const session_id = params.sessionId;
     try {
-      await this.services.sessions.cancel(sessionId);
+      await this.services.sessions.cancel(session_id);
     } catch (cause) {
       this.services.log.warn(
-        this.t("[acp] 取消会话「{sessionId}」失败：{why}", { sessionId, why: describe(cause) }),
+        this.t("[acp] 取消会话「{session_id}」失败：{why}", { session_id, why: describe(cause) }),
       );
     }
   }
 
-  private async attach(sessionId: string): Promise<FirstFrame | undefined> {
-    this.torn.delete(sessionId);
-    const attached = this.streams.get(sessionId);
+  private async attach(session_id: string): Promise<FirstFrame | undefined> {
+    this.torn.delete(session_id);
+    const attached = this.streams.get(session_id);
     if (attached !== undefined && !attached.ended) {
       await attached.settled;
       return undefined;
     }
 
-    this.streams.delete(sessionId);
+    this.streams.delete(session_id);
 
     let alive = false;
     let outcome: StreamOutcome | undefined;
@@ -485,7 +485,7 @@ export class AcpAgent {
       firstFrameArrived = resolve;
     });
 
-    const frames = this.services.sessions.updatesOf(sessionId);
+    const frames = this.services.sessions.updatesOf(session_id);
     const stream = readFrames(
       frames,
       (frame) => {
@@ -496,15 +496,15 @@ export class AcpAgent {
         outcome = end;
 
         firstFrameArrived();
-        this.streamEnded(sessionId, end, alive);
+        this.streamEnded(session_id, end, alive);
       },
     );
-    this.streams.set(sessionId, stream);
+    this.streams.set(session_id, stream);
     await stream.settled;
     alive = !stream.ended;
-    if (!alive) throw attachFailure(sessionId, outcome, this.t);
+    if (!alive) throw attachFailure(session_id, outcome, this.t);
 
-    this.reportChildren(sessionId);
+    this.reportChildren(session_id);
     return { firstFrame };
   }
 
@@ -513,60 +513,60 @@ export class AcpAgent {
     await this.sending;
   }
 
-  private async closeUnattached(sessionId: string): Promise<void> {
+  private async closeUnattached(session_id: string): Promise<void> {
     try {
-      await this.services.sessions.close(sessionId);
+      await this.services.sessions.close(session_id);
     } catch (cause) {
       this.services.log.warn(
-        this.t("[acp] 关闭会话「{sessionId}」（它从未挂上过）失败：{why}", {
-          sessionId,
+        this.t("[acp] 关闭会话「{session_id}」（它从未挂上过）失败：{why}", {
+          session_id,
           why: describe(cause),
         }),
       );
     }
   }
 
-  private streamEnded(sessionId: string, end: StreamOutcome, alive: boolean): void {
-    const attached = this.streams.get(sessionId);
+  private streamEnded(session_id: string, end: StreamOutcome, alive: boolean): void {
+    const attached = this.streams.get(session_id);
 
-    if (attached !== undefined && attached.ended) this.streams.delete(sessionId);
-    this.forgetSession(sessionId);
+    if (attached !== undefined && attached.ended) this.streams.delete(session_id);
+    this.forgetSession(session_id);
     this.services.log.warn(
       end.kind === "completed"
         ? this.t(
-            "[acp] 会话「{sessionId}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
-            { sessionId },
+            "[acp] 会话「{session_id}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
+            { session_id },
           )
-        : this.t("[acp] 会话「{sessionId}」的更新流断了（出错）：{why}", {
-            sessionId,
+        : this.t("[acp] 会话「{session_id}」的更新流断了（出错）：{why}", {
+            session_id,
             why: describe(end.cause),
           }),
     );
     if (!alive) return;
     this.forward({
-      sessionId,
+      session_id,
       update: { sessionUpdate: "state_update", state: "unknown" },
-    } satisfies UpdateSessionNotification);
+    });
   }
 
-  private detach(sessionId: string): void {
-    this.streams.get(sessionId)?.stop();
-    this.streams.delete(sessionId);
+  private detach(session_id: string): void {
+    this.streams.get(session_id)?.stop();
+    this.streams.delete(session_id);
 
-    this.torn.add(sessionId);
-    this.forgetSession(sessionId);
+    this.torn.add(session_id);
+    this.forgetSession(session_id);
   }
 
-  private forgetSession(sessionId: string): void {
-    this.formAsks.forget(sessionId);
-    this.toolCallStates.forget(sessionId);
-    this.sessionInfos.forget(sessionId);
-    this.configOptionStates.forget(sessionId);
-    this.usage.forget(sessionId);
+  private forgetSession(session_id: string): void {
+    this.formAsks.forget(session_id);
+    this.toolCallStates.forget(session_id);
+    this.sessionInfos.forget(session_id);
+    this.configOptionStates.forget(session_id);
+    this.usage.forget(session_id);
 
-    this.subagents.forgetParent(sessionId);
+    this.subagents.forgetParent(session_id);
 
-    this.heldFrames.release(sessionId);
+    this.heldFrames.release(session_id);
   }
 
   private track(task: Promise<unknown>): void {
@@ -581,31 +581,31 @@ export class AcpAgent {
     const client = this.connection?.client;
     if (client === undefined) return;
 
-    const sessionId = sessionIdIn(frame);
-    if (sessionId !== undefined && this.heldFrames.take(sessionId, frame)) return;
+    const session_id = sessionIdIn(frame, "session_id");
+    if (session_id !== undefined && this.heldFrames.take(session_id, frame)) return;
     this.sending = this.sending.then(() => this.sendFrame(client, frame));
   }
 
   private async sendFrame(client: AgentConnection["client"], frame: unknown): Promise<void> {
-    const sessionId = sessionIdIn(frame);
+    const session_id = sessionIdIn(frame, "session_id");
 
-    if (this.tornDown(sessionId)) return;
+    if (this.tornDown(session_id)) return;
     try {
-      if (sessionId !== undefined) this.usage.note(sessionId, frame);
+      if (session_id !== undefined) this.usage.note(session_id, frame);
       for (const notification of await translated(
         frame,
-        (assetId) => this.assetBytesOf(assetId),
+        (asset_id) => this.assetBytesOf(asset_id),
         this.t,
         this.services.log,
       )) {
-        if (this.tornDown(sessionId)) return;
-        if (sessionId !== undefined && !this.keeps(sessionId, notification)) continue;
+        if (this.tornDown(session_id)) return;
+        if (session_id !== undefined && !this.keeps(session_id, notification)) continue;
         await client.notify(methods.client.session.update, notification);
       }
 
-      if (sessionId !== undefined) await this.announceConfigOptions(client, sessionId, frame);
+      if (session_id !== undefined) await this.announceConfigOptions(client, session_id, frame);
 
-      if (sessionId !== undefined) await this.announceUsage(client, sessionId, frame);
+      if (session_id !== undefined) await this.announceUsage(client, session_id, frame);
     } catch (cause) {
       this.services.log.warn(this.t("[acp] 发送更新失败：{why}", { why: describe(cause) }));
     }
@@ -614,35 +614,35 @@ export class AcpAgent {
 
   private async announceUsage(
     client: AgentConnection["client"],
-    sessionId: string,
+    session_id: string,
     frame: unknown,
   ): Promise<void> {
     if (!turnEndedIn(frame)) return;
-    const update = this.usage.take(sessionId, this.contextWindowOf(sessionId));
+    const update = this.usage.take(session_id, this.contextWindowOf(session_id));
     if (update === undefined) return;
     await client.notify(methods.client.session.update, {
-      sessionId,
+      session_id,
       update,
     } as unknown as UpdateSessionNotification);
   }
 
-  private contextWindowOf(sessionId: string): number | undefined {
-    const facts = this.configOptionStates.factsOf(sessionId);
-    if (facts === undefined || facts.modelId === null) return undefined;
-    return contextWindowOf(facts.modelId, this.services.textModels());
+  private contextWindowOf(session_id: string): number | undefined {
+    const facts = this.configOptionStates.factsOf(session_id);
+    if (facts === undefined || facts.model_id === null) return undefined;
+    return contextWindowOf(facts.model_id, this.services.text_models());
   }
 
   private rowChanged(change: RowChange): void {
     if (change.row === null) {
-      const parentId = this.subagents.parentOf(change.sessionId);
+      const parentId = this.subagents.parentOf(change.session_id);
       if (parentId === undefined || !this.streams.has(parentId)) return;
-      this.subagents.forgetChild(change.sessionId);
-      this.forward({ sessionId: parentId, update: subagentGoneOf(change.sessionId) });
+      this.subagents.forgetChild(change.session_id);
+      this.forward({ session_id: parentId, update: subagentGoneOf(change.session_id) });
       return;
     }
     const parentId = change.row.lineage;
     if (parentId === null || !this.streams.has(parentId)) return;
-    this.reportChild(parentId, change.sessionId);
+    this.reportChild(parentId, change.session_id);
   }
 
   private reportChildren(parentId: string): void {
@@ -672,7 +672,7 @@ export class AcpAgent {
         if (cause instanceof HostError && cause.category === "not-found") {
           if (this.subagents.parentOf(childId) === undefined) return;
           this.subagents.forgetChild(childId);
-          this.forward({ sessionId: parentId, update: subagentGoneOf(childId) });
+          this.forward({ session_id: parentId, update: subagentGoneOf(childId) });
           return;
         }
         this.services.log.warn(
@@ -687,33 +687,33 @@ export class AcpAgent {
   }
 
   private sendSubagent(parentId: string, view: SessionView): void {
-    const cwd = this.services.workspaces.list().find((one) => one.id === view.workspaceId)?.cwd;
+    const cwd = this.services.workspaces.list().find((one) => one.id === view.workspace_id)?.cwd;
     const update: AcpSubagentUpdate = subagentUpdateOf(view, cwd);
     if (!this.subagents.advance(parentId, update)) return;
-    this.forward({ sessionId: parentId, update });
+    this.forward({ session_id: parentId, update });
   }
 
-  private tornDown(sessionId: string | undefined): boolean {
-    return sessionId !== undefined && this.torn.has(sessionId);
+  private tornDown(session_id: string | undefined): boolean {
+    return session_id !== undefined && this.torn.has(session_id);
   }
 
   private async configOptionsFor(facts: SessionConfigFacts): Promise<SessionConfigOption[]> {
-    return configOptionsOf(facts, this.services.textModels(), this.t);
+    return configOptionsOf(facts, this.services.text_models(), this.t);
   }
 
   private async announceConfigOptions(
     client: AgentConnection["client"],
-    sessionId: string,
+    session_id: string,
     frame: unknown,
   ): Promise<void> {
     const update = updateIn(frame);
     const facts = sessionConfigFactsOf(update);
     if (facts === undefined) return;
-    if (this.configOptionStates.unchanged(sessionId, facts)) return;
+    if (this.configOptionStates.unchanged(session_id, facts)) return;
     const configOptions = await this.configOptionsFor(facts);
-    if (!this.configOptionStates.advance(sessionId, facts, configOptions)) return;
+    if (!this.configOptionStates.advance(session_id, facts, configOptions)) return;
     await client.notify(methods.client.session.update, {
-      sessionId,
+      session_id,
       update: { sessionUpdate: "config_option_update", configOptions },
     } as unknown as UpdateSessionNotification);
   }
@@ -721,23 +721,23 @@ export class AcpAgent {
   private async setConfigOption(
     params: SetSessionConfigOptionRequest,
   ): Promise<{ configOptions: SessionConfigOption[] }> {
-    const sessionId = params.sessionId;
+    const session_id = params.sessionId;
     const choice = configChoiceOf(params, this.t);
-    const changed = await this.services.sessions.setModel(sessionId, choice);
+    const changed = await this.services.sessions.setModel(session_id, choice);
     const facts = configFactsOf(changed);
     const configOptions = await this.configOptionsFor(facts);
-    this.configOptionStates.advance(sessionId, facts, configOptions);
+    this.configOptionStates.advance(session_id, facts, configOptions);
     return { configOptions };
   }
 
-  private keeps(sessionId: string, notification: UpdateSessionNotification): boolean {
+  private keeps(session_id: string, notification: UpdateSessionNotification): boolean {
     const update = (notification as { update?: unknown }).update;
     if (typeof update !== "object" || update === null) return true;
     const record = update as Record<string, unknown>;
     if (record["sessionUpdate"] === "session_info_update") {
       const title = record["title"];
       const updatedAt = record["updatedAt"];
-      return this.sessionInfos.advance(sessionId, {
+      return this.sessionInfos.advance(session_id, {
         ...(typeof title === "string" ? { title } : {}),
         ...(typeof updatedAt === "string" ? { updatedAt } : {}),
       });
@@ -746,20 +746,20 @@ export class AcpAgent {
     const toolCallId = record["toolCallId"];
     const status = record["status"];
     if (typeof toolCallId !== "string" || typeof status !== "string") return true;
-    return this.toolCallStates.advance(sessionId, toolCallId, status as AcpToolStatus);
+    return this.toolCallStates.advance(session_id, toolCallId, status as AcpToolStatus);
   }
 
   private async assetBytesOf(
-    assetId: string,
+    asset_id: string,
   ): Promise<{ mime: string; base64: string } | undefined> {
     try {
-      return await this.services.assets.bytesOf(assetId);
+      return await this.services.assets.bytesOf(asset_id);
     } catch (cause) {
       const deleted = cause instanceof HostError && cause.category === "not-found";
       if (!deleted) {
         this.services.log.warn(
-          this.t("[acp] 读取素材「{assetId}」的字节失败：{why}", {
-            assetId,
+          this.t("[acp] 读取素材「{asset_id}」的字节失败：{why}", {
+            asset_id,
             why: describe(cause),
           }),
         );
@@ -778,11 +778,11 @@ export class AcpAgent {
       return;
     }
     this.formAsks.retain(
-      shown.sessionId,
+      shown.session_id,
       shown.forms.map((form) => form.id),
     );
     for (const form of shown.forms) {
-      const controller = this.formAsks.claim(shown.sessionId, form.id);
+      const controller = this.formAsks.claim(shown.session_id, form.id);
 
       if (controller === undefined) continue;
       this.askForm(client, form, controller);
@@ -797,8 +797,8 @@ export class AcpAgent {
     const route = formRouteOf(form, this.elicitationForm, this.t);
     if (route.kind === "cancel") {
       this.services.log.warn(
-        this.t("[acp] 客户端的请求表单「{formId}」按取消处理：{why}", {
-          formId: form.id,
+        this.t("[acp] 客户端的请求表单「{form_id}」按取消处理：{why}", {
+          form_id: form.id,
           why: route.reason,
         }),
       );
@@ -816,8 +816,8 @@ export class AcpAgent {
             const answer = formAnswerOf(response);
             if (answer === undefined) {
               this.services.log.warn(
-                this.t("[acp] 表单「{formId}」的答复里有一个无法交还宿主的取值", {
-                  formId: form.id,
+                this.t("[acp] 表单「{form_id}」的答复里有一个无法交还宿主的取值", {
+                  form_id: form.id,
                 }),
               );
               this.track(this.answerForm(form.id, { action: "cancel" }));
@@ -828,8 +828,8 @@ export class AcpAgent {
           (cause: unknown) => {
             if (controller.signal.aborted) return;
             this.services.log.warn(
-              this.t("[acp] 向客户端请求表单「{formId}」失败：{why}", {
-                formId: form.id,
+              this.t("[acp] 向客户端请求表单「{form_id}」失败：{why}", {
+                form_id: form.id,
                 why: describe(cause),
               }),
             );
@@ -839,12 +839,12 @@ export class AcpAgent {
     );
   }
 
-  private async answerForm(formId: string, answer: FormAnswer): Promise<void> {
+  private async answerForm(form_id: string, answer: FormAnswer): Promise<void> {
     try {
-      await this.services.forms.answer(formId, answer);
+      await this.services.forms.answer(form_id, answer);
     } catch (cause) {
       this.services.log.warn(
-        this.t("[acp] 答复表单「{formId}」失败：{why}", { formId, why: describe(cause) }),
+        this.t("[acp] 答复表单「{form_id}」失败：{why}", { form_id, why: describe(cause) }),
       );
     }
   }
@@ -857,19 +857,27 @@ async function translated(
   log: Log,
 ): Promise<UpdateSessionNotification[]> {
   const update = updateIn(frame);
-  if (update === undefined) return [frame as UpdateSessionNotification];
+  if (update === undefined) return [acpFrameOf(frame)];
   let folded: AcpUpdate[] | undefined;
   try {
     folded = await acpFrameUpdatesOf(update, bytesOf, t, log);
   } catch (cause) {
     log.warn(t("[acp] 翻译一次更新失败：{why}", { why: describe(cause) }));
-    return [frame as UpdateSessionNotification];
+    return [acpFrameOf(frame)];
   }
 
-  if (folded === undefined) return [frame as UpdateSessionNotification];
+  if (folded === undefined) return [acpFrameOf(frame)];
 
-  const carrier = frame as Record<string, unknown>;
-  return folded.map((one) => ({ ...carrier, update: one }) as unknown as UpdateSessionNotification);
+  return folded.map((one) => acpFrameOf(frame, one));
+}
+
+// 帧在宿主侧是 { session_id, update }，发给 ACP 客户端时字段名要回到协议规定的 sessionId
+function acpFrameOf(frame: unknown, update?: AcpUpdate): UpdateSessionNotification {
+  const record = frame as Record<string, unknown>;
+  return {
+    sessionId: record["session_id"],
+    update: update ?? record["update"],
+  } as unknown as UpdateSessionNotification;
 }
 
 function refuseUnsupportedInputs(
@@ -902,19 +910,19 @@ function refuseUnsupportedInputs(
 }
 
 async function systemPromptTextOf(
-  systemPrompt: unknown,
+  system_prompt: unknown,
   what: "create" | "resume",
   t: Translator,
 ): Promise<string | undefined> {
   const which = what === "create" ? t("创建会话") : t("继续会话");
-  if (systemPrompt === undefined || systemPrompt === null) return undefined;
-  if (typeof systemPrompt !== "object" || Array.isArray(systemPrompt)) {
-    throw invalidParams(t("无法{what}：systemPrompt 必须是对象", { what: which }));
+  if (system_prompt === undefined || system_prompt === null) return undefined;
+  if (typeof system_prompt !== "object" || Array.isArray(system_prompt)) {
+    throw invalidParams(t("无法{what}：system_prompt 必须是对象", { what: which }));
   }
-  const { mode, content } = systemPrompt as { mode?: unknown; content?: unknown };
+  const { mode, content } = system_prompt as { mode?: unknown; content?: unknown };
   if (mode !== "append") {
     throw invalidParams(
-      t("无法{what}：本 agent 只接受「append」模式的 systemPrompt，不接受 {mode}", {
+      t("无法{what}：本 agent 只接受「append」模式的 system_prompt，不接受 {mode}", {
         what: which,
         mode: JSON.stringify(mode),
       }),
@@ -922,7 +930,7 @@ async function systemPromptTextOf(
   }
   if (!Array.isArray(content) || content.length === 0) {
     throw invalidParams(
-      t("无法{what}：systemPrompt.content 是空的，它至少需要一个文本块", { what: which }),
+      t("无法{what}：system_prompt.content 是空的，它至少需要一个文本块", { what: which }),
     );
   }
   for (const block of content) {
@@ -930,7 +938,7 @@ async function systemPromptTextOf(
       typeof block === "object" && block !== null ? (block as { type?: unknown }).type : undefined;
     if (type !== "text") {
       throw invalidParams(
-        t("无法{what}：本 agent 的 systemPrompt.content 只接受文本块，不接受 {kind}", {
+        t("无法{what}：本 agent 的 system_prompt.content 只接受文本块，不接受 {kind}", {
           what: which,
           kind: JSON.stringify(type),
         }),
@@ -941,14 +949,14 @@ async function systemPromptTextOf(
     content,
     () => {
       throw invalidParams(
-        t("无法{what}：本 agent 的 systemPrompt.content 只接受文本块", { what: which }),
+        t("无法{what}：本 agent 的 system_prompt.content 只接受文本块", { what: which }),
       );
     },
     t,
   );
 
   if (typeof folded !== "string") {
-    throw invalidParams(t("无法{what}：systemPrompt.content 没有归并成单一文本", { what: which }));
+    throw invalidParams(t("无法{what}：system_prompt.content 没有归并成单一文本", { what: which }));
   }
   return folded;
 }
@@ -959,12 +967,12 @@ function updateIn(frame: unknown): unknown {
 }
 
 function attachFailure(
-  sessionId: string,
+  session_id: string,
   outcome: StreamOutcome | undefined,
   t: Translator,
 ): unknown {
   const why = outcome?.kind === "lost" ? describe(outcome.cause) : t("它在输出任何数据前已关闭");
-  return new Error(t("无法连接会话「{sessionId}」的更新流：{why}", { sessionId, why }));
+  return new Error(t("无法连接会话「{session_id}」的更新流：{why}", { session_id, why }));
 }
 
 function failureOf(cause: unknown, params: unknown): RequestError {
@@ -972,12 +980,12 @@ function failureOf(cause: unknown, params: unknown): RequestError {
   if (!(cause instanceof HostError)) {
     return failureOfCategory(undefined, describe(cause), undefined);
   }
-  const sessionId = sessionIdIn(params) ?? sessionIdIn(cause.details);
-  return failureOfCategory(cause.code, cause.message, sessionId);
+  const session_id = sessionIdIn(params, "sessionId") ?? sessionIdIn(cause.details, "session_id");
+  return failureOfCategory(cause.code, cause.message, session_id);
 }
 
-function sessionIdIn(value: unknown): string | undefined {
+function sessionIdIn(value: unknown, key: "sessionId" | "session_id"): string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const sessionId = (value as Record<string, unknown>)["sessionId"];
-  return typeof sessionId === "string" && sessionId !== "" ? sessionId : undefined;
+  const session_id = (value as Record<string, unknown>)[key];
+  return typeof session_id === "string" && session_id !== "" ? session_id : undefined;
 }

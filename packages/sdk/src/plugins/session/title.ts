@@ -25,7 +25,7 @@ export type TitleDeps = Pick<
   | "fetch"
 >;
 
-const EXCERPT_CHARS = 2000;
+const TITLE_EXCERPT_CHARS = 2000;
 const NAME_MAX_CHARS = 60;
 const NAME_MAX_WORDS = 6;
 
@@ -34,25 +34,25 @@ const QUOTES = /["'`“”‘’「」『』]/g;
 const TRAILING = /[。．.，,；;：:！!？?…~～、]+$/;
 
 export const titleOutcomeSchema = z.union([
-  z.object({ name: z.string(), nameSource: z.literal("auto") }),
+  z.object({ name: z.string(), name_source: z.literal("auto") }),
   z.object({ name: z.null(), why: z.enum(["model-gave-nothing", "row-changed"]) }),
 ]);
 
 export type TitleOutcome = z.infer<typeof titleOutcomeSchema>;
 
-export async function autoTitle(app: TitleDeps, sessionId: string): Promise<void> {
+export async function auto_title(app: TitleDeps, session_id: string): Promise<void> {
   const t = app.translator.t;
   try {
-    const row = app.sessions.row(sessionId);
+    const row = app.sessions.row(session_id);
     if (row === undefined || !due(app, row)) return;
-    const outcome = await retitle(app, sessionId);
+    const outcome = await retitle(app, session_id);
     if (outcome.name === null) {
       app.log.warn(
-        t("无法为会话「{sessionId}」起名：{why}", { sessionId, why: titleWhyOf(outcome.why, t) }),
+        t("无法为会话「{session_id}」起名：{why}", { session_id, why: titleWhyOf(outcome.why, t) }),
       );
     }
   } catch (cause) {
-    app.log.warn(t("无法为会话「{sessionId}」起名：{why}", { sessionId, why: describe(cause) }));
+    app.log.warn(t("无法为会话「{session_id}」起名：{why}", { session_id, why: describe(cause) }));
   }
 }
 
@@ -61,34 +61,34 @@ function titleWhyOf(why: "model-gave-nothing" | "row-changed", t: Translator): s
   return t("该会话的行记录在起名期间变了");
 }
 
-export async function retitle(app: TitleDeps, sessionId: string): Promise<TitleOutcome> {
-  const row = app.sessions.row(sessionId);
+export async function retitle(app: TitleDeps, session_id: string): Promise<TitleOutcome> {
+  const row = app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法识别会话「{sessionId}」：存储中没有该记录，无法生成名称", {
-        sessionId,
+      app.translator.t("无法识别会话「{session_id}」：存储中没有该记录，无法生成名称", {
+        session_id,
       }),
-      { entity: "session", sessionId },
+      { entity: "session", session_id },
     );
   }
 
   const drafted = cleanName(await draft(app, row));
   if (drafted === undefined) return { name: null, why: "model-gave-nothing" };
 
-  const current = app.sessions.row(sessionId);
-  if (current === undefined || current.nameSource !== row.nameSource) {
+  const current = app.sessions.row(session_id);
+  if (current === undefined || current.name_source !== row.name_source) {
     return { name: null, why: "row-changed" };
   }
-  app.sessions.patch(sessionId, { name: drafted, nameSource: "auto" });
-  return { name: drafted, nameSource: "auto" };
+  app.sessions.patch(session_id, { name: drafted, name_source: "auto" });
+  return { name: drafted, name_source: "auto" };
 }
 
 function due(app: TitleDeps, row: SessionRow): boolean {
-  if (!app.settings.scoped({ workspaceId: row.workspaceId }).autoTitle) return false;
-  if (row.nameSource !== "default") return false;
+  if (!app.settings.scoped({ workspace_id: row.workspace_id }).auto_title) return false;
+  if (row.name_source !== "default") return false;
 
-  if (row.name !== new Date(row.createdAt).toISOString()) return false;
+  if (row.name !== new Date(row.created_at).toISOString()) return false;
   let asked = 0;
   for (const message of app.store.sessionMessages.listBySession(row.id)) {
     if (message.role !== "user") continue;
@@ -99,28 +99,28 @@ function due(app: TitleDeps, row: SessionRow): boolean {
 }
 
 async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
-  const settings = app.settings.scoped({ workspaceId: row.workspaceId });
-  const naming = settings.namingModel;
+  const settings = app.settings.scoped({ workspace_id: row.workspace_id });
+  const naming = settings.naming_model;
 
   const resolved =
     naming === null
       ? resolveModel(app, {
-          sessionModelId: row.modelId,
-          agentId: row.agentId,
-          providerSessionId: row.id,
+          session_model_id: row.model_id,
+          agent_id: row.agent_id,
+          provider_session_id: row.id,
           settings,
         })
-      : modelById(app, naming, app.translator.t("配置中的 namingModel"), null, row.id);
+      : modelById(app, naming, app.translator.t("配置中的 naming_model"), null, row.id);
   const model = resolved.model;
 
   if (!(model instanceof EndpointModel)) {
     throw new HostError(
       "model-not-completable",
       app.translator.t(
-        "无法为会话「{sessionId}」生成名称：解析出的模型（{modelId}）不支持非流式请求",
-        { sessionId: row.id, modelId: row.modelId ?? app.translator.t("会话未指定 modelId") },
+        "无法为会话「{session_id}」生成名称：解析出的模型（{model_id}）不支持非流式请求",
+        { session_id: row.id, model_id: row.model_id ?? app.translator.t("会话未指定 model_id") },
       ),
-      { entity: "session", sessionId: row.id },
+      { entity: "session", session_id: row.id },
     );
   }
 
@@ -129,7 +129,7 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
     messages: [
       {
         id: app.ids.next(),
-        createdAt: app.clock.now(),
+        created_at: app.clock.now(),
         role: AgentNS.Role.User,
         content: promptFor(excerptOf(app, row.id)),
       },
@@ -138,14 +138,14 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
   });
 }
 
-function excerptOf(app: TitleDeps, sessionId: string): string {
+function excerptOf(app: TitleDeps, session_id: string): string {
   const whole = app.store.sessionMessages
-    .listBySession(sessionId)
+    .listBySession(session_id)
     .map((message) => readText(message.content))
     .filter((text) => text !== "")
     .join("\n");
   const points = [...whole];
-  return points.length <= EXCERPT_CHARS ? whole : points.slice(-EXCERPT_CHARS).join("");
+  return points.length <= TITLE_EXCERPT_CHARS ? whole : points.slice(-TITLE_EXCERPT_CHARS).join("");
 }
 
 function promptFor(excerpt: string): string {

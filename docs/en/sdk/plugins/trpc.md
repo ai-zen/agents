@@ -29,7 +29,7 @@ new TrpcPlugin({
 
 1. When the listen address is `127.0.0.1`, write the local token to `run/token` first (`ensureLocalToken`; minted with the note `local` when absent). A failed write stops here, before any port is taken;
 2. Start the WebSocket listener, with the address decided by `port` (`0` lets the system pick one);
-3. Write `run/host.json` (`pid`, `url`, `version`, `dataRoot`, `startedAt`); a failed write closes the listener and rethrows the cause;
+3. Write `run/host.json` (`pid`, `url`, `version`, `dataRoot`, `started_at`); a failed write closes the listener and rethrows the cause;
 4. Write the start-up lines `listening on {url}`, `version: {version}`, `discovery file: {file}` and `logs: {dir}`, then either `credential file: {file}` or `Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects`, depending on the listen address;
 5. Dial and register when `relay` was given.
 

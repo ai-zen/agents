@@ -58,12 +58,12 @@ describe("server-client 出口上的发现文件那三格", () => {
     const info = readHostFile(paths.hostFile) as HostFileInfo;
     expect(info).toBeDefined();
 
-    expect(Object.keys(info).sort()).toEqual(["dataRoot", "pid", "startedAt", "url", "version"]);
+    expect(Object.keys(info).sort()).toEqual(["dataRoot", "pid", "started_at", "url", "version"]);
     expect(info.pid).toBe(at.info.pid);
     expect(info.url).toBe(at.info.url);
     expect(info.version).toBe(at.info.version);
     expect(info.dataRoot).toBe(dir);
-    expect(info.startedAt).toBe(at.info.startedAt);
+    expect(info.started_at).toBe(at.info.started_at);
 
     expect(isProcessAlive(info.pid)).toBe(true);
     expect(isProcessAlive(at.info.pid)).toBe(true);

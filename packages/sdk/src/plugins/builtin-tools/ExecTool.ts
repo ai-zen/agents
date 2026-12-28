@@ -53,7 +53,7 @@ export class ExecTool implements Tool {
     return await commandOutputContent({
       tool: "exec",
       result,
-      limit: this.deps.settings.scoped({ cwd: ctx.cwd }).maxToolOutput,
+      limit: this.deps.settings.scoped({ cwd: ctx.cwd }).max_tool_output,
     });
   }
 }

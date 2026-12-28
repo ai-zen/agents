@@ -84,7 +84,7 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 | `--ai-zen-dir <path>` | 同 `serve` | 数据根 |
 | `--` 之后的参数 | — | 消息正文，以单个空格连接为一条消息 |
 
-输出与失败：成功时 stdout 输出一行 JSON `{"sessionId":"…","messageId":"…"}`，退出码 0；失败时把原因写入 stderr，退出码 1。`--` 缺失或其后为空属于用法错误（退出码 2）：`Cannot read command line: the message body goes after "--"`、`Cannot read command line: nothing follows "--", so there is no message body`；未给出 `--session` 时为 `Cannot run send: --session names the session to deliver to`。运行期失败原文包括：
+输出与失败：成功时 stdout 输出一行 JSON `{"session_id":"…","message_id":"…"}`，退出码 0；失败时把原因写入 stderr，退出码 1。`--` 缺失或其后为空属于用法错误（退出码 2）：`Cannot read command line: the message body goes after "--"`、`Cannot read command line: nothing follows "--", so there is no message body`；未给出 `--session` 时为 `Cannot run send: --session names the session to deliver to`。运行期失败原文包括：
 
 | 情形 | 输出原文 |
 |---|---|
@@ -124,17 +124,15 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 
 ## 启动流程
 
-`serve` 与 `app` 的分工：`serve` 保证该数据根上的 App 正在运行，然后退出；`app` 是持有数据库、会话、端口与凭证的后台进程。
+`serve` 与 `app` 的分工：`serve` 保证该数据根上的 App 正在运行，然后退出；`app` 是持有数据库、会话、端口与凭证的后台进程。`serve` / `send` / `acp` 共用 SDK 的 `ensureHost`，文案由它给出：
 
-1. 读取 `<数据根>/v2/run/app.lock` 中的 `pid`，判断该进程是否存活（`isProcessAlive`）；
-2. 存活时再读取 `run/host.json` 及其中的 `pid`；两者都存活时以 `already serving at … : nothing to do` 结束，退出码 0；锁持有者存活而 20 秒内未出现发现文件时报错 `Cannot reach the app held by pid <pid>: no discovery file at "<host.json>" after 20000ms (see the log: <日志路径>)`；
-3. 未运行时，以 `node <脚本> app --ai-zen-dir <数据根> --port <端口> …` 启动脱离的后台进程（`detached: true`），标准输入输出重定向到 `<数据根>/v2/logs/app.log`；
-4. 轮询 `run/host.json`，直到出现且其中的 `pid` 存活，最长等待 20 秒；子进程提前退出时报错 `Cannot start the app: it exited with <code> before writing a discovery file (see the log: <日志路径>)`，超时报错 `Cannot reach the app this command started: no discovery file at "<host.json>" after 20000ms (see the log: <日志路径>)`；
-5. 向 stderr 输出 `serving at <url> (pid <pid>, data root <数据根>)` 与 `logs: <日志路径>`，退出码 0。
+1. 读取 `<数据根>/v2/run/host.json`，其中 `pid` 存活时以 `already serving at … : nothing to do` 结束，退出码 0；
+2. 否则读取 `<数据根>/v2/run/app.lock` 中的 `pid`；该进程存活时（另一个进程正在启动）等待 20 秒内出现发现文件，之后同上；超时报错 `Cannot reach the app held by pid <pid>: no discovery file at "<host.json>" after 20000ms (see the log: <日志路径>)`；
+3. 都没有时以 `node <脚本> app --ai-zen-dir <数据根> <参数>` 启动脱离的后台进程（`detached: true`），标准输入输出重定向到 `<数据根>/v2/logs/app.log`；`serve` 转发 `--port`、显式指定的 `--host`（`--public` 折算为 `0.0.0.0`）、`--launcher` 与中继参数，`send` / `acp` 固定使用 `--port 0`；存在版本锁定 `run/next-version.json` 时改按 `npx -y @ai-zen/agents-host@<锁定版本>` 启动；
+4. 轮询 `run/host.json`，直到出现且其中的 `pid` 存活，最长等待 20 秒；子进程提前退出时报错 `Cannot start the host: the host under the data root "<数据根>" exited (exit code <code>) before writing "<host.json>"; its output is in "<日志路径>"`，超时报错 `Cannot start the host: the host under the data root "<数据根>" did not write "<host.json>" within 20000ms; its output is in "<日志路径>"`；
+5. `serve` 向 stderr 输出 `serving at <url> (pid <pid>, data root <数据根>)` 与 `logs: <日志路径>`，退出码 0。
 
-`app` 收到的参数由 `serve` 转发：`--port`、显式指定的 `--host`（`--public` 折算为 `0.0.0.0`）、`--launcher` 与中继相关参数。`send` / `acp` 需要拉起 App 时固定使用 `--port 0`；`stop` 不拉起 App。
-
-`stop` 的行为：`app.lock` 中的进程不存活时输出 `no app is running on this data root (<数据根>): nothing to stop`，退出码 0；`run/token` 为空时输出 `Cannot present an app token: "<路径>" holds none`，退出码 1；否则用本机令牌连接并调用 `host.shutdown`，输出 `stopped the app at <url> (pid <pid>)`。
+`stop` 不拉起 App：就绪判定与上面相同（发现文件存活，或 `app.lock` 持有者正在启动）；没有就绪的 App 时输出 `no app is running on this data root (<数据根>): nothing to stop`，退出码 0；`run/token` 为空时输出 `Cannot present an app token: "<路径>" holds none`，退出码 1；否则用本机令牌连接并调用 `host.shutdown`，输出 `stopped the app at <url> (pid <pid>)`。
 
 ## 数据根布局
 
@@ -150,14 +148,13 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 | `plugins/`、`plugins.json` | 用户插件目录与启停状态 |
 | `assets/` | 素材二进制内容，按内容摘要存放 |
 | `memory/memory.md` | 跨会话记忆 |
-| `logs/app.log` | 后台 App 的日志（由 `serve` / `send` / `acp` 拉起时写入） |
-| `logs/acp-spawn.log` | `ensureHost` 拉起宿主的输出 |
+| `logs/app.log` | 后台 App 的日志（由 `serve` / `send` / `acp` 或客户端 `ensureHost` 拉起时写入） |
 | `run/` | 运行文件，见下表 |
 
 | `run/` 文件 | 内容 |
 |---|---|
-| `host.json` | 发现文件：`pid`、`url`、`version`、`dataRoot`、`startedAt`；App 正常停止时删除 |
-| `app.lock` | 单实例锁：`pid`、`startedAt`；持有者已不存在时被下一个 App 接管 |
+| `host.json` | 发现文件：`pid`、`url`、`version`、`dataRoot`、`started_at`；App 正常停止时删除 |
+| `app.lock` | 单实例锁：`pid`、`started_at`；持有者已不存在时被下一个 App 接管 |
 | `token` | 本机令牌，权限 `0600`，单行；仅回环监听时写入 |
 | `next-version.json` | 升级版本锁定：`version`、`requestedAt` |
 | `relay-id`、`relay.key` | 中继 id 与密钥，权限 `0600` |
@@ -170,7 +167,7 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
   "url": "ws://127.0.0.1:8790",
   "version": "2.0.0-alpha.22",
   "dataRoot": "/home/you/.ai-zen",
-  "startedAt": "2026-12-21T09:00:00.000Z"
+  "started_at": "2026-12-21T09:00:00.000Z"
 }
 ```
 

@@ -10,13 +10,13 @@
 | 插件 id | `asset` |
 | 服务字段 | `app.assets`（`Assets`） |
 | 路由 | `asset.get`、`asset.upload`、`asset.list`（`assetRoutes`） |
-| 库表 | `assets`（`id`、`payload`，生成列 `sha256`、`createdAt`，`sha256` 唯一索引）、`asset_files`（`assetId`、`endpointId`、`fileId` 联合主键） |
+| 库表 | `assets`（`id`、`payload`，生成列 `sha256`、`created_at`，`sha256` 唯一索引）、`asset_files`（`asset_id`、`endpoint_id`、`fileId` 联合主键） |
 | 字节 | 经 `app.blobs` 存取；使用 `file-blobs` 时位于 `<数据根>/v2/assets/<sha256>` |
-| 设置项 | 不登记字段；`Models.pickImageModel` 读取 `defaultImageModel` |
+| 设置项 | 不登记字段；`Models.pickImageModel` 读取 `default_image_model` |
 
 `install` 创建 `Assets` 并挂到 `app.assets`，再把 `assetRoutes` 加入 `app.routes`。
 
-图片模型视图已并入 `app.models`（`imageModels()` / `pickImageModel()`）：`generate_image` 除要求 `assets` 域外，还要求模型目录中存在图片模型，否则在能力装配时以 `image-models-missing` 剔除，见[能力](../../host/guide/capabilities.md)。
+图片模型视图已并入 `app.models`（`image_models()` / `pickImageModel()`）：`generate_image` 除要求 `assets` 域外，还要求模型目录中存在图片模型，否则在能力装配时以 `image-models-missing` 剔除，见[能力](../../host/guide/capabilities.md)。
 
 ## 素材记录与字节
 
@@ -27,7 +27,7 @@
 | `mime` | 图片类型 |
 | `name` | 可选文件名 |
 | `size` | 字节数 |
-| `createdAt` | 毫秒时间戳 |
+| `created_at` | 毫秒时间戳 |
 | `width` / `height` | 可选，从图片内容读取 |
 
 - 同一份字节只产生一条记录：摘要已存在时直接复用既有行，`mime` 与 `name` 沿用第一次的记录，不更新。
@@ -39,18 +39,18 @@
 
 | 过程 | 入参 | 返回 |
 |---|---|---|
-| `asset.get` | `{ assetId }` | `{ mime, base64 }`；记录缺失返回 `asset-missing`，字节缺失返回 `asset-bytes-missing` |
-| `asset.upload` | `{ name?, mime, base64, sessionId? }` | `{ asset }`；超出上限返回 `asset-too-large` |
-| `asset.list` | `{ sessionId }` | `{ assets }`：该会话消息中引用的图片素材，按 `createdAt` 与 `id` 升序 |
+| `asset.get` | `{ asset_id }` | `{ mime, base64 }`；记录缺失返回 `asset-missing`，字节缺失返回 `asset-bytes-missing` |
+| `asset.upload` | `{ name?, mime, base64, session_id? }` | `{ asset }`；超出上限返回 `asset-too-large` |
+| `asset.list` | `{ session_id }` | `{ assets }`：该会话消息中引用的图片素材，按 `created_at` 与 `id` 升序 |
 
-`sessionId` 只用于确定上传端点：会话在运行时按其模型端点，会话只有记录时按该记录解析模型；无法解析或会话 id 不存在时，素材照常落库，只是不尝试上传到端点。`asset.list` 不校验会话是否存在，会话未引用任何图片时返回空列表；素材从历史消息与运行中会话的当前消息中的图片段收集。
+`session_id` 只用于确定上传端点：会话在运行时按其模型端点，会话只有记录时按该记录解析模型；无法解析或会话 id 不存在时，素材照常落库，只是不尝试上传到端点。`asset.list` 不校验会话是否存在，会话未引用任何图片时返回空列表；素材从历史消息与运行中会话的当前消息中的图片段收集。
 
 ## 端点 Files API
 
 上传在落库之后进行：
 
-- 端点未声明 `capabilities.filesApi`，或上传时无法确定端点：不上传，出网时以 base64 内联。
-- 端点声明了 `capabilities.filesApi`：向 `<baseUrl>/files` 提交表单（字段 `purpose=user_data` 与 `file`），从响应中取 `id` 写入 `asset_files`。
+- 端点未声明 `capabilities.files_api`，或上传时无法确定端点：不上传，出网时以 base64 内联。
+- 端点声明了 `capabilities.files_api`：向 `<base_url>/files` 提交表单（字段 `purpose=user_data` 与 `file`），从响应中取 `id` 写入 `asset_files`。
 - 上传失败不影响素材可用性，仅记录告警：`无法将素材「{id}」上传到「{url}/files」：{why}`。
 - 同一素材与同一端点只上传一次：`asset_files` 已有记录时跳过。
 
@@ -58,7 +58,7 @@
 
 - 出网改写：会话装配时向 agent 挂接 `assetTransportHooks`，在 `innerLoopStart` 阶段改写请求中的图片段——该端点已有 `file_id` 时为 `{ type: "file", file_id }`，否则为 `data:` URL。素材记录缺失、字节缺失或模型不接受图片输入时，该段改写为一段说明文字，请求仍然发出。
 - `view_image`：把本地图片存为素材并以图片段返回；`generate_image`：把生成的图片存为素材后以图片段返回。两者都以 `assets` 为域，依赖本插件的服务，见[工具](../../host/guide/capabilities.md)。
-- 会话删除：`session.delete` 回收不再被任何会话引用的素材，记录、`asset_files` 与字节文件一并删除，回收数量即该过程的 `assets` 字段。
+- 会话删除：`session.delete` 回收不再被任何会话引用的素材，记录、`asset_files` 与字节文件一并删除，回收数量即该过程的 `asset_count` 字段。
 
 ## 卸载
 
@@ -70,5 +70,5 @@
 - [文件字节存储](file-blobs.md)：素材字节的存放位置
 - [SQLite 存储](sqlite-store.md)：`assets` 与 `asset_files` 表
 - [工具](../../host/guide/capabilities.md)：`view_image` 与 `generate_image`
-- [设置](../../host/guide/settings.md)：`defaultImageModel`
+- [设置](../../host/guide/settings.md)：`default_image_model`
 - [会话](../../host/guide/sessions.md)：消息中的图片段与 `session.delete`

@@ -10,7 +10,7 @@ The `credentials` plugin provides `app.credentials`: it creates, lists, revokes 
 | Plugin id | `credentials` |
 | Service field | `app.credentials` (`Credentials`) |
 | Routes | `credentials.create`, `credentials.list`, `credentials.revoke` |
-| Tables | `credentials` (`id`, `payload`, generated columns `digest` and `createdAt`, index on `digest`) |
+| Tables | `credentials` (`id`, `payload`, generated columns `digest` and `created_at`, index on `digest`) |
 | Files | the local token `<data root>/v2/run/token` (mode `0600`, a single line) |
 | Settings | Registers no field |
 
@@ -23,16 +23,16 @@ The `credentials` plugin provides `app.credentials`: it creates, lists, revokes 
 | `id` | Credential id |
 | `digest` | SHA-256 digest of the token in hexadecimal; the plaintext is not stored |
 | `note` | A note: the value of `token create --note`, or `local` for the local token |
-| `createdAt` | Millisecond timestamp |
-| `revokedAt` | Time of revocation, or `null` while valid |
+| `created_at` | Millisecond timestamp |
+| `revoked_at` | Time of revocation, or `null` while valid |
 
 ## Management routes
 
 | Route | Input | Output |
 |---|---|---|
 | `credentials.create` | `{ note }` | `{ credential, token }`; the plaintext `token` is returned only this once and the row keeps only the digest |
-| `credentials.list` | none | `{ credentials }` (all credential rows, ordered by `createdAt` descending, then `id`) |
-| `credentials.revoke` | `{ credentialId }` | `{ credential }`: the revoked row; `revokedAt` is the revocation time (an already revoked row keeps its first time, so whether it was already revoked is visible); an unknown id answers `credential-missing` |
+| `credentials.list` | none | `{ credentials }` (all credential rows, ordered by `created_at` descending, then `id`) |
+| `credentials.revoke` | `{ credential_id }` | `{ credential }`: the revoked row; `revoked_at` is the revocation time (an already revoked row keeps its first time, so whether it was already revoked is visible); an unknown id answers `credential-missing` |
 
 These three routes use the same `Credentials` methods as `agents-host token create / list / revoke`; the routes require a running host and a connected client, while the CLI subcommands open the database of that data root directly.
 
@@ -41,7 +41,7 @@ These three routes use the same `Credentials` methods as `agents-host token crea
 | Method | Effect |
 |---|---|
 | `create(note)` | Mints a credential and returns `{ credential, token }`; the token is the base64url encoding of 32 random bytes and is visible only at this point |
-| `list()` | Lists all credentials, ordered by `createdAt` descending, then `id` |
+| `list()` | Lists all credentials, ordered by `created_at` descending, then `id` |
 | `revoke(id)` | Revokes a credential; `undefined` when the id is unknown; an already revoked credential keeps its first revocation time and reports `alreadyRevoked: true` |
 | `verify(token)` | Looks the credential up by digest; `undefined` when it does not exist or has been revoked |
 

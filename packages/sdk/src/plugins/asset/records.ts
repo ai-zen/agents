@@ -9,7 +9,7 @@ export const assetRowSchema = z.object({
 
   name: z.string().nullable().optional(),
   size: z.number(),
-  createdAt: z.number(),
+  created_at: z.number(),
 
   width: z.number().optional(),
   height: z.number().optional(),
@@ -20,8 +20,8 @@ export type AssetRow = z.infer<typeof assetRowSchema>;
 export function imageSectionOf(row: AssetRow): AgentNS.AssetImageSection {
   return {
     type: "image",
-    assetId: row.id,
-    mimeType: row.mime,
+    asset_id: row.id,
+    mime_type: row.mime,
     ...(row.width === undefined ? {} : { width: row.width }),
     ...(row.height === undefined ? {} : { height: row.height }),
     ...(row.name === undefined || row.name === null || row.name === "" ? {} : { label: row.name }),

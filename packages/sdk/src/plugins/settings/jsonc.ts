@@ -50,6 +50,14 @@ export function withValueIn(text: string, member: JsoncMember, value: unknown): 
   return `${text.slice(0, member.value.start)}${JSON.stringify(value)}${text.slice(member.value.end)}`;
 }
 
+export function withMemberKeyRenamed(text: string, member: JsoncMember, key: string): string {
+  const keyEnd = closingQuote(text, member.start);
+  if (keyEnd === undefined) return text;
+  const written = JSON.stringify(key);
+  if (text.slice(member.start, keyEnd + 1) === written) return text;
+  return `${text.slice(0, member.start)}${written}${text.slice(keyEnd + 1)}`;
+}
+
 export function withMemberAdded(
   text: string,
   root: JsoncNode,

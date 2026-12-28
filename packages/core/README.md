@@ -1,6 +1,6 @@
 # @ai-zen/agents-core
 
-The kernel of AI-Zen Agents: one `Agent` that receives deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model requests, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it carries no vendor protocol adapters beyond the small `fromOpenAI` wrapper for an OpenAI-compatible client.
+The kernel of AI-Zen Agents: one `Agent` that receives deliveries from an input queue, sends each request through a `Model` adapter, runs the tools the model requests, and reports every step as an event. It has no files, no storage, no permissions, no configuration and no user-facing copy, and it carries no vendor protocol adapters — the model adapters live in the SDK.
 
 [English](README.md) | [中文](README.zh.md)
 
@@ -52,24 +52,9 @@ pong
 
 A resident agent is the same object with `lifetime` omitted (the default is `"resident"`): `start()` waits for deliveries, `send()` adds an entry to the queue at any time, `stop()` drains the queue and ends it, and the `idle` event reports that a batch has finished. Assembly from files and the resident runtime belong to [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk).
 
-## Using an OpenAI client as the model
+## Model adapters
 
-`fromOpenAI` wraps the official `openai` client (or any client with `chat.completions.create`) into a `Model`, so no adapter class is needed:
-
-```ts
-import OpenAI from "openai";
-import { Agent, Message, fromOpenAI } from "@ai-zen/agents-core";
-
-const model = fromOpenAI(new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), {
-  model: "gpt-4.1-mini",
-});
-const agent = new Agent({
-  model,
-  messages: [Message.System("Answer in one word.")],
-  lifetime: "one-shot",
-});
-console.log((await agent.runOnce("ping")).at(-1)?.content);
-```
+Core ships no vendor protocol adapter: implement the four protected methods of `Model` (`formatBody`, `post`, `formatStream`, `formatError`), or use the adapters in [`@ai-zen/agents-sdk`](https://github.com/ai-zen/agents/tree/main/packages/sdk) (Chat Completions, Responses, Anthropic Messages, DeepSeek, Zhipu, opencode-go).
 
 ## Loop structure
 
@@ -107,7 +92,7 @@ The actions that operate on these state and gate fields, and on nothing else, ar
 ## Design rationale
 
 - The messages array is the entire state: there is no shadow copy, snapshot or diff. A repair step at the head of the next batch fixes a half-written message or an unpaired tool result.
-- An interruption is data, not a rollback: `abortedStrategy` decides whether the interrupted round stays (`keep`: the answer keeps what the model had already said and a tool call without a result gets one with `status: "abort"` carrying `abortedReason`) or is deleted (`drop`). Both are constructor options. The `status` of a tool result message is its outcome (`completed` / `error` / `abort`); neither repair nor restore rewrites it, and interrupted messages still go into the next request.
+- An interruption is data, not a rollback: `aborted_strategy` decides whether the interrupted round stays (`keep`: the answer keeps what the model had already said and a tool call without a result gets one with `status: "abort"` carrying `aborted_reason`) or is deleted (`drop`). Both are constructor options. The `status` of a tool result message is its outcome (`completed` / `error` / `abort`); neither repair nor restore rewrites it, and interrupted messages still go into the next request.
 - Errors stay attached to what failed: `AgentError` carries one of the codes (`request-failed`, `stream-failed`, `closed`, `input-paused`, `asset-unsupported`), and the same instance is the `failed` payload and the message's `error`, so it can be rebuilt from storage with `AgentError.fromJSON()`.
 - Observation and intervention are separate: `on()` reports, `use()` decides, and only the three hooks named above can refuse.
 
@@ -128,9 +113,9 @@ The actions that operate on these state and gate fields, and on nothing else, ar
 | `send(input?)` | Adds one entry to the queue and returns; throws `closed` on a closed agent and `input-paused` when the input gate is closed; with no input, the entry carries no content and only wakes the loop |
 | `sendAndWait(input?, { signal })` | Starts if needed, sends, waits until idle and returns the messages; one-shot only |
 | `runOnce(input?, { signal })` | Starts, sends, closes, waits until the agent ends and returns the messages; one-shot only, and only before the agent has started |
-| `restore(entries)` | Puts stored entries back unchanged: same `createdAt`, no defaults, no `inbox-added`. Refuses a one-shot agent, a closed agent or a malformed entry |
+| `restore(entries)` | Puts stored entries back unchanged: same `created_at`, no defaults, no `inbox-added`. Refuses a one-shot agent, a closed agent or a malformed entry |
 | `clearInbox()` | Clears the queue and returns the entries it removed |
-| `rewind(messageId)` | Drops that message and everything after it, and returns the dropped messages |
+| `rewind(message_id)` | Drops that message and everything after it, and returns the dropped messages |
 | `inboxPending` / `inboxSize` | Reads the queue without taking anything |
 
 The rest of the exported surface (`Model`, `Message`, `Tool`, `CallbackTool`, `ToolCallContext`, `applyChunk`, `AgentError`, the `AgentNS` namespace, `CORE_VERSION` and others) is typed in `dist/index.d.ts`. Design notes are in [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md).

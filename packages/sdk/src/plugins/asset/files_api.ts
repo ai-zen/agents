@@ -14,24 +14,24 @@ export async function uploadFile(
   endpoint: EndpointRow,
   file: { readonly bytes: Uint8Array; readonly mime: string; readonly name: string },
 
-  options: { readonly fetch: Fetch; readonly providerSessionId?: string },
+  options: { readonly fetch: Fetch; readonly provider_session_id?: string },
   t: Translator = passThrough,
 ): Promise<FileUpload> {
-  const url = `${endpoint.baseUrl}/files`;
+  const url = `${endpoint.base_url}/files`;
   const form = new FormData();
   form.set("purpose", "user_data");
 
   form.set("file", new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.name);
 
   const headers = wireHeadersOf({
-    apiKey: endpoint.apiKey,
+    api_key: endpoint.api_key,
     headers: endpoint.headers,
-    ...(endpoint.providerSessionHeader === undefined
+    ...(endpoint.provider_session_header === undefined
       ? {}
-      : { providerSessionHeader: endpoint.providerSessionHeader }),
-    ...(options.providerSessionId === undefined
+      : { provider_session_header: endpoint.provider_session_header }),
+    ...(options.provider_session_id === undefined
       ? {}
-      : { providerSessionId: options.providerSessionId }),
+      : { provider_session_id: options.provider_session_id }),
   });
 
   delete headers["content-type"];

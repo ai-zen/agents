@@ -23,8 +23,8 @@ describe("JSONC 的读", () => {
       "  language: 0,".replace("language: 0", '"language": "zh"'),
       "  /* 块注释",
       "     两行 */",
-      '  "autoTitle": false,',
-      '  "maxToolOutput": 4096,',
+      '  "auto_title": false,',
+      '  "max_tool_output": 4096,',
       "}",
       "",
     ].join("\n");
@@ -32,11 +32,11 @@ describe("JSONC 的读", () => {
     const root = rootOf(text);
     expect(root.members.map((member) => member.key)).toEqual([
       "language",
-      "autoTitle",
-      "maxToolOutput",
+      "auto_title",
+      "max_tool_output",
     ]);
     expect(memberOf(root, "language")?.value.value).toBe("zh");
-    expect(memberOf(root, "maxToolOutput")?.value.value).toBe(4096);
+    expect(memberOf(root, "max_tool_output")?.value.value).toBe(4096);
   });
 
   it("数组与嵌套对象都读得出来（写口的判定要整份读完才知道语法成不成立）", () => {
@@ -66,22 +66,22 @@ describe("写回只动那一格", () => {
     '  "language": "zh",',
     "",
     "  /* 这个字段改完不该动 */",
-    '  "autoTitle": false,',
+    '  "auto_title": false,',
     "}",
     "",
   ].join("\n");
 
   it("换一格的值：注释、空行、缩进、键序、尾逗号原样", () => {
     const root = rootOf(text);
-    const member = memberOf(root, "autoTitle");
+    const member = memberOf(root, "auto_title");
     if (member === undefined) throw new Error("没找到那个字段");
     const next = withValueIn(text, member, true);
-    expect(next).toBe(text.replace('"autoTitle": false', '"autoTitle": true'));
+    expect(next).toBe(text.replace('"auto_title": false', '"auto_title": true'));
   });
 
   it("加一格：跟在最后一个成员那一行之后，缩进照那一行", () => {
     const root = rootOf(text);
-    const next = withMemberAdded(text, root, "maxToolOutput", 4096);
+    const next = withMemberAdded(text, root, "max_tool_output", 4096);
 
     expect(next).toBe(
       [
@@ -90,8 +90,8 @@ describe("写回只动那一格", () => {
         '  "language": "zh",',
         "",
         "  /* 这个字段改完不该动 */",
-        '  "autoTitle": false,',
-        '  "maxToolOutput": 4096,',
+        '  "auto_title": false,',
+        '  "max_tool_output": 4096,',
         "}",
         "",
       ].join("\n"),
@@ -100,8 +100,8 @@ describe("写回只动那一格", () => {
 
   it("那一份有尾逗号：新加的那一格也带尾逗号（不改变那份文件的风格）", () => {
     const withComma = '{\n  "language": "zh",\n}\n';
-    const next = withMemberAdded(withComma, rootOf(withComma), "autoTitle", false);
-    expect(next).toBe('{\n  "language": "zh",\n  "autoTitle": false,\n}\n');
+    const next = withMemberAdded(withComma, rootOf(withComma), "auto_title", false);
+    expect(next).toBe('{\n  "language": "zh",\n  "auto_title": false,\n}\n');
   });
 
   it("空对象：进一格、换行，花括号还在原来那一行", () => {
@@ -121,7 +121,7 @@ describe("写回只动那一格", () => {
         "  // 上面这句注释跟着这个字段",
         "",
         "  /* 这个字段改完不该动 */",
-        '  "autoTitle": false,',
+        '  "auto_title": false,',
         "}",
         "",
       ].join("\n"),
@@ -130,7 +130,7 @@ describe("写回只动那一格", () => {
 
   it("删最后一个成员：前一个的逗号留着当尾逗号（JSONC 认它），那一行不留空洞", () => {
     const root = rootOf(text);
-    const member = memberOf(root, "autoTitle");
+    const member = memberOf(root, "auto_title");
     if (member === undefined) throw new Error("没找到那个字段");
     const next = withMemberRemoved(text, member);
     expect(rootOf(next).members.map((one) => one.key)).toEqual(["language"]);

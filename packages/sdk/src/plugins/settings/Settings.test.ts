@@ -31,7 +31,7 @@ function settingsOn(
     warn: (line) => warnings.push(line),
     error: (line) => errors.push(line),
   });
-  settings.register({ key: "autoTitle", type: "boolean", default: false, label: "自动起名" });
+  settings.register({ key: "auto_title", type: "boolean", default: false, label: "自动起名" });
   settings.register({
     key: "language",
     type: "string",
@@ -45,7 +45,7 @@ function settingsOn(
 describe("内置设置对象", () => {
   it("没读过文件时读到的是登记里的默认值；问一格没登记的键当场抛", async () => {
     const { settings } = settingsOn("");
-    expect(settings.read<boolean>("autoTitle")).toBe(false);
+    expect(settings.read<boolean>("auto_title")).toBe(false);
     expect(settings.read<string>("language")).toBe("en");
     expect(() => settings.read("nobodyRegisteredThis")).toThrow(/is not registered/);
   });
@@ -55,7 +55,7 @@ describe("内置设置对象", () => {
     await settings.load();
     expect(settings.rows()).toEqual([
       {
-        key: "autoTitle",
+        key: "auto_title",
         type: "boolean",
         default: false,
         label: "自动起名",
@@ -96,19 +96,19 @@ describe("那一份 settings.json", () => {
   it("写一格：文件里只多那一行，注释与尾逗号原样", async () => {
     const { settings, writes } = settingsOn(text);
     await settings.load();
-    await settings.write("autoTitle", true);
+    await settings.write("auto_title", true);
     expect(writes).toHaveLength(1);
     expect(writes[0]).toBe(
       [
         "{",
         "  // 用户自己写的一句注释",
         '  "language": "zh",',
-        '  "autoTitle": true,',
+        '  "auto_title": true,',
         "}",
         "",
       ].join("\n"),
     );
-    expect(settings.read<boolean>("autoTitle")).toBe(true);
+    expect(settings.read<boolean>("auto_title")).toBe(true);
   });
 
   it("改已有那一格：只换那个值那一段字节", async () => {
@@ -135,8 +135,8 @@ describe("那一份 settings.json", () => {
       code: "input-invalid",
     });
     await expect(settings.write("language", "fr")).rejects.toThrow(/language.*只能为 en、zh 之一/);
-    await expect(settings.write("autoTitle", "yes")).rejects.toThrow(
-      /autoTitle.*只能为 true 或 false/,
+    await expect(settings.write("auto_title", "yes")).rejects.toThrow(
+      /auto_title.*只能为 true 或 false/,
     );
     expect(writes).toEqual([]);
   });
@@ -152,17 +152,17 @@ describe("不认得的键与写坏的值", () => {
     expect(warnings).toEqual(["无法读取「/data/settings.json」的 polInterval：是未知字段，已忽略"]);
 
     await settings.load();
-    await settings.write("autoTitle", true);
+    await settings.write("auto_title", true);
     expect(warnings).toHaveLength(1);
     expect(writes[0]).toContain('"polInterval": 5000');
   });
 
   it("某一格的值不合法：那一格按默认生效、点名是哪一格，别的格照旧", async () => {
     const warnings: string[] = [];
-    const { settings } = settingsOn('{\n  "language": "fr",\n  "autoTitle": true\n}\n', warnings);
+    const { settings } = settingsOn('{\n  "language": "fr",\n  "auto_title": true\n}\n', warnings);
     await settings.load();
     expect(settings.read<string>("language")).toBe("en");
-    expect(settings.read<boolean>("autoTitle")).toBe(true);
+    expect(settings.read<boolean>("auto_title")).toBe(true);
     expect(warnings).toEqual([
       '无法使用「/data/settings.json」中的 language：该设置项只能为 en、zh 之一，改为使用其默认值（写入的是 "fr"）',
     ]);
@@ -170,14 +170,14 @@ describe("不认得的键与写坏的值", () => {
 });
 
 describe("坏文件", () => {
-  const broken = '{\n  "language": "zh",\n  "autoTitle": oops\n}\n';
+  const broken = '{\n  "language": "zh",\n  "auto_title": oops\n}\n';
 
   it("语法不成立：按内置默认跑、点名文件与错处，文件一个字节不改", async () => {
     const errors: string[] = [];
     const { settings, writes } = settingsOn(broken, [], errors);
     await settings.load();
     expect(settings.read<string>("language")).toBe("en");
-    expect(settings.read<boolean>("autoTitle")).toBe(false);
+    expect(settings.read<boolean>("auto_title")).toBe(false);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("/data/settings.json");
     expect(errors[0]).toContain("第 3 行");
@@ -195,5 +195,68 @@ describe("坏文件", () => {
     });
     await expect(settings.write("language", "en")).rejects.toThrow(errors[0] ?? "");
     expect(writes).toEqual([]);
+  });
+});
+
+describe("旧 camel 键迁移", () => {
+  it("旧键读得出来、写回 snake、注释与未知键保留，二次加载不再写", async () => {
+    const text = [
+      "{",
+      "  // 旧版留下的注释",
+      '  "autoTitle": true,',
+      '  "viewMode": "brief",',
+      '  "defaultModel": "m-1",',
+      '  "polInterval": 5000,',
+      "}",
+      "",
+    ].join("\n");
+    const { file, writes } = fileOf(text);
+    const warnings: string[] = [];
+    const settings = new Settings(file, "/data/settings.json", {
+      info: (line) => warnings.push(line),
+      warn: (line) => warnings.push(line),
+      error: (line) => warnings.push(line),
+    });
+    settings.register({ key: "auto_title", type: "boolean", default: false, label: "自动起名" });
+    settings.register({
+      key: "view_mode",
+      type: "string",
+      values: ["detailed", "brief"],
+      default: "detailed",
+      label: "显示级别",
+    });
+    settings.register({
+      key: "default_model",
+      type: "string",
+      default: null,
+      label: "默认模型",
+    });
+
+    await settings.load();
+    expect(settings.read<boolean>("auto_title")).toBe(true);
+    expect(settings.read<string>("view_mode")).toBe("brief");
+    expect(settings.read<string | null>("default_model")).toBe("m-1");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toContain('"auto_title": true');
+    expect(writes[0]).toContain('"view_mode": "brief"');
+    expect(writes[0]).toContain('"default_model": "m-1"');
+    expect(writes[0]).not.toContain('"autoTitle"');
+    expect(writes[0]).not.toContain('"viewMode"');
+    expect(writes[0]).not.toContain('"defaultModel"');
+    expect(writes[0]).toContain("// 旧版留下的注释");
+    expect(writes[0]).toContain('"polInterval": 5000');
+
+    await settings.load();
+    expect(writes).toHaveLength(1);
+  });
+
+  it("新旧键同时出现：新键的值生效，旧键被收掉", async () => {
+    const text = '{\n  "autoTitle": true,\n  "auto_title": false\n}\n';
+    const { settings, writes } = settingsOn(text);
+    await settings.load();
+    expect(settings.read<boolean>("auto_title")).toBe(false);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).not.toContain("autoTitle");
+    expect(writes[0]).toContain('"auto_title": false');
   });
 });

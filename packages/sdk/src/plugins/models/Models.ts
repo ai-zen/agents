@@ -10,25 +10,10 @@ import {
   type ModelsDocumentRows,
   type ModelsFile,
 } from "./file.js";
-import {
-  assertNotFactoryRow,
-  factoryRowsOf,
-  isFileRow,
-  withoutCustom,
-} from "./catalog.js";
+import { assertNotFactoryRow, factoryRowsOf, isFileRow, withoutCustom } from "./catalog.js";
 import { CATALOG_GROUPS, type CatalogGroup } from "./read.js";
-import {
-  readEndpoint,
-  readImageModel,
-  readTextModel,
-  reportUnknownCatalogFields,
-} from "./read.js";
-import type {
-  EndpointRow,
-  ImageModelRow,
-  TextModelRow,
-  TextModelWithEndpoint,
-} from "./records.js";
+import { readEndpoint, readImageModel, readTextModel, reportUnknownCatalogFields } from "./read.js";
+import type { EndpointRow, ImageModelRow, TextModelRow, TextModelWithEndpoint } from "./records.js";
 import { createEndpoint, removeEndpoint, updateEndpoint } from "./endpointWrites.js";
 import {
   createImageModel,
@@ -53,11 +38,11 @@ interface SettingsRows {
 }
 
 const DEFAULT_KEYS = [
-  "defaultModel",
-  "defaultImageModel",
-  "defaultMigrationModel",
-  "namingModel",
-  "defaultAgent",
+  "default_model",
+  "default_image_model",
+  "default_migration_model",
+  "naming_model",
+  "default_agent",
 ] as const;
 
 export class Models {
@@ -100,7 +85,9 @@ export class Models {
     try {
       text = await this.file.read();
     } catch (cause) {
-      this.markBroken(this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }));
+      this.markBroken(
+        this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }),
+      );
       this.rawFile = EMPTY_MODELS_ROWS;
       this.applyRaw(this.mergeRaw());
       return;
@@ -114,6 +101,19 @@ export class Models {
       return;
     }
 
+    if (parsed.legacy) {
+      try {
+        await writeModelsDocument(this.where, parsed.rows);
+      } catch (cause) {
+        this.app.log.warn(
+          this.t("无法写回迁移后的模型配置「{file}」：{why}", {
+            file: this.where,
+            why: describe(cause),
+          }),
+        );
+      }
+    }
+
     this.broken = undefined;
     this.brokenSaid = "";
     this.rawFile = parsed.rows;
@@ -124,19 +124,19 @@ export class Models {
     return [...this.endpointRows];
   }
 
-  textModels(): TextModelRow[] {
+  text_models(): TextModelRow[] {
     return [...this.textModelRows];
   }
 
-  imageModels(): ImageModelRow[] {
+  image_models(): ImageModelRow[] {
     return [...this.imageModelRows];
   }
 
   pickImageModel(id: string | null): ImageModelRow | undefined {
-    const wanted = id ?? this.app.settings.defaultImageModel;
+    const wanted = id ?? this.app.settings.default_image_model;
     return wanted === null
-      ? this.imageModels()[0]
-      : this.imageModels().find((one) => one.id === wanted);
+      ? this.image_models()[0]
+      : this.image_models().find((one) => one.id === wanted);
   }
 
   endpoint(id: string): EndpointRow | undefined {
@@ -146,8 +146,8 @@ export class Models {
   model(id: string): TextModelWithEndpoint | undefined {
     const model = this.textModelById.get(id);
     if (model === undefined) return undefined;
-    const endpoint = this.endpointById.get(model.endpointId);
-    if (endpoint === undefined || endpoint.baseUrl === "") return undefined;
+    const endpoint = this.endpointById.get(model.endpoint_id);
+    if (endpoint === undefined || endpoint.base_url === "") return undefined;
     return { model, endpoint };
   }
 
@@ -172,23 +172,19 @@ export class Models {
 
   async createTextModel(model: Record<string, unknown>): Promise<TextModelRow> {
     this.assertWritable();
-    await this.write(
-      createModel(this.app.seed.models, this.document(), model, this.t),
-    );
+    await this.write(createModel(this.app.seed.models, this.document(), model, this.t));
     return written(this.textModelById.get(textOf(model.id) ?? ""), "text model");
   }
 
   async updateTextModel(id: string, change: Record<string, unknown>): Promise<TextModelRow> {
     this.assertWritable();
-    await this.write(
-      updateModel(this.app.seed.models, this.document(), id, change, this.t),
-    );
+    await this.write(updateModel(this.app.seed.models, this.document(), id, change, this.t));
     return written(this.textModelById.get(id), "text model");
   }
 
   async removeTextModel(id: string): Promise<{ changed: boolean }> {
     this.assertWritable();
-    assertNotFactoryRow(this.app.seed.models, "textModels", id, this.t);
+    assertNotFactoryRow(this.app.seed.models, "text_models", id, this.t);
     await this.redirectDefaults((document) =>
       removeModel(this.app.seed.models, this.app.seed.settings, document, id, this.t),
     );
@@ -200,9 +196,7 @@ export class Models {
 
   async resetTextModel(id: string): Promise<TextModelRow> {
     this.assertWritable();
-    await this.write(
-      resetModel(this.app.seed.models, this.document(), id, this.t),
-    );
+    await this.write(resetModel(this.app.seed.models, this.document(), id, this.t));
     return written(this.textModelById.get(id), "text model");
   }
 
@@ -210,53 +204,52 @@ export class Models {
     this.assertWritable();
     await this.write(createImageModel(this.document(), model, this.t));
     const id = textOf(model.id) ?? "";
-    return written(this.imageModels().find((row) => row.id === id), "image model");
+    return written(
+      this.image_models().find((row) => row.id === id),
+      "image model",
+    );
   }
 
   async updateImageModel(id: string, change: Record<string, unknown>): Promise<ImageModelRow> {
     this.assertWritable();
     await this.write(updateImageModel(this.document(), id, change, this.t));
-    return written(this.imageModels().find((row) => row.id === id), "image model");
+    return written(
+      this.image_models().find((row) => row.id === id),
+      "image model",
+    );
   }
 
   async removeImageModel(id: string): Promise<{ changed: boolean }> {
     this.assertWritable();
-    assertNotFactoryRow(this.app.seed.models, "imageModels", id, this.t);
+    assertNotFactoryRow(this.app.seed.models, "image_models", id, this.t);
     await this.redirectDefaults((document) =>
-      removeImageModel(
-        this.app.seed.models,
-        this.app.seed.settings,
-        document,
-        id,
-        this.t,
-      ),
+      removeImageModel(this.app.seed.models, this.app.seed.settings, document, id, this.t),
     );
     await this.write(
-      removeImageModel(
-        this.app.seed.models,
-        this.app.seed.settings,
-        this.document(),
-        id,
-        this.t,
-      ),
+      removeImageModel(this.app.seed.models, this.app.seed.settings, this.document(), id, this.t),
     );
     return { changed: true };
   }
 
   async resetImageModel(id: string): Promise<ImageModelRow> {
     this.assertWritable();
-    await this.write(
-      resetImageModel(this.app.seed.models, this.document(), id, this.t),
+    await this.write(resetImageModel(this.app.seed.models, this.document(), id, this.t));
+    return written(
+      this.image_models().find((row) => row.id === id),
+      "image model",
     );
-    return written(this.imageModels().find((row) => row.id === id), "image model");
   }
 
   private assertWritable(): void {
     if (this.broken === undefined) return;
-    throw new HostError("config-unreadable", this.t("未写入任何内容：{why}", { why: this.broken }), {
-      file: this.where,
-      why: this.broken,
-    });
+    throw new HostError(
+      "config-unreadable",
+      this.t("未写入任何内容：{why}", { why: this.broken }),
+      {
+        file: this.where,
+        why: this.broken,
+      },
+    );
   }
 
   private markBroken(why: string): void {
@@ -270,8 +263,8 @@ export class Models {
     const factory = this.app.seed.models;
     return {
       endpoints: mergeGroup(factoryRowsOf(factory, "endpoints"), this.rawFile.endpoints),
-      textModels: mergeGroup(factoryRowsOf(factory, "textModels"), this.rawFile.textModels),
-      imageModels: mergeGroup(factoryRowsOf(factory, "imageModels"), this.rawFile.imageModels),
+      text_models: mergeGroup(factoryRowsOf(factory, "text_models"), this.rawFile.text_models),
+      image_models: mergeGroup(factoryRowsOf(factory, "image_models"), this.rawFile.image_models),
     };
   }
 
@@ -288,25 +281,25 @@ export class Models {
       endpointById.set(row.id, row);
     }
 
-    const textModels: TextModelRow[] = [];
+    const text_models: TextModelRow[] = [];
     const textModelById = new Map<string, TextModelRow>();
-    for (const raw of rows.textModels) {
+    for (const raw of rows.text_models) {
       const row = readTextModel(raw, this.app.log, this.t);
       if (row === undefined) continue;
-      textModels.push(row);
+      text_models.push(row);
       textModelById.set(row.id, row);
     }
 
-    const imageModels: ImageModelRow[] = [];
-    for (const raw of rows.imageModels) {
+    const image_models: ImageModelRow[] = [];
+    for (const raw of rows.image_models) {
       const row = readImageModel(raw);
       if (row === undefined) continue;
-      imageModels.push(row);
+      image_models.push(row);
     }
 
     this.endpointRows = endpoints;
-    this.textModelRows = textModels;
-    this.imageModelRows = imageModels;
+    this.textModelRows = text_models;
+    this.imageModelRows = image_models;
     this.endpointById.clear();
     for (const [id, row] of endpointById) this.endpointById.set(id, row);
     this.textModelById.clear();
@@ -316,8 +309,8 @@ export class Models {
   private document(settings: SettingsRows = this.app.settings): Record<string, unknown> {
     const document: Record<string, unknown> = {
       endpoints: this.effectiveRaw.endpoints,
-      textModels: this.effectiveRaw.textModels,
-      imageModels: this.effectiveRaw.imageModels,
+      text_models: this.effectiveRaw.text_models,
+      image_models: this.effectiveRaw.image_models,
     };
     for (const row of settings.rows()) {
       if (row.value === null || row.value === undefined) continue;
@@ -331,8 +324,8 @@ export class Models {
 
     const next: Record<CatalogGroup, readonly RawRow[]> = {
       endpoints: this.rawFile.endpoints,
-      textModels: this.rawFile.textModels,
-      imageModels: this.rawFile.imageModels,
+      text_models: this.rawFile.text_models,
+      image_models: this.rawFile.image_models,
     };
     for (const group of CATALOG_GROUPS) {
       const rows = patch[group];
@@ -370,7 +363,6 @@ export class Models {
     }
   }
 }
-
 
 function written<T>(row: T | undefined, what: string): T {
   if (row === undefined) throw new Error(`the catalog write left no ${what}`);

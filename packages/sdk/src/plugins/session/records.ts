@@ -1,3 +1,4 @@
+import { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
 import { foldRowCells, type RowCells } from "../../app/Rows.js";
@@ -7,21 +8,21 @@ export const sessionNameSourceSchema = z.enum(["default", "auto", "user", "hando
 
 export const sessionRowSchema = z.object({
   id: z.string(),
-  workspaceId: z.string(),
+  workspace_id: z.string(),
   name: z.string(),
-  nameSource: sessionNameSourceSchema,
+  name_source: sessionNameSourceSchema,
   pinned: z.boolean(),
-  agentId: z.string(),
+  agent_id: z.string(),
 
-  modelId: z.string().nullable(),
+  model_id: z.string().nullable(),
 
-  thinkingLevel: z.string().nullable(),
+  reasoning_level: z.string().nullable(),
 
   lineage: z.string().nullable(),
-  handoffFrom: z.string().nullable().optional(),
-  archivedAt: z.number().nullable().optional(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
+  handoff_from: z.string().nullable().optional(),
+  archived_at: z.number().nullable().optional(),
+  created_at: z.number(),
+  updated_at: z.number(),
 
   ext: z.record(z.string(), z.unknown()),
 });
@@ -39,15 +40,17 @@ export function sessionWireRowOf(claims: readonly RowCells[], row: SessionRow): 
 const viewShape = sessionRowSchema.extend({
   alive: z.boolean(),
 
-  state: z.enum(["working", "pending", "idle"]).optional(),
+  state: z.enum(AgentNS.AGENT_STATES).optional(),
 
   queued: z.number(),
 
-  inputPaused: z.boolean().optional(),
+  input_paused: z.boolean().optional(),
 
-  outputPaused: z.boolean().optional(),
+  output_paused: z.boolean().optional(),
 
-  handingOff: z.boolean(),
+  handing_off: z.boolean(),
+
+  attended: z.boolean(),
 });
 
 export const sessionViewSchema: z.ZodType<SessionView> = z.custom<SessionView>(
@@ -57,12 +60,13 @@ export const sessionViewSchema: z.ZodType<SessionView> = z.custom<SessionView>(
 export function sessionViewOf(
   claims: readonly RowCells[],
   row: SessionRow,
-  session?: Session,
+  session: Session | undefined,
+  attended: boolean,
 ): SessionView {
   const wire = sessionWireRowOf(claims, row);
 
   if (session === undefined) {
-    return { ...wire, alive: false, queued: 0, handingOff: false };
+    return { ...wire, alive: false, queued: 0, handing_off: false, attended };
   }
   return {
     ...wire,
@@ -70,9 +74,10 @@ export function sessionViewOf(
     state: session.agent.state,
 
     queued: session.agent.inboxSize,
-    inputPaused: session.agent.isInboxInputPaused,
-    outputPaused: session.agent.isInboxOutputPaused,
-    handingOff: session.isHandingOff(),
+    input_paused: session.agent.isInboxInputPaused,
+    output_paused: session.agent.isInboxOutputPaused,
+    handing_off: session.isHandingOff(),
+    attended,
   };
 }
 

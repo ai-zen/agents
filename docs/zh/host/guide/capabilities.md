@@ -24,7 +24,7 @@ locale: zh
 | `read` | 读取文件或其中一段；未指定范围且文件超过 300 KiB 时直接拒绝读取并说明文件大小 |
 | `inspect_file` | 只返回文件结构（行数、字符数、行尾格式等），流式扫描，无大小上限 |
 | `write` | 写入文件，缺失的父目录自动创建 |
-| `edit` | 精确替换一处；`isReplaceAll` 为真时替换全部 |
+| `edit` | 精确替换一处；`is_replace_all` 为真时替换全部 |
 | `batch_edit` | 一次调用执行多处替换，未匹配的替换返回原因，其余仍生效 |
 | `exec` | 在会话的工作目录执行命令；`timeout` 必填，单位毫秒且不超过 10000（更久的命令用 `async_exec`） |
 | `spawn` | 启动命令后立即返回进程号，不返回退出码与输出 |
@@ -39,8 +39,8 @@ locale: zh
 
 | 工具 | 作用 |
 |---|---|
-| `find_session_content` | 在当前工作区（含归档会话）或本会话交接链内搜消息正文，返回片段与 `sessionId` / `messageId` |
-| `read_session_content` | 按 `sessionId` + `messageId` 读回一条消息及前后上下文（隐藏消息也可读） |
+| `find_session_content` | 在当前工作区（含归档会话）或本会话交接链内搜消息正文，返回片段与 `session_id` / `message_id` |
+| `read_session_content` | 按 `session_id` + `message_id` 读回一条消息及前后上下文（隐藏消息也可读） |
 
 检索默认范围内包含归档会话，不提供跨工作区范围；细节与参数见[搜索插件参考](../../sdk/plugins/search.md)。
 
@@ -80,11 +80,11 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 | `user` | `<数据根>/v2/mcp.json` | 是 |
 | `userAgents` | `~/.agents/mcp.json` | 否 |
 
-文件格式为 `{ "mcpServers": { "<名称>": … } }`：
+文件格式为 `{ "mcp_servers": { "<名称>": … } }`：
 
 ```json
 {
-  "mcpServers": {
+  "mcp_servers": {
     "demo": { "command": "node", "args": ["./server.mjs"], "env": { "TOKEN": "…" } },
     "remote": { "type": "http", "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer …" } }
   }
@@ -112,13 +112,13 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 - 同一维度同时填写 `allow` 与 `deny`、或两者都未填写时，读取该定义会告警并按该维度全部拒绝处理；经 `agents.create` / `agents.update` 写入这种写法时返回 `agent-permission-ambiguous`。
 - 也支持顶层按维度分开的写法 `{ "allow": { "tools": […], "skills": […], "mcps": […] } }`（`deny` 同理）：某个维度写了逐维度的规则时以该规则为准。
 
-被权限排除的能力**不会进入模型的能力清单**：模型看不到它，而不是调用后才被拒绝。拒绝原因写入日志，也可由 `host.diagnostics { sessionId }` 读取，取值为 `not-allowed`（不在白名单）、`denied`（在黑名单）、`missing-domain`（所需域不存在）、`image-models-missing`（模型目录中没有图片模型）、`model-input`（模型不支持相应输入）与 `excluded`（一次性调用按形态排除）。
+被权限排除的能力**不会进入模型的能力清单**：模型看不到它，而不是调用后才被拒绝。拒绝原因写入日志，也可由 `host.diagnostics { session_id }` 读取，取值为 `not-allowed`（不在白名单）、`denied`（在黑名单）、`missing-domain`（所需域不存在）、`image-models-missing`（模型目录中没有图片模型）、`model-input`（模型不支持相应输入）与 `excluded`（一次性调用按形态排除）。
 
 ## 使变更生效
 
 修改磁盘上的工具、技能或 MCP 文件后，可以手动刷新或依靠自动刷新让新清单生效：
 
-- **手动刷新**：在终端客户端执行 `/reload`，或调用 `workspace.reload { workspaceId }`。它重新读取模型目录与助手定义，让各来源重新扫描该目录，并返回各来源提供的数量、可用数量与错误；模型目录重新读取后，运行中会话的模型选择同步刷新。
+- **手动刷新**：在终端客户端执行 `/reload`，或调用 `workspace.reload { workspace_id }`。它重新读取模型目录与助手定义，让各来源重新扫描该目录，并返回各来源提供的数量、可用数量与错误；模型目录重新读取后，运行中会话的模型选择同步刷新。
 - **自动刷新**：设置项 `autoRefreshTools` 取 `inner-loop-start`（默认，每次请求之前重新扫描）、`outer-loop-start`（每一批开始）或 `off`（不自动扫描）。自动重扫按工作区去重，同一工作区同时只运行一次刷新。
 
 工具清单发生变化时有两种处理方式：
@@ -126,8 +126,8 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 - **增量提示（`hint`，默认）**：会话首次请求时确定的工具清单不中途重排（重排会使前缀缓存失效）；宿主对比当前清单与上一次告知模型的清单，追加一条隐藏消息说明新增、替换或移除的工具。
 - **强制刷新（`refresh`）**：把冻结的工具清单直接换成当前装配的一份，不发差额消息，下一次请求的 `tools` 就是当前清单。
 
-助手定义更新引起的会话重启与交接换手（`kind: "swap"`）用强制刷新；来源变化（`workspace.reload`、自动刷新）默认增量提示，可在 `workspace.reload` 传 `toolChange: "refresh"` 改为强制刷新。`wake` / `restart` 也接受 `toolChange`（缺省 `hint`）。细节见[自动刷新参考](../../sdk/plugins/auto-refresh.md)。
+助手定义更新引起的会话重启与交接换手（`kind: "swap"`）用强制刷新；来源变化（`workspace.reload`、自动刷新）默认增量提示，可在 `workspace.reload` 传 `tool_change: "refresh"` 改为强制刷新。`wake` / `restart` 也接受 `tool_change`（缺省 `hint`）。细节见[自动刷新参考](../../sdk/plugins/auto-refresh.md)。
 
 ## 表单
 
-MCP 服务器询问参数与交接时询问方式都使用同一套表单：宿主在会话上挂载一张表单（同一会话同时仅一张），包含 `message`、`requestedSchema`（JSON Schema 的子集）、`blocking` 与可选按钮。客户端用 `form.list { sessionId }` 获取挂载的表单，用 `form.answer { formId, answer: { action, content? } }` 作答，`action` 取 `accept`、`decline` 或 `cancel`；会话的实时流中也会收到一条 `_form` 帧。无法呈现或无人作答时，宿主统一返回 `cancel`。细节见[表单参考](../../sdk/plugins/form.md)。
+MCP 服务器询问参数与交接时询问方式都使用同一套表单：宿主在会话上挂载一张表单（同一会话同时仅一张），包含 `message`、`requestedSchema`（JSON Schema 的子集）、`blocking` 与可选按钮。客户端用 `form.list { session_id }` 获取挂载的表单，用 `form.answer { form_id, answer: { action, content? } }` 作答，`action` 取 `accept`、`decline` 或 `cancel`；会话的实时流中也会收到一条 `_form` 帧。无法呈现或无人作答时，宿主统一返回 `cancel`。细节见[表单参考](../../sdk/plugins/form.md)。

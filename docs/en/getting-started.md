@@ -50,11 +50,11 @@ console.log((await client.host.initialize.query()).versions.host);
 
 ## Add a model key
 
-The model catalog lives in `<data root>/v2/models.json` (JSONC, comments allowed), not in the settings files. The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already carry an address and their models, so only the key is missing. You can set `apiKey` with `/key` in the terminal client, or from any connected client with `models.endpoints.update` and the argument `{ endpointId, change: { apiKey } }`.
+The model catalog lives in `<data root>/v2/models.json` (JSONC, comments allowed), not in the settings files. The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already carry an address and their models, so only the key is missing. You can set `api_key` with `/key` in the terminal client, or from any connected client with `models.endpoints.update` and the argument `{ endpoint_id, change: { api_key } }`.
 
-When a key is set and `defaultModel` is still unset, the host makes the model marked `primary` on that endpoint the `defaultModel`. To choose a different model, write `defaultModel` with `settings.set`; the value must be an id from the catalog.
+When a key is set and `default_model` is still unset, the host makes the model marked `primary` on that endpoint the `default_model`. To choose a different model, write `default_model` with `settings.set`; the value must be an id from the catalog.
 
-A session resolves its model in three levels — session, then agent definition, then `defaultModel` — and returns `model-missing` when none of the three resolves, rather than silently picking another model. Endpoints, models and their defaults are described in [Settings, agent definitions and the model catalog](host/guide/settings.md).
+A session resolves its model in three levels — session, then agent definition, then `default_model` — and returns `model-missing` when none of the three resolves, rather than silently picking another model. Endpoints, models and their defaults are described in [Settings, agent definitions and the model catalog](host/guide/settings.md).
 
 ## Send a first message
 
@@ -62,9 +62,9 @@ In the terminal client, type the message and send it. When you send through the 
 
 ```ts
 const { workspace } = await client.workspace.ensure.mutate({ cwd: process.cwd() });
-const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
-await client.session.wake.mutate({ sessionId: session.id });
-await client.session.push.mutate({ sessionId: session.id, content: "Group this error log by cause" });
+const { session } = await client.session.create.mutate({ workspace_id: workspace.id });
+await client.session.wake.mutate({ session_id: session.id });
+await client.session.push.mutate({ session_id: session.id, content: "Group this error log by cause" });
 await socket.close();
 ```
 
@@ -72,7 +72,7 @@ You can also deliver one message without opening any interface:
 
 ```console
 $ npx -y @ai-zen/agents-host@alpha send --session <id-or-name> -- "Group this error log by cause"
-{"sessionId":"...","messageId":"..."}
+{"session_id":"...","message_id":"..."}
 ```
 
 `send` starts the app of this data root when needed, `--priority` defaults to `high`, and `--session` accepts a session id or a name that matches exactly one session. Session operations and handoff are covered in [Sessions](host/guide/sessions.md); the full list of command options is in the [agents-host reference](host/reference.md).

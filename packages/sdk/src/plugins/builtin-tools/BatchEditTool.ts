@@ -8,8 +8,8 @@ import { resolveIn } from "./resolve.js";
 import { replaceText } from "./textEdit.js";
 
 interface FailedReplacement {
-  readonly oldText: string;
-  readonly newText: string;
+  readonly old_text: string;
+  readonly new_text: string;
   readonly reason: string;
 }
 
@@ -30,16 +30,16 @@ export class BatchEditTool implements Tool {
         items: {
           type: "object",
           properties: {
-            oldText: { type: "string", description: "Text to replace" },
-            newText: { type: "string", description: "Replacement text" },
-            isReplaceAll: {
+            old_text: { type: "string", description: "Text to replace" },
+            new_text: { type: "string", description: "Replacement text" },
+            is_replace_all: {
               type: ["boolean", "null"],
               description:
-                "Whether to replace all matches (null means false: only the first match is replaced). Make sure the oldText you provide is precise enough to avoid unintended replacements",
+                "Whether to replace all matches (null means false: only the first match is replaced). Make sure the old_text you provide is precise enough to avoid unintended replacements",
               default: false,
             },
           },
-          required: ["oldText", "newText", "isReplaceAll"],
+          required: ["old_text", "new_text", "is_replace_all"],
           additionalProperties: false,
         },
       },
@@ -67,35 +67,35 @@ export class BatchEditTool implements Tool {
 
       for (const item of replacements) {
         const replacement = asRecord(item);
-        const oldText = textOf(replacement.oldText) ?? "";
-        const newText = textOf(replacement.newText) ?? "";
+        const old_text = textOf(replacement.old_text) ?? "";
+        const new_text = textOf(replacement.new_text) ?? "";
 
-        if (typeof replacement.oldText !== "string") {
-          failed.push({ oldText, newText, reason: "oldText must be a string" });
+        if (typeof replacement.old_text !== "string") {
+          failed.push({ old_text, new_text, reason: "old_text must be a string" });
           continue;
         }
-        if (typeof replacement.newText !== "string") {
-          failed.push({ oldText, newText, reason: "newText must be a string" });
+        if (typeof replacement.new_text !== "string") {
+          failed.push({ old_text, new_text, reason: "new_text must be a string" });
           continue;
         }
 
-        if (oldText === "") {
-          failed.push({ oldText, newText, reason: "oldText must not be empty" });
+        if (old_text === "") {
+          failed.push({ old_text, new_text, reason: "old_text must not be empty" });
           continue;
         }
 
         const replaced = replaceText(
           content,
-          replacement.oldText,
-          replacement.newText,
-          replacement.isReplaceAll === true,
+          replacement.old_text,
+          replacement.new_text,
+          replacement.is_replace_all === true,
         );
         if (replaced.replacedCount === 0) {
           failed.push({
-            oldText,
-            newText,
+            old_text,
+            new_text,
             reason:
-              "No exact match found for this oldText (matched against the content after the previous replacements in this batch)",
+              "No exact match found for this old_text (matched against the content after the previous replacements in this batch)",
           });
           continue;
         }

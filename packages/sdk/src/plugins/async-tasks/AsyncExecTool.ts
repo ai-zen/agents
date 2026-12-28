@@ -52,8 +52,8 @@ export class AsyncExecTool implements Tool {
       return `${ASYNC_EXEC_TOOL} expects "timeout" to be a positive number of milliseconds when given, got ${JSON.stringify(given)}`;
     }
 
-    const sessionId = ctx.sessionId;
-    if (sessionId === undefined) {
+    const session_id = ctx.session_id;
+    if (session_id === undefined) {
       throw new Error(
         `${ASYNC_EXEC_TOOL} needs a session to deliver its result to, and this call has none: ` +
           "an executor without an inbox (one-shot) can never take it back",
@@ -61,8 +61,8 @@ export class AsyncExecTool implements Tool {
     }
 
     const relative = stringArg(args, "cwd");
-    const taskId = this.tasks.exec({
-      sessionId,
+    const task_id = this.tasks.exec({
+      session_id,
       agent: ctx.agent,
       command,
       cwd: relative === undefined ? ctx.cwd : resolveIn(ctx.cwd, relative),
@@ -71,10 +71,10 @@ export class AsyncExecTool implements Tool {
 
     return JSON.stringify({
       started: true,
-      taskId,
+      task_id,
       command,
       ...(timeout === undefined ? {} : { timeout }),
-      note: `The command runs in the background as task "${taskId}". Do not wait for it: the system will notify you by pushing its result into this session when the command ends. Nothing checks a background task, so do not poll.`,
+      note: `The command runs in the background as task "${task_id}". Do not wait for it: the system will notify you by pushing its result into this session when the command ends. Nothing checks a background task, so do not poll.`,
     });
   }
 }

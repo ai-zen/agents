@@ -47,25 +47,25 @@ export class AutoRefreshPlugin implements Plugin {
 }
 
 interface Refresher {
-  refresh(workspaceId: string): Promise<void>;
+  refresh(workspace_id: string): Promise<void>;
 }
 
 function createRefresher(app: App): Refresher {
   const inflight = new Map<string, Promise<WorkspaceReloadReport>>();
 
   return {
-    async refresh(workspaceId: string): Promise<void> {
-      const running = inflight.get(workspaceId);
+    async refresh(workspace_id: string): Promise<void> {
+      const running = inflight.get(workspace_id);
       if (running !== undefined) {
         await running;
         return;
       }
-      const started = app.workspaces.reload(workspaceId);
-      inflight.set(workspaceId, started);
+      const started = app.workspaces.reload(workspace_id);
+      inflight.set(workspace_id, started);
       try {
         await started;
       } finally {
-        if (inflight.get(workspaceId) === started) inflight.delete(workspaceId);
+        if (inflight.get(workspace_id) === started) inflight.delete(workspace_id);
       }
     },
   };
@@ -76,22 +76,22 @@ async function refreshOne(
   refresher: Refresher,
   agent: Agent,
 ): Promise<void> {
-  const sessionId = agent.sessionId;
-  if (sessionId === undefined) return;
-  const workspaceId = app.sessions.row(sessionId)?.workspaceId;
-  if (workspaceId === undefined) return;
-  await refresher.refresh(workspaceId);
+  const session_id = agent.session_id;
+  if (session_id === undefined) return;
+  const workspace_id = app.sessions.row(session_id)?.workspace_id;
+  if (workspace_id === undefined) return;
+  await refresher.refresh(workspace_id);
 }
 
 function tierReader(
   app: Pick<App, "settings" | "sessions">,
 ): (agent: Agent) => Promise<AutoRefreshTier> {
   return async (agent: Agent) => {
-    const sessionId = agent.sessionId;
-    const workspaceId =
-      sessionId === undefined ? undefined : app.sessions.row(sessionId)?.workspaceId;
+    const session_id = agent.session_id;
+    const workspace_id =
+      session_id === undefined ? undefined : app.sessions.row(session_id)?.workspace_id;
     const view =
-      workspaceId === undefined ? app.settings : await app.settings.forWorkspace(workspaceId);
+      workspace_id === undefined ? app.settings : await app.settings.forWorkspace(workspace_id);
     return view.read<AutoRefreshTier>(AUTO_REFRESH_CELL);
   };
 }

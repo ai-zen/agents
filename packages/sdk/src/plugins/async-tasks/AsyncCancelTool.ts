@@ -15,12 +15,12 @@ export class AsyncCancelTool implements Tool {
   readonly parameters = {
     type: "object",
     properties: {
-      taskId: {
+      task_id: {
         type: "string",
         description: 'The task id a tool returned, for example "async_exec-1".',
       },
     },
-    required: ["taskId"],
+    required: ["task_id"],
     additionalProperties: false,
   };
 
@@ -31,11 +31,11 @@ export class AsyncCancelTool implements Tool {
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
     const args = objectArg(input);
     if (typeof args === "string") return args;
-    const taskId = stringArg(args, "taskId");
-    if (taskId === undefined || taskId === "") {
-      return `${ASYNC_CANCEL_TOOL} expects "taskId" to be a non-empty string, got ${JSON.stringify(args.taskId)}`;
+    const task_id = stringArg(args, "task_id");
+    if (task_id === undefined || task_id === "") {
+      return `${ASYNC_CANCEL_TOOL} expects "task_id" to be a non-empty string, got ${JSON.stringify(args.task_id)}`;
     }
 
-    return JSON.stringify({ taskId, cancelled: this.tasks.cancel(taskId, ctx.sessionId) });
+    return JSON.stringify({ task_id, cancelled: this.tasks.cancel(task_id, ctx.session_id) });
   }
 }

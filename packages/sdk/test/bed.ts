@@ -67,39 +67,40 @@ export function testSeed(): FactoryDocuments {
         {
           id: "test-endpoint",
           name: "Test endpoint",
-          apiKey: "",
-          baseUrl: "http://127.0.0.1:1/v1",
+          api_key: "",
+          base_url: "http://127.0.0.1:1/v1",
           description: "Test endpoint (nothing listens here)",
         },
       ],
-      textModels: [
+      text_models: [
         {
           id: "test-model",
           name: "Test model",
-          endpointId: "test-endpoint",
-          modelName: "test-model",
+          endpoint_id: "test-endpoint",
+          model_name: "test-model",
           family: "chat-completions",
         },
       ],
-      imageModels: [],
+      image_models: [],
     },
     settings: {
-      defaultImageModel: "",
-      defaultAgent: "default",
-      defaultMigrationModel: "test-model",
-      autoTitle: true,
-      maxToolOutput: 32_768,
-      abortedStrategy: "keep",
+      default_image_model: "",
+      default_agent: "default",
+      default_migration_model: "test-model",
+      auto_title: true,
+      max_tool_output: 32_768,
+      aborted_strategy: "keep",
       language: "en",
-      viewMode: "detailed",
-      bellOnIdle: true,
+      view_mode: "detailed",
+      bell_on_idle: true,
+      child_reclaim_minutes: 10,
     },
     agents: [
       {
         id: "default",
         name: "Test assistant",
         description: "The assistant the tests boot a data root with.",
-        tokenThresholds: { handoff: 400_000, guard: 800_000 },
+        token_thresholds: { handoff: 400_000, guard: 800_000 },
         messages: [{ role: "system", content: "You are a testbed assistant." }],
         custom: false,
         permissions: {
@@ -109,7 +110,7 @@ export function testSeed(): FactoryDocuments {
         },
       },
     ],
-    mcp: { mcpServers: {} },
+    mcp: { mcp_servers: {} },
   };
 }
 
@@ -176,7 +177,7 @@ export async function readJson(file: string): Promise<Record<string, unknown>> {
 }
 
 export async function writeServers(file: string, servers: Record<string, unknown>): Promise<void> {
-  await writeJson(file, { mcpServers: servers });
+  await writeJson(file, { mcp_servers: servers });
 }
 
 export function pidsOf(tag: string): number[] {
@@ -229,12 +230,12 @@ export async function killServer(tag: string): Promise<void> {
 
 export function toolContext(options: {
   readonly cwd: string;
-  readonly sessionId?: string;
+  readonly session_id?: string;
   readonly signal?: AbortSignal;
 }): ToolCallContext {
   return {
     cwd: options.cwd,
-    sessionId: options.sessionId,
+    session_id: options.session_id,
     signal: options.signal ?? new AbortController().signal,
   } as unknown as ToolCallContext;
 }
@@ -243,8 +244,8 @@ export async function seedCatalog(paths: Paths, document: Record<string, unknown
   const rowsOf = (value: unknown): record[] => (Array.isArray(value) ? (value as record[]) : []);
   await writeModelsDocument(paths.modelsFile, {
     endpoints: rowsOf(document.endpoints),
-    textModels: rowsOf(document.textModels ?? document.models),
-    imageModels: rowsOf(document.imageModels),
+    text_models: rowsOf(document.text_models ?? document.models),
+    image_models: rowsOf(document.image_models),
   });
 }
 

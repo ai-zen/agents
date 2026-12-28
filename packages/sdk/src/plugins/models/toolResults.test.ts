@@ -12,8 +12,8 @@ const OPTIONS: EndpointModelOptions = {
   id: "test-model",
   wireName: "test-model",
   declaration: { input: ["text"], tools: true },
-  baseUrl: "http://127.0.0.1:1/v1",
-  apiKey: "tool-results-test",
+  base_url: "http://127.0.0.1:1/v1",
+  api_key: "tool-results-test",
 };
 
 const CALLS: AgentNS.ToolCall[] = [

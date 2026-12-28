@@ -115,29 +115,29 @@ async function stopApp(dataRoot: string): Promise<void> {
   throw new Error(`timed out waiting for the app of ${dataRoot} to go away`);
 }
 
-async function seedModel(client: TRPCClient<HostRouter>, baseUrl: string): Promise<void> {
+async function seedModel(client: TRPCClient<HostRouter>, base_url: string): Promise<void> {
   await client.models.endpoints.create.mutate({
     endpoint: {
       id: "relay-endpoint",
       name: "Relay fake endpoint",
-      apiKey: "relay",
-      baseUrl,
+      api_key: "relay",
+      base_url,
       description: "The fake endpoint of this run",
     },
   });
-  await client.models.textModels.create.mutate({
+  await client.models.text_models.create.mutate({
     textModel: {
       id: "relay-model",
       name: "relay-model",
-      endpointId: "relay-endpoint",
-      modelName: "fake-model",
+      endpoint_id: "relay-endpoint",
+      model_name: "fake-model",
       family: "chat-completions",
       vision: false,
     },
   });
-  await client.settings.set.mutate({ key: "defaultModel", value: "relay-model" });
+  await client.settings.set.mutate({ key: "default_model", value: "relay-model" });
 
-  await client.settings.set.mutate({ key: "autoTitle", value: false });
+  await client.settings.set.mutate({ key: "auto_title", value: false });
 }
 
 function textOf(message: unknown): string {
@@ -155,7 +155,7 @@ function textOf(message: unknown): string {
 }
 
 interface Frame {
-  readonly sessionId: string;
+  readonly session_id: string;
   readonly update: { readonly sessionUpdate: string; readonly message?: unknown };
 }
 
@@ -242,7 +242,7 @@ async function startStack() {
 
 async function runOneTurn(
   client: TRPCClient<HostRouter>,
-  sessionId: string,
+  session_id: string,
   text: string,
 ): Promise<Frame[]> {
   const frames: Frame[] = [];
@@ -251,7 +251,7 @@ async function runOneTurn(
     started = resolve;
   });
   const subscription = client.session.update.subscribe(
-    { sessionId },
+    { session_id },
     {
       onStarted: () => started(),
       onData: (frame) => {
@@ -261,7 +261,7 @@ async function runOneTurn(
   );
   try {
     await startedAtHost;
-    await client.session.push.mutate({ sessionId, content: text });
+    await client.session.push.mutate({ session_id, content: text });
 
     const deadline = Date.now() + 15_000;
     for (;;) {
@@ -289,9 +289,9 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
     try {
       await seedModel(client, stack.fake.baseUrl);
       const { workspace } = await client.workspace.ensure.mutate({ cwd: stack.projectDir });
-      await client.workspace.reload.mutate({ workspaceId: workspace.id });
-      const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
-      await client.session.wake.mutate({ sessionId: session.id });
+      await client.workspace.reload.mutate({ workspace_id: workspace.id });
+      const { session } = await client.session.create.mutate({ workspace_id: workspace.id });
+      await client.session.wake.mutate({ session_id: session.id });
       const frames = await runOneTurn(client, session.id, "经中转说一句");
 
       expect(
@@ -301,7 +301,7 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
             textOf(frame.update.message) === "经中转说一句",
         ),
       ).toBe(true);
-      const history = await client.session.history.query({ sessionId: session.id });
+      const history = await client.session.history.query({ session_id: session.id });
       const assistant = history.messages.filter((message) => message.role === "assistant");
       expect(assistant.map((message) => textOf(message))).toContain(FAKE_REPLY);
 
@@ -325,9 +325,9 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
     try {
       await seedModel(client, stack.fake.baseUrl);
       const { workspace } = await client.workspace.ensure.mutate({ cwd: stack.projectDir });
-      await client.workspace.reload.mutate({ workspaceId: workspace.id });
-      const { session } = await client.session.create.mutate({ workspaceId: workspace.id });
-      await client.session.wake.mutate({ sessionId: session.id });
+      await client.workspace.reload.mutate({ workspace_id: workspace.id });
+      const { session } = await client.session.create.mutate({ workspace_id: workspace.id });
+      await client.session.wake.mutate({ session_id: session.id });
       await runOneTurn(client, session.id, "断线之前那一句");
 
       await stack.relay.stop();
@@ -335,7 +335,7 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
 
       // 断线期间发出去的那一次调用不报错也不回来：它挂在那里等 socket 回来再送
       let answered = false;
-      const pending = client.session.history.query({ sessionId: session.id }).then((history) => {
+      const pending = client.session.history.query({ session_id: session.id }).then((history) => {
         answered = true;
         return history;
       });
@@ -370,7 +370,7 @@ describe("经中转的宿主（真中转 ＋ 真宿主 ＋ 真客户端）", () 
             textOf(frame.update.message) === FAKE_REPLY,
         ),
       ).toBe(true);
-      const after = await client.session.history.query({ sessionId: session.id });
+      const after = await client.session.history.query({ session_id: session.id });
       expect(textOf(after.messages.find((message) => message.role === "user"))).toBe(
         "断线之前那一句",
       );

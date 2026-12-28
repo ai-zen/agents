@@ -15,10 +15,12 @@ import {
   memberOf,
   parseJsonc,
   withMemberAdded,
+  withMemberKeyRenamed,
   withMemberRemoved,
   withValueIn,
   type JsoncNode,
 } from "./jsonc.js";
+import { SETTINGS_LEGACY_KEYS } from "../../app/legacy.js";
 
 export interface SettingsFile {
   read(): Promise<string>;
@@ -27,7 +29,7 @@ export interface SettingsFile {
 
 export type SettingType = "boolean" | "number" | "string";
 
-export type SettingChoices = "agents" | "models" | "imageModels";
+export type SettingChoices = "agents" | "models" | "image_models";
 
 export interface SettingEntry<T = unknown> {
   readonly key: string;
@@ -46,12 +48,16 @@ export interface SettingEntry<T = unknown> {
 
 export type SettingLayer = "workspace" | "user" | "default";
 
+export const VIEW_MODES = ["detailed", "brief"] as const;
+
+export type ViewMode = (typeof VIEW_MODES)[number];
+
 export const settingRowSchema = z.object({
   key: z.string(),
   type: z.enum(["boolean", "number", "string"]),
   values: z.array(z.string()).optional(),
   range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
-  choices: z.enum(["agents", "models", "imageModels"]).optional(),
+  choices: z.enum(["agents", "models", "image_models"]).optional(),
   default: z.unknown(),
   title: z.string().optional(),
   label: z.string(),
@@ -68,32 +74,48 @@ export abstract class SettingsReads {
     return this.read<string>("language");
   }
 
-  get autoTitle(): boolean {
-    return this.read<boolean>("autoTitle");
+  get auto_title(): boolean {
+    return this.read<boolean>("auto_title");
   }
 
-  get maxToolOutput(): number {
-    return this.read<number>("maxToolOutput");
+  get max_tool_output(): number {
+    return this.read<number>("max_tool_output");
   }
 
-  get defaultAgent(): string | null {
-    return idOf(this.read<string | null>("defaultAgent"));
+  get default_agent(): string | null {
+    return idOf(this.read<string | null>("default_agent"));
   }
 
-  get defaultModel(): string | null {
-    return idOf(this.read<string | null>("defaultModel"));
+  get default_model(): string | null {
+    return idOf(this.read<string | null>("default_model"));
   }
 
-  get defaultImageModel(): string | null {
-    return idOf(this.read<string | null>("defaultImageModel"));
+  get default_migration_model(): string | null {
+    return idOf(this.read<string | null>("default_migration_model"));
   }
 
-  get namingModel(): string | null {
-    return idOf(this.read<string | null>("namingModel"));
+  get default_image_model(): string | null {
+    return idOf(this.read<string | null>("default_image_model"));
   }
 
-  get abortedStrategy(): AbortedStrategy {
-    return this.read<AbortedStrategy>("abortedStrategy");
+  get naming_model(): string | null {
+    return idOf(this.read<string | null>("naming_model"));
+  }
+
+  get aborted_strategy(): AbortedStrategy {
+    return this.read<AbortedStrategy>("aborted_strategy");
+  }
+
+  get view_mode(): ViewMode {
+    return this.read<ViewMode>("view_mode");
+  }
+
+  get bell_on_idle(): boolean {
+    return this.read<boolean>("bell_on_idle");
+  }
+
+  get child_reclaim_minutes(): number {
+    return this.read<number>("child_reclaim_minutes");
   }
 }
 
@@ -170,10 +192,45 @@ class Layer {
       return;
     }
 
-    this.tree = parsed.root;
+    const tree = await this.migrateLegacyKeys(parsed.root);
+    this.tree = tree;
     this.trouble = undefined;
     this.troubleSaid = "";
-    this.apply(parsed.root);
+    this.apply(tree);
+  }
+
+  private async migrateLegacyKeys(root: JsoncNode): Promise<JsoncNode> {
+    let text = this.text;
+    let tree = root;
+    let changed = false;
+
+    for (const [legacy, current] of Object.entries(SETTINGS_LEGACY_KEYS)) {
+      const oldMember = memberOf(tree, legacy);
+      if (oldMember === undefined) continue;
+      const next = memberOf(tree, current);
+      text =
+        next === undefined
+          ? withMemberKeyRenamed(text, oldMember, current)
+          : withMemberRemoved(text, oldMember);
+      changed = true;
+      const reparsed = parseJsonc(text);
+      if (!reparsed.ok) return root;
+      tree = reparsed.root;
+    }
+
+    if (!changed) return root;
+    this.text = text;
+    try {
+      await this.file.write(text);
+    } catch (cause) {
+      this.log.warn(
+        this.t("无法写回迁移后的设置文件「{file}」：{why}", {
+          file: this.where,
+          why: describe(cause),
+        }),
+      );
+    }
+    return tree;
   }
 
   async store(key: string, value: unknown): Promise<void> {
@@ -275,13 +332,13 @@ interface SettingWrite {
 
   readonly layer?: "user" | "workspace";
 
-  readonly workspaceId?: string;
+  readonly workspace_id?: string;
 }
 
 export type SettingsRefs = Pick<App, "agents" | "models">;
 
 export interface SettingsWhere {
-  readonly workspaceId?: string;
+  readonly workspace_id?: string;
   readonly cwd?: string;
 }
 
@@ -297,7 +354,7 @@ export class Settings extends SettingsReads {
     where: string,
     private readonly log: Log,
     private readonly record?: RecordUndo,
-    private readonly cwdOf: (workspaceId: string) => string | undefined = () => undefined,
+    private readonly cwdOf: (workspace_id: string) => string | undefined = () => undefined,
     private readonly refs?: SettingsRefs,
     private readonly translatorAt: (where: SettingsWhere) => Translator = () => passThrough,
   ) {
@@ -332,12 +389,12 @@ export class Settings extends SettingsReads {
     await this.user.load();
   }
 
-  async viewOf(workspaceId?: string): Promise<Settings | SettingsScope> {
-    return workspaceId === undefined ? this : await this.forWorkspace(workspaceId);
+  async viewOf(workspace_id?: string): Promise<Settings | SettingsScope> {
+    return workspace_id === undefined ? this : await this.forWorkspace(workspace_id);
   }
 
-  async rowsOf(workspaceId?: string): Promise<SettingRowWithLayer[]> {
-    const view = await this.viewOf(workspaceId);
+  async rowsOf(workspace_id?: string): Promise<SettingRowWithLayer[]> {
+    const view = await this.viewOf(workspace_id);
     return [...view.rows()];
   }
 
@@ -359,29 +416,31 @@ export class Settings extends SettingsReads {
     const rows = await this.writeSetting(input);
     const row = rows.find((one) => one.key === input.key);
     if (row === undefined) {
-      throw new Error(`setting "${input.key}" is not registered: only registered settings can be written`);
+      throw new Error(
+        `setting "${input.key}" is not registered: only registered settings can be written`,
+      );
     }
     return row;
   }
 
   private async writeSetting(input: SettingWrite): Promise<SettingRowWithLayer[]> {
-    const { key, value, layer, workspaceId } = input;
+    const { key, value, layer, workspace_id } = input;
     if (layer === "workspace") {
-      if (workspaceId === undefined) {
+      if (workspace_id === undefined) {
         throw new HostError(
           "input-invalid",
           this.translatorAt({})(
-            "写入项目层级的设置需要提供 `workspaceId`：缺少该参数无法确定要修改哪一个 `settings.json`",
+            "写入项目层级的设置需要提供 `workspace_id`：缺少该参数无法确定要修改哪一个 `settings.json`",
           ),
-          { entity: "setting", settingKey: key, field: "workspaceId" },
+          { entity: "setting", settingKey: key, field: "workspace_id" },
         );
       }
-      const scope = await this.forWorkspace(workspaceId);
+      const scope = await this.forWorkspace(workspace_id);
       await this.writeInto(scope, key, value);
       return [...scope.rows()];
     }
 
-    const view = await this.viewOf(workspaceId);
+    const view = await this.viewOf(workspace_id);
     await this.writeInto(this, key, value);
     return [...view.rows()];
   }
@@ -411,35 +470,35 @@ export class Settings extends SettingsReads {
 
     const t = this.translatorAt({});
 
-    if (key === "defaultAgent") {
+    if (key === "default_agent") {
       if (refs.agents.list().some((definition) => definition.id === value)) return;
       throw new HostError(
         "default-agent-missing",
         t("数据根上没有助手定义「{id}」（agents/{id}.json）", { id: value }),
-        { entity: "agent", agentId: value },
+        { entity: "agent", agent_id: value },
       );
     }
 
-    if (key === "defaultImageModel") {
+    if (key === "default_image_model") {
       if (hasId(listImageModels(refs), value)) return;
       throw new HostError(
         "default-image-model-missing",
         t("配置中没有 id 为「{id}」的图片模型", { id: value }),
         {
           entity: "imageModel",
-          imageModelId: value,
+          image_model_id: value,
         },
       );
     }
 
-    if (key === "defaultModel" || key === "defaultMigrationModel" || key === "namingModel") {
+    if (key === "default_model" || key === "default_migration_model" || key === "naming_model") {
       if (hasId(listModels(refs), value)) return;
       throw new HostError(
         "default-model-missing",
         t("配置中没有 id 为「{id}」的模型", { id: value }),
         {
           entity: "model",
-          modelId: value,
+          model_id: value,
         },
       );
     }
@@ -450,15 +509,15 @@ export class Settings extends SettingsReads {
     await this.user.store(key, undefined);
   }
 
-  async forWorkspace(workspaceId: string): Promise<SettingsScope> {
-    const cwd = this.cwdOf(workspaceId);
+  async forWorkspace(workspace_id: string): Promise<SettingsScope> {
+    const cwd = this.cwdOf(workspace_id);
     if (cwd === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.translatorAt({})("无法读取项目「{workspaceId}」的设置：存储中没有该记录", {
-          workspaceId,
+        this.translatorAt({})("无法读取项目「{workspace_id}」的设置：存储中没有该记录", {
+          workspace_id,
         }),
-        { entity: "workspace", workspaceId },
+        { entity: "workspace", workspace_id },
       );
     }
     return await this.forCwd(cwd);
@@ -472,7 +531,7 @@ export class Settings extends SettingsReads {
 
   scoped(where: SettingsWhere): SettingsReads {
     const cwd =
-      where.cwd ?? (where.workspaceId === undefined ? undefined : this.cwdOf(where.workspaceId));
+      where.cwd ?? (where.workspace_id === undefined ? undefined : this.cwdOf(where.workspace_id));
     const layer = cwd === undefined ? undefined : this.projects.get(resolve(cwd));
     return layer === undefined ? this : new SettingsScope(this, layer);
   }

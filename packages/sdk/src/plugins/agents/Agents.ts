@@ -11,6 +11,7 @@ import { writeJsonFile } from "../../app/bootstrap.js";
 import { asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
 import { ownGenerationProblem, stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
+import { migrateAgentDocument } from "../../app/legacy.js";
 import { DENY_ALL, dimensionSchema, type Permissions, permissionsIn } from "./Permissions.js";
 import { HostError } from "../../app/errors.js";
 import { listModels } from "../models/catalog.js";
@@ -159,7 +160,7 @@ export class Agents {
           "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
           { id },
         ),
-        { entity: "agent", agentId: id },
+        { entity: "agent", agent_id: id },
       );
     }
 
@@ -178,7 +179,7 @@ export class Agents {
           "定义中的 id 为「{given}」，但文件名为「{id}」：文件内的 id 必须与文件名一致",
           { given: String(document.id), id },
         ),
-        { entity: "agent", agentId: id },
+        { entity: "agent", agent_id: id },
       );
     }
 
@@ -203,8 +204,8 @@ export class Agents {
 
     const document = this.validated({
       ...definition,
-      createdAt: now,
-      updatedAt: now,
+      created_at: now,
+      updated_at: now,
       custom: true,
     });
     const id = textOf(document.id) ?? "";
@@ -213,7 +214,7 @@ export class Agents {
       throw new HostError(
         "agent-exists",
         this.app.translator.t("已存在 id 为「{id}」的助手定义：如需修改，请使用 update", { id }),
-        { entity: "agent", agentId: id },
+        { entity: "agent", agent_id: id },
       );
     }
     return { id, document };
@@ -235,7 +236,7 @@ export class Agents {
     const next = this.validated({
       ...merged,
       custom: true,
-      updatedAt: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     });
 
     if (withoutTimestamps(merged) === withoutTimestamps(current)) return { id, document: current };
@@ -255,8 +256,8 @@ export class Agents {
 
         custom: false,
 
-        createdAt: textOf(current?.createdAt) ?? now,
-        updatedAt: now,
+        created_at: textOf(current?.created_at) ?? now,
+        updated_at: now,
       },
     };
   }
@@ -265,28 +266,32 @@ export class Agents {
     return await this.rewritten(this.toAdd(definition), undefined);
   }
 
-  async update(agentId: string, change: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const before = this.documentOrThrow(agentId);
-    return await this.rewritten(this.toUpdate(agentId, change), before);
+  async update(
+    agent_id: string,
+    change: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const before = this.documentOrThrow(agent_id);
+    return await this.rewritten(this.toUpdate(agent_id, change), before);
   }
 
-  async remove(agentId: string): Promise<void> {
-    this.documentOrThrow(agentId);
-    await this.write(agentId, undefined);
-    await this.clearDefaultAgent(agentId);
+  async remove(agent_id: string): Promise<void> {
+    this.documentOrThrow(agent_id);
+    await this.write(agent_id, undefined);
+    await this.clearDefaultAgent(agent_id);
   }
 
-  async reset(agentId: string): Promise<Record<string, unknown>> {
-    const pending = this.toReset(agentId);
-    const before = this.document(agentId);
+  async reset(agent_id: string): Promise<Record<string, unknown>> {
+    const pending = this.toReset(agent_id);
+    const before = this.document(agent_id);
     return await this.rewritten(pending, before);
   }
 
-  private async clearDefaultAgent(agentId: string): Promise<void> {
-    if (this.app.settings.defaultAgent === agentId) await this.app.settings.reset("defaultAgent");
+  private async clearDefaultAgent(agent_id: string): Promise<void> {
+    if (this.app.settings.default_agent === agent_id)
+      await this.app.settings.reset("default_agent");
     for (const workspace of this.app.workspaces.list()) {
       const scope = await this.app.settings.forCwd(workspace.cwd);
-      if (scope.defaultAgent === agentId) await scope.reset("defaultAgent");
+      if (scope.default_agent === agent_id) await scope.reset("default_agent");
     }
   }
 
@@ -310,7 +315,7 @@ export class Agents {
           "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
           { id: String(document.id ?? "") },
         ),
-        { entity: "agent", agentId: document.id },
+        { entity: "agent", agent_id: document.id },
       );
     }
 
@@ -324,7 +329,7 @@ export class Agents {
           "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词",
           { id },
         ),
-        { entity: "agent", agentId: id },
+        { entity: "agent", agent_id: id },
       );
     }
 
@@ -345,7 +350,7 @@ export class Agents {
               "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出",
               { id, dimension },
             ),
-            { entity: "agent", agentId: id, dimension },
+            { entity: "agent", agent_id: id, dimension },
           );
         }
 
@@ -357,32 +362,32 @@ export class Agents {
               "助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）",
               { id, dimension },
             ),
-            { entity: "agent", agentId: id, dimension },
+            { entity: "agent", agent_id: id, dimension },
           );
         }
       }
     }
 
-    if (document.modelParams !== undefined) {
+    if (document.model_params !== undefined) {
       if (
-        document.modelParams === null ||
-        typeof document.modelParams !== "object" ||
-        Array.isArray(document.modelParams)
+        document.model_params === null ||
+        typeof document.model_params !== "object" ||
+        Array.isArray(document.model_params)
       ) {
         throw new HostError(
           "agent-model-params-invalid",
-          this.app.translator.t("助手定义「{id}」的 modelParams 必须是对象", { id }),
-          { entity: "agent", agentId: id, field: "modelParams" },
+          this.app.translator.t("助手定义「{id}」的 model_params 必须是对象", { id }),
+          { entity: "agent", agent_id: id, field: "model_params" },
         );
       }
-      const params = asRecord(document.modelParams);
-      if (params.reasoningLevel !== undefined) {
-        const level = params.reasoningLevel;
+      const params = asRecord(document.model_params);
+      if (params.reasoning_level !== undefined) {
+        const level = params.reasoning_level;
         if (typeof level !== "string" || !isReasoningLevel(level)) {
           throw new HostError(
             "agent-model-params-invalid",
             this.app.translator.t(
-              "助手定义「{id}」的 modelParams.reasoningLevel 必须是 {levels} 之一，实际写入的是 {wrote}",
+              "助手定义「{id}」的 model_params.reasoning_level 必须是 {levels} 之一，实际写入的是 {wrote}",
               {
                 id,
                 levels: REASONING_LEVELS.join("、"),
@@ -391,8 +396,8 @@ export class Agents {
             ),
             {
               entity: "agent",
-              agentId: id,
-              field: "modelParams.reasoningLevel",
+              agent_id: id,
+              field: "model_params.reasoning_level",
               value: level,
             },
           );
@@ -400,14 +405,17 @@ export class Agents {
       }
     }
 
-    const modelId = textOf(document.modelId);
-    if (modelId !== undefined && !listModels(this.app).some((row) => textOf(row.id) === modelId)) {
+    const model_id = textOf(document.model_id);
+    if (
+      model_id !== undefined &&
+      !listModels(this.app).some((row) => textOf(row.id) === model_id)
+    ) {
       throw new HostError(
         "agent-model-missing",
-        this.app.translator.t("配置中没有 id 为「{modelId}」的模型", { modelId }),
+        this.app.translator.t("配置中没有 id 为「{model_id}」的模型", { model_id }),
         {
           entity: "model",
-          modelId,
+          model_id,
         },
       );
     }
@@ -485,8 +493,17 @@ async function readOne(
     log.warn(foreign);
     return undefined;
   }
+  const migrated = migrateAgentDocument(raw);
+  const document = migrated.value;
+  if (migrated.changed) {
+    try {
+      await writeJsonFile(file, stamped(document));
+    } catch (cause) {
+      log.warn(t("无法写回迁移后的助手定义「{file}」：{why}", { file, why: describe(cause) }));
+    }
+  }
   const name = basename(file, ".json");
-  const self = textOf(raw.id);
+  const self = textOf(document.id);
   if (self !== undefined && self !== name) {
     log.warn(
       t(
@@ -501,16 +518,16 @@ async function readOne(
     file,
     row: {
       id,
-      modelId: textOf(raw.modelId) ?? null,
-      modelParams: modelParamsOf(raw.modelParams, file, log, t),
-      permissions: permissionsOf(raw.permissions, `${file}`, log, t),
+      model_id: textOf(document.model_id) ?? null,
+      model_params: modelParamsOf(document.model_params, file, log, t),
+      permissions: permissionsOf(document.permissions, `${file}`, log, t),
     },
-    document: { id, ...raw },
+    document: { id, ...document },
   };
 }
 
 function withoutUpdatedAt(document: Record<string, unknown>): string {
-  const { updatedAt: _updatedAt, ...rest } = document;
+  const { updated_at: _updatedAt, ...rest } = document;
   return JSON.stringify(rest);
 }
 
@@ -527,13 +544,13 @@ const DEFINITION_FIELDS = [
   "id",
   "name",
   "description",
-  "modelId",
-  "modelParams",
+  "model_id",
+  "model_params",
   "permissions",
   "messages",
   "custom",
-  "createdAt",
-  "updatedAt",
+  "created_at",
+  "updated_at",
   "version",
 ] as const;
 
@@ -553,7 +570,7 @@ function reportUnknownFields(
   ]);
   const keys = [
     ...Object.keys(raw).filter((key) => !known.has(key)),
-    ...nestedModelParamsKeys(raw.modelParams),
+    ...nestedModelParamsKeys(raw.model_params),
   ];
   unknownSaid.set(
     file,
@@ -569,33 +586,33 @@ function reportUnknownFields(
 function nestedModelParamsKeys(value: unknown): string[] {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
   return Object.keys(value)
-    .filter((key) => key !== "reasoningLevel")
-    .map((key) => `modelParams.${key}`);
+    .filter((key) => key !== "reasoning_level")
+    .map((key) => `model_params.${key}`);
 }
 
 function modelParamsOf(value: unknown, file: string, log: Log, t: Translator): AgentModelParams {
-  if (value === undefined || value === null) return { reasoningLevel: null };
+  if (value === undefined || value === null) return { reasoning_level: null };
   if (typeof value !== "object" || Array.isArray(value)) {
     log.warn(
       t(
-        "无法使用助手定义「{file}」的「modelParams」：写入的不是对象，因此该定义下的会话不设默认思考档位",
+        "无法使用助手定义「{file}」的「model_params」：写入的不是对象，因此该定义下的会话不设默认思考档位",
         { file },
       ),
     );
-    return { reasoningLevel: null };
+    return { reasoning_level: null };
   }
-  const level = asRecord(value).reasoningLevel;
-  if (level === undefined || level === null) return { reasoningLevel: null };
+  const level = asRecord(value).reasoning_level;
+  if (level === undefined || level === null) return { reasoning_level: null };
   if (typeof level !== "string" || !isReasoningLevel(level)) {
     log.warn(
       t(
-        "无法读取助手定义「{file}」的 modelParams.reasoningLevel：实际写入的是 {wrote}，不是内核支持的思考档位（{levels}），因此该字段不生效",
+        "无法读取助手定义「{file}」的 model_params.reasoning_level：实际写入的是 {wrote}，不是内核支持的思考档位（{levels}），因此该字段不生效",
         { file, wrote: wroteOf(level), levels: REASONING_LEVELS.join("、") },
       ),
     );
-    return { reasoningLevel: null };
+    return { reasoning_level: null };
   }
-  return { reasoningLevel: level };
+  return { reasoning_level: level };
 }
 
 function isReasoningLevel(level: string): level is ReasoningLevel {
@@ -620,7 +637,7 @@ function messagesOf(value: unknown): AgentNS.Message[] {
 }
 
 function withoutTimestamps(document: Record<string, unknown>): string {
-  const { createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = document;
+  const { created_at: _createdAt, updated_at: _updatedAt, ...rest } = document;
   return JSON.stringify(rest);
 }
 
@@ -628,7 +645,7 @@ function agentMissing(id: string, t: Translator): HostError {
   return new HostError(
     "agent-missing",
     t("数据根上没有 id 为「{id}」的助手定义：agents/{id}.json 不存在", { id }),
-    { entity: "agent", agentId: id },
+    { entity: "agent", agent_id: id },
   );
 }
 
@@ -636,7 +653,7 @@ function agentNotInCatalog(id: string, t: Translator): HostError {
   return new HostError(
     "agent-not-in-catalog",
     t("「{id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义", { id }),
-    { entity: "agent", agentId: id },
+    { entity: "agent", agent_id: id },
   );
 }
 
@@ -647,6 +664,6 @@ function agentIdImmutable(id: string, next: unknown, t: Translator): HostError {
       "助手定义「{id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用",
       { id },
     ),
-    { entity: "agent", agentId: id, nextId: next },
+    { entity: "agent", agent_id: id, nextId: next },
   );
 }

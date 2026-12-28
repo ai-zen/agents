@@ -42,10 +42,10 @@ export const hostRoutes = {
       launcher: ctx.app.launcher,
     })),
   "host.diagnostics": hostProcedure
-    .input(z.object({ sessionId: z.string().min(1) }))
+    .input(z.object({ session_id: z.string().min(1) }))
     .output(z.object({ report: z.array(rejectionSchema) }))
     .query(async ({ input, ctx }) => ({
-      report: [...(await ctx.app.sessions.diagnostics(input.sessionId))],
+      report: [...(await ctx.app.sessions.diagnostics(input.session_id))],
     })),
   "host.shutdown": hostProcedure
     .input(z.void())

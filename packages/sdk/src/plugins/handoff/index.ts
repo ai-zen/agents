@@ -63,14 +63,14 @@ export class HandoffPlugin implements Plugin {
     });
 
     app.on("session.agentRemoved", (event) => {
-      const sessionId = textOf(event.sessionId);
-      if (sessionId === undefined) return;
-      service.forgetAgent(sessionId);
+      const session_id = textOf(event.session_id);
+      if (session_id === undefined) return;
+      service.forgetAgent(session_id);
     });
     app.on("session.removed", (event) => {
-      const sessionId = textOf(event.sessionId);
-      if (sessionId === undefined) return;
-      service.forget(sessionId);
+      const session_id = textOf(event.session_id);
+      if (session_id === undefined) return;
+      service.forget(session_id);
     });
 
     app.routes.push(handoffRoutes);
@@ -78,6 +78,6 @@ export class HandoffPlugin implements Plugin {
 }
 
 function gateOf(service: Handoff, ctx: { readonly agent?: Agent }): HandoffGate | undefined {
-  const sessionId = sessionIdOf(ctx.agent);
-  return sessionId === undefined ? undefined : service.gateAt(sessionId);
+  const session_id = sessionIdOf(ctx.agent);
+  return session_id === undefined ? undefined : service.gateAt(session_id);
 }

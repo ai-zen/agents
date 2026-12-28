@@ -3,12 +3,13 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
+// 认出一台宿主只要 pid 与地址：版本、数据根、起的那一刻缺了就缺了，不为此把一台在跑的宿主当成没有
 const hostFileSchema = z.object({
   pid: z.number(),
   url: z.string(),
-  version: z.string(),
-  dataRoot: z.string(),
-  startedAt: z.string(),
+  version: z.string().default("unknown"),
+  dataRoot: z.string().default(""),
+  started_at: z.string().default(""),
 });
 
 export type HostFileInfo = z.infer<typeof hostFileSchema>;

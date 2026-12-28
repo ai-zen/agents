@@ -57,9 +57,9 @@ describe("credentials 管理路由", () => {
     const created = await caller.credentials.create({ note: "laptop" });
 
     expect(Object.keys(created).sort()).toEqual(["credential", "token"]);
-    const credential = created.credential as { id: string; note: string; revokedAt: unknown };
+    const credential = created.credential as { id: string; note: string; revoked_at: unknown };
     expect(credential.note).toBe("laptop");
-    expect(credential.revokedAt).toBeNull();
+    expect(credential.revoked_at).toBeNull();
     expect(bed.app.credentials.verify(created.token as string)?.id).toBe(credential.id);
   });
 
@@ -80,30 +80,30 @@ describe("credentials 管理路由", () => {
     expect(ids).toContain(created.credential.id);
   });
 
-  it("revoke 返 { credential }；重复撤销保留首次的 revokedAt，之后 token 验不过", async () => {
+  it("revoke 返 { credential }；重复撤销保留首次的 revoked_at，之后 token 验不过", async () => {
     const { bed, router, ctx } = await bedWithBootstrap("agents-credentials-route-");
     const caller = router.createCaller(ctx) as unknown as {
       credentials: {
         create(input: { note: string }): Promise<{ credential: { id: string }; token: string }>;
-        revoke(input: { credentialId: string }): Promise<Record<string, unknown>>;
+        revoke(input: { credential_id: string }): Promise<Record<string, unknown>>;
       };
     };
 
     const created = await caller.credentials.create({ note: "laptop" });
-    const revoked = await caller.credentials.revoke({ credentialId: created.credential.id });
+    const revoked = await caller.credentials.revoke({ credential_id: created.credential.id });
 
     expect(Object.keys(revoked)).toEqual(["credential"]);
-    const credential = revoked.credential as { revokedAt: unknown };
-    expect(credential.revokedAt).toEqual(expect.any(Number));
+    const credential = revoked.credential as { revoked_at: unknown };
+    expect(credential.revoked_at).toEqual(expect.any(Number));
     expect(bed.app.credentials.verify(created.token)).toBeUndefined();
 
-    const again = await caller.credentials.revoke({ credentialId: created.credential.id });
-    expect((again.credential as { revokedAt: unknown }).revokedAt).toBe(credential.revokedAt);
+    const again = await caller.credentials.revoke({ credential_id: created.credential.id });
+    expect((again.credential as { revoked_at: unknown }).revoked_at).toBe(credential.revoked_at);
   });
 
   it("revoke 不认识的 id：落进 not-found / credential-missing", async () => {
     const { router, ctx } = await bedWithBootstrap("agents-credentials-route-");
-    const call = { credentialId: "nowhere" };
+    const call = { credential_id: "nowhere" };
 
     const error = await failureOf(procedureOf(router.createCaller(ctx), "credentials.revoke")(call));
 

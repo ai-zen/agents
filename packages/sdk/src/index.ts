@@ -23,12 +23,7 @@ export { writeJsonFile } from "./app/bootstrap.js";
 
 export { Models } from "./plugins/models/Models.js";
 export { modelsRoutes } from "./plugins/trpc/routes/models.js";
-export {
-  listEndpoints,
-  listImageModels,
-  listModels,
-  merged,
-} from "./plugins/models/catalog.js";
+export { listEndpoints, listImageModels, listModels, merged } from "./plugins/models/catalog.js";
 export {
   endpointRowSchema,
   imageModelRowSchema,
@@ -42,13 +37,14 @@ export type {
   TextModelWithEndpoint,
 } from "./plugins/models/records.js";
 
-export { settingRowSchema, Settings } from "./plugins/settings/Settings.js";
+export { settingRowSchema, Settings, VIEW_MODES } from "./plugins/settings/Settings.js";
 export type {
   SettingEntry,
   SettingRowWithLayer,
   SettingType,
   SettingsFile,
   SettingsReads,
+  ViewMode,
 } from "./plugins/settings/Settings.js";
 export { projectSettingsFile, settingsFileAt } from "./plugins/settings/file.js";
 export { settingsRoutes } from "./plugins/trpc/routes/settings.js";
@@ -61,6 +57,7 @@ export { AGENT_RELOADED_NOTICE_CODE, reloadDefinition } from "./plugins/agents/r
 export { DEFAULT_GUARD_LINE } from "./plugins/guard/cells.js";
 export { DEFAULT_HANDOFF_LINE, handoffCellsOf } from "./plugins/handoff/cells.js";
 export type { HandoffCells } from "./plugins/handoff/cells.js";
+export type { AutoHandoff } from "./plugins/handoff/cells.js";
 export { autoHandoffHooks } from "./plugins/handoff/Auto.js";
 
 export { HandoffGate } from "./plugins/handoff/Gate.js";

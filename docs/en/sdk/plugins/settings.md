@@ -6,7 +6,7 @@ The `settings` plugin provides `app.settings`: it registers setting fields, turn
 
 | Item | Content |
 |---|---|
-| Exports | `SettingsPlugin`, `Settings`, `settingsRoutes`, `settingRowSchema`, `settingsFileAt`, `projectSettingsFile` (package root), and the types `SettingEntry`, `SettingRowWithLayer`, `SettingType`, `SettingsFile`, `SettingsReads` |
+| Exports | `SettingsPlugin`, `Settings`, `settingsRoutes`, `settingRowSchema`, `settingsFileAt`, `projectSettingsFile`, `VIEW_MODES` (package root), and the types `SettingEntry`, `SettingRowWithLayer`, `SettingType`, `SettingsFile`, `SettingsReads`, `ViewMode` |
 | Plugin id | `settings` |
 | Service field | `app.settings` (`Settings`) |
 | Routes | `settings.get`, `settings.set` (`settingsRoutes`) |
@@ -26,14 +26,15 @@ The `settings` plugin provides `app.settings`: it registers setting fields, turn
 ## Reading, writing and layering
 
 - Values are read project layer > user layer > factory default, and every row returned by `rows()` carries a `layer` (`workspace` / `user` / `default`).
-- `forWorkspace(workspaceId)` resolves the project directory through `app.workspaces.row(workspaceId)?.cwd` and then reads the project layer from `<cwd>/.ai-zen/settings.json`; when the workspace record does not exist it answers `workspace-missing`.
+- `forWorkspace(workspace_id)` resolves the project directory through `app.workspaces.row(workspace_id)?.cwd` and then reads the project layer from `<cwd>/.ai-zen/settings.json`; when the workspace record does not exist it answers `workspace-missing`.
 - The project-level file is read again on every `forWorkspace` / `forCwd` call, so external edits take effect on the next read; the user-level file is read again on `install` and after every write.
-- `settings.get` without a `workspaceId` answers from the user layer and the factory defaults only; it returns all setting rows as `{ settings }`. `settings.set` returns the written row as `{ setting }`.
-- `settings.set` writes to the user layer; the project layer requires `layer: "workspace"` together with a `workspaceId`, and a missing `workspaceId` answers `input-invalid`. `value` is required, and input that does not fit the schema answers `input-invalid` as well.
-- Through `settings.set` (or `write({ key, value, layer?, workspaceId? })`), `value: null` removes the key from that layer's file so the value falls back to the next layer or the factory default; when `write(key, value)` is called directly, `null` is checked against the field type like any other value.
-- Before writing, the value is checked against the field type, the value list and the `range`; a value that does not fit answers `input-invalid` and states what the field requires (for example `Setting "{key}" does not accept the value {value}: the field{requirement}`). When a field with `choices` is written through `settings.set` (or `write({ key, value, layer?, workspaceId? })`), the id is also checked against the model catalog or the agent definitions, answering `default-agent-missing` / `default-model-missing` / `default-image-model-missing` when it is absent.
+- `settings.get` without a `workspace_id` answers from the user layer and the factory defaults only; it returns all setting rows as `{ settings }`. `settings.set` returns the written row as `{ setting }`.
+- `settings.set` writes to the user layer; the project layer requires `layer: "workspace"` together with a `workspace_id`, and a missing `workspace_id` answers `input-invalid`. `value` is required, and input that does not fit the schema answers `input-invalid` as well.
+- Through `settings.set` (or `write({ key, value, layer?, workspace_id? })`), `value: null` removes the key from that layer's file so the value falls back to the next layer or the factory default; when `write(key, value)` is called directly, `null` is checked against the field type like any other value.
+- Before writing, the value is checked against the field type, the value list and the `range`; a value that does not fit answers `input-invalid` and states what the field requires (for example `Setting "{key}" does not accept the value {value}: the field{requirement}`). When a field with `choices` is written through `settings.set` (or `write({ key, value, layer?, workspace_id? })`), the id is also checked against the model catalog or the agent definitions, answering `default-agent-missing` / `default-model-missing` / `default-image-model-missing` when it is absent.
 - Writes go through a temporary file and a rename (`settings.json.<pid>.tmp`); a file whose content would not change is not rewritten.
 - When a layer's file cannot be read, is not a JSON object or has a syntax error, that layer provides no field at all and the reason is logged (a syntax error with line and column); writing to that layer then answers `config-unreadable` with `Nothing was written: {why}` and the original file stays as it is.
+- Both `Settings` and `SettingsScope` extend `SettingsReads`, which has getters for the common fields: `language`, `auto_title`, `max_tool_output`, `aborted_strategy`, `default_agent`, `default_model`, `default_migration_model`, `default_image_model`, `naming_model`, `view_mode` (type `ViewMode`, values in `VIEW_MODES`), `bell_on_idle`, `child_reclaim_minutes`; other fields go through `read<T>(key)`.
 - Unknown keys in a file are warned about once and ignored when rows are produced (`rows()`, `settings.get`).
 - Keys whose value does not fit the field are warned about once when that layer is read and ignored, leaving the field on the next layer or the default (`Cannot use {key} of "{file}": this setting{requirement}, so its default is in force (wrote {raw})`).
 
@@ -46,6 +47,6 @@ The plugin has no `uninstall`: `app.unuse("settings")` and `app.stop()` remove t
 - [Plugins](index.md): the plugin interface and assembly order
 - [Settings](../../host/guide/settings.md): the field list, the two files and credentials
 - [Model catalog](../../host/guide/settings.md): the endpoints and models that `choices` refers to
-- [Agent definitions](../../host/guide/settings.md): the definition files that `defaultAgent` refers to
+- [Agent definitions](../../host/guide/settings.md): the definition files that `default_agent` refers to
 - [Plugin text](i18n.md): registering translations for `title` and `label` and the lookup order
 - [Sessions](../../host/guide/sessions.md): where the project directory comes from

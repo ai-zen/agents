@@ -56,40 +56,17 @@ $ node ping.mjs
 pong
 ```
 
-## 用 OpenAI 客户端作为模型
+## 模型适配器
 
-如果使用官方 `openai` 客户端（或具有相同 `chat.completions.create` 形状的兼容客户端），可直接用 `fromOpenAI` 得到 `Model`，无需实现适配器类：
-
-```ts
-import OpenAI from "openai";
-import { Agent, Message, fromOpenAI } from "@ai-zen/agents-core";
-
-const model = fromOpenAI(
-  new OpenAI({ apiKey: process.env.OPENAI_API_KEY, baseURL: process.env.OPENAI_BASE_URL }),
-  { model: "gpt-4.1-mini" },
-);
-
-const agent = new Agent({
-  model,
-  messages: [Message.System("Answer in one word.")],
-  lifetime: "one-shot",
-});
-console.log((await agent.runOnce("ping")).at(-1)?.content);
-```
-
-- `fromOpenAI(client, { model, id?, declaration? })`：`id` 默认取 `model`，`declaration` 默认为 `{ input: ["text"], tools: true }`。
-- 请求体固定为流式并带上 `stream_options: { include_usage: true }`；`params` 的 `maxOutputTokens`、`temperature`、`stop` 分别对应 `max_tokens`、`temperature`、`stop`，`reasoningLevel` 对应 `reasoning_effort`（`off` 时不发送）。
-- 流增量由函数转换：正文、工具调用、`reasoning_content`、`finish_reason` 与用量均映射为 `AgentNS.Delta`。
-- 消息中的 `text`、`image_url`、`file` 内容块原样转换；`image` 类型的素材块缺少 URL，会抛出 `asset-unsupported`。需要发送素材图片时，请改用 SDK 的模型适配器。
+内核不带厂商协议适配器。现成的适配器在 [agents-sdk](../sdk/guide.md)（Chat Completions、Responses、Anthropic Messages、DeepSeek、智谱、opencode-go）；需要别的方言时，实现 `Model` 的四个受保护方法即可（见下一节）。
 
 ## 模型与工具的提供方式
 
-- **模型**：实现 `Model` 的四个受保护方法即可。`formatBody` 转换请求体，`post` 发送并返回原始流，`formatStream` 把原始流转成 `AgentNS.Delta` 增量流，`formatError` 把异常转成 `AgentError`。`declaration` 声明输入类型（`text` / `image` / `file`）、是否支持工具，以及可选的上下文与思考档位；内核原样传递消息，不读取该声明，它供调用方（例如 SDK 的工具与模型能力判定）使用。若只需对接 OpenAI 兼容的 Chat Completions 接口，用 `fromOpenAI` 包装客户端即可（见上节）；其它方言（OpenAI Responses、DeepSeek、智谱、Anthropic Messages、opencode-go）的适配器位于 SDK。
+- **模型**：实现 `Model` 的四个受保护方法即可。`formatBody` 转换请求体，`post` 发送并返回原始流，`formatStream` 把原始流转成 `AgentNS.Delta` 增量流，`formatError` 把异常转成 `AgentError`。`declaration` 声明输入类型（`text` / `image` / `file`）、是否支持工具，以及可选的上下文与思考档位；内核原样传递消息，不读取该声明，它供调用方（例如 SDK 的工具与模型能力判定）使用。
 - **工具**：把实现了 `name`、`description`、`parameters` 与 `call` 的对象放入 `tools` 数组即可；`CallbackTool` 用回调实现同一接口。`requires` 与 `requiresModelInput` 由使用方判定，内核只负责在模型请求工具时按名称查找并并发执行。
 - **消息**：构造时传入 `messages` 作为历史开头；此后消息数组就是全部状态，下一批开始时由修复步骤纠正半截消息与未配对的工具结果。
-- **图片与文件**：在用户消息中放入 `image_url`（`url` 可以是 http(s) 地址或 `data:` URL）或 `file`（`file_id` / `file_data` / `filename`）内容块；`fromOpenAI` 会把它们原样放进 `content` 数组。`type: "image"` 的素材块属于 SDK 的素材存储，core 中没有对应的解析器（`fromOpenAI` 遇到它抛出 `asset-unsupported`）。
+- **图片与文件**：在用户消息中放入 `image_url`（`url` 可以是 http(s) 地址或 `data:` URL）或 `file`（`file_id` / `file_data` / `filename`）内容块，内核将它们原样交给模型适配器；`type: "image"` 的素材块属于 SDK 的素材存储，由 SDK 的模型适配器解析。
   ```ts
-  const model = fromOpenAI(client, { model: "gpt-4.1-mini", declaration: { input: ["text", "image"], tools: true } });
   const agent = new Agent({ model, messages: [Message.System("Describe the image.")], lifetime: "one-shot" });
   const image = await readFile("photo.png");
   const messages = await agent.runOnce([
@@ -97,7 +74,7 @@ console.log((await agent.runOnce("ping")).at(-1)?.content);
     { type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` } },
   ]);
   ```
-- **请求参数**：`params` 提供 `maxOutputTokens`、`reasoningLevel`、`temperature` 与 `stop`，每次请求原样交给模型适配器。
+- **请求参数**：`params` 提供 `max_output_tokens`、`reasoning_level`、`temperature` 与 `stop`，每次请求原样交给模型适配器。
 
 ## 一次性与常驻
 

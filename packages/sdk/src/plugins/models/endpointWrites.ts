@@ -30,7 +30,7 @@ export function createEndpoint(
   if (endpoints.some((row) => idOf(row) === id)) {
     throw new HostError("endpoint-exists", t("已存在 id 为「{id}」的端点", { id }), {
       entity: "endpoint",
-      endpointId: id,
+      endpoint_id: id,
     });
   }
 
@@ -53,17 +53,17 @@ export function updateEndpoint(
       throw new HostError(
         "endpoint-id-immutable",
         t("端点「{id}」的 id 不能修改：模型按 id 引用端点，改名会同时改变这些引用", { id }),
-        { entity: "endpoint", endpointId: id, nextId: patch.id },
+        { entity: "endpoint", endpoint_id: id, nextId: patch.id },
       );
     }
     delete patch.id;
   }
 
   const next = { ...endpoints[index], ...patch };
-  const firstModel = firstKeyDefaultModel(document, id, change.apiKey);
+  const firstModel = firstKeyDefaultModel(document, id, change.api_key);
   return {
     endpoints: endpoints.map((row, at) => (at === index ? next : row)),
-    ...(firstModel === undefined ? {} : { defaultModel: firstModel }),
+    ...(firstModel === undefined ? {} : { default_model: firstModel }),
   };
 }
 
@@ -75,15 +75,15 @@ export function removeEndpoint(
   const endpoints = endpointsOf(document);
   if (!endpoints.some((row) => idOf(row) === id)) throw notFound(id, t);
 
-  const models = idsOn(document.textModels, id);
-  const imageModels = idsOn(document.imageModels, id);
-  if (models.length > 0 || imageModels.length > 0) {
+  const models = idsOn(document.text_models, id);
+  const image_models = idsOn(document.image_models, id);
+  if (models.length > 0 || image_models.length > 0) {
     const hanging: string[] = [];
     if (models.length > 0) {
       hanging.push(t("模型 {ids}", { ids: models.join(" / ") }));
     }
-    if (imageModels.length > 0) {
-      hanging.push(t("图片模型 {ids}", { ids: imageModels.join(" / ") }));
+    if (image_models.length > 0) {
+      hanging.push(t("图片模型 {ids}", { ids: image_models.join(" / ") }));
     }
 
     throw new HostError(
@@ -92,7 +92,7 @@ export function removeEndpoint(
         id,
         holders: hanging.join(t("、")),
       }),
-      { entity: "endpoint", endpointId: id, models, imageModels },
+      { entity: "endpoint", endpoint_id: id, models, image_models },
     );
   }
 
@@ -101,23 +101,23 @@ export function removeEndpoint(
 
 function firstKeyDefaultModel(
   document: Record<string, unknown>,
-  endpointId: string,
-  apiKey: unknown,
+  endpoint_id: string,
+  api_key: unknown,
 ): string | undefined {
-  if (typeof apiKey !== "string" || apiKey.trim() === "") return undefined;
-  const current = textOf(document.defaultModel);
+  if (typeof api_key !== "string" || api_key.trim() === "") return undefined;
+  const current = textOf(document.default_model);
   if (current !== undefined) return undefined;
 
-  const primary = asArray(document.textModels)
+  const primary = asArray(document.text_models)
     .map((row) => asRecord(row))
-    .find((model) => textOf(model.endpointId) === endpointId && model.primary === true);
+    .find((model) => textOf(model.endpoint_id) === endpoint_id && model.primary === true);
   return primary === undefined ? undefined : textOf(primary.id);
 }
 
-function idsOn(value: unknown, endpointId: string): string[] {
+function idsOn(value: unknown, endpoint_id: string): string[] {
   return asArray(value)
     .map((row) => asRecord(row))
-    .filter((row) => textOf(row.endpointId) === endpointId)
+    .filter((row) => textOf(row.endpoint_id) === endpoint_id)
     .map((row) => textOf(row.id))
     .filter((id): id is string => id !== undefined);
 }
@@ -125,6 +125,6 @@ function idsOn(value: unknown, endpointId: string): string[] {
 function notFound(id: string, t: Translator): HostError {
   return new HostError("endpoint-missing", t("配置中没有 id 为「{id}」的端点", { id }), {
     entity: "endpoint",
-    endpointId: id,
+    endpoint_id: id,
   });
 }

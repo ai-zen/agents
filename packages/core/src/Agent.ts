@@ -32,7 +32,7 @@ export interface LifecycleContext {
 
 export interface ToolHookContext {
   agent: Agent;
-  toolCall: ToolCallContext;
+  tool_call: ToolCallContext;
 }
 
 export interface AgentHooks {
@@ -120,7 +120,7 @@ export interface OuterLoopEvent extends EventBase {
 }
 
 export interface UnknownToolEvent extends EventBase {
-  toolCall: AgentNS.ToolCall;
+  tool_call: AgentNS.ToolCall;
 }
 export interface ResponseFinishedEvent extends EventBase {
   message: AgentNS.Message;
@@ -134,10 +134,10 @@ export interface TurnFinishedEvent extends EventBase {
   message: AgentNS.Message;
 }
 export interface ToolStartedEvent extends EventBase {
-  toolCall: AgentNS.ToolCall;
+  tool_call: AgentNS.ToolCall;
 }
 export interface ToolFinishedEvent extends EventBase {
-  toolCall: AgentNS.ToolCall;
+  tool_call: AgentNS.ToolCall;
   result: AgentNS.Message;
 }
 export interface DeniedEvent extends EventBase {
@@ -197,25 +197,25 @@ export interface AgentEvents {
 
 function toInboxEntry(
   fields:
-    | { createdAt: string; priority: "low"; content?: undefined }
+    | { created_at: number; priority: "low"; content?: undefined }
     | {
-        createdAt: string;
+        created_at: number;
         priority: "high" | "low";
-        messageId?: string;
+        message_id?: string;
         source: AgentNS.MessageSource;
         content: AgentNS.MessageContent;
       },
 ): AgentNS.InboxEntry {
   if (fields.content === undefined) {
     return {
-      createdAt: fields.createdAt,
+      created_at: fields.created_at,
       priority: "low",
       content: undefined,
     };
   }
   return {
-    messageId: fields.messageId,
-    createdAt: fields.createdAt,
+    message_id: fields.message_id,
+    created_at: fields.created_at,
     priority: fields.priority,
     source: fields.source,
     content: fields.content,
@@ -224,26 +224,26 @@ function toInboxEntry(
 
 function inboxFieldsOf(
   input: AgentNS.InboxInput | undefined,
-  newMessageId: () => string,
+  new_message_id: () => string,
 ): Parameters<typeof toInboxEntry>[0] {
-  const createdAt = new Date().toISOString();
+  const created_at = Date.now();
 
-  if (input === undefined) return { createdAt, priority: "low" };
+  if (input === undefined) return { created_at, priority: "low" };
 
   if (typeof input === "string" || Array.isArray(input)) {
     return {
-      messageId: newMessageId(),
-      createdAt,
+      message_id: new_message_id(),
+      created_at,
       priority: "high",
       source: { kind: "user" },
       content: input,
     };
   }
 
-  if (input.content === undefined) return { createdAt, priority: "low" };
+  if (input.content === undefined) return { created_at, priority: "low" };
   return {
-    messageId: input.messageId ?? newMessageId(),
-    createdAt,
+    message_id: input.message_id ?? new_message_id(),
+    created_at,
     priority: input.priority,
     source: input.source,
     content: input.content,
@@ -262,10 +262,10 @@ export type HookContext =
 function denialDetailOf(hook: keyof AgentHooks, ctx: HookContext): { detail?: unknown } {
   switch (hook) {
     case "onToolStart": {
-      return { detail: { toolCall: (ctx as ToolHookContext).toolCall.tool_call } };
+      return { detail: { tool_call: (ctx as ToolHookContext).tool_call.tool_call } };
     }
     case "onUnknownTool": {
-      return { detail: { toolCall: (ctx as UnknownToolContext).toolCall } };
+      return { detail: { tool_call: (ctx as UnknownToolContext).tool_call } };
     }
     default:
       return {};
@@ -525,7 +525,7 @@ export class Agent extends AgentContext {
       this.fed = true;
     }
 
-    const entry: AgentNS.InboxEntry = toInboxEntry(inboxFieldsOf(input, () => this.newMessageId()));
+    const entry: AgentNS.InboxEntry = toInboxEntry(inboxFieldsOf(input, () => this.new_message_id()));
 
     try {
       this.inbox.push(entry);
@@ -558,9 +558,9 @@ export class Agent extends AgentContext {
     }
 
     for (const entry of entries) {
-      if (typeof entry.createdAt !== "string" || entry.createdAt === "") {
+      if (typeof entry.created_at !== "number" || !Number.isFinite(entry.created_at)) {
         throw new Error(
-          "restore() received a malformed InboxEntry: createdAt must be the stored timestamp string",
+          "restore() received a malformed InboxEntry: created_at must be the stored timestamp number",
         );
       }
       if (entry.priority !== "high" && entry.priority !== "low") {
@@ -657,8 +657,8 @@ export class Agent extends AgentContext {
     return entries;
   }
 
-  rewind(messageId: string): AgentNS.Message[] {
-    const at = this.messages.findIndex((message) => message.id === messageId);
+  rewind(message_id: string): AgentNS.Message[] {
+    const at = this.messages.findIndex((message) => message.id === message_id);
     if (at < 0) return [];
 
     const removed = this.messages.splice(at);
@@ -711,7 +711,7 @@ export class Agent extends AgentContext {
   private repair(): void {
     const before = new Map(this.messages.map((m) => [m, markOf(m)]));
 
-    const removed = reconcileAborted(this.messages, this.abortedStrategy, this.abortedReason);
+    const removed = reconcileAborted(this.messages, this.aborted_strategy, this.aborted_reason);
     for (const message of removed) this.emit("message-removed", { agent: this, message });
 
     for (const message of this.messages) {
@@ -737,11 +737,11 @@ export class Agent extends AgentContext {
       const denied = await this.dispatch("onInnerLoopStart", ctx, {
         allowed: () => {
           assistant = new Message({
-            id: this.newMessageId(),
+            id: this.new_message_id(),
             role: AgentNS.Role.Assistant,
             status: AgentNS.MessageStatus.Pending,
 
-            modelId: this.model.id,
+            model_id: this.model.id,
           });
           this.append(assistant);
           this.emit("inner-loop-start", { agent: this, message: assistant });
@@ -771,7 +771,7 @@ export class Agent extends AgentContext {
         content: Array.isArray(message.content) ? [...message.content] : message.content,
       })),
 
-      tools: this.sentTools.map((tool) => ({
+      tools: this.sent_tools.map((tool) => ({
         type: "function" as const,
         function: {
           name: tool.name,
@@ -909,15 +909,15 @@ export class Agent extends AgentContext {
   ): Promise<void> {
     const matched = this.tools.find((tool) => tool.name === call.function?.name);
 
-    if (!matched) this.emit("unknown-tool", { agent: this, toolCall: call });
+    if (!matched) this.emit("unknown-tool", { agent: this, tool_call: call });
 
     const ctx = new ToolCallContext({
       agent: this,
       cwd: this.cwd,
-      sessionId: this.sessionId,
+      session_id: this.session_id,
       tool_call: call,
       tool: matched,
-      resultMessage: result,
+      result_message: result,
       signal: inflight.controller.signal,
     });
 
@@ -926,7 +926,7 @@ export class Agent extends AgentContext {
         result.content = typeof content === "string" ? content : [...content];
       }
       if (status === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
-        result.content = this.abortedReason;
+        result.content = this.aborted_reason;
       }
       result.status = status;
       this.touch(result);
@@ -944,15 +944,15 @@ export class Agent extends AgentContext {
       denied = matched
         ? await this.dispatch(
             "onToolStart",
-            { agent: this, toolCall: ctx },
+            { agent: this, tool_call: ctx },
             {
-              allowed: () => this.emit("tool-start", { agent: this, toolCall: call }),
+              allowed: () => this.emit("tool-start", { agent: this, tool_call: call }),
             },
           )
         : await this.dispatch("onUnknownTool", {
             agent: this,
-            toolCall: call,
-            availableTools: this.tools,
+            tool_call: call,
+            available_tools: this.tools,
           });
       if (denied !== undefined) {
         result.content = denied;
@@ -960,11 +960,11 @@ export class Agent extends AgentContext {
       } else if (!matched) {
         result.content = `未知工具: ${call.function?.name}，没有找到对应的工具实现。`;
         finalize(AgentNS.MessageStatus.Completed);
-      } else if (ctx.parseError) {
-        result.content = `参数解析错误: ${ctx.parseError}\n请检查你提供的参数格式，确保是合法的 JSON。`;
+      } else if (ctx.parse_error) {
+        result.content = `参数解析错误: ${ctx.parse_error}\n请检查你提供的参数格式，确保是合法的 JSON。`;
         finalize(AgentNS.MessageStatus.Error);
       } else {
-        const running = matched.call(ctx.parsedArgs ?? {}, ctx).then(
+        const running = matched.call(ctx.parsed_args ?? {}, ctx).then(
           (value) => ({ value }),
           (error: unknown) => ({ error }),
         );
@@ -998,9 +998,9 @@ export class Agent extends AgentContext {
     if (matched && denied === undefined) {
       await this.dispatch(
         "onToolEnd",
-        { agent: this, toolCall: ctx },
+        { agent: this, tool_call: ctx },
         {
-          allowed: () => this.emit("tool-end", { agent: this, toolCall: call, result }),
+          allowed: () => this.emit("tool-end", { agent: this, tool_call: call, result }),
         },
       );
     }

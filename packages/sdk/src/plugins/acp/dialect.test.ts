@@ -29,7 +29,7 @@ describe("状态那一片过 ACP", () => {
   it("我们发得出去的每一档，过 ACP 之后都在它认得的或它自留的那几档里", () => {
     const states = statesOnOurWire();
 
-    expect(states).toEqual(expect.arrayContaining(["running", "pending", "idle", "unknown"]));
+    expect(states).toEqual(["working", "pending", "idle"]);
 
     for (const state of states) {
       const update = { sessionUpdate: "state_update", state };
@@ -110,17 +110,27 @@ describe("state_update 的 error 那一格过 ACP", () => {
     expect(onAcp?.error?.data?.code).toBe(error.code);
   });
 
-  it("不带 error 的那一片一个字没动：不必折的交回 undefined", () => {
+  it("不必折的那几片一个字没动：交回 undefined", () => {
     for (const [state, stopReason] of [
-      ["running", undefined],
+      ["idle", undefined],
       ["idle", "end_turn"],
       ["idle", "cancelled"],
+      ["unknown", undefined],
     ] as const) {
       const update = { sessionUpdate: "state_update", state, stopReason };
       expect(acpStateUpdateOf(update)).toBeUndefined();
     }
+  });
 
-    expect(acpStateUpdateOf({ sessionUpdate: "state_update", state: "unknown" })).toBeUndefined();
+  it("内部状态折成 ACP 的状态词：working→running、pending→_pending、idle 不动", () => {
+    for (const [state, onAcp] of [
+      ["working", "running"],
+      ["pending", "_pending"],
+      ["idle", undefined],
+    ] as const) {
+      const update = { sessionUpdate: "state_update", state };
+      expect(acpStateUpdateOf(update)?.state ?? state).toBe(onAcp ?? state);
+    }
   });
 
   it("error 的形状不对时不抛，那一格原样带着", () => {
@@ -139,14 +149,14 @@ interface Block {
   text?: string;
   data?: string;
   mimeType?: string;
-  _meta?: { assetId: string };
+  _meta?: { asset_id: string };
 }
 
 const ASSET_BYTES: Record<string, { mime: string; base64: string }> = {
   "asset-7": { mime: "image/png", base64: "iVBORw0KGgo=" },
 };
 
-const bytesOf: AssetBytesOf = async (assetId) => ASSET_BYTES[assetId];
+const bytesOf: AssetBytesOf = async (asset_id) => ASSET_BYTES[asset_id];
 
 async function blocksOf(section: unknown, bytes: AssetBytesOf = bytesOf): Promise<Block[]> {
   const message = { content: [section] } as unknown as AgentNS.Message;
@@ -155,20 +165,20 @@ async function blocksOf(section: unknown, bytes: AssetBytesOf = bytesOf): Promis
 
 describe("本机素材块过 ACP", () => {
   it("字节取得到：折成 ImageContent，素材 id 留在 _meta 里", async () => {
-    const [block] = await blocksOf({ type: "image", assetId: "asset-7" });
+    const [block] = await blocksOf({ type: "image", asset_id: "asset-7" });
     expect(block).toEqual({
       type: "image",
       data: "iVBORw0KGgo=",
       mimeType: "image/png",
-      _meta: { assetId: "asset-7" },
+      _meta: { asset_id: "asset-7" },
     });
   });
 
   it("mimeType 以 asset.get 回来那一格为准，段上那一格只是提示", async () => {
     const [block] = await blocksOf({
       type: "image",
-      assetId: "asset-7",
-      mimeType: "image/jpeg",
+      asset_id: "asset-7",
+      mime_type: "image/jpeg",
     });
     expect(block?.type).toBe("image");
     expect(block?.mimeType).toBe("image/png");
@@ -176,7 +186,7 @@ describe("本机素材块过 ACP", () => {
   });
 
   it("字节取不到（素材删了）：退回一句占位，里头点得出素材 id 与「取不到」", async () => {
-    const [block] = await blocksOf({ type: "image", assetId: "asset-gone" });
+    const [block] = await blocksOf({ type: "image", asset_id: "asset-gone" });
     expect(block?.type).toBe("text");
     expect(block?.text).toContain("asset-gone");
     expect(block?.text).toContain("无法取得");
@@ -185,28 +195,28 @@ describe("本机素材块过 ACP", () => {
   it("占位里带上段上有过的名字与类型，没有就不提（不抄默认值）", async () => {
     const [named] = await blocksOf({
       type: "image",
-      assetId: "asset-gone",
+      asset_id: "asset-gone",
       label: "cat.jpg",
-      mimeType: "image/jpeg",
+      mime_type: "image/jpeg",
     });
     expect(named?.text).toContain("cat.jpg");
     expect(named?.text).toContain("image/jpeg");
 
-    const [bare] = await blocksOf({ type: "image", assetId: "asset-gone" });
+    const [bare] = await blocksOf({ type: "image", asset_id: "asset-gone" });
     expect(bare?.text).not.toContain("名字");
     expect(bare?.text).not.toContain("类型");
   });
 
   it("段上没有可用的素材 id：折成占位，一次 asset.get 都不发", async () => {
     const asked: string[] = [];
-    const counting: AssetBytesOf = async (assetId) => {
-      asked.push(assetId);
-      return ASSET_BYTES[assetId];
+    const counting: AssetBytesOf = async (asset_id) => {
+      asked.push(asset_id);
+      return ASSET_BYTES[asset_id];
     };
     for (const section of [
       { type: "image" },
-      { type: "image", assetId: 42 },
-      { type: "image", assetId: "" },
+      { type: "image", asset_id: 42 },
+      { type: "image", asset_id: "" },
     ]) {
       const [block] = await blocksOf(section, counting);
       expect(block?.type).toBe("text");
@@ -217,9 +227,9 @@ describe("本机素材块过 ACP", () => {
 
   it("出网形状那两段（image_url / file）照旧折占位，也不为它们取字节", async () => {
     const asked: string[] = [];
-    const counting: AssetBytesOf = async (assetId) => {
-      asked.push(assetId);
-      return ASSET_BYTES[assetId];
+    const counting: AssetBytesOf = async (asset_id) => {
+      asked.push(asset_id);
+      return ASSET_BYTES[asset_id];
     };
     for (const section of [
       { type: "image_url", image_url: { url: "https://example.test/cat.png" } },
@@ -238,8 +248,8 @@ describe("本机素材块过 ACP", () => {
       "一张图",
       42,
       { type: "image" },
-      { type: "image", assetId: 42 },
-      { type: "image", assetId: "" },
+      { type: "image", asset_id: 42 },
+      { type: "image", asset_id: "" },
       { type: "text" },
       { type: "image_url", image_url: { url: "https://example.test/cat.png" } },
     ];
@@ -266,7 +276,7 @@ describe("本机素材块过 ACP", () => {
       id: "m1",
       content: [
         { type: "text", text: "看图" },
-        { type: "image", assetId: "asset-7" },
+        { type: "image", asset_id: "asset-7" },
         { type: "text", text: "就这样" },
       ],
     };
@@ -281,19 +291,19 @@ function noticeRow(overrides: Record<string, unknown> = {}): Record<string, unkn
     id: "n1",
     level: "info",
     code: "guard-blocked",
-    sessionId: "s1",
+    session_id: "s1",
     message: "这句话被挡下了",
-    durationMs: null,
-    createdAt: 1,
+    duration_ms: null,
+    created_at: 1,
     ...overrides,
   };
 }
 
 function sessionRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    sessionId: "s1",
+    session_id: "s1",
     name: "读配置那个会话",
-    updatedAt: 1_700_000_000_000,
+    updated_at: 1_700_000_000_000,
     alive: true,
     ...overrides,
   };

@@ -9,7 +9,7 @@
           "type": "string",
           "description": "Text to look for; empty or whitespace-only text matches nothing"
         },
-        "sessionId": {
+        "session_id": {
           "type": "string",
           "description": "Optional: restrict the search to this one session. It has to lie inside the scope chosen by `scope` (a session in this workspace, or one in this session's handoff lineage), otherwise the call is refused."
         },
@@ -35,11 +35,11 @@
     "parameters": {
       "type": "object",
       "properties": {
-        "sessionId": {
+        "session_id": {
           "type": "string",
           "description": "Session that holds the message"
         },
-        "messageId": {
+        "message_id": {
           "type": "string",
           "description": "Message id (from a search hit or from a session history listing)"
         },
@@ -54,7 +54,7 @@
           "description": "Neighbouring messages after it (default 2, at most 10)"
         }
       },
-      "required": ["sessionId", "messageId"],
+      "required": ["session_id", "message_id"],
       "additionalProperties": false
     }
   },
@@ -100,13 +100,13 @@
           "type": "string",
           "description": "File path"
         },
-        "withColCountMap": {
+        "with_col_count_map": {
           "type": ["boolean", "null"],
           "description": "Whether to return a per-line column count map (object: line index → column count, line index is 0-based). null means false. When there are many lines the map may be too large; in that case only the overview fields are returned.",
           "default": false
         }
       },
-      "required": ["path", "withColCountMap"],
+      "required": ["path", "with_col_count_map"],
       "additionalProperties": false
     }
   },
@@ -164,21 +164,21 @@
           "items": {
             "type": "object",
             "properties": {
-              "oldText": {
+              "old_text": {
                 "type": "string",
                 "description": "Text to replace"
               },
-              "newText": {
+              "new_text": {
                 "type": "string",
                 "description": "Replacement text"
               },
-              "isReplaceAll": {
+              "is_replace_all": {
                 "type": ["boolean", "null"],
-                "description": "Whether to replace all matches (null means false: only the first match is replaced). Make sure the oldText you provide is precise enough to avoid unintended replacements",
+                "description": "Whether to replace all matches (null means false: only the first match is replaced). Make sure the old_text you provide is precise enough to avoid unintended replacements",
                 "default": false
               }
             },
-            "required": ["oldText", "newText", "isReplaceAll"],
+            "required": ["old_text", "new_text", "is_replace_all"],
             "additionalProperties": false
           }
         }
@@ -189,7 +189,7 @@
   },
   {
     "name": "edit",
-    "description": "Edit text in a file: replace one exact match, or all matches when isReplaceAll is true. Never issue two edits to the same file in one reply: each call reads the file and writes it back, so the later write discards the earlier change.",
+    "description": "Edit text in a file: replace one exact match, or all matches when is_replace_all is true. Never issue two edits to the same file in one reply: each call reads the file and writes it back, so the later write discards the earlier change.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -197,21 +197,21 @@
           "type": "string",
           "description": "File path"
         },
-        "oldText": {
+        "old_text": {
           "type": "string",
           "description": "Text to replace"
         },
-        "newText": {
+        "new_text": {
           "type": "string",
           "description": "Replacement text"
         },
-        "isReplaceAll": {
+        "is_replace_all": {
           "type": ["boolean", "null"],
-          "description": "Whether to replace all matches (null means false: only the first match is replaced). Make sure the oldText you provide is precise enough to avoid unintended replacements",
+          "description": "Whether to replace all matches (null means false: only the first match is replaced). Make sure the old_text you provide is precise enough to avoid unintended replacements",
           "default": false
         }
       },
-      "required": ["path", "oldText", "newText", "isReplaceAll"],
+      "required": ["path", "old_text", "new_text", "is_replace_all"],
       "additionalProperties": false
     }
   },
@@ -371,7 +371,7 @@
   },
   {
     "name": "create_session",
-    "description": "Open a PEER SESSION: a separate session with its own agent that works on `prompt` alongside this one (own context, own usage, and it stays readable in the session list afterwards). Use it for work that can happen in parallel with mine instead of blocking me. This call returns as soon as the session exists: it does not wait for that session's answer. When it answers, that answer reaches me on its own: I created this session, so every answer it gives is delivered to me as a message from it. There is nothing to watch and nothing to poll — and nothing it has to remember to do. Posting to a session I did not create is the other case: its answers go to the session that created it, not to me. Creating is not limited by level either: a session I created can open sessions of its own, as deep as the work needs — and posting a message is not limited the same way, any session may post a message to any other. By default the new session works in this session's workspace; pass `cwd` to work in another directory (an existing workspace for it is reused, otherwise one is created). Remember the returned `label` as well as `sessionId`: in a long session I may no longer recall the id, and the label is how I refer to this session.",
+    "description": "Open a PEER SESSION: a separate session with its own agent that works on `prompt` alongside this one (own context, own usage, and it stays readable in the session list afterwards). Use it for work that can happen in parallel with mine instead of blocking me. This call returns as soon as the session exists: it does not wait for that session's answer. When it answers, that answer reaches me on its own: I created this session, so every answer it gives is delivered to me as a message from it. There is nothing to watch and nothing to poll — and nothing it has to remember to do. While someone is attending that session directly, its answers stay there instead and are not delivered to me. Posting to a session I did not create is the other case: its answers go to the session that created it, not to me. Creating is not limited by level either: a session I created can open sessions of its own, as deep as the work needs — and posting a message is not limited the same way, any session may post a message to any other. By default the new session works in this session's workspace; pass `cwd` to work in another directory (an existing workspace for it is reused, otherwise one is created). Remember the returned `label` as well as `session_id`: in a long session I may no longer recall the id, and the label is how I refer to this session.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -379,15 +379,10 @@
           "type": "string",
           "description": "What that session should do. Write it as a self-contained task: the new session starts from an empty context and cannot see this session."
         },
-        "agentId": {
+        "agent_id": {
           "type": ["string", "null"],
           "description": "Agent (by id) that runs the new session (null means the agent of this session)\n\nAgent descriptions:\n  - default: No description",
           "enum": ["default", null]
-        },
-        "modelId": {
-          "type": ["string", "null"],
-          "description": "Model id for the new session (null means the usual resolution: session > agent definition > global default)",
-          "enum": ["test-model", "nowhere", null]
         },
         "label": {
           "type": ["string", "null"],
@@ -398,41 +393,41 @@
           "description": "Working directory for the new session (null means the workspace of this session). Must be an existing directory: an existing workspace for that directory is reused, otherwise one is created."
         }
       },
-      "required": ["prompt", "agentId", "modelId", "label"],
+      "required": ["prompt", "agent_id", "label"],
       "additionalProperties": false
     }
   },
   {
     "name": "read_session_status",
-    "description": "Check a session created earlier: whether it is working or idle right now, and whether it is still alive (`alive: false` means no agent is behind it any more — after a restart that is every session). With `alive: false` the status is null: there is no agent, so there is no busy/idle reading to give. `found: false` means there is no such session at all. About that session the answer gives exactly two facts: whether it is busy (that one state) and `lastMessage` — a short excerpt of the last thing it said (cut at 300 characters; null while it has not said anything yet); the `label` is only the name it was created with. That excerpt is all I get: the answer is never the full transcript and never its history, it carries no message list and no message count, and it does not say what that session is doing — so do not use it to fetch context. This is a single check, not a waiting loop: which of those states it is in (or that it is not there any more) is a fact about this moment only, and it does not tell me when anything will happen. Do not poll. Use it when I need a snapshot — especially for a session I did not create: its answers go to the session that created it, so they never reach me on their own and this check is the only way I can see what it said. For a session I created, its answers arrive by themselves and this check adds nothing to them. If I no longer remember the `sessionId`, the `label` returned by create_session is what identifies the session — it comes back in the answer, so I can tell them apart.",
+    "description": "Check a session created earlier: whether it is working or idle right now, and whether it is still alive (`alive: false` means no agent is behind it any more — after a restart that is every session). With `alive: false` the status is null: there is no agent, so there is no busy/idle reading to give. `found: false` means there is no such session at all. About that session the answer gives exactly two facts: whether it is busy (that one state) and `lastMessage` — a short excerpt of the last thing it said (cut at 300 characters; null while it has not said anything yet); the `label` is only the name it was created with. That excerpt is all I get: the answer is never the full transcript and never its history, it carries no message list and no message count, and it does not say what that session is doing — so do not use it to fetch context. This is a single check, not a waiting loop: which of those states it is in (or that it is not there any more) is a fact about this moment only, and it does not tell me when anything will happen. Do not poll. Use it when I need a snapshot — especially for a session I did not create: its answers go to the session that created it, so they never reach me on their own and this check is the only way I can see what it said. For a session I created, its answers arrive by themselves unless someone is attending it directly — then they stay there and this check is how I see them; otherwise this check adds nothing to them. If I no longer remember the `session_id`, the `label` returned by create_session is what identifies the session — it comes back in the answer, so I can tell them apart.",
     "parameters": {
       "type": "object",
       "properties": {
-        "sessionId": {
+        "session_id": {
           "type": "string",
-          "description": "The sessionId returned by create_session (that is the peer session's own id)"
+          "description": "The session_id returned by create_session (that is the peer session's own id)"
         }
       },
-      "required": ["sessionId"],
+      "required": ["session_id"],
       "additionalProperties": false
     }
   },
   {
     "name": "post_message",
-    "description": "Post a message to another session (one created by create_session, or any session I know the id of) — it is how I talk to that side instead of opening a new one. Posting does not depend on how the two of us are related, but whether an answer comes back does, and the two cases are not the same: A session I created answers me on its own — when it answers, that answer is delivered to me as a message from it; I do not have to ask for that and nothing needs polling. A session I did not create answers the session that created it, not me: nothing comes back to me on its own. If I need a reply, I must say so in the message itself and ask it to post back to me — only then does it know I am waiting, and it still may not reply. The call returns whether the message was taken, plus whether that session is one I created (that is what decides whether its answers reach me). That is all it confirms: whether or when it acts on the message is not promised. It does not wait for anything and it does not come back later. If I no longer remember the `sessionId`, the `label` returned by create_session is how I identify that session.",
+    "description": "Post a message to another session (one created by create_session, or any session I know the id of) — it is how I talk to that side instead of opening a new one. Posting does not depend on how the two of us are related, but whether an answer comes back does, and the two cases are not the same: A session I created answers me on its own — when it answers, that answer is delivered to me as a message from it; I do not have to ask for that and nothing needs polling. A session I did not create answers the session that created it, not me: nothing comes back to me on its own. If I need a reply, I must say so in the message itself and ask it to post back to me — only then does it know I am waiting, and it still may not reply. The call returns whether the message was taken, plus whether that session is one I created (that is what decides whether its answers reach me). That is all it confirms: whether or when it acts on the message is not promised. It does not wait for anything and it does not come back later. If I no longer remember the `session_id`, the `label` returned by create_session is how I identify that session.",
     "parameters": {
       "type": "object",
       "properties": {
-        "sessionId": {
+        "session_id": {
           "type": "string",
-          "description": "The sessionId returned by create_session (that is the peer session's own id)"
+          "description": "The session_id returned by create_session (that is the peer session's own id)"
         },
         "content": {
           "type": "string",
           "description": "What to say to that side. Write it as a self-contained instruction: it cannot see this session, it only has its own history."
         }
       },
-      "required": ["sessionId", "content"],
+      "required": ["session_id", "content"],
       "additionalProperties": false
     }
   },
@@ -442,16 +437,16 @@
     "parameters": {
       "type": "object",
       "properties": {
-        "sessionId": {
+        "session_id": {
           "type": "string",
-          "description": "The sessionId of the session to wake"
+          "description": "The session_id of the session to wake"
         },
         "message": {
           "type": "string",
           "description": "Optional: one message to hand it once the agent is up. Write it as a self-contained instruction, the same way post_message asks for it."
         }
       },
-      "required": ["sessionId"],
+      "required": ["session_id"],
       "additionalProperties": false
     }
   }

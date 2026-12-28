@@ -48,22 +48,22 @@ export class AsyncTimeoutTool implements Tool {
       return `${ASYNC_TIMEOUT_TOOL} expects "label" to be a string when given, got ${JSON.stringify(given)}`;
     }
 
-    const sessionId = ctx.sessionId;
-    if (sessionId === undefined) {
+    const session_id = ctx.session_id;
+    if (session_id === undefined) {
       throw new Error(
         `${ASYNC_TIMEOUT_TOOL} needs a session to deliver its message to, and this call has none: ` +
           "an executor without an inbox (one-shot) can never take it back",
       );
     }
 
-    const taskId = this.tasks.timer({ sessionId, agent: ctx.agent, ms, label });
+    const task_id = this.tasks.timer({ session_id, agent: ctx.agent, ms, label });
 
     return JSON.stringify({
       started: true,
-      taskId,
+      task_id,
       ms,
       ...(label === undefined ? {} : { label }),
-      note: `The timer runs as task "${taskId}". Do not wait for it: the system will notify you in ${ms}ms. Nothing checks a timer, so do not poll.`,
+      note: `The timer runs as task "${task_id}". Do not wait for it: the system will notify you in ${ms}ms. Nothing checks a timer, so do not poll.`,
     });
   }
 }

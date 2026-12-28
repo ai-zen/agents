@@ -111,7 +111,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
 
   const report: Rejection[] = [];
   const allowed: Record<Dimension, string[]> = { tools: [], skills: [], mcps: [] };
-  const hasImageModels = (app.models?.imageModels().length ?? 0) > 0;
+  const hasImageModels = (app.models?.image_models().length ?? 0) > 0;
   const kept: { source: Source; names: string[] }[] = [];
 
   for (const { source, candidates } of listed) {
