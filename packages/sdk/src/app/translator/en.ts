@@ -436,9 +436,9 @@ export const en: Record<string, string> = {
   语言: "Language",
   自动命名: "Automatic naming",
   工具输出上限: "Tool output limit",
-  中断的那一轮: "The interrupted round",
-  "被中断的那一轮是保留进下一轮请求（工具结果按理由补全），还是整块丢掉":
-    "Whether an interrupted round is kept in the next request (tool results filled with the reason) or dropped whole",
+  中断的回合: "The interrupted round",
+  "被中断的回合是保留进下一轮请求（缺的工具结果补一条中断结果，正文写理由），还是整块丢掉":
+    "Whether an interrupted round is kept in the next request (a missing tool result is supplied as an abort result carrying the reason) or dropped whole",
   默认助手定义: "Default agent",
   默认模型: "Default model",
   迁移模型: "Migration model",

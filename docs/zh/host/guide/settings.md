@@ -34,7 +34,7 @@ locale: zh
 | `viewMode` | `detailed`、`brief` | `detailed` | 终端回复的显示级别 |
 | `bellOnIdle` | 布尔 | `true` | 一轮结束或需要作答时，若已经十秒没有按键就在终端响铃 |
 | `autoRefreshTools` | `inner-loop-start`、`outer-loop-start`、`off` | `inner-loop-start` | 目录中新增工具、技能或 MCP 后模型何时可见 |
-| `abortedStrategy` | `keep`、`drop` | `keep` | 被中断的那一轮是保留进下一轮请求（缺的工具结果按理由补全），还是整块丢掉 |
+| `abortedStrategy` | `keep`、`drop` | `keep` | 被中断的回合是保留进下一轮请求（缺的工具结果补一条 `abort` 结果，正文写理由），还是整块丢掉 |
 | `defaultMigrationModel` | 模型 id | `deepseek-flash` | 迁移使用的模型 |
 
 `defaultAgent`、`defaultModel`、`defaultImageModel`、`namingModel` 与 `defaultMigrationModel` 属于引用：写入的 id 必须存在于目录中，否则返回 `default-agent-missing` / `default-model-missing` / `default-image-model-missing`。完整字段表与各字段的校验细则见[设置插件参考](../../sdk/plugins/settings.md)。

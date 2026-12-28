@@ -107,7 +107,7 @@ start() → outer loop
 ## 设计原则
 
 - 消息数组即为全部状态：没有影子副本、快照或 diff。下一批开头的修复步骤会修正半截消息或未配对的工具结果。
-- 中断是数据而非回滚：`abortedStrategy` 决定被中断的那一轮保留（`keep`：回答留下模型已说的内容，缺结果的工具调用补一条正文为 `abortedReason` 的结果）还是删除（`drop`）。两者均为构造选项。
+- 中断是数据而非回滚：`abortedStrategy` 决定被中断的回合保留（`keep`：回答留下模型已说的内容，缺结果的工具调用补一条 `status: "abort"`、正文为 `abortedReason` 的结果）还是删除（`drop`）。两者均为构造选项。工具结果消息的 `status` 就是它的结局（`completed` / `error` / `abort`），修复与恢复都不改写它，被中断的消息照常进入下一轮请求。
 - 错误保留在失败对象上：`AgentError` 携带以下错误码之一（`request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`）；同一实例既是 `failed` 事件的载荷，也是消息的 `error`，因此可通过 `AgentError.fromJSON()` 从存储中重建。
 - 观察与干预分离：`on()` 报告，`use()` 决策，只有上文列出的可拒绝钩子拥有否决权。
 

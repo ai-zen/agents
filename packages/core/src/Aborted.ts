@@ -5,6 +5,37 @@ export type AbortedStrategy = "drop" | "keep";
 
 export const DEFAULT_ABORTED_REASON = "用户中断了会话";
 
+export function isSendable(message: AgentNS.Message): boolean {
+  if (message.omit === true) return false;
+  switch (message.status) {
+    case undefined:
+    case AgentNS.MessageStatus.Completed:
+    case AgentNS.MessageStatus.Aborted:
+      return true;
+    case AgentNS.MessageStatus.Error:
+      return message.role === AgentNS.Role.Tool || message.role === AgentNS.Role.Function;
+    default:
+      return false;
+  }
+}
+
+export function isSendableCall(call: AgentNS.ToolCall): boolean {
+  return (
+    call.type === "function" &&
+    typeof call.id === "string" &&
+    call.id !== "" &&
+    typeof call.function?.name === "string" &&
+    call.function.name !== ""
+  );
+}
+
+export function hasContent(message: AgentNS.Message): boolean {
+  const content = message.content;
+  if (typeof content === "string") return content.trim() !== "";
+  if (Array.isArray(content)) return content.length > 0;
+  return false;
+}
+
 interface CallKey {
   readonly id: string | undefined;
   readonly name: string | undefined;
@@ -16,23 +47,6 @@ function isToolResult(m: AgentNS.Message): boolean {
 
 function hasText(value: string | undefined | null): boolean {
   return typeof value === "string" && value.trim() !== "";
-}
-
-function hasContent(m: AgentNS.Message): boolean {
-  const content = m.content;
-  if (typeof content === "string") return hasText(content);
-  if (Array.isArray(content)) return content.length > 0;
-  return false;
-}
-
-function isSendableCall(call: AgentNS.ToolCall): boolean {
-  return (
-    call.type === "function" &&
-    typeof call.id === "string" &&
-    call.id !== "" &&
-    typeof call.function?.name === "string" &&
-    call.function.name !== ""
-  );
 }
 
 function isJson(text: string | undefined): boolean {
@@ -76,14 +90,14 @@ function madeResult(call: CallKey, reason: string): AgentNS.Message {
       tool_call_id: call.id,
       name: call.name,
       content: reason,
-      status: AgentNS.MessageStatus.Completed,
+      status: AgentNS.MessageStatus.Aborted,
     });
   }
   return new Message({
     role: AgentNS.Role.Function,
     name: call.name,
     content: reason,
-    status: AgentNS.MessageStatus.Completed,
+    status: AgentNS.MessageStatus.Aborted,
   });
 }
 
@@ -108,55 +122,63 @@ export function reconcileAborted(
     if (assistant.omit === true) continue;
 
     repairArguments(assistant.tool_calls);
+    if (assistant.tool_calls !== undefined) {
+      const sendable = assistant.tool_calls.filter(isSendableCall);
+      assistant.tool_calls = sendable.length === 0 ? undefined : sendable;
+    }
 
     const results: AgentNS.Message[] = [];
     let j = i + 1;
     while (j < messages.length && isToolResult(messages[j]!)) results.push(messages[j++]!);
 
     const calls = callsOf(assistant);
-    const resultOf = (call: CallKey): AgentNS.Message | undefined =>
-      results.find((result) => keyOfResult(result) === keyOfCall(call));
-    const present = calls
-      .map(resultOf)
-      .filter((result): result is AgentNS.Message => result !== undefined);
-
-    const aborted =
-      assistant.status === AgentNS.MessageStatus.Aborted ||
-      present.some((result) => result.status === AgentNS.MessageStatus.Aborted);
-    if (!aborted) continue;
-
-    if (strategy === "drop") {
-      doomed.add(assistant);
-      for (const result of present) doomed.add(result);
-      continue;
+    const pairs = new Set<AgentNS.Message>();
+    for (const call of calls) {
+      const result = results.find((one) => keyOfResult(one) === keyOfCall(call));
+      if (result !== undefined) pairs.add(result);
+    }
+    for (const result of results) {
+      if (!pairs.has(result)) doomed.add(result);
     }
 
-    if (assistant.tool_calls !== undefined && assistant.tool_calls.length > 0) {
-      const sendable = assistant.tool_calls.filter(isSendableCall);
-      assistant.tool_calls = sendable.length === 0 ? undefined : sendable;
+    const interrupted =
+      assistant.status === AgentNS.MessageStatus.Aborted ||
+      results.some(
+        (result) => pairs.has(result) && result.status === AgentNS.MessageStatus.Aborted,
+      );
+
+    if (interrupted && strategy === "drop") {
+      doomed.add(assistant);
+      for (const result of results) doomed.add(result);
+      continue;
     }
 
     if (calls.length === 0) {
-      if (!hasContent(assistant) && !hasText(assistant.reasoning?.text)) {
+      if (
+        assistant.status === AgentNS.MessageStatus.Aborted &&
+        !hasContent(assistant) &&
+        !hasText(assistant.reasoning?.text)
+      ) {
         doomed.add(assistant);
-        continue;
       }
-      assistant.status = AgentNS.MessageStatus.Completed;
       continue;
     }
 
-    assistant.status = AgentNS.MessageStatus.Completed;
-
     const added: AgentNS.Message[] = [];
     for (const call of calls) {
-      const result = resultOf(call);
+      const result = results.find((one) => keyOfResult(one) === keyOfCall(call));
       if (result === undefined) {
         added.push(madeResult(call, reason));
         continue;
       }
-      if (result.status !== AgentNS.MessageStatus.Completed) {
-        result.status = AgentNS.MessageStatus.Completed;
-        if (!hasContent(result)) result.content = reason;
+      if (
+        result.status === AgentNS.MessageStatus.Pending ||
+        result.status === AgentNS.MessageStatus.Writing
+      ) {
+        result.status = AgentNS.MessageStatus.Aborted;
+      }
+      if (result.status === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
+        result.content = reason;
       }
     }
 

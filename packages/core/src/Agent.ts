@@ -9,7 +9,7 @@ import { PickRequired } from "./Common.js";
 import { ToolCallContext } from "./ToolCallContext.js";
 import { Message } from "./Message.js";
 import { inboxEntryMessage } from "./Inbox.js";
-import { reconcileAborted } from "./Aborted.js";
+import { hasContent, isSendable, isSendableCall, reconcileAborted } from "./Aborted.js";
 import { applyChunk } from "./applyChunk.js";
 
 export type HookResult = string | void | Promise<string | void>;
@@ -786,11 +786,7 @@ export class Agent extends AgentContext {
   }
 
   private visibleMessages(): AgentNS.Message[] {
-    return this.messages.filter(
-      (message) =>
-        (message.status === undefined || message.status === AgentNS.MessageStatus.Completed) &&
-        !message.omit,
-    );
+    return this.messages.filter(isSendable);
   }
 
   private async runTurn(assistant: Message, ctx: InnerLoopContext): Promise<boolean> {
@@ -896,9 +892,7 @@ export class Agent extends AgentContext {
   }
 
   private async runTools(assistant: Message, inflight: Inflight): Promise<boolean> {
-    const calls = (assistant.tool_calls ?? []).filter(
-      (tc) => tc.type === "function" && tc.function,
-    );
+    const calls = (assistant.tool_calls ?? []).filter(isSendableCall);
     if (calls.length === 0) return false;
 
     const jobs = calls.map((call) => ({ call, result: this.append(Message.Tool(call)) }));
@@ -927,11 +921,22 @@ export class Agent extends AgentContext {
       signal: inflight.controller.signal,
     });
 
-    const finalize = (status: AgentNS.MessageStatus) => {
-      result.status = inflight.controller.signal.aborted ? AgentNS.MessageStatus.Aborted : status;
+    const finalize = (status: AgentNS.MessageStatus, content?: AgentNS.ToolResult) => {
+      if (content !== undefined) {
+        result.content = typeof content === "string" ? content : [...content];
+      }
+      if (status === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
+        result.content = this.abortedReason;
+      }
+      result.status = status;
       this.touch(result);
 
       this.settle(result);
+    };
+
+    const failedContent = (error: unknown): string => {
+      const message = (error as { message?: string } | undefined)?.message ?? String(error);
+      return `执行工具 ${call.function?.name} 时出错: ${message}`;
     };
 
     let denied: string | undefined;
@@ -957,28 +962,37 @@ export class Agent extends AgentContext {
         finalize(AgentNS.MessageStatus.Completed);
       } else if (ctx.parseError) {
         result.content = `参数解析错误: ${ctx.parseError}\n请检查你提供的参数格式，确保是合法的 JSON。`;
-        finalize(AgentNS.MessageStatus.Completed);
+        finalize(AgentNS.MessageStatus.Error);
       } else {
-        const running = matched.call(ctx.parsedArgs ?? {}, ctx);
-        const outcome: AgentNS.ToolResult | undefined = await Promise.race([
-          running,
-          inflight.abortRx.then(() => undefined),
-        ]);
+        const running = matched.call(ctx.parsedArgs ?? {}, ctx).then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        );
+        const first = await Promise.race([running, inflight.abortRx.then(() => undefined)]);
 
-        const settled: AgentNS.ToolResult | undefined =
-          outcome ??
+        const settled =
+          first ??
           (await Promise.race([
             running,
             new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined))),
           ]));
-        if (settled !== undefined) {
-          result.content = typeof settled === "string" ? settled : [...settled];
+        if (settled === undefined) {
+          finalize(AgentNS.MessageStatus.Aborted);
+        } else if ("error" in settled) {
+          result.content = failedContent(settled.error);
+          finalize(
+            first === undefined ? AgentNS.MessageStatus.Aborted : AgentNS.MessageStatus.Error,
+          );
+        } else {
+          finalize(
+            first === undefined ? AgentNS.MessageStatus.Aborted : AgentNS.MessageStatus.Completed,
+            settled.value,
+          );
         }
-        finalize(AgentNS.MessageStatus.Completed);
       }
     } catch (error: any) {
-      result.content = `执行工具 ${call.function?.name} 时出错: ${error?.message ?? String(error)}`;
-      finalize(AgentNS.MessageStatus.Completed);
+      result.content = failedContent(error);
+      finalize(AgentNS.MessageStatus.Error);
     }
 
     if (matched && denied === undefined) {

@@ -24,7 +24,7 @@ npm i @ai-zen/agents-core
 |---|---|
 | 版本与常量 | `CORE_VERSION`、`DENIABLE_HOOKS`、`REASONING_LEVELS`、`DEFAULT_ABORTED_REASON` |
 | 类 | `Agent`、`AgentContext`、`Message`、`Model`、`ToolCallContext`、`CallbackTool`、`AgentError` |
-| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`keepsAbortedAnswer`、`reconcileAborted`、`fromOpenAI` |
+| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`isSendable`、`isSendableCall`、`hasContent`、`keepsAbortedAnswer`、`reconcileAborted`、`fromOpenAI` |
 | 命名空间与常量对象 | `AgentNS`（`Role`、`MessageStatus`、`FinishReason` 枚举，消息、条目、增量等类型）、`ZERO_USAGE` |
 | 类型 | `AgentErrorCode`、`HookResult`、`HookContext`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`DeltaSource`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`OpenAIClient`、`OpenAIChatCompletions`、`FromOpenAIOptions`、`Tool`、`ToolDeclaration`、`AbortedStrategy`（`"drop" \| "keep"`）、`PickRequired<T, K>` |
 
@@ -43,8 +43,8 @@ npm i @ai-zen/agents-core
 | `sentTools` | `ToolDeclaration[]` | 等于 `tools` | 请求中声明给模型的工具，可与 `tools` 分开 |
 | `lifetime` | `"resident" \| "one-shot"` | `"resident"` | 见下文生命周期差异 |
 | `newMessageId` | `() => string` | `generateMessageId` | 消息 id 生成器 |
-| `abortedStrategy` | `"drop" \| "keep"` | `"keep"` | 被中断的那一轮在下一批开头的修复步骤中整块丢掉，还是保留进请求（缺的工具结果按 `abortedReason` 补全） |
-| `abortedReason` | `string` | `用户中断了会话` | `keep` 时写入空工具结果与补出来的结果的文本 |
+| `abortedStrategy` | `"drop" \| "keep"` | `"keep"` | 被中断的回合在下一批开头的修复步骤中整块丢掉，还是保留进请求（缺的工具结果补一条 `abort` 结果，正文为 `abortedReason`） |
+| `abortedReason` | `string` | `用户中断了会话` | `keep` 时写入空 `abort` 工具结果与补出来的结果的文本 |
 
 ## 入口方法
 
@@ -130,7 +130,7 @@ npm i @ai-zen/agents-core
 
 ## 消息
 
-`Message` 实现 `AgentNS.Message`，构造参数为 `PickRequired<Message | "role">`：`role` 必填，`id` 缺省用 `generateMessageId()`（优先 `crypto.randomUUID()`），`createdAt` 缺省为 `Date.now()`。字段：`id`、`createdAt`、`role`、`content`、`name`、`function_call`、`tool_call_id`、`tool_calls`、`modelId`、`reasoning`（`{ text?, receipts? }`）、`status`、`finish_reason`、`usage`、`hidden`、`omit`、`source`、`error`。只有 `status` 为 `undefined` 或 `completed` 且 `omit !== true` 的消息进入请求。
+`Message` 实现 `AgentNS.Message`，构造参数为 `PickRequired<Message | "role">`：`role` 必填，`id` 缺省用 `generateMessageId()`（优先 `crypto.randomUUID()`），`createdAt` 缺省为 `Date.now()`。字段：`id`、`createdAt`、`role`、`content`、`name`、`function_call`、`tool_call_id`、`tool_calls`、`modelId`、`reasoning`（`{ text?, receipts? }`）、`status`、`finish_reason`、`usage`、`hidden`、`omit`、`source`、`error`。`isSendable(message)` 判断消息进不进下一轮请求：`omit !== true` 且 `status` 为 `undefined`、`completed` 或 `abort`，外加 `role` 为 `tool` / `function` 的 `error` 消息（失败的请求与 `error` 助手消息不进请求）。
 
 静态工厂：`Message.System(content = "")` 与 `Message.User(content, source?)` 为 `completed`；`Message.Assistant(content = "")`、`Message.Tool(tool_call, result = "")`（取 `tool_call.id` 与函数名）、`Message.Function(function_call, result = "")` 为 `pending`。
 
@@ -193,16 +193,18 @@ interface Tool {
 2. 按函数名在 `tools` 中查找实现；找不到时发出 `unknown-tool` 并进入 `onUnknownTool` 钩子；
 3. 构造 `ToolCallContext`：`agent`、`cwd`、`sessionId`、`tool_call`、`tool`、`resultMessage`、`signal`；`function.arguments` 存在时 `JSON.parse` 到 `parsedArgs`，失败时 `parseError` 记录错误消息；
 4. 决定结果文本：钩子的拒绝文本；未匹配且未拒绝时为 `未知工具: <name>，没有找到对应的工具实现。`；`parseError` 存在时为 `参数解析错误: <parseError>` 加一行 `请检查你提供的参数格式，确保是合法的 JSON。`；其余情况调用 `tool.call(ctx.parsedArgs ?? {}, ctx)`，字符串直接写入、数组复制后写入，抛错时写为 `执行工具 <name> 时出错: <message>`；
-5. 结果消息的 `status` 置为 `aborted`（当轮被中止）或 `completed`；匹配到实现且未被拒绝时再执行 `onToolEnd` 并发出 `tool-end`。
+5. 结果消息的 `status` 就是该调用的结局：工具返回了结果是 `completed`，抛错或 `parseError` 是 `error`，回合被中止而没拿到结果是 `abort`（正文写 `abortedReason`，拿到的半截输出原样保留）；匹配到实现且未被拒绝时再执行 `onToolEnd` 并发出 `tool-end`。
 
 ## 中止策略
 
-`abortedStrategy` 决定被中断的那一轮怎么办：`drop` 整块丢掉，`keep`（默认）原样保留进下一轮请求。`repair()` 在每批开始时调用 `reconcileAborted(messages, strategy, reason)`，返回被移除的消息数组（Agent 据此发出 `message-removed`；修复中新添的消息发出 `message-added`）：
+工具结果消息的 `status` 就是它的结局，修复与恢复都不改写它：`completed` 是返回了结果，`error` 是执行过程出错，`abort` 是发起了调用但没拿到结果，没有对应的结果消息则是模型没有发起该调用。
 
-- `assistant` 为 `abort`，或它的某个结果为 `abort` 的轮次算被中断：
-  - `drop`：移除该 `assistant` 消息与它已有的结果；
-  - `keep`：`assistant` 置为 `omit: false`、`status: "completed"`；没有结果的 `tool_call`（回复还没吐完就被打断）在结果位置补一条正文为 `reason` 的消息，已有结果正文为空时也写 `reason`；不能发送的 `tool_call`（没有 `id` 或没有 `function.name`）从 `tool_calls` 里剔掉，剔完没有调用时按纯文本回答处理。
-- 没有工具调用的被中断回答：有正文或 `reasoning.text` 就保留为 `"completed"`，什么都没有则丢掉（两种策略都一样）。
+`abortedStrategy` 决定被中断的回合怎么办：`drop` 整块丢掉，`keep`（默认）原样保留进下一轮请求。`repair()` 在每批开始时调用 `reconcileAborted(messages, strategy, reason)`，返回被移除的消息数组（Agent 据此发出 `message-removed`；修复中新添的消息发出 `message-added`）：
+
+- 不能发送的 `tool_call`（没有 `id` 或没有 `function.name`）从 `tool_calls` 里剔掉，半截 JSON 的 `arguments` 改成 `{}`；对不上剩余调用的结果消息当作孤儿删掉；
+- 每个可发送的 `tool_call` 都要有结果：缺的补一条 `status: "abort"`、正文为 `reason` 的结果，`pending` / `writing` 的结果改成 `abort`，`abort` 且正文为空的结果写上 `reason`；`assistant` 与已有结果的 `status` 不动；
+- `assistant` 为 `abort`，或它的某个结果为 `abort` 的回合算被中断：`drop` 移除该 `assistant` 消息与它的全部结果，`keep` 保留；
+- 没有工具调用的被中断回答：有正文或 `reasoning.text` 就保留为 `abort`，什么都没有则丢掉（两种策略都一样）；
 - `keepsAbortedAnswer(message, strategy)` 单独判断一条被中断的 `assistant` 消息会不会被保留（`keep` 下且有正文、`reasoning.text` 或可发送的调用）。
 
 ## AgentError

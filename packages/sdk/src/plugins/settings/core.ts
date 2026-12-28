@@ -31,8 +31,8 @@ export function registerCoreSettings(settings: Settings, factory: FactorySetting
     type: "string",
     values: ["keep", "drop"],
     default: factory.abortedStrategy,
-    title: "中断的那一轮",
-    label: "被中断的那一轮是保留进下一轮请求（工具结果按理由补全），还是整块丢掉",
+    title: "中断的回合",
+    label: "被中断的回合是保留进下一轮请求（缺的工具结果补一条中断结果，正文写理由），还是整块丢掉",
   });
   settings.register({
     key: "defaultAgent",

@@ -34,7 +34,7 @@ Writes go through `settings.set { key, value, layer?, workspaceId? }`: the user 
 | `viewMode` | `detailed`, `brief` | `detailed` | Display level of replies in the terminal |
 | `bellOnIdle` | boolean | `true` | Ring the terminal bell when a round ends or an answer is needed, if no key has been pressed for ten seconds |
 | `autoRefreshTools` | `inner-loop-start`, `outer-loop-start`, `off` | `inner-loop-start` | When tools, skills or MCP servers added to the directory become visible to the model |
-| `abortedStrategy` | `keep`, `drop` | `keep` | Whether an interrupted round is kept in the next request (missing tool results filled with the reason) or dropped whole |
+| `abortedStrategy` | `keep`, `drop` | `keep` | Whether an interrupted round is kept in the next request (a missing tool result is supplied as an `abort` result carrying the reason) or dropped whole |
 | `defaultMigrationModel` | model id | `deepseek-flash` | The model used for migration |
 
 `defaultAgent`, `defaultModel`, `defaultImageModel`, `namingModel` and `defaultMigrationModel` are references: the id written must exist in the catalog, otherwise `default-agent-missing` / `default-model-missing` / `default-image-model-missing` is returned. The complete field table and the validation rules of each field are in the [settings plugin reference](../../sdk/plugins/settings.md).

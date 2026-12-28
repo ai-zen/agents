@@ -122,10 +122,14 @@ export class MessagesModel extends EndpointModel {
 
         case AgentNS.Role.Tool:
         case AgentNS.Role.Function: {
+          const failed =
+            message.status === AgentNS.MessageStatus.Aborted ||
+            message.status === AgentNS.MessageStatus.Error;
           const block = {
             type: "tool_result",
             tool_use_id: message.tool_call_id ?? message.name ?? "function",
             content: await this.formatContent(message),
+            ...(failed ? { is_error: true } : {}),
           };
           const last = formatted.at(-1);
 

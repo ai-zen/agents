@@ -26,6 +26,8 @@ const REPLY = "假答复";
 
 const TOOL_NAME = "exist";
 
+const LOST_TOOL_RESULT_TEXT = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
+
 const holding = {
   holdNext: false,
 
@@ -416,7 +418,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     ]);
   }, 30_000);
 
-  it("上一趟进程留下的 pending 工具结果：装载时算作被中断，补上理由后照常发出去", async () => {
+  it("上一趟进程留下的 pending 工具结果：装载时算作被中断，补上丢失理由后照常发出去", async () => {
     const { app, cwd } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
@@ -448,8 +450,8 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
     expect(holding.roles.at(-1)?.slice(-2)).toEqual(["assistant", "tool"]);
     const result = rowsOf(app, row.id).find((message) => message.id === "half-result");
-    expect(result?.status).toBe(AgentNS.MessageStatus.Completed);
-    expect(textOf(result)).toBe("用户中断了会话");
+    expect(result?.status).toBe(AgentNS.MessageStatus.Aborted);
+    expect(textOf(result)).toBe(LOST_TOOL_RESULT_TEXT);
   }, 30_000);
 
   it("中途被打断、已经吐出 tool_calls 的助手：下一轮带上它，工具结果按策略补「用户中断了会话」", async () => {
@@ -481,9 +483,11 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     expect(holding.roles.at(-1)?.slice(-4)).toEqual(["user", "assistant", "tool", "user"]);
     const rows = rowsOf(app, row.id);
     const callAt = rows.findIndex((message) => message.role === "assistant");
+    expect(rows[callAt]?.status).toBe(AgentNS.MessageStatus.Aborted);
     const result = rows[callAt + 1];
     expect(result?.role).toBe(AgentNS.Role.Tool);
     expect(result?.tool_call_id).toMatch(/^call-/);
+    expect(result?.status).toBe(AgentNS.MessageStatus.Aborted);
     expect(textOf(result)).toBe("用户中断了会话");
   }, 30_000);
 
@@ -517,7 +521,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     expect(rowsOf(app, row.id).filter((message) => message.role === "assistant")).toHaveLength(1);
   }, 30_000);
 
-  it("助手消息的工具结果整行都没落下：助手保留，结果位置补一条占位并落账", async () => {
+  it("助手消息的工具结果整行都没落下：助手保留，结果位置补一条 aborted 占位并落账", async () => {
     const { app, cwd } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
@@ -545,7 +549,63 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const at = rows.findIndex((message) => message.id === "lost-call");
     expect(rows[at + 1]?.role).toBe(AgentNS.Role.Tool);
     expect(rows[at + 1]?.tool_call_id).toBe("call-x");
-    expect(textOf(rows[at + 1])).toBe("这条工具结果没有落盘：上一个进程在它写完之前就不在了");
+    expect(rows[at + 1]?.status).toBe(AgentNS.MessageStatus.Aborted);
+    expect(textOf(rows[at + 1])).toBe(LOST_TOOL_RESULT_TEXT);
+  }, 30_000);
+
+  it("上一趟留下的 abort 与 error 工具结果：装载后状态原样保留并照常发出去", async () => {
+    const { app, cwd } = await testbed();
+    const workspace = app.workspaces.ensure(cwd);
+    const row = app.sessions.create({ workspaceId: workspace.id, agentId: "default" });
+    app.sessions.patch(row.id, { name: "四态跨重启", nameSource: "user" });
+
+    app.store.sessionMessages.upsert(row.id, userRow("asked-1", "两把工具都叫过"));
+    app.store.sessionMessages.upsert(row.id, {
+      id: "kept-calls",
+      createdAt: 1_700_000_000_050,
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Completed,
+      tool_calls: [
+        { index: 0, id: "call-a", type: "function", function: { name: "exec", arguments: "{}" } },
+        { index: 1, id: "call-b", type: "function", function: { name: "exec", arguments: "{}" } },
+      ],
+    });
+    app.store.sessionMessages.upsert(row.id, {
+      id: "result-a",
+      createdAt: 1_700_000_000_060,
+      role: AgentNS.Role.Tool,
+      tool_call_id: "call-a",
+      name: "exec",
+      content: "用户中断了会话",
+      status: AgentNS.MessageStatus.Aborted,
+    });
+    app.store.sessionMessages.upsert(row.id, {
+      id: "result-b",
+      createdAt: 1_700_000_000_061,
+      role: AgentNS.Role.Tool,
+      tool_call_id: "call-b",
+      name: "exec",
+      content: "执行工具 exec 时出错: 炸了",
+      status: AgentNS.MessageStatus.Error,
+    });
+    app.store.sessionMessages.upsert(row.id, userRow("asked-2", "接着说"));
+
+    const live = await app.sessions.wake(row.id);
+    const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
+    await until(() => holding.calls === 1, "唤醒之后那一轮请求到了模型那里");
+    await ended;
+
+    expect(holding.roles.at(-1)?.slice(-4)).toEqual(["assistant", "tool", "tool", "user"]);
+    const rows = rowsOf(app, row.id);
+    expect(rows.find((message) => message.id === "result-a")?.status).toBe(
+      AgentNS.MessageStatus.Aborted,
+    );
+    expect(rows.find((message) => message.id === "result-b")?.status).toBe(
+      AgentNS.MessageStatus.Error,
+    );
+    expect(rows.find((message) => message.id === "kept-calls")?.status).toBe(
+      AgentNS.MessageStatus.Completed,
+    );
   }, 30_000);
 
   it("装载不改顺序：账上是什么顺序，发出去就是什么顺序（并行结果乱序也照原样）", async () => {

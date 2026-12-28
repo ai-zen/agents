@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AgentNS } from "./AgentNS.js";
-import { keepsAbortedAnswer, reconcileAborted } from "./Aborted.js";
+import { isSendable, keepsAbortedAnswer, reconcileAborted } from "./Aborted.js";
 import { Message } from "./Message.js";
 
 const REASON = "用户中断了会话";
@@ -32,7 +32,7 @@ function tool(id: string, content = "", status = AgentNS.MessageStatus.Completed
 function shape(messages: readonly AgentNS.Message[]): string[] {
   return messages.map((message) => {
     if (message.role === AgentNS.Role.Tool) {
-      return `tool:${message.tool_call_id}=${String(message.content)}`;
+      return `tool:${message.tool_call_id}[${message.status}]=${String(message.content)}`;
     }
     if (message.role === AgentNS.Role.Assistant) {
       const calls = (message.tool_calls ?? []).map((call) => call.id);
@@ -42,8 +42,8 @@ function shape(messages: readonly AgentNS.Message[]): string[] {
   });
 }
 
-describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢掉", () => {
-  it("keep：已吐 tool_calls 就被打断的助手保留，缺的结果按顺序补上理由", () => {
+describe("reconcileAborted：被中断的那一轮留在历史里，状态不抹平", () => {
+  it("keep：已吐 tool_calls 就被打断的助手保持 abort，缺的结果补一条 abort 带理由", () => {
     const messages: AgentNS.Message[] = [
       Message.User("问一句"),
       assistant({
@@ -56,9 +56,9 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
     expect(reconcileAborted(messages, "keep", REASON)).toEqual([]);
     expect(shape(messages)).toEqual([
       "user",
-      "assistant[completed:call-1|call-2]我看看",
-      `tool:call-1=${REASON}`,
-      `tool:call-2=${REASON}`,
+      "assistant[abort:call-1|call-2]我看看",
+      `tool:call-1[abort]=${REASON}`,
+      `tool:call-2[abort]=${REASON}`,
     ]);
   });
 
@@ -70,7 +70,7 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
       }),
     ];
     reconcileAborted(partial, "keep", REASON);
-    expect(shape(partial)).toEqual([`assistant[completed:call-1]`, `tool:call-1=${REASON}`]);
+    expect(shape(partial)).toEqual(["assistant[abort:call-1]", `tool:call-1[abort]=${REASON}`]);
 
     const empty: AgentNS.Message[] = [
       assistant({ status: AgentNS.MessageStatus.Aborted, tool_calls: [callOf(undefined, "")] }),
@@ -86,11 +86,11 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
       }),
     ];
     reconcileAborted(spoken, "keep", REASON);
-    expect(shape(spoken)).toEqual(["assistant[completed:]说到一半"]);
+    expect(shape(spoken)).toEqual(["assistant[abort:]说到一半"]);
     expect(spoken[0]?.tool_calls).toBeUndefined();
   });
 
-  it("keep：工具跑起来后被打断，空结果补理由、已有输出原样保留", () => {
+  it("keep：工具跑起来后被打断，空结果补理由、已有输出原样保留；完成与出错的保持原状", () => {
     const messages: AgentNS.Message[] = [
       assistant({
         status: AgentNS.MessageStatus.Completed,
@@ -99,27 +99,36 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
       tool("call-1", "", AgentNS.MessageStatus.Aborted),
       assistant({
         status: AgentNS.MessageStatus.Completed,
-        tool_calls: [callOf("call-2", "read")],
+        tool_calls: [callOf("call-2", "exec")],
       }),
       tool("call-2", "已经有的输出", AgentNS.MessageStatus.Aborted),
+      assistant({
+        status: AgentNS.MessageStatus.Completed,
+        tool_calls: [callOf("call-3", "exec"), callOf("call-4", "exec")],
+      }),
+      tool("call-3", "好了", AgentNS.MessageStatus.Completed),
+      tool("call-4", "执行工具 exec 时出错: 炸了", AgentNS.MessageStatus.Error),
     ];
 
     reconcileAborted(messages, "keep", REASON);
 
     expect(shape(messages)).toEqual([
       "assistant[completed:call-1]",
-      `tool:call-1=${REASON}`,
+      `tool:call-1[abort]=${REASON}`,
       "assistant[completed:call-2]",
-      "tool:call-2=已经有的输出",
+      "tool:call-2[abort]=已经有的输出",
+      "assistant[completed:call-3|call-4]",
+      "tool:call-3[completed]=好了",
+      "tool:call-4[error]=执行工具 exec 时出错: 炸了",
     ]);
   });
 
-  it("keep：纯文本的半截回答保留，什么都没有的空占位丢掉", () => {
+  it("keep：纯文本的半截回答保持 abort，什么都没有的空占位丢掉", () => {
     const spoken: AgentNS.Message[] = [
       assistant({ status: AgentNS.MessageStatus.Aborted, content: "说到一半" }),
     ];
     reconcileAborted(spoken, "keep", REASON);
-    expect(shape(spoken)).toEqual(["assistant[completed:]说到一半"]);
+    expect(shape(spoken)).toEqual(["assistant[abort:]说到一半"]);
 
     const bare: AgentNS.Message[] = [
       Message.User("问一句"),
@@ -129,17 +138,32 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
     expect(shape(bare)).toEqual(["user"]);
   });
 
+  it("keep：对不上调用的结果（孤儿）删掉", () => {
+    const messages: AgentNS.Message[] = [
+      assistant({
+        status: AgentNS.MessageStatus.Completed,
+        tool_calls: [callOf("call-1", "exec")],
+      }),
+      tool("call-1", "好了"),
+      tool("call-9", "谁的结果"),
+    ];
+
+    expect(reconcileAborted(messages, "keep", REASON)).toHaveLength(1);
+    expect(shape(messages)).toEqual(["assistant[completed:call-1]", "tool:call-1[completed]=好了"]);
+  });
+
   it("drop：助手与它已有的结果一起移除", () => {
     const messages: AgentNS.Message[] = [
       Message.User("问一句"),
       assistant({
         status: AgentNS.MessageStatus.Completed,
-        tool_calls: [callOf("call-1", "exec")],
+        tool_calls: [callOf("call-1", "exec"), callOf(undefined, "")],
       }),
       tool("call-1", "", AgentNS.MessageStatus.Aborted),
+      tool("call-2", "对不上任何调用的结果"),
     ];
 
-    expect(reconcileAborted(messages, "drop", REASON)).toHaveLength(2);
+    expect(reconcileAborted(messages, "drop", REASON)).toHaveLength(3);
     expect(shape(messages)).toEqual(["user"]);
   });
 
@@ -155,7 +179,7 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
       assistant({ status: AgentNS.MessageStatus.Aborted, tool_calls: [broken("call-1", "exec")] }),
     ];
     reconcileAborted(fresh, "keep", REASON);
-    expect(shape(fresh)).toEqual(["assistant[completed:call-1]", `tool:call-1=${REASON}`]);
+    expect(shape(fresh)).toEqual(["assistant[abort:call-1]", `tool:call-1[abort]=${REASON}`]);
     expect(fresh[0]?.tool_calls?.[0]?.function?.arguments).toBe("{}");
 
     const stale: AgentNS.Message[] = [
@@ -163,11 +187,32 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
         status: AgentNS.MessageStatus.Completed,
         tool_calls: [broken("call-1", "exec")],
       }),
-      tool("call-1", "用户中断了会话"),
+      tool("call-1", "上一趟写下的中断理由", AgentNS.MessageStatus.Aborted),
     ];
     expect(reconcileAborted(stale, "keep", REASON)).toEqual([]);
-    expect(shape(stale)).toEqual(["assistant[completed:call-1]", "tool:call-1=用户中断了会话"]);
+    expect(shape(stale)).toEqual([
+      "assistant[completed:call-1]",
+      "tool:call-1[abort]=上一趟写下的中断理由",
+    ]);
     expect(stale[0]?.tool_calls?.[0]?.function?.arguments).toBe("{}");
+  });
+
+  it("pending / writing 的结果改成 abort 并补上理由；完成态助手缺结果的调用补 abort 结果", () => {
+    const messages: AgentNS.Message[] = [
+      assistant({
+        status: AgentNS.MessageStatus.Completed,
+        tool_calls: [callOf("call-1", "exec"), callOf("call-2", "read")],
+      }),
+      tool("call-1", "", AgentNS.MessageStatus.Pending),
+    ];
+
+    reconcileAborted(messages, "keep", REASON);
+
+    expect(shape(messages)).toEqual([
+      "assistant[completed:call-1|call-2]",
+      `tool:call-1[abort]=${REASON}`,
+      `tool:call-2[abort]=${REASON}`,
+    ]);
   });
 
   it("没被打断的轮次一个字也不动", () => {
@@ -182,6 +227,33 @@ describe("reconcileAborted：被中断的那一轮要么保留、要么整块丢
 
     expect(reconcileAborted(messages, "keep", REASON)).toEqual([]);
     expect(shape(messages)).toEqual(before);
+  });
+});
+
+describe("isSendable：哪些消息进下一轮请求", () => {
+  it("completed / abort / 没有状态都发；error 只发工具结果；pending / writing 与 omit 不发", () => {
+    const of = (role: AgentNS.Role, status?: AgentNS.MessageStatus) =>
+      new Message({ role, status, content: "字" });
+
+    expect(isSendable(of(AgentNS.Role.Assistant))).toBe(true);
+    expect(isSendable(of(AgentNS.Role.Assistant, AgentNS.MessageStatus.Completed))).toBe(true);
+    expect(isSendable(of(AgentNS.Role.Assistant, AgentNS.MessageStatus.Aborted))).toBe(true);
+    expect(isSendable(of(AgentNS.Role.Tool, AgentNS.MessageStatus.Aborted))).toBe(true);
+    expect(isSendable(of(AgentNS.Role.Tool, AgentNS.MessageStatus.Error))).toBe(true);
+    expect(isSendable(of(AgentNS.Role.Function, AgentNS.MessageStatus.Error))).toBe(true);
+    expect(isSendable(of(AgentNS.Role.Assistant, AgentNS.MessageStatus.Error))).toBe(false);
+    expect(isSendable(of(AgentNS.Role.Tool, AgentNS.MessageStatus.Pending))).toBe(false);
+    expect(isSendable(of(AgentNS.Role.Tool, AgentNS.MessageStatus.Writing))).toBe(false);
+    expect(
+      isSendable(
+        new Message({
+          role: AgentNS.Role.Assistant,
+          content: "字",
+          status: AgentNS.MessageStatus.Completed,
+          omit: true,
+        }),
+      ),
+    ).toBe(false);
   });
 });
 

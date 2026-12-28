@@ -5,6 +5,7 @@ import {
   AgentError,
   AgentNS,
   inboxEntryMessage,
+  isSendableCall,
   keepsAbortedAnswer,
 } from "@ai-zen/agents-core";
 import type {
@@ -138,19 +139,11 @@ export class Session {
 
   async restoreHistory(): Promise<AgentNS.Message[]> {
     const rows = this.store.sessionMessages.listBySession(this.id);
+    this.markInterrupted(rows);
     const supplied = this.supplyLostToolResults(rows);
 
     const history: AgentNS.Message[] = [];
-    for (const row of rows) {
-      // 上一趟进程留下的 pending / writing 等不到结果了：算作被中断，交给中止策略收场
-      if (
-        row.status === AgentNS.MessageStatus.Pending ||
-        row.status === AgentNS.MessageStatus.Writing
-      ) {
-        row.status = AgentNS.MessageStatus.Aborted;
-      }
-      history.push(row, ...(supplied.get(row.id) ?? []));
-    }
+    for (const row of rows) history.push(row, ...(supplied.get(row.id) ?? []));
 
     for (const message of history) this.agent.append(message);
 
@@ -160,6 +153,23 @@ export class Session {
       }
     }
     return history;
+  }
+
+  // 上一趟进程留下的 pending / writing 等不到结果了：算作被中断，不是用户取消
+  private markInterrupted(rows: readonly MessageRow[]): void {
+    for (const row of rows) {
+      if (
+        row.status !== AgentNS.MessageStatus.Pending &&
+        row.status !== AgentNS.MessageStatus.Writing
+      ) {
+        continue;
+      }
+      row.status = AgentNS.MessageStatus.Aborted;
+      if (row.role === AgentNS.Role.Tool || row.role === AgentNS.Role.Function) {
+        row.content = LOST_TOOL_RESULT_REASON;
+      }
+      this.store.sessionMessages.upsert(this.id, row);
+    }
   }
 
   private supplyLostToolResults(rows: readonly MessageRow[]): Map<string, MessageRow[]> {
@@ -172,7 +182,7 @@ export class Session {
 
     const supplied = new Map<string, MessageRow[]>();
     for (const row of rows) {
-      if (!isIncluded(row)) continue;
+      if (!owesResults(row)) continue;
       const missing = callsOf(row).filter((call) => !seen.has(callKeyOf(call)));
       if (missing.length === 0) continue;
 
@@ -632,10 +642,12 @@ interface ToolCallKey {
 
 function callsOf(message: AgentNS.Message): ToolCallKey[] {
   if (message.role !== AgentNS.Role.Assistant) return [];
-  const calls = message.tool_calls ?? [];
+  const calls = (message.tool_calls ?? []).filter(isSendableCall);
   if (calls.length > 0) return calls.map((call) => ({ id: call.id, name: call.function?.name }));
   const legacy = message.function_call;
-  return legacy === undefined ? [] : [{ id: undefined, name: legacy.name }];
+  return legacy === undefined || legacy.name === undefined || legacy.name.trim() === ""
+    ? []
+    : [{ id: undefined, name: legacy.name }];
 }
 
 function callKeyOf(call: ToolCallKey): string {
@@ -646,10 +658,11 @@ function resultKeyOf(message: AgentNS.Message): string {
   return message.tool_call_id != null ? `id:${message.tool_call_id}` : `fn:${message.name ?? ""}`;
 }
 
-function isIncluded(message: AgentNS.Message): boolean {
+function owesResults(message: AgentNS.Message): boolean {
   return (
-    (message.status == undefined || message.status === AgentNS.MessageStatus.Completed) &&
-    !message.omit
+    message.role === AgentNS.Role.Assistant &&
+    message.omit !== true &&
+    (message.status === undefined || message.status === AgentNS.MessageStatus.Completed)
   );
 }
 
@@ -666,7 +679,7 @@ function placeholderRowOf(
       role: AgentNS.Role.Function,
       name: call.name,
       content: reason,
-      status: AgentNS.MessageStatus.Completed,
+      status: AgentNS.MessageStatus.Aborted,
     };
   }
   return {
@@ -676,7 +689,7 @@ function placeholderRowOf(
     tool_call_id: call.id,
     name: call.name,
     content: reason,
-    status: AgentNS.MessageStatus.Completed,
+    status: AgentNS.MessageStatus.Aborted,
   };
 }
 
