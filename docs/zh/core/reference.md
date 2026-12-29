@@ -95,7 +95,7 @@ npm i @ai-zen/agents-core
 
 ## 事件
 
-`on(type, handler)` 的载荷都带 `agent`、单调递增的 `seq` 与 `at`（ISO 时间）。处理函数抛出错误时被捕获并 `console.error` 报出，循环继续。
+`on(type, handler)` 的载荷都带 `agent`。处理函数抛出错误时被捕获并 `console.error` 报出，循环继续。
 
 | 事件 | 附加载荷 |
 |---|---|

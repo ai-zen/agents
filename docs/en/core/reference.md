@@ -97,7 +97,7 @@ The delivery errors carry the agent id: `one-shot agent(<id>) takes only its fir
 
 ## Events
 
-Every payload of `on(type, handler)` carries `agent`, a monotonically increasing `seq` and `at` (an ISO time). When a handler throws, the error is caught and logged with `console.error`, and the loop continues.
+Every payload of `on(type, handler)` carries `agent`. When a handler throws, the error is caught and logged with `console.error`, and the loop continues.
 
 | Event | Additional payload |
 |---|---|

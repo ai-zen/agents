@@ -62,12 +62,7 @@ export interface AgentHooks {
   onToolEnd?(ctx: ToolHookContext): HookResult;
 }
 
-export interface Stamp {
-  seq: number;
-  at: string;
-}
-
-export interface EventBase extends Stamp {
+export interface EventBase {
   agent: Agent;
 }
 
@@ -112,24 +107,24 @@ export interface FailedEvent extends EventBase {
 }
 
 export interface AgentEvents {
-  start: LifecycleContext & Stamp;
-  stop: LifecycleContext & Stamp;
-  kill: LifecycleContext & Stamp;
-  abort: LifecycleContext & Stamp;
+  start: LifecycleContext;
+  stop: LifecycleContext;
+  kill: LifecycleContext;
+  abort: LifecycleContext;
   idle: EventBase;
   pending: EventBase;
   working: EventBase;
-  "inbox-output-paused": LifecycleContext & Stamp;
-  "inbox-output-resumed": LifecycleContext & Stamp;
-  "inbox-input-paused": LifecycleContext & Stamp;
-  "inbox-input-resumed": LifecycleContext & Stamp;
-  "outer-loop-start": OuterLoopContext & Stamp;
-  "outer-loop-end": OuterLoopContext & Stamp;
-  "inner-loop-start": InnerLoopContext & Stamp;
-  "inner-loop-end": InnerLoopContext & Stamp;
-  "tool-start": ToolHookContext & Stamp;
-  "tool-end": ToolHookContext & Stamp;
-  "unknown-tool": UnknownToolContext & Stamp;
+  "inbox-output-paused": LifecycleContext;
+  "inbox-output-resumed": LifecycleContext;
+  "inbox-input-paused": LifecycleContext;
+  "inbox-input-resumed": LifecycleContext;
+  "outer-loop-start": OuterLoopContext;
+  "outer-loop-end": OuterLoopContext;
+  "inner-loop-start": InnerLoopContext;
+  "inner-loop-end": InnerLoopContext;
+  "tool-start": ToolHookContext;
+  "tool-end": ToolHookContext;
+  "unknown-tool": UnknownToolContext;
   "inbox-added": InboxAddedEvent;
   "inbox-taken": EntriesEvent;
   "inbox-cleared": EntriesEvent;
@@ -168,8 +163,6 @@ export class Agent extends AgentContext {
 
   private fed = false;
 
-  private seq = 0;
-
   private started = false;
 
   private controller?: AbortController;
@@ -184,13 +177,9 @@ export class Agent extends AgentContext {
     }).dispose;
   }
 
-  emit<K extends keyof AgentEvents>(type: K, payload: Omit<AgentEvents[K], "seq" | "at">): void {
+  emit<K extends keyof AgentEvents>(type: K, payload: AgentEvents[K]): void {
     if (this.gone) return;
-    this.bus.emit(type as string, {
-      ...payload,
-      seq: ++this.seq,
-      at: new Date().toISOString(),
-    });
+    this.bus.emit(type as string, payload);
   }
 
   use(hooks: AgentHooks): void {

@@ -85,7 +85,7 @@ The actions that operate on these state and gate fields, and on nothing else, ar
 
 ## Events and hooks
 
-`on(event, handler)` observes: every step of the loop is an event, each carrying `agent`, a monotonic `seq` and `at`. Events are facts and cannot be stopped. A handler that throws is caught and logged with `console.error` without disturbing the loop.
+`on(event, handler)` observes: every step of the loop is an event, each carrying the `agent`. Events are facts and cannot be stopped. A handler that throws is caught and logged with `console.error` without disturbing the loop.
 
 `use(hooks)` participates in decisions: hooks are positions in the loop. `onInnerLoopStart`, `onToolStart` and `onUnknownTool` can refuse, and they fail closed: a hook that throws is treated as a refusal and reported as `failed`. The other hooks cannot refuse; a throw there is reported as `failed` and the step continues. A refusal emits `denied` and the refused step does not run; for a tool hook, the refusal text becomes the tool result. A failed request emits `failed` and leaves a message with `status: "error"`. The full list of events and hook names is in `dist/index.d.ts`.
 
