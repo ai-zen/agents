@@ -81,7 +81,6 @@ pong
 
 | 能力 | `lifetime: "one-shot"` | `lifetime: "resident"`（默认） |
 |---|---|---|
-| 投递 | 只接受第一次投递 | 可随时 `send()` |
 | 等待一轮结束 | `runOnce()`、`sendAndWait()` 可用 | 只有 `send()` 与事件 |
 | 后续工具结果 | 没有接收通道，`runOnce()` 结束时 Agent 已关闭 | 模型请求工具时内层循环继续 |
 | `restore()` | 不可用 | 可用 |

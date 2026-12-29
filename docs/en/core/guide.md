@@ -81,7 +81,6 @@ The two lifetimes describe a difference in capability rather than in duration:
 
 | Capability | `lifetime: "one-shot"` | `lifetime: "resident"` (default) |
 |---|---|---|
-| Delivery | Accepts the first delivery only | `send()` at any time |
 | Waiting for a round to end | `runOnce()` and `sendAndWait()` available | Only `send()` and events |
 | Later tool results | No channel to receive them; the agent is closed when `runOnce()` returns | The inner loop continues while the model requests tools |
 | `restore()` | Not available | Available |

@@ -51,7 +51,7 @@ npm i @ai-zen/agents-core
 | 成员 | 返回 | 说明 |
 |---|---|---|
 | `start()` | `Promise<void>` | 启动外层循环；重复调用返回同一 promise |
-| `send(input?)` | `void` | 向队列添加条目。`one-shot` 的第二次投递抛出 `closed`；输入闸关闭时抛出 `input-paused`；不传 `input` 时条目没有正文，仅用于唤醒循环 |
+| `send(input?)` | `void` | 向队列添加条目。输入闸关闭时抛出 `input-paused`；不传 `input` 时条目没有正文，仅用于唤醒循环 |
 | `sendAndWait(input?, { signal }?)` | `Promise<AgentNS.Message[]>` | 启动、发送、等待至空闲并返回 `messages`；仅限 `one-shot` |
 | `runOnce(input?, { signal }?)` | `Promise<AgentNS.Message[]>` | 启动、发送、等待、关闭，结束后返回 `messages`；仅限 `one-shot` 且尚未启动的实例 |
 | `stop()` | `void` | 关闭输入闸、恢复输出闸、结束队列；已启动的实例排空后自行结束 |
@@ -72,7 +72,6 @@ npm i @ai-zen/agents-core
 
 | 能力 | `lifetime: "one-shot"` | `lifetime: "resident"`（默认） |
 |---|---|---|
-| 投递 | 仅接受第一次投递，第二次抛出 `AgentError("closed", ...)` | 可随时 `send()` |
 | 等待一轮结束 | `sendAndWait()`、`runOnce()` 可用 | 不可用，只有 `send()` 与事件 |
 | `restore()` | 抛出 `restore() cannot be used on one-shot agent(<id>): its lifetime lives on the call stack, there is no "wait again after a restart"` | 可用 |
 | 后续工具结果 | 没有接收通道；`runOnce()` 结束时 Agent 已关闭 | 模型请求工具时内层循环继续 |
@@ -192,7 +191,7 @@ interface Tool {
 
 ## AgentError
 
-`AgentError extends Error`，字段 `readonly code: AgentErrorCode`，构造签名 `(code, message, options?: { cause?: unknown })`，`name` 为 `AgentError`，并提供 `toJSON(): { code, message }` 与静态 `fromJSON(value)`。同一实例既是 `failed` 事件的载荷，也是失败消息的 `error`。错误码为 `request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`：`closed` 用于向已关闭的 Agent 投递、一次性 Agent 的重复投递与关闭后 `restore`；`input-paused` 用于输入闸关闭时投递；前两者之外的 `request-failed` / `stream-failed` 来自模型请求与流读取；`asset-unsupported` 表示素材的字节无法发送（例如未加载）。
+`AgentError extends Error`，字段 `readonly code: AgentErrorCode`，构造签名 `(code, message, options?: { cause?: unknown })`，`name` 为 `AgentError`，并提供 `toJSON(): { code, message }` 与静态 `fromJSON(value)`。同一实例既是 `failed` 事件的载荷，也是失败消息的 `error`。错误码为 `request-failed`、`stream-failed`、`closed`、`input-paused`、`asset-unsupported`：`closed` 用于向已关闭的 Agent 投递与关闭后 `restore`；`input-paused` 用于输入闸关闭时投递；前两者之外的 `request-failed` / `stream-failed` 来自模型请求与流读取；`asset-unsupported` 表示素材的字节无法发送（例如未加载）。
 
 ## 最小示例
 

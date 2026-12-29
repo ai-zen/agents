@@ -51,7 +51,7 @@ Every export of `packages/core/src/index.ts`:
 | Member | Returns | Notes |
 |---|---|---|
 | `start()` | `Promise<void>` | Starts the outer loop; a second call returns the same promise |
-| `send(input?)` | `void` | Adds an entry to the queue. A second delivery to a `one-shot` agent throws `closed`; delivery while the input gate is closed throws `input-paused`; without `input` the entry carries no body and only wakes the loop |
+| `send(input?)` | `void` | Adds an entry to the queue. Delivery while the input gate is closed throws `input-paused`; without `input` the entry carries no body and only wakes the loop |
 | `sendAndWait(input?, { signal }?)` | `Promise<AgentNS.Message[]>` | Starts, sends, waits until idle and returns `messages`; `one-shot` only |
 | `runOnce(input?, { signal }?)` | `Promise<AgentNS.Message[]>` | Starts, sends, waits, closes and returns `messages`; `one-shot` only, and only on an instance that has not been started yet |
 | `stop()` | `void` | Closes the input gate, resumes the output gate and ends the queue; a started instance finishes by draining |
@@ -72,7 +72,6 @@ Every export of `packages/core/src/index.ts`:
 
 | Capability | `lifetime: "one-shot"` | `lifetime: "resident"` (default) |
 |---|---|---|
-| Delivery | Accepts the first delivery only; a second one throws `AgentError("closed", ...)` | `send()` works at any time |
 | Waiting for a round to finish | `sendAndWait()` and `runOnce()` are usable | Not available; only `send()` and events |
 | `restore()` | Throws `restore() cannot be used on one-shot agent(<id>): its lifetime lives on the call stack, there is no "wait again after a restart"` | Usable |
 | Later tool results | There is no channel to receive them; the agent is already closed when `runOnce()` returns | When the model asks for tools, the inner loop continues |
@@ -93,7 +92,7 @@ Entries that arrive while a batch runs wait for the next batch boundary, except 
 
 When an entry becomes a message, its body becomes `content` as it is, and `source` and `created_at` are taken from the entry; no provenance comment is written into the content (the model layer renders it before the request goes out). `restore(entries)` requires `created_at` to be a finite epoch-millisecond number, `priority` to be `high` or `low`, and an entry that carries `content` to carry `source`.
 
-The delivery errors carry the agent id: `one-shot agent(<id>) takes only its first delivery`, `agent(<id>): delivering after it was closed` and `agent(<id>): the input gate is closed`. `restore()` on a closed agent throws `AgentError("closed", ...)` with `agent(<id>): restoring inbox entries after it was closed`, and a malformed entry throws `restore() received a malformed InboxEntry: ` followed by `created_at must be the stored timestamp string`, `priority must be high or low` or `an entry carrying content must also carry source`.
+The delivery errors carry the agent id: `agent(<id>): delivering after it was closed` and `agent(<id>): the input gate is closed`. `restore()` on a closed agent throws `AgentError("closed", ...)` with `agent(<id>): restoring inbox entries after it was closed`, and a malformed entry throws `restore() received a malformed InboxEntry: ` followed by `created_at must be the stored timestamp string`, `priority must be high or low` or `an entry carrying content must also carry source`.
 
 ## Events
 
@@ -194,7 +193,7 @@ The `status` of a tool result message is its outcome, and neither repair nor res
 
 ## AgentError
 
-`AgentError extends Error`, its field `readonly code: AgentErrorCode`, its constructor `(code, message, options?: { cause?: unknown })`, its `name` is `AgentError`, and it provides `toJSON(): { code, message }` together with the static `fromJSON(value)`. The same instance is both the payload of the `failed` event and the `error` of the failed message. The error codes are `request-failed`, `stream-failed`, `closed`, `input-paused` and `asset-unsupported`: `closed` is used for delivery to a closed agent, for a repeated delivery to a one-shot agent and for `restore` after the close; `input-paused` is used for delivery while the input gate is closed; `request-failed` and `stream-failed` come from the model request and from reading the stream; `asset-unsupported` means the bytes of an asset cannot be sent (because they are not loaded, for example).
+`AgentError extends Error`, its field `readonly code: AgentErrorCode`, its constructor `(code, message, options?: { cause?: unknown })`, its `name` is `AgentError`, and it provides `toJSON(): { code, message }` together with the static `fromJSON(value)`. The same instance is both the payload of the `failed` event and the `error` of the failed message. The error codes are `request-failed`, `stream-failed`, `closed`, `input-paused` and `asset-unsupported`: `closed` is used for delivery to a closed agent and for `restore` after the close; `input-paused` is used for delivery while the input gate is closed; `request-failed` and `stream-failed` come from the model request and from reading the stream; `asset-unsupported` means the bytes of an asset cannot be sent (because they are not loaded, for example).
 
 ## Minimal example
 

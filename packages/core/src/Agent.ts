@@ -161,8 +161,6 @@ export class Agent extends AgentContext {
 
   private gone = false;
 
-  private fed = false;
-
   private started = false;
 
   private controller?: AbortController;
@@ -562,13 +560,6 @@ export class Agent extends AgentContext {
   }
 
   send(input?: AgentNS.InboxInput): void {
-    if (this.lifetime === "one-shot") {
-      if (this.fed) {
-        throw new AgentError("closed", `one-shot agent(${this.id}) takes only its first delivery`);
-      }
-      this.fed = true;
-    }
-
     const created_at = Date.now();
     const entry: AgentNS.InboxEntry =
       typeof input === "string" || Array.isArray(input)
