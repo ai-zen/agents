@@ -15,12 +15,7 @@ const HOST_LOG = "app.log";
 const ARRIVAL_TIMEOUT_MS = 20_000;
 
 export type HostLaunchStage =
-  | "resolving"
-  | "downloading"
-  | "installing"
-  | "starting"
-  | "migrating"
-  | "connected";
+  "resolving" | "downloading" | "installing" | "starting" | "migrating" | "connected";
 
 export interface HostAt {
   readonly info: HostFileInfo;
@@ -236,6 +231,7 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
   const { stale, child, holder, options } = wait;
   const { log, onStage, signal } = options;
   const t = options.t ?? passThrough;
+  if (signal?.aborted === true) throw cancelledError(paths, t);
   const logFile = hostLogFile(paths);
   const directory = dirname(paths.hostFile);
 

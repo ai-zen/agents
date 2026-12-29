@@ -13,6 +13,8 @@ export interface UnknownToolContext {
   available_tools: Tool[];
 
   agent: Agent;
+
+  signal: AbortSignal;
 }
 
 export class AgentContext {

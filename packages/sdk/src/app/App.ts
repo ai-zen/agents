@@ -142,7 +142,6 @@ export class AppCore {
 
   userPlugins?: ServiceMap["userPlugins"];
 
-
   readonly paths: Paths;
 
   readonly clock: Clock;
@@ -244,7 +243,25 @@ export class AppCore {
       await plugin.install(this as unknown as App);
     } catch (cause) {
       for (const id of [...this.installedPlugins.keys()].reverse()) {
-        if (!known.has(id)) await this.unuse(id).catch(() => undefined);
+        if (known.has(id)) continue;
+        await this.unuse(id).catch((unuseCause: unknown) => {
+          this.log.warn(
+            this.translator.t("插件「{id}」的 install 失败后回滚时，卸载内层插件也失败：{why}", {
+              id,
+              why: describe(unuseCause),
+            }),
+          );
+        });
+      }
+      try {
+        await plugin.uninstall?.(this as unknown as App);
+      } catch (uninstallCause) {
+        this.log.warn(
+          this.translator.t("插件「{id}」的 install 失败后，uninstall 也失败：{why}", {
+            id: plugin.id,
+            why: describe(uninstallCause),
+          }),
+        );
       }
       scope.rollback();
       for (const key of Object.keys(fields)) {

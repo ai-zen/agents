@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { join } from "node:path";
 
+import { describe } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 
 export interface SkillFrontmatter {
@@ -72,7 +73,15 @@ async function readSkill(
   let content: string;
   try {
     content = await readFile(join(dirPath, "SKILL.md"), "utf-8");
-  } catch {
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
+      log.warn(
+        t("无法读取技能「{file}」：{why}", {
+          file: join(dirPath, "SKILL.md"),
+          why: describe(cause),
+        }),
+      );
+    }
     return undefined;
   }
 

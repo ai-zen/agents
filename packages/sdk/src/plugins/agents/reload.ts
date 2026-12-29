@@ -1,6 +1,7 @@
 import type { App } from "../../app/App.js";
 import type { Translator } from "../../app/translator/index.js";
 import { describe, textOf } from "../../app/document.js";
+import { emitFact } from "../../app/events.js";
 
 export type ReloadDeps = Pick<
   App,
@@ -40,23 +41,13 @@ export async function reloadDefinition(app: ReloadDeps, agent_id: string): Promi
     }
   }
 
-  announce(app, agent_id, reloaded);
+  emitFact(app.events, {
+    name: "agents.changed",
+    agent_id,
+    reloaded: reloaded.length,
+    session_ids: [...reloaded],
+  });
   return reloaded;
-}
-
-function announce(app: ReloadDeps, agent_id: string, reloaded: readonly string[]): void {
-  try {
-    app.events.emit({
-      name: "agents.changed",
-      agent_id,
-      reloaded: reloaded.length,
-      session_ids: [...reloaded],
-    });
-  } catch (cause) {
-    app.log.warn(
-      app.translator.t("「agents.changed」的一个订阅者抛错：{why}", { why: describe(cause) }),
-    );
-  }
 }
 
 function reloadNoticeText(document: Record<string, unknown> | undefined, t: Translator): string {

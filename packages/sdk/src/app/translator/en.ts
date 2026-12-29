@@ -825,4 +825,23 @@ export const en: Record<string, string> = {
   大于最大值: "above the maximum",
   "缺少字段 {name}": "missing field {name}",
   "表单中没有字段 {name}": "the form has no field named {name}",
+
+  "无法为会话「{session_id}」解析上传端点：{why}":
+    'Could not resolve the upload endpoint for session "{session_id}": {why}',
+  它的上传端点无法解析: "its upload endpoint could not be resolved",
+  它的错误现场无法写入: "its crash dump could not be written",
+  它的通知无法送达: "its notice could not be delivered",
+  "无法向会话「{session_id}」推送通知：{why}":
+    'Could not push a notice to session "{session_id}": {why}',
+  它的表单状态无法送达: "its form state could not be delivered",
+  "无法向会话「{session_id}」推送表单状态：{why}":
+    'Could not push form state to session "{session_id}": {why}',
+  "会话「{session_id}」未能组装：{why}": 'Session "{session_id}" could not be assembled: {why}',
+  "无法读取技能「{file}」：{why}": 'Could not read skill "{file}": {why}',
+  "[usertools] 无法读取工具目录「{dir}」：{why}":
+    '[usertools] could not read the tools directory "{dir}": {why}',
+  "插件「{id}」的 install 失败后回滚时，卸载内层插件也失败：{why}":
+    'After plugin "{id}" failed to install, rolling back also failed to uninstall an inner plugin: {why}',
+  "插件「{id}」的 install 失败后，uninstall 也失败：{why}":
+    'After plugin "{id}" failed to install, its uninstall also failed: {why}',
 };

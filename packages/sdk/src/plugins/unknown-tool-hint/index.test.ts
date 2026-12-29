@@ -119,6 +119,7 @@ async function ask(bench: Bench, name: string, args = "{}"): Promise<string> {
     agent,
     tool_call: { id: "call-1", type: "function", function: { name, arguments: args } },
     available_tools: [...bench.tools],
+    signal: new AbortController().signal,
   });
   return String(reply);
 }

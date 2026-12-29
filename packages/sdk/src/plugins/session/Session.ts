@@ -323,14 +323,14 @@ export class Session {
     this.agent.on("inbox-taken", active);
 
     this.agent.on("working", () => {
-      this.touch();
+      this.app.sessions.touch(this.id);
       this.app.sessions.noteRuntime(this.id);
     });
     this.agent.on("pending", () => {
       this.app.sessions.noteRuntime(this.id);
     });
     this.agent.on("idle", () => {
-      this.touch();
+      this.app.sessions.touch(this.id);
       this.app.sessions.noteRuntime(this.id);
     });
 
@@ -639,10 +639,6 @@ export class Session {
       return process.cwd();
     }
     return resolve(workspace.cwd);
-  }
-
-  private touch(): void {
-    this.app.sessions.touch(this.id);
   }
 }
 

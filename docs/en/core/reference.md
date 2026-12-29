@@ -110,7 +110,7 @@ Every payload of `on(type, handler)` carries `agent`. When a handler throws, the
 | `request-error` | `answer`, `error` (reported from the request's error callback, before `failed`) |
 | `delta` | `chunk`, `answer` |
 | `tool-start` / `tool-end` | `tool_call` (a `ToolCallContext`; its result is in `result_message`) |
-| `unknown-tool` | `tool_call`, `available_tools` |
+| `unknown-tool` | `tool_call`, `available_tools`, `signal` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
 | `denied` | `hook`, `reason` |
 | `failed` | `error`, `answer?` |
@@ -125,7 +125,7 @@ Every field of the object passed to `use(hooks)` is optional, and a hook returns
 | `onOuterLoopStart`, `onOuterLoopEnd` | `OuterLoopContext` (`{ agent, entries }`) | No |
 | `onInnerLoopStart`, `onInnerLoopEnd` | `InnerLoopContext` (`{ agent, request, answer }`) | `onInnerLoopStart` only |
 | `onToolStart`, `onToolEnd` | `ToolHookContext` (`{ agent, tool_call }`) | `onToolStart` only |
-| `onUnknownTool` | `UnknownToolContext` (`{ agent, tool_call, available_tools }`) | Yes |
+| `onUnknownTool` | `UnknownToolContext` (`{ agent, tool_call, available_tools, signal }`) | Yes |
 
 The hooks that can reject are `onInnerLoopStart`, `onToolStart` and `onUnknownTool`. They are fail-closed: a thrown error counts as a rejection, the rejection text is `plugin <hook> threw: <message>`, and `failed` is emitted. A throwing hook among the others is only reported as `failed` and the step continues. A rejection emits `denied`.
 

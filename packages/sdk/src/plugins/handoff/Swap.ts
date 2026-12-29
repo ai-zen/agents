@@ -3,6 +3,7 @@ import { access, unlink } from "node:fs/promises";
 import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import type { Session } from "../session/Session.js";
 import type { SessionRow } from "../session/records.js";
 import { memoryMessage } from "../session/memory.js";
@@ -220,7 +221,17 @@ export async function rollbackSwap(app: SwapDeps, rollback: SwapRollback): Promi
 async function liveOf(app: SwapDeps, session_id: string): Promise<Session | undefined> {
   const live = app.sessions.get(session_id);
   if (live === undefined) return undefined;
-  return live.catch(() => undefined);
+  try {
+    return await live;
+  } catch (cause) {
+    app.log.warn(
+      app.translator.t("会话「{session_id}」未能组装：{why}", {
+        session_id,
+        why: describe(cause),
+      }),
+    );
+    return undefined;
+  }
 }
 
 async function fileExists(path: string): Promise<boolean> {

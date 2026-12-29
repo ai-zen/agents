@@ -19,10 +19,9 @@ import { hostVersion, hostVersions } from "./version.js";
 import {
   connectHost,
   ensureHost,
-  localHostOf,
+  localToken,
   runningHost,
   type HostAt,
-  type LocalHostLookup,
 } from "@ai-zen/agents-sdk/server-client";
 import { relayDialOf, type RelayTarget } from "./relay/dial.js";
 import { startRelayLink } from "./relay/RelayLink.js";
@@ -581,17 +580,13 @@ async function runStop(dataRoot: string): Promise<number> {
     writeStderr(`no app is running on this data root (${dataRoot}): nothing to stop`);
     return 0;
   }
-  const found = localHostOf(paths);
-  if (!found.ok) {
-    if (found.problem === "no-token") {
-      writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
-      return 1;
-    }
-    writeStderr(`Cannot reach the app at ${running.url}: ${localHostProblemText(found)}`);
+  const token = localToken(paths.tokenFile);
+  if (token === "") {
+    writeStderr(`Cannot present an app token: "${paths.tokenFile}" holds none`);
     return 1;
   }
-  const connected = await connectHost(found.info.url, {
-    token: found.token,
+  const connected = await connectHost(running.url, {
+    token,
     t: translatorFor("en"),
   });
   try {
@@ -601,16 +596,6 @@ async function runStop(dataRoot: string): Promise<number> {
   }
   writeStderr(`stopped the app at ${running.url} (pid ${running.pid})`);
   return 0;
-}
-
-function localHostProblemText(
-  found: Extract<LocalHostLookup, { ok: false; problem: "unreadable" | "missing" | "dead" }>,
-): string {
-  if (found.problem === "unreadable") {
-    return found.cause instanceof Error ? found.cause.message : String(found.cause);
-  }
-  if (found.problem === "missing") return "no discovery file";
-  return `process ${String(found.info.pid)} is not running`;
 }
 
 async function printVersion(): Promise<number> {

@@ -127,7 +127,7 @@ function nestedContextOf(ctx: UnknownToolContext, tool: Tool): ToolCallContext {
     tool_call: ctx.tool_call,
     tool,
     result_message: Message.Tool(ctx.tool_call),
-    signal: new AbortController().signal,
+    signal: ctx.signal,
   });
 }
 

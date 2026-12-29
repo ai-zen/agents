@@ -387,6 +387,7 @@ export class Agent extends AgentContext {
                         agent: this,
                         tool_call: call,
                         available_tools: this.tools,
+                        signal: controller.signal,
                       });
                   if (toolDenied !== undefined) {
                     result.content = toolDenied;

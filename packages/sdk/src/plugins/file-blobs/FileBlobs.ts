@@ -10,16 +10,18 @@ export class FileBlobs implements Blobs {
     try {
       await access(this.pathOf(id));
       return true;
-    } catch {
-      return false;
+    } catch (cause) {
+      if (isMissing(cause)) return false;
+      throw cause;
     }
   }
 
   async get(id: string): Promise<Uint8Array | undefined> {
     try {
       return new Uint8Array(await readFile(this.pathOf(id)));
-    } catch {
-      return undefined;
+    } catch (cause) {
+      if (isMissing(cause)) return undefined;
+      throw cause;
     }
   }
 
@@ -39,4 +41,8 @@ export class FileBlobs implements Blobs {
   async delete(id: string): Promise<void> {
     await rm(this.pathOf(id), { force: true });
   }
+}
+
+function isMissing(cause: unknown): boolean {
+  return (cause as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 }

@@ -28,13 +28,14 @@ export class Credentials {
   revoke(id: string): { credential: CredentialRow; alreadyRevoked: boolean } | undefined {
     const current = this.app.store.credentials.get(id);
     if (current === undefined) return undefined;
+    if (current.revoked_at !== null) return { credential: current, alreadyRevoked: true };
 
     const credential: CredentialRow = {
       ...current,
-      revoked_at: current.revoked_at ?? this.app.clock.now(),
+      revoked_at: this.app.clock.now(),
     };
     this.app.store.credentials.put(credential);
-    return { credential, alreadyRevoked: current.revoked_at !== null };
+    return { credential, alreadyRevoked: false };
   }
 
   verify(token: string): CredentialRow | undefined {

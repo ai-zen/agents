@@ -1,10 +1,11 @@
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
 export type NoticeDeps = Pick<
   App,
-  "store" | "sessions" | "translator" | "events" | "clock" | "ids"
+  "store" | "sessions" | "translator" | "events" | "clock" | "ids" | "log"
 >;
 
 export interface NewNotice {
@@ -81,9 +82,19 @@ export class Notices {
     if (session_id === undefined || session_id === null) return;
     const live = this.app.sessions.get(session_id);
     if (live === undefined) return;
-    void live.then(
-      (session) => session.emitUpdate({ sessionUpdate: "_notice", notice: row }),
-      () => undefined,
-    );
+    void (async () => {
+      const session = await this.app.sessions.liveIfAssembled(session_id, live, "它的通知无法送达");
+      if (session === undefined) return;
+      try {
+        session.emitUpdate({ sessionUpdate: "_notice", notice: row });
+      } catch (cause) {
+        this.app.log.warn(
+          this.app.translator.t("无法向会话「{session_id}」推送通知：{why}", {
+            session_id,
+            why: describe(cause),
+          }),
+        );
+      }
+    })();
   }
 }

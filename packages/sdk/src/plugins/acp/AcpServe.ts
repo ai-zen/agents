@@ -82,15 +82,20 @@ export class AcpServe {
   }
 
   remoteFrames(connection_id: string, signal?: AbortSignal): AsyncIterable<{ frame: string }> {
+    if (signal?.aborted === true) return (async function* () {})();
+
     const remote = this.openRemote(connection_id);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        void remote.close();
-      },
-      { once: true },
-    );
-    return framesOf(remote);
+    const close = (): void => {
+      void remote.close();
+    };
+    signal?.addEventListener("abort", close, { once: true });
+    return (async function* () {
+      try {
+        for await (const frame of remote.frames()) yield { frame };
+      } finally {
+        signal?.removeEventListener("abort", close);
+      }
+    })();
   }
 
   async close(): Promise<void> {
@@ -164,8 +169,4 @@ export class AcpPlugin implements Plugin {
   async uninstall(app: App): Promise<void> {
     await app.acp.close();
   }
-}
-
-async function* framesOf(remote: Remote): AsyncIterable<{ frame: string }> {
-  for await (const frame of remote.frames()) yield { frame };
 }

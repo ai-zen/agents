@@ -169,11 +169,7 @@ function arrivalsOf(app: App, session_id: string): MessageRow[] {
 }
 
 function saysAnswer(row: MessageRow | undefined, label: string): boolean {
-  return (
-    row?.source?.kind === "agent" &&
-    row.source.label === label &&
-    row.content === REPLY
-  );
+  return row?.source?.kind === "agent" && row.source.label === label && row.content === REPLY;
 }
 
 async function idleAgain(app: App, session_id: string): Promise<void> {
@@ -655,7 +651,7 @@ describe("update_session：改名称与血缘", () => {
     const { app, cwd, parent } = await bench();
     const other = app.sessions.create({ workspace_id: app.sessions.row(parent)!.workspace_id });
 
-    const answer = await update(app, cwd, other, { session_id: parent, name: "别人替我改的" });
+    const answer = await update(app, cwd, other.id, { session_id: parent, name: "别人替我改的" });
 
     expect(answer.name).toBe("别人替我改的");
     expect(app.sessions.row(parent)?.name).toBe("别人替我改的");

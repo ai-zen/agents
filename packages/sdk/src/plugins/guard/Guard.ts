@@ -17,15 +17,7 @@ export interface ThresholdWrites {
   readonly guard_threshold: number | null;
 }
 
-interface Book {
-  readonly body: string;
-
-  reported?: { readonly used: number; readonly guard: number };
-}
-
 export class Guard {
-  private readonly books = new Map<string, Book>();
-
   private readonly lines: ThresholdsDeps;
 
   constructor(private readonly app: GuardDeps) {
@@ -34,19 +26,15 @@ export class Guard {
 
   judge(agent: Agent): string | undefined {
     const session_id = sessionIdOf(agent);
-    const book = this.bookOf(session_id, agent.id);
 
     const line =
-      thresholdsOf(this.lines, { session_id, agent_id: definitionOf(this.app, session_id) }).guard ??
-      DEFAULT_GUARD_LINE;
+      thresholdsOf(this.lines, { session_id, agent_id: definitionOf(this.app, session_id) })
+        .guard ?? DEFAULT_GUARD_LINE;
 
     const used = lastPromptTokens(agent.messages);
     if (used === undefined) return undefined;
 
-    if (used < line) {
-      book.reported = undefined;
-      return undefined;
-    }
+    if (used < line) return undefined;
 
     const sentence = blockedSentence(
       this.app.translator.at({ workspace_id: this.app.sessions.row(session_id)?.workspace_id }),
@@ -54,19 +42,15 @@ export class Guard {
       line,
     );
 
-    if (book.reported?.used !== used || book.reported.guard !== line) {
-      book.reported = { used, guard: line };
+    if (!this.app.notices.list(session_id).some((notice) => sameNotice(notice, sentence))) {
+      this.app.notices.push({
+        level: "warning",
+        code: GUARD_BLOCKED_NOTICE_CODE,
+        session_id,
 
-      if (!this.app.notices.list(session_id).some((notice) => sameNotice(notice, sentence))) {
-        this.app.notices.push({
-          level: "warning",
-          code: GUARD_BLOCKED_NOTICE_CODE,
-          session_id,
-
-          duration_ms: null,
-          message: sentence,
-        });
-      }
+        duration_ms: null,
+        message: sentence,
+      });
     }
     return sentence;
   }
@@ -82,21 +66,6 @@ export class Guard {
       },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);
-  }
-
-  private bookOf(session_id: string, body: string): Book {
-    const taken = this.books.get(session_id);
-    if (taken !== undefined && taken.body === body) return taken;
-    if (taken === undefined) this.forgetDead();
-    const fresh: Book = { body };
-    this.books.set(session_id, fresh);
-    return fresh;
-  }
-
-  private forgetDead(): void {
-    for (const session_id of [...this.books.keys()]) {
-      if (this.app.sessions.get(session_id) === undefined) this.books.delete(session_id);
-    }
   }
 }
 

@@ -17,7 +17,6 @@ import {
 } from "@ai-zen/agents-relay/protocol";
 
 export interface RelayLinkOptions {
-
   readonly url: string;
 
   readonly hostId: string;
@@ -32,7 +31,6 @@ export interface RelayLinkOptions {
 }
 
 export interface RelayLink {
-
   close(): Promise<void>;
 }
 
@@ -71,7 +69,10 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
 
   const dialAttach = (attachId: string): void => {
     if (closed) return;
-    const socket = new WebSocket(attachUrl, { headers: { authorization }, handshakeTimeout: HANDSHAKE_TIMEOUT_MS });
+    const socket = new WebSocket(attachUrl, {
+      headers: { authorization },
+      handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
+    });
     dialingAttaches.add(socket);
     let handed = false;
     let failed: string | undefined;
@@ -83,10 +84,10 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
     socket.on("error", (cause: Error) => {
       failed = cause.message;
     });
-    socket.on("close", () => {
+    socket.on("close", (code: number) => {
       dialingAttaches.delete(socket);
-      if (handed || failed === undefined) return;
-      options.log(`relay: attach failed (${failed})`);
+      if (handed) return;
+      options.log(`relay: attach failed (${failed ?? `closed with ${String(code)}`})`);
     });
     socket.on("open", () => {
       dialingAttaches.delete(socket);
@@ -135,7 +136,11 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
     socket.on("open", () => {
       socket.send(
         JSON.stringify(
-          helloMessageSchema.parse({ type: "hello", hostId: options.hostId, hostVersion: options.hostVersion }),
+          helloMessageSchema.parse({
+            type: "hello",
+            hostId: options.hostId,
+            hostVersion: options.hostVersion,
+          }),
         ),
       );
     });
@@ -155,6 +160,7 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
       if (message.type === "registered") {
         wasRegistered = true;
         attempt = 0;
+        stopHeartbeat();
         transition(
           "registered",
           message.replaced
@@ -164,7 +170,6 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
         heartbeat = setInterval(() => {
           if (socket.readyState !== WebSocket.OPEN) return;
           pongTimer = setTimeout(() => {
-
             socket.terminate();
           }, CONTROL_PONG_WAIT_MS);
           pongTimer.unref?.();
@@ -187,10 +192,13 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
         return;
       }
       if (status === 401) {
-        transition("stopped", `relay: the relay at ${controlUrl} rejected the key (401), stopped dialing`);
+        transition(
+          "stopped",
+          `relay: the relay at ${controlUrl} rejected the key (401), stopped dialing`,
+        );
         return;
       }
-      const reason = status !== undefined ? String(status) : failure ?? String(code);
+      const reason = status !== undefined ? String(status) : (failure ?? String(code));
       transition(
         "down",
         wasRegistered

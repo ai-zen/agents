@@ -2,10 +2,9 @@ import { REASONING_LEVELS } from "@ai-zen/agents-core";
 import type { ChatParams, Model, ModelDeclaration, ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import type { Ids, Log } from "../../app/ports.js";
+import type { Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import type { TextModelRow } from "./records.js";
-import type { AgentDefinition } from "../agents/records.js";
 import { HostError } from "../../app/errors.js";
 import { MODEL_FAMILIES, familyNames, familyOf } from "./registry.js";
 import type { SettingsReads } from "../settings/Settings.js";
@@ -39,7 +38,10 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   const agent_id = request.agent_id ?? null;
   const definition = agent_id === null ? undefined : app.agents.get(agent_id);
 
-  const reasoning_level = thinkingLevelWith(definition, request.session_reasoning_level);
+  const reasoning_level =
+    request.session_reasoning_level !== null && request.session_reasoning_level !== undefined
+      ? request.session_reasoning_level
+      : (definition?.model_params.reasoning_level ?? null);
   if (session_model_id !== null) {
     return at(
       app,
@@ -116,15 +118,6 @@ export function effectiveThinkingLevel(
   return app.agents.get(agent_id)?.model_params.reasoning_level ?? null;
 }
 
-function thinkingLevelWith(
-  definition: AgentDefinition | undefined,
-  session_reasoning_level: string | null | undefined,
-): string | null {
-  if (session_reasoning_level !== null && session_reasoning_level !== undefined)
-    return session_reasoning_level;
-  return definition?.model_params.reasoning_level ?? null;
-}
-
 function at(
   app: ModelDeps,
   source: string,
@@ -146,7 +139,7 @@ function at(
 
   const params = paramsOf(reasoning_level, found.model, app.log, app.translator.t);
 
-  const providerSession = provider_session_id ?? newProviderSessionId(app.ids);
+  const providerSession = provider_session_id ?? `az-${app.ids.next()}`;
 
   const family = familyOf(found.model.family);
   const Constructor = MODEL_FAMILIES[family];
@@ -199,7 +192,8 @@ export interface SelectableLevels {
 }
 
 export function selectableLevelsOf(app: ModelDeps, model_id: string | null): SelectableLevels {
-  const declared = model_id === null ? [] : (app.models.model(model_id)?.model.reasoning_levels ?? []);
+  const declared =
+    model_id === null ? [] : (app.models.model(model_id)?.model.reasoning_levels ?? []);
   return {
     declared,
     selectable: REASONING_LEVELS.filter((known) => declared.includes(known)),
@@ -305,7 +299,9 @@ function isReasoningLevel(level: string): level is ReasoningLevel {
 function declarationOf(model: TextModelRow): ModelDeclaration {
   return {
     ...(model.context_window === undefined ? {} : { context_window: model.context_window }),
-    ...(model.max_output_tokens === undefined ? {} : { max_output_tokens: model.max_output_tokens }),
+    ...(model.max_output_tokens === undefined
+      ? {}
+      : { max_output_tokens: model.max_output_tokens }),
     input: model.vision ? ["text", "image"] : ["text"],
     tools: true,
     ...(model.reasoning_levels.length === 0
@@ -315,8 +311,4 @@ function declarationOf(model: TextModelRow): ModelDeclaration {
       ? {}
       : { reasoning_visibility: model.reasoning_visibility }),
   };
-}
-
-function newProviderSessionId(ids: Ids): string {
-  return `az-${ids.next()}`;
 }

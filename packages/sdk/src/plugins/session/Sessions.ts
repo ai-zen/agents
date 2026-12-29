@@ -16,7 +16,6 @@ import {
   paramsOf,
   resolveModel,
   selectableLevelsOf,
-  type ModelRequest,
   type ResolvedModel,
 } from "../models/resolveModel.js";
 import { describe, textOf } from "../../app/document.js";
@@ -94,13 +93,10 @@ export type SessionIdLookup =
 
 export interface HandoffTicket {
   readonly signal: AbortSignal;
-
-  readonly cancelled: boolean;
 }
 
 interface HandoffEntry {
   readonly controller: AbortController;
-  cancelled: boolean;
 }
 
 export interface SessionGates {
@@ -328,17 +324,12 @@ export class Sessions {
         },
       );
     }
-    const entry: HandoffEntry = { controller: new AbortController(), cancelled: false };
+    const entry: HandoffEntry = { controller: new AbortController() };
     this.handing.set(id, entry);
     if (options?.suppressPersist === true) this.swapping.add(id);
 
     this.noteRuntime(id);
-    return {
-      signal: entry.controller.signal,
-      get cancelled(): boolean {
-        return entry.cancelled;
-      },
-    };
+    return { signal: entry.controller.signal };
   }
 
   endHandoff(id: string): void {
@@ -350,7 +341,6 @@ export class Sessions {
   cancelHandoff(id: string): boolean {
     const entry = this.handing.get(id);
     if (entry === undefined) return false;
-    entry.cancelled = true;
 
     this.handing.delete(id);
     this.swapping.delete(id);
@@ -734,7 +724,7 @@ export class Sessions {
   }): SessionRow {
     const agent = this.agentOf(input.agent_id, input.workspace_id);
     const scope = this.app.settings.scoped({ workspace_id: input.workspace_id });
-    const resolved = this.pickModel({
+    const resolved = resolveModel(this.app, {
       session_model_id: input.model_id ?? null,
 
       agent_id: agent.placeholder ? null : agent.agent_id,
@@ -1141,7 +1131,7 @@ export class Sessions {
       if (session === undefined) continue;
       let resolved: ResolvedModel;
       try {
-        resolved = this.pickModel({
+        resolved = resolveModel(this.app, {
           session_model_id: row.model_id,
 
           session_reasoning_level: row.reasoning_level,
@@ -1246,7 +1236,7 @@ export class Sessions {
     await this.app.agents.refresh(row.agent_id);
 
     await this.app.settings.forWorkspace(row.workspace_id);
-    const resolved = this.pickModel({
+    const resolved = resolveModel(this.app, {
       session_model_id: row.model_id,
 
       session_reasoning_level: row.reasoning_level,
@@ -1395,7 +1385,7 @@ export class Sessions {
         },
       );
     }
-    const model = this.pickModel({
+    const model = resolveModel(this.app, {
       session_model_id: row.model_id,
       agent_id: row.agent_id,
       provider_session_id: id,
@@ -1548,7 +1538,7 @@ export class Sessions {
             ),
           );
     const referenced = this.referencedAssets(rows, session);
-    if (session !== undefined) session.kill();
+    if (session !== undefined) await session.killAndWait();
     this.app.store.sessionInbox.clear(id);
     this.app.store.sessionMessages.deleteBySession(id);
 
@@ -1714,7 +1704,7 @@ export class Sessions {
         resolved.session,
         this.isAttended(id),
       ),
-      messages: await this.historyOf(id),
+      messages: this.messagesOf(id, resolved.session),
       inbox: inboxEntriesOf(this.app.store.sessionInbox.listBySession(id)),
     };
   }
@@ -1950,7 +1940,7 @@ export class Sessions {
       live === undefined
         ? undefined
         : await this.liveIfAssembled(id, live, this.app.translator.t("它没有 agent 可以停掉"));
-    session?.kill();
+    if (session !== undefined) await session.killAndWait();
     this.clearAttendance(id);
   }
 
@@ -2004,10 +1994,6 @@ export class Sessions {
       );
     }
     return row;
-  }
-
-  private pickModel(request: ModelRequest): ResolvedModel {
-    return resolveModel(this.app, request);
   }
 }
 

@@ -25,10 +25,13 @@ export class CrashPlugin implements Plugin {
       const live = app.sessions.get(session_id);
       if (live === undefined) return;
 
-      void live.then(
-        (session) => captured(app, session_id, session.agent.messages, event),
-        () => undefined,
-      );
+      void app.sessions
+        .liveIfAssembled(session_id, live, "它的错误现场无法写入")
+        .then((session) => {
+          if (session !== undefined)
+            return captured(app, session_id, session.agent.messages, event);
+          return undefined;
+        });
     });
   }
 }

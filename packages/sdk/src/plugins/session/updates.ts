@@ -287,7 +287,6 @@ export async function* sessionUpdates(
       const batch = [...pendingWhole];
       pendingWhole.clear();
 
-      if (closed) return;
       for (const message of batch) send({ sessionUpdate: "agent_message", message });
     });
   };
@@ -324,7 +323,6 @@ export async function* sessionUpdates(
     setImmediate(() => {
       inboxFlushQueued = false;
 
-      if (closed) return;
       send({ sessionUpdate: "_inbox", entries: session.inboxEntries() });
     });
   };
@@ -365,8 +363,11 @@ export async function* sessionUpdates(
     sendMessage(answer);
   });
 
-  const offWorking = agent.on("working", () => sendWorking());
-  const offPending = agent.on("pending", () => sendPending());
+  const offWorking = agent.on("working", () => {
+    stopReason = undefined;
+    sendWorking();
+  });
+  const offPending = agent.on("pending", sendPending);
   const offIdle = agent.on("idle", () => sendIdle(undefined));
 
   const offBatch = session.onTurnEnded((failure) => {
@@ -383,7 +384,7 @@ export async function* sessionUpdates(
     wakeUp();
   });
 
-  const offUpdate = session.onUpdate((update) => send(update));
+  const offUpdate = session.onUpdate(send);
 
   if (agent.state === "working") sendWorking();
   else if (agent.state === "pending") sendPending();

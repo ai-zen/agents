@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { type AgentNS } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
 import type { EndpointRow } from "../models/records.js";
 import { resolveModel } from "../models/resolveModel.js";
@@ -63,7 +64,8 @@ export class Assets {
         { max: MAX_ASSET_BYTES, bytes },
       );
     }
-    const endpoint = session_id === undefined ? undefined : await this.endpointOfSession(session_id);
+    const endpoint =
+      session_id === undefined ? undefined : await this.endpointOfSession(session_id);
 
     return await this.put(Buffer.from(base64, "base64"), {
       mime,
@@ -78,7 +80,11 @@ export class Assets {
   private async endpointOfSession(session_id: string): Promise<EndpointRow | undefined> {
     const live = this.app.sessions.get(session_id);
     if (live !== undefined) {
-      const session = await this.app.sessions.liveIfAssembled(session_id, live);
+      const session = await this.app.sessions.liveIfAssembled(
+        session_id,
+        live,
+        "它的上传端点无法解析",
+      );
       return this.app.models.endpoint(session?.agent.model.endpoint_id ?? "");
     }
     const row = this.app.sessions.row(session_id);
@@ -94,7 +100,13 @@ export class Assets {
       return resolved.model.endpoint_id === undefined
         ? undefined
         : this.app.models.endpoint(resolved.model.endpoint_id);
-    } catch {
+    } catch (cause) {
+      this.app.log.warn(
+        this.app.translator.t("无法为会话「{session_id}」解析上传端点：{why}", {
+          session_id,
+          why: describe(cause),
+        }),
+      );
       return undefined;
     }
   }
@@ -189,9 +201,7 @@ export class Assets {
   }
 
   private putFileId(asset_id: string, endpoint_id: string, fileId: string): void {
-    const byEndpoint = this.fileIds.get(asset_id);
-    if (byEndpoint === undefined) this.fileIds.set(asset_id, new Map([[endpoint_id, fileId]]));
-    else byEndpoint.set(endpoint_id, fileId);
+    this.cacheFileId(asset_id, endpoint_id, fileId);
     this.app.store.assets.putFile(asset_id, endpoint_id, fileId);
   }
 
@@ -236,13 +246,7 @@ export class Assets {
       const stored = await this.app.blobs.get(row.sha256);
       if (stored !== undefined) this.bytes.set(asset_id, stored);
     }
-    if (endpoint_id === undefined) return;
-    if (this.fileIdOf(asset_id, endpoint_id) !== undefined) return;
-    const fileId = this.app.store.assets.fileIdOf(asset_id, endpoint_id);
-    if (fileId === undefined) return;
-    const byEndpoint = this.fileIds.get(asset_id);
-    if (byEndpoint === undefined) this.fileIds.set(asset_id, new Map([[endpoint_id, fileId]]));
-    else byEndpoint.set(endpoint_id, fileId);
+    if (endpoint_id !== undefined) this.fileIdOf(asset_id, endpoint_id);
   }
 
   async bytesOf(asset_id: string): Promise<Uint8Array | undefined> {
@@ -253,7 +257,17 @@ export class Assets {
   }
 
   fileIdOf(asset_id: string, endpoint_id: string): string | undefined {
-    return this.fileIds.get(asset_id)?.get(endpoint_id);
+    const cached = this.fileIds.get(asset_id)?.get(endpoint_id);
+    if (cached !== undefined) return cached;
+    const stored = this.app.store.assets.fileIdOf(asset_id, endpoint_id);
+    if (stored !== undefined) this.cacheFileId(asset_id, endpoint_id, stored);
+    return stored;
+  }
+
+  private cacheFileId(asset_id: string, endpoint_id: string, fileId: string): void {
+    const byEndpoint = this.fileIds.get(asset_id);
+    if (byEndpoint === undefined) this.fileIds.set(asset_id, new Map([[endpoint_id, fileId]]));
+    else byEndpoint.set(endpoint_id, fileId);
   }
 
   async forget(asset_id: string): Promise<void> {

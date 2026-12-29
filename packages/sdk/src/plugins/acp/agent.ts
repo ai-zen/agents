@@ -136,10 +136,6 @@ function readFrames(
   };
 }
 
-interface FirstFrame {
-  readonly firstFrame: Promise<void>;
-}
-
 export class AcpAgent {
   private readonly streams = new Map<string, FrameStream>();
 
@@ -365,21 +361,20 @@ export class AcpAgent {
       this.configOptionStates.advance(session_id, facts, configOptions);
     }
     if (replay === undefined) {
-      const first = await this.attach(session_id);
-      await this.sendStateBeforeReply(first);
+      await this.attach(session_id);
+      await this.sendStateBeforeReply();
       return configOptions === undefined ? {} : { configOptions };
     }
 
     this.heldFrames.hold(session_id);
-    let first: FirstFrame | undefined;
     try {
-      first = await this.attach(session_id);
+      await this.attach(session_id);
       await this.replay(session_id);
     } finally {
       for (const frame of this.heldFrames.release(session_id)) this.forward(frame);
     }
 
-    await this.sendStateBeforeReply(first);
+    await this.sendStateBeforeReply();
     return configOptions === undefined ? {} : { configOptions };
   }
 
@@ -467,12 +462,12 @@ export class AcpAgent {
     }
   }
 
-  private async attach(session_id: string): Promise<FirstFrame | undefined> {
+  private async attach(session_id: string): Promise<void> {
     this.torn.delete(session_id);
     const attached = this.streams.get(session_id);
     if (attached !== undefined && !attached.ended) {
       await attached.settled;
-      return undefined;
+      return;
     }
 
     this.streams.delete(session_id);
@@ -480,22 +475,15 @@ export class AcpAgent {
     let alive = false;
     let outcome: StreamOutcome | undefined;
 
-    let firstFrameArrived: () => void = () => {};
-    const firstFrame = new Promise<void>((resolve) => {
-      firstFrameArrived = resolve;
-    });
-
     const frames = this.services.sessions.updatesOf(session_id);
     const stream = readFrames(
       frames,
       (frame) => {
         this.forward(frame);
-        firstFrameArrived();
       },
       (end) => {
         outcome = end;
 
-        firstFrameArrived();
         this.streamEnded(session_id, end, alive);
       },
     );
@@ -505,11 +493,9 @@ export class AcpAgent {
     if (!alive) throw attachFailure(session_id, outcome, this.t);
 
     this.reportChildren(session_id);
-    return { firstFrame };
   }
 
-  private async sendStateBeforeReply(first: FirstFrame | undefined): Promise<void> {
-    if (first !== undefined) await first.firstFrame;
+  private async sendStateBeforeReply(): Promise<void> {
     await this.sending;
   }
 

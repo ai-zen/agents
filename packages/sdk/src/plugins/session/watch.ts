@@ -35,8 +35,6 @@ export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<Sessio
   const queue: Queued[] = [];
   let notify: (() => void) | undefined;
 
-  let done = false;
-
   const wakeUp = (): void => {
     const once = notify;
     notify = undefined;
@@ -50,7 +48,7 @@ export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<Sessio
 
   const flush = (): void => {
     flushQueued = false;
-    if (done || !snapshotQueued || pending.size === 0) return;
+    if (!snapshotQueued || pending.size === 0) return;
     const batch = [...pending];
     pending.clear();
     for (const session_id of batch) queue.push({ session_id });
@@ -99,7 +97,6 @@ export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<Sessio
       });
     }
   } finally {
-    done = true;
     off();
   }
 }

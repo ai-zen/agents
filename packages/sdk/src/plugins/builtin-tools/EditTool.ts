@@ -5,7 +5,7 @@ import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 import { describe } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
-import { countOccurrences, replaceText } from "./textEdit.js";
+import { replaceText } from "./textEdit.js";
 
 export class EditTool implements Tool {
   readonly name = "edit";
@@ -52,28 +52,27 @@ export class EditTool implements Tool {
         });
       }
 
-      const count = countOccurrences(content, old_text);
-      if (count === 0) {
+      const replaced = replaceText(content, old_text, new_text, args.is_replace_all === true);
+      if (replaced.matchCount === 0) {
         return JSON.stringify({
           result: "No exact match found for the text to replace",
           matchCount: 0,
         });
       }
 
-      const replaced = replaceText(content, old_text, new_text, args.is_replace_all === true);
       await writeFile(filePath, replaced.content);
 
-      if (args.is_replace_all !== true && count > 1) {
+      if (args.is_replace_all !== true && replaced.matchCount > 1) {
         return JSON.stringify({
-          result: `Warning: replace-all is off (is_replace_all=false), but the text "${old_text}" occurs ${count} times in the file; only the first match was replaced. Set is_replace_all to true to replace all matches`,
-          matchCount: count,
+          result: `Warning: replace-all is off (is_replace_all=false), but the text "${old_text}" occurs ${replaced.matchCount} times in the file; only the first match was replaced. Set is_replace_all to true to replace all matches`,
+          matchCount: replaced.matchCount,
           replacedCount: replaced.replacedCount,
         });
       }
 
       return JSON.stringify({
         result: "success",
-        matchCount: count,
+        matchCount: replaced.matchCount,
         replacedCount: replaced.replacedCount,
       });
     } catch (cause) {

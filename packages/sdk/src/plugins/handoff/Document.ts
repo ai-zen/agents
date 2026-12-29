@@ -399,14 +399,28 @@ async function writeBySelf(
       () => undefined,
     );
     if (outcome === "written" && bytes === undefined) {
-      noteDisagreement(app.log, request.session_id, "written", bytes, handoffPath, app.translator.t);
+      noteDisagreement(
+        app.log,
+        request.session_id,
+        "written",
+        bytes,
+        handoffPath,
+        app.translator.t,
+      );
       throw notWrittenError(handoffPath, minBytes, blocked, app.translator.t);
     }
     if (outcome === "missing" && bytes === undefined) {
       throw notWrittenError(handoffPath, minBytes, blocked, app.translator.t);
     }
     if (outcome === "missing") {
-      noteDisagreement(app.log, request.session_id, "missing", bytes, handoffPath, app.translator.t);
+      noteDisagreement(
+        app.log,
+        request.session_id,
+        "missing",
+        bytes,
+        handoffPath,
+        app.translator.t,
+      );
     }
 
     kept = request.keepTurn === true;
@@ -515,10 +529,14 @@ async function persist(
 }
 
 async function writtenBytes(handoffPath: string, minBytes: number, t: Translator): Promise<number> {
+  let info: Awaited<ReturnType<typeof stat>> | undefined;
   try {
-    const info = await stat(handoffPath);
-    if (info.isFile() && info.size >= minBytes) return info.size;
-  } catch {}
+    info = await stat(handoffPath);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw cause;
+  }
+  if (info !== undefined && info.isFile() && Number(info.size) >= minBytes)
+    return Number(info.size);
   await unlink(handoffPath).catch(() => undefined);
   throw new HandoffNotWrittenError(
     t("未生成可用的交接文档：磁盘上不存在 {handoffPath}，或其大小不足 {minBytes} 字节", {
@@ -529,7 +547,7 @@ async function writtenBytes(handoffPath: string, minBytes: number, t: Translator
 }
 
 function throwIfCancelled(ticket: HandoffTicket | undefined): void {
-  if (ticket?.cancelled === true) throw new HandoffCancelledError();
+  if (ticket?.signal.aborted === true) throw new HandoffCancelledError();
 }
 
 export async function startDocument(
@@ -820,7 +838,17 @@ async function emitHandoff(
 async function liveSessionOf(app: DocumentDeps, session_id: string): Promise<Session | undefined> {
   const live = app.sessions.get(session_id);
   if (live === undefined) return undefined;
-  return live.catch(() => undefined);
+  try {
+    return await live;
+  } catch (cause) {
+    app.log.warn(
+      app.translator.t("会话「{session_id}」未能组装：{why}", {
+        session_id,
+        why: describe(cause),
+      }),
+    );
+    return undefined;
+  }
 }
 
 export function cancelDocument(app: DocumentDeps, session_id: string): boolean {

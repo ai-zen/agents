@@ -1,9 +1,10 @@
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { HostError } from "../../app/errors.js";
 import type { AskInput, FormAnswer, FormField, FormRequest } from "./types.js";
 
-export type FormDeps = Pick<App, "events" | "sessions" | "translator" | "clock" | "ids">;
+export type FormDeps = Pick<App, "events" | "sessions" | "translator" | "clock" | "ids" | "log">;
 
 export interface AskedForm {
   readonly request: FormRequest;
@@ -123,10 +124,24 @@ export class Forms {
   private publishStream(session_id: string): void {
     const live = this.deps.sessions.get(session_id);
     if (live === undefined) return;
-    void live.then(
-      (session) => session.emitUpdate({ sessionUpdate: "_form", forms: this.list(session_id) }),
-      () => undefined,
-    );
+    void (async () => {
+      const session = await this.deps.sessions.liveIfAssembled(
+        session_id,
+        live,
+        "它的表单状态无法送达",
+      );
+      if (session === undefined) return;
+      try {
+        session.emitUpdate({ sessionUpdate: "_form", forms: this.list(session_id) });
+      } catch (cause) {
+        this.deps.log.warn(
+          this.deps.translator.t("无法向会话「{session_id}」推送表单状态：{why}", {
+            session_id,
+            why: describe(cause),
+          }),
+        );
+      }
+    })();
   }
 
   private missing(id: string): HostError {

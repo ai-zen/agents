@@ -290,6 +290,10 @@ export class MemoryStore implements Store {
   readonly search: SearchStore = {
     messages: (keyword, scope, limit) => {
       const matched: { hit: SearchHit; created_at: number; seq: number }[] = [];
+      const seqById = new Map<string, number>();
+      for (const ids of this.messageSeq.values()) {
+        ids.forEach((message_id, at) => seqById.set(message_id, at + 1));
+      }
 
       for (const [id, slot] of this.messageRows) {
         if (slot.message.hidden === true) continue;
@@ -317,7 +321,7 @@ export class MemoryStore implements Store {
           },
           created_at: slot.message.created_at,
 
-          seq: this.seqOf(slot.session_id, id),
+          seq: seqById.get(id) ?? 0,
         });
       }
 
@@ -356,12 +360,6 @@ export class MemoryStore implements Store {
     },
     fileIdOf: (asset_id, endpoint_id) => this.assetFiles.get(asset_id)?.get(endpoint_id),
   };
-
-  private seqOf(session_id: string, message_id: string): number {
-    const seq = this.messageSeq.get(session_id);
-    const at = seq === undefined ? -1 : seq.indexOf(message_id);
-    return at + 1;
-  }
 
   batch<T>(work: () => T): T {
     return work();

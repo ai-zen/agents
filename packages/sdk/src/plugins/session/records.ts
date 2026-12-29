@@ -27,10 +27,8 @@ export const sessionRowSchema = z.object({
   ext: z.record(z.string(), z.unknown()),
 });
 
-const wireRowShape = sessionRowSchema;
-
 export const sessionWireRowSchema: z.ZodType<SessionWireRow> = z.custom<SessionWireRow>(
-  (value) => wireRowShape.safeParse(value).success,
+  (value) => sessionRowSchema.safeParse(value).success,
 );
 
 export function sessionWireRowOf(claims: readonly RowCells[], row: SessionRow): SessionWireRow {

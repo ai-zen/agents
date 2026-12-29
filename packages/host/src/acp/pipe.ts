@@ -49,6 +49,7 @@ export async function pipeAcp(options: {
   let lines: Interface | undefined;
   try {
     let subscribed: () => void = () => {};
+    const streamFailures: unknown[] = [];
     const attached = new Promise<void>((resolve) => {
       subscribed = resolve;
     });
@@ -63,7 +64,8 @@ export async function pipeAcp(options: {
           subscribed();
           lines?.close();
         },
-        onError: () => {
+        onError: (cause) => {
+          streamFailures.push(cause);
           subscribed();
           lines?.close();
         },
@@ -71,6 +73,7 @@ export async function pipeAcp(options: {
     );
 
     await attached;
+    if (streamFailures.length > 0) throw streamFailures[0];
 
     lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
     try {
@@ -81,6 +84,7 @@ export async function pipeAcp(options: {
     } finally {
       subscription.unsubscribe();
     }
+    if (streamFailures.length > 0) throw streamFailures[0];
     return { ok: true };
   } catch (cause) {
     return refused(`Cannot speak ACP on the app at ${options.url}: ${describe(cause)}`);

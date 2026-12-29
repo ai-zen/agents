@@ -2,14 +2,12 @@ import { MAX_BUFFER, type CommandResult } from "./commandRun.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "./outputGuard.js";
 
 export async function commandOutputContent(options: {
-
   readonly tool: string;
-  readonly fields?: Readonly<Record<string, unknown>>;
   readonly result: CommandResult;
 
   readonly limit: number;
 }): Promise<string> {
-  const { tool, fields = {}, result, limit } = options;
+  const { tool, result, limit } = options;
 
   const truncationNote = result.truncated
     ? `Output exceeded the ${MAX_BUFFER}-byte in-memory cap: the process was terminated and the output was truncated there, so the tail is lost.`
@@ -27,7 +25,6 @@ export async function commandOutputContent(options: {
       const stdout = headTailPreview(result.stdout);
       const stderr = headTailPreview(result.stderr);
       return JSON.stringify({
-        ...fields,
         outputTooLarge: true,
         warning:
           `Output too large: stdout + stderr total ${result.stdout.length + result.stderr.length} characters, ` +

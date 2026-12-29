@@ -44,7 +44,7 @@ export async function discoverUserTools(
   const items: UserToolFile[] = [];
 
   for (const dir of dirs) {
-    for (const { name, ext } of await toolFilesIn(dir)) {
+    for (const { name, ext } of await toolFilesIn(dir, options)) {
       if (seenFiles.has(name)) continue;
       seenFiles.add(name);
 
@@ -71,11 +71,22 @@ export async function discoverUserTools(
   return items;
 }
 
-async function toolFilesIn(dir: string): Promise<{ name: string; ext: ".js" | ".mjs" }[]> {
+async function toolFilesIn(
+  dir: string,
+  options: DiscoverUserToolsOptions,
+): Promise<{ name: string; ext: ".js" | ".mjs" }[]> {
   let entries: string[];
   try {
     entries = await readdir(dir);
-  } catch {
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
+      options.log.warn(
+        say(options)("[usertools] 无法读取工具目录「{dir}」：{why}", {
+          dir,
+          why: describe(cause),
+        }),
+      );
+    }
     return [];
   }
 
