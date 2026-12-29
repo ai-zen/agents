@@ -22,11 +22,11 @@ npm i @ai-zen/agents-core
 
 | 类别 | 导出 |
 |---|---|
-| 版本与常量 | `CORE_VERSION`、`DENIABLE_HOOKS`、`REASONING_LEVELS`、`DEFAULT_ABORTED_REASON` |
+| 版本与常量 | `CORE_VERSION`、`REASONING_LEVELS`、`DEFAULT_ABORTED_REASON` |
 | 类 | `Agent`、`AgentContext`、`Message`、`Model`、`ToolCallContext`、`CallbackTool`、`AgentError` |
 | 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`isSendable`、`isSendableCall`、`hasContent`、`keepsAbortedAnswer`、`reconcileAborted` |
 | 命名空间与常量对象 | `AgentNS`（`Role`、`MessageStatus`、`FinishReason` 枚举，消息、条目、增量等类型）、`ZERO_USAGE` |
-| 类型 | `AgentErrorCode`、`HookResult`、`HookContext`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`DeltaSource`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`Tool`、`ToolDeclaration`、`AbortedStrategy`（`"drop" \| "keep"`）、`PickRequired<T, K>` |
+| 类型 | `AgentErrorCode`、`HookResult`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`Tool`、`ToolDeclaration`、`AbortedStrategy`（`"drop" \| "keep"`）、`PickRequired<T, K>` |
 
 ## Agent 构造参数
 
@@ -65,9 +65,8 @@ npm i @ai-zen/agents-core
 | `on(type, handler)` | `() => void` | 订阅事件，返回取消订阅的函数 |
 | `emit(type, payload)` | `void` | 发出事件；Agent 结束后不再发出 |
 | `use(hooks)` | `void` | 注册一组钩子 |
-| `init()` / `dispatchHook(hook, ctx?)` | `Promise<void>` / `Promise<string \| undefined>` | 执行 `onInit` 钩子；执行一组钩子并返回拒绝原因 |
 | `state` | `"working" \| "pending" \| "idle"` | 对外状态 |
-| `started`、`inboxSize`、`inboxPending`、`isInboxInputPaused`、`isInboxOutputPaused` | `boolean` / `number` / `readonly AgentNS.InboxEntry[]` | 只读状态与队列快照（不取走条目） |
+| `started`、`inboxSize`、`isInboxInputPaused`、`isInboxOutputPaused` | `boolean` / `number` | 只读状态与队列条数 |
 
 ### 生命周期差异
 
@@ -103,11 +102,13 @@ npm i @ai-zen/agents-core
 | `start` / `stop` / `kill` / `abort`、`inbox-input-paused` / `inbox-input-resumed`、`inbox-output-paused` / `inbox-output-resumed` | — |
 | `working` / `pending` / `idle` | `from`（事件名即新状态） |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
-| `inner-loop-start` / `inner-loop-end`、`request-open`、`response-finished`、`message-added` / `message-changed` / `message-removed` / `message-finished` | `message` |
+| `inner-loop-start` / `inner-loop-end` | `request`、`message`（与 `onInnerLoop*` 的上下文同一个对象） |
+| `request-open`、`response-finished`、`message-added` / `message-changed` / `message-removed` / `message-finished` | `message` |
 | `request-ready` | `request`（`params`、`messages`、`tools`） |
+| `request-failed` | `message`、`error`（请求失败的回调转报，早于 `failed`） |
 | `delta` | `chunk`、`source: { message }` |
-| `tool-start` / `tool-end` | `tool_call`；`tool-end` 另带 `result` |
-| `unknown-tool` | `tool_call` |
+| `tool-start` / `tool-end` | `tool_call`（`ToolCallContext`，结果在它的 `result_message`） |
+| `unknown-tool` | `tool_call`、`available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
 | `denied` | `hook`、`reason`、`detail?` |
 | `failed` | `error`、`message?` |
@@ -119,14 +120,13 @@ npm i @ai-zen/agents-core
 
 | 钩子 | 上下文 | 可拒绝 |
 |---|---|---|
-| `onInit()` | 无 | 否 |
 | `onStart`、`onStop`、`onKill`、`onAbort`、`onIdle`、`onInboxInputPaused`、`onInboxInputResumed`、`onInboxOutputPaused`、`onInboxOutputResumed` | `LifecycleContext`（`{ agent }`） | 否 |
 | `onOuterLoopStart`、`onOuterLoopEnd` | `OuterLoopContext`（`{ agent, entries }`） | 否 |
 | `onInnerLoopStart`、`onInnerLoopEnd` | `InnerLoopContext`（`{ agent, request }`） | 仅 `onInnerLoopStart` |
 | `onToolStart`、`onToolEnd` | `ToolHookContext`（`{ agent, tool_call }`） | 仅 `onToolStart` |
 | `onUnknownTool` | `UnknownToolContext`（`{ agent, tool_call, available_tools }`） | 是 |
 
-可拒绝的钩子即 `DENIABLE_HOOKS`（`onInnerLoopStart`、`onToolStart`、`onUnknownTool`），采用 fail-closed：抛出错误按拒绝处理，拒绝文本为 `插件 <hook> 抛错：<message>`，并发出 `failed`。其余钩子抛错只报告为 `failed`，步骤继续。拒绝发出 `denied`，`onToolStart` 的 `detail` 为 `{ tool_call: tool_call.tool_call }`，`onUnknownTool` 的 `detail` 为 `{ tool_call }`。
+可拒绝的钩子是 `onInnerLoopStart`、`onToolStart`、`onUnknownTool`，采用 fail-closed：抛出错误按拒绝处理，拒绝文本为 `插件 <hook> 抛错：<message>`，并发出 `failed`。其余钩子抛错只报告为 `failed`，步骤继续。拒绝发出 `denied`，`onToolStart` 的 `detail` 为 `{ tool_call: tool_call.tool_call }`，`onUnknownTool` 的 `detail` 为 `{ tool_call }`。
 
 ## 消息
 
@@ -173,7 +173,7 @@ interface Tool {
 一次工具调用的处理顺序：
 
 1. 为每个 `type: "function"` 的 `tool_call` 追加一条 `Message.Tool(call)`（`status: "pending"`），同一轮的全部工具并发执行；
-2. 按函数名在 `tools` 中查找实现；找不到时发出 `unknown-tool` 并进入 `onUnknownTool` 钩子；
+2. 按函数名在 `tools` 中查找实现；找不到时进 `onUnknownTool` 钩子，放行后发出 `unknown-tool`；
 3. 构造 `ToolCallContext`：`agent`、`cwd`、`session_id`、`tool_call`、`tool`、`result_message`、`signal`；`function.arguments` 存在时 `JSON.parse` 到 `parsed_args`，失败时 `parse_error` 记录错误消息；
 4. 决定结果文本：钩子的拒绝文本；未匹配且未拒绝时为 `未知工具: <name>，没有找到对应的工具实现。`；`parse_error` 存在时为 `参数解析错误: <parse_error>` 加一行 `请检查你提供的参数格式，确保是合法的 JSON。`；其余情况调用 `tool.call(ctx.parsed_args ?? {}, ctx)`，字符串直接写入、数组复制后写入，抛错时写为 `执行工具 <name> 时出错: <message>`；
 5. 结果消息的 `status` 就是该调用的结局：工具返回了结果是 `completed`，抛错或 `parse_error` 是 `error`，回合被中止而没拿到结果是 `abort`（正文写 `aborted_reason`，拿到的半截输出原样保留）；匹配到实现且未被拒绝时再执行 `onToolEnd` 并发出 `tool-end`。

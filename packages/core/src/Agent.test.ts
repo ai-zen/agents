@@ -243,7 +243,7 @@ describe("被中断的回合", () => {
     }
   });
 
-  it("模型请求失败：助手标 error 但不进下一轮请求", async () => {
+  it("模型读流抛错：助手标 error（stream-failed）但不进下一轮请求", async () => {
     const model = new ScriptedModel([failing("网络断了"), saying("好")]);
     const agent = new Agent({ model });
     agent.start();
@@ -255,7 +255,7 @@ describe("被中断的回合", () => {
 
       const failed = agent.messages[1];
       expect(failed?.status).toBe(AgentNS.MessageStatus.Error);
-      expect(failed?.error?.code).toBe("request-failed");
+      expect(failed?.error?.code).toBe("stream-failed");
 
       const answered = nextIdle(agent);
       agent.send("重试");

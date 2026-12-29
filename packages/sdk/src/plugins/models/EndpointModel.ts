@@ -247,6 +247,7 @@ export function eventsFrom(
     },
     onclose: () => settle(),
     onerror: (cause) => {
+      init.onerror?.(cause);
       throw cause;
     },
   }).then(

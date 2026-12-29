@@ -504,10 +504,6 @@ describe("插件那条口", () => {
       return "这一下不跑了";
     });
 
-    app.pipeline("init", async () => {
-      throw new Error("中间件炸了");
-    });
-
     const hooks = app.pipelines.hooks();
     app.pipeline("toolEnd", async () => {
       order.push("late");
@@ -516,7 +512,6 @@ describe("插件那条口", () => {
 
     expect(await hooks.onToolEnd?.({} as never)).toBe("这一下不跑了");
     expect(order).toEqual(["outer-enter", "inner", "outer-leave"]);
-    await expect(async () => await hooks.onInit?.()).rejects.toThrow("中间件炸了");
 
     expect(hooks.onInnerLoopEnd).toBeUndefined();
   }, 30_000);

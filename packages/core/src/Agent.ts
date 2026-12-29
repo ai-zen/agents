@@ -5,7 +5,6 @@ import type { ChatRequest } from "./Model.js";
 import { AgentContext } from "./AgentContext.js";
 import type { UnknownToolContext } from "./AgentContext.js";
 import { AgentError } from "./AgentError.js";
-import { PickRequired } from "./Common.js";
 import { ToolCallContext } from "./ToolCallContext.js";
 import { Message } from "./Message.js";
 import { inboxEntryMessage } from "./Inbox.js";
@@ -36,7 +35,6 @@ export interface ToolHookContext {
 }
 
 export interface AgentHooks {
-  onInit?(): HookResult;
   onStart?(ctx: LifecycleContext): HookResult;
 
   onInboxOutputPaused?(ctx: LifecycleContext): HookResult;
@@ -62,190 +60,105 @@ export interface AgentHooks {
   onToolEnd?(ctx: ToolHookContext): HookResult;
 }
 
-export interface EventBase {
-  agent: Agent;
+export interface Stamp {
   seq: number;
   at: string;
 }
 
-export interface LifecycleEvent extends EventBase {}
+export interface EventBase extends Stamp {
+  agent: Agent;
+}
+
 export interface StateEvent extends EventBase {
   from: AgentNS.AgentState;
-}
-
-export interface OutputEvent extends EventBase {}
-
-export interface InputEvent extends EventBase {}
-
-export interface AbortedEvent extends EventBase {}
-
-export interface InboxAddedEvent extends EventBase {
-  entry: AgentNS.InboxEntry;
-}
-
-export interface InboxTakenEvent extends EventBase {
-  entries: AgentNS.InboxEntry[];
-}
-
-export interface InboxClearedEvent extends EventBase {
-  entries: AgentNS.InboxEntry[];
 }
 
 export interface MessageEvent extends EventBase {
   message: AgentNS.Message;
 }
 
-export interface DeltaSource {
-  message: AgentNS.Message;
+export interface EntriesEvent extends EventBase {
+  entries: AgentNS.InboxEntry[];
 }
 
-export interface DeltaEvent extends EventBase {
-  chunk: unknown;
-  source: DeltaSource;
+export interface InboxAddedEvent extends EventBase {
+  entry: AgentNS.InboxEntry;
 }
 
-export interface MessageFinishedEvent extends EventBase {
-  message: AgentNS.Message;
-}
 export interface RequestReadyEvent extends EventBase {
   request: ChatRequest & { messages: AgentNS.Message[] };
 }
 
-export interface RequestOpenEvent extends EventBase {
+export interface RequestFailedEvent extends EventBase {
   message: AgentNS.Message;
+  error: Error;
 }
 
-export interface OuterLoopEvent extends EventBase {
-  entries: AgentNS.InboxEntry[];
+export interface DeltaEvent extends EventBase {
+  chunk: unknown;
+  source: { message: AgentNS.Message };
 }
 
-export interface UnknownToolEvent extends EventBase {
-  tool_call: AgentNS.ToolCall;
-}
-export interface ResponseFinishedEvent extends EventBase {
-  message: AgentNS.Message;
-}
-
-export interface TurnStartedEvent extends EventBase {
-  message: AgentNS.Message;
-}
-
-export interface TurnFinishedEvent extends EventBase {
-  message: AgentNS.Message;
-}
-export interface ToolStartedEvent extends EventBase {
-  tool_call: AgentNS.ToolCall;
-}
-export interface ToolFinishedEvent extends EventBase {
-  tool_call: AgentNS.ToolCall;
-  result: AgentNS.Message;
-}
 export interface DeniedEvent extends EventBase {
   hook: string;
   reason: string;
-
   detail?: unknown;
 }
+
 export interface FailedEvent extends EventBase {
   error: AgentError | Error;
-
   message?: AgentNS.Message;
 }
 
 export interface ObserverFailedEvent extends EventBase {
   event: keyof AgentEvents;
-
   error: Error;
 }
 
 export interface AgentEvents {
-  start: LifecycleEvent;
-  stop: LifecycleEvent;
-  kill: LifecycleEvent;
-  abort: AbortedEvent;
+  start: LifecycleContext & Stamp;
+  stop: LifecycleContext & Stamp;
+  kill: LifecycleContext & Stamp;
+  abort: LifecycleContext & Stamp;
   idle: StateEvent;
   pending: StateEvent;
   working: StateEvent;
-  "inbox-output-paused": OutputEvent;
-  "inbox-output-resumed": OutputEvent;
-  "inbox-input-paused": InputEvent;
-  "inbox-input-resumed": InputEvent;
-  "outer-loop-start": OuterLoopEvent;
-  "outer-loop-end": OuterLoopEvent;
-  "inner-loop-start": TurnStartedEvent;
-  "inner-loop-end": TurnFinishedEvent;
-  "tool-start": ToolStartedEvent;
-  "tool-end": ToolFinishedEvent;
-  "unknown-tool": UnknownToolEvent;
-
+  "inbox-output-paused": LifecycleContext & Stamp;
+  "inbox-output-resumed": LifecycleContext & Stamp;
+  "inbox-input-paused": LifecycleContext & Stamp;
+  "inbox-input-resumed": LifecycleContext & Stamp;
+  "outer-loop-start": OuterLoopContext & Stamp;
+  "outer-loop-end": OuterLoopContext & Stamp;
+  "inner-loop-start": InnerLoopContext & { message: AgentNS.Message } & Stamp;
+  "inner-loop-end": InnerLoopContext & { message: AgentNS.Message } & Stamp;
+  "tool-start": ToolHookContext & Stamp;
+  "tool-end": ToolHookContext & Stamp;
+  "unknown-tool": UnknownToolContext & Stamp;
   "inbox-added": InboxAddedEvent;
-  "inbox-taken": InboxTakenEvent;
-  "inbox-cleared": InboxClearedEvent;
+  "inbox-taken": EntriesEvent;
+  "inbox-cleared": EntriesEvent;
   "message-added": MessageEvent;
   "message-changed": MessageEvent;
   "message-removed": MessageEvent;
-  "message-finished": MessageFinishedEvent;
+  "message-finished": MessageEvent;
   delta: DeltaEvent;
   "request-ready": RequestReadyEvent;
-  "request-open": RequestOpenEvent;
-  "response-finished": ResponseFinishedEvent;
+  "request-open": MessageEvent;
+  "request-failed": RequestFailedEvent;
+  "response-finished": MessageEvent;
   denied: DeniedEvent;
   failed: FailedEvent;
-
   "observer-failed": ObserverFailedEvent;
 }
 
-function toInboxEntry(
-  fields:
-    | { created_at: number; priority: "low"; content?: undefined }
-    | {
-        created_at: number;
-        priority: "high" | "low";
-        message_id?: string;
-        source: AgentNS.MessageSource;
-        content: AgentNS.MessageContent;
-      },
-): AgentNS.InboxEntry {
-  if (fields.content === undefined) {
-    return {
-      created_at: fields.created_at,
-      priority: "low",
-      content: undefined,
-    };
-  }
-  return {
-    message_id: fields.message_id,
-    created_at: fields.created_at,
-    priority: fields.priority,
-    source: fields.source,
-    content: fields.content,
-  };
-}
-
-function markOf(message: AgentNS.Message): string {
-  return `${message.status ?? ""}|${message.omit === true ? "1" : "0"}`;
-}
-
-export const DENIABLE_HOOKS = new Set<string>(["onInnerLoopStart", "onToolStart", "onUnknownTool"]);
-
-export type HookContext =
+type HookContext =
   LifecycleContext | OuterLoopContext | InnerLoopContext | ToolHookContext | UnknownToolContext;
-
-interface Inflight {
-  controller: AbortController;
-
-  abortRx: Promise<void>;
-}
 
 export class Agent extends AgentContext {
   private _state: AgentNS.AgentState = "idle";
 
   get state(): AgentNS.AgentState {
     return this._state;
-  }
-
-  private set state(next: AgentNS.AgentState) {
-    this._state = next;
   }
 
   private _hooks: AgentHooks[] = [];
@@ -271,11 +184,7 @@ export class Agent extends AgentContext {
 
   private runPromise?: Promise<void>;
 
-  private inflight?: Inflight;
-
-  constructor(options: PickRequired<AgentContext, "model">) {
-    super(options);
-  }
+  private controller?: AbortController;
 
   on<K extends keyof AgentEvents>(type: K, handler: (payload: AgentEvents[K]) => void): () => void {
     const wrapped = (payload: AgentEvents[K]) => {
@@ -309,14 +218,12 @@ export class Agent extends AgentContext {
     this._hooks.push(hooks);
   }
 
-  async init(): Promise<void> {
-    for (const hooks of this._hooks) {
-      await hooks.onInit?.();
-    }
-  }
-
-  async dispatchHook(hook: keyof AgentHooks, ctx?: HookContext): Promise<string | undefined> {
-    const deniable = DENIABLE_HOOKS.has(hook as string);
+  private async dispatchHook(
+    hook: keyof AgentHooks,
+    ctx?: HookContext,
+  ): Promise<string | undefined> {
+    const deniable =
+      hook === "onInnerLoopStart" || hook === "onToolStart" || hook === "onUnknownTool";
 
     for (const hooks of this._hooks) {
       const fn = (hooks as Record<string, unknown>)[hook as string];
@@ -336,12 +243,7 @@ export class Agent extends AgentContext {
     return undefined;
   }
 
-  private async dispatch(
-    hook: keyof AgentHooks,
-    ctx: HookContext,
-    options: { before?: () => void; allowed?: () => void } = {},
-  ): Promise<string | undefined> {
-    options.before?.();
+  private async dispatch(hook: keyof AgentHooks, ctx: HookContext): Promise<string | undefined> {
     const denied = await this.dispatchHook(hook, ctx);
     if (denied !== undefined) {
       this.emit("denied", {
@@ -356,28 +258,22 @@ export class Agent extends AgentContext {
       });
       return denied;
     }
-    options.allowed?.();
+    const name = hook
+      .slice(2)
+      .replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+      .replace(/^-/, "");
+    this.emit(name as never, ctx as never);
     return undefined;
   }
 
   start(): Promise<void> {
     if (this.runPromise) return this.runPromise;
 
-    this.runPromise = this.outerLoop()
-      .catch((error: unknown) => {
-        this.emit("failed", { agent: this, error: error as Error });
-      })
-      .finally(() => {
-        this.inflight = undefined;
-      });
+    this.runPromise = this.outerLoop().catch((error: unknown) => {
+      this.emit("failed", { agent: this, error: error as Error });
+    });
 
-    void this.dispatch(
-      "onStart",
-      { agent: this },
-      {
-        before: () => this.emit("start", { agent: this }),
-      },
-    );
+    void this.dispatch("onStart", { agent: this });
     return this.runPromise;
   }
 
@@ -385,14 +281,14 @@ export class Agent extends AgentContext {
     for await (const entries of this.inbox.asTakeAll()) {
       this.setState("working");
 
-      const before = new Map(this.messages.map((m) => [m, markOf(m)]));
+      const before = new Map(this.messages.map((m) => [m, m.status]));
       const removed = reconcileAborted(this.messages, this.aborted_strategy, this.aborted_reason);
       for (const message of removed) this.emit("message-removed", { agent: this, message });
       for (const message of this.messages) {
         if (!before.has(message)) this.emit("message-added", { agent: this, message });
       }
       for (const message of this.messages) {
-        if (before.get(message) !== undefined && before.get(message) !== markOf(message)) {
+        if (before.get(message) !== undefined && before.get(message) !== message.status) {
           this.touch(message);
         }
       }
@@ -406,13 +302,9 @@ export class Agent extends AgentContext {
       this.emit("inbox-taken", { agent: this, entries });
 
       const ctx: OuterLoopContext = { agent: this, entries };
-      await this.dispatch("onOuterLoopStart", ctx, {
-        allowed: () => this.emit("outer-loop-start", { agent: this, entries }),
-      });
+      await this.dispatch("onOuterLoopStart", ctx);
       await this.innerLoops();
-      await this.dispatch("onOuterLoopEnd", ctx, {
-        allowed: () => this.emit("outer-loop-end", { agent: this, entries }),
-      });
+      await this.dispatch("onOuterLoopEnd", ctx);
 
       if (!this.inbox.isDone) {
         this.setState(this.inbox.size === 0 ? "idle" : "pending");
@@ -441,72 +333,55 @@ export class Agent extends AgentContext {
           },
         })),
       };
-      const innerCtx: InnerLoopContext = { agent: this, request };
+      const innerCtx: InnerLoopContext & { message?: AgentNS.Message } = { agent: this, request };
 
-      let assistant: Message | undefined;
-      const denied = await this.dispatch("onInnerLoopStart", innerCtx, {
-        allowed: () => {
-          assistant = new Message({
-            id: this.new_message_id(),
-            role: AgentNS.Role.Assistant,
-            status: AgentNS.MessageStatus.Pending,
-            model_id: this.model.id,
-          });
-          this.append(assistant);
-          this.emit("inner-loop-start", { agent: this, message: assistant });
-        },
+      const message = new Message({
+        id: this.new_message_id(),
+        role: AgentNS.Role.Assistant,
+        status: AgentNS.MessageStatus.Pending,
+        model_id: this.model.id,
       });
-      if (denied !== undefined) return;
-      const message = assistant!;
+      innerCtx.message = message;
+      if ((await this.dispatch("onInnerLoopStart", innerCtx)) !== undefined) return;
+      this.append(message);
       if (this.killed) return;
 
       let hadTools = false;
       turn: {
         const controller = new AbortController();
-        const inflight: Inflight = {
-          controller,
-          abortRx: new Promise<void>((resolve) => {
-            controller.signal.addEventListener("abort", () => resolve(), { once: true });
-          }),
-        };
-        this.inflight = inflight;
+        const abortRx = new Promise<void>((resolve) => {
+          controller.signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        this.controller = controller;
 
         try {
           this.emit("request-ready", { agent: this, request: innerCtx.request });
 
-          let opened = false;
           const open = (): void => {
-            if (opened) return;
-            opened = true;
             message.status = AgentNS.MessageStatus.Writing;
             this.emit("request-open", { agent: this, message });
           };
 
-          const events = this.model
-            .run(innerCtx.request, { signal: inflight.controller.signal, onopen: open })
-            [Symbol.asyncIterator]();
-
-          let step: IteratorResult<AgentNS.Delta>;
           try {
-            step = await events.next();
-          } catch (error) {
-            throw this.toAgentError(error, "request-failed", inflight);
-          }
-
-          open();
-
-          try {
-            while (!step.done) {
-              const delta = step.value;
+            for await (const delta of this.model.run(innerCtx.request, {
+              signal: controller.signal,
+              onopen: open,
+              onerror: (cause: unknown) => {
+                this.emit("request-failed", {
+                  agent: this,
+                  message,
+                  error: cause instanceof Error ? cause : new Error(String(cause)),
+                });
+              },
+            })) {
               this.emit("delta", { agent: this, chunk: delta, source: { message } });
               applyChunk(message, delta);
-              step = await events.next();
             }
           } catch (error) {
-            throw this.toAgentError(error, "stream-failed", inflight);
+            throw this.toAgentError(error, "stream-failed", controller);
           }
 
-          if (inflight.controller.signal.aborted) {
+          if (controller.signal.aborted) {
             message.status = AgentNS.MessageStatus.Aborted;
             this.settle(message);
             break turn;
@@ -525,7 +400,6 @@ export class Agent extends AgentContext {
             await Promise.all(
               jobs.map(async ({ call, result }) => {
                 const matched = this.tools.find((tool) => tool.name === call.function?.name);
-                if (!matched) this.emit("unknown-tool", { agent: this, tool_call: call });
 
                 const toolCtx = new ToolCallContext({
                   agent: this,
@@ -534,7 +408,7 @@ export class Agent extends AgentContext {
                   tool_call: call,
                   tool: matched,
                   result_message: result,
-                  signal: inflight.controller.signal,
+                  signal: controller.signal,
                 });
 
                 const failedContent = (error: unknown): string => {
@@ -547,13 +421,7 @@ export class Agent extends AgentContext {
                 let toolStatus: AgentNS.MessageStatus = AgentNS.MessageStatus.Error;
                 try {
                   toolDenied = matched
-                    ? await this.dispatch(
-                        "onToolStart",
-                        { agent: this, tool_call: toolCtx },
-                        {
-                          allowed: () => this.emit("tool-start", { agent: this, tool_call: call }),
-                        },
-                      )
+                    ? await this.dispatch("onToolStart", { agent: this, tool_call: toolCtx })
                     : await this.dispatch("onUnknownTool", {
                         agent: this,
                         tool_call: call,
@@ -573,10 +441,7 @@ export class Agent extends AgentContext {
                       (value) => ({ value }),
                       (error: unknown) => ({ error }),
                     );
-                    const first = await Promise.race([
-                      running,
-                      inflight.abortRx.then(() => undefined),
-                    ]);
+                    const first = await Promise.race([running, abortRx.then(() => undefined)]);
 
                     const settled =
                       first ??
@@ -616,24 +481,17 @@ export class Agent extends AgentContext {
                 }
 
                 if (matched && toolDenied === undefined) {
-                  await this.dispatch(
-                    "onToolEnd",
-                    { agent: this, tool_call: toolCtx },
-                    {
-                      allowed: () =>
-                        this.emit("tool-end", { agent: this, tool_call: call, result }),
-                    },
-                  );
+                  await this.dispatch("onToolEnd", { agent: this, tool_call: toolCtx });
                 }
               }),
             );
             hadTools = true;
           }
 
-          if (inflight.controller.signal.aborted) hadTools = false;
+          if (controller.signal.aborted) hadTools = false;
           break turn;
         } catch (error) {
-          if (inflight.controller.signal.aborted) {
+          if (controller.signal.aborted) {
             message.status = AgentNS.MessageStatus.Aborted;
             this.touch(message);
             this.settle(message);
@@ -650,13 +508,11 @@ export class Agent extends AgentContext {
           this.settle(message);
           break turn;
         } finally {
-          this.inflight = undefined;
+          this.controller = undefined;
         }
       }
 
-      await this.dispatch("onInnerLoopEnd", innerCtx, {
-        allowed: () => this.emit("inner-loop-end", { agent: this, message }),
-      });
+      await this.dispatch("onInnerLoopEnd", innerCtx);
 
       if (!hadTools) return;
 
@@ -703,25 +559,13 @@ export class Agent extends AgentContext {
   pauseInboxInput(): void {
     if (this.inbox.isInputPaused) return;
     this.inbox.pauseInput();
-    void this.dispatch(
-      "onInboxInputPaused",
-      { agent: this },
-      {
-        before: () => this.emit("inbox-input-paused", { agent: this }),
-      },
-    );
+    void this.dispatch("onInboxInputPaused", { agent: this });
   }
 
   resumeInboxInput(): void {
     if (this.inbox.isDone || !this.inbox.isInputPaused) return;
     this.inbox.resumeInput();
-    void this.dispatch(
-      "onInboxInputResumed",
-      { agent: this },
-      {
-        before: () => this.emit("inbox-input-resumed", { agent: this }),
-      },
-    );
+    void this.dispatch("onInboxInputResumed", { agent: this });
   }
 
   get isInboxOutputPaused(): boolean {
@@ -731,13 +575,7 @@ export class Agent extends AgentContext {
   pauseInboxOutput(): void {
     if (this.inbox.isDone || this.inbox.isOutputPaused) return;
     this.inbox.pauseOutput();
-    void this.dispatch(
-      "onInboxOutputPaused",
-      { agent: this },
-      {
-        before: () => this.emit("inbox-output-paused", { agent: this }),
-      },
-    );
+    void this.dispatch("onInboxOutputPaused", { agent: this });
   }
 
   abort(): void {
@@ -745,25 +583,13 @@ export class Agent extends AgentContext {
 
     this.abortTurn();
     this.pauseInboxOutput();
-    void this.dispatch(
-      "onAbort",
-      { agent: this },
-      {
-        before: () => this.emit("abort", { agent: this }),
-      },
-    );
+    void this.dispatch("onAbort", { agent: this });
   }
 
   resumeInboxOutput(): void {
     if (!this.inbox.isOutputPaused) return;
     this.inbox.resumeOutput();
-    void this.dispatch(
-      "onInboxOutputResumed",
-      { agent: this },
-      {
-        before: () => this.emit("inbox-output-resumed", { agent: this }),
-      },
-    );
+    void this.dispatch("onInboxOutputResumed", { agent: this });
   }
 
   send(input?: AgentNS.InboxInput): void {
@@ -775,27 +601,24 @@ export class Agent extends AgentContext {
     }
 
     const created_at = Date.now();
-    const fields: Parameters<typeof toInboxEntry>[0] =
-      input === undefined
-        ? { created_at, priority: "low" }
-        : typeof input === "string" || Array.isArray(input)
-          ? {
-              message_id: this.new_message_id(),
+    const entry: AgentNS.InboxEntry =
+      typeof input === "string" || Array.isArray(input)
+        ? {
+            message_id: this.new_message_id(),
+            created_at,
+            priority: "high",
+            source: { kind: "user" },
+            content: input,
+          }
+        : input === undefined || input.content === undefined
+          ? { created_at, priority: "low", content: undefined }
+          : {
+              message_id: input.message_id ?? this.new_message_id(),
               created_at,
-              priority: "high",
-              source: { kind: "user" },
-              content: input,
-            }
-          : input.content === undefined
-            ? { created_at, priority: "low" }
-            : {
-                message_id: input.message_id ?? this.new_message_id(),
-                created_at,
-                priority: input.priority,
-                source: input.source,
-                content: input.content,
-              };
-    const entry: AgentNS.InboxEntry = toInboxEntry(fields);
+              priority: input.priority,
+              source: input.source,
+              content: input.content,
+            };
 
     try {
       this.inbox.push(entry);
@@ -844,7 +667,17 @@ export class Agent extends AgentContext {
     }
     if (entries.length === 0) return;
 
-    const restored = entries.map((entry) => toInboxEntry(entry));
+    const restored: AgentNS.InboxEntry[] = entries.map((entry) =>
+      entry.content === undefined
+        ? { created_at: entry.created_at, priority: "low", content: undefined }
+        : {
+            message_id: entry.message_id,
+            created_at: entry.created_at,
+            priority: entry.priority,
+            source: entry.source,
+            content: entry.content,
+          },
+    );
     try {
       this.inbox.push(...restored);
     } catch (error) {
@@ -956,23 +789,19 @@ export class Agent extends AgentContext {
     return this.inbox.size;
   }
 
-  get inboxPending(): readonly AgentNS.InboxEntry[] {
-    return this.inbox.snapshot();
-  }
-
   private toAgentError(
     error: unknown,
     code: "request-failed" | "stream-failed",
-    inflight: Inflight,
+    controller: AbortController,
   ): unknown {
-    if (inflight.controller.signal.aborted) return error;
+    if (controller.signal.aborted) return error;
     if (error instanceof AgentError) return error;
     const message = error instanceof Error ? error.message : String(error);
     return new AgentError(code, message, { cause: error });
   }
 
   private abortTurn(): void {
-    this.inflight?.controller.abort();
+    this.controller?.abort();
   }
 
   private refreshStateFromInbox(): void {
@@ -983,14 +812,14 @@ export class Agent extends AgentContext {
   private setState(next: AgentNS.AgentState): void {
     const from = this.state;
     if (from === next) return;
-    this.state = next;
+    this._state = next;
 
     this.emit(next, { agent: this, from });
     if (next === "idle") void this.dispatchHook("onIdle", { agent: this });
   }
 
   private markDead(): void {
-    this.state = "idle";
+    this._state = "idle";
     if (this.deathSaid) return;
     this.deathSaid = true;
     this.emit(this.killed ? "kill" : "stop", { agent: this });
@@ -1021,16 +850,5 @@ export class Agent extends AgentContext {
 
   private touch(message: AgentNS.Message): void {
     this.emit("message-changed", { agent: this, message });
-  }
-
-  private landHigh(): void {
-    const entries = this.inbox.takeAll((entry) => entry.priority === "high");
-    if (entries.length === 0) return;
-    for (const entry of entries) {
-      const message = inboxEntryMessage(entry);
-      if (message) this.append(message);
-    }
-
-    this.emit("inbox-taken", { agent: this, entries });
   }
 }

@@ -116,7 +116,7 @@ start() → outer loop
 | `restore(entries)` | 将存储的条目原样放回：`created_at` 不变、不补默认值、不发出 `inbox-added`。一次性 Agent、已关闭的 Agent 或格式不完整的条目会被拒绝 |
 | `clearInbox()` | 清空队列并返回被清除的条目 |
 | `rewind(message_id)` | 丢弃该消息及其后的全部消息，并返回被丢弃的消息 |
-| `inboxPending` / `inboxSize` | 读取队列而不取走任何内容 |
+| `inboxSize` | 读取队列里的条目数 |
 
 其余导出内容（`Model`、`Message`、`Tool`、`CallbackTool`、`ToolCallContext`、`applyChunk`、`AgentError`、`AgentNS` 命名空间、`CORE_VERSION` 等）的类型定义见 `dist/index.d.ts`。设计说明见 [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md)。
 

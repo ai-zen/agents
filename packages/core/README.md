@@ -116,7 +116,7 @@ The actions that operate on these state and gate fields, and on nothing else, ar
 | `restore(entries)` | Puts stored entries back unchanged: same `created_at`, no defaults, no `inbox-added`. Refuses a one-shot agent, a closed agent or a malformed entry |
 | `clearInbox()` | Clears the queue and returns the entries it removed |
 | `rewind(message_id)` | Drops that message and everything after it, and returns the dropped messages |
-| `inboxPending` / `inboxSize` | Reads the queue without taking anything |
+| `inboxSize` | Reads the queue size |
 
 The rest of the exported surface (`Model`, `Message`, `Tool`, `CallbackTool`, `ToolCallContext`, `applyChunk`, `AgentError`, the `AgentNS` namespace, `CORE_VERSION` and others) is typed in `dist/index.d.ts`. Design notes are in [`dev-docs/TRD.md`](https://github.com/ai-zen/agents/blob/main/dev-docs/TRD.md).
 

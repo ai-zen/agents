@@ -22,11 +22,11 @@ Every export of `packages/core/src/index.ts`:
 
 | Kind | Exports |
 |---|---|
-| Version and constants | `CORE_VERSION`, `DENIABLE_HOOKS`, `REASONING_LEVELS`, `DEFAULT_ABORTED_REASON` |
+| Version and constants | `CORE_VERSION`, `REASONING_LEVELS`, `DEFAULT_ABORTED_REASON` |
 | Classes | `Agent`, `AgentContext`, `Message`, `Model`, `ToolCallContext`, `CallbackTool`, `AgentError` |
 | Functions | `generateMessageId`, `applyChunk`, `inboxEntryContent`, `inboxEntryMessage`, `addUsage`, `isSendable`, `isSendableCall`, `hasContent`, `keepsAbortedAnswer`, `reconcileAborted` |
 | Namespaces and constant objects | `AgentNS` (the `Role`, `MessageStatus` and `FinishReason` enums, and the types for messages, entries, deltas and so on), `ZERO_USAGE` |
-| Types | `AgentErrorCode`, `HookResult`, `HookContext`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `DeltaSource`, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `Tool`, `ToolDeclaration`, `AbortedStrategy` (`"drop" \| "keep"`), `PickRequired<T, K>` |
+| Types | `AgentErrorCode`, `HookResult`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `Tool`, `ToolDeclaration`, `AbortedStrategy` (`"drop" \| "keep"`), `PickRequired<T, K>` |
 
 ## Agent options
 
@@ -65,9 +65,8 @@ Every export of `packages/core/src/index.ts`:
 | `on(type, handler)` | `() => void` | Subscribes to an event and returns the unsubscribe function |
 | `emit(type, payload)` | `void` | Emits an event; a finished agent emits no more |
 | `use(hooks)` | `void` | Registers a set of hooks |
-| `init()` / `dispatchHook(hook, ctx?)` | `Promise<void>` / `Promise<string \| undefined>` | Runs the `onInit` hooks; runs one set of hooks and returns the rejection reason |
 | `state` | `"working" \| "pending" \| "idle"` | The outward state |
-| `started`, `inboxSize`, `inboxPending`, `isInboxInputPaused`, `isInboxOutputPaused` | `boolean` / `number` / `readonly AgentNS.InboxEntry[]` | Read-only state and a snapshot of the queue (the entries are not taken) |
+| `started`, `inboxSize`, `isInboxInputPaused`, `isInboxOutputPaused` | `boolean` / `number` | Read-only state and the queue size |
 
 ### Lifetime differences
 
@@ -105,11 +104,13 @@ Every payload of `on(type, handler)` carries `agent`, a monotonically increasing
 | `start` / `stop` / `kill` / `abort`, `inbox-input-paused` / `inbox-input-resumed`, `inbox-output-paused` / `inbox-output-resumed` | — |
 | `working` / `pending` / `idle` | `from` (the event name is the new state) |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
-| `inner-loop-start` / `inner-loop-end`, `request-open`, `response-finished`, `message-added` / `message-changed` / `message-removed` / `message-finished` | `message` |
+| `inner-loop-start` / `inner-loop-end` | `request`, `message` (the same object as the `onInnerLoop*` context) |
+| `request-open`, `response-finished`, `message-added` / `message-changed` / `message-removed` / `message-finished` | `message` |
 | `request-ready` | `request` (`params`, `messages`, `tools`) |
+| `request-failed` | `message`, `error` (reported from the request's error callback, before `failed`) |
 | `delta` | `chunk`, `source: { message }` |
-| `tool-start` / `tool-end` | `tool_call`; `tool-end` also carries `result` |
-| `unknown-tool` | `tool_call` |
+| `tool-start` / `tool-end` | `tool_call` (a `ToolCallContext`; its result is in `result_message`) |
+| `unknown-tool` | `tool_call`, `available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
 | `denied` | `hook`, `reason`, `detail?` |
 | `failed` | `error`, `message?` |
@@ -121,14 +122,13 @@ Every field of the object passed to `use(hooks)` is optional, and a hook returns
 
 | Hook | Context | Can reject |
 |---|---|---|
-| `onInit()` | none | No |
 | `onStart`, `onStop`, `onKill`, `onAbort`, `onIdle`, `onInboxInputPaused`, `onInboxInputResumed`, `onInboxOutputPaused`, `onInboxOutputResumed` | `LifecycleContext` (`{ agent }`) | No |
 | `onOuterLoopStart`, `onOuterLoopEnd` | `OuterLoopContext` (`{ agent, entries }`) | No |
 | `onInnerLoopStart`, `onInnerLoopEnd` | `InnerLoopContext` (`{ agent, request }`) | `onInnerLoopStart` only |
 | `onToolStart`, `onToolEnd` | `ToolHookContext` (`{ agent, tool_call }`) | `onToolStart` only |
 | `onUnknownTool` | `UnknownToolContext` (`{ agent, tool_call, available_tools }`) | Yes |
 
-The hooks that can reject are exactly `DENIABLE_HOOKS` (`onInnerLoopStart`, `onToolStart`, `onUnknownTool`). They are fail-closed: a thrown error counts as a rejection, the rejection text is `插件 <hook> 抛错：<message>` (a Chinese source string), and `failed` is emitted. A throwing hook among the others is only reported as `failed` and the step continues. A rejection emits `denied`; the `detail` of `onToolStart` is `{ tool_call: tool_call.tool_call }` and that of `onUnknownTool` is `{ tool_call }`.
+The hooks that can reject are `onInnerLoopStart`, `onToolStart` and `onUnknownTool`. They are fail-closed: a thrown error counts as a rejection, the rejection text is `插件 <hook> 抛错：<message>` (a Chinese source string), and `failed` is emitted. A throwing hook among the others is only reported as `failed` and the step continues. A rejection emits `denied`; the `detail` of `onToolStart` is `{ tool_call: tool_call.tool_call }` and that of `onUnknownTool` is `{ tool_call }`.
 
 ## Messages
 
@@ -175,7 +175,7 @@ interface Tool {
 The order in which one tool call is handled:
 
 1. Append one `Message.Tool(call)` (`status: "pending"`) per `tool_call` of `type: "function"`; all tools of a round run concurrently;
-2. Look up the implementation by function name in `tools`; when there is none, `unknown-tool` is emitted and the `onUnknownTool` hook runs;
+2. Look up the implementation by function name in `tools`; when there is none, the `onUnknownTool` hook runs and `unknown-tool` is emitted once it lets it through;
 3. Build the `ToolCallContext`: `agent`, `cwd`, `session_id`, `tool_call`, `tool`, `result_message`, `signal`; when `function.arguments` is present it is parsed with `JSON.parse` into `parsed_args`, and on failure the error message is recorded in `parse_error`;
 4. Decide the result text: the rejection text of the hook; when nothing matched and nothing rejected, `未知工具: <name>，没有找到对应的工具实现。`; when `parse_error` is present, `参数解析错误: <parse_error>` plus a line `请检查你提供的参数格式，确保是合法的 JSON。`; otherwise `tool.call(ctx.parsed_args ?? {}, ctx)` runs, a string is written as it is and an array is copied first, and a thrown error is written as `执行工具 <name> 时出错: <message>` (all four are Chinese source strings);
 5. The `status` of the result message is the outcome of that call: `completed` when the tool returned a result, `error` when it threw or `parse_error` was set, `abort` when the round was aborted before a result came back (the body carries `aborted_reason`, any partial output is kept); when an implementation was matched and nothing rejected, `onToolEnd` runs and `tool-end` is emitted.
