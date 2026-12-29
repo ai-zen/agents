@@ -360,18 +360,19 @@ export class Agent extends AgentContext {
             message.status = AgentNS.MessageStatus.Writing;
             this.emit("request-open", { agent: this, message });
           };
+          const failed = (cause: unknown): void => {
+            this.emit("request-failed", {
+              agent: this,
+              message,
+              error: cause instanceof Error ? cause : new Error(String(cause)),
+            });
+          };
 
           try {
             for await (const delta of this.model.run(innerCtx.request, {
               signal: controller.signal,
               onopen: open,
-              onerror: (cause: unknown) => {
-                this.emit("request-failed", {
-                  agent: this,
-                  message,
-                  error: cause instanceof Error ? cause : new Error(String(cause)),
-                });
-              },
+              onerror: failed,
             })) {
               this.emit("delta", { agent: this, chunk: delta, source: { message } });
               applyChunk(message, delta);
