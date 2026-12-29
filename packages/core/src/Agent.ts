@@ -537,19 +537,6 @@ export class Agent extends AgentContext {
                   signal: inflight.controller.signal,
                 });
 
-                const finalize = (status: AgentNS.MessageStatus, content?: AgentNS.ToolResult) => {
-                  if (content !== undefined) {
-                    result.content = typeof content === "string" ? content : [...content];
-                  }
-                  if (status === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
-                    result.content = this.aborted_reason;
-                  }
-                  result.status = status;
-                  this.touch(result);
-
-                  this.settle(result);
-                };
-
                 const failedContent = (error: unknown): string => {
                   const text =
                     (error as { message?: string } | undefined)?.message ?? String(error);
@@ -557,6 +544,7 @@ export class Agent extends AgentContext {
                 };
 
                 let toolDenied: string | undefined;
+                let toolStatus: AgentNS.MessageStatus = AgentNS.MessageStatus.Error;
                 try {
                   toolDenied = matched
                     ? await this.dispatch(
@@ -573,13 +561,13 @@ export class Agent extends AgentContext {
                       });
                   if (toolDenied !== undefined) {
                     result.content = toolDenied;
-                    finalize(AgentNS.MessageStatus.Completed);
+                    toolStatus = AgentNS.MessageStatus.Completed;
                   } else if (!matched) {
                     result.content = `未知工具: ${call.function?.name}，没有找到对应的工具实现。`;
-                    finalize(AgentNS.MessageStatus.Completed);
+                    toolStatus = AgentNS.MessageStatus.Completed;
                   } else if (toolCtx.parse_error) {
                     result.content = `参数解析错误: ${toolCtx.parse_error}\n请检查你提供的参数格式，确保是合法的 JSON。`;
-                    finalize(AgentNS.MessageStatus.Error);
+                    toolStatus = AgentNS.MessageStatus.Error;
                   } else {
                     const running = matched.call(toolCtx.parsed_args ?? {}, toolCtx).then(
                       (value) => ({ value }),
@@ -597,26 +585,34 @@ export class Agent extends AgentContext {
                         new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined))),
                       ]));
                     if (settled === undefined) {
-                      finalize(AgentNS.MessageStatus.Aborted);
+                      toolStatus = AgentNS.MessageStatus.Aborted;
                     } else if ("error" in settled) {
                       result.content = failedContent(settled.error);
-                      finalize(
+                      toolStatus =
                         first === undefined
                           ? AgentNS.MessageStatus.Aborted
-                          : AgentNS.MessageStatus.Error,
-                      );
+                          : AgentNS.MessageStatus.Error;
                     } else {
-                      finalize(
+                      if (settled.value !== undefined) {
+                        result.content =
+                          typeof settled.value === "string" ? settled.value : [...settled.value];
+                      }
+                      toolStatus =
                         first === undefined
                           ? AgentNS.MessageStatus.Aborted
-                          : AgentNS.MessageStatus.Completed,
-                        settled.value,
-                      );
+                          : AgentNS.MessageStatus.Completed;
                     }
                   }
                 } catch (error: any) {
                   result.content = failedContent(error);
-                  finalize(AgentNS.MessageStatus.Error);
+                  toolStatus = AgentNS.MessageStatus.Error;
+                } finally {
+                  if (toolStatus === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
+                    result.content = this.aborted_reason;
+                  }
+                  result.status = toolStatus;
+                  this.touch(result);
+                  this.settle(result);
                 }
 
                 if (matched && toolDenied === undefined) {
