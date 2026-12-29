@@ -8,7 +8,7 @@ import {
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
-import type { NeutralMessage, NeutralRequest, NeutralSection } from "./neutral.js";
+import type { IRMessage, IRRequest, IRSection } from "./ir.js";
 
 interface WireEvent {
   type?: string;
@@ -42,7 +42,7 @@ export class ResponsesModel extends EndpointModel {
 
   readonly systemMessages = "in-place";
 
-  protected async formatNeutral(request: NeutralRequest, stream = true): Promise<unknown> {
+  protected async formatWire(request: IRRequest, stream = true): Promise<unknown> {
     return {
       model: this.wireName,
       ...this.formatParams(request.params),
@@ -98,7 +98,7 @@ export class ResponsesModel extends EndpointModel {
     return { reasoning: { effort: level } };
   }
 
-  protected formatMessages(messages: readonly NeutralMessage[]): unknown[] {
+  protected formatMessages(messages: readonly IRMessage[]): unknown[] {
     const items: unknown[] = [];
 
     for (const message of messages) {
@@ -158,7 +158,7 @@ export class ResponsesModel extends EndpointModel {
     return items;
   }
 
-  private formatContent(message: NeutralMessage): unknown {
+  private formatContent(message: IRMessage): unknown {
     const content = message.content;
     if (content === undefined) return "";
     if (typeof content === "string") return content;
@@ -293,7 +293,7 @@ function usageOf(usage: WireUsage): AgentNS.Usage {
   return formatted;
 }
 
-function formatSection(section: NeutralSection): unknown {
+function formatSection(section: IRSection): unknown {
   if (section.type === "text") return { type: "input_text", text: section.text };
   if (section.type === "image_url") return { type: "input_image", image_url: section.url };
   return {

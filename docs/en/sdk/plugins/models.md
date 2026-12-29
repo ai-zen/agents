@@ -46,7 +46,7 @@ When a text or image model is deleted, defaults that point at it move to the rem
 
 ## Outgoing conversion
 
-A request goes through two conversion layers before it is sent. The business conversion turns internal messages into a neutral request: each `asset` section is expanded through `assets` (a file section when that endpoint already has a `file_id`, otherwise an image section with a `data:` URL for images and a file section with a `data:` URL for other files; when the asset is missing or `declaration.input` lacks that kind of input, it becomes a short text note); a message whose `source.kind` is not `user` gets the provenance line `// this message was pushed automatically by <label> (<created_at>)` in front of its body (for an array body, a text section is inserted at the front). The dialect layer only maps neutral sections to the protocol fields of its own family, synchronously.
+A request goes through two conversion layers before it is sent. The business conversion turns internal messages into a neutral request (`IRMessage`): each `asset` section is expanded through `assets` (a file section when that endpoint already has a `file_id`, otherwise an image section with a `data:` URL for images and a file section with a `data:` URL for other files; when the asset is missing or `declaration.input` lacks that kind of input, it becomes a short text note); a message whose `source.kind` is not `user` gets the provenance line `// this message was pushed automatically by <label> (<created_at>)` in front of its body (for an array body, a text section is inserted at the front). The dialect layer only maps neutral sections to the protocol fields of its own family, synchronously.
 
 ## Limits and error codes
 

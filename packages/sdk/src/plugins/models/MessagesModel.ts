@@ -8,7 +8,7 @@ import {
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
-import type { NeutralMessage, NeutralRequest, NeutralSection } from "./neutral.js";
+import type { IRMessage, IRRequest, IRSection } from "./ir.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
 
@@ -61,7 +61,7 @@ export class MessagesModel extends EndpointModel {
     return headers;
   }
 
-  protected async formatNeutral(request: NeutralRequest, stream = true): Promise<unknown> {
+  protected async formatWire(request: IRRequest, stream = true): Promise<unknown> {
     const { system, messages } = this.formatMessages(request.messages);
     return {
       ...this.formatParams(request.params),
@@ -107,7 +107,7 @@ export class MessagesModel extends EndpointModel {
     return { output_config: { effort: level } };
   }
 
-  protected formatMessages(messages: readonly NeutralMessage[]): {
+  protected formatMessages(messages: readonly IRMessage[]): {
     system?: string;
     messages: unknown[];
   } {
@@ -184,7 +184,7 @@ export class MessagesModel extends EndpointModel {
     };
   }
 
-  protected formatContent(message: NeutralMessage): unknown {
+  protected formatContent(message: IRMessage): unknown {
     const content = message.content;
     if (content === undefined) return "";
     if (typeof content === "string") return content;
@@ -396,7 +396,7 @@ function finishReasonOf(reason: string, t: Translator): AgentNS.FinishReason {
   }
 }
 
-function wireSection(section: NeutralSection): Record<string, unknown> {
+function wireSection(section: IRSection): Record<string, unknown> {
   if (section.type === "text") return { type: "text", text: section.text };
   if (section.type === "image_url") {
     const source = imageSource(section.url);

@@ -9,11 +9,11 @@ import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel } from "./EndpointModel.js";
 import type {
-  NeutralMessage,
-  NeutralRequest,
-  NeutralSection,
-  NeutralTextSection,
-} from "./neutral.js";
+  IRMessage,
+  IRRequest,
+  IRSection,
+  IRTextSection,
+} from "./ir.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";
 
@@ -49,7 +49,7 @@ export class ChatCompletionsModel extends EndpointModel {
 
   readonly systemMessages = "in-place";
 
-  protected async formatNeutral(request: NeutralRequest, stream = true): Promise<unknown> {
+  protected async formatWire(request: IRRequest, stream = true): Promise<unknown> {
     return {
       ...this.formatParams(request.params),
 
@@ -80,7 +80,7 @@ export class ChatCompletionsModel extends EndpointModel {
     return text;
   }
 
-  private formatMessages(messages: readonly NeutralMessage[]): Record<string, unknown>[] {
+  private formatMessages(messages: readonly IRMessage[]): Record<string, unknown>[] {
     const wire: Record<string, unknown>[] = [];
     for (const message of messages) {
       const content = message.content;
@@ -94,7 +94,7 @@ export class ChatCompletionsModel extends EndpointModel {
     return wire;
   }
 
-  private wireMessage(message: NeutralMessage): Record<string, unknown> {
+  private wireMessage(message: IRMessage): Record<string, unknown> {
     const wire: Record<string, unknown> = {
       role: message.role,
 
@@ -117,11 +117,11 @@ export class ChatCompletionsModel extends EndpointModel {
   }
 
   private wireToolResult(
-    message: NeutralMessage,
-    blocks: readonly NeutralSection[],
+    message: IRMessage,
+    blocks: readonly IRSection[],
   ): Record<string, unknown>[] {
     const texts: string[] = [];
-    const media: NeutralSection[] = [];
+    const media: IRSection[] = [];
     for (const block of blocks) {
       if (block.type === "text") texts.push(block.text);
       else media.push(block);
@@ -147,14 +147,14 @@ export class ChatCompletionsModel extends EndpointModel {
     ];
   }
 
-  private receiptsForWire(message: NeutralMessage): AgentNS.ReasoningReceipt[] | undefined {
+  private receiptsForWire(message: IRMessage): AgentNS.ReasoningReceipt[] | undefined {
     const receipts = message.reasoning?.receipts;
     if (receipts === undefined || receipts.length === 0) return undefined;
     if (message.model_id !== this.id) return undefined;
     return receipts;
   }
 
-  private wireContent(blocks: readonly NeutralSection[]): string | unknown[] {
+  private wireContent(blocks: readonly IRSection[]): string | unknown[] {
     if (blocks.every((block) => block.type === "text")) return textOf(blocks);
     return blocks.map((block) => wireSection(block));
   }
@@ -312,7 +312,7 @@ function isRole(value: string): value is AgentNS.Role {
   return value === "system" || value === "user" || value === "assistant" || value === "tool";
 }
 
-function wireSection(block: NeutralSection): unknown {
+function wireSection(block: IRSection): unknown {
   if (block.type === "text") return { type: "text", text: block.text };
   if (block.type === "image_url") return { type: "image_url", image_url: { url: block.url } };
   return {
@@ -325,7 +325,7 @@ function wireSection(block: NeutralSection): unknown {
   };
 }
 
-function textOf(blocks: readonly NeutralTextSection[]): string {
+function textOf(blocks: readonly IRTextSection[]): string {
   let text = "";
   for (const block of blocks) {
     if (block.type === "text") text += block.text;

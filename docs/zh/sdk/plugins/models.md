@@ -46,7 +46,7 @@
 
 ## 出网转换
 
-模型发请求前分两层转换。业务转换把内部消息变成中立请求：`asset` 段按 `assets` 展开（该端点已有 `file_id` 时为文件段，否则图片为 `data:` URL 的图片段、其它文件为 `data:` URL 的文件段；素材缺失或 `declaration.input` 不含该类输入时改为文本说明）；`source.kind` 不是 `user` 的消息在正文前加一行来源注释 `// this message was pushed automatically by <label> (<created_at>)`（数组正文则在开头插入一个文本段）。方言层只做中立段到本家协议字段的同步映射。
+模型发请求前分两层转换。业务转换把内部消息变成中立消息（`IRMessage`）：`asset` 段按 `assets` 展开（该端点已有 `file_id` 时为文件段，否则图片为 `data:` URL 的图片段、其它文件为 `data:` URL 的文件段；素材缺失或 `declaration.input` 不含该类输入时改为文本说明）；`source.kind` 不是 `user` 的消息在正文前加一行来源注释 `// this message was pushed automatically by <label> (<created_at>)`（数组正文则在开头插入一个文本段）。方言层只做中立段到本家协议字段的同步映射。
 
 ## 限制与错误码
 

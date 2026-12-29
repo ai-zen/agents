@@ -13,7 +13,7 @@ import {
   type FetchEventSourceInit,
 } from "@ai-zen/node-fetch-event-source";
 import { wireHeadersOf } from "./wireHeaders.js";
-import { neutralRequestOf, type NeutralMessage, type NeutralRequest } from "./neutral.js";
+import { irRequestOf, type IRMessage, type IRRequest } from "./ir.js";
 import { describe } from "../../app/document.js";
 import { globalFetch, type Fetch } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
@@ -92,14 +92,14 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     this.t = options.t ?? passThrough;
   }
 
-  protected abstract formatNeutral(request: NeutralRequest, stream?: boolean): Promise<unknown>;
+  protected abstract formatWire(request: IRRequest, stream?: boolean): Promise<unknown>;
 
   protected formatBody(request: ChatRequest): Promise<unknown> {
-    return this.neutralRequestOf(request).then((neutral) => this.formatNeutral(neutral));
+    return this.irOf(request).then((ir) => this.formatWire(ir));
   }
 
-  private async neutralRequestOf(request: ChatRequest): Promise<NeutralRequest> {
-    return neutralRequestOf(request, {
+  private async irOf(request: ChatRequest): Promise<IRRequest> {
+    return irRequestOf(request, {
       assets: this.assets,
       declaration: this.declaration,
       endpoint_id: this.endpoint_id,
@@ -144,7 +144,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
       response = await this.fetch(`${this.base_url}${this.facePath}`, {
         method: "POST",
         headers: this.wireHeaders(),
-        body: JSON.stringify(await this.formatNeutral(await this.neutralRequestOf(request), false)),
+        body: JSON.stringify(await this.formatWire(await this.irOf(request), false)),
         ...(signal === undefined ? {} : { signal }),
       });
     } catch (cause) {
@@ -272,7 +272,7 @@ export function eventsFrom(
   })();
 }
 
-export function plainTextOf(message: NeutralMessage): string | undefined {
+export function plainTextOf(message: IRMessage): string | undefined {
   const content = message.content;
   if (typeof content === "string") return content === "" ? undefined : content;
   if (content === undefined) return undefined;

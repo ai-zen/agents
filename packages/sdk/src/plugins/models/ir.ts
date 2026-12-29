@@ -3,28 +3,28 @@ import { AgentNS, type ChatParams, type ChatRequest, type ModelDeclaration } fro
 import type { Translator } from "../../app/translator/index.js";
 import type { ModelAssetSource } from "./EndpointModel.js";
 
-export interface NeutralTextSection {
+export interface IRTextSection {
   type: "text";
   text: string;
 }
 
-export interface NeutralImageSection {
+export interface IRImageSection {
   type: "image_url";
   url: string;
 }
 
-export interface NeutralFileSection {
+export interface IRFileSection {
   type: "file";
   file_id?: string;
   file_data?: string;
   filename?: string;
 }
 
-export type NeutralSection = NeutralTextSection | NeutralImageSection | NeutralFileSection;
+export type IRSection = IRTextSection | IRImageSection | IRFileSection;
 
-export interface NeutralMessage {
+export interface IRMessage {
   role: AgentNS.Role;
-  content?: string | NeutralSection[];
+  content?: string | IRSection[];
   name?: string;
   tool_call_id?: string;
   tool_calls?: AgentNS.ToolCall[];
@@ -34,29 +34,29 @@ export interface NeutralMessage {
   failed?: boolean;
 }
 
-export interface NeutralRequest {
+export interface IRRequest {
   params: ChatParams;
-  messages: readonly NeutralMessage[];
+  messages: readonly IRMessage[];
   tools: readonly AgentNS.ToolDefine[];
 }
 
-export interface NeutralDeps {
+export interface IRDeps {
   readonly assets?: ModelAssetSource;
   readonly declaration: ModelDeclaration;
   readonly endpoint_id?: string;
   readonly t: Translator;
 }
 
-export async function neutralRequestOf(
+export async function irRequestOf(
   request: ChatRequest,
-  deps: NeutralDeps,
-): Promise<NeutralRequest> {
+  deps: IRDeps,
+): Promise<IRRequest> {
   const encoded = new Map<string, string>();
-  const messages: NeutralMessage[] = [];
+  const messages: IRMessage[] = [];
   for (const message of request.messages) {
     messages.push({
       role: message.role,
-      content: await neutralContentOf(message, deps, encoded),
+      content: await irContentOf(message, deps, encoded),
       name: message.name,
       tool_call_id: message.tool_call_id,
       tool_calls: message.tool_calls,
@@ -79,18 +79,18 @@ function inboxNoteOf(message: AgentNS.Message): string | undefined {
   return `// this message was pushed automatically by ${source.label} (${new Date(message.created_at).toISOString()})\n\n`;
 }
 
-async function neutralContentOf(
+async function irContentOf(
   message: AgentNS.Message,
-  deps: NeutralDeps,
+  deps: IRDeps,
   encoded: Map<string, string>,
-): Promise<string | NeutralSection[] | undefined> {
+): Promise<string | IRSection[] | undefined> {
   const content = message.content;
   if (content === undefined) return undefined;
 
   const note = inboxNoteOf(message);
   if (typeof content === "string") return note === undefined ? content : `${note}${content}`;
 
-  const sections: NeutralSection[] = [];
+  const sections: IRSection[] = [];
   if (note !== undefined) sections.push({ type: "text", text: note });
   for (const section of content) {
     sections.push(section.type === "asset" ? await assetSectionOf(section, deps, encoded) : section);
@@ -100,9 +100,9 @@ async function neutralContentOf(
 
 async function assetSectionOf(
   block: AgentNS.AssetSection,
-  deps: NeutralDeps,
+  deps: IRDeps,
   encoded: Map<string, string>,
-): Promise<NeutralSection> {
+): Promise<IRSection> {
   const row = deps.assets?.rowOf(block.asset_id);
   if (row === undefined) {
     return textSection(
@@ -137,6 +137,6 @@ async function assetSectionOf(
   return { type: "file", file_data: dataUrl, filename: block.label ?? row.name ?? undefined };
 }
 
-function textSection(text: string): NeutralSection {
+function textSection(text: string): IRSection {
   return { type: "text", text };
 }
