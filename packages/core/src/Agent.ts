@@ -13,6 +13,8 @@ import { applyChunk } from "./applyChunk.js";
 
 export type HookResult = string | void | Promise<string | void>;
 
+type AgentLifecycle = "fresh" | "running" | "stopping" | "stopped" | "killed";
+
 export interface OuterLoopContext {
   agent: Agent;
 
@@ -155,11 +157,11 @@ export class Agent extends AgentContext {
 
   private inbox = new AsyncQueue<AgentNS.InboxEntry>();
 
-  private killed = false;
+  private lifecycle: AgentLifecycle = "fresh";
 
-  private stopRequested = false;
-
-  private started = false;
+  private get dead(): boolean {
+    return this.lifecycle === "killed";
+  }
 
   private controller?: AbortController;
 
@@ -221,8 +223,8 @@ export class Agent extends AgentContext {
   }
 
   start(): Promise<void> {
-    if (this.started) return Promise.resolve();
-    this.started = true;
+    if (this.lifecycle !== "fresh") return Promise.resolve();
+    this.lifecycle = "running";
 
     void this.dispatch("onStart", { agent: this });
     return this.outerLoop().catch((error: unknown) => {
@@ -263,12 +265,13 @@ export class Agent extends AgentContext {
     }
 
     this._state = "idle";
-    this.emit(this.killed ? "kill" : "stop", { agent: this });
+    this.emit(this.dead ? "kill" : "stop", { agent: this });
+    if (!this.dead) this.lifecycle = "stopped";
   }
 
   private async innerLoops(): Promise<void> {
     while (true) {
-      if (this.killed) return;
+      if (this.dead) return;
 
       const request: ChatRequest & { messages: AgentNS.Message[] } = {
         params: { ...this.params },
@@ -294,7 +297,7 @@ export class Agent extends AgentContext {
       const innerCtx: InnerLoopContext = { agent: this, request, answer };
       if ((await this.dispatch("onInnerLoopStart", innerCtx)) !== undefined) return;
       this.append(answer);
-      if (this.killed) return;
+      if (this.dead) return;
 
       let hadTools = false;
       turn: {
@@ -484,22 +487,24 @@ export class Agent extends AgentContext {
   }
 
   stop(): void {
-    if (this.stopRequested) return;
-    this.stopRequested = true;
+    if (this.lifecycle !== "fresh" && this.lifecycle !== "running") return;
+    const running = this.lifecycle === "running";
+    this.lifecycle = running ? "stopping" : "stopped";
     this.pauseInboxInput();
     this.inbox.resumeOutput();
     this.inbox.done();
 
     void this.dispatchHook("onStop", { agent: this });
-    if (!this.started) {
+    if (!running) {
       this._state = "idle";
       this.emit("stop", { agent: this });
     }
   }
 
   kill(): void {
-    if (this.killed) return;
-    this.killed = true;
+    if (this.dead) return;
+    const running = this.lifecycle === "running" || this.lifecycle === "stopping";
+    this.lifecycle = "killed";
     this.pauseInboxInput();
     this.inbox.resumeOutput();
     this.clearInbox();
@@ -507,7 +512,7 @@ export class Agent extends AgentContext {
     this.controller?.abort();
 
     void this.dispatchHook("onKill", { agent: this });
-    if (!this.started) {
+    if (!running) {
       this._state = "idle";
       this.emit("kill", { agent: this });
     }
@@ -683,7 +688,7 @@ export class Agent extends AgentContext {
         'runOnce() only works on an agent whose lifetime is "one-shot": it closes that agent',
       );
     }
-    if (this.started) {
+    if (this.lifecycle !== "fresh") {
       throw new Error(
         "runOnce() only works on an agent that has not been started yet: it closes that agent",
       );
@@ -714,7 +719,7 @@ export class Agent extends AgentContext {
   clearInbox(): AgentNS.InboxEntry[] {
     const entries = this.inbox.clear();
     if (entries.length) {
-      if (!this.killed) this.refreshStateFromInbox();
+      if (!this.dead) this.refreshStateFromInbox();
       this.emit("inbox-cleared", { agent: this, entries });
     }
     return entries;
