@@ -476,6 +476,9 @@ export const en: Record<string, string> = {
   子会话回收: "Child session reclaim",
   "非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；0 表示不回收":
     "How many idle minutes a leaf session of a non-root branch gets before its agent is stopped in memory only (records and history are kept); 0 disables reclaim",
+  值守时屏蔽回话: "Silence replies while attended",
+  "查看子会话（值守）时，是否屏蔽该子会话对父会话的自动回话":
+    "Whether viewing a child session (attending it) suppresses its automatic answer back to the parent session",
   "在目录中新增工具、技能或 MCP 服务器后，模型何时可见":
     "When the model sees tools, skills or MCP servers added to the directory",
   "正在监听 {url}": "listening on {url}",

@@ -97,4 +97,11 @@ export function registerCoreSettings(settings: Settings, factory: FactorySetting
     title: "子会话回收",
     label: "非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；0 表示不回收",
   });
+  settings.register({
+    key: "attend_silences_reply",
+    type: "boolean",
+    default: factory.attend_silences_reply,
+    title: "值守时屏蔽回话",
+    label: "查看子会话（值守）时，是否屏蔽该子会话对父会话的自动回话",
+  });
 }

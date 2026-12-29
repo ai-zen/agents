@@ -1300,7 +1300,7 @@ export class Sessions {
     const owner = this.row(session.id)?.lineage;
     if (owner === undefined || owner === null) return;
 
-    if (this.isAttended(session.id)) return;
+    if (this.isAttended(session.id) && this.app.settings.attend_silences_reply) return;
 
     const answer = lastAssistantAnswer(session.agent.messages);
     if (answer === null) return;

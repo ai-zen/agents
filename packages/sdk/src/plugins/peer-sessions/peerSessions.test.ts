@@ -338,6 +338,20 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     expect(warns).toEqual([]);
   });
 
+  it("attend_silences_reply 关掉时，值守中的子会话照常把回答投回父会话", async () => {
+    const { app, cwd, workspace_id, parent } = await bench();
+    const child = app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
+    app.sessions.patch(child.id, { name: "有人守着的", name_source: "user" });
+    await app.settings.write("attend_silences_reply", false);
+    const live = await app.sessions.wake(child.id);
+    const controller = new AbortController();
+    await app.sessions.setAttended(child.id, true, controller.signal);
+
+    live.push({ content: "第一句" });
+    await until(() => arrivalsOf(app, parent).length === 1, "值守中上级照常收到那句回答");
+    expect(saysAnswer(arrivalsOf(app, parent)[0], "有人守着的")).toBe(true);
+  });
+
   it("`post_message` 的回执说清那一段是不是我开的：两支的回音不一样", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
 

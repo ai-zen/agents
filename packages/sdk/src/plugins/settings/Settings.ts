@@ -117,6 +117,10 @@ export abstract class SettingsReads {
   get child_reclaim_minutes(): number {
     return this.read<number>("child_reclaim_minutes");
   }
+
+  get attend_silences_reply(): boolean {
+    return this.read<boolean>("attend_silences_reply");
+  }
 }
 
 class Layer {

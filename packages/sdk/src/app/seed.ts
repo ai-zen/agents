@@ -80,6 +80,8 @@ export interface FactorySettingsDocument {
   readonly bell_on_idle: boolean;
 
   readonly child_reclaim_minutes: number;
+
+  readonly attend_silences_reply: boolean;
 }
 
 export interface FactoryMcpConfigDocument {

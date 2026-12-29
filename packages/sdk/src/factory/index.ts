@@ -257,6 +257,8 @@ const FACTORY_SETTINGS: FactorySettingsDocument = {
   bell_on_idle: true,
 
   child_reclaim_minutes: 10,
+
+  attend_silences_reply: true,
 };
 
 const TODO_RULE =

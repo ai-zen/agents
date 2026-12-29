@@ -61,7 +61,7 @@ async function testbed(
 }
 
 describe("设置这一域装进一台真根", () => {
-  it("settings.get：核心那十一格都在，带上五样与现在的值", async () => {
+  it("settings.get：核心十三格都在，带上五样与现在的值", async () => {
     const { app } = await testbed("");
     const settings = await app.settings.rowsOf();
 
@@ -79,6 +79,7 @@ describe("设置这一域装进一台真根", () => {
       "view_mode",
       "bell_on_idle",
       "child_reclaim_minutes",
+      "attend_silences_reply",
     ]);
 
     const language = settings.find((row) => row.key === "language");
@@ -120,8 +121,18 @@ describe("设置这一域装进一台真根", () => {
       range: { min: 0 },
       default: 10,
       title: en["子会话回收"],
-      label: en["非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；0 表示不回收"],
+      label:
+        en["非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；0 表示不回收"],
       value: 10,
+      layer: "default",
+    });
+    expect(settings.find((row) => row.key === "attend_silences_reply")).toEqual({
+      key: "attend_silences_reply",
+      type: "boolean",
+      default: true,
+      title: en["值守时屏蔽回话"],
+      label: en["查看子会话（值守）时，是否屏蔽该子会话对父会话的自动回话"],
+      value: true,
       layer: "default",
     });
   });
@@ -287,10 +298,12 @@ describe("五格默认项的引用校验", () => {
       text_models: [{ id: "m", endpoint_id: "ep", model_name: "m", vision: false }],
       image_models: [{ id: "img", endpoint_id: "ep", model_name: "img" }],
     });
-    await expect(app.settings.write({ key: "default_model", value: "nope" })).rejects.toMatchObject({
-      category: "invalid-params",
-      code: "default-model-missing",
-    });
+    await expect(app.settings.write({ key: "default_model", value: "nope" })).rejects.toMatchObject(
+      {
+        category: "invalid-params",
+        code: "default-model-missing",
+      },
+    );
     await expect(app.settings.write({ key: "naming_model", value: "nope" })).rejects.toMatchObject({
       code: "default-model-missing",
     });
@@ -300,9 +313,11 @@ describe("五格默认项的引用校验", () => {
     await expect(
       app.settings.write({ key: "default_image_model", value: "nope" }),
     ).rejects.toMatchObject({ code: "default-image-model-missing" });
-    await expect(app.settings.write({ key: "default_agent", value: "nope" })).rejects.toMatchObject({
-      code: "default-agent-missing",
-    });
+    await expect(app.settings.write({ key: "default_agent", value: "nope" })).rejects.toMatchObject(
+      {
+        code: "default-agent-missing",
+      },
+    );
     expect(await readFile(settingsFile, "utf-8")).toBe("");
 
     await app.settings.write({ key: "default_model", value: "m" });

@@ -94,6 +94,7 @@ export function testSeed(): FactoryDocuments {
       view_mode: "detailed",
       bell_on_idle: true,
       child_reclaim_minutes: 10,
+      attend_silences_reply: true,
     },
     agents: [
       {
