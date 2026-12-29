@@ -43,9 +43,9 @@ export class ToolCallContext {
     if (functionCall?.arguments) {
       try {
         this.parsed_args = JSON.parse(functionCall.arguments);
-      } catch (e: any) {
+      } catch (error) {
         this.parsed_args = undefined;
-        this.parse_error = e?.message;
+        this.parse_error = error instanceof Error ? error.message : String(error);
       }
     }
   }

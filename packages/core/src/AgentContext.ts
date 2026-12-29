@@ -57,6 +57,6 @@ export class AgentContext {
 
   append(message: AgentNS.Message) {
     this.messages.push(message);
-    return this.messages.at(-1)!;
+    return message;
   }
 }

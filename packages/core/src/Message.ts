@@ -80,7 +80,7 @@ export class Message implements AgentNS.Message {
   static Function(function_call: AgentNS.FunctionCall, result = "") {
     return new Message({
       role: AgentNS.Role.Function,
-      name: function_call!.name,
+      name: function_call.name,
       content: result,
       status: AgentNS.MessageStatus.Pending,
     });

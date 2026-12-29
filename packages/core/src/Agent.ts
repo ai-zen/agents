@@ -268,11 +268,10 @@ export class Agent extends AgentContext {
       const removed = reconcileAborted(this.messages, this.aborted_strategy, this.aborted_reason);
       for (const message of removed) this.emit("message-removed", { agent: this, message });
       for (const message of this.messages) {
-        if (!before.has(message)) this.emit("message-added", { agent: this, message });
-      }
-      for (const message of this.messages) {
-        if (before.get(message) !== undefined && before.get(message) !== message.status) {
-          this.touch(message);
+        if (!before.has(message)) {
+          this.emit("message-added", { agent: this, message });
+        } else if (before.get(message) !== message.status) {
+          this.emit("message-changed", { agent: this, message });
         }
       }
 
@@ -361,17 +360,24 @@ export class Agent extends AgentContext {
               applyChunk(answer, delta);
             }
           } catch (error) {
-            throw this.toAgentError(error, "stream-failed", controller);
+            if (controller.signal.aborted) throw error;
+            throw error instanceof AgentError
+              ? error
+              : new AgentError(
+                  "stream-failed",
+                  error instanceof Error ? error.message : String(error),
+                  { cause: error },
+                );
           }
 
           if (controller.signal.aborted) {
             answer.status = AgentNS.MessageStatus.Aborted;
-            this.touch(answer);
+            this.emit("message-changed", { agent: this, message: answer });
             break turn;
           }
 
           answer.status = AgentNS.MessageStatus.Completed;
-          this.touch(answer);
+          this.emit("message-changed", { agent: this, message: answer });
           this.emit("response-finished", { agent: this, answer });
 
           const calls = (answer.tool_calls ?? []).filter(isSendableCall);
@@ -451,7 +457,7 @@ export class Agent extends AgentContext {
                           : AgentNS.MessageStatus.Completed;
                     }
                   }
-                } catch (error: any) {
+                } catch (error) {
                   result.content = failedContent(error);
                   toolStatus = AgentNS.MessageStatus.Error;
                 } finally {
@@ -459,7 +465,7 @@ export class Agent extends AgentContext {
                     result.content = this.aborted_reason;
                   }
                   result.status = toolStatus;
-                  this.touch(result);
+                  this.emit("message-changed", { agent: this, message: result });
                 }
 
                 if (matched && toolDenied === undefined) {
@@ -475,7 +481,7 @@ export class Agent extends AgentContext {
         } catch (error) {
           if (controller.signal.aborted) {
             answer.status = AgentNS.MessageStatus.Aborted;
-            this.touch(answer);
+            this.emit("message-changed", { agent: this, message: answer });
             break turn;
           }
 
@@ -484,7 +490,7 @@ export class Agent extends AgentContext {
           answer.status = AgentNS.MessageStatus.Error;
 
           answer.error = agentError;
-          this.touch(answer);
+          this.emit("message-changed", { agent: this, message: answer });
           this.emit("failed", { agent: this, error: agentError, answer });
           break turn;
         } finally {
@@ -658,13 +664,7 @@ export class Agent extends AgentContext {
     const restored: AgentNS.InboxEntry[] = entries.map((entry) =>
       entry.content === undefined
         ? { created_at: entry.created_at, priority: "low", content: undefined }
-        : {
-            message_id: entry.message_id,
-            created_at: entry.created_at,
-            priority: entry.priority,
-            source: entry.source,
-            content: entry.content,
-          },
+        : entry,
     );
     try {
       this.inbox.push(...restored);
@@ -688,9 +688,9 @@ export class Agent extends AgentContext {
       );
     }
 
-    const hasContent =
+    const hasInput =
       typeof input === "string" || Array.isArray(input) || input?.content !== undefined;
-    if (!hasContent && this.messages.length === 0) {
+    if (!hasInput && this.messages.length === 0) {
       throw new Error(
         "sendAndWait() was called with no messages: there is no fuel, turning the key would only send an empty request",
       );
@@ -773,17 +773,6 @@ export class Agent extends AgentContext {
     return this.inbox.size;
   }
 
-  private toAgentError(
-    error: unknown,
-    code: "request-failed" | "stream-failed",
-    controller: AbortController,
-  ): unknown {
-    if (controller.signal.aborted) return error;
-    if (error instanceof AgentError) return error;
-    const message = error instanceof Error ? error.message : String(error);
-    return new AgentError(code, message, { cause: error });
-  }
-
   private refreshStateFromInbox(): void {
     if (this.state === "working") return;
     this.setState(this.inbox.size === 0 ? "idle" : "pending");
@@ -802,9 +791,5 @@ export class Agent extends AgentContext {
     const appended = super.append(message);
     this.emit("message-added", { agent: this, message: appended });
     return appended;
-  }
-
-  private touch(message: AgentNS.Message): void {
-    this.emit("message-changed", { agent: this, message });
   }
 }
