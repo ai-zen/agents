@@ -180,14 +180,13 @@ export class Agent extends AgentContext {
   private controller?: AbortController;
 
   on<K extends keyof AgentEvents>(type: K, handler: (payload: AgentEvents[K]) => void): () => void {
-    const subscription = this.bus.on(type as string, (payload: AgentEvents[K]) => {
+    return this.bus.on(type as string, (payload: AgentEvents[K]) => {
       try {
         handler(payload);
       } catch (error) {
         console.error(error);
       }
-    });
-    return () => subscription.dispose();
+    }).dispose;
   }
 
   emit<K extends keyof AgentEvents>(type: K, payload: Omit<AgentEvents[K], "seq" | "at">): void {
