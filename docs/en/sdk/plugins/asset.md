@@ -6,7 +6,7 @@ The `asset` plugin provides `app.assets` (the asset service), and mounts the `as
 
 | Item | Content |
 |---|---|
-| Exports | `AssetPlugin`, `Assets`, `assetIdsOf`, `assetRoutes`, `assetRowSchema` and the type `AssetRow` from the package root; the plugin directory also exports the type `AssetDeps`, and `imageSectionOf` is defined in its `records.ts` |
+| Exports | `AssetPlugin`, `Assets`, `assetIdsOf`, `assetRoutes`, `assetRowSchema` and the type `AssetRow` from the package root; the plugin directory also exports the type `AssetDeps`, and `assetSectionOf` is defined in its `records.ts` |
 | Plugin id | `asset` |
 | Service field | `app.assets` (`Assets`) |
 | Routes | `asset.get`, `asset.upload`, `asset.list` (`assetRoutes`) |

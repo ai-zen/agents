@@ -670,8 +670,6 @@ export const en: Record<string, string> = {
     'Cannot withdraw messages from session "{session_id}": message "{message_id}" is a {role} message, and the withdrawal point can only be a user message',
   "无法撤回会话「{session_id}」的消息：该会话未在运行，请先唤醒该会话":
     'Cannot withdraw messages from session "{session_id}": the session is not running, so wake it first',
-  "无法撤回会话「{session_id}」的消息：还有 {count} 条消息在队列中等待处理，请等待其完成或清空队列":
-    'Cannot withdraw messages from session "{session_id}": {count} messages are still waiting in the queue, so wait for them to finish or clear the queue',
   "无法更换会话「{session_id}」的模型：model_id 与 reasoning_level 均未提供":
     'Cannot change the model of session "{session_id}": neither model_id nor reasoning_level was given',
   "无法清空会话「{session_id}」的排队区：存储中没有该记录":

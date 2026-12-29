@@ -1422,17 +1422,6 @@ export class Sessions {
     }
     const agent = session.agent;
 
-    const queued = agent.inboxSize;
-    if (queued > 0) {
-      throw new HostError(
-        "session-busy",
-        this.app.translator.t(
-          "无法撤回会话「{session_id}」的消息：还有 {count} 条消息在队列中等待处理，请等待其完成或清空队列",
-          { session_id: id, count: queued },
-        ),
-        { entity: "session", session_id: id, reason: "pending" },
-      );
-    }
     if (agent.state === "working") {
       throw new HostError(
         "session-busy",

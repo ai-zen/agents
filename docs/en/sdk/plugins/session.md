@@ -84,7 +84,7 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 |---|---|
 | `session-missing` | The session row does not exist (`wake`, `rename`, `pin`, `setModel`, `retitle`, `cost`, `open`, `history`, `inbox`, `clearInbox`, `close`, `viewOf` and the like), or the session has no running agent right now (`push`, `cancel`, `gates`, `continue`, `rewind`) |
 | `workspace-missing` | The workspace given to `session.create` does not exist |
-| `session-busy` | `session.rewind` while the session is working or still has queued entries (`pending`) |
+| `session-busy` | `session.rewind` while the session is working |
 | `input-invalid` | `setModel` without `model_id` or `reasoning_level`, `gates` without either switch, an empty name, an `idempotency_key` outside 1 to 255 characters, an empty `source`, a rewind point that is not a user message, or a model that does not accept `system_prompt` |
 | `message-missing` | The history has no message with that `message_id` (`session.rewind`) |
 | `model-missing` / `agent-missing` | Model resolution failed: the model is not in the catalog, its endpoint has no `base_url`, or the agent definition named by a one-shot call does not exist |

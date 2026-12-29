@@ -18,7 +18,7 @@ idle. One error type with five codes covers every failure. The built-in sub-agen
 delegating to another session is the host's job now. An interruption is data, not a rollback: one
 `aborted_strategy` decides whether the round the user interrupted is kept in the next request — the
 answer keeps what the model had already said, and a tool call left without a result gets one
-carrying `aborted_reason` (by default `用户中断了会话`) — or dropped whole; a half-typed tool call that
+carrying `aborted_reason` (by default `the user interrupted the session`) — or dropped whole; a half-typed tool call that
 could never be sent is taken out instead of being sent.
 
 ### 💥 The 2.0 naming pass
@@ -29,6 +29,13 @@ could never be sent is taken out instead of being sent.
 - `AgentNS.InboxEntry.created_at` is milliseconds since the epoch (`Agent.restore` validates it as a number).
 - `Aborted.ts` exports the interruption helpers (`toolCallsOf`, `callKeyOf`, `resultKeyOf`, `owedToolCalls`, `owesToolResults`, `madeResult`) so core, the SDK and clients share one definition of an interrupted round.
 - `fromOpenAI` is removed: a model is a provider-neutral contract, not an OpenAI client wrapper.
+
+### 5.0 API cleanups
+
+- Event payloads carry only the fields they describe: `Stamp` (`seq` / `at`), the state events' `from` and the `denied` detail are gone; an observer that throws is logged with `console.error` (`observer-failed` is gone); `message-finished` is gone (`message-changed` covers every status change); `delta` carries `answer` instead of `source: { answer }`. The inner-loop answer is named `answer` across hooks and events (`request-open`, `response-finished`, `request-error`, `failed`, `delta`, `inner-loop-start` / `inner-loop-end`), and `request-failed` is renamed `request-error`.
+- A message's `content` has only two section kinds, `text` and `asset` (`AssetSection`, `type: "asset"`); `ImageUrlContentSection`, `FileContentSection` and the `image_url` accumulation in `applyChunk` are gone. `inboxEntryMessage` copies the entry's body, `source` and `created_at` as they are and writes no provenance note into the content.
+- One lifecycle state (`fresh` / `running` / `stopping` / `stopped` / `killed`) replaces the `started` / `stopRequested` / `killed` flags; a one-shot agent accepts more than one delivery, and no event is suppressed after death.
+- `UnknownToolContext` carries `signal`; core error strings and the default `aborted_reason` are English (`the user interrupted the session`).
 
 ## [4.5.5] - 2026-11-09
 

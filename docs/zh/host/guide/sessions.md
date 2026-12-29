@@ -59,7 +59,7 @@ session.push { session_id, content, priority?, source?, idempotency_key? }  → 
 | 取消 | `session.cancel` | 中断在途请求；队列中的条目保留，之后可继续执行 |
 | 关闭 | `session.close` | 终止 Agent 并使队列失效；会话记录与历史保留，可由 `session.wake` 继续使用 |
 | 删除 | `session.delete` | 删除会话记录、消息与素材，不可恢复 |
-| 撤回 | `session.rewind { message_id }` | 撤回该消息之后的部分，返回被撤回的内容与条数；会话不在运行时返回 `session-missing`，当前仍在执行或队列非空时返回 `session-busy`，撤回点不是用户消息时返回 `input-invalid` |
+| 撤回 | `session.rewind { message_id }` | 撤回该消息之后的部分，返回被撤回的内容与条数；会话不在运行时返回 `session-missing`，当前仍在执行时返回 `session-busy`，撤回点不是用户消息时返回 `input-invalid` |
 | 重命名 | `session.rename { session_id, name }` | 名称去除首尾空白后为空时返回 `input-invalid` |
 | 置顶 | `session.pin { session_id, pinned? }` | 不传 `pinned` 表示取反 |
 | 重新命名 | `session.retitle { session_id }` | 由模型根据对话重新起名，返回 `{ session }`（新名字与 `name_source: "auto"` 在行上；未起成时另带 `why`，取 `model-gave-nothing` 或 `row-changed`） |

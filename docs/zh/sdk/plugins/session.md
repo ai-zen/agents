@@ -84,7 +84,7 @@
 |---|---|
 | `session-missing` | 会话记录不存在（`wake`、`rename`、`pin`、`setModel`、`retitle`、`cost`、`open`、`history`、`inbox`、`clearInbox`、`close`、`viewOf` 一类），或该会话当前没有运行中的 Agent（`push`、`cancel`、`gates`、`continue`、`rewind`） |
 | `workspace-missing` | `session.create` 指定的工作区不存在 |
-| `session-busy` | `session.rewind` 时会话仍在运行（`working`）或队列中仍有条目（`pending`） |
+| `session-busy` | `session.rewind` 时会话仍在运行（`working`） |
 | `input-invalid` | `setModel` 未给出 `model_id` 与 `reasoning_level`、`gates` 未给出两个开关、名称为空、`idempotency_key` 长度不在 1 到 255 之间、`source` 为空字符串、撤回点不是用户消息，或模型不支持 `system_prompt` |
 | `message-missing` | `session.rewind` 的历史中没有该 `message_id` |
 | `model-missing` / `agent-missing` | 解析模型失败：目录中没有该模型、端点缺少 `base_url`，或一次性调用指定的助手定义不存在 |

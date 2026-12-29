@@ -24,7 +24,7 @@ Every export of `packages/core/src/index.ts`:
 |---|---|
 | Version and constants | `CORE_VERSION`, `REASONING_LEVELS`, `DEFAULT_ABORTED_REASON` |
 | Classes | `Agent`, `AgentContext`, `Message`, `Model`, `ToolCallContext`, `CallbackTool`, `AgentError` |
-| Functions | `generateMessageId`, `applyChunk`, `inboxEntryContent`, `inboxEntryMessage`, `addUsage`, `isSendable`, `isSendableCall`, `hasContent`, `keepsAbortedAnswer`, `reconcileAborted` |
+| Functions | `generateMessageId`, `applyChunk`, `inboxEntryMessage`, `addUsage`, `isSendable`, `isSendableCall`, `hasContent`, `keepsAbortedAnswer`, `reconcileAborted` |
 | Namespaces and constant objects | `AgentNS` (the `Role`, `MessageStatus` and `FinishReason` enums, and the types for messages, entries, deltas and so on), `ZERO_USAGE` |
 | Types | `AgentErrorCode`, `HookResult`, `AgentHooks`, `AgentEvents`, `LifecycleContext`, `OuterLoopContext`, `InnerLoopContext`, `ToolHookContext`, `UnknownToolContext`, every `*Event` type from `EventBase` onwards, `ChatParams`, `ChatRequest`, `ModelDeclaration`, `ReasoningLevel`, `Tool`, `ToolDeclaration`, `AbortedStrategy` (`"drop" \| "keep"`), `PickRequired<T, K>` |
 

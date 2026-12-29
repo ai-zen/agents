@@ -6,7 +6,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 导出 | 包根导出 `AssetPlugin`、`Assets`、`assetIdsOf`、`assetRoutes`、`assetRowSchema` 与类型 `AssetRow`；插件目录内另导出类型 `AssetDeps`，`records.ts` 中定义了 `imageSectionOf` |
+| 导出 | 包根导出 `AssetPlugin`、`Assets`、`assetIdsOf`、`assetRoutes`、`assetRowSchema` 与类型 `AssetRow`；插件目录内另导出类型 `AssetDeps`，`records.ts` 中定义了 `assetSectionOf` |
 | 插件 id | `asset` |
 | 服务字段 | `app.assets`（`Assets`） |
 | 路由 | `asset.get`、`asset.upload`、`asset.list`（`assetRoutes`） |

@@ -59,7 +59,7 @@ The session state is `working` (a batch is running), `pending` (the queue holds 
 | `session.cancel` | Interrupts the request in flight; queued entries are kept and can be continued afterwards |
 | `session.close` | Ends the agent and invalidates the queue; the record and history remain and `session.wake` continues from there |
 | `session.delete` | Removes the session record, messages and assets; irreversible |
-| `session.rewind { message_id }` | Withdraws everything from that message on and returns the withdrawn content and count; `session-missing` when the session is not running, `session-busy` while a round is still running or the queue is not empty, and `input-invalid` when the point is not a user message |
+| `session.rewind { message_id }` | Withdraws everything from that message on and returns the withdrawn content and count; `session-missing` when the session is not running, `session-busy` while a round is still running, and `input-invalid` when the point is not a user message |
 | `session.rename { session_id, name }` | Returns `input-invalid` when the name is empty after trimming |
 | `session.pin { session_id, pinned? }` | Without `pinned`, the current state is toggled |
 | `session.retitle { session_id }` | Asks the model for a new name based on the conversation; returns `{ session }` (the new name and `name_source: "auto"` are on the row, plus `why` — `model-gave-nothing` or `row-changed` — when no name was produced) |

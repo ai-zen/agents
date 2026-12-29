@@ -24,7 +24,7 @@ npm i @ai-zen/agents-core
 |---|---|
 | 版本与常量 | `CORE_VERSION`、`REASONING_LEVELS`、`DEFAULT_ABORTED_REASON` |
 | 类 | `Agent`、`AgentContext`、`Message`、`Model`、`ToolCallContext`、`CallbackTool`、`AgentError` |
-| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryContent`、`inboxEntryMessage`、`addUsage`、`isSendable`、`isSendableCall`、`hasContent`、`keepsAbortedAnswer`、`reconcileAborted` |
+| 函数 | `generateMessageId`、`applyChunk`、`inboxEntryMessage`、`addUsage`、`isSendable`、`isSendableCall`、`hasContent`、`keepsAbortedAnswer`、`reconcileAborted` |
 | 命名空间与常量对象 | `AgentNS`（`Role`、`MessageStatus`、`FinishReason` 枚举，消息、条目、增量等类型）、`ZERO_USAGE` |
 | 类型 | `AgentErrorCode`、`HookResult`、`AgentHooks`、`AgentEvents`、`LifecycleContext`、`OuterLoopContext`、`InnerLoopContext`、`ToolHookContext`、`UnknownToolContext`、`EventBase` 起的各 `*Event`、`ChatParams`、`ChatRequest`、`ModelDeclaration`、`ReasoningLevel`、`Tool`、`ToolDeclaration`、`AbortedStrategy`（`"drop" \| "keep"`）、`PickRequired<T, K>` |
 
