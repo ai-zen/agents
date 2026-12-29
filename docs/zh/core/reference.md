@@ -103,7 +103,7 @@ npm i @ai-zen/agents-core
 | `working` / `pending` / `idle` | `from`（事件名即新状态） |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
 | `inner-loop-start` / `inner-loop-end` | `request`、`message`（与 `onInnerLoop*` 的上下文同一个对象） |
-| `request-open`、`response-finished`、`message-added` / `message-changed` / `message-removed` / `message-finished` | `message` |
+| `request-open`、`response-finished`、`message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request`（`params`、`messages`、`tools`） |
 | `request-failed` | `message`、`error`（请求失败的回调转报，早于 `failed`） |
 | `delta` | `chunk`、`source: { message }` |

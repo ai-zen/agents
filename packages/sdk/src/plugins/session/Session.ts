@@ -278,7 +278,6 @@ export class Session {
         claim(message);
       }
     });
-    this.agent.on("message-finished", ({ message }) => claim(message));
 
     this.agent.on("message-changed", ({ message }) => {
       const landing = this.store.sessionMessages.get(message.id);
@@ -320,7 +319,6 @@ export class Session {
     this.agent.on("pending", active);
     this.agent.on("idle", active);
     this.agent.on("message-added", active);
-    this.agent.on("message-finished", active);
     this.agent.on("inbox-added", active);
     this.agent.on("inbox-taken", active);
 
@@ -425,14 +423,6 @@ export class Session {
       });
     });
 
-    this.agent.on("message-finished", ({ message }) => {
-      emitFact(this.app.events, {
-        name: "session.messageFinished",
-        session_id: this.id,
-        message_id: message.id,
-        status: message.status,
-      });
-    });
     this.agent.on("message-removed", ({ message }) => {
       emitFact(this.app.events, {
         name: "session.messageRemoved",

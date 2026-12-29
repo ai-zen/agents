@@ -360,12 +360,6 @@ export async function* sessionUpdates(
     sendMessage(message);
   });
 
-  const offMessageFinished = agent.on("message-finished", ({ message }) => {
-    if (message.role === AgentNS.Role.Assistant) noteTurnReason(message);
-    if (message.role === AgentNS.Role.User) return;
-    sendMessage(message);
-  });
-
   const offResponseFinished = agent.on("response-finished", ({ message }) => {
     noteTurnReason(message);
     sendMessage(message);
@@ -421,7 +415,6 @@ export async function* sessionUpdates(
     offOutputResumed();
     offMessageAdded();
     offMessageChanged();
-    offMessageFinished();
     offResponseFinished();
     offWorking();
     offPending();

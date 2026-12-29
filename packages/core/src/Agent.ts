@@ -140,7 +140,6 @@ export interface AgentEvents {
   "message-added": MessageEvent;
   "message-changed": MessageEvent;
   "message-removed": MessageEvent;
-  "message-finished": MessageEvent;
   delta: DeltaEvent;
   "request-ready": RequestReadyEvent;
   "request-open": MessageEvent;
@@ -170,15 +169,11 @@ export class Agent extends AgentContext {
 
   private stopRequested = false;
 
-  private deathSaid = false;
-
   private gone = false;
 
   private fed = false;
 
   private reportingObserverFailure = false;
-
-  private readonly settled = new WeakSet<AgentNS.Message>();
 
   private seq = 0;
 
@@ -291,7 +286,6 @@ export class Agent extends AgentContext {
           this.touch(message);
         }
       }
-      for (const message of this.messages) this.settle(message);
 
       for (const entry of entries) {
         const message = inboxEntryMessage(entry);
@@ -310,7 +304,9 @@ export class Agent extends AgentContext {
       }
     }
 
-    this.markDead();
+    this._state = "idle";
+    this.emit(this.killed ? "kill" : "stop", { agent: this });
+    this.gone = true;
   }
 
   private async innerLoops(): Promise<void> {
@@ -383,13 +379,13 @@ export class Agent extends AgentContext {
 
           if (controller.signal.aborted) {
             message.status = AgentNS.MessageStatus.Aborted;
-            this.settle(message);
+            this.touch(message);
             break turn;
           }
 
           message.status = AgentNS.MessageStatus.Completed;
+          this.touch(message);
           this.emit("response-finished", { agent: this, message });
-          this.settle(message);
 
           const calls = (message.tool_calls ?? []).filter(isSendableCall);
           if (calls.length > 0) {
@@ -477,7 +473,6 @@ export class Agent extends AgentContext {
                   }
                   result.status = toolStatus;
                   this.touch(result);
-                  this.settle(result);
                 }
 
                 if (matched && toolDenied === undefined) {
@@ -494,7 +489,6 @@ export class Agent extends AgentContext {
           if (controller.signal.aborted) {
             message.status = AgentNS.MessageStatus.Aborted;
             this.touch(message);
-            this.settle(message);
             break turn;
           }
 
@@ -505,7 +499,6 @@ export class Agent extends AgentContext {
           message.error = agentError;
           this.touch(message);
           this.emit("failed", { agent: this, error: agentError, message });
-          this.settle(message);
           break turn;
         } finally {
           this.controller = undefined;
@@ -536,7 +529,11 @@ export class Agent extends AgentContext {
     this.inbox.done();
 
     void this.dispatchHook("onStop", { agent: this });
-    if (!this.started) this.markDead();
+    if (!this.started) {
+      this._state = "idle";
+      this.emit("stop", { agent: this });
+      this.gone = true;
+    }
   }
 
   kill(): void {
@@ -546,10 +543,14 @@ export class Agent extends AgentContext {
     this.inbox.resumeOutput();
     this.clearInbox();
     this.inbox.done();
-    this.abortTurn();
+    this.controller?.abort();
 
     void this.dispatchHook("onKill", { agent: this });
-    if (!this.started) this.markDead();
+    if (!this.started) {
+      this._state = "idle";
+      this.emit("kill", { agent: this });
+      this.gone = true;
+    }
   }
 
   get isInboxInputPaused(): boolean {
@@ -581,7 +582,7 @@ export class Agent extends AgentContext {
   abort(): void {
     if (this.inbox.isDone) return;
 
-    this.abortTurn();
+    this.controller?.abort();
     this.pauseInboxOutput();
     void this.dispatch("onAbort", { agent: this });
   }
@@ -796,10 +797,6 @@ export class Agent extends AgentContext {
     return new AgentError(code, message, { cause: error });
   }
 
-  private abortTurn(): void {
-    this.controller?.abort();
-  }
-
   private refreshStateFromInbox(): void {
     if (this.state === "working") return;
     this.setState(this.inbox.size === 0 ? "idle" : "pending");
@@ -814,33 +811,9 @@ export class Agent extends AgentContext {
     if (next === "idle") void this.dispatchHook("onIdle", { agent: this });
   }
 
-  private markDead(): void {
-    this._state = "idle";
-    if (this.deathSaid) return;
-    this.deathSaid = true;
-    this.emit(this.killed ? "kill" : "stop", { agent: this });
-
-    this.gone = true;
-  }
-
-  private settle(message: AgentNS.Message): void {
-    if (
-      message.status !== AgentNS.MessageStatus.Completed &&
-      message.status !== AgentNS.MessageStatus.Error &&
-      message.status !== AgentNS.MessageStatus.Aborted
-    ) {
-      return;
-    }
-    if (this.settled.has(message)) return;
-    this.settled.add(message);
-    this.emit("message-finished", { agent: this, message });
-  }
-
   append(message: AgentNS.Message): AgentNS.Message {
     const appended = super.append(message);
     this.emit("message-added", { agent: this, message: appended });
-
-    this.settle(appended);
     return appended;
   }
 

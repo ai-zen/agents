@@ -11,7 +11,7 @@
 | 服务字段 | `app.sessions`（`Sessions`） |
 | 路由 | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.attend`、`session.gc`、`session.history`、`session.open`、`session.update`、`session.watch`、`session.runOnce`（`sessionRoutes`） |
 | 库表 | `sessions`、`session_tools`、`session_messages`（另建 FTS5 索引 `session_messages_fts`）、`session_inbox` |
-| 事件 | `session.created`、`session.changed`、`session.removed`、`session.agentCreated`、`session.agentRemoved`、`session.agentState`、`session.agentPaused`、`session.agentFailed`、`session.messageCreated`、`session.messageChanged`、`session.messageDelta`、`session.messageFinished`、`session.messageRemoved`、`session.inboxChanged`、`session.requestBlocked` |
+| 事件 | `session.created`、`session.changed`、`session.removed`、`session.agentCreated`、`session.agentRemoved`、`session.agentState`、`session.agentPaused`、`session.agentFailed`、`session.messageCreated`、`session.messageChanged`、`session.messageDelta`、`session.messageRemoved`、`session.inboxChanged`、`session.requestBlocked` |
 | 设置项 | 不登记字段；读取 `default_agent`、`default_model`、`naming_model`、`auto_title`、`aborted_strategy` |
 
 `install` 创建 `Sessions` 实例、挂到 `app.sessions`，并把 `sessionRoutes` 加入 `app.routes`。一次性调用的路由 `session.runOnce` 与服务方法 `app.sessions.runOnce` 都在本插件。

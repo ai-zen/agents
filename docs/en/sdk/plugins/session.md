@@ -11,7 +11,7 @@ The `session` plugin provides `app.sessions`: reading and writing session rows, 
 | Service field | `app.sessions` (`Sessions`) |
 | Routes | `session.create`, `session.rename`, `session.pin`, `session.setModel`, `session.retitle`, `session.rewind`, `session.cost`, `session.delete`, `session.wake`, `session.resume`, `session.list`, `session.push`, `session.inbox`, `session.clearInbox`, `session.cancel`, `session.continue`, `session.gates`, `session.close`, `session.attend`, `session.gc`, `session.history`, `session.open`, `session.update`, `session.watch`, `session.runOnce` (`sessionRoutes`) |
 | Tables | `sessions`, `session_tools`, `session_messages` (with the FTS5 index `session_messages_fts`), `session_inbox` |
-| Events | `session.created`, `session.changed`, `session.removed`, `session.agentCreated`, `session.agentRemoved`, `session.agentState`, `session.agentPaused`, `session.agentFailed`, `session.messageCreated`, `session.messageChanged`, `session.messageDelta`, `session.messageFinished`, `session.messageRemoved`, `session.inboxChanged`, `session.requestBlocked` |
+| Events | `session.created`, `session.changed`, `session.removed`, `session.agentCreated`, `session.agentRemoved`, `session.agentState`, `session.agentPaused`, `session.agentFailed`, `session.messageCreated`, `session.messageChanged`, `session.messageDelta`, `session.messageRemoved`, `session.inboxChanged`, `session.requestBlocked` |
 | Settings | Registers no field; reads `default_agent`, `default_model`, `naming_model`, `auto_title`, `aborted_strategy` |
 
 `install` creates the `Sessions` instance, puts it on `app.sessions` and adds `sessionRoutes` to `app.routes`. Both the one-shot route `session.runOnce` and the service method `app.sessions.runOnce` live in this plugin.

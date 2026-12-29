@@ -105,7 +105,7 @@ Every payload of `on(type, handler)` carries `agent`, a monotonically increasing
 | `working` / `pending` / `idle` | `from` (the event name is the new state) |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
 | `inner-loop-start` / `inner-loop-end` | `request`, `message` (the same object as the `onInnerLoop*` context) |
-| `request-open`, `response-finished`, `message-added` / `message-changed` / `message-removed` / `message-finished` | `message` |
+| `request-open`, `response-finished`, `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request` (`params`, `messages`, `tools`) |
 | `request-failed` | `message`, `error` (reported from the request's error callback, before `failed`) |
 | `delta` | `chunk`, `source: { message }` |

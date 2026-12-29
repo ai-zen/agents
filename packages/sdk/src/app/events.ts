@@ -18,7 +18,6 @@ export type AppEventName =
   | "session.messageCreated"
   | "session.messageChanged"
   | "session.messageDelta"
-  | "session.messageFinished"
   | "session.messageRemoved"
   | "session.inboxChanged"
   | "notice.changed"
