@@ -275,7 +275,7 @@ await socket.close();
 
 字段一律 snake_case（行、视图、tRPC 入出参、设置 key、磁盘 JSON）。协议字段保持源协议拼写（OpenAI / Anthropic 见 core 参考；ACP 的 `sessionId`、`toolCallId`、`configId`、`currentValue`、`stopReason`、`updatedAt`、`_meta` 只在 ACP 出站对象上出现）。其它约定：
 
-- 事件名四层各一套：core `AgentEvents` 为 kebab-case；`AppEvent` 为 `<域>.<camelCase>`（`session.messageDelta`）；会话更新帧的 `sessionUpdate` 沿用 ACP 的值（snake），宿主私有帧以 `_` 开头（`_session`、`_inbox`、`_notice`、`_paused`、`_form`、`_handoff`、`_request_open`、`_message_removed`）。
+- 事件名四层各一套：core `AgentEvents` 为 kebab-case；`AppEvent` 为 `<域>.<camelCase>`（`session.messageDelta`）；会话更新帧的 `sessionUpdate` 沿用 ACP 的值（snake），宿主私有帧以 `_` 开头（`_session`、`_inbox`、`_notice`、`_paused`、`_form`、`_handoff`、`_request_open`、`_message_removed`、`_async_tasks`）。
 - 状态词表：`AgentState`、会话视图与宿主更新流上的 `state_update.state` 一律 `working` / `pending` / `idle`，不另起一套词；ACP 出站在 `plugins/acp/dialect.ts` 折成外部协议词（`working` → `running`、`pending` → `_pending`、`idle` → `idle`，`unknown` 仅作 ACP 出站的失联标记）。
 - 错误码与拒绝原因 kebab-case；数量字段以 `_count` 结尾（`message_count`、`asset_count`、`inbox_count`、`session_count`）。
 - 思考档位：模型与助手声明用 `reasoning_level` / `reasoning_levels` / `reasoning_visibility`；会话覆盖用 `reasoning_level`（`SessionView.reasoning_level`）；内核档位清单为 `REASONING_LEVELS`（`off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`）。

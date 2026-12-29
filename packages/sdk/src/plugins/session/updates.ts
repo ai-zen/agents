@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AgentError, AgentNS } from "@ai-zen/agents-core";
 
 import { borrowedSchema } from "../trpc/schema.js";
+import { asyncTaskSchema, type AsyncTaskRow } from "../async-tasks/records.js";
 import { formRequestSchema } from "../form/types.js";
 import { noticeRowSchema } from "../notice/records.js";
 import type { InboxEntry } from "../../store/Store.js";
@@ -157,6 +158,12 @@ export const sessionUpdateSchema = z.discriminatedUnion("sessionUpdate", [
 
     forms: z.array(formRequestSchema),
   }),
+
+  z.object({
+    sessionUpdate: z.literal("_async_tasks"),
+
+    tasks: z.array(asyncTaskSchema),
+  }),
 ]);
 
 export const sessionUpdateFrameSchema = z.object({
@@ -229,6 +236,7 @@ export function sessionFrameOf(
 export async function* sessionUpdates(
   session: Session,
   session_id: string,
+  asyncTasksOf: () => readonly AsyncTaskRow[],
 ): AsyncIterable<SessionUpdateFrame> {
   const agent = session.agent;
   const queue: SessionUpdateFrame[] = [];
@@ -389,6 +397,7 @@ export async function* sessionUpdates(
   if (agent.state === "working") sendWorking();
   else if (agent.state === "pending") sendPending();
   else sendIdle(undefined);
+  send({ sessionUpdate: "_async_tasks", tasks: [...asyncTasksOf()] });
 
   try {
     for (;;) {

@@ -9,7 +9,7 @@
 | Export | `AsyncTasksPlugin`, `AsyncTasks` (the type of `app.asyncTasks`) |
 | Plugin id | `async-tasks` |
 | Source id | `async-tasks` |
-| Service | `app.asyncTasks`: `exec`, `timer`, `cancel(task_id, session_id?)` |
+| Service | `app.asyncTasks`: `exec`, `timer`, `cancel(task_id, session_id?)`, `tasksOf(session_id)` |
 | Candidate dimension | `tools` |
 | Routes, settings, app events | None |
 | `requires` / `needs` | None |
@@ -41,6 +41,11 @@
 
 - `app.asyncTasks.cancel(task_id, session_id?)` cancels a task that is still running and returns `true`; for a task that has ended or does not exist it returns `false`, and it returns `false` too when a `session_id` is given and the task belongs to another session. `async_exec` kills the process group through an `AbortSignal`, and `async_timeout` clears its timer. `async_cancel` goes through it with the session that made the call.
 - When the session that started a task stops or is killed (the agent's `stop` / `kill`), the module cancels that session's unfinished tasks and logs `[async-tasks] session "{session_id}" stopped: {count} task(s) cancelled` (or `killed`).
+
+## The list of running tasks
+
+- `app.asyncTasks.tasksOf(session_id)` returns the tasks of that session that are still running: a command is `{ kind: "exec", task_id, command }` and a timer is `{ kind: "timeout", task_id, ms, label? }` (`label` only when one was given).
+- The list is sent to clients subscribed to `session.update` as the `_async_tasks` session update (`tasks`): a subscription first receives the current list (an empty array when nothing is running), and a new version is published whenever a task starts, ends or is cancelled. A failed publication logs one warning (`[async-tasks] the task list of session "{session_id}" could not be announced: {why}`).
 
 ## Usage and configuration
 

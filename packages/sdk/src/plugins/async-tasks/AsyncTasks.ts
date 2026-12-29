@@ -6,6 +6,7 @@ import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
+import type { AsyncTaskRow } from "./records.js";
 
 export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "translator">;
 
@@ -13,6 +14,8 @@ const MAX_TIMER_MS = 2_147_483_647;
 
 interface InFlight {
   readonly session_id: string;
+
+  readonly task: AsyncTaskRow;
 
   cancel(): void;
 }
@@ -37,7 +40,7 @@ export class AsyncTasks {
     const task_id = this.nextId(ASYNC_EXEC_TOOL);
 
     const controller = new AbortController();
-    this.track(task_id, { session_id, cancel: () => controller.abort() });
+    this.track(session_id, { kind: "exec", task_id, command }, () => controller.abort());
     this.supervise(session_id, agent);
 
     const run = runCommand({
@@ -78,7 +81,7 @@ export class AsyncTasks {
         );
       })
       .finally(() => {
-        this.inflight.delete(task_id);
+        this.untrack(task_id);
       });
 
     return task_id;
@@ -102,7 +105,7 @@ export class AsyncTasks {
         return;
       }
 
-      this.inflight.delete(task_id);
+      this.untrack(task_id);
       void this.deliver({
         session_id,
         label: ASYNC_TIMEOUT_TOOL,
@@ -120,16 +123,26 @@ export class AsyncTasks {
     };
 
     timer = setTimeout(tick, Math.min(ms, MAX_TIMER_MS));
-    this.track(task_id, { session_id, cancel: () => clearTimeout(timer) });
+    this.track(session_id, { kind: "timeout", task_id, ms, ...(label === undefined ? {} : { label }) }, () =>
+      clearTimeout(timer),
+    );
     this.supervise(session_id, agent);
     return task_id;
+  }
+
+  tasksOf(session_id: string): AsyncTaskRow[] {
+    const rows: AsyncTaskRow[] = [];
+    for (const task of this.inflight.values()) {
+      if (task.session_id === session_id) rows.push(task.task);
+    }
+    return rows;
   }
 
   cancel(task_id: string, session_id?: string): boolean {
     const task = this.inflight.get(task_id);
     if (task === undefined) return false;
     if (session_id !== undefined && task.session_id !== session_id) return false;
-    this.inflight.delete(task_id);
+    this.untrack(task_id);
     task.cancel();
     return true;
   }
@@ -166,8 +179,33 @@ export class AsyncTasks {
     }
   }
 
-  private track(task_id: string, task: InFlight): void {
-    this.inflight.set(task_id, task);
+  private track(session_id: string, task: AsyncTaskRow, cancel: () => void): void {
+    this.inflight.set(task.task_id, { session_id, task, cancel });
+    this.announce(session_id);
+  }
+
+  private untrack(task_id: string): void {
+    const task = this.inflight.get(task_id);
+    if (task === undefined) return;
+    this.inflight.delete(task_id);
+    this.announce(task.session_id);
+  }
+
+  private announce(session_id: string): void {
+    const live = this.app.sessions.get(session_id);
+    if (live === undefined) return;
+    void live
+      .then((session) => {
+        session.emitUpdate({ sessionUpdate: "_async_tasks", tasks: this.tasksOf(session_id) });
+      })
+      .catch((cause: unknown) => {
+        this.app.log.warn(
+          this.app.translator.t("[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}", {
+            session_id,
+            why: describe(cause),
+          }),
+        );
+      });
   }
 
   private supervise(session_id: string, agent: Agent): void {

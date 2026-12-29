@@ -45,6 +45,7 @@ import {
 import { resolveSession } from "./resolve.js";
 import { Session } from "./Session.js";
 import { sessionWatch, type SessionWatchFrame } from "./watch.js";
+import type { AsyncTaskRow } from "../async-tasks/records.js";
 import { auto_title, retitle, type TitleDeps, type TitleOutcome } from "./title.js";
 import {
   diffTools,
@@ -82,6 +83,7 @@ export type SessionsDeps = Pick<
   | "paths"
   | "sources"
   | "translator"
+  | "asyncTasks"
   | "has"
   | "hasService"
 >;
@@ -1942,7 +1944,7 @@ export class Sessions {
     const claims = this.app.rows.claims("session");
     let session = await this.running(id);
     for (;;) {
-      yield* sessionUpdates(session, id);
+      yield* sessionUpdates(session, id, () => this.asyncTasksOf(id));
 
       const trip = this.restarting.get(id);
       if (trip !== undefined) await trip.catch(() => undefined);
@@ -1963,6 +1965,10 @@ export class Sessions {
       if (next === undefined) return;
       session = next;
     }
+  }
+
+  private asyncTasksOf(session_id: string): AsyncTaskRow[] {
+    return this.app.hasService("asyncTasks") ? this.app.asyncTasks.tasksOf(session_id) : [];
   }
 
   private mustRow(id: string): SessionRow {

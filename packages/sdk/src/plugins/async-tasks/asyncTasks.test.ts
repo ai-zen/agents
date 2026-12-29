@@ -21,6 +21,7 @@ import {
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { AsyncTasksPlugin } from "./index.js";
 import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
+import type { AsyncTaskRow } from "./records.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
@@ -251,6 +252,64 @@ async function callTool(
   });
   return String(await tool.call(input, ctx));
 }
+
+function watchTaskLists(app: App, session_id: string): AsyncTaskRow[][] {
+  const lists: AsyncTaskRow[][] = [];
+  void (async () => {
+    for await (const frame of app.sessions.updatesOf(session_id)) {
+      if (frame.update.sessionUpdate === "_async_tasks") lists.push(frame.update.tasks);
+    }
+  })();
+  return lists;
+}
+
+describe("正在跑的任务清单随 session.update 公布（_async_tasks）", () => {
+  it("订阅先拿到当前清单一版；开始一格、结束一格，每一变都公布；后订的也先拿到当前清单", async () => {
+    const { app, cwd } = await testbed(new PollingModel());
+    const session_id = await wokenSession(app, cwd);
+    const agent = await agentOf(app, session_id);
+    const timeout = await toolOf(app, session_id, ASYNC_TIMEOUT_TOOL);
+    const exec = await toolOf(app, session_id, ASYNC_EXEC_TOOL);
+
+    const lists = watchTaskLists(app, session_id);
+    await until(() => lists.length > 0, "订阅一开始先发给当前清单");
+    expect(lists[0]).toEqual([]);
+
+    const timer = JSON.parse(
+      await callTool(timeout, agent, cwd, session_id, { ms: 60_000, label: "等一会儿" }),
+    ) as { task_id: string };
+    await until(() => lists.length > 1, "定时器开始后公布新清单");
+    expect(lists.at(-1)).toEqual([
+      { kind: "timeout", task_id: timer.task_id, ms: 60_000, label: "等一会儿" },
+    ]);
+
+    const late = watchTaskLists(app, session_id);
+    await until(() => late.length > 0, "后订的那条流也先拿到当前清单");
+    expect(late[0]).toEqual(lists.at(-1));
+
+    expect(app.asyncTasks.cancel(timer.task_id)).toBe(true);
+    await until(() => lists.length > 2, "取消后公布清空后的清单");
+    expect(lists.at(-1)).toEqual([]);
+
+    const command = JSON.parse(
+      await callTool(exec, agent, cwd, session_id, {
+        command: "sleep 30",
+        cwd: null,
+        timeout: null,
+      }),
+    ) as { task_id: string };
+    await until(() => lists.length > 3, "命令开始后公布新清单");
+    expect(lists.at(-1)).toEqual([
+      { kind: "exec", task_id: command.task_id, command: "sleep 30" },
+    ]);
+
+    expect(app.asyncTasks.cancel(command.task_id)).toBe(true);
+    await until(
+      () => !(lists.at(-1) ?? []).some((task) => task.task_id === command.task_id),
+      "取消后那条命令从清单里消失",
+    );
+  }, 30_000);
+});
 
 describe("后台任务的结果投回会话", () => {
   it("定时器带标签：到点的那条消息原样带回来", async () => {

@@ -9,7 +9,7 @@
 | 导出 | `AsyncTasksPlugin`、`AsyncTasks`（`app.asyncTasks` 的类型） |
 | 插件 id | `async-tasks` |
 | 来源 id | `async-tasks` |
-| 服务 | `app.asyncTasks`：`exec`、`timer`、`cancel(task_id, session_id?)` |
+| 服务 | `app.asyncTasks`：`exec`、`timer`、`cancel(task_id, session_id?)`、`tasksOf(session_id)` |
 | 候选维度 | `tools` |
 | 路由、设置项、应用事件 | 无 |
 | `requires` / `needs` | 无 |
@@ -41,6 +41,11 @@
 
 - `app.asyncTasks.cancel(task_id, session_id?)` 取消仍在进行中的任务并返回 `true`；任务已结束或不存在时返回 `false`，给了 `session_id` 且任务属于别的会话时也返回 `false`。`async_exec` 通过 `AbortSignal` 终止进程组，`async_timeout` 清除定时器。`async_cancel` 走的就是它，带上发起调用的会话，返回 `{"task_id":"...","cancelled":true|false}`。
 - 会话停止或终止（agent 的 `stop` / `kill`）时，本模块取消该会话尚未结束的任务，并记录 `[async-tasks] 会话「{session_id}」已停止：{count} 个任务已取消`（终止时为「已终止」）。
+
+## 正在跑的任务清单
+
+- `app.asyncTasks.tasksOf(session_id)` 返回该会话正在进行中的任务：命令为 `{ kind: "exec", task_id, command }`，定时器为 `{ kind: "timeout", task_id, ms, label? }`（设了标签时才有 `label`）。
+- 清单通过会话更新帧 `_async_tasks`（`tasks`）发给订阅 `session.update` 的客户端：订阅一开始先发一版当前清单（没有任务时为空数组），任务开始、结束或取消时再公布一版。公布失败时记一行告警（`[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}`）。
 
 ## 使用与配置
 

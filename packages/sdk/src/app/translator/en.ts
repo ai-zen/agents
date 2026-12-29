@@ -334,6 +334,8 @@ export const en: Record<string, string> = {
     '[async-tasks] [{label}] result could not be delivered to session "{session_id}" ({why}); dropped',
   "[async-tasks] 会话「{session_id}」{how}：{count} 个任务已取消":
     '[async-tasks] session "{session_id}" {how}: {count} task(s) cancelled',
+  "[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}":
+    '[async-tasks] the task list of session "{session_id}" could not be announced: {why}',
   已停止: "stopped",
   已终止: "killed",
   "命令「{command}」因 {timeout}ms 超时被杀，它启动的每个进程一并被终止；下面是它在此之前的输出。":
