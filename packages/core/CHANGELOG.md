@@ -36,6 +36,7 @@ could never be sent is taken out instead of being sent.
 - A message's `content` has only two section kinds, `text` and `asset` (`AssetSection`, `type: "asset"`); `ImageUrlContentSection`, `FileContentSection` and the `image_url` accumulation in `applyChunk` are gone. `inboxEntryMessage` copies the entry's body, `source` and `created_at` as they are and writes no provenance note into the content.
 - One lifecycle state (`fresh` / `running` / `stopping` / `stopped` / `killed`) replaces the `started` / `stopRequested` / `killed` flags; a one-shot agent accepts more than one delivery, and no event is suppressed after death.
 - `UnknownToolContext` carries `signal`; core error strings and the default `aborted_reason` are English (`the user interrupted the session`).
+- `MessageSource` is a closed set of kinds: `user`, `agent`, `tool` (results pushed by the async-task and MCP-task tools) and `system`; channel or identity goes in `label`.
 
 ## [4.5.5] - 2026-11-09
 
