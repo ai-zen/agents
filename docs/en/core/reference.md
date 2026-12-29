@@ -104,16 +104,17 @@ Every payload of `on(type, handler)` carries `agent`, a monotonically increasing
 | `start` / `stop` / `kill` / `abort`, `inbox-input-paused` / `inbox-input-resumed`, `inbox-output-paused` / `inbox-output-resumed` | — |
 | `working` / `pending` / `idle` | `from` (the event name is the new state) |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
-| `inner-loop-start` / `inner-loop-end` | `request`, `message` (the same object as the `onInnerLoop*` context) |
-| `request-open`, `response-finished`, `message-added` / `message-changed` / `message-removed` | `message` |
+| `inner-loop-start` / `inner-loop-end` | `request`, `answer` (the same object as the `onInnerLoop*` context) |
+| `request-open`, `response-finished` | `answer` |
+| `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request` (`params`, `messages`, `tools`) |
-| `request-failed` | `message`, `error` (reported from the request's error callback, before `failed`) |
-| `delta` | `chunk`, `source: { message }` |
+| `request-failed` | `answer`, `error` (reported from the request's error callback, before `failed`) |
+| `delta` | `chunk`, `source: { answer }` |
 | `tool-start` / `tool-end` | `tool_call` (a `ToolCallContext`; its result is in `result_message`) |
 | `unknown-tool` | `tool_call`, `available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
 | `denied` | `hook`, `reason`, `detail?` |
-| `failed` | `error`, `message?` |
+| `failed` | `error`, `answer?` |
 | `observer-failed` | `event`, `error` |
 
 ## Hooks
@@ -124,7 +125,7 @@ Every field of the object passed to `use(hooks)` is optional, and a hook returns
 |---|---|---|
 | `onStart`, `onStop`, `onKill`, `onAbort`, `onIdle`, `onInboxInputPaused`, `onInboxInputResumed`, `onInboxOutputPaused`, `onInboxOutputResumed` | `LifecycleContext` (`{ agent }`) | No |
 | `onOuterLoopStart`, `onOuterLoopEnd` | `OuterLoopContext` (`{ agent, entries }`) | No |
-| `onInnerLoopStart`, `onInnerLoopEnd` | `InnerLoopContext` (`{ agent, request }`) | `onInnerLoopStart` only |
+| `onInnerLoopStart`, `onInnerLoopEnd` | `InnerLoopContext` (`{ agent, request, answer }`) | `onInnerLoopStart` only |
 | `onToolStart`, `onToolEnd` | `ToolHookContext` (`{ agent, tool_call }`) | `onToolStart` only |
 | `onUnknownTool` | `UnknownToolContext` (`{ agent, tool_call, available_tools }`) | Yes |
 

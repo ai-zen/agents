@@ -297,7 +297,7 @@ export async function* sessionUpdates(
     if (reasoning !== undefined && reasoning !== "") {
       send({
         sessionUpdate: "agent_thought_chunk",
-        message_id: source.message.id,
+        message_id: source.answer.id,
         content: { type: "text", text: reasoning },
       });
     }
@@ -306,15 +306,15 @@ export async function* sessionUpdates(
     if (text !== undefined) {
       send({
         sessionUpdate: "agent_message_chunk",
-        message_id: source.message.id,
+        message_id: source.answer.id,
         content: { type: "text", text },
       });
     }
-    if (carriesWholeMessage(chunk)) sendWholeSoon(source.message);
+    if (carriesWholeMessage(chunk)) sendWholeSoon(source.answer);
   });
 
-  const offRequestOpen = agent.on("request-open", ({ message }) => {
-    send({ sessionUpdate: "_request_open", message_id: message.id });
+  const offRequestOpen = agent.on("request-open", ({ answer }) => {
+    send({ sessionUpdate: "_request_open", message_id: answer.id });
   });
 
   let inboxFlushQueued = false;
@@ -360,9 +360,9 @@ export async function* sessionUpdates(
     sendMessage(message);
   });
 
-  const offResponseFinished = agent.on("response-finished", ({ message }) => {
-    noteTurnReason(message);
-    sendMessage(message);
+  const offResponseFinished = agent.on("response-finished", ({ answer }) => {
+    noteTurnReason(answer);
+    sendMessage(answer);
   });
 
   const offWorking = agent.on("working", () => sendWorking());

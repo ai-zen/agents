@@ -102,16 +102,17 @@ npm i @ai-zen/agents-core
 | `start` / `stop` / `kill` / `abort`、`inbox-input-paused` / `inbox-input-resumed`、`inbox-output-paused` / `inbox-output-resumed` | — |
 | `working` / `pending` / `idle` | `from`（事件名即新状态） |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
-| `inner-loop-start` / `inner-loop-end` | `request`、`message`（与 `onInnerLoop*` 的上下文同一个对象） |
-| `request-open`、`response-finished`、`message-added` / `message-changed` / `message-removed` | `message` |
+| `inner-loop-start` / `inner-loop-end` | `request`、`answer`（与 `onInnerLoop*` 的上下文同一个对象） |
+| `request-open`、`response-finished` | `answer` |
+| `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request`（`params`、`messages`、`tools`） |
-| `request-failed` | `message`、`error`（请求失败的回调转报，早于 `failed`） |
-| `delta` | `chunk`、`source: { message }` |
+| `request-failed` | `answer`、`error`（请求失败的回调转报，早于 `failed`） |
+| `delta` | `chunk`、`source: { answer }` |
 | `tool-start` / `tool-end` | `tool_call`（`ToolCallContext`，结果在它的 `result_message`） |
 | `unknown-tool` | `tool_call`、`available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
 | `denied` | `hook`、`reason`、`detail?` |
-| `failed` | `error`、`message?` |
+| `failed` | `error`、`answer?` |
 | `observer-failed` | `event`、`error` |
 
 ## 钩子
@@ -122,7 +123,7 @@ npm i @ai-zen/agents-core
 |---|---|---|
 | `onStart`、`onStop`、`onKill`、`onAbort`、`onIdle`、`onInboxInputPaused`、`onInboxInputResumed`、`onInboxOutputPaused`、`onInboxOutputResumed` | `LifecycleContext`（`{ agent }`） | 否 |
 | `onOuterLoopStart`、`onOuterLoopEnd` | `OuterLoopContext`（`{ agent, entries }`） | 否 |
-| `onInnerLoopStart`、`onInnerLoopEnd` | `InnerLoopContext`（`{ agent, request }`） | 仅 `onInnerLoopStart` |
+| `onInnerLoopStart`、`onInnerLoopEnd` | `InnerLoopContext`（`{ agent, request, answer }`） | 仅 `onInnerLoopStart` |
 | `onToolStart`、`onToolEnd` | `ToolHookContext`（`{ agent, tool_call }`） | 仅 `onToolStart` |
 | `onUnknownTool` | `UnknownToolContext`（`{ agent, tool_call, available_tools }`） | 是 |
 

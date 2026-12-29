@@ -23,6 +23,8 @@ export interface InnerLoopContext {
   agent: Agent;
 
   request: ChatRequest & { messages: AgentNS.Message[] };
+
+  answer: AgentNS.Message;
 }
 
 export interface LifecycleContext {
@@ -85,18 +87,22 @@ export interface InboxAddedEvent extends EventBase {
   entry: AgentNS.InboxEntry;
 }
 
+export interface AnswerEvent extends EventBase {
+  answer: AgentNS.Message;
+}
+
 export interface RequestReadyEvent extends EventBase {
   request: ChatRequest & { messages: AgentNS.Message[] };
 }
 
 export interface RequestFailedEvent extends EventBase {
-  message: AgentNS.Message;
+  answer: AgentNS.Message;
   error: Error;
 }
 
 export interface DeltaEvent extends EventBase {
   chunk: unknown;
-  source: { message: AgentNS.Message };
+  source: { answer: AgentNS.Message };
 }
 
 export interface DeniedEvent extends EventBase {
@@ -107,7 +113,7 @@ export interface DeniedEvent extends EventBase {
 
 export interface FailedEvent extends EventBase {
   error: AgentError | Error;
-  message?: AgentNS.Message;
+  answer?: AgentNS.Message;
 }
 
 export interface ObserverFailedEvent extends EventBase {
@@ -129,8 +135,8 @@ export interface AgentEvents {
   "inbox-input-resumed": LifecycleContext & Stamp;
   "outer-loop-start": OuterLoopContext & Stamp;
   "outer-loop-end": OuterLoopContext & Stamp;
-  "inner-loop-start": InnerLoopContext & { message: AgentNS.Message } & Stamp;
-  "inner-loop-end": InnerLoopContext & { message: AgentNS.Message } & Stamp;
+  "inner-loop-start": InnerLoopContext & Stamp;
+  "inner-loop-end": InnerLoopContext & Stamp;
   "tool-start": ToolHookContext & Stamp;
   "tool-end": ToolHookContext & Stamp;
   "unknown-tool": UnknownToolContext & Stamp;
@@ -142,9 +148,9 @@ export interface AgentEvents {
   "message-removed": MessageEvent;
   delta: DeltaEvent;
   "request-ready": RequestReadyEvent;
-  "request-open": MessageEvent;
+  "request-open": AnswerEvent;
   "request-failed": RequestFailedEvent;
-  "response-finished": MessageEvent;
+  "response-finished": AnswerEvent;
   denied: DeniedEvent;
   failed: FailedEvent;
   "observer-failed": ObserverFailedEvent;
@@ -328,17 +334,15 @@ export class Agent extends AgentContext {
           },
         })),
       };
-      const innerCtx: InnerLoopContext & { message?: AgentNS.Message } = { agent: this, request };
-
-      const message = new Message({
+      const answer = new Message({
         id: this.new_message_id(),
         role: AgentNS.Role.Assistant,
         status: AgentNS.MessageStatus.Pending,
         model_id: this.model.id,
       });
-      innerCtx.message = message;
+      const innerCtx: InnerLoopContext = { agent: this, request, answer };
       if ((await this.dispatch("onInnerLoopStart", innerCtx)) !== undefined) return;
-      this.append(message);
+      this.append(answer);
       if (this.killed) return;
 
       let hadTools = false;
@@ -353,13 +357,13 @@ export class Agent extends AgentContext {
           this.emit("request-ready", { agent: this, request: innerCtx.request });
 
           const open = (): void => {
-            message.status = AgentNS.MessageStatus.Writing;
-            this.emit("request-open", { agent: this, message });
+            answer.status = AgentNS.MessageStatus.Writing;
+            this.emit("request-open", { agent: this, answer });
           };
           const failed = (cause: unknown): void => {
             this.emit("request-failed", {
               agent: this,
-              message,
+              answer,
               error: cause instanceof Error ? cause : new Error(String(cause)),
             });
           };
@@ -370,24 +374,24 @@ export class Agent extends AgentContext {
               onopen: open,
               onerror: failed,
             })) {
-              this.emit("delta", { agent: this, chunk: delta, source: { message } });
-              applyChunk(message, delta);
+              this.emit("delta", { agent: this, chunk: delta, source: { answer } });
+              applyChunk(answer, delta);
             }
           } catch (error) {
             throw this.toAgentError(error, "stream-failed", controller);
           }
 
           if (controller.signal.aborted) {
-            message.status = AgentNS.MessageStatus.Aborted;
-            this.touch(message);
+            answer.status = AgentNS.MessageStatus.Aborted;
+            this.touch(answer);
             break turn;
           }
 
-          message.status = AgentNS.MessageStatus.Completed;
-          this.touch(message);
-          this.emit("response-finished", { agent: this, message });
+          answer.status = AgentNS.MessageStatus.Completed;
+          this.touch(answer);
+          this.emit("response-finished", { agent: this, answer });
 
-          const calls = (message.tool_calls ?? []).filter(isSendableCall);
+          const calls = (answer.tool_calls ?? []).filter(isSendableCall);
           if (calls.length > 0) {
             const jobs = calls.map((call) => ({
               call,
@@ -487,18 +491,18 @@ export class Agent extends AgentContext {
           break turn;
         } catch (error) {
           if (controller.signal.aborted) {
-            message.status = AgentNS.MessageStatus.Aborted;
-            this.touch(message);
+            answer.status = AgentNS.MessageStatus.Aborted;
+            this.touch(answer);
             break turn;
           }
 
           const agentError =
             error instanceof AgentError ? error : new AgentError("stream-failed", String(error));
-          message.status = AgentNS.MessageStatus.Error;
+          answer.status = AgentNS.MessageStatus.Error;
 
-          message.error = agentError;
-          this.touch(message);
-          this.emit("failed", { agent: this, error: agentError, message });
+          answer.error = agentError;
+          this.touch(answer);
+          this.emit("failed", { agent: this, error: agentError, answer });
           break turn;
         } finally {
           this.controller = undefined;

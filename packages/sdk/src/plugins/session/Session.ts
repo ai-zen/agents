@@ -396,11 +396,11 @@ export class Session {
     this.agent.on("inbox-output-paused", () => notePaused("output"));
     this.agent.on("inbox-output-resumed", () => notePaused("output"));
 
-    this.agent.on("failed", ({ error, message }) => {
+    this.agent.on("failed", ({ error, answer }) => {
       emitFact(this.app.events, {
         name: "session.agentFailed",
         session_id: this.id,
-        message_id: message?.id ?? null,
+        message_id: answer?.id ?? null,
         code: error instanceof AgentError ? error.code : null,
         reason: error.message,
       });
@@ -435,7 +435,7 @@ export class Session {
       emitFact(this.app.events, {
         name: "session.messageDelta",
         session_id: this.id,
-        message_id: source.message.id,
+        message_id: source.answer.id,
       });
     });
 
