@@ -66,7 +66,7 @@ npm i @ai-zen/agents-core
 | `emit(type, payload)` | `void` | 发出事件；Agent 结束后不再发出 |
 | `use(hooks)` | `void` | 注册一组钩子 |
 | `state` | `"working" \| "pending" \| "idle"` | 对外状态 |
-| `started`、`inboxSize`、`isInboxInputPaused`、`isInboxOutputPaused` | `boolean` / `number` | 只读状态与队列条数 |
+| `inboxSize`、`isInboxInputPaused`、`isInboxOutputPaused` | `number` / `boolean` | 只读状态与队列条数 |
 
 ### 生命周期差异
 

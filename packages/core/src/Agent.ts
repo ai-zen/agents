@@ -182,7 +182,7 @@ export class Agent extends AgentContext {
 
   private seq = 0;
 
-  private runPromise?: Promise<void>;
+  private started = false;
 
   private controller?: AbortController;
 
@@ -267,14 +267,13 @@ export class Agent extends AgentContext {
   }
 
   start(): Promise<void> {
-    if (this.runPromise) return this.runPromise;
-
-    this.runPromise = this.outerLoop().catch((error: unknown) => {
-      this.emit("failed", { agent: this, error: error as Error });
-    });
+    if (this.started) return Promise.resolve();
+    this.started = true;
 
     void this.dispatch("onStart", { agent: this });
-    return this.runPromise;
+    return this.outerLoop().catch((error: unknown) => {
+      this.emit("failed", { agent: this, error: error as Error });
+    });
   }
 
   private async outerLoop(): Promise<void> {
@@ -735,7 +734,7 @@ export class Agent extends AgentContext {
         'runOnce() only works on an agent whose lifetime is "one-shot": it closes that agent',
       );
     }
-    if (this.runPromise) {
+    if (this.started) {
       throw new Error(
         "runOnce() only works on an agent that has not been started yet: it closes that agent",
       );
@@ -779,10 +778,6 @@ export class Agent extends AgentContext {
     const removed = this.messages.splice(at);
     for (const message of removed) this.emit("message-removed", { agent: this, message });
     return removed;
-  }
-
-  get started(): boolean {
-    return this.runPromise !== undefined;
   }
 
   get inboxSize(): number {

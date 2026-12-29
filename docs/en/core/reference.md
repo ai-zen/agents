@@ -66,7 +66,7 @@ Every export of `packages/core/src/index.ts`:
 | `emit(type, payload)` | `void` | Emits an event; a finished agent emits no more |
 | `use(hooks)` | `void` | Registers a set of hooks |
 | `state` | `"working" \| "pending" \| "idle"` | The outward state |
-| `started`, `inboxSize`, `isInboxInputPaused`, `isInboxOutputPaused` | `boolean` / `number` | Read-only state and the queue size |
+| `inboxSize`, `isInboxInputPaused`, `isInboxOutputPaused` | `number` / `boolean` | Read-only state and the queue size |
 
 ### Lifetime differences
 
