@@ -159,8 +159,6 @@ export class Agent extends AgentContext {
 
   private stopRequested = false;
 
-  private gone = false;
-
   private started = false;
 
   private controller?: AbortController;
@@ -176,7 +174,6 @@ export class Agent extends AgentContext {
   }
 
   emit<K extends keyof AgentEvents>(type: K, payload: AgentEvents[K]): void {
-    if (this.gone) return;
     this.bus.emit(type as string, payload);
   }
 
@@ -267,7 +264,6 @@ export class Agent extends AgentContext {
 
     this._state = "idle";
     this.emit(this.killed ? "kill" : "stop", { agent: this });
-    this.gone = true;
   }
 
   private async innerLoops(): Promise<void> {
@@ -498,7 +494,6 @@ export class Agent extends AgentContext {
     if (!this.started) {
       this._state = "idle";
       this.emit("stop", { agent: this });
-      this.gone = true;
     }
   }
 
@@ -515,7 +510,6 @@ export class Agent extends AgentContext {
     if (!this.started) {
       this._state = "idle";
       this.emit("kill", { agent: this });
-      this.gone = true;
     }
   }
 

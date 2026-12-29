@@ -80,7 +80,7 @@ npm i @ai-zen/agents-core
 
 ## 循环结构与队列
 
-外层循环每取走一批条目依次执行：状态置 `working` → `repair()`（唯一回看消息的步骤）→ 带正文的条目各落成一条 `user` 消息 → `inbox-taken` → 外层循环钩子与事件 → 内层循环 → 状态置 `idle` 或 `pending`。内层循环每轮新增一条 `status: "pending"` 的 `assistant` 消息（`onInnerLoopStart` 未拒绝时），发出 `request-ready`、`request-open`、`delta`、`response-finished`，随后按 `tool_calls` 执行工具；该轮请求了工具时取用队列中的 `high` 条目并继续循环，否则返回。队列结束时发出 `stop` 或 `kill`，此后不再发出事件。
+外层循环每取走一批条目依次执行：状态置 `working` → `repair()`（唯一回看消息的步骤）→ 带正文的条目各落成一条 `user` 消息 → `inbox-taken` → 外层循环钩子与事件 → 内层循环 → 状态置 `idle` 或 `pending`。内层循环每轮新增一条 `status: "pending"` 的 `assistant` 消息（`onInnerLoopStart` 未拒绝时），发出 `request-ready`、`request-open`、`delta`、`response-finished`，随后按 `tool_calls` 执行工具；该轮请求了工具时取用队列中的 `high` 条目并继续循环，否则返回。队列结束时发出 `stop` 或 `kill`。
 
 批次运行时到达的条目等待下一个批边界，`priority: "high"` 的条目除外（在工具执行间隙被取用，`inbox-taken` 再次发出）；批与批之间不取走消息。`send(input)` 接受的 `AgentNS.InboxInput`：
 
