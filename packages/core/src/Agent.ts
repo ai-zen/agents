@@ -108,7 +108,6 @@ export interface DeltaEvent extends EventBase {
 export interface DeniedEvent extends EventBase {
   hook: string;
   reason: string;
-  detail?: unknown;
 }
 
 export interface FailedEvent extends EventBase {
@@ -230,16 +229,7 @@ export class Agent extends AgentContext {
   private async dispatch(hook: keyof AgentHooks, ctx: HookContext): Promise<string | undefined> {
     const denied = await this.dispatchHook(hook, ctx);
     if (denied !== undefined) {
-      this.emit("denied", {
-        agent: this,
-        hook,
-        reason: denied,
-        ...(hook === "onToolStart"
-          ? { detail: { tool_call: (ctx as ToolHookContext).tool_call.tool_call } }
-          : hook === "onUnknownTool"
-            ? { detail: { tool_call: (ctx as UnknownToolContext).tool_call } }
-            : {}),
-      });
+      this.emit("denied", { agent: this, hook, reason: denied });
       return denied;
     }
     const name = hook

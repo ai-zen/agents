@@ -111,7 +111,7 @@ npm i @ai-zen/agents-core
 | `tool-start` / `tool-end` | `tool_call`（`ToolCallContext`，结果在它的 `result_message`） |
 | `unknown-tool` | `tool_call`、`available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
-| `denied` | `hook`、`reason`、`detail?` |
+| `denied` | `hook`、`reason` |
 | `failed` | `error`、`answer?` |
 
 ## 钩子
@@ -126,7 +126,7 @@ npm i @ai-zen/agents-core
 | `onToolStart`、`onToolEnd` | `ToolHookContext`（`{ agent, tool_call }`） | 仅 `onToolStart` |
 | `onUnknownTool` | `UnknownToolContext`（`{ agent, tool_call, available_tools }`） | 是 |
 
-可拒绝的钩子是 `onInnerLoopStart`、`onToolStart`、`onUnknownTool`，采用 fail-closed：抛出错误按拒绝处理，拒绝文本为 `plugin <hook> threw: <message>`，并发出 `failed`。其余钩子抛错只报告为 `failed`，步骤继续。拒绝发出 `denied`，`onToolStart` 的 `detail` 为 `{ tool_call: tool_call.tool_call }`，`onUnknownTool` 的 `detail` 为 `{ tool_call }`。
+可拒绝的钩子是 `onInnerLoopStart`、`onToolStart`、`onUnknownTool`，采用 fail-closed：抛出错误按拒绝处理，拒绝文本为 `plugin <hook> threw: <message>`，并发出 `failed`。其余钩子抛错只报告为 `failed`，步骤继续。拒绝发出 `denied`。
 
 ## 消息
 
