@@ -116,11 +116,6 @@ export interface FailedEvent extends EventBase {
   answer?: AgentNS.Message;
 }
 
-export interface ObserverFailedEvent extends EventBase {
-  event: keyof AgentEvents;
-  error: Error;
-}
-
 export interface AgentEvents {
   start: LifecycleContext & Stamp;
   stop: LifecycleContext & Stamp;
@@ -153,7 +148,6 @@ export interface AgentEvents {
   "response-finished": AnswerEvent;
   denied: DeniedEvent;
   failed: FailedEvent;
-  "observer-failed": ObserverFailedEvent;
 }
 
 type HookContext =
@@ -179,8 +173,6 @@ export class Agent extends AgentContext {
 
   private fed = false;
 
-  private reportingObserverFailure = false;
-
   private seq = 0;
 
   private started = false;
@@ -188,21 +180,13 @@ export class Agent extends AgentContext {
   private controller?: AbortController;
 
   on<K extends keyof AgentEvents>(type: K, handler: (payload: AgentEvents[K]) => void): () => void {
-    const wrapped = (payload: AgentEvents[K]) => {
+    const subscription = this.bus.on(type as string, (payload: AgentEvents[K]) => {
       try {
         handler(payload);
-      } catch (thrown) {
-        if (this.reportingObserverFailure) return;
-        this.reportingObserverFailure = true;
-        try {
-          const error = thrown instanceof Error ? thrown : new Error(String(thrown));
-          this.emit("observer-failed", { agent: this, event: type, error });
-        } finally {
-          this.reportingObserverFailure = false;
-        }
+      } catch (error) {
+        console.error(error);
       }
-    };
-    const subscription = this.bus.on(type as string, wrapped as (...args: any[]) => any);
+    });
     return () => subscription.dispose();
   }
 

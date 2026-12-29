@@ -85,7 +85,7 @@ start() → outer loop
 
 ## 事件与钩子
 
-`on(event, handler)` 用于观察：循环的每一步都是一个事件，每个事件都携带 `agent`、单调递增的 `seq` 与 `at`。事件是事实，无法被阻止。处理函数抛出错误时会被捕获，并以 `observer-failed` 报告，不影响循环运行。
+`on(event, handler)` 用于观察：循环的每一步都是一个事件，每个事件都携带 `agent`、单调递增的 `seq` 与 `at`。事件是事实，无法被阻止。处理函数抛出错误时会被捕获并用 `console.error` 报出，不影响循环运行。
 
 `use(hooks)` 参与决策：钩子是循环中的位置。`onInnerLoopStart`、`onToolStart` 与 `onUnknownTool` 可以拒绝，且采用 fail-closed 行为：钩子抛出错误也按拒绝处理，并报告为 `failed`。其余钩子不能拒绝；其中抛出的错误会报告为 `failed`，步骤继续执行。拒绝会发出 `denied`，被拒绝的步骤不会执行；对于工具钩子，拒绝文本会作为工具结果。请求失败会发出 `failed`，并留下一条 `status: "error"` 的消息。全部事件与钩子名称见 `dist/index.d.ts`。
 

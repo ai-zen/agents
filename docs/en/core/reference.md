@@ -97,7 +97,7 @@ The delivery errors carry the agent id: `one-shot agent(<id>) takes only its fir
 
 ## Events
 
-Every payload of `on(type, handler)` carries `agent`, a monotonically increasing `seq` and `at` (an ISO time). When a handler throws, the failure is reported as `observer-failed` (`{ event, error }`) and the loop continues.
+Every payload of `on(type, handler)` carries `agent`, a monotonically increasing `seq` and `at` (an ISO time). When a handler throws, the error is caught and logged with `console.error`, and the loop continues.
 
 | Event | Additional payload |
 |---|---|
@@ -115,7 +115,6 @@ Every payload of `on(type, handler)` carries `agent`, a monotonically increasing
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
 | `denied` | `hook`, `reason`, `detail?` |
 | `failed` | `error`, `answer?` |
-| `observer-failed` | `event`, `error` |
 
 ## Hooks
 
