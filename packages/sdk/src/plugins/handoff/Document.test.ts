@@ -192,18 +192,16 @@ async function testbed(model = "handoff-model"): Promise<{
   return { app, session_id: row.id, cwd, paths };
 }
 
-describe("自交接那一趟（mode: self，只写文档）", () => {
-  it("模型把文档写到指令给的那条路上：盘上有一份、历史一条都不多、交接态放开", async () => {
+describe("自交接那一趟（mode: self）", () => {
+  it("模型把文档写到指令给的那条路上：盘上有一份、历史换到存档会话、交接态放开", async () => {
     const { app, session_id, cwd } = await testbed();
 
     await app.sessions.wake(session_id);
-    const before = app.store.sessionMessages.listBySession(session_id).length;
 
     const handoff = app.handoff;
     await handoff.startDocument({
       session_id,
       mode: "self",
-      kind: "document",
       minHandoffBytes: 1,
     });
 
@@ -220,13 +218,15 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     expect(written).toHaveLength(1);
     expect(await readFile(join(dir, written[0] ?? ""), "utf-8")).toBe(BODY);
 
-    expect(app.store.sessionMessages.listBySession(session_id)).toHaveLength(before);
+    const rows = app.store.sessions.list();
+    expect(rows).toHaveLength(2);
+    const active = app.sessions.row(session_id);
+    const archived = rows.find((row) => row.id !== session_id);
+    expect(archived?.name_source).toBe("handoff");
+    expect(active?.handoff_from).toBe(archived?.id);
+    expect(active?.archived_at ?? null).toBeNull();
 
     expect(app.sessions.isHandingOff(session_id)).toBe(false);
-
-    expect(app.sessions.row(session_id)?.handoff_from ?? null).toBeNull();
-    expect(app.sessions.row(session_id)?.archived_at ?? null).toBeNull();
-    expect(app.store.sessions.list()).toHaveLength(1);
   }, 45_000);
 
   it("取消之后输出闸重新打开：会话照旧接话", async () => {
@@ -243,7 +243,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await handoff.startDocument({
       session_id,
       mode: "self",
-      kind: "document",
       minHandoffBytes: 1,
     });
 
@@ -279,7 +278,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await handoff.startDocument({
       session_id,
       mode: "self",
-      kind: "document",
       minHandoffBytes: 1,
     });
 
@@ -325,7 +323,6 @@ describe("自交接那一趟（mode: self，只写文档）", () => {
     await handoff.startDocument({
       session_id,
       mode: "summary",
-      kind: "document",
       minHandoffBytes: 1,
     });
 

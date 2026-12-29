@@ -176,9 +176,9 @@ describe("自动交接开关三档", () => {
 
     const start = vi
       .spyOn(app.handoff, "startDocument")
-      .mockResolvedValue({ session_id: child.id, mode: "self", kind: "swap" });
+      .mockResolvedValue({ session_id: child.id, mode: "self" });
     autoHandoffHooks(app).onIdle(idleContext(child.id));
-    expect(start).toHaveBeenCalledWith({ session_id: child.id, mode: "self", kind: "swap" });
+    expect(start).toHaveBeenCalledWith({ session_id: child.id, mode: "self" });
   });
 
   it("智能 + 有人值守：挂一张表单询问", async () => {
@@ -197,9 +197,9 @@ describe("自动交接开关三档", () => {
     app.sessions.setAttended(session_id, true, new AbortController().signal);
     const start = vi
       .spyOn(app.handoff, "startDocument")
-      .mockResolvedValue({ session_id, mode: "self", kind: "swap" });
+      .mockResolvedValue({ session_id, mode: "self" });
     autoHandoffHooks(app).onIdle(idleContext(session_id));
-    expect(start).toHaveBeenCalledWith({ session_id, mode: "self", kind: "swap" });
+    expect(start).toHaveBeenCalledWith({ session_id, mode: "self" });
     expect(await app.forms.list(session_id)).toEqual([]);
   });
 

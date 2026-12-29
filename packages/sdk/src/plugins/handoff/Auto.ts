@@ -67,7 +67,6 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
         .startDocument({
           session_id,
           mode: "self",
-          kind: "swap",
         })
         .catch(failure(app, session_id));
       return undefined;

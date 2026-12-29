@@ -25,7 +25,6 @@ export const en: Record<string, string> = {
   "；": "; ",
   "。": ".",
 
-  "交接文档已写入 {path}": "The handoff document has been written to {path}",
   "交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {session_id}":
     "The handoff document has been written to {path}; memory was transferred, and the previous memory is kept as the archived session {session_id}",
   "交接已取消：本会话未产出文档": "Handoff cancelled: this session produced no document",

@@ -65,7 +65,7 @@ async function askOnce(app: AskDeps, session_id: string): Promise<void> {
     return;
   }
   const handoff = app.handoff;
-  await handoff.startDocument({ session_id, mode: choice, kind: "swap" });
+  await handoff.startDocument({ session_id, mode: choice });
 }
 
 function ask(app: AskDeps, session_id: string): Promise<HandoffChoice> {

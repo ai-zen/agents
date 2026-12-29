@@ -6,8 +6,6 @@ import { hostProcedure, type HostRoutes } from "../t.js";
 
 const handoffModeSchema = z.enum(["self", "summary"]);
 
-const handoffKindSchema = z.enum(["document", "swap"]);
-
 const sessionResult = z.object({ session: sessionViewSchema });
 
 export const handoffRoutes = {
@@ -16,7 +14,6 @@ export const handoffRoutes = {
       z.object({
         session_id: z.string(),
         mode: handoffModeSchema.optional(),
-        kind: handoffKindSchema.optional(),
       }),
     )
     .output(sessionResult)
@@ -24,7 +21,6 @@ export const handoffRoutes = {
       await ctx.app.handoff.startDocument({
         session_id: input.session_id,
         mode: input.mode,
-        kind: input.kind,
       });
       return { session: await ctx.app.sessions.viewOf(input.session_id) };
     }),

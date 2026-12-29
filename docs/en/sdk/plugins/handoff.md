@@ -20,7 +20,7 @@
 
 | Procedure | Notes |
 |---|---|
-| `handoff.start { session_id, mode?, kind? }` → `{ session }` | `mode` is `self` (default) or `summary`; `kind` is `swap` (default) or `document`. The call returns as soon as the handoff has started; the document is written in the background, and the outcome is observed through notices and `handoff.status` |
+| `handoff.start { session_id, mode? }` → `{ session }` | `mode` is `self` (default) or `summary`. The call returns as soon as the handoff has started; the document is written in the background, and the outcome is observed through notices and `handoff.status` |
 | `handoff.status { session_id }` → `{ session }` | Returns the session view; `handing_off` says whether a handoff is in progress |
 | `handoff.cancel { session_id }` → `{ session }` | Cancels the handoff in progress and returns the session view; `handing_off` stays `false` when there is none |
 | `session.updateAutoHandoff { session_id, auto_handoff }` → `{ session }` | Sets the automatic handoff switch of the session (`off` / `on` / `smart`) and returns the updated session view |
@@ -54,7 +54,7 @@ The `idle` stage compares `usage.prompt_tokens` of the last assistant message wi
 
 | Session switch | Behaviour |
 |---|---|
-| `on` | Starts a handoff with `mode: "self"` and `kind: "swap"` |
+| `on` | Starts a handoff with `mode: "self"` |
 | `smart` (default) | Same as `on` when nobody is attending the session; same as `off` when someone is |
 | `off` | Attaches a form to the session asking how to hand off (self handoff / separate handoff / no handoff) with `blocking: false`; once "no handoff" is chosen, the session is not asked again until it is removed |
 
@@ -62,11 +62,10 @@ The switch defaults to `off` for a root session and to `smart` for a session cre
 
 ## Archive pointer and resume instruction
 
-When a swap (`kind: "swap"`) succeeds, two fields are written on session rows (no schema migration, see [Session (session)](session.md)):
+When a handoff succeeds, two fields are written on session rows (no schema migration, see [Session (session)](session.md)):
 
 - The moved history lands on a new archived session row carrying `archived_at` (the moment of the swap) and `handoff_from` (the old row's own `handoff_from`, that is the earlier archive, or `null`).
 - The current row's `handoff_from` points at the new archived session id. Following `handoff_from` backwards walks the whole archive chain; `earlierArchivesOf` returns the chain before a given archived row.
-- `kind: "document"` writes neither field and creates no archived session.
 
 The high-priority message pushed into the current session after a swap (source label `handoff-resume`) states the archived session id taken over this time and, when present, the earlier archived chain, and mentions that `find_session_content` and `read_session_content` can search and read those old sessions. It is an ordinary user message stored in the history.
 

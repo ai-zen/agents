@@ -10,7 +10,6 @@ import {
 import {
   cancelDocument as cancelHandoffDocument,
   startDocument as startHandoffDocument,
-  type HandoffKind,
   type HandoffMode,
 } from "./Document.js";
 import type { SelfHandoffWatch } from "./Gate.js";
@@ -34,7 +33,6 @@ export type HandoffDeps = Pick<
 export interface HandoffStart {
   readonly session_id: string;
   readonly mode?: HandoffMode;
-  readonly kind?: HandoffKind;
   readonly now?: () => Date;
   readonly minHandoffBytes?: number;
 }
@@ -52,9 +50,7 @@ export class Handoff {
     return extWithHandoff(ext, changes);
   }
 
-  async startDocument(
-    input: HandoffStart,
-  ): Promise<{ session_id: string; mode: HandoffMode; kind: HandoffKind }> {
+  async startDocument(input: HandoffStart): Promise<{ session_id: string; mode: HandoffMode }> {
     return await startHandoffDocument(this.app, input);
   }
 

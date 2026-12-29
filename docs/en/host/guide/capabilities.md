@@ -126,7 +126,7 @@ When the tool list changes there are two ways to handle it:
 - **Incremental hint (`hint`, the default)**: the tool list a session settled on at its first request is never reordered mid-session (reordering would invalidate the prefix cache); the host compares the current list with the list last reported to the model and appends a hidden message stating which tools were added, replaced or removed.
 - **Force refresh (`refresh`)**: the frozen tool list is replaced outright with the current assembly and no diff message is appended, so the next request's `tools` is the current list.
 
-Replying a session because its agent definition changed, and swap handoffs (`kind: "swap"`), use force refresh; source changes (`workspace.reload`, automatic refresh) use the incremental hint by default, and `workspace.reload` accepts `tool_change: "refresh"` to force a refresh. `wake` / `restart` also accept `tool_change` (default `hint`). For details see the [automatic refresh reference](../../sdk/plugins/auto-refresh.md).
+Restarting a session because its agent definition changed, and a handoff swap, use force refresh; source changes (`workspace.reload`, automatic refresh) use the incremental hint by default, and `workspace.reload` accepts `tool_change: "refresh"` to force a refresh. `wake` / `restart` also accept `tool_change` (default `hint`). For details see the [automatic refresh reference](../../sdk/plugins/auto-refresh.md).
 
 ## Forms
 

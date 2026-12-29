@@ -20,7 +20,7 @@
 
 | 过程 | 说明 |
 |---|---|
-| `handoff.start { session_id, mode?, kind? }` → `{ session }` | `mode` 取 `self`（默认）或 `summary`，`kind` 取 `swap`（默认）或 `document`。调用在发起后立即返回，文档生成在后台进行，结果以通知与 `handoff.status` 观察 |
+| `handoff.start { session_id, mode? }` → `{ session }` | `mode` 取 `self`（默认）或 `summary`。调用在发起后立即返回，文档生成在后台进行，结果以通知与 `handoff.status` 观察 |
 | `handoff.status { session_id }` → `{ session }` | 返回该会话视图，`handing_off` 表示当前是否有进行中的交接 |
 | `handoff.cancel { session_id }` → `{ session }` | 取消进行中的交接并返回会话视图；没有进行中的交接时 `handing_off` 仍为 `false` |
 | `session.updateAutoHandoff { session_id, auto_handoff }` → `{ session }` | 设置该会话的自动交接开关（`off` / `on` / `smart`），返回更新后的会话视图 |
@@ -53,7 +53,7 @@
 
 | 会话开关 | 行为 |
 |---|---|
-| `on` | 直接发起 `mode: "self"`、`kind: "swap"` 的交接 |
+| `on` | 直接发起 `mode: "self"` 的交接 |
 | `smart`（缺省） | 无人值守时同 `on`；有人值守时同 `off` |
 | `off` | 在该会话上挂一张表单询问交接方式（自交接 / 独立交接 / 不交接），`blocking: false`；选择「不交接」的会话之后不再询问，直到该会话被移除 |
 
@@ -61,11 +61,10 @@
 
 ## 存档指针与恢复指令
 
-换手（`kind: "swap"`）成功时在会话行上写入两个字段（无结构迁移，见[会话（session）](session.md)）：
+交接成功时在会话行上写入两个字段（无结构迁移，见[会话（session）](session.md)）：
 
 - 重移出的历史落在新的存档会话行上，该行带 `archived_at`（换手时刻）与 `handoff_from`（旧行原本的 `handoff_from`，即更早一代存档，没有则 `null`）。
 - 当前行的 `handoff_from` 指向新存档会话 id。沿 `handoff_from` 往回走就是完整存档链，`earlierArchivesOf` 返回某一存档行之前的链。
-- `kind: "document"` 不写这两个字段，也不建存档会话。
 
 换手后推入当前会话的高优先级提示（来源标签 `handoff-resume`）除了文档路径，还会写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。提示是普通的 user 消息，落在历史里。
 

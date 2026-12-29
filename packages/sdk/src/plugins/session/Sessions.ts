@@ -225,8 +225,6 @@ export class Sessions {
 
   private readonly handing = new Map<string, HandoffEntry>();
 
-  private readonly swapping = new Set<string>();
-
   private readonly attendants = new Map<string, Set<AbortSignal>>();
 
   private readonly attendedBy = new Map<AbortSignal, Set<string>>();
@@ -307,10 +305,10 @@ export class Sessions {
   }
 
   suppressesPersist(id: string): boolean {
-    return this.swapping.has(id);
+    return this.handing.has(id);
   }
 
-  beginHandoff(id: string, options?: { readonly suppressPersist?: boolean }): HandoffTicket {
+  beginHandoff(id: string): HandoffTicket {
     if (this.handing.has(id)) {
       throw new HostError(
         "handoff-in-progress",
@@ -326,7 +324,6 @@ export class Sessions {
     }
     const entry: HandoffEntry = { controller: new AbortController() };
     this.handing.set(id, entry);
-    if (options?.suppressPersist === true) this.swapping.add(id);
 
     this.noteRuntime(id);
     return { signal: entry.controller.signal };
@@ -334,7 +331,6 @@ export class Sessions {
 
   endHandoff(id: string): void {
     this.handing.delete(id);
-    this.swapping.delete(id);
     this.noteRuntime(id);
   }
 
@@ -343,7 +339,6 @@ export class Sessions {
     if (entry === undefined) return false;
 
     this.handing.delete(id);
-    this.swapping.delete(id);
 
     this.noteRuntime(id);
     entry.controller.abort();

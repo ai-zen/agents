@@ -126,7 +126,7 @@ MCP 服务器为 Agent 提供外部工具与资源。配置文件分五层，排
 - **增量提示（`hint`，默认）**：会话首次请求时确定的工具清单不中途重排（重排会使前缀缓存失效）；宿主对比当前清单与上一次告知模型的清单，追加一条隐藏消息说明新增、替换或移除的工具。
 - **强制刷新（`refresh`）**：把冻结的工具清单直接换成当前装配的一份，不发差额消息，下一次请求的 `tools` 就是当前清单。
 
-助手定义更新引起的会话重启与交接换手（`kind: "swap"`）用强制刷新；来源变化（`workspace.reload`、自动刷新）默认增量提示，可在 `workspace.reload` 传 `tool_change: "refresh"` 改为强制刷新。`wake` / `restart` 也接受 `tool_change`（缺省 `hint`）。细节见[自动刷新参考](../../sdk/plugins/auto-refresh.md)。
+助手定义更新引起的会话重启与交接换手用强制刷新；来源变化（`workspace.reload`、自动刷新）默认增量提示，可在 `workspace.reload` 传 `tool_change: "refresh"` 改为强制刷新。`wake` / `restart` 也接受 `tool_change`（缺省 `hint`）。细节见[自动刷新参考](../../sdk/plugins/auto-refresh.md)。
 
 ## 表单
 

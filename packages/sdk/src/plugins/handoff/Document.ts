@@ -29,14 +29,6 @@ import {
 
 export type HandoffMode = "self" | "summary";
 
-export type HandoffKind = "document" | "swap";
-
-const DEFAULT_HANDOFF_KIND: HandoffKind = "swap";
-
-function kindOf(input: { readonly kind?: HandoffKind }): HandoffKind {
-  return input.kind ?? DEFAULT_HANDOFF_KIND;
-}
-
 export const MIN_HANDOFF_BYTES = 400;
 
 export const HANDOFF_SOURCE_LABEL = "handoff";
@@ -194,8 +186,6 @@ export interface DocumentRequest {
   readonly session_id: string;
 
   readonly mode: HandoffMode;
-
-  readonly kind?: HandoffKind;
 
   readonly ticket?: HandoffTicket;
 
@@ -555,24 +545,19 @@ export async function startDocument(
   input: {
     readonly session_id: string;
     readonly mode?: HandoffMode;
-    readonly kind?: HandoffKind;
     readonly now?: () => Date;
     readonly minHandoffBytes?: number;
   },
-): Promise<{ session_id: string; mode: HandoffMode; kind: HandoffKind }> {
-  const kind = kindOf(input);
+): Promise<{ session_id: string; mode: HandoffMode }> {
   const mode = input.mode ?? "self";
   await assertStartable(app, input.session_id, mode);
 
-  const ticket = app.sessions.beginHandoff(input.session_id, {
-    suppressPersist: kind === "swap",
-  });
+  const ticket = app.sessions.beginHandoff(input.session_id);
 
   await emitHandoff(app, input.session_id, true);
   const request: DocumentRequest = {
     session_id: input.session_id,
     mode,
-    kind,
     ticket,
     ...(input.now === undefined ? {} : { now: input.now }),
     ...(input.minHandoffBytes === undefined ? {} : { minHandoffBytes: input.minHandoffBytes }),
@@ -585,7 +570,7 @@ export async function startDocument(
       }),
     );
   });
-  return { session_id: input.session_id, mode, kind };
+  return { session_id: input.session_id, mode };
 }
 
 async function assertStartable(
@@ -637,8 +622,6 @@ async function assertStartable(
 }
 
 async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise<void> {
-  const kind = kindOf(request);
-
   const t = app.translator.at({ workspace_id: app.sessions.row(request.session_id)?.workspace_id });
 
   let closedGate = false;
@@ -651,17 +634,16 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
   let swapped: { readonly archived_session_id: string; readonly handoffPath: string } | undefined;
   try {
-    stopWatchingRound = await closeGateForTrip(app, request, kind, () => {
+    stopWatchingRound = await closeGateForTrip(app, request, () => {
       closedGate = true;
     });
-    const outcome = await runTrip(app, request, kind, {
-      onTrace: (made) => {
-        trace = made;
-      },
-      onSwapped: (archived_session_id, handoffPath) => {
-        swapped = { archived_session_id, handoffPath };
-      },
+    const trip = await runTrip(app, request, (made) => {
+      trace = made;
     });
+    swapped = {
+      archived_session_id: trip.archived_session_id,
+      handoffPath: trip.outcome.handoffPath,
+    };
     app.notices.push({
       level: "success",
       code: HANDOFF_DOCUMENT_NOTICE_CODE,
@@ -669,18 +651,15 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
       duration_ms: null,
 
-      message:
-        swapped === undefined
-          ? t("交接文档已写入 {path}", { path: outcome.handoffPath })
-          : t("交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {session_id}", {
-              path: outcome.handoffPath,
-              session_id: swapped.archived_session_id,
-            }),
+      message: t("交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {session_id}", {
+        path: swapped.handoffPath,
+        session_id: swapped.archived_session_id,
+      }),
     });
   } catch (cause) {
     const cancelled = cause instanceof HandoffCancelledError;
     interrupted = cause instanceof HandoffInterruptedError;
-    if (kind === "swap" && trace !== undefined && swapped === undefined) {
+    if (trace !== undefined && swapped === undefined) {
       await rollbackSwap(app, {
         trace,
         discardDocument: cancelled,
@@ -730,12 +709,6 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
   }
 }
 
-interface TripReport {
-  readonly onTrace: (trace: SwapTrace) => void;
-
-  readonly onSwapped: (archived_session_id: string, handoffPath: string) => void;
-}
-
 async function pushResumeInstruction(
   app: DocumentDeps,
   session_id: string,
@@ -766,16 +739,11 @@ async function pushResumeInstruction(
 async function runTrip(
   app: DocumentDeps,
   request: DocumentRequest,
-  kind: HandoffKind,
-  report: TripReport,
-): Promise<DocumentOutcome> {
-  if (kind !== "swap") {
-    return writeDocument(app, request);
-  }
-
+  onTrace: (trace: SwapTrace) => void,
+): Promise<{ readonly outcome: DocumentOutcome; readonly archived_session_id: string }> {
   const plan = handoffPlan(app, request);
   const trace = await traceBeforeSwap(app, request.session_id, plan.handoffPath);
-  report.onTrace(trace);
+  onTrace(trace);
 
   const outcome = await writeDocument(app, {
     ...request,
@@ -789,14 +757,12 @@ async function runTrip(
     handoffPath: outcome.handoffPath,
     ...(request.now === undefined ? {} : { swapped_at: request.now().getTime() }),
   });
-  report.onSwapped(made.archived_session_id, outcome.handoffPath);
-  return outcome;
+  return { outcome, archived_session_id: made.archived_session_id };
 }
 
 async function closeGateForTrip(
   app: DocumentDeps,
   request: DocumentRequest,
-  kind: HandoffKind,
   onClosed: () => void,
 ): Promise<() => void> {
   const session = await liveSessionOf(app, request.session_id);
@@ -806,7 +772,7 @@ async function closeGateForTrip(
     if (closeOutputGate(session)) onClosed();
   };
   if (request.mode !== "self") {
-    if (kind === "swap") close();
+    close();
     return () => undefined;
   }
   return session.agent.on("outer-loop-start", ({ entries }) => {
