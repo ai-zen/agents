@@ -431,11 +431,11 @@ export class Session {
       });
     });
 
-    this.agent.on("delta", ({ source }) => {
+    this.agent.on("delta", ({ answer }) => {
       emitFact(this.app.events, {
         name: "session.messageDelta",
         session_id: this.id,
-        message_id: source.answer.id,
+        message_id: answer.id,
       });
     });
 

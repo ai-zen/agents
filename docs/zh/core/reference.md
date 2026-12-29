@@ -100,14 +100,14 @@ npm i @ai-zen/agents-core
 | 事件 | 附加载荷 |
 |---|---|
 | `start` / `stop` / `kill` / `abort`、`inbox-input-paused` / `inbox-input-resumed`、`inbox-output-paused` / `inbox-output-resumed` | — |
-| `working` / `pending` / `idle` | `from`（事件名即新状态） |
+| `working` / `pending` / `idle` | —（事件名即新状态） |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
 | `inner-loop-start` / `inner-loop-end` | `request`、`answer`（与 `onInnerLoop*` 的上下文同一个对象） |
 | `request-open`、`response-finished` | `answer` |
 | `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request`（`params`、`messages`、`tools`） |
 | `request-error` | `answer`、`error`（请求失败的回调转报，早于 `failed`） |
-| `delta` | `chunk`、`source: { answer }` |
+| `delta` | `chunk`、`answer` |
 | `tool-start` / `tool-end` | `tool_call`（`ToolCallContext`，结果在它的 `result_message`） |
 | `unknown-tool` | `tool_call`、`available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |

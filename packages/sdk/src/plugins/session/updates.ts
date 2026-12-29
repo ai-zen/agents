@@ -292,12 +292,12 @@ export async function* sessionUpdates(
     });
   };
 
-  const offDelta = agent.on("delta", ({ chunk, source }) => {
+  const offDelta = agent.on("delta", ({ chunk, answer }) => {
     const reasoning = (chunk as AgentNS.Delta | undefined)?.reasoning?.text;
     if (reasoning !== undefined && reasoning !== "") {
       send({
         sessionUpdate: "agent_thought_chunk",
-        message_id: source.answer.id,
+        message_id: answer.id,
         content: { type: "text", text: reasoning },
       });
     }
@@ -306,11 +306,11 @@ export async function* sessionUpdates(
     if (text !== undefined) {
       send({
         sessionUpdate: "agent_message_chunk",
-        message_id: source.answer.id,
+        message_id: answer.id,
         content: { type: "text", text },
       });
     }
-    if (carriesWholeMessage(chunk)) sendWholeSoon(source.answer);
+    if (carriesWholeMessage(chunk)) sendWholeSoon(answer);
   });
 
   const offRequestOpen = agent.on("request-open", ({ answer }) => {

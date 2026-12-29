@@ -71,10 +71,6 @@ export interface EventBase extends Stamp {
   agent: Agent;
 }
 
-export interface StateEvent extends EventBase {
-  from: AgentNS.AgentState;
-}
-
 export interface MessageEvent extends EventBase {
   message: AgentNS.Message;
 }
@@ -102,7 +98,7 @@ export interface RequestErrorEvent extends EventBase {
 
 export interface DeltaEvent extends EventBase {
   chunk: unknown;
-  source: { answer: AgentNS.Message };
+  answer: AgentNS.Message;
 }
 
 export interface DeniedEvent extends EventBase {
@@ -120,9 +116,9 @@ export interface AgentEvents {
   stop: LifecycleContext & Stamp;
   kill: LifecycleContext & Stamp;
   abort: LifecycleContext & Stamp;
-  idle: StateEvent;
-  pending: StateEvent;
-  working: StateEvent;
+  idle: EventBase;
+  pending: EventBase;
+  working: EventBase;
   "inbox-output-paused": LifecycleContext & Stamp;
   "inbox-output-resumed": LifecycleContext & Stamp;
   "inbox-input-paused": LifecycleContext & Stamp;
@@ -346,7 +342,7 @@ export class Agent extends AgentContext {
               onopen,
               onerror,
             })) {
-              this.emit("delta", { agent: this, chunk: delta, source: { answer } });
+              this.emit("delta", { agent: this, chunk: delta, answer });
               applyChunk(answer, delta);
             }
           } catch (error) {
@@ -769,11 +765,10 @@ export class Agent extends AgentContext {
   }
 
   private setState(next: AgentNS.AgentState): void {
-    const from = this.state;
-    if (from === next) return;
+    if (this.state === next) return;
     this._state = next;
 
-    this.emit(next, { agent: this, from });
+    this.emit(next, { agent: this });
     if (next === "idle") void this.dispatchHook("onIdle", { agent: this });
   }
 

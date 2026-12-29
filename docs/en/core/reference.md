@@ -102,14 +102,14 @@ Every payload of `on(type, handler)` carries `agent`, a monotonically increasing
 | Event | Additional payload |
 |---|---|
 | `start` / `stop` / `kill` / `abort`, `inbox-input-paused` / `inbox-input-resumed`, `inbox-output-paused` / `inbox-output-resumed` | — |
-| `working` / `pending` / `idle` | `from` (the event name is the new state) |
+| `working` / `pending` / `idle` | — (the event name is the new state) |
 | `outer-loop-start` / `outer-loop-end` | `entries` |
 | `inner-loop-start` / `inner-loop-end` | `request`, `answer` (the same object as the `onInnerLoop*` context) |
 | `request-open`, `response-finished` | `answer` |
 | `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request` (`params`, `messages`, `tools`) |
 | `request-error` | `answer`, `error` (reported from the request's error callback, before `failed`) |
-| `delta` | `chunk`, `source: { answer }` |
+| `delta` | `chunk`, `answer` |
 | `tool-start` / `tool-end` | `tool_call` (a `ToolCallContext`; its result is in `result_message`) |
 | `unknown-tool` | `tool_call`, `available_tools` |
 | `inbox-added` / `inbox-taken` / `inbox-cleared` | `entry` / `entries` / `entries` |
