@@ -30,7 +30,7 @@
 
 ## 结果回投
 
-- 命令结束时，`async_exec` 把结果推入发起会话的收件箱：`priority: "high"`、`source: { kind: "system", label: "async_exec" }`。正文为 JSON，包含 `task`、`task_id`、`command`、可选的 `timeout`、`message`，以及命令输出字段（`stdout`、`stderr`、`exitCode`、`killed`、`terminated`，截断时另有 `truncated`）；输出超过 `max_tool_output` 时为 `outputTooLarge`、`warning`、`files` 与头尾预览。
+- 命令结束时，`async_exec` 把结果推入发起会话的收件箱：`priority: "high"`、`source: { kind: "tool", label: "async_exec" }`。正文为 JSON，包含 `task`、`task_id`、`command`、可选的 `timeout`、`message`，以及命令输出字段（`stdout`、`stderr`、`exitCode`、`killed`、`terminated`，截断时另有 `truncated`）；输出超过 `max_tool_output` 时为 `outputTooLarge`、`warning`、`files` 与头尾预览。
 - `message` 说明结束方式：正常结束、因超时被杀、被中止、输出超过内存上限或没有退出码。文案随宿主语言，例如中文源串为 `命令「{command}」已结束，退出码为 {code}。`，英文为 `Command "{command}" finished with exit code {code}.`。
 - 定时器到期时，`async_timeout` 推入的正文为 JSON：`{"task":"async_timeout","task_id":"async_timeout-2","ms":<n>,"label":"...","message":"..."}`（设了标签时才有 `label`）；`message` 的中文源串为 `时间到了：定时器「{task_id}」设定的 {ms}ms 已到期`，英文为 `Time is up: timer "{task_id}" was set for {ms}ms and has fired.`。
 - 投递失败时结果被丢弃并记录告警：会话已不存在或没有 agent 时为 `[async-tasks] [async_exec] 结果无法送达会话「{session_id}」（该会话没有 agent）；已丢弃`；收件箱拒收时为 `[async-tasks] [async_exec] 结果无法送达会话「{session_id}」（{why}）；已丢弃`。

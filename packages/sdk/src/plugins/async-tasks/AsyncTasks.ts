@@ -68,10 +68,13 @@ export class AsyncTasks {
       })
       .catch((cause: unknown) => {
         this.app.log.warn(
-          this.app.translator.t("[async-tasks] 任务「{task_id}」已结束，但它的结果没有送达：{why}", {
-            task_id,
-            why: describe(cause),
-          }),
+          this.app.translator.t(
+            "[async-tasks] 任务「{task_id}」已结束，但它的结果没有送达：{why}",
+            {
+              task_id,
+              why: describe(cause),
+            },
+          ),
         );
       })
       .finally(() => {
@@ -152,7 +155,7 @@ export class AsyncTasks {
       return;
     }
     try {
-      session.push({ content, priority: "high", source: { kind: "system", label } });
+      session.push({ content, priority: "high", source: { kind: "tool", label } });
     } catch (cause) {
       this.app.log.warn(
         this.app.translator.t(

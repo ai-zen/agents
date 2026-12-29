@@ -55,7 +55,7 @@ export function createSessionNoticePort(
         session.push({
           content: noticeText(notice, t),
           priority: "high",
-          source: { kind: "system", label: `mcp:${notice.server}` },
+          source: { kind: "tool", label: `mcp:${notice.server}` },
         });
       } catch (cause) {
         log.warn(

@@ -145,7 +145,9 @@ function useModel(model: Model): void {
 const POLLING_CONFIG = {
   version: 2,
   endpoints: [{ id: "polling", base_url: "http://127.0.0.1:1/v1", api_key: "async-tasks-test" }],
-  text_models: [{ id: "polling", endpoint_id: "polling", model_name: "polling", family: POLLING_FAMILY }],
+  text_models: [
+    { id: "polling", endpoint_id: "polling", model_name: "polling", family: POLLING_FAMILY },
+  ],
 };
 
 async function testbed(model: Model): Promise<{
@@ -349,7 +351,7 @@ describe("后台任务的结果投回会话", () => {
 
     const agent = await agentOf(app, session_id);
     const delivered = agent.messages.find((message) => textOf(message).includes("Time is up"));
-    expect(delivered?.source).toEqual({ kind: "system", label: ASYNC_TIMEOUT_TOOL });
+    expect(delivered?.source).toEqual({ kind: "tool", label: ASYNC_TIMEOUT_TOOL });
     expect(textOf(delivered as AgentNS.Message)).toContain(ASYNC_TIMEOUT_TOOL);
 
     await until(

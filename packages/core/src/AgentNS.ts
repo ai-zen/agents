@@ -101,7 +101,10 @@ export namespace AgentNS {
   }
 
   export type MessageSource =
-    { kind: "user" } | { kind: "agent"; label: string } | { kind: "system"; label: string };
+    | { kind: "user" }
+    | { kind: "agent"; label: string }
+    | { kind: "tool"; label: string }
+    | { kind: "system"; label: string };
 
   export interface InboxEntryWithContent {
     message_id?: string;
