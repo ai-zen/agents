@@ -44,7 +44,7 @@ npm i @ai-zen/agents-core
 | `lifetime` | `"resident" \| "one-shot"` | `"resident"` | 见下文生命周期差异 |
 | `new_message_id` | `() => string` | `generateMessageId` | 消息 id 生成器 |
 | `aborted_strategy` | `"drop" \| "keep"` | `"keep"` | 被中断的回合在下一批开头的修复步骤中整块丢掉，还是保留进请求（缺的工具结果补一条 `abort` 结果，正文为 `aborted_reason`） |
-| `aborted_reason` | `string` | `用户中断了会话` | `keep` 时写入空 `abort` 工具结果与补出来的结果的文本 |
+| `aborted_reason` | `string` | `the user interrupted the session` | `keep` 时写入空 `abort` 工具结果与补出来的结果的文本 |
 
 ## 入口方法
 
@@ -91,7 +91,7 @@ npm i @ai-zen/agents-core
 | `{ content, priority, source, message_id? }` | 按给出的字段，`message_id` 缺省时新建 |
 | `{ content: undefined }` 或省略 `input` | `priority: "low"` 的唤醒条目，没有正文，不落成消息 |
 
-条目落成消息时，`source.kind` 不是 `"user"` 的正文前加一行 `// 这条消息来自 <label> 自动推送（<created_at>）`，数组正文则以文本段插入开头。`restore(entries)` 要求 `created_at` 为有限的 epoch 毫秒数、`priority` 为 `high` 或 `low`、带 `content` 的条目带 `source`。
+条目落成消息时正文原样作为 `content`，`source` 与 `created_at` 取自条目，不再往正文里拼来源注释（来源注释由模型层在出网前渲染）。`restore(entries)` 要求 `created_at` 为有限的 epoch 毫秒数、`priority` 为 `high` 或 `low`、带 `content` 的条目带 `source`。
 
 ## 事件
 
@@ -106,7 +106,7 @@ npm i @ai-zen/agents-core
 | `request-open`、`response-finished` | `answer` |
 | `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request`（`params`、`messages`、`tools`） |
-| `request-failed` | `answer`、`error`（请求失败的回调转报，早于 `failed`） |
+| `request-error` | `answer`、`error`（请求失败的回调转报，早于 `failed`） |
 | `delta` | `chunk`、`source: { answer }` |
 | `tool-start` / `tool-end` | `tool_call`（`ToolCallContext`，结果在它的 `result_message`） |
 | `unknown-tool` | `tool_call`、`available_tools` |
@@ -127,7 +127,7 @@ npm i @ai-zen/agents-core
 | `onToolStart`、`onToolEnd` | `ToolHookContext`（`{ agent, tool_call }`） | 仅 `onToolStart` |
 | `onUnknownTool` | `UnknownToolContext`（`{ agent, tool_call, available_tools }`） | 是 |
 
-可拒绝的钩子是 `onInnerLoopStart`、`onToolStart`、`onUnknownTool`，采用 fail-closed：抛出错误按拒绝处理，拒绝文本为 `插件 <hook> 抛错：<message>`，并发出 `failed`。其余钩子抛错只报告为 `failed`，步骤继续。拒绝发出 `denied`，`onToolStart` 的 `detail` 为 `{ tool_call: tool_call.tool_call }`，`onUnknownTool` 的 `detail` 为 `{ tool_call }`。
+可拒绝的钩子是 `onInnerLoopStart`、`onToolStart`、`onUnknownTool`，采用 fail-closed：抛出错误按拒绝处理，拒绝文本为 `plugin <hook> threw: <message>`，并发出 `failed`。其余钩子抛错只报告为 `failed`，步骤继续。拒绝发出 `denied`，`onToolStart` 的 `detail` 为 `{ tool_call: tool_call.tool_call }`，`onUnknownTool` 的 `detail` 为 `{ tool_call }`。
 
 ## 消息
 
@@ -152,7 +152,7 @@ npm i @ai-zen/agents-core
 
 可选字段 `endpoint_id?: string`。已实现的 `run(request, init?)` 依次调用 `post(await formatBody(request), init)` 与 `formatStream(...)`。`ChatRequest` 的字段为 `params`、`messages`（只读）与 `tools`（只读，形如 `{ type: "function", function: { name, description, parameters } }`）。Agent 调用 `model.run(request, { signal, onopen })`：`signal` 为当轮中止信号，`onopen` 未调用时 Agent 在首个增量到达后仍把消息置为 `"writing"` 并发出 `request-open`。
 
-`AgentNS.Delta` 字段均可选：`content`（字符串或带 `index` 的 `MessageContentSection[]`）、`tool_calls`、`function_call`、`tool_call_id`、`name`、`role`、`status`、`finish_reason`、`reasoning`、`hidden`、`omit`、`usage`。`applyChunk(receiver, delta)` 的累加规则：字符串 `content` 追加；数组 `content` 按 `index` 合并（`text` 与 `image_url.url` 累加，`detail` 覆盖）；`tool_calls` 按 `index` 合并，`id` 与函数名覆盖，`arguments` 在「增量以已累积内容开头」时整体替换、否则追加；`function_call.name` 覆盖、`arguments` 追加；`reasoning.text` 追加，`receipts` 按 `id` 覆盖或追加；`usage` 与 `finish_reason` 直接赋值。
+`AgentNS.Delta` 字段均可选：`content`（字符串或带 `index` 的 `MessageContentSection[]`）、`tool_calls`、`function_call`、`tool_call_id`、`name`、`role`、`status`、`finish_reason`、`reasoning`、`hidden`、`omit`、`usage`。`applyChunk(receiver, delta)` 的累加规则：字符串 `content` 追加；数组 `content` 按 `index` 合并（`text` 累加）；`tool_calls` 按 `index` 合并，`id` 与函数名覆盖，`arguments` 在「增量以已累积内容开头」时整体替换、否则追加；`function_call.name` 覆盖、`arguments` 追加；`reasoning.text` 追加，`receipts` 按 `id` 覆盖或追加；`usage` 与 `finish_reason` 直接赋值。
 
 错误约定：首个增量之前抛出的错误由 Agent 包装为 `AgentError("request-failed", message, { cause })`，流读取过程中抛出的错误包装为 `stream-failed`；已是 `AgentError` 的实例原样保留；当轮被中止时抛出的是中止本身，消息记为 `abort`。
 
@@ -176,7 +176,7 @@ interface Tool {
 1. 为每个 `type: "function"` 的 `tool_call` 追加一条 `Message.Tool(call)`（`status: "pending"`），同一轮的全部工具并发执行；
 2. 按函数名在 `tools` 中查找实现；找不到时进 `onUnknownTool` 钩子，放行后发出 `unknown-tool`；
 3. 构造 `ToolCallContext`：`agent`、`cwd`、`session_id`、`tool_call`、`tool`、`result_message`、`signal`；`function.arguments` 存在时 `JSON.parse` 到 `parsed_args`，失败时 `parse_error` 记录错误消息；
-4. 决定结果文本：钩子的拒绝文本；未匹配且未拒绝时为 `未知工具: <name>，没有找到对应的工具实现。`；`parse_error` 存在时为 `参数解析错误: <parse_error>` 加一行 `请检查你提供的参数格式，确保是合法的 JSON。`；其余情况调用 `tool.call(ctx.parsed_args ?? {}, ctx)`，字符串直接写入、数组复制后写入，抛错时写为 `执行工具 <name> 时出错: <message>`；
+4. 决定结果文本：钩子的拒绝文本；未匹配且未拒绝时为 `unknown tool: <name>, no matching tool implementation was found`；`parse_error` 存在时为 `argument parse error: <parse_error>` 加一行 `check the argument format you provided and make sure it is valid JSON`；其余情况调用 `tool.call(ctx.parsed_args ?? {}, ctx)`，字符串直接写入、数组复制后写入，抛错时写为 `tool <name> failed: <message>`；
 5. 结果消息的 `status` 就是该调用的结局：工具返回了结果是 `completed`，抛错或 `parse_error` 是 `error`，回合被中止而没拿到结果是 `abort`（正文写 `aborted_reason`，拿到的半截输出原样保留）；匹配到实现且未被拒绝时再执行 `onToolEnd` 并发出 `tool-end`。
 
 ## 中止策略
@@ -223,7 +223,7 @@ console.log(messages.at(-1)?.content);   // pong
 ## 命名约定
 
 - 字段一律 snake_case：`AgentNS` 的消息、条目、增量、内容段，`Message` 与各上下文对象的字段，以及它们进入 SDK 后的行、视图与 tRPC 投影。函数、方法、本地变量与类型名保持 camelCase / PascalCase。
-- 协议字段保持源协议拼写，不改大小写：OpenAI Chat Completions 的 `function_call`、`tool_calls`、`tool_call_id`、`finish_reason`、`image_url`、`file_id` / `file_data` / `filename`、`usage` 的 `prompt_tokens` / `completion_tokens` / `total_tokens`；OpenAI Responses 的 `call_id`、`output_index`、`incomplete_details`、`input_tokens` / `output_tokens`、`encrypted_content`；Anthropic Messages 的 `tool_use_id`、`input_schema`、`stop_reason`、`media_type`、`cache_*`；ACP 的 camelCase 字段（`sessionId`、`toolCallId`、`configId`、`currentValue`、`stopReason`、`updatedAt`、`_meta`）。`AssetImageSection` 的 `asset_id`、`mime_type`、`width`、`height`、`label` 是本地字段。
+- 协议字段保持源协议拼写，不改大小写：OpenAI Chat Completions 的 `function_call`、`tool_calls`、`tool_call_id`、`finish_reason`、`image_url`、`file_id` / `file_data` / `filename`、`usage` 的 `prompt_tokens` / `completion_tokens` / `total_tokens`；OpenAI Responses 的 `call_id`、`output_index`、`incomplete_details`、`input_tokens` / `output_tokens`、`encrypted_content`；Anthropic Messages 的 `tool_use_id`、`input_schema`、`stop_reason`、`media_type`、`cache_*`；ACP 的 camelCase 字段（`sessionId`、`toolCallId`、`configId`、`currentValue`、`stopReason`、`updatedAt`、`_meta`）。`AssetSection` 的 `type: "asset"`、`asset_id`、`mime_type`、`width`、`height`、`label` 是本地字段。
 - 标识符用 `<实体>_id`（`message_id`、`session_id`、`model_id`、`asset_id`），行自己的主键叫 `id`。
 - 时间：数据行、内存与线上用 epoch 毫秒，字段名 `*_at`；写盘的文件元数据用 ISO 字符串。
 - 错误码与拒绝原因用 kebab-case（`request-failed`、`agent-missing`）。

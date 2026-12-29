@@ -722,7 +722,7 @@ function assertAssetCount(
   content: AgentNS.MessageContent,
   t: Translator,
 ): void {
-  const count = blocksOf(content).filter((block) => block.type === "image").length;
+  const count = blocksOf(content).filter((block) => block.type === "asset").length;
   if (count <= MAX_ASSETS_PER_MESSAGE) return;
   throw new HostError(
     "asset-count-exceeded",

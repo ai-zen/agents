@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import type { Translator } from "../../app/translator/index.js";
 
 import type { Log } from "../../app/ports.js";
-import { imageSectionOf } from "../asset/records.js";
+import { assetSectionOf } from "../asset/records.js";
 import { HostError, internalError } from "../../app/errors.js";
 import {
   agent,
@@ -317,7 +317,7 @@ export class AcpAgent {
   private uploadImageIn(session_id: string): UploadImage {
     return async ({ base64, mime }) => {
       const uploaded = await this.services.assets.upload({ base64, mime, session_id });
-      return imageSectionOf(uploaded);
+      return assetSectionOf(uploaded);
     };
   }
 

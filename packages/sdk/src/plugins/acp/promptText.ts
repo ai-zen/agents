@@ -7,11 +7,11 @@ import { invalidParams } from "./failures.js";
 export type UploadImage = (image: {
   readonly base64: string;
   readonly mime: string;
-}) => Promise<AgentNS.AssetImageSection>;
+}) => Promise<AgentNS.AssetSection>;
 
 type Piece =
   | { readonly kind: "lines"; readonly lines: readonly string[] }
-  | { readonly kind: "image"; readonly section: AgentNS.AssetImageSection };
+  | { readonly kind: "image"; readonly section: AgentNS.AssetSection };
 
 export async function promptText(
   prompt: readonly unknown[],

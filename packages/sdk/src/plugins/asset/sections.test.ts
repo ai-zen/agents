@@ -112,7 +112,7 @@ describe("图片段上的那三个本地格", () => {
     expect(Array.isArray(blocks)).toBe(true);
     expect(blocks).toEqual([
       {
-        type: "image",
+        type: "asset",
         asset_id: expect.any(String),
         mime_type: "image/png",
         width: 3,
@@ -129,7 +129,7 @@ describe("图片段上的那三个本地格", () => {
       { path_or_url: "shot.png" },
       toolContext({ cwd }),
     )) as readonly AgentNS.ContentBlock[];
-    const section = blocks[0] as AgentNS.AssetImageSection;
+    const section = blocks[0] as AgentNS.AssetSection;
 
     expect(section.width).toBe(3);
     expect(section.label).toBe("shot.png");
@@ -152,7 +152,8 @@ describe("图片段上的那三个本地格", () => {
 
         assets: {
           fileIdOf: () => undefined,
-          contentOf: async () => ({ bytes: pngBytes(3, 2), mime_type: "image/png" }),
+          rowOf: () => ({ mime: "image/png" }),
+          bytesOf: async () => pngBytes(3, 2),
         },
         fetch: async (_url, init) => {
           sent = JSON.parse(String(init?.body)) as unknown;
@@ -181,7 +182,7 @@ describe("图片段上的那三个本地格", () => {
     const asked = [
       { type: "text", text: "这张图里是什么" },
       {
-        type: "image",
+        type: "asset",
         asset_id: "asset-1",
         mime_type: "image/png",
         width: 1200,

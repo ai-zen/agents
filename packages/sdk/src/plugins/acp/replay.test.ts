@@ -111,7 +111,7 @@ describe("历史那几条消息折成重放的几片", () => {
 
   it("正文里的图照实时流那一份折算走（折成真正的 ImageContent）", async () => {
     const updates = await fold([
-      { id: "m1", role: "user", content: [{ type: "image", asset_id: "asset-7" }] },
+      { id: "m1", role: "user", content: [{ type: "asset", asset_id: "asset-7" }] },
     ]);
     expect(updates).toEqual([
       {

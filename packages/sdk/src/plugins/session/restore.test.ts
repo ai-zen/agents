@@ -454,7 +454,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     expect(textOf(result)).toBe(LOST_TOOL_RESULT_TEXT);
   }, 30_000);
 
-  it("中途被打断、已经吐出 tool_calls 的助手：下一轮带上它，工具结果按策略补「用户中断了会话」", async () => {
+  it("中途被打断、已经吐出 tool_calls 的助手：下一轮带上它，工具结果按策略补中断理由", async () => {
     const { app, cwd } = await testbed();
     const workspace = app.workspaces.ensure(cwd);
     const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
@@ -488,7 +488,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     expect(result?.role).toBe(AgentNS.Role.Tool);
     expect(result?.tool_call_id).toMatch(/^call-/);
     expect(result?.status).toBe(AgentNS.MessageStatus.Aborted);
-    expect(textOf(result)).toBe("用户中断了会话");
+    expect(textOf(result)).toBe("the user interrupted the session");
   }, 30_000);
 
   it("中途被打断且策略是 drop：这一轮从历史和账上一起消失", async () => {
@@ -576,7 +576,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
       role: AgentNS.Role.Tool,
       tool_call_id: "call-a",
       name: "exec",
-      content: "用户中断了会话",
+      content: "the user interrupted the session",
       status: AgentNS.MessageStatus.Aborted,
     });
     app.store.sessionMessages.upsert(row.id, {
@@ -585,7 +585,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
       role: AgentNS.Role.Tool,
       tool_call_id: "call-b",
       name: "exec",
-      content: "执行工具 exec 时出错: 炸了",
+      content: "tool exec failed: 炸了",
       status: AgentNS.MessageStatus.Error,
     });
     app.store.sessionMessages.upsert(row.id, userRow("asked-2", "接着说"));

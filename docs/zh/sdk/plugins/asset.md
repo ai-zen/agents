@@ -56,8 +56,8 @@
 
 ## 与模型内容和内置工具的关系
 
-- 出网改写：会话装配时向 agent 挂接 `assetTransportHooks`，在 `innerLoopStart` 阶段改写请求中的图片段——该端点已有 `file_id` 时为 `{ type: "file", file_id }`，否则为 `data:` URL。素材记录缺失、字节缺失或模型不接受图片输入时，该段改写为一段说明文字，请求仍然发出。
-- `view_image`：把本地图片存为素材并以图片段返回；`generate_image`：把生成的图片存为素材后以图片段返回。两者都以 `assets` 为域，依赖本插件的服务，见[工具](../../host/guide/capabilities.md)。
+- 出网展开：模型业务转换层在发请求前把消息里的 `asset` 段展开成中立段——该端点已有 `file_id` 时为文件段，否则图片给 `data:` URL 的图片段、其它文件给 `data:` URL 的文件段；方言再映射成本家协议。素材记录缺失、字节缺失或模型不接受该类输入时，该段改写为一段说明文字，请求仍然发出。
+- `view_image`：把本地图片存为素材并以 `asset` 段返回；`generate_image`：把生成的图片存为素材后以 `asset` 段返回。两者都以 `assets` 为域，依赖本插件的服务，见[工具](../../host/guide/capabilities.md)。
 - 会话删除：`session.delete` 回收不再被任何会话引用的素材，记录、`asset_files` 与字节文件一并删除，回收数量即该过程的 `asset_count` 字段。
 
 ## 卸载

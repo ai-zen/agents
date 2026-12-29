@@ -4,7 +4,7 @@ import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tas
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import type { EndpointRow } from "../models/records.js";
-import { imageSectionOf } from "../asset/records.js";
+import { assetSectionOf } from "../asset/records.js";
 import type { DomainName } from "../workspace/Sources.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { withElicitationSession } from "./McpElicitation.js";
@@ -465,12 +465,7 @@ async function mediaSection(
   const extension = EXT_BY_MIME[mime] ?? "bin";
   const filename = `mcp-media-${deps.clock.now()}.${extension}`;
 
-  if (!mime.startsWith("image/")) {
-    return { type: "file", file_data: `data:${mime};base64,${data}`, filename };
-  }
-
-  const acceptsImages = media.model?.input.includes("image") ?? true;
-  if (!acceptsImages) {
+  if (mime.startsWith("image/") && !(media.model?.input.includes("image") ?? true)) {
     return {
       type: "text",
       text: `[Image] ${filename} (the current model does not support image input; use a vision-capable model to view it)`,
@@ -487,7 +482,7 @@ async function mediaSection(
         ? {}
         : { provider_session_id: media.provider_session_id }),
     });
-    return imageSectionOf(row);
+    return assetSectionOf(row);
   } catch (cause) {
     return { type: "text", text: `[media] Failed to convert (${mime}): ${describe(cause)}` };
   }

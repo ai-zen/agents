@@ -56,7 +56,7 @@ The upload happens after the row is written:
 
 ## Relation to model content and the built-in tools
 
-- Outgoing rewrite: when a session is assembled, `assetTransportHooks` is attached to the agent and rewrites image sections in the `innerLoopStart` stage — `{ type: "file", file_id }` when that endpoint already has a `file_id`, otherwise a `data:` URL. When the row or the bytes are missing, or the model does not accept image input, the section is replaced with a short note and the request is still sent.
+- Outgoing expansion: before a request is sent, the model business conversion expands each `asset` section into a neutral section — a file section when that endpoint already has a `file_id`, otherwise an image section with a `data:` URL for images and a file section with a `data:` URL for other files; the dialect maps it to its own protocol. When the row or the bytes are missing, or the model does not accept that kind of input, the section is replaced with a short note and the request is still sent.
 - `view_image` stores a local image as an asset and returns it as an image section; `generate_image` stores the generated image and returns it the same way. Both use the `assets` domain and therefore this plugin's service, see [Tools](../../host/guide/capabilities.md).
 - Session deletion: `session.delete` releases assets no longer referenced by any session — row, `asset_files` and byte file are removed, and the `asset_count` field of that procedure reports how many were released.
 

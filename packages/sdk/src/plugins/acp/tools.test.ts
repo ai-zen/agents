@@ -111,7 +111,7 @@ describe("一条整消息折出来的工具调用", () => {
         status: "completed",
         content: [
           { type: "text", text: "先看图" },
-          { type: "image", asset_id: "asset-7" },
+          { type: "asset", asset_id: "asset-7" },
         ],
       }),
     );

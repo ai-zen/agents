@@ -65,13 +65,12 @@ pong
 - **模型**：实现 `Model` 的四个受保护方法即可。`formatBody` 转换请求体，`post` 发送并返回原始流，`formatStream` 把原始流转成 `AgentNS.Delta` 增量流，`formatError` 把异常转成 `AgentError`。`declaration` 声明输入类型（`text` / `image` / `file`）、是否支持工具，以及可选的上下文与思考档位；内核原样传递消息，不读取该声明，它供调用方（例如 SDK 的工具与模型能力判定）使用。
 - **工具**：把实现了 `name`、`description`、`parameters` 与 `call` 的对象放入 `tools` 数组即可；`CallbackTool` 用回调实现同一接口。`requires` 与 `requiresModelInput` 由使用方判定，内核只负责在模型请求工具时按名称查找并并发执行。
 - **消息**：构造时传入 `messages` 作为历史开头；此后消息数组就是全部状态，下一批开始时由修复步骤纠正半截消息与未配对的工具结果。
-- **图片与文件**：在用户消息中放入 `image_url`（`url` 可以是 http(s) 地址或 `data:` URL）或 `file`（`file_id` / `file_data` / `filename`）内容块，内核将它们原样交给模型适配器；`type: "image"` 的素材块属于 SDK 的素材存储，由 SDK 的模型适配器解析。
+- **素材**：消息的 `content` 只有 `text` 与 `asset`（`{ type: "asset", asset_id }`，可带 `mime_type`、`width`、`height`、`label`）两类段；素材的字节由使用方自己保管，内核把段原样交给模型适配器，由适配器解析成本家协议的图片或文件块。
   ```ts
   const agent = new Agent({ model, messages: [Message.System("Describe the image.")], lifetime: "one-shot" });
-  const image = await readFile("photo.png");
   const messages = await agent.runOnce([
     { type: "text", text: "What is in this image?" },
-    { type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` } },
+    { type: "asset", asset_id: "asset-1", mime_type: "image/png" },
   ]);
   ```
 - **请求参数**：`params` 提供 `max_output_tokens`、`reasoning_level`、`temperature` 与 `stop`，每次请求原样交给模型适配器。

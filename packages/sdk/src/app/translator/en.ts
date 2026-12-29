@@ -104,6 +104,8 @@ export const en: Record<string, string> = {
     "Attachment {name} is gone: this host has no bytes for it (it may have been deleted)",
   "附件 {name} 没有随本次请求发出：当前模型不支持图片输入（请改用支持视觉的模型查看它）":
     "Attachment {name} was not sent: the current model does not support image input (use a vision-capable model to view it)",
+  "附件 {name} 没有随本次请求发出：当前模型不支持文件输入":
+    "Attachment {name} was not sent: the current model does not support file input",
   "无法读取「{id}」的 {cell}：是未知字段，已忽略":
     'Cannot read {cell} of "{id}": unknown field, ignored',
   "无法使用模型「{model_id}」的「reasoning_visibility」：该字段只取 {allowed} 之一，因此该模型不声明推理可见性（写入的是 {wrote}）":

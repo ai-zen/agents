@@ -4,7 +4,7 @@ import { AgentNS } from "./AgentNS.js";
 import { isSendable, keepsAbortedAnswer, reconcileAborted } from "./Aborted.js";
 import { Message } from "./Message.js";
 
-const REASON = "用户中断了会话";
+const REASON = "the user interrupted the session";
 
 function callOf(id: string | undefined, name: string | undefined): AgentNS.ToolCall {
   return {
@@ -107,7 +107,7 @@ describe("reconcileAborted：被中断的那一轮留在历史里，状态不抹
         tool_calls: [callOf("call-3", "exec"), callOf("call-4", "exec")],
       }),
       tool("call-3", "好了", AgentNS.MessageStatus.Completed),
-      tool("call-4", "执行工具 exec 时出错: 炸了", AgentNS.MessageStatus.Error),
+      tool("call-4", "tool exec failed: 炸了", AgentNS.MessageStatus.Error),
     ];
 
     reconcileAborted(messages, "keep", REASON);
@@ -119,7 +119,7 @@ describe("reconcileAborted：被中断的那一轮留在历史里，状态不抹
       "tool:call-2[abort]=已经有的输出",
       "assistant[completed:call-3|call-4]",
       "tool:call-3[completed]=好了",
-      "tool:call-4[error]=执行工具 exec 时出错: 炸了",
+      "tool:call-4[error]=tool exec failed: 炸了",
     ]);
   });
 

@@ -13,6 +13,7 @@ import {
   type FetchEventSourceInit,
 } from "@ai-zen/node-fetch-event-source";
 import { wireHeadersOf } from "./wireHeaders.js";
+import { neutralRequestOf, type NeutralMessage, type NeutralRequest } from "./neutral.js";
 import { describe } from "../../app/document.js";
 import { globalFetch, type Fetch } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
@@ -20,9 +21,11 @@ import { passThrough, type Translator } from "../../app/translator/index.js";
 export interface ModelAssetSource {
   fileIdOf(asset_id: string, endpoint_id: string): string | undefined;
 
-  contentOf(
+  rowOf(
     asset_id: string,
-  ): Promise<{ readonly bytes: Uint8Array; readonly mime_type: string } | undefined>;
+  ): { readonly name?: string | null; readonly mime: string } | undefined;
+
+  bytesOf(asset_id: string): Promise<Uint8Array | undefined>;
 }
 
 export interface EndpointModelOptions {
@@ -50,9 +53,6 @@ export interface EndpointModelOptions {
 }
 
 export type SystemMessagePlacement = "in-place" | "hoisted-to-top";
-
-export type WireAsset =
-  { readonly fileId: string } | { readonly url: string; readonly mime_type: string };
 
 export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   readonly id: string;
@@ -92,7 +92,20 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     this.t = options.t ?? passThrough;
   }
 
-  protected abstract formatBody(request: ChatRequest, stream?: boolean): Promise<unknown>;
+  protected abstract formatNeutral(request: NeutralRequest, stream?: boolean): Promise<unknown>;
+
+  protected formatBody(request: ChatRequest): Promise<unknown> {
+    return this.neutralRequestOf(request).then((neutral) => this.formatNeutral(neutral));
+  }
+
+  private async neutralRequestOf(request: ChatRequest): Promise<NeutralRequest> {
+    return neutralRequestOf(request, {
+      assets: this.assets,
+      declaration: this.declaration,
+      endpoint_id: this.endpoint_id,
+      t: this.t,
+    });
+  }
 
   protected wireHeaders(): Record<string, string> {
     return wireHeadersOf({
@@ -105,25 +118,6 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
         ? {}
         : { provider_session_id: this.provider_session_id }),
     });
-  }
-
-  protected async wireAsset(block: AgentNS.AssetImageSection): Promise<WireAsset> {
-    if (this.endpoint_id !== undefined) {
-      const fileId = this.assets?.fileIdOf(block.asset_id, this.endpoint_id);
-      if (fileId !== undefined) return { fileId };
-    }
-    const content = await this.assets?.contentOf(block.asset_id);
-    if (content === undefined) {
-      throw new AgentError(
-        "asset-unsupported",
-        this.t("无法发送图片「{asset_id}」：该图片的字节未加载", { asset_id: block.asset_id }),
-      );
-    }
-    const mime = block.mime_type ?? content.mime_type;
-    return {
-      url: `data:${mime};base64,${Buffer.from(content.bytes).toString("base64")}`,
-      mime_type: mime,
-    };
   }
 
   protected async post(
@@ -150,7 +144,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
       response = await this.fetch(`${this.base_url}${this.facePath}`, {
         method: "POST",
         headers: this.wireHeaders(),
-        body: JSON.stringify(await this.formatBody(request, false)),
+        body: JSON.stringify(await this.formatNeutral(await this.neutralRequestOf(request), false)),
         ...(signal === undefined ? {} : { signal }),
       });
     } catch (cause) {
@@ -278,7 +272,7 @@ export function eventsFrom(
   })();
 }
 
-export function plainTextOf(message: AgentNS.Message): string | undefined {
+export function plainTextOf(message: NeutralMessage): string | undefined {
   const content = message.content;
   if (typeof content === "string") return content === "" ? undefined : content;
   if (content === undefined) return undefined;

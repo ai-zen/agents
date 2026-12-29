@@ -3,7 +3,7 @@ import { basename, extname } from "node:path";
 
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { imageSectionOf } from "../asset/records.js";
+import { assetSectionOf } from "../asset/records.js";
 import type { DomainName } from "../workspace/Sources.js";
 
 import type { ToolDeps } from "./BuiltinSource.js";
@@ -84,7 +84,7 @@ export class ViewImageTool implements Tool {
         ...(endpoint === undefined ? {} : { endpoint }),
         ...(ctx.session_id === undefined ? {} : { provider_session_id: ctx.session_id }),
       });
-      return [imageSectionOf(row)];
+      return [assetSectionOf(row)];
     } catch (cause) {
       return describe(cause);
     }

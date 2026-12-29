@@ -357,7 +357,7 @@ function imageFrame(asset_id: string): unknown {
     session_id: "s1",
     update: {
       sessionUpdate: "agent_message",
-      message: { id: "m1", content: [{ type: "image", asset_id }] },
+      message: { id: "m1", content: [{ type: "asset", asset_id }] },
     },
   };
 }
@@ -667,7 +667,7 @@ describe("入站：session/prompt 里的一张图", () => {
         session_id: "s1",
         content: [
           { type: "text", text: "看图" },
-          { type: "image", asset_id: "asset-1", mime_type: "image/png", width: 8, height: 6 },
+          { type: "asset", asset_id: "asset-1", mime_type: "image/png", width: 8, height: 6 },
         ],
       },
     ]);

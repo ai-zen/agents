@@ -169,8 +169,11 @@ function arrivalsOf(app: App, session_id: string): MessageRow[] {
 }
 
 function saysAnswer(row: MessageRow | undefined, label: string): boolean {
-  const content = typeof row?.content === "string" ? row.content : "";
-  return content.includes(`这条消息来自 ${label}`) && content.endsWith(`\n${REPLY}`);
+  return (
+    row?.source?.kind === "agent" &&
+    row.source.label === label &&
+    row.content === REPLY
+  );
 }
 
 async function idleAgain(app: App, session_id: string): Promise<void> {

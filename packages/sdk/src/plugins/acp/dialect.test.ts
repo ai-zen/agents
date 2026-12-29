@@ -165,7 +165,7 @@ async function blocksOf(section: unknown, bytes: AssetBytesOf = bytesOf): Promis
 
 describe("本机素材块过 ACP", () => {
   it("字节取得到：折成 ImageContent，素材 id 留在 _meta 里", async () => {
-    const [block] = await blocksOf({ type: "image", asset_id: "asset-7" });
+    const [block] = await blocksOf({ type: "asset", asset_id: "asset-7" });
     expect(block).toEqual({
       type: "image",
       data: "iVBORw0KGgo=",
@@ -176,7 +176,7 @@ describe("本机素材块过 ACP", () => {
 
   it("mimeType 以 asset.get 回来那一格为准，段上那一格只是提示", async () => {
     const [block] = await blocksOf({
-      type: "image",
+      type: "asset",
       asset_id: "asset-7",
       mime_type: "image/jpeg",
     });
@@ -186,7 +186,7 @@ describe("本机素材块过 ACP", () => {
   });
 
   it("字节取不到（素材删了）：退回一句占位，里头点得出素材 id 与「取不到」", async () => {
-    const [block] = await blocksOf({ type: "image", asset_id: "asset-gone" });
+    const [block] = await blocksOf({ type: "asset", asset_id: "asset-gone" });
     expect(block?.type).toBe("text");
     expect(block?.text).toContain("asset-gone");
     expect(block?.text).toContain("无法取得");
@@ -194,7 +194,7 @@ describe("本机素材块过 ACP", () => {
 
   it("占位里带上段上有过的名字与类型，没有就不提（不抄默认值）", async () => {
     const [named] = await blocksOf({
-      type: "image",
+      type: "asset",
       asset_id: "asset-gone",
       label: "cat.jpg",
       mime_type: "image/jpeg",
@@ -202,7 +202,7 @@ describe("本机素材块过 ACP", () => {
     expect(named?.text).toContain("cat.jpg");
     expect(named?.text).toContain("image/jpeg");
 
-    const [bare] = await blocksOf({ type: "image", asset_id: "asset-gone" });
+    const [bare] = await blocksOf({ type: "asset", asset_id: "asset-gone" });
     expect(bare?.text).not.toContain("名字");
     expect(bare?.text).not.toContain("类型");
   });
@@ -215,8 +215,8 @@ describe("本机素材块过 ACP", () => {
     };
     for (const section of [
       { type: "image" },
-      { type: "image", asset_id: 42 },
-      { type: "image", asset_id: "" },
+      { type: "asset", asset_id: 42 },
+      { type: "asset", asset_id: "" },
     ]) {
       const [block] = await blocksOf(section, counting);
       expect(block?.type).toBe("text");
@@ -248,8 +248,8 @@ describe("本机素材块过 ACP", () => {
       "一张图",
       42,
       { type: "image" },
-      { type: "image", asset_id: 42 },
-      { type: "image", asset_id: "" },
+      { type: "asset", asset_id: 42 },
+      { type: "asset", asset_id: "" },
       { type: "text" },
       { type: "image_url", image_url: { url: "https://example.test/cat.png" } },
     ];
@@ -276,7 +276,7 @@ describe("本机素材块过 ACP", () => {
       id: "m1",
       content: [
         { type: "text", text: "看图" },
-        { type: "image", asset_id: "asset-7" },
+        { type: "asset", asset_id: "asset-7" },
         { type: "text", text: "就这样" },
       ],
     };

@@ -2,13 +2,13 @@ import {
   AgentError,
   AgentNS,
   type ChatParams,
-  type ChatRequest,
   type ReasoningLevel,
 } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
+import type { NeutralMessage, NeutralRequest, NeutralSection } from "./neutral.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
 
@@ -61,8 +61,8 @@ export class MessagesModel extends EndpointModel {
     return headers;
   }
 
-  protected async formatBody(request: ChatRequest, stream = true): Promise<unknown> {
-    const { system, messages } = await this.formatMessages(request.messages);
+  protected async formatNeutral(request: NeutralRequest, stream = true): Promise<unknown> {
+    const { system, messages } = this.formatMessages(request.messages);
     return {
       ...this.formatParams(request.params),
 
@@ -107,10 +107,10 @@ export class MessagesModel extends EndpointModel {
     return { output_config: { effort: level } };
   }
 
-  protected async formatMessages(messages: readonly AgentNS.Message[]): Promise<{
+  protected formatMessages(messages: readonly NeutralMessage[]): {
     system?: string;
     messages: unknown[];
-  }> {
+  } {
     const system: string[] = [];
     const formatted: { role: "user" | "assistant"; content: unknown }[] = [];
 
@@ -124,14 +124,11 @@ export class MessagesModel extends EndpointModel {
 
         case AgentNS.Role.Tool:
         case AgentNS.Role.Function: {
-          const failed =
-            message.status === AgentNS.MessageStatus.Aborted ||
-            message.status === AgentNS.MessageStatus.Error;
           const block = {
             type: "tool_result",
             tool_use_id: message.tool_call_id ?? message.name ?? "function",
-            content: await this.formatContent(message),
-            ...(failed ? { is_error: true } : {}),
+            content: this.formatContent(message),
+            ...(message.failed === true ? { is_error: true } : {}),
           };
           const last = formatted.at(-1);
 
@@ -171,7 +168,7 @@ export class MessagesModel extends EndpointModel {
         }
 
         default: {
-          formatted.push({ role: "user", content: await this.formatContent(message) });
+          formatted.push({ role: "user", content: this.formatContent(message) });
           break;
         }
       }
@@ -187,59 +184,11 @@ export class MessagesModel extends EndpointModel {
     };
   }
 
-  protected async formatContent(message: AgentNS.Message): Promise<unknown> {
+  protected formatContent(message: NeutralMessage): unknown {
     const content = message.content;
     if (content === undefined) return "";
     if (typeof content === "string") return content;
-    return Promise.all(content.map((section) => this.wireSection(section)));
-  }
-
-  private async wireSection(
-    section: AgentNS.MessageContentSection,
-  ): Promise<Record<string, unknown>> {
-    if (section.type === "text") return { type: "text", text: section.text };
-    if (section.type === "image_url") {
-      const source = imageSource(section.image_url.url);
-
-      return source === undefined
-        ? { type: "text", text: `[image: ${section.image_url.url.slice(0, 80)}]` }
-        : { type: "image", source };
-    }
-    if (section.type === "image") return await this.wireAssetImage(section);
-    return this.wireFile(section);
-  }
-
-  private async wireAssetImage(block: AgentNS.AssetImageSection): Promise<Record<string, unknown>> {
-    const content = await this.assets?.contentOf(block.asset_id);
-    if (content === undefined) {
-      throw new AgentError(
-        "asset-unsupported",
-        this.t("无法发送图片「{asset_id}」：该图片的字节未加载", { asset_id: block.asset_id }),
-      );
-    }
-    return {
-      type: "image",
-      source: {
-        type: "base64",
-        media_type: block.mime_type ?? content.mime_type,
-        data: Buffer.from(content.bytes).toString("base64"),
-      },
-    };
-  }
-
-  private wireFile(section: AgentNS.FileContentSection): Record<string, unknown> {
-    if (section.file_data !== undefined) {
-      const parsed = parseDataUrl(section.file_data);
-      if (parsed !== undefined) {
-        return {
-          type: "document",
-          source: { type: "base64", media_type: parsed.mediaType, data: parsed.data },
-          ...(section.filename === undefined ? {} : { title: section.filename }),
-        };
-      }
-    }
-    const named = section.file_id ?? section.filename ?? "unnamed";
-    return { type: "text", text: `[file ${named}]` };
+    return content.map((section) => wireSection(section));
   }
 
   private formatTools(tools: readonly AgentNS.ToolDefine[]): unknown[] {
@@ -445,6 +394,28 @@ function finishReasonOf(reason: string, t: Translator): AgentNS.FinishReason {
     default:
       throw new AgentError("stream-failed", t("无法识别 stop_reason「{reason}」", { reason }));
   }
+}
+
+function wireSection(section: NeutralSection): Record<string, unknown> {
+  if (section.type === "text") return { type: "text", text: section.text };
+  if (section.type === "image_url") {
+    const source = imageSource(section.url);
+    return source === undefined
+      ? { type: "text", text: `[image: ${section.url.slice(0, 80)}]` }
+      : { type: "image", source };
+  }
+  if (section.file_data !== undefined) {
+    const parsed = parseDataUrl(section.file_data);
+    if (parsed !== undefined) {
+      return {
+        type: "document",
+        source: { type: "base64", media_type: parsed.mediaType, data: parsed.data },
+        ...(section.filename === undefined ? {} : { title: section.filename }),
+      };
+    }
+  }
+  const named = section.file_id ?? section.filename ?? "unnamed";
+  return { type: "text", text: `[file ${named}]` };
 }
 
 function imageSource(url: string): Record<string, unknown> | undefined {

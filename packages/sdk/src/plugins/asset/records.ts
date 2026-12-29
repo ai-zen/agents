@@ -17,9 +17,9 @@ export const assetRowSchema = z.object({
 
 export type AssetRow = z.infer<typeof assetRowSchema>;
 
-export function imageSectionOf(row: AssetRow): AgentNS.AssetImageSection {
+export function assetSectionOf(row: AssetRow): AgentNS.AssetSection {
   return {
-    type: "image",
+    type: "asset",
     asset_id: row.id,
     mime_type: row.mime,
     ...(row.width === undefined ? {} : { width: row.width }),

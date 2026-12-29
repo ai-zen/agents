@@ -74,7 +74,7 @@
 
 - 唤醒（`session.wake`）时依次：刷新助手定义（`app.agents.refresh`）、读取项目层设置、解析模型、打开工作区（`app.workspaces.open`）并按该工作区的组装结果取工具清单、恢复历史并启动 Agent。工作区服务缺失时该流程无法完成。
 - 组装请求由会话行决定：`permissions` 取助手定义的权限（缺少定义时全部拒绝），`shape` 按 `lineage` 取 `human` 或 `child`，见[能力](../../host/guide/capabilities.md)。
-- 助手挂接：`assetTransportHooks`（图片段的出网改写，见[素材插件](asset.md)）、`app.pipelines` 的全部管线钩子，以及助手定义的防护阈值（`hardLineOf`）。
+- 助手挂接：`app.pipelines` 的全部管线钩子，以及助手定义的防护阈值（`hardLineOf`）。
 - 表单服务存在时，删除会话会调用 `app.forms.forget`；素材服务存在时，删除会话会回收不再被引用的素材。
 - `Sessions` 本身不声明 `requires` 或 `needs`：它读取的其他服务都是预装插件提供的，因此 `app.start()` 的安装顺序不会因此改变。
 

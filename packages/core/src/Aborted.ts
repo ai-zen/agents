@@ -3,7 +3,7 @@ import { Message } from "./Message.js";
 
 export type AbortedStrategy = "drop" | "keep";
 
-export const DEFAULT_ABORTED_REASON = "用户中断了会话";
+export const DEFAULT_ABORTED_REASON = "the user interrupted the session";
 
 export function isSendable(message: AgentNS.Message): boolean {
   if (message.omit === true) return false;

@@ -2,13 +2,13 @@ import {
   AgentError,
   AgentNS,
   type ChatParams,
-  type ChatRequest,
   type ReasoningLevel,
 } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
+import type { NeutralMessage, NeutralRequest, NeutralSection } from "./neutral.js";
 
 interface WireEvent {
   type?: string;
@@ -42,11 +42,11 @@ export class ResponsesModel extends EndpointModel {
 
   readonly systemMessages = "in-place";
 
-  protected async formatBody(request: ChatRequest, stream = true): Promise<unknown> {
+  protected async formatNeutral(request: NeutralRequest, stream = true): Promise<unknown> {
     return {
       model: this.wireName,
       ...this.formatParams(request.params),
-      input: await this.formatMessages(request.messages),
+      input: this.formatMessages(request.messages),
 
       ...(request.tools.length === 0 ? {} : { tools: this.formatTools(request.tools) }),
 
@@ -98,17 +98,17 @@ export class ResponsesModel extends EndpointModel {
     return { reasoning: { effort: level } };
   }
 
-  protected async formatMessages(messages: readonly AgentNS.Message[]): Promise<unknown[]> {
+  protected formatMessages(messages: readonly NeutralMessage[]): unknown[] {
     const items: unknown[] = [];
 
     for (const message of messages) {
       switch (message.role) {
         case AgentNS.Role.System:
-          items.push({ role: "system", content: await this.formatContent(message) });
+          items.push({ role: "system", content: this.formatContent(message) });
           break;
 
         case AgentNS.Role.User:
-          items.push({ role: "user", content: await this.formatContent(message) });
+          items.push({ role: "user", content: this.formatContent(message) });
           break;
 
         case AgentNS.Role.Assistant: {
@@ -135,7 +135,7 @@ export class ResponsesModel extends EndpointModel {
           items.push({
             type: "function_call_output",
             call_id: message.tool_call_id,
-            output: await this.formatContent(message),
+            output: this.formatContent(message),
           });
           break;
         }
@@ -145,7 +145,7 @@ export class ResponsesModel extends EndpointModel {
           items.push({
             type: "function_call_output",
             call_id: message.name ?? message.function_call.name ?? "function",
-            output: await this.formatContent(message),
+            output: this.formatContent(message),
           });
           break;
         }
@@ -158,31 +158,12 @@ export class ResponsesModel extends EndpointModel {
     return items;
   }
 
-  private async formatContent(message: AgentNS.Message): Promise<unknown> {
+  private formatContent(message: NeutralMessage): unknown {
     const content = message.content;
     if (content === undefined) return "";
     if (typeof content === "string") return content;
 
-    return Promise.all(
-      content.map(async (section) => {
-        if (section.type === "text") return { type: "input_text", text: section.text };
-        if (section.type === "image_url")
-          return { type: "input_image", image_url: section.image_url.url };
-        if (section.type === "image") return await this.wireImage(section);
-        return {
-          type: "input_file",
-          ...(section.file_id === undefined ? {} : { file_id: section.file_id }),
-          ...(section.file_data === undefined ? {} : { file_data: section.file_data }),
-          ...(section.filename === undefined ? {} : { filename: section.filename }),
-        };
-      }),
-    );
-  }
-
-  private async wireImage(block: AgentNS.AssetImageSection): Promise<Record<string, unknown>> {
-    const asset = await this.wireAsset(block);
-    if ("fileId" in asset) return { type: "input_file", file_id: asset.fileId };
-    return { type: "input_image", image_url: asset.url };
+    return content.map((section) => formatSection(section));
   }
 
   private formatTools(tools: readonly AgentNS.ToolDefine[]): unknown[] {
@@ -310,6 +291,17 @@ function usageOf(usage: WireUsage): AgentNS.Usage {
   if (reasoning !== undefined) formatted.reasoning_tokens = reasoning;
 
   return formatted;
+}
+
+function formatSection(section: NeutralSection): unknown {
+  if (section.type === "text") return { type: "input_text", text: section.text };
+  if (section.type === "image_url") return { type: "input_image", image_url: section.url };
+  return {
+    type: "input_file",
+    ...(section.file_id === undefined ? {} : { file_id: section.file_id }),
+    ...(section.file_data === undefined ? {} : { file_data: section.file_data }),
+    ...(section.filename === undefined ? {} : { filename: section.filename }),
+  };
 }
 
 function finishReasonOf(

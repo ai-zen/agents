@@ -41,14 +41,14 @@ const MESSAGES: AgentNS.Message[] = [
     role: AgentNS.Role.Tool,
     tool_call_id: "call-abort",
     name: "exec",
-    content: "用户中断了会话",
+    content: "the user interrupted the session",
     status: AgentNS.MessageStatus.Aborted,
   }),
   new Message({
     role: AgentNS.Role.Tool,
     tool_call_id: "call-err",
     name: "exec",
-    content: "执行工具 exec 时出错: 炸了",
+    content: "tool exec failed: 炸了",
     status: AgentNS.MessageStatus.Error,
   }),
 ];
@@ -100,13 +100,13 @@ describe("工具结果的结局在请求体里怎么落", () => {
       {
         type: "tool_result",
         tool_use_id: "call-abort",
-        content: "用户中断了会话",
+        content: "the user interrupted the session",
         is_error: true,
       },
       {
         type: "tool_result",
         tool_use_id: "call-err",
-        content: "执行工具 exec 时出错: 炸了",
+        content: "tool exec failed: 炸了",
         is_error: true,
       },
     ]);
@@ -123,8 +123,8 @@ describe("工具结果的结局在请求体里怎么落", () => {
       "user:跑三把工具",
       "assistant:好",
       "tool:好了",
-      "tool:用户中断了会话",
-      "tool:执行工具 exec 时出错: 炸了",
+      "tool:the user interrupted the session",
+      "tool:tool exec failed: 炸了",
     ]);
   });
 
@@ -139,6 +139,6 @@ describe("工具结果的结局在请求体里怎么落", () => {
       items
         .filter((item) => item["type"] === "function_call_output")
         .map((item) => `${String(item["call_id"])}:${String(item["output"])}`),
-    ).toEqual(["call-ok:好了", "call-abort:用户中断了会话", "call-err:执行工具 exec 时出错: 炸了"]);
+    ).toEqual(["call-ok:好了", "call-abort:the user interrupted the session", "call-err:tool exec failed: 炸了"]);
   });
 });

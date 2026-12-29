@@ -357,11 +357,11 @@ export async function* sessionUpdates(
   });
 
   const offMessageChanged = agent.on("message-changed", ({ message }) => {
+    if (message.role === AgentNS.Role.Assistant) noteTurnReason(message);
     sendMessage(message);
   });
 
   const offResponseFinished = agent.on("response-finished", ({ answer }) => {
-    noteTurnReason(answer);
     sendMessage(answer);
   });
 

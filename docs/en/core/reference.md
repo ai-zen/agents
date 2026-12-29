@@ -44,7 +44,7 @@ Every export of `packages/core/src/index.ts`:
 | `lifetime` | `"resident" \| "one-shot"` | `"resident"` | See the lifetime differences below |
 | `new_message_id` | `() => string` | `generateMessageId` | The message id generator |
 | `aborted_strategy` | `"drop" \| "keep"` | `"keep"` | Whether an interrupted round is dropped whole by the repair step at the start of the next batch, or kept in the request (a missing tool result is supplied as an `abort` result carrying `aborted_reason`) |
-| `aborted_reason` | `string` | `用户中断了会话` (`DEFAULT_ABORTED_REASON`) | The text written under `keep` into an empty `abort` tool result and into a result that had to be made; a Chinese source string |
+| `aborted_reason` | `string` | `the user interrupted the session` (`DEFAULT_ABORTED_REASON`) | The text written under `keep` into an empty `abort` tool result and into a result that had to be made |
 
 ## Entry methods
 
@@ -91,7 +91,7 @@ Entries that arrive while a batch runs wait for the next batch boundary, except 
 | `{ content, priority, source, message_id? }` | As given; `message_id` is minted when absent |
 | `{ content: undefined }` or no `input` | A wake-up entry with `priority: "low"`, no body, and no message |
 
-When an entry becomes a message, a body whose `source.kind` is not `"user"` is prefixed with the line `// 这条消息来自 <label> 自动推送（<created_at>）` (a Chinese source string), and an array body gets that text as a section inserted at the front. `restore(entries)` requires `created_at` to be a finite epoch-millisecond number, `priority` to be `high` or `low`, and an entry that carries `content` to carry `source`.
+When an entry becomes a message, its body becomes `content` as it is, and `source` and `created_at` are taken from the entry; no provenance comment is written into the content (the model layer renders it before the request goes out). `restore(entries)` requires `created_at` to be a finite epoch-millisecond number, `priority` to be `high` or `low`, and an entry that carries `content` to carry `source`.
 
 The delivery errors carry the agent id: `one-shot agent(<id>) takes only its first delivery`, `agent(<id>): delivering after it was closed` and `agent(<id>): the input gate is closed`. `restore()` on a closed agent throws `AgentError("closed", ...)` with `agent(<id>): restoring inbox entries after it was closed`, and a malformed entry throws `restore() received a malformed InboxEntry: ` followed by `created_at must be the stored timestamp string`, `priority must be high or low` or `an entry carrying content must also carry source`.
 
@@ -108,7 +108,7 @@ Every payload of `on(type, handler)` carries `agent`, a monotonically increasing
 | `request-open`, `response-finished` | `answer` |
 | `message-added` / `message-changed` / `message-removed` | `message` |
 | `request-ready` | `request` (`params`, `messages`, `tools`) |
-| `request-failed` | `answer`, `error` (reported from the request's error callback, before `failed`) |
+| `request-error` | `answer`, `error` (reported from the request's error callback, before `failed`) |
 | `delta` | `chunk`, `source: { answer }` |
 | `tool-start` / `tool-end` | `tool_call` (a `ToolCallContext`; its result is in `result_message`) |
 | `unknown-tool` | `tool_call`, `available_tools` |
@@ -129,7 +129,7 @@ Every field of the object passed to `use(hooks)` is optional, and a hook returns
 | `onToolStart`, `onToolEnd` | `ToolHookContext` (`{ agent, tool_call }`) | `onToolStart` only |
 | `onUnknownTool` | `UnknownToolContext` (`{ agent, tool_call, available_tools }`) | Yes |
 
-The hooks that can reject are `onInnerLoopStart`, `onToolStart` and `onUnknownTool`. They are fail-closed: a thrown error counts as a rejection, the rejection text is `插件 <hook> 抛错：<message>` (a Chinese source string), and `failed` is emitted. A throwing hook among the others is only reported as `failed` and the step continues. A rejection emits `denied`; the `detail` of `onToolStart` is `{ tool_call: tool_call.tool_call }` and that of `onUnknownTool` is `{ tool_call }`.
+The hooks that can reject are `onInnerLoopStart`, `onToolStart` and `onUnknownTool`. They are fail-closed: a thrown error counts as a rejection, the rejection text is `plugin <hook> threw: <message>`, and `failed` is emitted. A throwing hook among the others is only reported as `failed` and the step continues. A rejection emits `denied`; the `detail` of `onToolStart` is `{ tool_call: tool_call.tool_call }` and that of `onUnknownTool` is `{ tool_call }`.
 
 ## Messages
 
@@ -154,7 +154,7 @@ The abstract members and the contract of `Model<Init = object>`:
 
 The optional field is `endpoint_id?: string`. The implemented `run(request, init?)` calls `post(await formatBody(request), init)` and then `formatStream(...)`. `ChatRequest` has the fields `params`, `messages` (read-only) and `tools` (read-only, shaped `{ type: "function", function: { name, description, parameters } }`). The agent calls `model.run(request, { signal, onopen })`: `signal` is the abort signal of that round, and when `onopen` is never called the agent still sets the message to `"writing"` and emits `request-open` as soon as the first delta arrives.
 
-Every field of `AgentNS.Delta` is optional: `content` (a string or a `MessageContentSection[]` whose sections carry `index`), `tool_calls`, `function_call`, `tool_call_id`, `name`, `role`, `status`, `finish_reason`, `reasoning`, `hidden`, `omit`, `usage`. The accumulation rules of `applyChunk(receiver, delta)`: a string `content` is appended; an array `content` is merged by `index` (`text` and `image_url.url` are appended, `detail` overwrites); `tool_calls` are merged by `index`, `id` and the function name overwrite, and `arguments` replace the accumulated value as a whole when the delta already starts with what was accumulated and are appended otherwise; `function_call.name` overwrites while `arguments` is appended; `reasoning.text` is appended and `receipts` overwrite or append by `id`; `usage` and `finish_reason` are assigned as they are.
+Every field of `AgentNS.Delta` is optional: `content` (a string or a `MessageContentSection[]` whose sections carry `index`), `tool_calls`, `function_call`, `tool_call_id`, `name`, `role`, `status`, `finish_reason`, `reasoning`, `hidden`, `omit`, `usage`. The accumulation rules of `applyChunk(receiver, delta)`: a string `content` is appended; an array `content` is merged by `index` (`text` is appended); `tool_calls` are merged by `index`, `id` and the function name overwrite, and `arguments` replace the accumulated value as a whole when the delta already starts with what was accumulated and are appended otherwise; `function_call.name` overwrites while `arguments` is appended; `reasoning.text` is appended and `receipts` overwrite or append by `id`; `usage` and `finish_reason` are assigned as they are.
 
 Error contract: an error thrown before the first delta is wrapped by the agent as `AgentError("request-failed", message, { cause })`, and an error thrown while the stream is read is wrapped as `stream-failed`; an instance that already is an `AgentError` is kept as it is; when the round was aborted, the abort itself is thrown and the message is recorded as `abort`.
 
@@ -178,7 +178,7 @@ The order in which one tool call is handled:
 1. Append one `Message.Tool(call)` (`status: "pending"`) per `tool_call` of `type: "function"`; all tools of a round run concurrently;
 2. Look up the implementation by function name in `tools`; when there is none, the `onUnknownTool` hook runs and `unknown-tool` is emitted once it lets it through;
 3. Build the `ToolCallContext`: `agent`, `cwd`, `session_id`, `tool_call`, `tool`, `result_message`, `signal`; when `function.arguments` is present it is parsed with `JSON.parse` into `parsed_args`, and on failure the error message is recorded in `parse_error`;
-4. Decide the result text: the rejection text of the hook; when nothing matched and nothing rejected, `未知工具: <name>，没有找到对应的工具实现。`; when `parse_error` is present, `参数解析错误: <parse_error>` plus a line `请检查你提供的参数格式，确保是合法的 JSON。`; otherwise `tool.call(ctx.parsed_args ?? {}, ctx)` runs, a string is written as it is and an array is copied first, and a thrown error is written as `执行工具 <name> 时出错: <message>` (all four are Chinese source strings);
+4. Decide the result text: the rejection text of the hook; when nothing matched and nothing rejected, `unknown tool: <name>, no matching tool implementation was found`; when `parse_error` is present, `argument parse error: <parse_error>` plus a line `check the argument format you provided and make sure it is valid JSON`; otherwise `tool.call(ctx.parsed_args ?? {}, ctx)` runs, a string is written as it is and an array is copied first, and a thrown error is written as `tool <name> failed: <message>`;
 5. The `status` of the result message is the outcome of that call: `completed` when the tool returned a result, `error` when it threw or `parse_error` was set, `abort` when the round was aborted before a result came back (the body carries `aborted_reason`, any partial output is kept); when an implementation was matched and nothing rejected, `onToolEnd` runs and `tool-end` is emitted.
 
 ## Abort strategy
@@ -225,7 +225,7 @@ console.log(messages.at(-1)?.content);   // pong
 ## Naming conventions
 
 - Fields are snake_case everywhere: `AgentNS` messages, entries, deltas and content sections, `Message` and the context objects, and the rows, views and tRPC projections they become in the SDK. Functions, methods, local variables and type names stay camelCase / PascalCase.
-- Protocol fields keep the spelling of the source protocol: OpenAI Chat Completions `function_call`, `tool_calls`, `tool_call_id`, `finish_reason`, `image_url`, `file_id` / `file_data` / `filename`, and `usage`'s `prompt_tokens` / `completion_tokens` / `total_tokens`; OpenAI Responses `call_id`, `output_index`, `incomplete_details`, `input_tokens` / `output_tokens`, `encrypted_content`; Anthropic Messages `tool_use_id`, `input_schema`, `stop_reason`, `media_type`, `cache_*`; ACP's camelCase fields (`sessionId`, `toolCallId`, `configId`, `currentValue`, `stopReason`, `updatedAt`, `_meta`). `asset_id`, `mime_type`, `width`, `height` and `label` on `AssetImageSection` are local fields.
+- Protocol fields keep the spelling of the source protocol: OpenAI Chat Completions `function_call`, `tool_calls`, `tool_call_id`, `finish_reason`, `image_url`, `file_id` / `file_data` / `filename`, and `usage`'s `prompt_tokens` / `completion_tokens` / `total_tokens`; OpenAI Responses `call_id`, `output_index`, `incomplete_details`, `input_tokens` / `output_tokens`, `encrypted_content`; Anthropic Messages `tool_use_id`, `input_schema`, `stop_reason`, `media_type`, `cache_*`; ACP's camelCase fields (`sessionId`, `toolCallId`, `configId`, `currentValue`, `stopReason`, `updatedAt`, `_meta`). The `type: "asset"`, `asset_id`, `mime_type`, `width`, `height` and `label` of `AssetSection` are local fields.
 - Identifiers use `<entity>_id` (`message_id`, `session_id`, `model_id`, `asset_id`); a row's own key is `id`.
 - Time: rows, memory and the wire use epoch milliseconds with `*_at` names; file metadata written to disk uses ISO strings.
 - Error codes and reject reasons are kebab-case (`request-failed`, `agent-missing`).

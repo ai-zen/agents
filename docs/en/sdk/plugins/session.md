@@ -74,7 +74,7 @@ Besides the methods behind the procedures above, `Sessions` offers the following
 
 - Waking a session (`session.wake`) refreshes the agent definition (`app.agents.refresh`), reads the project-level settings, resolves the model, opens the workspace (`app.workspaces.open`) and takes the tool list from that workspace's assembly, restores the history and starts the agent. Without the workspace service this flow cannot complete.
 - The assembly request comes from the session row: `permissions` are those of the agent definition (all denied when the definition is missing), and `shape` is `human` or `child` depending on `lineage`, see [Capabilities](../../host/guide/capabilities.md).
-- Agent hooks: `assetTransportHooks` (rewriting image sections for the wire, see [Asset plugin](asset.md)), every pipeline hook of `app.pipelines`, and the guard threshold of the agent definition (`hardLineOf`).
+- Agent hooks: every pipeline hook of `app.pipelines`, and the guard threshold of the agent definition (`hardLineOf`).
 - When the form service is present, deleting a session calls `app.forms.forget`; when the asset service is present, deleting a session releases assets that are no longer referenced.
 - `Sessions` declares neither `requires` nor `needs`: every other service it reads is provided by preinstalled plugins, so the install order of `app.start()` does not depend on it.
 

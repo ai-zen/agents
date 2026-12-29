@@ -181,12 +181,12 @@ async function draw(
   app: App,
   cwd: string,
   image_model_id: string,
-): Promise<AgentNS.AssetImageSection> {
+): Promise<AgentNS.AssetSection> {
   const blocks = (await new GenerateImageTool(app).call(
     { ...DRAW, model: image_model_id },
     toolContext({ cwd, session_id: "s-gen" }),
   )) as readonly AgentNS.ContentBlock[];
-  return blocks[0] as AgentNS.AssetImageSection;
+  return blocks[0] as AgentNS.AssetSection;
 }
 
 async function send(
@@ -209,7 +209,7 @@ async function send(
   live.push({
     content: [
       { type: "text", text: "这张图里是什么" },
-      { type: "image", asset_id: options.asset_id, mime_type: "image/png" },
+      { type: "asset", asset_id: options.asset_id, mime_type: "image/png" },
     ],
   });
   await until(

@@ -65,13 +65,12 @@ Core carries no vendor protocol adapter. Ready-made adapters live in [agents-sdk
 - **Model**: implement the four protected methods of `Model`. `formatBody` turns the request into a body, `post` sends it and returns the raw stream, `formatStream` turns that stream into `AgentNS.Delta` increments, and `formatError` turns an exception into an `AgentError`. The `declaration` states the input kinds (`text` / `image` / `file`), whether tools are supported, and optionally the context window and the thinking levels; the kernel passes messages through and does not read the declaration — it is for the caller (for example the SDK's tool and model capability checks).
 - **Tools**: put objects that implement `name`, `description`, `parameters` and `call` into the `tools` array; `CallbackTool` implements the same interface with a callback. `requires` and `requiresModelInput` are judged by the caller — the kernel only looks a tool up by name when the model asks for it and runs the requested tools concurrently.
 - **Messages**: pass `messages` at construction as the beginning of the history. From then on the message array is the whole state, and at the start of the next batch a repair step corrects half-written messages and unpaired tool results.
-- **Images and files**: put `image_url` (`url` may be an http(s) address or a `data:` URL) or `file` (`file_id` / `file_data` / `filename`) content blocks into a user message; the kernel hands them to the model adapter as they are. An `image` section with an asset id belongs to the SDK asset store and is resolved by the SDK model adapters.
+- **Assets**: a message's `content` has only two section kinds, `text` and `asset` (`{ type: "asset", asset_id }`, optionally with `mime_type`, `width`, `height`, `label`); the caller keeps the bytes itself, and the kernel hands the sections to the model adapter as they are, which turns them into the image or file blocks of its own protocol.
   ```ts
   const agent = new Agent({ model, messages: [Message.System("Describe the image.")], lifetime: "one-shot" });
-  const image = await readFile("photo.png");
   const messages = await agent.runOnce([
     { type: "text", text: "What is in this image?" },
-    { type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` } },
+    { type: "asset", asset_id: "asset-1", mime_type: "image/png" },
   ]);
   ```
 - **Request parameters**: `params` supplies `max_output_tokens`, `reasoning_level`, `temperature` and `stop`, which are passed to the model adapter as they are on every request.

@@ -6,7 +6,6 @@ import type { Model, Tool } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import type { RowCells, RowCreationFacts } from "../../app/Rows.js";
 import type { Translator } from "../../app/translator/index.js";
-import { assetTransportHooks } from "../asset/transport.js";
 import type { AgentDefinitionRead } from "../agents/Agents.js";
 import { DENY_ALL } from "../agents/Permissions.js";
 import { emitFact } from "../../app/events.js";
@@ -215,7 +214,7 @@ function assetIdsIn(messages: readonly { content?: AgentNS.MessageContent }[]): 
   const ids = new Set<string>();
   for (const message of messages) {
     for (const block of blocksOf(message.content)) {
-      if (block.type === "image") ids.add(block.asset_id);
+      if (block.type === "asset") ids.add(block.asset_id);
     }
   }
   return ids;
@@ -1284,8 +1283,6 @@ export class Sessions {
       frozen.sent,
     );
 
-    session.agent.use(assetTransportHooks(this.app));
-
     session.agent.use(this.app.pipelines.hooks());
 
     if (options?.queue === "caller") await session.restoreHistory();
@@ -1524,7 +1521,7 @@ export class Sessions {
     if (session === undefined) return ids;
     for (const message of session.agent.messages) {
       for (const block of blocksOf(message.content)) {
-        if (block.type === "image") ids.add(block.asset_id);
+        if (block.type === "asset") ids.add(block.asset_id);
       }
     }
     return ids;
@@ -1766,8 +1763,6 @@ export class Sessions {
     if (guardLine !== undefined) {
       agent.use(hardLineOf(guardLine, this.app.translator.at({ cwd })));
     }
-    agent.use(assetTransportHooks(this.app));
-
     const messages = await agent.runOnce(
       {
         content: request.content,

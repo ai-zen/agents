@@ -20,17 +20,6 @@ export function applyChunk(receiver: AgentNS.Message, delta: AgentNS.Delta): voi
             } as AgentNS.MessageContentSection;
           }
 
-          if ("image_url" in deltaSection) {
-            const currentSection = receiver.content[index] as AgentNS.ImageUrlContentSection;
-            currentSection["type"] = "image_url";
-            currentSection["image_url"] ??= { url: "" };
-
-            currentSection["image_url"].url += deltaSection.image_url?.url ?? "";
-            if (deltaSection.image_url?.detail) {
-              currentSection["image_url"].detail = deltaSection.image_url.detail;
-            }
-          }
-
           if ("text" in deltaSection) {
             const currentSection = receiver.content[index] as AgentNS.TextContentSection;
             currentSection["type"] = "text";

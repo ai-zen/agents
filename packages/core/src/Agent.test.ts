@@ -125,7 +125,7 @@ describe("四态在 Agent 里各落成什么", () => {
       "assistant:completed",
     ]);
     expect(messages[2]?.content).toBe("结果 1");
-    expect(messages[3]?.content).toBe("执行工具 boom 时出错: 炸了");
+    expect(messages[3]?.content).toBe("tool boom failed: 炸了");
 
     const sent = model.requests[1]?.messages ?? [];
     expect(sent.map((message) => `${message.role}:${message.status}`)).toEqual([
@@ -174,7 +174,7 @@ describe("被中断的回合", () => {
       expect(assistant?.status).toBe(AgentNS.MessageStatus.Completed);
       expect(result?.role).toBe("tool");
       expect(result?.status).toBe(AgentNS.MessageStatus.Aborted);
-      expect(result?.content).toBe("用户中断了会话");
+      expect(result?.content).toBe("the user interrupted the session");
 
       agent.resumeInboxOutput();
       const answered = nextIdle(agent);
@@ -228,7 +228,7 @@ describe("被中断的回合", () => {
       const [, , result] = agent.messages;
       expect(result?.role).toBe("tool");
       expect(result?.status).toBe(AgentNS.MessageStatus.Aborted);
-      expect(result?.content).toBe("用户中断了会话");
+      expect(result?.content).toBe("the user interrupted the session");
       expect(result?.tool_call_id).toBe("call-1");
 
       const sent = model.requests[1]?.messages ?? [];

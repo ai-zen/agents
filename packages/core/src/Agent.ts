@@ -95,7 +95,7 @@ export interface RequestReadyEvent extends EventBase {
   request: ChatRequest & { messages: AgentNS.Message[] };
 }
 
-export interface RequestFailedEvent extends EventBase {
+export interface RequestErrorEvent extends EventBase {
   answer: AgentNS.Message;
   error: Error;
 }
@@ -149,7 +149,7 @@ export interface AgentEvents {
   delta: DeltaEvent;
   "request-ready": RequestReadyEvent;
   "request-open": AnswerEvent;
-  "request-failed": RequestFailedEvent;
+  "request-error": RequestErrorEvent;
   "response-finished": AnswerEvent;
   denied: DeniedEvent;
   failed: FailedEvent;
@@ -238,7 +238,7 @@ export class Agent extends AgentContext {
         const wrapped = error instanceof Error ? error : new Error(String(error));
         this.emit("failed", { agent: this, error: wrapped });
 
-        if (deniable) return `插件 ${String(hook)} 抛错：${wrapped.message}`;
+        if (deniable) return `plugin ${String(hook)} threw: ${wrapped.message}`;
       }
     }
     return undefined;
@@ -356,12 +356,12 @@ export class Agent extends AgentContext {
         try {
           this.emit("request-ready", { agent: this, request: innerCtx.request });
 
-          const open = (): void => {
+          const onopen = (): void => {
             answer.status = AgentNS.MessageStatus.Writing;
             this.emit("request-open", { agent: this, answer });
           };
-          const failed = (cause: unknown): void => {
-            this.emit("request-failed", {
+          const onerror = (cause: unknown): void => {
+            this.emit("request-error", {
               agent: this,
               answer,
               error: cause instanceof Error ? cause : new Error(String(cause)),
@@ -371,8 +371,8 @@ export class Agent extends AgentContext {
           try {
             for await (const delta of this.model.run(innerCtx.request, {
               signal: controller.signal,
-              onopen: open,
-              onerror: failed,
+              onopen,
+              onerror,
             })) {
               this.emit("delta", { agent: this, chunk: delta, source: { answer } });
               applyChunk(answer, delta);
@@ -414,7 +414,7 @@ export class Agent extends AgentContext {
                 const failedContent = (error: unknown): string => {
                   const text =
                     (error as { message?: string } | undefined)?.message ?? String(error);
-                  return `执行工具 ${call.function?.name} 时出错: ${text}`;
+                  return `tool ${call.function?.name} failed: ${text}`;
                 };
 
                 let toolDenied: string | undefined;
@@ -431,10 +431,10 @@ export class Agent extends AgentContext {
                     result.content = toolDenied;
                     toolStatus = AgentNS.MessageStatus.Completed;
                   } else if (!matched) {
-                    result.content = `未知工具: ${call.function?.name}，没有找到对应的工具实现。`;
+                    result.content = `unknown tool: ${call.function?.name}, no matching tool implementation was found`;
                     toolStatus = AgentNS.MessageStatus.Completed;
                   } else if (toolCtx.parse_error) {
-                    result.content = `参数解析错误: ${toolCtx.parse_error}\n请检查你提供的参数格式，确保是合法的 JSON。`;
+                    result.content = `argument parse error: ${toolCtx.parse_error}\ncheck the argument format you provided and make sure it is valid JSON`;
                     toolStatus = AgentNS.MessageStatus.Error;
                   } else {
                     const running = matched.call(toolCtx.parsed_args ?? {}, toolCtx).then(

@@ -268,7 +268,7 @@ export class Assets {
 export function assetIdsOf(content: readonly AgentNS.MessageContentSection[]): string[] {
   const ids = new Set<string>();
   for (const block of content) {
-    if (block.type === "image") ids.add(block.asset_id);
+    if (block.type === "asset") ids.add(block.asset_id);
   }
   return [...ids];
 }

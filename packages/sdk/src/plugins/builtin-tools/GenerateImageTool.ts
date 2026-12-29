@@ -1,6 +1,6 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
-import { imageSectionOf } from "../asset/records.js";
+import { assetSectionOf } from "../asset/records.js";
 import type { DomainName } from "../workspace/Sources.js";
 
 import type { EndpointRow, ImageModelRow } from "../models/records.js";
@@ -170,7 +170,7 @@ export class GenerateImageTool implements Tool {
           endpoint,
           ...(provider_session_id === undefined ? {} : { provider_session_id }),
         });
-        blocks.push(imageSectionOf(row));
+        blocks.push(assetSectionOf(row));
       } catch (cause) {
         return `generate_image failed: the image could not be stored as an asset (${describe(cause)})`;
       }

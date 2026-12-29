@@ -17,7 +17,7 @@ function uploader(): {
     upload: async ({ base64, mime }) => {
       asked.push({ base64, mime });
       return {
-        type: "image",
+        type: "asset",
         asset_id: `asset-${asked.length}`,
         mimeType: mime,
         width: 8,
@@ -83,7 +83,7 @@ describe("夹了图：交回一组内容段，段的次序照客户端给的次�
     expect(asked).toEqual([{ base64: "iVBORw0KGgo=", mime: "image/png" }]);
     expect(folded).toEqual([
       { type: "text", text: "这张图里有什么？" },
-      { type: "image", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
+      { type: "asset", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
     ]);
 
     const sections: AgentNS.MessageContentSection[] | undefined = Array.isArray(folded)
@@ -106,7 +106,7 @@ describe("夹了图：交回一组内容段，段的次序照客户端给的次�
 
     expect(folded).toEqual([
       { type: "text", text: "甲\na.md (https://example.test/a.md)" },
-      { type: "image", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
+      { type: "asset", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
       { type: "text", text: "乙" },
     ]);
   });
@@ -123,8 +123,8 @@ describe("夹了图：交回一组内容段，段的次序照客户端给的次�
       { base64: "YmJi", mime: "image/jpeg" },
     ]);
     expect(folded).toEqual([
-      { type: "image", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
-      { type: "image", asset_id: "asset-2", mimeType: "image/jpeg", width: 8, height: 6 },
+      { type: "asset", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
+      { type: "asset", asset_id: "asset-2", mimeType: "image/jpeg", width: 8, height: 6 },
     ]);
   });
 
@@ -133,7 +133,7 @@ describe("夹了图：交回一组内容段，段的次序照客户端给的次�
     const folded = await promptText([imageBlock(), { type: "text", text: "收尾" }], upload);
 
     expect(folded).toEqual([
-      { type: "image", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
+      { type: "asset", asset_id: "asset-1", mimeType: "image/png", width: 8, height: 6 },
       { type: "text", text: "收尾" },
     ]);
   });
@@ -209,7 +209,7 @@ describe("图落不了域：这一条 prompt 就失败，不退回成「只发�
     const upload: UploadImage = async ({ base64 }) => {
       asked.push(base64);
       if (asked.length === 2) throw new HostError("internal", "宿主这条查询没成", {});
-      return { type: "image", asset_id: "asset-1", mimeType: "image/png" };
+      return { type: "asset", asset_id: "asset-1", mimeType: "image/png" };
     };
 
     const outcome = await promptText([imageBlock("YWFh"), imageBlock("YmJi")], upload).then(

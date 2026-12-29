@@ -2,13 +2,18 @@ import {
   AgentError,
   AgentNS,
   type ChatParams,
-  type ChatRequest,
   type ReasoningLevel,
 } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel } from "./EndpointModel.js";
+import type {
+  NeutralMessage,
+  NeutralRequest,
+  NeutralSection,
+  NeutralTextSection,
+} from "./neutral.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";
 
@@ -44,7 +49,7 @@ export class ChatCompletionsModel extends EndpointModel {
 
   readonly systemMessages = "in-place";
 
-  protected async formatBody(request: ChatRequest, stream = true): Promise<unknown> {
+  protected async formatNeutral(request: NeutralRequest, stream = true): Promise<unknown> {
     return {
       ...this.formatParams(request.params),
 
@@ -56,7 +61,7 @@ export class ChatCompletionsModel extends EndpointModel {
             stream_options: { include_usage: true },
           }
         : {}),
-      messages: await this.formatMessages(request.messages),
+      messages: this.formatMessages(request.messages),
 
       ...(request.tools.length === 0 ? {} : { tools: request.tools }),
     };
@@ -75,30 +80,28 @@ export class ChatCompletionsModel extends EndpointModel {
     return text;
   }
 
-  private async formatMessages(
-    messages: readonly AgentNS.Message[],
-  ): Promise<Record<string, unknown>[]> {
+  private formatMessages(messages: readonly NeutralMessage[]): Record<string, unknown>[] {
     const wire: Record<string, unknown>[] = [];
     for (const message of messages) {
       const content = message.content;
 
       if (message.role === AgentNS.Role.Tool && Array.isArray(content)) {
-        wire.push(...(await this.wireToolResult(message, content)));
+        wire.push(...this.wireToolResult(message, content));
         continue;
       }
-      wire.push(await this.wireMessage(message));
+      wire.push(this.wireMessage(message));
     }
     return wire;
   }
 
-  private async wireMessage(message: AgentNS.Message): Promise<Record<string, unknown>> {
+  private wireMessage(message: NeutralMessage): Record<string, unknown> {
     const wire: Record<string, unknown> = {
       role: message.role,
 
       content:
         typeof message.content === "string" || message.content === undefined
           ? message.content
-          : await this.wireContent(message.content),
+          : this.wireContent(message.content),
     };
     if (message.tool_calls !== undefined && message.tool_calls.length > 0) {
       wire.tool_calls = message.tool_calls.map(wireToolCall);
@@ -113,12 +116,12 @@ export class ChatCompletionsModel extends EndpointModel {
     return wire;
   }
 
-  private async wireToolResult(
-    message: AgentNS.Message,
-    blocks: readonly AgentNS.MessageContentSection[],
-  ): Promise<Record<string, unknown>[]> {
+  private wireToolResult(
+    message: NeutralMessage,
+    blocks: readonly NeutralSection[],
+  ): Record<string, unknown>[] {
     const texts: string[] = [];
-    const media: AgentNS.MessageContentSection[] = [];
+    const media: NeutralSection[] = [];
     for (const block of blocks) {
       if (block.type === "text") texts.push(block.text);
       else media.push(block);
@@ -132,43 +135,28 @@ export class ChatCompletionsModel extends EndpointModel {
     if (message.tool_call_id !== undefined) tool.tool_call_id = message.tool_call_id;
     if (media.length === 0) return [tool];
 
-    const sections = await Promise.all(media.map((block) => this.wireSection(block)));
     return [
       tool,
       {
         role: AgentNS.Role.User,
         content: [
           { type: "text", text: `[${message.tool_call_id ?? "工具"} 的输出]` },
-          ...sections,
+          ...media.map((block) => wireSection(block)),
         ],
       },
     ];
   }
 
-  private receiptsForWire(message: AgentNS.Message): AgentNS.ReasoningReceipt[] | undefined {
+  private receiptsForWire(message: NeutralMessage): AgentNS.ReasoningReceipt[] | undefined {
     const receipts = message.reasoning?.receipts;
     if (receipts === undefined || receipts.length === 0) return undefined;
     if (message.model_id !== this.id) return undefined;
     return receipts;
   }
 
-  private async wireContent(
-    blocks: readonly AgentNS.MessageContentSection[],
-  ): Promise<string | unknown[]> {
+  private wireContent(blocks: readonly NeutralSection[]): string | unknown[] {
     if (blocks.every((block) => block.type === "text")) return textOf(blocks);
-    return Promise.all(blocks.map((block) => this.wireSection(block)));
-  }
-
-  private async wireSection(block: AgentNS.MessageContentSection): Promise<unknown> {
-    if (block.type === "text") return { type: "text", text: block.text };
-    if (block.type === "image") return await this.wireImage(block);
-    return block;
-  }
-
-  private async wireImage(block: AgentNS.AssetImageSection): Promise<Record<string, unknown>> {
-    const asset = await this.wireAsset(block);
-    if ("fileId" in asset) return { type: "file", file: { file_id: asset.fileId } };
-    return { type: "image_url", image_url: { url: asset.url } };
+    return blocks.map((block) => wireSection(block));
   }
 
   protected formatParams(params: ChatParams | undefined): Record<string, unknown> {
@@ -324,7 +312,20 @@ function isRole(value: string): value is AgentNS.Role {
   return value === "system" || value === "user" || value === "assistant" || value === "tool";
 }
 
-function textOf(blocks: readonly AgentNS.MessageContentSection[]): string {
+function wireSection(block: NeutralSection): unknown {
+  if (block.type === "text") return { type: "text", text: block.text };
+  if (block.type === "image_url") return { type: "image_url", image_url: { url: block.url } };
+  return {
+    type: "file",
+    file: {
+      ...(block.file_id === undefined ? {} : { file_id: block.file_id }),
+      ...(block.file_data === undefined ? {} : { file_data: block.file_data }),
+      ...(block.filename === undefined ? {} : { filename: block.filename }),
+    },
+  };
+}
+
+function textOf(blocks: readonly NeutralTextSection[]): string {
   let text = "";
   for (const block of blocks) {
     if (block.type === "text") text += block.text;

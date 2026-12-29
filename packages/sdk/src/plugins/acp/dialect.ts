@@ -122,7 +122,7 @@ async function acpBlockOf(
         ? { type: "text", text }
         : { type: "text", text: noteOf("一个「text」内容块，没有文字内容") };
     }
-    case "image":
+    case "asset":
       return imageBlockOf(section, bytesOf);
     default:
       return { type: "text", text: unsendableNote(kindOfSection(section)) };

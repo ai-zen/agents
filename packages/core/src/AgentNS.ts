@@ -40,25 +40,15 @@ export namespace AgentNS {
     function?: FunctionCall;
   }
 
-  export interface ImageUrlContentSection {
-    index?: number;
-    type: "image_url";
-    image_url: {
-      url: string;
-
-      detail?: "low" | "high" | "original" | "auto";
-    };
-  }
-
   export interface TextContentSection {
     index?: number;
     type: "text";
     text: string;
   }
 
-  export interface AssetImageSection {
+  export interface AssetSection {
     index?: number;
-    type: "image";
+    type: "asset";
 
     asset_id: string;
     mime_type?: string;
@@ -69,20 +59,11 @@ export namespace AgentNS {
     label?: string;
   }
 
-  export interface FileContentSection {
-    index?: number;
-    type: "file";
-    file_id?: string;
-    file_data?: string;
-    filename?: string;
-  }
-
-  export type MessageContentSection =
-    ImageUrlContentSection | TextContentSection | FileContentSection | AssetImageSection;
+  export type MessageContentSection = TextContentSection | AssetSection;
 
   export type MessageContent = string | MessageContentSection[];
 
-  export type ContentBlock = TextContentSection | AssetImageSection;
+  export type ContentBlock = TextContentSection | AssetSection;
 
   export type ToolResult = string | readonly MessageContentSection[];
 

@@ -184,12 +184,8 @@ function at(
 
       assets: {
         fileIdOf: (asset_id, endpoint_id) => app.assets.fileIdOf(asset_id, endpoint_id),
-        contentOf: async (asset_id) => {
-          const row = app.assets.get(asset_id);
-          if (row === undefined) return undefined;
-          const bytes = await app.assets.bytesOf(asset_id);
-          return bytes === undefined ? undefined : { bytes, mime_type: row.mime };
-        },
+        rowOf: (asset_id) => app.assets.get(asset_id),
+        bytesOf: (asset_id) => app.assets.bytesOf(asset_id),
       },
     }),
     params,
