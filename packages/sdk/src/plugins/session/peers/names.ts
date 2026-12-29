@@ -6,6 +6,8 @@ export const POST_MESSAGE_TOOL = "post_message";
 
 export const WAKE_SESSION_TOOL = "wake_session";
 
+export const UPDATE_SESSION_TOOL = "update_session";
+
 export type PeerSessionActivity = "working" | "pending" | "idle";
 
 export type PeerSessionRejectReason =
@@ -36,6 +38,20 @@ export type PeerSessionWoken =
   | { found: true; label: string; delivered: false; reason: PeerSessionWakeRejectReason };
 
 export type PeerSessionSendRejectReason = "gone" | "dead" | "paused";
+
+export type PeerSessionUpdateRejectReason =
+  "nothing-to-update" | "lineage-self" | "lineage-missing" | "lineage-cycle";
+
+export type PeerSessionUpdated =
+  | { found: false }
+  | {
+      found: true;
+      ok: true;
+      session_id: string;
+      name: string;
+      lineage: string | null;
+    }
+  | { found: true; ok: false; reason: PeerSessionUpdateRejectReason };
 
 export type PeerSessionPosted =
   { ok: true; owned: boolean } | { ok: false; reason: PeerSessionSendRejectReason };

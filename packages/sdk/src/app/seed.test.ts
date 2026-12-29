@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { factoryDocuments } from "../factory/index.js";
+import { factoryAgentsOf, factoryDocuments } from "../factory/index.js";
 import { pathsFor } from "./paths.js";
 import { MemoryBlobs } from "../plugins/memory-blobs/MemoryBlobs.js";
 import { MemoryBlobsPlugin } from "../plugins/memory-blobs/index.js";
@@ -79,7 +79,13 @@ describe("出厂预装助手定义：default / router / worker", () => {
     }
     const router = agents.find((one) => one.id === "router")!;
     expect(router.messages[0]!.content).toContain("Router");
-    expect(router.messages[0]!.content).toContain("Read files, search, and run quick read-only checks yourself");
+    expect(router.messages[0]!.content).toContain(
+      "Read files, search, and run quick read-only checks yourself",
+    );
+    expect(router.messages[0]!.content).toContain("Do everything else through other sessions");
+    expect(router.messages[0]!.content).toContain(
+      "Reuse a session only when the new task is directly related",
+    );
     expect(router.messages[0]!.content).toContain("post_message");
     const worker = agents.find((one) => one.id === "worker")!;
     expect(worker.permissions.tools).toEqual({ deny: ["create_session"] });
@@ -87,6 +93,10 @@ describe("出厂预装助手定义：default / router / worker", () => {
     expect(worker.messages[0]!.content).toContain("Worker");
     const fallback = agents.find((one) => one.id === "default")!;
     expect(fallback.messages[0]!.content).toContain("Do simple tasks yourself");
+    for (const one of agents) {
+      expect(one.messages[0]!.content).toContain("./.ai-zen/TODO.md");
+      expect(one.messages[0]!.content).toContain("only the task itself");
+    }
   });
 
   it("默认 App 起起来：三份预装定义都写进 agents 目录，router 改过还能 reset 回出厂", async () => {
@@ -112,6 +122,23 @@ describe("出厂预装助手定义：default / router / worker", () => {
       ).toContain("Router");
     } finally {
       await app.stop();
+    }
+  });
+});
+
+describe("出厂定义里的平台提示：PowerShell 那句只在 win32 出现", () => {
+  it("win32 的三份提示词都带 PowerShell 那句；其他平台一个字都不带", () => {
+    const win = factoryAgentsOf("win32");
+    const linux = factoryAgentsOf("linux");
+    for (const one of win) {
+      expect(one.messages[0]!.content).toContain(
+        "On Windows, shell commands run PowerShell (powershell.exe), not in cmd.exe.",
+      );
+      expect(one.messages[0]!.content).toContain("Current operating system: win32.");
+    }
+    for (const one of linux) {
+      expect(one.messages[0]!.content).not.toContain("PowerShell");
+      expect(one.messages[0]!.content).toContain("Current operating system: linux.");
     }
   });
 });

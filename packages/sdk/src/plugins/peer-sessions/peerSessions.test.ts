@@ -24,6 +24,7 @@ import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
+  UPDATE_SESSION_TOOL,
 } from "../session/peers/names.js";
 import { createPeerSessionTools } from "./peerSessionTools.js";
 import { PeerSessionsPlugin } from "./index.js";
@@ -76,7 +77,9 @@ MODEL_FAMILIES[REPLY_FAMILY] = ReplyingModel;
 const REPLY_CONFIG = {
   version: 2,
   endpoints: [{ id: "replying", base_url: "http://127.0.0.1:1/v1", api_key: "peers-test" }],
-  text_models: [{ id: "replying", endpoint_id: "replying", model_name: "replying", family: REPLY_FAMILY }],
+  text_models: [
+    { id: "replying", endpoint_id: "replying", model_name: "replying", family: REPLY_FAMILY },
+  ],
 };
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -246,9 +249,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     await until(() => answersOf(app, child).length === 1, "下级答完第一句");
     await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
 
-    const status = createPeerSessionTools(app).find(
-      (one) => one.name === READ_SESSION_STATUS_TOOL,
-    );
+    const status = createPeerSessionTools(app).find((one) => one.name === READ_SESSION_STATUS_TOOL);
     if (status === undefined) throw new Error("`read_session_status` 没有造出来");
     const answer = JSON.parse(
       String(await status.call({ session_id: child }, toolContext({ cwd, session_id: parent }))),
@@ -433,7 +434,7 @@ function agentIdSchemaOf(tool: Tool): AgentIdSchema {
 }
 
 describe("`create_session` 的 `agent_id` 枚举当前已加载的 agent 定义", () => {
-  it("enum 列着当前每一条定义的 id 与 null，type 仍是 [\"string\",\"null\"]，没有重复", async () => {
+  it('enum 列着当前每一条定义的 id 与 null，type 仍是 ["string","null"]，没有重复', async () => {
     const { app } = await bench();
     const schema = agentIdSchemaOf(createSessionToolOf(app));
 
@@ -582,5 +583,109 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
     expect(answer.rejected).toBe("workspace-missing");
     expect(app.sessions.list(workspace_id).length).toBe(before);
     expect(app.workspaces.list()).toHaveLength(1);
+  });
+});
+
+async function update(
+  app: App,
+  cwd: string,
+  from: string,
+  args: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const tool = createPeerSessionTools(app).find((one) => one.name === UPDATE_SESSION_TOOL);
+  if (tool === undefined) throw new Error("`update_session` 没有造出来");
+  const answer = await tool.call(args, toolContext({ cwd, session_id: from }));
+  return JSON.parse(String(answer)) as Record<string, unknown>;
+}
+
+describe("update_session：改名称与血缘", () => {
+  it("改名称：写入 name，name_source 记 user；自动命名之后不会把它盖回去", async () => {
+    const { app, cwd, parent } = await bench();
+    const child = await delegate(app, cwd, parent, "干活的");
+
+    const answer = await update(app, cwd, parent, { session_id: child, name: "干活的·改名" });
+
+    expect(answer.found).toBe(true);
+    expect(answer.name).toBe("干活的·改名");
+    const row = app.sessions.row(child);
+    expect(row?.name).toBe("干活的·改名");
+    expect(row?.name_source).toBe("user");
+    expect(String(answer.hint)).toContain("user-chosen");
+  });
+
+  it("换爹：lineage 指到另一段，之后的回答投给新的父会话，post_message 也算 owned", async () => {
+    const { app, cwd, parent } = await bench();
+    const child = await delegate(app, cwd, parent, "过继的");
+    await until(() => answersOf(app, child).length === 1, "子会话答完第一句");
+    await until(
+      () => arrivalsOf(app, parent).some((row) => saysAnswer(row, "过继的")),
+      "亲爹先收到第一句",
+    );
+
+    const adopter = app.sessions.create({
+      workspace_id: app.sessions.row(parent)!.workspace_id,
+    }).id;
+    const answer = await update(app, cwd, parent, { session_id: child, lineage: adopter });
+
+    expect(answer.lineage).toBe(adopter);
+    expect(app.sessions.row(child)?.lineage).toBe(adopter);
+    expect((await post(app, cwd, adopter, child, "再说一句")).owned).toBe(true);
+    expect((await post(app, cwd, parent, child, "再说一句")).owned).toBe(false);
+  });
+
+  it("升格为主会话：lineage 写成 null，之后不再自动回投", async () => {
+    const { app, cwd, parent } = await bench();
+    const child = await delegate(app, cwd, parent, "升格的");
+    await until(() => arrivalsOf(app, parent).length >= 1, "亲爹先收到一句");
+
+    const before = arrivalsOf(app, parent).length;
+    const answer = await update(app, cwd, parent, { session_id: child, lineage: null });
+
+    expect(answer.lineage).toBeNull();
+    expect(app.sessions.row(child)?.lineage).toBeNull();
+    await delegate(app, cwd, child, "孙子");
+    await settle();
+    expect(arrivalsOf(app, parent).length).toBe(before);
+  });
+
+  it("知道 id 就能改别处的会话：不是自己开的也照改", async () => {
+    const { app, cwd, parent } = await bench();
+    const other = app.sessions.create({ workspace_id: app.sessions.row(parent)!.workspace_id });
+
+    const answer = await update(app, cwd, other, { session_id: parent, name: "别人替我改的" });
+
+    expect(answer.name).toBe("别人替我改的");
+    expect(app.sessions.row(parent)?.name).toBe("别人替我改的");
+  });
+
+  it("被拒的四种：什么都没给、父会话是自己、没有那个会话、目标已在它下面（成环）", async () => {
+    const { app, cwd, parent } = await bench();
+    const child = await delegate(app, cwd, parent, "儿子");
+    const grandchild = await delegate(app, cwd, child, "孙子");
+
+    expect(await update(app, cwd, parent, { session_id: child })).toMatchObject({
+      found: true,
+      rejected: "nothing-to-update",
+    });
+    expect(await update(app, cwd, parent, { session_id: child, lineage: child })).toMatchObject({
+      rejected: "lineage-self",
+    });
+    expect(
+      await update(app, cwd, parent, { session_id: child, lineage: "s-没这个" }),
+    ).toMatchObject({
+      rejected: "lineage-missing",
+    });
+    expect(
+      await update(app, cwd, parent, { session_id: parent, lineage: grandchild }),
+    ).toMatchObject({ rejected: "lineage-cycle" });
+    expect(app.sessions.row(child)?.lineage).toBe(parent);
+  });
+
+  it("没有那个会话：found 为 false，不动任何东西", async () => {
+    const { app, cwd, parent } = await bench();
+
+    expect(
+      await update(app, cwd, parent, { session_id: "s-没这个", name: "改不了" }),
+    ).toMatchObject({ found: false });
   });
 });

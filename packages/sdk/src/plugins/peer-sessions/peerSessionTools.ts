@@ -7,10 +7,12 @@ import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
+  UPDATE_SESSION_TOOL,
   WAKE_SESSION_TOOL,
   type PeerSessionActivity,
   type PeerSessionRejectReason,
   type PeerSessionSendRejectReason,
+  type PeerSessionUpdateRejectReason,
   type PeerSessionWakeRejectReason,
 } from "../session/peers/names.js";
 
@@ -122,6 +124,30 @@ const WAKE_DELIVERED_HINT =
   "created (and nobody is attending it directly), and it does not otherwise. Nothing is owed here " +
   "beyond the wake.";
 
+const UPDATE_REJECT_HINTS: Record<PeerSessionUpdateRejectReason, string> = {
+  "nothing-to-update":
+    "Neither `name` nor `lineage` was given, so nothing changed. Give at least one of them.",
+  "lineage-self":
+    "That is the session itself: a session cannot be its own parent. Nothing changed.",
+  "lineage-missing":
+    "There is no such session to become the parent: no record of that id, so nothing changed.",
+  "lineage-cycle":
+    "That session is below this one already (it is its child, or a child of its child), so making it the parent would close a loop of parents. Nothing changed.",
+};
+
+const UPDATE_HINT =
+  "`name` is the session's name: what the session list shows and what `read_session_status` returns as `label`; it is marked as user-chosen, so automatic naming does not overwrite it. Nothing else about the session changed — its history, tools, agent, workspace and automatic handoff switch stay as they were.";
+
+function lineageHint(lineage: string | null): string {
+  if (lineage === null) {
+    return "It is now a main session: its answers stay with it instead of going to a parent on their own, and it is no longer reclaimed automatically.";
+  }
+  return (
+    `Its parent is now "${lineage}": when it goes idle and nobody is attending it, its answer ` +
+    "is delivered to that session, and `post_message` from that session counts as owned."
+  );
+}
+
 const WAKE_ONLY_HINT =
   "It is up with nothing in hand, so it will be idle right away. That was the point — the session " +
   "is addressable again, and later post_message calls will reach it instead of failing with " +
@@ -135,6 +161,7 @@ export function createPeerSessionTools(app: PeerSessionToolsDeps): Tool[] {
     new ReadSessionStatusTool(app.sessions),
     new PostMessageTool(app.sessions),
     new WakeSessionTool(app.sessions),
+    new UpdateSessionTool(app.sessions),
   ];
 }
 
@@ -257,7 +284,8 @@ class ReadSessionStatusTool implements Tool {
     properties: {
       session_id: {
         type: "string",
-        description: "The session_id returned by create_session (that is the peer session's own id)",
+        description:
+          "The session_id returned by create_session (that is the peer session's own id)",
       },
     },
     required: ["session_id"],
@@ -307,7 +335,8 @@ class PostMessageTool implements Tool {
     properties: {
       session_id: {
         type: "string",
-        description: "The session_id returned by create_session (that is the peer session's own id)",
+        description:
+          "The session_id returned by create_session (that is the peer session's own id)",
       },
       content: {
         type: "string",
@@ -394,6 +423,80 @@ class WakeSessionTool implements Tool {
   }
 }
 
+class UpdateSessionTool implements Tool {
+  readonly name = UPDATE_SESSION_TOOL;
+  readonly description = [
+    "Change a session's name or its lineage (its parent). Any session may be updated as long as I",
+    "know its `session_id` — it does not have to be one I created.",
+    "`name` is what the session list shows and what `read_session_status` returns as `label`;",
+    "writing it marks the name as user-chosen, so automatic naming does not overwrite it.",
+    "`lineage` is the session's parent — the session it was created from. Setting it to another",
+    "session's id makes that session its parent: from then on its answers are delivered to the new",
+    "parent when it goes idle and nobody is attending it, and `post_message` from the new parent",
+    "counts as owned. Passing null promotes it to a main session: its answers stay with it and go",
+    "nowhere on their own, and it is no longer reclaimed automatically.",
+    "Leave a field out to keep it as it is; `name` or `lineage` must be given, at least one of them.",
+    "`lineage` has to be an existing session, must not be this session itself, and must not be one",
+    "of its own descendants (that would close a loop of parents).",
+    "Nothing else about the session changes: its history, tools, agent, workspace and automatic",
+    "handoff switch stay as they were.",
+  ].join(" ");
+  readonly parameters = {
+    type: "object",
+    properties: {
+      session_id: {
+        type: "string",
+        description: "The session_id of the session to update",
+      },
+      name: {
+        type: "string",
+        description:
+          "New name for that session (the label shown in the session list); leave it out to keep the current name",
+      },
+      lineage: {
+        type: ["string", "null"],
+        description:
+          "New parent session id, or null to promote it to a main session; leave it out to keep the current parent",
+      },
+    },
+    required: ["session_id"],
+    additionalProperties: false,
+  };
+
+  constructor(private readonly sessions: Sessions) {}
+
+  async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
+    void ctx;
+    const session_id = requiredText(input, "session_id");
+    const lineage = optionalLineage(input);
+    const updated = await this.sessions.updateForPeer({
+      session_id,
+      ...optionalText("name", input),
+      ...lineage,
+    });
+
+    if (!updated.found) return json({ found: false, hint: NOT_FOUND_HINT });
+
+    if (!updated.ok) {
+      return json({
+        found: true,
+        rejected: updated.reason,
+        hint: UPDATE_REJECT_HINTS[updated.reason],
+      });
+    }
+
+    const notes: string[] = [];
+    if (lineage.lineage !== undefined) notes.push(lineageHint(updated.lineage));
+    notes.push(UPDATE_HINT);
+    return json({
+      found: true,
+      name: updated.name,
+      lineage: updated.lineage,
+      hint: notes.join(" "),
+    });
+  }
+}
+
 function json(value: unknown): string {
   return JSON.stringify(value);
 }
@@ -435,4 +538,12 @@ function optionalText<K extends string>(key: K, input: unknown): Partial<Record<
   const value = (input as Record<string, unknown>)[key];
   if (typeof value !== "string" || value.length === 0) return {};
   return { [key]: value } as Partial<Record<K, string>>;
+}
+
+function optionalLineage(input: unknown): { lineage?: string | null } {
+  if (typeof input !== "object" || input === null) return {};
+  const value = (input as Record<string, unknown>).lineage;
+  if (value === null) return { lineage: null };
+  if (typeof value === "string" && value.length > 0) return { lineage: value };
+  return {};
 }

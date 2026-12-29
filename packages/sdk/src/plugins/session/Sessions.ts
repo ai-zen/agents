@@ -32,6 +32,8 @@ import type {
   PeerSessionPosted,
   PeerSessionSendRejectReason,
   PeerSessionStatus,
+  PeerSessionUpdated,
+  PeerSessionUpdateRejectReason,
   PeerSessionWoken,
 } from "./peers/names.js";
 import {
@@ -86,6 +88,11 @@ export type SessionsDeps = Pick<
   | "hasService"
 >;
 
+export type SessionIdLookup =
+  | { readonly kind: "ok"; readonly id: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "ambiguous"; readonly ids: readonly string[] };
+
 export interface HandoffTicket {
   readonly signal: AbortSignal;
 
@@ -119,6 +126,7 @@ export interface SessionPatch {
   readonly pinned?: boolean;
   readonly model_id?: string;
   readonly reasoning_level?: string | null;
+  readonly lineage?: string | null;
   readonly handoff_from?: string | null;
   readonly archived_at?: number | null;
 
@@ -195,6 +203,8 @@ export interface SessionGatesWrite {
 const IDEMPOTENCY_KEY_MAX = 255;
 
 const CHILD_RECLAIM_TICK_MS = 60_000;
+
+const SESSION_ID_PREFIX_MIN = 8;
 
 function wireMessageOf(row: MessageRow): AgentNS.Message {
   const { key, ...message } = row;
@@ -353,6 +363,18 @@ export class Sessions {
 
   row(id: string): SessionRow | undefined {
     return this.app.store.sessions.get(id);
+  }
+
+  resolveId(id: string): SessionIdLookup {
+    if (this.row(id) !== undefined) return { kind: "ok", id };
+    if (id.length < SESSION_ID_PREFIX_MIN) return { kind: "missing" };
+    const matched = this.app.store.sessions
+      .list()
+      .map((row) => row.id)
+      .filter((one) => one.startsWith(id));
+    if (matched.length === 1) return { kind: "ok", id: matched[0]! };
+    if (matched.length > 1) return { kind: "ambiguous", ids: matched };
+    return { kind: "missing" };
   }
 
   list(workspace_id?: string): SessionRow[] {
@@ -533,6 +555,7 @@ export class Sessions {
 
       reasoning_level:
         changes.reasoning_level === undefined ? row.reasoning_level : changes.reasoning_level,
+      lineage: changes.lineage === undefined ? row.lineage : changes.lineage,
       handoff_from: changes.handoff_from === undefined ? row.handoff_from : changes.handoff_from,
       archived_at: changes.archived_at === undefined ? row.archived_at : changes.archived_at,
 
@@ -917,6 +940,50 @@ export class Sessions {
     }
 
     return { ok: true, owned: this.row(input.to)?.lineage === input.from };
+  }
+
+  async updateForPeer(input: {
+    session_id: string;
+    name?: string;
+    lineage?: string | null;
+  }): Promise<PeerSessionUpdated> {
+    const row = this.row(input.session_id);
+    if (row === undefined) return { found: false };
+    if (input.name === undefined && input.lineage === undefined) {
+      return { found: true, ok: false, reason: "nothing-to-update" };
+    }
+    const lineage = input.lineage;
+    if (lineage !== undefined && lineage !== null) {
+      const refused = this.refusedLineage(input.session_id, lineage);
+      if (refused !== undefined) return { found: true, ok: false, reason: refused };
+    }
+    const patched = this.patch(input.session_id, {
+      ...(input.name === undefined ? {} : { name: input.name, name_source: "user" }),
+      ...(input.lineage === undefined ? {} : { lineage: input.lineage }),
+    });
+    return {
+      found: true,
+      ok: true,
+      session_id: patched.id,
+      name: patched.name,
+      lineage: patched.lineage,
+    };
+  }
+
+  private refusedLineage(
+    session_id: string,
+    lineage: string,
+  ): PeerSessionUpdateRejectReason | undefined {
+    if (lineage === session_id) return "lineage-self";
+    if (this.row(lineage) === undefined) return "lineage-missing";
+    const seen = new Set<string>();
+    let current: string | null = lineage;
+    while (current !== null && !seen.has(current)) {
+      if (current === session_id) return "lineage-cycle";
+      seen.add(current);
+      current = this.row(current)?.lineage ?? null;
+    }
+    return undefined;
   }
 
   async statusOf(id: string): Promise<PeerSessionStatus> {

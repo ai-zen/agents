@@ -332,6 +332,7 @@ export class Session {
       this.app.sessions.noteRuntime(this.id);
     });
     this.agent.on("idle", () => {
+      this.touch();
       this.app.sessions.noteRuntime(this.id);
     });
 

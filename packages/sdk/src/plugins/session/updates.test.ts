@@ -252,3 +252,26 @@ describe("session.update 上那三档状态", () => {
     stop();
   }, 30_000);
 });
+
+describe("updated_at：最后修改时间也是最后活动时间", () => {
+  it("开轮时刷一次，轮结束（idle）再刷一次", async () => {
+    const { client, session_id } = await hostWithSession();
+    const created = (await client.session.open.query({ session_id })).session.updated_at;
+
+    const { updates, stop } = await watch(client, session_id);
+    await until(() => updates.length > 0, "the snapshot frame");
+
+    holding.holdNext = true;
+    await client.session.push.mutate({ session_id, content: "一句" });
+    await until(() => holding.calls >= 1 && statesOf(updates).includes("working"), "开跑");
+    const started = (await client.session.open.query({ session_id })).session.updated_at;
+    expect(started).toBeGreaterThanOrEqual(created);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    holding.release();
+    await until(() => statesOf(updates).includes("idle"), "这一轮收尾");
+    const ended = (await client.session.open.query({ session_id })).session.updated_at;
+    expect(ended).toBeGreaterThan(started);
+    stop();
+  }, 30_000);
+});

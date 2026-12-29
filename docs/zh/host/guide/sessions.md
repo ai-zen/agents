@@ -144,5 +144,6 @@ handoff.start { session_id, mode?, kind? }  →  { session }
 | `post_message` | 向已有会话投递一条消息 |
 | `read_session_status` | 查看会话当前状态与最近一次回答的摘要（截断到 300 字符） |
 | `wake_session` | 唤醒空闲会话，可同时投递一条消息 |
+| `update_session` | 修改会话名称或 `lineage`（换成另一个父会话，或设为 `null` 升格为主会话）；不限归属，知道 `session_id` 即可 |
 
 创建者即「主人」：新会话的 `lineage` 指向创建它的会话，**其回答会自动回投给主人**，主人无需轮询；有人值守的子会话是例外，值守期间它的回答留在自己那里，不回投给主人。向并非自己创建的会话发送消息时，回答仍回到该会话的主人，发送方可用 `read_session_status` 查询一次。创建与发送都不限层级；无法解析模型时 `create_session` 与 `wake_session` 返回 `model-unresolved`，向没有 Agent 或已删除的会话发送消息时 `post_message` 返回 `dead` / `gone` / `paused`；`create_session` 的 `agent_id` 无对应定义时返回 `agent-missing`，`cwd` 不是已存在目录时返回 `workspace-missing`。一次性调用（`session.runOnce`）没有会话，不提供这些工具。细节见[平级会话参考](../../sdk/plugins/peer-sessions.md)。

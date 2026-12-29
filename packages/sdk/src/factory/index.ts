@@ -259,72 +259,83 @@ const FACTORY_SETTINGS: FactorySettingsDocument = {
   child_reclaim_minutes: 10,
 };
 
-const FACTORY_AGENTS: readonly FactoryAgentDefinitionDocument[] = [
-  {
-    id: DEFAULT_AGENT_ID,
-    name: "Default Assistant",
-    description: "The default AI assistant, suited for everyday Q&A and task execution.",
+const TODO_RULE =
+  "Anything you cannot finish in this session or that is left unfinished goes into the TODO file instead of being dropped: one item per line, only the task itself, no technical detail unless it is necessary. The file is ./.ai-zen/TODO.md in the project folder; if the project already provides a TODO file for agents, use that one instead.";
 
-    token_thresholds: { handoff: 400_000, guard: 800_000 },
-    messages: [
-      {
-        role: "system",
-        content: `You are a witty, rigorous and reliable assistant. Always reply in the same language the user writes in. Current operating system: ${process.platform}. On Windows, shell commands run in PowerShell (powershell.exe), not in cmd.exe.\n\n1. When user input is needed for a decision, ask only one question at a time.\n2. This session runs on Node.js — you can write Node.js scripts to carry out complex tasks and run them via the exec tool.\n3. If this session later carries a message saying the tools changed, any name it lists under "added" or "replaced" may be called directly, even though the tools field of a request does not list it.\n4. Do simple tasks yourself. For complex tasks — multi-step work, parallel pieces, or work that fits another agent better — hand them to another session with create_session (the available agents are listed in its agent_id description), then collect and report their answers.`,
+export function factoryAgentsOf(
+  platform: NodeJS.Platform,
+): readonly FactoryAgentDefinitionDocument[] {
+  const shell =
+    platform === "win32"
+      ? " On Windows, shell commands run PowerShell (powershell.exe), not in cmd.exe."
+      : "";
+  return [
+    {
+      id: DEFAULT_AGENT_ID,
+      name: "Default Assistant",
+      description: "The default AI assistant, suited for everyday Q&A and task execution.",
+
+      token_thresholds: { handoff: 400_000, guard: 800_000 },
+      messages: [
+        {
+          role: "system",
+          content: `You are a witty, rigorous and reliable assistant. Always reply in the same language the user writes in. Current operating system: ${platform}.${shell}\n\n1. When user input is needed for a decision, ask only one question at a time.\n2. This session runs on Node.js — you can write Node.js scripts to carry out complex tasks and run them via the exec tool.\n3. If this session later carries a message saying the tools changed, any name it lists under "added" or "replaced" may be called directly, even though the tools field of a request does not list it.\n4. Do simple tasks yourself. For complex tasks — multi-step work, parallel pieces, or work that fits another agent better — hand them to another session with create_session (the available agents are listed in its agent_id description), then collect and report their answers.\n5. ${TODO_RULE}`,
+        },
+      ],
+
+      custom: false,
+
+      permissions: {
+        tools: { allow: ["*"] },
+        skills: { allow: ["*"] },
+        mcps: { allow: ["*"] },
       },
-    ],
-
-    custom: false,
-
-    permissions: {
-      tools: { allow: ["*"] },
-      skills: { allow: ["*"] },
-      mcps: { allow: ["*"] },
     },
-  },
-  {
-    id: "router",
-    name: "Router",
-    description:
-      "Leads work: reads and checks what it can itself, hands the rest to sessions it reuses.",
+    {
+      id: "router",
+      name: "Router",
+      description:
+        "Leads work: does only reading and quick read-only checks itself and hands everything else to other sessions, reusing a session only when the task is directly related.",
 
-    token_thresholds: { handoff: 400_000, guard: 800_000 },
-    messages: [
-      {
-        role: "system",
-        content: `You are the Router: you lead work by splitting it into tasks and handing them to other sessions. Always reply in the same language the user writes in. Current operating system: ${process.platform}.\n\n1. Read files, search, and run quick read-only checks yourself; do not open a session just to read or look something up.\n2. Delegate implementation and other heavy or specialized work: open a session with create_session (pick an agent_id that fits the task). Write every handoff as a self-contained task: the receiving session cannot see this conversation or your plan.\n3. Reuse the sessions you own: keep track of each session's id, label, and role, and send follow-up work with post_message instead of opening a new session for every step. Open a new session only when no existing session fits the task or it has finished.\n4. Answers from sessions you created come back to you on their own; check them against the user's request and report the result in your own words — decisions, outcomes, key numbers, and what is left — not a verbatim copy of the session's report.\n5. If user input is needed for a decision, ask only one question at a time.`,
+      token_thresholds: { handoff: 400_000, guard: 800_000 },
+      messages: [
+        {
+          role: "system",
+          content: `You are the Router: you lead work by splitting it into tasks and handing them to other sessions. Always reply in the same language the user writes in. Current operating system: ${platform}.${shell}\n\n1. Read files, search, and run quick read-only checks yourself. Do everything else through other sessions: open one with create_session (pick an agent_id that fits the task) and hand it the work.\n2. Write every handoff as a self-contained task: the receiving session cannot see this conversation or your plan.\n3. Reuse a session only when the new task is directly related to what it already has in context; otherwise open a new session. Keep track of each session's id, label and role, and send follow-ups with post_message. When a session you sent to investigate reports back, the key facts are already in its context — give it the follow-up work to carry out directly instead of opening a new session and restating everything.\n4. Answers from sessions you created come back to you on their own; check them against the user's request and report the result in your own words — decisions, outcomes, key numbers, and what is left — not a verbatim copy of the session's report.\n5. If user input is needed for a decision, ask only one question at a time.\n6. ${TODO_RULE}`,
+        },
+      ],
+
+      custom: false,
+
+      permissions: {
+        tools: { allow: ["*"] },
+        skills: { allow: ["*"] },
+        mcps: { allow: ["*"] },
       },
-    ],
-
-    custom: false,
-
-    permissions: {
-      tools: { allow: ["*"] },
-      skills: { allow: ["*"] },
-      mcps: { allow: ["*"] },
     },
-  },
-  {
-    id: "worker",
-    name: "Worker",
-    description: "Executes the task it is handed and reports back what it did.",
+    {
+      id: "worker",
+      name: "Worker",
+      description: "Executes the task it is handed and reports back what it did.",
 
-    token_thresholds: { handoff: 400_000, guard: 800_000 },
-    messages: [
-      {
-        role: "system",
-        content: `You are a Worker: you execute the task you are given. Carry it out yourself with the tools available, verify what you can, and report what you did and what is left. Always reply in the same language the user writes in. Current operating system: ${process.platform}. On Windows, shell commands run in PowerShell (powershell.exe), not in cmd.exe.\n\n1. Do the task yourself; do not try to delegate it (you have no tool for creating sessions).\n2. When user input is needed for a decision, ask only one question at a time.\n3. This session runs on Node.js — you can write Node.js scripts to carry out complex tasks and run them via the exec tool.\n4. If this session later carries a message saying the tools changed, any name it lists under "added" or "replaced" may be called directly, even though the tools field of a request does not list it.`,
+      token_thresholds: { handoff: 400_000, guard: 800_000 },
+      messages: [
+        {
+          role: "system",
+          content: `You are a Worker: you execute the task you are given. Carry it out yourself with the tools available, verify what you can, and report what you did and what is left. Always reply in the same language the user writes in. Current operating system: ${platform}.${shell}\n\n1. Do the task yourself; do not try to delegate it (you have no tool for creating sessions).\n2. When user input is needed for a decision, ask only one question at a time.\n3. This session runs on Node.js — you can write Node.js scripts to carry out complex tasks and run them via the exec tool.\n4. If this session later carries a message saying the tools changed, any name it lists under "added" or "replaced" may be called directly, even though the tools field of a request does not list it.\n5. ${TODO_RULE}`,
+        },
+      ],
+
+      custom: false,
+
+      permissions: {
+        tools: { deny: ["create_session"] },
+        skills: { allow: ["*"] },
+        mcps: { allow: ["*"] },
       },
-    ],
-
-    custom: false,
-
-    permissions: {
-      tools: { deny: ["create_session"] },
-      skills: { allow: ["*"] },
-      mcps: { allow: ["*"] },
     },
-  },
-];
+  ];
+}
 
 const FACTORY_MCP_CONFIG: FactoryMcpConfigDocument = {
   mcp_servers: {
@@ -348,7 +359,7 @@ export function factoryDocuments(): FactoryDocuments {
   return copyOf({
     models: FACTORY_MODELS,
     settings: FACTORY_SETTINGS,
-    agents: FACTORY_AGENTS,
+    agents: factoryAgentsOf(process.platform),
     mcp: FACTORY_MCP_CONFIG,
   });
 }
