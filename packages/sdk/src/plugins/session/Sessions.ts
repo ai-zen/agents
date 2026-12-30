@@ -214,6 +214,8 @@ const IDEMPOTENCY_KEY_MAX = 255;
 
 const CHILD_RECLAIM_TICK_MS = 60_000;
 
+const SLOW_STEP_MS = 1_000;
+
 const SESSION_ID_PREFIX_MIN = 8;
 
 function wireMessageOf(row: MessageRow): AgentNS.Message {
@@ -1245,9 +1247,25 @@ export class Sessions {
   }
 
   private async bootstrap(id: string, row: SessionRow, options?: WakeOptions): Promise<Session> {
+    let stepAt = this.app.clock.now();
+    const step = (name: string): void => {
+      const now = this.app.clock.now();
+      const took = now - stepAt;
+      stepAt = now;
+      if (took < SLOW_STEP_MS) return;
+      this.app.log.info(
+        this.app.translator.t("唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms", {
+          id,
+          step: name,
+          ms: took,
+        }),
+      );
+    };
     await this.app.agents.refresh(row.agent_id);
+    step("agents.refresh");
 
     await this.app.settings.forWorkspace(row.workspace_id);
+    step("settings.forWorkspace");
     const resolved = resolveModel(this.app, {
       session_model_id: row.model_id,
 
@@ -1258,8 +1276,11 @@ export class Sessions {
 
       settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
     });
+    step("resolveModel");
     const workspace = await this.app.workspaces.open(row.workspace_id);
+    step("workspaces.open");
     const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
+    step("assembly");
 
     const frozen = this.sessionToolsOf(id, assembly.tools);
     const session = new Session(
@@ -1289,6 +1310,7 @@ export class Sessions {
 
     if (options?.queue === "caller") await session.restoreHistory();
     else await session.restore();
+    step("restore");
 
     session.attach();
 
@@ -1305,6 +1327,7 @@ export class Sessions {
     void session.agent.start();
 
     this.noteRuntime(id);
+    step("attach+start");
     return session;
   }
 

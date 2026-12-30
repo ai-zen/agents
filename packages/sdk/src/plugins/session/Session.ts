@@ -464,6 +464,7 @@ export class Session {
 
     source?: AgentNS.MessageSource;
   }): { message_id: string } {
+    const startedAt = this.app.clock.now();
     assertDeliverable(this.id, input.content, this.app.translator.t);
 
     if (this.agent.isInboxInputPaused) {
@@ -490,9 +491,12 @@ export class Session {
             { entity: "session", session_id: this.id, field: "idempotency_key" },
           );
         }
+        const now = this.app.clock.now();
+        this.noteSlowPush(startedAt, now, now, now);
         return { message_id: seen.id };
       }
     }
+    const keyedAt = this.app.clock.now();
 
     const message_id = this.app.ids.next();
     const at = this.app.clock.now();
@@ -533,13 +537,37 @@ export class Session {
       });
     }
 
+    const persistedAt = this.app.clock.now();
     this.agent.send({
       message_id,
       priority: entry.priority,
       source: entry.source,
       content: entry.content,
     });
+    this.noteSlowPush(startedAt, keyedAt, persistedAt, this.app.clock.now());
     return { message_id };
+  }
+
+  private noteSlowPush(
+    startedAt: number,
+    keyedAt: number,
+    persistedAt: number,
+    sentAt: number,
+  ): void {
+    const total = sentAt - startedAt;
+    if (total < SLOW_STEP_MS) return;
+    this.app.log.info(
+      this.app.translator.t(
+        "向会话「{session_id}」投递消息耗时 {total} ms（查重 {keyed} ms、落库 {persist} ms、入队 {queue} ms）",
+        {
+          session_id: this.id,
+          total,
+          keyed: keyedAt - startedAt,
+          persist: persistedAt - keyedAt,
+          queue: sentAt - persistedAt,
+        },
+      ),
+    );
   }
 
   clearInbox(): number {
@@ -691,6 +719,8 @@ function owesRound(history: readonly AgentNS.Message[], strategy: AbortedStrateg
 }
 
 const MAX_ASSETS_PER_MESSAGE = 4;
+
+const SLOW_STEP_MS = 1_000;
 
 const LOST_TOOL_RESULT_REASON = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
 

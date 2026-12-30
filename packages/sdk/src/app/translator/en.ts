@@ -853,4 +853,12 @@ export const en: Record<string, string> = {
     'After plugin "{id}" failed to install, rolling back also failed to uninstall an inner plugin: {why}',
   "插件「{id}」的 install 失败后，uninstall 也失败：{why}":
     'After plugin "{id}" failed to install, its uninstall also failed: {why}',
+  "定时任务「{id}」到点：开始投递到会话「{session_id}」（迟到 {late} ms）":
+    'Schedule "{id}" is due: starting delivery to session "{session_id}" ({late} ms late)',
+  "定时任务「{id}」已投递：wake {wake} ms，push {push} ms":
+    'Schedule "{id}" delivered: wake {wake} ms, push {push} ms',
+  "唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms":
+    'Waking session "{id}": step "{step}" took {ms} ms',
+  "向会话「{session_id}」投递消息耗时 {total} ms（查重 {keyed} ms、落库 {persist} ms、入队 {queue} ms）":
+    'Delivering a message to session "{session_id}" took {total} ms (dedupe {keyed} ms, persist {persist} ms, enqueue {queue} ms)',
 };

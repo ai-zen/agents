@@ -223,14 +223,31 @@ export class Schedules {
   }
 
   private async deliver(row: ScheduleRow, scheduled: number): Promise<void> {
+    const t = this.app.translator.t;
     const session_id = await this.targetSessionOf(row);
+    this.app.log.info(
+      t("定时任务「{id}」到点：开始投递到会话「{session_id}」（迟到 {late} ms）", {
+        id: row.id,
+        session_id,
+        late: this.app.clock.now() - scheduled,
+      }),
+    );
+    const beforeWake = this.app.clock.now();
     const session = await this.app.sessions.wake(session_id);
+    const afterWake = this.app.clock.now();
     session.push({
       content: row.message,
       priority: "high",
       source: { kind: "system", label: SCHEDULE_SOURCE_LABEL },
       idempotency_key: `schedule:${row.id}:${scheduled}`,
     });
+    this.app.log.info(
+      t("定时任务「{id}」已投递：wake {wake} ms，push {push} ms", {
+        id: row.id,
+        wake: afterWake - beforeWake,
+        push: this.app.clock.now() - afterWake,
+      }),
+    );
   }
 
   private async targetSessionOf(row: ScheduleRow): Promise<string> {
