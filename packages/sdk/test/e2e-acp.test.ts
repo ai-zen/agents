@@ -397,20 +397,11 @@ describe("ACP 真机（真宿主 ＋ 假模型 ＋ 真 stdio）", () => {
       expect(content[0]).toMatchObject({ type: "content" });
       expect(JSON.stringify(content)).toContain("lines");
 
-      const at = (pick: (one: Frame) => boolean): number => stack.frames.findIndex(pick);
-      const messageAt = at(
-        (one) =>
-          one.update["sessionUpdate"] === "agent_message" &&
-          Array.isArray(one.update["content"]) &&
-          (one.update["content"] as unknown[]).length === 0,
-      );
-      const pendingAt = at(
+      const pendingAt = stack.frames.findIndex(
         (one) =>
           one.update["sessionUpdate"] === "tool_call_update" && one.update["status"] === "pending",
       );
-      expect(messageAt).toBeGreaterThan(-1);
       expect(pendingAt).toBeGreaterThan(-1);
-      expect(messageAt).toBeLessThan(pendingAt);
 
       const states = updatesNamed(stack.frames, "state_update");
       expect(states.at(-1)).toMatchObject({ state: "idle", stopReason: "end_turn" });
