@@ -20,14 +20,14 @@
 
 | Tool | Purpose | Required domain |
 |---|---|---|
-| `load_mcp` | Connects to a server and reads its manifest (tools, resources, skills); `include_manifest: false` only connects and returns counts | — |
+| `load_mcp` | Connects to a server and reads its manifest (tools, resources, skills); `include_manifest: false` only connects and returns counts; `reconnect: true` drops the existing connection and connects again | — |
 | `call_mcp_tool` | Calls a tool on a server: `server`, `tool`, `arguments` (a JSON object string) | `assets` |
 | `read_mcp_resource` | Reads a resource: `server`, `uri` | `assets` |
 | `get_mcp_task_result` | Fetches the result of a long-running task by `server` and `task_id` | `assets` |
 | `cancel_mcp_task` | Cancels a long-running task by `server` and `task_id` | — |
 
 - Servers themselves are allowed through `permissions.mcps` (by server name); the tools above through `permissions.tools`. A tool only accepts servers in its allow-list; any other name answers `❌ MCP server "<name>" is not available here. Available servers: <list>`.
-- `load_mcp`: an unconfigured server answers `❌ MCP server "<name>" is not configured`. When the manifest is already at hand the connection is reused without reconnecting. With `include_manifest` not set to `false` the answer is `{ tools, resources, skills? }` (the `skills` key is absent when there are none); with `false` it is `{ server, connected: true, tools, resources, skills }` holding counts. A failed connection answers `Failed to connect to "<name>": <why>`.
+- `load_mcp`: an unconfigured server answers `❌ MCP server "<name>" is not configured`. When the manifest is already at hand the connection is reused without reconnecting, unless `reconnect: true` is passed (the existing connection is dropped and a fresh MCP session is opened, then the manifest is returned as usual). With `include_manifest` not set to `false` the answer is `{ tools, resources, skills? }` (the `skills` key is absent when there are none); with `false` it is `{ server, connected: true, tools, resources, skills }` holding counts. A failed connection answers `Failed to connect to "<name>": <why>`.
 - Calling any other tool while the server is not connected answers `Call load_mcp to connect "<name>" first`.
 - `call_mcp_tool` and the alias `mcp__<server>__<tool>` are the same call (the `unknown-tool-hint` plugin translates the alias). `arguments` must be a JSON object string: a parse failure answers `❌ call_mcp_tool: arguments is not valid JSON (...); expected a JSON object string such as {"key":"value"}`, and a parsed value that is not an object answers `❌ call_mcp_tool: arguments must be a JSON object string, got: ...`.
 - When the combined text output exceeds `max_tool_output`, it is written to `ai-zen/tool-output/<tool>-<stamp>-<rand>/result.txt` under the system temporary directory, and the answer becomes JSON with `outputTooLarge`, `warning`, `files`, `chars` and head/tail previews (`head`, `tail`, `omitted`); media blocks stay in the result. Images are stored as assets and returned as image content blocks; with a model that takes no image input the block degrades to the text `[Image] <filename> (the current model does not support image input; use a vision-capable model to view it)`. Other media are inlined as base64 file blocks.

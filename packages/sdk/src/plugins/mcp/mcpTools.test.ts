@@ -77,6 +77,23 @@ describe("load_mcp", () => {
     expect(bed.mcp.connections.size).toBe(1);
   });
 
+  it("带 reconnect: true：断开重连换一条新连接，清单照旧交回", async () => {
+    const { bed, config } = await bench("official-legacy-elicit-server.mjs");
+    const tool = new LoadMcpTool(bed.app, [config]);
+    const ctx = toolContext({ cwd: bed.cwd });
+
+    const first = await tool.call({ server: NAME, include_manifest: true }, ctx);
+    const before = bed.mcp.connections.clientOf(bed.cwd, NAME);
+    const again = await tool.call({ server: NAME, include_manifest: true, reconnect: true }, ctx);
+    const after = bed.mcp.connections.clientOf(bed.cwd, NAME);
+
+    expect(again).toBe(first);
+    expect(before).toBeDefined();
+    expect(after).toBeDefined();
+    expect(after).not.toBe(before);
+    expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
+  });
+
   it("点名一台不在放行名单里的服务器：回「没有配置这一台」，一台都不去连", async () => {
     const { bed, config } = await bench("official-legacy-elicit-server.mjs");
 

@@ -17,7 +17,7 @@ The counts and tool names below are illustrative; the real values come from the 
 | Placeholder (step 1) | Only `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, `get_mcp_task_result` and `cancel_mcp_task` enter the context; servers appear in the `server` parameter description and `enum` of `load_mcp` as name plus a one-line description, and the servers' own tools never enter the context. `permissions.mcps` and `permissions.tools` decide which servers and tools are visible. |
 | On-demand connection (step 2) | The connection is established only after the model calls `load_mcp`; concurrent calls on one connection share a single attempt. |
 | Manifest enters the context (step 3) | With `include_manifest` not set to `false`, the answer is `{ tools, resources, skills? }`. |
-| Renewal (steps 4–5) | Every tool call and every hit on an existing manifest resets the idle timer; with the manifest already in the context, `include_manifest: false` returns counts only. |
+| Renewal (steps 4–5) | Every tool call and every hit on an existing manifest resets the idle timer; with the manifest already in the context, `include_manifest: false` returns counts only; `reconnect: true` skips the reuse and reconnects after disconnecting. |
 | Reclaim (step 6) | Idle connections are dropped after 30 minutes for `stdio` and 5 minutes for `http` and `sse`; on a workspace refresh, servers that were removed or whose definition changed are disconnected too. |
 
 ## The same pattern for skills

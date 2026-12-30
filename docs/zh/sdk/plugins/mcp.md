@@ -20,14 +20,14 @@
 
 | 工具 | 作用 | 所需域 |
 |---|---|---|
-| `load_mcp` | 连接服务器并读取清单（工具、资源与技能）；`include_manifest: false` 只建立连接并返回数量 | — |
+| `load_mcp` | 连接服务器并读取清单（工具、资源与技能）；`include_manifest: false` 只建立连接并返回数量；`reconnect: true` 断开现有连接后重连 | — |
 | `call_mcp_tool` | 调用服务器上的工具：`server`、`tool`、`arguments`（JSON 对象字符串） | `assets` |
 | `read_mcp_resource` | 读取资源：`server`、`uri` | `assets` |
 | `get_mcp_task_result` | 按 `server`、`task_id` 取回长时任务的结果 | `assets` |
 | `cancel_mcp_task` | 按 `server`、`task_id` 取消长时任务 | — |
 
 - 服务器本身按 `permissions.mcps` 放行（服务器名）；以上工具按 `permissions.tools` 放行。工具只接受放行名单内的服务器，其他名称返回 `❌ MCP server "<name>" is not available here. Available servers: <list>`。
-- `load_mcp`：服务器未配置时返回 `❌ MCP server "<name>" is not configured`；清单已在手上时复用连接、不重连；`include_manifest` 不为 `false` 时返回 `{ tools, resources, skills? }`（没有技能时不带 `skills` 键），为 `false` 时返回 `{ server, connected: true, tools, resources, skills }` 的数量。连接失败返回 `Failed to connect to "<name>": <why>`。
+- `load_mcp`：服务器未配置时返回 `❌ MCP server "<name>" is not configured`；清单已在手上时复用连接、不重连，`reconnect: true` 例外（先断开再重连，换一条新的 MCP 会话，清单照旧交回）；`include_manifest` 不为 `false` 时返回 `{ tools, resources, skills? }`（没有技能时不带 `skills` 键），为 `false` 时返回 `{ server, connected: true, tools, resources, skills }` 的数量。连接失败返回 `Failed to connect to "<name>": <why>`。
 - 服务器尚未连接时调用其他工具，返回 `Call load_mcp to connect "<name>" first`。
 - `call_mcp_tool` 与别名 `mcp__<server>__<tool>` 等价（别名由 `unknown-tool-hint` 插件转换）。`arguments` 需为 JSON 对象字符串：解析失败返回 `❌ call_mcp_tool: arguments is not valid JSON (...); expected a JSON object string such as {"key":"value"}`，解析结果不是对象时返回 `❌ call_mcp_tool: arguments must be a JSON object string, got: ...`。
 - 文本输出合计超过 `max_tool_output` 时写入系统临时目录下的 `ai-zen/tool-output/<tool>-<stamp>-<rand>/result.txt`，并返回带 `outputTooLarge`、`warning`、`files`、`chars` 与头尾预览（`head`、`tail`、`omitted`）的 JSON；媒体块保留在结果中。图片存为素材并以图片内容块返回，当前模型不支持图片输入时降级为文本 `[Image] <filename> (the current model does not support image input; use a vision-capable model to view it)`；其他媒体以 base64 文件块内联。

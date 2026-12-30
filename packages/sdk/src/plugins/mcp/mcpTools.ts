@@ -32,7 +32,7 @@ function connectionsOf(deps: McpToolDeps): McpConnections {
 export class LoadMcpTool implements Tool {
   readonly name = LOAD_MCP_TOOL;
   readonly description =
-    "Connect to the specified MCP server and get the list of tools, resources and skills it exposes. Pass include_manifest=false to only establish the connection without returning the manifest (useful when the manifest is already in context).";
+    "Connect to the specified MCP server and get the list of tools, resources and skills it exposes. Pass include_manifest=false to only establish the connection without returning the manifest (useful when the manifest is already in context). Pass reconnect=true to drop the existing connection and connect again (a fresh MCP session), e.g. after the server restarted or changed its tools.";
   readonly parameters: AgentNS.ToolParameters;
 
   constructor(
@@ -52,13 +52,19 @@ export class LoadMcpTool implements Tool {
     if (config === undefined) return `❌ MCP server "${serverName}" is not configured`;
 
     const includeManifest = args.include_manifest !== false;
+    const reconnect = args.reconnect === true;
 
-    let manifest = connectionsOf(this.deps).manifestOf(ctx.cwd, serverName);
-    if (manifest !== undefined) {
-      connectionsOf(this.deps).touch(ctx.cwd, serverName);
+    const connections = connectionsOf(this.deps);
+    let manifest: McpServerManifest | undefined;
+    if (reconnect) {
+      await connections.disconnect(ctx.cwd, serverName);
     } else {
+      manifest = connections.manifestOf(ctx.cwd, serverName);
+      if (manifest !== undefined) connections.touch(ctx.cwd, serverName);
+    }
+    if (manifest === undefined) {
       try {
-        manifest = await connectionsOf(this.deps).connect(ctx.cwd, config);
+        manifest = await connections.connect(ctx.cwd, config);
       } catch (cause) {
         return `Failed to connect to "${serverName}": ${describe(cause)}`;
       }
@@ -107,6 +113,12 @@ function loadParameters(servers: readonly McpConnectable[]): AgentNS.ToolParamet
         description:
           "Whether to return the server's full capability manifest (tools and resources). null means true. If the manifest is already in your context (for example it was loaded earlier in this session but the connection was dropped after a process restart), set it to false to only establish the connection and return a summary, saving context tokens",
         default: true,
+      },
+      reconnect: {
+        type: "boolean",
+        description:
+          "Whether to drop an existing connection to the server and connect again before answering (default false: a connected server is reused). Use it when the server restarted or its tools changed and the connection may be stale",
+        default: false,
       },
     },
     required: ["server", "include_manifest"],

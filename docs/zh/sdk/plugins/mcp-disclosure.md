@@ -17,7 +17,7 @@ MCP 服务器可能各自带几十个工具，若把全部工具描述一次性�
 | 占位（步骤 1） | 进入上下文的只有 `load_mcp`、`call_mcp_tool`、`read_mcp_resource`、`get_mcp_task_result`、`cancel_mcp_task`；服务器在 `load_mcp` 的 `server` 参数说明与 `enum` 中以名称 + 一行摘要出现，服务器自己的工具不进入上下文。`permissions.mcps` 与 `permissions.tools` 决定哪些服务器与工具可见。 |
 | 按需连接（步骤 2） | 模型调用 `load_mcp` 之后才建立连接；同一连接的并发调用共用同一次建连。 |
 | 清单进入上下文（步骤 3） | `include_manifest` 不为 `false` 时，返回 `{ tools, resources, skills? }`。 |
-| 续期（步骤 4–5） | 每次工具调用与命中已有清单都会重置空闲计时；清单已在上下文中时，`include_manifest: false` 只返回数量。 |
+| 续期（步骤 4–5） | 每次工具调用与命中已有清单都会重置空闲计时；清单已在上下文中时，`include_manifest: false` 只返回数量；`reconnect: true` 跳过复用，断开后重新建连。 |
 | 收回（步骤 6） | 空闲后连接断开：`stdio` 30 分钟，`http` 与 `sse` 5 分钟；工作区刷新时，已移除或定义发生变化的服务器也会断开。 |
 
 ## 同一模式下的技能
