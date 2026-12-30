@@ -46,6 +46,7 @@ import {
   type SessionConfigFacts,
 } from "./configOptions.js";
 import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
+import { AsyncTerminals } from "./terminals.js";
 import { failureOfCategory, invalidParams } from "./failures.js";
 import {
   elicitationFormAdvertised,
@@ -156,6 +157,7 @@ export class AcpAgent {
   private readonly usage = new UsageStates();
 
   private readonly subagents = new SubagentStates();
+  private readonly terminals = new AsyncTerminals();
 
   private offRows: (() => void) | undefined;
 
@@ -238,6 +240,7 @@ export class AcpAgent {
     this.heldFrames.clear();
     this.sessionInfos.clear();
     this.configOptionStates.clear();
+    this.terminals.clear();
     this.usage.clear();
     this.subagents.clear();
     this.offRows?.();
@@ -546,6 +549,7 @@ export class AcpAgent {
   private forgetSession(session_id: string): void {
     this.formAsks.forget(session_id);
     this.toolCallStates.forget(session_id);
+    this.terminals.forget(session_id);
     this.sessionInfos.forget(session_id);
     this.configOptionStates.forget(session_id);
     this.usage.forget(session_id);
@@ -583,6 +587,7 @@ export class AcpAgent {
         (asset_id) => this.assetBytesOf(asset_id),
         this.t,
         this.services.log,
+        this.terminals,
       )) {
         if (this.tornDown(session_id)) return;
         if (session_id !== undefined && !this.keeps(session_id, notification)) continue;
@@ -841,18 +846,26 @@ async function translated(
   bytesOf: AssetBytesOf,
   t: Translator,
   log: Log,
+  terminals: AsyncTerminals,
 ): Promise<UpdateSessionNotification[]> {
   const update = updateIn(frame);
   if (update === undefined) return [acpFrameOf(frame)];
+  const session_id = sessionIdIn(frame, "session_id");
   let folded: AcpUpdate[] | undefined;
   try {
-    folded = await acpFrameUpdatesOf(update, bytesOf, t, log);
+    folded = await acpFrameUpdatesOf(
+      update,
+      bytesOf,
+      t,
+      log,
+      session_id === undefined ? undefined : { session_id, terminals },
+    );
   } catch (cause) {
     log.warn(t("[acp] 翻译一次更新失败：{why}", { why: describe(cause) }));
     return [acpFrameOf(frame)];
   }
 
-  if (folded === undefined) return [acpFrameOf(frame)];
+  if (folded === undefined) return [];
 
   return folded.map((one) => acpFrameOf(frame, one));
 }

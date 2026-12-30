@@ -23,26 +23,18 @@ export interface SessionInfo {
   readonly updatedAt?: string;
 }
 
-export function acpStandardUpdatesOf(
-  update: unknown,
-  t: Translator,
-  log: Log,
-): AcpUpdate[] | undefined {
-  if (typeof update !== "object" || update === null) return undefined;
+export function acpStandardUpdatesOf(update: unknown, t: Translator, log: Log): AcpUpdate[] {
+  if (typeof update !== "object" || update === null) return [];
   const record = update as Record<string, unknown>;
   const kind = record["sessionUpdate"];
   if (kind === "_notice") return noticeUpdatesOf(record, t, log);
   if (kind === "_session") return sessionUpdatesOf(record);
-  return undefined;
+  return [];
 }
 
-function noticeUpdatesOf(
-  record: Record<string, unknown>,
-  t: Translator,
-  log: Log,
-): AcpUpdate[] | undefined {
+function noticeUpdatesOf(record: Record<string, unknown>, t: Translator, log: Log): AcpUpdate[] {
   const row = record["notice"];
-  if (typeof row !== "object" || row === null) return undefined;
+  if (typeof row !== "object" || row === null) return [];
   const notice = row as Record<string, unknown>;
   const severity = severityOf(notice["level"]);
   const message = notice["message"];
@@ -55,7 +47,7 @@ function noticeUpdatesOf(
     typeof code !== "string" ||
     typeof noticeId !== "string"
   ) {
-    return undefined;
+    return [];
   }
   if (message === "") {
     log.warn(t("[acp] 没有正文的通知（code {code}）无法作为 ACP 通知发出", { code }));
@@ -73,19 +65,15 @@ function noticeUpdatesOf(
 
 function severityOf(level: unknown): string | undefined {
   if (level === "info" || level === "warning" || level === "error") return level;
-  return level === "success" ? "_success" : undefined;
+  return level === "success" ? "info" : undefined;
 }
 
-function sessionUpdatesOf(record: Record<string, unknown>): AcpUpdate[] | undefined {
-  const raw = record as unknown as AcpUpdate;
+function sessionUpdatesOf(record: Record<string, unknown>): AcpUpdate[] {
   const session = record["session"];
-
-  if (session === null) return [raw];
-  if (typeof session !== "object" || session === undefined) return undefined;
-  const row = session as Record<string, unknown>;
-  const info = sessionInfoOf(row);
-  if (info.title === undefined && info.updatedAt === undefined) return [raw];
-  return [raw, { sessionUpdate: "session_info_update", ...info }];
+  if (typeof session !== "object" || session === null) return [];
+  const info = sessionInfoOf(session as Record<string, unknown>);
+  if (info.title === undefined && info.updatedAt === undefined) return [];
+  return [{ sessionUpdate: "session_info_update", ...info }];
 }
 
 function sessionInfoOf(row: Record<string, unknown>): SessionInfo {

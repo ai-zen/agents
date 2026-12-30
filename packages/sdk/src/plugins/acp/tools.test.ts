@@ -216,7 +216,7 @@ describe("一帧折出来是几片、什么次序", () => {
   const fold = async (update: unknown) =>
     (await acpFrameUpdatesOf(update, bytesOf, passThrough, stderrLog)) ?? [];
 
-  it("带工具调用的整消息：消息那一片在前，工具调用那几片在后、按 tool_calls 的次序", async () => {
+  it("带工具调用、没有正文的整消息：不发空的助手消息，只有工具调用那几片、按 tool_calls 的次序", async () => {
     const folded = await fold(
       requested([
         { id: "call-1", function: { name: "read_file" } },
@@ -225,40 +225,38 @@ describe("一帧折出来是几片、什么次序", () => {
     );
 
     expect(folded.map((one) => one.sessionUpdate)).toEqual([
-      "agent_message",
       "tool_call_update",
       "tool_call_update",
     ]);
     expect(folded.map((one) => (one as { toolCallId?: string }).toolCallId)).toEqual([
-      undefined,
       "call-1",
       "call-2",
     ]);
   });
 
-  it("工具消息那一帧：先是那条消息，再是它那一次调用的状态", async () => {
+  it("工具消息那一帧：只有它那一次调用的状态，不再当成一条助手消息重复发", async () => {
     const folded = await fold(answered({ status: "completed" }));
-    expect(folded.map((one) => one.sessionUpdate)).toEqual(["agent_message", "tool_call_update"]);
-    expect((folded[1] as AcpToolCallUpdate).status).toBe("completed");
+    expect(folded.map((one) => one.sessionUpdate)).toEqual(["tool_call_update"]);
+    expect((folded[0] as AcpToolCallUpdate).status).toBe("completed");
   });
 
-  it("状态那一片、与一片都不折的那几片", async () => {
-    expect(
-      (await fold({ sessionUpdate: "state_update", state: "pending" })).map(
-        (one) => one.sessionUpdate,
-      ),
-    ).toEqual(["state_update"]);
-
-    const untouched: unknown[] = [
-      { sessionUpdate: "agent_message_chunk", message_id: "m1", text: "嗯" },
-      { sessionUpdate: "_notice", code: "x", message: "y" },
+  it("状态照标准映射、流式 chunk 折成标准形状、私有帧不出去", async () => {
+    expect(await fold({ sessionUpdate: "state_update", state: "pending" })).toEqual([
+      { sessionUpdate: "state_update", state: "running" },
+    ]);
+    expect(await fold({ sessionUpdate: "state_update", state: "idle" })).toEqual([
       { sessionUpdate: "state_update", state: "idle" },
-    ];
-    for (const update of untouched) {
-      expect(
-        await acpFrameUpdatesOf(update, bytesOf, passThrough, stderrLog),
-        JSON.stringify(update),
-      ).toBeUndefined();
-    }
+    ]);
+    expect(
+      await fold({ sessionUpdate: "agent_message_chunk", message_id: "m1", text: "嗯" }),
+    ).toEqual([
+      {
+        sessionUpdate: "agent_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "嗯" },
+      },
+    ]);
+    expect(await fold({ sessionUpdate: "_inbox", entries: [] })).toEqual([]);
+    expect(await fold({ sessionUpdate: "_notice", code: "x", message: "y" })).toEqual([]);
   });
 });

@@ -102,9 +102,9 @@ describe("历史那几条消息折成重放的几片", () => {
         content: "读出来的是这些",
       },
     ]);
-    expect(updates.map((one) => one.sessionUpdate)).toEqual(["agent_message", "tool_call_update"]);
-    expect(updates[1]).toMatchObject({ toolCallId: "call-1", status: "completed" });
-    expect((updates[1] as { content?: unknown }).content).toEqual([
+    expect(updates.map((one) => one.sessionUpdate)).toEqual(["tool_call_update"]);
+    expect(updates[0]).toMatchObject({ toolCallId: "call-1", status: "completed" });
+    expect((updates[0] as { content?: unknown }).content).toEqual([
       { type: "content", content: { type: "text", text: "读出来的是这些" } },
     ]);
   });

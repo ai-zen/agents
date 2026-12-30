@@ -105,42 +105,46 @@ describe("state_update 的 error 那一格过 ACP", () => {
 
   it("state 与 error 两格都要折的那一片，两格都折了", () => {
     const onAcp = acpStateUpdateOf({ sessionUpdate: "state_update", state: "pending", error });
-    expect(onAcp?.state).toBe("_pending");
+    expect(onAcp?.state).toBe("running");
     expect(Number.isInteger(onAcp?.error?.code)).toBe(true);
     expect(onAcp?.error?.data?.code).toBe(error.code);
   });
 
-  it("不必折的那几片一个字没动：交回 undefined", () => {
-    for (const [state, stopReason] of [
-      ["idle", undefined],
-      ["idle", "end_turn"],
-      ["idle", "cancelled"],
-      ["unknown", undefined],
+  it("同一档状态也照样是一份 ACP 能收下的快照；stopReason 原样带着", () => {
+    for (const [state, stopReason, onAcp] of [
+      ["idle", undefined, "idle"],
+      ["idle", "end_turn", "idle"],
+      ["idle", "cancelled", "idle"],
     ] as const) {
       const update = { sessionUpdate: "state_update", state, stopReason };
-      expect(acpStateUpdateOf(update)).toBeUndefined();
+      const mapped = acpStateUpdateOf(update);
+      expect(mapped?.state).toBe(onAcp);
+      expect((mapped as { stopReason?: unknown } | undefined)?.stopReason).toBe(stopReason);
     }
+    expect(acpStateUpdateOf({ sessionUpdate: "state_update", state: "unknown" })?.state).toBe(
+      "unknown",
+    );
   });
 
-  it("内部状态折成 ACP 的状态词：working→running、pending→_pending、idle 不动", () => {
+  it("内部状态折成 ACP 的标准状态词：working 与 pending 都是 running，idle 是 idle", () => {
     for (const [state, onAcp] of [
       ["working", "running"],
-      ["pending", "_pending"],
-      ["idle", undefined],
+      ["pending", "running"],
+      ["idle", "idle"],
     ] as const) {
       const update = { sessionUpdate: "state_update", state };
-      expect(acpStateUpdateOf(update)?.state ?? state).toBe(onAcp ?? state);
+      expect(acpStateUpdateOf(update)?.state).toBe(onAcp);
     }
   });
 
-  it("error 的形状不对时不抛，那一格原样带着", () => {
+  it("error 的形状不对时不抛，那一格不带出去", () => {
     const onAcp = acpStateUpdateOf({
       sessionUpdate: "state_update",
       state: "pending",
       error: { code: 7 },
     });
-    expect(onAcp?.state).toBe("_pending");
-    expect(onAcp?.error).toEqual({ code: 7 });
+    expect(onAcp?.state).toBe("running");
+    expect(onAcp?.error).toBeUndefined();
   });
 });
 
@@ -313,12 +317,12 @@ describe("`_notice` 那一片过 ACP", () => {
   const fold = (notice: unknown) =>
     acpFrameUpdatesOf({ sessionUpdate: "_notice", notice }, bytesOf, passThrough, stderrLog);
 
-  it("四档语气各折一档：三档照抄，`success` 走实现自留的 `_success`", async () => {
+  it("四档语气各折一档：三档照抄，`success` 落成标准里最接近的 `info`", async () => {
     const cases: [string, string][] = [
       ["info", "info"],
       ["warning", "warning"],
       ["error", "error"],
-      ["success", "_success"],
+      ["success", "info"],
     ];
     for (const [level, severity] of cases) {
       const folded = await fold(noticeRow({ level }));
@@ -353,9 +357,9 @@ describe("`_notice` 那一片过 ACP", () => {
     }
   });
 
-  it("认不出的那一行（没有 `notice` 格、语气读不出来）不折：原样转出去", async () => {
-    expect(await fold(undefined)).toBeUndefined();
-    expect(await fold(noticeRow({ level: "fatal" }))).toBeUndefined();
+  it("认不出的那一行（没有 `notice` 格、语气读不出来）不折，也不原样转出去", async () => {
+    expect(await fold(undefined)).toEqual([]);
+    expect(await fold(noticeRow({ level: "fatal" }))).toEqual([]);
   });
 });
 
@@ -363,34 +367,34 @@ describe("`_session` 那一片过 ACP", () => {
   const fold = (session: unknown) =>
     acpFrameUpdatesOf({ sessionUpdate: "_session", session }, bytesOf, passThrough, stderrLog);
 
-  it("整行照旧在前，再跟一片 `session_info_update`（名字与时间两格逐格对）", async () => {
+  it("只剩一片标准的 `session_info_update`（名字与时间两格逐格对）", async () => {
     const folded = await fold(sessionRow());
-    expect(folded?.map((one) => one.sessionUpdate)).toEqual(["_session", "session_info_update"]);
+    expect(folded).toEqual([
+      {
+        sessionUpdate: "session_info_update",
+        title: "读配置那个会话",
 
-    expect(folded?.[0]).toMatchObject({ sessionUpdate: "_session", session: sessionRow() });
-    expect(folded?.[1]).toEqual({
-      sessionUpdate: "session_info_update",
-      title: "读配置那个会话",
-
-      updatedAt: "2023-11-14T22:13:20.000Z",
-    });
+        updatedAt: "2023-11-14T22:13:20.000Z",
+      },
+    ]);
   });
 
   it("这一行还没名字（`name` 是空串）：只带 `updatedAt`，不把标题设成空串", async () => {
     const folded = await fold(sessionRow({ name: "" }));
-    expect(folded?.[1]).toEqual({
-      sessionUpdate: "session_info_update",
-      updatedAt: "2023-11-14T22:13:20.000Z",
-    });
+    expect(folded).toEqual([
+      {
+        sessionUpdate: "session_info_update",
+        updatedAt: "2023-11-14T22:13:20.000Z",
+      },
+    ]);
   });
 
-  it("`session: null`（这一行没了）：只发那一片 `_session`，没有元数据可带走", async () => {
-    const folded = await fold(null);
-    expect(folded?.map((one) => one.sessionUpdate)).toEqual(["_session"]);
+  it("`session: null`（这一行没了）：一片都不发，没有元数据可带走", async () => {
+    expect(await fold(null)).toEqual([]);
   });
 
-  it("形状不对的那一片不折：原样转出去", async () => {
-    expect(await fold(undefined)).toBeUndefined();
-    expect(await fold("一行字")).toBeUndefined();
+  it("形状不对的那一片不折、也不原样转出去", async () => {
+    expect(await fold(undefined)).toEqual([]);
+    expect(await fold("一行字")).toEqual([]);
   });
 });

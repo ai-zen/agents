@@ -8,6 +8,14 @@ import {
   type AcpNoticeUpdate,
   type AcpSessionInfoUpdate,
 } from "./notices.js";
+import {
+  AsyncTerminals,
+  finishedTaskOf,
+  type AcpBackgroundTerminal,
+  type AcpForegroundState,
+  type AcpRunningTask,
+  type AcpTerminalChange,
+} from "./terminals.js";
 import { acpToolCallUpdatesOf, type AcpToolCallUpdate } from "./tools.js";
 
 export type AcpContentBlock =
@@ -34,20 +42,59 @@ export async function acpMessageUpdateOf(
   if (kind !== "user_message" && kind !== "agent_message") return undefined;
   const message = record["message"];
   if (typeof message !== "object" || message === null) return undefined;
-  const id = (message as { id?: unknown }).id;
+  const messageRecord = message as Record<string, unknown>;
+  const role = messageRecord["role"];
+  if (role === "tool" || role === "function") return undefined;
+  const id = messageRecord["id"];
   if (typeof id !== "string" || id === "") return undefined;
+  const source = messageRecord["source"];
+  const pushed =
+    kind === "user_message" &&
+    typeof source === "object" &&
+    source !== null &&
+    typeof (source as { kind?: unknown }).kind === "string" &&
+    (source as { kind: string }).kind !== "user";
+  const content = await acpContentOf(message as AgentNS.Message, bytesOf);
+  if (content.length === 0) return undefined;
   return {
-    sessionUpdate: kind,
+    sessionUpdate: pushed ? "agent_message" : kind,
     messageId: id,
-    content: await acpContentOf(message as AgentNS.Message, bytesOf),
+    content,
   };
 }
 
-export type AcpStateName = "running" | "idle" | "_pending";
+export interface AcpMessageChunkUpdate {
+  readonly sessionUpdate: "agent_message_chunk" | "agent_thought_chunk";
+  readonly messageId: string;
+  readonly content: { readonly type: "text"; readonly text: string };
+}
+
+export function acpChunkUpdateOf(update: unknown): AcpMessageChunkUpdate | undefined {
+  if (typeof update !== "object" || update === null) return undefined;
+  const record = update as Record<string, unknown>;
+  const kind = record["sessionUpdate"];
+  if (kind !== "agent_message_chunk" && kind !== "agent_thought_chunk") return undefined;
+  const messageId = record["message_id"];
+  if (typeof messageId !== "string" || messageId === "") return undefined;
+  const content = record["content"];
+  const text =
+    typeof content === "object" &&
+    content !== null &&
+    (content as { type?: unknown }).type === "text" &&
+    typeof (content as { text?: unknown }).text === "string"
+      ? (content as { text: string }).text
+      : typeof record["text"] === "string"
+        ? record["text"]
+        : undefined;
+  if (text === undefined) return undefined;
+  return { sessionUpdate: kind, messageId, content: { type: "text", text } };
+}
+
+export type AcpStateName = AcpForegroundState;
 
 const ACP_STATE_OF: Readonly<Record<AgentNS.AgentState, AcpStateName>> = {
   working: "running",
-  pending: "_pending",
+  pending: "running",
   idle: "idle",
 };
 
@@ -57,8 +104,9 @@ export function acpStateOf(state: AgentNS.AgentState): AcpStateName {
 
 export interface AcpStateUpdate {
   readonly sessionUpdate: "state_update";
-  readonly state: string;
-
+  readonly state: AcpStateName;
+  readonly stopReason?: string;
+  readonly background?: readonly AcpBackgroundTerminal[];
   readonly error?: RpcErrorObject;
 }
 
@@ -66,22 +114,18 @@ export function acpStateUpdateOf(update: unknown): AcpStateUpdate | undefined {
   if (typeof update !== "object" || update === null) return undefined;
   const record = update as Record<string, unknown>;
   if (record["sessionUpdate"] !== "state_update") return undefined;
-  const folded: Record<string, unknown> = { ...record, sessionUpdate: "state_update" };
-  let changed = false;
   const state = record["state"];
-  if (state === "working" || state === "pending" || state === "idle") {
-    const onAcp = acpStateOf(state);
-    if (onAcp !== state) {
-      folded["state"] = onAcp;
-      changed = true;
-    }
+  if (state !== "working" && state !== "pending" && state !== "idle" && state !== "unknown") {
+    return undefined;
   }
+  const stopReason = record["stopReason"];
   const error = rpcErrorIn(record["error"]);
-  if (error !== undefined) {
-    folded["error"] = error;
-    changed = true;
-  }
-  return changed ? (folded as unknown as AcpStateUpdate) : undefined;
+  return {
+    sessionUpdate: "state_update",
+    state: state === "unknown" ? "unknown" : acpStateOf(state),
+    ...(typeof stopReason === "string" ? { stopReason } : {}),
+    ...(error === undefined ? {} : { error }),
+  };
 }
 
 function rpcErrorIn(error: unknown): RpcErrorObject | undefined {
@@ -168,33 +212,87 @@ function unsendableNote(kind: string): string {
   );
 }
 
-export interface AcpRawUpdate {
-  readonly sessionUpdate: string;
-}
-
 export type AcpUpdate =
   | AcpMessageUpdate
+  | AcpMessageChunkUpdate
   | AcpStateUpdate
+  | AcpTerminalChange
   | AcpToolCallUpdate
   | AcpNoticeUpdate
-  | AcpSessionInfoUpdate
-  | AcpRawUpdate;
+  | AcpSessionInfoUpdate;
+
+export interface AcpFrameContext {
+  readonly session_id: string;
+  readonly terminals: AsyncTerminals;
+}
 
 export async function acpFrameUpdatesOf(
   update: unknown,
   bytesOf: AssetBytesOf,
   t: Translator,
   log: Log,
+  context?: AcpFrameContext,
 ): Promise<AcpUpdate[] | undefined> {
-  const message = await acpMessageUpdateOf(update, bytesOf);
+  if (typeof update !== "object" || update === null) return undefined;
+  const record = update as Record<string, unknown>;
+  const kind = record["sessionUpdate"];
 
-  const calls = await acpToolCallUpdatesOf(update, (one) => acpContentOf(one, bytesOf));
-  if (message !== undefined || calls.length > 0) {
-    return [...(message === undefined ? [] : [message]), ...calls];
+  if (kind === "agent_message_chunk" || kind === "agent_thought_chunk") {
+    const chunk = acpChunkUpdateOf(update);
+    return chunk === undefined ? [] : [chunk];
   }
-  const state = acpStateUpdateOf(update);
-  if (state !== undefined) return [state];
-  return acpStandardUpdatesOf(update, t, log);
+
+  if (kind === "state_update") {
+    const state = acpStateUpdateOf(update);
+    if (state === undefined) return [];
+    if (context === undefined) return [state];
+    context.terminals.noteForeground(context.session_id, state.state);
+    return [{ ...state, background: context.terminals.background(context.session_id) }];
+  }
+
+  if (kind === "user_message" || kind === "agent_message") {
+    const updates: AcpUpdate[] = [];
+    if (kind === "user_message" && context !== undefined) {
+      const message = record["message"];
+      const finished =
+        typeof message === "object" && message !== null
+          ? finishedTaskOf(message as AgentNS.Message)
+          : undefined;
+      if (finished !== undefined)
+        updates.push(...context.terminals.finish(context.session_id, finished));
+    }
+    const messageUpdate = await acpMessageUpdateOf(update, bytesOf);
+    if (messageUpdate !== undefined) updates.push(messageUpdate);
+    const calls = await acpToolCallUpdatesOf(update, (one) => acpContentOf(one, bytesOf));
+    updates.push(...calls);
+    return updates;
+  }
+
+  if (kind === "_async_tasks") {
+    if (context === undefined) return [];
+    const tasks = runningTasksOf(record["tasks"]);
+    return tasks === undefined ? [] : context.terminals.tasks(context.session_id, tasks);
+  }
+
+  if (kind === "subagent_update") return [record as unknown as AcpUpdate];
+  if (kind === "_notice" || kind === "_session") return acpStandardUpdatesOf(update, t, log);
+  return [];
+}
+
+function runningTasksOf(value: unknown): AcpRunningTask[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const tasks: AcpRunningTask[] = [];
+  for (const one of value) {
+    if (typeof one !== "object" || one === null) continue;
+    const task_id = (one as { task_id?: unknown }).task_id;
+    if (typeof task_id !== "string" || task_id === "") continue;
+    const command = (one as { command?: unknown }).command;
+    tasks.push({
+      task_id,
+      ...(typeof command === "string" ? { command } : {}),
+    });
+  }
+  return tasks;
 }
 
 function kindOfSection(section: AgentNS.MessageContentSection): string {

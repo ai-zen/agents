@@ -34,6 +34,17 @@
 
 `AcpAgent` works with the host's sessions, workspaces, assets, forms and model catalog directly instead of going through host procedures. Sessions and history live in the same database, so what the editor sees is the same as what the other clients see (see [ACP](../../host/guide/acp.md)).
 
+## Update translation (standard ACP 2.0 only)
+
+The session update stream is sent as standard ACP 2.0 `session/update` variants; the host's own private frames (`_session`, `_notice`, `_form`, `_inbox`, `_paused`, `_handoff`, `_request_open`, `_message_removed`, `_async_tasks`, …) are not forwarded verbatim — those with a standard meaning are folded into standard variants:
+
+- Messages: messages the user sent become `user_message`; assistant messages become `agent_message`; tool result messages only become `tool_call_update` and are no longer repeated as an assistant message. Messages pushed into the session from a non-user source (async task results, peer session messages, scheduled tasks, …) become `agent_message` (shown as assistant text so every standard client displays them).
+- Streaming text: `agent_message_chunk` / `agent_thought_chunk` become `{ messageId, content: { type: "text", text } }`.
+- State: `working` and `pending` both become `running`; `idle` and `unknown` keep their names; `stopReason` and `error` travel in ACP's fields; every `state_update` carries the current background list.
+- Async tasks: every task in `_async_tasks` is a background terminal. When a task starts the agent first sends `terminal_update` (`terminalId` is the task id, with `command`) and then lists it in `state_update` as `background: [{ type: "terminal", terminalId }]`; when it ends the agent first sends the final `terminal_update` (`output` holds a base64 snapshot of the output, `exitStatus` the exit code; an empty object when cancelled or without a result) and then a `state_update` with it removed from `background`; the result message itself is shown in the transcript as `agent_message`.
+- `subagent_update`, `session_info_update` (name and time from `_session`) and `notice` (from `_notice`; `success` becomes `info`) are sent as standard variants; clients may ignore `notice`, so nothing depends on it being shown.
+- Replayed history uses the same standard variants only.
+
 ## Relations to other modules
 
 - [ACP](../../host/guide/acp.md): the editor configuration, the frame format and the request mapping.

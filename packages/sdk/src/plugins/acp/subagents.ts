@@ -1,5 +1,6 @@
 import type { SessionView } from "../session/records.js";
 import { acpStateOf } from "./dialect.js";
+import type { AcpForegroundState } from "./terminals.js";
 
 export interface AcpSubagentUpdate {
   readonly sessionUpdate: "subagent_update";
@@ -10,11 +11,7 @@ export interface AcpSubagentUpdate {
   readonly state: AcpSubagentState | null;
 }
 
-export type AcpSubagentState =
-  | { readonly state: "running" }
-  | { readonly state: "idle" }
-  | { readonly state: "_pending" }
-  | { readonly state: "unknown" };
+export type AcpSubagentState = { readonly state: AcpForegroundState };
 
 export function subagentUpdateOf(view: SessionView, cwd: string | undefined): AcpSubagentUpdate {
   return {

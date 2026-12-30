@@ -69,6 +69,8 @@ longer receives it when a handoff swaps it.
 
 - Additions for a desktop client: `form.pending` lists every form waiting for an answer across sessions; `session.context` (`Sessions.contextOf`) answers the session's workspace path, resolved model, memory file and assembled allowed tool/skill/MCP names without waking it; `mcp.servers.status` reports each server's connection state and `mcp.servers.test` connects on demand and answers tool/resource/skill counts (new codes `mcp-server-disabled`, `mcp-transport-missing`, `mcp-connect-failed`); an `async_exec` command ending also writes an `async-task-finished` / `async-task-failed` notice when the notices service is present.
 
+- The ACP bridge sends only standard ACP 2.0 `session/update` variants: streaming chunks carry `messageId` + content blocks; pushed messages from non-user sources (async task results, peer/scheduled messages) are shown as `agent_message`; tool result messages are only `tool_call_update`; `working`/`pending` map to `running`; `_async_tasks` become background terminals (`terminal_update` plus `state_update.background`, final `terminal_update` with output/exitStatus before removal); private host frames are no longer forwarded verbatim (`_session` yields `session_info_update`, `_notice` yields `notice` with `success` as `info`).
+
 ## [1.1.0] - 2026-11-09
 
 > Cancelling a handoff now means "go back to how it was". Before this release `Ctrl+C` only

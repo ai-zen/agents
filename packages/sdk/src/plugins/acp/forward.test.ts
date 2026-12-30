@@ -399,7 +399,7 @@ function requestedFrame(toolCalls: readonly unknown[]): unknown {
     session_id: "s1",
     update: {
       sessionUpdate: "agent_message",
-      message: { id: "m1", role: "assistant", tool_calls: toolCalls },
+      message: { id: "m1", role: "assistant", content: "我读一下", tool_calls: toolCalls },
     },
   };
 }
@@ -423,9 +423,19 @@ function toolFrame(overrides: Record<string, unknown> = {}): unknown {
 }
 
 function chunkAt(seen: readonly AnyMessage[], text: string): number {
-  return seen.findIndex(
-    (message) => methodOf(message) === "session/update" && updateOf(message)?.["text"] === text,
-  );
+  return seen.findIndex((message) => {
+    if (methodOf(message) !== "session/update") return false;
+    const update = updateOf(message);
+    if (update === undefined) return false;
+    if (update["text"] === text) return true;
+    const content = update["content"];
+    return (
+      typeof content === "object" &&
+      content !== null &&
+      (content as { type?: unknown }).type === "text" &&
+      (content as { text?: unknown }).text === text
+    );
+  });
 }
 
 let recorded: string[] = [];
@@ -602,7 +612,7 @@ describe("工具调用过 ACP 那几片", () => {
 
     expect(
       wire.seen.filter((one) => updateOf(one)?.["sessionUpdate"] === "agent_message"),
-    ).toHaveLength(4);
+    ).toHaveLength(2);
   });
 });
 
@@ -1202,14 +1212,14 @@ describe("D7 那两片标准变体在线上", () => {
 
     expect(updatesNamed(wire, "notice")[0]).toEqual({
       sessionUpdate: "notice",
-      severity: "_success",
+      severity: "info",
       title: "交接完了",
       _meta: { code: "handoff-done", noticeId: "n1" },
     });
     expect(updatesNamed(wire, "_notice")).toEqual([]);
   });
 
-  it("同一份 `_session` 重发：`_session` 每片照发，`session_info_update` 只发一片", async () => {
+  it("同一份 `_session` 重发：私有的 `_session` 不发，`session_info_update` 只发一片", async () => {
     const { wire, host } = await connect(async () => undefined);
 
     host.push(sessionFrame());
@@ -1218,7 +1228,7 @@ describe("D7 那两片标准变体在线上", () => {
     host.push(chunkFrame("尾"));
     await until(() => chunkAt(wire.seen, "尾") >= 0, "尾那一帧到了");
 
-    expect(updatesNamed(wire, "_session")).toHaveLength(2);
+    expect(updatesNamed(wire, "_session")).toEqual([]);
     expect(updatesNamed(wire, "session_info_update")).toHaveLength(1);
     expect(updatesNamed(wire, "session_info_update")[0]).toEqual({
       sessionUpdate: "session_info_update",

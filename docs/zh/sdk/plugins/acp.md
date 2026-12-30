@@ -34,6 +34,17 @@
 
 `AcpAgent` 读取的宿主服务为会话、工作区、素材、表单与模型目录；它不解析宿主路由，会话与历史均来自同一个数据库，因此编辑器中的会话与其他客户端看到的是同一批（见 [ACP](../../host/guide/acp.md)）。
 
+## 更新翻译（只发标准 ACP 2.0）
+
+会话的更新流按标准 ACP 2.0 的 `session/update` 变体发给客户端；宿主自己的私有帧（`_session`、`_notice`、`_form`、`_inbox`、`_paused`、`_handoff`、`_request_open`、`_message_removed`、`_async_tasks` 等）不原样转发（其中能对应标准语义的会折成标准变体）：
+
+- 文本消息：用户自己发的消息折成 `user_message`；助手消息折成 `agent_message`；工具结果消息只走 `tool_call_update`，不再重复成一条助手消息。被推送进会话、来源不是用户的消息（异步任务结果、别的会话来信、定时任务等）折成 `agent_message`（角色是助手，保证任何标准客户端都显示）。
+- 流式文字：`agent_message_chunk` / `agent_thought_chunk` 折成 `{ messageId, content: { type: "text", text } }`。
+- 状态：`working` 与 `pending` 都折成 `running`，`idle` 与 `unknown` 同名；`stopReason` 与 `error` 按 ACP 的字段带出；每次 `state_update` 都带当前的后台清单 `background`。
+- 异步任务：`_async_tasks` 里的每个任务是一条后台终端。任务开始时先发 `terminal_update`（`terminalId` 为任务 id、带 `command`），再用 `state_update` 的 `background: [{ type: "terminal", terminalId }]` 列出；任务结束时先发终态 `terminal_update`（`output` 为 base64 的输出快照，`exitStatus` 带退出码；被取消或没有结果时 `exitStatus` 为空对象），再发一份把它移出 `background` 的 `state_update`；同时结果消息以 `agent_message` 显示在对话里。
+- `subagent_update`、`session_info_update`（来自 `_session` 的名称与时间）、`notice`（来自 `_notice`；`success` 折成 `info`）直接按标准变体发出；`notice` 客户端可以忽略，不承担「一定要看到」的信息。
+- 重放历史同样只发上述标准变体。
+
 ## 与其他模块的关系
 
 - [ACP](../../host/guide/acp.md)：协议接入配置、帧格式与宿主操作的对应关系。
