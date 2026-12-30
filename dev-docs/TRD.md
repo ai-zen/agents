@@ -175,5 +175,5 @@ app.translator.register({ en: { "中文源串": "English" }, zh: { "中文源串
 
 - 实体字段（内存对象、持久化行与 payload、写盘 JSON、tRPC 投影、工具参数 schema、设置 key）一律 snake_case；函数、方法、本地变量、类型名、事件名保持 camelCase / PascalCase。协议字段（OpenAI / Anthropic / ACP / MCP）保持源协议拼写，只在各自适配器边界出现。
 - 标识符 `<实体>_id`，行主键 `id`；时间用 `*_at`，行、内存、线上为 epoch 毫秒，写盘文件元数据为 ISO 字符串；错误码与拒绝原因 kebab-case；数量字段 `*_count`。
-- 数据库结构版本现为 10（9 → 10 补建 `schedules` 表）：版本不符的库整份归档后新建空库，不做旧字段兼容读取；数据根里的 settings / models / agents 文件按新字段名读写，旧文件里的旧字段名不再识别。
+- 数据库结构版本现为 11（9 → 10 补建 `schedules` 表，10 → 11 补建会话/消息/收件箱查询索引）：版本不符的库整份归档后新建空库，不做旧字段兼容读取；数据根里的 settings / models / agents 文件按新字段名读写，旧文件里的旧字段名不再识别。
 - 分层：core 只留与协议无关的纯判据（内容、工具调用配对与补位）；sdk 是规则、默认值、类型、schema 与映射的唯一来源；host 只做命令行、进程与装配，不再自带宿主守护与连接判据；cli 只做表现层，解析规则、设置默认与 DTO 类型从 sdk / core 引入。

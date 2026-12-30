@@ -13,7 +13,12 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { migrateSchema, MIGRATABLE_SCHEMA_VERSIONS, SCHEDULES_TABLE_SQL } from "./migrate.js";
+import {
+  migrateSchema,
+  MIGRATABLE_SCHEMA_VERSIONS,
+  PERFORMANCE_INDEXES_SQL,
+  SCHEDULES_TABLE_SQL,
+} from "./migrate.js";
 
 import { stderrLog, type Log } from "../../app/ports.js";
 import { DATA_GENERATION } from "../../app/generation.js";
@@ -45,7 +50,7 @@ import type {
 
 const IN_MEMORY = ":memory:";
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const SCHEMA_VERSION_KEY = "schema_version";
 
@@ -134,6 +139,8 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS notices_order ON notices (created_at DESC, id);
   CREATE INDEX IF NOT EXISTS notices_session ON notices (session_id, created_at DESC, id);
+
+  ${PERFORMANCE_INDEXES_SQL}
 
   ${SCHEDULES_TABLE_SQL}
 
@@ -408,6 +415,7 @@ function openSchema(
   db.exec("PRAGMA foreign_keys = ON");
 
   db.exec("PRAGMA journal_mode = WAL");
+  db.exec("PRAGMA synchronous = NORMAL");
 
   const sameSchema = metaValueOf(db, SCHEMA_VERSION_KEY) === String(SCHEMA_VERSION);
   if (!sameSchema || generation !== DATA_GENERATION) {

@@ -186,7 +186,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const same = new SqliteStore(file);
     same.close();
     let text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=10（当前要求的版本为 10）");
+    expect(text).toContain("schema_version=11（当前要求的版本为 11）");
     expect(text).toContain("版本一致，直接使用");
 
     setSchemaVersion(file, 999);
@@ -194,7 +194,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const kept = archived.archivedDatabase?.archived as string;
     archived.close();
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=999（当前要求的版本为 10）");
+    expect(text).toContain("schema_version=999（当前要求的版本为 11）");
     expect(text).toContain(`归档为 ${kept}`);
 
     const db = new DatabaseSync(file);
@@ -500,7 +500,7 @@ function writeSchema7Store(dir: string): string {
   return file;
 }
 
-describe("sqlite 7 → 10 字段迁移", () => {
+describe("sqlite 7 → 11 字段迁移", () => {
   it("过旧版本（schema_version=6）：不做迁移，仍归档旧库并新建空库", () => {
     const dir = tempDir();
     const file = writeStore(dir);
@@ -646,7 +646,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
     try {
       const version = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
         { value?: unknown } | undefined;
-      expect(Number(version?.value)).toBe(10);
+      expect(Number(version?.value)).toBe(11);
       expect(Number(db.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
       expect(db.prepare("SELECT COUNT(*) AS n FROM workspaces").get()?.n).toBe(1);
       expect(db.prepare("SELECT COUNT(*) AS n FROM sessions").get()?.n).toBe(1);
@@ -690,7 +690,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
     first.close();
     const logFile = join(dir, "logs", "store.log");
     const before = readFileSync(logFile, "utf8");
-    expect(before).toContain("从 schema_version=7 迁移到 10 完成");
+    expect(before).toContain("从 schema_version=7 迁移到 11 完成");
 
     const second = new SqliteStore(file);
     try {
@@ -704,7 +704,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
 
     const after = readFileSync(logFile, "utf8").slice(before.length);
     expect(after).toContain("版本一致，直接使用");
-    expect(after).not.toContain("迁移到 10 完成");
+    expect(after).not.toContain("迁移到 11 完成");
     expect(archivesIn(dir)).toEqual([]);
   });
 
@@ -745,7 +745,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
     }
   });
 
-  it("schema 9 的库补建 schedules 表：不归档、旧行保留、版本记到 10、任务行可读写", () => {
+  it("schema 9 的库补建 schedules 表与索引：不归档、旧行保留、版本记到 11、任务行可读写", () => {
     const dir = tempDir();
     const file = writeStore(dir);
     const raw = new DatabaseSync(file);
@@ -787,7 +787,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
     }
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
-      "从 schema_version=9 迁移到 10 完成",
+      "从 schema_version=9 迁移到 11 完成",
     );
     const db = new DatabaseSync(file);
     try {
@@ -798,12 +798,58 @@ describe("sqlite 7 → 10 字段迁移", () => {
               { value?: unknown } | undefined
           )?.value,
         ),
-      ).toBe(10);
+      ).toBe(11);
       expect(
         db
           .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schedules'")
           .get(),
       ).toBeDefined();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("schema 10 的库补建会话、消息与收件箱索引：不归档、版本记到 11", () => {
+    const dir = tempDir();
+    const file = writeStore(dir);
+    const raw = new DatabaseSync(file);
+    try {
+      raw.exec(
+        "DROP INDEX session_messages_session_seq; DROP INDEX session_inbox_session_seq; DROP INDEX sessions_workspace;",
+      );
+      raw.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("10");
+    } finally {
+      raw.close();
+    }
+
+    const migrated = new SqliteStore(file);
+    try {
+      expect(migrated.sessions.list().map((row) => row.id)).toEqual([SESSION.id]);
+    } finally {
+      migrated.close();
+    }
+    expect(archivesIn(dir)).toEqual([]);
+    const db = new DatabaseSync(file);
+    try {
+      expect(
+        Number(
+          (
+            db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+              { value?: unknown } | undefined
+          )?.value,
+        ),
+      ).toBe(11);
+      const indexes = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('sessions_workspace', 'session_messages_session_seq', 'session_inbox_session_seq') ORDER BY name",
+        )
+        .all()
+        .map((row) => String(row.name));
+      expect(indexes).toEqual([
+        "session_inbox_session_seq",
+        "session_messages_session_seq",
+        "sessions_workspace",
+      ]);
     } finally {
       db.close();
     }
@@ -837,7 +883,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
     }
 
     const log = readFileSync(join(dir, "logs", "store.log"), "utf8");
-    expect(log).toContain("迁移到 10 失败");
+    expect(log).toContain("迁移到 11 失败");
     expect(log).toContain("归档旧库并创建空库");
 
     const kept = store.archivedDatabase?.archived as string;
@@ -869,7 +915,7 @@ describe("sqlite 7 → 10 字段迁移", () => {
               { value?: unknown } | undefined
           )?.value,
         ),
-      ).toBe(10);
+      ).toBe(11);
       expect(Number(fresh.prepare("PRAGMA user_version").get()?.user_version)).toBe(2);
     } finally {
       fresh.close();

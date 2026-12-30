@@ -15,7 +15,13 @@ import {
   type MigratedRecord,
 } from "../../app/legacy.js";
 
-export const MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [7, 8, 9];
+export const MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [7, 8, 9, 10];
+
+export const PERFORMANCE_INDEXES_SQL = `
+  CREATE INDEX IF NOT EXISTS sessions_workspace ON sessions (workspace_id);
+  CREATE INDEX IF NOT EXISTS session_messages_session_seq ON session_messages (session_id, seq);
+  CREATE INDEX IF NOT EXISTS session_inbox_session_seq ON session_inbox (session_id, seq);
+`;
 
 export const SCHEDULES_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS schedules (
@@ -204,14 +210,32 @@ export function migrateSchema(
     tables.sessions = migrateSchema8To9(db, 9);
     version = 9;
   }
-  if (version === 9 && targetVersion === 10) {
-    tables.schedules = migrateSchema9To10(db, targetVersion);
+  if (version === 9) {
+    tables.schedules = migrateSchema9To10(db, 10);
     version = 10;
+  }
+  if (version === 10 && targetVersion === 11) {
+    migrateSchema10To11(db, targetVersion);
+    version = 11;
   }
   if (version !== targetVersion) {
     throw new Error(`没有从 schema_version ${fromVersion} 到 ${targetVersion} 的迁移`);
   }
   return { tables };
+}
+
+function migrateSchema10To11(db: DatabaseSync, targetVersion: number): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(PERFORMANCE_INDEXES_SQL);
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(targetVersion));
+    db.exec("COMMIT");
+  } catch (cause) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw cause;
+  }
 }
 
 function migrateSchema9To10(db: DatabaseSync, targetVersion: number): number {

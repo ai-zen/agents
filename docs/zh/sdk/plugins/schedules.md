@@ -13,7 +13,7 @@
 | 候选维度 | `tools`；四条候选均声明 `requires: "schedules"` |
 | 路由 | `schedule.list`、`schedule.create`、`schedule.update`、`schedule.delete`（`scheduleRoutes`） |
 | 应用事件 | `schedule.changed`（`schedule_id`、`action`：`created` / `updated` / `deleted` / `fired`） |
-| 库表 | `schedules`（`id`、`payload`，生成列 `enabled`、`next_run_at`、`created_at`，索引 `schedules_next_run`；schema 版本 10 新增） |
+| 库表 | `schedules`（`id`、`payload`，生成列 `enabled`、`next_run_at`、`created_at`，索引 `schedules_next_run`；schema 版本 10 新增，当前 schema 版本为 11） |
 | `requires` / `needs` | `needs`：`sessions`、`workspaces`、`agents` |
 
 `install` 创建 `Schedules` 实例并挂到 `app.schedules`，注册来源与路由表，随后调用 `start()` 按存储中最早的下一次触发时刻安排定时器；`uninstall` 调用 `dispose()` 清掉定时器。
@@ -95,7 +95,7 @@
 ## 存储与迁移
 
 - `Store` 接口新增 `schedules: SchedulesStore`（`get`、`put`、`list`、`delete`），`MemoryStore` 与 `SqliteStore` 实现同一形状。
-- SQLite schema 版本从 9 升到 10；迁移 9 → 10 在事务内补建 `schedules` 表与 `schedules_next_run` 索引，不改动旧表，失败时回滚。schema 版本 7、8、9 均可就地迁移到 10；版本 6 及以下与未知版本仍归档旧库并新建空库。
+- SQLite schema 版本从 9 升到 10（当前为 11）；迁移 9 → 10 在事务内补建 `schedules` 表与 `schedules_next_run` 索引，不改动旧表，失败时回滚。schema 版本 7、8、9、10 均可就地迁移到 11；版本 6 及以下与未知版本仍归档旧库并新建空库。
 - 任务的最近结果直接记在行上的 `last_status` / `last_error` / `last_run_at`，不另设运行历史表。
 
 ## 使用与配置

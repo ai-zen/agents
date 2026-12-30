@@ -33,13 +33,14 @@
 | 检查项 | 位置 | 当前版本 | 与当前版本不同时 |
 |---|---|---|---|
 | 数据格式版本 | `PRAGMA user_version` | `2`（`DATA_GENERATION`） | 既不为 `0` 也不为 `2` 时拒绝打开：不归档、不重建，`install` 抛出错误 |
-| 结构版本 | `meta` 表的 `schema_version` | `10` | 读不到时拒绝打开，文件保持原样；版本 `7`、`8` 或 `9` 在原库上迁移到 `10`；其他版本归档旧库并新建空库 |
+| 结构版本 | `meta` 表的 `schema_version` | `11` | 读不到时拒绝打开，文件保持原样；版本 `7`、`8`、`9` 或 `10` 在原库上迁移到 `11`；其他版本归档旧库并新建空库 |
 
 - 文件不存在或为 0 字节：按当前结构直接创建，写入 `PRAGMA user_version` 与 `meta.schema_version`。
 - 迁移进行期间数据库旁写有标记文件 `ai-zen.db.migrating`（内容为 `{ pid, from, to }`），迁移结束即删除，供等待宿主就绪的 `ensureHost` 报出 `migrating` 阶段并在迁移期间顺延等待（见[参考](../reference.md)）。
-- 版本 `7`、`8` 或 `9` 的库在原库上迁移（事务内完成）：`7 → 8` 重建各表，列名与 payload 键改为 snake_case（消息内容段的 `assetId` / `mimeType` 一并改名）；`8 → 9` 把会话 `ext.handoff.auto_handoff` 的布尔值并为三态 `off` / `on` / `smart`：停留在旧缺省值的会话取 `smart`，创建后改过的照旧映射为 `on` / `off`，存档会话取 `off`；`9 → 10` 补建 `schedules` 表与 `schedules_next_run` 索引，不改动旧表。迁移失败时回滚，再按下一项归档旧库并新建空库。
-- 版本既不是 10 也不可迁移：旧库连同 `-wal` / `-shm` 一起改名为 `ai-zen.db.bak-<时间戳>`（重名时依次追加 `-1`、`-2`），随后新建空库；旧历史不会迁移。归档路径记录在 `SqliteStore.archivedDatabase`（`{ file, archived }`）中，`app.start()` 在已安装 `notice` 插件时推送一条 `database-archived` 告警通知，同时输出 `log.warn` 告警。
-- 打开时执行 `PRAGMA foreign_keys = ON` 与 `PRAGMA journal_mode = WAL`。
+- 版本 `7`、`8`、`9` 或 `10` 的库在原库上迁移（事务内完成）：`7 → 8` 重建各表，列名与 payload 键改为 snake_case（消息内容段的 `assetId` / `mimeType` 一并改名）；`8 → 9` 把会话 `ext.handoff.auto_handoff` 的布尔值并为三态 `off` / `on` / `smart`：停留在旧缺省值的会话取 `smart`，创建后改过的照旧映射为 `on` / `off`，存档会话取 `off`；`9 → 10` 补建 `schedules` 表与 `schedules_next_run` 索引，不改动旧表；`10 → 11` 补建会话、消息与收件箱的查询索引（`sessions_workspace`、`session_messages_session_seq`、`session_inbox_session_seq`），不改动数据。迁移失败时回滚，再按下一项归档旧库并新建空库。
+- 版本既不是 11 也不可迁移：旧库连同 `-wal` / `-shm` 一起改名为 `ai-zen.db.bak-<时间戳>`（重名时依次追加 `-1`、`-2`），随后新建空库；旧历史不会迁移。归档路径记录在 `SqliteStore.archivedDatabase`（`{ file, archived }`）中，`app.start()` 在已安装 `notice` 插件时推送一条 `database-archived` 告警通知，同时输出 `log.warn` 告警。
+- 打开时执行 `PRAGMA foreign_keys = ON`、`PRAGMA journal_mode = WAL` 与 `PRAGMA synchronous = NORMAL`（WAL 下按提交写入而不逐次 fsync）；
+- 查询索引：`sessions(workspace_id)`、`session_messages(session_id, seq)`、`session_inbox(session_id, seq)`、`schedules(next_run_at)`、`notices(created_at, id)` / `notices(session_id, created_at, id)`、`workspaces(cwd)`、`assets(sha256)`、`credentials(digest)`。
 
 拒绝打开时的错误文案：
 
