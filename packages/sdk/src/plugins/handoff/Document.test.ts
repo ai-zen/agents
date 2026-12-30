@@ -112,9 +112,24 @@ class SummaryModel extends ChatCompletionsModel {
 
 MODEL_FAMILIES[SUMMARY_FAMILY] = SummaryModel;
 
+const SUMMARY_WRITER_FAMILY = "test-handoff-summary-writer";
+
+class SummaryWriterModel extends ChatCompletionsModel {
+  override async complete(): Promise<string> {
+    return BODY;
+  }
+  override async *run(): AsyncIterable<AgentNS.Delta> {
+    yield { content: "ok" };
+  }
+}
+
+MODEL_FAMILIES[SUMMARY_WRITER_FAMILY] = SummaryWriterModel;
+
 const CATALOG = {
   version: 2,
-  endpoints: [{ id: "handoff-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "handoff-test" }],
+  endpoints: [
+    { id: "handoff-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "handoff-test" },
+  ],
   text_models: [
     {
       id: "handoff-model",
@@ -127,6 +142,12 @@ const CATALOG = {
       endpoint_id: "handoff-endpoint",
       model_name: "summary-model",
       family: SUMMARY_FAMILY,
+    },
+    {
+      id: "summary-writer-model",
+      endpoint_id: "handoff-endpoint",
+      model_name: "summary-writer-model",
+      family: SUMMARY_WRITER_FAMILY,
     },
   ],
 };
@@ -334,8 +355,67 @@ describe("自交接那一趟（mode: self）", () => {
       "取消的结局落到通知上",
     );
     await until(() => !app.sessions.isHandingOff(session_id), "交接态放开");
-    expect(app.notices.list(session_id).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE)).toBe(
-      false,
+    expect(
+      app.notices.list(session_id).some((one) => one.code === HANDOFF_FAILED_NOTICE_CODE),
+    ).toBe(false);
+  }, 45_000);
+
+  it("交接前输出闸关着（自交接）：照常交接，换手后闸翻开、继续指令照常跑", async () => {
+    const { app, session_id } = await testbed();
+
+    await app.sessions.wake(session_id);
+    const pending = app.sessions.get(session_id);
+    if (pending === undefined) throw new Error("这个会话不在运行：取不到那一根 live session");
+    const session = await pending;
+    session.agent.pauseInboxOutput();
+
+    await app.handoff.startDocument({ session_id, mode: "self", minHandoffBytes: 1 });
+
+    await until(
+      () => app.notices.list(session_id).some((one) => one.code === HANDOFF_DOCUMENT_NOTICE_CODE),
+      "这次交接的结局落到通知上",
+      30_000,
+    );
+    expect(app.sessions.row(session_id)?.handoff_from ?? null).not.toBeNull();
+
+    await until(
+      () =>
+        session.agent.state === "idle" &&
+        session.agent.inboxSize === 0 &&
+        session.agent.messages.some((message) =>
+          plain(message.content).includes("The handoff is complete"),
+        ),
+      "换手后那一条继续指令跑完",
+      10_000,
+    );
+    expect(session.agent.isInboxOutputPaused).toBe(false);
+  }, 45_000);
+
+  it("交接前输出闸关着（独立交接）：换手后闸翻开、继续指令照常跑", async () => {
+    const { app, session_id } = await testbed("summary-writer-model");
+
+    await app.sessions.wake(session_id);
+    const pending = app.sessions.get(session_id);
+    if (pending === undefined) throw new Error("这个会话不在运行：取不到那一根 live session");
+    const session = await pending;
+    session.agent.pauseInboxOutput();
+
+    await app.handoff.startDocument({ session_id, mode: "summary", minHandoffBytes: 1 });
+
+    await until(
+      () => app.notices.list(session_id).some((one) => one.code === HANDOFF_DOCUMENT_NOTICE_CODE),
+      "这次交接的结局落到通知上",
+      30_000,
+    );
+    expect(session.agent.isInboxOutputPaused).toBe(false);
+
+    await until(
+      () =>
+        session.agent.messages.some((message) =>
+          plain(message.content).includes("The handoff is complete"),
+        ),
+      "换手后那一条继续指令被取走",
+      10_000,
     );
   }, 45_000);
 });

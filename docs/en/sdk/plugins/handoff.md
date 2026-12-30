@@ -31,7 +31,6 @@
 |---|---|
 | `session-missing` | The session is not in the store, or it has no running agent right now |
 | `handoff-busy` | A round is still running, or messages are still waiting in the queue |
-| `handoff-output-paused` | `mode: "self"` and the output gate is closed |
 | `handoff-in-progress` | The session already has a handoff in progress |
 
 Failures while the document is being written are not reported to the caller: success, failure and cancellation arrive as the `handoff-document`, `handoff-failed` and `handoff-cancelled` notices, and a failure is also logged (`Cannot finish the handoff of session "{session_id}": {why}`).

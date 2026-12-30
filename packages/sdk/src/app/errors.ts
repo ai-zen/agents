@@ -87,7 +87,6 @@ export const HOST_ERROR_CODES = {
   "session-busy": "busy",
   "handoff-busy": "busy",
   "handoff-in-progress": "busy",
-  "handoff-output-paused": "busy",
   "input-paused": "busy",
 
   "mcp-connect-failed": "internal",

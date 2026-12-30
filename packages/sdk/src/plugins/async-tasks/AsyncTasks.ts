@@ -8,7 +8,7 @@ import type { Translator } from "../../app/translator/index.js";
 import { ASYNC_EXEC_TOOL } from "./names.js";
 import type { AsyncTaskRow } from "./records.js";
 
-export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "translator" | "notices">;
+export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "translator">;
 
 interface InFlight {
   readonly session_id: string;
@@ -65,13 +65,6 @@ export class AsyncTasks {
             ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
             message: outcomeMessage(result, command, timeoutMs, this.app.translator.t),
           }),
-        });
-        this.app.notices?.push({
-          level: result.exitCode === 0 ? "info" : "warning",
-          code: result.exitCode === 0 ? "async-task-finished" : "async-task-failed",
-          message: outcomeMessage(result, command, timeoutMs, this.app.translator.t),
-          duration_ms: null,
-          session_id,
         });
       })
       .catch((cause: unknown) => {

@@ -326,15 +326,8 @@ async function writeBySelf(
     );
   }
 
-  if (agent.isInboxOutputPaused) {
-    throw new HostError(
-      "handoff-output-paused",
-      app.translator.t(
-        "该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。",
-      ),
-      { entity: "session", session_id: request.session_id, reason: "output-paused" },
-    );
-  }
+  // 交接是用户明确要求继续的那一步：输出闸关着就先翻开，让交接轮次跑得起来
+  agent.resumeInboxOutput();
   throwIfCancelled(request.ticket);
 
   const instruction = createHandoffInstruction({
@@ -550,7 +543,7 @@ export async function startDocument(
   },
 ): Promise<{ session_id: string; mode: HandoffMode }> {
   const mode = input.mode ?? "self";
-  await assertStartable(app, input.session_id, mode);
+  await assertStartable(app, input.session_id);
 
   const ticket = app.sessions.beginHandoff(input.session_id);
 
@@ -573,11 +566,7 @@ export async function startDocument(
   return { session_id: input.session_id, mode };
 }
 
-async function assertStartable(
-  app: DocumentDeps,
-  session_id: string,
-  mode: HandoffMode,
-): Promise<void> {
+async function assertStartable(app: DocumentDeps, session_id: string): Promise<void> {
   const row = app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
@@ -607,16 +596,6 @@ async function assertStartable(
         { session_id, count: session.agent.inboxSize },
       ),
       { entity: "session", session_id, reason: "queued" },
-    );
-  }
-
-  if (mode === "self" && session.agent.isInboxOutputPaused) {
-    throw new HostError(
-      "handoff-output-paused",
-      app.translator.t("会话「{session_id}」当前无法交接：输出开关已关闭，请先将其重新开启", {
-        session_id,
-      }),
-      { entity: "session", session_id, reason: "output-paused" },
     );
   }
 }
@@ -694,7 +673,9 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
   } finally {
     stopWatchingRound?.();
 
-    if (closedGate && !interrupted) await openOutputGate(app, request.session_id);
+    // 换手过就必须把输出闸翻开：新上下文等着继续指令，哪怕交接前闸是关的
+    if (swapped !== undefined || (closedGate && !interrupted))
+      await openOutputGate(app, request.session_id);
     app.sessions.endHandoff(request.session_id);
 
     if (swapped !== undefined) {

@@ -142,7 +142,7 @@ The `errorFormatter` of `hostTrpc` folds a `HostError` into a tRPC error: `data.
 | `not-found` | `acp-connection-missing`, `agent-missing`, `agent-not-in-catalog`, `asset-bytes-missing`, `asset-missing`, `credential-missing`, `endpoint-missing`, `form-missing`, `image-model-missing`, `image-model-not-in-catalog`, `mcp-server-missing`, `message-missing`, `model-missing`, `model-not-in-catalog`, `plugin-missing`, `procedure-missing`, `schedule-missing`, `schedule-target-missing`, `session-missing`, `version-not-available`, `workspace-cwd-missing`, `workspace-missing` |
 | `unauthorized` | `unauthorized` |
 | `unsupported` | `handoff-no-write-tool`, `lifecycle-missing`, `mcp-layer-not-writable` |
-| `busy` | `session-busy`, `handoff-busy`, `handoff-in-progress`, `handoff-output-paused`, `input-paused` |
+| `busy` | `session-busy`, `handoff-busy`, `handoff-in-progress`, `input-paused` |
 | `internal` | `internal`, `model-not-completable`, `plugin-uninstall-failed`, `request-failed`, `stream-failed`, `closed`, `asset-unsupported` |
 
 ## Exports

@@ -31,7 +31,6 @@
 |---|---|
 | `session-missing` | 会话不在存储中，或该会话当前没有运行中的 Agent |
 | `handoff-busy` | 本轮仍在运行，或队列中还有消息等待处理 |
-| `handoff-output-paused` | `mode: "self"` 且输出闸已关闭 |
 | `handoff-in-progress` | 该会话已有进行中的交接 |
 
 文档生成阶段的失败不由调用方接收：成功、失败与取消分别以 `handoff-document`、`handoff-failed`、`handoff-cancelled` 通知报告；文档撰写过程中的意外失败还会写一行日志（`无法完成会话「{session_id}」的交接：{why}`）。

@@ -540,8 +540,6 @@ export const en: Record<string, string> = {
   也未指定助手: "and no agent was named either",
   "会话「{session_id}」当前无法交接：本轮仍在运行，请等待本轮结束":
     'Session "{session_id}" cannot be handed off now: a round is still running, so wait for it to end',
-  "会话「{session_id}」当前无法交接：输出开关已关闭，请先将其重新开启":
-    'Session "{session_id}" cannot be handed off now: the output gate is closed, so reopen it first',
   "会话「{session_id}」当前无法交接：还有 {count} 条消息在队列中等待处理，请等待其完成":
     'Session "{session_id}" cannot be handed off now: {count} messages are still waiting in the queue, so wait for them to finish',
   "会话「{session_id}」正在交接：请在本次交接完成后重试":
@@ -788,8 +786,6 @@ export const en: Record<string, string> = {
     "The session no longer exists: it was closed or forcibly terminated during the handoff round, so the document can no longer be written (nothing was produced at {handoffPath})",
   "该会话无法生成交接文档：会话中没有 {toolName} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。":
     "This session cannot produce a handoff document: it has no {toolName} tool, so the document cannot be written to disk. No other executor was used to continue writing — name a separate summary explicitly if that is what you want.",
-  "该会话无法生成交接文档：输出开关已关闭，当前不处理新任务，投递的指令只会留在队列中。未改用其他执行者继续撰写。":
-    "This session cannot produce a handoff document: the output gate is closed, so it handles no new tasks and a delivered instruction would only sit in the queue. No other executor was used to continue writing.",
   该图片模型没有指定端点: "This image model names no endpoint",
   "该图片模型缺少非空 id：默认项通过 id 引用图片模型，请提供一个 id":
     "This image model has no non-empty id: the defaults refer to image models by id, so provide one",
