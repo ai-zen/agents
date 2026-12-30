@@ -326,8 +326,6 @@ export const en: Record<string, string> = {
     'Cannot resume this session: unsupported replayFrom cursor {cursor} — this agent replays from {"type":"start"} only',
   "[async-tasks] 任务「{task_id}」已结束，但它的结果没有送达：{why}":
     '[async-tasks] task "{task_id}" ended but its result was not delivered: {why}',
-  "时间到了：定时器「{task_id}」设定的 {ms}ms 已到期":
-    'Time is up: timer "{task_id}" was set for {ms}ms and has fired.',
   "[async-tasks] [{label}] 结果无法送达会话「{session_id}」（该会话没有 agent）；已丢弃":
     '[async-tasks] [{label}] result could not be delivered to session "{session_id}" (it has no agent); dropped',
   "[async-tasks] [{label}] 结果无法送达会话「{session_id}」（{why}）；已丢弃":

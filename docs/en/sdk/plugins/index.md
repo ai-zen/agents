@@ -57,7 +57,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models
 | `SessionPlugin` | [`session`](session.md) | `app.sessions`: session records and running sessions, with the `session.*` routes |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`: working directories, sources and assembly, with the `workspace.*` routes |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | The source of the built-in tools |
-| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_timeout`, `async_cancel` and result delivery |
+| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_cancel` and result delivery |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | `.js` / `.mjs` user tools on disk |
 | `SkillsPlugin` | [`skills`](skills.md) | Skills and `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP configuration, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` and the two task tools, with the `mcp.servers.*` routes |

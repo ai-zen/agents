@@ -57,7 +57,7 @@ interface Plugin {
 | `SessionPlugin` | [`session`](session.md) | `app.sessions`：会话记录与运行中会话，提供 `session.*` 路由 |
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`：工作目录、来源与装配，提供 `workspace.*` 路由 |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | 内置工具的来源 |
-| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | 后台任务：`async_exec`、`async_timeout`、`async_cancel` 与结果回投 |
+| `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | 后台任务：`async_exec`、`async_cancel` 与结果回投 |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | 磁盘上的 `.js` / `.mjs` 用户工具 |
 | `SkillsPlugin` | [`skills`](skills.md) | 技能与 `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP 配置、连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` 与两个任务工具、`mcp.servers.*` 路由 |

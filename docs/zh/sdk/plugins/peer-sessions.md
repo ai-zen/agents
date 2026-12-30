@@ -38,7 +38,7 @@
 - 层级不限：子会话同样可以获得这五个工具，也可以再创建子会话；回答只回到直接创建它的那一层。
 - `update_session` 不限归属：只要知道 `session_id`，任何会话都能修改任何会话。写 `name` 时 `name_source` 记为 `user`，自动命名不再覆盖它；写 `lineage` 即换父会话（`null` 为主会话），此后该会话空闲且无人值守时的回答改投新的父会话，`post_message` 的 `owned` 也随之改判，升格为主会话后不再自动回投、也不再被自动回收；其余字段（历史、工具、助手、工作区、自动交接开关）不变。
 - 子会话的 `lineage` 不为 `null`，因此创建子会话时不注入记忆消息（见[上下文与模型](../../host/guide/sessions.md)）。
-- 形态过滤：会话形态由 `lineage` 决定（`null` 为 `human`，其余为 `child`）。这五个工具在 `human` 与 `child` 下都可用，仅一次性调用（`one-shot`）将它们排除（同时排除 `async_exec`、`async_timeout` 与 `async_cancel`），见[能力概览与权限](../../host/guide/capabilities.md)。
+- 形态过滤：会话形态由 `lineage` 决定（`null` 为 `human`，其余为 `child`）。这五个工具在 `human` 与 `child` 下都可用，仅一次性调用（`one-shot`）将它们排除（同时排除 `async_exec` 与 `async_cancel`），见[能力概览与权限](../../host/guide/capabilities.md)。
 - 这五个工具没有所需域与模型输入要求；未安装提供 `app.sessions` 的 `session` 插件时，`requires: "sessions"` 使它们以 `missing-domain` 被剔除。
 - 工具说明与 `hint` 文案为固定英文文本，不随宿主语言变化。
 

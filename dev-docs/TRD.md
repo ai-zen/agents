@@ -115,7 +115,7 @@
 | ⭐ `session` | `app.sessions`（`Sessions` / `Session` / updates / title / watch / memory / prompt / peers），推 `sessionRoutes` |
 | ⭐ `workspace` | `app.workspaces`（`Workspaces` / `Workspace` / `Sources` / `Assembly` / records），推 `workspaceRoutes` |
 | `builtin-tools` | 十把内置工具与来源（`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`） |
-| `async-tasks` | `app.asyncTasks`：`async_exec` / `async_timeout` 这两把工具、任务表与结果回投 |
+| `async-tasks` | `app.asyncTasks`：`async_exec` / `async_cancel` 这两把工具、任务表与结果回投 |
 | `user-tools` | 项目目录里的用户工具（`.js` / `.mjs` 脚本）发现 |
 | `skills` | `load_skill`，从 `skills/` 目录发现 |
 | `mcp` | `app.mcp`：MCP 服务器配置与连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / 任务工具、elicitation 表单 |

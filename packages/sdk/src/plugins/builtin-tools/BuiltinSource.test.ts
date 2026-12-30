@@ -26,7 +26,6 @@ const TOOL_NAMES = [
   "view_image",
   "generate_image",
   "async_exec",
-  "async_timeout",
   "async_cancel",
 ];
 
@@ -105,7 +104,7 @@ async function assembledTools(): Promise<{
 }
 
 describe("内置工具的清单", () => {
-  it("留下的就是那 12 把，次序照注册表；装配报告里没有一条被拒的名字", async () => {
+  it("留下的就是那 11 把，次序照注册表；装配报告里没有一条被拒的名字", async () => {
     const { names, namesOnReport } = await assembledTools();
 
     expect(names).toEqual(TOOL_NAMES);

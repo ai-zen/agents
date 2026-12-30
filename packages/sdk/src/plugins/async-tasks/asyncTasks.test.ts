@@ -20,7 +20,7 @@ import {
 } from "../../../test/bed.js";
 import type { Candidates, Source } from "../workspace/Sources.js";
 import { AsyncTasksPlugin } from "./index.js";
-import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
+import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL } from "./names.js";
 import type { AsyncTaskRow } from "./records.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
@@ -34,13 +34,11 @@ afterEach(async () => {
   }
 });
 
-const TIMER_MS = 20;
-
 const SLOW_MS = 150;
 
 const GAVE_UP = "gave up";
 
-const ARRIVED = "timer arrived";
+const ARRIVED = "task arrived";
 
 function textOf(message: AgentNS.Message): string {
   const content = message.content;
@@ -68,7 +66,7 @@ class PollingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
     const messages = [...request.messages];
     this.requests.push(messages);
 
-    if (messages.some((message) => textOf(message).includes("Time is up"))) {
+    if (messages.some((message) => textOf(message).includes("finished with exit code 0"))) {
       yield { content: ARRIVED };
       return;
     }
@@ -83,8 +81,11 @@ class PollingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
         {
           type: "function",
           index: 0,
-          id: `call-timer-${this.budget}`,
-          function: { name: ASYNC_TIMEOUT_TOOL, arguments: JSON.stringify({ ms: TIMER_MS }) },
+          id: `call-exec-${this.budget}`,
+          function: {
+            name: ASYNC_EXEC_TOOL,
+            arguments: JSON.stringify({ command: "echo hi", cwd: null, timeout: null }),
+          },
         },
       ],
     };
@@ -108,6 +109,28 @@ class PollingModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> 
   }
   protected async *formatStream(): AsyncIterable<AgentNS.Delta> {
     throw new Error("PollingModel 覆盖了 run，formatStream 不该被调到");
+  }
+  protected formatError(error: unknown): never {
+    throw error;
+  }
+}
+
+class QuietModel extends Model<{ signal?: AbortSignal; onopen?: () => void }> {
+  readonly id = "quiet";
+  readonly declaration: ModelDeclaration = { input: ["text"], tools: true };
+
+  async *run(): AsyncIterable<AgentNS.Delta> {
+    yield { content: "ok" };
+  }
+
+  protected formatBody(): unknown {
+    throw new Error("QuietModel 覆盖了 run，formatBody 不该被调到");
+  }
+  protected async post(): Promise<AsyncIterable<unknown>> {
+    throw new Error("QuietModel 覆盖了 run，post 不该被调到");
+  }
+  protected async *formatStream(): AsyncIterable<AgentNS.Delta> {
+    throw new Error("QuietModel 覆盖了 run，formatStream 不该被调到");
   }
   protected formatError(error: unknown): never {
     throw error;
@@ -265,31 +288,14 @@ function watchTaskLists(app: App, session_id: string): AsyncTaskRow[][] {
 
 describe("正在跑的任务清单随 session.update 公布（_async_tasks）", () => {
   it("订阅先拿到当前清单一版；开始一格、结束一格，每一变都公布；后订的也先拿到当前清单", async () => {
-    const { app, cwd } = await testbed(new PollingModel());
+    const { app, cwd } = await testbed(new QuietModel());
     const session_id = await wokenSession(app, cwd);
     const agent = await agentOf(app, session_id);
-    const timeout = await toolOf(app, session_id, ASYNC_TIMEOUT_TOOL);
     const exec = await toolOf(app, session_id, ASYNC_EXEC_TOOL);
 
     const lists = watchTaskLists(app, session_id);
     await until(() => lists.length > 0, "订阅一开始先发给当前清单");
     expect(lists[0]).toEqual([]);
-
-    const timer = JSON.parse(
-      await callTool(timeout, agent, cwd, session_id, { ms: 60_000, label: "等一会儿" }),
-    ) as { task_id: string };
-    await until(() => lists.length > 1, "定时器开始后公布新清单");
-    expect(lists.at(-1)).toEqual([
-      { kind: "timeout", task_id: timer.task_id, ms: 60_000, label: "等一会儿" },
-    ]);
-
-    const late = watchTaskLists(app, session_id);
-    await until(() => late.length > 0, "后订的那条流也先拿到当前清单");
-    expect(late[0]).toEqual(lists.at(-1));
-
-    expect(app.asyncTasks.cancel(timer.task_id)).toBe(true);
-    await until(() => lists.length > 2, "取消后公布清空后的清单");
-    expect(lists.at(-1)).toEqual([]);
 
     const command = JSON.parse(
       await callTool(exec, agent, cwd, session_id, {
@@ -298,59 +304,33 @@ describe("正在跑的任务清单随 session.update 公布（_async_tasks）", 
         timeout: null,
       }),
     ) as { task_id: string };
-    await until(() => lists.length > 3, "命令开始后公布新清单");
-    expect(lists.at(-1)).toEqual([
-      { kind: "exec", task_id: command.task_id, command: "sleep 30" },
-    ]);
+    await until(() => lists.length > 1, "命令开始后公布新清单");
+    expect(lists.at(-1)).toEqual([{ task_id: command.task_id, command: "sleep 30" }]);
+
+    const late = watchTaskLists(app, session_id);
+    await until(() => late.length > 0, "后订的那条流也先拿到当前清单");
+    expect(late[0]).toEqual(lists.at(-1));
 
     expect(app.asyncTasks.cancel(command.task_id)).toBe(true);
-    await until(
-      () => !(lists.at(-1) ?? []).some((task) => task.task_id === command.task_id),
-      "取消后那条命令从清单里消失",
-    );
+    await until(() => lists.length > 2, "取消后公布清空后的清单");
+    expect(lists.at(-1)).toEqual([]);
   }, 30_000);
 });
 
 describe("后台任务的结果投回会话", () => {
-  it("定时器带标签：到点的那条消息原样带回来", async () => {
-    const { app, cwd } = await testbed(new PollingModel());
+  it("async_cancel：取消还在跑的命令，别人的任务与已经结束的任务不归它管", async () => {
+    const { app, cwd } = await testbed(new QuietModel());
     const session_id = await wokenSession(app, cwd);
     const agent = await agentOf(app, session_id);
-    const tool = await toolOf(app, session_id, ASYNC_TIMEOUT_TOOL);
-
-    const receipt = JSON.parse(
-      await callTool(tool, agent, cwd, session_id, { ms: TIMER_MS, label: "回来看看那句" }),
-    ) as { started: boolean; task_id: string; label?: string };
-    expect(receipt.started).toBe(true);
-    expect(receipt.label).toBe("回来看看那句");
-
-    await until(
-      () => agent.messages.some((message) => textOf(message).includes(receipt.task_id)),
-      "定时器到点的那条消息进了历史",
-    );
-    const delivered = agent.messages.find((message) => textOf(message).includes(receipt.task_id))!;
-    expect(textOf(delivered)).toContain('"label":"回来看看那句"');
-    expect(textOf(delivered)).toContain(`"task_id":"${receipt.task_id}"`);
-
-    const bare = JSON.parse(
-      await callTool(tool, agent, cwd, session_id, { ms: TIMER_MS, label: null }),
-    ) as Record<string, unknown>;
-    expect(bare.label).toBeUndefined();
-    expect(await callTool(tool, agent, cwd, session_id, { ms: TIMER_MS, label: 7 })).toContain(
-      'async_timeout expects "label" to be a string when given',
-    );
-  }, 30_000);
-
-  it("async_cancel：取消还在跑的定时器与命令，别人的任务与已经结束的任务不归它管", async () => {
-    const { app, cwd } = await testbed(new PollingModel());
-    const session_id = await wokenSession(app, cwd);
-    const agent = await agentOf(app, session_id);
-    const timeout = await toolOf(app, session_id, ASYNC_TIMEOUT_TOOL);
     const exec = await toolOf(app, session_id, ASYNC_EXEC_TOOL);
     const cancel = await toolOf(app, session_id, ASYNC_CANCEL_TOOL);
 
     const receipt = JSON.parse(
-      await callTool(timeout, agent, cwd, session_id, { ms: 60_000, label: null }),
+      await callTool(exec, agent, cwd, session_id, {
+        command: "sleep 30",
+        cwd: null,
+        timeout: null,
+      }),
     ) as { task_id: string };
 
     const cancelled = JSON.parse(
@@ -362,20 +342,13 @@ describe("后台任务的结果投回会话", () => {
       JSON.parse(await callTool(cancel, agent, cwd, session_id, { task_id: receipt.task_id })),
     ).toEqual({ task_id: receipt.task_id, cancelled: false });
 
-    const running = JSON.parse(
+    const otherSession = await wokenSession(app, cwd);
+    const theirs = JSON.parse(
       await callTool(exec, agent, cwd, session_id, {
         command: "sleep 30",
         cwd: null,
         timeout: null,
       }),
-    ) as { task_id: string };
-    expect(
-      JSON.parse(await callTool(cancel, agent, cwd, session_id, { task_id: running.task_id })),
-    ).toEqual({ task_id: running.task_id, cancelled: true });
-
-    const otherSession = await wokenSession(app, cwd);
-    const theirs = JSON.parse(
-      await callTool(timeout, agent, cwd, session_id, { ms: 60_000, label: null }),
     ) as { task_id: string };
     expect(
       JSON.parse(
@@ -391,27 +364,31 @@ describe("后台任务的结果投回会话", () => {
     );
   }, 30_000);
 
-  it("定时器的结果按「急」那一档回来：一次回答里堵着别的工具，它照样在下一个请求里就到", async () => {
+  it("后台任务的结果按「急」那一档回来：一次回答里堵着别的工具，它照样在下一个请求里就到", async () => {
     const model = new PollingModel();
     const { app, cwd } = await testbed(model);
     const session_id = await wokenSession(app, cwd);
 
     const live = app.sessions.get(session_id);
     if (live === undefined) throw new Error("会话没有活物");
-    (await live).push({ content: "叫一次定时器，然后告诉我" });
+    (await live).push({ content: "叫一次后台命令，然后告诉我" });
 
     await until(
       () => model.requests.length >= 2,
-      `模型发出第二次请求（第一次请求里它叫上了定时器与那把堵住的工具）`,
+      `模型发出第二次请求（第一次请求里它叫上了异步命令与那把堵住的工具）`,
     );
     const second = model.requests[1]!;
 
-    expect(second.some((message) => textOf(message).includes("Time is up"))).toBe(true);
+    expect(second.some((message) => textOf(message).includes("finished with exit code 0"))).toBe(
+      true,
+    );
 
     const agent = await agentOf(app, session_id);
-    const delivered = agent.messages.find((message) => textOf(message).includes("Time is up"));
-    expect(delivered?.source).toEqual({ kind: "tool", label: ASYNC_TIMEOUT_TOOL });
-    expect(textOf(delivered as AgentNS.Message)).toContain(ASYNC_TIMEOUT_TOOL);
+    const delivered = agent.messages.find((message) =>
+      textOf(message).includes("finished with exit code 0"),
+    );
+    expect(delivered?.source).toEqual({ kind: "tool", label: ASYNC_EXEC_TOOL });
+    expect(textOf(delivered as AgentNS.Message)).toContain(ASYNC_EXEC_TOOL);
 
     await until(
       () => agent.messages.some((message) => textOf(message) === ARRIVED),

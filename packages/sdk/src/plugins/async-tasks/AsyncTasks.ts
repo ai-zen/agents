@@ -5,12 +5,10 @@ import { commandOutputContent } from "../builtin-tools/commandOutput.js";
 import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { ASYNC_EXEC_TOOL, ASYNC_TIMEOUT_TOOL } from "./names.js";
+import { ASYNC_EXEC_TOOL } from "./names.js";
 import type { AsyncTaskRow } from "./records.js";
 
 export type AsyncTasksDeps = Pick<App, "settings" | "sessions" | "log" | "translator">;
-
-const MAX_TIMER_MS = 2_147_483_647;
 
 interface InFlight {
   readonly session_id: string;
@@ -40,7 +38,7 @@ export class AsyncTasks {
     const task_id = this.nextId(ASYNC_EXEC_TOOL);
 
     const controller = new AbortController();
-    this.track(session_id, { kind: "exec", task_id, command }, () => controller.abort());
+    this.track(session_id, { task_id, command }, () => controller.abort());
     this.supervise(session_id, agent);
 
     const run = runCommand({
@@ -84,49 +82,6 @@ export class AsyncTasks {
         this.untrack(task_id);
       });
 
-    return task_id;
-  }
-
-  timer(input: {
-    readonly session_id: string;
-    readonly agent: Agent;
-    readonly ms: number;
-    readonly label?: string;
-  }): string {
-    const { session_id, agent, ms, label } = input;
-    const task_id = this.nextId(ASYNC_TIMEOUT_TOOL);
-    let remaining = ms;
-    let timer: NodeJS.Timeout;
-
-    const tick = (): void => {
-      remaining -= MAX_TIMER_MS;
-      if (remaining > 0) {
-        timer = setTimeout(tick, Math.min(remaining, MAX_TIMER_MS));
-        return;
-      }
-
-      this.untrack(task_id);
-      void this.deliver({
-        session_id,
-        label: ASYNC_TIMEOUT_TOOL,
-        content: JSON.stringify({
-          task: ASYNC_TIMEOUT_TOOL,
-          task_id,
-          ms,
-          ...(label === undefined ? {} : { label }),
-          message: this.app.translator.t("时间到了：定时器「{task_id}」设定的 {ms}ms 已到期", {
-            task_id,
-            ms,
-          }),
-        }),
-      });
-    };
-
-    timer = setTimeout(tick, Math.min(ms, MAX_TIMER_MS));
-    this.track(session_id, { kind: "timeout", task_id, ms, ...(label === undefined ? {} : { label }) }, () =>
-      clearTimeout(timer),
-    );
-    this.supervise(session_id, agent);
     return task_id;
   }
 

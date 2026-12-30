@@ -37,8 +37,7 @@ process left pending is taken as interrupted when the session is loaded, and a r
 rows never made it keeps its assistant and gets a placeholder result at that spot, so a restored
 `tool_calls` message always keeps the result it has to be followed by. The two interruption settings
 become one: `aborted_strategy` (`keep` / `drop`) says what happens to the round the user interrupted,
-whether it ended in a half sentence or in a tool call without a result. A timer can carry a label
-that comes back with its message, and a task that is still running — a command or a timer — can be
+whether it ended in a half sentence or in a tool call without a result. A background command that is still running can be
 cancelled with `async_cancel`. The memory file stays a root-session matter: a child session no
 longer receives it when a handoff swaps it.
 
@@ -61,7 +60,7 @@ longer receives it when a handoff swaps it.
 - `value` shapes follow the field rules above: `AgentDefinition` reads expose `model_id` / `model_params` / `permissions` / `ext`, route results use `session` / `workspace` / `text_model` / `image_model` / `credential`, and `session.setModel` takes `reasoning_level` only.
 - Messages reach a model through two layers: the business conversion turns internal messages into IR (`IRMessage` / `IRSection` in `plugins/models/ir.ts` — `asset` sections expanded through `assets` with capability notes, a provenance note rendered for a message whose `source.kind` is not `user`, a `failed` flag for error / aborted tool results), and each dialect maps IR to its own wire shape; `assetTransportHooks` and the per-dialect asset resolution are gone, and `ModelAssetSource` is `fileIdOf` / `rowOf` / `bytesOf`. MCP media of every kind is stored as an asset (`assetSectionOf`).
 - `Sessions.delete` and `close` wait for the agent to wind down (`killAndWait`); notices dedup reads the notice store instead of a cache; `Assets.fileIdOf` falls back to the store; `HandoffTicket` is only `{ signal }` (`cancelled` read `signal.aborted`).
-- `AsyncTasks` tracks the running tasks of each session (`tasksOf(session_id)`): subscribing to `session.update` first receives `_async_tasks` with the current list, and a new version is published whenever a task starts, ends or is cancelled (`exec` carries its `command`, `timeout` its `ms` and optional `label`); results of `async_exec` / `async_timeout` (and MCP task notices) are pushed with `source: { kind: "tool", label }`. `handoff.start` takes `mode` only and always swaps (the document-only branch is gone).
+- `AsyncTasks` tracks the running tasks of each session (`tasksOf(session_id)`): subscribing to `session.update` first receives `_async_tasks` with the current list, and a new version is published whenever a task starts, ends or is cancelled (`exec` carries its `command`); results of `async_exec` (and MCP task notices) are pushed with `source: { kind: "tool", label }`. `handoff.start` takes `mode` only and always swaps (the document-only branch is gone).
 - `session.rewind` no longer refuses because the inbox is non-empty: `session-busy` is returned only while a round is working.
 - New setting `attend_silences_reply` (default on): while someone is attending a session, its child sessions no longer push their automatic replies back to it.
 
