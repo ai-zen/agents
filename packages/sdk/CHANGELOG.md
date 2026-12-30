@@ -73,6 +73,8 @@ longer receives it when a handoff swaps it.
 
 - Factory endpoints for more mainstream providers: `anthropic` (Messages API; Claude Opus/Sonnet/Haiku 5.5), `google` (Gemini 4 Pro/Flash through its OpenAI-compatible endpoint), `moonshot` (Kimi K3.1 Pro / K3), `dashscope` (Qwen4 Max, Qwen3.8 Max/Flash, Qwen3.7 Plus), `minimax` (M4, M3.1 Flash, M3), `xai` (Grok 4.7) and `openrouter` (Claude, GPT-6.1 Sol, Gemini 4 Pro, DeepSeek V4 Pro); each model uses the most fitting protocol the endpoint offers (Anthropic Messages for Anthropic, chat completions for the OpenAI-compatible providers and OpenRouter).
 
+- Refreshed the `opencode-go` factory models from the endpoint's current `/models` list: added `hy4`, `hy4-flash`, `mimo-v2.6-flash`, `mimo-v2.6-pro`, `glm-5.3-fast`, `kimi-k3.1-pro-fast`, `kimi-k3.2-flash`, `muse-ember-1.1`, `subq-savant-1.4` and `subq-savant-1.5` (chat completions for most, Responses for Muse Ember and SubQ Savant).
+
 ## [1.1.0] - 2026-11-09
 
 > Cancelling a handoff now means "go back to how it was". Before this release `Ctrl+C` only
