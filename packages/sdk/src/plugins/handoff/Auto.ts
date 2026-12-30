@@ -30,16 +30,16 @@ export interface AutoHandoffTarget {
 }
 
 export interface AutoHandoffHooks {
-  onIdle(ctx: LifecycleContext): void;
+  onIdle(ctx: LifecycleContext): Promise<void>;
 }
 
 export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
   return {
-    onIdle: ({ agent }: LifecycleContext) => {
+    onIdle: async ({ agent }: LifecycleContext) => {
       const session_id = sessionIdOf(agent);
       if (session_id === undefined) return;
 
-      const row = app.sessions.row(session_id);
+      const row = await app.sessions.row(session_id);
       if (row === undefined) return undefined;
       const target: AutoHandoffTarget = { session_id, agent_id: row.agent_id };
 
@@ -48,7 +48,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const used = lastPromptTokens(agent.messages);
       if (used === undefined) return undefined;
 
-      const lines = thresholdsOf({ agents: app.agents, rows: app.sessions }, target);
+      const lines = await thresholdsOf({ agents: app.agents, rows: app.sessions }, target);
 
       if (used <= lines.handoff) return undefined;
 
@@ -57,7 +57,11 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const mode = handoffCellsOf(row).auto_handoff;
       if (mode === "off" || (mode === "smart" && app.sessions.isAttended(session_id))) {
         if (!hasDeclinedHandoff(app, session_id)) {
-          reportOnce(app, session_id, askThenHandoff(app, target));
+          reportOnce(
+            app,
+            session_id,
+            askThenHandoff(app, { ...target, workspace_id: row.workspace_id }),
+          );
         }
         return undefined;
       }
@@ -79,13 +83,17 @@ const reported = new WeakSet<Promise<void>>();
 function reportOnce(app: AutoHandoffDeps, session_id: string, trip: Promise<void>): void {
   if (reported.has(trip)) return;
   reported.add(trip);
-  void trip.catch(failure(app, session_id));
+  void trip.catch((cause: unknown) => {
+    void failure(app, session_id)(cause);
+  });
 }
 
 function failure(app: AutoHandoffDeps, session_id: string) {
-  return (cause: unknown): void => {
-    const t = app.translator.at({ workspace_id: app.sessions.row(session_id)?.workspace_id });
-    app.notices.push({
+  return async (cause: unknown): Promise<void> => {
+    const t = app.translator.at({
+      workspace_id: (await app.sessions.row(session_id))?.workspace_id,
+    });
+    await app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
       session_id,

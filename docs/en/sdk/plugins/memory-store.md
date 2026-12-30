@@ -36,7 +36,8 @@ app.use(new MemoryBlobsPlugin());
 
 - Records are kept in process memory: workspaces, sessions, session tools, messages, the inbox, notices, schedules, assets and their file mapping, credentials. The model catalog is not part of the store; it lives in `models.json`. They are empty after a restart.
 - `archivedDatabase` is always `undefined`: nothing is archived and no `database-archived` notice is pushed.
-- `batch(work)` runs the callback directly: no transaction is opened, a Promise may be returned, and records already written stay when the callback throws.
+- Every sub-store method, `batch(work)` and `close()` is async, matching the `Store` interface (every method returns a `Promise`).
+- `batch(work)` runs and awaits the async callback directly: no transaction is opened, and records already written stay when the callback throws.
 - `close()` clears all of the records above instead of closing a file handle.
 - Full-text search compares strings in memory: `search.messages` follows the same matching rules as the SQLite store (keywords of 3 characters or more match case-insensitively, shorter ones fold ASCII case only), and `search.sessions` matches session names ASCII-case-insensitively; the `session_ids` range of `within` and the window semantics of `SessionMessagesStore.window` also match the SQLite store.
 - When another workspace already owns the same working directory, `workspaces.put` throws `a workspace row already exists for this directory: <cwd>`; updating the same id is not affected.

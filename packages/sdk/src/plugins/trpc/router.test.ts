@@ -13,7 +13,7 @@ const credentials = new Credentials({ store: new MemoryStore(), clock: systemClo
 const context: ConnectionContext = {
   app: { credentials } as unknown as ConnectionContext["app"],
   signal: new AbortController().signal,
-  token: credentials.create("test").token,
+  token: (await credentials.create("test")).token,
 };
 
 const input = z.object({ session_id: z.string() });

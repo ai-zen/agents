@@ -351,7 +351,7 @@ export class Models {
     patchOf: (document: Record<string, unknown>) => Readonly<Record<string, unknown>>,
   ): Promise<void> {
     this.assertWritable();
-    for (const workspace of this.app.workspaces.list()) {
+    for (const workspace of await this.app.workspaces.list()) {
       const scope = await this.app.settings.forCwd(workspace.cwd);
       const patch = patchOf(this.document(scope));
       for (const row of scope.rows()) {

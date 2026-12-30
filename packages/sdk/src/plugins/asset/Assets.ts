@@ -87,9 +87,10 @@ export class Assets {
       );
       return this.app.models.endpoint(session?.agent.model.endpoint_id ?? "");
     }
-    const row = this.app.sessions.row(session_id);
+    const row = await this.app.sessions.row(session_id);
     if (row === undefined) return undefined;
     try {
+      await this.app.settings.forWorkspace(row.workspace_id);
       const resolved = resolveModel(this.app, {
         session_model_id: row.model_id,
         session_reasoning_level: row.reasoning_level,
@@ -112,7 +113,7 @@ export class Assets {
   }
 
   async base64Of(asset_id: string): Promise<{ mime: string; base64: string }> {
-    const row = this.get(asset_id);
+    const row = await this.get(asset_id);
     if (row === undefined) {
       throw new HostError(
         "asset-missing",
@@ -142,7 +143,7 @@ export class Assets {
 
   private async storeBytes(bytes: Uint8Array, options: NewAsset): Promise<AssetRow> {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
-    const known = this.rows().find((row) => row.sha256 === sha256);
+    const known = (await this.rows()).find((row) => row.sha256 === sha256);
     if (known !== undefined) {
       this.bytes.set(known.id, bytes);
       return known;
@@ -160,7 +161,7 @@ export class Assets {
     };
 
     await this.app.blobs.put(sha256, bytes);
-    this.app.store.assets.put(row);
+    await this.app.store.assets.put(row);
     this.bytes.set(row.id, bytes);
     return row;
   }
@@ -170,7 +171,7 @@ export class Assets {
 
     if (endpoint === undefined || !endpoint.capabilities.files_api) return;
 
-    if (this.fileIdOf(row.id, endpoint.id) !== undefined) return;
+    if ((await this.fileIdOf(row.id, endpoint.id)) !== undefined) return;
     const outcome = await uploadFile(
       endpoint,
       {
@@ -197,25 +198,25 @@ export class Assets {
       );
       return;
     }
-    this.putFileId(row.id, endpoint.id, outcome.fileId);
+    await this.putFileId(row.id, endpoint.id, outcome.fileId);
   }
 
-  private putFileId(asset_id: string, endpoint_id: string, fileId: string): void {
+  private async putFileId(asset_id: string, endpoint_id: string, fileId: string): Promise<void> {
     this.cacheFileId(asset_id, endpoint_id, fileId);
-    this.app.store.assets.putFile(asset_id, endpoint_id, fileId);
+    await this.app.store.assets.putFile(asset_id, endpoint_id, fileId);
   }
 
-  get(id: string): AssetRow | undefined {
-    return this.app.store.assets.get(id);
+  async get(id: string): Promise<AssetRow | undefined> {
+    return await this.app.store.assets.get(id);
   }
 
-  rows(): AssetRow[] {
-    return this.app.store.assets.list();
+  async rows(): Promise<AssetRow[]> {
+    return await this.app.store.assets.list();
   }
 
   async listBySession(session_id: string): Promise<AssetRow[]> {
     const ids = new Set<string>();
-    for (const message of this.app.store.sessionMessages.listBySession(session_id)) {
+    for (const message of await this.app.store.sessionMessages.listBySession(session_id)) {
       for (const asset_id of assetIdsOf(blocksOf(message.content))) ids.add(asset_id);
     }
     const live = this.app.sessions.get(session_id);
@@ -229,7 +230,7 @@ export class Assets {
 
     const rows: AssetRow[] = [];
     for (const id of ids) {
-      const row = this.get(id);
+      const row = await this.get(id);
       if (row !== undefined) rows.push(row);
     }
     return rows.sort((left, right) =>
@@ -240,13 +241,13 @@ export class Assets {
   }
 
   async remember(asset_id: string, endpoint_id?: string): Promise<void> {
-    const row = this.get(asset_id);
+    const row = await this.get(asset_id);
     if (row === undefined) return;
     if (!this.bytes.has(asset_id)) {
       const stored = await this.app.blobs.get(row.sha256);
       if (stored !== undefined) this.bytes.set(asset_id, stored);
     }
-    if (endpoint_id !== undefined) this.fileIdOf(asset_id, endpoint_id);
+    if (endpoint_id !== undefined) await this.fileIdOf(asset_id, endpoint_id);
   }
 
   async bytesOf(asset_id: string): Promise<Uint8Array | undefined> {
@@ -256,10 +257,10 @@ export class Assets {
     return this.bytes.get(asset_id);
   }
 
-  fileIdOf(asset_id: string, endpoint_id: string): string | undefined {
+  async fileIdOf(asset_id: string, endpoint_id: string): Promise<string | undefined> {
     const cached = this.fileIds.get(asset_id)?.get(endpoint_id);
     if (cached !== undefined) return cached;
-    const stored = this.app.store.assets.fileIdOf(asset_id, endpoint_id);
+    const stored = await this.app.store.assets.fileIdOf(asset_id, endpoint_id);
     if (stored !== undefined) this.cacheFileId(asset_id, endpoint_id, stored);
     return stored;
   }
@@ -271,10 +272,10 @@ export class Assets {
   }
 
   async forget(asset_id: string): Promise<void> {
-    const row = this.get(asset_id);
+    const row = await this.get(asset_id);
     this.fileIds.delete(asset_id);
     this.bytes.delete(asset_id);
-    this.app.store.assets.delete(asset_id);
+    await this.app.store.assets.delete(asset_id);
     if (row !== undefined) await this.app.blobs.delete(row.sha256);
   }
 }

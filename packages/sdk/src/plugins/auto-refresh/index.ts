@@ -78,7 +78,7 @@ async function refreshOne(
 ): Promise<void> {
   const session_id = agent.session_id;
   if (session_id === undefined) return;
-  const workspace_id = app.sessions.row(session_id)?.workspace_id;
+  const workspace_id = (await app.sessions.row(session_id))?.workspace_id;
   if (workspace_id === undefined) return;
   await refresher.refresh(workspace_id);
 }
@@ -89,7 +89,7 @@ function tierReader(
   return async (agent: Agent) => {
     const session_id = agent.session_id;
     const workspace_id =
-      session_id === undefined ? undefined : app.sessions.row(session_id)?.workspace_id;
+      session_id === undefined ? undefined : (await app.sessions.row(session_id))?.workspace_id;
     const view =
       workspace_id === undefined ? app.settings : await app.settings.forWorkspace(workspace_id);
     return view.read<AutoRefreshTier>(AUTO_REFRESH_CELL);

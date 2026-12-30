@@ -51,12 +51,12 @@ export class Mcp {
   }
 
   async listServers(workspace_id: string): Promise<ListedMcpServer[]> {
-    const cwd = cwdOf(this.app, workspace_id);
+    const cwd = await cwdOf(this.app, workspace_id);
     return listed(await this.config.entries(cwd));
   }
 
   async serverStates(workspace_id: string): Promise<ListedMcpState[]> {
-    const cwd = cwdOf(this.app, workspace_id);
+    const cwd = await cwdOf(this.app, workspace_id);
     const entries = await this.config.entries(cwd);
     return entries.map((entry) => ({
       scope: entry.layer,
@@ -69,7 +69,7 @@ export class Mcp {
     workspace_id: string,
     server_id: string,
   ): Promise<{ tools: number; resources: number; skills: number }> {
-    const cwd = cwdOf(this.app, workspace_id);
+    const cwd = await cwdOf(this.app, workspace_id);
     const entries = await this.config.entries(cwd);
     const entry = entries.find((item) => item.server.id === server_id);
     if (entry === undefined) {
@@ -116,7 +116,7 @@ export class Mcp {
   }
 
   async saveServer(workspace_id: string, scope: McpLayer, server: McpServer): Promise<McpServer> {
-    const cwd = cwdOf(this.app, workspace_id);
+    const cwd = await cwdOf(this.app, workspace_id);
     accept(await this.config.save(cwd, scope, server));
     const entries = await this.config.layerEntries(cwd, scope);
     const saved = entries.find((entry) => entry.server.id === server.id);
@@ -129,14 +129,17 @@ export class Mcp {
     scope: McpLayer,
     server_id: string,
   ): Promise<{ changed: boolean }> {
-    const cwd = cwdOf(this.app, workspace_id);
+    const cwd = await cwdOf(this.app, workspace_id);
     accept(await this.config.remove(cwd, scope, server_id));
     return { changed: true };
   }
 }
 
-function cwdOf(app: Pick<App, "workspaces" | "translator">, workspace_id: string): string {
-  const row = app.workspaces.row(workspace_id);
+async function cwdOf(
+  app: Pick<App, "workspaces" | "translator">,
+  workspace_id: string,
+): Promise<string> {
+  const row = await app.workspaces.row(workspace_id);
   if (row === undefined) {
     throw new HostError(
       "workspace-missing",

@@ -85,7 +85,12 @@ const CALL_CONFIG = {
   version: 2,
   endpoints: [{ id: "scan-endpoint", base_url: "http://127.0.0.1:1/v1", api_key: "scan-test" }],
   text_models: [
-    { id: "scan-model", endpoint_id: "scan-endpoint", model_name: "scan-model", family: CALL_FAMILY },
+    {
+      id: "scan-model",
+      endpoint_id: "scan-endpoint",
+      model_name: "scan-model",
+      family: CALL_FAMILY,
+    },
   ],
 };
 
@@ -172,15 +177,14 @@ async function testbed(): Promise<{
   await app.start();
   opened.push({ root, app });
 
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-  app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  await app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
   return { app, cwd, recorder, session_id: row.id };
 }
 
-function toolTextsOf(app: App, session_id: string): string[] {
-  return app.store.sessionMessages
-    .listBySession(session_id)
+async function toolTextsOf(app: App, session_id: string): Promise<string[]> {
+  return (await app.store.sessionMessages.listBySession(session_id))
     .filter((row: MessageRow) => row.role === "tool")
     .map((row) => plain(row.content));
 }
@@ -189,7 +193,7 @@ async function runExec(app: App, session_id: string, command: string): Promise<v
   const live = await app.sessions.wake(session_id);
   fixture.call = { name: "exec", args: { command, timeout: 1000 } };
   const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-  live.push({ content: "跑一句" });
+  await live.push({ content: "跑一句" });
   await ended;
 }
 
@@ -200,13 +204,12 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
 
     expect(recorder.calls).toEqual([]);
 
-    const texts = toolTextsOf(app, session_id);
+    const texts = await toolTextsOf(app, session_id);
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("whole-disk scan is not allowed");
     expect(texts[0]).toContain('"find / -name foo"');
 
-    const assistantTexts = app.store.sessionMessages
-      .listBySession(session_id)
+    const assistantTexts = (await app.store.sessionMessages.listBySession(session_id))
       .filter((row: MessageRow) => row.role === "assistant")
       .map((row) => plain(row.content));
     expect(assistantTexts).toContain(REPLY);
@@ -217,7 +220,7 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
     await runExec(app, session_id, "grep -r x .");
 
     expect(recorder.calls).toEqual([]);
-    const texts = toolTextsOf(app, session_id);
+    const texts = await toolTextsOf(app, session_id);
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain("does not exclude node_modules");
     expect(texts[0]).toContain("--exclude-dir=node_modules");
@@ -231,7 +234,7 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
     expect(recorder.calls).toEqual([
       { command: "grep -r --exclude-dir=node_modules x .", timeout: 1000 },
     ]);
-    const texts = toolTextsOf(app, session_id);
+    const texts = await toolTextsOf(app, session_id);
     expect(texts).toEqual(["ran"]);
   }, 30_000);
 
@@ -240,7 +243,7 @@ describe("装上之后：拒绝那一句就是那条 tool 消息的正文", () =
     await runExec(app, session_id, "ALLOW_NODE_MODULES=1 grep -r x .");
 
     expect(recorder.calls).toHaveLength(1);
-    expect(toolTextsOf(app, session_id)).toEqual(["ran"]);
+    expect(await toolTextsOf(app, session_id)).toEqual(["ran"]);
   }, 30_000);
 });
 

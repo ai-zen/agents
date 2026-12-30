@@ -233,8 +233,8 @@ async function testbed(model: Model): Promise<{
 }
 
 async function wokenSession(app: App, cwd: string): Promise<string> {
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   await app.sessions.wake(row.id);
   return row.id;
 }

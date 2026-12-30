@@ -50,7 +50,11 @@ export class Schedules {
 
   start(): void {
     this.stopped = false;
-    this.reschedule();
+    void this.reschedule().catch((cause: unknown) => {
+      this.app.log.warn(
+        this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
+      );
+    });
   }
 
   dispose(): void {
@@ -59,10 +63,10 @@ export class Schedules {
     this.timer = undefined;
   }
 
-  create(input: CreateScheduleInput): ScheduleRow {
+  async create(input: CreateScheduleInput): Promise<ScheduleRow> {
     const now = this.app.clock.now();
     const message = this.validMessage(input.message);
-    const target = this.validTarget(input.target);
+    const target = await this.validTarget(input.target);
     const rule = this.validRule(input.rule, now);
     const next_run_at = nextRunAfter(rule, now);
     if (next_run_at === null) {
@@ -84,25 +88,25 @@ export class Schedules {
       created_at: now,
       updated_at: now,
     };
-    this.app.store.schedules.put(row);
+    await this.app.store.schedules.put(row);
     this.changed(row.id, "created");
-    this.reschedule();
+    await this.reschedule();
     return row;
   }
 
-  list(): ScheduleRow[] {
-    return this.app.store.schedules.list();
+  async list(): Promise<ScheduleRow[]> {
+    return await this.app.store.schedules.list();
   }
 
-  get(id: string): ScheduleRow | undefined {
-    return this.app.store.schedules.get(id);
+  async get(id: string): Promise<ScheduleRow | undefined> {
+    return await this.app.store.schedules.get(id);
   }
 
-  update(id: string, input: UpdateScheduleInput): ScheduleRow {
-    const row = this.mustGet(id);
+  async update(id: string, input: UpdateScheduleInput): Promise<ScheduleRow> {
+    const row = await this.mustGet(id);
     const now = this.app.clock.now();
     const message = input.message === undefined ? row.message : this.validMessage(input.message);
-    const target = input.target === undefined ? row.target : this.validTarget(input.target);
+    const target = input.target === undefined ? row.target : await this.validTarget(input.target);
     const rule = input.rule === undefined ? row.rule : this.validRule(input.rule, now);
     const enabled = input.enabled ?? row.enabled;
 
@@ -129,36 +133,35 @@ export class Schedules {
       next_run_at,
       updated_at: now,
     };
-    this.app.store.schedules.put(next);
+    await this.app.store.schedules.put(next);
     this.changed(id, "updated");
-    this.reschedule();
+    await this.reschedule();
     return next;
   }
 
-  delete(id: string): boolean {
-    const row = this.app.store.schedules.get(id);
+  async delete(id: string): Promise<boolean> {
+    const row = await this.app.store.schedules.get(id);
     if (row === undefined) return false;
-    this.app.store.schedules.delete(id);
+    await this.app.store.schedules.delete(id);
     this.changed(id, "deleted");
-    this.reschedule();
+    await this.reschedule();
     return true;
   }
 
   tick(now: number = this.app.clock.now()): Promise<void> {
     const run = async (): Promise<void> => {
-      const due = this.app.store.schedules
-        .list()
+      const due = (await this.app.store.schedules.list())
         .filter((row) => row.enabled && row.next_run_at !== null && row.next_run_at <= now)
         .sort((a, b) => (a.next_run_at ?? 0) - (b.next_run_at ?? 0));
       for (const row of due) await this.processDue(row, now);
-      this.reschedule();
+      await this.reschedule();
     };
     this.chain = this.chain.then(run, run);
     return this.chain;
   }
 
   private async processDue(row: ScheduleRow, now: number): Promise<void> {
-    const current = this.app.store.schedules.get(row.id);
+    const current = await this.app.store.schedules.get(row.id);
     if (current === undefined || !current.enabled || current.next_run_at === null) return;
     if (current.next_run_at > now) return;
     const scheduled = current.next_run_at;
@@ -177,7 +180,7 @@ export class Schedules {
         last_error: this.app.translator.t("错过预定时刻，已跳过"),
         updated_at: now,
       };
-      this.app.store.schedules.put(skipped);
+      await this.app.store.schedules.put(skipped);
       this.changed(current.id, "fired");
       return;
     }
@@ -189,7 +192,7 @@ export class Schedules {
       last_run_at: now,
       updated_at: now,
     };
-    this.app.store.schedules.put(claimed);
+    await this.app.store.schedules.put(claimed);
 
     let status: ScheduleRow["last_status"] = "ok";
     let error: string | null = null;
@@ -208,7 +211,7 @@ export class Schedules {
       );
     }
 
-    const latest = this.app.store.schedules.get(current.id);
+    const latest = await this.app.store.schedules.get(current.id);
     if (latest === undefined) return;
     const result: ScheduleRow = {
       ...latest,
@@ -218,7 +221,7 @@ export class Schedules {
       next_run_at: disable ? null : latest.next_run_at,
       updated_at: this.app.clock.now(),
     };
-    this.app.store.schedules.put(result);
+    await this.app.store.schedules.put(result);
     this.changed(current.id, "fired");
   }
 
@@ -252,7 +255,7 @@ export class Schedules {
 
   private async targetSessionOf(row: ScheduleRow): Promise<string> {
     if (row.target.kind === "session") {
-      if (this.app.sessions.row(row.target.session_id) === undefined) {
+      if ((await this.app.sessions.row(row.target.session_id)) === undefined) {
         throw new HostError(
           "schedule-target-missing",
           this.app.translator.t("目标会话「{session_id}」已删除", {
@@ -293,9 +296,9 @@ export class Schedules {
     return message;
   }
 
-  private validTarget(target: ScheduleTarget): ScheduleTarget {
+  private async validTarget(target: ScheduleTarget): Promise<ScheduleTarget> {
     if (target.kind === "session") {
-      if (this.app.sessions.row(target.session_id) === undefined) {
+      if ((await this.app.sessions.row(target.session_id)) === undefined) {
         throw new HostError(
           "session-missing",
           this.app.translator.t("目标会话「{session_id}」不存在", {
@@ -306,7 +309,7 @@ export class Schedules {
       }
       return target;
     }
-    if (this.app.workspaces.row(target.workspace_id) === undefined) {
+    if ((await this.app.workspaces.row(target.workspace_id)) === undefined) {
       throw new HostError(
         "workspace-missing",
         this.app.translator.t("目标工作区「{workspace_id}」不存在", {
@@ -363,8 +366,8 @@ export class Schedules {
     );
   }
 
-  private mustGet(id: string): ScheduleRow {
-    const row = this.app.store.schedules.get(id);
+  private async mustGet(id: string): Promise<ScheduleRow> {
+    const row = await this.app.store.schedules.get(id);
     if (row === undefined) {
       throw new HostError(
         "schedule-missing",
@@ -379,14 +382,14 @@ export class Schedules {
     emitFact(this.app.events, { name: "schedule.changed", schedule_id, action });
   }
 
-  private reschedule(): void {
+  private async reschedule(): Promise<void> {
     if (this.stopped) return;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
 
     const now = this.app.clock.now();
     let earliest: number | null = null;
-    for (const row of this.app.store.schedules.list()) {
+    for (const row of await this.app.store.schedules.list()) {
       if (!row.enabled || row.next_run_at === null) continue;
       if (earliest === null || row.next_run_at < earliest) earliest = row.next_run_at;
     }

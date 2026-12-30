@@ -146,26 +146,26 @@ async function bench(withPeerTools = false): Promise<{
   await app.start();
   opened.push({ root, app });
 
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-  app.sessions.patch(row.id, { name: "上级会话", name_source: "user" });
+  await app.sessions.patch(row.id, { name: "上级会话", name_source: "user" });
   await app.sessions.wake(row.id);
   return { app, cwd, workspace_id: workspace.id, parent: row.id };
 }
 
-function rowsOf(app: App, session_id: string): MessageRow[] {
-  return app.store.sessionMessages.listBySession(session_id);
+async function rowsOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return await app.store.sessionMessages.listBySession(session_id);
 }
 
-function answersOf(app: App, session_id: string): MessageRow[] {
-  return rowsOf(app, session_id).filter(
+async function answersOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return (await rowsOf(app, session_id)).filter(
     (message) => message.role === "assistant" && message.content === REPLY,
   );
 }
 
-function arrivalsOf(app: App, session_id: string): MessageRow[] {
-  return rowsOf(app, session_id).filter((message) => message.source?.kind === "agent");
+async function arrivalsOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return (await rowsOf(app, session_id)).filter((message) => message.source?.kind === "agent");
 }
 
 function saysAnswer(row: MessageRow | undefined, label: string): boolean {
@@ -216,37 +216,37 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     const { app, cwd, parent } = await bench();
 
     const child = await delegate(app, cwd, parent);
-    await until(() => answersOf(app, child).length === 1, "下级答完第一句");
+    await until(async () => (await answersOf(app, child)).length === 1, "下级答完第一句");
 
-    await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
-    const arrival = arrivalsOf(app, parent)[0];
+    await until(async () => (await arrivalsOf(app, parent)).length === 1, "上级收到下级那一句回答");
+    const arrival = (await arrivalsOf(app, parent))[0];
     expect(saysAnswer(arrival, "干活的")).toBe(true);
     expect(arrival?.source).toEqual({ kind: "agent", label: "干活的" });
 
-    await until(() => answersOf(app, parent).length === 1, "上级答完那一轮");
+    await until(async () => (await answersOf(app, parent)).length === 1, "上级答完那一轮");
 
     replying.silent = true;
     const quiet = await post(app, cwd, parent, child, "再说一句，但不用说话");
     expect(quiet).toMatchObject({ accepted: true, owned: true });
     await idleAgain(app, child);
     await settle();
-    expect(arrivalsOf(app, parent)).toHaveLength(1);
+    expect(await arrivalsOf(app, parent)).toHaveLength(1);
     expect(warns).toEqual([]);
 
     replying.silent = false;
     const again = await post(app, cwd, parent, child, "再答一句");
     expect(again).toMatchObject({ accepted: true, owned: true });
-    await until(() => answersOf(app, child).length === 2, "下级答完第二句");
-    await until(() => arrivalsOf(app, parent).length === 2, "上级收到第二句");
-    expect(saysAnswer(arrivalsOf(app, parent)[1], "干活的")).toBe(true);
+    await until(async () => (await answersOf(app, child)).length === 2, "下级答完第二句");
+    await until(async () => (await arrivalsOf(app, parent)).length === 2, "上级收到第二句");
+    expect(saysAnswer((await arrivalsOf(app, parent))[1], "干活的")).toBe(true);
   });
 
   it("上级用 `read_session_status` 照样看得见它答了什么（这一问只是观测，不是等）", async () => {
     const { app, cwd, parent } = await bench();
 
     const child = await delegate(app, cwd, parent);
-    await until(() => answersOf(app, child).length === 1, "下级答完第一句");
-    await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
+    await until(async () => (await answersOf(app, child)).length === 1, "下级答完第一句");
+    await until(async () => (await arrivalsOf(app, parent)).length === 1, "上级收到下级那一句回答");
 
     const status = createPeerSessionTools(app).find((one) => one.name === READ_SESSION_STATUS_TOOL);
     if (status === undefined) throw new Error("`read_session_status` 没有造出来");
@@ -260,24 +260,24 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     expect(answer.lastMessage).toBe(REPLY);
 
     await settle();
-    expect(answersOf(app, child).length).toBe(1);
-    expect(arrivalsOf(app, parent)).toHaveLength(1);
+    expect((await answersOf(app, child)).length).toBe(1);
+    expect(await arrivalsOf(app, parent)).toHaveLength(1);
   });
 
   it("不是子会话（`lineage === null`）不往上投：投给这样一段，回音不会回来", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
 
-    const other = app.sessions.create({ workspace_id, agent_id: "default" });
-    app.sessions.patch(other.id, { name: "另一段会话", name_source: "user" });
+    const other = await app.sessions.create({ workspace_id, agent_id: "default" });
+    await app.sessions.patch(other.id, { name: "另一段会话", name_source: "user" });
     await app.sessions.wake(other.id);
 
     const sent = await post(app, cwd, parent, other.id, "说句话");
     expect(sent).toMatchObject({ accepted: true, owned: false });
-    await until(() => answersOf(app, other.id).length === 1, "那个会话答完一句");
+    await until(async () => (await answersOf(app, other.id)).length === 1, "那个会话答完一句");
     await settle();
 
-    expect(arrivalsOf(app, parent)).toEqual([]);
-    expect(app.store.sessionInbox.listBySession(parent)).toEqual([]);
+    expect(await arrivalsOf(app, parent)).toEqual([]);
+    expect(await app.store.sessionInbox.listBySession(parent)).toEqual([]);
 
     expect(warns).toEqual([]);
   });
@@ -290,7 +290,7 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     await idleAgain(app, child);
     await settle();
 
-    expect(arrivalsOf(app, parent)).toEqual([]);
+    expect(await arrivalsOf(app, parent)).toEqual([]);
     expect(warns).toEqual([]);
   });
 
@@ -298,13 +298,13 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
     const { app, cwd, parent } = await bench();
 
     const child = await delegate(app, cwd, parent);
-    await until(() => answersOf(app, child).length === 1, "下级答完第一句");
+    await until(async () => (await answersOf(app, child)).length === 1, "下级答完第一句");
 
     await app.sessions.delete(parent);
 
     const live = await app.sessions.wake(child);
-    live.push({ content: "上级已经不在了，这句话还答不答" });
-    await until(() => answersOf(app, child).length === 2, "下级又答了一句");
+    await live.push({ content: "上级已经不在了，这句话还答不答" });
+    await until(async () => (await answersOf(app, child)).length === 2, "下级又答了一句");
 
     await until(
       () => warns.some((line) => line.includes("was not delivered to its owner")),
@@ -319,77 +319,92 @@ describe("下级答完之后，那条回答自己回到创建它的那段会话"
 
   it("有人值守的子会话不往父会话投回答：值守解除之后照旧投", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
-    const child = app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
-    app.sessions.patch(child.id, { name: "有人守着的", name_source: "user" });
+    const child = await app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
+    await app.sessions.patch(child.id, { name: "有人守着的", name_source: "user" });
     const live = await app.sessions.wake(child.id);
     const controller = new AbortController();
     await app.sessions.setAttended(child.id, true, controller.signal);
 
-    live.push({ content: "第一句" });
-    await until(() => answersOf(app, child.id).length === 1, "下级答完第一句");
+    await live.push({ content: "第一句" });
+    await until(async () => (await answersOf(app, child.id)).length === 1, "下级答完第一句");
     await settle();
-    expect(arrivalsOf(app, parent)).toEqual([]);
+    expect(await arrivalsOf(app, parent)).toEqual([]);
 
     await app.sessions.setAttended(child.id, false, controller.signal);
-    live.push({ content: "第二句" });
-    await until(() => answersOf(app, child.id).length === 2, "下级答完第二句");
-    await until(() => arrivalsOf(app, parent).length === 1, "值守解除后上级收到那句回答");
-    expect(saysAnswer(arrivalsOf(app, parent)[0], "有人守着的")).toBe(true);
+    await live.push({ content: "第二句" });
+    await until(async () => (await answersOf(app, child.id)).length === 2, "下级答完第二句");
+    await until(
+      async () => (await arrivalsOf(app, parent)).length === 1,
+      "值守解除后上级收到那句回答",
+    );
+    expect(saysAnswer((await arrivalsOf(app, parent))[0], "有人守着的")).toBe(true);
     expect(warns).toEqual([]);
   });
 
   it("attend_silences_reply 关掉时，值守中的子会话照常把回答投回父会话", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
-    const child = app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
-    app.sessions.patch(child.id, { name: "有人守着的", name_source: "user" });
+    const child = await app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
+    await app.sessions.patch(child.id, { name: "有人守着的", name_source: "user" });
     await app.settings.write("attend_silences_reply", false);
     const live = await app.sessions.wake(child.id);
     const controller = new AbortController();
     await app.sessions.setAttended(child.id, true, controller.signal);
 
-    live.push({ content: "第一句" });
-    await until(() => arrivalsOf(app, parent).length === 1, "值守中上级照常收到那句回答");
-    expect(saysAnswer(arrivalsOf(app, parent)[0], "有人守着的")).toBe(true);
+    await live.push({ content: "第一句" });
+    await until(
+      async () => (await arrivalsOf(app, parent)).length === 1,
+      "值守中上级照常收到那句回答",
+    );
+    expect(saysAnswer((await arrivalsOf(app, parent))[0], "有人守着的")).toBe(true);
   });
 
   it("`post_message` 的回执说清那一段是不是我开的：两支的回音不一样", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
 
     const child = await delegate(app, cwd, parent);
-    await until(() => arrivalsOf(app, parent).length === 1, "上级收到下级那一句回答");
+    await until(async () => (await arrivalsOf(app, parent)).length === 1, "上级收到下级那一句回答");
     const mine = await post(app, cwd, parent, child, "再补一句：换个说法");
     expect(mine).toMatchObject({ accepted: true, owned: true });
     expect(String(mine.hint)).toContain("its answer comes back to me on its own");
 
-    const owner = app.sessions.create({ workspace_id, agent_id: "default" });
-    app.sessions.patch(owner.id, { name: "开它的那个会话", name_source: "user" });
+    const owner = await app.sessions.create({ workspace_id, agent_id: "default" });
+    await app.sessions.patch(owner.id, { name: "开它的那个会话", name_source: "user" });
     await app.sessions.wake(owner.id);
-    const sibling = app.sessions.create({ workspace_id, agent_id: "default", lineage: owner.id });
-    app.sessions.patch(sibling.id, { name: "别人开的", name_source: "user" });
+    const sibling = await app.sessions.create({
+      workspace_id,
+      agent_id: "default",
+      lineage: owner.id,
+    });
+    await app.sessions.patch(sibling.id, { name: "别人开的", name_source: "user" });
     await app.sessions.wake(sibling.id);
 
     const theirs = await post(app, cwd, parent, sibling.id, "说句话");
     expect(theirs).toMatchObject({ accepted: true, owned: false });
     expect(String(theirs.hint)).toContain("nothing comes back to me on its own");
 
-    await until(() => arrivalsOf(app, owner.id).length === 1, "开它的那个会话收到它那句回答");
+    await until(
+      async () => (await arrivalsOf(app, owner.id)).length === 1,
+      "开它的那个会话收到它那句回答",
+    );
     await settle();
-    expect(saysAnswer(arrivalsOf(app, owner.id)[0], "别人开的")).toBe(true);
-    expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "别人开的"))).toEqual([]);
-    expect(arrivalsOf(app, parent).every((row) => saysAnswer(row, "干活的"))).toBe(true);
+    expect(saysAnswer((await arrivalsOf(app, owner.id))[0], "别人开的")).toBe(true);
+    expect((await arrivalsOf(app, parent)).filter((row) => saysAnswer(row, "别人开的"))).toEqual(
+      [],
+    );
+    expect((await arrivalsOf(app, parent)).every((row) => saysAnswer(row, "干活的"))).toBe(true);
   });
 });
 
 describe("不限层：子会话也能开子会话", () => {
   it("子会话形态的装配清单里照样有 `create_session`，与人类建的那一段逐名相同", async () => {
     const { app, cwd } = await bench(true);
-    const row = app.workspaces.ensure(cwd);
+    const row = await app.workspaces.ensure(cwd);
     const workspace = await app.workspaces.open(row.id);
     const permissions = { tools: { allow: ["*"] }, skills: { allow: [] }, mcps: { allow: [] } };
     const model = { input: ["text"] as ("text" | "image" | "file")[], tools: true };
 
-    const child = workspace.assembly({ model, permissions, shape: "child" });
-    const human = workspace.assembly({ model, permissions, shape: "human" });
+    const child = await workspace.assembly({ model, permissions, shape: "child" });
+    const human = await workspace.assembly({ model, permissions, shape: "human" });
 
     const names = child.tools.map((tool) => tool.name);
     expect(names).toContain(CREATE_SESSION_TOOL);
@@ -402,9 +417,9 @@ describe("不限层：子会话也能开子会话", () => {
     const { app, cwd, parent } = await bench();
 
     const child = await delegate(app, cwd, parent, "子会话");
-    await until(() => answersOf(app, child).length === 1, "子会话答完第一句");
+    await until(async () => (await answersOf(app, child)).length === 1, "子会话答完第一句");
     await until(
-      () => arrivalsOf(app, parent).some((row) => saysAnswer(row, "子会话")),
+      async () => (await arrivalsOf(app, parent)).some((row) => saysAnswer(row, "子会话")),
       "根收到子会话那句回答",
     );
 
@@ -417,12 +432,12 @@ describe("不限层：子会话也能开子会话", () => {
     expect((await app.sessions.viewOf(great)).lineage).toBe(grandchild);
 
     await until(
-      () => arrivalsOf(app, grandchild).some((row) => saysAnswer(row, "曾孙")),
+      async () => (await arrivalsOf(app, grandchild)).some((row) => saysAnswer(row, "曾孙")),
       "孙会话收到曾孙那句回答",
     );
 
-    expect(arrivalsOf(app, parent).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
-    expect(arrivalsOf(app, child).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
+    expect((await arrivalsOf(app, parent)).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
+    expect((await arrivalsOf(app, child)).filter((row) => saysAnswer(row, "曾孙"))).toEqual([]);
     expect(warns).toEqual([]);
   });
 });
@@ -508,7 +523,7 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
         ),
       ),
     ) as { session_id?: string };
-    expect(app.sessions.list().find((row) => row.id === created.session_id)?.agent_id).toBe(
+    expect((await app.sessions.list()).find((row) => row.id === created.session_id)?.agent_id).toBe(
       "extra",
     );
 
@@ -519,7 +534,7 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
   it("显式传不存在的 agent_id：被拒 agent-missing，不建会话", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
     const tool = createSessionToolOf(app);
-    const before = app.sessions.list(workspace_id).length;
+    const before = (await app.sessions.list(workspace_id)).length;
 
     const answer = JSON.parse(
       String(
@@ -532,7 +547,7 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
 
     expect(answer.rejected).toBe("agent-missing");
     expect(answer.hint).toContain("agent_id");
-    expect(app.sessions.list(workspace_id).length).toBe(before);
+    expect((await app.sessions.list(workspace_id)).length).toBe(before);
   });
 
   it("cwd：相对本会话工作区解析；已有目录建工作区、同目录复用；不传沿用本会话工作区", async () => {
@@ -548,10 +563,10 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
         ),
       ),
     ) as { session_id?: string };
-    const firstRow = app.sessions.list().find((row) => row.id === first.session_id);
+    const firstRow = (await app.sessions.list()).find((row) => row.id === first.session_id);
     expect(firstRow?.workspace_id).not.toBe(workspace_id);
-    expect(app.workspaces.row(firstRow!.workspace_id)?.cwd).toBe(join(cwd, "sub"));
-    expect(app.workspaces.list()).toHaveLength(2);
+    expect((await app.workspaces.row(firstRow!.workspace_id))?.cwd).toBe(join(cwd, "sub"));
+    expect(await app.workspaces.list()).toHaveLength(2);
 
     const again = JSON.parse(
       String(
@@ -561,10 +576,10 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
         ),
       ),
     ) as { session_id?: string };
-    expect(app.sessions.list().find((row) => row.id === again.session_id)?.workspace_id).toBe(
-      firstRow!.workspace_id,
-    );
-    expect(app.workspaces.list()).toHaveLength(2);
+    expect(
+      (await app.sessions.list()).find((row) => row.id === again.session_id)?.workspace_id,
+    ).toBe(firstRow!.workspace_id);
+    expect(await app.workspaces.list()).toHaveLength(2);
 
     const same = JSON.parse(
       String(
@@ -574,15 +589,15 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
         ),
       ),
     ) as { session_id?: string };
-    expect(app.sessions.list().find((row) => row.id === same.session_id)?.workspace_id).toBe(
-      workspace_id,
-    );
+    expect(
+      (await app.sessions.list()).find((row) => row.id === same.session_id)?.workspace_id,
+    ).toBe(workspace_id);
   });
 
   it("cwd 不是存在的目录：被拒 workspace-missing，不建工作区也不建会话", async () => {
     const { app, cwd, workspace_id, parent } = await bench();
     const tool = createSessionToolOf(app);
-    const before = app.sessions.list(workspace_id).length;
+    const before = (await app.sessions.list(workspace_id)).length;
 
     const answer = JSON.parse(
       String(
@@ -594,8 +609,8 @@ describe("`create_session` 的 agent_id 描述、agent_id 校验与 cwd 工作�
     ) as { rejected?: string };
 
     expect(answer.rejected).toBe("workspace-missing");
-    expect(app.sessions.list(workspace_id).length).toBe(before);
-    expect(app.workspaces.list()).toHaveLength(1);
+    expect((await app.sessions.list(workspace_id)).length).toBe(before);
+    expect(await app.workspaces.list()).toHaveLength(1);
   });
 });
 
@@ -620,7 +635,7 @@ describe("update_session：改名称与血缘", () => {
 
     expect(answer.found).toBe(true);
     expect(answer.name).toBe("干活的·改名");
-    const row = app.sessions.row(child);
+    const row = await app.sessions.row(child);
     expect(row?.name).toBe("干活的·改名");
     expect(row?.name_source).toBe("user");
     expect(String(answer.hint)).toContain("user-chosen");
@@ -629,19 +644,21 @@ describe("update_session：改名称与血缘", () => {
   it("换爹：lineage 指到另一段，之后的回答投给新的父会话，post_message 也算 owned", async () => {
     const { app, cwd, parent } = await bench();
     const child = await delegate(app, cwd, parent, "过继的");
-    await until(() => answersOf(app, child).length === 1, "子会话答完第一句");
+    await until(async () => (await answersOf(app, child)).length === 1, "子会话答完第一句");
     await until(
-      () => arrivalsOf(app, parent).some((row) => saysAnswer(row, "过继的")),
+      async () => (await arrivalsOf(app, parent)).some((row) => saysAnswer(row, "过继的")),
       "亲爹先收到第一句",
     );
 
-    const adopter = app.sessions.create({
-      workspace_id: app.sessions.row(parent)!.workspace_id,
-    }).id;
+    const adopter = (
+      await app.sessions.create({
+        workspace_id: (await app.sessions.row(parent))!.workspace_id,
+      })
+    ).id;
     const answer = await update(app, cwd, parent, { session_id: child, lineage: adopter });
 
     expect(answer.lineage).toBe(adopter);
-    expect(app.sessions.row(child)?.lineage).toBe(adopter);
+    expect((await app.sessions.row(child))?.lineage).toBe(adopter);
     expect((await post(app, cwd, adopter, child, "再说一句")).owned).toBe(true);
     expect((await post(app, cwd, parent, child, "再说一句")).owned).toBe(false);
   });
@@ -649,26 +666,28 @@ describe("update_session：改名称与血缘", () => {
   it("升格为主会话：lineage 写成 null，之后不再自动回投", async () => {
     const { app, cwd, parent } = await bench();
     const child = await delegate(app, cwd, parent, "升格的");
-    await until(() => arrivalsOf(app, parent).length >= 1, "亲爹先收到一句");
+    await until(async () => (await arrivalsOf(app, parent)).length >= 1, "亲爹先收到一句");
 
-    const before = arrivalsOf(app, parent).length;
+    const before = (await arrivalsOf(app, parent)).length;
     const answer = await update(app, cwd, parent, { session_id: child, lineage: null });
 
     expect(answer.lineage).toBeNull();
-    expect(app.sessions.row(child)?.lineage).toBeNull();
+    expect((await app.sessions.row(child))?.lineage).toBeNull();
     await delegate(app, cwd, child, "孙子");
     await settle();
-    expect(arrivalsOf(app, parent).length).toBe(before);
+    expect((await arrivalsOf(app, parent)).length).toBe(before);
   });
 
   it("知道 id 就能改别处的会话：不是自己开的也照改", async () => {
     const { app, cwd, parent } = await bench();
-    const other = app.sessions.create({ workspace_id: app.sessions.row(parent)!.workspace_id });
+    const other = await app.sessions.create({
+      workspace_id: (await app.sessions.row(parent))!.workspace_id,
+    });
 
     const answer = await update(app, cwd, other.id, { session_id: parent, name: "别人替我改的" });
 
     expect(answer.name).toBe("别人替我改的");
-    expect(app.sessions.row(parent)?.name).toBe("别人替我改的");
+    expect((await app.sessions.row(parent))?.name).toBe("别人替我改的");
   });
 
   it("被拒的四种：什么都没给、父会话是自己、没有那个会话、目标已在它下面（成环）", async () => {
@@ -691,7 +710,7 @@ describe("update_session：改名称与血缘", () => {
     expect(
       await update(app, cwd, parent, { session_id: parent, lineage: grandchild }),
     ).toMatchObject({ rejected: "lineage-cycle" });
-    expect(app.sessions.row(child)?.lineage).toBe(parent);
+    expect((await app.sessions.row(child))?.lineage).toBe(parent);
   });
 
   it("没有那个会话：found 为 false，不动任何东西", async () => {

@@ -99,8 +99,8 @@ async function testbed(cell?: unknown): Promise<Testbed> {
   await app.start();
   opened.push({ root, app });
 
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "all-tools" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "all-tools" });
   const session = await app.sessions.wake(row.id);
   return { app, cwd, workspace_id: workspace.id, session };
 }

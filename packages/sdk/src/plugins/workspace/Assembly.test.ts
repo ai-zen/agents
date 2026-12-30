@@ -89,9 +89,9 @@ async function assembled(
   bed: { readonly app: App; readonly cwd: string },
   permissions: Permissions,
 ): Promise<{ readonly report: readonly Rejection[] }> {
-  const row = bed.app.workspaces.ensure(bed.cwd);
+  const row = await bed.app.workspaces.ensure(bed.cwd);
   const workspace = await bed.app.workspaces.open(row.id);
-  return workspace.assembly({ model: testModel, permissions, shape: "human" });
+  return await workspace.assembly({ model: testModel, permissions, shape: "human" });
 }
 
 describe("装配的日志出口", () => {

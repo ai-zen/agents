@@ -1,4 +1,9 @@
-import { AgentNS, type ChatParams, type ChatRequest, type ModelDeclaration } from "@ai-zen/agents-core";
+import {
+  AgentNS,
+  type ChatParams,
+  type ChatRequest,
+  type ModelDeclaration,
+} from "@ai-zen/agents-core";
 
 import type { Translator } from "../../app/translator/index.js";
 import type { ModelAssetSource } from "./EndpointModel.js";
@@ -47,10 +52,7 @@ export interface IRDeps {
   readonly t: Translator;
 }
 
-export async function irRequestOf(
-  request: ChatRequest,
-  deps: IRDeps,
-): Promise<IRRequest> {
+export async function irRequestOf(request: ChatRequest, deps: IRDeps): Promise<IRRequest> {
   const encoded = new Map<string, string>();
   const messages: IRMessage[] = [];
   for (const message of request.messages) {
@@ -93,7 +95,9 @@ async function irContentOf(
   const sections: IRSection[] = [];
   if (note !== undefined) sections.push({ type: "text", text: note });
   for (const section of content) {
-    sections.push(section.type === "asset" ? await assetSectionOf(section, deps, encoded) : section);
+    sections.push(
+      section.type === "asset" ? await assetSectionOf(section, deps, encoded) : section,
+    );
   }
   return sections;
 }
@@ -103,7 +107,7 @@ async function assetSectionOf(
   deps: IRDeps,
   encoded: Map<string, string>,
 ): Promise<IRSection> {
-  const row = deps.assets?.rowOf(block.asset_id);
+  const row = await deps.assets?.rowOf(block.asset_id);
   if (row === undefined) {
     return textSection(
       deps.t("附件 {asset_id} 已不存在（可能已被删除）", { asset_id: block.asset_id }),
@@ -121,17 +125,21 @@ async function assetSectionOf(
   if (!deps.declaration.input.includes(kind)) {
     return textSection(
       kind === "image"
-        ? deps.t("附件 {name} 没有随本次请求发出：当前模型不支持图片输入（请改用支持视觉的模型查看它）", {
-            name,
-          })
+        ? deps.t(
+            "附件 {name} 没有随本次请求发出：当前模型不支持图片输入（请改用支持视觉的模型查看它）",
+            {
+              name,
+            },
+          )
         : deps.t("附件 {name} 没有随本次请求发出：当前模型不支持文件输入", { name }),
     );
   }
   if (deps.endpoint_id !== undefined) {
-    const file_id = deps.assets?.fileIdOf(block.asset_id, deps.endpoint_id);
+    const file_id = await deps.assets?.fileIdOf(block.asset_id, deps.endpoint_id);
     if (file_id !== undefined) return { type: "file", file_id };
   }
-  const dataUrl = encoded.get(block.asset_id) ?? `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
+  const dataUrl =
+    encoded.get(block.asset_id) ?? `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
   encoded.set(block.asset_id, dataUrl);
   if (kind === "image") return { type: "image_url", url: dataUrl };
   return { type: "file", file_data: dataUrl, filename: block.label ?? row.name ?? undefined };

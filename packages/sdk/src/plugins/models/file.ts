@@ -1,5 +1,4 @@
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { Log } from "../../app/ports.js";
@@ -69,14 +68,6 @@ export async function writeModelsDocument(
   document: ModelsDocumentRows,
 ): Promise<void> {
   await modelsFileAt(path).write(modelsDocumentText(document));
-}
-
-export function writeModelsDocumentSync(path: string, document: ModelsDocumentRows): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, modelsDocumentText(document), { encoding: "utf-8", mode: 0o600 });
-  chmodSync(temporary, 0o600);
-  renameSync(temporary, path);
 }
 
 export type ModelsParse =

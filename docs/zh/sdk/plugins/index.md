@@ -42,7 +42,7 @@ interface Plugin {
 
 | 导出 | id | 提供内容 |
 |---|---|---|
-| `SqliteStorePlugin` | [`sqlite-store`](sqlite-store.md) | `app.store`：`<数据根>/v2/ai-zen.db` 上的 SQLite；`uninstall` 时关闭数据库 |
+| `SqliteStorePlugin` | [`sqlite-store`](sqlite-store.md) | `app.store`：`<数据根>/v2/ai-zen.db` 上的 SQLite（专用 worker 执行）；`uninstall` 时异步关闭数据库与 worker |
 | `MemoryStorePlugin` | [`memory-store`](memory-store.md) | `app.store`：内存存储（测试用） |
 | `FileBlobsPlugin` | [`file-blobs`](file-blobs.md) | `app.blobs`：字节内容存放于 `<数据根>/v2/assets/` |
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`：内存存储（测试用） |

@@ -250,6 +250,8 @@ export class Sessions {
 
   private readonly rowObservers = new Set<(change: RowChange) => void>();
 
+  private readonly deleting = new Map<string, Promise<void>>();
+
   private readonly reclaimTimer: ReturnType<typeof setInterval>;
 
   constructor(private readonly app: SessionsDeps) {
@@ -277,7 +279,7 @@ export class Sessions {
     const live = [...this.live.entries()];
     const rows = new Map<string, SessionRow>();
     for (const [id] of live) {
-      const row = this.row(id);
+      const row = await this.row(id);
       if (row !== undefined) rows.set(id, row);
     }
     const parents = new Set<string>();
@@ -315,7 +317,7 @@ export class Sessions {
   }
 
   async setAttended(id: string, attended: boolean, connection: AbortSignal): Promise<SessionView> {
-    const row = this.mustRow(id);
+    const row = await this.mustRow(id);
     if (attended) this.holdAttendant(row.id, connection);
     else this.releaseAttendant(row.id, connection);
     return await this.viewOf(row.id);
@@ -342,13 +344,13 @@ export class Sessions {
     const entry: HandoffEntry = { controller: new AbortController() };
     this.handing.set(id, entry);
 
-    this.noteRuntime(id);
+    this.notifyRuntimeQuietly(id);
     return { signal: entry.controller.signal };
   }
 
   endHandoff(id: string): void {
     this.handing.delete(id);
-    this.noteRuntime(id);
+    this.notifyRuntimeQuietly(id);
   }
 
   cancelHandoff(id: string): boolean {
@@ -357,20 +359,19 @@ export class Sessions {
 
     this.handing.delete(id);
 
-    this.noteRuntime(id);
+    this.notifyRuntimeQuietly(id);
     entry.controller.abort();
     return true;
   }
 
-  row(id: string): SessionRow | undefined {
-    return this.app.store.sessions.get(id);
+  async row(id: string): Promise<SessionRow | undefined> {
+    return await this.app.store.sessions.get(id);
   }
 
-  resolveId(id: string): SessionIdLookup {
-    if (this.row(id) !== undefined) return { kind: "ok", id };
+  async resolveId(id: string): Promise<SessionIdLookup> {
+    if ((await this.row(id)) !== undefined) return { kind: "ok", id };
     if (id.length < SESSION_ID_PREFIX_MIN) return { kind: "missing" };
-    const matched = this.app.store.sessions
-      .list()
+    const matched = (await this.app.store.sessions.list())
       .map((row) => row.id)
       .filter((one) => one.startsWith(id));
     if (matched.length === 1) return { kind: "ok", id: matched[0]! };
@@ -378,10 +379,10 @@ export class Sessions {
     return { kind: "missing" };
   }
 
-  list(workspace_id?: string): SessionRow[] {
+  async list(workspace_id?: string): Promise<SessionRow[]> {
     return workspace_id === undefined
-      ? this.app.store.sessions.list()
-      : this.app.store.sessions.listByWorkspace(workspace_id);
+      ? await this.app.store.sessions.list()
+      : await this.app.store.sessions.listByWorkspace(workspace_id);
   }
 
   get(id: string): Promise<Session> | undefined {
@@ -411,7 +412,7 @@ export class Sessions {
 
     this.rowWatchers.delete(id);
 
-    this.noteRuntime(id);
+    this.notifyRuntimeQuietly(id);
   }
 
   onRowChanged(id: string, listener: (row: SessionRow) => void): () => void {
@@ -454,10 +455,20 @@ export class Sessions {
     this.announceToWatchers(session_id, row, "行记录");
   }
 
-  noteRuntime(id: string): void {
-    const row = this.row(id);
+  async noteRuntime(id: string): Promise<void> {
+    const row = await this.row(id);
     if (row === undefined) return;
     this.announceToWatchers(id, row, "运行状态");
+  }
+
+  private notifyRuntimeQuietly(id: string): void {
+    void this.noteRuntime(id).catch((cause: unknown) => {
+      this.app.log.error(
+        `Cannot announce the runtime state of session "${id}": ${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+      );
+    });
   }
 
   private holdAttendant(id: string, connection: AbortSignal): void {
@@ -519,12 +530,20 @@ export class Sessions {
   }
 
   private noteAttended(id: string): void {
-    const row = this.row(id);
-    if (row !== undefined) this.announce(id, row);
+    void (async () => {
+      const row = await this.row(id);
+      if (row !== undefined) this.announce(id, row);
+    })().catch((cause: unknown) => {
+      this.app.log.error(
+        `Cannot announce attendance of session "${id}": ${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+      );
+    });
   }
 
-  register(row: SessionRow): SessionRow {
-    this.app.store.sessions.put(row);
+  async register(row: SessionRow): Promise<SessionRow> {
+    await this.app.store.sessions.put(row);
     this.announce(row.id, row);
     return row;
   }
@@ -545,8 +564,8 @@ export class Sessions {
     }
   }
 
-  patch(id: string, changes: SessionPatch): SessionRow {
-    const row = this.mustRow(id);
+  async patch(id: string, changes: SessionPatch): Promise<SessionRow> {
+    const row = await this.mustRow(id);
     const next: SessionRow = {
       ...row,
       name: changes.name ?? row.name,
@@ -566,7 +585,7 @@ export class Sessions {
           : extBagWith(this.app.rows.claims("session"), row, changes.ext.key, changes.ext.changes),
       updated_at: this.app.clock.now(),
     };
-    this.app.store.sessions.put(next);
+    await this.app.store.sessions.put(next);
 
     const changed = changedCellsOf(row, next);
     if (changed.length > 0) {
@@ -580,9 +599,9 @@ export class Sessions {
     return next;
   }
 
-  touch(id: string): void {
-    if (this.row(id) === undefined) return;
-    this.patch(id, {});
+  async touch(id: string): Promise<void> {
+    if ((await this.row(id)) === undefined) return;
+    await this.patch(id, {});
   }
 
   async setModel(
@@ -602,7 +621,7 @@ export class Sessions {
       );
     }
 
-    const row = this.mustRow(id);
+    const row = await this.mustRow(id);
     const resolved =
       input.model_id === undefined
         ? undefined
@@ -619,7 +638,7 @@ export class Sessions {
           ? row.reasoning_level
           : null
         : this.checkedLevel(id, resolved?.model_id ?? row.model_id, input.reasoning_level);
-    const next = this.patch(id, {
+    const next = await this.patch(id, {
       ...(resolved === undefined ? {} : { model_id: resolved.model_id }),
       reasoning_level,
     });
@@ -727,13 +746,14 @@ export class Sessions {
     };
   }
 
-  create(input: {
+  async create(input: {
     workspace_id: string;
     agent_id?: string;
     model_id?: string;
     lineage?: string | null;
     system_prompt?: string;
-  }): SessionRow {
+  }): Promise<SessionRow> {
+    await this.app.settings.forWorkspace(input.workspace_id);
     const agent = this.agentOf(input.agent_id, input.workspace_id);
     const scope = this.app.settings.scoped({ workspace_id: input.workspace_id });
     const resolved = resolveModel(this.app, {
@@ -767,27 +787,30 @@ export class Sessions {
       ext: seededExt(this.app.rows.claims("session"), { lineage: input.lineage ?? null }, {}),
     };
 
-    const created = this.register(row);
+    const created = await this.register(row);
 
     for (const message of promptMessages(
       this.app.agents.promptOf(agent.agent_id),
       this.app.log,
       this.app.translator.t,
     )) {
-      this.app.store.sessionMessages.upsert(created.id, message);
+      await this.app.store.sessionMessages.upsert(created.id, message);
     }
 
     if (created.lineage === null) {
-      this.app.store.sessionMessages.upsert(
+      await this.app.store.sessionMessages.upsert(
         created.id,
         memoryMessage(this.app.paths.memoryFile, this.app.log, this.app.translator.t),
       );
     }
 
-    this.app.store.sessionMessages.upsert(created.id, sessionIdMessage(created.id));
+    await this.app.store.sessionMessages.upsert(created.id, sessionIdMessage(created.id));
 
     if (system_prompt !== undefined) {
-      this.app.store.sessionMessages.upsert(created.id, clientSystemPromptMessage(system_prompt));
+      await this.app.store.sessionMessages.upsert(
+        created.id,
+        clientSystemPromptMessage(system_prompt),
+      );
     }
 
     emitFact(this.app.events, {
@@ -810,7 +833,7 @@ export class Sessions {
     );
   }
 
-  ensureSystemPrompt(session: Session, system_prompt: string | undefined): void {
+  async ensureSystemPrompt(session: Session, system_prompt: string | undefined): Promise<void> {
     const text = textOf(system_prompt);
     if (text === undefined) return;
     const present = session.agent.messages.some(
@@ -819,7 +842,7 @@ export class Sessions {
     if (present) return;
     this.assertSystemPromptFits(session.agent.model, session.agent.model.id);
     const message = clientSystemPromptMessage(text);
-    this.app.store.sessionMessages.upsert(session.id, message);
+    await this.app.store.sessionMessages.upsert(session.id, message);
     session.agent.messages.push(message);
   }
 
@@ -857,7 +880,7 @@ export class Sessions {
     label?: string;
     cwd?: string;
   }): Promise<PeerSessionCreated> {
-    const opener = this.row(input.from);
+    const opener = await this.row(input.from);
 
     if (opener === undefined) return { ok: false, reason: "no-caller" };
     if (input.agent_id !== undefined && this.app.agents.get(input.agent_id) === undefined) {
@@ -867,7 +890,7 @@ export class Sessions {
     const workspace_id =
       input.cwd === undefined
         ? opener.workspace_id
-        : this.peerWorkspaceOf(opener.workspace_id, input.cwd);
+        : await this.peerWorkspaceOf(opener.workspace_id, input.cwd);
     if (workspace_id === undefined) return { ok: false, reason: "workspace-missing" };
 
     const agent_id =
@@ -878,7 +901,7 @@ export class Sessions {
 
     await this.app.settings.forWorkspace(workspace_id);
     try {
-      row = this.create({
+      row = await this.create({
         workspace_id,
         ...(agent_id === undefined ? {} : { agent_id }),
         lineage: input.from,
@@ -892,7 +915,7 @@ export class Sessions {
     const named =
       input.label === undefined
         ? row
-        : this.patch(row.id, { name: input.label, name_source: "user" });
+        : await this.patch(row.id, { name: input.label, name_source: "user" });
 
     await this.wake(row.id);
     const sent = await this.post({ from: input.from, to: row.id, content: input.prompt });
@@ -908,10 +931,13 @@ export class Sessions {
     return { ok: true, session_id: row.id, label: named.name };
   }
 
-  private peerWorkspaceOf(openerWorkspaceId: string, cwd: string): string | undefined {
-    const base = this.app.workspaces.row(openerWorkspaceId)?.cwd;
+  private async peerWorkspaceOf(
+    openerWorkspaceId: string,
+    cwd: string,
+  ): Promise<string | undefined> {
+    const base = (await this.app.workspaces.row(openerWorkspaceId))?.cwd;
     try {
-      const row = this.app.workspaces.ensure(
+      const row = await this.app.workspaces.ensure(
         base === undefined ? resolve(cwd) : resolve(base, cwd),
       );
       return row.id;
@@ -922,16 +948,16 @@ export class Sessions {
   }
 
   async post(input: { from: string; to: string; content: string }): Promise<PeerSessionPosted> {
-    if (this.row(input.to) === undefined) return { ok: false, reason: "gone" };
+    if ((await this.row(input.to)) === undefined) return { ok: false, reason: "gone" };
     const live = this.live.get(input.to);
     if (live === undefined) return { ok: false, reason: "dead" };
 
     const session = await this.liveIfAssembled(input.to, live);
     if (session === undefined) return { ok: false, reason: "dead" };
 
-    const label = this.row(input.from)?.name ?? input.from;
+    const label = (await this.row(input.from))?.name ?? input.from;
     try {
-      session.push({
+      await session.push({
         content: input.content,
         priority: "high",
         source: { kind: "agent", label },
@@ -942,7 +968,7 @@ export class Sessions {
       return { ok: false, reason: refused };
     }
 
-    return { ok: true, owned: this.row(input.to)?.lineage === input.from };
+    return { ok: true, owned: (await this.row(input.to))?.lineage === input.from };
   }
 
   async updateForPeer(input: {
@@ -950,17 +976,17 @@ export class Sessions {
     name?: string;
     lineage?: string | null;
   }): Promise<PeerSessionUpdated> {
-    const row = this.row(input.session_id);
+    const row = await this.row(input.session_id);
     if (row === undefined) return { found: false };
     if (input.name === undefined && input.lineage === undefined) {
       return { found: true, ok: false, reason: "nothing-to-update" };
     }
     const lineage = input.lineage;
     if (lineage !== undefined && lineage !== null) {
-      const refused = this.refusedLineage(input.session_id, lineage);
+      const refused = await this.refusedLineage(input.session_id, lineage);
       if (refused !== undefined) return { found: true, ok: false, reason: refused };
     }
-    const patched = this.patch(input.session_id, {
+    const patched = await this.patch(input.session_id, {
       ...(input.name === undefined ? {} : { name: input.name, name_source: "user" }),
       ...(input.lineage === undefined ? {} : { lineage: input.lineage }),
     });
@@ -973,31 +999,31 @@ export class Sessions {
     };
   }
 
-  private refusedLineage(
+  private async refusedLineage(
     session_id: string,
     lineage: string,
-  ): PeerSessionUpdateRejectReason | undefined {
+  ): Promise<PeerSessionUpdateRejectReason | undefined> {
     if (lineage === session_id) return "lineage-self";
-    if (this.row(lineage) === undefined) return "lineage-missing";
+    if ((await this.row(lineage)) === undefined) return "lineage-missing";
     const seen = new Set<string>();
     let current: string | null = lineage;
     while (current !== null && !seen.has(current)) {
       if (current === session_id) return "lineage-cycle";
       seen.add(current);
-      current = this.row(current)?.lineage ?? null;
+      current = (await this.row(current))?.lineage ?? null;
     }
     return undefined;
   }
 
   async statusOf(id: string): Promise<PeerSessionStatus> {
-    const row = this.row(id);
+    const row = await this.row(id);
     if (row === undefined) return { found: false, status: null };
 
     const live = this.live.get(id);
-    if (live === undefined) return this.storedStatus(row);
+    if (live === undefined) return await this.storedStatus(row);
 
     const session = await this.liveIfAssembled(id, live);
-    if (session === undefined) return this.storedStatus(row);
+    if (session === undefined) return await this.storedStatus(row);
 
     return {
       found: true,
@@ -1009,13 +1035,13 @@ export class Sessions {
     };
   }
 
-  private storedStatus(row: SessionRow): PeerSessionStatus {
+  private async storedStatus(row: SessionRow): Promise<PeerSessionStatus> {
     return {
       found: true,
       status: null,
       alive: false,
       label: row.name,
-      lastMessage: lastAssistantExcerpt(this.app.store.sessionMessages.listBySession(row.id)),
+      lastMessage: lastAssistantExcerpt(await this.app.store.sessionMessages.listBySession(row.id)),
     };
   }
 
@@ -1024,7 +1050,7 @@ export class Sessions {
     session_id: string;
     message?: string;
   }): Promise<PeerSessionWoken> {
-    const row = this.row(input.session_id);
+    const row = await this.row(input.session_id);
     if (row === undefined) return { found: false };
     try {
       await this.wake(input.session_id);
@@ -1034,7 +1060,7 @@ export class Sessions {
       return { found: true, label: row.name, delivered: false, reason: rejected };
     }
 
-    const label = this.row(input.session_id)?.name ?? input.session_id;
+    const label = (await this.row(input.session_id))?.name ?? input.session_id;
     const delivered =
       input.message === undefined
         ? false
@@ -1042,8 +1068,8 @@ export class Sessions {
     return { found: true, label, delivered };
   }
 
-  wake(id: string, options?: WakeOptions): Promise<Session> {
-    const row = this.row(id);
+  async wake(id: string, options?: WakeOptions): Promise<Session> {
+    const row = await this.row(id);
     if (row === undefined) {
       throw new HostError(
         "session-missing",
@@ -1095,14 +1121,14 @@ export class Sessions {
     );
     if (session === undefined) return undefined;
 
-    const queued = this.app.store.sessionInbox.listBySession(id);
+    const queued = await this.app.store.sessionInbox.listBySession(id);
 
     const output_paused = session.agent.isInboxOutputPaused;
     const input_paused = session.agent.isInboxInputPaused;
 
     const closing = session.killAndWait();
 
-    for (const entry of queued) this.app.store.sessionInbox.insert(id, entry);
+    for (const entry of queued) await this.app.store.sessionInbox.insert(id, entry);
     await closing;
 
     const next = await this.wake(id, {
@@ -1111,7 +1137,7 @@ export class Sessions {
       ...(options?.tool_change === undefined ? {} : { tool_change: options.tool_change }),
     });
 
-    next.restoreQueued(queued);
+    await next.restoreQueued(queued);
     return next;
   }
 
@@ -1121,7 +1147,7 @@ export class Sessions {
       const session = await this.liveIfAssembled(id, live);
       if (session === undefined) continue;
 
-      const row = this.row(id);
+      const row = await this.row(id);
       if (row === undefined) continue;
       const settings = await this.app.settings.forWorkspace(row.workspace_id);
       session.agent.aborted_strategy = settings.aborted_strategy;
@@ -1133,7 +1159,7 @@ export class Sessions {
   async refreshModels(workspace_id?: string): Promise<number> {
     let refreshed = 0;
     for (const [id, live] of this.live) {
-      const row = this.row(id);
+      const row = await this.row(id);
 
       if (row === undefined) continue;
       if (workspace_id !== undefined && row.workspace_id !== workspace_id) continue;
@@ -1143,6 +1169,7 @@ export class Sessions {
         this.app.translator.t("它所用的模型无法刷新（没有可以挂上模型的 agent）"),
       );
       if (session === undefined) continue;
+      await this.app.settings.forWorkspace(row.workspace_id);
       let resolved: ResolvedModel;
       try {
         resolved = resolveModel(this.app, {
@@ -1177,7 +1204,7 @@ export class Sessions {
   ): Promise<number> {
     let seated = 0;
     for (const [id, live] of this.live) {
-      const row = this.row(id);
+      const row = await this.row(id);
 
       if (row === undefined) continue;
       if (workspace_id !== undefined && row.workspace_id !== workspace_id) continue;
@@ -1187,10 +1214,10 @@ export class Sessions {
 
       await this.app.settings.forWorkspace(row.workspace_id);
 
-      const assembly = workspace.assembly(this.assemblyRequest(row, session.agent.model));
+      const assembly = await workspace.assembly(this.assemblyRequest(row, session.agent.model));
       session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
 
-      this.applyToolChange(session, options?.tool_change);
+      await this.applyToolChange(session, options?.tool_change);
       seated += 1;
     }
     return seated;
@@ -1279,10 +1306,23 @@ export class Sessions {
     step("resolveModel");
     const workspace = await this.app.workspaces.open(row.workspace_id);
     step("workspaces.open");
-    const assembly = workspace.assembly(this.assemblyRequest(row, resolved.model));
+    const assembly = await workspace.assembly(this.assemblyRequest(row, resolved.model));
     step("assembly");
 
-    const frozen = this.sessionToolsOf(id, assembly.tools);
+    const workspaceRow = await this.app.workspaces.row(row.workspace_id);
+    let cwd = process.cwd();
+    if (workspaceRow === undefined) {
+      this.app.log.warn(
+        this.app.translator.t(
+          "无法确定会话「{id}」的工作区目录：它的行记录没有指向任何工作区，工具在当前目录「{cwd}」下运行",
+          { id, cwd: process.cwd() },
+        ),
+      );
+    } else {
+      cwd = resolve(workspaceRow.cwd);
+    }
+
+    const frozen = await this.sessionToolsOf(id, assembly.tools);
     const session = new Session(
       {
         sessions: this,
@@ -1299,6 +1339,7 @@ export class Sessions {
         translator: this.app.translator,
       },
       id,
+      cwd,
       resolved.model,
 
       resolved.params,
@@ -1314,9 +1355,18 @@ export class Sessions {
 
     session.attach();
 
-    this.applyToolChange(session, options?.tool_change);
+    await this.applyToolChange(session, options?.tool_change);
 
-    session.agent.on("idle", () => this.reportAnswer(session));
+    session.agent.on("idle", () => {
+      void this.reportAnswer(session).catch((cause: unknown) => {
+        this.app.log.warn(
+          this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
+            id: session.id,
+            why: describe(cause),
+          }),
+        );
+      });
+    });
 
     const gates = options?.gates;
     if (gates !== undefined) {
@@ -1326,13 +1376,13 @@ export class Sessions {
 
     void session.agent.start();
 
-    this.noteRuntime(id);
+    await this.noteRuntime(id);
     step("attach+start");
     return session;
   }
 
-  private reportAnswer(session: Session): void {
-    const owner = this.row(session.id)?.lineage;
+  private async reportAnswer(session: Session): Promise<void> {
+    const owner = (await this.row(session.id))?.lineage;
     if (owner === undefined || owner === null) return;
 
     if (this.isAttended(session.id) && this.app.settings.attend_silences_reply) return;
@@ -1343,40 +1393,38 @@ export class Sessions {
     if (this.reported.has(answer.id)) return;
     this.reported.add(answer.id);
 
-    void this.post({ from: session.id, to: owner, content: answer.text })
-      .then((sent) => {
-        if (sent.ok) return;
+    try {
+      const sent = await this.post({ from: session.id, to: owner, content: answer.text });
+      if (sent.ok) return;
 
-        this.app.log.warn(
-          this.app.translator.t("会话「{id}」的答复没有送达它的发起者「{owner}」：{why}", {
-            id: session.id,
-            owner,
-            why: rejectWhyOf(sent.reason, this.app.translator.t),
-          }),
-        );
-      })
-
-      .catch((cause: unknown) => {
-        this.app.log.warn(
-          this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
-            id: session.id,
-            why: describe(cause),
-          }),
-        );
-      });
+      this.app.log.warn(
+        this.app.translator.t("会话「{id}」的答复没有送达它的发起者「{owner}」：{why}", {
+          id: session.id,
+          owner,
+          why: rejectWhyOf(sent.reason, this.app.translator.t),
+        }),
+      );
+    } catch (cause) {
+      this.app.log.warn(
+        this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
+          id: session.id,
+          why: describe(cause),
+        }),
+      );
+    }
   }
 
-  private sessionToolsOf(session_id: string, live: readonly Tool[]): SessionTools {
-    const known = this.app.store.sessionTools.get(session_id);
+  private async sessionToolsOf(session_id: string, live: readonly Tool[]): Promise<SessionTools> {
+    const known = await this.app.store.sessionTools.get(session_id);
     if (known !== undefined) return known;
     const first: SessionTools = { sent: toolsRecordOf(live), told: toolsRecordOf(live) };
-    this.app.store.sessionTools.put(session_id, first);
+    await this.app.store.sessionTools.put(session_id, first);
     return first;
   }
 
-  private applyToolChange(session: Session, mode: ToolChangeMode = "hint"): void {
+  private async applyToolChange(session: Session, mode: ToolChangeMode = "hint"): Promise<void> {
     const live = toolsRecordOf(session.agent.tools);
-    const record = this.sessionToolsOf(session.id, session.agent.tools);
+    const record = await this.sessionToolsOf(session.id, session.agent.tools);
 
     if (mode === "refresh") {
       const sentChanged = JSON.stringify(record.sent) !== JSON.stringify(live);
@@ -1384,7 +1432,7 @@ export class Sessions {
         session.agent.sent_tools.splice(0, session.agent.sent_tools.length, ...live);
       }
       if (sentChanged || JSON.stringify(record.told) !== JSON.stringify(live)) {
-        this.app.store.sessionTools.put(session.id, { sent: live, told: live });
+        await this.app.store.sessionTools.put(session.id, { sent: live, told: live });
       }
       return;
     }
@@ -1392,9 +1440,9 @@ export class Sessions {
     const diff = diffTools(record.told, live);
     if (diff === undefined) return;
     const message = toolsChangedMessage(diff);
-    this.app.store.sessionMessages.upsert(session.id, message);
+    await this.app.store.sessionMessages.upsert(session.id, message);
     session.agent.append(message);
-    this.app.store.sessionTools.put(session.id, { sent: record.sent, told: live });
+    await this.app.store.sessionTools.put(session.id, { sent: record.sent, told: live });
   }
 
   private assemblyRequest(row: SessionRow, model: Model): AssemblyRequest {
@@ -1407,7 +1455,7 @@ export class Sessions {
   }
 
   async diagnostics(id: string): Promise<readonly Rejection[]> {
-    const row = this.row(id);
+    const row = await this.row(id);
     if (row === undefined) {
       throw new HostError(
         "session-missing",
@@ -1420,6 +1468,7 @@ export class Sessions {
         },
       );
     }
+    await this.app.settings.forWorkspace(row.workspace_id);
     const model = resolveModel(this.app, {
       session_model_id: row.model_id,
       agent_id: row.agent_id,
@@ -1427,14 +1476,13 @@ export class Sessions {
       settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
     }).model;
     const workspace = await this.app.workspaces.open(row.workspace_id);
-
-    await this.app.settings.forWorkspace(row.workspace_id);
-    return workspace.assembly(this.assemblyRequest(row, model)).report;
+    return (await workspace.assembly(this.assemblyRequest(row, model))).report;
   }
 
   async contextOf(id: string): Promise<SessionContext> {
-    const row = this.mustRow(id);
-    const workspaceRow = this.app.workspaces.row(row.workspace_id);
+    const row = await this.mustRow(id);
+    const workspaceRow = await this.app.workspaces.row(row.workspace_id);
+    await this.app.settings.forWorkspace(row.workspace_id);
     const model = resolveModel(this.app, {
       session_model_id: row.model_id,
       session_reasoning_level: row.reasoning_level,
@@ -1443,9 +1491,7 @@ export class Sessions {
       settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
     }).model;
     const workspace = await this.app.workspaces.open(row.workspace_id);
-
-    await this.app.settings.forWorkspace(row.workspace_id);
-    const assembly = workspace.assembly(this.assemblyRequest(row, model));
+    const assembly = await workspace.assembly(this.assemblyRequest(row, model));
     return {
       session_id: id,
       workspace_id: row.workspace_id,
@@ -1464,7 +1510,7 @@ export class Sessions {
     const live = this.live.get(id);
 
     const session =
-      this.row(id) === undefined || live === undefined
+      (await this.row(id)) === undefined || live === undefined
         ? undefined
         : await this.liveIfAssembled(
             id,
@@ -1536,7 +1582,7 @@ export class Sessions {
   }
 
   async cost(id: string): Promise<SessionCost> {
-    const row = this.row(id);
+    const row = await this.row(id);
     if (row === undefined) {
       throw new HostError(
         "session-missing",
@@ -1549,7 +1595,7 @@ export class Sessions {
         },
       );
     }
-    const rows = this.app.store.sessionMessages.listBySession(id);
+    const rows = await this.app.store.sessionMessages.listBySession(id);
 
     const live = this.live.get(id);
     const session = live === undefined ? undefined : await this.liveIfAssembled(id, live);
@@ -1570,8 +1616,22 @@ export class Sessions {
   }
 
   async delete(id: string): Promise<DeletedSession> {
-    const rows = this.app.store.sessionMessages.listBySession(id);
-    const inbox = this.app.store.sessionInbox.listBySession(id).length;
+    let finishDelete!: () => void;
+    const deletion = new Promise<void>((resolve) => {
+      finishDelete = resolve;
+    });
+    this.deleting.set(id, deletion);
+    try {
+      return await this.deleteNow(id);
+    } finally {
+      finishDelete();
+      if (this.deleting.get(id) === deletion) this.deleting.delete(id);
+    }
+  }
+
+  private async deleteNow(id: string): Promise<DeletedSession> {
+    const rows = await this.app.store.sessionMessages.listBySession(id);
+    const inbox = (await this.app.store.sessionInbox.listBySession(id)).length;
 
     this.cancelHandoff(id);
 
@@ -1591,16 +1651,16 @@ export class Sessions {
           );
     const referenced = this.referencedAssets(rows, session);
     if (session !== undefined) await session.killAndWait();
-    this.app.store.sessionInbox.clear(id);
-    this.app.store.sessionMessages.deleteBySession(id);
+    await this.app.store.sessionInbox.clear(id);
+    await this.app.store.sessionMessages.deleteBySession(id);
 
-    this.app.store.sessionTools.delete(id);
+    await this.app.store.sessionTools.delete(id);
 
-    this.app.store.notices.clearBySession(id);
+    await this.app.store.notices.clearBySession(id);
 
-    const sessions = this.row(id) === undefined ? 0 : 1;
+    const sessions = (await this.row(id)) === undefined ? 0 : 1;
 
-    this.app.store.sessions.delete(id);
+    await this.app.store.sessions.delete(id);
     this.clearAttendance(id);
 
     if (sessions === 1) {
@@ -1621,11 +1681,11 @@ export class Sessions {
   private async releaseAssets(candidates: ReadonlySet<string>): Promise<number> {
     if (candidates.size === 0) return 0;
     const stillUsed = new Set<string>();
-    for (const session of this.app.store.sessions.list()) {
+    for (const session of await this.app.store.sessions.list()) {
       const live = this.live.get(session.id);
       const settled = live === undefined ? undefined : await this.liveIfAssembled(session.id, live);
       const referenced = this.referencedAssets(
-        this.app.store.sessionMessages.listBySession(session.id),
+        await this.app.store.sessionMessages.listBySession(session.id),
         settled,
       );
       for (const asset_id of referenced) stillUsed.add(asset_id);
@@ -1658,13 +1718,13 @@ export class Sessions {
     return sessionWireRowOf(this.app.rows.claims("session"), row);
   }
 
-  setPinned(id: string, pinned?: boolean): SessionWireRow {
-    const row = this.mustRow(id);
-    return this.wireRowOf(this.patch(id, { pinned: pinned ?? !row.pinned }));
+  async setPinned(id: string, pinned?: boolean): Promise<SessionWireRow> {
+    const row = await this.mustRow(id);
+    return this.wireRowOf(await this.patch(id, { pinned: pinned ?? !row.pinned }));
   }
 
-  inboxOf(id: string): WireInboxEntry[] {
-    if (this.row(id) === undefined) {
+  async inboxOf(id: string): Promise<WireInboxEntry[]> {
+    if ((await this.row(id)) === undefined) {
       throw new HostError(
         "session-missing",
         this.app.translator.t("无法读取会话「{session_id}」的排队区：存储中没有该记录", {
@@ -1676,11 +1736,11 @@ export class Sessions {
         },
       );
     }
-    return inboxEntriesOf(this.app.store.sessionInbox.listBySession(id));
+    return inboxEntriesOf(await this.app.store.sessionInbox.listBySession(id));
   }
 
   async clearInbox(id: string): Promise<number> {
-    if (this.row(id) === undefined) {
+    if ((await this.row(id)) === undefined) {
       throw new HostError(
         "session-missing",
         this.app.translator.t("无法清空会话「{session_id}」的排队区：存储中没有该记录", {
@@ -1701,8 +1761,8 @@ export class Sessions {
             live,
             this.app.translator.t("它手上的排队区无法清空（已存储的行记录本来也要清掉）"),
           );
-    if (session === undefined) return this.app.store.sessionInbox.clear(id);
-    return session.clearInbox();
+    if (session === undefined) return await this.app.store.sessionInbox.clear(id);
+    return await session.clearInbox();
   }
 
   async setGates(id: string, gates: SessionGatesWrite): Promise<SessionView> {
@@ -1756,8 +1816,8 @@ export class Sessions {
         resolved.session,
         this.isAttended(id),
       ),
-      messages: this.messagesOf(id, resolved.session),
-      inbox: inboxEntriesOf(this.app.store.sessionInbox.listBySession(id)),
+      messages: await this.messagesOf(id, resolved.session),
+      inbox: inboxEntriesOf(await this.app.store.sessionInbox.listBySession(id)),
     };
   }
 
@@ -1857,7 +1917,7 @@ export class Sessions {
 
   async listViews(workspace_id?: string): Promise<SessionView[]> {
     const views: SessionView[] = [];
-    for (const row of this.list(workspace_id)) views.push(await this.viewOf(row.id));
+    for (const row of await this.list(workspace_id)) views.push(await this.viewOf(row.id));
     return views;
   }
 
@@ -1875,13 +1935,17 @@ export class Sessions {
         },
       );
     }
-    return this.messagesOf(id, resolved.session, after);
+    return await this.messagesOf(id, resolved.session, after);
   }
 
-  private messagesOf(id: string, session: Session | undefined, after?: string): AgentNS.Message[] {
+  private async messagesOf(
+    id: string,
+    session: Session | undefined,
+    after?: string,
+  ): Promise<AgentNS.Message[]> {
     if (session === undefined) {
       const options = after === undefined ? undefined : { after };
-      return this.app.store.sessionMessages.listBySession(id, options).map(wireMessageOf);
+      return (await this.app.store.sessionMessages.listBySession(id, options)).map(wireMessageOf);
     }
     const messages = session.agent.messages;
     if (after === undefined) return [...messages];
@@ -1894,7 +1958,7 @@ export class Sessions {
     workspace_id: string,
     input: { readonly agent_id?: string; readonly system_prompt?: string } = {},
   ): Promise<SessionWireRow> {
-    if (this.app.workspaces.row(workspace_id) === undefined) {
+    if ((await this.app.workspaces.row(workspace_id)) === undefined) {
       throw new HostError(
         "workspace-missing",
         this.app.translator.t("无法在项目「{workspace_id}」中创建会话：存储中没有该记录", {
@@ -1907,7 +1971,7 @@ export class Sessions {
     await this.app.settings.forWorkspace(workspace_id);
     return sessionWireRowOf(
       this.app.rows.claims("session"),
-      this.create({
+      await this.create({
         workspace_id,
         ...(input.agent_id === undefined ? {} : { agent_id: input.agent_id }),
         ...(input.system_prompt === undefined ? {} : { system_prompt: input.system_prompt }),
@@ -1915,7 +1979,7 @@ export class Sessions {
     );
   }
 
-  rename(id: string, name: string): SessionWireRow {
+  async rename(id: string, name: string): Promise<SessionWireRow> {
     const trimmed = name.trim();
     if (trimmed === "") {
       throw new HostError(
@@ -1933,7 +1997,7 @@ export class Sessions {
     }
     return sessionWireRowOf(
       this.app.rows.claims("session"),
-      this.patch(id, { name: trimmed, name_source: "user" }),
+      await this.patch(id, { name: trimmed, name_source: "user" }),
     );
   }
 
@@ -1972,7 +2036,7 @@ export class Sessions {
       );
     }
     const session = await this.running(id);
-    const delivered = session.push({
+    const delivered = await session.push({
       content: input.content,
       ...(idempotency_key === undefined ? {} : { idempotency_key }),
       ...(input.priority === undefined ? {} : { priority: input.priority }),
@@ -1998,7 +2062,7 @@ export class Sessions {
 
   async resume(id: string, system_prompt?: string): Promise<Session> {
     const session = await this.wake(id);
-    this.ensureSystemPrompt(session, system_prompt);
+    await this.ensureSystemPrompt(session, system_prompt);
     return session;
   }
 
@@ -2014,6 +2078,8 @@ export class Sessions {
 
       const trip = this.restarting.get(id);
       if (trip !== undefined) await trip.catch(() => undefined);
+      const deletion = this.deleting.get(id);
+      if (deletion !== undefined) await deletion;
       const live = this.live.get(id);
       const settled = live === undefined ? undefined : await this.liveIfAssembled(id, live);
 
@@ -2022,7 +2088,7 @@ export class Sessions {
       const frame = sessionFrameOf(
         id,
         claims,
-        this.row(id),
+        await this.row(id),
         next,
         this.isAttended(id),
         this.app.log,
@@ -2037,8 +2103,8 @@ export class Sessions {
     return this.app.hasService("asyncTasks") ? this.app.asyncTasks.tasksOf(session_id) : [];
   }
 
-  private mustRow(id: string): SessionRow {
-    const row = this.row(id);
+  private async mustRow(id: string): Promise<SessionRow> {
+    const row = await this.row(id);
     if (row === undefined) {
       throw new HostError(
         "session-missing",

@@ -25,7 +25,7 @@ export class Notices {
     return (this.cachedT ??= this.app.translator.t);
   }
 
-  push(input: NewNotice): NoticeRow {
+  async push(input: NewNotice): Promise<NoticeRow> {
     const row: NoticeRow = {
       id: this.app.ids.next(),
       level: input.level,
@@ -35,7 +35,7 @@ export class Notices {
       ...(input.session_id === undefined ? {} : { session_id: input.session_id }),
       created_at: this.app.clock.now(),
     };
-    this.app.store.notices.put(row);
+    await this.app.store.notices.put(row);
     this.emit(row);
 
     this.app.events.emit({
@@ -48,26 +48,26 @@ export class Notices {
     return row;
   }
 
-  list(session_id?: string): NoticeRow[] {
+  async list(session_id?: string): Promise<NoticeRow[]> {
     return session_id === undefined
-      ? this.app.store.notices.list()
-      : this.app.store.notices.listBySession(session_id);
+      ? await this.app.store.notices.list()
+      : await this.app.store.notices.listBySession(session_id);
   }
 
-  clear(session_id?: string): number {
+  async clear(session_id?: string): Promise<number> {
     const cleared =
       session_id === undefined
-        ? this.app.store.notices.clear()
-        : this.app.store.notices.clearBySession(session_id);
+        ? await this.app.store.notices.clear()
+        : await this.app.store.notices.clearBySession(session_id);
 
     this.app.events.emit({ name: "notice.cleared", session_id: session_id ?? null });
     return cleared;
   }
 
-  clearOne(id: string): NoticeRow | undefined {
-    const row = this.app.store.notices.get(id);
+  async clearOne(id: string): Promise<NoticeRow | undefined> {
+    const row = await this.app.store.notices.get(id);
     if (row === undefined) return undefined;
-    this.app.store.notices.delete(id);
+    await this.app.store.notices.delete(id);
 
     this.app.events.emit({
       name: "notice.cleared",

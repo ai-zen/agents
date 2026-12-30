@@ -14,13 +14,13 @@ export async function reloadDefinition(app: ReloadDeps, agent_id: string): Promi
   const reloaded: string[] = [];
   const document = app.agents.document(agent_id);
 
-  for (const row of app.sessions.list()) {
+  for (const row of await app.sessions.list()) {
     if (row.agent_id !== agent_id) continue;
 
     if (app.sessions.get(row.id) === undefined) continue;
 
     try {
-      app.notices.push({
+      await app.notices.push({
         level: "warning",
         code: AGENT_RELOADED_NOTICE_CODE,
         session_id: row.id,

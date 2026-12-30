@@ -16,8 +16,8 @@ export const searchRoutes = {
       }),
     )
     .output(z.object({ messages: z.array(searchHitSchema) }))
-    .query(({ input, ctx }) => ({
-      messages: ctx.app.search.messages(input.keyword, {
+    .query(async ({ input, ctx }) => ({
+      messages: await ctx.app.search.messages(input.keyword, {
         within: input.within,
         limit: input.limit,
       }),
@@ -31,9 +31,12 @@ export const searchRoutes = {
       }),
     )
     .output(z.object({ sessions: z.array(sessionWireRowSchema) }))
-    .query(({ input, ctx }) => ({
-      sessions: ctx.app.search
-        .sessions(input.keyword, { workspace_id: input.workspace_id, limit: input.limit })
-        .map((row) => ctx.app.sessions.wireRowOf(row)),
+    .query(async ({ input, ctx }) => ({
+      sessions: (
+        await ctx.app.search.sessions(input.keyword, {
+          workspace_id: input.workspace_id,
+          limit: input.limit,
+        })
+      ).map((row) => ctx.app.sessions.wireRowOf(row)),
     })),
 } as const satisfies HostRoutes;

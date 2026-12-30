@@ -7,7 +7,7 @@ export interface ResolvedSession {
 }
 
 export interface SessionReader {
-  row(id: string): SessionRow | undefined;
+  row(id: string): Promise<SessionRow | undefined>;
   get(id: string): Promise<Session> | undefined;
   liveIfAssembled(id: string, live: Promise<Session>, what?: string): Promise<Session | undefined>;
 }
@@ -16,7 +16,7 @@ export async function resolveSession(
   reader: SessionReader,
   session_id: string,
 ): Promise<ResolvedSession | undefined> {
-  const row = reader.row(session_id);
+  const row = await reader.row(session_id);
   if (row === undefined) return undefined;
   const live = reader.get(session_id);
 

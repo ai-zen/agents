@@ -281,7 +281,7 @@ export class AcpAgent {
     const system_prompt = await systemPromptTextOf(params.systemPrompt, "create", this.t);
 
     const cwd = params.cwd;
-    const workspace = this.services.workspaces.ensure(cwd);
+    const workspace = await this.services.workspaces.ensure(cwd);
     const created = await this.services.sessions.createIn(
       workspace.id,
       system_prompt === undefined ? {} : { system_prompt },
@@ -323,7 +323,7 @@ export class AcpAgent {
   private async list(params: ListSessionsRequest): Promise<ListSessionsResponse> {
     const wanted = typeof params.cwd === "string" ? resolve(params.cwd) : undefined;
 
-    const spaces = this.services.workspaces.list();
+    const spaces = await this.services.workspaces.list();
     const workspace_id =
       wanted === undefined ? undefined : spaces.find((row) => row.cwd === wanted)?.id;
 
@@ -422,7 +422,7 @@ export class AcpAgent {
     const listed = await this.services.sessions.listViews();
     const row = listed.find((session) => session.id === session_id);
     if (row === undefined) return undefined;
-    const spaces = this.services.workspaces.list();
+    const spaces = await this.services.workspaces.list();
     const home = spaces.find((space) => space.id === row.workspace_id)?.cwd;
 
     if (home === undefined || home === wanted) return row;
@@ -641,7 +641,7 @@ export class AcpAgent {
       try {
         if (!this.streams.has(parentId)) return;
         for (const view of await this.services.sessions.listViews()) {
-          if (view.lineage === parentId) this.sendSubagent(parentId, view);
+          if (view.lineage === parentId) await this.sendSubagent(parentId, view);
         }
       } catch (cause) {
         this.services.log.warn(
@@ -658,7 +658,7 @@ export class AcpAgent {
     this.sending = this.sending.then(async () => {
       try {
         if (!this.streams.has(parentId)) return;
-        this.sendSubagent(parentId, await this.services.sessions.viewOf(childId));
+        await this.sendSubagent(parentId, await this.services.sessions.viewOf(childId));
       } catch (cause) {
         if (cause instanceof HostError && cause.category === "not-found") {
           if (this.subagents.parentOf(childId) === undefined) return;
@@ -677,8 +677,10 @@ export class AcpAgent {
     });
   }
 
-  private sendSubagent(parentId: string, view: SessionView): void {
-    const cwd = this.services.workspaces.list().find((one) => one.id === view.workspace_id)?.cwd;
+  private async sendSubagent(parentId: string, view: SessionView): Promise<void> {
+    const cwd = (await this.services.workspaces.list()).find(
+      (one) => one.id === view.workspace_id,
+    )?.cwd;
     const update: AcpSubagentUpdate = subagentUpdateOf(view, cwd);
     if (!this.subagents.advance(parentId, update)) return;
     this.forward({ session_id: parentId, update });

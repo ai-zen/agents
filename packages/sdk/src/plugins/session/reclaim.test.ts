@@ -14,7 +14,9 @@ import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../..
 const CONFIG = {
   version: 2,
   endpoints: [{ id: "fake", base_url: "http://127.0.0.1:1/v1", api_key: "reclaim-test" }],
-  text_models: [{ id: "fake", endpoint_id: "fake", model_name: "fake", family: "chat-completions" }],
+  text_models: [
+    { id: "fake", endpoint_id: "fake", model_name: "fake", family: "chat-completions" },
+  ],
 };
 
 const IDLE_PAST_LIMIT_MS = 11 * 60_000;
@@ -62,14 +64,14 @@ async function bench(): Promise<{
   await app.start();
   opened.push({ app, root });
 
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   await app.sessions.wake(row.id);
   return { app, workspace_id: workspace.id, root: row.id };
 }
 
 async function childOf(app: App, workspace_id: string, parent: string): Promise<SessionRow> {
-  const row = app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
+  const row = await app.sessions.create({ workspace_id, agent_id: "default", lineage: parent });
   await app.sessions.wake(row.id);
   return row;
 }
@@ -91,7 +93,7 @@ describe("子会话回收", () => {
     await app.sessions.reclaimIdle();
 
     expect(app.sessions.get(child.id)).toBeUndefined();
-    expect(app.sessions.row(child.id)).toBeDefined();
+    expect(await app.sessions.row(child.id)).toBeDefined();
     expect((await app.sessions.viewOf(child.id)).alive).toBe(false);
     expect(app.sessions.get(root)).toBeDefined();
   }, 30_000);

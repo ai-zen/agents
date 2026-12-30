@@ -182,10 +182,10 @@ async function testbed(cell?: unknown): Promise<Bench> {
   await app.start();
   opened.push({ root, app });
 
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "all-tools" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "all-tools" });
 
-  app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+  await app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
   const live = await app.sessions.wake(row.id);
   return { app, cwd, id: row.id, live };
 }
@@ -213,17 +213,15 @@ function notesIn(request: SeenRequest): SeenMessage[] {
   );
 }
 
-function notesInLedger(app: App, session_id: string): MessageRow[] {
-  return app.store.sessionMessages
-    .listBySession(session_id)
-    .filter(
-      (row) => row.source?.kind === "system" && row.source.label === TOOLS_CHANGED_SOURCE_LABEL,
-    );
+async function notesInLedger(app: App, session_id: string): Promise<MessageRow[]> {
+  return (await app.store.sessionMessages.listBySession(session_id)).filter(
+    (row) => row.source?.kind === "system" && row.source.label === TOOLS_CHANGED_SOURCE_LABEL,
+  );
 }
 
 async function ask(live: Live, text: string): Promise<void> {
   const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-  live.push({ content: text });
+  await live.push({ content: text });
   await ended;
 }
 
@@ -232,7 +230,7 @@ describe("自动刷新那三档对前缀缓存的影响", () => {
     const { app, cwd, id, live } = await testbed();
     await ask(live, "第一句");
     expect(seen).toHaveLength(1);
-    const frozen = app.store.sessionTools.get(id);
+    const frozen = await app.store.sessionTools.get(id);
 
     expect(frozen?.sent.map((one) => one.name)).toEqual(live.agent.tools.map((one) => one.name));
 
@@ -244,11 +242,11 @@ describe("自动刷新那三档对前缀缓存的影响", () => {
     expect(seen).toHaveLength(2);
     expect(seen[1]?.tools).toBe(seen[0]?.tools);
 
-    const after = app.store.sessionTools.get(id);
+    const after = await app.store.sessionTools.get(id);
     expect(after?.sent).toEqual(frozen?.sent);
     expect(after?.told).toEqual(toolsRecordOf(live.agent.tools));
 
-    const notes = notesInLedger(app, id);
+    const notes = await notesInLedger(app, id);
     expect(notes).toHaveLength(1);
     expect(notes[0]?.role).toBe(AgentNS.Role.User);
     expect(notes[0]?.hidden).toBe(true);
@@ -273,7 +271,7 @@ describe("自动刷新那三档对前缀缓存的影响", () => {
     const { app, cwd, id, live } = await testbed("outer-loop-start");
     await ask(live, "第一句");
     expect(seen).toHaveLength(1);
-    const frozen = app.store.sessionTools.get(id);
+    const frozen = await app.store.sessionTools.get(id);
 
     await writeTool(cwd, "late_outer");
     await ask(live, "第二句");
@@ -295,15 +293,15 @@ describe("自动刷新那三档对前缀缓存的影响", () => {
     await ask(live, "第三句");
     expect(seen[2]?.tools).toBe(seen[0]?.tools);
     expect(notesIn(seen[2] as SeenRequest)).toHaveLength(1);
-    expect(notesInLedger(app, id)).toHaveLength(1);
-    expect(app.store.sessionTools.get(id)?.sent).toEqual(frozen?.sent);
+    expect(await notesInLedger(app, id)).toHaveLength(1);
+    expect((await app.store.sessionTools.get(id))?.sent).toEqual(frozen?.sent);
   }, 60_000);
 
   it("off：不刷 —— 手上没有新工具，也没有那条消息", async () => {
     const { app, cwd, id, live } = await testbed("off");
     await ask(live, "第一句");
     expect(seen).toHaveLength(1);
-    const frozen = app.store.sessionTools.get(id);
+    const frozen = await app.store.sessionTools.get(id);
 
     await writeTool(cwd, "late_off");
     await ask(live, "第二句");
@@ -313,8 +311,8 @@ describe("自动刷新那三档对前缀缓存的影响", () => {
     expect(seen).toHaveLength(3);
     expect(seen.every((one) => one.tools === seen[0]?.tools)).toBe(true);
     expect(seen.flatMap((one) => notesIn(one))).toEqual([]);
-    expect(notesInLedger(app, id)).toEqual([]);
+    expect(await notesInLedger(app, id)).toEqual([]);
 
-    expect(app.store.sessionTools.get(id)).toEqual(frozen);
+    expect(await app.store.sessionTools.get(id)).toEqual(frozen);
   }, 60_000);
 });

@@ -21,7 +21,7 @@ export class GuardPlugin implements Plugin {
 
     app.guard = service;
     app.pipeline("innerLoopStart", async (ctx, next) => {
-      const denied = service.judge(ctx.agent);
+      const denied = await service.judge(ctx.agent);
 
       if (denied === undefined) return await next();
       return denied;

@@ -96,12 +96,12 @@ async function bench(options?: {
   );
   await bed.app.agents.load();
 
-  const workspace = bed.app.workspaces.ensure(bed.cwd);
-  const row = bed.app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await bed.app.workspaces.ensure(bed.cwd);
+  const row = await bed.app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   const opened = await bed.app.workspaces.open(workspace.id);
   const definition = bed.app.agents.get("default");
   if (definition === undefined) throw new Error("盘上那条定义没有读出来");
-  const assembly = opened.assembly({
+  const assembly = await opened.assembly({
     model: MODEL,
     permissions: definition.permissions,
     shape: "human",

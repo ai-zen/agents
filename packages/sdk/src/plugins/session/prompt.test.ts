@@ -114,7 +114,7 @@ interface Bench {
 
   readonly writeDefinition: (prompt: string) => Promise<void>;
 
-  readonly newSession: () => string;
+  readonly newSession: () => Promise<string>;
 }
 
 async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
@@ -143,11 +143,11 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
         "utf-8",
       );
     },
-    newSession: () => {
-      const workspace = app.workspaces.ensure(cwd);
-      const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    newSession: async () => {
+      const workspace = await app.workspaces.ensure(cwd);
+      const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+      await app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return row.id;
     },
   };
@@ -165,7 +165,7 @@ async function mount(
   };
   await writeSettings(paths, JSON.stringify({ default_model: "prompt-model" }));
   const store: Store =
-    database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore();
+    database === "sqlite" ? await SqliteStore.open(paths.databaseFile) : new MemoryStore();
   const app = new App(deps);
   app.use(
     database === "sqlite"
@@ -181,12 +181,12 @@ async function boot(app: App, store: Store): Promise<void> {
   await app.start();
 }
 
-function rowsOf(app: App, session_id: string): MessageRow[] {
-  return app.store.sessionMessages.listBySession(session_id);
+async function rowsOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return await app.store.sessionMessages.listBySession(session_id);
 }
 
-function headOf(app: App, session_id: string): MessageRow[] {
-  return rowsOf(app, session_id).filter(
+async function headOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return (await rowsOf(app, session_id)).filter(
     (message) => message.source?.kind === "system" && message.source.label === PROMPT_SOURCE_LABEL,
   );
 }
@@ -198,14 +198,14 @@ function textOf(message: { readonly content?: AgentNS.MessageContent } | undefin
 describe("头部那几条提示词跟着历史走", () => {
   it("① 改定义（写盘 ＋ 重装）前后：头部与整段历史逐字节不变，给模型的请求体也照旧", async () => {
     const { app, newSession } = await bench();
-    const session_id = newSession();
+    const session_id = await newSession();
     const live = await app.sessions.wake(session_id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "第一句" });
+    await live.push({ content: "第一句" });
     await ended;
 
-    const before = rowsOf(app, session_id);
-    expect(textOf(headOf(app, session_id)[0])).toBe(PROMPT_V1);
+    const before = await rowsOf(app, session_id);
+    expect(textOf((await headOf(app, session_id))[0])).toBe(PROMPT_V1);
     expect(fixture.requests[0]?.[0]).toEqual({ role: "system", content: PROMPT_V1 });
 
     const updated = await app.agents.update("default", {
@@ -215,8 +215,8 @@ describe("头部那几条提示词跟着历史走", () => {
 
     expect(JSON.stringify(app.agents.document("default")?.messages)).toContain(PROMPT_V2);
 
-    expect(JSON.stringify(rowsOf(app, session_id))).toBe(JSON.stringify(before));
-    expect(textOf(headOf(app, session_id)[0])).toBe(PROMPT_V1);
+    expect(JSON.stringify(await rowsOf(app, session_id))).toBe(JSON.stringify(before));
+    expect(textOf((await headOf(app, session_id))[0])).toBe(PROMPT_V1);
 
     const reloaded = await app.sessions.wake(session_id);
     expect(reloaded).not.toBe(live);
@@ -236,13 +236,13 @@ describe("头部那几条提示词跟着历史走", () => {
 
   it("② 重启宿主之后：头部与重启前逐字节相同（盘上那份定义已经是新的一句）", async () => {
     const { app, paths, newSession } = await bench("sqlite");
-    const session_id = newSession();
+    const session_id = await newSession();
     const live = await app.sessions.wake(session_id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "重启前那句话" });
+    await live.push({ content: "重启前那句话" });
     await ended;
-    const before = rowsOf(app, session_id);
-    expect(textOf(headOf(app, session_id)[0])).toBe(PROMPT_V1);
+    const before = await rowsOf(app, session_id);
+    expect(textOf((await headOf(app, session_id))[0])).toBe(PROMPT_V1);
 
     await app.stop();
     await writeFile(
@@ -254,11 +254,9 @@ describe("头部那几条提示词跟着历史走", () => {
     const { app: restarted, store: restartedStore } = await mount(paths, "sqlite");
     opened.push({ root: paths.dataRoot, app: restarted });
     await boot(restarted, restartedStore);
-    expect(JSON.stringify(restarted.agents.document("default")?.messages)).toContain(
-      PROMPT_V2,
-    );
+    expect(JSON.stringify(restarted.agents.document("default")?.messages)).toContain(PROMPT_V2);
 
-    expect(JSON.stringify(rowsOf(restarted, session_id))).toBe(JSON.stringify(before));
+    expect(JSON.stringify(await rowsOf(restarted, session_id))).toBe(JSON.stringify(before));
     const again = await restarted.sessions.wake(session_id);
     expect(again.agent.messages.map((message) => plain(message.content))).toEqual(
       before.map((message) => plain(message.content)),
@@ -275,13 +273,13 @@ describe("头部那几条提示词跟着历史走", () => {
 
   it("③ 新开的会话拿到的是新定义（改完之后建的那一段）", async () => {
     const { app, newSession } = await bench();
-    const first = newSession();
-    expect(textOf(headOf(app, first)[0])).toBe(PROMPT_V1);
+    const first = await newSession();
+    expect(textOf((await headOf(app, first))[0])).toBe(PROMPT_V1);
 
     await app.agents.update("default", { messages: [{ role: "system", content: PROMPT_V2 }] });
-    const second = newSession();
-    expect(textOf(headOf(app, second)[0])).toBe(PROMPT_V2);
+    const second = await newSession();
+    expect(textOf((await headOf(app, second))[0])).toBe(PROMPT_V2);
 
-    expect(textOf(headOf(app, first)[0])).toBe(PROMPT_V1);
+    expect(textOf((await headOf(app, first))[0])).toBe(PROMPT_V1);
   }, 30_000);
 });

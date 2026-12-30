@@ -147,8 +147,8 @@ function answered(frames: readonly SessionUpdateFrame[], text: string): boolean 
 describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
   it("restart 之后流不断：新会话的 _session 与后续回帧照样走同一条流", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);
@@ -172,8 +172,8 @@ describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
 
   it("改助手定义走完整链路：reloadDefinition 之后流照样活着", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);
@@ -190,8 +190,8 @@ describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
 
   it("连着 restart 两次：一条流跟着换两次", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);
@@ -210,12 +210,12 @@ describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
 
   it("wake 失败、没有后继：流照样收尾", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);
-    app.sessions.patch(row.id, { model_id: "no-such-model" });
+    await app.sessions.patch(row.id, { model_id: "no-such-model" });
     await expect(app.sessions.restart(row.id)).rejects.toThrow();
 
     await until(() => feed.ended(), "没有后继的流收尾");
@@ -224,8 +224,8 @@ describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
 
   it("close 之后流收尾，最后一帧是收尾帧", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);
@@ -237,8 +237,8 @@ describe("会话被 restart 换掉之后，更新流跟着新会话走", () => {
 
   it("delete 之后流收尾，最后一帧的 session 是 null", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     await app.sessions.wake(row.id);
 
     const feed = await subscribed(app, row.id);

@@ -155,20 +155,20 @@ async function bench(): Promise<Bench> {
   opened.push({ root, app });
   await seedCatalog(paths, CONFIG);
   await app.start();
-  const workspace_id = app.workspaces.ensure(cwd).id;
+  const workspace_id = (await app.workspaces.ensure(cwd)).id;
   return {
     app,
     paths,
     workspace_id,
     warnings,
     open: async (model_id) => {
-      const row = app.sessions.create({
+      const row = await app.sessions.create({
         workspace_id,
         agent_id: "default",
         ...(model_id === undefined ? {} : { model_id }),
       });
 
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+      await app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return { id: row.id, live: await app.sessions.wake(row.id) };
     },
   };
@@ -222,19 +222,19 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
 
     const otherCwd = join(app.paths.dataRoot, "other");
     await mkdir(otherCwd, { recursive: true });
-    const otherWorkspace = app.workspaces.ensure(otherCwd).id;
-    const other = app.sessions.create({
+    const otherWorkspace = (await app.workspaces.ensure(otherCwd)).id;
+    const other = await app.sessions.create({
       workspace_id: otherWorkspace,
       agent_id: "default",
     });
-    app.sessions.patch(other.id, { name: "另一段", name_source: "user" });
+    await app.sessions.patch(other.id, { name: "另一段", name_source: "user" });
     const otherLive = await app.sessions.wake(other.id);
     const otherBefore = modelOf(otherLive);
 
     const before = modelOf(live);
     expect(before.options.api_key).toBe("key-1");
     expect(live.agent.params).toEqual({ temperature: 0.2 });
-    const rowsBefore = app.store.sessionMessages.listBySession(id).map((row) => row.id);
+    const rowsBefore = (await app.store.sessionMessages.listBySession(id)).map((row) => row.id);
 
     await app.models.updateEndpoint("ep", { api_key: "key-1-new" });
 
@@ -245,7 +245,9 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
     expect(live.agent.params).toEqual({ temperature: 0.2 });
 
     expect(await app.sessions.get(id)).toBe(live);
-    expect(app.store.sessionMessages.listBySession(id).map((row) => row.id)).toEqual(rowsBefore);
+    expect((await app.store.sessionMessages.listBySession(id)).map((row) => row.id)).toEqual(
+      rowsBefore,
+    );
 
     expect(modelOf(otherLive).options.api_key).toBe("key-1-new");
     expect(modelOf(otherLive)).not.toBe(otherBefore);
@@ -271,7 +273,7 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
   it("④ agent.params 跟着模型那一行的默认参数走，行上的思考档位照旧叠在上面", async () => {
     const { app, open } = await bench();
     const { id, live } = await open();
-    app.sessions.patch(id, { reasoning_level: "low" });
+    await app.sessions.patch(id, { reasoning_level: "low" });
     expect(live.agent.params).toEqual({ temperature: 0.2 });
 
     await app.models.updateTextModel("ep-model", { default_params: { temperature: 0.9 } });
@@ -302,9 +304,9 @@ describe("改模型配置之后：内存跟上、活着的会话跟着换新模�
       image_models: doc.image_models ?? [],
     });
 
-    const row = app.store.sessions.get(followDefault.id);
+    const row = await app.store.sessions.get(followDefault.id);
     if (row === undefined) throw new Error("会话行不见了");
-    app.store.sessions.put({ ...row, model_id: null });
+    await app.store.sessions.put({ ...row, model_id: null });
     await app.models.reload();
 
     expect(await app.sessions.refreshModels()).toBe(1);

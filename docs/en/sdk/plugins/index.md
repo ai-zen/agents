@@ -42,7 +42,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models
 
 | Export | id | What it provides |
 |---|---|---|
-| `SqliteStorePlugin` | [`sqlite-store`](sqlite-store.md) | `app.store`: SQLite on `<data root>/v2/ai-zen.db`; `uninstall` closes the database |
+| `SqliteStorePlugin` | [`sqlite-store`](sqlite-store.md) | `app.store`: SQLite on `<data root>/v2/ai-zen.db` (runs in a dedicated worker); `uninstall` closes the database and worker asynchronously |
 | `MemoryStorePlugin` | [`memory-store`](memory-store.md) | `app.store`: an in-memory store (for tests) |
 | `FileBlobsPlugin` | [`file-blobs`](file-blobs.md) | `app.blobs`: bytes stored under `<data root>/v2/assets/` |
 | `MemoryBlobsPlugin` | [`memory-blobs`](memory-blobs.md) | `app.blobs`: an in-memory store (for tests) |

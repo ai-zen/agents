@@ -25,7 +25,11 @@ export interface RowCells {
 export class Rows {
   private readonly byEntity = new Map<RowEntity, Map<string, RowCells>>();
 
-  constructor(private readonly record?: RecordUndo) {}
+  private readonly record: RecordUndo | undefined;
+
+  constructor(record?: RecordUndo) {
+    this.record = record;
+  }
 
   claim(entity: RowEntity, cells: RowCells): void {
     let table = this.byEntity.get(entity);

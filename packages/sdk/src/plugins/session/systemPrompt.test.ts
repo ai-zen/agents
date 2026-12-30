@@ -94,7 +94,7 @@ async function hostFor(default_model: string): Promise<Bench> {
 
   await app.start();
 
-  const workspace_id = app.workspaces.ensure(cwd).id;
+  const workspace_id = (await app.workspaces.ensure(cwd)).id;
 
   return {
     app,

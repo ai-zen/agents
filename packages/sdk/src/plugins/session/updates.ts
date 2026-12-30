@@ -331,7 +331,10 @@ export async function* sessionUpdates(
     setImmediate(() => {
       inboxFlushQueued = false;
 
-      send({ sessionUpdate: "_inbox", entries: session.inboxEntries() });
+      void session
+        .inboxEntries()
+        .then((entries) => send({ sessionUpdate: "_inbox", entries }))
+        .catch(() => undefined);
     });
   };
   const offInboxAdded = agent.on("inbox-added", noteInboxChange);

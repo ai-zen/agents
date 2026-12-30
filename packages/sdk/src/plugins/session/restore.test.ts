@@ -137,7 +137,9 @@ MODEL_FAMILIES[HOLD_FAMILY] = HoldingModel;
 const HOLD_CONFIG = {
   version: 2,
   endpoints: [{ id: "holding", base_url: "http://127.0.0.1:1/v1", api_key: "restore-test" }],
-  text_models: [{ id: "holding", endpoint_id: "holding", model_name: "holding", family: HOLD_FAMILY }],
+  text_models: [
+    { id: "holding", endpoint_id: "holding", model_name: "holding", family: HOLD_FAMILY },
+  ],
 };
 
 const opened: { readonly root: string; readonly app: App }[] = [];
@@ -204,8 +206,8 @@ const gate = {
   release: (): void => {},
 };
 
-function rowsOf(app: App, session_id: string): MessageRow[] {
-  return app.store.sessionMessages.listBySession(session_id);
+async function rowsOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return await app.store.sessionMessages.listBySession(session_id);
 }
 
 function textOf(row: AgentNS.Message | undefined): string {
@@ -224,10 +226,10 @@ function userRow(id: string, text: string): MessageRow {
 
 async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void> {
   const { app, cwd } = await testbed();
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-  app.sessions.patch(row.id, { name: "重启之后那句话还要被答", name_source: "user" });
+  await app.sessions.patch(row.id, { name: "重启之后那句话还要被答", name_source: "user" });
 
   app.pipelines.use("innerLoopStart", async (_input, next) => {
     if (gate.armed) {
@@ -244,7 +246,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
   const live = await app.sessions.wake(row.id);
 
   const firstEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));
-  live.push({ content: "重启段第一句" });
+  await live.push({ content: "重启段第一句" });
   await firstEnded;
   expect(holding.calls).toBe(1);
 
@@ -253,7 +255,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
     gate.armed = true;
     gate.entered = false;
   }
-  live.push({ content: "重启段第二句" });
+  await live.push({ content: "重启段第二句" });
   await (latePlaceholder
     ? until(() => gate.entered, "第二句那批消息进到 innerLoopStart 那一档钩子")
     : until(() => holding.calls === 2, "第二句那一轮请求到了模型那里"));
@@ -261,13 +263,13 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
   const assistantsAtThirdPush = live.agent.messages.filter(
     (message) => message.role === "assistant",
   ).length;
-  const third = live.push({ content: "重启段第三句" });
+  const third = await live.push({ content: "重启段第三句" });
   if (latePlaceholder) gate.release();
   await until(() => holding.calls === 2, "第二句那一轮请求到了模型那里");
 
   await app.sessions.closeAll();
 
-  const afterStop = rowsOf(app, row.id);
+  const afterStop = await rowsOf(app, row.id);
   const abortRow = afterStop.filter((message) => message.role === "assistant").at(-1);
   const stoppedThird = afterStop.find((message) => message.id === third.message_id);
   expect(abortRow).toBeDefined();
@@ -285,7 +287,7 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
   await ended;
 
   expect(holding.asked.at(-1)).toContain("重启段第三句");
-  const after = rowsOf(app, row.id);
+  const after = await rowsOf(app, row.id);
   expect(after.filter((message) => message.id === third.message_id).length).toBe(1);
   const at = after.findIndex((message) => message.id === third.message_id);
   const reply = after
@@ -294,9 +296,9 @@ async function sentenceStillGetsAnswered(latePlaceholder: boolean): Promise<void
     .at(-1);
   expect(textOf(reply)).toBe(REPLY);
 
-  expect(app.store.sessionInbox.listBySession(row.id).map((entry) => entry.id)).not.toContain(
-    third.message_id,
-  );
+  expect(
+    (await app.store.sessionInbox.listBySession(row.id)).map((entry) => entry.id),
+  ).not.toContain(third.message_id);
 }
 
 describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史末尾", () => {
@@ -310,9 +312,9 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
   it("末尾是工具结果：唤醒之后接着跑，工具那一轮不重开", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "工具结果那个会话", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "工具结果那个会话", name_source: "user" });
 
     const held = { armed: false, entered: false, release: (): void => {} };
     app.pipelines.use("innerLoopStart", async (input, next) => {
@@ -330,7 +332,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const live = await app.sessions.wake(row.id);
     holding.toolNext = true;
     held.armed = true;
-    live.push({ content: "工具段那句话" });
+    await live.push({ content: "工具段那句话" });
     await until(
       () => live.agent.messages.some((message) => message.role === "tool"),
       "工具结果落进历史",
@@ -342,7 +344,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     held.release();
     await closing;
 
-    const afterStop = rowsOf(app, row.id);
+    const afterStop = await rowsOf(app, row.id);
     expect(afterStop.at(-1)?.role).toBe("tool");
     expect(holding.calls).toBe(1);
 
@@ -353,51 +355,51 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
     expect(holding.roles.at(-1)?.at(-1)).toBe("tool");
     expect(holding.asked.at(-1)).toEqual(["工具段那句话"]);
-    expect(textOf(rowsOf(app, row.id).at(-1))).toBe(REPLY);
+    expect(textOf((await rowsOf(app, row.id)).at(-1))).toBe(REPLY);
 
-    expect(rowsOf(app, row.id).filter((message) => message.role === "tool").length).toBe(1);
+    expect((await rowsOf(app, row.id)).filter((message) => message.role === "tool").length).toBe(1);
   }, 30_000);
 
   it("末尾是 assistant 定稿：唤醒之后不开新的一轮", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "答完了就不再开一轮", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "答完了就不再开一轮", name_source: "user" });
 
     const live = await app.sessions.wake(row.id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "定稿段那句话" });
+    await live.push({ content: "定稿段那句话" });
     await ended;
     expect(holding.calls).toBe(1);
     await app.sessions.closeAll();
-    expect(rowsOf(app, row.id).at(-1)?.status).toBe("completed");
+    expect((await rowsOf(app, row.id)).at(-1)?.status).toBe("completed");
 
-    const rowsBeforeWake = rowsOf(app, row.id);
+    const rowsBeforeWake = await rowsOf(app, row.id);
     const again = await app.sessions.wake(row.id);
     expect(again.id).toBe(row.id);
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     expect(holding.calls).toBe(1);
-    expect(rowsOf(app, row.id).map((message) => message.id)).toEqual(
+    expect((await rowsOf(app, row.id)).map((message) => message.id)).toEqual(
       rowsBeforeWake.map((message) => message.id),
     );
   }, 30_000);
 
   it("账上正文已在历史里的行被清掉，剩下的放回队列", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "账按 id 清", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "账按 id 清", name_source: "user" });
 
-    app.store.sessionMessages.upsert(row.id, userRow("landed-1", "已经在历史里的那句话"));
-    app.store.sessionInbox.insert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, userRow("landed-1", "已经在历史里的那句话"));
+    await app.store.sessionInbox.insert(row.id, {
       id: "landed-1",
       content: "已经在历史里的那句话",
       created_at: 1_700_000_000_000,
       priority: "high",
       source: { kind: "user" },
     });
-    app.store.sessionInbox.insert(row.id, {
+    await app.store.sessionInbox.insert(row.id, {
       id: "waiting-2",
       content: "还在账上等的那句话",
       created_at: 1_700_000_001_000,
@@ -410,21 +412,23 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     await ended;
 
     expect(holding.asked.at(-1)).toEqual(["已经在历史里的那句话", "还在账上等的那句话"]);
-    expect(rowsOf(app, row.id).filter((message) => message.id === "landed-1").length).toBe(1);
+    expect((await rowsOf(app, row.id)).filter((message) => message.id === "landed-1").length).toBe(
+      1,
+    );
     expect(live.agent.messages.filter((message) => message.id === "waiting-2").length).toBe(1);
 
-    expect(app.store.sessionInbox.listBySession(row.id).map((entry) => entry.id)).toEqual([
+    expect((await app.store.sessionInbox.listBySession(row.id)).map((entry) => entry.id)).toEqual([
       "waiting-2",
     ]);
   }, 30_000);
 
   it("上一趟进程留下的 pending 工具结果：装载时算作被中断，补上丢失理由后照常发出去", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "半截工具轮的会话", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "半截工具轮的会话", name_source: "user" });
 
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "half-call",
       created_at: 1_700_000_000_000,
       role: AgentNS.Role.Assistant,
@@ -433,7 +437,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
         { index: 0, id: "call-p", type: "function", function: { name: "exec", arguments: "{}" } },
       ],
     });
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "half-result",
       created_at: 1_700_000_000_050,
       role: AgentNS.Role.Tool,
@@ -449,20 +453,20 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     await ended;
 
     expect(holding.roles.at(-1)?.slice(-2)).toEqual(["assistant", "tool"]);
-    const result = rowsOf(app, row.id).find((message) => message.id === "half-result");
+    const result = (await rowsOf(app, row.id)).find((message) => message.id === "half-result");
     expect(result?.status).toBe(AgentNS.MessageStatus.Aborted);
     expect(textOf(result)).toBe(LOST_TOOL_RESULT_TEXT);
   }, 30_000);
 
   it("中途被打断、已经吐出 tool_calls 的助手：下一轮带上它，工具结果按策略补中断理由", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "中途打断的半截工具轮", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "中途打断的半截工具轮", name_source: "user" });
 
     const live = await app.sessions.wake(row.id);
     holding.halfToolNext = true;
-    live.push({ content: "跑到一半我打断你" });
+    await live.push({ content: "跑到一半我打断你" });
     await until(
       () => live.agent.messages.some((message) => (message.tool_calls?.length ?? 0) > 0),
       "模型已经吐出 tool_calls",
@@ -477,11 +481,11 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     );
 
     await app.sessions.continueRun(row.id);
-    live.push({ content: "接着来" });
+    await live.push({ content: "接着来" });
     await until(() => holding.calls === 2, "下一轮请求到了模型那里");
 
     expect(holding.roles.at(-1)?.slice(-4)).toEqual(["user", "assistant", "tool", "user"]);
-    const rows = rowsOf(app, row.id);
+    const rows = await rowsOf(app, row.id);
     const callAt = rows.findIndex((message) => message.role === "assistant");
     expect(rows[callAt]?.status).toBe(AgentNS.MessageStatus.Aborted);
     const result = rows[callAt + 1];
@@ -493,13 +497,13 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
   it("中途被打断且策略是 drop：这一轮从历史和账上一起消失", async () => {
     const { app, cwd } = await testbed({ aborted_strategy: "drop" });
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "中途打断就整轮出列", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "中途打断就整轮出列", name_source: "user" });
 
     const live = await app.sessions.wake(row.id);
     holding.halfToolNext = true;
-    live.push({ content: "跑到一半我打断你" });
+    await live.push({ content: "跑到一半我打断你" });
     await until(
       () => live.agent.messages.some((message) => (message.tool_calls?.length ?? 0) > 0),
       "模型已经吐出 tool_calls",
@@ -514,20 +518,22 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     );
 
     await app.sessions.continueRun(row.id);
-    live.push({ content: "接着来" });
+    await live.push({ content: "接着来" });
     await until(() => holding.calls === 2, "下一轮请求到了模型那里");
 
     expect(holding.roles.at(-1)?.slice(-2)).toEqual(["user", "user"]);
-    expect(rowsOf(app, row.id).filter((message) => message.role === "assistant")).toHaveLength(1);
+    expect(
+      (await rowsOf(app, row.id)).filter((message) => message.role === "assistant"),
+    ).toHaveLength(1);
   }, 30_000);
 
   it("助手消息的工具结果整行都没落下：助手保留，结果位置补一条 aborted 占位并落账", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "结果行丢了的会话", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "结果行丢了的会话", name_source: "user" });
 
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "lost-call",
       created_at: 1_700_000_000_000,
       role: AgentNS.Role.Assistant,
@@ -536,7 +542,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
         { index: 0, id: "call-x", type: "function", function: { name: "exec", arguments: "{}" } },
       ],
     });
-    app.store.sessionMessages.upsert(row.id, userRow("lost-words", "接着说"));
+    await app.store.sessionMessages.upsert(row.id, userRow("lost-words", "接着说"));
 
     const live = await app.sessions.wake(row.id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
@@ -545,7 +551,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
     expect(holding.roles.at(-1)?.slice(-3)).toEqual(["assistant", "tool", "user"]);
 
-    const rows = rowsOf(app, row.id);
+    const rows = await rowsOf(app, row.id);
     const at = rows.findIndex((message) => message.id === "lost-call");
     expect(rows[at + 1]?.role).toBe(AgentNS.Role.Tool);
     expect(rows[at + 1]?.tool_call_id).toBe("call-x");
@@ -555,12 +561,12 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
   it("上一趟留下的 abort 与 error 工具结果：装载后状态原样保留并照常发出去", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "四态跨重启", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "四态跨重启", name_source: "user" });
 
-    app.store.sessionMessages.upsert(row.id, userRow("asked-1", "两把工具都叫过"));
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, userRow("asked-1", "两把工具都叫过"));
+    await app.store.sessionMessages.upsert(row.id, {
       id: "kept-calls",
       created_at: 1_700_000_000_050,
       role: AgentNS.Role.Assistant,
@@ -570,7 +576,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
         { index: 1, id: "call-b", type: "function", function: { name: "exec", arguments: "{}" } },
       ],
     });
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "result-a",
       created_at: 1_700_000_000_060,
       role: AgentNS.Role.Tool,
@@ -579,7 +585,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
       content: "the user interrupted the session",
       status: AgentNS.MessageStatus.Aborted,
     });
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "result-b",
       created_at: 1_700_000_000_061,
       role: AgentNS.Role.Tool,
@@ -588,7 +594,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
       content: "tool exec failed: 炸了",
       status: AgentNS.MessageStatus.Error,
     });
-    app.store.sessionMessages.upsert(row.id, userRow("asked-2", "接着说"));
+    await app.store.sessionMessages.upsert(row.id, userRow("asked-2", "接着说"));
 
     const live = await app.sessions.wake(row.id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
@@ -596,7 +602,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     await ended;
 
     expect(holding.roles.at(-1)?.slice(-4)).toEqual(["assistant", "tool", "tool", "user"]);
-    const rows = rowsOf(app, row.id);
+    const rows = await rowsOf(app, row.id);
     expect(rows.find((message) => message.id === "result-a")?.status).toBe(
       AgentNS.MessageStatus.Aborted,
     );
@@ -610,13 +616,13 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
   it("装载不改顺序：账上是什么顺序，发出去就是什么顺序（并行结果乱序也照原样）", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "重载不动顺序", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "重载不动顺序", name_source: "user" });
 
     const callA = "call-a";
     const callB = "call-b";
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "kept-call",
       created_at: 1_700_000_000_000,
       role: AgentNS.Role.Assistant,
@@ -626,7 +632,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
         { index: 1, id: callB, type: "function", function: { name: "read", arguments: "{}" } },
       ],
     });
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "kept-result-b",
       created_at: 1_700_000_000_050,
       role: AgentNS.Role.Tool,
@@ -635,7 +641,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
       content: "B 的结果",
       status: AgentNS.MessageStatus.Completed,
     });
-    app.store.sessionMessages.upsert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, {
       id: "kept-result-a",
       created_at: 1_700_000_000_050,
       role: AgentNS.Role.Tool,
@@ -644,7 +650,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
       content: "A 的结果",
       status: AgentNS.MessageStatus.Completed,
     });
-    app.store.sessionMessages.upsert(row.id, userRow("kept-words", "接着说"));
+    await app.store.sessionMessages.upsert(row.id, userRow("kept-words", "接着说"));
 
     const live = await app.sessions.wake(row.id);
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
@@ -662,9 +668,9 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
   it("工具还在跑时插进来的那句话，账上排在工具结果后面", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "插话不越队", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "插话不越队", name_source: "user" });
 
     const held = { armed: false, entered: false, release: (): void => {} };
     app.pipelines.use("unknownTool", async (_input, next) => {
@@ -682,11 +688,11 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const live = await app.sessions.wake(row.id);
     holding.toolNext = true;
     held.armed = true;
-    live.push({ content: "先叫工具" });
+    await live.push({ content: "先叫工具" });
     await until(() => held.entered, "工具那一趟停在 unknownTool 那一档钩子");
 
     const said = "工具还在跑的时候插一句";
-    live.push({ content: said });
+    await live.push({ content: said });
     held.release();
     await until(
       () => live.agent.messages.some((message) => textOf(message) === said),
@@ -694,7 +700,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     );
     await app.sessions.closeAll();
 
-    const rows = rowsOf(app, row.id);
+    const rows = await rowsOf(app, row.id);
     const resultAt = rows.findIndex((message) => message.role === "tool");
     const spokenAt = rows.findIndex((message) => textOf(message) === said);
     expect(resultAt).toBeGreaterThanOrEqual(0);
@@ -703,13 +709,13 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
 
   it("同一句话不会被落两遍：inbox 行与同 id 的消息行摆在一起，历史里只有一条", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-    app.sessions.patch(row.id, { name: "同一句话不落两遍", name_source: "user" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    await app.sessions.patch(row.id, { name: "同一句话不落两遍", name_source: "user" });
 
     const sameId = "same-sentence";
-    app.store.sessionMessages.upsert(row.id, userRow(sameId, "同一句话就一句"));
-    app.store.sessionInbox.insert(row.id, {
+    await app.store.sessionMessages.upsert(row.id, userRow(sameId, "同一句话就一句"));
+    await app.store.sessionInbox.insert(row.id, {
       id: sameId,
       content: "同一句话就一句",
       created_at: 1_700_000_000_000,
@@ -721,7 +727,7 @@ describe("装载：历史按 id 装、账按 id 清、欠不欠一轮看历史�
     const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
     await ended;
 
-    expect(rowsOf(app, row.id).filter((message) => message.id === sameId).length).toBe(1);
+    expect((await rowsOf(app, row.id)).filter((message) => message.id === sameId).length).toBe(1);
     expect(holding.asked.at(-1)).toEqual(["同一句话就一句"]);
     expect(live.agent.messages.filter((message) => message.id === sameId).length).toBe(1);
   }, 30_000);

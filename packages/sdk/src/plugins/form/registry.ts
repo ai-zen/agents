@@ -48,7 +48,7 @@ export class Forms {
     return [...this.requests.values()];
   }
 
-  answer(id: string, answer: FormAnswer): FormRequest {
+  async answer(id: string, answer: FormAnswer): Promise<FormRequest> {
     const request = this.get(id);
     if (request === undefined) {
       throw this.missing(id);
@@ -58,7 +58,7 @@ export class Forms {
       request,
       answer,
       this.deps.translator.at({
-        workspace_id: this.deps.sessions.row(request.session_id)?.workspace_id,
+        workspace_id: (await this.deps.sessions.row(request.session_id))?.workspace_id,
       }),
     );
 

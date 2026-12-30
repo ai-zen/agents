@@ -65,7 +65,7 @@ new App(deps: AppDeps)
 
 | 服务字段 | 类型 | 提供插件 |
 |---|---|---|
-| `store` | `Store` | `sqlite-store`（`SqliteStorePlugin`）或 `memory-store`（`MemoryStorePlugin`） |
+| `store` | `Store` | `sqlite-store`（`SqliteStorePlugin`）或 `memory-store`（`MemoryStorePlugin`）；接口方法全部返回 `Promise`，`batch` 接受异步回调，`close` 返回 `Promise<void>` |
 | `blobs` | `Blobs` | `file-blobs` 或 `memory-blobs` |
 | `assets` | `Assets` | `asset` |
 | `settings` | `Settings` | `settings` |

@@ -64,14 +64,14 @@ export class MemoryStore implements Store {
   private readonly assetFiles = new Map<string, Map<string, string>>();
 
   readonly workspaces: WorkspacesStore = {
-    get: (id) => this.workspaceRows.get(id),
-    byCwd: (cwd) => {
+    get: async (id) => this.workspaceRows.get(id),
+    byCwd: async (cwd) => {
       for (const row of this.workspaceRows.values()) {
         if (row.cwd === cwd) return row;
       }
       return undefined;
     },
-    put: (row) => {
+    put: async (row) => {
       for (const existing of this.workspaceRows.values()) {
         if (existing.id !== row.id && existing.cwd === row.cwd) {
           throw new Error(`a workspace row already exists for this directory: ${row.cwd}`);
@@ -80,43 +80,43 @@ export class MemoryStore implements Store {
       this.workspaceRows.set(row.id, row);
     },
 
-    list: () =>
+    list: async () =>
       [...this.workspaceRows.values()].sort(
         (a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       ),
-    delete: (id) => {
+    delete: async (id) => {
       this.workspaceRows.delete(id);
     },
   };
 
   readonly sessions: SessionsStore = {
-    get: (id) => this.sessionRows.get(id),
-    put: (row) => {
+    get: async (id) => this.sessionRows.get(id),
+    put: async (row) => {
       this.sessionRows.set(row.id, row);
     },
 
-    list: () => [...this.sessionRows.values()].sort(byPinnedThenUpdated),
-    listByWorkspace: (workspace_id) =>
+    list: async () => [...this.sessionRows.values()].sort(byPinnedThenUpdated),
+    listByWorkspace: async (workspace_id) =>
       [...this.sessionRows.values()]
         .filter((row) => row.workspace_id === workspace_id)
         .sort(byPinnedThenUpdated),
-    delete: (id) => {
+    delete: async (id) => {
       this.sessionRows.delete(id);
     },
   };
 
   readonly sessionTools: SessionToolsStore = {
-    get: (session_id) => this.sessionToolsRows.get(session_id),
-    put: (session_id, tools) => {
+    get: async (session_id) => this.sessionToolsRows.get(session_id),
+    put: async (session_id, tools) => {
       this.sessionToolsRows.set(session_id, tools);
     },
-    delete: (session_id) => {
+    delete: async (session_id) => {
       this.sessionToolsRows.delete(session_id);
     },
   };
 
   readonly sessionMessages: SessionMessagesStore = {
-    upsert: (session_id, message) => {
+    upsert: async (session_id, message) => {
       const known = this.messageRows.has(message.id);
       this.messageRows.set(message.id, { session_id, message });
 
@@ -128,7 +128,7 @@ export class MemoryStore implements Store {
       }
       seq.push(message.id);
     },
-    insertAfter: (session_id, afterId, messages) => {
+    insertAfter: async (session_id, afterId, messages) => {
       for (const message of messages) this.messageRows.set(message.id, { session_id, message });
 
       const seq = this.messageSeq.get(session_id);
@@ -141,8 +141,8 @@ export class MemoryStore implements Store {
       if (at < 0) seq.push(...ids);
       else seq.splice(at + 1, 0, ...ids);
     },
-    get: (id) => this.messageRows.get(id)?.message,
-    listBySession: (session_id, options) => {
+    get: async (id) => this.messageRows.get(id)?.message,
+    listBySession: async (session_id, options) => {
       const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return [];
       const after = options?.after;
@@ -155,7 +155,7 @@ export class MemoryStore implements Store {
       }
       return out;
     },
-    window: (session_id, message_id, options) => {
+    window: async (session_id, message_id, options) => {
       const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return undefined;
       const at = seq.indexOf(message_id);
@@ -169,7 +169,7 @@ export class MemoryStore implements Store {
       }
       return out;
     },
-    byKey: (session_id, key) => {
+    byKey: async (session_id, key) => {
       const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return undefined;
       for (const id of seq) {
@@ -179,7 +179,7 @@ export class MemoryStore implements Store {
       return undefined;
     },
 
-    reassign: (from_session_id, to_session_id, options) => {
+    reassign: async (from_session_id, to_session_id, options) => {
       const seq = this.messageSeq.get(from_session_id);
       if (seq === undefined) return 0;
 
@@ -198,7 +198,7 @@ export class MemoryStore implements Store {
       return moving.length;
     },
 
-    delete: (id) => {
+    delete: async (id) => {
       const known = this.messageRows.get(id);
       if (known === undefined) return false;
       this.messageRows.delete(id);
@@ -207,7 +207,7 @@ export class MemoryStore implements Store {
       if (at >= 0) seq!.splice(at, 1);
       return true;
     },
-    deleteBySession: (session_id) => {
+    deleteBySession: async (session_id) => {
       const seq = this.messageSeq.get(session_id);
       if (seq === undefined) return;
       for (const id of seq) this.messageRows.delete(id);
@@ -216,7 +216,7 @@ export class MemoryStore implements Store {
   };
 
   readonly sessionInbox: SessionInboxStore = {
-    insert: (session_id, entry) => {
+    insert: async (session_id, entry) => {
       const list = this.inboxRows.get(session_id);
       if (list === undefined) {
         this.inboxRows.set(session_id, [{ id: entry.id, entry }]);
@@ -224,12 +224,12 @@ export class MemoryStore implements Store {
       }
       list.push({ id: entry.id, entry });
     },
-    listBySession: (session_id) => {
+    listBySession: async (session_id) => {
       const list = this.inboxRows.get(session_id);
       if (list === undefined) return [];
       return list.map((slot) => slot.entry);
     },
-    delete: (id) => {
+    delete: async (id) => {
       for (const [session_id, list] of this.inboxRows) {
         const at = list.findIndex((slot) => slot.id === id);
         if (at < 0) continue;
@@ -238,7 +238,7 @@ export class MemoryStore implements Store {
         return;
       }
     },
-    clear: (session_id) => {
+    clear: async (session_id) => {
       const cleared = this.inboxRows.get(session_id)?.length ?? 0;
       this.inboxRows.delete(session_id);
       return cleared;
@@ -246,25 +246,25 @@ export class MemoryStore implements Store {
   };
 
   readonly notices: NoticesStore = {
-    put: (row) => {
+    put: async (row) => {
       this.noticeRows.set(row.id, row);
     },
-    get: (id) => this.noticeRows.get(id),
+    get: async (id) => this.noticeRows.get(id),
 
-    list: () => [...this.noticeRows.values()].sort(byNewestThenId),
-    listBySession: (session_id) =>
+    list: async () => [...this.noticeRows.values()].sort(byNewestThenId),
+    listBySession: async (session_id) =>
       [...this.noticeRows.values()]
         .filter((row) => row.session_id === session_id)
         .sort(byNewestThenId),
-    delete: (id) => {
+    delete: async (id) => {
       this.noticeRows.delete(id);
     },
-    clear: () => {
+    clear: async () => {
       const cleared = this.noticeRows.size;
       this.noticeRows.clear();
       return cleared;
     },
-    clearBySession: (session_id) => {
+    clearBySession: async (session_id) => {
       let cleared = 0;
       for (const [id, row] of this.noticeRows) {
         if (row.session_id === session_id) {
@@ -276,34 +276,34 @@ export class MemoryStore implements Store {
     },
   };
   readonly schedules: SchedulesStore = {
-    get: (id) => this.scheduleRows.get(id),
-    put: (row) => {
+    get: async (id) => this.scheduleRows.get(id),
+    put: async (row) => {
       this.scheduleRows.set(row.id, row);
     },
-    list: () =>
+    list: async () =>
       [...this.scheduleRows.values()].sort(
         (a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       ),
-    delete: (id) => this.scheduleRows.delete(id),
+    delete: async (id) => this.scheduleRows.delete(id),
   };
 
   readonly credentials: CredentialsStore = {
-    put: (row) => {
+    put: async (row) => {
       this.credentialRows.set(row.id, row);
     },
-    get: (id) => this.credentialRows.get(id),
+    get: async (id) => this.credentialRows.get(id),
 
-    byDigest: (digest) => {
+    byDigest: async (digest) => {
       for (const row of this.credentialRows.values()) {
         if (row.digest === digest) return row;
       }
       return undefined;
     },
-    list: () => [...this.credentialRows.values()].sort(byNewestThenId),
+    list: async () => [...this.credentialRows.values()].sort(byNewestThenId),
   };
 
   readonly search: SearchStore = {
-    messages: (keyword, scope, limit) => {
+    messages: async (keyword, scope, limit) => {
       const matched: { hit: SearchHit; created_at: number; seq: number }[] = [];
       const seqById = new Map<string, number>();
       for (const ids of this.messageSeq.values()) {
@@ -346,7 +346,7 @@ export class MemoryStore implements Store {
         .map((entry) => entry.hit);
     },
 
-    sessions: (keyword, workspace_id, limit) =>
+    sessions: async (keyword, workspace_id, limit) =>
       [...this.sessionRows.values()]
         .filter((row) => workspace_id === undefined || row.workspace_id === workspace_id)
         .filter((row) => sessionNameMatches(row.name, keyword))
@@ -358,29 +358,29 @@ export class MemoryStore implements Store {
   };
 
   readonly assets: AssetsStore = {
-    get: (id) => this.assetRows.get(id),
-    put: (row) => {
+    get: async (id) => this.assetRows.get(id),
+    put: async (row) => {
       this.assetRows.set(row.id, row);
     },
-    delete: (id) => {
+    delete: async (id) => {
       this.assetFiles.delete(id);
       this.assetRows.delete(id);
     },
 
-    list: () => [...this.assetRows.values()].sort((a, b) => b.created_at - a.created_at),
-    putFile: (asset_id, endpoint_id, fileId) => {
+    list: async () => [...this.assetRows.values()].sort((a, b) => b.created_at - a.created_at),
+    putFile: async (asset_id, endpoint_id, fileId) => {
       const byEndpoint = this.assetFiles.get(asset_id);
       if (byEndpoint === undefined) this.assetFiles.set(asset_id, new Map([[endpoint_id, fileId]]));
       else byEndpoint.set(endpoint_id, fileId);
     },
-    fileIdOf: (asset_id, endpoint_id) => this.assetFiles.get(asset_id)?.get(endpoint_id),
+    fileIdOf: async (asset_id, endpoint_id) => this.assetFiles.get(asset_id)?.get(endpoint_id),
   };
 
-  batch<T>(work: () => T): T {
-    return work();
+  async batch<T>(work: () => Promise<T>): Promise<T> {
+    return await work();
   }
 
-  close(): void {
+  async close(): Promise<void> {
     this.workspaceRows.clear();
     this.sessionRows.clear();
     this.sessionToolsRows.clear();

@@ -21,8 +21,10 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function start(dataRoot: string): { credentials: Credentials; close: () => void } {
-  const store = new SqliteStore(join(dataRoot, "ai-zen.db"));
+async function start(
+  dataRoot: string,
+): Promise<{ credentials: Credentials; close: () => Promise<void> }> {
+  const store = await SqliteStore.open(join(dataRoot, "ai-zen.db"));
   return {
     credentials: new Credentials({ store, clock: systemClock, ids: coreIds }),
     close: () => store.close(),
@@ -34,55 +36,55 @@ function delivered(file: string): string {
 }
 
 describe("本机交付的那一串", () => {
-  it("重启之后还是同一串：文件没被重写，库里也仍然认它", () => {
+  it("重启之后还是同一串：文件没被重写，库里也仍然认它", async () => {
     const dataRoot = tempDir();
     const file = join(dataRoot, "run", "token");
 
-    const first = start(dataRoot);
+    const first = await start(dataRoot);
     try {
-      ensureLocalToken(first.credentials, file);
+      await ensureLocalToken(first.credentials, file);
     } finally {
-      first.close();
+      await first.close();
     }
     const before = delivered(file);
 
-    const second = start(dataRoot);
+    const second = await start(dataRoot);
     try {
-      ensureLocalToken(second.credentials, file);
+      await ensureLocalToken(second.credentials, file);
 
       expect(delivered(file)).toBe(before);
 
-      expect(second.credentials.verify(before)?.note).toBe("local");
+      expect((await second.credentials.verify(before))?.note).toBe("local");
     } finally {
-      second.close();
+      await second.close();
     }
   });
 
-  it("库里吊销过的那一串不再交付：文件换成库认得的另一串，旧的那一串此后验不过", () => {
+  it("库里吊销过的那一串不再交付：文件换成库认得的另一串，旧的那一串此后验不过", async () => {
     const dataRoot = tempDir();
     const file = join(dataRoot, "run", "token");
 
-    const first = start(dataRoot);
+    const first = await start(dataRoot);
     let revoked: string;
     try {
-      ensureLocalToken(first.credentials, file);
+      await ensureLocalToken(first.credentials, file);
       revoked = delivered(file);
-      const row = first.credentials.verify(revoked);
+      const row = await first.credentials.verify(revoked);
       expect(row).toBeDefined();
-      first.credentials.revoke((row as { id: string }).id);
+      await first.credentials.revoke((row as { id: string }).id);
     } finally {
-      first.close();
+      await first.close();
     }
 
-    const second = start(dataRoot);
+    const second = await start(dataRoot);
     try {
-      ensureLocalToken(second.credentials, file);
+      await ensureLocalToken(second.credentials, file);
       const replaced = delivered(file);
       expect(replaced).not.toBe(revoked);
-      expect(second.credentials.verify(replaced)).toBeDefined();
-      expect(second.credentials.verify(revoked)).toBeUndefined();
+      expect(await second.credentials.verify(replaced)).toBeDefined();
+      expect(await second.credentials.verify(revoked)).toBeUndefined();
     } finally {
-      second.close();
+      await second.close();
     }
   });
 });

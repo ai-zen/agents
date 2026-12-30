@@ -71,8 +71,9 @@ export const FALLBACK_HANDOFF_TEMPLATE = [
 ].join("\n");
 
 async function handoffTemplateOf(app: DocumentDeps, session_id: string): Promise<string> {
-  const row: SessionRow | undefined = app.sessions.row(session_id);
-  const cwd = row === undefined ? undefined : app.store.workspaces.get(row.workspace_id)?.cwd;
+  const row: SessionRow | undefined = await app.sessions.row(session_id);
+  const cwd =
+    row === undefined ? undefined : (await app.store.workspaces.get(row.workspace_id))?.cwd;
   if (cwd === undefined) return FALLBACK_HANDOFF_TEMPLATE;
   const skills = await discoverSkills(skillDirs(cwd, app.paths), app.log, app.translator.t);
   return skills.find((one) => one.id === HANDOFF_SKILL_ID)?.content ?? FALLBACK_HANDOFF_TEMPLATE;
@@ -134,8 +135,8 @@ export function serializeMessages(messages: readonly AgentNS.Message[]): string 
     .join("\n\n");
 }
 
-export function handoffDir(store: Store, row: SessionRow, t: Translator): string {
-  const workspace = store.workspaces.get(row.workspace_id);
+export async function handoffDir(store: Store, row: SessionRow, t: Translator): Promise<string> {
+  const workspace = await store.workspaces.get(row.workspace_id);
   if (workspace === undefined) {
     throw new HostError(
       "workspace-missing",
@@ -205,11 +206,11 @@ export interface DocumentOutcome {
   readonly bytes: number;
 }
 
-export function handoffPlan(
+export async function handoffPlan(
   app: DocumentDeps,
   request: DocumentRequest,
-): { handoffPath: string; minBytes: number } {
-  const row = app.sessions.row(request.session_id);
+): Promise<{ handoffPath: string; minBytes: number }> {
+  const row = await app.sessions.row(request.session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
@@ -219,7 +220,7 @@ export function handoffPlan(
       { entity: "session", session_id: request.session_id },
     );
   }
-  const dir = handoffDir(app.store, row, app.translator.t);
+  const dir = await handoffDir(app.store, row, app.translator.t);
 
   const now = request.now ?? (() => new Date());
   return {
@@ -232,7 +233,7 @@ export async function writeDocument(
   app: DocumentDeps,
   request: DocumentRequest,
 ): Promise<DocumentOutcome> {
-  const { handoffPath, minBytes } = handoffPlan(app, request);
+  const { handoffPath, minBytes } = await handoffPlan(app, request);
 
   if (request.mode === "self") {
     await writeBySelf(app, request, handoffPath, minBytes);
@@ -351,7 +352,7 @@ async function writeBySelf(
   let pushed: { message_id: string } | undefined;
 
   try {
-    pushed = session.push({
+    pushed = await session.push({
       content: instruction,
       priority: "low",
       source: { kind: "system", label: HANDOFF_SOURCE_LABEL },
@@ -567,7 +568,7 @@ export async function startDocument(
 }
 
 async function assertStartable(app: DocumentDeps, session_id: string): Promise<void> {
-  const row = app.sessions.row(session_id);
+  const row = await app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
@@ -601,7 +602,9 @@ async function assertStartable(app: DocumentDeps, session_id: string): Promise<v
 }
 
 async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise<void> {
-  const t = app.translator.at({ workspace_id: app.sessions.row(request.session_id)?.workspace_id });
+  const t = app.translator.at({
+    workspace_id: (await app.sessions.row(request.session_id))?.workspace_id,
+  });
 
   let closedGate = false;
 
@@ -623,7 +626,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       archived_session_id: trip.archived_session_id,
       handoffPath: trip.outcome.handoffPath,
     };
-    app.notices.push({
+    await app.notices.push({
       level: "success",
       code: HANDOFF_DOCUMENT_NOTICE_CODE,
       session_id: request.session_id,
@@ -652,7 +655,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       });
     }
     if (cancelled) {
-      app.notices.push({
+      await app.notices.push({
         level: "info",
         code: HANDOFF_CANCELLED_NOTICE_CODE,
         session_id: request.session_id,
@@ -662,7 +665,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       return;
     }
 
-    app.notices.push({
+    await app.notices.push({
       level: "error",
       code: HANDOFF_FAILED_NOTICE_CODE,
       session_id: request.session_id,
@@ -699,10 +702,10 @@ async function pushResumeInstruction(
   const session = await liveSessionOf(app, session_id);
   if (session === undefined) return;
   try {
-    session.push({
+    await session.push({
       content: createResumeInstruction(handoffPath, {
         archived_session_id,
-        earlier: earlierArchivesOf(app, archived_session_id),
+        earlier: await earlierArchivesOf(app, archived_session_id),
       }),
       priority: "high",
       source: { kind: "system", label: HANDOFF_RESUME_SOURCE_LABEL },
@@ -722,7 +725,7 @@ async function runTrip(
   request: DocumentRequest,
   onTrace: (trace: SwapTrace) => void,
 ): Promise<{ readonly outcome: DocumentOutcome; readonly archived_session_id: string }> {
-  const plan = handoffPlan(app, request);
+  const plan = await handoffPlan(app, request);
   const trace = await traceBeforeSwap(app, request.session_id, plan.handoffPath);
   onTrace(trace);
 
@@ -733,7 +736,7 @@ async function runTrip(
   });
 
   const session = await liveSession(app, request.session_id);
-  const made = commitSwap(app, {
+  const made = await commitSwap(app, {
     session,
     handoffPath: outcome.handoffPath,
     ...(request.now === undefined ? {} : { swapped_at: request.now().getTime() }),

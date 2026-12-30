@@ -72,33 +72,33 @@ function archivesIn(dir: string): string[] {
   return readdirSync(dir).filter((name) => name.includes(".bak-"));
 }
 
-function writeStore(dir: string): string {
+async function writeStore(dir: string): Promise<string> {
   const file = join(dir, "ai-zen.db");
-  const store = new SqliteStore(file);
-  store.workspaces.put(WORKSPACE);
-  store.sessions.put(SESSION);
-  store.close();
+  const store = await SqliteStore.open(file);
+  await store.workspaces.put(WORKSPACE);
+  await store.sessions.put(SESSION);
+  await store.close();
   return file;
 }
 
 describe("sqlite 那一份：版本号对不上时怎么处置", () => {
-  it("形状版本不是这一版的库：盘上那份改名留档，残骸里那一段会话还在，新库是空的", () => {
+  it("形状版本不是这一版的库：盘上那份改名留档，残骸里那一段会话还在，新库是空的", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
     setSchemaVersion(file, 999);
 
-    const store = new SqliteStore(file);
+    const store = await SqliteStore.open(file);
     try {
       expect(store.archivedDatabase).toBeDefined();
       expect(store.archivedDatabase?.file).toBe(file);
       expect(store.archivedDatabase?.archived).toContain(".bak-");
 
-      expect(store.sessions.list()).toEqual([]);
-      expect(store.workspaces.list()).toEqual([]);
+      expect(await store.sessions.list()).toEqual([]);
+      expect(await store.workspaces.list()).toEqual([]);
 
       expect(userVersionOf(file)).toBe(2);
     } finally {
-      store.close();
+      await store.close();
     }
 
     const kept = store.archivedDatabase?.archived as string;
@@ -120,15 +120,15 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     }
   });
 
-  it("另一代的库（`user_version` 既不是 0 也不是 2）：拒开并说清，那份库一个字节没动、也不留档", () => {
+  it("另一代的库（`user_version` 既不是 0 也不是 2）：拒开并说清，那份库一个字节没动、也不留档", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
     setUserVersion(file, 1);
     const before = readFileSync(file);
     const mtimeBefore = statSync(file).mtimeMs;
 
-    expect(() => new SqliteStore(file)).toThrowError(/不是当前版本/);
-    expect(() => new SqliteStore(file)).toThrowError(/user_version 为 1/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(/不是当前版本/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(/user_version 为 1/);
 
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(file).equals(before)).toBe(true);
@@ -136,19 +136,19 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     expect(userVersionOf(file)).toBe(1);
   });
 
-  it("不是 sqlite 的文件：拒开，一个字节不动、不留档（读不出版本就不动它）", () => {
+  it("不是 sqlite 的文件：拒开，一个字节不动、不留档（读不出版本就不动它）", async () => {
     const dir = tempDir();
     const file = join(dir, "ai-zen.db");
     const garbage = "这不是一份库，是别的东西写进来的";
     writeFileSync(file, garbage, "utf8");
 
-    expect(() => new SqliteStore(file)).toThrowError(/无法读取数据库结构版本/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(/无法读取数据库结构版本/);
 
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe(garbage);
   });
 
-  it("meta 表不在 / 那里不是个数字：也拒开，不当归档处理", () => {
+  it("meta 表不在 / 那里不是个数字：也拒开，不当归档处理", async () => {
     for (const breakIt of [
       (file: string) => {
         const db = new DatabaseSync(file);
@@ -168,31 +168,31 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
       },
     ]) {
       const dir = tempDir();
-      const file = writeStore(dir);
+      const file = await writeStore(dir);
       breakIt(file);
       const before = readFileSync(file);
 
-      expect(() => new SqliteStore(file)).toThrowError(/无法读取数据库结构版本/);
+      await expect(SqliteStore.open(file)).rejects.toThrowError(/无法读取数据库结构版本/);
       expect(archivesIn(dir)).toEqual([]);
       expect(readFileSync(file).equals(before)).toBe(true);
     }
   });
 
-  it("开库流水落盘：一致 / 归档 / 拒开 三档各有一句，且带着当时读到的版本号", () => {
+  it("开库流水落盘：一致 / 归档 / 拒开 三档各有一句，且带着当时读到的版本号", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
     const logFile = join(dir, "logs", "store.log");
 
-    const same = new SqliteStore(file);
-    same.close();
+    const same = await SqliteStore.open(file);
+    await same.close();
     let text = readFileSync(logFile, "utf8");
     expect(text).toContain("schema_version=11（当前要求的版本为 11）");
     expect(text).toContain("版本一致，直接使用");
 
     setSchemaVersion(file, 999);
-    const archived = new SqliteStore(file);
+    const archived = await SqliteStore.open(file);
     const kept = archived.archivedDatabase?.archived as string;
-    archived.close();
+    await archived.close();
     text = readFileSync(logFile, "utf8");
     expect(text).toContain("schema_version=999（当前要求的版本为 11）");
     expect(text).toContain(`归档为 ${kept}`);
@@ -200,50 +200,50 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const db = new DatabaseSync(file);
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("不是数字");
     db.close();
-    expect(() => new SqliteStore(file)).toThrowError(/无法读取数据库结构版本/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(/无法读取数据库结构版本/);
     text = readFileSync(logFile, "utf8");
     expect(text).toContain("无法读取 schema_version（");
     expect(text).toContain("拒绝打开：不归档、不重建");
   });
 
-  it("盘上没有库时也记一句（新建 / 0 字节）：那一趟本来就没历史可留", () => {
+  it("盘上没有库时也记一句（新建 / 0 字节）：那一趟本来就没历史可留", async () => {
     const dir = tempDir();
     const file = join(dir, "ai-zen.db");
-    const store = new SqliteStore(file);
-    store.close();
+    const store = await SqliteStore.open(file);
+    await store.close();
     expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
       "磁盘上没有旧数据库（文件不存在或为 0 字节）：按当前版本直接创建",
     );
   });
 
-  it("0 字节的库：没有历史可留，不留档也不多出残骸，直接起一份空的", () => {
+  it("0 字节的库：没有历史可留，不留档也不多出残骸，直接起一份空的", async () => {
     const dir = tempDir();
     const file = join(dir, "ai-zen.db");
     writeFileSync(file, "", "utf8");
     expect(statSync(file).size).toBe(0);
 
-    const store = new SqliteStore(file);
+    const store = await SqliteStore.open(file);
     try {
       expect(store.archivedDatabase).toBeUndefined();
-      expect(store.sessions.list()).toEqual([]);
+      expect(await store.sessions.list()).toEqual([]);
     } finally {
-      store.close();
+      await store.close();
     }
 
     expect(archivesIn(dir)).toEqual([]);
   });
 
-  it("同一份库开两次：版本一致这条路一步不走，目录里一份残骸都不多出来，会话照旧在", () => {
+  it("同一份库开两次：版本一致这条路一步不走，目录里一份残骸都不多出来，会话照旧在", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
 
     for (let round = 0; round < 2; round += 1) {
-      const store = new SqliteStore(file);
+      const store = await SqliteStore.open(file);
       try {
         expect(store.archivedDatabase).toBeUndefined();
-        expect(store.sessions.list().map((row) => row.id)).toEqual([SESSION.id]);
+        expect((await store.sessions.list()).map((row) => row.id)).toEqual([SESSION.id]);
       } finally {
-        store.close();
+        await store.close();
       }
     }
 
@@ -501,18 +501,18 @@ function writeSchema7Store(dir: string): string {
 }
 
 describe("sqlite 7 → 11 字段迁移", () => {
-  it("过旧版本（schema_version=6）：不做迁移，仍归档旧库并新建空库", () => {
+  it("过旧版本（schema_version=6）：不做迁移，仍归档旧库并新建空库", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
     setSchemaVersion(file, 6);
 
-    const store = new SqliteStore(file);
+    const store = await SqliteStore.open(file);
     try {
       expect(store.archivedDatabase?.archived).toContain(".bak-");
-      expect(store.sessions.list()).toEqual([]);
-      expect(store.workspaces.list()).toEqual([]);
+      expect(await store.sessions.list()).toEqual([]);
+      expect(await store.workspaces.list()).toEqual([]);
     } finally {
-      store.close();
+      await store.close();
     }
 
     expect(archivesIn(dir)).toHaveLength(1);
@@ -532,16 +532,16 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
   });
 
-  it("旧列名与 payload 键搬到新结构：不归档、行数不变、关键字段读得出来", () => {
+  it("旧列名与 payload 键搬到新结构：不归档、行数不变、关键字段读得出来", async () => {
     const dir = tempDir();
     const file = writeSchema7Store(dir);
 
-    const store = new SqliteStore(file);
+    const store = await SqliteStore.open(file);
     try {
       expect(store.archivedDatabase).toBeUndefined();
       expect(archivesIn(dir)).toEqual([]);
 
-      expect(store.workspaces.list()).toEqual([
+      expect(await store.workspaces.list()).toEqual([
         {
           id: "ws-legacy",
           cwd: "/tmp/legacy-project",
@@ -550,12 +550,12 @@ describe("sqlite 7 → 11 字段迁移", () => {
         },
       ]);
 
-      expect(store.workspaces.byCwd("/tmp/legacy-project")?.id).toBe("ws-legacy");
-      expect(store.sessions.listByWorkspace("ws-legacy").map((row) => row.id)).toEqual([
+      expect((await store.workspaces.byCwd("/tmp/legacy-project"))?.id).toBe("ws-legacy");
+      expect((await store.sessions.listByWorkspace("ws-legacy")).map((row) => row.id)).toEqual([
         "s-legacy",
       ]);
 
-      const session = store.sessions.get("s-legacy");
+      const session = await store.sessions.get("s-legacy");
       expect(session).toMatchObject({
         id: "s-legacy",
         workspace_id: "ws-legacy",
@@ -573,9 +573,9 @@ describe("sqlite 7 → 11 字段迁移", () => {
         handoff: { auto_handoff: "on", handoff_threshold: 1000, guard_threshold: 2000 },
       });
 
-      expect(store.sessionTools.get("s-legacy")?.sent[0]?.name).toBe("exec");
+      expect((await store.sessionTools.get("s-legacy"))?.sent[0]?.name).toBe("exec");
 
-      const messages = store.sessionMessages.listBySession("s-legacy");
+      const messages = await store.sessionMessages.listBySession("s-legacy");
       expect(messages.map((row) => row.id)).toEqual(["m-legacy-1", "m-legacy-2"]);
       expect(messages[0]).toMatchObject({
         created_at: 1_700_000_000_200,
@@ -591,11 +591,11 @@ describe("sqlite 7 → 11 字段迁移", () => {
         usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
       });
 
-      const hits = store.search.messages("hello", { session_id: "s-legacy" }, 10);
+      const hits = await store.search.messages("hello", { session_id: "s-legacy" }, 10);
       expect(hits.map((hit) => hit.message_id)).toEqual(["m-legacy-1"]);
       expect(hits[0]?.message.created_at).toBe(1_700_000_000_200);
 
-      expect(store.sessionInbox.listBySession("s-legacy")).toEqual([
+      expect(await store.sessionInbox.listBySession("s-legacy")).toEqual([
         {
           id: "inbox-legacy",
           content: "排队的话",
@@ -606,10 +606,10 @@ describe("sqlite 7 → 11 字段迁移", () => {
         },
       ]);
 
-      expect(store.notices.listBySession("s-legacy").map((row) => row.id)).toEqual([
+      expect((await store.notices.listBySession("s-legacy")).map((row) => row.id)).toEqual([
         "notice-legacy",
       ]);
-      expect(store.notices.get("notice-legacy")).toEqual({
+      expect(await store.notices.get("notice-legacy")).toEqual({
         id: "notice-legacy",
         level: "info",
         code: "legacy",
@@ -619,7 +619,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
         created_at: 1_700_000_000_500,
       });
 
-      expect(store.assets.get("asset-legacy")).toEqual({
+      expect(await store.assets.get("asset-legacy")).toEqual({
         id: "asset-legacy",
         sha256: "a".repeat(64),
         mime: "image/png",
@@ -629,9 +629,9 @@ describe("sqlite 7 → 11 字段迁移", () => {
         width: 8,
         height: 6,
       });
-      expect(store.assets.fileIdOf("asset-legacy", "ep-legacy")).toBe("file-legacy");
+      expect(await store.assets.fileIdOf("asset-legacy", "ep-legacy")).toBe("file-legacy");
 
-      expect(store.credentials.get("cred-legacy")).toEqual({
+      expect(await store.credentials.get("cred-legacy")).toEqual({
         id: "cred-legacy",
         digest: "b".repeat(16),
         note: "note",
@@ -639,7 +639,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
         revoked_at: null,
       });
     } finally {
-      store.close();
+      await store.close();
     }
 
     const db = new DatabaseSync(file);
@@ -683,23 +683,23 @@ describe("sqlite 7 → 11 字段迁移", () => {
     expect(archivesIn(dir)).toEqual([]);
   });
 
-  it("迁移后再次打开：不再迁移，行数与字段照旧，也不留档", () => {
+  it("迁移后再次打开：不再迁移，行数与字段照旧，也不留档", async () => {
     const dir = tempDir();
     const file = writeSchema7Store(dir);
-    const first = new SqliteStore(file);
-    first.close();
+    const first = await SqliteStore.open(file);
+    await first.close();
     const logFile = join(dir, "logs", "store.log");
     const before = readFileSync(logFile, "utf8");
     expect(before).toContain("从 schema_version=7 迁移到 11 完成");
 
-    const second = new SqliteStore(file);
+    const second = await SqliteStore.open(file);
     try {
       expect(second.archivedDatabase).toBeUndefined();
-      expect(second.sessions.list().map((row) => row.id)).toEqual(["s-legacy"]);
-      expect(second.sessions.get("s-legacy")?.model_id).toBe("model-legacy");
-      expect(second.sessionMessages.listBySession("s-legacy")).toHaveLength(2);
+      expect((await second.sessions.list()).map((row) => row.id)).toEqual(["s-legacy"]);
+      expect((await second.sessions.get("s-legacy"))?.model_id).toBe("model-legacy");
+      expect(await second.sessionMessages.listBySession("s-legacy")).toHaveLength(2);
     } finally {
-      second.close();
+      await second.close();
     }
 
     const after = readFileSync(logFile, "utf8").slice(before.length);
@@ -708,11 +708,11 @@ describe("sqlite 7 → 11 字段迁移", () => {
     expect(archivesIn(dir)).toEqual([]);
   });
 
-  it("schema 8 的布尔开关并进三态：停在旧缺省的主会话取关闭、子会话取智能，改过的照旧，存档的是关闭", () => {
+  it("schema 8 的布尔开关并进三态：停在旧缺省的主会话取关闭、子会话取智能，改过的照旧，存档的是关闭", async () => {
     const dir = tempDir();
     const file = join(dir, "ai-zen.db");
-    const store = new SqliteStore(file);
-    store.workspaces.put(WORKSPACE);
+    const store = await SqliteStore.open(file);
+    await store.workspaces.put(WORKSPACE);
     const withSwitch = (id: string, switchValue: boolean, rest: Record<string, unknown>) => ({
       ...SESSION,
       id,
@@ -721,33 +721,35 @@ describe("sqlite 7 → 11 字段迁移", () => {
       },
       ...rest,
     });
-    store.sessions.put(withSwitch("s-root-default", false, {}));
-    store.sessions.put(withSwitch("s-root-switched-on", true, {}));
-    store.sessions.put(withSwitch("s-child-default", true, { lineage: "s-root-default" }));
-    store.sessions.put(withSwitch("s-child-switched-off", false, { lineage: "s-root-default" }));
-    store.sessions.put(withSwitch("s-archived", false, { archived_at: 1_700_000_001_000 }));
-    store.close();
+    await store.sessions.put(withSwitch("s-root-default", false, {}));
+    await store.sessions.put(withSwitch("s-root-switched-on", true, {}));
+    await store.sessions.put(withSwitch("s-child-default", true, { lineage: "s-root-default" }));
+    await store.sessions.put(
+      withSwitch("s-child-switched-off", false, { lineage: "s-root-default" }),
+    );
+    await store.sessions.put(withSwitch("s-archived", false, { archived_at: 1_700_000_001_000 }));
+    await store.close();
     setSchemaVersion(file, 8);
 
-    const migrated = new SqliteStore(file);
+    const migrated = await SqliteStore.open(file);
     try {
       expect(migrated.archivedDatabase).toBeUndefined();
-      const modeOf = (id: string) =>
-        (migrated.sessions.get(id)?.ext.handoff as { auto_handoff?: unknown } | undefined)
+      const modeOf = async (id: string) =>
+        ((await migrated.sessions.get(id))?.ext.handoff as { auto_handoff?: unknown } | undefined)
           ?.auto_handoff;
-      expect(modeOf("s-root-default")).toBe("off");
-      expect(modeOf("s-root-switched-on")).toBe("on");
-      expect(modeOf("s-child-default")).toBe("smart");
-      expect(modeOf("s-child-switched-off")).toBe("off");
-      expect(modeOf("s-archived")).toBe("off");
+      expect(await modeOf("s-root-default")).toBe("off");
+      expect(await modeOf("s-root-switched-on")).toBe("on");
+      expect(await modeOf("s-child-default")).toBe("smart");
+      expect(await modeOf("s-child-switched-off")).toBe("off");
+      expect(await modeOf("s-archived")).toBe("off");
     } finally {
-      migrated.close();
+      await migrated.close();
     }
   });
 
-  it("schema 9 的库补建 schedules 表与索引：不归档、旧行保留、版本记到 11、任务行可读写", () => {
+  it("schema 9 的库补建 schedules 表与索引：不归档、旧行保留、版本记到 11、任务行可读写", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
     const raw = new DatabaseSync(file);
     try {
       raw.exec("DROP INDEX IF EXISTS schedules_next_run");
@@ -757,7 +759,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
       raw.close();
     }
 
-    const migrated = new SqliteStore(file);
+    const migrated = await SqliteStore.open(file);
     const row = {
       id: "schedule-one",
       target: { kind: "session" as const, session_id: SESSION.id },
@@ -775,15 +777,15 @@ describe("sqlite 7 → 11 字段迁移", () => {
     };
     try {
       expect(migrated.archivedDatabase).toBeUndefined();
-      expect(migrated.sessions.get(SESSION.id)?.name).toBe(SESSION.name);
-      expect(migrated.schedules.list()).toEqual([]);
-      migrated.schedules.put(row);
-      expect(migrated.schedules.get(row.id)).toEqual(row);
-      expect(migrated.schedules.list()).toEqual([row]);
-      expect(migrated.schedules.delete(row.id)).toBe(true);
-      expect(migrated.schedules.delete(row.id)).toBe(false);
+      expect((await migrated.sessions.get(SESSION.id))?.name).toBe(SESSION.name);
+      expect(await migrated.schedules.list()).toEqual([]);
+      await migrated.schedules.put(row);
+      expect(await migrated.schedules.get(row.id)).toEqual(row);
+      expect(await migrated.schedules.list()).toEqual([row]);
+      expect(await migrated.schedules.delete(row.id)).toBe(true);
+      expect(await migrated.schedules.delete(row.id)).toBe(false);
     } finally {
-      migrated.close();
+      await migrated.close();
     }
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
@@ -809,9 +811,9 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
   });
 
-  it("schema 10 的库补建会话、消息与收件箱索引：不归档、版本记到 11", () => {
+  it("schema 10 的库补建会话、消息与收件箱索引：不归档、版本记到 11", async () => {
     const dir = tempDir();
-    const file = writeStore(dir);
+    const file = await writeStore(dir);
     const raw = new DatabaseSync(file);
     try {
       raw.exec(
@@ -822,11 +824,11 @@ describe("sqlite 7 → 11 字段迁移", () => {
       raw.close();
     }
 
-    const migrated = new SqliteStore(file);
+    const migrated = await SqliteStore.open(file);
     try {
-      expect(migrated.sessions.list().map((row) => row.id)).toEqual([SESSION.id]);
+      expect((await migrated.sessions.list()).map((row) => row.id)).toEqual([SESSION.id]);
     } finally {
-      migrated.close();
+      await migrated.close();
     }
     expect(archivesIn(dir)).toEqual([]);
     const db = new DatabaseSync(file);
@@ -855,7 +857,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
   });
 
-  it("迁移中途失败：回滚后归档旧库并新建空库，日志写清原因，旧行留在归档里", () => {
+  it("迁移中途失败：回滚后归档旧库并新建空库，日志写清原因，旧行留在归档里", async () => {
     const dir = tempDir();
     const file = writeSchema7Store(dir);
     const raw = new DatabaseSync(file);
@@ -866,7 +868,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
 
     const warnings: string[] = [];
-    const store = new SqliteStore(file, {
+    const store = await SqliteStore.open(file, {
       info: () => undefined,
       warn: (line) => warnings.push(line),
       error: () => undefined,
@@ -874,12 +876,12 @@ describe("sqlite 7 → 11 字段迁移", () => {
     try {
       expect(store.archivedDatabase).toBeDefined();
       expect(store.archivedDatabase?.archived).toContain(".bak-");
-      expect(store.sessions.list()).toEqual([]);
-      expect(store.workspaces.list()).toEqual([]);
+      expect(await store.sessions.list()).toEqual([]);
+      expect(await store.workspaces.list()).toEqual([]);
       expect(warnings.some((line) => line.includes("无法迁移"))).toBe(true);
       expect(warnings.some((line) => line.includes("sessionId"))).toBe(true);
     } finally {
-      store.close();
+      await store.close();
     }
 
     const log = readFileSync(join(dir, "logs", "store.log"), "utf8");
@@ -903,7 +905,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
         2,
       );
     } finally {
-      archived.close();
+      await archived.close();
     }
 
     const fresh = new DatabaseSync(file);

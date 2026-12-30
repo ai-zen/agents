@@ -3,11 +3,11 @@ import { dirname } from "node:path";
 
 import type { Credentials } from "./Credentials.js";
 
-export function ensureLocalToken(credentials: Credentials, file: string): void {
+export async function ensureLocalToken(credentials: Credentials, file: string): Promise<void> {
   const delivered = localToken(file);
-  if (delivered !== "" && credentials.verify(delivered) !== undefined) return;
+  if (delivered !== "" && (await credentials.verify(delivered)) !== undefined) return;
 
-  const { token } = credentials.create("local");
+  const { token } = await credentials.create("local");
 
   mkdirSync(dirname(file), { recursive: true });
 

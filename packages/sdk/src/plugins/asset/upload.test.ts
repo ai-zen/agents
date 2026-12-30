@@ -177,11 +177,7 @@ async function testbed(options: { readonly filesFail?: boolean } = {}): Promise<
   return { app, cwd, sent, warns };
 }
 
-async function draw(
-  app: App,
-  cwd: string,
-  image_model_id: string,
-): Promise<AgentNS.AssetSection> {
+async function draw(app: App, cwd: string, image_model_id: string): Promise<AgentNS.AssetSection> {
   const blocks = (await new GenerateImageTool(app).call(
     { ...DRAW, model: image_model_id },
     toolContext({ cwd, session_id: "s-gen" }),
@@ -195,32 +191,34 @@ async function send(
   sent: Recorded[],
   options: { readonly model_id: string; readonly asset_id: string },
 ): Promise<string> {
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({
     workspace_id: workspace.id,
     agent_id: "default",
     model_id: options.model_id,
   });
 
-  app.sessions.patch(row.id, { name: "上传那一半", name_source: "user" });
+  await app.sessions.patch(row.id, { name: "上传那一半", name_source: "user" });
 
   const live = await app.sessions.wake(row.id);
   live.agent.pauseInboxOutput();
-  live.push({
+  await live.push({
     content: [
       { type: "text", text: "这张图里是什么" },
       { type: "asset", asset_id: options.asset_id, mime_type: "image/png" },
     ],
   });
   await until(
-    () =>
-      app.store.sessionMessages
-        .listBySession(row.id)
-        .some((message) => message.role === "user" && typeof message.content !== "string"),
+    async () =>
+      (await app.store.sessionMessages.listBySession(row.id)).some(
+        (message) => message.role === "user" && typeof message.content !== "string",
+      ),
     "那条带着图的正文落进了库",
   );
 
-  const landed = app.store.sessionMessages.listBySession(row.id).find((m) => m.role === "user");
+  const landed = (await app.store.sessionMessages.listBySession(row.id)).find(
+    (m) => m.role === "user",
+  );
   expect(JSON.stringify(landed?.content)).toContain(options.asset_id);
 
   await app.sessions.closeAll();
@@ -252,11 +250,11 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
       "http://a.test/v1/files",
     ]);
 
-    expect(app.assets.fileIdOf(asset_id, "ep-a")).toBe("file-1");
-    expect(app.store.assets.fileIdOf(asset_id, "ep-a")).toBe("file-1");
+    expect(await app.assets.fileIdOf(asset_id, "ep-a")).toBe("file-1");
+    expect(await app.store.assets.fileIdOf(asset_id, "ep-a")).toBe("file-1");
 
-    expect(app.assets.fileIdOf(asset_id, "ep-b")).toBeUndefined();
-    expect(app.store.assets.fileIdOf(asset_id, "ep-b")).toBeUndefined();
+    expect(await app.assets.fileIdOf(asset_id, "ep-b")).toBeUndefined();
+    expect(await app.store.assets.fileIdOf(asset_id, "ep-b")).toBeUndefined();
   }, 30_000);
 
   it("真的复用：同一张图交给同一台端点两次，`/files` 只调一次，第二次请求体里是 `file_id` 块", async () => {
@@ -281,7 +279,7 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
 
     const section = await draw(app, cwd, "img-plain");
     expect(sent.filter((one) => one.url.endsWith("/files"))).toEqual([]);
-    expect(app.assets.fileIdOf(section.asset_id, "plain")).toBeUndefined();
+    expect(await app.assets.fileIdOf(section.asset_id, "plain")).toBeUndefined();
 
     const body = await send(app, cwd, sent, { model_id: "m-plain", asset_id: section.asset_id });
     expect(sent.filter((one) => one.url.endsWith("/files"))).toEqual([]);
@@ -295,7 +293,7 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
 
     const section = await draw(app, cwd, "img-a");
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
-    expect(app.assets.fileIdOf(section.asset_id, "ep-b")).toBeUndefined();
+    expect(await app.assets.fileIdOf(section.asset_id, "ep-b")).toBeUndefined();
 
     const body = await send(app, cwd, sent, { model_id: "m-b", asset_id: section.asset_id });
 
@@ -305,7 +303,7 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
     expect(body).toContain(`data:image/png;base64,${PNG.toString("base64")}`);
     expect(body).not.toContain('"file_id"');
 
-    expect(app.store.assets.fileIdOf(section.asset_id, "ep-b")).toBeUndefined();
+    expect(await app.store.assets.fileIdOf(section.asset_id, "ep-b")).toBeUndefined();
   }, 30_000);
 
   it("不给 `sessionId`：`asset.upload` 不传、不记，素材照样落地", async () => {
@@ -317,17 +315,17 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
     });
 
     expect(sent).toEqual([]);
-    expect(app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
-    expect(app.store.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
+    expect(await app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
+    expect(await app.store.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
 
-    expect(app.assets.get(uploaded.id)?.name).toBe("pasted.png");
+    expect((await app.assets.get(uploaded.id))?.name).toBe("pasted.png");
     expect((await app.assets.bytesOf(uploaded.id))?.byteLength).toBe(PNG.byteLength);
   }, 30_000);
 
   it("给 `sessionId` 上传：素材一落地 `/files` 已经被调过一次，库里 `fileIdOf` 有值", async () => {
     const { app, cwd, sent } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({
       workspace_id: workspace.id,
       agent_id: "default",
       model_id: "m-a",
@@ -340,8 +338,8 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
       session_id: row.id,
     });
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(1);
-    expect(app.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
-    expect(app.store.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
+    expect(await app.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
+    expect(await app.store.assets.fileIdOf(first.id, "ep-a")).toBe("file-1");
 
     expect(uploadsTo(sent, "http://b.test/v1")).toEqual([]);
     expect(uploadsTo(sent, "http://plain.test/v1")).toEqual([]);
@@ -355,7 +353,7 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
     });
     expect(second.id).not.toBe(first.id);
     expect(uploadsTo(sent, "http://a.test/v1").length).toBe(2);
-    expect(app.store.assets.fileIdOf(second.id, "ep-a")).toBe("file-2");
+    expect(await app.store.assets.fileIdOf(second.id, "ep-a")).toBe("file-2");
   }, 30_000);
 
   it("`sessionId` 认不出来：照旧落地，不传、不记", async () => {
@@ -367,8 +365,8 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
       session_id: "no-such-session",
     });
     expect(sent).toEqual([]);
-    expect(app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
-    expect(app.assets.get(uploaded.id)?.name).toBe("pasted.png");
+    expect(await app.assets.fileIdOf(uploaded.id, "ep-a")).toBeUndefined();
+    expect((await app.assets.get(uploaded.id))?.name).toBe("pasted.png");
   }, 30_000);
 
   it("上传失败：素材照样落地、两处都不写、日志里点名", async () => {
@@ -378,9 +376,9 @@ describe("上传在产生 asset_id 的那一步，出网只查表", () => {
 
     expect(sent.filter((one) => one.url.endsWith("/files")).length).toBe(1);
 
-    expect(app.assets.fileIdOf(section.asset_id, "ep-a")).toBeUndefined();
-    expect(app.store.assets.fileIdOf(section.asset_id, "ep-a")).toBeUndefined();
-    expect(app.assets.get(section.asset_id)).toBeDefined();
+    expect(await app.assets.fileIdOf(section.asset_id, "ep-a")).toBeUndefined();
+    expect(await app.store.assets.fileIdOf(section.asset_id, "ep-a")).toBeUndefined();
+    expect(await app.assets.get(section.asset_id)).toBeDefined();
     expect((await app.assets.bytesOf(section.asset_id))?.byteLength).toBe(PNG.byteLength);
 
     expect(

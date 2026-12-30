@@ -55,7 +55,7 @@ Any client that speaks tRPC over WebSocket works: `@trpc/client` with `createWSC
 ## Build and test
 
 ```bash
-npm run build     # tsc, then rolldown: dist/cli.js and dist/index.js
+npm run build     # tsc declarations, then rolldown: dist/cli.js and dist/worker.js
 pnpm build        # from the repo root: pnpm -r build, core → relay → sdk → host
 ```
 

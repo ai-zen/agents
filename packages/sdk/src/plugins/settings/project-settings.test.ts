@@ -68,7 +68,7 @@ interface Project {
 async function addProject(app: App, bench: Bench, name: string): Promise<Project> {
   const cwd = join(bench.root, "projects", name);
   await mkdir(cwd, { recursive: true });
-  return { workspace_id: app.workspaces.ensure(cwd).id, cwd };
+  return { workspace_id: (await app.workspaces.ensure(cwd)).id, cwd };
 }
 
 async function writeProject(cwd: string, text: string): Promise<void> {
@@ -275,11 +275,11 @@ describe("真读口按项目那一份生效", () => {
     const wakeIn = async (
       project: Project,
     ): Promise<Awaited<ReturnType<App["sessions"]["wake"]>>> => {
-      const row = bed.app.sessions.create({
+      const row = await bed.app.sessions.create({
         workspace_id: project.workspace_id,
         agent_id: "default",
       });
-      bed.app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+      await bed.app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return await bed.app.sessions.wake(row.id);
     };
 
@@ -321,22 +321,23 @@ describe("语言按项目那一份说", () => {
     const wakeIn = async (
       project: Project,
     ): Promise<Awaited<ReturnType<App["sessions"]["wake"]>>> => {
-      const row = bed.app.sessions.create({
+      const row = await bed.app.sessions.create({
         workspace_id: project.workspace_id,
         agent_id: "default",
       });
-      bed.app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+      await bed.app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return await bed.app.sessions.wake(row.id);
     };
     const sessionA = await wakeIn(a);
     const sessionB = await wakeIn(b);
 
     await bed.app.agents.update("default", { name: "新名字" });
-    const noticeOf = (session_id: string): string =>
-      bed.app.notices.list(session_id).find((one) => one.code === AGENT_RELOADED_NOTICE_CODE)
-        ?.message ?? "";
-    expect(noticeOf(sessionA.id)).toContain("助手定义「新名字」已更新");
-    expect(noticeOf(sessionB.id)).toContain('The agent definition "新名字" has been updated');
+    const noticeOf = async (session_id: string): Promise<string> =>
+      (await bed.app.notices.list(session_id)).find(
+        (one) => one.code === AGENT_RELOADED_NOTICE_CODE,
+      )?.message ?? "";
+    expect(await noticeOf(sessionA.id)).toContain("助手定义「新名字」已更新");
+    expect(await noticeOf(sessionB.id)).toContain('The agent definition "新名字" has been updated');
 
     const askIn = (session_id: string): string =>
       bed.app.forms.askAwaitable({
@@ -351,8 +352,8 @@ describe("语言按项目那一份说", () => {
         buttons: [],
       }).request.id;
     const bad = { action: "accept" as const, content: {} };
-    expect(() => bed.app.forms.answer(askIn(sessionA.id), bad)).toThrow(/答复不符合要求/);
-    expect(() => bed.app.forms.answer(askIn(sessionB.id), bad)).toThrow(
+    await expect(bed.app.forms.answer(askIn(sessionA.id), bad)).rejects.toThrow(/答复不符合要求/);
+    await expect(bed.app.forms.answer(askIn(sessionB.id), bad)).rejects.toThrow(
       /does not satisfy the form/,
     );
 

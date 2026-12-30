@@ -40,7 +40,7 @@ interface Bench {
 async function bench(): Promise<Bench> {
   const bed = await testbed("agents-mcp-procedures-");
   beds.push(bed);
-  const row = bed.app.workspaces.ensure(bed.cwd, "这个项目");
+  const row = await bed.app.workspaces.ensure(bed.cwd, "这个项目");
   return {
     bed,
     workspace_id: row.id,
@@ -164,7 +164,9 @@ describe("mcp.servers.delete", () => {
     const { workspace_id, mcp, fileOf } = await bench();
     await writeServers(fileOf("workspaceAiZen"), { keep: { command: "node" } });
 
-    const failure = await failureOf(() => mcp.removeServer(workspace_id, "workspaceAiZen", "ghost"));
+    const failure = await failureOf(() =>
+      mcp.removeServer(workspace_id, "workspaceAiZen", "ghost"),
+    );
     expect(failure.category).toBe("not-found");
     expect(failure.code).toBe("mcp-server-missing");
     expect(failure.message).toBe(

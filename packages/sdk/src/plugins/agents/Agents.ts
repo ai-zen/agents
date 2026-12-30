@@ -289,7 +289,7 @@ export class Agents {
   private async clearDefaultAgent(agent_id: string): Promise<void> {
     if (this.app.settings.default_agent === agent_id)
       await this.app.settings.reset("default_agent");
-    for (const workspace of this.app.workspaces.list()) {
+    for (const workspace of await this.app.workspaces.list()) {
       const scope = await this.app.settings.forCwd(workspace.cwd);
       if (scope.default_agent === agent_id) await scope.reset("default_agent");
     }

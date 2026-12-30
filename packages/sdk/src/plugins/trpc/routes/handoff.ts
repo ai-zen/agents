@@ -41,7 +41,7 @@ export const handoffRoutes = {
     .input(z.object({ session_id: z.string(), auto_handoff: autoHandoffSchema }))
     .output(sessionResult)
     .mutation(async ({ input, ctx }) => {
-      ctx.app.handoff.updateAutoHandoff(input.session_id, input.auto_handoff);
+      await ctx.app.handoff.updateAutoHandoff(input.session_id, input.auto_handoff);
       return { session: await ctx.app.sessions.viewOf(input.session_id) };
     }),
 } as const satisfies HostRoutes;

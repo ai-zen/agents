@@ -384,12 +384,12 @@ export class AppCore {
     // 通知是插件（NoticePlugin）：两条启动通知都要等插件装好之后再推，bootstrap 的结果先留着。
     if (this.hasService("notices")) {
       if (bootstrap.archived.length > 0) {
-        this.notices?.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
+        await this.notices?.push(configRecoveredNotice(bootstrap.archived, this.translator.t));
       }
       if (this.hasService("store")) {
         const archivedDatabase = this.store?.archivedDatabase;
         if (archivedDatabase !== undefined) {
-          this.notices?.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
+          await this.notices?.push(databaseArchivedNotice(archivedDatabase, this.translator.t));
         }
       }
     }

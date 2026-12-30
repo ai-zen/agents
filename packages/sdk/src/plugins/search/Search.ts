@@ -19,17 +19,17 @@ export interface SessionSearchOptions {
 export class Search {
   constructor(private readonly app: SearchDeps) {}
 
-  messages(keyword: string, opts: MessageSearchOptions): SearchHit[] {
+  async messages(keyword: string, opts: MessageSearchOptions): Promise<SearchHit[]> {
     const searched = keywordOf(keyword);
     return searched === undefined
       ? []
-      : this.app.store.search.messages(searched, opts.within, opts.limit);
+      : await this.app.store.search.messages(searched, opts.within, opts.limit);
   }
 
-  sessions(keyword: string, opts: SessionSearchOptions): SessionRow[] {
+  async sessions(keyword: string, opts: SessionSearchOptions): Promise<SessionRow[]> {
     const searched = keywordOf(keyword);
     return searched === undefined
       ? []
-      : this.app.store.search.sessions(searched, opts.workspace_id, opts.limit);
+      : await this.app.store.search.sessions(searched, opts.workspace_id, opts.limit);
   }
 }

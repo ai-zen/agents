@@ -76,7 +76,7 @@ async function startHost(): Promise<{ app: App; url: string; dir: string; token:
   await app.start();
   const url = app.trpc.url;
   if (url === undefined) throw new Error("app.trpc 还没绑上端口");
-  const { token } = app.credentials.create("test");
+  const { token } = await app.credentials.create("test");
   running.push({ app, dir });
   return { app, url, dir, token };
 }

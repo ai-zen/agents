@@ -76,7 +76,7 @@ export class TrpcServe {
 
     const local = host === LOOPBACK_ADDRESS;
     // 令牌先落盘再绑端口：写不进去就当场失败，不会先占住端口。
-    if (local) ensureLocalToken(app.credentials, app.paths.tokenFile);
+    if (local) await ensureLocalToken(app.credentials, app.paths.tokenFile);
 
     const serving = await wsListen({
       host,

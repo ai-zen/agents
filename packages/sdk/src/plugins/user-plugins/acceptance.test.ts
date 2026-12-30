@@ -208,7 +208,9 @@ describe("用户插件装进一台真根", () => {
     expect(fieldOf<{ ping(): string }>(app, "smoke")?.ping()).toBe("pong");
     expect(routeNamesOf(app)).toContain("userPlugins.list");
 
-    expect((await app.userPlugins.listing()).plugins.find((row) => row.id === "user-plugins")).toEqual({
+    expect(
+      (await app.userPlugins.listing()).plugins.find((row) => row.id === "user-plugins"),
+    ).toEqual({
       id: "user-plugins",
       origin: "factory",
       enabled: true,
@@ -267,7 +269,7 @@ describe("用户插件装进一台真根", () => {
 
     const url = app.trpc.url;
     if (url === undefined) throw new Error("app.trpc 还没绑上端口");
-    const { token } = app.credentials.create("test");
+    const { token } = await app.credentials.create("test");
     const { client, socket } = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => socket.close();
 
@@ -717,7 +719,7 @@ export default function install(app) {
     const { app } = await boot({ root: first.root, trpc: true });
     const url = app.trpc.url;
     if (url === undefined) throw new Error("app.trpc 还没绑上端口");
-    const { token } = app.credentials.create("test");
+    const { token } = await app.credentials.create("test");
     const { client, socket } = await connectHost(url, { token });
     opened[opened.length - 1]!.close = () => socket.close();
 
@@ -799,12 +801,14 @@ export default {
     const { app } = await boot({ root: first.root });
     await app.userPlugins.setEnabled("bad-async", true);
     expect(fieldOf(app, "badSvc")).toBeUndefined();
-    expect((await app.userPlugins.listing()).plugins.find((row) => row.id === "bad-async")).toEqual({
-      id: "bad-async",
-      origin: "user",
-      enabled: true,
-      state: "failed",
-      reason: "插件「bad-async」未安装：装到一半抛了",
-    });
+    expect((await app.userPlugins.listing()).plugins.find((row) => row.id === "bad-async")).toEqual(
+      {
+        id: "bad-async",
+        origin: "user",
+        enabled: true,
+        state: "failed",
+        reason: "插件「bad-async」未安装：装到一半抛了",
+      },
+    );
   }, 30_000);
 });

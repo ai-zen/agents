@@ -209,14 +209,14 @@ export const bedClock: BedClock = {
 };
 
 export async function until(
-  check: () => boolean,
+  check: () => boolean | Promise<boolean>,
   what: string,
   timeoutMs = 10_000,
   clock: BedClock = bedClock,
 ): Promise<void> {
   const deadline = clock.now() + timeoutMs;
   for (;;) {
-    if (check()) return;
+    if (await check()) return;
     if (clock.now() > deadline) throw new Error(`等了 ${timeoutMs}ms 还没有：${what}`);
 
     await clock.wait(5);

@@ -144,7 +144,7 @@ async function hostWithSession(): Promise<{
   const url = app.trpc.url;
   if (url === undefined) throw new Error("app.trpc 还没绑上端口");
 
-  const { token } = app.credentials.create("state-stream");
+  const { token } = await app.credentials.create("state-stream");
 
   const { client, socket } = await connectHost(url, { token });
   opened.push({ app, socket, root });

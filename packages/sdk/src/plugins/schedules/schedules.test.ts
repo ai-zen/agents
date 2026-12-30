@@ -147,8 +147,8 @@ async function bench(existing?: {
   app.on("schedule.changed", (event) => events.push({ ...event }));
   opened.push({ root, app });
 
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   return {
     root,
     app,
@@ -164,16 +164,16 @@ async function bench(existing?: {
   };
 }
 
-function scheduleMessagesIn(app: App, session_id: string, content: string) {
-  return app.store.sessionMessages
-    .listBySession(session_id)
-    .filter((message) => message.content === content);
+async function scheduleMessagesIn(app: App, session_id: string, content: string) {
+  return (await app.store.sessionMessages.listBySession(session_id)).filter(
+    (message) => message.content === content,
+  );
 }
 
 describe("定时任务的增删改查与校验", () => {
   it("创建、列表、修改、删除：字段齐全，事件记下每次变更", async () => {
     const bed = await bench();
-    const created = bed.app.schedules.create({
+    const created = await bed.app.schedules.create({
       target: { kind: "session", session_id: bed.session_id },
       message: "看盘",
       rule: { kind: "every", every: 60_000 },
@@ -188,9 +188,9 @@ describe("定时任务的增删改查与校验", () => {
       last_status: null,
       last_error: null,
     });
-    expect(bed.app.schedules.list().map((row) => row.id)).toEqual([created.id]);
+    expect((await bed.app.schedules.list()).map((row) => row.id)).toEqual([created.id]);
 
-    const updated = bed.app.schedules.update(created.id, {
+    const updated = await bed.app.schedules.update(created.id, {
       message: "开盘前看舆情",
       enabled: false,
       missed: "skip",
@@ -202,12 +202,12 @@ describe("定时任务的增删改查与校验", () => {
     });
     expect(updated.next_run_at).toBe(created.next_run_at);
 
-    const enabledAgain = bed.app.schedules.update(created.id, { enabled: true });
+    const enabledAgain = await bed.app.schedules.update(created.id, { enabled: true });
     expect(enabledAgain.enabled).toBe(true);
 
-    expect(bed.app.schedules.delete(created.id)).toBe(true);
-    expect(bed.app.schedules.delete(created.id)).toBe(false);
-    expect(bed.app.schedules.list()).toEqual([]);
+    expect(await bed.app.schedules.delete(created.id)).toBe(true);
+    expect(await bed.app.schedules.delete(created.id)).toBe(false);
+    expect(await bed.app.schedules.list()).toEqual([]);
     expect(bed.events.map((event) => event.action)).toEqual([
       "created",
       "updated",
@@ -222,36 +222,36 @@ describe("定时任务的增删改查与校验", () => {
       target: { kind: "session" as const, session_id: bed.session_id },
       message: "x",
     };
-    expect(() =>
+    await expect(
       bed.app.schedules.create({ ...base, rule: { kind: "at", at: bed.now.value } }),
-    ).toThrow(HostError);
-    expect(() =>
+    ).rejects.toThrow(HostError);
+    await expect(
       bed.app.schedules.create({ ...base, rule: { kind: "cron", expr: "* * *", tz: "UTC" } }),
-    ).toThrow(HostError);
-    expect(() =>
+    ).rejects.toThrow(HostError);
+    await expect(
       bed.app.schedules.create({
         ...base,
         rule: { kind: "cron", expr: "* * * * *", tz: "Nowhere/Nope" },
       }),
-    ).toThrow(HostError);
-    expect(() => bed.app.schedules.create({ ...base, rule: { kind: "every", every: 0 } })).toThrow(
-      HostError,
-    );
-    expect(() =>
+    ).rejects.toThrow(HostError);
+    await expect(
+      bed.app.schedules.create({ ...base, rule: { kind: "every", every: 0 } }),
+    ).rejects.toThrow(HostError);
+    await expect(
       bed.app.schedules.create({
         target: { kind: "new-session", workspace_id: "missing", agent_id: null },
         message: "x",
         rule: { kind: "every", every: 1000 },
       }),
-    ).toThrow(HostError);
-    expect(() =>
+    ).rejects.toThrow(HostError);
+    await expect(
       bed.app.schedules.create({
         target: { kind: "new-session", workspace_id: bed.workspace_id, agent_id: "missing" },
         message: "x",
         rule: { kind: "every", every: 1000 },
       }),
-    ).toThrow(HostError);
-    expect(() => bed.app.schedules.update("nope", { message: "x" })).toThrow(HostError);
+    ).rejects.toThrow(HostError);
+    await expect(bed.app.schedules.update("nope", { message: "x" })).rejects.toThrow(HostError);
   });
 });
 
@@ -259,24 +259,24 @@ describe("调度执行", () => {
   it("到点触发：唤醒目标会话、高优先级投递、idempotency key 带任务与预定时刻、next_run 前移", async () => {
     const bed = await bench();
     const at = bed.now.value + 10_000;
-    const row = bed.app.schedules.create({
+    const row = await bed.app.schedules.create({
       target: { kind: "session", session_id: bed.session_id },
       message: "提醒我喝水",
       rule: { kind: "every", every: 60_000 },
     });
-    bed.app.store.schedules.put({ ...row, next_run_at: at });
+    await bed.app.store.schedules.put({ ...row, next_run_at: at });
 
     bed.now.value = at;
     await bed.app.schedules.tick(at);
 
-    expect(bed.app.sessions.row(bed.session_id)).toBeDefined();
+    expect(await bed.app.sessions.row(bed.session_id)).toBeDefined();
     expect(bed.app.sessions.get(bed.session_id)).toBeDefined();
-    const landed = scheduleMessagesIn(bed.app, bed.session_id, "提醒我喝水");
+    const landed = await scheduleMessagesIn(bed.app, bed.session_id, "提醒我喝水");
     expect(landed).toHaveLength(1);
     expect(landed[0]?.source).toEqual({ kind: "system", label: SCHEDULE_SOURCE_LABEL });
     expect(landed[0]?.key).toBe(`schedule:${row.id}:${at}`);
 
-    const after = bed.app.schedules.get(row.id);
+    const after = await bed.app.schedules.get(row.id);
     expect(after).toMatchObject({
       last_run_at: at,
       last_status: "ok",
@@ -292,14 +292,14 @@ describe("调度执行", () => {
   it("一次性任务触发后停用，next_run_at 为 null", async () => {
     const bed = await bench();
     const at = bed.now.value + 5_000;
-    const row = bed.app.schedules.create({
+    const row = await bed.app.schedules.create({
       target: { kind: "session", session_id: bed.session_id },
       message: "只此一次",
       rule: { kind: "at", at },
     });
     bed.now.value = at;
     await bed.app.schedules.tick(at);
-    expect(bed.app.schedules.get(row.id)).toMatchObject({
+    expect(await bed.app.schedules.get(row.id)).toMatchObject({
       enabled: false,
       next_run_at: null,
       last_status: "ok",
@@ -309,18 +309,18 @@ describe("调度执行", () => {
   it("目标会话已删除：停用任务并记原因", async () => {
     const bed = await bench();
     const at = bed.now.value + 5_000;
-    const row = bed.app.schedules.create({
+    const row = await bed.app.schedules.create({
       target: { kind: "session", session_id: bed.session_id },
       message: "发给已删会话",
       rule: { kind: "every", every: 60_000 },
     });
-    bed.app.store.schedules.put({ ...row, next_run_at: at });
+    await bed.app.store.schedules.put({ ...row, next_run_at: at });
     await bed.app.sessions.delete(bed.session_id);
 
     bed.now.value = at;
     await bed.app.schedules.tick(at);
 
-    const after = bed.app.schedules.get(row.id);
+    const after = await bed.app.schedules.get(row.id);
     expect(after?.enabled).toBe(false);
     expect(after?.next_run_at).toBeNull();
     expect(after?.last_status).toBe("error");
@@ -330,7 +330,7 @@ describe("调度执行", () => {
   it("新建会话目标：触发时开一个新会话并投递", async () => {
     const bed = await bench();
     const at = bed.now.value + 5_000;
-    const row = bed.app.schedules.create({
+    const row = await bed.app.schedules.create({
       target: {
         kind: "new-session",
         workspace_id: bed.workspace_id,
@@ -342,12 +342,12 @@ describe("调度执行", () => {
     bed.now.value = at;
     await bed.app.schedules.tick(at);
 
-    const rows = bed.app.store.sessions.list();
+    const rows = await bed.app.store.sessions.list();
     expect(rows).toHaveLength(2);
     const created = rows.find((one) => one.id !== bed.session_id);
     expect(created?.workspace_id).toBe(bed.workspace_id);
     expect(created?.agent_id).toBe("default");
-    const landed = scheduleMessagesIn(bed.app, created!.id, "每天开一个新会话汇总");
+    const landed = await scheduleMessagesIn(bed.app, created!.id, "每天开一个新会话汇总");
     expect(landed).toHaveLength(1);
     expect(landed[0]?.key).toBe(`schedule:${row.id}:${at}`);
     expect(landed[0]?.source).toEqual({ kind: "system", label: SCHEDULE_SOURCE_LABEL });
@@ -355,44 +355,44 @@ describe("调度执行", () => {
 
   it("错过策略：宽限期内 once 补跑、skip 跳过，超过宽限期一律跳过", async () => {
     const bed = await bench();
-    const make = (missed: "once" | "skip", next: number, label: string) => {
-      const row = bed.app.schedules.create({
+    const make = async (missed: "once" | "skip", next: number, label: string) => {
+      const row = await bed.app.schedules.create({
         target: { kind: "session", session_id: bed.session_id },
         message: label,
         rule: { kind: "every", every: 600_000 },
         missed,
       });
       const placed = { ...row, next_run_at: next };
-      bed.app.store.schedules.put(placed);
+      await bed.app.store.schedules.put(placed);
       return placed;
     };
 
     const due = bed.now.value + 10_000;
-    const onceInGrace = make("once", due, "宽限期补跑");
-    const skipInGrace = make("skip", due, "宽限期跳过");
-    const onceLate = make("once", due - 6 * 60_000, "超过宽限期");
+    const onceInGrace = await make("once", due, "宽限期补跑");
+    const skipInGrace = await make("skip", due, "宽限期跳过");
+    const onceLate = await make("once", due - 6 * 60_000, "超过宽限期");
 
     bed.now.value = due;
     await bed.app.schedules.tick(due);
 
-    expect(bed.app.schedules.get(onceInGrace.id)?.last_status).toBe("ok");
-    expect(scheduleMessagesIn(bed.app, bed.session_id, "宽限期补跑")).toHaveLength(1);
-    expect(bed.app.schedules.get(skipInGrace.id)?.last_status).toBe("skipped");
-    expect(scheduleMessagesIn(bed.app, bed.session_id, "宽限期跳过")).toEqual([]);
-    expect(bed.app.schedules.get(onceLate.id)?.last_status).toBe("skipped");
-    expect(scheduleMessagesIn(bed.app, bed.session_id, "超过宽限期")).toEqual([]);
+    expect((await bed.app.schedules.get(onceInGrace.id))?.last_status).toBe("ok");
+    expect(await scheduleMessagesIn(bed.app, bed.session_id, "宽限期补跑")).toHaveLength(1);
+    expect((await bed.app.schedules.get(skipInGrace.id))?.last_status).toBe("skipped");
+    expect(await scheduleMessagesIn(bed.app, bed.session_id, "宽限期跳过")).toEqual([]);
+    expect((await bed.app.schedules.get(onceLate.id))?.last_status).toBe("skipped");
+    expect(await scheduleMessagesIn(bed.app, bed.session_id, "超过宽限期")).toEqual([]);
   });
 
   it("重启恢复：重新装配后仍从存储里接上未完成的任务", async () => {
     const before = await bench();
     const at = before.now.value + 5_000;
-    const created = before.app.schedules.create({
+    const created = await before.app.schedules.create({
       target: { kind: "session", session_id: before.session_id },
       message: "重启后还要跑",
       rule: { kind: "every", every: 60_000 },
     });
     const placed: ScheduleRow = { ...created, next_run_at: at };
-    before.store.schedules.put(placed);
+    await before.store.schedules.put(placed);
     const root = before.root;
     const store = before.store;
     const now = before.now;
@@ -404,11 +404,11 @@ describe("调度执行", () => {
 
     const targetId = before.session_id;
     const after = await bench({ root, store, now });
-    expect(after.app.schedules.list().map((one) => one.id)).toContain(created.id);
+    expect((await after.app.schedules.list()).map((one) => one.id)).toContain(created.id);
     now.value = at;
     await after.app.schedules.tick(at);
-    expect(scheduleMessagesIn(after.app, targetId, "重启后还要跑")).toHaveLength(1);
-    expect(after.app.schedules.get(created.id)?.last_status).toBe("ok");
+    expect(await scheduleMessagesIn(after.app, targetId, "重启后还要跑")).toHaveLength(1);
+    expect((await after.app.schedules.get(created.id))?.last_status).toBe("ok");
   });
 });
 
@@ -416,7 +416,7 @@ describe("tRPC 路由与 agent 工具", () => {
   it("路由：创建、列表、更新、删除与错误码", async () => {
     const bed = await bench();
     const router = createHostApiRouter([scheduleRoutes]);
-    const token = bed.app.credentials.create("test").token;
+    const token = (await bed.app.credentials.create("test")).token;
     const caller = router.createCaller({
       app: bed.app,
       token,
@@ -456,7 +456,7 @@ describe("tRPC 路由与 agent 工具", () => {
 
   it("工具：默认目标是调用方会话；列表、修改、删除只认自己创建的任务", async () => {
     const bed = await bench();
-    const other = bed.app.sessions.create({
+    const other = await bed.app.sessions.create({
       workspace_id: bed.workspace_id,
       agent_id: "default",
     });

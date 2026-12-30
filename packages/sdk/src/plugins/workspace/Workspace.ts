@@ -17,13 +17,13 @@ export class Workspace {
     readonly id: string,
   ) {}
 
-  row(): WorkspaceRow | undefined {
-    return this.app.workspaces.row(this.id);
+  async row(): Promise<WorkspaceRow | undefined> {
+    return await this.app.workspaces.row(this.id);
   }
 
   async discover(): Promise<void> {
     if (this.discovered) return;
-    const row = this.row();
+    const row = await this.row();
     if (row === undefined) return;
     for (const source of this.app.sources.list()) {
       try {
@@ -45,8 +45,8 @@ export class Workspace {
     this.discovered = false;
   }
 
-  assembly(request: AssemblyRequest): Assembly {
-    const row = this.row();
+  async assembly(request: AssemblyRequest): Promise<Assembly> {
+    const row = await this.row();
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",

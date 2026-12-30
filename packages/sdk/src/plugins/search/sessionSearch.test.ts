@@ -35,31 +35,31 @@ async function bench(): Promise<{
   const otherCwd = join(bed.root, "other");
   await mkdir(otherCwd, { recursive: true });
 
-  const wsA = app.workspaces.ensure(cwd);
-  const wsB = app.workspaces.ensure(otherCwd);
-  const create = (workspace_id: string) =>
-    app.sessions.create({ workspace_id, agent_id: "default", model_id: "test-model" }).id;
+  const wsA = await app.workspaces.ensure(cwd);
+  const wsB = await app.workspaces.ensure(otherCwd);
+  const create = async (workspace_id: string) =>
+    (await app.sessions.create({ workspace_id, agent_id: "default", model_id: "test-model" })).id;
 
-  const archive1 = create(wsA.id);
-  const archive2 = create(wsA.id);
-  const caller = create(wsA.id);
-  const sibling = create(wsA.id);
-  const archivedA = create(wsA.id);
-  const otherWorkspace = create(wsB.id);
+  const archive1 = await create(wsA.id);
+  const archive2 = await create(wsA.id);
+  const caller = await create(wsA.id);
+  const sibling = await create(wsA.id);
+  const archivedA = await create(wsA.id);
+  const otherWorkspace = await create(wsB.id);
 
-  app.sessions.patch(archive1, { archived_at: 111 });
-  app.sessions.patch(archive2, { archived_at: 222, handoff_from: archive1 });
-  app.sessions.patch(caller, { handoff_from: archive2 });
-  app.sessions.patch(archivedA, { archived_at: 333 });
-  app.sessions.patch(sibling, { archived_at: 444 });
+  await app.sessions.patch(archive1, { archived_at: 111 });
+  await app.sessions.patch(archive2, { archived_at: 222, handoff_from: archive1 });
+  await app.sessions.patch(caller, { handoff_from: archive2 });
+  await app.sessions.patch(archivedA, { archived_at: 333 });
+  await app.sessions.patch(sibling, { archived_at: 444 });
 
-  const add = (
+  const add = async (
     session_id: string,
     id: string,
     content: string,
     extra: Record<string, unknown> = {},
   ) =>
-    app.store.sessionMessages.upsert(session_id, {
+    await app.store.sessionMessages.upsert(session_id, {
       id,
       created_at: 1_000,
       role: "user",
@@ -67,15 +67,15 @@ async function bench(): Promise<{
       ...extra,
     } as never);
 
-  add(caller, "c-visible", `${KEYWORD}：本会话里的一句`);
-  add(caller, "c-hidden", `${KEYWORD}：隐藏的那一句`, { hidden: true });
-  add(archive1, "a1-1", `${KEYWORD}：第一代存档开头`);
-  add(archive2, "a2-tool", `${KEYWORD}：第二代工具输出`, { role: "tool" });
-  add(archive2, "a2-1", `${KEYWORD}：窗口前一条`);
-  add(archive2, "a2-2", `${KEYWORD}：窗口目标`);
-  add(archive2, "a2-3", `${KEYWORD}：窗口后一条`);
-  add(sibling, "sib-1", `${KEYWORD}：同项目兄弟会话`);
-  add(otherWorkspace, "other-1", `${KEYWORD}：另一个项目`);
+  await add(caller, "c-visible", `${KEYWORD}：本会话里的一句`);
+  await add(caller, "c-hidden", `${KEYWORD}：隐藏的那一句`, { hidden: true });
+  await add(archive1, "a1-1", `${KEYWORD}：第一代存档开头`);
+  await add(archive2, "a2-tool", `${KEYWORD}：第二代工具输出`, { role: "tool" });
+  await add(archive2, "a2-1", `${KEYWORD}：窗口前一条`);
+  await add(archive2, "a2-2", `${KEYWORD}：窗口目标`);
+  await add(archive2, "a2-3", `${KEYWORD}：窗口后一条`);
+  await add(sibling, "sib-1", `${KEYWORD}：同项目兄弟会话`);
+  await add(otherWorkspace, "other-1", `${KEYWORD}：另一个项目`);
 
   return { app, cwd, caller, sibling, archive1, archive2, archivedA, otherWorkspace };
 }
@@ -270,7 +270,7 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
     const { app, cwd, caller, archive1, otherWorkspace } = await bench();
     const tool = toolOf(app, READ_SESSION_CONTENT_TOOL);
     for (let i = 0; i < 5; i += 1) {
-      app.store.sessionMessages.upsert(archive1, {
+      await app.store.sessionMessages.upsert(archive1, {
         id: `b-${i}`,
         created_at: 3_000 + i,
         role: "user",
@@ -313,7 +313,7 @@ describe("read_session_content：按 sessionId + messageId 读原文与上下文
   it("超大的那一条：整体超上限时按仓内习惯落盘并给出 head/tail 预览", async () => {
     const { app, cwd, caller } = await bench();
     const tool = toolOf(app, READ_SESSION_CONTENT_TOOL);
-    app.store.sessionMessages.upsert(caller, {
+    await app.store.sessionMessages.upsert(caller, {
       id: "c-big",
       created_at: 2_000,
       role: "tool",

@@ -29,19 +29,21 @@ const workspaceReloadOutput = z.object({
 
   available: dimensionCounts,
 
-  not_refreshed: z.array(z.object({ workspace_id: z.string(), cwd: z.string(), live: z.boolean() })),
+  not_refreshed: z.array(
+    z.object({ workspace_id: z.string(), cwd: z.string(), live: z.boolean() }),
+  ),
 });
 
 export const workspaceRoutes = {
   "workspace.list": hostProcedure
     .input(z.void())
     .output(z.object({ workspaces: z.array(workspaceRowSchema) }))
-    .query(({ ctx }) => ({ workspaces: ctx.app.workspaces.list() })),
+    .query(async ({ ctx }) => ({ workspaces: await ctx.app.workspaces.list() })),
   "workspace.ensure": hostProcedure
     .input(z.object({ cwd: z.string().min(1), name: z.string().optional() }))
     .output(z.object({ workspace: workspaceRowSchema }))
-    .mutation(({ input, ctx }) => ({
-      workspace: ctx.app.workspaces.ensure(input.cwd, input.name),
+    .mutation(async ({ input, ctx }) => ({
+      workspace: await ctx.app.workspaces.ensure(input.cwd, input.name),
     })),
   "workspace.remove": hostProcedure
     .input(z.object({ workspace_id: z.string().min(1) }))
@@ -56,8 +58,8 @@ export const workspaceRoutes = {
   "workspace.rename": hostProcedure
     .input(z.object({ workspace_id: z.string().min(1), name: z.string().min(1) }))
     .output(z.object({ workspace: workspaceRowSchema }))
-    .mutation(({ input, ctx }) => ({
-      workspace: ctx.app.workspaces.rename(input.workspace_id, input.name),
+    .mutation(async ({ input, ctx }) => ({
+      workspace: await ctx.app.workspaces.rename(input.workspace_id, input.name),
     })),
   "workspace.files": hostProcedure
     .input(z.object({ workspace_id: z.string().min(1), query: z.string().optional() }))

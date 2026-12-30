@@ -43,8 +43,8 @@ export type TitleOutcome = z.infer<typeof titleOutcomeSchema>;
 export async function auto_title(app: TitleDeps, session_id: string): Promise<void> {
   const t = app.translator.t;
   try {
-    const row = app.sessions.row(session_id);
-    if (row === undefined || !due(app, row)) return;
+    const row = await app.sessions.row(session_id);
+    if (row === undefined || !(await due(app, row))) return;
     const outcome = await retitle(app, session_id);
     if (outcome.name === null) {
       app.log.warn(
@@ -62,7 +62,7 @@ function titleWhyOf(why: "model-gave-nothing" | "row-changed", t: Translator): s
 }
 
 export async function retitle(app: TitleDeps, session_id: string): Promise<TitleOutcome> {
-  const row = app.sessions.row(session_id);
+  const row = await app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
@@ -76,21 +76,22 @@ export async function retitle(app: TitleDeps, session_id: string): Promise<Title
   const drafted = cleanName(await draft(app, row));
   if (drafted === undefined) return { name: null, why: "model-gave-nothing" };
 
-  const current = app.sessions.row(session_id);
+  const current = await app.sessions.row(session_id);
   if (current === undefined || current.name_source !== row.name_source) {
     return { name: null, why: "row-changed" };
   }
-  app.sessions.patch(session_id, { name: drafted, name_source: "auto" });
+  await app.sessions.patch(session_id, { name: drafted, name_source: "auto" });
   return { name: drafted, name_source: "auto" };
 }
 
-function due(app: TitleDeps, row: SessionRow): boolean {
+async function due(app: TitleDeps, row: SessionRow): Promise<boolean> {
+  await app.settings.forWorkspace(row.workspace_id);
   if (!app.settings.scoped({ workspace_id: row.workspace_id }).auto_title) return false;
   if (row.name_source !== "default") return false;
 
   if (row.name !== new Date(row.created_at).toISOString()) return false;
   let asked = 0;
-  for (const message of app.store.sessionMessages.listBySession(row.id)) {
+  for (const message of await app.store.sessionMessages.listBySession(row.id)) {
     if (message.role !== "user") continue;
     asked += 1;
     if (asked > 1) return false;
@@ -99,6 +100,7 @@ function due(app: TitleDeps, row: SessionRow): boolean {
 }
 
 async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
+  await app.settings.forWorkspace(row.workspace_id);
   const settings = app.settings.scoped({ workspace_id: row.workspace_id });
   const naming = settings.naming_model;
 
@@ -131,16 +133,15 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
         id: app.ids.next(),
         created_at: app.clock.now(),
         role: AgentNS.Role.User,
-        content: promptFor(excerptOf(app, row.id)),
+        content: promptFor(await excerptOf(app, row.id)),
       },
     ],
     tools: [],
   });
 }
 
-function excerptOf(app: TitleDeps, session_id: string): string {
-  const whole = app.store.sessionMessages
-    .listBySession(session_id)
+async function excerptOf(app: TitleDeps, session_id: string): Promise<string> {
+  const whole = (await app.store.sessionMessages.listBySession(session_id))
     .map((message) => readText(message.content))
     .filter((text) => text !== "")
     .join("\n");

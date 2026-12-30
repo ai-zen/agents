@@ -8,16 +8,16 @@ export const credentialsRoutes = {
   "credentials.create": hostProcedure
     .input(z.object({ note: z.string() }))
     .output(z.object({ credential: credentialRowSchema, token: z.string() }))
-    .mutation(({ input, ctx }) => ctx.app.credentials.create(input.note)),
+    .mutation(async ({ input, ctx }) => await ctx.app.credentials.create(input.note)),
   "credentials.list": hostProcedure
     .input(z.void())
     .output(z.object({ credentials: z.array(credentialRowSchema) }))
-    .query(({ ctx }) => ({ credentials: ctx.app.credentials.list() })),
+    .query(async ({ ctx }) => ({ credentials: await ctx.app.credentials.list() })),
   "credentials.revoke": hostProcedure
     .input(z.object({ credential_id: z.string() }))
     .output(z.object({ credential: credentialRowSchema }))
-    .mutation(({ input, ctx }) => {
-      const revoked = ctx.app.credentials.revoke(input.credential_id);
+    .mutation(async ({ input, ctx }) => {
+      const revoked = await ctx.app.credentials.revoke(input.credential_id);
       if (revoked === undefined) {
         throw new HostError(
           "credential-missing",

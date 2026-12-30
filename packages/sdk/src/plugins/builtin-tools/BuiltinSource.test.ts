@@ -94,8 +94,12 @@ async function assembledTools(): Promise<{
   app.use(new AsyncTasksPlugin());
   await app.start();
 
-  const workspace = await app.workspaces.open(app.workspaces.ensure(cwd).id);
-  const assembled = workspace.assembly({ model: MODEL, permissions: ALLOW_ALL, shape: "human" });
+  const workspace = await app.workspaces.open((await app.workspaces.ensure(cwd)).id);
+  const assembled = await workspace.assembly({
+    model: MODEL,
+    permissions: ALLOW_ALL,
+    shape: "human",
+  });
   return {
     names: assembled.tools.map((tool) => tool.name),
     namesOnReport: assembled.report.map((entry) => entry.name),

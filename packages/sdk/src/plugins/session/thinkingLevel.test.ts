@@ -151,7 +151,7 @@ async function bench(): Promise<Bench> {
   opened.push({ root, app });
   await seedCatalog(paths, CONFIG);
   await app.start();
-  const workspace_id = app.workspaces.ensure(cwd).id;
+  const workspace_id = (await app.workspaces.ensure(cwd)).id;
   return {
     app,
     paths,
@@ -162,8 +162,8 @@ async function bench(): Promise<Bench> {
       await writeFile(join(paths.agentsDir, `${id}.json`), JSON.stringify(document), "utf-8");
     },
     open: async (agent_id) => {
-      const row = app.sessions.create({ workspace_id, agent_id });
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+      const row = await app.sessions.create({ workspace_id, agent_id });
+      await app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return { id: row.id, live: await app.sessions.wake(row.id) };
     },
   };

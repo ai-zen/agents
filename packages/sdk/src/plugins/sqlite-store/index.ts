@@ -9,11 +9,12 @@ export class SqliteStorePlugin implements Plugin {
 
   constructor(private readonly store?: SqliteStore) {}
 
-  install(app: App): void {
-    app.store = this.store ?? new SqliteStore(app.paths.databaseFile, app.log, app.translator.t);
+  async install(app: App): Promise<void> {
+    app.store =
+      this.store ?? (await SqliteStore.open(app.paths.databaseFile, app.log, app.translator.t));
   }
 
-  uninstall(app: App): void {
-    app.store.close();
+  async uninstall(app: App): Promise<void> {
+    await app.store.close();
   }
 }

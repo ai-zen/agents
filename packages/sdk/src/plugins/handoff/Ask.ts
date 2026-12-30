@@ -21,6 +21,7 @@ export type AskDeps = Pick<
 
 export interface AskTarget {
   readonly session_id: string;
+  readonly workspace_id?: string;
 }
 
 interface AskBook {
@@ -50,15 +51,16 @@ export function askThenHandoff(app: AskDeps, target: AskTarget): Promise<void> {
   const asking = book.asking.get(session_id);
   if (asking !== undefined) return asking;
 
-  const trip = askOnce(app, session_id).finally(() => {
+  const trip = askOnce(app, target).finally(() => {
     if (book.asking.get(session_id) === trip) book.asking.delete(session_id);
   });
   book.asking.set(session_id, trip);
   return trip;
 }
 
-async function askOnce(app: AskDeps, session_id: string): Promise<void> {
-  const choice = await ask(app, session_id);
+async function askOnce(app: AskDeps, target: AskTarget): Promise<void> {
+  const { session_id } = target;
+  const choice = await ask(app, target);
   if (choice === undefined) return;
   if (choice === "no") {
     bookOf(app).declined.add(session_id);
@@ -68,17 +70,16 @@ async function askOnce(app: AskDeps, session_id: string): Promise<void> {
   await handoff.startDocument({ session_id, mode: choice });
 }
 
-function ask(app: AskDeps, session_id: string): Promise<HandoffChoice> {
-  const t = app.translator.at({ workspace_id: app.sessions.row(session_id)?.workspace_id });
-  return app.forms
-    .askAwaitable({
-      session_id,
-      message: t("请选择交接方式"),
-      requestedSchema: handoffModeSchema(app, session_id),
-      blocking: false,
-      buttons: [],
-    })
-    .answer.then(choiceOf);
+function ask(app: AskDeps, target: AskTarget): Promise<HandoffChoice> {
+  const t = app.translator.at({ workspace_id: target.workspace_id });
+  const asked = app.forms.askAwaitable({
+    session_id: target.session_id,
+    message: t("请选择交接方式"),
+    requestedSchema: handoffModeSchema(app, target.workspace_id),
+    blocking: false,
+    buttons: [],
+  });
+  return asked.answer.then(choiceOf);
 }
 
 export function forgetHandoffAsk(app: object, session_id: string): void {
@@ -87,8 +88,8 @@ export function forgetHandoffAsk(app: object, session_id: string): void {
   book.asking.delete(session_id);
 }
 
-function handoffModeSchema(app: AskDeps, session_id: string): FormSchema {
-  const t = app.translator.at({ workspace_id: app.sessions.row(session_id)?.workspace_id });
+function handoffModeSchema(app: AskDeps, workspace_id: string | undefined): FormSchema {
+  const t = app.translator.at({ workspace_id });
   return {
     type: "object",
     properties: {

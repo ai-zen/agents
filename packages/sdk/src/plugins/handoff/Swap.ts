@@ -89,14 +89,17 @@ export function createResumeInstruction(handoffPath: string, archive?: ResumeArc
   return lines.join("\n");
 }
 
-export function earlierArchivesOf(app: SwapDeps, archived_session_id: string): string[] {
+export async function earlierArchivesOf(
+  app: SwapDeps,
+  archived_session_id: string,
+): Promise<string[]> {
   const earlier: string[] = [];
   const seen = new Set<string>([archived_session_id]);
-  let next = app.sessions.row(archived_session_id)?.handoff_from ?? null;
+  let next = (await app.sessions.row(archived_session_id))?.handoff_from ?? null;
   while (next !== null && !seen.has(next)) {
     earlier.push(next);
     seen.add(next);
-    next = app.sessions.row(next)?.handoff_from ?? null;
+    next = (await app.sessions.row(next))?.handoff_from ?? null;
   }
   return earlier;
 }
@@ -117,10 +120,10 @@ export interface SwapOutcome {
   readonly moved: number;
 }
 
-export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
+export async function commitSwap(app: SwapDeps, input: SwapInput): Promise<SwapOutcome> {
   const session = input.session;
   const session_id = session.id;
-  const row = app.sessions.row(session_id);
+  const row = await app.sessions.row(session_id);
   if (row === undefined) {
     throw new HostError(
       "session-missing",
@@ -134,7 +137,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
   const archive_id = input.archive_id ?? app.ids.next();
 
-  const before = app.store.sessionMessages.listBySession(session_id);
+  const before = await app.store.sessionMessages.listBySession(session_id);
   const head = before.filter((message) => isPromptRow(message));
   const kept = head.map((message) => message.id);
   const swapped_at = input.swapped_at ?? app.clock.now();
@@ -147,21 +150,24 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   const archiveNote = archiveNoteMessage(archived.id, app.translator.t);
   const tools = toolsRecordOf(session.agent.tools);
 
-  const moved = app.store.batch(() => {
-    app.sessions.register(archived);
-    app.sessions.patch(session_id, { handoff_from: archived.id });
+  const moved = await app.store.batch(async () => {
+    await app.sessions.register(archived);
+    await app.sessions.patch(session_id, { handoff_from: archived.id });
 
     for (const message of head)
-      app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
+      await app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
 
-    const moved = app.store.sessionMessages.reassign(session_id, archived.id, { keep: kept });
-    app.store.sessionMessages.upsert(archived.id, archiveNote);
+    const moved = await app.store.sessionMessages.reassign(session_id, archived.id, { keep: kept });
+    await app.store.sessionMessages.upsert(archived.id, archiveNote);
 
-    app.store.sessionMessages.upsert(session_id, breakpoint);
-    for (const message of memory) app.store.sessionMessages.upsert(session_id, message);
-    app.store.sessionMessages.upsert(session_id, identity);
+    await app.store.sessionMessages.upsert(session_id, breakpoint);
+    for (const message of memory) await app.store.sessionMessages.upsert(session_id, message);
+    await app.store.sessionMessages.upsert(session_id, identity);
     // 换手后是全新的上下文，冻结的首启工具清单必须跟着换：不然交接前的「工具变更」消息已被归档，模型只剩旧表
-    app.store.sessionTools.put(session_id, { sent: tools, told: tools.map((one) => ({ ...one })) });
+    await app.store.sessionTools.put(session_id, {
+      sent: tools,
+      told: tools.map((one) => ({ ...one })),
+    });
     return moved;
   });
 

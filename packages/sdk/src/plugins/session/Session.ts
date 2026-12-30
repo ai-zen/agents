@@ -68,9 +68,12 @@ export class Session {
 
   private removalFlushQueued = false;
 
+  private ledgerChain: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly app: SessionDeps,
     readonly id: string,
+    cwd: string,
     model: Model,
 
     params: ChatParams,
@@ -79,7 +82,6 @@ export class Session {
 
     sent_tools: readonly ToolDeclaration[],
   ) {
-    const cwd = this.workspaceCwd();
     const settings = app.settings.scoped({ cwd });
     this.agent = new Agent({
       model,
@@ -111,16 +113,16 @@ export class Session {
     });
   }
 
-  kill(options?: KillOptions): void {
+  async kill(options?: KillOptions): Promise<void> {
     this.agent.kill();
 
-    if (options?.keepQueue !== true) this.store.sessionInbox.clear(this.id);
+    if (options?.keepQueue !== true) await this.store.sessionInbox.clear(this.id);
     this.app.sessions.forget(this.id);
   }
 
   async killAndWait(options?: KillOptions): Promise<void> {
     if (this.dead) {
-      this.kill(options);
+      await this.kill(options);
       return;
     }
     const settled = new Promise<void>((resolve) => {
@@ -129,7 +131,7 @@ export class Session {
         resolve();
       });
     });
-    this.kill(options);
+    await this.kill(options);
     await settled;
   }
 
@@ -137,8 +139,8 @@ export class Session {
     return this.app.store;
   }
 
-  row(): SessionRow | undefined {
-    return this.app.sessions.row(this.id);
+  async row(): Promise<SessionRow | undefined> {
+    return await this.app.sessions.row(this.id);
   }
 
   isHandingOff(): boolean {
@@ -147,13 +149,13 @@ export class Session {
 
   async restore(): Promise<void> {
     const history = await this.restoreHistory();
-    this.restoreQueued(this.store.sessionInbox.listBySession(this.id), history);
+    await this.restoreQueued(await this.store.sessionInbox.listBySession(this.id), history);
   }
 
   async restoreHistory(): Promise<AgentNS.Message[]> {
-    const rows = this.store.sessionMessages.listBySession(this.id);
-    this.markInterrupted(rows);
-    const supplied = this.supplyLostToolResults(rows);
+    const rows = await this.store.sessionMessages.listBySession(this.id);
+    await this.markInterrupted(rows);
+    const supplied = await this.supplyLostToolResults(rows);
 
     const history: AgentNS.Message[] = [];
     for (const row of rows) history.push(row, ...(supplied.get(row.id) ?? []));
@@ -169,7 +171,7 @@ export class Session {
   }
 
   // 上一趟进程留下的 pending / writing 等不到结果了：算作被中断，不是用户取消
-  private markInterrupted(rows: readonly MessageRow[]): void {
+  private async markInterrupted(rows: readonly MessageRow[]): Promise<void> {
     for (const row of rows) {
       if (
         row.status !== AgentNS.MessageStatus.Pending &&
@@ -181,11 +183,13 @@ export class Session {
       if (row.role === AgentNS.Role.Tool || row.role === AgentNS.Role.Function) {
         row.content = LOST_TOOL_RESULT_REASON;
       }
-      this.store.sessionMessages.upsert(this.id, row);
+      await this.store.sessionMessages.upsert(this.id, row);
     }
   }
 
-  private supplyLostToolResults(rows: readonly MessageRow[]): Map<string, MessageRow[]> {
+  private async supplyLostToolResults(
+    rows: readonly MessageRow[],
+  ): Promise<Map<string, MessageRow[]>> {
     const seen = new Set<string>();
     for (const row of rows) {
       if (row.role === AgentNS.Role.Tool || row.role === AgentNS.Role.Function) {
@@ -204,72 +208,119 @@ export class Session {
         madeResult(call, LOST_TOOL_RESULT_REASON, this.app.ids.next(), this.app.clock.now()),
       );
       supplied.set(row.id, placeholders);
-      this.store.batch(() => {
-        this.store.sessionMessages.insertAfter(this.id, row.id, placeholders);
+      await this.store.batch(async () => {
+        await this.store.sessionMessages.insertAfter(this.id, row.id, placeholders);
       });
     }
     return supplied;
   }
 
-  restoreQueued(
+  async restoreQueued(
     entries: readonly InboxEntry[],
-    history: readonly AgentNS.Message[] = this.store.sessionMessages.listBySession(this.id),
-  ): void {
+    history?: readonly AgentNS.Message[],
+  ): Promise<void> {
     const queued: InboxEntry[] = [];
     for (const entry of entries) {
-      if (this.store.sessionMessages.get(entry.id) === undefined) queued.push(entry);
-      else this.store.sessionInbox.delete(entry.id);
+      if ((await this.store.sessionMessages.get(entry.id)) === undefined) queued.push(entry);
+      else await this.store.sessionInbox.delete(entry.id);
     }
     if (queued.length > 0) {
       this.agent.restore(queued.map(queuedEntry));
       return;
     }
-    if (owesRound(history, this.agent.aborted_strategy)) this.agent.send();
+    if (
+      owesRound(
+        history ?? (await this.store.sessionMessages.listBySession(this.id)),
+        this.agent.aborted_strategy,
+      )
+    )
+      this.agent.send();
+  }
+
+  private enqueueLedger(what: string, work: () => Promise<void>): void {
+    const run = this.ledgerChain.then(work);
+    this.ledgerChain = run.catch((cause: unknown) => {
+      this.app.log.error(`${what}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    });
+  }
+
+  private notifyRuntime(): void {
+    void this.app.sessions.noteRuntime(this.id).catch((cause: unknown) => {
+      this.app.log.error(
+        `Cannot announce the runtime state of session "${this.id}": ${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+      );
+    });
+  }
+
+  private touchAndNote(): void {
+    void this.app.sessions.touch(this.id).catch((cause: unknown) => {
+      this.app.log.error(
+        `Cannot touch session "${this.id}": ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
+    });
+    this.notifyRuntime();
   }
 
   attach(): void {
-    this.agent.on("inbox-taken", ({ entries }) => {
-      try {
-        for (const entry of entries) {
-          if (entry.content === undefined) continue;
-          if (entry.message_id === undefined) continue;
-
-          if (this.store.sessionMessages.get(entry.message_id) === undefined) continue;
-          this.store.sessionInbox.delete(entry.message_id);
+    this.agent.use({
+      onOuterLoopEnd: async () => {
+        for (;;) {
+          const chain = this.ledgerChain;
+          await chain;
+          if (chain === this.ledgerChain) return;
         }
-      } catch (cause) {
-        this.app.log.error(
-          `Cannot drop the taken inbox rows of session "${this.id}" from the ledger: ${
-            cause instanceof Error ? cause.message : String(cause)
-          }`,
-        );
-      }
+      },
+    });
 
-      this.app.sessions.noteRuntime(this.id);
+    this.agent.on("inbox-taken", ({ entries }) => {
+      this.enqueueLedger(
+        `Cannot drop the taken inbox rows of session "${this.id}" from the ledger`,
+        async () => {
+          for (const entry of entries) {
+            if (entry.content === undefined) continue;
+            if (entry.message_id === undefined) continue;
+
+            if ((await this.store.sessionMessages.get(entry.message_id)) === undefined) continue;
+            await this.store.sessionInbox.delete(entry.message_id);
+          }
+        },
+      );
+
+      this.notifyRuntime();
     });
 
     this.agent.on("inbox-added", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
     this.agent.on("inbox-cleared", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
 
     const claim = (message: AgentNS.Message): void => {
       if (!landsInLedger(message)) return;
       if (this.app.sessions.suppressesPersist(this.id)) return;
 
-      if (this.store.sessionMessages.get(message.id) !== undefined) return;
+      this.enqueueLedger(
+        `Cannot write message "${message.id}" of session "${this.id}" to the ledger`,
+        async () => {
+          if ((await this.store.sessionMessages.get(message.id)) !== undefined) return;
 
-      const at = this.agent.messages.indexOf(message);
-      const previous = at > 0 ? this.agent.messages[at - 1] : undefined;
-      if (previous !== undefined && this.store.sessionMessages.get(previous.id) !== undefined) {
-        this.store.sessionMessages.insertAfter(this.id, previous.id, [
-          ledgerRowOf(message, undefined),
-        ]);
-        return;
-      }
-      this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, undefined));
+          const at = this.agent.messages.indexOf(message);
+          const previous = at > 0 ? this.agent.messages[at - 1] : undefined;
+          if (
+            previous !== undefined &&
+            (await this.store.sessionMessages.get(previous.id)) !== undefined
+          ) {
+            await this.store.sessionMessages.insertAfter(this.id, previous.id, [
+              ledgerRowOf(message, undefined),
+            ]);
+            return;
+          }
+          await this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, undefined));
+        },
+      );
     };
 
     // 工具结果一进历史就落账：等它跑完才落的话，中途插进来的用户消息会排到它前面，重载后 tool_calls 后面就跟不上结果了
@@ -280,36 +331,27 @@ export class Session {
     });
 
     this.agent.on("message-changed", ({ message }) => {
-      const landing = this.store.sessionMessages.get(message.id);
-
-      if (landing === undefined && !landsInLedger(message)) return;
-
       if (this.app.sessions.suppressesPersist(this.id)) return;
-      try {
-        this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, landing));
-      } catch (cause) {
-        this.app.log.error(
-          `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger: ${
-            cause instanceof Error ? cause.message : String(cause)
-          }`,
-        );
-      }
+      this.enqueueLedger(
+        `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger`,
+        async () => {
+          const landing = await this.store.sessionMessages.get(message.id);
+          if (landing === undefined && !landsInLedger(message)) return;
+          await this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, landing));
+        },
+      );
     });
 
     this.agent.on("message-removed", ({ message }) => {
-      const at = this.orderOf(message.id);
-      if (at === undefined) return;
-      try {
-        this.store.sessionMessages.delete(message.id);
-      } catch (cause) {
-        this.app.log.error(
-          `Cannot delete message "${message.id}" of session "${this.id}" from the ledger: ${
-            cause instanceof Error ? cause.message : String(cause)
-          }`,
-        );
-        return;
-      }
-      this.noteRemoval(message.id, at);
+      this.enqueueLedger(
+        `Cannot delete message "${message.id}" of session "${this.id}" from the ledger`,
+        async () => {
+          const at = await this.orderOf(message.id);
+          if (at === undefined) return;
+          await this.store.sessionMessages.delete(message.id);
+          this.noteRemoval(message.id, at);
+        },
+      );
     });
 
     const active = (): void => {
@@ -323,28 +365,26 @@ export class Session {
     this.agent.on("inbox-taken", active);
 
     this.agent.on("working", () => {
-      this.app.sessions.touch(this.id);
-      this.app.sessions.noteRuntime(this.id);
+      this.touchAndNote();
     });
     this.agent.on("pending", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
     this.agent.on("idle", () => {
-      this.app.sessions.touch(this.id);
-      this.app.sessions.noteRuntime(this.id);
+      this.touchAndNote();
     });
 
     this.agent.on("inbox-input-paused", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
     this.agent.on("inbox-input-resumed", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
     this.agent.on("inbox-output-paused", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
     this.agent.on("inbox-output-resumed", () => {
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     });
 
     this.agent.on("outer-loop-start", () => {
@@ -368,7 +408,7 @@ export class Session {
       emitFact(this.app.events, { name: "session.agentRemoved", session_id: this.id });
       for (const listener of this.closeListeners) listener();
 
-      this.app.sessions.noteRuntime(this.id);
+      this.notifyRuntime();
     };
     this.agent.on("stop", buried);
     this.agent.on("kill", buried);
@@ -456,14 +496,14 @@ export class Session {
     });
   }
 
-  push(input: {
+  async push(input: {
     content: AgentNS.MessageContent;
     idempotency_key?: string;
 
     priority?: "high" | "low";
 
     source?: AgentNS.MessageSource;
-  }): { message_id: string } {
+  }): Promise<{ message_id: string }> {
     const startedAt = this.app.clock.now();
     assertDeliverable(this.id, input.content, this.app.translator.t);
 
@@ -479,7 +519,7 @@ export class Session {
     }
     const key = input.idempotency_key;
     if (key !== undefined) {
-      const seen = this.keyed(key);
+      const seen = await this.keyed(key);
       if (seen !== undefined) {
         if (!isSameContent(seen.content, input.content)) {
           throw new HostError(
@@ -520,12 +560,12 @@ export class Session {
     }
 
     if (!this.app.sessions.suppressesPersist(this.id)) {
-      this.store.batch(() => {
-        this.store.sessionMessages.upsert(
+      await this.store.batch(async () => {
+        await this.store.sessionMessages.upsert(
           this.id,
           key === undefined ? message : { ...message, key },
         );
-        this.store.sessionInbox.insert(this.id, {
+        await this.store.sessionInbox.insert(this.id, {
           id: message_id,
 
           content: entry.content,
@@ -570,13 +610,14 @@ export class Session {
     );
   }
 
-  clearInbox(): number {
+  async clearInbox(): Promise<number> {
     this.agent.clearInbox();
-    return this.store.sessionInbox.clear(this.id);
+    return await this.store.sessionInbox.clear(this.id);
   }
 
-  inboxEntries(): WireInboxEntry[] {
-    return inboxEntriesOf(this.store.sessionInbox.listBySession(this.id));
+  async inboxEntries(): Promise<WireInboxEntry[]> {
+    await this.ledgerChain;
+    return inboxEntriesOf(await this.store.sessionInbox.listBySession(this.id));
   }
 
   onTurnEnded(listener: (failure: unknown) => void): () => void {
@@ -604,10 +645,12 @@ export class Session {
     for (const listener of this.updateListeners) listener(update);
   }
 
-  private orderOf(message_id: string): number | undefined {
+  private async orderOf(message_id: string): Promise<number | undefined> {
     const order =
       this.removalOrder ??
-      new Map(this.store.sessionMessages.listBySession(this.id).map((row, at) => [row.id, at]));
+      new Map(
+        (await this.store.sessionMessages.listBySession(this.id)).map((row, at) => [row.id, at]),
+      );
     this.removalOrder = order;
     return order.get(message_id);
   }
@@ -644,29 +687,14 @@ export class Session {
     this.emitUpdate({ sessionUpdate: "_message_removed", message_id, removed });
   }
 
-  private keyed(
+  private async keyed(
     key: string,
-  ): { id: string; content: AgentNS.MessageContent | undefined } | undefined {
-    for (const entry of this.store.sessionInbox.listBySession(this.id)) {
+  ): Promise<{ id: string; content: AgentNS.MessageContent | undefined } | undefined> {
+    for (const entry of await this.store.sessionInbox.listBySession(this.id)) {
       if (entry.key === key) return { id: entry.id, content: entry.content };
     }
-    const row = this.store.sessionMessages.byKey(this.id, key);
+    const row = await this.store.sessionMessages.byKey(this.id, key);
     return row === undefined ? undefined : { id: row.id, content: row.content };
-  }
-
-  private workspaceCwd(): string {
-    const row = this.row();
-    const workspace = row === undefined ? undefined : this.store.workspaces.get(row.workspace_id);
-    if (workspace === undefined) {
-      this.app.log.warn(
-        this.app.translator.t(
-          "无法确定会话「{id}」的工作区目录：它的行记录没有指向任何工作区，工具在当前目录「{cwd}」下运行",
-          { id: this.id, cwd: process.cwd() },
-        ),
-      );
-      return process.cwd();
-    }
-    return resolve(workspace.cwd);
   }
 }
 

@@ -38,7 +38,9 @@ const CONFIG = {
   endpoints: [
     { id: "ep", name: "EP", api_key: "k", base_url: "http://127.0.0.1:1/v1", description: "" },
   ],
-  text_models: [{ id: "m", endpoint_id: "ep", model_name: "m", vision: true, family: "chat-completions" }],
+  text_models: [
+    { id: "m", endpoint_id: "ep", model_name: "m", vision: true, family: "chat-completions" },
+  ],
 };
 
 async function testbed(): Promise<{ app: App; cwd: string }> {
@@ -151,8 +153,8 @@ describe("图片段上的那三个本地格", () => {
         endpoint_id: "ep",
 
         assets: {
-          fileIdOf: () => undefined,
-          rowOf: () => ({ mime: "image/png" }),
+          fileIdOf: async () => undefined,
+          rowOf: async () => ({ mime: "image/png" }),
           bytesOf: async () => pngBytes(3, 2),
         },
         fetch: async (_url, init) => {
@@ -173,8 +175,8 @@ describe("图片段上的那三个本地格", () => {
 
   it("客户端交上来的留得住：session.push 的正文过完边界，那三格还在消息上", async () => {
     const { app, cwd } = await testbed();
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     const session = await app.sessions.wake(row.id);
 
     session.agent.pauseInboxOutput();
@@ -193,9 +195,9 @@ describe("图片段上的那三个本地格", () => {
 
     await app.sessions.pushInto(row.id, { content: messageContentSchema.parse(asked) });
 
-    const landed = app.store.sessionMessages
-      .listBySession(row.id)
-      .find((message) => message.role === "user");
+    const landed = (await app.store.sessionMessages.listBySession(row.id)).find(
+      (message) => message.role === "user",
+    );
     expect(landed?.content).toEqual(asked);
   }, 30_000);
 });

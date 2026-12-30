@@ -71,7 +71,7 @@ export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<Sessio
 
   try {
     const snapshot: SessionView[] = [];
-    for (const row of sessions.list()) {
+    for (const row of await sessions.list()) {
       const session = await viewOf(app, row.id);
       if (session !== undefined) snapshot.push(session);
     }

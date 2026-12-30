@@ -194,15 +194,15 @@ async function bench(database: "memory" | "sqlite" = "memory"): Promise<Bench> {
 
   opened.push({ root, app });
   await boot(app, store);
-  const workspace_id = app.workspaces.ensure(cwd).id;
+  const workspace_id = (await app.workspaces.ensure(cwd)).id;
   return {
     app,
     paths,
     workspace_id,
     open: async () => {
-      const row = app.sessions.create({ workspace_id, agent_id: "default" });
+      const row = await app.sessions.create({ workspace_id, agent_id: "default" });
 
-      app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
+      await app.sessions.patch(row.id, { name: `会话 ${row.id}`, name_source: "user" });
       return { id: row.id, live: await app.sessions.wake(row.id) };
     },
   };
@@ -220,7 +220,7 @@ async function mount(
   };
   await writeSettings(paths, JSON.stringify({ default_model: "tools-model" }));
   const store: Store =
-    database === "sqlite" ? new SqliteStore(paths.databaseFile) : new MemoryStore();
+    database === "sqlite" ? await SqliteStore.open(paths.databaseFile) : new MemoryStore();
   const app = new App(deps);
   app.use(
     database === "sqlite"
@@ -245,21 +245,23 @@ async function boot(app: App, store: Store): Promise<void> {
   await app.start();
 }
 
-function rowsOf(app: App, session_id: string): MessageRow[] {
-  return app.store.sessionMessages.listBySession(session_id);
+async function rowsOf(app: App, session_id: string): Promise<MessageRow[]> {
+  return await app.store.sessionMessages.listBySession(session_id);
 }
 
 function payloadOf(content: string | undefined): unknown {
   return JSON.parse((content ?? "").slice((content ?? "").indexOf("{")));
 }
 
-function notesIn(app: App, session_id: string): MessageRow[] {
-  return rowsOf(app, session_id).filter((row) => labelOf(row.source) === TOOLS_CHANGED_SOURCE_LABEL);
+async function notesIn(app: App, session_id: string): Promise<MessageRow[]> {
+  return (await rowsOf(app, session_id)).filter(
+    (row) => labelOf(row.source) === TOOLS_CHANGED_SOURCE_LABEL,
+  );
 }
 
 async function ask(live: Live, text: string): Promise<void> {
   const ended = new Promise<void>((done) => live.onTurnEnded(() => done()));
-  live.push({ content: text });
+  await live.push({ content: text });
   await ended;
 }
 
@@ -314,8 +316,8 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
       removed: [],
     });
 
-    expect(notesIn(app, id)).toHaveLength(1);
-    expect(app.store.sessionTools.get(id)).toEqual({
+    expect(await notesIn(app, id)).toHaveLength(1);
+    expect(await app.store.sessionTools.get(id)).toEqual({
       sent: frozen,
       told: toolsRecordOf(library),
     });
@@ -336,12 +338,12 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     opened.push({ root: paths.dataRoot, app: restarted });
     await boot(restarted, restartedStore);
 
-    expect(restarted.store.sessionTools.get(id)).toEqual({ sent: frozen, told: frozen });
+    expect(await restarted.store.sessionTools.get(id)).toEqual({ sent: frozen, told: frozen });
 
     fixture.seen = [];
     const again = await restarted.sessions.wake(id);
 
-    expect(restarted.store.sessionTools.get(id)).toEqual({
+    expect(await restarted.store.sessionTools.get(id)).toEqual({
       sent: frozen,
       told: toolsRecordOf(library),
     });
@@ -361,7 +363,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
       replaced: [],
       removed: [],
     });
-    expect(notesIn(restarted, id)).toHaveLength(1);
+    expect(await notesIn(restarted, id)).toHaveLength(1);
   }, 30_000);
 
   it("④ 工具没变的那次 reload：不追加消息，也不改写冻结份", async () => {
@@ -369,22 +371,22 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     const { app, workspace_id, open } = await bench();
     const { id, live } = await open();
     await ask(live, "第一句");
-    const rowsBefore = rowsOf(app, id);
-    const recordBefore = app.store.sessionTools.get(id);
+    const rowsBefore = await rowsOf(app, id);
+    const recordBefore = await app.store.sessionTools.get(id);
 
     await app.workspaces.reload(workspace_id);
-    expect(rowsOf(app, id).map((row) => row.id)).toEqual(rowsBefore.map((row) => row.id));
+    expect((await rowsOf(app, id)).map((row) => row.id)).toEqual(rowsBefore.map((row) => row.id));
     expect(live.agent.messages.map((message) => message.id)).toEqual(
       rowsBefore.map((row) => row.id),
     );
-    expect(app.store.sessionTools.get(id)).toEqual(recordBefore);
+    expect(await app.store.sessionTools.get(id)).toEqual(recordBefore);
 
     await ask(live, "第二句");
     expect(fixture.seen[1]?.tools).toBe(fixture.seen[0]?.tools);
     expect(
       (fixture.seen[1]?.messages ?? []).filter((one) => one.label === TOOLS_CHANGED_SOURCE_LABEL),
     ).toEqual([]);
-    expect(notesIn(app, id)).toEqual([]);
+    expect(await notesIn(app, id)).toEqual([]);
   }, 30_000);
 
   it("⑤ 新会话：sent 就是当趟装配，没有差额消息（两份本来就是同一份）", async () => {
@@ -392,7 +394,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     const { app, open } = await bench();
     const { id, live } = await open();
 
-    expect(app.store.sessionTools.get(id)).toEqual({
+    expect(await app.store.sessionTools.get(id)).toEqual({
       sent: toolsRecordOf(library),
       told: toolsRecordOf(library),
     });
@@ -410,7 +412,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     expect(
       (fixture.seen[0]?.messages ?? []).filter((one) => one.label === TOOLS_CHANGED_SOURCE_LABEL),
     ).toEqual([]);
-    expect(notesIn(app, id)).toEqual([]);
+    expect(await notesIn(app, id)).toEqual([]);
   }, 30_000);
 
   it("⑥ 删掉的工具在 removed 里，照旧调它走 onUnknownTool", async () => {
@@ -423,7 +425,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     await app.workspaces.reload(workspace_id);
     expect(live.agent.tools.map((one) => one.name)).toEqual(["alpha"]);
     expect(live.agent.sent_tools.map((one) => one.name)).toEqual(["alpha", "beta"]);
-    expect(payloadOf(notesIn(app, id).at(-1)?.content as string | undefined)).toEqual({
+    expect(payloadOf((await notesIn(app, id)).at(-1)?.content as string | undefined)).toEqual({
       added: [],
       replaced: [],
       removed: ["beta"],
@@ -433,9 +435,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     await ask(live, "调那把不见了的工具");
     expect(unknown).toEqual([{ name: "beta", available: ["alpha"] }]);
 
-    const toolRow = rowsOf(app, id)
-      .filter((row) => row.role === AgentNS.Role.Tool)
-      .at(-1);
+    const toolRow = (await rowsOf(app, id)).filter((row) => row.role === AgentNS.Role.Tool).at(-1);
     expect(plain(toolRow?.content)).toBe("No such tool: beta");
   }, 30_000);
 
@@ -448,7 +448,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
     library = [tool("alpha"), tool("beta")];
     await app.workspaces.reload(workspace_id);
 
-    expect(labelOf(rowsOf(app, id).at(-1)?.source)).toBe(TOOLS_CHANGED_SOURCE_LABEL);
+    expect(labelOf((await rowsOf(app, id)).at(-1)?.source)).toBe(TOOLS_CHANGED_SOURCE_LABEL);
 
     await app.stop();
     const { app: restarted, store: restartedStore } = await mount(paths, "sqlite");
@@ -471,7 +471,7 @@ describe("会话中途工具变了：请求里那一格不动，变化靠一条�
         .slice(-2)
         .map((one) => one.startsWith("Tools changed")),
     ).toEqual([true, false]);
-    expect(notesIn(restarted, id)).toHaveLength(1);
+    expect(await notesIn(restarted, id)).toHaveLength(1);
   }, 30_000);
 });
 
@@ -485,11 +485,11 @@ describe("交接换手（swap）：冻结的工具清单跟着换成当前这一
     library = [tool("alpha", "alpha 现在要路径"), tool("beta"), tool("gamma")];
     await app.workspaces.reload(workspace_id);
     expect(live.agent.sent_tools.map((one) => one.name)).toEqual(["alpha", "beta"]);
-    expect(notesIn(app, id)).toHaveLength(1);
+    expect(await notesIn(app, id)).toHaveLength(1);
 
-    commitSwap(app, { session: live, handoffPath: join(paths.dataRoot, "handoff.md") });
+    await commitSwap(app, { session: live, handoffPath: join(paths.dataRoot, "handoff.md") });
     const current = toolsRecordOf(library);
-    expect(app.store.sessionTools.get(id)).toEqual({ sent: current, told: current });
+    expect(await app.store.sessionTools.get(id)).toEqual({ sent: current, told: current });
     expect(live.agent.sent_tools).toEqual(current);
 
     fixture.seen = [];
@@ -503,7 +503,7 @@ describe("交接换手（swap）：冻结的工具清单跟着换成当前这一
     );
     const messages = fixture.seen[0]?.messages ?? [];
     expect(messages.map((one) => one.label)).not.toContain(TOOLS_CHANGED_SOURCE_LABEL);
-    expect(notesIn(app, id)).toEqual([]);
+    expect(await notesIn(app, id)).toEqual([]);
   }, 30_000);
 });
 
@@ -518,11 +518,11 @@ describe("工具变更的两种模式：hint（默认，增量提示）与 refre
     await app.workspaces.reload(workspace_id, { tool_change: "refresh" });
 
     expect(live.agent.sent_tools.map((one) => one.name)).toEqual(["alpha", "gamma"]);
-    expect(app.store.sessionTools.get(id)).toEqual({
+    expect(await app.store.sessionTools.get(id)).toEqual({
       sent: toolsRecordOf(library),
       told: toolsRecordOf(library),
     });
-    expect(notesIn(app, id)).toEqual([]);
+    expect(await notesIn(app, id)).toEqual([]);
 
     await ask(live, "第二句");
     expect(JSON.parse(fixture.seen[1]?.tools ?? "[]")).toEqual(
@@ -545,8 +545,8 @@ describe("工具变更的两种模式：hint（默认，增量提示）与 refre
     library = [tool("alpha"), tool("beta")];
     const hinted = await app.sessions.restart(id);
     expect(hinted?.agent.sent_tools.map((one) => one.name)).toEqual(["alpha"]);
-    expect(notesIn(app, id)).toHaveLength(1);
-    expect(payloadOf(notesIn(app, id)[0]?.content as string | undefined)).toEqual({
+    expect(await notesIn(app, id)).toHaveLength(1);
+    expect(payloadOf((await notesIn(app, id))[0]?.content as string | undefined)).toEqual({
       added: [
         {
           name: "beta",
@@ -561,11 +561,11 @@ describe("工具变更的两种模式：hint（默认，增量提示）与 refre
     library = [tool("alpha"), tool("beta"), tool("gamma")];
     const refreshed = await app.sessions.restart(id, { tool_change: "refresh" });
     expect(refreshed?.agent.sent_tools.map((one) => one.name)).toEqual(["alpha", "beta", "gamma"]);
-    expect(app.store.sessionTools.get(id)).toEqual({
+    expect(await app.store.sessionTools.get(id)).toEqual({
       sent: toolsRecordOf(library),
       told: toolsRecordOf(library),
     });
-    expect(notesIn(app, id)).toHaveLength(1);
+    expect(await notesIn(app, id)).toHaveLength(1);
 
     fixture.seen = [];
     await ask(refreshed!, "第二句");
@@ -574,7 +574,7 @@ describe("工具变更的两种模式：hint（默认，增量提示）与 refre
         (one: { function: { name: string } }) => one.function.name,
       ),
     ).toEqual(["alpha", "beta", "gamma"]);
-    expect(notesIn(app, id)).toHaveLength(1);
+    expect(await notesIn(app, id)).toHaveLength(1);
   }, 30_000);
 
   it("⑩ 改助手定义（权限收窄）触发的重启用强制刷新：新工具栏进下一次请求，不追加差额消息", async () => {
@@ -594,11 +594,11 @@ describe("工具变更的两种模式：hint（默认，增量提示）与 refre
     const restarted = await app.sessions.get(id);
     expect(restarted?.agent.tools.map((one) => one.name)).toEqual(["alpha"]);
     expect(restarted?.agent.sent_tools.map((one) => one.name)).toEqual(["alpha"]);
-    expect(app.store.sessionTools.get(id)).toEqual({
+    expect(await app.store.sessionTools.get(id)).toEqual({
       sent: toolsRecordOf([tool("alpha")]),
       told: toolsRecordOf([tool("alpha")]),
     });
-    expect(notesIn(app, id)).toEqual([]);
+    expect(await notesIn(app, id)).toEqual([]);
 
     fixture.seen = [];
     await ask(restarted!, "第二句");

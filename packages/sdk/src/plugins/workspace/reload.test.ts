@@ -37,7 +37,7 @@ async function bed(names: readonly string[]): Promise<{ app: App; projects: Proj
   for (const name of names) {
     const cwd = join(root, name);
     await mkdir(cwd, { recursive: true });
-    projects.push({ id: app.workspaces.ensure(cwd).id, cwd });
+    projects.push({ id: (await app.workspaces.ensure(cwd)).id, cwd });
   }
   return { app, projects };
 }

@@ -60,7 +60,7 @@ async function aliasedCall(
     return `Tool "${toolName}" does not exist. Cannot call it as an MCP alias: the "tools" permission does not allow "${CALL_MCP_TOOL}" — adjust permissions if you need to use MCP tools.`;
   }
 
-  if (!allowsServer(app, ctx.agent.session_id, server.id)) {
+  if (!(await allowsServer(app, ctx.agent.session_id, server.id))) {
     return `Tool "${toolName}" does not exist. Cannot call it as an MCP alias: the "mcps" permission does not allow the MCP server "${server.id}".`;
   }
 
@@ -108,12 +108,12 @@ function noSuchServer(toolName: string, known: readonly string[]): string {
   return `Tool "${toolName}" does not exist. Cannot call it as an MCP alias: no MCP server name starts "${tail}". Known servers: ${known.join(", ") || "(none)"}.`;
 }
 
-function allowsServer(
+async function allowsServer(
   app: UnknownToolHintDeps,
   session_id: string | undefined,
   server: string,
-): boolean {
-  const row = session_id === undefined ? undefined : app.sessions.row(session_id);
+): Promise<boolean> {
+  const row = session_id === undefined ? undefined : await app.sessions.row(session_id);
   const permissions =
     row === undefined ? DENY_ALL : (app.agents.get(row.agent_id)?.permissions ?? DENY_ALL);
   return verdictOf(permissions, "mcps", server) === undefined;

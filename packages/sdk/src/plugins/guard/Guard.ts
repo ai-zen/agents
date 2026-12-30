@@ -24,12 +24,16 @@ export class Guard {
     this.lines = { agents: app.agents, rows: app.sessions };
   }
 
-  judge(agent: Agent): string | undefined {
+  async judge(agent: Agent): Promise<string | undefined> {
     const session_id = sessionIdOf(agent);
 
     const line =
-      thresholdsOf(this.lines, { session_id, agent_id: definitionOf(this.app, session_id) })
-        .guard ?? DEFAULT_GUARD_LINE;
+      (
+        await thresholdsOf(this.lines, {
+          session_id,
+          agent_id: await definitionOf(this.app, session_id),
+        })
+      ).guard ?? DEFAULT_GUARD_LINE;
 
     const used = lastPromptTokens(agent.messages);
     if (used === undefined) return undefined;
@@ -37,13 +41,15 @@ export class Guard {
     if (used < line) return undefined;
 
     const sentence = blockedSentence(
-      this.app.translator.at({ workspace_id: this.app.sessions.row(session_id)?.workspace_id }),
+      this.app.translator.at({
+        workspace_id: (await this.app.sessions.row(session_id))?.workspace_id,
+      }),
       used,
       line,
     );
 
-    if (!this.app.notices.list(session_id).some((notice) => sameNotice(notice, sentence))) {
-      this.app.notices.push({
+    if (!(await this.app.notices.list(session_id)).some((notice) => sameNotice(notice, sentence))) {
+      await this.app.notices.push({
         level: "warning",
         code: GUARD_BLOCKED_NOTICE_CODE,
         session_id,
@@ -55,8 +61,8 @@ export class Guard {
     return sentence;
   }
 
-  updateThresholds(session_id: string, writes: ThresholdWrites): SessionWireRow {
-    const row = this.app.sessions.patch(session_id, {
+  async updateThresholds(session_id: string, writes: ThresholdWrites): Promise<SessionWireRow> {
+    const row = await this.app.sessions.patch(session_id, {
       ext: {
         key: "handoff",
         changes: {
@@ -87,8 +93,8 @@ function sessionIdOf(agent: Agent): string {
   return session_id;
 }
 
-function definitionOf(app: GuardDeps, session_id: string): string {
-  const row = app.sessions.row(session_id);
+async function definitionOf(app: GuardDeps, session_id: string): Promise<string> {
+  const row = await app.sessions.row(session_id);
   if (row === undefined) {
     throw new Error(
       `cannot read session "${session_id}" while deciding its guard line: the session has no usable definition, so the two thresholds cannot be derived`,

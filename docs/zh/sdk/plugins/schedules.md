@@ -94,7 +94,7 @@
 
 ## 存储与迁移
 
-- `Store` 接口新增 `schedules: SchedulesStore`（`get`、`put`、`list`、`delete`），`MemoryStore` 与 `SqliteStore` 实现同一形状。
+- `Store` 接口新增 `schedules: SchedulesStore`（`get`、`put`、`list`、`delete`，均返回 `Promise`），`MemoryStore` 与 `SqliteStore` 实现同一形状。
 - SQLite schema 版本从 9 升到 10（当前为 11）；迁移 9 → 10 在事务内补建 `schedules` 表与 `schedules_next_run` 索引，不改动旧表，失败时回滚。schema 版本 7、8、9、10 均可就地迁移到 11；版本 6 及以下与未知版本仍归档旧库并新建空库。
 - 任务的最近结果直接记在行上的 `last_status` / `last_error` / `last_run_at`，不另设运行历史表。
 

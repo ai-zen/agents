@@ -36,7 +36,8 @@ app.use(new MemoryBlobsPlugin());
 
 - 记录保存在进程内存中：工作区、会话、会话工具、消息、收件箱、通知、定时任务、素材与素材文件映射、凭据；模型目录不属于存储，位于 `models.json`；重启后为空。
 - `archivedDatabase` 恒为 `undefined`：不产生归档，也不会推送 `database-archived` 通知。
-- `batch(work)` 直接执行回调：不建立事务，不限制回调返回 Promise，回调抛错时已写入的记录保留。
+- 全部子存储方法、`batch(work)` 与 `close()` 都是异步的，与 `Store` 接口一致（全部返回 `Promise`）。
+- `batch(work)` 直接执行并等待异步回调：不建立事务，回调抛错时已写入的记录保留。
 - `close()` 清空上述全部记录，而不是关闭某个文件句柄。
 - 全文搜索在内存中比较字符串：`search.messages` 的匹配规则与 SQLite 存储一致（关键词达到 3 个字符时不区分大小写，不足 3 个字符时只折叠 ASCII 大小写），`search.sessions` 对会话名做 ASCII 大小写不敏感匹配；`within` 的 `session_ids` 范围与 `SessionMessagesStore.window` 的窗口语义也与 SQLite 存储一致。
 - 同一工作目录已登记另一个工作区时，`workspaces.put` 抛出 `a workspace row already exists for this directory: <cwd>`；同一 id 的更新不受此限制。

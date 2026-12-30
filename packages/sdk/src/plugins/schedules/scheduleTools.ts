@@ -191,7 +191,7 @@ class ScheduleCreateTool implements Tool {
     if (targetKind !== "self" && targetKind !== "new-session") {
       return `${SCHEDULE_CREATE_TOOL} expects "target" to be "self" or "new-session", got ${JSON.stringify(args.target)}`;
     }
-    const callerRow = this.app.sessions.row(caller);
+    const callerRow = await this.app.sessions.row(caller);
     let target: ScheduleTarget;
     if (targetKind === "self") {
       target = { kind: "session", session_id: caller };
@@ -221,7 +221,7 @@ class ScheduleCreateTool implements Tool {
     }
 
     try {
-      const row = this.app.schedules.create({
+      const row = await this.app.schedules.create({
         target,
         message,
         rule,
@@ -251,8 +251,7 @@ class ScheduleListTool implements Tool {
 
   async call(_input: unknown, ctx: ToolCallContext): Promise<string> {
     const caller = callerOf(ctx, SCHEDULE_LIST_TOOL);
-    const schedules = this.app.schedules
-      .list()
+    const schedules = (await this.app.schedules.list())
       .filter((row) => row.created_by === caller)
       .map(scheduleView);
     return json({ schedules, hint: HINT });
@@ -329,7 +328,7 @@ class ScheduleUpdateTool implements Tool {
     if (schedule_id === undefined || schedule_id === "") {
       return `${SCHEDULE_UPDATE_TOOL} expects "schedule_id" to be a non-empty string`;
     }
-    const row = this.app.schedules.get(schedule_id);
+    const row = await this.app.schedules.get(schedule_id);
     if (row === undefined || row.created_by !== caller) {
       return json({ found: false, hint: NOT_FOUND_HINT });
     }
@@ -353,7 +352,7 @@ class ScheduleUpdateTool implements Tool {
 
     const message = nullableString(args.message);
     const enabled = typeof args.enabled === "boolean" ? args.enabled : undefined;
-    const target = this.targetOf(row, args, caller);
+    const target = await this.targetOf(row, args, caller);
     if (target === "invalid") {
       return json({
         found: true,
@@ -363,7 +362,7 @@ class ScheduleUpdateTool implements Tool {
     }
 
     try {
-      const updated = this.app.schedules.update(schedule_id, {
+      const updated = await this.app.schedules.update(schedule_id, {
         ...(message === undefined || message === null ? {} : { message }),
         ...(rule === undefined ? {} : { rule }),
         ...(missed === undefined ? {} : { missed }),
@@ -376,17 +375,17 @@ class ScheduleUpdateTool implements Tool {
     }
   }
 
-  private targetOf(
+  private async targetOf(
     row: ScheduleRow,
     args: Record<string, unknown>,
     caller: string,
-  ): ScheduleTarget | undefined | "invalid" {
+  ): Promise<ScheduleTarget | undefined | "invalid"> {
     if (args.target === undefined || args.target === null) return undefined;
     if (args.target === "self") return { kind: "session", session_id: caller };
     if (args.target !== "new-session") return "invalid";
     const existingWorkspace =
       row.target.kind === "new-session" ? row.target.workspace_id : undefined;
-    const workspace_id = existingWorkspace ?? this.app.sessions.row(caller)?.workspace_id;
+    const workspace_id = existingWorkspace ?? (await this.app.sessions.row(caller))?.workspace_id;
     if (workspace_id === undefined) return undefined;
     const agentArg = nullableString(args.agent_id);
     const agent_id =
@@ -394,7 +393,7 @@ class ScheduleUpdateTool implements Tool {
         ? agentArg
         : row.target.kind === "new-session"
           ? row.target.agent_id
-          : defaultAgentOf(this.app, this.app.sessions.row(caller)?.agent_id ?? null);
+          : defaultAgentOf(this.app, (await this.app.sessions.row(caller))?.agent_id ?? null);
     return { kind: "new-session", workspace_id, agent_id };
   }
 }
@@ -427,11 +426,11 @@ class ScheduleDeleteTool implements Tool {
     if (schedule_id === undefined || schedule_id === "") {
       return `${SCHEDULE_DELETE_TOOL} expects "schedule_id" to be a non-empty string`;
     }
-    const row = this.app.schedules.get(schedule_id);
+    const row = await this.app.schedules.get(schedule_id);
     if (row === undefined || row.created_by !== caller) {
       return json({ found: false, hint: NOT_FOUND_HINT });
     }
-    this.app.schedules.delete(schedule_id);
+    await this.app.schedules.delete(schedule_id);
     return json({ found: true, deleted: true });
   }
 }

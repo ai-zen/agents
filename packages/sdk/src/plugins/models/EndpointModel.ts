@@ -19,11 +19,11 @@ import { globalFetch, type Fetch } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 
 export interface ModelAssetSource {
-  fileIdOf(asset_id: string, endpoint_id: string): string | undefined;
+  fileIdOf(asset_id: string, endpoint_id: string): Promise<string | undefined>;
 
   rowOf(
     asset_id: string,
-  ): { readonly name?: string | null; readonly mime: string } | undefined;
+  ): Promise<{ readonly name?: string | null; readonly mime: string } | undefined>;
 
   bytesOf(asset_id: string): Promise<Uint8Array | undefined>;
 }

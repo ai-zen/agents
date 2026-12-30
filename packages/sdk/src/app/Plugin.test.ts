@@ -465,7 +465,7 @@ describe("插件那条口", () => {
     const url = bed.app.trpc.url;
     if (url === undefined) throw new Error("app.trpc 还没绑上端口");
 
-    const { token } = bed.app.credentials.create("test");
+    const { token } = await bed.app.credentials.create("test");
     const { client, socket } = await connectHost(url, { token });
     one.close = () => socket.close();
 

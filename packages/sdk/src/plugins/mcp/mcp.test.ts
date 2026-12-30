@@ -88,7 +88,7 @@ describe("mcp 这一模块", () => {
     expect(bed.mcp.connections.state(bed.cwd, NAME)).toBe("connected");
 
     await writeServers(file, {});
-    const row = bed.app.workspaces.ensure(bed.cwd);
+    const row = await bed.app.workspaces.ensure(bed.cwd);
     const reread = vi.spyOn(bed.mcp.config, "reload");
     const warned = vi.spyOn(bed.app.log, "warn");
     try {

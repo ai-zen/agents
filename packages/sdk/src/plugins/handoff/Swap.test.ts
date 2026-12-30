@@ -18,8 +18,8 @@ async function awake(): Promise<{
   const bed = await testbed("agents-swap-fields-");
   opened.push(bed);
   const app = bed.app;
-  const workspace = app.workspaces.ensure(bed.cwd);
-  const row = app.sessions.create({
+  const workspace = await app.workspaces.ensure(bed.cwd);
+  const row = await app.sessions.create({
     workspace_id: workspace.id,
     agent_id: "default",
     model_id: "test-model",
@@ -32,14 +32,14 @@ describe("交接换手写下的存档指针（handoff_from / archived_at）", ()
   it("换手一次：存档行带 archived_at 与旧行的 handoff_from，当前行 handoff_from 指向存档，lineage 不动", async () => {
     const { app, session_id, live } = await awake();
 
-    const outcome = commitSwap(app, {
+    const outcome = await commitSwap(app, {
       session: live,
       handoffPath: "/tmp/handoff.md",
       swapped_at: 555,
     });
 
-    const active = app.sessions.row(session_id);
-    const archived = app.sessions.row(outcome.archived_session_id);
+    const active = await app.sessions.row(session_id);
+    const archived = await app.sessions.row(outcome.archived_session_id);
     expect(active?.handoff_from).toBe(outcome.archived_session_id);
     expect(active?.archived_at ?? null).toBeNull();
     expect(archived?.archived_at).toBe(555);
@@ -51,28 +51,30 @@ describe("交接换手写下的存档指针（handoff_from / archived_at）", ()
   it("换手两次：新存档指向上一代存档，当前行指向新存档，沿 handoff_from 能走完整条链", async () => {
     const { app, session_id, live } = await awake();
 
-    const first = commitSwap(app, {
+    const first = await commitSwap(app, {
       session: live,
       handoffPath: "/tmp/one.md",
       swapped_at: 555,
     });
-    const second = commitSwap(app, {
+    const second = await commitSwap(app, {
       session: live,
       handoffPath: "/tmp/two.md",
       swapped_at: 777,
     });
     expect(second.archived_session_id).not.toBe(first.archived_session_id);
 
-    const active = app.sessions.row(session_id);
-    const newest = app.sessions.row(second.archived_session_id);
-    const oldest = app.sessions.row(first.archived_session_id);
+    const active = await app.sessions.row(session_id);
+    const newest = await app.sessions.row(second.archived_session_id);
+    const oldest = await app.sessions.row(first.archived_session_id);
     expect(active?.handoff_from).toBe(second.archived_session_id);
     expect(newest?.handoff_from).toBe(first.archived_session_id);
     expect(newest?.archived_at).toBe(777);
     expect(oldest?.handoff_from ?? null).toBeNull();
     expect(oldest?.archived_at).toBe(555);
-    expect(earlierArchivesOf(app, second.archived_session_id)).toEqual([first.archived_session_id]);
-    expect(earlierArchivesOf(app, first.archived_session_id)).toEqual([]);
+    expect(await earlierArchivesOf(app, second.archived_session_id)).toEqual([
+      first.archived_session_id,
+    ]);
+    expect(await earlierArchivesOf(app, first.archived_session_id)).toEqual([]);
   });
 
   it("恢复指令：带上本次接手的存档 id 与更早的存档链，并告知两件检索工具", async () => {
@@ -122,24 +124,24 @@ describe("交接换手写下的存档指针（handoff_from / archived_at）", ()
 describe("换手后的会话标识与存档说明", () => {
   it("当前上下文仍有一条自己的会话 id 消息；存档会话尾部有一条可搜索的存档说明", async () => {
     const { app, session_id, live } = await awake();
-    const outcome = commitSwap(app, { session: live, handoffPath: "/tmp/handoff.md" });
+    const outcome = await commitSwap(app, { session: live, handoffPath: "/tmp/handoff.md" });
     const archived_id = outcome.archived_session_id;
 
-    const activeRows = app.store.sessionMessages.listBySession(session_id);
+    const activeRows = await app.store.sessionMessages.listBySession(session_id);
     const identity = activeRows.at(-1);
     expect(identity?.role).toBe("system");
     expect(identity?.hidden).toBe(true);
     expect(identity?.content).toBe(`Your session id is ${session_id}.`);
     expect(identity?.source).toEqual({ kind: "system", label: "会话标识" });
 
-    const archivedRows = app.store.sessionMessages.listBySession(archived_id);
+    const archivedRows = await app.store.sessionMessages.listBySession(archived_id);
     const note = archivedRows.at(-1);
     expect(note?.role).toBe("system");
     expect(note?.hidden).not.toBe(true);
     expect(note?.source).toEqual({ kind: "system", label: "存档" });
     expect(note?.content).toBe(`This session has been archived; its session id is ${archived_id}.`);
 
-    const hits = app.search.messages(archived_id, {
+    const hits = await app.search.messages(archived_id, {
       within: { session_id: archived_id },
       limit: 10,
     });
@@ -148,7 +150,7 @@ describe("换手后的会话标识与存档说明", () => {
 
   it("新建的会话只注入自己的会话 id", async () => {
     const { app, session_id } = await awake();
-    const rows = app.store.sessionMessages.listBySession(session_id);
+    const rows = await app.store.sessionMessages.listBySession(session_id);
     const identity = rows.find(
       (row) => row.source?.kind === "system" && row.source.label === "会话标识",
     );

@@ -12,23 +12,23 @@ import type { WorkspaceRow } from "../plugins/workspace/records.js";
 import type { ArchivedDatabase } from "./archived.js";
 
 export interface WorkspacesStore {
-  get(id: string): WorkspaceRow | undefined;
+  get(id: string): Promise<WorkspaceRow | undefined>;
 
-  byCwd(cwd: string): WorkspaceRow | undefined;
-  put(row: WorkspaceRow): void;
+  byCwd(cwd: string): Promise<WorkspaceRow | undefined>;
+  put(row: WorkspaceRow): Promise<void>;
 
-  list(): WorkspaceRow[];
-  delete(id: string): void;
+  list(): Promise<WorkspaceRow[]>;
+  delete(id: string): Promise<void>;
 }
 
 export interface SessionsStore {
-  get(id: string): SessionRow | undefined;
-  put(row: SessionRow): void;
+  get(id: string): Promise<SessionRow | undefined>;
+  put(row: SessionRow): Promise<void>;
 
-  list(): SessionRow[];
+  list(): Promise<SessionRow[]>;
 
-  listByWorkspace(workspace_id: string): SessionRow[];
-  delete(id: string): void;
+  listByWorkspace(workspace_id: string): Promise<SessionRow[]>;
+  delete(id: string): Promise<void>;
 }
 
 export interface MessageRow extends AgentNS.Message {
@@ -51,91 +51,91 @@ export interface InboxEntry {
 }
 
 export interface SessionToolsStore {
-  get(session_id: string): SessionTools | undefined;
+  get(session_id: string): Promise<SessionTools | undefined>;
 
-  put(session_id: string, tools: SessionTools): void;
-  delete(session_id: string): void;
+  put(session_id: string, tools: SessionTools): Promise<void>;
+  delete(session_id: string): Promise<void>;
 }
 
 export interface SessionMessagesStore {
-  upsert(session_id: string, message: MessageRow): void;
-  get(id: string): MessageRow | undefined;
+  upsert(session_id: string, message: MessageRow): Promise<void>;
+  get(id: string): Promise<MessageRow | undefined>;
 
-  listBySession(session_id: string, options?: { after?: string }): MessageRow[];
+  listBySession(session_id: string, options?: { after?: string }): Promise<MessageRow[]>;
 
   window(
     session_id: string,
     message_id: string,
     options?: { before?: number; after?: number },
-  ): MessageRow[] | undefined;
+  ): Promise<MessageRow[] | undefined>;
 
-  insertAfter(session_id: string, afterId: string, messages: readonly MessageRow[]): void;
+  insertAfter(session_id: string, afterId: string, messages: readonly MessageRow[]): Promise<void>;
 
   reassign(
     from_session_id: string,
     to_session_id: string,
     options?: { readonly keep?: readonly string[] },
-  ): number;
+  ): Promise<number>;
 
-  byKey(session_id: string, key: string): MessageRow | undefined;
+  byKey(session_id: string, key: string): Promise<MessageRow | undefined>;
 
-  delete(id: string): boolean;
-  deleteBySession(session_id: string): void;
+  delete(id: string): Promise<boolean>;
+  deleteBySession(session_id: string): Promise<void>;
 }
 
 export interface SessionInboxStore {
-  insert(session_id: string, entry: InboxEntry): void;
-  listBySession(session_id: string): InboxEntry[];
-  delete(id: string): void;
+  insert(session_id: string, entry: InboxEntry): Promise<void>;
+  listBySession(session_id: string): Promise<InboxEntry[]>;
+  delete(id: string): Promise<void>;
 
-  clear(session_id: string): number;
+  clear(session_id: string): Promise<number>;
 }
 
 export interface NoticesStore {
-  put(row: NoticeRow): void;
+  put(row: NoticeRow): Promise<void>;
 
-  get(id: string): NoticeRow | undefined;
+  get(id: string): Promise<NoticeRow | undefined>;
 
-  list(): NoticeRow[];
+  list(): Promise<NoticeRow[]>;
 
-  listBySession(session_id: string): NoticeRow[];
+  listBySession(session_id: string): Promise<NoticeRow[]>;
 
-  delete(id: string): void;
-  clear(): number;
-  clearBySession(session_id: string): number;
+  delete(id: string): Promise<void>;
+  clear(): Promise<number>;
+  clearBySession(session_id: string): Promise<number>;
 }
 
 export interface SchedulesStore {
-  get(id: string): ScheduleRow | undefined;
-  put(row: ScheduleRow): void;
-  list(): ScheduleRow[];
-  delete(id: string): boolean;
+  get(id: string): Promise<ScheduleRow | undefined>;
+  put(row: ScheduleRow): Promise<void>;
+  list(): Promise<ScheduleRow[]>;
+  delete(id: string): Promise<boolean>;
 }
 
 export interface AssetsStore {
-  get(id: string): AssetRow | undefined;
-  put(row: AssetRow): void;
-  delete(id: string): void;
-  list(): AssetRow[];
+  get(id: string): Promise<AssetRow | undefined>;
+  put(row: AssetRow): Promise<void>;
+  delete(id: string): Promise<void>;
+  list(): Promise<AssetRow[]>;
 
-  putFile(asset_id: string, endpoint_id: string, fileId: string): void;
-  fileIdOf(asset_id: string, endpoint_id: string): string | undefined;
+  putFile(asset_id: string, endpoint_id: string, fileId: string): Promise<void>;
+  fileIdOf(asset_id: string, endpoint_id: string): Promise<string | undefined>;
 }
 
 export interface CredentialsStore {
-  put(row: CredentialRow): void;
+  put(row: CredentialRow): Promise<void>;
 
-  get(id: string): CredentialRow | undefined;
+  get(id: string): Promise<CredentialRow | undefined>;
 
-  byDigest(digest: string): CredentialRow | undefined;
+  byDigest(digest: string): Promise<CredentialRow | undefined>;
 
-  list(): CredentialRow[];
+  list(): Promise<CredentialRow[]>;
 }
 
 export interface SearchStore {
-  messages(keyword: string, within: MessageSearchScope, limit: number): SearchHit[];
+  messages(keyword: string, within: MessageSearchScope, limit: number): Promise<SearchHit[]>;
 
-  sessions(keyword: string, workspace_id: string | undefined, limit: number): SessionRow[];
+  sessions(keyword: string, workspace_id: string | undefined, limit: number): Promise<SessionRow[]>;
 }
 
 export interface Store {
@@ -154,8 +154,8 @@ export interface Store {
   readonly search: SearchStore;
 
   readonly archivedDatabase: ArchivedDatabase | undefined;
-  batch<T>(work: () => T): T;
-  close(): void;
+  batch<T>(work: () => Promise<T>): Promise<T>;
+  close(): Promise<void>;
 }
 
 export interface Blobs {

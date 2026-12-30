@@ -1,8 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import {
-  TRPC_ERROR_CODES_BY_KEY,
-  getErrorShape,
-} from "@trpc/server/unstable-core-do-not-import";
+import { TRPC_ERROR_CODES_BY_KEY, getErrorShape } from "@trpc/server/unstable-core-do-not-import";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { testbed, type McpTestbed } from "../../../../test/bed.js";
@@ -42,7 +39,7 @@ async function bedWithBootstrap(prefix: string): Promise<{
 }> {
   const bed = await testbed(prefix);
   opened.push(bed);
-  const bootstrap = bed.app.credentials.create("bootstrap");
+  const bootstrap = await bed.app.credentials.create("bootstrap");
   const router = createHostApiRouter([credentialsRoutes]);
   return { bed, router, ctx: { app: bed.app, token: bootstrap.token } };
 }
@@ -60,7 +57,7 @@ describe("credentials 管理路由", () => {
     const credential = created.credential as { id: string; note: string; revoked_at: unknown };
     expect(credential.note).toBe("laptop");
     expect(credential.revoked_at).toBeNull();
-    expect(bed.app.credentials.verify(created.token as string)?.id).toBe(credential.id);
+    expect((await bed.app.credentials.verify(created.token as string))?.id).toBe(credential.id);
   });
 
   it("list 返 { credentials }，新建的那一条在里面", async () => {
@@ -95,7 +92,7 @@ describe("credentials 管理路由", () => {
     expect(Object.keys(revoked)).toEqual(["credential"]);
     const credential = revoked.credential as { revoked_at: unknown };
     expect(credential.revoked_at).toEqual(expect.any(Number));
-    expect(bed.app.credentials.verify(created.token)).toBeUndefined();
+    expect(await bed.app.credentials.verify(created.token)).toBeUndefined();
 
     const again = await caller.credentials.revoke({ credential_id: created.credential.id });
     expect((again.credential as { revoked_at: unknown }).revoked_at).toBe(credential.revoked_at);
@@ -105,7 +102,9 @@ describe("credentials 管理路由", () => {
     const { router, ctx } = await bedWithBootstrap("agents-credentials-route-");
     const call = { credential_id: "nowhere" };
 
-    const error = await failureOf(procedureOf(router.createCaller(ctx), "credentials.revoke")(call));
+    const error = await failureOf(
+      procedureOf(router.createCaller(ctx), "credentials.revoke")(call),
+    );
 
     expect(error).toBeInstanceOf(TRPCError);
     expect((error as TRPCError).cause).toBeInstanceOf(HostError);

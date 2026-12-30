@@ -67,137 +67,147 @@ const SESSIONS = [
   },
 ];
 
-const MESSAGES: readonly { readonly session_id: string; readonly row: Record<string, unknown> }[] = [
-  {
-    session_id: "s-one",
-    row: { id: "m-one", created_at: 101, role: AgentNS.Role.User, content: "配色方案按第一版来" },
-  },
-  {
-    session_id: "s-one",
-    row: {
-      id: "m-hidden",
-      created_at: 102,
-      role: AgentNS.Role.User,
-      content: "配色方案：隐藏的那条",
-      hidden: true,
+const MESSAGES: readonly { readonly session_id: string; readonly row: Record<string, unknown> }[] =
+  [
+    {
+      session_id: "s-one",
+      row: { id: "m-one", created_at: 101, role: AgentNS.Role.User, content: "配色方案按第一版来" },
     },
-  },
-  {
-    session_id: "s-two",
-    row: {
-      id: "m-two",
-      created_at: 103,
-      role: AgentNS.Role.Tool,
-      content: "工具输出里的配色方案",
+    {
+      session_id: "s-one",
+      row: {
+        id: "m-hidden",
+        created_at: 102,
+        role: AgentNS.Role.User,
+        content: "配色方案：隐藏的那条",
+        hidden: true,
+      },
     },
-  },
-  {
-    session_id: "s-three",
-    row: { id: "m-three", created_at: 104, role: AgentNS.Role.User, content: "配色方案在别的项目" },
-  },
-];
+    {
+      session_id: "s-two",
+      row: {
+        id: "m-two",
+        created_at: 103,
+        role: AgentNS.Role.Tool,
+        content: "工具输出里的配色方案",
+      },
+    },
+    {
+      session_id: "s-three",
+      row: {
+        id: "m-three",
+        created_at: 104,
+        role: AgentNS.Role.User,
+        content: "配色方案在别的项目",
+      },
+    },
+  ];
 
-function seed(store: Store, root: string): void {
-  for (const workspace of workspaceRows(root)) store.workspaces.put(workspace);
-  for (const session of SESSIONS) store.sessions.put(session);
+async function seed(store: Store, root: string): Promise<void> {
+  for (const workspace of workspaceRows(root)) await store.workspaces.put(workspace);
+  for (const session of SESSIONS) await store.sessions.put(session);
   for (const { session_id, row } of MESSAGES) {
-    store.sessionMessages.upsert(session_id, row as never);
+    await store.sessionMessages.upsert(session_id, row as never);
   }
 }
 
 const STORES: readonly [
   string,
-  () => { readonly store: Store; readonly root: string; readonly close: () => void },
+  () => Promise<{
+    readonly store: Store;
+    readonly root: string;
+    readonly close: () => Promise<void>;
+  }>,
 ][] = [
   [
     "memory-store",
-    () => {
+    async () => {
       const root = mkdtempSync(join(tmpdir(), "agents-scope-"));
       roots.push(root);
-      return { store: new MemoryStore(), root, close: () => undefined };
+      return { store: new MemoryStore(), root, close: async () => undefined };
     },
   ],
   [
     "sqlite-store",
-    () => {
+    async () => {
       const root = mkdtempSync(join(tmpdir(), "agents-scope-"));
       roots.push(root);
-      const store = new SqliteStore(join(root, "ai-zen.db"));
-      return { store, root, close: () => store.close() };
+      const store = await SqliteStore.open(join(root, "ai-zen.db"));
+      return { store, root, close: async () => await store.close() };
     },
   ],
 ];
 
 describe.each(STORES)("%s：检索范围与读回窗口", (_name, open) => {
-  it("不给范围：跨工作区都能搜到；给了 workspace_id：只搜那个项目的会话", () => {
-    const { store, root, close } = open();
+  it("不给范围：跨工作区都能搜到；给了 workspace_id：只搜那个项目的会话", async () => {
+    const { store, root, close } = await open();
     try {
-      seed(store, root);
-      expect(store.search.messages("配色方案", undefined, 10).map((hit) => hit.message_id)).toEqual([
-        "m-three",
-        "m-two",
-        "m-one",
-      ]);
+      await seed(store, root);
       expect(
-        store.search
-          .messages("配色方案", { workspace_id: "ws-one" }, 10)
-          .map((hit) => hit.message_id),
+        (await store.search.messages("配色方案", undefined, 10)).map((hit) => hit.message_id),
+      ).toEqual(["m-three", "m-two", "m-one"]);
+      expect(
+        (await store.search.messages("配色方案", { workspace_id: "ws-one" }, 10)).map(
+          (hit) => hit.message_id,
+        ),
       ).toEqual(["m-two", "m-one"]);
     } finally {
-      close();
+      await close();
     }
   });
 
-  it("给了 session_ids：只在那几段里搜；空数组就是空结果", () => {
-    const { store, root, close } = open();
+  it("给了 session_ids：只在那几段里搜；空数组就是空结果", async () => {
+    const { store, root, close } = await open();
     try {
-      seed(store, root);
+      await seed(store, root);
       expect(
-        store.search
-          .messages("配色方案", { session_ids: ["s-two"] }, 10)
-          .map((hit) => hit.message_id),
+        (await store.search.messages("配色方案", { session_ids: ["s-two"] }, 10)).map(
+          (hit) => hit.message_id,
+        ),
       ).toEqual(["m-two"]);
       expect(
-        store.search
-          .messages("配色方案", { session_ids: ["s-one", "s-three"] }, 10)
-          .map((hit) => hit.message_id),
+        (await store.search.messages("配色方案", { session_ids: ["s-one", "s-three"] }, 10)).map(
+          (hit) => hit.message_id,
+        ),
       ).toEqual(["m-three", "m-one"]);
-      expect(store.search.messages("配色方案", { session_ids: [] }, 10)).toEqual([]);
+      expect(await store.search.messages("配色方案", { session_ids: [] }, 10)).toEqual([]);
     } finally {
-      close();
+      await close();
     }
   });
 
-  it("不搜隐藏消息：hidden 的那条在 searchText 里有，但结果里没有", () => {
-    const { store, root, close } = open();
+  it("不搜隐藏消息：hidden 的那条在 searchText 里有，但结果里没有", async () => {
+    const { store, root, close } = await open();
     try {
-      seed(store, root);
-      expect(store.search.messages("隐藏的那条", { session_ids: ["s-one"] }, 10)).toEqual([]);
+      await seed(store, root);
+      expect(await store.search.messages("隐藏的那条", { session_ids: ["s-one"] }, 10)).toEqual([]);
     } finally {
-      close();
+      await close();
     }
   });
 
-  it("window：按 seq 取目标消息前后各若干条，包含目标自己；找不到或不在该会话就回 undefined", () => {
-    const { store, root, close } = open();
+  it("window：按 seq 取目标消息前后各若干条，包含目标自己；找不到或不在该会话就回 undefined", async () => {
+    const { store, root, close } = await open();
     try {
-      seed(store, root);
+      await seed(store, root);
       expect(
-        store.sessionMessages.window("s-one", "m-one", { before: 0, after: 1 })?.map((m) => m.id),
+        (await store.sessionMessages.window("s-one", "m-one", { before: 0, after: 1 }))?.map(
+          (m) => m.id,
+        ),
       ).toEqual(["m-one", "m-hidden"]);
       expect(
-        store.sessionMessages
-          .window("s-one", "m-hidden", { before: 1, after: 1 })
-          ?.map((m) => m.id),
+        (await store.sessionMessages.window("s-one", "m-hidden", { before: 1, after: 1 }))?.map(
+          (m) => m.id,
+        ),
       ).toEqual(["m-one", "m-hidden"]);
       expect(
-        store.sessionMessages.window("s-one", "m-two", { before: 1, after: 1 }),
+        await store.sessionMessages.window("s-one", "m-two", { before: 1, after: 1 }),
       ).toBeUndefined();
       expect(
-        store.sessionMessages.window("s-one", "m-nope", { before: 1, after: 1 }),
+        await store.sessionMessages.window("s-one", "m-nope", { before: 1, after: 1 }),
       ).toBeUndefined();
     } finally {
-      close();
+      await close();
     }
   });
 });

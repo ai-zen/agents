@@ -66,7 +66,7 @@ The map from service names to service types is `ServiceMap` (which exports `Serv
 
 | Service field | Type | Providing plugin |
 |---|---|---|
-| `store` | `Store` | `sqlite-store` (`SqliteStorePlugin`) or `memory-store` (`MemoryStorePlugin`) |
+| `store` | `Store` | `sqlite-store` (`SqliteStorePlugin`) or `memory-store` (`MemoryStorePlugin`); every method returns a `Promise`, `batch` takes an async callback and `close` returns `Promise<void>` |
 | `blobs` | `Blobs` | `file-blobs` or `memory-blobs` |
 | `assets` | `Assets` | `asset` |
 | `settings` | `Settings` | `settings` |

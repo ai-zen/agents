@@ -58,8 +58,8 @@ export class Handoff {
     return cancelHandoffDocument(this.app, session_id);
   }
 
-  updateAutoHandoff(session_id: string, auto_handoff: AutoHandoff): SessionWireRow {
-    const row = this.app.sessions.patch(session_id, {
+  async updateAutoHandoff(session_id: string, auto_handoff: AutoHandoff): Promise<SessionWireRow> {
+    const row = await this.app.sessions.patch(session_id, {
       ext: { key: "handoff", changes: { auto_handoff } },
     });
     return sessionWireRowOf(this.app.rows.claims("session"), row);

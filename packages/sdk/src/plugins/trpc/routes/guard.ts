@@ -14,7 +14,7 @@ export const guardRoutes = {
     )
     .output(z.object({ session: sessionViewSchema }))
     .mutation(async ({ input, ctx }) => {
-      ctx.app.guard.updateThresholds(input.session_id, {
+      await ctx.app.guard.updateThresholds(input.session_id, {
         handoff_threshold: input.handoff_threshold,
         guard_threshold: input.guard_threshold,
       });

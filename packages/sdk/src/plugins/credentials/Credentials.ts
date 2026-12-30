@@ -8,7 +8,7 @@ export type CredentialsDeps = Pick<App, "store" | "clock" | "ids">;
 export class Credentials {
   constructor(private readonly app: CredentialsDeps) {}
 
-  create(note: string): { credential: CredentialRow; token: string } {
+  async create(note: string): Promise<{ credential: CredentialRow; token: string }> {
     const token = randomBytes(32).toString("base64url");
     const credential: CredentialRow = {
       id: this.app.ids.next(),
@@ -17,16 +17,18 @@ export class Credentials {
       created_at: this.app.clock.now(),
       revoked_at: null,
     };
-    this.app.store.credentials.put(credential);
+    await this.app.store.credentials.put(credential);
     return { credential, token };
   }
 
-  list(): CredentialRow[] {
-    return this.app.store.credentials.list();
+  async list(): Promise<CredentialRow[]> {
+    return await this.app.store.credentials.list();
   }
 
-  revoke(id: string): { credential: CredentialRow; alreadyRevoked: boolean } | undefined {
-    const current = this.app.store.credentials.get(id);
+  async revoke(
+    id: string,
+  ): Promise<{ credential: CredentialRow; alreadyRevoked: boolean } | undefined> {
+    const current = await this.app.store.credentials.get(id);
     if (current === undefined) return undefined;
     if (current.revoked_at !== null) return { credential: current, alreadyRevoked: true };
 
@@ -34,12 +36,12 @@ export class Credentials {
       ...current,
       revoked_at: this.app.clock.now(),
     };
-    this.app.store.credentials.put(credential);
+    await this.app.store.credentials.put(credential);
     return { credential, alreadyRevoked: false };
   }
 
-  verify(token: string): CredentialRow | undefined {
-    const row = this.app.store.credentials.byDigest(digestOf(token));
+  async verify(token: string): Promise<CredentialRow | undefined> {
+    const row = await this.app.store.credentials.byDigest(digestOf(token));
     if (row === undefined || row.revoked_at !== null) return undefined;
     return row;
   }

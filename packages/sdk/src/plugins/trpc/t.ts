@@ -75,12 +75,12 @@ export const hostTrpc = initTRPC.context<ConnectionContext>().create({
   },
 });
 
-const gate = hostTrpc.middleware(({ ctx, next }) => {
+const gate = hostTrpc.middleware(async ({ ctx, next }) => {
   const token = ctx.token;
-  if (token === null || ctx.app.credentials.verify(token) === undefined) {
+  if (token === null || (await ctx.app.credentials.verify(token)) === undefined) {
     throw new HostError("unauthorized", ctx.app.translator.t(TOKEN_REJECTED));
   }
-  return next();
+  return await next();
 });
 
 export const hostProcedure = hostTrpc.procedure.use(gate);

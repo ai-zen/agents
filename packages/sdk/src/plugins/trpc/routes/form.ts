@@ -15,5 +15,7 @@ export const formRoutes = {
   "form.answer": hostProcedure
     .input(z.object({ form_id: z.string(), answer: formAnswerSchema }))
     .output(z.object({ form: formRequestSchema }))
-    .mutation(({ input, ctx }) => ({ form: ctx.app.forms.answer(input.form_id, input.answer) })),
+    .mutation(async ({ input, ctx }) => ({
+      form: await ctx.app.forms.answer(input.form_id, input.answer),
+    })),
 } as const satisfies HostRoutes;

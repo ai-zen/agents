@@ -64,21 +64,21 @@ async function captured(
     );
     return;
   }
-  announce(app, session_id, file);
+  await announce(app, session_id, file);
 }
 
-function announce(app: App, session_id: string, file: string): void {
+async function announce(app: App, session_id: string, file: string): Promise<void> {
   try {
-    const current = app.sessions.row(session_id);
+    const current = await app.sessions.row(session_id);
     if (current === undefined) return;
 
-    for (const previous of app.notices.list(session_id)) {
+    for (const previous of await app.notices.list(session_id)) {
       if (previous.code !== CRASH_DUMP_NOTICE_CODE) continue;
-      app.notices.clearOne(previous.id);
+      await app.notices.clearOne(previous.id);
     }
 
     const t = app.translator.at({ workspace_id: current.workspace_id });
-    app.notices.push({
+    await app.notices.push({
       level: "warning",
       code: CRASH_DUMP_NOTICE_CODE,
       session_id,

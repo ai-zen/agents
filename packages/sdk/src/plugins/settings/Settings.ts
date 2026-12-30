@@ -353,12 +353,15 @@ export class Settings extends SettingsReads {
 
   private readonly projects = new Map<string, Layer>();
 
+  private readonly workspaceCwds = new Map<string, string>();
+
   constructor(
     file: SettingsFile,
     where: string,
     private readonly log: Log,
     private readonly record?: RecordUndo,
-    private readonly cwdOf: (workspace_id: string) => string | undefined = () => undefined,
+    private readonly cwdOf: (workspace_id: string) => Promise<string | undefined> = async () =>
+      undefined,
     private readonly refs?: SettingsRefs,
     private readonly translatorAt: (where: SettingsWhere) => Translator = () => passThrough,
   ) {
@@ -514,7 +517,7 @@ export class Settings extends SettingsReads {
   }
 
   async forWorkspace(workspace_id: string): Promise<SettingsScope> {
-    const cwd = this.cwdOf(workspace_id);
+    const cwd = await this.cwdOf(workspace_id);
     if (cwd === undefined) {
       throw new HostError(
         "workspace-missing",
@@ -524,6 +527,7 @@ export class Settings extends SettingsReads {
         { entity: "workspace", workspace_id },
       );
     }
+    this.workspaceCwds.set(workspace_id, cwd);
     return await this.forCwd(cwd);
   }
 
@@ -535,7 +539,8 @@ export class Settings extends SettingsReads {
 
   scoped(where: SettingsWhere): SettingsReads {
     const cwd =
-      where.cwd ?? (where.workspace_id === undefined ? undefined : this.cwdOf(where.workspace_id));
+      where.cwd ??
+      (where.workspace_id === undefined ? undefined : this.workspaceCwds.get(where.workspace_id));
     const layer = cwd === undefined ? undefined : this.projects.get(resolve(cwd));
     return layer === undefined ? this : new SettingsScope(this, layer);
   }

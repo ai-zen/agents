@@ -94,7 +94,7 @@ When a scheduler tick (`tick`) finds an `enabled` schedule with `next_run_at <= 
 
 ## Storage and migration
 
-- The `Store` interface gains `schedules: SchedulesStore` (`get`, `put`, `list`, `delete`), implemented by both `MemoryStore` and `SqliteStore`.
+- The `Store` interface gains `schedules: SchedulesStore` (`get`, `put`, `list`, `delete`, all returning a `Promise`), implemented by both `MemoryStore` and `SqliteStore`.
 - The SQLite schema version moves from 9 to 10 (current is 11); migration 9 → 10 creates the `schedules` table and the `schedules_next_run` index in a transaction without touching old tables, rolling back on failure. Schema versions 7, 8, 9 and 10 all migrate in place to 11; version 6 and below and unknown versions are still archived with a new empty database created.
 - The latest result lives on the row itself (`last_status` / `last_error` / `last_run_at`); there is no separate run-history table.
 

@@ -14,7 +14,7 @@ export const scheduleRoutes = {
   "schedule.list": hostProcedure
     .input(z.void())
     .output(z.object({ schedules: z.array(scheduleRowSchema) }))
-    .query(({ ctx }) => ({ schedules: ctx.app.schedules.list() })),
+    .query(async ({ ctx }) => ({ schedules: await ctx.app.schedules.list() })),
   "schedule.create": hostProcedure
     .input(
       z.object({
@@ -26,8 +26,8 @@ export const scheduleRoutes = {
       }),
     )
     .output(scheduleResult)
-    .mutation(({ input, ctx }) => ({
-      schedule: ctx.app.schedules.create({ ...input, created_by: null }),
+    .mutation(async ({ input, ctx }) => ({
+      schedule: await ctx.app.schedules.create({ ...input, created_by: null }),
     })),
   "schedule.update": hostProcedure
     .input(
@@ -41,12 +41,14 @@ export const scheduleRoutes = {
       }),
     )
     .output(scheduleResult)
-    .mutation(({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => {
       const { id, ...changes } = input;
-      return { schedule: ctx.app.schedules.update(id, changes) };
+      return { schedule: await ctx.app.schedules.update(id, changes) };
     }),
   "schedule.delete": hostProcedure
     .input(z.object({ id: z.string() }))
     .output(z.object({ changed: z.boolean() }))
-    .mutation(({ input, ctx }) => ({ changed: ctx.app.schedules.delete(input.id) })),
+    .mutation(async ({ input, ctx }) => ({
+      changed: await ctx.app.schedules.delete(input.id),
+    })),
 } as const satisfies HostRoutes;

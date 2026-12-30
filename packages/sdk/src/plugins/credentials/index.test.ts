@@ -17,8 +17,8 @@ describe("CredentialsPlugin：`app.credentials` 归它", () => {
     opened.push(bed);
 
     const credentials = bed.app.credentials;
-    const { credential, token } = credentials.create("test");
-    expect(credentials.verify(token)?.id).toBe(credential.id);
+    const { credential, token } = await credentials.create("test");
+    expect((await credentials.verify(token))?.id).toBe(credential.id);
 
     await bed.app.unuse("credentials");
 

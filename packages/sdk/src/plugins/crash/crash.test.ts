@@ -70,7 +70,9 @@ MODEL_FAMILIES[BROKEN_FAMILY] = BrokenModel;
 const BROKEN_CONFIG = {
   version: 2,
   endpoints: [{ id: "broken", base_url: BROKEN_URL, api_key: "crash-test" }],
-  text_models: [{ id: "broken", endpoint_id: "broken", model_name: "broken", family: BROKEN_FAMILY }],
+  text_models: [
+    { id: "broken", endpoint_id: "broken", model_name: "broken", family: BROKEN_FAMILY },
+  ],
 };
 
 async function testbed(): Promise<{
@@ -138,14 +140,14 @@ describe("崩溃现场", () => {
     const { app, cwd, dataRoot } = await testbed();
 
     const crashDir = join(pathsFor(dataRoot).logs, "crash");
-    const workspace = app.workspaces.ensure(cwd);
-    const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await app.workspaces.ensure(cwd);
+    const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
 
-    app.sessions.patch(row.id, { name: "崩溃现场那个会话", name_source: "user" });
+    await app.sessions.patch(row.id, { name: "崩溃现场那个会话", name_source: "user" });
     const live = await app.sessions.wake(row.id);
 
     const firstEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "第一句：这一轮必然失败" });
+    await live.push({ content: "第一句：这一轮必然失败" });
     await firstEnded;
     await untilAsync(async () => (await dumpFiles(crashDir)).length === 1, "第一份现场落盘");
     const [firstDump] = await dumpFiles(crashDir);
@@ -164,28 +166,30 @@ describe("崩溃现场", () => {
     expect(captured.error?.message).toContain("连不上");
 
     await until(
-      () =>
-        app.notices.list(row.id).filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE)
+      async () =>
+        (await app.notices.list(row.id)).filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE)
           .length === 1,
       "第一次失败之后推出一条 crash-dump 通知",
     );
 
     const secondEnded = new Promise<void>((done) => live.onTurnEnded(() => done()));
-    live.push({ content: "第二句：这一轮也失败" });
+    await live.push({ content: "第二句：这一轮也失败" });
     await secondEnded;
     await untilAsync(async () => (await dumpFiles(crashDir)).length >= 2, "第二份现场落盘");
     const dumps = await dumpFiles(crashDir);
     const newest = dumps.at(-1)!;
     expect(newest).not.toBe(firstDump);
     await until(
-      () =>
-        app.notices.list(row.id).some((notice) => notice.message.includes(join(crashDir, newest))),
+      async () =>
+        (await app.notices.list(row.id)).some((notice) =>
+          notice.message.includes(join(crashDir, newest)),
+        ),
       "那条通知指着新的那一份现场",
     );
 
-    const notices = app.notices
-      .list(row.id)
-      .filter((notice) => notice.code === CRASH_DUMP_NOTICE_CODE);
+    const notices = (await app.notices.list(row.id)).filter(
+      (notice) => notice.code === CRASH_DUMP_NOTICE_CODE,
+    );
 
     expect(notices).toHaveLength(1);
 

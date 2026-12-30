@@ -51,7 +51,9 @@ const ELICIT_FAMILY = "test-elicit";
 const ELICIT_CONFIG = {
   version: 2,
   endpoints: [{ id: "elicit", base_url: "http://127.0.0.1:1/v1", api_key: "" }],
-  text_models: [{ id: "elicit", endpoint_id: "elicit", model_name: "elicit", family: ELICIT_FAMILY }],
+  text_models: [
+    { id: "elicit", endpoint_id: "elicit", model_name: "elicit", family: ELICIT_FAMILY },
+  ],
 };
 
 const opened: {
@@ -155,8 +157,8 @@ async function connected(
 }
 
 async function wokenSession(app: App, cwd: string): Promise<string> {
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
   await app.sessions.wake(row.id);
   return row.id;
 }
@@ -205,7 +207,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
       },
     });
 
-    app.forms.answer(form.id, { action: "accept", content: ANSWER });
+    await app.forms.answer(form.id, { action: "accept", content: ANSWER });
 
     const result = String(await calling);
     expect(result.startsWith("action=accept")).toBe(true);
@@ -226,7 +228,7 @@ describe("服务器在一次调用中途要人填一张表", () => {
     const [form] = app.forms.list(session_id);
     if (form === undefined) throw new Error("表没挂上来");
 
-    app.forms.answer(form.id, { action: "decline" });
+    await app.forms.answer(form.id, { action: "decline" });
 
     expect(await calling).toBe("action=decline");
   }, 30_000);

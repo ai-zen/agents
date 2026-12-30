@@ -46,14 +46,14 @@ export const sessionRoutes = {
     .input(z.object({ session_id: z.string(), name: z.string() }))
     .output(sessionResult)
     .mutation(async ({ input, ctx }) => {
-      ctx.app.sessions.rename(input.session_id, input.name);
+      await ctx.app.sessions.rename(input.session_id, input.name);
       return { session: await ctx.app.sessions.viewOf(input.session_id) };
     }),
   "session.pin": hostProcedure
     .input(z.object({ session_id: z.string(), pinned: z.boolean().optional() }))
     .output(sessionResult)
     .mutation(async ({ input, ctx }) => {
-      ctx.app.sessions.setPinned(input.session_id, input.pinned);
+      await ctx.app.sessions.setPinned(input.session_id, input.pinned);
       return { session: await ctx.app.sessions.viewOf(input.session_id) };
     }),
   "session.setModel": hostProcedure
@@ -166,7 +166,9 @@ export const sessionRoutes = {
         entries: z.array(inboxEntrySchema),
       }),
     )
-    .query(({ input, ctx }) => ({ entries: ctx.app.sessions.inboxOf(input.session_id) })),
+    .query(async ({ input, ctx }) => ({
+      entries: await ctx.app.sessions.inboxOf(input.session_id),
+    })),
   "session.clearInbox": hostProcedure
     .input(z.object({ session_id: z.string().min(1) }))
     .output(z.object({ cleared: z.number() }))

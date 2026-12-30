@@ -270,13 +270,13 @@ function isoTime(at: number): string {
 async function runToken(command: TokenCommand): Promise<number> {
   const paths = pathsFor(command.dataRoot);
 
-  const store = new SqliteStore(paths.databaseFile);
+  const store = await SqliteStore.open(paths.databaseFile);
 
   try {
     const credentials = new Credentials({ store, clock: systemClock, ids: coreIds });
 
     if (command.kind === "create") {
-      const { credential, token } = credentials.create(command.note);
+      const { credential, token } = await credentials.create(command.note);
       const head = [`Credential: ${credential.id}`];
       if (command.note !== "") head.push(`Note: ${command.note}`);
 
@@ -291,7 +291,7 @@ async function runToken(command: TokenCommand): Promise<number> {
     }
 
     if (command.kind === "list") {
-      const rows = credentials.list();
+      const rows = await credentials.list();
       if (rows.length === 0) {
         process.stdout.write(
           'No credentials yet. Create one with "agents-host token create --note <note>"\n',
@@ -302,7 +302,7 @@ async function runToken(command: TokenCommand): Promise<number> {
       return 0;
     }
 
-    const revoked = credentials.revoke(command.id);
+    const revoked = await credentials.revoke(command.id);
     if (revoked === undefined) {
       writeStderr(`Cannot revoke a credential the store does not have: "${command.id}"`);
       return 1;
@@ -315,7 +315,7 @@ async function runToken(command: TokenCommand): Promise<number> {
     }
     return 0;
   } finally {
-    store.close();
+    await store.close();
   }
 }
 

@@ -11,13 +11,16 @@
 | 服务字段 | `app.store`（`Store`） |
 | 数据文件 | `<数据根>/v2/ai-zen.db`；WAL 模式下同级另有 `ai-zen.db-wal` 与 `ai-zen.db-shm` |
 | 过程日志 | `<数据根>/v2/logs/store.log`，逐行追加打开与版本处置的记录 |
+| 执行位置 | 专用 `worker_threads`；主线程不执行任何同步 SQLite 调用 |
 | 路由、设置项 | 无 |
 
-`install` 中挂载 `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`；构造时传入实例（`new SqliteStorePlugin(store)`）则直接使用该实例。
+`install` 是异步的，以 `await SqliteStore.open(app.paths.databaseFile, app.log, app.translator.t)` 打开数据库并挂到 `app.store`（打开、迁移与归档在 worker 内完成，`open` 返回后填好 `archivedDatabase`）；向 `SqliteStorePlugin` 构造时传入实例（`new SqliteStorePlugin(store)`）则直接使用该实例。`SqliteStore` 的构造函数不公开，打开库一律用静态的 `SqliteStore.open(file, log?, t?)`。
+
+`Store` 接口的全部方法都返回 `Promise`，包括各子存储的读写、`batch(work)` 与 `close()`；`SqliteStore` 把每条操作按顺序发给 worker 并在主线程等待回执。`DatabaseSync` 只出现在 worker 里，主线程只保留异步门面。打包后的宿主在入口脚本旁带一份 `worker.js`（`agents-host` 的 `dist/worker.js`；桌面端把它与 `host.mjs` 放在同一目录），`new URL("./worker.js", import.meta.url)` 据此找到 worker。
 
 `Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、定时任务、素材与素材文件映射、访问令牌凭据。模型目录不在库表中，由 `models` 插件读写成 `models.json`。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用（`within` 支持 `session_id`、`session_ids` 与 `workspace_id`）。`SessionMessagesStore.window` 按 `seq` 区间读取一条消息及其前后上下文，供 `read_session_content` 使用。
 
-`batch(work)` 把回调包在一个事务中，只接受同步回调，且不支持嵌套：嵌套调用抛出 `batch does not nest: an inner rollback would also undo the outer transaction`，回调返回 Promise 时抛出 `batch accepts synchronous work only: COMMIT would run before its first await`。
+`batch(work)` 把异步回调包在一个事务中，且不支持嵌套：嵌套调用抛出 `batch does not nest: an inner rollback would also undo the outer transaction`。门面用一把互斥锁串行化所有 store 操作：batch 持有锁，先发 `batch.begin`，并用 `AsyncLocalStorage` 标记「当前异步上下文在 batch 里」——回调内的 store 调用直接发往 worker（不再抢锁），batch 外的调用按顺序在锁队尾等待；回调正常返回则发 `batch.commit`，抛错则发 `batch.rollback` 并把原错误抛回调用方。
 
 ## 使用与配置
 
@@ -57,7 +60,7 @@
 
 ## 卸载
 
-`uninstall(app)` 调用 `app.store.close()` 关闭数据库连接，不删除 `ai-zen.db`、`-wal` / `-shm`、归档文件与 `logs/store.log`。`app.stop()` 与 `app.unuse("sqlite-store")` 都会执行该步骤，数据在下次打开时继续可用。
+`uninstall(app)` 是异步的，调用 `await app.store.close()` 等待在途操作完成、在 worker 里关闭数据库连接并结束 worker，不删除 `ai-zen.db`、`-wal` / `-shm`、归档文件与 `logs/store.log`。`app.stop()` 与 `app.unuse("sqlite-store")` 都会执行该步骤，数据在下次打开时继续可用。
 
 内置插件中没有通过 `requires` 依赖本插件的项，因此 `app.unuse("sqlite-store")` 不会被拒绝；插件对存储服务的依赖写在 `needs` 中，而 `needs` 只在安装时检查。
 

@@ -27,7 +27,7 @@ export class HandoffPlugin implements Plugin {
 
     const auto = autoHandoffHooks(app);
     app.pipeline("idle", async (ctx, next) => {
-      auto.onIdle(ctx);
+      await auto.onIdle(ctx);
       return await next();
     });
 

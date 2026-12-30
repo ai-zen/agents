@@ -77,15 +77,15 @@ export class Workspaces {
 
   constructor(private readonly app: WorkspacesDeps) {}
 
-  row(id: string): WorkspaceRow | undefined {
-    return this.app.store.workspaces.get(id);
+  async row(id: string): Promise<WorkspaceRow | undefined> {
+    return await this.app.store.workspaces.get(id);
   }
 
-  list(): WorkspaceRow[] {
-    return this.app.store.workspaces.list();
+  async list(): Promise<WorkspaceRow[]> {
+    return await this.app.store.workspaces.list();
   }
 
-  ensure(cwd: string, name?: string): WorkspaceRow {
+  async ensure(cwd: string, name?: string): Promise<WorkspaceRow> {
     const absolute = resolve(cwd);
     const stat = statSync(absolute, { throwIfNoEntry: false });
     if (stat === undefined || !stat.isDirectory()) {
@@ -97,7 +97,7 @@ export class Workspaces {
         { field: "cwd", value: cwd },
       );
     }
-    const existing = this.app.store.workspaces.byCwd(absolute);
+    const existing = await this.app.store.workspaces.byCwd(absolute);
     if (existing !== undefined) return existing;
     const row: WorkspaceRow = {
       id: this.app.ids.next(),
@@ -105,7 +105,7 @@ export class Workspaces {
       name: name === undefined || name === "" ? basename(absolute) : name,
       created_at: this.app.clock.now(),
     };
-    this.app.store.workspaces.put(row);
+    await this.app.store.workspaces.put(row);
 
     emitFact(this.app.events, { name: "workspace.created", workspace_id: row.id, cwd: row.cwd });
     return row;
@@ -115,8 +115,8 @@ export class Workspaces {
     return this.live.get(id);
   }
 
-  rename(id: string, name: string): WorkspaceRow {
-    const row = this.row(id);
+  async rename(id: string, name: string): Promise<WorkspaceRow> {
+    const row = await this.row(id);
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
@@ -130,14 +130,14 @@ export class Workspaces {
       );
     }
     const next: WorkspaceRow = { ...row, name };
-    this.app.store.workspaces.put(next);
+    await this.app.store.workspaces.put(next);
     return next;
   }
 
-  open(id: string): Promise<Workspace> {
+  async open(id: string): Promise<Workspace> {
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
-    if (this.row(id) === undefined) {
+    if ((await this.row(id)) === undefined) {
       throw new HostError(
         "workspace-missing",
         this.app.translator.t("无法打开项目「{workspace_id}」：存储中没有该记录", {
@@ -149,6 +149,8 @@ export class Workspaces {
         },
       );
     }
+    const raced = this.live.get(id);
+    if (raced !== undefined) return raced;
     const workspace = new Workspace(this.app, id);
     const opened = workspace.discover().then(
       () => workspace,
@@ -162,8 +164,8 @@ export class Workspaces {
   }
 
   async remove(id: string): Promise<RemovedWorkspace> {
-    const cwd = this.row(id)?.cwd;
-    const sessions = this.app.store.sessions.listByWorkspace(id).map((row) => row.id);
+    const cwd = (await this.row(id))?.cwd;
+    const sessions = (await this.app.store.sessions.listByWorkspace(id)).map((row) => row.id);
     let message_count = 0;
     let inbox_count = 0;
     for (const session_id of sessions) {
@@ -171,7 +173,7 @@ export class Workspaces {
       message_count += removed.message_count;
       inbox_count += removed.inbox_count;
     }
-    this.app.store.workspaces.delete(id);
+    await this.app.store.workspaces.delete(id);
 
     this.live.delete(id);
 
@@ -192,7 +194,7 @@ export class Workspaces {
   }
 
   private async listMentionFiles(workspace_id: string, query?: string): Promise<MentionFiles> {
-    const row = this.row(workspace_id);
+    const row = await this.row(workspace_id);
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
@@ -244,7 +246,7 @@ export class Workspaces {
     workspace_id: string,
     options?: { readonly tool_change?: ToolChangeMode },
   ): Promise<WorkspaceReloadReport> {
-    const row = this.row(workspace_id);
+    const row = await this.row(workspace_id);
     if (row === undefined) {
       throw new HostError(
         "workspace-missing",
@@ -266,7 +268,7 @@ export class Workspaces {
           );
     const live = liveWorkspace !== undefined;
 
-    const not_refreshed = this.list()
+    const not_refreshed = (await this.list())
       .filter((other) => other.id !== workspace_id)
       .map((other) => ({
         workspace_id: other.id,

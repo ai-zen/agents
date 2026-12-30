@@ -26,7 +26,7 @@ export class SettingsPlugin implements Plugin {
       app.paths.settingsFile,
       app.log,
       (undo) => app.record(undo),
-      (workspace_id) => app.workspaces.row(workspace_id)?.cwd,
+      async (workspace_id) => (await app.workspaces.row(workspace_id))?.cwd,
       app,
       (where) => app.translator.at(where),
     );

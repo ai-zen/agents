@@ -87,9 +87,15 @@ async function bench(): Promise<Bench> {
 
   const url = app.trpc.url;
   if (url === undefined) throw new Error("app.trpc 还没绑上端口");
-  const workspace = app.workspaces.ensure(cwd);
-  const row = app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
-  return { app, root, url, token: app.credentials.create("attendance").token, session_id: row.id };
+  const workspace = await app.workspaces.ensure(cwd);
+  const row = await app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+  return {
+    app,
+    root,
+    url,
+    token: (await app.credentials.create("attendance")).token,
+    session_id: row.id,
+  };
 }
 
 async function connect(
@@ -151,8 +157,8 @@ describe("会话值守", () => {
 
   it("连接断开：服务端清掉该连接持有的值守，其他连接不受影响", async () => {
     const at = await bench();
-    const workspace = at.app.workspaces.ensure(join(at.root, "project"));
-    const other = at.app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
+    const workspace = await at.app.workspaces.ensure(join(at.root, "project"));
+    const other = await at.app.sessions.create({ workspace_id: workspace.id, agent_id: "default" });
     const first = await connect(at);
     const second = await connect(at);
 
@@ -187,11 +193,11 @@ describe("会话值守", () => {
   it("值守只在内存：不写会话行，也不从存储里读回来", async () => {
     const at = await bench();
     const { client } = await connect(at);
-    const before = structuredClone(at.app.store.sessions.get(at.session_id));
+    const before = structuredClone(await at.app.store.sessions.get(at.session_id));
 
     await client.session.attend.mutate({ session_id: at.session_id, attended: true });
-    expect(at.app.store.sessions.get(at.session_id)).toEqual(before);
-    expect(at.app.store.sessions.get(at.session_id)).not.toHaveProperty("attended");
+    expect(await at.app.store.sessions.get(at.session_id)).toEqual(before);
+    expect(await at.app.store.sessions.get(at.session_id)).not.toHaveProperty("attended");
 
     const fresh = new Sessions(at.app);
     expect(fresh.isAttended(at.session_id)).toBe(false);
