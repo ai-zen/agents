@@ -94,16 +94,16 @@ new App(deps: AppDeps)
 | 域 | 路由名 |
 |---|---|
 | `host` | `host.initialize`、`host.diagnostics`、`host.shutdown` |
-| `session` | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.attend`、`session.gc`、`session.history`、`session.open`、`session.update`（订阅）、`session.watch`（订阅）、`session.runOnce`、`session.updateAutoHandoff`、`session.updateThresholds` |
+| `session` | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.attend`、`session.gc`、`session.history`、`session.context`、`session.open`、`session.update`（订阅）、`session.watch`（订阅）、`session.runOnce`、`session.updateAutoHandoff`、`session.updateThresholds` |
 | `agents` | `agents.list`、`agents.get`、`agents.create`、`agents.update`、`agents.delete`、`agents.reset` |
 | `workspace` | `workspace.list`、`workspace.ensure`、`workspace.remove`、`workspace.rename`、`workspace.files`、`workspace.reload` |
-| `mcp` | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
+| `mcp` | `mcp.servers.list`、`mcp.servers.status`、`mcp.servers.test`、`mcp.servers.update`、`mcp.servers.delete` |
 | `models` | `models.endpoints.list`、`models.endpoints.create`、`models.endpoints.update`、`models.endpoints.delete`、`models.text_models.list`、`models.text_models.create`、`models.text_models.update`、`models.text_models.delete`、`models.text_models.reset`、`models.image_models.list`、`models.image_models.create`、`models.image_models.update`、`models.image_models.delete`、`models.image_models.reset` |
 | `settings` | `settings.get`、`settings.set` |
 | `notice` | `notice.list`、`notice.clear`、`notice.delete` |
 | `schedule` | `schedule.list`、`schedule.create`、`schedule.update`、`schedule.delete` |
 | `asset` | `asset.get`、`asset.upload`、`asset.list` |
-| `form` | `form.list`、`form.answer` |
+| `form` | `form.list`、`form.pending`、`form.answer` |
 | `search` | `search.messages`、`search.sessions` |
 | `user-plugins` | `userPlugins.list`、`userPlugins.setEnabled`、`userPlugins.reload` |
 | `acp` | `acp.attach`（订阅）、`acp.frame` |

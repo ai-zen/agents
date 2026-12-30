@@ -1,6 +1,6 @@
 # 表单插件（form）
 
-`form` 插件提供 `app.forms`：向会话挂出一个等待人工答复的表单，并把答复交还给提出方；同时挂出 `form.list` 与 `form.answer`。它预装于 `App`；MCP 的 elicitation、交接方式的选择与 ACP 的编辑器交互都通过该服务提问。
+`form` 插件提供 `app.forms`：向会话挂出一个等待人工答复的表单，并把答复交还给提出方；同时挂出 `form.list`、`form.pending` 与 `form.answer`。它预装于 `App`；MCP 的 elicitation、交接方式的选择与 ACP 的编辑器交互都通过该服务提问。
 
 ## 提供内容
 
@@ -9,7 +9,7 @@
 | 导出 | 包根导出 `FormPlugin`、`Forms`、`formRoutes`、`formAnswerSchema`、`formRequestSchema` 与类型 `AskedForm`、`AskInput`、`FormAction`、`FormAnswer`、`FormField`、`FormRequest`、`FormSchema`；插件目录内另导出 `formFieldSchema`、`formSchemaSchema` 与类型 `FormDeps` |
 | 插件 id | `form` |
 | 服务字段 | `app.forms`（`Forms`） |
-| 路由 | `form.list`、`form.answer`（`formRoutes`） |
+| 路由 | `form.list`、`form.pending`、`form.answer`（`formRoutes`） |
 | 事件 | `form.requested`、`form.answered` |
 | 设置项、库表 | 无；表单只存在于内存中 |
 
@@ -38,6 +38,7 @@
 |---|---|
 | `askAwaitable(input)` | 挂出表单，返回 `{ request, created, answer }`；该会话已有表单时沿用既有表单，`created` 为 `false` 且 `answer` 立即以 `undefined` 结束 |
 | `list(session_id)` | 该会话上等待答复的表单；没有时为空数组 |
+| `pending()` | 全部会话上正在等待答复的表单（每张表单带 `session_id`），供客户端汇总待办 |
 | `get(id)` | 按 id 取表单请求 |
 | `answer(id, answer)` | 校验并交还答复，返回该表单请求；没有该 id 时返回 `form-missing` |
 | `forget(session_id)` | 丢弃该会话等待答复的表单，并以 `undefined` 结束等待 |
@@ -56,7 +57,7 @@
 
 ## 过程与推送
 
-`form.list { session_id }` 返回 `{ forms }`，`form.answer { form_id, answer }` 返回 `{ form }`。
+`form.list { session_id }` 返回该会话的 `{ forms }`，`form.pending`（无参数）返回全部会话上等待答复的 `{ forms }`，`form.answer { form_id, answer }` 返回 `{ form }`。
 
 表单挂出与答复都会作为会话更新推送给订阅 `session.update` 的客户端（`sessionUpdate` 为 `_form`，`forms` 为该会话当前的表单），并发出事件 `form.requested`（`session_id`、`request`）与 `form.answered`（`session_id`、`form_id`、`answer`）。
 
@@ -69,7 +70,7 @@
 
 ## 卸载
 
-插件未定义 `uninstall`：`app.unuse("form")` 与 `app.stop()` 移除 `form.list`、`form.answer` 与 `app.forms` 字段，等待中的表单随之消失。内置插件没有通过 `requires` 依赖本插件，因此卸载不会被拒绝；使用 `app.forms` 的插件在卸载后调用该服务会失败。
+插件未定义 `uninstall`：`app.unuse("form")` 与 `app.stop()` 移除 `form.*` 路由与 `app.forms` 字段，等待中的表单随之消失。内置插件没有通过 `requires` 依赖本插件，因此卸载不会被拒绝；使用 `app.forms` 的插件在卸载后调用该服务会失败。
 
 ## 相关链接
 

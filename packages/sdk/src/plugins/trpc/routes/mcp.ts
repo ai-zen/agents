@@ -12,6 +12,8 @@ const scopeSchema = z.enum([
   "userAgents",
 ]);
 
+const stateSchema = z.enum(["disconnected", "connecting", "connected", "error"]);
+
 const serversResult = z.object({
   servers: z.array(z.object({ scope: scopeSchema, server: borrowedSchema<McpServer>() })),
 });
@@ -23,6 +25,37 @@ export const mcpRoutes = {
     .query(async ({ input, ctx }) => ({
       servers: await ctx.app.mcp.listServers(input.workspace_id),
     })),
+  "mcp.servers.status": hostProcedure
+    .input(z.object({ workspace_id: z.string() }))
+    .output(
+      z.object({
+        servers: z.array(
+          z.object({
+            scope: scopeSchema,
+            server: borrowedSchema<McpServer>(),
+            state: stateSchema,
+          }),
+        ),
+      }),
+    )
+    .query(async ({ input, ctx }) => ({
+      servers: await ctx.app.mcp.serverStates(input.workspace_id),
+    })),
+  "mcp.servers.test": hostProcedure
+    .input(z.object({ workspace_id: z.string(), server_id: z.string().min(1) }))
+    .output(
+      z.object({
+        server_id: z.string(),
+        state: z.literal("connected"),
+        tools: z.number(),
+        resources: z.number(),
+        skills: z.number(),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      const counts = await ctx.app.mcp.testServer(input.workspace_id, input.server_id);
+      return { server_id: input.server_id, state: "connected" as const, ...counts };
+    }),
   "mcp.servers.update": hostProcedure
     .input(
       z.object({

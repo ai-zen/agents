@@ -9,9 +9,9 @@
 | Exports (package root) | `McpPlugin`, `Mcp` (the type of `app.mcp`), `mcpRoutes`, `McpConfig`, `McpConnections`, `mcpSource`, `MCP_LAYERS`, `MCP_WRITABLE_LAYERS` and others |
 | Plugin id | `mcp` |
 | Source id | `mcp` |
-| Service | `app.mcp`: `config`, `connections`, `start()`, `refresh(cwd)`, `close()`, `listServers(workspace_id)`, `saveServer(workspace_id, scope, server)`, `removeServer(workspace_id, scope, server_id)` |
+| Service | `app.mcp`: `config`, `connections`, `start()`, `refresh(cwd)`, `close()`, `listServers(workspace_id)`, `serverStates(workspace_id)`, `testServer(workspace_id, server_id)`, `saveServer(workspace_id, scope, server)`, `removeServer(workspace_id, scope, server_id)` |
 | Candidates | One per connectable server (dimension `mcps`, named by the server name); `load_mcp`, `call_mcp_tool`, `read_mcp_resource`, `get_mcp_task_result`, `cancel_mcp_task` (dimension `tools`) |
-| Routes | `mcp.servers.list`, `mcp.servers.update`, `mcp.servers.delete` |
+| Routes | `mcp.servers.list`, `mcp.servers.status`, `mcp.servers.test`, `mcp.servers.update`, `mcp.servers.delete` |
 | App events | Subscribes to `workspace.refreshed` and calls `service.refresh(cwd)` with `event.cwd` |
 | Settings | None; the output limit is read from `max_tool_output` |
 | Lifecycle | `install` ends with `await service.start()` (reads every layer); `uninstall` calls `app.mcp.close()` to disconnect everything |
@@ -39,6 +39,8 @@
 ## Configuration routes
 
 - `mcp.servers.list`: takes `workspace_id`, answers `{ servers: [{ scope, server }] }`.
+- `mcp.servers.status`: takes `workspace_id`, answers `{ servers: [{ scope, server, state }] }` where `state` is `disconnected`, `connecting`, `connected` or `error` (the current state of that connection in the working directory; it does not connect).
+- `mcp.servers.test`: takes `workspace_id` and `server_id`, connects on the spot and answers `{ server_id, state: "connected", tools, resources, skills }` counts; an unknown entry answers `mcp-server-missing`, a disabled one `mcp-server-disabled`, one without a transport `mcp-transport-missing`, and a failed connection `mcp-connect-failed` (`internal`, with the reason in the message).
 - `mcp.servers.update`: takes `workspace_id`, `scope`, `server` and answers the written server as `{ server }`.
 - `mcp.servers.delete`: takes `workspace_id`, `scope`, `server_id` and answers `{ changed }`.
 
@@ -46,7 +48,7 @@
 
 - The returned list merges the layers from nearest to farthest, keeps the nearest entry for a duplicate name, includes entries with `disabled: true`, and never exposes file paths.
 - `mcp.servers.update` changes only the named entry: fields of the given object overwrite the same keys, other keys of that entry and of the rest of the file are kept, and `transport` is written as `type`; when `server.disabled` is not `true` the `disabled` key is removed. The file is replaced through a temporary file and a rename.
-- Error codes: `workspace-missing` (`not-found`, no record for `workspace_id`), `mcp-layer-not-writable` (`unsupported`, writing to a non-writable layer leaves no file behind), `mcp-config-unreadable` (`invalid-params`, the layer file cannot be parsed or its `mcp_servers` is not an object, and the file on disk is left untouched), `mcp-server-missing` (`not-found`, the layer has no such entry).
+- Error codes: `workspace-missing` (`not-found`, no record for `workspace_id`), `mcp-layer-not-writable` (`unsupported`, writing to a non-writable layer leaves no file behind), `mcp-config-unreadable` (`invalid-params`, the layer file cannot be parsed or its `mcp_servers` is not an object, and the file on disk is left untouched), `mcp-server-missing` (`not-found`, the layer has no such entry), `mcp-server-disabled` (`invalid-params`, testing a disabled server), `mcp-transport-missing` (`invalid-params`, testing a server without a transport), `mcp-connect-failed` (`internal`, the test connection failed).
 
 ## Workspace refresh
 

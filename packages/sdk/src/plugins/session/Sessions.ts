@@ -106,6 +106,19 @@ export interface SessionGates {
   readonly output_paused: boolean;
 }
 
+export interface SessionContext {
+  readonly session_id: string;
+  readonly workspace_id: string;
+  readonly cwd: string;
+  readonly agent_id: string;
+  readonly model_id: string | null;
+  readonly reasoning_level: string | null;
+  readonly memory_file: string;
+  readonly tools: string[];
+  readonly skills: string[];
+  readonly mcps: string[];
+}
+
 export interface WakeOptions {
   readonly gates?: SessionGates;
   readonly queue?: "ledger" | "caller";
@@ -1394,6 +1407,34 @@ export class Sessions {
 
     await this.app.settings.forWorkspace(row.workspace_id);
     return workspace.assembly(this.assemblyRequest(row, model)).report;
+  }
+
+  async contextOf(id: string): Promise<SessionContext> {
+    const row = this.mustRow(id);
+    const workspaceRow = this.app.workspaces.row(row.workspace_id);
+    const model = resolveModel(this.app, {
+      session_model_id: row.model_id,
+      session_reasoning_level: row.reasoning_level,
+      agent_id: row.agent_id,
+      provider_session_id: id,
+      settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
+    }).model;
+    const workspace = await this.app.workspaces.open(row.workspace_id);
+
+    await this.app.settings.forWorkspace(row.workspace_id);
+    const assembly = workspace.assembly(this.assemblyRequest(row, model));
+    return {
+      session_id: id,
+      workspace_id: row.workspace_id,
+      cwd: workspaceRow?.cwd ?? "",
+      agent_id: row.agent_id,
+      model_id: row.model_id,
+      reasoning_level: row.reasoning_level,
+      memory_file: this.app.paths.memoryFile,
+      tools: [...assembly.allowed.allow.tools],
+      skills: [...assembly.allowed.allow.skills],
+      mcps: [...assembly.allowed.allow.mcps],
+    };
   }
 
   async rewind(id: string, message_id: string): Promise<Rewound> {

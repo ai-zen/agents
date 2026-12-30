@@ -13,6 +13,19 @@ import { hostProcedure, hostStream, type HostRoutes } from "../t.js";
 
 const sessionResult = z.object({ session: sessionViewSchema });
 
+const sessionContextSchema = z.object({
+  session_id: z.string(),
+  workspace_id: z.string(),
+  cwd: z.string(),
+  agent_id: z.string(),
+  model_id: z.string().nullable(),
+  reasoning_level: z.string().nullable(),
+  memory_file: z.string(),
+  tools: z.array(z.string()),
+  skills: z.array(z.string()),
+  mcps: z.array(z.string()),
+});
+
 export const sessionRoutes = {
   "session.create": hostProcedure
     .input(
@@ -211,6 +224,12 @@ export const sessionRoutes = {
     .output(z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }))
     .query(async ({ input, ctx }) => ({
       messages: await ctx.app.sessions.historyOf(input.session_id, input.after),
+    })),
+  "session.context": hostProcedure
+    .input(z.object({ session_id: z.string().min(1) }))
+    .output(z.object({ context: sessionContextSchema }))
+    .query(async ({ input, ctx }) => ({
+      context: await ctx.app.sessions.contextOf(input.session_id),
     })),
   "session.open": hostProcedure
     .input(z.object({ session_id: z.string() }))

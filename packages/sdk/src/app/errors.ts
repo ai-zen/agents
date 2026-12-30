@@ -35,6 +35,8 @@ export const HOST_ERROR_CODES = {
   "image-model-id-missing": "invalid-params",
   "input-invalid": "invalid-params",
   "mcp-config-unreadable": "invalid-params",
+  "mcp-server-disabled": "invalid-params",
+  "mcp-transport-missing": "invalid-params",
   "model-endpoint-missing": "invalid-params",
   "model-exists": "invalid-params",
   "model-family-unsupported": "invalid-params",
@@ -88,6 +90,7 @@ export const HOST_ERROR_CODES = {
   "handoff-output-paused": "busy",
   "input-paused": "busy",
 
+  "mcp-connect-failed": "internal",
   "model-not-completable": "internal",
 
   "plugin-uninstall-failed": "internal",

@@ -44,6 +44,10 @@ export class Forms {
     return request === undefined ? [] : [request];
   }
 
+  pending(): FormRequest[] {
+    return [...this.requests.values()];
+  }
+
   answer(id: string, answer: FormAnswer): FormRequest {
     const request = this.get(id);
     if (request === undefined) {

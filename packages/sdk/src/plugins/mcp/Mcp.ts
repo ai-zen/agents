@@ -2,7 +2,7 @@ import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
 import { McpConfig } from "./McpConfig.js";
-import { McpConnections } from "./McpConnections.js";
+import { McpConnections, type McpConnectionState } from "./McpConnections.js";
 import type { McpEntry, McpLayer, McpServer, McpWriteResult } from "./records.js";
 
 export type McpDeps = Pick<
@@ -13,6 +13,10 @@ export type McpDeps = Pick<
 export interface ListedMcpServer {
   readonly scope: McpLayer;
   readonly server: McpServer;
+}
+
+export interface ListedMcpState extends ListedMcpServer {
+  readonly state: McpConnectionState;
 }
 
 export class Mcp {
@@ -51,11 +55,67 @@ export class Mcp {
     return listed(await this.config.entries(cwd));
   }
 
-  async saveServer(
+  async serverStates(workspace_id: string): Promise<ListedMcpState[]> {
+    const cwd = cwdOf(this.app, workspace_id);
+    const entries = await this.config.entries(cwd);
+    return entries.map((entry) => ({
+      scope: entry.layer,
+      server: entry.server,
+      state: this.connections.state(cwd, entry.server.id),
+    }));
+  }
+
+  async testServer(
     workspace_id: string,
-    scope: McpLayer,
-    server: McpServer,
-  ): Promise<McpServer> {
+    server_id: string,
+  ): Promise<{ tools: number; resources: number; skills: number }> {
+    const cwd = cwdOf(this.app, workspace_id);
+    const entries = await this.config.entries(cwd);
+    const entry = entries.find((item) => item.server.id === server_id);
+    if (entry === undefined) {
+      throw new HostError(
+        "mcp-server-missing",
+        this.app.translator.t("没有名为「{server_id}」的 MCP 服务器", { server_id }),
+        { entity: "mcp_server", server_id },
+      );
+    }
+    if (entry.server.disabled === true) {
+      throw new HostError(
+        "mcp-server-disabled",
+        this.app.translator.t("MCP 服务器「{server_id}」已禁用", { server_id }),
+        { entity: "mcp_server", server_id },
+      );
+    }
+    if (entry.server.transport === undefined) {
+      throw new HostError(
+        "mcp-transport-missing",
+        this.app.translator.t("MCP 服务器「{server_id}」没有配置传输方式", { server_id }),
+        { entity: "mcp_server", server_id },
+      );
+    }
+    try {
+      const manifest = await this.connections.connect(cwd, {
+        ...entry.server,
+        transport: entry.server.transport,
+      });
+      return {
+        tools: manifest.tools.length,
+        resources: manifest.resources.length,
+        skills: manifest.skills.length,
+      };
+    } catch (cause) {
+      throw new HostError(
+        "mcp-connect-failed",
+        this.app.translator.t("连接 MCP 服务器「{server_id}」失败：{why}", {
+          server_id,
+          why: describe(cause),
+        }),
+        { entity: "mcp_server", server_id },
+      );
+    }
+  }
+
+  async saveServer(workspace_id: string, scope: McpLayer, server: McpServer): Promise<McpServer> {
     const cwd = cwdOf(this.app, workspace_id);
     accept(await this.config.save(cwd, scope, server));
     const entries = await this.config.layerEntries(cwd, scope);

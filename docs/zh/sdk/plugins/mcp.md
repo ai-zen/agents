@@ -9,9 +9,9 @@
 | 导出（包根） | `McpPlugin`、`Mcp`（`app.mcp` 的类型）、`mcpRoutes`、`McpConfig`、`McpConnections`、`mcpSource`、`MCP_LAYERS`、`MCP_WRITABLE_LAYERS` 等 |
 | 插件 id | `mcp` |
 | 来源 id | `mcp` |
-| 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspace_id)`、`saveServer(workspace_id, scope, server)`、`removeServer(workspace_id, scope, server_id)` |
+| 服务 | `app.mcp`：`config`、`connections`、`start()`、`refresh(cwd)`、`close()`、`listServers(workspace_id)`、`serverStates(workspace_id)`、`testServer(workspace_id, server_id)`、`saveServer(workspace_id, scope, server)`、`removeServer(workspace_id, scope, server_id)` |
 | 候选 | 每台可连接的服务器一条（维度 `mcps`，名称为服务器名）；`load_mcp`、`call_mcp_tool`、`read_mcp_resource`、`get_mcp_task_result`、`cancel_mcp_task`（维度 `tools`） |
-| 路由 | `mcp.servers.list`、`mcp.servers.update`、`mcp.servers.delete` |
+| 路由 | `mcp.servers.list`、`mcp.servers.status`、`mcp.servers.test`、`mcp.servers.update`、`mcp.servers.delete` |
 | 应用事件 | 订阅 `workspace.refreshed`，对 `event.cwd` 调用 `service.refresh(cwd)` |
 | 设置项 | 无；输出上限读取 `max_tool_output` |
 | 生命周期 | `install` 末尾执行 `await service.start()`（读取各层文件）；`uninstall` 调用 `app.mcp.close()` 断开全部连接 |
@@ -39,6 +39,8 @@
 ## 配置路由
 
 - `mcp.servers.list`：输入 `workspace_id`，返回 `{ servers: [{ scope, server }] }`。
+- `mcp.servers.status`：输入 `workspace_id`，返回 `{ servers: [{ scope, server, state }] }`，`state` 取 `disconnected` / `connecting` / `connected` / `error`（该工作目录下这条连接的当前状态，不发起连接）。
+- `mcp.servers.test`：输入 `workspace_id`、`server_id`，主动连接并返回 `{ server_id, state: "connected", tools, resources, skills }` 数量；没有该条目返回 `mcp-server-missing`，已禁用返回 `mcp-server-disabled`，未配传输方式返回 `mcp-transport-missing`，连接失败返回 `mcp-connect-failed`（`internal`，消息带原因）。
 - `mcp.servers.update`：输入 `workspace_id`、`scope`、`server`，返回写入后的那一条 `{ server }`。
 - `mcp.servers.delete`：输入 `workspace_id`、`scope`、`server_id`，返回 `{ changed }`。
 
@@ -46,7 +48,7 @@
 
 - 返回的清单按层由近到远合并，同名服务器取较近的一层，包含 `disabled: true` 的条目，不回传文件路径。
 - `mcp.servers.update` 只改指定条目：传入对象的字段覆盖同名键，文件中该条目的其他键与其他条目保持不变，`transport` 落盘为 `type`；`server.disabled` 不为 `true` 时删除 `disabled` 键。写入经临时文件重命名完成。
-- 错误码：`workspace-missing`（`not-found`，`workspace_id` 没有记录）、`mcp-layer-not-writable`（`unsupported`，写入不可写层，不创建文件）、`mcp-config-unreadable`（`invalid-params`，该层文件无法解析或 `mcp_servers` 不是对象，盘上文件保持原样）、`mcp-server-missing`（`not-found`，该层没有该名称的条目）。
+- 错误码：`workspace-missing`（`not-found`，`workspace_id` 没有记录）、`mcp-layer-not-writable`（`unsupported`，写入不可写层，不创建文件）、`mcp-config-unreadable`（`invalid-params`，该层文件无法解析或 `mcp_servers` 不是对象，盘上文件保持原样）、`mcp-server-missing`（`not-found`，该层没有该名称的条目）、`mcp-server-disabled`（`invalid-params`，测试已禁用的服务器）、`mcp-transport-missing`（`invalid-params`，测试服务器未配置传输方式）、`mcp-connect-failed`（`internal`，测试连接失败）。
 
 ## 工作区刷新
 

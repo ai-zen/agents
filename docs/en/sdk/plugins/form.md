@@ -1,6 +1,6 @@
 # Form plugin (form)
 
-The `form` plugin provides `app.forms`: it puts a form that waits for a human answer on a session and hands the answer back to whoever asked, and it mounts the `form.list` and `form.answer` procedures. It is preinstalled on `App`; MCP elicitation, the handoff mode question and the ACP editor interaction all ask through this service.
+The `form` plugin provides `app.forms`: it puts a form that waits for a human answer on a session and hands the answer back to whoever asked, and it mounts the `form.list`, `form.pending` and `form.answer` procedures. It is preinstalled on `App`; MCP elicitation, the handoff mode question and the ACP editor interaction all ask through this service.
 
 ## What it provides
 
@@ -9,7 +9,7 @@ The `form` plugin provides `app.forms`: it puts a form that waits for a human an
 | Exports | `FormPlugin`, `Forms`, `formRoutes`, `formAnswerSchema`, `formRequestSchema` and the types `AskedForm`, `AskInput`, `FormAction`, `FormAnswer`, `FormField`, `FormRequest`, `FormSchema` from the package root; the plugin directory also exports `formFieldSchema`, `formSchemaSchema` and the type `FormDeps` |
 | Plugin id | `form` |
 | Service field | `app.forms` (`Forms`) |
-| Routes | `form.list`, `form.answer` (`formRoutes`) |
+| Routes | `form.list`, `form.pending`, `form.answer` (`formRoutes`) |
 | Events | `form.requested`, `form.answered` |
 | Settings, tables | none; forms exist in memory only |
 
@@ -38,6 +38,7 @@ An answer (`FormAnswer`) is `{ action, content? }`.
 |---|---|
 | `askAwaitable(input)` | Puts a form in place and returns `{ request, created, answer }`; when the session already has a form, that form is kept, `created` is `false` and `answer` settles at once with `undefined` |
 | `list(session_id)` | The form waiting on that session; an empty array when there is none |
+| `pending()` | Every form waiting for an answer across all sessions (each carries its `session_id`), for clients that aggregate what needs a human |
 | `get(id)` | Looks up a form request by id |
 | `answer(id, answer)` | Checks the answer and hands it back, returning the form request; an unknown id answers `form-missing` |
 | `forget(session_id)` | Drops the form waiting on that session and settles the wait with `undefined` |
@@ -56,7 +57,7 @@ The message reads `The answer to form "{form_id}" does not satisfy the form: {re
 
 ## Procedures and updates
 
-`form.list { session_id }` answers `{ forms }` and `form.answer { form_id, answer }` answers `{ form }`.
+`form.list { session_id }` answers that session's `{ forms }`, `form.pending` (no input) answers every form waiting for an answer across all sessions as `{ forms }`, and `form.answer { form_id, answer }` answers `{ form }`.
 
 Both asking and answering are sent to clients subscribed to `session.update` (with `sessionUpdate` equal to `_form` and `forms` holding the session's current forms), and the events `form.requested` (`session_id`, `request`) and `form.answered` (`session_id`, `form_id`, `answer`) are emitted.
 

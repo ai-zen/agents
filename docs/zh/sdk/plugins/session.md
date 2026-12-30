@@ -9,7 +9,7 @@
 | 导出 | 包根导出 `SessionPlugin`、`Sessions`、`Session`、`sessionRoutes`、`sessionRowSchema`、`sessionViewSchema`、`sessionWireRowSchema`、`sessionWireRowOf`、`sessionToolsSchema`、`TOOLS_CHANGED_SOURCE_LABEL`、`sessionWatch`、`sessionWatchFrameSchema`、`sessionUpdateSchema`、`sessionUpdateFrameSchema`、`inboxEntrySchema`、`messageContentSchema`、`titleOutcomeSchema`、`lastPromptTokens`、`EXCERPT_CHARS`、`lastAssistantAnswer`、`lastAssistantExcerpt`、`CREATE_SESSION_TOOL`、`POST_MESSAGE_TOOL`、`READ_SESSION_STATUS_TOOL`、`WAKE_SESSION_TOOL`，以及类型 `SessionRow`、`SessionView`、`SessionWireRow`、`SessionNameSource`、`SessionTools`、`SessionUpdate`、`SessionUpdateFrame`、`StopReason`、`TitleOutcome`、`RowChange`；插件目录内另导出类型 `SessionsDeps`、`SessionDeps`、`SessionWatchFrame` |
 | 插件 id | `session` |
 | 服务字段 | `app.sessions`（`Sessions`） |
-| 路由 | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.attend`、`session.gc`、`session.history`、`session.open`、`session.update`、`session.watch`、`session.runOnce`（`sessionRoutes`） |
+| 路由 | `session.create`、`session.rename`、`session.pin`、`session.setModel`、`session.retitle`、`session.rewind`、`session.cost`、`session.delete`、`session.wake`、`session.resume`、`session.list`、`session.push`、`session.inbox`、`session.clearInbox`、`session.cancel`、`session.continue`、`session.gates`、`session.close`、`session.attend`、`session.gc`、`session.history`、`session.context`、`session.open`、`session.update`、`session.watch`、`session.runOnce`（`sessionRoutes`） |
 | 库表 | `sessions`、`session_tools`、`session_messages`（另建 FTS5 索引 `session_messages_fts`）、`session_inbox` |
 | 事件 | `session.created`、`session.changed`、`session.removed`、`session.agentCreated`、`session.agentRemoved`、`session.agentState`、`session.agentPaused`、`session.agentFailed`、`session.messageCreated`、`session.messageChanged`、`session.messageDelta`、`session.messageRemoved`、`session.inboxChanged`、`session.requestBlocked` |
 | 设置项 | 不登记字段；读取 `default_agent`、`default_model`、`naming_model`、`auto_title`、`aborted_strategy` |
@@ -45,6 +45,7 @@
 | `session.attend` | `{ session_id, attended }` | `{ session }`（会话视图）；以调用方的连接为身份 |
 | `session.gc` | 无参数 | `{ reclaimed }`：立即回收的空闲叶子子会话数，见[子会话回收](../../host/guide/sessions.md#子会话回收) |
 | `session.history` | `{ session_id, after? }` | `{ messages }` |
+| `session.context` | `{ session_id }` | `{ context }`：`session_id`、`workspace_id`、`cwd`、`agent_id`、`model_id`、`reasoning_level`、`memory_file`，以及装配后允许的 `tools`、`skills`、`mcps` 名字；不唤醒会话 |
 | `session.open` | `{ session_id }` | `{ session, messages, inbox }` |
 | `session.update` | `{ session_id }` | 订阅：帧为 `{ session_id, update }` |
 | `session.watch` | 无参数 | 订阅：`snapshot` → `changed` → `removed` |
@@ -65,6 +66,7 @@
 | `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | 交接手牌：交接进行中再次调用 `beginHandoff` 返回 `handoff-in-progress`；`suppressPersist` 标记期间会话不把消息写入数据库；会话视图的 `handing_off` 取自 `isHandingOff` |
 | `refreshModels(workspace_id?)` / `reassemble(workspace_id?, options?)` | 按当前目录重新解析模型、重新装配运行中会话的工具清单，由模型目录写入与 `workspace.reload` 调用；`options.tool_change` 取 `refresh` 时把冻结的工具清单直接换成当前装配的一份（缺省 `hint`：保留清单并按差额追加一条隐藏工具变更消息），见[能力概览与权限](../../host/guide/capabilities.md) |
 | `diagnostics(id)` | 读取该会话装配时被剔除的能力报告（见[能力](../../host/guide/capabilities.md)） |
+| `contextOf(id)` | 该会话的上下文摘要（对应 `session.context`）：工作区目录、解析出的模型、记忆文件路径与装配允许的工具/技能/MCP 名字；会话无记录时返回 `session-missing`，模型无法解析时抛出与解析模型相同的错误 |
 | `reclaimIdle()` / `gc()` | 回收空闲的非主叶子子会话：对运行中、无人值守且未在交接的叶子子会话调用 `close`（只停掉 agent，记录与历史保留）并返回被回收的会话 id；`reclaimIdle` 要求空闲超过设置项 `child_reclaim_minutes` 分钟且设置项不为 `0`，宿主每分钟调用一次；`gc` 不看时限与设置项，立即回收 |
 | `closeAll()` | 关闭全部运行中会话，由 `app.stop()` 调用 |
 | `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | 平级会话的创建、投递、状态与唤醒，供 `peer-sessions` 插件使用；子会话在进入 `idle` 时把最近一条 assistant 回答投给 `lineage` 指向的会话，有人值守的子会话除外 |
@@ -82,7 +84,7 @@
 
 | 错误码 | 触发条件 |
 |---|---|
-| `session-missing` | 会话记录不存在（`wake`、`rename`、`pin`、`setModel`、`retitle`、`cost`、`open`、`history`、`inbox`、`clearInbox`、`close`、`viewOf` 一类），或该会话当前没有运行中的 Agent（`push`、`cancel`、`gates`、`continue`、`rewind`） |
+| `session-missing` | 会话记录不存在（`wake`、`rename`、`pin`、`setModel`、`retitle`、`cost`、`open`、`history`、`context`、`inbox`、`clearInbox`、`close`、`viewOf` 一类），或该会话当前没有运行中的 Agent（`push`、`cancel`、`gates`、`continue`、`rewind`） |
 | `workspace-missing` | `session.create` 指定的工作区不存在 |
 | `session-busy` | `session.rewind` 时会话仍在运行（`working`） |
 | `input-invalid` | `setModel` 未给出 `model_id` 与 `reasoning_level`、`gates` 未给出两个开关、名称为空、`idempotency_key` 长度不在 1 到 255 之间、`source` 为空字符串、撤回点不是用户消息，或模型不支持 `system_prompt` |
