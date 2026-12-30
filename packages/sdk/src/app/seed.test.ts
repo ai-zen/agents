@@ -40,7 +40,7 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const app = withMemory(new App(await deps()));
 
     expect(app.seed.settings.default_agent).toBe("default");
-    expect(app.seed.models.text_models.length).toBe(34);
+    expect(app.seed.models.text_models.length).toBe(54);
     expect(app.seed.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 
@@ -48,7 +48,7 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const app = withMemory(new App({ ...(await deps()), seed: undefined }));
 
     expect(app.seed.settings.default_agent).toBe("default");
-    expect(app.seed.models.text_models.length).toBe(34);
+    expect(app.seed.models.text_models.length).toBe(54);
     expect(app.seed.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 
@@ -63,8 +63,8 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
       false,
     );
 
-    expect(second.models.endpoints.length).toBe(4);
-    expect(second.models.text_models.length).toBe(34);
+    expect(second.models.endpoints.length).toBe(11);
+    expect(second.models.text_models.length).toBe(54);
     expect(second.models.image_models.length).toBe(4);
     expect(second.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });

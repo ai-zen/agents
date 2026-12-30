@@ -67,7 +67,7 @@ locale: zh
 
 模型目录包含端点、文本模型与图片模型，保存在 `<数据根>/v2/models.json`（JSONC，可写注释，权限 `0600`），文档形状为 `{ "endpoints": [...], "text_models": [...], "image_models": [...] }`，每行是一个记录对象（`id` 加该组字段）。出厂条目写在代码中，读取时文件行按 `id` 叠加在出厂条目之上：同 `id` 的行是覆盖，其它 `id` 是自定义，文件独有的行排在出厂条目之后；文件不存在时只提供出厂条目。文件无法读取、不是对象或有语法错误时错误记入日志，目录只提供出厂条目，写入返回 `config-unreadable` 且不覆盖原文件。端点的关键字段是 `base_url` 与 `api_key`，端点缺少 `base_url` 时其下的模型不可用；模型的关键字段是 `endpoint_id`、`model_name` 与 `family`（决定使用哪个适配器发送请求），图片模型另有 `default_size` 与 `default_quality`。
 
-出厂端点 `openai`、`bigmodelcn`、`deepseek`、`opencode-go` 已提供地址，只需填写 `api_key`。填写密钥时若 `default_model` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `default_model`：
+出厂端点已提供地址，只需填写 `api_key`：OpenAI（`openai`）、Anthropic（`anthropic`）、Google Gemini（`google`）、智谱（`bigmodelcn`）、DeepSeek（`deepseek`）、Moonshot Kimi（`moonshot`）、阿里云百炼（`dashscope`）、MiniMax（`minimax`）、xAI（`xai`）、OpenRouter（`openrouter`）与 OpenCode Go（`opencode-go`）。填写密钥时若 `default_model` 尚未设置，宿主会把该端点中标记为 `primary` 的模型设为 `default_model`：
 
 ```ts
 await client.models.endpoints.update.mutate({ endpoint_id: "deepseek", change: { api_key: "sk-…" } });

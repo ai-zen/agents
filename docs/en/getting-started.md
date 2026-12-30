@@ -50,7 +50,7 @@ console.log((await client.host.initialize.query()).versions.host);
 
 ## Add a model key
 
-The model catalog lives in `<data root>/v2/models.json` (JSONC, comments allowed), not in the settings files. The factory endpoints `openai`, `bigmodelcn`, `deepseek` and `opencode-go` already carry an address and their models, so only the key is missing. You can set `api_key` with `/key` in the terminal client, or from any connected client with `models.endpoints.update` and the argument `{ endpoint_id, change: { api_key } }`.
+The model catalog lives in `<data root>/v2/models.json` (JSONC, comments allowed), not in the settings files. The factory endpoints already carry an address and their models, so only the key is missing: OpenAI (`openai`), Anthropic (`anthropic`), Google Gemini (`google`, via its OpenAI-compatible API), Zhipu (`bigmodelcn`), DeepSeek (`deepseek`), Moonshot Kimi (`moonshot`), Alibaba Cloud DashScope Qwen (`dashscope`), MiniMax (`minimax`), xAI (`xai`), OpenRouter (`openrouter`) and OpenCode Go (`opencode-go`). You can set `api_key` with `/key` in the terminal client, or from any connected client with `models.endpoints.update` and the argument `{ endpoint_id, change: { api_key } }`.
 
 When a key is set and `default_model` is still unset, the host makes the model marked `primary` on that endpoint the `default_model`. To choose a different model, write `default_model` with `settings.set`; the value must be an id from the catalog.
 

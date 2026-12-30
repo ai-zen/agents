@@ -71,6 +71,8 @@ longer receives it when a handoff swaps it.
 
 - The ACP bridge sends only standard ACP 2.0 `session/update` variants: streaming chunks carry `messageId` + content blocks; pushed messages from non-user sources (async task results, peer/scheduled messages) are shown as `agent_message`; tool result messages are only `tool_call_update`; `working`/`pending` map to `running`; `_async_tasks` become background terminals (`terminal_update` plus `state_update.background`, final `terminal_update` with output/exitStatus before removal); private host frames are no longer forwarded verbatim (`_session` yields `session_info_update`, `_notice` yields `notice` with `success` as `info`).
 
+- Factory endpoints for more mainstream providers: `anthropic` (Messages API; Claude Opus/Sonnet/Haiku 5.5), `google` (Gemini 4 Pro/Flash through its OpenAI-compatible endpoint), `moonshot` (Kimi K3.1 Pro / K3), `dashscope` (Qwen4 Max, Qwen3.8 Max/Flash, Qwen3.7 Plus), `minimax` (M4, M3.1 Flash, M3), `xai` (Grok 4.7) and `openrouter` (Claude, GPT-6.1 Sol, Gemini 4 Pro, DeepSeek V4 Pro); each model uses the most fitting protocol the endpoint offers (Anthropic Messages for Anthropic, chat completions for the OpenAI-compatible providers and OpenRouter).
+
 ## [1.1.0] - 2026-11-09
 
 > Cancelling a handoff now means "go back to how it was". Before this release `Ctrl+C` only
