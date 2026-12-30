@@ -23,7 +23,7 @@ import { HostError } from "../../app/errors.js";
 import { assemble, type AssemblyRequest, type Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../../store/Store.js";
 import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
-import { memoryMessage } from "./memory.js";
+import { memoryMessage, sessionIdMessage } from "./memory.js";
 import { promptMessages } from "./prompt.js";
 import type {
   PeerSessionCreated,
@@ -768,6 +768,8 @@ export class Sessions {
         memoryMessage(this.app.paths.memoryFile, this.app.log, this.app.translator.t),
       );
     }
+
+    this.app.store.sessionMessages.upsert(created.id, sessionIdMessage(created.id));
 
     if (system_prompt !== undefined) {
       this.app.store.sessionMessages.upsert(created.id, clientSystemPromptMessage(system_prompt));

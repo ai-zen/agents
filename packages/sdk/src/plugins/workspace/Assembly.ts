@@ -11,6 +11,12 @@ import {
 import { ASYNC_CANCEL_TOOL, ASYNC_EXEC_TOOL } from "../async-tasks/names.js";
 import { FIND_SESSION_CONTENT_TOOL, READ_SESSION_CONTENT_TOOL } from "../search/names.js";
 import {
+  SCHEDULE_CREATE_TOOL,
+  SCHEDULE_DELETE_TOOL,
+  SCHEDULE_LIST_TOOL,
+  SCHEDULE_UPDATE_TOOL,
+} from "../schedules/names.js";
+import {
   CREATE_SESSION_TOOL,
   POST_MESSAGE_TOOL,
   READ_SESSION_STATUS_TOOL,
@@ -66,6 +72,11 @@ const ONE_SHOT_EXCLUDED = [
 
   FIND_SESSION_CONTENT_TOOL,
   READ_SESSION_CONTENT_TOOL,
+
+  SCHEDULE_CREATE_TOOL,
+  SCHEDULE_LIST_TOOL,
+  SCHEDULE_UPDATE_TOOL,
+  SCHEDULE_DELETE_TOOL,
 ] as const;
 
 const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {

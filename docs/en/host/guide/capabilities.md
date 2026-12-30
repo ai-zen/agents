@@ -10,9 +10,9 @@ This page explains where the capabilities an agent can use come from, how to add
 
 ## Where capabilities come from
 
-The capabilities of a session are not a fixed list but a set of candidates offered by several sources at assembly time: built-in tools, background task tools, user tools, skills, MCP servers, peer-session tools and session retrieval tools, each provided by one plugin. Only one candidate per name survives, and **the later-registered source wins**; the source that loses is named in the log.
+The capabilities of a session are not a fixed list but a set of candidates offered by several sources at assembly time: built-in tools, background task tools, user tools, skills, MCP servers, peer-session tools, schedule tools and session retrieval tools, each provided by one plugin. Only one candidate per name survives, and **the later-registered source wins**; the source that loses is named in the log.
 
-Assembly proceeds in this order: each source offers its candidates, duplicates by name are removed, availability is checked (whether the required domain exists and whether the model accepts the input), permissions are applied, the session shape is applied (one-shot calls exclude peer-session tools, background task tools and session retrieval tools), and the remaining candidates are instantiated.
+Assembly proceeds in this order: each source offers its candidates, duplicates by name are removed, availability is checked (whether the required domain exists and whether the model accepts the input), permissions are applied, the session shape is applied (one-shot calls exclude peer-session tools, background task tools, schedule tools and session retrieval tools), and the remaining candidates are instantiated.
 
 ## Built-in tools
 
@@ -43,6 +43,19 @@ The source `session-search` of the `search` plugin offers two read-only tools (t
 | `read_session_content` | Reads one message and its surrounding context by `session_id` + `message_id` (hidden messages included) |
 
 The default search range includes archived sessions and there is no cross-workspace range; for details and arguments see the [search plugin reference](../../sdk/plugins/search.md).
+
+## Schedule tools
+
+The source `schedules` of the `schedules` plugin offers four tools (they require the `schedules` domain and are excluded from one-shot calls):
+
+| Tool | Purpose |
+|---|---|
+| `schedule_create` | Creates a schedule; the default target is the caller's own session, or a new session opened when it fires |
+| `schedule_list` | Lists the schedules created by the caller |
+| `schedule_update` | Changes the message, rule, enabled switch or target of one of the caller's schedules |
+| `schedule_delete` | Deletes one of the caller's schedules |
+
+The tools only see, update and delete schedules whose `created_by` is the caller's session id; for details see the [schedules reference](../../sdk/plugins/schedules.md).
 
 ## User tools
 

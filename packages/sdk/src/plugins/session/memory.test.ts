@@ -224,8 +224,13 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     expect(textOf(note)).toContain("用户叫老王，做语音识别。");
 
     const live = await app.sessions.wake(session_id);
-    expect(live.agent.messages.map((message) => message.role)).toEqual(["system", "system"]);
+    expect(live.agent.messages.map((message) => message.role)).toEqual([
+      "system",
+      "system",
+      "system",
+    ]);
     expect(textOf(live.agent.messages[1])).toContain("用户叫老王，做语音识别。");
+    expect(textOf(live.agent.messages[2])).toBe(`Your session id is ${session_id}.`);
 
     expect(fixture.requests).toHaveLength(0);
   }, 30_000);
@@ -274,17 +279,25 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     });
 
     const messages = live.agent.messages;
-    expect(messages.map((message) => message.role)).toEqual(["system", "system", "system"]);
+    expect(messages.map((message) => message.role)).toEqual([
+      "system",
+      "system",
+      "system",
+      "system",
+    ]);
     expect(textOf(messages[1])).toContain("handoff.md");
     const note = messages[2];
     expect(note?.hidden).toBe(true);
     expect(note?.source).toEqual(NOTE_SOURCE);
     expect(textOf(note)).toContain("交接那一刻的版本");
     expect(textOf(note)).not.toContain("建会话那一刻的版本");
+    expect(textOf(messages[3])).toBe(`Your session id is ${session_id}.`);
 
     expect(memoryRowsOf(app, session_id).map(textOf)).toEqual([textOf(note)]);
 
-    expect(textOf(memoryRowsOf(app, outcome.archived_session_id)[0])).toContain("建会话那一刻的版本");
+    expect(textOf(memoryRowsOf(app, outcome.archived_session_id)[0])).toContain(
+      "建会话那一刻的版本",
+    );
   }, 30_000);
 
   it("⑤ child / one-shot 两条路都没有那一条", async () => {
@@ -300,10 +313,12 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
     });
     expect(memoryRowsOf(app, child.id)).toEqual([]);
     const childLive = await app.sessions.wake(child.id);
-    expect(childLive.agent.messages.map((message) => message.role)).toEqual(["system"]);
+    expect(childLive.agent.messages.map((message) => message.role)).toEqual(["system", "system"]);
+    expect(textOf(childLive.agent.messages[1])).toBe(`Your session id is ${child.id}.`);
 
     const once = await app.sessions.runOnce({ cwd, agent_id: "default", content: "说一句" });
     expect(JSON.stringify(once.messages)).not.toContain(paths.memoryFile);
+    expect(JSON.stringify(once.messages)).not.toContain(parent);
   }, 30_000);
 
   it("㉚ 子会话交接换手也拿不到那一条：接手的那一代只有断点，没有记忆", async () => {
@@ -322,8 +337,13 @@ describe("用户级记忆：一段人开的新会话拿到它那一份", () => {
 
     commitSwap(app, { session: live, handoffPath });
 
-    expect(live.agent.messages.map((message) => message.role)).toEqual(["system", "system"]);
+    expect(live.agent.messages.map((message) => message.role)).toEqual([
+      "system",
+      "system",
+      "system",
+    ]);
     expect(textOf(live.agent.messages[1])).toBe(handoffPath);
+    expect(textOf(live.agent.messages[2])).toBe(`Your session id is ${child.id}.`);
     expect(JSON.stringify(live.agent.messages)).not.toContain("只有人开的会话看得到这份记忆");
     expect(memoryRowsOf(app, child.id)).toEqual([]);
   }, 30_000);

@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 导出 | `HandoffPlugin`、`Handoff`；包根另导出换手相关的 `commitSwap`、`createResumeInstruction`、`earlierArchivesOf`、`rollbackSwap`、`traceBeforeSwap` |
+| 导出 | `HandoffPlugin`、`Handoff`；包根另导出换手相关的 `commitSwap`、`createResumeInstruction`、`earlierArchivesOf`、`rollbackSwap`、`traceBeforeSwap`、`archiveNoteMessage`、`ARCHIVE_SOURCE_LABEL` |
 | 插件 id | `handoff` |
 | 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`cellsOf` / `withCells` |
 | 路由 | `handoff.start`、`handoff.cancel`、`handoff.status`、`session.updateAutoHandoff` |
@@ -66,12 +66,14 @@
 - 重移出的历史落在新的存档会话行上，该行带 `archived_at`（换手时刻）与 `handoff_from`（旧行原本的 `handoff_from`，即更早一代存档，没有则 `null`）。
 - 当前行的 `handoff_from` 指向新存档会话 id。沿 `handoff_from` 往回走就是完整存档链，`earlierArchivesOf` 返回某一存档行之前的链。
 
-换手后推入当前会话的高优先级提示（来源标签 `handoff-resume`）除了文档路径，还会写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。提示是普通的 user 消息，落在历史里。
+换手后推入当前会话的高优先级提示（来源标签 `handoff-resume`）除了文档路径，还会写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。提示是普通的 user 消息，落在历史里；当前会话自己的 id 由上下文里的会话标识消息（`Your session id is <id>.`，由会话插件在创建时注入、换手时重新插回）给出，恢复提示不重复。
+
+存档会话的历史尾部会追加一条可搜索的 system 消息（来源标签 `存档`，非隐藏）：「该会话已存档，会话 id 为 `<archived_id>`」（英文译文为 `This session has been archived; its session id is <archived_id>.`），供之后用 `find_session_content` / `read_session_content` 读取存档的人确认该存档会话的 id。
 
 ## 与其他模块的关系
 
 - [防护（guard）](guard.md)：`GuardPlugin` 依赖本插件（`requires: ["handoff"]`），读取本插件认领的会话格与定义格；`session.updateThresholds` 由 `guard` 提供。
-- 会话：[会话（session）](session.md) 维护进行中的交接状态，`handoff.status` 与 `handoff.cancel` 读取它（语义见[会话](../../host/guide/sessions.md)）；换手后的存档会话、隐藏断点消息与来源标签为 `handoff-resume` 的继续指令由本插件写入（见[阈值与交接](../../host/guide/sessions.md)）。
+- 会话：[会话（session）](session.md) 维护进行中的交接状态，`handoff.status` 与 `handoff.cancel` 读取它（语义见[会话](../../host/guide/sessions.md)）；换手后的存档会话、隐藏断点消息、存档尾部的存档说明、重新插回的会话标识消息与来源标签为 `handoff-resume` 的继续指令由本插件写入（见[阈值与交接](../../host/guide/sessions.md)）。
 - [技能（skills）](skills.md)：交接模板的技能来源。
 - [插件](index.md)：插件接口与内置插件清单。
 

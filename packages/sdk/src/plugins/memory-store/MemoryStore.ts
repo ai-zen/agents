@@ -1,6 +1,7 @@
 import type { AssetRow } from "../asset/records.js";
 import type { CredentialRow } from "../credentials/records.js";
 import type { NoticeRow } from "../notice/records.js";
+import type { ScheduleRow } from "../schedules/records.js";
 import { messageTextMatches, searchTextOf, sessionNameMatches, snippetOf } from "../search/text.js";
 import type { SearchHit } from "../search/records.js";
 import type { SessionRow } from "../session/records.js";
@@ -13,6 +14,7 @@ import type {
   MessageRow,
   SessionMessagesStore,
   NoticesStore,
+  SchedulesStore,
   SearchStore,
   SessionToolsStore,
   SessionsStore,
@@ -56,6 +58,7 @@ export class MemoryStore implements Store {
   private readonly inboxRows = new Map<string, InboxSlot[]>();
   private readonly assetRows = new Map<string, AssetRow>();
   private readonly noticeRows = new Map<string, NoticeRow>();
+  private readonly scheduleRows = new Map<string, ScheduleRow>();
   private readonly credentialRows = new Map<string, CredentialRow>();
 
   private readonly assetFiles = new Map<string, Map<string, string>>();
@@ -272,6 +275,18 @@ export class MemoryStore implements Store {
       return cleared;
     },
   };
+  readonly schedules: SchedulesStore = {
+    get: (id) => this.scheduleRows.get(id),
+    put: (row) => {
+      this.scheduleRows.set(row.id, row);
+    },
+    list: () =>
+      [...this.scheduleRows.values()].sort(
+        (a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      ),
+    delete: (id) => this.scheduleRows.delete(id),
+  };
+
   readonly credentials: CredentialsStore = {
     put: (row) => {
       this.credentialRows.set(row.id, row);
@@ -374,6 +389,7 @@ export class MemoryStore implements Store {
     this.inboxRows.clear();
     this.assetRows.clear();
     this.noticeRows.clear();
+    this.scheduleRows.clear();
     this.credentialRows.clear();
     this.assetFiles.clear();
   }

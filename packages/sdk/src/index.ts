@@ -65,6 +65,8 @@ export type { SelfHandoffOutcome, SelfHandoffWatch } from "./plugins/handoff/Gat
 export { handoffRoutes } from "./plugins/trpc/routes/handoff.js";
 
 export {
+  ARCHIVE_SOURCE_LABEL,
+  archiveNoteMessage,
   commitSwap,
   createResumeInstruction,
   earlierArchivesOf,
@@ -99,6 +101,45 @@ export { AssetPlugin } from "./plugins/asset/index.js";
 export { FormPlugin } from "./plugins/form/index.js";
 export { ModelsPlugin } from "./plugins/models/index.js";
 export { NoticePlugin } from "./plugins/notice/index.js";
+export { SchedulesPlugin } from "./plugins/schedules/index.js";
+export {
+  Schedules,
+  SCHEDULE_SOURCE_LABEL,
+  createScheduleTools,
+  defaultTimezone,
+  nextRunAfter,
+  nextCronTime,
+  parseCron,
+  scheduleMissedSchema,
+  scheduleRowSchema,
+  scheduleRuleInputSchema,
+  scheduleRuleSchema,
+  ScheduleSource,
+  scheduleStatusSchema,
+  scheduleTargetSchema,
+  validateTimezone,
+} from "./plugins/schedules/index.js";
+export type {
+  CreateScheduleInput,
+  CronSpec,
+  ScheduleChangedAction,
+  ScheduleMissed,
+  ScheduleRow,
+  ScheduleRule,
+  ScheduleRuleInput,
+  ScheduleSourceDeps,
+  ScheduleStatus,
+  ScheduleTarget,
+  ScheduleToolsDeps,
+  SchedulesDeps,
+  UpdateScheduleInput,
+} from "./plugins/schedules/index.js";
+export {
+  SCHEDULE_CREATE_TOOL,
+  SCHEDULE_DELETE_TOOL,
+  SCHEDULE_LIST_TOOL,
+  SCHEDULE_UPDATE_TOOL,
+} from "./plugins/schedules/names.js";
 export { SessionPlugin } from "./plugins/session/index.js";
 export { WorkspacePlugin } from "./plugins/workspace/index.js";
 export { BuiltinToolsPlugin } from "./plugins/builtin-tools/index.js";
@@ -155,6 +196,7 @@ export { credentialsRoutes } from "./plugins/trpc/routes/credentials.js";
 export { formRoutes } from "./plugins/trpc/routes/form.js";
 export { hostRoutes } from "./plugins/trpc/routes/host.js";
 export { noticeRoutes } from "./plugins/trpc/routes/notice.js";
+export { scheduleRoutes } from "./plugins/trpc/routes/schedule.js";
 export { userPluginsRoutes } from "./plugins/trpc/routes/userPlugins.js";
 export { searchRoutes } from "./plugins/trpc/routes/search.js";
 export { sessionRoutes } from "./plugins/trpc/routes/session.js";
@@ -266,6 +308,7 @@ export type {
   MessageRow,
   SessionMessagesStore,
   NoticesStore,
+  SchedulesStore,
   SearchStore,
   SessionsStore,
   Store,

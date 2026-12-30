@@ -48,6 +48,8 @@ export const HOST_ERROR_CODES = {
   "plugin-not-toggleable": "invalid-params",
   "reasoning-level-invalid": "invalid-params",
   "reasoning-level-unavailable": "invalid-params",
+  "schedule-invalid-rule": "invalid-params",
+  "schedule-target-missing": "not-found",
   "version-invalid": "invalid-params",
 
   "acp-connection-missing": "not-found",
@@ -68,6 +70,7 @@ export const HOST_ERROR_CODES = {
 
   "plugin-missing": "not-found",
   "procedure-missing": "not-found",
+  "schedule-missing": "not-found",
   "session-missing": "not-found",
   "version-not-available": "not-found",
   "workspace-cwd-missing": "not-found",

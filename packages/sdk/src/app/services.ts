@@ -9,6 +9,7 @@ import type { Handoff } from "../plugins/handoff/Handoff.js";
 import type { Mcp } from "../plugins/mcp/Mcp.js";
 import type { Models } from "../plugins/models/Models.js";
 import type { Notices } from "../plugins/notice/Notices.js";
+import type { Schedules } from "../plugins/schedules/Schedules.js";
 import type { Search } from "../plugins/search/Search.js";
 import type { Sessions } from "../plugins/session/Sessions.js";
 import type { Settings } from "../plugins/settings/Settings.js";
@@ -27,6 +28,7 @@ export interface ServiceMap {
   forms: Forms;
   models: Models;
   notices: Notices;
+  schedules: Schedules;
   sessions: Sessions;
   workspaces: Workspaces;
   credentials: Credentials;
@@ -53,6 +55,7 @@ export const SERVICE_NAMES = [
   "forms",
   "models",
   "notices",
+  "schedules",
   "sessions",
   "workspaces",
   "credentials",

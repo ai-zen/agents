@@ -11,6 +11,7 @@ import {
   McpPlugin,
   PeerSessionsPlugin,
   ScanGuardPlugin,
+  SchedulesPlugin,
   SkillsPlugin,
   TrpcPlugin,
   UnknownToolHintPlugin,
@@ -30,6 +31,7 @@ const PRODUCT_PLUGINS = [
 
   new McpPlugin(),
   new PeerSessionsPlugin(),
+  new SchedulesPlugin(),
   new HandoffPlugin(),
   new GuardPlugin(),
   new ScanGuardPlugin(),

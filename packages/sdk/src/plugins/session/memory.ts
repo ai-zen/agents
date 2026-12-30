@@ -8,6 +8,18 @@ import { passThrough, type Translator } from "../../app/translator/index.js";
 
 export const MEMORY_SOURCE_LABEL = "记忆";
 
+export const SESSION_ID_SOURCE_LABEL = "会话标识";
+
+export function sessionIdMessage(session_id: string): AgentNS.Message {
+  return new Message({
+    role: AgentNS.Role.System,
+    content: `Your session id is ${session_id}.`,
+    status: AgentNS.MessageStatus.Completed,
+    hidden: true,
+    source: { kind: "system", label: SESSION_ID_SOURCE_LABEL },
+  });
+}
+
 export const MEMORY_MAX_CHARS = 4096;
 
 export function memoryMessage(

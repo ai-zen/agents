@@ -13,7 +13,7 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { migrateSchema, MIGRATABLE_SCHEMA_VERSIONS } from "./migrate.js";
+import { migrateSchema, MIGRATABLE_SCHEMA_VERSIONS, SCHEDULES_TABLE_SQL } from "./migrate.js";
 
 import { stderrLog, type Log } from "../../app/ports.js";
 import { DATA_GENERATION } from "../../app/generation.js";
@@ -21,6 +21,7 @@ import { migratingMarkerFile } from "../../app/paths.js";
 import { assetRowSchema } from "../asset/records.js";
 import { credentialRowSchema, type CredentialRow } from "../credentials/records.js";
 import { noticeRowSchema, type NoticeRow } from "../notice/records.js";
+import { scheduleRowSchema, type ScheduleRow } from "../schedules/records.js";
 import { SNIPPET_LEAD, SNIPPET_LENGTH, TRIGRAM_MIN_LENGTH, searchTextOf } from "../search/text.js";
 import { sessionRowSchema, type SessionRow } from "../session/records.js";
 import { sessionToolsSchema } from "../session/tools.js";
@@ -34,6 +35,7 @@ import type {
   MessageRow,
   SessionMessagesStore,
   NoticesStore,
+  SchedulesStore,
   SearchStore,
   SessionsStore,
   SessionToolsStore,
@@ -43,7 +45,7 @@ import type {
 
 const IN_MEMORY = ":memory:";
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 const SCHEMA_VERSION_KEY = "schema_version";
 
@@ -132,6 +134,8 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS notices_order ON notices (created_at DESC, id);
   CREATE INDEX IF NOT EXISTS notices_session ON notices (session_id, created_at DESC, id);
+
+  ${SCHEDULES_TABLE_SQL}
 
   CREATE TABLE IF NOT EXISTS credentials (
     id        TEXT PRIMARY KEY,
@@ -681,6 +685,26 @@ export class SqliteStore implements Store {
       );
     },
   };
+  readonly schedules: SchedulesStore = {
+    get: (id) => {
+      const value = jsonOfRow(
+        this.db.prepare("SELECT payload FROM schedules WHERE id = ?").get(id),
+      );
+      return value === undefined ? undefined : scheduleRowSchema.parse(value);
+    },
+    put: (row) => {
+      this.db
+        .prepare(
+          `INSERT INTO schedules (id, payload) VALUES (?, ?)
+           ON CONFLICT (id) DO UPDATE SET payload = excluded.payload`,
+        )
+        .run(row.id, JSON.stringify(row));
+    },
+    list: () => this.scheduleRows("SELECT payload FROM schedules ORDER BY created_at, id"),
+    delete: (id) =>
+      Number(this.db.prepare("DELETE FROM schedules WHERE id = ?").run(id).changes) > 0,
+  };
+
   readonly credentials: CredentialsStore = {
     put: (row) => {
       this.db
@@ -876,6 +900,13 @@ export class SqliteStore implements Store {
       .prepare(sql)
       .all(...bind)
       .map((row) => noticeRowSchema.parse(jsonOf(row)));
+  }
+
+  private scheduleRows(sql: string, ...bind: string[]): ScheduleRow[] {
+    return this.db
+      .prepare(sql)
+      .all(...bind)
+      .map((row) => scheduleRowSchema.parse(jsonOf(row)));
   }
 
   private credentialRows(sql: string, ...bind: string[]): CredentialRow[] {

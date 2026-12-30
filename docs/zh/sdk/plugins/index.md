@@ -36,7 +36,7 @@ interface Plugin {
 
 可挂接的阶段（`StageName`，由各 `on…` 钩子名首字母小写得到）：`init`、`start`、`inboxOutputPaused`、`inboxOutputResumed`、`inboxInputPaused`、`inboxInputResumed`、`abort`、`idle`、`stop`、`kill`、`outerLoopStart`、`outerLoopEnd`、`innerLoopStart`、`innerLoopEnd`、`toolStart`、`unknownTool`、`toolEnd`。
 
-以下服务（`store`、`blobs`、`assets`、`settings`、`agents`、`forms`、`models`、`notices`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`asyncTasks` 与 `userPlugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射即 `ServiceMap`，`App` 的类型为外壳与该映射的组合，因此 `app.credentials` 的类型为 `Credentials`，直接读取 `app.sessions` / `app.mcp` 均有类型。插件在 `install` 中直接赋值，字段的清除由安装快照与回滚负责；未安装时运行期该字段为 `undefined`，读取不会抛错。判断某个服务是否存在请使用 `app.hasService(name)`；`app.serviceNames` 列出当前存在的服务名（握手的 `modules` 即为该列表）。图片模型视图属于 `app.models`：读取 `app.models.image_models()`，按设置挑选用 `app.models.pickImageModel()`。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
+以下服务（`store`、`blobs`、`assets`、`settings`、`agents`、`forms`、`models`、`notices`、`schedules`、`sessions`、`workspaces`、`credentials`、`search`、`handoff`、`guard`、`mcp`、`upgrades`、`acp`、`trpc`、`asyncTasks` 与 `userPlugins`）是 `App` 上的普通可选字段：服务名到服务类型的映射即 `ServiceMap`，`App` 的类型为外壳与该映射的组合，因此 `app.credentials` 的类型为 `Credentials`，直接读取 `app.sessions` / `app.mcp` 均有类型。插件在 `install` 中直接赋值，字段的清除由安装快照与回滚负责；未安装时运行期该字段为 `undefined`，读取不会抛错。判断某个服务是否存在请使用 `app.hasService(name)`；`app.serviceNames` 列出当前存在的服务名（握手的 `modules` 即为该列表）。图片模型视图属于 `app.models`：读取 `app.models.image_models()`，按设置挑选用 `app.models.pickImageModel()`。`ServiceMap`、`SERVICE_NAMES` 与 `ServiceName` 从包根入口导出。
 
 ## 内置插件清单
 
@@ -58,6 +58,7 @@ interface Plugin {
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`：工作目录、来源与装配，提供 `workspace.*` 路由 |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | 内置工具的来源 |
 | `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | 后台任务：`async_exec`、`async_cancel` 与结果回投 |
+| `SchedulesPlugin` | [`schedules`](schedules.md) | 定时任务：`app.schedules`、`schedule.*` 路由与 `schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | 磁盘上的 `.js` / `.mjs` 用户工具 |
 | `SkillsPlugin` | [`skills`](skills.md) | 技能与 `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP 配置、连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` 与两个任务工具、`mcp.servers.*` 路由 |
@@ -75,7 +76,7 @@ interface Plugin {
 
 ## 宿主装配的插件清单
 
-`agents-host` 装配的插件清单：预装插件由 `App` 提供，宿主仅 `app.use` 可选插件——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，以及 `acp`、`trpc`、`upgrades`，最后为 `user-plugins`（用户插件可能 `requires` 前面的插件，因此排在最后）。预装插件与上述插件的 `origin` 均为 `factory`，不可停用。
+`agents-host` 装配的插件清单：预装插件由 `App` 提供，宿主仅 `app.use` 可选插件——`builtin-tools`、`async-tasks`、`user-tools`、`skills`、`mcp`、`peer-sessions`、`schedules`、`handoff`、`guard`、`scan-guard`、`unknown-tool-hint`、`crash`、`auto-refresh`，以及 `acp`、`trpc`、`upgrades`，最后为 `user-plugins`（用户插件可能 `requires` 前面的插件，因此排在最后）。预装插件与上述插件的 `origin` 均为 `factory`，不可停用。
 
 ## 最小插件示例
 

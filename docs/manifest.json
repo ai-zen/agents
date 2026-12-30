@@ -152,6 +152,10 @@
                   {
                     "title": "平级会话",
                     "path": "zh/sdk/plugins/peer-sessions.md"
+                  },
+                  {
+                    "title": "定时任务",
+                    "path": "zh/sdk/plugins/schedules.md"
                   }
                 ]
               },
@@ -392,6 +396,10 @@
                   {
                     "title": "Peer sessions",
                     "path": "en/sdk/plugins/peer-sessions.md"
+                  },
+                  {
+                    "title": "Schedules",
+                    "path": "en/sdk/plugins/schedules.md"
                   }
                 ]
               },

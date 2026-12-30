@@ -118,3 +118,41 @@ describe("交接换手写下的存档指针（handoff_from / archived_at）", ()
     expect(withFields.archived_at).toBe(5);
   });
 });
+
+describe("换手后的会话标识与存档说明", () => {
+  it("当前上下文仍有一条自己的会话 id 消息；存档会话尾部有一条可搜索的存档说明", async () => {
+    const { app, session_id, live } = await awake();
+    const outcome = commitSwap(app, { session: live, handoffPath: "/tmp/handoff.md" });
+    const archived_id = outcome.archived_session_id;
+
+    const activeRows = app.store.sessionMessages.listBySession(session_id);
+    const identity = activeRows.at(-1);
+    expect(identity?.role).toBe("system");
+    expect(identity?.hidden).toBe(true);
+    expect(identity?.content).toBe(`Your session id is ${session_id}.`);
+    expect(identity?.source).toEqual({ kind: "system", label: "会话标识" });
+
+    const archivedRows = app.store.sessionMessages.listBySession(archived_id);
+    const note = archivedRows.at(-1);
+    expect(note?.role).toBe("system");
+    expect(note?.hidden).not.toBe(true);
+    expect(note?.source).toEqual({ kind: "system", label: "存档" });
+    expect(note?.content).toBe(`This session has been archived; its session id is ${archived_id}.`);
+
+    const hits = app.search.messages(archived_id, {
+      within: { session_id: archived_id },
+      limit: 10,
+    });
+    expect(hits.map((hit) => hit.message_id)).toContain(note?.id);
+  });
+
+  it("新建的会话只注入自己的会话 id", async () => {
+    const { app, session_id } = await awake();
+    const rows = app.store.sessionMessages.listBySession(session_id);
+    const identity = rows.find(
+      (row) => row.source?.kind === "system" && row.source.label === "会话标识",
+    );
+    expect(identity?.content).toBe(`Your session id is ${session_id}.`);
+    expect(identity?.hidden).toBe(true);
+  });
+});

@@ -1,0 +1,403 @@
+import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
+import { HostError } from "../../app/errors.js";
+import { emitFact } from "../../app/events.js";
+import { nextCronTime, validateTimezone } from "./cron.js";
+import type {
+  ScheduleMissed,
+  ScheduleRow,
+  ScheduleRule,
+  ScheduleRuleInput,
+  ScheduleTarget,
+} from "./records.js";
+
+export type SchedulesDeps = Pick<
+  App,
+  "store" | "sessions" | "workspaces" | "agents" | "events" | "clock" | "ids" | "log" | "translator"
+>;
+
+export const SCHEDULE_SOURCE_LABEL = "定时任务";
+
+const MISSED_GRACE_MS = 5 * 60_000;
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export interface CreateScheduleInput {
+  readonly target: ScheduleTarget;
+  readonly message: string;
+  readonly rule: ScheduleRuleInput;
+  readonly missed?: ScheduleMissed;
+  readonly enabled?: boolean;
+  readonly created_by?: string | null;
+}
+
+export interface UpdateScheduleInput {
+  readonly target?: ScheduleTarget;
+  readonly message?: string;
+  readonly rule?: ScheduleRuleInput;
+  readonly missed?: ScheduleMissed;
+  readonly enabled?: boolean;
+}
+
+export type ScheduleChangedAction = "created" | "updated" | "deleted" | "fired";
+
+export class Schedules {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private stopped = false;
+  private chain: Promise<void> = Promise.resolve();
+
+  constructor(private readonly app: SchedulesDeps) {}
+
+  start(): void {
+    this.stopped = false;
+    this.reschedule();
+  }
+
+  dispose(): void {
+    this.stopped = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  create(input: CreateScheduleInput): ScheduleRow {
+    const now = this.app.clock.now();
+    const message = this.validMessage(input.message);
+    const target = this.validTarget(input.target);
+    const rule = this.validRule(input.rule, now);
+    const next_run_at = nextRunAfter(rule, now);
+    if (next_run_at === null) {
+      throw this.invalidRule("the rule has no future occurrence");
+    }
+
+    const row: ScheduleRow = {
+      id: this.app.ids.next(),
+      target,
+      message,
+      rule,
+      missed: input.missed ?? "once",
+      enabled: input.enabled ?? true,
+      created_by: input.created_by ?? null,
+      next_run_at,
+      last_run_at: null,
+      last_status: null,
+      last_error: null,
+      created_at: now,
+      updated_at: now,
+    };
+    this.app.store.schedules.put(row);
+    this.changed(row.id, "created");
+    this.reschedule();
+    return row;
+  }
+
+  list(): ScheduleRow[] {
+    return this.app.store.schedules.list();
+  }
+
+  get(id: string): ScheduleRow | undefined {
+    return this.app.store.schedules.get(id);
+  }
+
+  update(id: string, input: UpdateScheduleInput): ScheduleRow {
+    const row = this.mustGet(id);
+    const now = this.app.clock.now();
+    const message = input.message === undefined ? row.message : this.validMessage(input.message);
+    const target = input.target === undefined ? row.target : this.validTarget(input.target);
+    const rule = input.rule === undefined ? row.rule : this.validRule(input.rule, now);
+    const enabled = input.enabled ?? row.enabled;
+
+    let next_run_at = row.next_run_at;
+    if (input.rule !== undefined) next_run_at = nextRunAfter(rule, now);
+    if (
+      enabled &&
+      (!row.enabled || input.rule !== undefined) &&
+      (next_run_at === null || next_run_at <= now)
+    ) {
+      next_run_at = nextRunAfter(rule, now);
+    }
+    if (enabled && next_run_at === null) {
+      throw this.invalidRule("the rule has no future occurrence");
+    }
+
+    const next: ScheduleRow = {
+      ...row,
+      target,
+      message,
+      rule,
+      missed: input.missed ?? row.missed,
+      enabled,
+      next_run_at,
+      updated_at: now,
+    };
+    this.app.store.schedules.put(next);
+    this.changed(id, "updated");
+    this.reschedule();
+    return next;
+  }
+
+  delete(id: string): boolean {
+    const row = this.app.store.schedules.get(id);
+    if (row === undefined) return false;
+    this.app.store.schedules.delete(id);
+    this.changed(id, "deleted");
+    this.reschedule();
+    return true;
+  }
+
+  tick(now: number = this.app.clock.now()): Promise<void> {
+    const run = async (): Promise<void> => {
+      const due = this.app.store.schedules
+        .list()
+        .filter((row) => row.enabled && row.next_run_at !== null && row.next_run_at <= now)
+        .sort((a, b) => (a.next_run_at ?? 0) - (b.next_run_at ?? 0));
+      for (const row of due) await this.processDue(row, now);
+      this.reschedule();
+    };
+    this.chain = this.chain.then(run, run);
+    return this.chain;
+  }
+
+  private async processDue(row: ScheduleRow, now: number): Promise<void> {
+    const current = this.app.store.schedules.get(row.id);
+    if (current === undefined || !current.enabled || current.next_run_at === null) return;
+    if (current.next_run_at > now) return;
+    const scheduled = current.next_run_at;
+    const overdue = now - scheduled;
+    const late = overdue > MISSED_GRACE_MS;
+    const next = nextRunAfter(current.rule, now);
+    const finished = current.rule.kind === "at";
+
+    if (late || current.missed === "skip") {
+      const skipped: ScheduleRow = {
+        ...current,
+        next_run_at: next,
+        enabled: next === null || finished ? false : current.enabled,
+        last_run_at: now,
+        last_status: "skipped",
+        last_error: this.app.translator.t("错过预定时刻，已跳过"),
+        updated_at: now,
+      };
+      this.app.store.schedules.put(skipped);
+      this.changed(current.id, "fired");
+      return;
+    }
+
+    const claimed: ScheduleRow = {
+      ...current,
+      next_run_at: next,
+      enabled: next === null || finished ? false : current.enabled,
+      last_run_at: now,
+      updated_at: now,
+    };
+    this.app.store.schedules.put(claimed);
+
+    let status: ScheduleRow["last_status"] = "ok";
+    let error: string | null = null;
+    let disable = false;
+    try {
+      await this.deliver(current, scheduled);
+    } catch (cause) {
+      disable = isGoneTarget(cause);
+      status = "error";
+      error = describe(cause);
+      this.app.log.warn(
+        this.app.translator.t("定时任务「{id}」触发失败：{why}", {
+          id: current.id,
+          why: error,
+        }),
+      );
+    }
+
+    const latest = this.app.store.schedules.get(current.id);
+    if (latest === undefined) return;
+    const result: ScheduleRow = {
+      ...latest,
+      last_status: status,
+      last_error: error,
+      enabled: disable ? false : latest.enabled,
+      next_run_at: disable ? null : latest.next_run_at,
+      updated_at: this.app.clock.now(),
+    };
+    this.app.store.schedules.put(result);
+    this.changed(current.id, "fired");
+  }
+
+  private async deliver(row: ScheduleRow, scheduled: number): Promise<void> {
+    const session_id = await this.targetSessionOf(row);
+    const session = await this.app.sessions.wake(session_id);
+    session.push({
+      content: row.message,
+      priority: "high",
+      source: { kind: "system", label: SCHEDULE_SOURCE_LABEL },
+      idempotency_key: `schedule:${row.id}:${scheduled}`,
+    });
+  }
+
+  private async targetSessionOf(row: ScheduleRow): Promise<string> {
+    if (row.target.kind === "session") {
+      if (this.app.sessions.row(row.target.session_id) === undefined) {
+        throw new HostError(
+          "schedule-target-missing",
+          this.app.translator.t("目标会话「{session_id}」已删除", {
+            session_id: row.target.session_id,
+          }),
+          { entity: "schedule", schedule_id: row.id },
+        );
+      }
+      return row.target.session_id;
+    }
+    try {
+      const created = await this.app.sessions.createIn(
+        row.target.workspace_id,
+        row.target.agent_id === null ? {} : { agent_id: row.target.agent_id },
+      );
+      return created.id;
+    } catch (cause) {
+      if (cause instanceof HostError && cause.code === "workspace-missing") {
+        throw new HostError(
+          "schedule-target-missing",
+          this.app.translator.t("目标工作区「{workspace_id}」已删除", {
+            workspace_id: row.target.workspace_id,
+          }),
+          { entity: "schedule", schedule_id: row.id },
+        );
+      }
+      throw cause;
+    }
+  }
+
+  private validMessage(message: string): string {
+    if (message.trim() === "") {
+      throw new HostError("input-invalid", this.app.translator.t("定时任务的消息正文不能为空"), {
+        entity: "schedule",
+        field: "message",
+      });
+    }
+    return message;
+  }
+
+  private validTarget(target: ScheduleTarget): ScheduleTarget {
+    if (target.kind === "session") {
+      if (this.app.sessions.row(target.session_id) === undefined) {
+        throw new HostError(
+          "session-missing",
+          this.app.translator.t("目标会话「{session_id}」不存在", {
+            session_id: target.session_id,
+          }),
+          { entity: "session", session_id: target.session_id },
+        );
+      }
+      return target;
+    }
+    if (this.app.workspaces.row(target.workspace_id) === undefined) {
+      throw new HostError(
+        "workspace-missing",
+        this.app.translator.t("目标工作区「{workspace_id}」不存在", {
+          workspace_id: target.workspace_id,
+        }),
+        { entity: "workspace", workspace_id: target.workspace_id },
+      );
+    }
+    if (target.agent_id !== null && this.app.agents.get(target.agent_id) === undefined) {
+      throw new HostError(
+        "agent-missing",
+        this.app.translator.t("目标助手「{agent_id}」不存在", { agent_id: target.agent_id }),
+        { entity: "agent", agent_id: target.agent_id },
+      );
+    }
+    return target;
+  }
+
+  private validRule(input: ScheduleRuleInput, now: number): ScheduleRule {
+    if (input.kind === "at") {
+      if (!Number.isFinite(input.at) || input.at <= now) {
+        throw this.invalidRule("at must be a future timestamp");
+      }
+      return { kind: "at", at: input.at };
+    }
+    if (input.kind === "every") {
+      if (!Number.isFinite(input.every) || !Number.isInteger(input.every) || input.every <= 0) {
+        throw this.invalidRule("every must be a positive integer number of milliseconds");
+      }
+      return { kind: "every", every: input.every };
+    }
+    const tz = input.tz === undefined || input.tz === null ? defaultTimezone() : input.tz;
+    try {
+      validateTimezone(tz);
+    } catch {
+      throw this.invalidRule(`unknown timezone: ${tz}`);
+    }
+    try {
+      if (nextCronTime(input.expr, tz, now) === null) {
+        throw this.invalidRule("the cron expression has no future occurrence");
+      }
+    } catch (cause) {
+      if (cause instanceof HostError) throw cause;
+      throw this.invalidRule(describe(cause));
+    }
+    return { kind: "cron", expr: input.expr, tz };
+  }
+
+  private invalidRule(why: string): HostError {
+    return new HostError(
+      "schedule-invalid-rule",
+      this.app.translator.t("定时规则无效：{why}", { why }),
+      { entity: "schedule", field: "rule" },
+    );
+  }
+
+  private mustGet(id: string): ScheduleRow {
+    const row = this.app.store.schedules.get(id);
+    if (row === undefined) {
+      throw new HostError(
+        "schedule-missing",
+        this.app.translator.t("定时任务「{schedule_id}」不存在", { schedule_id: id }),
+        { entity: "schedule", schedule_id: id },
+      );
+    }
+    return row;
+  }
+
+  private changed(schedule_id: string, action: ScheduleChangedAction): void {
+    emitFact(this.app.events, { name: "schedule.changed", schedule_id, action });
+  }
+
+  private reschedule(): void {
+    if (this.stopped) return;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+
+    const now = this.app.clock.now();
+    let earliest: number | null = null;
+    for (const row of this.app.store.schedules.list()) {
+      if (!row.enabled || row.next_run_at === null) continue;
+      if (earliest === null || row.next_run_at < earliest) earliest = row.next_run_at;
+    }
+    if (earliest === null) return;
+
+    const delay = Math.max(0, Math.min(earliest - now, MAX_TIMEOUT_MS));
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.tick().catch((cause: unknown) => {
+        this.app.log.warn(
+          this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
+        );
+      });
+    }, delay);
+    this.timer.unref?.();
+  }
+}
+
+export function nextRunAfter(rule: ScheduleRule, from: number): number | null {
+  if (rule.kind === "at") return rule.at > from ? rule.at : null;
+  if (rule.kind === "every") return from + rule.every;
+  return nextCronTime(rule.expr, rule.tz, from);
+}
+
+export function defaultTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function isGoneTarget(cause: unknown): boolean {
+  return cause instanceof HostError && cause.code === "schedule-target-missing";
+}

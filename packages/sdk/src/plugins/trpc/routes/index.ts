@@ -10,6 +10,7 @@ import { mcpRoutes } from "./mcp.js";
 import { modelsRoutes } from "./models.js";
 import { noticeRoutes } from "./notice.js";
 import { userPluginsRoutes } from "./userPlugins.js";
+import { scheduleRoutes } from "./schedule.js";
 import { searchRoutes } from "./search.js";
 import { sessionRoutes } from "./session.js";
 import { settingsRoutes } from "./settings.js";
@@ -29,6 +30,7 @@ export const builtinRoutes = [
   workspaceRoutes,
   sessionRoutes,
   noticeRoutes,
+  scheduleRoutes,
   assetRoutes,
   formRoutes,
   searchRoutes,

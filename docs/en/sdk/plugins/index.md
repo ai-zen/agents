@@ -36,7 +36,7 @@ Inside `install` you receive the same `App` the host itself uses:
 
 The stages that can be hooked (`StageName`, the `on…` hook names with a lower-case first letter) are: `init`, `start`, `inboxOutputPaused`, `inboxOutputResumed`, `inboxInputPaused`, `inboxInputResumed`, `abort`, `idle`, `stop`, `kill`, `outerLoopStart`, `outerLoopEnd`, `innerLoopStart`, `innerLoopEnd`, `toolStart`, `unknownTool`, `toolEnd`.
 
-The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models`, `notices`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `asyncTasks` and `userPlugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap`, and the type of `App` is the shell combined with that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing it is handled by the install snapshot and rollback. A service whose plugin is not installed is `undefined` at runtime, and reading it does not throw. Use `app.hasService(name)` to check whether a service is present; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list). The image-model view lives on `app.models`: read `app.models.image_models()` and pick through `app.models.pickImageModel()`. `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are exported from the package root.
+The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models`, `notices`, `schedules`, `sessions`, `workspaces`, `credentials`, `search`, `handoff`, `guard`, `mcp`, `upgrades`, `acp`, `trpc`, `asyncTasks` and `userPlugins`) are plain optional fields on `App`: the name-to-type map is `ServiceMap`, and the type of `App` is the shell combined with that map, so `app.credentials` is typed `Credentials` and reading `app.sessions` / `app.mcp` is typed directly. A plugin assigns the field in `install`; clearing it is handled by the install snapshot and rollback. A service whose plugin is not installed is `undefined` at runtime, and reading it does not throw. Use `app.hasService(name)` to check whether a service is present; `app.serviceNames` lists the service names that are present (the handshake's `modules` is that list). The image-model view lives on `app.models`: read `app.models.image_models()` and pick through `app.models.pickImageModel()`. `ServiceMap`, `SERVICE_NAMES` and `ServiceName` are exported from the package root.
 
 ## The built-in plugins
 
@@ -58,6 +58,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`: working directories, sources and assembly, with the `workspace.*` routes |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | The source of the built-in tools |
 | `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_cancel` and result delivery |
+| `SchedulesPlugin` | [`schedules`](schedules.md) | Schedules: `app.schedules`, the `schedule.*` routes and `schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | `.js` / `.mjs` user tools on disk |
 | `SkillsPlugin` | [`skills`](skills.md) | Skills and `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP configuration, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` and the two task tools, with the `mcp.servers.*` routes |
@@ -75,7 +76,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models
 
 ## Plugins assembled by `agents-host`
 
-The plugin list `agents-host` assembles: the preinstalled plugins come with `App`, so the host only calls `app.use` for the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`, and last `user-plugins` (a user plugin may list the earlier plugins in `requires`, so they have to be in place by then). The preinstalled plugins and the plugins listed above all have `origin: "factory"` and cannot be disabled.
+The plugin list `agents-host` assembles: the preinstalled plugins come with `App`, so the host only calls `app.use` for the optional ones — `builtin-tools`, `async-tasks`, `user-tools`, `skills`, `mcp`, `peer-sessions`, `schedules`, `handoff`, `guard`, `scan-guard`, `unknown-tool-hint`, `crash`, `auto-refresh`, then `acp`, `trpc`, `upgrades`, and last `user-plugins` (a user plugin may list the earlier plugins in `requires`, so they have to be in place by then). The preinstalled plugins and the plugins listed above all have `origin: "factory"` and cannot be disabled.
 
 ## A minimal plugin
 

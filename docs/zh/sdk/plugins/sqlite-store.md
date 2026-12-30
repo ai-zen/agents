@@ -1,6 +1,6 @@
 # SQLite 存储（sqlite-store）
 
-`sqlite-store` 插件为宿主提供基于 SQLite 的持久化存储：工作区、会话、消息、素材、通知与凭据都保存在 `<数据根>/v2/ai-zen.db` 中（模型目录在 `<数据根>/v2/models.json`）。该插件预装于 `App`，使用 `agents-host` 时无需任何配置；如需在测试或嵌入式场景中改用内存实现，请参阅[内存存储](memory-store.md)。
+`sqlite-store` 插件为宿主提供基于 SQLite 的持久化存储：工作区、会话、消息、素材、通知、定时任务与凭据都保存在 `<数据根>/v2/ai-zen.db` 中（模型目录在 `<数据根>/v2/models.json`）。该插件预装于 `App`，使用 `agents-host` 时无需任何配置；如需在测试或嵌入式场景中改用内存实现，请参阅[内存存储](memory-store.md)。
 
 ## 提供内容
 
@@ -15,7 +15,7 @@
 
 `install` 中挂载 `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`；构造时传入实例（`new SqliteStorePlugin(store)`）则直接使用该实例。
 
-`Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、素材与素材文件映射、访问令牌凭据。模型目录不在库表中，由 `models` 插件读写成 `models.json`。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用（`within` 支持 `session_id`、`session_ids` 与 `workspace_id`）。`SessionMessagesStore.window` 按 `seq` 区间读取一条消息及其前后上下文，供 `read_session_content` 使用。
+`Store` 保存以下记录，由各域插件通过 `app.store` 的对应子存储读写：工作区、会话、会话工具、会话消息、会话收件箱、通知、定时任务、素材与素材文件映射、访问令牌凭据。模型目录不在库表中，由 `models` 插件读写成 `models.json`。会话消息另建 FTS5 全文索引（`trigram` 分词），供 `search.messages` 使用（`within` 支持 `session_id`、`session_ids` 与 `workspace_id`）。`SessionMessagesStore.window` 按 `seq` 区间读取一条消息及其前后上下文，供 `read_session_content` 使用。
 
 `batch(work)` 把回调包在一个事务中，只接受同步回调，且不支持嵌套：嵌套调用抛出 `batch does not nest: an inner rollback would also undo the outer transaction`，回调返回 Promise 时抛出 `batch accepts synchronous work only: COMMIT would run before its first await`。
 
@@ -33,12 +33,12 @@
 | 检查项 | 位置 | 当前版本 | 与当前版本不同时 |
 |---|---|---|---|
 | 数据格式版本 | `PRAGMA user_version` | `2`（`DATA_GENERATION`） | 既不为 `0` 也不为 `2` 时拒绝打开：不归档、不重建，`install` 抛出错误 |
-| 结构版本 | `meta` 表的 `schema_version` | `9` | 读不到时拒绝打开，文件保持原样；版本 `7` 或 `8` 在原库上迁移到 `9`；其他版本归档旧库并新建空库 |
+| 结构版本 | `meta` 表的 `schema_version` | `10` | 读不到时拒绝打开，文件保持原样；版本 `7`、`8` 或 `9` 在原库上迁移到 `10`；其他版本归档旧库并新建空库 |
 
 - 文件不存在或为 0 字节：按当前结构直接创建，写入 `PRAGMA user_version` 与 `meta.schema_version`。
 - 迁移进行期间数据库旁写有标记文件 `ai-zen.db.migrating`（内容为 `{ pid, from, to }`），迁移结束即删除，供等待宿主就绪的 `ensureHost` 报出 `migrating` 阶段并在迁移期间顺延等待（见[参考](../reference.md)）。
-- 版本 `7` 或 `8` 的库在原库上迁移（事务内完成）：`7 → 8` 重建各表，列名与 payload 键改为 snake_case（消息内容段的 `assetId` / `mimeType` 一并改名）；`8 → 9` 把会话 `ext.handoff.auto_handoff` 的布尔值并为三态 `off` / `on` / `smart`：停留在旧缺省值的会话取 `smart`，创建后改过的照旧映射为 `on` / `off`，存档会话取 `off`。迁移失败时回滚，再按下一项归档旧库并新建空库。
-- 版本既不是 9 也不可迁移：旧库连同 `-wal` / `-shm` 一起改名为 `ai-zen.db.bak-<时间戳>`（重名时依次追加 `-1`、`-2`），随后新建空库；旧历史不会迁移。归档路径记录在 `SqliteStore.archivedDatabase`（`{ file, archived }`）中，`app.start()` 在已安装 `notice` 插件时推送一条 `database-archived` 告警通知，同时输出 `log.warn` 告警。
+- 版本 `7`、`8` 或 `9` 的库在原库上迁移（事务内完成）：`7 → 8` 重建各表，列名与 payload 键改为 snake_case（消息内容段的 `assetId` / `mimeType` 一并改名）；`8 → 9` 把会话 `ext.handoff.auto_handoff` 的布尔值并为三态 `off` / `on` / `smart`：停留在旧缺省值的会话取 `smart`，创建后改过的照旧映射为 `on` / `off`，存档会话取 `off`；`9 → 10` 补建 `schedules` 表与 `schedules_next_run` 索引，不改动旧表。迁移失败时回滚，再按下一项归档旧库并新建空库。
+- 版本既不是 10 也不可迁移：旧库连同 `-wal` / `-shm` 一起改名为 `ai-zen.db.bak-<时间戳>`（重名时依次追加 `-1`、`-2`），随后新建空库；旧历史不会迁移。归档路径记录在 `SqliteStore.archivedDatabase`（`{ file, archived }`）中，`app.start()` 在已安装 `notice` 插件时推送一条 `database-archived` 告警通知，同时输出 `log.warn` 告警。
 - 打开时执行 `PRAGMA foreign_keys = ON` 与 `PRAGMA journal_mode = WAL`。
 
 拒绝打开时的错误文案：

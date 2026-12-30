@@ -15,7 +15,18 @@ import {
   type MigratedRecord,
 } from "../../app/legacy.js";
 
-export const MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [7, 8];
+export const MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [7, 8, 9];
+
+export const SCHEDULES_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS schedules (
+    id          TEXT PRIMARY KEY,
+    payload     TEXT    NOT NULL,
+    enabled     INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.enabled')) STORED,
+    next_run_at INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.next_run_at')) STORED,
+    created_at  INTEGER GENERATED ALWAYS AS (json_extract(payload, '$.created_at')) STORED
+  );
+  CREATE INDEX IF NOT EXISTS schedules_next_run ON schedules (next_run_at);
+`;
 
 const LEGACY_TABLES = [
   "workspaces",
@@ -189,14 +200,33 @@ export function migrateSchema(
     Object.assign(tables, migrateSchema7To8(db, schema, 8).tables);
     version = 8;
   }
-  if (version === 8 && targetVersion === 9) {
-    tables.sessions = migrateSchema8To9(db, targetVersion);
+  if (version === 8) {
+    tables.sessions = migrateSchema8To9(db, 9);
     version = 9;
+  }
+  if (version === 9 && targetVersion === 10) {
+    tables.schedules = migrateSchema9To10(db, targetVersion);
+    version = 10;
   }
   if (version !== targetVersion) {
     throw new Error(`没有从 schema_version ${fromVersion} 到 ${targetVersion} 的迁移`);
   }
   return { tables };
+}
+
+function migrateSchema9To10(db: DatabaseSync, targetVersion: number): number {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(SCHEDULES_TABLE_SQL);
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(targetVersion));
+    db.exec("COMMIT");
+    return 0;
+  } catch (cause) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw cause;
+  }
 }
 
 function migrateSchema8To9(db: DatabaseSync, targetVersion: number): number {

@@ -3,6 +3,7 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { AssetRow } from "../plugins/asset/records.js";
 import type { CredentialRow } from "../plugins/credentials/records.js";
 import type { NoticeRow } from "../plugins/notice/records.js";
+import type { ScheduleRow } from "../plugins/schedules/records.js";
 import type { MessageSearchScope, SearchHit } from "../plugins/search/records.js";
 import type { SessionRow } from "../plugins/session/records.js";
 import type { SessionTools } from "../plugins/session/tools.js";
@@ -104,6 +105,13 @@ export interface NoticesStore {
   clearBySession(session_id: string): number;
 }
 
+export interface SchedulesStore {
+  get(id: string): ScheduleRow | undefined;
+  put(row: ScheduleRow): void;
+  list(): ScheduleRow[];
+  delete(id: string): boolean;
+}
+
 export interface AssetsStore {
   get(id: string): AssetRow | undefined;
   put(row: AssetRow): void;
@@ -140,6 +148,7 @@ export interface Store {
 
   readonly sessionInbox: SessionInboxStore;
   readonly notices: NoticesStore;
+  readonly schedules: SchedulesStore;
   readonly assets: AssetsStore;
   readonly credentials: CredentialsStore;
   readonly search: SearchStore;

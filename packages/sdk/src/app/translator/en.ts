@@ -27,6 +27,19 @@ export const en: Record<string, string> = {
 
   "交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {session_id}":
     "The handoff document has been written to {path}; memory was transferred, and the previous memory is kept as the archived session {session_id}",
+  "该会话已存档，会话 id 为 {session_id}。":
+    "This session has been archived; its session id is {session_id}.",
+  "定时规则无效：{why}": "Invalid schedule rule: {why}",
+  "错过预定时刻，已跳过": "Missed the scheduled time; skipped",
+  "定时任务「{id}」触发失败：{why}": 'Schedule "{id}" failed to fire: {why}',
+  "定时任务调度轮次失败：{why}": "The schedule tick failed: {why}",
+  定时任务的消息正文不能为空: "A schedule message must not be empty",
+  "定时任务「{schedule_id}」不存在": 'Schedule "{schedule_id}" does not exist',
+  "目标会话「{session_id}」已删除": 'The target session "{session_id}" was deleted',
+  "目标会话「{session_id}」不存在": 'The target session "{session_id}" does not exist',
+  "目标工作区「{workspace_id}」已删除": 'The target workspace "{workspace_id}" was deleted',
+  "目标工作区「{workspace_id}」不存在": 'The target workspace "{workspace_id}" does not exist',
+  "目标助手「{agent_id}」不存在": 'The target agent "{agent_id}" does not exist',
   "交接已取消：本会话未产出文档": "Handoff cancelled: this session produced no document",
   "交接失败：{reason}": "Handoff failed: {reason}",
 

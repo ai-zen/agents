@@ -22,6 +22,7 @@ export type AppEventName =
   | "session.inboxChanged"
   | "notice.changed"
   | "notice.cleared"
+  | "schedule.changed"
   | "form.requested"
   | "form.answered"
   | "session.requestBlocked"

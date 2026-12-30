@@ -4,9 +4,10 @@ import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
+import type { Translator } from "../../app/translator/index.js";
 import type { Session } from "../session/Session.js";
 import type { SessionRow } from "../session/records.js";
-import { memoryMessage } from "../session/memory.js";
+import { memoryMessage, sessionIdMessage } from "../session/memory.js";
 import { isPromptRow, promptCopyOf, promptHeadCountOf } from "../session/prompt.js";
 import { toolsRecordOf } from "../session/tools.js";
 import { HostError } from "../../app/errors.js";
@@ -47,6 +48,17 @@ export function breakpointMessage(handoffPath: string): AgentNS.Message {
 }
 
 export const HANDOFF_RESUME_SOURCE_LABEL = "handoff-resume";
+
+export const ARCHIVE_SOURCE_LABEL = "存档";
+
+export function archiveNoteMessage(archived_session_id: string, t: Translator): AgentNS.Message {
+  return new Message({
+    role: AgentNS.Role.System,
+    content: t("该会话已存档，会话 id 为 {session_id}。", { session_id: archived_session_id }),
+    status: AgentNS.MessageStatus.Completed,
+    source: { kind: "system", label: ARCHIVE_SOURCE_LABEL },
+  });
+}
 
 export interface ResumeArchiveFacts {
   readonly archived_session_id: string;
@@ -131,6 +143,8 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
   const breakpoint = breakpointMessage(input.handoffPath);
 
   const memory = row.lineage === null ? [memoryMessage(app.paths.memoryFile, app.log)] : [];
+  const identity = sessionIdMessage(session_id);
+  const archiveNote = archiveNoteMessage(archived.id, app.translator.t);
   const tools = toolsRecordOf(session.agent.tools);
 
   const moved = app.store.batch(() => {
@@ -141,9 +155,11 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
       app.store.sessionMessages.upsert(archived.id, promptCopyOf(message));
 
     const moved = app.store.sessionMessages.reassign(session_id, archived.id, { keep: kept });
+    app.store.sessionMessages.upsert(archived.id, archiveNote);
 
     app.store.sessionMessages.upsert(session_id, breakpoint);
     for (const message of memory) app.store.sessionMessages.upsert(session_id, message);
+    app.store.sessionMessages.upsert(session_id, identity);
     // 换手后是全新的上下文，冻结的首启工具清单必须跟着换：不然交接前的「工具变更」消息已被归档，模型只剩旧表
     app.store.sessionTools.put(session_id, { sent: tools, told: tools.map((one) => ({ ...one })) });
     return moved;
@@ -151,7 +167,7 @@ export function commitSwap(app: SwapDeps, input: SwapInput): SwapOutcome {
 
   const messages = session.agent.messages;
   const from = Math.min(promptHeadCountOf(messages), messages.length);
-  messages.splice(from, messages.length - from, breakpoint, ...memory);
+  messages.splice(from, messages.length - from, breakpoint, ...memory, identity);
   session.agent.sent_tools.splice(0, session.agent.sent_tools.length, ...tools);
 
   try {

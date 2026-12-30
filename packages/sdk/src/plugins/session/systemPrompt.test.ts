@@ -146,7 +146,8 @@ describe("Sessions.createIn 的 system_prompt", () => {
     expect(messages.at(-1)?.hidden).toBe(true);
 
     expect(messages[0]).toMatchObject({ role: "system", content: DEFINITION_PROMPT });
-    expect(String(messages.at(-2)?.content)).toContain(bench.memoryFile);
+    expect(String(messages.at(-2)?.content)).toBe(`Your session id is ${session_id}.`);
+    expect(String(messages.at(-3)?.content)).toContain(bench.memoryFile);
   });
 
   it("responses 面：同样收得下（位置保得住的那一族）", async () => {

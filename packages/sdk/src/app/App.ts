@@ -118,6 +118,8 @@ export class AppCore {
 
   notices?: ServiceMap["notices"];
 
+  schedules?: ServiceMap["schedules"];
+
   sessions?: ServiceMap["sessions"];
 
   workspaces?: ServiceMap["workspaces"];
@@ -490,6 +492,7 @@ export class AppCore {
       assets: this.hasService("assets"),
       sessions: this.hasService("sessions"),
       asyncTasks: this.hasService("asyncTasks"),
+      schedules: this.hasService("schedules"),
     };
     return domains[name];
   }

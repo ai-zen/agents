@@ -6,7 +6,7 @@
 
 | Item | Value |
 |---|---|
-| Exports | `HandoffPlugin`, `Handoff`; the package root also exports the swap helpers `commitSwap`, `createResumeInstruction`, `earlierArchivesOf`, `rollbackSwap` and `traceBeforeSwap` |
+| Exports | `HandoffPlugin`, `Handoff`; the package root also exports the swap helpers `commitSwap`, `createResumeInstruction`, `earlierArchivesOf`, `rollbackSwap`, `traceBeforeSwap`, `archiveNoteMessage` and `ARCHIVE_SOURCE_LABEL` |
 | Plugin id | `handoff` |
 | Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `cellsOf` / `withCells` |
 | Procedures | `handoff.start`, `handoff.cancel`, `handoff.status`, `session.updateAutoHandoff` |
@@ -67,12 +67,14 @@ When a handoff succeeds, two fields are written on session rows (no schema migra
 - The moved history lands on a new archived session row carrying `archived_at` (the moment of the swap) and `handoff_from` (the old row's own `handoff_from`, that is the earlier archive, or `null`).
 - The current row's `handoff_from` points at the new archived session id. Following `handoff_from` backwards walks the whole archive chain; `earlierArchivesOf` returns the chain before a given archived row.
 
-The high-priority message pushed into the current session after a swap (source label `handoff-resume`) states the archived session id taken over this time and, when present, the earlier archived chain, and mentions that `find_session_content` and `read_session_content` can search and read those old sessions. It is an ordinary user message stored in the history.
+The high-priority message pushed into the current session after a swap (source label `handoff-resume`) states the archived session id taken over this time and, when present, the earlier archived chain, and mentions that `find_session_content` and `read_session_content` can search and read those old sessions. It is an ordinary user message stored in the history; the current session's own id is given by the session id message in its context (`Your session id is <id>.`, injected by the session plugin at creation and re-inserted on a swap), and the resume note does not repeat it.
+
+One searchable system message is appended to the tail of the archived session's history (source label `存档`, not hidden): `This session has been archived; its session id is <archived_id>.` (Chinese source: `该会话已存档，会话 id 为 {session_id}。`), so anyone reading the archive later with `find_session_content` / `read_session_content` can confirm the archived session's id.
 
 ## Relations to other modules
 
 - [Guard (guard)](guard.md): `GuardPlugin` requires this plugin (`requires: ["handoff"]`) and reads the session and definition cells claimed here; `session.updateThresholds` is provided by `guard`.
-- Sessions: [Session (session)](session.md) keeps the handoff state that `handoff.status` and `handoff.cancel` read (for the meaning, see [Sessions](../../host/guide/sessions.md)); the archived session, the hidden breakpoint message and the resume instruction labelled `handoff-resume` are written by this plugin (see [Thresholds and handoff](../../host/guide/sessions.md)).
+- Sessions: [Session (session)](session.md) keeps the handoff state that `handoff.status` and `handoff.cancel` read (for the meaning, see [Sessions](../../host/guide/sessions.md)); the archived session, the hidden breakpoint message, the archive note at the tail of the archive, the re-inserted session id message and the resume instruction labelled `handoff-resume` are written by this plugin (see [Thresholds and handoff](../../host/guide/sessions.md)).
 - [Skills (skills)](skills.md): source of the handoff template.
 - [Plugins](index.md): the plugin interface and the built-in plugin list.
 

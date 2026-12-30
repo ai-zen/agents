@@ -34,7 +34,7 @@ app.use(new MemoryBlobsPlugin());
 
 ## Differences from the SQLite store
 
-- Records are kept in process memory: workspaces, sessions, session tools, messages, the inbox, notices, assets and their file mapping, credentials. The model catalog is not part of the store; it lives in `models.json`. They are empty after a restart.
+- Records are kept in process memory: workspaces, sessions, session tools, messages, the inbox, notices, schedules, assets and their file mapping, credentials. The model catalog is not part of the store; it lives in `models.json`. They are empty after a restart.
 - `archivedDatabase` is always `undefined`: nothing is archived and no `database-archived` notice is pushed.
 - `batch(work)` runs the callback directly: no transaction is opened, a Promise may be returned, and records already written stay when the callback throws.
 - `close()` clears all of the records above instead of closing a file handle.

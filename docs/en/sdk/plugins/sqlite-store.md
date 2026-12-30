@@ -1,6 +1,6 @@
 # SQLite store (sqlite-store)
 
-The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, sessions, messages, assets, notices and credentials live in `<data root>/v2/ai-zen.db` (the model catalog lives in `<data root>/v2/models.json`). It is preinstalled on `App`, so anyone running `agents-host` needs no configuration for it; for tests or embedded use that want an in-memory implementation, see [Memory store](memory-store.md).
+The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, sessions, messages, assets, notices, schedules and credentials live in `<data root>/v2/ai-zen.db` (the model catalog lives in `<data root>/v2/models.json`). It is preinstalled on `App`, so anyone running `agents-host` needs no configuration for it; for tests or embedded use that want an in-memory implementation, see [Memory store](memory-store.md).
 
 ## What it provides
 
@@ -15,7 +15,7 @@ The `sqlite-store` plugin gives the host its SQLite-backed store: workspaces, se
 
 `install` mounts `new SqliteStore(app.paths.databaseFile, app.log, app.translator.t)`; passing an instance to the constructor (`new SqliteStorePlugin(store)`) uses that instance instead.
 
-`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, assets and their file mapping, access-token credentials. The model catalog is not in the database; the `models` plugin reads and writes `models.json`. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages` (its `within` supports `session_id`, `session_ids` and `workspace_id`). `SessionMessagesStore.window` reads one message with its surrounding context by `seq` range, backing `read_session_content`.
+`Store` holds the records that the domain plugins read and write through its sub-stores: workspaces, sessions, session tools, session messages, the session inbox, notices, schedules, assets and their file mapping, access-token credentials. The model catalog is not in the database; the `models` plugin reads and writes `models.json`. Session messages also get an FTS5 full-text index (`trigram` tokenizer) that backs `search.messages` (its `within` supports `session_id`, `session_ids` and `workspace_id`). `SessionMessagesStore.window` reads one message with its surrounding context by `seq` range, backing `read_session_content`.
 
 `batch(work)` wraps the callback in a single transaction; it takes synchronous callbacks only and does not nest. Nesting throws `batch does not nest: an inner rollback would also undo the outer transaction`, and a callback that returns a Promise throws `batch accepts synchronous work only: COMMIT would run before its first await`.
 
@@ -33,11 +33,11 @@ Opening the database checks two versions in order and appends the outcome to `lo
 | Check | Location | Current | When it differs |
 |---|---|---|---|
 | Data format version | `PRAGMA user_version` | `2` (`DATA_GENERATION`) | Anything other than `0` or `2`: opening is refused, nothing is archived or rebuilt, and `install` throws |
-| Schema version | `schema_version` in the `meta` table | `9` | Unreadable: opening is refused and the file is left as it is; version `7` or `8` is migrated in place to `9`; any other version: the old database is archived and a new empty one is created |
+| Schema version | `schema_version` in the `meta` table | `10` | Unreadable: opening is refused and the file is left as it is; version `7`, `8` or `9` is migrated in place to `10`; any other version: the old database is archived and a new empty one is created |
 
 - A file that does not exist or is 0 bytes is created with the current schema, including `PRAGMA user_version` and `meta.schema_version`.
 - While the migration runs, a marker file `ai-zen.db.migrating` (holding `{ pid, from, to }`) sits next to the database and is removed when the migration ends; `ensureHost` reads it to report the `migrating` stage and to extend its wait for as long as the migration runs (see the [reference](../reference.md)).
-- A version `7` or `8` database is migrated in place, inside a transaction: `7 → 8` rebuilds the tables with snake_case columns and payload keys (including `assetId` / `mimeType` in message content sections); `8 → 9` folds the boolean `ext.handoff.auto_handoff` of session rows into the three modes `off` / `on` / `smart`: sessions still carrying the old defaults become `smart`, values changed after creation map to `on` / `off`, and archive sessions become `off`. A failed migration rolls back, after which the next rule applies.
+- A version `7`, `8` or `9` database is migrated in place, inside a transaction: `7 → 8` rebuilds the tables with snake_case columns and payload keys (including `assetId` / `mimeType` in message content sections); `8 → 9` folds the boolean `ext.handoff.auto_handoff` of session rows into the three modes `off` / `on` / `smart`: sessions still carrying the old defaults become `smart`, values changed after creation map to `on` / `off`, and archive sessions become `off`; `9 → 10` creates the `schedules` table and the `schedules_next_run` index without touching old tables. A failed migration rolls back, after which the next rule applies.
 - An unmigratable schema version renames the old database together with `-wal` / `-shm` to `ai-zen.db.bak-<timestamp>` (appending `-1`, `-2` on name clashes) and creates an empty database; the old history is not migrated. `SqliteStore.archivedDatabase` records `{ file, archived }`, `app.start()` pushes a `database-archived` warning notice when the `notice` plugin is installed, and a `log.warn` line is written as well.
 - Opening runs `PRAGMA foreign_keys = ON` and `PRAGMA journal_mode = WAL`.
 

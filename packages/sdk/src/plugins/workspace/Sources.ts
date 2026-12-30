@@ -3,7 +3,7 @@ import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
 import type { Dimension, Permissions } from "../agents/Permissions.js";
 import type { RecordUndo } from "../../app/scope.js";
 
-export type DomainName = "assets" | "sessions" | "asyncTasks";
+export type DomainName = "assets" | "sessions" | "asyncTasks" | "schedules";
 
 export interface Candidate {
   readonly name: string;
