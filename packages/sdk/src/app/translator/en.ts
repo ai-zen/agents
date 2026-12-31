@@ -859,8 +859,17 @@ export const en: Record<string, string> = {
     'Schedule "{id}" delivered: wake {wake} ms, push {push} ms',
   "定时任务调度：检测到系统挂起（墙钟走了 {wall} ms，单调时钟走了 {mono} ms）":
     "Scheduler: the system resumed from suspend (wall clock advanced {wall} ms, monotonic clock {mono} ms)",
-  "定时任务「{id}」错过了预定时刻 {ms} ms（系统挂起期间）：补跑一次":
-    'Schedule "{id}" missed its slot by {ms} ms (during system suspend): running it once now',
+  "定时任务「{id}」错过的档期晚了 {ms} ms：补跑一次":
+    'Schedule "{id}" missed its slot by {ms} ms: running it once now',
+  防止系统睡眠: "Keep the system from sleeping",
+  "有启用的定时任务时阻止系统进入空闲睡眠（屏幕照常可关）；关闭后完全交给系统电源设置":
+    "While any schedule is enabled, stops the system from entering idle sleep (the display can still turn off); turn it off to leave sleep entirely to the system power settings",
+  "无法防止系统睡眠（启动「{command}」失败：{why}）":
+    'Cannot keep the system from sleeping (starting "{command}" failed: {why})',
+  "防止系统睡眠的「{command}」退出了（退出码 {code}）":
+    'The keep-awake helper "{command}" exited (exit code {code})',
+  "已防止系统进入空闲睡眠（定时任务待触发；屏幕照常可关）":
+    "Keeping the system out of idle sleep while schedules are pending (the display can still turn off)",
   "唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms":
     'Waking session "{id}": step "{step}" took {ms} ms',
   "向会话「{session_id}」投递消息耗时 {total} ms（查重 {keyed} ms、落库 {persist} ms、入队 {queue} ms）":

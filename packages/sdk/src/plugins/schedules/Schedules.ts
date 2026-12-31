@@ -2,6 +2,7 @@ import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
 import { emitFact } from "../../app/events.js";
+import { KeepAwake, KEEP_AWAKE_SETTING } from "./KeepAwake.js";
 import { nextCronTime, validateTimezone } from "./cron.js";
 import type {
   ScheduleMissed,
@@ -13,7 +14,16 @@ import type {
 
 export type SchedulesDeps = Pick<
   App,
-  "store" | "sessions" | "workspaces" | "agents" | "events" | "clock" | "ids" | "log" | "translator"
+  | "store"
+  | "sessions"
+  | "workspaces"
+  | "agents"
+  | "events"
+  | "clock"
+  | "ids"
+  | "log"
+  | "translator"
+  | "settings"
 >;
 
 export const SCHEDULE_SOURCE_LABEL = "定时任务";
@@ -27,8 +37,8 @@ const SCAN_INTERVAL_MS = 60_000;
 const SUSPEND_MIN_MS = 10_000;
 
 export interface TickOptions {
-  /** 上一次轮次到这一次之间系统挂起过（睡眠）：超宽限的 once 档期补跑一次。 */
-  readonly resumedFromSuspend?: boolean;
+  /** 系统刚从挂起恢复或宿主刚启动后的第一轮：超宽限的 once 档期补跑一次。 */
+  readonly recovered?: boolean;
 }
 
 export interface CreateScheduleInput {
@@ -55,12 +65,15 @@ export class Schedules {
   private stopped = false;
   private chain: Promise<void> = Promise.resolve();
   private lastTick: { readonly wall: number; readonly monotonic: number } | undefined;
+  private readonly keepAwake: KeepAwake;
 
-  constructor(private readonly app: SchedulesDeps) {}
+  constructor(private readonly app: SchedulesDeps) {
+    this.keepAwake = new KeepAwake(app.log, app.translator.t);
+  }
 
   start(): void {
     this.stopped = false;
-    void this.reschedule().catch((cause: unknown) => {
+    void this.tick(this.app.clock.now(), { recovered: true }).catch((cause: unknown) => {
       this.app.log.warn(
         this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
       );
@@ -69,6 +82,7 @@ export class Schedules {
 
   dispose(): void {
     this.stopped = true;
+    this.keepAwake.release();
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -159,19 +173,19 @@ export class Schedules {
   }
 
   tick(now: number = this.app.clock.now(), options: TickOptions = {}): Promise<void> {
-    const resumed = options.resumedFromSuspend === true;
+    const recovered = options.recovered === true;
     const run = async (): Promise<void> => {
       const due = (await this.app.store.schedules.list())
         .filter((row) => row.enabled && row.next_run_at !== null && row.next_run_at <= now)
         .sort((a, b) => (a.next_run_at ?? 0) - (b.next_run_at ?? 0));
-      for (const row of due) await this.processDue(row, now, resumed);
+      for (const row of due) await this.processDue(row, now, recovered);
       await this.reschedule();
     };
     this.chain = this.chain.then(run, run);
     return this.chain;
   }
 
-  private async processDue(row: ScheduleRow, now: number, resumed: boolean): Promise<void> {
+  private async processDue(row: ScheduleRow, now: number, recovered: boolean): Promise<void> {
     const current = await this.app.store.schedules.get(row.id);
     if (current === undefined || !current.enabled || current.next_run_at === null) return;
     if (current.next_run_at > now) return;
@@ -181,7 +195,7 @@ export class Schedules {
     const next = nextRunAfter(current.rule, now);
     const finished = current.rule.kind === "at";
 
-    if ((late && !resumed) || current.missed === "skip") {
+    if ((late && !recovered) || current.missed === "skip") {
       const skipped: ScheduleRow = {
         ...current,
         next_run_at: next,
@@ -198,7 +212,7 @@ export class Schedules {
 
     if (late) {
       this.app.log.info(
-        this.app.translator.t("定时任务「{id}」错过了预定时刻 {ms} ms（系统挂起期间）：补跑一次", {
+        this.app.translator.t("定时任务「{id}」错过的档期晚了 {ms} ms：补跑一次", {
           id: current.id,
           ms: overdue,
         }),
@@ -413,6 +427,9 @@ export class Schedules {
       if (!row.enabled || row.next_run_at === null) continue;
       if (earliest === null || row.next_run_at < earliest) earliest = row.next_run_at;
     }
+    this.keepAwake.hold(
+      earliest !== null && this.app.settings.read<boolean>(KEEP_AWAKE_SETTING) === true,
+    );
     if (earliest === null) return;
 
     const delay = earliest - now;
@@ -420,13 +437,11 @@ export class Schedules {
     this.timer = setTimeout(() => {
       this.timer = undefined;
       const at = this.app.clock.now();
-      void this.tick(at, { resumedFromSuspend: this.resumedFromSuspend(at) }).catch(
-        (cause: unknown) => {
-          this.app.log.warn(
-            this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
-          );
-        },
-      );
+      void this.tick(at, { recovered: this.resumedFromSuspend(at) }).catch((cause: unknown) => {
+        this.app.log.warn(
+          this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
+        );
+      });
     }, wait);
     this.timer.unref?.();
   }

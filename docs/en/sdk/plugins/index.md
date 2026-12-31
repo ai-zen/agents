@@ -58,7 +58,7 @@ The services (`store`, `blobs`, `assets`, `settings`, `agents`, `forms`, `models
 | `WorkspacePlugin` | [`workspace`](workspace.md) | `app.workspaces`: working directories, sources and assembly, with the `workspace.*` routes |
 | `BuiltinToolsPlugin` | [`builtin-tools`](builtin-tools.md) | The source of the built-in tools |
 | `AsyncTasksPlugin` | [`async-tasks`](async-tasks.md) | Background tasks: `async_exec`, `async_cancel` and result delivery |
-| `SchedulesPlugin` | [`schedules`](schedules.md) | Schedules: `app.schedules`, the `schedule.*` routes and `schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` |
+| `SchedulesPlugin` | [`schedules`](schedules.md) | Schedules: `app.schedules`, the `schedule.*` routes, the `schedule_*` tools and the `keep_awake` setting |
 | `UserToolsPlugin` | [`user-tools`](user-tools.md) | `.js` / `.mjs` user tools on disk |
 | `SkillsPlugin` | [`skills`](skills.md) | Skills and `load_skill` |
 | `McpPlugin` | [`mcp`](mcp.md) | MCP configuration, connections, `load_mcp` / `call_mcp_tool` / `read_mcp_resource` and the two task tools, with the `mcp.servers.*` routes |

@@ -36,6 +36,7 @@ Writes go through `settings.set { key, value, layer?, workspace_id? }`: the user
 | `child_reclaim_minutes` | number, from `0` | `10` | How many idle minutes a leaf session of a non-root branch gets before its agent is stopped in memory only (records and history are kept); `0` disables reclaim |
 | `attend_silences_reply` | boolean | `true` | Whether viewing a child session (attending it) suppresses its automatic answer back to the parent session |
 | `autoRefreshTools` | `inner-loop-start`, `outer-loop-start`, `off` | `inner-loop-start` | When tools, skills or MCP servers added to the directory become visible to the model |
+| `keep_awake` | boolean | `true` | While any schedule is enabled, stops the system from entering idle sleep (the display can still turn off); turn it off to leave sleep to the system power settings |
 | `aborted_strategy` | `keep`, `drop` | `keep` | Whether an interrupted round is kept in the next request (a missing tool result is supplied as an `abort` result carrying the reason) or dropped whole |
 | `default_migration_model` | model id | `deepseek-flash` | The model used for migration |
 

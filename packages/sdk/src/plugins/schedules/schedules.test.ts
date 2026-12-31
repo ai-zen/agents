@@ -13,7 +13,14 @@ import { MemoryBlobs } from "../memory-blobs/MemoryBlobs.js";
 import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { seedCatalog, tempDir, testSeed, toolContext, writeSettings } from "../../../test/bed.js";
+import {
+  seedCatalog,
+  tempDir,
+  testSeed,
+  toolContext,
+  until,
+  writeSettings,
+} from "../../../test/bed.js";
 import { pathsFor } from "../../app/paths.js";
 import { assemble } from "../workspace/Assembly.js";
 import { createHostApiRouter } from "../trpc/router.js";
@@ -400,12 +407,47 @@ describe("调度执行", () => {
     const once = await make("once", "挂起后补跑");
     const skip = await make("skip", "挂起后不补");
 
-    await bed.app.schedules.tick(bed.now.value, { resumedFromSuspend: true });
+    await bed.app.schedules.tick(bed.now.value, { recovered: true });
 
     expect((await bed.app.schedules.get(once.id))?.last_status).toBe("ok");
     expect(await scheduleMessagesIn(bed.app, bed.session_id, "挂起后补跑")).toHaveLength(1);
     expect((await bed.app.schedules.get(skip.id))?.last_status).toBe("skipped");
     expect(await scheduleMessagesIn(bed.app, bed.session_id, "挂起后不补")).toEqual([]);
+  });
+
+  it("宿主启动：过期的 once 档期（过了宽限期）启动后的第一轮补跑一次，skip 仍跳过", async () => {
+    const before = await bench();
+    const past = before.now.value - 6 * 60_000;
+    const make = async (missed: "once" | "skip", label: string) => {
+      const row = await before.app.schedules.create({
+        target: { kind: "session", session_id: before.session_id },
+        message: label,
+        rule: { kind: "every", every: 600_000 },
+        missed,
+      });
+      await before.store.schedules.put({ ...row, next_run_at: past });
+      return row;
+    };
+    const once = await make("once", "启动后补跑");
+    const skip = await make("skip", "启动后不补");
+    const root = before.root;
+    const store = before.store;
+    const now = before.now;
+    await before.app.stop();
+    opened.splice(
+      opened.findIndex((one) => one.app === before.app),
+      1,
+    );
+
+    const targetId = before.session_id;
+    const after = await bench({ root, store, now });
+    await until(
+      async () => (await scheduleMessagesIn(after.app, targetId, "启动后补跑")).length > 0,
+      "启动后的第一轮把过期的 once 档期补跑了",
+    );
+    expect((await after.app.schedules.get(once.id))?.last_status).toBe("ok");
+    expect((await after.app.schedules.get(skip.id))?.last_status).toBe("skipped");
+    expect(await scheduleMessagesIn(after.app, targetId, "启动后不补")).toEqual([]);
   });
 
   it("重启恢复：重新装配后仍从存储里接上未完成的任务", async () => {

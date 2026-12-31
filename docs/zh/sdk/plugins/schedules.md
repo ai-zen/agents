@@ -49,14 +49,15 @@
 
 - `missed: "once"`（默认）且超出预定时刻不超过 5 分钟：补跑一次，然后推进到下一次未来档期。
 - `missed: "skip"`：任何过期档期都不补跑，推进到下一次未来档期并记 `last_status: "skipped"`、`last_error` 为「错过预定时刻，已跳过」。
-- 超过 5 分钟宽限期：`skip` 跳过；`once` 也跳过，除非这一轮是从系统挂起（睡眠）中恢复的——此时 `once` 补跑一次（记一条 info 日志），`skip` 仍跳过。
+- 超过 5 分钟宽限期：`skip` 跳过；`once` 也跳过，除非这一轮是系统从挂起恢复后的一轮或宿主启动后的第一轮——这两种情况下 `once` 补跑一次（记一条 info 日志），`skip` 仍跳过。
 - 一次性任务的档期被跳过时 `next_run_at` 为 `null` 且 `enabled` 置为 `false`。
 
 ## 调度与投递
 
 - 调度在宿主进程内进行（数据根单实例锁保证只有一个宿主）。`start()` 从 store 恢复未完成任务；每次新建、修改、删除任务以及每次调度轮次后重新按最早一条安排定时器。
 - 不靠一次性长定时器：定时器每次最多等 60 秒（`SCAN_INTERVAL_MS`），到达时扫一遍到期任务；若最早一条的 `next_run_at` 落在未来 60 秒内，就按它到点的确切剩余毫秒安排一个短定时器（近似精确触发）。定时器调用 `unref`，`dispose()` 与插件卸载/宿主关闭会清掉定时器。
-- 系统挂起（睡眠）期间定时器不跑；唤醒后的第一个轮次就能发现过期的任务。每轮比较墙钟（`Date.now`，含挂起时间）与单调时钟（`performance.now`，不含挂起时间）的增量，差值达到 10 秒即认定刚从挂起中恢复（`SUSPEND_MIN_MS`），用于上面的 `once` 补跑判定。
+- 系统挂起（睡眠）期间定时器不跑；唤醒后的第一个轮次就能发现过期的任务。每轮比较墙钟（`Date.now`，含挂起时间）与单调时钟（`performance.now`，不含挂起时间）的增量，差值达到 10 秒即认定刚从挂起中恢复（`SUSPEND_MIN_MS`）；`start()` 的第一轮也按同样的补跑规则处理。
+- 只要还有启用的定时任务，就在宿主进程里持有防睡眠声明（设置项 `keep_awake`，默认 `true`；设为 `false` 则完全交给系统电源设置）：Linux 起一个以宿主 pid 为看守的 `systemd-inhibit --what=sleep --mode=block` 进程，macOS 起 `caffeinate -i -w <宿主 pid>`，Windows 起 PowerShell 调用 `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)`；三者都只阻止系统空闲睡眠，不阻止显示器关闭/锁屏。启用任务清空或 `dispose()` 时释放。
 - 到点先占位：先写入 `last_run_at` 并把 `next_run_at` 推进到下一次未来档期（一次性任务推进为 `null` 并停用），再执行投递；进程若在投递前崩溃，重启后不会重复投这一档。
 - 目标为已有会话（`kind: "session"`）：会话记录不存在（已删除）时停用任务（`enabled: false`、`next_run_at: null`），记 `last_status: "error"` 与原因；会话存在则先 `wake` 拿到 agent（没有 agent 时唤醒它），再投递。
 - 目标为新建会话（`kind: "new-session"`）：每次触发先在工作区创建新会话（`lineage` 为 `null`），唤醒它并投递；工作区已不存在时同样停用任务并记原因。

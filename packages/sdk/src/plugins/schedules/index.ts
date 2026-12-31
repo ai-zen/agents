@@ -1,5 +1,6 @@
 import type { App } from "../../app/App.js";
 import type { Plugin } from "../../app/Plugin.js";
+import { keepAwakeSetting } from "./KeepAwake.js";
 import { scheduleRoutes } from "../trpc/routes/schedule.js";
 import { Schedules } from "./Schedules.js";
 import { ScheduleSource } from "./ScheduleSource.js";
@@ -43,9 +44,10 @@ export { scheduleRoutes } from "../trpc/routes/schedule.js";
 
 export class SchedulesPlugin implements Plugin {
   readonly id = "schedules";
-  readonly needs = ["sessions", "workspaces", "agents"] as const;
+  readonly needs = ["sessions", "workspaces", "agents", "settings"] as const;
 
   install(app: App): void {
+    app.settings.register(keepAwakeSetting);
     const schedules = new Schedules(app);
     app.schedules = schedules;
     app.sources.register(new ScheduleSource(app));

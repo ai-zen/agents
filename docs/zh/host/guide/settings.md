@@ -36,6 +36,7 @@ locale: zh
 | `child_reclaim_minutes` | 数字，`0` 起 | `10` | 非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；`0` 表示不回收 |
 | `attend_silences_reply` | 布尔 | `true` | 查看子会话（值守）时，是否屏蔽该子会话对父会话的自动回话 |
 | `autoRefreshTools` | `inner-loop-start`、`outer-loop-start`、`off` | `inner-loop-start` | 目录中新增工具、技能或 MCP 后模型何时可见 |
+| `keep_awake` | 布尔 | `true` | 有启用的定时任务时阻止系统进入空闲睡眠（屏幕照常可关）；关掉则完全交给系统电源设置 |
 | `aborted_strategy` | `keep`、`drop` | `keep` | 被中断的回合是保留进下一轮请求（缺的工具结果补一条 `abort` 结果，正文写理由），还是整块丢掉 |
 | `default_migration_model` | 模型 id | `deepseek-flash` | 迁移使用的模型 |
 
