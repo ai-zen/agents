@@ -49,13 +49,14 @@ When a scheduler tick (`tick`) finds an `enabled` schedule with `next_run_at <= 
 
 - `missed: "once"` (default) and no more than 5 minutes past the scheduled time: catch up once, then advance to the next future slot.
 - `missed: "skip"`: never catch up an overdue slot; advance to the next future slot and record `last_status: "skipped"` with `last_error` set to `Missed the scheduled time; skipped` (Chinese source: `错过预定时刻，已跳过`).
-- More than 5 minutes past the scheduled time: both `once` and `skip` skip it, record `skipped`, and advance straight to the next future slot.
+- More than 5 minutes past the scheduled time: `skip` skips it; `once` skips it too, unless the tick knows the system just resumed from suspend (sleep) — then `once` catches up once (with an info log line) and `skip` still skips.
 - A skipped one-shot slot leaves `next_run_at` as `null` and sets `enabled` to `false`.
 
 ## Scheduling and delivery
 
 - Scheduling runs inside the host process (the data-root single-instance lock guarantees there is only one host). `start()` recovers unfinished schedules from the store; a timer is re-armed for the earliest schedule after every create, update, delete and tick.
-- One timer wait is capped at 2147483647 milliseconds (the `setTimeout` limit), so farther schedules wait in chunks; the timer is `unref`ed, and `dispose()`, plugin uninstall and host shutdown clear it.
+- No long one-shot timer: the timer waits at most 60 seconds at a time (`SCAN_INTERVAL_MS`) and scans for due schedules when it fires; if the earliest `next_run_at` lies within the next 60 seconds, a short timer is armed for the exact remaining milliseconds (near-precise firing). The timer is `unref`ed, and `dispose()`, plugin uninstall and host shutdown clear it.
+- Timers do not run while the system is suspended (sleep); the first tick after wake finds the overdue schedules. Every tick compares how far the wall clock (`Date.now`, includes suspend time) and the monotonic clock (`performance.now`, excludes it) advanced; a difference of 10 seconds or more means the system just resumed from suspend (`SUSPEND_MIN_MS`), which drives the `once` catch-up rule above.
 - A due slot is claimed first: `last_run_at` is written and `next_run_at` advances to the next future slot (or `null`, with the schedule disabled, for a one-shot) before delivery starts, so a crash before delivery does not redeliver that slot after restart.
 - Existing-session target (`kind: "session"`): when the session record is gone (deleted) the schedule is disabled (`enabled: false`, `next_run_at: null`) with `last_status: "error"` and the reason; otherwise the session is woken first if it has no agent and then receives the message.
 - New-session target (`kind: "new-session"`): each fire creates a new session in the workspace (`lineage` `null`), wakes it and delivers the message; a missing workspace also disables the schedule with the reason.

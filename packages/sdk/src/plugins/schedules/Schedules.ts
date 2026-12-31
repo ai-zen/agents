@@ -20,7 +20,16 @@ export const SCHEDULE_SOURCE_LABEL = "定时任务";
 
 const MISSED_GRACE_MS = 5 * 60_000;
 
-const MAX_TIMEOUT_MS = 2_147_483_647;
+// 分钟级扫描：远的目标每分钟看一次，临近（≤ 60 s）的精确 arm 一个短定时器
+const SCAN_INTERVAL_MS = 60_000;
+
+// 两次调度轮次之间墙钟比单调时钟多走这么久，就当作系统刚从挂起中恢复（睡眠）
+const SUSPEND_MIN_MS = 10_000;
+
+export interface TickOptions {
+  /** 上一次轮次到这一次之间系统挂起过（睡眠）：超宽限的 once 档期补跑一次。 */
+  readonly resumedFromSuspend?: boolean;
+}
 
 export interface CreateScheduleInput {
   readonly target: ScheduleTarget;
@@ -45,6 +54,7 @@ export class Schedules {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   private chain: Promise<void> = Promise.resolve();
+  private lastTick: { readonly wall: number; readonly monotonic: number } | undefined;
 
   constructor(private readonly app: SchedulesDeps) {}
 
@@ -148,19 +158,20 @@ export class Schedules {
     return true;
   }
 
-  tick(now: number = this.app.clock.now()): Promise<void> {
+  tick(now: number = this.app.clock.now(), options: TickOptions = {}): Promise<void> {
+    const resumed = options.resumedFromSuspend === true;
     const run = async (): Promise<void> => {
       const due = (await this.app.store.schedules.list())
         .filter((row) => row.enabled && row.next_run_at !== null && row.next_run_at <= now)
         .sort((a, b) => (a.next_run_at ?? 0) - (b.next_run_at ?? 0));
-      for (const row of due) await this.processDue(row, now);
+      for (const row of due) await this.processDue(row, now, resumed);
       await this.reschedule();
     };
     this.chain = this.chain.then(run, run);
     return this.chain;
   }
 
-  private async processDue(row: ScheduleRow, now: number): Promise<void> {
+  private async processDue(row: ScheduleRow, now: number, resumed: boolean): Promise<void> {
     const current = await this.app.store.schedules.get(row.id);
     if (current === undefined || !current.enabled || current.next_run_at === null) return;
     if (current.next_run_at > now) return;
@@ -170,7 +181,7 @@ export class Schedules {
     const next = nextRunAfter(current.rule, now);
     const finished = current.rule.kind === "at";
 
-    if (late || current.missed === "skip") {
+    if ((late && !resumed) || current.missed === "skip") {
       const skipped: ScheduleRow = {
         ...current,
         next_run_at: next,
@@ -183,6 +194,15 @@ export class Schedules {
       await this.app.store.schedules.put(skipped);
       this.changed(current.id, "fired");
       return;
+    }
+
+    if (late) {
+      this.app.log.info(
+        this.app.translator.t("定时任务「{id}」错过了预定时刻 {ms} ms（系统挂起期间）：补跑一次", {
+          id: current.id,
+          ms: overdue,
+        }),
+      );
     }
 
     const claimed: ScheduleRow = {
@@ -238,7 +258,7 @@ export class Schedules {
     const beforeWake = this.app.clock.now();
     const session = await this.app.sessions.wake(session_id);
     const afterWake = this.app.clock.now();
-    session.push({
+    await session.push({
       content: row.message,
       priority: "high",
       source: { kind: "system", label: SCHEDULE_SOURCE_LABEL },
@@ -395,16 +415,41 @@ export class Schedules {
     }
     if (earliest === null) return;
 
-    const delay = Math.max(0, Math.min(earliest - now, MAX_TIMEOUT_MS));
+    const delay = earliest - now;
+    const wait = delay <= 0 ? 0 : Math.min(delay, SCAN_INTERVAL_MS);
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.tick().catch((cause: unknown) => {
-        this.app.log.warn(
-          this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
-        );
-      });
-    }, delay);
+      const at = this.app.clock.now();
+      void this.tick(at, { resumedFromSuspend: this.resumedFromSuspend(at) }).catch(
+        (cause: unknown) => {
+          this.app.log.warn(
+            this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
+          );
+        },
+      );
+    }, wait);
     this.timer.unref?.();
+  }
+
+  // 墙钟（Date.now）包括挂起时间，performance.now 的单调时钟不包括：两者差值突增即刚睡过
+  private resumedFromSuspend(now: number): boolean {
+    const monotonic = performance.now();
+    const previous = this.lastTick;
+    this.lastTick = { wall: now, monotonic };
+    if (previous === undefined) return false;
+    const wall = now - previous.wall;
+    const elapsed = monotonic - previous.monotonic;
+    if (wall - elapsed < SUSPEND_MIN_MS) return false;
+    this.app.log.info(
+      this.app.translator.t(
+        "定时任务调度：检测到系统挂起（墙钟走了 {wall} ms，单调时钟走了 {mono} ms）",
+        {
+          wall,
+          mono: elapsed,
+        },
+      ),
+    );
+    return true;
   }
 }
 

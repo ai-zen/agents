@@ -123,7 +123,7 @@ export class AsyncTasks {
       return;
     }
     try {
-      session.push({ content, priority: "high", source: { kind: "tool", label } });
+      await session.push({ content, priority: "high", source: { kind: "tool", label } });
     } catch (cause) {
       this.app.log.warn(
         this.app.translator.t(

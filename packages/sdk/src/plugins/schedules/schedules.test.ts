@@ -383,6 +383,31 @@ describe("调度执行", () => {
     expect(await scheduleMessagesIn(bed.app, bed.session_id, "超过宽限期")).toEqual([]);
   });
 
+  it("系统挂起后恢复：超宽限期的 once 档期补跑一次，skip 仍跳过", async () => {
+    const bed = await bench();
+    const due = bed.now.value - 6 * 60_000;
+    const make = async (missed: "once" | "skip", label: string) => {
+      const row = await bed.app.schedules.create({
+        target: { kind: "session", session_id: bed.session_id },
+        message: label,
+        rule: { kind: "every", every: 600_000 },
+        missed,
+      });
+      const placed = { ...row, next_run_at: due };
+      await bed.app.store.schedules.put(placed);
+      return placed;
+    };
+    const once = await make("once", "挂起后补跑");
+    const skip = await make("skip", "挂起后不补");
+
+    await bed.app.schedules.tick(bed.now.value, { resumedFromSuspend: true });
+
+    expect((await bed.app.schedules.get(once.id))?.last_status).toBe("ok");
+    expect(await scheduleMessagesIn(bed.app, bed.session_id, "挂起后补跑")).toHaveLength(1);
+    expect((await bed.app.schedules.get(skip.id))?.last_status).toBe("skipped");
+    expect(await scheduleMessagesIn(bed.app, bed.session_id, "挂起后不补")).toEqual([]);
+  });
+
   it("重启恢复：重新装配后仍从存储里接上未完成的任务", async () => {
     const before = await bench();
     const at = before.now.value + 5_000;

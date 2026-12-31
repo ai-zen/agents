@@ -52,7 +52,7 @@ export function createSessionNoticePort(
       }
 
       try {
-        session.push({
+        await session.push({
           content: noticeText(notice, t),
           priority: "high",
           source: { kind: "tool", label: `mcp:${notice.server}` },
