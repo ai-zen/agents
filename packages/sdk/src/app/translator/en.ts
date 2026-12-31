@@ -869,7 +869,6 @@ export const en: Record<string, string> = {
     "Scanning workspace files took {ms} ms ({count} files)",
   "重新加载工作区「{workspace_id}」耗时 {ms} ms":
     'Reloading workspace "{workspace_id}" took {ms} ms',
-  "工具「{name}」耗时 {ms} ms": 'Tool "{name}" took {ms} ms',
   防止系统睡眠: "Keep the system from sleeping",
   "有启用的定时任务时阻止系统进入空闲睡眠（屏幕照常可关）；关闭后完全交给系统电源设置":
     "While any schedule is enabled, stops the system from entering idle sleep (the display can still turn off); turn it off to leave sleep entirely to the system power settings",
