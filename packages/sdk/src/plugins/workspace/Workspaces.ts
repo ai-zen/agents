@@ -231,10 +231,20 @@ export class Workspaces {
 
     if (!this.mentionInFlight.has(workspace_id)) {
       this.mentionInFlight.add(workspace_id);
+      const startedAt = this.app.clock.now();
       void listIn(cwd, this.app.clock)
-        .then((files) =>
-          this.mentionCache.set(workspace_id, { cwd, scannedAt: this.app.clock.now(), files }),
-        )
+        .then((files) => {
+          this.mentionCache.set(workspace_id, { cwd, scannedAt: this.app.clock.now(), files });
+          const took = this.app.clock.now() - startedAt;
+          if (took >= 1_000) {
+            this.app.log.info(
+              this.app.translator.t("扫描工作区文件耗时 {ms} ms（{count} 个）", {
+                ms: took,
+                count: files.length,
+              }),
+            );
+          }
+        })
         .catch(() => undefined)
         .finally(() => this.mentionInFlight.delete(workspace_id));
     }
@@ -257,6 +267,7 @@ export class Workspaces {
       );
     }
     const cwd = row.cwd;
+    const startedAt = this.app.clock.now();
 
     const opened = this.get(workspace_id);
     const liveWorkspace =
@@ -327,6 +338,16 @@ export class Workspaces {
 
       seated,
     });
+
+    const took = this.app.clock.now() - startedAt;
+    if (took >= 1_000) {
+      this.app.log.info(
+        this.app.translator.t("重新加载工作区「{workspace_id}」耗时 {ms} ms", {
+          workspace_id,
+          ms: took,
+        }),
+      );
+    }
 
     return {
       workspace_id,

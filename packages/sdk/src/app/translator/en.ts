@@ -861,6 +861,15 @@ export const en: Record<string, string> = {
     "Scheduler: the system resumed from suspend (wall clock advanced {wall} ms, monotonic clock {mono} ms)",
   "定时任务「{id}」错过的档期晚了 {ms} ms：补跑一次":
     'Schedule "{id}" missed its slot by {ms} ms: running it once now',
+  "存储操作「{method}」耗时 {ms} ms": 'Store operation "{method}" took {ms} ms',
+  "读取素材文件耗时 {ms} ms": "Reading an asset file took {ms} ms",
+  "写入素材文件耗时 {ms} ms": "Writing an asset file took {ms} ms",
+  "删除素材文件耗时 {ms} ms": "Deleting an asset file took {ms} ms",
+  "扫描工作区文件耗时 {ms} ms（{count} 个）":
+    "Scanning workspace files took {ms} ms ({count} files)",
+  "重新加载工作区「{workspace_id}」耗时 {ms} ms":
+    'Reloading workspace "{workspace_id}" took {ms} ms',
+  "工具「{name}」耗时 {ms} ms": 'Tool "{name}" took {ms} ms',
   防止系统睡眠: "Keep the system from sleeping",
   "有启用的定时任务时阻止系统进入空闲睡眠（屏幕照常可关）；关闭后完全交给系统电源设置":
     "While any schedule is enabled, stops the system from entering idle sleep (the display can still turn off); turn it off to leave sleep entirely to the system power settings",

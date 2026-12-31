@@ -8,6 +8,6 @@ export class FileBlobsPlugin implements Plugin {
   readonly id = "file-blobs";
 
   install(app: App): void {
-    app.blobs = new FileBlobs(app.paths.blobDir);
+    app.blobs = new FileBlobs(app.paths.blobDir, app.log, app.translator.t);
   }
 }

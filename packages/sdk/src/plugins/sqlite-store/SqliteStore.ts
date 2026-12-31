@@ -101,7 +101,7 @@ export class SqliteStore implements Store {
     t: Translator = passThrough,
   ): Promise<SqliteStore> {
     const worker = spawnWorker();
-    const store = new SqliteStore(worker);
+    const store = new SqliteStore(worker, log, t);
     try {
       const translations: Record<string, string> = {};
       for (const text of OPEN_MESSAGE_TEXTS) translations[text] = t(text);
@@ -119,7 +119,6 @@ export class SqliteStore implements Store {
 
   archivedDatabase: ArchivedDatabase | undefined;
 
-  private readonly worker: Worker;
   private readonly pending = new Map<number, PendingRequest>();
   private readonly batchContext = new AsyncLocalStorage<true>();
   private nextId = 1;
@@ -127,8 +126,11 @@ export class SqliteStore implements Store {
   private closed = false;
   private closePromise: Promise<void> | undefined;
 
-  private constructor(worker: Worker) {
-    this.worker = worker;
+  private constructor(
+    private readonly worker: Worker,
+    private readonly log: Log,
+    private readonly t: Translator,
+  ) {
     worker.on("message", (message: WorkerResponse) => this.onMessage(message));
     worker.on("error", (cause: Error) => this.failPending(cause));
     worker.on("exit", (code: number) => {
@@ -152,20 +154,28 @@ export class SqliteStore implements Store {
     for (const one of pending) one.reject(cause);
   }
 
-  private request(method: string, args: readonly unknown[]): Promise<unknown> {
-    if (this.closed) return Promise.reject(new Error("the store is closed"));
-    return new Promise((resolve, reject) => {
-      const id = this.nextId;
-      this.nextId += 1;
-      this.pending.set(id, { resolve, reject });
-      const message: WorkerRequest = { id, method, args };
-      try {
-        this.worker.postMessage(message);
-      } catch (cause) {
-        this.pending.delete(id);
-        reject(cause);
+  private async request(method: string, args: readonly unknown[]): Promise<unknown> {
+    if (this.closed) throw new Error("the store is closed");
+    const startedAt = Date.now();
+    try {
+      return await new Promise((resolve, reject) => {
+        const id = this.nextId;
+        this.nextId += 1;
+        this.pending.set(id, { resolve, reject });
+        const message: WorkerRequest = { id, method, args };
+        try {
+          this.worker.postMessage(message);
+        } catch (cause) {
+          this.pending.delete(id);
+          reject(cause);
+        }
+      });
+    } finally {
+      const took = Date.now() - startedAt;
+      if (took >= 1_000) {
+        this.log.info(this.t("存储操作「{method}」耗时 {ms} ms", { method, ms: took }));
       }
-    });
+    }
   }
 
   private serialize<T>(task: () => Promise<T>): Promise<T> {

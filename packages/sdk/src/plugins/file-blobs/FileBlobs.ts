@@ -2,9 +2,15 @@ import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Blobs } from "../../store/Store.js";
+import { stderrLog, type Log } from "../../app/ports.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
 export class FileBlobs implements Blobs {
-  constructor(private readonly dir: string) {}
+  constructor(
+    private readonly dir: string,
+    private readonly log: Log = stderrLog,
+    private readonly t: Translator = passThrough,
+  ) {}
 
   async has(id: string): Promise<boolean> {
     try {
@@ -17,18 +23,28 @@ export class FileBlobs implements Blobs {
   }
 
   async get(id: string): Promise<Uint8Array | undefined> {
+    const startedAt = Date.now();
     try {
       return new Uint8Array(await readFile(this.pathOf(id)));
     } catch (cause) {
       if (isMissing(cause)) return undefined;
       throw cause;
+    } finally {
+      const took = Date.now() - startedAt;
+      if (took >= 1_000) this.log.info(this.t("读取素材文件耗时 {ms} ms", { ms: took }));
     }
   }
 
   async put(id: string, bytes: Uint8Array): Promise<void> {
-    const target = this.pathOf(id);
-    await mkdir(this.dir, { recursive: true });
-    await writeFile(target, bytes);
+    const startedAt = Date.now();
+    try {
+      const target = this.pathOf(id);
+      await mkdir(this.dir, { recursive: true });
+      await writeFile(target, bytes);
+    } finally {
+      const took = Date.now() - startedAt;
+      if (took >= 1_000) this.log.info(this.t("写入素材文件耗时 {ms} ms", { ms: took }));
+    }
   }
 
   pathOf(id: string): string {
@@ -39,7 +55,13 @@ export class FileBlobs implements Blobs {
   }
 
   async delete(id: string): Promise<void> {
-    await rm(this.pathOf(id), { force: true });
+    const startedAt = Date.now();
+    try {
+      await rm(this.pathOf(id), { force: true });
+    } finally {
+      const took = Date.now() - startedAt;
+      if (took >= 1_000) this.log.info(this.t("删除素材文件耗时 {ms} ms", { ms: took }));
+    }
   }
 }
 
