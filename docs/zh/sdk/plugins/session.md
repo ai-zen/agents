@@ -61,15 +61,16 @@
 |---|---|
 | `row(id)` / `list(workspace_id?)` / `get(id)` | 会话记录与运行中会话的查找；`get` 返回 `Promise<Session>`，会话未运行时为 `undefined` |
 | `runOnce(request)` | 一次性调用：按 `agent_id` 读定义（`agents.refresh`）、按该定义解析模型、发现来源并装配工具，用 `lifetime: "one-shot"` 的 Agent 跑完一轮后返回消息；不建会话、不写库（入参类型 `RunOnceRequest`） |
-| `liveIfAssembled(id, live)` | 等待运行中会话装配完成；装配失败时记录告警并返回 `undefined` |
+| `liveOf(id, what?)` / `liveOrUndefined(id)` / `liveIfAssembled(id, live, what?)` | 取运行中会话并等待装配完成：`liveOf` 先按 id 查运行实例，未运行或装配失败时返回 `undefined`（装配失败且给了 `what` 时按 `what` 记录告警）；`liveOrUndefined` 同样按 id 查，装配失败时按固定文案记录告警并返回 `undefined`；`liveIfAssembled` 直接等待给定的 live Promise，给了 `what` 时同样按它告警 |
 | `isAttended(id)` / `setAttended(id, attended, connection)` | 会话是否有任何人值守，以及以某条连接（`AbortSignal`）为身份置位或撤销值守；只在内存中，连接断开、会话关闭或删除时清掉 |
 | `beginHandoff` / `endHandoff` / `cancelHandoff` / `isHandingOff` / `suppressesPersist` | 交接手牌：交接进行中再次调用 `beginHandoff` 返回 `handoff-in-progress`；`suppressPersist` 标记期间会话不把消息写入数据库；会话视图的 `handing_off` 取自 `isHandingOff` |
 | `refreshModels(workspace_id?)` / `reassemble(workspace_id?, options?)` | 按当前目录重新解析模型、重新装配运行中会话的工具清单，由模型目录写入与 `workspace.reload` 调用；`options.tool_change` 取 `refresh` 时把冻结的工具清单直接换成当前装配的一份（缺省 `hint`：保留清单并按差额追加一条隐藏工具变更消息），见[能力概览与权限](../../host/guide/capabilities.md) |
+| `restart(id, options?)` | 关闭当前运行实例并重新唤醒同一会话（保留排队与暂停闸）；`options.tool_change` 同 `reassemble`，`agents.reload` 用 `refresh` 重建该定义下的活会话 |
 | `diagnostics(id)` | 读取该会话装配时被剔除的能力报告（见[能力](../../host/guide/capabilities.md)） |
 | `contextOf(id)` | 该会话的上下文摘要（对应 `session.context`）：工作区目录、解析出的模型、记忆文件路径与装配允许的工具/技能/MCP 名字；会话无记录时返回 `session-missing`，模型无法解析时抛出与解析模型相同的错误 |
 | `reclaimIdle()` / `gc()` | 回收空闲的非主叶子子会话：对运行中、无人值守且未在交接的叶子子会话调用 `close`（只停掉 agent，记录与历史保留）并返回被回收的会话 id；`reclaimIdle` 要求空闲超过设置项 `child_reclaim_minutes` 分钟且设置项不为 `0`，宿主每分钟调用一次；`gc` 不看时限与设置项，立即回收 |
 | `closeAll()` | 关闭全部运行中会话，由 `app.stop()` 调用 |
-| `openPeerSession` / `post` / `statusOf` / `wakeForPeer` | 平级会话的创建、投递、状态与唤醒，供 `peer-sessions` 插件使用；子会话在进入 `idle` 时把最近一条 assistant 回答投给 `lineage` 指向的会话，有人值守的子会话除外 |
+| `openPeerSession` / `post` / `updateForPeer` / `statusOf` / `wakeForPeer` | 平级会话的创建、投递、更新（名称与血缘）、状态与唤醒，供 `peer-sessions` 插件使用；子会话在进入 `idle` 时把最近一条 assistant 回答投给 `lineage` 指向的会话，有人值守的子会话除外 |
 | `onRowChanged` / `watchRows` | 行记录变化的订阅，供实时流使用 |
 
 ## 会话的装配与依赖
