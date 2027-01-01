@@ -33,7 +33,6 @@ export async function startDocument(
   input: {
     readonly session_id: string;
     readonly mode?: HandoffMode;
-    readonly now?: () => Date;
     readonly minHandoffBytes?: number;
   },
 ): Promise<{ session_id: string; mode: HandoffMode }> {
@@ -47,7 +46,6 @@ export async function startDocument(
     session_id: input.session_id,
     mode,
     ticket,
-    ...(input.now === undefined ? {} : { now: input.now }),
     ...(input.minHandoffBytes === undefined ? {} : { minHandoffBytes: input.minHandoffBytes }),
   };
   void runDocument(app, request).catch((cause: unknown) => {
@@ -223,21 +221,12 @@ async function runTrip(
   const trace = await traceBeforeSwap(app, request.session_id, plan.handoffPath);
   onTrace(trace);
 
-  const outcome = await writeDocument(
-    app,
-    {
-      ...request,
-      handoffPath: plan.handoffPath,
-      keepTurn: true,
-    },
-    plan,
-  );
+  const outcome = await writeDocument(app, request, plan, true);
 
   const session = await liveSession(app, request.session_id);
   const made = await commitSwap(app, {
     session,
     handoffPath: outcome.handoffPath,
-    ...(request.now === undefined ? {} : { swapped_at: request.now().getTime() }),
   });
   return { outcome, archived_session_id: made.archived_session_id };
 }

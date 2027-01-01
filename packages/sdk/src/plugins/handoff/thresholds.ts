@@ -1,12 +1,7 @@
 import type { App } from "../../app/App.js";
-import type { SessionRow } from "../session/records.js";
 import { DEFAULT_HANDOFF_LINE, handoffCellsOf } from "./cells.js";
 
-export interface SessionRowReader {
-  row(id: string): Promise<SessionRow | undefined>;
-}
-
-export type ThresholdsDeps = Pick<App, "agents"> & { readonly rows: SessionRowReader };
+export type ThresholdsDeps = Pick<App, "sessions" | "agents">;
 
 export interface ThresholdTarget {
   readonly session_id: string;
@@ -22,7 +17,7 @@ export async function thresholdsOf(
   app: ThresholdsDeps,
   target: ThresholdTarget,
 ): Promise<ThresholdLines> {
-  const row = await app.rows.row(target.session_id);
+  const row = await app.sessions.row(target.session_id);
   const cells = handoffCellsOf(row);
 
   const declared = app.agents.get(row?.agent_id ?? target.agent_id);

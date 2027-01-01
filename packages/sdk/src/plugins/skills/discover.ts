@@ -174,6 +174,10 @@ function stripQuotes(value: string): string {
 
 const VALID_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+const SKILL_NAME_MAX_CHARS = 64;
+const SKILL_DESCRIPTION_MAX_CHARS = 1024;
+const SKILL_COMPATIBILITY_MAX_CHARS = 500;
+
 function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator): SkillProblem[] {
   const problems: SkillProblem[] = [];
 
@@ -181,7 +185,7 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator)
   if (name === "") {
     problems.push({ field: "name", message: t("必须提供且不得为空") });
   } else {
-    if (name.length > 64) {
+    if (name.length > SKILL_NAME_MAX_CHARS) {
       problems.push({
         field: "name",
         message: t("超过 64 个字符（当前 {count} 个）", { count: name.length }),
@@ -207,7 +211,7 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator)
   const description = frontmatter.description ?? "";
   if (description === "") {
     problems.push({ field: "description", message: t("必须提供且不得为空") });
-  } else if (description.length > 1024) {
+  } else if (description.length > SKILL_DESCRIPTION_MAX_CHARS) {
     problems.push({
       field: "description",
       message: t("超过 1024 个字符（当前 {count} 个）", { count: description.length }),
@@ -215,7 +219,7 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator)
   }
 
   const compatibility = frontmatter.compatibility;
-  if (compatibility !== undefined && compatibility.length > 500) {
+  if (compatibility !== undefined && compatibility.length > SKILL_COMPATIBILITY_MAX_CHARS) {
     problems.push({
       field: "compatibility",
       message: t("超过 500 个字符（当前 {count} 个）", { count: compatibility.length }),

@@ -254,61 +254,18 @@ export class Workspaces {
     const cwd = row.cwd;
     const startedAt = this.app.clock.now();
 
-    const opened = this.get(workspace_id);
-    const liveWorkspace =
-      opened === undefined
-        ? undefined
-        : await opened.then(
-            (workspace) => workspace,
-            () => undefined,
-          );
+    const liveWorkspace = await this.liveWorkspaceOf(workspace_id);
     const live = liveWorkspace !== undefined;
 
-    const not_refreshed = (await this.list())
-      .filter((other) => other.id !== workspace_id)
-      .map((other) => ({
-        workspace_id: other.id,
-        cwd: other.cwd,
-        live: this.get(other.id) !== undefined,
-      }));
+    const not_refreshed = await this.notRefreshedOf(workspace_id);
 
-    const errors: { stage: ReloadStage; reason: string }[] = [];
-    const reread = {
-      models: await rereadStage(
-        "models",
-        () => this.app.models.reload(),
-        errors,
-        this.app.log,
-        this.app.translator.t,
-      ),
-      agents: await rereadStage(
-        "agents",
-        () => this.app.agents.load(),
-        errors,
-        this.app.log,
-        this.app.translator.t,
-      ),
-    };
+    const errors: ReloadError[] = [];
+    const reread = await this.rereadOf(errors);
 
     if (reread.models) await this.app.sessions.refreshModels();
 
     liveWorkspace?.forget();
-    const failed = new Set<string>();
-    for (const source of this.app.sources.list()) {
-      source.forget?.(cwd);
-      try {
-        await source.discover(cwd);
-      } catch (cause) {
-        failed.add(source.id);
-        this.app.log.warn(
-          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
-            source: source.id,
-            cwd,
-            why: describe(cause),
-          }),
-        );
-      }
-    }
+    const failed = await this.discoverSourcesOf(cwd);
 
     const readings = readingsOf(this.app, cwd, failed);
 
@@ -343,11 +300,76 @@ export class Workspaces {
       not_refreshed,
     };
   }
+
+  private async liveWorkspaceOf(workspace_id: string): Promise<Workspace | undefined> {
+    const opened = this.get(workspace_id);
+    if (opened === undefined) return undefined;
+    return await opened.then(
+      (workspace) => workspace,
+      () => undefined,
+    );
+  }
+
+  private async notRefreshedOf(
+    workspace_id: string,
+  ): Promise<WorkspaceReloadReport["not_refreshed"]> {
+    return (await this.list())
+      .filter((other) => other.id !== workspace_id)
+      .map((other) => ({
+        workspace_id: other.id,
+        cwd: other.cwd,
+        live: this.get(other.id) !== undefined,
+      }));
+  }
+
+  private async rereadOf(errors: ReloadError[]): Promise<WorkspaceReloadReport["reread"]> {
+    return {
+      models: await rereadStage(
+        "models",
+        () => this.app.models.reload(),
+        errors,
+        this.app.log,
+        this.app.translator.t,
+      ),
+      agents: await rereadStage(
+        "agents",
+        () => this.app.agents.load(),
+        errors,
+        this.app.log,
+        this.app.translator.t,
+      ),
+    };
+  }
+
+  private async discoverSourcesOf(cwd: string): Promise<Set<string>> {
+    const failed = new Set<string>();
+    for (const source of this.app.sources.list()) {
+      source.forget?.(cwd);
+      try {
+        await source.discover(cwd);
+      } catch (cause) {
+        failed.add(source.id);
+        this.app.log.warn(
+          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+            source: source.id,
+            cwd,
+            why: describe(cause),
+          }),
+        );
+      }
+    }
+    return failed;
+  }
 }
 
 interface Readings {
   readonly sources: ReloadedSource[];
   readonly counts: ReloadCounts;
+}
+
+interface ReloadError {
+  readonly stage: ReloadStage;
+  readonly reason: string;
 }
 
 async function listIn(cwd: string, clock: { now(): number }): Promise<string[]> {
@@ -428,7 +450,7 @@ function emptyCounts(): Record<Dimension, number> {
 async function rereadStage(
   stage: ReloadStage,
   run: () => Promise<void>,
-  errors: { stage: ReloadStage; reason: string }[],
+  errors: ReloadError[],
   log: Log,
   t: Translator,
 ): Promise<boolean> {

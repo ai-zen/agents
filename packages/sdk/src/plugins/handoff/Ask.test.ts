@@ -14,7 +14,6 @@ import { McpPlugin } from "../mcp/index.js";
 import { PeerSessionsPlugin } from "../peer-sessions/index.js";
 import { SkillsPlugin } from "../skills/index.js";
 import { UserToolsPlugin } from "../user-tools/index.js";
-import { hasDeclinedHandoff } from "./Ask.js";
 import { autoHandoffHooks } from "./Auto.js";
 import { handoffCellsOf } from "./cells.js";
 import { HandoffPlugin } from "./index.js";
@@ -157,7 +156,7 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
     if (form === undefined) throw new Error("这个会话上没有挂着表");
 
     await app.forms.answer(form.id, { action: "accept", content: { mode: "no" } });
-    await until(() => hasDeclinedHandoff(app, session_id), "「不交接」记进这个会话的记忆格");
+    await until(() => app.handoff.hasDeclinedHandoff(session_id), "「不交接」记进这个会话的记忆格");
 
     await idle.onIdle(idleContext(session_id));
     expect(await app.forms.list(session_id)).toEqual([]);

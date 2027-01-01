@@ -20,6 +20,8 @@ export class Translations {
     en: new Map(),
   };
 
+  private readonly reported = new Set<string>();
+
   constructor(private readonly app: TranslationsDeps) {}
 
   get t(): Translator {
@@ -28,9 +30,10 @@ export class Translations {
 
   at(where: SettingsWhere): Translator {
     return createTranslator(
-      () => languageOf(this.configuredLanguage(where), this.app.log),
+      () => languageOf(this.configuredLanguage(where), this.app.log, this.reported),
       this.app.log,
       (language, source) => this.tables[language].get(source),
+      this.reported,
     );
   }
 

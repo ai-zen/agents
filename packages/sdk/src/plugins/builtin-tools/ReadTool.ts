@@ -11,11 +11,12 @@ import { guardOutput } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
 
 const READ_LIMIT = 300 * 1024;
+const READ_LIMIT_KIB = READ_LIMIT / 1024;
 
 export class ReadTool extends ArgsTool {
   readonly name = "read";
   readonly description =
-    "Read a file, or a range of it. Without a range a file over 300 KiB is refused with its size, " +
+    `Read a file, or a range of it. Without a range a file over ${READ_LIMIT_KIB} KiB is refused with its size, ` +
     "and a read over the output limit comes back as a warning instead of its content; pass a range " +
     "to fetch a large file in chunks.";
   readonly parameters = {
@@ -89,7 +90,7 @@ export class ReadTool extends ArgsTool {
 
 function tooLarge(filePath: string, bytes: number): string {
   return (
-    `File too large to read in one pass: "${filePath}" is ${bytes} bytes, over the ${READ_LIMIT}-byte (300 KiB) read limit; ` +
+    `File too large to read in one pass: "${filePath}" is ${bytes} bytes, over the ${READ_LIMIT}-byte (${READ_LIMIT_KIB} KiB) read limit; ` +
     `nothing was read and nothing was truncated. Use inspect_file to see how many lines it has and which of them are the long ones, ` +
     `then pass the range parameter ([startLine, startCol, endLine, endCol]; 0-based, -1 means the last position) to read it in chunks.`
   );

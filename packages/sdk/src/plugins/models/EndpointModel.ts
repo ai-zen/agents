@@ -22,7 +22,7 @@ import { passThrough, type Translator } from "../../app/translator/index.js";
 export interface ModelAssetSource {
   fileIdOf(asset_id: string, endpoint_id: string): Promise<string | undefined>;
 
-  rowOf(
+  get(
     asset_id: string,
   ): Promise<{ readonly name?: string | null; readonly mime: string } | undefined>;
 

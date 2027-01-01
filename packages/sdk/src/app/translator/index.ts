@@ -21,11 +21,15 @@ export function translatedLog(log: Log, t: Translator): Log {
   };
 }
 
-export function languageOf(tag: string, log: Log = stderrLog): Language {
+export function languageOf(
+  tag: string,
+  log: Log = stderrLog,
+  reported: Set<string> = standaloneReported,
+): Language {
   const primary = tag.trim().toLowerCase().split("-")[0] ?? "";
   if (primary === "en") return "en";
   if (primary === "" || primary === "zh") return "zh";
-  warnOnce(`tag:${primary}`, `unknown language "${tag}"; the source text is used`, log);
+  warnOnce(`tag:${primary}`, `unknown language "${tag}"; the source text is used`, log, reported);
   return "zh";
 }
 
@@ -33,9 +37,10 @@ export function createTranslator(
   readLanguage: () => Language,
   log: Log = stderrLog,
   read: TranslationReader = () => undefined,
+  reported: Set<string> = standaloneReported,
 ): Translator {
   return (text, params) => {
-    const template = textOf(readLanguage(), text, log, read);
+    const template = textOf(readLanguage(), text, log, read, reported);
     return params === undefined ? template : fill(template, params);
   };
 }
@@ -45,13 +50,19 @@ export function translatorFor(language: Language, log: Log = stderrLog): Transla
   return createTranslator(() => language, log);
 }
 
-function textOf(language: Language, text: string, log: Log, read: TranslationReader): string {
+function textOf(
+  language: Language,
+  text: string,
+  log: Log,
+  read: TranslationReader,
+  reported: Set<string>,
+): string {
   const registered = read(language, text);
   if (registered !== undefined) return registered;
   if (language === "en") {
     const builtin = englishOf(text);
     if (builtin !== undefined) return builtin;
-    warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`, log);
+    warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`, log, reported);
   }
   return text;
 }
@@ -66,9 +77,10 @@ function fill(template: string, params: Record<string, string | number>): string
   );
 }
 
-const reported = new Set<string>();
+// 不挂 App 的调用方（客户端、命令行）共用一个进程级去重集合；挂 App 时由 Translations 自带。
+const standaloneReported = new Set<string>();
 
-function warnOnce(key: string, line: string, log: Log): void {
+function warnOnce(key: string, line: string, log: Log, reported: Set<string>): void {
   if (reported.has(key)) return;
   reported.add(key);
   log.warn(`[i18n] ${line}`);

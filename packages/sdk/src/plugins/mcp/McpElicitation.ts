@@ -14,33 +14,33 @@ export type McpElicitationPort = (
   params: unknown,
 ) => Promise<ElicitAnswer>;
 
-const inFlight = new WeakMap<object, (string | undefined)[]>();
-
-export async function withElicitationSession<T>(
-  client: object | undefined,
-  session_id: string | undefined,
-  run: () => Promise<T>,
-): Promise<T> {
-  if (client === undefined) return await run();
-
-  const stack = inFlight.get(client) ?? [];
-  inFlight.set(client, stack);
-  stack.push(session_id);
-  try {
-    return await run();
-  } finally {
-    stack.pop();
-  }
-}
-
-export function currentElicitationSession(client: object): string | undefined {
-  return inFlight.get(client)?.at(-1);
-}
-
 export type McpElicitationDeps = Pick<App, "forms" | "sessions" | "log" | "translator">;
 
 export class McpElicitation {
+  private readonly inFlight = new WeakMap<object, (string | undefined)[]>();
+
   constructor(private readonly app: McpElicitationDeps) {}
+
+  async withSession<T>(
+    client: object | undefined,
+    session_id: string | undefined,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (client === undefined) return await run();
+
+    const stack = this.inFlight.get(client) ?? [];
+    this.inFlight.set(client, stack);
+    stack.push(session_id);
+    try {
+      return await run();
+    } finally {
+      stack.pop();
+    }
+  }
+
+  currentSession(client: object): string | undefined {
+    return this.inFlight.get(client)?.at(-1);
+  }
 
   async answer(
     session_id: string | undefined,

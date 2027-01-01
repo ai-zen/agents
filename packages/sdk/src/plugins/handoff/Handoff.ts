@@ -1,6 +1,6 @@
 import type { App } from "../../app/App.js";
-import { forgetHandoffAsk } from "./Ask.js";
-import { type AutoHandoff, type ExtBag } from "./cells.js";
+import { type AskTarget, HandoffAsk } from "./Ask.js";
+import { type AutoHandoff } from "./cells.js";
 import {
   cancelDocument as cancelHandoffDocument,
   startDocument as startHandoffDocument,
@@ -22,19 +22,31 @@ export type HandoffDeps = Pick<
   | "ids"
   | "translator"
   | "handoff"
+  | "forms"
 >;
 
 export interface HandoffStart {
   readonly session_id: string;
   readonly mode?: HandoffMode;
-  readonly now?: () => Date;
   readonly minHandoffBytes?: number;
 }
 
 export class Handoff {
   private readonly gates = new Map<string, HandoffGate>();
 
-  constructor(private readonly app: HandoffDeps) {}
+  private readonly ask: HandoffAsk;
+
+  constructor(private readonly app: HandoffDeps) {
+    this.ask = new HandoffAsk(app);
+  }
+
+  hasDeclinedHandoff(session_id: string): boolean {
+    return this.ask.hasDeclined(session_id);
+  }
+
+  askThenHandoff(target: AskTarget): Promise<void> {
+    return this.ask.askThenHandoff(target);
+  }
 
   async startDocument(input: HandoffStart): Promise<{ session_id: string; mode: HandoffMode }> {
     return await startHandoffDocument(this.app, input);
@@ -67,7 +79,7 @@ export class Handoff {
   }
 
   forget(session_id: string): void {
-    forgetHandoffAsk(this.app, session_id);
+    this.ask.forget(session_id);
     this.gates.delete(session_id);
   }
 

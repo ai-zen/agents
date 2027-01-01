@@ -39,10 +39,4 @@ export type ReloadCounts = Readonly<Record<Dimension, number>>;
 
 export type ReloadedSource = z.infer<typeof reloadedSourceSchema>;
 
-interface NotRefreshedWorkspace {
-  readonly workspace_id: string;
-  readonly cwd: string;
-  readonly live: boolean;
-}
-
 export type WorkspaceReloadReport = z.infer<typeof workspaceReloadReportSchema>;

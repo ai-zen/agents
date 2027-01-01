@@ -1,7 +1,7 @@
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
-import { McpConfig } from "./McpConfig.js";
+import { McpConfig, saveMcpServer } from "./McpConfig.js";
 import { McpConnections, type McpConnectionState } from "./McpConnections.js";
 import type { McpEntry, McpLayer, McpServer, McpWriteResult } from "./records.js";
 
@@ -117,10 +117,11 @@ export class Mcp {
 
   async saveServer(workspace_id: string, scope: McpLayer, server: McpServer): Promise<McpServer> {
     const cwd = await cwdOf(this.app, workspace_id);
-    accept(await this.config.save(cwd, scope, server));
-    const entries = await this.config.layerEntries(cwd, scope);
-    const saved = entries.find((entry) => entry.server.id === server.id);
-    if (saved === undefined) throw new Error(`the MCP write left no server "${server.id}"`);
+    const saved = await saveMcpServer(this.app, cwd, scope, server);
+    accept(saved.result);
+    if (saved.server === undefined) {
+      throw new Error(`the MCP write left no server "${server.id}"`);
+    }
     return saved.server;
   }
 

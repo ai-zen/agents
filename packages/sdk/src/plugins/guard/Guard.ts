@@ -1,7 +1,7 @@
 import type { Agent } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import { thresholdsOf, type ThresholdsDeps } from "../handoff/thresholds.js";
+import { thresholdsOf } from "../handoff/thresholds.js";
 import { type SessionWireRow, sessionWireRowOf } from "../session/records.js";
 import { DEFAULT_GUARD_LINE } from "./cells.js";
 import { blockedSentence, reachedGuard } from "./hardLine.js";
@@ -17,18 +17,14 @@ export interface ThresholdWrites {
 }
 
 export class Guard {
-  private readonly lines: ThresholdsDeps;
-
-  constructor(private readonly app: GuardDeps) {
-    this.lines = { agents: app.agents, rows: app.sessions };
-  }
+  constructor(private readonly app: GuardDeps) {}
 
   async judge(agent: Agent): Promise<string | undefined> {
     const session_id = sessionIdOf(agent);
 
     const line =
       (
-        await thresholdsOf(this.lines, {
+        await thresholdsOf(this.app, {
           session_id,
           agent_id: await definitionOf(this.app, session_id),
         })

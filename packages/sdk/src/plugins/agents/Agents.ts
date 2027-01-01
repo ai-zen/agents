@@ -37,7 +37,6 @@ export type AgentsDeps = Pick<
   | "rows"
   | "seed"
   | "models"
-  | "store"
   | "settings"
   | "workspaces"
   | "sessions"

@@ -1,19 +1,14 @@
 import type { SessionRow } from "./records.js";
 import type { Session } from "./Session.js";
+import type { Sessions } from "./Sessions.js";
 
 export interface ResolvedSession {
   readonly row: SessionRow;
   readonly session: Session | undefined;
 }
 
-export interface SessionReader {
-  row(id: string): Promise<SessionRow | undefined>;
-  get(id: string): Promise<Session> | undefined;
-  liveIfAssembled(id: string, live: Promise<Session>, what?: string): Promise<Session | undefined>;
-}
-
 export async function resolveSession(
-  reader: SessionReader,
+  reader: Pick<Sessions, "row" | "get" | "liveIfAssembled">,
   session_id: string,
 ): Promise<ResolvedSession | undefined> {
   const row = await reader.row(session_id);

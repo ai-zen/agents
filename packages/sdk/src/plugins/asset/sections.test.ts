@@ -154,7 +154,7 @@ describe("图片段上的那三个本地格", () => {
 
         assets: {
           fileIdOf: async () => undefined,
-          rowOf: async () => ({ mime: "image/png" }),
+          get: async () => ({ mime: "image/png" }),
           bytesOf: async () => pngBytes(3, 2),
         },
         fetch: async (_url, init) => {

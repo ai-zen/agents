@@ -2,7 +2,6 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
 
 import { describe } from "../../app/document.js";
-import { withElicitationSession } from "./McpElicitation.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
 import {
@@ -243,7 +242,7 @@ export class CallMcpTool extends ConnectedMcpTool {
       const media = mediaOf(ctx, this.deps);
       const bridge = connections.taskBridgeOf(ctx.cwd, serverName);
 
-      return await withElicitationSession(client, ctx.session_id, async () => {
+      return await connections.withElicitationSession(client, ctx.session_id, async () => {
         if (bridge === undefined) {
           const result = await client.callTool(
             { name: toolName, arguments: toolArguments },
@@ -390,9 +389,10 @@ export class ReadMcpResourceTool extends ConnectedMcpTool {
     const uri = typeof args.uri === "string" ? args.uri : "";
 
     try {
-      this.connections().touch(ctx.cwd, serverName);
+      const connections = this.connections();
+      connections.touch(ctx.cwd, serverName);
 
-      const result = await withElicitationSession(client, ctx.session_id, () =>
+      const result = await connections.withElicitationSession(client, ctx.session_id, () =>
         client.readResource({ uri }, { signal: ctx.signal }),
       );
 

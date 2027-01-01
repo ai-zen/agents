@@ -1,7 +1,6 @@
 import type { App } from "../../app/App.js";
 import { writeFileAtomic } from "../../app/atomic.js";
 import { asRecord, describe } from "../../app/document.js";
-import type { Translator } from "../../app/translator/index.js";
 import {
   mcpEntries,
   mcpFilePath,
@@ -22,12 +21,13 @@ import {
 
 export type McpConfigDeps = Pick<App, "paths" | "log" | "translator">;
 
+export interface McpSaveOutcome {
+  readonly result: McpWriteResult;
+  readonly server?: McpServer;
+}
+
 export class McpConfig {
   constructor(private readonly app: McpConfigDeps) {}
-
-  private get t(): Translator {
-    return this.app.translator.t;
-  }
 
   async reload(cwd?: string): Promise<void> {
     await scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log, this.app.translator.t);
@@ -41,31 +41,12 @@ export class McpConfig {
     return mcpEntries(await this.scan(cwd));
   }
 
-  async layerEntries(cwd: string, layer: McpLayer): Promise<readonly McpEntry[]> {
-    const scanned = await scanMcpFiles(
-      [{ layer, path: mcpFilePath(layer, cwd, this.app.paths) }],
-      this.app.log,
-      this.t,
-    );
-    return mcpEntries(scanned);
-  }
-
   async save(cwd: string, layer: McpLayer, server: McpServer): Promise<McpWriteResult> {
-    const opened = await this.openForWrite(cwd, layer);
-    if (!opened.ok) return opened;
-
-    const existing = asRecord(opened.servers[server.id]);
-    const merged: Record<string, unknown> = { ...existing, ...entryOf(server) };
-
-    if (server.disabled !== true) delete merged.disabled;
-
-    opened.servers[server.id] = merged;
-    await this.write(opened.path, opened.file);
-    return { ok: true, path: opened.path };
+    return (await saveMcpServer(this.app, cwd, layer, server)).result;
   }
 
   async remove(cwd: string, layer: McpLayer, name: string): Promise<McpWriteResult> {
-    const opened = await this.openForWrite(cwd, layer);
+    const opened = await openForWrite(this.app, cwd, layer);
     if (!opened.ok) return opened;
 
     if (opened.servers[name] === undefined) {
@@ -73,7 +54,7 @@ export class McpConfig {
         ok: false,
         reason: "not-found",
         path: opened.path,
-        message: this.t("MCP 配置「{path}」中没有名为「{name}」的服务器", {
+        message: this.app.translator.t("MCP 配置「{path}」中没有名为「{name}」的服务器", {
           path: opened.path,
           name,
         }),
@@ -81,102 +62,129 @@ export class McpConfig {
     }
 
     delete opened.servers[name];
-    await this.write(opened.path, opened.file);
+    await writeMcpConfig(opened.path, opened.file);
     return { ok: true, path: opened.path };
   }
 
   private async scan(cwd?: string) {
     return scanMcpFiles(mcpFiles(cwd, this.app.paths), this.app.log, this.app.translator.t);
   }
+}
 
-  private async openForWrite(
-    cwd: string,
-    layer: McpLayer,
-  ): Promise<
-    | {
-        readonly ok: true;
-        readonly path: string;
-        readonly file: Record<string, unknown>;
-        readonly servers: Record<string, unknown>;
-      }
-    | {
-        readonly ok: false;
-        readonly reason: McpRejectReason;
-        readonly path: string;
-        readonly message: string;
-      }
-  > {
-    const path = mcpFilePath(layer, cwd, this.app.paths);
+export async function saveMcpServer(
+  app: McpConfigDeps,
+  cwd: string,
+  layer: McpLayer,
+  server: McpServer,
+): Promise<McpSaveOutcome> {
+  const opened = await openForWrite(app, cwd, layer);
+  if (!opened.ok) return { result: opened };
 
-    if (!MCP_WRITABLE_LAYERS.includes(layer)) {
-      return {
-        ok: false,
-        reason: "not-writable",
-        path,
-        message: this.t("MCP 配置「{path}」不是由宿主写入的，无法修改", { path }),
-      };
-    }
+  const existing = asRecord(opened.servers[server.id]);
+  const merged: Record<string, unknown> = { ...existing, ...entryOf(server) };
 
-    const read = await readMcpDocument(path);
-    if (read.kind === "missing") {
-      const file: Record<string, unknown> = {};
-      const servers: Record<string, unknown> = {};
-      file.mcp_servers = servers;
-      return { ok: true, path, file, servers };
-    }
-    if (read.kind === "read-error") {
-      return {
-        ok: false,
-        reason: "unreadable",
-        path,
-        message: this.t("无法读取 MCP 配置「{path}」：{why}", {
-          path,
-          why: describe(read.cause),
-        }),
-      };
-    }
-    if (read.kind === "parse-error") {
-      return {
-        ok: false,
-        reason: "unreadable",
-        path,
-        message: this.t("无法解析 MCP 配置「{path}」：{why}", {
-          path,
-          why: describe(read.cause),
-        }),
-      };
-    }
-    if (read.kind === "not-object") {
-      return {
-        ok: false,
-        reason: "unreadable",
-        path,
-        message: this.t("无法读取 MCP 配置「{path}」：内容不是 JSON 对象", { path }),
-      };
-    }
+  if (server.disabled !== true) delete merged.disabled;
 
-    const file = read.document;
-    const declared = file.mcp_servers;
+  opened.servers[server.id] = merged;
+  await writeMcpConfig(opened.path, opened.file);
+  const saved = mcpEntries([{ layer, path: opened.path, servers: { [server.id]: merged } }]).find(
+    (entry) => entry.server.id === server.id,
+  );
+  return {
+    result: { ok: true, path: opened.path },
+    ...(saved === undefined ? {} : { server: saved.server }),
+  };
+}
 
-    if (
-      declared !== undefined &&
-      (typeof declared !== "object" || declared === null || Array.isArray(declared))
-    ) {
-      return {
-        ok: false,
-        reason: "unreadable",
-        path,
-        message: this.t("无法读取 MCP 配置「{path}」：mcp_servers 字段不是对象", { path }),
-      };
+async function openForWrite(
+  app: McpConfigDeps,
+  cwd: string,
+  layer: McpLayer,
+): Promise<
+  | {
+      readonly ok: true;
+      readonly path: string;
+      readonly file: Record<string, unknown>;
+      readonly servers: Record<string, unknown>;
     }
-    const servers = asRecord(declared);
+  | {
+      readonly ok: false;
+      readonly reason: McpRejectReason;
+      readonly path: string;
+      readonly message: string;
+    }
+> {
+  const t = app.translator.t;
+  const path = mcpFilePath(layer, cwd, app.paths);
+
+  if (!MCP_WRITABLE_LAYERS.includes(layer)) {
+    return {
+      ok: false,
+      reason: "not-writable",
+      path,
+      message: t("MCP 配置「{path}」不是由宿主写入的，无法修改", { path }),
+    };
+  }
+
+  const read = await readMcpDocument(path);
+  if (read.kind === "missing") {
+    const file: Record<string, unknown> = {};
+    const servers: Record<string, unknown> = {};
     file.mcp_servers = servers;
     return { ok: true, path, file, servers };
   }
-
-  private async write(path: string, document: Record<string, unknown>): Promise<void> {
-    await writeFileAtomic(path, `${JSON.stringify(document, null, 2)}\n`);
+  if (read.kind === "read-error") {
+    return {
+      ok: false,
+      reason: "unreadable",
+      path,
+      message: t("无法读取 MCP 配置「{path}」：{why}", {
+        path,
+        why: describe(read.cause),
+      }),
+    };
   }
+  if (read.kind === "parse-error") {
+    return {
+      ok: false,
+      reason: "unreadable",
+      path,
+      message: t("无法解析 MCP 配置「{path}」：{why}", {
+        path,
+        why: describe(read.cause),
+      }),
+    };
+  }
+  if (read.kind === "not-object") {
+    return {
+      ok: false,
+      reason: "unreadable",
+      path,
+      message: t("无法读取 MCP 配置「{path}」：内容不是 JSON 对象", { path }),
+    };
+  }
+
+  const file = read.document;
+  const declared = file.mcp_servers;
+
+  if (
+    declared !== undefined &&
+    (typeof declared !== "object" || declared === null || Array.isArray(declared))
+  ) {
+    return {
+      ok: false,
+      reason: "unreadable",
+      path,
+      message: t("无法读取 MCP 配置「{path}」：mcp_servers 字段不是对象", { path }),
+    };
+  }
+  const servers = asRecord(declared);
+  file.mcp_servers = servers;
+  return { ok: true, path, file, servers };
+}
+
+async function writeMcpConfig(path: string, document: Record<string, unknown>): Promise<void> {
+  await writeFileAtomic(path, `${JSON.stringify(document, null, 2)}\n`);
 }
 
 function entryOf(server: McpServer): Record<string, unknown> {

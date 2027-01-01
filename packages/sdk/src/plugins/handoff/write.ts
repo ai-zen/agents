@@ -43,13 +43,7 @@ export interface DocumentRequest {
 
   readonly ticket?: HandoffTicket;
 
-  readonly now?: () => Date;
-
   readonly minHandoffBytes?: number;
-
-  readonly handoffPath?: string;
-
-  readonly keepTurn?: boolean;
 }
 
 export interface DocumentOutcome {
@@ -75,9 +69,8 @@ export async function handoffPlan(
   }
   const dir = await handoffDir(app.store, row, app.translator.t);
 
-  const now = request.now ?? (() => new Date());
   return {
-    handoffPath: request.handoffPath ?? join(dir, createHandoffFileName(now())),
+    handoffPath: join(dir, createHandoffFileName(new Date())),
     minBytes: request.minHandoffBytes ?? MIN_HANDOFF_BYTES,
   };
 }
@@ -86,11 +79,12 @@ export async function writeDocument(
   app: DocumentDeps,
   request: DocumentRequest,
   plan?: { readonly handoffPath: string; readonly minBytes: number },
+  keepTurn = false,
 ): Promise<DocumentOutcome> {
   const { handoffPath, minBytes } = plan ?? (await handoffPlan(app, request));
 
   if (request.mode === "self") {
-    await writeBySelf(app, request, handoffPath, minBytes);
+    await writeBySelf(app, request, handoffPath, minBytes, keepTurn);
   } else {
     const document = await summarize(app, request, handoffPath);
     throwIfCancelled(request.ticket);
@@ -166,6 +160,7 @@ async function writeBySelf(
   request: DocumentRequest,
   handoffPath: string,
   minBytes: number,
+  keepTurn: boolean,
 ): Promise<void> {
   const session = await liveSession(app, request.session_id);
   const agent = session.agent;
@@ -245,7 +240,7 @@ async function writeBySelf(
       t: app.translator.t,
     });
 
-    kept = request.keepTurn === true;
+    kept = keepTurn;
   } finally {
     stopWatchingDenials();
 

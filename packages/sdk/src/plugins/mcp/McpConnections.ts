@@ -12,7 +12,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { McpElicitation, currentElicitationSession } from "./McpElicitation.js";
+import { McpElicitation } from "./McpElicitation.js";
 import { McpTaskBridge } from "./McpTaskBridge.js";
 import { createSessionNoticePort } from "./McpTaskNotice.js";
 import type { McpConnectable, McpTransport } from "./records.js";
@@ -106,6 +106,14 @@ export class McpConnections {
 
   get size(): number {
     return this.entries.size;
+  }
+
+  withElicitationSession<T>(
+    client: object | undefined,
+    session_id: string | undefined,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    return this.elicitation.withSession(client, session_id, run);
   }
 
   state(cwd: string, name: string): McpConnectionState {
@@ -308,7 +316,7 @@ export class McpConnections {
     await client.connect(transport);
 
     client.setRequestHandler("elicitation/create", async (request) =>
-      this.elicitation.answer(currentElicitationSession(client), request.params, server.id),
+      this.elicitation.answer(this.elicitation.currentSession(client), request.params, server.id),
     );
 
     const manifest = await this.collectManifest(client, server.id);

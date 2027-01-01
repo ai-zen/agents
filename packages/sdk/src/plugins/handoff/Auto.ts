@@ -3,7 +3,6 @@ import type { LifecycleContext } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import { lastPromptTokens } from "../session/usage.js";
 import { describe } from "../../app/document.js";
-import { askThenHandoff, hasDeclinedHandoff } from "./Ask.js";
 import { handoffCellsOf } from "./cells.js";
 import { HANDOFF_FAILED_NOTICE_CODE } from "./Document.js";
 import { sessionIdOf } from "./Gate.js";
@@ -11,7 +10,7 @@ import { thresholdsOf } from "./thresholds.js";
 
 export type AutoHandoffDeps = Pick<
   App,
-  "sessions" | "agents" | "notices" | "forms" | "translator" | "handoff"
+  "sessions" | "agents" | "notices" | "translator" | "handoff"
 >;
 
 export interface AutoHandoffTarget {
@@ -24,6 +23,16 @@ export interface AutoHandoffHooks {
 }
 
 export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
+  const reported = new WeakSet<Promise<void>>();
+
+  const reportOnce = (session_id: string, trip: Promise<void>): void => {
+    if (reported.has(trip)) return;
+    reported.add(trip);
+    void trip.catch((cause: unknown) => {
+      void failure(app, session_id)(cause);
+    });
+  };
+
   return {
     onIdle: async ({ agent }: LifecycleContext) => {
       const session_id = sessionIdOf(agent);
@@ -38,7 +47,7 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       const used = lastPromptTokens(agent.messages);
       if (used === undefined) return undefined;
 
-      const lines = await thresholdsOf({ agents: app.agents, rows: app.sessions }, target);
+      const lines = await thresholdsOf(app, target);
 
       if (used <= lines.handoff) return undefined;
 
@@ -46,11 +55,10 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
 
       const mode = handoffCellsOf(row).auto_handoff;
       if (mode === "off" || (mode === "smart" && app.sessions.isAttended(session_id))) {
-        if (!hasDeclinedHandoff(app, session_id)) {
+        if (!app.handoff.hasDeclinedHandoff(session_id)) {
           reportOnce(
-            app,
             session_id,
-            askThenHandoff(app, { ...target, workspace_id: row.workspace_id }),
+            app.handoff.askThenHandoff({ ...target, workspace_id: row.workspace_id }),
           );
         }
         return undefined;
@@ -66,16 +74,6 @@ export function autoHandoffHooks(app: AutoHandoffDeps): AutoHandoffHooks {
       return undefined;
     },
   };
-}
-
-const reported = new WeakSet<Promise<void>>();
-
-function reportOnce(app: AutoHandoffDeps, session_id: string, trip: Promise<void>): void {
-  if (reported.has(trip)) return;
-  reported.add(trip);
-  void trip.catch((cause: unknown) => {
-    void failure(app, session_id)(cause);
-  });
 }
 
 function failure(app: AutoHandoffDeps, session_id: string) {

@@ -35,6 +35,8 @@ export interface RelayLink {
 
 const HANDSHAKE_TIMEOUT_MS = 5_000;
 
+const CLOSE_WAIT_MS = 500;
+
 type State = "dialing" | "registered" | "down" | "stopped";
 
 export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLink> {
@@ -212,7 +214,7 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
         if (socket.readyState === WebSocket.CLOSED) return resolve();
         const done = (): void => resolve();
         socket.once("close", done);
-        setTimeout(done, 500).unref?.();
+        setTimeout(done, CLOSE_WAIT_MS).unref?.();
         socket.close(1000);
       });
     },

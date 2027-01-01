@@ -2,7 +2,7 @@ import { describe as describeFailure } from "../../app/document.js";
 import type { App } from "../../app/App.js";
 import { clearVersionPin, readVersionPin, writeVersionPin } from "./versionPin.js";
 import { HostError } from "../../app/errors.js";
-import { passThrough, type Translator } from "../../app/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 
 export const UPGRADE_EXIT_CODE = 75;
 
@@ -21,7 +21,7 @@ export interface UpgradesDeps {
 
   readonly registryHas: (version: string) => Promise<boolean>;
 
-  readonly translator?: App["translator"];
+  readonly translator: Translator;
 }
 
 export class Upgrades {
@@ -30,7 +30,7 @@ export class Upgrades {
   constructor(private readonly deps: UpgradesDeps) {}
 
   private get t(): Translator {
-    return this.deps.translator?.t ?? passThrough;
+    return this.deps.translator;
   }
 
   start(): void {

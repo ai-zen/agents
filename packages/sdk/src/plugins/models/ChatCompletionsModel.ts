@@ -4,8 +4,6 @@ import type { Translator } from "../../app/translator/index.js";
 import { EndpointModel, parseJsonChunk, streamPayloads } from "./EndpointModel.js";
 import type { IRMessage, IRRequest, IRSection, IRTextSection } from "./ir.js";
 
-export type { ModelAssetSource } from "./EndpointModel.js";
-
 interface WireToolCall {
   index?: number;
   id?: string;

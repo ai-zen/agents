@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "../../app/App.js";
+import { passThrough } from "../../app/translator/index.js";
 import { pathsFor } from "../../app/paths.js";
 import type { Paths } from "../../app/App.js";
 import { readVersionPin, writeVersionPin } from "./versionPin.js";
@@ -68,6 +69,7 @@ function service(
       installedVersion: () => RUNNING,
       requestExit: (code) => exits.push(code),
       registryHas: async () => available,
+      translator: passThrough,
     }),
   };
 }
@@ -87,6 +89,7 @@ describe("upgrades 这一模块", () => {
         exits.push(code);
       },
       registryHas: async () => true,
+      translator: passThrough,
     });
 
     try {
@@ -135,6 +138,7 @@ describe("upgrades 这一模块", () => {
         asked += 1;
         return true;
       },
+      translator: passThrough,
     });
 
     try {

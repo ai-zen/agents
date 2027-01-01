@@ -4,78 +4,69 @@ import type { HandoffMode } from "./Document.js";
 
 export type HandoffChoice = HandoffMode | "no" | undefined;
 
-export type AskDeps = Pick<App, "forms" | "translator" | "handoff">;
-
-export interface AskTarget {
+export type AskTarget = {
   readonly session_id: string;
   readonly workspace_id?: string;
-}
+};
 
-interface AskBook {
-  readonly asking: Map<string, Promise<void>>;
-  readonly declined: Set<string>;
-}
+export type HandoffAskDeps = Pick<App, "forms" | "translator" | "handoff">;
 
-const books = new WeakMap<object, AskBook>();
+export class HandoffAsk {
+  private readonly asking = new Map<string, Promise<void>>();
 
-function bookOf(app: object): AskBook {
-  const existing = books.get(app);
-  if (existing !== undefined) return existing;
-  const book: AskBook = { asking: new Map(), declined: new Set() };
-  books.set(app, book);
-  return book;
-}
+  private readonly declined = new Set<string>();
 
-export function hasDeclinedHandoff(app: object, session_id: string): boolean {
-  return bookOf(app).declined.has(session_id);
-}
+  constructor(private readonly app: HandoffAskDeps) {}
 
-export function askThenHandoff(app: AskDeps, target: AskTarget): Promise<void> {
-  const { session_id } = target;
-  const book = bookOf(app);
-  if (hasDeclinedHandoff(app, session_id)) return Promise.resolve();
-
-  const asking = book.asking.get(session_id);
-  if (asking !== undefined) return asking;
-
-  const trip = askOnce(app, target).finally(() => {
-    if (book.asking.get(session_id) === trip) book.asking.delete(session_id);
-  });
-  book.asking.set(session_id, trip);
-  return trip;
-}
-
-async function askOnce(app: AskDeps, target: AskTarget): Promise<void> {
-  const { session_id } = target;
-  const choice = await ask(app, target);
-  if (choice === undefined) return;
-  if (choice === "no") {
-    bookOf(app).declined.add(session_id);
-    return;
+  hasDeclined(session_id: string): boolean {
+    return this.declined.has(session_id);
   }
-  const handoff = app.handoff;
-  await handoff.startDocument({ session_id, mode: choice });
+
+  askThenHandoff(target: AskTarget): Promise<void> {
+    const { session_id } = target;
+    if (this.declined.has(session_id)) return Promise.resolve();
+
+    const asking = this.asking.get(session_id);
+    if (asking !== undefined) return asking;
+
+    const trip = this.askOnce(target).finally(() => {
+      if (this.asking.get(session_id) === trip) this.asking.delete(session_id);
+    });
+    this.asking.set(session_id, trip);
+    return trip;
+  }
+
+  forget(session_id: string): void {
+    this.declined.delete(session_id);
+    this.asking.delete(session_id);
+  }
+
+  private async askOnce(target: AskTarget): Promise<void> {
+    const { session_id } = target;
+    const choice = await this.ask(target);
+    if (choice === undefined) return;
+    if (choice === "no") {
+      this.declined.add(session_id);
+      return;
+    }
+    const handoff = this.app.handoff;
+    await handoff.startDocument({ session_id, mode: choice });
+  }
+
+  private ask(target: AskTarget): Promise<HandoffChoice> {
+    const t = this.app.translator.at({ workspace_id: target.workspace_id });
+    const asked = this.app.forms.askAwaitable({
+      session_id: target.session_id,
+      message: t("请选择交接方式"),
+      requestedSchema: handoffModeSchema(this.app, target.workspace_id),
+      blocking: false,
+      buttons: [],
+    });
+    return asked.answer.then(choiceOf);
+  }
 }
 
-function ask(app: AskDeps, target: AskTarget): Promise<HandoffChoice> {
-  const t = app.translator.at({ workspace_id: target.workspace_id });
-  const asked = app.forms.askAwaitable({
-    session_id: target.session_id,
-    message: t("请选择交接方式"),
-    requestedSchema: handoffModeSchema(app, target.workspace_id),
-    blocking: false,
-    buttons: [],
-  });
-  return asked.answer.then(choiceOf);
-}
-
-export function forgetHandoffAsk(app: object, session_id: string): void {
-  const book = bookOf(app);
-  book.declined.delete(session_id);
-  book.asking.delete(session_id);
-}
-
-function handoffModeSchema(app: AskDeps, workspace_id: string | undefined): FormSchema {
+function handoffModeSchema(app: HandoffAskDeps, workspace_id: string | undefined): FormSchema {
   const t = app.translator.at({ workspace_id });
   return {
     type: "object",

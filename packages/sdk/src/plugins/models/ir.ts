@@ -107,7 +107,7 @@ async function assetSectionOf(
   deps: IRDeps,
   encoded: Map<string, string>,
 ): Promise<IRSection> {
-  const row = await deps.assets?.rowOf(block.asset_id);
+  const row = await deps.assets?.get(block.asset_id);
   if (row === undefined) {
     return textSection(
       deps.t("附件 {asset_id} 已不存在（可能已被删除）", { asset_id: block.asset_id }),

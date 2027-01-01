@@ -94,12 +94,8 @@ export class Settings extends SettingsReads {
     await this.user.load();
   }
 
-  async viewOf(workspace_id?: string): Promise<Settings | SettingsScope> {
-    return workspace_id === undefined ? this : await this.forWorkspace(workspace_id);
-  }
-
   async rowsOf(workspace_id?: string): Promise<SettingRowWithLayer[]> {
-    const view = await this.viewOf(workspace_id);
+    const view = workspace_id === undefined ? this : await this.forWorkspace(workspace_id);
     return [...view.rows()];
   }
 
@@ -145,7 +141,7 @@ export class Settings extends SettingsReads {
       return [...scope.rows()];
     }
 
-    const view = await this.viewOf(workspace_id);
+    const view = workspace_id === undefined ? this : await this.forWorkspace(workspace_id);
     await this.writeInto(this, key, value);
     return [...view.rows()];
   }

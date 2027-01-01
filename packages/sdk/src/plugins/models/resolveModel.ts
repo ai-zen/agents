@@ -175,11 +175,7 @@ function at(
 
       t: app.translator.t,
 
-      assets: {
-        fileIdOf: (asset_id, endpoint_id) => app.assets.fileIdOf(asset_id, endpoint_id),
-        rowOf: (asset_id) => app.assets.get(asset_id),
-        bytesOf: (asset_id) => app.assets.bytesOf(asset_id),
-      },
+      assets: app.assets,
     }),
     params,
   };
