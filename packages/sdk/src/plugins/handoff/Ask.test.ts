@@ -16,6 +16,7 @@ import { SkillsPlugin } from "../skills/index.js";
 import { UserToolsPlugin } from "../user-tools/index.js";
 import { hasDeclinedHandoff } from "./Ask.js";
 import { autoHandoffHooks } from "./Auto.js";
+import { handoffCellsOf } from "./cells.js";
 import { HandoffPlugin } from "./index.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
@@ -168,14 +169,14 @@ describe("撞软线连着来两次：一张表、一趟交接", () => {
 describe("自动交接开关三档", () => {
   it("缺省：主会话是关闭（询问），子会话是智能——无人值守直接发起自交接", async () => {
     const { app, session_id, row } = await testbed();
-    expect(app.handoff.cellsOf(row).auto_handoff).toBe("off");
+    expect(handoffCellsOf(row).auto_handoff).toBe("off");
 
     const child = await app.sessions.create({
       workspace_id: row.workspace_id,
       agent_id: "default",
       lineage: session_id,
     });
-    expect(app.handoff.cellsOf(child).auto_handoff).toBe("smart");
+    expect(handoffCellsOf(child).auto_handoff).toBe("smart");
 
     const start = vi
       .spyOn(app.handoff, "startDocument")

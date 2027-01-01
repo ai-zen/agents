@@ -1,10 +1,4 @@
-import {
-  AgentError,
-  AgentNS,
-  Model,
-  type ChatRequest,
-  type ModelDeclaration,
-} from "@ai-zen/agents-core";
+import { AgentError, Model, type ChatRequest, type ModelDeclaration } from "@ai-zen/agents-core";
 
 import AsyncQueue from "@ai-zen/async-queue";
 import {
@@ -14,7 +8,7 @@ import {
 } from "@ai-zen/node-fetch-event-source";
 import { wireHeadersOf } from "./wireHeaders.js";
 import { irRequestOf, type IRMessage, type IRRequest } from "./ir.js";
-import { describe } from "../../app/document.js";
+import { clipText, describe } from "../../app/document.js";
 import { globalFetch, type Fetch } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 
@@ -191,14 +185,28 @@ export function hoistsSystemMessages(model: Model): boolean {
 }
 
 function statusSentence(status: number, text: string, t: Translator): string {
-  const detail = text.replace(/\s+/g, " ").trim().slice(0, 300);
+  const detail = clipText(text);
   return t("无法读取端点响应：HTTP {status}{detail}", {
     status,
     detail: detail === "" ? "" : ` ${detail}`,
   });
 }
 
-export function eventsFrom(
+export function parseJsonChunk<T>(payload: string, t: Translator): T {
+  try {
+    return JSON.parse(payload) as T;
+  } catch (cause) {
+    throw new AgentError(
+      "stream-failed",
+      t("无法解析流中的分片：{why}", { why: describe(cause) }),
+      {
+        cause,
+      },
+    );
+  }
+}
+
+function eventsFrom(
   url: string,
   init: FetchEventSourceInit,
   t: Translator = passThrough,
@@ -223,7 +231,7 @@ export function eventsFrom(
     ...init,
     onopen: async (response) => {
       if (!response.ok) {
-        const detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 300);
+        const detail = clipText(await response.text());
         throw new AgentError(
           "request-failed",
           t("无法读取端点响应：HTTP {status}{detail}", {

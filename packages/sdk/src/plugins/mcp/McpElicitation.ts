@@ -1,5 +1,5 @@
 import type { App } from "../../app/App.js";
-import type { FormField, FormSchema } from "../form/types.js";
+import { contentValuesOf, type FormField, type FormSchema } from "../form/types.js";
 import type { Translator } from "../../app/translator/index.js";
 
 export type ElicitAnswer =
@@ -256,17 +256,5 @@ function numberOf(raw: unknown): number | undefined {
 function elicitContentOf(
   content: Record<string, unknown>,
 ): Record<string, ElicitContentValue> | undefined {
-  const folded: Record<string, ElicitContentValue> = {};
-  for (const [name, value] of Object.entries(content)) {
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-      folded[name] = value;
-      continue;
-    }
-    if (Array.isArray(value) && value.every((one) => typeof one === "string")) {
-      folded[name] = [...(value as string[])];
-      continue;
-    }
-    return undefined;
-  }
-  return folded;
+  return contentValuesOf(content);
 }

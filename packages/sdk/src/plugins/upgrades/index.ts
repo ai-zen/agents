@@ -7,7 +7,7 @@ import { upgradesRoutes } from "../trpc/routes/upgrades.js";
 export { HOST_PACKAGE, UPGRADE_EXIT_CODE, Upgrades, registryHasVersion } from "./Upgrades.js";
 export { upgradesRoutes } from "../trpc/routes/upgrades.js";
 
-export interface UpgradesOptions {
+interface UpgradesOptions {
   readonly requestExit: (code: number) => void;
 }
 

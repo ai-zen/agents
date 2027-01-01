@@ -112,38 +112,35 @@ export class McpConnections {
     return this.entries.get(keyOf(cwd, name))?.state ?? "disconnected";
   }
 
-  manifestOf(cwd: string, name: string): McpServerManifest | undefined {
+  private connectedEntry(cwd: string, name: string): ConnectionEntry | undefined {
     const entry = this.entries.get(keyOf(cwd, name));
-    if (entry === undefined || entry.state !== "connected") return undefined;
-    return entry.manifest;
+    return entry?.state === "connected" ? entry : undefined;
+  }
+
+  manifestOf(cwd: string, name: string): McpServerManifest | undefined {
+    return this.connectedEntry(cwd, name)?.manifest;
   }
 
   clientOf(cwd: string, name: string): Client | undefined {
-    const entry = this.entries.get(keyOf(cwd, name));
-    if (entry === undefined || entry.state !== "connected") return undefined;
-    return entry.client;
+    return this.connectedEntry(cwd, name)?.client;
   }
 
   taskBridgeOf(cwd: string, name: string): McpTaskBridge | undefined {
-    const entry = this.entries.get(keyOf(cwd, name));
-    if (entry === undefined || entry.state !== "connected" || entry.client === undefined) {
+    const entry = this.connectedEntry(cwd, name);
+    if (entry === undefined || entry.client === undefined) {
       return undefined;
     }
     if (entry.taskBridge !== undefined) return entry.taskBridge;
 
     try {
-      entry.taskBridge = new McpTaskBridge(
-        entry.client,
-        name,
-
-        this.app.log,
-
-        createSessionNoticePort(this.app.sessions, this.app.log, this.t),
-
-        (session_id, params) => this.elicitation.answer(session_id, params, name),
-
-        this.t,
-      );
+      entry.taskBridge = new McpTaskBridge({
+        client: entry.client,
+        server: name,
+        log: this.app.log,
+        port: createSessionNoticePort(this.app.sessions, this.app.log, this.t),
+        elicitation: (session_id, params) => this.elicitation.answer(session_id, params, name),
+        t: this.t,
+      });
     } catch (cause) {
       this.app.log.warn(
         this.t(
@@ -160,8 +157,8 @@ export class McpConnections {
   }
 
   touch(cwd: string, name: string): void {
-    const entry = this.entries.get(keyOf(cwd, name));
-    if (entry === undefined || entry.state !== "connected") return;
+    const entry = this.connectedEntry(cwd, name);
+    if (entry === undefined) return;
     this.clearIdle(entry);
     entry.idleTimer = this.scheduleIdle(entry);
   }
@@ -228,28 +225,6 @@ export class McpConnections {
       entry.state = entry.cancelled ? "disconnected" : "error";
       entry.pending = undefined;
       throw cause;
-    }
-  }
-
-  async connectAll(cwd: string, servers: readonly McpConnectable[]): Promise<void> {
-    const attempts = servers.map(async (server) => {
-      try {
-        await this.connect(cwd, server);
-        return undefined;
-      } catch (cause) {
-        return { server, cause };
-      }
-    });
-    const results = await Promise.all(attempts);
-    for (const failed of results) {
-      if (failed === undefined) continue;
-      this.app.log.warn(
-        this.t("[mcp] 「{server}」在「{cwd}」下没有连接上：{why}；已跳过", {
-          server: failed.server.id,
-          cwd,
-          why: describe(failed.cause),
-        }),
-      );
     }
   }
 

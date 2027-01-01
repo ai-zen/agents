@@ -110,8 +110,6 @@ export interface SwapInput {
   readonly handoffPath: string;
 
   readonly swapped_at?: number;
-
-  readonly archive_id?: string;
 }
 
 export interface SwapOutcome {
@@ -135,7 +133,7 @@ export async function commitSwap(app: SwapDeps, input: SwapInput): Promise<SwapO
     );
   }
 
-  const archive_id = input.archive_id ?? app.ids.next();
+  const archive_id = app.ids.next();
 
   const before = await app.store.sessionMessages.listBySession(session_id);
   const head = before.filter((message) => isPromptRow(message));
@@ -216,7 +214,7 @@ export async function traceBeforeSwap(
   session_id: string,
   handoffPath: string,
 ): Promise<SwapTrace> {
-  const session = await liveOf(app, session_id);
+  const session = await app.sessions.liveOrUndefined(session_id);
   return {
     session_id,
     handoffPath,
@@ -228,7 +226,7 @@ export async function traceBeforeSwap(
 
 export async function rollbackSwap(app: SwapDeps, rollback: SwapRollback): Promise<void> {
   const { trace } = rollback;
-  const session = await liveOf(app, trace.session_id);
+  const session = await app.sessions.liveOrUndefined(trace.session_id);
   if (session !== undefined) {
     const messages = session.agent.messages;
     if (messages.length > trace.messagesBefore) {
@@ -238,22 +236,6 @@ export async function rollbackSwap(app: SwapDeps, rollback: SwapRollback): Promi
   }
   if (!rollback.discardDocument || trace.existedBefore) return;
   await unlink(trace.handoffPath).catch(() => undefined);
-}
-
-async function liveOf(app: SwapDeps, session_id: string): Promise<Session | undefined> {
-  const live = app.sessions.get(session_id);
-  if (live === undefined) return undefined;
-  try {
-    return await live;
-  } catch (cause) {
-    app.log.warn(
-      app.translator.t("会话「{session_id}」未能组装：{why}", {
-        session_id,
-        why: describe(cause),
-      }),
-    );
-    return undefined;
-  }
 }
 
 async function fileExists(path: string): Promise<boolean> {

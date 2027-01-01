@@ -1,13 +1,8 @@
-import {
-  AgentError,
-  AgentNS,
-  type ChatParams,
-  type ReasoningLevel,
-} from "@ai-zen/agents-core";
+import { AgentError, AgentNS, type ChatParams, type ReasoningLevel } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
+import { EndpointModel, parseJsonChunk, plainTextOf, slotOf } from "./EndpointModel.js";
 import type { IRMessage, IRRequest, IRSection } from "./ir.js";
 
 interface WireEvent {
@@ -193,18 +188,7 @@ function readDelta(
   slots: Map<number, number>,
   t: Translator,
 ): AgentNS.Delta | undefined {
-  let event: WireEvent;
-  try {
-    event = JSON.parse(payload) as WireEvent;
-  } catch (cause) {
-    throw new AgentError(
-      "stream-failed",
-      t("无法解析流中的分片：{why}", { why: describe(cause) }),
-      {
-        cause,
-      },
-    );
-  }
+  const event = parseJsonChunk<WireEvent>(payload, t);
 
   switch (event.type) {
     case "response.output_item.added": {

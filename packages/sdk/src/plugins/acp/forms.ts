@@ -8,7 +8,13 @@ import type {
   MultiSelectItems,
 } from "@agentclientprotocol/sdk/experimental/v2";
 
-import type { FormAnswer, FormField, FormRequest, FormSchema } from "../form/types.js";
+import {
+  contentValuesOf,
+  type FormAnswer,
+  FormField,
+  FormRequest,
+  FormSchema,
+} from "../form/types.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { sessionUpdateFrameSchema } from "../session/updates.js";
 
@@ -194,21 +200,7 @@ export function formAnswerOf(response: CreateElicitationResponse): FormAnswer | 
 }
 
 function contentOf(raw: unknown): Record<string, ElicitationContentValue> | undefined {
-  if (raw === null || raw === undefined) return {};
-  if (typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const content: Record<string, ElicitationContentValue> = {};
-  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-      content[name] = value;
-      continue;
-    }
-    if (Array.isArray(value) && value.every((one) => typeof one === "string")) {
-      content[name] = [...(value as string[])];
-      continue;
-    }
-    return undefined;
-  }
-  return content;
+  return contentValuesOf(raw);
 }
 
 export type FormFrame =

@@ -7,7 +7,6 @@ import type { AgentNS } from "@ai-zen/agents-core";
 import type { Clock } from "../../app/ports.js";
 
 export interface CrashErrorCells {
-
   readonly code: string | null;
 
   readonly message: string | null;
@@ -16,7 +15,6 @@ export interface CrashErrorCells {
 }
 
 export interface CrashDumpInput {
-
   readonly dir: string;
   readonly session_id: string;
   readonly messages: readonly AgentNS.Message[];
@@ -27,12 +25,15 @@ export interface CrashDumpInput {
 export async function writeCrashDump(input: CrashDumpInput, clock: Clock): Promise<string> {
   await mkdir(input.dir, { recursive: true });
 
-  const file = join(input.dir, `${input.session_id.replace(/[^A-Za-z0-9._-]/g, "_")}-${clock.now()}.json`);
+  const file = join(
+    input.dir,
+    `${input.session_id.replace(/[^A-Za-z0-9._-]/g, "_")}-${clock.now()}.json`,
+  );
   const body = `${JSON.stringify(
     {
       captured_at: new Date().toISOString(),
       session_id: input.session_id,
-      error: errorOf(input.error),
+      error: input.error,
       messages: input.messages,
     },
 
@@ -41,10 +42,6 @@ export async function writeCrashDump(input: CrashDumpInput, clock: Clock): Promi
   )}\n`;
   await writeFile(file, body, "utf8");
   return file;
-}
-
-function errorOf(error: CrashDumpInput["error"]): unknown {
-  return error instanceof Error ? plainError(error) : error;
 }
 
 function plainError(error: Error): Record<string, unknown> {

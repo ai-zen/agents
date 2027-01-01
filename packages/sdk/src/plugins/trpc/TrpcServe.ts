@@ -52,10 +52,6 @@ export class TrpcServe {
     return this.listening?.url;
   }
 
-  get port(): number | undefined {
-    return this.listening?.port;
-  }
-
   get procedure(): typeof hostProcedure {
     return hostProcedure;
   }

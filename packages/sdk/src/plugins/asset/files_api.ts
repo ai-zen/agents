@@ -1,7 +1,7 @@
 import type { EndpointRow } from "../models/records.js";
 import type { Fetch } from "../../app/ports.js";
 import { wireHeadersOf } from "../models/wireHeaders.js";
-import { describe } from "../../app/document.js";
+import { clipText, describe } from "../../app/document.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 
 const FILE_ID = /"id"\s*:\s*"([^"]+)"/;
@@ -48,7 +48,7 @@ export async function uploadFile(
   }
   if (!response.ok) {
     const said = await response.text().catch(() => "");
-    const body = clip(said);
+    const body = clipText(said, undefined, true);
     return {
       ok: false,
       status: response.status,
@@ -76,14 +76,9 @@ export async function uploadFile(
       status: response.status,
       message: t("无法从「{url}」的响应中读取 file id：响应内容为「{body}」", {
         url,
-        body: clip(text),
+        body: clipText(text, undefined, true),
       }),
     };
   }
   return { ok: true, fileId: found[1] as string };
-}
-
-function clip(text: string): string {
-  const oneLine = text.replace(/\s+/g, " ").trim();
-  return oneLine.length <= 300 ? oneLine : `${oneLine.slice(0, 300)}…`;
 }

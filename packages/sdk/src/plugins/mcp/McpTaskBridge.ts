@@ -25,7 +25,20 @@ export interface McpInputContext {
   readonly session_id?: string;
 }
 
+export interface McpTaskBridgeOptions {
+  readonly client: Client;
+  readonly server: string;
+  readonly log: Log;
+  readonly port?: McpTaskNoticePort;
+  readonly elicitation?: McpElicitationPort;
+  readonly t?: Translator;
+}
+
 export class McpTaskBridge {
+  private readonly server: string;
+  private readonly log: Log;
+  private readonly port?: McpTaskNoticePort;
+  private readonly t: Translator;
   private readonly session: TaskEnabledSession<McpInputContext>;
 
   private readonly adapter: ReturnType<typeof createSessionPortFromClient>;
@@ -34,19 +47,12 @@ export class McpTaskBridge {
 
   private readonly settled = new Map<string, TaskOutcome<unknown>>();
 
-  constructor(
-    client: Client,
-
-    private readonly server: string,
-
-    private readonly log: Log,
-
-    private readonly port?: McpTaskNoticePort,
-
-    elicitation?: McpElicitationPort,
-
-    private readonly t: Translator = passThrough,
-  ) {
+  constructor(options: McpTaskBridgeOptions) {
+    const { client, server, elicitation } = options;
+    this.server = server;
+    this.log = options.log;
+    this.port = options.port;
+    this.t = options.t ?? passThrough;
     this.adapter = createSessionPortFromClient(client, server);
     this.session = withTasks<McpInputContext>(this.adapter, {
       ...(elicitation === undefined

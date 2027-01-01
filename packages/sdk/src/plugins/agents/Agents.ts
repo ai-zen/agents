@@ -50,7 +50,7 @@ interface PendingDefinition {
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-export function isAgentId(id: string): boolean {
+function isAgentId(id: string): boolean {
   return ID_PATTERN.test(id);
 }
 
@@ -153,16 +153,7 @@ export class Agents {
     id: string,
     document: Record<string, unknown> | undefined,
   ): Promise<Record<string, unknown> | undefined> {
-    if (!isAgentId(id)) {
-      throw new HostError(
-        "agent-id-invalid",
-        this.app.translator.t(
-          "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
-          { id },
-        ),
-        { entity: "agent", agent_id: id },
-      );
-    }
+    assertAgentId(id, this.app.translator.t);
 
     const file = join(this.app.paths.agentsDir, `${id}.json`);
 
@@ -184,7 +175,10 @@ export class Agents {
     }
 
     const before = this.entries.get(id)?.document;
-    if (before !== undefined && withoutUpdatedAt(before) === withoutUpdatedAt(document)) {
+    if (
+      before !== undefined &&
+      withoutKeys(before, ["updated_at"]) === withoutKeys(document, ["updated_at"])
+    ) {
       return copyOf(before);
     }
 
@@ -239,7 +233,11 @@ export class Agents {
       updated_at: new Date().toISOString(),
     });
 
-    if (withoutTimestamps(merged) === withoutTimestamps(current)) return { id, document: current };
+    if (
+      withoutKeys(merged, ["created_at", "updated_at"]) ===
+      withoutKeys(current, ["created_at", "updated_at"])
+    )
+      return { id, document: current };
     return { id, document: next };
   }
 
@@ -307,17 +305,7 @@ export class Agents {
   }
 
   private validated(document: Record<string, unknown>): Record<string, unknown> {
-    const id = textOf(document.id);
-    if (id === undefined || !isAgentId(id)) {
-      throw new HostError(
-        "agent-id-invalid",
-        this.app.translator.t(
-          "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
-          { id: String(document.id ?? "") },
-        ),
-        { entity: "agent", agent_id: document.id },
-      );
-    }
+    const id = assertAgentId(document.id, this.app.translator.t);
 
     if (
       !Array.isArray(document.messages) ||
@@ -526,8 +514,9 @@ async function readOne(
   };
 }
 
-function withoutUpdatedAt(document: Record<string, unknown>): string {
-  const { updated_at: _updatedAt, ...rest } = document;
+function withoutKeys(document: Record<string, unknown>, keys: readonly string[]): string {
+  const rest = { ...document };
+  for (const key of keys) delete rest[key];
   return JSON.stringify(rest);
 }
 
@@ -636,9 +625,17 @@ function messagesOf(value: unknown): AgentNS.Message[] {
   return Array.isArray(value) ? (value as AgentNS.Message[]) : [];
 }
 
-function withoutTimestamps(document: Record<string, unknown>): string {
-  const { created_at: _createdAt, updated_at: _updatedAt, ...rest } = document;
-  return JSON.stringify(rest);
+function assertAgentId(raw: unknown, t: Translator): string {
+  const id = textOf(raw);
+  if (id !== undefined && isAgentId(id)) return id;
+  throw new HostError(
+    "agent-id-invalid",
+    t(
+      "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
+      { id: String(raw ?? "") },
+    ),
+    { entity: "agent", agent_id: raw },
+  );
 }
 
 function agentMissing(id: string, t: Translator): HostError {

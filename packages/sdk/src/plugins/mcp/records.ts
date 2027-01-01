@@ -2,18 +2,17 @@ export type McpTransport = "stdio" | "http" | "sse";
 
 export type McpLayer = "workspace" | "workspaceAiZen" | "workspaceAgents" | "user" | "userAgents";
 
-export const MCP_LAYERS: readonly McpLayer[] = [
+export const MCP_LAYERS = [
   "workspace",
   "workspaceAiZen",
   "workspaceAgents",
   "user",
   "userAgents",
-];
+] as const satisfies readonly McpLayer[];
 
 export const MCP_WRITABLE_LAYERS: readonly McpLayer[] = ["workspaceAiZen", "user"];
 
 export interface McpServer {
-
   readonly id: string;
 
   readonly transport?: McpTransport;

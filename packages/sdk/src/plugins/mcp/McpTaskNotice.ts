@@ -78,10 +78,11 @@ function noticeText(notice: McpTaskNotice, t: Translator): string {
     status: notice.status,
   });
   const reason = notice.statusMessage === undefined ? "" : `：${notice.statusMessage}`;
-  if (notice.status !== "completed") return `${head}${reason}${t("。")}`;
+  const prefix = `${head}${reason}${t("。")}`;
+  if (notice.status !== "completed") return prefix;
 
   return (
-    `${head}${reason}${t("。")}` +
+    prefix +
     t('用 {tool} 取回结果，参数为 {"server":"{server}","task_id":"{task_id}"}。', {
       tool: GET_MCP_TASK_RESULT_TOOL,
       server: notice.server,

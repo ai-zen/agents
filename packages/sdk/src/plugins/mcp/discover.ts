@@ -1,11 +1,12 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { passThrough, type Translator } from "../../app/translator/index.js";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import type { Paths } from "../../app/App.js";
 import type { Log } from "../../app/ports.js";
 import { asArray, asRecord, describe, textOf } from "../../app/document.js";
 import { migrateMcpDocument } from "../../app/legacy.js";
+import { writeFileAtomic } from "../../app/atomic.js";
 import {
   MCP_LAYERS,
   type McpConnectable,
@@ -136,10 +137,7 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
 }
 
 async function writeMcpDocument(path: string, document: Record<string, unknown>): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, "utf-8");
-  await rename(temporary, path);
+  await writeFileAtomic(path, `${JSON.stringify(document, null, 2)}\n`);
 }
 
 export function mcp_servers(scanned: readonly ScannedLayer[]): readonly McpConnectable[] {

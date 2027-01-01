@@ -88,11 +88,6 @@ export const SETTINGS_LEGACY_KEYS: LegacyKeyMap = {
   bellOnIdle: "bell_on_idle",
 };
 
-export const MODELS_GROUPS_LEGACY_KEYS: LegacyKeyMap = {
-  textModels: "text_models",
-  imageModels: "image_models",
-};
-
 export const ENDPOINT_LEGACY_KEYS: LegacyKeyMap = {
   apiKey: "api_key",
   baseUrl: "base_url",
@@ -120,7 +115,7 @@ export const IMAGE_MODEL_LEGACY_KEYS: LegacyKeyMap = {
   defaultQuality: "default_quality",
 };
 
-export const AGENT_LEGACY_KEYS: LegacyKeyMap = {
+const AGENT_LEGACY_KEYS: LegacyKeyMap = {
   modelId: "model_id",
   modelParams: "model_params",
   tokenThresholds: "token_thresholds",
@@ -128,11 +123,11 @@ export const AGENT_LEGACY_KEYS: LegacyKeyMap = {
   updatedAt: "updated_at",
 };
 
-export const AGENT_MODEL_PARAMS_LEGACY_KEYS: LegacyKeyMap = {
+const AGENT_MODEL_PARAMS_LEGACY_KEYS: LegacyKeyMap = {
   reasoningLevel: "reasoning_level",
 };
 
-export const MCP_LEGACY_KEYS: LegacyKeyMap = {
+const MCP_LEGACY_KEYS: LegacyKeyMap = {
   mcpServers: "mcp_servers",
 };
 
@@ -141,7 +136,7 @@ export const MESSAGE_LEGACY_KEYS: LegacyKeyMap = {
   modelId: "model_id",
 };
 
-export const MESSAGE_SECTION_LEGACY_KEYS: LegacyKeyMap = {
+const MESSAGE_SECTION_LEGACY_KEYS: LegacyKeyMap = {
   assetId: "asset_id",
   mimeType: "mime_type",
 };

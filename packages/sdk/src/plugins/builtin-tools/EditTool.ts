@@ -5,7 +5,7 @@ import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 import { describe } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
-import { replaceText } from "./textEdit.js";
+import { REPLACEMENT_PROPERTIES, replaceText } from "./textEdit.js";
 
 export class EditTool implements Tool {
   readonly name = "edit";
@@ -17,14 +17,7 @@ export class EditTool implements Tool {
     type: "object",
     properties: {
       path: { type: "string", description: "File path" },
-      old_text: { type: "string", description: "Text to replace" },
-      new_text: { type: "string", description: "Replacement text" },
-      is_replace_all: {
-        type: ["boolean", "null"],
-        description:
-          "Whether to replace all matches (null means false: only the first match is replaced). Make sure the old_text you provide is precise enough to avoid unintended replacements",
-        default: false,
-      },
+      ...REPLACEMENT_PROPERTIES,
     },
     required: ["path", "old_text", "new_text", "is_replace_all"],
     additionalProperties: false,

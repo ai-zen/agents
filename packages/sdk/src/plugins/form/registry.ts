@@ -16,8 +16,6 @@ export interface AskedForm {
 export class Forms {
   private readonly requests = new Map<string, FormRequest>();
 
-  private readonly hanging = new Map<string, string>();
-
   private readonly waiting = new Map<string, (answer: FormAnswer | undefined) => void>();
 
   constructor(private readonly deps: FormDeps) {}
@@ -38,10 +36,7 @@ export class Forms {
   }
 
   list(session_id: string): FormRequest[] {
-    const id = this.hanging.get(session_id);
-    if (id === undefined) return [];
-    const request = this.requests.get(id);
-    return request === undefined ? [] : [request];
+    return [...this.requests.values()].filter((request) => request.session_id === session_id);
   }
 
   pending(): FormRequest[] {
@@ -109,7 +104,6 @@ export class Forms {
     if (this.requests.get(request.id) === request) return;
 
     this.requests.set(request.id, request);
-    this.hanging.set(request.session_id, request.id);
     this.deps.events.emit({
       name: "form.requested",
       session_id: request.session_id,
@@ -120,9 +114,6 @@ export class Forms {
 
   private take(request: FormRequest): void {
     this.requests.delete(request.id);
-    if (this.hanging.get(request.session_id) === request.id) {
-      this.hanging.delete(request.session_id);
-    }
   }
 
   private publishStream(session_id: string): void {

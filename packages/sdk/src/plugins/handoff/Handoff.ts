@@ -1,12 +1,6 @@
 import type { App } from "../../app/App.js";
 import { forgetHandoffAsk } from "./Ask.js";
-import {
-  extWithHandoff,
-  handoffCellsOf,
-  type AutoHandoff,
-  type ExtBag,
-  type HandoffCells,
-} from "./cells.js";
+import { type AutoHandoff, type ExtBag } from "./cells.js";
 import {
   cancelDocument as cancelHandoffDocument,
   startDocument as startHandoffDocument,
@@ -41,14 +35,6 @@ export class Handoff {
   private readonly gates = new Map<string, HandoffGate>();
 
   constructor(private readonly app: HandoffDeps) {}
-
-  cellsOf(row: ExtBag | undefined): HandoffCells {
-    return handoffCellsOf(row);
-  }
-
-  withCells(ext: Record<string, unknown>, changes: Partial<HandoffCells>): Record<string, unknown> {
-    return extWithHandoff(ext, changes);
-  }
 
   async startDocument(input: HandoffStart): Promise<{ session_id: string; mode: HandoffMode }> {
     return await startHandoffDocument(this.app, input);

@@ -27,3 +27,9 @@ const stderrLine = (line: string): void => {
 };
 
 export const stderrLog: Log = { info: stderrLine, warn: stderrLine, error: stderrLine };
+
+export const SLOW_OP_MS = 1_000;
+
+export function logIfSlow(log: Log, took: number, tell: () => string): void {
+  if (took >= SLOW_OP_MS) log.info(tell());
+}

@@ -1,5 +1,5 @@
 import type { App } from "../../app/App.js";
-import { HostError } from "../../app/errors.js";
+import { workspaceMissing } from "./errors.js";
 import { describe } from "../../app/document.js";
 import { type Assembly, type AssemblyRequest, assemble } from "./Assembly.js";
 import type { WorkspaceRow } from "./records.js";
@@ -48,12 +48,10 @@ export class Workspace {
   async assembly(request: AssemblyRequest): Promise<Assembly> {
     const row = await this.row();
     if (row === undefined) {
-      throw new HostError(
-        "workspace-missing",
-        this.app.translator.t("无法加载项目「{workspace_id}」的能力：存储中没有该记录", {
-          workspace_id: this.id,
-        }),
-        { entity: "workspace", workspace_id: this.id },
+      throw workspaceMissing(
+        this.id,
+        this.app.translator.t,
+        "无法加载项目「{workspace_id}」的能力：存储中没有该记录",
       );
     }
     return assemble(this.app, {

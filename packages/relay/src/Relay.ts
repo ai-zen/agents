@@ -22,7 +22,6 @@ import {
   attachedMessageSchema,
   decodeFrame,
   hostIdOfClientPath,
-  hostIdSchema,
   parseControlMessage,
   registeredMessageSchema,
 } from "./protocol.js";
@@ -320,7 +319,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     if (pathname.startsWith(CLIENT_PATH_PREFIX)) {
       const hostId = hostIdOfClientPath(pathname);
-      if (hostId === undefined || !hostIdSchema.safeParse(hostId).success) {
+      if (hostId === undefined) {
         return reject(socket, 404, "Not Found");
       }
       if (online.slotOf(hostId) === undefined) return reject(socket, 503, "Service Unavailable");

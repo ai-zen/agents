@@ -1,4 +1,5 @@
 import type { AgentNS } from "@ai-zen/agents-core";
+import { ASYNC_EXEC_TOOL } from "../async-tasks/names.js";
 
 export type AcpForegroundState = "running" | "idle" | "requires_action" | "unknown";
 
@@ -44,7 +45,7 @@ interface SessionTerminals {
 
 export function finishedTaskOf(message: AgentNS.Message): AcpFinishedTask | undefined {
   const source = message.source;
-  if (source?.kind !== "tool" || source.label !== "async_exec") return undefined;
+  if (source?.kind !== "tool" || source.label !== ASYNC_EXEC_TOOL) return undefined;
   const parsed = jsonOf(textOf(message));
   if (parsed === undefined) return undefined;
   const task_id = parsed["task_id"];

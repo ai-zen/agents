@@ -19,6 +19,7 @@ import {
   type ResolvedModel,
 } from "../models/resolveModel.js";
 import { describe, textOf } from "../../app/document.js";
+import { logIfSlow } from "../../app/ports.js";
 import { HostError } from "../../app/errors.js";
 import { assemble, type AssemblyRequest, type Rejection } from "../workspace/Assembly.js";
 import type { MessageRow } from "../../store/Store.js";
@@ -75,7 +76,6 @@ export type SessionsDeps = Pick<
   | "settings"
   | "agents"
   | "assets"
-  | "notices"
   | "forms"
   | "pipelines"
   | "rows"
@@ -87,11 +87,6 @@ export type SessionsDeps = Pick<
   | "has"
   | "hasService"
 >;
-
-export type SessionIdLookup =
-  | { readonly kind: "ok"; readonly id: string }
-  | { readonly kind: "missing" }
-  | { readonly kind: "ambiguous"; readonly ids: readonly string[] };
 
 export interface HandoffTicket {
   readonly signal: AbortSignal;
@@ -213,10 +208,6 @@ export interface SessionGatesWrite {
 const IDEMPOTENCY_KEY_MAX = 255;
 
 const CHILD_RECLAIM_TICK_MS = 60_000;
-
-const SLOW_STEP_MS = 1_000;
-
-const SESSION_ID_PREFIX_MIN = 8;
 
 function wireMessageOf(row: MessageRow): AgentNS.Message {
   const { key, ...message } = row;
@@ -368,17 +359,6 @@ export class Sessions {
     return await this.app.store.sessions.get(id);
   }
 
-  async resolveId(id: string): Promise<SessionIdLookup> {
-    if ((await this.row(id)) !== undefined) return { kind: "ok", id };
-    if (id.length < SESSION_ID_PREFIX_MIN) return { kind: "missing" };
-    const matched = (await this.app.store.sessions.list())
-      .map((row) => row.id)
-      .filter((one) => one.startsWith(id));
-    if (matched.length === 1) return { kind: "ok", id: matched[0]! };
-    if (matched.length > 1) return { kind: "ambiguous", ids: matched };
-    return { kind: "missing" };
-  }
-
   async list(workspace_id?: string): Promise<SessionRow[]> {
     return workspace_id === undefined
       ? await this.app.store.sessions.list()
@@ -387,6 +367,22 @@ export class Sessions {
 
   get(id: string): Promise<Session> | undefined {
     return this.live.get(id);
+  }
+
+  async liveOrUndefined(id: string): Promise<Session | undefined> {
+    const live = this.live.get(id);
+    if (live === undefined) return undefined;
+    try {
+      return await live;
+    } catch (cause) {
+      this.app.log.warn(
+        this.app.translator.t("会话「{session_id}」未能组装：{why}", {
+          session_id: id,
+          why: describe(cause),
+        }),
+      );
+      return undefined;
+    }
   }
 
   async liveIfAssembled(
@@ -1071,16 +1067,7 @@ export class Sessions {
   async wake(id: string, options?: WakeOptions): Promise<Session> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法识别会话「{session_id}」：存储中没有该记录，无法唤醒", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法识别会话「{session_id}」：存储中没有该记录，无法唤醒");
     }
 
     const existing = this.live.get(id);
@@ -1141,21 +1128,6 @@ export class Sessions {
     return next;
   }
 
-  async applyInterruptStrategies(): Promise<number> {
-    let applied = 0;
-    for (const [id, live] of this.live) {
-      const session = await this.liveIfAssembled(id, live);
-      if (session === undefined) continue;
-
-      const row = await this.row(id);
-      if (row === undefined) continue;
-      const settings = await this.app.settings.forWorkspace(row.workspace_id);
-      session.agent.aborted_strategy = settings.aborted_strategy;
-      applied += 1;
-    }
-    return applied;
-  }
-
   async refreshModels(workspace_id?: string): Promise<number> {
     let refreshed = 0;
     for (const [id, live] of this.live) {
@@ -1172,14 +1144,7 @@ export class Sessions {
       await this.app.settings.forWorkspace(row.workspace_id);
       let resolved: ResolvedModel;
       try {
-        resolved = resolveModel(this.app, {
-          session_model_id: row.model_id,
-
-          session_reasoning_level: row.reasoning_level,
-          agent_id: row.agent_id,
-          provider_session_id: id,
-          settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
-        });
+        resolved = this.resolvedForRow(row, id);
       } catch (cause) {
         this.app.log.warn(
           this.app.translator.t("会话「{id}」保留它手上的模型：当前配置无法解析它（{why}）", {
@@ -1279,8 +1244,7 @@ export class Sessions {
       const now = this.app.clock.now();
       const took = now - stepAt;
       stepAt = now;
-      if (took < SLOW_STEP_MS) return;
-      this.app.log.info(
+      logIfSlow(this.app.log, took, () =>
         this.app.translator.t("唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms", {
           id,
           step: name,
@@ -1293,16 +1257,7 @@ export class Sessions {
 
     await this.app.settings.forWorkspace(row.workspace_id);
     step("settings.forWorkspace");
-    const resolved = resolveModel(this.app, {
-      session_model_id: row.model_id,
-
-      session_reasoning_level: row.reasoning_level,
-      agent_id: row.agent_id,
-
-      provider_session_id: id,
-
-      settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
-    });
+    const resolved = this.resolvedForRow(row, id);
     step("resolveModel");
     const workspace = await this.app.workspaces.open(row.workspace_id);
     step("workspaces.open");
@@ -1457,24 +1412,10 @@ export class Sessions {
   async diagnostics(id: string): Promise<readonly Rejection[]> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法读取会话「{session_id}」的能力报告：存储中没有该记录", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法读取会话「{session_id}」的能力报告：存储中没有该记录");
     }
     await this.app.settings.forWorkspace(row.workspace_id);
-    const model = resolveModel(this.app, {
-      session_model_id: row.model_id,
-      agent_id: row.agent_id,
-      provider_session_id: id,
-      settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
-    }).model;
+    const model = this.resolvedForRow(row, id, false).model;
     const workspace = await this.app.workspaces.open(row.workspace_id);
     return (await workspace.assembly(this.assemblyRequest(row, model))).report;
   }
@@ -1483,13 +1424,7 @@ export class Sessions {
     const row = await this.mustRow(id);
     const workspaceRow = await this.app.workspaces.row(row.workspace_id);
     await this.app.settings.forWorkspace(row.workspace_id);
-    const model = resolveModel(this.app, {
-      session_model_id: row.model_id,
-      session_reasoning_level: row.reasoning_level,
-      agent_id: row.agent_id,
-      provider_session_id: id,
-      settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
-    }).model;
+    const model = this.resolvedForRow(row, id).model;
     const workspace = await this.app.workspaces.open(row.workspace_id);
     const assembly = await workspace.assembly(this.assemblyRequest(row, model));
     return {
@@ -1500,9 +1435,9 @@ export class Sessions {
       model_id: row.model_id,
       reasoning_level: row.reasoning_level,
       memory_file: this.app.paths.memoryFile,
-      tools: [...assembly.allowed.allow.tools],
-      skills: [...assembly.allowed.allow.skills],
-      mcps: [...assembly.allowed.allow.mcps],
+      tools: [...assembly.allowed.tools],
+      skills: [...assembly.allowed.skills],
+      mcps: [...assembly.allowed.mcps],
     };
   }
 
@@ -1518,15 +1453,9 @@ export class Sessions {
             this.app.translator.t("它的历史无法回退（没有持有历史的 agent）"),
           );
     if (session === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t(
-          "无法撤回会话「{session_id}」的消息：该会话未在运行，请先唤醒该会话",
-          {
-            session_id: id,
-          },
-        ),
-        { entity: "session", session_id: id },
+      throw this.sessionMissing(
+        id,
+        "无法撤回会话「{session_id}」的消息：该会话未在运行，请先唤醒该会话",
       );
     }
     const agent = session.agent;
@@ -1584,16 +1513,7 @@ export class Sessions {
   async cost(id: string): Promise<SessionCost> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法计算删除会话「{session_id}」的影响：存储中没有该记录", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法计算删除会话「{session_id}」的影响：存储中没有该记录");
     }
     const rows = await this.app.store.sessionMessages.listBySession(id);
 
@@ -1703,13 +1623,7 @@ export class Sessions {
   running(id: string): Promise<Session> {
     const live = this.live.get(id);
     if (live === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法识别会话「{session_id}」：该会话未在运行，请先唤醒该会话", {
-          session_id: id,
-        }),
-        { entity: "session", session_id: id },
-      );
+      throw this.sessionMissing(id, "无法识别会话「{session_id}」：该会话未在运行，请先唤醒该会话");
     }
     return live;
   }
@@ -1725,32 +1639,14 @@ export class Sessions {
 
   async inboxOf(id: string): Promise<WireInboxEntry[]> {
     if ((await this.row(id)) === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法读取会话「{session_id}」的排队区：存储中没有该记录", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法读取会话「{session_id}」的排队区：存储中没有该记录");
     }
     return inboxEntriesOf(await this.app.store.sessionInbox.listBySession(id));
   }
 
   async clearInbox(id: string): Promise<number> {
     if ((await this.row(id)) === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法清空会话「{session_id}」的排队区：存储中没有该记录", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法清空会话「{session_id}」的排队区：存储中没有该记录");
     }
     const live = this.live.get(id);
     const session =
@@ -1800,14 +1696,7 @@ export class Sessions {
   async open(id: string): Promise<OpenedSession> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法打开会话「{session_id}」：存储中没有该记录", { session_id: id }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法打开会话「{session_id}」：存储中没有该记录");
     }
     return {
       session: sessionViewOf(
@@ -1898,14 +1787,7 @@ export class Sessions {
   async viewOf(id: string): Promise<SessionView> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法识别会话「{session_id}」：存储中没有该记录", { session_id: id }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法识别会话「{session_id}」：存储中没有该记录");
     }
     return sessionViewOf(
       this.app.rows.claims("session"),
@@ -1924,16 +1806,7 @@ export class Sessions {
   async historyOf(id: string, after?: string): Promise<AgentNS.Message[]> {
     const resolved = await resolveSession(this, id);
     if (resolved === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法读取会话「{session_id}」的历史：存储中没有该记录", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法读取会话「{session_id}」的历史：存储中没有该记录");
     }
     return await this.messagesOf(id, resolved.session, after);
   }
@@ -2106,16 +1979,30 @@ export class Sessions {
   private async mustRow(id: string): Promise<SessionRow> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw new HostError(
-        "session-missing",
-        this.app.translator.t("无法修改会话「{session_id}」：存储中没有该记录", { session_id: id }),
-        {
-          entity: "session",
-          session_id: id,
-        },
-      );
+      throw this.sessionMissing(id, "无法修改会话「{session_id}」：存储中没有该记录");
     }
     return row;
+  }
+
+  private sessionMissing(id: string, message: string): HostError {
+    return new HostError("session-missing", this.app.translator.t(message, { session_id: id }), {
+      entity: "session",
+      session_id: id,
+    });
+  }
+
+  private resolvedForRow(
+    row: SessionRow,
+    provider_session_id?: string,
+    withReasoning = true,
+  ): ResolvedModel {
+    return resolveModel(this.app, {
+      session_model_id: row.model_id,
+      ...(withReasoning ? { session_reasoning_level: row.reasoning_level } : {}),
+      agent_id: row.agent_id,
+      ...(provider_session_id === undefined ? {} : { provider_session_id }),
+      settings: this.app.settings.scoped({ workspace_id: row.workspace_id }),
+    });
   }
 }
 

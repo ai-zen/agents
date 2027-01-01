@@ -8,6 +8,8 @@ import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { emitFact } from "../../app/events.js";
 import { HostError } from "../../app/errors.js";
+import { logIfSlow } from "../../app/ports.js";
+import { workspaceMissing } from "./errors.js";
 import type { Log } from "../../app/ports.js";
 import type { Translator } from "../../app/translator/index.js";
 import { dimensionSchema, type Dimension } from "../agents/Permissions.js";
@@ -54,7 +56,7 @@ const DIMENSIONS: readonly Dimension[] = dimensionSchema.options;
 type MentionFiles =
   { readonly state: "scanning" } | { readonly state: "ready"; readonly files: readonly string[] };
 
-export interface MentionFileList {
+interface MentionFileList {
   readonly state: "scanning" | "ready";
   readonly files: string[];
 }
@@ -118,15 +120,10 @@ export class Workspaces {
   async rename(id: string, name: string): Promise<WorkspaceRow> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw new HostError(
-        "workspace-missing",
-        this.app.translator.t("无法重命名项目「{workspace_id}」：存储中没有该记录", {
-          workspace_id: id,
-        }),
-        {
-          entity: "workspace",
-          workspace_id: id,
-        },
+      throw workspaceMissing(
+        id,
+        this.app.translator.t,
+        "无法重命名项目「{workspace_id}」：存储中没有该记录",
       );
     }
     const next: WorkspaceRow = { ...row, name };
@@ -138,15 +135,10 @@ export class Workspaces {
     const existing = this.live.get(id);
     if (existing !== undefined) return existing;
     if ((await this.row(id)) === undefined) {
-      throw new HostError(
-        "workspace-missing",
-        this.app.translator.t("无法打开项目「{workspace_id}」：存储中没有该记录", {
-          workspace_id: id,
-        }),
-        {
-          entity: "workspace",
-          workspace_id: id,
-        },
+      throw workspaceMissing(
+        id,
+        this.app.translator.t,
+        "无法打开项目「{workspace_id}」：存储中没有该记录",
       );
     }
     const raced = this.live.get(id);
@@ -196,13 +188,10 @@ export class Workspaces {
   private async listMentionFiles(workspace_id: string, query?: string): Promise<MentionFiles> {
     const row = await this.row(workspace_id);
     if (row === undefined) {
-      throw new HostError(
-        "workspace-missing",
-        this.app.translator.t("未找到项目「{workspace_id}」：存储中没有该记录", { workspace_id }),
-        {
-          entity: "workspace",
-          workspace_id,
-        },
+      throw workspaceMissing(
+        workspace_id,
+        this.app.translator.t,
+        "未找到项目「{workspace_id}」：存储中没有该记录",
       );
     }
 
@@ -236,14 +225,12 @@ export class Workspaces {
         .then((files) => {
           this.mentionCache.set(workspace_id, { cwd, scannedAt: this.app.clock.now(), files });
           const took = this.app.clock.now() - startedAt;
-          if (took >= 1_000) {
-            this.app.log.info(
-              this.app.translator.t("扫描工作区文件耗时 {ms} ms（{count} 个）", {
-                ms: took,
-                count: files.length,
-              }),
-            );
-          }
+          logIfSlow(this.app.log, took, () =>
+            this.app.translator.t("扫描工作区文件耗时 {ms} ms（{count} 个）", {
+              ms: took,
+              count: files.length,
+            }),
+          );
         })
         .catch(() => undefined)
         .finally(() => this.mentionInFlight.delete(workspace_id));
@@ -258,12 +245,10 @@ export class Workspaces {
   ): Promise<WorkspaceReloadReport> {
     const row = await this.row(workspace_id);
     if (row === undefined) {
-      throw new HostError(
-        "workspace-missing",
-        this.app.translator.t("无法重新加载项目「{workspace_id}」：存储中没有该记录", {
-          workspace_id,
-        }),
-        { entity: "workspace", workspace_id },
+      throw workspaceMissing(
+        workspace_id,
+        this.app.translator.t,
+        "无法重新加载项目「{workspace_id}」：存储中没有该记录",
       );
     }
     const cwd = row.cwd;
@@ -340,14 +325,12 @@ export class Workspaces {
     });
 
     const took = this.app.clock.now() - startedAt;
-    if (took >= 1_000) {
-      this.app.log.info(
-        this.app.translator.t("重新加载工作区「{workspace_id}」耗时 {ms} ms", {
-          workspace_id,
-          ms: took,
-        }),
-      );
-    }
+    logIfSlow(this.app.log, took, () =>
+      this.app.translator.t("重新加载工作区「{workspace_id}」耗时 {ms} ms", {
+        workspace_id,
+        ms: took,
+      }),
+    );
 
     return {
       workspace_id,

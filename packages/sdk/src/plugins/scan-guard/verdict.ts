@@ -1,10 +1,12 @@
 import { normalize, resolve } from "node:path";
 
+import { ASYNC_EXEC_TOOL } from "../async-tasks/names.js";
+
 export const ALLOW_NODE_MODULES = "ALLOW_NODE_MODULES";
 
 export type ScanVerdict = string | undefined;
 
-const SCAN_COMMAND_TOOLS: ReadonlySet<string> = new Set(["exec", "async_exec", "spawn"]);
+const SCAN_COMMAND_TOOLS: ReadonlySet<string> = new Set(["exec", ASYNC_EXEC_TOOL, "spawn"]);
 
 const SCAN_VERBS: ReadonlySet<string> = new Set(["find", "grep", "rg", "du", "ls", "tree", "fd"]);
 
@@ -48,7 +50,6 @@ function cdTargetOf(segment: Segment): string | undefined {
 }
 
 interface Segment {
-
   readonly command: string;
 
   readonly opaque: boolean;
@@ -60,9 +61,6 @@ interface Segment {
 }
 
 function verdictOf(segment: Segment, cwd: string): ScanVerdict {
-
-  if (segment.verb === undefined || !SCAN_VERBS.has(segment.verb)) return undefined;
-
   const wholeDisk = targetsOf(segment).find((target) => isWholeDisk(target, cwd));
   if (wholeDisk !== undefined) return wholeDiskSentence(segment.command, wholeDisk);
 
@@ -198,8 +196,9 @@ function segmentsOf(command: string): readonly Segment[] {
     const text = piece.trim();
     if (text === "") continue;
     const words = shellWords(text);
-    const verb = verbOf(words);
-    const args = verb === undefined ? [] : argsOf(words, verb);
+    const found = verbOf(words);
+    const verb = found?.verb;
+    const args = found === undefined ? [] : words.slice(found.at + 1);
     segments.push({
       command: text,
       opaque: /[$`]/.test(text),
@@ -223,7 +222,9 @@ const PREFIXES: ReadonlySet<string> = new Set([
   "nohup",
 ]);
 
-function verbOf(words: readonly string[]): string | undefined {
+function verbOf(
+  words: readonly string[],
+): { readonly verb: string; readonly at: number } | undefined {
   for (let at = 0; at < words.length; at += 1) {
     const word = words[at]!;
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
@@ -231,14 +232,9 @@ function verbOf(words: readonly string[]): string | undefined {
       while (at + 1 < words.length && words[at + 1]!.startsWith("-")) at += 1;
       continue;
     }
-    return word.slice(word.lastIndexOf("/") + 1);
+    return { verb: word.slice(word.lastIndexOf("/") + 1), at };
   }
   return undefined;
-}
-
-function argsOf(words: readonly string[], verb: string): readonly string[] {
-  const at = words.findIndex((word) => word.slice(word.lastIndexOf("/") + 1) === verb);
-  return at < 0 ? [] : words.slice(at + 1);
 }
 
 function shellWords(text: string): readonly string[] {

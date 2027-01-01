@@ -4,6 +4,7 @@ import WebSocket from "ws";
 
 import type { HostRouter } from "../plugins/trpc/router.js";
 import { passThrough, type Translator } from "../app/translator/index.js";
+import { describe } from "../app/document.js";
 
 // 宿主是单线程 Node，2 核机器上跑多个会话/工具、大 JSON 与 SQLite 查询时事件循环停顿几秒很常见。
 // 3 秒没回 PONG 就关连接会把好好的链路自己掐断，这里放宽到能容忍一阵忙碌，但仍能在断网/失联时察觉。
@@ -99,8 +100,4 @@ async function firstConnection(
   } finally {
     watch?.unsubscribe();
   }
-}
-
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

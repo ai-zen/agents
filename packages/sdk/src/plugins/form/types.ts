@@ -91,3 +91,23 @@ export interface AskInput {
   readonly blocking?: boolean;
   readonly buttons?: readonly FormAction[];
 }
+
+export type ContentValue = string | number | boolean | string[];
+
+export function contentValuesOf(raw: unknown): Record<string, ContentValue> | undefined {
+  if (raw === null || raw === undefined) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const content: Record<string, ContentValue> = {};
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      content[name] = value;
+      continue;
+    }
+    if (Array.isArray(value) && value.every((one) => typeof one === "string")) {
+      content[name] = [...(value as string[])];
+      continue;
+    }
+    return undefined;
+  }
+  return content;
+}

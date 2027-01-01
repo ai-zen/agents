@@ -69,7 +69,7 @@ export interface AcpMessageChunkUpdate {
   readonly content: { readonly type: "text"; readonly text: string };
 }
 
-export function acpChunkUpdateOf(update: unknown): AcpMessageChunkUpdate | undefined {
+function acpChunkUpdateOf(update: unknown): AcpMessageChunkUpdate | undefined {
   if (typeof update !== "object" || update === null) return undefined;
   const record = update as Record<string, unknown>;
   const kind = record["sessionUpdate"];

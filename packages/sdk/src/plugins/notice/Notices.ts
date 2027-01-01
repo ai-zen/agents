@@ -1,6 +1,5 @@
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
-import type { Translator } from "../../app/translator/index.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
 export type NoticeDeps = Pick<
@@ -17,13 +16,7 @@ export interface NewNotice {
 }
 
 export class Notices {
-  private cachedT: Translator | undefined;
-
   constructor(private readonly app: NoticeDeps) {}
-
-  get t(): Translator {
-    return (this.cachedT ??= this.app.translator.t);
-  }
 
   async push(input: NewNotice): Promise<NoticeRow> {
     const row: NoticeRow = {

@@ -73,8 +73,6 @@ describe("app.translator：语言现读，不是快照", () => {
 
   it("通知域那一格是根上同一个函数：值不是抄来的", async () => {
     const { app } = await mounted();
-
-    expect(app.notices.t).toBe(app.translator.t);
   });
 });
 

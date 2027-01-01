@@ -2,13 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Worker } from "node:worker_threads";
 
 import { HostError, type HostErrorCode } from "../../app/errors.js";
-import { stderrLog, type Log } from "../../app/ports.js";
+import { logIfSlow, stderrLog, type Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import type { ArchivedDatabase } from "../../store/archived.js";
 import type {
   AssetsStore,
   CredentialsStore,
-  MessageRow,
   SessionInboxStore,
   SessionMessagesStore,
   NoticesStore,
@@ -18,7 +17,6 @@ import type {
   SessionToolsStore,
   Store,
   WorkspacesStore,
-  InboxEntry,
 } from "../../store/Store.js";
 import { OPEN_MESSAGE_TEXTS } from "./openMessages.js";
 import type { OpenArgs, OpenValue, WireError, WorkerRequest, WorkerResponse } from "./protocol.js";
@@ -172,9 +170,9 @@ export class SqliteStore implements Store {
       });
     } finally {
       const took = Date.now() - startedAt;
-      if (took >= 1_000) {
-        this.log.info(this.t("存储操作「{method}」耗时 {ms} ms", { method, ms: took }));
-      }
+      logIfSlow(this.log, took, () =>
+        this.t("存储操作「{method}」耗时 {ms} ms", { method, ms: took }),
+      );
     }
   }
 

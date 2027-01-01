@@ -33,7 +33,7 @@ export function factoryRowsOf(
   return rows.map((row) => row as unknown as Readonly<Record<string, unknown>>);
 }
 
-export function factoryRowOf(
+function factoryRowOf(
   factory: FactoryModelsDocument,
   group: CatalogGroup,
   id: string,

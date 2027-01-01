@@ -75,9 +75,11 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
 
   it("同一个 client 上不许同时挂两个桥：第二个当场抛（适配器是独占的）", async () => {
     const { client } = await connected();
-    const first = new McpTaskBridge(client, NAME, quiet);
+    const first = new McpTaskBridge({ client, server: NAME, log: quiet });
     try {
-      expect(() => new McpTaskBridge(client, NAME, quiet)).toThrow(/already active/);
+      expect(() => new McpTaskBridge({ client, server: NAME, log: quiet })).toThrow(
+        /already active/,
+      );
     } finally {
       await first.close();
     }
@@ -85,11 +87,11 @@ describe("McpTaskBridge 在 2025-11-25 那一档握手下", () => {
 
   it("close 之后适配器从 client 上摘掉：同一个 client 上还能再建一个桥", async () => {
     const { client } = await connected();
-    const first = new McpTaskBridge(client, NAME, quiet);
+    const first = new McpTaskBridge({ client, server: NAME, log: quiet });
     expect(first.generation).toBe("none");
     await first.close();
 
-    const second = new McpTaskBridge(client, NAME, quiet);
+    const second = new McpTaskBridge({ client, server: NAME, log: quiet });
     expect(second.generation).toBe("none");
     await second.close();
   });

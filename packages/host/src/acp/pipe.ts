@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createInterface, type Interface } from "node:readline";
 
+import { describe } from "../failure.js";
 import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import { connectHost, localHostOf } from "@ai-zen/agents-sdk/server-client";
 
@@ -9,10 +10,6 @@ export type AcpPipeOutcome =
 
 function refused(sentence: string): AcpPipeOutcome {
   return { ok: false, sentence };
-}
-
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }
 
 export async function pipeAcp(options: {

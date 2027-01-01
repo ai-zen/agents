@@ -24,7 +24,7 @@ const RELAY_LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
   "localhost",
 ]);
 
-export function relayBaseOf(raw: string): string {
+function relayBaseOf(raw: string): string {
   let url: URL;
   try {
     url = new URL(raw.trim());
@@ -49,14 +49,14 @@ export function relayBaseOf(raw: string): string {
   return url.href.replace(/\/+$/, "");
 }
 
-export function relayHostIdOf(flags: RelayFlags, paths: Paths): string {
+function relayHostIdOf(flags: RelayFlags, paths: Paths): string {
   if (flags.relayId === undefined) return readOrCreateHostId(paths.relayIdFile);
   const problem = hostIdProblem(flags.relayId.trim());
   if (problem !== null) throw new UsageError(problem);
   return flags.relayId.trim();
 }
 
-export function relayKeyOf(flags: RelayFlags, paths: Paths): string {
+function relayKeyOf(flags: RelayFlags, paths: Paths): string {
   if (flags.relayKey !== undefined) {
     if (existsSync(paths.relayKeyFile)) {
       throw new UsageError(

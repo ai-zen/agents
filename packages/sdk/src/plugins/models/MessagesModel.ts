@@ -1,13 +1,8 @@
-import {
-  AgentError,
-  AgentNS,
-  type ChatParams,
-  type ReasoningLevel,
-} from "@ai-zen/agents-core";
+import { AgentError, AgentNS, type ChatParams, type ReasoningLevel } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel, plainTextOf, slotOf } from "./EndpointModel.js";
+import { EndpointModel, parseJsonChunk, plainTextOf, slotOf } from "./EndpointModel.js";
 import type { IRMessage, IRRequest, IRSection } from "./ir.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -208,7 +203,7 @@ export class MessagesModel extends EndpointModel {
       const data = (raw as { readonly data?: unknown }).data;
       if (typeof data !== "string") continue;
       if (data === "[DONE]") return;
-      const event = readEvent(data, this.t);
+      const event = parseJsonChunk<WireEvent>(data, this.t);
 
       switch (event.type) {
         case "message_start": {
@@ -320,20 +315,6 @@ export class MessagesModel extends EndpointModel {
           break;
       }
     }
-  }
-}
-
-function readEvent(payload: string, t: Translator): WireEvent {
-  try {
-    return JSON.parse(payload) as WireEvent;
-  } catch (cause) {
-    throw new AgentError(
-      "stream-failed",
-      t("无法解析流中的分片：{why}", { why: describe(cause) }),
-      {
-        cause,
-      },
-    );
   }
 }
 

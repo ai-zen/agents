@@ -1,6 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 
+import { writeFileAtomic } from "../../app/atomic.js";
 import { describe } from "../../app/document.js";
 import type { StateProblem } from "./reason.js";
 
@@ -28,11 +28,7 @@ export async function readPluginState(file: string): Promise<PluginStateReading>
 }
 
 export async function writePluginState(file: string, disabled: readonly string[]): Promise<void> {
-  await mkdir(dirname(file), { recursive: true });
-  const text = `${JSON.stringify({ disabled: [...disabled] }, null, 2)}\n`;
-  const temporary = `${file}.${process.pid}.tmp`;
-  await writeFile(temporary, text, "utf-8");
-  await rename(temporary, file);
+  await writeFileAtomic(file, `${JSON.stringify({ disabled: [...disabled] }, null, 2)}\n`);
 }
 
 function disabledOf(document: unknown): readonly string[] | undefined {

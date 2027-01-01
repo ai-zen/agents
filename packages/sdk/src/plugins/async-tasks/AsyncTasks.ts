@@ -35,19 +35,19 @@ export class AsyncTasks {
     readonly timeoutMs?: number;
   }): string {
     const { session_id, agent, command, cwd, timeoutMs } = input;
-    const task_id = this.nextId(ASYNC_EXEC_TOOL);
+    this.count += 1;
+    const task_id = `${ASYNC_EXEC_TOOL}-${this.count}`;
 
     const controller = new AbortController();
     this.track(session_id, { task_id, command }, () => controller.abort());
     this.supervise(session_id, agent);
 
-    const run = runCommand({
+    void runCommand({
       command,
       cwd,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       signal: controller.signal,
-    });
-    void run.result
+    })
       .then(async (result) => {
         const body = await commandOutputContent({
           tool: ASYNC_EXEC_TOOL,

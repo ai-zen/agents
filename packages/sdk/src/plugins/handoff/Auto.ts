@@ -11,17 +11,7 @@ import { thresholdsOf } from "./thresholds.js";
 
 export type AutoHandoffDeps = Pick<
   App,
-  | "sessions"
-  | "store"
-  | "agents"
-  | "notices"
-  | "forms"
-  | "paths"
-  | "log"
-  | "clock"
-  | "ids"
-  | "translator"
-  | "handoff"
+  "sessions" | "agents" | "notices" | "forms" | "translator" | "handoff"
 >;
 
 export interface AutoHandoffTarget {

@@ -85,6 +85,6 @@ export async function discoverPlugins(dir: string): Promise<Discovery> {
   return { candidates, failures };
 }
 
-function byName(left: string, right: string): number {
+export function byName(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }

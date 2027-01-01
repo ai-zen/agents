@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { passThrough, type Translator } from "../../app/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -10,18 +10,12 @@ import type { Clock, Log } from "../../app/ports.js";
 
 const DEFAULT_IMPORT_TIMEOUT_MS = 5000;
 
-function say(options: DiscoverUserToolsOptions): Translator {
-  return options.translator ?? passThrough;
-}
-
 export interface DiscoverUserToolsOptions {
   readonly clock: Clock;
 
   readonly log: Log;
 
-  readonly translator?: Translator;
-
-  readonly importTimeoutMs?: number;
+  readonly translator: Translator;
 }
 
 export interface UserToolFile {
@@ -55,7 +49,7 @@ export async function discoverUserTools(
       const taken = byToolName.get(tool.name);
       if (taken !== undefined) {
         options.log.warn(
-          say(options)("[usertools] {path} — 工具名「{name}」已由 {taken} 导出；已跳过", {
+          options.translator("[usertools] {path} — 工具名「{name}」已由 {taken} 导出；已跳过", {
             path,
             name: tool.name,
             taken,
@@ -81,7 +75,7 @@ async function toolFilesIn(
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
       options.log.warn(
-        say(options)("[usertools] 无法读取工具目录「{dir}」：{why}", {
+        options.translator("[usertools] 无法读取工具目录「{dir}」：{why}", {
           dir,
           why: describe(cause),
         }),
@@ -110,27 +104,20 @@ async function loadToolFile(
     return undefined;
   }
 
-  const restore = installHostGuards();
-  const outerImporting = importingFile;
-  importingFile = filepath;
+  const restore = installHostGuards(filepath);
   try {
     const url = `${pathToFileURL(filepath).href}?t=${options.clock.now()}`;
-    const mod = await importWithTimeout(
-      url,
-      options.importTimeoutMs ?? DEFAULT_IMPORT_TIMEOUT_MS,
-      say(options),
-    );
+    const mod = await importWithTimeout(url, DEFAULT_IMPORT_TIMEOUT_MS, options.translator);
     return adaptExport(mod, filepath, options);
   } catch (cause) {
     options.log.warn(
-      say(options)("[usertools] {path} — 加载失败 — {why}", {
+      options.translator("[usertools] {path} — 加载失败 — {why}", {
         path: filepath,
         why: describe(cause),
       }),
     );
     return undefined;
   } finally {
-    importingFile = outerImporting;
     restore();
   }
 }
@@ -145,20 +132,18 @@ async function mayExportTool(filepath: string): Promise<boolean> {
   }
 }
 
-let importingFile: string | null = null;
-
 class UserToolExitError extends Error {
-  constructor(code?: number) {
+  constructor(code?: number, file?: string) {
     super(
       `评估用户工具文件时调用了 process.exit(${code ?? "?"})` +
-        (importingFile === null ? "" : `：${importingFile}`) +
+        (file === undefined ? "" : `：${file}`) +
         " —— 该调用已被拦截，以免宿主进程退出",
     );
     this.name = "UserToolExitError";
   }
 }
 
-function installHostGuards(): () => void {
+function installHostGuards(file?: string): () => void {
   const realExit = process.exit;
   const realAbort = process.abort;
   const realLog = console.log;
@@ -166,10 +151,10 @@ function installHostGuards(): () => void {
   const realDebug = console.debug;
 
   process.exit = (code?: number): never => {
-    throw new UserToolExitError(code);
+    throw new UserToolExitError(code, file);
   };
   process.abort = (): never => {
-    throw new UserToolExitError();
+    throw new UserToolExitError(undefined, file);
   };
 
   const redirected = (...args: unknown[]): void => {
@@ -189,8 +174,6 @@ function installHostGuards(): () => void {
 }
 
 async function importWithTimeout(url: string, timeoutMs: number, t: Translator): Promise<unknown> {
-  if (timeoutMs <= 0) return import(url);
-
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
@@ -234,7 +217,9 @@ function adaptExport(
     }
   }
 
-  options.log.warn(say(options)("[usertools] {path} — 无法识别的工具导出形式", { path: filepath }));
+  options.log.warn(
+    options.translator("[usertools] {path} — 无法识别的工具导出形式", { path: filepath }),
+  );
   return undefined;
 }
 

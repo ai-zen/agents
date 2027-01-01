@@ -29,6 +29,55 @@ function connectionsOf(deps: McpToolDeps): McpConnections {
   return deps.mcp.connections;
 }
 
+function toolArgs(input: unknown): Record<string, unknown> {
+  return input !== null && typeof input === "object" && !Array.isArray(input)
+    ? (input as Record<string, unknown>)
+    : {};
+}
+
+function serverNameOf(args: Record<string, unknown>): string {
+  return typeof args.server === "string" ? args.server : "";
+}
+
+abstract class ConnectedMcpTool implements Tool {
+  abstract readonly name: string;
+  abstract readonly description: string;
+  abstract readonly parameters: AgentNS.ToolParameters;
+  protected readonly allowed: ReadonlySet<string>;
+  protected readonly allowList: string;
+
+  constructor(
+    protected readonly deps: McpToolDeps,
+    servers: readonly string[],
+  ) {
+    this.allowed = new Set(servers);
+    this.allowList = servers.join(", ") || "(none)";
+  }
+
+  protected unavailable(serverName: string): string {
+    return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
+  }
+
+  protected notConnected(serverName: string): string {
+    return `Call load_mcp to connect "${serverName}" first`;
+  }
+
+  abstract call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult>;
+}
+
+const TASK_PARAMETERS: AgentNS.ToolParameters = {
+  type: "object",
+  properties: {
+    server: { type: "string", description: "MCP server name" },
+    task_id: {
+      type: "string",
+      description: "Task id returned when the task was started",
+    },
+  },
+  required: ["server", "task_id"],
+  additionalProperties: false,
+};
+
 export class LoadMcpTool implements Tool {
   readonly name = LOAD_MCP_TOOL;
   readonly description =
@@ -44,9 +93,8 @@ export class LoadMcpTool implements Tool {
   }
 
   async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args =
-      input === null || typeof input !== "object" ? {} : (input as Record<string, unknown>);
-    const serverName = typeof args.server === "string" ? args.server : "";
+    const args = toolArgs(input);
+    const serverName = serverNameOf(args);
     const config = this.servers.find((server) => server.id === serverName);
 
     if (config === undefined) return `❌ MCP server "${serverName}" is not configured`;
@@ -126,7 +174,9 @@ function loadParameters(servers: readonly McpConnectable[]): AgentNS.ToolParamet
   };
 }
 
-export class CallMcpTool implements Tool {
+export class CallMcpTool extends ConnectedMcpTool {
+  readonly requires: DomainName = "assets";
+
   readonly name = CALL_MCP_TOOL;
   readonly description =
     "Call a tool exposed by a connected MCP server. " +
@@ -152,29 +202,13 @@ export class CallMcpTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires: DomainName = "assets";
-
-  private readonly allowed: ReadonlySet<string>;
-  private readonly allowList: string;
-
-  constructor(
-    private readonly deps: McpToolDeps,
-    servers: readonly string[],
-  ) {
-    this.allowed = new Set(servers);
-    this.allowList = servers.join(", ") || "(none)";
-  }
-
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args =
-      input === null || typeof input !== "object" ? {} : (input as Record<string, unknown>);
-    const serverName = typeof args.server === "string" ? args.server : "";
-    if (!this.allowed.has(serverName)) {
-      return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
-    }
+    const args = toolArgs(input);
+    const serverName = serverNameOf(args);
+    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
 
     if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return `Call load_mcp to connect "${serverName}" first`;
+      return this.notConnected(serverName);
     }
 
     const client = connectionsOf(this.deps).clientOf(ctx.cwd, serverName);
@@ -214,48 +248,23 @@ export class CallMcpTool implements Tool {
   }
 }
 
-export class GetMcpTaskResultTool implements Tool {
+export class GetMcpTaskResultTool extends ConnectedMcpTool {
+  readonly requires: DomainName = "assets";
+
   readonly name = GET_MCP_TASK_RESULT_TOOL;
   readonly description =
     "Get the result of an MCP task by task id. The result is handed back as it is (text and " +
     "media, with the same output protection: large text is written to disk and only a head/tail " +
     "preview is returned; images and other media are never dropped). Use it when the session was " +
     "told that the task ended; if the task has not finished yet the call waits for it.";
-  readonly parameters: AgentNS.ToolParameters = {
-    type: "object",
-    properties: {
-      server: { type: "string", description: "MCP server name" },
-      task_id: {
-        type: "string",
-        description: "Task id returned when the task was started",
-      },
-    },
-    required: ["server", "task_id"],
-    additionalProperties: false,
-  };
-
-  readonly requires: DomainName = "assets";
-
-  private readonly allowed: ReadonlySet<string>;
-  private readonly allowList: string;
-
-  constructor(
-    private readonly deps: McpToolDeps,
-    servers: readonly string[],
-  ) {
-    this.allowed = new Set(servers);
-    this.allowList = servers.join(", ") || "(none)";
-  }
+  readonly parameters: AgentNS.ToolParameters = TASK_PARAMETERS;
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args =
-      input === null || typeof input !== "object" ? {} : (input as Record<string, unknown>);
-    const serverName = typeof args.server === "string" ? args.server : "";
-    if (!this.allowed.has(serverName)) {
-      return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
-    }
+    const args = toolArgs(input);
+    const serverName = serverNameOf(args);
+    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
     if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return `Call load_mcp to connect "${serverName}" first`;
+      return this.notConnected(serverName);
     }
     const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
     if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
@@ -271,44 +280,19 @@ export class GetMcpTaskResultTool implements Tool {
   }
 }
 
-export class CancelMcpTaskTool implements Tool {
+export class CancelMcpTaskTool extends ConnectedMcpTool {
   readonly name = CANCEL_MCP_TASK_TOOL;
   readonly description =
     "Cancel a running MCP task by task id. The server decides whether it can stop; a task " +
     "that already ended cannot be cancelled and the call fails with the reason it gives.";
-  readonly parameters: AgentNS.ToolParameters = {
-    type: "object",
-    properties: {
-      server: { type: "string", description: "MCP server name" },
-      task_id: {
-        type: "string",
-        description: "Task id returned when the task was started",
-      },
-    },
-    required: ["server", "task_id"],
-    additionalProperties: false,
-  };
-
-  private readonly allowed: ReadonlySet<string>;
-  private readonly allowList: string;
-
-  constructor(
-    private readonly deps: McpToolDeps,
-    servers: readonly string[],
-  ) {
-    this.allowed = new Set(servers);
-    this.allowList = servers.join(", ") || "(none)";
-  }
+  readonly parameters: AgentNS.ToolParameters = TASK_PARAMETERS;
 
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args =
-      input === null || typeof input !== "object" ? {} : (input as Record<string, unknown>);
-    const serverName = typeof args.server === "string" ? args.server : "";
-    if (!this.allowed.has(serverName)) {
-      return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
-    }
+    const args = toolArgs(input);
+    const serverName = serverNameOf(args);
+    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
     if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return `Call load_mcp to connect "${serverName}" first`;
+      return this.notConnected(serverName);
     }
     const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
     if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
@@ -365,7 +349,9 @@ async function outcomeToContent(
   return `❌ The task failed: ${outcome.error.message}`;
 }
 
-export class ReadMcpResourceTool implements Tool {
+export class ReadMcpResourceTool extends ConnectedMcpTool {
+  readonly requires: DomainName = "assets";
+
   readonly name = READ_MCP_RESOURCE_TOOL;
   readonly description =
     "Read a resource (document, data, image, or a skill's SKILL.md and its files) from a connected MCP server. Text is returned as-is; an image is stored as an asset of this machine and reaches the model as a file_id block when the endpoint supports the Files API (uploaded once, when the asset is stored) or inlined as base64 otherwise; other media is inlined as base64, and nothing is dropped.";
@@ -379,29 +365,13 @@ export class ReadMcpResourceTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires: DomainName = "assets";
-
-  private readonly allowed: ReadonlySet<string>;
-  private readonly allowList: string;
-
-  constructor(
-    private readonly deps: McpToolDeps,
-    servers: readonly string[],
-  ) {
-    this.allowed = new Set(servers);
-    this.allowList = servers.join(", ") || "(none)";
-  }
-
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args =
-      input === null || typeof input !== "object" ? {} : (input as Record<string, unknown>);
-    const serverName = typeof args.server === "string" ? args.server : "";
-    if (!this.allowed.has(serverName)) {
-      return `❌ MCP server "${serverName}" is not available here. Available servers: ${this.allowList}`;
-    }
+    const args = toolArgs(input);
+    const serverName = serverNameOf(args);
+    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
 
     if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return `Call load_mcp to connect "${serverName}" first`;
+      return this.notConnected(serverName);
     }
     const client = connectionsOf(this.deps).clientOf(ctx.cwd, serverName);
     if (client === undefined) return `MCP server "${serverName}" client is not available`;

@@ -1,4 +1,5 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
+import { describe } from "../failure.js";
 import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import { connectHost, isTRPCClientError, localHostOf } from "@ai-zen/agents-sdk/server-client";
 
@@ -127,8 +128,4 @@ function hostCodeOf(data: unknown): string | undefined {
 
 function refused(sentence: string): SendOutcome {
   return { ok: false, sentence };
-}
-
-function describe(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

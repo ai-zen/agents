@@ -50,14 +50,6 @@ export class Message implements AgentNS.Message {
     });
   }
 
-  static Assistant(content = "") {
-    return new Message({
-      role: AgentNS.Role.Assistant,
-      content,
-      status: AgentNS.MessageStatus.Pending,
-    });
-  }
-
   static User(content: AgentNS.MessageContentSection[] | string, source?: AgentNS.MessageSource) {
     return new Message({
       role: AgentNS.Role.User,
@@ -72,15 +64,6 @@ export class Message implements AgentNS.Message {
       role: AgentNS.Role.Tool,
       tool_call_id: tool_call.id,
       name: tool_call.function!.name,
-      content: result,
-      status: AgentNS.MessageStatus.Pending,
-    });
-  }
-
-  static Function(function_call: AgentNS.FunctionCall, result = "") {
-    return new Message({
-      role: AgentNS.Role.Function,
-      name: function_call.name,
       content: result,
       status: AgentNS.MessageStatus.Pending,
     });

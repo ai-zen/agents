@@ -1,5 +1,4 @@
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 
 import type { Log } from "../../app/ports.js";
 import {
@@ -12,6 +11,7 @@ import {
   type MigratedRecord,
 } from "../../app/legacy.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
+import { writeFileAtomic } from "../../app/atomic.js";
 import { parseJsonc, type JsoncNode } from "../settings/jsonc.js";
 
 export interface ModelsFile {
@@ -42,16 +42,12 @@ export function modelsFileAt(path: string): ModelsFile {
       }
     },
     async write(text: string): Promise<void> {
-      await mkdir(dirname(path), { recursive: true });
-      const temporary = `${path}.${process.pid}.tmp`;
-      await writeFile(temporary, text, { encoding: "utf-8", mode: 0o600 });
-      await chmod(temporary, 0o600);
-      await rename(temporary, path);
+      await writeFileAtomic(path, text, 0o600);
     },
   };
 }
 
-export function modelsDocumentText(document: ModelsDocumentRows): string {
+function modelsDocumentText(document: ModelsDocumentRows): string {
   return `${JSON.stringify(
     {
       endpoints: document.endpoints,
@@ -74,7 +70,7 @@ export type ModelsParse =
   | { readonly ok: true; readonly rows: ModelsDocumentRows; readonly legacy: boolean }
   | { readonly ok: false; readonly why: string };
 
-export function migrateModelsRows(rows: ModelsDocumentRows): {
+function migrateModelsRows(rows: ModelsDocumentRows): {
   readonly rows: ModelsDocumentRows;
   readonly changed: boolean;
 } {

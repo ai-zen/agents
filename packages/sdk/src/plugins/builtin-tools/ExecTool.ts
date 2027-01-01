@@ -42,13 +42,12 @@ export class ExecTool implements Tool {
       return `exec timeout must be at most ${MAX_EXEC_TIMEOUT_MS} ms (got ${timeout}): run longer commands with async_exec instead`;
     }
 
-    const run = runCommand({
+    const result = await runCommand({
       command,
       cwd: ctx.cwd,
       timeoutMs: timeout,
       signal: ctx.signal,
     });
-    const result = await run.result;
 
     return await commandOutputContent({
       tool: "exec",

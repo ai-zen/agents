@@ -279,13 +279,6 @@ function archiveDatabase(file: string): string {
   return target;
 }
 
-function tableExists(db: DatabaseSync, name: string): boolean {
-  return (
-    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
-    undefined
-  );
-}
-
 function noteMigrating(file: string, from: number, to: number): string {
   const marker = migratingMarkerFile(file);
   try {

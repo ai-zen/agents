@@ -25,6 +25,36 @@ export function mcpSource(app: McpSourceDeps): Source {
   return new McpSource(app);
 }
 
+interface McpToolSpec {
+  readonly name: string;
+  readonly requires?: "assets";
+  readonly create: (
+    app: McpSourceDeps,
+    allowedIds: readonly string[],
+    allowedMcps: readonly McpConnectable[],
+  ) => Tool;
+}
+
+const TOOL_SPECS: readonly McpToolSpec[] = [
+  { name: LOAD_MCP_TOOL, create: (app, _ids, mcps) => new LoadMcpTool(app, mcps) },
+  {
+    name: CALL_MCP_TOOL,
+    requires: "assets",
+    create: (app, ids) => new CallMcpTool(app, ids),
+  },
+  {
+    name: READ_MCP_RESOURCE_TOOL,
+    requires: "assets",
+    create: (app, ids) => new ReadMcpResourceTool(app, ids),
+  },
+  {
+    name: GET_MCP_TASK_RESULT_TOOL,
+    requires: "assets",
+    create: (app, ids) => new GetMcpTaskResultTool(app, ids),
+  },
+  { name: CANCEL_MCP_TASK_TOOL, create: (app, ids) => new CancelMcpTaskTool(app, ids) },
+];
+
 class McpSource implements Source {
   readonly id = "mcp";
 
@@ -46,45 +76,21 @@ class McpSource implements Source {
     );
   }
 
-  candidates(ctx: { cwd: string; model: ModelDeclaration }): Candidates {
+  candidates(ctx: { cwd: string }): Candidates {
     const available = this.listIn(ctx.cwd);
+
     return [
       ...available.map((server) => ({
         name: server.id,
         dimension: "mcps" as const,
         tool: () => new LoadMcpTool(this.app, [server]),
       })),
-      {
-        name: LOAD_MCP_TOOL,
+      ...TOOL_SPECS.map((spec) => ({
+        name: spec.name,
         dimension: "tools" as const,
-        tool: () => new LoadMcpTool(this.app, []),
-      },
-      {
-        name: CALL_MCP_TOOL,
-        dimension: "tools" as const,
-        tool: () => new CallMcpTool(this.app, []),
-
-        requires: "assets",
-      },
-      {
-        name: READ_MCP_RESOURCE_TOOL,
-        dimension: "tools" as const,
-        tool: () => new ReadMcpResourceTool(this.app, []),
-
-        requires: "assets",
-      },
-      {
-        name: GET_MCP_TASK_RESULT_TOOL,
-        dimension: "tools" as const,
-        tool: () => new GetMcpTaskResultTool(this.app, []),
-
-        requires: "assets",
-      },
-      {
-        name: CANCEL_MCP_TASK_TOOL,
-        dimension: "tools" as const,
-        tool: () => new CancelMcpTaskTool(this.app, []),
-      },
+        tool: () => spec.create(this.app, [], []),
+        ...(spec.requires === undefined ? {} : { requires: spec.requires }),
+      })),
     ];
   }
 
@@ -94,21 +100,11 @@ class McpSource implements Source {
     allowed: Permissions;
     names: readonly string[];
   }): readonly Tool[] {
-    const available = this.listIn(ctx.cwd);
-    const allowedMcps = available.filter((server) => ctx.names.includes(server.id));
-
-    const tools: Tool[] = [];
+    const allowedMcps = this.listIn(ctx.cwd).filter((server) => ctx.names.includes(server.id));
     const allowedIds = allowedMcps.map((server) => server.id);
-    if (ctx.names.includes(LOAD_MCP_TOOL)) tools.push(new LoadMcpTool(this.app, allowedMcps));
-    if (ctx.names.includes(CALL_MCP_TOOL)) tools.push(new CallMcpTool(this.app, allowedIds));
-    if (ctx.names.includes(READ_MCP_RESOURCE_TOOL)) {
-      tools.push(new ReadMcpResourceTool(this.app, allowedIds));
-    }
-    if (ctx.names.includes(GET_MCP_TASK_RESULT_TOOL)) {
-      tools.push(new GetMcpTaskResultTool(this.app, allowedIds));
-    }
-    if (ctx.names.includes(CANCEL_MCP_TASK_TOOL)) {
-      tools.push(new CancelMcpTaskTool(this.app, allowedIds));
+    const tools: Tool[] = [];
+    for (const spec of TOOL_SPECS) {
+      if (ctx.names.includes(spec.name)) tools.push(spec.create(this.app, allowedIds, allowedMcps));
     }
     return tools;
   }

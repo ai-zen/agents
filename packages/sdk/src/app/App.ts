@@ -488,13 +488,7 @@ export class AppCore {
   }
 
   has(name: DomainName): boolean {
-    const domains: Readonly<Record<DomainName, boolean>> = {
-      assets: this.hasService("assets"),
-      sessions: this.hasService("sessions"),
-      asyncTasks: this.hasService("asyncTasks"),
-      schedules: this.hasService("schedules"),
-    };
-    return domains[name];
+    return this.hasService(name);
   }
 
   pipeline<K extends StageName>(stage: K, middleware: Middleware<K>): void {

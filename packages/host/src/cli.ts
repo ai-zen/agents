@@ -139,6 +139,11 @@ function parseOptions(options: readonly string[], acceptListen: boolean): ServeO
       continue;
     }
     if (acceptListen && flag === "--public") {
+      if (hostAsked) {
+        throw new UsageError(
+          "Cannot read command line: --host already picks the listen address, do not give --public as well",
+        );
+      }
       host = PUBLIC;
       publicAsked = true;
       continue;
@@ -525,8 +530,12 @@ async function runApp(options: ServeOptions, deps: HostCliDeps): Promise<number>
   return 0;
 }
 
-async function serve(options: ServeOptions): Promise<number> {
+function validateRelayOptions(options: ServeOptions): void {
   relayDialOf(options, pathsFor(options.dataRoot));
+}
+
+async function serve(options: ServeOptions): Promise<number> {
+  validateRelayOptions(options);
   const ensured = await ensureLocalHost(options.dataRoot, appFlagsOf(options));
   if (ensured.spawned !== undefined) {
     writeStderr(

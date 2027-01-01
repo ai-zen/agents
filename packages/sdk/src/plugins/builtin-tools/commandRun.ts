@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 
-export interface ShellPlan {
+interface ShellPlan {
   readonly file: string;
   readonly args: readonly string[];
 }
@@ -34,11 +34,7 @@ export interface CommandResult {
   readonly truncated?: boolean;
 }
 
-export interface CommandRun {
-  readonly result: Promise<CommandResult>;
-}
-
-export interface RunCommandOptions {
+interface RunCommandOptions {
   readonly command: string;
   readonly cwd: string;
 
@@ -46,7 +42,7 @@ export interface RunCommandOptions {
   readonly signal?: AbortSignal;
 }
 
-export function runCommand(options: RunCommandOptions): CommandRun {
+export function runCommand(options: RunCommandOptions): Promise<CommandResult> {
   const { command, cwd, timeoutMs, signal } = options;
 
   let child: ChildProcess | undefined;
@@ -130,7 +126,7 @@ export function runCommand(options: RunCommandOptions): CommandRun {
 
   if (signal?.aborted === true) {
     settle({ stdout: "", stderr: "", exitCode: null, killed: false, terminated: "aborted" });
-    return { result };
+    return result;
   }
 
   const shell = shellPlan(command, process.platform);
@@ -188,5 +184,5 @@ export function runCommand(options: RunCommandOptions): CommandRun {
     timeoutTimer = setTimeout(() => terminate("timeout"), timeoutMs);
   }
 
-  return { result };
+  return result;
 }

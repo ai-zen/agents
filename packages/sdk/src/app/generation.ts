@@ -2,7 +2,7 @@ import type { Translator } from "./translator/index.js";
 
 export const DATA_GENERATION = 2;
 
-export const GENERATION_FIELD = "version";
+const GENERATION_FIELD = "version";
 
 export function stamped(document: object): Record<string, unknown> {
   const { [GENERATION_FIELD]: _foreign, ...rest } = document as Record<string, unknown>;

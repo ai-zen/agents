@@ -4,20 +4,7 @@ import type { HandoffMode } from "./Document.js";
 
 export type HandoffChoice = HandoffMode | "no" | undefined;
 
-export type AskDeps = Pick<
-  App,
-  | "forms"
-  | "sessions"
-  | "notices"
-  | "store"
-  | "agents"
-  | "paths"
-  | "log"
-  | "clock"
-  | "ids"
-  | "translator"
-  | "handoff"
->;
+export type AskDeps = Pick<App, "forms" | "translator" | "handoff">;
 
 export interface AskTarget {
   readonly session_id: string;

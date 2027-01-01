@@ -29,7 +29,7 @@ import {
 
 export type HandoffMode = "self" | "summary";
 
-export const MIN_HANDOFF_BYTES = 400;
+const MIN_HANDOFF_BYTES = 400;
 
 export const HANDOFF_SOURCE_LABEL = "handoff";
 
@@ -51,7 +51,7 @@ const HARD_LINE_HOOK = "onInnerLoopStart";
 
 const HANDOFF_SKILL_ID = "handoff";
 
-export const FALLBACK_HANDOFF_TEMPLATE = [
+const FALLBACK_HANDOFF_TEMPLATE = [
   "# Handoff Document",
   "",
   "Stop work immediately: implement no further features, do not continue unfinished tasks, and do not ask the user questions.",
@@ -79,7 +79,7 @@ async function handoffTemplateOf(app: DocumentDeps, session_id: string): Promise
   return skills.find((one) => one.id === HANDOFF_SKILL_ID)?.content ?? FALLBACK_HANDOFF_TEMPLATE;
 }
 
-export function createHandoffFileName(date: Date): string {
+function createHandoffFileName(date: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   const stamp =
     `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}` +
@@ -87,7 +87,7 @@ export function createHandoffFileName(date: Date): string {
   return `${stamp}.md`;
 }
 
-export function createHandoffInstruction(params: {
+function createHandoffInstruction(params: {
   readonly skillContent: string;
   readonly handoffPath: string;
 
@@ -124,7 +124,7 @@ export function createHandoffInstruction(params: {
   ].join("\n");
 }
 
-export function serializeMessages(messages: readonly AgentNS.Message[]): string {
+function serializeMessages(messages: readonly AgentNS.Message[]): string {
   return messages
     .map((message) => {
       const role = message.role ?? "unknown";
@@ -135,7 +135,7 @@ export function serializeMessages(messages: readonly AgentNS.Message[]): string 
     .join("\n\n");
 }
 
-export async function handoffDir(store: Store, row: SessionRow, t: Translator): Promise<string> {
+async function handoffDir(store: Store, row: SessionRow, t: Translator): Promise<string> {
   const workspace = await store.workspaces.get(row.workspace_id);
   if (workspace === undefined) {
     throw new HostError(
@@ -206,7 +206,7 @@ export interface DocumentOutcome {
   readonly bytes: number;
 }
 
-export async function handoffPlan(
+async function handoffPlan(
   app: DocumentDeps,
   request: DocumentRequest,
 ): Promise<{ handoffPath: string; minBytes: number }> {
@@ -229,11 +229,12 @@ export async function handoffPlan(
   };
 }
 
-export async function writeDocument(
+async function writeDocument(
   app: DocumentDeps,
   request: DocumentRequest,
+  plan?: { readonly handoffPath: string; readonly minBytes: number },
 ): Promise<DocumentOutcome> {
-  const { handoffPath, minBytes } = await handoffPlan(app, request);
+  const { handoffPath, minBytes } = plan ?? (await handoffPlan(app, request));
 
   if (request.mode === "self") {
     await writeBySelf(app, request, handoffPath, minBytes);
@@ -699,7 +700,7 @@ async function pushResumeInstruction(
   handoffPath: string,
   archived_session_id: string,
 ): Promise<void> {
-  const session = await liveSessionOf(app, session_id);
+  const session = await app.sessions.liveOrUndefined(session_id);
   if (session === undefined) return;
   try {
     await session.push({
@@ -729,11 +730,15 @@ async function runTrip(
   const trace = await traceBeforeSwap(app, request.session_id, plan.handoffPath);
   onTrace(trace);
 
-  const outcome = await writeDocument(app, {
-    ...request,
-    handoffPath: plan.handoffPath,
-    keepTurn: true,
-  });
+  const outcome = await writeDocument(
+    app,
+    {
+      ...request,
+      handoffPath: plan.handoffPath,
+      keepTurn: true,
+    },
+    plan,
+  );
 
   const session = await liveSession(app, request.session_id);
   const made = await commitSwap(app, {
@@ -749,7 +754,7 @@ async function closeGateForTrip(
   request: DocumentRequest,
   onClosed: () => void,
 ): Promise<() => void> {
-  const session = await liveSessionOf(app, request.session_id);
+  const session = await app.sessions.liveOrUndefined(request.session_id);
   if (session === undefined) return () => undefined;
 
   const close = (): void => {
@@ -772,7 +777,7 @@ function closeOutputGate(session: Session): boolean {
 }
 
 async function openOutputGate(app: DocumentDeps, session_id: string): Promise<void> {
-  const session = await liveSessionOf(app, session_id);
+  const session = await app.sessions.liveOrUndefined(session_id);
   session?.agent.resumeInboxOutput();
 }
 
@@ -781,24 +786,8 @@ async function emitHandoff(
   session_id: string,
   handing_off: boolean,
 ): Promise<void> {
-  const session = await liveSessionOf(app, session_id);
+  const session = await app.sessions.liveOrUndefined(session_id);
   session?.emitUpdate({ sessionUpdate: "_handoff", handing_off });
-}
-
-async function liveSessionOf(app: DocumentDeps, session_id: string): Promise<Session | undefined> {
-  const live = app.sessions.get(session_id);
-  if (live === undefined) return undefined;
-  try {
-    return await live;
-  } catch (cause) {
-    app.log.warn(
-      app.translator.t("会话「{session_id}」未能组装：{why}", {
-        session_id,
-        why: describe(cause),
-      }),
-    );
-    return undefined;
-  }
 }
 
 export function cancelDocument(app: DocumentDeps, session_id: string): boolean {

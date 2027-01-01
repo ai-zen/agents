@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { writeFileAtomicSync } from "../../app/atomic.js";
 
 import { z } from "zod";
 
@@ -22,21 +22,12 @@ export function readVersionPin(path: string): VersionPin | undefined {
     const parsed = versionPinSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : undefined;
   } catch {
-
     return undefined;
   }
 }
 
 export function writeVersionPin(path: string, pin: VersionPin): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(pin, null, 2)}\n`, "utf8");
-  try {
-    renameSync(temporary, path);
-  } catch (cause) {
-    rmSync(temporary, { force: true });
-    throw cause;
-  }
+  writeFileAtomicSync(path, `${JSON.stringify(pin, null, 2)}\n`);
 }
 
 export function clearVersionPin(path: string): void {

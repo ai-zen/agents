@@ -43,13 +43,9 @@ export type Rejection =
       readonly by: "one-shot" | "child-session";
     };
 
-export interface AllowedNames {
-  readonly allow: PermissionNames;
-}
-
 export interface Assembly {
   readonly tools: readonly Tool[];
-  readonly allowed: AllowedNames;
+  readonly allowed: PermissionNames;
   readonly report: readonly Rejection[];
 }
 
@@ -78,13 +74,6 @@ const ONE_SHOT_EXCLUDED = [
   SCHEDULE_UPDATE_TOOL,
   SCHEDULE_DELETE_TOOL,
 ] as const;
-
-const EXCLUDED: Readonly<Record<AssemblyShape, readonly string[]>> = {
-  human: [],
-
-  child: [],
-  "one-shot": ONE_SHOT_EXCLUDED,
-};
 
 export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: string }): Assembly {
   const t = app.translator.t;
@@ -166,12 +155,11 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
         continue;
       }
 
-      if (request.shape !== "human" && EXCLUDED[request.shape].includes(candidate.name)) {
-        report.push({
-          name: candidate.name,
-          why: "excluded",
-          by: request.shape === "child" ? "child-session" : request.shape,
-        });
+      if (
+        request.shape === "one-shot" &&
+        (ONE_SHOT_EXCLUDED as readonly string[]).includes(candidate.name)
+      ) {
+        report.push({ name: candidate.name, why: "excluded", by: "one-shot" });
         continue;
       }
 
@@ -204,7 +192,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
     );
   }
 
-  return { tools, allowed: { allow: allowed }, report };
+  return { tools, allowed, report };
 }
 
 function reasonOf(rejection: Rejection, t: Translator): string {

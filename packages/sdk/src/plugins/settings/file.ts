@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
+import { writeFileAtomic } from "../../app/atomic.js";
 import type { SettingsFile } from "./Settings.js";
 
 export function projectSettingsFile(cwd: string): string {
@@ -18,10 +19,7 @@ export function settingsFileAt(path: string): SettingsFile {
       }
     },
     async write(text: string): Promise<void> {
-      await mkdir(dirname(path), { recursive: true });
-      const temporary = `${path}.${process.pid}.tmp`;
-      await writeFile(temporary, text, "utf-8");
-      await rename(temporary, path);
+      await writeFileAtomic(path, text);
     },
   };
 }

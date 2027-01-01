@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
+import { writeFileAtomicSync } from "../app/atomic.js";
 
 import { z } from "zod";
 
@@ -26,21 +26,12 @@ export function readHostFile(path: string): HostFileInfo | undefined {
     const parsed = hostFileSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : undefined;
   } catch {
-
     return undefined;
   }
 }
 
 export function writeHostFile(path: string, info: HostFileInfo): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(info, null, 2)}\n`, "utf8");
-  try {
-    renameSync(temporary, path);
-  } catch (cause) {
-    rmSync(temporary, { force: true });
-    throw cause;
-  }
+  writeFileAtomicSync(path, `${JSON.stringify(info, null, 2)}\n`);
 }
 
 export function clearHostFile(path: string): void {

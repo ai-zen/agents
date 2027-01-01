@@ -16,6 +16,14 @@ export function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+export const CLIP_LEN = 300;
+
+export function clipText(text: string, max = CLIP_LEN, ellipsis = false): string {
+  const oneLine = text.replace(/\s+/g, " ").trim();
+  if (oneLine.length <= max) return oneLine;
+  return ellipsis ? `${oneLine.slice(0, max)}…` : oneLine.slice(0, max);
+}
+
 export function reportUnknownKeys<K>(
   items: readonly K[],
   previous: ReadonlySet<string> | undefined,

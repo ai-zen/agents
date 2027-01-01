@@ -65,10 +65,6 @@ export class HandoffGate implements AgentHooks {
     this.concludeRound = undefined;
   }
 
-  get armed(): boolean {
-    return this.handoffPath !== undefined;
-  }
-
   onToolStart({ tool_call }: ToolHookContext): string | undefined {
     const handoffPath = this.handoffPath;
     if (handoffPath === undefined) return undefined;

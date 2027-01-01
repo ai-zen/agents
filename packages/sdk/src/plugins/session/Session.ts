@@ -6,7 +6,6 @@ import {
   AgentNS,
   callKeyOf,
   inboxEntryMessage,
-  isSendableCall,
   keepsAbortedAnswer,
   madeResult,
   owesToolResults,
@@ -22,6 +21,7 @@ import type {
 } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import { logIfSlow } from "../../app/ports.js";
 import type { Translator } from "../../app/translator/index.js";
 import { assetIdsOf } from "../asset/Assets.js";
 import { emitFact } from "../../app/events.js";
@@ -595,8 +595,7 @@ export class Session {
     sentAt: number,
   ): void {
     const total = sentAt - startedAt;
-    if (total < SLOW_STEP_MS) return;
-    this.app.log.info(
+    logIfSlow(this.app.log, total, () =>
       this.app.translator.t(
         "向会话「{session_id}」投递消息耗时 {total} ms（查重 {keyed} ms、落库 {persist} ms、入队 {queue} ms）",
         {
@@ -747,8 +746,6 @@ function owesRound(history: readonly AgentNS.Message[], strategy: AbortedStrateg
 }
 
 const MAX_ASSETS_PER_MESSAGE = 4;
-
-const SLOW_STEP_MS = 1_000;
 
 const LOST_TOOL_RESULT_REASON = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
 

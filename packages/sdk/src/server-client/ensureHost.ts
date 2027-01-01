@@ -50,14 +50,8 @@ export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Pro
   const t = options?.t ?? passThrough;
   const logFile = hostLogFile(paths);
 
-  const found = readHostFile(paths.hostFile);
-  if (found !== undefined && isProcessAlive(found.pid)) return { info: found, logFile };
-
-  const holder = lockPidOf(paths.appLockFile);
-  if (holder !== undefined && isProcessAlive(holder)) {
-    const info = await waitForHostFile(paths, { holder, options: options ?? {} });
-    return { info, logFile };
-  }
+  const running = await locateRunningHost(paths, options ?? {});
+  if (running !== undefined) return { info: running, logFile };
 
   const first = await launchOnce(paths, options);
   if (first.kind === "ready") return first.at;
@@ -83,9 +77,9 @@ export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Pro
   );
 }
 
-export async function runningHost(
+async function locateRunningHost(
   paths: Paths,
-  options: Pick<EnsureHostOptions, "signal" | "t"> = {},
+  options: Pick<EnsureHostOptions, "signal" | "t">,
 ): Promise<HostFileInfo | undefined> {
   const found = readHostFile(paths.hostFile);
   if (found !== undefined && isProcessAlive(found.pid)) return found;
@@ -93,6 +87,13 @@ export async function runningHost(
   const holder = lockPidOf(paths.appLockFile);
   if (holder === undefined || !isProcessAlive(holder)) return undefined;
   return await waitForHostFile(paths, { holder, options });
+}
+
+export async function runningHost(
+  paths: Paths,
+  options: Pick<EnsureHostOptions, "signal" | "t"> = {},
+): Promise<HostFileInfo | undefined> {
+  return await locateRunningHost(paths, options);
 }
 
 type LaunchOutcome = { readonly kind: "ready"; readonly at: HostAt } | { readonly kind: "upgrade" };
@@ -390,27 +391,10 @@ function kill(child: ChildProcess): void {
   } catch {}
 }
 
-function migratingPidOf(databaseFile: string): number | undefined {
+function pidInJsonFile(file: string): number | undefined {
   let raw: string;
   try {
-    raw = readFileSync(migratingMarkerFile(databaseFile), "utf-8");
-  } catch {
-    return undefined;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  const { pid } = parsed as { pid?: unknown };
-  return typeof pid === "number" && isProcessAlive(pid) ? pid : undefined;
-}
-
-function lockPidOf(lockFile: string): number | undefined {
-  let raw: string;
-  try {
-    raw = readFileSync(lockFile, "utf-8");
+    raw = readFileSync(file, "utf-8");
   } catch {
     return undefined;
   }
@@ -422,6 +406,15 @@ function lockPidOf(lockFile: string): number | undefined {
   }
   const { pid } = parsed as { pid?: unknown };
   return typeof pid === "number" ? pid : undefined;
+}
+
+function migratingPidOf(databaseFile: string): number | undefined {
+  const pid = pidInJsonFile(migratingMarkerFile(databaseFile));
+  return pid !== undefined && isProcessAlive(pid) ? pid : undefined;
+}
+
+function lockPidOf(lockFile: string): number | undefined {
+  return pidInJsonFile(lockFile);
 }
 
 function createWakeup(): { next(): Promise<void>; fire(): void } {

@@ -1,19 +1,9 @@
-import {
-  AgentError,
-  AgentNS,
-  type ChatParams,
-  type ReasoningLevel,
-} from "@ai-zen/agents-core";
+import { AgentError, AgentNS, type ChatParams, type ReasoningLevel } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel } from "./EndpointModel.js";
-import type {
-  IRMessage,
-  IRRequest,
-  IRSection,
-  IRTextSection,
-} from "./ir.js";
+import { EndpointModel, parseJsonChunk } from "./EndpointModel.js";
+import type { IRMessage, IRRequest, IRSection, IRTextSection } from "./ir.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";
 
@@ -232,18 +222,7 @@ function readReceipts(pieces: unknown): AgentNS.ReasoningReceipt[] | undefined {
 }
 
 function readDelta(payload: string, t: Translator): AgentNS.Delta | undefined {
-  let chunk: WireChunk;
-  try {
-    chunk = JSON.parse(payload) as WireChunk;
-  } catch (cause) {
-    throw new AgentError(
-      "stream-failed",
-      t("无法解析流中的分片：{why}", { why: describe(cause) }),
-      {
-        cause,
-      },
-    );
-  }
+  const chunk = parseJsonChunk<WireChunk>(payload, t);
 
   const delta: AgentNS.Delta = {};
   const choice = chunk.choices?.[0];

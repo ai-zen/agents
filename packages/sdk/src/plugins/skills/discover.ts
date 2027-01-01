@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 
-export interface SkillFrontmatter {
+interface SkillFrontmatter {
   readonly name?: string;
   readonly description?: string;
   readonly license?: string;
@@ -13,7 +13,7 @@ export interface SkillFrontmatter {
   readonly metadata?: Readonly<Record<string, string>>;
 }
 
-export interface SkillProblem {
+interface SkillProblem {
   readonly field: string;
   readonly message: string;
 }
@@ -111,7 +111,7 @@ async function readSkill(
   };
 }
 
-export function parseFrontmatter(content: string): SkillFrontmatter {
+function parseFrontmatter(content: string): SkillFrontmatter {
   const match = content.match(/^---\n([\s\S]*?)\n---/);
   if (match === null) return {};
 

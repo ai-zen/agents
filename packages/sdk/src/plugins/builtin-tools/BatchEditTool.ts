@@ -5,7 +5,7 @@ import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
 import { asRecord, describe, textOf } from "../../app/document.js";
 import { objectArg, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
-import { replaceText } from "./textEdit.js";
+import { REPLACEMENT_PROPERTIES, replaceText } from "./textEdit.js";
 
 interface FailedReplacement {
   readonly old_text: string;
@@ -29,16 +29,7 @@ export class BatchEditTool implements Tool {
         description: "Array of replacements",
         items: {
           type: "object",
-          properties: {
-            old_text: { type: "string", description: "Text to replace" },
-            new_text: { type: "string", description: "Replacement text" },
-            is_replace_all: {
-              type: ["boolean", "null"],
-              description:
-                "Whether to replace all matches (null means false: only the first match is replaced). Make sure the old_text you provide is precise enough to avoid unintended replacements",
-              default: false,
-            },
-          },
+          properties: { ...REPLACEMENT_PROPERTIES },
           required: ["old_text", "new_text", "is_replace_all"],
           additionalProperties: false,
         },

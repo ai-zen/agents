@@ -1,6 +1,6 @@
 import type { FactoryEndpointDocument, FactoryTextModelDocument } from "../app/seed.js";
 
-export const OPENCODE_GO_ID = "opencode-go";
+const OPENCODE_GO_ID = "opencode-go";
 
 export const OPENCODE_GO_ENDPOINT: FactoryEndpointDocument = {
   id: OPENCODE_GO_ID,

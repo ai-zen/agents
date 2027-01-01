@@ -1,16 +1,10 @@
 import { z } from "zod";
 
-import type { McpServer } from "../../mcp/records.js";
+import { MCP_LAYERS, type McpServer } from "../../mcp/records.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
-const scopeSchema = z.enum([
-  "workspace",
-  "workspaceAiZen",
-  "workspaceAgents",
-  "user",
-  "userAgents",
-]);
+const scopeSchema = z.enum(MCP_LAYERS);
 
 const stateSchema = z.enum(["disconnected", "connecting", "connected", "error"]);
 

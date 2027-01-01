@@ -8,7 +8,7 @@ export interface AcpUsageUpdate {
   readonly size?: number;
 }
 
-export function promptTokensIn(frame: unknown): number | undefined {
+function promptTokensIn(frame: unknown): number | undefined {
   const update = updateIn(frame);
   if (update === undefined || update["sessionUpdate"] !== "agent_message") return undefined;
   const message = update["message"];

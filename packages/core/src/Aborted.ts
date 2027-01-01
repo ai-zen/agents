@@ -83,7 +83,7 @@ export function resultKeyOf(m: AgentNS.Message): string {
   return m.tool_call_id != null ? `id:${m.tool_call_id}` : `fn:${m.name ?? ""}`;
 }
 
-export function owedToolCalls(message: AgentNS.Message): CallKey[] {
+function owedToolCalls(message: AgentNS.Message): CallKey[] {
   if (message.role !== AgentNS.Role.Assistant || message.omit === true) return [];
   return toolCallsOf(message);
 }
@@ -142,9 +142,14 @@ export function reconcileAborted(
     while (j < messages.length && isToolResult(messages[j]!)) results.push(messages[j++]!);
 
     const calls = toolCallsOf(assistant);
+    const resultByKey = new Map<string, AgentNS.Message>();
+    for (const result of results) {
+      const key = resultKeyOf(result);
+      if (!resultByKey.has(key)) resultByKey.set(key, result);
+    }
     const pairs = new Set<AgentNS.Message>();
     for (const call of calls) {
-      const result = results.find((one) => resultKeyOf(one) === callKeyOf(call));
+      const result = resultByKey.get(callKeyOf(call));
       if (result !== undefined) pairs.add(result);
     }
     for (const result of results) {
@@ -176,7 +181,7 @@ export function reconcileAborted(
 
     const added: AgentNS.Message[] = [];
     for (const call of calls) {
-      const result = results.find((one) => resultKeyOf(one) === callKeyOf(call));
+      const result = resultByKey.get(callKeyOf(call));
       if (result === undefined) {
         added.push(madeResult(call, reason));
         continue;

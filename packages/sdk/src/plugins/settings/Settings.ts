@@ -146,6 +146,7 @@ class Layer {
     private readonly entries: ReadonlyMap<string, SettingEntry>,
     private readonly log: Log,
     private readonly t: Translator = passThrough,
+    readonly cwd?: string,
   ) {}
 
   get broken(): string | undefined {
@@ -612,15 +613,14 @@ export class Settings extends SettingsReads {
       this.entries,
       this.log,
       this.translatorAt({ cwd: at }),
+      at,
     );
     this.projects.set(at, layer);
     return layer;
   }
 
   private whereOf(project: Layer | undefined): SettingsWhere {
-    if (project === undefined) return {};
-    for (const [cwd, one] of this.projects) if (one === project) return { cwd };
-    return {};
+    return project?.cwd === undefined ? {} : { cwd: project.cwd };
   }
 
   private entryOf(key: string): SettingEntry {

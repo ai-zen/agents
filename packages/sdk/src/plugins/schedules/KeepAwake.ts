@@ -23,10 +23,7 @@ export interface AwakeCommand {
 // 只声明「系统别睡」，不声明「显示器别关」：ES_SYSTEM_REQUIRED = 1，ES_CONTINUOUS = 0x80000000
 const WINDOWS_FLAGS = 0x80000001;
 
-export function keepAwakeCommand(
-  platform: NodeJS.Platform,
-  hostPid: number,
-): AwakeCommand | undefined {
+function keepAwakeCommand(platform: NodeJS.Platform, hostPid: number): AwakeCommand | undefined {
   if (platform === "linux") {
     // 宿主没了（被强杀）时 sh 也会在几秒内退出，防睡眠声明随之释放
     return {

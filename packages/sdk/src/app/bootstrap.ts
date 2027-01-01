@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 
 import type { Paths } from "./App.js";
 import type { Clock, Log } from "./ports.js";
+import { writeFileAtomic } from "./atomic.js";
 import type { Translator } from "./translator/index.js";
 import { describe } from "./document.js";
 import { ownGenerationProblem, stamped } from "./generation.js";
@@ -24,7 +25,7 @@ export interface BootstrapReport {
   readonly archived: readonly { readonly path: string; readonly archived: string }[];
 }
 
-export const CONFIG_RECOVERED_NOTICE_CODE = "config-recovered";
+const CONFIG_RECOVERED_NOTICE_CODE = "config-recovered";
 
 export function configRecoveredNotice(
   archived: readonly { readonly path: string; readonly archived: string }[],
@@ -255,10 +256,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 export async function writeJsonFile(path: string, document: unknown): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, "utf-8");
-  await rename(temporary, path);
+  await writeFileAtomic(path, `${JSON.stringify(document, null, 2)}\n`);
 }
 
 function sameMessages(existing: unknown, factory: readonly { role: string; content: string }[]) {

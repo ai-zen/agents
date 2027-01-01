@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
-import { discoverPlugins, type PluginCandidate } from "./discover.js";
+import { discoverPlugins, type PluginCandidate, byName } from "./discover.js";
 import { loadPlugin, type LoadedPlugin } from "./load.js";
 import {
   installProblemText,
@@ -128,16 +128,14 @@ export class UserPlugins {
     const wasDisabled = this.disabled.includes(id);
     if (wasDisabled === !enabled) return this.pluginOf(id);
     const next = enabled ? this.disabled.filter((one) => one !== id) : [...this.disabled, id];
-    if (!enabled) {
-      if (this.app.installed().includes(id)) await this.app.unuse(id);
-      await writePluginState(this.app.paths.pluginsFile, next);
-      this.disabled = next;
-      this.replaceRow({ id, state: "disabled" });
-      return this.pluginOf(id);
-    }
+    if (!enabled && this.app.installed().includes(id)) await this.app.unuse(id);
     await writePluginState(this.app.paths.pluginsFile, next);
     this.disabled = next;
-    await this.enable(id);
+    if (enabled) {
+      await this.enable(id);
+    } else {
+      this.replaceRow({ id, state: "disabled" });
+    }
     return this.pluginOf(id);
   }
 
@@ -285,8 +283,4 @@ export class UserPlugins {
       });
     }
   }
-}
-
-function byName(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

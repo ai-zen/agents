@@ -34,7 +34,7 @@ describe("命令交给哪一层壳", () => {
 
 describe("起一条命令", () => {
   it("退出码与 stdout 逐字交回：exit 7 就是 7，不折成 0 也不折成 true", async () => {
-    const { result } = runCommand({
+    const result = runCommand({
       command: "printf hi; exit 7",
       cwd: process.cwd(),
       timeoutMs: 10_000,
@@ -71,7 +71,7 @@ describe.skipIf(windows)("中途结束一条命令", () => {
     const dir = await mkdtemp(join(tmpdir(), "command-run-"));
     const pidFile = join(dir, "child.pid");
     const controller = new AbortController();
-    const { result } = runCommand({
+    const result = runCommand({
       command: `printf before; sleep 30 & echo $! > "${pidFile}"; wait`,
       cwd: dir,
       signal: controller.signal,
@@ -92,7 +92,7 @@ describe.skipIf(windows)("中途结束一条命令", () => {
   });
 
   it("超时：先送 SIGTERM，命令自己收尾退出时结果带它的输出，不会被后来居上的 SIGKILL 判成别的", async () => {
-    const { result } = runCommand({
+    const result = runCommand({
       command: "trap 'printf got-term; exit 0' TERM; sleep 30",
       cwd: process.cwd(),
       timeoutMs: 200,
@@ -107,7 +107,7 @@ describe.skipIf(windows)("中途结束一条命令", () => {
 
   it("取消之后到达的超时不改写已定的结局", async () => {
     const controller = new AbortController();
-    const { result } = runCommand({
+    const result = runCommand({
       command: "sleep 30",
       cwd: process.cwd(),
       timeoutMs: 300,

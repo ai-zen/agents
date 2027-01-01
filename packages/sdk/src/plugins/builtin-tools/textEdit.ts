@@ -1,4 +1,4 @@
-export function countOccurrences(content: string, text: string): number {
+function countOccurrences(content: string, text: string): number {
   if (text === "") return 0;
   let count = 0;
   let at = 0;
@@ -28,3 +28,14 @@ export function replaceText(
     matchCount: matches,
   };
 }
+
+export const REPLACEMENT_PROPERTIES = {
+  old_text: { type: "string", description: "Text to replace" },
+  new_text: { type: "string", description: "Replacement text" },
+  is_replace_all: {
+    type: ["boolean", "null"],
+    description:
+      "Whether to replace all matches (null means false: only the first match is replaced). Make sure the old_text you provide is precise enough to avoid unintended replacements",
+    default: false,
+  },
+} as const;

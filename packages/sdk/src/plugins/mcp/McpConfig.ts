@@ -1,7 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 
 import type { App } from "../../app/App.js";
+import { writeFileAtomic } from "../../app/atomic.js";
 import { asRecord, describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
 import { mcpEntries, mcpFilePath, mcpFiles, mcp_servers, scanMcpFiles } from "./discover.js";
@@ -170,10 +170,7 @@ export class McpConfig {
   }
 
   private async write(path: string, document: Record<string, unknown>): Promise<void> {
-    await mkdir(dirname(path), { recursive: true });
-    const temporary = `${path}.${process.pid}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(document, null, 2)}\n`, "utf-8");
-    await rename(temporary, path);
+    await writeFileAtomic(path, `${JSON.stringify(document, null, 2)}\n`);
   }
 }
 

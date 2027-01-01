@@ -41,6 +41,7 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
   let host = LOOPBACK;
   let port = DEFAULT_PORT;
   let publicAsked = false;
+  let hostAsked = false;
   let key: string | undefined;
   let keyFile: string | undefined;
 
@@ -48,6 +49,11 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
     const flag = argv[at];
     const value = argv[at + 1];
     if (flag === "--public") {
+      if (hostAsked) {
+        throw new UsageError(
+          "Cannot read command line: --host already picks the listen address, do not give --public as well",
+        );
+      }
       host = PUBLIC;
       publicAsked = true;
       continue;
@@ -61,6 +67,7 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
         );
       }
       host = value;
+      hostAsked = true;
       at += 1;
       continue;
     }
@@ -132,7 +139,7 @@ async function waitForSignal(): Promise<void> {
   });
 }
 
-export async function runRelayCli(argv: readonly string[]): Promise<number> {
+async function runRelayCli(argv: readonly string[]): Promise<number> {
   if (argv.includes("--help")) {
     process.stdout.write(USAGE);
     return 0;

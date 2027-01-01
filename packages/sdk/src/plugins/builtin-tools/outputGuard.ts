@@ -7,13 +7,12 @@ export interface GuardDumpFile {
   readonly content: string;
 }
 
-export interface GuardWarningContext {
+interface GuardWarningContext {
   readonly dir: string | null;
   readonly files: Readonly<Record<string, string>>;
 }
 
-export interface OutputGuardOptions<T> {
-
+interface OutputGuardOptions<T> {
   readonly tool: string;
 
   readonly content: T;
@@ -41,7 +40,7 @@ export async function guardOutput<T>(options: OutputGuardOptions<T>): Promise<T 
   return buildWarning({ dir, files });
 }
 
-export interface HeadTailPreview {
+interface HeadTailPreview {
   readonly head: string;
   readonly tail: string;
   readonly omitted: number;
